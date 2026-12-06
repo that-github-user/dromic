@@ -1,0 +1,29 @@
+# Environments
+.venv/
+venv/
+ENV/
+
+# Python caches
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.pyd
+
+# Tool caches
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.hypothesis/
+.benchmarks/
+
+# Build outputs
+build/
+dist/
+sbom/
+*.egg-info/
+*.egg
+
+# Coverage
+.coverage
+htmlcov/

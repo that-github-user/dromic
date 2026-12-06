@@ -1,0 +1,129 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  config:
+    name: Configure runner matrix
+    runs-on: ubuntu-24.04
+    outputs:
+      arches: ${{ steps.set-matrix.outputs.arches }}
+    steps:
+      - id: set-matrix
+        run: |
+          if [ "${{ github.event.repository.private }}" = "true" ]; then
+            echo 'arches=[{"runner":"ubuntu-24.04","arch":"x86_64"}]' >> "$GITHUB_OUTPUT"
+          else
+            echo 'arches=[{"runner":"ubuntu-24.04","arch":"x86_64"},{"runner":"ubuntu-24.04-arm","arch":"aarch64"}]' >> "$GITHUB_OUTPUT"
+          fi
+
+  test:
+    name: Test (${{ matrix.target.arch }} / py${{ matrix.python-version }})
+    needs: [config]
+    runs-on: ${{ matrix.target.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJson(needs.config.outputs.arches) }}
+        python-version: ["3.11", "3.12", "3.13"]
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install package, dev, and optional numba dependencies
+        run: |
+          python -m pip install --upgrade pip hatchling
+          python -m pip install -e ".[dev,numba]"
+
+      - name: Verify runtime lockfile hash resolution (dry-run)
+        run: |
+          if [ "${{ matrix.python-version }}" = "3.11" ]; then
+            LOCKFILE="requirements/lock-py311-runtime.txt"
+          else
+            LOCKFILE="requirements/lock-runtime.txt"
+          fi
+          python -m pip install --dry-run --ignore-installed --no-deps --require-hashes -r "$LOCKFILE"
+
+      - name: Verify pyproj version policy
+        shell: python
+        run: |
+          import sys, pyproj
+          ver = tuple(int(p) for p in pyproj.__version__.split(".")[:2])
+          print("Python:", sys.version, "pyproj:", pyproj.__version__)
+          if sys.version_info < (3, 12):
+              assert (3, 7) <= ver < (3, 8), f"Expected pyproj 3.7.x on 3.11, got {pyproj.__version__}"
+          else:
+              assert ver >= (3, 7), f"Expected pyproj >=3.7 on 3.12+, got {pyproj.__version__}"
+
+      - name: Lint and format check (ruff)
+        run: |
+          ruff check src tests scripts benchmarks
+          ruff format --check src tests scripts benchmarks
+
+      - name: Strict static typing (mypy)
+        run: mypy --strict src/dromic
+
+      - name: Verify exact symbolic O(n^6) series derivation
+        run: python -O scripts/derive_coeffs.py --check
+
+      - name: Run docstring examples (doctests)
+        run: pytest --doctest-modules src/dromic -v
+
+      - name: Run full test suite (unit, edge-case, 1.2M oracle, Hypothesis)
+        run: pytest --ignore=tests/test_packaging.py -v
+
+      - name: Build and verify pure-Python wheel
+        run: |
+          python -m pip wheel --no-deps --no-build-isolation -w dist .
+          python -m pytest tests/test_packaging.py -v
+
+  benchmark:
+    name: Benchmark (${{ matrix.target.arch }})
+    needs: [config]
+    runs-on: ${{ matrix.target.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJson(needs.config.outputs.arches) }}
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+
+      - name: Install package with optional numba
+        run: |
+          python -m pip install --upgrade pip hatchling
+          python -m pip install -e ".[dev,numba]"
+
+      - name: Verify Numba backend parity and fastmath=False
+        run: pytest tests/test_numba_backend.py -v
+
+      - name: Run N = 1 to 1e7 throughput and routing benchmarks
+        run: |
+          python benchmarks/bench_dromic.py | tee bench-${{ matrix.target.arch }}.md
+          cat bench-${{ matrix.target.arch }}.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload benchmark report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: benchmark-${{ matrix.target.arch }}
+          path: bench-${{ matrix.target.arch }}.md

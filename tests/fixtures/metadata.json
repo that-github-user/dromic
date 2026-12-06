@@ -1,0 +1,12 @@
+{
+  "seed": 20260405,
+  "pygeodesy_count": 1014,
+  "decimal_near_polar_count": 100,
+  "python_version": "3.12.16",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "numpy_version": "2.5.5",
+  "pyproj_version": "3.8.0",
+  "pygeodesy_version": "26.11.11",
+  "rhumbsolve": "not installed",
+  "npz_sha256": "fed2335d5dcc2466b6992990ff808000377b7c3f0a63425efbdb5d61950071ec"
+}

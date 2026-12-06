@@ -1,0 +1,52 @@
+THIRD-PARTY NOTICES AND ATTRIBUTION
+
+This project (`dromic`) includes algorithms, formulas, and 6th-order
+auxiliary latitude series coefficient tables ported from GeographicLib
+(version 2.4) by Charles F. F. Karney, licensed under the MIT/X11 License.
+
+Upstream Source Provenance:
+- Repository: https://github.com/geographiclib/geographiclib (v2.4)
+- `src/AuxLatitude.cpp`: 6th-order auxiliary latitude series coefficients
+  (C_CHI_PHI, C_PHI_CHI, C_MU_PHI, C_PHI_MU, C_MU_CHI, C_CHI_MU) and
+  Clenshaw series conversion.
+- `src/DAuxLatitude.cpp`: Divided differences of auxiliary latitudes and
+  divided-difference Clenshaw summation (`DClenshaw`).
+- `src/Rhumb.cpp`: `Rhumb::GenInverse` and `RhumbLine::GenPosition`
+  loxodrome formulations.
+- `include/GeographicLib/AuxAngle.hpp`: Normalized 2D `(y, x)` angle
+  representation.
+- `include/GeographicLib/Math.hpp`: `sincosd`, `atan2d`, `AngDiff`, and
+  `AngNormalize` degree-exact arithmetic.
+
+Academic References:
+1. C. F. F. Karney, "On auxiliary latitudes," Survey Review 56(395),
+   165-180 (2024), https://doi.org/10.1080/00396265.2023.2217604
+   (arXiv:2212.05818).
+2. C. F. F. Karney, "The area of rhumb polygons," Studia Geophysica et
+   Geodaetica 68(3-4), 99-120 (2024), https://doi.org/10.1007/s11200-024-0709-z
+   (arXiv:2303.03219).
+3. C. F. F. Karney, "Algorithms for geodesics," Journal of Geodesy 87(1),
+   43-55 (2013), https://doi.org/10.1007/s00190-012-0578-z (wrapped via
+   pyproj.Geod / PROJ).
+
+GeographicLib MIT/X11 License Notice:
+
+Copyright (c) 2008-2024, Charles Karney
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

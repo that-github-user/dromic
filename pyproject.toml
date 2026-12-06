@@ -1,0 +1,102 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "dromic"
+version = "0.1.0"
+description = "Fast, accurate, vectorized WGS84 rhumb line (loxodrome) and geodesic (orthodrome) course and distance."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE", "NOTICE"]
+authors = [
+    { name = "dromic contributors" },
+]
+keywords = ["geodesy", "navigation", "rhumb", "loxodrome", "geodesic", "wgs84", "numpy"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Scientific/Engineering :: GIS",
+    "Typing :: Typed",
+]
+dependencies = [
+    "numpy>=1.26",
+    "pyproj>=3.7,<3.8; python_version < '3.12'",
+    "pyproj>=3.7; python_version >= '3.12'",
+]
+
+[project.urls]
+Homepage = "https://github.com/that-github-user/dromic"
+Repository = "https://github.com/that-github-user/dromic"
+Documentation = "https://github.com/that-github-user/dromic/tree/main/docs"
+Changelog = "https://github.com/that-github-user/dromic/blob/main/CHANGELOG.md"
+Issues = "https://github.com/that-github-user/dromic/issues"
+
+[project.optional-dependencies]
+numba = [
+    "numba>=0.60",
+]
+dev = [
+    "pytest>=8.0",
+    "hypothesis>=6.100",
+    "pygeodesy>=24.5",
+    "pytest-benchmark>=4.0",
+    "ruff>=0.6",
+    "mypy>=1.11",
+    "cyclonedx-bom>=4.0",
+    "pip-tools>=7.4",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/dromic"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "/src",
+    "/tests",
+    "/scripts",
+    "/benchmarks",
+    "/docs",
+    "/requirements",
+    "/CHANGELOG.md",
+    "/CITATION.cff",
+    "/LICENSE",
+    "/NOTICE",
+    "/README.md",
+    "/pyproject.toml",
+]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+src = ["src", "tests", "scripts", "benchmarks"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "NPY", "RUF"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+warn_unreachable = true
+disallow_any_generics = true
+
+[[tool.mypy.overrides]]
+module = ["numba", "numba.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["dromic._rhumb_numba"]
+disallow_untyped_decorators = false
+warn_return_any = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra --strict-markers --strict-config"

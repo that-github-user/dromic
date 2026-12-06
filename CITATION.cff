@@ -1,0 +1,60 @@
+cff-version: 1.2.0
+title: "dromic"
+message: "If you use dromic in scientific work or software, please cite it using the metadata below."
+type: software
+authors:
+  - name: "dromic contributors"
+version: "0.1.0"
+date-released: "2026-12-06"
+license: MIT
+repository-code: "https://github.com/that-github-user/dromic"
+url: "https://pypi.org/project/dromic/"
+abstract: >-
+  Fast, accurate, vectorized WGS84 rhumb line (loxodrome) and ellipsoidal
+  geodesic (orthodrome) course and distance calculations for Python.
+keywords:
+  - geodesy
+  - wgs84
+  - rhumb-line
+  - loxodrome
+  - geodesic
+  - orthodrome
+  - navigation
+  - numpy
+  - python
+references:
+  - type: article
+    title: "Algorithms for geodesics"
+    authors:
+      - family-names: "Karney"
+        given-names: "Charles F. F."
+    journal: "Journal of Geodesy"
+    volume: 87
+    issue: 1
+    start: 43
+    end: 55
+    year: 2013
+    doi: "10.1007/s00190-012-0578-z"
+  - type: article
+    title: "On auxiliary latitudes"
+    authors:
+      - family-names: "Karney"
+        given-names: "Charles F. F."
+    journal: "Survey Review"
+    volume: 56
+    issue: 395
+    start: 165
+    end: 180
+    year: 2024
+    doi: "10.1080/00396265.2023.2217604"
+  - type: article
+    title: "The area of rhumb polygons"
+    authors:
+      - family-names: "Karney"
+        given-names: "Charles F. F."
+    journal: "Studia Geophysica et Geodaetica"
+    volume: 68
+    start: 99
+    end: 120
+    year: 2024
+    doi: "10.1007/s11200-024-0709-z"
