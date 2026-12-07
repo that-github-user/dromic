@@ -74,8 +74,16 @@ def test_numba_fastmath_strictly_disabled_ast_and_runtime() -> None:
             f"Runtime dispatcher {fn_name} does not enforce fastmath=False"
         )
 
-    for fn in (rnb.rhumb_inverse_numba, rnb.rhumb_direct_numba, rnb.rhumb_line_pos_array_numba):
-        assert inspect.signature(fn).parameters["parallel_threshold"].default == 2_048
+    for fn in (
+        rnb.rhumb_inverse_numba,
+        rnb.rhumb_direct_numba,
+        rnb.rhumb_distance_numba,
+        rnb.rhumb_azimuth_numba,
+        rnb.rhumb_leg_lengths_numba,
+        rnb.rhumb_line_pos_array_numba,
+        rnb.rhumb_line_pos_array_packed_numba,
+    ):
+        assert inspect.signature(fn).parameters["parallel_threshold"].default == 512
 
 
 def test_backend_selection_and_parallel_controls() -> None:
@@ -1374,3 +1382,154 @@ def test_out_parameter_identity_aliasing_and_validation() -> None:
             inv_fn(la1, lo1, la2, lo2, out=(shared[:n], shared[:n]))
         with pytest.raises(ValueError, match="must not share memory"):
             inv_fn(la1, lo1, la2, lo2, out=(shared[:n], shared[2 : n + 2]))
+
+
+def test_numba_packed_state_and_alloc_1d_small_batch_parity() -> None:
+    """Packed RhumbLine/RhumbPoint kernels, 4-arg 1-D alloc loops, and 1T guard match 0-ULP."""
+    import numba
+
+    import dromic._rhumb_numba as rnb
+    from dromic import RhumbLine, RhumbPoint, rhumb_backend
+    from dromic._rhumb_numpy import (
+        rhumb_azimuth_numpy,
+        rhumb_direct_numpy,
+        rhumb_distance_numpy,
+        rhumb_inverse_numpy,
+    )
+
+    # 1. Packed RhumbLine & RhumbPoint kernels vs legacy 19/20-arg and pure-Python kernels
+    lines = [
+        RhumbLine(36.0, -76.0, 42.5),
+        RhumbLine(36.0, -76.0, 0.0),
+        RhumbLine(36.0, -76.0, 90.0),
+        RhumbLine(90.0, 10.0, 180.0),
+        RhumbLine(95.0, 0.0, 45.0),
+    ]
+    dists = np.array([0.0, 50_000.0, -100_000.0, 1e9, math.nan], dtype=np.float64)
+    dists_f32 = np.array([0.0, 50_000.0, -100_000.0, 250_000.0], dtype=np.float32)
+    for line in lines:
+        st = line._get_nb_state()
+        assert st.shape == (17,) and st.dtype == np.float64 and not st.flags.writeable
+        for d in dists:
+            la_p, lo_p = rnb.rhumb_line_pos_packed_numba(float(d), st)
+            la_l, lo_l = rnb.rhumb_line_pos_scalar_numba(
+                float(d),
+                line._valid,
+                line._lat1,
+                line._lat1_canon,
+                line._lon1_wrapped,
+                line._s_azi,
+                line._c_azi,
+                line._tan_azi,
+                line._y_mu1,
+                line._x_mu1,
+                line._inv_x_chi1,
+                line._cos2mu1,
+                line._xymu1,
+                line._dist_n,
+                line._dist_s,
+                line._r_par,
+                line._at_pole_start,
+                line._is_meridional,
+                line._is_zonal,
+            )
+            np.testing.assert_array_equal(np.array([la_p, lo_p]), np.array([la_l, lo_l]))
+
+        for use_par in (False, True):
+            got_a = rnb.rhumb_line_pos_array_packed_numba(
+                dists, st, parallel=use_par, parallel_threshold=2
+            )
+            ref_a = line.position(dists)
+            _assert_dir_parity(got_a[0], got_a[1], ref_a[0], ref_a[1])
+
+            # 1-D float32, strided, and 2-D shapes
+            got_32 = rnb.rhumb_line_pos_array_packed_numba(
+                dists_f32, st, parallel=use_par, parallel_threshold=8
+            )
+            ref_32 = line.position(dists_f32.astype(np.float64))
+            _assert_dir_parity(got_32[0], got_32[1], ref_32[0], ref_32[1])
+
+            got_2d = rnb.rhumb_line_pos_array_packed_numba(
+                dists_f32.reshape(2, 2), st, parallel=use_par, parallel_threshold=2
+            )
+            assert got_2d[0].shape == (2, 2)
+            _assert_dir_parity(
+                got_2d[0], got_2d[1], ref_32[0].reshape(2, 2), ref_32[1].reshape(2, 2)
+            )
+
+            got_str = rnb.rhumb_line_pos_array_packed_numba(
+                dists[::2], st, parallel=use_par, parallel_threshold=8
+            )
+            ref_str = line.position(dists[::2])
+            _assert_dir_parity(got_str[0], got_str[1], ref_str[0], ref_str[1])
+
+    pts = [
+        RhumbPoint(36.0, -76.0),
+        RhumbPoint(50.0, -76.0),
+        RhumbPoint(36.0, -5.0),
+        RhumbPoint(90.0, 0.0),
+        RhumbPoint(10.0, 1e308),
+        RhumbPoint(95.0, 0.0),
+    ]
+    for p1 in pts:
+        s1 = p1._get_nb_state()
+        assert s1.shape == (11,) and s1.dtype == np.float64 and not s1.flags.writeable
+        for p2 in pts:
+            s2 = p2._get_nb_state()
+            az_p, d_p = rnb.rhumb_point_inverse_packed_numba(s1, s2)
+            dist_p = rnb.rhumb_point_distance_packed_numba(s1, s2)
+            with rhumb_backend("numba"):
+                az_pub, d_pub = p1.inverse_to(p2)
+                dist_pub = p1.distance_to(p2)
+            np.testing.assert_array_equal(np.array([az_p, d_p]), np.array([az_pub, d_pub]))
+            np.testing.assert_array_equal(np.array([dist_p]), np.array([dist_pub]))
+
+    # 2. 4-arg 1-D alloc loops across threshold boundaries (N=1..1000), float32, read-only, strided
+    rng = np.random.default_rng(20261220)
+    for n in (1, 2, 10, 100, 511, 512, 1_000):
+        la1 = rng.uniform(-85.0, 85.0, n)
+        lo1 = rng.uniform(-180.0, 180.0, n)
+        la2 = rng.uniform(-85.0, 85.0, n)
+        lo2 = rng.uniform(-180.0, 180.0, n)
+        az = rng.uniform(0.0, 360.0, n)
+        s12 = rng.uniform(100.0, 500_000.0, n)
+
+        ref_inv = rhumb_inverse_numpy(la1, lo1, la2, lo2)
+        ref_dir = rhumb_direct_numpy(la1, lo1, az, s12)
+        ref_dist = rhumb_distance_numpy(la1, lo1, la2, lo2)
+        ref_azi = rhumb_azimuth_numpy(la1, lo1, la2, lo2)
+
+        g_inv = rnb.rhumb_inverse_numba(la1, lo1, la2, lo2)
+        g_dir = rnb.rhumb_direct_numba(la1, lo1, az, s12)
+        g_dist = rnb.rhumb_distance_numba(la1, lo1, la2, lo2)
+        g_azi = rnb.rhumb_azimuth_numba(la1, lo1, la2, lo2)
+        _assert_inv_parity(g_inv[0], g_inv[1], ref_inv[0], ref_inv[1])
+        _assert_dir_parity(g_dir[0], g_dir[1], ref_dir[0], ref_dir[1])
+        _assert_inv_parity(g_azi, g_dist, ref_azi, ref_dist)
+
+        # Read-only C-contiguous & float32 C-contiguous
+        la1_ro = la1.copy()
+        la1_ro.flags.writeable = False
+        g_ro = rnb.rhumb_inverse_numba(la1_ro, lo1, la2, lo2)
+        _assert_inv_parity(g_ro[0], g_ro[1], ref_inv[0], ref_inv[1])
+
+        la1_32 = la1.astype(np.float32)
+        lo1_32 = lo1.astype(np.float32)
+        la2_32 = la2.astype(np.float32)
+        lo2_32 = lo2.astype(np.float32)
+        ref_32 = rhumb_inverse_numpy(la1_32, lo1_32, la2_32, lo2_32)
+        g_32 = rnb.rhumb_inverse_numba(la1_32, lo1_32, la2_32, lo2_32)
+        _assert_inv_parity(g_32[0], g_32[1], ref_32[0], ref_32[1])
+
+    # 3. Single-thread Numba guard disables prange dynamically when num_threads == 1
+    orig_threads = int(numba.get_num_threads())
+    try:
+        numba.set_num_threads(1)
+        assert rnb._use_parallel(True, 10_000, 512) is False
+        a = rng.uniform(-80.0, 80.0, 600)
+        b = rng.uniform(-180.0, 180.0, 600)
+        g_1t = rnb.rhumb_inverse_numba(a, b, a[::-1].copy(), b[::-1].copy())
+        r_1t = rhumb_inverse_numpy(a, b, a[::-1].copy(), b[::-1].copy())
+        _assert_inv_parity(g_1t[0], g_1t[1], r_1t[0], r_1t[1])
+    finally:
+        numba.set_num_threads(orig_threads)

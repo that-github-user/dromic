@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import math
 import sys
+from collections.abc import Callable
 from typing import Any
 
 import numpy as np
@@ -108,7 +109,31 @@ def _ang_diff_slow(lon1: float, lon2: float) -> float:
 
 
 def rhumb_inverse_scalar_math(
-    lat1: float, lon1: float, lat2: float, lon2: float
+    lat1: float,
+    lon1: float,
+    lat2: float,
+    lon2: float,
+    _sin: Callable[[float], float] = math.sin,
+    _cos: Callable[[float], float] = math.cos,
+    _tan: Callable[[float], float] = math.tan,
+    _asinh: Callable[[float], float] = math.asinh,
+    _atan2: Callable[[float, float], float] = math.atan2,
+    _sqrt: Callable[[float], float] = math.sqrt,
+    _d2r: float = _DEG2RAD,
+    _r2d: float = _RAD2DEG,
+    _rq: float = _WGS84_RQ,
+    _mp1: float = _MP1,
+    _mp2: float = _MP2,
+    _mp3: float = _MP3,
+    _mp4m6: float = _MP4_M_6,
+    _mp5: float = _MP5,
+    _mp6: float = _MP6,
+    _cp1: float = _CP1,
+    _cp2: float = _CP2,
+    _cp3: float = _CP3,
+    _cp4m6: float = _CP4_M_6,
+    _cp5: float = _CP5,
+    _cp6: float = _CP6,
 ) -> tuple[float, float]:
     """Solve scalar WGS84 inverse rhumb problem in pure Python `math` (zero NumPy).
 
@@ -125,6 +150,149 @@ def rhumb_inverse_scalar_math(
         Constant rhumb azimuth in degrees clockwise from true North in `[0, 360)`
         and rhumb distance `s12` in meters, or `(nan, nan)` on invalid domain.
     """
+    # Fast common oblique in-range path (eliminates _copysign, +0.0, and slow checks)
+    if (
+        -90.0 < lat1 < 90.0
+        and -90.0 < lat2 < 90.0
+        and lat1 != lat2
+        and -180.0 <= lon1 <= 180.0
+        and -180.0 <= lon2 <= 180.0
+        and lon1 != lon2
+    ):
+        d = lon2 - lon1
+        if -180.0 < d < 180.0:
+            lam12 = d * _d2r
+            phi12 = (lat2 - lat1) * _d2r
+            if lat1 > 0.0:
+                if lat1 > 45.0:
+                    ang1 = (90.0 - lat1) * _d2r
+                    y1 = _cos(ang1)
+                    x1 = _sin(ang1)
+                else:
+                    ang1 = lat1 * _d2r
+                    y1 = _sin(ang1)
+                    x1 = _cos(ang1)
+            elif lat1 < 0.0:
+                abs1 = -lat1
+                if abs1 > 45.0:
+                    ang1 = (90.0 - abs1) * _d2r
+                    y1 = -_cos(ang1)
+                    x1 = _sin(ang1)
+                else:
+                    ang1 = abs1 * _d2r
+                    y1 = -_sin(ang1)
+                    x1 = _cos(ang1)
+            else:
+                y1 = 0.0
+                x1 = 1.0
+
+            if lat2 > 0.0:
+                if lat2 > 45.0:
+                    ang2 = (90.0 - lat2) * _d2r
+                    y2 = _cos(ang2)
+                    x2 = _sin(ang2)
+                else:
+                    ang2 = lat2 * _d2r
+                    y2 = _sin(ang2)
+                    x2 = _cos(ang2)
+            elif lat2 < 0.0:
+                abs2 = -lat2
+                if abs2 > 45.0:
+                    ang2 = (90.0 - abs2) * _d2r
+                    y2 = -_cos(ang2)
+                    x2 = _sin(ang2)
+                else:
+                    ang2 = abs2 * _d2r
+                    y2 = -_sin(ang2)
+                    x2 = _cos(ang2)
+            else:
+                y2 = 0.0
+                x2 = 1.0
+
+            cos2_1 = (x1 - y1) * (x1 + y1)
+            cos2_2 = (x2 - y2) * (x2 + y2)
+            xy1 = x1 * y1
+            xy2 = x2 * y2
+            d2 = phi12 * phi12
+            if -0.05 < phi12 < 0.05:
+                dsinc = 1.0 - (d2 * 0.16666666666666666) * (
+                    1.0 - (d2 * 0.05) * (1.0 - d2 * 0.023809523809523808)
+                )
+            else:
+                dsinc = (y2 * x1 - y1 * x2) / phi12
+            x_bar = cos2_1 + cos2_2
+            dx = -4.0 * (y1 * x2 + x1 * y2) * dsinc
+            d2q_dx = (0.25 * d2) * dx
+            z_bar = xy1 + xy2
+            dz = 2.0 * (x1 * x2 - y1 * y2) * dsinc
+
+            b5_bar = _mp5 + x_bar * _mp6
+            db5 = dx * _mp6
+            b4_bar = _mp4m6 + x_bar * b5_bar + d2q_dx * db5
+            db4 = x_bar * db5 + dx * b5_bar
+            b3_bar = _mp3 + x_bar * b4_bar + d2q_dx * db4 - b5_bar
+            db3 = x_bar * db4 + dx * b4_bar - db5
+            b2_bar = _mp2 + x_bar * b3_bar + d2q_dx * db3 - b4_bar
+            db2 = x_bar * db3 + dx * b3_bar - db4
+            b1_bar = _mp1 + x_bar * b2_bar + d2q_dx * db2 - b3_bar
+            db1 = x_bar * db2 + dx * b2_bar - db3
+            mu12 = phi12 * (1.0 + (z_bar * db1 + dz * b1_bar))
+
+            u1 = 2.0 * cos2_1
+            b5 = u1 * _cp6 + _cp5
+            b4 = u1 * b5 + _cp4m6
+            b3 = u1 * b4 - b5 + _cp3
+            b2 = u1 * b3 - b4 + _cp2
+            b1 = u1 * b2 - b3 + _cp1
+            d_eta1 = (2.0 * xy1) * b1
+            d2_1 = d_eta1 * d_eta1
+            xc1 = x1 * (1.0 - d2_1 * (0.5 - d2_1 * 0.041666666666666664)) - y1 * (
+                d_eta1 * (1.0 - d2_1 * (0.16666666666666666 - d2_1 * 0.008333333333333333))
+            )
+
+            u2 = 2.0 * cos2_2
+            b5 = u2 * _cp6 + _cp5
+            b4 = u2 * b5 + _cp4m6
+            b3 = u2 * b4 - b5 + _cp3
+            b2 = u2 * b3 - b4 + _cp2
+            b1 = u2 * b2 - b3 + _cp1
+            d_eta2 = (2.0 * xy2) * b1
+            d2_2 = d_eta2 * d_eta2
+            xc2 = x2 * (1.0 - d2_2 * (0.5 - d2_2 * 0.041666666666666664)) - y2 * (
+                d_eta2 * (1.0 - d2_2 * (0.16666666666666666 - d2_2 * 0.008333333333333333))
+            )
+
+            b5_bar = _cp5 + x_bar * _cp6
+            db5 = dx * _cp6
+            b4_bar = _cp4m6 + x_bar * b5_bar + d2q_dx * db5
+            db4 = x_bar * db5 + dx * b5_bar
+            b3_bar = _cp3 + x_bar * b4_bar + d2q_dx * db4 - b5_bar
+            db3 = x_bar * db4 + dx * b4_bar - db5
+            b2_bar = _cp2 + x_bar * b3_bar + d2q_dx * db3 - b4_bar
+            db2 = x_bar * db3 + dx * b3_bar - db4
+            b1_bar = _cp1 + x_bar * b2_bar + d2q_dx * db2 - b3_bar
+            db1 = x_bar * db2 + dx * b2_bar - db3
+            chi12 = phi12 * (1.0 + (z_bar * db1 + dz * b1_bar))
+
+            psi12 = _asinh((1.0 / xc1 + 1.0 / xc2) * _tan(0.5 * chi12))
+            if not (-1e-100 < phi12 < 1e-100 or psi12 == 0.0):
+                ay = -lam12 if lam12 < 0.0 else lam12
+                ax = -psi12 if psi12 < 0.0 else psi12
+                if ay > ax:
+                    ang = _atan2(ax, ay) * _r2d
+                    pos = (90.0 + ang) if psi12 < 0.0 else (90.0 - ang)
+                else:
+                    ang = _atan2(ay, ax) * _r2d
+                    pos = (180.0 - ang) if psi12 < 0.0 else ang
+                azi = (360.0 - pos) if lam12 < 0.0 else pos
+                if azi >= 360.0 or azi == 0.0:
+                    azi = 0.0
+                q = mu12 / psi12
+                return (
+                    azi,
+                    _rq * _sqrt(lam12 * lam12 + psi12 * psi12) * (-q if q < 0.0 else q) + 0.0,
+                )
+
     if not (
         -90.0 <= lat1 <= 90.0 and -90.0 <= lat2 <= 90.0 and ((lon1 - lon1) + (lon2 - lon2)) == 0.0
     ):
@@ -135,9 +303,9 @@ def rhumb_inverse_scalar_math(
         lam12 = 0.0
     elif -180.0 <= lon1 <= 180.0 and -180.0 <= lon2 <= 180.0:
         d = lon2 - lon1
-        lam12 = d * _DEG2RAD if -180.0 < d < 180.0 else _ang_diff_slow(lon1, lon2) * _DEG2RAD
+        lam12 = d * _d2r if -180.0 < d < 180.0 else _ang_diff_slow(lon1, lon2) * _d2r
     else:
-        lam12 = _ang_diff_slow(lon1, lon2) * _DEG2RAD
+        lam12 = _ang_diff_slow(lon1, lon2) * _d2r
 
     # Exact zonal / coincident / same-pole short-circuit before trig
     if lat1 == lat2:
@@ -147,11 +315,11 @@ def rhumb_inverse_scalar_math(
         if abs1 == 90.0:
             return (90.0 if lam12 > 0.0 else 270.0), 0.0
         if abs1 > 45.0:
-            ang1 = (90.0 - abs1) * _DEG2RAD
+            ang1 = (90.0 - abs1) * _d2r
             s1_abs = _cos(ang1)
             x1 = _sin(ang1)
         else:
-            ang1 = abs1 * _DEG2RAD
+            ang1 = abs1 * _d2r
             s1_abs = _sin(ang1)
             x1 = _cos(ang1)
         r_par = _WGS84_A * x1 / _sqrt(1.0 - _WGS84_E2 * s1_abs * s1_abs)
@@ -159,16 +327,16 @@ def rhumb_inverse_scalar_math(
             return 90.0, r_par * lam12 + 0.0
         return 270.0, r_par * (-lam12) + 0.0
 
-    phi12 = (lat2 - lat1) * _DEG2RAD
+    phi12 = (lat2 - lat1) * _d2r
 
     # sincosd_lat(lat1)
     abs1 = -lat1 if lat1 < 0.0 else lat1
     if abs1 > 45.0:
-        ang1 = (90.0 - abs1) * _DEG2RAD
+        ang1 = (90.0 - abs1) * _d2r
         s1_abs = _cos(ang1)
         x1 = _sin(ang1)
     else:
-        ang1 = abs1 * _DEG2RAD
+        ang1 = abs1 * _d2r
         s1_abs = _sin(ang1)
         x1 = _cos(ang1)
     y1 = _copysign(s1_abs, lat1) + 0.0
@@ -176,11 +344,11 @@ def rhumb_inverse_scalar_math(
     # sincosd_lat(lat2)
     abs2 = -lat2 if lat2 < 0.0 else lat2
     if abs2 > 45.0:
-        ang2 = (90.0 - abs2) * _DEG2RAD
+        ang2 = (90.0 - abs2) * _d2r
         s2_abs = _cos(ang2)
         x2 = _sin(ang2)
     else:
-        ang2 = abs2 * _DEG2RAD
+        ang2 = abs2 * _d2r
         s2_abs = _sin(ang2)
         x2 = _cos(ang2)
     y2 = _copysign(s2_abs, lat2) + 0.0
@@ -203,29 +371,29 @@ def rhumb_inverse_scalar_math(
     dz = 2.0 * (x1 * x2 - y1 * y2) * dsinc
 
     # dclenshaw_eval6(C_MU_PHI)
-    b5_bar = _MP5 + x_bar * _MP6
-    db5 = dx * _MP6
-    b4_bar = _MP4_M_6 + x_bar * b5_bar + d2q_dx * db5
+    b5_bar = _mp5 + x_bar * _mp6
+    db5 = dx * _mp6
+    b4_bar = _mp4m6 + x_bar * b5_bar + d2q_dx * db5
     db4 = x_bar * db5 + dx * b5_bar
-    b3_bar = _MP3 + x_bar * b4_bar + d2q_dx * db4 - b5_bar
+    b3_bar = _mp3 + x_bar * b4_bar + d2q_dx * db4 - b5_bar
     db3 = x_bar * db4 + dx * b4_bar - db5
-    b2_bar = _MP2 + x_bar * b3_bar + d2q_dx * db3 - b4_bar
+    b2_bar = _mp2 + x_bar * b3_bar + d2q_dx * db3 - b4_bar
     db2 = x_bar * db3 + dx * b3_bar - db4
-    b1_bar = _MP1 + x_bar * b2_bar + d2q_dx * db2 - b3_bar
+    b1_bar = _mp1 + x_bar * b2_bar + d2q_dx * db2 - b3_bar
     db1 = x_bar * db2 + dx * b2_bar - db3
     mu12 = phi12 * (1.0 + (z_bar * db1 + dz * b1_bar))
 
     # Meridional (lam12 == 0.0) or polar endpoint short-circuit: skip C_CHI_PHI/tan/asinh/atan2d
     if lam12 == 0.0 or x1 == 0.0 or x2 == 0.0:
-        return (0.0 if phi12 > 0.0 else 180.0), (_WGS84_RQ * (-mu12 if mu12 < 0.0 else mu12)) + 0.0
+        return (0.0 if phi12 > 0.0 else 180.0), (_rq * (-mu12 if mu12 < 0.0 else mu12)) + 0.0
 
     # convert_aux_cos(C_CHI_PHI, y1, x1) & (y2, x2)
     u1 = 2.0 * cos2_1
-    b5 = u1 * _CP6 + _CP5
-    b4 = u1 * b5 + _CP4_M_6
-    b3 = u1 * b4 - b5 + _CP3
-    b2 = u1 * b3 - b4 + _CP2
-    b1 = u1 * b2 - b3 + _CP1
+    b5 = u1 * _cp6 + _cp5
+    b4 = u1 * b5 + _cp4m6
+    b3 = u1 * b4 - b5 + _cp3
+    b2 = u1 * b3 - b4 + _cp2
+    b1 = u1 * b2 - b3 + _cp1
     d_eta1 = (2.0 * xy1) * b1
     d2_1 = d_eta1 * d_eta1
     xc1 = x1 * (1.0 - d2_1 * (0.5 - d2_1 * _INV24)) - y1 * (
@@ -233,11 +401,11 @@ def rhumb_inverse_scalar_math(
     )
 
     u2 = 2.0 * cos2_2
-    b5 = u2 * _CP6 + _CP5
-    b4 = u2 * b5 + _CP4_M_6
-    b3 = u2 * b4 - b5 + _CP3
-    b2 = u2 * b3 - b4 + _CP2
-    b1 = u2 * b2 - b3 + _CP1
+    b5 = u2 * _cp6 + _cp5
+    b4 = u2 * b5 + _cp4m6
+    b3 = u2 * b4 - b5 + _cp3
+    b2 = u2 * b3 - b4 + _cp2
+    b1 = u2 * b2 - b3 + _cp1
     d_eta2 = (2.0 * xy2) * b1
     d2_2 = d_eta2 * d_eta2
     xc2 = x2 * (1.0 - d2_2 * (0.5 - d2_2 * _INV24)) - y2 * (
@@ -245,15 +413,15 @@ def rhumb_inverse_scalar_math(
     )
 
     # dclenshaw_eval6(C_CHI_PHI)
-    b5_bar = _CP5 + x_bar * _CP6
-    db5 = dx * _CP6
-    b4_bar = _CP4_M_6 + x_bar * b5_bar + d2q_dx * db5
+    b5_bar = _cp5 + x_bar * _cp6
+    db5 = dx * _cp6
+    b4_bar = _cp4m6 + x_bar * b5_bar + d2q_dx * db5
     db4 = x_bar * db5 + dx * b5_bar
-    b3_bar = _CP3 + x_bar * b4_bar + d2q_dx * db4 - b5_bar
+    b3_bar = _cp3 + x_bar * b4_bar + d2q_dx * db4 - b5_bar
     db3 = x_bar * db4 + dx * b4_bar - db5
-    b2_bar = _CP2 + x_bar * b3_bar + d2q_dx * db3 - b4_bar
+    b2_bar = _cp2 + x_bar * b3_bar + d2q_dx * db3 - b4_bar
     db2 = x_bar * db3 + dx * b3_bar - db4
-    b1_bar = _CP1 + x_bar * b2_bar + d2q_dx * db2 - b3_bar
+    b1_bar = _cp1 + x_bar * b2_bar + d2q_dx * db2 - b3_bar
     db1 = x_bar * db2 + dx * b2_bar - db3
     chi12 = phi12 * (1.0 + (z_bar * db1 + dz * b1_bar))
 
@@ -265,10 +433,10 @@ def rhumb_inverse_scalar_math(
     ay = -ay_in if ay_in < 0.0 else ay_in
     ax = -ax_in if ax_in < 0.0 else ax_in
     if ay > ax:
-        ang = _atan2(ax, ay) * _RAD2DEG
+        ang = _atan2(ax, ay) * _r2d
         pos = (90.0 + ang) if ax_in < 0.0 else (90.0 - ang)
     else:
-        ang = _atan2(ay, ax) * _RAD2DEG
+        ang = _atan2(ay, ax) * _r2d
         pos = (180.0 - ang) if ax_in < 0.0 else ang
     azi = -pos if ay_in < 0.0 else pos
     if azi < 0.0:
@@ -284,13 +452,44 @@ def rhumb_inverse_scalar_math(
         s12 = r_par * (-lam12 if lam12 < 0.0 else lam12)
     else:
         q = mu12 / psi12
-        s12 = _WGS84_RQ * _sqrt(lam12 * lam12 + psi12 * psi12) * (-q if q < 0.0 else q)
+        s12 = _rq * _sqrt(lam12 * lam12 + psi12 * psi12) * (-q if q < 0.0 else q)
 
     return azi, s12 + 0.0
 
 
 def rhumb_direct_scalar_math(
-    lat1: float, lon1: float, azi: float, s12: float
+    lat1: float,
+    lon1: float,
+    azi: float,
+    s12: float,
+    _sin: Callable[[float], float] = math.sin,
+    _cos: Callable[[float], float] = math.cos,
+    _tan: Callable[[float], float] = math.tan,
+    _asinh: Callable[[float], float] = math.asinh,
+    _atan2: Callable[[float, float], float] = math.atan2,
+    _sqrt: Callable[[float], float] = math.sqrt,
+    _rem: Callable[[float, float], float] = math.remainder,
+    _d2r: float = _DEG2RAD,
+    _r2d: float = _RAD2DEG,
+    _rq: float = _WGS84_RQ,
+    _mp1: float = _MP1,
+    _mp2: float = _MP2,
+    _mp3: float = _MP3,
+    _mp4m6: float = _MP4_M_6,
+    _mp5: float = _MP5,
+    _mp6: float = _MP6,
+    _pm1: float = _PM1,
+    _pm2: float = _PM2,
+    _pm3: float = _PM3,
+    _pm4m6: float = _PM4_M_6,
+    _pm5: float = _PM5,
+    _pm6: float = _PM6,
+    _cm1: float = _CM1,
+    _cm2: float = _CM2,
+    _cm3: float = _CM3,
+    _cm4m6: float = _CM4_M_6,
+    _cm5: float = _CM5,
+    _cm6: float = _CM6,
 ) -> tuple[float, float]:
     """Solve scalar WGS84 direct rhumb problem in pure Python `math` (zero NumPy).
 
@@ -320,52 +519,169 @@ def rhumb_direct_scalar_math(
     elif -360.0 <= azi < -180.0:
         r = azi + 360.0
     else:
-        r = _remainder(azi, 360.0)
+        r = _rem(azi, 360.0)
 
     if -45.0 <= r <= 45.0:
-        rad = r * _DEG2RAD
+        rad = r * _d2r
         s_azi = _sin(rad) + 0.0
         c_azi = _cos(rad)
     elif 45.0 < r < 135.0:
-        rad = (r - 90.0) * _DEG2RAD
+        rad = (r - 90.0) * _d2r
         s_azi = _cos(rad)
         c_azi = -_sin(rad) + 0.0
     elif -135.0 < r < -45.0:
-        rad = (r + 90.0) * _DEG2RAD
+        rad = (r + 90.0) * _d2r
         s_azi = -_cos(rad)
         c_azi = _sin(rad) + 0.0
     else:
-        rad = ((r - 180.0) if r > 0.0 else (r + 180.0)) * _DEG2RAD
+        rad = ((r - 180.0) if r > 0.0 else (r + 180.0)) * _d2r
         s_azi = -_sin(rad) + 0.0
         c_azi = -_cos(rad)
 
     # sincosd_lat(lat1)
-    abs1 = -lat1 if lat1 < 0.0 else lat1
-    if abs1 > 45.0:
-        ang1 = (90.0 - abs1) * _DEG2RAD
-        s1_abs = _cos(ang1)
-        x_phi1 = _sin(ang1)
+    if lat1 > 0.0:
+        if lat1 > 45.0:
+            ang1 = (90.0 - lat1) * _d2r
+            y_phi1 = _cos(ang1)
+            x_phi1 = _sin(ang1)
+        else:
+            ang1 = lat1 * _d2r
+            y_phi1 = _sin(ang1)
+            x_phi1 = _cos(ang1)
+    elif lat1 < 0.0:
+        abs1 = -lat1
+        if abs1 > 45.0:
+            ang1 = (90.0 - abs1) * _d2r
+            y_phi1 = -_cos(ang1)
+            x_phi1 = _sin(ang1)
+        else:
+            ang1 = abs1 * _d2r
+            y_phi1 = -_sin(ang1)
+            x_phi1 = _cos(ang1)
     else:
-        ang1 = abs1 * _DEG2RAD
-        s1_abs = _sin(ang1)
-        x_phi1 = _cos(ang1)
-    y_phi1 = _copysign(s1_abs, lat1) + 0.0
+        y_phi1 = 0.0
+        x_phi1 = 1.0
 
     # convert_aux(C_MU_PHI, y_phi1, x_phi1) -> (y_mu1, x_mu1)
     u = 2.0 * (x_phi1 - y_phi1) * (x_phi1 + y_phi1)
-    b5 = u * _MP6 + _MP5
-    b4 = u * b5 + _MP4_M_6
-    b3 = u * b4 - b5 + _MP3
-    b2 = u * b3 - b4 + _MP2
-    b1 = u * b2 - b3 + _MP1
+    b5 = u * _mp6 + _mp5
+    b4 = u * b5 + _mp4m6
+    b3 = u * b4 - b5 + _mp3
+    b2 = u * b3 - b4 + _mp2
+    b1 = u * b2 - b3 + _mp1
     d_eta = (2.0 * x_phi1 * y_phi1) * b1
     d2 = d_eta * d_eta
-    s_d = d_eta * (1.0 - d2 * (_INV6 - d2 * _INV120))
-    c_d = 1.0 - d2 * (0.5 - d2 * _INV24)
+    s_d = d_eta * (1.0 - d2 * (0.16666666666666666 - d2 * 0.008333333333333333))
+    c_d = 1.0 - d2 * (0.5 - d2 * 0.041666666666666664)
     y_mu1 = y_phi1 * c_d + x_phi1 * s_d
     x_mu1 = x_phi1 * c_d - y_phi1 * s_d
 
-    mu12 = (s12 * c_azi) / _WGS84_RQ
+    mu12 = (s12 * c_azi) / _rq
+    abs_mu12 = -mu12 if mu12 < 0.0 else mu12
+
+    # Fast chord pole-bound path: arcsin(x_mu1) >= x_mu1 guarantees no pole landing/overshoot
+    if abs_mu12 < x_mu1 - 1e-9 and mu12 != 0.0 and s12 != 0.0 and s_azi != 0.0:
+        s_m = _sin(mu12)
+        c_m = _cos(mu12)
+        y_mu2 = y_mu1 * c_m + x_mu1 * s_m
+        x_mu2 = x_mu1 * c_m - y_mu1 * s_m
+        if x_mu2 < 0.0:
+            x_mu2 = 0.0
+        inv_r = 1.5 - 0.5 * (x_mu2 * x_mu2 + y_mu2 * y_mu2)
+        y_mu2 *= inv_r
+        x_mu2 *= inv_r
+
+        cos2_m2 = (x_mu2 - y_mu2) * (x_mu2 + y_mu2)
+        xy_m2 = x_mu2 * y_mu2
+        u2 = 2.0 * cos2_m2
+        b5 = u2 * _pm6 + _pm5
+        b4 = u2 * b5 + _pm4m6
+        b3 = u2 * b4 - b5 + _pm3
+        b2 = u2 * b3 - b4 + _pm2
+        b1 = u2 * b2 - b3 + _pm1
+        d_eta = (2.0 * xy_m2) * b1
+        d2 = d_eta * d_eta
+        s_d = d_eta * (1.0 - d2 * (0.16666666666666666 - d2 * 0.008333333333333333))
+        c_d = 1.0 - d2 * (0.5 - d2 * 0.041666666666666664)
+        y_phi2 = y_mu2 * c_d + x_mu2 * s_d
+        x_phi2 = x_mu2 * c_d - y_mu2 * s_d
+
+        ay = -y_phi2 if y_phi2 < 0.0 else y_phi2
+        pos = (90.0 - _atan2(x_phi2, ay) * _r2d) if ay > x_phi2 else (_atan2(ay, x_phi2) * _r2d)
+        lat2 = (-pos if y_phi2 < 0.0 else pos) + 0.0
+
+        cos2_1 = (x_mu1 - y_mu1) * (x_mu1 + y_mu1)
+        xy1 = x_mu1 * y_mu1
+        u1 = 2.0 * cos2_1
+        b5 = u1 * _cm6 + _cm5
+        b4 = u1 * b5 + _cm4m6
+        b3 = u1 * b4 - b5 + _cm3
+        b2 = u1 * b3 - b4 + _cm2
+        b1 = u1 * b2 - b3 + _cm1
+        d_eta1 = (2.0 * xy1) * b1
+        d2_1 = d_eta1 * d_eta1
+        xc1 = x_mu1 * (1.0 - d2_1 * (0.5 - d2_1 * 0.041666666666666664)) - y_mu1 * (
+            d_eta1 * (1.0 - d2_1 * (0.16666666666666666 - d2_1 * 0.008333333333333333))
+        )
+
+        b5 = u2 * _cm6 + _cm5
+        b4 = u2 * b5 + _cm4m6
+        b3 = u2 * b4 - b5 + _cm3
+        b2 = u2 * b3 - b4 + _cm2
+        b1 = u2 * b2 - b3 + _cm1
+        d_eta2 = (2.0 * xy_m2) * b1
+        d2_2 = d_eta2 * d_eta2
+        xc2 = x_mu2 * (1.0 - d2_2 * (0.5 - d2_2 * 0.041666666666666664)) - y_mu2 * (
+            d_eta2 * (1.0 - d2_2 * (0.16666666666666666 - d2_2 * 0.008333333333333333))
+        )
+
+        d2m = mu12 * mu12
+        if abs_mu12 < 0.05:
+            dsinc = 1.0 - (d2m * 0.16666666666666666) * (
+                1.0 - (d2m * 0.05) * (1.0 - d2m * 0.023809523809523808)
+            )
+        else:
+            dsinc = (y_mu2 * x_mu1 - y_mu1 * x_mu2) / mu12
+        x_bar = cos2_1 + cos2_m2
+        dx = -4.0 * (y_mu1 * x_mu2 + x_mu1 * y_mu2) * dsinc
+        d2q_dx = (0.25 * d2m) * dx
+        z_bar = xy1 + xy_m2
+        dz = 2.0 * (x_mu1 * x_mu2 - y_mu1 * y_mu2) * dsinc
+
+        b5_bar = _cm5 + x_bar * _cm6
+        db5 = dx * _cm6
+        b4_bar = _cm4m6 + x_bar * b5_bar + d2q_dx * db5
+        db4 = x_bar * db5 + dx * b5_bar
+        b3_bar = _cm3 + x_bar * b4_bar + d2q_dx * db4 - b5_bar
+        db3 = x_bar * db4 + dx * b4_bar - db5
+        b2_bar = _cm2 + x_bar * b3_bar + d2q_dx * db3 - b4_bar
+        db2 = x_bar * db3 + dx * b3_bar - db4
+        b1_bar = _cm1 + x_bar * b2_bar + d2q_dx * db2 - b3_bar
+        db1 = x_bar * db2 + dx * b2_bar - db3
+        chi12 = mu12 * (1.0 + (z_bar * db1 + dz * b1_bar))
+
+        psi12 = _asinh((1.0 / xc1 + 1.0 / xc2) * _tan(0.5 * chi12))
+        dlon_deg = (psi12 * (s_azi / c_azi)) * _r2d
+        if (dlon_deg - dlon_deg) != 0.0:
+            return lat2, _NAN
+        if -180.0 <= lon1 < 180.0:
+            base_lon = lon1
+        else:
+            base_lon = _rem(lon1, 360.0)
+            if base_lon >= 180.0:
+                base_lon = -180.0
+        if dlon_deg >= 180.0 or dlon_deg <= -180.0:
+            dlon_deg = _rem(dlon_deg, 360.0)
+        lon_raw = base_lon + dlon_deg
+        if lon_raw >= 180.0:
+            lon2 = lon_raw - 360.0
+        elif lon_raw < -180.0:
+            lon2 = lon_raw + 360.0
+            if lon2 >= 180.0:
+                lon2 = -180.0
+        else:
+            lon2 = lon_raw
+        return lat2, (0.0 if lon2 == 0.0 else lon2)
 
     # Remaining rectifying arc to North and South poles
     colat_mu = _atan2(x_mu1, -y_mu1 if y_mu1 < 0.0 else y_mu1)
@@ -413,11 +729,11 @@ def rhumb_direct_scalar_math(
         cos2_m2 = (x_mu2 - y_mu2) * (x_mu2 + y_mu2)
         xy_m2 = x_mu2 * y_mu2
         u = 2.0 * cos2_m2
-        b5 = u * _PM6 + _PM5
-        b4 = u * b5 + _PM4_M_6
-        b3 = u * b4 - b5 + _PM3
-        b2 = u * b3 - b4 + _PM2
-        b1 = u * b2 - b3 + _PM1
+        b5 = u * _pm6 + _pm5
+        b4 = u * b5 + _pm4m6
+        b3 = u * b4 - b5 + _pm3
+        b2 = u * b3 - b4 + _pm2
+        b1 = u * b2 - b3 + _pm1
         d_eta = (2.0 * xy_m2) * b1
         d2 = d_eta * d_eta
         s_d = d_eta * (1.0 - d2 * (_INV6 - d2 * _INV120))
@@ -429,10 +745,10 @@ def rhumb_direct_scalar_math(
         ay = -y_phi2 if y_phi2 < 0.0 else y_phi2
         ax = -x_phi2 if x_phi2 < 0.0 else x_phi2
         if ay > ax:
-            ang = _atan2(ax, ay) * _RAD2DEG
+            ang = _atan2(ax, ay) * _r2d
             pos = (90.0 + ang) if x_phi2 < 0.0 else (90.0 - ang)
         else:
-            ang = _atan2(ay, ax) * _RAD2DEG
+            ang = _atan2(ay, ax) * _r2d
             pos = (180.0 - ang) if x_phi2 < 0.0 else ang
         lat2 = (-pos if y_phi2 < 0.0 else pos) + 0.0
 
@@ -440,7 +756,7 @@ def rhumb_direct_scalar_math(
     if s12 == 0.0 or s_azi == 0.0:
         if -180.0 <= lon1 < 180.0:
             return lat2, (0.0 if lon1 == 0.0 else lon1)
-        r_lo = _remainder(lon1, 360.0)
+        r_lo = _rem(lon1, 360.0)
         if r_lo >= 180.0:
             return lat2, -180.0
         return lat2, (0.0 if r_lo == 0.0 else r_lo)
@@ -448,17 +764,17 @@ def rhumb_direct_scalar_math(
         return lat2, _NAN
     elif mu12 == 0.0:
         r_par = _WGS84_A * x_phi1 / _sqrt(1.0 - _WGS84_E2 * y_phi1 * y_phi1)
-        dlon_deg = (s12 * s_azi / r_par) * _RAD2DEG
+        dlon_deg = (s12 * s_azi / r_par) * _r2d
     else:
         # convert_aux_cos(C_CHI_MU, y_mu1, x_mu1) & (y_mu2, x_mu2)
         cos2_1 = (x_mu1 - y_mu1) * (x_mu1 + y_mu1)
         xy1 = x_mu1 * y_mu1
         u1 = 2.0 * cos2_1
-        b5 = u1 * _CM6 + _CM5
-        b4 = u1 * b5 + _CM4_M_6
-        b3 = u1 * b4 - b5 + _CM3
-        b2 = u1 * b3 - b4 + _CM2
-        b1 = u1 * b2 - b3 + _CM1
+        b5 = u1 * _cm6 + _cm5
+        b4 = u1 * b5 + _cm4m6
+        b3 = u1 * b4 - b5 + _cm3
+        b2 = u1 * b3 - b4 + _cm2
+        b1 = u1 * b2 - b3 + _cm1
         d_eta1 = (2.0 * xy1) * b1
         d2_1 = d_eta1 * d_eta1
         xc1 = x_mu1 * (1.0 - d2_1 * (0.5 - d2_1 * _INV24)) - y_mu1 * (
@@ -467,11 +783,11 @@ def rhumb_direct_scalar_math(
 
         # Reuse cos2_m2, xy_m2 already computed during C_PHI_MU conversion
         u2 = 2.0 * cos2_m2
-        b5 = u2 * _CM6 + _CM5
-        b4 = u2 * b5 + _CM4_M_6
-        b3 = u2 * b4 - b5 + _CM3
-        b2 = u2 * b3 - b4 + _CM2
-        b1 = u2 * b2 - b3 + _CM1
+        b5 = u2 * _cm6 + _cm5
+        b4 = u2 * b5 + _cm4m6
+        b3 = u2 * b4 - b5 + _cm3
+        b2 = u2 * b3 - b4 + _cm2
+        b1 = u2 * b2 - b3 + _cm1
         d_eta2 = (2.0 * xy_m2) * b1
         d2_2 = d_eta2 * d_eta2
         xc2 = x_mu2 * (1.0 - d2_2 * (0.5 - d2_2 * _INV24)) - y_mu2 * (
@@ -490,20 +806,20 @@ def rhumb_direct_scalar_math(
         z_bar = xy1 + xy_m2
         dz = 2.0 * (x_mu1 * x_mu2 - y_mu1 * y_mu2) * dsinc
 
-        b5_bar = _CM5 + x_bar * _CM6
-        db5 = dx * _CM6
-        b4_bar = _CM4_M_6 + x_bar * b5_bar + d2q_dx * db5
+        b5_bar = _cm5 + x_bar * _cm6
+        db5 = dx * _cm6
+        b4_bar = _cm4m6 + x_bar * b5_bar + d2q_dx * db5
         db4 = x_bar * db5 + dx * b5_bar
-        b3_bar = _CM3 + x_bar * b4_bar + d2q_dx * db4 - b5_bar
+        b3_bar = _cm3 + x_bar * b4_bar + d2q_dx * db4 - b5_bar
         db3 = x_bar * db4 + dx * b4_bar - db5
-        b2_bar = _CM2 + x_bar * b3_bar + d2q_dx * db3 - b4_bar
+        b2_bar = _cm2 + x_bar * b3_bar + d2q_dx * db3 - b4_bar
         db2 = x_bar * db3 + dx * b3_bar - db4
-        b1_bar = _CM1 + x_bar * b2_bar + d2q_dx * db2 - b3_bar
+        b1_bar = _cm1 + x_bar * b2_bar + d2q_dx * db2 - b3_bar
         db1 = x_bar * db2 + dx * b2_bar - db3
         chi12 = mu12 * (1.0 + (z_bar * db1 + dz * b1_bar))
 
         psi12 = _asinh((1.0 / xc1 + 1.0 / xc2) * _tan(0.5 * chi12))
-        dlon_deg = (psi12 * (s_azi / c_azi)) * _RAD2DEG
+        dlon_deg = (psi12 * (s_azi / c_azi)) * _r2d
 
     # Pre-wrap lon1 and reduce |dlon_deg| >= 180 before adding to preserve all 53 bits
     # near Greenwich and prevent absorption / 180-deg errors up to +-DBL_MAX.
@@ -512,11 +828,11 @@ def rhumb_direct_scalar_math(
     if -180.0 <= lon1 < 180.0:
         base_lon = lon1
     else:
-        base_lon = _remainder(lon1, 360.0)
+        base_lon = _rem(lon1, 360.0)
         if base_lon >= 180.0:
             base_lon = -180.0
     if dlon_deg >= 180.0 or dlon_deg <= -180.0:
-        dlon_deg = _remainder(dlon_deg, 360.0)
+        dlon_deg = _rem(dlon_deg, 360.0)
     lon_raw = base_lon + dlon_deg
     if lon_raw >= 180.0:
         lon2 = lon_raw - 360.0
@@ -550,13 +866,193 @@ def rhumb_inverse_tiny_1d(
         out_s12[0] = s
         return out_azi, out_s12
 
+    inv_fn = rhumb_inverse_scalar_math
+    if (
+        lat1.flags.c_contiguous
+        and lon1.flags.c_contiguous
+        and lat2.flags.c_contiguous
+        and lon2.flags.c_contiguous
+    ):
+        out_azi = np.empty(n, dtype=np.float64)
+        out_s12 = np.empty(n, dtype=np.float64)
+        b_la1: Any = lat1
+        b_lo1: Any = lon1
+        b_la2: Any = lat2
+        b_lo2: Any = lon2
+        b_az: Any = out_azi
+        b_s: Any = out_s12
+        mv_la1: Any = memoryview(b_la1)
+        mv_lo1: Any = memoryview(b_lo1)
+        mv_la2: Any = memoryview(b_la2)
+        mv_lo2: Any = memoryview(b_lo2)
+        mv_az: Any = memoryview(b_az)
+        mv_s: Any = memoryview(b_s)
+        sin = _sin
+        cos = _cos
+        tan = _tan
+        asinh = _asinh
+        atan2 = _atan2
+        sqrt = _sqrt
+        d2r = _DEG2RAD
+        r2d = _RAD2DEG
+        rq = _WGS84_RQ
+        mp1, mp2, mp3, mp4m6, mp5, mp6 = _MP1, _MP2, _MP3, _MP4_M_6, _MP5, _MP6
+        cp1, cp2, cp3, cp4m6, cp5, cp6 = _CP1, _CP2, _CP3, _CP4_M_6, _CP5, _CP6
+        for i in range(n):
+            la1: float = mv_la1[i]
+            lo1: float = mv_lo1[i]
+            la2: float = mv_la2[i]
+            lo2: float = mv_lo2[i]
+            if (
+                -90.0 < la1 < 90.0
+                and -90.0 < la2 < 90.0
+                and la1 != la2
+                and -180.0 <= lo1 <= 180.0
+                and -180.0 <= lo2 <= 180.0
+                and lo1 != lo2
+            ):
+                d = lo2 - lo1
+                if -180.0 < d < 180.0:
+                    lam12 = d * d2r
+                    phi12 = (la2 - la1) * d2r
+                    if la1 > 0.0:
+                        if la1 > 45.0:
+                            ang1 = (90.0 - la1) * d2r
+                            y1 = cos(ang1)
+                            x1 = sin(ang1)
+                        else:
+                            ang1 = la1 * d2r
+                            y1 = sin(ang1)
+                            x1 = cos(ang1)
+                    elif la1 < 0.0:
+                        abs1 = -la1
+                        if abs1 > 45.0:
+                            ang1 = (90.0 - abs1) * d2r
+                            y1 = -cos(ang1)
+                            x1 = sin(ang1)
+                        else:
+                            ang1 = abs1 * d2r
+                            y1 = -sin(ang1)
+                            x1 = cos(ang1)
+                    else:
+                        y1 = 0.0
+                        x1 = 1.0
+                    if la2 > 0.0:
+                        if la2 > 45.0:
+                            ang2 = (90.0 - la2) * d2r
+                            y2 = cos(ang2)
+                            x2 = sin(ang2)
+                        else:
+                            ang2 = la2 * d2r
+                            y2 = sin(ang2)
+                            x2 = cos(ang2)
+                    elif la2 < 0.0:
+                        abs2 = -la2
+                        if abs2 > 45.0:
+                            ang2 = (90.0 - abs2) * d2r
+                            y2 = -cos(ang2)
+                            x2 = sin(ang2)
+                        else:
+                            ang2 = abs2 * d2r
+                            y2 = -sin(ang2)
+                            x2 = cos(ang2)
+                    else:
+                        y2 = 0.0
+                        x2 = 1.0
+                    c21 = (x1 - y1) * (x1 + y1)
+                    c22 = (x2 - y2) * (x2 + y2)
+                    xy1 = x1 * y1
+                    xy2 = x2 * y2
+                    d2 = phi12 * phi12
+                    if -0.05 < phi12 < 0.05:
+                        dsinc = 1.0 - (d2 * 0.16666666666666666) * (
+                            1.0 - (d2 * 0.05) * (1.0 - d2 * 0.023809523809523808)
+                        )
+                    else:
+                        dsinc = (y2 * x1 - y1 * x2) / phi12
+                    xb = c21 + c22
+                    dx = -4.0 * (y1 * x2 + x1 * y2) * dsinc
+                    d2q = (0.25 * d2) * dx
+                    zb = xy1 + xy2
+                    dz = 2.0 * (x1 * x2 - y1 * y2) * dsinc
+
+                    b5b = mp5 + xb * mp6
+                    db5 = dx * mp6
+                    b4b = mp4m6 + xb * b5b + d2q * db5
+                    db4 = xb * db5 + dx * b5b
+                    b3b = mp3 + xb * b4b + d2q * db4 - b5b
+                    db3 = xb * db4 + dx * b4b - db5
+                    b2b = mp2 + xb * b3b + d2q * db3 - b4b
+                    db2 = xb * db3 + dx * b3b - db4
+                    b1b = mp1 + xb * b2b + d2q * db2 - b3b
+                    db1 = xb * db2 + dx * b2b - db3
+                    mu12 = phi12 * (1.0 + (zb * db1 + dz * b1b))
+
+                    u1 = 2.0 * c21
+                    b5 = u1 * cp6 + cp5
+                    b4 = u1 * b5 + cp4m6
+                    b3 = u1 * b4 - b5 + cp3
+                    b2 = u1 * b3 - b4 + cp2
+                    b1 = u1 * b2 - b3 + cp1
+                    de1 = (2.0 * xy1) * b1
+                    d21 = de1 * de1
+                    xc1 = x1 * (1.0 - d21 * (0.5 - d21 * 0.041666666666666664)) - y1 * (
+                        de1 * (1.0 - d21 * (0.16666666666666666 - d21 * 0.008333333333333333))
+                    )
+                    u2 = 2.0 * c22
+                    b5 = u2 * cp6 + cp5
+                    b4 = u2 * b5 + cp4m6
+                    b3 = u2 * b4 - b5 + cp3
+                    b2 = u2 * b3 - b4 + cp2
+                    b1 = u2 * b2 - b3 + cp1
+                    de2 = (2.0 * xy2) * b1
+                    d22 = de2 * de2
+                    xc2 = x2 * (1.0 - d22 * (0.5 - d22 * 0.041666666666666664)) - y2 * (
+                        de2 * (1.0 - d22 * (0.16666666666666666 - d22 * 0.008333333333333333))
+                    )
+
+                    b5b = cp5 + xb * cp6
+                    db5 = dx * cp6
+                    b4b = cp4m6 + xb * b5b + d2q * db5
+                    db4 = xb * db5 + dx * b5b
+                    b3b = cp3 + xb * b4b + d2q * db4 - b5b
+                    db3 = xb * db4 + dx * b4b - db5
+                    b2b = cp2 + xb * b3b + d2q * db3 - b4b
+                    db2 = xb * db3 + dx * b3b - db4
+                    b1b = cp1 + xb * b2b + d2q * db2 - b3b
+                    db1 = xb * db2 + dx * b2b - db3
+                    chi12 = phi12 * (1.0 + (zb * db1 + dz * b1b))
+
+                    psi12 = asinh((1.0 / xc1 + 1.0 / xc2) * tan(0.5 * chi12))
+                    if not (-1e-100 < phi12 < 1e-100 or psi12 == 0.0):
+                        ay = -lam12 if lam12 < 0.0 else lam12
+                        ax = -psi12 if psi12 < 0.0 else psi12
+                        if ay > ax:
+                            ang = atan2(ax, ay) * r2d
+                            pos = (90.0 + ang) if psi12 < 0.0 else (90.0 - ang)
+                        else:
+                            ang = atan2(ay, ax) * r2d
+                            pos = (180.0 - ang) if psi12 < 0.0 else ang
+                        azi_v = (360.0 - pos) if lam12 < 0.0 else pos
+                        if azi_v >= 360.0 or azi_v == 0.0:
+                            azi_v = 0.0
+                        mv_az[i] = azi_v
+                        q = mu12 / psi12
+                        mv_s[i] = (
+                            rq * sqrt(lam12 * lam12 + psi12 * psi12) * (-q if q < 0.0 else q) + 0.0
+                        )
+                        continue
+            az, s = inv_fn(la1, lo1, la2, lo2)
+            mv_az[i] = az
+            mv_s[i] = s
+        return out_azi, out_s12
+
     la1_list: list[float] = lat1.tolist()
     lo1_list: list[float] = lon1.tolist()
     la2_list: list[float] = lat2.tolist()
     lo2_list: list[float] = lon2.tolist()
     out_azi_list: list[float] = [0.0] * n
     out_s12_list: list[float] = [0.0] * n
-    inv_fn = rhumb_inverse_scalar_math
     for i, (la1, lo1, la2, lo2) in enumerate(
         zip(la1_list, lo1_list, la2_list, lo2_list, strict=True)
     ):
@@ -587,13 +1083,223 @@ def rhumb_direct_tiny_1d(
         out_lo2[0] = lo2
         return out_la2, out_lo2
 
+    dir_fn = rhumb_direct_scalar_math
+    if (
+        lat1.flags.c_contiguous
+        and lon1.flags.c_contiguous
+        and azi.flags.c_contiguous
+        and s12.flags.c_contiguous
+    ):
+        out_la2 = np.empty(n, dtype=np.float64)
+        out_lo2 = np.empty(n, dtype=np.float64)
+        b_la1: Any = lat1
+        b_lo1: Any = lon1
+        b_az: Any = azi
+        b_s: Any = s12
+        b_ola2: Any = out_la2
+        b_olo2: Any = out_lo2
+        mv_la1: Any = memoryview(b_la1)
+        mv_lo1: Any = memoryview(b_lo1)
+        mv_az: Any = memoryview(b_az)
+        mv_s: Any = memoryview(b_s)
+        mv_ola2: Any = memoryview(b_ola2)
+        mv_olo2: Any = memoryview(b_olo2)
+        sin = _sin
+        cos = _cos
+        tan = _tan
+        asinh = _asinh
+        atan2 = _atan2
+        rem = _remainder
+        d2r = _DEG2RAD
+        r2d = _RAD2DEG
+        rq = _WGS84_RQ
+        mp1, mp2, mp3, mp4m6, mp5, mp6 = _MP1, _MP2, _MP3, _MP4_M_6, _MP5, _MP6
+        pm1, pm2, pm3, pm4m6, pm5, pm6 = _PM1, _PM2, _PM3, _PM4_M_6, _PM5, _PM6
+        cm1, cm2, cm3, cm4m6, cm5, cm6 = _CM1, _CM2, _CM3, _CM4_M_6, _CM5, _CM6
+        for i in range(n):
+            la1: float = mv_la1[i]
+            lo1: float = mv_lo1[i]
+            az_i: float = mv_az[i]
+            s_i: float = mv_s[i]
+            if (
+                -90.0 < la1 < 90.0
+                and -180.0 <= lo1 < 180.0
+                and -360.0 <= az_i <= 360.0
+                and (s_i - s_i) == 0.0
+                and s_i != 0.0
+            ):
+                if -180.0 <= az_i <= 180.0:
+                    r = az_i
+                elif az_i > 180.0:
+                    r = az_i - 360.0
+                else:
+                    r = az_i + 360.0
+                if -45.0 <= r <= 45.0:
+                    rad = r * d2r
+                    s_azi = sin(rad) + 0.0
+                    c_azi = cos(rad)
+                elif 45.0 < r < 135.0:
+                    rad = (r - 90.0) * d2r
+                    s_azi = cos(rad)
+                    c_azi = -sin(rad) + 0.0
+                elif -135.0 < r < -45.0:
+                    rad = (r + 90.0) * d2r
+                    s_azi = -cos(rad)
+                    c_azi = sin(rad) + 0.0
+                else:
+                    rad = ((r - 180.0) if r > 0.0 else (r + 180.0)) * d2r
+                    s_azi = -sin(rad) + 0.0
+                    c_azi = -cos(rad)
+
+                if la1 > 0.0:
+                    if la1 > 45.0:
+                        ang1 = (90.0 - la1) * d2r
+                        y_phi1 = cos(ang1)
+                        x_phi1 = sin(ang1)
+                    else:
+                        ang1 = la1 * d2r
+                        y_phi1 = sin(ang1)
+                        x_phi1 = cos(ang1)
+                elif la1 < 0.0:
+                    abs1 = -la1
+                    if abs1 > 45.0:
+                        ang1 = (90.0 - abs1) * d2r
+                        y_phi1 = -cos(ang1)
+                        x_phi1 = sin(ang1)
+                    else:
+                        ang1 = abs1 * d2r
+                        y_phi1 = -sin(ang1)
+                        x_phi1 = cos(ang1)
+                else:
+                    y_phi1 = 0.0
+                    x_phi1 = 1.0
+
+                u = 2.0 * (x_phi1 - y_phi1) * (x_phi1 + y_phi1)
+                b5 = u * mp6 + mp5
+                b4 = u * b5 + mp4m6
+                b3 = u * b4 - b5 + mp3
+                b2 = u * b3 - b4 + mp2
+                b1 = u * b2 - b3 + mp1
+                d_eta = (2.0 * x_phi1 * y_phi1) * b1
+                d2 = d_eta * d_eta
+                s_d = d_eta * (1.0 - d2 * (0.16666666666666666 - d2 * 0.008333333333333333))
+                c_d = 1.0 - d2 * (0.5 - d2 * 0.041666666666666664)
+                y_mu1 = y_phi1 * c_d + x_phi1 * s_d
+                x_mu1 = x_phi1 * c_d - y_phi1 * s_d
+
+                mu12 = (s_i * c_azi) / rq
+                abs_mu12 = -mu12 if mu12 < 0.0 else mu12
+                if abs_mu12 < x_mu1 - 1e-9 and mu12 != 0.0 and s_azi != 0.0:
+                    s_m = sin(mu12)
+                    c_m = cos(mu12)
+                    y_mu2 = y_mu1 * c_m + x_mu1 * s_m
+                    x_mu2 = x_mu1 * c_m - y_mu1 * s_m
+                    if x_mu2 < 0.0:
+                        x_mu2 = 0.0
+                    inv_r = 1.5 - 0.5 * (x_mu2 * x_mu2 + y_mu2 * y_mu2)
+                    y_mu2 *= inv_r
+                    x_mu2 *= inv_r
+
+                    c2m2 = (x_mu2 - y_mu2) * (x_mu2 + y_mu2)
+                    xym2 = x_mu2 * y_mu2
+                    u2 = 2.0 * c2m2
+                    b5 = u2 * pm6 + pm5
+                    b4 = u2 * b5 + pm4m6
+                    b3 = u2 * b4 - b5 + pm3
+                    b2 = u2 * b3 - b4 + pm2
+                    b1 = u2 * b2 - b3 + pm1
+                    d_eta = (2.0 * xym2) * b1
+                    d2 = d_eta * d_eta
+                    s_d = d_eta * (1.0 - d2 * (0.16666666666666666 - d2 * 0.008333333333333333))
+                    c_d = 1.0 - d2 * (0.5 - d2 * 0.041666666666666664)
+                    y_phi2 = y_mu2 * c_d + x_mu2 * s_d
+                    x_phi2 = x_mu2 * c_d - y_mu2 * s_d
+
+                    ay = -y_phi2 if y_phi2 < 0.0 else y_phi2
+                    pos = (
+                        (90.0 - atan2(x_phi2, ay) * r2d)
+                        if ay > x_phi2
+                        else (atan2(ay, x_phi2) * r2d)
+                    )
+                    la2_v = (-pos if y_phi2 < 0.0 else pos) + 0.0
+
+                    c21 = (x_mu1 - y_mu1) * (x_mu1 + y_mu1)
+                    xy1 = x_mu1 * y_mu1
+                    u1 = 2.0 * c21
+                    b5 = u1 * cm6 + cm5
+                    b4 = u1 * b5 + cm4m6
+                    b3 = u1 * b4 - b5 + cm3
+                    b2 = u1 * b3 - b4 + cm2
+                    b1 = u1 * b2 - b3 + cm1
+                    de1 = (2.0 * xy1) * b1
+                    d21 = de1 * de1
+                    xc1 = x_mu1 * (1.0 - d21 * (0.5 - d21 * 0.041666666666666664)) - y_mu1 * (
+                        de1 * (1.0 - d21 * (0.16666666666666666 - d21 * 0.008333333333333333))
+                    )
+                    b5 = u2 * cm6 + cm5
+                    b4 = u2 * b5 + cm4m6
+                    b3 = u2 * b4 - b5 + cm3
+                    b2 = u2 * b3 - b4 + cm2
+                    b1 = u2 * b2 - b3 + cm1
+                    de2 = (2.0 * xym2) * b1
+                    d22 = de2 * de2
+                    xc2 = x_mu2 * (1.0 - d22 * (0.5 - d22 * 0.041666666666666664)) - y_mu2 * (
+                        de2 * (1.0 - d22 * (0.16666666666666666 - d22 * 0.008333333333333333))
+                    )
+                    d2m = mu12 * mu12
+                    if abs_mu12 < 0.05:
+                        dsinc = 1.0 - (d2m * 0.16666666666666666) * (
+                            1.0 - (d2m * 0.05) * (1.0 - d2m * 0.023809523809523808)
+                        )
+                    else:
+                        dsinc = (y_mu2 * x_mu1 - y_mu1 * x_mu2) / mu12
+                    xb = c21 + c2m2
+                    dx = -4.0 * (y_mu1 * x_mu2 + x_mu1 * y_mu2) * dsinc
+                    d2q = (0.25 * d2m) * dx
+                    zb = xy1 + xym2
+                    dz = 2.0 * (x_mu1 * x_mu2 - y_mu1 * y_mu2) * dsinc
+                    b5b = cm5 + xb * cm6
+                    db5 = dx * cm6
+                    b4b = cm4m6 + xb * b5b + d2q * db5
+                    db4 = xb * db5 + dx * b5b
+                    b3b = cm3 + xb * b4b + d2q * db4 - b5b
+                    db3 = xb * db4 + dx * b4b - db5
+                    b2b = cm2 + xb * b3b + d2q * db3 - b4b
+                    db2 = xb * db3 + dx * b3b - db4
+                    b1b = cm1 + xb * b2b + d2q * db2 - b3b
+                    db1 = xb * db2 + dx * b2b - db3
+                    chi12 = mu12 * (1.0 + (zb * db1 + dz * b1b))
+
+                    psi12 = asinh((1.0 / xc1 + 1.0 / xc2) * tan(0.5 * chi12))
+                    dlon_deg = (psi12 * (s_azi / c_azi)) * r2d
+                    mv_ola2[i] = la2_v
+                    if (dlon_deg - dlon_deg) != 0.0:
+                        mv_olo2[i] = _NAN
+                    else:
+                        if dlon_deg >= 180.0 or dlon_deg <= -180.0:
+                            dlon_deg = rem(dlon_deg, 360.0)
+                        lon_raw = lo1 + dlon_deg
+                        if lon_raw >= 180.0:
+                            lo2_v = lon_raw - 360.0
+                        elif lon_raw < -180.0:
+                            lo2_v = lon_raw + 360.0
+                            if lo2_v >= 180.0:
+                                lo2_v = -180.0
+                        else:
+                            lo2_v = lon_raw
+                        mv_olo2[i] = 0.0 if lo2_v == 0.0 else lo2_v
+                    continue
+            la2, lo2 = dir_fn(la1, lo1, az_i, s_i)
+            mv_ola2[i] = la2
+            mv_olo2[i] = lo2
+        return out_la2, out_lo2
+
     la1_list: list[float] = lat1.tolist()
     lo1_list: list[float] = lon1.tolist()
     az_list: list[float] = azi.tolist()
     s_list: list[float] = s12.tolist()
     out_la2_list: list[float] = [0.0] * n
     out_lo2_list: list[float] = [0.0] * n
-    dir_fn = rhumb_direct_scalar_math
     for i, (la1, lo1, az, s) in enumerate(zip(la1_list, lo1_list, az_list, s_list, strict=True)):
         la2, lo2 = dir_fn(la1, lo1, az, s)
         out_la2_list[i] = la2
@@ -1270,12 +1976,164 @@ def rhumb_direct_tiny_1_to_k(
     return np.array(out_la2, dtype=np.float64), np.array(out_lo2, dtype=np.float64)
 
 
-def rhumb_distance_scalar_math(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+def rhumb_distance_scalar_math(
+    lat1: float,
+    lon1: float,
+    lat2: float,
+    lon2: float,
+    _sin: Callable[[float], float] = math.sin,
+    _cos: Callable[[float], float] = math.cos,
+    _tan: Callable[[float], float] = math.tan,
+    _asinh: Callable[[float], float] = math.asinh,
+    _sqrt: Callable[[float], float] = math.sqrt,
+    _d2r: float = _DEG2RAD,
+    _rq: float = _WGS84_RQ,
+    _mp1: float = _MP1,
+    _mp2: float = _MP2,
+    _mp3: float = _MP3,
+    _mp4m6: float = _MP4_M_6,
+    _mp5: float = _MP5,
+    _mp6: float = _MP6,
+    _cp1: float = _CP1,
+    _cp2: float = _CP2,
+    _cp3: float = _CP3,
+    _cp4m6: float = _CP4_M_6,
+    _cp5: float = _CP5,
+    _cp6: float = _CP6,
+) -> float:
     """Solve scalar WGS84 rhumb distance `s12` (m) only, bit-identical to the inverse `s12`.
 
     Skips `atan2d`/`wrap360` entirely and skips `C_CHI_PHI`/`tan`/`asinh` on meridional
     (`lam12 == 0`) and polar legs. Returns `nan` on invalid domain.
     """
+    if (
+        -90.0 < lat1 < 90.0
+        and -90.0 < lat2 < 90.0
+        and lat1 != lat2
+        and -180.0 <= lon1 <= 180.0
+        and -180.0 <= lon2 <= 180.0
+        and lon1 != lon2
+    ):
+        d = lon2 - lon1
+        if -180.0 < d < 180.0:
+            lam12 = d * _d2r
+            phi12 = (lat2 - lat1) * _d2r
+            if lat1 > 0.0:
+                if lat1 > 45.0:
+                    ang1 = (90.0 - lat1) * _d2r
+                    y1 = _cos(ang1)
+                    x1 = _sin(ang1)
+                else:
+                    ang1 = lat1 * _d2r
+                    y1 = _sin(ang1)
+                    x1 = _cos(ang1)
+            elif lat1 < 0.0:
+                abs1 = -lat1
+                if abs1 > 45.0:
+                    ang1 = (90.0 - abs1) * _d2r
+                    y1 = -_cos(ang1)
+                    x1 = _sin(ang1)
+                else:
+                    ang1 = abs1 * _d2r
+                    y1 = -_sin(ang1)
+                    x1 = _cos(ang1)
+            else:
+                y1 = 0.0
+                x1 = 1.0
+
+            if lat2 > 0.0:
+                if lat2 > 45.0:
+                    ang2 = (90.0 - lat2) * _d2r
+                    y2 = _cos(ang2)
+                    x2 = _sin(ang2)
+                else:
+                    ang2 = lat2 * _d2r
+                    y2 = _sin(ang2)
+                    x2 = _cos(ang2)
+            elif lat2 < 0.0:
+                abs2 = -lat2
+                if abs2 > 45.0:
+                    ang2 = (90.0 - abs2) * _d2r
+                    y2 = -_cos(ang2)
+                    x2 = _sin(ang2)
+                else:
+                    ang2 = abs2 * _d2r
+                    y2 = -_sin(ang2)
+                    x2 = _cos(ang2)
+            else:
+                y2 = 0.0
+                x2 = 1.0
+
+            cos2_1 = (x1 - y1) * (x1 + y1)
+            cos2_2 = (x2 - y2) * (x2 + y2)
+            xy1 = x1 * y1
+            xy2 = x2 * y2
+            d2 = phi12 * phi12
+            if -0.05 < phi12 < 0.05:
+                dsinc = 1.0 - (d2 * 0.16666666666666666) * (
+                    1.0 - (d2 * 0.05) * (1.0 - d2 * 0.023809523809523808)
+                )
+            else:
+                dsinc = (y2 * x1 - y1 * x2) / phi12
+            x_bar = cos2_1 + cos2_2
+            dx = -4.0 * (y1 * x2 + x1 * y2) * dsinc
+            d2q_dx = (0.25 * d2) * dx
+            z_bar = xy1 + xy2
+            dz = 2.0 * (x1 * x2 - y1 * y2) * dsinc
+
+            b5_bar = _mp5 + x_bar * _mp6
+            db5 = dx * _mp6
+            b4_bar = _mp4m6 + x_bar * b5_bar + d2q_dx * db5
+            db4 = x_bar * db5 + dx * b5_bar
+            b3_bar = _mp3 + x_bar * b4_bar + d2q_dx * db4 - b5_bar
+            db3 = x_bar * db4 + dx * b4_bar - db5
+            b2_bar = _mp2 + x_bar * b3_bar + d2q_dx * db3 - b4_bar
+            db2 = x_bar * db3 + dx * b3_bar - db4
+            b1_bar = _mp1 + x_bar * b2_bar + d2q_dx * db2 - b3_bar
+            db1 = x_bar * db2 + dx * b2_bar - db3
+            mu12 = phi12 * (1.0 + (z_bar * db1 + dz * b1_bar))
+
+            u1 = 2.0 * cos2_1
+            b5 = u1 * _cp6 + _cp5
+            b4 = u1 * b5 + _cp4m6
+            b3 = u1 * b4 - b5 + _cp3
+            b2 = u1 * b3 - b4 + _cp2
+            b1 = u1 * b2 - b3 + _cp1
+            d_eta1 = (2.0 * xy1) * b1
+            d2_1 = d_eta1 * d_eta1
+            xc1 = x1 * (1.0 - d2_1 * (0.5 - d2_1 * 0.041666666666666664)) - y1 * (
+                d_eta1 * (1.0 - d2_1 * (0.16666666666666666 - d2_1 * 0.008333333333333333))
+            )
+
+            u2 = 2.0 * cos2_2
+            b5 = u2 * _cp6 + _cp5
+            b4 = u2 * b5 + _cp4m6
+            b3 = u2 * b4 - b5 + _cp3
+            b2 = u2 * b3 - b4 + _cp2
+            b1 = u2 * b2 - b3 + _cp1
+            d_eta2 = (2.0 * xy2) * b1
+            d2_2 = d_eta2 * d_eta2
+            xc2 = x2 * (1.0 - d2_2 * (0.5 - d2_2 * 0.041666666666666664)) - y2 * (
+                d_eta2 * (1.0 - d2_2 * (0.16666666666666666 - d2_2 * 0.008333333333333333))
+            )
+
+            b5_bar = _cp5 + x_bar * _cp6
+            db5 = dx * _cp6
+            b4_bar = _cp4m6 + x_bar * b5_bar + d2q_dx * db5
+            db4 = x_bar * db5 + dx * b5_bar
+            b3_bar = _cp3 + x_bar * b4_bar + d2q_dx * db4 - b5_bar
+            db3 = x_bar * db4 + dx * b4_bar - db5
+            b2_bar = _cp2 + x_bar * b3_bar + d2q_dx * db3 - b4_bar
+            db2 = x_bar * db3 + dx * b3_bar - db4
+            b1_bar = _cp1 + x_bar * b2_bar + d2q_dx * db2 - b3_bar
+            db1 = x_bar * db2 + dx * b2_bar - db3
+            chi12 = phi12 * (1.0 + (z_bar * db1 + dz * b1_bar))
+
+            psi12 = _asinh((1.0 / xc1 + 1.0 / xc2) * _tan(0.5 * chi12))
+            if not (-1e-100 < phi12 < 1e-100 or psi12 == 0.0):
+                q = mu12 / psi12
+                return (_rq * _sqrt(lam12 * lam12 + psi12 * psi12) * (-q if q < 0.0 else q)) + 0.0
+
     if not (
         -90.0 <= lat1 <= 90.0 and -90.0 <= lat2 <= 90.0 and ((lon1 - lon1) + (lon2 - lon2)) == 0.0
     ):
@@ -1286,16 +2144,16 @@ def rhumb_distance_scalar_math(lat1: float, lon1: float, lat2: float, lon2: floa
             return 0.0
         if -180.0 <= lon1 <= 180.0 and -180.0 <= lon2 <= 180.0:
             d = lon2 - lon1
-            lam12 = d * _DEG2RAD if -180.0 < d < 180.0 else _ang_diff_slow(lon1, lon2) * _DEG2RAD
+            lam12 = d * _d2r if -180.0 < d < 180.0 else _ang_diff_slow(lon1, lon2) * _d2r
         else:
-            lam12 = _ang_diff_slow(lon1, lon2) * _DEG2RAD
+            lam12 = _ang_diff_slow(lon1, lon2) * _d2r
         abs1 = -lat1 if lat1 < 0.0 else lat1
         if abs1 > 45.0:
-            ang1 = (90.0 - abs1) * _DEG2RAD
+            ang1 = (90.0 - abs1) * _d2r
             s1_abs = _cos(ang1)
             x1 = _sin(ang1)
         else:
-            ang1 = abs1 * _DEG2RAD
+            ang1 = abs1 * _d2r
             s1_abs = _sin(ang1)
             x1 = _cos(ang1)
         r_par = _WGS84_A * x1 / _sqrt(1.0 - _WGS84_E2 * s1_abs * s1_abs)
@@ -1305,30 +2163,30 @@ def rhumb_distance_scalar_math(lat1: float, lon1: float, lat2: float, lon2: floa
         lam12 = 0.0
     elif -180.0 <= lon1 <= 180.0 and -180.0 <= lon2 <= 180.0:
         d = lon2 - lon1
-        lam12 = d * _DEG2RAD if -180.0 < d < 180.0 else _ang_diff_slow(lon1, lon2) * _DEG2RAD
+        lam12 = d * _d2r if -180.0 < d < 180.0 else _ang_diff_slow(lon1, lon2) * _d2r
     else:
-        lam12 = _ang_diff_slow(lon1, lon2) * _DEG2RAD
+        lam12 = _ang_diff_slow(lon1, lon2) * _d2r
 
-    phi12 = (lat2 - lat1) * _DEG2RAD
+    phi12 = (lat2 - lat1) * _d2r
 
     abs1 = -lat1 if lat1 < 0.0 else lat1
     if abs1 > 45.0:
-        ang1 = (90.0 - abs1) * _DEG2RAD
+        ang1 = (90.0 - abs1) * _d2r
         s1_abs = _cos(ang1)
         x1 = _sin(ang1)
     else:
-        ang1 = abs1 * _DEG2RAD
+        ang1 = abs1 * _d2r
         s1_abs = _sin(ang1)
         x1 = _cos(ang1)
     y1 = _copysign(s1_abs, lat1) + 0.0
 
     abs2 = -lat2 if lat2 < 0.0 else lat2
     if abs2 > 45.0:
-        ang2 = (90.0 - abs2) * _DEG2RAD
+        ang2 = (90.0 - abs2) * _d2r
         s2_abs = _cos(ang2)
         x2 = _sin(ang2)
     else:
-        ang2 = abs2 * _DEG2RAD
+        ang2 = abs2 * _d2r
         s2_abs = _sin(ang2)
         x2 = _cos(ang2)
     y2 = _copysign(s2_abs, lat2) + 0.0
@@ -1349,27 +2207,27 @@ def rhumb_distance_scalar_math(lat1: float, lon1: float, lat2: float, lon2: floa
     z_bar = xy1 + xy2
     dz = 2.0 * (x1 * x2 - y1 * y2) * dsinc
 
-    b5_bar = _MP5 + x_bar * _MP6
-    db5 = dx * _MP6
-    b4_bar = _MP4_M_6 + x_bar * b5_bar + d2q_dx * db5
+    b5_bar = _mp5 + x_bar * _mp6
+    db5 = dx * _mp6
+    b4_bar = _mp4m6 + x_bar * b5_bar + d2q_dx * db5
     db4 = x_bar * db5 + dx * b5_bar
-    b3_bar = _MP3 + x_bar * b4_bar + d2q_dx * db4 - b5_bar
+    b3_bar = _mp3 + x_bar * b4_bar + d2q_dx * db4 - b5_bar
     db3 = x_bar * db4 + dx * b4_bar - db5
-    b2_bar = _MP2 + x_bar * b3_bar + d2q_dx * db3 - b4_bar
+    b2_bar = _mp2 + x_bar * b3_bar + d2q_dx * db3 - b4_bar
     db2 = x_bar * db3 + dx * b3_bar - db4
-    b1_bar = _MP1 + x_bar * b2_bar + d2q_dx * db2 - b3_bar
+    b1_bar = _mp1 + x_bar * b2_bar + d2q_dx * db2 - b3_bar
     db1 = x_bar * db2 + dx * b2_bar - db3
     mu12 = phi12 * (1.0 + (z_bar * db1 + dz * b1_bar))
 
     if lam12 == 0.0 or x1 == 0.0 or x2 == 0.0:
-        return (_WGS84_RQ * (-mu12 if mu12 < 0.0 else mu12)) + 0.0
+        return (_rq * (-mu12 if mu12 < 0.0 else mu12)) + 0.0
 
     u1 = 2.0 * cos2_1
-    b5 = u1 * _CP6 + _CP5
-    b4 = u1 * b5 + _CP4_M_6
-    b3 = u1 * b4 - b5 + _CP3
-    b2 = u1 * b3 - b4 + _CP2
-    b1 = u1 * b2 - b3 + _CP1
+    b5 = u1 * _cp6 + _cp5
+    b4 = u1 * b5 + _cp4m6
+    b3 = u1 * b4 - b5 + _cp3
+    b2 = u1 * b3 - b4 + _cp2
+    b1 = u1 * b2 - b3 + _cp1
     d_eta1 = (2.0 * xy1) * b1
     d2_1 = d_eta1 * d_eta1
     xc1 = x1 * (1.0 - d2_1 * (0.5 - d2_1 * _INV24)) - y1 * (
@@ -1377,26 +2235,26 @@ def rhumb_distance_scalar_math(lat1: float, lon1: float, lat2: float, lon2: floa
     )
 
     u2 = 2.0 * cos2_2
-    b5 = u2 * _CP6 + _CP5
-    b4 = u2 * b5 + _CP4_M_6
-    b3 = u2 * b4 - b5 + _CP3
-    b2 = u2 * b3 - b4 + _CP2
-    b1 = u2 * b2 - b3 + _CP1
+    b5 = u2 * _cp6 + _cp5
+    b4 = u2 * b5 + _cp4m6
+    b3 = u2 * b4 - b5 + _cp3
+    b2 = u2 * b3 - b4 + _cp2
+    b1 = u2 * b2 - b3 + _cp1
     d_eta2 = (2.0 * xy2) * b1
     d2_2 = d_eta2 * d_eta2
     xc2 = x2 * (1.0 - d2_2 * (0.5 - d2_2 * _INV24)) - y2 * (
         d_eta2 * (1.0 - d2_2 * (_INV6 - d2_2 * _INV120))
     )
 
-    b5_bar = _CP5 + x_bar * _CP6
-    db5 = dx * _CP6
-    b4_bar = _CP4_M_6 + x_bar * b5_bar + d2q_dx * db5
+    b5_bar = _cp5 + x_bar * _cp6
+    db5 = dx * _cp6
+    b4_bar = _cp4m6 + x_bar * b5_bar + d2q_dx * db5
     db4 = x_bar * db5 + dx * b5_bar
-    b3_bar = _CP3 + x_bar * b4_bar + d2q_dx * db4 - b5_bar
+    b3_bar = _cp3 + x_bar * b4_bar + d2q_dx * db4 - b5_bar
     db3 = x_bar * db4 + dx * b4_bar - db5
-    b2_bar = _CP2 + x_bar * b3_bar + d2q_dx * db3 - b4_bar
+    b2_bar = _cp2 + x_bar * b3_bar + d2q_dx * db3 - b4_bar
     db2 = x_bar * db3 + dx * b3_bar - db4
-    b1_bar = _CP1 + x_bar * b2_bar + d2q_dx * db2 - b3_bar
+    b1_bar = _cp1 + x_bar * b2_bar + d2q_dx * db2 - b3_bar
     db1 = x_bar * db2 + dx * b2_bar - db3
     chi12 = phi12 * (1.0 + (z_bar * db1 + dz * b1_bar))
 
@@ -1405,15 +2263,157 @@ def rhumb_distance_scalar_math(lat1: float, lon1: float, lat2: float, lon2: floa
         r_par = _WGS84_A * x1 / _sqrt(1.0 - _WGS84_E2 * y1 * y1)
         return r_par * (-lam12 if lam12 < 0.0 else lam12) + 0.0
     q = mu12 / psi12
-    return (_WGS84_RQ * _sqrt(lam12 * lam12 + psi12 * psi12) * (-q if q < 0.0 else q)) + 0.0
+    return (_rq * _sqrt(lam12 * lam12 + psi12 * psi12) * (-q if q < 0.0 else q)) + 0.0
 
 
-def rhumb_azimuth_scalar_math(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+def rhumb_azimuth_scalar_math(
+    lat1: float,
+    lon1: float,
+    lat2: float,
+    lon2: float,
+    _sin: Callable[[float], float] = math.sin,
+    _cos: Callable[[float], float] = math.cos,
+    _tan: Callable[[float], float] = math.tan,
+    _asinh: Callable[[float], float] = math.asinh,
+    _atan2: Callable[[float, float], float] = math.atan2,
+    _d2r: float = _DEG2RAD,
+    _r2d: float = _RAD2DEG,
+    _cp1: float = _CP1,
+    _cp2: float = _CP2,
+    _cp3: float = _CP3,
+    _cp4m6: float = _CP4_M_6,
+    _cp5: float = _CP5,
+    _cp6: float = _CP6,
+) -> float:
     """Solve scalar WGS84 constant rhumb azimuth in `[0, 360)`, bit-identical to the inverse.
 
     Skips `C_MU_PHI`, `sqrt`, and `s12` entirely; zonal, meridional, and polar legs need
     zero transcendental calls. Returns `nan` on invalid domain.
     """
+    if (
+        -90.0 < lat1 < 90.0
+        and -90.0 < lat2 < 90.0
+        and lat1 != lat2
+        and -180.0 <= lon1 <= 180.0
+        and -180.0 <= lon2 <= 180.0
+        and lon1 != lon2
+    ):
+        d = lon2 - lon1
+        if -180.0 < d < 180.0:
+            lam12 = d * _d2r
+            phi12 = (lat2 - lat1) * _d2r
+            if lat1 > 0.0:
+                if lat1 > 45.0:
+                    ang1 = (90.0 - lat1) * _d2r
+                    y1 = _cos(ang1)
+                    x1 = _sin(ang1)
+                else:
+                    ang1 = lat1 * _d2r
+                    y1 = _sin(ang1)
+                    x1 = _cos(ang1)
+            elif lat1 < 0.0:
+                abs1 = -lat1
+                if abs1 > 45.0:
+                    ang1 = (90.0 - abs1) * _d2r
+                    y1 = -_cos(ang1)
+                    x1 = _sin(ang1)
+                else:
+                    ang1 = abs1 * _d2r
+                    y1 = -_sin(ang1)
+                    x1 = _cos(ang1)
+            else:
+                y1 = 0.0
+                x1 = 1.0
+
+            if lat2 > 0.0:
+                if lat2 > 45.0:
+                    ang2 = (90.0 - lat2) * _d2r
+                    y2 = _cos(ang2)
+                    x2 = _sin(ang2)
+                else:
+                    ang2 = lat2 * _d2r
+                    y2 = _sin(ang2)
+                    x2 = _cos(ang2)
+            elif lat2 < 0.0:
+                abs2 = -lat2
+                if abs2 > 45.0:
+                    ang2 = (90.0 - abs2) * _d2r
+                    y2 = -_cos(ang2)
+                    x2 = _sin(ang2)
+                else:
+                    ang2 = abs2 * _d2r
+                    y2 = -_sin(ang2)
+                    x2 = _cos(ang2)
+            else:
+                y2 = 0.0
+                x2 = 1.0
+
+            cos2_1 = (x1 - y1) * (x1 + y1)
+            cos2_2 = (x2 - y2) * (x2 + y2)
+            xy1 = x1 * y1
+            xy2 = x2 * y2
+            u1 = 2.0 * cos2_1
+            b5 = u1 * _cp6 + _cp5
+            b4 = u1 * b5 + _cp4m6
+            b3 = u1 * b4 - b5 + _cp3
+            b2 = u1 * b3 - b4 + _cp2
+            b1 = u1 * b2 - b3 + _cp1
+            d_eta1 = (2.0 * xy1) * b1
+            d2_1 = d_eta1 * d_eta1
+            xc1 = x1 * (1.0 - d2_1 * (0.5 - d2_1 * 0.041666666666666664)) - y1 * (
+                d_eta1 * (1.0 - d2_1 * (0.16666666666666666 - d2_1 * 0.008333333333333333))
+            )
+
+            u2 = 2.0 * cos2_2
+            b5 = u2 * _cp6 + _cp5
+            b4 = u2 * b5 + _cp4m6
+            b3 = u2 * b4 - b5 + _cp3
+            b2 = u2 * b3 - b4 + _cp2
+            b1 = u2 * b2 - b3 + _cp1
+            d_eta2 = (2.0 * xy2) * b1
+            d2_2 = d_eta2 * d_eta2
+            xc2 = x2 * (1.0 - d2_2 * (0.5 - d2_2 * 0.041666666666666664)) - y2 * (
+                d_eta2 * (1.0 - d2_2 * (0.16666666666666666 - d2_2 * 0.008333333333333333))
+            )
+
+            d2 = phi12 * phi12
+            if -0.05 < phi12 < 0.05:
+                dsinc = 1.0 - (d2 * 0.16666666666666666) * (
+                    1.0 - (d2 * 0.05) * (1.0 - d2 * 0.023809523809523808)
+                )
+            else:
+                dsinc = (y2 * x1 - y1 * x2) / phi12
+            x_bar = cos2_1 + cos2_2
+            dx = -4.0 * (y1 * x2 + x1 * y2) * dsinc
+            d2q_dx = (0.25 * d2) * dx
+            z_bar = xy1 + xy2
+            dz = 2.0 * (x1 * x2 - y1 * y2) * dsinc
+
+            b5_bar = _cp5 + x_bar * _cp6
+            db5 = dx * _cp6
+            b4_bar = _cp4m6 + x_bar * b5_bar + d2q_dx * db5
+            db4 = x_bar * db5 + dx * b5_bar
+            b3_bar = _cp3 + x_bar * b4_bar + d2q_dx * db4 - b5_bar
+            db3 = x_bar * db4 + dx * b4_bar - db5
+            b2_bar = _cp2 + x_bar * b3_bar + d2q_dx * db3 - b4_bar
+            db2 = x_bar * db3 + dx * b3_bar - db4
+            b1_bar = _cp1 + x_bar * b2_bar + d2q_dx * db2 - b3_bar
+            db1 = x_bar * db2 + dx * b2_bar - db3
+            chi12 = phi12 * (1.0 + (z_bar * db1 + dz * b1_bar))
+
+            psi12 = _asinh((1.0 / xc1 + 1.0 / xc2) * _tan(0.5 * chi12))
+            if psi12 != 0.0:
+                ay = -lam12 if lam12 < 0.0 else lam12
+                ax = -psi12 if psi12 < 0.0 else psi12
+                if ay > ax:
+                    ang = _atan2(ax, ay) * _r2d
+                    pos = (90.0 + ang) if psi12 < 0.0 else (90.0 - ang)
+                else:
+                    ang = _atan2(ay, ax) * _r2d
+                    pos = (180.0 - ang) if psi12 < 0.0 else ang
+                azi = (360.0 - pos) if lam12 < 0.0 else pos
+                return 0.0 if (azi >= 360.0 or azi == 0.0) else azi
+
     if not (
         -90.0 <= lat1 <= 90.0 and -90.0 <= lat2 <= 90.0 and ((lon1 - lon1) + (lon2 - lon2)) == 0.0
     ):
@@ -1423,9 +2423,9 @@ def rhumb_azimuth_scalar_math(lat1: float, lon1: float, lat2: float, lon2: float
         lam12 = 0.0
     elif -180.0 <= lon1 <= 180.0 and -180.0 <= lon2 <= 180.0:
         d = lon2 - lon1
-        lam12 = d * _DEG2RAD if -180.0 < d < 180.0 else _ang_diff_slow(lon1, lon2) * _DEG2RAD
+        lam12 = d * _d2r if -180.0 < d < 180.0 else _ang_diff_slow(lon1, lon2) * _d2r
     else:
-        lam12 = _ang_diff_slow(lon1, lon2) * _DEG2RAD
+        lam12 = _ang_diff_slow(lon1, lon2) * _d2r
 
     if lat1 == lat2:
         if lam12 > 0.0:
@@ -1434,28 +2434,28 @@ def rhumb_azimuth_scalar_math(lat1: float, lon1: float, lat2: float, lon2: float
             return 270.0
         return 0.0
 
-    phi12 = (lat2 - lat1) * _DEG2RAD
+    phi12 = (lat2 - lat1) * _d2r
     if lam12 == 0.0 or lat1 == 90.0 or lat1 == -90.0 or lat2 == 90.0 or lat2 == -90.0:
         return 0.0 if phi12 > 0.0 else 180.0
 
     abs1 = -lat1 if lat1 < 0.0 else lat1
     if abs1 > 45.0:
-        ang1 = (90.0 - abs1) * _DEG2RAD
+        ang1 = (90.0 - abs1) * _d2r
         s1_abs = _cos(ang1)
         x1 = _sin(ang1)
     else:
-        ang1 = abs1 * _DEG2RAD
+        ang1 = abs1 * _d2r
         s1_abs = _sin(ang1)
         x1 = _cos(ang1)
     y1 = _copysign(s1_abs, lat1) + 0.0
 
     abs2 = -lat2 if lat2 < 0.0 else lat2
     if abs2 > 45.0:
-        ang2 = (90.0 - abs2) * _DEG2RAD
+        ang2 = (90.0 - abs2) * _d2r
         s2_abs = _cos(ang2)
         x2 = _sin(ang2)
     else:
-        ang2 = abs2 * _DEG2RAD
+        ang2 = abs2 * _d2r
         s2_abs = _sin(ang2)
         x2 = _cos(ang2)
     y2 = _copysign(s2_abs, lat2) + 0.0
@@ -1466,11 +2466,11 @@ def rhumb_azimuth_scalar_math(lat1: float, lon1: float, lat2: float, lon2: float
     xy2 = x2 * y2
 
     u1 = 2.0 * cos2_1
-    b5 = u1 * _CP6 + _CP5
-    b4 = u1 * b5 + _CP4_M_6
-    b3 = u1 * b4 - b5 + _CP3
-    b2 = u1 * b3 - b4 + _CP2
-    b1 = u1 * b2 - b3 + _CP1
+    b5 = u1 * _cp6 + _cp5
+    b4 = u1 * b5 + _cp4m6
+    b3 = u1 * b4 - b5 + _cp3
+    b2 = u1 * b3 - b4 + _cp2
+    b1 = u1 * b2 - b3 + _cp1
     d_eta1 = (2.0 * xy1) * b1
     d2_1 = d_eta1 * d_eta1
     xc1 = x1 * (1.0 - d2_1 * (0.5 - d2_1 * _INV24)) - y1 * (
@@ -1478,11 +2478,11 @@ def rhumb_azimuth_scalar_math(lat1: float, lon1: float, lat2: float, lon2: float
     )
 
     u2 = 2.0 * cos2_2
-    b5 = u2 * _CP6 + _CP5
-    b4 = u2 * b5 + _CP4_M_6
-    b3 = u2 * b4 - b5 + _CP3
-    b2 = u2 * b3 - b4 + _CP2
-    b1 = u2 * b2 - b3 + _CP1
+    b5 = u2 * _cp6 + _cp5
+    b4 = u2 * b5 + _cp4m6
+    b3 = u2 * b4 - b5 + _cp3
+    b2 = u2 * b3 - b4 + _cp2
+    b1 = u2 * b2 - b3 + _cp1
     d_eta2 = (2.0 * xy2) * b1
     d2_2 = d_eta2 * d_eta2
     xc2 = x2 * (1.0 - d2_2 * (0.5 - d2_2 * _INV24)) - y2 * (
@@ -1500,15 +2500,15 @@ def rhumb_azimuth_scalar_math(lat1: float, lon1: float, lat2: float, lon2: float
     z_bar = xy1 + xy2
     dz = 2.0 * (x1 * x2 - y1 * y2) * dsinc
 
-    b5_bar = _CP5 + x_bar * _CP6
-    db5 = dx * _CP6
-    b4_bar = _CP4_M_6 + x_bar * b5_bar + d2q_dx * db5
+    b5_bar = _cp5 + x_bar * _cp6
+    db5 = dx * _cp6
+    b4_bar = _cp4m6 + x_bar * b5_bar + d2q_dx * db5
     db4 = x_bar * db5 + dx * b5_bar
-    b3_bar = _CP3 + x_bar * b4_bar + d2q_dx * db4 - b5_bar
+    b3_bar = _cp3 + x_bar * b4_bar + d2q_dx * db4 - b5_bar
     db3 = x_bar * db4 + dx * b4_bar - db5
-    b2_bar = _CP2 + x_bar * b3_bar + d2q_dx * db3 - b4_bar
+    b2_bar = _cp2 + x_bar * b3_bar + d2q_dx * db3 - b4_bar
     db2 = x_bar * db3 + dx * b3_bar - db4
-    b1_bar = _CP1 + x_bar * b2_bar + d2q_dx * db2 - b3_bar
+    b1_bar = _cp1 + x_bar * b2_bar + d2q_dx * db2 - b3_bar
     db1 = x_bar * db2 + dx * b2_bar - db3
     chi12 = phi12 * (1.0 + (z_bar * db1 + dz * b1_bar))
 
@@ -1518,10 +2518,10 @@ def rhumb_azimuth_scalar_math(lat1: float, lon1: float, lat2: float, lon2: float
     ay = -ay_in if ay_in < 0.0 else ay_in
     ax = -ax_in if ax_in < 0.0 else ax_in
     if ay > ax:
-        ang = _atan2(ax, ay) * _RAD2DEG
+        ang = _atan2(ax, ay) * _r2d
         pos = (90.0 + ang) if ax_in < 0.0 else (90.0 - ang)
     else:
-        ang = _atan2(ay, ax) * _RAD2DEG
+        ang = _atan2(ay, ax) * _r2d
         pos = (180.0 - ang) if ax_in < 0.0 else ang
     azi = -pos if ay_in < 0.0 else pos
     if azi < 0.0:
@@ -1538,6 +2538,26 @@ def rhumb_distance_tiny_1d(
     if n == 0:
         return np.empty(0, dtype=np.float64)
     fn = rhumb_distance_scalar_math
+    if (
+        lat1.flags.c_contiguous
+        and lon1.flags.c_contiguous
+        and lat2.flags.c_contiguous
+        and lon2.flags.c_contiguous
+    ):
+        out = np.empty(n, dtype=np.float64)
+        b_la1: Any = lat1
+        b_lo1: Any = lon1
+        b_la2: Any = lat2
+        b_lo2: Any = lon2
+        b_out: Any = out
+        mv_la1: Any = memoryview(b_la1)
+        mv_lo1: Any = memoryview(b_lo1)
+        mv_la2: Any = memoryview(b_la2)
+        mv_lo2: Any = memoryview(b_lo2)
+        mv_out: Any = memoryview(b_out)
+        for i in range(n):
+            mv_out[i] = fn(mv_la1[i], mv_lo1[i], mv_la2[i], mv_lo2[i])
+        return out
     out_list: list[float] = [
         fn(la1, lo1, la2, lo2)
         for la1, lo1, la2, lo2 in zip(
@@ -1555,6 +2575,26 @@ def rhumb_azimuth_tiny_1d(
     if n == 0:
         return np.empty(0, dtype=np.float64)
     fn = rhumb_azimuth_scalar_math
+    if (
+        lat1.flags.c_contiguous
+        and lon1.flags.c_contiguous
+        and lat2.flags.c_contiguous
+        and lon2.flags.c_contiguous
+    ):
+        out = np.empty(n, dtype=np.float64)
+        b_la1: Any = lat1
+        b_lo1: Any = lon1
+        b_la2: Any = lat2
+        b_lo2: Any = lon2
+        b_out: Any = out
+        mv_la1: Any = memoryview(b_la1)
+        mv_lo1: Any = memoryview(b_lo1)
+        mv_la2: Any = memoryview(b_la2)
+        mv_lo2: Any = memoryview(b_lo2)
+        mv_out: Any = memoryview(b_out)
+        for i in range(n):
+            mv_out[i] = fn(mv_la1[i], mv_lo1[i], mv_la2[i], mv_lo2[i])
+        return out
     out_list: list[float] = [
         fn(la1, lo1, la2, lo2)
         for la1, lo1, la2, lo2 in zip(

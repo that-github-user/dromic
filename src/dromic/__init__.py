@@ -64,7 +64,7 @@ from dromic._rhumb_scalar import (
 )
 from dromic._types import ArrayInput, ArrayLike, FloatArray, ScalarInput
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 RhumbBackend = Literal["numpy", "numba"]
 _RhumbScalarKernel = Callable[[float, float, float, float], tuple[float, float]]
@@ -160,7 +160,7 @@ _SCALAR_TYPES = (int, float, np.floating, np.integer)
 _TINY_1D_THRESHOLD: int = 40
 _TINY_1_TO_K_THRESHOLD: int = 48
 _TINY_LEGS_THRESHOLD: int = 48
-_DEFAULT_NUMBA_PARALLEL_THRESHOLD: int = 2_048
+_DEFAULT_NUMBA_PARALLEL_THRESHOLD: int = 512
 _SCALAR_OUT_MSG = "out= is not supported for scalar or 0-D inputs."
 
 
@@ -221,11 +221,11 @@ def _numba_kernels() -> _NumbaKernels:
             rhumb_inverse_numba,
             rhumb_inverse_scalar_numba,
             rhumb_leg_lengths_numba,
-            rhumb_line_pos_array_numba,
-            rhumb_line_pos_scalar_numba,
+            rhumb_line_pos_array_packed_numba,
+            rhumb_line_pos_packed_numba,
             rhumb_path_length_numba,
-            rhumb_point_distance_numba,
-            rhumb_point_inverse_numba,
+            rhumb_point_distance_packed_numba,
+            rhumb_point_inverse_packed_numba,
         )
     except ImportError as exc:
         raise ImportError(
@@ -242,10 +242,10 @@ def _numba_kernels() -> _NumbaKernels:
         azi_numba=rhumb_azimuth_numba,
         leg_numba=rhumb_leg_lengths_numba,
         path_numba=rhumb_path_length_numba,
-        line_pos_scalar=rhumb_line_pos_scalar_numba,
-        line_pos_array=rhumb_line_pos_array_numba,
-        point_inv=rhumb_point_inverse_numba,
-        point_dist=rhumb_point_distance_numba,
+        line_pos_scalar=rhumb_line_pos_packed_numba,
+        line_pos_array=rhumb_line_pos_array_packed_numba,
+        point_inv=rhumb_point_inverse_packed_numba,
+        point_dist=rhumb_point_distance_packed_numba,
     )
 
 
@@ -389,7 +389,7 @@ def get_numba_parallel() -> tuple[bool, int]:
     return bundle.parallel, bundle.parallel_threshold
 
 
-def set_numba_parallel(enabled: bool, *, threshold: int = 2_048) -> None:
+def set_numba_parallel(enabled: bool, *, threshold: int = 512) -> None:
     """Configure process-wide multi-core Numba `prange` execution and its element threshold.
 
     Active `with rhumb_backend(...):` scopes keep their own (immutable) settings.

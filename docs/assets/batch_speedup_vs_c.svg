@@ -1,22 +1,22 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="920" height="444" viewBox="0 0 920 444" role="img" aria-label="Speedup of dromic rhumb and geodesic kernels versus raw C pyproj.Geod">
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="444" viewBox="0 0 920 444" role="img" aria-label="Speedup of dromic rhumb and geodesic kernels versus Baseline pyproj.Geod C">
 <rect x="0.5" y="0.5" width="919" height="443" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
-<text x="460.0" y="28.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14.8" font-weight="700" fill="#0f172a" text-anchor="middle">Speedup vs. Raw Compiled C Baseline (pyproj.Geod 1T = 1.0x) Across Batch Sizes</text>
-<text x="460.0" y="46.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.0" font-weight="400" fill="#475569" text-anchor="middle">AMD64 (32-core Windows, Python 3.12, NumPy 2.5, pyproj 3.8): rhumb (1T / 32c prange) and geodesic (8T C; 1T tracks 1.0x)</text>
-<line x1="26" y1="68" x2="50" y2="68" stroke="#2563eb" stroke-width="2.4"/>
-<circle cx="38" cy="68" r="3.4" fill="#2563eb"/>
-<text x="55.0" y="71.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="600" fill="#0f172a" text-anchor="start">rhumb NumPy (1T)</text>
-<line x1="184" y1="68" x2="208" y2="68" stroke="#059669" stroke-width="2.4"/>
-<polygon points="196,64.0 200,68 196,72.0 192,68" fill="#059669"/>
-<text x="213.0" y="71.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="600" fill="#0f172a" text-anchor="start">rhumb[numba] (1T)</text>
-<line x1="348" y1="68" x2="372" y2="68" stroke="#7c3aed" stroke-width="2.4"/>
-<polygon points="360,63.8 364.2,71.4 355.8,71.4" fill="#7c3aed"/>
-<text x="377.0" y="71.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="600" fill="#0f172a" text-anchor="start">rhumb[numba] (32c)</text>
-<line x1="518" y1="68" x2="542" y2="68" stroke="#0891b2" stroke-width="2.4"/>
-<rect x="526.8" y="64.8" width="6.4" height="6.4" fill="#0891b2"/>
-<text x="547.0" y="71.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="600" fill="#0f172a" text-anchor="start">geodesic (8T C)</text>
-<line x1="670" y1="68" x2="694" y2="68" stroke="#64748b" stroke-width="2" stroke-dasharray="6,4"/>
-<text x="699.0" y="71.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="600" fill="#475569" text-anchor="start">raw pyproj.Geod C (1.0x)</text>
-<text x="248.0" y="97.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#0f172a" text-anchor="middle">Inverse: rhumb &amp; geodesic vs. raw pyproj.Geod.inv</text>
+<text x="460.0" y="28.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14.8" font-weight="700" fill="#0f172a" text-anchor="middle">dromic Speedup vs. Raw Compiled C Baseline (pyproj.Geod 1T = 1.0x)</text>
+<text x="460.0" y="46.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.0" font-weight="400" fill="#475569" text-anchor="middle">AMD64 (32-core Windows, Python 3.12, NumPy 2.5, pyproj 3.8): all 4 colored curves are dromic engines (1T geod tracks 1.0x)</text>
+<line x1="34" y1="68" x2="54" y2="68" stroke="#2563eb" stroke-width="2.4"/>
+<circle cx="44" cy="68" r="3.4" fill="#2563eb"/>
+<text x="59.0" y="71.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="600" fill="#0f172a" text-anchor="start">dromic rhumb NumPy (1T)</text>
+<line x1="202" y1="68" x2="222" y2="68" stroke="#059669" stroke-width="2.4"/>
+<polygon points="212,64.0 216,68 212,72.0 208,68" fill="#059669"/>
+<text x="227.0" y="71.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="600" fill="#0f172a" text-anchor="start">dromic rhumb numba (1T)</text>
+<line x1="370" y1="68" x2="390" y2="68" stroke="#7c3aed" stroke-width="2.4"/>
+<polygon points="380,63.8 384.2,71.4 375.8,71.4" fill="#7c3aed"/>
+<text x="395.0" y="71.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="600" fill="#0f172a" text-anchor="start">dromic rhumb numba (32c)</text>
+<line x1="544" y1="68" x2="564" y2="68" stroke="#0891b2" stroke-width="2.4"/>
+<rect x="550.8" y="64.8" width="6.4" height="6.4" fill="#0891b2"/>
+<text x="569.0" y="71.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="600" fill="#0f172a" text-anchor="start">dromic geod (8T C)</text>
+<line x1="684" y1="68" x2="704" y2="68" stroke="#64748b" stroke-width="2" stroke-dasharray="6,4"/>
+<text x="709.0" y="71.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="600" fill="#475569" text-anchor="start">Baseline: pyproj.Geod C (1.0x)</text>
+<text x="248.0" y="97.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#0f172a" text-anchor="middle">Inverse: dromic rhumb &amp; geodesic vs. Baseline pyproj.Geod.inv</text>
 <rect x="66.0" y="108.0" width="364.0" height="164.8" fill="#ecfdf5"/>
 <rect x="66.0" y="272.8" width="364.0" height="77.2" fill="#f8fafc"/>
 <line class="panel-grid" x1="66.0" y1="343.2" x2="430.0" y2="343.2" stroke="#e2e8f0" stroke-width="1"/>
@@ -55,49 +55,50 @@
 <text x="418.0" y="366.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10" font-weight="400" fill="#475569" text-anchor="middle">10M</text>
 <text x="248.0" y="383.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="middle">Batch size N (pairs)</text>
 <rect x="66.0" y="108.0" width="364.0" height="242.0" fill="none" stroke="#cbd5e1" stroke-width="1"/>
-<polyline points="78.0,303.6 126.6,306.7 175.1,298.8 223.7,243.9 272.3,217.0 320.9,215.2 369.4,215.8 418.0,214.7" fill="none" stroke="#2563eb" stroke-width="2.4" stroke-linejoin="round"/>
-<polyline points="78.0,247.2 126.6,251.5 175.1,223.5 223.7,214.4 272.3,217.9 320.9,215.2 369.4,216.6 418.0,215.5" fill="none" stroke="#059669" stroke-width="2.4" stroke-linejoin="round"/>
-<line x1="223.7" y1="214.4" x2="272.3" y2="159.6" stroke="#7c3aed" stroke-width="1.8" stroke-dasharray="4,3"/>
-<polyline points="272.3,159.6 320.9,150.6 369.4,138.5 418.0,137.1" fill="none" stroke="#7c3aed" stroke-width="2.4" stroke-linejoin="round"/>
-<line x1="272.3" y1="272.8" x2="320.9" y2="219.5" stroke="#0891b2" stroke-width="1.8" stroke-dasharray="4,3"/>
-<polyline points="320.9,219.5 369.4,215.5 418.0,214.9" fill="none" stroke="#0891b2" stroke-width="2.4" stroke-linejoin="round"/>
-<circle cx="78.0" cy="303.6" r="3.5" fill="#2563eb" stroke="#ffffff" stroke-width="1"/>
-<circle cx="126.6" cy="306.7" r="3.5" fill="#2563eb" stroke="#ffffff" stroke-width="1"/>
-<circle cx="175.1" cy="298.8" r="3.5" fill="#2563eb" stroke="#ffffff" stroke-width="1"/>
-<circle cx="223.7" cy="243.9" r="3.5" fill="#2563eb" stroke="#ffffff" stroke-width="1"/>
-<circle cx="272.3" cy="217.0" r="3.5" fill="#2563eb" stroke="#ffffff" stroke-width="1"/>
-<circle cx="320.9" cy="215.2" r="3.5" fill="#2563eb" stroke="#ffffff" stroke-width="1"/>
-<circle cx="369.4" cy="215.8" r="3.5" fill="#2563eb" stroke="#ffffff" stroke-width="1"/>
-<circle cx="418.0" cy="214.7" r="3.5" fill="#2563eb" stroke="#ffffff" stroke-width="1"/>
-<polygon points="78.0,243.0 82.2,247.2 78.0,251.4 73.8,247.2" fill="#059669" stroke="#ffffff" stroke-width="0.8"/>
-<polygon points="126.6,247.3 130.8,251.5 126.6,255.7 122.4,251.5" fill="#059669" stroke="#ffffff" stroke-width="0.8"/>
-<polygon points="175.1,219.3 179.3,223.5 175.1,227.7 170.9,223.5" fill="#059669" stroke="#ffffff" stroke-width="0.8"/>
-<polygon points="223.7,210.2 227.9,214.4 223.7,218.6 219.5,214.4" fill="#059669" stroke="#ffffff" stroke-width="0.8"/>
-<polygon points="272.3,213.7 276.5,217.9 272.3,222.1 268.1,217.9" fill="#059669" stroke="#ffffff" stroke-width="0.8"/>
-<polygon points="320.9,211.0 325.1,215.2 320.9,219.4 316.7,215.2" fill="#059669" stroke="#ffffff" stroke-width="0.8"/>
-<polygon points="369.4,212.4 373.6,216.6 369.4,220.8 365.2,216.6" fill="#059669" stroke="#ffffff" stroke-width="0.8"/>
-<polygon points="418.0,211.3 422.2,215.5 418.0,219.7 413.8,215.5" fill="#059669" stroke="#ffffff" stroke-width="0.8"/>
-<polygon points="272.3,155.0 276.7,163.2 267.9,163.2" fill="#7c3aed" stroke="#ffffff" stroke-width="0.8"/>
-<polygon points="320.9,146.0 325.3,154.2 316.5,154.2" fill="#7c3aed" stroke="#ffffff" stroke-width="0.8"/>
-<polygon points="369.4,133.9 373.8,142.1 365.0,142.1" fill="#7c3aed" stroke="#ffffff" stroke-width="0.8"/>
-<polygon points="418.0,132.5 422.4,140.7 413.6,140.7" fill="#7c3aed" stroke="#ffffff" stroke-width="0.8"/>
-<rect x="317.5" y="216.1" width="6.8" height="6.8" fill="#0891b2" stroke="#ffffff" stroke-width="0.8"/>
-<rect x="366.0" y="212.1" width="6.8" height="6.8" fill="#0891b2" stroke="#ffffff" stroke-width="0.8"/>
-<rect x="414.6" y="211.5" width="6.8" height="6.8" fill="#0891b2" stroke="#ffffff" stroke-width="0.8"/>
+<polyline points="78.0,300.9 126.6,306.1 175.1,295.9 223.7,242.0 272.3,215.9 320.9,215.0 369.4,216.2 418.0,216.0" fill="none" stroke="#2563eb" stroke-width="2.4" stroke-linejoin="round"/>
+<polyline points="78.0,248.2 126.6,241.9 175.1,220.2 223.7,213.9 272.3,216.0 320.9,216.2 369.4,217.4 418.0,217.0" fill="none" stroke="#059669" stroke-width="2.4" stroke-linejoin="round"/>
+<line x1="175.1" y1="220.2" x2="223.7" y2="187.6" stroke="#7c3aed" stroke-width="1.8" stroke-dasharray="4,3"/>
+<polyline points="223.7,187.6 272.3,156.1 320.9,147.9 369.4,136.8 418.0,136.5" fill="none" stroke="#7c3aed" stroke-width="2.4" stroke-linejoin="round"/>
+<line x1="272.3" y1="272.8" x2="320.9" y2="220.1" stroke="#0891b2" stroke-width="1.8" stroke-dasharray="4,3"/>
+<polyline points="320.9,220.1 369.4,214.9 418.0,215.1" fill="none" stroke="#0891b2" stroke-width="2.4" stroke-linejoin="round"/>
+<circle cx="78.0" cy="300.9" r="3.5" fill="#2563eb" stroke="#ffffff" stroke-width="1"/>
+<circle cx="126.6" cy="306.1" r="3.5" fill="#2563eb" stroke="#ffffff" stroke-width="1"/>
+<circle cx="175.1" cy="295.9" r="3.5" fill="#2563eb" stroke="#ffffff" stroke-width="1"/>
+<circle cx="223.7" cy="242.0" r="3.5" fill="#2563eb" stroke="#ffffff" stroke-width="1"/>
+<circle cx="272.3" cy="215.9" r="3.5" fill="#2563eb" stroke="#ffffff" stroke-width="1"/>
+<circle cx="320.9" cy="215.0" r="3.5" fill="#2563eb" stroke="#ffffff" stroke-width="1"/>
+<circle cx="369.4" cy="216.2" r="3.5" fill="#2563eb" stroke="#ffffff" stroke-width="1"/>
+<circle cx="418.0" cy="216.0" r="3.5" fill="#2563eb" stroke="#ffffff" stroke-width="1"/>
+<polygon points="78.0,244.0 82.2,248.2 78.0,252.4 73.8,248.2" fill="#059669" stroke="#ffffff" stroke-width="0.8"/>
+<polygon points="126.6,237.7 130.8,241.9 126.6,246.1 122.4,241.9" fill="#059669" stroke="#ffffff" stroke-width="0.8"/>
+<polygon points="175.1,216.0 179.3,220.2 175.1,224.4 170.9,220.2" fill="#059669" stroke="#ffffff" stroke-width="0.8"/>
+<polygon points="223.7,209.7 227.9,213.9 223.7,218.1 219.5,213.9" fill="#059669" stroke="#ffffff" stroke-width="0.8"/>
+<polygon points="272.3,211.8 276.5,216.0 272.3,220.2 268.1,216.0" fill="#059669" stroke="#ffffff" stroke-width="0.8"/>
+<polygon points="320.9,212.0 325.1,216.2 320.9,220.4 316.7,216.2" fill="#059669" stroke="#ffffff" stroke-width="0.8"/>
+<polygon points="369.4,213.2 373.6,217.4 369.4,221.6 365.2,217.4" fill="#059669" stroke="#ffffff" stroke-width="0.8"/>
+<polygon points="418.0,212.8 422.2,217.0 418.0,221.2 413.8,217.0" fill="#059669" stroke="#ffffff" stroke-width="0.8"/>
+<polygon points="223.7,183.0 228.1,191.2 219.3,191.2" fill="#7c3aed" stroke="#ffffff" stroke-width="0.8"/>
+<polygon points="272.3,151.5 276.7,159.7 267.9,159.7" fill="#7c3aed" stroke="#ffffff" stroke-width="0.8"/>
+<polygon points="320.9,143.3 325.3,151.5 316.5,151.5" fill="#7c3aed" stroke="#ffffff" stroke-width="0.8"/>
+<polygon points="369.4,132.2 373.8,140.4 365.0,140.4" fill="#7c3aed" stroke="#ffffff" stroke-width="0.8"/>
+<polygon points="418.0,131.9 422.4,140.1 413.6,140.1" fill="#7c3aed" stroke="#ffffff" stroke-width="0.8"/>
+<rect x="317.5" y="216.7" width="6.8" height="6.8" fill="#0891b2" stroke="#ffffff" stroke-width="0.8"/>
+<rect x="366.0" y="211.5" width="6.8" height="6.8" fill="#0891b2" stroke="#ffffff" stroke-width="0.8"/>
+<rect x="414.6" y="211.7" width="6.8" height="6.8" fill="#0891b2" stroke="#ffffff" stroke-width="0.8"/>
 <rect x="74.0" y="114.5" width="129.0" height="16.0" rx="4" fill="#ecfdf5" stroke="#a7f3d0" stroke-width="0.9"/>
 <text x="80.0" y="126.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.5" font-weight="600" fill="#047857" text-anchor="start" class="panel-label">Faster than C (&gt; 1.0x)</text>
 <rect x="255.7" y="329.5" width="166.3" height="16.0" rx="4" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.9"/>
 <text x="416.0" y="341.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.5" font-weight="600" fill="#475569" text-anchor="end" class="panel-label">Call-overhead regime (&lt; 1.0x)</text>
-<text x="86.0" y="318.6" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#2563eb" text-anchor="start" paint-order="stroke" stroke="#f8fafc" stroke-width="3.5" stroke-linejoin="round" class="panel-label">0.36x</text>
-<text x="227.7" y="260.9" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#2563eb" text-anchor="middle" paint-order="stroke" stroke="#ecfdf5" stroke-width="3.5" stroke-linejoin="round" class="panel-label">2.6x</text>
-<text x="416.0" y="204.7" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#2563eb" text-anchor="end" paint-order="stroke" stroke="#ecfdf5" stroke-width="3.5" stroke-linejoin="round" class="panel-label">6.7x (1T)</text>
-<text x="86.0" y="238.2" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#047857" text-anchor="start" paint-order="stroke" stroke="#ecfdf5" stroke-width="3.5" stroke-linejoin="round" class="panel-label">2.3x</text>
-<text x="223.7" y="204.4" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#047857" text-anchor="middle" paint-order="stroke" stroke="#ecfdf5" stroke-width="3.5" stroke-linejoin="round" class="panel-label">6.8x</text>
-<text x="416.0" y="232.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#047857" text-anchor="end" paint-order="stroke" stroke="#ecfdf5" stroke-width="3.5" stroke-linejoin="round" class="panel-label">6.5x (1T)</text>
-<text x="268.3" y="149.6" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#7c3aed" text-anchor="middle" paint-order="stroke" stroke="#ecfdf5" stroke-width="3.5" stroke-linejoin="round" class="panel-label">40.7x</text>
-<text x="416.0" y="127.1" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#7c3aed" text-anchor="end" paint-order="stroke" stroke="#ecfdf5" stroke-width="3.5" stroke-linejoin="round" class="panel-label">85x (32c)</text>
-<text x="324.9" y="236.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#0891b2" text-anchor="middle" paint-order="stroke" stroke="#ecfdf5" stroke-width="3.5" stroke-linejoin="round" class="panel-label">5.7x (8T)</text>
-<text x="700.0" y="97.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#0f172a" text-anchor="middle">Direct: rhumb &amp; geodesic vs. raw pyproj.Geod.fwd</text>
+<text x="86.0" y="315.9" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#2563eb" text-anchor="start" paint-order="stroke" stroke="#f8fafc" stroke-width="3.5" stroke-linejoin="round" class="panel-label">0.40x</text>
+<text x="227.7" y="259.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#2563eb" text-anchor="middle" paint-order="stroke" stroke="#ecfdf5" stroke-width="3.5" stroke-linejoin="round" class="panel-label">2.7x</text>
+<text x="416.0" y="206.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#2563eb" text-anchor="end" paint-order="stroke" stroke="#ecfdf5" stroke-width="3.5" stroke-linejoin="round" class="panel-label">6.4x (1T)</text>
+<text x="86.0" y="239.2" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#047857" text-anchor="start" paint-order="stroke" stroke="#ecfdf5" stroke-width="3.5" stroke-linejoin="round" class="panel-label">2.2x</text>
+<text x="223.7" y="203.9" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#047857" text-anchor="middle" paint-order="stroke" stroke="#ecfdf5" stroke-width="3.5" stroke-linejoin="round" class="panel-label">6.9x</text>
+<text x="416.0" y="234.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#047857" text-anchor="end" paint-order="stroke" stroke="#ecfdf5" stroke-width="3.5" stroke-linejoin="round" class="panel-label">6.2x (1T)</text>
+<text x="221.7" y="177.6" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#7c3aed" text-anchor="middle" paint-order="stroke" stroke="#ecfdf5" stroke-width="3.5" stroke-linejoin="round" class="panel-label">16.3x</text>
+<text x="416.0" y="126.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#7c3aed" text-anchor="end" paint-order="stroke" stroke="#ecfdf5" stroke-width="3.5" stroke-linejoin="round" class="panel-label">86.5x (32c)</text>
+<text x="324.9" y="237.1" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#0891b2" text-anchor="middle" paint-order="stroke" stroke="#ecfdf5" stroke-width="3.5" stroke-linejoin="round" class="panel-label">5.6x (8T)</text>
+<text x="700.0" y="97.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#0f172a" text-anchor="middle">Direct: dromic rhumb &amp; geodesic vs. Baseline pyproj.Geod.fwd</text>
 <rect x="518.0" y="108.0" width="364.0" height="164.8" fill="#ecfdf5"/>
 <rect x="518.0" y="272.8" width="364.0" height="77.2" fill="#f8fafc"/>
 <line class="panel-grid" x1="518.0" y1="343.2" x2="882.0" y2="343.2" stroke="#e2e8f0" stroke-width="1"/>
@@ -136,49 +137,50 @@
 <text x="870.0" y="366.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10" font-weight="400" fill="#475569" text-anchor="middle">10M</text>
 <text x="700.0" y="383.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="middle">Batch size N (pairs)</text>
 <rect x="518.0" y="108.0" width="364.0" height="242.0" fill="none" stroke="#cbd5e1" stroke-width="1"/>
-<polyline points="530.0,328.1 578.6,326.3 627.1,332.5 675.7,280.8 724.3,258.1 772.9,258.3 821.4,259.0 870.0,258.5" fill="none" stroke="#2563eb" stroke-width="2.4" stroke-linejoin="round"/>
-<polyline points="530.0,269.6 578.6,269.6 627.1,261.7 675.7,259.2 724.3,257.9 772.9,257.9 821.4,259.6 870.0,259.2" fill="none" stroke="#059669" stroke-width="2.4" stroke-linejoin="round"/>
-<line x1="675.7" y1="259.2" x2="724.3" y2="196.8" stroke="#7c3aed" stroke-width="1.8" stroke-dasharray="4,3"/>
-<polyline points="724.3,196.8 772.9,190.1 821.4,179.2 870.0,174.2" fill="none" stroke="#7c3aed" stroke-width="2.4" stroke-linejoin="round"/>
-<line x1="724.3" y1="272.8" x2="772.9" y2="228.0" stroke="#0891b2" stroke-width="1.8" stroke-dasharray="4,3"/>
-<polyline points="772.9,228.0 821.4,219.2 870.0,218.8" fill="none" stroke="#0891b2" stroke-width="2.4" stroke-linejoin="round"/>
-<circle cx="530.0" cy="328.1" r="3.5" fill="#2563eb" stroke="#ffffff" stroke-width="1"/>
-<circle cx="578.6" cy="326.3" r="3.5" fill="#2563eb" stroke="#ffffff" stroke-width="1"/>
-<circle cx="627.1" cy="332.5" r="3.5" fill="#2563eb" stroke="#ffffff" stroke-width="1"/>
-<circle cx="675.7" cy="280.8" r="3.5" fill="#2563eb" stroke="#ffffff" stroke-width="1"/>
-<circle cx="724.3" cy="258.1" r="3.5" fill="#2563eb" stroke="#ffffff" stroke-width="1"/>
-<circle cx="772.9" cy="258.3" r="3.5" fill="#2563eb" stroke="#ffffff" stroke-width="1"/>
-<circle cx="821.4" cy="259.0" r="3.5" fill="#2563eb" stroke="#ffffff" stroke-width="1"/>
-<circle cx="870.0" cy="258.5" r="3.5" fill="#2563eb" stroke="#ffffff" stroke-width="1"/>
-<polygon points="530.0,265.4 534.2,269.6 530.0,273.8 525.8,269.6" fill="#059669" stroke="#ffffff" stroke-width="0.8"/>
-<polygon points="578.6,265.4 582.8,269.6 578.6,273.8 574.4,269.6" fill="#059669" stroke="#ffffff" stroke-width="0.8"/>
-<polygon points="627.1,257.5 631.3,261.7 627.1,265.9 622.9,261.7" fill="#059669" stroke="#ffffff" stroke-width="0.8"/>
-<polygon points="675.7,255.0 679.9,259.2 675.7,263.4 671.5,259.2" fill="#059669" stroke="#ffffff" stroke-width="0.8"/>
-<polygon points="724.3,253.7 728.5,257.9 724.3,262.1 720.1,257.9" fill="#059669" stroke="#ffffff" stroke-width="0.8"/>
-<polygon points="772.9,253.7 777.1,257.9 772.9,262.1 768.7,257.9" fill="#059669" stroke="#ffffff" stroke-width="0.8"/>
-<polygon points="821.4,255.4 825.6,259.6 821.4,263.8 817.2,259.6" fill="#059669" stroke="#ffffff" stroke-width="0.8"/>
-<polygon points="870.0,255.0 874.2,259.2 870.0,263.4 865.8,259.2" fill="#059669" stroke="#ffffff" stroke-width="0.8"/>
-<polygon points="724.3,192.2 728.7,200.4 719.9,200.4" fill="#7c3aed" stroke="#ffffff" stroke-width="0.8"/>
-<polygon points="772.9,185.5 777.3,193.7 768.5,193.7" fill="#7c3aed" stroke="#ffffff" stroke-width="0.8"/>
-<polygon points="821.4,174.6 825.8,182.8 817.0,182.8" fill="#7c3aed" stroke="#ffffff" stroke-width="0.8"/>
-<polygon points="870.0,169.6 874.4,177.8 865.6,177.8" fill="#7c3aed" stroke="#ffffff" stroke-width="0.8"/>
-<rect x="769.5" y="224.6" width="6.8" height="6.8" fill="#0891b2" stroke="#ffffff" stroke-width="0.8"/>
-<rect x="818.0" y="215.8" width="6.8" height="6.8" fill="#0891b2" stroke="#ffffff" stroke-width="0.8"/>
-<rect x="866.6" y="215.4" width="6.8" height="6.8" fill="#0891b2" stroke="#ffffff" stroke-width="0.8"/>
+<polyline points="530.0,325.2 578.6,322.5 627.1,327.5 675.7,277.1 724.3,255.9 772.9,254.4 821.4,255.2 870.0,255.2" fill="none" stroke="#2563eb" stroke-width="2.4" stroke-linejoin="round"/>
+<polyline points="530.0,269.4 578.6,259.6 627.1,254.9 675.7,252.4 724.3,252.6 772.9,252.1 821.4,252.6 870.0,252.7" fill="none" stroke="#059669" stroke-width="2.4" stroke-linejoin="round"/>
+<line x1="627.1" y1="254.9" x2="675.7" y2="220.0" stroke="#7c3aed" stroke-width="1.8" stroke-dasharray="4,3"/>
+<polyline points="675.7,220.0 724.3,171.9 772.9,165.2 821.4,169.4 870.0,168.7" fill="none" stroke="#7c3aed" stroke-width="2.4" stroke-linejoin="round"/>
+<line x1="724.3" y1="272.8" x2="772.9" y2="226.7" stroke="#0891b2" stroke-width="1.8" stroke-dasharray="4,3"/>
+<polyline points="772.9,226.7 821.4,219.4 870.0,219.3" fill="none" stroke="#0891b2" stroke-width="2.4" stroke-linejoin="round"/>
+<circle cx="530.0" cy="325.2" r="3.5" fill="#2563eb" stroke="#ffffff" stroke-width="1"/>
+<circle cx="578.6" cy="322.5" r="3.5" fill="#2563eb" stroke="#ffffff" stroke-width="1"/>
+<circle cx="627.1" cy="327.5" r="3.5" fill="#2563eb" stroke="#ffffff" stroke-width="1"/>
+<circle cx="675.7" cy="277.1" r="3.5" fill="#2563eb" stroke="#ffffff" stroke-width="1"/>
+<circle cx="724.3" cy="255.9" r="3.5" fill="#2563eb" stroke="#ffffff" stroke-width="1"/>
+<circle cx="772.9" cy="254.4" r="3.5" fill="#2563eb" stroke="#ffffff" stroke-width="1"/>
+<circle cx="821.4" cy="255.2" r="3.5" fill="#2563eb" stroke="#ffffff" stroke-width="1"/>
+<circle cx="870.0" cy="255.2" r="3.5" fill="#2563eb" stroke="#ffffff" stroke-width="1"/>
+<polygon points="530.0,265.2 534.2,269.4 530.0,273.6 525.8,269.4" fill="#059669" stroke="#ffffff" stroke-width="0.8"/>
+<polygon points="578.6,255.4 582.8,259.6 578.6,263.8 574.4,259.6" fill="#059669" stroke="#ffffff" stroke-width="0.8"/>
+<polygon points="627.1,250.7 631.3,254.9 627.1,259.1 622.9,254.9" fill="#059669" stroke="#ffffff" stroke-width="0.8"/>
+<polygon points="675.7,248.2 679.9,252.4 675.7,256.6 671.5,252.4" fill="#059669" stroke="#ffffff" stroke-width="0.8"/>
+<polygon points="724.3,248.4 728.5,252.6 724.3,256.8 720.1,252.6" fill="#059669" stroke="#ffffff" stroke-width="0.8"/>
+<polygon points="772.9,247.9 777.1,252.1 772.9,256.3 768.7,252.1" fill="#059669" stroke="#ffffff" stroke-width="0.8"/>
+<polygon points="821.4,248.4 825.6,252.6 821.4,256.8 817.2,252.6" fill="#059669" stroke="#ffffff" stroke-width="0.8"/>
+<polygon points="870.0,248.5 874.2,252.7 870.0,256.9 865.8,252.7" fill="#059669" stroke="#ffffff" stroke-width="0.8"/>
+<polygon points="675.7,215.4 680.1,223.6 671.3,223.6" fill="#7c3aed" stroke="#ffffff" stroke-width="0.8"/>
+<polygon points="724.3,167.3 728.7,175.5 719.9,175.5" fill="#7c3aed" stroke="#ffffff" stroke-width="0.8"/>
+<polygon points="772.9,160.6 777.3,168.8 768.5,168.8" fill="#7c3aed" stroke="#ffffff" stroke-width="0.8"/>
+<polygon points="821.4,164.8 825.8,173.0 817.0,173.0" fill="#7c3aed" stroke="#ffffff" stroke-width="0.8"/>
+<polygon points="870.0,164.1 874.4,172.3 865.6,172.3" fill="#7c3aed" stroke="#ffffff" stroke-width="0.8"/>
+<rect x="769.5" y="223.3" width="6.8" height="6.8" fill="#0891b2" stroke="#ffffff" stroke-width="0.8"/>
+<rect x="818.0" y="216.0" width="6.8" height="6.8" fill="#0891b2" stroke="#ffffff" stroke-width="0.8"/>
+<rect x="866.6" y="215.9" width="6.8" height="6.8" fill="#0891b2" stroke="#ffffff" stroke-width="0.8"/>
 <rect x="526.0" y="114.5" width="129.0" height="16.0" rx="4" fill="#ecfdf5" stroke="#a7f3d0" stroke-width="0.9"/>
 <text x="532.0" y="126.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.5" font-weight="600" fill="#047857" text-anchor="start" class="panel-label">Faster than C (&gt; 1.0x)</text>
 <rect x="707.7" y="329.5" width="166.3" height="16.0" rx="4" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.9"/>
 <text x="868.0" y="341.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.5" font-weight="600" fill="#475569" text-anchor="end" class="panel-label">Call-overhead regime (&lt; 1.0x)</text>
-<text x="538.0" y="343.1" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#2563eb" text-anchor="start" paint-order="stroke" stroke="#f8fafc" stroke-width="3.5" stroke-linejoin="round" class="panel-label">0.16x</text>
-<text x="679.7" y="296.8" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#2563eb" text-anchor="middle" paint-order="stroke" stroke="#f8fafc" stroke-width="3.5" stroke-linejoin="round" class="panel-label">0.77x</text>
-<text x="868.0" y="248.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#2563eb" text-anchor="end" paint-order="stroke" stroke="#ecfdf5" stroke-width="3.5" stroke-linejoin="round" class="panel-label">1.60x (1T)</text>
-<text x="538.0" y="259.6" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#047857" text-anchor="start" paint-order="stroke" stroke="#ecfdf5" stroke-width="3.5" stroke-linejoin="round" class="panel-label">1.1x</text>
-<text x="675.7" y="249.2" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#047857" text-anchor="middle" paint-order="stroke" stroke="#ecfdf5" stroke-width="3.5" stroke-linejoin="round" class="panel-label">1.6x</text>
-<text x="868.0" y="276.2" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#047857" text-anchor="end" paint-order="stroke" stroke="#f8fafc" stroke-width="3.5" stroke-linejoin="round" class="panel-label">1.56x (1T)</text>
-<text x="720.3" y="186.8" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#7c3aed" text-anchor="middle" paint-order="stroke" stroke="#ecfdf5" stroke-width="3.5" stroke-linejoin="round" class="panel-label">12.1x</text>
-<text x="868.0" y="164.2" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#7c3aed" text-anchor="end" paint-order="stroke" stroke="#ecfdf5" stroke-width="3.5" stroke-linejoin="round" class="panel-label">25.2x (32c)</text>
-<text x="868.0" y="208.8" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#0891b2" text-anchor="end" paint-order="stroke" stroke="#ecfdf5" stroke-width="3.5" stroke-linejoin="round" class="panel-label">5.9x (8T)</text>
+<text x="538.0" y="340.2" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#2563eb" text-anchor="start" paint-order="stroke" stroke="#f8fafc" stroke-width="3.5" stroke-linejoin="round" class="panel-label">0.18x</text>
+<text x="679.7" y="293.1" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#2563eb" text-anchor="middle" paint-order="stroke" stroke="#f8fafc" stroke-width="3.5" stroke-linejoin="round" class="panel-label">0.87x</text>
+<text x="868.0" y="272.2" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#2563eb" text-anchor="end" paint-order="stroke" stroke="#ecfdf5" stroke-width="3.5" stroke-linejoin="round" class="panel-label">1.78x (1T)</text>
+<text x="538.0" y="259.4" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#047857" text-anchor="start" paint-order="stroke" stroke="#ecfdf5" stroke-width="3.5" stroke-linejoin="round" class="panel-label">1.1x</text>
+<text x="675.7" y="242.4" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#047857" text-anchor="middle" paint-order="stroke" stroke="#ecfdf5" stroke-width="3.5" stroke-linejoin="round" class="panel-label">2.0x</text>
+<text x="868.0" y="242.7" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#047857" text-anchor="end" paint-order="stroke" stroke="#ecfdf5" stroke-width="3.5" stroke-linejoin="round" class="panel-label">1.93x (1T)</text>
+<text x="673.7" y="210.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#7c3aed" text-anchor="middle" paint-order="stroke" stroke="#ecfdf5" stroke-width="3.5" stroke-linejoin="round" class="panel-label">5.6x</text>
+<text x="868.0" y="158.7" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#7c3aed" text-anchor="end" paint-order="stroke" stroke="#ecfdf5" stroke-width="3.5" stroke-linejoin="round" class="panel-label">30.2x (32c)</text>
+<text x="868.0" y="209.3" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#0891b2" text-anchor="end" paint-order="stroke" stroke="#ecfdf5" stroke-width="3.5" stroke-linejoin="round" class="panel-label">5.8x (8T)</text>
 <text x="19" y="229.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" fill="#475569" text-anchor="middle" transform="rotate(-90 19 229.0)">Speedup vs. raw pyproj.Geod C (log scale)</text>
-<text x="460.0" y="408.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="middle">Fairness note: raw pyproj.Geod solves ellipsoidal geodesics in 1T C; dromic geodesic tracks 1.0x in 1T and reaches 6.7x/5.9x (8T) to 11.6x/8.2x (32T).</text>
-<text x="460.0" y="423.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="middle">On 2-vCPU Linux x86_64 CI, dromic reaches 7.38x/2.00x (rhumb NumPy 1T), 8.99x/2.52x (rhumb Numba 2c), and 1.48x/1.47x (geodesic 2c C) for inv/dir.</text>
+<text x="460.0" y="408.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="middle">Fairness note: Baseline pyproj.Geod solves ellipsoidal geodesics in 1T C; dromic geod tracks 1.0x in 1T and reaches 6.7x/5.8x (8T) to 9.9x/7.9x (32T).</text>
+<text x="460.0" y="423.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="middle">Linux CI: 2-vCPU x86_64 reaches 8.99x/2.52x (rhumb numba 2c) &amp; 1.48x/1.47x (geod); 4-vCPU aarch64 reaches 21.2x/6.41x &amp; 3.75x/3.46x (inv/dir).</text>
 </svg>

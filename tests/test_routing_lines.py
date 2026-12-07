@@ -568,12 +568,14 @@ def test_rhumb_point_inverse_distance_azimuth_and_edges() -> None:
 
 
 def test_rhumb_line_and_point_slot_counts() -> None:
-    """RhumbPoint keeps 12 live slots and RhumbLine keeps 20 live slots (zero dead fields)."""
-    assert len(RhumbPoint.__slots__) == 12
+    """RhumbPoint keeps 13 live slots and RhumbLine keeps 21 live slots (incl. lazy `_nb_state`)."""
+    assert len(RhumbPoint.__slots__) == 13
+    assert "_nb_state" in RhumbPoint.__slots__
     for dead in ("_y_mu", "_x_mu", "_x_chi", "_rem_neg_lon"):
         assert dead not in RhumbPoint.__slots__
 
-    assert len(RhumbLine.__slots__) == 20
+    assert len(RhumbLine.__slots__) == 21
+    assert "_nb_state" in RhumbLine.__slots__
     for dead in ("_x_chi1", "_x_phi1", "_y_phi1"):
         assert dead not in RhumbLine.__slots__
 
@@ -615,17 +617,37 @@ def test_lines_numba_hook_dispatch_contract() -> None:
             parallel_threshold=1_024,
         )
         assert rl.position_scalar(500.0) == (12.0, -34.0)
-        assert len(calls["line_sc"][0]) == 19
-        assert calls["line_sc"][0][0] == 500.0 and calls["line_sc"][0][1] is True
+        assert len(calls["line_sc"][0]) == 2
+        assert calls["line_sc"][0][0] == 500.0
+        st_line = calls["line_sc"][0][1]
+        assert isinstance(st_line, np.ndarray) and st_line.shape == (17,)
+        assert st_line.dtype == np.float64 and not st_line.flags.writeable
 
         rl.position(f32)
-        assert len(calls["line_arr"][0]) == 19
+        assert len(calls["line_arr"][0]) == 2
         assert calls["line_arr"][0][0] is f32  # float32 passed directly without upfront copy
+        assert calls["line_arr"][0][1] is st_line
         assert calls["line_arr"][1] == {"parallel": False, "parallel_threshold": 1_024}
 
         assert p1.inverse_to(p2) == (45.0, 1000.0)
         assert p1.distance_to(p2) == 1000.0
-        assert len(calls["pt_inv"][0]) == 20 and len(calls["pt_dist"][0]) == 20
+        assert len(calls["pt_inv"][0]) == 2 and len(calls["pt_dist"][0]) == 2
+        st_p1, st_p2 = calls["pt_inv"][0]
+        assert isinstance(st_p1, np.ndarray) and st_p1.shape == (11,) and not st_p1.flags.writeable
+        assert isinstance(st_p2, np.ndarray) and st_p2.shape == (11,) and not st_p2.flags.writeable
+
+        # Pickle round-trip after _nb_state is populated excludes cached state & rebuilds cleanly
+        import pickle
+
+        rl_unp = pickle.loads(pickle.dumps(rl))
+        assert rl_unp._nb_state is None
+        assert rl_unp == rl and rl_unp.position_scalar(500.0) == (12.0, -34.0)
+        assert rl_unp._nb_state is not None
+
+        p1_unp = pickle.loads(pickle.dumps(p1))
+        assert p1_unp._nb_state is None
+        assert p1_unp == p1 and p1_unp.distance_to(p2) == 1000.0
+        assert p1_unp._nb_state is not None
 
         # Invalid point short-circuits to NaN before invoking Numba hook
         calls.clear()
@@ -1038,7 +1060,7 @@ def test_lines_context_getter_dispatch_and_restore() -> None:
         return rec_line_sc, rec_line_arr, rec_pt_inv, rec_pt_dist, False, 512
 
     def getter_np() -> tuple[Any, Any, Any, Any, bool, int]:
-        return None, None, None, None, True, 2_048
+        return None, None, None, None, True, 512
 
     try:
         _set_lines_context_getter(getter_nb)

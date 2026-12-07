@@ -18,10 +18,9 @@ References:
 
 from __future__ import annotations
 
-import contextlib
 import math
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable
 from typing import Any
 
 import numpy as np
@@ -60,6 +59,8 @@ _MAX_POOL_FLOATS: int = 26
 _MAX_POOL_BOOLS: int = 7
 _POOL_WIDTH: int = _CHUNK_SIZE
 _POOL_STRIDE: int = _POOL_WIDTH + 8
+_um_min: Callable[..., Any] = np.minimum.reduce
+_um_max: Callable[..., Any] = np.maximum.reduce
 
 _C_CHI_PHI: tuple[float, float, float, float, float, float] = (
     float(C_CHI_PHI[0]),
@@ -103,28 +104,42 @@ def _alloc_workspace(n_float: int, n_bool: int, width: int) -> tuple[FloatArray,
     return fpool, bpool
 
 
-@contextlib.contextmanager
-def _checkout_workspace(
-    n_float: int, n_bool: int, width: int
-) -> Iterator[tuple[FloatArray, _BoolArray]]:
-    """Checkout thread-local 16K scratch pool with re-entrancy fallback to fresh allocation."""
-    if width <= _POOL_WIDTH and n_float <= _MAX_POOL_FLOATS and n_bool <= _MAX_POOL_BOOLS:
-        in_use: bool = getattr(_POOL_TLS, "in_use", False)
-        if not in_use:
-            fpool: FloatArray | None = getattr(_POOL_TLS, "fpool", None)
-            bpool: _BoolArray | None = getattr(_POOL_TLS, "bpool", None)
-            if fpool is None or bpool is None:
-                fpool = np.empty((_MAX_POOL_FLOATS, _POOL_STRIDE), dtype=np.float64)
-                bpool = np.empty((_MAX_POOL_BOOLS, _POOL_WIDTH), dtype=np.bool_)
-                _POOL_TLS.fpool = fpool
-                _POOL_TLS.bpool = bpool
-            _POOL_TLS.in_use = True
-            try:
-                yield fpool[:n_float], bpool[:n_bool]
-            finally:
-                _POOL_TLS.in_use = False
-            return
-    yield _alloc_workspace(n_float, n_bool, width)
+class _WorkspaceLease:
+    """Zero-generator TLS scratch pool lease with re-entrancy fallback."""
+
+    __slots__ = ("_n_bool", "_n_float", "_owned", "_width")
+
+    def __init__(self, n_float: int, n_bool: int, width: int) -> None:
+        self._n_float = n_float
+        self._n_bool = n_bool
+        self._width = width
+        self._owned = False
+
+    def __enter__(self) -> tuple[FloatArray, _BoolArray]:
+        width = self._width
+        n_float = self._n_float
+        n_bool = self._n_bool
+        if width <= _POOL_WIDTH and n_float <= _MAX_POOL_FLOATS and n_bool <= _MAX_POOL_BOOLS:
+            if not getattr(_POOL_TLS, "in_use", False):
+                fpool: FloatArray | None = getattr(_POOL_TLS, "fpool", None)
+                bpool: _BoolArray | None = getattr(_POOL_TLS, "bpool", None)
+                if fpool is None or bpool is None:
+                    fpool = np.empty((_MAX_POOL_FLOATS, _POOL_STRIDE), dtype=np.float64)
+                    bpool = np.empty((_MAX_POOL_BOOLS, _POOL_WIDTH), dtype=np.bool_)
+                    _POOL_TLS.fpool = fpool
+                    _POOL_TLS.bpool = bpool
+                _POOL_TLS.in_use = True
+                self._owned = True
+                return fpool[:n_float], bpool[:n_bool]
+        return _alloc_workspace(n_float, n_bool, width)
+
+    def __exit__(self, exc_type: object, exc_val: object, exc_tb: object) -> None:
+        if self._owned:
+            _POOL_TLS.in_use = False
+            self._owned = False
+
+
+_checkout_workspace = _WorkspaceLease
 
 
 def _is_constant_array(arr: NDArray[Any]) -> bool:
@@ -483,36 +498,45 @@ def _ang_diff_inplace(
     b1: _BoolArray,
 ) -> None:
     """In-place GeographicLib AngDiff with TwoSum precision (exact up to ±DBL_MAX)."""
-    np.negative(lon1, out=t0)
-    if not lo1_in180:
-        if lo1_in1e12:
-            np.divide(t0, 360.0, out=t1)
+    if lo1_in180 and lo2_in180:
+        np.subtract(lon2, lon1, out=out)
+        if float(_um_min(out)) > -180.0 and float(_um_max(out)) < 180.0:
+            out += 0.0
+            return
+        np.negative(lon1, out=t0)
+        b_arr = lon2
+    else:
+        np.negative(lon1, out=t0)
+        if not lo1_in180:
+            if lo1_in1e12:
+                np.divide(t0, 360.0, out=t1)
+                np.rint(t1, out=t1)
+                t1 *= 360.0
+                t0 -= t1
+            else:
+                t0[:] = _rem360_ieee_noerr(t0)
+
+        if lo2_in180:
+            b_arr = lon2
+        elif lo2_in1e12:
+            np.divide(lon2, 360.0, out=t1)
             np.rint(t1, out=t1)
             t1 *= 360.0
-            t0 -= t1
+            np.subtract(lon2, t1, out=t1)
+            b_arr = t1
         else:
-            t0[:] = _rem360_ieee_noerr(t0)
+            t1[:] = _rem360_ieee_noerr(lon2)
+            b_arr = t1
 
-    if lo2_in180:
-        b_arr = lon2
-    elif lo2_in1e12:
-        np.divide(lon2, 360.0, out=t1)
-        np.rint(t1, out=t1)
-        t1 *= 360.0
-        np.subtract(lon2, t1, out=t1)
-        b_arr = t1
-    else:
-        t1[:] = _rem360_ieee_noerr(lon2)
-        b_arr = t1
+        np.add(t0, b_arr, out=out)
 
-    np.add(t0, b_arr, out=out)
     np.subtract(out, t0, out=t3)
     np.subtract(out, t3, out=t4)
     np.subtract(t0, t4, out=t2)
     np.subtract(b_arr, t3, out=t4)
     t2 += t4
 
-    if float(np.min(out)) < -180.0 or float(np.max(out)) > 180.0:
+    if float(_um_min(out)) < -180.0 or float(_um_max(out)) > 180.0:
         np.divide(out, 360.0, out=t0)
         np.rint(t0, out=t0)
         t0 *= 360.0
@@ -556,6 +580,10 @@ def _ang_diff_1tok_inplace(
 ) -> None:
     """In-place AngDiff with scalar start longitude hoisted."""
     if lo2_in180:
+        np.add(rem_neg_lo1, lon2, out=out)
+        if float(_um_min(out)) > -180.0 and float(_um_max(out)) < 180.0:
+            out += 0.0
+            return
         b_arr = lon2
     elif lo2_in1e12:
         np.divide(lon2, 360.0, out=t1)
@@ -563,18 +591,19 @@ def _ang_diff_1tok_inplace(
         t1 *= 360.0
         np.subtract(lon2, t1, out=t1)
         b_arr = t1
+        np.add(rem_neg_lo1, b_arr, out=out)
     else:
         t1[:] = _rem360_ieee_noerr(lon2)
         b_arr = t1
+        np.add(rem_neg_lo1, b_arr, out=out)
 
-    np.add(rem_neg_lo1, b_arr, out=out)
     np.subtract(out, rem_neg_lo1, out=t3)
     np.subtract(out, t3, out=t4)
     np.subtract(rem_neg_lo1, t4, out=t2)
     np.subtract(b_arr, t3, out=t4)
     t2 += t4
 
-    if float(np.min(out)) < -180.0 or float(np.max(out)) > 180.0:
+    if float(_um_min(out)) < -180.0 or float(_um_max(out)) > 180.0:
         np.divide(out, 360.0, out=t0)
         np.rint(t0, out=t0)
         t0 *= 360.0
@@ -617,8 +646,14 @@ def _ang_diff_kto1_inplace(
     b1: _BoolArray,
 ) -> None:
     """In-place AngDiff with scalar destination longitude hoisted (`K -> 1`)."""
-    np.negative(lon1, out=t0)
-    if not lo1_in180:
+    if lo1_in180:
+        np.subtract(rem_lo2, lon1, out=out)
+        if float(_um_min(out)) > -180.0 and float(_um_max(out)) < 180.0:
+            out += 0.0
+            return
+        np.negative(lon1, out=t0)
+    else:
+        np.negative(lon1, out=t0)
         if lo1_in1e12:
             np.divide(t0, 360.0, out=t1)
             np.rint(t1, out=t1)
@@ -626,15 +661,15 @@ def _ang_diff_kto1_inplace(
             t0 -= t1
         else:
             t0[:] = _rem360_ieee_noerr(t0)
+        np.add(t0, rem_lo2, out=out)
 
-    np.add(t0, rem_lo2, out=out)
     np.subtract(out, t0, out=t3)
     np.subtract(out, t3, out=t4)
     np.subtract(t0, t4, out=t2)
     np.subtract(rem_lo2, t3, out=t4)
     t2 += t4
 
-    if float(np.min(out)) < -180.0 or float(np.max(out)) > 180.0:
+    if float(_um_min(out)) < -180.0 or float(_um_max(out)) > 180.0:
         np.divide(out, 360.0, out=t0)
         np.rint(t0, out=t0)
         t0 *= 360.0
@@ -709,7 +744,7 @@ def _atan2d_lat_inplace(
     b0: _BoolArray,
 ) -> None:
     """Fast 2-octant atan2d for latitudes (`x = cos(phi) >= 0`), with safe fallback."""
-    if float(np.min(x)) < 0.0:
+    if float(_um_min(x, None)) < 0.0:
         out[:] = _atan2d_noerr(y, x)
         return
     np.abs(y, out=t0)
@@ -766,12 +801,12 @@ def _wrap_lon180_inplace(
             (0.0 if lo1 == 0.0 else lo1) if -180.0 <= lo1 < 180.0 else _scalar_wrap_lon180(lo1)
         )
     else:
-        lo1_min = float(np.min(lo1))
-        lo1_max = float(np.max(lo1))
+        lo1_min = float(_um_min(lo1, None))
+        lo1_max = float(_um_max(lo1, None))
         base_lo1 = lo1 if (lo1_min >= -180.0 and lo1_max < 180.0) else _wrap_lon180_arr(lo1)
 
-    dl_min = float(np.min(dlon_deg))
-    dl_max = float(np.max(dlon_deg))
+    dl_min = float(_um_min(dlon_deg, None))
+    dl_max = float(_um_max(dlon_deg, None))
     if dl_min > -180.0 and dl_max < 180.0:
         dl = dlon_deg
     else:
@@ -839,13 +874,13 @@ def _rhumb_inverse_chunk(
     # Overflow-safe domain & finiteness check up to +-DBL_MAX (never lon1 + lon2!)
     np.abs(lat1, out=abs_la1)
     np.abs(lat2, out=abs_la2)
-    lo1_min = float(np.min(lon1))
-    lo1_max = float(np.max(lon1))
-    lo2_min = float(np.min(lon2))
-    lo2_max = float(np.max(lon2))
+    lo1_min = float(_um_min(lon1))
+    lo1_max = float(_um_max(lon1))
+    lo2_min = float(_um_min(lon2))
+    lo2_max = float(_um_max(lon2))
     all_valid = (
-        float(np.max(abs_la1)) <= 90.0
-        and float(np.max(abs_la2)) <= 90.0
+        float(_um_max(abs_la1)) <= 90.0
+        and float(_um_max(abs_la2)) <= 90.0
         and math.isfinite(lo1_min)
         and math.isfinite(lo1_max)
         and math.isfinite(lo2_min)
@@ -876,8 +911,8 @@ def _rhumb_inverse_chunk(
         np.abs(la2, out=abs_la2)
         lo1_in180 = False
         lo2_in180 = False
-        lo1_in1e12 = float(np.min(lo1)) >= -1e12 and float(np.max(lo1)) <= 1e12
-        lo2_in1e12 = float(np.min(lo2)) >= -1e12 and float(np.max(lo2)) <= 1e12
+        lo1_in1e12 = float(_um_min(lo1)) >= -1e12 and float(_um_max(lo1)) <= 1e12
+        lo2_in1e12 = float(_um_min(lo2)) >= -1e12 and float(_um_max(lo2)) <= 1e12
 
     np.subtract(la2, la1, out=phi12)
     phi12 *= _DEG2RAD
@@ -962,7 +997,7 @@ def _rhumb_inverse_chunk(
     np.arcsinh(t0, out=psi12)
 
     has_same_pole = False
-    if float(np.min(x1)) == 0.0:
+    if float(_um_min(x1)) == 0.0:
         np.equal(x1, 0.0, out=b3)
         np.equal(la1, la2, out=b0)
         b3 &= b0
@@ -985,8 +1020,8 @@ def _rhumb_inverse_chunk(
             out_azi[b1] = 0.0
 
     np.abs(phi12, out=t0)
-    has_zonal = (float(np.min(t0)) < 1e-100) or has_zero_psi or has_same_pole
-    has_polar = math.isinf(float(np.max(psi12))) or math.isinf(float(np.min(psi12)))
+    has_zonal = (float(_um_min(t0)) < 1e-100) or has_zero_psi or has_same_pole
+    has_polar = math.isinf(float(_um_max(psi12))) or math.isinf(float(_um_min(psi12)))
 
     if not has_zonal and not has_polar:
         # |lam12| <= pi and 0.99e-100 <= |psi12| < 1e100: sqrt is overflow/underflow-safe
@@ -1065,9 +1100,11 @@ def _rhumb_inverse_1tok_chunk(
     b3 = bpool[3, :m]
 
     np.abs(lat2, out=abs_la2)
-    lo2_min = float(np.min(lon2))
-    lo2_max = float(np.max(lon2))
-    all_valid = float(np.max(abs_la2)) <= 90.0 and math.isfinite(lo2_min) and math.isfinite(lo2_max)
+    lo2_min = float(_um_min(lon2))
+    lo2_max = float(_um_max(lon2))
+    all_valid = (
+        float(_um_max(abs_la2)) <= 90.0 and math.isfinite(lo2_min) and math.isfinite(lo2_max)
+    )
     if all_valid:
         la2, lo2 = lat2, lon2
         lo2_in180 = lo2_min >= -180.0 and lo2_max <= 180.0
@@ -1081,7 +1118,7 @@ def _rhumb_inverse_1tok_chunk(
         lo2 = np.where(valid, lon2, 0.0)
         np.abs(la2, out=abs_la2)
         lo2_in180 = False
-        lo2_in1e12 = float(np.min(lo2)) >= -1e12 and float(np.max(lo2)) <= 1e12
+        lo2_in1e12 = float(_um_min(lo2)) >= -1e12 and float(_um_max(lo2)) <= 1e12
 
     np.subtract(la2, la1, out=phi12)
     phi12 *= _DEG2RAD
@@ -1163,8 +1200,8 @@ def _rhumb_inverse_1tok_chunk(
             out_azi[b1] = 0.0
 
     np.abs(phi12, out=t0)
-    has_zonal = (float(np.min(t0)) < 1e-100) or has_zero_psi or has_same_pole
-    has_polar = math.isinf(float(np.max(psi12))) or math.isinf(float(np.min(psi12)))
+    has_zonal = (float(_um_min(t0)) < 1e-100) or has_zero_psi or has_same_pole
+    has_polar = math.isinf(float(_um_max(psi12))) or math.isinf(float(_um_min(psi12)))
 
     if not has_zonal and not has_polar:
         np.multiply(lam12, lam12, out=out_s12)
@@ -1241,9 +1278,11 @@ def _rhumb_inverse_kto1_chunk(
     b3 = bpool[3, :m]
 
     np.abs(lat1, out=abs_la1)
-    lo1_min = float(np.min(lon1))
-    lo1_max = float(np.max(lon1))
-    all_valid = float(np.max(abs_la1)) <= 90.0 and math.isfinite(lo1_min) and math.isfinite(lo1_max)
+    lo1_min = float(_um_min(lon1))
+    lo1_max = float(_um_max(lon1))
+    all_valid = (
+        float(_um_max(abs_la1)) <= 90.0 and math.isfinite(lo1_min) and math.isfinite(lo1_max)
+    )
     if all_valid:
         la1, lo1 = lat1, lon1
         lo1_in180 = lo1_min >= -180.0 and lo1_max <= 180.0
@@ -1257,7 +1296,7 @@ def _rhumb_inverse_kto1_chunk(
         lo1 = np.where(valid, lon1, 0.0)
         np.abs(la1, out=abs_la1)
         lo1_in180 = False
-        lo1_in1e12 = float(np.min(lo1)) >= -1e12 and float(np.max(lo1)) <= 1e12
+        lo1_in1e12 = float(_um_min(lo1)) >= -1e12 and float(_um_max(lo1)) <= 1e12
 
     np.subtract(la2, la1, out=phi12)
     phi12 *= _DEG2RAD
@@ -1340,8 +1379,8 @@ def _rhumb_inverse_kto1_chunk(
             out_azi[b1] = 0.0
 
     np.abs(phi12, out=t0)
-    has_zonal = (float(np.min(t0)) < 1e-100) or has_zero_psi or has_same_pole
-    has_polar = math.isinf(float(np.max(psi12))) or math.isinf(float(np.min(psi12)))
+    has_zonal = (float(_um_min(t0)) < 1e-100) or has_zero_psi or has_same_pole
+    has_polar = math.isinf(float(_um_max(psi12))) or math.isinf(float(_um_min(psi12)))
 
     if not has_zonal and not has_polar:
         np.multiply(lam12, lam12, out=out_s12)
@@ -1421,7 +1460,7 @@ def _rhumb_inverse_mxk_numpy(
         inv_xc1 = 1.0 / xc1
         rem_neg_lo1 = _rem360_ieee_noerr(-lo1_s)
         r_par1 = WGS84_A * x1 / np.sqrt(1.0 - WGS84_E2 * y1 * y1)
-        has_pole1 = float(np.min(x1)) == 0.0
+        has_pole1 = float(_um_min(x1)) == 0.0
 
         val2 = (np.abs(la2_1d) <= 90.0) & ((lo2_1d - lo2_1d) == 0.0)
         all_val2 = bool(val2.all())
@@ -1504,7 +1543,7 @@ def _rhumb_inverse_mxk_numpy(
                     np.subtract(rnl1_c, t4, out=t2)
                     np.subtract(rl2_r, t3, out=t4)
                     t2 += t4
-                    if float(np.min(lam12)) < -180.0 or float(np.max(lam12)) > 180.0:
+                    if float(_um_min(lam12, None)) < -180.0 or float(_um_max(lam12, None)) > 180.0:
                         np.divide(lam12, 360.0, out=t0)
                         np.rint(t0, out=t0)
                         t0 *= 360.0
@@ -1595,7 +1634,7 @@ def _rhumb_inverse_mxk_numpy(
                     np.arcsinh(t0, out=psi12)
 
                     has_same_pole = False
-                    if has_pole1 and float(np.min(x1_c)) == 0.0:
+                    if has_pole1 and float(_um_min(x1_c, None)) == 0.0:
                         np.equal(x1_c, 0.0, out=b3)
                         np.equal(la1_c, la2_r, out=b0)
                         b3 &= b0
@@ -1618,8 +1657,10 @@ def _rhumb_inverse_mxk_numpy(
                             az_blk[b1] = 0.0
 
                     np.abs(phi12, out=t0)
-                    has_zonal = (float(np.min(t0)) < 1e-100) or has_zero_psi or has_same_pole
-                    has_polar = math.isinf(float(np.max(psi12))) or math.isinf(float(np.min(psi12)))
+                    has_zonal = (float(_um_min(t0, None)) < 1e-100) or has_zero_psi or has_same_pole
+                    has_polar = math.isinf(float(_um_max(psi12, None))) or math.isinf(
+                        float(_um_min(psi12, None))
+                    )
                     if not has_zonal and not has_polar:
                         np.multiply(lam12, lam12, out=s_blk)
                         np.multiply(psi12, psi12, out=t0)
@@ -1976,14 +2017,14 @@ def _rhumb_direct_chunk(
     zero_mu = bpool[6, :m]
 
     np.abs(lat1, out=abs_la1)
-    lo1_min = float(np.min(lon1))
-    lo1_max = float(np.max(lon1))
-    az_min = float(np.min(azi))
-    az_max = float(np.max(azi))
-    s_min = float(np.min(s12))
-    s_max = float(np.max(s12))
+    lo1_min = float(_um_min(lon1))
+    lo1_max = float(_um_max(lon1))
+    az_min = float(_um_min(azi))
+    az_max = float(_um_max(azi))
+    s_min = float(_um_min(s12))
+    s_max = float(_um_max(s12))
     all_valid = (
-        float(np.max(abs_la1)) <= 90.0
+        float(_um_max(abs_la1)) <= 90.0
         and math.isfinite(lo1_min)
         and math.isfinite(lo1_max)
         and math.isfinite(az_min)
@@ -2010,7 +2051,7 @@ def _rhumb_direct_chunk(
         az = np.where(valid, azi, 0.0)
         dist = np.where(valid, s12, 0.0)
         np.abs(la1, out=abs_la1)
-        az_abs_max = max(abs(float(np.min(az))), abs(float(np.max(az))))
+        az_abs_max = max(abs(float(_um_min(az))), abs(float(_um_max(az))))
 
     _sincosd_inplace(az, az_abs_max, s_azi, c_azi, t0, t1, t2, b0, b1)
     _sincosd_lat_inplace(la1, abs_la1, y_phi1, x_phi1, t0, t1, b0)
@@ -2024,56 +2065,67 @@ def _rhumb_direct_chunk(
     np.multiply(dist, c_azi, out=mu12)
     mu12 /= WGS84_RQ
 
-    np.abs(y_mu1, out=t0)
-    np.arctan2(x_mu1, t0, out=t0)
-    np.greater_equal(y_mu1, 0.0, out=b0)
-    np.subtract(_PI, t0, out=t1)
-    dist_n = t2
-    dist_s = t3
-    dist_n[:] = np.where(b0, t0, t1)
-    dist_s[:] = np.where(b0, t1, t0)
-
-    np.add(dist_n, _POLE_EPS, out=t4)
-    np.greater(mu12, t4, out=over_pole)
-    np.negative(mu12, out=t5)
-    np.add(dist_s, _POLE_EPS, out=t4)
-    np.greater(t5, t4, out=b1)
-    over_pole |= b1
-    has_over = bool(over_pole.any())
-    if has_over:
-        safe_mu12 = t4
-        safe_mu12[:] = np.where(over_pole, 0.0, mu12)
-    else:
+    mu_min = float(_um_min(mu12))
+    mu_max = float(_um_max(mu12))
+    abs_mu12_max = -mu_min if -mu_min > mu_max else mu_max
+    if abs_mu12_max < float(_um_min(x_mu1)) - 1e-9:
+        has_over = False
         safe_mu12 = mu12
-
-    np.subtract(dist_n, _POLE_EPS, out=t0)
-    np.greater_equal(mu12, t0, out=at_north)
-    if bool(at_north.any()):
-        if has_over:
-            at_north &= ~over_pole
-        np.not_equal(mu12, 0.0, out=b0)
-        np.equal(la1, 90.0, out=b1)
-        b0 |= b1
-        at_north &= b0
-        has_north = bool(at_north.any())
-    else:
         has_north = False
-
-    np.subtract(dist_s, _POLE_EPS, out=t0)
-    np.greater_equal(t5, t0, out=at_south)
-    if bool(at_south.any()):
-        if has_over:
-            at_south &= ~over_pole
-        np.not_equal(mu12, 0.0, out=b0)
-        np.equal(la1, -90.0, out=b1)
-        b0 |= b1
-        at_south &= b0
-        has_south = bool(at_south.any())
-    else:
         has_south = False
+        has_pole_end = False
+        has_pole_start = False
+    else:
+        np.abs(y_mu1, out=t0)
+        np.arctan2(x_mu1, t0, out=t0)
+        np.greater_equal(y_mu1, 0.0, out=b0)
+        np.subtract(_PI, t0, out=t1)
+        dist_n = t2
+        dist_s = t3
+        dist_n[:] = np.where(b0, t0, t1)
+        dist_s[:] = np.where(b0, t1, t0)
 
-    has_pole_end = has_north or has_south
-    has_pole_start = float(np.min(x_phi1)) == 0.0
+        np.add(dist_n, _POLE_EPS, out=t4)
+        np.greater(mu12, t4, out=over_pole)
+        np.negative(mu12, out=t5)
+        np.add(dist_s, _POLE_EPS, out=t4)
+        np.greater(t5, t4, out=b1)
+        over_pole |= b1
+        has_over = bool(over_pole.any())
+        if has_over:
+            safe_mu12 = t4
+            safe_mu12[:] = np.where(over_pole, 0.0, mu12)
+        else:
+            safe_mu12 = mu12
+
+        np.subtract(dist_n, _POLE_EPS, out=t0)
+        np.greater_equal(mu12, t0, out=at_north)
+        if bool(at_north.any()):
+            if has_over:
+                at_north &= ~over_pole
+            np.not_equal(mu12, 0.0, out=b0)
+            np.equal(la1, 90.0, out=b1)
+            b0 |= b1
+            at_north &= b0
+            has_north = bool(at_north.any())
+        else:
+            has_north = False
+
+        np.subtract(dist_s, _POLE_EPS, out=t0)
+        np.greater_equal(t5, t0, out=at_south)
+        if bool(at_south.any()):
+            if has_over:
+                at_south &= ~over_pole
+            np.not_equal(mu12, 0.0, out=b0)
+            np.equal(la1, -90.0, out=b1)
+            b0 |= b1
+            at_south &= b0
+            has_south = bool(at_south.any())
+        else:
+            has_south = False
+
+        has_pole_end = has_north or has_south
+        has_pole_start = float(_um_min(x_phi1)) == 0.0
 
     np.sin(safe_mu12, out=t0)
     np.cos(safe_mu12, out=t1)
@@ -2109,10 +2161,13 @@ def _rhumb_direct_chunk(
     )
 
     _atan2d_lat_inplace(y_phi2, x_phi2, out_lat2, t0, t1, t2, b0)
-    np.equal(safe_mu12, 0.0, out=zero_mu)
-    has_zero_mu = bool(zero_mu.any())
-    if has_zero_mu:
-        out_lat2[zero_mu] = la1[zero_mu]
+    if not has_over and (mu_min > 0.0 or mu_max < 0.0):
+        has_zero_mu = False
+    else:
+        np.equal(safe_mu12, 0.0, out=zero_mu)
+        has_zero_mu = bool(zero_mu.any())
+        if has_zero_mu:
+            out_lat2[zero_mu] = la1[zero_mu]
     if has_pole_end:
         if has_north:
             out_lat2[at_north] = 90.0
@@ -2286,8 +2341,8 @@ def _rhumb_direct_1tok_chunk(
     at_south = bpool[5, :m]
     zero_mu = bpool[6, :m]
 
-    s_min = float(np.min(s12))
-    s_max = float(np.max(s12))
+    s_min = float(_um_min(s12))
+    s_max = float(_um_max(s12))
     if scalar_azi is not None:
         all_valid = math.isfinite(s_min) and math.isfinite(s_max)
         if all_valid:
@@ -2300,8 +2355,8 @@ def _rhumb_direct_1tok_chunk(
         np.multiply(dist, c_az_s, out=mu12)
         mu12 /= WGS84_RQ
     else:
-        az_min = float(np.min(azi))
-        az_max = float(np.max(azi))
+        az_min = float(_um_min(azi))
+        az_max = float(_um_max(azi))
         all_valid = (
             math.isfinite(az_min)
             and math.isfinite(az_max)
@@ -2319,43 +2374,50 @@ def _rhumb_direct_1tok_chunk(
             valid &= b0
             az = np.where(valid, azi, 0.0)
             dist = np.where(valid, s12, 0.0)
-            az_abs_max = max(abs(float(np.min(az))), abs(float(np.max(az))))
+            az_abs_max = max(abs(float(_um_min(az))), abs(float(_um_max(az))))
         _sincosd_inplace(az, az_abs_max, s_azi_buf, c_azi_buf, t0, t1, t2, b0, b1)
         np.multiply(dist, c_azi_buf, out=mu12)
         mu12 /= WGS84_RQ
 
-    np.greater(mu12, dist_n + _POLE_EPS, out=over_pole)
-    np.less(mu12, -(dist_s + _POLE_EPS), out=b1)
-    over_pole |= b1
-    has_over = bool(over_pole.any())
-    if has_over:
-        safe_mu12 = t4
-        safe_mu12[:] = np.where(over_pole, 0.0, mu12)
-    else:
+    mu_min = float(_um_min(mu12))
+    mu_max = float(_um_max(mu12))
+    if mu_max < dist_n - _POLE_EPS and -mu_min < dist_s - _POLE_EPS:
+        has_over = False
         safe_mu12 = mu12
-
-    mu_max = float(np.max(mu12))
-    mu_min = float(np.min(mu12))
-    has_north = False
-    if mu_max >= dist_n - _POLE_EPS:
-        np.greater_equal(mu12, dist_n - _POLE_EPS, out=at_north)
+        has_north = False
+        has_south = False
+        has_pole_end = False
+    else:
+        np.greater(mu12, dist_n + _POLE_EPS, out=over_pole)
+        np.less(mu12, -(dist_s + _POLE_EPS), out=b1)
+        over_pole |= b1
+        has_over = bool(over_pole.any())
         if has_over:
-            at_north &= ~over_pole
-        if la1 != 90.0:
-            np.not_equal(mu12, 0.0, out=b0)
-            at_north &= b0
-        has_north = bool(at_north.any())
+            safe_mu12 = t4
+            safe_mu12[:] = np.where(over_pole, 0.0, mu12)
+        else:
+            safe_mu12 = mu12
 
-    has_south = False
-    if -mu_min >= dist_s - _POLE_EPS:
-        np.less_equal(mu12, -(dist_s - _POLE_EPS), out=at_south)
-        if has_over:
-            at_south &= ~over_pole
-        if la1 != -90.0:
-            np.not_equal(mu12, 0.0, out=b0)
-            at_south &= b0
-        has_south = bool(at_south.any())
-    has_pole_end = has_north or has_south
+        has_north = False
+        if mu_max >= dist_n - _POLE_EPS:
+            np.greater_equal(mu12, dist_n - _POLE_EPS, out=at_north)
+            if has_over:
+                at_north &= ~over_pole
+            if la1 != 90.0:
+                np.not_equal(mu12, 0.0, out=b0)
+                at_north &= b0
+            has_north = bool(at_north.any())
+
+        has_south = False
+        if -mu_min >= dist_s - _POLE_EPS:
+            np.less_equal(mu12, -(dist_s - _POLE_EPS), out=at_south)
+            if has_over:
+                at_south &= ~over_pole
+            if la1 != -90.0:
+                np.not_equal(mu12, 0.0, out=b0)
+                at_south &= b0
+            has_south = bool(at_south.any())
+        has_pole_end = has_north or has_south
 
     np.sin(safe_mu12, out=t0)
     np.cos(safe_mu12, out=t1)
@@ -2391,10 +2453,13 @@ def _rhumb_direct_1tok_chunk(
     )
 
     _atan2d_lat_inplace(y_phi2, x_phi2, out_lat2, t0, t1, t2, b0)
-    np.equal(safe_mu12, 0.0, out=zero_mu)
-    has_zero_mu = bool(zero_mu.any())
-    if has_zero_mu:
-        out_lat2[zero_mu] = la1
+    if not has_over and (mu_min > 0.0 or mu_max < 0.0):
+        has_zero_mu = False
+    else:
+        np.equal(safe_mu12, 0.0, out=zero_mu)
+        has_zero_mu = bool(zero_mu.any())
+        if has_zero_mu:
+            out_lat2[zero_mu] = la1
     if has_pole_end:
         if has_north:
             out_lat2[at_north] = 90.0
@@ -2609,7 +2674,7 @@ def _rhumb_direct_mxk_numpy(
             s_az_k: FloatArray = np.empty(k_len, dtype=np.float64)
             c_az_k: FloatArray = np.empty(k_len, dtype=np.float64)
             with _checkout_workspace(3, 2, k_len) as (fpk, bpk):
-                az_abs_max = max(abs(float(np.min(az_s))), abs(float(np.max(az_s))))
+                az_abs_max = max(abs(float(_um_min(az_s))), abs(float(_um_max(az_s))))
                 _sincosd_inplace(
                     az_s,
                     az_abs_max,
@@ -2667,8 +2732,8 @@ def _rhumb_direct_mxk_numpy(
                         if dist_slice.dtype == _FLOAT64_DTYPE
                         else np.asarray(dist_slice, dtype=np.float64)
                     )
-                    val_s_all = math.isfinite(float(np.min(dist_raw))) and math.isfinite(
-                        float(np.max(dist_raw))
+                    val_s_all = math.isfinite(float(_um_min(dist_raw, None))) and math.isfinite(
+                        float(_um_max(dist_raw, None))
                     )
                     az_raw: FloatArray | None = None
                     if az_hoisted is not None:
@@ -2683,8 +2748,8 @@ def _rhumb_direct_mxk_numpy(
                             if az_slice.dtype == _FLOAT64_DTYPE
                             else np.asarray(az_slice, dtype=np.float64)
                         )
-                        val_az_all = math.isfinite(float(np.min(az_raw))) and math.isfinite(
-                            float(np.max(az_raw))
+                        val_az_all = math.isfinite(float(_um_min(az_raw, None))) and math.isfinite(
+                            float(_um_max(az_raw, None))
                         )
                         az_clean = (
                             az_raw
@@ -2693,7 +2758,10 @@ def _rhumb_direct_mxk_numpy(
                         )
                         _sincosd_inplace(
                             _flatten_view(az_clean),
-                            max(abs(float(np.min(az_clean))), abs(float(np.max(az_clean)))),
+                            max(
+                                abs(float(_um_min(az_clean, None))),
+                                abs(float(_um_max(az_clean, None))),
+                            ),
                             s_az_t.reshape(-1),
                             c_az_t.reshape(-1),
                             t0.reshape(-1),
@@ -2760,7 +2828,7 @@ def _rhumb_direct_mxk_numpy(
                     else:
                         has_south = False
                     has_pole_end = has_north or has_south
-                    has_pole_start = float(np.min(x_phi1_c)) == 0.0
+                    has_pole_start = float(_um_min(x_phi1_c, None)) == 0.0
 
                     np.sin(safe_mu12, out=t0)
                     np.cos(safe_mu12, out=t1)
@@ -3213,13 +3281,13 @@ def _rhumb_distance_chunk(
 
     np.abs(lat1, out=abs_la1)
     np.abs(lat2, out=abs_la2)
-    lo1_min = float(np.min(lon1))
-    lo1_max = float(np.max(lon1))
-    lo2_min = float(np.min(lon2))
-    lo2_max = float(np.max(lon2))
+    lo1_min = float(_um_min(lon1))
+    lo1_max = float(_um_max(lon1))
+    lo2_min = float(_um_min(lon2))
+    lo2_max = float(_um_max(lon2))
     all_valid = (
-        float(np.max(abs_la1)) <= 90.0
-        and float(np.max(abs_la2)) <= 90.0
+        float(_um_max(abs_la1)) <= 90.0
+        and float(_um_max(abs_la2)) <= 90.0
         and math.isfinite(lo1_min)
         and math.isfinite(lo1_max)
         and math.isfinite(lo2_min)
@@ -3248,8 +3316,8 @@ def _rhumb_distance_chunk(
         np.abs(la1, out=abs_la1)
         np.abs(la2, out=abs_la2)
         lo1_in180 = lo2_in180 = False
-        lo1_in1e12 = float(np.min(lo1)) >= -1e12 and float(np.max(lo1)) <= 1e12
-        lo2_in1e12 = float(np.min(lo2)) >= -1e12 and float(np.max(lo2)) <= 1e12
+        lo1_in1e12 = float(_um_min(lo1)) >= -1e12 and float(_um_max(lo1)) <= 1e12
+        lo2_in1e12 = float(_um_min(lo2)) >= -1e12 and float(_um_max(lo2)) <= 1e12
 
     np.subtract(la2, la1, out=phi12)
     phi12 *= _DEG2RAD
@@ -3319,7 +3387,7 @@ def _rhumb_distance_chunk(
     np.arcsinh(t0, out=psi12)
 
     has_same_pole = False
-    if float(np.min(x1)) == 0.0:
+    if float(_um_min(x1)) == 0.0:
         np.equal(x1, 0.0, out=b3)
         np.equal(la1, la2, out=b0)
         b3 &= b0
@@ -3330,8 +3398,8 @@ def _rhumb_distance_chunk(
     np.equal(psi12, 0.0, out=b0)
     has_zero_psi = bool(b0.any())
     np.abs(phi12, out=t0)
-    has_zonal = (float(np.min(t0)) < 1e-100) or has_zero_psi or has_same_pole
-    has_polar = math.isinf(float(np.max(psi12))) or math.isinf(float(np.min(psi12)))
+    has_zonal = (float(_um_min(t0)) < 1e-100) or has_zero_psi or has_same_pole
+    has_polar = math.isinf(float(_um_max(psi12))) or math.isinf(float(_um_min(psi12)))
 
     if not has_zonal and not has_polar:
         np.multiply(lam12, lam12, out=out_s12)
@@ -3402,13 +3470,13 @@ def _rhumb_azimuth_chunk(
 
     np.abs(lat1, out=abs_la1)
     np.abs(lat2, out=abs_la2)
-    lo1_min = float(np.min(lon1))
-    lo1_max = float(np.max(lon1))
-    lo2_min = float(np.min(lon2))
-    lo2_max = float(np.max(lon2))
+    lo1_min = float(_um_min(lon1))
+    lo1_max = float(_um_max(lon1))
+    lo2_min = float(_um_min(lon2))
+    lo2_max = float(_um_max(lon2))
     all_valid = (
-        float(np.max(abs_la1)) <= 90.0
-        and float(np.max(abs_la2)) <= 90.0
+        float(_um_max(abs_la1)) <= 90.0
+        and float(_um_max(abs_la2)) <= 90.0
         and math.isfinite(lo1_min)
         and math.isfinite(lo1_max)
         and math.isfinite(lo2_min)
@@ -3437,8 +3505,8 @@ def _rhumb_azimuth_chunk(
         np.abs(la1, out=abs_la1)
         np.abs(la2, out=abs_la2)
         lo1_in180 = lo2_in180 = False
-        lo1_in1e12 = float(np.min(lo1)) >= -1e12 and float(np.max(lo1)) <= 1e12
-        lo2_in1e12 = float(np.min(lo2)) >= -1e12 and float(np.max(lo2)) <= 1e12
+        lo1_in1e12 = float(_um_min(lo1)) >= -1e12 and float(_um_max(lo1)) <= 1e12
+        lo2_in1e12 = float(_um_min(lo2)) >= -1e12 and float(_um_max(lo2)) <= 1e12
 
     np.subtract(la2, la1, out=phi12)
     phi12 *= _DEG2RAD
@@ -3502,7 +3570,7 @@ def _rhumb_azimuth_chunk(
     np.arcsinh(t0, out=psi12)
 
     has_same_pole = False
-    if float(np.min(x1)) == 0.0:
+    if float(_um_min(x1)) == 0.0:
         np.equal(x1, 0.0, out=b3)
         np.equal(la1, la2, out=b0)
         b3 &= b0
@@ -3665,10 +3733,10 @@ def rhumb_leg_lengths_numpy(lats: NDArray[Any], lons: NDArray[Any]) -> FloatArra
             valid_v = bpool[2, :nv]
 
             np.abs(la_v, out=abs_la)
-            lo_min = float(np.min(lo_v))
-            lo_max = float(np.max(lo_v))
+            lo_min = float(_um_min(lo_v))
+            lo_max = float(_um_max(lo_v))
             all_v = (
-                float(np.max(abs_la)) <= 90.0 and math.isfinite(lo_min) and math.isfinite(lo_max)
+                float(_um_max(abs_la)) <= 90.0 and math.isfinite(lo_min) and math.isfinite(lo_max)
             )
             if all_v:
                 la_s, lo_s = la_v, lo_v
@@ -3683,7 +3751,7 @@ def rhumb_leg_lengths_numpy(lats: NDArray[Any], lons: NDArray[Any]) -> FloatArra
                 lo_s = np.where(valid_v, lo_v, 0.0)
                 np.abs(la_s, out=abs_la)
                 lo_in180 = False
-                lo_in1e12 = float(np.min(lo_s)) >= -1e12 and float(np.max(lo_s)) <= 1e12
+                lo_in1e12 = float(_um_min(lo_s)) >= -1e12 and float(_um_max(lo_s)) <= 1e12
 
             # Compute per-vertex trig & C_CHI_PHI once per vertex (2x fewer than naive pairs)
             _sincosd_lat_inplace(la_s, abs_la, y_v, x_v, t0_v, t1_v, b0_v)
@@ -3782,7 +3850,7 @@ def rhumb_leg_lengths_numpy(lats: NDArray[Any], lons: NDArray[Any]) -> FloatArra
             np.arcsinh(t0, out=psi12)
 
             has_same_pole = False
-            if float(np.min(x1)) == 0.0:
+            if float(_um_min(x1)) == 0.0:
                 np.equal(x1, 0.0, out=b3)
                 np.equal(la1, la2, out=b0)
                 b3 &= b0
@@ -3793,8 +3861,8 @@ def rhumb_leg_lengths_numpy(lats: NDArray[Any], lons: NDArray[Any]) -> FloatArra
             np.equal(psi12, 0.0, out=b0)
             has_zero_psi = bool(b0.any())
             np.abs(phi12, out=t0)
-            has_zonal = (float(np.min(t0)) < 1e-100) or has_zero_psi or has_same_pole
-            has_polar = math.isinf(float(np.max(psi12))) or math.isinf(float(np.min(psi12)))
+            has_zonal = (float(_um_min(t0)) < 1e-100) or has_zero_psi or has_same_pole
+            has_polar = math.isinf(float(_um_max(psi12))) or math.isinf(float(_um_min(psi12)))
 
             if not has_zonal and not has_polar:
                 np.multiply(lam12, lam12, out=out_blk)

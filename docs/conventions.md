@@ -88,7 +88,7 @@ from dromic import (
 | `RhumbPoint(lat, lon)` | `.inverse_to(other)`, `.distance_to(other)`, `.azimuth_to(other)` | `(azi, s12)` / `s12` / `azi` (native `float`) |
 | `get_rhumb_backend()` / `set_rhumb_backend(backend, *, parallel=None, parallel_threshold=None)` | `backend: RhumbBackend` (`"numpy"` \| `"numba"`) | Active backend name / `None` |
 | `rhumb_backend(backend, *, parallel=None, parallel_threshold=None)` | `with dromic.rhumb_backend(...):` | Thread- and asyncio-task-scoped context manager |
-| `get_numba_parallel()` / `set_numba_parallel(enabled, *, threshold=2_048)` | Boolean + element threshold (`>= 1`) | `(enabled, threshold)` / `None` |
+| `get_numba_parallel()` / `set_numba_parallel(enabled, *, threshold=512)` | Boolean + element threshold (`>= 1`) | `(enabled, threshold)` / `None` |
 | `get_geodesic_threads()` / `set_geodesic_threads(workers, *, threshold=65_536)` | Worker thread count (`>= 1`) + threshold (`>= 1`) | `(workers, threshold)` / `None` |
 
 ## Coordinate, Unit, and Angle Rules
@@ -140,5 +140,5 @@ All three stateful classes (`RhumbLine`, `GeodesicLine`, `RhumbPoint`) are immut
 * **Default pure-NumPy/math rhumb backend (`get_rhumb_backend() == "numpy"`):** Zero runtime dependency on `numba`.
 * **Optional `dromic[numba]` backend:** `set_rhumb_backend("numba", *, parallel=None, parallel_threshold=None)` lazily imports `dromic._rhumb_numba` and atomically switches scalar, batch, `RhumbLine`, and `RhumbPoint` kernels to `@numba.njit(fastmath=False, cache=True)` (with default LLVM inlining for fast cold JIT compilation).
 * **Scoped backend overrides (`with rhumb_backend(...):`):** Temporarily overrides the backend and/or `parallel` settings for the current thread or `asyncio` task via `contextvars`. Scopes nest cleanly, restore on exceptions, do not interfere with concurrent threads/tasks, and leave zero extra dispatch overhead on scalar fast paths when no scope is active.
-* **Multi-core Numba `prange`:** Enabled by default for batches at or above `threshold = 2_048` (`get_numba_parallel() == (True, 2_048)`), configurable via `set_numba_parallel(enabled, *, threshold=2_048)` or per-scope via `rhumb_backend(...)`. Every `@numba.njit` kernel enforces `fastmath=False, cache=True` (verified by automated AST and runtime tests).
+* **Multi-core Numba `prange`:** Enabled by default for batches at or above `threshold = 512` (`get_numba_parallel() == (True, 512)`) whenever `numba.get_num_threads() > 1`, configurable via `set_numba_parallel(enabled, *, threshold=512)` or per-scope via `rhumb_backend(...)`. Every `@numba.njit` kernel enforces `fastmath=False, cache=True` (verified by automated AST and runtime tests).
 * **GIL-free multi-threaded geodesics (`pyproj.Geod`):** `geodesic_inverse`, `geodesic_direct`, and `geodesic_distance` support optional multi-threaded chunked execution via `set_geodesic_threads(workers, *, threshold=65_536)` (default `(1, 65_536)`) or per-call `threads=N`, releasing the GIL inside PROJ's C geodesic loop.

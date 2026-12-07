@@ -20,6 +20,7 @@ from dromic import (
     GeodesicLine,
     RhumbLine,
     RhumbPoint,
+    geodesic_cross_track,
     geodesic_cross_track_scalar,
     geodesic_direct,
     geodesic_distance,
@@ -144,7 +145,7 @@ def _run_routing_highlights(modes: tuple[str, ...], geod: pyproj.Geod) -> None:
     gline = GeodesicLine(*_SCALAR_DIR_ARGS[:3])
 
     print("### Single-Calc & Stateful Routing Highlights (N = 1)")
-    print("| Operation | Backend | Latency (ns) | Rate |")
+    print("| Operation | Engine | Latency (ns) | Rate |")
     print("| :--- | :--- | ---: | ---: |")
 
     def _fmt_rate(ns: float) -> str:
@@ -154,62 +155,76 @@ def _run_routing_highlights(modes: tuple[str, ...], geod: pyproj.Geod) -> None:
         return f"{rate / 1e3:.1f} k/s"
 
     set_rhumb_backend("numpy")
+    rng_xtd = np.random.default_rng(20260406)
+    xtd_lat3 = rng_xtd.uniform(35.0, 52.0, 100)
+    xtd_lon3 = rng_xtd.uniform(-75.0, -5.0, 100)
     scalar_rows: list[tuple[str, str, float]] = [
         (
             "rhumb_inverse_scalar",
-            "numpy (math)",
+            "dromic math (1T)",
             _median_ns_per_pair(rhumb_inverse_scalar, _SCALAR_INV_ARGS, 1, 7, 3_000),
         ),
         (
             "rhumb_direct_scalar",
-            "numpy (math)",
+            "dromic math (1T)",
             _median_ns_per_pair(rhumb_direct_scalar, _SCALAR_DIR_ARGS, 1, 7, 3_000),
         ),
         (
             "rhumb_distance_scalar",
-            "numpy (math)",
+            "dromic math (1T)",
             _median_ns_per_pair(rhumb_distance_scalar, _SCALAR_INV_ARGS, 1, 7, 3_000),
         ),
         (
             "RhumbLine.position_scalar",
-            "numpy (math)",
+            "dromic math (1T)",
             _median_ns_per_pair(rline.position_scalar, (500_000.0,), 1, 7, 3_000),
         ),
         (
             "RhumbPoint.distance_to (oblique)",
-            "numpy (math)",
+            "dromic math (1T)",
             _median_ns_per_pair(p_norfolk.distance_to, (p_lizard,), 1, 7, 3_000),
         ),
         (
             "RhumbPoint.distance_to (meridional)",
-            "numpy (math)",
+            "dromic math (1T)",
             _median_ns_per_pair(p_norfolk.distance_to, (p_north,), 1, 7, 3_000),
         ),
         (
             "geodesic_distance_scalar",
-            "dromic (pyproj)",
+            "dromic geod (1T C)",
             _median_ns_per_pair(geodesic_distance_scalar, _SCALAR_INV_ARGS, 1, 7, 3_000),
         ),
         (
             "geodesic_cross_track_scalar",
-            "dromic (pyproj)",
+            "dromic geod (1T C)",
             _median_ns_per_pair(geodesic_cross_track_scalar, _SCALAR_XTD_ARGS, 1, 7, 1_000),
         ),
         (
+            "geodesic_cross_track (100 pts)",
+            "dromic geod (1T C)",
+            _median_ns_per_pair(
+                geodesic_cross_track,
+                (36.85, -76.29, 50.11, -5.53, xtd_lat3, xtd_lon3),
+                1,
+                7,
+                50,
+            ),
+        ),
+        (
             "GeodesicLine.sample_uniform (100 pts)",
-            "dromic (pyproj)",
+            "dromic geod (1T C)",
             _median_ns_per_pair(gline.sample_uniform, (100, 10_000.0), 1, 7, 300),
         ),
         (
             "geodesic_intermediate (100 pts)",
-            "dromic (pyproj)",
+            "dromic geod (1T C)",
             _median_ns_per_pair(
                 geodesic_intermediate, _SCALAR_INV_ARGS, 1, 7, 300, {"n_points": 100}
             ),
         ),
         (
             "rhumb_intermediate (100 pts)",
-            "numpy (1T)",
+            "dromic NumPy (1T)",
             _median_ns_per_pair(rhumb_intermediate, _SCALAR_INV_ARGS, 1, 7, 300, {"n_points": 100}),
         ),
     ]
@@ -220,32 +235,32 @@ def _run_routing_highlights(modes: tuple[str, ...], geod: pyproj.Geod) -> None:
             [
                 (
                     "rhumb_inverse_scalar",
-                    "numba",
+                    "dromic numba (1T)",
                     _median_ns_per_pair(rhumb_inverse_scalar, _SCALAR_INV_ARGS, 1, 7, 10_000),
                 ),
                 (
                     "rhumb_direct_scalar",
-                    "numba",
+                    "dromic numba (1T)",
                     _median_ns_per_pair(rhumb_direct_scalar, _SCALAR_DIR_ARGS, 1, 7, 10_000),
                 ),
                 (
                     "rhumb_distance_scalar",
-                    "numba",
+                    "dromic numba (1T)",
                     _median_ns_per_pair(rhumb_distance_scalar, _SCALAR_INV_ARGS, 1, 7, 10_000),
                 ),
                 (
                     "RhumbLine.position_scalar",
-                    "numba",
+                    "dromic numba (1T)",
                     _median_ns_per_pair(rline.position_scalar, (500_000.0,), 1, 7, 10_000),
                 ),
                 (
                     "RhumbPoint.distance_to (oblique)",
-                    "numba",
+                    "dromic numba (1T)",
                     _median_ns_per_pair(p_norfolk.distance_to, (p_lizard,), 1, 7, 10_000),
                 ),
                 (
                     "RhumbPoint.distance_to (meridional)",
-                    "numba",
+                    "dromic numba (1T)",
                     _median_ns_per_pair(p_norfolk.distance_to, (p_north,), 1, 7, 10_000),
                 ),
             ]
@@ -268,40 +283,40 @@ def _run_routing_highlights(modes: tuple[str, ...], geod: pyproj.Geod) -> None:
     g_dist_t8 = _median_ns_per_pair(geodesic_distance, inv_args, n_hi, 5, kwargs={"threads": 8})
 
     print(f"### Distance-Only & Multi-Threaded Batch Highlights (N = {n_hi:,} pairs)")
-    print("| Operation | Backend | ns/pair | Mpairs/s | Speedup vs raw pyproj C |")
+    print("| Operation | Engine | ns/pair | Mpairs/s | Speedup vs Baseline pyproj C |")
     print("| :--- | :--- | ---: | ---: | ---: |")
     print(
-        f"| geodesic_inverse(threads=8) | dromic (8T C) | {g_inv_t8:8.1f} | {1e3 / g_inv_t8:7.2f} "
-        f"| {raw_inv / g_inv_t8:5.2f}x |"
+        f"| geodesic_inverse(threads=8) | dromic geod (8T C) | {g_inv_t8:8.1f} "
+        f"| {1e3 / g_inv_t8:7.2f} | {raw_inv / g_inv_t8:5.2f}x |"
     )
     print(
-        f"| geodesic_direct(threads=8) | dromic (8T C) | {g_dir_t8:8.1f} | {1e3 / g_dir_t8:7.2f} "
-        f"| {raw_dir / g_dir_t8:5.2f}x |"
+        f"| geodesic_direct(threads=8) | dromic geod (8T C) | {g_dir_t8:8.1f} "
+        f"| {1e3 / g_dir_t8:7.2f} | {raw_dir / g_dir_t8:5.2f}x |"
     )
     print(
-        f"| geodesic_distance | dromic (1T C) | {g_dist_1t:8.1f} | {1e3 / g_dist_1t:7.2f} "
+        f"| geodesic_distance | dromic geod (1T C) | {g_dist_1t:8.1f} | {1e3 / g_dist_1t:7.2f} "
         f"| {raw_inv / g_dist_1t:5.2f}x |"
     )
     print(
-        f"| geodesic_distance(threads=8) | dromic (8T C) | {g_dist_t8:8.1f} "
+        f"| geodesic_distance(threads=8) | dromic geod (8T C) | {g_dist_t8:8.1f} "
         f"| {1e3 / g_dist_t8:7.2f} | {raw_inv / g_dist_t8:5.2f}x |"
     )
 
     for mode in modes:
         if mode == "numpy":
             set_rhumb_backend("numpy")
-            disp = "numpy (1T)"
+            disp = "dromic NumPy (1T)"
         elif mode == "numba-serial":
             set_rhumb_backend("numba", parallel=False)
-            disp = "numba serial (1T)"
+            disp = "dromic numba (1T)"
         elif mode == "numba-parallel":
-            set_rhumb_backend("numba", parallel=True, parallel_threshold=2_048)
-            disp = "numba parallel"
+            set_rhumb_backend("numba", parallel=True, parallel_threshold=512)
+            disp = "dromic numba (prange)"
         else:
             continue
         r_dist = _median_ns_per_pair(rhumb_distance, inv_args, n_hi, 5)
         print(
-            f"| rhumb_distance | {disp:17s} | {r_dist:8.1f} | {1e3 / r_dist:7.2f} "
+            f"| rhumb_distance | {disp:21s} | {r_dist:8.1f} | {1e3 / r_dist:7.2f} "
             f"| {raw_inv / r_dist:5.2f}x |"
         )
     print()
@@ -365,44 +380,46 @@ def run_cli_report(
 
             label = "N = 1 (scalar float)" if n == 1 else f"N = {n:,} pairs"
             print(f"### {label}")
-            print("| Operation | Backend | ns/pair | Mpairs/s | Speedup vs raw pyproj C |")
+            print("| Operation | Engine | ns/pair | Mpairs/s | Speedup vs Baseline pyproj C |")
             print("| :--- | :--- | ---: | ---: | ---: |")
             print(
-                f"| pyproj.Geod.inv | raw C | {raw_g_inv:8.1f} | {1e3 / raw_g_inv:7.2f} | 1.00x |"
+                f"| pyproj.Geod.inv | Baseline: pyproj C (1T) | {raw_g_inv:8.1f} "
+                f"| {1e3 / raw_g_inv:7.2f} | 1.00x |"
             )
             print(
-                f"| geodesic_inverse | dromic (pyproj) | {d_g_inv:8.1f} | {1e3 / d_g_inv:7.2f} "
+                f"| geodesic_inverse | dromic geod (1T C) | {d_g_inv:8.1f} | {1e3 / d_g_inv:7.2f} "
                 f"| {raw_g_inv / d_g_inv:5.2f}x |"
             )
             print(
-                f"| pyproj.Geod.fwd | raw C | {raw_g_dir:8.1f} | {1e3 / raw_g_dir:7.2f} | 1.00x |"
+                f"| pyproj.Geod.fwd | Baseline: pyproj C (1T) | {raw_g_dir:8.1f} "
+                f"| {1e3 / raw_g_dir:7.2f} | 1.00x |"
             )
             print(
-                f"| geodesic_direct | dromic (pyproj) | {d_g_dir:8.1f} | {1e3 / d_g_dir:7.2f} "
+                f"| geodesic_direct | dromic geod (1T C) | {d_g_dir:8.1f} | {1e3 / d_g_dir:7.2f} "
                 f"| {raw_g_dir / d_g_dir:5.2f}x |"
             )
 
             for mode in modes:
                 if mode == "numpy":
                     set_rhumb_backend("numpy")
-                    disp = "numpy (1T)"
+                    disp = "dromic NumPy (1T)"
                 elif mode == "numba-serial":
                     set_rhumb_backend("numba", parallel=False)
-                    disp = "numba serial (1T)"
+                    disp = "dromic numba (1T)"
                 elif mode == "numba-parallel":
-                    set_rhumb_backend("numba", parallel=True, parallel_threshold=2_048)
-                    disp = "numba parallel"
+                    set_rhumb_backend("numba", parallel=True, parallel_threshold=512)
+                    disp = "dromic numba (prange)"
                 else:
                     raise ValueError(f"Unknown benchmark mode: {mode!r}")
 
                 r_inv = _median_ns_per_pair(rhumb_inverse, inv_args, n, repeats, inner_iters)
                 r_dir = _median_ns_per_pair(rhumb_direct, dir_args, n, repeats, inner_iters)
                 print(
-                    f"| rhumb_inverse | {disp:17s} | {r_inv:8.1f} | {1e3 / r_inv:7.2f} "
+                    f"| rhumb_inverse | {disp:21s} | {r_inv:8.1f} | {1e3 / r_inv:7.2f} "
                     f"| {raw_g_inv / r_inv:5.2f}x |"
                 )
                 print(
-                    f"| rhumb_direct | {disp:17s} | {r_dir:8.1f} | {1e3 / r_dir:7.2f} "
+                    f"| rhumb_direct | {disp:21s} | {r_dir:8.1f} | {1e3 / r_dir:7.2f} "
                     f"| {raw_g_dir / r_dir:5.2f}x |"
                 )
             print()

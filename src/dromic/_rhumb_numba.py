@@ -211,6 +211,9 @@ def _two_sum(a: float, b: float) -> tuple[float, float]:
 
 @numba.njit(fastmath=False, cache=True)
 def _ang_diff_prereduced(lon1: float, lon2: float, a: float, b: float) -> float:
+    d = a + b
+    if -180.0 < d < 180.0:
+        return 0.0 if d == 0.0 else d
     d, t = _two_sum(a, b)
     if abs(d) > 180.0:
         d, t = _two_sum(_rem360_ieee(d), t)
@@ -745,6 +748,44 @@ def _dir_elem(la1: float, lo1: float, az: float, dist: float) -> tuple[float, fl
     c2_p1 = (x_phi1 - y_phi1) * (x_phi1 + y_phi1)
     s2_p1 = x_phi1 * y_phi1
     y_mu1, x_mu1 = _convert_aux_cs(mp1, mp2, mp3, mp4, mp5, mp6, y_phi1, x_phi1, c2_p1, s2_p1)
+    mu12 = (dist * c_azi) / WGS84_RQ
+    if abs(mu12) < x_mu1 - 1e-9 and mu12 != 0.0 and dist != 0.0 and s_azi != 0.0:
+        pm1, pm2, pm3, pm4, pm5, pm6 = _C_PHI_MU
+        s_m = math.sin(mu12)
+        c_m = math.cos(mu12)
+        y_mu2 = y_mu1 * c_m + x_mu1 * s_m
+        x_mu2 = max(x_mu1 * c_m - y_mu1 * s_m, 0.0)
+        inv_r = 1.5 - 0.5 * (x_mu2 * x_mu2 + y_mu2 * y_mu2)
+        y_mu2 *= inv_r
+        x_mu2 *= inv_r
+        c2_mu2 = (x_mu2 - y_mu2) * (x_mu2 + y_mu2)
+        s2_mu2 = x_mu2 * y_mu2
+        y_phi2, x_phi2 = _convert_aux_cs(pm1, pm2, pm3, pm4, pm5, pm6, y_mu2, x_mu2, c2_mu2, s2_mu2)
+        lat2 = _atan2d_lat(y_phi2, x_phi2) + 0.0
+        c2_mu1 = (x_mu1 - y_mu1) * (x_mu1 + y_mu1)
+        s2_mu1 = x_mu1 * y_mu1
+        xc1 = _convert_aux_cos_cs(cm1, cm2, cm3, cm4, cm5, cm6, y_mu1, x_mu1, c2_mu1, s2_mu1)
+        xc2 = _convert_aux_cos_cs(cm1, cm2, cm3, cm4, cm5, cm6, y_mu2, x_mu2, c2_mu2, s2_mu2)
+        d2 = mu12 * mu12
+        if abs(mu12) < 0.05:
+            dsinc = 1.0 - (d2 * (1.0 / 6.0)) * (
+                1.0 - (d2 * (1.0 / 20.0)) * (1.0 - d2 * (1.0 / 42.0))
+            )
+        else:
+            dsinc = (y_mu2 * x_mu1 - y_mu1 * x_mu2) / mu12
+        sin_sum = y_mu1 * x_mu2 + x_mu1 * y_mu2
+        cos_sum = x_mu1 * x_mu2 - y_mu1 * y_mu2
+        x_bar = c2_mu1 + c2_mu2
+        dx = -4.0 * sin_sum * dsinc
+        d2q_dx = (0.25 * d2) * dx
+        z_bar = s2_mu1 + s2_mu2
+        dz = 2.0 * cos_sum * dsinc
+        d_mc = _dclenshaw_eval6(cm1, cm2, cm3, cm4, cm5, cm6, x_bar, dx, d2q_dx, z_bar, dz)
+        chi12 = mu12 * (1.0 + d_mc)
+        psi12 = math.asinh((1.0 / xc1 + 1.0 / xc2) * math.tan(0.5 * chi12))
+        dlon_deg = (psi12 * (s_azi / c_azi)) * _RAD2DEG
+        lon2 = _add_lon_wrap180(lo1, dlon_deg)
+        return lat2, lon2
     colat_mu = math.atan2(x_mu1, abs(y_mu1))
     if y_mu1 >= 0.0:
         dist_n, dist_s = colat_mu, _PI - colat_mu
@@ -755,7 +796,7 @@ def _dir_elem(la1: float, lo1: float, az: float, dist: float) -> tuple[float, fl
     s2_mu1 = x_mu1 * y_mu1
     xc1 = _convert_aux_cos_cs(cm1, cm2, cm3, cm4, cm5, cm6, y_mu1, x_mu1, c2_mu1, s2_mu1)
     inv_xc1 = 0.0 if xc1 == 0.0 else 1.0 / xc1
-    r_par1 = WGS84_A * x_phi1 / math.sqrt(1.0 - WGS84_E2 * y_phi1 * y_phi1)
+    r_par1 = WGS84_A * x_phi1 / math.sqrt(1.0 - WGS84_E2 * y_phi1 * y_phi1) if mu12 == 0.0 else 0.0
     return _dir_from_start(
         la1,
         lo1,
@@ -1036,7 +1077,7 @@ def rhumb_line_pos_array_numba(
     is_zonal: bool,
     *,
     parallel: bool = True,
-    parallel_threshold: int = 2_048,
+    parallel_threshold: int = 512,
 ) -> tuple[FloatArray, FloatArray]:
     """Array Numba kernel for `RhumbLine.position` (arbitrary shape, `float64`/`float32`)."""
     orig_shape = s12_arr.shape
@@ -1053,7 +1094,7 @@ def rhumb_line_pos_array_numba(
     out_lon2: FloatArray = np.empty(n, dtype=np.float64)
     loop = (
         _rhumb_line_pos_loop_parallel
-        if (parallel and n >= parallel_threshold)
+        if _use_parallel(parallel, n, parallel_threshold)
         else _rhumb_line_pos_loop_serial
     )
     loop(
@@ -1246,8 +1287,403 @@ def rhumb_point_distance_numba(
 
 
 # ---------------------------------------------------------------------------
+# Packed-state RhumbLine (17-float) & RhumbPoint (11-float) Numba kernels
+# ---------------------------------------------------------------------------
+
+
+@numba.njit(fastmath=False, cache=True)
+def rhumb_line_pos_packed_numba(s12: float, state: FloatArray) -> tuple[float, float]:
+    """Scalar Numba kernel for `RhumbLine.position_scalar` over packed 17-float state."""
+    lat1_canon = state[1]
+    if not math.isfinite(lat1_canon):
+        return math.nan, math.nan
+    dist = np.float64(s12)
+    if not math.isfinite(dist):
+        return math.nan, math.nan
+    lon1_wrapped = state[2]
+    if dist == 0.0:
+        return lat1_canon, lon1_wrapped
+
+    at_pole_start = state[14] != 0.0
+    is_meridional = state[15] != 0.0
+    is_zonal = state[16] != 0.0
+    s_azi = state[3]
+    r_par = state[13]
+
+    if is_zonal:
+        if at_pole_start:
+            return lat1_canon, math.nan
+        dlon_z = (dist * s_azi / r_par) * _RAD2DEG
+        if not math.isfinite(dlon_z):
+            return lat1_canon, math.nan
+        return lat1_canon, _add_lon_wrap180(lon1_wrapped, dlon_z)
+
+    c_azi = state[4]
+    dist_n = state[11]
+    dist_s = state[12]
+    mu12 = (dist * c_azi) / WGS84_RQ
+    if mu12 > dist_n + _POLE_EPS or -mu12 > dist_s + _POLE_EPS:
+        return math.nan, math.nan
+
+    if mu12 == 0.0:
+        if is_meridional:
+            return lat1_canon, lon1_wrapped
+        if at_pole_start:
+            return lat1_canon, math.nan
+        dlon_z = (dist * s_azi / r_par) * _RAD2DEG
+        if not math.isfinite(dlon_z):
+            return lat1_canon, math.nan
+        return lat1_canon, _add_lon_wrap180(lon1_wrapped, dlon_z)
+
+    lat1 = state[0]
+    if mu12 >= dist_n - _POLE_EPS and (mu12 != 0.0 or lat1 == 90.0):
+        return 90.0, (lon1_wrapped if is_meridional else math.nan)
+    if -mu12 >= dist_s - _POLE_EPS and (mu12 != 0.0 or lat1 == -90.0):
+        return -90.0, (lon1_wrapped if is_meridional else math.nan)
+
+    y_mu1 = state[6]
+    x_mu1 = state[7]
+    s_m = math.sin(mu12)
+    c_m = math.cos(mu12)
+    y_mu2 = y_mu1 * c_m + x_mu1 * s_m
+    x_mu2 = max(x_mu1 * c_m - y_mu1 * s_m, 0.0)
+    inv_r = 1.5 - 0.5 * (x_mu2 * x_mu2 + y_mu2 * y_mu2)
+    y_mu2 *= inv_r
+    x_mu2 *= inv_r
+
+    c2_mu2 = (x_mu2 - y_mu2) * (x_mu2 + y_mu2)
+    s2_mu2 = x_mu2 * y_mu2
+    pm1, pm2, pm3, pm4, pm5, pm6 = _C_PHI_MU
+    y_phi2, x_phi2 = _convert_aux_cs(pm1, pm2, pm3, pm4, pm5, pm6, y_mu2, x_mu2, c2_mu2, s2_mu2)
+    lat2 = _atan2d_lat(y_phi2, x_phi2) + 0.0
+
+    if is_meridional:
+        return lat2, lon1_wrapped
+    if at_pole_start:
+        return lat2, math.nan
+
+    cm1, cm2, cm3, cm4, cm5, cm6 = _C_CHI_MU
+    xc2 = _convert_aux_cos_cs(cm1, cm2, cm3, cm4, cm5, cm6, y_mu2, x_mu2, c2_mu2, s2_mu2)
+    d2 = mu12 * mu12
+    if abs(mu12) < 0.05:
+        dsinc = 1.0 - (d2 * (1.0 / 6.0)) * (1.0 - (d2 * (1.0 / 20.0)) * (1.0 - d2 * (1.0 / 42.0)))
+    else:
+        dsinc = (y_mu2 * x_mu1 - y_mu1 * x_mu2) / mu12
+    sin_sum = y_mu1 * x_mu2 + x_mu1 * y_mu2
+    cos_sum = x_mu1 * x_mu2 - y_mu1 * y_mu2
+    x_bar = state[9] + c2_mu2
+    dx = -4.0 * sin_sum * dsinc
+    d2q_dx = (0.25 * d2) * dx
+    z_bar = state[10] + s2_mu2
+    dz = 2.0 * cos_sum * dsinc
+    d_mc = _dclenshaw_eval6(cm1, cm2, cm3, cm4, cm5, cm6, x_bar, dx, d2q_dx, z_bar, dz)
+    chi12 = mu12 * (1.0 + d_mc)
+    psi12 = math.asinh((state[8] + 1.0 / xc2) * math.tan(0.5 * chi12))
+    dlon_deg = (psi12 * state[5]) * _RAD2DEG
+    if not math.isfinite(dlon_deg):
+        return lat2, math.nan
+    return lat2, _add_lon_wrap180(lon1_wrapped, dlon_deg)
+
+
+@numba.njit(fastmath=False, cache=True)
+def _rhumb_line_pos_packed_alloc_serial(
+    s12_arr: NDArray[Any], state: FloatArray
+) -> tuple[FloatArray, FloatArray]:
+    n = s12_arr.size
+    out_lat2 = np.empty(n, dtype=np.float64)
+    out_lon2 = np.empty(n, dtype=np.float64)
+    for i in range(n):
+        la2, lo2 = rhumb_line_pos_packed_numba(np.float64(s12_arr[i]), state)
+        out_lat2[i] = la2
+        out_lon2[i] = lo2
+    return out_lat2, out_lon2
+
+
+@numba.njit(fastmath=False, cache=True)
+def _rhumb_line_pos_packed_loop_serial(
+    s12_arr: NDArray[Any],
+    state: FloatArray,
+    out_lat2: FloatArray,
+    out_lon2: FloatArray,
+) -> None:
+    n = s12_arr.size
+    for i in range(n):
+        la2, lo2 = rhumb_line_pos_packed_numba(np.float64(s12_arr[i]), state)
+        out_lat2[i] = la2
+        out_lon2[i] = lo2
+
+
+@numba.njit(parallel=True, fastmath=False, cache=True)
+def _rhumb_line_pos_packed_loop_parallel(
+    s12_arr: NDArray[Any],
+    state: FloatArray,
+    out_lat2: FloatArray,
+    out_lon2: FloatArray,
+) -> None:
+    n = s12_arr.size
+    for i in numba.prange(n):
+        la2, lo2 = rhumb_line_pos_packed_numba(np.float64(s12_arr[i]), state)
+        out_lat2[i] = la2
+        out_lon2[i] = lo2
+
+
+def rhumb_line_pos_array_packed_numba(
+    s12_arr: NDArray[Any],
+    state: FloatArray,
+    *,
+    parallel: bool = True,
+    parallel_threshold: int = 512,
+) -> tuple[FloatArray, FloatArray]:
+    """Array Numba kernel for `RhumbLine.position` over packed 17-float state."""
+    orig_shape = s12_arr.shape
+    n = s12_arr.size
+    if n == 0:
+        empty: FloatArray = np.empty(orig_shape, dtype=np.float64)
+        return empty, empty.copy()
+    if not math.isfinite(float(state[1])):
+        nans: FloatArray = np.full(orig_shape, math.nan, dtype=np.float64)
+        return nans, nans.copy()
+
+    use_par = _use_parallel(parallel, n, parallel_threshold)
+    if (
+        not use_par
+        and s12_arr.ndim == 1
+        and s12_arr.flags.c_contiguous
+        and (s12_arr.dtype == _FLOAT64_DTYPE or s12_arr.dtype == _FLOAT32_DTYPE)
+    ):
+        res_1d: tuple[FloatArray, FloatArray] = _rhumb_line_pos_packed_alloc_serial(s12_arr, state)
+        return res_1d
+
+    s_1d = _as_1d_nocopy(s12_arr)
+    out_lat2: FloatArray = np.empty(n, dtype=np.float64)
+    out_lon2: FloatArray = np.empty(n, dtype=np.float64)
+    loop = _rhumb_line_pos_packed_loop_parallel if use_par else _rhumb_line_pos_packed_loop_serial
+    loop(s_1d, state, out_lat2, out_lon2)
+    if len(orig_shape) == 1:
+        return out_lat2, out_lon2
+    return out_lat2.reshape(orig_shape), out_lon2.reshape(orig_shape)
+
+
+@numba.njit(fastmath=False, cache=True)
+def rhumb_point_inverse_packed_numba(s1: FloatArray, s2: FloatArray) -> tuple[float, float]:
+    """Scalar Numba kernel for `RhumbPoint.inverse_to` over packed 11-float states."""
+    rem_lon1 = s1[3]
+    rem_lon2 = s2[3]
+    if math.isnan(rem_lon1) or math.isnan(rem_lon2):
+        return math.nan, math.nan
+    la1 = s1[0]
+    lo1 = s1[1]
+    la2 = s2[0]
+    lo2 = s2[1]
+    phi12 = (la2 - la1) * _DEG2RAD
+
+    if lo1 == lo2:
+        lam12 = 0.0
+    elif s1[2] != 0.0 and s2[2] != 0.0:
+        dlon_raw = lo2 - lo1
+        if -180.0 < dlon_raw < 180.0:
+            lam12 = dlon_raw * _DEG2RAD
+        else:
+            lam12 = _ang_diff_prereduced(lo1, lo2, -rem_lon1, rem_lon2) * _DEG2RAD
+    else:
+        lam12 = _ang_diff_prereduced(lo1, lo2, -rem_lon1, rem_lon2) * _DEG2RAD
+
+    at_pole1 = s1[4] != 0.0
+    if at_pole1 and la1 == la2:
+        return _atan2d_wrap360(lam12 + 0.0, 0.0), 0.0
+
+    r_par1 = s1[10]
+    if phi12 == 0.0:
+        if lam12 == 0.0:
+            return 0.0, 0.0
+        return (90.0 if lam12 > 0.0 else 270.0), (r_par1 * abs(lam12)) + 0.0
+
+    y_phi1 = s1[5]
+    x_phi1 = s1[6]
+    y_phi2 = s2[5]
+    x_phi2 = s2[6]
+    mp1, mp2, mp3, mp4, mp5, mp6 = _C_MU_PHI
+    d2 = phi12 * phi12
+    if abs(phi12) < 0.05:
+        dsinc = 1.0 - (d2 * (1.0 / 6.0)) * (1.0 - (d2 * (1.0 / 20.0)) * (1.0 - d2 * (1.0 / 42.0)))
+    else:
+        dsinc = (y_phi2 * x_phi1 - y_phi1 * x_phi2) / phi12
+
+    sin_sum = y_phi1 * x_phi2 + x_phi1 * y_phi2
+    cos_sum = x_phi1 * x_phi2 - y_phi1 * y_phi2
+    x_bar = s1[8] + s2[8]
+    dx = -4.0 * sin_sum * dsinc
+    d2q_dx = (0.25 * d2) * dx
+    z_bar = s1[9] + s2[9]
+    dz = 2.0 * cos_sum * dsinc
+
+    d_mu = _dclenshaw_eval6(mp1, mp2, mp3, mp4, mp5, mp6, x_bar, dx, d2q_dx, z_bar, dz)
+    mu12 = phi12 * (1.0 + d_mu)
+
+    if lam12 == 0.0 or at_pole1 or s2[4] != 0.0:
+        return (0.0 if phi12 > 0.0 else 180.0), (WGS84_RQ * abs(mu12)) + 0.0
+
+    cp1, cp2, cp3, cp4, cp5, cp6 = _C_CHI_PHI
+    d_chi = _dclenshaw_eval6(cp1, cp2, cp3, cp4, cp5, cp6, x_bar, dx, d2q_dx, z_bar, dz)
+    chi12 = phi12 * (1.0 + d_chi)
+    psi12 = math.asinh((s1[7] + s2[7]) * math.tan(0.5 * chi12))
+
+    azi = 0.0 if psi12 == 0.0 and lam12 == 0.0 else _atan2d_wrap360(lam12 + 0.0, psi12 + 0.0)
+
+    if abs(phi12) < 1e-100 or psi12 == 0.0:
+        s12 = r_par1 * abs(lam12)
+    elif math.isinf(psi12):
+        s12 = WGS84_RQ * abs(mu12)
+    elif abs(psi12) < 1e100:
+        s12 = WGS84_RQ * math.sqrt(lam12 * lam12 + psi12 * psi12) * abs(mu12 / psi12)
+    else:
+        s12 = WGS84_RQ * math.hypot(lam12, psi12) * abs(mu12 / psi12)
+    return azi, s12 + 0.0
+
+
+@numba.njit(fastmath=False, cache=True)
+def rhumb_point_distance_packed_numba(s1: FloatArray, s2: FloatArray) -> float:
+    """Scalar Numba kernel for `RhumbPoint.distance_to` over packed 11-float states."""
+    rem_lon1 = s1[3]
+    rem_lon2 = s2[3]
+    if math.isnan(rem_lon1) or math.isnan(rem_lon2):
+        return math.nan
+    la1 = s1[0]
+    la2 = s2[0]
+    at_pole1 = s1[4] != 0.0
+    if at_pole1 and la1 == la2:
+        return 0.0
+    lo1 = s1[1]
+    lo2 = s2[1]
+    phi12 = (la2 - la1) * _DEG2RAD
+
+    if lo1 == lo2:
+        lam12 = 0.0
+    elif s1[2] != 0.0 and s2[2] != 0.0:
+        dlon_raw = lo2 - lo1
+        if -180.0 < dlon_raw < 180.0:
+            lam12 = dlon_raw * _DEG2RAD
+        else:
+            lam12 = _ang_diff_prereduced(lo1, lo2, -rem_lon1, rem_lon2) * _DEG2RAD
+    else:
+        lam12 = _ang_diff_prereduced(lo1, lo2, -rem_lon1, rem_lon2) * _DEG2RAD
+
+    r_par1 = s1[10]
+    if phi12 == 0.0:
+        return (r_par1 * abs(lam12)) + 0.0
+
+    y_phi1 = s1[5]
+    x_phi1 = s1[6]
+    y_phi2 = s2[5]
+    x_phi2 = s2[6]
+    mp1, mp2, mp3, mp4, mp5, mp6 = _C_MU_PHI
+    d2 = phi12 * phi12
+    if abs(phi12) < 0.05:
+        dsinc = 1.0 - (d2 * (1.0 / 6.0)) * (1.0 - (d2 * (1.0 / 20.0)) * (1.0 - d2 * (1.0 / 42.0)))
+    else:
+        dsinc = (y_phi2 * x_phi1 - y_phi1 * x_phi2) / phi12
+
+    sin_sum = y_phi1 * x_phi2 + x_phi1 * y_phi2
+    cos_sum = x_phi1 * x_phi2 - y_phi1 * y_phi2
+    x_bar = s1[8] + s2[8]
+    dx = -4.0 * sin_sum * dsinc
+    d2q_dx = (0.25 * d2) * dx
+    z_bar = s1[9] + s2[9]
+    dz = 2.0 * cos_sum * dsinc
+
+    d_mu = _dclenshaw_eval6(mp1, mp2, mp3, mp4, mp5, mp6, x_bar, dx, d2q_dx, z_bar, dz)
+    mu12 = phi12 * (1.0 + d_mu)
+
+    if lam12 == 0.0 or at_pole1 or s2[4] != 0.0:
+        return (WGS84_RQ * abs(mu12)) + 0.0
+
+    cp1, cp2, cp3, cp4, cp5, cp6 = _C_CHI_PHI
+    d_chi = _dclenshaw_eval6(cp1, cp2, cp3, cp4, cp5, cp6, x_bar, dx, d2q_dx, z_bar, dz)
+    chi12 = phi12 * (1.0 + d_chi)
+    psi12 = math.asinh((s1[7] + s2[7]) * math.tan(0.5 * chi12))
+
+    if abs(phi12) < 1e-100 or psi12 == 0.0:
+        return (r_par1 * abs(lam12)) + 0.0
+    if math.isinf(psi12):
+        return (WGS84_RQ * abs(mu12)) + 0.0
+    if abs(psi12) < 1e100:
+        return (WGS84_RQ * math.sqrt(lam12 * lam12 + psi12 * psi12) * abs(mu12 / psi12)) + 0.0
+    return (WGS84_RQ * math.hypot(lam12, psi12) * abs(mu12 / psi12)) + 0.0
+
+
+# ---------------------------------------------------------------------------
 # General 1-D Numba loops (serial & parallel, zero-copy float32/strided safe)
 # ---------------------------------------------------------------------------
+
+
+@numba.njit(fastmath=False, cache=True)
+def _inv_1d_alloc_serial(
+    lat1: NDArray[Any],
+    lon1: NDArray[Any],
+    lat2: NDArray[Any],
+    lon2: NDArray[Any],
+) -> tuple[FloatArray, FloatArray]:
+    n = lat1.size
+    out_azi = np.empty(n, dtype=np.float64)
+    out_s12 = np.empty(n, dtype=np.float64)
+    for i in range(n):
+        az, s = _inv_elem(
+            np.float64(lat1[i]), np.float64(lon1[i]), np.float64(lat2[i]), np.float64(lon2[i])
+        )
+        out_azi[i] = az
+        out_s12[i] = s
+    return out_azi, out_s12
+
+
+@numba.njit(fastmath=False, cache=True)
+def _dir_1d_alloc_serial(
+    lat1: NDArray[Any],
+    lon1: NDArray[Any],
+    azi: NDArray[Any],
+    s12: NDArray[Any],
+) -> tuple[FloatArray, FloatArray]:
+    n = lat1.size
+    out_lat2 = np.empty(n, dtype=np.float64)
+    out_lon2 = np.empty(n, dtype=np.float64)
+    for i in range(n):
+        la2, lo2 = _dir_elem(
+            np.float64(lat1[i]), np.float64(lon1[i]), np.float64(azi[i]), np.float64(s12[i])
+        )
+        out_lat2[i] = la2
+        out_lon2[i] = lo2
+    return out_lat2, out_lon2
+
+
+@numba.njit(fastmath=False, cache=True)
+def _dist_1d_alloc_serial(
+    lat1: NDArray[Any],
+    lon1: NDArray[Any],
+    lat2: NDArray[Any],
+    lon2: NDArray[Any],
+) -> FloatArray:
+    n = lat1.size
+    out_s12 = np.empty(n, dtype=np.float64)
+    for i in range(n):
+        out_s12[i] = _dist_elem(
+            np.float64(lat1[i]), np.float64(lon1[i]), np.float64(lat2[i]), np.float64(lon2[i])
+        )
+    return out_s12
+
+
+@numba.njit(fastmath=False, cache=True)
+def _azi_1d_alloc_serial(
+    lat1: NDArray[Any],
+    lon1: NDArray[Any],
+    lat2: NDArray[Any],
+    lon2: NDArray[Any],
+) -> FloatArray:
+    n = lat1.size
+    out_azi = np.empty(n, dtype=np.float64)
+    for i in range(n):
+        out_azi[i] = _azi_elem(
+            np.float64(lat1[i]), np.float64(lon1[i]), np.float64(lat2[i]), np.float64(lon2[i])
+        )
+    return out_azi
 
 
 @numba.njit(fastmath=False, cache=True)
@@ -3097,6 +3533,11 @@ def _dir_bmk_parallel(
 # ---------------------------------------------------------------------------
 
 
+def _use_parallel(parallel: bool, n: int, parallel_threshold: int) -> bool:
+    """Return True iff `prange` should be dispatched (guarded by active Numba thread count)."""
+    return parallel and n >= parallel_threshold and int(numba.get_num_threads()) > 1
+
+
 def _as_1d_nocopy(arr: NDArray[Any]) -> NDArray[Any]:
     """Return a read-only 1-D float64/float32 view without copying when possible.
 
@@ -4298,7 +4739,7 @@ def rhumb_inverse_numba(
     *,
     out: tuple[FloatArray, FloatArray] | None = None,
     parallel: bool = True,
-    parallel_threshold: int = 2_048,
+    parallel_threshold: int = 512,
 ) -> tuple[FloatArray, FloatArray]:
     """Numba-accelerated WGS84 inverse rhumb kernel (`fastmath=False`)."""
     # Fast path for matched-shape 1-D float64/float32 arrays (contiguous or strided)
@@ -4318,6 +4759,21 @@ def rhumb_inverse_numba(
                 return out_az1, out_s1
             empty1: FloatArray = np.empty(0, dtype=np.float64)
             return empty1, empty1.copy()
+        use_par1 = _use_parallel(parallel, n1, parallel_threshold)
+        if (
+            out is None
+            and not use_par1
+            and lat1.flags.c_contiguous
+            and lon1.flags.c_contiguous
+            and lat2.flags.c_contiguous
+            and lon2.flags.c_contiguous
+            and (lat1.dtype == _FLOAT64_DTYPE or lat1.dtype == _FLOAT32_DTYPE)
+            and (lon1.dtype == _FLOAT64_DTYPE or lon1.dtype == _FLOAT32_DTYPE)
+            and (lat2.dtype == _FLOAT64_DTYPE or lat2.dtype == _FLOAT32_DTYPE)
+            and (lon2.dtype == _FLOAT64_DTYPE or lon2.dtype == _FLOAT32_DTYPE)
+        ):
+            res_inv1: tuple[FloatArray, FloatArray] = _inv_1d_alloc_serial(lat1, lon1, lat2, lon2)
+            return res_inv1
         if n1 == 1 or (
             (lat1.strides[0] != 0 or lon1.strides[0] != 0)
             and (lat2.strides[0] != 0 or lon2.strides[0] != 0)
@@ -4325,11 +4781,7 @@ def rhumb_inverse_numba(
             if out is None:
                 out_az1 = np.empty(n1, dtype=np.float64)
                 out_s1 = np.empty(n1, dtype=np.float64)
-            loop1 = (
-                _rhumb_inverse_loop_parallel
-                if (parallel and n1 >= parallel_threshold)
-                else _rhumb_inverse_loop
-            )
+            loop1 = _rhumb_inverse_loop_parallel if use_par1 else _rhumb_inverse_loop
             loop1(
                 _as_1d_nocopy(lat1),
                 _as_1d_nocopy(lon1),
@@ -4354,7 +4806,7 @@ def rhumb_inverse_numba(
         empty: FloatArray = np.empty(out_shape, dtype=np.float64)
         return empty, empty.copy()
 
-    use_par = parallel and n >= parallel_threshold
+    use_par = _use_parallel(parallel, n, parallel_threshold)
 
     # 1 -> K start-point hoisted path (zero copies of lat1/lon1)
     if n > 1 and _is_constant_array(lat1) and _is_constant_array(lon1):
@@ -4514,7 +4966,7 @@ def rhumb_direct_numba(
     *,
     out: tuple[FloatArray, FloatArray] | None = None,
     parallel: bool = True,
-    parallel_threshold: int = 2_048,
+    parallel_threshold: int = 512,
 ) -> tuple[FloatArray, FloatArray]:
     """Numba-accelerated WGS84 direct rhumb kernel (`fastmath=False`)."""
     # Fast path for matched-shape 1-D float64/float32 arrays (contiguous or strided)
@@ -4534,15 +4986,26 @@ def rhumb_direct_numba(
                 return out_la1, out_lo1
             empty1: FloatArray = np.empty(0, dtype=np.float64)
             return empty1, empty1.copy()
+        use_par1 = _use_parallel(parallel, n1, parallel_threshold)
+        if (
+            out is None
+            and not use_par1
+            and lat1.flags.c_contiguous
+            and lon1.flags.c_contiguous
+            and azi.flags.c_contiguous
+            and s12.flags.c_contiguous
+            and (lat1.dtype == _FLOAT64_DTYPE or lat1.dtype == _FLOAT32_DTYPE)
+            and (lon1.dtype == _FLOAT64_DTYPE or lon1.dtype == _FLOAT32_DTYPE)
+            and (azi.dtype == _FLOAT64_DTYPE or azi.dtype == _FLOAT32_DTYPE)
+            and (s12.dtype == _FLOAT64_DTYPE or s12.dtype == _FLOAT32_DTYPE)
+        ):
+            res_dir1: tuple[FloatArray, FloatArray] = _dir_1d_alloc_serial(lat1, lon1, azi, s12)
+            return res_dir1
         if n1 == 1 or lat1.strides[0] != 0 or lon1.strides[0] != 0:
             if out is None:
                 out_la1 = np.empty(n1, dtype=np.float64)
                 out_lo1 = np.empty(n1, dtype=np.float64)
-            loop1 = (
-                _rhumb_direct_loop_parallel
-                if (parallel and n1 >= parallel_threshold)
-                else _rhumb_direct_loop
-            )
+            loop1 = _rhumb_direct_loop_parallel if use_par1 else _rhumb_direct_loop
             loop1(
                 _as_1d_nocopy(lat1),
                 _as_1d_nocopy(lon1),
@@ -4567,7 +5030,7 @@ def rhumb_direct_numba(
         empty: FloatArray = np.empty(out_shape, dtype=np.float64)
         return empty, empty.copy()
 
-    use_par = parallel and n >= parallel_threshold
+    use_par = _use_parallel(parallel, n, parallel_threshold)
 
     # 1 -> K start-point hoisted path (plus optional scalar-azi hoisting)
     if n > 1 and _is_constant_array(lat1) and _is_constant_array(lon1):
@@ -4725,7 +5188,7 @@ def rhumb_distance_numba(
     *,
     out: FloatArray | None = None,
     parallel: bool = True,
-    parallel_threshold: int = 2_048,
+    parallel_threshold: int = 512,
 ) -> FloatArray:
     """Numba-accelerated distance-only WGS84 rhumb kernel (`fastmath=False`)."""
     if (
@@ -4741,17 +5204,28 @@ def rhumb_distance_numba(
             lat1, lon1, lat2, lon2 = _guard_alias4(lat1, lon1, lat2, lon2, (out_s1,))
         if n1 == 0:
             return out_s1 if out is not None else np.empty(0, dtype=np.float64)
+        use_par1 = _use_parallel(parallel, n1, parallel_threshold)
+        if (
+            out is None
+            and not use_par1
+            and lat1.flags.c_contiguous
+            and lon1.flags.c_contiguous
+            and lat2.flags.c_contiguous
+            and lon2.flags.c_contiguous
+            and (lat1.dtype == _FLOAT64_DTYPE or lat1.dtype == _FLOAT32_DTYPE)
+            and (lon1.dtype == _FLOAT64_DTYPE or lon1.dtype == _FLOAT32_DTYPE)
+            and (lat2.dtype == _FLOAT64_DTYPE or lat2.dtype == _FLOAT32_DTYPE)
+            and (lon2.dtype == _FLOAT64_DTYPE or lon2.dtype == _FLOAT32_DTYPE)
+        ):
+            res_dist1: FloatArray = _dist_1d_alloc_serial(lat1, lon1, lat2, lon2)
+            return res_dist1
         if n1 == 1 or (
             (lat1.strides[0] != 0 or lon1.strides[0] != 0)
             and (lat2.strides[0] != 0 or lon2.strides[0] != 0)
         ):
             if out is None:
                 out_s1 = np.empty(n1, dtype=np.float64)
-            loop1 = (
-                _rhumb_distance_loop_parallel
-                if (parallel and n1 >= parallel_threshold)
-                else _rhumb_distance_loop
-            )
+            loop1 = _rhumb_distance_loop_parallel if use_par1 else _rhumb_distance_loop
             loop1(
                 _as_1d_nocopy(lat1),
                 _as_1d_nocopy(lon1),
@@ -4772,7 +5246,7 @@ def rhumb_distance_numba(
     if n == 0:
         return out_arr if out_arr is not None else np.empty(out_shape, dtype=np.float64)
 
-    use_par = parallel and n >= parallel_threshold
+    use_par = _use_parallel(parallel, n, parallel_threshold)
 
     if n > 1 and _is_constant_array(lat1) and _is_constant_array(lon1):
         ba2 = lat2 if lat2.shape == out_shape else np.broadcast_to(lat2, out_shape)
@@ -4847,7 +5321,7 @@ def rhumb_azimuth_numba(
     *,
     out: FloatArray | None = None,
     parallel: bool = True,
-    parallel_threshold: int = 2_048,
+    parallel_threshold: int = 512,
 ) -> FloatArray:
     """Numba-accelerated azimuth-only WGS84 rhumb kernel (`fastmath=False`)."""
     if (
@@ -4863,17 +5337,28 @@ def rhumb_azimuth_numba(
             lat1, lon1, lat2, lon2 = _guard_alias4(lat1, lon1, lat2, lon2, (out_az1,))
         if n1 == 0:
             return out_az1 if out is not None else np.empty(0, dtype=np.float64)
+        use_par1 = _use_parallel(parallel, n1, parallel_threshold)
+        if (
+            out is None
+            and not use_par1
+            and lat1.flags.c_contiguous
+            and lon1.flags.c_contiguous
+            and lat2.flags.c_contiguous
+            and lon2.flags.c_contiguous
+            and (lat1.dtype == _FLOAT64_DTYPE or lat1.dtype == _FLOAT32_DTYPE)
+            and (lon1.dtype == _FLOAT64_DTYPE or lon1.dtype == _FLOAT32_DTYPE)
+            and (lat2.dtype == _FLOAT64_DTYPE or lat2.dtype == _FLOAT32_DTYPE)
+            and (lon2.dtype == _FLOAT64_DTYPE or lon2.dtype == _FLOAT32_DTYPE)
+        ):
+            res_azi1: FloatArray = _azi_1d_alloc_serial(lat1, lon1, lat2, lon2)
+            return res_azi1
         if n1 == 1 or (
             (lat1.strides[0] != 0 or lon1.strides[0] != 0)
             and (lat2.strides[0] != 0 or lon2.strides[0] != 0)
         ):
             if out is None:
                 out_az1 = np.empty(n1, dtype=np.float64)
-            loop1 = (
-                _rhumb_azimuth_loop_parallel
-                if (parallel and n1 >= parallel_threshold)
-                else _rhumb_azimuth_loop
-            )
+            loop1 = _rhumb_azimuth_loop_parallel if use_par1 else _rhumb_azimuth_loop
             loop1(
                 _as_1d_nocopy(lat1),
                 _as_1d_nocopy(lon1),
@@ -4894,7 +5379,7 @@ def rhumb_azimuth_numba(
     if n == 0:
         return out_arr if out_arr is not None else np.empty(out_shape, dtype=np.float64)
 
-    use_par = parallel and n >= parallel_threshold
+    use_par = _use_parallel(parallel, n, parallel_threshold)
 
     if n > 1 and _is_constant_array(lat1) and _is_constant_array(lon1):
         ba2 = lat2 if lat2.shape == out_shape else np.broadcast_to(lat2, out_shape)
@@ -4966,7 +5451,7 @@ def rhumb_leg_lengths_numba(
     lons: NDArray[Any],
     *,
     parallel: bool = True,
-    parallel_threshold: int = 2_048,
+    parallel_threshold: int = 512,
 ) -> FloatArray:
     """Vertex-hoisted Numba polyline leg lengths (`fastmath=False`, shape `(max(0, M - 1),)`)."""
     if lats.ndim != 1 or lons.ndim != 1 or lats.shape[0] != lons.shape[0]:
@@ -4980,7 +5465,7 @@ def rhumb_leg_lengths_numba(
     out: FloatArray = np.empty(n_legs, dtype=np.float64)
     loop = (
         _rhumb_leg_lengths_parallel
-        if (parallel and n_legs >= parallel_threshold)
+        if _use_parallel(parallel, n_legs, parallel_threshold)
         else _rhumb_leg_lengths_serial
     )
     loop(_as_1d_nocopy(lats), _as_1d_nocopy(lons), out)

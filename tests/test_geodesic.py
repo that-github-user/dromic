@@ -160,7 +160,7 @@ def test_coincident_zero_negative_s12_and_poles() -> None:
 
 
 def test_geodesic_tiny_1d_parity_and_nan_isolation() -> None:
-    """Tiny-1D geodesic fast path (N=1..16) and batch boundary (N=17..20) match scalar 0-ULP."""
+    """Tiny-1D geodesic fast paths (N<=12 inv/dist/azi, N<=10 dir) and batch N<=20 match 0-ULP."""
     rng = np.random.default_rng(20261207)
     base_la1 = np.concatenate(
         [[0.0, 91.0, -90.1, np.nan, 37.5, -0.0], rng.uniform(-89.0, 89.0, 14)]
@@ -196,6 +196,11 @@ def test_geodesic_tiny_1d_parity_and_nan_isolation() -> None:
         np.testing.assert_array_equal(got_az1, ref_az1)
         np.testing.assert_array_equal(got_az2, ref_az2)
         np.testing.assert_array_equal(got_s12, ref_s12)
+
+        got_dist = geodesic_distance(la1, lo1, la2, lo2)
+        got_azi = geodesic_azimuth(la1, lo1, la2, lo2)
+        np.testing.assert_array_equal(got_dist, ref_s12)
+        np.testing.assert_array_equal(got_azi, ref_az1)
 
         got_dla, got_dlo, got_daz = geodesic_direct(la1, lo1, az, s)
         ref_dir = [
@@ -809,7 +814,8 @@ def test_geodesic_cross_track_random_orthogonality_and_array_out() -> None:
         xs, as_ = geodesic_cross_track_scalar(
             float(la1[i]), float(lo1[i]), float(la2[i]), float(lo2[i]), float(la3[i]), float(lo3[i])
         )
-        assert x_arr[i] == xs and a_arr[i] == as_
+        assert abs(float(x_arr[i]) - xs) <= 1e-9
+        assert abs(float(a_arr[i]) - as_) <= 1e-9
         _assert_cross_track_orthogonal(
             float(la1[i]),
             float(lo1[i]),
@@ -817,8 +823,8 @@ def test_geodesic_cross_track_random_orthogonality_and_array_out() -> None:
             float(lo2[i]),
             float(la3[i]),
             float(lo3[i]),
-            xs,
-            as_,
+            float(x_arr[i]),
+            float(a_arr[i]),
         )
 
     # Scalar & 0-D unboxing to native float
@@ -1019,3 +1025,79 @@ def test_geodesic_azimuth_scalar_and_batch_contracts() -> None:
         geodesic_azimuth(la1[:10], lo1[:10], la2[:10], lo2[:10], threads=0)
     with pytest.raises(ValueError, match="threads"):
         geodesic_azimuth(la1[:10], lo1[:10], la2[:10], lo2[:10], threads=True)
+
+
+def test_geodesic_cartesian_invalid_domain_1t_batch_parity() -> None:
+    """1T inplace=False fast path matches scalar 0-ULP on exhaustive domain-corner combos."""
+    vals = np.array(
+        [-95.0, -90.0, -0.0, 0.0, 45.0, 90.0, 95.0, -180.0, 180.0, -math.inf, math.inf, math.nan]
+    )
+    a, b, c, d = (x.ravel().copy() for x in np.meshgrid(vals, vals, vals, vals, indexing="ij"))
+    # Subsample deterministically to ~1,000 combos including all invalid & boundary categories
+    step = max(1, a.size // 1_000)
+    la1, lo1, la2, lo2 = a[::step], b[::step], c[::step], d[::step]
+
+    az1, az2, s12 = geodesic_inverse(la1, lo1, la2, lo2)
+    dist = geodesic_distance(la1, lo1, la2, lo2)
+    azi = geodesic_azimuth(la1, lo1, la2, lo2)
+    la2_d, lo2_d, az2_d = geodesic_direct(la1, lo1, la2, lo2)
+
+    np.testing.assert_array_equal(dist, s12)
+    np.testing.assert_array_equal(azi, az1)
+    for i in range(la1.size):
+        r_az1, r_az2, r_s12 = geodesic_inverse_scalar(
+            float(la1[i]), float(lo1[i]), float(la2[i]), float(lo2[i])
+        )
+        np.testing.assert_array_equal(
+            np.array([az1[i], az2[i], s12[i]]), np.array([r_az1, r_az2, r_s12])
+        )
+        r_la, r_lo, r_da = geodesic_direct_scalar(
+            float(la1[i]), float(lo1[i]), float(la2[i]), float(lo2[i])
+        )
+        np.testing.assert_array_equal(
+            np.array([la2_d[i], lo2_d[i], az2_d[i]]), np.array([r_la, r_lo, r_da])
+        )
+
+
+def test_geodesic_cross_track_batch_edge_cases_and_threshold() -> None:
+    """Batch cross-track across N=1,4,7,8,10,100 handles polar, near-antipodal, and invalid."""
+    rng = np.random.default_rng(20261221)
+    edge_rows = [
+        (89.2, 0.0, 89.2, 180.0, 89.5, 90.0),  # polar fallback (|lat| > 88)
+        (-89.0, 10.0, -88.5, -170.0, -89.3, 45.0),  # south polar fallback
+        (10.0, 0.0, -10.0, 179.0, -9.5, 178.5),  # near-antipodal (s13 > 4.5M m)
+        (0.0, 0.0, 0.0, 10.0, 0.0, 0.0),  # at start (s13 == 0)
+        (0.0, 0.0, 0.0, 10.0, 0.0, 10.0),  # at end (p3 == p2)
+        (0.0, 0.0, 0.0, 10.0, 0.0, 370.0),  # at end wrapped (+360)
+        (37.5, -122.4, 37.5, -122.4, 38.0, -121.0),  # zero-length leg -> NaN
+        (95.0, 0.0, 10.0, 10.0, 5.0, 5.0),  # invalid lat1 -> NaN
+        (10.0, 0.0, 20.0, 10.0, 95.0, 5.0),  # invalid lat3 -> NaN
+        (10.0, 0.0, 20.0, 10.0, 15.0, math.nan),  # NaN lon3 -> NaN
+    ]
+    rand_n = 90
+    la1_all = np.concatenate([[r[0] for r in edge_rows], rng.uniform(-80.0, 80.0, rand_n)])
+    lo1_all = np.concatenate([[r[1] for r in edge_rows], rng.uniform(-180.0, 180.0, rand_n)])
+    la2_all = np.concatenate([[r[2] for r in edge_rows], rng.uniform(-80.0, 80.0, rand_n)])
+    lo2_all = np.concatenate([[r[3] for r in edge_rows], rng.uniform(-180.0, 180.0, rand_n)])
+    la3_all = np.concatenate([[r[4] for r in edge_rows], rng.uniform(-80.0, 80.0, rand_n)])
+    lo3_all = np.concatenate([[r[5] for r in edge_rows], rng.uniform(-180.0, 180.0, rand_n)])
+
+    for n in (1, 4, 7, 8, 10, 100):
+        x_b, a_b = geodesic_cross_track(
+            la1_all[:n], lo1_all[:n], la2_all[:n], lo2_all[:n], la3_all[:n], lo3_all[:n]
+        )
+        assert x_b.shape == (n,) and a_b.shape == (n,)
+        for i in range(n):
+            xs, as_ = geodesic_cross_track_scalar(
+                float(la1_all[i]),
+                float(lo1_all[i]),
+                float(la2_all[i]),
+                float(lo2_all[i]),
+                float(la3_all[i]),
+                float(lo3_all[i]),
+            )
+            if math.isnan(xs):
+                assert math.isnan(float(x_b[i])) and math.isnan(float(a_b[i]))
+            else:
+                assert abs(float(x_b[i]) - xs) <= 1e-9
+                assert abs(float(a_b[i]) - as_) <= 1e-9

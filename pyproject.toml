@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "dromic"
-version = "0.1.0"
+version = "0.2.0"
 description = "Fast, accurate, vectorized WGS84 rhumb line (loxodrome) and geodesic (orthodrome) course and distance."
 readme = "README.md"
 requires-python = ">=3.11"

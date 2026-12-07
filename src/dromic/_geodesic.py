@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import math
 import threading
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, overload
 
@@ -32,9 +33,13 @@ _NAN: float = math.nan
 _F64_DTYPE = np.dtype(np.float64)
 _NDARRAY = np.ndarray
 _SCALAR_TYPES = (int, float, np.floating, np.integer)
-_TINY_1D_GEOD_THRESHOLD: int = 16
+_TINY_1D_GEOD_THRESHOLD: int = 12
+_TINY_1D_GEOD_DIR_THRESHOLD: int = 10
+_XTD_BATCH_THRESHOLD: int = 8
 _DEFAULT_GEOD_THREAD_THRESHOLD: int = 65_536
 _DIST_TILE: int = 32_768
+_um_min: Callable[..., Any] = np.minimum.reduce
+_um_max: Callable[..., Any] = np.maximum.reduce
 _R_MEAN: float = 6_371_008.7714150598
 _DEG2RAD: float = math.pi / 180.0
 _XTD_SCAN_POINTS: tuple[float, ...] = (
@@ -112,7 +117,7 @@ def _can_reuse_owned_f64(buf: FloatArray, orig: Any, *others: FloatArray) -> boo
 def _geodesic_inverse_tiny_1d(
     lat1: FloatArray, lon1: FloatArray, lat2: FloatArray, lon2: FloatArray
 ) -> tuple[FloatArray, FloatArray, FloatArray]:
-    """Scalar `memoryview` loop avoiding NumPy ufunc dispatch overhead for `1 <= N <= 16`."""
+    """Scalar `memoryview` loop avoiding NumPy ufunc dispatch overhead for `1 <= N <= 12`."""
     n = lat1.shape[0]
     out_az1 = np.empty(n, dtype=np.float64)
     out_az2 = np.empty(n, dtype=np.float64)
@@ -171,7 +176,7 @@ def _geodesic_inverse_tiny_1d(
 def _geodesic_direct_tiny_1d(
     lat1: FloatArray, lon1: FloatArray, azi1: FloatArray, s12: FloatArray
 ) -> tuple[FloatArray, FloatArray, FloatArray]:
-    """Scalar `memoryview` loop avoiding NumPy ufunc dispatch overhead for `1 <= N <= 16`."""
+    """Scalar `memoryview` loop avoiding NumPy ufunc dispatch overhead for `1 <= N <= 10`."""
     n = lat1.shape[0]
     out_lat2 = np.empty(n, dtype=np.float64)
     out_lon2 = np.empty(n, dtype=np.float64)
@@ -928,6 +933,35 @@ def geodesic_inverse(
     ):
         return _geodesic_inverse_tiny_1d(lat1_b, lon1_b, lat2_b, lon2_b)
 
+    cfg_workers, threshold = _GEOD_THREADS_CONFIG
+    eff_workers = cfg_workers if threads is None else int(threads)
+    if eff_workers <= 1 or n < threshold:
+        out_az1, out_az2, out_s12 = _GEOD_INV(lon1_b, lat1_b, lon2_b, lat2_b, False, False, False)
+        s_max = float(_um_max(out_s12, None))
+        az1_min = float(_um_min(out_az1, None))
+        az2_min = float(_um_min(out_az2, None))
+        has_nan = math.isnan(s_max) or math.isnan(az1_min) or math.isnan(az2_min)
+        mask: _BoolArray | None = None
+        if has_nan or az1_min < 0.0:
+            mask = np.empty(orig_shape, dtype=np.bool_)
+            _wrap360_geod_inplace(out_az1, mask)
+        else:
+            np.add(out_az1, 0.0, out=out_az1)
+        if has_nan or az2_min < 0.0:
+            if mask is None:
+                mask = np.empty(orig_shape, dtype=np.bool_)
+            _wrap360_geod_inplace(out_az2, mask)
+        else:
+            np.add(out_az2, 0.0, out=out_az2)
+        np.add(out_s12, 0.0, out=out_s12)
+        if has_nan:
+            if mask is None:
+                mask = np.empty(orig_shape, dtype=np.bool_)
+            np.isnan(out_s12, out=mask)
+            np.copyto(out_az1, _NAN, where=mask)
+            np.copyto(out_az2, _NAN, where=mask)
+        return out_az1, out_az2, out_s12
+
     m1 = np.empty(orig_shape, dtype=np.bool_)
     m2 = np.empty(orig_shape, dtype=np.bool_)
     all_valid = _valid_inv_inplace(lat1_b, lon1_b, lat2_b, lon2_b, m1, m2)
@@ -968,12 +1002,7 @@ def geodesic_inverse(
         out_s12 = np.where(m1, lon2_b, 0.0)
         s_lat2 = np.where(m1, lat2_b, 0.0)
 
-    cfg_workers, threshold = _GEOD_THREADS_CONFIG
-    eff_workers = cfg_workers if threads is None else int(threads)
-    if eff_workers > 1 and n >= threshold:
-        _run_geod_inv_parallel(out_az1, out_az2, out_s12, s_lat2, m2, eff_workers)
-    else:
-        _inv_geod_chunk(out_az1, out_az2, out_s12, s_lat2, m2)
+    _run_geod_inv_parallel(out_az1, out_az2, out_s12, s_lat2, m2, eff_workers)
 
     if not all_valid:
         np.logical_not(m1, out=m2)
@@ -1159,13 +1188,41 @@ def geodesic_direct(
 
     if (
         lat1_b.ndim == 1
-        and n <= _TINY_1D_GEOD_THRESHOLD
+        and n <= _TINY_1D_GEOD_DIR_THRESHOLD
         and lat1_b.flags.c_contiguous
         and lon1_b.flags.c_contiguous
         and azi1_b.flags.c_contiguous
         and s12_b.flags.c_contiguous
     ):
         return _geodesic_direct_tiny_1d(lat1_b, lon1_b, azi1_b, s12_b)
+
+    cfg_workers, threshold = _GEOD_THREADS_CONFIG
+    eff_workers = cfg_workers if threads is None else int(threads)
+    if eff_workers <= 1 or n < threshold:
+        out_lon2, out_lat2, out_az2 = _GEOD_FWD(lon1_b, lat1_b, azi1_b, s12_b, False, False, False)
+        lo_max = float(_um_max(out_lon2, None))
+        az2_min = float(_um_min(out_az2, None))
+        has_nan = math.isnan(lo_max) or math.isnan(az2_min)
+        mask: _BoolArray | None = None
+        np.add(out_lat2, 0.0, out=out_lat2)
+        if has_nan or lo_max >= 180.0:
+            mask = np.empty(orig_shape, dtype=np.bool_)
+            _wrap_lon180_geod_inplace(out_lon2, mask)
+        else:
+            np.add(out_lon2, 0.0, out=out_lon2)
+        if has_nan or az2_min < 0.0:
+            if mask is None:
+                mask = np.empty(orig_shape, dtype=np.bool_)
+            _wrap360_geod_inplace(out_az2, mask)
+        else:
+            np.add(out_az2, 0.0, out=out_az2)
+        if has_nan:
+            if mask is None:
+                mask = np.empty(orig_shape, dtype=np.bool_)
+            np.isnan(out_lon2, out=mask)
+            np.copyto(out_lat2, _NAN, where=mask)
+            np.copyto(out_az2, _NAN, where=mask)
+        return out_lat2, out_lon2, out_az2
 
     m1 = np.empty(orig_shape, dtype=np.bool_)
     m2 = np.empty(orig_shape, dtype=np.bool_)
@@ -1206,12 +1263,7 @@ def geodesic_direct(
         out_az2 = np.where(m1, azi1_b, 0.0)
         s_s12 = np.where(m1, s12_b, 0.0)
 
-    cfg_workers, threshold = _GEOD_THREADS_CONFIG
-    eff_workers = cfg_workers if threads is None else int(threads)
-    if eff_workers > 1 and n >= threshold:
-        _run_geod_dir_parallel(out_lon2, out_lat2, out_az2, s_s12, m2, eff_workers)
-    else:
-        _dir_geod_chunk(out_lon2, out_lat2, out_az2, s_s12, m2)
+    _run_geod_dir_parallel(out_lon2, out_lat2, out_az2, s_s12, m2, eff_workers)
 
     if not all_valid:
         np.logical_not(m1, out=m2)
@@ -1328,6 +1380,22 @@ def geodesic_distance(
     >>> round(dromic.geodesic_distance(0.0, 0.0, 0.0, 1.0), 2)
     111319.49
     """
+    # Tier 1: exact Python float fast path (inlined to avoid extra call frame)
+    if (
+        threads is None
+        and out is None
+        and type(lat1) is float
+        and type(lon1) is float
+        and type(lat2) is float
+        and type(lon2) is float
+    ):
+        if not (
+            -90.0 <= lat1 <= 90.0 and -90.0 <= lat2 <= 90.0 and _isfinite(lon1) and _isfinite(lon2)
+        ):
+            return _NAN
+        dist: float = _GEOD_INV(lon1, lat1, lon2, lat2, False, False, False)[2]
+        return 0.0 if dist == 0.0 else dist
+
     _check_threads(threads)
 
     if type(lat1) is float and type(lon1) is float and type(lat2) is float and type(lon2) is float:
@@ -1348,19 +1416,27 @@ def geodesic_distance(
     if out is not None:
         o = _check_out_array(out, shape, "out")
         la1, lo1, la2, lo2 = _dealias_inputs((la1, lo1, la2, lo2), (o,))
+        if n == 0:
+            return o
     else:
+        if n == 0:
+            return np.empty(shape, dtype=np.float64)
         if (
             la1.ndim == 1
-            and 1 <= n <= _TINY_1D_GEOD_THRESHOLD
+            and n <= _TINY_1D_GEOD_THRESHOLD
             and la1.flags.c_contiguous
             and lo1.flags.c_contiguous
             and la2.flags.c_contiguous
             and lo2.flags.c_contiguous
         ):
             return _geodesic_inverse_tiny_1d(la1, lo1, la2, lo2)[2]
+        workers_fast = min(_effective_workers(threads, n), n)
+        if workers_fast <= 1 and n <= _DIST_TILE:
+            out_s12: FloatArray
+            _, _, out_s12 = _GEOD_INV(lo1, la1, lo2, la2, False, False, False)
+            np.add(out_s12, 0.0, out=out_s12)
+            return out_s12
         o = np.empty(shape, dtype=np.float64)
-    if n == 0:
-        return o
 
     o_flat = o.reshape(-1)
     srcs = (la1, lo1, la2, lo2)
@@ -1498,6 +1574,28 @@ def geodesic_azimuth(
     >>> round(dromic.geodesic_azimuth(0.0, 0.0, 0.0, 1.0), 6)
     90.0
     """
+    # Tier 1: exact Python float fast path (inlined to avoid extra call frame)
+    if (
+        threads is None
+        and out is None
+        and type(lat1) is float
+        and type(lon1) is float
+        and type(lat2) is float
+        and type(lon2) is float
+    ):
+        if not (
+            -90.0 <= lat1 <= 90.0 and -90.0 <= lat2 <= 90.0 and _isfinite(lon1) and _isfinite(lon2)
+        ):
+            return _NAN
+        az1: float = _GEOD_INV(lon1, lat1, lon2, lat2, False, False, False)[0]
+        if az1 < 0.0:
+            az1 += 360.0
+            if az1 >= 360.0:
+                az1 = 0.0
+        elif az1 == 0.0:
+            az1 = 0.0
+        return az1
+
     _check_threads(threads)
 
     if type(lat1) is float and type(lon1) is float and type(lat2) is float and type(lon2) is float:
@@ -1518,19 +1616,31 @@ def geodesic_azimuth(
     if out is not None:
         o = _check_out_array(out, shape, "out")
         la1, lo1, la2, lo2 = _dealias_inputs((la1, lo1, la2, lo2), (o,))
+        if n == 0:
+            return o
     else:
+        if n == 0:
+            return np.empty(shape, dtype=np.float64)
         if (
             la1.ndim == 1
-            and 1 <= n <= _TINY_1D_GEOD_THRESHOLD
+            and n <= _TINY_1D_GEOD_THRESHOLD
             and la1.flags.c_contiguous
             and lo1.flags.c_contiguous
             and la2.flags.c_contiguous
             and lo2.flags.c_contiguous
         ):
             return _geodesic_inverse_tiny_1d(la1, lo1, la2, lo2)[0]
+        workers_fast = min(_effective_workers(threads, n), n)
+        if workers_fast <= 1 and n <= _DIST_TILE:
+            out_az1: FloatArray
+            out_az1, _, _ = _GEOD_INV(lo1, la1, lo2, la2, False, False, False)
+            az1_min = float(_um_min(out_az1, None))
+            if math.isnan(az1_min) or az1_min < 0.0:
+                _wrap360_geod_inplace(out_az1, np.empty(shape, dtype=np.bool_))
+            else:
+                np.add(out_az1, 0.0, out=out_az1)
+            return out_az1
         o = np.empty(shape, dtype=np.float64)
-    if n == 0:
-        return o
 
     o_flat = o.reshape(-1)
     srcs = (la1, lo1, la2, lo2)
@@ -1827,7 +1937,11 @@ def _cross_track_eval(
     az_p3, _, r = _GEOD_INV(plon, plat, lon3, lat3, False, False, False)
     if r == 0.0:
         return 0.0, 0.0, 0.0
-    d_az = math.remainder(az_p3 - az_line, 360.0)
+    d_az = az_p3 - az_line
+    if d_az > 180.0:
+        d_az -= 360.0
+    elif d_az < -180.0:
+        d_az += 360.0
     return r, d_az, math.cos(d_az * _DEG2RAD)
 
 
@@ -1890,7 +2004,7 @@ def _cross_track_from_leg(
     prev_f = _NAN
 
     for _ in range(32):
-        if r == 0.0 or abs(f) <= 1e-15:
+        if r == 0.0 or abs(f) <= 1e-15 or (r < 5_000_000.0 and abs(r * f) <= 1e-10):
             break
 
         step = _NAN
@@ -2006,6 +2120,191 @@ def geodesic_cross_track_scalar(
         return _NAN, _NAN
 
     return _cross_track_from_leg(lat1, lon1, lat2, lon2, az1, s12, lat3, lon3)
+
+
+def _cross_track_batch_newton(
+    la1_f: FloatArray,
+    lo1_f: FloatArray,
+    la2_f: FloatArray,
+    lo2_f: FloatArray,
+    az1_f: FloatArray,
+    s12_f: FloatArray,
+    valid_leg: _BoolArray | None,
+    la3_f: FloatArray,
+    lo3_f: FloatArray,
+    fx: FloatArray,
+    fa: FloatArray,
+) -> None:
+    """Vectorized spherical-Newton + secant batch cross-track with scalar fallback."""
+    n = la3_f.shape[0]
+    valid_p3: _BoolArray = (la3_f >= -90.0) & (la3_f <= 90.0) & np.isfinite(lo3_f)
+    valid: _BoolArray = valid_p3 if valid_leg is None else (valid_leg & valid_p3)
+    all_valid = bool(valid.all())
+
+    if all_valid:
+        la1_s, lo1_s, la2_s, lo2_s = la1_f, lo1_f, la2_f, lo2_f
+        az1_s, s12_s, la3_s, lo3_s = az1_f, s12_f, la3_f, lo3_f
+    else:
+        if valid_leg is None:
+            la1_s, lo1_s, la2_s, lo2_s, az1_s, s12_s = la1_f, lo1_f, la2_f, lo2_f, az1_f, s12_f
+        else:
+            la1_s = np.where(valid, la1_f, 0.0)
+            lo1_s = np.where(valid, lo1_f, 0.0)
+            la2_s = np.where(valid, la2_f, 0.0)
+            lo2_s = np.where(valid, lo2_f, 0.0)
+            az1_s = np.where(valid, az1_f, 0.0)
+            s12_s = np.where(valid, s12_f, 0.0)
+        la3_s = np.where(valid, la3_f, 0.0)
+        lo3_s = np.where(valid, lo3_f, 0.0)
+
+    az13: FloatArray
+    s13: FloatArray
+    az13, _, s13 = _GEOD_INV(lo1_s, la1_s, lo3_s, la3_s, False, False, False)
+
+    at_start: _BoolArray = valid & (s13 == 0.0)
+    at_end: _BoolArray = (
+        valid
+        & (~at_start)
+        & (la3_s == la2_s)
+        & ((np.abs(la2_s) == 90.0) | ((lo3_s - lo2_s) % 360.0 == 0.0))
+    )
+    fallback: _BoolArray = (
+        valid
+        & (~at_start)
+        & (~at_end)
+        & (
+            (s13 >= 4_500_000.0)
+            | (np.abs(la1_s) > 88.0)
+            | (np.abs(la2_s) > 88.0)
+            | (np.abs(la3_s) > 88.0)
+        )
+    )
+    active: _BoolArray = valid & (~at_start) & (~at_end) & (~fallback)
+
+    if bool(active.any()):
+        d_az0 = az13 - az1_s
+        d_az0 = np.where(
+            d_az0 > 180.0, d_az0 - 360.0, np.where(d_az0 < -180.0, d_az0 + 360.0, d_az0)
+        )
+        sig13 = s13 / _R_MEAN
+        s: FloatArray = _R_MEAN * np.arctan2(
+            np.sin(sig13) * np.cos(d_az0 * _DEG2RAD), np.cos(sig13)
+        )
+        if not bool(active.all()):
+            s = np.where(active, s, 0.0)
+
+        plon, plat, az_line = _GEOD_FWD(lo1_s, la1_s, az1_s, s, False, False, False)
+        az_p3, _, r = _GEOD_INV(plon, plat, lo3_s, la3_s, False, False, False)
+        d_az = az_p3 - az_line
+        d_az = np.where(d_az > 180.0, d_az - 360.0, np.where(d_az < -180.0, d_az + 360.0, d_az))
+        f = np.where(r == 0.0, 0.0, np.cos(d_az * _DEG2RAD))
+
+        bad_init = active & (r > s13 + 1e-7)
+        if bool(bad_init.any()):
+            fallback |= bad_init
+            active &= ~bad_init
+
+        prev_s: FloatArray = np.full(n, _NAN, dtype=np.float64)
+        prev_f: FloatArray = np.full(n, _NAN, dtype=np.float64)
+
+        for _ in range(5):
+            conv = active & (
+                (r == 0.0) | (np.abs(f) <= 1e-15) | ((r < 4_500_000.0) & (np.abs(r * f) <= 1e-10))
+            )
+            active &= ~conv
+            if not bool(active.any()):
+                break
+            idx = np.flatnonzero(active)
+            s_i = s[idx]
+            r_i = r[idx]
+            f_i = f[idx]
+            ps_i = prev_s[idx]
+            pf_i = prev_f[idx]
+
+            sig_i = r_i / _R_MEAN
+            c_sig = np.cos(sig_i)
+            step_sph = np.where(
+                c_sig > 0.1, _R_MEAN * np.arctan2(np.sin(sig_i) * f_i, c_sig), r_i * f_i
+            )
+            with np.errstate(invalid="ignore", divide="ignore"):
+                denom = s_i - ps_i
+                slope = np.where(denom != 0.0, (f_i - pf_i) / denom, 0.0)
+                use_sec = np.isfinite(ps_i) & (pf_i != f_i) & (slope < -1e-15)
+                step = np.where(use_sec, -f_i / np.where(use_sec, slope, -1.0), step_sph)
+            step = np.clip(step, -5_000_000.0, 5_000_000.0)
+
+            tiny = np.abs(step) <= 1e-10
+            if bool(tiny.any()):
+                active[idx[tiny]] = False
+                keep = ~tiny
+                if not bool(keep.any()):
+                    break
+                idx = idx[keep]
+                s_i = s_i[keep]
+                r_i = r_i[keep]
+                f_i = f_i[keep]
+                step = step[keep]
+
+            s_new = s_i + step
+            pl_n, pa_n, azl_n = _GEOD_FWD(
+                lo1_s[idx], la1_s[idx], az1_s[idx], s_new, False, False, False
+            )
+            azp_n, _, r_n = _GEOD_INV(pl_n, pa_n, lo3_s[idx], la3_s[idx], False, False, False)
+            daz_n = azp_n - azl_n
+            daz_n = np.where(
+                daz_n > 180.0, daz_n - 360.0, np.where(daz_n < -180.0, daz_n + 360.0, daz_n)
+            )
+            f_n = np.where(r_n == 0.0, 0.0, np.cos(daz_n * _DEG2RAD))
+
+            accept = (r_n < r_i) | (
+                (r_n <= r_i + 1e-9 * np.maximum(1.0, r_i)) & (np.abs(f_n) < np.abs(f_i))
+            )
+            if bool(accept.any()):
+                ok = idx[accept]
+                prev_s[ok] = s[ok]
+                prev_f[ok] = f[ok]
+                s[ok] = s_new[accept]
+                r[ok] = r_n[accept]
+                d_az[ok] = daz_n[accept]
+                f[ok] = f_n[accept]
+            if not bool(accept.all()):
+                rej = idx[~accept]
+                fallback[rej] = True
+                active[rej] = False
+
+        if bool(active.any()):
+            fallback |= active
+
+        np.copyto(fx, np.where(r == 0.0, 0.0, np.where(d_az >= 0.0, r, -r)) + 0.0)
+        np.copyto(fa, s + 0.0)
+    else:
+        fx.fill(0.0)
+        fa.fill(0.0)
+
+    if bool(at_start.any()):
+        fx[at_start] = 0.0
+        fa[at_start] = 0.0
+    if bool(at_end.any()):
+        fx[at_end] = 0.0
+        fa[at_end] = s12_s[at_end] + 0.0
+    if not all_valid:
+        inv_m = ~valid
+        fx[inv_m] = _NAN
+        fa[inv_m] = _NAN
+
+    if bool(fallback.any()):
+        for i_np in np.flatnonzero(fallback):
+            i = int(i_np)
+            fx[i], fa[i] = _cross_track_from_leg(
+                float(la1_f[i]),
+                float(lo1_f[i]),
+                float(la2_f[i]),
+                float(lo2_f[i]),
+                float(az1_f[i]),
+                float(s12_f[i]),
+                float(la3_f[i]),
+                float(lo3_f[i]),
+            )
 
 
 @overload
@@ -2261,6 +2560,23 @@ def geodesic_cross_track(
 
         fx = o_xtd.reshape(-1)
         fa = o_atd.reshape(-1)
+        if n >= _XTD_BATCH_THRESHOLD:
+            la3_f = np.ascontiguousarray(la3_b, dtype=np.float64).reshape(-1)
+            lo3_f = np.ascontiguousarray(lo3_b, dtype=np.float64).reshape(-1)
+            _cross_track_batch_newton(
+                np.broadcast_to(np.float64(s_la1), (n,)),
+                np.broadcast_to(np.float64(s_lo1), (n,)),
+                np.broadcast_to(np.float64(s_la2), (n,)),
+                np.broadcast_to(np.float64(s_lo2), (n,)),
+                np.broadcast_to(np.float64(az1_h), (n,)),
+                np.broadcast_to(np.float64(s12_h), (n,)),
+                None,
+                la3_f,
+                lo3_f,
+                fx,
+                fa,
+            )
+            return o_xtd, o_atd
         f_la3 = la3_b.flat
         f_lo3 = lo3_b.flat
         for i in range(n):
@@ -2289,6 +2605,38 @@ def geodesic_cross_track(
 
     fx = o_xtd.reshape(-1)
     fa = o_atd.reshape(-1)
+    if n >= _XTD_BATCH_THRESHOLD:
+        la1_f = np.ascontiguousarray(la1_b, dtype=np.float64).reshape(-1)
+        lo1_f = np.ascontiguousarray(lo1_b, dtype=np.float64).reshape(-1)
+        la2_f = np.ascontiguousarray(la2_b, dtype=np.float64).reshape(-1)
+        lo2_f = np.ascontiguousarray(lo2_b, dtype=np.float64).reshape(-1)
+        la3_f = np.ascontiguousarray(la3_b, dtype=np.float64).reshape(-1)
+        lo3_f = np.ascontiguousarray(lo3_b, dtype=np.float64).reshape(-1)
+        valid_leg: _BoolArray = (
+            (la1_f >= -90.0)
+            & (la1_f <= 90.0)
+            & (la2_f >= -90.0)
+            & (la2_f <= 90.0)
+            & np.isfinite(lo1_f)
+            & np.isfinite(lo2_f)
+        )
+        if bool(valid_leg.all()):
+            az1_f, _, s12_f = _GEOD_INV(lo1_f, la1_f, lo2_f, la2_f, False, False, False)
+        else:
+            az1_f, _, s12_f = _GEOD_INV(
+                np.where(valid_leg, lo1_f, 0.0),
+                np.where(valid_leg, la1_f, 0.0),
+                np.where(valid_leg, lo2_f, 0.0),
+                np.where(valid_leg, la2_f, 0.0),
+                False,
+                False,
+                False,
+            )
+        valid_leg &= (s12_f > 0.0) & np.isfinite(s12_f) & np.isfinite(az1_f)
+        _cross_track_batch_newton(
+            la1_f, lo1_f, la2_f, lo2_f, az1_f, s12_f, valid_leg, la3_f, lo3_f, fx, fa
+        )
+        return o_xtd, o_atd
     f_la1 = la1_b.flat
     f_lo1 = lo1_b.flat
     f_la2 = la2_b.flat

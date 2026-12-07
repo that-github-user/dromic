@@ -454,20 +454,20 @@ def test_set_rhumb_backend_thread_safety() -> None:
 
 
 def test_default_numba_parallel_and_geodesic_threads() -> None:
-    """Default parallel thresholds match Tier 1 tuning (`2_048` Numba, `65_536` geodesic)."""
+    """Default parallel thresholds match v0.2.0 tuning (`512` Numba, `65_536` geodesic)."""
     from dromic import (
         get_geodesic_threads,
         get_numba_parallel,
         set_numba_parallel,
     )
 
-    assert get_numba_parallel() == (True, 2_048)
+    assert get_numba_parallel() == (True, 512)
     assert get_geodesic_threads() == (1, 65_536)
 
     orig_par, orig_thr = get_numba_parallel()
     try:
         set_numba_parallel(False)
-        assert get_numba_parallel() == (False, 2_048)
+        assert get_numba_parallel() == (False, 512)
     finally:
         set_numba_parallel(orig_par, threshold=orig_thr)
 
@@ -817,7 +817,7 @@ def test_rhumb_backend_scope_dispatch_nesting_and_exceptions(
 
     dromic.set_rhumb_backend("numpy")
     _assert_no_active_scope()
-    assert dromic.get_numba_parallel() == (True, 2_048)
+    assert dromic.get_numba_parallel() == (True, 512)
 
     calls = {"dist": 0, "inv": 0}
     real_dist = nbmod.rhumb_distance_scalar_numba
@@ -863,7 +863,7 @@ def test_rhumb_backend_scope_dispatch_nesting_and_exceptions(
 
     assert dromic.get_rhumb_backend() == "numpy"
     assert dromic.get_numba_parallel() == (True, 123)
-    dromic.set_numba_parallel(True, threshold=2_048)
+    dromic.set_numba_parallel(True, threshold=512)
     dromic.rhumb_distance_scalar(10.0, 20.0, 30.0, 40.0)
     assert calls["dist"] == 2
     _assert_no_active_scope()

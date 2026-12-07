@@ -1,87 +1,87 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="920" height="444" viewBox="0 0 920 444" role="img" aria-label="Linux x86_64 CI rhumb and geodesic throughput and same-formula speedup">
 <rect x="0.5" y="0.5" width="919" height="443" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
-<text x="460.0" y="28.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14.3" font-weight="700" fill="#0f172a" text-anchor="middle">Throughput Comparisons: Linux x86_64 CI (Rhumb &amp; Geodesic) &amp; Same-Formula Rhumb</text>
-<text x="460.0" y="46.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.8" font-weight="400" fill="#475569" text-anchor="middle">Higher is faster — float64; single-threaded (1T) and multi-core (prange / GIL-free C threads) labeled separately</text>
-<text x="248.0" y="75.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="700" fill="#0f172a" text-anchor="middle">Linux x86_64 CI (2-vCPU, Batch)</text>
-<line class="panel-grid" x1="180.0" y1="88" x2="180.0" y2="366" stroke="#e2e8f0" stroke-width="1"/>
-<text x="180.0" y="382.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10" font-weight="400" fill="#475569" text-anchor="middle">0</text>
-<line class="panel-grid" x1="231.6" y1="88" x2="231.6" y2="366" stroke="#e2e8f0" stroke-width="1"/>
-<text x="231.6" y="382.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10" font-weight="400" fill="#475569" text-anchor="middle">2</text>
-<line class="panel-grid" x1="283.2" y1="88" x2="283.2" y2="366" stroke="#e2e8f0" stroke-width="1"/>
-<text x="283.2" y="382.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10" font-weight="400" fill="#475569" text-anchor="middle">4</text>
-<line class="panel-grid" x1="334.8" y1="88" x2="334.8" y2="366" stroke="#e2e8f0" stroke-width="1"/>
-<text x="334.8" y="382.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10" font-weight="400" fill="#475569" text-anchor="middle">6</text>
-<line class="panel-grid" x1="386.4" y1="88" x2="386.4" y2="366" stroke="#e2e8f0" stroke-width="1"/>
-<text x="386.4" y="382.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10" font-weight="400" fill="#475569" text-anchor="middle">8</text>
-<line class="panel-grid" x1="438.0" y1="88" x2="438.0" y2="366" stroke="#e2e8f0" stroke-width="1"/>
-<text x="438.0" y="382.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10" font-weight="400" fill="#475569" text-anchor="middle">10</text>
-<text x="309.0" y="398.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="middle">Throughput (Mpairs/s)</text>
+<text x="460.0" y="28.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14.3" font-weight="700" fill="#0f172a" text-anchor="middle">dromic Throughput Comparisons: Linux x86_64 CI &amp; Same-Formula Rhumb</text>
+<text x="460.0" y="46.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.8" font-weight="400" fill="#475569" text-anchor="middle">Higher is faster — float64; dromic engines (rhumb &amp; geodesic) vs. external baselines (pyproj.Geod C, PyGeodesy)</text>
+<text x="236.0" y="75.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="700" fill="#0f172a" text-anchor="middle">Linux x86_64 CI (2-vCPU, Batch)</text>
+<line class="panel-grid" x1="188.0" y1="88" x2="188.0" y2="366" stroke="#e2e8f0" stroke-width="1"/>
+<text x="188.0" y="382.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10" font-weight="400" fill="#475569" text-anchor="middle">0</text>
+<line class="panel-grid" x1="238.8" y1="88" x2="238.8" y2="366" stroke="#e2e8f0" stroke-width="1"/>
+<text x="238.8" y="382.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10" font-weight="400" fill="#475569" text-anchor="middle">2</text>
+<line class="panel-grid" x1="289.6" y1="88" x2="289.6" y2="366" stroke="#e2e8f0" stroke-width="1"/>
+<text x="289.6" y="382.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10" font-weight="400" fill="#475569" text-anchor="middle">4</text>
+<line class="panel-grid" x1="340.4" y1="88" x2="340.4" y2="366" stroke="#e2e8f0" stroke-width="1"/>
+<text x="340.4" y="382.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10" font-weight="400" fill="#475569" text-anchor="middle">6</text>
+<line class="panel-grid" x1="391.2" y1="88" x2="391.2" y2="366" stroke="#e2e8f0" stroke-width="1"/>
+<text x="391.2" y="382.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10" font-weight="400" fill="#475569" text-anchor="middle">8</text>
+<line class="panel-grid" x1="442.0" y1="88" x2="442.0" y2="366" stroke="#e2e8f0" stroke-width="1"/>
+<text x="442.0" y="382.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10" font-weight="400" fill="#475569" text-anchor="middle">10</text>
+<text x="315.0" y="398.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="middle">Throughput (Mpairs/s)</text>
 <text x="24.0" y="95.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" font-weight="700" fill="#0f172a" text-anchor="start">Inverse (10M rhumb / 1M geod)</text>
-<text x="172.0" y="116.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#0f172a" text-anchor="end">rhumb numba (2c)</text>
-<rect x="180.0" y="104.0" width="240.2" height="17.5" rx="3" fill="#7c3aed"/>
-<text x="414.2" y="116.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.2" font-weight="700" fill="#ffffff" text-anchor="end" class="panel-label">9.31 M/s (8.99x)</text>
-<text x="172.0" y="140.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#0f172a" text-anchor="end">rhumb NumPy (1T)</text>
-<rect x="180.0" y="128.0" width="197.1" height="17.5" rx="3" fill="#2563eb"/>
-<text x="371.1" y="140.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.2" font-weight="700" fill="#ffffff" text-anchor="end" class="panel-label">7.64 M/s (7.38x)</text>
-<text x="172.0" y="164.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#0f172a" text-anchor="end">rhumb numba (1T)</text>
-<rect x="180.0" y="152.0" width="151.7" height="17.5" rx="3" fill="#059669"/>
-<text x="325.7" y="164.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.2" font-weight="700" fill="#ffffff" text-anchor="end" class="panel-label">5.88 M/s (5.68x)</text>
-<text x="172.0" y="188.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#0f172a" text-anchor="end">dromic geod (2c C)</text>
-<rect x="180.0" y="176.0" width="39.5" height="17.5" rx="3" fill="#0891b2"/>
-<text x="225.5" y="188.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.2" font-weight="700" fill="#0f172a" text-anchor="start" paint-order="stroke" stroke="#ffffff" stroke-width="3.0" stroke-linejoin="round" class="panel-label">1.53 M/s (1.48x)</text>
-<text x="172.0" y="212.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#0f172a" text-anchor="end">raw pyproj.Geod (1T)</text>
-<rect x="180.0" y="200.0" width="26.8" height="17.5" rx="3" fill="#64748b"/>
-<text x="212.8" y="212.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.2" font-weight="700" fill="#0f172a" text-anchor="start" paint-order="stroke" stroke="#ffffff" stroke-width="3.0" stroke-linejoin="round" class="panel-label">1.04 M/s (1.0x)</text>
+<text x="180.0" y="116.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.4" font-weight="400" fill="#0f172a" text-anchor="end">dromic rhumb numba (2c)</text>
+<rect x="188.0" y="104.0" width="236.5" height="17.5" rx="3" fill="#7c3aed"/>
+<text x="418.5" y="116.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.2" font-weight="700" fill="#ffffff" text-anchor="end" class="panel-label">9.31 M/s (8.99x)</text>
+<text x="180.0" y="140.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.4" font-weight="400" fill="#0f172a" text-anchor="end">dromic rhumb NumPy (1T)</text>
+<rect x="188.0" y="128.0" width="194.1" height="17.5" rx="3" fill="#2563eb"/>
+<text x="376.1" y="140.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.2" font-weight="700" fill="#ffffff" text-anchor="end" class="panel-label">7.64 M/s (7.38x)</text>
+<text x="180.0" y="164.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.4" font-weight="400" fill="#0f172a" text-anchor="end">dromic rhumb numba (1T)</text>
+<rect x="188.0" y="152.0" width="149.4" height="17.5" rx="3" fill="#059669"/>
+<text x="331.4" y="164.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.2" font-weight="700" fill="#ffffff" text-anchor="end" class="panel-label">5.88 M/s (5.68x)</text>
+<text x="180.0" y="188.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.4" font-weight="400" fill="#0f172a" text-anchor="end">dromic geod (2c C)</text>
+<rect x="188.0" y="176.0" width="38.9" height="17.5" rx="3" fill="#0891b2"/>
+<text x="232.9" y="188.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.2" font-weight="700" fill="#0f172a" text-anchor="start" paint-order="stroke" stroke="#ffffff" stroke-width="3.0" stroke-linejoin="round" class="panel-label">1.53 M/s (1.48x)</text>
+<text x="180.0" y="212.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.4" font-weight="400" fill="#0f172a" text-anchor="end">Baseline: pyproj C (1T)</text>
+<rect x="188.0" y="200.0" width="26.4" height="17.5" rx="3" fill="#64748b"/>
+<text x="220.4" y="212.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.2" font-weight="700" fill="#0f172a" text-anchor="start" paint-order="stroke" stroke="#ffffff" stroke-width="3.0" stroke-linejoin="round" class="panel-label">1.04 M/s (1.0x)</text>
 <text x="24.0" y="234.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" font-weight="700" fill="#0f172a" text-anchor="start">Direct (10M rhumb / 1M geod)</text>
-<text x="172.0" y="255.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#0f172a" text-anchor="end">rhumb numba (2c)</text>
-<rect x="180.0" y="243.0" width="182.9" height="17.5" rx="3" fill="#7c3aed"/>
-<text x="356.9" y="255.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.2" font-weight="700" fill="#ffffff" text-anchor="end" class="panel-label">7.09 M/s (2.52x)</text>
-<text x="172.0" y="279.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#0f172a" text-anchor="end">rhumb NumPy (1T)</text>
-<rect x="180.0" y="267.0" width="145.3" height="17.5" rx="3" fill="#2563eb"/>
-<text x="319.3" y="279.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.2" font-weight="700" fill="#ffffff" text-anchor="end" class="panel-label">5.63 M/s (2.00x)</text>
-<text x="172.0" y="303.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#0f172a" text-anchor="end">rhumb numba (1T)</text>
-<rect x="180.0" y="291.0" width="136.0" height="17.5" rx="3" fill="#059669"/>
-<text x="310.0" y="303.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.2" font-weight="700" fill="#ffffff" text-anchor="end" class="panel-label">5.27 M/s (1.87x)</text>
-<text x="172.0" y="327.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#0f172a" text-anchor="end">dromic geod (2c C)</text>
-<rect x="180.0" y="315.0" width="106.3" height="17.5" rx="3" fill="#0891b2"/>
-<text x="292.3" y="327.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.2" font-weight="700" fill="#0f172a" text-anchor="start" paint-order="stroke" stroke="#ffffff" stroke-width="3.0" stroke-linejoin="round" class="panel-label">4.12 M/s (1.47x)</text>
-<text x="172.0" y="351.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#0f172a" text-anchor="end">raw pyproj.Geod (1T)</text>
-<rect x="180.0" y="339.0" width="72.5" height="17.5" rx="3" fill="#64748b"/>
-<text x="258.5" y="351.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.2" font-weight="700" fill="#0f172a" text-anchor="start" paint-order="stroke" stroke="#ffffff" stroke-width="3.0" stroke-linejoin="round" class="panel-label">2.81 M/s (1.0x)</text>
+<text x="180.0" y="255.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.4" font-weight="400" fill="#0f172a" text-anchor="end">dromic rhumb numba (2c)</text>
+<rect x="188.0" y="243.0" width="180.1" height="17.5" rx="3" fill="#7c3aed"/>
+<text x="362.1" y="255.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.2" font-weight="700" fill="#ffffff" text-anchor="end" class="panel-label">7.09 M/s (2.52x)</text>
+<text x="180.0" y="279.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.4" font-weight="400" fill="#0f172a" text-anchor="end">dromic rhumb NumPy (1T)</text>
+<rect x="188.0" y="267.0" width="143.0" height="17.5" rx="3" fill="#2563eb"/>
+<text x="325.0" y="279.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.2" font-weight="700" fill="#ffffff" text-anchor="end" class="panel-label">5.63 M/s (2.00x)</text>
+<text x="180.0" y="303.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.4" font-weight="400" fill="#0f172a" text-anchor="end">dromic rhumb numba (1T)</text>
+<rect x="188.0" y="291.0" width="133.9" height="17.5" rx="3" fill="#059669"/>
+<text x="315.9" y="303.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.2" font-weight="700" fill="#ffffff" text-anchor="end" class="panel-label">5.27 M/s (1.87x)</text>
+<text x="180.0" y="327.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.4" font-weight="400" fill="#0f172a" text-anchor="end">dromic geod (2c C)</text>
+<rect x="188.0" y="315.0" width="104.6" height="17.5" rx="3" fill="#0891b2"/>
+<text x="298.6" y="327.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.2" font-weight="700" fill="#0f172a" text-anchor="start" paint-order="stroke" stroke="#ffffff" stroke-width="3.0" stroke-linejoin="round" class="panel-label">4.12 M/s (1.47x)</text>
+<text x="180.0" y="351.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.4" font-weight="400" fill="#0f172a" text-anchor="end">Baseline: pyproj C (1T)</text>
+<rect x="188.0" y="339.0" width="71.4" height="17.5" rx="3" fill="#64748b"/>
+<text x="265.4" y="351.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.2" font-weight="700" fill="#0f172a" text-anchor="start" paint-order="stroke" stroke="#ffffff" stroke-width="3.0" stroke-linejoin="round" class="panel-label">2.81 M/s (1.0x)</text>
 <line x1="464" y1="68" x2="464" y2="400" stroke="#e2e8f0" stroke-width="1.2"/>
 <text x="694.0" y="76.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.0" font-weight="700" fill="#0f172a" text-anchor="middle">Same O(n^6) Rhumb Series: Inverse (AMD64, log)</text>
-<line class="panel-grid" x1="654.0" y1="90" x2="654.0" y2="366" stroke="#e2e8f0" stroke-width="1"/>
-<text x="654.0" y="382.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="middle">100</text>
-<line class="panel-grid" x1="689.5" y1="90" x2="689.5" y2="366" stroke="#e2e8f0" stroke-width="1"/>
-<text x="689.5" y="382.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="middle">1k</text>
-<line class="panel-grid" x1="724.9" y1="90" x2="724.9" y2="366" stroke="#e2e8f0" stroke-width="1"/>
-<text x="724.9" y="382.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="middle">10k</text>
-<line class="panel-grid" x1="760.4" y1="90" x2="760.4" y2="366" stroke="#e2e8f0" stroke-width="1"/>
-<text x="760.4" y="382.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="middle">100k</text>
-<line class="panel-grid" x1="795.8" y1="90" x2="795.8" y2="366" stroke="#e2e8f0" stroke-width="1"/>
-<text x="795.8" y="382.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="middle">1M</text>
+<line class="panel-grid" x1="648.0" y1="90" x2="648.0" y2="366" stroke="#e2e8f0" stroke-width="1"/>
+<text x="648.0" y="382.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="middle">100</text>
+<line class="panel-grid" x1="684.7" y1="90" x2="684.7" y2="366" stroke="#e2e8f0" stroke-width="1"/>
+<text x="684.7" y="382.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="middle">1k</text>
+<line class="panel-grid" x1="721.3" y1="90" x2="721.3" y2="366" stroke="#e2e8f0" stroke-width="1"/>
+<text x="721.3" y="382.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="middle">10k</text>
+<line class="panel-grid" x1="758.0" y1="90" x2="758.0" y2="366" stroke="#e2e8f0" stroke-width="1"/>
+<text x="758.0" y="382.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="middle">100k</text>
+<line class="panel-grid" x1="794.7" y1="90" x2="794.7" y2="366" stroke="#e2e8f0" stroke-width="1"/>
+<text x="794.7" y="382.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="middle">1M</text>
 <line class="panel-grid" x1="831.3" y1="90" x2="831.3" y2="366" stroke="#e2e8f0" stroke-width="1"/>
 <text x="831.3" y="382.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="middle">10M</text>
-<line class="panel-grid" x1="866.7" y1="90" x2="866.7" y2="366" stroke="#e2e8f0" stroke-width="1"/>
-<text x="866.7" y="382.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="middle">100M</text>
-<text x="771.0" y="398.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="middle">Pairs per second (log10 scale)</text>
-<text x="646.0" y="117.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.0" font-weight="400" fill="#0f172a" text-anchor="end">numba prange (1M, 32c)</text>
-<rect x="654.0" y="102.0" width="219.8" height="22.0" rx="3" fill="#7c3aed"/>
-<text x="867.8" y="117.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.4" font-weight="700" fill="#ffffff" text-anchor="end" class="panel-label">159M/s (196,500x)</text>
-<text x="646.0" y="160.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.0" font-weight="400" fill="#0f172a" text-anchor="end">dromic NumPy (1M, 1T)</text>
-<rect x="654.0" y="145.0" width="180.9" height="22.0" rx="3" fill="#2563eb"/>
-<text x="828.9" y="160.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.4" font-weight="700" fill="#ffffff" text-anchor="end" class="panel-label">12.7M/s (15,710x)</text>
-<text x="646.0" y="203.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.0" font-weight="400" fill="#0f172a" text-anchor="end">numba serial (1M, 1T)</text>
-<rect x="654.0" y="188.0" width="180.6" height="22.0" rx="3" fill="#059669"/>
-<text x="828.6" y="203.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.4" font-weight="700" fill="#ffffff" text-anchor="end" class="panel-label">12.4M/s (15,321x)</text>
-<text x="646.0" y="246.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.0" font-weight="400" fill="#0f172a" text-anchor="end">numba scalar (N = 1)</text>
-<rect x="654.0" y="231.0" width="160.8" height="22.0" rx="3" fill="#10b981"/>
-<text x="808.8" y="246.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.4" font-weight="700" fill="#ffffff" text-anchor="end" class="panel-label">3.42M/s (4,237x)</text>
-<text x="646.0" y="289.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.0" font-weight="400" fill="#0f172a" text-anchor="end">math scalar (N = 1)</text>
-<rect x="654.0" y="274.0" width="132.4" height="22.0" rx="3" fill="#60a5fa"/>
-<text x="780.4" y="289.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.4" font-weight="700" fill="#ffffff" text-anchor="end" class="panel-label">541k/s (670x)</text>
-<text x="646.0" y="332.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.0" font-weight="400" fill="#0f172a" text-anchor="end">PyGeodesy exact=False</text>
-<rect x="654.0" y="317.0" width="32.2" height="22.0" rx="3" fill="#d97706"/>
-<text x="692.2" y="332.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.4" font-weight="700" fill="#0f172a" text-anchor="start" paint-order="stroke" stroke="#ffffff" stroke-width="3.0" stroke-linejoin="round" class="panel-label">808/s (1.0x)</text>
+<line class="panel-grid" x1="868.0" y1="90" x2="868.0" y2="366" stroke="#e2e8f0" stroke-width="1"/>
+<text x="868.0" y="382.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="middle">100M</text>
+<text x="769.0" y="398.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="middle">Pairs per second (log10 scale)</text>
+<text x="640.0" y="117.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#0f172a" text-anchor="end">dromic numba (1M, 32c)</text>
+<rect x="648.0" y="102.0" width="229.1" height="22.0" rx="3" fill="#7c3aed"/>
+<text x="871.1" y="117.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.4" font-weight="700" fill="#ffffff" text-anchor="end" class="panel-label">177M/s (219,400x)</text>
+<text x="640.0" y="160.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#0f172a" text-anchor="end">dromic NumPy (1M, 1T)</text>
+<rect x="648.0" y="145.0" width="187.7" height="22.0" rx="3" fill="#2563eb"/>
+<text x="829.7" y="160.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.4" font-weight="700" fill="#ffffff" text-anchor="end" class="panel-label">13.2M/s (16,330x)</text>
+<text x="640.0" y="203.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#0f172a" text-anchor="end">dromic numba (1M, 1T)</text>
+<rect x="648.0" y="188.0" width="187.1" height="22.0" rx="3" fill="#059669"/>
+<text x="829.1" y="203.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.4" font-weight="700" fill="#ffffff" text-anchor="end" class="panel-label">12.7M/s (15,693x)</text>
+<text x="640.0" y="246.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#0f172a" text-anchor="end">dromic numba (N = 1)</text>
+<rect x="648.0" y="231.0" width="167.3" height="22.0" rx="3" fill="#10b981"/>
+<text x="809.3" y="246.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.4" font-weight="700" fill="#ffffff" text-anchor="end" class="panel-label">3.64M/s (4,511x)</text>
+<text x="640.0" y="289.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#0f172a" text-anchor="end">dromic math (N = 1)</text>
+<rect x="648.0" y="274.0" width="138.5" height="22.0" rx="3" fill="#60a5fa"/>
+<text x="780.5" y="289.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.4" font-weight="700" fill="#ffffff" text-anchor="end" class="panel-label">597k/s (739x)</text>
+<text x="640.0" y="332.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#0f172a" text-anchor="end">Baseline: PyGeodesy</text>
+<rect x="648.0" y="317.0" width="33.3" height="22.0" rx="3" fill="#d97706"/>
+<text x="687.3" y="332.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.4" font-weight="700" fill="#0f172a" text-anchor="start" paint-order="stroke" stroke="#ffffff" stroke-width="3.0" stroke-linejoin="round" class="panel-label">808/s (1.0x)</text>
 <text x="460.0" y="426.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="middle">Fairness note: Left panel shows Linux x86_64 CI (ubuntu-24.04, 2-vCPU). Right panel compares Karney O(n^6) rhumb series vs. scalar PyGeodesy.</text>
 </svg>

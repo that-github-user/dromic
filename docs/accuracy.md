@@ -48,96 +48,131 @@ All six required regimes (300k global uniform, 250k near-zonal down to `0` and `
 
 ### Fairness & Methodology Notes
 
-1. **Raw geodesic C baseline (`pyproj.Geod(ellps="WGS84")`):** Speedup ratios are computed strictly against raw single-threaded `pyproj.Geod.inv` / `Geod.fwd` (`return_back_azimuth=False`) at each identical batch size `N`, never inflated via slower wrappers. `pyproj.Geod` solves general elliptic geodesics in single-threaded C (harder math than 6th-order rhumb series); single-threaded (`1T`), 8-thread GIL-free geodesic (`8T`), and multi-core `prange` (`32c` AMD64 / `2c` Linux CI) results are always reported separately.
-2. **Same-formula Python rhumb baseline (`PyGeodesy 26.11.11 RhumbAux`):** `RhumbAux(exact=False)` evaluates the identical Karney 2024 $O(n^6)$ auxiliary-latitude series (`1,237.9 µs/pair` inverse = `807.8 pairs/s`, `1,769.0 µs/pair` direct = `565.3 pairs/s`), engineered for scalar pure-Python object ergonomics rather than vectorized arrays. Comparing both scalar (`N = 1`) and batch (`N = 10^6`) rates isolates pure-Python scalar speed (`670x` math / `4,237x` Numba) from batch vectorization (`15,710x` 1T NumPy / `15,321x` 1T Numba / `196,500x` 32c `prange`).
+1. **Raw geodesic C baseline (`pyproj.Geod(ellps="WGS84")`):** Speedup ratios are computed strictly against raw single-threaded `pyproj.Geod.inv` / `Geod.fwd` (`return_back_azimuth=False`) at each identical batch size `N`, never inflated via slower wrappers. `pyproj.Geod` solves general elliptic geodesics in single-threaded C (harder math than 6th-order rhumb series); single-threaded (`1T`), 8-thread GIL-free geodesic (`8T`), and multi-core `prange` (`32c` AMD64 / `2c` Linux `x86_64` / `4c` Linux `aarch64` CI) results are always reported separately.
+2. **Same-formula Python rhumb baseline (`PyGeodesy 26.11.11 RhumbAux`):** `RhumbAux(exact=False)` evaluates the identical Karney 2024 $O(n^6)$ auxiliary-latitude series (`1,237.9 µs/pair` inverse = `807.8 pairs/s`, `1,769.0 µs/pair` direct = `565.3 pairs/s`), engineered for scalar pure-Python object ergonomics rather than vectorized arrays. Comparing both scalar (`N = 1`) and batch (`N = 10^6`) rates isolates pure-Python scalar speed (`739x` math / `4,511x` Numba) from batch vectorization (`16,330x` 1T NumPy / `15,693x` 1T Numba / `219,400x` 32c `prange`).
 3. **Regenerating charts:** `python scripts/generate_charts.py` (stdlib only, zero third-party plotting dependencies; enforces zero text overlaps via `_assert_no_text_overlaps`).
 
-### Windows `AMD64` Scaling (`N = 1` to `N = 10,000,000`, 32-core Windows 11, Python 3.12.16, NumPy 2.5.5, pyproj 3.8.0, Numba 0.68.1 `fastmath=False`, default `parallel_threshold = 2,048`)
+### Windows `AMD64` Scaling (`v0.2.0`, `N = 1` to `N = 10,000,000`, 32-core Windows 11, Python 3.12.16, NumPy 2.5.5, pyproj 3.8.0, Numba 0.68.1 `fastmath=False`, default `parallel_threshold = 512`)
 
-#### Inverse (`ns/pair`, ratios vs raw `pyproj.Geod.inv` at same `N`)
+#### Inverse (`ns/pair`, ratios vs Baseline `pyproj.Geod.inv` at same `N`)
 
-| Batch `N` | Raw `pyproj.Geod.inv` (C, 1T) | `dromic.geodesic_inverse` (1T) | `rhumb_inverse` (`numpy`/math, 1T) | `rhumb_inverse` (`numba` serial, 1T) | `rhumb_inverse` (`numba` `prange`, 32c) |
+| Batch `N` | Baseline: `pyproj.Geod.inv` (C, 1T) | `dromic.geodesic_inverse` (1T) | `dromic rhumb_inverse` (`numpy`/math, 1T) | `dromic rhumb_inverse` (`numba` 1T) | `dromic rhumb_inverse` (`numba` `prange`, 32c) |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| `1` (scalar) | `674.1 ns` | `889.8 ns` | `1,846.8 ns` (`0.36x`) | **`292.2 ns` (`2.31x`)** | `294.6 ns` *(serial)* |
-| `10` | `782.0 ns` | `1,196.1 ns` | `2,366.8 ns` (`0.33x`) | **`389.9 ns` (`2.01x`)** | `390.6 ns` *(serial)* |
-| `100` | `497.4 ns` | `616.5 ns` | `1,164.9 ns` (`0.43x`) | **`99.1 ns` (`5.02x`)** | `99.5 ns` *(serial)* |
-| `1,000` | `502.2 ns` | `524.6 ns` | `194.6 ns` (`2.58x`) | **`74.1 ns` (`6.77x`)** | `71.7 ns` *(serial)* |
-| `10,000` | `488.3 ns` | `526.3 ns` | `78.5 ns` (`6.22x`) | `80.8 ns` (`6.04x`) | **`12.0 ns` (`40.7x`)** |
-| `100,000` | `518.7 ns` | `514.1 ns` | `78.6 ns` (`6.60x`) | `78.7 ns` (`6.59x`) | **`9.5 ns` (`54.5x`)** |
-| `1,000,000` | `508.9 ns` | `520.5 ns` | `78.8 ns` (`6.46x`) | `80.8 ns` (`6.30x`) | **`6.3 ns` (`81.2x`)** |
-| `10,000,000` | `515.7 ns` | `511.3 ns` (`-0.9%`) | **`77.0 ns` (`6.70x`)** | **`79.0 ns` (`6.53x`)** | **`6.1 ns` (`85.0x`, `165 M/s`)** |
+| `1` (scalar) | `669.9 ns` | `876.5 ns` | `1,678.2 ns` (`0.40x`) | **`299.2 ns` (`2.24x`)** | `299.8 ns` *(serial)* |
+| `10` | `746.1 ns` | `1,122.0 ns` | `2,222.3 ns` (`0.34x`) | **`271.5 ns` (`2.75x`)** | `267.2 ns` *(serial)* |
+| `100` | `469.3 ns` | `549.1 ns` | `997.9 ns` (`0.47x`) | **`83.8 ns` (`5.60x`)** | `83.9 ns` *(serial)* |
+| `1,000` | `477.2 ns` | `487.8 ns` | `174.3 ns` (`2.74x`) | `69.4 ns` (`6.88x`) | **`29.3 ns` (`16.3x`)** |
+| `10,000` | `485.0 ns` | `525.1 ns` | `75.3 ns` (`6.44x`) | `75.6 ns` (`6.41x`) | **`10.7 ns` (`45.5x`)** |
+| `100,000` | `484.4 ns` | `497.7 ns` | `72.9 ns` (`6.64x`) | `75.9 ns` (`6.38x`) | **`8.1 ns` (`59.6x`)** |
+| `1,000,000` | `483.8 ns` | `495.3 ns` | `75.8 ns` (`6.38x`) | `78.9 ns` (`6.13x`) | **`5.6 ns` (`85.7x`)** |
+| `10,000,000` | `482.9 ns` | `494.8 ns` (`+2.5%`) | **`75.4 ns` (`6.41x`)** | **`77.6 ns` (`6.22x`)** | **`5.6 ns` (`86.5x`, `179 M/s`)** |
 
-#### Direct (`ns/pair`, ratios vs raw `pyproj.Geod.fwd` at same `N`)
+#### Direct (`ns/pair`, ratios vs Baseline `pyproj.Geod.fwd` at same `N`)
 
-| Batch `N` | Raw `pyproj.Geod.fwd` (C, 1T) | `dromic.geodesic_direct` (1T) | `rhumb_direct` (`numpy`/math, 1T) | `rhumb_direct` (`numba` serial, 1T) | `rhumb_direct` (`numba` `prange`, 32c) |
+| Batch `N` | Baseline: `pyproj.Geod.fwd` (C, 1T) | `dromic.geodesic_direct` (1T) | `dromic rhumb_direct` (`numpy`/math, 1T) | `dromic rhumb_direct` (`numba` 1T) | `dromic rhumb_direct` (`numba` `prange`, 32c) |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| `1` (scalar) | `364.8 ns` | `561.6 ns` | `2,221.3 ns` (`0.16x`) | **`328.0 ns` (`1.11x`)** | `337.0 ns` *(serial)* |
-| `10` | `463.4 ns` | `845.6 ns` | `2,658.0 ns` (`0.17x`) | **`418.6 ns` (`1.11x`)** | `418.8 ns` *(serial)* |
-| `100` | `190.8 ns` | `274.8 ns` | `1,343.3 ns` (`0.14x`) | **`132.7 ns` (`1.44x`)** | `132.4 ns` *(serial)* |
-| `1,000` | `178.7 ns` | `193.3 ns` | `232.2 ns` (`0.77x`) | **`114.7 ns` (`1.56x`)** | `111.1 ns` *(serial)* |
-| `10,000` | `186.4 ns` | `200.0 ns` | `115.0 ns` (`1.62x`) | `114.3 ns` (`1.63x`) | **`15.5 ns` (`12.1x`)** |
-| `100,000` | `189.2 ns` | `199.6 ns` | `117.2 ns` (`1.61x`) | `116.1 ns` (`1.63x`) | **`12.6 ns` (`15.0x`)** |
-| `1,000,000` | `186.0 ns` | `191.2 ns` | `118.2 ns` (`1.57x`) | `120.7 ns` (`1.54x`) | **`8.7 ns` (`21.4x`)** |
-| `10,000,000` | `186.3 ns` | `188.7 ns` (`+1.3%`) | **`116.1 ns` (`1.60x`)** | **`119.8 ns` (`1.56x`)** | **`7.4 ns` (`25.2x`, `135 M/s`)** |
+| `1` (scalar) | `356.3 ns` | `551.0 ns` | `1,981.8 ns` (`0.18x`) | **`318.7 ns` (`1.12x`)** | `318.1 ns` *(serial)* |
+| `10` | `433.9 ns` | `789.0 ns` | `2,204.1 ns` (`0.20x`) | **`282.2 ns` (`1.54x`)** | `283.2 ns` *(serial)* |
+| `100` | `179.8 ns` | `233.5 ns` | `1,078.9 ns` (`0.17x`) | **`99.8 ns` (`1.80x`)** | `99.4 ns` *(serial)* |
+| `1,000` | `169.8 ns` | `176.7 ns` | `195.2 ns` (`0.87x`) | `87.1 ns` (`1.95x`) | **`30.2 ns` (`5.63x`)** |
+| `10,000` | `173.5 ns` | `193.3 ns` | `99.5 ns` (`1.74x`) | `89.3 ns` (`1.94x`) | **`6.4 ns` (`27.2x`)** |
+| `100,000` | `177.0 ns` | `187.8 ns` | `97.0 ns` (`1.83x`) | `89.8 ns` (`1.97x`) | **`5.2 ns` (`33.9x`)** |
+| `1,000,000` | `177.9 ns` | `184.0 ns` | `99.9 ns` (`1.78x`) | `91.8 ns` (`1.94x`) | **`6.0 ns` (`29.5x`)** |
+| `10,000,000` | `177.3 ns` | `183.9 ns` (`+3.7%`) | **`99.8 ns` (`1.78x`)** | **`91.9 ns` (`1.93x`)** | **`5.9 ns` (`30.2x`, `170 M/s`)** |
 
 #### Distance-Only & Multi-Threaded Batch Highlights (`N = 1,000,000`, Windows AMD64)
 
-| Operation | Backend | Median Latency | Throughput | Speedup vs 1T Raw `pyproj.Geod` C |
+| Operation | Engine | Median Latency | Throughput | Speedup vs 1T Baseline `pyproj.Geod` C |
 | :--- | :--- | ---: | ---: | ---: |
-| `geodesic_inverse(threads=8)` | dromic (`8T` C) | **`75.8 ns/pair`** | `13.20 M/s` | **`6.59x`** |
-| `geodesic_direct(threads=8)` | dromic (`8T` C) | **`33.8 ns/pair`** | `29.56 M/s` | **`5.46x`** |
-| `geodesic_distance` | dromic (`1T` C) | `517.4 ns/pair` | `1.93 M/s` | `0.97x` *(~67% less output memory)* |
-| `geodesic_distance(threads=8)` | dromic (`8T` C) | **`73.8 ns/pair`** | `13.55 M/s` | **`6.77x`** |
-| `rhumb_distance` | `numpy` (`1T`) | `66.4 ns/pair` | `15.07 M/s` | **`7.53x`** |
-| `rhumb_distance` | `numba` serial (`1T`) | `60.7 ns/pair` | `16.49 M/s` | **`8.24x`** |
-| `rhumb_distance` | `numba` `prange` (`32c`) | **`4.7 ns/pair`** | **`212.35 M/s`** | **`106.08x`** |
+| `geodesic_inverse(threads=8)` | `dromic geod (8T C)` | **`72.7 ns/pair`** | `13.75 M/s` | **`6.65x`** *(32T: `48.7 ns`, `9.92x`)* |
+| `geodesic_direct(threads=8)` | `dromic geod (8T C)` | **`30.9 ns/pair`** | `32.41 M/s` | **`5.75x`** *(32T: `22.6 ns`, `7.85x`)* |
+| `geodesic_distance` | `dromic geod (1T C)` | `493.9 ns/pair` | `2.02 M/s` | `0.98x` *(~67% less output memory)* |
+| `geodesic_distance(threads=8)` | `dromic geod (8T C)` | **`67.9 ns/pair`** | `14.72 M/s` | **`7.12x`** *(32T: `42.3 ns`, `11.43x`)* |
+| `rhumb_distance` | `dromic NumPy (1T)` | `63.6 ns/pair` | `15.73 M/s` | **`7.61x`** |
+| `rhumb_distance` | `dromic numba (1T)` | `59.7 ns/pair` | `16.75 M/s` | **`8.10x`** |
+| `rhumb_distance` | `dromic numba (prange, 32c)` | **`4.8 ns/pair`** | **`209.91 M/s`** | **`101.54x`** |
 
-#### Single-Calc Scalar & Stateful Routing Primitives (`N = 1`, Windows AMD64)
+#### Single-Calc Scalar, Stateful Primitives & Vectorized Cross-Track (Windows AMD64)
 
 | Call | Median Latency | Rate | Notes |
 | :--- | ---: | ---: | :--- |
-| `rhumb_inverse_scalar` (`numpy` / `numba`) | `1,914 ns` / **`298 ns`** | `523k/s` / **`3.35M/s`** | Zero array/broadcast overhead; native `float` |
-| `rhumb_direct_scalar` (`numpy` / `numba`) | `2,239 ns` / **`326 ns`** | `447k/s` / **`3.06M/s`** | Zero array/broadcast overhead; native `float` |
-| `rhumb_distance_scalar` (`numpy` / `numba`) | `1,804 ns` / **`258 ns`** | `554k/s` / **`3.88M/s`** | Skips azimuth; skips isometric series on meridians |
-| `geodesic_inverse_scalar` / `geodesic_direct_scalar` / `geodesic_distance_scalar` | `901 ns` / `538 ns` / `828 ns` | `1.11M/s` / `1.86M/s` / `1.21M/s` | Public `pyproj.Geod.inv`/`fwd`; native `float` |
-| `geodesic_cross_track_scalar` | **`11.1 µs`** | `90.4k/s` | Public `pyproj.Geod` safeguarded Newton/secant |
-| `RhumbPoint.inverse_to` (`numpy` / `numba`) | `1,219 ns` / **`613 ns`** | `820k/s` / **`1.63M/s`** | Precomputed waypoint trig for A* / Dijkstra |
-| `RhumbPoint.distance_to` oblique (`numpy` / `numba`) | `1,103 ns` / **`612 ns`** | `907k/s` / **`1.63M/s`** | Skips `atan2d`/`wrap360` |
-| `RhumbPoint.distance_to` meridional (`numpy` / `numba`) | **`611 ns`** / **`587 ns`** | `1.64M/s` / **`1.70M/s`** | Skips conformal/isometric series entirely |
-| `RhumbLine.position_scalar(s)` (`numpy` / `numba`) | `1,497 ns` / **`649 ns`** | `668k/s` / **`1.54M/s`** | Precomputed start point & course trig |
-| `GeodesicLine.position_scalar(s)` | **`495 ns`** | `2.02M/s` | Public `pyproj.Geod.fwd` wrapper |
-| `GeodesicLine.sample_uniform(100, 10 km)` | **`9.7 µs`** (`97 ns/pt`) | `10.3M pts/s` | Public `pyproj.Geod.fwd_intermediate` C loop |
-| `geodesic_intermediate(n_points=100)` | **`11.2 µs`** (`112 ns/pt`) | `8.95M pts/s` | Public `pyproj.Geod.inv_intermediate` + exact endpoints |
+| `rhumb_inverse_scalar` (`math` / `numba`) | `1,674 ns` / **`274 ns`** | `597k/s` / **`3.64M/s`** | Zero array/broadcast overhead; native `float` |
+| `rhumb_direct_scalar` (`math` / `numba`) | `1,964 ns` / **`295 ns`** | `509k/s` / **`3.39M/s`** | Zero array/broadcast overhead; chord pole-bound |
+| `rhumb_distance_scalar` (`math` / `numba`) | `1,551 ns` / **`242 ns`** | `645k/s` / **`4.13M/s`** | Skips azimuth; skips isometric series on meridians |
+| `geodesic_inverse_scalar` / `geodesic_direct_scalar` / `geodesic_distance_scalar` | `842 ns` / `520 ns` / `801 ns` | `1.19M/s` / `1.92M/s` / `1.25M/s` | Public `pyproj.Geod.inv`/`fwd`; native `float` |
+| `geodesic_cross_track_scalar` | **`10.5 µs`** | `95.3k/s` | Public `pyproj.Geod` safeguarded Newton/secant |
+| `geodesic_cross_track` (`N = 1,000` hoisted batch) | **`10.0 µs/pt`** | `100k pts/s` | Vectorized batch Newton/secant (`N >= 8`) + exact scalar fallback |
+| `RhumbPoint.inverse_to` (`math` / `numba`) | `1,186 ns` / **`414 ns`** | `843k/s` / **`2.42M/s`** | Packed `_nb_state` Numba kernel (`-33%` vs v0.1.0) |
+| `RhumbPoint.distance_to` oblique (`math` / `numba`) | `1,034 ns` / **`378 ns`** | `967k/s` / **`2.64M/s`** | Skips `atan2d`/`wrap360`; packed Numba state (`-38%`) |
+| `RhumbPoint.distance_to` meridional (`math` / `numba`) | **`588 ns`** / **`358 ns`** | `1.70M/s` / **`2.80M/s`** | Skips conformal/isometric series entirely (`-39%` Numba) |
+| `RhumbLine.position_scalar(s)` (`math` / `numba`) | `1,435 ns` / **`382 ns`** | `697k/s` / **`2.62M/s`** | Packed `_nb_state` Numba kernel (`-41%` vs v0.1.0) |
+| `GeodesicLine.position_scalar(s)` | **`478 ns`** | `2.09M/s` | Public `pyproj.Geod.fwd` wrapper |
+| `GeodesicLine.sample_uniform(100, 10 km)` | **`9.2 µs`** (`92 ns/pt`) | `10.9M pts/s` | Public `pyproj.Geod.fwd_intermediate` C loop |
+| `geodesic_intermediate(n_points=100)` | **`10.5 µs`** (`105 ns/pt`) | `9.52M pts/s` | Public `pyproj.Geod.inv_intermediate` + exact endpoints |
 
 ### Linux `x86_64` CI (`ubuntu-24.04`, 2 CPUs, Python 3.12.16, NumPy 2.5.5, pyproj 3.8.0, Numba `fastmath=False`)
 
-#### Inverse (`ns/pair`, ratios vs raw `pyproj.Geod.inv` at same `N`)
+*(Baseline CI run on `v0.1.0` with `parallel_threshold = 2,048`, so `N = 1,000` ran serially; in `v0.2.0` default `parallel_threshold = 512` activates `prange` at `N = 1,000`.)*
 
-| Batch `N` | Raw `pyproj.Geod.inv` (C, 1T) | `dromic.geodesic_inverse` (1T) | `rhumb_inverse` (`numpy`/math, 1T) | `rhumb_inverse` (`numba` serial, 1T) | `rhumb_inverse` (`numba` `prange`, 2c) |
+#### Inverse (`ns/pair`, ratios vs Baseline `pyproj.Geod.inv` at same `N`)
+
+| Batch `N` | Baseline: `pyproj.Geod.inv` (C, 1T) | `dromic.geodesic_inverse` (1T) | `dromic rhumb_inverse` (`numpy`/math, 1T) | `dromic rhumb_inverse` (`numba` 1T) | `dromic rhumb_inverse` (`numba` `prange`, 2c) |
 | ---: | ---: | ---: | ---: | ---: | ---: |
 | `1` (scalar) | `1,338.3 ns` (`0.75 M/s`) | `1,625.0 ns` (`0.62 M/s`) | `2,903.3 ns` (`0.46x`) | **`496.7 ns` (`2.69x`)** | `496.7 ns` *(serial)* |
-| `1,000` | `867.5 ns` (`1.15 M/s`) | `916.3 ns` (`1.09 M/s`) | `283.8 ns` (`3.06x`) | **`145.4 ns` (`5.97x`)** | `144.5 ns` *(serial)* |
+| `1,000` | `867.5 ns` (`1.15 M/s`) | `916.3 ns` (`1.09 M/s`) | `283.8 ns` (`3.06x`) | **`145.4 ns` (`5.97x`)** | `144.5 ns` *(v0.1.0 serial)* |
 | `100,000` | `985.5 ns` (`1.01 M/s`) | `993.9 ns` (`1.01 M/s`) | `141.9 ns` (`6.95x`, `7.05 M/s`) | `177.9 ns` (`5.54x`, `5.62 M/s`) | **`105.8 ns` (`9.31x`, `9.45 M/s`)** |
 | `10,000,000` | `966.2 ns` (`1.04 M/s`) | `981.5 ns` (`+1.6%`) | **`130.8 ns` (`7.38x`, `7.64 M/s`)** | `170.1 ns` (`5.68x`, `5.88 M/s`) | **`107.5 ns` (`8.99x`, `9.31 M/s`)** |
 
-#### Direct (`ns/pair`, ratios vs raw `pyproj.Geod.fwd` at same `N`)
+#### Direct (`ns/pair`, ratios vs Baseline `pyproj.Geod.fwd` at same `N`)
 
-| Batch `N` | Raw `pyproj.Geod.fwd` (C, 1T) | `dromic.geodesic_direct` (1T) | `rhumb_direct` (`numpy`/math, 1T) | `rhumb_direct` (`numba` serial, 1T) | `rhumb_direct` (`numba` `prange`, 2c) |
+| Batch `N` | Baseline: `pyproj.Geod.fwd` (C, 1T) | `dromic.geodesic_direct` (1T) | `dromic rhumb_direct` (`numpy`/math, 1T) | `dromic rhumb_direct` (`numba` 1T) | `dromic rhumb_direct` (`numba` `prange`, 2c) |
 | ---: | ---: | ---: | ---: | ---: | ---: |
 | `1` (scalar) | `626.2 ns` (`1.60 M/s`) | `887.5 ns` (`1.13 M/s`) | `3,923.0 ns` (`0.16x`) | **`555.4 ns` (`1.13x`)** | `553.3 ns` *(serial)* |
-| `1,000` | `304.2 ns` (`3.29 M/s`) | `324.2 ns` (`3.08 M/s`) | `347.3 ns` (`0.88x`) | **`184.7 ns` (`1.65x`)** | `185.0 ns` *(serial)* |
+| `1,000` | `304.2 ns` (`3.29 M/s`) | `324.2 ns` (`3.08 M/s`) | `347.3 ns` (`0.88x`) | **`184.7 ns` (`1.65x`)** | `185.0 ns` *(v0.1.0 serial)* |
 | `100,000` | `369.5 ns` (`2.71 M/s`) | `373.6 ns` (`2.68 M/s`) | `190.0 ns` (`1.95x`, `5.26 M/s`) | `195.8 ns` (`1.89x`, `5.11 M/s`) | **`140.0 ns` (`2.64x`, `7.14 M/s`)** |
 | `10,000,000` | `355.3 ns` (`2.81 M/s`) | `363.7 ns` (`+2.4%`) | **`177.5 ns` (`2.00x`, `5.63 M/s`)** | `189.6 ns` (`1.87x`, `5.27 M/s`) | **`141.0 ns` (`2.52x`, `7.09 M/s`)** |
 
 #### Distance-Only & Multi-Threaded Highlights (`N = 1,000,000`, Linux `x86_64` 2-vCPU CI)
 
-| Operation | Backend | Latency | Rate | Speedup vs raw `pyproj.Geod` C (1T) |
+| Operation | Engine | Latency | Rate | Speedup vs Baseline `pyproj.Geod` C (1T) |
 | :--- | :--- | ---: | ---: | ---: |
-| `geodesic_inverse(threads=8)` | dromic (2-vCPU C) | **`654.7 ns/pair`** | `1.53 M/s` | **`1.48x`** |
-| `geodesic_direct(threads=8)` | dromic (2-vCPU C) | **`242.5 ns/pair`** | `4.12 M/s` | **`1.47x`** |
-| `geodesic_distance(threads=8)` | dromic (2-vCPU C) | **`641.7 ns/pair`** | `1.56 M/s` | **`1.51x`** |
-| `rhumb_distance` | `numpy` (`1T`) | **`110.1 ns/pair`** | `9.08 M/s` | **`8.82x`** |
-| `rhumb_distance` | `numba` serial (`1T`) | `125.9 ns/pair` | `7.94 M/s` | `7.71x` |
-| `rhumb_distance` | `numba` `prange` (`2c`) | **`87.7 ns/pair`** | **`11.41 M/s`** | **`11.07x`** |
+| `geodesic_inverse(threads=8)` | `dromic geod (2-vCPU C)` | **`654.7 ns/pair`** | `1.53 M/s` | **`1.48x`** |
+| `geodesic_direct(threads=8)` | `dromic geod (2-vCPU C)` | **`242.5 ns/pair`** | `4.12 M/s` | **`1.47x`** |
+| `geodesic_distance(threads=8)` | `dromic geod (2-vCPU C)` | **`641.7 ns/pair`** | `1.56 M/s` | **`1.51x`** |
+| `rhumb_distance` | `dromic NumPy (1T)` | **`110.1 ns/pair`** | `9.08 M/s` | **`8.82x`** |
+| `rhumb_distance` | `dromic numba (1T)` | `125.9 ns/pair` | `7.94 M/s` | `7.71x` |
+| `rhumb_distance` | `dromic numba (prange, 2c)` | **`87.7 ns/pair`** | **`11.41 M/s`** | **`11.07x`** |
 
-*(Native Linux `aarch64` benchmarks on `ubuntu-24.04-arm` run automatically in `.github/workflows/ci.yml` on public repositories.)*
+### Linux `aarch64` CI (`ubuntu-24.04-arm`, 4 CPUs, Python 3.12.16, NumPy 2.5.5, pyproj 3.8.0, Numba `fastmath=False`)
+
+*(Native ARM64 GitHub Actions runner baseline on `v0.1.0` with `parallel_threshold = 2,048`; in `v0.2.0` default `parallel_threshold = 512` activates `prange` at `N = 1,000`.)*
+
+#### Inverse (`ns/pair`, ratios vs Baseline `pyproj.Geod.inv` at same `N`)
+
+| Batch `N` | Baseline: `pyproj.Geod.inv` (C, 1T) | `dromic.geodesic_inverse` (1T) | `dromic rhumb_inverse` (`numpy`/math, 1T) | `dromic rhumb_inverse` (`numba` 1T) | `dromic rhumb_inverse` (`numba` `prange`, 4c) |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| `1` (scalar) | `1,326.0 ns` (`0.75 M/s`) | `1,581.6 ns` (`0.63 M/s`) | `2,698.0 ns` (`0.49x`) | **`540.4 ns` (`2.45x`)** | `540.6 ns` *(serial)* |
+| `1,000` | `907.7 ns` (`1.10 M/s`) | `942.7 ns` (`1.06 M/s`) | `340.4 ns` (`2.67x`) | **`171.7 ns` (`5.29x`)** | `171.6 ns` *(v0.1.0 serial)* |
+| `100,000` | `912.5 ns` (`1.10 M/s`) | `918.3 ns` (`1.09 M/s`) | `191.1 ns` (`4.77x`, `5.23 M/s`) | `173.3 ns` (`5.27x`, `5.77 M/s`) | **`42.3 ns` (`21.56x`, `23.62 M/s`)** |
+| `10,000,000` | `903.9 ns` (`1.11 M/s`) | `914.4 ns` (`+1.2%`) | `184.3 ns` (`4.90x`, `5.43 M/s`) | `169.4 ns` (`5.34x`, `5.90 M/s`) | **`42.6 ns` (`21.23x`, `23.49 M/s`)** |
+
+#### Direct (`ns/pair`, ratios vs Baseline `pyproj.Geod.fwd` at same `N`)
+
+| Batch `N` | Baseline: `pyproj.Geod.fwd` (C, 1T) | `dromic.geodesic_direct` (1T) | `dromic rhumb_direct` (`numpy`/math, 1T) | `dromic rhumb_direct` (`numba` 1T) | `dromic rhumb_direct` (`numba` `prange`, 4c) |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| `1` (scalar) | `627.5 ns` (`1.59 M/s`) | `869.0 ns` (`1.15 M/s`) | `3,331.4 ns` (`0.19x`) | **`599.6 ns` (`1.05x`)** | `599.9 ns` *(serial)* |
+| `1,000` | `354.0 ns` (`2.82 M/s`) | `377.6 ns` (`2.65 M/s`) | `416.5 ns` (`0.85x`) | **`222.7 ns` (`1.59x`)** | `222.4 ns` *(v0.1.0 serial)* |
+| `100,000` | `358.0 ns` (`2.79 M/s`) | `363.9 ns` (`2.75 M/s`) | `235.8 ns` (`1.52x`, `4.24 M/s`) | `222.2 ns` (`1.61x`, `4.50 M/s`) | **`54.6 ns` (`6.56x`, `18.32 M/s`)** |
+| `10,000,000` | `351.3 ns` (`2.85 M/s`) | `360.1 ns` (`+2.5%`) | `227.8 ns` (`1.54x`, `4.39 M/s`) | `218.2 ns` (`1.61x`, `4.58 M/s`) | **`54.8 ns` (`6.41x`, `18.25 M/s`)** |
+
+#### Distance-Only & Multi-Threaded Highlights (`N = 1,000,000`, Linux `aarch64` 4-vCPU CI)
+
+| Operation | Engine | Latency | Rate | Speedup vs Baseline `pyproj.Geod` C (1T) |
+| :--- | :--- | ---: | ---: | ---: |
+| `geodesic_inverse(threads=8)` | `dromic geod (4-vCPU C)` | **`241.6 ns/pair`** | `4.14 M/s` | **`3.75x`** |
+| `geodesic_direct(threads=8)` | `dromic geod (4-vCPU C)` | **`101.8 ns/pair`** | `9.82 M/s` | **`3.46x`** |
+| `geodesic_distance` | `dromic geod (1T C)` | `903.8 ns/pair` | `1.11 M/s` | `1.00x` *(~67% less output memory)* |
+| `geodesic_distance(threads=8)` | `dromic geod (4-vCPU C)` | **`244.6 ns/pair`** | `4.09 M/s` | **`3.70x`** |
+| `rhumb_distance` | `dromic NumPy (1T)` | `158.1 ns/pair` | `6.33 M/s` | `5.72x` |
+| `rhumb_distance` | `dromic numba (1T)` | `135.4 ns/pair` | `7.39 M/s` | `6.68x` |
+| `rhumb_distance` | `dromic numba (prange, 4c)` | **`34.0 ns/pair`** | **`29.39 M/s`** | **`26.59x`** |

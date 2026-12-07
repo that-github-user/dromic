@@ -934,3 +934,71 @@ def test_consolidated_scalar_math_helpers_parity() -> None:
     a_ref = atan2d(ys, xs)
     for y, x, ar in zip(ys, xs, a_ref, strict=True):
         assert _atan2d_scalar(float(y), float(x)) == float(ar)
+
+
+def test_tiny_1d_memoryview_vs_strided_broadcast_float32_parity() -> None:
+    """Tiny-1D memoryview loops match strided, broadcast, and float32 across N=1..100."""
+    from dromic import rhumb_azimuth, rhumb_distance
+
+    rng = np.random.default_rng(20261222)
+    la1_base = rng.uniform(-85.0, 85.0, 200)
+    lo1_base = rng.uniform(-180.0, 180.0, 200)
+    la2_base = rng.uniform(-85.0, 85.0, 200)
+    lo2_base = rng.uniform(-180.0, 180.0, 200)
+    az_base = rng.uniform(0.0, 360.0, 200)
+    s_base = rng.uniform(100.0, 500_000.0, 200)
+
+    set_rhumb_backend("numpy")
+    for n in (1, 2, 10, 40, 41, 48, 100):
+        # Strided slices (force .tolist() fallback if passed directly to tiny_1d)
+        la1_s = la1_base[: 2 * n : 2]
+        lo1_s = lo1_base[: 2 * n : 2]
+        la2_s = la2_base[: 2 * n : 2]
+        lo2_s = lo2_base[: 2 * n : 2]
+        az_s = az_base[: 2 * n : 2]
+        s_s = s_base[: 2 * n : 2]
+
+        la1_c = np.ascontiguousarray(la1_s)
+        lo1_c = np.ascontiguousarray(lo1_s)
+        la2_c = np.ascontiguousarray(la2_s)
+        lo2_c = np.ascontiguousarray(lo2_s)
+        az_c = np.ascontiguousarray(az_s)
+        s_c = np.ascontiguousarray(s_s)
+
+        inv_c = rhumb_inverse(la1_c, lo1_c, la2_c, lo2_c)
+        inv_s = rhumb_inverse(la1_s, lo1_s, la2_s, lo2_s)
+        _assert_inv_phys_close(inv_c[0], inv_c[1], inv_s[0], inv_s[1])
+
+        dir_c = rhumb_direct(la1_c, lo1_c, az_c, s_c)
+        dir_s = rhumb_direct(la1_s, lo1_s, az_s, s_s)
+        _assert_dir_phys_close(dir_c[0], dir_c[1], dir_s[0], dir_s[1])
+
+        dist_c = rhumb_distance(la1_c, lo1_c, la2_c, lo2_c)
+        azi_c = rhumb_azimuth(la1_c, lo1_c, la2_c, lo2_c)
+        _assert_inv_phys_close(azi_c, dist_c, inv_c[0], inv_c[1])
+
+        # Direct tiny-1D calls on both C-contiguous and strided + float32
+        if n <= 40:
+            np.testing.assert_array_equal(
+                rhumb_inverse_tiny_1d(la1_c, lo1_c, la2_c, lo2_c)[1],
+                rhumb_inverse_tiny_1d(la1_s, lo1_s, la2_s, lo2_s)[1],
+            )
+            np.testing.assert_array_equal(
+                rhumb_direct_tiny_1d(la1_c, lo1_c, az_c, s_c)[0],
+                rhumb_direct_tiny_1d(la1_s, lo1_s, az_s, s_s)[0],
+            )
+            np.testing.assert_array_equal(
+                rhumb_distance_tiny_1d(la1_c, lo1_c, la2_c, lo2_c),
+                rhumb_distance_tiny_1d(la1_s, lo1_s, la2_s, lo2_s),
+            )
+            np.testing.assert_array_equal(
+                rhumb_azimuth_tiny_1d(la1_c, lo1_c, la2_c, lo2_c),
+                rhumb_azimuth_tiny_1d(la1_s, lo1_s, la2_s, lo2_s),
+            )
+
+        # float32 C-contiguous
+        la1_32, lo1_32 = la1_c.astype(np.float32), lo1_c.astype(np.float32)
+        la2_32, lo2_32 = la2_c.astype(np.float32), lo2_c.astype(np.float32)
+        inv_32 = rhumb_inverse(la1_32, lo1_32, la2_32, lo2_32)
+        ref_32 = rhumb_inverse_numpy(la1_32, lo1_32, la2_32, lo2_32)
+        _assert_inv_phys_close(inv_32[0], inv_32[1], ref_32[0], ref_32[1])

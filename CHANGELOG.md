@@ -5,6 +5,20 @@ All notable changes to `dromic` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-07
+
+### Added
+- **Packed-state Numba kernels for stateful primitives (`RhumbLine` & `RhumbPoint`):** Lazy read-only 1-D `float64` state buffers (`_nb_state`, excluded from `__reduce__`) paired with 2-argument `@numba.njit(fastmath=False, cache=True)` kernels (`rhumb_line_pos_packed_numba`, `rhumb_line_pos_array_packed_numba`, `rhumb_point_inverse_packed_numba`, `rhumb_point_distance_packed_numba`), cutting Numba dispatch overhead by `33%–41%` while preserving all legacy 19/20-argument exports.
+- **4-argument 1-D allocating serial Numba loops:** Eliminates pre-allocation & wrapper overhead on small C-contiguous 1-D `float64`/`float32` batches (`N = 10` to `511`), cutting `N = 10` Numba latency by `30%–33%` and `N = 100` by `15%–25%`.
+- **Vectorized batch `geodesic_cross_track` (`N >= 8`):** Evaluates spherical-Newton and secant iterations over batch `pyproj.Geod.fwd`/`inv` calls for both hoisted single-leg and general multi-leg arrays, with exact scalar fallback on polar (`|lat| > 88°`), far (`s13 >= 4,500 km`), or unconverged lanes.
+- **Native Linux `aarch64` CI benchmarks & explicit `dromic` chart branding:** Added 4-vCPU ARM64 (`ubuntu-24.04-arm`) scaling tables to `docs/accuracy.md`, prefixed every `dromic` engine curve/bar with `dromic` and every external reference with `Baseline:` across both SVG charts and `benchmarks/bench_dromic.py`, and added an **"Engines shown in the charts"** guide to `README.md`.
+
+### Changed
+- **Lowered default Numba `parallel_threshold` from `2,048` to `512`:** Activates multi-core `numba.prange` earlier (cutting `N = 1,000` AMD64 latency by `59%` inverse / `73%` direct), guarded dynamically by `numba.get_num_threads() > 1` so single-threaded Numba runtimes stay strictly on the serial fast path.
+- **Faster pure-Python `math` scalar & tiny-1D rhumb kernels (`_rhumb_scalar.py`):** Default-bound `LOAD_FAST` math helpers/constants, 3-way sign-preserving latitude trig, chord pole-bound `atan2` skip in `rhumb_direct_scalar_math`, and zero-copy `memoryview` tiny-1D batch loops (`-9%` to `-17%` at `N = 1..10`).
+- **Faster pure-NumPy rhumb batches (`_rhumb_numpy.py`):** Replaced generator-based workspace context manager with zero-allocation `_WorkspaceLease`, bound `np.minimum.reduce` / `np.maximum.reduce` directly, added strict `(-180, 180)` longitude-difference fast paths, and added chord pole-bound & `zero_mu` fast paths in direct rhumb (`-14%` to `-20%` across `N = 100..10M` direct).
+- **Faster geodesic scalar & 1T batch paths (`_geodesic.py`):** Inlined scalar `float` fast paths in `geodesic_distance`/`geodesic_azimuth`, tuned tiny-1D `memoryview` thresholds (`12` inverse / `10` direct), and enabled zero-input-copy `1T` `pyproj.Geod(..., inplace=False)` execution with canonical `NaN` masking on invalid `fwd` lanes (`-10%` to `-15%` at `N = 100..1,000`).
+
 ## [0.1.0] - 2026-12-06
 
 ### Added

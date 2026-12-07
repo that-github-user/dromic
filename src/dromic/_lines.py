@@ -74,7 +74,7 @@ _LINES_NB_LINE_ARRAY: Any = None
 _LINES_NB_PT_INV: Any = None
 _LINES_NB_PT_DIST: Any = None
 _LINES_NB_PARALLEL: bool = True
-_LINES_NB_PARALLEL_THRESHOLD: int = 2_048
+_LINES_NB_PARALLEL_THRESHOLD: int = 512
 
 
 def _set_lines_numba_kernels(
@@ -84,7 +84,7 @@ def _set_lines_numba_kernels(
     pt_dist: Any,
     *,
     parallel: bool = True,
-    parallel_threshold: int = 2_048,
+    parallel_threshold: int = 512,
 ) -> None:
     """Register or clear optional Numba kernels for `RhumbLine` and `RhumbPoint`."""
     global _LINES_NB_LINE_SCALAR, _LINES_NB_LINE_ARRAY
@@ -347,6 +347,7 @@ class RhumbLine:
         "_lat1_canon",
         "_lon1",
         "_lon1_wrapped",
+        "_nb_state",
         "_r_par",
         "_s_azi",
         "_tan_azi",
@@ -363,6 +364,7 @@ class RhumbLine:
         self._lat1 = la1
         self._lon1 = lo1
         self._azi = az
+        self._nb_state: FloatArray | None = None
 
         if not (-90.0 <= la1 <= 90.0 and _isfinite(lo1) and _isfinite(az)):
             self._valid = False
@@ -443,6 +445,36 @@ class RhumbLine:
 
     def __reduce__(self) -> tuple[type[RhumbLine], tuple[float, float, float]]:
         return (RhumbLine, (self._lat1, self._lon1, self._azi))
+
+    def _get_nb_state(self) -> FloatArray:
+        """Lazily build the packed read-only 17-float Numba state vector."""
+        st = self._nb_state
+        if st is None:
+            st = np.array(
+                (
+                    self._lat1,
+                    self._lat1_canon,
+                    self._lon1_wrapped,
+                    self._s_azi,
+                    self._c_azi,
+                    self._tan_azi,
+                    self._y_mu1,
+                    self._x_mu1,
+                    self._inv_x_chi1,
+                    self._cos2mu1,
+                    self._xymu1,
+                    self._dist_n,
+                    self._dist_s,
+                    self._r_par,
+                    1.0 if self._at_pole_start else 0.0,
+                    1.0 if self._is_meridional else 0.0,
+                    1.0 if self._is_zonal else 0.0,
+                ),
+                dtype=np.float64,
+            )
+            st.flags.writeable = False
+            self._nb_state = st
+        return st
 
     @classmethod
     def from_inverse(
@@ -677,27 +709,10 @@ class RhumbLine:
         getter = _LINES_CTX_GETTER
         nb_sc = _LINES_NB_LINE_SCALAR if getter is None else getter()[0]
         if nb_sc is not None:
-            res_sc: tuple[float, float] = nb_sc(
-                s12,
-                self._valid,
-                self._lat1,
-                self._lat1_canon,
-                self._lon1_wrapped,
-                self._s_azi,
-                self._c_azi,
-                self._tan_azi,
-                self._y_mu1,
-                self._x_mu1,
-                self._inv_x_chi1,
-                self._cos2mu1,
-                self._xymu1,
-                self._dist_n,
-                self._dist_s,
-                self._r_par,
-                self._at_pole_start,
-                self._is_meridional,
-                self._is_zonal,
-            )
+            st = self._nb_state
+            if st is None:
+                st = self._get_nb_state()
+            res_sc: tuple[float, float] = nb_sc(s12, st)
             return res_sc
         if not _isfinite(s12):
             return _NAN, _NAN
@@ -974,28 +989,11 @@ class RhumbLine:
             return nans, nans.copy()
 
         if nb_arr is not None:
+            st = self._nb_state
+            if st is None:
+                st = self._get_nb_state()
             res_arr: tuple[FloatArray, FloatArray] = nb_arr(
-                arr,
-                self._valid,
-                self._lat1,
-                self._lat1_canon,
-                self._lon1_wrapped,
-                self._s_azi,
-                self._c_azi,
-                self._tan_azi,
-                self._y_mu1,
-                self._x_mu1,
-                self._inv_x_chi1,
-                self._cos2mu1,
-                self._xymu1,
-                self._dist_n,
-                self._dist_s,
-                self._r_par,
-                self._at_pole_start,
-                self._is_meridional,
-                self._is_zonal,
-                parallel=nb_par,
-                parallel_threshold=nb_thr,
+                arr, st, parallel=nb_par, parallel_threshold=nb_thr
             )
             return res_arr
 
@@ -1259,6 +1257,7 @@ class RhumbPoint:
         "_lat",
         "_lon",
         "_lon_in_180",
+        "_nb_state",
         "_r_par",
         "_rem_lon",
         "_valid",
@@ -1272,6 +1271,7 @@ class RhumbPoint:
         lo = (lon if type(lon) is float else float(lon)) + 0.0
         self._lat = la
         self._lon = lo
+        self._nb_state: FloatArray | None = None
 
         if not (-90.0 <= la <= 90.0 and (lo - lo) == 0.0):
             self._valid = False
@@ -1341,6 +1341,30 @@ class RhumbPoint:
     def __reduce__(self) -> tuple[type[RhumbPoint], tuple[float, float]]:
         return (RhumbPoint, (self._lat, self._lon))
 
+    def _get_nb_state(self) -> FloatArray:
+        """Lazily build the packed read-only 11-float Numba state vector."""
+        st = self._nb_state
+        if st is None:
+            st = np.array(
+                (
+                    self._lat,
+                    self._lon,
+                    1.0 if self._lon_in_180 else 0.0,
+                    self._rem_lon,
+                    1.0 if self._at_pole else 0.0,
+                    self._y_phi,
+                    self._x_phi,
+                    self._inv_x_chi,
+                    self._cos2phi,
+                    self._xy_phi,
+                    self._r_par,
+                ),
+                dtype=np.float64,
+            )
+            st.flags.writeable = False
+            self._nb_state = st
+        return st
+
     def inverse_to(self, other: RhumbPoint) -> tuple[float, float]:
         """Solve `(azi, s12)` as native Python floats to another `RhumbPoint`."""
         if not (self._valid and other._valid):
@@ -1349,28 +1373,13 @@ class RhumbPoint:
         getter = _LINES_CTX_GETTER
         nb_inv = _LINES_NB_PT_INV if getter is None else getter()[2]
         if nb_inv is not None:
-            res_inv: tuple[float, float] = nb_inv(
-                self._lat,
-                self._lon,
-                self._lon_in_180,
-                self._rem_lon,
-                self._at_pole,
-                self._y_phi,
-                self._x_phi,
-                self._inv_x_chi,
-                self._cos2phi,
-                self._xy_phi,
-                self._r_par,
-                other._lat,
-                other._lon,
-                other._lon_in_180,
-                other._rem_lon,
-                other._at_pole,
-                other._y_phi,
-                other._x_phi,
-                other._inv_x_chi,
-                other._cos2phi,
-            )
+            s1 = self._nb_state
+            if s1 is None:
+                s1 = self._get_nb_state()
+            s2 = other._nb_state
+            if s2 is None:
+                s2 = other._get_nb_state()
+            res_inv: tuple[float, float] = nb_inv(s1, s2)
             return res_inv
 
         lo1 = self._lon
@@ -1482,28 +1491,13 @@ class RhumbPoint:
         getter = _LINES_CTX_GETTER
         nb_dist = _LINES_NB_PT_DIST if getter is None else getter()[3]
         if nb_dist is not None:
-            res_dist: float = nb_dist(
-                self._lat,
-                self._lon,
-                self._lon_in_180,
-                self._rem_lon,
-                self._at_pole,
-                self._y_phi,
-                self._x_phi,
-                self._inv_x_chi,
-                self._cos2phi,
-                self._xy_phi,
-                self._r_par,
-                other._lat,
-                other._lon,
-                other._lon_in_180,
-                other._rem_lon,
-                other._at_pole,
-                other._y_phi,
-                other._x_phi,
-                other._inv_x_chi,
-                other._cos2phi,
-            )
+            s1 = self._nb_state
+            if s1 is None:
+                s1 = self._get_nb_state()
+            s2 = other._nb_state
+            if s2 is None:
+                s2 = other._get_nb_state()
+            res_dist: float = nb_dist(s1, s2)
             return res_dist
 
         la1 = self._lat
