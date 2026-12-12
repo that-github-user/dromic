@@ -54,8 +54,8 @@ _PI: float = math.pi
 _POLE_EPS: float = 4.0 * float(np.finfo(np.float64).eps)
 # L2-cache tile size: 16,384 float64 elements = 128 KB per working array (~3.5 MB TLS pool)
 _CHUNK_SIZE: int = 16_384
-# Adaptive threaded chunk size: 65,536 float64 elements amortizes Python/GIL ufunc dispatch
-_THREADED_CHUNK_SIZE: int = 65_536
+# Minimum elements per worker thread (4 tiles = 65,536) to amortize Python/GIL thread dispatch
+_MIN_THREAD_WORK_ITEMS: int = 65_536
 _DEFAULT_RHUMB_THREAD_THRESHOLD: int = 131_072
 _FLOAT64_DTYPE: np.dtype[np.float64] = np.dtype(np.float64)
 _POOL_TLS = threading.local()
@@ -63,7 +63,6 @@ _MAX_POOL_FLOATS: int = 26
 _MAX_POOL_BOOLS: int = 7
 _POOL_WIDTH: int = _CHUNK_SIZE
 _POOL_STRIDE: int = _POOL_WIDTH + 8
-_POOL_STRIDE_64K: int = _THREADED_CHUNK_SIZE + 8
 _RHUMB_THREADS_LOCK = threading.Lock()
 _RHUMB_THREADS_CONFIG: tuple[int, int] = (1, _DEFAULT_RHUMB_THREAD_THRESHOLD)
 _um_min: Callable[..., Any] = np.minimum.reduce
@@ -111,10 +110,23 @@ def _effective_rhumb_workers(threads: int | None, n: int) -> int:
     if eff <= 1 or n < threshold or n < 2:
         return 1
     min_per = (
-        _THREADED_CHUNK_SIZE if threshold >= _THREADED_CHUNK_SIZE else max(1, threshold // eff)
+        _MIN_THREAD_WORK_ITEMS if threshold >= _MIN_THREAD_WORK_ITEMS else max(1, threshold // eff)
     )
     actual = min(eff, 8, n // max(1, min_per))
     return actual if actual > 1 else 1
+
+
+def _tile_aligned_ranges(total: int, workers: int, step: int) -> list[tuple[int, int]]:
+    """Partition `[0, total)` across workers strictly on multiples of `step` for 0-ULP parity."""
+    n_tiles = (total + step - 1) // step
+    w = min(workers, n_tiles)
+    ranges: list[tuple[int, int]] = []
+    for i in range(w):
+        t0 = (i * n_tiles) // w
+        t1 = ((i + 1) * n_tiles) // w
+        if t0 < t1:
+            ranges.append((t0 * step, min(total, t1 * step)))
+    return ranges
 
 
 _C_CHI_PHI: tuple[float, float, float, float, float, float] = (
@@ -151,67 +163,69 @@ _C_CHI_MU: tuple[float, float, float, float, float, float] = (
 )
 
 
+def _alloc_aligned_f64_2d(rows: int, cols: int) -> FloatArray:
+    """Allocate a 64-byte cache-line-aligned 2-D float64 array for cross-thread SIMD parity."""
+    nbytes = rows * cols * 8
+    raw: NDArray[np.uint8] = np.empty(nbytes + 64, dtype=np.uint8)
+    off = (-int(raw.ctypes.data)) & 63
+    arr: FloatArray = raw[off : off + nbytes].view(np.float64).reshape((rows, cols))
+    return arr
+
+
+def _alloc_aligned_bool_2d(rows: int, cols: int) -> _BoolArray:
+    """Allocate a 64-byte cache-line-aligned 2-D bool array."""
+    nbytes = rows * cols
+    raw: NDArray[np.uint8] = np.empty(nbytes + 64, dtype=np.uint8)
+    off = (-int(raw.ctypes.data)) & 63
+    arr: _BoolArray = raw[off : off + nbytes].view(np.bool_).reshape((rows, cols))
+    return arr
+
+
 def _alloc_workspace(n_float: int, n_bool: int, width: int) -> tuple[FloatArray, _BoolArray]:
-    """Allocate a single cache-line-padded 2-D float64 scratch pool and a 2-D bool pool."""
+    """Allocate a 64-byte-aligned cache-line-padded 2-D float64 scratch pool and a bool pool."""
     stride = width + 8 if width >= 512 else width
-    fpool: FloatArray = np.empty((n_float, stride), dtype=np.float64)
-    bpool: _BoolArray = np.empty((n_bool, width), dtype=np.bool_)
+    fpool = _alloc_aligned_f64_2d(n_float, stride)
+    bpool = _alloc_aligned_bool_2d(n_bool, width)
     return fpool, bpool
 
 
 class _WorkspaceLease:
-    """Zero-generator TLS scratch pool lease (16K serial & 64K threaded) with re-entrancy."""
+    """Zero-generator 64-byte-aligned TLS 16K scratch pool lease with re-entrancy fallback."""
 
-    __slots__ = ("_n_bool", "_n_float", "_owned", "_tier", "_width")
+    __slots__ = ("_n_bool", "_n_float", "_owned", "_width")
 
     def __init__(self, n_float: int, n_bool: int, width: int) -> None:
         self._n_float = n_float
         self._n_bool = n_bool
         self._width = width
         self._owned = False
-        self._tier = 0
 
     def __enter__(self) -> tuple[FloatArray, _BoolArray]:
         width = self._width
         n_float = self._n_float
         n_bool = self._n_bool
-        if n_float <= _MAX_POOL_FLOATS and n_bool <= _MAX_POOL_BOOLS:
-            if width <= _POOL_WIDTH:
-                if not getattr(_POOL_TLS, "in_use", False):
-                    fpool: FloatArray | None = getattr(_POOL_TLS, "fpool", None)
-                    bpool: _BoolArray | None = getattr(_POOL_TLS, "bpool", None)
-                    if fpool is None or bpool is None:
-                        fpool = np.empty((_MAX_POOL_FLOATS, _POOL_STRIDE), dtype=np.float64)
-                        bpool = np.empty((_MAX_POOL_BOOLS, _POOL_WIDTH), dtype=np.bool_)
-                        _POOL_TLS.fpool = fpool
-                        _POOL_TLS.bpool = bpool
-                    _POOL_TLS.in_use = True
-                    self._owned = True
-                    self._tier = 1
-                    return fpool[:n_float], bpool[:n_bool]
-            elif width <= _THREADED_CHUNK_SIZE:
-                if not getattr(_POOL_TLS, "in_use64", False):
-                    fpool64: FloatArray | None = getattr(_POOL_TLS, "fpool64", None)
-                    bpool64: _BoolArray | None = getattr(_POOL_TLS, "bpool64", None)
-                    if fpool64 is None or bpool64 is None:
-                        fpool64 = np.empty((_MAX_POOL_FLOATS, _POOL_STRIDE_64K), dtype=np.float64)
-                        bpool64 = np.empty((_MAX_POOL_BOOLS, _THREADED_CHUNK_SIZE), dtype=np.bool_)
-                        _POOL_TLS.fpool64 = fpool64
-                        _POOL_TLS.bpool64 = bpool64
-                    _POOL_TLS.in_use64 = True
-                    self._owned = True
-                    self._tier = 2
-                    return fpool64[:n_float], bpool64[:n_bool]
+        if (
+            n_float <= _MAX_POOL_FLOATS
+            and n_bool <= _MAX_POOL_BOOLS
+            and width <= _POOL_WIDTH
+            and not getattr(_POOL_TLS, "in_use", False)
+        ):
+            fpool: FloatArray | None = getattr(_POOL_TLS, "fpool", None)
+            bpool: _BoolArray | None = getattr(_POOL_TLS, "bpool", None)
+            if fpool is None or bpool is None:
+                fpool = _alloc_aligned_f64_2d(_MAX_POOL_FLOATS, _POOL_STRIDE)
+                bpool = _alloc_aligned_bool_2d(_MAX_POOL_BOOLS, _POOL_WIDTH)
+                _POOL_TLS.fpool = fpool
+                _POOL_TLS.bpool = bpool
+            _POOL_TLS.in_use = True
+            self._owned = True
+            return fpool[:n_float], bpool[:n_bool]
         return _alloc_workspace(n_float, n_bool, width)
 
     def __exit__(self, exc_type: object, exc_val: object, exc_tb: object) -> None:
         if self._owned:
-            if self._tier == 1:
-                _POOL_TLS.in_use = False
-            elif self._tier == 2:
-                _POOL_TLS.in_use64 = False
+            _POOL_TLS.in_use = False
             self._owned = False
-            self._tier = 0
 
 
 _checkout_workspace = _WorkspaceLease
@@ -2019,16 +2033,17 @@ def rhumb_inverse_numpy(
     src_lo2, dir_lo2, is1d_lo2 = _prepare_1d_source(bo2)
 
     workers = _effective_rhumb_workers(threads, n)
-    if workers > 1:
+    ranges = _tile_aligned_ranges(n, workers, _CHUNK_SIZE) if workers > 1 else []
+    if len(ranges) > 1:
 
         def _inv_slice(lo: int, hi: int) -> None:
-            ch = min(hi - lo, _THREADED_CHUNK_SIZE)
+            ch = min(hi - lo, _CHUNK_SIZE)
             with (
                 _checkout_workspace(23, 4, ch) as (fpool, bpool),
                 np.errstate(invalid="ignore", divide="ignore", over="ignore"),
             ):
-                for start in range(lo, hi, _THREADED_CHUNK_SIZE):
-                    stop = min(start + _THREADED_CHUNK_SIZE, hi)
+                for start in range(lo, hi, _CHUNK_SIZE):
+                    stop = min(start + _CHUNK_SIZE, hi)
                     c_la1 = _stage_chunk_f64(src_la1, dir_la1, is1d_la1, start, stop, fpool[18])
                     c_lo1 = _stage_chunk_f64(src_lo1, dir_lo1, is1d_lo1, start, stop, fpool[19])
                     c_la2 = _stage_chunk_f64(src_la2, dir_la2, is1d_la2, start, stop, fpool[20])
@@ -2044,11 +2059,8 @@ def rhumb_inverse_numpy(
                         bpool,
                     )
 
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            futs = [
-                pool.submit(_inv_slice, (i * n) // workers, ((i + 1) * n) // workers)
-                for i in range(workers)
-            ]
+        with ThreadPoolExecutor(max_workers=len(ranges)) as pool:
+            futs = [pool.submit(_inv_slice, lo, hi) for lo, hi in ranges]
             for fut in futs:
                 fut.result()
     else:
@@ -3326,16 +3338,17 @@ def rhumb_direct_numpy(
     src_dist, dir_dist, is1d_dist = _prepare_1d_source(bdist)
 
     workers = _effective_rhumb_workers(threads, n)
-    if workers > 1:
+    ranges = _tile_aligned_ranges(n, workers, _CHUNK_SIZE) if workers > 1 else []
+    if len(ranges) > 1:
 
         def _dir_slice(lo: int, hi: int) -> None:
-            ch = min(hi - lo, _THREADED_CHUNK_SIZE)
+            ch = min(hi - lo, _CHUNK_SIZE)
             with (
                 _checkout_workspace(26, 7, ch) as (fpool, bpool),
                 np.errstate(invalid="ignore", divide="ignore", over="ignore"),
             ):
-                for start in range(lo, hi, _THREADED_CHUNK_SIZE):
-                    stop = min(start + _THREADED_CHUNK_SIZE, hi)
+                for start in range(lo, hi, _CHUNK_SIZE):
+                    stop = min(start + _CHUNK_SIZE, hi)
                     c_la1 = _stage_chunk_f64(src_la1, dir_la1, is1d_la1, start, stop, fpool[22])
                     c_lo1 = _stage_chunk_f64(src_lo1, dir_lo1, is1d_lo1, start, stop, fpool[23])
                     c_az = _stage_chunk_f64(src_az, dir_az, is1d_az, start, stop, fpool[24])
@@ -3351,11 +3364,8 @@ def rhumb_direct_numpy(
                         bpool,
                     )
 
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            futs = [
-                pool.submit(_dir_slice, (i * n) // workers, ((i + 1) * n) // workers)
-                for i in range(workers)
-            ]
+        with ThreadPoolExecutor(max_workers=len(ranges)) as pool:
+            futs = [pool.submit(_dir_slice, lo, hi) for lo, hi in ranges]
             for fut in futs:
                 fut.result()
     else:
@@ -4592,17 +4602,12 @@ def _rhumb_distance_mxk_numpy(
                             s_blk[~v_blk] = np.nan
 
     workers = _effective_rhumb_workers(threads, m_len * k_len)
-    if workers > 1 and m_len >= workers:
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            futs = [
-                pool.submit(
-                    _eval_rows,
-                    (i * m_len) // workers,
-                    ((i + 1) * m_len) // workers,
-                    _THREADED_CHUNK_SIZE,
-                )
-                for i in range(workers)
-            ]
+    k_blk0 = min(k_len, _CHUNK_SIZE)
+    m_blk0 = max(1, min(m_len, _CHUNK_SIZE // k_blk0))
+    row_ranges = _tile_aligned_ranges(m_len, workers, m_blk0) if workers > 1 else []
+    if len(row_ranges) > 1:
+        with ThreadPoolExecutor(max_workers=len(row_ranges)) as pool:
+            futs = [pool.submit(_eval_rows, r_lo, r_hi, _CHUNK_SIZE) for r_lo, r_hi in row_ranges]
             for fut in futs:
                 fut.result()
     else:
@@ -4780,17 +4785,12 @@ def _rhumb_azimuth_mxk_numpy(
                             az_blk[~v_blk] = np.nan
 
     workers = _effective_rhumb_workers(threads, m_len * k_len)
-    if workers > 1 and m_len >= workers:
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            futs = [
-                pool.submit(
-                    _eval_rows,
-                    (i * m_len) // workers,
-                    ((i + 1) * m_len) // workers,
-                    _THREADED_CHUNK_SIZE,
-                )
-                for i in range(workers)
-            ]
+    k_blk0 = min(k_len, _CHUNK_SIZE)
+    m_blk0 = max(1, min(m_len, _CHUNK_SIZE // k_blk0))
+    row_ranges = _tile_aligned_ranges(m_len, workers, m_blk0) if workers > 1 else []
+    if len(row_ranges) > 1:
+        with ThreadPoolExecutor(max_workers=len(row_ranges)) as pool:
+            futs = [pool.submit(_eval_rows, r_lo, r_hi, _CHUNK_SIZE) for r_lo, r_hi in row_ranges]
             for fut in futs:
                 fut.result()
     else:
@@ -4843,16 +4843,17 @@ def rhumb_distance_numpy(
         src_la2, dir_la2, is1d_la2 = _prepare_1d_source(ba2)
         src_lo2, dir_lo2, is1d_lo2 = _prepare_1d_source(bo2)
         workers = _effective_rhumb_workers(threads, n)
-        if workers > 1:
+        ranges = _tile_aligned_ranges(n, workers, _CHUNK_SIZE) if workers > 1 else []
+        if len(ranges) > 1:
 
             def _d1tok_slice(lo: int, hi: int) -> None:
-                ch = min(hi - lo, _THREADED_CHUNK_SIZE)
+                ch = min(hi - lo, _CHUNK_SIZE)
                 with (
                     _checkout_workspace(18, 4, ch) as (fpool, bpool),
                     np.errstate(invalid="ignore", divide="ignore", over="ignore"),
                 ):
-                    for start in range(lo, hi, _THREADED_CHUNK_SIZE):
-                        stop = min(start + _THREADED_CHUNK_SIZE, hi)
+                    for start in range(lo, hi, _CHUNK_SIZE):
+                        stop = min(start + _CHUNK_SIZE, hi)
                         c_la2 = _stage_chunk_f64(src_la2, dir_la2, is1d_la2, start, stop, fpool[16])
                         c_lo2 = _stage_chunk_f64(src_lo2, dir_lo2, is1d_lo2, start, stop, fpool[17])
                         _rhumb_distance_1tok_chunk(
@@ -4873,11 +4874,8 @@ def rhumb_distance_numpy(
                             bpool,
                         )
 
-            with ThreadPoolExecutor(max_workers=workers) as pool:
-                futs = [
-                    pool.submit(_d1tok_slice, (i * n) // workers, ((i + 1) * n) // workers)
-                    for i in range(workers)
-                ]
+            with ThreadPoolExecutor(max_workers=len(ranges)) as pool:
+                futs = [pool.submit(_d1tok_slice, lo, hi) for lo, hi in ranges]
                 for fut in futs:
                     fut.result()
         else:
@@ -4932,16 +4930,17 @@ def rhumb_distance_numpy(
         src_la1, dir_la1, is1d_la1 = _prepare_1d_source(ba1)
         src_lo1, dir_lo1, is1d_lo1 = _prepare_1d_source(bo1)
         workers = _effective_rhumb_workers(threads, n)
-        if workers > 1:
+        ranges = _tile_aligned_ranges(n, workers, _CHUNK_SIZE) if workers > 1 else []
+        if len(ranges) > 1:
 
             def _dkto1_slice(lo: int, hi: int) -> None:
-                ch = min(hi - lo, _THREADED_CHUNK_SIZE)
+                ch = min(hi - lo, _CHUNK_SIZE)
                 with (
                     _checkout_workspace(18, 4, ch) as (fpool, bpool),
                     np.errstate(invalid="ignore", divide="ignore", over="ignore"),
                 ):
-                    for start in range(lo, hi, _THREADED_CHUNK_SIZE):
-                        stop = min(start + _THREADED_CHUNK_SIZE, hi)
+                    for start in range(lo, hi, _CHUNK_SIZE):
+                        stop = min(start + _CHUNK_SIZE, hi)
                         c_la1 = _stage_chunk_f64(src_la1, dir_la1, is1d_la1, start, stop, fpool[16])
                         c_lo1 = _stage_chunk_f64(src_lo1, dir_lo1, is1d_lo1, start, stop, fpool[17])
                         _rhumb_distance_kto1_chunk(
@@ -4962,11 +4961,8 @@ def rhumb_distance_numpy(
                             bpool,
                         )
 
-            with ThreadPoolExecutor(max_workers=workers) as pool:
-                futs = [
-                    pool.submit(_dkto1_slice, (i * n) // workers, ((i + 1) * n) // workers)
-                    for i in range(workers)
-                ]
+            with ThreadPoolExecutor(max_workers=len(ranges)) as pool:
+                futs = [pool.submit(_dkto1_slice, lo, hi) for lo, hi in ranges]
                 for fut in futs:
                     fut.result()
         else:
@@ -5071,16 +5067,17 @@ def rhumb_distance_numpy(
     src_lo2, dir_lo2, is1d_lo2 = _prepare_1d_source(bo2)
 
     workers = _effective_rhumb_workers(threads, n)
-    if workers > 1:
+    ranges = _tile_aligned_ranges(n, workers, _CHUNK_SIZE) if workers > 1 else []
+    if len(ranges) > 1:
 
         def _dist_slice(lo: int, hi: int) -> None:
-            ch = min(hi - lo, _THREADED_CHUNK_SIZE)
+            ch = min(hi - lo, _CHUNK_SIZE)
             with (
                 _checkout_workspace(23, 4, ch) as (fpool, bpool),
                 np.errstate(invalid="ignore", divide="ignore", over="ignore"),
             ):
-                for start in range(lo, hi, _THREADED_CHUNK_SIZE):
-                    stop = min(start + _THREADED_CHUNK_SIZE, hi)
+                for start in range(lo, hi, _CHUNK_SIZE):
+                    stop = min(start + _CHUNK_SIZE, hi)
                     c_la1 = _stage_chunk_f64(src_la1, dir_la1, is1d_la1, start, stop, fpool[18])
                     c_lo1 = _stage_chunk_f64(src_lo1, dir_lo1, is1d_lo1, start, stop, fpool[19])
                     c_la2 = _stage_chunk_f64(src_la2, dir_la2, is1d_la2, start, stop, fpool[20])
@@ -5089,11 +5086,8 @@ def rhumb_distance_numpy(
                         c_la1, c_lo1, c_la2, c_lo2, out_s12[start:stop], fpool, bpool
                     )
 
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            futs = [
-                pool.submit(_dist_slice, (i * n) // workers, ((i + 1) * n) // workers)
-                for i in range(workers)
-            ]
+        with ThreadPoolExecutor(max_workers=len(ranges)) as pool:
+            futs = [pool.submit(_dist_slice, lo, hi) for lo, hi in ranges]
             for fut in futs:
                 fut.result()
     else:
@@ -5309,16 +5303,17 @@ def rhumb_azimuth_numpy(
     src_lo2, dir_lo2, is1d_lo2 = _prepare_1d_source(bo2)
 
     workers = _effective_rhumb_workers(threads, n)
-    if workers > 1:
+    ranges = _tile_aligned_ranges(n, workers, _CHUNK_SIZE) if workers > 1 else []
+    if len(ranges) > 1:
 
         def _azi_slice(lo: int, hi: int) -> None:
-            ch = min(hi - lo, _THREADED_CHUNK_SIZE)
+            ch = min(hi - lo, _CHUNK_SIZE)
             with (
                 _checkout_workspace(23, 4, ch) as (fpool, bpool),
                 np.errstate(invalid="ignore", divide="ignore", over="ignore"),
             ):
-                for start in range(lo, hi, _THREADED_CHUNK_SIZE):
-                    stop = min(start + _THREADED_CHUNK_SIZE, hi)
+                for start in range(lo, hi, _CHUNK_SIZE):
+                    stop = min(start + _CHUNK_SIZE, hi)
                     c_la1 = _stage_chunk_f64(src_la1, dir_la1, is1d_la1, start, stop, fpool[18])
                     c_lo1 = _stage_chunk_f64(src_lo1, dir_lo1, is1d_lo1, start, stop, fpool[19])
                     c_la2 = _stage_chunk_f64(src_la2, dir_la2, is1d_la2, start, stop, fpool[20])
@@ -5327,11 +5322,8 @@ def rhumb_azimuth_numpy(
                         c_la1, c_lo1, c_la2, c_lo2, out_azi[start:stop], fpool, bpool
                     )
 
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            futs = [
-                pool.submit(_azi_slice, (i * n) // workers, ((i + 1) * n) // workers)
-                for i in range(workers)
-            ]
+        with ThreadPoolExecutor(max_workers=len(ranges)) as pool:
+            futs = [pool.submit(_azi_slice, lo, hi) for lo, hi in ranges]
             for fut in futs:
                 fut.result()
     else:

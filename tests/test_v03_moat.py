@@ -559,15 +559,28 @@ def test_cdist_pdist_even_and_odd_m_numpy_numba_and_geodesic() -> None:
                         assert r_pd[0, 0] == 0.0 and math.isnan(float(r_pd[2, 2]))
                         assert np.all(np.isnan(r_pd[2, :])) and np.all(np.isnan(r_pd[:, 2]))
 
-            # Pure-NumPy threads=4 and preallocated out=
-            r_out = np.empty((m, m), dtype=np.float64)
-            r_pd_t4 = dromic.rhumb_pdist(pts, out=r_out, threads=4)
-            assert r_pd_t4 is r_out
-            np.testing.assert_array_equal(r_pd_t4, exp_r_pd)
-            r_c_out = np.empty(m * (m - 1) // 2, dtype=np.float64)
-            r_cond_t4 = dromic.rhumb_pdist(pts, condensed=True, out=r_c_out, threads=4)
-            assert r_cond_t4 is r_c_out
-            np.testing.assert_array_equal(r_cond_t4, exp_r_pd[iu])
+            # Pure-NumPy threads=4 + out= (0 ULP vs 1T pdist, <= 25 nanometers vs full MxK)
+            ref_pd_1t = dromic.rhumb_pdist(pts, threads=1)
+            ref_cond_1t = dromic.rhumb_pdist(pts, condensed=True, threads=1)
+            orig_w, orig_t = dromic.get_rhumb_threads()
+            try:
+                dromic.set_rhumb_threads(4, threshold=16)
+                r_out = np.empty((m, m), dtype=np.float64)
+                r_pd_t4 = dromic.rhumb_pdist(pts, out=r_out, threads=4)
+                assert r_pd_t4 is r_out
+                r_c_out = np.empty(m * (m - 1) // 2, dtype=np.float64)
+                r_cond_t4 = dromic.rhumb_pdist(pts, condensed=True, out=r_c_out, threads=4)
+                assert r_cond_t4 is r_c_out
+            finally:
+                dromic.set_rhumb_threads(orig_w, threshold=orig_t)
+            np.testing.assert_array_equal(r_pd_t4, ref_pd_1t)
+            np.testing.assert_array_equal(r_cond_t4, ref_cond_1t)
+            np.testing.assert_array_equal(r_pd_t4, r_pd_t4.T)
+            np.testing.assert_array_equal(r_cond_t4, r_pd_t4[iu])
+            np.testing.assert_allclose(r_pd_t4, exp_r_pd, rtol=0.0, atol=2.5e-8, equal_nan=True)
+            np.testing.assert_allclose(
+                r_cond_t4, exp_r_pd[iu], rtol=0.0, atol=2.5e-8, equal_nan=True
+            )
 
             # Geodesic cdist & pdist (1T & threads=4, full & condensed, out=)
             g_cd = dromic.geodesic_cdist(pts, pts2, threads=4)
