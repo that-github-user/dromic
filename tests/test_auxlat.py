@@ -138,7 +138,7 @@ def test_auxlat_matches_pygeodesy_exact_and_analytic_psi() -> None:
         ref_chi[i] = aux.convert(Aux.CHI, ang, exact=True).toDegrees
         ref_mu[i] = aux.convert(Aux.MU, ang, exact=True).toDegrees
 
-    # 3e-14 deg is ~2 ULP at 90 deg (~3.3 nm on Earth)
+    # 3e-14 deg is ~2 ULP at 90 deg (~3.3 nanometers on Earth)
     assert float(np.max(np.abs(got_chi - ref_chi))) < 3e-14
     assert float(np.max(np.abs(got_mu - ref_mu))) < 3e-14
 

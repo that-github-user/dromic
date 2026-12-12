@@ -39,7 +39,8 @@ def test_rhumb_inverse_exact_zonal_parallels() -> None:
     exp_azi = np.where(ang_diff(lon1, lon2) >= 0.0, 90.0, 270.0)
 
     np.testing.assert_array_equal(azi, exp_azi)
-    assert float(np.max(np.abs(s12 - exp_s12))) <= 1e-8  # <= 10 nm (1 ULP at 20,037 km is 3.7 nm)
+    # <= 10 nanometers (1 ULP at 20,037 km is 3.7 nanometers)
+    assert float(np.max(np.abs(s12 - exp_s12))) <= 1e-8
 
 
 def test_rhumb_inverse_tiny_dlat_smooth_zonal_limit() -> None:
@@ -57,7 +58,7 @@ def test_rhumb_inverse_tiny_dlat_smooth_zonal_limit() -> None:
         ref_azi, ref_s12 = _oracle_inv(
             float(lat1[i]), float(lon1[i]), float(lat2[i]), float(lon2[i])
         )
-        assert abs(float(s12[i]) - ref_s12) < 1e-8  # <= 10 nm
+        assert abs(float(s12[i]) - ref_s12) < 1e-8  # <= 10 nanometers
         azi_err = abs(float(ang_diff(np.array(azi[i]), np.array(ref_azi))))
         assert azi_err < 1e-9
 
@@ -215,27 +216,27 @@ def test_rhumb_inverse_10k_stratified_vs_pygeodesy() -> None:
     exact_s_errs = np.abs(s12 - exact_s)
     exact_az_errs = np.abs(ang_diff(azi, exact_az))
     assert float(np.percentile(exact_s_errs, 99.0)) <= 1e-8, (
-        f"exact p99 distance error {float(np.percentile(exact_s_errs, 99.0)):.3e} m > 10 nm"
+        f"exact p99 dist error {float(np.percentile(exact_s_errs, 99.0)):.3e} m > 10 nanometers"
     )
     assert float(np.max(exact_s_errs)) <= 1.5e-8, (
-        f"exact max distance error {float(np.max(exact_s_errs)):.3e} m > 15 nm"
+        f"exact max dist error {float(np.max(exact_s_errs)):.3e} m > 15 nanometers"
     )
     assert float(np.max(exact_az_errs)) <= 1e-9, (
         f"exact max azimuth error {float(np.max(exact_az_errs)):.3e} deg > 1e-9 deg"
     )
 
     # 2. Verify agreement with PyGeodesy RhumbAux(exact=True).
-    # Note: 1 float64 ULP at 20,000 km is 3.73 nm; PyGeodesy itself exceeds 10 nm on ~1.5%
-    # of these pairs (p99 = 11.18 nm = 3 ULP vs exact WGS84), whereas dromic beats 10 nm
-    # on 99.83%. Verify p98 <= 10 nm, p99 <= 12 nm, max <= 20 nm, and max azimuth <= 1e-9 deg.
+    # Note: 1 float64 ULP at 20,000 km is 3.73 nanometers; PyGeodesy itself exceeds 10 nanometers
+    # on ~1.5% of these pairs (p99 = 11.18 nanometers = 3 ULP vs exact WGS84), whereas dromic beats
+    # 10 nanometers on 99.83%. Verify p98 <= 10, p99 <= 12, max <= 20 nanometers, azi <= 1e-9 deg.
     assert float(np.percentile(s_errs, 98.0)) <= 1e-8, (
-        f"PyGeodesy p98 distance diff {float(np.percentile(s_errs, 98.0)):.3e} m > 10 nm"
+        f"PyGeodesy p98 distance diff {float(np.percentile(s_errs, 98.0)):.3e} m > 10 nanometers"
     )
     assert float(np.percentile(s_errs, 99.0)) <= 1.2e-8, (
-        f"PyGeodesy p99 distance diff {float(np.percentile(s_errs, 99.0)):.3e} m > 12 nm"
+        f"PyGeodesy p99 distance diff {float(np.percentile(s_errs, 99.0)):.3e} m > 12 nanometers"
     )
     assert float(np.max(s_errs)) <= 2e-8, (
-        f"PyGeodesy max distance diff {float(np.max(s_errs)):.3e} m > 20 nm"
+        f"PyGeodesy max distance diff {float(np.max(s_errs)):.3e} m > 20 nanometers"
     )
     assert float(np.max(az_errs)) <= 1e-9, (
         f"PyGeodesy max azimuth diff {float(np.max(az_errs)):.3e} deg > 1e-9 deg"

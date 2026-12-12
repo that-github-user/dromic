@@ -5481,3 +5481,562 @@ def rhumb_path_length_numba(lats: NDArray[Any], lons: NDArray[Any]) -> float:
     if lats.shape[0] <= 1:
         return 0.0
     return float(_rhumb_path_length_loop(_as_1d_nocopy(lats), _as_1d_nocopy(lons)))
+
+
+# ---------------------------------------------------------------------------
+# Packed Azimuth, Device-Callable State Packers, RhumbPointTable & cdist/pdist
+# ---------------------------------------------------------------------------
+
+
+@numba.njit(fastmath=False, cache=True)
+def rhumb_point_azimuth_packed_numba(s1: FloatArray, s2: FloatArray) -> float:
+    """Scalar Numba kernel for `RhumbPoint.azimuth_to` over packed 11-float states."""
+    rem_lon1 = s1[3]
+    rem_lon2 = s2[3]
+    if math.isnan(rem_lon1) or math.isnan(rem_lon2):
+        return math.nan
+    la1 = s1[0]
+    lo1 = s1[1]
+    la2 = s2[0]
+    lo2 = s2[1]
+
+    if lo1 == lo2:
+        lam12 = 0.0
+    elif s1[2] != 0.0 and s2[2] != 0.0:
+        dlon_raw = lo2 - lo1
+        if -180.0 < dlon_raw < 180.0:
+            lam12 = dlon_raw * _DEG2RAD
+        else:
+            lam12 = _ang_diff_prereduced(lo1, lo2, -rem_lon1, rem_lon2) * _DEG2RAD
+    else:
+        lam12 = _ang_diff_prereduced(lo1, lo2, -rem_lon1, rem_lon2) * _DEG2RAD
+
+    if la1 == la2:
+        if lam12 > 0.0:
+            return 90.0
+        if lam12 < 0.0:
+            return 270.0
+        return 0.0
+
+    if lam12 == 0.0 or s1[4] != 0.0 or s2[4] != 0.0:
+        return 0.0 if la2 > la1 else 180.0
+
+    phi12 = (la2 - la1) * _DEG2RAD
+    y_phi1 = s1[5]
+    x_phi1 = s1[6]
+    y_phi2 = s2[5]
+    x_phi2 = s2[6]
+    d2 = phi12 * phi12
+    if abs(phi12) < 0.05:
+        dsinc = 1.0 - (d2 * (1.0 / 6.0)) * (1.0 - (d2 * (1.0 / 20.0)) * (1.0 - d2 * (1.0 / 42.0)))
+    else:
+        dsinc = (y_phi2 * x_phi1 - y_phi1 * x_phi2) / phi12
+
+    sin_sum = y_phi1 * x_phi2 + x_phi1 * y_phi2
+    cos_sum = x_phi1 * x_phi2 - y_phi1 * y_phi2
+    x_bar = s1[8] + s2[8]
+    dx = -4.0 * sin_sum * dsinc
+    d2q_dx = (0.25 * d2) * dx
+    z_bar = s1[9] + s2[9]
+    dz = 2.0 * cos_sum * dsinc
+
+    cp1, cp2, cp3, cp4, cp5, cp6 = _C_CHI_PHI
+    d_chi = _dclenshaw_eval6(cp1, cp2, cp3, cp4, cp5, cp6, x_bar, dx, d2q_dx, z_bar, dz)
+    chi12 = phi12 * (1.0 + d_chi)
+    psi12 = math.asinh((s1[7] + s2[7]) * math.tan(0.5 * chi12))
+    if psi12 == 0.0 and lam12 == 0.0:
+        return 0.0
+    return _atan2d_wrap360(lam12 + 0.0, psi12 + 0.0)
+
+
+@numba.njit(fastmath=False, cache=True)
+def pack_rhumb_point_numba(lat: float, lon: float) -> FloatArray:
+    """Pack a single WGS84 `(lat, lon)` into the 11-float `RhumbPoint` state vector."""
+    st = np.empty(11, dtype=np.float64)
+    la = np.float64(lat) + 0.0
+    lo = np.float64(lon) + 0.0
+    st[0] = la
+    st[1] = lo
+    if not (-90.0 <= la <= 90.0 and math.isfinite(lo)):
+        st[2] = 0.0
+        st[3] = math.nan
+        st[4] = 0.0
+        st[5] = math.nan
+        st[6] = math.nan
+        st[7] = math.nan
+        st[8] = math.nan
+        st[9] = math.nan
+        st[10] = math.nan
+        return st
+
+    in180 = -180.0 <= lo <= 180.0
+    st[2] = 1.0 if in180 else 0.0
+    st[3] = (0.0 if lo == 0.0 else lo) if in180 else _rem360_ieee(lo)
+    st[4] = 1.0 if abs(la) == 90.0 else 0.0
+    yp, xp = _sincosd_lat(la)
+    c2 = (xp - yp) * (xp + yp)
+    xy = xp * yp
+    cp1, cp2, cp3, cp4, cp5, cp6 = _C_CHI_PHI
+    xc = _convert_aux_cos_cs(cp1, cp2, cp3, cp4, cp5, cp6, yp, xp, c2, xy)
+    st[5] = yp
+    st[6] = xp
+    st[7] = (1.0 / xc) if xc != 0.0 else math.inf
+    st[8] = c2
+    st[9] = xy
+    st[10] = WGS84_A * xp / math.sqrt(1.0 - WGS84_E2 * yp * yp)
+    return st
+
+
+@numba.njit(fastmath=False, cache=True)
+def pack_rhumb_line_numba(lat1: float, lon1: float, azi: float) -> FloatArray:
+    """Pack a WGS84 `(lat1, lon1, azi)` into the 17-float `RhumbLine` state vector."""
+    st = np.empty(17, dtype=np.float64)
+    la1 = np.float64(lat1) + 0.0
+    lo1 = np.float64(lon1) + 0.0
+    az = np.float64(azi) + 0.0
+    st[0] = la1
+    if not (-90.0 <= la1 <= 90.0 and math.isfinite(lo1) and math.isfinite(az)):
+        for k in range(1, 14):
+            st[k] = math.nan
+        st[14] = 0.0
+        st[15] = 0.0
+        st[16] = 0.0
+        return st
+
+    s_azi, c_azi = _sincosd(az)
+    yp, xp = _sincosd_lat(la1)
+    c2_p = (xp - yp) * (xp + yp)
+    xy_p = xp * yp
+    mp1, mp2, mp3, mp4, mp5, mp6 = _C_MU_PHI
+    ym1, xm1 = _convert_aux_cs(mp1, mp2, mp3, mp4, mp5, mp6, yp, xp, c2_p, xy_p)
+    c2_m = (xm1 - ym1) * (xm1 + ym1)
+    xy_m = xm1 * ym1
+    cm1, cm2, cm3, cm4, cm5, cm6 = _C_CHI_MU
+    xc1 = _convert_aux_cos_cs(cm1, cm2, cm3, cm4, cm5, cm6, ym1, xm1, c2_m, xy_m)
+
+    colat_mu = math.atan2(xm1, abs(ym1))
+    if ym1 >= 0.0:
+        dist_n = colat_mu
+        dist_s = _PI - colat_mu
+    else:
+        dist_n = _PI - colat_mu
+        dist_s = colat_mu
+
+    st[1] = la1
+    st[2] = _wrap_lon180(lo1)
+    st[3] = s_azi
+    st[4] = c_azi
+    st[5] = (s_azi / c_azi) if c_azi != 0.0 else 0.0
+    st[6] = ym1
+    st[7] = xm1
+    st[8] = (1.0 / xc1) if xc1 != 0.0 else math.inf
+    st[9] = c2_m
+    st[10] = xy_m
+    st[11] = dist_n
+    st[12] = dist_s
+    st[13] = WGS84_A * xp / math.sqrt(1.0 - WGS84_E2 * yp * yp)
+    st[14] = 1.0 if abs(la1) == 90.0 else 0.0
+    st[15] = 1.0 if s_azi == 0.0 else 0.0
+    st[16] = 1.0 if c_azi == 0.0 else 0.0
+    return st
+
+
+@numba.njit(fastmath=False, cache=True)
+def _build_point_table_row(state: FloatArray, i: int, lat: float, lon: float) -> None:
+    la = np.float64(lat) + 0.0
+    lo = np.float64(lon) + 0.0
+    state[i, 0] = la
+    state[i, 1] = lo
+    if not (-90.0 <= la <= 90.0 and math.isfinite(lo)):
+        state[i, 2] = 0.0
+        state[i, 3] = math.nan
+        state[i, 4] = 0.0
+        state[i, 5] = math.nan
+        state[i, 6] = math.nan
+        state[i, 7] = math.nan
+        state[i, 8] = math.nan
+        state[i, 9] = math.nan
+        state[i, 10] = math.nan
+        return
+    in180 = -180.0 <= lo <= 180.0
+    state[i, 2] = 1.0 if in180 else 0.0
+    state[i, 3] = (0.0 if lo == 0.0 else lo) if in180 else _rem360_ieee(lo)
+    state[i, 4] = 1.0 if abs(la) == 90.0 else 0.0
+    yp, xp = _sincosd_lat(la)
+    c2 = (xp - yp) * (xp + yp)
+    xy = xp * yp
+    cp1, cp2, cp3, cp4, cp5, cp6 = _C_CHI_PHI
+    xc = _convert_aux_cos_cs(cp1, cp2, cp3, cp4, cp5, cp6, yp, xp, c2, xy)
+    state[i, 5] = yp
+    state[i, 6] = xp
+    state[i, 7] = (1.0 / xc) if xc != 0.0 else math.inf
+    state[i, 8] = c2
+    state[i, 9] = xy
+    state[i, 10] = WGS84_A * xp / math.sqrt(1.0 - WGS84_E2 * yp * yp)
+
+
+@numba.njit(fastmath=False, cache=True)
+def _build_point_table_serial(lats: NDArray[Any], lons: NDArray[Any], state: FloatArray) -> None:
+    for i in range(lats.shape[0]):
+        _build_point_table_row(state, i, np.float64(lats[i]), np.float64(lons[i]))
+
+
+@numba.njit(parallel=True, fastmath=False, cache=True)
+def _build_point_table_parallel(lats: NDArray[Any], lons: NDArray[Any], state: FloatArray) -> None:
+    for i in numba.prange(lats.shape[0]):
+        _build_point_table_row(state, i, np.float64(lats[i]), np.float64(lons[i]))
+
+
+def build_point_table_numba(
+    lats: NDArray[Any],
+    lons: NDArray[Any],
+    *,
+    parallel: bool = True,
+    parallel_threshold: int = 512,
+) -> FloatArray:
+    """Build packed `(V, 11)` float64 vertex table matching `RhumbPoint._nb_state`."""
+    v = lats.shape[0]
+    state: FloatArray = np.empty((v, 11), dtype=np.float64)
+    if v == 0:
+        return state
+    loop = (
+        _build_point_table_parallel
+        if _use_parallel(parallel, v, parallel_threshold)
+        else _build_point_table_serial
+    )
+    loop(_as_1d_nocopy(lats), _as_1d_nocopy(lons), state)
+    return state
+
+
+@numba.njit(fastmath=False, cache=True)
+def _pt_table_dist_edges_serial(
+    state: FloatArray, u_idx: NDArray[Any], v_idx: NDArray[Any], out: FloatArray
+) -> None:
+    for i in range(u_idx.shape[0]):
+        out[i] = rhumb_point_distance_packed_numba(state[u_idx[i]], state[v_idx[i]])
+
+
+@numba.njit(parallel=True, fastmath=False, cache=True)
+def _pt_table_dist_edges_parallel(
+    state: FloatArray, u_idx: NDArray[Any], v_idx: NDArray[Any], out: FloatArray
+) -> None:
+    for i in numba.prange(u_idx.shape[0]):
+        out[i] = rhumb_point_distance_packed_numba(state[u_idx[i]], state[v_idx[i]])
+
+
+@numba.njit(fastmath=False, cache=True)
+def _pt_table_inv_edges_serial(
+    state: FloatArray,
+    u_idx: NDArray[Any],
+    v_idx: NDArray[Any],
+    out_azi: FloatArray,
+    out_s12: FloatArray,
+) -> None:
+    for i in range(u_idx.shape[0]):
+        az, s = rhumb_point_inverse_packed_numba(state[u_idx[i]], state[v_idx[i]])
+        out_azi[i] = az
+        out_s12[i] = s
+
+
+@numba.njit(parallel=True, fastmath=False, cache=True)
+def _pt_table_inv_edges_parallel(
+    state: FloatArray,
+    u_idx: NDArray[Any],
+    v_idx: NDArray[Any],
+    out_azi: FloatArray,
+    out_s12: FloatArray,
+) -> None:
+    for i in numba.prange(u_idx.shape[0]):
+        az, s = rhumb_point_inverse_packed_numba(state[u_idx[i]], state[v_idx[i]])
+        out_azi[i] = az
+        out_s12[i] = s
+
+
+@numba.njit(fastmath=False, cache=True)
+def _pt_table_azi_edges_serial(
+    state: FloatArray, u_idx: NDArray[Any], v_idx: NDArray[Any], out_azi: FloatArray
+) -> None:
+    for i in range(u_idx.shape[0]):
+        out_azi[i] = rhumb_point_azimuth_packed_numba(state[u_idx[i]], state[v_idx[i]])
+
+
+@numba.njit(parallel=True, fastmath=False, cache=True)
+def _pt_table_azi_edges_parallel(
+    state: FloatArray, u_idx: NDArray[Any], v_idx: NDArray[Any], out_azi: FloatArray
+) -> None:
+    for i in numba.prange(u_idx.shape[0]):
+        out_azi[i] = rhumb_point_azimuth_packed_numba(state[u_idx[i]], state[v_idx[i]])
+
+
+@numba.njit(fastmath=False, cache=True)
+def _pt_table_dist_1tok_serial(
+    u_state: FloatArray, state: FloatArray, v_idx: NDArray[Any], out: FloatArray
+) -> None:
+    for i in range(v_idx.shape[0]):
+        out[i] = rhumb_point_distance_packed_numba(u_state, state[v_idx[i]])
+
+
+@numba.njit(parallel=True, fastmath=False, cache=True)
+def _pt_table_dist_1tok_parallel(
+    u_state: FloatArray, state: FloatArray, v_idx: NDArray[Any], out: FloatArray
+) -> None:
+    for i in numba.prange(v_idx.shape[0]):
+        out[i] = rhumb_point_distance_packed_numba(u_state, state[v_idx[i]])
+
+
+@numba.njit(fastmath=False, cache=True)
+def _pt_table_inv_1tok_serial(
+    u_state: FloatArray,
+    state: FloatArray,
+    v_idx: NDArray[Any],
+    out_azi: FloatArray,
+    out_s12: FloatArray,
+) -> None:
+    for i in range(v_idx.shape[0]):
+        az, s = rhumb_point_inverse_packed_numba(u_state, state[v_idx[i]])
+        out_azi[i] = az
+        out_s12[i] = s
+
+
+@numba.njit(parallel=True, fastmath=False, cache=True)
+def _pt_table_inv_1tok_parallel(
+    u_state: FloatArray,
+    state: FloatArray,
+    v_idx: NDArray[Any],
+    out_azi: FloatArray,
+    out_s12: FloatArray,
+) -> None:
+    for i in numba.prange(v_idx.shape[0]):
+        az, s = rhumb_point_inverse_packed_numba(u_state, state[v_idx[i]])
+        out_azi[i] = az
+        out_s12[i] = s
+
+
+def point_table_distance_edges_numba(
+    state: FloatArray,
+    u_idx: NDArray[Any],
+    v_idx: NDArray[Any],
+    out: FloatArray,
+    *,
+    parallel: bool = True,
+    parallel_threshold: int = 512,
+) -> None:
+    loop = (
+        _pt_table_dist_edges_parallel
+        if _use_parallel(parallel, u_idx.shape[0], parallel_threshold)
+        else _pt_table_dist_edges_serial
+    )
+    loop(state, u_idx, v_idx, out)
+
+
+def point_table_inverse_edges_numba(
+    state: FloatArray,
+    u_idx: NDArray[Any],
+    v_idx: NDArray[Any],
+    out_azi: FloatArray,
+    out_s12: FloatArray,
+    *,
+    parallel: bool = True,
+    parallel_threshold: int = 512,
+) -> None:
+    loop = (
+        _pt_table_inv_edges_parallel
+        if _use_parallel(parallel, u_idx.shape[0], parallel_threshold)
+        else _pt_table_inv_edges_serial
+    )
+    loop(state, u_idx, v_idx, out_azi, out_s12)
+
+
+def point_table_azimuth_edges_numba(
+    state: FloatArray,
+    u_idx: NDArray[Any],
+    v_idx: NDArray[Any],
+    out_azi: FloatArray,
+    *,
+    parallel: bool = True,
+    parallel_threshold: int = 512,
+) -> None:
+    loop = (
+        _pt_table_azi_edges_parallel
+        if _use_parallel(parallel, u_idx.shape[0], parallel_threshold)
+        else _pt_table_azi_edges_serial
+    )
+    loop(state, u_idx, v_idx, out_azi)
+
+
+def point_table_distance_1tok_numba(
+    u_state: FloatArray,
+    state: FloatArray,
+    v_idx: NDArray[Any],
+    out: FloatArray,
+    *,
+    parallel: bool = True,
+    parallel_threshold: int = 512,
+) -> None:
+    loop = (
+        _pt_table_dist_1tok_parallel
+        if _use_parallel(parallel, v_idx.shape[0], parallel_threshold)
+        else _pt_table_dist_1tok_serial
+    )
+    loop(u_state, state, v_idx, out)
+
+
+def point_table_inverse_1tok_numba(
+    u_state: FloatArray,
+    state: FloatArray,
+    v_idx: NDArray[Any],
+    out_azi: FloatArray,
+    out_s12: FloatArray,
+    *,
+    parallel: bool = True,
+    parallel_threshold: int = 512,
+) -> None:
+    loop = (
+        _pt_table_inv_1tok_parallel
+        if _use_parallel(parallel, v_idx.shape[0], parallel_threshold)
+        else _pt_table_inv_1tok_serial
+    )
+    loop(u_state, state, v_idx, out_azi, out_s12)
+
+
+@numba.njit(fastmath=False, cache=True)
+def _pdist_cond_row(state: FloatArray, i: int, m: int, out_cond: FloatArray) -> None:
+    base = i * m - (i * (i + 1)) // 2 - i - 1
+    si = state[i]
+    for j in range(i + 1, m):
+        out_cond[base + j] = rhumb_point_distance_packed_numba(si, state[j])
+
+
+@numba.njit(fastmath=False, cache=True)
+def _pdist_cond_serial(state: FloatArray, out_cond: FloatArray) -> None:
+    m = state.shape[0]
+    for i in range(m - 1):
+        _pdist_cond_row(state, i, m, out_cond)
+
+
+@numba.njit(parallel=True, fastmath=False, cache=True)
+def _pdist_cond_parallel(state: FloatArray, out_cond: FloatArray) -> None:
+    m = state.shape[0]
+    half = m // 2
+    for idx in numba.prange(half):
+        _pdist_cond_row(state, idx, m, out_cond)
+        i2 = m - 1 - idx
+        if i2 < m - 1:
+            _pdist_cond_row(state, i2, m, out_cond)
+    if (m & 1) == 1 and half < m - 1:
+        _pdist_cond_row(state, half, m, out_cond)
+
+
+@numba.njit(fastmath=False, cache=True)
+def _pdist_mat_row(state: FloatArray, i: int, m: int, out_mat: FloatArray) -> None:
+    si = state[i]
+    out_mat[i, i] = math.nan if math.isnan(si[3]) else 0.0
+    for j in range(i + 1, m):
+        d = rhumb_point_distance_packed_numba(si, state[j])
+        out_mat[i, j] = d
+        out_mat[j, i] = d
+
+
+@numba.njit(fastmath=False, cache=True)
+def _pdist_mat_serial(state: FloatArray, out_mat: FloatArray) -> None:
+    m = state.shape[0]
+    for i in range(m):
+        _pdist_mat_row(state, i, m, out_mat)
+
+
+@numba.njit(parallel=True, fastmath=False, cache=True)
+def _pdist_mat_parallel(state: FloatArray, out_mat: FloatArray) -> None:
+    m = state.shape[0]
+    half = m // 2
+    for idx in numba.prange(half):
+        _pdist_mat_row(state, idx, m, out_mat)
+        _pdist_mat_row(state, m - 1 - idx, m, out_mat)
+    if (m & 1) == 1:
+        _pdist_mat_row(state, half, m, out_mat)
+
+
+def rhumb_cdist_numba(
+    pts1: FloatArray,
+    pts2: FloatArray,
+    *,
+    out: FloatArray | None = None,
+    parallel: bool = True,
+    parallel_threshold: int = 512,
+) -> FloatArray:
+    """Pairwise `(M, N)` WGS84 rhumb distance matrix in Numba (`fastmath=False`)."""
+    m, n = pts1.shape[0], pts2.shape[0]
+    out_arr: FloatArray | None = None
+    if out is not None:
+        out_arr = _validate_out1(out, (m, n))
+        if np.may_share_memory(pts1, out_arr):
+            pts1 = np.array(pts1, dtype=np.float64, order="C", copy=True)
+        if np.may_share_memory(pts2, out_arr):
+            pts2 = np.array(pts2, dtype=np.float64, order="C", copy=True)
+    if m == 0 or n == 0:
+        return out_arr if out_arr is not None else np.empty((m, n), dtype=np.float64)
+    out_2d = out_arr if out_arr is not None else np.empty((m, n), dtype=np.float64)
+    la1 = np.ascontiguousarray(pts1[:, 0], dtype=np.float64)
+    lo1 = np.ascontiguousarray(pts1[:, 1], dtype=np.float64)
+    la2 = np.ascontiguousarray(pts2[:, 0], dtype=np.float64)
+    lo2 = np.ascontiguousarray(pts2[:, 1], dtype=np.float64)
+    loop = (
+        _dist_mxk_parallel
+        if _use_parallel(parallel, m * n, parallel_threshold)
+        else _dist_mxk_serial
+    )
+    loop(la1, lo1, la2, lo2, out_2d)
+    return out_2d
+
+
+def rhumb_pdist_numba(
+    pts: FloatArray,
+    *,
+    condensed: bool = False,
+    out: FloatArray | None = None,
+    parallel: bool = True,
+    parallel_threshold: int = 512,
+) -> FloatArray:
+    """Symmetric upper-triangle WGS84 rhumb pairwise distances in Numba (`fastmath=False`)."""
+    m = pts.shape[0]
+    k_pairs = (m * (m - 1)) // 2
+    expected_shape: tuple[int, ...] = (k_pairs,) if condensed else (m, m)
+    out_arr: FloatArray | None = None
+    if out is not None:
+        out_arr = _validate_out1(out, expected_shape)
+        if np.may_share_memory(pts, out_arr):
+            pts = np.array(pts, dtype=np.float64, order="C", copy=True)
+
+    if condensed:
+        cond = out_arr if out_arr is not None else np.empty(k_pairs, dtype=np.float64)
+        if k_pairs == 0:
+            return cond
+        state = build_point_table_numba(
+            np.ascontiguousarray(pts[:, 0], dtype=np.float64),
+            np.ascontiguousarray(pts[:, 1], dtype=np.float64),
+            parallel=parallel,
+            parallel_threshold=parallel_threshold,
+        )
+        loop_c = (
+            _pdist_cond_parallel
+            if _use_parallel(parallel, k_pairs, parallel_threshold)
+            else _pdist_cond_serial
+        )
+        loop_c(state, cond)
+        return cond
+
+    mat = out_arr if out_arr is not None else np.empty((m, m), dtype=np.float64)
+    if m == 0:
+        return mat
+    state = build_point_table_numba(
+        np.ascontiguousarray(pts[:, 0], dtype=np.float64),
+        np.ascontiguousarray(pts[:, 1], dtype=np.float64),
+        parallel=parallel,
+        parallel_threshold=parallel_threshold,
+    )
+    loop_m = (
+        _pdist_mat_parallel
+        if _use_parallel(parallel, k_pairs, parallel_threshold)
+        else _pdist_mat_serial
+    )
+    loop_m(state, mat)
+    return mat

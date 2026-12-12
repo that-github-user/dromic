@@ -12,23 +12,24 @@ This document maps every equation and execution kernel in `dromic` to its source
    * `include/GeographicLib/Math.hpp` — `sincosd`, `atan2d`, `AngDiff`.
 2. **[Karney2024a]** C. F. F. Karney, *"On auxiliary latitudes,"* Survey Review 56(395), 165–180 (2024), `arXiv:2212.05818`.
 3. **[Karney2024b]** C. F. F. Karney, *"The area of rhumb polygons,"* Stud. Geophys. Geod. 68, 99–120 (2024), `arXiv:2303.03219`.
-4. **[Karney2013]** C. F. F. Karney, *"Algorithms for geodesics,"* J. Geodesy 87(1), 43–55 (2013) — wrapped via public `pyproj.Geod(ellps="WGS84")` in `src/dromic/_geodesic.py` and `src/dromic/_lines.py`.
+4. **[Karney2013]** C. F. F. Karney, *"Algorithms for geodesics,"* J. Geodesy 87(1), 43–55 (2013) — wrapped via public `pyproj.Geod` in `src/dromic/_geodesic.py`, `src/dromic/_ellipsoid.py`, and `src/dromic/_lines.py`.
 
 ---
 
-## 1. WGS84 Parameters & $O(n^6)$ Series (`src/dromic/_constants.py`)
+## 1. WGS84 Parameters, Custom Ellipsoids & $O(n^6)$ Series (`src/dromic/_constants.py`, `src/dromic/_ellipsoid.py`)
 
-With semi-major axis $a = 6378137.0\text{ m}$ and inverse flattening $1/f = 298.257223563$:
+With semi-major axis $a$ and flattening $f$ (WGS84: $a = 6378137.0\text{ m}$, $1/f = 298.257223563$):
 
-* Third flattening [Karney2024a, Eq. (4)]: $n = \frac{f}{2 - f} \approx 0.0016792203863837047$.
+* Third flattening [Karney2024a, Eq. (4)]: $n = \frac{f}{2 - f}$ (`0.0016792203863837047` on WGS84).
 * Rectifying radius [Karney2024a, Eq. (24)]:
 
 ```math
-R_q = \frac{a}{1 + n}\left(1 + \frac{n^2}{4} + \frac{n^4}{64} + \frac{n^6}{256} + \frac{25 n^8}{16384}\right) \approx 6367449.145823415\text{ m}
+R_q = \frac{a}{1 + n}\left(1 + \frac{n^2}{4} + \frac{n^4}{64} + \frac{n^6}{256} + \frac{25 n^8}{16384}\right) \approx 6367449.145823415\text{ m (WGS84)}
 ```
 
 * Because $a n^7 \approx 0.24\text{ pm} \ll 1\text{ nanometer}$ ($10^{-9}\text{ m}$, not nautical miles; reserve `nmi` for nautical miles), order $L = 6$ achieves full IEEE 754 `float64` precision on WGS84 without elliptic integrals or Newton iterations.
-* All six rational coefficient triangles (`C_CHI_PHI`, `C_PHI_CHI`, `C_MU_PHI`, `C_PHI_MU`, `C_MU_CHI`, `C_CHI_MU`) are stored as exact `fractions.Fraction` polynomials and independently re-derived and verified in pure Python stdlib by `python -O scripts/derive_coeffs.py --check`.
+* All six rational coefficient triangles (`C_CHI_PHI`, `C_PHI_CHI`, `C_MU_PHI`, `C_PHI_MU`, `C_MU_CHI`, `C_CHI_MU`) are stored as exact `fractions.Fraction` polynomials in `_constants.py` and independently re-derived and verified in pure Python stdlib by `python -O scripts/derive_coeffs.py --check`.
+* **Arbitrary Ellipsoids (`src/dromic/_ellipsoid.py`):** `Ellipsoid(a, f)` evaluates the six rational coefficient triangles via `_eval_horner_n(table, n)` and computes $R_q$, $e^2 = f(2 - f)$, and lazy `pyproj.Geod(a=a, f=f)` once at construction (`|f| <= 0.01`, where $O(n^6)$ truncation stays within `<= 68.9 nanometers` across all oblate, spherical, and prolate bodies; larger `|f|` raises `ValueError`). When `f == 0` (`is_sphere=True`, e.g., `FAI_SPHERE`, `MOON`), $\chi = \mu = \phi$ and $R_q = a$, so Clenshaw series disappear completely and rhumb solvers take an exact spherical shortcut (`psi12 = asinh((1/cos(phi1) + 1/cos(phi2)) * tan(phi12 / 2))`, zero Clenshaw passes).
 
 ## 2. Degree-Exact Arithmetic (`src/dromic/_math.py`)
 
@@ -37,6 +38,7 @@ R_q = \frac{a}{1 + n}\left(1 + \frac{n^2}{4} + \frac{n^4}{64} + \frac{n^6}{256} 
 * `atan2d(y, x)` / `_atan2d_scalar`: Octant-reduced degree `atan2` (`Math::atan2d`).
 * `ang_diff(lon1, lon2)`: GeographicLib 2.0+ `Math::AngDiff` using IEEE round-half-to-even remainder `rem360_ieee` and Knuth's error-free `two_sum`.
 * `wrap_lon180(deg)` / `wrap_lon180_scalar`: Exact `[-180, 180)` normalization preserving all 53 mantissa bits for inputs already in `[-180, 180)` (canonicalizing `-0.0 -> +0.0`), falling back to exact IEEE 754 `remainder(..., 360.0)` up to `±DBL_MAX` (`r >= 180 -> -180`, non-finite -> `NaN`). In direct rhumb longitude additions, both `lon1` and `dlon_deg` are reduced before `base_lon + dlon_deg` so huge offsets never lose precision.
+* `MaskedArray` promotion: Inputs of type `np.ma.MaskedArray` are filled with `np.nan` before promotion so masked lanes propagate deterministically as `NaN`.
 
 ## 3. `AuxAngle`, Clenshaw, and $2 \times 2$ `DClenshaw` (`src/dromic/_auxlat.py`)
 
@@ -45,47 +47,43 @@ R_q = \frac{a}{1 + n}\left(1 + \frac{n^2}{4} + \frac{n^4}{64} + \frac{n^6}{256} 
 * **`dclenshaw_sin6` / `dclenshaw_sin6_pair`** ([Karney2024b, Appendix B]; `DAuxLatitude.cpp`):
   Evaluates $\Delta[S](\eta_1, \eta_2) = \frac{S(\eta_2) - S(\eta_1)}{\eta_2 - \eta_1}$ using the exact midpoint/difference product rules $\overline{AB} = \bar{A}\bar{B} + \frac{d^2}{4}(\Delta A)(\Delta B)$ and $\Delta(AB) = \bar{A}(\Delta B) + (\Delta A)\bar{B}$, with algebraic $\mathrm{dsinc}(d) = \sin(d)/d$ (degree-6 polynomial for $|d| < 0.05$, $(y_2 x_1 - y_1 x_2)/d$ for $|d| \ge 0.05$). Smoothly reduces to the exact derivative at $d = 0$.
 
-## 4. Inverse Rhumb Kernel (`src/dromic/_rhumb_numpy.py::rhumb_inverse_numpy`)
+## 4. Inverse & Direct Rhumb Kernels (`src/dromic/_rhumb_numpy.py`)
 
-Ported from `Rhumb::GenInverse` ([Karney2024b, Section 2, Eqs. (7)–(12)]):
+### Inverse (`rhumb_inverse_numpy`, ported from `Rhumb::GenInverse`, [Karney2024b, Eqs. (7)–(12)])
 
-1. Subtract coordinates before trigonometry: $\phi_{12} = (\text{lat}_2 - \text{lat}_1)\frac{\pi}{180}$, and compute $\lambda_{12} = \Delta\lambda \cdot \frac{\pi}{180}$ where $\Delta\lambda$ is evaluated via `ang_diff(lon1, lon2)`.
-2. Compute geodetic unit vectors $(y_{\phi i}, x_{\phi i})$ via `sincosd_lat(lat_i)` and conformal cosines $x_{\chi i} = \cos\chi_i$ via `convert_aux_cos(C_CHI_PHI, y, x)`.
-3. Compute both $\chi_{12} = \phi_{12}(1 + \Delta[S_{\chi\phi}])$ and $\mu_{12} = \phi_{12}(1 + \Delta[S_{\mu\phi}])$ in a single shared `dclenshaw_sin6_pair` call.
-4. Compute the cancellation-free isometric difference (using $\sinh\psi_i = \tan\chi_i$, $\cosh\psi_i = 1/x_{\chi i}$):
+1. Subtract coordinates before trigonometry: $\phi_{12} = (\text{lat}_2 - \text{lat}_1)\frac{\pi}{180}$, $\lambda_{12} = \Delta\lambda \cdot \frac{\pi}{180}$ via `ang_diff(lon1, lon2)`.
+2. Geodetic unit vectors $(y_{\phi i}, x_{\phi i}) = \mathrm{sincosd\_lat}(\text{lat}_i)$ and conformal cosines $x_{\chi i} = \cos\chi_i$ via `convert_aux_cos(C_CHI_PHI, y, x)`.
+3. Shared `dclenshaw_sin6_pair` gives $\chi_{12} = \phi_{12}(1 + \Delta[S_{\chi\phi}])$ and $\mu_{12} = \phi_{12}(1 + \Delta[S_{\mu\phi}])$.
+4. Cancellation-free isometric difference: $\psi_{12} = \mathrm{asinh}((1/x_{\chi 1} + 1/x_{\chi 2})\tan(\chi_{12}/2))$.
+5. Course $\alpha_{12} = \mathrm{wrap360}(\mathrm{atan2d}(\lambda_{12}, \psi_{12}))$ and distance $s_{12}$: exact parallel arc for zonal/subnormal ($|\phi_{12}| < 10^{-100}$ or $\psi_{12} = 0$), $R_q |\mu_{12}|$ for polar endpoints, and $R_q\,\mathrm{hypot}(\lambda_{12}, \psi_{12})|\mu_{12}/\psi_{12}|$ otherwise.
+6. Specialized reductions: `rhumb_distance` and `rhumb_azimuth` share full `1 -> K`, `K -> 1`, and `(M, 1) x (1, K)` broadcast hoisting; `rhumb_leg_lengths` / `rhumb_path_length` hoist per-vertex trig once per vertex; `rhumb_cdist` / symmetric upper-triangle `rhumb_pdist` exploit verified bitwise distance symmetry $s(p, q) = s(q, p)$ (with balanced row-pairing and explicit odd-$M$ middle-row handling).
 
-```math
-\psi_{12} = \mathrm{asinh}\left(\left(\frac{1}{x_{\chi 1}} + \frac{1}{x_{\chi 2}}\right)\tan\left(\frac{\chi_{12}}{2}\right)\right)
-```
+### Direct (`rhumb_direct_numpy`, ported from `RhumbLine::GenPosition`, [Karney2024b, Eq. (13)])
 
-5. Course: $\alpha_{12} = \mathrm{wrap360}(\mathrm{atan2d}(\lambda_{12}, \psi_{12}))$.
-6. Distance $s_{12}$:
-   * Exact or subnormal zonal ($|\phi_{12}| < 10^{-100}$ or $\psi_{12} = 0$ or same pole): exact parallel arc $s_{12} = \frac{a \, x_{\phi 1}}{\sqrt{1 - e^2 y_{\phi 1}^2}}|\lambda_{12}|$ (guards against IEEE 754 subnormal precision loss in $\mu_{12}/\psi_{12}$).
-   * Polar endpoint ($|\psi_{12}| = \infty$): $s_{12} = R_q |\mu_{12}|$ (avoids $\infty \cdot 0$).
-   * General non-zonal: $s_{12} = R_q \, \mathrm{hypot}(\lambda_{12}, \psi_{12}) \left|\frac{\mu_{12}}{\psi_{12}}\right|$.
-7. **Specialized reduction kernels:** `rhumb_distance` skips `atan2d`/`wrap360` (and skips the conformal/isometric series on meridional/polar scalar legs), `rhumb_azimuth` skips the rectifying series and distance, and `rhumb_leg_lengths` / `rhumb_path_length` hoist per-vertex trig and series once per vertex instead of twice per leg.
+1. $(s_{\alpha}, c_{\alpha}) = \mathrm{sincosd}(\text{azi})$, $(y_{\phi 1}, x_{\phi 1}) = \mathrm{sincosd\_lat}(\text{lat}_1)$, $(y_{\mu 1}, x_{\mu 1})$ via `C_MU_PHI`, $\mu_{12} = s_{12} c_\alpha / R_q$.
+2. Co-latitude pole-overshoot check against `POLE_EPS = 4 * eps` (with fast chord bound skipping `atan2` on interior legs).
+3. Rotate $(y_{\mu 1}, x_{\mu 1})$ by $\mu_{12}$, renormalize via 1-step Newton-Raphson, convert $\mu_2 \to \phi_2$ via `C_PHI_MU`, evaluate $\chi_{12}, \psi_{12}, \lambda_{12}$ via `C_CHI_MU`, and wrap pre-reduced `base_lon + dlon_deg` into `[-180, 180)`.
 
-## 5. Direct Rhumb Kernel (`src/dromic/_rhumb_numpy.py::rhumb_direct_numpy`)
+## 5. Geodesic Kernels, Cross-Track & Line Intersection (`src/dromic/_geodesic.py`, `src/dromic/_lines.py`)
 
-Ported from `RhumbLine::GenPosition` ([Karney2024b, Section 2, Eq. (13)]):
+All geodesic geometry delegates strictly to public `pyproj.Geod` methods (`inv`, `fwd`, `inv_intermediate`, `fwd_intermediate`, `line_lengths`, `line_length`, `polygon_area_perimeter`), imported lazily on first geodesic call:
 
-1. Compute $(s_{\alpha}, c_{\alpha}) = \mathrm{sincosd}(\text{azi})$, $(y_{\phi 1}, x_{\phi 1})$ via `sincosd_lat(lat1)`, $(y_{\mu 1}, x_{\mu 1})$ via `convert_aux(C_MU_PHI, y, x)`, and $\mu_{12} = \frac{s_{12} c_\alpha}{R_q}$.
-2. Single-`atan2` co-latitude distance to poles: $\theta_\mu = \mathrm{atan2}(x_{\mu 1}, |y_{\mu 1}|)$, testing overshoot against `POLE_EPS = 4 * eps`.
-3. Rotate $(y_{\mu 1}, x_{\mu 1})$ by $\mu_{12}$, restore unit norm with 1-step Newton-Raphson (`1.5 - 0.5*(x^2 + y^2)`), and convert $\mu_2 \to \phi_2$ via `C_PHI_MU` (preserving exact `lat2 = lat1` when $\mu_{12} = 0$).
-4. Compute conformal cosines $x_{\chi 1}, x_{\chi 2}$ via `C_CHI_MU`, $\chi_{12} = \mu_{12}(1 + \Delta[S_{\chi\mu}])$, $\psi_{12} = \mathrm{asinh}((1/x_{\chi 1} + 1/x_{\chi 2})\tan(\chi_{12}/2))$, and $\lambda_{12} = \psi_{12}(s_\alpha / c_\alpha)$ (with exact parallel arc for $\mu_{12} = 0$, zero change for $s_{12} = 0$ or $s_\alpha = 0$, and `NaN` for polar spirals), then combine with pre-wrapped `lon1` and reduced `dlon_deg` into `[-180, 180)`.
+* **Batch, matrix & multi-threaded execution:** `geodesic_{inverse,direct,distance,azimuth}` and `geodesic_{cdist,pdist}` support `out=` buffers (aliasing-safe), tiny-1D `memoryview` fast paths (`1 <= N <= 12` inv / `10` dir), 32K scratch discarding (~67% lower memory on `distance`/`azimuth`), symmetric upper-triangle `geodesic_pdist` (`2.0x–2.25x` faster), and GIL-free `ThreadPoolExecutor` chunking via `set_geodesic_threads(workers, *, threshold=65_536)` or `threads=`.
+* **Geodesic cross-track, segment clamping & polyline nearest (`geodesic_cross_track`, `geodesic_nearest_on_path`):**
+  1. Initializes $s_0 = R\,\mathrm{atan2}(\sin(s_{13}/R)\cos\Delta\alpha_{13}, \cos(s_{13}/R))$ for near queries ($s_{13} < 5{,}000\text{ km}$), plus an 8-point global scan over $[-20{,}000\text{ km}, +20{,}000\text{ km}]$ whenever $s_{13} \ge 5{,}000\text{ km}$ or distance fails to decrease.
+  2. Refines $s^*$ via safeguarded spherical-Newton + secant/bisection on the Gauss-Lemma stationarity condition $f(s) = \cos(\alpha_{P(s)\to P_3} - \alpha_{\text{line}}(s)) = -dr/ds$ until $|\Delta s| \le 10^{-10}\text{ m}$ (vectorized across batch `Geod.fwd`/`inv` calls for `N >= 8` with exact scalar fallback on polar/far/unconverged lanes).
+  3. **Segment clamping (`clamp=True`) & `geodesic_nearest_on_path`:** Whenever $s^* < 0$ or $s^* > s_{12}$, evaluates both endpoint distances and selects $\min(d(P_1, P_3), d(P_2, P_3))$ (signed consistently with the leg orientation), preventing trans-oceanic wraparound errors on segments exceeding $10{,}000\text{ km}$. `geodesic_nearest_on_path` scans all finite legs of a polyline and returns `(leg_index, xtd_m, atd_m)` minimizing `abs(xtd_m)`.
+* **Geodesic-geodesic intersection (`geodesic_intersect`):**
+  1. Computes spherical great-circle plane normals $\mathbf{n}_1, \mathbf{n}_2$ in 3-D ECEF unit coordinates; rejects collinear/coincident tracks (`||n1 x n2|| < 1e-12`). Evaluates both antipodal candidate seeds $\pm(\mathbf{n}_1 \times \mathbf{n}_2)$ and picks the primary branch minimizing $|s_1| + |s_2|$.
+  2. Refines $(s_1, s_2)$ by step-clamped 2-D tangent-plane Newton iteration over public `Geod.fwd`/`Geod.inv` (solving the $2 \times 2$ local ENU Jacobian built from course vectors $(\sin\alpha_i, \cos\alpha_i)$). Enforces a strict post-loop convergence gate (`residual <= 1e-6 m`, else returns `(nan, nan, nan, nan)` so grazing/parallel non-convergent pairs never return silent garbage).
+* **Rhumb cross-track (`src/dromic/_lines.py::rhumb_cross_track`):**
+  * Minimizes true WGS84 geodesic distance from $P_3$ to $P(s)$ along `RhumbLine(lat1, lon1, azi)` (bounded strictly to the polar termination interval $[-\text{dist}_s, +\text{dist}_n]$ and primary spiral arm $|\Delta\lambda| \le 180^\circ$).
+  * Exact zonal parallels ($\cos\alpha = 0$) take an analytic closed-form intercept at `lon3`; oblique and meridional tracks refine the Gauss-Lemma orthogonality condition $f(s) = \cos(\alpha_{\text{geod}}(P(s)\to P_3) - \alpha_{\text{rhumb}}) = 0$ via safeguarded secant/Newton over public `Geod.inv` + `RhumbLine.position_scalar`, with the same `min(d1, d2)` `clamp=True` endpoint rule.
 
-## 6. Geodesic Kernels & Cross-Track Projection (`src/dromic/_geodesic.py`)
+## 6. Execution Engines: Scalar, Stateful/Graph, Pooled NumPy, Numba & Array API
 
-All geodesic geometry delegates strictly to public `pyproj.Geod(ellps="WGS84")` methods (`inv`, `fwd`, `inv_intermediate`, `fwd_intermediate`, `line_lengths`, `line_length`, `polygon_area_perimeter`):
-
-* **Batch & multi-threaded execution:** `geodesic_inverse`, `geodesic_direct`, `geodesic_distance`, and `geodesic_azimuth` support `out=` preallocated buffers (with input-output aliasing protection), a `memoryview` tiny-1D fast path (`1 <= N <= 12` inverse / `1 <= N <= 10` direct), zero-input-copy `1T` `pyproj.Geod(..., inplace=False)` fast paths with canonical `NaN` masking on invalid `fwd` lanes, 32,768-element tiled scratch discarding of unused outputs in `geodesic_distance` / `geodesic_azimuth` (~67% lower output memory), and optional GIL-free `ThreadPoolExecutor` chunking via `set_geodesic_threads(workers, *, threshold=65_536)` or per-call `threads=`.
-* **Geodesic cross-track (`geodesic_cross_track` / `geodesic_cross_track_scalar`):** Solves for the closest intercept $P(s^*)$ along the infinite geodesic line through `(lat1, lon1) -> (lat2, lon2)` using only public `Geod.inv` and `Geod.fwd`:
-  1. Initializes $s_0$ via spherical projection $R\,\mathrm{atan2}(\sin(s_{13}/R)\cos\Delta\alpha_{13}, \cos(s_{13}/R))$ for near queries ($s_{13} < 5{,}000\text{ km}$), plus an 8-point global scan over $s \in [-20{,}000\text{ km}, +20{,}000\text{ km}]$ whenever $s_{13} \ge 5{,}000\text{ km}$ or distance fails to decrease (eliminating antipodal-maximum traps).
-  2. Refines $s^*$ via safeguarded spherical-Newton + secant/bisection on the Gauss-Lemma stationarity condition $f(s) = \cos(\alpha_{P(s)\to P_3} - \alpha_{\text{line}}(s)) = -dr/ds$ until $|\Delta s| \le 10^{-10}\text{ m}$, signing `xtd` positive to starboard/right and negative to port/left. For batches of `N >= 8`, `_cross_track_batch_newton` executes vectorized spherical-Newton/secant iterations over batch `Geod.fwd`/`Geod.inv` calls and falls back to the exact scalar solver on polar (`|lat| > 88°`), far (`s13 >= 4,500 km`), or unconverged lanes.
-
-## 7. Scalar Fast Paths, Stateful Primitives, Cache Tiling & Optional Numba Backend
-
-* **Scalar & tiny-1D fast paths (`src/dromic/_rhumb_scalar.py`):** Pure-Python stdlib `math` scalar, tiny-1D (`N <= 40`), tiny `1 -> K` / `K -> 1` fan-out (`K <= 48`), and tiny polyline (`M <= 48`) kernels implement the exact same GeographicLib v2.4 / Karney (2024) equations while bypassing NumPy array and ufunc dispatch overhead.
-* **Stateful precomputed routing primitives (`src/dromic/_lines.py`):** Immutable value objects (`__eq__`, `__hash__`, `__repr__`, compact `__reduce__` pickling) `RhumbLine`, `GeodesicLine`, and `RhumbPoint` precompute waypoint/origin trigonometry and auxiliary latitudes once for repeated single-calc and `.sample_uniform(...)` trajectory queries (with `.from_inverse(...)` constructors and automatic Numba dispatch on `RhumbLine`/`RhumbPoint`).
-* **Thread-local cache-tiled scratch pool, `float32`/AoS staging & broadcast hoisting (`src/dromic/_rhumb_numpy.py`):** For batches exceeding `16,384` pairs (`128 KB` per `float64` array), `_rhumb_numpy.py` tiles execution in `16,384`-element slices over a `threading.local` preallocated, cache-line-padded scratch workspace pool (with re-entrancy fallback) so live intermediates remain resident in L2/L3 cache without OS allocator churn. `float32` and strided AoS inputs stage directly per tile without full upfront `float64` allocation. Broadcast hoisting lifts invariant trigonometry and auxiliary-latitude conversions outside the inner batch loop for `1 -> K`, `K -> 1`, `(M, 1) x (1, K)`, `(1, K) x (M, 1)`, and batched `(..., M, 1) x (..., 1, K)` grids.
-* **Optional lazy Numba backend (`src/dromic/_rhumb_numba.py`):** Imported lazily via `set_rhumb_backend("numba")` or scoped `with rhumb_backend("numba"):` (`contextvars`), implementing the exact same scalar equations in fused `@numba.njit(fastmath=False, cache=True)` loops (default LLVM inlining, zero `inline="always"` for fast cold JIT) with 4-arg 1-D allocating serial kernels, register-level `float32`/strided widening, full broadcast hoisting, packed read-only `_nb_state` `RhumbLine`/`RhumbPoint` JIT kernels, and multi-core `numba.prange` above `parallel_threshold` (default `512`, guarded dynamically by `numba.get_num_threads() > 1`).
+* **Scalar & tiny-batch fast paths (`src/dromic/_rhumb_scalar.py`):** Pure-Python stdlib `math` kernels for `N = 1`, tiny-1D (`N <= 40`), tiny fan-outs (`K <= 48`), and tiny polylines (`M <= 48`).
+* **Stateful primitives & indexed graph table (`src/dromic/_lines.py`):** Immutable `RhumbLine`, `GeodesicLine`, `RhumbPoint`, and `RhumbPointTable` (packed read-only `(V, 11)` `.state` array for indexed `distance_edges`/`inverse_edges`/`azimuth_edges` and `1 -> K` `distance_from`/`inverse_from`). Dispatches Numba hooks via an atomic immutable `_LinesBundle` under `_BACKEND_LOCK` (safe under `Py_GIL_DISABLED`).
+* **Thread-local cache-tiled & multi-threaded NumPy (`src/dromic/_rhumb_numpy.py`):** Uses zero-generator `_WorkspaceLease` over a `threading.local()` 16K scratch pool for 1T batches (`float32`/AoS tiled staging + full broadcast hoisting across `inv`, `dist`, `azi`, `dir`), and adaptive `65,536`-element threaded chunks (`set_rhumb_threads` / `threads=`) to avoid GIL convoying across NumPy ufuncs (`0 ULP` parity).
+* **Optional lazy Numba backend & `dromic.numba` (`src/dromic/_rhumb_numba.py`, `src/dromic/numba.py`):** Fused `@numba.njit(fastmath=False, cache=True)` kernels with 4-arg 1-D allocating serial loops, register-level `float32`/strided widening, full broadcast hoisting, packed stateful/graph kernels, `numba.prange` at `threshold = 512`, and 10 public `@njit`-callable device exports in `dromic.numba`.
+* **Zero-dependency Python Array API (`src/dromic/_rhumb_array_api.py`):** Pure functional Array API 2023.12 implementation (zero `out=`, zero in-place ops, zero host syncs) using `xp.trunc`-based `fmod` emulation for large longitudes, dtype-scaled zonal thresholds (`smallest_normal * 1e4` for `float32`/`float64`), and double-`where` safe denominators (`xp.where(c, zero, num / xp.where(c, one, den))`) so reverse-mode autodiff (`jax.grad`, `torch.autograd`) produces zero `NaN` gradients even on singular polar, zonal, and coincident inputs.

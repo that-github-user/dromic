@@ -8,6 +8,7 @@ import math
 import warnings
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -31,35 +32,53 @@ NUMBA_SRC = Path(__file__).resolve().parents[1] / "src" / "dromic" / "_rhumb_num
 
 
 def test_numba_fastmath_strictly_disabled_ast_and_runtime() -> None:
-    """Every Numba JIT decorator must explicitly set `fastmath=False` (never fastmath=True)."""
-    tree = ast.parse(NUMBA_SRC.read_text(encoding="utf-8"))
+    """Every Numba JIT decorator across all `src/dromic/*.py` sets `fastmath=False, cache=True`."""
+    src_dir = NUMBA_SRC.parent
     ast_njit_names: set[str] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.FunctionDef):
-            for dec in node.decorator_list:
-                if isinstance(dec, ast.Call):
-                    func = dec.func
-                    name = (
-                        func.attr
-                        if isinstance(func, ast.Attribute)
-                        else (func.id if isinstance(func, ast.Name) else "")
-                    )
-                    if name in {"njit", "jit", "vectorize", "guvectorize"}:
-                        ast_njit_names.add(node.name)
-                        kw = {k.arg: k.value for k in dec.keywords}
-                        assert "fastmath" in kw, f"{node.name} missing explicit fastmath=False"
-                        val = kw["fastmath"]
-                        assert isinstance(val, ast.Constant), f"{node.name} must set fastmath=False"
-                        assert val.value is False, f"{node.name} must set fastmath=False"
-                        assert "cache" in kw, f"{node.name} missing explicit cache=True"
-                        cval = kw["cache"]
-                        assert isinstance(cval, ast.Constant), f"{node.name} must set cache=True"
-                        assert cval.value is True, f"{node.name} must set cache=True"
-                        if "inline" in kw:
-                            ival = kw["inline"]
-                            is_always = isinstance(ival, ast.Constant) and ival.value == "always"
-                            assert not is_always, f"{node.name} must not set inline='always'"
-    assert len(ast_njit_names) >= 20
+    for py_path in sorted(src_dir.glob("*.py")):
+        tree = ast.parse(py_path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.FunctionDef):
+                for dec in node.decorator_list:
+                    if isinstance(dec, ast.Call):
+                        func = dec.func
+                        name = (
+                            func.attr
+                            if isinstance(func, ast.Attribute)
+                            else (func.id if isinstance(func, ast.Name) else "")
+                        )
+                        if name in {"njit", "jit", "vectorize", "guvectorize"}:
+                            ast_njit_names.add(node.name)
+                            kw = {k.arg: k.value for k in dec.keywords}
+                            assert "fastmath" in kw, (
+                                f"{py_path.name}:{node.name} missing explicit fastmath=False"
+                            )
+                            val = kw["fastmath"]
+                            assert isinstance(val, ast.Constant), (
+                                f"{py_path.name}:{node.name} must set fastmath=False"
+                            )
+                            assert val.value is False, (
+                                f"{py_path.name}:{node.name} must set fastmath=False"
+                            )
+                            assert "cache" in kw, (
+                                f"{py_path.name}:{node.name} missing explicit cache=True"
+                            )
+                            cval = kw["cache"]
+                            assert isinstance(cval, ast.Constant), (
+                                f"{py_path.name}:{node.name} must set cache=True"
+                            )
+                            assert cval.value is True, (
+                                f"{py_path.name}:{node.name} must set cache=True"
+                            )
+                            if "inline" in kw:
+                                ival = kw["inline"]
+                                is_always = (
+                                    isinstance(ival, ast.Constant) and ival.value == "always"
+                                )
+                                assert not is_always, (
+                                    f"{py_path.name}:{node.name} must not set inline='always'"
+                                )
+    assert len(ast_njit_names) >= 35
 
     import dromic._rhumb_numba as rnb
 
@@ -1533,3 +1552,151 @@ def test_numba_packed_state_and_alloc_1d_small_batch_parity() -> None:
         _assert_inv_parity(g_1t[0], g_1t[1], r_1t[0], r_1t[1])
     finally:
         numba.set_num_threads(orig_threads)
+
+
+def test_public_dromic_numba_device_submodule_serial_and_prange() -> None:
+    """All 10 `dromic.numba` exports compose inside outer `@njit` serial & `prange` loops."""
+    import dromic
+    import dromic.numba as dnb
+
+    expected_exports = [
+        "pack_rhumb_line",
+        "pack_rhumb_point",
+        "rhumb_azimuth_scalar",
+        "rhumb_direct_scalar",
+        "rhumb_distance_scalar",
+        "rhumb_inverse_scalar",
+        "rhumb_line_position_packed",
+        "rhumb_point_azimuth_packed",
+        "rhumb_point_distance_packed",
+        "rhumb_point_inverse_packed",
+    ]
+    assert dnb.__all__ == expected_exports
+    for sym in expected_exports:
+        fn = getattr(dnb, sym)
+        assert hasattr(fn, "targetoptions")
+        assert fn.targetoptions.get("fastmath") is False
+
+    @numba.njit(fastmath=False)
+    def _eval_serial(
+        la1: np.ndarray,  # type: ignore[type-arg]
+        lo1: np.ndarray,  # type: ignore[type-arg]
+        la2: np.ndarray,  # type: ignore[type-arg]
+        lo2: np.ndarray,  # type: ignore[type-arg]
+        s_step: np.ndarray,  # type: ignore[type-arg]
+    ) -> tuple[Any, ...]:
+        n = la1.shape[0]
+        o_az = np.empty(n, dtype=np.float64)
+        o_s = np.empty(n, dtype=np.float64)
+        o_d = np.empty(n, dtype=np.float64)
+        o_a = np.empty(n, dtype=np.float64)
+        o_la = np.empty(n, dtype=np.float64)
+        o_lo = np.empty(n, dtype=np.float64)
+        p_az = np.empty(n, dtype=np.float64)
+        p_s = np.empty(n, dtype=np.float64)
+        p_a = np.empty(n, dtype=np.float64)
+        p_d = np.empty(n, dtype=np.float64)
+        p_la = np.empty(n, dtype=np.float64)
+        p_lo = np.empty(n, dtype=np.float64)
+        for i in range(n):
+            az, dist = dnb.rhumb_inverse_scalar(la1[i], lo1[i], la2[i], lo2[i])
+            o_az[i] = az
+            o_s[i] = dist
+            o_d[i] = dnb.rhumb_distance_scalar(la1[i], lo1[i], la2[i], lo2[i])
+            o_a[i] = dnb.rhumb_azimuth_scalar(la1[i], lo1[i], la2[i], lo2[i])
+            dla, dlo = dnb.rhumb_direct_scalar(la1[i], lo1[i], az, s_step[i])
+            o_la[i] = dla
+            o_lo[i] = dlo
+
+            st1 = dnb.pack_rhumb_point(la1[i], lo1[i])
+            st2 = dnb.pack_rhumb_point(la2[i], lo2[i])
+            iaz, idist = dnb.rhumb_point_inverse_packed(st1, st2)
+            p_az[i] = iaz
+            p_s[i] = idist
+            p_a[i] = dnb.rhumb_point_azimuth_packed(st1, st2)
+            p_d[i] = dnb.rhumb_point_distance_packed(st1, st2)
+
+            lst = dnb.pack_rhumb_line(la1[i], lo1[i], az)
+            lla, llo = dnb.rhumb_line_position_packed(s_step[i], lst)
+            p_la[i] = lla
+            p_lo[i] = llo
+        return o_az, o_s, o_d, o_a, o_la, o_lo, p_az, p_s, p_a, p_d, p_la, p_lo
+
+    @numba.njit(fastmath=False, parallel=True)
+    def _eval_parallel(
+        la1: np.ndarray,  # type: ignore[type-arg]
+        lo1: np.ndarray,  # type: ignore[type-arg]
+        la2: np.ndarray,  # type: ignore[type-arg]
+        lo2: np.ndarray,  # type: ignore[type-arg]
+    ) -> tuple[np.ndarray, np.ndarray]:  # type: ignore[type-arg]
+        n = la1.shape[0]
+        o_az = np.empty(n, dtype=np.float64)
+        o_s = np.empty(n, dtype=np.float64)
+        for i in numba.prange(n):
+            st1 = dnb.pack_rhumb_point(la1[i], lo1[i])
+            st2 = dnb.pack_rhumb_point(la2[i], lo2[i])
+            o_az[i] = dnb.rhumb_point_azimuth_packed(st1, st2)
+            o_s[i] = dnb.rhumb_point_distance_packed(st1, st2)
+        return o_az, o_s
+
+    rng = np.random.default_rng(20261210)
+    n = 128
+    la1 = np.concatenate([[90.0, -90.0, 36.0, 36.0, 95.0], rng.uniform(-85.0, 85.0, n - 5)])
+    lo1 = np.concatenate([[10.0, 1e308, -76.0, -76.0, 0.0], rng.uniform(-180.0, 180.0, n - 5)])
+    la2 = np.concatenate([[0.0, 90.0, 50.0, 36.0, 10.0], rng.uniform(-85.0, 85.0, n - 5)])
+    lo2 = np.concatenate([[20.0, -50.0, -76.0, -5.0, 20.0], rng.uniform(-180.0, 180.0, n - 5)])
+    s_step = np.concatenate([[0.0, 1e5, 2e5, 3e5, 1e4], rng.uniform(100.0, 5e5, n - 5)])
+
+    with dromic.rhumb_backend("numba", parallel=False):
+        ref_az, ref_s = dromic.rhumb_inverse(la1, lo1, la2, lo2)
+        ref_d = dromic.rhumb_distance(la1, lo1, la2, lo2)
+        ref_a = dromic.rhumb_azimuth(la1, lo1, la2, lo2)
+        ref_la, ref_lo = dromic.rhumb_direct(la1, lo1, ref_az, s_step)
+
+    o_az, o_s, o_d, o_a, o_la, o_lo, p_az, p_s, p_a, p_d, p_la, p_lo = _eval_serial(
+        la1, lo1, la2, lo2, s_step
+    )
+    pr_az, pr_s = _eval_parallel(la1, lo1, la2, lo2)
+
+    np.testing.assert_array_equal(o_az, ref_az)
+    np.testing.assert_array_equal(o_s, ref_s)
+    np.testing.assert_array_equal(o_d, ref_d)
+    np.testing.assert_array_equal(o_a, ref_a)
+    np.testing.assert_array_equal(o_la, ref_la)
+    np.testing.assert_array_equal(o_lo, ref_lo)
+    np.testing.assert_array_equal(p_az, ref_az)
+    np.testing.assert_array_equal(p_s, ref_s)
+    np.testing.assert_array_equal(p_a, ref_az)
+    np.testing.assert_array_equal(p_d, ref_s)
+    np.testing.assert_array_equal(p_la, ref_la)
+    np.testing.assert_array_equal(p_lo, ref_lo)
+    np.testing.assert_array_equal(pr_az, ref_az)
+    np.testing.assert_array_equal(pr_s, ref_s)
+
+
+def test_rhumb_point_azimuth_to_numba_parity() -> None:
+    """`RhumbPoint.azimuth_to` accelerates via packed Numba with exact parity."""
+    from dromic import RhumbPoint, rhumb_backend
+
+    pts = [
+        RhumbPoint(36.85, -76.29),
+        RhumbPoint(50.11, -76.29),  # meridional
+        RhumbPoint(36.85, -5.53),  # zonal
+        RhumbPoint(90.0, 15.0),  # north pole
+        RhumbPoint(-90.0, -170.0),  # south pole
+        RhumbPoint(10.0, 1e308),  # extreme lon
+        RhumbPoint(95.0, 0.0),  # invalid
+    ]
+    for p1 in pts:
+        for p2 in pts:
+            with rhumb_backend("numpy"):
+                az_np = p1.azimuth_to(p2)
+            with rhumb_backend("numba"):
+                az_nb = p1.azimuth_to(p2)
+                az_inv, _ = p1.inverse_to(p2)
+            assert type(az_nb) is float
+            if math.isnan(az_np):
+                assert math.isnan(az_nb) and math.isnan(az_inv)
+            else:
+                assert abs(math.remainder(az_nb - az_np, 360.0)) <= 1e-12
+                assert az_nb == az_inv

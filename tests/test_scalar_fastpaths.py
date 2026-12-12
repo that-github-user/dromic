@@ -64,7 +64,7 @@ except ImportError:
 
 
 def _assert_inv_phys_close(got_az: object, got_s: object, ref_az: object, ref_s: object) -> None:
-    """Wrap-aware physical parity check across libm / SIMD backends (<= 1e-12 deg, <= 25 nm)."""
+    """Wrap-aware parity check across libm / SIMD backends (<= 1e-12 deg, <= 25 nanometers)."""
     ga = np.asarray(got_az, dtype=np.float64)
     gs = np.asarray(got_s, dtype=np.float64)
     ra = np.asarray(ref_az, dtype=np.float64)
@@ -87,7 +87,7 @@ def _assert_inv_phys_close(got_az: object, got_s: object, ref_az: object, ref_s:
 
 
 def _assert_dir_phys_close(got_la: object, got_lo: object, ref_la: object, ref_lo: object) -> None:
-    """Wrap-aware physical parity check for direct rhumb across libm / SIMD (<= 25 nm)."""
+    """Wrap-aware parity check for direct rhumb across libm / SIMD (<= 25 nanometers)."""
     gla = np.asarray(got_la, dtype=np.float64)
     glo = np.asarray(got_lo, dtype=np.float64)
     rla = np.asarray(ref_la, dtype=np.float64)
@@ -302,7 +302,7 @@ def test_zero_ulp_parity_across_all_rhumb_execution_paths() -> None:
     chunk_az, chunk_s = rhumb_inverse(la1, lo1, la2, lo2)
     chunk_la2, chunk_lo2 = rhumb_direct(la1, lo1, chunk_az, chunk_s)
 
-    # Check scalar & tiny-1D on tail + sample slices (same-libm exact 0 ULP; cross-SIMD <= 25 nm)
+    # Check scalar & tiny-1D on tail + samples (same-libm 0 ULP; cross-SIMD <= 25 nanometers)
     idx = np.concatenate([np.arange(0, 36), np.arange(n - 4, n)])  # 40 elements (tiny-1D path)
     tiny_az, tiny_s = rhumb_inverse(
         np.ascontiguousarray(la1[idx]),

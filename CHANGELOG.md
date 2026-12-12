@@ -5,6 +5,28 @@ All notable changes to `dromic` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-11
+
+### Added
+- **Public `dromic.numba` `@njit`-callable device submodule (10 exports):** Exposes `rhumb_inverse_scalar`, `rhumb_direct_scalar`, `rhumb_distance_scalar`, `rhumb_azimuth_scalar`, `pack_rhumb_line`, `pack_rhumb_point`, `rhumb_line_position_packed`, `rhumb_point_inverse_packed`, `rhumb_point_distance_packed`, and `rhumb_point_azimuth_packed` (all `@numba.njit(fastmath=False, cache=True)`) for direct zero-FFI composition inside user `@njit` simulations and graph planners (`5.1x–36x` faster than Python-to-JIT FFI).
+- **Zero-dependency Python Array API (`__array_namespace__`, 2023.12):** Pure functional `_rhumb_array_api.py` automatically dispatches non-NumPy Array API tensors (JAX `jit`/`grad`, PyTorch CPU/CUDA/MPS, CuPy, Dask, `array-api-strict`) on `rhumb_inverse`, `rhumb_direct`, `rhumb_distance`, and `rhumb_azimuth` with `0 ns` overhead on NumPy/Numba, dtype-scaled `float32`/`float64` zonal thresholds, `xp.trunc` large-longitude reduction, and double-`where` `NaN`-free autodiff guards.
+- **Pairwise distance matrices (`rhumb_cdist`, `rhumb_pdist`, `geodesic_cdist`, `geodesic_pdist`):** `(M, 2) x (N, 2)` `(lat, lon)` matrices and symmetric upper-triangle `pdist` (`condensed=False/True`, `out=`, `threads=`), exploiting bitwise distance symmetry (`1.55x–2.25x` faster, up to `667 M effective cells/s` in Numba, `2x` less RAM when condensed, with exact odd-`M` middle-row handling).
+- **Indexed graph vertex table (`RhumbPointTable(lats, lons)`):** Immutable packed `(V, 11)` read-only `.state` array with `distance_edges`, `inverse_edges`, `azimuth_edges`, `distance_from`, and `inverse_from` (`4.1x` faster than Numba `prange` gather copies at `201.6 M edges/s`, `5.3x–14.7x` faster on `1 -> K` neighbor relaxation, directly consumable by `dromic.numba`).
+- **Custom reference ellipsoids (`Ellipsoid(a, f)`, `Ellipsoid.from_inv_f`) & 7 presets (`WGS84`, `GRS80`, `NAD83`, `CLARKE1866`, `FAI_SPHERE`, `MARS`, `MOON`):** Method-based API (`0.0 ns` regression on top-level WGS84 hot paths), nanometer-exact for all `|f| <= 0.01` (`1/100`), with an exact `f == 0` spherical fast path (`4.76x` faster scalar).
+- **GIL-free multi-threaded pure-NumPy rhumb (`get_rhumb_threads`, `set_rhumb_threads`, `threads=`):** Adaptive `65,536`-element threaded chunks (`default (1, 131_072)`) deliver up to `3.19x` (`41.3 Mpairs/s`, `0 ULP`) speedup on pure NumPy with zero Numba dependency.
+- **Geometric navigation primitives:** Segment-clamped `geodesic_cross_track(..., clamp=True)` (with trans-oceanic `min(d1, d2)` endpoint safeguard), `geodesic_nearest_on_path(lats, lons, lat3, lon3)`, `rhumb_cross_track` / `rhumb_cross_track_scalar` (analytic zonal + pole-bounded Newton/secant), and `geodesic_intersect(lat1, lon1, azi1, lat2, lon2, azi2)` (3-D spherical seed + step-clamped 2-D tangent Newton with `<= 1e-6 m` residual gate, `1,132x` faster than `PyGeodesy Intersector`).
+- **Researcher extras (`dromic[verify]` & `dromic[bench]`):** Split verification (`pytest`, `hypothesis`, `pygeodesy`) and benchmarking (`pytest`, `pytest-benchmark`, `pygeodesy`) extras out of `dromic[dev]` in `pyproject.toml`, and added Python `3.14` to `.github/workflows/ci.yml`.
+
+### Changed
+- **Lazy `pyproj` import:** Deferred `import pyproj` inside `_geodesic.py` and `_lines.py` until first geodesic call while keeping `pyproj` a mandatory runtime dependency, cutting rhumb-only `import dromic` latency roughly in half (`~104 ms -> ~50 ms`).
+- **Decoupled standalone CLI benchmarks:** Lazy-guarded `import pytest` in `benchmarks/bench_dromic.py` so standalone `python benchmarks/bench_dromic.py` runs without `pytest` installed, and expanded `dromic.__all__` to 56 public exports.
+
+### Fixed
+- **Free-threading torn-read race in `_lines.py`:** Replaced 6 mutable `_LINES_NB_*` module globals with an immutable `_LinesBundle` swapped atomically under `_BACKEND_LOCK`, eliminating a reproduced `20.8%` torn `(kernel, parallel, threshold)` snapshot race under concurrent backend switching and ensuring Python 3.13t/3.14t (`Py_GIL_DISABLED`) safety.
+- **Missing broadcast hoisting in `rhumb_distance_numpy` & `rhumb_azimuth_numpy`:** Backported `1 -> K`, `K -> 1`, and `(M, 1) x (1, K)` hoisting (previously only in `rhumb_inverse_numpy`), fixing a `1.69x` matrix performance regression (`95.1 -> 56.3 ns/cell`).
+- **Missing Numba hook on `RhumbPoint.azimuth_to`:** Wired `rhumb_point_azimuth_packed_numba` into `RhumbPoint.azimuth_to` (`2.85x` faster under Numba backend).
+- **Silent `np.ma.MaskedArray` mask drop:** Promotion (`_math.py` / `__init__.py`) now converts masked `MaskedArray` elements to `NaN` via `np.ma.filled(..., np.nan)` instead of silently computing on hidden underlying values, and spelled out the remaining abbreviated nanometer comments in `_rhumb_numpy.py` and `_rhumb_scalar.py`.
+
 ## [0.2.0] - 2026-12-07
 
 ### Added

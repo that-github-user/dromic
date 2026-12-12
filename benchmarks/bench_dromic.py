@@ -10,24 +10,29 @@ from __future__ import annotations
 import os
 import platform
 import time
-from typing import Any
+from collections.abc import Callable
+from typing import Any, TypeVar, cast
 
 import numpy as np
 import pyproj
-import pytest
 
 from dromic import (
+    FAI_SPHERE,
     GeodesicLine,
     RhumbLine,
     RhumbPoint,
+    RhumbPointTable,
     geodesic_cross_track,
     geodesic_cross_track_scalar,
     geodesic_direct,
     geodesic_distance,
     geodesic_distance_scalar,
     geodesic_intermediate,
+    geodesic_intersect,
     geodesic_inverse,
+    geodesic_pdist,
     get_numba_parallel,
+    rhumb_cross_track_scalar,
     rhumb_direct,
     rhumb_direct_scalar,
     rhumb_distance,
@@ -35,9 +40,31 @@ from dromic import (
     rhumb_intermediate,
     rhumb_inverse,
     rhumb_inverse_scalar,
+    rhumb_pdist,
     set_numba_parallel,
     set_rhumb_backend,
 )
+
+_pytest: Any = None
+try:
+    import pytest as _pytest_mod
+
+    _pytest = _pytest_mod
+except ImportError:
+    pass
+
+_F = TypeVar("_F", bound=Callable[..., Any])
+
+
+def _parametrize(argnames: str, argvalues: list[int]) -> Callable[[_F], _F]:
+    if _pytest is not None:
+        return cast(Callable[[_F], _F], _pytest.mark.parametrize(argnames, argvalues))
+
+    def _identity(fn: _F) -> _F:
+        return fn
+
+    return _identity
+
 
 _SCALAR_INV_ARGS: tuple[float, float, float, float] = (36.85, -76.29, 50.11, -5.53)
 _SCALAR_DIR_ARGS: tuple[float, float, float, float] = (36.85, -76.29, 62.5, 500_000.0)
@@ -71,7 +98,7 @@ def _make_dataset(
     return lat1, lon1, lat2, lon2, azi, s12
 
 
-@pytest.mark.parametrize("n", [1, 1_000, 100_000, 10_000_000])
+@_parametrize("n", [1, 1_000, 100_000, 10_000_000])
 def test_bench_rhumb_inverse(benchmark: Any, n: int) -> None:
     if n == 1:
         benchmark(rhumb_inverse, *_SCALAR_INV_ARGS)
@@ -81,7 +108,7 @@ def test_bench_rhumb_inverse(benchmark: Any, n: int) -> None:
     benchmark.pedantic(rhumb_inverse, args=(lat1, lon1, lat2, lon2), rounds=rounds, warmup_rounds=1)
 
 
-@pytest.mark.parametrize("n", [1, 1_000, 100_000, 10_000_000])
+@_parametrize("n", [1, 1_000, 100_000, 10_000_000])
 def test_bench_rhumb_direct(benchmark: Any, n: int) -> None:
     if n == 1:
         benchmark(rhumb_direct, *_SCALAR_DIR_ARGS)
@@ -91,7 +118,7 @@ def test_bench_rhumb_direct(benchmark: Any, n: int) -> None:
     benchmark.pedantic(rhumb_direct, args=(lat1, lon1, azi, s12), rounds=rounds, warmup_rounds=1)
 
 
-@pytest.mark.parametrize("n", [1, 1_000, 100_000, 10_000_000])
+@_parametrize("n", [1, 1_000, 100_000, 10_000_000])
 def test_bench_geodesic_inverse(benchmark: Any, n: int) -> None:
     if n == 1:
         benchmark(geodesic_inverse, *_SCALAR_INV_ARGS)
@@ -103,7 +130,7 @@ def test_bench_geodesic_inverse(benchmark: Any, n: int) -> None:
     )
 
 
-@pytest.mark.parametrize("n", [1, 1_000, 100_000, 10_000_000])
+@_parametrize("n", [1, 1_000, 100_000, 10_000_000])
 def test_bench_geodesic_direct(benchmark: Any, n: int) -> None:
     if n == 1:
         benchmark(geodesic_direct, *_SCALAR_DIR_ARGS)
@@ -133,6 +160,21 @@ def _median_ns_per_pair(
         times.append((t1 - t0) / inner_iters)
     med_s = float(np.median(times))
     return (med_s / n) * 1e9
+
+
+def _haversine_numpy(
+    lat1: np.ndarray[Any, np.dtype[np.float64]],
+    lon1: np.ndarray[Any, np.dtype[np.float64]],
+    lat2: np.ndarray[Any, np.dtype[np.float64]],
+    lon2: np.ndarray[Any, np.dtype[np.float64]],
+) -> np.ndarray[Any, np.dtype[np.float64]]:
+    """Textbook vectorized spherical Haversine distance (m, R=6,371,008.8 m)."""
+    p1 = np.radians(lat1)
+    p2 = np.radians(lat2)
+    dp = p2 - p1
+    dl = np.radians(lon2 - lon1)
+    a = np.sin(0.5 * dp) ** 2 + np.cos(p1) * np.cos(p2) * (np.sin(0.5 * dl) ** 2)
+    return np.asarray(12_742_017.6 * np.arcsin(np.sqrt(np.clip(a, 0.0, 1.0))), dtype=np.float64)
 
 
 def _run_routing_highlights(modes: tuple[str, ...], geod: pyproj.Geod) -> None:
@@ -227,6 +269,23 @@ def _run_routing_highlights(modes: tuple[str, ...], geod: pyproj.Geod) -> None:
             "dromic NumPy (1T)",
             _median_ns_per_pair(rhumb_intermediate, _SCALAR_INV_ARGS, 1, 7, 300, {"n_points": 100}),
         ),
+        (
+            "rhumb_cross_track_scalar",
+            "dromic math+geod (1T)",
+            _median_ns_per_pair(rhumb_cross_track_scalar, _SCALAR_XTD_ARGS, 1, 7, 300),
+        ),
+        (
+            "geodesic_intersect",
+            "dromic geod (1T C)",
+            _median_ns_per_pair(
+                geodesic_intersect, (36.85, -76.29, 60.0, 50.11, -5.53, 210.0), 1, 7, 100
+            ),
+        ),
+        (
+            "FAI_SPHERE.rhumb_inverse",
+            "dromic sphere (1T)",
+            _median_ns_per_pair(FAI_SPHERE.rhumb_inverse, _SCALAR_INV_ARGS, 1, 7, 3_000),
+        ),
     ]
 
     if has_numba:
@@ -318,6 +377,75 @@ def _run_routing_highlights(modes: tuple[str, ...], geod: pyproj.Geod) -> None:
         print(
             f"| rhumb_distance | {disp:21s} | {r_dist:8.1f} | {1e3 / r_dist:7.2f} "
             f"| {raw_inv / r_dist:5.2f}x |"
+        )
+
+    set_rhumb_backend("numpy")
+    hav_ns = _median_ns_per_pair(_haversine_numpy, inv_args, n_hi, 5)
+    r_inv_t8 = _median_ns_per_pair(rhumb_inverse, inv_args, n_hi, 5, kwargs={"threads": 8})
+    r_dist_t8 = _median_ns_per_pair(rhumb_distance, inv_args, n_hi, 5, kwargs={"threads": 8})
+    print(
+        f"| Haversine (spherical approx.) | Baseline: NumPy (1T) | {hav_ns:8.1f} "
+        f"| {1e3 / hav_ns:7.2f} | {raw_inv / hav_ns:5.2f}x |"
+    )
+    print(
+        f"| rhumb_inverse(threads=8) | dromic NumPy (8T) | {r_inv_t8:8.1f} "
+        f"| {1e3 / r_inv_t8:7.2f} | {raw_inv / r_inv_t8:5.2f}x |"
+    )
+    print(
+        f"| rhumb_distance(threads=8) | dromic NumPy (8T) | {r_dist_t8:8.1f} "
+        f"| {1e3 / r_dist_t8:7.2f} | {raw_inv / r_dist_t8:5.2f}x |"
+    )
+    print()
+
+    # v0.3.0 pairwise pdist & RhumbPointTable graph highlights
+    rng_g = np.random.default_rng(20261208)
+    m_pts = 500
+    pts_m = np.column_stack(
+        [rng_g.uniform(-75.0, 75.0, m_pts), rng_g.uniform(-180.0, 180.0, m_pts)]
+    )
+    eff_cells = m_pts * m_pts
+    n_edges = 200_000
+    u_e = rng_g.integers(0, m_pts, n_edges)
+    v_e = rng_g.integers(0, m_pts, n_edges)
+
+    print(f"### v0.3.0 Pairwise `pdist` (M = {m_pts}) & Graph `RhumbPointTable` (E = {n_edges:,})")
+    print("| Operation | Engine | ns/cell or edge | Effective Rate |")
+    print("| :--- | :--- | ---: | ---: |")
+    g_pd_t8 = _median_ns_per_pair(
+        geodesic_pdist, (pts_m,), eff_cells, 5, kwargs={"condensed": True, "threads": 8}
+    )
+    print(
+        f"| geodesic_pdist(condensed, 8T) | dromic geod (8T C) | {g_pd_t8:8.2f} "
+        f"| {1e3 / g_pd_t8:7.2f} M/s |"
+    )
+    set_rhumb_backend("numpy")
+    r_pd_np = _median_ns_per_pair(
+        rhumb_pdist, (pts_m,), eff_cells, 5, kwargs={"condensed": True, "threads": 8}
+    )
+    print(
+        f"| rhumb_pdist(condensed, 8T) | dromic NumPy (8T) | {r_pd_np:8.2f} "
+        f"| {1e3 / r_pd_np:7.2f} M/s |"
+    )
+    tbl_np = RhumbPointTable(pts_m[:, 0], pts_m[:, 1])
+    t_ed_np = _median_ns_per_pair(tbl_np.distance_edges, (u_e, v_e), n_edges, 5)
+    print(
+        f"| RhumbPointTable.distance_edges | dromic NumPy (1T) | {t_ed_np:8.2f} "
+        f"| {1e3 / t_ed_np:7.2f} M/s |"
+    )
+    if has_numba:
+        set_rhumb_backend("numba", parallel=True, parallel_threshold=512)
+        r_pd_nb = _median_ns_per_pair(
+            rhumb_pdist, (pts_m,), eff_cells, 5, kwargs={"condensed": True}
+        )
+        print(
+            f"| rhumb_pdist(condensed) | dromic numba (prange) | {r_pd_nb:8.2f} "
+            f"| {1e3 / r_pd_nb:7.2f} M/s |"
+        )
+        tbl_nb = RhumbPointTable(pts_m[:, 0], pts_m[:, 1])
+        t_ed_nb = _median_ns_per_pair(tbl_nb.distance_edges, (u_e, v_e), n_edges, 5)
+        print(
+            f"| RhumbPointTable.distance_edges | dromic numba (prange) | {t_ed_nb:8.2f} "
+            f"| {1e3 / t_ed_nb:7.2f} M/s |"
         )
     print()
 

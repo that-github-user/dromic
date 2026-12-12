@@ -44,9 +44,10 @@ def _ang_err(a: Any, b: Any) -> float:
 
 
 def test_runtime_import_isolation() -> None:
-    """Importing dromic must never import test/optional dependencies."""
+    """Importing dromic must never eagerly import optional, test, or lazy dependencies."""
     code = (
         "import sys, dromic; "
+        "assert 'pyproj' not in sys.modules; "
         "assert 'pygeodesy' not in sys.modules; "
         "assert 'numba' not in sys.modules; "
         "assert 'pytest' not in sys.modules"
@@ -212,13 +213,23 @@ def test_public_reexports_and_all_contract() -> None:
     import dromic
 
     expected = [
+        "CLARKE1866",
+        "FAI_SPHERE",
+        "GRS80",
+        "MARS",
+        "MOON",
+        "NAD83",
+        "WGS84",
+        "Ellipsoid",
         "GeodesicLine",
         "RhumbBackend",
         "RhumbLine",
         "RhumbPoint",
+        "RhumbPointTable",
         "__version__",
         "geodesic_azimuth",
         "geodesic_azimuth_scalar",
+        "geodesic_cdist",
         "geodesic_cross_track",
         "geodesic_cross_track_scalar",
         "geodesic_direct",
@@ -226,17 +237,24 @@ def test_public_reexports_and_all_contract() -> None:
         "geodesic_distance",
         "geodesic_distance_scalar",
         "geodesic_intermediate",
+        "geodesic_intersect",
         "geodesic_inverse",
         "geodesic_inverse_scalar",
         "geodesic_leg_lengths",
+        "geodesic_nearest_on_path",
         "geodesic_path_length",
+        "geodesic_pdist",
         "geodesic_polygon_area_perimeter",
         "get_geodesic_threads",
         "get_numba_parallel",
         "get_rhumb_backend",
+        "get_rhumb_threads",
         "rhumb_azimuth",
         "rhumb_azimuth_scalar",
         "rhumb_backend",
+        "rhumb_cdist",
+        "rhumb_cross_track",
+        "rhumb_cross_track_scalar",
         "rhumb_direct",
         "rhumb_direct_scalar",
         "rhumb_distance",
@@ -246,9 +264,11 @@ def test_public_reexports_and_all_contract() -> None:
         "rhumb_inverse_scalar",
         "rhumb_leg_lengths",
         "rhumb_path_length",
+        "rhumb_pdist",
         "set_geodesic_threads",
         "set_numba_parallel",
         "set_rhumb_backend",
+        "set_rhumb_threads",
     ]
     assert dromic.__all__ == expected
     for name in expected:
@@ -1029,4 +1049,203 @@ def test_rhumb_backend_scope_asyncio_tasks_isolated() -> None:
     assert results[1] == ["numpy"] * 7 + ["numpy"]
     assert results[2] == ["numba"] * 3 + ["numpy"]
     assert results[3] == ["numpy"] * 4 + ["numpy"]
+    _assert_no_active_scope()
+
+
+def test_masked_array_propagates_nan_rhumb_and_geodesic() -> None:
+    """Masked entries in `np.ma.MaskedArray` become `NaN` without mutating valid lanes."""
+    raw_la1 = np.array([10.0, 20.0, 30.0, 40.0], dtype=np.float64)
+    raw_lo1 = np.array([5.0, 15.0, 25.0, 35.0], dtype=np.float64)
+    raw_la2 = np.array([15.0, 25.0, 35.0, 45.0], dtype=np.float64)
+    raw_lo2 = np.array([10.0, 20.0, 30.0, 40.0], dtype=np.float64)
+    m_la1: Any = np.ma.masked_array(raw_la1, mask=[False, True, False, False])
+    m_lo2: Any = np.ma.masked_array(raw_lo2, mask=[False, False, True, False])
+    # Masking an integer array also converts cleanly to float64 with NaN
+    m_az: Any = np.ma.masked_array(np.array([45, 90, 135, 180]), mask=[False, True, False, False])
+    m_s: Any = np.ma.masked_array(
+        np.array([1e4, 2e4, 3e4, 4e4], dtype=np.float32), mask=[False, False, True, False]
+    )
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        r_az, r_s = dromic.rhumb_inverse(m_la1, raw_lo1, raw_la2, m_lo2)
+        r_d = dromic.rhumb_distance(m_la1, raw_lo1, raw_la2, m_lo2)
+        r_a = dromic.rhumb_azimuth(m_la1, raw_lo1, raw_la2, m_lo2)
+        r_l2, r_o2 = dromic.rhumb_direct(m_la1, raw_lo1, m_az, m_s)
+
+        g_a1, g_a2, g_s = dromic.geodesic_inverse(m_la1, raw_lo1, raw_la2, m_lo2)
+        g_d = dromic.geodesic_distance(m_la1, raw_lo1, raw_la2, m_lo2)
+        g_a = dromic.geodesic_azimuth(m_la1, raw_lo1, raw_la2, m_lo2)
+        g_l2, g_o2, g_az2 = dromic.geodesic_direct(m_la1, raw_lo1, m_az, m_s)
+
+        gx, ga = dromic.geodesic_cross_track(0.0, 0.0, 0.0, 10.0, m_la1, raw_lo1)
+        rx, ra = dromic.rhumb_cross_track(0.0, 0.0, 0.0, 10.0, m_la1, raw_lo1)
+
+    for arr in (r_az, r_s, r_d, r_a, r_l2, r_o2, g_a1, g_a2, g_s, g_d, g_a, g_l2, g_o2, g_az2):
+        assert type(arr) is np.ndarray
+        assert arr.dtype == np.float64
+        assert np.isfinite(arr[0]) and np.isfinite(arr[3])
+        assert np.isnan(arr[1]) and np.isnan(arr[2])
+
+    for arr in (gx, ga, rx, ra):
+        assert type(arr) is np.ndarray
+        assert np.isfinite(arr[0]) and np.isfinite(arr[2]) and np.isfinite(arr[3])
+        assert np.isnan(arr[1])
+
+    # Unmasked lanes match unmasked baseline to 0 ULP
+    ref_az, ref_s = dromic.rhumb_inverse(raw_la1, raw_lo1, raw_la2, raw_lo2)
+    assert r_az[0] == ref_az[0] and r_az[3] == ref_az[3]
+    assert r_s[0] == ref_s[0] and r_s[3] == ref_s[3]
+
+
+def test_rhumb_threads_api_validation_and_zero_ulp_parity() -> None:
+    """Pure-NumPy `set_rhumb_threads` / `threads=` validates inputs and matches 1T to 0 ULP."""
+    orig_w, orig_t = dromic.get_rhumb_threads()
+    assert orig_w == 1 and orig_t == 131_072
+
+    for bad in (0, -1, True, False, 1.5):
+        with pytest.raises(ValueError):
+            dromic.set_rhumb_threads(bad)  # type: ignore[arg-type]
+        with pytest.raises(ValueError):
+            dromic.rhumb_inverse(
+                np.zeros(4),
+                np.zeros(4),
+                np.ones(4),
+                np.ones(4),
+                threads=bad,  # type: ignore[arg-type]
+            )
+    with pytest.raises(ValueError):
+        dromic.set_rhumb_threads(2, threshold=0)
+    with pytest.raises(ValueError):
+        dromic.set_rhumb_threads(2, threshold=True)
+
+    rng = np.random.default_rng(20261208)
+    n = 160_000
+    la1 = rng.uniform(-85.0, 85.0, n)
+    lo1 = rng.uniform(-180.0, 180.0, n)
+    la2 = rng.uniform(-85.0, 85.0, n)
+    lo2 = rng.uniform(-180.0, 180.0, n)
+    az = rng.uniform(0.0, 360.0, n)
+    s12 = rng.uniform(1e2, 5e5, n)
+    # Inject poles, invalid lanes, and extreme longitudes across chunk boundaries
+    la1[0], lo1[0] = 90.0, 1e308
+    la2[65_536], lo2[65_536] = 95.0, np.nan
+    s12[131_072] = 3e7  # pole overshoot
+
+    try:
+        dromic.set_rhumb_backend("numpy")
+        ref_inv = dromic.rhumb_inverse(la1, lo1, la2, lo2, threads=1)
+        ref_dir = dromic.rhumb_direct(la1, lo1, az, s12, threads=1)
+        ref_dist = dromic.rhumb_distance(la1, lo1, la2, lo2, threads=1)
+        ref_azi = dromic.rhumb_azimuth(la1, lo1, la2, lo2, threads=1)
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            t4_inv = dromic.rhumb_inverse(la1, lo1, la2, lo2, threads=4)
+            t4_dir = dromic.rhumb_direct(la1, lo1, az, s12, threads=4)
+            t4_dist = dromic.rhumb_distance(la1, lo1, la2, lo2, threads=4)
+            t4_azi = dromic.rhumb_azimuth(la1, lo1, la2, lo2, threads=4)
+
+            dromic.set_rhumb_threads(4, threshold=65_536)
+            assert dromic.get_rhumb_threads() == (4, 65_536)
+            g_inv = dromic.rhumb_inverse(la1, lo1, la2, lo2)
+            g_dir = dromic.rhumb_direct(la1, lo1, az, s12)
+
+        np.testing.assert_array_equal(t4_inv[0], ref_inv[0])
+        np.testing.assert_array_equal(t4_inv[1], ref_inv[1])
+        np.testing.assert_array_equal(t4_dir[0], ref_dir[0])
+        np.testing.assert_array_equal(t4_dir[1], ref_dir[1])
+        np.testing.assert_array_equal(t4_dist, ref_dist)
+        np.testing.assert_array_equal(t4_azi, ref_azi)
+        np.testing.assert_array_equal(g_inv[0], ref_inv[0])
+        np.testing.assert_array_equal(g_inv[1], ref_inv[1])
+        np.testing.assert_array_equal(g_dir[0], ref_dir[0])
+        np.testing.assert_array_equal(g_dir[1], ref_dir[1])
+    finally:
+        dromic.set_rhumb_threads(orig_w, threshold=orig_t)
+        assert dromic.get_rhumb_threads() == (orig_w, orig_t)
+
+
+def test_lines_bundle_atomic_no_torn_reads_8_threads() -> None:
+    """Concurrent backend flips cause zero torn reads on RhumbLine/RhumbPoint/RhumbPointTable."""
+    pytest.importorskip("numba")
+
+    rng = np.random.default_rng(20261209)
+    v_lats = rng.uniform(-80.0, 80.0, 64)
+    v_lons = rng.uniform(-180.0, 180.0, 64)
+    u_idx = rng.integers(0, 64, 256)
+    v_idx = rng.integers(0, 64, 256)
+    dists = np.linspace(0.0, 2e6, 128)
+
+    dromic.set_rhumb_backend("numpy")
+    line = dromic.RhumbLine(36.85, -76.29, 62.5)
+    p1 = dromic.RhumbPoint(36.85, -76.29)
+    p2 = dromic.RhumbPoint(50.11, -5.53)
+    table = dromic.RhumbPointTable(v_lats, v_lons)
+
+    ref_line = line.position(dists)
+    ref_pt_inv = p1.inverse_to(p2)
+    ref_pt_azi = p1.azimuth_to(p2)
+    ref_tbl_d = table.distance_edges(u_idx, v_idx)
+
+    # Warm JIT outside contention (threshold > batch size avoids concurrent Numba workqueue prange)
+    with dromic.rhumb_backend("numba", parallel=True, parallel_threshold=32_768):
+        line.position(dists)
+        line.position_scalar(500_000.0)
+        p1.inverse_to(p2)
+        p1.distance_to(p2)
+        p1.azimuth_to(p2)
+        table.distance_edges(u_idx, v_idx)
+        table.inverse_from(0, v_idx[:32])
+        dromic.RhumbPointTable(v_lats, v_lons)
+
+    barrier = threading.Barrier(8)
+    stop_event = threading.Event()
+    orig_par, orig_thr = dromic.get_numba_parallel()
+
+    def toggler() -> None:
+        barrier.wait(timeout=10.0)
+        for i in range(400):
+            if i & 1:
+                dromic.set_rhumb_backend("numba", parallel=True, parallel_threshold=32_768)
+            else:
+                dromic.set_rhumb_backend("numpy", parallel=False, parallel_threshold=512)
+
+    def reader(worker_id: int) -> None:
+        barrier.wait(timeout=10.0)
+        iters = 0
+        while not stop_event.is_set() or iters < 40:
+            if (worker_id + iters) % 3 == 0:
+                with dromic.rhumb_backend(
+                    "numba" if (iters & 1) else "numpy", parallel_threshold=32_768
+                ):
+                    got_l = line.position(dists)
+                    got_a = p1.azimuth_to(p2)
+                    got_d = table.distance_edges(u_idx, v_idx)
+            else:
+                got_l = line.position(dists)
+                got_a = p1.azimuth_to(p2)
+                got_d = table.distance_edges(u_idx, v_idx)
+            np.testing.assert_allclose(got_l[0], ref_line[0], rtol=0.0, atol=1e-12)
+            assert _ang_err(got_l[1], ref_line[1]) <= 1e-12
+            assert _ang_err(got_a, ref_pt_azi) <= 1e-12
+            got_i = p1.inverse_to(p2)
+            assert abs(got_i[1] - ref_pt_inv[1]) <= 1e-8
+            np.testing.assert_allclose(got_d, ref_tbl_d, rtol=0.0, atol=1e-8)
+            iters += 1
+
+    try:
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            t_futs = [pool.submit(toggler), pool.submit(toggler)]
+            r_futs = [pool.submit(reader, idx) for idx in range(6)]
+            try:
+                for fut in t_futs:
+                    fut.result()
+            finally:
+                stop_event.set()
+            for fut in r_futs:
+                fut.result()
+    finally:
+        dromic.set_numba_parallel(orig_par, threshold=orig_thr)
+        dromic.set_rhumb_backend("numpy")
     _assert_no_active_scope()

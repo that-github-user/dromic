@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "dromic"
-version = "0.2.0"
+version = "0.3.0"
 description = "Fast, accurate, vectorized WGS84 rhumb line (loxodrome) and geodesic (orthodrome) course and distance."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -43,6 +43,16 @@ Issues = "https://github.com/that-github-user/dromic/issues"
 numba = [
     "numba>=0.60",
 ]
+verify = [
+    "pytest>=8.0",
+    "hypothesis>=6.100",
+    "pygeodesy>=24.5",
+]
+bench = [
+    "pytest>=8.0",
+    "pytest-benchmark>=4.0",
+    "pygeodesy>=24.5",
+]
 dev = [
     "pytest>=8.0",
     "hypothesis>=6.100",
@@ -56,6 +66,7 @@ dev = [
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/dromic"]
+dev-mode-dirs = ["src"]
 
 [tool.hatch.build.targets.sdist]
 include = [

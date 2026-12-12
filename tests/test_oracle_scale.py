@@ -155,15 +155,17 @@ def test_scale_1_2m_stratified_rhumb_inverse_and_direct() -> None:
 
     assert np.all(np.isfinite(azi)) and np.all(np.isfinite(s12))
     assert np.all((azi >= 0.0) & (azi < 360.0))
-    # Across 1.2M stratified pairs: p99 <= 10 nm, p99.9 <= 15 nm (~4 ULP at 20,000 km),
-    # max <= 25 nm, and max azimuth error <= 1e-9 deg (actual max ~2.3e-13 deg).
+    # Across 1.2M stratified pairs: p99 <= 10 nanometers, p99.9 <= 15 nanometers (~4 ULP at
+    # 20,000 km), max <= 25 nanometers, and max azimuth error <= 1e-9 deg (actual ~2.3e-13 deg).
     assert float(np.percentile(s_err, 99.0)) <= 1e-8, (
-        f"p99 s12 error {float(np.percentile(s_err, 99.0)):.3e} m > 10 nm"
+        f"p99 s12 error {float(np.percentile(s_err, 99.0)):.3e} m > 10 nanometers"
     )
     assert float(np.percentile(s_err, 99.9)) <= 1.5e-8, (
-        f"p99.9 s12 error {float(np.percentile(s_err, 99.9)):.3e} m > 15 nm"
+        f"p99.9 s12 error {float(np.percentile(s_err, 99.9)):.3e} m > 15 nanometers"
     )
-    assert float(np.max(s_err)) <= 2.5e-8, f"max s12 error {float(np.max(s_err)):.3e} m > 25 nm"
+    assert float(np.max(s_err)) <= 2.5e-8, (
+        f"max s12 error {float(np.max(s_err)):.3e} m > 25 nanometers"
+    )
     assert float(np.max(az_err)) <= 1e-9, (
         f"max azi error {float(np.max(az_err)):.3e} deg > 1e-9 deg"
     )
@@ -175,11 +177,11 @@ def test_scale_1_2m_stratified_rhumb_inverse_and_direct() -> None:
     assert np.all(np.isfinite(got_lat2)) and np.all(np.isfinite(got_lon2))
     assert np.all((got_lon2 >= -180.0) & (got_lon2 < 180.0))
     assert float(np.percentile(pos_err, 95.0)) <= 1e-8, (
-        f"p95 direct pos error {float(np.percentile(pos_err, 95.0)):.3e} m > 10 nm"
+        f"p95 direct pos error {float(np.percentile(pos_err, 95.0)):.3e} m > 10 nanometers"
     )
     assert float(np.percentile(pos_err, 99.0)) <= 1.5e-8, (
-        f"p99 direct pos error {float(np.percentile(pos_err, 99.0)):.3e} m > 15 nm"
+        f"p99 direct pos error {float(np.percentile(pos_err, 99.0)):.3e} m > 15 nanometers"
     )
     assert float(np.max(pos_err)) <= 3.5e-8, (
-        f"max direct pos error {float(np.max(pos_err)):.3e} m > 35 nm"
+        f"max direct pos error {float(np.max(pos_err)):.3e} m > 35 nanometers"
     )

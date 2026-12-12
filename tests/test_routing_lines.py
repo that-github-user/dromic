@@ -21,11 +21,13 @@ from dromic._geodesic import (
     geodesic_inverse_scalar,
 )
 from dromic._lines import (
+    _EMPTY_LINES_BUNDLE,
     GeodesicLine,
     RhumbLine,
     RhumbPoint,
+    _LinesBundle,
+    _set_lines_bundle,
     _set_lines_context_getter,
-    _set_lines_numba_kernels,
 )
 from dromic._math import ang_diff
 from dromic._rhumb_scalar import rhumb_inverse_scalar_math
@@ -581,7 +583,7 @@ def test_rhumb_line_and_point_slot_counts() -> None:
 
 
 def test_lines_numba_hook_dispatch_contract() -> None:
-    """_set_lines_numba_kernels dispatches exact positional/keyword args and guards invalid pts."""
+    """_set_lines_bundle dispatches exact positional/keyword args and guards invalid pts."""
     calls: dict[str, tuple[tuple[Any, ...], dict[str, Any]]] = {}
 
     def rec_line_sc(*args: Any) -> tuple[float, float]:
@@ -601,6 +603,10 @@ def test_lines_numba_hook_dispatch_contract() -> None:
         calls["pt_dist"] = (args, {})
         return 1000.0
 
+    def rec_pt_azi(*args: Any) -> float:
+        calls["pt_azi"] = (args, {})
+        return 45.0
+
     rl = RhumbLine(37.5, -122.4, 42.5)
     p1 = RhumbPoint(37.5, -122.4)
     p2 = RhumbPoint(51.5, -0.1)
@@ -608,13 +614,22 @@ def test_lines_numba_hook_dispatch_contract() -> None:
     f32 = np.array([100.0, 200.0], dtype=np.float32)
 
     try:
-        _set_lines_numba_kernels(
-            rec_line_sc,
-            rec_line_arr,
-            rec_pt_inv,
-            rec_pt_dist,
-            parallel=False,
-            parallel_threshold=1_024,
+        _set_lines_bundle(
+            _LinesBundle(
+                rec_line_sc,
+                rec_line_arr,
+                rec_pt_inv,
+                rec_pt_dist,
+                rec_pt_azi,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                False,
+                1_024,
+            )
         )
         assert rl.position_scalar(500.0) == (12.0, -34.0)
         assert len(calls["line_sc"][0]) == 2
@@ -631,14 +646,14 @@ def test_lines_numba_hook_dispatch_contract() -> None:
 
         assert p1.inverse_to(p2) == (45.0, 1000.0)
         assert p1.distance_to(p2) == 1000.0
+        assert p1.azimuth_to(p2) == 45.0
         assert len(calls["pt_inv"][0]) == 2 and len(calls["pt_dist"][0]) == 2
+        assert len(calls["pt_azi"][0]) == 2
         st_p1, st_p2 = calls["pt_inv"][0]
         assert isinstance(st_p1, np.ndarray) and st_p1.shape == (11,) and not st_p1.flags.writeable
         assert isinstance(st_p2, np.ndarray) and st_p2.shape == (11,) and not st_p2.flags.writeable
 
         # Pickle round-trip after _nb_state is populated excludes cached state & rebuilds cleanly
-        import pickle
-
         rl_unp = pickle.loads(pickle.dumps(rl))
         assert rl_unp._nb_state is None
         assert rl_unp == rl and rl_unp.position_scalar(500.0) == (12.0, -34.0)
@@ -654,8 +669,9 @@ def test_lines_numba_hook_dispatch_contract() -> None:
         az_b, s_b = p1.inverse_to(p_bad)
         assert math.isnan(az_b) and math.isnan(s_b) and "pt_inv" not in calls
         assert math.isnan(p1.distance_to(p_bad)) and "pt_dist" not in calls
+        assert math.isnan(p1.azimuth_to(p_bad)) and "pt_azi" not in calls
     finally:
-        _set_lines_numba_kernels(None, None, None, None)
+        _set_lines_bundle(_EMPTY_LINES_BUNDLE)
 
 
 def test_rhumb_point_meridional_zonal_polar_grid_parity() -> None:
@@ -1056,11 +1072,25 @@ def test_lines_context_getter_dispatch_and_restore() -> None:
     base_dist = p1.distance_to(p2)
     base_samp = rl.sample_uniform(5, 1000.0)
 
-    def getter_nb() -> tuple[Any, Any, Any, Any, bool, int]:
-        return rec_line_sc, rec_line_arr, rec_pt_inv, rec_pt_dist, False, 512
+    def getter_nb() -> _LinesBundle:
+        return _LinesBundle(
+            rec_line_sc,
+            rec_line_arr,
+            rec_pt_inv,
+            rec_pt_dist,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            False,
+            512,
+        )
 
-    def getter_np() -> tuple[Any, Any, Any, Any, bool, int]:
-        return None, None, None, None, True, 512
+    def getter_np() -> _LinesBundle:
+        return _EMPTY_LINES_BUNDLE
 
     try:
         _set_lines_context_getter(getter_nb)
@@ -1082,7 +1112,7 @@ def test_lines_context_getter_dispatch_and_restore() -> None:
 
         # A context that resolves to the NumPy backend uses pure-Python paths even if
         # module-level Numba hooks are registered
-        _set_lines_numba_kernels(rec_line_sc, rec_line_arr, rec_pt_inv, rec_pt_dist)
+        _set_lines_bundle(getter_nb())
         _set_lines_context_getter(getter_np)
         calls.clear()
         assert rl.position_scalar(1000.0) == base_sc
@@ -1092,7 +1122,7 @@ def test_lines_context_getter_dispatch_and_restore() -> None:
         assert calls == []
     finally:
         _set_lines_context_getter(None)
-        _set_lines_numba_kernels(None, None, None, None)
+        _set_lines_bundle(_EMPTY_LINES_BUNDLE)
 
     assert rl.position_scalar(1000.0) == base_sc
     assert p1.inverse_to(p2) == base_inv

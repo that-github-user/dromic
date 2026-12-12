@@ -1,0 +1,1028 @@
+"""Immutable arbitrary-ellipsoid solver (`Ellipsoid`) and standard geodetic/planetary presets.
+
+Evaluates Karney's exact 6th-order auxiliary latitude series tables from `dromic._constants`
+once per `Ellipsoid(a, f)` construction, guaranteeing nanometer-level accuracy for all
+ellipsoids with `|f| <= 1/100` (WGS84, GRS80, NAD83, Clarke 1866, Mars, Moon, spheres) and
+an exact Clenshaw-free spherical fast path when `f == 0`.
+
+Constructing an `Ellipsoid` never imports `pyproj`; `pyproj.Geod(a=..., f=...)` is created
+lazily only when a geodesic method is first invoked.
+"""
+
+from __future__ import annotations
+
+import math
+import threading
+from typing import Any, overload
+
+import numpy as np
+from numpy.typing import NDArray
+
+from dromic._constants import (
+    C_CHI_MU_EXACT,
+    C_CHI_PHI_EXACT,
+    C_MU_CHI_EXACT,
+    C_MU_PHI_EXACT,
+    C_PHI_CHI_EXACT,
+    C_PHI_MU_EXACT,
+    WGS84_A,
+    WGS84_F,
+    _eval_horner_n,
+)
+from dromic._math import (
+    _as_float64_masked_safe,
+    _atan2d_scalar,
+    _sincosd_lat_scalar,
+    _sincosd_scalar,
+    broadcast_float64,
+    wrap_lon180_scalar,
+)
+from dromic._rhumb_array_api import (
+    rhumb_azimuth_array_api,
+    rhumb_direct_array_api,
+    rhumb_distance_array_api,
+    rhumb_inverse_array_api,
+)
+from dromic._rhumb_scalar import _ang_diff_slow
+from dromic._types import ArrayInput, ArrayLike, FloatArray, ScalarInput
+
+_PI: float = math.pi
+_DEG2RAD: float = math.pi / 180.0
+_RAD2DEG: float = 180.0 / math.pi
+_POLE_EPS: float = 4.0 * float(np.finfo(np.float64).eps)
+_NAN: float = math.nan
+_SCALAR_TYPES = (int, float, np.floating, np.integer)
+_NDARRAY = np.ndarray
+_F_MAX: float = 0.01  # O(n^6) series stays nanometer-exact for |f| <= 1/100
+
+
+def _clenshaw_sin6_scalar(
+    c: tuple[float, float, float, float, float, float], y: float, x: float
+) -> float:
+    c1, c2, c3, c4, c5, c6 = c
+    u = 2.0 * (x - y) * (x + y)
+    b5 = u * c6 + c5
+    b4 = u * b5 + (c4 - c6)
+    b3 = u * b4 - b5 + c3
+    b2 = u * b3 - b4 + c2
+    b1 = u * b2 - b3 + c1
+    return (2.0 * x * y) * b1
+
+
+def _convert_aux_scalar(
+    c: tuple[float, float, float, float, float, float], y: float, x: float
+) -> tuple[float, float]:
+    d = _clenshaw_sin6_scalar(c, y, x)
+    d2 = d * d
+    sd = d * (1.0 - d2 * (1.0 / 6.0 - d2 * (1.0 / 120.0)))
+    cd = 1.0 - d2 * (0.5 - d2 * (1.0 / 24.0))
+    return y * cd + x * sd, x * cd - y * sd
+
+
+def _convert_aux_cos_scalar(
+    c: tuple[float, float, float, float, float, float], y: float, x: float
+) -> float:
+    d = _clenshaw_sin6_scalar(c, y, x)
+    d2 = d * d
+    sd = d * (1.0 - d2 * (1.0 / 6.0 - d2 * (1.0 / 120.0)))
+    cd = 1.0 - d2 * (0.5 - d2 * (1.0 / 24.0))
+    return x * cd - y * sd
+
+
+def _dclenshaw_scalar(
+    c: tuple[float, float, float, float, float, float],
+    x_bar: float,
+    dx: float,
+    d2q_dx: float,
+    z_bar: float,
+    dz: float,
+) -> float:
+    c1, c2, c3, c4, c5, c6 = c
+    b5 = c5 + x_bar * c6
+    db5 = dx * c6
+    b4 = (c4 - c6) + x_bar * b5 + d2q_dx * db5
+    db4 = x_bar * db5 + dx * b5
+    b3 = c3 + x_bar * b4 + d2q_dx * db4 - b5
+    db3 = x_bar * db4 + dx * b4 - db5
+    b2 = c2 + x_bar * b3 + d2q_dx * db3 - b4
+    db2 = x_bar * db3 + dx * b3 - db4
+    b1 = c1 + x_bar * b2 + d2q_dx * db2 - b3
+    db1 = x_bar * db2 + dx * b2 - db3
+    return z_bar * db1 + dz * b1
+
+
+def _is_foreign_xp(x: Any) -> bool:
+    return (
+        not isinstance(x, (_NDARRAY, _SCALAR_TYPES, list, tuple))
+        and hasattr(x, "__array_namespace__")
+        and not isinstance(x, np.ma.MaskedArray)
+    )
+
+
+class Ellipsoid:
+    """Immutable reference ellipsoid supporting exact WGS84-class rhumb and geodesic solvers.
+
+    Evaluates Karney's 6th-order auxiliary latitude Fourier coefficients once at construction
+    from the exact rational polynomials in third flattening `n = f / (2 - f)`. Supports all
+    oblate, spherical (`f == 0`), and prolate ellipsoids with `|f| <= 0.01` (`1/100`), where
+    series truncation remains in the nanometer regime.
+
+    Examples
+    --------
+    >>> import dromic
+    >>> azi, s12 = dromic.GRS80.rhumb_inverse(0.0, 0.0, 0.0, 1.0)
+    >>> (round(azi, 6), round(s12, 2))
+    (90.0, 111319.49)
+    >>> _, s_mars = dromic.MARS.rhumb_inverse(0.0, 0.0, 0.0, 1.0)
+    >>> round(s_mars, 2)
+    59274.7
+    """
+
+    __slots__ = (
+        "_a",
+        "_b",
+        "_c_chi_mu",
+        "_c_chi_phi",
+        "_c_mu_chi",
+        "_c_mu_phi",
+        "_c_phi_chi",
+        "_c_phi_mu",
+        "_e2",
+        "_f",
+        "_geod",
+        "_geod_lock",
+        "_is_sphere",
+        "_is_wgs84",
+        "_n",
+        "_name",
+        "_rq",
+    )
+
+    _a: float
+    _b: float
+    _c_chi_mu: tuple[float, float, float, float, float, float]
+    _c_chi_phi: tuple[float, float, float, float, float, float]
+    _c_mu_chi: tuple[float, float, float, float, float, float]
+    _c_mu_phi: tuple[float, float, float, float, float, float]
+    _c_phi_chi: tuple[float, float, float, float, float, float]
+    _c_phi_mu: tuple[float, float, float, float, float, float]
+    _e2: float
+    _f: float
+    _geod: Any
+    _geod_lock: threading.Lock
+    _is_sphere: bool
+    _is_wgs84: bool
+    _n: float
+    _name: str
+    _rq: float
+
+    def __init__(self, a: float, f: float, *, name: str = "") -> None:
+        a_f = float(a)
+        f_f = float(f)
+        if not (math.isfinite(a_f) and a_f > 0.0):
+            raise ValueError(f"Equatorial radius a must be finite and > 0, got {a!r}.")
+        if not (math.isfinite(f_f) and abs(f_f) <= _F_MAX):
+            raise ValueError(
+                f"Flattening f must satisfy |f| <= {_F_MAX} (1/100) for O(n^6) nanometer "
+                f"accuracy, got {f!r}."
+            )
+        n = f_f / (2.0 - f_f)
+        is_sphere = f_f == 0.0
+        zero6 = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        object.__setattr__(self, "_name", str(name))
+        object.__setattr__(self, "_a", a_f)
+        object.__setattr__(self, "_f", 0.0 if is_sphere else f_f)
+        object.__setattr__(self, "_b", a_f * (1.0 - f_f))
+        object.__setattr__(self, "_e2", 0.0 if is_sphere else f_f * (2.0 - f_f))
+        object.__setattr__(self, "_n", 0.0 if is_sphere else n)
+        object.__setattr__(
+            self,
+            "_rq",
+            a_f
+            if is_sphere
+            else (a_f / (1.0 + n))
+            * (
+                1.0
+                + n**2 * (1.0 / 4.0)
+                + n**4 * (1.0 / 64.0)
+                + n**6 * (1.0 / 256.0)
+                + n**8 * (25.0 / 16384.0)
+            ),
+        )
+        object.__setattr__(
+            self, "_c_chi_phi", zero6 if is_sphere else _eval_horner_n(C_CHI_PHI_EXACT, n)
+        )
+        object.__setattr__(
+            self, "_c_phi_chi", zero6 if is_sphere else _eval_horner_n(C_PHI_CHI_EXACT, n)
+        )
+        object.__setattr__(
+            self, "_c_mu_phi", zero6 if is_sphere else _eval_horner_n(C_MU_PHI_EXACT, n)
+        )
+        object.__setattr__(
+            self, "_c_phi_mu", zero6 if is_sphere else _eval_horner_n(C_PHI_MU_EXACT, n)
+        )
+        object.__setattr__(
+            self, "_c_mu_chi", zero6 if is_sphere else _eval_horner_n(C_MU_CHI_EXACT, n)
+        )
+        object.__setattr__(
+            self, "_c_chi_mu", zero6 if is_sphere else _eval_horner_n(C_CHI_MU_EXACT, n)
+        )
+        object.__setattr__(self, "_is_sphere", is_sphere)
+        object.__setattr__(self, "_is_wgs84", a_f == WGS84_A and f_f == WGS84_F)
+        object.__setattr__(self, "_geod", None)
+        object.__setattr__(self, "_geod_lock", threading.Lock())
+
+    @classmethod
+    def from_inv_f(cls, a: float, inv_f: float, *, name: str = "") -> Ellipsoid:
+        """Construct an `Ellipsoid` from equatorial radius `a` (m) and inverse flattening `1/f`."""
+        inv_f_val = float(inv_f)
+        if inv_f_val == 0.0 or math.isinf(inv_f_val):
+            return cls(a, 0.0, name=name)
+        if not math.isfinite(inv_f_val):
+            raise ValueError(f"inv_f must be finite or infinite (sphere), got {inv_f!r}.")
+        return cls(a, 1.0 / inv_f_val, name=name)
+
+    def __setattr__(self, key: str, value: object) -> None:
+        raise AttributeError("Ellipsoid is immutable.")
+
+    def __delattr__(self, key: str) -> None:
+        raise AttributeError("Ellipsoid is immutable.")
+
+    @property
+    def name(self) -> str:
+        return str(self._name)
+
+    @property
+    def a(self) -> float:
+        """Equatorial semi-major axis in meters."""
+        return float(self._a)
+
+    @property
+    def b(self) -> float:
+        """Polar semi-minor axis in meters."""
+        return float(self._b)
+
+    @property
+    def f(self) -> float:
+        """Flattening `(a - b) / a`."""
+        return float(self._f)
+
+    @property
+    def e2(self) -> float:
+        """First eccentricity squared `f * (2 - f)`."""
+        return float(self._e2)
+
+    @property
+    def n(self) -> float:
+        """Third flattening `f / (2 - f)`."""
+        return float(self._n)
+
+    @property
+    def rq(self) -> float:
+        """Rectifying radius `QuarterMeridian / (pi / 2)` in meters."""
+        return float(self._rq)
+
+    @property
+    def is_sphere(self) -> bool:
+        """True when flattening `f == 0.0`."""
+        return bool(self._is_sphere)
+
+    def __repr__(self) -> str:
+        return f"Ellipsoid(a={self._a!r}, f={self._f!r}, name={self._name!r})"
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, Ellipsoid):
+            return NotImplemented
+        return self._a == other._a and self._f == other._f
+
+    def __hash__(self) -> int:
+        return hash((self._a, self._f))
+
+    def __reduce__(self) -> tuple[Any, tuple[float, float, str]]:
+        return (_unpickle_ellipsoid, (self._a, self._f, self._name))
+
+    def _get_geod(self) -> Any:
+        g = self._geod
+        if g is not None:
+            return g
+        with self._geod_lock:
+            g = self._geod
+            if g is None:
+                import pyproj
+
+                g = pyproj.Geod(a=self._a, f=self._f)
+                object.__setattr__(self, "_geod", g)
+        return g
+
+    # ------------------------------------------------------------------
+    # Rhumb scalar methods
+    # ------------------------------------------------------------------
+
+    def rhumb_inverse_scalar(
+        self, lat1: float, lon1: float, lat2: float, lon2: float
+    ) -> tuple[float, float]:
+        """Solve a single inverse rhumb leg `(azi, s12)` on this ellipsoid."""
+        if self._is_wgs84:
+            import dromic
+
+            return dromic.rhumb_inverse_scalar(lat1, lon1, lat2, lon2)
+        la1, lo1, la2, lo2 = float(lat1), float(lon1), float(lat2), float(lon2)
+        if not (
+            -90.0 <= la1 <= 90.0
+            and -90.0 <= la2 <= 90.0
+            and math.isfinite(lo1)
+            and math.isfinite(lo2)
+        ):
+            return _NAN, _NAN
+
+        if lo1 == lo2:
+            lam12 = 0.0
+        elif -180.0 <= lo1 <= 180.0 and -180.0 <= lo2 <= 180.0:
+            dl = lo2 - lo1
+            lam12 = dl * _DEG2RAD if -180.0 < dl < 180.0 else _ang_diff_slow(lo1, lo2) * _DEG2RAD
+        else:
+            lam12 = _ang_diff_slow(lo1, lo2) * _DEG2RAD
+
+        y1, x1 = _sincosd_lat_scalar(la1)
+        if la1 == la2:
+            if lam12 == 0.0:
+                return 0.0, 0.0
+            if x1 == 0.0:
+                return (90.0 if lam12 > 0.0 else 270.0), 0.0
+            r_par = (
+                self._a * x1
+                if self._is_sphere
+                else self._a * x1 / math.sqrt(1.0 - self._e2 * y1 * y1)
+            )
+            return (90.0 if lam12 > 0.0 else 270.0), (r_par * abs(lam12)) + 0.0
+
+        y2, x2 = _sincosd_lat_scalar(la2)
+        phi12 = (la2 - la1) * _DEG2RAD
+
+        if self._is_sphere:
+            mu12 = phi12
+            if lam12 == 0.0 or x1 == 0.0 or x2 == 0.0:
+                return (0.0 if phi12 > 0.0 else 180.0), (self._rq * abs(mu12)) + 0.0
+            psi12 = math.asinh((1.0 / x1 + 1.0 / x2) * math.tan(0.5 * phi12))
+            azi = _atan2d_scalar(lam12 + 0.0, psi12 + 0.0)
+            if azi < 0.0:
+                azi += 360.0
+                if azi >= 360.0:
+                    azi = 0.0
+            elif azi == 0.0:
+                azi = 0.0
+            if abs(phi12) < 1e-100 or psi12 == 0.0:
+                return azi, (self._a * x1 * abs(lam12)) + 0.0
+            q = mu12 / psi12
+            return azi, (self._rq * math.hypot(lam12, psi12) * abs(q)) + 0.0
+
+        d2 = phi12 * phi12
+        if abs(phi12) < 0.05:
+            dsinc = 1.0 - (d2 * (1.0 / 6.0)) * (
+                1.0 - (d2 * (1.0 / 20.0)) * (1.0 - d2 * (1.0 / 42.0))
+            )
+        else:
+            dsinc = (y2 * x1 - y1 * x2) / phi12
+        x_bar = (x1 - y1) * (x1 + y1) + (x2 - y2) * (x2 + y2)
+        dx = -4.0 * (y1 * x2 + x1 * y2) * dsinc
+        d2q_dx = (0.25 * d2) * dx
+        z_bar = x1 * y1 + x2 * y2
+        dz = 2.0 * (x1 * x2 - y1 * y2) * dsinc
+        mu12 = phi12 * (1.0 + _dclenshaw_scalar(self._c_mu_phi, x_bar, dx, d2q_dx, z_bar, dz))
+        if lam12 == 0.0 or x1 == 0.0 or x2 == 0.0:
+            return (0.0 if phi12 > 0.0 else 180.0), (self._rq * abs(mu12)) + 0.0
+
+        xc1 = _convert_aux_cos_scalar(self._c_chi_phi, y1, x1)
+        xc2 = _convert_aux_cos_scalar(self._c_chi_phi, y2, x2)
+        chi12 = phi12 * (1.0 + _dclenshaw_scalar(self._c_chi_phi, x_bar, dx, d2q_dx, z_bar, dz))
+        psi12 = math.asinh((1.0 / xc1 + 1.0 / xc2) * math.tan(0.5 * chi12))
+        azi = _atan2d_scalar(lam12 + 0.0, psi12 + 0.0)
+        if azi < 0.0:
+            azi += 360.0
+            if azi >= 360.0:
+                azi = 0.0
+        elif azi == 0.0:
+            azi = 0.0
+        if abs(phi12) < 1e-100 or psi12 == 0.0:
+            r_par = self._a * x1 / math.sqrt(1.0 - self._e2 * y1 * y1)
+            return azi, (r_par * abs(lam12)) + 0.0
+        q = mu12 / psi12
+        return azi, (self._rq * math.hypot(lam12, psi12) * abs(q)) + 0.0
+
+    def rhumb_distance_scalar(self, lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+        """Solve a single inverse rhumb distance `s12` (m) on this ellipsoid."""
+        if self._is_wgs84:
+            import dromic
+
+            return dromic.rhumb_distance_scalar(lat1, lon1, lat2, lon2)
+        return self.rhumb_inverse_scalar(lat1, lon1, lat2, lon2)[1]
+
+    def rhumb_azimuth_scalar(self, lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+        """Solve a single inverse rhumb azimuth `[0, 360)` on this ellipsoid."""
+        if self._is_wgs84:
+            import dromic
+
+            return dromic.rhumb_azimuth_scalar(lat1, lon1, lat2, lon2)
+        return self.rhumb_inverse_scalar(lat1, lon1, lat2, lon2)[0]
+
+    def rhumb_direct_scalar(
+        self, lat1: float, lon1: float, azi: float, s12: float
+    ) -> tuple[float, float]:
+        """Solve a single direct rhumb leg `(lat2, lon2)` on this ellipsoid."""
+        if self._is_wgs84:
+            import dromic
+
+            return dromic.rhumb_direct_scalar(lat1, lon1, azi, s12)
+        la1, lo1, az, dist = float(lat1), float(lon1), float(azi), float(s12)
+        if not (
+            -90.0 <= la1 <= 90.0
+            and math.isfinite(lo1)
+            and math.isfinite(az)
+            and math.isfinite(dist)
+        ):
+            return _NAN, _NAN
+        la1_c = 0.0 if la1 == 0.0 else la1
+        lo1_w = wrap_lon180_scalar(lo1)
+        if dist == 0.0:
+            return la1_c, lo1_w
+
+        s_azi, c_azi = _sincosd_scalar(az)
+        y_phi1, x_phi1 = _sincosd_lat_scalar(la1)
+        if self._is_sphere:
+            y_mu1, x_mu1 = y_phi1, x_phi1
+            xc1 = x_phi1
+        else:
+            y_mu1, x_mu1 = _convert_aux_scalar(self._c_mu_phi, y_phi1, x_phi1)
+            xc1 = _convert_aux_cos_scalar(self._c_chi_mu, y_mu1, x_mu1)
+
+        colat_mu = math.atan2(x_mu1, abs(y_mu1))
+        dist_n = colat_mu if y_mu1 >= 0.0 else (_PI - colat_mu)
+        dist_s = (_PI - colat_mu) if y_mu1 >= 0.0 else colat_mu
+
+        mu12 = (dist * c_azi) / self._rq
+        if mu12 > dist_n + _POLE_EPS or -mu12 > dist_s + _POLE_EPS:
+            return _NAN, _NAN
+
+        if c_azi == 0.0:
+            if x_phi1 == 0.0:
+                return la1_c, _NAN
+            r_par = (
+                self._a * x_phi1
+                if self._is_sphere
+                else self._a * x_phi1 / math.sqrt(1.0 - self._e2 * y_phi1 * y_phi1)
+            )
+            dlon_z = (dist * s_azi / r_par) * _RAD2DEG
+            if not math.isfinite(dlon_z):
+                return la1_c, _NAN
+            return la1_c, wrap_lon180_scalar(lo1_w + dlon_z)
+
+        if mu12 == 0.0:
+            if s_azi == 0.0:
+                return la1_c, lo1_w
+            if x_phi1 == 0.0:
+                return la1_c, _NAN
+            r_par = (
+                self._a * x_phi1
+                if self._is_sphere
+                else self._a * x_phi1 / math.sqrt(1.0 - self._e2 * y_phi1 * y_phi1)
+            )
+            dlon_z = (dist * s_azi / r_par) * _RAD2DEG
+            return la1_c, wrap_lon180_scalar(lo1_w + dlon_z)
+
+        at_north = mu12 >= dist_n - _POLE_EPS and mu12 > 0.0
+        at_south = -mu12 >= dist_s - _POLE_EPS and mu12 < 0.0
+        if at_north:
+            lat2 = 90.0
+            y_mu2, x_mu2 = 1.0, 0.0
+        elif at_south:
+            lat2 = -90.0
+            y_mu2, x_mu2 = -1.0, 0.0
+        else:
+            sd = math.sin(mu12)
+            cd = math.cos(mu12)
+            y_mu2 = y_mu1 * cd + x_mu1 * sd
+            x_mu2 = max(x_mu1 * cd - y_mu1 * sd, 0.0)
+            nf = 1.5 - 0.5 * (x_mu2 * x_mu2 + y_mu2 * y_mu2)
+            y_mu2 *= nf
+            x_mu2 *= nf
+            if self._is_sphere:
+                y_phi2, x_phi2 = y_mu2, x_mu2
+            else:
+                y_phi2, x_phi2 = _convert_aux_scalar(self._c_phi_mu, y_mu2, x_mu2)
+            lat2 = _atan2d_scalar(y_phi2, x_phi2)
+            if lat2 == 0.0:
+                lat2 = 0.0
+
+        if s_azi == 0.0:
+            return lat2, lo1_w
+        if at_north or at_south or x_phi1 == 0.0:
+            return lat2, _NAN
+
+        if self._is_sphere:
+            xc2 = x_mu2
+            chi12 = mu12
+        else:
+            xc2 = _convert_aux_cos_scalar(self._c_chi_mu, y_mu2, x_mu2)
+            d2 = mu12 * mu12
+            if abs(mu12) < 0.05:
+                dsinc = 1.0 - (d2 * (1.0 / 6.0)) * (
+                    1.0 - (d2 * (1.0 / 20.0)) * (1.0 - d2 * (1.0 / 42.0))
+                )
+            else:
+                dsinc = (y_mu2 * x_mu1 - y_mu1 * x_mu2) / mu12
+            x_bar = (x_mu1 - y_mu1) * (x_mu1 + y_mu1) + (x_mu2 - y_mu2) * (x_mu2 + y_mu2)
+            dx = -4.0 * (y_mu1 * x_mu2 + x_mu1 * y_mu2) * dsinc
+            d2q_dx = (0.25 * d2) * dx
+            z_bar = x_mu1 * y_mu1 + x_mu2 * y_mu2
+            dz = 2.0 * (x_mu1 * x_mu2 - y_mu1 * y_mu2) * dsinc
+            chi12 = mu12 * (1.0 + _dclenshaw_scalar(self._c_chi_mu, x_bar, dx, d2q_dx, z_bar, dz))
+
+        psi12 = math.asinh((1.0 / xc1 + 1.0 / xc2) * math.tan(0.5 * chi12))
+        dlon_deg = (psi12 * (s_azi / c_azi)) * _RAD2DEG
+        if not math.isfinite(dlon_deg):
+            return lat2, _NAN
+        return lat2, wrap_lon180_scalar(lo1_w + dlon_deg)
+
+    # ------------------------------------------------------------------
+    # Rhumb unified scalar / NumPy / Array-API methods
+    # ------------------------------------------------------------------
+
+    @overload
+    def rhumb_inverse(
+        self, lat1: ScalarInput, lon1: ScalarInput, lat2: ScalarInput, lon2: ScalarInput
+    ) -> tuple[float, float]: ...
+
+    @overload
+    def rhumb_inverse(
+        self, lat1: ArrayInput, lon1: ArrayLike, lat2: ArrayLike, lon2: ArrayLike
+    ) -> tuple[FloatArray, FloatArray]: ...
+
+    @overload
+    def rhumb_inverse(
+        self, lat1: ArrayLike, lon1: ArrayLike, lat2: ArrayLike, lon2: ArrayLike
+    ) -> tuple[float, float] | tuple[FloatArray, FloatArray]: ...
+
+    def rhumb_inverse(self, lat1: Any, lon1: Any, lat2: Any, lon2: Any) -> Any:
+        """Solve inverse rhumb `(azi, s12)` for scalars, NumPy arrays, or Array API tensors."""
+        if self._is_wgs84:
+            import dromic
+
+            return dromic.rhumb_inverse(lat1, lon1, lat2, lon2)
+        if (
+            isinstance(lat1, _SCALAR_TYPES)
+            and isinstance(lon1, _SCALAR_TYPES)
+            and isinstance(lat2, _SCALAR_TYPES)
+            and isinstance(lon2, _SCALAR_TYPES)
+        ):
+            return self.rhumb_inverse_scalar(float(lat1), float(lon1), float(lat2), float(lon2))
+        if (
+            _is_foreign_xp(lat1)
+            or _is_foreign_xp(lon1)
+            or _is_foreign_xp(lat2)
+            or _is_foreign_xp(lon2)
+        ):
+            return rhumb_inverse_array_api(
+                lat1,
+                lon1,
+                lat2,
+                lon2,
+                a_rad=self._a,
+                e2=self._e2,
+                rq=self._rq,
+                c_chi_phi=self._c_chi_phi,
+                c_mu_phi=self._c_mu_phi,
+                is_sphere=self._is_sphere,
+            )
+        is_sc, la1, lo1, la2, lo2 = broadcast_float64(lat1, lon1, lat2, lon2)
+        if is_sc:
+            return self.rhumb_inverse_scalar(
+                float(la1.item()), float(lo1.item()), float(la2.item()), float(lo2.item())
+            )
+        return rhumb_inverse_array_api(
+            la1,
+            lo1,
+            la2,
+            lo2,
+            a_rad=self._a,
+            e2=self._e2,
+            rq=self._rq,
+            c_chi_phi=self._c_chi_phi,
+            c_mu_phi=self._c_mu_phi,
+            is_sphere=self._is_sphere,
+        )
+
+    @overload
+    def rhumb_direct(
+        self, lat1: ScalarInput, lon1: ScalarInput, azi: ScalarInput, s12: ScalarInput
+    ) -> tuple[float, float]: ...
+
+    @overload
+    def rhumb_direct(
+        self, lat1: ArrayInput, lon1: ArrayLike, azi: ArrayLike, s12: ArrayLike
+    ) -> tuple[FloatArray, FloatArray]: ...
+
+    @overload
+    def rhumb_direct(
+        self, lat1: ArrayLike, lon1: ArrayLike, azi: ArrayLike, s12: ArrayLike
+    ) -> tuple[float, float] | tuple[FloatArray, FloatArray]: ...
+
+    def rhumb_direct(self, lat1: Any, lon1: Any, azi: Any, s12: Any) -> Any:
+        """Solve direct rhumb `(lat2, lon2)` for scalars, NumPy arrays, or Array API tensors."""
+        if self._is_wgs84:
+            import dromic
+
+            return dromic.rhumb_direct(lat1, lon1, azi, s12)
+        if (
+            isinstance(lat1, _SCALAR_TYPES)
+            and isinstance(lon1, _SCALAR_TYPES)
+            and isinstance(azi, _SCALAR_TYPES)
+            and isinstance(s12, _SCALAR_TYPES)
+        ):
+            return self.rhumb_direct_scalar(float(lat1), float(lon1), float(azi), float(s12))
+        if (
+            _is_foreign_xp(lat1)
+            or _is_foreign_xp(lon1)
+            or _is_foreign_xp(azi)
+            or _is_foreign_xp(s12)
+        ):
+            return rhumb_direct_array_api(
+                lat1,
+                lon1,
+                azi,
+                s12,
+                a_rad=self._a,
+                e2=self._e2,
+                rq=self._rq,
+                c_mu_phi=self._c_mu_phi,
+                c_phi_mu=self._c_phi_mu,
+                c_chi_mu=self._c_chi_mu,
+                is_sphere=self._is_sphere,
+            )
+        is_sc, la1, lo1, az_a, s_a = broadcast_float64(lat1, lon1, azi, s12)
+        if is_sc:
+            return self.rhumb_direct_scalar(
+                float(la1.item()), float(lo1.item()), float(az_a.item()), float(s_a.item())
+            )
+        return rhumb_direct_array_api(
+            la1,
+            lo1,
+            az_a,
+            s_a,
+            a_rad=self._a,
+            e2=self._e2,
+            rq=self._rq,
+            c_mu_phi=self._c_mu_phi,
+            c_phi_mu=self._c_phi_mu,
+            c_chi_mu=self._c_chi_mu,
+            is_sphere=self._is_sphere,
+        )
+
+    def rhumb_distance(self, lat1: Any, lon1: Any, lat2: Any, lon2: Any) -> Any:
+        """Solve distance-only rhumb `s12` (m) on this ellipsoid."""
+        if self._is_wgs84:
+            import dromic
+
+            return dromic.rhumb_distance(lat1, lon1, lat2, lon2)
+        if (
+            isinstance(lat1, _SCALAR_TYPES)
+            and isinstance(lon1, _SCALAR_TYPES)
+            and isinstance(lat2, _SCALAR_TYPES)
+            and isinstance(lon2, _SCALAR_TYPES)
+        ):
+            return self.rhumb_distance_scalar(float(lat1), float(lon1), float(lat2), float(lon2))
+        if (
+            _is_foreign_xp(lat1)
+            or _is_foreign_xp(lon1)
+            or _is_foreign_xp(lat2)
+            or _is_foreign_xp(lon2)
+        ):
+            return rhumb_distance_array_api(
+                lat1,
+                lon1,
+                lat2,
+                lon2,
+                a_rad=self._a,
+                e2=self._e2,
+                rq=self._rq,
+                c_chi_phi=self._c_chi_phi,
+                c_mu_phi=self._c_mu_phi,
+                is_sphere=self._is_sphere,
+            )
+        is_sc, la1, lo1, la2, lo2 = broadcast_float64(lat1, lon1, lat2, lon2)
+        if is_sc:
+            return self.rhumb_distance_scalar(
+                float(la1.item()), float(lo1.item()), float(la2.item()), float(lo2.item())
+            )
+        return rhumb_distance_array_api(
+            la1,
+            lo1,
+            la2,
+            lo2,
+            a_rad=self._a,
+            e2=self._e2,
+            rq=self._rq,
+            c_chi_phi=self._c_chi_phi,
+            c_mu_phi=self._c_mu_phi,
+            is_sphere=self._is_sphere,
+        )
+
+    def rhumb_azimuth(self, lat1: Any, lon1: Any, lat2: Any, lon2: Any) -> Any:
+        """Solve azimuth-only rhumb `[0, 360)` on this ellipsoid."""
+        if self._is_wgs84:
+            import dromic
+
+            return dromic.rhumb_azimuth(lat1, lon1, lat2, lon2)
+        if (
+            isinstance(lat1, _SCALAR_TYPES)
+            and isinstance(lon1, _SCALAR_TYPES)
+            and isinstance(lat2, _SCALAR_TYPES)
+            and isinstance(lon2, _SCALAR_TYPES)
+        ):
+            return self.rhumb_azimuth_scalar(float(lat1), float(lon1), float(lat2), float(lon2))
+        if (
+            _is_foreign_xp(lat1)
+            or _is_foreign_xp(lon1)
+            or _is_foreign_xp(lat2)
+            or _is_foreign_xp(lon2)
+        ):
+            return rhumb_azimuth_array_api(
+                lat1,
+                lon1,
+                lat2,
+                lon2,
+                a_rad=self._a,
+                e2=self._e2,
+                rq=self._rq,
+                c_chi_phi=self._c_chi_phi,
+                c_mu_phi=self._c_mu_phi,
+                is_sphere=self._is_sphere,
+            )
+        is_sc, la1, lo1, la2, lo2 = broadcast_float64(lat1, lon1, lat2, lon2)
+        if is_sc:
+            return self.rhumb_azimuth_scalar(
+                float(la1.item()), float(lo1.item()), float(la2.item()), float(lo2.item())
+            )
+        return rhumb_azimuth_array_api(
+            la1,
+            lo1,
+            la2,
+            lo2,
+            a_rad=self._a,
+            e2=self._e2,
+            rq=self._rq,
+            c_chi_phi=self._c_chi_phi,
+            c_mu_phi=self._c_mu_phi,
+            is_sphere=self._is_sphere,
+        )
+
+    # ------------------------------------------------------------------
+    # Geodesic methods (backed lazily by pyproj.Geod(a=..., f=...))
+    # ------------------------------------------------------------------
+
+    def geodesic_inverse_scalar(
+        self, lat1: float, lon1: float, lat2: float, lon2: float
+    ) -> tuple[float, float, float]:
+        """Solve scalar geodesic `(azi1, azi2, s12)` on this ellipsoid."""
+        if self._is_wgs84:
+            import dromic
+
+            return dromic.geodesic_inverse_scalar(lat1, lon1, lat2, lon2)
+        la1, lo1, la2, lo2 = float(lat1), float(lon1), float(lat2), float(lon2)
+        if not (
+            -90.0 <= la1 <= 90.0
+            and -90.0 <= la2 <= 90.0
+            and math.isfinite(lo1)
+            and math.isfinite(lo2)
+        ):
+            return _NAN, _NAN, _NAN
+        az1, az2, s12 = self._get_geod().inv(lo1, la1, lo2, la2, False, False, False)
+        a1 = float(az1)
+        a2 = float(az2)
+        s = float(s12)
+        if a1 < 0.0:
+            a1 += 360.0
+            if a1 >= 360.0:
+                a1 = 0.0
+        elif a1 == 0.0:
+            a1 = 0.0
+        if a2 < 0.0:
+            a2 += 360.0
+            if a2 >= 360.0:
+                a2 = 0.0
+        elif a2 == 0.0:
+            a2 = 0.0
+        return a1, a2, (0.0 if s == 0.0 else s)
+
+    def geodesic_direct_scalar(
+        self, lat1: float, lon1: float, azi1: float, s12: float
+    ) -> tuple[float, float, float]:
+        """Solve scalar geodesic `(lat2, lon2, azi2)` on this ellipsoid."""
+        if self._is_wgs84:
+            import dromic
+
+            return dromic.geodesic_direct_scalar(lat1, lon1, azi1, s12)
+        la1, lo1, az1, dist = float(lat1), float(lon1), float(azi1), float(s12)
+        if not (
+            -90.0 <= la1 <= 90.0
+            and math.isfinite(lo1)
+            and math.isfinite(az1)
+            and math.isfinite(dist)
+        ):
+            return _NAN, _NAN, _NAN
+        lon2, lat2, az2 = self._get_geod().fwd(lo1, la1, az1, dist, False, False, False)
+        la2 = 0.0 if lat2 == 0.0 else float(lat2)
+        lo2 = -180.0 if lon2 >= 180.0 else (0.0 if lon2 == 0.0 else float(lon2))
+        a2 = float(az2)
+        if a2 < 0.0:
+            a2 += 360.0
+            if a2 >= 360.0:
+                a2 = 0.0
+        elif a2 == 0.0:
+            a2 = 0.0
+        return la2, lo2, a2
+
+    def geodesic_distance_scalar(self, lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+        """Solve scalar geodesic distance `s12` (m) on this ellipsoid."""
+        if self._is_wgs84:
+            import dromic
+
+            return dromic.geodesic_distance_scalar(lat1, lon1, lat2, lon2)
+        return self.geodesic_inverse_scalar(lat1, lon1, lat2, lon2)[2]
+
+    def geodesic_azimuth_scalar(self, lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+        """Solve scalar geodesic forward azimuth `azi1` in `[0, 360)` on this ellipsoid."""
+        if self._is_wgs84:
+            import dromic
+
+            return dromic.geodesic_azimuth_scalar(lat1, lon1, lat2, lon2)
+        return self.geodesic_inverse_scalar(lat1, lon1, lat2, lon2)[0]
+
+    def geodesic_inverse(self, lat1: Any, lon1: Any, lat2: Any, lon2: Any) -> Any:
+        """Solve scalar or vectorized geodesic `(azi1, azi2, s12)` on this ellipsoid."""
+        if self._is_wgs84:
+            import dromic
+
+            return dromic.geodesic_inverse(lat1, lon1, lat2, lon2)
+        if (
+            isinstance(lat1, _SCALAR_TYPES)
+            and isinstance(lon1, _SCALAR_TYPES)
+            and isinstance(lat2, _SCALAR_TYPES)
+            and isinstance(lon2, _SCALAR_TYPES)
+        ):
+            return self.geodesic_inverse_scalar(float(lat1), float(lon1), float(lat2), float(lon2))
+        is_sc, la1, lo1, la2, lo2 = broadcast_float64(lat1, lon1, lat2, lon2)
+        if is_sc:
+            return self.geodesic_inverse_scalar(
+                float(la1.item()), float(lo1.item()), float(la2.item()), float(lo2.item())
+            )
+        if la1.size == 0:
+            empty = np.empty(la1.shape, dtype=np.float64)
+            return empty, empty.copy(), empty.copy()
+        valid: NDArray[np.bool_] = (
+            (la1 >= -90.0)
+            & (la1 <= 90.0)
+            & (la2 >= -90.0)
+            & (la2 <= 90.0)
+            & np.isfinite(lo1)
+            & np.isfinite(lo2)
+        )
+        all_v = bool(valid.all())
+        if all_v:
+            a1, a2, s = self._get_geod().inv(lo1, la1, lo2, la2, False, False, False)
+        else:
+            a1, a2, s = self._get_geod().inv(
+                np.where(valid, lo1, 0.0),
+                np.where(valid, la1, 0.0),
+                np.where(valid, lo2, 0.0),
+                np.where(valid, la2, 0.0),
+                False,
+                False,
+                False,
+            )
+        out_a1 = np.asarray(a1, dtype=np.float64)
+        out_a2 = np.asarray(a2, dtype=np.float64)
+        out_s = np.asarray(s, dtype=np.float64) + 0.0
+        out_a1 = np.where(out_a1 < 0.0, out_a1 + 360.0, out_a1)
+        out_a1 = np.where(out_a1 >= 360.0, 0.0, out_a1) + 0.0
+        out_a2 = np.where(out_a2 < 0.0, out_a2 + 360.0, out_a2)
+        out_a2 = np.where(out_a2 >= 360.0, 0.0, out_a2) + 0.0
+        if not all_v:
+            inv = ~valid
+            out_a1[inv] = _NAN
+            out_a2[inv] = _NAN
+            out_s[inv] = _NAN
+        return out_a1, out_a2, out_s
+
+    def geodesic_direct(self, lat1: Any, lon1: Any, azi1: Any, s12: Any) -> Any:
+        """Solve scalar or vectorized geodesic `(lat2, lon2, azi2)` on this ellipsoid."""
+        if self._is_wgs84:
+            import dromic
+
+            return dromic.geodesic_direct(lat1, lon1, azi1, s12)
+        if (
+            isinstance(lat1, _SCALAR_TYPES)
+            and isinstance(lon1, _SCALAR_TYPES)
+            and isinstance(azi1, _SCALAR_TYPES)
+            and isinstance(s12, _SCALAR_TYPES)
+        ):
+            return self.geodesic_direct_scalar(float(lat1), float(lon1), float(azi1), float(s12))
+        is_sc, la1, lo1, az1, dist = broadcast_float64(lat1, lon1, azi1, s12)
+        if is_sc:
+            return self.geodesic_direct_scalar(
+                float(la1.item()), float(lo1.item()), float(az1.item()), float(dist.item())
+            )
+        if la1.size == 0:
+            empty = np.empty(la1.shape, dtype=np.float64)
+            return empty, empty.copy(), empty.copy()
+        valid: NDArray[np.bool_] = (
+            (la1 >= -90.0) & (la1 <= 90.0) & np.isfinite(lo1) & np.isfinite(az1) & np.isfinite(dist)
+        )
+        all_v = bool(valid.all())
+        if all_v:
+            lo2, la2, a2 = self._get_geod().fwd(lo1, la1, az1, dist, False, False, False)
+        else:
+            lo2, la2, a2 = self._get_geod().fwd(
+                np.where(valid, lo1, 0.0),
+                np.where(valid, la1, 0.0),
+                np.where(valid, az1, 0.0),
+                np.where(valid, dist, 0.0),
+                False,
+                False,
+                False,
+            )
+        out_la2 = np.asarray(la2, dtype=np.float64) + 0.0
+        out_lo2 = np.asarray(lo2, dtype=np.float64)
+        out_lo2 = np.where(out_lo2 >= 180.0, -180.0, out_lo2) + 0.0
+        out_a2 = np.asarray(a2, dtype=np.float64)
+        out_a2 = np.where(out_a2 < 0.0, out_a2 + 360.0, out_a2)
+        out_a2 = np.where(out_a2 >= 360.0, 0.0, out_a2) + 0.0
+        if not all_v:
+            inv = ~valid
+            out_la2[inv] = _NAN
+            out_lo2[inv] = _NAN
+            out_a2[inv] = _NAN
+        return out_la2, out_lo2, out_a2
+
+    def geodesic_distance(self, lat1: Any, lon1: Any, lat2: Any, lon2: Any) -> Any:
+        """Solve scalar or vectorized geodesic distance `s12` (m) on this ellipsoid."""
+        if self._is_wgs84:
+            import dromic
+
+            return dromic.geodesic_distance(lat1, lon1, lat2, lon2)
+        return self.geodesic_inverse(lat1, lon1, lat2, lon2)[2]
+
+    def geodesic_azimuth(self, lat1: Any, lon1: Any, lat2: Any, lon2: Any) -> Any:
+        """Solve scalar or vectorized geodesic forward azimuth `azi1` on this ellipsoid."""
+        if self._is_wgs84:
+            import dromic
+
+            return dromic.geodesic_azimuth(lat1, lon1, lat2, lon2)
+        return self.geodesic_inverse(lat1, lon1, lat2, lon2)[0]
+
+    def geodesic_polygon_area_perimeter(
+        self, lats: ArrayLike, lons: ArrayLike
+    ) -> tuple[float, float]:
+        """Return signed geodesic polygon `(area_m2, perimeter_m)` on this ellipsoid."""
+        if self._is_wgs84:
+            import dromic
+
+            return dromic.geodesic_polygon_area_perimeter(lats, lons)
+        la = _as_float64_masked_safe(lats)
+        lo = _as_float64_masked_safe(lons)
+        if la.ndim != 1 or lo.ndim != 1 or la.shape != lo.shape:
+            raise ValueError(
+                f"lats and lons must be 1-D arrays of equal length, got shapes {la.shape} and "
+                f"{lo.shape}."
+            )
+        if la.shape[0] <= 1:
+            return 0.0, 0.0
+        if not bool(((la >= -90.0) & (la <= 90.0) & np.isfinite(lo)).all()):
+            return _NAN, _NAN
+        area, perim = self._get_geod().polygon_area_perimeter(lo, la)
+        af, pf = float(area), float(perim)
+        return (0.0 if af == 0.0 else af), (0.0 if pf == 0.0 else pf)
+
+
+def _unpickle_ellipsoid(a: float, f: float, name: str) -> Ellipsoid:
+    return Ellipsoid(a, f, name=name)
+
+
+# Standard geodetic, aviation, and planetary ellipsoid presets (zero pyproj import at import time)
+WGS84: Ellipsoid = Ellipsoid.from_inv_f(6378137.0, 298.257223563, name="WGS84")
+GRS80: Ellipsoid = Ellipsoid.from_inv_f(6378137.0, 298.257222101, name="GRS80")
+NAD83: Ellipsoid = Ellipsoid.from_inv_f(6378137.0, 298.257222101, name="NAD83")
+CLARKE1866: Ellipsoid = Ellipsoid(6378206.4, 1.0 - 6356583.8 / 6378206.4, name="CLARKE1866")
+FAI_SPHERE: Ellipsoid = Ellipsoid(6371000.0, 0.0, name="FAI_SPHERE")
+MARS: Ellipsoid = Ellipsoid(3396190.0, (3396190.0 - 3376200.0) / 3396190.0, name="MARS")
+MOON: Ellipsoid = Ellipsoid(1737400.0, 0.0, name="MOON")
+
+__all__ = [
+    "CLARKE1866",
+    "FAI_SPHERE",
+    "GRS80",
+    "MARS",
+    "MOON",
+    "NAD83",
+    "WGS84",
+    "Ellipsoid",
+]

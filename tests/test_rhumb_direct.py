@@ -140,7 +140,7 @@ def test_rhumb_geodesic_direct_agreement_equator_and_meridians() -> None:
 
 
 def test_rhumb_direct_ultra_near_polar_vs_60digit_oracle() -> None:
-    """Ultra-near-polar direct legs agree with 60-digit exact WGS84 to <= 10 nm."""
+    """Ultra-near-polar direct legs agree with 60-digit exact WGS84 to <= 10 nanometers."""
     cases = [
         (89.999999, 0.0, 113.81048667639024, 0.276666958721138),
         (89.9999999989, -46.23, 188.84248021878156, 20313.96417823616),
@@ -220,6 +220,8 @@ def test_rhumb_direct_2k_stratified_vs_pygeodesy() -> None:
         errs[i] = _surface_error_m(float(got_lat2[i]), float(got_lon2[i]), float(r.lat2), ref_lon2)
 
     assert float(np.percentile(errs, 99.0)) <= 1e-8, (
-        f"p99 direct error {float(np.percentile(errs, 99.0)):.3e} m > 10 nm"
+        f"p99 direct error {float(np.percentile(errs, 99.0)):.3e} m > 10 nanometers"
     )
-    assert float(np.max(errs)) <= 2.5e-8, f"max direct error {float(np.max(errs)):.3e} m > 25 nm"
+    assert float(np.max(errs)) <= 2.5e-8, (
+        f"max direct error {float(np.max(errs)):.3e} m > 25 nanometers"
+    )

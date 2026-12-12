@@ -39,7 +39,7 @@ _DEG2RAD: float = math.pi / 180.0
 _RAD2DEG: float = 180.0 / math.pi
 _NAN: float = math.nan
 _INF: float = math.inf
-# ~8.88e-16 rad (~5.65 nm on Earth): distinguishes exact pole landing from overshoot
+# ~8.88e-16 rad (~5.65 nanometers on Earth): distinguishes exact pole landing from overshoot
 _POLE_EPS: float = 4.0 * sys.float_info.epsilon
 
 _WGS84_A: float = float(WGS84_A)

@@ -11,6 +11,7 @@ Ported in part from GeographicLib v2.4 `include/GeographicLib/Math.hpp`
 from __future__ import annotations
 
 import math
+from typing import Any
 
 import numpy as np
 
@@ -19,6 +20,7 @@ from dromic._types import ArrayLike, FloatArray
 _DEG2RAD: float = math.pi / 180.0
 _RAD2DEG: float = 180.0 / math.pi
 _FLOAT64_DTYPE: np.dtype[np.float64] = np.dtype(np.float64)
+_NDARRAY = np.ndarray
 
 _sin = math.sin
 _cos = math.cos
@@ -152,15 +154,25 @@ def wrap_lon180(deg: FloatArray) -> FloatArray:
         return _wrap_lon180_noerr(deg)
 
 
+def _as_float64_masked_safe(x: Any) -> FloatArray:
+    """Promote `x` to float64 ndarray, filling `np.ma.MaskedArray` masks with `NaN`."""
+    if type(x) is _NDARRAY and x.dtype == _FLOAT64_DTYPE:
+        res: FloatArray = x
+        return res
+    if isinstance(x, np.ma.MaskedArray):
+        return np.asarray(np.ma.filled(x.astype(np.float64), np.nan), dtype=np.float64)
+    return np.asarray(x, dtype=np.float64)
+
+
 def broadcast_float64(
     a: ArrayLike, b: ArrayLike, c: ArrayLike, d: ArrayLike
 ) -> tuple[bool, FloatArray, FloatArray, FloatArray, FloatArray]:
     """Promote four inputs to float64 and broadcast like NumPy ufuncs."""
     if (
-        type(a) is np.ndarray
-        and type(b) is np.ndarray
-        and type(c) is np.ndarray
-        and type(d) is np.ndarray
+        type(a) is _NDARRAY
+        and type(b) is _NDARRAY
+        and type(c) is _NDARRAY
+        and type(d) is _NDARRAY
         and a.dtype == _FLOAT64_DTYPE
         and b.dtype == _FLOAT64_DTYPE
         and c.dtype == _FLOAT64_DTYPE
@@ -172,10 +184,10 @@ def broadcast_float64(
         ba, bb, bc, bd = np.broadcast_arrays(a, b, c, d)
         return False, ba, bb, bc, bd
 
-    a_arr = np.asarray(a, dtype=np.float64)
-    b_arr = np.asarray(b, dtype=np.float64)
-    c_arr = np.asarray(c, dtype=np.float64)
-    d_arr = np.asarray(d, dtype=np.float64)
+    a_arr = _as_float64_masked_safe(a)
+    b_arr = _as_float64_masked_safe(b)
+    c_arr = _as_float64_masked_safe(c)
+    d_arr = _as_float64_masked_safe(d)
     sa = a_arr.shape
     if sa == b_arr.shape == c_arr.shape == d_arr.shape:
         return not sa, a_arr, b_arr, c_arr, d_arr

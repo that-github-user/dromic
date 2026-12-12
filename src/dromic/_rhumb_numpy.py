@@ -21,6 +21,7 @@ from __future__ import annotations
 import math
 import threading
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import numpy as np
@@ -49,18 +50,72 @@ _BoolArray = NDArray[np.bool_]
 _DEG2RAD: float = math.pi / 180.0
 _RAD2DEG: float = 180.0 / math.pi
 _PI: float = math.pi
-# ~8.88e-16 rad (~5.65 nm on Earth): distinguishes exact pole landing from overshoot
+# ~8.88e-16 rad (~5.65 nanometers on Earth): distinguishes exact pole landing from overshoot
 _POLE_EPS: float = 4.0 * float(np.finfo(np.float64).eps)
 # L2-cache tile size: 16,384 float64 elements = 128 KB per working array (~3.5 MB TLS pool)
 _CHUNK_SIZE: int = 16_384
+# Adaptive threaded chunk size: 65,536 float64 elements amortizes Python/GIL ufunc dispatch
+_THREADED_CHUNK_SIZE: int = 65_536
+_DEFAULT_RHUMB_THREAD_THRESHOLD: int = 131_072
 _FLOAT64_DTYPE: np.dtype[np.float64] = np.dtype(np.float64)
 _POOL_TLS = threading.local()
 _MAX_POOL_FLOATS: int = 26
 _MAX_POOL_BOOLS: int = 7
 _POOL_WIDTH: int = _CHUNK_SIZE
 _POOL_STRIDE: int = _POOL_WIDTH + 8
+_POOL_STRIDE_64K: int = _THREADED_CHUNK_SIZE + 8
+_RHUMB_THREADS_LOCK = threading.Lock()
+_RHUMB_THREADS_CONFIG: tuple[int, int] = (1, _DEFAULT_RHUMB_THREAD_THRESHOLD)
 _um_min: Callable[..., Any] = np.minimum.reduce
 _um_max: Callable[..., Any] = np.maximum.reduce
+
+
+def get_rhumb_threads() -> tuple[int, int]:
+    """Return `(workers, threshold)` for multi-threaded pure-NumPy rhumb batch execution."""
+    return _RHUMB_THREADS_CONFIG
+
+
+def set_rhumb_threads(workers: int, *, threshold: int = 131_072) -> None:
+    """Configure multi-threaded pure-NumPy rhumb batch execution.
+
+    Parameters
+    ----------
+    workers : int
+        Number of worker threads (`>= 1`). `1` (default) disables pure-NumPy threading.
+    threshold : int, default 131_072
+        Minimum element count (`>= 1`) required to dispatch across worker threads.
+    """
+    global _RHUMB_THREADS_CONFIG
+    if isinstance(workers, bool) or not isinstance(workers, (int, np.integer)) or int(workers) < 1:
+        raise ValueError(f"workers must be an integer >= 1, got {workers!r}.")
+    if (
+        isinstance(threshold, bool)
+        or not isinstance(threshold, (int, np.integer))
+        or int(threshold) < 1
+    ):
+        raise ValueError(f"threshold must be an integer >= 1, got {threshold!r}.")
+    with _RHUMB_THREADS_LOCK:
+        _RHUMB_THREADS_CONFIG = (int(workers), int(threshold))
+
+
+def _check_rhumb_threads(threads: int | None) -> None:
+    if threads is not None and (
+        isinstance(threads, bool) or not isinstance(threads, (int, np.integer)) or int(threads) < 1
+    ):
+        raise ValueError(f"threads must be an integer >= 1, got {threads!r}.")
+
+
+def _effective_rhumb_workers(threads: int | None, n: int) -> int:
+    cfg_workers, threshold = _RHUMB_THREADS_CONFIG
+    eff = cfg_workers if threads is None else int(threads)
+    if eff <= 1 or n < threshold or n < 2:
+        return 1
+    min_per = (
+        _THREADED_CHUNK_SIZE if threshold >= _THREADED_CHUNK_SIZE else max(1, threshold // eff)
+    )
+    actual = min(eff, 8, n // max(1, min_per))
+    return actual if actual > 1 else 1
+
 
 _C_CHI_PHI: tuple[float, float, float, float, float, float] = (
     float(C_CHI_PHI[0]),
@@ -105,38 +160,58 @@ def _alloc_workspace(n_float: int, n_bool: int, width: int) -> tuple[FloatArray,
 
 
 class _WorkspaceLease:
-    """Zero-generator TLS scratch pool lease with re-entrancy fallback."""
+    """Zero-generator TLS scratch pool lease (16K serial & 64K threaded) with re-entrancy."""
 
-    __slots__ = ("_n_bool", "_n_float", "_owned", "_width")
+    __slots__ = ("_n_bool", "_n_float", "_owned", "_tier", "_width")
 
     def __init__(self, n_float: int, n_bool: int, width: int) -> None:
         self._n_float = n_float
         self._n_bool = n_bool
         self._width = width
         self._owned = False
+        self._tier = 0
 
     def __enter__(self) -> tuple[FloatArray, _BoolArray]:
         width = self._width
         n_float = self._n_float
         n_bool = self._n_bool
-        if width <= _POOL_WIDTH and n_float <= _MAX_POOL_FLOATS and n_bool <= _MAX_POOL_BOOLS:
-            if not getattr(_POOL_TLS, "in_use", False):
-                fpool: FloatArray | None = getattr(_POOL_TLS, "fpool", None)
-                bpool: _BoolArray | None = getattr(_POOL_TLS, "bpool", None)
-                if fpool is None or bpool is None:
-                    fpool = np.empty((_MAX_POOL_FLOATS, _POOL_STRIDE), dtype=np.float64)
-                    bpool = np.empty((_MAX_POOL_BOOLS, _POOL_WIDTH), dtype=np.bool_)
-                    _POOL_TLS.fpool = fpool
-                    _POOL_TLS.bpool = bpool
-                _POOL_TLS.in_use = True
-                self._owned = True
-                return fpool[:n_float], bpool[:n_bool]
+        if n_float <= _MAX_POOL_FLOATS and n_bool <= _MAX_POOL_BOOLS:
+            if width <= _POOL_WIDTH:
+                if not getattr(_POOL_TLS, "in_use", False):
+                    fpool: FloatArray | None = getattr(_POOL_TLS, "fpool", None)
+                    bpool: _BoolArray | None = getattr(_POOL_TLS, "bpool", None)
+                    if fpool is None or bpool is None:
+                        fpool = np.empty((_MAX_POOL_FLOATS, _POOL_STRIDE), dtype=np.float64)
+                        bpool = np.empty((_MAX_POOL_BOOLS, _POOL_WIDTH), dtype=np.bool_)
+                        _POOL_TLS.fpool = fpool
+                        _POOL_TLS.bpool = bpool
+                    _POOL_TLS.in_use = True
+                    self._owned = True
+                    self._tier = 1
+                    return fpool[:n_float], bpool[:n_bool]
+            elif width <= _THREADED_CHUNK_SIZE:
+                if not getattr(_POOL_TLS, "in_use64", False):
+                    fpool64: FloatArray | None = getattr(_POOL_TLS, "fpool64", None)
+                    bpool64: _BoolArray | None = getattr(_POOL_TLS, "bpool64", None)
+                    if fpool64 is None or bpool64 is None:
+                        fpool64 = np.empty((_MAX_POOL_FLOATS, _POOL_STRIDE_64K), dtype=np.float64)
+                        bpool64 = np.empty((_MAX_POOL_BOOLS, _THREADED_CHUNK_SIZE), dtype=np.bool_)
+                        _POOL_TLS.fpool64 = fpool64
+                        _POOL_TLS.bpool64 = bpool64
+                    _POOL_TLS.in_use64 = True
+                    self._owned = True
+                    self._tier = 2
+                    return fpool64[:n_float], bpool64[:n_bool]
         return _alloc_workspace(n_float, n_bool, width)
 
     def __exit__(self, exc_type: object, exc_val: object, exc_tb: object) -> None:
         if self._owned:
-            _POOL_TLS.in_use = False
+            if self._tier == 1:
+                _POOL_TLS.in_use = False
+            elif self._tier == 2:
+                _POOL_TLS.in_use64 = False
             self._owned = False
+            self._tier = 0
 
 
 _checkout_workspace = _WorkspaceLease
@@ -1705,8 +1780,10 @@ def rhumb_inverse_numpy(
     lon2: NDArray[Any],
     *,
     out: tuple[FloatArray, FloatArray] | None = None,
+    threads: int | None = None,
 ) -> tuple[FloatArray, FloatArray]:
     """Vectorized WGS84 inverse rhumb kernel accepting float64 or float32 arrays."""
+    _check_rhumb_threads(threads)
     s1 = lat1.shape
     same_shape = s1 == lon1.shape == lat2.shape == lon2.shape
     out_shape = s1 if same_shape else np.broadcast_shapes(s1, lon1.shape, lat2.shape, lon2.shape)
@@ -1936,32 +2013,66 @@ def rhumb_inverse_numpy(
 
     out_azi = out_pair[0].reshape(-1) if out_pair is not None else np.empty(n, dtype=np.float64)
     out_s12 = out_pair[1].reshape(-1) if out_pair is not None else np.empty(n, dtype=np.float64)
-    width = min(n, _CHUNK_SIZE)
     src_la1, dir_la1, is1d_la1 = _prepare_1d_source(ba1)
     src_lo1, dir_lo1, is1d_lo1 = _prepare_1d_source(bo1)
     src_la2, dir_la2, is1d_la2 = _prepare_1d_source(ba2)
     src_lo2, dir_lo2, is1d_lo2 = _prepare_1d_source(bo2)
 
-    with (
-        _checkout_workspace(23, 4, width) as (fpool, bpool),
-        np.errstate(invalid="ignore", divide="ignore", over="ignore"),
-    ):
-        for start in range(0, n, _CHUNK_SIZE):
-            stop = min(start + _CHUNK_SIZE, n)
-            c_la1 = _stage_chunk_f64(src_la1, dir_la1, is1d_la1, start, stop, fpool[18])
-            c_lo1 = _stage_chunk_f64(src_lo1, dir_lo1, is1d_lo1, start, stop, fpool[19])
-            c_la2 = _stage_chunk_f64(src_la2, dir_la2, is1d_la2, start, stop, fpool[20])
-            c_lo2 = _stage_chunk_f64(src_lo2, dir_lo2, is1d_lo2, start, stop, fpool[21])
-            _rhumb_inverse_chunk(
-                c_la1,
-                c_lo1,
-                c_la2,
-                c_lo2,
-                out_azi[start:stop],
-                out_s12[start:stop],
-                fpool,
-                bpool,
-            )
+    workers = _effective_rhumb_workers(threads, n)
+    if workers > 1:
+
+        def _inv_slice(lo: int, hi: int) -> None:
+            ch = min(hi - lo, _THREADED_CHUNK_SIZE)
+            with (
+                _checkout_workspace(23, 4, ch) as (fpool, bpool),
+                np.errstate(invalid="ignore", divide="ignore", over="ignore"),
+            ):
+                for start in range(lo, hi, _THREADED_CHUNK_SIZE):
+                    stop = min(start + _THREADED_CHUNK_SIZE, hi)
+                    c_la1 = _stage_chunk_f64(src_la1, dir_la1, is1d_la1, start, stop, fpool[18])
+                    c_lo1 = _stage_chunk_f64(src_lo1, dir_lo1, is1d_lo1, start, stop, fpool[19])
+                    c_la2 = _stage_chunk_f64(src_la2, dir_la2, is1d_la2, start, stop, fpool[20])
+                    c_lo2 = _stage_chunk_f64(src_lo2, dir_lo2, is1d_lo2, start, stop, fpool[21])
+                    _rhumb_inverse_chunk(
+                        c_la1,
+                        c_lo1,
+                        c_la2,
+                        c_lo2,
+                        out_azi[start:stop],
+                        out_s12[start:stop],
+                        fpool,
+                        bpool,
+                    )
+
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futs = [
+                pool.submit(_inv_slice, (i * n) // workers, ((i + 1) * n) // workers)
+                for i in range(workers)
+            ]
+            for fut in futs:
+                fut.result()
+    else:
+        width = min(n, _CHUNK_SIZE)
+        with (
+            _checkout_workspace(23, 4, width) as (fpool, bpool),
+            np.errstate(invalid="ignore", divide="ignore", over="ignore"),
+        ):
+            for start in range(0, n, _CHUNK_SIZE):
+                stop = min(start + _CHUNK_SIZE, n)
+                c_la1 = _stage_chunk_f64(src_la1, dir_la1, is1d_la1, start, stop, fpool[18])
+                c_lo1 = _stage_chunk_f64(src_lo1, dir_lo1, is1d_lo1, start, stop, fpool[19])
+                c_la2 = _stage_chunk_f64(src_la2, dir_la2, is1d_la2, start, stop, fpool[20])
+                c_lo2 = _stage_chunk_f64(src_lo2, dir_lo2, is1d_lo2, start, stop, fpool[21])
+                _rhumb_inverse_chunk(
+                    c_la1,
+                    c_lo1,
+                    c_la2,
+                    c_lo2,
+                    out_azi[start:stop],
+                    out_s12[start:stop],
+                    fpool,
+                    bpool,
+                )
 
     if out_pair is not None:
         return out_pair
@@ -3003,8 +3114,10 @@ def rhumb_direct_numpy(
     s12: NDArray[Any],
     *,
     out: tuple[FloatArray, FloatArray] | None = None,
+    threads: int | None = None,
 ) -> tuple[FloatArray, FloatArray]:
     """Vectorized WGS84 direct rhumb kernel accepting float64 or float32 arrays."""
+    _check_rhumb_threads(threads)
     s1 = lat1.shape
     same_shape = s1 == lon1.shape == azi.shape == s12.shape
     out_shape = s1 if same_shape else np.broadcast_shapes(s1, lon1.shape, azi.shape, s12.shape)
@@ -3207,32 +3320,66 @@ def rhumb_direct_numpy(
 
     out_lat2 = out_pair[0].reshape(-1) if out_pair is not None else np.empty(n, dtype=np.float64)
     out_lon2 = out_pair[1].reshape(-1) if out_pair is not None else np.empty(n, dtype=np.float64)
-    width = min(n, _CHUNK_SIZE)
     src_la1, dir_la1, is1d_la1 = _prepare_1d_source(ba1)
     src_lo1, dir_lo1, is1d_lo1 = _prepare_1d_source(bo1)
     src_az, dir_az, is1d_az = _prepare_1d_source(baz)
     src_dist, dir_dist, is1d_dist = _prepare_1d_source(bdist)
 
-    with (
-        _checkout_workspace(26, 7, width) as (fpool, bpool),
-        np.errstate(invalid="ignore", divide="ignore", over="ignore"),
-    ):
-        for start in range(0, n, _CHUNK_SIZE):
-            stop = min(start + _CHUNK_SIZE, n)
-            c_la1 = _stage_chunk_f64(src_la1, dir_la1, is1d_la1, start, stop, fpool[22])
-            c_lo1 = _stage_chunk_f64(src_lo1, dir_lo1, is1d_lo1, start, stop, fpool[23])
-            c_az = _stage_chunk_f64(src_az, dir_az, is1d_az, start, stop, fpool[24])
-            c_dist = _stage_chunk_f64(src_dist, dir_dist, is1d_dist, start, stop, fpool[25])
-            _rhumb_direct_chunk(
-                c_la1,
-                c_lo1,
-                c_az,
-                c_dist,
-                out_lat2[start:stop],
-                out_lon2[start:stop],
-                fpool,
-                bpool,
-            )
+    workers = _effective_rhumb_workers(threads, n)
+    if workers > 1:
+
+        def _dir_slice(lo: int, hi: int) -> None:
+            ch = min(hi - lo, _THREADED_CHUNK_SIZE)
+            with (
+                _checkout_workspace(26, 7, ch) as (fpool, bpool),
+                np.errstate(invalid="ignore", divide="ignore", over="ignore"),
+            ):
+                for start in range(lo, hi, _THREADED_CHUNK_SIZE):
+                    stop = min(start + _THREADED_CHUNK_SIZE, hi)
+                    c_la1 = _stage_chunk_f64(src_la1, dir_la1, is1d_la1, start, stop, fpool[22])
+                    c_lo1 = _stage_chunk_f64(src_lo1, dir_lo1, is1d_lo1, start, stop, fpool[23])
+                    c_az = _stage_chunk_f64(src_az, dir_az, is1d_az, start, stop, fpool[24])
+                    c_dist = _stage_chunk_f64(src_dist, dir_dist, is1d_dist, start, stop, fpool[25])
+                    _rhumb_direct_chunk(
+                        c_la1,
+                        c_lo1,
+                        c_az,
+                        c_dist,
+                        out_lat2[start:stop],
+                        out_lon2[start:stop],
+                        fpool,
+                        bpool,
+                    )
+
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futs = [
+                pool.submit(_dir_slice, (i * n) // workers, ((i + 1) * n) // workers)
+                for i in range(workers)
+            ]
+            for fut in futs:
+                fut.result()
+    else:
+        width = min(n, _CHUNK_SIZE)
+        with (
+            _checkout_workspace(26, 7, width) as (fpool, bpool),
+            np.errstate(invalid="ignore", divide="ignore", over="ignore"),
+        ):
+            for start in range(0, n, _CHUNK_SIZE):
+                stop = min(start + _CHUNK_SIZE, n)
+                c_la1 = _stage_chunk_f64(src_la1, dir_la1, is1d_la1, start, stop, fpool[22])
+                c_lo1 = _stage_chunk_f64(src_lo1, dir_lo1, is1d_lo1, start, stop, fpool[23])
+                c_az = _stage_chunk_f64(src_az, dir_az, is1d_az, start, stop, fpool[24])
+                c_dist = _stage_chunk_f64(src_dist, dir_dist, is1d_dist, start, stop, fpool[25])
+                _rhumb_direct_chunk(
+                    c_la1,
+                    c_lo1,
+                    c_az,
+                    c_dist,
+                    out_lat2[start:stop],
+                    out_lon2[start:stop],
+                    fpool,
+                    bpool,
+                )
 
     if out_pair is not None:
         return out_pair
@@ -3595,6 +3742,1062 @@ def _rhumb_azimuth_chunk(
         out_azi[~valid] = np.nan
 
 
+def _precompute_rhumb_vertices_numpy(
+    la_raw: NDArray[Any], lo_raw: NDArray[Any]
+) -> tuple[
+    _BoolArray,
+    bool,
+    FloatArray,
+    FloatArray,
+    FloatArray,
+    FloatArray,
+    FloatArray,
+    FloatArray,
+    FloatArray,
+    FloatArray,
+    FloatArray,
+    FloatArray,
+    bool,
+]:
+    """Precompute per-vertex trig & auxiliary-latitude terms once for `M` points."""
+    la_1d = _as_1d_f64_small(la_raw)
+    lo_1d = _as_1d_f64_small(lo_raw)
+    m_len = la_1d.size
+    with np.errstate(invalid="ignore", divide="ignore", over="ignore"):
+        val: _BoolArray = (np.abs(la_1d) <= 90.0) & ((lo_1d - lo_1d) == 0.0)
+        all_val = bool(val.all())
+        la_s = la_1d if all_val else np.where(val, la_1d, 0.0)
+        lo_s = lo_1d if all_val else np.where(val, lo_1d, 0.0)
+        y, x = _sincosd_lat_noerr(la_s)
+        c2 = (x - y) * (x + y)
+        s2 = x * y
+        xc: FloatArray = np.empty(m_len, dtype=np.float64)
+        if m_len > 0:
+            with _checkout_workspace(4, 1, m_len) as (fp, _):
+                _convert_aux_cos_from_cs_inplace(
+                    _C_CHI_PHI,
+                    y,
+                    x,
+                    c2,
+                    s2,
+                    xc,
+                    fp[0, :m_len],
+                    fp[1, :m_len],
+                    fp[2, :m_len],
+                    fp[3, :m_len],
+                )
+        inv_xc: FloatArray = 1.0 / xc
+        rem_neg_lo = _rem360_ieee_noerr(-lo_s)
+        rem_lo = _rem360_ieee_noerr(lo_s)
+        r_par: FloatArray = WGS84_A * x / np.sqrt(1.0 - WGS84_E2 * y * y)
+        has_pole = (m_len > 0) and (float(_um_min(x)) == 0.0)
+    return val, all_val, la_s, lo_s, y, x, c2, s2, inv_xc, rem_neg_lo, rem_lo, r_par, has_pole
+
+
+def _rhumb_distance_1tok_chunk(
+    la1: float,
+    lo1: float,
+    rem_neg_lo1: float,
+    y1: float,
+    x1: float,
+    c2_1: float,
+    s2_1: float,
+    inv_xc1: float,
+    r_par1: float,
+    at_pole1: bool,
+    lat2: FloatArray,
+    lon2: FloatArray,
+    out_s12: FloatArray,
+    fpool: FloatArray,
+    bpool: _BoolArray,
+) -> None:
+    """Distance-only `1 -> K` chunk kernel with start point hoisted to Python scalars."""
+    m = lat2.size
+    abs_la2 = fpool[0, :m]
+    phi12 = fpool[1, :m]
+    lam12 = fpool[2, :m]
+    y2 = fpool[3, :m]
+    x2 = fpool[4, :m]
+    c2_2 = fpool[5, :m]
+    s2_2 = fpool[6, :m]
+    xc2 = fpool[7, :m]
+    dx = fpool[8, :m]
+    chi12 = fpool[9, :m]
+    mu12 = fpool[10, :m]
+    x_bar = fpool[11, :m]
+    z_bar = fpool[12, :m]
+    t0 = fpool[13, :m]
+    t1 = fpool[14, :m]
+    t2 = fpool[15, :m]
+
+    b0 = bpool[0, :m]
+    b1 = bpool[1, :m]
+    valid = bpool[2, :m]
+    b3 = bpool[3, :m]
+
+    np.abs(lat2, out=abs_la2)
+    lo2_min = float(_um_min(lon2))
+    lo2_max = float(_um_max(lon2))
+    all_valid = (
+        float(_um_max(abs_la2)) <= 90.0 and math.isfinite(lo2_min) and math.isfinite(lo2_max)
+    )
+    if all_valid:
+        la2, lo2 = lat2, lon2
+        lo2_in180 = lo2_min >= -180.0 and lo2_max <= 180.0
+        lo2_in1e12 = lo2_min >= -1e12 and lo2_max <= 1e12
+    else:
+        np.less_equal(abs_la2, 90.0, out=valid)
+        np.subtract(lon2, lon2, out=t0)
+        np.equal(t0, 0.0, out=b0)
+        valid &= b0
+        la2 = np.where(valid, lat2, 0.0)
+        lo2 = np.where(valid, lon2, 0.0)
+        np.abs(la2, out=abs_la2)
+        lo2_in180 = False
+        lo2_in1e12 = float(_um_min(lo2)) >= -1e12 and float(_um_max(lo2)) <= 1e12
+
+    np.subtract(la2, la1, out=phi12)
+    phi12 *= _DEG2RAD
+    _ang_diff_1tok_inplace(
+        lo1, rem_neg_lo1, lo2, lo2_in180, lo2_in1e12, lam12, t0, t1, t2, chi12, mu12, b0, b1
+    )
+    lam12 *= _DEG2RAD
+
+    _sincosd_lat_inplace(la2, abs_la2, y2, x2, t0, t1, b0)
+
+    np.subtract(x2, y2, out=c2_2)
+    np.add(x2, y2, out=t0)
+    c2_2 *= t0
+    np.multiply(x2, y2, out=s2_2)
+    _convert_aux_cos_from_cs_inplace(_C_CHI_PHI, y2, x2, c2_2, s2_2, xc2, t0, t1, t2, dx)
+
+    d2q_dx = c2_2
+    dz = s2_2
+    _dclenshaw_setup_from_cs_inplace(
+        y1,
+        x1,
+        y2,
+        x2,
+        c2_1,
+        s2_1,
+        c2_2,
+        s2_2,
+        phi12,
+        x_bar,
+        dx,
+        d2q_dx,
+        z_bar,
+        dz,
+        t0,
+        t1,
+        t2,
+        b0,
+    )
+    _dclenshaw_eval6_inplace(
+        _C_CHI_PHI, x_bar, dx, d2q_dx, z_bar, dz, chi12, y2, x2, mu12, t0, t1, t2
+    )
+    chi12 += 1.0
+    chi12 *= phi12
+    _dclenshaw_eval6_inplace(
+        _C_MU_PHI, x_bar, dx, d2q_dx, z_bar, dz, mu12, y2, x2, out_s12, t0, t1, t2
+    )
+    mu12 += 1.0
+    mu12 *= phi12
+
+    psi12 = x_bar
+    if at_pole1:
+        np.copysign(np.inf, phi12, out=psi12)
+        np.equal(la2, la1, out=b3)
+        has_same_pole = bool(b3.any())
+        if has_same_pole:
+            psi12[b3] = 0.0
+    else:
+        np.divide(1.0, xc2, out=t0)
+        t0 += inv_xc1
+        np.multiply(chi12, 0.5, out=t1)
+        np.tan(t1, out=t1)
+        t0 *= t1
+        np.arcsinh(t0, out=psi12)
+        has_same_pole = False
+
+    np.equal(psi12, 0.0, out=b0)
+    has_zero_psi = bool(b0.any())
+    np.abs(phi12, out=t0)
+    has_zonal = (float(_um_min(t0)) < 1e-100) or has_zero_psi or has_same_pole
+    has_polar = at_pole1 or math.isinf(float(_um_max(psi12))) or math.isinf(float(_um_min(psi12)))
+
+    if not has_zonal and not has_polar:
+        np.multiply(lam12, lam12, out=out_s12)
+        np.multiply(psi12, psi12, out=t0)
+        out_s12 += t0
+        np.sqrt(out_s12, out=out_s12)
+        out_s12 *= WGS84_RQ
+        np.divide(mu12, psi12, out=t0)
+        np.abs(t0, out=t0)
+        out_s12 *= t0
+        out_s12 += 0.0
+    else:
+        zonal = (t0 < 1e-100) | b0
+        if has_same_pole:
+            zonal |= b3
+        polar = np.isinf(psi12)
+        safe_psi = np.where(zonal | polar, 1.0, psi12)
+        np.hypot(lam12, safe_psi, out=out_s12)
+        out_s12 *= WGS84_RQ
+        np.divide(mu12, safe_psi, out=t1)
+        np.abs(t1, out=t1)
+        out_s12 *= t1
+        if has_zonal:
+            out_s12[zonal] = r_par1 * np.abs(lam12[zonal])
+        if has_polar:
+            out_s12[polar] = WGS84_RQ * np.abs(mu12[polar])
+        out_s12 += 0.0
+
+    if not all_valid:
+        out_s12[~valid] = np.nan
+
+
+def _rhumb_distance_kto1_chunk(
+    lat1: FloatArray,
+    lon1: FloatArray,
+    la2: float,
+    lo2: float,
+    rem_lo2: float,
+    y2: float,
+    x2: float,
+    c2_2: float,
+    s2_2: float,
+    inv_xc2: float,
+    r_par2: float,
+    at_pole2: bool,
+    out_s12: FloatArray,
+    fpool: FloatArray,
+    bpool: _BoolArray,
+) -> None:
+    """Distance-only `K -> 1` chunk kernel with destination point hoisted to scalars."""
+    m = lat1.size
+    abs_la1 = fpool[0, :m]
+    phi12 = fpool[1, :m]
+    lam12 = fpool[2, :m]
+    y1 = fpool[3, :m]
+    x1 = fpool[4, :m]
+    c2_1 = fpool[5, :m]
+    s2_1 = fpool[6, :m]
+    xc1 = fpool[7, :m]
+    dx = fpool[8, :m]
+    chi12 = fpool[9, :m]
+    mu12 = fpool[10, :m]
+    x_bar = fpool[11, :m]
+    z_bar = fpool[12, :m]
+    t0 = fpool[13, :m]
+    t1 = fpool[14, :m]
+    t2 = fpool[15, :m]
+
+    b0 = bpool[0, :m]
+    b1 = bpool[1, :m]
+    valid = bpool[2, :m]
+    b3 = bpool[3, :m]
+
+    np.abs(lat1, out=abs_la1)
+    lo1_min = float(_um_min(lon1))
+    lo1_max = float(_um_max(lon1))
+    all_valid = (
+        float(_um_max(abs_la1)) <= 90.0 and math.isfinite(lo1_min) and math.isfinite(lo1_max)
+    )
+    if all_valid:
+        la1, lo1 = lat1, lon1
+        lo1_in180 = lo1_min >= -180.0 and lo1_max <= 180.0
+        lo1_in1e12 = lo1_min >= -1e12 and lo1_max <= 1e12
+    else:
+        np.less_equal(abs_la1, 90.0, out=valid)
+        np.subtract(lon1, lon1, out=t0)
+        np.equal(t0, 0.0, out=b0)
+        valid &= b0
+        la1 = np.where(valid, lat1, 0.0)
+        lo1 = np.where(valid, lon1, 0.0)
+        np.abs(la1, out=abs_la1)
+        lo1_in180 = False
+        lo1_in1e12 = float(_um_min(lo1)) >= -1e12 and float(_um_max(lo1)) <= 1e12
+
+    np.subtract(la2, la1, out=phi12)
+    phi12 *= _DEG2RAD
+    _ang_diff_kto1_inplace(
+        lo1, lo1_in180, lo1_in1e12, lo2, rem_lo2, lam12, t0, t1, t2, chi12, mu12, b0, b1
+    )
+    lam12 *= _DEG2RAD
+
+    _sincosd_lat_inplace(la1, abs_la1, y1, x1, t0, t1, b0)
+
+    np.subtract(x1, y1, out=c2_1)
+    np.add(x1, y1, out=t0)
+    c2_1 *= t0
+    np.multiply(x1, y1, out=s2_1)
+    _convert_aux_cos_from_cs_inplace(_C_CHI_PHI, y1, x1, c2_1, s2_1, xc1, t0, t1, t2, dx)
+
+    d2q_dx = c2_1
+    dz = s2_1
+    _dclenshaw_setup_from_cs_inplace(
+        y1,
+        x1,
+        y2,
+        x2,
+        c2_1,
+        s2_1,
+        c2_2,
+        s2_2,
+        phi12,
+        x_bar,
+        dx,
+        d2q_dx,
+        z_bar,
+        dz,
+        t0,
+        t1,
+        t2,
+        b0,
+    )
+    _dclenshaw_eval6_inplace(
+        _C_CHI_PHI, x_bar, dx, d2q_dx, z_bar, dz, chi12, y1, x1, mu12, t0, t1, t2
+    )
+    chi12 += 1.0
+    chi12 *= phi12
+    _dclenshaw_eval6_inplace(
+        _C_MU_PHI, x_bar, dx, d2q_dx, z_bar, dz, mu12, y1, x1, out_s12, t0, t1, t2
+    )
+    mu12 += 1.0
+    mu12 *= phi12
+
+    psi12 = x_bar
+    if at_pole2:
+        np.copysign(np.inf, phi12, out=psi12)
+        np.equal(la1, la2, out=b3)
+        has_same_pole = bool(b3.any())
+        if has_same_pole:
+            psi12[b3] = 0.0
+    else:
+        np.divide(1.0, xc1, out=t0)
+        t0 += inv_xc2
+        np.multiply(chi12, 0.5, out=t1)
+        np.tan(t1, out=t1)
+        t0 *= t1
+        np.arcsinh(t0, out=psi12)
+        has_same_pole = False
+
+    np.equal(psi12, 0.0, out=b0)
+    has_zero_psi = bool(b0.any())
+    np.abs(phi12, out=t0)
+    has_zonal = (float(_um_min(t0)) < 1e-100) or has_zero_psi or has_same_pole
+    has_polar = at_pole2 or math.isinf(float(_um_max(psi12))) or math.isinf(float(_um_min(psi12)))
+
+    if not has_zonal and not has_polar:
+        np.multiply(lam12, lam12, out=out_s12)
+        np.multiply(psi12, psi12, out=t0)
+        out_s12 += t0
+        np.sqrt(out_s12, out=out_s12)
+        out_s12 *= WGS84_RQ
+        np.divide(mu12, psi12, out=t0)
+        np.abs(t0, out=t0)
+        out_s12 *= t0
+        out_s12 += 0.0
+    else:
+        zonal = (t0 < 1e-100) | b0
+        if has_same_pole:
+            zonal |= b3
+        polar = np.isinf(psi12)
+        safe_psi = np.where(zonal | polar, 1.0, psi12)
+        np.hypot(lam12, safe_psi, out=out_s12)
+        out_s12 *= WGS84_RQ
+        np.divide(mu12, safe_psi, out=t1)
+        np.abs(t1, out=t1)
+        out_s12 *= t1
+        if has_zonal:
+            out_s12[zonal] = r_par2 * np.abs(lam12[zonal])
+        if has_polar:
+            out_s12[polar] = WGS84_RQ * np.abs(mu12[polar])
+        out_s12 += 0.0
+
+    if not all_valid:
+        out_s12[~valid] = np.nan
+
+
+def _rhumb_azimuth_1tok_chunk(
+    la1: float,
+    lo1: float,
+    rem_neg_lo1: float,
+    y1: float,
+    x1: float,
+    c2_1: float,
+    s2_1: float,
+    inv_xc1: float,
+    at_pole1: bool,
+    lat2: FloatArray,
+    lon2: FloatArray,
+    out_azi: FloatArray,
+    fpool: FloatArray,
+    bpool: _BoolArray,
+) -> None:
+    """Azimuth-only `1 -> K` chunk kernel skipping `C_MU_PHI` and distance."""
+    m = lat2.size
+    abs_la2 = fpool[0, :m]
+    phi12 = fpool[1, :m]
+    lam12 = fpool[2, :m]
+    y2 = fpool[3, :m]
+    x2 = fpool[4, :m]
+    c2_2 = fpool[5, :m]
+    s2_2 = fpool[6, :m]
+    xc2 = fpool[7, :m]
+    dx = fpool[8, :m]
+    chi12 = fpool[9, :m]
+    t3 = fpool[10, :m]
+    x_bar = fpool[11, :m]
+    z_bar = fpool[12, :m]
+    t0 = fpool[13, :m]
+    t1 = fpool[14, :m]
+    t2 = fpool[15, :m]
+
+    b0 = bpool[0, :m]
+    b1 = bpool[1, :m]
+    valid = bpool[2, :m]
+    b3 = bpool[3, :m]
+
+    np.abs(lat2, out=abs_la2)
+    lo2_min = float(_um_min(lon2))
+    lo2_max = float(_um_max(lon2))
+    all_valid = (
+        float(_um_max(abs_la2)) <= 90.0 and math.isfinite(lo2_min) and math.isfinite(lo2_max)
+    )
+    if all_valid:
+        la2, lo2 = lat2, lon2
+        lo2_in180 = lo2_min >= -180.0 and lo2_max <= 180.0
+        lo2_in1e12 = lo2_min >= -1e12 and lo2_max <= 1e12
+    else:
+        np.less_equal(abs_la2, 90.0, out=valid)
+        np.subtract(lon2, lon2, out=t0)
+        np.equal(t0, 0.0, out=b0)
+        valid &= b0
+        la2 = np.where(valid, lat2, 0.0)
+        lo2 = np.where(valid, lon2, 0.0)
+        np.abs(la2, out=abs_la2)
+        lo2_in180 = False
+        lo2_in1e12 = float(_um_min(lo2)) >= -1e12 and float(_um_max(lo2)) <= 1e12
+
+    np.subtract(la2, la1, out=phi12)
+    phi12 *= _DEG2RAD
+    _ang_diff_1tok_inplace(
+        lo1, rem_neg_lo1, lo2, lo2_in180, lo2_in1e12, lam12, t0, t1, t2, chi12, t3, b0, b1
+    )
+    lam12 *= _DEG2RAD
+
+    _sincosd_lat_inplace(la2, abs_la2, y2, x2, t0, t1, b0)
+
+    np.subtract(x2, y2, out=c2_2)
+    np.add(x2, y2, out=t0)
+    c2_2 *= t0
+    np.multiply(x2, y2, out=s2_2)
+    _convert_aux_cos_from_cs_inplace(_C_CHI_PHI, y2, x2, c2_2, s2_2, xc2, t0, t1, t2, dx)
+
+    d2q_dx = c2_2
+    dz = s2_2
+    _dclenshaw_setup_from_cs_inplace(
+        y1,
+        x1,
+        y2,
+        x2,
+        c2_1,
+        s2_1,
+        c2_2,
+        s2_2,
+        phi12,
+        x_bar,
+        dx,
+        d2q_dx,
+        z_bar,
+        dz,
+        t0,
+        t1,
+        t2,
+        b0,
+    )
+    _dclenshaw_eval6_inplace(
+        _C_CHI_PHI, x_bar, dx, d2q_dx, z_bar, dz, chi12, y2, x2, t3, t0, t1, t2
+    )
+    chi12 += 1.0
+    chi12 *= phi12
+
+    psi12 = x_bar
+    if at_pole1:
+        np.copysign(np.inf, phi12, out=psi12)
+        np.equal(la2, la1, out=b3)
+        has_same_pole = bool(b3.any())
+        if has_same_pole:
+            psi12[b3] = 0.0
+    else:
+        np.divide(1.0, xc2, out=t0)
+        t0 += inv_xc1
+        np.multiply(chi12, 0.5, out=t1)
+        np.tan(t1, out=t1)
+        t0 *= t1
+        np.arcsinh(t0, out=psi12)
+        has_same_pole = False
+
+    lam12 += 0.0
+    psi12 += 0.0
+    _atan2d_wrap360_inplace(lam12, psi12, out_azi, t0, t1, t2, t3, b0, b1)
+    np.equal(psi12, 0.0, out=b0)
+    if bool(b0.any()):
+        np.equal(lam12, 0.0, out=b1)
+        b1 &= b0
+        if has_same_pole:
+            b1 &= ~b3
+        if bool(b1.any()):
+            out_azi[b1] = 0.0
+
+    if not all_valid:
+        out_azi[~valid] = np.nan
+
+
+def _rhumb_azimuth_kto1_chunk(
+    lat1: FloatArray,
+    lon1: FloatArray,
+    la2: float,
+    lo2: float,
+    rem_lo2: float,
+    y2: float,
+    x2: float,
+    c2_2: float,
+    s2_2: float,
+    inv_xc2: float,
+    at_pole2: bool,
+    out_azi: FloatArray,
+    fpool: FloatArray,
+    bpool: _BoolArray,
+) -> None:
+    """Azimuth-only `K -> 1` chunk kernel skipping `C_MU_PHI` and distance."""
+    m = lat1.size
+    abs_la1 = fpool[0, :m]
+    phi12 = fpool[1, :m]
+    lam12 = fpool[2, :m]
+    y1 = fpool[3, :m]
+    x1 = fpool[4, :m]
+    c2_1 = fpool[5, :m]
+    s2_1 = fpool[6, :m]
+    xc1 = fpool[7, :m]
+    dx = fpool[8, :m]
+    chi12 = fpool[9, :m]
+    t3 = fpool[10, :m]
+    x_bar = fpool[11, :m]
+    z_bar = fpool[12, :m]
+    t0 = fpool[13, :m]
+    t1 = fpool[14, :m]
+    t2 = fpool[15, :m]
+
+    b0 = bpool[0, :m]
+    b1 = bpool[1, :m]
+    valid = bpool[2, :m]
+    b3 = bpool[3, :m]
+
+    np.abs(lat1, out=abs_la1)
+    lo1_min = float(_um_min(lon1))
+    lo1_max = float(_um_max(lon1))
+    all_valid = (
+        float(_um_max(abs_la1)) <= 90.0 and math.isfinite(lo1_min) and math.isfinite(lo1_max)
+    )
+    if all_valid:
+        la1, lo1 = lat1, lon1
+        lo1_in180 = lo1_min >= -180.0 and lo1_max <= 180.0
+        lo1_in1e12 = lo1_min >= -1e12 and lo1_max <= 1e12
+    else:
+        np.less_equal(abs_la1, 90.0, out=valid)
+        np.subtract(lon1, lon1, out=t0)
+        np.equal(t0, 0.0, out=b0)
+        valid &= b0
+        la1 = np.where(valid, lat1, 0.0)
+        lo1 = np.where(valid, lon1, 0.0)
+        np.abs(la1, out=abs_la1)
+        lo1_in180 = False
+        lo1_in1e12 = float(_um_min(lo1)) >= -1e12 and float(_um_max(lo1)) <= 1e12
+
+    np.subtract(la2, la1, out=phi12)
+    phi12 *= _DEG2RAD
+    _ang_diff_kto1_inplace(
+        lo1, lo1_in180, lo1_in1e12, lo2, rem_lo2, lam12, t0, t1, t2, chi12, t3, b0, b1
+    )
+    lam12 *= _DEG2RAD
+
+    _sincosd_lat_inplace(la1, abs_la1, y1, x1, t0, t1, b0)
+
+    np.subtract(x1, y1, out=c2_1)
+    np.add(x1, y1, out=t0)
+    c2_1 *= t0
+    np.multiply(x1, y1, out=s2_1)
+    _convert_aux_cos_from_cs_inplace(_C_CHI_PHI, y1, x1, c2_1, s2_1, xc1, t0, t1, t2, dx)
+
+    d2q_dx = c2_1
+    dz = s2_1
+    _dclenshaw_setup_from_cs_inplace(
+        y1,
+        x1,
+        y2,
+        x2,
+        c2_1,
+        s2_1,
+        c2_2,
+        s2_2,
+        phi12,
+        x_bar,
+        dx,
+        d2q_dx,
+        z_bar,
+        dz,
+        t0,
+        t1,
+        t2,
+        b0,
+    )
+    _dclenshaw_eval6_inplace(
+        _C_CHI_PHI, x_bar, dx, d2q_dx, z_bar, dz, chi12, y1, x1, t3, t0, t1, t2
+    )
+    chi12 += 1.0
+    chi12 *= phi12
+
+    psi12 = x_bar
+    if at_pole2:
+        np.copysign(np.inf, phi12, out=psi12)
+        np.equal(la1, la2, out=b3)
+        has_same_pole = bool(b3.any())
+        if has_same_pole:
+            psi12[b3] = 0.0
+    else:
+        np.divide(1.0, xc1, out=t0)
+        t0 += inv_xc2
+        np.multiply(chi12, 0.5, out=t1)
+        np.tan(t1, out=t1)
+        t0 *= t1
+        np.arcsinh(t0, out=psi12)
+        has_same_pole = False
+
+    lam12 += 0.0
+    psi12 += 0.0
+    _atan2d_wrap360_inplace(lam12, psi12, out_azi, t0, t1, t2, t3, b0, b1)
+    np.equal(psi12, 0.0, out=b0)
+    if bool(b0.any()):
+        np.equal(lam12, 0.0, out=b1)
+        b1 &= b0
+        if has_same_pole:
+            b1 &= ~b3
+        if bool(b1.any()):
+            out_azi[b1] = 0.0
+
+    if not all_valid:
+        out_azi[~valid] = np.nan
+
+
+def _rhumb_distance_mxk_numpy(
+    la1_raw: NDArray[Any],
+    lo1_raw: NDArray[Any],
+    la2_raw: NDArray[Any],
+    lo2_raw: NDArray[Any],
+    *,
+    out_s12: FloatArray | None = None,
+    threads: int | None = None,
+) -> FloatArray:
+    """Pairwise `(M, 1) x (1, K)` distance-only kernel hoisting all `M` starts and `K` ends."""
+    val1, all_val1, la1_s, lo1_s, y1, x1, c2_1, s2_1, inv_xc1, rem_neg_lo1, _, r_par1, has_pole1 = (
+        _precompute_rhumb_vertices_numpy(la1_raw, lo1_raw)
+    )
+    val2, all_val2, la2_s, lo2_s, y2, x2, c2_2, s2_2, inv_xc2, _, rem_lo2, _, _ = (
+        _precompute_rhumb_vertices_numpy(la2_raw, lo2_raw)
+    )
+    m_len = la1_s.size
+    k_len = la2_s.size
+    if out_s12 is None:
+        out_s12 = np.empty((m_len, k_len), dtype=np.float64)
+    if m_len == 0 or k_len == 0:
+        return out_s12
+
+    def _eval_rows(row_lo: int, row_hi: int, tile_size: int) -> None:
+        k_blk = min(k_len, tile_size)
+        m_blk = max(1, min(row_hi - row_lo, tile_size // k_blk))
+        with (
+            _checkout_workspace(15, 4, m_blk * k_blk) as (fpool, bpool),
+            np.errstate(invalid="ignore", divide="ignore", over="ignore"),
+        ):
+            for i0 in range(row_lo, row_hi, m_blk):
+                i1 = min(i0 + m_blk, row_hi)
+                mb = i1 - i0
+                for j0 in range(0, k_len, k_blk):
+                    j1 = min(j0 + k_blk, k_len)
+                    kb = j1 - j0
+                    sz = mb * kb
+
+                    phi12 = fpool[0, :sz].reshape(mb, kb)
+                    lam12 = fpool[1, :sz].reshape(mb, kb)
+                    x_bar = fpool[2, :sz].reshape(mb, kb)
+                    dx = fpool[3, :sz].reshape(mb, kb)
+                    d2q_dx = fpool[4, :sz].reshape(mb, kb)
+                    z_bar = fpool[5, :sz].reshape(mb, kb)
+                    dz = fpool[6, :sz].reshape(mb, kb)
+                    chi12 = fpool[7, :sz].reshape(mb, kb)
+                    mu12 = fpool[8, :sz].reshape(mb, kb)
+                    t0 = fpool[9, :sz].reshape(mb, kb)
+                    t1 = fpool[10, :sz].reshape(mb, kb)
+                    t2 = fpool[11, :sz].reshape(mb, kb)
+                    t3 = fpool[12, :sz].reshape(mb, kb)
+                    t4 = fpool[13, :sz].reshape(mb, kb)
+                    t5 = fpool[14, :sz].reshape(mb, kb)
+
+                    b0 = bpool[0, :sz].reshape(mb, kb)
+                    b1 = bpool[1, :sz].reshape(mb, kb)
+                    b3 = bpool[3, :sz].reshape(mb, kb)
+
+                    la1_c = la1_s[i0:i1, None]
+                    lo1_c = lo1_s[i0:i1, None]
+                    y1_c = y1[i0:i1, None]
+                    x1_c = x1[i0:i1, None]
+                    c2_1c = c2_1[i0:i1, None]
+                    s2_1c = s2_1[i0:i1, None]
+                    ixc1_c = inv_xc1[i0:i1, None]
+                    rnl1_c = rem_neg_lo1[i0:i1, None]
+
+                    la2_r = la2_s[None, j0:j1]
+                    lo2_r = lo2_s[None, j0:j1]
+                    y2_r = y2[None, j0:j1]
+                    x2_r = x2[None, j0:j1]
+                    c2_2r = c2_2[None, j0:j1]
+                    s2_2r = s2_2[None, j0:j1]
+                    ixc2_r = inv_xc2[None, j0:j1]
+                    rl2_r = rem_lo2[None, j0:j1]
+
+                    np.subtract(la2_r, la1_c, out=phi12)
+                    phi12 *= _DEG2RAD
+
+                    np.add(rnl1_c, rl2_r, out=lam12)
+                    np.subtract(lam12, rnl1_c, out=t3)
+                    np.subtract(lam12, t3, out=t4)
+                    np.subtract(rnl1_c, t4, out=t2)
+                    np.subtract(rl2_r, t3, out=t4)
+                    t2 += t4
+                    if float(_um_min(lam12, None)) < -180.0 or float(_um_max(lam12, None)) > 180.0:
+                        np.divide(lam12, 360.0, out=t0)
+                        np.rint(t0, out=t0)
+                        t0 *= 360.0
+                        np.subtract(lam12, t0, out=t0)
+                        np.add(t0, t2, out=lam12)
+                        np.subtract(lam12, t0, out=t3)
+                        np.subtract(lam12, t3, out=t4)
+                        np.subtract(t0, t4, out=t1)
+                        np.subtract(t2, t3, out=t4)
+                        t1 += t4
+                        t_cur = t1
+                    else:
+                        t_cur = t2
+                    np.equal(lam12, 0.0, out=b0)
+                    np.abs(lam12, out=t3)
+                    np.equal(t3, 180.0, out=b1)
+                    b0 |= b1
+                    if bool(b0.any()):
+                        diff_lo = np.broadcast_to(lo2_r - lo1_c, (mb, kb))
+                        t_b = t_cur[b0]
+                        lam12[b0] = np.copysign(lam12[b0], np.where(t_b != 0.0, -t_b, diff_lo[b0]))
+                    lam12 += t_cur
+                    lam12 *= _DEG2RAD
+
+                    _dclenshaw_setup_from_cs_inplace(
+                        y1_c,
+                        x1_c,
+                        y2_r,
+                        x2_r,
+                        c2_1c,
+                        s2_1c,
+                        c2_2r,
+                        s2_2r,
+                        phi12,
+                        x_bar,
+                        dx,
+                        d2q_dx,
+                        z_bar,
+                        dz,
+                        t0,
+                        t1,
+                        t2,
+                        b0,
+                    )
+                    s_blk = out_s12[i0:i1, j0:j1]
+
+                    _dclenshaw_eval6_inplace(
+                        _C_CHI_PHI, x_bar, dx, d2q_dx, z_bar, dz, chi12, t3, t4, mu12, t5, t0, t1
+                    )
+                    chi12 += 1.0
+                    chi12 *= phi12
+                    _dclenshaw_eval6_inplace(
+                        _C_MU_PHI, x_bar, dx, d2q_dx, z_bar, dz, mu12, t3, t4, s_blk, t5, t0, t1
+                    )
+                    mu12 += 1.0
+                    mu12 *= phi12
+
+                    psi12 = x_bar
+                    np.add(ixc1_c, ixc2_r, out=t0)
+                    np.multiply(chi12, 0.5, out=t1)
+                    np.tan(t1, out=t1)
+                    t0 *= t1
+                    np.arcsinh(t0, out=psi12)
+
+                    has_same_pole = False
+                    if has_pole1 and float(_um_min(x1_c, None)) == 0.0:
+                        np.equal(x1_c, 0.0, out=b3)
+                        np.equal(la1_c, la2_r, out=b0)
+                        b3 &= b0
+                        has_same_pole = bool(b3.any())
+                        if has_same_pole:
+                            psi12[b3] = 0.0
+
+                    np.equal(psi12, 0.0, out=b0)
+                    has_zero_psi = bool(b0.any())
+                    np.abs(phi12, out=t0)
+                    has_zonal = (float(_um_min(t0, None)) < 1e-100) or has_zero_psi or has_same_pole
+                    has_polar = math.isinf(float(_um_max(psi12, None))) or math.isinf(
+                        float(_um_min(psi12, None))
+                    )
+                    if not has_zonal and not has_polar:
+                        np.multiply(lam12, lam12, out=s_blk)
+                        np.multiply(psi12, psi12, out=t0)
+                        s_blk += t0
+                        np.sqrt(s_blk, out=s_blk)
+                        s_blk *= WGS84_RQ
+                        np.divide(mu12, psi12, out=t0)
+                        np.abs(t0, out=t0)
+                        s_blk *= t0
+                        s_blk += 0.0
+                    else:
+                        zonal = (t0 < 1e-100) | b0
+                        if has_same_pole:
+                            zonal |= b3
+                        polar = np.isinf(psi12)
+                        safe_psi = np.where(zonal | polar, 1.0, psi12)
+                        np.hypot(lam12, safe_psi, out=s_blk)
+                        s_blk *= WGS84_RQ
+                        np.divide(mu12, safe_psi, out=t1)
+                        np.abs(t1, out=t1)
+                        s_blk *= t1
+                        if has_zonal:
+                            rp_b = np.broadcast_to(r_par1[i0:i1, None], (mb, kb))
+                            s_blk[zonal] = rp_b[zonal] * np.abs(lam12[zonal])
+                        if has_polar:
+                            s_blk[polar] = WGS84_RQ * np.abs(mu12[polar])
+                        s_blk += 0.0
+
+                    if not all_val1 or not all_val2:
+                        v_blk = val1[i0:i1, None] & val2[None, j0:j1]
+                        if not bool(v_blk.all()):
+                            s_blk[~v_blk] = np.nan
+
+    workers = _effective_rhumb_workers(threads, m_len * k_len)
+    if workers > 1 and m_len >= workers:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futs = [
+                pool.submit(
+                    _eval_rows,
+                    (i * m_len) // workers,
+                    ((i + 1) * m_len) // workers,
+                    _THREADED_CHUNK_SIZE,
+                )
+                for i in range(workers)
+            ]
+            for fut in futs:
+                fut.result()
+    else:
+        _eval_rows(0, m_len, _CHUNK_SIZE)
+    return out_s12
+
+
+def _rhumb_azimuth_mxk_numpy(
+    la1_raw: NDArray[Any],
+    lo1_raw: NDArray[Any],
+    la2_raw: NDArray[Any],
+    lo2_raw: NDArray[Any],
+    *,
+    out_azi: FloatArray | None = None,
+    threads: int | None = None,
+) -> FloatArray:
+    """Pairwise `(M, 1) x (1, K)` azimuth-only kernel hoisting all `M` starts and `K` ends."""
+    val1, all_val1, la1_s, lo1_s, y1, x1, c2_1, s2_1, inv_xc1, rem_neg_lo1, _, _, has_pole1 = (
+        _precompute_rhumb_vertices_numpy(la1_raw, lo1_raw)
+    )
+    val2, all_val2, la2_s, lo2_s, y2, x2, c2_2, s2_2, inv_xc2, _, rem_lo2, _, _ = (
+        _precompute_rhumb_vertices_numpy(la2_raw, lo2_raw)
+    )
+    m_len = la1_s.size
+    k_len = la2_s.size
+    if out_azi is None:
+        out_azi = np.empty((m_len, k_len), dtype=np.float64)
+    if m_len == 0 or k_len == 0:
+        return out_azi
+
+    def _eval_rows(row_lo: int, row_hi: int, tile_size: int) -> None:
+        k_blk = min(k_len, tile_size)
+        m_blk = max(1, min(row_hi - row_lo, tile_size // k_blk))
+        with (
+            _checkout_workspace(14, 4, m_blk * k_blk) as (fpool, bpool),
+            np.errstate(invalid="ignore", divide="ignore", over="ignore"),
+        ):
+            for i0 in range(row_lo, row_hi, m_blk):
+                i1 = min(i0 + m_blk, row_hi)
+                mb = i1 - i0
+                for j0 in range(0, k_len, k_blk):
+                    j1 = min(j0 + k_blk, k_len)
+                    kb = j1 - j0
+                    sz = mb * kb
+
+                    phi12 = fpool[0, :sz].reshape(mb, kb)
+                    lam12 = fpool[1, :sz].reshape(mb, kb)
+                    x_bar = fpool[2, :sz].reshape(mb, kb)
+                    dx = fpool[3, :sz].reshape(mb, kb)
+                    d2q_dx = fpool[4, :sz].reshape(mb, kb)
+                    z_bar = fpool[5, :sz].reshape(mb, kb)
+                    dz = fpool[6, :sz].reshape(mb, kb)
+                    chi12 = fpool[7, :sz].reshape(mb, kb)
+                    t5 = fpool[8, :sz].reshape(mb, kb)
+                    t0 = fpool[9, :sz].reshape(mb, kb)
+                    t1 = fpool[10, :sz].reshape(mb, kb)
+                    t2 = fpool[11, :sz].reshape(mb, kb)
+                    t3 = fpool[12, :sz].reshape(mb, kb)
+                    t4 = fpool[13, :sz].reshape(mb, kb)
+
+                    b0 = bpool[0, :sz].reshape(mb, kb)
+                    b1 = bpool[1, :sz].reshape(mb, kb)
+                    b3 = bpool[3, :sz].reshape(mb, kb)
+
+                    la1_c = la1_s[i0:i1, None]
+                    lo1_c = lo1_s[i0:i1, None]
+                    y1_c = y1[i0:i1, None]
+                    x1_c = x1[i0:i1, None]
+                    c2_1c = c2_1[i0:i1, None]
+                    s2_1c = s2_1[i0:i1, None]
+                    ixc1_c = inv_xc1[i0:i1, None]
+                    rnl1_c = rem_neg_lo1[i0:i1, None]
+
+                    la2_r = la2_s[None, j0:j1]
+                    lo2_r = lo2_s[None, j0:j1]
+                    y2_r = y2[None, j0:j1]
+                    x2_r = x2[None, j0:j1]
+                    c2_2r = c2_2[None, j0:j1]
+                    s2_2r = s2_2[None, j0:j1]
+                    ixc2_r = inv_xc2[None, j0:j1]
+                    rl2_r = rem_lo2[None, j0:j1]
+
+                    np.subtract(la2_r, la1_c, out=phi12)
+                    phi12 *= _DEG2RAD
+
+                    np.add(rnl1_c, rl2_r, out=lam12)
+                    np.subtract(lam12, rnl1_c, out=t3)
+                    np.subtract(lam12, t3, out=t4)
+                    np.subtract(rnl1_c, t4, out=t2)
+                    np.subtract(rl2_r, t3, out=t4)
+                    t2 += t4
+                    if float(_um_min(lam12, None)) < -180.0 or float(_um_max(lam12, None)) > 180.0:
+                        np.divide(lam12, 360.0, out=t0)
+                        np.rint(t0, out=t0)
+                        t0 *= 360.0
+                        np.subtract(lam12, t0, out=t0)
+                        np.add(t0, t2, out=lam12)
+                        np.subtract(lam12, t0, out=t3)
+                        np.subtract(lam12, t3, out=t4)
+                        np.subtract(t0, t4, out=t1)
+                        np.subtract(t2, t3, out=t4)
+                        t1 += t4
+                        t_cur = t1
+                    else:
+                        t_cur = t2
+                    np.equal(lam12, 0.0, out=b0)
+                    np.abs(lam12, out=t3)
+                    np.equal(t3, 180.0, out=b1)
+                    b0 |= b1
+                    if bool(b0.any()):
+                        diff_lo = np.broadcast_to(lo2_r - lo1_c, (mb, kb))
+                        t_b = t_cur[b0]
+                        lam12[b0] = np.copysign(lam12[b0], np.where(t_b != 0.0, -t_b, diff_lo[b0]))
+                    lam12 += t_cur
+                    lam12 *= _DEG2RAD
+
+                    _dclenshaw_setup_from_cs_inplace(
+                        y1_c,
+                        x1_c,
+                        y2_r,
+                        x2_r,
+                        c2_1c,
+                        s2_1c,
+                        c2_2r,
+                        s2_2r,
+                        phi12,
+                        x_bar,
+                        dx,
+                        d2q_dx,
+                        z_bar,
+                        dz,
+                        t0,
+                        t1,
+                        t2,
+                        b0,
+                    )
+                    az_blk = out_azi[i0:i1, j0:j1]
+                    _dclenshaw_eval6_inplace(
+                        _C_CHI_PHI, x_bar, dx, d2q_dx, z_bar, dz, chi12, t3, t4, t5, az_blk, t0, t1
+                    )
+                    chi12 += 1.0
+                    chi12 *= phi12
+
+                    psi12 = x_bar
+                    np.add(ixc1_c, ixc2_r, out=t0)
+                    np.multiply(chi12, 0.5, out=t1)
+                    np.tan(t1, out=t1)
+                    t0 *= t1
+                    np.arcsinh(t0, out=psi12)
+
+                    has_same_pole = False
+                    if has_pole1 and float(_um_min(x1_c, None)) == 0.0:
+                        np.equal(x1_c, 0.0, out=b3)
+                        np.equal(la1_c, la2_r, out=b0)
+                        b3 &= b0
+                        has_same_pole = bool(b3.any())
+                        if has_same_pole:
+                            psi12[b3] = 0.0
+
+                    lam12 += 0.0
+                    psi12 += 0.0
+                    _atan2d_wrap360_inplace(lam12, psi12, az_blk, t0, t1, t2, t3, b0, b1)
+                    np.equal(psi12, 0.0, out=b0)
+                    if bool(b0.any()):
+                        np.equal(lam12, 0.0, out=b1)
+                        b1 &= b0
+                        if has_same_pole:
+                            b1 &= ~b3
+                        if bool(b1.any()):
+                            az_blk[b1] = 0.0
+
+                    if not all_val1 or not all_val2:
+                        v_blk = val1[i0:i1, None] & val2[None, j0:j1]
+                        if not bool(v_blk.all()):
+                            az_blk[~v_blk] = np.nan
+
+    workers = _effective_rhumb_workers(threads, m_len * k_len)
+    if workers > 1 and m_len >= workers:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futs = [
+                pool.submit(
+                    _eval_rows,
+                    (i * m_len) // workers,
+                    ((i + 1) * m_len) // workers,
+                    _THREADED_CHUNK_SIZE,
+                )
+                for i in range(workers)
+            ]
+            for fut in futs:
+                fut.result()
+    else:
+        _eval_rows(0, m_len, _CHUNK_SIZE)
+    return out_azi
+
+
 def rhumb_distance_numpy(
     lat1: NDArray[Any],
     lon1: NDArray[Any],
@@ -3602,8 +4805,10 @@ def rhumb_distance_numpy(
     lon2: NDArray[Any],
     *,
     out: FloatArray | None = None,
+    threads: int | None = None,
 ) -> FloatArray:
-    """Vectorized distance-only WGS84 rhumb kernel (`float64`/`float32`, optional `out=`)."""
+    """Vectorized distance-only WGS84 rhumb kernel (`float64`/`float32`, hoisting, `out`)."""
+    _check_rhumb_threads(threads)
     s1 = lat1.shape
     same_shape = s1 == lon1.shape == lat2.shape == lon2.shape
     out_shape = s1 if same_shape else np.broadcast_shapes(s1, lon1.shape, lat2.shape, lon2.shape)
@@ -3615,29 +4820,295 @@ def rhumb_distance_numpy(
     if n == 0:
         return out_arr if out_arr is not None else np.empty(out_shape, dtype=np.float64)
 
+    # 1 -> K start-point fan-out hoisting
+    if n > 1 and _is_constant_array(lat1) and _is_constant_array(lon1):
+        la1_s = float(lat1.flat[0])
+        lo1_s = float(lon1.flat[0])
+        if not (abs(la1_s) <= 90.0 and math.isfinite(lo1_s)):
+            if out_arr is not None:
+                out_arr.fill(np.nan)
+                return out_arr
+            return np.full(out_shape, np.nan, dtype=np.float64)
+        y1, x1 = _scalar_sincosd_lat(la1_s)
+        c2_1 = (x1 - y1) * (x1 + y1)
+        s2_1 = x1 * y1
+        xc1 = _scalar_convert_aux_cos(_C_CHI_PHI, y1, x1)
+        at_pole1 = x1 == 0.0
+        inv_xc1 = 0.0 if at_pole1 else 1.0 / xc1
+        rem_neg_lo1 = math.remainder(-lo1_s, 360.0)
+        r_par1 = WGS84_A * x1 / math.sqrt(1.0 - WGS84_E2 * y1 * y1)
+        ba2 = lat2 if lat2.shape == out_shape else np.broadcast_to(lat2, out_shape)
+        bo2 = lon2 if lon2.shape == out_shape else np.broadcast_to(lon2, out_shape)
+        out_s12 = out_arr.reshape(-1) if out_arr is not None else np.empty(n, dtype=np.float64)
+        src_la2, dir_la2, is1d_la2 = _prepare_1d_source(ba2)
+        src_lo2, dir_lo2, is1d_lo2 = _prepare_1d_source(bo2)
+        workers = _effective_rhumb_workers(threads, n)
+        if workers > 1:
+
+            def _d1tok_slice(lo: int, hi: int) -> None:
+                ch = min(hi - lo, _THREADED_CHUNK_SIZE)
+                with (
+                    _checkout_workspace(18, 4, ch) as (fpool, bpool),
+                    np.errstate(invalid="ignore", divide="ignore", over="ignore"),
+                ):
+                    for start in range(lo, hi, _THREADED_CHUNK_SIZE):
+                        stop = min(start + _THREADED_CHUNK_SIZE, hi)
+                        c_la2 = _stage_chunk_f64(src_la2, dir_la2, is1d_la2, start, stop, fpool[16])
+                        c_lo2 = _stage_chunk_f64(src_lo2, dir_lo2, is1d_lo2, start, stop, fpool[17])
+                        _rhumb_distance_1tok_chunk(
+                            la1_s,
+                            lo1_s,
+                            rem_neg_lo1,
+                            y1,
+                            x1,
+                            c2_1,
+                            s2_1,
+                            inv_xc1,
+                            r_par1,
+                            at_pole1,
+                            c_la2,
+                            c_lo2,
+                            out_s12[start:stop],
+                            fpool,
+                            bpool,
+                        )
+
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                futs = [
+                    pool.submit(_d1tok_slice, (i * n) // workers, ((i + 1) * n) // workers)
+                    for i in range(workers)
+                ]
+                for fut in futs:
+                    fut.result()
+        else:
+            width = min(n, _CHUNK_SIZE)
+            with (
+                _checkout_workspace(18, 4, width) as (fpool, bpool),
+                np.errstate(invalid="ignore", divide="ignore", over="ignore"),
+            ):
+                for start in range(0, n, _CHUNK_SIZE):
+                    stop = min(start + _CHUNK_SIZE, n)
+                    c_la2 = _stage_chunk_f64(src_la2, dir_la2, is1d_la2, start, stop, fpool[16])
+                    c_lo2 = _stage_chunk_f64(src_lo2, dir_lo2, is1d_lo2, start, stop, fpool[17])
+                    _rhumb_distance_1tok_chunk(
+                        la1_s,
+                        lo1_s,
+                        rem_neg_lo1,
+                        y1,
+                        x1,
+                        c2_1,
+                        s2_1,
+                        inv_xc1,
+                        r_par1,
+                        at_pole1,
+                        c_la2,
+                        c_lo2,
+                        out_s12[start:stop],
+                        fpool,
+                        bpool,
+                    )
+        return out_arr if out_arr is not None else out_s12.reshape(out_shape)
+
+    # K -> 1 destination-point fan-in hoisting
+    if n > 1 and _is_constant_array(lat2) and _is_constant_array(lon2):
+        la2_s = float(lat2.flat[0])
+        lo2_s = float(lon2.flat[0])
+        if not (abs(la2_s) <= 90.0 and math.isfinite(lo2_s)):
+            if out_arr is not None:
+                out_arr.fill(np.nan)
+                return out_arr
+            return np.full(out_shape, np.nan, dtype=np.float64)
+        y2, x2 = _scalar_sincosd_lat(la2_s)
+        c2_2 = (x2 - y2) * (x2 + y2)
+        s2_2 = x2 * y2
+        xc2 = _scalar_convert_aux_cos(_C_CHI_PHI, y2, x2)
+        at_pole2 = x2 == 0.0
+        inv_xc2 = 0.0 if at_pole2 else 1.0 / xc2
+        rem_lo2 = math.remainder(lo2_s, 360.0)
+        r_par2 = WGS84_A * x2 / math.sqrt(1.0 - WGS84_E2 * y2 * y2)
+        ba1 = lat1 if lat1.shape == out_shape else np.broadcast_to(lat1, out_shape)
+        bo1 = lon1 if lon1.shape == out_shape else np.broadcast_to(lon1, out_shape)
+        out_s12 = out_arr.reshape(-1) if out_arr is not None else np.empty(n, dtype=np.float64)
+        src_la1, dir_la1, is1d_la1 = _prepare_1d_source(ba1)
+        src_lo1, dir_lo1, is1d_lo1 = _prepare_1d_source(bo1)
+        workers = _effective_rhumb_workers(threads, n)
+        if workers > 1:
+
+            def _dkto1_slice(lo: int, hi: int) -> None:
+                ch = min(hi - lo, _THREADED_CHUNK_SIZE)
+                with (
+                    _checkout_workspace(18, 4, ch) as (fpool, bpool),
+                    np.errstate(invalid="ignore", divide="ignore", over="ignore"),
+                ):
+                    for start in range(lo, hi, _THREADED_CHUNK_SIZE):
+                        stop = min(start + _THREADED_CHUNK_SIZE, hi)
+                        c_la1 = _stage_chunk_f64(src_la1, dir_la1, is1d_la1, start, stop, fpool[16])
+                        c_lo1 = _stage_chunk_f64(src_lo1, dir_lo1, is1d_lo1, start, stop, fpool[17])
+                        _rhumb_distance_kto1_chunk(
+                            c_la1,
+                            c_lo1,
+                            la2_s,
+                            lo2_s,
+                            rem_lo2,
+                            y2,
+                            x2,
+                            c2_2,
+                            s2_2,
+                            inv_xc2,
+                            r_par2,
+                            at_pole2,
+                            out_s12[start:stop],
+                            fpool,
+                            bpool,
+                        )
+
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                futs = [
+                    pool.submit(_dkto1_slice, (i * n) // workers, ((i + 1) * n) // workers)
+                    for i in range(workers)
+                ]
+                for fut in futs:
+                    fut.result()
+        else:
+            width = min(n, _CHUNK_SIZE)
+            with (
+                _checkout_workspace(18, 4, width) as (fpool, bpool),
+                np.errstate(invalid="ignore", divide="ignore", over="ignore"),
+            ):
+                for start in range(0, n, _CHUNK_SIZE):
+                    stop = min(start + _CHUNK_SIZE, n)
+                    c_la1 = _stage_chunk_f64(src_la1, dir_la1, is1d_la1, start, stop, fpool[16])
+                    c_lo1 = _stage_chunk_f64(src_lo1, dir_lo1, is1d_lo1, start, stop, fpool[17])
+                    _rhumb_distance_kto1_chunk(
+                        c_la1,
+                        c_lo1,
+                        la2_s,
+                        lo2_s,
+                        rem_lo2,
+                        y2,
+                        x2,
+                        c2_2,
+                        s2_2,
+                        inv_xc2,
+                        r_par2,
+                        at_pole2,
+                        out_s12[start:stop],
+                        fpool,
+                        bpool,
+                    )
+        return out_arr if out_arr is not None else out_s12.reshape(out_shape)
+
+    # 2-D pairwise distance matrices: (M, 1) x (1, K) (`ij`) and (1, K) x (M, 1) (`xy`)
+    if len(out_shape) == 2 and out_shape[0] >= 2 and out_shape[1] >= 2:
+        m_dim, k_dim = out_shape
+        la1_1d = _extract_axis0_1d(lat1, m_dim)
+        lo1_1d = _extract_axis0_1d(lon1, m_dim)
+        la2_1d = _extract_axis1_1d(lat2, k_dim)
+        lo2_1d = _extract_axis1_1d(lon2, k_dim)
+        if la1_1d is not None and lo1_1d is not None and la2_1d is not None and lo2_1d is not None:
+            return _rhumb_distance_mxk_numpy(
+                la1_1d, lo1_1d, la2_1d, lo2_1d, out_s12=out_arr, threads=threads
+            )
+
+        la1_k = _extract_axis1_1d(lat1, k_dim)
+        lo1_k = _extract_axis1_1d(lon1, k_dim)
+        la2_m = _extract_axis0_1d(lat2, m_dim)
+        lo2_m = _extract_axis0_1d(lon2, m_dim)
+        if la1_k is not None and lo1_k is not None and la2_m is not None and lo2_m is not None:
+            s_km = _rhumb_distance_mxk_numpy(la1_k, lo1_k, la2_m, lo2_m, threads=threads)
+            if out_arr is not None:
+                out_arr[:] = s_km.T
+                return out_arr
+            return np.ascontiguousarray(s_km.T)
+
+    # Batched N-D pairwise matrices: (..., M, 1) x (..., 1, K) and (..., 1, K) x (..., M, 1)
+    if len(out_shape) >= 3 and out_shape[-2] >= 2 and out_shape[-1] >= 2:
+        b_shape = out_shape[:-2]
+        b_len = math.prod(b_shape)
+        m_dim, k_dim = out_shape[-2], out_shape[-1]
+        la1_bm = _extract_batch_axis_m(lat1, b_shape, b_len, m_dim)
+        lo1_bm = _extract_batch_axis_m(lon1, b_shape, b_len, m_dim)
+        la2_bk = _extract_batch_axis_k(lat2, b_shape, b_len, k_dim)
+        lo2_bk = _extract_batch_axis_k(lon2, b_shape, b_len, k_dim)
+        if la1_bm is not None and lo1_bm is not None and la2_bk is not None and lo2_bk is not None:
+            out_s_3d: FloatArray = (
+                out_arr.reshape((b_len, m_dim, k_dim))
+                if out_arr is not None
+                else np.empty((b_len, m_dim, k_dim), dtype=np.float64)
+            )
+            for b in range(b_len):
+                _rhumb_distance_mxk_numpy(
+                    la1_bm[b], lo1_bm[b], la2_bk[b], lo2_bk[b], out_s12=out_s_3d[b], threads=threads
+                )
+            return out_arr if out_arr is not None else out_s_3d.reshape(out_shape)
+
+        la1_bk = _extract_batch_axis_k(lat1, b_shape, b_len, k_dim)
+        lo1_bk = _extract_batch_axis_k(lon1, b_shape, b_len, k_dim)
+        la2_bm = _extract_batch_axis_m(lat2, b_shape, b_len, m_dim)
+        lo2_bm = _extract_batch_axis_m(lon2, b_shape, b_len, m_dim)
+        if la1_bk is not None and lo1_bk is not None and la2_bm is not None and lo2_bm is not None:
+            out_s_3d = (
+                out_arr.reshape((b_len, m_dim, k_dim))
+                if out_arr is not None
+                else np.empty((b_len, m_dim, k_dim), dtype=np.float64)
+            )
+            for b in range(b_len):
+                s_km = _rhumb_distance_mxk_numpy(
+                    la1_bk[b], lo1_bk[b], la2_bm[b], lo2_bm[b], threads=threads
+                )
+                out_s_3d[b] = s_km.T
+            return out_arr if out_arr is not None else out_s_3d.reshape(out_shape)
+
     if same_shape:
         ba1, bo1, ba2, bo2 = lat1, lon1, lat2, lon2
     else:
         ba1, bo1, ba2, bo2 = np.broadcast_arrays(lat1, lon1, lat2, lon2)
 
     out_s12 = out_arr.reshape(-1) if out_arr is not None else np.empty(n, dtype=np.float64)
-    width = min(n, _CHUNK_SIZE)
     src_la1, dir_la1, is1d_la1 = _prepare_1d_source(ba1)
     src_lo1, dir_lo1, is1d_lo1 = _prepare_1d_source(bo1)
     src_la2, dir_la2, is1d_la2 = _prepare_1d_source(ba2)
     src_lo2, dir_lo2, is1d_lo2 = _prepare_1d_source(bo2)
 
-    with (
-        _checkout_workspace(23, 4, width) as (fpool, bpool),
-        np.errstate(invalid="ignore", divide="ignore", over="ignore"),
-    ):
-        for start in range(0, n, _CHUNK_SIZE):
-            stop = min(start + _CHUNK_SIZE, n)
-            c_la1 = _stage_chunk_f64(src_la1, dir_la1, is1d_la1, start, stop, fpool[18])
-            c_lo1 = _stage_chunk_f64(src_lo1, dir_lo1, is1d_lo1, start, stop, fpool[19])
-            c_la2 = _stage_chunk_f64(src_la2, dir_la2, is1d_la2, start, stop, fpool[20])
-            c_lo2 = _stage_chunk_f64(src_lo2, dir_lo2, is1d_lo2, start, stop, fpool[21])
-            _rhumb_distance_chunk(c_la1, c_lo1, c_la2, c_lo2, out_s12[start:stop], fpool, bpool)
+    workers = _effective_rhumb_workers(threads, n)
+    if workers > 1:
+
+        def _dist_slice(lo: int, hi: int) -> None:
+            ch = min(hi - lo, _THREADED_CHUNK_SIZE)
+            with (
+                _checkout_workspace(23, 4, ch) as (fpool, bpool),
+                np.errstate(invalid="ignore", divide="ignore", over="ignore"),
+            ):
+                for start in range(lo, hi, _THREADED_CHUNK_SIZE):
+                    stop = min(start + _THREADED_CHUNK_SIZE, hi)
+                    c_la1 = _stage_chunk_f64(src_la1, dir_la1, is1d_la1, start, stop, fpool[18])
+                    c_lo1 = _stage_chunk_f64(src_lo1, dir_lo1, is1d_lo1, start, stop, fpool[19])
+                    c_la2 = _stage_chunk_f64(src_la2, dir_la2, is1d_la2, start, stop, fpool[20])
+                    c_lo2 = _stage_chunk_f64(src_lo2, dir_lo2, is1d_lo2, start, stop, fpool[21])
+                    _rhumb_distance_chunk(
+                        c_la1, c_lo1, c_la2, c_lo2, out_s12[start:stop], fpool, bpool
+                    )
+
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futs = [
+                pool.submit(_dist_slice, (i * n) // workers, ((i + 1) * n) // workers)
+                for i in range(workers)
+            ]
+            for fut in futs:
+                fut.result()
+    else:
+        width = min(n, _CHUNK_SIZE)
+        with (
+            _checkout_workspace(23, 4, width) as (fpool, bpool),
+            np.errstate(invalid="ignore", divide="ignore", over="ignore"),
+        ):
+            for start in range(0, n, _CHUNK_SIZE):
+                stop = min(start + _CHUNK_SIZE, n)
+                c_la1 = _stage_chunk_f64(src_la1, dir_la1, is1d_la1, start, stop, fpool[18])
+                c_lo1 = _stage_chunk_f64(src_lo1, dir_lo1, is1d_lo1, start, stop, fpool[19])
+                c_la2 = _stage_chunk_f64(src_la2, dir_la2, is1d_la2, start, stop, fpool[20])
+                c_lo2 = _stage_chunk_f64(src_lo2, dir_lo2, is1d_lo2, start, stop, fpool[21])
+                _rhumb_distance_chunk(c_la1, c_lo1, c_la2, c_lo2, out_s12[start:stop], fpool, bpool)
 
     return out_arr if out_arr is not None else out_s12.reshape(out_shape)
 
@@ -3649,8 +5120,10 @@ def rhumb_azimuth_numpy(
     lon2: NDArray[Any],
     *,
     out: FloatArray | None = None,
+    threads: int | None = None,
 ) -> FloatArray:
-    """Vectorized azimuth-only WGS84 rhumb kernel (`float64`/`float32`, optional `out=`)."""
+    """Vectorized azimuth-only WGS84 rhumb kernel (`float64`/`float32`, hoisting, `out`)."""
+    _check_rhumb_threads(threads)
     s1 = lat1.shape
     same_shape = s1 == lon1.shape == lat2.shape == lon2.shape
     out_shape = s1 if same_shape else np.broadcast_shapes(s1, lon1.shape, lat2.shape, lon2.shape)
@@ -3662,31 +5135,512 @@ def rhumb_azimuth_numpy(
     if n == 0:
         return out_arr if out_arr is not None else np.empty(out_shape, dtype=np.float64)
 
+    # 1 -> K start-point fan-out hoisting
+    if n > 1 and _is_constant_array(lat1) and _is_constant_array(lon1):
+        la1_s = float(lat1.flat[0])
+        lo1_s = float(lon1.flat[0])
+        if not (abs(la1_s) <= 90.0 and math.isfinite(lo1_s)):
+            if out_arr is not None:
+                out_arr.fill(np.nan)
+                return out_arr
+            return np.full(out_shape, np.nan, dtype=np.float64)
+        y1, x1 = _scalar_sincosd_lat(la1_s)
+        c2_1 = (x1 - y1) * (x1 + y1)
+        s2_1 = x1 * y1
+        xc1 = _scalar_convert_aux_cos(_C_CHI_PHI, y1, x1)
+        at_pole1 = x1 == 0.0
+        inv_xc1 = 0.0 if at_pole1 else 1.0 / xc1
+        rem_neg_lo1 = math.remainder(-lo1_s, 360.0)
+        ba2 = lat2 if lat2.shape == out_shape else np.broadcast_to(lat2, out_shape)
+        bo2 = lon2 if lon2.shape == out_shape else np.broadcast_to(lon2, out_shape)
+        out_azi = out_arr.reshape(-1) if out_arr is not None else np.empty(n, dtype=np.float64)
+        src_la2, dir_la2, is1d_la2 = _prepare_1d_source(ba2)
+        src_lo2, dir_lo2, is1d_lo2 = _prepare_1d_source(bo2)
+        width = min(n, _CHUNK_SIZE)
+        with (
+            _checkout_workspace(18, 4, width) as (fpool, bpool),
+            np.errstate(invalid="ignore", divide="ignore", over="ignore"),
+        ):
+            for start in range(0, n, _CHUNK_SIZE):
+                stop = min(start + _CHUNK_SIZE, n)
+                c_la2 = _stage_chunk_f64(src_la2, dir_la2, is1d_la2, start, stop, fpool[16])
+                c_lo2 = _stage_chunk_f64(src_lo2, dir_lo2, is1d_lo2, start, stop, fpool[17])
+                _rhumb_azimuth_1tok_chunk(
+                    la1_s,
+                    lo1_s,
+                    rem_neg_lo1,
+                    y1,
+                    x1,
+                    c2_1,
+                    s2_1,
+                    inv_xc1,
+                    at_pole1,
+                    c_la2,
+                    c_lo2,
+                    out_azi[start:stop],
+                    fpool,
+                    bpool,
+                )
+        return out_arr if out_arr is not None else out_azi.reshape(out_shape)
+
+    # K -> 1 destination-point fan-in hoisting
+    if n > 1 and _is_constant_array(lat2) and _is_constant_array(lon2):
+        la2_s = float(lat2.flat[0])
+        lo2_s = float(lon2.flat[0])
+        if not (abs(la2_s) <= 90.0 and math.isfinite(lo2_s)):
+            if out_arr is not None:
+                out_arr.fill(np.nan)
+                return out_arr
+            return np.full(out_shape, np.nan, dtype=np.float64)
+        y2, x2 = _scalar_sincosd_lat(la2_s)
+        c2_2 = (x2 - y2) * (x2 + y2)
+        s2_2 = x2 * y2
+        xc2 = _scalar_convert_aux_cos(_C_CHI_PHI, y2, x2)
+        at_pole2 = x2 == 0.0
+        inv_xc2 = 0.0 if at_pole2 else 1.0 / xc2
+        rem_lo2 = math.remainder(lo2_s, 360.0)
+        ba1 = lat1 if lat1.shape == out_shape else np.broadcast_to(lat1, out_shape)
+        bo1 = lon1 if lon1.shape == out_shape else np.broadcast_to(lon1, out_shape)
+        out_azi = out_arr.reshape(-1) if out_arr is not None else np.empty(n, dtype=np.float64)
+        src_la1, dir_la1, is1d_la1 = _prepare_1d_source(ba1)
+        src_lo1, dir_lo1, is1d_lo1 = _prepare_1d_source(bo1)
+        width = min(n, _CHUNK_SIZE)
+        with (
+            _checkout_workspace(18, 4, width) as (fpool, bpool),
+            np.errstate(invalid="ignore", divide="ignore", over="ignore"),
+        ):
+            for start in range(0, n, _CHUNK_SIZE):
+                stop = min(start + _CHUNK_SIZE, n)
+                c_la1 = _stage_chunk_f64(src_la1, dir_la1, is1d_la1, start, stop, fpool[16])
+                c_lo1 = _stage_chunk_f64(src_lo1, dir_lo1, is1d_lo1, start, stop, fpool[17])
+                _rhumb_azimuth_kto1_chunk(
+                    c_la1,
+                    c_lo1,
+                    la2_s,
+                    lo2_s,
+                    rem_lo2,
+                    y2,
+                    x2,
+                    c2_2,
+                    s2_2,
+                    inv_xc2,
+                    at_pole2,
+                    out_azi[start:stop],
+                    fpool,
+                    bpool,
+                )
+        return out_arr if out_arr is not None else out_azi.reshape(out_shape)
+
+    # 2-D pairwise matrices: (M, 1) x (1, K) (`ij`) and (1, K) x (M, 1) (`xy`)
+    if len(out_shape) == 2 and out_shape[0] >= 2 and out_shape[1] >= 2:
+        m_dim, k_dim = out_shape
+        la1_1d = _extract_axis0_1d(lat1, m_dim)
+        lo1_1d = _extract_axis0_1d(lon1, m_dim)
+        la2_1d = _extract_axis1_1d(lat2, k_dim)
+        lo2_1d = _extract_axis1_1d(lon2, k_dim)
+        if la1_1d is not None and lo1_1d is not None and la2_1d is not None and lo2_1d is not None:
+            return _rhumb_azimuth_mxk_numpy(
+                la1_1d, lo1_1d, la2_1d, lo2_1d, out_azi=out_arr, threads=threads
+            )
+
+        la1_k = _extract_axis1_1d(lat1, k_dim)
+        lo1_k = _extract_axis1_1d(lon1, k_dim)
+        la2_m = _extract_axis0_1d(lat2, m_dim)
+        lo2_m = _extract_axis0_1d(lon2, m_dim)
+        if la1_k is not None and lo1_k is not None and la2_m is not None and lo2_m is not None:
+            az_km = _rhumb_azimuth_mxk_numpy(la1_k, lo1_k, la2_m, lo2_m, threads=threads)
+            if out_arr is not None:
+                out_arr[:] = az_km.T
+                return out_arr
+            return np.ascontiguousarray(az_km.T)
+
+    # Batched N-D pairwise matrices
+    if len(out_shape) >= 3 and out_shape[-2] >= 2 and out_shape[-1] >= 2:
+        b_shape = out_shape[:-2]
+        b_len = math.prod(b_shape)
+        m_dim, k_dim = out_shape[-2], out_shape[-1]
+        la1_bm = _extract_batch_axis_m(lat1, b_shape, b_len, m_dim)
+        lo1_bm = _extract_batch_axis_m(lon1, b_shape, b_len, m_dim)
+        la2_bk = _extract_batch_axis_k(lat2, b_shape, b_len, k_dim)
+        lo2_bk = _extract_batch_axis_k(lon2, b_shape, b_len, k_dim)
+        if la1_bm is not None and lo1_bm is not None and la2_bk is not None and lo2_bk is not None:
+            out_az_3d: FloatArray = (
+                out_arr.reshape((b_len, m_dim, k_dim))
+                if out_arr is not None
+                else np.empty((b_len, m_dim, k_dim), dtype=np.float64)
+            )
+            for b in range(b_len):
+                _rhumb_azimuth_mxk_numpy(
+                    la1_bm[b],
+                    lo1_bm[b],
+                    la2_bk[b],
+                    lo2_bk[b],
+                    out_azi=out_az_3d[b],
+                    threads=threads,
+                )
+            return out_arr if out_arr is not None else out_az_3d.reshape(out_shape)
+
+        la1_bk = _extract_batch_axis_k(lat1, b_shape, b_len, k_dim)
+        lo1_bk = _extract_batch_axis_k(lon1, b_shape, b_len, k_dim)
+        la2_bm = _extract_batch_axis_m(lat2, b_shape, b_len, m_dim)
+        lo2_bm = _extract_batch_axis_m(lon2, b_shape, b_len, m_dim)
+        if la1_bk is not None and lo1_bk is not None and la2_bm is not None and lo2_bm is not None:
+            out_az_3d = (
+                out_arr.reshape((b_len, m_dim, k_dim))
+                if out_arr is not None
+                else np.empty((b_len, m_dim, k_dim), dtype=np.float64)
+            )
+            for b in range(b_len):
+                az_km = _rhumb_azimuth_mxk_numpy(
+                    la1_bk[b], lo1_bk[b], la2_bm[b], lo2_bm[b], threads=threads
+                )
+                out_az_3d[b] = az_km.T
+            return out_arr if out_arr is not None else out_az_3d.reshape(out_shape)
+
     if same_shape:
         ba1, bo1, ba2, bo2 = lat1, lon1, lat2, lon2
     else:
         ba1, bo1, ba2, bo2 = np.broadcast_arrays(lat1, lon1, lat2, lon2)
 
     out_azi = out_arr.reshape(-1) if out_arr is not None else np.empty(n, dtype=np.float64)
-    width = min(n, _CHUNK_SIZE)
     src_la1, dir_la1, is1d_la1 = _prepare_1d_source(ba1)
     src_lo1, dir_lo1, is1d_lo1 = _prepare_1d_source(bo1)
     src_la2, dir_la2, is1d_la2 = _prepare_1d_source(ba2)
     src_lo2, dir_lo2, is1d_lo2 = _prepare_1d_source(bo2)
 
-    with (
-        _checkout_workspace(23, 4, width) as (fpool, bpool),
-        np.errstate(invalid="ignore", divide="ignore", over="ignore"),
-    ):
-        for start in range(0, n, _CHUNK_SIZE):
-            stop = min(start + _CHUNK_SIZE, n)
-            c_la1 = _stage_chunk_f64(src_la1, dir_la1, is1d_la1, start, stop, fpool[18])
-            c_lo1 = _stage_chunk_f64(src_lo1, dir_lo1, is1d_lo1, start, stop, fpool[19])
-            c_la2 = _stage_chunk_f64(src_la2, dir_la2, is1d_la2, start, stop, fpool[20])
-            c_lo2 = _stage_chunk_f64(src_lo2, dir_lo2, is1d_lo2, start, stop, fpool[21])
-            _rhumb_azimuth_chunk(c_la1, c_lo1, c_la2, c_lo2, out_azi[start:stop], fpool, bpool)
+    workers = _effective_rhumb_workers(threads, n)
+    if workers > 1:
+
+        def _azi_slice(lo: int, hi: int) -> None:
+            ch = min(hi - lo, _THREADED_CHUNK_SIZE)
+            with (
+                _checkout_workspace(23, 4, ch) as (fpool, bpool),
+                np.errstate(invalid="ignore", divide="ignore", over="ignore"),
+            ):
+                for start in range(lo, hi, _THREADED_CHUNK_SIZE):
+                    stop = min(start + _THREADED_CHUNK_SIZE, hi)
+                    c_la1 = _stage_chunk_f64(src_la1, dir_la1, is1d_la1, start, stop, fpool[18])
+                    c_lo1 = _stage_chunk_f64(src_lo1, dir_lo1, is1d_lo1, start, stop, fpool[19])
+                    c_la2 = _stage_chunk_f64(src_la2, dir_la2, is1d_la2, start, stop, fpool[20])
+                    c_lo2 = _stage_chunk_f64(src_lo2, dir_lo2, is1d_lo2, start, stop, fpool[21])
+                    _rhumb_azimuth_chunk(
+                        c_la1, c_lo1, c_la2, c_lo2, out_azi[start:stop], fpool, bpool
+                    )
+
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futs = [
+                pool.submit(_azi_slice, (i * n) // workers, ((i + 1) * n) // workers)
+                for i in range(workers)
+            ]
+            for fut in futs:
+                fut.result()
+    else:
+        width = min(n, _CHUNK_SIZE)
+        with (
+            _checkout_workspace(23, 4, width) as (fpool, bpool),
+            np.errstate(invalid="ignore", divide="ignore", over="ignore"),
+        ):
+            for start in range(0, n, _CHUNK_SIZE):
+                stop = min(start + _CHUNK_SIZE, n)
+                c_la1 = _stage_chunk_f64(src_la1, dir_la1, is1d_la1, start, stop, fpool[18])
+                c_lo1 = _stage_chunk_f64(src_lo1, dir_lo1, is1d_lo1, start, stop, fpool[19])
+                c_la2 = _stage_chunk_f64(src_la2, dir_la2, is1d_la2, start, stop, fpool[20])
+                c_lo2 = _stage_chunk_f64(src_lo2, dir_lo2, is1d_lo2, start, stop, fpool[21])
+                _rhumb_azimuth_chunk(c_la1, c_lo1, c_la2, c_lo2, out_azi[start:stop], fpool, bpool)
 
     return out_arr if out_arr is not None else out_azi.reshape(out_shape)
+
+
+def rhumb_cdist_numpy(
+    pts1: FloatArray,
+    pts2: FloatArray,
+    *,
+    out: FloatArray | None = None,
+    threads: int | None = None,
+) -> FloatArray:
+    """Pairwise `(M, N)` WGS84 rhumb distance matrix in pure NumPy."""
+    _check_rhumb_threads(threads)
+    m, n = pts1.shape[0], pts2.shape[0]
+    out_arr: FloatArray | None = None
+    if out is not None:
+        out_arr = _validate_out1(out, (m, n))
+        if np.may_share_memory(pts1, out_arr):
+            pts1 = np.array(pts1, dtype=np.float64, order="C", copy=True)
+        if np.may_share_memory(pts2, out_arr):
+            pts2 = np.array(pts2, dtype=np.float64, order="C", copy=True)
+    if m == 0 or n == 0:
+        return out_arr if out_arr is not None else np.empty((m, n), dtype=np.float64)
+    return _rhumb_distance_mxk_numpy(
+        pts1[:, 0], pts1[:, 1], pts2[:, 0], pts2[:, 1], out_s12=out_arr, threads=threads
+    )
+
+
+def rhumb_pdist_numpy(
+    pts: FloatArray,
+    *,
+    condensed: bool = False,
+    out: FloatArray | None = None,
+    threads: int | None = None,
+) -> FloatArray:
+    """Symmetric upper-triangle WGS84 rhumb pairwise distances in pure NumPy."""
+    _check_rhumb_threads(threads)
+    m = pts.shape[0]
+    k_pairs = (m * (m - 1)) // 2
+    expected_shape: tuple[int, ...] = (k_pairs,) if condensed else (m, m)
+    out_arr: FloatArray | None = None
+    if out is not None:
+        out_arr = _validate_out1(out, expected_shape)
+        if np.may_share_memory(pts, out_arr):
+            pts = np.array(pts, dtype=np.float64, order="C", copy=True)
+
+    if condensed:
+        cond = out_arr if out_arr is not None else np.empty(k_pairs, dtype=np.float64)
+        if k_pairs == 0:
+            return cond
+        mat_out: FloatArray | None = None
+    else:
+        mat_out = out_arr if out_arr is not None else np.empty((m, m), dtype=np.float64)
+        if m == 0:
+            return mat_out
+        cond = np.empty(0, dtype=np.float64)
+
+    val, all_val, la_s, lo_s, y, x, c2, s2, inv_xc, rem_neg_lo, rem_lo, r_par, has_pole = (
+        _precompute_rhumb_vertices_numpy(pts[:, 0], pts[:, 1])
+    )
+    if mat_out is not None:
+        np.fill_diagonal(mat_out, np.where(val, 0.0, np.nan))
+        if k_pairs == 0:
+            return mat_out
+
+    def _eval_row(
+        i: int,
+        fpool: FloatArray,
+        bpool: _BoolArray,
+    ) -> None:
+        k = m - 1 - i
+        if k <= 0:
+            return
+        j0 = i + 1
+        out_row = (
+            cond[i * m - (i * (i + 1)) // 2 : i * m - (i * (i + 1)) // 2 + k]
+            if condensed
+            else mat_out[i, j0:]  # type: ignore[index]
+        )
+        if not val[i]:
+            out_row.fill(np.nan)
+            if not condensed and mat_out is not None:
+                mat_out[j0:, i] = np.nan
+            return
+
+        la1_i = float(la_s[i])
+        lo1_i = float(lo_s[i])
+        y1_i = float(y[i])
+        x1_i = float(x[i])
+        c2_1i = float(c2[i])
+        s2_1i = float(s2[i])
+        ixc1_i = float(inv_xc[i])
+        rnl1_i = float(rem_neg_lo[i])
+        rp1_i = float(r_par[i])
+        at_p1 = x1_i == 0.0
+
+        for off in range(0, k, _CHUNK_SIZE):
+            c_stop = min(off + _CHUNK_SIZE, k)
+            kb = c_stop - off
+            ja = j0 + off
+            jb = j0 + c_stop
+
+            phi12 = fpool[0, :kb]
+            lam12 = fpool[1, :kb]
+            x_bar = fpool[2, :kb]
+            dx = fpool[3, :kb]
+            d2q_dx = fpool[4, :kb]
+            z_bar = fpool[5, :kb]
+            dz = fpool[6, :kb]
+            chi12 = fpool[7, :kb]
+            mu12 = fpool[8, :kb]
+            t0 = fpool[9, :kb]
+            t1 = fpool[10, :kb]
+            t2 = fpool[11, :kb]
+            t3 = fpool[12, :kb]
+            t4 = fpool[13, :kb]
+            t5 = fpool[14, :kb]
+            b0 = bpool[0, :kb]
+            b1 = bpool[1, :kb]
+            b3 = bpool[3, :kb]
+
+            la2_r = la_s[ja:jb]
+            lo2_r = lo_s[ja:jb]
+            y2_r = y[ja:jb]
+            x2_r = x[ja:jb]
+            c2_2r = c2[ja:jb]
+            s2_2r = s2[ja:jb]
+            ixc2_r = inv_xc[ja:jb]
+            rl2_r = rem_lo[ja:jb]
+            s_blk = out_row[off:c_stop]
+
+            np.subtract(la2_r, la1_i, out=phi12)
+            phi12 *= _DEG2RAD
+
+            np.add(rnl1_i, rl2_r, out=lam12)
+            np.subtract(lam12, rnl1_i, out=t3)
+            np.subtract(lam12, t3, out=t4)
+            np.subtract(rnl1_i, t4, out=t2)
+            np.subtract(rl2_r, t3, out=t4)
+            t2 += t4
+            if float(_um_min(lam12)) < -180.0 or float(_um_max(lam12)) > 180.0:
+                np.divide(lam12, 360.0, out=t0)
+                np.rint(t0, out=t0)
+                t0 *= 360.0
+                np.subtract(lam12, t0, out=t0)
+                np.add(t0, t2, out=lam12)
+                np.subtract(lam12, t0, out=t3)
+                np.subtract(lam12, t3, out=t4)
+                np.subtract(t0, t4, out=t1)
+                np.subtract(t2, t3, out=t4)
+                t1 += t4
+                t_cur = t1
+            else:
+                t_cur = t2
+            np.equal(lam12, 0.0, out=b0)
+            np.abs(lam12, out=t3)
+            np.equal(t3, 180.0, out=b1)
+            b0 |= b1
+            if bool(b0.any()):
+                diff_lo = lo2_r - lo1_i
+                t_b = t_cur[b0]
+                lam12[b0] = np.copysign(lam12[b0], np.where(t_b != 0.0, -t_b, diff_lo[b0]))
+            lam12 += t_cur
+            lam12 *= _DEG2RAD
+
+            _dclenshaw_setup_from_cs_inplace(
+                y1_i,
+                x1_i,
+                y2_r,
+                x2_r,
+                c2_1i,
+                s2_1i,
+                c2_2r,
+                s2_2r,
+                phi12,
+                x_bar,
+                dx,
+                d2q_dx,
+                z_bar,
+                dz,
+                t0,
+                t1,
+                t2,
+                b0,
+            )
+            _dclenshaw_eval6_inplace(
+                _C_CHI_PHI, x_bar, dx, d2q_dx, z_bar, dz, chi12, t3, t4, mu12, t5, t0, t1
+            )
+            chi12 += 1.0
+            chi12 *= phi12
+            _dclenshaw_eval6_inplace(
+                _C_MU_PHI, x_bar, dx, d2q_dx, z_bar, dz, mu12, t3, t4, s_blk, t5, t0, t1
+            )
+            mu12 += 1.0
+            mu12 *= phi12
+
+            psi12 = x_bar
+            if at_p1:
+                np.copysign(np.inf, phi12, out=psi12)
+                np.equal(la2_r, la1_i, out=b3)
+                has_same_pole = bool(b3.any())
+                if has_same_pole:
+                    psi12[b3] = 0.0
+            else:
+                np.add(ixc1_i, ixc2_r, out=t0)
+                np.multiply(chi12, 0.5, out=t1)
+                np.tan(t1, out=t1)
+                t0 *= t1
+                np.arcsinh(t0, out=psi12)
+                has_same_pole = False
+
+            np.equal(psi12, 0.0, out=b0)
+            has_zero_psi = bool(b0.any())
+            np.abs(phi12, out=t0)
+            has_zonal = (float(_um_min(t0)) < 1e-100) or has_zero_psi or has_same_pole
+            has_polar = (
+                at_p1
+                or (has_pole and math.isinf(float(_um_max(psi12))))
+                or (has_pole and math.isinf(float(_um_min(psi12))))
+            )
+            if not has_zonal and not has_polar:
+                np.multiply(lam12, lam12, out=s_blk)
+                np.multiply(psi12, psi12, out=t0)
+                s_blk += t0
+                np.sqrt(s_blk, out=s_blk)
+                s_blk *= WGS84_RQ
+                np.divide(mu12, psi12, out=t0)
+                np.abs(t0, out=t0)
+                s_blk *= t0
+                s_blk += 0.0
+            else:
+                zonal = (t0 < 1e-100) | b0
+                if has_same_pole:
+                    zonal |= b3
+                polar = np.isinf(psi12)
+                safe_psi = np.where(zonal | polar, 1.0, psi12)
+                np.hypot(lam12, safe_psi, out=s_blk)
+                s_blk *= WGS84_RQ
+                np.divide(mu12, safe_psi, out=t1)
+                np.abs(t1, out=t1)
+                s_blk *= t1
+                if has_zonal:
+                    s_blk[zonal] = rp1_i * np.abs(lam12[zonal])
+                if has_polar:
+                    s_blk[polar] = WGS84_RQ * np.abs(mu12[polar])
+                s_blk += 0.0
+
+            if not all_val:
+                v2_r = val[ja:jb]
+                if not bool(v2_r.all()):
+                    s_blk[~v2_r] = np.nan
+
+        if not condensed and mat_out is not None:
+            mat_out[j0:, i] = out_row
+
+    # Load-balanced row pairs `(idx, m - 1 - idx)` + explicit odd-`m` middle row `m // 2`
+    n_pairs = m // 2
+    workers = _effective_rhumb_workers(threads, k_pairs)
+    if workers > 1 and n_pairs >= workers:
+
+        def _row_pair_worker(p_lo: int, p_hi: int, do_mid: bool) -> None:
+            w = min(m, _CHUNK_SIZE)
+            with (
+                _checkout_workspace(15, 4, w) as (fpool, bpool),
+                np.errstate(invalid="ignore", divide="ignore", over="ignore"),
+            ):
+                for idx in range(p_lo, p_hi):
+                    _eval_row(idx, fpool, bpool)
+                    _eval_row(m - 1 - idx, fpool, bpool)
+                if do_mid:
+                    _eval_row(n_pairs, fpool, bpool)
+
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futs = [
+                pool.submit(
+                    _row_pair_worker,
+                    (w_i * n_pairs) // workers,
+                    ((w_i + 1) * n_pairs) // workers,
+                    (w_i == 0 and (m & 1) == 1),
+                )
+                for w_i in range(workers)
+            ]
+            for fut in futs:
+                fut.result()
+    else:
+        w = min(m, _CHUNK_SIZE)
+        with (
+            _checkout_workspace(15, 4, w) as (fpool, bpool),
+            np.errstate(invalid="ignore", divide="ignore", over="ignore"),
+        ):
+            for i in range(m - 1):
+                _eval_row(i, fpool, bpool)
+
+    return cond if condensed else mat_out  # type: ignore[return-value]
 
 
 def rhumb_leg_lengths_numpy(lats: NDArray[Any], lons: NDArray[Any]) -> FloatArray:

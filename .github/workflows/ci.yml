@@ -37,7 +37,7 @@ jobs:
       fail-fast: false
       matrix:
         target: ${{ fromJson(needs.config.outputs.arches) }}
-        python-version: ["3.11", "3.12", "3.13"]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
 
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
