@@ -906,16 +906,27 @@ def test_array_api_b1_autodiff_fix_and_extended_coverage() -> None:
     pts = rng.uniform([-80.0, -180.0], [80.0, 180.0], (40, 2))
     with dromic.rhumb_backend("numpy"):
         c_xp = dromic.rhumb_cdist(_StrictArrV4(pts), _StrictArrV4(pts[:20]))
-        np.testing.assert_array_equal(c_xp.to_numpy(), dromic.rhumb_cdist(pts, pts[:20]))
+        np.testing.assert_allclose(
+            c_xp.to_numpy(), dromic.rhumb_cdist(pts, pts[:20]), rtol=0.0, atol=2.5e-8
+        )
 
         pc_xp = dromic.rhumb_pdist(_StrictArrV4(pts), condensed=True)
         ps_xp = dromic.rhumb_pdist(_StrictArrV4(pts), condensed=False)
-        np.testing.assert_array_equal(pc_xp.to_numpy(), dromic.rhumb_pdist(pts, condensed=True))
-        np.testing.assert_array_equal(ps_xp.to_numpy(), dromic.rhumb_pdist(pts, condensed=False))
+        np.testing.assert_allclose(
+            pc_xp.to_numpy(), dromic.rhumb_pdist(pts, condensed=True), rtol=0.0, atol=2.5e-8
+        )
+        np.testing.assert_allclose(
+            ps_xp.to_numpy(), dromic.rhumb_pdist(pts, condensed=False), rtol=0.0, atol=2.5e-8
+        )
+        # Exact bitwise symmetry on square Array API pdist
+        np.testing.assert_array_equal(ps_xp.to_numpy(), ps_xp.to_numpy().T)
 
         legs_xp = dromic.rhumb_leg_lengths(_StrictArrV4(pts[:, 0]), _StrictArrV4(pts[:, 1]))
-        np.testing.assert_array_equal(
-            legs_xp.to_numpy(), dromic.rhumb_leg_lengths(pts[:, 0], pts[:, 1])
+        np.testing.assert_allclose(
+            legs_xp.to_numpy(),
+            dromic.rhumb_leg_lengths(pts[:, 0], pts[:, 1]),
+            rtol=0.0,
+            atol=2.5e-8,
         )
 
         plen_xp = dromic.rhumb_path_length(_StrictArrV4(pts[:, 0]), _StrictArrV4(pts[:, 1]))
@@ -1375,14 +1386,17 @@ def test_rhumb_point_table_expansion_and_spatial_queries() -> None:
             a4 = tbl.azimuth_edges(u_idx, v_idx, threads=4)
             np.testing.assert_array_equal(a1, a4)
 
-            # pdist (even & odd M)
+            # pdist (even & odd M): cross-path <= 25 nanometers (Linux SIMD 1-ULP), 0-ULP symmetry
             pts_odd = np.column_stack([lats[:51], lons[:51]])
             tbl_odd = dromic.RhumbPointTable(pts_odd[:, 0], pts_odd[:, 1])
-            np.testing.assert_array_equal(
-                tbl_odd.pdist(condensed=True), dromic.rhumb_pdist(pts_odd, condensed=True)
+            pd_c = tbl_odd.pdist(condensed=True)
+            pd_s = tbl_odd.pdist(condensed=False)
+            np.testing.assert_array_equal(pd_s, pd_s.T)
+            np.testing.assert_allclose(
+                pd_c, dromic.rhumb_pdist(pts_odd, condensed=True), rtol=0.0, atol=2.5e-8
             )
-            np.testing.assert_array_equal(
-                tbl_odd.pdist(condensed=False), dromic.rhumb_pdist(pts_odd, condensed=False)
+            np.testing.assert_allclose(
+                pd_s, dromic.rhumb_pdist(pts_odd, condensed=False), rtol=0.0, atol=2.5e-8
             )
 
             # cdist: small AoS (50x40 = 2,000 < 250k) AND large SoA (600x500 = 300,000 >= 250k)
@@ -1390,12 +1404,17 @@ def test_rhumb_point_table_expansion_and_spatial_queries() -> None:
             p_b = np.column_stack([lats[50:90], lons[50:90]])
             tbl_a = dromic.RhumbPointTable(p_a[:, 0], p_a[:, 1])
             tbl_b = dromic.RhumbPointTable(p_b[:, 0], p_b[:, 1])
-            np.testing.assert_array_equal(tbl_a.cdist(tbl_b), dromic.rhumb_cdist(p_a, p_b))
+            np.testing.assert_allclose(
+                tbl_a.cdist(tbl_b), dromic.rhumb_cdist(p_a, p_b), rtol=0.0, atol=2.5e-8
+            )
 
             p_big = np.column_stack([lats[:500], lons[:500]])
             tbl_big = dromic.RhumbPointTable(p_big[:, 0], p_big[:, 1])
-            np.testing.assert_array_equal(
-                tbl.cdist(tbl_big), dromic.rhumb_cdist(np.column_stack([lats, lons]), p_big)
+            np.testing.assert_allclose(
+                tbl.cdist(tbl_big),
+                dromic.rhumb_cdist(np.column_stack([lats, lons]), p_big),
+                rtol=0.0,
+                atol=2.5e-8,
             )
 
             # Spatial queries: within_radius & nearest_k under -W error (incl. lon=3.6e18 & inf/nan)
@@ -1420,11 +1439,11 @@ def test_rhumb_point_table_expansion_and_spatial_queries() -> None:
                         ref_mask = np.flatnonzero(full_d <= 2_000_000.0)
                         ref_ord = ref_mask[np.argsort(full_d[ref_mask], kind="mergesort")]
                         np.testing.assert_array_equal(idx_r, ref_ord)
-                        np.testing.assert_array_equal(d_r, full_d[ref_ord])
+                        np.testing.assert_allclose(d_r, full_d[ref_ord], rtol=0.0, atol=2.5e-8)
 
                         idx_k, d_k = tbl.nearest_k(q_la, q_lo, 10, metric=metric)
                         ref_k = np.argsort(full_d, kind="mergesort")[:10]
-                        np.testing.assert_array_equal(d_k, full_d[ref_k])
+                        np.testing.assert_allclose(d_k, full_d[ref_k], rtol=0.0, atol=2.5e-8)
                         assert idx_k.shape == (10,)
 
     # Edge cases on spatial queries: k == 0, invalid query, empty table, bad metric
