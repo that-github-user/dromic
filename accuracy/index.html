@@ -1,0 +1,1784 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Fast, accurate, vectorized ellipsoidal rhumb line (loxodrome) and geodesic (orthodrome) calculations for Python and Rust.">
+      
+      
+      
+        <link rel="canonical" href="https://that-github-user.github.io/dromic/accuracy/">
+      
+      
+        <link rel="prev" href="../derivation/">
+      
+      
+        <link rel="next" href="../changelog/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Accuracy & Benchmarks - dromic</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="teal">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#validation-accuracy-performance-report" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="dromic" class="md-header__button md-logo" aria-label="dromic" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            dromic
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Accuracy & Benchmarks
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="teal"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="teal"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/that-github-user/dromic" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    that-github-user/dromic
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href=".." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../conventions/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  API & Conventions
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../derivation/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Mathematical Derivation
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    <li class="md-tabs__item md-tabs__item--active">
+      <a href="./" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Accuracy & Benchmarks
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../changelog/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Changelog
+
+      </a>
+    </li>
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="dromic" class="md-nav__button md-logo" aria-label="dromic" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    dromic
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/that-github-user/dromic" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    that-github-user/dromic
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../conventions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API & Conventions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../derivation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Mathematical Derivation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Accuracy & Benchmarks
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Accuracy & Benchmarks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#1-oracle-methodology" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Oracle Methodology
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1. Oracle Methodology">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#upstream-pygeodesy-261111-precision-notes-verified-to-60-digits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Upstream PyGeodesy 26.11.11 Precision Notes (Verified to 60 Digits)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-empirical-accuracy-across-1200000-stratified-pairs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Empirical Accuracy Across 1,200,000 Stratified Pairs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-throughput-latency-benchmarks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Throughput &amp; Latency Benchmarks
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3. Throughput &amp; Latency Benchmarks">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fairness-methodology-notes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fairness &amp; Methodology Notes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#windows-amd64-scaling-n-1-to-n-10000000-32-core-windows-11-python-31216-numpy-255-pyproj-380-numba-0681-fastmathfalse-dromic-rs-060-avx2fma" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Windows AMD64 Scaling (N = 1 to N = 10,000,000, 32-core Windows 11, Python 3.12.16, NumPy 2.5.5, pyproj 3.8.0, Numba 0.68.1 fastmath=False, dromic-rs 0.6.0 avx2+fma)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Windows AMD64 Scaling (N = 1 to N = 10,000,000, 32-core Windows 11, Python 3.12.16, NumPy 2.5.5, pyproj 3.8.0, Numba 0.68.1 fastmath=False, dromic-rs 0.6.0 avx2+fma)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#inverse-nspair-ratios-vs-baseline-pyprojgeodinv-at-same-n-standard-allocating-api" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Inverse (ns/pair, ratios vs Baseline pyproj.Geod.inv at same N, standard allocating API)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#direct-nspair-ratios-vs-baseline-pyprojgeodfwd-at-same-n-standard-allocating-api" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Direct (ns/pair, ratios vs Baseline pyproj.Geod.fwd at same N, standard allocating API)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#single-calc-scalar-stateful-primitives-fused-geometry-spatial-highlights-amd64-windows" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Single-Calc Scalar, Stateful Primitives, Fused Geometry &amp; Spatial Highlights (AMD64 Windows)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#linux-x86_64-ci-ubuntu-2404-4-vcpus-python-31216-numpy-255-pyproj-380-dromic-rs-060-avx512" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Linux x86_64 CI (ubuntu-24.04, 4 vCPUs, Python 3.12.16, NumPy 2.5.5, pyproj 3.8.0, dromic-rs 0.6.0 avx512)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Linux x86_64 CI (ubuntu-24.04, 4 vCPUs, Python 3.12.16, NumPy 2.5.5, pyproj 3.8.0, dromic-rs 0.6.0 avx512)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#inverse-direct-distance-nspair-ratios-vs-baseline-pyprojgeod-c-at-same-n" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Inverse, Direct &amp; Distance (ns/pair, ratios vs Baseline pyproj.Geod C at same N)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#linux-aarch64-ci-ubuntu-2404-arm-4-vcpus-python-31216-numpy-255-pyproj-380-dromic-rs-060-neon" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Linux aarch64 CI (ubuntu-24.04-arm, 4 vCPUs, Python 3.12.16, NumPy 2.5.5, pyproj 3.8.0, dromic-rs 0.6.0 neon)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Linux aarch64 CI (ubuntu-24.04-arm, 4 vCPUs, Python 3.12.16, NumPy 2.5.5, pyproj 3.8.0, dromic-rs 0.6.0 neon)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#inverse-direct-distance-nspair-ratios-vs-baseline-pyprojgeod-c-at-same-n_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Inverse, Direct &amp; Distance (ns/pair, ratios vs Baseline pyproj.Geod C at same N)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-spherical-haversine-vs-dromic-exact-wgs84-error-throughput" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Spherical Haversine vs. dromic (Exact WGS84 Error &amp; Throughput)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="4. Spherical Haversine vs. dromic (Exact WGS84 Error &amp; Throughput)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#wgs84-distance-error" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        WGS84 Distance Error
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#throughput-comparison-nspair-lower-is-faster" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Throughput Comparison (ns/pair, lower is faster)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../changelog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#1-oracle-methodology" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Oracle Methodology
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1. Oracle Methodology">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#upstream-pygeodesy-261111-precision-notes-verified-to-60-digits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Upstream PyGeodesy 26.11.11 Precision Notes (Verified to 60 Digits)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-empirical-accuracy-across-1200000-stratified-pairs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Empirical Accuracy Across 1,200,000 Stratified Pairs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-throughput-latency-benchmarks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Throughput &amp; Latency Benchmarks
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3. Throughput &amp; Latency Benchmarks">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fairness-methodology-notes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fairness &amp; Methodology Notes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#windows-amd64-scaling-n-1-to-n-10000000-32-core-windows-11-python-31216-numpy-255-pyproj-380-numba-0681-fastmathfalse-dromic-rs-060-avx2fma" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Windows AMD64 Scaling (N = 1 to N = 10,000,000, 32-core Windows 11, Python 3.12.16, NumPy 2.5.5, pyproj 3.8.0, Numba 0.68.1 fastmath=False, dromic-rs 0.6.0 avx2+fma)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Windows AMD64 Scaling (N = 1 to N = 10,000,000, 32-core Windows 11, Python 3.12.16, NumPy 2.5.5, pyproj 3.8.0, Numba 0.68.1 fastmath=False, dromic-rs 0.6.0 avx2+fma)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#inverse-nspair-ratios-vs-baseline-pyprojgeodinv-at-same-n-standard-allocating-api" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Inverse (ns/pair, ratios vs Baseline pyproj.Geod.inv at same N, standard allocating API)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#direct-nspair-ratios-vs-baseline-pyprojgeodfwd-at-same-n-standard-allocating-api" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Direct (ns/pair, ratios vs Baseline pyproj.Geod.fwd at same N, standard allocating API)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#single-calc-scalar-stateful-primitives-fused-geometry-spatial-highlights-amd64-windows" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Single-Calc Scalar, Stateful Primitives, Fused Geometry &amp; Spatial Highlights (AMD64 Windows)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#linux-x86_64-ci-ubuntu-2404-4-vcpus-python-31216-numpy-255-pyproj-380-dromic-rs-060-avx512" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Linux x86_64 CI (ubuntu-24.04, 4 vCPUs, Python 3.12.16, NumPy 2.5.5, pyproj 3.8.0, dromic-rs 0.6.0 avx512)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Linux x86_64 CI (ubuntu-24.04, 4 vCPUs, Python 3.12.16, NumPy 2.5.5, pyproj 3.8.0, dromic-rs 0.6.0 avx512)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#inverse-direct-distance-nspair-ratios-vs-baseline-pyprojgeod-c-at-same-n" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Inverse, Direct &amp; Distance (ns/pair, ratios vs Baseline pyproj.Geod C at same N)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#linux-aarch64-ci-ubuntu-2404-arm-4-vcpus-python-31216-numpy-255-pyproj-380-dromic-rs-060-neon" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Linux aarch64 CI (ubuntu-24.04-arm, 4 vCPUs, Python 3.12.16, NumPy 2.5.5, pyproj 3.8.0, dromic-rs 0.6.0 neon)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Linux aarch64 CI (ubuntu-24.04-arm, 4 vCPUs, Python 3.12.16, NumPy 2.5.5, pyproj 3.8.0, dromic-rs 0.6.0 neon)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#inverse-direct-distance-nspair-ratios-vs-baseline-pyprojgeod-c-at-same-n_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Inverse, Direct &amp; Distance (ns/pair, ratios vs Baseline pyproj.Geod C at same N)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-spherical-haversine-vs-dromic-exact-wgs84-error-throughput" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Spherical Haversine vs. dromic (Exact WGS84 Error &amp; Throughput)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="4. Spherical Haversine vs. dromic (Exact WGS84 Error &amp; Throughput)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#wgs84-distance-error" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        WGS84 Distance Error
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#throughput-comparison-nspair-lower-is-faster" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Throughput Comparison (ns/pair, lower is faster)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="validation-accuracy-performance-report">Validation, Accuracy &amp; Performance Report<a class="headerlink" href="#validation-accuracy-performance-report" title="Permanent link">&para;</a></h1>
+<h2 id="1-oracle-methodology">1. Oracle Methodology<a class="headerlink" href="#1-oracle-methodology" title="Permanent link">&para;</a></h2>
+<p>Validation uses a three-tier oracle architecture with zero shared series tables or Clenshaw code with <code>src/dromic/</code> or <code>rust/crates/dromic-core/</code>:</p>
+<ol>
+<li><strong>Committed PyGeodesy + 60-Digit Fixtures (<code>tests/fixtures/rhumb_oracle.npz</code>):</strong>
+   Generated by <code>scripts/generate_fixtures.py</code> (<code>seed = 20260405</code>, SHA-256 verified on every test run):</li>
+<li><strong>1,014 cases</strong> evaluated with <code>PyGeodesy 26.11.11</code> <code>RhumbAux(exact=True)</code> (elliptic-integral reference) across global uniform, near-zonal, high-latitude (<code>|lat| &lt;= 89.95°</code>), short tactical, antimeridian, trans-oceanic, and deterministic pole/equator/meridian edge cases.</li>
+<li><strong>100 ultra-near-polar cases</strong> (<code>89.95° &lt; |lat| &lt; 90.0°</code>, down to <code>90° - 1e-10°</code>) evaluated with a pure-stdlib 60-digit <code>decimal.Decimal</code> exact WGS84 reference solver (<code>tests/_decimal_oracle.py</code>).</li>
+<li><strong>Independent Vectorized Exact WGS84 Oracle (<code>tests/_exact_wgs84_oracle.py</code>):</strong>
+   Uses 4-panel 8-point Gauss-Legendre quadrature of exact <span class="arithmatex">\(M(\phi)\)</span> and <span class="arithmatex">\(d\psi/d\phi\)</span> (in exact co-latitude near the poles), cross-checked against both <code>PyGeodesy.RhumbAux(exact=True)</code> and the 60-digit <code>Decimal</code> fixture before validating <strong>1,200,000 stratified random pairs</strong> across NumPy, Numba, and Rust SIMD backends.</li>
+<li><strong>Symbolic Coefficient &amp; SIMD ULP Verification + Hypothesis Property Tests:</strong></li>
+<li><code>scripts/derive_coeffs.py --check</code> symbolically derives all six <span class="arithmatex">\(O(n^6)\)</span> auxiliary-latitude Fourier tables, <span class="arithmatex">\(R_q\)</span>, and all eight Karney (2013) order-6 geodesic tables (<code>A1m1</code>, <code>A2m1</code>, <code>C1</code>, <code>C1p</code>, <code>C2</code>, <code>A3</code>, <code>C3</code>, <code>C4</code>) in exact <code>fractions.Fraction</code> arithmetic and verifies <code>src/dromic/_constants.py</code>, <code>rust/crates/dromic-core/src/constants.rs</code>, and <code>rust/crates/dromic-core/src/geodesic/constants.rs</code> bit-for-bit.</li>
+<li><code>scripts/derive_simd_coeffs.py --check</code> reproduces all 51 IEEE 754 <code>f64</code> compensated and Remez minimax constants in <code>rust/crates/dromic-core/src/simd/math.rs</code> using 80-digit <code>Decimal</code> arithmetic; <code>dromic-core</code> unit tests verify <code>&lt;= 0.583 ULP</code> max error across 1,048,576-point sweeps against a 106-bit double-double oracle with <code>0 ULP</code> cross-ISA bit-identity (<code>scalar == avx2 == avx512 == neon</code>).</li>
+<li><code>tests/test_properties.py</code> runs 5,000 Hypothesis examples verifying direct/inverse round-trip, distance symmetry and reverse course, exact longitude wrap invariance up to <code>±DBL_MAX</code>, negative <code>s12</code> reversal, and geodesic symmetry/round-trip.</li>
+</ol>
+<h3 id="upstream-pygeodesy-261111-precision-notes-verified-to-60-digits">Upstream <code>PyGeodesy 26.11.11</code> Precision Notes (Verified to 60 Digits)<a class="headerlink" href="#upstream-pygeodesy-261111-precision-notes-verified-to-60-digits" title="Permanent link">&para;</a></h3>
+<p>During validation, two precision limitations were identified in <code>PyGeodesy 26.11.11</code>'s <code>RhumbAux</code> (confirmed via 60-digit exact <code>decimal.Decimal</code> arithmetic):
+1. <strong>Ultra-near-polar latitudes (<code>90° - |lat| &lt; 1e-4°</code>):</strong> <code>PyGeodesy</code> converts latitude via <code>radians(lat)</code> rather than degree-exact co-latitude reduction, losing up to 11 mantissa bits near <code>±90°</code>. On <code>(89.9999999989°, -46.23°) -&gt; (89.8202899821°, 144.91°)</code>:
+   * <code>dromic</code> vs 60-digit exact: <code>|Δs12| = 0.0036 nanometers</code> (<code>10⁻⁹ m</code>, not nautical miles; reserve <code>nmi</code> for nautical miles), <code>|Δazi| = 0.0 deg</code>.
+   * <code>PyGeodesy RhumbAux(exact=True)</code> vs 60-digit exact: <code>|Δs12| = 161,900 nanometers (0.16 mm)</code>, <code>|Δazi| = 2.93e-6 deg</code>.
+   * <code>PyGeodesy RhumbAux(exact=False)</code> returns a negative distance (<code>-0.000116 m</code>) on <code>(89.999999°, 0°) -&gt; (89.999998°, 90°)</code>.
+2. <strong>Short tactical legs (<code>s12 ~ 16 m</code>):</strong> <code>PyGeodesy</code>'s <code>RhumbAux._Inverse4</code> evaluates <code>psi12 = psi2 - psi1</code> directly without divided differences, incurring <code>~3.07e-9 deg</code> azimuth error on 16.5 m legs where <code>dromic</code> achieves <code>0.0 deg</code> error against 60-digit exact WGS84.</p>
+<hr />
+<h2 id="2-empirical-accuracy-across-1200000-stratified-pairs">2. Empirical Accuracy Across 1,200,000 Stratified Pairs<a class="headerlink" href="#2-empirical-accuracy-across-1200000-stratified-pairs" title="Permanent link">&para;</a></h2>
+<p>All six regimes (300k global uniform, 250k near-zonal down to <code>0</code> and <code>1e-15°</code>, 250k high-latitude/near-polar up to <code>90° - 1e-10°</code>, 150k short tactical, 150k antimeridian + multi-rev wrap, 100k trans-oceanic):</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Metric</th>
+<th style="text-align: right;">p50</th>
+<th style="text-align: right;">p99</th>
+<th style="text-align: right;">p99.9</th>
+<th style="text-align: right;">Max</th>
+<th style="text-align: left;">Target / IEEE 754 Context</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong><code>rhumb_inverse</code> distance error (NumPy / Numba / Rust SIMD)</strong></td>
+<td style="text-align: right;"><code>0.0003 nanometers</code></td>
+<td style="text-align: right;"><code>7.45 nanometers</code></td>
+<td style="text-align: right;"><code>11.18 nanometers</code></td>
+<td style="text-align: right;"><code>&lt;= 25.0 nanometers</code></td>
+<td style="text-align: left;"><code>~10 nanometers</code> (<code>1 ULP</code> at 20,000 km = <code>3.73 nanometers</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>rhumb_inverse</code> azimuth error</strong></td>
+<td style="text-align: right;"><code>0.0 deg</code></td>
+<td style="text-align: right;"><code>5.68e-14 deg</code></td>
+<td style="text-align: right;"><code>7.11e-14 deg</code></td>
+<td style="text-align: right;"><code>&lt;= 1e-9 deg</code> (<code>2.27e-13</code> NP/NB)</td>
+<td style="text-align: left;"><code>&lt;= 1e-9 deg</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>rhumb_direct</code> surface position error</strong></td>
+<td style="text-align: right;"><code>0.59 nanometers</code></td>
+<td style="text-align: right;"><code>12.38 nanometers</code></td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;"><code>&lt;= 30.0 nanometers</code></td>
+<td style="text-align: left;">Near-polar max <code>1.30 nanometers</code>; short max <code>3.54 nanometers</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Rust SIMD transcendentals (1M-pt double-double sweeps)</strong></td>
+<td style="text-align: right;"><code>&lt;= 0.50 ULP</code></td>
+<td style="text-align: right;"><code>&lt;= 0.53 ULP</code></td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;"><code>0.5823 ULP</code></td>
+<td style="text-align: left;"><code>sincos &lt;= 0.525</code>, <code>tan &lt;= 0.537</code>, <code>ln &lt;= 0.530</code>, <code>asinh &lt;= 0.542</code>, <code>atan &lt;= 0.582</code>; <code>0 ULP</code> cross-ISA</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>geodesic_*</code> (default <code>pyproj</code> C / Rust SIMD Karney)</strong></td>
+<td style="text-align: right;"><code>0.0</code> / <code>&lt;= 1.9 nanometers</code></td>
+<td style="text-align: right;"><code>0.0</code> / <code>&lt;= 11.2 nanometers</code></td>
+<td style="text-align: right;"><code>0.0</code></td>
+<td style="text-align: right;"><code>0.0</code> (<code>pyproj</code>) / <code>&lt;= 15.0 nanometers</code> (Rust)</td>
+<td style="text-align: left;"><code>0 ULP</code> <code>pyproj</code> parity (+ macOS ARM64 coincident clamp); Rust <code>&lt;= 15 nanometers</code> across 1.2M stratified pairs with <code>0 ULP</code> <code>1T == MT</code> &amp; cross-ISA</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>geodesic_cross_track</code> / <code>rhumb_cross_track</code> orthogonality</strong></td>
+<td style="text-align: right;"><code>&lt; 1e-12 deg</code></td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;"><code>&lt;= 4.5e-9 deg</code> / <code>3.7e-12 deg</code></td>
+<td style="text-align: left;">10,000 global random legs (incl. near-antipodal &amp; polar spirals)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Cross-path parity (1T vs MT within backend; <code>scalar == avx2</code> Rust)</strong></td>
+<td style="text-align: right;"><code>0 ULP</code></td>
+<td style="text-align: right;"><code>0 ULP</code></td>
+<td style="text-align: right;"><code>0 ULP</code></td>
+<td style="text-align: right;"><code>0 ULP</code></td>
+<td style="text-align: left;"><code>&lt;= 25 nanometers</code> across distinct OS <code>libm</code> vs SIMD implementations</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Custom <code>Ellipsoid</code> (<code>GRS80</code>, <code>CLARKE1866</code>, <code>MARS</code>, <code>MOON</code>, <code>\|f\| &lt;= 0.01</code>)</strong></td>
+<td style="text-align: right;"><code>1.86 nanometers</code></td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;"><code>5.6–68.9 nanometers</code></td>
+<td style="text-align: left;">Nanometer-exact across oblate, spherical (<code>f == 0</code>), and prolate bodies</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Python Array API (<code>_rhumb_array_api</code>) &amp; Autodiff</strong></td>
+<td style="text-align: right;"><code>0 ULP</code></td>
+<td style="text-align: right;"><code>0 ULP</code></td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;"><code>0 ULP</code> (<code>array-api-strict</code>)</td>
+<td style="text-align: left;">XLA <code>jax.jit &lt;= 14.9 nanometers</code>; <code>0</code> <code>NaN</code> reverse-mode AD gradients on polar/coincident inputs</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="3-throughput-latency-benchmarks">3. Throughput &amp; Latency Benchmarks<a class="headerlink" href="#3-throughput-latency-benchmarks" title="Permanent link">&para;</a></h2>
+<p><img alt="Speedup vs raw compiled C across batch sizes" src="../assets/batch_speedup_vs_c.svg" /></p>
+<p><img alt="Linux x86_64 AVX-512 CI throughput and same-formula Karney rhumb speedup" src="../assets/rhumb_throughput_comparison.svg" /></p>
+<p><img alt="Speedup vs pyproj.Geod C across regimes and exact WGS84 accuracy versus spherical Haversine" src="../assets/exact_vs_haversine.svg" /></p>
+<h3 id="fairness-methodology-notes">Fairness &amp; Methodology Notes<a class="headerlink" href="#fairness-methodology-notes" title="Permanent link">&para;</a></h3>
+<ol>
+<li><strong>Raw geodesic C baseline (<code>pyproj.Geod(ellps="WGS84")</code>):</strong> Speedup ratios are computed strictly against raw single-threaded <code>pyproj.Geod.inv</code> / <code>Geod.fwd</code> (<code>return_back_azimuth=False</code>) at each identical batch size <code>N</code>, never inflated via slower wrappers. <code>pyproj.Geod</code> solves general elliptic geodesics in single-threaded C (harder math than 6th-order rhumb series); single-threaded (<code>1T</code>), 8-thread GIL-free geodesic (<code>8T</code>), and multi-core <code>prange</code>/Rayon results are always reported separately.</li>
+<li><strong>Same-formula Python rhumb baseline (<code>PyGeodesy 26.11.11 RhumbAux</code>):</strong> <code>RhumbAux(exact=False)</code> evaluates the identical Karney 2024 <span class="arithmatex">\(O(n^6)\)</span> auxiliary-latitude series (<code>1,237.9 µs/pair</code> inverse = <code>807.8 pairs/s</code>, <code>1,769.0 µs/pair</code> direct = <code>565.3 pairs/s</code>), engineered for scalar pure-Python object ergonomics rather than vectorized arrays.</li>
+<li><strong>Regenerating charts:</strong> <code>python scripts/generate_charts.py</code> (stdlib only, zero third-party plotting dependencies; enforces zero text overlaps via <code>_assert_no_text_overlaps</code>).</li>
+</ol>
+<h3 id="windows-amd64-scaling-n-1-to-n-10000000-32-core-windows-11-python-31216-numpy-255-pyproj-380-numba-0681-fastmathfalse-dromic-rs-060-avx2fma">Windows <code>AMD64</code> Scaling (<code>N = 1</code> to <code>N = 10,000,000</code>, 32-core Windows 11, Python 3.12.16, NumPy 2.5.5, pyproj 3.8.0, Numba 0.68.1 <code>fastmath=False</code>, <code>dromic-rs 0.6.0 avx2+fma</code>)<a class="headerlink" href="#windows-amd64-scaling-n-1-to-n-10000000-32-core-windows-11-python-31216-numpy-255-pyproj-380-numba-0681-fastmathfalse-dromic-rs-060-avx2fma" title="Permanent link">&para;</a></h3>
+<h4 id="inverse-nspair-ratios-vs-baseline-pyprojgeodinv-at-same-n-standard-allocating-api">Inverse (<code>ns/pair</code>, ratios vs Baseline <code>pyproj.Geod.inv</code> at same <code>N</code>, standard allocating API)<a class="headerlink" href="#inverse-nspair-ratios-vs-baseline-pyprojgeodinv-at-same-n-standard-allocating-api" title="Permanent link">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">Batch <code>N</code></th>
+<th style="text-align: right;">Baseline: <code>pyproj.Geod.inv</code> (C, 1T)</th>
+<th style="text-align: right;"><code>dromic</code> Geod Rust (1T / 32c Rayon)</th>
+<th style="text-align: right;"><code>dromic</code> NumPy (1T / 8T)</th>
+<th style="text-align: right;"><code>dromic</code> Numba (1T / 32c)</th>
+<th style="text-align: right;"><code>dromic</code> Rhumb Rust (1T / 32c Rayon)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;"><code>1</code> (scalar)</td>
+<td style="text-align: right;"><code>703.2 ns</code></td>
+<td style="text-align: right;"><strong><code>572.9 ns</code> (<code>1.23x</code>)</strong> <em>(direct <code>408.3 ns</code>, <code>1.72x</code>)</em></td>
+<td style="text-align: right;"><code>1,725.8 ns</code> (<code>0.41x</code>)</td>
+<td style="text-align: right;"><code>331.2 ns</code> (<code>2.12x</code>)</td>
+<td style="text-align: right;"><strong><code>233.6 ns</code> (<code>3.01x</code>)</strong> <em>(direct <code>115.8 ns</code>, <code>6.07x</code>)</em></td>
+</tr>
+<tr>
+<td style="text-align: right;"><code>10</code></td>
+<td style="text-align: right;"><code>747.6 ns</code></td>
+<td style="text-align: right;"><strong><code>176.9 ns</code> (<code>4.23x</code>)</strong></td>
+<td style="text-align: right;"><code>2,363.3 ns</code> (<code>0.32x</code>)</td>
+<td style="text-align: right;"><code>237.5 ns</code> (<code>3.15x</code>)</td>
+<td style="text-align: right;"><strong><code>66.4 ns</code> (<code>11.26x</code>)</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;"><code>100</code></td>
+<td style="text-align: right;"><code>479.2 ns</code></td>
+<td style="text-align: right;"><strong><code>95.7 ns</code> (<code>5.01x</code>)</strong></td>
+<td style="text-align: right;"><code>1,033.0 ns</code> (<code>0.46x</code>)</td>
+<td style="text-align: right;"><code>72.8 ns</code> (<code>6.58x</code>)</td>
+<td style="text-align: right;"><strong><code>22.8 ns</code> (<code>21.02x</code>)</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;"><code>1,000</code></td>
+<td style="text-align: right;"><code>483.4 ns</code></td>
+<td style="text-align: right;"><code>77.9</code> / <strong><code>68.8 ns</code> (<code>7.03x</code>)</strong></td>
+<td style="text-align: right;"><code>176.6 ns</code> (<code>2.74x</code>)</td>
+<td style="text-align: right;"><code>57.5</code> / <code>39.7 ns</code> (<code>12.18x</code>)</td>
+<td style="text-align: right;"><strong><code>21.2 ns</code> (<code>22.80x</code>)</strong> / <code>29.1 ns</code></td>
+</tr>
+<tr>
+<td style="text-align: right;"><code>10,000</code></td>
+<td style="text-align: right;"><code>511.1 ns</code></td>
+<td style="text-align: right;"><code>80.9</code> / <strong><code>10.2 ns</code> (<code>50.11x</code>)</strong></td>
+<td style="text-align: right;"><code>76.0 ns</code> (<code>6.73x</code>)</td>
+<td style="text-align: right;"><code>67.0</code> / <code>11.5 ns</code> (<code>44.44x</code>)</td>
+<td style="text-align: right;"><code>20.7</code> / <strong><code>5.9 ns</code> (<code>86.63x</code>)</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;"><code>100,000</code></td>
+<td style="text-align: right;"><code>511.4 ns</code></td>
+<td style="text-align: right;"><code>90.9</code> / <strong><code>12.3 ns</code> (<code>41.58x</code>, <code>81.3 M/s</code>)</strong></td>
+<td style="text-align: right;"><code>74.2</code> / <code>51.3 ns</code> (<code>9.97x</code>)</td>
+<td style="text-align: right;"><code>68.3</code> / <code>4.8 ns</code> (<code>106.5x</code>)</td>
+<td style="text-align: right;"><code>22.6</code> / <strong><code>2.8 ns</code> (<code>182.6x</code>, <code>357 M/s</code>)</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;"><code>1,000,000</code></td>
+<td style="text-align: right;"><code>492.6 ns</code></td>
+<td style="text-align: right;"><code>83.2</code> / <strong><code>8.7 ns</code> (<code>56.62x</code>, <code>115 M/s</code>)</strong></td>
+<td style="text-align: right;"><code>77.4</code> / <code>51.8 ns</code> (<code>9.51x</code>)</td>
+<td style="text-align: right;"><code>69.6</code> / <code>9.8 ns</code> (<code>50.27x</code>)</td>
+<td style="text-align: right;"><code>24.5</code> / <strong><code>3.4 ns</code> (<code>144.9x</code>, <code>294 M/s</code>)</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;"><code>10,000,000</code></td>
+<td style="text-align: right;"><code>506.6 ns</code></td>
+<td style="text-align: right;"><strong><code>80.3 ns</code> (<code>6.31x</code>)</strong> / <strong><code>6.6 ns</code> (<code>76.8x</code>, <code>152 M/s</code>)</strong></td>
+<td style="text-align: right;"><code>78.1</code> / <code>52.2 ns</code> (<code>9.71x</code>)</td>
+<td style="text-align: right;"><code>74.2</code> / <code>5.7 ns</code> (<code>88.9x</code>)</td>
+<td style="text-align: right;"><code>22.0</code> / <strong><code>2.26 ns</code> (<code>223.8x</code>, <code>442 M/s</code>)</strong> <em>(with <code>out=</code>: <code>1.35 ns</code> / <code>741 M/s</code>)</em></td>
+</tr>
+</tbody>
+</table>
+<h4 id="direct-nspair-ratios-vs-baseline-pyprojgeodfwd-at-same-n-standard-allocating-api">Direct (<code>ns/pair</code>, ratios vs Baseline <code>pyproj.Geod.fwd</code> at same <code>N</code>, standard allocating API)<a class="headerlink" href="#direct-nspair-ratios-vs-baseline-pyprojgeodfwd-at-same-n-standard-allocating-api" title="Permanent link">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">Batch <code>N</code></th>
+<th style="text-align: right;">Baseline: <code>pyproj.Geod.fwd</code> (C, 1T)</th>
+<th style="text-align: right;"><code>dromic</code> Geod Rust (1T / 32c Rayon)</th>
+<th style="text-align: right;"><code>dromic</code> NumPy (1T / 8T)</th>
+<th style="text-align: right;"><code>dromic</code> Numba (1T / 32c)</th>
+<th style="text-align: right;"><code>dromic</code> Rhumb Rust (1T / 32c Rayon)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;"><code>1</code> (scalar)</td>
+<td style="text-align: right;"><code>382.5 ns</code></td>
+<td style="text-align: right;"><strong><code>323.0 ns</code> (<code>1.18x</code>)</strong> <em>(direct <code>166.1 ns</code>, <code>2.30x</code>)</em></td>
+<td style="text-align: right;"><code>2,029.4 ns</code> (<code>0.19x</code>)</td>
+<td style="text-align: right;"><code>349.3 ns</code> (<code>1.09x</code>)</td>
+<td style="text-align: right;"><strong><code>266.9 ns</code> (<code>1.43x</code>)</strong> <em>(direct <code>152.9 ns</code>, <code>2.50x</code>)</em></td>
+</tr>
+<tr>
+<td style="text-align: right;"><code>10</code></td>
+<td style="text-align: right;"><code>449.6 ns</code></td>
+<td style="text-align: right;"><strong><code>93.4 ns</code> (<code>4.81x</code>)</strong></td>
+<td style="text-align: right;"><code>2,332.3 ns</code> (<code>0.19x</code>)</td>
+<td style="text-align: right;"><code>245.5 ns</code> (<code>1.83x</code>)</td>
+<td style="text-align: right;"><strong><code>75.7 ns</code> (<code>5.94x</code>)</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;"><code>100</code></td>
+<td style="text-align: right;"><code>183.3 ns</code></td>
+<td style="text-align: right;"><strong><code>37.2 ns</code> (<code>4.93x</code>)</strong></td>
+<td style="text-align: right;"><code>1,160.5 ns</code> (<code>0.16x</code>)</td>
+<td style="text-align: right;"><code>97.1 ns</code> (<code>1.89x</code>)</td>
+<td style="text-align: right;"><strong><code>26.6 ns</code> (<code>6.89x</code>)</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;"><code>1,000</code></td>
+<td style="text-align: right;"><code>171.3 ns</code></td>
+<td style="text-align: right;"><code>29.9</code> / <strong><code>28.2 ns</code> (<code>6.07x</code>)</strong></td>
+<td style="text-align: right;"><code>199.0 ns</code> (<code>0.86x</code>)</td>
+<td style="text-align: right;"><code>87.7</code> / <code>32.3 ns</code> (<code>5.30x</code>)</td>
+<td style="text-align: right;"><strong><code>25.0 ns</code> (<code>6.85x</code>)</strong> / <code>30.8 ns</code></td>
+</tr>
+<tr>
+<td style="text-align: right;"><code>10,000</code></td>
+<td style="text-align: right;"><code>182.1 ns</code></td>
+<td style="text-align: right;"><code>33.8</code> / <strong><code>6.1 ns</code> (<code>29.85x</code>)</strong></td>
+<td style="text-align: right;"><code>101.9 ns</code> (<code>1.79x</code>)</td>
+<td style="text-align: right;"><code>90.8</code> / <code>11.6 ns</code> (<code>15.70x</code>)</td>
+<td style="text-align: right;"><code>24.1</code> / <strong><code>5.1 ns</code> (<code>35.71x</code>)</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;"><code>100,000</code></td>
+<td style="text-align: right;"><code>180.7 ns</code></td>
+<td style="text-align: right;"><code>30.5</code> / <strong><code>4.5 ns</code> (<code>40.16x</code>, <code>222 M/s</code>)</strong></td>
+<td style="text-align: right;"><code>100.6</code> / <code>61.9 ns</code> (<code>2.92x</code>)</td>
+<td style="text-align: right;"><code>91.0</code> / <code>5.3 ns</code> (<code>34.09x</code>)</td>
+<td style="text-align: right;"><code>27.5</code> / <strong><code>4.6 ns</code> (<code>39.28x</code>, <code>217 M/s</code>)</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;"><code>1,000,000</code></td>
+<td style="text-align: right;"><code>179.9 ns</code></td>
+<td style="text-align: right;"><code>33.4</code> / <strong><code>4.4 ns</code> (<code>40.89x</code>, <code>227 M/s</code>)</strong></td>
+<td style="text-align: right;"><code>102.3</code> / <code>61.0 ns</code> (<code>2.95x</code>)</td>
+<td style="text-align: right;"><code>91.9</code> / <code>9.5 ns</code> (<code>18.94x</code>)</td>
+<td style="text-align: right;"><code>25.9</code> / <strong><code>3.2 ns</code> (<code>56.22x</code>, <code>313 M/s</code>)</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;"><code>10,000,000</code></td>
+<td style="text-align: right;"><code>188.6 ns</code></td>
+<td style="text-align: right;"><strong><code>33.4 ns</code> (<code>5.65x</code>)</strong> / <strong><code>3.27 ns</code> (<code>57.7x</code>, <code>306 M/s</code>)</strong></td>
+<td style="text-align: right;"><code>103.9</code> / <code>73.6 ns</code> (<code>2.56x</code>)</td>
+<td style="text-align: right;"><code>99.5</code> / <code>6.52 ns</code> (<code>28.9x</code>)</td>
+<td style="text-align: right;"><code>26.2</code> / <strong><code>2.53 ns</code> (<code>74.6x</code>, <code>395 M/s</code>)</strong> <em>(with <code>out=</code>: <code>1.63 ns</code> / <code>613 M/s</code>)</em></td>
+</tr>
+</tbody>
+</table>
+<h4 id="single-calc-scalar-stateful-primitives-fused-geometry-spatial-highlights-amd64-windows">Single-Calc Scalar, Stateful Primitives, Fused Geometry &amp; Spatial Highlights (AMD64 Windows)<a class="headerlink" href="#single-calc-scalar-stateful-primitives-fused-geometry-spatial-highlights-amd64-windows" title="Permanent link">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Call</th>
+<th style="text-align: right;">Pure Python / <code>pyproj</code> C</th>
+<th style="text-align: right;">Optional Numba</th>
+<th style="text-align: right;">Optional Rust (<code>dromic[rust]</code>)</th>
+<th style="text-align: left;">Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Cold accelerator import</strong></td>
+<td style="text-align: right;"><code>~50 ms</code> (<code>dromic</code>)</td>
+<td style="text-align: right;"><code>~350 ms</code> warm (<code>4–15 s</code> cold)</td>
+<td style="text-align: right;"><strong><code>1.73 ms</code></strong> (<code>dromic_rs</code>)</td>
+<td style="text-align: left;">Zero JIT warm-up, zero <code>pyproj</code> import</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>dromic.{numba,rust}.rhumb_distance_scalar</code> (<code>N = 1</code>)</td>
+<td style="text-align: right;"><code>1,605 ns</code> (<code>math</code>)</td>
+<td style="text-align: right;"><code>149.1 ns</code> (<code>6.71 M/s</code>)</td>
+<td style="text-align: right;"><strong><code>91.7 ns</code> (<code>10.91 M/s</code>)</strong></td>
+<td style="text-align: left;">Direct <code>METH_FASTCALL</code> (<code>7.7x</code> vs raw C <code>Geod.inv</code> <code>703.2 ns</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>dromic.{numba,rust}.rhumb_inverse_scalar</code> (<code>N = 1</code>)</td>
+<td style="text-align: right;"><code>1,740 ns</code> (<code>math</code>)</td>
+<td style="text-align: right;"><code>179.6 ns</code> (<code>5.57 M/s</code>)</td>
+<td style="text-align: right;"><strong><code>115.8 ns</code> (<code>8.64 M/s</code>)</strong></td>
+<td style="text-align: left;"><code>10,690x</code> vs <code>PyGeodesy.RhumbAux</code> (<code>807.8/s</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>dromic.rust.geodesic_{inverse,direct,distance}_scalar</code> (<code>N = 1</code>)</td>
+<td style="text-align: right;"><code>963</code> / <code>619</code> / <code>870 ns</code> <em>(wrapper)</em></td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;"><strong><code>408.3</code></strong> / <strong><code>166.1</code></strong> / <strong><code>379.5 ns</code></strong></td>
+<td style="text-align: left;">Native Karney (<code>1.72x</code>/<code>2.30x</code> vs raw C <code>Geod</code> <code>703.2</code>/<code>382.5 ns</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>RhumbLine.position_scalar</code> / <code>RhumbPoint.distance_to</code> (oblique)</td>
+<td style="text-align: right;"><code>1,510</code> / <code>1,094 ns</code></td>
+<td style="text-align: right;"><code>418</code> / <code>412 ns</code></td>
+<td style="text-align: right;"><strong><code>262</code></strong> / <strong><code>201 ns</code></strong></td>
+<td style="text-align: left;">Shared 17-<code>f64</code> / 11-<code>f64</code> zero-copy ABI</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>GeodesicLine.sample_uniform</code> / <code>geodesic_intermediate</code> (<code>100 pts</code>)</td>
+<td style="text-align: right;"><code>9.81</code> / <code>11.40 µs</code></td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;"><strong><code>5.11</code></strong> / <strong><code>5.91 µs</code></strong></td>
+<td style="text-align: left;">Native Rust 36-<code>f64</code> <code>GeodLineState</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>geodesic_intersect</code> (<code>N = 1</code> / <code>10k</code>)</td>
+<td style="text-align: right;"><code>7.78 µs</code> / <code>14.6 ms</code> (<code>8T</code>)</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;"><strong><code>1.53 µs</code></strong> / <strong><code>0.81 ms</code></strong></td>
+<td style="text-align: left;"><strong><code>5.1x</code> scalar / <code>18.0x</code> batch</strong> vs 8T C</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>geodesic_segment_intersect</code> (<code>N = 1</code> / <code>10k</code>)</td>
+<td style="text-align: right;"><code>6.19 µs</code> / <code>27.8 ms</code> (<code>8T</code>)</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;"><strong><code>1.07 µs</code></strong> / <strong><code>1.18 ms</code></strong></td>
+<td style="text-align: left;"><strong><code>5.8x</code> scalar / <code>23.6x</code> batch</strong> vs 8T C</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>geodesic_cross_track</code> (<code>N = 1</code> / <code>10k</code>)</td>
+<td style="text-align: right;"><code>11.25 µs</code> / <code>158.4 ms</code> (<code>8T</code>)</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;"><strong><code>2.88 µs</code></strong> / <strong><code>2.79 ms</code></strong></td>
+<td style="text-align: left;"><strong><code>3.9x</code> scalar / <code>56.8x</code> batch</strong> vs 8T C</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>rhumb_cross_track</code> (<code>N = 1</code> / <code>10k</code>)</td>
+<td style="text-align: right;"><code>41.24 µs</code> / <code>23.5 ms</code> (<code>8T</code>)</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;"><strong><code>4.09 µs</code></strong> / <strong><code>2.89 ms</code></strong></td>
+<td style="text-align: left;"><strong><code>10.1x</code> scalar / <code>8.1x</code> batch</strong> vs 8T NumPy+C</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>geodesic_nearest_on_path</code> / <code>rhumb_nearest_on_path</code> (<code>M = 1k, Q = 1k</code>)</td>
+<td style="text-align: right;"><code>103.0</code> / <code>160.2 ms</code></td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;"><strong><code>2.59</code></strong> / <strong><code>3.51 ms</code></strong></td>
+<td style="text-align: left;"><strong><code>39.8x</code> / <code>45.6x</code></strong> native Schur-Bow + Rayon</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>geodesic_pdist</code> (<code>1k</code>, cond) / <code>geodesic_cdist</code> (<code>1k x 1k</code>)</td>
+<td style="text-align: right;"><code>41.30</code> / <code>77.79 ns/cell</code> (<code>8T</code>)</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;"><strong><code>2.97</code></strong> / <strong><code>5.37 ns/cell</code></strong></td>
+<td style="text-align: left;"><strong><code>337</code> / <code>186 M/s</code></strong> (<code>13.9x</code> / <code>14.5x</code> vs 8T C)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>rhumb_pdist</code> (<code>M = 1,000</code>, condensed)</td>
+<td style="text-align: right;"><code>205.3 ns/cell</code> (<code>8T</code>)</td>
+<td style="text-align: right;"><code>2.47 ns/cell</code> (<code>405 M/s</code>)</td>
+<td style="text-align: right;"><strong><code>0.88 ns/cell</code> (<code>1.14 Gcells/s</code>)</strong></td>
+<td style="text-align: left;">Guaranteed <code>0-ULP</code> symmetry</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>RhumbPointTable(100k)</code> <code>within_radius</code> / <code>nearest_k(16)</code> (rhumb)</td>
+<td style="text-align: right;"><code>0.98</code> / <code>1.66 ms</code></td>
+<td style="text-align: right;"><code>78</code> / <code>330 µs</code></td>
+<td style="text-align: right;"><strong><code>21</code></strong> / <strong><code>50 µs</code></strong></td>
+<td style="text-align: left;">SIMD ECEF chord prefilter + binary max-heap</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>RhumbPointTable(100k)</code> <code>within_radius</code> / <code>nearest_k(16)</code> (geodesic)</td>
+<td style="text-align: right;"><code>pyproj</code> refine</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;"><strong><code>24</code></strong> / <strong><code>51 µs</code></strong></td>
+<td style="text-align: left;">Zero-<code>pyproj</code> native Rust Karney refinement</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>MARS</code> / <code>FAI_SPHERE</code> <code>geodesic_inverse</code> (<code>1M</code>)</td>
+<td style="text-align: right;"><code>pyproj</code> C</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;"><strong><code>8.88</code></strong> / <strong><code>3.22 ns/pair</code></strong></td>
+<td style="text-align: left;"><strong><code>113</code> / <code>311 Mpairs/s</code></strong> custom ellipsoids</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>GRS80</code> / <code>MARS</code> / <code>FAI_SPHERE</code> <code>rhumb_inverse</code> (<code>1M</code>)</td>
+<td style="text-align: right;"><code>55.1</code> / <code>23.1 ns</code> (<code>8T</code>)</td>
+<td style="text-align: right;"><code>10.9</code> / <code>7.71 ns</code></td>
+<td style="text-align: right;"><strong><code>2.62</code> / <code>2.64</code> / <code>2.65 ns</code></strong></td>
+<td style="text-align: left;"><strong><code>377–382 Mpairs/s</code></strong> custom ellipsoids</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h3 id="linux-x86_64-ci-ubuntu-2404-4-vcpus-python-31216-numpy-255-pyproj-380-dromic-rs-060-avx512">Linux <code>x86_64</code> CI (<code>ubuntu-24.04</code>, 4 vCPUs, Python 3.12.16, NumPy 2.5.5, pyproj 3.8.0, <code>dromic-rs 0.6.0 avx512</code>)<a class="headerlink" href="#linux-x86_64-ci-ubuntu-2404-4-vcpus-python-31216-numpy-255-pyproj-380-dromic-rs-060-avx512" title="Permanent link">&para;</a></h3>
+<h4 id="inverse-direct-distance-nspair-ratios-vs-baseline-pyprojgeod-c-at-same-n">Inverse, Direct &amp; Distance (<code>ns/pair</code>, ratios vs Baseline <code>pyproj.Geod</code> C at same <code>N</code>)<a class="headerlink" href="#inverse-direct-distance-nspair-ratios-vs-baseline-pyprojgeod-c-at-same-n" title="Permanent link">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">Batch <code>N</code></th>
+<th style="text-align: left;">Op</th>
+<th style="text-align: right;">Baseline: <code>pyproj.Geod</code> (C, 1T)</th>
+<th style="text-align: right;"><code>dromic</code> Geod Rust (1T / 4c AVX-512)</th>
+<th style="text-align: right;"><code>dromic</code> NumPy (1T)</th>
+<th style="text-align: right;"><code>dromic</code> Numba (4c)</th>
+<th style="text-align: right;"><code>dromic</code> Rhumb Rust (1T / 4c AVX-512)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;"><code>1</code></td>
+<td style="text-align: left;">Inverse</td>
+<td style="text-align: right;"><code>1,229.5 ns</code></td>
+<td style="text-align: right;"><strong><code>1,103.4 ns</code> (<code>1.11x</code>)</strong> <em>(direct <code>963.0 ns</code>)</em></td>
+<td style="text-align: right;"><code>2,672.1 ns</code> (<code>0.46x</code>)</td>
+<td style="text-align: right;"><code>547.8 ns</code> (<code>2.24x</code>)</td>
+<td style="text-align: right;"><strong><code>331.5 ns</code> (<code>3.71x</code>)</strong> <em>(direct <code>233.6 ns</code>)</em></td>
+</tr>
+<tr>
+<td style="text-align: right;"><code>10</code></td>
+<td style="text-align: left;">Inverse</td>
+<td style="text-align: right;"><code>1,193.4 ns</code></td>
+<td style="text-align: right;"><strong><code>266.0 ns</code> (<code>4.49x</code>)</strong></td>
+<td style="text-align: right;"><code>3,273.3 ns</code> (<code>0.36x</code>)</td>
+<td style="text-align: right;"><code>407.7 ns</code> (<code>2.93x</code>)</td>
+<td style="text-align: right;"><strong><code>93.5 ns</code> (<code>12.76x</code>)</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;"><code>100</code></td>
+<td style="text-align: left;">Inverse</td>
+<td style="text-align: right;"><code>819.9 ns</code></td>
+<td style="text-align: right;"><strong><code>125.7 ns</code> (<code>6.52x</code>)</strong></td>
+<td style="text-align: right;"><code>1,528.8 ns</code> (<code>0.54x</code>)</td>
+<td style="text-align: right;"><code>148.9 ns</code> (<code>5.51x</code>)</td>
+<td style="text-align: right;"><strong><code>27.0 ns</code> (<code>30.37x</code>)</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;"><code>1,000</code></td>
+<td style="text-align: left;">Inverse</td>
+<td style="text-align: right;"><code>919.3 ns</code></td>
+<td style="text-align: right;"><code>86.4</code> / <strong><code>42.1 ns</code> (<code>21.84x</code>)</strong></td>
+<td style="text-align: right;"><code>265.1 ns</code> (<code>3.47x</code>)</td>
+<td style="text-align: right;"><code>57.3 ns</code> (<code>16.04x</code>)</td>
+<td style="text-align: right;"><code>20.4</code> / <strong><code>14.5 ns</code> (<code>63.40x</code>)</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;"><code>100,000</code></td>
+<td style="text-align: left;">Inverse</td>
+<td style="text-align: right;"><code>941.6 ns</code></td>
+<td style="text-align: right;"><code>84.0</code> / <strong><code>34.5 ns</code> (<code>27.29x</code>, <code>29.0 M/s</code>)</strong></td>
+<td style="text-align: right;"><code>123.6 ns</code> (<code>7.62x</code>)</td>
+<td style="text-align: right;"><code>49.9 ns</code> (<code>18.87x</code>)</td>
+<td style="text-align: right;"><code>18.1</code> / <strong><code>6.7 ns</code> (<code>140.5x</code>, <code>149.7 M/s</code>)</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;"><code>10,000,000</code></td>
+<td style="text-align: left;">Inverse</td>
+<td style="text-align: right;"><code>942.6 ns</code></td>
+<td style="text-align: right;"><code>87.5</code> (<code>10.77x</code>) / <strong><code>32.9 ns</code> (<code>28.65x</code>, <code>30.4 M/s</code>)</strong></td>
+<td style="text-align: right;"><code>125.6 ns</code> (<code>7.50x</code>)</td>
+<td style="text-align: right;"><code>47.5 ns</code> (<code>19.84x</code>)</td>
+<td style="text-align: right;"><code>20.0</code> (<code>47.1x</code>) / <strong><code>7.0 ns</code> (<code>134.7x</code>, <code>143.5 M/s</code>)</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;"><code>10,000,000</code></td>
+<td style="text-align: left;">Direct</td>
+<td style="text-align: right;"><code>353.3 ns</code></td>
+<td style="text-align: right;"><code>30.2</code> (<code>11.70x</code>) / <strong><code>10.7 ns</code> (<code>33.02x</code>, <code>93.8 M/s</code>)</strong></td>
+<td style="text-align: right;"><code>157.9 ns</code> (<code>2.24x</code>)</td>
+<td style="text-align: right;"><code>55.3 ns</code> (<code>6.39x</code>)</td>
+<td style="text-align: right;"><code>22.4</code> (<code>15.8x</code>) / <strong><code>8.4 ns</code> (<code>42.06x</code>, <code>119.3 M/s</code>)</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;"><code>1,000,000</code></td>
+<td style="text-align: left;">Distance</td>
+<td style="text-align: right;"><code>936.6 ns</code> <em>(Hav <code>51.7 ns</code>)</em></td>
+<td style="text-align: right;"><code>77.8</code> / <strong><code>29.5 ns</code> (<code>31.75x</code>, <code>33.9 M/s</code>, <code>1.75x</code> Hav)</strong></td>
+<td style="text-align: right;"><code>100.9 ns</code> (<code>9.28x</code>)</td>
+<td style="text-align: right;"><code>36.4 ns</code> (<code>25.73x</code>)</td>
+<td style="text-align: right;"><strong><code>15.0</code> (<code>3.45x</code> Hav)</strong> / <strong><code>5.4 ns</code> (<code>173.4x</code>, <code>185.9 M/s</code>, <code>9.6x</code> Hav)</strong></td>
+</tr>
+</tbody>
+</table>
+<p><em>(Additional Linux <code>x86_64</code> 4-vCPU AVX-512 Rust highlights: <code>geodesic_pdist(1k, cond)</code> <strong><code>14.79 ns/cell</code> (<code>67.6 M/s</code>, <code>11.6x</code> vs 8T C)</strong>, <code>geodesic_cdist</code> <strong><code>27.45 ns/cell</code> (<code>36.4 M/s</code>, <code>12.1x</code>)</strong>, <code>rhumb_pdist(1k, cond)</code> <strong><code>2.14 ns/cell</code> (<code>466 M/s</code>)</strong>, <code>GRS80</code>/<code>MARS</code>/<code>FAI_SPHERE</code> rhumb <strong><code>6.63</code>/<code>6.59</code>/<code>4.90 ns</code></strong>, <code>MARS</code>/<code>FAI_SPHERE</code> geod <strong><code>36.01</code>/<code>7.34 ns</code></strong>, <code>geodesic_intersect(10k)</code> <strong><code>0.91 µs</code> (<code>5.9x</code>)</strong>, <code>geodesic_segment_intersect(10k)</code> <strong><code>1.35 µs</code> (<code>5.6x</code>)</strong>, <code>geodesic_cross_track(10k)</code> <strong><code>2.95 µs</code> (<code>7.9x</code>)</strong>, <code>geodesic</code>/<code>rhumb_nearest_on_path(1k x 1k)</code> <strong><code>18.27</code>/<code>28.83 ms</code> (<code>7.1x</code>/<code>7.2x</code>)</strong>, <code>Table(100k)</code> rhumb <strong><code>92</code>/<code>174 µs</code></strong> &amp; geod <strong><code>89</code>/<code>194 µs</code></strong>, <code>dromic.rust.rhumb_distance_scalar</code> <strong><code>166.8 ns</code> (<code>6.0 M/s</code>)</strong>, <code>dromic.rust.geodesic_direct_scalar</code> <strong><code>342.3 ns</code></strong>, default <code>geodesic_inverse(8T C)</code> <strong><code>338.7 ns</code> (<code>2.77x</code>)</strong>, <code>geodesic_direct(8T C)</code> <strong><code>135.6 ns</code> (<code>2.61x</code>)</strong>.)</em></p>
+<hr />
+<h3 id="linux-aarch64-ci-ubuntu-2404-arm-4-vcpus-python-31216-numpy-255-pyproj-380-dromic-rs-060-neon">Linux <code>aarch64</code> CI (<code>ubuntu-24.04-arm</code>, 4 vCPUs, Python 3.12.16, NumPy 2.5.5, pyproj 3.8.0, <code>dromic-rs 0.6.0 neon</code>)<a class="headerlink" href="#linux-aarch64-ci-ubuntu-2404-arm-4-vcpus-python-31216-numpy-255-pyproj-380-dromic-rs-060-neon" title="Permanent link">&para;</a></h3>
+<h4 id="inverse-direct-distance-nspair-ratios-vs-baseline-pyprojgeod-c-at-same-n_1">Inverse, Direct &amp; Distance (<code>ns/pair</code>, ratios vs Baseline <code>pyproj.Geod</code> C at same <code>N</code>)<a class="headerlink" href="#inverse-direct-distance-nspair-ratios-vs-baseline-pyprojgeod-c-at-same-n_1" title="Permanent link">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">Batch <code>N</code></th>
+<th style="text-align: left;">Op</th>
+<th style="text-align: right;">Baseline: <code>pyproj.Geod</code> (C, 1T)</th>
+<th style="text-align: right;"><code>dromic</code> Geod Rust (1T / 4c NEON)</th>
+<th style="text-align: right;"><code>dromic</code> NumPy (1T)</th>
+<th style="text-align: right;"><code>dromic</code> Numba (4c)</th>
+<th style="text-align: right;"><code>dromic</code> Rhumb Rust (1T / 4c NEON)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;"><code>1</code></td>
+<td style="text-align: left;">Inverse</td>
+<td style="text-align: right;"><code>1,319.0 ns</code></td>
+<td style="text-align: right;"><strong><code>1,220.2 ns</code> (<code>1.08x</code>)</strong> <em>(direct <code>1,036.2 ns</code>)</em></td>
+<td style="text-align: right;"><code>2,512.0 ns</code> (<code>0.53x</code>)</td>
+<td style="text-align: right;"><code>544.4 ns</code> (<code>2.42x</code>)</td>
+<td style="text-align: right;"><strong><code>408.9 ns</code> (<code>3.23x</code>)</strong> <em>(direct <code>269.1 ns</code>)</em></td>
+</tr>
+<tr>
+<td style="text-align: right;"><code>10</code></td>
+<td style="text-align: left;">Inverse</td>
+<td style="text-align: right;"><code>1,285.1 ns</code></td>
+<td style="text-align: right;"><strong><code>479.0 ns</code> (<code>2.68x</code>)</strong></td>
+<td style="text-align: right;"><code>3,372.4 ns</code> (<code>0.38x</code>)</td>
+<td style="text-align: right;"><code>407.1 ns</code> (<code>3.16x</code>)</td>
+<td style="text-align: right;"><strong><code>134.2 ns</code> (<code>9.58x</code>)</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;"><code>100</code></td>
+<td style="text-align: left;">Inverse</td>
+<td style="text-align: right;"><code>932.1 ns</code></td>
+<td style="text-align: right;"><strong><code>321.4 ns</code> (<code>2.90x</code>)</strong></td>
+<td style="text-align: right;"><code>1,656.6 ns</code> (<code>0.56x</code>)</td>
+<td style="text-align: right;"><code>164.0 ns</code> (<code>5.68x</code>)</td>
+<td style="text-align: right;"><strong><code>79.3 ns</code> (<code>11.75x</code>)</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;"><code>1,000</code></td>
+<td style="text-align: left;">Inverse</td>
+<td style="text-align: right;"><code>907.9 ns</code></td>
+<td style="text-align: right;"><code>289.1</code> / <strong><code>82.0 ns</code> (<code>11.07x</code>)</strong></td>
+<td style="text-align: right;"><code>342.1 ns</code> (<code>2.65x</code>)</td>
+<td style="text-align: right;"><code>49.7 ns</code> (<code>18.27x</code>)</td>
+<td style="text-align: right;"><code>74.1</code> / <strong><code>25.8 ns</code> (<code>35.19x</code>)</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;"><code>100,000</code></td>
+<td style="text-align: left;">Inverse</td>
+<td style="text-align: right;"><code>913.9 ns</code></td>
+<td style="text-align: right;"><code>285.6</code> / <strong><code>72.1 ns</code> (<code>12.68x</code>, <code>13.9 M/s</code>)</strong></td>
+<td style="text-align: right;"><code>192.4 ns</code> (<code>4.75x</code>)</td>
+<td style="text-align: right;"><code>39.7 ns</code> (<code>23.02x</code>)</td>
+<td style="text-align: right;"><code>73.3</code> / <strong><code>18.7 ns</code> (<code>48.87x</code>, <code>53.5 M/s</code>)</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;"><code>10,000,000</code></td>
+<td style="text-align: left;">Inverse</td>
+<td style="text-align: right;"><code>903.7 ns</code></td>
+<td style="text-align: right;"><code>288.6</code> (<code>3.13x</code>) / <strong><code>73.0 ns</code> (<code>12.38x</code>, <code>13.7 M/s</code>)</strong></td>
+<td style="text-align: right;"><code>189.3 ns</code> (<code>4.77x</code>)</td>
+<td style="text-align: right;"><code>37.8 ns</code> (<code>23.91x</code>)</td>
+<td style="text-align: right;"><code>74.5</code> (<code>12.1x</code>) / <strong><code>18.9 ns</code> (<code>47.81x</code>, <code>53.0 M/s</code>)</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;"><code>10,000,000</code></td>
+<td style="text-align: left;">Direct</td>
+<td style="text-align: right;"><code>351.6 ns</code></td>
+<td style="text-align: right;"><code>109.7</code> (<code>3.21x</code>) / <strong><code>27.8 ns</code> (<code>12.65x</code>, <code>36.0 M/s</code>)</strong></td>
+<td style="text-align: right;"><code>209.2 ns</code> (<code>1.68x</code>)</td>
+<td style="text-align: right;"><code>46.1 ns</code> (<code>7.63x</code>)</td>
+<td style="text-align: right;"><code>75.5</code> (<code>4.66x</code>) / <strong><code>19.1 ns</code> (<code>18.41x</code>, <code>52.3 M/s</code>)</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;"><code>1,000,000</code></td>
+<td style="text-align: left;">Distance</td>
+<td style="text-align: right;"><code>904.7 ns</code> <em>(Hav <code>62.6 ns</code>)</em></td>
+<td style="text-align: right;"><code>259.3</code> / <strong><code>68.1 ns</code> (<code>13.28x</code>, <code>14.7 M/s</code>)</strong></td>
+<td style="text-align: right;"><code>162.9 ns</code> (<code>5.55x</code>)</td>
+<td style="text-align: right;"><code>31.4 ns</code> (<code>28.81x</code>)</td>
+<td style="text-align: right;"><strong><code>57.6</code> (<code>1.09x</code> Hav)</strong> / <strong><code>15.2 ns</code> (<code>59.52x</code>, <code>65.9 M/s</code>, <code>4.1x</code> Hav)</strong></td>
+</tr>
+</tbody>
+</table>
+<p><em>(Additional Linux <code>aarch64</code> 4-vCPU NEON Rust highlights: <code>geodesic_pdist(1k, cond)</code> <strong><code>32.43 ns/cell</code> (<code>30.8 M/s</code>, <code>4.3x</code> vs 8T C)</strong>, <code>geodesic_cdist</code> <strong><code>64.06 ns/cell</code> (<code>15.6 M/s</code>, <code>3.8x</code>)</strong>, <code>rhumb_pdist(1k, cond)</code> <strong><code>5.50 ns/cell</code> (<code>182 M/s</code>)</strong>, <code>GRS80</code>/<code>MARS</code>/<code>FAI_SPHERE</code> rhumb <strong><code>18.99</code>/<code>18.95</code>/<code>14.44 ns</code></strong>, <code>MARS</code>/<code>FAI_SPHERE</code> geod <strong><code>77.00</code>/<code>17.63 ns</code></strong>, <code>geodesic_intersect(10k)</code> <strong><code>0.65 µs</code> (<code>8.3x</code>)</strong>, <code>geodesic_segment_intersect(10k)</code> <strong><code>0.99 µs</code> (<code>7.8x</code>)</strong>, <code>geodesic_cross_track(10k)</code> <strong><code>2.27 µs</code> (<code>11.2x</code>)</strong>, <code>geodesic</code>/<code>rhumb_nearest_on_path(1k x 1k)</code> <strong><code>15.46</code>/<code>23.54 ms</code> (<code>9.7x</code>/<code>10.4x</code>)</strong>, <code>Table(100k)</code> rhumb <strong><code>141</code>/<code>261 µs</code></strong> &amp; geod <strong><code>101</code>/<code>206 µs</code></strong>, <code>dromic.rust.rhumb_distance_scalar</code> <strong><code>220.8 ns</code> (<code>4.5 M/s</code>)</strong>, <code>dromic.rust.geodesic_direct_scalar</code> <strong><code>374.0 ns</code></strong>, default <code>geodesic_inverse(8T C)</code> <strong><code>247.3 ns</code> (<code>3.66x</code>)</strong>, <code>geodesic_direct(8T C)</code> <strong><code>97.8 ns</code> (<code>3.61x</code>)</strong>.)</em></p>
+<hr />
+<h2 id="4-spherical-haversine-vs-dromic-exact-wgs84-error-throughput">4. Spherical Haversine vs. <code>dromic</code> (Exact WGS84 Error &amp; Throughput)<a class="headerlink" href="#4-spherical-haversine-vs-dromic-exact-wgs84-error-throughput" title="Permanent link">&para;</a></h2>
+<p>Evaluated across <code>1,000,000</code> global random pairs (<code>|lat| &lt;= 75°</code>) and <code>1,000,000</code> short-to-medium tactical legs (<code>100 m – 100 km</code>) using IUGG mean radius <span class="arithmatex">\(R_1 = 6{,}371{,}008.77\text{ m}\)</span>:</p>
+<h3 id="wgs84-distance-error">WGS84 Distance Error<a class="headerlink" href="#wgs84-distance-error" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Dataset</th>
+<th style="text-align: left;">Quantity</th>
+<th style="text-align: left;">Method</th>
+<th style="text-align: right;">Median Abs Error</th>
+<th style="text-align: right;">p99 Abs Error</th>
+<th style="text-align: right;">Max Abs Error</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Global (<code>\|lat\| &lt;= 75°</code>)</strong></td>
+<td style="text-align: left;">Geodesic</td>
+<td style="text-align: left;">Spherical Haversine (<span class="arithmatex">\(R_1\)</span>)</td>
+<td style="text-align: right;"><code>12,053.1 m</code></td>
+<td style="text-align: right;"><code>34,977.7 m</code></td>
+<td style="text-align: right;"><strong><code>37,869.2 m</code></strong> (<code>0.56%</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Global (<code>\|lat\| &lt;= 75°</code>)</strong></td>
+<td style="text-align: left;">Rhumb</td>
+<td style="text-align: left;">Spherical Mercator rhumb (<span class="arithmatex">\(R_1\)</span>)</td>
+<td style="text-align: right;"><code>13,347.0 m</code></td>
+<td style="text-align: right;"><code>35,967.8 m</code></td>
+<td style="text-align: right;"><strong><code>39,830.0 m</code></strong> (<code>0.56%</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Global (<code>\|lat\| &lt;= 75°</code>)</strong></td>
+<td style="text-align: left;">Rhumb</td>
+<td style="text-align: left;">Haversine misused as rhumb</td>
+<td style="text-align: right;"><code>175,816.3 m</code></td>
+<td style="text-align: right;"><code>3,595,774.2 m</code></td>
+<td style="text-align: right;"><strong><code>4,249,880.4 m</code></strong> (<code>35.7%</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Short-range (<code>0.1–100 km</code>)</strong></td>
+<td style="text-align: left;">Geodesic / Rhumb</td>
+<td style="text-align: left;">Spherical Haversine (<span class="arithmatex">\(R_1\)</span>)</td>
+<td style="text-align: right;"><code>5.65 m</code></td>
+<td style="text-align: right;"><code>322.9 m</code></td>
+<td style="text-align: right;"><strong><code>555.1 m</code></strong> (<code>0.56%</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Global (<code>\|lat\| &lt;= 75°</code>)</strong></td>
+<td style="text-align: left;">Geodesic</td>
+<td style="text-align: left;"><strong><code>dromic.geodesic_distance</code></strong></td>
+<td style="text-align: right;"><strong><code>1.86 nanometers</code></strong></td>
+<td style="text-align: right;"><strong><code>11.18 nanometers</code></strong></td>
+<td style="text-align: right;"><strong><code>14.90 nanometers</code></strong></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Global (<code>1.2M</code> stratified)</strong></td>
+<td style="text-align: left;">Rhumb</td>
+<td style="text-align: left;"><strong><code>dromic.rhumb_distance</code> (NP / NB / Rust)</strong></td>
+<td style="text-align: right;"><strong><code>0.0003 nanometers</code></strong></td>
+<td style="text-align: right;"><strong><code>7.45 nanometers</code></strong></td>
+<td style="text-align: right;"><strong><code>&lt;= 25.0 nanometers</code></strong></td>
+</tr>
+</tbody>
+</table>
+<p><em>(Error reduction: <strong><code>&gt; 10^12x</code></strong> less WGS84 error than spherical Haversine globally and <strong><code>&gt; 10^10x</code></strong> on <code>0.1–100 km</code> legs.)</em></p>
+<h3 id="throughput-comparison-nspair-lower-is-faster">Throughput Comparison (<code>ns/pair</code>, lower is faster)<a class="headerlink" href="#throughput-comparison-nspair-lower-is-faster" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Platform</th>
+<th style="text-align: right;">Textbook NumPy Haversine (1T)</th>
+<th style="text-align: right;"><code>dromic</code> NumPy (1T / 8T)</th>
+<th style="text-align: right;"><code>dromic</code> Rhumb Rust (1T / MT)</th>
+<th style="text-align: right;"><code>dromic</code> Geodesic Rust (1T / MT)</th>
+<th style="text-align: right;"><code>dromic</code> Geodesic (8T C)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Windows AMD64 (32c, <code>avx2+fma</code>)</strong></td>
+<td style="text-align: right;"><code>47.3 ns</code> (<code>21.1 M/s</code>)</td>
+<td style="text-align: right;"><code>65.8</code> / <strong><code>44.9 ns</code></strong> (<code>1.05x</code> at <code>10M</code>)</td>
+<td style="text-align: right;"><strong><code>14.3 ns</code></strong> / <strong><code>1.05 ns</code></strong> (<code>952 M/s</code>, <strong><code>45x</code></strong> <code>out=</code>)</td>
+<td style="text-align: right;"><code>72.6 ns</code> / <strong><code>6.6 ns</code></strong> (<code>151 M/s</code>, <strong><code>7.1x</code> vs Hav</strong>)</td>
+<td style="text-align: right;"><code>82.8 ns</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Linux <code>x86_64</code> CI (4c, <code>avx512</code>)</strong></td>
+<td style="text-align: right;"><code>51.7 ns</code> (<code>19.3 M/s</code>)</td>
+<td style="text-align: right;"><code>100.9 ns</code></td>
+<td style="text-align: right;"><strong><code>15.0 ns</code></strong> / <strong><code>5.4 ns</code></strong> (<code>185.9 M/s</code>, <strong><code>9.6x</code></strong>)</td>
+<td style="text-align: right;"><code>77.8 ns</code> / <strong><code>29.5 ns</code></strong> (<code>33.9 M/s</code>, <strong><code>1.75x</code> vs Hav</strong>)</td>
+<td style="text-align: right;"><code>324.2 ns</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Linux <code>aarch64</code> CI (4c, <code>neon</code>)</strong></td>
+<td style="text-align: right;"><code>62.6 ns</code> (<code>16.0 M/s</code>)</td>
+<td style="text-align: right;"><code>162.9 ns</code></td>
+<td style="text-align: right;"><strong><code>57.6 ns</code></strong> / <strong><code>15.2 ns</code></strong> (<code>65.9 M/s</code>, <strong><code>4.1x</code></strong>)</td>
+<td style="text-align: right;"><code>259.3 ns</code> / <strong><code>68.1 ns</code></strong> (<code>14.7 M/s</code>, <code>13.3x</code> vs C)</td>
+<td style="text-align: right;"><code>234.6 ns</code></td>
+</tr>
+</tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.instant", "navigation.tracking", "navigation.tabs", "navigation.sections", "navigation.top", "search.suggest", "search.highlight", "content.code.copy"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../javascripts/mathjax.js"></script>
+      
+        <script src="https://unpkg.com/mathjax@3/es5/tex-mml-chtml.js"></script>
+      
+    
+  </body>
+</html>

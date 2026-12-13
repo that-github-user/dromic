@@ -1,0 +1,1335 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Fast, accurate, vectorized ellipsoidal rhumb line (loxodrome) and geodesic (orthodrome) calculations for Python and Rust.">
+      
+      
+      
+        <link rel="canonical" href="https://that-github-user.github.io/dromic/">
+      
+      
+      
+        <link rel="next" href="conventions/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>dromic</title>
+      
+    
+    
+      <link rel="stylesheet" href="assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL(".",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="teal">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#why-dromic" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="." title="dromic" class="md-header__button md-logo" aria-label="dromic" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            dromic
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Home
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="teal"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="teal"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/that-github-user/dromic" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    that-github-user/dromic
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+    
+  
+  
+    <li class="md-tabs__item md-tabs__item--active">
+      <a href="." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="conventions/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  API & Conventions
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="derivation/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Mathematical Derivation
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="accuracy/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Accuracy & Benchmarks
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="changelog/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Changelog
+
+      </a>
+    </li>
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="." title="dromic" class="md-nav__button md-logo" aria-label="dromic" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    dromic
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/that-github-user/dromic" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    that-github-user/dromic
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="." class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#why-dromic" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why dromic?
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#engine-tiers-what-runs-where" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Engine Tiers &amp; What Runs Where
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Engine Tiers &amp; What Runs Where">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#native-kernels-vs-pyproj-c-delegation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Native Kernels vs. pyproj C Delegation
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#quickstart" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Quickstart
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Quickstart">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scalar-vectorized-rhumb-geodesic" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scalar &amp; Vectorized Rhumb + Geodesic
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#polylines-interpolation-polygons-cross-track-intersections" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Polylines, Interpolation, Polygons, Cross-Track &amp; Intersections
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#matrices-indexed-graphs-spatial-queries-custom-ellipsoids" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Matrices, Indexed Graphs, Spatial Queries &amp; Custom Ellipsoids
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#performance-vs-external-baselines" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Performance vs. External Baselines
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#accuracy-supply-chain-assurance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Accuracy &amp; Supply-Chain Assurance
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#documentation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Documentation
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#licensing-attribution" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Licensing &amp; Attribution
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="conventions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API & Conventions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="derivation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Mathematical Derivation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="accuracy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Accuracy & Benchmarks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="changelog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#why-dromic" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why dromic?
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#engine-tiers-what-runs-where" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Engine Tiers &amp; What Runs Where
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Engine Tiers &amp; What Runs Where">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#native-kernels-vs-pyproj-c-delegation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Native Kernels vs. pyproj C Delegation
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#quickstart" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Quickstart
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Quickstart">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scalar-vectorized-rhumb-geodesic" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scalar &amp; Vectorized Rhumb + Geodesic
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#polylines-interpolation-polygons-cross-track-intersections" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Polylines, Interpolation, Polygons, Cross-Track &amp; Intersections
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#matrices-indexed-graphs-spatial-queries-custom-ellipsoids" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Matrices, Indexed Graphs, Spatial Queries &amp; Custom Ellipsoids
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#performance-vs-external-baselines" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Performance vs. External Baselines
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#accuracy-supply-chain-assurance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Accuracy &amp; Supply-Chain Assurance
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#documentation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Documentation
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#licensing-attribution" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Licensing &amp; Attribution
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 align="center">dromic</h1>
+
+<p align="center">
+  <strong>Nanometer-accurate, vectorized WGS84 &amp; custom-ellipsoid rhumb line (loxodrome) and geodesic (orthodrome) calculations for Python</strong>
+</p>
+
+<p align="center">
+  <a href="https://github.com/that-github-user/dromic/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/that-github-user/dromic/ci.yml?branch=main&style=for-the-badge&label=CI" alt="CI"></a>
+  <a href="https://github.com/that-github-user/dromic/actions/workflows/rust-ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/that-github-user/dromic/rust-ci.yml?branch=main&style=for-the-badge&label=Rust%20CI" alt="Rust CI"></a>
+  <a href="https://pypi.org/project/dromic/"><img src="https://img.shields.io/pypi/v/dromic?style=for-the-badge&label=PyPI" alt="PyPI"></a>
+  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/python-3.11%2B-3776ab?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.11+"></a>
+  <a href="https://github.com/that-github-user/dromic/blob/main/LICENSE"><img src="https://img.shields.io/github/license/that-github-user/dromic?style=for-the-badge&label=License" alt="License"></a>
+  <a href="https://github.com/that-github-user/dromic/releases"><img src="https://img.shields.io/github/v/release/that-github-user/dromic?style=for-the-badge&include_prereleases&label=version" alt="Version"></a>
+</p>
+
+<p><code>dromic</code> solves exact ellipsoidal <strong>rhumb line</strong> (loxodrome) and <strong>geodesic</strong> (orthodrome) inverse, direct, distance, azimuth, interpolation, polyline, polygon, pairwise matrix (<code>cdist</code>/<code>pdist</code>), indexed graph, line/segment intersection, and signed cross-track problems in Python — from <code>92 ns</code> single-point (<code>N = 1</code>) inner loops up to <strong><code>152–306 M/s</code> native Rust SIMD Karney geodesics (<code>77x</code> faster than raw C)</strong> and <strong><code>952 M/s</code> rhumb lines</strong>, plus GPU/autodiff execution via the Python Array API.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="kn">import</span><span class="w"> </span><span class="nn">dromic</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="n">azi</span><span class="p">,</span> <span class="n">s12</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">rhumb_inverse</span><span class="p">(</span><span class="mf">36.85</span><span class="p">,</span> <span class="o">-</span><span class="mf">76.29</span><span class="p">,</span> <span class="mf">50.80</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.09</span><span class="p">)</span>              <span class="c1"># exact WGS84 rhumb (deg, m)</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="n">azi1</span><span class="p">,</span> <span class="n">azi2</span><span class="p">,</span> <span class="n">g_s12</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">geodesic_inverse</span><span class="p">(</span><span class="mf">36.85</span><span class="p">,</span> <span class="o">-</span><span class="mf">76.29</span><span class="p">,</span> <span class="mf">50.80</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.09</span><span class="p">)</span>  <span class="c1"># exact WGS84 geodesic (deg, deg, m)</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="n">dists</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">rhumb_distance</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">linspace</span><span class="p">(</span><span class="o">-</span><span class="mf">60.0</span><span class="p">,</span> <span class="mf">60.0</span><span class="p">,</span> <span class="mi">100_000</span><span class="p">),</span> <span class="o">-</span><span class="mf">75.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">)</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="n">dromic</span><span class="o">.</span><span class="n">get_backend</span><span class="p">()</span>  <span class="c1"># "numpy" by default; opt into "rust", "numba", or "auto" via dromic.set_backend(...)</span>
+</code></pre></div>
+<p>Spherical approximations like Haversine err by <strong><code>12.1 km</code> median / <code>37.9 km</code> max</strong> globally (and up to <strong><code>555 m</code></strong> even on <code>0.1–100 km</code> legs). <code>dromic</code> cuts that error by <strong><code>&gt; 10^12x</code></strong> (down to <code>&lt;= 15 nanometers</code> geodesics and <code>&lt;= 25 nanometers</code> rhumb on WGS84) while running <strong>faster than vectorized NumPy Haversine</strong> — <strong><code>7.1x</code> faster</strong> even with exact Karney (2013) WGS84 geodesics (<code>151 M/s</code>) and up to <strong><code>45x</code> faster</strong> with rhumb lines (<code>952 M/s</code>).</p>
+<h2 id="why-dromic">Why <code>dromic</code>?<a class="headerlink" href="#why-dromic" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Feature</th>
+<th style="text-align: center;"><code>dromic</code></th>
+<th style="text-align: center;"><code>pyproj.Geod</code> (C)</th>
+<th style="text-align: center;"><code>PyGeodesy</code></th>
+<th style="text-align: center;"><code>geopy</code> / <code>geographiclib</code></th>
+<th style="text-align: center;">Haversine (NumPy)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Max global WGS84 error</strong></td>
+<td style="text-align: center;"><strong><code>&lt;= 25 nanometers</code></strong></td>
+<td style="text-align: center;"><strong><code>&lt;= 15 nanometers</code></strong></td>
+<td style="text-align: center;"><code>&lt;= 0.16 mm</code> (near pole)</td>
+<td style="text-align: center;"><code>&lt;= 15 nanometers</code></td>
+<td style="text-align: center;"><strong><code>37,869 m</code> (37.9 km)</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Latitude-first <code>(lat, lon)</code> API</strong></td>
+<td style="text-align: center;">Yes</td>
+<td style="text-align: center;">No (<code>lon, lat</code>)</td>
+<td style="text-align: center;">Yes</td>
+<td style="text-align: center;">Yes</td>
+<td style="text-align: center;">Custom</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Ellipsoidal geodesics (<code>WGS84</code> + <code>Ellipsoid</code>)</strong></td>
+<td style="text-align: center;">Yes (Rust SIMD <strong><code>77x</code></strong> vs C + <code>pyproj</code> C)</td>
+<td style="text-align: center;">Yes (<code>1T</code> C)</td>
+<td style="text-align: center;">Yes (scalar Py)</td>
+<td style="text-align: center;">Yes (scalar Py)</td>
+<td style="text-align: center;">No (sphere)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Ellipsoidal rhumb lines (loxodromes)</strong></td>
+<td style="text-align: center;">Yes (NumPy / Rust / Numba / Array API)</td>
+<td style="text-align: center;">No</td>
+<td style="text-align: center;">Yes (scalar Py)</td>
+<td style="text-align: center;">No</td>
+<td style="text-align: center;">No</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Matrices (<code>*_cdist</code>/<code>*_pdist</code>) &amp; <code>RhumbPointTable</code></strong></td>
+<td style="text-align: center;">Yes (<code>within_radius</code> / <code>nearest_k</code>)</td>
+<td style="text-align: center;">No</td>
+<td style="text-align: center;">No</td>
+<td style="text-align: center;">No</td>
+<td style="text-align: center;">Custom</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Cross-track (<code>clamp=True</code>), nearest-on-path &amp; intersections</strong></td>
+<td style="text-align: center;">Yes (geodesic &amp; rhumb, vectorized)</td>
+<td style="text-align: center;">No</td>
+<td style="text-align: center;">Partial (scalar)</td>
+<td style="text-align: center;">No</td>
+<td style="text-align: center;">No</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Throughput (<code>10^7</code> pairs)</strong></td>
+<td style="text-align: center;"><strong><code>22–952 M/s</code></strong> (<code>186 M/s</code> 4-vCPU Linux)</td>
+<td style="text-align: center;"><code>1.0–5.3 M/s</code> (<code>1T</code>)</td>
+<td style="text-align: center;"><code>~0.001 M/s</code></td>
+<td style="text-align: center;"><code>~0.04 M/s</code></td>
+<td style="text-align: center;"><code>16–21 M/s</code> (<code>1T</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>GPU/Autodiff Array API &amp; <code>@njit</code> device kernels</strong></td>
+<td style="text-align: center;">Yes (<code>0</code> extra deps for Array API)</td>
+<td style="text-align: center;">No</td>
+<td style="text-align: center;">No</td>
+<td style="text-align: center;">No</td>
+<td style="text-align: center;">Custom</td>
+</tr>
+</tbody>
+</table>
+<h2 id="engine-tiers-what-runs-where">Engine Tiers &amp; What Runs Where<a class="headerlink" href="#engine-tiers-what-runs-where" title="Permanent link">&para;</a></h2>
+<p>Core <code>dromic</code> is a <strong>100% pure-Python <code>py3-none-any</code> wheel</strong> (<code>~210 KB</code>, zero compiled extensions of its own, two runtime dependencies <code>numpy</code> and lazily-loaded <code>pyproj</code>, 3-package CycloneDX 1.5 SBOM). Opt into compiled acceleration only when you want it:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Install</th>
+<th style="text-align: left;">Package Type</th>
+<th style="text-align: right;">Cold Start</th>
+<th style="text-align: right;">Peak Rhumb Throughput (AMD64 / 4c Linux <code>x86_64</code>)</th>
+<th style="text-align: left;">Best For</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong><code>pip install dromic</code></strong></td>
+<td style="text-align: left;">Pure Python <code>py3-none-any</code></td>
+<td style="text-align: right;"><code>~50 ms</code></td>
+<td style="text-align: right;"><code>22.3 M/s</code> (<code>8T</code> NumPy) / <code>9.9 M/s</code> (<code>1T</code>)</td>
+<td style="text-align: left;">Air-gapped / strict IA/RMF, minimal deps, GPU/autodiff (JAX/PyTorch/CuPy)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>pip install "dromic[rust]"</code></strong></td>
+<td style="text-align: left;">Companion <code>dromic-rs</code> wheel (<code>AVX-512</code> / <code>AVX2+FMA</code> / <code>NEON</code>)</td>
+<td style="text-align: right;"><strong><code>1.7 ms</code></strong></td>
+<td style="text-align: right;"><strong><code>952 M/s</code></strong> (<code>70 M/s</code> 1T) / <strong><code>186 M/s</code></strong> (<code>67 M/s</code> 1T)</td>
+<td style="text-align: left;">Maximum CPU speed across <code>N = 1..10^7</code>, zero JIT warm-up, free-threaded <code>3.14t</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>pip install "dromic[numba]"</code></strong></td>
+<td style="text-align: left;">Pure Python + <code>numba</code> (<code>fastmath=False</code>)</td>
+<td style="text-align: right;"><code>~350 ms</code> warm</td>
+<td style="text-align: right;"><code>176 M/s</code> / <code>27.5 M/s</code></td>
+<td style="text-align: left;">Inlining <code>dromic.numba</code> directly inside user <code>@numba.njit</code> loops (<code>0 ns</code> FFI)</td>
+</tr>
+</tbody>
+</table>
+<h3 id="native-kernels-vs-pyproj-c-delegation">Native Kernels vs. <code>pyproj</code> C Delegation<a class="headerlink" href="#native-kernels-vs-pyproj-c-delegation" title="Permanent link">&para;</a></h3>
+<p>In default pure-Python mode (<code>"numpy"</code> / <code>"pyproj"</code>), <code>dromic</code> executes rhumb, Array API, and ECEF spatial prefiltering natively while delegating geodesics to lazily-loaded <code>pyproj.Geod</code> (C GeographicLib) with GIL-free <code>threads=</code> parallelization. When optional <code>dromic[rust]</code> is active (<code>set_backend("rust")</code> / <code>DROMIC_BACKEND=rust</code>), <strong>every rhumb, Karney (2013) geodesic, polygon, and geometry solver runs natively in pure Rust SIMD + Rayon with zero <code>pyproj</code> import</strong>:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">API Family</th>
+<th style="text-align: left;">Default (<code>"numpy"</code> / <code>"pyproj"</code>)</th>
+<th style="text-align: left;">With <code>dromic[rust]</code> (<code>set_backend("rust")</code>)</th>
+<th style="text-align: left;">With <code>dromic[numba]</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Rhumb (<code>rhumb_*</code>, <code>Ellipsoid.rhumb_*</code>, <code>cdist</code>/<code>pdist</code>, <code>RhumbLine</code>, <code>RhumbPoint</code>)</strong></td>
+<td style="text-align: left;">Native NumPy / <code>math</code> (<code>threads=</code>) + Array API</td>
+<td style="text-align: left;"><strong>Native Rust SIMD + Rayon</strong> (<code>AVX-512</code>/<code>AVX2+FMA</code>/<code>NEON</code>)</td>
+<td style="text-align: left;">Native <code>@njit</code> (<code>prange</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Geodesics (<code>geodesic_*</code>, <code>Ellipsoid.geodesic_*</code>, <code>GeodesicLine</code>, <code>cdist</code>/<code>pdist</code>, <code>polygon_*</code>)</strong></td>
+<td style="text-align: left;">Lazily-loaded <code>pyproj.Geod</code> C + GIL-free <code>threads=</code></td>
+<td style="text-align: left;"><strong>Native Rust SIMD Karney (2013) + Rayon</strong> <em>(zero <code>pyproj</code> import, <code>6.3x</code> 1T / <code>77x</code> MT vs C)</em></td>
+<td style="text-align: left;">Uses <code>pyproj.Geod</code> C</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Fused Geometry (<code>geodesic_[segment_]intersect</code>, <code>*_cross_track</code>, <code>*_nearest_on_path</code>)</strong></td>
+<td style="text-align: left;">Vectorized NumPy + <code>pyproj</code> + Schur-Bow prefilter</td>
+<td style="text-align: left;"><strong>Native Rust Rayon solvers</strong> <em>(<code>18x</code>–<code>57x</code> vs 8T C/NumPy, zero <code>pyproj</code> import)</em></td>
+<td style="text-align: left;">NumPy + <code>pyproj</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>RhumbPointTable</code> (<code>*_edges</code>, <code>pdist</code>/<code>cdist</code>, <code>within_radius</code>, <code>nearest_k</code>)</strong></td>
+<td style="text-align: left;">Native NumPy + ECEF prefilter</td>
+<td style="text-align: left;"><strong>Native Rust SIMD ECEF scan + heap k-NN</strong> <em>(both <code>rhumb</code> &amp; <code>geodesic</code> metrics, zero <code>pyproj</code>)</em></td>
+<td style="text-align: left;">Native <code>@njit</code> ECEF prefilter</td>
+</tr>
+</tbody>
+</table>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>pip<span class="w"> </span>install<span class="w"> </span>dromic
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"dromic[rust]"</span><span class="w">    </span><span class="c1"># Optional multi-ISA SIMD + Rayon accelerator (dromic-rs)</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"dromic[numba]"</span><span class="w">   </span><span class="c1"># Optional Numba JIT &amp; @njit device kernels (fastmath=False)</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"dromic[verify]"</span><span class="w">  </span><span class="c1"># Optional oracle validation suite (pytest, hypothesis, pygeodesy)</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"dromic[bench]"</span><span class="w">   </span><span class="c1"># Optional benchmark suite (pytest, pytest-benchmark, pygeodesy)</span>
+</code></pre></div>
+<p>For air-gapped or internal mirror installs using SHA-256 hash-pinned runtime lockfiles:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="c1"># Python 3.12+ (pyproj 3.8+)</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>pip<span class="w"> </span>install<span class="w"> </span>--require-hashes<span class="w"> </span>-r<span class="w"> </span>requirements/lock-runtime.txt
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="c1"># Python 3.11 (pyproj 3.7.x, numpy 2.4.x)</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>pip<span class="w"> </span>install<span class="w"> </span>--require-hashes<span class="w"> </span>-r<span class="w"> </span>requirements/lock-py311-runtime.txt
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>pip<span class="w"> </span>install<span class="w"> </span>--no-deps<span class="w"> </span>dromic
+</code></pre></div>
+<p><em>(Note: installing <code>dromic[rust]</code> or <code>dromic[numba]</code> never alters the default backend silently — <code>dromic.get_backend()</code> always starts on <code>"numpy"</code> and <code>dromic.get_geodesic_backend()</code> starts on <code>"pyproj"</code>. Activate explicitly via <code>dromic.set_backend("rust")</code> / <code>dromic.set_backend("auto")</code> (resolves Rust -&gt; Numba -&gt; NumPy), <code>with dromic.backend(...):</code>, <code>dromic.set_geodesic_backend("rust")</code>, or <code>DROMIC_BACKEND=rust|auto</code>, and inspect the active SIMD ISA via <code>dromic.rust.cpu_isa()</code>.)</em></p>
+<h2 id="quickstart">Quickstart<a class="headerlink" href="#quickstart" title="Permanent link">&para;</a></h2>
+<h3 id="scalar-vectorized-rhumb-geodesic">Scalar &amp; Vectorized Rhumb + Geodesic<a class="headerlink" href="#scalar-vectorized-rhumb-geodesic" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="kn">import</span><span class="w"> </span><span class="nn">dromic</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="c1"># Scalar inputs return native Python floats (latitude first, degrees, meters, azimuth in [0, 360))</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="n">azi</span><span class="p">,</span> <span class="n">s12</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">rhumb_inverse</span><span class="p">(</span><span class="mf">36.85</span><span class="p">,</span> <span class="o">-</span><span class="mf">76.29</span><span class="p">,</span> <span class="mf">50.80</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.09</span><span class="p">)</span>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="n">lat2</span><span class="p">,</span> <span class="n">lon2</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">rhumb_direct</span><span class="p">(</span><span class="mf">36.85</span><span class="p">,</span> <span class="o">-</span><span class="mf">76.29</span><span class="p">,</span> <span class="n">azi</span><span class="p">,</span> <span class="n">s12</span><span class="p">)</span>
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>
+<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="n">azi1</span><span class="p">,</span> <span class="n">azi2</span><span class="p">,</span> <span class="n">g_s12</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">geodesic_inverse</span><span class="p">(</span><span class="mf">36.85</span><span class="p">,</span> <span class="o">-</span><span class="mf">76.29</span><span class="p">,</span> <span class="mf">50.80</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.09</span><span class="p">)</span>
+<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="n">g_lat2</span><span class="p">,</span> <span class="n">g_lon2</span><span class="p">,</span> <span class="n">g_azi2</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">geodesic_direct</span><span class="p">(</span><span class="mf">36.85</span><span class="p">,</span> <span class="o">-</span><span class="mf">76.29</span><span class="p">,</span> <span class="n">azi1</span><span class="p">,</span> <span class="n">g_s12</span><span class="p">)</span>
+<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a>
+<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="c1"># Vectorized NumPy broadcasting (threads= scales pure-Python &amp; C without Numba/Rust)</span>
+<a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a><span class="n">lats1</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linspace</span><span class="p">(</span><span class="o">-</span><span class="mf">60.0</span><span class="p">,</span> <span class="mf">60.0</span><span class="p">,</span> <span class="mi">100_000</span><span class="p">)</span>
+<a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a><span class="n">r_dists</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">rhumb_distance</span><span class="p">(</span><span class="n">lats1</span><span class="p">,</span> <span class="o">-</span><span class="mf">75.0</span><span class="p">,</span> <span class="n">lats1</span> <span class="o">+</span> <span class="mf">1.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">70.0</span><span class="p">)</span>
+<a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a><span class="n">g_dists</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">geodesic_distance</span><span class="p">(</span><span class="n">lats1</span><span class="p">,</span> <span class="o">-</span><span class="mf">75.0</span><span class="p">,</span> <span class="n">lats1</span> <span class="o">+</span> <span class="mf">1.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">70.0</span><span class="p">,</span> <span class="n">threads</span><span class="o">=</span><span class="mi">4</span><span class="p">)</span>
+<a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a>
+<a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a><span class="c1"># Zero-allocation out= buffers &amp; scoped backend switching ("numpy", "rust", or "numba")</span>
+<a id="__codelineno-3-17" name="__codelineno-3-17" href="#__codelineno-3-17"></a><span class="n">out_azi</span><span class="p">,</span> <span class="n">out_dist</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">empty_like</span><span class="p">(</span><span class="n">lats1</span><span class="p">),</span> <span class="n">np</span><span class="o">.</span><span class="n">empty_like</span><span class="p">(</span><span class="n">lats1</span><span class="p">)</span>
+<a id="__codelineno-3-18" name="__codelineno-3-18" href="#__codelineno-3-18"></a><span class="k">with</span> <span class="n">dromic</span><span class="o">.</span><span class="n">backend</span><span class="p">(</span><span class="s2">"numpy"</span><span class="p">):</span>  <span class="c1"># or "rust" (dromic[rust]) / "numba" (dromic[numba])</span>
+<a id="__codelineno-3-19" name="__codelineno-3-19" href="#__codelineno-3-19"></a>    <span class="n">dromic</span><span class="o">.</span><span class="n">rhumb_inverse</span><span class="p">(</span><span class="n">lats1</span><span class="p">,</span> <span class="o">-</span><span class="mf">75.0</span><span class="p">,</span> <span class="n">lats1</span> <span class="o">+</span> <span class="mf">1.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">70.0</span><span class="p">,</span> <span class="n">out</span><span class="o">=</span><span class="p">(</span><span class="n">out_azi</span><span class="p">,</span> <span class="n">out_dist</span><span class="p">))</span>
+</code></pre></div>
+<p><em>(For minimum <code>N = 1</code> scalar latency without backend dispatch overhead, call <code>dromic.rust.rhumb_distance_scalar(...)</code> directly at <code>91.7 ns</code>.)</em></p>
+<h3 id="polylines-interpolation-polygons-cross-track-intersections">Polylines, Interpolation, Polygons, Cross-Track &amp; Intersections<a class="headerlink" href="#polylines-interpolation-polygons-cross-track-intersections" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">dromic</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="c1"># Waypoint interpolation &amp; cumulative path length</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="n">r_lats</span><span class="p">,</span> <span class="n">r_lons</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">rhumb_intermediate</span><span class="p">(</span><span class="mf">36.85</span><span class="p">,</span> <span class="o">-</span><span class="mf">76.29</span><span class="p">,</span> <span class="mf">50.80</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.09</span><span class="p">,</span> <span class="n">n_points</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="n">g_lats</span><span class="p">,</span> <span class="n">g_lons</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">geodesic_intermediate</span><span class="p">(</span><span class="mf">36.85</span><span class="p">,</span> <span class="o">-</span><span class="mf">76.29</span><span class="p">,</span> <span class="mf">50.80</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.09</span><span class="p">,</span> <span class="n">n_points</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="n">r_total</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">rhumb_path_length</span><span class="p">(</span><span class="n">r_lats</span><span class="p">,</span> <span class="n">r_lons</span><span class="p">)</span>
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="n">g_legs</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">geodesic_leg_lengths</span><span class="p">(</span><span class="n">g_lats</span><span class="p">,</span> <span class="n">g_lons</span><span class="p">)</span>
+<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a>
+<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="c1"># Signed cross-track / along-track distance (+right / -left of track, meters; clamp=True for segments)</span>
+<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="n">xtd</span><span class="p">,</span> <span class="n">atd</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">geodesic_cross_track</span><span class="p">(</span><span class="mf">36.85</span><span class="p">,</span> <span class="o">-</span><span class="mf">76.29</span><span class="p">,</span> <span class="mf">50.80</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.09</span><span class="p">,</span> <span class="mf">45.20</span><span class="p">,</span> <span class="o">-</span><span class="mf">42.10</span><span class="p">,</span> <span class="n">clamp</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a><span class="n">rxtd</span><span class="p">,</span> <span class="n">ratd</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">rhumb_cross_track</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">10.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">5.0</span><span class="p">,</span> <span class="n">clamp</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a>
+<a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a><span class="c1"># Chord-prefiltered nearest leg on a polyline, line &amp; finite-segment intersections, polygon area</span>
+<a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a><span class="n">g_leg</span><span class="p">,</span> <span class="n">g_xtd</span><span class="p">,</span> <span class="n">g_atd</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">geodesic_nearest_on_path</span><span class="p">([</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">],</span> <span class="mf">0.5</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">)</span>
+<a id="__codelineno-4-15" name="__codelineno-4-15" href="#__codelineno-4-15"></a><span class="n">r_leg</span><span class="p">,</span> <span class="n">r_xtd</span><span class="p">,</span> <span class="n">r_atd</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">rhumb_nearest_on_path</span><span class="p">([</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">],</span> <span class="mf">0.5</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">)</span>
+<a id="__codelineno-4-16" name="__codelineno-4-16" href="#__codelineno-4-16"></a><span class="n">ix_lat</span><span class="p">,</span> <span class="n">ix_lon</span><span class="p">,</span> <span class="n">s1</span><span class="p">,</span> <span class="n">s2</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">geodesic_intersect</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">45.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">,</span> <span class="mf">315.0</span><span class="p">)</span>
+<a id="__codelineno-4-17" name="__codelineno-4-17" href="#__codelineno-4-17"></a><span class="n">sx_lat</span><span class="p">,</span> <span class="n">sx_lon</span><span class="p">,</span> <span class="n">ss1</span><span class="p">,</span> <span class="n">ss2</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">geodesic_segment_intersect</span><span class="p">(</span>
+<a id="__codelineno-4-18" name="__codelineno-4-18" href="#__codelineno-4-18"></a>    <span class="o">-</span><span class="mf">1.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.0</span>
+<a id="__codelineno-4-19" name="__codelineno-4-19" href="#__codelineno-4-19"></a><span class="p">)</span>
+<a id="__codelineno-4-20" name="__codelineno-4-20" href="#__codelineno-4-20"></a><span class="n">area_m2</span><span class="p">,</span> <span class="n">perim_m</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">geodesic_polygon_area_perimeter</span><span class="p">(</span>
+<a id="__codelineno-4-21" name="__codelineno-4-21" href="#__codelineno-4-21"></a>    <span class="p">[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">]</span>
+<a id="__codelineno-4-22" name="__codelineno-4-22" href="#__codelineno-4-22"></a><span class="p">)</span>
+</code></pre></div>
+<h3 id="matrices-indexed-graphs-spatial-queries-custom-ellipsoids">Matrices, Indexed Graphs, Spatial Queries &amp; Custom Ellipsoids<a class="headerlink" href="#matrices-indexed-graphs-spatial-queries-custom-ellipsoids" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="kn">import</span><span class="w"> </span><span class="nn">dromic</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="c1"># Symmetric pairwise distance matrices (condensed=True halves RAM)</span>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="n">pts</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="mf">36.85</span><span class="p">,</span> <span class="o">-</span><span class="mf">76.29</span><span class="p">],</span> <span class="p">[</span><span class="mf">50.80</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.09</span><span class="p">],</span> <span class="p">[</span><span class="mf">35.68</span><span class="p">,</span> <span class="mf">139.69</span><span class="p">],</span> <span class="p">[</span><span class="o">-</span><span class="mf">33.86</span><span class="p">,</span> <span class="mf">151.21</span><span class="p">]])</span>
+<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="n">r_mat</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">rhumb_pdist</span><span class="p">(</span><span class="n">pts</span><span class="p">)</span>  <span class="c1"># (4, 4) symmetric matrix</span>
+<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="n">g_cond</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">geodesic_pdist</span><span class="p">(</span><span class="n">pts</span><span class="p">,</span> <span class="n">condensed</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>  <span class="c1"># upper triangle</span>
+<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a>
+<a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a><span class="c1"># Precomputed primitives &amp; indexed graph table (ECEF chord-prefiltered spatial queries)</span>
+<a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a><span class="n">line</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">RhumbLine</span><span class="o">.</span><span class="n">from_inverse</span><span class="p">(</span><span class="mf">36.85</span><span class="p">,</span> <span class="o">-</span><span class="mf">76.29</span><span class="p">,</span> <span class="mf">50.80</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.09</span><span class="p">)</span>
+<a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a><span class="n">wp_lat</span><span class="p">,</span> <span class="n">wp_lon</span> <span class="o">=</span> <span class="n">line</span><span class="o">.</span><span class="n">position</span><span class="p">(</span><span class="mf">250_000.0</span><span class="p">)</span>
+<a id="__codelineno-5-12" name="__codelineno-5-12" href="#__codelineno-5-12"></a><span class="n">tbl</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">RhumbPointTable</span><span class="p">(</span><span class="n">pts</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">],</span> <span class="n">pts</span><span class="p">[:,</span> <span class="mi">1</span><span class="p">])</span>
+<a id="__codelineno-5-13" name="__codelineno-5-13" href="#__codelineno-5-13"></a><span class="n">edge_dists</span> <span class="o">=</span> <span class="n">tbl</span><span class="o">.</span><span class="n">distance_edges</span><span class="p">([</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">],</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">])</span>
+<a id="__codelineno-5-14" name="__codelineno-5-14" href="#__codelineno-5-14"></a><span class="n">idx_near</span><span class="p">,</span> <span class="n">d_near</span> <span class="o">=</span> <span class="n">tbl</span><span class="o">.</span><span class="n">nearest_k</span><span class="p">(</span><span class="mf">40.71</span><span class="p">,</span> <span class="o">-</span><span class="mf">74.01</span><span class="p">,</span> <span class="n">k</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">metric</span><span class="o">=</span><span class="s2">"rhumb"</span><span class="p">)</span>
+<a id="__codelineno-5-15" name="__codelineno-5-15" href="#__codelineno-5-15"></a><span class="n">idx_rad</span><span class="p">,</span> <span class="n">d_rad</span> <span class="o">=</span> <span class="n">tbl</span><span class="o">.</span><span class="n">within_radius</span><span class="p">(</span><span class="mf">40.71</span><span class="p">,</span> <span class="o">-</span><span class="mf">74.01</span><span class="p">,</span> <span class="mf">500_000.0</span><span class="p">,</span> <span class="n">metric</span><span class="o">=</span><span class="s2">"geodesic"</span><span class="p">)</span>
+<a id="__codelineno-5-16" name="__codelineno-5-16" href="#__codelineno-5-16"></a>
+<a id="__codelineno-5-17" name="__codelineno-5-17" href="#__codelineno-5-17"></a><span class="c1"># Custom reference ellipsoids &amp; 7 presets (WGS84, GRS80, NAD83, CLARKE1866, FAI_SPHERE, MARS, MOON)</span>
+<a id="__codelineno-5-18" name="__codelineno-5-18" href="#__codelineno-5-18"></a><span class="n">_</span><span class="p">,</span> <span class="n">s_grs80</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">GRS80</span><span class="o">.</span><span class="n">rhumb_inverse</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">)</span>
+<a id="__codelineno-5-19" name="__codelineno-5-19" href="#__codelineno-5-19"></a><span class="n">_</span><span class="p">,</span> <span class="n">s_mars</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">MARS</span><span class="o">.</span><span class="n">rhumb_inverse</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">)</span>
+</code></pre></div>
+<ul>
+<li><strong>Python Array API (<code>__array_namespace__</code>, 2023.12):</strong> Pass JAX, PyTorch (CPU/CUDA/MPS), CuPy, Dask, or <code>array-api-strict</code> tensors directly to <code>rhumb_inverse</code>, <code>rhumb_direct</code>, <code>rhumb_distance</code>, <code>rhumb_azimuth</code>, <code>rhumb_cdist</code>, <code>rhumb_pdist</code>, <code>rhumb_leg_lengths</code>, <code>rhumb_path_length</code>, <code>rhumb_intermediate(n_points=...)</code>, or <code>Ellipsoid.rhumb_*</code> for GPU/TPU/XLA execution and <code>NaN</code>-free reverse-mode autodiff with zero extra dependencies.</li>
+<li><strong>Composable <code>@njit</code> &amp; direct Rust callables:</strong> Import <code>dromic.numba</code> (<code>15</code> exports) to inline WGS84 and custom-ellipsoid kernels directly inside <code>@numba.njit</code> loops (<code>0 ns</code> FFI), or <code>dromic.rust</code> (<code>30</code> exports, incl. <code>cpu_isa()</code>, Karney geodesic, and fused geometry scalars) for <code>~92–408 ns</code> direct <code>METH_FASTCALL</code> Python scalar calls.</li>
+<li><strong>Zero-dependency GIS <code>(lon, lat)</code> interop (<code>from_lonlat</code>, <code>to_lonlat</code>, <code>order="lonlat"</code>):</strong> <code>dromic</code> is strictly <strong>latitude-first <code>(lat, lon)</code></strong>, whereas GeoPandas/Shapely and GeoJSON use <code>(x=lon, y=lat)</code>. Use <code>dromic.from_lonlat(geom_or_coords)</code> / <code>dromic.to_lonlat(coords)</code> (supporting <code>(..., 2)</code> arrays, <code>MaskedArray</code>, Array API tensors, and any <code>__geo_interface__</code> <code>Point</code>/<code>MultiPoint</code>/<code>LineString</code>/<code>Polygon</code> with zero dependency on <code>shapely</code>) or pass <code>order="lonlat"</code> directly to <code>rhumb_cdist</code>, <code>rhumb_pdist</code>, <code>geodesic_cdist</code>, and <code>geodesic_pdist</code>. See <a href="https://github.com/that-github-user/dromic/blob/main/docs/conventions.md">API &amp; Conventions</a> for GeoPandas, Pandas, Polars, and Xarray recipes.</li>
+</ul>
+<h2 id="performance-vs-external-baselines">Performance vs. External Baselines<a class="headerlink" href="#performance-vs-external-baselines" title="Permanent link">&para;</a></h2>
+<p><img alt="Speedup of dromic rhumb and geodesic engines vs raw compiled C across batch sizes" src="https://raw.githubusercontent.com/that-github-user/dromic/main/docs/assets/batch_speedup_vs_c.svg?v=0.6.0" /></p>
+<p><img alt="Linux x86_64 AVX-512 CI throughput and same-formula Karney rhumb speedup vs PyGeodesy" src="https://raw.githubusercontent.com/that-github-user/dromic/main/docs/assets/rhumb_throughput_comparison.svg?v=0.6.0" /></p>
+<p><img alt="dromic speedup vs pyproj.Geod C across regimes and exact WGS84 accuracy versus spherical Haversine" src="https://raw.githubusercontent.com/that-github-user/dromic/main/docs/assets/exact_vs_haversine.svg?v=0.6.0" /></p>
+<p><strong>Fair comparison notes</strong> (measured directly against raw 1T <code>pyproj.Geod</code> C GeographicLib, scalar <code>PyGeodesy.RhumbAux</code>, and 1T NumPy Haversine on identical inputs; full tables in <a href="https://github.com/that-github-user/dromic/blob/main/docs/accuracy.md">Accuracy &amp; Benchmark Report</a>):</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Workload</th>
+<th style="text-align: right;">AMD64 32c (<code>AVX2+FMA</code>)</th>
+<th style="text-align: right;">Linux <code>x86_64</code> 4c (<code>AVX-512</code>)</th>
+<th style="text-align: right;">Linux <code>aarch64</code> 4c (<code>NEON</code>)</th>
+<th style="text-align: left;">Speedup vs. External Baseline</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong><code>rhumb_distance</code> (<code>10M</code> / <code>1M</code>, Rust MT)</strong></td>
+<td style="text-align: right;"><strong><code>1.05 ns</code></strong> (<code>952 M/s</code>, <code>out=</code>)</td>
+<td style="text-align: right;"><strong><code>5.4 ns</code></strong> (<code>185.9 M/s</code>)</td>
+<td style="text-align: right;"><strong><code>15.2 ns</code></strong> (<code>65.9 M/s</code>)</td>
+<td style="text-align: left;"><strong><code>482x</code> / <code>173x</code> / <code>59.5x</code></strong> vs C · <strong><code>45x</code> / <code>9.6x</code> / <code>4.1x</code></strong> vs Haversine</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>rhumb_distance</code> (<code>10M</code> / <code>1M</code>, Rust 1T)</strong></td>
+<td style="text-align: right;"><strong><code>14.3 ns</code></strong> (<code>69.8 M/s</code>, <code>out=</code>)</td>
+<td style="text-align: right;"><strong><code>15.0 ns</code></strong> (<code>66.7 M/s</code>)</td>
+<td style="text-align: right;"><strong><code>57.6 ns</code></strong> (<code>17.4 M/s</code>)</td>
+<td style="text-align: left;"><strong><code>3.3x</code> / <code>3.45x</code> / <code>1.09x</code></strong> faster than 1T Haversine (<code>47–63 ns</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>rhumb_distance</code> (pure NumPy <code>8T</code> / <code>1T</code>)</strong></td>
+<td style="text-align: right;"><strong><code>44.9 ns</code></strong> (<code>22.3 M/s</code>, <code>8T</code>)</td>
+<td style="text-align: right;"><code>100.9 ns</code> (<code>1T</code>)</td>
+<td style="text-align: right;"><code>162.9 ns</code> (<code>1T</code>)</td>
+<td style="text-align: left;"><strong><code>1.05x</code></strong> vs 1T Haversine at <code>10M</code> AMD64 with <strong>zero compiled extensions</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>rhumb_inverse</code> (<code>10M</code>, Rust MT)</strong></td>
+<td style="text-align: right;"><strong><code>2.26 ns</code></strong> (<code>442 M/s</code>; <code>1.35 ns</code> <code>out=</code>)</td>
+<td style="text-align: right;"><strong><code>7.0 ns</code></strong> (<code>143.5 M/s</code>)</td>
+<td style="text-align: right;"><strong><code>18.9 ns</code></strong> (<code>53.0 M/s</code>)</td>
+<td style="text-align: left;"><strong><code>224x</code> / <code>135x</code> / <code>47.8x</code></strong> vs C · <strong><code>546,900x</code></strong> (<code>917,000x</code> <code>out=</code>) vs <code>PyGeodesy</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>rhumb_direct</code> (<code>10M</code>, Rust MT)</strong></td>
+<td style="text-align: right;"><strong><code>2.53 ns</code></strong> (<code>395 M/s</code>; <code>1.63 ns</code> <code>out=</code>)</td>
+<td style="text-align: right;"><strong><code>8.4 ns</code></strong> (<code>119.3 M/s</code>)</td>
+<td style="text-align: right;"><strong><code>19.1 ns</code></strong> (<code>52.3 M/s</code>)</td>
+<td style="text-align: left;"><strong><code>74.6x</code> / <code>42.1x</code> / <code>18.4x</code></strong> vs <code>pyproj.Geod.fwd</code> C</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>rhumb_pdist</code> (<code>M = 1k</code>, condensed, Rust)</strong></td>
+<td style="text-align: right;"><strong><code>0.88 ns/cell</code></strong> (<code>1.14 G/s</code>)</td>
+<td style="text-align: right;"><strong><code>2.14 ns/cell</code></strong> (<code>466 M/s</code>)</td>
+<td style="text-align: right;"><strong><code>5.50 ns/cell</code></strong> (<code>182 M/s</code>)</td>
+<td style="text-align: left;">Guaranteed <code>0-ULP</code> symmetric matrix</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>N = 1</code> scalar (<code>dromic.rust.rhumb_distance_scalar</code>)</strong></td>
+<td style="text-align: right;"><strong><code>91.7 ns</code></strong> (<code>10.9 M/s</code>)</td>
+<td style="text-align: right;"><strong><code>166.8 ns</code></strong> (<code>6.0 M/s</code>)</td>
+<td style="text-align: right;"><strong><code>220.8 ns</code></strong> (<code>4.5 M/s</code>)</td>
+<td style="text-align: left;"><strong><code>6.0x</code>–<code>7.7x</code></strong> vs C <code>Geod.inv</code> · <strong><code>10,690x</code></strong> inv (<code>115.8 ns</code>) vs <code>PyGeodesy</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>N = 10</code> / <code>N = 100</code> (<code>rhumb_inverse</code>, Rust)</strong></td>
+<td style="text-align: right;"><strong><code>66.4</code> / <code>22.8 ns</code></strong></td>
+<td style="text-align: right;"><strong><code>93.5</code> / <code>27.0 ns</code></strong></td>
+<td style="text-align: right;"><strong><code>134.2</code> / <code>79.3 ns</code></strong></td>
+<td style="text-align: left;"><strong><code>11.3x</code> / <code>21.0x</code></strong> (AMD64) · <strong><code>12.8x</code> / <code>30.4x</code></strong> (AVX-512) vs C</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>geodesic_inverse</code> (<code>10M</code>, Rust 1T / MT)</strong></td>
+<td style="text-align: right;"><strong><code>80.3</code> / <code>6.6 ns</code></strong> (<code>12.5</code> / <code>152 M/s</code>)</td>
+<td style="text-align: right;"><strong><code>87.5</code> / <code>32.9 ns</code></strong> (<code>11.4</code> / <code>30.4 M/s</code>)</td>
+<td style="text-align: right;"><strong><code>288.6</code> / <code>73.0 ns</code></strong> (<code>3.5</code> / <code>13.7 M/s</code>)</td>
+<td style="text-align: left;"><strong><code>76.8x</code></strong> (32c) / <strong><code>28.7x</code></strong> (4c AVX-512) / <strong><code>12.4x</code></strong> (4c NEON) vs 1T C</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>geodesic_direct</code> (<code>10M</code>, Rust 1T / MT)</strong></td>
+<td style="text-align: right;"><strong><code>33.4</code> / <code>3.27 ns</code></strong> (<code>29.9</code> / <code>306 M/s</code>)</td>
+<td style="text-align: right;"><strong><code>30.2</code> / <code>10.7 ns</code></strong> (<code>33.1</code> / <code>93.8 M/s</code>)</td>
+<td style="text-align: right;"><strong><code>109.7</code> / <code>27.8 ns</code></strong> (<code>9.1</code> / <code>36.0 M/s</code>)</td>
+<td style="text-align: left;"><strong><code>57.7x</code></strong> (32c) / <strong><code>33.0x</code></strong> (4c AVX-512) / <strong><code>12.7x</code></strong> (4c NEON) vs 1T C</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>geodesic_distance</code> (<code>1M</code>, Rust 1T / MT)</strong></td>
+<td style="text-align: right;"><strong><code>72.6</code> / <code>6.6 ns</code></strong> (<code>13.8</code> / <code>151 M/s</code>)</td>
+<td style="text-align: right;"><strong><code>77.8</code> / <code>29.5 ns</code></strong> (<code>12.9</code> / <code>33.9 M/s</code>)</td>
+<td style="text-align: right;"><strong><code>259.3</code> / <code>68.1 ns</code></strong> (<code>3.9</code> / <code>14.7 M/s</code>)</td>
+<td style="text-align: left;"><strong><code>77.3x</code></strong> (32c) / <strong><code>31.8x</code></strong> (4c AVX-512) vs C · <strong><code>7.1x</code></strong> / <strong><code>1.75x</code></strong> vs Haversine</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>geodesic_pdist</code> (<code>1k</code>, cond) / <code>cdist</code> (Rust)</strong></td>
+<td style="text-align: right;"><strong><code>2.97</code> / <code>5.37 ns/cell</code></strong> (<code>337</code> / <code>186 M/s</code>)</td>
+<td style="text-align: right;"><strong><code>14.79</code> / <code>27.45 ns/cell</code></strong> (<code>67.6</code> / <code>36.4 M/s</code>)</td>
+<td style="text-align: right;"><strong><code>32.43</code> / <code>64.06 ns/cell</code></strong> (<code>30.8</code> / <code>15.6 M/s</code>)</td>
+<td style="text-align: left;"><strong><code>13.9x</code> / <code>14.5x</code></strong> (AMD64) · <strong><code>11.6x</code> / <code>12.1x</code></strong> (AVX-512) vs 8T C</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>geodesic_cross_track</code> / <code>intersect</code> (<code>10k</code>, Rust)</strong></td>
+<td style="text-align: right;"><strong><code>0.28</code> / <code>0.08 µs</code></strong> (<code>3.59</code> / <code>12.4 M/s</code>)</td>
+<td style="text-align: right;"><strong><code>2.95</code> / <code>0.91 µs</code></strong></td>
+<td style="text-align: right;"><strong><code>2.27</code> / <code>0.65 µs</code></strong></td>
+<td style="text-align: left;"><strong><code>56.8x</code> / <code>18.0x</code></strong> (AMD64) · <strong><code>7.9x</code>–<code>11.2x</code></strong> (4c Linux) vs 8T C</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>geodesic</code> / <code>rhumb_nearest_on_path</code> (<code>1k x 1k</code>)</strong></td>
+<td style="text-align: right;"><strong><code>2.59</code> / <code>3.51 ms</code></strong> (<code>387</code> / <code>285 kq/s</code>)</td>
+<td style="text-align: right;"><strong><code>18.27</code> / <code>28.83 ms</code></strong></td>
+<td style="text-align: right;"><strong><code>15.46</code> / <code>23.54 ms</code></strong></td>
+<td style="text-align: left;"><strong><code>39.8x</code> / <code>45.6x</code></strong> (AMD64) · <strong><code>7.1x</code>–<code>10.4x</code></strong> (4c Linux) vs C/NumPy</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>RhumbPointTable(100k)</code> (<code>within_radius</code> / <code>nearest_k</code>)</strong></td>
+<td style="text-align: right;"><strong><code>21</code> / <code>50 µs</code></strong> (<code>24</code> / <code>51 µs</code> geod)</td>
+<td style="text-align: right;"><strong><code>92</code> / <code>174 µs</code></strong> (<code>89</code> / <code>194 µs</code> geod)</td>
+<td style="text-align: right;"><strong><code>141</code> / <code>261 µs</code></strong> (<code>101</code> / <code>206 µs</code> geod)</td>
+<td style="text-align: left;">SIMD ECEF chord prefilter + heap k-NN (zero <code>pyproj</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>geodesic_inverse</code> / <code>direct</code> (<code>1M</code>, <code>threads=8</code> C)</strong></td>
+<td style="text-align: right;"><strong><code>95.1</code> / <code>41.0 ns</code></strong></td>
+<td style="text-align: right;"><code>338.7</code> / <code>135.6 ns</code></td>
+<td style="text-align: right;"><code>247.3</code> / <code>97.8 ns</code></td>
+<td style="text-align: left;">Pure-Python default (<code>5.4x</code> / <code>4.6x</code> AMD64 vs 1T C)</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Faster than Haversine with <code>&gt; 10^12x</code> less WGS84 error:</strong> Beats 1T NumPy spherical Haversine (<code>47–63 ns/pair</code>, <code>37.9 km</code> max error) on a <strong>single core</strong> across <code>x86_64</code> AVX2, <code>x86_64</code> AVX-512, and <code>aarch64</code> NEON with <code>dromic[rust]</code> — even for exact Karney (2013) geodesics multi-core (<code>7.1x</code> AMD64, <code>1.75x</code> 4-vCPU Linux AVX-512) — and reaches <code>1.05x</code> at <code>10M</code> even in zero-extension pure NumPy (<code>threads=8</code>).</li>
+<li><strong>Low-latency <code>N = 1</code>, zero JIT warm-up &amp; custom ellipsoids:</strong> <code>dromic_rs</code> loads in <strong><code>1.7 ms</code></strong>, delivers <code>91.7 ns</code> direct <code>METH_FASTCALL</code> scalar rhumb distance (<code>115.8 ns</code> inverse, <code>408.3 ns</code> / <code>166.1 ns</code> native Karney geodesic inverse/direct, <code>1.53 µs</code> / <code>1.07 µs</code> geodesic line/segment intersections), and runs custom <code>Ellipsoid</code> batches (<code>GRS80</code>, <code>MARS</code>, <code>FAI_SPHERE</code>) at <strong><code>377–382 Mpairs/s</code></strong> rhumb and <strong><code>113–311 Mpairs/s</code></strong> geodesic.</li>
+<li><strong>Same-formula Python baseline (<code>PyGeodesy.RhumbAux</code>, <code>808 pairs/s</code>):</strong> <code>dromic</code> delivers <strong><code>711x</code></strong> (<code>N = 1</code> pure-Python <code>math</code>), <strong><code>10,690x</code></strong> (<code>N = 1</code> <code>dromic.rust</code>), <strong><code>23,720x</code></strong> (pure-NumPy <code>8T</code>), <strong><code>56,380x</code></strong> (<code>1T</code> Rust AVX2), <strong><code>218,000x</code></strong> (Numba <code>32c</code>), and <strong><code>546,900x</code></strong> (Rust <code>32c</code> allocating / <strong><code>917,000x</code></strong> with <code>out=</code>).</li>
+</ul>
+<h2 id="accuracy-supply-chain-assurance">Accuracy &amp; Supply-Chain Assurance<a class="headerlink" href="#accuracy-supply-chain-assurance" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>1,200,000 stratified WGS84 pairs</strong> (global uniform, near-zonal down to <code>1e-15°</code>, near-polar up to <code>90° - 1e-10°</code>, short-range, antimeridian, trans-oceanic, plus 100 ultra-near-polar 60-digit <code>Decimal</code> fixtures and 5,000 Hypothesis property tests):</li>
+<li><code>rhumb_inverse</code>: p99 <code>7.45 nanometers</code> (<code>10⁻⁹ m</code>, not nautical miles; reserve <code>nmi</code> for nautical miles), max <code>&lt;= 25 nanometers</code> across NumPy, Numba, and Rust SIMD (<code>&lt;= 0.583 ULP</code> across 1M transcendental sweeps, <code>0 ULP</code> bit-identical <code>scalar == avx2 == avx512 == neon</code> and <code>1T == MT</code>); max azimuth error <code>2.27e-13 deg</code>.</li>
+<li><code>rhumb_direct</code>: p99 <code>12.38 nanometers</code>, max <code>&lt;= 30 nanometers</code>, near-polar max <code>1.30 nanometers</code>; exact <code>[-180, 180)</code> longitude wrapping up to <code>±DBL_MAX</code>; invalid inputs and pole overshoots return <code>NaN</code> without raising.</li>
+<li><code>Ellipsoid(a, f)</code>: nanometer-exact across oblate, spherical (<code>f == 0</code>), and prolate bodies with <code>|f| &lt;= 0.01</code>; <code>geodesic_*</code> matches <code>pyproj.Geod(ellps="WGS84")</code> (<code>0 ULP</code> in default <code>pyproj</code> mode; <code>&lt;= 15 nanometers</code> max across 1.2M stratified pairs in native Rust SIMD Karney mode with <code>0 ULP</code> <code>1T == MT</code> and cross-ISA determinism); <code>geodesic_intersect</code> <code>&lt;= 8.7 nanometers</code> residual; provable <code>0</code> false pruning on ECEF chord-sagitta prefilters; <code>0</code> <code>NaN</code> reverse-mode autodiff gradients in Array API.</li>
+<li><strong>Supply-chain &amp; IA posture:</strong></li>
+<li>Core <code>dromic</code>: <code>~210 KB</code> (<code>209.7 kB</code>) pure-Python <code>py3-none-any</code> wheel, 3-package CycloneDX 1.5 runtime SBOM (<code>numpy</code>, <code>pyproj</code>, <code>certifi</code>), SHA-256 hash-pinned lockfiles, exact symbolic coefficient checks (<code>scripts/derive_coeffs.py --check</code>), and PEP 740 / SLSA build provenance.</li>
+<li>Optional <code>dromic-rs</code> (<code>dromic[rust]</code>): zero C/C++ dependencies, <code>#![deny(unsafe_code)]</code> outside <code>simd/arch/</code>, free-threaded Python <code>3.14t</code> safe (<code>gil_used = false</code>), <code>cargo-deny</code> license/advisory gates, <code>cargo auditable</code> binaries, reproducible CycloneDX 1.5 Rust SBOM (<code>sbom-rust.cdx.json</code>), 80-digit Remez check (<code>scripts/derive_simd_coeffs.py --check</code>), and PEP 740 / SLSA provenance.</li>
+</ul>
+<h2 id="documentation">Documentation<a class="headerlink" href="#documentation" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="https://github.com/that-github-user/dromic/blob/main/docs/conventions.md">API &amp; Conventions</a></li>
+<li><a href="https://github.com/that-github-user/dromic/blob/main/docs/derivation.md">Mathematical Derivation &amp; GeographicLib Provenance</a></li>
+<li><a href="https://github.com/that-github-user/dromic/blob/main/docs/accuracy.md">Accuracy &amp; Benchmark Report</a></li>
+<li><a href="https://github.com/that-github-user/dromic/blob/main/CHANGELOG.md">Changelog</a></li>
+</ul>
+<h2 id="licensing-attribution">Licensing &amp; Attribution<a class="headerlink" href="#licensing-attribution" title="Permanent link">&para;</a></h2>
+<p>Licensed under the <a href="https://github.com/that-github-user/dromic/blob/main/LICENSE">MIT License</a>. Auxiliary latitude series tables and rhumb line formulations are ported from <strong>GeographicLib v2.4</strong> (MIT/X11 License, Copyright Charles F. F. Karney); see <a href="https://github.com/that-github-user/dromic/blob/main/NOTICE">NOTICE</a> for full attribution and <a href="https://github.com/that-github-user/dromic/blob/main/CITATION.cff">CITATION.cff</a> for citation metadata.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": ".", "features": ["navigation.instant", "navigation.tracking", "navigation.tabs", "navigation.sections", "navigation.top", "search.suggest", "search.highlight", "content.code.copy"], "search": "assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="javascripts/mathjax.js"></script>
+      
+        <script src="https://unpkg.com/mathjax@3/es5/tex-mml-chtml.js"></script>
+      
+    
+  </body>
+</html>

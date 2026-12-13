@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="468" viewBox="0 0 920 468" role="img" aria-label="dromic speedup vs pyproj.Geod C and exact WGS84 accuracy versus Haversine">
+<rect x="0.5" y="0.5" width="919" height="467" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+<text x="460.0" y="28.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13.9" font-weight="700" fill="#0f172a" text-anchor="middle">dromic Across Every Regime: Speedup vs. C &amp; Exact WGS84 vs. Spherical Haversine</text>
+<text x="460.0" y="46.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="middle">AMD64 (32-core Windows, float64): N = 1 to 10M speedup vs. raw pyproj.Geod C (left) and 10M-pair speed vs. WGS84 max error (right)</text>
+<text x="238.0" y="75.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.7" font-weight="700" fill="#0f172a" text-anchor="middle">Speedup vs. Baseline pyproj.Geod C (1T)</text>
+<line class="panel-grid" x1="196.0" y1="88" x2="196.0" y2="368" stroke="#e2e8f0" stroke-width="1"/>
+<text x="196.0" y="384.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="middle">1x</text>
+<line class="panel-grid" x1="237.6" y1="88" x2="237.6" y2="368" stroke="#e2e8f0" stroke-width="1"/>
+<text x="237.6" y="384.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="middle">3x</text>
+<line class="panel-grid" x1="283.2" y1="88" x2="283.2" y2="368" stroke="#e2e8f0" stroke-width="1"/>
+<text x="283.2" y="384.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="middle">10x</text>
+<line class="panel-grid" x1="324.8" y1="88" x2="324.8" y2="368" stroke="#e2e8f0" stroke-width="1"/>
+<text x="324.8" y="384.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="middle">30x</text>
+<line class="panel-grid" x1="370.3" y1="88" x2="370.3" y2="368" stroke="#e2e8f0" stroke-width="1"/>
+<text x="370.3" y="384.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="middle">100x</text>
+<line class="panel-grid" x1="411.9" y1="88" x2="411.9" y2="368" stroke="#e2e8f0" stroke-width="1"/>
+<text x="411.9" y="384.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="middle">300x</text>
+<text x="320.0" y="401.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.3" font-weight="400" fill="#475569" text-anchor="middle">Speedup ratio vs. pyproj.Geod 1T C (log scale)</text>
+<text x="188.0" y="107.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.1" font-weight="400" fill="#0f172a" text-anchor="end">rhumb_dist 10M (Rust out=)</text>
+<rect x="196.0" y="94.0" width="233.9" height="19.0" rx="3" fill="#dc2626"/>
+<text x="423.9" y="107.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.9" font-weight="700" fill="#ffffff" text-anchor="end" class="panel-label">482x (952 M/s)</text>
+<text x="188.0" y="137.2" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.1" font-weight="400" fill="#0f172a" text-anchor="end">rhumb_inv 10M (Rust 32c)</text>
+<rect x="196.0" y="124.2" width="204.8" height="19.0" rx="3" fill="#dc2626"/>
+<text x="394.8" y="137.2" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.9" font-weight="700" fill="#ffffff" text-anchor="end" class="panel-label">224x (442 M/s)</text>
+<text x="188.0" y="167.4" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.1" font-weight="400" fill="#0f172a" text-anchor="end">geod_dist 1M (Rust 32c)</text>
+<rect x="196.0" y="154.4" width="164.6" height="19.0" rx="3" fill="#059669"/>
+<text x="354.6" y="167.4" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.9" font-weight="700" fill="#ffffff" text-anchor="end" class="panel-label">77.3x (151 M/s)</text>
+<text x="188.0" y="197.6" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.1" font-weight="400" fill="#0f172a" text-anchor="end">geod_inv 10M (Rust 32c)</text>
+<rect x="196.0" y="184.6" width="164.3" height="19.0" rx="3" fill="#059669"/>
+<text x="354.3" y="197.6" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.9" font-weight="700" fill="#ffffff" text-anchor="end" class="panel-label">76.8x (152 M/s)</text>
+<text x="188.0" y="227.8" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.1" font-weight="400" fill="#0f172a" text-anchor="end">geod_dir 10M (Rust 32c)</text>
+<rect x="196.0" y="214.8" width="153.5" height="19.0" rx="3" fill="#059669"/>
+<text x="343.5" y="227.8" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.9" font-weight="700" fill="#ffffff" text-anchor="end" class="panel-label">57.7x (306 M/s)</text>
+<text x="188.0" y="258.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.1" font-weight="400" fill="#0f172a" text-anchor="end">geod_xtd 10k (Rust vs 8T C)</text>
+<rect x="196.0" y="245.0" width="152.9" height="19.0" rx="3" fill="#0891b2"/>
+<text x="342.9" y="258.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.9" font-weight="700" fill="#ffffff" text-anchor="end" class="panel-label">56.8x (3.59 M/s)</text>
+<text x="188.0" y="288.2" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.1" font-weight="400" fill="#0f172a" text-anchor="end">geod_nearest (Rust vs C)</text>
+<rect x="196.0" y="275.2" width="139.5" height="19.0" rx="3" fill="#0891b2"/>
+<text x="329.5" y="288.2" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.9" font-weight="700" fill="#ffffff" text-anchor="end" class="panel-label">39.8x (2.59 ms)</text>
+<text x="188.0" y="318.4" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.1" font-weight="400" fill="#0f172a" text-anchor="end">dromic.rust dist (N = 1)</text>
+<rect x="196.0" y="305.4" width="77.3" height="19.0" rx="3" fill="#2563eb"/>
+<text x="279.3" y="318.4" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.9" font-weight="700" fill="#0f172a" text-anchor="start" paint-order="stroke" stroke="#ffffff" stroke-width="3.0" stroke-linejoin="round" class="panel-label">7.7x (91.7 ns)</text>
+<text x="188.0" y="348.6" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.1" font-weight="400" fill="#0f172a" text-anchor="end">geod_inv 10M (Rust 1T)</text>
+<rect x="196.0" y="335.6" width="69.7" height="19.0" rx="3" fill="#0284c7"/>
+<text x="271.7" y="348.6" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.9" font-weight="700" fill="#0f172a" text-anchor="start" paint-order="stroke" stroke="#ffffff" stroke-width="3.0" stroke-linejoin="round" class="panel-label">6.3x (12.5 M/s)</text>
+<line x1="464" y1="68" x2="464" y2="404" stroke="#e2e8f0" stroke-width="1.2"/>
+<text x="703.0" y="75.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.6" font-weight="700" fill="#0f172a" text-anchor="middle">Throughput vs. WGS84 Error (Top-Left = Best)</text>
+<rect x="516.0" y="92.0" width="154.8" height="225.4" fill="#ecfdf5"/>
+<rect x="516.0" y="317.4" width="374.0" height="50.6" fill="#f8fafc" fill-opacity="0.5"/>
+<line class="panel-grid" x1="516.0" y1="92.0" x2="516.0" y2="368.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="516.0" y="384.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.2" font-weight="400" fill="#475569" text-anchor="middle">10^-9</text>
+<line class="panel-grid" x1="593.4" y1="92.0" x2="593.4" y2="368.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="593.4" y="384.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.2" font-weight="400" fill="#475569" text-anchor="middle">1 µm</text>
+<line class="panel-grid" x1="670.8" y1="92.0" x2="670.8" y2="368.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="670.8" y="384.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.2" font-weight="400" fill="#475569" text-anchor="middle">1 mm</text>
+<line class="panel-grid" x1="748.1" y1="92.0" x2="748.1" y2="368.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="748.1" y="384.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.2" font-weight="400" fill="#475569" text-anchor="middle">1 m</text>
+<line class="panel-grid" x1="825.5" y1="92.0" x2="825.5" y2="368.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="825.5" y="384.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.2" font-weight="400" fill="#475569" text-anchor="middle">1 km</text>
+<line class="panel-grid" x1="877.1" y1="92.0" x2="877.1" y2="368.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="877.1" y="384.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.2" font-weight="400" fill="#475569" text-anchor="middle">100 km</text>
+<line class="panel-grid" x1="516.0" y1="356.4" x2="890.0" y2="356.4" stroke="#e2e8f0" stroke-width="1"/>
+<text x="510.0" y="359.9" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.3" font-weight="400" fill="#475569" text-anchor="end">10</text>
+<line class="panel-grid" x1="516.0" y1="308.6" x2="890.0" y2="308.6" stroke="#e2e8f0" stroke-width="1"/>
+<text x="510.0" y="312.1" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.3" font-weight="400" fill="#475569" text-anchor="end">25</text>
+<line class="panel-grid" x1="516.0" y1="236.4" x2="890.0" y2="236.4" stroke="#e2e8f0" stroke-width="1"/>
+<text x="510.0" y="239.9" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.3" font-weight="400" fill="#475569" text-anchor="end">100</text>
+<line class="panel-grid" x1="516.0" y1="179.2" x2="890.0" y2="179.2" stroke="#e2e8f0" stroke-width="1"/>
+<text x="510.0" y="182.7" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.3" font-weight="400" fill="#475569" text-anchor="end">300</text>
+<line class="panel-grid" x1="516.0" y1="116.5" x2="890.0" y2="116.5" stroke="#e2e8f0" stroke-width="1"/>
+<text x="510.0" y="120.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.3" font-weight="400" fill="#475569" text-anchor="end">1k</text>
+<line class="panel-grid" x1="516.0" y1="317.4" x2="890.0" y2="317.4" stroke="#d97706" stroke-width="1.4" stroke-dasharray="5,4"/>
+<rect x="516.0" y="92.0" width="374.0" height="276.0" fill="none" stroke="#cbd5e1" stroke-width="1"/>
+<text x="703.0" y="401.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.3" font-weight="400" fill="#475569" text-anchor="middle">Max Global WGS84 Error in meters (log10; left = exact)</text>
+<text x="482" y="230.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.2" fill="#475569" text-anchor="middle" transform="rotate(-90 482 230.0)">Throughput (Mpairs/s, log)</text>
+<rect x="715.1" y="98.5" width="164.9" height="16.0" rx="4" fill="#ecfdf5" stroke="#a7f3d0" stroke-width="0.9"/>
+<text x="874.0" y="110.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.1" font-weight="600" fill="#047857" text-anchor="end" class="panel-label">Faster AND &gt;10^12x lower error</text>
+<polygon points="550.8,113.5 556.0,123.2 545.6,123.2" fill="#dc2626" stroke="#ffffff" stroke-width="1"/>
+<text x="560.8" y="123.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.9" font-weight="700" fill="#dc2626" text-anchor="start" paint-order="stroke" stroke="#ecfdf5" stroke-width="3.2" stroke-linejoin="round" class="panel-label">dromic rhumb Rust 32c (out=): 952 M/s (45x Hav)</text>
+<rect x="542.1" y="210.8" width="8.4" height="8.4" fill="#059669" stroke="#ffffff" stroke-width="1"/>
+<text x="556.3" y="219.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.9" font-weight="700" fill="#059669" text-anchor="start" paint-order="stroke" stroke="#ecfdf5" stroke-width="3.2" stroke-linejoin="round" class="panel-label">dromic geod Rust 32c: 151 M/s (7.1x Hav, Karney)</text>
+<polygon points="550.8,250.0 556.0,255.2 550.8,260.4 545.6,255.2" fill="#9f1239" stroke="#ffffff" stroke-width="1"/>
+<text x="560.8" y="259.2" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.9" font-weight="700" fill="#9f1239" text-anchor="start" paint-order="stroke" stroke="#ecfdf5" stroke-width="3.2" stroke-linejoin="round" class="panel-label">dromic rhumb Rust 1T (out=): 69.8 M/s (3.3x Hav)</text>
+<circle cx="550.8" cy="314.6" r="4.6" fill="#ffffff" stroke="#ea580c" stroke-width="2.4"/>
+<text x="560.8" y="304.6" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.9" font-weight="700" fill="#ea580c" text-anchor="start" paint-order="stroke" stroke="#ecfdf5" stroke-width="3.2" stroke-linejoin="round" class="panel-label">dromic NumPy 8T (10M): 22.3 M/s (1.05x Hav)</text>
+<rect x="542.1" y="335.5" width="8.4" height="8.4" fill="#0891b2" stroke="#ffffff" stroke-width="1"/>
+<text x="558.3" y="353.7" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.9" font-weight="700" fill="#0891b2" text-anchor="start" paint-order="stroke" stroke="#ffffff" stroke-width="3.2" stroke-linejoin="round" class="panel-label">dromic geod Rust 1T: 13.8 M/s (7.1x vs C)</text>
+<polygon points="866.2,312.2 871.4,317.4 866.2,322.6 861.0,317.4" fill="#d97706" stroke="#ffffff" stroke-width="1"/>
+<text x="880.2" y="333.4" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.9" font-weight="700" fill="#b45309" text-anchor="end" paint-order="stroke" stroke="#ffffff" stroke-width="3.2" stroke-linejoin="round" class="panel-label">Haversine (NP 1T): 21.1 M/s, 37.9 km err</text>
+<text x="460.0" y="431.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.3" font-weight="400" fill="#475569" text-anchor="middle">Error reduction: dromic achieves &lt;= 25-nanometer max global WGS84 error vs. Haversine's 12.1 km median / 37.9 km max (555 m even on 0.1-100 km legs).</text>
+<text x="460.0" y="448.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.3" font-weight="400" fill="#475569" text-anchor="middle">Core dromic is 100% pure-Python py3-none-any; optional dromic[rust] (dromic-rs) adds zero-JIT multi-ISA SIMD (AVX-512 / AVX2+FMA / NEON) &amp; Rayon.</text>
+</svg>
