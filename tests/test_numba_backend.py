@@ -1555,16 +1555,21 @@ def test_numba_packed_state_and_alloc_1d_small_batch_parity() -> None:
 
 
 def test_public_dromic_numba_device_submodule_serial_and_prange() -> None:
-    """All 10 `dromic.numba` exports compose inside outer `@njit` serial & `prange` loops."""
+    """All 15 `dromic.numba` exports compose inside outer `@njit` serial & `prange` loops."""
     import dromic
     import dromic.numba as dnb
 
     expected_exports = [
+        "pack_ellipsoid",
         "pack_rhumb_line",
         "pack_rhumb_point",
+        "rhumb_azimuth_ellipsoid_scalar",
         "rhumb_azimuth_scalar",
+        "rhumb_direct_ellipsoid_scalar",
         "rhumb_direct_scalar",
+        "rhumb_distance_ellipsoid_scalar",
         "rhumb_distance_scalar",
+        "rhumb_inverse_ellipsoid_scalar",
         "rhumb_inverse_scalar",
         "rhumb_line_position_packed",
         "rhumb_point_azimuth_packed",
@@ -1574,8 +1579,11 @@ def test_public_dromic_numba_device_submodule_serial_and_prange() -> None:
     assert dnb.__all__ == expected_exports
     for sym in expected_exports:
         fn = getattr(dnb, sym)
-        assert hasattr(fn, "targetoptions")
-        assert fn.targetoptions.get("fastmath") is False
+        if sym == "pack_ellipsoid":
+            assert callable(fn)
+        else:
+            assert hasattr(fn, "targetoptions")
+            assert fn.targetoptions.get("fastmath") is False
 
     @numba.njit(fastmath=False)
     def _eval_serial(

@@ -307,7 +307,7 @@ def test_geodesic_float32_and_aliased_input_safety() -> None:
 def test_geodesic_multithreaded_zero_ulp_parity_and_config() -> None:
     """Multi-threaded geodesic batch execution matches 1T 0-ULP and validates parameters."""
     orig_workers, orig_thr = get_geodesic_threads()
-    assert (orig_workers, orig_thr) == (1, 65_536)
+    assert (orig_workers, orig_thr) == (1, 16_384)
 
     with pytest.raises(ValueError, match="workers"):
         set_geodesic_threads(0)
@@ -337,7 +337,7 @@ def test_geodesic_multithreaded_zero_ulp_parity_and_config() -> None:
         ref_inv = geodesic_inverse(la1, lo1, la2, lo2, threads=1)
         ref_dir = geodesic_direct(la1, lo1, az, s, threads=1)
 
-        # Explicit threads=4 kwarg above default 65_536 threshold
+        # Explicit threads=4 kwarg above default 16_384 threshold
         kw_inv = geodesic_inverse(la1, lo1, la2, lo2, threads=4)
         kw_dir = geodesic_direct(la1, lo1, az, s, threads=4)
         for g, r in zip(kw_inv, ref_inv, strict=True):
@@ -347,7 +347,7 @@ def test_geodesic_multithreaded_zero_ulp_parity_and_config() -> None:
 
         # Global set_geodesic_threads(4)
         set_geodesic_threads(4)
-        assert get_geodesic_threads() == (4, 65_536)
+        assert get_geodesic_threads() == (4, 16_384)
         cfg_inv = geodesic_inverse(la1, lo1, la2, lo2)
         cfg_dir = geodesic_direct(la1, lo1, az, s)
         for g, r in zip(cfg_inv, ref_inv, strict=True):

@@ -23,9 +23,9 @@ import sys
 from pathlib import Path
 
 import numpy as np
-import pygeodesy
+import pygeodesy  # type: ignore[import-untyped]
 import pyproj
-from pygeodesy.rhumb.aux_ import RhumbAux
+from pygeodesy.rhumb.aux_ import RhumbAux  # type: ignore[import-untyped]
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:

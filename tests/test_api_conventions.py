@@ -245,6 +245,7 @@ def test_public_reexports_and_all_contract() -> None:
         "geodesic_path_length",
         "geodesic_pdist",
         "geodesic_polygon_area_perimeter",
+        "geodesic_segment_intersect",
         "get_geodesic_threads",
         "get_numba_parallel",
         "get_rhumb_backend",
@@ -263,6 +264,7 @@ def test_public_reexports_and_all_contract() -> None:
         "rhumb_inverse",
         "rhumb_inverse_scalar",
         "rhumb_leg_lengths",
+        "rhumb_nearest_on_path",
         "rhumb_path_length",
         "rhumb_pdist",
         "set_geodesic_threads",
@@ -474,7 +476,7 @@ def test_set_rhumb_backend_thread_safety() -> None:
 
 
 def test_default_numba_parallel_and_geodesic_threads() -> None:
-    """Default parallel thresholds match v0.2.0 tuning (`512` Numba, `65_536` geodesic)."""
+    """Default parallel thresholds match v0.4.0 tuning (`512` Numba, `16_384` geodesic)."""
     from dromic import (
         get_geodesic_threads,
         get_numba_parallel,
@@ -482,7 +484,7 @@ def test_default_numba_parallel_and_geodesic_threads() -> None:
     )
 
     assert get_numba_parallel() == (True, 512)
-    assert get_geodesic_threads() == (1, 65_536)
+    assert get_geodesic_threads() == (1, 16_384)
 
     orig_par, orig_thr = get_numba_parallel()
     try:
@@ -1101,7 +1103,7 @@ def test_masked_array_propagates_nan_rhumb_and_geodesic() -> None:
 def test_rhumb_threads_api_validation_and_zero_ulp_parity() -> None:
     """Pure-NumPy `set_rhumb_threads` / `threads=` validates inputs and matches 1T to 0 ULP."""
     orig_w, orig_t = dromic.get_rhumb_threads()
-    assert orig_w == 1 and orig_t == 131_072
+    assert orig_w == 1 and orig_t == 32_768
 
     for bad in (0, -1, True, False, 1.5):
         with pytest.raises(ValueError):

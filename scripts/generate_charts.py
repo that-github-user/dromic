@@ -31,6 +31,7 @@ FAST_TINT = "#ecfdf5"
 SLOW_TINT = "#f8fafc"
 C_BASE = "#64748b"
 BLUE = "#2563eb"
+ORANGE = "#ea580c"
 GREEN = "#059669"
 PURPLE = "#7c3aed"
 TEAL = "#0891b2"
@@ -102,24 +103,27 @@ def _badge(
 
 def build_batch_speedup_svg() -> str:
     """Two-panel log-log scaling chart: speedup vs raw compiled C pyproj.Geod (= 1.0x)."""
-    w, h = 920, 444
+    w, h = 920, 468
     x_labels = ["1", "10", "100", "1k", "10k", "100k", "1M", "10M"]
     n_pts = len(x_labels)
 
-    # Measured AMD64 v0.2.0 speedup = (raw_pyproj_geod_ns / dromic_ns), float64
-    # Single-threaded pure-Python math (N<=40) + 16K thread-local scratch NumPy (N>40)
-    inv_np = [0.399, 0.336, 0.470, 2.74, 6.44, 6.64, 6.38, 6.41]
-    # Single-threaded Numba (fastmath=False, parallel=False)
-    inv_nb_ser = [2.24, 2.75, 5.60, 6.88, 6.41, 6.38, 6.13, 6.22]
+    # Measured AMD64 v0.4.0 speedup = (raw_pyproj_geod_ns / dromic_ns), float64
+    # Single-threaded pure-Python math (N<=50/60) + 16K TLS-scratch NumPy
+    inv_np = [0.40, 0.33, 0.45, 2.65, 6.44, 6.08, 5.81, 6.06]
+    # Multi-threaded pure NumPy via persistent pool (threads=8, active at N >= 32,768)
+    inv_np_8t: list[float | None] = [None, None, None, None, None, 10.01, 9.76, 9.89]
+    # Single-threaded AVX2 micro-tiled Numba (fastmath=False, parallel=False)
+    inv_nb_ser = [2.07, 3.31, 6.81, 8.68, 7.64, 6.98, 7.03, 7.01]
     # Multi-core Numba prange (fastmath=False, 32-core, active at N >= 512)
-    inv_nb_par: list[float | None] = [None, None, None, 16.26, 45.53, 59.63, 85.72, 86.54]
-    # Multi-threaded GIL-free pyproj.Geod (threads=8, active at N >= 65,536)
-    inv_geod_8t: list[float | None] = [None, None, None, None, None, 5.62, 6.66, 6.62]
+    inv_nb_par: list[float | None] = [None, None, None, 12.26, 60.88, 61.24, 87.72, 93.60]
+    # Multi-threaded GIL-free pyproj.Geod via persistent pool (threads=8, active at N >= 16,384)
+    inv_geod_8t: list[float | None] = [None, None, None, None, None, 4.69, 6.74, 6.70]
 
-    dir_np = [0.180, 0.197, 0.167, 0.870, 1.74, 1.83, 1.78, 1.78]
-    dir_nb_ser = [1.12, 1.54, 1.80, 1.95, 1.94, 1.97, 1.94, 1.93]
-    dir_nb_par: list[float | None] = [None, None, None, 5.63, 27.21, 33.85, 29.47, 30.16]
-    dir_geod_8t: list[float | None] = [None, None, None, None, None, 4.53, 5.75, 5.76]
+    dir_np = [0.18, 0.19, 0.16, 0.83, 1.71, 1.73, 1.72, 1.72]
+    dir_np_8t: list[float | None] = [None, None, None, None, None, 2.42, 3.20, 3.29]
+    dir_nb_ser = [1.03, 1.81, 1.94, 1.98, 1.98, 1.91, 1.95, 1.95]
+    dir_nb_par: list[float | None] = [None, None, None, 5.99, 26.89, 17.39, 29.38, 29.77]
+    dir_geod_8t: list[float | None] = [None, None, None, None, None, 4.23, 4.79, 5.85]
 
     y_min, y_max = 0.08, 220.0
     log_ymin, log_ymax = math.log10(y_min), math.log10(y_max)
@@ -133,49 +137,57 @@ def build_batch_speedup_svg() -> str:
         f'fill="{BG}" stroke="{BORDER}"/>',
         _t(
             w / 2,
-            28,
-            "dromic Speedup vs. Raw Compiled C Baseline (pyproj.Geod 1T = 1.0x)",
-            size=14.8,
+            27,
+            "dromic v0.4.0 Speedup vs. Raw Compiled C Baseline (pyproj.Geod 1T = 1.0x)",
+            size=14.6,
             weight="700",
             anchor="middle",
         ),
         _t(
             w / 2,
-            46,
+            45,
             "AMD64 (32-core Windows, Python 3.12, NumPy 2.5, pyproj 3.8): "
-            "all 4 colored curves are dromic engines (1T geod tracks 1.0x)",
-            size=11.0,
+            "all 5 colored curves are dromic engines (1T geod tracks 1.0x)",
+            size=10.8,
             fill=MUTED,
             anchor="middle",
         ),
     ]
 
-    # Top centered legend (5 items — every dromic curve prefixed with "dromic")
-    leg_y = 68
+    # Two-row centered legend (6 items — every dromic curve prefixed with "dromic")
+    leg_y1, leg_y2 = 65, 83
     parts.extend(
         [
-            f'<line x1="34" y1="{leg_y}" x2="54" y2="{leg_y}" stroke="{BLUE}" stroke-width="2.4"/>',
-            f'<circle cx="44" cy="{leg_y}" r="3.4" fill="{BLUE}"/>',
-            _t(59, leg_y + 3.5, "dromic rhumb NumPy (1T)", size=9.6, weight="600"),
-            f'<line x1="202" y1="{leg_y}" x2="222" y2="{leg_y}" '
+            # Row 1: NumPy 1T, NumPy 8T (persistent pool), Numba 1T (AVX2 micro-tiled)
+            f'<line x1="126" y1="{leg_y1}" x2="146" y2="{leg_y1}" '
+            f'stroke="{BLUE}" stroke-width="2.4"/>',
+            f'<circle cx="136" cy="{leg_y1}" r="3.4" fill="{BLUE}"/>',
+            _t(152, leg_y1 + 3.5, "dromic rhumb NumPy (1T)", size=9.6, weight="600"),
+            f'<line x1="354" y1="{leg_y1}" x2="374" y2="{leg_y1}" '
+            f'stroke="{ORANGE}" stroke-width="2.4"/>',
+            f'<circle cx="364" cy="{leg_y1}" r="3.6" fill="{BG}" '
+            f'stroke="{ORANGE}" stroke-width="2.1"/>',
+            _t(380, leg_y1 + 3.5, "dromic rhumb NumPy (8T pool)", size=9.6, weight="600"),
+            f'<line x1="608" y1="{leg_y1}" x2="628" y2="{leg_y1}" '
             f'stroke="{GREEN}" stroke-width="2.4"/>',
-            f'<polygon points="212,{leg_y - 4.0} 216,{leg_y} 212,{leg_y + 4.0} '
-            f'208,{leg_y}" fill="{GREEN}"/>',
-            _t(227, leg_y + 3.5, "dromic rhumb numba (1T)", size=9.6, weight="600"),
-            f'<line x1="370" y1="{leg_y}" x2="390" y2="{leg_y}" '
+            f'<polygon points="618,{leg_y1 - 4.0} 622,{leg_y1} 618,{leg_y1 + 4.0} '
+            f'614,{leg_y1}" fill="{GREEN}"/>',
+            _t(634, leg_y1 + 3.5, "dromic rhumb numba (1T AVX2)", size=9.6, weight="600"),
+            # Row 2: Numba 32c, Geod 8T, Baseline pyproj.Geod C
+            f'<line x1="126" y1="{leg_y2}" x2="146" y2="{leg_y2}" '
             f'stroke="{PURPLE}" stroke-width="2.4"/>',
-            f'<polygon points="380,{leg_y - 4.2} 384.2,{leg_y + 3.4} '
-            f'375.8,{leg_y + 3.4}" fill="{PURPLE}"/>',
-            _t(395, leg_y + 3.5, "dromic rhumb numba (32c)", size=9.6, weight="600"),
-            f'<line x1="544" y1="{leg_y}" x2="564" y2="{leg_y}" '
+            f'<polygon points="136,{leg_y2 - 4.2} 140.2,{leg_y2 + 3.4} '
+            f'131.8,{leg_y2 + 3.4}" fill="{PURPLE}"/>',
+            _t(152, leg_y2 + 3.5, "dromic rhumb numba (32c)", size=9.6, weight="600"),
+            f'<line x1="354" y1="{leg_y2}" x2="374" y2="{leg_y2}" '
             f'stroke="{TEAL}" stroke-width="2.4"/>',
-            f'<rect x="550.8" y="{leg_y - 3.2:.1f}" width="6.4" height="6.4" fill="{TEAL}"/>',
-            _t(569, leg_y + 3.5, "dromic geod (8T C)", size=9.6, weight="600"),
-            f'<line x1="684" y1="{leg_y}" x2="704" y2="{leg_y}" stroke="{C_BASE}" '
+            f'<rect x="360.8" y="{leg_y2 - 3.2:.1f}" width="6.4" height="6.4" fill="{TEAL}"/>',
+            _t(380, leg_y2 + 3.5, "dromic geod (8T C pool)", size=9.6, weight="600"),
+            f'<line x1="608" y1="{leg_y2}" x2="628" y2="{leg_y2}" stroke="{C_BASE}" '
             'stroke-width="2" stroke-dasharray="6,4"/>',
             _t(
-                709,
-                leg_y + 3.5,
+                634,
+                leg_y2 + 3.5,
                 "Baseline: pyproj.Geod C (1.0x)",
                 size=9.6,
                 weight="600",
@@ -190,25 +202,28 @@ def build_batch_speedup_svg() -> str:
             66.0,
             430.0,
             inv_np,
+            inv_np_8t,
             inv_nb_ser,
             inv_nb_par,
             inv_geod_8t,
             {
                 0: ("0.40x", 8, 15),
-                3: ("2.7x", 4, 17),
-                7: ("6.4x (1T)", -2, -10),
+                3: ("2.7x", 4, 16),
+                7: ("6.1x (1T)", -2, 18),
             },
             {
-                0: ("2.2x", 8, -9),
-                3: ("6.9x", 0, -10),
-                7: ("6.2x (1T)", -2, 17),
+                7: ("9.9x (8T)", -2, -10),
             },
             {
-                3: ("16.3x", -2, -10),
-                7: ("86.5x (32c)", -2, -10),
+                0: ("2.1x", 8, -9),
+                3: ("8.7x", -4, 15),
             },
             {
-                5: ("5.6x (8T)", 4, 17),
+                3: ("12.3x", 2, -10),
+                7: ("93.6x (32c)", -2, -10),
+            },
+            {
+                5: ("4.7x (8T)", 4, 17),
             },
         ),
         (
@@ -216,30 +231,33 @@ def build_batch_speedup_svg() -> str:
             518.0,
             882.0,
             dir_np,
+            dir_np_8t,
             dir_nb_ser,
             dir_nb_par,
             dir_geod_8t,
             {
                 0: ("0.18x", 8, 15),
-                3: ("0.87x", 4, 16),
-                7: ("1.78x (1T)", -2, 17),
+                3: ("0.83x", 4, 16),
+                7: ("1.72x (1T)", -2, 17),
             },
             {
-                0: ("1.1x", 8, -10),
+                7: ("3.3x (8T)", -2, -8),
+            },
+            {
+                0: ("1.03x", 8, -9),
                 3: ("2.0x", 0, -10),
-                7: ("1.93x (1T)", -2, -10),
             },
             {
-                3: ("5.6x", -2, -10),
-                7: ("30.2x (32c)", -2, -10),
+                3: ("6.0x", -2, -10),
+                7: ("29.8x (32c)", -2, -10),
             },
             {
-                7: ("5.8x (8T)", -2, -10),
+                7: ("5.9x (8T)", -2, -10),
             },
         ),
     ]
 
-    py_top, py_bot = 108.0, 350.0
+    py_top, py_bot = 122.0, 368.0
 
     def map_y(val: float) -> float:
         frac = (math.log10(val) - log_ymin) / (log_ymax - log_ymin)
@@ -252,17 +270,19 @@ def build_batch_speedup_svg() -> str:
         px_left,
         px_right,
         np_vals,
+        np_8t,
         nb_ser,
         nb_par,
         geod_8t,
         np_ann,
+        np8_ann,
         nbs_ann,
         nbp_ann,
         g8_ann,
     ) in panels:
         pw = px_right - px_left
         parts.append(
-            _t((px_left + px_right) / 2, 97, title, size=12.5, weight="700", anchor="middle")
+            _t((px_left + px_right) / 2, 111, title, size=12.4, weight="700", anchor="middle")
         )
 
         # Layer 1: Shaded faster / call-overhead background zones
@@ -334,6 +354,21 @@ def build_batch_speedup_svg() -> str:
             f'<polyline points="{pts_np}" fill="none" stroke="{BLUE}" stroke-width="2.4" '
             'stroke-linejoin="round"/>'
         )
+        # NumPy 8T persistent-pool branch: dashed fork from N=10k 1T to N=100k (threshold=32,768)
+        np8_pts = [(xs[i], map_y(v)) for i, v in enumerate(np_8t) if v is not None]
+        if np8_pts:
+            x_nfork, y_nfork = xs[4], map_y(np_vals[4])
+            parts.append(
+                f'<line x1="{x_nfork:.1f}" y1="{y_nfork:.1f}" '
+                f'x2="{np8_pts[0][0]:.1f}" y2="{np8_pts[0][1]:.1f}" '
+                f'stroke="{ORANGE}" stroke-width="1.8" stroke-dasharray="4,3"/>'
+            )
+            pts_np8 = " ".join(f"{x:.1f},{y:.1f}" for x, y in np8_pts)
+            parts.append(
+                f'<polyline points="{pts_np8}" fill="none" stroke="{ORANGE}" stroke-width="2.4" '
+                'stroke-linejoin="round"/>'
+            )
+
         pts_nbs = " ".join(f"{x:.1f},{map_y(v):.1f}" for x, v in zip(xs, nb_ser, strict=True))
         parts.append(
             f'<polyline points="{pts_nbs}" fill="none" stroke="{GREEN}" stroke-width="2.4" '
@@ -354,7 +389,7 @@ def build_batch_speedup_svg() -> str:
                 'stroke-linejoin="round"/>'
             )
 
-        # Geodesic 8T branch: dashed connector from N=10k 1T C parity to N=100k (threshold=65,536)
+        # Geodesic 8T branch: dashed connector from N=10k 1T C parity to N=100k (threshold=16,384)
         g8_pts = [(xs[i], map_y(v)) for i, v in enumerate(geod_8t) if v is not None]
         if g8_pts:
             x_gfork, y_gfork = xs[4], y_one
@@ -374,6 +409,11 @@ def build_batch_speedup_svg() -> str:
             parts.append(
                 f'<circle cx="{x_pos:.1f}" cy="{yy:.1f}" r="3.5" '
                 f'fill="{BLUE}" stroke="{BG}" stroke-width="1"/>'
+            )
+        for x_pos, yy in np8_pts:
+            parts.append(
+                f'<circle cx="{x_pos:.1f}" cy="{yy:.1f}" r="3.6" '
+                f'fill="{BG}" stroke="{ORANGE}" stroke-width="2.1"/>'
             )
         for x_pos, val in zip(xs, nb_ser, strict=True):
             yy = map_y(val)
@@ -430,11 +470,30 @@ def build_batch_speedup_svg() -> str:
                         x_pos + dx,
                         yy + dy,
                         txt,
-                        size=9.6,
+                        size=9.5,
                         weight="700",
                         fill=BLUE,
                         anchor=anc,
                         halo=halo_col,
+                        role_cls="panel-label",
+                    )
+                )
+
+        for idx, val_opt in enumerate(np_8t):
+            if val_opt is not None and idx in np8_ann:
+                yy = map_y(val_opt)
+                txt, dx, dy = np8_ann[idx]
+                anc = "end" if idx == n_pts - 1 else "middle"
+                parts.append(
+                    _t(
+                        xs[idx] + dx,
+                        yy + dy,
+                        txt,
+                        size=9.5,
+                        weight="700",
+                        fill=ORANGE,
+                        anchor=anc,
+                        halo=FAST_TINT,
                         role_cls="panel-label",
                     )
                 )
@@ -450,7 +509,7 @@ def build_batch_speedup_svg() -> str:
                         x_pos + dx,
                         yy + dy,
                         txt,
-                        size=9.6,
+                        size=9.5,
                         weight="700",
                         fill="#047857",
                         anchor=anc,
@@ -469,7 +528,7 @@ def build_batch_speedup_svg() -> str:
                         xs[idx] + dx,
                         yy + dy,
                         txt,
-                        size=9.6,
+                        size=9.5,
                         weight="700",
                         fill=PURPLE,
                         anchor=anc,
@@ -488,7 +547,7 @@ def build_batch_speedup_svg() -> str:
                         xs[idx] + dx,
                         yy + dy,
                         txt,
-                        size=9.6,
+                        size=9.5,
                         weight="700",
                         fill=TEAL,
                         anchor=anc,
@@ -509,10 +568,10 @@ def build_batch_speedup_svg() -> str:
     parts.append(
         _t(
             w / 2,
-            408,
+            430,
             "Fairness note: Baseline pyproj.Geod solves ellipsoidal geodesics in 1T C; "
-            "dromic geod tracks 1.0x in 1T and reaches 6.7x/5.8x (8T) to 9.9x/7.9x (32T).",
-            size=9.6,
+            "dromic geod tracks 1.0x in 1T and reaches 6.7x/5.9x (8T pool, N >= 16k).",
+            size=9.5,
             fill=MUTED,
             anchor="middle",
         )
@@ -520,10 +579,10 @@ def build_batch_speedup_svg() -> str:
     parts.append(
         _t(
             w / 2,
-            423,
-            "Linux CI: 2-vCPU x86_64 reaches 8.99x/2.52x (rhumb numba 2c) & 1.48x/1.47x (geod); "
-            "4-vCPU aarch64 reaches 21.2x/6.41x & 3.75x/3.46x (inv/dir).",
-            size=9.6,
+            446,
+            "v0.4.0 persistent pool unlocks 9.9x/3.3x in pure NumPy (8T, N >= 32k); "
+            "AVX2 micro-tiled Numba 1T beats NumPy 1T across all batch sizes.",
+            size=9.5,
             fill=MUTED,
             anchor="middle",
         )
@@ -534,7 +593,7 @@ def build_batch_speedup_svg() -> str:
 
 def build_throughput_comparison_svg() -> str:
     """Two-panel bar chart: Linux x86_64 CI 10M throughput & same-formula PyGeodesy comparison."""
-    w, h = 920, 444
+    w, h = 920, 460
     parts: list[str] = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" '
         f'viewBox="0 0 {w} {h}" role="img" '
@@ -664,7 +723,7 @@ def build_throughput_comparison_svg() -> str:
     # Vertical divider between panels
     parts.append(f'<line x1="464" y1="68" x2="464" y2="400" stroke="{GRID}" stroke-width="1.2"/>')
 
-    # --- Right panel: Same-formula O(n^6) Rhumb Series (log10 pairs/s, AMD64) ---
+    # --- Right panel: Same-formula O(n^6) Rhumb Series (log10 pairs/s, AMD64 v0.4.0) ---
     rx_label = 640.0
     rx_left = 648.0
     rx_right = 890.0
@@ -675,8 +734,8 @@ def build_throughput_comparison_svg() -> str:
         _t(
             694,
             76,
-            "Same O(n^6) Rhumb Series: Inverse (AMD64, log)",
-            size=12.0,
+            "Same O(n^6) Rhumb Series: Inverse (AMD64 v0.4.0)",
+            size=11.8,
             weight="700",
             anchor="middle",
         )
@@ -709,19 +768,20 @@ def build_throughput_comparison_svg() -> str:
     )
 
     right_rows = [
-        ("dromic numba (1M, 32c)", 177_201_283.0, "177M/s (219,400x)", PURPLE),
-        ("dromic NumPy (1M, 1T)", 13_191_690.0, "13.2M/s (16,330x)", BLUE),
-        ("dromic numba (1M, 1T)", 12_676_681.0, "12.7M/s (15,693x)", GREEN),
-        ("dromic numba (N = 1)", 3_643_916.0, "3.64M/s (4,511x)", "#10b981"),
-        ("dromic math (N = 1)", 597_300.0, "597k/s (739x)", "#60a5fa"),
+        ("dromic numba (1M, 32c)", 179_211_470.0, "179M/s (221,850x)", PURPLE),
+        ("dromic NumPy (1M, 8T)", 19_960_080.0, "20.0M/s (24,710x)", ORANGE),
+        ("dromic numba (1M, 1T)", 14_367_816.0, "14.4M/s (17,790x)", GREEN),
+        ("dromic NumPy (1M, 1T)", 11_876_485.0, "11.9M/s (14,700x)", BLUE),
+        ("dromic.numba (N = 1)", 5_117_707.0, "5.12M/s (6,335x)", "#10b981"),
+        ("dromic math (N = 1)", 577_601.0, "578k/s (715x)", "#60a5fa"),
         ("Baseline: PyGeodesy", 807.8, "808/s (1.0x)", AMBER),
     ]
 
     for i, (lbl, rate, rate_txt, col) in enumerate(right_rows):
-        by = 102.0 + i * 43.0
-        bh = 22.0
+        by = 98.0 + i * 37.5
+        bh = 20.5
         bw = max(6.0, ((math.log10(rate) - log_min) / (log_max - log_min)) * rw)
-        parts.append(_t(rx_label, by + 15.0, lbl, size=9.5, fill=TEXT, anchor="end"))
+        parts.append(_t(rx_label, by + 14.0, lbl, size=9.4, fill=TEXT, anchor="end"))
         parts.append(
             f'<rect x="{rx_left:.1f}" y="{by:.1f}" width="{bw:.1f}" '
             f'height="{bh:.1f}" rx="3" fill="{col}"/>'
@@ -730,9 +790,9 @@ def build_throughput_comparison_svg() -> str:
             parts.append(
                 _t(
                     rx_left + bw - 6,
-                    by + 15.0,
+                    by + 14.0,
                     rate_txt,
-                    size=9.4,
+                    size=9.2,
                     weight="700",
                     fill="#ffffff",
                     anchor="end",
@@ -743,9 +803,9 @@ def build_throughput_comparison_svg() -> str:
             parts.append(
                 _t(
                     rx_left + bw + 6,
-                    by + 15.0,
+                    by + 14.0,
                     rate_txt,
-                    size=9.4,
+                    size=9.2,
                     weight="700",
                     fill=TEXT,
                     halo=BG,
@@ -754,14 +814,25 @@ def build_throughput_comparison_svg() -> str:
                 )
             )
 
-    # Bottom fairness footnote
+    # Bottom fairness footnotes
     parts.append(
         _t(
             w / 2,
-            426,
+            425,
             "Fairness note: Left panel shows Linux x86_64 CI (ubuntu-24.04, 2-vCPU). "
             "Right panel compares Karney O(n^6) rhumb series vs. scalar PyGeodesy.",
-            size=9.6,
+            size=9.5,
+            fill=MUTED,
+            anchor="middle",
+        )
+    )
+    parts.append(
+        _t(
+            w / 2,
+            442,
+            "Distance-only (AMD64, 10M): dromic rhumb_distance hits 22.8M/s (NumPy 8T, "
+            "beating Haversine 21.4M/s) and 249M/s (Numba 32c, 11.6x Haversine).",
+            size=9.5,
             fill=MUTED,
             anchor="middle",
         )

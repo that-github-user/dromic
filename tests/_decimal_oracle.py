@@ -176,12 +176,12 @@ def decimal_rhumb_inverse(
             az_deg = 0.0
         if abs(psi12) >= abs(lam12):
             ratio = lam12 / psi12
-            s12 = abs(m12) * (D(1) + ratio * ratio).sqrt()
+            d_s12 = abs(m12) * (D(1) + ratio * ratio).sqrt()
         else:
             ratio = psi12 / lam12
             # s12 = |m12 / psi12| * |lam12| * sqrt(1 + ratio^2)
-            s12 = abs(m12 / psi12) * abs(lam12) * (D(1) + ratio * ratio).sqrt()
-        return az_deg, float(s12)
+            d_s12 = abs(m12 / psi12) * abs(lam12) * (D(1) + ratio * ratio).sqrt()
+        return az_deg, float(d_s12)
 
 
 def decimal_rhumb_direct(

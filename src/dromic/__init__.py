@@ -14,6 +14,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from dromic._ellipsoid import (
+    _EMPTY_ELLIPSOID_BUNDLE,
     CLARKE1866,
     FAI_SPHERE,
     GRS80,
@@ -22,6 +23,10 @@ from dromic._ellipsoid import (
     NAD83,
     WGS84,
     Ellipsoid,
+    _EllipsoidBundle,
+    _set_ellipsoid_bundle,
+    _set_ellipsoid_context_getter,
+    _set_wgs84_rhumb_dispatch,
 )
 from dromic._geodesic import (
     _check_intermediate_args,
@@ -44,6 +49,7 @@ from dromic._geodesic import (
     geodesic_path_length,
     geodesic_pdist,
     geodesic_polygon_area_perimeter,
+    geodesic_segment_intersect,
     get_geodesic_threads,
     set_geodesic_threads,
 )
@@ -57,13 +63,19 @@ from dromic._lines import (
     _set_lines_context_getter,
     rhumb_cross_track,
     rhumb_cross_track_scalar,
+    rhumb_nearest_on_path,
 )
 from dromic._math import _as_float64_masked_safe, wrap_lon180_scalar
 from dromic._rhumb_array_api import (
     rhumb_azimuth_array_api,
+    rhumb_cdist_array_api,
     rhumb_direct_array_api,
     rhumb_distance_array_api,
+    rhumb_intermediate_array_api,
     rhumb_inverse_array_api,
+    rhumb_leg_lengths_array_api,
+    rhumb_path_length_array_api,
+    rhumb_pdist_array_api,
 )
 from dromic._rhumb_numpy import (
     _check_rhumb_threads,
@@ -93,7 +105,7 @@ from dromic._rhumb_scalar import (
 )
 from dromic._types import ArrayInput, ArrayLike, FloatArray, ScalarInput
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 RhumbBackend = Literal["numpy", "numba"]
 _RhumbScalarKernel = Callable[[float, float, float, float], tuple[float, float]]
@@ -152,6 +164,14 @@ class _NumbaKernels(NamedTuple):
     dir_numba: _RhumbNumbaKernel
     dist_numba: _RhumbNumbaReduceKernel
     azi_numba: _RhumbNumbaReduceKernel
+    inv_1d_serial: Any
+    dir_1d_serial: Any
+    dist_1d_serial: Any
+    azi_1d_serial: Any
+    inv_loop: Any
+    dir_loop: Any
+    dist_loop: Any
+    azi_loop: Any
     leg_numba: _RhumbNumbaLegKernel
     path_numba: _RhumbNumbaPathKernel
     cdist_numba: Any
@@ -167,6 +187,20 @@ class _NumbaKernels(NamedTuple):
     table_azi_edges: Any
     table_dist_1tok: Any
     table_inv_1tok: Any
+    table_azi_1tok: Any
+    table_pdist: Any
+    table_build_ecef: Any
+    table_ecef_dist_sq: Any
+    table_within_radius_cands: Any
+    ell_inv_scalar: Any
+    ell_dir_scalar: Any
+    ell_dist_scalar: Any
+    ell_azi_scalar: Any
+    ell_inv_batch: Any
+    ell_dir_batch: Any
+    ell_dist_batch: Any
+    ell_azi_batch: Any
+    ell_pack_params: Any
 
 
 class _BackendBundle(NamedTuple):
@@ -181,11 +215,20 @@ class _BackendBundle(NamedTuple):
     dir_numba: _RhumbNumbaKernel | None
     dist_numba: _RhumbNumbaReduceKernel | None
     azi_numba: _RhumbNumbaReduceKernel | None
+    inv_1d_serial: Any
+    dir_1d_serial: Any
+    dist_1d_serial: Any
+    azi_1d_serial: Any
+    inv_loop: Any
+    dir_loop: Any
+    dist_loop: Any
+    azi_loop: Any
     leg_numba: _RhumbNumbaLegKernel | None
     path_numba: _RhumbNumbaPathKernel | None
     cdist_numba: Any
     pdist_numba: Any
     lines_bundle: _LinesBundle
+    ellipsoid_bundle: _EllipsoidBundle
     parallel: bool
     parallel_threshold: int
 
@@ -194,7 +237,8 @@ _F64_DTYPE: np.dtype[np.float64] = np.dtype(np.float64)
 _F32_DTYPE: np.dtype[np.float32] = np.dtype(np.float32)
 _NDARRAY = np.ndarray
 _SCALAR_TYPES = (int, float, np.floating, np.integer)
-_TINY_1D_THRESHOLD: int = 40
+_TINY_1D_THRESHOLD: int = 50
+_TINY_1D_DIRECT_THRESHOLD: int = 60
 _TINY_1_TO_K_THRESHOLD: int = 48
 _TINY_LEGS_THRESHOLD: int = 48
 _DEFAULT_NUMBA_PARALLEL_THRESHOLD: int = 512
@@ -220,6 +264,9 @@ def _make_bundle(
             parallel,
             parallel_threshold,
         )
+        eb = _EMPTY_ELLIPSOID_BUNDLE._replace(
+            parallel=parallel, parallel_threshold=parallel_threshold
+        )
         return _BackendBundle(
             name=name,
             inv_scalar=rhumb_inverse_scalar_math,
@@ -230,11 +277,20 @@ def _make_bundle(
             dir_numba=None,
             dist_numba=None,
             azi_numba=None,
+            inv_1d_serial=None,
+            dir_1d_serial=None,
+            dist_1d_serial=None,
+            azi_1d_serial=None,
+            inv_loop=None,
+            dir_loop=None,
+            dist_loop=None,
+            azi_loop=None,
             leg_numba=None,
             path_numba=None,
             cdist_numba=None,
             pdist_numba=None,
             lines_bundle=lb,
+            ellipsoid_bundle=eb,
             parallel=parallel,
             parallel_threshold=parallel_threshold,
         )
@@ -252,6 +308,24 @@ def _make_bundle(
         table_inv_1tok=kern.table_inv_1tok,
         parallel=parallel,
         parallel_threshold=parallel_threshold,
+        table_azi_1tok=kern.table_azi_1tok,
+        table_pdist=kern.table_pdist,
+        table_build_ecef=kern.table_build_ecef,
+        table_ecef_dist_sq=kern.table_ecef_dist_sq,
+        table_within_radius_cands=kern.table_within_radius_cands,
+    )
+    eb = _EllipsoidBundle(
+        inv_scalar=kern.ell_inv_scalar,
+        dir_scalar=kern.ell_dir_scalar,
+        dist_scalar=kern.ell_dist_scalar,
+        azi_scalar=kern.ell_azi_scalar,
+        inv_batch=kern.ell_inv_batch,
+        dir_batch=kern.ell_dir_batch,
+        dist_batch=kern.ell_dist_batch,
+        azi_batch=kern.ell_azi_batch,
+        pack_params=kern.ell_pack_params,
+        parallel=parallel,
+        parallel_threshold=parallel_threshold,
     )
     return _BackendBundle(
         name=name,
@@ -263,11 +337,20 @@ def _make_bundle(
         dir_numba=kern.dir_numba,
         dist_numba=kern.dist_numba,
         azi_numba=kern.azi_numba,
+        inv_1d_serial=kern.inv_1d_serial,
+        dir_1d_serial=kern.dir_1d_serial,
+        dist_1d_serial=kern.dist_1d_serial,
+        azi_1d_serial=kern.azi_1d_serial,
+        inv_loop=kern.inv_loop,
+        dir_loop=kern.dir_loop,
+        dist_loop=kern.dist_loop,
+        azi_loop=kern.azi_loop,
         leg_numba=kern.leg_numba,
         path_numba=kern.path_numba,
         cdist_numba=kern.cdist_numba,
         pdist_numba=kern.pdist_numba,
         lines_bundle=lb,
+        ellipsoid_bundle=eb,
         parallel=parallel,
         parallel_threshold=parallel_threshold,
     )
@@ -277,19 +360,38 @@ def _numba_kernels() -> _NumbaKernels:
     """Lazily import the optional Numba backend (strictly `fastmath=False`)."""
     try:
         from dromic._rhumb_numba import (
+            _azi_1d_alloc_serial,
+            _dir_1d_alloc_serial,
+            _dist_1d_alloc_serial,
+            _inv_1d_alloc_serial,
+            _rhumb_azimuth_loop,
+            _rhumb_direct_loop,
+            _rhumb_distance_loop,
+            _rhumb_inverse_loop,
             build_point_table_numba,
+            pack_ellipsoid_params,
+            point_table_azimuth_1tok_numba,
             point_table_azimuth_edges_numba,
             point_table_distance_1tok_numba,
             point_table_distance_edges_numba,
             point_table_inverse_1tok_numba,
             point_table_inverse_edges_numba,
+            point_table_pdist_numba,
+            rhumb_azimuth_ellipsoid_numba,
+            rhumb_azimuth_ellipsoid_scalar_numba,
             rhumb_azimuth_numba,
             rhumb_azimuth_scalar_numba,
             rhumb_cdist_numba,
+            rhumb_direct_ellipsoid_numba,
+            rhumb_direct_ellipsoid_scalar_numba,
             rhumb_direct_numba,
             rhumb_direct_scalar_numba,
+            rhumb_distance_ellipsoid_numba,
+            rhumb_distance_ellipsoid_scalar_numba,
             rhumb_distance_numba,
             rhumb_distance_scalar_numba,
+            rhumb_inverse_ellipsoid_numba,
+            rhumb_inverse_ellipsoid_scalar_numba,
             rhumb_inverse_numba,
             rhumb_inverse_scalar_numba,
             rhumb_leg_lengths_numba,
@@ -300,6 +402,9 @@ def _numba_kernels() -> _NumbaKernels:
             rhumb_point_azimuth_packed_numba,
             rhumb_point_distance_packed_numba,
             rhumb_point_inverse_packed_numba,
+            table_build_ecef_numba,
+            table_ecef_dist_sq_numba,
+            table_within_radius_ecef_candidates_numba,
         )
     except ImportError as exc:
         raise ImportError(
@@ -314,6 +419,14 @@ def _numba_kernels() -> _NumbaKernels:
         dir_numba=rhumb_direct_numba,
         dist_numba=rhumb_distance_numba,
         azi_numba=rhumb_azimuth_numba,
+        inv_1d_serial=_inv_1d_alloc_serial,
+        dir_1d_serial=_dir_1d_alloc_serial,
+        dist_1d_serial=_dist_1d_alloc_serial,
+        azi_1d_serial=_azi_1d_alloc_serial,
+        inv_loop=_rhumb_inverse_loop,
+        dir_loop=_rhumb_direct_loop,
+        dist_loop=_rhumb_distance_loop,
+        azi_loop=_rhumb_azimuth_loop,
         leg_numba=rhumb_leg_lengths_numba,
         path_numba=rhumb_path_length_numba,
         cdist_numba=rhumb_cdist_numba,
@@ -329,6 +442,20 @@ def _numba_kernels() -> _NumbaKernels:
         table_azi_edges=point_table_azimuth_edges_numba,
         table_dist_1tok=point_table_distance_1tok_numba,
         table_inv_1tok=point_table_inverse_1tok_numba,
+        table_azi_1tok=point_table_azimuth_1tok_numba,
+        table_pdist=point_table_pdist_numba,
+        table_build_ecef=table_build_ecef_numba,
+        table_ecef_dist_sq=table_ecef_dist_sq_numba,
+        table_within_radius_cands=table_within_radius_ecef_candidates_numba,
+        ell_inv_scalar=rhumb_inverse_ellipsoid_scalar_numba,
+        ell_dir_scalar=rhumb_direct_ellipsoid_scalar_numba,
+        ell_dist_scalar=rhumb_distance_ellipsoid_scalar_numba,
+        ell_azi_scalar=rhumb_azimuth_ellipsoid_scalar_numba,
+        ell_inv_batch=rhumb_inverse_ellipsoid_numba,
+        ell_dir_batch=rhumb_direct_ellipsoid_numba,
+        ell_dist_batch=rhumb_distance_ellipsoid_numba,
+        ell_azi_batch=rhumb_azimuth_ellipsoid_numba,
+        ell_pack_params=pack_ellipsoid_params,
     )
 
 
@@ -389,6 +516,10 @@ def _lines_ctx_getter() -> _LinesBundle:
     return _active_bundle().lines_bundle
 
 
+def _ellipsoid_ctx_getter() -> _EllipsoidBundle:
+    return _active_bundle().ellipsoid_bundle
+
+
 def _install_direct_scalar_locked(b: _BackendBundle) -> None:
     global _RHUMB_INV_SCALAR_IMPL, _RHUMB_DIR_SCALAR_IMPL
     global _RHUMB_DIST_SCALAR_IMPL, _RHUMB_AZI_SCALAR_IMPL
@@ -403,6 +534,7 @@ def _apply_global_bundle_locked(b: _BackendBundle) -> None:
     global _CURRENT_BUNDLE
     _CURRENT_BUNDLE = b
     _set_lines_bundle(b.lines_bundle)
+    _set_ellipsoid_bundle(b.ellipsoid_bundle)
     if _ACTIVE_CTX_COUNT == 0:
         _install_direct_scalar_locked(b)
 
@@ -419,6 +551,7 @@ def _ctx_enter() -> None:
             _RHUMB_DIST_SCALAR_IMPL = _ctx_dist_scalar
             _RHUMB_AZI_SCALAR_IMPL = _ctx_azi_scalar
             _set_lines_context_getter(_lines_ctx_getter)
+            _set_ellipsoid_context_getter(_ellipsoid_ctx_getter)
 
 
 def _ctx_exit() -> None:
@@ -428,6 +561,7 @@ def _ctx_exit() -> None:
         if _ACTIVE_CTX_COUNT == 0:
             _install_direct_scalar_locked(_CURRENT_BUNDLE)
             _set_lines_context_getter(None)
+            _set_ellipsoid_context_getter(None)
 
 
 @contextlib.contextmanager
@@ -469,9 +603,15 @@ def set_numba_parallel(enabled: bool, *, threshold: int = 512) -> None:
     with _BACKEND_LOCK:
         cur = _CURRENT_BUNDLE
         new_lb = cur.lines_bundle._replace(parallel=new_parallel, parallel_threshold=new_threshold)
+        new_eb = cur.ellipsoid_bundle._replace(
+            parallel=new_parallel, parallel_threshold=new_threshold
+        )
         _apply_global_bundle_locked(
             cur._replace(
-                lines_bundle=new_lb, parallel=new_parallel, parallel_threshold=new_threshold
+                lines_bundle=new_lb,
+                ellipsoid_bundle=new_eb,
+                parallel=new_parallel,
+                parallel_threshold=new_threshold,
             )
         )
 
@@ -559,14 +699,20 @@ def _promote(x: Any) -> NDArray[Any]:
     return np.asarray(x, dtype=np.float64)
 
 
-def _is_tiny_matched_1d(a: NDArray[Any], b: NDArray[Any], c: NDArray[Any], d: NDArray[Any]) -> bool:
+def _is_tiny_matched_1d(
+    a: NDArray[Any],
+    b: NDArray[Any],
+    c: NDArray[Any],
+    d: NDArray[Any],
+    limit: int = _TINY_1D_THRESHOLD,
+) -> bool:
     return (
         a.ndim == 1
         and b.ndim == 1
         and c.ndim == 1
         and d.ndim == 1
         and a.shape == b.shape == c.shape == d.shape
-        and 1 <= a.shape[0] <= _TINY_1D_THRESHOLD
+        and 1 <= a.shape[0] <= limit
         and a.flags.c_contiguous
         and b.flags.c_contiguous
         and c.flags.c_contiguous
@@ -756,6 +902,69 @@ def rhumb_inverse(
     if threads is not None:
         _check_rhumb_threads(threads)
 
+    # Fast matched 1-D C-contiguous float64 Numba dispatch (excludes MaskedArray & foreign XP)
+    if (
+        type(lat1) is _NDARRAY
+        and type(lon1) is _NDARRAY
+        and type(lat2) is _NDARRAY
+        and type(lon2) is _NDARRAY
+    ):
+        bundle_1d = _active_bundle() if _ACTIVE_CTX_COUNT else _CURRENT_BUNDLE
+        if (
+            bundle_1d.inv_1d_serial is not None
+            and lat1.ndim == 1
+            and lat1.shape == lon1.shape == lat2.shape == lon2.shape
+            and lat1.dtype == _F64_DTYPE
+            and lon1.dtype == _F64_DTYPE
+            and lat2.dtype == _F64_DTYPE
+            and lon2.dtype == _F64_DTYPE
+            and lat1.flags.c_contiguous
+            and lon1.flags.c_contiguous
+            and lat2.flags.c_contiguous
+            and lon2.flags.c_contiguous
+        ):
+            n1 = lat1.shape[0]
+            use_par1 = (bundle_1d.parallel if threads is None else (threads > 1)) and (
+                n1 >= bundle_1d.parallel_threshold
+            )
+            if n1 > 0 and not use_par1:
+                if out is None:
+                    return bundle_1d.inv_1d_serial(lat1, lon1, lat2, lon2)
+                if (
+                    isinstance(out, tuple)
+                    and len(out) == 2
+                    and type(out[0]) is _NDARRAY
+                    and type(out[1]) is _NDARRAY
+                    and out[0].shape == lat1.shape
+                    and out[1].shape == lat1.shape
+                    and out[0].dtype == _F64_DTYPE
+                    and out[1].dtype == _F64_DTYPE
+                    and out[0].flags.c_contiguous
+                    and out[1].flags.c_contiguous
+                    and out[0].flags.writeable
+                    and out[1].flags.writeable
+                ):
+                    o0, o1 = out
+                    if (
+                        o0 is not o1
+                        and o0.base is None
+                        and o1.base is None
+                        and lat1.base is None
+                        and lon1.base is None
+                        and lat2.base is None
+                        and lon2.base is None
+                        and o0 is not lat1
+                        and o0 is not lon1
+                        and o0 is not lat2
+                        and o0 is not lon2
+                        and o1 is not lat1
+                        and o1 is not lon1
+                        and o1 is not lat2
+                        and o1 is not lon2
+                    ):
+                        bundle_1d.inv_loop(lat1, lon1, lat2, lon2, o0, o1)
+                        return o0, o1
+
     # Tier 2: numeric scalars (int, np.floating, np.integer) unboxed to native float
     if (
         isinstance(lat1, _SCALAR_TYPES)
@@ -771,6 +980,8 @@ def rhumb_inverse(
     if _is_foreign_xp(lat1) or _is_foreign_xp(lon1) or _is_foreign_xp(lat2) or _is_foreign_xp(lon2):
         if out is not None:
             raise ValueError("out= is only supported for NumPy ndarray inputs.")
+        if threads is not None:
+            raise ValueError("threads= is only supported for NumPy ndarray inputs.")
         return rhumb_inverse_array_api(lat1, lon1, lat2, lon2)
 
     # Promote without pre-broadcasting (and keep float32 zero-copy) so shapes remain hoistable
@@ -933,6 +1144,69 @@ def rhumb_direct(
     if threads is not None:
         _check_rhumb_threads(threads)
 
+    # Fast matched 1-D C-contiguous float64 Numba dispatch (excludes MaskedArray & foreign XP)
+    if (
+        type(lat1) is _NDARRAY
+        and type(lon1) is _NDARRAY
+        and type(azi) is _NDARRAY
+        and type(s12) is _NDARRAY
+    ):
+        bundle_1d = _active_bundle() if _ACTIVE_CTX_COUNT else _CURRENT_BUNDLE
+        if (
+            bundle_1d.dir_1d_serial is not None
+            and lat1.ndim == 1
+            and lat1.shape == lon1.shape == azi.shape == s12.shape
+            and lat1.dtype == _F64_DTYPE
+            and lon1.dtype == _F64_DTYPE
+            and azi.dtype == _F64_DTYPE
+            and s12.dtype == _F64_DTYPE
+            and lat1.flags.c_contiguous
+            and lon1.flags.c_contiguous
+            and azi.flags.c_contiguous
+            and s12.flags.c_contiguous
+        ):
+            n1 = lat1.shape[0]
+            use_par1 = (bundle_1d.parallel if threads is None else (threads > 1)) and (
+                n1 >= bundle_1d.parallel_threshold
+            )
+            if n1 > 0 and not use_par1:
+                if out is None:
+                    return bundle_1d.dir_1d_serial(lat1, lon1, azi, s12)
+                if (
+                    isinstance(out, tuple)
+                    and len(out) == 2
+                    and type(out[0]) is _NDARRAY
+                    and type(out[1]) is _NDARRAY
+                    and out[0].shape == lat1.shape
+                    and out[1].shape == lat1.shape
+                    and out[0].dtype == _F64_DTYPE
+                    and out[1].dtype == _F64_DTYPE
+                    and out[0].flags.c_contiguous
+                    and out[1].flags.c_contiguous
+                    and out[0].flags.writeable
+                    and out[1].flags.writeable
+                ):
+                    o0, o1 = out
+                    if (
+                        o0 is not o1
+                        and o0.base is None
+                        and o1.base is None
+                        and lat1.base is None
+                        and lon1.base is None
+                        and azi.base is None
+                        and s12.base is None
+                        and o0 is not lat1
+                        and o0 is not lon1
+                        and o0 is not azi
+                        and o0 is not s12
+                        and o1 is not lat1
+                        and o1 is not lon1
+                        and o1 is not azi
+                        and o1 is not s12
+                    ):
+                        bundle_1d.dir_loop(lat1, lon1, azi, s12, o0, o1)
+                        return o0, o1
+
     # Tier 2: numeric scalars (int, np.floating, np.integer) unboxed to native float
     if (
         isinstance(lat1, _SCALAR_TYPES)
@@ -948,6 +1222,8 @@ def rhumb_direct(
     if _is_foreign_xp(lat1) or _is_foreign_xp(lon1) or _is_foreign_xp(azi) or _is_foreign_xp(s12):
         if out is not None:
             raise ValueError("out= is only supported for NumPy ndarray inputs.")
+        if threads is not None:
+            raise ValueError("threads= is only supported for NumPy ndarray inputs.")
         return rhumb_direct_array_api(lat1, lon1, azi, s12)
 
     # Promote without pre-broadcasting (and keep float32 zero-copy) so shapes remain hoistable
@@ -978,7 +1254,7 @@ def rhumb_direct(
         )
     if out is not None:
         return rhumb_direct_numpy(la1, lo1, az, dist, out=out, threads=threads)
-    if _is_tiny_matched_1d(la1, lo1, az, dist):
+    if _is_tiny_matched_1d(la1, lo1, az, dist, _TINY_1D_DIRECT_THRESHOLD):
         return rhumb_direct_tiny_1d(la1, lo1, az, dist)
 
     if la1.ndim == 0 and lo1.ndim == 0:
@@ -1107,6 +1383,54 @@ def rhumb_distance(
         return _RHUMB_DIST_SCALAR_IMPL(lat1, lon1, lat2, lon2)
     if threads is not None:
         _check_rhumb_threads(threads)
+
+    # Fast matched 1-D C-contiguous float64 Numba dispatch (excludes MaskedArray & foreign XP)
+    if (
+        type(lat1) is _NDARRAY
+        and type(lon1) is _NDARRAY
+        and type(lat2) is _NDARRAY
+        and type(lon2) is _NDARRAY
+    ):
+        bundle_1d = _active_bundle() if _ACTIVE_CTX_COUNT else _CURRENT_BUNDLE
+        if (
+            bundle_1d.dist_1d_serial is not None
+            and lat1.ndim == 1
+            and lat1.shape == lon1.shape == lat2.shape == lon2.shape
+            and lat1.dtype == _F64_DTYPE
+            and lon1.dtype == _F64_DTYPE
+            and lat2.dtype == _F64_DTYPE
+            and lon2.dtype == _F64_DTYPE
+            and lat1.flags.c_contiguous
+            and lon1.flags.c_contiguous
+            and lat2.flags.c_contiguous
+            and lon2.flags.c_contiguous
+        ):
+            n1 = lat1.shape[0]
+            use_par1 = (bundle_1d.parallel if threads is None else (threads > 1)) and (
+                n1 >= bundle_1d.parallel_threshold
+            )
+            if n1 > 0 and not use_par1:
+                if out is None:
+                    return bundle_1d.dist_1d_serial(lat1, lon1, lat2, lon2)
+                if (
+                    type(out) is _NDARRAY
+                    and out.shape == lat1.shape
+                    and out.dtype == _F64_DTYPE
+                    and out.flags.c_contiguous
+                    and out.flags.writeable
+                    and out.base is None
+                    and lat1.base is None
+                    and lon1.base is None
+                    and lat2.base is None
+                    and lon2.base is None
+                    and out is not lat1
+                    and out is not lon1
+                    and out is not lat2
+                    and out is not lon2
+                ):
+                    bundle_1d.dist_loop(lat1, lon1, lat2, lon2, out)
+                    return out
+
     if (
         isinstance(lat1, _SCALAR_TYPES)
         and isinstance(lon1, _SCALAR_TYPES)
@@ -1120,6 +1444,8 @@ def rhumb_distance(
     if _is_foreign_xp(lat1) or _is_foreign_xp(lon1) or _is_foreign_xp(lat2) or _is_foreign_xp(lon2):
         if out is not None:
             raise ValueError("out= is only supported for NumPy ndarray inputs.")
+        if threads is not None:
+            raise ValueError("threads= is only supported for NumPy ndarray inputs.")
         return rhumb_distance_array_api(lat1, lon1, lat2, lon2)
 
     la1 = _promote(lat1)
@@ -1256,6 +1582,54 @@ def rhumb_azimuth(
         return _RHUMB_AZI_SCALAR_IMPL(lat1, lon1, lat2, lon2)
     if threads is not None:
         _check_rhumb_threads(threads)
+
+    # Fast matched 1-D C-contiguous float64 Numba dispatch (excludes MaskedArray & foreign XP)
+    if (
+        type(lat1) is _NDARRAY
+        and type(lon1) is _NDARRAY
+        and type(lat2) is _NDARRAY
+        and type(lon2) is _NDARRAY
+    ):
+        bundle_1d = _active_bundle() if _ACTIVE_CTX_COUNT else _CURRENT_BUNDLE
+        if (
+            bundle_1d.azi_1d_serial is not None
+            and lat1.ndim == 1
+            and lat1.shape == lon1.shape == lat2.shape == lon2.shape
+            and lat1.dtype == _F64_DTYPE
+            and lon1.dtype == _F64_DTYPE
+            and lat2.dtype == _F64_DTYPE
+            and lon2.dtype == _F64_DTYPE
+            and lat1.flags.c_contiguous
+            and lon1.flags.c_contiguous
+            and lat2.flags.c_contiguous
+            and lon2.flags.c_contiguous
+        ):
+            n1 = lat1.shape[0]
+            use_par1 = (bundle_1d.parallel if threads is None else (threads > 1)) and (
+                n1 >= bundle_1d.parallel_threshold
+            )
+            if n1 > 0 and not use_par1:
+                if out is None:
+                    return bundle_1d.azi_1d_serial(lat1, lon1, lat2, lon2)
+                if (
+                    type(out) is _NDARRAY
+                    and out.shape == lat1.shape
+                    and out.dtype == _F64_DTYPE
+                    and out.flags.c_contiguous
+                    and out.flags.writeable
+                    and out.base is None
+                    and lat1.base is None
+                    and lon1.base is None
+                    and lat2.base is None
+                    and lon2.base is None
+                    and out is not lat1
+                    and out is not lon1
+                    and out is not lat2
+                    and out is not lon2
+                ):
+                    bundle_1d.azi_loop(lat1, lon1, lat2, lon2, out)
+                    return out
+
     if (
         isinstance(lat1, _SCALAR_TYPES)
         and isinstance(lon1, _SCALAR_TYPES)
@@ -1269,6 +1643,8 @@ def rhumb_azimuth(
     if _is_foreign_xp(lat1) or _is_foreign_xp(lon1) or _is_foreign_xp(lat2) or _is_foreign_xp(lon2):
         if out is not None:
             raise ValueError("out= is only supported for NumPy ndarray inputs.")
+        if threads is not None:
+            raise ValueError("threads= is only supported for NumPy ndarray inputs.")
         return rhumb_azimuth_array_api(lat1, lon1, lat2, lon2)
 
     la1 = _promote(lat1)
@@ -1311,18 +1687,38 @@ def _as_rhumb_coords_2d(pts: ArrayLike, name: str) -> FloatArray:
     return arr
 
 
+@overload
 def rhumb_cdist(
-    pts1: ArrayLike,
-    pts2: ArrayLike,
+    pts1: ArrayInput,
+    pts2: ArrayInput,
     *,
     out: FloatArray | None = None,
     threads: int | None = None,
-) -> FloatArray:
+) -> FloatArray: ...
+
+
+@overload
+def rhumb_cdist(
+    pts1: Any,
+    pts2: Any,
+    *,
+    out: FloatArray | None = None,
+    threads: int | None = None,
+) -> Any: ...
+
+
+def rhumb_cdist(
+    pts1: Any,
+    pts2: Any,
+    *,
+    out: FloatArray | None = None,
+    threads: int | None = None,
+) -> Any:
     """Compute the `(M, N)` pairwise WGS84 rhumb distance matrix (meters) between `(lat, lon)` sets.
 
     Hoists per-vertex trigonometry and auxiliary-latitude series across both point sets (`O(M + N)`
-    vertex work instead of `O(M * N)`). Dispatches automatically to the active `'numpy'` or
-    `'numba'` backend.
+    vertex work instead of `O(M * N)`). Supports NumPy arrays (dispatching automatically to the
+    active `'numpy'` or `'numba'` backend) and Python Array API tensors.
 
     Examples
     --------
@@ -1331,6 +1727,12 @@ def rhumb_cdist(
     >>> [round(float(x), 2) for x in d[0]]
     [111319.49, 222638.98]
     """
+    if _is_foreign_xp(pts1) or _is_foreign_xp(pts2):
+        if out is not None:
+            raise ValueError("out= is only supported for NumPy ndarray inputs.")
+        if threads is not None:
+            raise ValueError("threads= is only supported for NumPy ndarray inputs.")
+        return rhumb_cdist_array_api(pts1, pts2)
     _check_rhumb_threads(threads)
     p1 = _as_rhumb_coords_2d(pts1, "pts1")
     p2 = _as_rhumb_coords_2d(pts2, "pts2")
@@ -1344,18 +1746,39 @@ def rhumb_cdist(
     return rhumb_cdist_numpy(p1, p2, out=out, threads=threads)
 
 
+@overload
 def rhumb_pdist(
-    pts: ArrayLike,
+    pts: ArrayInput,
     *,
     condensed: bool = False,
     out: FloatArray | None = None,
     threads: int | None = None,
-) -> FloatArray:
+) -> FloatArray: ...
+
+
+@overload
+def rhumb_pdist(
+    pts: Any,
+    *,
+    condensed: bool = False,
+    out: FloatArray | None = None,
+    threads: int | None = None,
+) -> Any: ...
+
+
+def rhumb_pdist(
+    pts: Any,
+    *,
+    condensed: bool = False,
+    out: FloatArray | None = None,
+    threads: int | None = None,
+) -> Any:
     """Compute symmetric pairwise WGS84 rhumb distances (meters) within one `(M, 2)` point set.
 
     Exploits bitwise symmetry `s(p, q) == s(q, p)` by evaluating only the `M * (M - 1) // 2`
     upper-triangle pairs with `O(M)` vertex hoisting. When `condensed=True`, returns the 1-D
     condensed upper-triangle vector (`scipy.spatial.distance.pdist` layout, halving memory).
+    Supports NumPy arrays and Python Array API tensors.
 
     Examples
     --------
@@ -1364,6 +1787,12 @@ def rhumb_pdist(
     >>> [round(float(x), 2) for x in dromic.rhumb_pdist(pts, condensed=True)]
     [111319.49, 222638.98, 111319.49]
     """
+    if _is_foreign_xp(pts):
+        if out is not None:
+            raise ValueError("out= is only supported for NumPy ndarray inputs.")
+        if threads is not None:
+            raise ValueError("threads= is only supported for NumPy ndarray inputs.")
+        return rhumb_pdist_array_api(pts, condensed=condensed)
     _check_rhumb_threads(threads)
     p = _as_rhumb_coords_2d(pts, "pts")
     bundle = _active_bundle() if _ACTIVE_CTX_COUNT else _CURRENT_BUNDLE
@@ -1391,12 +1820,21 @@ def _as_rhumb_vertices(lats: ArrayLike, lons: ArrayLike) -> tuple[NDArray[Any], 
     return la, lo
 
 
-def rhumb_leg_lengths(lats: ArrayLike, lons: ArrayLike) -> FloatArray:
+@overload
+def rhumb_leg_lengths(lats: ArrayInput, lons: ArrayInput) -> FloatArray: ...
+
+
+@overload
+def rhumb_leg_lengths(lats: Any, lons: Any) -> Any: ...
+
+
+def rhumb_leg_lengths(lats: Any, lons: Any) -> Any:
     """Return the WGS84 rhumb length (meters) of each leg of a polyline.
 
     Vertex-hoisted: per-vertex trigonometry and isometric/rectifying latitude series
     are evaluated once per vertex rather than twice per leg. Returns shape
-    `(max(0, M - 1),)`; legs touching a domain-invalid vertex are `NaN`.
+    `(max(0, M - 1),)`; legs touching a domain-invalid vertex are `NaN`. Supports
+    NumPy arrays and Python Array API tensors.
 
     Examples
     --------
@@ -1404,6 +1842,8 @@ def rhumb_leg_lengths(lats: ArrayLike, lons: ArrayLike) -> FloatArray:
     >>> [round(float(x), 2) for x in dromic.rhumb_leg_lengths([0.0, 0.0, 0.0], [0.0, 1.0, 2.0])]
     [111319.49, 111319.49]
     """
+    if _is_foreign_xp(lats) or _is_foreign_xp(lons):
+        return rhumb_leg_lengths_array_api(lats, lons)
     la, lo = _as_rhumb_vertices(lats, lons)
     m = la.shape[0]
     if m <= 1:
@@ -1418,10 +1858,20 @@ def rhumb_leg_lengths(lats: ArrayLike, lons: ArrayLike) -> FloatArray:
     return rhumb_leg_lengths_numpy(la, lo)
 
 
-def rhumb_path_length(lats: ArrayLike, lons: ArrayLike) -> float:
+@overload
+def rhumb_path_length(lats: ArrayInput, lons: ArrayInput) -> float: ...
+
+
+@overload
+def rhumb_path_length(lats: Any, lons: Any) -> Any: ...
+
+
+def rhumb_path_length(lats: Any, lons: Any) -> Any:
     """Return the total WGS84 rhumb length (meters) of a polyline.
 
-    `M <= 1` returns `0.0`; any domain-invalid vertex returns `NaN`.
+    `M <= 1` returns `0.0`; any domain-invalid vertex returns `NaN`. Supports
+    NumPy arrays (returning a native `float`) and Python Array API tensors
+    (returning a 0-D same-backend tensor without host synchronization).
 
     Examples
     --------
@@ -1429,6 +1879,8 @@ def rhumb_path_length(lats: ArrayLike, lons: ArrayLike) -> float:
     >>> round(dromic.rhumb_path_length([0.0, 0.0, 0.0], [0.0, 1.0, 2.0]), 2)
     222638.98
     """
+    if _is_foreign_xp(lats) or _is_foreign_xp(lons):
+        return rhumb_path_length_array_api(lats, lons)
     la, lo = _as_rhumb_vertices(lats, lons)
     m = la.shape[0]
     if m <= 1:
@@ -1447,6 +1899,7 @@ def rhumb_path_length(lats: ArrayLike, lons: ArrayLike) -> float:
     return 0.0 if total == 0.0 else total
 
 
+@overload
 def rhumb_intermediate(
     lat1: float,
     lon1: float,
@@ -1457,24 +1910,53 @@ def rhumb_intermediate(
     max_del_s: float | None = None,
     include_start: bool = True,
     include_end: bool = True,
-) -> tuple[FloatArray, FloatArray]:
+) -> tuple[FloatArray, FloatArray]: ...
+
+
+@overload
+def rhumb_intermediate(
+    lat1: Any,
+    lon1: Any,
+    lat2: Any,
+    lon2: Any,
+    *,
+    n_points: int | None = None,
+    max_del_s: float | None = None,
+    include_start: bool = True,
+    include_end: bool = True,
+) -> tuple[Any, Any]: ...
+
+
+def rhumb_intermediate(
+    lat1: Any,
+    lon1: Any,
+    lat2: Any,
+    lon2: Any,
+    *,
+    n_points: int | None = None,
+    max_del_s: float | None = None,
+    include_start: bool = True,
+    include_end: bool = True,
+) -> tuple[Any, Any]:
     """Sample equally spaced points along the WGS84 rhumb line between two points.
 
     Parameters
     ----------
-    lat1, lon1, lat2, lon2 : float
+    lat1, lon1, lat2, lon2 : float or 0-D Array API tensor
         Start and end point latitude/longitude in degrees.
     n_points : int, optional
         Total number of returned points (including any requested endpoints).
+        Supported for both scalar/NumPy and Python Array API tensor inputs.
     max_del_s : float, optional
         Maximum spacing in meters; the leg is split into `ceil(s12 / max_del_s)`
-        equal segments. Exactly one of `n_points` or `max_del_s` must be given.
+        equal segments. Exactly one of `n_points` or `max_del_s` must be given
+        (not supported for Array API tensors because output length is data-dependent).
     include_start, include_end : bool, default True
         Whether to include the start / end point in the output.
 
     Returns
     -------
-    lats, lons : ndarray of float64
+    lats, lons : ndarray of float64 or Array API tensors
         Sampled latitudes in `[-90, 90]` and longitudes in `[-180, 180)`. Included
         endpoints are pinned exactly to `(lat1, lon1)` / `(lat2, lon2)` (longitudes
         wrapped). Domain-invalid inputs return `NaN` arrays of length `n_points`
@@ -1487,6 +1969,26 @@ def rhumb_intermediate(
     >>> ([round(float(x), 6) for x in lats], [round(float(x), 6) for x in lons])
     ([0.0, 0.0, 0.0], [0.0, 1.0, 2.0])
     """
+    if _is_foreign_xp(lat1) or _is_foreign_xp(lon1) or _is_foreign_xp(lat2) or _is_foreign_xp(lon2):
+        if max_del_s is not None:
+            raise TypeError(
+                "max_del_s= is not supported for Array API tensor inputs; pass n_points=."
+            )
+        if n_points is None:
+            _check_intermediate_args(None, None)
+            raise ValueError("n_points must be specified for Array API tensor inputs.")
+        _check_intermediate_args(n_points, None)
+        _check_intermediate_endpoints(n_points, include_start, include_end)
+        return rhumb_intermediate_array_api(
+            lat1,
+            lon1,
+            lat2,
+            lon2,
+            n_points=n_points,
+            include_start=include_start,
+            include_end=include_end,
+        )
+
     _check_intermediate_args(n_points, max_del_s)
     _check_intermediate_endpoints(n_points, include_start, include_end)
     if n_points == 0:
@@ -1519,6 +2021,20 @@ def rhumb_intermediate(
         lats[-1] = 0.0 if la2 == 0.0 else la2
         lons[-1] = wrap_lon180_scalar(lo2)
     return lats, lons
+
+
+# Bind top-level WGS84 rhumb dispatch into `_ellipsoid` once at import time so
+# `WGS84.rhumb_*` never pays repeated `import dromic` lookups on the hot path.
+_set_wgs84_rhumb_dispatch(
+    rhumb_inverse,
+    rhumb_direct,
+    rhumb_distance,
+    rhumb_azimuth,
+    rhumb_inverse_scalar,
+    rhumb_direct_scalar,
+    rhumb_distance_scalar,
+    rhumb_azimuth_scalar,
+)
 
 
 __all__ = [
@@ -1554,6 +2070,7 @@ __all__ = [
     "geodesic_path_length",
     "geodesic_pdist",
     "geodesic_polygon_area_perimeter",
+    "geodesic_segment_intersect",
     "get_geodesic_threads",
     "get_numba_parallel",
     "get_rhumb_backend",
@@ -1572,6 +2089,7 @@ __all__ = [
     "rhumb_inverse",
     "rhumb_inverse_scalar",
     "rhumb_leg_lengths",
+    "rhumb_nearest_on_path",
     "rhumb_path_length",
     "rhumb_pdist",
     "set_geodesic_threads",

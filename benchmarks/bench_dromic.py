@@ -18,10 +18,13 @@ import pyproj
 
 from dromic import (
     FAI_SPHERE,
+    GRS80,
+    MARS,
     GeodesicLine,
     RhumbLine,
     RhumbPoint,
     RhumbPointTable,
+    geodesic_cdist,
     geodesic_cross_track,
     geodesic_cross_track_scalar,
     geodesic_direct,
@@ -30,8 +33,11 @@ from dromic import (
     geodesic_intermediate,
     geodesic_intersect,
     geodesic_inverse,
+    geodesic_nearest_on_path,
     geodesic_pdist,
+    geodesic_segment_intersect,
     get_numba_parallel,
+    rhumb_cross_track,
     rhumb_cross_track_scalar,
     rhumb_direct,
     rhumb_direct_scalar,
@@ -40,6 +46,7 @@ from dromic import (
     rhumb_intermediate,
     rhumb_inverse,
     rhumb_inverse_scalar,
+    rhumb_nearest_on_path,
     rhumb_pdist,
     set_numba_parallel,
     set_rhumb_backend,
@@ -278,8 +285,24 @@ def _run_routing_highlights(modes: tuple[str, ...], geod: pyproj.Geod) -> None:
             "geodesic_intersect",
             "dromic geod (1T C)",
             _median_ns_per_pair(
-                geodesic_intersect, (36.85, -76.29, 60.0, 50.11, -5.53, 210.0), 1, 7, 100
+                geodesic_intersect, (36.85, -76.29, 60.0, 50.11, -5.53, 210.0), 1, 7, 500
             ),
+        ),
+        (
+            "geodesic_segment_intersect",
+            "dromic geod (1T C)",
+            _median_ns_per_pair(
+                geodesic_segment_intersect,
+                (0.0, -10.0, 0.0, 10.0, -10.0, 0.0, 10.0, 0.0),
+                1,
+                7,
+                500,
+            ),
+        ),
+        (
+            "GRS80.rhumb_distance_scalar",
+            "dromic math (1T)",
+            _median_ns_per_pair(GRS80.rhumb_distance_scalar, _SCALAR_INV_ARGS, 1, 7, 3_000),
         ),
         (
             "FAI_SPHERE.rhumb_inverse",
@@ -289,6 +312,8 @@ def _run_routing_highlights(modes: tuple[str, ...], geod: pyproj.Geod) -> None:
     ]
 
     if has_numba:
+        import dromic.numba as dnb
+
         set_rhumb_backend("numba", parallel=False)
         scalar_rows.extend(
             [
@@ -296,6 +321,11 @@ def _run_routing_highlights(modes: tuple[str, ...], geod: pyproj.Geod) -> None:
                     "rhumb_inverse_scalar",
                     "dromic numba (1T)",
                     _median_ns_per_pair(rhumb_inverse_scalar, _SCALAR_INV_ARGS, 1, 7, 10_000),
+                ),
+                (
+                    "dromic.numba.rhumb_inverse_scalar",
+                    "dromic.numba direct",
+                    _median_ns_per_pair(dnb.rhumb_inverse_scalar, _SCALAR_INV_ARGS, 1, 7, 10_000),
                 ),
                 (
                     "rhumb_direct_scalar",
@@ -306,6 +336,16 @@ def _run_routing_highlights(modes: tuple[str, ...], geod: pyproj.Geod) -> None:
                     "rhumb_distance_scalar",
                     "dromic numba (1T)",
                     _median_ns_per_pair(rhumb_distance_scalar, _SCALAR_INV_ARGS, 1, 7, 10_000),
+                ),
+                (
+                    "dromic.numba.rhumb_distance_scalar",
+                    "dromic.numba direct",
+                    _median_ns_per_pair(dnb.rhumb_distance_scalar, _SCALAR_INV_ARGS, 1, 7, 10_000),
+                ),
+                (
+                    "GRS80.rhumb_distance_scalar",
+                    "dromic numba (1T)",
+                    _median_ns_per_pair(GRS80.rhumb_distance_scalar, _SCALAR_INV_ARGS, 1, 7, 8_000),
                 ),
                 (
                     "RhumbLine.position_scalar",
@@ -397,10 +437,13 @@ def _run_routing_highlights(modes: tuple[str, ...], geod: pyproj.Geod) -> None:
     )
     print()
 
-    # v0.3.0 pairwise pdist & RhumbPointTable graph highlights
+    # v0.4.0 pairwise, custom ellipsoid, geometry, polyline & spatial highlights
     rng_g = np.random.default_rng(20261208)
-    m_pts = 500
+    m_pts = 1_000
     pts_m = np.column_stack(
+        [rng_g.uniform(-75.0, 75.0, m_pts), rng_g.uniform(-180.0, 180.0, m_pts)]
+    )
+    pts_m2 = np.column_stack(
         [rng_g.uniform(-75.0, 75.0, m_pts), rng_g.uniform(-180.0, 180.0, m_pts)]
     )
     eff_cells = m_pts * m_pts
@@ -408,44 +451,146 @@ def _run_routing_highlights(modes: tuple[str, ...], geod: pyproj.Geod) -> None:
     u_e = rng_g.integers(0, m_pts, n_edges)
     v_e = rng_g.integers(0, m_pts, n_edges)
 
-    print(f"### v0.3.0 Pairwise `pdist` (M = {m_pts}) & Graph `RhumbPointTable` (E = {n_edges:,})")
-    print("| Operation | Engine | ns/cell or edge | Effective Rate |")
+    print(
+        f"### v0.4.0 Pairwise, Ellipsoid, Geometry & Spatial Highlights "
+        f"(M = {m_pts:,}, E = {n_edges:,})"
+    )
+    print("| Operation | Engine | ns/item or ms/call | Effective Rate |")
     print("| :--- | :--- | ---: | ---: |")
     g_pd_t8 = _median_ns_per_pair(
         geodesic_pdist, (pts_m,), eff_cells, 5, kwargs={"condensed": True, "threads": 8}
     )
+    g_cd_t8 = _median_ns_per_pair(
+        geodesic_cdist, (pts_m, pts_m2), eff_cells, 5, kwargs={"threads": 8}
+    )
     print(
-        f"| geodesic_pdist(condensed, 8T) | dromic geod (8T C) | {g_pd_t8:8.2f} "
+        f"| geodesic_pdist(condensed, 8T) | dromic geod (8T C) | {g_pd_t8:8.2f} ns/cell "
         f"| {1e3 / g_pd_t8:7.2f} M/s |"
+    )
+    print(
+        f"| geodesic_cdist(1k x 1k, 8T) | dromic geod (8T C) | {g_cd_t8:8.2f} ns/cell "
+        f"| {1e3 / g_cd_t8:7.2f} M/s |"
     )
     set_rhumb_backend("numpy")
     r_pd_np = _median_ns_per_pair(
         rhumb_pdist, (pts_m,), eff_cells, 5, kwargs={"condensed": True, "threads": 8}
     )
     print(
-        f"| rhumb_pdist(condensed, 8T) | dromic NumPy (8T) | {r_pd_np:8.2f} "
+        f"| rhumb_pdist(condensed, 8T) | dromic NumPy (8T) | {r_pd_np:8.2f} ns/cell "
         f"| {1e3 / r_pd_np:7.2f} M/s |"
     )
     tbl_np = RhumbPointTable(pts_m[:, 0], pts_m[:, 1])
-    t_ed_np = _median_ns_per_pair(tbl_np.distance_edges, (u_e, v_e), n_edges, 5)
+    t_ed_np = _median_ns_per_pair(
+        tbl_np.distance_edges, (u_e, v_e), n_edges, 5, kwargs={"threads": 8}
+    )
     print(
-        f"| RhumbPointTable.distance_edges | dromic NumPy (1T) | {t_ed_np:8.2f} "
+        f"| RhumbPointTable.distance_edges (8T) | dromic NumPy (8T) | {t_ed_np:8.2f} ns/edge "
         f"| {1e3 / t_ed_np:7.2f} M/s |"
     )
+    mars_np8 = _median_ns_per_pair(MARS.rhumb_inverse, inv_args, n_hi, 3, kwargs={"threads": 8})
+    sph_np8 = _median_ns_per_pair(
+        FAI_SPHERE.rhumb_inverse, inv_args, n_hi, 3, kwargs={"threads": 8}
+    )
+    print(
+        f"| MARS.rhumb_inverse (1M, 8T) | dromic NumPy (8T) | {mars_np8:8.2f} ns/pair "
+        f"| {1e3 / mars_np8:7.2f} M/s |"
+    )
+    print(
+        f"| FAI_SPHERE.rhumb_inverse (1M, 8T) | dromic sphere (8T) | {sph_np8:8.2f} ns/pair "
+        f"| {1e3 / sph_np8:7.2f} M/s |"
+    )
+
+    n_geom = 10_000
+    g_la1 = rng_g.uniform(-60.0, 60.0, n_geom)
+    g_lo1 = rng_g.uniform(-170.0, 170.0, n_geom)
+    g_az1 = rng_g.uniform(0.0, 360.0, n_geom)
+    g_la2 = g_la1 + rng_g.uniform(-10.0, 10.0, n_geom)
+    g_lo2 = g_lo1 + rng_g.uniform(-10.0, 10.0, n_geom)
+    g_az2 = (g_az1 + rng_g.uniform(30.0, 150.0, n_geom)) % 360.0
+    gi_batch_ns = _median_ns_per_pair(
+        geodesic_intersect,
+        (g_la1, g_lo1, g_az1, g_la2, g_lo2, g_az2),
+        n_geom,
+        3,
+        kwargs={"threads": 8},
+    )
+    rx_batch_ns = _median_ns_per_pair(
+        rhumb_cross_track,
+        (
+            36.85,
+            -76.29,
+            50.11,
+            -5.53,
+            rng_g.uniform(35.0, 52.0, n_geom),
+            rng_g.uniform(-75.0, -5.0, n_geom),
+        ),
+        n_geom,
+        3,
+        kwargs={"threads": 8},
+    )
+    print(
+        f"| geodesic_intersect (10k, 8T) | dromic geod (8T C) | {gi_batch_ns / 1e3:8.2f} us/pair "
+        f"| {1e6 / gi_batch_ns:7.2f} k/s |"
+    )
+    print(
+        f"| rhumb_cross_track (10k, 8T) | dromic NumPy (8T) | {rx_batch_ns / 1e3:8.2f} us/pt   "
+        f"| {1e6 / rx_batch_ns:7.2f} k/s |"
+    )
+
+    t_poly = np.linspace(0.0, 1.0, 1_000)
+    poly_la = 25.0 + 30.0 * t_poly + 2.0 * np.sin(20.0 * t_poly)
+    poly_lo = -125.0 + 60.0 * t_poly + 2.0 * np.cos(15.0 * t_poly)
+    q_la = rng_g.uniform(25.0, 55.0, 1_000)
+    q_lo = rng_g.uniform(-125.0, -65.0, 1_000)
+    gn_ms = (
+        _median_ns_per_pair(geodesic_nearest_on_path, (poly_la, poly_lo, q_la, q_lo), 1, 3) / 1e6
+    )
+    rn_ms = _median_ns_per_pair(rhumb_nearest_on_path, (poly_la, poly_lo, q_la, q_lo), 1, 3) / 1e6
+    print(
+        f"| geodesic_nearest_on_path (M=1k, Q=1k) | dromic chord+geod | {gn_ms:8.2f} ms/batch "
+        f"| {1e3 / gn_ms:7.1f} kq/s |"
+    )
+    print(
+        f"| rhumb_nearest_on_path (M=1k, Q=1k) | dromic chord+rhumb | {rn_ms:8.2f} ms/batch "
+        f"| {1e3 / rn_ms:7.1f} kq/s |"
+    )
+
     if has_numba:
         set_rhumb_backend("numba", parallel=True, parallel_threshold=512)
         r_pd_nb = _median_ns_per_pair(
             rhumb_pdist, (pts_m,), eff_cells, 5, kwargs={"condensed": True}
         )
         print(
-            f"| rhumb_pdist(condensed) | dromic numba (prange) | {r_pd_nb:8.2f} "
+            f"| rhumb_pdist(condensed) | dromic numba (prange) | {r_pd_nb:8.2f} ns/cell "
             f"| {1e3 / r_pd_nb:7.2f} M/s |"
         )
         tbl_nb = RhumbPointTable(pts_m[:, 0], pts_m[:, 1])
         t_ed_nb = _median_ns_per_pair(tbl_nb.distance_edges, (u_e, v_e), n_edges, 5)
         print(
-            f"| RhumbPointTable.distance_edges | dromic numba (prange) | {t_ed_nb:8.2f} "
+            f"| RhumbPointTable.distance_edges | dromic numba (prange) | {t_ed_nb:8.2f} ns/edge "
             f"| {1e3 / t_ed_nb:7.2f} M/s |"
+        )
+        mars_nbp = _median_ns_per_pair(MARS.rhumb_inverse, inv_args, n_hi, 5)
+        sph_nbp = _median_ns_per_pair(FAI_SPHERE.rhumb_inverse, inv_args, n_hi, 5)
+        print(
+            f"| MARS.rhumb_inverse (1M) | dromic numba (prange) | {mars_nbp:8.2f} ns/pair "
+            f"| {1e3 / mars_nbp:7.2f} M/s |"
+        )
+        print(
+            f"| FAI_SPHERE.rhumb_inverse (1M) | dromic numba (prange) | {sph_nbp:8.2f} ns/pair "
+            f"| {1e3 / sph_nbp:7.2f} M/s |"
+        )
+        tbl_sp = RhumbPointTable(lat1[:100_000], lon1[:100_000])
+        tbl_sp.within_radius(40.0, -74.0, 100_000.0)
+        wr_ms = _median_ns_per_pair(tbl_sp.within_radius, (40.0, -74.0, 100_000.0), 1, 7) / 1e6
+        nk_ms = _median_ns_per_pair(tbl_sp.nearest_k, (40.0, -74.0, 16), 1, 7) / 1e6
+        print(
+            f"| Table(100k).within_radius(100km) | dromic numba (prange) | {wr_ms:8.3f} ms/query "
+            f"| {1e3 / wr_ms:7.1f} q/s |"
+        )
+        print(
+            f"| Table(100k).nearest_k(16) | dromic numba (prange) | {nk_ms:8.3f} ms/query "
+            f"| {1e3 / nk_ms:7.1f} q/s |"
         )
     print()
 

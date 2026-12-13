@@ -5,6 +5,36 @@ All notable changes to `dromic` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-12
+
+### Added
+- **Finite geodesic segment intersection (`geodesic_segment_intersect`):** Scalar and NumPy-broadcast array solver with `threads=` support, midpoint seeding (limiting tangent displacement to `<= L/2`), 2-seed near-antipodal ambiguity fallback, `[-1e-6 m, len + 1e-6 m]` segment bounds (clamped into `[0, len]` at exact endpoints), and `NaN` contract for misses, degenerate legs, and collinear/overlapping segments (`6.11 µs` scalar; `26.03 ms` for `N = 10,000` at `threads=8`).
+- **Rhumb polyline nearest point (`rhumb_nearest_on_path`):** Scalar and broadcast array query support using exact `rhumb_leg_lengths` with the Prolate-Spheroid Sagitta Theorem for provable zero-false-pruning 3-D ECEF chord prefiltering (even on spiraling polar loxodromes), scanning a `5,000`-leg polyline in `0.640 ms` per query.
+- **Spatial queries & full matrix/multi-threaded API on `RhumbPointTable`:** Added lazy thread-safe `(V, 3)` ECEF chord-prefiltered `within_radius(lat, lon, radius_m, *, metric="rhumb"|"geodesic")` (`50 µs` on `V = 100,000` in Numba) and `nearest_k(lat, lon, k, *, metric="rhumb"|"geodesic")` (`0.287 ms` for `k = 16` on `V = 100,000`), hoisted `azimuth_from`, pairwise `pdist` (`1.68 ms` for `V = 1,000` condensed Numba) and `cdist` (`AoS` `< 250k` / `SoA` `>= 250k` cells), and pooled `threads=` across all `*_edges`, `*_from`, `pdist`, and `cdist` methods.
+- **Custom-ellipsoid `@njit` device kernels (`dromic.numba`, 15 exports):** Added `pack_ellipsoid(ellipsoid)` (read-only 29-`float64` parameter buffer) plus `rhumb_inverse_ellipsoid_scalar`, `rhumb_direct_ellipsoid_scalar`, `rhumb_distance_ellipsoid_scalar`, and `rhumb_azimuth_ellipsoid_scalar` (all `@numba.njit(fastmath=False, cache=True)`), expanding `dromic.__all__` to **58** and `dromic.numba.__all__` to **15** exports.
+- **Extended Array API (`__array_namespace__`, 2023.12):** Added native pure-functional Array API support to `rhumb_cdist`, `rhumb_pdist`, `rhumb_leg_lengths`, `rhumb_path_length` (0-D tensor, zero host sync), `rhumb_intermediate(n_points=...)` (`max_del_s=` raises `TypeError`), and `Ellipsoid.rhumb_{inverse,direct,distance,azimuth}`.
+
+### Performance
+- **AVX2 micro-tiled (`TILE=128`) Numba rhumb kernels (`_rhumb_numba.py`):** Pure-math tile helpers (`@njit(fastmath=False, error_model="numpy", cache=True)`, `0` `inline="always"`, `0` FMA, `0 ULP` parity, `[0, 360)` skip guard, dynamic `prange` chunks) + fast matched 1-D C-contiguous `float64` dispatch lift 32-core `rhumb_distance` to **`4.01 ns/pair` (`249 Mpairs/s`, `11.62x` faster than textbook 1T NumPy Haversine)** and `rhumb_inverse` to **`5.23 ns/pair` (`191 Mpairs/s`, `93.60x` vs raw C)** (`54.1–54.5 ns/pair` 1T AVX2 distance; `69.6–69.8 ns/pair` 1T AVX2 inverse).
+- **Persistent lazy shared thread pool (`src/dromic/_pool.py`):** Shared bounded `ThreadPoolExecutor` (`max_workers = min(32, max(8, cpu_count))`) shared by pure-NumPy rhumb and geodesic threading keeps TLS workspaces warm across calls, runs slice `0` inline on the caller thread, prevents nested-pool deadlocks via a TLS worker tag, resets safely across `os.fork()`, shuts down on `atexit`/`sys.is_finalizing()`, and cancels + awaits futures on exception so `out=` is never mutated after raise. Pure-NumPy `rhumb_distance(threads=8)` reaches **`43.86 ns/pair` (`1.06x` faster than textbook 1T NumPy Haversine with zero Numba)**.
+- **Full-speed custom `Ellipsoid` engines:** Added 16K-tiled & Clenshaw-free spherical (`f == 0`) NumPy engines (`out=`, `threads=`) and packed 29-`float64` Numba scalar/batch engines (`_EllipsoidBundle` free-threading safe) plus bound WGS84 dispatch globals (`GRS80`/`MARS` `5.66–5.70 ns/pair` 32c Numba, `49.5–49.8 ns/pair` 8T NumPy; `FAI_SPHERE` **`20.7 ns/pair` (`48.3 Mpairs/s`)** pure NumPy 8T / **`4.33 ns/pair` (`231 Mpairs/s`)** 32c Numba).
+- **Vectorized batch geometry & provable ECEF prefiltering:**
+  - Vectorized `geodesic_intersect` with `threads=` (`16.82 µs` scalar; `13.30 ms` for `N = 10,000` at `threads=8`, `1.33 µs/pair`).
+  - Vectorized active-lane compressed `rhumb_cross_track` with `threads=` (`16.73 ms` Numba 8T / `22.24 ms` NumPy 8T for `N = 10,000` hoisted, `0 ULP` parity).
+  - Upgraded `geodesic_nearest_on_path` to support scalar & broadcast query arrays with provable **Schur's Bow Lemma (1921) / Prolate-Spheroid Sagitta** ECEF chord prefiltering (`0.354 ms` single query against `5,000` legs, `0` false pruning).
+  - Streaming row-strip `geodesic_pdist` (`M >= 256`, zero `triu_indices` allocation; `M = 1,000` `34.82 ms`, `M = 4,000` `523.50 ms` at `threads=8`) and row-tiled `geodesic_cdist` (`66.45 ms` for `1,000 x 1,000` at `threads=8`).
+  - Hoisted per-endpoint trig/Clenshaw and 0-D constants in `_rhumb_array_api.py`.
+
+### Changed
+- **Lowered default multi-threading thresholds & tile-aligned rhumb chunking:** `set_rhumb_threads` default threshold lowered from `131,072` to **`32,768`** using **`16,384`-element tile-aligned chunks** (`0 ULP` parity); `set_geodesic_threads` default threshold lowered from `65,536` to **`16,384`** (`geodesic_direct` reaches `3.11x` at `N = 16,384`; `rhumb_inverse` NP 8T reaches `7.49x` vs raw C at `N = 32,768`).
+- **Tuned tiny-1D pure-Python `math` thresholds:** Raised 1-D pure-Python `math` thresholds to `N <= 50` (inverse/distance/azimuth) and `N <= 60` (direct) to minimize NumPy overhead on small arrays.
+
+### Fixed
+- **B1 — Reverse-mode autodiff `NaN` gradient trap in `_rhumb_array_api.py`:** Guarded singular azimuth inputs `azi_sing = (pole_any & ~same_pole) | ((psi12 == 0) & (lam12 == 0))` before `xp.atan2`, eliminating `NaN` gradients on valid polar and coincident pairs.
+- **B2 — Polar anchor drop in `rhumb_cross_track`:** Fixed `position_scalar` returning `(-90.0, nan)` at oblique spiral poles (which silently dropped endpoints when checking only `isfinite(lat)`) via exact meridional pole bounds, a `1e-12 rad` rectifying pullback on oblique spirals, and checking both `isfinite(lat) and isfinite(lon)`.
+- **B3 — Polar coincident-point collinearity miss in `geodesic_intersect`:** Replaced `abs(sin(az2 - az1))` with uniform 3-D plane-normal collinearity check `||n1 x n2|| <= 1e-12`, fixing false failures at `lat = ±90°` when `lon1 != lon2`.
+- **B4 — Float64 roundoff-floor iteration waste in `geodesic_intersect`:** Replaced the hard `d_last <= 1e-9` stopping check (which spun all 32 iterations on ~12.6% of inputs at the `2–6 nanometer` float64 Geod floor near `10 Mm`) with a scale-aware convergence gate `max(1e-9, 2e-15 * (|s1| + |s2|))` plus stagnation exit.
+
 ## [0.3.0] - 2026-12-11
 
 ### Added

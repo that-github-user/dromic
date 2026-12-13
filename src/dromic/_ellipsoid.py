@@ -13,7 +13,8 @@ from __future__ import annotations
 
 import math
 import threading
-from typing import Any, overload
+from collections.abc import Callable
+from typing import Any, NamedTuple, overload
 
 import numpy as np
 from numpy.typing import NDArray
@@ -43,6 +44,13 @@ from dromic._rhumb_array_api import (
     rhumb_distance_array_api,
     rhumb_inverse_array_api,
 )
+from dromic._rhumb_numpy import (
+    _check_rhumb_threads,
+    rhumb_azimuth_ellipsoid_numpy,
+    rhumb_direct_ellipsoid_numpy,
+    rhumb_distance_ellipsoid_numpy,
+    rhumb_inverse_ellipsoid_numpy,
+)
 from dromic._rhumb_scalar import _ang_diff_slow
 from dromic._types import ArrayInput, ArrayLike, FloatArray, ScalarInput
 
@@ -53,7 +61,110 @@ _POLE_EPS: float = 4.0 * float(np.finfo(np.float64).eps)
 _NAN: float = math.nan
 _SCALAR_TYPES = (int, float, np.floating, np.integer)
 _NDARRAY = np.ndarray
+_F64_DTYPE: np.dtype[np.float64] = np.dtype(np.float64)
+_F32_DTYPE: np.dtype[np.float32] = np.dtype(np.float32)
 _F_MAX: float = 0.01  # O(n^6) series stays nanometer-exact for |f| <= 1/100
+_SCALAR_OUT_MSG = "out= is not supported for scalar or 0-D inputs."
+
+
+class _EllipsoidBundle(NamedTuple):
+    """Atomic immutable snapshot of optional Numba kernels for custom `Ellipsoid` solvers."""
+
+    inv_scalar: Any
+    dir_scalar: Any
+    dist_scalar: Any
+    azi_scalar: Any
+    inv_batch: Any
+    dir_batch: Any
+    dist_batch: Any
+    azi_batch: Any
+    pack_params: Any
+    parallel: bool
+    parallel_threshold: int
+
+
+_EMPTY_ELLIPSOID_BUNDLE: _EllipsoidBundle = _EllipsoidBundle(
+    None, None, None, None, None, None, None, None, None, True, 512
+)
+_ELLIPSOID_BUNDLE: _EllipsoidBundle = _EMPTY_ELLIPSOID_BUNDLE
+_EllipsoidCtxGetter = Callable[[], _EllipsoidBundle | None]
+_ELLIPSOID_CTX_GETTER: _EllipsoidCtxGetter | None = None
+
+_WGS84_INV: Any = None
+_WGS84_DIR: Any = None
+_WGS84_DIST: Any = None
+_WGS84_AZI: Any = None
+_WGS84_INV_S: Any = None
+_WGS84_DIR_S: Any = None
+_WGS84_DIST_S: Any = None
+_WGS84_AZI_S: Any = None
+
+
+def _set_ellipsoid_bundle(bundle: _EllipsoidBundle) -> None:
+    """Atomically swap the process-wide Numba kernel snapshot for `_ellipsoid`."""
+    global _ELLIPSOID_BUNDLE
+    _ELLIPSOID_BUNDLE = bundle
+
+
+def _set_ellipsoid_context_getter(getter: _EllipsoidCtxGetter | None) -> None:
+    """Install (or clear with `None`) the active-context `_EllipsoidBundle` getter."""
+    global _ELLIPSOID_CTX_GETTER
+    _ELLIPSOID_CTX_GETTER = getter
+
+
+def _set_wgs84_rhumb_dispatch(
+    inv: Any,
+    dir_: Any,
+    dist: Any,
+    azi: Any,
+    inv_s: Any,
+    dir_s: Any,
+    dist_s: Any,
+    azi_s: Any,
+) -> None:
+    """Bind top-level WGS84 rhumb dispatchers once at `dromic` import time."""
+    global _WGS84_INV, _WGS84_DIR, _WGS84_DIST, _WGS84_AZI
+    global _WGS84_INV_S, _WGS84_DIR_S, _WGS84_DIST_S, _WGS84_AZI_S
+    _WGS84_INV = inv
+    _WGS84_DIR = dir_
+    _WGS84_DIST = dist
+    _WGS84_AZI = azi
+    _WGS84_INV_S = inv_s
+    _WGS84_DIR_S = dir_s
+    _WGS84_DIST_S = dist_s
+    _WGS84_AZI_S = azi_s
+
+
+def _active_ellipsoid_bundle() -> _EllipsoidBundle:
+    getter = _ELLIPSOID_CTX_GETTER
+    if getter is not None:
+        b = getter()
+        if b is not None:
+            return b
+    return _ELLIPSOID_BUNDLE
+
+
+def _add_lon_wrap180_scalar(lo1_w: float, dlon_deg: float) -> float:
+    """Two-stage exact `wrap_lon180(lo1_w + dlon_deg)` preserving small `lo1_w` at `1e300`."""
+    if -180.0 < dlon_deg < 180.0:
+        s = lo1_w + dlon_deg
+    else:
+        s = lo1_w + math.remainder(dlon_deg, 360.0)
+    if s >= 180.0:
+        s -= 360.0
+    elif s < -180.0:
+        s += 360.0
+    return 0.0 if s == 0.0 else s
+
+
+def _promote(x: Any) -> NDArray[Any]:
+    """float64/float32 ndarrays pass through zero-copy; MaskedArray fills masks with NaN."""
+    if type(x) is _NDARRAY and (x.dtype == _F64_DTYPE or x.dtype == _F32_DTYPE):
+        res: NDArray[Any] = x
+        return res
+    if isinstance(x, np.ma.MaskedArray):
+        return np.asarray(np.ma.filled(x.astype(np.float64), np.nan), dtype=np.float64)
+    return np.asarray(x, dtype=np.float64)
 
 
 def _clenshaw_sin6_scalar(
@@ -155,6 +266,7 @@ class Ellipsoid:
         "_is_wgs84",
         "_n",
         "_name",
+        "_nb_buf",
         "_rq",
     )
 
@@ -174,6 +286,7 @@ class Ellipsoid:
     _is_wgs84: bool
     _n: float
     _name: str
+    _nb_buf: FloatArray | None
     _rq: float
 
     def __init__(self, a: float, f: float, *, name: str = "") -> None:
@@ -231,6 +344,7 @@ class Ellipsoid:
         object.__setattr__(self, "_is_wgs84", a_f == WGS84_A and f_f == WGS84_F)
         object.__setattr__(self, "_geod", None)
         object.__setattr__(self, "_geod_lock", threading.Lock())
+        object.__setattr__(self, "_nb_buf", None)
 
     @classmethod
     def from_inv_f(cls, a: float, inv_f: float, *, name: str = "") -> Ellipsoid:
@@ -314,6 +428,28 @@ class Ellipsoid:
                 object.__setattr__(self, "_geod", g)
         return g
 
+    def _get_nb_buf(self, pack_params: Any) -> FloatArray:
+        buf = self._nb_buf
+        if buf is not None:
+            return buf
+        with self._geod_lock:
+            buf = self._nb_buf
+            if buf is None:
+                packed: FloatArray = pack_params(
+                    self._a,
+                    self._f,
+                    self._e2,
+                    self._rq,
+                    self._is_sphere,
+                    self._c_mu_phi,
+                    self._c_chi_phi,
+                    self._c_phi_mu,
+                    self._c_chi_mu,
+                )
+                object.__setattr__(self, "_nb_buf", packed)
+                buf = packed
+        return buf
+
     # ------------------------------------------------------------------
     # Rhumb scalar methods
     # ------------------------------------------------------------------
@@ -323,10 +459,24 @@ class Ellipsoid:
     ) -> tuple[float, float]:
         """Solve a single inverse rhumb leg `(azi, s12)` on this ellipsoid."""
         if self._is_wgs84:
-            import dromic
+            fn = _WGS84_INV_S
+            if fn is None:
+                import dromic
 
-            return dromic.rhumb_inverse_scalar(lat1, lon1, lat2, lon2)
-        la1, lo1, la2, lo2 = float(lat1), float(lon1), float(lat2), float(lon2)
+                fn = dromic.rhumb_inverse_scalar
+            res_w: tuple[float, float] = fn(lat1, lon1, lat2, lon2)
+            return res_w
+        la1 = lat1 if type(lat1) is float else float(lat1)
+        lo1 = lon1 if type(lon1) is float else float(lon1)
+        la2 = lat2 if type(lat2) is float else float(lat2)
+        lo2 = lon2 if type(lon2) is float else float(lon2)
+        bundle = _ELLIPSOID_BUNDLE if _ELLIPSOID_CTX_GETTER is None else _active_ellipsoid_bundle()
+        if bundle.inv_scalar is not None:
+            buf = self._nb_buf
+            if buf is None:
+                buf = self._get_nb_buf(bundle.pack_params)
+            az_n, s_n = bundle.inv_scalar(la1, lo1, la2, lo2, buf)
+            return float(az_n), float(s_n)
         if not (
             -90.0 <= la1 <= 90.0
             and -90.0 <= la2 <= 90.0
@@ -412,28 +562,186 @@ class Ellipsoid:
     def rhumb_distance_scalar(self, lat1: float, lon1: float, lat2: float, lon2: float) -> float:
         """Solve a single inverse rhumb distance `s12` (m) on this ellipsoid."""
         if self._is_wgs84:
-            import dromic
+            fn = _WGS84_DIST_S
+            if fn is None:
+                import dromic
 
-            return dromic.rhumb_distance_scalar(lat1, lon1, lat2, lon2)
-        return self.rhumb_inverse_scalar(lat1, lon1, lat2, lon2)[1]
+                fn = dromic.rhumb_distance_scalar
+            res_w: float = fn(lat1, lon1, lat2, lon2)
+            return res_w
+        la1 = lat1 if type(lat1) is float else float(lat1)
+        lo1 = lon1 if type(lon1) is float else float(lon1)
+        la2 = lat2 if type(lat2) is float else float(lat2)
+        lo2 = lon2 if type(lon2) is float else float(lon2)
+        bundle = _ELLIPSOID_BUNDLE if _ELLIPSOID_CTX_GETTER is None else _active_ellipsoid_bundle()
+        if bundle.dist_scalar is not None:
+            buf = self._nb_buf
+            if buf is None:
+                buf = self._get_nb_buf(bundle.pack_params)
+            return float(bundle.dist_scalar(la1, lo1, la2, lo2, buf))
+        if not (
+            -90.0 <= la1 <= 90.0
+            and -90.0 <= la2 <= 90.0
+            and math.isfinite(lo1)
+            and math.isfinite(lo2)
+        ):
+            return _NAN
+
+        if lo1 == lo2:
+            lam12 = 0.0
+        elif -180.0 <= lo1 <= 180.0 and -180.0 <= lo2 <= 180.0:
+            dl = lo2 - lo1
+            lam12 = dl * _DEG2RAD if -180.0 < dl < 180.0 else _ang_diff_slow(lo1, lo2) * _DEG2RAD
+        else:
+            lam12 = _ang_diff_slow(lo1, lo2) * _DEG2RAD
+
+        y1, x1 = _sincosd_lat_scalar(la1)
+        if la1 == la2:
+            if lam12 == 0.0 or x1 == 0.0:
+                return 0.0
+            r_par = (
+                self._a * x1
+                if self._is_sphere
+                else self._a * x1 / math.sqrt(1.0 - self._e2 * y1 * y1)
+            )
+            return (r_par * abs(lam12)) + 0.0
+
+        y2, x2 = _sincosd_lat_scalar(la2)
+        phi12 = (la2 - la1) * _DEG2RAD
+
+        if self._is_sphere:
+            if lam12 == 0.0 or x1 == 0.0 or x2 == 0.0:
+                return (self._rq * abs(phi12)) + 0.0
+            psi12 = math.asinh((1.0 / x1 + 1.0 / x2) * math.tan(0.5 * phi12))
+            if abs(phi12) < 1e-100 or psi12 == 0.0:
+                return (self._a * x1 * abs(lam12)) + 0.0
+            return (self._rq * math.hypot(lam12, psi12) * abs(phi12 / psi12)) + 0.0
+
+        d2 = phi12 * phi12
+        if abs(phi12) < 0.05:
+            dsinc = 1.0 - (d2 * (1.0 / 6.0)) * (
+                1.0 - (d2 * (1.0 / 20.0)) * (1.0 - d2 * (1.0 / 42.0))
+            )
+        else:
+            dsinc = (y2 * x1 - y1 * x2) / phi12
+        x_bar = (x1 - y1) * (x1 + y1) + (x2 - y2) * (x2 + y2)
+        dx = -4.0 * (y1 * x2 + x1 * y2) * dsinc
+        d2q_dx = (0.25 * d2) * dx
+        z_bar = x1 * y1 + x2 * y2
+        dz = 2.0 * (x1 * x2 - y1 * y2) * dsinc
+        mu12 = phi12 * (1.0 + _dclenshaw_scalar(self._c_mu_phi, x_bar, dx, d2q_dx, z_bar, dz))
+        if lam12 == 0.0 or x1 == 0.0 or x2 == 0.0:
+            return (self._rq * abs(mu12)) + 0.0
+
+        xc1 = _convert_aux_cos_scalar(self._c_chi_phi, y1, x1)
+        xc2 = _convert_aux_cos_scalar(self._c_chi_phi, y2, x2)
+        chi12 = phi12 * (1.0 + _dclenshaw_scalar(self._c_chi_phi, x_bar, dx, d2q_dx, z_bar, dz))
+        psi12 = math.asinh((1.0 / xc1 + 1.0 / xc2) * math.tan(0.5 * chi12))
+        if abs(phi12) < 1e-100 or psi12 == 0.0:
+            r_par = self._a * x1 / math.sqrt(1.0 - self._e2 * y1 * y1)
+            return (r_par * abs(lam12)) + 0.0
+        return (self._rq * math.hypot(lam12, psi12) * abs(mu12 / psi12)) + 0.0
 
     def rhumb_azimuth_scalar(self, lat1: float, lon1: float, lat2: float, lon2: float) -> float:
         """Solve a single inverse rhumb azimuth `[0, 360)` on this ellipsoid."""
         if self._is_wgs84:
-            import dromic
+            fn = _WGS84_AZI_S
+            if fn is None:
+                import dromic
 
-            return dromic.rhumb_azimuth_scalar(lat1, lon1, lat2, lon2)
-        return self.rhumb_inverse_scalar(lat1, lon1, lat2, lon2)[0]
+                fn = dromic.rhumb_azimuth_scalar
+            res_w: float = fn(lat1, lon1, lat2, lon2)
+            return res_w
+        la1 = lat1 if type(lat1) is float else float(lat1)
+        lo1 = lon1 if type(lon1) is float else float(lon1)
+        la2 = lat2 if type(lat2) is float else float(lat2)
+        lo2 = lon2 if type(lon2) is float else float(lon2)
+        bundle = _ELLIPSOID_BUNDLE if _ELLIPSOID_CTX_GETTER is None else _active_ellipsoid_bundle()
+        if bundle.azi_scalar is not None:
+            buf = self._nb_buf
+            if buf is None:
+                buf = self._get_nb_buf(bundle.pack_params)
+            return float(bundle.azi_scalar(la1, lo1, la2, lo2, buf))
+        if not (
+            -90.0 <= la1 <= 90.0
+            and -90.0 <= la2 <= 90.0
+            and math.isfinite(lo1)
+            and math.isfinite(lo2)
+        ):
+            return _NAN
+
+        if lo1 == lo2:
+            lam12 = 0.0
+        elif -180.0 <= lo1 <= 180.0 and -180.0 <= lo2 <= 180.0:
+            dl = lo2 - lo1
+            lam12 = dl * _DEG2RAD if -180.0 < dl < 180.0 else _ang_diff_slow(lo1, lo2) * _DEG2RAD
+        else:
+            lam12 = _ang_diff_slow(lo1, lo2) * _DEG2RAD
+
+        if la1 == la2:
+            if lam12 == 0.0:
+                return 0.0
+            return 90.0 if lam12 > 0.0 else 270.0
+
+        phi12 = (la2 - la1) * _DEG2RAD
+        if lam12 == 0.0 or la1 == 90.0 or la1 == -90.0 or la2 == 90.0 or la2 == -90.0:
+            return 0.0 if phi12 > 0.0 else 180.0
+
+        y1, x1 = _sincosd_lat_scalar(la1)
+        y2, x2 = _sincosd_lat_scalar(la2)
+
+        if self._is_sphere:
+            psi12 = math.asinh((1.0 / x1 + 1.0 / x2) * math.tan(0.5 * phi12))
+        else:
+            d2 = phi12 * phi12
+            if abs(phi12) < 0.05:
+                dsinc = 1.0 - (d2 * (1.0 / 6.0)) * (
+                    1.0 - (d2 * (1.0 / 20.0)) * (1.0 - d2 * (1.0 / 42.0))
+                )
+            else:
+                dsinc = (y2 * x1 - y1 * x2) / phi12
+            x_bar = (x1 - y1) * (x1 + y1) + (x2 - y2) * (x2 + y2)
+            dx = -4.0 * (y1 * x2 + x1 * y2) * dsinc
+            d2q_dx = (0.25 * d2) * dx
+            z_bar = x1 * y1 + x2 * y2
+            dz = 2.0 * (x1 * x2 - y1 * y2) * dsinc
+            xc1 = _convert_aux_cos_scalar(self._c_chi_phi, y1, x1)
+            xc2 = _convert_aux_cos_scalar(self._c_chi_phi, y2, x2)
+            chi12 = phi12 * (1.0 + _dclenshaw_scalar(self._c_chi_phi, x_bar, dx, d2q_dx, z_bar, dz))
+            psi12 = math.asinh((1.0 / xc1 + 1.0 / xc2) * math.tan(0.5 * chi12))
+
+        azi = _atan2d_scalar(lam12 + 0.0, psi12 + 0.0)
+        if azi < 0.0:
+            azi += 360.0
+            if azi >= 360.0:
+                azi = 0.0
+        elif azi == 0.0:
+            azi = 0.0
+        return azi
 
     def rhumb_direct_scalar(
         self, lat1: float, lon1: float, azi: float, s12: float
     ) -> tuple[float, float]:
         """Solve a single direct rhumb leg `(lat2, lon2)` on this ellipsoid."""
         if self._is_wgs84:
-            import dromic
+            fn = _WGS84_DIR_S
+            if fn is None:
+                import dromic
 
-            return dromic.rhumb_direct_scalar(lat1, lon1, azi, s12)
-        la1, lo1, az, dist = float(lat1), float(lon1), float(azi), float(s12)
+                fn = dromic.rhumb_direct_scalar
+            res_w: tuple[float, float] = fn(lat1, lon1, azi, s12)
+            return res_w
+        la1 = lat1 if type(lat1) is float else float(lat1)
+        lo1 = lon1 if type(lon1) is float else float(lon1)
+        az = azi if type(azi) is float else float(azi)
+        dist = s12 if type(s12) is float else float(s12)
+        bundle = _ELLIPSOID_BUNDLE if _ELLIPSOID_CTX_GETTER is None else _active_ellipsoid_bundle()
+        if bundle.dir_scalar is not None:
+            buf = self._nb_buf
+            if buf is None:
+                buf = self._get_nb_buf(bundle.pack_params)
+            la_n, lo_n = bundle.dir_scalar(la1, lo1, az, dist, buf)
+            return float(la_n), float(lo_n)
         if not (
             -90.0 <= la1 <= 90.0
             and math.isfinite(lo1)
@@ -474,7 +782,7 @@ class Ellipsoid:
             dlon_z = (dist * s_azi / r_par) * _RAD2DEG
             if not math.isfinite(dlon_z):
                 return la1_c, _NAN
-            return la1_c, wrap_lon180_scalar(lo1_w + dlon_z)
+            return la1_c, _add_lon_wrap180_scalar(lo1_w, dlon_z)
 
         if mu12 == 0.0:
             if s_azi == 0.0:
@@ -487,7 +795,9 @@ class Ellipsoid:
                 else self._a * x_phi1 / math.sqrt(1.0 - self._e2 * y_phi1 * y_phi1)
             )
             dlon_z = (dist * s_azi / r_par) * _RAD2DEG
-            return la1_c, wrap_lon180_scalar(lo1_w + dlon_z)
+            if not math.isfinite(dlon_z):
+                return la1_c, _NAN
+            return la1_c, _add_lon_wrap180_scalar(lo1_w, dlon_z)
 
         at_north = mu12 >= dist_n - _POLE_EPS and mu12 > 0.0
         at_south = -mu12 >= dist_s - _POLE_EPS and mu12 < 0.0
@@ -541,39 +851,123 @@ class Ellipsoid:
         dlon_deg = (psi12 * (s_azi / c_azi)) * _RAD2DEG
         if not math.isfinite(dlon_deg):
             return lat2, _NAN
-        return lat2, wrap_lon180_scalar(lo1_w + dlon_deg)
+        return lat2, _add_lon_wrap180_scalar(lo1_w, dlon_deg)
 
     # ------------------------------------------------------------------
-    # Rhumb unified scalar / NumPy / Array-API methods
+    # Rhumb unified scalar / NumPy / Numba / Array-API methods
     # ------------------------------------------------------------------
 
     @overload
     def rhumb_inverse(
-        self, lat1: ScalarInput, lon1: ScalarInput, lat2: ScalarInput, lon2: ScalarInput
+        self,
+        lat1: ScalarInput,
+        lon1: ScalarInput,
+        lat2: ScalarInput,
+        lon2: ScalarInput,
+        *,
+        out: tuple[FloatArray, FloatArray] | None = None,
+        threads: int | None = None,
     ) -> tuple[float, float]: ...
 
     @overload
     def rhumb_inverse(
-        self, lat1: ArrayInput, lon1: ArrayLike, lat2: ArrayLike, lon2: ArrayLike
+        self,
+        lat1: ArrayInput,
+        lon1: ArrayLike,
+        lat2: ArrayLike,
+        lon2: ArrayLike,
+        *,
+        out: tuple[FloatArray, FloatArray] | None = None,
+        threads: int | None = None,
     ) -> tuple[FloatArray, FloatArray]: ...
 
     @overload
     def rhumb_inverse(
-        self, lat1: ArrayLike, lon1: ArrayLike, lat2: ArrayLike, lon2: ArrayLike
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayInput,
+        lat2: ArrayLike,
+        lon2: ArrayLike,
+        *,
+        out: tuple[FloatArray, FloatArray] | None = None,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray]: ...
+
+    @overload
+    def rhumb_inverse(
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayLike,
+        lat2: ArrayInput,
+        lon2: ArrayLike,
+        *,
+        out: tuple[FloatArray, FloatArray] | None = None,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray]: ...
+
+    @overload
+    def rhumb_inverse(
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayLike,
+        lat2: ArrayLike,
+        lon2: ArrayInput,
+        *,
+        out: tuple[FloatArray, FloatArray] | None = None,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray]: ...
+
+    @overload
+    def rhumb_inverse(
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayLike,
+        lat2: ArrayLike,
+        lon2: ArrayLike,
+        *,
+        out: tuple[FloatArray, FloatArray] | None = None,
+        threads: int | None = None,
     ) -> tuple[float, float] | tuple[FloatArray, FloatArray]: ...
 
-    def rhumb_inverse(self, lat1: Any, lon1: Any, lat2: Any, lon2: Any) -> Any:
+    def rhumb_inverse(
+        self,
+        lat1: Any,
+        lon1: Any,
+        lat2: Any,
+        lon2: Any,
+        *,
+        out: tuple[FloatArray, FloatArray] | None = None,
+        threads: int | None = None,
+    ) -> Any:
         """Solve inverse rhumb `(azi, s12)` for scalars, NumPy arrays, or Array API tensors."""
         if self._is_wgs84:
-            import dromic
+            fn = _WGS84_INV
+            if fn is None:
+                import dromic
 
-            return dromic.rhumb_inverse(lat1, lon1, lat2, lon2)
+                fn = dromic.rhumb_inverse
+            return fn(lat1, lon1, lat2, lon2, out=out, threads=threads)
+        if (
+            type(lat1) is float
+            and type(lon1) is float
+            and type(lat2) is float
+            and type(lon2) is float
+        ):
+            if out is not None:
+                raise ValueError(_SCALAR_OUT_MSG)
+            if threads is not None:
+                _check_rhumb_threads(threads)
+            return self.rhumb_inverse_scalar(lat1, lon1, lat2, lon2)
         if (
             isinstance(lat1, _SCALAR_TYPES)
             and isinstance(lon1, _SCALAR_TYPES)
             and isinstance(lat2, _SCALAR_TYPES)
             and isinstance(lon2, _SCALAR_TYPES)
         ):
+            if out is not None:
+                raise ValueError(_SCALAR_OUT_MSG)
+            if threads is not None:
+                _check_rhumb_threads(threads)
             return self.rhumb_inverse_scalar(float(lat1), float(lon1), float(lat2), float(lon2))
         if (
             _is_foreign_xp(lat1)
@@ -581,6 +975,10 @@ class Ellipsoid:
             or _is_foreign_xp(lat2)
             or _is_foreign_xp(lon2)
         ):
+            if out is not None:
+                raise ValueError("out= is only supported for NumPy ndarray inputs.")
+            if threads is not None:
+                raise ValueError("threads= is only supported for NumPy ndarray inputs.")
             return rhumb_inverse_array_api(
                 lat1,
                 lon1,
@@ -593,12 +991,35 @@ class Ellipsoid:
                 c_mu_phi=self._c_mu_phi,
                 is_sphere=self._is_sphere,
             )
-        is_sc, la1, lo1, la2, lo2 = broadcast_float64(lat1, lon1, lat2, lon2)
-        if is_sc:
+        if threads is not None:
+            _check_rhumb_threads(threads)
+        la1 = _promote(lat1)
+        lo1 = _promote(lon1)
+        la2 = _promote(lat2)
+        lo2 = _promote(lon2)
+        if la1.ndim == 0 and lo1.ndim == 0 and la2.ndim == 0 and lo2.ndim == 0:
+            if out is not None:
+                raise ValueError(_SCALAR_OUT_MSG)
             return self.rhumb_inverse_scalar(
                 float(la1.item()), float(lo1.item()), float(la2.item()), float(lo2.item())
             )
-        return rhumb_inverse_array_api(
+        bundle = _ELLIPSOID_BUNDLE if _ELLIPSOID_CTX_GETTER is None else _active_ellipsoid_bundle()
+        if bundle.inv_batch is not None:
+            buf = self._nb_buf
+            if buf is None:
+                buf = self._get_nb_buf(bundle.pack_params)
+            use_par = bundle.parallel if threads is None else (threads > 1)
+            return bundle.inv_batch(
+                la1,
+                lo1,
+                la2,
+                lo2,
+                buf,
+                out=out,
+                parallel=use_par,
+                parallel_threshold=bundle.parallel_threshold,
+            )
+        return rhumb_inverse_ellipsoid_numpy(
             la1,
             lo1,
             la2,
@@ -609,35 +1030,121 @@ class Ellipsoid:
             c_chi_phi=self._c_chi_phi,
             c_mu_phi=self._c_mu_phi,
             is_sphere=self._is_sphere,
+            out=out,
+            threads=threads,
         )
 
     @overload
     def rhumb_direct(
-        self, lat1: ScalarInput, lon1: ScalarInput, azi: ScalarInput, s12: ScalarInput
+        self,
+        lat1: ScalarInput,
+        lon1: ScalarInput,
+        azi: ScalarInput,
+        s12: ScalarInput,
+        *,
+        out: tuple[FloatArray, FloatArray] | None = None,
+        threads: int | None = None,
     ) -> tuple[float, float]: ...
 
     @overload
     def rhumb_direct(
-        self, lat1: ArrayInput, lon1: ArrayLike, azi: ArrayLike, s12: ArrayLike
+        self,
+        lat1: ArrayInput,
+        lon1: ArrayLike,
+        azi: ArrayLike,
+        s12: ArrayLike,
+        *,
+        out: tuple[FloatArray, FloatArray] | None = None,
+        threads: int | None = None,
     ) -> tuple[FloatArray, FloatArray]: ...
 
     @overload
     def rhumb_direct(
-        self, lat1: ArrayLike, lon1: ArrayLike, azi: ArrayLike, s12: ArrayLike
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayInput,
+        azi: ArrayLike,
+        s12: ArrayLike,
+        *,
+        out: tuple[FloatArray, FloatArray] | None = None,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray]: ...
+
+    @overload
+    def rhumb_direct(
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayLike,
+        azi: ArrayInput,
+        s12: ArrayLike,
+        *,
+        out: tuple[FloatArray, FloatArray] | None = None,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray]: ...
+
+    @overload
+    def rhumb_direct(
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayLike,
+        azi: ArrayLike,
+        s12: ArrayInput,
+        *,
+        out: tuple[FloatArray, FloatArray] | None = None,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray]: ...
+
+    @overload
+    def rhumb_direct(
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayLike,
+        azi: ArrayLike,
+        s12: ArrayLike,
+        *,
+        out: tuple[FloatArray, FloatArray] | None = None,
+        threads: int | None = None,
     ) -> tuple[float, float] | tuple[FloatArray, FloatArray]: ...
 
-    def rhumb_direct(self, lat1: Any, lon1: Any, azi: Any, s12: Any) -> Any:
+    def rhumb_direct(
+        self,
+        lat1: Any,
+        lon1: Any,
+        azi: Any,
+        s12: Any,
+        *,
+        out: tuple[FloatArray, FloatArray] | None = None,
+        threads: int | None = None,
+    ) -> Any:
         """Solve direct rhumb `(lat2, lon2)` for scalars, NumPy arrays, or Array API tensors."""
         if self._is_wgs84:
-            import dromic
+            fn = _WGS84_DIR
+            if fn is None:
+                import dromic
 
-            return dromic.rhumb_direct(lat1, lon1, azi, s12)
+                fn = dromic.rhumb_direct
+            return fn(lat1, lon1, azi, s12, out=out, threads=threads)
+        if (
+            type(lat1) is float
+            and type(lon1) is float
+            and type(azi) is float
+            and type(s12) is float
+        ):
+            if out is not None:
+                raise ValueError(_SCALAR_OUT_MSG)
+            if threads is not None:
+                _check_rhumb_threads(threads)
+            return self.rhumb_direct_scalar(lat1, lon1, azi, s12)
         if (
             isinstance(lat1, _SCALAR_TYPES)
             and isinstance(lon1, _SCALAR_TYPES)
             and isinstance(azi, _SCALAR_TYPES)
             and isinstance(s12, _SCALAR_TYPES)
         ):
+            if out is not None:
+                raise ValueError(_SCALAR_OUT_MSG)
+            if threads is not None:
+                _check_rhumb_threads(threads)
             return self.rhumb_direct_scalar(float(lat1), float(lon1), float(azi), float(s12))
         if (
             _is_foreign_xp(lat1)
@@ -645,6 +1152,10 @@ class Ellipsoid:
             or _is_foreign_xp(azi)
             or _is_foreign_xp(s12)
         ):
+            if out is not None:
+                raise ValueError("out= is only supported for NumPy ndarray inputs.")
+            if threads is not None:
+                raise ValueError("threads= is only supported for NumPy ndarray inputs.")
             return rhumb_direct_array_api(
                 lat1,
                 lon1,
@@ -658,12 +1169,35 @@ class Ellipsoid:
                 c_chi_mu=self._c_chi_mu,
                 is_sphere=self._is_sphere,
             )
-        is_sc, la1, lo1, az_a, s_a = broadcast_float64(lat1, lon1, azi, s12)
-        if is_sc:
+        if threads is not None:
+            _check_rhumb_threads(threads)
+        la1 = _promote(lat1)
+        lo1 = _promote(lon1)
+        az_a = _promote(azi)
+        s_a = _promote(s12)
+        if la1.ndim == 0 and lo1.ndim == 0 and az_a.ndim == 0 and s_a.ndim == 0:
+            if out is not None:
+                raise ValueError(_SCALAR_OUT_MSG)
             return self.rhumb_direct_scalar(
                 float(la1.item()), float(lo1.item()), float(az_a.item()), float(s_a.item())
             )
-        return rhumb_direct_array_api(
+        bundle = _ELLIPSOID_BUNDLE if _ELLIPSOID_CTX_GETTER is None else _active_ellipsoid_bundle()
+        if bundle.dir_batch is not None:
+            buf = self._nb_buf
+            if buf is None:
+                buf = self._get_nb_buf(bundle.pack_params)
+            use_par = bundle.parallel if threads is None else (threads > 1)
+            return bundle.dir_batch(
+                la1,
+                lo1,
+                az_a,
+                s_a,
+                buf,
+                out=out,
+                parallel=use_par,
+                parallel_threshold=bundle.parallel_threshold,
+            )
+        return rhumb_direct_ellipsoid_numpy(
             la1,
             lo1,
             az_a,
@@ -675,20 +1209,121 @@ class Ellipsoid:
             c_phi_mu=self._c_phi_mu,
             c_chi_mu=self._c_chi_mu,
             is_sphere=self._is_sphere,
+            out=out,
+            threads=threads,
         )
 
-    def rhumb_distance(self, lat1: Any, lon1: Any, lat2: Any, lon2: Any) -> Any:
+    @overload
+    def rhumb_distance(
+        self,
+        lat1: ScalarInput,
+        lon1: ScalarInput,
+        lat2: ScalarInput,
+        lon2: ScalarInput,
+        *,
+        out: FloatArray | None = None,
+        threads: int | None = None,
+    ) -> float: ...
+
+    @overload
+    def rhumb_distance(
+        self,
+        lat1: ArrayInput,
+        lon1: ArrayLike,
+        lat2: ArrayLike,
+        lon2: ArrayLike,
+        *,
+        out: FloatArray | None = None,
+        threads: int | None = None,
+    ) -> FloatArray: ...
+
+    @overload
+    def rhumb_distance(
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayInput,
+        lat2: ArrayLike,
+        lon2: ArrayLike,
+        *,
+        out: FloatArray | None = None,
+        threads: int | None = None,
+    ) -> FloatArray: ...
+
+    @overload
+    def rhumb_distance(
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayLike,
+        lat2: ArrayInput,
+        lon2: ArrayLike,
+        *,
+        out: FloatArray | None = None,
+        threads: int | None = None,
+    ) -> FloatArray: ...
+
+    @overload
+    def rhumb_distance(
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayLike,
+        lat2: ArrayLike,
+        lon2: ArrayInput,
+        *,
+        out: FloatArray | None = None,
+        threads: int | None = None,
+    ) -> FloatArray: ...
+
+    @overload
+    def rhumb_distance(
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayLike,
+        lat2: ArrayLike,
+        lon2: ArrayLike,
+        *,
+        out: FloatArray | None = None,
+        threads: int | None = None,
+    ) -> float | FloatArray: ...
+
+    def rhumb_distance(
+        self,
+        lat1: Any,
+        lon1: Any,
+        lat2: Any,
+        lon2: Any,
+        *,
+        out: FloatArray | None = None,
+        threads: int | None = None,
+    ) -> Any:
         """Solve distance-only rhumb `s12` (m) on this ellipsoid."""
         if self._is_wgs84:
-            import dromic
+            fn = _WGS84_DIST
+            if fn is None:
+                import dromic
 
-            return dromic.rhumb_distance(lat1, lon1, lat2, lon2)
+                fn = dromic.rhumb_distance
+            return fn(lat1, lon1, lat2, lon2, out=out, threads=threads)
+        if (
+            type(lat1) is float
+            and type(lon1) is float
+            and type(lat2) is float
+            and type(lon2) is float
+        ):
+            if out is not None:
+                raise ValueError(_SCALAR_OUT_MSG)
+            if threads is not None:
+                _check_rhumb_threads(threads)
+            return self.rhumb_distance_scalar(lat1, lon1, lat2, lon2)
         if (
             isinstance(lat1, _SCALAR_TYPES)
             and isinstance(lon1, _SCALAR_TYPES)
             and isinstance(lat2, _SCALAR_TYPES)
             and isinstance(lon2, _SCALAR_TYPES)
         ):
+            if out is not None:
+                raise ValueError(_SCALAR_OUT_MSG)
+            if threads is not None:
+                _check_rhumb_threads(threads)
             return self.rhumb_distance_scalar(float(lat1), float(lon1), float(lat2), float(lon2))
         if (
             _is_foreign_xp(lat1)
@@ -696,6 +1331,10 @@ class Ellipsoid:
             or _is_foreign_xp(lat2)
             or _is_foreign_xp(lon2)
         ):
+            if out is not None:
+                raise ValueError("out= is only supported for NumPy ndarray inputs.")
+            if threads is not None:
+                raise ValueError("threads= is only supported for NumPy ndarray inputs.")
             return rhumb_distance_array_api(
                 lat1,
                 lon1,
@@ -708,12 +1347,35 @@ class Ellipsoid:
                 c_mu_phi=self._c_mu_phi,
                 is_sphere=self._is_sphere,
             )
-        is_sc, la1, lo1, la2, lo2 = broadcast_float64(lat1, lon1, lat2, lon2)
-        if is_sc:
+        if threads is not None:
+            _check_rhumb_threads(threads)
+        la1 = _promote(lat1)
+        lo1 = _promote(lon1)
+        la2 = _promote(lat2)
+        lo2 = _promote(lon2)
+        if la1.ndim == 0 and lo1.ndim == 0 and la2.ndim == 0 and lo2.ndim == 0:
+            if out is not None:
+                raise ValueError(_SCALAR_OUT_MSG)
             return self.rhumb_distance_scalar(
                 float(la1.item()), float(lo1.item()), float(la2.item()), float(lo2.item())
             )
-        return rhumb_distance_array_api(
+        bundle = _ELLIPSOID_BUNDLE if _ELLIPSOID_CTX_GETTER is None else _active_ellipsoid_bundle()
+        if bundle.dist_batch is not None:
+            buf = self._nb_buf
+            if buf is None:
+                buf = self._get_nb_buf(bundle.pack_params)
+            use_par = bundle.parallel if threads is None else (threads > 1)
+            return bundle.dist_batch(
+                la1,
+                lo1,
+                la2,
+                lo2,
+                buf,
+                out=out,
+                parallel=use_par,
+                parallel_threshold=bundle.parallel_threshold,
+            )
+        return rhumb_distance_ellipsoid_numpy(
             la1,
             lo1,
             la2,
@@ -724,20 +1386,121 @@ class Ellipsoid:
             c_chi_phi=self._c_chi_phi,
             c_mu_phi=self._c_mu_phi,
             is_sphere=self._is_sphere,
+            out=out,
+            threads=threads,
         )
 
-    def rhumb_azimuth(self, lat1: Any, lon1: Any, lat2: Any, lon2: Any) -> Any:
+    @overload
+    def rhumb_azimuth(
+        self,
+        lat1: ScalarInput,
+        lon1: ScalarInput,
+        lat2: ScalarInput,
+        lon2: ScalarInput,
+        *,
+        out: FloatArray | None = None,
+        threads: int | None = None,
+    ) -> float: ...
+
+    @overload
+    def rhumb_azimuth(
+        self,
+        lat1: ArrayInput,
+        lon1: ArrayLike,
+        lat2: ArrayLike,
+        lon2: ArrayLike,
+        *,
+        out: FloatArray | None = None,
+        threads: int | None = None,
+    ) -> FloatArray: ...
+
+    @overload
+    def rhumb_azimuth(
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayInput,
+        lat2: ArrayLike,
+        lon2: ArrayLike,
+        *,
+        out: FloatArray | None = None,
+        threads: int | None = None,
+    ) -> FloatArray: ...
+
+    @overload
+    def rhumb_azimuth(
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayLike,
+        lat2: ArrayInput,
+        lon2: ArrayLike,
+        *,
+        out: FloatArray | None = None,
+        threads: int | None = None,
+    ) -> FloatArray: ...
+
+    @overload
+    def rhumb_azimuth(
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayLike,
+        lat2: ArrayLike,
+        lon2: ArrayInput,
+        *,
+        out: FloatArray | None = None,
+        threads: int | None = None,
+    ) -> FloatArray: ...
+
+    @overload
+    def rhumb_azimuth(
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayLike,
+        lat2: ArrayLike,
+        lon2: ArrayLike,
+        *,
+        out: FloatArray | None = None,
+        threads: int | None = None,
+    ) -> float | FloatArray: ...
+
+    def rhumb_azimuth(
+        self,
+        lat1: Any,
+        lon1: Any,
+        lat2: Any,
+        lon2: Any,
+        *,
+        out: FloatArray | None = None,
+        threads: int | None = None,
+    ) -> Any:
         """Solve azimuth-only rhumb `[0, 360)` on this ellipsoid."""
         if self._is_wgs84:
-            import dromic
+            fn = _WGS84_AZI
+            if fn is None:
+                import dromic
 
-            return dromic.rhumb_azimuth(lat1, lon1, lat2, lon2)
+                fn = dromic.rhumb_azimuth
+            return fn(lat1, lon1, lat2, lon2, out=out, threads=threads)
+        if (
+            type(lat1) is float
+            and type(lon1) is float
+            and type(lat2) is float
+            and type(lon2) is float
+        ):
+            if out is not None:
+                raise ValueError(_SCALAR_OUT_MSG)
+            if threads is not None:
+                _check_rhumb_threads(threads)
+            return self.rhumb_azimuth_scalar(lat1, lon1, lat2, lon2)
         if (
             isinstance(lat1, _SCALAR_TYPES)
             and isinstance(lon1, _SCALAR_TYPES)
             and isinstance(lat2, _SCALAR_TYPES)
             and isinstance(lon2, _SCALAR_TYPES)
         ):
+            if out is not None:
+                raise ValueError(_SCALAR_OUT_MSG)
+            if threads is not None:
+                _check_rhumb_threads(threads)
             return self.rhumb_azimuth_scalar(float(lat1), float(lon1), float(lat2), float(lon2))
         if (
             _is_foreign_xp(lat1)
@@ -745,6 +1508,10 @@ class Ellipsoid:
             or _is_foreign_xp(lat2)
             or _is_foreign_xp(lon2)
         ):
+            if out is not None:
+                raise ValueError("out= is only supported for NumPy ndarray inputs.")
+            if threads is not None:
+                raise ValueError("threads= is only supported for NumPy ndarray inputs.")
             return rhumb_azimuth_array_api(
                 lat1,
                 lon1,
@@ -757,12 +1524,35 @@ class Ellipsoid:
                 c_mu_phi=self._c_mu_phi,
                 is_sphere=self._is_sphere,
             )
-        is_sc, la1, lo1, la2, lo2 = broadcast_float64(lat1, lon1, lat2, lon2)
-        if is_sc:
+        if threads is not None:
+            _check_rhumb_threads(threads)
+        la1 = _promote(lat1)
+        lo1 = _promote(lon1)
+        la2 = _promote(lat2)
+        lo2 = _promote(lon2)
+        if la1.ndim == 0 and lo1.ndim == 0 and la2.ndim == 0 and lo2.ndim == 0:
+            if out is not None:
+                raise ValueError(_SCALAR_OUT_MSG)
             return self.rhumb_azimuth_scalar(
                 float(la1.item()), float(lo1.item()), float(la2.item()), float(lo2.item())
             )
-        return rhumb_azimuth_array_api(
+        bundle = _ELLIPSOID_BUNDLE if _ELLIPSOID_CTX_GETTER is None else _active_ellipsoid_bundle()
+        if bundle.azi_batch is not None:
+            buf = self._nb_buf
+            if buf is None:
+                buf = self._get_nb_buf(bundle.pack_params)
+            use_par = bundle.parallel if threads is None else (threads > 1)
+            return bundle.azi_batch(
+                la1,
+                lo1,
+                la2,
+                lo2,
+                buf,
+                out=out,
+                parallel=use_par,
+                parallel_threshold=bundle.parallel_threshold,
+            )
+        return rhumb_azimuth_ellipsoid_numpy(
             la1,
             lo1,
             la2,
@@ -773,6 +1563,8 @@ class Ellipsoid:
             c_chi_phi=self._c_chi_phi,
             c_mu_phi=self._c_mu_phi,
             is_sphere=self._is_sphere,
+            out=out,
+            threads=threads,
         )
 
     # ------------------------------------------------------------------

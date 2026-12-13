@@ -7,6 +7,14 @@ latitude rhumb solver strictly targeting Array API 2023.12 primitives.
 Enables zero-dependency execution on JAX (`jit` + `grad` autodiff), PyTorch (CPU/CUDA/MPS),
 CuPy, Dask, and `array-api-strict` tensors while adding zero overhead to NumPy/Numba paths.
 
+Key properties:
+- Per-endpoint trigonometry, `rem360`, and auxiliary-latitude Clenshaw series are hoisted
+  and evaluated at each input's native (unbroadcast) shape before pairwise broadcasting.
+- Constant sentinels are 0-D scalar tensors rather than full-shape allocations.
+- All singular operations (`sqrt`, `tan`, `atan2`, `/`) use double-`where` guards so
+  reverse-mode autodiff (`jax.grad`, `torch.autograd`) never leaks `NaN` gradients on
+  coincident, zonal, or polar pairs.
+
 Precision notes:
 - `float64` tensors achieve nanometer-level accuracy (`0 ULP` vs NumPy on IEEE-754 `float64`
   host math; `~15 nanometers` max diff under XLA `jax.jit`).
@@ -19,6 +27,8 @@ from __future__ import annotations
 
 import math
 from typing import Any
+
+import numpy as np
 
 from dromic._constants import (
     C_CHI_MU,
@@ -68,11 +78,11 @@ _WGS84_CM: tuple[float, float, float, float, float, float] = (
 )
 
 
-def _resolve_xp_and_promote(a: Any, b: Any, c: Any, d: Any) -> tuple[Any, Any, Any, Any, Any, Any]:
-    """Discover Array API namespace from the first tensor arg and promote/broadcast all four."""
+def _resolve_xp_unbroadcast(*args: Any) -> tuple[Any, Any, Any, list[Any]]:
+    """Discover Array API namespace and promote inputs without premature broadcasting."""
     xp: Any = None
     ref: Any = None
-    for arg in (a, b, c, d):
+    for arg in args:
         ns = getattr(arg, "__array_namespace__", None)
         if ns is not None and not isinstance(arg, (int, float)):
             # Prefer a non-NumPy namespace when mixed with Python/NumPy scalars
@@ -88,7 +98,7 @@ def _resolve_xp_and_promote(a: Any, b: Any, c: Any, d: Any) -> tuple[Any, Any, A
 
     # Choose floating dtype: preserve tensor's floating dtype; promote integer tensors to float64
     dt = ref.dtype
-    for arg in (a, b, c, d):
+    for arg in args:
         if hasattr(arg, "__array_namespace__") and hasattr(arg, "dtype"):
             if xp.isdtype(arg.dtype, "real floating"):
                 dt = arg.dtype
@@ -107,8 +117,48 @@ def _resolve_xp_and_promote(a: Any, b: Any, c: Any, d: Any) -> tuple[Any, Any, A
         except TypeError:
             return xp.asarray(val, dtype=dt)
 
-    aa, bb, cc, dd = xp.broadcast_arrays(_to_xp(a), _to_xp(b), _to_xp(c), _to_xp(d))
-    return xp, dt, aa, bb, cc, dd
+    return xp, dt, device, [_to_xp(a) for a in args]
+
+
+def _scalar_xp(xp: Any, val: float, dt: Any, device: Any) -> Any:
+    """Create a 0-D scalar tensor in `xp` on `(dt, device)`."""
+    try:
+        return xp.asarray(val, dtype=dt, device=device)
+    except TypeError:
+        return xp.asarray(val, dtype=dt)
+
+
+def _empty_xp(xp: Any, shape: tuple[int, ...], dt: Any, device: Any) -> Any:
+    """Create an empty tensor in `xp` on `(dt, device)`."""
+    try:
+        return xp.empty(shape, dtype=dt, device=device)
+    except TypeError:
+        return xp.empty(shape, dtype=dt)
+
+
+def _asarray_idx_xp(xp: Any, obj: Any, device: Any) -> Any:
+    """Create an integer index tensor in `xp` on `device`."""
+    try:
+        return xp.asarray(obj, device=device)
+    except TypeError:
+        return xp.asarray(obj)
+
+
+def _linspace_xp(xp: Any, start: float, stop: float, num: int, dt: Any, device: Any) -> Any:
+    """Create a 1-D linearly spaced tensor in `xp` on `(dt, device)`."""
+    try:
+        return xp.linspace(start, stop, num, dtype=dt, device=device)
+    except TypeError:
+        return xp.linspace(start, stop, num, dtype=dt)
+
+
+def _arange_xp(xp: Any, stop: int, device: Any) -> Any:
+    """Create an integer range `[0, stop)` tensor in `xp` on `device`."""
+    idx_dt = getattr(xp, "int64", None)
+    try:
+        return xp.arange(0, stop, dtype=idx_dt, device=device)
+    except TypeError:
+        return xp.arange(0, stop, dtype=idx_dt)
 
 
 def _sincosd_lat_xp(xp: Any, la: Any, zero: Any) -> tuple[Any, Any]:
@@ -279,62 +329,88 @@ def _safe_sqrt_xp(xp: Any, v: Any, zero: Any, one: Any) -> Any:
     return xp.where(z, zero, xp.sqrt(xp.where(z, one, v)))
 
 
-def _inverse_core_xp(
-    lat1: Any,
-    lon1: Any,
-    lat2: Any,
-    lon2: Any,
+def _prep_inv_endpoint_xp(
+    xp: Any,
+    la_in: Any,
+    lo_in: Any,
     *,
+    negate_lo: bool,
+    zero: Any,
+    one: Any,
+    c_chi_phi: tuple[float, float, float, float, float, float],
+    is_sphere: bool,
+    need_rpar: bool,
+    a_rad: float,
+    e2: float,
+) -> tuple[Any, Any, Any, Any, Any, Any, Any, Any, Any, Any, Any, Any]:
+    """Compute per-endpoint trig, Clenshaw, and `rem360` at native (unbroadcast) shape."""
+    v_la = xp.abs(la_in) <= 90.0
+    v_lo = xp.isfinite(lo_in)
+    la = xp.where(v_la, la_in, zero)
+    lo = xp.where(v_lo, lo_in, zero)
+    y, x = _sincosd_lat_xp(xp, la, zero)
+    lo_s = -lo if negate_lo else lo
+    rem_lo = xp.where(xp.abs(lo_s) <= 180.0, lo_s, _rem360_xp(xp, lo_s, zero))
+    if is_sphere:
+        c2 = zero
+        s2 = zero
+        xc = x
+    else:
+        c2 = (x - y) * (x + y)
+        s2 = x * y
+        xc = _aux_cos_xp(c_chi_phi, y, x, c2, s2)
+    inv_xc = xp.where(xc == 0.0, zero, 1.0 / xp.where(xc == 0.0, one, xc))
+    if need_rpar:
+        r_par = a_rad * x if is_sphere else a_rad * x / xp.sqrt(1.0 - e2 * y * y)
+    else:
+        r_par = zero
+    return v_la, v_lo, la, lo, y, x, rem_lo, c2, s2, xc, inv_xc, r_par
+
+
+def _inverse_pairwise_xp(
+    xp: Any,
+    *,
+    valid: Any,
+    la1: Any,
+    lo1: Any,
+    y1: Any,
+    x1: Any,
+    a_r: Any,
+    c2_1: Any,
+    s2_1: Any,
+    xc1: Any,
+    inv_xc1: Any,
+    r_par: Any,
+    la2: Any,
+    lo2: Any,
+    y2: Any,
+    x2: Any,
+    b_r: Any,
+    c2_2: Any,
+    s2_2: Any,
+    xc2: Any,
+    inv_xc2: Any,
+    zero: Any,
+    one: Any,
+    c180: Any,
+    inf_s: Any,
+    nan_s: Any,
+    zonal_tol: float,
     need_azi: bool,
     need_dist: bool,
-    a_rad: float = WGS84_A,
-    e2: float = WGS84_E2,
-    rq: float = WGS84_RQ,
-    c_chi_phi: tuple[float, float, float, float, float, float] = _WGS84_CP,
-    c_mu_phi: tuple[float, float, float, float, float, float] = _WGS84_MP,
-    is_sphere: bool = False,
+    rq: float,
+    c_chi_phi: tuple[float, float, float, float, float, float],
+    c_mu_phi: tuple[float, float, float, float, float, float],
+    is_sphere: bool,
 ) -> tuple[Any, Any]:
-    xp, dt, la1_in, lo1_in, la2_in, lo2_in = _resolve_xp_and_promote(lat1, lon1, lat2, lon2)
-    finfo = xp.finfo(dt)
-    zonal_tol = max(float(finfo.smallest_normal) * 1e4, 1e-100)
-
-    zero = xp.zeros_like(la1_in)
-    one = xp.ones_like(la1_in)
-    c180 = xp.full_like(la1_in, 180.0)
-    inf_arr = xp.full_like(la1_in, xp.inf)
-    nan_arr = xp.full_like(la1_in, xp.nan)
-
-    valid = (
-        (xp.abs(la1_in) <= 90.0)
-        & (xp.abs(la2_in) <= 90.0)
-        & xp.isfinite(lo1_in)
-        & xp.isfinite(lo2_in)
-    )
-    la1 = xp.where(valid, la1_in, zero)
-    la2 = xp.where(valid, la2_in, zero)
-    lo1 = xp.where(valid, lo1_in, zero)
-    lo2 = xp.where(valid, lo2_in, zero)
-
-    y1, x1 = _sincosd_lat_xp(xp, la1, zero)
-    y2, x2 = _sincosd_lat_xp(xp, la2, zero)
-    a_r = xp.where(xp.abs(lo1) <= 180.0, -lo1, _rem360_xp(xp, -lo1, zero))
-    b_r = xp.where(xp.abs(lo2) <= 180.0, lo2, _rem360_xp(xp, lo2, zero))
-
+    """Pairwise rhumb inverse stage from precomputed per-endpoint state."""
     phi12 = (la2 - la1) * _DEG2RAD
     lam12 = xp.where(lo1 == lo2, zero, _ang_diff_xp(xp, lo1, lo2, a_r, b_r, zero) * _DEG2RAD)
 
     if is_sphere:
-        xc1 = x1
-        xc2 = x2
         mu12 = phi12
         chi12 = phi12
     else:
-        c2_1 = (x1 - y1) * (x1 + y1)
-        s2_1 = x1 * y1
-        c2_2 = (x2 - y2) * (x2 + y2)
-        s2_2 = x2 * y2
-        xc1 = _aux_cos_xp(c_chi_phi, y1, x1, c2_1, s2_1)
-        xc2 = _aux_cos_xp(c_chi_phi, y2, x2, c2_2, s2_2)
         d2 = phi12 * phi12
         small = xp.abs(phi12) < 0.05
         series = 1.0 - (d2 * (1.0 / 6.0)) * (1.0 - (d2 * (1.0 / 20.0)) * (1.0 - d2 * (1.0 / 42.0)))
@@ -353,9 +429,6 @@ def _inverse_core_xp(
             else phi12
         )
 
-    inv_xc1 = xp.where(xc1 == 0.0, zero, 1.0 / xp.where(xc1 == 0.0, one, xc1))
-    inv_xc2 = xp.where(xc2 == 0.0, zero, 1.0 / xp.where(xc2 == 0.0, one, xc2))
-
     same_pole = (x1 == 0.0) & (la1 == la2)
     pole_any = (xc1 == 0.0) | (xc2 == 0.0)
     # Double-where guard on chi12 prevents tan(+-pi/2) -> sec^2 = Inf -> NaN reverse gradient
@@ -364,25 +437,26 @@ def _inverse_core_xp(
     psi12 = xp.where(
         same_pole,
         zero,
-        xp.where(pole_any, xp.copysign(inf_arr, phi12), psi_gen),
+        xp.where(pole_any, xp.copysign(inf_s, phi12), psi_gen),
     )
     meridional = (~same_pole) & (~pole_any) & (lam12 == 0.0)
     both0 = meridional & (phi12 == 0.0)
 
     azi_out: Any = None
     if need_azi:
-        azi_gen = xp.where(
-            (psi12 == 0.0) & (lam12 == 0.0) & (~same_pole),
-            zero,
-            _atan2d_wrap360_xp(xp, lam12 + 0.0, psi12 + 0.0, zero),
-        )
-        azi = xp.where(meridional, xp.where(phi12 > 0.0, zero, c180), azi_gen)
-        azi = xp.where(both0, zero, azi)
-        azi_out = xp.where(valid, azi, nan_arr)
+        # Double-where guard before atan2 avoids (0, 0) and (*, +-inf) NaN reverse gradients
+        pole_diff = pole_any & (~same_pole)
+        zero_vec = (psi12 == 0.0) & (lam12 == 0.0)
+        azi_sing = pole_diff | zero_vec
+        safe_lam_az = xp.where(azi_sing, zero, lam12 + 0.0)
+        safe_psi_az = xp.where(azi_sing, one, psi12 + 0.0)
+        azi_gen = _atan2d_wrap360_xp(xp, safe_lam_az, safe_psi_az, zero)
+        azi = xp.where(meridional | pole_diff, xp.where(phi12 > 0.0, zero, c180), azi_gen)
+        azi = xp.where(both0 | zero_vec, zero, azi)
+        azi_out = xp.where(valid, azi, nan_s)
 
     s12_out: Any = None
     if need_dist:
-        r_par = a_rad * x1 if is_sphere else a_rad * x1 / xp.sqrt(1.0 - e2 * y1 * y1)
         zonal = (xp.abs(phi12) < zonal_tol) | (psi12 == 0.0) | same_pole
         polar = xp.isinf(psi12)
         safe_psi = xp.where(zonal | polar, one, psi12)
@@ -391,9 +465,189 @@ def _inverse_core_xp(
         s12 = xp.where(zonal, r_par * xp.abs(lam12), xp.where(polar, rq * xp.abs(mu12), s_gen))
         s12 = xp.where(meridional, rq * xp.abs(mu12), s12)
         s12 = xp.where(both0, zero, s12) + 0.0
-        s12_out = xp.where(valid, s12, nan_arr)
+        s12_out = xp.where(valid, s12, nan_s)
 
     return azi_out, s12_out
+
+
+def _inverse_core_xp(
+    lat1: Any,
+    lon1: Any,
+    lat2: Any,
+    lon2: Any,
+    *,
+    need_azi: bool,
+    need_dist: bool,
+    a_rad: float = WGS84_A,
+    e2: float = WGS84_E2,
+    rq: float = WGS84_RQ,
+    c_chi_phi: tuple[float, float, float, float, float, float] = _WGS84_CP,
+    c_mu_phi: tuple[float, float, float, float, float, float] = _WGS84_MP,
+    is_sphere: bool = False,
+) -> tuple[Any, Any]:
+    xp, dt, device, (la1_in, lo1_in, la2_in, lo2_in) = _resolve_xp_unbroadcast(
+        lat1, lon1, lat2, lon2
+    )
+    finfo = xp.finfo(dt)
+    zonal_tol = max(float(finfo.smallest_normal) * 1e4, 1e-100)
+
+    zero = _scalar_xp(xp, 0.0, dt, device)
+    one = _scalar_xp(xp, 1.0, dt, device)
+    c180 = _scalar_xp(xp, 180.0, dt, device)
+    inf_s = _scalar_xp(xp, xp.inf, dt, device)
+    nan_s = _scalar_xp(xp, xp.nan, dt, device)
+
+    # Hoisted per-endpoint precomputation at native (unbroadcast) shapes
+    v_la1, v_lo1, la1, lo1, y1, x1, a_r, c2_1, s2_1, xc1, inv_xc1, r_par = _prep_inv_endpoint_xp(
+        xp,
+        la1_in,
+        lo1_in,
+        negate_lo=True,
+        zero=zero,
+        one=one,
+        c_chi_phi=c_chi_phi,
+        is_sphere=is_sphere,
+        need_rpar=need_dist,
+        a_rad=a_rad,
+        e2=e2,
+    )
+    v_la2, v_lo2, la2, lo2, y2, x2, b_r, c2_2, s2_2, xc2, inv_xc2, _ = _prep_inv_endpoint_xp(
+        xp,
+        la2_in,
+        lo2_in,
+        negate_lo=False,
+        zero=zero,
+        one=one,
+        c_chi_phi=c_chi_phi,
+        is_sphere=is_sphere,
+        need_rpar=False,
+        a_rad=a_rad,
+        e2=e2,
+    )
+
+    # Combining all four validity masks also validates & establishes full broadcast shape
+    valid = (v_la1 & v_lo1) & (v_la2 & v_lo2)
+
+    return _inverse_pairwise_xp(
+        xp,
+        valid=valid,
+        la1=la1,
+        lo1=lo1,
+        y1=y1,
+        x1=x1,
+        a_r=a_r,
+        c2_1=c2_1,
+        s2_1=s2_1,
+        xc1=xc1,
+        inv_xc1=inv_xc1,
+        r_par=r_par,
+        la2=la2,
+        lo2=lo2,
+        y2=y2,
+        x2=x2,
+        b_r=b_r,
+        c2_2=c2_2,
+        s2_2=s2_2,
+        xc2=xc2,
+        inv_xc2=inv_xc2,
+        zero=zero,
+        one=one,
+        c180=c180,
+        inf_s=inf_s,
+        nan_s=nan_s,
+        zonal_tol=zonal_tol,
+        need_azi=need_azi,
+        need_dist=need_dist,
+        rq=rq,
+        c_chi_phi=c_chi_phi,
+        c_mu_phi=c_mu_phi,
+        is_sphere=is_sphere,
+    )
+
+
+def _eval_indexed_pairs_xp(
+    xp: Any,
+    dt: Any,
+    device: Any,
+    la_in: Any,
+    lo_in: Any,
+    iu: Any,
+    iv: Any,
+    *,
+    a_rad: float = WGS84_A,
+    e2: float = WGS84_E2,
+    rq: float = WGS84_RQ,
+    c_chi_phi: tuple[float, float, float, float, float, float] = _WGS84_CP,
+    c_mu_phi: tuple[float, float, float, float, float, float] = _WGS84_MP,
+    is_sphere: bool = False,
+) -> Any:
+    """Single-pass O(M) vertex precompute + indexed pair distance evaluation."""
+    finfo = xp.finfo(dt)
+    zonal_tol = max(float(finfo.smallest_normal) * 1e4, 1e-100)
+
+    zero = _scalar_xp(xp, 0.0, dt, device)
+    one = _scalar_xp(xp, 1.0, dt, device)
+    c180 = _scalar_xp(xp, 180.0, dt, device)
+    inf_s = _scalar_xp(xp, xp.inf, dt, device)
+    nan_s = _scalar_xp(xp, xp.nan, dt, device)
+
+    v_la, v_lo, la, lo, y, x, b_r, c2, s2, xc, inv_xc, r_par = _prep_inv_endpoint_xp(
+        xp,
+        la_in,
+        lo_in,
+        negate_lo=False,
+        zero=zero,
+        one=one,
+        c_chi_phi=c_chi_phi,
+        is_sphere=is_sphere,
+        need_rpar=True,
+        a_rad=a_rad,
+        e2=e2,
+    )
+    v_pt = v_la & v_lo
+    a_r_all = xp.where(xp.abs(lo) <= 180.0, -lo, _rem360_xp(xp, -lo, zero))
+
+    c2_1 = zero if is_sphere else c2[iu]
+    s2_1 = zero if is_sphere else s2[iu]
+    c2_2 = zero if is_sphere else c2[iv]
+    s2_2 = zero if is_sphere else s2[iv]
+
+    _, s12 = _inverse_pairwise_xp(
+        xp,
+        valid=v_pt[iu] & v_pt[iv],
+        la1=la[iu],
+        lo1=lo[iu],
+        y1=y[iu],
+        x1=x[iu],
+        a_r=a_r_all[iu],
+        c2_1=c2_1,
+        s2_1=s2_1,
+        xc1=xc[iu],
+        inv_xc1=inv_xc[iu],
+        r_par=r_par[iu],
+        la2=la[iv],
+        lo2=lo[iv],
+        y2=y[iv],
+        x2=x[iv],
+        b_r=b_r[iv],
+        c2_2=c2_2,
+        s2_2=s2_2,
+        xc2=xc[iv],
+        inv_xc2=inv_xc[iv],
+        zero=zero,
+        one=one,
+        c180=c180,
+        inf_s=inf_s,
+        nan_s=nan_s,
+        zonal_tol=zonal_tol,
+        need_azi=False,
+        need_dist=True,
+        rq=rq,
+        c_chi_phi=c_chi_phi,
+        c_mu_phi=c_mu_phi,
+        is_sphere=is_sphere,
+    )
+    return s12
 
 
 def rhumb_inverse_array_api(
@@ -502,22 +756,28 @@ def rhumb_direct_array_api(
     c_chi_mu: tuple[float, float, float, float, float, float] = _WGS84_CM,
     is_sphere: bool = False,
 ) -> tuple[Any, Any]:
-    """Array-API functional direct rhumb `(lat2, lon2)`."""
-    xp, dt, la1_in, lo1_in, az_in, s_in = _resolve_xp_and_promote(lat1, lon1, azi, s12)
+    """Array-API functional direct rhumb `(lat2, lon2)` with hoisted origin & azimuth setup."""
+    xp, dt, device, (la1_in, lo1_in, az_in, s_in) = _resolve_xp_unbroadcast(lat1, lon1, azi, s12)
     finfo = xp.finfo(dt)
     pole_eps = 4.0 * float(finfo.eps)
 
-    zero = xp.zeros_like(la1_in)
-    one = xp.ones_like(la1_in)
-    c90 = xp.full_like(la1_in, 90.0)
-    c_neg90 = xp.full_like(la1_in, -90.0)
-    nan_arr = xp.full_like(la1_in, xp.nan)
+    zero = _scalar_xp(xp, 0.0, dt, device)
+    one = _scalar_xp(xp, 1.0, dt, device)
+    c90 = _scalar_xp(xp, 90.0, dt, device)
+    c_neg90 = _scalar_xp(xp, -90.0, dt, device)
+    nan_s = _scalar_xp(xp, xp.nan, dt, device)
 
-    valid = (xp.abs(la1_in) <= 90.0) & xp.isfinite(lo1_in) & xp.isfinite(az_in) & xp.isfinite(s_in)
-    la1 = xp.where(valid, la1_in, zero)
-    lo1 = xp.where(valid, lo1_in, zero)
-    az = xp.where(valid, az_in, zero)
-    dist = xp.where(valid, s_in, zero)
+    # Hoisted per-input sanitization & trig at native (unbroadcast) shapes
+    v_la1 = xp.abs(la1_in) <= 90.0
+    v_lo1 = xp.isfinite(lo1_in)
+    v_az = xp.isfinite(az_in)
+    v_s = xp.isfinite(s_in)
+    valid = (v_la1 & v_lo1) & (v_az & v_s)
+
+    la1 = xp.where(v_la1, la1_in, zero)
+    lo1 = xp.where(v_lo1, lo1_in, zero)
+    az = xp.where(v_az, az_in, zero)
+    dist = xp.where(v_s, s_in, zero)
 
     s_azi, c_azi = _sincosd_xp(xp, az, zero)
     y_phi1, x_phi1 = _sincosd_lat_xp(xp, la1, zero)
@@ -538,7 +798,10 @@ def rhumb_direct_array_api(
     colat_mu = xp.atan2(x_mu1, xp.abs(y_mu1))
     dist_n = xp.where(y_mu1 >= 0.0, colat_mu, _PI - colat_mu)
     dist_s = xp.where(y_mu1 >= 0.0, _PI - colat_mu, colat_mu)
+    r_par = a_rad * x_phi1 if is_sphere else a_rad * x_phi1 / xp.sqrt(1.0 - e2 * y_phi1 * y_phi1)
+    safe_rpar = xp.where(r_par == 0.0, one, r_par)
 
+    # Broadcast stage starts here (depends on dist * c_azi)
     mu12 = (dist * c_azi) / rq
     over_pole = (mu12 > dist_n + pole_eps) | (-mu12 > dist_s + pole_eps)
     safe_mu12 = xp.where(over_pole, zero, mu12)
@@ -595,22 +858,286 @@ def rhumb_direct_array_api(
     safe_caz = xp.where(oblique, c_azi, one)
     psi12 = xp.asinh((1.0 / safe_xc1 + 1.0 / safe_xc2) * xp.tan(0.5 * safe_chi))
     dlon_oblique = (psi12 * (s_azi / safe_caz)) * _RAD2DEG
-
-    r_par = a_rad * x_phi1 if is_sphere else a_rad * x_phi1 / xp.sqrt(1.0 - e2 * y_phi1 * y_phi1)
-    safe_rpar = xp.where(r_par == 0.0, one, r_par)
     dlon_zonal = (dist * s_azi / safe_rpar) * _RAD2DEG
 
     dlon_deg = xp.where(merid_or_zero, zero, xp.where(zonal, dlon_zonal, dlon_oblique))
     lon2 = _wrap_lon180_xp(xp, lo1, dlon_deg, zero)
-    lon2 = xp.where(polar_spiral, nan_arr, lon2)
+    lon2 = xp.where(polar_spiral, nan_s, lon2)
 
     ok = valid & (~over_pole)
-    return xp.where(ok, lat2, nan_arr), xp.where(ok, lon2, nan_arr)
+    return xp.where(ok, lat2, nan_s), xp.where(ok, lon2, nan_s)
+
+
+def rhumb_cdist_array_api(
+    pts1: Any,
+    pts2: Any,
+    *,
+    a_rad: float = WGS84_A,
+    e2: float = WGS84_E2,
+    rq: float = WGS84_RQ,
+    c_chi_phi: tuple[float, float, float, float, float, float] = _WGS84_CP,
+    c_mu_phi: tuple[float, float, float, float, float, float] = _WGS84_MP,
+    is_sphere: bool = False,
+) -> Any:
+    """Array-API `(M, N)` pairwise rhumb distance matrix with O(M + N) vertex hoisting."""
+    xp, dt, device, (p1, p2) = _resolve_xp_unbroadcast(pts1, pts2)
+    if p1.ndim != 2 or p1.shape[1] != 2:
+        raise ValueError(f"pts1 must have shape (N, 2) of (lat, lon) pairs, got {p1.shape}.")
+    if p2.ndim != 2 or p2.shape[1] != 2:
+        raise ValueError(f"pts2 must have shape (N, 2) of (lat, lon) pairs, got {p2.shape}.")
+    if p1.shape[0] == 0 or p2.shape[0] == 0:
+        return _empty_xp(xp, (p1.shape[0], p2.shape[0]), dt, device)
+    _, s12 = _inverse_core_xp(
+        p1[:, 0:1],
+        p1[:, 1:2],
+        p2[:, 0][None, :],
+        p2[:, 1][None, :],
+        need_azi=False,
+        need_dist=True,
+        a_rad=a_rad,
+        e2=e2,
+        rq=rq,
+        c_chi_phi=c_chi_phi,
+        c_mu_phi=c_mu_phi,
+        is_sphere=is_sphere,
+    )
+    return s12
+
+
+def rhumb_pdist_array_api(
+    pts: Any,
+    *,
+    condensed: bool = False,
+    a_rad: float = WGS84_A,
+    e2: float = WGS84_E2,
+    rq: float = WGS84_RQ,
+    c_chi_phi: tuple[float, float, float, float, float, float] = _WGS84_CP,
+    c_mu_phi: tuple[float, float, float, float, float, float] = _WGS84_MP,
+    is_sphere: bool = False,
+) -> Any:
+    """Array-API symmetric pairwise rhumb distances with O(M) vertex hoisting."""
+    xp, dt, device, (p,) = _resolve_xp_unbroadcast(pts)
+    if p.ndim != 2 or p.shape[1] != 2:
+        raise ValueError(f"pts must have shape (N, 2) of (lat, lon) pairs, got {p.shape}.")
+    m = p.shape[0]
+    if condensed:
+        if m <= 1:
+            return _empty_xp(xp, (0,), dt, device)
+        iu_np, iv_np = np.triu_indices(m, k=1)
+        iu = _asarray_idx_xp(xp, iu_np, device)
+        iv = _asarray_idx_xp(xp, iv_np, device)
+        return _eval_indexed_pairs_xp(
+            xp,
+            dt,
+            device,
+            p[:, 0],
+            p[:, 1],
+            iu,
+            iv,
+            a_rad=a_rad,
+            e2=e2,
+            rq=rq,
+            c_chi_phi=c_chi_phi,
+            c_mu_phi=c_mu_phi,
+            is_sphere=is_sphere,
+        )
+    if m == 0:
+        return _empty_xp(xp, (0, 0), dt, device)
+    _, mat = _inverse_core_xp(
+        p[:, 0:1],
+        p[:, 1:2],
+        p[:, 0][None, :],
+        p[:, 1][None, :],
+        need_azi=False,
+        need_dist=True,
+        a_rad=a_rad,
+        e2=e2,
+        rq=rq,
+        c_chi_phi=c_chi_phi,
+        c_mu_phi=c_mu_phi,
+        is_sphere=is_sphere,
+    )
+    return mat
+
+
+def rhumb_leg_lengths_array_api(
+    lats: Any,
+    lons: Any,
+    *,
+    a_rad: float = WGS84_A,
+    e2: float = WGS84_E2,
+    rq: float = WGS84_RQ,
+    c_chi_phi: tuple[float, float, float, float, float, float] = _WGS84_CP,
+    c_mu_phi: tuple[float, float, float, float, float, float] = _WGS84_MP,
+    is_sphere: bool = False,
+) -> Any:
+    """Array-API vertex-hoisted rhumb leg lengths of a 1-D polyline."""
+    xp, dt, device, (la, lo) = _resolve_xp_unbroadcast(lats, lons)
+    if la.ndim != 1 or lo.ndim != 1 or la.shape != lo.shape:
+        raise ValueError(
+            f"lats and lons must be 1-D arrays of equal length, got shapes {la.shape} and "
+            f"{lo.shape}."
+        )
+    m = la.shape[0]
+    if m <= 1:
+        return _empty_xp(xp, (0,), dt, device)
+    return _eval_indexed_pairs_xp(
+        xp,
+        dt,
+        device,
+        la,
+        lo,
+        slice(0, m - 1),
+        slice(1, m),
+        a_rad=a_rad,
+        e2=e2,
+        rq=rq,
+        c_chi_phi=c_chi_phi,
+        c_mu_phi=c_mu_phi,
+        is_sphere=is_sphere,
+    )
+
+
+def rhumb_path_length_array_api(
+    lats: Any,
+    lons: Any,
+    *,
+    a_rad: float = WGS84_A,
+    e2: float = WGS84_E2,
+    rq: float = WGS84_RQ,
+    c_chi_phi: tuple[float, float, float, float, float, float] = _WGS84_CP,
+    c_mu_phi: tuple[float, float, float, float, float, float] = _WGS84_MP,
+    is_sphere: bool = False,
+) -> Any:
+    """Array-API total rhumb path length as a 0-D tensor (no GPU/JIT host sync)."""
+    xp, dt, device, (la, lo) = _resolve_xp_unbroadcast(lats, lons)
+    if la.ndim != 1 or lo.ndim != 1 or la.shape != lo.shape:
+        raise ValueError(
+            f"lats and lons must be 1-D arrays of equal length, got shapes {la.shape} and "
+            f"{lo.shape}."
+        )
+    if la.shape[0] <= 1:
+        return _scalar_xp(xp, 0.0, dt, device)
+    legs = _eval_indexed_pairs_xp(
+        xp,
+        dt,
+        device,
+        la,
+        lo,
+        slice(0, la.shape[0] - 1),
+        slice(1, la.shape[0]),
+        a_rad=a_rad,
+        e2=e2,
+        rq=rq,
+        c_chi_phi=c_chi_phi,
+        c_mu_phi=c_mu_phi,
+        is_sphere=is_sphere,
+    )
+    return xp.sum(legs)
+
+
+def rhumb_intermediate_array_api(
+    lat1: Any,
+    lon1: Any,
+    lat2: Any,
+    lon2: Any,
+    *,
+    n_points: int,
+    include_start: bool = True,
+    include_end: bool = True,
+    a_rad: float = WGS84_A,
+    e2: float = WGS84_E2,
+    rq: float = WGS84_RQ,
+    c_chi_phi: tuple[float, float, float, float, float, float] = _WGS84_CP,
+    c_mu_phi: tuple[float, float, float, float, float, float] = _WGS84_MP,
+    c_phi_mu: tuple[float, float, float, float, float, float] = _WGS84_PM,
+    c_chi_mu: tuple[float, float, float, float, float, float] = _WGS84_CM,
+    is_sphere: bool = False,
+) -> tuple[Any, Any]:
+    """Array-API fixed-`n_points` rhumb sampling (JIT-traceable; `max_del_s` is NumPy-only)."""
+    if isinstance(n_points, bool) or not isinstance(n_points, (int, np.integer)):
+        raise ValueError(f"n_points must be an int >= 0, got {n_points!r}.")
+    npts = int(n_points)
+    if npts < 0:
+        raise ValueError(f"n_points must be >= 0, got {n_points!r}.")
+    if npts == 1 and include_start and include_end:
+        raise ValueError("n_points must be >= 2 when both include_start and include_end are True.")
+
+    xp, dt, device, (la1, lo1, la2, lo2) = _resolve_xp_unbroadcast(lat1, lon1, lat2, lon2)
+    if la1.ndim != 0 or lo1.ndim != 0 or la2.ndim != 0 or lo2.ndim != 0:
+        raise ValueError(
+            "rhumb_intermediate expects 0-D scalar endpoints for lat1, lon1, lat2, lon2."
+        )
+    if npts == 0:
+        return _empty_xp(xp, (0,), dt, device), _empty_xp(xp, (0,), dt, device)
+
+    azi, s12 = _inverse_core_xp(
+        la1,
+        lo1,
+        la2,
+        lo2,
+        need_azi=True,
+        need_dist=True,
+        a_rad=a_rad,
+        e2=e2,
+        rq=rq,
+        c_chi_phi=c_chi_phi,
+        c_mu_phi=c_mu_phi,
+        is_sphere=is_sphere,
+    )
+    i0 = 0 if include_start else 1
+    i1 = 0 if include_end else 1
+    n_seg = npts + i0 + i1 - 1
+    frac = _linspace_xp(xp, i0 / n_seg, (n_seg - i1) / n_seg, npts, dt, device)
+
+    # Origin & azimuth are 0-D -> hoisted setup runs once, only distance vector fans out
+    lats, lons = rhumb_direct_array_api(
+        la1,
+        lo1,
+        azi,
+        s12 * frac,
+        a_rad=a_rad,
+        e2=e2,
+        rq=rq,
+        c_mu_phi=c_mu_phi,
+        c_phi_mu=c_phi_mu,
+        c_chi_mu=c_chi_mu,
+        is_sphere=is_sphere,
+    )
+    if include_start or include_end:
+        zero = _scalar_xp(xp, 0.0, dt, device)
+        nan_s = _scalar_xp(xp, xp.nan, dt, device)
+        valid_both = (
+            (xp.abs(la1) <= 90.0) & (xp.abs(la2) <= 90.0) & xp.isfinite(lo1) & xp.isfinite(lo2)
+        )
+        idx = _arange_xp(xp, npts, device)
+        if include_start:
+            la1_s = xp.where(valid_both, la1, zero)
+            lo1_s = xp.where(valid_both, lo1, zero)
+            la1_c = xp.where(la1_s == 0.0, zero, la1_s)
+            lo1_w = _wrap_lon180_xp(xp, lo1_s, zero, zero)
+            is0 = idx == 0
+            lats = xp.where(is0, xp.where(valid_both, la1_c, nan_s), lats)
+            lons = xp.where(is0, xp.where(valid_both, lo1_w, nan_s), lons)
+        if include_end:
+            la2_s = xp.where(valid_both, la2, zero)
+            lo2_s = xp.where(valid_both, lo2, zero)
+            la2_c = xp.where(la2_s == 0.0, zero, la2_s)
+            lo2_w = _wrap_lon180_xp(xp, lo2_s, zero, zero)
+            is_end = idx == (npts - 1)
+            lats = xp.where(is_end, xp.where(valid_both, la2_c, nan_s), lats)
+            lons = xp.where(is_end, xp.where(valid_both, lo2_w, nan_s), lons)
+    return lats, lons
 
 
 __all__ = [
     "rhumb_azimuth_array_api",
+    "rhumb_cdist_array_api",
     "rhumb_direct_array_api",
     "rhumb_distance_array_api",
+    "rhumb_intermediate_array_api",
     "rhumb_inverse_array_api",
+    "rhumb_leg_lengths_array_api",
+    "rhumb_path_length_array_api",
+    "rhumb_pdist_array_api",
 ]

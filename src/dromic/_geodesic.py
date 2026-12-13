@@ -14,12 +14,20 @@ from __future__ import annotations
 import math
 import threading
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
 from typing import Any, overload
 
 import numpy as np
+from numpy.typing import NDArray
 
-from dromic._math import _as_float64_masked_safe, broadcast_float64, wrap_lon180_scalar
+from dromic._constants import WGS84_A, WGS84_B, WGS84_E2
+from dromic._math import (
+    _as_float64_masked_safe,
+    broadcast_float64,
+    rem360_ieee,
+    wrap_lon180,
+    wrap_lon180_scalar,
+)
+from dromic._pool import run_in_pool
 from dromic._types import ArrayInput, ArrayLike, FloatArray, ScalarInput
 
 _GEOD_INIT_LOCK = threading.Lock()
@@ -69,12 +77,21 @@ _SCALAR_TYPES = (int, float, np.floating, np.integer)
 _TINY_1D_GEOD_THRESHOLD: int = 12
 _TINY_1D_GEOD_DIR_THRESHOLD: int = 10
 _XTD_BATCH_THRESHOLD: int = 8
-_DEFAULT_GEOD_THREAD_THRESHOLD: int = 65_536
+_INTERSECT_BATCH_THRESHOLD: int = 8
+_DEFAULT_GEOD_THREAD_THRESHOLD: int = 16_384
 _DIST_TILE: int = 32_768
+_PDIST_STREAM_THRESHOLD: int = 256
 _um_min: Callable[..., Any] = np.minimum.reduce
 _um_max: Callable[..., Any] = np.maximum.reduce
 _R_MEAN: float = 6_371_008.7714150598
 _DEG2RAD: float = math.pi / 180.0
+_ECEF_ONE_M_E2: float = 1.0 - WGS84_E2
+_SCHUR_R_MIN: float = (WGS84_B * WGS84_B) / WGS84_A
+_SCHUR_TWO_R_MIN: float = 2.0 * _SCHUR_R_MIN
+_SCHUR_CHORD_CUTOFF: float = 12_500_000.0
+_PREFILTER_SLACK_M: float = 1e-5
+_SEG_TOL_M: float = 1e-6
+_SEG_AMBIG_DIST: float = 0.45 * math.pi * _R_MEAN
 _XTD_SCAN_POINTS: tuple[float, ...] = (
     -20_000_000.0,
     -15_000_000.0,
@@ -97,14 +114,14 @@ def get_geodesic_threads() -> tuple[int, int]:
     return _GEOD_THREADS_CONFIG
 
 
-def set_geodesic_threads(workers: int, *, threshold: int = 65_536) -> None:
+def set_geodesic_threads(workers: int, *, threshold: int = 16_384) -> None:
     """Configure GIL-free multi-threaded `pyproj.Geod` batch execution.
 
     Parameters
     ----------
     workers : int
         Number of worker threads (`>= 1`). `1` (default) disables threading.
-    threshold : int, default 65_536
+    threshold : int, default 16_384
         Minimum element count (`>= 1`) required to dispatch across worker threads.
     """
     global _GEOD_THREADS_CONFIG
@@ -294,6 +311,7 @@ def _run_geod_inv_parallel(
     m2: np.ndarray[Any, np.dtype[np.bool_]],
     workers: int,
 ) -> None:
+    _ensure_pyproj()
     n = out_az1.size
     actual_workers = min(workers, n)
     v_az1 = out_az1.ravel()
@@ -301,23 +319,15 @@ def _run_geod_inv_parallel(
     v_s12 = out_s12.ravel()
     v_lat2 = s_lat2.ravel()
     v_m2 = m2.ravel()
-    with ThreadPoolExecutor(max_workers=actual_workers) as pool:
-        futs = []
-        for i in range(actual_workers):
-            lo = (i * n) // actual_workers
-            hi = ((i + 1) * n) // actual_workers
-            futs.append(
-                pool.submit(
-                    _inv_geod_chunk,
-                    v_az1[lo:hi],
-                    v_az2[lo:hi],
-                    v_s12[lo:hi],
-                    v_lat2[lo:hi],
-                    v_m2[lo:hi],
-                )
-            )
-        for fut in futs:
-            fut.result()
+    ranges = [
+        ((i * n) // actual_workers, ((i + 1) * n) // actual_workers) for i in range(actual_workers)
+    ]
+
+    def _run(bounds: tuple[int, int]) -> None:
+        lo, hi = bounds
+        _inv_geod_chunk(v_az1[lo:hi], v_az2[lo:hi], v_s12[lo:hi], v_lat2[lo:hi], v_m2[lo:hi])
+
+    run_in_pool(_run, ranges)
 
 
 def _run_geod_dir_parallel(
@@ -328,6 +338,7 @@ def _run_geod_dir_parallel(
     m2: np.ndarray[Any, np.dtype[np.bool_]],
     workers: int,
 ) -> None:
+    _ensure_pyproj()
     n = out_lon2.size
     actual_workers = min(workers, n)
     v_lon2 = out_lon2.ravel()
@@ -335,23 +346,15 @@ def _run_geod_dir_parallel(
     v_az2 = out_az2.ravel()
     v_s12 = s_s12.ravel()
     v_m2 = m2.ravel()
-    with ThreadPoolExecutor(max_workers=actual_workers) as pool:
-        futs = []
-        for i in range(actual_workers):
-            lo = (i * n) // actual_workers
-            hi = ((i + 1) * n) // actual_workers
-            futs.append(
-                pool.submit(
-                    _dir_geod_chunk,
-                    v_lon2[lo:hi],
-                    v_lat2[lo:hi],
-                    v_az2[lo:hi],
-                    v_s12[lo:hi],
-                    v_m2[lo:hi],
-                )
-            )
-        for fut in futs:
-            fut.result()
+    ranges = [
+        ((i * n) // actual_workers, ((i + 1) * n) // actual_workers) for i in range(actual_workers)
+    ]
+
+    def _run(bounds: tuple[int, int]) -> None:
+        lo, hi = bounds
+        _dir_geod_chunk(v_lon2[lo:hi], v_lat2[lo:hi], v_az2[lo:hi], v_s12[lo:hi], v_m2[lo:hi])
+
+    run_in_pool(_run, ranges)
 
 
 def _fast_broadcast_batch(
@@ -1478,20 +1481,9 @@ def geodesic_distance(
     )
     workers = min(_effective_workers(threads, n), n)
     if workers > 1:
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            futs = [
-                pool.submit(
-                    _distance_range,
-                    srcs,
-                    views,
-                    o_flat,
-                    (i * n) // workers,
-                    ((i + 1) * n) // workers,
-                )
-                for i in range(workers)
-            ]
-            for fut in futs:
-                fut.result()
+        _ensure_pyproj()
+        ranges = [((i * n) // workers, ((i + 1) * n) // workers) for i in range(workers)]
+        run_in_pool(lambda r: _distance_range(srcs, views, o_flat, r[0], r[1]), ranges)
     else:
         _distance_range(srcs, views, o_flat, 0, n)
     return o
@@ -1682,20 +1674,9 @@ def geodesic_azimuth(
     )
     workers = min(_effective_workers(threads, n), n)
     if workers > 1:
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            futs = [
-                pool.submit(
-                    _azimuth_range,
-                    srcs,
-                    views,
-                    o_flat,
-                    (i * n) // workers,
-                    ((i + 1) * n) // workers,
-                )
-                for i in range(workers)
-            ]
-            for fut in futs:
-                fut.result()
+        _ensure_pyproj()
+        ranges = [((i * n) // workers, ((i + 1) * n) // workers) for i in range(workers)]
+        run_in_pool(lambda r: _azimuth_range(srcs, views, o_flat, r[0], r[1]), ranges)
     else:
         _azimuth_range(srcs, views, o_flat, 0, n)
     return o
@@ -2753,27 +2734,255 @@ def geodesic_cross_track(
     return o_xtd, o_atd
 
 
+def _latlon_to_ecef(lats: FloatArray, lons: FloatArray) -> FloatArray:
+    """Exact WGS84 geodetic `(lat, lon)` degrees -> `(N, 3)` ECEF coordinates (meters).
+
+    Reduces longitudes via `wrap_lon180` before radian conversion so extreme valid
+    longitudes (e.g. `3.6e18` deg) retain full trig precision without false chord error.
+    """
+    p = lats * _DEG2RAD
+    lam = wrap_lon180(lons) * _DEG2RAD
+    sp = np.sin(p)
+    cp = np.where(np.abs(lats) == 90.0, 0.0, np.cos(p))
+    n_rad = WGS84_A / np.sqrt(1.0 - WGS84_E2 * sp * sp)
+    out = np.empty((lats.shape[0], 3), dtype=np.float64)
+    out[:, 0] = n_rad * cp * np.cos(lam)
+    out[:, 1] = n_rad * cp * np.sin(lam)
+    out[:, 2] = (n_rad * _ECEF_ONE_M_E2) * sp
+    return out
+
+
+def _polyline_ecef_sagitta_bounds(
+    lats: FloatArray,
+    lons: FloatArray,
+    *,
+    leg_lengths: FloatArray | None = None,
+) -> tuple[_BoolArray, FloatArray, FloatArray, FloatArray, FloatArray]:
+    """Precompute ECEF leg geometry and provable Prolate-Spheroid sagitta bounds.
+
+    For any rectifiable curve of length `L` joining ECEF endpoints `a` and `b` with
+    chord `c = ||b - a||_2`, every point `p` on the curve satisfies
+    `dist_R3(p, segment(a, b)) <= delta(L, c) = 0.5 * sqrt(max(0, L^2 - c^2))`, giving
+    the exact lower bound `min_{P in leg} d_geod(P, Q) >= dist_R3(q, chord) - delta`.
+
+    When `leg_lengths is None` (WGS84 geodesic legs), applies Schur's Bow Lemma using
+    minimum WGS84 radius of curvature `R_min = b^2 / a` (`L <= 2*R_min*arcsin(c/(2*R_min))`
+    for `c <= 12.5 Mm`, zero `_GEOD_INV` calls; `delta = +inf` above `12.5 Mm` so
+    trans-hemispheric legs are never pruned). When `leg_lengths` is supplied (e.g. exact
+    `rhumb_leg_lengths`), uses `L = leg_lengths` directly. Invalid legs receive
+    `delta = 0.0` so `inf - delta` never triggers `inf - inf` warnings.
+    """
+    v_valid = _vertex_valid(lats, lons)
+    leg_valid: _BoolArray = v_valid[:-1] & v_valid[1:]
+    all_valid = bool(v_valid.all())
+    la_s = lats if all_valid else np.where(v_valid, lats, 0.0)
+    lo_s = lons if all_valid else np.where(v_valid, lons, 0.0)
+    v_xyz = _latlon_to_ecef(la_s, lo_s)
+    a_xyz = v_xyz[:-1]
+    u_xyz = v_xyz[1:] - a_xyz
+    c2: FloatArray = np.einsum("ij,ij->i", u_xyz, u_xyz)
+
+    if leg_lengths is None:
+        c = np.sqrt(c2)
+        safe = leg_valid & (c <= _SCHUR_CHORD_CUTOFF)
+        c_s = np.where(safe, c, 0.0)
+        l_up = _SCHUR_TWO_R_MIN * np.arcsin(np.minimum(1.0, c_s / _SCHUR_TWO_R_MIN))
+        delta_valid = np.where(
+            safe, 0.5 * np.sqrt(np.maximum(0.0, l_up * l_up - c_s * c_s)), np.inf
+        )
+        delta: FloatArray = np.where(leg_valid, delta_valid, 0.0)
+    else:
+        fin_l = np.isfinite(leg_lengths)
+        l_s = np.where(fin_l, leg_lengths, 0.0)
+        delta_valid = np.where(fin_l, 0.5 * np.sqrt(np.maximum(0.0, l_s * l_s - c2)), np.inf)
+        delta = np.where(leg_valid, delta_valid, 0.0)
+    return leg_valid, a_xyz, u_xyz, c2, delta
+
+
+def _point_to_chord_dists(
+    q_xyz: FloatArray,
+    a_xyz: FloatArray,
+    u_xyz: FloatArray,
+    c2: FloatArray,
+    *,
+    au: FloatArray | None = None,
+) -> FloatArray:
+    """Compute exact `(B, L)` 3-D Euclidean distances from `B` queries to `L` ECEF chords."""
+    au_vec = np.einsum("ij,ij->i", a_xyz, u_xyz) if au is None else au
+    qu = q_xyz @ u_xyz.T
+    safe_c2 = np.where(c2 > 0.0, c2, 1.0)
+    t = np.clip((qu - au_vec[None, :]) / safe_c2[None, :], 0.0, 1.0)
+    t = np.where(c2[None, :] > 0.0, t, 0.0)
+    diff = q_xyz[:, None, :] - (a_xyz[None, :, :] + t[:, :, None] * u_xyz[None, :, :])
+    dists: FloatArray = np.sqrt(np.einsum("ijk,ijk->ij", diff, diff))
+    return dists
+
+
+def _nearest_on_path_geodesic_batch(
+    la: FloatArray, lo: FloatArray, qla: FloatArray, qlo: FloatArray
+) -> tuple[NDArray[np.intp], FloatArray, FloatArray]:
+    """Chord-prefiltered (or direct for `M <= 5`) nearest-leg solver for `Q` flat queries."""
+    q_n = qla.shape[0]
+    m_legs = la.shape[0] - 1
+    out_idx: NDArray[np.intp] = np.full(q_n, -1, dtype=np.intp)
+    out_xtd: FloatArray = np.full(q_n, _NAN, dtype=np.float64)
+    out_atd: FloatArray = np.full(q_n, _NAN, dtype=np.float64)
+    if q_n == 0:
+        return out_idx, out_xtd, out_atd
+
+    q_valid = _vertex_valid(qla, qlo)
+    if not bool(q_valid.any()):
+        return out_idx, out_xtd, out_atd
+
+    a1, o1, a2, o2 = la[:-1], lo[:-1], la[1:], lo[1:]
+
+    # Direct exhaustive path for tiny polylines (`M <= 5` vertices) to avoid ECEF overhead.
+    if m_legs <= 4:
+        v_valid = _vertex_valid(la, lo)
+        leg_valid = v_valid[:-1] & v_valid[1:]
+        if not bool(leg_valid.any()):
+            return out_idx, out_xtd, out_atd
+        valid_q = np.flatnonzero(q_valid)
+        x_mat, a_mat = geodesic_cross_track(
+            a1[:, None],
+            o1[:, None],
+            a2[:, None],
+            o2[:, None],
+            qla[valid_q][None, :],
+            qlo[valid_q][None, :],
+            clamp=True,
+        )
+        zero_mask = leg_valid[:, None] & np.isnan(x_mat)
+        if bool(zero_mask.any()):
+            lz, qz = np.nonzero(zero_mask)
+            q_abs_z = valid_q[qz]
+            x_mat[lz, qz] = geodesic_distance(a1[lz], o1[lz], qla[q_abs_z], qlo[q_abs_z])
+            a_mat[lz, qz] = 0.0
+        abs_mat = np.where(leg_valid[:, None], np.abs(x_mat), np.inf)
+        best_k = np.argmin(abs_mat, axis=0)
+        cols = np.arange(valid_q.shape[0])
+        out_idx[valid_q] = best_k
+        out_xtd[valid_q] = x_mat[best_k, cols]
+        out_atd[valid_q] = a_mat[best_k, cols]
+        return out_idx, out_xtd, out_atd
+
+    leg_valid, a_xyz, u_xyz, c2, delta = _polyline_ecef_sagitta_bounds(la, lo)
+    if not bool(leg_valid.any()):
+        return out_idx, out_xtd, out_atd
+
+    au = np.einsum("ij,ij->i", a_xyz, u_xyz)
+    valid_q = np.flatnonzero(q_valid)
+    q_xyz_all = _latlon_to_ecef(qla[valid_q], qlo[valid_q])
+    query_tile = max(1, min(64, 500_000 // max(1, m_legs)))
+
+    for b0 in range(0, valid_q.shape[0], query_tile):
+        b1 = min(b0 + query_tile, valid_q.shape[0])
+        q_idx_batch = valid_q[b0:b1]
+        qb = q_idx_batch.shape[0]
+        q_xyz = q_xyz_all[b0:b1]
+
+        d_chord = _point_to_chord_dists(q_xyz, a_xyz, u_xyz, c2, au=au)
+        d_chord_masked = np.where(leg_valid[None, :], d_chord, np.inf)
+        k0 = np.argmin(d_chord_masked, axis=1)
+
+        q_la_b = qla[q_idx_batch]
+        q_lo_b = qlo[q_idx_batch]
+        x0, a0 = geodesic_cross_track(a1[k0], o1[k0], a2[k0], o2[k0], q_la_b, q_lo_b, clamp=True)
+        # Substitute exact vertex distance for any degenerate/zero-length valid seed leg
+        # (including wrap-equivalent endpoints like (30, 0) -> (30, 360)).
+        nan0 = np.isnan(x0)
+        if bool(nan0.any()):
+            k0_n = k0[nan0]
+            x0[nan0] = geodesic_distance(a1[k0_n], o1[k0_n], q_la_b[nan0], q_lo_b[nan0])
+            a0[nan0] = 0.0
+        d_upper = np.abs(x0)
+        d_upper = np.where(np.isfinite(d_upper), d_upper, np.inf)
+
+        d_lower = d_chord_masked - delta[None, :]
+        survive = leg_valid[None, :] & (d_lower <= (d_upper[:, None] + _PREFILTER_SLACK_M))
+        survive[np.arange(qb), k0] = False
+
+        out_idx[q_idx_batch] = k0
+        out_xtd[q_idx_batch] = x0
+        out_atd[q_idx_batch] = a0
+
+        qi_rel, leg_k = np.nonzero(survive)
+        if qi_rel.shape[0] > 0:
+            q_abs = q_idx_batch[qi_rel]
+            xc, ac = geodesic_cross_track(
+                a1[leg_k], o1[leg_k], a2[leg_k], o2[leg_k], qla[q_abs], qlo[q_abs], clamp=True
+            )
+            nanc = np.isnan(xc)
+            if bool(nanc.any()):
+                lk_n = leg_k[nanc]
+                qa_n = q_abs[nanc]
+                xc[nanc] = geodesic_distance(a1[lk_n], o1[lk_n], qla[qa_n], qlo[qa_n])
+                ac[nanc] = 0.0
+            abs_xc = np.abs(xc)
+            for t_i in range(qi_rel.shape[0]):
+                qa = int(q_abs[t_i])
+                dk = float(abs_xc[t_i])
+                if not _isfinite(dk):
+                    continue
+                cur_d = abs(float(out_xtd[qa]))
+                lk = int(leg_k[t_i])
+                if not _isfinite(cur_d) or dk < cur_d or (dk == cur_d and lk < int(out_idx[qa])):
+                    out_idx[qa] = lk
+                    out_xtd[qa] = float(xc[t_i])
+                    out_atd[qa] = float(ac[t_i])
+
+    return out_idx, out_xtd, out_atd
+
+
+@overload
 def geodesic_nearest_on_path(
-    lats: ArrayLike, lons: ArrayLike, lat3: float, lon3: float
-) -> tuple[int, float, float]:
+    lats: ArrayLike, lons: ArrayLike, lat3: ScalarInput, lon3: ScalarInput
+) -> tuple[int, float, float]: ...
+
+
+@overload
+def geodesic_nearest_on_path(
+    lats: ArrayLike, lons: ArrayLike, lat3: ArrayInput, lon3: ArrayLike
+) -> tuple[NDArray[np.intp], FloatArray, FloatArray]: ...
+
+
+@overload
+def geodesic_nearest_on_path(
+    lats: ArrayLike, lons: ArrayLike, lat3: ArrayLike, lon3: ArrayInput
+) -> tuple[NDArray[np.intp], FloatArray, FloatArray]: ...
+
+
+@overload
+def geodesic_nearest_on_path(
+    lats: ArrayLike, lons: ArrayLike, lat3: ArrayLike, lon3: ArrayLike
+) -> tuple[int, float, float] | tuple[NDArray[np.intp], FloatArray, FloatArray]: ...
+
+
+def geodesic_nearest_on_path(
+    lats: ArrayLike, lons: ArrayLike, lat3: Any, lon3: Any
+) -> tuple[int, float, float] | tuple[NDArray[np.intp], FloatArray, FloatArray]:
     """Find the closest finite WGS84 geodesic leg of a polyline to `(lat3, lon3)`.
+
+    Uses a provable 3-D ECEF chord-distance lower bound (Prolate-Spheroid Sagitta Theorem
+    + Schur's Bow Lemma) to eliminate provably unreachable legs with zero false pruning.
+    Supports both scalar query points and NumPy-broadcast query arrays.
 
     Parameters
     ----------
     lats, lons : array_like
         1-D equal-length polyline vertex arrays (`M >= 2`).
-    lat3, lon3 : float
-        Query point latitude and longitude in degrees.
+    lat3, lon3 : float or array_like
+        Query point latitude(s) and longitude(s) in degrees.
 
     Returns
     -------
-    leg_index : int
+    leg_index : int or ndarray of intp
         Zero-based index `k` of the nearest leg `(lats[k], lons[k]) -> (lats[k+1], lons[k+1])`,
         or `-1` if the query point or all polyline legs are domain-invalid.
-    xtd_m : float
+    xtd_m : float or ndarray of float64
         Signed clamped cross-track distance in meters (`abs(xtd_m)` is the exact minimum
         point-to-polyline distance; `+` starboard, `-` port relative to leg `k`).
-    atd_m : float
+    atd_m : float or ndarray of float64
         Clamped along-track distance along leg `k` in `[0, leg_length]`.
 
     Examples
@@ -2786,85 +2995,125 @@ def geodesic_nearest_on_path(
     la, lo = _as_vertex_arrays(lats, lons)
     if la.shape[0] < 2:
         raise ValueError(f"Polyline must contain at least 2 vertices, got {la.shape[0]}.")
-    la3 = float(lat3)
-    lo3 = float(lon3)
-    if not (-90.0 <= la3 <= 90.0 and _isfinite(lo3)):
-        return -1, _NAN, _NAN
 
-    a1, o1, a2, o2 = la[:-1], lo[:-1], la[1:], lo[1:]
-    xtd, atd = geodesic_cross_track(a1, o1, a2, o2, la3, lo3, clamp=True)
-    # Substitute exact point distance for valid degenerate zero-length legs (duplicate waypoints).
-    v = _vertex_valid(la, lo)
-    both_valid = v[:-1] & v[1:]
-    zero_leg = both_valid & np.isnan(xtd)
-    if bool(zero_leg.any()):
-        idx_z = np.flatnonzero(zero_leg)
-        _, _, dz = _GEOD_INV(
-            o1[idx_z],
-            a1[idx_z],
-            np.full(idx_z.shape[0], lo3, dtype=np.float64),
-            np.full(idx_z.shape[0], la3, dtype=np.float64),
-            False,
-            False,
-            False,
+    if type(lat3) is float and type(lon3) is float:
+        if not (-90.0 <= lat3 <= 90.0 and _isfinite(lon3)):
+            return -1, _NAN, _NAN
+        idx_1, xtd_1, atd_1 = _nearest_on_path_geodesic_batch(
+            la, lo, np.array([lat3], dtype=np.float64), np.array([lon3], dtype=np.float64)
         )
-        xtd[idx_z] = dz + 0.0
-        atd[idx_z] = 0.0
+        return int(idx_1[0]), float(xtd_1[0]), float(atd_1[0])
 
-    abs_d = np.abs(xtd)
-    if bool(np.all(np.isnan(abs_d))):
-        return -1, _NAN, _NAN
-    k = int(np.nanargmin(abs_d))
-    return k, float(xtd[k]), float(atd[k])
+    qla_raw = _as_float64_masked_safe(lat3)
+    qlo_raw = _as_float64_masked_safe(lon3)
+    if qla_raw.ndim == 0 and qlo_raw.ndim == 0:
+        la3 = float(qla_raw.item())
+        lo3 = float(qlo_raw.item())
+        if not (-90.0 <= la3 <= 90.0 and _isfinite(lo3)):
+            return -1, _NAN, _NAN
+        idx_1, xtd_1, atd_1 = _nearest_on_path_geodesic_batch(
+            la, lo, np.array([la3], dtype=np.float64), np.array([lo3], dtype=np.float64)
+        )
+        return int(idx_1[0]), float(xtd_1[0]), float(atd_1[0])
 
-
-def _unit_vec3(lat_deg: float, lon_deg: float) -> tuple[float, float, float]:
-    p = lat_deg * _DEG2RAD
-    lam = lon_deg * _DEG2RAD
-    cp = math.cos(p)
-    return cp * math.cos(lam), cp * math.sin(lam), math.sin(p)
-
-
-def _cross3(
-    a: tuple[float, float, float], b: tuple[float, float, float]
-) -> tuple[float, float, float]:
-    return (
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
+    qla_b, qlo_b = (
+        (qla_raw, qlo_raw)
+        if qla_raw.shape == qlo_raw.shape
+        else np.broadcast_arrays(qla_raw, qlo_raw)
     )
+    q_shape = qla_b.shape
+    if qla_b.size == 0:
+        return (
+            np.empty(q_shape, dtype=np.intp),
+            np.empty(q_shape, dtype=np.float64),
+            np.empty(q_shape, dtype=np.float64),
+        )
+    qla_f = np.ascontiguousarray(qla_b, dtype=np.float64).reshape(-1)
+    qlo_f = np.ascontiguousarray(qlo_b, dtype=np.float64).reshape(-1)
+    o_idx, o_xtd, o_atd = _nearest_on_path_geodesic_batch(la, lo, qla_f, qlo_f)
+    return o_idx.reshape(q_shape), o_xtd.reshape(q_shape), o_atd.reshape(q_shape)
 
 
-def geodesic_intersect(
-    lat1: float,
-    lon1: float,
-    azi1: float,
-    lat2: float,
-    lon2: float,
-    azi2: float,
+def _sphere_frame_scalar(
+    lat_deg: float, lon_deg: float, az_deg: float
+) -> tuple[
+    tuple[float, float, float],
+    tuple[float, float, float],
+    tuple[float, float, float],
+]:
+    """Exact unit-sphere `(v, t, n = v x t)` with IEEE remainder reduction and zero C calls."""
+    p = lat_deg * _DEG2RAD
+    sp = math.sin(p)
+    cp = 0.0 if abs(lat_deg) == 90.0 else math.cos(p)
+    lo_r = lon_deg if -180.0 <= lon_deg <= 180.0 else math.remainder(lon_deg, 360.0)
+    az_r = az_deg if -180.0 <= az_deg <= 180.0 else math.remainder(az_deg, 360.0)
+    lam = lo_r * _DEG2RAD
+    az = az_r * _DEG2RAD
+    sl, cl = math.sin(lam), math.cos(lam)
+    sa, ca = math.sin(az), math.cos(az)
+    vx, vy, vz = cp * cl, cp * sl, sp
+    enx, eny, enz = -sp * cl, -sp * sl, cp
+    eex, eey = -sl, cl
+    tx, ty, tz = ca * enx + sa * eex, ca * eny + sa * eey, ca * enz
+    nx, ny, nz = sa * enx - ca * eex, sa * eny - ca * eey, sa * enz
+    return (vx, vy, vz), (tx, ty, tz), (nx, ny, nz)
+
+
+def _intersect_newton_scalar(
+    la1: float,
+    lo1: float,
+    az1: float,
+    la2: float,
+    lo2: float,
+    az2: float,
+    s1: float,
+    s2: float,
+) -> tuple[float, float, float, float, float]:
+    """Step-clamped 2-D tangent Newton with scale-aware float64 noise-floor exit."""
+    prev_d = math.inf
+    for _ in range(32):
+        x1lo, x1la, b1 = _GEOD_FWD(lo1, la1, az1, s1, False, False, False)
+        x2lo, x2la, b2 = _GEOD_FWD(lo2, la2, az2, s2, False, False, False)
+        a12, a2f, d_last = _GEOD_INV(x1lo, x1la, x2lo, x2la, False, False, False)
+        if not _isfinite(d_last):
+            return _NAN, _NAN, _NAN, _NAN, _NAN
+        tol_d = max(1e-9, 2e-15 * (abs(s1) + abs(s2)))
+        if d_last <= tol_d or (d_last <= 1e-7 and d_last >= prev_d):
+            return float(d_last), float(x1la), float(x1lo), s1, s2
+        prev_d = float(d_last)
+        rot = (a2f - a12) * _DEG2RAD
+        b1r = b1 * _DEG2RAD
+        b2r = b2 * _DEG2RAD - rot
+        u1x, u1y = math.sin(b1r), math.cos(b1r)
+        u2x, u2y = math.sin(b2r), math.cos(b2r)
+        a12r = a12 * _DEG2RAD
+        px, py = d_last * math.sin(a12r), d_last * math.cos(a12r)
+        det = -u1x * u2y + u2x * u1y
+        if abs(det) < 1e-14:
+            break
+        t1 = (-px * u2y + u2x * py) / det
+        t2 = (u1x * py - u1y * px) / det
+        if not (_isfinite(t1) and _isfinite(t2)):
+            return _NAN, _NAN, _NAN, _NAN, _NAN
+        max_t = max(abs(t1), abs(t2))
+        if max_t > 5_000_000.0:
+            sc = 5_000_000.0 / max_t
+            t1 *= sc
+            t2 *= sc
+        s1 += t1
+        s2 += t2
+    if _isfinite(s1) and _isfinite(s2):
+        x1lo, x1la, _ = _GEOD_FWD(lo1, la1, az1, s1, False, False, False)
+        x2lo, x2la, _ = _GEOD_FWD(lo2, la2, az2, s2, False, False, False)
+        _, _, d_final = _GEOD_INV(x1lo, x1la, x2lo, x2la, False, False, False)
+        return float(d_final), float(x1la), float(x1lo), s1, s2
+    return _NAN, _NAN, _NAN, _NAN, _NAN
+
+
+def _geodesic_intersect_scalar(
+    la1: float, lo1: float, az1: float, la2: float, lo2: float, az2: float
 ) -> tuple[float, float, float, float]:
-    """Find the closest primary intersection of two WGS84 geodesics `(lat, lon, s1, s2)`.
-
-    Solves for the intersection minimizing `|s1| + |s2|` of the infinite geodesics defined
-    by `(lat1, lon1, azi1)` and `(lat2, lon2, azi2)` via spherical 3-D seeding and
-    step-clamped 2-D tangent Newton iteration over public `pyproj.Geod.fwd`/`inv`.
-
-    Returns `(nan, nan, nan, nan)` on invalid domain inputs, collinear/coincident geodesics,
-    or grazing non-convergence (`residual > 1e-6 m`).
-
-    Examples
-    --------
-    >>> import dromic
-    >>> lat, lon, s1, s2 = dromic.geodesic_intersect(0.0, 0.0, 45.0, 0.0, 2.0, 315.0)
-    >>> (round(lat, 4), round(lon, 4))
-    (1.0066, 1.0)
-    """
-    la1 = float(lat1)
-    lo1 = float(lon1)
-    az1 = float(azi1)
-    la2 = float(lat2)
-    lo2 = float(lon2)
-    az2 = float(azi2)
+    """Fast scalar geodesic intersection via analytic unit-sphere seeding + 2-D tangent Newton."""
     if not (
         -90.0 <= la1 <= 90.0
         and -90.0 <= la2 <= 90.0
@@ -2875,87 +3124,1059 @@ def geodesic_intersect(
     ):
         return _NAN, _NAN, _NAN, _NAN
 
-    _, _, d0 = _GEOD_INV(lo1, la1, lo2, la2, False, False, False)
-    if d0 <= 1e-12:
-        if abs(math.sin((az2 - az1) * _DEG2RAD)) <= 1e-12:
-            return _NAN, _NAN, _NAN, _NAN
-        return (0.0 if la1 == 0.0 else la1), wrap_lon180_scalar(lo1), 0.0, 0.0
-
-    q1lo, q1la, _ = _GEOD_FWD(lo1, la1, az1, 1_000_000.0, False, False, False)
-    q2lo, q2la, _ = _GEOD_FWD(lo2, la2, az2, 1_000_000.0, False, False, False)
-    n1 = _cross3(_unit_vec3(la1, lo1), _unit_vec3(q1la, q1lo))
-    n2 = _cross3(_unit_vec3(la2, lo2), _unit_vec3(q2la, q2lo))
-    cx, cy, cz = _cross3(n1, n2)
+    v1, t1, n1 = _sphere_frame_scalar(la1, lo1, az1)
+    v2, t2, n2 = _sphere_frame_scalar(la2, lo2, az2)
+    cx = n1[1] * n2[2] - n1[2] * n2[1]
+    cy = n1[2] * n2[0] - n1[0] * n2[2]
+    cz = n1[0] * n2[1] - n1[1] * n2[0]
     nx = math.sqrt(cx * cx + cy * cy + cz * cz)
 
-    seeds: list[tuple[float, float, float]] = []
+    # Coincident start check using `||n1 x n2||` so exact poles with `lon1 != lon2` work cleanly.
+    lo1_r = lo1 if -180.0 <= lo1 <= 180.0 else math.remainder(lo1, 360.0)
+    lo2_r = lo2 if -180.0 <= lo2 <= 180.0 else math.remainder(lo2, 360.0)
+    if abs(la1 - la2) < 1e-7 and (
+        abs(la1) >= 89.9999999 or abs(math.remainder(lo2_r - lo1_r, 360.0)) < 1e-7
+    ):
+        _, _, d0 = _GEOD_INV(lo1, la1, lo2, la2, False, False, False)
+        if d0 <= 1e-12:
+            if nx <= 1e-12:
+                return _NAN, _NAN, _NAN, _NAN
+            return (0.0 if la1 == 0.0 else la1), wrap_lon180_scalar(lo1), 0.0, 0.0
+
+    seeds: tuple[tuple[float, float], ...]
     if nx >= 1e-14:
         inv_nx = 1.0 / nx
         ux, uy, uz = cx * inv_nx, cy * inv_nx, cz * inv_nx
-        for sx, sy, sz in ((ux, uy, uz), (-ux, -uy, -uz)):
-            lat_s = math.degrees(math.asin(max(-1.0, min(1.0, sz))))
-            lon_s = math.degrees(math.atan2(sy, sx))
-            a1x, _, d1 = _GEOD_INV(lo1, la1, lon_s, lat_s, False, False, False)
-            a2x, _, d2 = _GEOD_INV(lo2, la2, lon_s, lat_s, False, False, False)
-            s1_0 = d1 if abs(math.remainder(a1x - az1, 360.0)) < 90.0 else -d1
-            s2_0 = d2 if abs(math.remainder(a2x - az2, 360.0)) < 90.0 else -d2
-            seeds.append((abs(s1_0) + abs(s2_0), s1_0, s2_0))
+        d1t = ux * t1[0] + uy * t1[1] + uz * t1[2]
+        d1v = ux * v1[0] + uy * v1[1] + uz * v1[2]
+        d2t = ux * t2[0] + uy * t2[1] + uz * t2[2]
+        d2v = ux * v2[0] + uy * v2[1] + uz * v2[2]
+        s1_a = _R_MEAN * math.atan2(d1t, d1v)
+        s2_a = _R_MEAN * math.atan2(d2t, d2v)
+        s1_b = _R_MEAN * math.atan2(-d1t, -d1v)
+        s2_b = _R_MEAN * math.atan2(-d2t, -d2v)
+        if abs(s1_a) + abs(s2_a) <= abs(s1_b) + abs(s2_b):
+            seeds = ((s1_a, s2_a), (s1_b, s2_b))
+        else:
+            seeds = ((s1_b, s2_b), (s1_a, s2_a))
     else:
-        seeds.append((0.0, 0.0, 0.0))
+        seeds = ((0.0, 0.0),)
 
     best: tuple[float, float, float, float, float] | None = None
-    for _, s1, s2 in sorted(seeds)[:2]:
-        d_last = _NAN
-        for _ in range(32):
-            x1lo, x1la, b1 = _GEOD_FWD(lo1, la1, az1, s1, False, False, False)
-            x2lo, x2la, b2 = _GEOD_FWD(lo2, la2, az2, s2, False, False, False)
-            a12, a2f, d_last = _GEOD_INV(x1lo, x1la, x2lo, x2la, False, False, False)
-            if not _isfinite(d_last):
+    for idx_s, (s1_0, s2_0) in enumerate(seeds):
+        d_fin, x1la, x1lo, s1_r, s2_r = _intersect_newton_scalar(
+            la1, lo1, az1, la2, lo2, az2, s1_0, s2_0
+        )
+        if _isfinite(d_fin) and d_fin <= 1e-6:
+            cost = abs(s1_r) + abs(s2_r)
+            if best is None or cost < best[0]:
+                best = (cost, x1la, x1lo, s1_r, s2_r)
+            if idx_s == 0 and cost <= 18_500_000.0:
                 break
-            if d_last <= 1e-9:
-                break
-            rot = (a2f - a12) * _DEG2RAD
-            u1x = math.sin(b1 * _DEG2RAD)
-            u1y = math.cos(b1 * _DEG2RAD)
-            u2x = math.sin(b2 * _DEG2RAD - rot)
-            u2y = math.cos(b2 * _DEG2RAD - rot)
-            px = d_last * math.sin(a12 * _DEG2RAD)
-            py = d_last * math.cos(a12 * _DEG2RAD)
-            det = -u1x * u2y + u2x * u1y
-            if abs(det) < 1e-14:
-                break
-            t1 = (-px * u2y + u2x * py) / det
-            t2 = (u1x * py - u1y * px) / det
-            if not (_isfinite(t1) and _isfinite(t2)):
-                break
-            max_t = max(abs(t1), abs(t2))
-            if max_t > 5_000_000.0:
-                scale = 5_000_000.0 / max_t
-                t1 *= scale
-                t2 *= scale
-            s1 += t1
-            s2 += t2
-
-        if not (_isfinite(s1) and _isfinite(s2)):
-            continue
-        x1lo, x1la, _ = _GEOD_FWD(lo1, la1, az1, s1, False, False, False)
-        x2lo, x2la, _ = _GEOD_FWD(lo2, la2, az2, s2, False, False, False)
-        _, _, d_final = _GEOD_INV(x1lo, x1la, x2lo, x2la, False, False, False)
-        if not (_isfinite(d_final) and d_final <= 1e-6):
-            continue
-        cand = (abs(s1) + abs(s2), x1la, x1lo, s1, s2)
-        if best is None or cand[0] < best[0]:
-            best = cand
 
     if best is None:
         return _NAN, _NAN, _NAN, _NAN
     _, lat_r, lon_r, s1_r, s2_r = best
     return (
-        (0.0 if lat_r == 0.0 else lat_r),
+        0.0 if lat_r == 0.0 else lat_r,
         wrap_lon180_scalar(lon_r),
-        (0.0 if s1_r == 0.0 else s1_r),
-        (0.0 if s2_r == 0.0 else s2_r),
+        0.0 if s1_r == 0.0 else s1_r,
+        0.0 if s2_r == 0.0 else s2_r,
     )
+
+
+def _effective_intersect_workers(threads: int | None, n: int) -> int:
+    """Resolve worker count for multi-iteration intersection batches (~6-9 C calls/lane)."""
+    cfg_workers, threshold = _GEOD_THREADS_CONFIG
+    eff_workers = cfg_workers if threads is None else int(threads)
+    if eff_workers <= 1:
+        return 1
+    eff_thresh = max(512, threshold // 8)
+    if n < eff_thresh:
+        return 1
+    return min(eff_workers, max(1, n // 256))
+
+
+def _intersect_batch_chunk(
+    la1: FloatArray,
+    lo1: FloatArray,
+    az1: FloatArray,
+    la2: FloatArray,
+    lo2: FloatArray,
+    az2: FloatArray,
+    o_lat: FloatArray,
+    o_lon: FloatArray,
+    o_s1: FloatArray,
+    o_s2: FloatArray,
+    offset: int,
+    *,
+    segment_mode: bool = False,
+) -> list[int]:
+    """Vectorized analytic seeding + active-lane compressed inplace 2-D Newton."""
+    n = la1.shape[0]
+    valid: _BoolArray = (
+        (la1 >= -90.0)
+        & (la1 <= 90.0)
+        & (la2 >= -90.0)
+        & (la2 <= 90.0)
+        & np.isfinite(lo1)
+        & np.isfinite(lo2)
+        & np.isfinite(az1)
+        & np.isfinite(az2)
+    )
+    all_valid = bool(valid.all())
+    la1_s = la1 if all_valid else np.where(valid, la1, 0.0)
+    lo1_s = lo1 if all_valid else np.where(valid, lo1, 0.0)
+    az1_s = az1 if all_valid else np.where(valid, az1, 0.0)
+    la2_s = la2 if all_valid else np.where(valid, la2, 0.0)
+    lo2_s = lo2 if all_valid else np.where(valid, lo2, 0.0)
+    az2_s = az2 if all_valid else np.where(valid, az2, 0.0)
+
+    # Unconditional IEEE remainder reduction preserves trig precision at |lon|,|az| ~ 1e18
+    # and guarantees strict 0-ULP batch-lane independence.
+    lo1_r = rem360_ieee(lo1_s)
+    az1_r = rem360_ieee(az1_s)
+    lo2_r = rem360_ieee(lo2_s)
+    az2_r = rem360_ieee(az2_s)
+
+    p1, l1, a1 = la1_s * _DEG2RAD, lo1_r * _DEG2RAD, az1_r * _DEG2RAD
+    sp1 = np.sin(p1)
+    cp1 = np.where(np.abs(la1_s) == 90.0, 0.0, np.cos(p1))
+    sl1, cl1 = np.sin(l1), np.cos(l1)
+    sa1, ca1 = np.sin(a1), np.cos(a1)
+    v1x, v1y, v1z = cp1 * cl1, cp1 * sl1, sp1
+    en1x, en1y, en1z = -sp1 * cl1, -sp1 * sl1, cp1
+    ee1x, ee1y = -sl1, cl1
+    t1x, t1y, t1z = ca1 * en1x + sa1 * ee1x, ca1 * en1y + sa1 * ee1y, ca1 * en1z
+    n1x, n1y, n1z = sa1 * en1x - ca1 * ee1x, sa1 * en1y - ca1 * ee1y, sa1 * en1z
+
+    p2, l2, a2 = la2_s * _DEG2RAD, lo2_r * _DEG2RAD, az2_r * _DEG2RAD
+    sp2 = np.sin(p2)
+    cp2 = np.where(np.abs(la2_s) == 90.0, 0.0, np.cos(p2))
+    sl2, cl2 = np.sin(l2), np.cos(l2)
+    sa2, ca2 = np.sin(a2), np.cos(a2)
+    v2x, v2y, v2z = cp2 * cl2, cp2 * sl2, sp2
+    en2x, en2y, en2z = -sp2 * cl2, -sp2 * sl2, cp2
+    ee2x, ee2y = -sl2, cl2
+    t2x, t2y, t2z = ca2 * en2x + sa2 * ee2x, ca2 * en2y + sa2 * ee2y, ca2 * en2z
+    n2x, n2y, n2z = sa2 * en2x - ca2 * ee2x, sa2 * en2y - ca2 * ee2y, sa2 * en2z
+
+    cx = n1y * n2z - n1z * n2y
+    cy = n1z * n2x - n1x * n2z
+    cz = n1x * n2y - n1y * n2x
+    nx = np.sqrt(cx * cx + cy * cy + cz * cz)
+
+    coinc: _BoolArray = (
+        valid
+        & (np.abs(la1_s - la2_s) < 1e-7)
+        & ((np.abs(la1_s) >= 89.9999999) | (np.abs(rem360_ieee(lo2_r - lo1_r)) < 1e-7))
+    )
+    fallback: _BoolArray = valid & ((nx < 1e-10) | coinc)
+    active: _BoolArray = valid & (~fallback)
+
+    o_lat.fill(_NAN)
+    o_lon.fill(_NAN)
+    o_s1.fill(_NAN)
+    o_s2.fill(_NAN)
+
+    if bool(active.any()):
+        safe_nx = np.where(active, nx, 1.0)
+        ux, uy, uz = cx / safe_nx, cy / safe_nx, cz / safe_nx
+        d1t = ux * t1x + uy * t1y + uz * t1z
+        d1v = ux * v1x + uy * v1y + uz * v1z
+        d2t = ux * t2x + uy * t2y + uz * t2z
+        d2v = ux * v2x + uy * v2y + uz * v2z
+        s1_a = _R_MEAN * np.arctan2(d1t, d1v)
+        s2_a = _R_MEAN * np.arctan2(d2t, d2v)
+        s1_b = _R_MEAN * np.arctan2(-d1t, -d1v)
+        s2_b = _R_MEAN * np.arctan2(-d2t, -d2v)
+
+        cost_a = np.abs(s1_a) + np.abs(s2_a)
+        cost_b = np.abs(s1_b) + np.abs(s2_b)
+        use_a = cost_a <= cost_b
+        s1: FloatArray = np.where(use_a, s1_a, s1_b)
+        s2: FloatArray = np.where(use_a, s2_a, s2_b)
+
+        if not segment_mode:
+            near_ambig = active & (np.minimum(cost_a, cost_b) > 18_500_000.0)
+            if bool(near_ambig.any()):
+                fallback |= near_ambig
+                active &= ~near_ambig
+
+        lat_cur = np.full(n, _NAN, dtype=np.float64)
+        lon_cur = np.full(n, _NAN, dtype=np.float64)
+        prev_d = np.full(n, np.inf, dtype=np.float64)
+
+        b1_lo = np.empty(n, dtype=np.float64)
+        b1_la = np.empty(n, dtype=np.float64)
+        b1_az = np.empty(n, dtype=np.float64)
+        b1_s = np.empty(n, dtype=np.float64)
+        b2_lo = np.empty(n, dtype=np.float64)
+        b2_la = np.empty(n, dtype=np.float64)
+        b2_az = np.empty(n, dtype=np.float64)
+        b2_s = np.empty(n, dtype=np.float64)
+        i_a12 = np.empty(n, dtype=np.float64)
+        i_a2f = np.empty(n, dtype=np.float64)
+        i_d = np.empty(n, dtype=np.float64)
+
+        for _ in range(10):
+            if not bool(active.any()):
+                break
+            idx = np.flatnonzero(active)
+            m = idx.shape[0]
+            x1lo, x1la, b1, s1_b_v = b1_lo[:m], b1_la[:m], b1_az[:m], b1_s[:m]
+            x2lo, x2la, b2, s2_b_v = b2_lo[:m], b2_la[:m], b2_az[:m], b2_s[:m]
+            x1lo[:] = lo1_s[idx]
+            x1la[:] = la1_s[idx]
+            b1[:] = az1_s[idx]
+            s1_b_v[:] = s1[idx]
+            _GEOD_FWD(x1lo, x1la, b1, s1_b_v, False, True, False)
+
+            x2lo[:] = lo2_s[idx]
+            x2la[:] = la2_s[idx]
+            b2[:] = az2_s[idx]
+            s2_b_v[:] = s2[idx]
+            _GEOD_FWD(x2lo, x2la, b2, s2_b_v, False, True, False)
+
+            a12, a2f, d_last = i_a12[:m], i_a2f[:m], i_d[:m]
+            np.copyto(a12, x1lo)
+            np.copyto(a2f, x1la)
+            np.copyto(d_last, x2lo)
+            _GEOD_INV(a12, a2f, d_last, x2la, False, True, False)
+
+            bad = ~np.isfinite(d_last)
+            tol_d = np.maximum(1e-9, 2e-15 * (np.abs(s1_b_v) + np.abs(s2_b_v)))
+            conv = (~bad) & ((d_last <= tol_d) | ((d_last <= 1e-7) & (d_last >= prev_d[idx])))
+            if bool(conv.any()):
+                ok = idx[conv]
+                lat_cur[ok] = x1la[conv]
+                lon_cur[ok] = x1lo[conv]
+                active[ok] = False
+            if bool(bad.any()):
+                fb = idx[bad]
+                fallback[fb] = True
+                active[fb] = False
+
+            rem = ~(bad | conv)
+            if not bool(rem.any()):
+                break
+            idx_r = idx[rem]
+            prev_d[idx_r] = d_last[rem]
+            rot = (a2f[rem] - a12[rem]) * _DEG2RAD
+            b1r = b1[rem] * _DEG2RAD
+            b2r = b2[rem] * _DEG2RAD - rot
+            u1x, u1y = np.sin(b1r), np.cos(b1r)
+            u2x, u2y = np.sin(b2r), np.cos(b2r)
+            a12r = a12[rem] * _DEG2RAD
+            d_r = d_last[rem]
+            px, py = d_r * np.sin(a12r), d_r * np.cos(a12r)
+            det = -u1x * u2y + u2x * u1y
+            bad_det = np.abs(det) < 1e-12
+            safe_det = np.where(bad_det, 1.0, det)
+            t1_s = (-px * u2y + u2x * py) / safe_det
+            t2_s = (u1x * py - u1y * px) / safe_det
+            bad_step = bad_det | (~np.isfinite(t1_s)) | (~np.isfinite(t2_s))
+            if bool(bad_step.any()):
+                fb2 = idx_r[bad_step]
+                fallback[fb2] = True
+                active[fb2] = False
+            ok_step = ~bad_step
+            if bool(ok_step.any()):
+                idx_ok = idx_r[ok_step]
+                t1_o, t2_o = t1_s[ok_step], t2_s[ok_step]
+                max_t = np.maximum(np.abs(t1_o), np.abs(t2_o))
+                sc = np.where(max_t > 5_000_000.0, 5_000_000.0 / np.maximum(max_t, 1.0), 1.0)
+                s1[idx_ok] += t1_o * sc
+                s2[idx_ok] += t2_o * sc
+
+        if bool(active.any()):
+            fallback |= active
+        solved: _BoolArray = valid & (~fallback) & np.isfinite(lat_cur)
+        if bool(solved.any()):
+            if not segment_mode:
+                post_ambig = solved & ((np.abs(s1) + np.abs(s2)) > 18_500_000.0)
+                if bool(post_ambig.any()):
+                    fallback |= post_ambig
+                    solved &= ~post_ambig
+            o_lat[solved] = lat_cur[solved] + 0.0
+            lon_w = lon_cur[solved]
+            lon_w = np.where(lon_w >= 180.0, -180.0, lon_w) + 0.0
+            o_lon[solved] = lon_w
+            o_s1[solved] = s1[solved] + 0.0
+            o_s2[solved] = s2[solved] + 0.0
+
+    return [offset + int(i) for i in np.flatnonzero(fallback)] if bool(fallback.any()) else []
+
+
+@overload
+def geodesic_intersect(
+    lat1: ScalarInput,
+    lon1: ScalarInput,
+    azi1: ScalarInput,
+    lat2: ScalarInput,
+    lon2: ScalarInput,
+    azi2: ScalarInput,
+    *,
+    threads: int | None = None,
+) -> tuple[float, float, float, float]: ...
+
+
+@overload
+def geodesic_intersect(
+    lat1: ArrayInput,
+    lon1: ArrayLike,
+    azi1: ArrayLike,
+    lat2: ArrayLike,
+    lon2: ArrayLike,
+    azi2: ArrayLike,
+    *,
+    threads: int | None = None,
+) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+
+@overload
+def geodesic_intersect(
+    lat1: ArrayLike,
+    lon1: ArrayInput,
+    azi1: ArrayLike,
+    lat2: ArrayLike,
+    lon2: ArrayLike,
+    azi2: ArrayLike,
+    *,
+    threads: int | None = None,
+) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+
+@overload
+def geodesic_intersect(
+    lat1: ArrayLike,
+    lon1: ArrayLike,
+    azi1: ArrayInput,
+    lat2: ArrayLike,
+    lon2: ArrayLike,
+    azi2: ArrayLike,
+    *,
+    threads: int | None = None,
+) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+
+@overload
+def geodesic_intersect(
+    lat1: ArrayLike,
+    lon1: ArrayLike,
+    azi1: ArrayLike,
+    lat2: ArrayInput,
+    lon2: ArrayLike,
+    azi2: ArrayLike,
+    *,
+    threads: int | None = None,
+) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+
+@overload
+def geodesic_intersect(
+    lat1: ArrayLike,
+    lon1: ArrayLike,
+    azi1: ArrayLike,
+    lat2: ArrayLike,
+    lon2: ArrayInput,
+    azi2: ArrayLike,
+    *,
+    threads: int | None = None,
+) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+
+@overload
+def geodesic_intersect(
+    lat1: ArrayLike,
+    lon1: ArrayLike,
+    azi1: ArrayLike,
+    lat2: ArrayLike,
+    lon2: ArrayLike,
+    azi2: ArrayInput,
+    *,
+    threads: int | None = None,
+) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+
+@overload
+def geodesic_intersect(
+    lat1: ArrayLike,
+    lon1: ArrayLike,
+    azi1: ArrayLike,
+    lat2: ArrayLike,
+    lon2: ArrayLike,
+    azi2: ArrayLike,
+    *,
+    threads: int | None = None,
+) -> tuple[float, float, float, float] | tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+
+def geodesic_intersect(
+    lat1: Any,
+    lon1: Any,
+    azi1: Any,
+    lat2: Any,
+    lon2: Any,
+    azi2: Any,
+    *,
+    threads: int | None = None,
+) -> tuple[float, float, float, float] | tuple[FloatArray, FloatArray, FloatArray, FloatArray]:
+    """Find the closest primary intersection of two WGS84 geodesics `(lat, lon, s1, s2)`.
+
+    Solves for the intersection minimizing `|s1| + |s2|` of the infinite geodesics defined
+    by `(lat1, lon1, azi1)` and `(lat2, lon2, azi2)` via analytic unit-sphere seeding and
+    step-clamped 2-D tangent Newton iteration over public `pyproj.Geod.fwd`/`inv`.
+    Supports both scalar inputs and NumPy-broadcast arrays.
+
+    Returns `NaN`s on invalid domain inputs, collinear/coincident geodesics, or grazing
+    non-convergence (`residual > 1e-6 m`).
+
+    Parameters
+    ----------
+    lat1, lon1, azi1 : float or array_like
+        First geodesic origin latitude, longitude, and initial azimuth (degrees).
+    lat2, lon2, azi2 : float or array_like
+        Second geodesic origin latitude, longitude, and initial azimuth (degrees).
+    threads : int or None, optional
+        Optional worker thread count override (`>= 1`) for batch inputs.
+
+    Examples
+    --------
+    >>> import dromic
+    >>> lat, lon, s1, s2 = dromic.geodesic_intersect(0.0, 0.0, 45.0, 0.0, 2.0, 315.0)
+    >>> (round(lat, 4), round(lon, 4))
+    (1.0066, 1.0)
+    """
+    if (
+        threads is None
+        and type(lat1) is float
+        and type(lon1) is float
+        and type(azi1) is float
+        and type(lat2) is float
+        and type(lon2) is float
+        and type(azi2) is float
+    ):
+        return _geodesic_intersect_scalar(lat1, lon1, azi1, lat2, lon2, azi2)
+
+    _check_threads(threads)
+    if (
+        type(lat1) is float
+        and type(lon1) is float
+        and type(azi1) is float
+        and type(lat2) is float
+        and type(lon2) is float
+        and type(azi2) is float
+    ):
+        return _geodesic_intersect_scalar(lat1, lon1, azi1, lat2, lon2, azi2)
+
+    la1 = _as_float64_masked_safe(lat1)
+    lo1 = _as_float64_masked_safe(lon1)
+    az1 = _as_float64_masked_safe(azi1)
+    la2 = _as_float64_masked_safe(lat2)
+    lo2 = _as_float64_masked_safe(lon2)
+    az2 = _as_float64_masked_safe(azi2)
+
+    if (
+        la1.ndim == 0
+        and lo1.ndim == 0
+        and az1.ndim == 0
+        and la2.ndim == 0
+        and lo2.ndim == 0
+        and az2.ndim == 0
+    ):
+        return _geodesic_intersect_scalar(
+            float(la1.item()),
+            float(lo1.item()),
+            float(az1.item()),
+            float(la2.item()),
+            float(lo2.item()),
+            float(az2.item()),
+        )
+
+    if la1.shape == lo1.shape == az1.shape == la2.shape == lo2.shape == az2.shape:
+        la1_b, lo1_b, az1_b, la2_b, lo2_b, az2_b = la1, lo1, az1, la2, lo2, az2
+    else:
+        la1_b, lo1_b, az1_b, la2_b, lo2_b, az2_b = np.broadcast_arrays(la1, lo1, az1, la2, lo2, az2)
+    shape = la1_b.shape
+    n = la1_b.size
+    o_lat = np.empty(shape, dtype=np.float64)
+    o_lon = np.empty(shape, dtype=np.float64)
+    o_s1 = np.empty(shape, dtype=np.float64)
+    o_s2 = np.empty(shape, dtype=np.float64)
+    if n == 0:
+        return o_lat, o_lon, o_s1, o_s2
+
+    fl_lat = o_lat.reshape(-1)
+    fl_lon = o_lon.reshape(-1)
+    fl_s1 = o_s1.reshape(-1)
+    fl_s2 = o_s2.reshape(-1)
+
+    if n < _INTERSECT_BATCH_THRESHOLD:
+        f1, f2, f3 = la1_b.flat, lo1_b.flat, az1_b.flat
+        f4, f5, f6 = la2_b.flat, lo2_b.flat, az2_b.flat
+        for i in range(n):
+            fl_lat[i], fl_lon[i], fl_s1[i], fl_s2[i] = _geodesic_intersect_scalar(
+                float(f1[i]), float(f2[i]), float(f3[i]), float(f4[i]), float(f5[i]), float(f6[i])
+            )
+        return o_lat, o_lon, o_s1, o_s2
+
+    la1_f = np.ascontiguousarray(la1_b, dtype=np.float64).reshape(-1)
+    lo1_f = np.ascontiguousarray(lo1_b, dtype=np.float64).reshape(-1)
+    az1_f = np.ascontiguousarray(az1_b, dtype=np.float64).reshape(-1)
+    la2_f = np.ascontiguousarray(la2_b, dtype=np.float64).reshape(-1)
+    lo2_f = np.ascontiguousarray(lo2_b, dtype=np.float64).reshape(-1)
+    az2_f = np.ascontiguousarray(az2_b, dtype=np.float64).reshape(-1)
+
+    workers = _effective_intersect_workers(threads, n)
+    fb_all: list[int] = []
+    if workers <= 1:
+        fb_all = _intersect_batch_chunk(
+            la1_f, lo1_f, az1_f, la2_f, lo2_f, az2_f, fl_lat, fl_lon, fl_s1, fl_s2, 0
+        )
+    else:
+        _ensure_pyproj()
+        ranges = [((i * n) // workers, ((i + 1) * n) // workers) for i in range(workers)]
+        chunk_fbs = run_in_pool(
+            lambda r: _intersect_batch_chunk(
+                la1_f[r[0] : r[1]],
+                lo1_f[r[0] : r[1]],
+                az1_f[r[0] : r[1]],
+                la2_f[r[0] : r[1]],
+                lo2_f[r[0] : r[1]],
+                az2_f[r[0] : r[1]],
+                fl_lat[r[0] : r[1]],
+                fl_lon[r[0] : r[1]],
+                fl_s1[r[0] : r[1]],
+                fl_s2[r[0] : r[1]],
+                r[0],
+            ),
+            ranges,
+        )
+        for fb in chunk_fbs:
+            fb_all.extend(fb)
+
+    for i in fb_all:
+        fl_lat[i], fl_lon[i], fl_s1[i], fl_s2[i] = _geodesic_intersect_scalar(
+            float(la1_f[i]),
+            float(lo1_f[i]),
+            float(az1_f[i]),
+            float(la2_f[i]),
+            float(lo2_f[i]),
+            float(az2_f[i]),
+        )
+    return o_lat, o_lon, o_s1, o_s2
+
+
+def _geodesic_segment_intersect_scalar(
+    la1: float,
+    lo1: float,
+    la2: float,
+    lo2: float,
+    la3: float,
+    lo3: float,
+    la4: float,
+    lo4: float,
+) -> tuple[float, float, float, float]:
+    """Scalar finite segment intersection with midpoint seeding and 2-seed ambiguity guard."""
+    if not (
+        -90.0 <= la1 <= 90.0
+        and -90.0 <= la2 <= 90.0
+        and -90.0 <= la3 <= 90.0
+        and -90.0 <= la4 <= 90.0
+        and _isfinite(lo1)
+        and _isfinite(lo2)
+        and _isfinite(lo3)
+        and _isfinite(lo4)
+    ):
+        return _NAN, _NAN, _NAN, _NAN
+
+    az1, _, s12_a = _GEOD_INV(lo1, la1, lo2, la2, False, False, False)
+    az2, _, s12_b = _GEOD_INV(lo3, la3, lo4, la4, False, False, False)
+    if not (
+        _isfinite(s12_a)
+        and _isfinite(s12_b)
+        and s12_a > 0.0
+        and s12_b > 0.0
+        and _isfinite(az1)
+        and _isfinite(az2)
+    ):
+        return _NAN, _NAN, _NAN, _NAN
+
+    half_a = 0.5 * float(s12_a)
+    half_b = 0.5 * float(s12_b)
+    m1_lo, m1_la, m1_az = _GEOD_FWD(lo1, la1, az1, half_a, False, False, False)
+    m2_lo, m2_la, m2_az = _GEOD_FWD(lo3, la3, az2, half_b, False, False, False)
+    m1_la_f, m1_lo_f, m1_az_f = float(m1_la), float(m1_lo), float(m1_az)
+    m2_la_f, m2_lo_f, m2_az_f = float(m2_la), float(m2_lo), float(m2_az)
+
+    v1, t1, n1 = _sphere_frame_scalar(m1_la_f, m1_lo_f, m1_az_f)
+    v2, t2, n2 = _sphere_frame_scalar(m2_la_f, m2_lo_f, m2_az_f)
+    cx = n1[1] * n2[2] - n1[2] * n2[1]
+    cy = n1[2] * n2[0] - n1[0] * n2[2]
+    cz = n1[0] * n2[1] - n1[1] * n2[0]
+    nx = math.sqrt(cx * cx + cy * cy + cz * cz)
+
+    m1_lo_r = m1_lo_f if -180.0 <= m1_lo_f <= 180.0 else math.remainder(m1_lo_f, 360.0)
+    m2_lo_r = m2_lo_f if -180.0 <= m2_lo_f <= 180.0 else math.remainder(m2_lo_f, 360.0)
+    if abs(m1_la_f - m2_la_f) < 1e-7 and (
+        abs(m1_la_f) >= 89.9999999 or abs(math.remainder(m2_lo_r - m1_lo_r, 360.0)) < 1e-7
+    ):
+        _, _, d0 = _GEOD_INV(m1_lo_f, m1_la_f, m2_lo_f, m2_la_f, False, False, False)
+        if d0 <= 1e-12:
+            if nx <= 1e-12:
+                return _NAN, _NAN, _NAN, _NAN
+            return (
+                0.0 if m1_la_f == 0.0 else m1_la_f,
+                wrap_lon180_scalar(m1_lo_f),
+                half_a,
+                half_b,
+            )
+
+    if nx < 1e-14:
+        return _NAN, _NAN, _NAN, _NAN
+
+    inv_nx = 1.0 / nx
+    ux, uy, uz = cx * inv_nx, cy * inv_nx, cz * inv_nx
+    d1t = ux * t1[0] + uy * t1[1] + uz * t1[2]
+    d1v = ux * v1[0] + uy * v1[1] + uz * v1[2]
+    d2t = ux * t2[0] + uy * t2[1] + uz * t2[2]
+    d2v = ux * v2[0] + uy * v2[1] + uz * v2[2]
+    u1_a = _R_MEAN * math.atan2(d1t, d1v)
+    u2_a = _R_MEAN * math.atan2(d2t, d2v)
+    u1_b = _R_MEAN * math.atan2(-d1t, -d1v)
+    u2_b = _R_MEAN * math.atan2(-d2t, -d2v)
+    seeds = (
+        ((u1_a, u2_a), (u1_b, u2_b))
+        if abs(u1_a) + abs(u2_a) <= abs(u1_b) + abs(u2_b)
+        else ((u1_b, u2_b), (u1_a, u2_a))
+    )
+
+    s12_af = float(s12_a)
+    s12_bf = float(s12_b)
+    best: tuple[float, float, float, float, float] | None = None
+    for idx_s, (u1_0, u2_0) in enumerate(seeds):
+        if idx_s == 1 and best is not None:
+            break
+        if idx_s == 1 and (abs(u1_0) > half_a + 300_000.0 or abs(u2_0) > half_b + 300_000.0):
+            continue
+        d_fin, x1la, x1lo, u1_r, u2_r = _intersect_newton_scalar(
+            m1_la_f, m1_lo_f, m1_az_f, m2_la_f, m2_lo_f, m2_az_f, u1_0, u2_0
+        )
+        if _isfinite(d_fin) and d_fin <= 1e-6:
+            s1_r = u1_r + half_a
+            s2_r = u2_r + half_b
+            if (
+                -_SEG_TOL_M <= s1_r <= s12_af + _SEG_TOL_M
+                and -_SEG_TOL_M <= s2_r <= s12_bf + _SEG_TOL_M
+            ):
+                s1_c = 0.0 if s1_r <= 0.0 else (s12_af if s1_r >= s12_af else s1_r)
+                s2_c = 0.0 if s2_r <= 0.0 else (s12_bf if s2_r >= s12_bf else s2_r)
+                cost = abs(u1_r) + abs(u2_r)
+                if best is None or cost < best[0]:
+                    best = (cost, x1la, x1lo, s1_c, s2_c)
+                if (
+                    idx_s == 0
+                    and max(abs(u1_r), abs(u2_r)) <= _SEG_AMBIG_DIST
+                    and max(half_a, half_b) <= 8_500_000.0
+                ):
+                    break
+
+    if best is None:
+        return _NAN, _NAN, _NAN, _NAN
+    _, lat_r, lon_r, s1_c, s2_c = best
+    return (
+        0.0 if lat_r == 0.0 else lat_r,
+        wrap_lon180_scalar(lon_r),
+        0.0 if s1_c == 0.0 else s1_c,
+        0.0 if s2_c == 0.0 else s2_c,
+    )
+
+
+@overload
+def geodesic_segment_intersect(
+    lat1: ScalarInput,
+    lon1: ScalarInput,
+    lat2: ScalarInput,
+    lon2: ScalarInput,
+    lat3: ScalarInput,
+    lon3: ScalarInput,
+    lat4: ScalarInput,
+    lon4: ScalarInput,
+    *,
+    threads: int | None = None,
+) -> tuple[float, float, float, float]: ...
+
+
+@overload
+def geodesic_segment_intersect(
+    lat1: ArrayInput,
+    lon1: ArrayLike,
+    lat2: ArrayLike,
+    lon2: ArrayLike,
+    lat3: ArrayLike,
+    lon3: ArrayLike,
+    lat4: ArrayLike,
+    lon4: ArrayLike,
+    *,
+    threads: int | None = None,
+) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+
+@overload
+def geodesic_segment_intersect(
+    lat1: ArrayLike,
+    lon1: ArrayInput,
+    lat2: ArrayLike,
+    lon2: ArrayLike,
+    lat3: ArrayLike,
+    lon3: ArrayLike,
+    lat4: ArrayLike,
+    lon4: ArrayLike,
+    *,
+    threads: int | None = None,
+) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+
+@overload
+def geodesic_segment_intersect(
+    lat1: ArrayLike,
+    lon1: ArrayLike,
+    lat2: ArrayInput,
+    lon2: ArrayLike,
+    lat3: ArrayLike,
+    lon3: ArrayLike,
+    lat4: ArrayLike,
+    lon4: ArrayLike,
+    *,
+    threads: int | None = None,
+) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+
+@overload
+def geodesic_segment_intersect(
+    lat1: ArrayLike,
+    lon1: ArrayLike,
+    lat2: ArrayLike,
+    lon2: ArrayInput,
+    lat3: ArrayLike,
+    lon3: ArrayLike,
+    lat4: ArrayLike,
+    lon4: ArrayLike,
+    *,
+    threads: int | None = None,
+) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+
+@overload
+def geodesic_segment_intersect(
+    lat1: ArrayLike,
+    lon1: ArrayLike,
+    lat2: ArrayLike,
+    lon2: ArrayLike,
+    lat3: ArrayInput,
+    lon3: ArrayLike,
+    lat4: ArrayLike,
+    lon4: ArrayLike,
+    *,
+    threads: int | None = None,
+) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+
+@overload
+def geodesic_segment_intersect(
+    lat1: ArrayLike,
+    lon1: ArrayLike,
+    lat2: ArrayLike,
+    lon2: ArrayLike,
+    lat3: ArrayLike,
+    lon3: ArrayInput,
+    lat4: ArrayLike,
+    lon4: ArrayLike,
+    *,
+    threads: int | None = None,
+) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+
+@overload
+def geodesic_segment_intersect(
+    lat1: ArrayLike,
+    lon1: ArrayLike,
+    lat2: ArrayLike,
+    lon2: ArrayLike,
+    lat3: ArrayLike,
+    lon3: ArrayLike,
+    lat4: ArrayInput,
+    lon4: ArrayLike,
+    *,
+    threads: int | None = None,
+) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+
+@overload
+def geodesic_segment_intersect(
+    lat1: ArrayLike,
+    lon1: ArrayLike,
+    lat2: ArrayLike,
+    lon2: ArrayLike,
+    lat3: ArrayLike,
+    lon3: ArrayLike,
+    lat4: ArrayLike,
+    lon4: ArrayInput,
+    *,
+    threads: int | None = None,
+) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+
+@overload
+def geodesic_segment_intersect(
+    lat1: ArrayLike,
+    lon1: ArrayLike,
+    lat2: ArrayLike,
+    lon2: ArrayLike,
+    lat3: ArrayLike,
+    lon3: ArrayLike,
+    lat4: ArrayLike,
+    lon4: ArrayLike,
+    *,
+    threads: int | None = None,
+) -> tuple[float, float, float, float] | tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+
+def geodesic_segment_intersect(
+    lat1: Any,
+    lon1: Any,
+    lat2: Any,
+    lon2: Any,
+    lat3: Any,
+    lon3: Any,
+    lat4: Any,
+    lon4: Any,
+    *,
+    threads: int | None = None,
+) -> tuple[float, float, float, float] | tuple[FloatArray, FloatArray, FloatArray, FloatArray]:
+    """Find the intersection of two finite WGS84 geodesic segments `(lat, lon, s1, s2)`.
+
+    Computes the unique crossing of shortest geodesic segment `(lat1, lon1) -> (lat2, lon2)`
+    and `(lat3, lon3) -> (lat4, lon4)` using midpoint-centered 3-D spherical seeding and
+    step-clamped 2-D tangent Newton (with 2-seed near-antipodal ambiguity fallback so
+    trans-oceanic segments crossing near endpoints are handled cleanly).
+
+    Contract:
+    - Returns `(lat, lon, s1, s2)` with `s1 in [0, L1]` and `s2 in [0, L2]` (meters from
+      segment starts, endpoint-touching tolerance `1e-6 m`).
+    - Returns `NaN`s when the finite segments do not intersect, either segment is degenerate
+      (zero length) or domain-invalid, or the two segments are **collinear / overlapping**.
+
+    Parameters
+    ----------
+    lat1, lon1, lat2, lon2 : float or array_like
+        Endpoints of the first finite geodesic segment (degrees).
+    lat3, lon3, lat4, lon4 : float or array_like
+        Endpoints of the second finite geodesic segment (degrees).
+    threads : int or None, optional
+        Optional worker thread count override (`>= 1`) for batch inputs.
+
+    Examples
+    --------
+    >>> import dromic
+    >>> lat, lon, s1, s2 = dromic.geodesic_segment_intersect(0.0, 0.0, 2.0, 2.0, 2.0, 0.0, 0.0, 2.0)
+    >>> (round(lat, 4), round(lon, 4))
+    (1.0005, 1.0)
+    """
+    if (
+        threads is None
+        and type(lat1) is float
+        and type(lon1) is float
+        and type(lat2) is float
+        and type(lon2) is float
+        and type(lat3) is float
+        and type(lon3) is float
+        and type(lat4) is float
+        and type(lon4) is float
+    ):
+        return _geodesic_segment_intersect_scalar(lat1, lon1, lat2, lon2, lat3, lon3, lat4, lon4)
+
+    _check_threads(threads)
+    if (
+        type(lat1) is float
+        and type(lon1) is float
+        and type(lat2) is float
+        and type(lon2) is float
+        and type(lat3) is float
+        and type(lon3) is float
+        and type(lat4) is float
+        and type(lon4) is float
+    ):
+        return _geodesic_segment_intersect_scalar(lat1, lon1, lat2, lon2, lat3, lon3, lat4, lon4)
+
+    a1 = _as_float64_masked_safe(lat1)
+    o1 = _as_float64_masked_safe(lon1)
+    a2 = _as_float64_masked_safe(lat2)
+    o2 = _as_float64_masked_safe(lon2)
+    a3 = _as_float64_masked_safe(lat3)
+    o3 = _as_float64_masked_safe(lon3)
+    a4 = _as_float64_masked_safe(lat4)
+    o4 = _as_float64_masked_safe(lon4)
+
+    if (
+        a1.ndim == 0
+        and o1.ndim == 0
+        and a2.ndim == 0
+        and o2.ndim == 0
+        and a3.ndim == 0
+        and o3.ndim == 0
+        and a4.ndim == 0
+        and o4.ndim == 0
+    ):
+        return _geodesic_segment_intersect_scalar(
+            float(a1.item()),
+            float(o1.item()),
+            float(a2.item()),
+            float(o2.item()),
+            float(a3.item()),
+            float(o3.item()),
+            float(a4.item()),
+            float(o4.item()),
+        )
+
+    if a1.shape == o1.shape == a2.shape == o2.shape == a3.shape == o3.shape == a4.shape == o4.shape:
+        a1_b, o1_b, a2_b, o2_b, a3_b, o3_b, a4_b, o4_b = a1, o1, a2, o2, a3, o3, a4, o4
+    else:
+        a1_b, o1_b, a2_b, o2_b, a3_b, o3_b, a4_b, o4_b = np.broadcast_arrays(
+            a1, o1, a2, o2, a3, o3, a4, o4
+        )
+    shape = a1_b.shape
+    n = a1_b.size
+    o_lat = np.empty(shape, dtype=np.float64)
+    o_lon = np.empty(shape, dtype=np.float64)
+    o_s1 = np.empty(shape, dtype=np.float64)
+    o_s2 = np.empty(shape, dtype=np.float64)
+    if n == 0:
+        return o_lat, o_lon, o_s1, o_s2
+
+    fl_lat = o_lat.reshape(-1)
+    fl_lon = o_lon.reshape(-1)
+    fl_s1 = o_s1.reshape(-1)
+    fl_s2 = o_s2.reshape(-1)
+
+    if n < _INTERSECT_BATCH_THRESHOLD:
+        f1, f2, f3, f4 = a1_b.flat, o1_b.flat, a2_b.flat, o2_b.flat
+        f5, f6, f7, f8 = a3_b.flat, o3_b.flat, a4_b.flat, o4_b.flat
+        for i in range(n):
+            fl_lat[i], fl_lon[i], fl_s1[i], fl_s2[i] = _geodesic_segment_intersect_scalar(
+                float(f1[i]),
+                float(f2[i]),
+                float(f3[i]),
+                float(f4[i]),
+                float(f5[i]),
+                float(f6[i]),
+                float(f7[i]),
+                float(f8[i]),
+            )
+        return o_lat, o_lon, o_s1, o_s2
+
+    a1_f = np.ascontiguousarray(a1_b, dtype=np.float64).reshape(-1)
+    o1_f = np.ascontiguousarray(o1_b, dtype=np.float64).reshape(-1)
+    a2_f = np.ascontiguousarray(a2_b, dtype=np.float64).reshape(-1)
+    o2_f = np.ascontiguousarray(o2_b, dtype=np.float64).reshape(-1)
+    a3_f = np.ascontiguousarray(a3_b, dtype=np.float64).reshape(-1)
+    o3_f = np.ascontiguousarray(o3_b, dtype=np.float64).reshape(-1)
+    a4_f = np.ascontiguousarray(a4_b, dtype=np.float64).reshape(-1)
+    o4_f = np.ascontiguousarray(o4_b, dtype=np.float64).reshape(-1)
+
+    az1, _, s12_a = geodesic_inverse(a1_f, o1_f, a2_f, o2_f, threads=threads)
+    az2, _, s12_b = geodesic_inverse(a3_f, o3_f, a4_f, o4_f, threads=threads)
+    half_a = 0.5 * s12_a
+    half_b = 0.5 * s12_b
+    m1_la, m1_lo, m1_az = geodesic_direct(a1_f, o1_f, az1, half_a, threads=threads)
+    m2_la, m2_lo, m2_az = geodesic_direct(a3_f, o3_f, az2, half_b, threads=threads)
+
+    o_u1 = np.empty(n, dtype=np.float64)
+    o_u2 = np.empty(n, dtype=np.float64)
+    workers = _effective_intersect_workers(threads, n)
+    fb_all: list[int] = []
+    if workers <= 1:
+        fb_all = _intersect_batch_chunk(
+            m1_la,
+            m1_lo,
+            m1_az,
+            m2_la,
+            m2_lo,
+            m2_az,
+            fl_lat,
+            fl_lon,
+            o_u1,
+            o_u2,
+            0,
+            segment_mode=True,
+        )
+    else:
+        _ensure_pyproj()
+        ranges = [((i * n) // workers, ((i + 1) * n) // workers) for i in range(workers)]
+        chunk_fbs = run_in_pool(
+            lambda r: _intersect_batch_chunk(
+                m1_la[r[0] : r[1]],
+                m1_lo[r[0] : r[1]],
+                m1_az[r[0] : r[1]],
+                m2_la[r[0] : r[1]],
+                m2_lo[r[0] : r[1]],
+                m2_az[r[0] : r[1]],
+                fl_lat[r[0] : r[1]],
+                fl_lon[r[0] : r[1]],
+                o_u1[r[0] : r[1]],
+                o_u2[r[0] : r[1]],
+                r[0],
+                segment_mode=True,
+            ),
+            ranges,
+        )
+        for fb in chunk_fbs:
+            fb_all.extend(fb)
+
+    np.add(o_u1, half_a, out=fl_s1)
+    np.add(o_u2, half_b, out=fl_s2)
+    valid_seg = np.isfinite(s12_a) & np.isfinite(s12_b) & (s12_a > 0.0) & (s12_b > 0.0)
+    in_seg = (
+        valid_seg
+        & np.isfinite(fl_lat)
+        & (fl_s1 >= -_SEG_TOL_M)
+        & (fl_s1 <= s12_a + _SEG_TOL_M)
+        & (fl_s2 >= -_SEG_TOL_M)
+        & (fl_s2 <= s12_b + _SEG_TOL_M)
+    )
+    np.clip(fl_s1, 0.0, s12_a, out=fl_s1)
+    np.clip(fl_s2, 0.0, s12_b, out=fl_s2)
+    np.add(fl_s1, 0.0, out=fl_s1)
+    np.add(fl_s2, 0.0, out=fl_s2)
+    if not bool(in_seg.all()):
+        miss = ~in_seg
+        fl_lat[miss] = _NAN
+        fl_lon[miss] = _NAN
+        fl_s1[miss] = _NAN
+        fl_s2[miss] = _NAN
+
+    # Near-antipodal ambiguity fallback (> 17 Mm or max(|u1|, |u2|) > 0.45*pi*R) + chunk fallbacks.
+    ambig_mask: _BoolArray = valid_seg & (
+        (np.maximum(half_a, half_b) > 8_500_000.0)
+        | (np.isfinite(o_u1) & (np.maximum(np.abs(o_u1), np.abs(o_u2)) > _SEG_AMBIG_DIST))
+    )
+    if fb_all:
+        ambig_mask[fb_all] = True
+    if bool(ambig_mask.any()):
+        for i_np in np.flatnonzero(ambig_mask):
+            i = int(i_np)
+            fl_lat[i], fl_lon[i], fl_s1[i], fl_s2[i] = _geodesic_segment_intersect_scalar(
+                float(a1_f[i]),
+                float(o1_f[i]),
+                float(a2_f[i]),
+                float(o2_f[i]),
+                float(a3_f[i]),
+                float(o3_f[i]),
+                float(a4_f[i]),
+                float(o4_f[i]),
+            )
+    return o_lat, o_lon, o_s1, o_s2
 
 
 def _as_coords_2d(pts: ArrayLike, name: str) -> FloatArray:
@@ -2963,6 +4184,48 @@ def _as_coords_2d(pts: ArrayLike, name: str) -> FloatArray:
     if arr.ndim != 2 or arr.shape[1] != 2:
         raise ValueError(f"{name} must have shape (N, 2) of (lat, lon) pairs, got {arr.shape}.")
     return arr
+
+
+def _cdist_row_strip(
+    la1_s: FloatArray,
+    lo1_s: FloatArray,
+    v1: _BoolArray,
+    la2_s: FloatArray,
+    lo2_s: FloatArray,
+    v2: _BoolArray,
+    v2_all: bool,
+    out_arr: FloatArray,
+    r0: int,
+    r1: int,
+) -> None:
+    """Compute rows `[r0, r1)` of `(M, N)` geodesic `cdist` using L2-resident scratch tiles."""
+    n = la2_s.shape[0]
+    tile = min(_DIST_TILE, n)
+    sa = np.empty(tile, dtype=np.float64)
+    sb = np.empty(tile, dtype=np.float64)
+    sc = np.empty(tile, dtype=np.float64)
+    for i in range(r0, r1):
+        if not v1[i]:
+            out_arr[i, :] = _NAN
+            continue
+        row = out_arr[i]
+        v_la = float(la1_s[i])
+        v_lo = float(lo1_s[i])
+        for j0 in range(0, n, tile):
+            j1 = min(j0 + tile, n)
+            cnt = j1 - j0
+            a = sa[:cnt]
+            b = sb[:cnt]
+            c = sc[:cnt]
+            d = row[j0:j1]
+            a.fill(v_lo)
+            b.fill(v_la)
+            np.copyto(c, la2_s[j0:j1])
+            np.copyto(d, lo2_s[j0:j1])
+            _GEOD_INV(a, b, d, c, False, True, False)
+            np.add(d, 0.0, out=d)
+            if not v2_all and not bool(v2[j0:j1].all()):
+                d[~v2[j0:j1]] = _NAN
 
 
 def geodesic_cdist(
@@ -2973,6 +4236,9 @@ def geodesic_cdist(
     threads: int | None = None,
 ) -> FloatArray:
     """Compute the `(M, N)` pairwise WGS84 geodesic distance matrix (m) between `(lat, lon)` sets.
+
+    Uses row-tiled 32K L2 scratch buffers directly into `out` (eliminating `(M, N)`
+    broadcast temporaries) with `0 ULP` parity against `geodesic_distance`.
 
     Parameters
     ----------
@@ -2996,13 +4262,146 @@ def geodesic_cdist(
     m, n = p1.shape[0], p2.shape[0]
     if out is not None:
         out_arr = _check_out_array(out, (m, n), "out")
-        if m == 0 or n == 0:
-            return out_arr
-    elif m == 0 or n == 0:
-        return np.empty((m, n), dtype=np.float64)
-    return geodesic_distance(
-        p1[:, 0:1], p1[:, 1:2], p2[:, 0][None, :], p2[:, 1][None, :], out=out, threads=threads
-    )
+        if np.may_share_memory(p1, out_arr):
+            p1 = np.array(p1, dtype=np.float64, order="C", copy=True)
+        if np.may_share_memory(p2, out_arr):
+            p2 = np.array(p2, dtype=np.float64, order="C", copy=True)
+    else:
+        out_arr = np.empty((m, n), dtype=np.float64)
+    if m == 0 or n == 0:
+        return out_arr
+
+    workers = _effective_workers(threads, m * n)
+    if workers > 1 and m < workers:
+        return geodesic_distance(
+            p1[:, 0:1],
+            p1[:, 1:2],
+            p2[:, 0][None, :],
+            p2[:, 1][None, :],
+            out=out_arr,
+            threads=threads,
+        )
+
+    la1 = np.ascontiguousarray(p1[:, 0], dtype=np.float64)
+    lo1 = np.ascontiguousarray(p1[:, 1], dtype=np.float64)
+    la2 = np.ascontiguousarray(p2[:, 0], dtype=np.float64)
+    lo2 = np.ascontiguousarray(p2[:, 1], dtype=np.float64)
+    v1 = _vertex_valid(la1, lo1)
+    v2 = _vertex_valid(la2, lo2)
+    v1_all = bool(v1.all())
+    v2_all = bool(v2.all())
+    la1_s = la1 if v1_all else np.where(v1, la1, 0.0)
+    lo1_s = lo1 if v1_all else np.where(v1, lo1, 0.0)
+    la2_s = la2 if v2_all else np.where(v2, la2, 0.0)
+    lo2_s = lo2 if v2_all else np.where(v2, lo2, 0.0)
+
+    if workers > 1:
+        _ensure_pyproj()
+        ranges = [((i * m) // workers, ((i + 1) * m) // workers) for i in range(workers)]
+        run_in_pool(
+            lambda r: _cdist_row_strip(
+                la1_s, lo1_s, v1, la2_s, lo2_s, v2, v2_all, out_arr, r[0], r[1]
+            ),
+            ranges,
+        )
+    else:
+        _cdist_row_strip(la1_s, lo1_s, v1, la2_s, lo2_s, v2, v2_all, out_arr, 0, m)
+    return out_arr
+
+
+def _pdist_row_strip(
+    la_s: FloatArray,
+    lo_s: FloatArray,
+    valid: _BoolArray,
+    all_valid: bool,
+    row_start: int,
+    row_end: int,
+    cond: FloatArray | None,
+    mat: FloatArray | None,
+) -> None:
+    """Zero-`triu_indices` streaming upper-triangle rows `[row_start, row_end)`."""
+    m = la_s.shape[0]
+    tile = min(_DIST_TILE, max(1, m - 1 - row_start))
+    sa = np.empty(tile, dtype=np.float64)
+    sb = np.empty(tile, dtype=np.float64)
+    sc = np.empty(tile, dtype=np.float64)
+    sd = np.empty(tile, dtype=np.float64)
+
+    for i in range(row_start, row_end):
+        row_len = m - 1 - i
+        if row_len == 0:
+            continue
+        base_off = i * (2 * m - i - 1) // 2
+        if not valid[i]:
+            if cond is not None:
+                cond[base_off : base_off + row_len] = _NAN
+            if mat is not None:
+                mat[i, i + 1 :] = _NAN
+                mat[i + 1 :, i] = _NAN
+            continue
+        v_i_la = float(la_s[i])
+        v_i_lo = float(lo_s[i])
+        j0 = i + 1
+        off = base_off
+        while j0 < m:
+            cnt = min(tile, m - j0)
+            j1 = j0 + cnt
+            a = sa[:cnt]
+            b = sb[:cnt]
+            c = sc[:cnt]
+            d = sd[:cnt]
+            a.fill(v_i_lo)
+            b.fill(v_i_la)
+            np.copyto(d, lo_s[j0:j1])
+            np.copyto(c, la_s[j0:j1])
+            _GEOD_INV(a, b, d, c, False, True, False)
+            np.add(d, 0.0, out=d)
+            if not all_valid and not bool(valid[j0:j1].all()):
+                d[~valid[j0:j1]] = _NAN
+            if cond is not None:
+                np.copyto(cond[off : off + cnt], d)
+            if mat is not None:
+                mat[i, j0:j1] = d
+                mat[j0:j1, i] = d
+            j0 = j1
+            off += cnt
+
+
+def _run_pdist_streaming(
+    la: FloatArray,
+    lo: FloatArray,
+    valid: _BoolArray,
+    m: int,
+    k_pairs: int,
+    threads: int | None,
+    cond_buf: FloatArray | None,
+    mat_buf: FloatArray | None,
+) -> None:
+    """Stream upper-triangle geodesic `pdist` rows across `run_in_pool` without `triu_indices`."""
+    all_valid = bool(valid.all())
+    la_s = la if all_valid else np.where(valid, la, 0.0)
+    lo_s = lo if all_valid else np.where(valid, lo, 0.0)
+
+    workers = min(_effective_workers(threads, k_pairs), m - 1)
+    if workers > 1:
+        _ensure_pyproj()
+        cuts = [0]
+        target_step = k_pairs / workers
+        acc = 0
+        next_t = target_step
+        for i in range(m - 1):
+            acc += m - 1 - i
+            if acc >= next_t and len(cuts) < workers:
+                cuts.append(i + 1)
+                next_t += target_step
+        cuts.append(m - 1)
+        strips = [(cuts[t], cuts[t + 1]) for t in range(len(cuts) - 1) if cuts[t] < cuts[t + 1]]
+        run_in_pool(
+            lambda r: _pdist_row_strip(la_s, lo_s, valid, all_valid, r[0], r[1], cond_buf, mat_buf),
+            strips,
+        )
+    else:
+        _pdist_row_strip(la_s, lo_s, valid, all_valid, 0, m - 1, cond_buf, mat_buf)
 
 
 def geodesic_pdist(
@@ -3015,7 +4414,8 @@ def geodesic_pdist(
     """Compute pairwise WGS84 geodesic distances (meters) within one `(M, 2)` coordinate set.
 
     Evaluates only the `M * (M - 1) // 2` upper-triangle pairs (~2x speedup over full
-    matrix evaluation) with `0 ULP` parity against `geodesic_distance`.
+    matrix evaluation) with `0 ULP` parity against `geodesic_distance`. For `M >= 256`,
+    streams rows directly without materializing `np.triu_indices` or gather copies.
 
     Parameters
     ----------
@@ -3056,22 +4456,27 @@ def geodesic_pdist(
         cond = out_arr if out_arr is not None else np.empty(k_pairs, dtype=np.float64)
         if k_pairs == 0:
             return cond
-        iu, ju = np.triu_indices(m, k=1)
-        geodesic_distance(la[iu], lo[iu], la[ju], lo[ju], out=cond, threads=threads)
+        if m < _PDIST_STREAM_THRESHOLD:
+            iu, ju = np.triu_indices(m, k=1)
+            geodesic_distance(la[iu], lo[iu], la[ju], lo[ju], out=cond, threads=threads)
+            return cond
+        _run_pdist_streaming(la, lo, _vertex_valid(la, lo), m, k_pairs, threads, cond, None)
         return cond
 
     mat = out_arr if out_arr is not None else np.empty((m, m), dtype=np.float64)
     if m == 0:
         return mat
     valid = _vertex_valid(la, lo)
-    diag = np.where(valid, 0.0, _NAN)
-    np.fill_diagonal(mat, diag)
+    np.fill_diagonal(mat, np.where(valid, 0.0, _NAN))
     if k_pairs == 0:
         return mat
-    iu, ju = np.triu_indices(m, k=1)
-    cond_tmp = geodesic_distance(la[iu], lo[iu], la[ju], lo[ju], threads=threads)
-    mat[iu, ju] = cond_tmp
-    mat[ju, iu] = cond_tmp
+    if m < _PDIST_STREAM_THRESHOLD:
+        iu, ju = np.triu_indices(m, k=1)
+        cond_tmp = geodesic_distance(la[iu], lo[iu], la[ju], lo[ju], threads=threads)
+        mat[iu, ju] = cond_tmp
+        mat[ju, iu] = cond_tmp
+        return mat
+    _run_pdist_streaming(la, lo, valid, m, k_pairs, threads, None, mat)
     return mat
 
 
@@ -3094,6 +4499,7 @@ __all__ = [
     "geodesic_path_length",
     "geodesic_pdist",
     "geodesic_polygon_area_perimeter",
+    "geodesic_segment_intersect",
     "get_geodesic_threads",
     "set_geodesic_threads",
 ]
