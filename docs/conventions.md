@@ -103,10 +103,10 @@ from dromic import (
 
 | API | Inputs | Outputs |
 | :--- | :--- | :--- |
-| `rhumb_cdist` | `(pts1, pts2, *, out=None, threads=None, order="latlon")` (`(M, 2)` & `(N, 2)` `"latlon"` or `"lonlat"`) | `(M, N)` `FloatArray` (meters) |
-| `rhumb_pdist` | `(pts, *, condensed=False, out=None, threads=None, order="latlon")` (`(M, 2)` `"latlon"` or `"lonlat"`) | `(M, M)` matrix or `(M*(M-1)//2,)` condensed `FloatArray` |
-| `geodesic_cdist` | `(pts1, pts2, *, out=None, threads=None, order="latlon")` (`(M, 2)` & `(N, 2)` `"latlon"` or `"lonlat"`) | `(M, N)` `FloatArray` (meters) |
-| `geodesic_pdist` | `(pts, *, condensed=False, out=None, threads=None, order="latlon")` (`(M, 2)` `"latlon"` or `"lonlat"`) | `(M, M)` matrix or `(M*(M-1)//2,)` condensed `FloatArray` |
+| `rhumb_cdist` | `(pts1, pts2, *, order="latlon", out=None, threads=None)` (`(M, 2)` & `(N, 2)` `"latlon"` or `"lonlat"`) | `(M, N)` `FloatArray` (meters) |
+| `rhumb_pdist` | `(pts, *, condensed=False, order="latlon", out=None, threads=None)` (`(M, 2)` `"latlon"` or `"lonlat"`) | `(M, M)` matrix or `(M*(M-1)//2,)` condensed `FloatArray` |
+| `geodesic_cdist` | `(pts1, pts2, *, order="latlon", out=None, threads=None)` (`(M, 2)` & `(N, 2)` `"latlon"` or `"lonlat"`) | `(M, N)` `FloatArray` (meters) |
+| `geodesic_pdist` | `(pts, *, condensed=False, order="latlon", out=None, threads=None)` (`(M, 2)` `"latlon"` or `"lonlat"`) | `(M, M)` matrix or `(M*(M-1)//2,)` condensed `FloatArray` |
 | `from_lonlat` / `to_lonlat` | `(coords)` (`(..., 2)` NumPy / `MaskedArray` / Array API or `__geo_interface__` `Point`/`MultiPoint`/`LineString`/`Polygon`) | Swapped `(..., 2)` `(lat, lon)` or `(lon, lat)` array |
 | `rhumb_leg_lengths` | `(lats, lons)` (1-D equal-length arrays) | `FloatArray` of shape `(max(0, M - 1),)` |
 | `rhumb_path_length` | `(lats, lons)` (1-D equal-length arrays) | `float` total meters (`0.0` if `M <= 1`) |
@@ -129,7 +129,7 @@ from dromic import (
 | `RhumbLine(lat1, lon1, azi)` | `.from_inverse(...)`, `.position(s12)`, `.position_scalar(s12)`, `.sample_uniform(n_points, del_s, *, include_start=False)` | `(RhumbLine, s12)` / `(lat2, lon2)` / `(lats, lons)` |
 | `GeodesicLine(lat1, lon1, azi1)` | `.from_inverse(...)`, `.position(s12)`, `.position_scalar(s12)`, `.sample_uniform(n_points, del_s, *, include_start=False)` | `(GeodesicLine, s12)` / `(lat2, lon2, azi2)` / `(lats, lons)` |
 | `RhumbPoint(lat, lon)` | `.inverse_to(other)`, `.distance_to(other)`, `.azimuth_to(other)` | `(azi, s12)` / `s12` / `azi` (native `float`) |
-| `RhumbPointTable(lats, lons)` | `.distance_edges(u, v, *, out=None, threads=None)`, `.inverse_edges(u, v, *, out=None, threads=None)`, `.azimuth_edges(u, v, *, out=None, threads=None)`, `.distance_from(u, v_idx, *, out=None, threads=None)`, `.inverse_from(u, v_idx, *, out=None, threads=None)`, `.azimuth_from(u, v_idx, *, out=None, threads=None)`, `.pdist(*, condensed=False, out=None, threads=None)`, `.cdist(other, *, out=None, threads=None)`, `.within_radius(lat, lon, radius_m, *, metric="rhumb")`, `.nearest_k(lat, lon, k, *, metric="rhumb")`, `.lats`, `.lons`, `.state` (`(V, 11)` read-only) | `FloatArray`, `(azi, s12)`, or `(indices, distances)` |
+| `RhumbPointTable(lats, lons)` | `.distance_edges(u_idx, v_idx, *, out=None, threads=None)`, `.inverse_edges(u_idx, v_idx, *, out=None, threads=None)`, `.azimuth_edges(u_idx, v_idx, *, out=None, threads=None)`, `.distance_from(u, v_idx, *, out=None, threads=None)`, `.inverse_from(u, v_idx, *, out=None, threads=None)`, `.azimuth_from(u, v_idx, *, out=None, threads=None)`, `.pdist(*, condensed=False, out=None, threads=None)`, `.cdist(other, *, out=None, threads=None)`, `.within_radius(lat, lon, radius_m, *, metric="rhumb")`, `.nearest_k(lat, lon, k, *, metric="rhumb")`, `.lats`, `.lons`, `.state` (`(V, 11)` read-only) | `FloatArray`, `(azi, s12)`, or `(indices, distances)` |
 | `get_backend()` / `set_backend(backend, *, parallel=None, parallel_threshold=None)` | `backend`: `"numpy"` \| `"numba"` \| `"rust"` \| `"auto"` (resolves `"rust"` -> `"numba"` -> `"numpy"` for rhumb and `"rust"` -> `"pyproj"` for geodesic) | Active backend name / `None` |
 | `backend(backend, *, parallel=None, parallel_threshold=None)` | `with dromic.backend(...):` (switches rhumb & geodesic atomically) | Unified thread- and asyncio-task-scoped context manager |
 | `get_rhumb_backend()` / `set_rhumb_backend(backend, *, parallel=None, parallel_threshold=None)` | `backend: RhumbBackend` (`"numpy"` \| `"numba"` \| `"rust"`) | Active rhumb backend name / `None` |
@@ -151,10 +151,10 @@ Import `dromic.numba` (requires `dromic[numba]`) to call `dromic` kernels direct
 | `rhumb_distance_scalar` | `(lat1: float, lon1: float, lat2: float, lon2: float)` | `float` (`s12`) |
 | `rhumb_azimuth_scalar` | `(lat1: float, lon1: float, lat2: float, lon2: float)` | `float` (`azi`) |
 | `pack_ellipsoid` | `(ellipsoid: Ellipsoid)` | Read-only `(29,)` `float64` ellipsoid parameter buffer |
-| `rhumb_inverse_ellipsoid_scalar` | `(lat1: float, lon1: float, lat2: float, lon2: float, params: FloatArray)` | `tuple[float, float]` (`azi, s12`) |
-| `rhumb_direct_ellipsoid_scalar` | `(lat1: float, lon1: float, azi: float, s12: float, params: FloatArray)` | `tuple[float, float]` (`lat2, lon2`) |
-| `rhumb_distance_ellipsoid_scalar` | `(lat1: float, lon1: float, lat2: float, lon2: float, params: FloatArray)` | `float` (`s12`) |
-| `rhumb_azimuth_ellipsoid_scalar` | `(lat1: float, lon1: float, lat2: float, lon2: float, params: FloatArray)` | `float` (`azi`) |
+| `rhumb_inverse_ellipsoid_scalar` | `(lat1: float, lon1: float, lat2: float, lon2: float, ell_buf: FloatArray)` | `tuple[float, float]` (`azi, s12`) |
+| `rhumb_direct_ellipsoid_scalar` | `(lat1: float, lon1: float, azi: float, s12: float, ell_buf: FloatArray)` | `tuple[float, float]` (`lat2, lon2`) |
+| `rhumb_distance_ellipsoid_scalar` | `(lat1: float, lon1: float, lat2: float, lon2: float, ell_buf: FloatArray)` | `float` (`s12`) |
+| `rhumb_azimuth_ellipsoid_scalar` | `(lat1: float, lon1: float, lat2: float, lon2: float, ell_buf: FloatArray)` | `float` (`azi`) |
 | `pack_rhumb_line` | `(lat1: float, lon1: float, azi: float)` | Read-only `(17,)` `float64` state |
 | `pack_rhumb_point` | `(lat: float, lon: float)` | Read-only `(11,)` `float64` state |
 | `rhumb_line_position_packed` | `(s12: float, state: FloatArray)` | `tuple[float, float]` (`lat2, lon2`) |
@@ -176,10 +176,10 @@ Import `dromic.rust` (requires optional `pip install "dromic[rust]"`) for zero-J
 | `rhumb_distance_scalar` | `(lat1: float, lon1: float, lat2: float, lon2: float)` | `float` (`s12`) |
 | `rhumb_azimuth_scalar` | `(lat1: float, lon1: float, lat2: float, lon2: float)` | `float` (`azi`) |
 | `pack_ellipsoid` | `(ellipsoid: Ellipsoid)` | Read-only `(29,)` `float64` ellipsoid parameter buffer |
-| `rhumb_inverse_ellipsoid_scalar` | `(lat1: float, lon1: float, lat2: float, lon2: float, params: FloatArray)` | `tuple[float, float]` (`azi, s12`) |
-| `rhumb_direct_ellipsoid_scalar` | `(lat1: float, lon1: float, azi: float, s12: float, params: FloatArray)` | `tuple[float, float]` (`lat2, lon2`) |
-| `rhumb_distance_ellipsoid_scalar` | `(lat1: float, lon1: float, lat2: float, lon2: float, params: FloatArray)` | `float` (`s12`) |
-| `rhumb_azimuth_ellipsoid_scalar` | `(lat1: float, lon1: float, lat2: float, lon2: float, params: FloatArray)` | `float` (`azi`) |
+| `rhumb_inverse_ellipsoid_scalar` | `(lat1: float, lon1: float, lat2: float, lon2: float, ell_buf: FloatArray)` | `tuple[float, float]` (`azi, s12`) |
+| `rhumb_direct_ellipsoid_scalar` | `(lat1: float, lon1: float, azi: float, s12: float, ell_buf: FloatArray)` | `tuple[float, float]` (`lat2, lon2`) |
+| `rhumb_distance_ellipsoid_scalar` | `(lat1: float, lon1: float, lat2: float, lon2: float, ell_buf: FloatArray)` | `float` (`s12`) |
+| `rhumb_azimuth_ellipsoid_scalar` | `(lat1: float, lon1: float, lat2: float, lon2: float, ell_buf: FloatArray)` | `float` (`azi`) |
 | `pack_rhumb_line` | `(lat1: float, lon1: float, azi: float)` | Read-only `(17,)` `float64` state |
 | `pack_rhumb_point` | `(lat: float, lon: float)` | Read-only `(11,)` `float64` state |
 | `rhumb_line_position_packed` | `(s12: float, state: FloatArray)` | `tuple[float, float]` (`lat2, lon2`) |
@@ -190,10 +190,10 @@ Import `dromic.rust` (requires optional `pip install "dromic[rust]"`) for zero-J
 | `geodesic_direct_scalar` | `(lat1: float, lon1: float, azi1: float, s12: float)` | `tuple[float, float, float]` (`lat2, lon2, azi2`) |
 | `geodesic_distance_scalar` | `(lat1: float, lon1: float, lat2: float, lon2: float)` | `float` (`s12`) |
 | `geodesic_azimuth_scalar` | `(lat1: float, lon1: float, lat2: float, lon2: float)` | `float` (`azi1`) |
-| `geodesic_inverse_ellipsoid_scalar` | `(lat1: float, lon1: float, lat2: float, lon2: float, params: FloatArray)` | `tuple[float, float, float]` (`azi1, azi2, s12`) |
-| `geodesic_direct_ellipsoid_scalar` | `(lat1: float, lon1: float, azi1: float, s12: float, params: FloatArray)` | `tuple[float, float, float]` (`lat2, lon2, azi2`) |
-| `geodesic_distance_ellipsoid_scalar` | `(lat1: float, lon1: float, lat2: float, lon2: float, params: FloatArray)` | `float` (`s12`) |
-| `geodesic_azimuth_ellipsoid_scalar` | `(lat1: float, lon1: float, lat2: float, lon2: float, params: FloatArray)` | `float` (`azi1`) |
+| `geodesic_inverse_ellipsoid_scalar` | `(lat1: float, lon1: float, lat2: float, lon2: float, ell_buf: FloatArray)` | `tuple[float, float, float]` (`azi1, azi2, s12`) |
+| `geodesic_direct_ellipsoid_scalar` | `(lat1: float, lon1: float, azi1: float, s12: float, ell_buf: FloatArray)` | `tuple[float, float, float]` (`lat2, lon2, azi2`) |
+| `geodesic_distance_ellipsoid_scalar` | `(lat1: float, lon1: float, lat2: float, lon2: float, ell_buf: FloatArray)` | `float` (`s12`) |
+| `geodesic_azimuth_ellipsoid_scalar` | `(lat1: float, lon1: float, lat2: float, lon2: float, ell_buf: FloatArray)` | `float` (`azi1`) |
 | `pack_geodesic_line` | `(lat1: float, lon1: float, azi1: float)` | Read-only `(36,)` `float64` geodesic line state |
 | `geodesic_line_position_packed` | `(s12: float, state: FloatArray)` | `tuple[float, float, float]` (`lat2, lon2, azi2`) |
 | `geodesic_intersect_scalar` | `(lat1, lon1, azi1, lat2, lon2, azi2)` | `tuple[float, float, float, float]` (`lat, lon, s1, s2`) |
@@ -205,7 +205,7 @@ Import `dromic.rust` (requires optional `pip install "dromic[rust]"`) for zero-J
 
 ## Coordinate, Unit, and Angle Rules
 
-1. **Latitude First:** Every signature places latitude before longitude (`lat, lon`), including `(M, 2)` arrays in `*_cdist` / `*_pdist`. Internally, geodesic functions and `GeodesicLine` swap arguments to match `pyproj.Geod`'s `(lon, lat)` order.
+1. **Latitude First:** Every signature places latitude before longitude (`lat, lon`), including `(M, 2)` arrays in `*_cdist` / `*_pdist`. In default `pyproj` mode, geodesic functions and `GeodesicLine` swap arguments internally to match `pyproj.Geod`'s `(lon, lat)` order; in native `"rust"` mode, coordinates stay latitude-first end to end.
 2. **Reference Ellipsoid:** Top-level functions operate on WGS84 (`a = 6378137.0 m`, `1/f = 298.257223563`) with zero dispatch overhead. Custom bodies use `Ellipsoid(a, f)` / `Ellipsoid.from_inv_f(a, inv_f)` or presets (`WGS84`, `GRS80`, `NAD83`, `CLARKE1866`, `FAI_SPHERE`, `MARS`, `MOON`), supporting oblate, spherical (`f == 0`), and prolate ellipsoids with `|f| <= 0.01` (`ValueError` otherwise).
 3. **Units:** Degrees in, degrees out; distances `s12`, `xtd`, `atd`, `del_s`, and perimeters in meters (`float64`); polygon areas in square meters (`m²`). Small numerical errors in documentation are stated in **nanometers** (`10⁻⁹ m`, not nautical miles; nautical miles are abbreviated `nmi`).
 4. **Azimuth Range (`[0, 360)`):** Clockwise from true North (`0°` = North, `90°` = East, `180°` = South, `270°` = West). IEEE 754 negative-tiny wrap edge cases (e.g., `-1e-17 % 360.0 == 360.0`) and `-0.0` are canonicalized to `+0.0`.
@@ -258,5 +258,5 @@ Import `dromic.rust` (requires optional `pip install "dromic[rust]"`) for zero-J
   * **Rust precision & determinism contract:** Bounded-domain Remez/Estrin FMA SIMD transcendentals (`sincos_deg_r45`, `tan_half_chi`, `ln_pos`/`asinh_fast`, `atan_deg_unit`) are verified to `<= 0.7 ULP`, achieving `<= 25 nanometers` max WGS84 rhumb distance error, `<= 30 nanometers` max rhumb direct position error, `<= 15 nanometers` max WGS84 Karney geodesic distance/position error vs `pyproj.Geod`, and `<= 1e-9 deg` max azimuth error across 1,200,000 stratified global pairs, with masked exact scalar IEEE 754 fallback (including Karney's `Astroid` antipodal solver). Results are bit-exact (`0 ULP`) between `1T` and multi-core Rayon and across ISAs (`scalar == avx2 == avx512 == neon`), and symmetric `pdist` matrices guarantee `mat[i, j] == mat[j, i]`.
   * **Rust threading & fork safety:** Passing `parallel=False` (via `set_backend`/`set_rhumb_backend`/`set_geodesic_backend`/`backend`/`rhumb_backend`/`geodesic_backend`) or per-call `threads=1` executes inline on the calling thread without ever initializing Rayon (100% `os.fork()`-safe). With `parallel=True` (default, `parallel_threshold=512`), `threads=None` dispatches large batches to Rayon's global work-stealing pool and `threads=k` (`k > 1`) uses a lazily cached `k`-thread Rayon pool while releasing the GIL via `py.detach()`.
 * **Optional `dromic[numba]` backend:** `set_rhumb_backend("numba", ...)` or thread/task-scoped `with rhumb_backend("numba", ...):` (`contextvars`) lazily imports `_rhumb_numba.py` (`@numba.njit(fastmath=False, cache=True)`, including `TILE=128` AVX2 micro-tiled batch kernels and packed 29-`float64` custom `Ellipsoid` kernels), activating `numba.prange` at `threshold = 512` whenever `numba.get_num_threads() > 1`.
-* **Lazy `pyproj`, GIL-free geodesic threads & persistent shared pool (`dromic._pool`):** `pyproj` is imported lazily on the first geodesic call (`~50 ms` rhumb-only import). `geodesic_{inverse,direct,distance,azimuth}`, `geodesic_{cdist,pdist}`, `geodesic_{intersect,segment_intersect}`, and `rhumb_cross_track` support GIL-free threading via `set_geodesic_threads(workers, *, threshold=16_384)` (default `(1, 16_384)`) or per-call `threads=N`. Both rhumb and geodesic multi-threading share a process-wide lazy bounded `ThreadPoolExecutor` (`max_workers = min(32, max(8, cpu_count))`) that runs slice `0` inline on the caller thread, keeps thread-local NumPy scratch pools warm across calls, avoids nested-pool deadlocks via a TLS worker tag, resets safely across `os.fork()`, shuts down cleanly on interpreter exit (`atexit` + `sys.is_finalizing()`), and cancels + awaits in-flight futures before propagating any exception so no worker mutates a caller's `out=` buffer after return.
+* **Lazy `pyproj`, GIL-free geodesic threads & persistent shared pool (`dromic._pool`):** `pyproj` is imported lazily on the first geodesic call (`~50 ms` rhumb-only import). `geodesic_{inverse,direct,distance,azimuth}`, `geodesic_{cdist,pdist}`, `geodesic_{intersect,segment_intersect,cross_track}`, and `rhumb_cross_track` support GIL-free threading via `set_geodesic_threads(workers, *, threshold=16_384)` (default `(1, 16_384)`) or per-call `threads=N`. Both rhumb and geodesic multi-threading share a process-wide lazy bounded `ThreadPoolExecutor` (`max_workers = min(32, max(8, cpu_count))`) that runs slice `0` inline on the caller thread, keeps thread-local NumPy scratch pools warm across calls, avoids nested-pool deadlocks via a TLS worker tag, resets safely across `os.fork()`, shuts down cleanly on interpreter exit (`atexit` + `sys.is_finalizing()`), and cancels + awaits in-flight futures before propagating any exception so no worker mutates a caller's `out=` buffer after return.
 * **Python 3.13t / 3.14t (`Py_GIL_DISABLED`) readiness:** Core `dromic` ships a pure-Python `py3-none-any` wheel (never re-enables the GIL) with immutable atomic `_BackendBundle`, `_LinesBundle`, and `_EllipsoidBundle` snapshots under `_BACKEND_LOCK`, per-OS-thread `threading.local()` NumPy scratch pools, immutable `_GEOD_THREADS_CONFIG` / `_RHUMB_THREADS_CONFIG` tuples, and read-only `_nb_state` / `_ecef` publication; optional `dromic-rs` declares `#[pymodule(gil_used = false)]` and ships dedicated `cp314t` free-threaded wheels (alongside `cp311-abi3` for standard CPython `3.11+`).

@@ -589,9 +589,16 @@ def test_cdist_pdist_even_and_odd_m_numpy_numba_and_geodesic() -> None:
             g_cond = dromic.geodesic_pdist(pts, condensed=True, out=g_cond_out, threads=4)
             assert g_cond is g_cond_out
             np.testing.assert_array_equal(g_cd, exp_g_cd)
-            np.testing.assert_array_equal(g_pd, exp_g_pd)
             np.testing.assert_array_equal(g_pd, g_pd.T)
-            np.testing.assert_array_equal(g_cond, exp_g_pd[iu])
+            np.testing.assert_array_equal(g_cond, g_pd[iu])
+            if dromic.get_geodesic_backend() == "pyproj":
+                np.testing.assert_array_equal(g_pd, exp_g_pd)
+                np.testing.assert_array_equal(g_cond, exp_g_pd[iu])
+            else:
+                np.testing.assert_allclose(g_pd, exp_g_pd, rtol=0.0, atol=1.5e-8, equal_nan=True)
+                np.testing.assert_allclose(
+                    g_cond, exp_g_pd[iu], rtol=0.0, atol=1.5e-8, equal_nan=True
+                )
 
 
 def test_rhumb_distance_and_azimuth_hoisting_all_shapes_zero_ulp() -> None:
@@ -802,9 +809,12 @@ def test_ellipsoid_presets_accuracy_immutability_and_lazy_pyproj() -> None:
         ra1, ra2, rs = geod_ref.inv(
             float(lo1[0]), float(la1[0]), float(lo2[0]), float(la2[0]), return_back_azimuth=False
         )
-        assert abs(gs - rs) <= 1e-12
-        assert abs(math.remainder(ga1 - (ra1 % 360.0), 360.0)) <= 1e-12
-        assert abs(math.remainder(ga2 - (ra2 % 360.0), 360.0)) <= 1e-12
+        geod_is_pyproj = dromic.get_geodesic_backend() == "pyproj"
+        tol_m = 1e-12 if geod_is_pyproj else 1.5e-8
+        tol_deg = 1e-12 if geod_is_pyproj else 1e-10
+        assert abs(gs - rs) <= tol_m
+        assert abs(math.remainder(ga1 - (ra1 % 360.0), 360.0)) <= tol_deg
+        assert abs(math.remainder(ga2 - (ra2 % 360.0), 360.0)) <= tol_deg
 
     # Exact sphere via from_inv_f(inf) & from_inv_f(0.0)
     sph = dromic.Ellipsoid.from_inv_f(6_371_000.0, math.inf, name="MeanSphere")

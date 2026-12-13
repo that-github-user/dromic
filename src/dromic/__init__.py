@@ -884,7 +884,7 @@ def _apply_global_geod_bundle_locked(gb: _GeodesicBundle) -> None:
     """Publish a new process-wide geodesic bundle atomically (caller holds `_BACKEND_LOCK`)."""
     global _GEOD_CURRENT_BUNDLE
     if gb.name == "rust" and _RUST_GEOD_MOD_CACHE is not None:
-        setter = getattr(_RUST_GEOD_MOD_CACHE, "_set_default_parallel", None)
+        setter = getattr(_RUST_GEOD_MOD_CACHE, "_set_default_geod_parallel", None)
         if setter is not None:
             setter(gb.parallel, gb.parallel_threshold)
     _GEOD_CURRENT_BUNDLE = gb
@@ -1280,9 +1280,10 @@ def _is_tiny_fan(s1: NDArray[Any], s2: NDArray[Any], v1: NDArray[Any], v2: NDArr
 def rhumb_inverse_scalar(lat1: float, lon1: float, lat2: float, lon2: float) -> tuple[float, float]:
     """Solve a single WGS84 inverse rhumb leg with zero array/broadcast overhead.
 
-    Dispatches to the pure-Python `math` kernel in `'numpy'` mode or the direct
-    `@numba.njit(fastmath=False)` scalar kernel in `'numba'` mode, returning native
-    Python `float`s `(azi, s12)`.
+    Dispatches to the pure-Python `math` kernel in `'numpy'` mode, the direct
+    `@numba.njit(fastmath=False)` scalar kernel in `'numba'` mode, or the
+    `METH_FASTCALL` Rust kernel in `'rust'` mode, returning native Python
+    `float`s `(azi, s12)`.
     """
     if type(lat1) is float and type(lon1) is float and type(lat2) is float and type(lon2) is float:
         return _RHUMB_INV_SCALAR_IMPL(lat1, lon1, lat2, lon2)
@@ -1292,9 +1293,10 @@ def rhumb_inverse_scalar(lat1: float, lon1: float, lat2: float, lon2: float) -> 
 def rhumb_direct_scalar(lat1: float, lon1: float, azi: float, s12: float) -> tuple[float, float]:
     """Solve a single WGS84 direct rhumb leg with zero array/broadcast overhead.
 
-    Dispatches to the pure-Python `math` kernel in `'numpy'` mode or the direct
-    `@numba.njit(fastmath=False)` scalar kernel in `'numba'` mode, returning native
-    Python `float`s `(lat2, lon2)`.
+    Dispatches to the pure-Python `math` kernel in `'numpy'` mode, the direct
+    `@numba.njit(fastmath=False)` scalar kernel in `'numba'` mode, or the
+    `METH_FASTCALL` Rust kernel in `'rust'` mode, returning native Python
+    `float`s `(lat2, lon2)`.
     """
     if type(lat1) is float and type(lon1) is float and type(azi) is float and type(s12) is float:
         return _RHUMB_DIR_SCALAR_IMPL(lat1, lon1, azi, s12)

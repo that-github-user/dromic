@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import warnings
+from collections.abc import Iterator
 from typing import Any
 
 import numpy as np
@@ -16,11 +17,14 @@ from dromic import (
     geodesic_direct_scalar,
     geodesic_inverse,
     geodesic_inverse_scalar,
+    get_geodesic_backend,
     get_numba_parallel,
+    get_rhumb_backend,
     rhumb_direct,
     rhumb_direct_scalar,
     rhumb_inverse,
     rhumb_inverse_scalar,
+    set_geodesic_backend,
     set_numba_parallel,
     set_rhumb_backend,
 )
@@ -61,6 +65,19 @@ try:
     _HAS_NUMBA = True
 except ImportError:
     _HAS_NUMBA = False
+
+
+@pytest.fixture(autouse=True)
+def _preserve_process_backend() -> Iterator[None]:
+    """Restore process-wide rhumb/geodesic backend state after each test."""
+    orig_rhumb = get_rhumb_backend()
+    orig_geod = get_geodesic_backend()
+    orig_par, orig_thr = get_numba_parallel()
+    try:
+        yield
+    finally:
+        set_rhumb_backend(orig_rhumb, parallel=orig_par, parallel_threshold=orig_thr)
+        set_geodesic_backend(orig_geod)
 
 
 def _assert_inv_phys_close(got_az: object, got_s: object, ref_az: object, ref_s: object) -> None:

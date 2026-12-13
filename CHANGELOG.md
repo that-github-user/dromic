@@ -20,11 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added MkDocs Material site with MathJax v3 / Arithmatex equation rendering and strict GitHub Pages CI deployment (`https://that-github-user.github.io/dromic/`).
 
 ### Performance
-- **Same-formula Karney (2013) geodesics & fused geometry on 32-core AMD64 (`avx2+fma`) vs `pyproj.Geod` C:**
-  - `geodesic_inverse` (`10M`): **`78.4–80.3 ns/pair` (`6.3x` 1T)** / **`6.4–6.6 ns/pair` (`152–156 Mpairs/s`, `76.8x` vs 1T C, `11.4x` vs 8T C)**.
-  - `geodesic_direct` (`10M`): **`32.3–33.4 ns/pair` (`5.6x` 1T)** / **`3.2–3.3 ns/pair` (`306–314 Mpairs/s`, `57.7x` vs 1T C, `9.3x` vs 8T C)**.
-  - `geodesic_distance` (`1M`): **`6.6 ns/pair` (`151 Mpairs/s`, `77.3x` vs 1T C, `7.1x` faster than 1T NumPy spherical Haversine with `<= 15 nanometers` exact WGS84 accuracy)**.
-  - `geodesic_pdist(1k, cond)` **`2.76–2.97 ns/cell` (`337–362 M/s`)**, `geodesic_cdist(1k x 1k)` **`5.27–5.37 ns/cell` (`186–190 M/s`)**, `geodesic_cross_track(10k)` **`56x`**, `geodesic_intersect(10k)` **`15x–18x`**, `geodesic_segment_intersect(10k)` **`21x–23x`**, `geodesic_nearest_on_path` **`40x–57x`**, `rhumb_nearest_on_path` **`46x–56x`**, and `RhumbPointTable(100k)` geodesic spatial queries **`22–57 µs`**.
+- **Same-formula Karney (2013) geodesics & fused geometry vs `pyproj.Geod` C (AMD64 32c `avx2+fma`, Linux `x86_64` 4c `avx512`, Linux `aarch64` 4c `neon`):**
+  - `geodesic_inverse` (`10M`): **`80.3 ns` (`6.31x` 1T)** / **`6.6 ns` (`152 Mpairs/s`, `76.8x` 32c)** on AMD64; **`87.5` / `32.9 ns` (`30.4 M/s`, `28.7x`)** on 4c Linux AVX-512; **`288.6` / `73.0 ns` (`13.7 M/s`, `12.4x`)** on 4c Linux NEON.
+  - `geodesic_direct` (`10M`): **`33.4 ns` (`5.65x` 1T)** / **`3.27 ns` (`306 Mpairs/s`, `57.7x` 32c)** on AMD64; **`30.2` / `10.7 ns` (`93.8 M/s`, `33.0x`)** on 4c Linux AVX-512; **`109.7` / `27.8 ns` (`36.0 M/s`, `12.7x`)** on 4c Linux NEON.
+  - `geodesic_distance` (`1M`): **`6.6 ns` (`151 Mpairs/s`, `77.3x` vs 1T C, `7.1x` faster than 1T NumPy spherical Haversine)** on AMD64; **`29.5 ns` (`33.9 M/s`, `31.8x` vs C, `1.75x` faster than Haversine)** on 4c Linux AVX-512; **`68.1 ns` (`14.7 M/s`, `13.3x` vs C)** on 4c Linux NEON.
+  - `geodesic_pdist(1k, cond)` **`2.97 ns/cell` (`337 M/s`, `13.9x` vs 8T C)** (`14.79 ns/c` AVX-512, `32.43 ns/c` NEON), `geodesic_cdist(1k x 1k)` **`5.37 ns/cell` (`186 M/s`, `14.5x`)**, `geodesic_cross_track(10k)` **`56.8x`**, `geodesic_intersect(10k)` **`18.0x`**, `geodesic_segment_intersect(10k)` **`23.6x`**, `geodesic_nearest_on_path` **`39.8x`**, `rhumb_nearest_on_path` **`45.6x`**, and `RhumbPointTable(100k)` geodesic spatial queries **`24` / `51 µs`** (`89` / `194 µs` AVX-512, `101` / `206 µs` NEON).
 
 ## [0.5.0] - 2026-12-12
 

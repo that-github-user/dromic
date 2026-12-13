@@ -1815,14 +1815,32 @@ mod tests {
                 "case {i} s mismatch: got {s}, exp {e_s}, diff {}",
                 (s - e_s).abs()
             );
-            assert!(
-                (az1 - e_az1).abs() < 1e-11,
-                "case {i} az1 mismatch: got {az1}, exp {e_az1}"
-            );
-            assert!(
-                (az2 - e_az2).abs() < 1e-11,
-                "case {i} az2 mismatch: got {az2}, exp {e_az2}"
-            );
+            if e_s > 0.0 && e_s < 1.0 {
+                // Sub-meter legs (e.g. 0.14 mm) amplify 1-ULP OS libm sin/cos diffs in
+                // Karney's `sbet2 * cbet1 - cbet2 * sbet1` by `O(R / s)`: bound transverse
+                // arc error (`< 1 nanometer`) and OS-independent direct round-trip error.
+                let arc1 = e_s * (az1 - e_az1).abs().to_radians();
+                let arc2 = e_s * (az2 - e_az2).abs().to_radians();
+                assert!(
+                    arc1 < 1e-9 && arc2 < 1e-9,
+                    "case {i} sub-meter transverse arc err: arc1={arc1:.3e} m, arc2={arc2:.3e} m"
+                );
+                let (r_la2, r_lo2, _) = geodesic_direct_scalar(la1, lo1, az1, s);
+                let d_rt = geodesic_distance_scalar(r_la2, r_lo2, la2, lo2);
+                assert!(
+                    d_rt < 1e-9,
+                    "case {i} sub-meter round-trip drift {d_rt:.3e} m"
+                );
+            } else {
+                assert!(
+                    (az1 - e_az1).abs() < 1e-11,
+                    "case {i} az1 mismatch: got {az1}, exp {e_az1}"
+                );
+                assert!(
+                    (az2 - e_az2).abs() < 1e-11,
+                    "case {i} az2 mismatch: got {az2}, exp {e_az2}"
+                );
+            }
             assert_eq!(geodesic_distance_scalar(la1, lo1, la2, lo2), s);
             assert_eq!(geodesic_azimuth_scalar(la1, lo1, la2, lo2), az1);
         }

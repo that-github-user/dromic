@@ -59,7 +59,7 @@ use pyo3::prelude::*;
 
 use crate::array::{
     F64ArrayTriple, FloatInput, Matched4, alloc_f64_1d, alloc_f64_dyn, broadcast_shape4,
-    default_exec_opts, extract_coords_2d, extract_fixed_f64, format_shape, inspect_4_fast,
+    default_geod_exec_opts, extract_coords_2d, extract_fixed_f64, format_shape, inspect_4_fast,
     make_exec_opts, maybe_detach, out_1d_as_slice_mut, out_as_slice_mut, set_array_readonly,
     slice_byte_range, try_out1_1d_disjoint, try_out3_1d_disjoint, typed_byte_bounds,
     validate_out1_geod, validate_out3, with_fixed_f64,
@@ -444,7 +444,7 @@ pub fn _geodesic_inverse_fast<'py>(
     lat2: &Bound<'py, PyAny>,
     lon2: &Bound<'py, PyAny>,
 ) -> PyResult<F64ArrayTriple<'py>> {
-    let opts = default_exec_opts();
+    let opts = default_geod_exec_opts();
     match inspect_4_fast(py, lat1, lon1, lat2, lon2) {
         Matched4::F64(sa, sb, sc, sd) => {
             let n = sa.len();
@@ -794,7 +794,7 @@ pub fn _geodesic_direct_fast<'py>(
     azi1: &Bound<'py, PyAny>,
     s12: &Bound<'py, PyAny>,
 ) -> PyResult<F64ArrayTriple<'py>> {
-    let opts = default_exec_opts();
+    let opts = default_geod_exec_opts();
     match inspect_4_fast(py, lat1, lon1, azi1, s12) {
         Matched4::F64(sa, sb, sc, sd) => {
             let n = sa.len();
@@ -1234,7 +1234,7 @@ fn run_wgs84_single_fast<'py>(
     lon2: &Bound<'py, PyAny>,
     is_azimuth: bool,
 ) -> PyResult<Bound<'py, PyArrayDyn<f64>>> {
-    let opts = default_exec_opts();
+    let opts = default_geod_exec_opts();
     match inspect_4_fast(py, lat1, lon1, lat2, lon2) {
         Matched4::F64(sa, sb, sc, sd) => {
             let n = sa.len();
@@ -2328,7 +2328,7 @@ pub fn geodesic_intermediate<'py>(
     include_start: bool,
     include_end: bool,
 ) -> PyResult<F64Array1Pair<'py>> {
-    let opts = default_exec_opts();
+    let opts = default_geod_exec_opts();
     let (lats, lons) = core_geodesic_intermediate(
         lat1,
         lon1,

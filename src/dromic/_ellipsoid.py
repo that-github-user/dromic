@@ -6,7 +6,8 @@ ellipsoids with `|f| <= 1/100` (WGS84, GRS80, NAD83, Clarke 1866, Mars, Moon, sp
 an exact Clenshaw-free spherical fast path when `f == 0`.
 
 Constructing an `Ellipsoid` never imports `pyproj`; `pyproj.Geod(a=..., f=...)` is created
-lazily only when a geodesic method is first invoked.
+lazily only when a geodesic method is invoked under the default `'pyproj'` geodesic
+backend (zero `pyproj` import when `geodesic_backend='rust'` is active).
 """
 
 from __future__ import annotations
@@ -103,7 +104,7 @@ _WGS84_AZI_S: Any = None
 
 
 def _set_ellipsoid_bundle(bundle: _EllipsoidBundle) -> None:
-    """Atomically swap the process-wide Numba kernel snapshot for `_ellipsoid`."""
+    """Atomically swap the process-wide accelerated rhumb kernel snapshot for `_ellipsoid`."""
     global _ELLIPSOID_BUNDLE
     _ELLIPSOID_BUNDLE = bundle
 
@@ -1618,7 +1619,7 @@ class Ellipsoid:
         )
 
     # ------------------------------------------------------------------
-    # Geodesic methods (backed lazily by pyproj.Geod(a=..., f=...))
+    # Geodesic methods (native Rust Karney in 'rust' mode, lazy pyproj.Geod otherwise)
     # ------------------------------------------------------------------
 
     def geodesic_inverse_scalar(

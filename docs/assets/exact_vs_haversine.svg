@@ -17,8 +17,8 @@
 <text x="411.9" y="384.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="middle">300x</text>
 <text x="320.0" y="401.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.3" font-weight="400" fill="#475569" text-anchor="middle">Speedup ratio vs. pyproj.Geod 1T C (log scale)</text>
 <text x="188.0" y="107.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.1" font-weight="400" fill="#0f172a" text-anchor="end">rhumb_dist 10M (Rust out=)</text>
-<rect x="196.0" y="94.0" width="232.5" height="19.0" rx="3" fill="#dc2626"/>
-<text x="422.5" y="107.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.9" font-weight="700" fill="#ffffff" text-anchor="end" class="panel-label">465x (937 M/s)</text>
+<rect x="196.0" y="94.0" width="233.9" height="19.0" rx="3" fill="#dc2626"/>
+<text x="423.9" y="107.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.9" font-weight="700" fill="#ffffff" text-anchor="end" class="panel-label">482x (952 M/s)</text>
 <text x="188.0" y="137.2" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.1" font-weight="400" fill="#0f172a" text-anchor="end">rhumb_inv 10M (Rust 32c)</text>
 <rect x="196.0" y="124.2" width="204.8" height="19.0" rx="3" fill="#dc2626"/>
 <text x="394.8" y="137.2" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.9" font-weight="700" fill="#ffffff" text-anchor="end" class="panel-label">224x (442 M/s)</text>
@@ -32,8 +32,8 @@
 <rect x="196.0" y="214.8" width="153.5" height="19.0" rx="3" fill="#059669"/>
 <text x="343.5" y="227.8" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.9" font-weight="700" fill="#ffffff" text-anchor="end" class="panel-label">57.7x (306 M/s)</text>
 <text x="188.0" y="258.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.1" font-weight="400" fill="#0f172a" text-anchor="end">geod_xtd 10k (Rust vs 8T C)</text>
-<rect x="196.0" y="245.0" width="152.8" height="19.0" rx="3" fill="#0891b2"/>
-<text x="342.8" y="258.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.9" font-weight="700" fill="#ffffff" text-anchor="end" class="panel-label">56.6x (3.59 M/s)</text>
+<rect x="196.0" y="245.0" width="152.9" height="19.0" rx="3" fill="#0891b2"/>
+<text x="342.9" y="258.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.9" font-weight="700" fill="#ffffff" text-anchor="end" class="panel-label">56.8x (3.59 M/s)</text>
 <text x="188.0" y="288.2" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.1" font-weight="400" fill="#0f172a" text-anchor="end">geod_nearest (Rust vs C)</text>
 <rect x="196.0" y="275.2" width="139.5" height="19.0" rx="3" fill="#0891b2"/>
 <text x="329.5" y="288.2" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.9" font-weight="700" fill="#ffffff" text-anchor="end" class="panel-label">39.8x (2.59 ms)</text>
@@ -75,14 +75,14 @@
 <text x="482" y="230.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.2" fill="#475569" text-anchor="middle" transform="rotate(-90 482 230.0)">Throughput (Mpairs/s, log)</text>
 <rect x="715.1" y="98.5" width="164.9" height="16.0" rx="4" fill="#ecfdf5" stroke="#a7f3d0" stroke-width="0.9"/>
 <text x="874.0" y="110.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.1" font-weight="600" fill="#047857" text-anchor="end" class="panel-label">Faster AND &gt;10^12x lower error</text>
-<polygon points="550.8,114.4 556.0,124.1 545.6,124.1" fill="#dc2626" stroke="#ffffff" stroke-width="1"/>
-<text x="560.8" y="123.9" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.9" font-weight="700" fill="#dc2626" text-anchor="start" paint-order="stroke" stroke="#ecfdf5" stroke-width="3.2" stroke-linejoin="round" class="panel-label">dromic rhumb Rust 32c (out=): 937 M/s (44x Hav)</text>
+<polygon points="550.8,113.5 556.0,123.2 545.6,123.2" fill="#dc2626" stroke="#ffffff" stroke-width="1"/>
+<text x="560.8" y="123.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.9" font-weight="700" fill="#dc2626" text-anchor="start" paint-order="stroke" stroke="#ecfdf5" stroke-width="3.2" stroke-linejoin="round" class="panel-label">dromic rhumb Rust 32c (out=): 952 M/s (45x Hav)</text>
 <rect x="542.1" y="210.8" width="8.4" height="8.4" fill="#059669" stroke="#ffffff" stroke-width="1"/>
 <text x="556.3" y="219.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.9" font-weight="700" fill="#059669" text-anchor="start" paint-order="stroke" stroke="#ecfdf5" stroke-width="3.2" stroke-linejoin="round" class="panel-label">dromic geod Rust 32c: 151 M/s (7.1x Hav, Karney)</text>
-<polygon points="550.8,260.8 556.0,266.0 550.8,271.2 545.6,266.0" fill="#9f1239" stroke="#ffffff" stroke-width="1"/>
-<text x="560.8" y="270.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.9" font-weight="700" fill="#9f1239" text-anchor="start" paint-order="stroke" stroke="#ecfdf5" stroke-width="3.2" stroke-linejoin="round" class="panel-label">dromic rhumb Rust 1T: 56.7 M/s (2.7x Hav)</text>
-<circle cx="550.8" cy="319.9" r="4.6" fill="#ffffff" stroke="#ea580c" stroke-width="2.4"/>
-<text x="560.8" y="309.9" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.9" font-weight="700" fill="#ea580c" text-anchor="start" paint-order="stroke" stroke="#ecfdf5" stroke-width="3.2" stroke-linejoin="round" class="panel-label">dromic NumPy 8T: 20.2 M/s (pure Python)</text>
+<polygon points="550.8,250.0 556.0,255.2 550.8,260.4 545.6,255.2" fill="#9f1239" stroke="#ffffff" stroke-width="1"/>
+<text x="560.8" y="259.2" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.9" font-weight="700" fill="#9f1239" text-anchor="start" paint-order="stroke" stroke="#ecfdf5" stroke-width="3.2" stroke-linejoin="round" class="panel-label">dromic rhumb Rust 1T (out=): 69.8 M/s (3.3x Hav)</text>
+<circle cx="550.8" cy="314.6" r="4.6" fill="#ffffff" stroke="#ea580c" stroke-width="2.4"/>
+<text x="560.8" y="304.6" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.9" font-weight="700" fill="#ea580c" text-anchor="start" paint-order="stroke" stroke="#ecfdf5" stroke-width="3.2" stroke-linejoin="round" class="panel-label">dromic NumPy 8T (10M): 22.3 M/s (1.05x Hav)</text>
 <rect x="542.1" y="335.5" width="8.4" height="8.4" fill="#0891b2" stroke="#ffffff" stroke-width="1"/>
 <text x="558.3" y="353.7" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.9" font-weight="700" fill="#0891b2" text-anchor="start" paint-order="stroke" stroke="#ffffff" stroke-width="3.2" stroke-linejoin="round" class="panel-label">dromic geod Rust 1T: 13.8 M/s (7.1x vs C)</text>
 <polygon points="866.2,312.2 871.4,317.4 866.2,322.6 861.0,317.4" fill="#d97706" stroke="#ffffff" stroke-width="1"/>

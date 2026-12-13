@@ -112,21 +112,22 @@ def build_batch_speedup_svg() -> str:
     n_pts = len(x_labels)
 
     # Measured AMD64 speedup = (raw_pyproj_geod_ns / dromic_ns), float64 (standard allocating API)
-    inv_np = [0.41, 0.32, 0.46, 2.74, 6.44, 6.86, 5.81, 6.49]
-    inv_np_8t: list[float | None] = [None, None, None, None, None, 10.01, 9.26, 9.89]
-    inv_nb_par: list[float | None] = [2.14, 3.15, 6.58, 12.18, 60.88, 93.08, 87.72, 89.20]
-    inv_rs_1t = [3.01, 11.27, 20.96, 22.77, 24.93, 21.58, 23.79, 23.07]
-    inv_rs_par: list[float | None] = [None, None, None, None, 42.96, 124.97, 138.77, 223.81]
-    inv_geod_1t = [1.23, 4.22, 5.01, 6.20, 6.48, 6.48, 6.18, 6.31]
-    inv_geod_par: list[float | None] = [None, None, None, 7.03, 33.49, 33.13, 60.46, 76.80]
+    # Matches docs/accuracy.md AMD64 scaling tables identically at every N = 1..10M.
+    inv_np = [0.41, 0.32, 0.46, 2.74, 6.73, 6.89, 6.36, 6.49]
+    inv_np_8t: list[float | None] = [None, None, None, None, None, 9.97, 9.51, 9.71]
+    inv_nb_par: list[float | None] = [2.12, 3.15, 6.58, 12.18, 44.44, 106.5, 50.27, 88.9]
+    inv_rs_1t = [3.01, 11.26, 21.02, 22.80, 24.69, 22.63, 20.11, 23.03]
+    inv_rs_par: list[float | None] = [None, None, None, None, 86.63, 182.6, 144.9, 223.8]
+    inv_geod_1t = [1.23, 4.23, 5.01, 6.21, 6.32, 5.63, 5.92, 6.31]
+    inv_geod_par: list[float | None] = [None, None, None, 7.03, 50.11, 41.58, 56.62, 76.8]
 
-    dir_np = [0.19, 0.19, 0.16, 0.86, 1.71, 1.91, 1.72, 1.82]
-    dir_np_8t: list[float | None] = [None, None, None, None, None, 2.42, 3.20, 3.29]
-    dir_nb_par: list[float | None] = [1.09, 1.81, 1.89, 5.30, 23.66, 18.27, 29.38, 28.95]
-    dir_rs_1t = [1.43, 5.94, 6.84, 6.85, 7.57, 6.88, 7.22, 7.19]
-    dir_rs_par: list[float | None] = [None, None, None, None, 48.36, 47.14, 50.09, 74.59]
-    dir_geod_1t = [1.18, 4.73, 4.93, 5.72, 6.44, 6.44, 5.62, 5.65]
-    dir_geod_par: list[float | None] = [None, None, None, 6.06, 32.30, 42.85, 42.10, 57.73]
+    dir_np = [0.19, 0.19, 0.16, 0.86, 1.79, 1.80, 1.76, 1.82]
+    dir_np_8t: list[float | None] = [None, None, None, None, None, 2.92, 2.95, 2.56]
+    dir_nb_par: list[float | None] = [1.09, 1.83, 1.89, 5.30, 15.70, 34.09, 18.94, 28.9]
+    dir_rs_1t = [1.43, 5.94, 6.89, 6.85, 7.56, 6.57, 6.95, 7.20]
+    dir_rs_par: list[float | None] = [None, None, None, None, 35.71, 39.28, 56.22, 74.6]
+    dir_geod_1t = [1.18, 4.81, 4.93, 5.73, 5.39, 5.92, 5.39, 5.65]
+    dir_geod_par: list[float | None] = [None, None, None, 6.07, 29.85, 40.16, 40.89, 57.7]
 
     y_min, y_max = 0.08, 480.0
     log_ymin, log_ymax = math.log10(y_min), math.log10(y_max)
@@ -220,20 +221,20 @@ def build_batch_speedup_svg() -> str:
                 7: ("6.5x (NP 1T)", -2, 16),
             },
             {
-                7: ("9.9x (NP 8T)", -2, -9),
+                7: ("9.7x (NP 8T)", -2, -9),
             },
             {},
             {
                 0: ("3.0x", 8, -9),
                 2: ("21.0x", -4, -10),
-                7: ("23.1x (Rh 1T)", -2, -9),
+                7: ("23.0x (Rh 1T)", -2, -9),
             },
             {
                 7: ("224x (Rh 32c)", -2, -10),
             },
             {
                 1: ("4.2x (Geod 1T)", 6, 15),
-                4: ("6.5x (Geod 1T)", 0, -10),
+                4: ("6.3x (Geod 1T)", 0, -10),
             },
             {
                 7: ("77x (Geod 32c)", -2, -10),
@@ -255,7 +256,7 @@ def build_batch_speedup_svg() -> str:
                 7: ("1.8x (NP 1T)", -2, 15),
             },
             {
-                7: ("3.3x (NP 8T)", -2, -9),
+                7: ("2.6x (NP 8T)", -2, -9),
             },
             {
                 7: ("29x (NB 32c)", -2, 15),
@@ -269,7 +270,7 @@ def build_batch_speedup_svg() -> str:
             },
             {
                 2: ("4.9x (Geod 1T)", 4, 15),
-                5: ("6.4x (Geod 1T)", -4, 15),
+                5: ("5.9x (Geod 1T)", -4, 15),
             },
             {
                 7: ("58x (Geod 32c)", -2, 15),
@@ -565,8 +566,8 @@ def build_batch_speedup_svg() -> str:
         _t(
             w / 2,
             457,
-            "Pure-Python default dromic geod tracks 1.0x in 1T and reaches 6.2x/5.4x (8T pool). "
-            "With out=, Rust rhumb reaches 392x inv / 465x dist vs. C.",
+            "Pure-Python default dromic geod tracks 1.0x in 1T and reaches 6.2x dist / 5.4x inv "
+            "(8T pool). With out=, Rust rhumb reaches 375x inv / 482x dist vs. C.",
             size=9.2,
             fill=MUTED,
             anchor="middle",
@@ -642,25 +643,25 @@ def build_throughput_comparison_svg() -> str:
 
     left_groups = [
         (
-            "Inverse (10M rhumb / 1M geod)",
+            "Inverse (10M pairs, rhumb & geodesic)",
             95.0,
             [
-                ("dromic Rust (4c AVX-512)", 136.97, "137M/s (132x)", CRIMSON),
-                ("dromic Rust (1T AVX-512)", 52.65, "52.7M/s (50.8x)", ROSE),
-                ("dromic numba (4c)", 21.65, "21.7M/s (20.9x)", PURPLE),
-                ("dromic NumPy (1T)", 8.02, "8.02M/s (7.75x)", BLUE),
-                ("Baseline: pyproj C (1T)", 1.04, "1.04M/s (1.0x)", C_BASE),
+                ("dromic rhumb Rust (4c)", 143.5, "143.5M/s (135x)", CRIMSON),
+                ("dromic rhumb Rust (1T)", 50.1, "50.1M/s (47.1x)", ROSE),
+                ("dromic geod Rust (4c)", 30.4, "30.4M/s (28.7x)", GREEN),
+                ("dromic numba (4c)", 21.1, "21.1M/s (19.8x)", PURPLE),
+                ("Baseline: pyproj C (1T)", 1.06, "1.06M/s (1.0x)", C_BASE),
             ],
         ),
         (
-            "Direct (10M rhumb / 1M geod)",
+            "Direct (10M pairs, rhumb & geodesic)",
             234.0,
             [
-                ("dromic Rust (4c AVX-512)", 113.57, "114M/s (40.3x)", CRIMSON),
-                ("dromic Rust (1T AVX-512)", 43.66, "43.7M/s (15.5x)", ROSE),
-                ("dromic numba (4c)", 17.37, "17.4M/s (6.16x)", PURPLE),
-                ("dromic geod (4c C)", 7.96, "7.96M/s (2.83x)", TEAL),
-                ("Baseline: pyproj C (1T)", 2.82, "2.82M/s (1.0x)", C_BASE),
+                ("dromic rhumb Rust (4c)", 119.3, "119.3M/s (42.1x)", CRIMSON),
+                ("dromic geod Rust (4c)", 93.8, "93.8M/s (33.0x)", GREEN),
+                ("dromic rhumb Rust (1T)", 44.7, "44.7M/s (15.8x)", ROSE),
+                ("dromic geod Rust (1T)", 33.1, "33.1M/s (11.7x)", TEAL),
+                ("Baseline: pyproj C (1T)", 2.83, "2.83M/s (1.0x)", C_BASE),
             ],
         ),
     ]
@@ -752,12 +753,12 @@ def build_throughput_comparison_svg() -> str:
     )
 
     right_rows = [
-        ("dromic Rust (10M, 32c)", 494_140_000.0, "494M/s (611,700x)", CRIMSON),
-        ("dromic numba (10M, 32c)", 195_170_000.0, "195M/s (241,600x)", PURPLE),
-        ("dromic Rust (10M, 1T)", 47_870_000.0, "47.9M/s (59,260x)", ROSE),
-        ("dromic NumPy (1M, 8T)", 19_480_000.0, "19.5M/s (24,110x)", ORANGE),
-        ("dromic.rust (N = 1)", 8_540_000.0, "8.54M/s (10,570x)", "#e11d48"),
-        ("dromic math (N = 1)", 556_700.0, "557k/s (689x)", BLUE),
+        ("dromic Rust (10M, 32c)", 441_800_000.0, "442M/s (546,900x)", CRIMSON),
+        ("dromic numba (10M, 32c)", 176_090_000.0, "176M/s (218,000x)", PURPLE),
+        ("dromic Rust (10M, 1T)", 45_540_000.0, "45.5M/s (56,380x)", ROSE),
+        ("dromic NumPy (10M, 8T)", 19_160_000.0, "19.2M/s (23,720x)", ORANGE),
+        ("dromic.rust inv (N = 1)", 8_640_000.0, "8.64M/s (10,690x)", "#e11d48"),
+        ("dromic math inv (N = 1)", 574_600.0, "575k/s (711x)", BLUE),
         ("Baseline: PyGeodesy", 807.8, "808/s (1.0x)", AMBER),
     ]
 
@@ -802,8 +803,8 @@ def build_throughput_comparison_svg() -> str:
         _t(
             w / 2,
             429,
-            "Linux x86_64 CI rhumb_distance (1M): 166.9M/s Rust 4c AVX-512 (161.5x vs C, 9.1x vs "
-            "Haversine) | 68.0M/s Rust 1T (3.7x vs Haversine).",
+            "Linux x86_64 CI (4c AVX-512) 1M dist: 185.9M/s rhumb (173x C, 9.6x Hav) | "
+            "33.9M/s geod (31.8x C, 1.75x Hav).",
             size=9.3,
             fill=MUTED,
             anchor="middle",
@@ -813,8 +814,8 @@ def build_throughput_comparison_svg() -> str:
         _t(
             w / 2,
             446,
-            "Linux aarch64 CI (4-vCPU NEON): 66.3M/s rhumb_distance (59.8x vs C, 4.1x vs "
-            "Haversine) | 52.7M/s inverse (47.5x vs C) | 52.0M/s direct.",
+            "Linux aarch64 CI (4c NEON): 65.9M/s rhumb dist (59.5x C, 4.1x Hav) | "
+            "14.7M/s geod dist (13.3x C) | 36.0M/s geod dir.",
             size=9.3,
             fill=MUTED,
             anchor="middle",
@@ -896,12 +897,12 @@ def build_exact_vs_haversine_svg() -> str:
     )
 
     regime_rows = [
-        ("rhumb_dist 10M (Rust out=)", 464.7, "465x (937 M/s)", CRIMSON),
+        ("rhumb_dist 10M (Rust out=)", 482.5, "482x (952 M/s)", CRIMSON),
         ("rhumb_inv 10M (Rust 32c)", 223.8, "224x (442 M/s)", CRIMSON),
         ("geod_dist 1M (Rust 32c)", 77.3, "77.3x (151 M/s)", GREEN),
         ("geod_inv 10M (Rust 32c)", 76.8, "76.8x (152 M/s)", GREEN),
         ("geod_dir 10M (Rust 32c)", 57.7, "57.7x (306 M/s)", GREEN),
-        ("geod_xtd 10k (Rust vs 8T C)", 56.6, "56.6x (3.59 M/s)", TEAL),
+        ("geod_xtd 10k (Rust vs 8T C)", 56.8, "56.8x (3.59 M/s)", TEAL),
         ("geod_nearest (Rust vs C)", 39.8, "39.8x (2.59 ms)", TEAL),
         ("dromic.rust dist (N = 1)", 7.7, "7.7x (91.7 ns)", BLUE),
         ("geod_inv 10M (Rust 1T)", 6.3, "6.3x (12.5 M/s)", "#0284c7"),
@@ -1051,8 +1052,8 @@ def build_exact_vs_haversine_svg() -> str:
     scatter_pts = [
         (
             22.35e-9,
-            937.4,
-            "dromic rhumb Rust 32c (out=): 937 M/s (44x Hav)",
+            952.3,
+            "dromic rhumb Rust 32c (out=): 952 M/s (45x Hav)",
             CRIMSON,
             "tri",
             10.0,
@@ -1071,8 +1072,8 @@ def build_exact_vs_haversine_svg() -> str:
         ),
         (
             22.35e-9,
-            56.67,
-            "dromic rhumb Rust 1T: 56.7 M/s (2.7x Hav)",
+            69.8,
+            "dromic rhumb Rust 1T (out=): 69.8 M/s (3.3x Hav)",
             ROSE,
             "dia",
             10.0,
@@ -1081,8 +1082,8 @@ def build_exact_vs_haversine_svg() -> str:
         ),
         (
             22.35e-9,
-            20.15,
-            "dromic NumPy 8T: 20.2 M/s (pure Python)",
+            22.3,
+            "dromic NumPy 8T (10M): 22.3 M/s (1.05x Hav)",
             ORANGE,
             "ring",
             10.0,

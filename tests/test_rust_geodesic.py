@@ -186,10 +186,25 @@ def _assert_geod_inv_parity(
         if skip_antipodal_az:
             az_mask = az_mask & (ref_s12 < 19_980_000.0)
         if np.any(az_mask):
-            err1 = float(np.max(np.abs(ang_diff(got_az1[az_mask], ref_az1[az_mask]))))
-            err2 = float(np.max(np.abs(ang_diff(got_az2[az_mask], ref_az2[az_mask]))))
-            assert err1 <= max_az_deg, f"{label}: azi1 err {err1:.3e} deg > {max_az_deg:.3e} deg"
-            assert err2 <= max_az_deg, f"{label}: azi2 err {err2:.3e} deg > {max_az_deg:.3e} deg"
+            s_az = ref_s12[az_mask]
+            # Strict <= max_az_deg for legs >= 100 m; for sub-100 m legs enforce
+            # <= 5 nanometers lateral arc error (cross-OS libm / Apple Clang fmsub
+            # on sbet2*cbet1 - cbet2*sbet1 gives ~0.1 nanometer lateral delta on 0.4 m legs).
+            az_tol = np.where(
+                s_az >= 100.0,
+                max_az_deg,
+                np.maximum(max_az_deg, np.degrees(5e-9 / s_az)),
+            )
+            d1 = np.abs(ang_diff(got_az1[az_mask], ref_az1[az_mask]))
+            d2 = np.abs(ang_diff(got_az2[az_mask], ref_az2[az_mask]))
+            assert bool(np.all(d1 <= az_tol)), (
+                f"{label}: azi1 err {float(np.max(d1)):.3e} deg exceeded tol "
+                f"(worst ratio {float(np.max(d1 / az_tol)):.3f}x)"
+            )
+            assert bool(np.all(d2 <= az_tol)), (
+                f"{label}: azi2 err {float(np.max(d2)):.3e} deg exceeded tol "
+                f"(worst ratio {float(np.max(d2 / az_tol)):.3f}x)"
+            )
 
 
 def _assert_geod_dir_parity(
@@ -1706,6 +1721,133 @@ def test_rust_nearest_on_path_point_table_geodesic_and_contextvars() -> None:
         assert results[1] == ["pyproj"] * 6 + ["pyproj"]
         assert results[2] == ["rust"] * 4 + ["pyproj"]
         assert results[3] == ["pyproj"] * 3 + ["pyproj"]
+    finally:
+        dromic.set_rhumb_backend(orig_r, parallel=orig_par, parallel_threshold=orig_thr)
+        dromic.set_geodesic_backend(orig_g)
+
+
+# ---------------------------------------------------------------------------
+# 6. Audit #236 Regression Tests (Interop, Pyproj Threads, Split Atomics, Docs)
+# ---------------------------------------------------------------------------
+
+
+def test_m2_audit_236_interop_empty_copy_ndarray_geo_and_pyproj_threads() -> None:
+    """Empty `(0, 2)` fresh copy, `ndarray` `__geo_interface__`, & `pyproj` cross-track threads."""
+    # 1. Empty (0, 2) read-only input must still return a fresh writable copy (out.base is None)
+    empty_ro = np.empty((0, 2), dtype=np.float64)
+    empty_ro.setflags(write=False)
+    for fn in (dromic.from_lonlat, dromic.to_lonlat):
+        out = fn(empty_ro)
+        assert out.shape == (0, 2) and out.dtype == np.float64
+        assert out.base is None and out.flags.owndata and out.flags.writeable
+
+    # 2. __geo_interface__ carrying np.ndarray coordinates (not only Python lists/tuples)
+    class _GeoObj:
+        def __init__(self, iface: dict[str, Any]) -> None:
+            self.__geo_interface__ = iface
+
+    pt_arr = np.array([-122.4, 37.5], dtype=np.float64)
+    np.testing.assert_array_equal(
+        dromic.from_lonlat(_GeoObj({"type": "Point", "coordinates": pt_arr})),
+        np.array([37.5, -122.4]),
+    )
+    ls_arr = np.array([[-122.4, 37.5], [-76.29, 36.85], [139.65, 35.68]], dtype=np.float64)
+    np.testing.assert_array_equal(
+        dromic.from_lonlat(_GeoObj({"type": "LineString", "coordinates": ls_arr})),
+        ls_arr[:, ::-1],
+    )
+    mp_arr = np.array([[10.0, 20.0], [30.0, 40.0]], dtype=np.float64)
+    np.testing.assert_array_equal(
+        dromic.from_lonlat(_GeoObj({"type": "MultiPoint", "coordinates": mp_arr})),
+        mp_arr[:, ::-1],
+    )
+    ring_arr = np.array([[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 0.0]], dtype=np.float64)
+    np.testing.assert_array_equal(
+        dromic.from_lonlat(_GeoObj({"type": "Polygon", "coordinates": [ring_arr]})),
+        ring_arr[:, ::-1],
+    )
+
+    # 3. `geodesic_cross_track(..., threads=2)` under "pyproj" matches `threads=1` to 0 ULP
+    rng = np.random.default_rng(20260610)
+    n = 256
+    la1 = rng.uniform(-65.0, 65.0, n)
+    lo1 = rng.uniform(-180.0, 180.0, n)
+    la2 = rng.uniform(-65.0, 65.0, n)
+    lo2 = rng.uniform(-180.0, 180.0, n)
+    la3 = rng.uniform(-65.0, 65.0, n)
+    lo3 = rng.uniform(-180.0, 180.0, n)
+    la2[0], lo2[0] = la1[0], lo1[0]  # degenerate leg
+    la3[1] = 95.0  # invalid query lat
+    la1[2], lo1[2], la2[2], lo2[2], la3[2], lo3[2] = 0.0, 0.0, 0.0, 135.0, 0.0, -170.0
+
+    with dromic.geodesic_backend("pyproj"):
+        for clamp in (False, True):
+            x1, a1 = dromic.geodesic_cross_track(
+                la1, lo1, la2, lo2, la3, lo3, clamp=clamp, threads=1
+            )
+            x2, a2 = dromic.geodesic_cross_track(
+                la1, lo1, la2, lo2, la3, lo3, clamp=clamp, threads=2
+            )
+            np.testing.assert_array_equal(x2, x1)
+            np.testing.assert_array_equal(a2, a1)
+
+
+def test_m2_audit_236_rust_split_parallel_atomics_and_docstrings() -> None:
+    """`dromic.rust` docstrings non-empty & rhumb/geodesic Rust parallel atomics never clobber."""
+    dromic_rs = _require_rust_m2()
+    import dromic.rust as drs
+
+    # 1. Every public export in `dromic.rust.__all__` (incl. `cpu_isa`) has a non-empty docstring
+    assert isinstance(drs.cpu_isa.__doc__, str) and len(drs.cpu_isa.__doc__.strip()) > 0
+    for name in drs.__all__:
+        obj = getattr(drs, name)
+        assert isinstance(obj.__doc__, str) and len(obj.__doc__.strip()) > 0, (
+            f"dromic.rust.{name} is missing a docstring"
+        )
+
+    # 2. Split rhumb vs geodesic Rust parallel atomics: mutating one must never clobber the other
+    assert hasattr(dromic_rs, "_set_default_parallel")
+    assert hasattr(dromic_rs, "_set_default_geod_parallel")
+    assert dromic_rs._set_default_parallel is not dromic_rs._set_default_geod_parallel
+
+    def _bundle_state(attr: str) -> tuple[bool, int]:
+        b: Any = getattr(dromic, attr)
+        return bool(b.parallel), int(b.parallel_threshold)
+
+    orig_r = dromic.get_rhumb_backend()
+    orig_g = dromic.get_geodesic_backend()
+    orig_par, orig_thr = dromic.get_numba_parallel()
+    try:
+        # Rhumb serial + Geodesic parallel: geodesic setter must NOT clobber rhumb state
+        dromic.set_rhumb_backend("rust", parallel=False, parallel_threshold=4_096)
+        dromic.set_geodesic_backend("rust", parallel=True, parallel_threshold=512)
+        assert dromic.get_rhumb_backend() == "rust"
+        assert dromic.get_geodesic_backend() == "rust"
+        assert dromic.get_numba_parallel() == (False, 4_096)
+        assert _bundle_state("_CURRENT_BUNDLE") == (False, 4_096)
+        assert _bundle_state("_GEOD_CURRENT_BUNDLE") == (True, 512)
+
+        # Reverse direction: geodesic serial + rhumb parallel
+        dromic.set_geodesic_backend("rust", parallel=False, parallel_threshold=8_192)
+        dromic.set_rhumb_backend("rust", parallel=True, parallel_threshold=1_024)
+        assert dromic.get_numba_parallel() == (True, 1_024)
+        assert _bundle_state("_CURRENT_BUNDLE") == (True, 1_024)
+        assert _bundle_state("_GEOD_CURRENT_BUNDLE") == (False, 8_192)
+
+        # Confirm fast-path executions remain 0-ULP deterministic under mixed parallel settings
+        rng = np.random.default_rng(20260611)
+        la1 = rng.uniform(-70.0, 70.0, 2_048)
+        lo1 = rng.uniform(-180.0, 180.0, 2_048)
+        la2 = rng.uniform(-70.0, 70.0, 2_048)
+        lo2 = rng.uniform(-180.0, 180.0, 2_048)
+        np.testing.assert_array_equal(
+            dromic.rhumb_distance(la1, lo1, la2, lo2),
+            dromic.rhumb_distance(la1, lo1, la2, lo2, threads=1),
+        )
+        np.testing.assert_array_equal(
+            dromic.geodesic_distance(la1, lo1, la2, lo2),
+            dromic.geodesic_distance(la1, lo1, la2, lo2, threads=1),
+        )
     finally:
         dromic.set_rhumb_backend(orig_r, parallel=orig_par, parallel_threshold=orig_thr)
         dromic.set_geodesic_backend(orig_g)

@@ -36,7 +36,7 @@ fn rem_ieee_pos(x: f64, y: f64) -> f64 {
             return f64::NAN;
         }
         let q = f_round_even(x / y);
-        let mut r = x - q * y;
+        let mut r = (-q).mul_add(y, x);
         let half = 0.5 * y;
         if r > half {
             r -= y;

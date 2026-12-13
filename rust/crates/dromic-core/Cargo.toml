@@ -5,8 +5,8 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Pure-Rust multi-ISA SIMD WGS84 & arbitrary-ellipsoid rhumb line and geospatial math core."
-keywords = ["geodesy", "navigation", "rhumb", "loxodrome", "wgs84"]
+description = "Pure-Rust multi-ISA SIMD WGS84 & arbitrary-ellipsoid rhumb line, Karney geodesic, and geospatial geometry core."
+keywords = ["geodesy", "geodesic", "rhumb", "loxodrome", "wgs84"]
 categories = ["science::geo", "algorithms", "no-std"]
 
 [features]

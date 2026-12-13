@@ -1,7 +1,8 @@
-//! Pure-Rust multi-ISA SIMD WGS84 & arbitrary-ellipsoid rhumb line core.
+//! Pure-Rust multi-ISA SIMD WGS84 & arbitrary-ellipsoid rhumb line, Karney geodesic,
+//! and geospatial geometry core.
 //!
-//! All math, rhumb, ellipsoid, table, and nearest-path logic is 100% safe Rust
-//! (`#![deny(unsafe_code)]`). Unsafe code is strictly confined to minimal
+//! All math, rhumb, geodesic, geometry, ellipsoid, table, and nearest-path logic is 100%
+//! safe Rust (`#![deny(unsafe_code)]`). Unsafe code is strictly confined to minimal
 //! `std::arch` intrinsic wrappers in `simd::arch` and target-feature dispatch in `simd`.
 
 #![cfg_attr(not(feature = "std"), no_std)]

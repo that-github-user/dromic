@@ -797,7 +797,10 @@ pub fn inverse_lanes_simd<S: SimdF64, const ELL_KIND: u8, const MODE: u8>(
         ),
         S::mask_and(
             S::mask_and(lon12.cmp_ge(S::splat(1.0e-5)), lon12.cmp_le(max_lon12)),
-            lat1.abs().max(lat2.abs()).cmp_ge(S::splat(1.0e-6)),
+            S::mask_or(
+                lat1.abs().cmp_ge(S::splat(1.0e-6)),
+                lat2.abs().cmp_ge(S::splat(1.0e-6)),
+            ),
         ),
     );
     if !S::any_true(m_in) {
@@ -913,7 +916,10 @@ pub fn inverse_hoisted_lanes_simd<S: SimdF64, const ELL_KIND: u8, const MODE: u8
         ),
         S::mask_and(
             S::mask_and(lon12.cmp_ge(S::splat(1.0e-5)), lon12.cmp_le(max_lon12)),
-            f_lat.abs().max(var_lat.abs()).cmp_ge(S::splat(1.0e-6)),
+            S::mask_or(
+                f_lat.abs().cmp_ge(S::splat(1.0e-6)),
+                var_lat.abs().cmp_ge(S::splat(1.0e-6)),
+            ),
         ),
     );
     if !S::any_true(m_in) {

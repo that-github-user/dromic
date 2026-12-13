@@ -20,11 +20,13 @@ mod dromic_rs {
         Ok(())
     }
 
+    /// Return the integer ABI version shared between `dromic` and `dromic-rs`.
     #[pyfunction]
     fn abi_version() -> u32 {
         dromic_core::ABI_VERSION
     }
 
+    /// Return the runtime-dispatched SIMD instruction set (`"scalar"`, `"neon"`, `"avx2+fma"`, or `"avx512"`).
     #[pyfunction]
     fn cpu_isa() -> &'static str {
         dromic_core::simd::active_isa().as_str()
@@ -33,6 +35,11 @@ mod dromic_rs {
     #[pyfunction]
     fn _set_default_parallel(parallel: bool, parallel_threshold: usize) {
         crate::array::set_default_parallel_opts(parallel, parallel_threshold);
+    }
+
+    #[pyfunction]
+    fn _set_default_geod_parallel(parallel: bool, parallel_threshold: usize) {
+        crate::array::set_default_geod_parallel_opts(parallel, parallel_threshold);
     }
 
     // WGS84 scalar & batch / matrix / polyline kernels

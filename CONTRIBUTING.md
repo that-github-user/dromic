@@ -8,7 +8,7 @@ Contributions, bug reports, and pull requests are welcome.
 git clone https://github.com/that-github-user/dromic.git
 cd dromic
 python -m pip install --upgrade pip hatchling
-python -m pip install -e ".[dev,numba]"
+python -m pip install -e ".[dev,numba]"  # add ",rust" to test/benchmark optional dromic[rust]
 ```
 
 ## Required Quality & Verification Gates
@@ -20,7 +20,7 @@ ruff check src tests scripts benchmarks
 ruff format --check src tests scripts benchmarks
 mypy --strict src/dromic
 python -O scripts/derive_coeffs.py --check
-pytest --doctest-modules src/dromic -v
+pytest --doctest-modules src/dromic --ignore=src/dromic/rust.py -v  # drop --ignore with dromic[rust]
 pytest -v
 ```
 
@@ -35,7 +35,7 @@ python scripts/generate_charts.py
 Please preserve these core invariants in all contributions:
 
 1. **Conventions:** Latitude first `(lat, lon)` in every public signature; degrees in/out; distances in meters; forward azimuths clockwise from true North in `[0, 360)`; output longitudes wrapped cleanly to `[-180, 180)`; canonical `+0.0`; `NaN` batch isolation (never raise mid-batch on domain-invalid coordinates).
-2. **Geodesic Architecture:** All geodesic math must delegate strictly to public `pyproj.Geod(ellps="WGS84")` APIs (no private `pyproj._geod` calls and no reimplemented geodesic solvers).
+2. **Geodesic Architecture:** In default pure-Python mode (`"pyproj"`), geodesic math delegates strictly to public `pyproj.Geod` APIs (zero private `pyproj._geod` calls). In optional native Rust mode (`set_backend("rust")` / `dromic[rust]`), geodesics and fused geometry execute natively in pure-Rust `dromic-core::geodesic` and `dromic-core::geometry` (MIT-licensed GeographicLib v2.4 Karney 2013 port) with zero `pyproj` import.
 3. **Numba IEEE 754 Discipline:** Every `@numba.njit` function in `src/dromic/_rhumb_numba.py` must keep `fastmath=False, cache=True` and avoid `inline="always"` (to prevent cold JIT compile-time bloat).
-4. **Pure-Python Supply Chain:** Keep the wheel strictly `py3-none-any` with zero compiled extensions of our own, zero production `assert` statements in `src/dromic/`, and no new runtime dependencies without prior discussion in an issue.
-5. **Clear Accuracy Units:** Always spell out `nanometers` (`10⁻⁹ m`) in documentation and charts rather than bare `nm`, reserving `nmi` for nautical miles.
+4. **Pure-Python Supply Chain:** Keep the core `dromic` wheel strictly `py3-none-any` with zero compiled extensions of its own (optional compiled acceleration lives in the separate `dromic-rs` companion package), zero production `assert` statements in `src/dromic/`, and no new runtime dependencies without prior discussion in an issue.
+5. **Clear Accuracy Units:** Always spell out `nanometers` (`10⁻⁹ m`) in documentation and charts rather than using the two-letter abbreviation, reserving `nmi` for nautical miles.

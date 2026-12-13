@@ -1,7 +1,9 @@
-"""Thin WGS84 geodesic wrapper over pyproj.Geod (Karney's C geodesic solver).
+"""WGS84 geodesic solver & fused geometry over `pyproj.Geod` (default) or native Rust (`dromic-rs`).
 
 Conventions:
-- Latitude first in all signatures (swapped internally to pyproj's lon-first order).
+- Latitude first in all signatures (swapped internally to pyproj's lon-first order when
+  `geodesic_backend='pyproj'`, or dispatched directly to native Rust Karney SIMD/Rayon
+  kernels with zero `pyproj` import when `geodesic_backend='rust'`).
 - Degrees in, degrees out; meters for distance.
 - Forward azimuths in [0, 360) clockwise from true North (`return_back_azimuth=False`).
 - Output longitudes normalized to [-180, 180).
@@ -330,12 +332,15 @@ _GEOD_THREADS_CONFIG: tuple[int, int] = (1, _DEFAULT_GEOD_THREAD_THRESHOLD)
 
 
 def get_geodesic_threads() -> tuple[int, int]:
-    """Return `(workers, threshold)` for multi-threaded `pyproj.Geod` batch execution."""
+    """Return `(workers, threshold)` for multi-threaded geodesic batch execution (`pyproj`)."""
     return _GEOD_THREADS_CONFIG
 
 
 def set_geodesic_threads(workers: int, *, threshold: int = 16_384) -> None:
-    """Configure GIL-free multi-threaded `pyproj.Geod` batch execution.
+    """Configure GIL-free multi-threaded geodesic batch execution in `'pyproj'` mode.
+
+    When `geodesic_backend='rust'` is active, batch parallelism is governed by Rayon via
+    `set_geodesic_backend('rust', parallel=..., parallel_threshold=...)` or per-call `threads=`.
 
     Parameters
     ----------
@@ -2245,8 +2250,9 @@ def geodesic_intermediate(
 ) -> tuple[FloatArray, FloatArray]:
     """Sample equally spaced points along the WGS84 geodesic between two points.
 
-    Wraps public `pyproj.Geod.inv_intermediate` (Karney's `geod_inverseline` +
-    `geod_position` in C) in a single call.
+    Uses native Rust Karney `GeodLineState` in `'rust'` mode (zero `pyproj` import)
+    or public `pyproj.Geod.inv_intermediate` (Karney's C `geod_inverseline` +
+    `geod_position`) in `'pyproj'` mode.
 
     Parameters
     ----------
@@ -3207,20 +3213,45 @@ def geodesic_cross_track(
         if n >= _XTD_BATCH_THRESHOLD:
             la3_f = np.ascontiguousarray(la3_b, dtype=np.float64).reshape(-1)
             lo3_f = np.ascontiguousarray(lo3_b, dtype=np.float64).reshape(-1)
-            _cross_track_batch_newton(
-                np.broadcast_to(np.float64(s_la1), (n,)),
-                np.broadcast_to(np.float64(s_lo1), (n,)),
-                np.broadcast_to(np.float64(s_la2), (n,)),
-                np.broadcast_to(np.float64(s_lo2), (n,)),
-                np.broadcast_to(np.float64(az1_h), (n,)),
-                np.broadcast_to(np.float64(s12_h), (n,)),
-                None,
-                la3_f,
-                lo3_f,
-                fx,
-                fa,
-                clamp=clamp,
-            )
+            workers = _effective_intersect_workers(threads, n)
+            if workers <= 1:
+                _cross_track_batch_newton(
+                    np.broadcast_to(np.float64(s_la1), (n,)),
+                    np.broadcast_to(np.float64(s_lo1), (n,)),
+                    np.broadcast_to(np.float64(s_la2), (n,)),
+                    np.broadcast_to(np.float64(s_lo2), (n,)),
+                    np.broadcast_to(np.float64(az1_h), (n,)),
+                    np.broadcast_to(np.float64(s12_h), (n,)),
+                    None,
+                    la3_f,
+                    lo3_f,
+                    fx,
+                    fa,
+                    clamp=clamp,
+                )
+            else:
+                _ensure_pyproj()
+                ranges = [((i * n) // workers, ((i + 1) * n) // workers) for i in range(workers)]
+
+                def _run_hoisted_chunk(r: tuple[int, int]) -> None:
+                    lo, hi = r
+                    m = hi - lo
+                    _cross_track_batch_newton(
+                        np.broadcast_to(np.float64(s_la1), (m,)),
+                        np.broadcast_to(np.float64(s_lo1), (m,)),
+                        np.broadcast_to(np.float64(s_la2), (m,)),
+                        np.broadcast_to(np.float64(s_lo2), (m,)),
+                        np.broadcast_to(np.float64(az1_h), (m,)),
+                        np.broadcast_to(np.float64(s12_h), (m,)),
+                        None,
+                        la3_f[lo:hi],
+                        lo3_f[lo:hi],
+                        fx[lo:hi],
+                        fa[lo:hi],
+                        clamp=clamp,
+                    )
+
+                run_in_pool(_run_hoisted_chunk, ranges)
             return o_xtd, o_atd
         f_la3 = la3_b.flat
         f_lo3 = lo3_b.flat
@@ -3265,41 +3296,56 @@ def geodesic_cross_track(
         lo2_f = np.ascontiguousarray(lo2_b, dtype=np.float64).reshape(-1)
         la3_f = np.ascontiguousarray(la3_b, dtype=np.float64).reshape(-1)
         lo3_f = np.ascontiguousarray(lo3_b, dtype=np.float64).reshape(-1)
-        valid_leg: _BoolArray = (
-            (la1_f >= -90.0)
-            & (la1_f <= 90.0)
-            & (la2_f >= -90.0)
-            & (la2_f <= 90.0)
-            & np.isfinite(lo1_f)
-            & np.isfinite(lo2_f)
-        )
-        if bool(valid_leg.all()):
-            az1_f, _, s12_f = _GEOD_INV(lo1_f, la1_f, lo2_f, la2_f, False, False, False)
-        else:
-            az1_f, _, s12_f = _GEOD_INV(
-                np.where(valid_leg, lo1_f, 0.0),
-                np.where(valid_leg, la1_f, 0.0),
-                np.where(valid_leg, lo2_f, 0.0),
-                np.where(valid_leg, la2_f, 0.0),
-                False,
-                False,
-                False,
+
+        def _run_general_chunk(r: tuple[int, int]) -> None:
+            lo, hi = r
+            c_la1 = la1_f[lo:hi]
+            c_lo1 = lo1_f[lo:hi]
+            c_la2 = la2_f[lo:hi]
+            c_lo2 = lo2_f[lo:hi]
+            valid_leg: _BoolArray = (
+                (c_la1 >= -90.0)
+                & (c_la1 <= 90.0)
+                & (c_la2 >= -90.0)
+                & (c_la2 <= 90.0)
+                & np.isfinite(c_lo1)
+                & np.isfinite(c_lo2)
             )
-        valid_leg &= (s12_f > 0.0) & np.isfinite(s12_f) & np.isfinite(az1_f)
-        _cross_track_batch_newton(
-            la1_f,
-            lo1_f,
-            la2_f,
-            lo2_f,
-            az1_f,
-            s12_f,
-            valid_leg,
-            la3_f,
-            lo3_f,
-            fx,
-            fa,
-            clamp=clamp,
-        )
+            if bool(valid_leg.all()):
+                az1_f, _, s12_f = _GEOD_INV(c_lo1, c_la1, c_lo2, c_la2, False, False, False)
+            else:
+                az1_f, _, s12_f = _GEOD_INV(
+                    np.where(valid_leg, c_lo1, 0.0),
+                    np.where(valid_leg, c_la1, 0.0),
+                    np.where(valid_leg, c_lo2, 0.0),
+                    np.where(valid_leg, c_la2, 0.0),
+                    False,
+                    False,
+                    False,
+                )
+            valid_leg &= (s12_f > 0.0) & np.isfinite(s12_f) & np.isfinite(az1_f)
+            _cross_track_batch_newton(
+                c_la1,
+                c_lo1,
+                c_la2,
+                c_lo2,
+                az1_f,
+                s12_f,
+                valid_leg,
+                la3_f[lo:hi],
+                lo3_f[lo:hi],
+                fx[lo:hi],
+                fa[lo:hi],
+                clamp=clamp,
+            )
+
+        workers = _effective_intersect_workers(threads, n)
+        if workers <= 1:
+            _run_general_chunk((0, n))
+        else:
+            _ensure_pyproj()
+            ranges = [((i * n) // workers, ((i + 1) * n) // workers) for i in range(workers)]
+            run_in_pool(_run_general_chunk, ranges)
         return o_xtd, o_atd
     f_la1 = la1_b.flat
     f_lo1 = lo1_b.flat
@@ -4132,7 +4178,8 @@ def geodesic_intersect(
 
     Solves for the intersection minimizing `|s1| + |s2|` of the infinite geodesics defined
     by `(lat1, lon1, azi1)` and `(lat2, lon2, azi2)` via analytic unit-sphere seeding and
-    step-clamped 2-D tangent Newton iteration over public `pyproj.Geod.fwd`/`inv`.
+    step-clamped 2-D tangent Newton iteration (native Rust Karney in `'rust'` mode, or
+    public `pyproj.Geod.fwd`/`inv` in `'pyproj'` mode).
     Supports both scalar inputs and NumPy-broadcast arrays.
 
     Returns `NaN`s on invalid domain inputs, collinear/coincident geodesics, or grazing

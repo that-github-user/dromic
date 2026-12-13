@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 import pickle
 import warnings
+from collections.abc import Iterator
 from typing import Any
 
 import numpy as np
@@ -12,7 +13,15 @@ import pytest
 from pygeodesy.rhumb.aux_ import RhumbAux  # type: ignore[import-untyped]
 from tests._exact_wgs84_oracle import surface_error_m
 
-from dromic import get_geodesic_backend, rhumb_direct, rhumb_inverse, set_rhumb_backend
+from dromic import (
+    get_geodesic_backend,
+    get_numba_parallel,
+    get_rhumb_backend,
+    rhumb_direct,
+    rhumb_inverse,
+    set_geodesic_backend,
+    set_rhumb_backend,
+)
 from dromic._constants import WGS84_RQ
 from dromic._geodesic import (
     geodesic_direct,
@@ -39,6 +48,19 @@ try:
     _HAS_NUMBA = True
 except ImportError:
     _HAS_NUMBA = False
+
+
+@pytest.fixture(autouse=True)
+def _preserve_process_backend() -> Iterator[None]:
+    """Restore process-wide rhumb/geodesic backend state after each test."""
+    orig_rhumb = get_rhumb_backend()
+    orig_geod = get_geodesic_backend()
+    orig_par, orig_thr = get_numba_parallel()
+    try:
+        yield
+    finally:
+        set_rhumb_backend(orig_rhumb, parallel=orig_par, parallel_threshold=orig_thr)
+        set_geodesic_backend(orig_geod)
 
 
 def _assert_ulp_close(got: object, ref: object, max_ulp: int, label: str = "") -> None:
@@ -947,8 +969,9 @@ def test_rhumb_line_sample_uniform_exactness_edges_and_validation() -> None:
                         ref = [line.position_scalar(k * del_s) for k in range(k0, k0 + n_pts)]
                         ref_la = np.array([r[0] for r in ref], dtype=np.float64)
                         ref_lo = np.array([r[1] for r in ref], dtype=np.float64)
-                        if n_pts <= 64:
-                            # Pure-Python path: bit-identical to position_scalar(k * del_s)
+                        rh_be = get_rhumb_backend()
+                        if (rh_be == "numpy" and n_pts <= 64) or (rh_be == "rust" and n_pts < 8):
+                            # Scalar path: bit-identical to position_scalar(k * del_s)
                             np.testing.assert_array_equal(got_la, ref_la)
                             np.testing.assert_array_equal(got_lo, ref_lo)
                         else:

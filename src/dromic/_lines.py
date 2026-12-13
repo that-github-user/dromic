@@ -5,8 +5,9 @@ Ported in part from GeographicLib v2.4 (MIT License, Copyright (c) 2008-2024 Cha
 - `src/AuxLatitude.cpp`, `src/DAuxLatitude.cpp`: 6th-order auxiliary latitude series
   and 2x2 matrix divided-difference Clenshaw summation.
 
-All geodesic operations in `GeodesicLine` remain strictly backed by `pyproj.Geod`
-(Karney's C geodesic solver in PROJ).
+Geodesic operations in `GeodesicLine` dispatch to `pyproj.Geod` (Karney's C solver in
+PROJ) by default, or to the native Rust Karney `GeodLineState` solver in `dromic-rs`
+(zero `pyproj` import) when `geodesic_backend="rust"` is active.
 """
 
 from __future__ import annotations
@@ -1100,11 +1101,11 @@ class RhumbLine:
 
 
 class GeodesicLine:
-    """WGS84 geodesic line backed strictly by `pyproj.Geod` (Karney's C solver).
+    """WGS84 geodesic line backed by `pyproj.Geod` (default) or native Rust Karney (`dromic-rs`).
 
-    Caches start-point validation for fast `.position_scalar(s12)` calls and
-    exposes `.sample_uniform(...)` over PROJ's C `geod_lineinit` + `geod_position`
-    loop via `pyproj.Geod.fwd_intermediate`.
+    Caches start-point validation (and precomputed 36-float64 `GeodLineState` in `'rust'`
+    mode) for fast `.position_scalar(s12)` / `.position(s12)` / `.sample_uniform(...)`
+    evaluation without importing `pyproj` when `geodesic_backend="rust"` is active.
 
     Examples
     --------

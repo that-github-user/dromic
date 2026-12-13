@@ -226,8 +226,20 @@ pub trait SimdF64: Copy + Sized {
         self.fma(b, c.neg())
     }
     /// Lane-wise minimum (hardware semantics for finite operands).
+    ///
+    /// # NaN Invariant
+    /// Hardware `min` differs on `NaN` across ISAs (x86 `_mm*_min_pd` returns `rhs` when either
+    /// operand is `NaN`, whereas AArch64 NEON `vminq_f64` propagates `NaN`). Callers MUST guard
+    /// inputs against `NaN` upstream (or mask out `NaN` lanes via [`SimdF64::is_finite`] /
+    /// ordered comparisons) to preserve `0-ULP` cross-ISA determinism.
     fn min(self, rhs: Self) -> Self;
     /// Lane-wise maximum (hardware semantics for finite operands).
+    ///
+    /// # NaN Invariant
+    /// Hardware `max` differs on `NaN` across ISAs (x86 `_mm*_max_pd` returns `rhs` when either
+    /// operand is `NaN`, whereas AArch64 NEON `vmaxq_f64` propagates `NaN`). Callers MUST guard
+    /// inputs against `NaN` upstream (or mask out `NaN` lanes via [`SimdF64::is_finite`] /
+    /// ordered comparisons) to preserve `0-ULP` cross-ISA determinism.
     fn max(self, rhs: Self) -> Self;
     /// Lane-wise IEEE round-to-nearest-integer, ties to even.
     fn round_ties_even(self) -> Self;

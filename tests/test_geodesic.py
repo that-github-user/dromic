@@ -725,7 +725,12 @@ def test_geodesic_leg_lengths_path_length_and_polygon() -> None:
     area, perim = geodesic_polygon_area_perimeter(p_lats, p_lons)
     ref_area, ref_perim = _GEOD.polygon_area_perimeter(p_lons, p_lats)
     assert type(area) is float and type(perim) is float
-    assert area == ref_area and perim == ref_perim and area > 0.0
+    assert area > 0.0
+    if get_geodesic_backend() == "pyproj":
+        assert area == ref_area and perim == ref_perim
+    else:
+        assert abs(area - ref_area) <= max(1e-6, 1e-14 * abs(ref_area))
+        assert abs(perim - ref_perim) <= 1.5e-8
     cw_area, cw_perim = geodesic_polygon_area_perimeter(p_lats[::-1], p_lons[::-1])
     assert cw_area == -area and cw_perim == perim
     assert geodesic_polygon_area_perimeter([], []) == (0.0, 0.0)

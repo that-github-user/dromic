@@ -1,8 +1,9 @@
 THIRD-PARTY NOTICES AND ATTRIBUTION
 
 This project (`dromic`) includes algorithms, formulas, and 6th-order
-auxiliary latitude series coefficient tables ported from GeographicLib
-(version 2.4) by Charles F. F. Karney, licensed under the MIT/X11 License.
+auxiliary latitude and geodesic series coefficient tables ported from
+GeographicLib (version 2.4) by Charles F. F. Karney, licensed under the
+MIT/X11 License.
 
 Upstream Source Provenance:
 - Repository: https://github.com/geographiclib/geographiclib (v2.4)
@@ -13,6 +14,10 @@ Upstream Source Provenance:
   divided-difference Clenshaw summation (`DClenshaw`).
 - `src/Rhumb.cpp`: `Rhumb::GenInverse` and `RhumbLine::GenPosition`
   loxodrome formulations.
+- `src/Geodesic.cpp`, `src/geodesic.c`, and `src/PolygonArea.cpp`:
+  6th-order Karney (2013) geodesic series (`A1m1f`, `C1f`, `C1pf`, `A2m1f`,
+  `C2f`, `A3f`, `C3f`, `C4f`), `Astroid` antipodal starter, `GeodesicLine`,
+  and `PolygonArea` accumulator (ported natively into `dromic-core::geodesic`).
 - `include/GeographicLib/AuxAngle.hpp`: Normalized 2D `(y, x)` angle
   representation.
 - `include/GeographicLib/Math.hpp`: `sincosd`, `atan2d`, `AngDiff`, and
@@ -27,7 +32,8 @@ Academic References:
    (arXiv:2303.03219).
 3. C. F. F. Karney, "Algorithms for geodesics," Journal of Geodesy 87(1),
    43-55 (2013), https://doi.org/10.1007/s00190-012-0578-z (wrapped via
-   pyproj.Geod / PROJ).
+   pyproj.Geod / PROJ in default pure-Python mode; ported natively into
+   `dromic-core::geodesic` in optional `dromic-rs`).
 
 GeographicLib MIT/X11 License Notice:
 

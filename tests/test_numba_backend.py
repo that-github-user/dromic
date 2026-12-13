@@ -18,10 +18,12 @@ import pytest
 from tests._exact_wgs84_oracle import surface_error_m
 
 from dromic import (
+    get_geodesic_backend,
     get_numba_parallel,
     get_rhumb_backend,
     rhumb_direct,
     rhumb_inverse,
+    set_geodesic_backend,
     set_numba_parallel,
     set_rhumb_backend,
 )
@@ -112,12 +114,14 @@ def test_numba_fastmath_strictly_disabled_ast_and_runtime() -> None:
 def _preserve_process_backend() -> Iterator[None]:
     """Restore the process-wide backend/parallel state after each test (for `DROMIC_BACKEND`)."""
     orig_be = get_rhumb_backend()
+    orig_geod = get_geodesic_backend()
     orig_par, orig_thr = get_numba_parallel()
     try:
         yield
     finally:
         set_numba_parallel(orig_par, threshold=orig_thr)
-        set_rhumb_backend(orig_be)
+        set_rhumb_backend(orig_be, parallel=orig_par, parallel_threshold=orig_thr)
+        set_geodesic_backend(orig_geod)
 
 
 def test_backend_selection_and_parallel_controls() -> None:

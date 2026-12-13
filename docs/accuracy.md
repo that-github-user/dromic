@@ -58,47 +58,47 @@ All six regimes (300k global uniform, 250k near-zonal down to `0` and `1e-15°`,
 2. **Same-formula Python rhumb baseline (`PyGeodesy 26.11.11 RhumbAux`):** `RhumbAux(exact=False)` evaluates the identical Karney 2024 $O(n^6)$ auxiliary-latitude series (`1,237.9 µs/pair` inverse = `807.8 pairs/s`, `1,769.0 µs/pair` direct = `565.3 pairs/s`), engineered for scalar pure-Python object ergonomics rather than vectorized arrays.
 3. **Regenerating charts:** `python scripts/generate_charts.py` (stdlib only, zero third-party plotting dependencies; enforces zero text overlaps via `_assert_no_text_overlaps`).
 
-### Windows `AMD64` Scaling (`N = 1` to `N = 10,000,000`, 32-core Windows 11, Python 3.12.16, NumPy 2.5.5, pyproj 3.8.0, Numba 0.68.1 `fastmath=False`, `dromic-rs` `avx2+fma`)
+### Windows `AMD64` Scaling (`N = 1` to `N = 10,000,000`, 32-core Windows 11, Python 3.12.16, NumPy 2.5.5, pyproj 3.8.0, Numba 0.68.1 `fastmath=False`, `dromic-rs 0.6.0 avx2+fma`)
 
 #### Inverse (`ns/pair`, ratios vs Baseline `pyproj.Geod.inv` at same `N`, standard allocating API)
 
 | Batch `N` | Baseline: `pyproj.Geod.inv` (C, 1T) | `dromic` Geod Rust (1T / 32c Rayon) | `dromic` NumPy (1T / 8T) | `dromic` Numba (1T / 32c) | `dromic` Rhumb Rust (1T / 32c Rayon) |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| `1` (scalar) | `703.2 ns` | **`572.9 ns` (`1.23x`)** *(direct `408.3 ns`)* | `1,725.8 ns` (`0.41x`) | `331.2 ns` (`2.12x`) | **`233.6 ns` (`3.01x`)** *(direct `115.8 ns`)* |
-| `10` | `747.6 ns` | **`176.9 ns` (`4.22x`)** | `2,363.3 ns` (`0.32x`) | `237.5 ns` (`3.15x`) | **`66.4 ns` (`11.27x`)** |
-| `100` | `479.2 ns` | **`95.7 ns` (`5.01x`)** | `1,033.0 ns` (`0.46x`) | `72.8 ns` (`6.58x`) | **`22.8 ns` (`21.06x`)** |
-| `1,000` | `483.4 ns` | `77.9` / **`68.8 ns` (`7.03x`)** | `176.6 ns` (`2.74x`) | `57.5` / `39.7 ns` (`12.2x`) | **`21.2 ns` (`22.77x`)** / `29.1 ns` |
-| `10,000` | `728.4 ns` | `76.9` / **`21.7 ns` (`33.5x`)** | `75.7 ns` (`9.62x`) | `67.0` / `10.3 ns` (`70.6x`) | `23.0` / **`5.4 ns` (`135.4x`)** |
-| `100,000` | `501.6 ns` | `77.4` / **`15.1 ns` (`33.1x`, `66.1 M/s`)** | `73.2` / `49.2 ns` (`10.0x`) | `68.3` / `5.4 ns` (`93.1x`) | `22.9` / **`4.0 ns` (`125.0x`, `249 M/s`)** |
-| `1,000,000` | `512.0 ns` | `83.0` / **`8.5 ns` (`60.5x`, `118 M/s`)** | `84.2` / `55.4 ns` (`9.26x`) | `69.6` / `5.58 ns` (`87.7x`) | `20.7` / **`3.55 ns` (`138.8x`)** |
-| `10,000,000` | `506.6 ns` | **`80.3 ns` (`6.31x`)** / **`6.6 ns` (`76.8x`, `152 M/s`)** | `78.1` / `49.5 ns` (`9.89x`) | `74.2` / `5.7 ns` (`89.2x`) | `22.0` / **`2.3 ns` (`223.8x`, `442 M/s`)** *(with `out=`: `1.25 ns` / `800 M/s`)* |
+| `1` (scalar) | `703.2 ns` | **`572.9 ns` (`1.23x`)** *(direct `408.3 ns`, `1.72x`)* | `1,725.8 ns` (`0.41x`) | `331.2 ns` (`2.12x`) | **`233.6 ns` (`3.01x`)** *(direct `115.8 ns`, `6.07x`)* |
+| `10` | `747.6 ns` | **`176.9 ns` (`4.23x`)** | `2,363.3 ns` (`0.32x`) | `237.5 ns` (`3.15x`) | **`66.4 ns` (`11.26x`)** |
+| `100` | `479.2 ns` | **`95.7 ns` (`5.01x`)** | `1,033.0 ns` (`0.46x`) | `72.8 ns` (`6.58x`) | **`22.8 ns` (`21.02x`)** |
+| `1,000` | `483.4 ns` | `77.9` / **`68.8 ns` (`7.03x`)** | `176.6 ns` (`2.74x`) | `57.5` / `39.7 ns` (`12.18x`) | **`21.2 ns` (`22.80x`)** / `29.1 ns` |
+| `10,000` | `511.1 ns` | `80.9` / **`10.2 ns` (`50.11x`)** | `76.0 ns` (`6.73x`) | `67.0` / `11.5 ns` (`44.44x`) | `20.7` / **`5.9 ns` (`86.63x`)** |
+| `100,000` | `511.4 ns` | `90.9` / **`12.3 ns` (`41.58x`, `81.3 M/s`)** | `74.2` / `51.3 ns` (`9.97x`) | `68.3` / `4.8 ns` (`106.5x`) | `22.6` / **`2.8 ns` (`182.6x`, `357 M/s`)** |
+| `1,000,000` | `492.6 ns` | `83.2` / **`8.7 ns` (`56.62x`, `115 M/s`)** | `77.4` / `51.8 ns` (`9.51x`) | `69.6` / `9.8 ns` (`50.27x`) | `24.5` / **`3.4 ns` (`144.9x`, `294 M/s`)** |
+| `10,000,000` | `506.6 ns` | **`80.3 ns` (`6.31x`)** / **`6.6 ns` (`76.8x`, `152 M/s`)** | `78.1` / `52.2 ns` (`9.71x`) | `74.2` / `5.7 ns` (`88.9x`) | `22.0` / **`2.26 ns` (`223.8x`, `442 M/s`)** *(with `out=`: `1.35 ns` / `741 M/s`)* |
 
 #### Direct (`ns/pair`, ratios vs Baseline `pyproj.Geod.fwd` at same `N`, standard allocating API)
 
 | Batch `N` | Baseline: `pyproj.Geod.fwd` (C, 1T) | `dromic` Geod Rust (1T / 32c Rayon) | `dromic` NumPy (1T / 8T) | `dromic` Numba (1T / 32c) | `dromic` Rhumb Rust (1T / 32c Rayon) |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| `1` (scalar) | `382.5 ns` | **`323.0 ns` (`1.18x`)** *(direct `166.1 ns`)* | `2,029.4 ns` (`0.19x`) | `349.3 ns` (`1.09x`) | **`266.9 ns` (`1.43x`)** *(direct `152.9 ns`)* |
+| `1` (scalar) | `382.5 ns` | **`323.0 ns` (`1.18x`)** *(direct `166.1 ns`, `2.30x`)* | `2,029.4 ns` (`0.19x`) | `349.3 ns` (`1.09x`) | **`266.9 ns` (`1.43x`)** *(direct `152.9 ns`, `2.50x`)* |
 | `10` | `449.6 ns` | **`93.4 ns` (`4.81x`)** | `2,332.3 ns` (`0.19x`) | `245.5 ns` (`1.83x`) | **`75.7 ns` (`5.94x`)** |
 | `100` | `183.3 ns` | **`37.2 ns` (`4.93x`)** | `1,160.5 ns` (`0.16x`) | `97.1 ns` (`1.89x`) | **`26.6 ns` (`6.89x`)** |
-| `1,000` | `171.3 ns` | `29.9` / **`28.2 ns` (`6.06x`)** | `199.0 ns` (`0.86x`) | `87.7` / `32.3 ns` (`5.30x`) | **`25.0 ns` (`6.85x`)** / `30.8 ns` |
-| `10,000` | `252.9 ns` | `29.4` / **`7.8 ns` (`32.3x`)** | `100.0 ns` (`2.53x`) | `90.8` / `10.7 ns` (`23.7x`) | `28.0` / **`5.2 ns` (`48.4x`)** |
-| `100,000` | `187.4 ns` | `29.1` / **`4.4 ns` (`42.9x`, `229 M/s`)** | `97.9` / `74.9 ns` (`2.42x`) | `91.0` / `10.3 ns` (`18.3x`) | `26.6` / **`4.0 ns` (`47.1x`, `252 M/s`)** |
-| `1,000,000` | `188.0 ns` | `33.5` / **`4.5 ns` (`42.1x`, `224 M/s`)** | `104.3` / `56.0 ns` (`3.20x`) | `91.9` / `6.10 ns` (`29.4x`) | `24.9` / **`3.58 ns` (`50.1x`)** |
-| `10,000,000` | `188.6 ns` | **`33.4 ns` (`5.65x`)** / **`3.3 ns` (`57.7x`, `306 M/s`)** | `103.9` / `54.3 ns` (`3.29x`) | `99.5` / `6.5 ns` (`29.0x`) | `26.2` / **`2.5 ns` (`74.6x`, `395 M/s`)** *(with `out=`: `1.53 ns` / `654 M/s`)* |
+| `1,000` | `171.3 ns` | `29.9` / **`28.2 ns` (`6.07x`)** | `199.0 ns` (`0.86x`) | `87.7` / `32.3 ns` (`5.30x`) | **`25.0 ns` (`6.85x`)** / `30.8 ns` |
+| `10,000` | `182.1 ns` | `33.8` / **`6.1 ns` (`29.85x`)** | `101.9 ns` (`1.79x`) | `90.8` / `11.6 ns` (`15.70x`) | `24.1` / **`5.1 ns` (`35.71x`)** |
+| `100,000` | `180.7 ns` | `30.5` / **`4.5 ns` (`40.16x`, `222 M/s`)** | `100.6` / `61.9 ns` (`2.92x`) | `91.0` / `5.3 ns` (`34.09x`) | `27.5` / **`4.6 ns` (`39.28x`, `217 M/s`)** |
+| `1,000,000` | `179.9 ns` | `33.4` / **`4.4 ns` (`40.89x`, `227 M/s`)** | `102.3` / `61.0 ns` (`2.95x`) | `91.9` / `9.5 ns` (`18.94x`) | `25.9` / **`3.2 ns` (`56.22x`, `313 M/s`)** |
+| `10,000,000` | `188.6 ns` | **`33.4 ns` (`5.65x`)** / **`3.27 ns` (`57.7x`, `306 M/s`)** | `103.9` / `73.6 ns` (`2.56x`) | `99.5` / `6.52 ns` (`28.9x`) | `26.2` / **`2.53 ns` (`74.6x`, `395 M/s`)** *(with `out=`: `1.63 ns` / `613 M/s`)* |
 
 #### Single-Calc Scalar, Stateful Primitives, Fused Geometry & Spatial Highlights (AMD64 Windows)
 
 | Call | Pure Python / `pyproj` C | Optional Numba | Optional Rust (`dromic[rust]`) | Notes |
 | :--- | ---: | ---: | ---: | :--- |
 | **Cold accelerator import** | `~50 ms` (`dromic`) | `~350 ms` warm (`4–15 s` cold) | **`1.73 ms`** (`dromic_rs`) | Zero JIT warm-up, zero `pyproj` import |
-| `dromic.{numba,rust}.rhumb_distance_scalar` (`N = 1`) | `1,605 ns` (`math`) | `149.1 ns` (`6.71 M/s`) | **`91.7 ns` (`10.91 M/s`)** | Direct `METH_FASTCALL` (`7.7x` vs C `Geod.inv`) |
-| `dromic.{numba,rust}.rhumb_inverse_scalar` (`N = 1`) | `1,740 ns` (`math`) | `179.6 ns` (`5.57 M/s`) | **`115.8 ns` (`8.64 M/s`)** | `10,690x` vs `PyGeodesy.RhumbAux` |
-| `dromic.rust.geodesic_{inverse,direct,distance}_scalar` (`N = 1`) | `963` / `619` / `870 ns` | — | **`408.3`** / **`166.1`** / **`379.5 ns`** | Native Karney (2013) (`1.7x`–`2.3x` vs raw C `Geod`) |
+| `dromic.{numba,rust}.rhumb_distance_scalar` (`N = 1`) | `1,605 ns` (`math`) | `149.1 ns` (`6.71 M/s`) | **`91.7 ns` (`10.91 M/s`)** | Direct `METH_FASTCALL` (`7.7x` vs raw C `Geod.inv` `703.2 ns`) |
+| `dromic.{numba,rust}.rhumb_inverse_scalar` (`N = 1`) | `1,740 ns` (`math`) | `179.6 ns` (`5.57 M/s`) | **`115.8 ns` (`8.64 M/s`)** | `10,690x` vs `PyGeodesy.RhumbAux` (`807.8/s`) |
+| `dromic.rust.geodesic_{inverse,direct,distance}_scalar` (`N = 1`) | `963` / `619` / `870 ns` *(wrapper)* | — | **`408.3`** / **`166.1`** / **`379.5 ns`** | Native Karney (`1.72x`/`2.30x` vs raw C `Geod` `703.2`/`382.5 ns`) |
 | `RhumbLine.position_scalar` / `RhumbPoint.distance_to` (oblique) | `1,510` / `1,094 ns` | `418` / `412 ns` | **`262`** / **`201 ns`** | Shared 17-`f64` / 11-`f64` zero-copy ABI |
 | `GeodesicLine.sample_uniform` / `geodesic_intermediate` (`100 pts`) | `9.81` / `11.40 µs` | — | **`5.11`** / **`5.91 µs`** | Native Rust 36-`f64` `GeodLineState` |
-| `geodesic_intersect` (`N = 1` / `10k`) | `7.78 µs` / `14.6 ms` (`8T`) | — | **`1.53 µs`** / **`0.81 ms`** | **`5.1x` scalar / `18.3x` batch** vs 8T C |
-| `geodesic_segment_intersect` (`N = 1` / `10k`) | `6.19 µs` / `27.8 ms` (`8T`) | — | **`1.07 µs`** / **`1.18 ms`** | **`5.8x` scalar / `23.2x` batch** vs 8T C |
-| `geodesic_cross_track` (`N = 1` / `10k`) | `11.25 µs` / `158.4 ms` (`8T`) | — | **`2.88 µs`** / **`2.79 ms`** | **`3.9x` scalar / `56.6x` batch** vs 8T C |
+| `geodesic_intersect` (`N = 1` / `10k`) | `7.78 µs` / `14.6 ms` (`8T`) | — | **`1.53 µs`** / **`0.81 ms`** | **`5.1x` scalar / `18.0x` batch** vs 8T C |
+| `geodesic_segment_intersect` (`N = 1` / `10k`) | `6.19 µs` / `27.8 ms` (`8T`) | — | **`1.07 µs`** / **`1.18 ms`** | **`5.8x` scalar / `23.6x` batch** vs 8T C |
+| `geodesic_cross_track` (`N = 1` / `10k`) | `11.25 µs` / `158.4 ms` (`8T`) | — | **`2.88 µs`** / **`2.79 ms`** | **`3.9x` scalar / `56.8x` batch** vs 8T C |
 | `rhumb_cross_track` (`N = 1` / `10k`) | `41.24 µs` / `23.5 ms` (`8T`) | — | **`4.09 µs`** / **`2.89 ms`** | **`10.1x` scalar / `8.1x` batch** vs 8T NumPy+C |
 | `geodesic_nearest_on_path` / `rhumb_nearest_on_path` (`M = 1k, Q = 1k`) | `103.0` / `160.2 ms` | — | **`2.59`** / **`3.51 ms`** | **`39.8x` / `45.6x`** native Schur-Bow + Rayon |
 | `geodesic_pdist` (`1k`, cond) / `geodesic_cdist` (`1k x 1k`) | `41.30` / `77.79 ns/cell` (`8T`) | — | **`2.97`** / **`5.37 ns/cell`** | **`337` / `186 M/s`** (`13.9x` / `14.5x` vs 8T C) |
@@ -110,41 +110,41 @@ All six regimes (300k global uniform, 250k near-zonal down to `0` and `1e-15°`,
 
 ---
 
-### Linux `x86_64` CI (`ubuntu-24.04`, 4 vCPUs, Python 3.12.16, NumPy 2.5.5, pyproj 3.8.0, `dromic-rs 0.5.0 avx512`)
+### Linux `x86_64` CI (`ubuntu-24.04`, 4 vCPUs, Python 3.12.16, NumPy 2.5.5, pyproj 3.8.0, `dromic-rs 0.6.0 avx512`)
 
-#### Inverse & Direct (`ns/pair`, ratios vs Baseline `pyproj.Geod` C at same `N`)
+#### Inverse, Direct & Distance (`ns/pair`, ratios vs Baseline `pyproj.Geod` C at same `N`)
 
-| Batch `N` | Op | Baseline: `pyproj.Geod` (C, 1T) | `dromic` NumPy (1T) | `dromic` Numba (4c) | `dromic` Rust (1T AVX-512) | `dromic` Rust (4c AVX-512) |
+| Batch `N` | Op | Baseline: `pyproj.Geod` (C, 1T) | `dromic` Geod Rust (1T / 4c AVX-512) | `dromic` NumPy (1T) | `dromic` Numba (4c) | `dromic` Rhumb Rust (1T / 4c AVX-512) |
 | ---: | :--- | ---: | ---: | ---: | ---: | ---: |
-| `1` | Inverse | `1,336.6 ns` | `2,625.7 ns` (`0.51x`) | `524.9 ns` (`2.55x`) | **`328.3 ns` (`4.07x`)** *(direct `221.2 ns`)* | `327.5 ns` *(serial)* |
-| `10` | Inverse | `1,282.1 ns` | `3,459.4 ns` (`0.37x`) | `405.6 ns` (`3.16x`) | **`107.4 ns` (`11.94x`)** | **`107.0 ns` (`11.98x`)** |
-| `100` | Inverse | `869.0 ns` | `1,613.7 ns` (`0.54x`) | `151.4 ns` (`5.74x`) | **`29.1 ns` (`29.83x`)** | **`29.1 ns` (`29.84x`)** |
-| `1,000` | Inverse | `827.0 ns` | `264.4 ns` (`3.13x`) | `57.3 ns` (`14.44x`) | `20.0 ns` (`41.40x`) | **`15.5 ns` (`53.23x`)** |
-| `100,000` | Inverse | `983.7 ns` | `123.7 ns` (`7.95x`) | `48.9 ns` (`20.14x`) | `18.3 ns` (`53.68x`) | **`7.1 ns` (`138.2x`, `140 M/s`)** |
-| `10,000,000` | Inverse | `965.7 ns` | `124.6 ns` (`7.75x`) | `46.2 ns` (`20.91x`) | `19.0 ns` (`50.84x`) | **`7.3 ns` (`132.3x`, `137 M/s`)** |
-| `10,000,000` | Direct | `354.6 ns` | `158.6 ns` (`2.24x`) | `57.6 ns` (`6.16x`) | `22.9 ns` (`15.48x`) | **`8.8 ns` (`40.27x`, `114 M/s`)** |
-| `1,000,000` | Distance | `964.7 ns` *(Hav `54.6 ns`)* | `104.9 ns` (`9.22x`) | `36.5 ns` (`26.49x`) | **`14.7 ns` (`65.8x`, `3.7x` vs Hav)** | **`6.0 ns` (`161.5x`, `167 M/s`, `9.1x` vs Hav)** |
+| `1` | Inverse | `1,229.5 ns` | **`1,103.4 ns` (`1.11x`)** *(direct `963.0 ns`)* | `2,672.1 ns` (`0.46x`) | `547.8 ns` (`2.24x`) | **`331.5 ns` (`3.71x`)** *(direct `233.6 ns`)* |
+| `10` | Inverse | `1,193.4 ns` | **`266.0 ns` (`4.49x`)** | `3,273.3 ns` (`0.36x`) | `407.7 ns` (`2.93x`) | **`93.5 ns` (`12.76x`)** |
+| `100` | Inverse | `819.9 ns` | **`125.7 ns` (`6.52x`)** | `1,528.8 ns` (`0.54x`) | `148.9 ns` (`5.51x`) | **`27.0 ns` (`30.37x`)** |
+| `1,000` | Inverse | `919.3 ns` | `86.4` / **`42.1 ns` (`21.84x`)** | `265.1 ns` (`3.47x`) | `57.3 ns` (`16.04x`) | `20.4` / **`14.5 ns` (`63.40x`)** |
+| `100,000` | Inverse | `941.6 ns` | `84.0` / **`34.5 ns` (`27.29x`, `29.0 M/s`)** | `123.6 ns` (`7.62x`) | `49.9 ns` (`18.87x`) | `18.1` / **`6.7 ns` (`140.5x`, `149.7 M/s`)** |
+| `10,000,000` | Inverse | `942.6 ns` | `87.5` (`10.77x`) / **`32.9 ns` (`28.65x`, `30.4 M/s`)** | `125.6 ns` (`7.50x`) | `47.5 ns` (`19.84x`) | `20.0` (`47.1x`) / **`7.0 ns` (`134.7x`, `143.5 M/s`)** |
+| `10,000,000` | Direct | `353.3 ns` | `30.2` (`11.70x`) / **`10.7 ns` (`33.02x`, `93.8 M/s`)** | `157.9 ns` (`2.24x`) | `55.3 ns` (`6.39x`) | `22.4` (`15.8x`) / **`8.4 ns` (`42.06x`, `119.3 M/s`)** |
+| `1,000,000` | Distance | `936.6 ns` *(Hav `51.7 ns`)* | `77.8` / **`29.5 ns` (`31.75x`, `33.9 M/s`, `1.75x` Hav)** | `100.9 ns` (`9.28x`) | `36.4 ns` (`25.73x`) | **`15.0` (`3.45x` Hav)** / **`5.4 ns` (`173.4x`, `185.9 M/s`, `9.6x` Hav)** |
 
-*(Additional Linux `x86_64` 4-vCPU AVX-512 Rust highlights: `rhumb_pdist(1k, cond)` **`2.11 ns/cell` (`474 M/s`)**, `GRS80`/`MARS` (`1M`) **`7.18–7.20 ns/pair` (`139 M/s`)**, `FAI_SPHERE` **`5.25 ns/pair` (`191 M/s`)**, `Table(100k).within_radius` **`94 µs`**, `nearest_k(16)` **`188 µs`** (`7.9x` vs Numba), `dromic.rust.rhumb_distance_scalar` **`169.9 ns`** (`5.88 M/s`), `geodesic_inverse(threads=8)` **`333.8 ns/pair` (`2.90x`)**, `geodesic_direct(threads=8)` **`125.6 ns/pair` (`2.83x`)**.)*
+*(Additional Linux `x86_64` 4-vCPU AVX-512 Rust highlights: `geodesic_pdist(1k, cond)` **`14.79 ns/cell` (`67.6 M/s`, `11.6x` vs 8T C)**, `geodesic_cdist` **`27.45 ns/cell` (`36.4 M/s`, `12.1x`)**, `rhumb_pdist(1k, cond)` **`2.14 ns/cell` (`466 M/s`)**, `GRS80`/`MARS`/`FAI_SPHERE` rhumb **`6.63`/`6.59`/`4.90 ns`**, `MARS`/`FAI_SPHERE` geod **`36.01`/`7.34 ns`**, `geodesic_intersect(10k)` **`0.91 µs` (`5.9x`)**, `geodesic_segment_intersect(10k)` **`1.35 µs` (`5.6x`)**, `geodesic_cross_track(10k)` **`2.95 µs` (`7.9x`)**, `geodesic`/`rhumb_nearest_on_path(1k x 1k)` **`18.27`/`28.83 ms` (`7.1x`/`7.2x`)**, `Table(100k)` rhumb **`92`/`174 µs`** & geod **`89`/`194 µs`**, `dromic.rust.rhumb_distance_scalar` **`166.8 ns` (`6.0 M/s`)**, `dromic.rust.geodesic_direct_scalar` **`342.3 ns`**, default `geodesic_inverse(8T C)` **`338.7 ns` (`2.77x`)**, `geodesic_direct(8T C)` **`135.6 ns` (`2.61x`)**.)*
 
 ---
 
-### Linux `aarch64` CI (`ubuntu-24.04-arm`, 4 vCPUs, Python 3.12.16, NumPy 2.5.5, pyproj 3.8.0, `dromic-rs 0.5.0 neon`)
+### Linux `aarch64` CI (`ubuntu-24.04-arm`, 4 vCPUs, Python 3.12.16, NumPy 2.5.5, pyproj 3.8.0, `dromic-rs 0.6.0 neon`)
 
-#### Inverse & Direct (`ns/pair`, ratios vs Baseline `pyproj.Geod` C at same `N`)
+#### Inverse, Direct & Distance (`ns/pair`, ratios vs Baseline `pyproj.Geod` C at same `N`)
 
-| Batch `N` | Op | Baseline: `pyproj.Geod` (C, 1T) | `dromic` NumPy (1T) | `dromic` Numba (4c) | `dromic` Rust (1T NEON) | `dromic` Rust (4c NEON) |
+| Batch `N` | Op | Baseline: `pyproj.Geod` (C, 1T) | `dromic` Geod Rust (1T / 4c NEON) | `dromic` NumPy (1T) | `dromic` Numba (4c) | `dromic` Rhumb Rust (1T / 4c NEON) |
 | ---: | :--- | ---: | ---: | ---: | ---: | ---: |
-| `1` | Inverse | `1,325.9 ns` | `2,493.1 ns` (`0.53x`) | `557.5 ns` (`2.38x`) | **`398.6 ns` (`3.33x`)** *(direct `271.4 ns`)* | `400.4 ns` *(serial)* |
-| `10` | Inverse | `1,284.9 ns` | `3,357.8 ns` (`0.38x`) | `414.8 ns` (`3.10x`) | **`128.6 ns` (`9.99x`)** | **`127.7 ns` (`10.06x`)** |
-| `100` | Inverse | `920.4 ns` | `1,647.0 ns` (`0.56x`) | `165.8 ns` (`5.55x`) | **`78.8 ns` (`11.68x`)** | **`78.8 ns` (`11.68x`)** |
-| `1,000` | Inverse | `906.8 ns` | `329.9 ns` (`2.75x`) | `49.1 ns` (`18.46x`) | `74.0 ns` (`12.26x`) | **`25.5 ns` (`35.57x`)** |
-| `100,000` | Inverse | `913.0 ns` | `184.4 ns` (`4.95x`) | `39.8 ns` (`22.96x`) | `73.4 ns` (`12.43x`) | **`18.7 ns` (`48.93x`, `53.6 M/s`)** |
-| `10,000,000` | Inverse | `901.1 ns` | `182.1 ns` (`4.95x`) | `37.5 ns` (`24.04x`) | `74.3 ns` (`12.12x`) | **`19.0 ns` (`47.47x`, `52.7 M/s`)** |
-| `10,000,000` | Direct | `351.6 ns` | `202.2 ns` (`1.74x`) | `45.8 ns` (`7.68x`) | `75.4 ns` (`4.67x`) | **`19.2 ns` (`18.29x`, `52.0 M/s`)** |
-| `1,000,000` | Distance | `906.8 ns` *(Hav `61.4 ns`)* | `155.8 ns` (`5.79x`) | `31.3 ns` (`28.85x`) | **`57.2 ns` (`15.8x`, beats Hav 1T)** | **`15.1 ns` (`59.8x`, `66.3 M/s`, `4.1x` vs Hav)** |
+| `1` | Inverse | `1,319.0 ns` | **`1,220.2 ns` (`1.08x`)** *(direct `1,036.2 ns`)* | `2,512.0 ns` (`0.53x`) | `544.4 ns` (`2.42x`) | **`408.9 ns` (`3.23x`)** *(direct `269.1 ns`)* |
+| `10` | Inverse | `1,285.1 ns` | **`479.0 ns` (`2.68x`)** | `3,372.4 ns` (`0.38x`) | `407.1 ns` (`3.16x`) | **`134.2 ns` (`9.58x`)** |
+| `100` | Inverse | `932.1 ns` | **`321.4 ns` (`2.90x`)** | `1,656.6 ns` (`0.56x`) | `164.0 ns` (`5.68x`) | **`79.3 ns` (`11.75x`)** |
+| `1,000` | Inverse | `907.9 ns` | `289.1` / **`82.0 ns` (`11.07x`)** | `342.1 ns` (`2.65x`) | `49.7 ns` (`18.27x`) | `74.1` / **`25.8 ns` (`35.19x`)** |
+| `100,000` | Inverse | `913.9 ns` | `285.6` / **`72.1 ns` (`12.68x`, `13.9 M/s`)** | `192.4 ns` (`4.75x`) | `39.7 ns` (`23.02x`) | `73.3` / **`18.7 ns` (`48.87x`, `53.5 M/s`)** |
+| `10,000,000` | Inverse | `903.7 ns` | `288.6` (`3.13x`) / **`73.0 ns` (`12.38x`, `13.7 M/s`)** | `189.3 ns` (`4.77x`) | `37.8 ns` (`23.91x`) | `74.5` (`12.1x`) / **`18.9 ns` (`47.81x`, `53.0 M/s`)** |
+| `10,000,000` | Direct | `351.6 ns` | `109.7` (`3.21x`) / **`27.8 ns` (`12.65x`, `36.0 M/s`)** | `209.2 ns` (`1.68x`) | `46.1 ns` (`7.63x`) | `75.5` (`4.66x`) / **`19.1 ns` (`18.41x`, `52.3 M/s`)** |
+| `1,000,000` | Distance | `904.7 ns` *(Hav `62.6 ns`)* | `259.3` / **`68.1 ns` (`13.28x`, `14.7 M/s`)** | `162.9 ns` (`5.55x`) | `31.4 ns` (`28.81x`) | **`57.6` (`1.09x` Hav)** / **`15.2 ns` (`59.52x`, `65.9 M/s`, `4.1x` Hav)** |
 
-*(Additional Linux `aarch64` 4-vCPU NEON Rust highlights: `rhumb_pdist(1k, cond)` **`5.48 ns/cell` (`182 M/s`)**, `GRS80`/`MARS` (`1M`) **`18.96–18.98 ns/pair` (`52.7 M/s`)**, `FAI_SPHERE` **`14.46 ns/pair` (`69.2 M/s`)**, `Table(100k).within_radius` **`93 µs`**, `nearest_k(16)` **`184 µs`** (`3.8x` vs Numba), `dromic.rust.rhumb_distance_scalar` **`218.7 ns`** (`4.57 M/s`), `geodesic_inverse(threads=8)` **`237.3 ns/pair` (`3.80x`)**, `geodesic_direct(threads=8)` **`95.7 ns/pair` (`3.69x`)**.)*
+*(Additional Linux `aarch64` 4-vCPU NEON Rust highlights: `geodesic_pdist(1k, cond)` **`32.43 ns/cell` (`30.8 M/s`, `4.3x` vs 8T C)**, `geodesic_cdist` **`64.06 ns/cell` (`15.6 M/s`, `3.8x`)**, `rhumb_pdist(1k, cond)` **`5.50 ns/cell` (`182 M/s`)**, `GRS80`/`MARS`/`FAI_SPHERE` rhumb **`18.99`/`18.95`/`14.44 ns`**, `MARS`/`FAI_SPHERE` geod **`77.00`/`17.63 ns`**, `geodesic_intersect(10k)` **`0.65 µs` (`8.3x`)**, `geodesic_segment_intersect(10k)` **`0.99 µs` (`7.8x`)**, `geodesic_cross_track(10k)` **`2.27 µs` (`11.2x`)**, `geodesic`/`rhumb_nearest_on_path(1k x 1k)` **`15.46`/`23.54 ms` (`9.7x`/`10.4x`)**, `Table(100k)` rhumb **`141`/`261 µs`** & geod **`101`/`206 µs`**, `dromic.rust.rhumb_distance_scalar` **`220.8 ns` (`4.5 M/s`)**, `dromic.rust.geodesic_direct_scalar` **`374.0 ns`**, default `geodesic_inverse(8T C)` **`247.3 ns` (`3.66x`)**, `geodesic_direct(8T C)` **`97.8 ns` (`3.61x`)**.)*
 
 ---
 
@@ -169,6 +169,6 @@ Evaluated across `1,000,000` global random pairs (`|lat| <= 75°`) and `1,000,00
 
 | Platform | Textbook NumPy Haversine (1T) | `dromic` NumPy (1T / 8T) | `dromic` Rhumb Rust (1T / MT) | `dromic` Geodesic Rust (1T / MT) | `dromic` Geodesic (8T C) |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| **Windows AMD64 (32c, `avx2+fma`)** | `47.3 ns` (`21.1 M/s`) | `65.8` / **`46.9 ns`** (`1.01x`) | **`13.5 ns`** / **`1.07 ns`** (`937 M/s`, **`44x`**) | `72.6 ns` / **`6.6 ns`** (`151 M/s`, **`7.1x` vs Hav**) | `82.8 ns` |
-| **Linux `x86_64` CI (4c, `avx512`)** | `54.6 ns` (`18.3 M/s`) | `104.9 ns` | **`14.7 ns`** / **`6.0 ns`** (`167 M/s`, **`9.1x`**) | *(measured on CI push)* | `332.9 ns` |
-| **Linux `aarch64` CI (4c, `neon`)** | `61.4 ns` (`16.3 M/s`) | `155.8 ns` | **`57.2 ns`** / **`15.1 ns`** (`66.3 M/s`, **`4.1x`**) | *(measured on CI push)* | `243.8 ns` |
+| **Windows AMD64 (32c, `avx2+fma`)** | `47.3 ns` (`21.1 M/s`) | `65.8` / **`44.9 ns`** (`1.05x` at `10M`) | **`14.3 ns`** / **`1.05 ns`** (`952 M/s`, **`45x`** `out=`) | `72.6 ns` / **`6.6 ns`** (`151 M/s`, **`7.1x` vs Hav**) | `82.8 ns` |
+| **Linux `x86_64` CI (4c, `avx512`)** | `51.7 ns` (`19.3 M/s`) | `100.9 ns` | **`15.0 ns`** / **`5.4 ns`** (`185.9 M/s`, **`9.6x`**) | `77.8 ns` / **`29.5 ns`** (`33.9 M/s`, **`1.75x` vs Hav**) | `324.2 ns` |
+| **Linux `aarch64` CI (4c, `neon`)** | `62.6 ns` (`16.0 M/s`) | `162.9 ns` | **`57.6 ns`** / **`15.2 ns`** (`65.9 M/s`, **`4.1x`**) | `259.3 ns` / **`68.1 ns`** (`14.7 M/s`, `13.3x` vs C) | `234.6 ns` |

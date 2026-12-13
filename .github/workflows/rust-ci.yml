@@ -54,10 +54,12 @@ jobs:
       - name: Check Rust formatting (cargo fmt)
         run: cargo fmt --manifest-path rust/Cargo.toml --all -- --check
 
-      - name: Run Clippy lints with warnings denied
+      - name: Run Clippy lints and no_std check with warnings denied
         env:
           PYO3_PYTHON: ${{ steps.setup-python.outputs.python-path }}
-        run: cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets --locked -- -D warnings
+        run: |
+          cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets --locked -- -D warnings
+          cargo check --manifest-path rust/Cargo.toml -p dromic-core --no-default-features --features libm --locked
 
       - name: Run Rust core tests under DROMIC_SIMD=scalar
         env:
@@ -79,7 +81,7 @@ jobs:
 
       - name: Install and run cargo-deny license, advisory, and source audit
         run: |
-          cargo install --locked cargo-deny
+          cargo install --locked cargo-deny@0.22.3
           cargo deny --manifest-path rust/Cargo.toml check
 
   wheel-test:
@@ -139,12 +141,11 @@ jobs:
         run: |
           python -c "import sys, dromic; assert dromic.get_rhumb_backend() == 'numpy'; assert dromic.get_geodesic_backend() == 'pyproj'; assert dromic.get_backend() == 'numpy'; assert not ({'numba', 'pyproj', 'dromic_rs'} & set(sys.modules))"
 
-      - name: Verify zero-pyproj-import guarantee under DROMIC_BACKEND=rust
+      - name: Verify zero-pyproj-import guarantee under DROMIC_BACKEND=rust and auto
         shell: bash
-        env:
-          DROMIC_BACKEND: rust
         run: |
-          python -c "import sys, dromic; assert dromic.get_geodesic_backend() == 'rust'; dromic.geodesic_inverse(36.85, -76.29, 50.80, -1.09); dromic.geodesic_intersect(0.0, 0.0, 45.0, 0.0, 2.0, 315.0); assert 'pyproj' not in sys.modules"
+          DROMIC_BACKEND=rust python -c "import sys, dromic; assert dromic.get_geodesic_backend() == 'rust'; dromic.geodesic_inverse(36.85, -76.29, 50.80, -1.09); dromic.geodesic_intersect(0.0, 0.0, 45.0, 0.0, 2.0, 315.0); assert 'pyproj' not in sys.modules"
+          DROMIC_BACKEND=auto python -c "import sys, dromic; assert dromic.get_rhumb_backend() == 'rust' and dromic.get_geodesic_backend() == 'rust'; dromic.geodesic_inverse(36.85, -76.29, 50.80, -1.09); assert 'pyproj' not in sys.modules"
 
       - name: Run dromic.rust docstring examples (doctests)
         shell: bash
@@ -155,6 +156,12 @@ jobs:
         env:
           DROMIC_BACKEND: rust
         run: pytest --ignore=tests/test_packaging.py -v
+
+      - name: Run Rust integration suite under DROMIC_BACKEND=auto
+        shell: bash
+        env:
+          DROMIC_BACKEND: auto
+        run: pytest tests/test_rust_backend.py tests/test_rust_geodesic.py -v
 
       - name: Verify core dromic wheel stays 100% pure Python
         shell: bash

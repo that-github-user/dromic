@@ -19,24 +19,46 @@ use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyList, PyTuple};
 
-static DEFAULT_PARALLEL: AtomicBool = AtomicBool::new(true);
-static DEFAULT_PARALLEL_THRESHOLD: AtomicUsize = AtomicUsize::new(512);
+static DEFAULT_RHUMB_PARALLEL: AtomicBool = AtomicBool::new(true);
+static DEFAULT_RHUMB_PARALLEL_THRESHOLD: AtomicUsize = AtomicUsize::new(512);
+static DEFAULT_GEOD_PARALLEL: AtomicBool = AtomicBool::new(true);
+static DEFAULT_GEOD_PARALLEL_THRESHOLD: AtomicUsize = AtomicUsize::new(512);
 static PYARRAY_TYPE: OnceLock<usize> = OnceLock::new();
 static F64_DESCR: OnceLock<usize> = OnceLock::new();
 
-/// Update process-wide default parallel config used by zero-overhead 4-arg `_rhumb_*_fast`
-/// entry points (called from Python whenever global backend / parallel settings change).
+/// Update process-wide default rhumb parallel config used by zero-overhead 4-arg
+/// `_rhumb_*_fast` entry points (called from Python whenever global rhumb settings change).
 #[inline]
 pub fn set_default_parallel_opts(parallel: bool, parallel_threshold: usize) {
-    DEFAULT_PARALLEL_THRESHOLD.store(parallel_threshold.max(1), Ordering::Release);
-    DEFAULT_PARALLEL.store(parallel, Ordering::Release);
+    DEFAULT_RHUMB_PARALLEL_THRESHOLD.store(parallel_threshold.max(1), Ordering::Release);
+    DEFAULT_RHUMB_PARALLEL.store(parallel, Ordering::Release);
 }
 
-/// Read process-wide default `ExecOpts` with two atomic loads (~1 ns).
+/// Update process-wide default geodesic parallel config used by zero-overhead 4-arg
+/// `_geodesic_*_fast` entry points (called from Python whenever global geodesic settings change).
+#[inline]
+pub fn set_default_geod_parallel_opts(parallel: bool, parallel_threshold: usize) {
+    DEFAULT_GEOD_PARALLEL_THRESHOLD.store(parallel_threshold.max(1), Ordering::Release);
+    DEFAULT_GEOD_PARALLEL.store(parallel, Ordering::Release);
+}
+
+/// Read process-wide default rhumb `ExecOpts` with two atomic loads (~1 ns).
 #[inline(always)]
 pub fn default_exec_opts() -> dromic_core::pool::ExecOpts {
-    let parallel = DEFAULT_PARALLEL.load(Ordering::Acquire);
-    let parallel_threshold = DEFAULT_PARALLEL_THRESHOLD.load(Ordering::Acquire);
+    let parallel = DEFAULT_RHUMB_PARALLEL.load(Ordering::Acquire);
+    let parallel_threshold = DEFAULT_RHUMB_PARALLEL_THRESHOLD.load(Ordering::Acquire);
+    dromic_core::pool::ExecOpts {
+        parallel,
+        parallel_threshold,
+        threads: None,
+    }
+}
+
+/// Read process-wide default geodesic `ExecOpts` with two atomic loads (~1 ns).
+#[inline(always)]
+pub fn default_geod_exec_opts() -> dromic_core::pool::ExecOpts {
+    let parallel = DEFAULT_GEOD_PARALLEL.load(Ordering::Acquire);
+    let parallel_threshold = DEFAULT_GEOD_PARALLEL_THRESHOLD.load(Ordering::Acquire);
     dromic_core::pool::ExecOpts {
         parallel,
         parallel_threshold,

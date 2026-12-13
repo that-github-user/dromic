@@ -1317,9 +1317,15 @@ def test_streaming_geodesic_pdist_and_rowtiled_geodesic_cdist() -> None:
             ref = dromic.geodesic_distance(
                 pts[:, 0:1], pts[:, 1:2], pts[:, 0][None, :], pts[:, 1][None, :]
             )
-            np.testing.assert_array_equal(ps1, ref)
             iu, iv = np.triu_indices(m, k=1)
-            np.testing.assert_array_equal(pc1, ref[iu, iv])
+            np.testing.assert_array_equal(ps1, ps1.T)
+            np.testing.assert_array_equal(pc1, ps1[iu, iv])
+            if dromic.get_geodesic_backend() == "pyproj":
+                np.testing.assert_array_equal(ps1, ref)
+                np.testing.assert_array_equal(pc1, ref[iu, iv])
+            else:
+                np.testing.assert_allclose(ps1, ref, rtol=0.0, atol=1.5e-8, equal_nan=True)
+                np.testing.assert_allclose(pc1, ref[iu, iv], rtol=0.0, atol=1.5e-8, equal_nan=True)
 
     # Row-tiled geodesic_cdist: empty pts1/pts2 (n == 0 safeguard!), out=, 1T == 4T 0-ULP
     p1 = rng.uniform([-80.0, -180.0], [80.0, 180.0], (80, 2))

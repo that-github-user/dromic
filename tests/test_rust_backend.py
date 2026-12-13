@@ -2139,7 +2139,8 @@ def test_rust_env_var_activation_and_unified_backend_api() -> None:
     assert proc_np.returncode == 0, f"DROMIC_BACKEND=numpy failed:\n{proc_np.stderr}"
 
     # 3. In-process set_backend / get_backend / backend() nesting, exceptions & validation
-    orig_be = dromic.get_backend()
+    orig_be = dromic.get_rhumb_backend()
+    orig_geod = dromic.get_geodesic_backend()
     orig_par, orig_thr = dromic.get_numba_parallel()
     try:
         dromic.set_backend("numpy")
@@ -2164,14 +2165,16 @@ def test_rust_env_var_activation_and_unified_backend_api() -> None:
         with pytest.raises(ValueError):
             dromic.backend("rust", parallel_threshold=0)
     finally:
-        dromic.set_backend(orig_be, parallel=orig_par, parallel_threshold=orig_thr)
+        dromic.set_rhumb_backend(orig_be, parallel=orig_par, parallel_threshold=orig_thr)
+        dromic.set_geodesic_backend(orig_geod)
 
 
 def test_rust_contextvars_thread_and_asyncio_isolation() -> None:
     """`with dromic.backend('rust'):` is isolated across 8 threads & interleaved coroutines."""
     _require_rust()
 
-    orig_be = dromic.get_backend()
+    orig_be = dromic.get_rhumb_backend()
+    orig_geod = dromic.get_geodesic_backend()
     orig_par, orig_thr = dromic.get_numba_parallel()
     rng = np.random.default_rng(20261220)
     n = 256
@@ -2278,4 +2281,5 @@ def test_rust_contextvars_thread_and_asyncio_isolation() -> None:
         assert results[3] == ["numpy"] * 3 + ["numpy"]
         assert dromic._ACTIVE_CTX_COUNT == 0
     finally:
-        dromic.set_backend(orig_be, parallel=orig_par, parallel_threshold=orig_thr)
+        dromic.set_rhumb_backend(orig_be, parallel=orig_par, parallel_threshold=orig_thr)
+        dromic.set_geodesic_backend(orig_geod)
