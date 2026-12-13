@@ -43,6 +43,9 @@ Issues = "https://github.com/that-github-user/dromic/issues"
 numba = [
     "numba>=0.60",
 ]
+rust = [
+    "dromic-rs>=0.5.0,<0.6.0",
+]
 verify = [
     "pytest>=8.0",
     "hypothesis>=6.100",

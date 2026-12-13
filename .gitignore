@@ -27,3 +27,7 @@ sbom/
 # Coverage
 .coverage
 htmlcov/
+
+# Rust build outputs
+/rust/target/
+**/target/

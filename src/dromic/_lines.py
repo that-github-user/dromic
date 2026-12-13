@@ -128,7 +128,7 @@ _SCALAR_TYPES = (int, float, np.floating, np.integer)
 
 
 class _LinesBundle(NamedTuple):
-    """Atomic immutable snapshot of optional Numba kernels for line/point/table primitives."""
+    """Atomic immutable snapshot of optional accelerated kernels for line/point/table primitives."""
 
     line_scalar: Any
     line_array: Any
@@ -148,6 +148,13 @@ class _LinesBundle(NamedTuple):
     table_build_ecef: Any = None
     table_ecef_dist_sq: Any = None
     table_within_radius_cands: Any = None
+    table_cdist: Any = None
+    table_within_radius_rhumb: Any = None
+    table_nearest_k_rhumb: Any = None
+    rhumb_nearest_on_path: Any = None
+    inv_batch: Any = None
+    dir_batch: Any = None
+    accepts_threads: bool = False
 
 
 _EMPTY_LINES_BUNDLE: _LinesBundle = _LinesBundle(
@@ -2594,14 +2601,26 @@ class RhumbPointTable:
         getter = _LINES_CTX_GETTER
         lb = _LINES_BUNDLE if getter is None else getter()
         if lb.table_dist_edges is not None:
-            lb.table_dist_edges(
-                self._state,
-                u_f,
-                v_f,
-                out_f,
-                parallel=lb.parallel,
-                parallel_threshold=lb.parallel_threshold,
-            )
+            use_par = lb.parallel if threads is None else (threads > 1)
+            if lb.accepts_threads:
+                lb.table_dist_edges(
+                    self._state,
+                    u_f,
+                    v_f,
+                    out_f,
+                    use_par,
+                    lb.parallel_threshold,
+                    None if threads is None else int(threads),
+                )
+            else:
+                lb.table_dist_edges(
+                    self._state,
+                    u_f,
+                    v_f,
+                    out_f,
+                    parallel=use_par,
+                    parallel_threshold=lb.parallel_threshold,
+                )
         else:
             _table_eval_edges_numpy(
                 self._state,
@@ -2647,15 +2666,28 @@ class RhumbPointTable:
         getter = _LINES_CTX_GETTER
         lb = _LINES_BUNDLE if getter is None else getter()
         if lb.table_inv_edges is not None:
-            lb.table_inv_edges(
-                self._state,
-                u_f,
-                v_f,
-                az_f,
-                s_f,
-                parallel=lb.parallel,
-                parallel_threshold=lb.parallel_threshold,
-            )
+            use_par = lb.parallel if threads is None else (threads > 1)
+            if lb.accepts_threads:
+                lb.table_inv_edges(
+                    self._state,
+                    u_f,
+                    v_f,
+                    az_f,
+                    s_f,
+                    use_par,
+                    lb.parallel_threshold,
+                    None if threads is None else int(threads),
+                )
+            else:
+                lb.table_inv_edges(
+                    self._state,
+                    u_f,
+                    v_f,
+                    az_f,
+                    s_f,
+                    parallel=use_par,
+                    parallel_threshold=lb.parallel_threshold,
+                )
         else:
             _table_eval_edges_numpy(
                 self._state,
@@ -2699,14 +2731,26 @@ class RhumbPointTable:
         getter = _LINES_CTX_GETTER
         lb = _LINES_BUNDLE if getter is None else getter()
         if lb.table_azi_edges is not None:
-            lb.table_azi_edges(
-                self._state,
-                u_f,
-                v_f,
-                az_f,
-                parallel=lb.parallel,
-                parallel_threshold=lb.parallel_threshold,
-            )
+            use_par = lb.parallel if threads is None else (threads > 1)
+            if lb.accepts_threads:
+                lb.table_azi_edges(
+                    self._state,
+                    u_f,
+                    v_f,
+                    az_f,
+                    use_par,
+                    lb.parallel_threshold,
+                    None if threads is None else int(threads),
+                )
+            else:
+                lb.table_azi_edges(
+                    self._state,
+                    u_f,
+                    v_f,
+                    az_f,
+                    parallel=use_par,
+                    parallel_threshold=lb.parallel_threshold,
+                )
         else:
             _table_eval_edges_numpy(
                 self._state,
@@ -2744,14 +2788,26 @@ class RhumbPointTable:
         getter = _LINES_CTX_GETTER
         lb = _LINES_BUNDLE if getter is None else getter()
         if lb.table_dist_1tok is not None:
-            lb.table_dist_1tok(
-                self._state[iu],
-                self._state,
-                v_f,
-                out_f,
-                parallel=lb.parallel,
-                parallel_threshold=lb.parallel_threshold,
-            )
+            use_par = lb.parallel if threads is None else (threads > 1)
+            if lb.accepts_threads:
+                lb.table_dist_1tok(
+                    self._state[iu],
+                    self._state,
+                    v_f,
+                    out_f,
+                    use_par,
+                    lb.parallel_threshold,
+                    None if threads is None else int(threads),
+                )
+            else:
+                lb.table_dist_1tok(
+                    self._state[iu],
+                    self._state,
+                    v_f,
+                    out_f,
+                    parallel=use_par,
+                    parallel_threshold=lb.parallel_threshold,
+                )
         else:
             _table_eval_1tok_numpy(
                 self._state[iu],
@@ -2792,15 +2848,28 @@ class RhumbPointTable:
         getter = _LINES_CTX_GETTER
         lb = _LINES_BUNDLE if getter is None else getter()
         if lb.table_inv_1tok is not None:
-            lb.table_inv_1tok(
-                self._state[iu],
-                self._state,
-                v_f,
-                az_f,
-                s_f,
-                parallel=lb.parallel,
-                parallel_threshold=lb.parallel_threshold,
-            )
+            use_par = lb.parallel if threads is None else (threads > 1)
+            if lb.accepts_threads:
+                lb.table_inv_1tok(
+                    self._state[iu],
+                    self._state,
+                    v_f,
+                    az_f,
+                    s_f,
+                    use_par,
+                    lb.parallel_threshold,
+                    None if threads is None else int(threads),
+                )
+            else:
+                lb.table_inv_1tok(
+                    self._state[iu],
+                    self._state,
+                    v_f,
+                    az_f,
+                    s_f,
+                    parallel=use_par,
+                    parallel_threshold=lb.parallel_threshold,
+                )
         else:
             _table_eval_1tok_numpy(
                 self._state[iu],
@@ -2839,14 +2908,26 @@ class RhumbPointTable:
         getter = _LINES_CTX_GETTER
         lb = _LINES_BUNDLE if getter is None else getter()
         if lb.table_azi_1tok is not None:
-            lb.table_azi_1tok(
-                self._state[iu],
-                self._state,
-                v_f,
-                az_f,
-                parallel=lb.parallel,
-                parallel_threshold=lb.parallel_threshold,
-            )
+            use_par = lb.parallel if threads is None else (threads > 1)
+            if lb.accepts_threads:
+                lb.table_azi_1tok(
+                    self._state[iu],
+                    self._state,
+                    v_f,
+                    az_f,
+                    use_par,
+                    lb.parallel_threshold,
+                    None if threads is None else int(threads),
+                )
+            else:
+                lb.table_azi_1tok(
+                    self._state[iu],
+                    self._state,
+                    v_f,
+                    az_f,
+                    parallel=use_par,
+                    parallel_threshold=lb.parallel_threshold,
+                )
         else:
             _table_eval_1tok_numpy(
                 self._state[iu],
@@ -2871,11 +2952,22 @@ class RhumbPointTable:
         getter = _LINES_CTX_GETTER
         lb = _LINES_BUNDLE if getter is None else getter()
         if lb.table_pdist is not None:
+            use_par = lb.parallel if threads is None else (threads > 1)
+            if lb.accepts_threads:
+                res_r: FloatArray = lb.table_pdist(
+                    self._state,
+                    condensed,
+                    out,
+                    use_par,
+                    lb.parallel_threshold,
+                    None if threads is None else int(threads),
+                )
+                return res_r
             res: FloatArray = lb.table_pdist(
                 self._state,
                 condensed=condensed,
                 out=out,
-                parallel=lb.parallel,
+                parallel=use_par,
                 parallel_threshold=lb.parallel_threshold,
             )
             return res
@@ -2902,6 +2994,17 @@ class RhumbPointTable:
 
         getter = _LINES_CTX_GETTER
         lb = _LINES_BUNDLE if getter is None else getter()
+        if lb.table_cdist is not None:
+            use_par = lb.parallel if threads is None else (threads > 1)
+            res_cd: FloatArray = lb.table_cdist(
+                self._state,
+                other._state,
+                out_arr,
+                use_par,
+                lb.parallel_threshold,
+                None if threads is None else int(threads),
+            )
+            return res_cd
         if m * n >= _TABLE_CDIST_SOA_THRESHOLD:
             p1 = np.column_stack((self._lats, self._lons))
             p2 = np.column_stack((other._lats, other._lons))
@@ -3009,12 +3112,25 @@ class RhumbPointTable:
             return np.empty(0, dtype=np.intp), np.empty(0, dtype=np.float64)
 
         ecef = self._get_ecef()
+        getter = _LINES_CTX_GETTER
+        lb = _LINES_BUNDLE if getter is None else getter()
+        if metric == "rhumb" and lb.table_within_radius_rhumb is not None:
+            res_wr: tuple[NDArray[np.intp], FloatArray] = lb.table_within_radius_rhumb(
+                self._state,
+                ecef,
+                la,
+                lo,
+                rad,
+                lb.parallel,
+                lb.parallel_threshold,
+                None,
+            )
+            return res_wr
+
         qx, qy, qz = _point_to_ecef_scalar(la, lo)
         r_guard = rad * (1.0 + 1e-11) + _PREFILTER_SLACK_M
         r_guard_sq = r_guard * r_guard
 
-        getter = _LINES_CTX_GETTER
-        lb = _LINES_BUNDLE if getter is None else getter()
         if lb.table_within_radius_cands is not None:
             cand: NDArray[np.intp] = lb.table_within_radius_cands(
                 ecef,
@@ -3068,9 +3184,22 @@ class RhumbPointTable:
             return np.empty(0, dtype=np.intp), np.empty(0, dtype=np.float64)
 
         ecef = self._get_ecef()
-        qx, qy, qz = _point_to_ecef_scalar(la, lo)
         getter = _LINES_CTX_GETTER
         lb = _LINES_BUNDLE if getter is None else getter()
+        if metric == "rhumb" and lb.table_nearest_k_rhumb is not None:
+            res_nk: tuple[NDArray[np.intp], FloatArray] = lb.table_nearest_k_rhumb(
+                self._state,
+                ecef,
+                la,
+                lo,
+                ki,
+                lb.parallel,
+                lb.parallel_threshold,
+                None,
+            )
+            return res_nk
+
+        qx, qy, qz = _point_to_ecef_scalar(la, lo)
         if lb.table_ecef_dist_sq is not None:
             c2: FloatArray = lb.table_ecef_dist_sq(
                 ecef,
@@ -3545,12 +3674,11 @@ def _rhumb_inv_batch_active(
     """Dispatch vectorized `rhumb_inverse` to the active backend without importing `dromic`."""
     getter = _LINES_CTX_GETTER
     lb = _LINES_BUNDLE if getter is None else getter()
-    if lb.line_array is not None:
-        from dromic._rhumb_numba import rhumb_inverse_numba
-
-        return rhumb_inverse_numba(
+    if lb.inv_batch is not None:
+        res: tuple[FloatArray, FloatArray] = lb.inv_batch(
             la1, lo1, la2, lo2, parallel=lb.parallel, parallel_threshold=lb.parallel_threshold
         )
+        return res
     return rhumb_inverse_numpy(la1, lo1, la2, lo2)
 
 
@@ -3560,12 +3688,11 @@ def _rhumb_dir_batch_active(
     """Dispatch vectorized `rhumb_direct` to the active backend without importing `dromic`."""
     getter = _LINES_CTX_GETTER
     lb = _LINES_BUNDLE if getter is None else getter()
-    if lb.line_array is not None:
-        from dromic._rhumb_numba import rhumb_direct_numba
-
-        return rhumb_direct_numba(
+    if lb.dir_batch is not None:
+        res: tuple[FloatArray, FloatArray] = lb.dir_batch(
             la1, lo1, azi, s12, parallel=lb.parallel, parallel_threshold=lb.parallel_threshold
         )
+        return res
     return rhumb_direct_numpy(la1, lo1, azi, s12)
 
 
@@ -4409,6 +4536,52 @@ def _nearest_on_path_rhumb_batch(
         out_idx[valid_q] = best_k
         out_xtd[valid_q] = x_mat[best_k, cols]
         out_atd[valid_q] = a_mat[best_k, cols]
+        return out_idx, out_xtd, out_atd
+
+    getter = _LINES_CTX_GETTER
+    lb = _LINES_BUNDLE if getter is None else getter()
+    if lb.rhumb_nearest_on_path is not None:
+        cand_q: NDArray[np.intp]
+        cand_leg: NDArray[np.intp]
+        cand_q, cand_leg = lb.rhumb_nearest_on_path(
+            la, lo, qla, qlo, lb.parallel, lb.parallel_threshold, None
+        )
+        n_cand = cand_q.shape[0]
+        if n_cand == 0:
+            return out_idx, out_xtd, out_atd
+        xc, ac = rhumb_cross_track(
+            a1[cand_leg],
+            o1[cand_leg],
+            a2[cand_leg],
+            o2[cand_leg],
+            qla[cand_q],
+            qlo[cand_q],
+            clamp=True,
+        )
+        nanc = np.isnan(xc)
+        if bool(nanc.any()):
+            lk_n = cand_leg[nanc]
+            qa_n = cand_q[nanc]
+            xc[nanc] = geodesic_distance(a1[lk_n], o1[lk_n], qla[qa_n], qlo[qa_n])
+            ac[nanc] = 0.0
+        abs_xc = np.abs(xc)
+        for t_i in range(n_cand):
+            qa = int(cand_q[t_i])
+            dk = float(abs_xc[t_i])
+            if not _isfinite(dk):
+                continue
+            cur_idx = int(out_idx[qa])
+            lk = int(cand_leg[t_i])
+            if cur_idx < 0:
+                out_idx[qa] = lk
+                out_xtd[qa] = float(xc[t_i])
+                out_atd[qa] = float(ac[t_i])
+            else:
+                cur_d = abs(float(out_xtd[qa]))
+                if not _isfinite(cur_d) or dk < cur_d or (dk == cur_d and lk < cur_idx):
+                    out_idx[qa] = lk
+                    out_xtd[qa] = float(xc[t_i])
+                    out_atd[qa] = float(ac[t_i])
         return out_idx, out_xtd, out_atd
 
     l_rh = rhumb_leg_lengths_numpy(la, lo)

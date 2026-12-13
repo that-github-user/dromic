@@ -68,7 +68,7 @@ _SCALAR_OUT_MSG = "out= is not supported for scalar or 0-D inputs."
 
 
 class _EllipsoidBundle(NamedTuple):
-    """Atomic immutable snapshot of optional Numba kernels for custom `Ellipsoid` solvers."""
+    """Atomic immutable snapshot of optional accelerated kernels for custom `Ellipsoid` solvers."""
 
     inv_scalar: Any
     dir_scalar: Any
@@ -81,6 +81,7 @@ class _EllipsoidBundle(NamedTuple):
     pack_params: Any
     parallel: bool
     parallel_threshold: int
+    accepts_threads: bool = False
 
 
 _EMPTY_ELLIPSOID_BUNDLE: _EllipsoidBundle = _EllipsoidBundle(
@@ -1008,6 +1009,18 @@ class Ellipsoid:
             buf = self._nb_buf
             if buf is None:
                 buf = self._get_nb_buf(bundle.pack_params)
+            if bundle.accepts_threads:
+                return bundle.inv_batch(
+                    la1,
+                    lo1,
+                    la2,
+                    lo2,
+                    buf,
+                    out,
+                    None if threads is None else int(threads),
+                    bundle.parallel,
+                    bundle.parallel_threshold,
+                )
             use_par = bundle.parallel if threads is None else (threads > 1)
             return bundle.inv_batch(
                 la1,
@@ -1186,6 +1199,18 @@ class Ellipsoid:
             buf = self._nb_buf
             if buf is None:
                 buf = self._get_nb_buf(bundle.pack_params)
+            if bundle.accepts_threads:
+                return bundle.dir_batch(
+                    la1,
+                    lo1,
+                    az_a,
+                    s_a,
+                    buf,
+                    out,
+                    None if threads is None else int(threads),
+                    bundle.parallel,
+                    bundle.parallel_threshold,
+                )
             use_par = bundle.parallel if threads is None else (threads > 1)
             return bundle.dir_batch(
                 la1,
@@ -1364,6 +1389,18 @@ class Ellipsoid:
             buf = self._nb_buf
             if buf is None:
                 buf = self._get_nb_buf(bundle.pack_params)
+            if bundle.accepts_threads:
+                return bundle.dist_batch(
+                    la1,
+                    lo1,
+                    la2,
+                    lo2,
+                    buf,
+                    out,
+                    None if threads is None else int(threads),
+                    bundle.parallel,
+                    bundle.parallel_threshold,
+                )
             use_par = bundle.parallel if threads is None else (threads > 1)
             return bundle.dist_batch(
                 la1,
@@ -1541,6 +1578,18 @@ class Ellipsoid:
             buf = self._nb_buf
             if buf is None:
                 buf = self._get_nb_buf(bundle.pack_params)
+            if bundle.accepts_threads:
+                return bundle.azi_batch(
+                    la1,
+                    lo1,
+                    la2,
+                    lo2,
+                    buf,
+                    out,
+                    None if threads is None else int(threads),
+                    bundle.parallel,
+                    bundle.parallel_threshold,
+                )
             use_par = bundle.parallel if threads is None else (threads > 1)
             return bundle.azi_batch(
                 la1,

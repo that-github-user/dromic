@@ -5,7 +5,9 @@ from __future__ import annotations
 import ast
 import inspect
 import math
+import os
 import warnings
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -105,9 +107,24 @@ def test_numba_fastmath_strictly_disabled_ast_and_runtime() -> None:
         assert inspect.signature(fn).parameters["parallel_threshold"].default == 512
 
 
+@pytest.fixture(autouse=True)
+def _preserve_process_backend() -> Iterator[None]:
+    """Restore the process-wide backend/parallel state after each test (for `DROMIC_BACKEND`)."""
+    orig_be = get_rhumb_backend()
+    orig_par, orig_thr = get_numba_parallel()
+    try:
+        yield
+    finally:
+        set_numba_parallel(orig_par, threshold=orig_thr)
+        set_rhumb_backend(orig_be)
+
+
 def test_backend_selection_and_parallel_controls() -> None:
     """Backend switcher and Numba parallel controls validate and restore cleanly."""
-    assert get_rhumb_backend() == "numpy"
+    orig_backend = get_rhumb_backend()
+    env_backend = os.environ.get("DROMIC_BACKEND", "").strip().lower()
+    expected_initial = env_backend if env_backend else "numpy"
+    assert orig_backend == expected_initial
     default_par, default_thr = get_numba_parallel()
     assert default_par is True
     assert default_thr > 0
@@ -130,8 +147,8 @@ def test_backend_selection_and_parallel_controls() -> None:
         assert get_numba_parallel() == (True, 32_768)
     finally:
         set_numba_parallel(default_par, threshold=default_thr)
-        set_rhumb_backend("numpy")
-        assert get_rhumb_backend() == "numpy"
+        set_rhumb_backend(orig_backend)
+        assert get_rhumb_backend() == orig_backend
 
 
 def test_numba_scalar_native_float_and_extreme_longitudes() -> None:

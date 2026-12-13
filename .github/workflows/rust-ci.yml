@@ -1,0 +1,202 @@
+name: Rust CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  config:
+    name: Configure runner matrix
+    runs-on: ubuntu-24.04
+    outputs:
+      bench_arches: ${{ steps.set-matrix.outputs.bench_arches }}
+      wheel_matrix: ${{ steps.set-matrix.outputs.wheel_matrix }}
+    steps:
+      - id: set-matrix
+        run: |
+          if [ "${{ github.event.repository.private }}" = "true" ]; then
+            echo 'bench_arches=[{"runner":"ubuntu-24.04","arch":"x86_64"}]' >> "$GITHUB_OUTPUT"
+            echo 'wheel_matrix=[{"runner":"ubuntu-24.04","arch":"x86_64","python":"3.11"},{"runner":"ubuntu-24.04","arch":"x86_64","python":"3.12"},{"runner":"ubuntu-24.04","arch":"x86_64","python":"3.13"},{"runner":"ubuntu-24.04","arch":"x86_64","python":"3.14"},{"runner":"windows-latest","arch":"AMD64","python":"3.12"},{"runner":"macos-latest","arch":"arm64","python":"3.12"}]' >> "$GITHUB_OUTPUT"
+          else
+            echo 'bench_arches=[{"runner":"ubuntu-24.04","arch":"x86_64"},{"runner":"ubuntu-24.04-arm","arch":"aarch64"}]' >> "$GITHUB_OUTPUT"
+            echo 'wheel_matrix=[{"runner":"ubuntu-24.04","arch":"x86_64","python":"3.11"},{"runner":"ubuntu-24.04","arch":"x86_64","python":"3.12"},{"runner":"ubuntu-24.04","arch":"x86_64","python":"3.13"},{"runner":"ubuntu-24.04","arch":"x86_64","python":"3.14"},{"runner":"ubuntu-24.04-arm","arch":"aarch64","python":"3.12"},{"runner":"windows-latest","arch":"AMD64","python":"3.12"},{"runner":"macos-latest","arch":"arm64","python":"3.12"}]' >> "$GITHUB_OUTPUT"
+          fi
+
+  rust-audit:
+    name: Rust audit, clippy, SIMD ULP & cargo-deny
+    runs-on: ubuntu-24.04
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - id: setup-python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+
+      - name: Ensure stable Rust toolchain with rustfmt and clippy
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+          rustup default stable
+          rustc --version
+          cargo --version
+
+      - name: Check Rust formatting (cargo fmt)
+        run: cargo fmt --manifest-path rust/Cargo.toml --all -- --check
+
+      - name: Run Clippy lints with warnings denied
+        env:
+          PYO3_PYTHON: ${{ steps.setup-python.outputs.python-path }}
+        run: cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets --locked -- -D warnings
+
+      - name: Run Rust workspace tests under DROMIC_SIMD=scalar
+        env:
+          PYO3_PYTHON: ${{ steps.setup-python.outputs.python-path }}
+          DROMIC_SIMD: scalar
+        run: cargo test --manifest-path rust/Cargo.toml --workspace --release --locked
+
+      - name: Run Rust workspace tests under DROMIC_SIMD=avx2
+        env:
+          PYO3_PYTHON: ${{ steps.setup-python.outputs.python-path }}
+          DROMIC_SIMD: avx2
+        run: cargo test --manifest-path rust/Cargo.toml --workspace --release --locked
+
+      - name: Verify exact symbolic O(n^6) and SIMD Remez coefficients
+        run: |
+          python -O scripts/derive_coeffs.py --check
+          python -O scripts/derive_simd_coeffs.py --check
+
+      - name: Install and run cargo-deny license, advisory, and source audit
+        run: |
+          cargo install --locked cargo-deny
+          cargo deny --manifest-path rust/Cargo.toml check
+
+  wheel-test:
+    name: Wheel & parity (${{ matrix.target.arch }} / py${{ matrix.target.python }})
+    needs: [config]
+    runs-on: ${{ matrix.target.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJson(needs.config.outputs.wheel_matrix) }}
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - id: setup-python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: ${{ matrix.target.python }}
+
+      - name: Ensure stable Rust toolchain
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustc --version
+          cargo --version
+
+      - name: Build dromic-rs release wheel with maturin
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip hatchling "maturin>=1.7,<2.0"
+          PYTHON_BIN="$(python -c 'import sys; print(sys.executable)')"
+          maturin build \
+            --manifest-path rust/crates/dromic-py/Cargo.toml \
+            --release \
+            --locked \
+            --interpreter "$PYTHON_BIN" \
+            -o dist-rust
+
+      - name: Install dromic-rs wheel and dromic[dev]
+        shell: bash
+        run: |
+          python -m pip install dist-rust/dromic_rs-*.whl
+          python -m pip install -e ".[dev]"
+
+      - name: Run Rust NEON workspace tests on aarch64
+        if: ${{ matrix.target.arch == 'aarch64' }}
+        shell: bash
+        env:
+          PYO3_PYTHON: ${{ steps.setup-python.outputs.python-path }}
+          DROMIC_SIMD: neon
+        run: |
+          cargo test --manifest-path rust/Cargo.toml --workspace --release --locked
+          python -c "import dromic.rust as dr; isa = dr.cpu_isa(); print('Active ISA:', isa); assert isa == 'neon', isa"
+
+      - name: Verify lazy import and pure-Python default backend
+        shell: bash
+        run: |
+          python -c "import sys, dromic; assert dromic.get_rhumb_backend() == 'numpy'; assert dromic.get_backend() == 'numpy'; assert not ({'numba', 'pyproj', 'dromic_rs'} & set(sys.modules))"
+
+      - name: Run dromic.rust docstring examples (doctests)
+        shell: bash
+        run: pytest --doctest-modules src/dromic/rust.py -v
+
+      - name: Run full test suite under DROMIC_BACKEND=rust
+        shell: bash
+        env:
+          DROMIC_BACKEND: rust
+        run: pytest --ignore=tests/test_packaging.py -v
+
+      - name: Verify core dromic wheel stays 100% pure Python
+        shell: bash
+        run: |
+          rm -rf dist
+          python -m pip wheel --no-deps --no-build-isolation -w dist .
+          python -m pytest tests/test_packaging.py -v
+
+  rust-benchmark:
+    name: Rust benchmark (${{ matrix.target.arch }})
+    needs: [config]
+    runs-on: ${{ matrix.target.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJson(needs.config.outputs.bench_arches) }}
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+
+      - name: Ensure stable Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - name: Build dromic-rs release wheel and install dromic[dev,numba]
+        run: |
+          python -m pip install --upgrade pip hatchling "maturin>=1.7,<2.0"
+          PYTHON_BIN="$(python -c 'import sys; print(sys.executable)')"
+          maturin build \
+            --manifest-path rust/crates/dromic-py/Cargo.toml \
+            --release \
+            --locked \
+            --interpreter "$PYTHON_BIN" \
+            -o dist-rust
+          python -m pip install dist-rust/dromic_rs-*.whl
+          python -m pip install -e ".[dev,numba]"
+
+      - name: Run N = 1 to 1e7 Rust vs Numba vs NumPy vs C benchmarks
+        run: |
+          python benchmarks/bench_dromic.py | tee bench-rust-${{ matrix.target.arch }}.md
+          cat bench-rust-${{ matrix.target.arch }}.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Rust benchmark report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: benchmark-rust-${{ matrix.target.arch }}
+          path: bench-rust-${{ matrix.target.arch }}.md

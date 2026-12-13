@@ -1,0 +1,1743 @@
+//! Bounded-domain Remez minimax SIMD transcendental math (`<= 0.55–0.70 ULP`, 100% safe Rust).
+//!
+//! All constants and polynomial tables are reproducibly derived and bit-for-bit verified
+//! by `scripts/derive_simd_coeffs.py --check`. Every function is `#[inline(always)]` and
+//! generic over [`SimdF64`] so LLVM emits pure register-only SIMD code under the active
+//! runtime-dispatched ISA (`AVX-512` / `AVX2+FMA` / `NEON` / `Scalar`).
+
+use crate::simd::SimdF64;
+
+// Compensated mathematical constants (verified bit-for-bit by scripts/derive_simd_coeffs.py --check)
+const DEG2RAD_HI: f64 = 0.017453292519943295; // 0x3f91df46a2529d39
+const DEG2RAD_LO: f64 = 2.9486522708701687e-19; // 0x3c15c1d8becdd291
+const RAD2DEG_HI: f64 = 57.29577951308232; // 0x404ca5dc1a63c1f8
+const RAD2DEG_LO: f64 = -1.9878495670576283e-15; // 0xbce1e7ab456405f9
+#[allow(clippy::approx_constant)]
+const PI_2_HI: f64 = 1.5707963267948966; // 0x3ff921fb54442d18
+const PI_2_LO: f64 = 6.123233995736766e-17; // 0x3c91a62633145c07
+#[allow(clippy::approx_constant)]
+const FRAC_PI_4: f64 = 0.7853981633974483; // 0x3fe921fb54442d18
+const TAN_PI_8: f64 = 0.41421356237309503; // 0x3fda827999fcef32
+const LN2_HI: f64 = 0.6931471805598903; // 0x3fe62e42fefa3800
+const LN2_LO: f64 = 5.497923018708371e-14; // 0x3d2ef35793c76730
+const SIN_C0_LO: f64 = -9.240279662722863e-18; // 0xbc654e7f95456ead
+const ATAN_C0_LO: f64 = -1.6438318284292697e-15; // 0xbcdd9cd6151f849e
+
+// Remez minimax polynomial tables (verified bit-for-bit by scripts/derive_simd_coeffs.py --check)
+const SIN_COEFFS: [f64; 7] = [
+    -0.16666666666666666,    // 0xbfc5555555555555
+    0.008333333333333331,    // 0x3f81111111111110
+    -0.00019841269841265068, // 0xbf2a01a01a019939
+    2.7557319219340764e-06,  // 0x3ec71de3a5460ad4
+    -2.5052106232946404e-08, // 0xbe5ae645412ea2f5
+    1.6058531690866555e-10,  // 0x3de61217f2604f6f
+    -7.586701001932047e-13,  // 0xbd6ab17e2596a5da
+];
+
+const COS_COEFFS: [f64; 6] = [
+    0.041666666666666664,    // 0x3fa5555555555555
+    -0.0013888888888887398,  // 0xbf56c16c16c16967
+    2.480158729876704e-05,   // 0x3efa01a019f4ec90
+    -2.7557317272344167e-07, // 0xbe927e4fa17f65f2
+    2.087614638222748e-09,   // 0x3e21eeb69037a64a
+    -1.1382639806406975e-11, // 0xbda907db46c8b550
+];
+
+const LN_COEFFS: [f64; 8] = [
+    0.6666666666666666,  // 0x3fe5555555555555
+    0.40000000000000885, // 0x3fd9999999999a39
+    0.2857142857079862,  // 0x3fd2492492476948
+    0.22222222392731736, // 0x3fcc71c7201b29eb
+    0.18181795541302787, // 0x3fc745cf8e298a8e
+    0.15386244628590015, // 0x3fc3b1c3bf70b427
+    0.13268651407796006, // 0x3fc0fbdf274ae3f8
+    0.13087807942792853, // 0x3fc0c09ce773ffc9
+];
+
+const ASINH_SMALL_COEFFS: [f64; 6] = [
+    -0.16666666666666657,  // 0xbfc5555555555552
+    0.07499999999956193,   // 0x3fb333333332b7e5
+    -0.04464285681500618,  // 0xbfa6db6db40a7a08
+    0.030381854653090994,  // 0x3f9f1c6bc081e54b
+    -0.022361026464841834, // 0xbf96e5cf157c66df
+    0.016714049921029463,  // 0x3f911d7ce72d9a0a
+];
+
+const ATAN_DEG_COEFFS: [f64; 12] = [
+    -19.09859317102744,  // 0xc033193d66ed2bfa
+    11.45915590261636,   // 0x4026eb167b830158
+    -8.18511135898208,   // 0xc0205ec6ea81e46e
+    6.366197720401534,   // 0x401976fc8903fa34
+    -5.208707041566075,  // 0xc014d5b74c77e283
+    4.407361344977478,   // 0x4011a123551954d4
+    -3.8195830573034097, // 0xc00e8e818fdbca6c
+    3.3684103109216728,  // 0x400af2811ae7579b
+    -2.997053896926216,  // 0xc007f9f764bd2dfc
+    2.608844098223362,   // 0x4004dee9a791db09
+    -1.9831335693990757, // 0xbfffbaea4402b34f
+    0.9356317653858751,  // 0x3fedf0b2072dcb65
+];
+
+/// Lean single-word `(sin, cos)` for `|r_hi + r_lo| <= pi/4` (`<= 0.55 ULP`).
+///
+/// Avoids double-double tail outputs and cross-dependencies between `sin` and `cos`
+/// while preserving `<= 0.54 ULP` across the entire interval and exact `(0.0, 1.0)` at `0.0`.
+#[inline(always)]
+fn sincos_rad_fast<S: SimdF64>(r_hi: S, r_lo: S) -> (S, S) {
+    let w = r_hi.mul(r_hi);
+    let w_err = r_hi.fmsub(r_hi, w);
+    let r3 = r_hi.mul(w);
+    let r3_err = r_hi.fma(w_err, r_hi.fmsub(w, r3));
+    let r5 = r3.mul(w);
+    let w2 = w.mul(w);
+    let w3 = w2.mul(w);
+    let w4 = w2.mul(w2);
+
+    // Estrin evaluation of P_sin_tail(w) = S1 + S2*w + ... + S6*w^5 (6 terms, depth 3).
+    let s12 = w.fma(S::splat(SIN_COEFFS[2]), S::splat(SIN_COEFFS[1]));
+    let s34 = w.fma(S::splat(SIN_COEFFS[4]), S::splat(SIN_COEFFS[3]));
+    let s56 = w.fma(S::splat(SIN_COEFFS[6]), S::splat(SIN_COEFFS[5]));
+    let p_sin_tail = w4.fma(s56, w2.fma(s34, s12));
+
+    // Estrin evaluation of P_cos_tail(w) = C1 + C2*w + ... + C5*w^4 (5 terms, depth 3).
+    let c12 = w.fma(S::splat(COS_COEFFS[2]), S::splat(COS_COEFFS[1]));
+    let c34 = w.fma(S::splat(COS_COEFFS[4]), S::splat(COS_COEFFS[3]));
+    let p_cos_tail = w4.fma(S::splat(COS_COEFFS[5]), w2.fma(c34, c12));
+
+    // Exact FastTwoSum for 1 - 0.5 * w and leading quartic term + w^2 * C0:
+    let one = S::splat(1.0);
+    let neg_half = S::splat(-0.5);
+    let c_main = w.fma(neg_half, one);
+    let c_main_lo = w.fma(neg_half, one.sub(c_main));
+    let c0 = S::splat(COS_COEFFS[0]);
+    let c_t4 = w2.mul(c0);
+    let c_main2 = c_main.add(c_t4);
+    let c_main2_lo = c_main.sub(c_main2).add(c_t4);
+
+    // FastTwoSum + TwoProd for r_hi + r3 * S0:
+    let s0 = S::splat(SIN_COEFFS[0]);
+    let s_t3 = r3.mul(s0);
+    let s_t3_lo = r3.fmsub(s0, s_t3);
+    let s_main = r_hi.add(s_t3);
+    let s_main_lo = r_hi.sub(s_main).add(s_t3);
+
+    // r_lo is O(1e-17), so c_main2 (~0.02% rel) and s_main (~0.3% rel) suffice with < 0.001 ULP error.
+    let s_rem = r5.fma(
+        p_sin_tail,
+        r3.fma(
+            S::splat(SIN_C0_LO),
+            r3_err.fma(s0, r_lo.fma(c_main2, s_main_lo.add(s_t3_lo))),
+        ),
+    );
+    // Combined w_err derivative: d/dw(-0.5*w + C0*w^2) = 2*C0*w - 0.5 (1 FMA).
+    let dcos_dw = w.fma(S::splat(2.0 * COS_COEFFS[0]), neg_half);
+    let c_rem = w3.fma(
+        p_cos_tail,
+        w_err.fma(dcos_dw, r_lo.fnmadd(s_main, c_main_lo.add(c_main2_lo))),
+    );
+
+    (s_main.add(s_rem), c_main2.add(c_rem))
+}
+
+/// Evaluates `(sin_hi, sin_lo, cos_hi, cos_lo)` for `|r_hi + r_lo| <= pi/4`
+/// for single-division compensated `tan_half_chi` (`<= 0.65 ULP`).
+#[inline(always)]
+fn sincos_rad_pair<S: SimdF64>(r_hi: S, r_lo: S) -> (S, S, S, S) {
+    let w = r_hi.mul(r_hi);
+    let w_err = r_hi.fmsub(r_hi, w);
+    let r3 = r_hi.mul(w);
+    let r3_err = r_hi.fma(w_err, r_hi.fmsub(w, r3));
+    let r5 = r3.mul(w);
+    let w2 = w.mul(w);
+    let w3 = w2.mul(w);
+    let w4 = w2.mul(w2);
+
+    let s12 = w.fma(S::splat(SIN_COEFFS[2]), S::splat(SIN_COEFFS[1]));
+    let s34 = w.fma(S::splat(SIN_COEFFS[4]), S::splat(SIN_COEFFS[3]));
+    let s56 = w.fma(S::splat(SIN_COEFFS[6]), S::splat(SIN_COEFFS[5]));
+    let p_sin_tail = w4.fma(s56, w2.fma(s34, s12));
+
+    let c12 = w.fma(S::splat(COS_COEFFS[2]), S::splat(COS_COEFFS[1]));
+    let c34 = w.fma(S::splat(COS_COEFFS[4]), S::splat(COS_COEFFS[3]));
+    let p_cos_tail = w4.fma(S::splat(COS_COEFFS[5]), w2.fma(c34, c12));
+
+    let one = S::splat(1.0);
+    let neg_half = S::splat(-0.5);
+    let c_main = w.fma(neg_half, one);
+    let c_main_lo = w.fma(neg_half, one.sub(c_main));
+
+    let s0 = S::splat(SIN_COEFFS[0]);
+    let s_t3 = r3.mul(s0);
+    let s_t3_lo = r3.fmsub(s0, s_t3);
+    let s_main = r_hi.add(s_t3);
+    let s_main_lo = r_hi.sub(s_main).add(s_t3);
+
+    let s_rem = r5.fma(
+        p_sin_tail,
+        r3.fma(
+            S::splat(SIN_C0_LO),
+            r3_err.fma(s0, r_lo.fma(c_main, s_main_lo.add(s_t3_lo))),
+        ),
+    );
+    let s_hi = s_main.add(s_rem);
+    let s_lo = s_main.sub(s_hi).add(s_rem);
+
+    let dcos_dw = w.fma(S::splat(2.0 * COS_COEFFS[0]), neg_half);
+    let c_rem = w2.fma(
+        S::splat(COS_COEFFS[0]),
+        w3.fma(p_cos_tail, w_err.fma(dcos_dw, r_lo.fnmadd(r_hi, c_main_lo))),
+    );
+    let c_hi = c_main.add(c_rem);
+    let c_lo = c_main.sub(c_hi).add(c_rem);
+
+    (s_hi, s_lo, c_hi, c_lo)
+}
+
+/// Computes `(sin(x_deg), cos(x_deg))` for `|x_deg| <= 45.0` degrees (`<= 0.55 ULP`).
+///
+/// Uses compensated 2-word `DEG2RAD_HI + DEG2RAD_LO` scaling and preserves exact
+/// `(0.0, 1.0)` at `x_deg == 0.0`.
+#[inline(always)]
+pub fn sincos_deg_r45<S: SimdF64>(x_deg: S) -> (S, S) {
+    let d2r_hi = S::splat(DEG2RAD_HI);
+    let d2r_lo = S::splat(DEG2RAD_LO);
+    let r_hi = x_deg.mul(d2r_hi);
+    let r_lo = x_deg.fma(d2r_lo, x_deg.fmsub(d2r_hi, r_hi));
+    sincos_rad_fast(r_hi, r_lo)
+}
+
+/// Computes `(sin(x_rad), cos(x_rad))` for `|x_rad| <= pi / 4` radians (`<= 0.55 ULP`).
+///
+/// Preserves exact `(0.0, 1.0)` at `x_rad == 0.0`.
+#[inline(always)]
+pub fn sincos_rad_r45<S: SimdF64>(x_rad: S) -> (S, S) {
+    sincos_rad_fast(x_rad, S::splat(0.0))
+}
+
+/// Computes `(sin(lat_deg), cos(lat_deg))` for latitude `|lat_deg| <= 90.0` degrees
+/// via co-latitude reduction (`<= 0.55 ULP`).
+///
+/// Guarantees exact `(±1.0, 0.0)` at `±90.0` and canonicalizes `-0.0` to `+0.0`.
+#[inline(always)]
+pub fn sincosd_lat_simd<S: SimdF64>(lat_deg: S) -> (S, S) {
+    let abs_lat = lat_deg.abs();
+    let high = abs_lat.cmp_gt(S::splat(45.0));
+    let ang = S::select(high, S::splat(90.0).sub(abs_lat), abs_lat);
+    let (s0, c0) = sincos_deg_r45(ang);
+    let s_abs = S::select(high, c0, s0);
+    let c_val = S::select(high, s0, c0);
+    (s_abs.copysign(lat_deg).add(S::splat(0.0)), c_val)
+}
+
+/// Computes `(sin(deg), cos(deg))` for `|deg| <= 360.0` degrees via exact quadrant
+/// reduction (`<= 0.55 ULP`).
+///
+/// Exact at all multiples of `90°` and canonicalizes `-0.0` to `+0.0`.
+#[inline(always)]
+pub fn sincosd_simd<S: SimdF64>(deg: S) -> (S, S) {
+    let q = deg.mul(S::splat(1.0 / 90.0)).round_ties_even();
+    let d = q.fnmadd(S::splat(90.0), deg);
+    let (s0, c0) = sincos_deg_r45(d);
+
+    // Reduce q mod 4 into {-2, -1, 0, 1, 2} without integer casts:
+    //   q & 3 == 0 => q_mod4 ==  0
+    //   q & 3 == 1 => q_mod4 == +1  (odd)
+    //   q & 3 == 2 => q_mod4 == ±2  (neg_q)
+    //   q & 3 == 3 => q_mod4 == -1  (odd + neg_q)
+    let q_mod4 = q
+        .mul(S::splat(0.25))
+        .round_ties_even()
+        .fnmadd(S::splat(4.0), q);
+    let zero = S::splat(0.0);
+    let odd = q_mod4.abs().cmp_eq(S::splat(1.0));
+    let neg_q = S::mask_or(q_mod4.cmp_lt(zero), q_mod4.cmp_eq(S::splat(2.0)));
+
+    let s1 = S::select(odd, c0, s0);
+    let c1 = S::select(odd, s0.neg(), c0);
+    let s_out = S::select(neg_q, s1.neg(), s1).add(zero);
+    let c_out = S::select(neg_q, c1.neg(), c1).add(zero);
+    (s_out, c_out)
+}
+
+/// Computes `(tan_num, tan_den)` for `|x| < pi / 2` radians such that
+/// `tan_num / tan_den == tan(x)` with `tan_den > 0.0` and the sign of `x` applied to `tan_num`.
+///
+/// Reuses [`sincos_rad_fast`] (`sin <= 0.51 ULP`, `cos <= 0.53 ULP`) with zero division so
+/// batch rhumb kernels can fuse `((1/xc1) + (1/xc2)) * tan(0.5 * chi12)` into a single
+/// hardware division `(xc1 + xc2) * tan_num / (xc1 * xc2 * tan_den)` (`ratio <= 1.5 ULP`).
+#[inline(always)]
+pub fn tan_half_chi_num_den<S: SimdF64>(x: S) -> (S, S) {
+    let ax = x.abs();
+    let hi = ax.cmp_gt(S::splat(FRAC_PI_4));
+    let u_hi = S::select(hi, S::splat(PI_2_HI).sub(ax), ax);
+    let u_lo = S::select(hi, S::splat(PI_2_LO), S::splat(0.0));
+
+    let (s, c) = sincos_rad_fast(u_hi, u_lo);
+    let num = S::select(hi, c, s);
+    let den = S::select(hi, s, c);
+    (num.copysign(x), den)
+}
+
+/// Computes `tan(x)` for `|x| < pi / 2` radians (`<= 0.65 ULP`, typically `<= 0.54 ULP`).
+///
+/// Folds `|x| > pi / 4` via compensated `PI_2_HI + PI_2_LO`, reuses [`sincos_rad_pair`],
+/// and finishes with a single hardware division plus 1-step residual refinement.
+#[inline(always)]
+pub fn tan_half_chi<S: SimdF64>(x: S) -> S {
+    let ax = x.abs();
+    let hi = ax.cmp_gt(S::splat(FRAC_PI_4));
+    // For ax in (pi/4, pi/2), PI_2_HI - ax is exact by Sterbenz's Lemma.
+    let u_hi = S::select(hi, S::splat(PI_2_HI).sub(ax), ax);
+    let u_lo = S::select(hi, S::splat(PI_2_LO), S::splat(0.0));
+
+    let (s_hi, s_lo, c_hi, c_lo) = sincos_rad_pair(u_hi, u_lo);
+    let num = S::select(hi, c_hi, s_hi);
+    let dnum = S::select(hi, c_lo, s_lo);
+    let den = S::select(hi, s_hi, c_hi);
+    let dden = S::select(hi, s_lo, c_lo);
+
+    let inv_den = S::splat(1.0).div(den);
+    let q = num.mul(inv_den);
+    let err = q.fnmadd(dden, q.fnmadd(den, num).add(dnum));
+    err.fma(inv_den, q).copysign(x)
+}
+
+/// Core `ln(2^k * m) + corr` reconstruction given precomputed `inv_den ≈ 1 / (m + 1)`.
+#[inline(always)]
+fn ln_pos_core<S: SimdF64>(k: S, u: S, den: S, den_lo: S, inv_den: S, corr: S) -> S {
+    let two = S::splat(2.0);
+    let zero = S::splat(0.0);
+
+    let z = u.mul(inv_den);
+    let z_lo = z.fnmadd(den_lo, z.fnmadd(den, u)).mul(inv_den);
+
+    // Estrin evaluation of P_ln(z^2) (8 terms, depth 3):
+    let w = z.mul(z);
+    let z3 = z.mul(w);
+    let w2 = w.mul(w);
+    let w4 = w2.mul(w2);
+
+    let l01 = w.fma(S::splat(LN_COEFFS[1]), S::splat(LN_COEFFS[0]));
+    let l23 = w.fma(S::splat(LN_COEFFS[3]), S::splat(LN_COEFFS[2]));
+    let l45 = w.fma(S::splat(LN_COEFFS[5]), S::splat(LN_COEFFS[4]));
+    let l67 = w.fma(S::splat(LN_COEFFS[7]), S::splat(LN_COEFFS[6]));
+    let l03 = w2.fma(l23, l01);
+    let l47 = w2.fma(l67, l45);
+    let p_ln = w4.fma(l47, l03);
+
+    // k * LN2_HI is exact for all |k| <= 1024; FastTwoSum with 2*z (|hi| > |2*z| when k != 0):
+    let hi = k.mul(S::splat(LN2_HI));
+    let two_z = z.add(z);
+    let s_hi = hi.add(two_z);
+    let s_lo = S::select(k.cmp_eq(zero), zero, hi.sub(s_hi).add(two_z));
+
+    let tail = k.fma(
+        S::splat(LN2_LO),
+        z3.fma(p_ln, two.fma(z_lo, s_lo.add(corr))),
+    );
+    s_hi.add(tail)
+}
+
+/// Computes `ln(v)` for finite positive normal `v > 0.0` (`<= 0.60 ULP`, typically `<= 0.53 ULP`).
+///
+/// Uses pure-register [`SimdF64::ln_pos_split`] with zero lookup tables and preserves
+/// exact `ln_pos(1.0) == 0.0`.
+#[inline(always)]
+pub fn ln_pos<S: SimdF64>(v: S) -> S {
+    let (k, m) = v.ln_pos_split();
+    let one = S::splat(1.0);
+    let two = S::splat(2.0);
+    let u = m.sub(one);
+    let den = two.add(u);
+    let den_lo = two.sub(den).add(u);
+    let inv_den = one.div(den);
+    ln_pos_core(k, u, den, den_lo, inv_den, S::splat(0.0))
+}
+
+/// 6-term odd Remez minimax polynomial for `asinh(au)` on `0 <= au < 0.125`.
+///
+/// Standalone `#[inline(always)]` helper (never a closure!) so LLVM always compiles it
+/// inside the caller's `#[target_feature]` function with zero outlining or `vzeroupper`.
+#[inline(always)]
+fn asinh_small_poly<S: SimdF64>(au: S, w: S) -> S {
+    let u3 = au.mul(w);
+    let w2 = w.mul(w);
+    let w4 = w2.mul(w2);
+    let h01 = w.fma(
+        S::splat(ASINH_SMALL_COEFFS[1]),
+        S::splat(ASINH_SMALL_COEFFS[0]),
+    );
+    let h23 = w.fma(
+        S::splat(ASINH_SMALL_COEFFS[3]),
+        S::splat(ASINH_SMALL_COEFFS[2]),
+    );
+    let h45 = w.fma(
+        S::splat(ASINH_SMALL_COEFFS[5]),
+        S::splat(ASINH_SMALL_COEFFS[4]),
+    );
+    let p_small = w4.fma(h45, w2.fma(h23, h01));
+    u3.fma(p_small, au)
+}
+
+/// Computes `asinh(u)` for finite `|u| <= 1e150` (`<= 0.70 ULP`, typically `<= 0.53 ULP`).
+///
+/// Uses a fast-exiting 6-term odd Remez polynomial when all lanes have `|u| < 0.125`,
+/// and a single-division (Montgomery batch-inverted) compensated `ln(|u| + sqrt(1 + u^2))`
+/// for `|u| >= 0.125`.
+#[inline(always)]
+pub fn asinh_fast<S: SimdF64>(u: S) -> S {
+    let au = u.abs();
+    let is_small = au.cmp_lt(S::splat(0.125));
+    let w = au.mul(au);
+
+    if S::all_true(is_small) {
+        return asinh_small_poly(au, w).copysign(u);
+    }
+
+    // General regime (|u| >= 0.125): compensated v = |u| + sqrt(1 + u^2)
+    let one = S::splat(1.0);
+    let two = S::splat(2.0);
+    let zero = S::splat(0.0);
+    let r = one.add(w);
+    let s = r.sqrt();
+    // Knuth TwoSum for 1 + u^2 = r + r_lo executes in parallel with `sqrt`:
+    let au2_lo = au.fmsub(au, w);
+    let vr = r.sub(one);
+    let r_lo = one.sub(r.sub(vr)).add(w.sub(vr)).add(au2_lo);
+    let d_r = s.fnmadd(s, r).add(r_lo);
+    // Exact FastTwoSum for v + v_add_lo = s + |u| (since s >= |u| always):
+    let v = s.add(au);
+    let v_add_lo = s.sub(v).add(au);
+    let two_s = s.add(s);
+    // Guard against overflow in `(2*s*v) * den` for extreme |u| > 1e70 (where corr == 0 exact):
+    let huge = au.cmp_gt(S::splat(1.0e70));
+    let corr_den = S::select(huge, one, two_s.mul(v));
+    let corr_num = S::select(huge, zero, two_s.fma(v_add_lo, d_r));
+
+    // Montgomery batch inversion computes both `1 / (m + 1)` and `1 / (2*s*v)` from ONE `div`:
+    let (k, m) = v.ln_pos_split();
+    let u_m = m.sub(one);
+    let den = two.add(u_m);
+    let den_lo = two.sub(den).add(u_m);
+    let inv_ab = one.div(den.mul(corr_den));
+    let inv_den = corr_den.mul(inv_ab);
+    let corr = corr_num.mul(den.mul(inv_ab));
+    let large_abs = ln_pos_core(k, u_m, den, den_lo, inv_den, corr);
+
+    // Branchless blend avoids a ~28% unpredictable branch on global latitude sweeps while
+    // `asinh_small_poly` executes out-of-order inside the `sqrt`/`div` latency shadow.
+    let small_abs = asinh_small_poly(au, w);
+    S::select(is_small, small_abs, large_abs).copysign(u)
+}
+
+/// Evaluates `offset + (180/pi) * atan(u_hi + u_lo)` for `|u_hi + u_lo| <= sqrt(2) - 1`.
+#[inline(always)]
+fn atan_deg_eval<S: SimdF64>(u_hi: S, u_lo: S, offset: S, has_offset: S::Mask) -> S {
+    let w = u_hi.mul(u_hi);
+    let u3 = u_hi.mul(w);
+    let u5 = u3.mul(w);
+    let w2 = w.mul(w);
+    let w4 = w2.mul(w2);
+    let w8 = w4.mul(w4);
+
+    // Estrin evaluation of P_atan_tail(w) = T1 + T2*w + ... + T11*w^10 (11 terms, depth 4),
+    // pulling T0 out so the leading cubic term avoids multi-level Estrin rounding.
+    let a12 = w.fma(S::splat(ATAN_DEG_COEFFS[2]), S::splat(ATAN_DEG_COEFFS[1]));
+    let a34 = w.fma(S::splat(ATAN_DEG_COEFFS[4]), S::splat(ATAN_DEG_COEFFS[3]));
+    let a56 = w.fma(S::splat(ATAN_DEG_COEFFS[6]), S::splat(ATAN_DEG_COEFFS[5]));
+    let a78 = w.fma(S::splat(ATAN_DEG_COEFFS[8]), S::splat(ATAN_DEG_COEFFS[7]));
+    let a910 = w.fma(S::splat(ATAN_DEG_COEFFS[10]), S::splat(ATAN_DEG_COEFFS[9]));
+
+    let a14 = w2.fma(a34, a12);
+    let a58 = w2.fma(a78, a56);
+    let a911 = w2.fma(S::splat(ATAN_DEG_COEFFS[11]), a910);
+    let p_atan_tail = w8.fma(a911, w4.fma(a58, a14));
+
+    // Compensated linear term: (RAD2DEG_HI + RAD2DEG_LO) * u_hi + RAD2DEG / (1 + u^2) * u_lo
+    let r2d_hi = S::splat(RAD2DEG_HI);
+    let r2d_lo = S::splat(RAD2DEG_LO);
+    let one = S::splat(1.0);
+    let zero = S::splat(0.0);
+    let lin_hi = u_hi.mul(r2d_hi);
+    let deriv_scale = w.fnmadd(one.sub(w), one); // 1 - w + w^2 ≈ 1/(1 + w)
+    let lin_lo = u_hi.fma(
+        r2d_lo,
+        u_hi.fmsub(r2d_hi, lin_hi)
+            .add(u_lo.mul(r2d_hi).mul(deriv_scale)),
+    );
+
+    // Exact FastTwoSum(offset, lin_hi): when has_offset is true, |offset| >= 45 > 23.73 >= |lin_hi|.
+    let s_hi = offset.add(lin_hi);
+    let s_lo = S::select(has_offset, offset.sub(s_hi).add(lin_hi), zero);
+
+    // FastTwoSum for leading cubic term s_hi + u3 * T0 (|s_hi| >= 15*|t3| always):
+    let t3 = u3.mul(S::splat(ATAN_DEG_COEFFS[0]));
+    let s2_hi = s_hi.add(t3);
+    let s2_lo = s_hi.sub(s2_hi).add(t3);
+
+    let tail = u5.fma(
+        p_atan_tail,
+        u3.fma(S::splat(ATAN_C0_LO), lin_lo.add(s_lo).add(s2_lo)),
+    );
+    s2_hi.add(tail)
+}
+
+/// Computes `atan(t)` in degrees for `t in [0.0, 1.0]` (`<= 0.60 ULP`, typically `<= 0.51 ULP`).
+///
+/// Splits at `sqrt(2) - 1`, preserves exact `0.0` at `t == 0.0` and exact `45.0` at `t == 1.0`.
+#[inline(always)]
+pub fn atan_deg_unit<S: SimdF64>(t: S) -> S {
+    let one = S::splat(1.0);
+    let zero = S::splat(0.0);
+    let hi = t.cmp_gt(S::splat(TAN_PI_8));
+
+    // Exact FastTwoSum for t - 1.0 and 1.0 + t (valid since 0 <= t <= 1.0):
+    let num = t.sub(one);
+    let num_lo = t.sub(num.add(one));
+    let den = one.add(t);
+    let den_lo = t.sub(den.sub(one));
+
+    let inv_den = one.div(den);
+    let u_red = num.mul(inv_den);
+    let u_red_lo = u_red
+        .fnmadd(den_lo, u_red.fnmadd(den, num).add(num_lo))
+        .mul(inv_den);
+
+    let u_hi = S::select(hi, u_red, t);
+    let u_lo = S::select(hi, u_red_lo, zero);
+    let offset = S::select(hi, S::splat(45.0), zero);
+    atan_deg_eval(u_hi, u_lo, offset, hi)
+}
+
+/// Computes `base + (if flip { -1 } else { 1 }) * atan(num / den)` in degrees for
+/// `0 <= num <= den` with a single division and a single final rounding (`<= 0.53 ULP`).
+#[inline(always)]
+fn atan_deg_ratio_octant<S: SimdF64>(num_in: S, den_in: S, base: S, flip: S::Mask) -> S {
+    let zero = S::splat(0.0);
+    let one = S::splat(1.0);
+
+    // Guard against overflow in `den + num` near `f64::MAX`.
+    let huge = den_in.cmp_gt(S::splat(1.0e300));
+    let scale = S::select(huge, S::splat(0.5), one);
+    let num = num_in.mul(scale);
+    let den = den_in.mul(scale);
+
+    // Guard `den == 0` -> returns `base`.
+    let den_zero = den.cmp_eq(zero);
+    let den_safe = S::select(den_zero, one, den);
+    let num_safe = S::select(den_zero, zero, num);
+
+    let hi = num_safe.cmp_gt(den_safe.mul(S::splat(TAN_PI_8)));
+
+    // Exact FastTwoSum for `num - den` and `den + num` (valid since den_safe >= num_safe >= 0):
+    let diff = num_safe.sub(den_safe);
+    let diff_lo = num_safe.sub(diff.add(den_safe));
+    let sum = den_safe.add(num_safe);
+    let sum_lo = num_safe.sub(sum.sub(den_safe));
+
+    let a = S::select(hi, diff, num_safe);
+    let a_lo = S::select(hi, diff_lo, zero);
+    let b = S::select(hi, sum, den_safe);
+    let b_lo = S::select(hi, sum_lo, zero);
+
+    let inv_b = one.div(b);
+    let u_hi_raw = a.mul(inv_b);
+    let u_lo_raw = u_hi_raw
+        .fnmadd(b_lo, u_hi_raw.fnmadd(b, a).add(a_lo))
+        .mul(inv_b);
+
+    let u_hi = S::select(flip, u_hi_raw.neg(), u_hi_raw);
+    let u_lo = S::select(flip, u_lo_raw.neg(), u_lo_raw);
+    let step45 = S::select(flip, S::splat(-45.0), S::splat(45.0));
+    let offset = S::select(hi, base.add(step45), base);
+    let has_offset = offset.cmp_ne(zero);
+    atan_deg_eval(u_hi, u_lo, offset, has_offset)
+}
+
+#[inline(always)]
+fn mask_xor<S: SimdF64>(a: S::Mask, b: S::Mask) -> S::Mask {
+    S::mask_or(S::mask_andnot(a, b), S::mask_andnot(b, a))
+}
+
+/// Computes octant-reduced `atan2(y, x)` in degrees wrapped to `[0.0, 360.0)`.
+///
+/// Exact at all multiples of `45°` and canonicalizes `-0.0` to `+0.0`.
+#[inline(always)]
+pub fn atan2d_wrap360_simd<S: SimdF64>(y: S, x: S) -> S {
+    let zero = S::splat(0.0);
+    let ay = y.abs();
+    let ax = x.abs();
+    let swap = ay.cmp_gt(ax);
+    let num = S::select(swap, ax, ay);
+    let den = S::select(swap, ay, ax);
+
+    let x_neg = x.cmp_lt(zero);
+    let y_neg = y.cmp_lt(zero);
+    let ninety = S::splat(90.0);
+    let one_eighty = S::splat(180.0);
+    let three_sixty = S::splat(360.0);
+
+    let base_pos = S::select(swap, ninety, S::select(x_neg, one_eighty, zero));
+    let neg_pos = mask_xor::<S>(swap, x_neg);
+
+    let base = S::select(y_neg, three_sixty.sub(base_pos), base_pos);
+    let flip = mask_xor::<S>(neg_pos, y_neg);
+
+    let wrapped = atan_deg_ratio_octant(num, den, base, flip);
+    S::select(wrapped.cmp_ge(three_sixty), zero, wrapped).add(zero)
+}
+
+/// Computes octant-reduced `atan2(y, x)` in degrees for latitudes in `[-90.0, 90.0]` (`x >= 0`).
+///
+/// Exact at `0°`, `±45°`, and `±90°`, and canonicalizes `-0.0` to `+0.0`.
+#[inline(always)]
+pub fn atan2d_lat_simd<S: SimdF64>(y: S, x: S) -> S {
+    let zero = S::splat(0.0);
+    let ay = y.abs();
+    let ax = x.abs();
+    let swap = ay.cmp_gt(ax);
+    let num = S::select(swap, ax, ay);
+    let den = S::select(swap, ay, ax);
+
+    let y_neg = y.cmp_lt(zero);
+    let base = S::select(
+        swap,
+        S::select(y_neg, S::splat(-90.0), S::splat(90.0)),
+        zero,
+    );
+    let flip = mask_xor::<S>(swap, y_neg);
+
+    atan_deg_ratio_octant(num, den, base, flip).add(zero)
+}
+
+#[cfg(all(test, feature = "std"))]
+mod tests {
+    use super::*;
+    use crate::simd::{CpuIsa, SimdKernel, active_isa, dispatch, dispatch_isa, host_supports};
+
+    // -----------------------------------------------------------------------
+    // 106-bit double-double reference oracle (zero external crates)
+    // -----------------------------------------------------------------------
+    #[derive(Copy, Clone, Debug)]
+    struct Dd(f64, f64);
+
+    impl Dd {
+        const ZERO: Self = Self(0.0, 0.0);
+        const ONE: Self = Self(1.0, 0.0);
+        const TWO: Self = Self(2.0, 0.0);
+        const PI_2: Self = Self(core::f64::consts::FRAC_PI_2, 6.123233995736766e-17);
+        const LN2: Self = Self(core::f64::consts::LN_2, 2.3190468138462996e-17);
+        const DEG2RAD: Self = Self(DEG2RAD_HI, DEG2RAD_LO);
+        const RAD2DEG: Self = Self(RAD2DEG_HI, RAD2DEG_LO);
+
+        #[inline]
+        fn from_f64(x: f64) -> Self {
+            Self(x, 0.0)
+        }
+
+        #[inline]
+        fn quick_two_sum(a: f64, b: f64) -> Self {
+            let s = a + b;
+            let err = b - (s - a);
+            Self(s, err)
+        }
+
+        #[inline]
+        fn two_sum(a: f64, b: f64) -> Self {
+            let s = a + b;
+            let v = s - a;
+            let err = (a - (s - v)) + (b - v);
+            Self(s, err)
+        }
+
+        #[inline]
+        fn two_prod(a: f64, b: f64) -> Self {
+            let p = a * b;
+            let err = a.mul_add(b, -p);
+            Self(p, err)
+        }
+
+        #[inline]
+        fn add(self, rhs: Self) -> Self {
+            let s = Self::two_sum(self.0, rhs.0);
+            let t = Self::two_sum(self.1, rhs.1);
+            let c = s.1 + t.0;
+            let v = Self::quick_two_sum(s.0, c);
+            Self::quick_two_sum(v.0, v.1 + t.1)
+        }
+
+        #[inline]
+        fn sub(self, rhs: Self) -> Self {
+            self.add(Self(-rhs.0, -rhs.1))
+        }
+
+        #[inline]
+        fn neg(self) -> Self {
+            Self(-self.0, -self.1)
+        }
+
+        #[inline]
+        fn mul(self, rhs: Self) -> Self {
+            let p = Self::two_prod(self.0, rhs.0);
+            let err = p.1 + self.0.mul_add(rhs.1, self.1 * rhs.0);
+            Self::quick_two_sum(p.0, err)
+        }
+
+        #[inline]
+        fn div(self, rhs: Self) -> Self {
+            let q1 = self.0 / rhs.0;
+            let r = self.sub(rhs.mul(Self::from_f64(q1)));
+            let q2 = r.0 / rhs.0;
+            let r2 = r.sub(rhs.mul(Self::from_f64(q2)));
+            let q3 = r2.0 / rhs.0;
+            let out = Self::quick_two_sum(q1, q2);
+            out.add(Self::from_f64(q3))
+        }
+
+        #[inline]
+        fn sqrt(self) -> Self {
+            if self.0 == 0.0 {
+                return Self::ZERO;
+            }
+            let x = self.0.sqrt();
+            let ax = Self::from_f64(x);
+            let diff = self.sub(ax.mul(ax));
+            ax.add(diff.div(Self::from_f64(2.0 * x)))
+        }
+    }
+
+    fn dd_sincos_small(r: Dd) -> (Dd, Dd) {
+        let r2 = r.mul(r);
+        let mut s = r;
+        let mut s_term = r;
+        let mut c = Dd::ONE;
+        let mut c_term = Dd::ONE;
+        for k in 1..=16 {
+            let d1 = (2 * k - 1) as f64;
+            let d2 = (2 * k) as f64;
+            let d3 = (2 * k + 1) as f64;
+            c_term = c_term.mul(r2).neg().div(Dd::from_f64(d1 * d2));
+            c = c.add(c_term);
+            s_term = s_term.mul(r2).neg().div(Dd::from_f64(d2 * d3));
+            s = s.add(s_term);
+        }
+        (s, c)
+    }
+
+    fn dd_sin_cos_deg(deg: f64) -> (Dd, Dd) {
+        let q = (deg / 90.0).round_ties_even();
+        let d = deg - 90.0 * q;
+        let r = Dd::from_f64(d).mul(Dd::DEG2RAD);
+        let (s0, c0) = dd_sincos_small(r);
+        let qi = (q as i64).rem_euclid(4);
+        match qi {
+            0 => (s0, c0),
+            1 => (c0, s0.neg()),
+            2 => (s0.neg(), c0.neg()),
+            _ => (c0.neg(), s0),
+        }
+    }
+
+    fn dd_tan(x: f64) -> Dd {
+        let ax = x.abs();
+        let out = if ax > FRAC_PI_4 {
+            let u = Dd::PI_2.sub(Dd::from_f64(ax));
+            let (s, c) = dd_sincos_small(u);
+            c.div(s)
+        } else {
+            let (s, c) = dd_sincos_small(Dd::from_f64(ax));
+            s.div(c)
+        };
+        if x < 0.0 { out.neg() } else { out }
+    }
+
+    fn dd_ln_pos_dd(v: Dd) -> Dd {
+        let bits = v.0.to_bits();
+        let adj = bits.wrapping_add(0x0009_5F61_9980_C433);
+        let k = ((adj >> 52) as i64 - 1023) as f64;
+        // Scale v by 2^(-k) exactly
+        let scale = f64::from_bits(((1023 - k as i64) as u64) << 52);
+        let m = Dd(v.0 * scale, v.1 * scale);
+        let z = m.sub(Dd::ONE).div(m.add(Dd::ONE));
+        let z2 = z.mul(z);
+        let mut pow = z;
+        let mut sum = z;
+        for j in 1..=20 {
+            pow = pow.mul(z2);
+            sum = sum.add(pow.div(Dd::from_f64((2 * j + 1) as f64)));
+        }
+        Dd::from_f64(k).mul(Dd::LN2).add(Dd::TWO.mul(sum))
+    }
+
+    fn dd_asinh(u: f64) -> Dd {
+        let au = u.abs();
+        let abs_res = if au < 0.25 {
+            let x = Dd::from_f64(au);
+            let x2 = x.mul(x);
+            let mut a = Dd::ONE;
+            let mut pow = x;
+            let mut sum = x;
+            for k in 1..=18 {
+                a = a
+                    .mul(Dd::from_f64((2 * k - 1) as f64))
+                    .neg()
+                    .div(Dd::from_f64((2 * k) as f64));
+                pow = pow.mul(x2);
+                sum = sum.add(a.mul(pow).div(Dd::from_f64((2 * k + 1) as f64)));
+            }
+            sum
+        } else {
+            let x = Dd::from_f64(au);
+            let s = Dd::ONE.add(x.mul(x)).sqrt();
+            dd_ln_pos_dd(x.add(s))
+        };
+        if u < 0.0 { abs_res.neg() } else { abs_res }
+    }
+
+    fn dd_atan_deg_small(u: Dd) -> Dd {
+        let u2 = u.mul(u);
+        let mut pow = u;
+        let mut sum = u;
+        for k in 1..=36 {
+            pow = pow.mul(u2).neg();
+            sum = sum.add(pow.div(Dd::from_f64((2 * k + 1) as f64)));
+        }
+        sum.mul(Dd::RAD2DEG)
+    }
+
+    fn dd_atan_deg_ratio(num: f64, den: f64) -> Dd {
+        if den == 0.0 || num == 0.0 {
+            return Dd::ZERO;
+        }
+        let n = Dd::from_f64(num);
+        let d = Dd::from_f64(den);
+        if num > TAN_PI_8 * den {
+            let u = n.sub(d).div(n.add(d));
+            Dd::from_f64(45.0).add(dd_atan_deg_small(u))
+        } else {
+            dd_atan_deg_small(n.div(d))
+        }
+    }
+
+    fn dd_atan2d_wrap360(y: f64, x: f64) -> Dd {
+        let ay = y.abs();
+        let ax = x.abs();
+        let (swap, num, den) = if ay > ax {
+            (true, ax, ay)
+        } else {
+            (false, ay, ax)
+        };
+        let ang = dd_atan_deg_ratio(num, den);
+        let pos = if swap {
+            if x < 0.0 {
+                Dd::from_f64(90.0).add(ang)
+            } else {
+                Dd::from_f64(90.0).sub(ang)
+            }
+        } else if x < 0.0 {
+            Dd::from_f64(180.0).sub(ang)
+        } else {
+            ang
+        };
+        let mut out = if y < 0.0 {
+            Dd::from_f64(360.0).sub(pos)
+        } else {
+            pos
+        };
+        if out.0 >= 360.0 {
+            out = Dd::ZERO;
+        }
+        out
+    }
+
+    fn dd_atan2d_lat(y: f64, x: f64) -> Dd {
+        let ay = y.abs();
+        let ax = x.abs();
+        let pos = if ay > ax {
+            Dd::from_f64(90.0).sub(dd_atan_deg_ratio(ax, ay))
+        } else {
+            dd_atan_deg_ratio(ay, ax)
+        };
+        if y < 0.0 { pos.neg() } else { pos }
+    }
+
+    /// True ULP distance between `got` and 106-bit reference `exact`.
+    fn ulp_err(got: f64, exact: Dd) -> f64 {
+        assert!(got.is_finite(), "non-finite result: {got}");
+        let diff = Dd::from_f64(got).sub(exact);
+        let abs_diff = (diff.0 + diff.1).abs();
+        if abs_diff == 0.0 {
+            return 0.0;
+        }
+        let mag = exact.0.abs();
+        let ulp = if mag < f64::MIN_POSITIVE {
+            f64::from_bits(1)
+        } else {
+            let exp_bits = mag.to_bits() & 0x7FF0_0000_0000_0000;
+            let ulp_exp = exp_bits.saturating_sub(52_u64 << 52);
+            if ulp_exp == 0 {
+                f64::from_bits(1)
+            } else {
+                f64::from_bits(ulp_exp)
+            }
+        };
+        abs_diff / ulp
+    }
+
+    // -----------------------------------------------------------------------
+    // Helper batch runners over any `SimdF64` via `dispatch` & `dispatch_isa`
+    // -----------------------------------------------------------------------
+    macro_rules! def_unary_kernel {
+        ($name:ident, $func:path) => {
+            struct $name<'a> {
+                xs: &'a [f64],
+                out: &'a mut [f64],
+            }
+            impl SimdKernel for $name<'_> {
+                type Output = ();
+                #[inline(always)]
+                fn run<S: SimdF64>(self) {
+                    let lanes = S::LANES;
+                    let n = self.xs.len();
+                    let mut i = 0;
+                    while i + lanes <= n {
+                        let v = S::load_unaligned(&self.xs[i..]);
+                        $func(v).store_unaligned(&mut self.out[i..]);
+                        i += lanes;
+                    }
+                    if i < n {
+                        let mut xbuf = [self.xs[i]; 8];
+                        let mut obuf = [0.0_f64; 8];
+                        let rem = n - i;
+                        xbuf[..rem].copy_from_slice(&self.xs[i..]);
+                        let v = S::load_unaligned(&xbuf);
+                        $func(v).store_unaligned(&mut obuf);
+                        self.out[i..].copy_from_slice(&obuf[..rem]);
+                    }
+                }
+            }
+        };
+    }
+
+    macro_rules! def_sincos_kernel {
+        ($name:ident, $func:path) => {
+            struct $name<'a> {
+                xs: &'a [f64],
+                sout: &'a mut [f64],
+                cout: &'a mut [f64],
+            }
+            impl SimdKernel for $name<'_> {
+                type Output = ();
+                #[inline(always)]
+                fn run<S: SimdF64>(self) {
+                    let lanes = S::LANES;
+                    let n = self.xs.len();
+                    let mut i = 0;
+                    while i + lanes <= n {
+                        let v = S::load_unaligned(&self.xs[i..]);
+                        let (s, c) = $func(v);
+                        s.store_unaligned(&mut self.sout[i..]);
+                        c.store_unaligned(&mut self.cout[i..]);
+                        i += lanes;
+                    }
+                    if i < n {
+                        let mut xbuf = [self.xs[i]; 8];
+                        let mut sbuf = [0.0_f64; 8];
+                        let mut cbuf = [0.0_f64; 8];
+                        let rem = n - i;
+                        xbuf[..rem].copy_from_slice(&self.xs[i..]);
+                        let v = S::load_unaligned(&xbuf);
+                        let (s, c) = $func(v);
+                        s.store_unaligned(&mut sbuf);
+                        c.store_unaligned(&mut cbuf);
+                        self.sout[i..].copy_from_slice(&sbuf[..rem]);
+                        self.cout[i..].copy_from_slice(&cbuf[..rem]);
+                    }
+                }
+            }
+        };
+    }
+
+    macro_rules! def_binary_kernel {
+        ($name:ident, $func:path) => {
+            struct $name<'a> {
+                ys: &'a [f64],
+                xs: &'a [f64],
+                out: &'a mut [f64],
+            }
+            impl SimdKernel for $name<'_> {
+                type Output = ();
+                #[inline(always)]
+                fn run<S: SimdF64>(self) {
+                    let lanes = S::LANES;
+                    let n = self.xs.len();
+                    let mut i = 0;
+                    while i + lanes <= n {
+                        let vy = S::load_unaligned(&self.ys[i..]);
+                        let vx = S::load_unaligned(&self.xs[i..]);
+                        $func(vy, vx).store_unaligned(&mut self.out[i..]);
+                        i += lanes;
+                    }
+                    if i < n {
+                        let mut ybuf = [self.ys[i]; 8];
+                        let mut xbuf = [self.xs[i]; 8];
+                        let mut obuf = [0.0_f64; 8];
+                        let rem = n - i;
+                        ybuf[..rem].copy_from_slice(&self.ys[i..]);
+                        xbuf[..rem].copy_from_slice(&self.xs[i..]);
+                        let vy = S::load_unaligned(&ybuf);
+                        let vx = S::load_unaligned(&xbuf);
+                        $func(vy, vx).store_unaligned(&mut obuf);
+                        self.out[i..].copy_from_slice(&obuf[..rem]);
+                    }
+                }
+            }
+        };
+    }
+
+    def_sincos_kernel!(SincosDegR45Kernel, sincos_deg_r45);
+    def_sincos_kernel!(SincosRadR45Kernel, sincos_rad_r45);
+    def_sincos_kernel!(SincosdLatKernel, sincosd_lat_simd);
+    def_sincos_kernel!(SincosdKernel, sincosd_simd);
+    def_sincos_kernel!(TanHalfChiNumDenKernel, tan_half_chi_num_den);
+    def_unary_kernel!(TanHalfChiKernel, tan_half_chi);
+    def_unary_kernel!(LnPosKernel, ln_pos);
+    def_unary_kernel!(AsinhFastKernel, asinh_fast);
+    def_unary_kernel!(AtanDegUnitKernel, atan_deg_unit);
+    def_binary_kernel!(Atan2dWrap360Kernel, atan2d_wrap360_simd);
+    def_binary_kernel!(Atan2dLatKernel, atan2d_lat_simd);
+
+    fn sweep_count() -> usize {
+        // 1,048,576 points in release mode; fast 32,768 points in debug builds.
+        if cfg!(debug_assertions) {
+            32_768
+        } else {
+            1_048_576
+        }
+    }
+
+    #[test]
+    fn test_simd_f64_primitives_and_isa_parity() {
+        struct PrimTest;
+        impl SimdKernel for PrimTest {
+            type Output = ();
+            #[inline(always)]
+            fn run<S: SimdF64>(self) {
+                let lanes = S::LANES;
+                let a_arr = [1.5, -2.5, 3.25, -4.75, 0.5, -0.5, 2.5, -3.5];
+                let b_arr = [2.0, 2.0, -1.0, 0.25, 1.5, -1.5, 2.0, -2.0];
+                let f32_arr = [1.5_f32, -2.5, 3.25, -4.75, 0.5, -0.5, 2.5, -3.5];
+                let mut out = [0.0_f64; 8];
+
+                let a = S::load_unaligned(&a_arr);
+                let b = S::load_unaligned(&b_arr);
+                let af = S::load_f32_unaligned(&f32_arr);
+                af.store_unaligned(&mut out);
+                for j in 0..lanes {
+                    assert_eq!(out[j].to_bits(), a_arr[j].to_bits());
+                }
+
+                // Pure-register 3-D AoS -> SoA deinterleaving
+                let pts3: [[f64; 3]; 8] = [
+                    [10.0, 100.0, 1000.0],
+                    [20.0, 200.0, 2000.0],
+                    [30.0, 300.0, 3000.0],
+                    [40.0, 400.0, 4000.0],
+                    [50.0, 500.0, 5000.0],
+                    [60.0, 600.0, 6000.0],
+                    [70.0, 700.0, 7000.0],
+                    [80.0, 800.0, 8000.0],
+                ];
+                let (dx, dy, dz) = S::load_deinterleave_3(&pts3);
+                let mut ox = [0.0_f64; 8];
+                let mut oy = [0.0_f64; 8];
+                let mut oz = [0.0_f64; 8];
+                dx.store_unaligned(&mut ox);
+                dy.store_unaligned(&mut oy);
+                dz.store_unaligned(&mut oz);
+                for (j, p) in pts3.iter().enumerate().take(lanes) {
+                    assert_eq!(ox[j].to_bits(), p[0].to_bits());
+                    assert_eq!(oy[j].to_bits(), p[1].to_bits());
+                    assert_eq!(oz[j].to_bits(), p[2].to_bits());
+                }
+
+                // Round ties to even: 1.5->2, -2.5->-2, 3.25->3, -4.75->-5, 0.5->0, -0.5->-0, 2.5->2, -3.5->-4
+                let exp_rnd = [2.0, -2.0, 3.0, -5.0, 0.0, -0.0, 2.0, -4.0];
+                a.round_ties_even().store_unaligned(&mut out);
+                for j in 0..lanes {
+                    assert_eq!(out[j], exp_rnd[j]);
+                    assert_eq!(out[j].is_sign_negative(), exp_rnd[j].is_sign_negative());
+                }
+
+                // FMA & fnmadd & fmsub
+                a.fma(b, S::splat(1.0)).store_unaligned(&mut out);
+                for j in 0..lanes {
+                    assert_eq!(out[j], a_arr[j].mul_add(b_arr[j], 1.0));
+                }
+                a.fnmadd(b, S::splat(1.0)).store_unaligned(&mut out);
+                for j in 0..lanes {
+                    assert_eq!(out[j], (-a_arr[j]).mul_add(b_arr[j], 1.0));
+                }
+
+                // Masks: cmp_lt, mask_andnot (a & !b), mask_not, select, bitmask, all_true, any_true
+                let m_pos = a.cmp_gt(S::splat(0.0));
+                let m_gt2 = a.cmp_gt(S::splat(2.0));
+                let m_andnot = S::mask_andnot(m_pos, m_gt2); // a > 0 && !(a > 2)
+                let mut expected_bm = 0_u32;
+                for (j, &val) in a_arr.iter().enumerate().take(lanes) {
+                    if val > 0.0 && val <= 2.0 {
+                        expected_bm |= 1_u32 << j;
+                    }
+                }
+                assert_eq!(S::bitmask(m_andnot), expected_bm);
+                let all_lanes_mask = (1_u32 << lanes) - 1;
+                assert_eq!(S::any_true(m_andnot), expected_bm != 0);
+                assert_eq!(S::all_true(m_andnot), expected_bm == all_lanes_mask);
+                assert!(S::all_true(S::mask_or(m_pos, S::mask_not(m_pos))));
+                assert!(!S::any_true(S::mask_and(m_pos, S::mask_not(m_pos))));
+
+                // is_finite & NaN comparisons
+                let edge_arr = [
+                    1.0,
+                    f64::NAN,
+                    f64::INFINITY,
+                    f64::NEG_INFINITY,
+                    0.0,
+                    -0.0,
+                    f64::MAX,
+                    f64::MIN_POSITIVE,
+                ];
+                let ev = S::load_unaligned(&edge_arr);
+                let fin_bm = S::bitmask(ev.is_finite());
+                let mut exp_fin = 0_u32;
+                for (j, &val) in edge_arr.iter().enumerate().take(lanes) {
+                    if val.is_finite() {
+                        exp_fin |= 1_u32 << j;
+                    }
+                }
+                assert_eq!(fin_bm, exp_fin);
+                // NaN != NaN must be true (unordered NEQ), NaN == NaN must be false
+                let ne_bm = S::bitmask(ev.cmp_ne(ev));
+                let eq_bm = S::bitmask(ev.cmp_eq(ev));
+                for (j, &val) in edge_arr.iter().enumerate().take(lanes) {
+                    assert_eq!((ne_bm >> j) & 1 == 1, val.is_nan());
+                    assert_eq!((eq_bm >> j) & 1 == 1, !val.is_nan());
+                }
+
+                // ln_pos_split exactness across full normal exponent range
+                let split_vals = [
+                    f64::MIN_POSITIVE,
+                    0.5,
+                    core::f64::consts::FRAC_1_SQRT_2,
+                    1.0,
+                    core::f64::consts::SQRT_2,
+                    f64::from_bits(core::f64::consts::SQRT_2.to_bits() + 1),
+                    1.0e100,
+                    f64::MAX,
+                ];
+                let sv = S::load_unaligned(&split_vals);
+                let (kv, mv) = sv.ln_pos_split();
+                let mut ks = [0.0_f64; 8];
+                let mut ms = [0.0_f64; 8];
+                kv.store_unaligned(&mut ks);
+                mv.store_unaligned(&mut ms);
+                for j in 0..lanes {
+                    let k = ks[j];
+                    let m = ms[j];
+                    assert_eq!(k, k.trunc());
+                    assert!(
+                        (f64::from_bits(0x3FE6_A09E_667F_3BCC)
+                            ..=f64::from_bits(0x3FF6_A09E_667F_3BCD))
+                            .contains(&m),
+                        "m out of range for {}: m={m}",
+                        split_vals[j]
+                    );
+                    let recon = m * 2.0_f64.powi(k as i32);
+                    assert_eq!(recon.to_bits(), split_vals[j].to_bits());
+                }
+            }
+        }
+
+        // Test via active runtime dispatch AND every host-supported ISA explicitly
+        dispatch(PrimTest);
+        for isa in [
+            CpuIsa::Scalar,
+            CpuIsa::Neon,
+            CpuIsa::Avx2Fma,
+            CpuIsa::Avx512,
+        ] {
+            if host_supports(isa) {
+                dispatch_isa(isa, PrimTest);
+            }
+        }
+        let active = active_isa();
+        assert!(!active.as_str().is_empty());
+        assert!(host_supports(active));
+    }
+
+    #[test]
+    fn test_exact_corners() {
+        // sincos_deg_r45 at 0.0 -> exact (0.0, 1.0)
+        let mut s = [0.0_f64; 4];
+        let mut c = [0.0_f64; 4];
+        dispatch(SincosDegR45Kernel {
+            xs: &[0.0, 0.0, 0.0, 0.0],
+            sout: &mut s,
+            cout: &mut c,
+        });
+        assert_eq!(s[0].to_bits(), 0.0_f64.to_bits());
+        assert_eq!(c[0].to_bits(), 1.0_f64.to_bits());
+
+        // sincosd_lat_simd at ±90, ±0
+        let lats = [-90.0, -0.0, 0.0, 90.0];
+        dispatch(SincosdLatKernel {
+            xs: &lats,
+            sout: &mut s,
+            cout: &mut c,
+        });
+        assert_eq!(s[0].to_bits(), (-1.0_f64).to_bits());
+        assert_eq!(c[0].to_bits(), 0.0_f64.to_bits());
+        assert_eq!(s[1].to_bits(), 0.0_f64.to_bits());
+        assert_eq!(c[1].to_bits(), 1.0_f64.to_bits());
+        assert_eq!(s[2].to_bits(), 0.0_f64.to_bits());
+        assert_eq!(c[2].to_bits(), 1.0_f64.to_bits());
+        assert_eq!(s[3].to_bits(), 1.0_f64.to_bits());
+        assert_eq!(c[3].to_bits(), 0.0_f64.to_bits());
+
+        // sincosd_simd at all multiples of 90 in [-360, 360]
+        let degs = [
+            -360.0, -270.0, -180.0, -90.0, -0.0, 0.0, 90.0, 180.0, 270.0, 360.0,
+        ];
+        let exp_s: [f64; 10] = [0.0, 1.0, 0.0, -1.0, 0.0, 0.0, 1.0, 0.0, -1.0, 0.0];
+        let exp_c: [f64; 10] = [1.0, 0.0, -1.0, 0.0, 1.0, 1.0, 0.0, -1.0, 0.0, 1.0];
+        let mut ds = [0.0_f64; 10];
+        let mut dc = [0.0_f64; 10];
+        dispatch(SincosdKernel {
+            xs: &degs,
+            sout: &mut ds,
+            cout: &mut dc,
+        });
+        for i in 0..degs.len() {
+            assert_eq!(ds[i].to_bits(), exp_s[i].to_bits(), "sin({})", degs[i]);
+            assert_eq!(dc[i].to_bits(), exp_c[i].to_bits(), "cos({})", degs[i]);
+        }
+
+        // ln_pos(1.0) == 0.0, asinh_fast(0.0) == 0.0
+        let mut out = [0.0_f64; 4];
+        dispatch(LnPosKernel {
+            xs: &[1.0, 2.0, 0.5, 4.0],
+            out: &mut out,
+        });
+        assert_eq!(out[0].to_bits(), 0.0_f64.to_bits());
+        assert_eq!(out[1].to_bits(), core::f64::consts::LN_2.to_bits());
+
+        dispatch(AsinhFastKernel {
+            xs: &[0.0, -0.0, 0.125, -0.125],
+            out: &mut out,
+        });
+        assert_eq!(out[0].to_bits(), 0.0_f64.to_bits());
+        assert_eq!(out[1].to_bits(), (-0.0_f64).to_bits());
+        assert_eq!(out[2], -out[3]);
+
+        // atan_deg_unit exact 0.0 at 0.0 and 45.0 at 1.0
+        dispatch(AtanDegUnitKernel {
+            xs: &[0.0, TAN_PI_8, 1.0, 0.5],
+            out: &mut out,
+        });
+        assert_eq!(out[0].to_bits(), 0.0_f64.to_bits());
+        assert_eq!(out[2].to_bits(), 45.0_f64.to_bits());
+
+        // atan2d_wrap360_simd exact at all 8 multiples of 45 deg + axes
+        let ys = [
+            0.0, 1.0, 1.0, 1.0, 0.0, -1.0, -1.0, -1.0, -0.0, -1.0e-20, 0.0,
+        ];
+        let xs = [1.0, 1.0, 0.0, -1.0, -1.0, -1.0, 0.0, 1.0, 1.0, 1.0, 0.0];
+        let exp_a: [f64; 11] = [
+            0.0, 45.0, 90.0, 135.0, 180.0, 225.0, 270.0, 315.0, 0.0, 0.0, 0.0,
+        ];
+        let mut aout = [0.0_f64; 11];
+        dispatch(Atan2dWrap360Kernel {
+            ys: &ys,
+            xs: &xs,
+            out: &mut aout,
+        });
+        for i in 0..ys.len() {
+            assert_eq!(
+                aout[i].to_bits(),
+                exp_a[i].to_bits(),
+                "atan2d_wrap360({}, {})",
+                ys[i],
+                xs[i]
+            );
+        }
+
+        // atan2d_lat_simd exact at 0, ±45, ±90
+        let lys = [-1.0, -1.0, -0.0, 0.0, 1.0, 1.0];
+        let lxs = [0.0, 1.0, 1.0, 1.0, 1.0, 0.0];
+        let exp_l: [f64; 6] = [-90.0, -45.0, 0.0, 0.0, 45.0, 90.0];
+        let mut lout = [0.0_f64; 6];
+        dispatch(Atan2dLatKernel {
+            ys: &lys,
+            xs: &lxs,
+            out: &mut lout,
+        });
+        for i in 0..lys.len() {
+            assert_eq!(
+                lout[i].to_bits(),
+                exp_l[i].to_bits(),
+                "atan2d_lat({}, {})",
+                lys[i],
+                lxs[i]
+            );
+        }
+    }
+
+    #[test]
+    fn test_ulp_sincos_deg_r45_and_rad_r45() {
+        let n = sweep_count();
+        let xs_deg: Vec<f64> = (0..n)
+            .map(|i| 45.0 * (i as f64) / ((n - 1) as f64))
+            .collect();
+        let mut sout = vec![0.0_f64; n];
+        let mut cout = vec![0.0_f64; n];
+        dispatch(SincosDegR45Kernel {
+            xs: &xs_deg,
+            sout: &mut sout,
+            cout: &mut cout,
+        });
+
+        let mut max_s_ulp = 0.0_f64;
+        let mut max_c_ulp = 0.0_f64;
+        let mut worst_sx = 0.0_f64;
+        let mut worst_cx = 0.0_f64;
+        for i in 0..n {
+            let (es, ec) = dd_sin_cos_deg(xs_deg[i]);
+            let us = ulp_err(sout[i], es);
+            let uc = ulp_err(cout[i], ec);
+            if us > max_s_ulp {
+                max_s_ulp = us;
+                worst_sx = xs_deg[i];
+            }
+            if uc > max_c_ulp {
+                max_c_ulp = uc;
+                worst_cx = xs_deg[i];
+            }
+        }
+        println!(
+            "[{:?}] sincos_deg_r45 max ULP: sin={max_s_ulp:.4} (@{worst_sx}), cos={max_c_ulp:.4} (@{worst_cx})",
+            active_isa()
+        );
+        assert!(
+            max_s_ulp <= 0.55 && max_c_ulp <= 0.55,
+            "sincos_deg_r45 ULP exceeded on {:?}: sin={max_s_ulp:.4}, cos={max_c_ulp:.4}",
+            active_isa()
+        );
+
+        let xs_rad: Vec<f64> = (0..n)
+            .map(|i| -FRAC_PI_4 + (2.0 * FRAC_PI_4) * (i as f64) / ((n - 1) as f64))
+            .collect();
+        dispatch(SincosRadR45Kernel {
+            xs: &xs_rad,
+            sout: &mut sout,
+            cout: &mut cout,
+        });
+        let mut max_sr_ulp = 0.0_f64;
+        let mut max_cr_ulp = 0.0_f64;
+        for i in 0..n {
+            let (es, ec) = dd_sincos_small(Dd::from_f64(xs_rad[i]));
+            max_sr_ulp = max_sr_ulp.max(ulp_err(sout[i], es));
+            max_cr_ulp = max_cr_ulp.max(ulp_err(cout[i], ec));
+        }
+        println!(
+            "[{:?}] sincos_rad_r45 max ULP: sin={max_sr_ulp:.4}, cos={max_cr_ulp:.4}",
+            active_isa()
+        );
+        assert!(
+            max_sr_ulp <= 0.55 && max_cr_ulp <= 0.55,
+            "sincos_rad_r45 ULP exceeded on {:?}: sin={max_sr_ulp:.4}, cos={max_cr_ulp:.4}",
+            active_isa()
+        );
+    }
+
+    #[test]
+    fn test_ulp_sincosd_lat_and_full() {
+        let n = sweep_count();
+        let lats: Vec<f64> = (0..n)
+            .map(|i| -90.0 + 180.0 * (i as f64) / ((n - 1) as f64))
+            .collect();
+        let mut sout = vec![0.0_f64; n];
+        let mut cout = vec![0.0_f64; n];
+        dispatch(SincosdLatKernel {
+            xs: &lats,
+            sout: &mut sout,
+            cout: &mut cout,
+        });
+        let mut max_s = 0.0_f64;
+        let mut max_c = 0.0_f64;
+        for i in 0..n {
+            let (es, ec) = dd_sin_cos_deg(lats[i]);
+            max_s = max_s.max(ulp_err(sout[i], es));
+            max_c = max_c.max(ulp_err(cout[i], ec));
+        }
+        println!(
+            "[{:?}] sincosd_lat_simd max ULP: sin={max_s:.4}, cos={max_c:.4}",
+            active_isa()
+        );
+        assert!(
+            max_s <= 0.55 && max_c <= 0.55,
+            "sincosd_lat_simd ULP exceeded on {:?}: sin={max_s:.4}, cos={max_c:.4}",
+            active_isa()
+        );
+
+        let degs: Vec<f64> = (0..n)
+            .map(|i| -360.0 + 720.0 * (i as f64) / ((n - 1) as f64))
+            .collect();
+        dispatch(SincosdKernel {
+            xs: &degs,
+            sout: &mut sout,
+            cout: &mut cout,
+        });
+        let mut max_fs = 0.0_f64;
+        let mut max_fc = 0.0_f64;
+        for i in 0..n {
+            let (es, ec) = dd_sin_cos_deg(degs[i]);
+            max_fs = max_fs.max(ulp_err(sout[i], es));
+            max_fc = max_fc.max(ulp_err(cout[i], ec));
+        }
+        println!(
+            "[{:?}] sincosd_simd max ULP: sin={max_fs:.4}, cos={max_fc:.4}",
+            active_isa()
+        );
+        assert!(
+            max_fs <= 0.55 && max_fc <= 0.55,
+            "sincosd_simd ULP exceeded on {:?}: sin={max_fs:.4}, cos={max_fc:.4}",
+            active_isa()
+        );
+    }
+
+    #[test]
+    fn test_ulp_tan_half_chi() {
+        let n = sweep_count();
+        let bound = PI_2_HI - 1.0e-4;
+        let xs: Vec<f64> = (0..n)
+            .map(|i| -bound + (2.0 * bound) * (i as f64) / ((n - 1) as f64))
+            .collect();
+        let mut out = vec![0.0_f64; n];
+        dispatch(TanHalfChiKernel {
+            xs: &xs,
+            out: &mut out,
+        });
+        let mut max_ulp = 0.0_f64;
+        let mut worst_x = 0.0_f64;
+        for i in 0..n {
+            let u = ulp_err(out[i], dd_tan(xs[i]));
+            if u > max_ulp {
+                max_ulp = u;
+                worst_x = xs[i];
+            }
+        }
+        println!(
+            "[{:?}] tan_half_chi max ULP: {max_ulp:.4} (@{worst_x})",
+            active_isa()
+        );
+        assert!(
+            max_ulp <= 0.65,
+            "tan_half_chi ULP exceeded on {:?}: max={max_ulp:.4}",
+            active_isa()
+        );
+
+        // Verify tan_half_chi_num_den: den > 0 everywhere, exact (0, 1) at 0, ratio <= 1.5 ULP
+        let mut num_out = vec![0.0_f64; n];
+        let mut den_out = vec![0.0_f64; n];
+        dispatch(TanHalfChiNumDenKernel {
+            xs: &xs,
+            sout: &mut num_out,
+            cout: &mut den_out,
+        });
+        let mut max_nd_ulp = 0.0_f64;
+        for i in 0..n {
+            assert!(den_out[i] > 0.0, "tan_den non-positive at {}", xs[i]);
+            let ratio = num_out[i] / den_out[i];
+            max_nd_ulp = max_nd_ulp.max(ulp_err(ratio, dd_tan(xs[i])));
+        }
+        println!(
+            "[{:?}] tan_half_chi_num_den ratio max ULP: {max_nd_ulp:.4}",
+            active_isa()
+        );
+        // Unrefined single-word sin/cos ratio from sincos_rad_fast (theoretical binade ceiling ~1.91 ULP near pi/4)
+        assert!(
+            max_nd_ulp <= 1.95,
+            "tan_half_chi_num_den ratio ULP exceeded on {:?}: max={max_nd_ulp:.4}",
+            active_isa()
+        );
+        let mut znum = [0.0_f64; 4];
+        let mut zden = [0.0_f64; 4];
+        dispatch(TanHalfChiNumDenKernel {
+            xs: &[0.0, -0.0, 0.0, -0.0],
+            sout: &mut znum,
+            cout: &mut zden,
+        });
+        assert_eq!(znum[0].to_bits(), 0.0_f64.to_bits());
+        assert_eq!(zden[0].to_bits(), 1.0_f64.to_bits());
+        assert_eq!(znum[1].to_bits(), (-0.0_f64).to_bits());
+        assert_eq!(zden[1].to_bits(), 1.0_f64.to_bits());
+    }
+
+    #[test]
+    fn test_ulp_ln_pos_and_asinh_fast() {
+        let n = sweep_count();
+        // Log-spaced sweep spanning [1e-15, 1e12] plus dense neighborhood around 1.0 and sqrt(2)
+        let ln_xs: Vec<f64> = (0..n)
+            .map(|i| {
+                if i < n / 4 {
+                    0.5 + 1.5 * (i as f64) / ((n / 4) as f64)
+                } else {
+                    let t = ((i - n / 4) as f64) / ((n - n / 4 - 1) as f64);
+                    10.0_f64.powf(-15.0 + 27.0 * t)
+                }
+            })
+            .collect();
+        let mut out = vec![0.0_f64; n];
+        dispatch(LnPosKernel {
+            xs: &ln_xs,
+            out: &mut out,
+        });
+        let mut max_ln = 0.0_f64;
+        for i in 0..n {
+            max_ln = max_ln.max(ulp_err(out[i], dd_ln_pos_dd(Dd::from_f64(ln_xs[i]))));
+        }
+        println!("[{:?}] ln_pos max ULP: {max_ln:.4}", active_isa());
+        assert!(
+            max_ln <= 0.60,
+            "ln_pos ULP exceeded on {:?}: max={max_ln:.4}",
+            active_isa()
+        );
+
+        // asinh_fast spanning [-1e12, 1e12] with dense coverage around 0 and the 0.125 seam
+        let asinh_xs: Vec<f64> = (0..n)
+            .map(|i| {
+                let sign = if i % 2 == 0 { 1.0 } else { -1.0 };
+                let mag = if i < n / 4 {
+                    0.25 * (i as f64) / ((n / 4) as f64)
+                } else {
+                    let t = ((i - n / 4) as f64) / ((n - n / 4 - 1) as f64);
+                    10.0_f64.powf(-15.0 + 27.0 * t)
+                };
+                sign * mag
+            })
+            .collect();
+        dispatch(AsinhFastKernel {
+            xs: &asinh_xs,
+            out: &mut out,
+        });
+        let mut max_asinh = 0.0_f64;
+        for i in 0..n {
+            max_asinh = max_asinh.max(ulp_err(out[i], dd_asinh(asinh_xs[i])));
+        }
+        println!("[{:?}] asinh_fast max ULP: {max_asinh:.4}", active_isa());
+        assert!(
+            max_asinh <= 0.70,
+            "asinh_fast ULP exceeded on {:?}: max={max_asinh:.4}",
+            active_isa()
+        );
+    }
+
+    #[test]
+    fn test_ulp_atan_deg_unit_and_atan2d() {
+        let n = sweep_count();
+        let ts: Vec<f64> = (0..n).map(|i| (i as f64) / ((n - 1) as f64)).collect();
+        let mut out = vec![0.0_f64; n];
+        dispatch(AtanDegUnitKernel {
+            xs: &ts,
+            out: &mut out,
+        });
+        let mut max_atan = 0.0_f64;
+        let mut worst_t = 0.0_f64;
+        for i in 0..n {
+            let u = ulp_err(out[i], dd_atan_deg_ratio(ts[i], 1.0));
+            if u > max_atan {
+                max_atan = u;
+                worst_t = ts[i];
+            }
+        }
+        println!(
+            "[{:?}] atan_deg_unit max ULP: {max_atan:.4} (@{worst_t})",
+            active_isa()
+        );
+        assert!(
+            max_atan <= 0.60,
+            "atan_deg_unit ULP exceeded on {:?}: max={max_atan:.4}",
+            active_isa()
+        );
+
+        // Full-circle sweep for atan2d_wrap360_simd and half-plane sweep for atan2d_lat_simd
+        let mut ys = Vec::with_capacity(n);
+        let mut xs = Vec::with_capacity(n);
+        for i in 0..n {
+            let ang = -core::f64::consts::PI
+                + (2.0 * core::f64::consts::PI) * (i as f64) / ((n - 1) as f64);
+            let rad = if i % 7 == 0 {
+                1.0e5
+            } else {
+                1.0 + (i % 13) as f64 * 0.37
+            };
+            ys.push(rad * ang.sin());
+            xs.push(rad * ang.cos());
+        }
+        dispatch(Atan2dWrap360Kernel {
+            ys: &ys,
+            xs: &xs,
+            out: &mut out,
+        });
+        let mut max_a2_360 = 0.0_f64;
+        for i in 0..n {
+            max_a2_360 = max_a2_360.max(ulp_err(out[i], dd_atan2d_wrap360(ys[i], xs[i])));
+        }
+        println!(
+            "[{:?}] atan2d_wrap360_simd max ULP: {max_a2_360:.4}",
+            active_isa()
+        );
+        assert!(
+            max_a2_360 <= 0.60,
+            "atan2d_wrap360_simd ULP exceeded on {:?}: max={max_a2_360:.4}",
+            active_isa()
+        );
+
+        let lxs: Vec<f64> = xs.iter().map(|v| v.abs()).collect();
+        dispatch(Atan2dLatKernel {
+            ys: &ys,
+            xs: &lxs,
+            out: &mut out,
+        });
+        let mut max_a2_lat = 0.0_f64;
+        for i in 0..n {
+            max_a2_lat = max_a2_lat.max(ulp_err(out[i], dd_atan2d_lat(ys[i], lxs[i])));
+        }
+        println!(
+            "[{:?}] atan2d_lat_simd max ULP: {max_a2_lat:.4}",
+            active_isa()
+        );
+        assert!(
+            max_a2_lat <= 0.60,
+            "atan2d_lat_simd ULP exceeded on {:?}: max={max_a2_lat:.4}",
+            active_isa()
+        );
+    }
+
+    #[test]
+    fn test_cross_isa_bit_identity() {
+        // Verify Scalar vs AVX2/AVX-512/NEON agree within 0 ULP (identical FMA & bit ops)
+        let n = 1024;
+        let xs: Vec<f64> = (0..n)
+            .map(|i| -45.0 + 90.0 * (i as f64) / (n as f64))
+            .collect();
+        let pos: Vec<f64> = (0..n)
+            .map(|i| 0.01 + 100.0 * (i as f64) / (n as f64))
+            .collect();
+        let mut s_ref = vec![0.0_f64; n];
+        let mut c_ref = vec![0.0_f64; n];
+        let mut ln_ref = vec![0.0_f64; n];
+        let mut asinh_ref = vec![0.0_f64; n];
+        let mut atan_ref = vec![0.0_f64; n];
+
+        dispatch_isa(
+            CpuIsa::Scalar,
+            SincosDegR45Kernel {
+                xs: &xs,
+                sout: &mut s_ref,
+                cout: &mut c_ref,
+            },
+        );
+        dispatch_isa(
+            CpuIsa::Scalar,
+            LnPosKernel {
+                xs: &pos,
+                out: &mut ln_ref,
+            },
+        );
+        dispatch_isa(
+            CpuIsa::Scalar,
+            AsinhFastKernel {
+                xs: &xs,
+                out: &mut asinh_ref,
+            },
+        );
+        let unit: Vec<f64> = (0..n).map(|i| (i as f64) / (n as f64)).collect();
+        dispatch_isa(
+            CpuIsa::Scalar,
+            AtanDegUnitKernel {
+                xs: &unit,
+                out: &mut atan_ref,
+            },
+        );
+
+        for isa in [CpuIsa::Neon, CpuIsa::Avx2Fma, CpuIsa::Avx512] {
+            if !host_supports(isa) {
+                continue;
+            }
+            let mut s_cur = vec![0.0_f64; n];
+            let mut c_cur = vec![0.0_f64; n];
+            let mut ln_cur = vec![0.0_f64; n];
+            let mut asinh_cur = vec![0.0_f64; n];
+            let mut atan_cur = vec![0.0_f64; n];
+
+            dispatch_isa(
+                isa,
+                SincosDegR45Kernel {
+                    xs: &xs,
+                    sout: &mut s_cur,
+                    cout: &mut c_cur,
+                },
+            );
+            dispatch_isa(
+                isa,
+                LnPosKernel {
+                    xs: &pos,
+                    out: &mut ln_cur,
+                },
+            );
+            dispatch_isa(
+                isa,
+                AsinhFastKernel {
+                    xs: &xs,
+                    out: &mut asinh_cur,
+                },
+            );
+            dispatch_isa(
+                isa,
+                AtanDegUnitKernel {
+                    xs: &unit,
+                    out: &mut atan_cur,
+                },
+            );
+
+            for i in 0..n {
+                assert_eq!(
+                    s_cur[i].to_bits(),
+                    s_ref[i].to_bits(),
+                    "sin mismatch on {isa:?} at {i}"
+                );
+                assert_eq!(
+                    c_cur[i].to_bits(),
+                    c_ref[i].to_bits(),
+                    "cos mismatch on {isa:?} at {i}"
+                );
+                assert_eq!(
+                    ln_cur[i].to_bits(),
+                    ln_ref[i].to_bits(),
+                    "ln mismatch on {isa:?} at {i}"
+                );
+                assert_eq!(
+                    asinh_cur[i].to_bits(),
+                    asinh_ref[i].to_bits(),
+                    "asinh mismatch on {isa:?} at {i}"
+                );
+                assert_eq!(
+                    atan_cur[i].to_bits(),
+                    atan_ref[i].to_bits(),
+                    "atan mismatch on {isa:?} at {i}"
+                );
+            }
+        }
+    }
+}

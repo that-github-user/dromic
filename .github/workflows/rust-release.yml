@@ -1,0 +1,456 @@
+name: Rust Release
+
+on:
+  push:
+    tags:
+      - "dromic-rs-v*"
+
+permissions:
+  contents: read
+
+jobs:
+  verify-and-sdist:
+    name: Verify tag, Rust audit, sdist & CycloneDX SBOM
+    runs-on: ubuntu-24.04
+    outputs:
+      source_date_epoch: ${{ steps.metadata.outputs.source_date_epoch }}
+      linux_targets: ${{ steps.metadata.outputs.linux_targets }}
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - id: setup-python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+
+      - id: metadata
+        run: |
+          EPOCH="$(git log -1 --format=%ct)"
+          echo "source_date_epoch=${EPOCH}" >> "$GITHUB_OUTPUT"
+          if [ "${{ github.event.repository.private }}" = "true" ]; then
+            echo 'linux_targets=[{"runner":"ubuntu-24.04","arch":"x86_64","libc":"manylinux_2_28","image":"quay.io/pypa/manylinux_2_28_x86_64"},{"runner":"ubuntu-24.04","arch":"x86_64","libc":"musllinux_1_2","image":"quay.io/pypa/musllinux_1_2_x86_64"}]' >> "$GITHUB_OUTPUT"
+          else
+            echo 'linux_targets=[{"runner":"ubuntu-24.04","arch":"x86_64","libc":"manylinux_2_28","image":"quay.io/pypa/manylinux_2_28_x86_64"},{"runner":"ubuntu-24.04-arm","arch":"aarch64","libc":"manylinux_2_28","image":"quay.io/pypa/manylinux_2_28_aarch64"},{"runner":"ubuntu-24.04","arch":"x86_64","libc":"musllinux_1_2","image":"quay.io/pypa/musllinux_1_2_x86_64"},{"runner":"ubuntu-24.04-arm","arch":"aarch64","libc":"musllinux_1_2","image":"quay.io/pypa/musllinux_1_2_aarch64"}]' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Verify dromic-rs-v* git tag matches pyproject.toml and Cargo.toml
+        shell: python
+        run: |
+          import os
+          import tomllib
+          from pathlib import Path
+
+          tag = os.environ["GITHUB_REF_NAME"]
+          assert tag.startswith("dromic-rs-v"), f"Unexpected tag format: {tag}"
+          tag_version = tag.removeprefix("dromic-rs-v")
+
+          py_meta = tomllib.loads(
+              Path("rust/crates/dromic-py/pyproject.toml").read_text(encoding="utf-8")
+          )
+          cargo_meta = tomllib.loads(Path("rust/Cargo.toml").read_text(encoding="utf-8"))
+
+          py_version = py_meta["project"]["version"]
+          cargo_version = cargo_meta["workspace"]["package"]["version"]
+
+          print(
+              f"Tag version: {tag_version}, "
+              f"dromic-py pyproject.toml: {py_version}, "
+              f"rust/Cargo.toml: {cargo_version}"
+          )
+          if tag_version != py_version or tag_version != cargo_version:
+              raise SystemExit(
+                  f"ERROR: Version mismatch (tag={tag_version}, "
+                  f"pyproject={py_version}, Cargo.toml={cargo_version})"
+              )
+
+      - name: Ensure stable Rust toolchain with rustfmt and clippy
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+          rustup default stable
+
+      - name: Run Rust release audit gates
+        env:
+          PYO3_PYTHON: ${{ steps.setup-python.outputs.python-path }}
+        run: |
+          cargo fmt --manifest-path rust/Cargo.toml --all -- --check
+          cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets --locked -- -D warnings
+          DROMIC_SIMD=scalar cargo test --manifest-path rust/Cargo.toml --workspace --release --locked
+          DROMIC_SIMD=avx2 cargo test --manifest-path rust/Cargo.toml --workspace --release --locked
+          python -O scripts/derive_coeffs.py --check
+          python -O scripts/derive_simd_coeffs.py --check
+          cargo install --locked cargo-deny cargo-cyclonedx
+          cargo deny --manifest-path rust/Cargo.toml check
+
+      - name: Generate CycloneDX 1.5 Rust SBOM
+        run: |
+          mkdir -p sbom
+          cargo cyclonedx \
+            --manifest-path rust/crates/dromic-py/Cargo.toml \
+            --format json \
+            --spec-version 1.5 \
+            --override-filename sbom-rust
+          cp rust/crates/dromic-py/sbom-rust*.json sbom/sbom-rust.cdx.json
+          python -c "import json; d = json.load(open('sbom/sbom-rust.cdx.json', encoding='utf-8')); assert d['bomFormat'] == 'CycloneDX' and d['specVersion'] == '1.5'"
+
+      - name: Build reproducible source distribution (sdist)
+        env:
+          SOURCE_DATE_EPOCH: ${{ steps.metadata.outputs.source_date_epoch }}
+        run: |
+          python -m pip install --upgrade pip "maturin>=1.7,<2.0"
+          maturin sdist --manifest-path rust/crates/dromic-py/Cargo.toml -o dist-sdist
+
+      - name: Upload sdist artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: rust-dist-sdist
+          path: dist-sdist/
+
+      - name: Upload CycloneDX 1.5 Rust SBOM
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: rust-sbom
+          path: sbom/sbom-rust.cdx.json
+
+  build-linux:
+    name: Build Linux (${{ matrix.target.libc }} / ${{ matrix.target.arch }})
+    needs: [verify-and-sdist]
+    runs-on: ${{ matrix.target.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJson(needs.verify-and-sdist.outputs.linux_targets) }}
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Download CycloneDX Rust SBOM
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: rust-sbom
+          path: sbom/
+
+      - name: Build abi3 and free-threaded wheels inside ${{ matrix.target.libc }} container
+        env:
+          SOURCE_DATE_EPOCH: ${{ needs.verify-and-sdist.outputs.source_date_epoch }}
+          COMPAT: ${{ matrix.target.libc }}
+          IMAGE: ${{ matrix.target.image }}
+        run: |
+          mkdir -p dist-wheels
+          docker run --rm \
+            -v "$PWD:/io" \
+            -w /io \
+            -e "SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH}" \
+            -e "COMPAT=${COMPAT}" \
+            "${IMAGE}" \
+            bash -euo pipefail -c '
+              curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+              export PATH="/root/.cargo/bin:$PATH"
+              cargo install --locked cargo-auditable
+
+              REAL_CARGO="$(command -v cargo)"
+              mkdir -p /tmp/auditable-bin
+              printf "#!/bin/sh\nexport CARGO=\"%s\"\nexec \"%s\" auditable \"\$@\"\n" "$REAL_CARGO" "$REAL_CARGO" > /tmp/auditable-bin/cargo
+              chmod +x /tmp/auditable-bin/cargo
+              export PATH="/tmp/auditable-bin:$PATH"
+
+              export RUSTFLAGS="--remap-path-prefix=/io=/dromic --remap-path-prefix=/root/.cargo=/cargo"
+              /opt/python/cp311-cp311/bin/python -m pip install --upgrade pip "maturin>=1.7,<2.0"
+
+              # Build cp311-abi3 wheel (covers CPython 3.11-3.14)
+              /opt/python/cp311-cp311/bin/maturin build \
+                --manifest-path rust/crates/dromic-py/Cargo.toml \
+                --release \
+                --locked \
+                --features abi3 \
+                --interpreter /opt/python/cp311-cp311/bin/python \
+                --compatibility "$COMPAT" \
+                --auditwheel repair \
+                --sbom-include sbom/sbom-rust.cdx.json \
+                -o dist-wheels
+
+              # Build dedicated free-threaded cp313t and cp314t wheels (no abi3)
+              for pybin in /opt/python/cp313-cp313t/bin/python /opt/python/cp314-cp314t/bin/python; do
+                if [ -x "$pybin" ]; then
+                  /opt/python/cp311-cp311/bin/maturin build \
+                    --manifest-path rust/crates/dromic-py/Cargo.toml \
+                    --release \
+                    --locked \
+                    --interpreter "$pybin" \
+                    --compatibility "$COMPAT" \
+                    --auditwheel repair \
+                    --sbom-include sbom/sbom-rust.cdx.json \
+                    -o dist-wheels
+                fi
+              done
+            '
+
+      - name: Upload Linux wheels
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: rust-wheels-linux-${{ matrix.target.libc }}-${{ matrix.target.arch }}
+          path: dist-wheels/*.whl
+
+  build-macos:
+    name: Build macOS (arm64 abi3/3.13t/3.14t + x86_64 abi3)
+    needs: [verify-and-sdist]
+    runs-on: macos-latest
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Download CycloneDX Rust SBOM
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: rust-sbom
+          path: sbom/
+
+      - id: py311
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.11"
+
+      - id: py313t
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.13t"
+
+      - id: py314t
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.14t"
+
+      - name: Build macOS auditable wheels (arm64 + x86_64)
+        env:
+          SOURCE_DATE_EPOCH: ${{ needs.verify-and-sdist.outputs.source_date_epoch }}
+          PY311: ${{ steps.py311.outputs.python-path }}
+          PY313T: ${{ steps.py313t.outputs.python-path }}
+          PY314T: ${{ steps.py314t.outputs.python-path }}
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add x86_64-apple-darwin
+          cargo install --locked cargo-auditable
+
+          REAL_CARGO="$(command -v cargo)"
+          mkdir -p "$HOME/.auditable-bin"
+          printf '#!/bin/sh\nexport CARGO="%s"\nexec "%s" auditable "$@"\n' "$REAL_CARGO" "$REAL_CARGO" > "$HOME/.auditable-bin/cargo"
+          chmod +x "$HOME/.auditable-bin/cargo"
+          export PATH="$HOME/.auditable-bin:$PATH"
+
+          CARGO_HOME_DIR="${CARGO_HOME:-$HOME/.cargo}"
+          export RUSTFLAGS="--remap-path-prefix=$PWD=/dromic --remap-path-prefix=$CARGO_HOME_DIR=/cargo"
+
+          "$PY311" -m pip install --upgrade pip "maturin>=1.7,<2.0"
+
+          # Native arm64 cp311-abi3 wheel
+          MACOSX_DEPLOYMENT_TARGET=11.0 "$PY311" -m maturin build \
+            --manifest-path rust/crates/dromic-py/Cargo.toml \
+            --release \
+            --locked \
+            --features abi3 \
+            --interpreter "$PY311" \
+            --sbom-include sbom/sbom-rust.cdx.json \
+            -o dist-wheels
+
+          # Native arm64 free-threaded cp313t & cp314t wheels
+          for pybin in "$PY313T" "$PY314T"; do
+            MACOSX_DEPLOYMENT_TARGET=11.0 "$PY311" -m maturin build \
+              --manifest-path rust/crates/dromic-py/Cargo.toml \
+              --release \
+              --locked \
+              --interpreter "$pybin" \
+              --sbom-include sbom/sbom-rust.cdx.json \
+              -o dist-wheels
+          done
+
+          # Cross-compiled x86_64 cp311-abi3 wheel
+          MACOSX_DEPLOYMENT_TARGET=10.12 "$PY311" -m maturin build \
+            --manifest-path rust/crates/dromic-py/Cargo.toml \
+            --release \
+            --locked \
+            --target x86_64-apple-darwin \
+            --features abi3 \
+            --interpreter "$PY311" \
+            --sbom-include sbom/sbom-rust.cdx.json \
+            -o dist-wheels
+
+      - name: Upload macOS wheels
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: rust-wheels-macos
+          path: dist-wheels/*.whl
+
+  build-windows:
+    name: Build Windows (amd64 abi3/3.13t/3.14t)
+    needs: [verify-and-sdist]
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Download CycloneDX Rust SBOM
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: rust-sbom
+          path: sbom/
+
+      - id: py311
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.11"
+
+      - id: py313t
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.13t"
+
+      - id: py314t
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.14t"
+
+      - name: Build Windows auditable wheels (amd64)
+        shell: pwsh
+        env:
+          SOURCE_DATE_EPOCH: ${{ needs.verify-and-sdist.outputs.source_date_epoch }}
+          PY311: ${{ steps.py311.outputs.python-path }}
+          PY313T: ${{ steps.py313t.outputs.python-path }}
+          PY314T: ${{ steps.py314t.outputs.python-path }}
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          cargo install --locked cargo-auditable
+
+          $cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $env:USERPROFILE ".cargo" }
+          $env:RUSTFLAGS = "--remap-path-prefix=$($PWD.Path)=/dromic --remap-path-prefix=$cargoHome=/cargo"
+
+          # Verify auditable Rust metadata build on Windows
+          $env:PYO3_PYTHON = $env:PY311
+          cargo auditable build --manifest-path rust/crates/dromic-py/Cargo.toml --release --locked --features abi3
+
+          & $env:PY311 -m pip install --upgrade pip "maturin>=1.7,<2.0"
+
+          # Build cp311-abi3 wheel (covers CPython 3.11-3.14)
+          & $env:PY311 -m maturin build `
+            --manifest-path rust/crates/dromic-py/Cargo.toml `
+            --release `
+            --locked `
+            --features abi3 `
+            --interpreter $env:PY311 `
+            --sbom-include sbom/sbom-rust.cdx.json `
+            -o dist-wheels
+
+          # Build free-threaded cp313t and cp314t wheels (no abi3)
+          foreach ($pybin in @($env:PY313T, $env:PY314T)) {
+            & $env:PY311 -m maturin build `
+              --manifest-path rust/crates/dromic-py/Cargo.toml `
+              --release `
+              --locked `
+              --interpreter $pybin `
+              --sbom-include sbom/sbom-rust.cdx.json `
+              -o dist-wheels
+          }
+
+      - name: Upload Windows wheels
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: rust-wheels-windows
+          path: dist-wheels/*.whl
+
+  attest-and-stage:
+    name: Stage distributions and attest build provenance (PEP 740 / SLSA)
+    needs: [verify-and-sdist, build-linux, build-macos, build-windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+
+    steps:
+      - name: Download all wheel and sdist artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: rust-*
+          path: staged/
+
+      - name: Collect release distributions and CycloneDX SBOM
+        run: |
+          mkdir -p dist sbom
+          find staged -type f \( -name "*.whl" -o -name "*.tar.gz" \) -exec cp {} dist/ \;
+          cp staged/rust-sbom/sbom-rust.cdx.json sbom/sbom-rust.cdx.json
+          ls -la dist/ sbom/
+
+      - name: Attest build provenance (PEP 740 / SLSA)
+        if: ${{ github.event.repository.private == false }}
+        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        with:
+          subject-path: |
+            dist/*
+            sbom/sbom-rust.cdx.json
+
+      - name: Upload staged release distributions
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: rust-release-dist
+          path: dist/
+
+  publish-pypi:
+    name: Publish dromic-rs to PyPI via Trusted Publishing (OIDC)
+    needs: [attest-and-stage]
+    runs-on: ubuntu-24.04
+    environment:
+      name: pypi-rust
+      url: https://pypi.org/p/dromic-rs
+    permissions:
+      id-token: write
+
+    steps:
+      - name: Download staged release distributions
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: rust-release-dist
+          path: dist/
+
+      - name: Publish dromic-rs distributions with PEP 740 attestations
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
+        with:
+          packages-dir: dist/
+          attestations: true
+          skip-existing: false
+
+  github-release:
+    name: Create GitHub Release with dromic-rs wheels & CycloneDX SBOM
+    needs: [attest-and-stage, publish-pypi]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Download staged release distributions
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: rust-release-dist
+          path: dist/
+
+      - name: Download CycloneDX Rust SBOM
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: rust-sbom
+          path: sbom/
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* sbom/sbom-rust.cdx.json --clobber
+          else
+            gh release create "$TAG" dist/* sbom/sbom-rust.cdx.json \
+              --verify-tag \
+              --title "dromic-rs $TAG" \
+              --generate-notes
+          fi

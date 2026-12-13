@@ -48,7 +48,7 @@ jobs:
           ruff format --check src tests scripts benchmarks
           mypy --strict src/dromic
           python -O scripts/derive_coeffs.py --check
-          pytest --doctest-modules src/dromic -v
+          pytest --doctest-modules src/dromic --ignore=src/dromic/rust.py -v
           pytest --ignore=tests/test_packaging.py -v
 
       - name: Build pure-Python wheel and sdist

@@ -14,7 +14,9 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import re
 from fractions import Fraction
+from pathlib import Path
 
 ORDER = 6
 MAX_HARMONIC = 14
@@ -267,12 +269,66 @@ def eval_table_float64(table: tuple[tuple[Fraction, ...], ...], n: float) -> tup
     return tuple(out)
 
 
+def _parse_rust_rational_pairs(body: str) -> tuple[Fraction, ...]:
+    pairs = re.findall(r"\(\s*(-?\d+)\s*,\s*(\d+)\s*\)", body)
+    return tuple(Fraction(int(num), int(den)) for num, den in pairs)
+
+
+def _check_rust_constants(
+    rq_poly: tuple[Fraction, ...],
+    tables: dict[str, tuple[tuple[Fraction, ...], ...]],
+) -> None:
+    """Verify `rust/crates/dromic-core/src/constants.rs` rational tables match symbolically."""
+    rust_path = (
+        Path(__file__).resolve().parent.parent
+        / "rust"
+        / "crates"
+        / "dromic-core"
+        / "src"
+        / "constants.rs"
+    )
+    if not rust_path.is_file():
+        raise SystemExit(f"Missing Rust constants file: {rust_path}")
+    src = rust_path.read_text(encoding="utf-8")
+
+    rq_m = re.search(
+        r"pub const RQ_POLY_EXACT:\s*\[\(i64,\s*i64\);\s*7\]\s*=\s*\[(.*?)\];",
+        src,
+        re.DOTALL,
+    )
+    if rq_m is None:
+        raise SystemExit("Could not locate RQ_POLY_EXACT in Rust constants.rs")
+    rust_rq = _parse_rust_rational_pairs(rq_m.group(1))
+    if rust_rq != rq_poly:
+        raise SystemExit(f"Rust RQ_POLY_EXACT mismatch: {rust_rq} != {rq_poly}")
+
+    for name, exact_tbl in tables.items():
+        tbl_m = re.search(
+            rf"pub const {name}_EXACT:\s*\[&\[\(i64,\s*i64\)\];\s*6\]\s*=\s*\[(.*?)\];",
+            src,
+            re.DOTALL,
+        )
+        if tbl_m is None:
+            raise SystemExit(f"Could not locate {name}_EXACT in Rust constants.rs")
+        rows_raw = re.findall(r"&\[(.*?)\]", tbl_m.group(1), re.DOTALL)
+        if len(rows_raw) != len(exact_tbl):
+            raise SystemExit(
+                f"Rust {name}_EXACT row count mismatch: {len(rows_raw)} != {len(exact_tbl)}"
+            )
+        rust_tbl = tuple(_parse_rust_rational_pairs(r) for r in rows_raw)
+        if rust_tbl != exact_tbl:
+            raise SystemExit(f"Rust {name}_EXACT mismatch: {rust_tbl} != {exact_tbl}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Derive/verify WGS84 O(n^6) auxlat tables.")
     parser.add_argument(
         "--check",
         action="store_true",
-        help="Verify dromic._constants rational tables and float64 values match exactly.",
+        help=(
+            "Verify dromic._constants and rust/crates/dromic-core/src/constants.rs "
+            "rational tables and float64 values match exactly."
+        ),
     )
     args = parser.parse_args()
 
@@ -292,7 +348,10 @@ def main() -> None:
             for k, (got, exp) in enumerate(zip(const_f64, expected_f64, strict=True), start=1):
                 if not (abs(got - exp) <= 1e-30 + 4e-16 * abs(exp)):
                     raise SystemExit(f"{name}[{k}] float64 mismatch: {got!r} != {exp!r}")
-        print("OK: All 6 auxiliary latitude O(n^6) rational tables and R_q verified exactly.")
+        _check_rust_constants(rq_poly, tables)
+        print(
+            "OK: All 6 auxiliary latitude O(n^6) rational tables and R_q verified (Python + Rust)."
+        )
         return
 
     print("R_q / (a/(1+n)) =", " + ".join(f"({c})*n^{p}" for p, c in enumerate(rq_poly) if c != 0))

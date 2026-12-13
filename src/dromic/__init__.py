@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import contextlib
 import contextvars
+import importlib
 import math
+import os
 import threading
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager
@@ -107,7 +109,8 @@ from dromic._types import ArrayInput, ArrayLike, FloatArray, ScalarInput
 
 __version__ = "0.4.0"
 
-RhumbBackend = Literal["numpy", "numba"]
+RhumbBackend = Literal["numpy", "numba", "rust"]
+_EXPECTED_RUST_ABI: int = 1
 _RhumbScalarKernel = Callable[[float, float, float, float], tuple[float, float]]
 _RhumbScalarReduceKernel = Callable[[float, float, float, float], float]
 _RhumbNumbaPathKernel = Callable[[NDArray[Any], NDArray[Any]], float]
@@ -201,6 +204,20 @@ class _NumbaKernels(NamedTuple):
     ell_dist_batch: Any
     ell_azi_batch: Any
     ell_pack_params: Any
+    inv_rust: Any = None
+    dir_rust: Any = None
+    dist_rust: Any = None
+    azi_rust: Any = None
+    inv_rust_fast: Any = None
+    dir_rust_fast: Any = None
+    dist_rust_fast: Any = None
+    azi_rust_fast: Any = None
+    rust_set_default_parallel: Any = None
+    table_cdist: Any = None
+    table_within_radius_rhumb: Any = None
+    table_nearest_k_rhumb: Any = None
+    rhumb_nearest_on_path: Any = None
+    accepts_threads: bool = False
 
 
 class _BackendBundle(NamedTuple):
@@ -211,6 +228,15 @@ class _BackendBundle(NamedTuple):
     dir_scalar: _RhumbScalarKernel
     dist_scalar: _RhumbScalarReduceKernel
     azi_scalar: _RhumbScalarReduceKernel
+    inv_rust: Any
+    dir_rust: Any
+    dist_rust: Any
+    azi_rust: Any
+    inv_rust_fast: Any
+    dir_rust_fast: Any
+    dist_rust_fast: Any
+    azi_rust_fast: Any
+    rust_set_default_parallel: Any
     inv_numba: _RhumbNumbaKernel | None
     dir_numba: _RhumbNumbaKernel | None
     dist_numba: _RhumbNumbaReduceKernel | None
@@ -273,6 +299,15 @@ def _make_bundle(
             dir_scalar=rhumb_direct_scalar_math,
             dist_scalar=rhumb_distance_scalar_math,
             azi_scalar=rhumb_azimuth_scalar_math,
+            inv_rust=None,
+            dir_rust=None,
+            dist_rust=None,
+            azi_rust=None,
+            inv_rust_fast=None,
+            dir_rust_fast=None,
+            dist_rust_fast=None,
+            azi_rust_fast=None,
+            rust_set_default_parallel=None,
             inv_numba=None,
             dir_numba=None,
             dist_numba=None,
@@ -313,6 +348,13 @@ def _make_bundle(
         table_build_ecef=kern.table_build_ecef,
         table_ecef_dist_sq=kern.table_ecef_dist_sq,
         table_within_radius_cands=kern.table_within_radius_cands,
+        table_cdist=kern.table_cdist,
+        table_within_radius_rhumb=kern.table_within_radius_rhumb,
+        table_nearest_k_rhumb=kern.table_nearest_k_rhumb,
+        rhumb_nearest_on_path=kern.rhumb_nearest_on_path,
+        inv_batch=kern.inv_numba,
+        dir_batch=kern.dir_numba,
+        accepts_threads=kern.accepts_threads,
     )
     eb = _EllipsoidBundle(
         inv_scalar=kern.ell_inv_scalar,
@@ -326,6 +368,7 @@ def _make_bundle(
         pack_params=kern.ell_pack_params,
         parallel=parallel,
         parallel_threshold=parallel_threshold,
+        accepts_threads=kern.accepts_threads,
     )
     return _BackendBundle(
         name=name,
@@ -333,6 +376,15 @@ def _make_bundle(
         dir_scalar=kern.dir_scalar,
         dist_scalar=kern.dist_scalar,
         azi_scalar=kern.azi_scalar,
+        inv_rust=kern.inv_rust,
+        dir_rust=kern.dir_rust,
+        dist_rust=kern.dist_rust,
+        azi_rust=kern.azi_rust,
+        inv_rust_fast=kern.inv_rust_fast,
+        dir_rust_fast=kern.dir_rust_fast,
+        dist_rust_fast=kern.dist_rust_fast,
+        azi_rust_fast=kern.azi_rust_fast,
+        rust_set_default_parallel=kern.rust_set_default_parallel,
         inv_numba=kern.inv_numba,
         dir_numba=kern.dir_numba,
         dist_numba=kern.dist_numba,
@@ -459,11 +511,108 @@ def _numba_kernels() -> _NumbaKernels:
     )
 
 
+_RUST_MOD_CACHE: Any = None
+_RUST_KERNELS_CACHE: _NumbaKernels | None = None
+
+
+def _rust_kernels() -> _NumbaKernels:
+    """Lazily import and ABI-validate the optional Rust SIMD/Rayon backend (`dromic-rs`)."""
+    global _RUST_MOD_CACHE, _RUST_KERNELS_CACHE
+    try:
+        mod = importlib.import_module("dromic_rs")
+    except ImportError as exc:
+        raise ImportError(
+            'The "rust" backend requires the optional "rust" extra: pip install "dromic[rust]"'
+        ) from exc
+    if mod is _RUST_MOD_CACHE and _RUST_KERNELS_CACHE is not None:
+        return _RUST_KERNELS_CACHE
+    abi = getattr(mod, "__abi_version__", None)
+    if abi != _EXPECTED_RUST_ABI:
+        raise ImportError(
+            f"Incompatible dromic-rs ABI version {abi!r}; expected {_EXPECTED_RUST_ABI}. "
+            'Reinstall the matching extension via `pip install --upgrade "dromic[rust]"`.'
+        )
+    kern = _NumbaKernels(
+        inv_scalar=mod.rhumb_inverse_scalar,
+        dir_scalar=mod.rhumb_direct_scalar,
+        dist_scalar=mod.rhumb_distance_scalar,
+        azi_scalar=mod.rhumb_azimuth_scalar,
+        inv_numba=mod.rhumb_inverse_batch,
+        dir_numba=mod.rhumb_direct_batch,
+        dist_numba=mod.rhumb_distance_batch,
+        azi_numba=mod.rhumb_azimuth_batch,
+        inv_1d_serial=None,
+        dir_1d_serial=None,
+        dist_1d_serial=None,
+        azi_1d_serial=None,
+        inv_loop=None,
+        dir_loop=None,
+        dist_loop=None,
+        azi_loop=None,
+        leg_numba=mod.rhumb_leg_lengths,
+        path_numba=mod.rhumb_path_length,
+        cdist_numba=mod.rhumb_cdist,
+        pdist_numba=mod.rhumb_pdist,
+        line_pos_scalar=mod.rhumb_line_pos_scalar,
+        line_pos_array=mod.rhumb_line_pos_array,
+        point_inv=mod.rhumb_point_inverse_scalar,
+        point_dist=mod.rhumb_point_distance_scalar,
+        point_azi=mod.rhumb_point_azimuth_scalar,
+        table_build=mod.build_point_table,
+        table_dist_edges=mod.table_distance_edges,
+        table_inv_edges=mod.table_inverse_edges,
+        table_azi_edges=mod.table_azimuth_edges,
+        table_dist_1tok=mod.table_distance_1tok,
+        table_inv_1tok=mod.table_inverse_1tok,
+        table_azi_1tok=mod.table_azimuth_1tok,
+        table_pdist=mod.table_pdist,
+        table_build_ecef=mod.table_build_ecef,
+        table_ecef_dist_sq=mod.table_ecef_dist_sq,
+        table_within_radius_cands=mod.table_within_radius_ecef_candidates,
+        ell_inv_scalar=mod.rhumb_inverse_ellipsoid_scalar,
+        ell_dir_scalar=mod.rhumb_direct_ellipsoid_scalar,
+        ell_dist_scalar=mod.rhumb_distance_ellipsoid_scalar,
+        ell_azi_scalar=mod.rhumb_azimuth_ellipsoid_scalar,
+        ell_inv_batch=mod.rhumb_inverse_ellipsoid_batch,
+        ell_dir_batch=mod.rhumb_direct_ellipsoid_batch,
+        ell_dist_batch=mod.rhumb_distance_ellipsoid_batch,
+        ell_azi_batch=mod.rhumb_azimuth_ellipsoid_batch,
+        ell_pack_params=mod.pack_ellipsoid_params,
+        inv_rust=mod.rhumb_inverse_batch,
+        dir_rust=mod.rhumb_direct_batch,
+        dist_rust=mod.rhumb_distance_batch,
+        azi_rust=mod.rhumb_azimuth_batch,
+        inv_rust_fast=mod._rhumb_inverse_fast,
+        dir_rust_fast=mod._rhumb_direct_fast,
+        dist_rust_fast=mod._rhumb_distance_fast,
+        azi_rust_fast=mod._rhumb_azimuth_fast,
+        rust_set_default_parallel=mod._set_default_parallel,
+        table_cdist=mod.table_cdist,
+        table_within_radius_rhumb=mod.table_within_radius_rhumb,
+        table_nearest_k_rhumb=mod.table_nearest_k_rhumb,
+        rhumb_nearest_on_path=mod.rhumb_nearest_on_path,
+        accepts_threads=True,
+    )
+    _RUST_MOD_CACHE = mod
+    _RUST_KERNELS_CACHE = kern
+    return kern
+
+
+def _kernels_for_backend(backend: RhumbBackend) -> _NumbaKernels | None:
+    if backend == "numba":
+        return _numba_kernels()
+    if backend == "rust":
+        return _rust_kernels()
+    return None
+
+
 def _validate_backend_args(backend: Any, parallel_threshold: int | None) -> None:
     if parallel_threshold is not None and parallel_threshold < 1:
         raise ValueError(f"parallel_threshold must be >= 1, got {parallel_threshold!r}.")
-    if backend not in ("numpy", "numba"):
-        raise ValueError(f"Unsupported rhumb backend {backend!r}; expected 'numpy' or 'numba'.")
+    if backend not in ("numpy", "numba", "rust"):
+        raise ValueError(
+            f"Unsupported rhumb backend {backend!r}; expected 'numpy', 'numba', or 'rust'."
+        )
 
 
 # Process-wide default backend (set_rhumb_backend / set_numba_parallel), swapped under lock.
@@ -478,12 +627,16 @@ _CTX_BUNDLE: contextvars.ContextVar[_BackendBundle | None] = contextvars.Context
 )
 _ACTIVE_CTX_COUNT: int = 0
 
-# Direct scalar kernel pointers: the backend's own kernels while no scope is active
-# (zero dispatch overhead); thin contextvar dispatchers while any scope is active.
+# Direct scalar & fast-ndarray kernel pointers: the backend's own kernels while no scope is
+# active (zero dispatch overhead); thin contextvar dispatchers / None while any scope is active.
 _RHUMB_INV_SCALAR_IMPL: _RhumbScalarKernel = rhumb_inverse_scalar_math
 _RHUMB_DIR_SCALAR_IMPL: _RhumbScalarKernel = rhumb_direct_scalar_math
 _RHUMB_DIST_SCALAR_IMPL: _RhumbScalarReduceKernel = rhumb_distance_scalar_math
 _RHUMB_AZI_SCALAR_IMPL: _RhumbScalarReduceKernel = rhumb_azimuth_scalar_math
+_RHUMB_INV_RUST_FAST: Any = None
+_RHUMB_DIR_RUST_FAST: Any = None
+_RHUMB_DIST_RUST_FAST: Any = None
+_RHUMB_AZI_RUST_FAST: Any = None
 
 
 def _active_bundle() -> _BackendBundle:
@@ -523,15 +676,23 @@ def _ellipsoid_ctx_getter() -> _EllipsoidBundle:
 def _install_direct_scalar_locked(b: _BackendBundle) -> None:
     global _RHUMB_INV_SCALAR_IMPL, _RHUMB_DIR_SCALAR_IMPL
     global _RHUMB_DIST_SCALAR_IMPL, _RHUMB_AZI_SCALAR_IMPL
+    global _RHUMB_INV_RUST_FAST, _RHUMB_DIR_RUST_FAST
+    global _RHUMB_DIST_RUST_FAST, _RHUMB_AZI_RUST_FAST
     _RHUMB_INV_SCALAR_IMPL = b.inv_scalar
     _RHUMB_DIR_SCALAR_IMPL = b.dir_scalar
     _RHUMB_DIST_SCALAR_IMPL = b.dist_scalar
     _RHUMB_AZI_SCALAR_IMPL = b.azi_scalar
+    _RHUMB_INV_RUST_FAST = b.inv_rust_fast
+    _RHUMB_DIR_RUST_FAST = b.dir_rust_fast
+    _RHUMB_DIST_RUST_FAST = b.dist_rust_fast
+    _RHUMB_AZI_RUST_FAST = b.azi_rust_fast
 
 
 def _apply_global_bundle_locked(b: _BackendBundle) -> None:
     """Publish a new process-wide bundle atomically (caller holds `_BACKEND_LOCK`)."""
     global _CURRENT_BUNDLE
+    if b.rust_set_default_parallel is not None:
+        b.rust_set_default_parallel(b.parallel, b.parallel_threshold)
     _CURRENT_BUNDLE = b
     _set_lines_bundle(b.lines_bundle)
     _set_ellipsoid_bundle(b.ellipsoid_bundle)
@@ -543,6 +704,8 @@ def _ctx_enter() -> None:
     global _ACTIVE_CTX_COUNT
     global _RHUMB_INV_SCALAR_IMPL, _RHUMB_DIR_SCALAR_IMPL
     global _RHUMB_DIST_SCALAR_IMPL, _RHUMB_AZI_SCALAR_IMPL
+    global _RHUMB_INV_RUST_FAST, _RHUMB_DIR_RUST_FAST
+    global _RHUMB_DIST_RUST_FAST, _RHUMB_AZI_RUST_FAST
     with _BACKEND_LOCK:
         _ACTIVE_CTX_COUNT += 1
         if _ACTIVE_CTX_COUNT == 1:
@@ -550,6 +713,10 @@ def _ctx_enter() -> None:
             _RHUMB_DIR_SCALAR_IMPL = _ctx_dir_scalar
             _RHUMB_DIST_SCALAR_IMPL = _ctx_dist_scalar
             _RHUMB_AZI_SCALAR_IMPL = _ctx_azi_scalar
+            _RHUMB_INV_RUST_FAST = None
+            _RHUMB_DIR_RUST_FAST = None
+            _RHUMB_DIST_RUST_FAST = None
+            _RHUMB_AZI_RUST_FAST = None
             _set_lines_context_getter(_lines_ctx_getter)
             _set_ellipsoid_context_getter(_ellipsoid_ctx_getter)
 
@@ -578,11 +745,27 @@ def _rhumb_backend_scope(bundle: _BackendBundle) -> Iterator[None]:
 
 
 def get_rhumb_backend() -> RhumbBackend:
-    """Return the active rhumb line backend (`'numpy'` or `'numba'`).
+    """Return the active rhumb line backend (`'numpy'`, `'numba'`, or `'rust'`).
 
-    Inside a `with rhumb_backend(...):` scope this reports the scoped backend.
+    Inside a `with rhumb_backend(...):` or `with backend(...):` scope this reports
+    the scoped backend.
     """
     return (_active_bundle() if _ACTIVE_CTX_COUNT else _CURRENT_BUNDLE).name
+
+
+def get_backend() -> RhumbBackend:
+    """Return the active accelerated backend (`'numpy'`, `'numba'`, or `'rust'`).
+
+    Inside a `with backend(...):` or `with rhumb_backend(...):` scope this reports
+    the scoped backend.
+
+    Examples
+    --------
+    >>> import dromic
+    >>> dromic.get_backend() in ("numpy", "numba", "rust")
+    True
+    """
+    return get_rhumb_backend()
 
 
 def get_numba_parallel() -> tuple[bool, int]:
@@ -622,15 +805,16 @@ def set_rhumb_backend(
     parallel: bool | None = None,
     parallel_threshold: int | None = None,
 ) -> None:
-    """Select the process-wide rhumb line backend (`'numpy'` default, or `'numba'`).
+    """Select the process-wide rhumb line backend (`'numpy'` default, `'numba'`, or `'rust'`).
 
-    The `'numba'` backend is imported lazily and strictly enforces `fastmath=False`.
-    Optional `parallel` and `parallel_threshold` configure multi-core `numba.prange`
-    dispatch for large batches. Active `with rhumb_backend(...):` scopes take
-    precedence within their own thread / asyncio task until they exit.
+    Optional backends are imported lazily (`'numba'` enforces `fastmath=False`; `'rust'`
+    dispatches runtime multi-ISA SIMD + Rayon via `dromic-rs`). Optional `parallel` and
+    `parallel_threshold` configure multi-core dispatch for large batches. Active
+    `with rhumb_backend(...):` / `with backend(...):` scopes take precedence within
+    their own thread / asyncio task until they exit.
     """
     _validate_backend_args(backend, parallel_threshold)
-    kern = _numba_kernels() if backend == "numba" else None
+    kern = _kernels_for_backend(backend)
     with _BACKEND_LOCK:
         cur = _CURRENT_BUNDLE
         _apply_global_bundle_locked(
@@ -643,6 +827,30 @@ def set_rhumb_backend(
         )
 
 
+def set_backend(
+    backend: RhumbBackend,
+    *,
+    parallel: bool | None = None,
+    parallel_threshold: int | None = None,
+) -> None:
+    """Select the process-wide accelerated backend (`'numpy'` default, `'numba'`, or `'rust'`).
+
+    Configures rhumb execution (and in future releases geodesic execution atomically).
+    Optional `parallel` and `parallel_threshold` control multi-core dispatch for
+    accelerated backends.
+
+    Examples
+    --------
+    >>> import dromic
+    >>> prev = dromic.get_backend()
+    >>> dromic.set_backend("numpy")
+    >>> dromic.get_backend()
+    'numpy'
+    >>> dromic.set_backend(prev)
+    """
+    set_rhumb_backend(backend, parallel=parallel, parallel_threshold=parallel_threshold)
+
+
 def rhumb_backend(
     backend: RhumbBackend,
     *,
@@ -653,7 +861,7 @@ def rhumb_backend(
 
     Example::
 
-        with dromic.rhumb_backend("numba", parallel=False):
+        with dromic.rhumb_backend("rust", parallel=False):
             azi, s12 = dromic.rhumb_inverse(lat1, lon1, lat2, lon2)
 
     Scopes are isolated per `contextvars` context (threads, asyncio tasks), nest
@@ -669,7 +877,7 @@ def rhumb_backend(
     'numpy'
     """
     _validate_backend_args(backend, parallel_threshold)
-    kern = _numba_kernels() if backend == "numba" else None
+    kern = _kernels_for_backend(backend)
     base = _active_bundle() if _ACTIVE_CTX_COUNT else _CURRENT_BUNDLE
     bundle = _make_bundle(
         backend,
@@ -678,6 +886,27 @@ def rhumb_backend(
         base.parallel_threshold if parallel_threshold is None else int(parallel_threshold),
     )
     return _rhumb_backend_scope(bundle)
+
+
+def backend(
+    backend: RhumbBackend,
+    *,
+    parallel: bool | None = None,
+    parallel_threshold: int | None = None,
+) -> AbstractContextManager[None]:
+    """Temporarily select an accelerated backend for the current thread / asyncio task.
+
+    Scopes are isolated per `contextvars` context (threads, asyncio tasks), nest
+    cleanly, and are restored on exceptions.
+
+    Examples
+    --------
+    >>> import dromic
+    >>> with dromic.backend("numpy"):
+    ...     dromic.get_backend()
+    'numpy'
+    """
+    return rhumb_backend(backend, parallel=parallel, parallel_threshold=parallel_threshold)
 
 
 def _is_foreign_xp(x: Any) -> bool:
@@ -899,10 +1128,24 @@ def rhumb_inverse(
             _check_rhumb_threads(threads)
         return _RHUMB_INV_SCALAR_IMPL(lat1, lon1, lat2, lon2)
 
+    # Tier 1b: global Rust zero-overhead 4-arg METH_FASTCALL ndarray fast path
+    if (
+        out is None
+        and threads is None
+        and type(lat1) is _NDARRAY
+        and type(lon1) is _NDARRAY
+        and type(lat2) is _NDARRAY
+        and type(lon2) is _NDARRAY
+        and (rust_fast0 := _RHUMB_INV_RUST_FAST) is not None
+    ):
+        return rust_fast0(lat1, lon1, lat2, lon2)
+
+    threads_i: int | None = None
     if threads is not None:
         _check_rhumb_threads(threads)
+        threads_i = int(threads)
 
-    # Fast matched 1-D C-contiguous float64 Numba dispatch (excludes MaskedArray & foreign XP)
+    # Fast matched ndarray dispatch (excludes MaskedArray & foreign XP)
     if (
         type(lat1) is _NDARRAY
         and type(lon1) is _NDARRAY
@@ -910,7 +1153,20 @@ def rhumb_inverse(
         and type(lon2) is _NDARRAY
     ):
         bundle_1d = _active_bundle() if _ACTIVE_CTX_COUNT else _CURRENT_BUNDLE
-        if (
+        rust_fast = bundle_1d.inv_rust
+        if rust_fast is not None:
+            if lat1.ndim != 0 or lon1.ndim != 0 or lat2.ndim != 0 or lon2.ndim != 0:
+                return rust_fast(
+                    lat1,
+                    lon1,
+                    lat2,
+                    lon2,
+                    out,
+                    threads_i,
+                    bundle_1d.parallel,
+                    bundle_1d.parallel_threshold,
+                )
+        elif (
             bundle_1d.inv_1d_serial is not None
             and lat1.ndim == 1
             and lat1.shape == lon1.shape == lat2.shape == lon2.shape
@@ -924,7 +1180,7 @@ def rhumb_inverse(
             and lon2.flags.c_contiguous
         ):
             n1 = lat1.shape[0]
-            use_par1 = (bundle_1d.parallel if threads is None else (threads > 1)) and (
+            use_par1 = (bundle_1d.parallel if threads_i is None else (threads_i > 1)) and (
                 n1 >= bundle_1d.parallel_threshold
             )
             if n1 > 0 and not use_par1:
@@ -999,8 +1255,19 @@ def rhumb_inverse(
         )
 
     bundle = _active_bundle() if _ACTIVE_CTX_COUNT else _CURRENT_BUNDLE
+    if bundle.inv_rust is not None:
+        return bundle.inv_rust(
+            la1,
+            lo1,
+            la2,
+            lo2,
+            out,
+            threads_i,
+            bundle.parallel,
+            bundle.parallel_threshold,
+        )
     if bundle.inv_numba is not None:
-        use_par = bundle.parallel if threads is None else (threads > 1)
+        use_par = bundle.parallel if threads_i is None else (threads_i > 1)
         return bundle.inv_numba(
             la1,
             lo1,
@@ -1141,10 +1408,24 @@ def rhumb_direct(
             _check_rhumb_threads(threads)
         return _RHUMB_DIR_SCALAR_IMPL(lat1, lon1, azi, s12)
 
+    # Tier 1b: global Rust zero-overhead 4-arg METH_FASTCALL ndarray fast path
+    if (
+        out is None
+        and threads is None
+        and type(lat1) is _NDARRAY
+        and type(lon1) is _NDARRAY
+        and type(azi) is _NDARRAY
+        and type(s12) is _NDARRAY
+        and (rust_fast0 := _RHUMB_DIR_RUST_FAST) is not None
+    ):
+        return rust_fast0(lat1, lon1, azi, s12)
+
+    threads_i: int | None = None
     if threads is not None:
         _check_rhumb_threads(threads)
+        threads_i = int(threads)
 
-    # Fast matched 1-D C-contiguous float64 Numba dispatch (excludes MaskedArray & foreign XP)
+    # Fast matched ndarray dispatch (excludes MaskedArray & foreign XP)
     if (
         type(lat1) is _NDARRAY
         and type(lon1) is _NDARRAY
@@ -1152,7 +1433,20 @@ def rhumb_direct(
         and type(s12) is _NDARRAY
     ):
         bundle_1d = _active_bundle() if _ACTIVE_CTX_COUNT else _CURRENT_BUNDLE
-        if (
+        rust_fast = bundle_1d.dir_rust
+        if rust_fast is not None:
+            if lat1.ndim != 0 or lon1.ndim != 0 or azi.ndim != 0 or s12.ndim != 0:
+                return rust_fast(
+                    lat1,
+                    lon1,
+                    azi,
+                    s12,
+                    out,
+                    threads_i,
+                    bundle_1d.parallel,
+                    bundle_1d.parallel_threshold,
+                )
+        elif (
             bundle_1d.dir_1d_serial is not None
             and lat1.ndim == 1
             and lat1.shape == lon1.shape == azi.shape == s12.shape
@@ -1166,7 +1460,7 @@ def rhumb_direct(
             and s12.flags.c_contiguous
         ):
             n1 = lat1.shape[0]
-            use_par1 = (bundle_1d.parallel if threads is None else (threads > 1)) and (
+            use_par1 = (bundle_1d.parallel if threads_i is None else (threads_i > 1)) and (
                 n1 >= bundle_1d.parallel_threshold
             )
             if n1 > 0 and not use_par1:
@@ -1241,8 +1535,19 @@ def rhumb_direct(
         )
 
     bundle = _active_bundle() if _ACTIVE_CTX_COUNT else _CURRENT_BUNDLE
+    if bundle.dir_rust is not None:
+        return bundle.dir_rust(
+            la1,
+            lo1,
+            az,
+            dist,
+            out,
+            threads_i,
+            bundle.parallel,
+            bundle.parallel_threshold,
+        )
     if bundle.dir_numba is not None:
-        use_par = bundle.parallel if threads is None else (threads > 1)
+        use_par = bundle.parallel if threads_i is None else (threads_i > 1)
         return bundle.dir_numba(
             la1,
             lo1,
@@ -1381,10 +1686,23 @@ def rhumb_distance(
         if threads is not None:
             _check_rhumb_threads(threads)
         return _RHUMB_DIST_SCALAR_IMPL(lat1, lon1, lat2, lon2)
+
+    if (
+        out is None
+        and threads is None
+        and type(lat1) is _NDARRAY
+        and type(lon1) is _NDARRAY
+        and type(lat2) is _NDARRAY
+        and type(lon2) is _NDARRAY
+        and (rust_fast0 := _RHUMB_DIST_RUST_FAST) is not None
+    ):
+        return rust_fast0(lat1, lon1, lat2, lon2)
+    threads_i: int | None = None
     if threads is not None:
         _check_rhumb_threads(threads)
+        threads_i = int(threads)
 
-    # Fast matched 1-D C-contiguous float64 Numba dispatch (excludes MaskedArray & foreign XP)
+    # Fast matched ndarray dispatch (excludes MaskedArray & foreign XP)
     if (
         type(lat1) is _NDARRAY
         and type(lon1) is _NDARRAY
@@ -1392,7 +1710,20 @@ def rhumb_distance(
         and type(lon2) is _NDARRAY
     ):
         bundle_1d = _active_bundle() if _ACTIVE_CTX_COUNT else _CURRENT_BUNDLE
-        if (
+        rust_fast = bundle_1d.dist_rust
+        if rust_fast is not None:
+            if lat1.ndim != 0 or lon1.ndim != 0 or lat2.ndim != 0 or lon2.ndim != 0:
+                return rust_fast(
+                    lat1,
+                    lon1,
+                    lat2,
+                    lon2,
+                    out,
+                    threads_i,
+                    bundle_1d.parallel,
+                    bundle_1d.parallel_threshold,
+                )
+        elif (
             bundle_1d.dist_1d_serial is not None
             and lat1.ndim == 1
             and lat1.shape == lon1.shape == lat2.shape == lon2.shape
@@ -1406,7 +1737,7 @@ def rhumb_distance(
             and lon2.flags.c_contiguous
         ):
             n1 = lat1.shape[0]
-            use_par1 = (bundle_1d.parallel if threads is None else (threads > 1)) and (
+            use_par1 = (bundle_1d.parallel if threads_i is None else (threads_i > 1)) and (
                 n1 >= bundle_1d.parallel_threshold
             )
             if n1 > 0 and not use_par1:
@@ -1460,8 +1791,19 @@ def rhumb_distance(
         )
 
     bundle = _active_bundle() if _ACTIVE_CTX_COUNT else _CURRENT_BUNDLE
+    if bundle.dist_rust is not None:
+        return bundle.dist_rust(
+            la1,
+            lo1,
+            la2,
+            lo2,
+            out,
+            threads_i,
+            bundle.parallel,
+            bundle.parallel_threshold,
+        )
     if bundle.dist_numba is not None:
-        use_par = bundle.parallel if threads is None else (threads > 1)
+        use_par = bundle.parallel if threads_i is None else (threads_i > 1)
         return bundle.dist_numba(
             la1,
             lo1,
@@ -1580,10 +1922,23 @@ def rhumb_azimuth(
         if threads is not None:
             _check_rhumb_threads(threads)
         return _RHUMB_AZI_SCALAR_IMPL(lat1, lon1, lat2, lon2)
+
+    if (
+        out is None
+        and threads is None
+        and type(lat1) is _NDARRAY
+        and type(lon1) is _NDARRAY
+        and type(lat2) is _NDARRAY
+        and type(lon2) is _NDARRAY
+        and (rust_fast0 := _RHUMB_AZI_RUST_FAST) is not None
+    ):
+        return rust_fast0(lat1, lon1, lat2, lon2)
+    threads_i: int | None = None
     if threads is not None:
         _check_rhumb_threads(threads)
+        threads_i = int(threads)
 
-    # Fast matched 1-D C-contiguous float64 Numba dispatch (excludes MaskedArray & foreign XP)
+    # Fast matched ndarray dispatch (excludes MaskedArray & foreign XP)
     if (
         type(lat1) is _NDARRAY
         and type(lon1) is _NDARRAY
@@ -1591,7 +1946,20 @@ def rhumb_azimuth(
         and type(lon2) is _NDARRAY
     ):
         bundle_1d = _active_bundle() if _ACTIVE_CTX_COUNT else _CURRENT_BUNDLE
-        if (
+        rust_fast = bundle_1d.azi_rust
+        if rust_fast is not None:
+            if lat1.ndim != 0 or lon1.ndim != 0 or lat2.ndim != 0 or lon2.ndim != 0:
+                return rust_fast(
+                    lat1,
+                    lon1,
+                    lat2,
+                    lon2,
+                    out,
+                    threads_i,
+                    bundle_1d.parallel,
+                    bundle_1d.parallel_threshold,
+                )
+        elif (
             bundle_1d.azi_1d_serial is not None
             and lat1.ndim == 1
             and lat1.shape == lon1.shape == lat2.shape == lon2.shape
@@ -1605,7 +1973,7 @@ def rhumb_azimuth(
             and lon2.flags.c_contiguous
         ):
             n1 = lat1.shape[0]
-            use_par1 = (bundle_1d.parallel if threads is None else (threads > 1)) and (
+            use_par1 = (bundle_1d.parallel if threads_i is None else (threads_i > 1)) and (
                 n1 >= bundle_1d.parallel_threshold
             )
             if n1 > 0 and not use_par1:
@@ -1659,8 +2027,19 @@ def rhumb_azimuth(
         )
 
     bundle = _active_bundle() if _ACTIVE_CTX_COUNT else _CURRENT_BUNDLE
+    if bundle.azi_rust is not None:
+        return bundle.azi_rust(
+            la1,
+            lo1,
+            la2,
+            lo2,
+            out,
+            threads_i,
+            bundle.parallel,
+            bundle.parallel_threshold,
+        )
     if bundle.azi_numba is not None:
-        use_par = bundle.parallel if threads is None else (threads > 1)
+        use_par = bundle.parallel if threads_i is None else (threads_i > 1)
         return bundle.azi_numba(
             la1,
             lo1,
@@ -1739,6 +2118,16 @@ def rhumb_cdist(
     bundle = _active_bundle() if _ACTIVE_CTX_COUNT else _CURRENT_BUNDLE
     if bundle.cdist_numba is not None:
         use_par = bundle.parallel if threads is None else (threads > 1)
+        if bundle.name == "rust":
+            res_rs: FloatArray = bundle.cdist_numba(
+                p1,
+                p2,
+                out,
+                use_par,
+                bundle.parallel_threshold,
+                None if threads is None else int(threads),
+            )
+            return res_rs
         res_nb: FloatArray = bundle.cdist_numba(
             p1, p2, out=out, parallel=use_par, parallel_threshold=bundle.parallel_threshold
         )
@@ -1798,6 +2187,16 @@ def rhumb_pdist(
     bundle = _active_bundle() if _ACTIVE_CTX_COUNT else _CURRENT_BUNDLE
     if bundle.pdist_numba is not None:
         use_par = bundle.parallel if threads is None else (threads > 1)
+        if bundle.name == "rust":
+            res_rs: FloatArray = bundle.pdist_numba(
+                p,
+                condensed,
+                out,
+                use_par,
+                bundle.parallel_threshold,
+                None if threads is None else int(threads),
+            )
+            return res_rs
         res_nb: FloatArray = bundle.pdist_numba(
             p,
             condensed=condensed,
@@ -2037,6 +2436,29 @@ _set_wgs84_rhumb_dispatch(
 )
 
 
+def _apply_env_backend() -> None:
+    """Opt-in `DROMIC_BACKEND` activation; unset/empty leaves default `'numpy'` untouched."""
+    val = os.environ.get("DROMIC_BACKEND")
+    if not val:
+        return
+    cleaned = val.strip()
+    if not cleaned:
+        return
+    if cleaned == "numpy":
+        set_backend("numpy")
+    elif cleaned == "numba":
+        set_backend("numba")
+    elif cleaned == "rust":
+        set_backend("rust")
+    else:
+        raise ValueError(
+            f"Unsupported DROMIC_BACKEND value {val!r}; expected 'numpy', 'numba', or 'rust'."
+        )
+
+
+_apply_env_backend()
+
+
 __all__ = [
     "CLARKE1866",
     "FAI_SPHERE",
@@ -2052,6 +2474,7 @@ __all__ = [
     "RhumbPoint",
     "RhumbPointTable",
     "__version__",
+    "backend",
     "geodesic_azimuth",
     "geodesic_azimuth_scalar",
     "geodesic_cdist",
@@ -2071,6 +2494,7 @@ __all__ = [
     "geodesic_pdist",
     "geodesic_polygon_area_perimeter",
     "geodesic_segment_intersect",
+    "get_backend",
     "get_geodesic_threads",
     "get_numba_parallel",
     "get_rhumb_backend",
@@ -2092,6 +2516,7 @@ __all__ = [
     "rhumb_nearest_on_path",
     "rhumb_path_length",
     "rhumb_pdist",
+    "set_backend",
     "set_geodesic_threads",
     "set_numba_parallel",
     "set_rhumb_backend",

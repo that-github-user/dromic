@@ -1,4 +1,4 @@
-"""Throughput and latency benchmarks for dromic across N = 1, 1e3, 1e5, and 1e7 pairs.
+"""Throughput and latency benchmarks for dromic across N = 1 to 1e7 pairs.
 
 Supports both:
 - pytest-benchmark: `pytest benchmarks/bench_dromic.py --benchmark-only`
@@ -7,6 +7,8 @@ Supports both:
 
 from __future__ import annotations
 
+import importlib
+import importlib.util
 import os
 import platform
 import time
@@ -187,6 +189,7 @@ def _haversine_numpy(
 def _run_routing_highlights(modes: tuple[str, ...], geod: pyproj.Geod) -> None:
     """Print compact single-calc, distance-only, and multi-threaded routing highlights."""
     has_numba = any(m.startswith("numba") for m in modes)
+    has_rust = any(m.startswith("rust") for m in modes)
     p_norfolk = RhumbPoint(36.85, -76.29)
     p_lizard = RhumbPoint(50.11, -5.53)
     p_north = RhumbPoint(50.11, -76.29)
@@ -365,6 +368,71 @@ def _run_routing_highlights(modes: tuple[str, ...], geod: pyproj.Geod) -> None:
             ]
         )
 
+    if has_rust:
+        drust: Any = importlib.import_module("dromic.rust")
+        set_rhumb_backend("rust", parallel=False)
+        scalar_rows.extend(
+            [
+                (
+                    "rhumb_inverse_scalar",
+                    "dromic rust (1T)",
+                    _median_ns_per_pair(rhumb_inverse_scalar, _SCALAR_INV_ARGS, 1, 7, 10_000),
+                ),
+                (
+                    "dromic.rust.rhumb_inverse_scalar",
+                    "dromic.rust direct",
+                    _median_ns_per_pair(drust.rhumb_inverse_scalar, _SCALAR_INV_ARGS, 1, 7, 10_000),
+                ),
+                (
+                    "rhumb_direct_scalar",
+                    "dromic rust (1T)",
+                    _median_ns_per_pair(rhumb_direct_scalar, _SCALAR_DIR_ARGS, 1, 7, 10_000),
+                ),
+                (
+                    "dromic.rust.rhumb_direct_scalar",
+                    "dromic.rust direct",
+                    _median_ns_per_pair(drust.rhumb_direct_scalar, _SCALAR_DIR_ARGS, 1, 7, 10_000),
+                ),
+                (
+                    "rhumb_distance_scalar",
+                    "dromic rust (1T)",
+                    _median_ns_per_pair(rhumb_distance_scalar, _SCALAR_INV_ARGS, 1, 7, 10_000),
+                ),
+                (
+                    "dromic.rust.rhumb_distance_scalar",
+                    "dromic.rust direct",
+                    _median_ns_per_pair(
+                        drust.rhumb_distance_scalar, _SCALAR_INV_ARGS, 1, 7, 10_000
+                    ),
+                ),
+                (
+                    "GRS80.rhumb_distance_scalar",
+                    "dromic rust (1T)",
+                    _median_ns_per_pair(GRS80.rhumb_distance_scalar, _SCALAR_INV_ARGS, 1, 7, 8_000),
+                ),
+                (
+                    "FAI_SPHERE.rhumb_inverse",
+                    "dromic rust (1T)",
+                    _median_ns_per_pair(FAI_SPHERE.rhumb_inverse, _SCALAR_INV_ARGS, 1, 7, 8_000),
+                ),
+                (
+                    "RhumbLine.position_scalar",
+                    "dromic rust (1T)",
+                    _median_ns_per_pair(rline.position_scalar, (500_000.0,), 1, 7, 10_000),
+                ),
+                (
+                    "RhumbPoint.distance_to (oblique)",
+                    "dromic rust (1T)",
+                    _median_ns_per_pair(p_norfolk.distance_to, (p_lizard,), 1, 7, 10_000),
+                ),
+                (
+                    "RhumbPoint.distance_to (meridional)",
+                    "dromic rust (1T)",
+                    _median_ns_per_pair(p_norfolk.distance_to, (p_north,), 1, 7, 10_000),
+                ),
+            ]
+        )
+
     for op, backend, ns in scalar_rows:
         print(f"| {op} | {backend} | {ns:10.1f} | {_fmt_rate(ns)} |")
     print()
@@ -411,6 +479,12 @@ def _run_routing_highlights(modes: tuple[str, ...], geod: pyproj.Geod) -> None:
         elif mode == "numba-parallel":
             set_rhumb_backend("numba", parallel=True, parallel_threshold=512)
             disp = "dromic numba (prange)"
+        elif mode == "rust-serial":
+            set_rhumb_backend("rust", parallel=False)
+            disp = "dromic rust (1T)"
+        elif mode == "rust-parallel":
+            set_rhumb_backend("rust", parallel=True, parallel_threshold=512)
+            disp = "dromic rust (Rayon)"
         else:
             continue
         r_dist = _median_ns_per_pair(rhumb_distance, inv_args, n_hi, 5)
@@ -592,6 +666,58 @@ def _run_routing_highlights(modes: tuple[str, ...], geod: pyproj.Geod) -> None:
             f"| Table(100k).nearest_k(16) | dromic numba (prange) | {nk_ms:8.3f} ms/query "
             f"| {1e3 / nk_ms:7.1f} q/s |"
         )
+
+    if has_rust:
+        set_rhumb_backend("rust", parallel=True, parallel_threshold=512)
+        r_pd_rs = _median_ns_per_pair(
+            rhumb_pdist, (pts_m,), eff_cells, 5, kwargs={"condensed": True}
+        )
+        print(
+            f"| rhumb_pdist(condensed) | dromic rust (Rayon) | {r_pd_rs:8.2f} ns/cell "
+            f"| {1e3 / r_pd_rs:7.2f} M/s |"
+        )
+        tbl_rs = RhumbPointTable(pts_m[:, 0], pts_m[:, 1])
+        t_ed_rs = _median_ns_per_pair(tbl_rs.distance_edges, (u_e, v_e), n_edges, 5)
+        print(
+            f"| RhumbPointTable.distance_edges | dromic rust (Rayon) | {t_ed_rs:8.2f} ns/edge "
+            f"| {1e3 / t_ed_rs:7.2f} M/s |"
+        )
+        grs_rs = _median_ns_per_pair(GRS80.rhumb_inverse, inv_args, n_hi, 5)
+        mars_rs = _median_ns_per_pair(MARS.rhumb_inverse, inv_args, n_hi, 5)
+        sph_rs = _median_ns_per_pair(FAI_SPHERE.rhumb_inverse, inv_args, n_hi, 5)
+        print(
+            f"| GRS80.rhumb_inverse (1M) | dromic rust (Rayon) | {grs_rs:8.2f} ns/pair "
+            f"| {1e3 / grs_rs:7.2f} M/s |"
+        )
+        print(
+            f"| MARS.rhumb_inverse (1M) | dromic rust (Rayon) | {mars_rs:8.2f} ns/pair "
+            f"| {1e3 / mars_rs:7.2f} M/s |"
+        )
+        print(
+            f"| FAI_SPHERE.rhumb_inverse (1M) | dromic rust (Rayon) | {sph_rs:8.2f} ns/pair "
+            f"| {1e3 / sph_rs:7.2f} M/s |"
+        )
+        tbl_sp_rs = RhumbPointTable(lat1[:100_000], lon1[:100_000])
+        tbl_sp_rs.within_radius(40.0, -74.0, 100_000.0)
+        wr_rs_ms = (
+            _median_ns_per_pair(tbl_sp_rs.within_radius, (40.0, -74.0, 100_000.0), 1, 7) / 1e6
+        )
+        nk_rs_ms = _median_ns_per_pair(tbl_sp_rs.nearest_k, (40.0, -74.0, 16), 1, 7) / 1e6
+        print(
+            f"| Table(100k).within_radius(100km) | dromic rust (Rayon) | {wr_rs_ms:8.3f} ms/query "
+            f"| {1e3 / wr_rs_ms:7.1f} q/s |"
+        )
+        print(
+            f"| Table(100k).nearest_k(16) | dromic rust (Rayon) | {nk_rs_ms:8.3f} ms/query "
+            f"| {1e3 / nk_rs_ms:7.1f} q/s |"
+        )
+        rn_rs_ms = (
+            _median_ns_per_pair(rhumb_nearest_on_path, (poly_la, poly_lo, q_la, q_lo), 1, 5) / 1e6
+        )
+        print(
+            "| rhumb_nearest_on_path (M=1k, Q=1k) | dromic rust (Rayon) "
+            f"| {rn_rs_ms:8.2f} ms/batch | {1e3 / rn_rs_ms:7.1f} kq/s |"
+        )
     print()
 
 
@@ -604,14 +730,22 @@ def run_cli_report(
         f"Architecture: {platform.machine()} | OS: {platform.system()} {platform.release()} "
         f"| CPUs: {os.cpu_count()}"
     )
+    rust_info = ""
+    if any(m.startswith("rust") for m in modes):
+        drust_mod: Any = importlib.import_module("dromic.rust")
+        dromic_rs_mod: Any = importlib.import_module("dromic_rs")
+        rs_ver = getattr(dromic_rs_mod, "__version__", "unknown")
+        rust_info = f" | dromic-rs: {rs_ver} ({drust_mod.cpu_isa()})"
     print(
         f"Python: {platform.python_version()} | NumPy: {np.__version__} "
-        f"| pyproj: {pyproj.__version__}\n"
+        f"| pyproj: {pyproj.__version__}{rust_info}\n"
     )
 
     orig_par, orig_thr = get_numba_parallel()
     schedule = [
         (1, 7, 3_000),
+        (10, 9, 1_000),
+        (100, 9, 500),
         (1_000, 15, 10),
         (100_000, 7, 1),
         (10_000_000, 3, 1),
@@ -682,6 +816,12 @@ def run_cli_report(
                 elif mode == "numba-parallel":
                     set_rhumb_backend("numba", parallel=True, parallel_threshold=512)
                     disp = "dromic numba (prange)"
+                elif mode == "rust-serial":
+                    set_rhumb_backend("rust", parallel=False)
+                    disp = "dromic rust (1T)"
+                elif mode == "rust-parallel":
+                    set_rhumb_backend("rust", parallel=True, parallel_threshold=512)
+                    disp = "dromic rust (Rayon)"
                 else:
                     raise ValueError(f"Unknown benchmark mode: {mode!r}")
 
@@ -704,11 +844,9 @@ def run_cli_report(
 
 
 if __name__ == "__main__":
-    import importlib.util
-
-    active_modes: tuple[str, ...] = (
-        ("numpy", "numba-serial", "numba-parallel")
-        if importlib.util.find_spec("numba") is not None
-        else ("numpy",)
-    )
-    run_cli_report(modes=active_modes)
+    active_modes: list[str] = ["numpy"]
+    if importlib.util.find_spec("numba") is not None:
+        active_modes.extend(["numba-serial", "numba-parallel"])
+    if importlib.util.find_spec("dromic_rs") is not None:
+        active_modes.extend(["rust-serial", "rust-parallel"])
+    run_cli_report(modes=tuple(active_modes))

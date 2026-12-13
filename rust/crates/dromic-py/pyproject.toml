@@ -1,0 +1,44 @@
+[build-system]
+requires = ["maturin>=1.7,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "dromic-rs"
+version = "0.5.0"
+description = "Optional Rust multi-ISA SIMD & Rayon accelerator backend for dromic."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE", "NOTICE"]
+authors = [
+    { name = "dromic contributors" },
+]
+keywords = ["geodesy", "navigation", "rhumb", "loxodrome", "wgs84", "rust", "simd"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Rust",
+    "Topic :: Scientific/Engineering :: GIS",
+]
+dependencies = [
+    "numpy>=1.26",
+]
+
+[project.urls]
+Homepage = "https://github.com/that-github-user/dromic"
+Repository = "https://github.com/that-github-user/dromic"
+Documentation = "https://github.com/that-github-user/dromic/tree/main/docs"
+Changelog = "https://github.com/that-github-user/dromic/blob/main/CHANGELOG.md"
+Issues = "https://github.com/that-github-user/dromic/issues"
+
+[tool.maturin]
+module-name = "dromic_rs"
+manifest-path = "Cargo.toml"
+locked = true
+strip = true

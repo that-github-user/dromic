@@ -34,6 +34,8 @@ Unlike spherical great-circle approximations (such as Haversine, which err by `1
 
 ```bash
 pip install dromic
+# Optional Rust multi-ISA SIMD + Rayon accelerator (zero JIT warm-up):
+pip install "dromic[rust]"
 # Optional Numba acceleration & @njit device kernels (strictly fastmath=False):
 pip install "dromic[numba]"
 # Optional oracle verification suite (pytest, hypothesis, pygeodesy):
@@ -51,6 +53,14 @@ pip install --require-hashes -r requirements/lock-runtime.txt
 pip install --require-hashes -r requirements/lock-py311-runtime.txt
 pip install --no-deps dromic
 ```
+
+### Optional Rust SIMD / Rayon Accelerator (`dromic[rust]`)
+
+Core `dromic` remains a **100% pure-Python `py3-none-any` wheel** (`~50 KB`, 3-package CycloneDX 1.5 runtime SBOM, zero compiled extensions of its own). For maximum CPU throughput and zero-JIT startup, install the optional companion package **`dromic-rs`** via `pip install "dromic[rust]"`:
+
+* **Pure-Rust multi-ISA SIMD & Rayon:** Runtime CPUID dispatch selects `AVX-512` (8-lane), `AVX2+FMA` (4-lane), `ARM NEON` (2-lane), or `Scalar` (1-lane) Remez/Estrin FMA transcendentals (`<= 0.7 ULP`, `<= 25 nanometers` max WGS84 rhumb error) with masked exact scalar IEEE 754 fallback, zero external C/C++ libraries, `#![deny(unsafe_code)]` enforced outside `simd/arch/`, free-threaded Python `3.13t`/`3.14t` support (`gil_used = false`), and `0 ULP` `1T == MT` determinism.
+* **Supply-chain & IA posture:** Independently released via `dromic-rs-v*` tags and PyPI Trusted Publishing (OIDC) with `cargo-deny` license/advisory gates, `cargo auditable` embedded dependency metadata, reproducible CycloneDX 1.5 Rust SBOM (`sbom-rust.cdx.json`), and PEP 740 / SLSA build provenance.
+* **Opt-in activation:** Defaults stay `"numpy"` with lazy imports (`dromic_rs` is never loaded unless requested). Activate via `dromic.set_backend("rust")`, thread/asyncio-scoped `with dromic.backend("rust"):`, `DROMIC_BACKEND=rust`, or direct `METH_FASTCALL` scalar calls in `dromic.rust` (including `dromic.rust.cpu_isa()`). See [API & Conventions](https://github.com/that-github-user/dromic/blob/main/docs/conventions.md) for the exact precision and threading contract.
 
 ## Quickstart
 
@@ -160,7 +170,7 @@ sx_lat, sx_lon, ss1, ss2 = dromic.geodesic_segment_intersect(
 
 ## Capabilities
 
-* **58 top-level exports (`dromic.__all__`) + 15-function `dromic.numba` device submodule:** Inverse/direct rhumb & geodesic solvers, distance-only and bearing-only reductions (`rhumb_distance[_scalar]`, `rhumb_azimuth[_scalar]`, `geodesic_distance[_scalar]`, `geodesic_azimuth[_scalar]`), pairwise matrices (`rhumb_cdist`, `rhumb_pdist`, `geodesic_cdist`, `geodesic_pdist`), waypoint interpolation (`rhumb_intermediate`, `geodesic_intermediate`), polylines (`rhumb_leg_lengths`, `rhumb_path_length`, `geodesic_leg_lengths`, `geodesic_path_length`), `geodesic_polygon_area_perimeter`, infinite/segment-clamped cross-track (`geodesic_cross_track[_scalar]`, `rhumb_cross_track[_scalar]`), chord-prefiltered polyline nearest queries (`geodesic_nearest_on_path`, `rhumb_nearest_on_path`), and vectorized line/segment intersections (`geodesic_intersect`, `geodesic_segment_intersect`).
+* **61 top-level exports (`dromic.__all__`) + 15-function `dromic.numba` + 16-function `dromic.rust`:** Inverse/direct rhumb & geodesic solvers, distance-only and bearing-only reductions (`rhumb_distance[_scalar]`, `rhumb_azimuth[_scalar]`, `geodesic_distance[_scalar]`, `geodesic_azimuth[_scalar]`), pairwise matrices (`rhumb_cdist`, `rhumb_pdist`, `geodesic_cdist`, `geodesic_pdist`), waypoint interpolation (`rhumb_intermediate`, `geodesic_intermediate`), polylines (`rhumb_leg_lengths`, `rhumb_path_length`, `geodesic_leg_lengths`, `geodesic_path_length`), `geodesic_polygon_area_perimeter`, infinite/segment-clamped cross-track (`geodesic_cross_track[_scalar]`, `rhumb_cross_track[_scalar]`), chord-prefiltered polyline nearest queries (`geodesic_nearest_on_path`, `rhumb_nearest_on_path`), vectorized line/segment intersections (`geodesic_intersect`, `geodesic_segment_intersect`), and unified backend controls (`set_backend`, `get_backend`, `backend`, `DROMIC_BACKEND`).
 * **Custom ellipsoids & presets:** Immutable `Ellipsoid(a, f)` / `Ellipsoid.from_inv_f(a, inv_f)` supporting all oblate, spherical (`f == 0` exact Clenshaw-free fast path), and prolate ellipsoids with `|f| <= 0.01`, plus 7 presets (`WGS84`, `GRS80`, `NAD83`, `CLARKE1866`, `FAI_SPHERE`, `MARS`, `MOON`), accelerated across 16K-tiled NumPy (`out=`, `threads=`), packed 29-`float64` Numba (plus `dromic.numba.pack_ellipsoid`), and Array API with `0 ns` overhead on top-level WGS84 functions.
 * **Immutable value-type geometry & indexed graph primitives:** `RhumbLine`, `GeodesicLine`, `RhumbPoint`, and `RhumbPointTable` (read-only `(V, 11)` `.state` + lazy thread-safe `(V, 3)` ECEF cache for `*_edges`, hoisted `distance_from`/`inverse_from`/`azimuth_from`, `pdist`, `cdist`, `within_radius`, and `nearest_k`, all with pooled `threads=`) with `.from_inverse(...)`, `.sample_uniform(...)`, value equality/pickling, atomic `_LinesBundle` / `_EllipsoidBundle` dispatch (free-threading safe for Python 3.13t/3.14t), and automatic Numba hooks across all methods.
 * **Zero-copy `out=` buffers, `float32`/AoS staging, persistent thread pool & Array API:** `out=` fills preallocated `float64` arrays with aliasing safety; `np.ma.MaskedArray` masks propagate cleanly as `NaN`; a shared lazy bounded persistent thread pool (`dromic._pool`, fork-safe, deadlock-proof, shutdown- and exception-safe) backs `set_rhumb_threads` (`16,384`-element tile-aligned chunks, default threshold `32,768`) and `set_geodesic_threads` (default threshold `16,384`); `with rhumb_backend(...):` isolates Numba scopes per thread or `asyncio` task; `pyproj` is imported lazily (`~50 ms` rhumb-only startup); and `__array_namespace__` dispatches non-NumPy Array API 2023.12 tensors cleanly to GPU/XLA/autodiff.

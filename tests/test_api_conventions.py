@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import os
 import subprocess
 import sys
 import threading
@@ -21,19 +22,31 @@ from dromic._math import wrap360, wrap360_scalar, wrap_lon180, wrap_lon180_scala
 _BACKENDS = ["numpy", "numba"]
 
 
+@pytest.fixture(autouse=True)
+def _preserve_process_backend() -> Iterator[None]:
+    """Restore the process-wide backend/parallel state after each test (for `DROMIC_BACKEND`)."""
+    orig_be = dromic.get_rhumb_backend()
+    orig_par, orig_thr = dromic.get_numba_parallel()
+    try:
+        yield
+    finally:
+        dromic.set_rhumb_backend(orig_be, parallel=orig_par, parallel_threshold=orig_thr)
+
+
 @pytest.fixture
 def backend(request: pytest.FixtureRequest) -> Iterator[str]:
-    """Run under the requested process-wide backend, restoring defaults afterwards."""
+    """Run under the requested process-wide backend, restoring previous state afterwards."""
     name: str = request.param
     if name == "numba":
         pytest.importorskip("numba")
+    orig_be = dromic.get_rhumb_backend()
     orig_par, orig_thr = dromic.get_numba_parallel()
     dromic.set_rhumb_backend(name)  # type: ignore[arg-type]
     try:
         yield name
     finally:
         dromic.set_numba_parallel(orig_par, threshold=orig_thr)
-        dromic.set_rhumb_backend("numpy")
+        dromic.set_rhumb_backend(orig_be)
 
 
 def _ang_err(a: Any, b: Any) -> float:
@@ -50,9 +63,14 @@ def test_runtime_import_isolation() -> None:
         "assert 'pyproj' not in sys.modules; "
         "assert 'pygeodesy' not in sys.modules; "
         "assert 'numba' not in sys.modules; "
+        "assert 'dromic_rs' not in sys.modules; "
         "assert 'pytest' not in sys.modules"
     )
-    proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+    env = os.environ.copy()
+    env.pop("DROMIC_BACKEND", None)
+    proc = subprocess.run(
+        [sys.executable, "-c", code], env=env, capture_output=True, text=True, check=False
+    )
     assert proc.returncode == 0, proc.stderr
 
 
@@ -227,6 +245,7 @@ def test_public_reexports_and_all_contract() -> None:
         "RhumbPoint",
         "RhumbPointTable",
         "__version__",
+        "backend",
         "geodesic_azimuth",
         "geodesic_azimuth_scalar",
         "geodesic_cdist",
@@ -246,6 +265,7 @@ def test_public_reexports_and_all_contract() -> None:
         "geodesic_pdist",
         "geodesic_polygon_area_perimeter",
         "geodesic_segment_intersect",
+        "get_backend",
         "get_geodesic_threads",
         "get_numba_parallel",
         "get_rhumb_backend",
@@ -267,14 +287,43 @@ def test_public_reexports_and_all_contract() -> None:
         "rhumb_nearest_on_path",
         "rhumb_path_length",
         "rhumb_pdist",
+        "set_backend",
         "set_geodesic_threads",
         "set_numba_parallel",
         "set_rhumb_backend",
         "set_rhumb_threads",
     ]
+    assert len(expected) == 61
     assert dromic.__all__ == expected
     for name in expected:
         assert hasattr(dromic, name), f"Missing top-level export {name!r}"
+
+    # Verify dromic.rust.__all__ contract when the optional dromic-rs extra is installed
+    try:
+        import dromic.rust as drs
+    except ImportError:
+        return
+    expected_rust = [
+        "cpu_isa",
+        "pack_ellipsoid",
+        "pack_rhumb_line",
+        "pack_rhumb_point",
+        "rhumb_azimuth_ellipsoid_scalar",
+        "rhumb_azimuth_scalar",
+        "rhumb_direct_ellipsoid_scalar",
+        "rhumb_direct_scalar",
+        "rhumb_distance_ellipsoid_scalar",
+        "rhumb_distance_scalar",
+        "rhumb_inverse_ellipsoid_scalar",
+        "rhumb_inverse_scalar",
+        "rhumb_line_position_packed",
+        "rhumb_point_azimuth_packed",
+        "rhumb_point_distance_packed",
+        "rhumb_point_inverse_packed",
+    ]
+    assert drs.__all__ == expected_rust
+    for name in expected_rust:
+        assert hasattr(drs, name), f"Missing dromic.rust export {name!r}"
 
 
 def test_rhumb_broadcast_hoisting_1tok_and_mxk() -> None:

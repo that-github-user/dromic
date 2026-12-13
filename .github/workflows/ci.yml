@@ -83,7 +83,7 @@ jobs:
         run: python -O scripts/derive_coeffs.py --check
 
       - name: Run docstring examples (doctests)
-        run: pytest --doctest-modules src/dromic -v
+        run: pytest --doctest-modules src/dromic --ignore=src/dromic/rust.py -v
 
       - name: Run full test suite (unit, edge-case, 1.2M oracle, Hypothesis)
         run: pytest --ignore=tests/test_packaging.py -v

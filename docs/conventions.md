@@ -1,6 +1,6 @@
 # Conventions & API Contract
 
-## Public Functions, Classes & Types (58 Exports in `dromic.__all__` + 15 in `dromic.numba`)
+## Public Functions, Classes & Types (61 Exports in `dromic.__all__` + 15 in `dromic.numba` + 16 in `dromic.rust`)
 
 ```python
 from dromic import (
@@ -18,6 +18,7 @@ from dromic import (
     RhumbPoint,
     RhumbPointTable,
     __version__,
+    backend,
     geodesic_azimuth,
     geodesic_azimuth_scalar,
     geodesic_cdist,
@@ -37,6 +38,7 @@ from dromic import (
     geodesic_pdist,
     geodesic_polygon_area_perimeter,
     geodesic_segment_intersect,
+    get_backend,
     get_geodesic_threads,
     get_numba_parallel,
     get_rhumb_backend,
@@ -58,6 +60,7 @@ from dromic import (
     rhumb_nearest_on_path,
     rhumb_path_length,
     rhumb_pdist,
+    set_backend,
     set_geodesic_threads,
     set_numba_parallel,
     set_rhumb_backend,
@@ -114,14 +117,16 @@ from dromic import (
 
 | API | Inputs / Methods | Outputs |
 | :--- | :--- | :--- |
-| `Ellipsoid(a, f, *, name="")` | `.from_inv_f(a, inv_f, *, name="")`, `.rhumb_{inverse,direct,distance,azimuth}(..., *, out=None, threads=None)` (NumPy, optional Numba & Array API), `.rhumb_*_scalar`, `.geodesic_{inverse,direct,distance,azimuth}[_scalar]`, `.geodesic_polygon_area_perimeter`, properties `.a`, `.b`, `.f`, `.n`, `.e2`, `.rq`, `.is_sphere`, `.name` | Immutable ellipsoid (`\|f\| <= 0.01`, exact `f == 0` sphere) |
+| `Ellipsoid(a, f, *, name="")` | `.from_inv_f(a, inv_f, *, name="")`, `.rhumb_{inverse,direct,distance,azimuth}(..., *, out=None, threads=None)` (NumPy, optional Numba, optional Rust & Array API), `.rhumb_*_scalar`, `.geodesic_{inverse,direct,distance,azimuth}[_scalar]`, `.geodesic_polygon_area_perimeter`, properties `.a`, `.b`, `.f`, `.n`, `.e2`, `.rq`, `.is_sphere`, `.name` | Immutable ellipsoid (`\|f\| <= 0.01`, exact `f == 0` sphere) |
 | Presets (`WGS84`, `GRS80`, `NAD83`, `CLARKE1866`, `FAI_SPHERE`, `MARS`, `MOON`) | Pre-instantiated `Ellipsoid` constants | Ready-to-use immutable `Ellipsoid` instances |
 | `RhumbLine(lat1, lon1, azi)` | `.from_inverse(...)`, `.position(s12)`, `.position_scalar(s12)`, `.sample_uniform(n_points, del_s, *, include_start=False)` | `(RhumbLine, s12)` / `(lat2, lon2)` / `(lats, lons)` |
 | `GeodesicLine(lat1, lon1, azi1)` | `.from_inverse(...)`, `.position(s12)`, `.position_scalar(s12)`, `.sample_uniform(n_points, del_s, *, include_start=False)` | `(GeodesicLine, s12)` / `(lat2, lon2, azi2)` / `(lats, lons)` |
 | `RhumbPoint(lat, lon)` | `.inverse_to(other)`, `.distance_to(other)`, `.azimuth_to(other)` | `(azi, s12)` / `s12` / `azi` (native `float`) |
 | `RhumbPointTable(lats, lons)` | `.distance_edges(u, v, *, out=None, threads=None)`, `.inverse_edges(u, v, *, out=None, threads=None)`, `.azimuth_edges(u, v, *, out=None, threads=None)`, `.distance_from(u, v_idx, *, out=None, threads=None)`, `.inverse_from(u, v_idx, *, out=None, threads=None)`, `.azimuth_from(u, v_idx, *, out=None, threads=None)`, `.pdist(*, condensed=False, out=None, threads=None)`, `.cdist(other, *, out=None, threads=None)`, `.within_radius(lat, lon, radius_m, *, metric="rhumb")`, `.nearest_k(lat, lon, k, *, metric="rhumb")`, `.lats`, `.lons`, `.state` (`(V, 11)` read-only) | `FloatArray`, `(azi, s12)`, or `(indices, distances)` |
-| `get_rhumb_backend()` / `set_rhumb_backend(backend, *, parallel=None, parallel_threshold=None)` | `backend: RhumbBackend` (`"numpy"` \| `"numba"`) | Active backend name / `None` |
-| `rhumb_backend(backend, *, parallel=None, parallel_threshold=None)` | `with dromic.rhumb_backend(...):` | Thread- and asyncio-task-scoped context manager |
+| `get_backend()` / `set_backend(backend, *, parallel=None, parallel_threshold=None)` | `backend: RhumbBackend` (`"numpy"` \| `"numba"` \| `"rust"`) | Unified active backend name / `None` |
+| `backend(backend, *, parallel=None, parallel_threshold=None)` | `with dromic.backend(...):` | Unified thread- and asyncio-task-scoped context manager |
+| `get_rhumb_backend()` / `set_rhumb_backend(backend, *, parallel=None, parallel_threshold=None)` | `backend: RhumbBackend` (`"numpy"` \| `"numba"` \| `"rust"`) | Active rhumb backend name / `None` |
+| `rhumb_backend(backend, *, parallel=None, parallel_threshold=None)` | `with dromic.rhumb_backend(...):` | Thread- and asyncio-task-scoped rhumb context manager |
 | `get_numba_parallel()` / `set_numba_parallel(enabled, *, threshold=512)` | Boolean + element threshold (`>= 1`) | `(enabled, threshold)` / `None` |
 | `get_rhumb_threads()` / `set_rhumb_threads(workers, *, threshold=32_768)` | Pure-NumPy worker thread count (`>= 1`) + threshold (`>= 1`) | `(workers, threshold)` / `None` |
 | `get_geodesic_threads()` / `set_geodesic_threads(workers, *, threshold=16_384)` | Geodesic worker thread count (`>= 1`) + threshold (`>= 1`) | `(workers, threshold)` / `None` |
@@ -150,6 +155,31 @@ Import `dromic.numba` (requires `dromic[numba]`) to call `dromic` kernels direct
 
 *(Rows `table.state[i]` from `RhumbPointTable` share the exact `(11,)` layout expected by `rhumb_point_*_packed`. Calling `dromic.numba.rhumb_{inverse,direct,distance,azimuth}_scalar` directly from Python also skips live backend-switch dispatch overhead for lowest `N = 1` Python-to-JIT latency.)*
 
+### `dromic.rust` Direct `METH_FASTCALL` Submodule (16 Exports)
+
+Import `dromic.rust` (requires optional `pip install "dromic[rust]"`) for zero-JIT direct PyO3 `METH_FASTCALL` scalar calls and ISA introspection without Python wrapper dispatch overhead:
+
+| Export (`dromic.rust.*`) | Signature | Return |
+| :--- | :--- | :--- |
+| `cpu_isa` | `()` | Active runtime SIMD ISA string (`"avx512"`, `"avx2+fma"`, `"neon"`, or `"scalar"`) |
+| `rhumb_inverse_scalar` | `(lat1: float, lon1: float, lat2: float, lon2: float)` | `tuple[float, float]` (`azi, s12`) |
+| `rhumb_direct_scalar` | `(lat1: float, lon1: float, azi: float, s12: float)` | `tuple[float, float]` (`lat2, lon2`) |
+| `rhumb_distance_scalar` | `(lat1: float, lon1: float, lat2: float, lon2: float)` | `float` (`s12`) |
+| `rhumb_azimuth_scalar` | `(lat1: float, lon1: float, lat2: float, lon2: float)` | `float` (`azi`) |
+| `pack_ellipsoid` | `(ellipsoid: Ellipsoid)` | Read-only `(29,)` `float64` ellipsoid parameter buffer |
+| `rhumb_inverse_ellipsoid_scalar` | `(lat1: float, lon1: float, lat2: float, lon2: float, params: FloatArray)` | `tuple[float, float]` (`azi, s12`) |
+| `rhumb_direct_ellipsoid_scalar` | `(lat1: float, lon1: float, azi: float, s12: float, params: FloatArray)` | `tuple[float, float]` (`lat2, lon2`) |
+| `rhumb_distance_ellipsoid_scalar` | `(lat1: float, lon1: float, lat2: float, lon2: float, params: FloatArray)` | `float` (`s12`) |
+| `rhumb_azimuth_ellipsoid_scalar` | `(lat1: float, lon1: float, lat2: float, lon2: float, params: FloatArray)` | `float` (`azi`) |
+| `pack_rhumb_line` | `(lat1: float, lon1: float, azi: float)` | Read-only `(17,)` `float64` state |
+| `pack_rhumb_point` | `(lat: float, lon: float)` | Read-only `(11,)` `float64` state |
+| `rhumb_line_position_packed` | `(s12: float, state: FloatArray)` | `tuple[float, float]` (`lat2, lon2`) |
+| `rhumb_point_inverse_packed` | `(s1: FloatArray, s2: FloatArray)` | `tuple[float, float]` (`azi, s12`) |
+| `rhumb_point_distance_packed` | `(s1: FloatArray, s2: FloatArray)` | `float` (`s12`) |
+| `rhumb_point_azimuth_packed` | `(s1: FloatArray, s2: FloatArray)` | `float` (`azi`) |
+
+*(All `pack_*` buffers share the exact binary layouts used by `dromic._lines`, `dromic._ellipsoid`, and `dromic.numba`, so `RhumbPointTable`, `RhumbPoint`, `RhumbLine`, and `Ellipsoid` instances interoperate transparently across `"numpy"`, `"numba"`, and `"rust"`.)*
+
 ## Coordinate, Unit, and Angle Rules
 
 1. **Latitude First:** Every signature places latitude before longitude (`lat, lon`), including `(M, 2)` arrays in `*_cdist` / `*_pdist`. Internally, geodesic functions and `GeodesicLine` swap arguments to match `pyproj.Geod`'s `(lon, lat)` order.
@@ -167,7 +197,7 @@ Import `dromic.numba` (requires `dromic[numba]`) to call `dromic` kernels direct
 
 ## Broadcasting, `dtype`, `MaskedArray`, `out=`, and Array API
 
-* **NumPy broadcasting & `dtype`:** Inputs broadcast like NumPy ufuncs (`np.broadcast_shapes`); incompatible shapes raise `ValueError`. `float64` and `float32` `ndarray`s pass through promotion zero-copy (staged per tile in NumPy or widened in registers in Numba); NumPy/Numba outputs are `float64`.
+* **NumPy broadcasting & `dtype`:** Inputs broadcast like NumPy ufuncs (`np.broadcast_shapes`); incompatible shapes raise `ValueError`. `float64` and `float32` `ndarray`s pass through promotion zero-copy (staged per tile in NumPy, widened in registers in Numba, or widened via hardware SIMD instructions in Rust); NumPy, Numba, and Rust outputs are `float64`.
 * **`np.ma.MaskedArray` mask-to-`NaN` rule:** Any `np.ma.MaskedArray` passed to `dromic` has its masked lanes converted to `NaN` via `np.ma.filled(..., np.nan)` during input promotion, returning a standard `float64` `ndarray` with `NaN` in every masked lane (never silently computing on hidden unmasked data).
 * **Scalar / 0-D inputs return native Python `float`s:** All-scalar or 0-D `ndarray` inputs return native Python `float`s or tuples of `float`s. *(Static typing note: `ArrayInput` maps 0-D `np.array(37.5)` to `FloatArray` in `mypy`, while runtime Tier-3 unboxes 0-D arrays to `float`.)*
 * **Preallocated `out=` buffers:** Array calls to `rhumb_{inverse,direct,distance,azimuth}`, `Ellipsoid.rhumb_{inverse,direct,distance,azimuth}`, `geodesic_{inverse,direct,distance,azimuth}`, `*_cdist`, `*_pdist`, `*_cross_track`, and `RhumbPointTable.{*_edges,*_from,pdist,cdist}` accept `out=`. Buffers must be C-contiguous, writeable `np.float64` `ndarray`s matching the expected shape with no overlap between output buffers; inputs aliasing `out` are copied safely before writing. Passing `out=` with scalar or 0-D inputs raises `ValueError`.
@@ -196,7 +226,11 @@ Import `dromic.numba` (requires `dromic[numba]`) to call `dromic` kernels direct
 
 ## Backends, Free-Threading (`Py_GIL_DISABLED`) & Concurrency
 
-* **Pure-NumPy rhumb (`get_rhumb_backend() == "numpy"`, default):** Zero runtime dependency on `numba`. Multi-threaded pure NumPy is enabled via `set_rhumb_threads(workers, *, threshold=32_768)` (default `(1, 32_768)`) or per-call `threads=N` across top-level rhumb functions, `Ellipsoid.rhumb_*`, and `RhumbPointTable`, dispatching `16,384`-element tile-aligned chunks per worker (`0 ULP` parity).
+* **Pure-NumPy rhumb (`get_backend() == "numpy"`, default):** Zero runtime dependency on `numba` or `dromic-rs`. Multi-threaded pure NumPy is enabled via `set_rhumb_threads(workers, *, threshold=32_768)` (default `(1, 32_768)`) or per-call `threads=N` across top-level rhumb functions, `Ellipsoid.rhumb_*`, and `RhumbPointTable`, dispatching `16,384`-element tile-aligned chunks per worker (`0 ULP` parity).
+* **Unified backend selector & `DROMIC_BACKEND` environment variable:** `set_backend(backend, *, parallel=None, parallel_threshold=None)`, `get_backend()`, and the `contextvars`-scoped `with backend(...):` context manager provide a single backend switch across `"numpy"`, `"numba"`, and `"rust"` (with `"rust"` / `"numba"` also selectable via `set_rhumb_backend` / `rhumb_backend`). Setting `DROMIC_BACKEND=numpy|numba|rust` at process startup opts into that backend automatically on `import dromic`; leaving `DROMIC_BACKEND` unset or empty preserves the `"numpy"` default with zero import of `numba`, `pyproj`, or `dromic_rs`. Invalid `DROMIC_BACKEND` values raise `ValueError` loudly; requesting an uninstalled extra raises an actionable `ImportError`.
+* **Optional `dromic[rust]` (`dromic-rs`) multi-ISA SIMD + Rayon backend:** Built as an independent companion PyPI wheel (`PyO3 0.30` + `rust-numpy 0.30`, `#[pymodule(gil_used = false)]`) while core `dromic` remains a 100% pure-Python `py3-none-any` wheel. Pure-Rust runtime CPUID dispatch selects `AVX-512` (8-lane), `AVX2+FMA` (4-lane), `ARM NEON` (2-lane), or `Scalar` (1-lane) with zero external C/C++ libraries and `#![deny(unsafe_code)]` enforced outside `simd/arch/`. Setting `DROMIC_SIMD=scalar|neon|avx2|avx512` before first load pins a specific host-supported ISA for deterministic testing.
+  * **Rust precision & determinism contract:** Bounded-domain Remez/Estrin FMA SIMD transcendentals (`sincos_deg_r45`, `tan_half_chi`, `ln_pos`/`asinh_fast`, `atan_deg_unit`) are verified to `<= 0.7 ULP`, achieving `<= 25 nanometers` max WGS84 rhumb distance error, `<= 30 nanometers` max direct surface position error, and `<= 1e-9 deg` max azimuth error across 1,200,000 stratified global pairs, with masked exact scalar IEEE 754 fallback on poles (`|lat| > 89.9°`), antimeridian, `[0, 360)` and `±DBL_MAX` longitudes, direct pole landing/overshoot, `NaN`/`±Inf`, and `|lat| > 90°`. Results are bit-exact (`0 ULP`) between `1T` and multi-core Rayon on the same host ISA, and symmetric `pdist` matrices guarantee `mat[i, j] == mat[j, i]`.
+  * **Rust threading & fork safety:** Passing `parallel=False` (via `set_backend`/`set_rhumb_backend`/`backend`/`rhumb_backend`) or per-call `threads=1` executes inline on the calling thread without ever initializing Rayon (100% `os.fork()`-safe). With `parallel=True` (default, `parallel_threshold=512`), `threads=None` dispatches large batches to Rayon's global work-stealing pool and `threads=k` (`k > 1`) uses a lazily cached `k`-thread Rayon pool while releasing the GIL via `py.detach()`.
 * **Optional `dromic[numba]` backend:** `set_rhumb_backend("numba", ...)` or thread/task-scoped `with rhumb_backend("numba", ...):` (`contextvars`) lazily imports `_rhumb_numba.py` (`@numba.njit(fastmath=False, cache=True)`, including `TILE=128` AVX2 micro-tiled batch kernels and packed 29-`float64` custom `Ellipsoid` kernels), activating `numba.prange` at `threshold = 512` whenever `numba.get_num_threads() > 1`.
 * **Lazy `pyproj`, GIL-free geodesic threads & persistent shared pool (`dromic._pool`):** `pyproj` is imported lazily on the first geodesic call (`~50 ms` rhumb-only import). `geodesic_{inverse,direct,distance,azimuth}`, `geodesic_{cdist,pdist}`, `geodesic_{intersect,segment_intersect}`, and `rhumb_cross_track` support GIL-free threading via `set_geodesic_threads(workers, *, threshold=16_384)` (default `(1, 16_384)`) or per-call `threads=N`. Both rhumb and geodesic multi-threading share a process-wide lazy bounded `ThreadPoolExecutor` (`max_workers = min(32, max(8, cpu_count))`) that runs slice `0` inline on the caller thread, keeps thread-local NumPy scratch pools warm across calls, avoids nested-pool deadlocks via a TLS worker tag, resets safely across `os.fork()`, shuts down cleanly on interpreter exit (`atexit` + `sys.is_finalizing()`), and cancels + awaits in-flight futures before propagating any exception so no worker mutates a caller's `out=` buffer after return.
-* **Python 3.13t / 3.14t (`Py_GIL_DISABLED`) readiness:** Pure-Python `py3-none-any` wheel (never re-enables the GIL), immutable atomic `_BackendBundle`, `_LinesBundle`, and `_EllipsoidBundle` snapshots under `_BACKEND_LOCK`, per-OS-thread `threading.local()` NumPy scratch pools, immutable `_GEOD_THREADS_CONFIG` / `_RHUMB_THREADS_CONFIG` tuples, and read-only `_nb_state` / `_ecef` publication.
+* **Python 3.13t / 3.14t (`Py_GIL_DISABLED`) readiness:** Core `dromic` ships a pure-Python `py3-none-any` wheel (never re-enables the GIL) with immutable atomic `_BackendBundle`, `_LinesBundle`, and `_EllipsoidBundle` snapshots under `_BACKEND_LOCK`, per-OS-thread `threading.local()` NumPy scratch pools, immutable `_GEOD_THREADS_CONFIG` / `_RHUMB_THREADS_CONFIG` tuples, and read-only `_nb_state` / `_ecef` publication; optional `dromic-rs` declares `#[pymodule(gil_used = false)]` and ships dedicated `cp313t` / `cp314t` free-threaded wheels.

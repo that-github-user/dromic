@@ -1,0 +1,349 @@
+//! Runtime-dispatched multi-ISA SIMD abstraction (`AVX-512` / `AVX2+FMA` / `NEON` / `Scalar`).
+//!
+//! All batch transcendental and rhumb kernels are monomorphized over [`SimdF64`] and
+//! invoked through [`dispatch`], which caches the active host ISA in an `AtomicU8` once
+//! at startup (honoring `DROMIC_SIMD=scalar|neon|avx2|avx512` when supported by the host).
+
+mod arch;
+pub mod math;
+
+use core::sync::atomic::{AtomicU8, Ordering};
+
+/// Runtime-selected SIMD instruction set architecture.
+#[repr(u8)]
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub enum CpuIsa {
+    /// Portable 1-lane IEEE 754 scalar fallback.
+    Scalar = 0,
+    /// AArch64 128-bit NEON (`float64x2_t`, 2 lanes).
+    Neon = 1,
+    /// x86_64 256-bit AVX2 + FMA (`__m256d`, 4 lanes).
+    Avx2Fma = 2,
+    /// x86_64 512-bit AVX-512F + DQ (`__m512d`, 8 lanes).
+    Avx512 = 3,
+}
+
+impl CpuIsa {
+    /// Human-readable canonical ISA name.
+    #[inline]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Scalar => "scalar",
+            Self::Neon => "neon",
+            Self::Avx2Fma => "avx2+fma",
+            Self::Avx512 => "avx512",
+        }
+    }
+
+    #[inline]
+    const fn from_u8(v: u8) -> Self {
+        match v {
+            1 => Self::Neon,
+            2 => Self::Avx2Fma,
+            3 => Self::Avx512,
+            _ => Self::Scalar,
+        }
+    }
+}
+
+const ISA_UNINIT: u8 = u8::MAX;
+static ACTIVE_ISA: AtomicU8 = AtomicU8::new(ISA_UNINIT);
+
+/// Returns `true` if the host CPU supports running `isa` kernels safely.
+#[inline]
+pub fn host_supports(isa: CpuIsa) -> bool {
+    match isa {
+        CpuIsa::Scalar => true,
+        CpuIsa::Neon => {
+            #[cfg(all(target_arch = "aarch64", feature = "std"))]
+            {
+                std::arch::is_aarch64_feature_detected!("neon")
+            }
+            #[cfg(all(target_arch = "aarch64", not(feature = "std"), target_feature = "neon"))]
+            {
+                true
+            }
+            #[cfg(not(any(
+                all(target_arch = "aarch64", feature = "std"),
+                all(target_arch = "aarch64", not(feature = "std"), target_feature = "neon")
+            )))]
+            {
+                false
+            }
+        }
+        CpuIsa::Avx2Fma => {
+            #[cfg(all(target_arch = "x86_64", feature = "std"))]
+            {
+                std::arch::is_x86_feature_detected!("avx2")
+                    && std::arch::is_x86_feature_detected!("fma")
+            }
+            #[cfg(all(
+                target_arch = "x86_64",
+                not(feature = "std"),
+                target_feature = "avx2",
+                target_feature = "fma"
+            ))]
+            {
+                true
+            }
+            #[cfg(not(any(
+                all(target_arch = "x86_64", feature = "std"),
+                all(
+                    target_arch = "x86_64",
+                    not(feature = "std"),
+                    target_feature = "avx2",
+                    target_feature = "fma"
+                )
+            )))]
+            {
+                false
+            }
+        }
+        CpuIsa::Avx512 => {
+            #[cfg(all(target_arch = "x86_64", feature = "std"))]
+            {
+                std::arch::is_x86_feature_detected!("avx512f")
+                    && std::arch::is_x86_feature_detected!("avx512dq")
+            }
+            #[cfg(all(
+                target_arch = "x86_64",
+                not(feature = "std"),
+                target_feature = "avx512f",
+                target_feature = "avx512dq"
+            ))]
+            {
+                true
+            }
+            #[cfg(not(any(
+                all(target_arch = "x86_64", feature = "std"),
+                all(
+                    target_arch = "x86_64",
+                    not(feature = "std"),
+                    target_feature = "avx512f",
+                    target_feature = "avx512dq"
+                )
+            )))]
+            {
+                false
+            }
+        }
+    }
+}
+
+#[cold]
+fn detect_and_cache_isa() -> CpuIsa {
+    let auto = if host_supports(CpuIsa::Avx512) {
+        CpuIsa::Avx512
+    } else if host_supports(CpuIsa::Avx2Fma) {
+        CpuIsa::Avx2Fma
+    } else if host_supports(CpuIsa::Neon) {
+        CpuIsa::Neon
+    } else {
+        CpuIsa::Scalar
+    };
+
+    #[cfg(feature = "std")]
+    let chosen = match std::env::var("DROMIC_SIMD") {
+        Ok(raw) => {
+            let requested = match raw.trim().to_ascii_lowercase().as_str() {
+                "scalar" => Some(CpuIsa::Scalar),
+                "neon" => Some(CpuIsa::Neon),
+                "avx2" | "avx2+fma" => Some(CpuIsa::Avx2Fma),
+                "avx512" => Some(CpuIsa::Avx512),
+                _ => None,
+            };
+            match requested {
+                Some(isa) if host_supports(isa) => isa,
+                _ => auto,
+            }
+        }
+        Err(_) => auto,
+    };
+
+    #[cfg(not(feature = "std"))]
+    let chosen = auto;
+
+    ACTIVE_ISA.store(chosen as u8, Ordering::Relaxed);
+    chosen
+}
+
+/// Returns the active runtime-selected SIMD ISA (cached once via `AtomicU8`).
+///
+/// Honors `DROMIC_SIMD=scalar|neon|avx2|avx512` when set to an ISA supported by the host CPU.
+#[inline]
+pub fn active_isa() -> CpuIsa {
+    let cached = ACTIVE_ISA.load(Ordering::Relaxed);
+    if cached != ISA_UNINIT {
+        CpuIsa::from_u8(cached)
+    } else {
+        detect_and_cache_isa()
+    }
+}
+
+/// Portable SIMD `f64` vector abstraction implemented for Scalar, NEON, AVX2+FMA, and AVX-512.
+///
+/// All methods are marked `#[inline(always)]` in every implementation so LLVM inlines the
+/// entire kernel body directly into the active `#[target_feature]` dispatch wrapper.
+pub trait SimdF64: Copy + Sized {
+    /// Number of `f64` lanes processed in parallel.
+    const LANES: usize;
+    /// Architecture-native lane comparison mask type.
+    type Mask: Copy;
+
+    /// Broadcasts `v` to all lanes.
+    fn splat(v: f64) -> Self;
+    /// Loads `Self::LANES` `f64` values from `slice` (panics if `slice.len() < Self::LANES`).
+    fn load_unaligned(slice: &[f64]) -> Self;
+    /// Loads `Self::LANES` `f32` values from `slice` and widens them in-register to `f64`.
+    fn load_f32_unaligned(slice: &[f32]) -> Self;
+    /// Loads `Self::LANES` contiguous 3-D points `[x, y, z]` and deinterleaves them in-register
+    /// into `(xs, ys, zs)` with zero stack store-to-load forwarding stalls.
+    fn load_deinterleave_3(pts: &[[f64; 3]]) -> (Self, Self, Self);
+    /// Stores `Self::LANES` `f64` values into `slice` (panics if `slice.len() < Self::LANES`).
+    fn store_unaligned(self, slice: &mut [f64]);
+
+    /// Lane-wise `self + rhs`.
+    fn add(self, rhs: Self) -> Self;
+    /// Lane-wise `self - rhs`.
+    fn sub(self, rhs: Self) -> Self;
+    /// Lane-wise `self * rhs`.
+    fn mul(self, rhs: Self) -> Self;
+    /// Lane-wise `self / rhs`.
+    fn div(self, rhs: Self) -> Self;
+    /// Lane-wise IEEE sign flip `-self`.
+    fn neg(self) -> Self;
+    /// Lane-wise IEEE absolute value `|self|`.
+    fn abs(self) -> Self;
+    /// Lane-wise IEEE square root `sqrt(self)`.
+    fn sqrt(self) -> Self;
+    /// Lane-wise single-rounding fused multiply-add: `self * b + c`.
+    fn fma(self, b: Self, c: Self) -> Self;
+    /// Lane-wise single-rounding fused negative multiply-add: `-self * b + c`.
+    fn fnmadd(self, b: Self, c: Self) -> Self;
+    /// Lane-wise single-rounding fused multiply-subtract: `self * b - c`.
+    #[inline(always)]
+    fn fmsub(self, b: Self, c: Self) -> Self {
+        self.fma(b, c.neg())
+    }
+    /// Lane-wise minimum (hardware semantics for finite operands).
+    fn min(self, rhs: Self) -> Self;
+    /// Lane-wise maximum (hardware semantics for finite operands).
+    fn max(self, rhs: Self) -> Self;
+    /// Lane-wise IEEE round-to-nearest-integer, ties to even.
+    fn round_ties_even(self) -> Self;
+    /// Lane-wise IEEE `copysign(self, sign)`.
+    fn copysign(self, sign: Self) -> Self;
+
+    /// Ordered lane-wise `self == rhs` (`false` if either operand is `NaN`).
+    fn cmp_eq(self, rhs: Self) -> Self::Mask;
+    /// Unordered lane-wise `self != rhs` (`true` if either operand is `NaN`).
+    fn cmp_ne(self, rhs: Self) -> Self::Mask;
+    /// Ordered lane-wise `self < rhs`.
+    fn cmp_lt(self, rhs: Self) -> Self::Mask;
+    /// Ordered lane-wise `self <= rhs`.
+    fn cmp_le(self, rhs: Self) -> Self::Mask;
+    /// Ordered lane-wise `self > rhs`.
+    fn cmp_gt(self, rhs: Self) -> Self::Mask;
+    /// Ordered lane-wise `self >= rhs`.
+    fn cmp_ge(self, rhs: Self) -> Self::Mask;
+
+    /// Lane-wise logical AND: `a & b`.
+    fn mask_and(a: Self::Mask, b: Self::Mask) -> Self::Mask;
+    /// Lane-wise logical OR: `a | b`.
+    fn mask_or(a: Self::Mask, b: Self::Mask) -> Self::Mask;
+    /// Lane-wise logical AND-NOT: `a & !b` (keeps bits of `a` where `b` is false).
+    fn mask_andnot(a: Self::Mask, b: Self::Mask) -> Self::Mask;
+    /// Lane-wise logical NOT: `!a`.
+    fn mask_not(a: Self::Mask) -> Self::Mask;
+    /// Lane-wise blend: selects `t` where `mask` is true, `f` where `mask` is false.
+    fn select(mask: Self::Mask, t: Self, f: Self) -> Self;
+
+    /// Returns `true` iff every lane in `mask` is true.
+    fn all_true(mask: Self::Mask) -> bool;
+    /// Returns `true` iff at least one lane in `mask` is true.
+    fn any_true(mask: Self::Mask) -> bool;
+    /// Packs lane mask bits into the lowest `Self::LANES` bits of a `u32` (upper bits zero).
+    fn bitmask(mask: Self::Mask) -> u32;
+    /// Returns a mask that is true for lanes containing finite (non-NaN, non-infinite) values.
+    fn is_finite(self) -> Self::Mask;
+
+    /// Splits finite positive normal `self` into `(k, m)` such that `self == 2^k * m`,
+    /// where `k` is an exact integer in `f64` and `m` lies in `[sqrt(0.5), sqrt(2)]`,
+    /// using pure-register SIMD integer bit operations.
+    fn ln_pos_split(self) -> (Self, Self);
+}
+
+/// Generic SIMD kernel executable on any [`SimdF64`] backend via [`dispatch`].
+///
+/// Implementors SHOULD mark `run` with `#[inline(always)]` so LLVM compiles the entire
+/// kernel body under the dispatched ISA's `#[target_feature]` attributes.
+pub trait SimdKernel {
+    /// Return value of the kernel.
+    type Output;
+
+    /// Executes the kernel specialized for vector backend `S`.
+    fn run<S: SimdF64>(self) -> Self::Output;
+}
+
+/// Dispatches `kernel` to the host's [`active_isa`] target-feature wrapper.
+#[inline]
+pub fn dispatch<K: SimdKernel>(kernel: K) -> K::Output {
+    dispatch_isa(active_isa(), kernel)
+}
+
+#[allow(unsafe_code)]
+#[inline]
+pub(crate) fn dispatch_isa<K: SimdKernel>(isa: CpuIsa, kernel: K) -> K::Output {
+    #[cfg(target_arch = "x86_64")]
+    {
+        match isa {
+            CpuIsa::Avx512 if host_supports(CpuIsa::Avx512) => {
+                // SAFETY: `host_supports(CpuIsa::Avx512)` confirmed `avx512f` and `avx512dq`.
+                unsafe { run_avx512(kernel) }
+            }
+            CpuIsa::Avx2Fma if host_supports(CpuIsa::Avx2Fma) => {
+                // SAFETY: `host_supports(CpuIsa::Avx2Fma)` confirmed `avx2` and `fma`.
+                unsafe { run_avx2(kernel) }
+            }
+            _ => kernel.run::<arch::scalar::ScalarF64>(),
+        }
+    }
+
+    #[cfg(target_arch = "aarch64")]
+    {
+        match isa {
+            CpuIsa::Neon if host_supports(CpuIsa::Neon) => {
+                // SAFETY: `host_supports(CpuIsa::Neon)` confirmed `neon`.
+                unsafe { run_neon(kernel) }
+            }
+            _ => kernel.run::<arch::scalar::ScalarF64>(),
+        }
+    }
+
+    #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+    {
+        let _ = isa;
+        kernel.run::<arch::scalar::ScalarF64>()
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+#[allow(unsafe_code)]
+#[target_feature(enable = "avx512f,avx512dq")]
+unsafe fn run_avx512<K: SimdKernel>(kernel: K) -> K::Output {
+    kernel.run::<arch::avx512::Avx512F64>()
+}
+
+#[cfg(target_arch = "x86_64")]
+#[allow(unsafe_code)]
+#[target_feature(enable = "avx2,fma")]
+unsafe fn run_avx2<K: SimdKernel>(kernel: K) -> K::Output {
+    kernel.run::<arch::avx2::Avx2F64>()
+}
+
+#[cfg(target_arch = "aarch64")]
+#[allow(unsafe_code)]
+#[target_feature(enable = "neon")]
+unsafe fn run_neon<K: SimdKernel>(kernel: K) -> K::Output {
+    kernel.run::<arch::neon::NeonF64>()
+}

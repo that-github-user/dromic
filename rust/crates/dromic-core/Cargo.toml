@@ -1,0 +1,20 @@
+[package]
+name = "dromic-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Pure-Rust multi-ISA SIMD WGS84 & arbitrary-ellipsoid rhumb line and geospatial math core."
+keywords = ["geodesy", "navigation", "rhumb", "loxodrome", "wgs84"]
+categories = ["science::geo", "algorithms", "no-std"]
+
+[features]
+default = ["std", "rayon"]
+std = []
+rayon = ["dep:rayon", "std"]
+libm = ["dep:libm"]
+
+[dependencies]
+rayon = { version = "1.10", optional = true }
+libm = { version = "0.2", optional = true }
