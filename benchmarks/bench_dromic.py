@@ -511,7 +511,7 @@ def _run_routing_highlights(modes: tuple[str, ...], geod: pyproj.Geod) -> None:
     )
     print()
 
-    # v0.4.0 pairwise, custom ellipsoid, geometry, polyline & spatial highlights
+    # Pairwise, custom ellipsoid, geometry, polyline & spatial highlights
     rng_g = np.random.default_rng(20261208)
     m_pts = 1_000
     pts_m = np.column_stack(
@@ -526,8 +526,7 @@ def _run_routing_highlights(modes: tuple[str, ...], geod: pyproj.Geod) -> None:
     v_e = rng_g.integers(0, m_pts, n_edges)
 
     print(
-        f"### v0.4.0 Pairwise, Ellipsoid, Geometry & Spatial Highlights "
-        f"(M = {m_pts:,}, E = {n_edges:,})"
+        f"### Pairwise, Ellipsoid, Geometry & Spatial Highlights (M = {m_pts:,}, E = {n_edges:,})"
     )
     print("| Operation | Engine | ns/item or ms/call | Effective Rate |")
     print("| :--- | :--- | ---: | ---: |")

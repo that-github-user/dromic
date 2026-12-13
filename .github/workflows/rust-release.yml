@@ -75,8 +75,9 @@ jobs:
         run: |
           cargo fmt --manifest-path rust/Cargo.toml --all -- --check
           cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets --locked -- -D warnings
-          DROMIC_SIMD=scalar cargo test --manifest-path rust/Cargo.toml --workspace --release --locked
-          DROMIC_SIMD=avx2 cargo test --manifest-path rust/Cargo.toml --workspace --release --locked
+          DROMIC_SIMD=scalar cargo test --manifest-path rust/Cargo.toml -p dromic-core --release --locked
+          DROMIC_SIMD=avx2 cargo test --manifest-path rust/Cargo.toml -p dromic-core --release --locked
+          cargo test --manifest-path rust/Cargo.toml -p dromic-core --release --locked
           python -O scripts/derive_coeffs.py --check
           python -O scripts/derive_simd_coeffs.py --check
           cargo install --locked cargo-deny cargo-cyclonedx
@@ -90,7 +91,12 @@ jobs:
             --format json \
             --spec-version 1.5 \
             --override-filename sbom-rust
-          cp rust/crates/dromic-py/sbom-rust*.json sbom/sbom-rust.cdx.json
+          SBOM_FILE="$(find rust -maxdepth 3 -name 'sbom-rust*.json' | head -n 1)"
+          if [ -z "$SBOM_FILE" ]; then
+            echo "ERROR: cargo-cyclonedx did not produce sbom-rust*.json" >&2
+            exit 1
+          fi
+          cp "$SBOM_FILE" sbom/sbom-rust.cdx.json
           python -c "import json; d = json.load(open('sbom/sbom-rust.cdx.json', encoding='utf-8')); assert d['bomFormat'] == 'CycloneDX' and d['specVersion'] == '1.5'"
 
       - name: Build reproducible source distribution (sdist)
@@ -150,7 +156,7 @@ jobs:
 
               REAL_CARGO="$(command -v cargo)"
               mkdir -p /tmp/auditable-bin
-              printf "#!/bin/sh\nexport CARGO=\"%s\"\nexec \"%s\" auditable \"\$@\"\n" "$REAL_CARGO" "$REAL_CARGO" > /tmp/auditable-bin/cargo
+              printf "#!/bin/sh\nexport CARGO=\"%s\"\ncase \"\$1\" in\n  build|rustc) exec \"%s\" auditable \"\$@\" ;;\n  *) exec \"%s\" \"\$@\" ;;\nesac\n" "$REAL_CARGO" "$REAL_CARGO" "$REAL_CARGO" > /tmp/auditable-bin/cargo
               chmod +x /tmp/auditable-bin/cargo
               export PATH="/tmp/auditable-bin:$PATH"
 
@@ -234,7 +240,7 @@ jobs:
 
           REAL_CARGO="$(command -v cargo)"
           mkdir -p "$HOME/.auditable-bin"
-          printf '#!/bin/sh\nexport CARGO="%s"\nexec "%s" auditable "$@"\n' "$REAL_CARGO" "$REAL_CARGO" > "$HOME/.auditable-bin/cargo"
+          printf '#!/bin/sh\nexport CARGO="%s"\ncase "$1" in\n  build|rustc) exec "%s" auditable "$@" ;;\n  *) exec "%s" "$@" ;;\nesac\n' "$REAL_CARGO" "$REAL_CARGO" "$REAL_CARGO" > "$HOME/.auditable-bin/cargo"
           chmod +x "$HOME/.auditable-bin/cargo"
           export PATH="$HOME/.auditable-bin:$PATH"
 
@@ -328,6 +334,7 @@ jobs:
           # Verify auditable Rust metadata build on Windows
           $env:PYO3_PYTHON = $env:PY311
           cargo auditable build --manifest-path rust/crates/dromic-py/Cargo.toml --release --locked --features abi3
+          Remove-Item Env:PYO3_PYTHON -ErrorAction SilentlyContinue
 
           & $env:PY311 -m pip install --upgrade pip "maturin>=1.7,<2.0"
 

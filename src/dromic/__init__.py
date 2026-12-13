@@ -107,7 +107,7 @@ from dromic._rhumb_scalar import (
 )
 from dromic._types import ArrayInput, ArrayLike, FloatArray, ScalarInput
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 
 RhumbBackend = Literal["numpy", "numba", "rust"]
 _EXPECTED_RUST_ABI: int = 1

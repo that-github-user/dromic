@@ -13,7 +13,8 @@ Enable explicitly in Python:
 ```python
 import dromic
 
-dromic.set_rhumb_backend("rust")
+dromic.set_backend("rust")
+# or scoped: with dromic.backend("rust"): ...
 # or process-wide via DROMIC_BACKEND=rust
 ```
 
