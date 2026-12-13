@@ -14,9 +14,11 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import re
 from fractions import Fraction
 from pathlib import Path
+from types import ModuleType
 
 ORDER = 6
 MAX_HARMONIC = 14
@@ -320,6 +322,17 @@ def _check_rust_constants(
             raise SystemExit(f"Rust {name}_EXACT mismatch: {rust_tbl} != {exact_tbl}")
 
 
+def _load_constants_module() -> ModuleType:
+    """Load `src/dromic/_constants.py` directly using stdlib only (no `numpy` required)."""
+    const_path = Path(__file__).resolve().parents[1] / "src" / "dromic" / "_constants.py"
+    spec = importlib.util.spec_from_file_location("_dromic_constants", const_path)
+    if spec is None or spec.loader is None:
+        raise SystemExit(f"Unable to load constants module from {const_path}")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Derive/verify WGS84 O(n^6) auxlat tables.")
     parser.add_argument(
@@ -335,7 +348,7 @@ def main() -> None:
     rq_poly, tables = derive_all_tables()
 
     if args.check:
-        from dromic import _constants
+        _constants = _load_constants_module()
 
         if rq_poly != _constants.RQ_POLY_EXACT:
             raise SystemExit(f"RQ_POLY_EXACT mismatch: {rq_poly} != {_constants.RQ_POLY_EXACT}")
