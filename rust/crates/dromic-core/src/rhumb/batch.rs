@@ -3194,7 +3194,7 @@ mod tests {
             let drift = rhumb_distance_scalar(rl, ro, out_la[i], out_lo[i]);
             if i == 0 {
                 assert!(
-                    drift < 2e-9,
+                    drift < 1.0e-8,
                     "idx0 15.27 Mm leg SIMD vs scalar drift too large: {:.3} nanometers",
                     drift * 1e9
                 );

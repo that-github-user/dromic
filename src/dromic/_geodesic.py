@@ -36,6 +36,82 @@ _INTERMEDIATE_CEIL_FLAGS: Any = None
 _INTERMEDIATE_DEFAULT_FLAGS: Any = None
 
 
+def _make_coincident_safe_inv(raw_inv: Callable[..., Any]) -> Callable[..., Any]:
+    """Clamp coincident-point distance to exact `0.0` on platforms where PROJ FMA drifts."""
+
+    def _coincident_mask(
+        lon1: FloatArray, lat1: FloatArray, lon2: FloatArray, lat2: FloatArray
+    ) -> _BoolArray | None:
+        with np.errstate(invalid="ignore", over="ignore"):
+            same_lat: _BoolArray = (lat1 == lat2) & (lat1 >= -90.0) & (lat1 <= 90.0)
+            if not bool(same_lat.any()):
+                return None
+            fin_lon: _BoolArray = np.isfinite(lon1) & np.isfinite(lon2)
+            r1 = rem360_ieee(np.where(fin_lon, lon1, 0.0))
+            r2 = rem360_ieee(np.where(fin_lon, lon2, 0.0))
+            same_lon: _BoolArray = (
+                (lon1 == lon2) | (np.abs(lat1) == 90.0) | (rem360_ieee(r2 - r1) == 0.0)
+            )
+            coinc: _BoolArray = same_lat & fin_lon & same_lon
+            return coinc if bool(coinc.any()) else None
+
+    def _safe_inv(
+        lon1: Any,
+        lat1: Any,
+        lon2: Any,
+        lat2: Any,
+        radians: bool = False,
+        inplace: bool = False,
+        return_back_azimuth: bool = True,
+    ) -> Any:
+        if (
+            type(lon1) is float
+            and type(lat1) is float
+            and type(lon2) is float
+            and type(lat2) is float
+        ):
+            az1, az2, dist = raw_inv(lon1, lat1, lon2, lat2, radians, inplace, return_back_azimuth)
+            if (
+                not radians
+                and dist != 0.0
+                and lat1 == lat2
+                and -90.0 <= lat1 <= 90.0
+                and _isfinite(lon1)
+                and _isfinite(lon2)
+                and (
+                    lon1 == lon2
+                    or abs(lat1) == 90.0
+                    or math.remainder(
+                        math.remainder(lon2, 360.0) - math.remainder(lon1, 360.0), 360.0
+                    )
+                    == 0.0
+                )
+            ):
+                dist = 0.0
+            return az1, az2, dist
+
+        if (
+            not radians
+            and isinstance(lon1, _NDARRAY)
+            and isinstance(lat1, _NDARRAY)
+            and isinstance(lon2, _NDARRAY)
+            and isinstance(lat2, _NDARRAY)
+        ):
+            coinc = _coincident_mask(lon1, lat1, lon2, lat2) if inplace else None
+            az1_a, az2_a, dist_a = raw_inv(
+                lon1, lat1, lon2, lat2, radians, inplace, return_back_azimuth
+            )
+            if not inplace:
+                coinc = _coincident_mask(lon1, lat1, lon2, lat2)
+            if coinc is not None:
+                dist_a[coinc & np.isfinite(dist_a)] = 0.0
+            return az1_a, az2_a, dist_a
+
+        return raw_inv(lon1, lat1, lon2, lat2, radians, inplace, return_back_azimuth)
+
+    return _safe_inv
+
+
 def _ensure_pyproj() -> Any:
     """Lazily import `pyproj` and bind WGS84 `Geod.inv`/`Geod.fwd` with zero steady-state tax."""
     global _WGS84_GEOD, _GEOD_INV, _GEOD_FWD
@@ -52,18 +128,24 @@ def _ensure_pyproj() -> Any:
             geod = pyproj.Geod(ellps="WGS84")
             _INTERMEDIATE_CEIL_FLAGS = GeodIntermediateFlag.NPTS_CEIL
             _INTERMEDIATE_DEFAULT_FLAGS = GeodIntermediateFlag.DEFAULT
-            _GEOD_INV = geod.inv
+            raw_inv = geod.inv
+            if raw_inv(-120.0, 35.0, -120.0, 35.0, False, False, False)[2] != 0.0:
+                _GEOD_INV = _make_coincident_safe_inv(raw_inv)
+            else:
+                _GEOD_INV = raw_inv
             _GEOD_FWD = geod.fwd
             _WGS84_GEOD = geod
     return geod
 
 
 def _boot_inv(*args: Any) -> Any:
-    return _ensure_pyproj().inv(*args)
+    _ensure_pyproj()
+    return _GEOD_INV(*args)
 
 
 def _boot_fwd(*args: Any) -> Any:
-    return _ensure_pyproj().fwd(*args)
+    _ensure_pyproj()
+    return _GEOD_FWD(*args)
 
 
 _GEOD_INV: Callable[..., Any] = _boot_inv

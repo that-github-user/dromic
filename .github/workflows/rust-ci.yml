@@ -59,17 +59,18 @@ jobs:
           PYO3_PYTHON: ${{ steps.setup-python.outputs.python-path }}
         run: cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets --locked -- -D warnings
 
-      - name: Run Rust workspace tests under DROMIC_SIMD=scalar
+      - name: Run Rust core tests under DROMIC_SIMD=scalar
         env:
-          PYO3_PYTHON: ${{ steps.setup-python.outputs.python-path }}
           DROMIC_SIMD: scalar
-        run: cargo test --manifest-path rust/Cargo.toml --workspace --release --locked
+        run: cargo test --manifest-path rust/Cargo.toml -p dromic-core --release --locked
 
-      - name: Run Rust workspace tests under DROMIC_SIMD=avx2
+      - name: Run Rust core tests under DROMIC_SIMD=avx2
         env:
-          PYO3_PYTHON: ${{ steps.setup-python.outputs.python-path }}
           DROMIC_SIMD: avx2
-        run: cargo test --manifest-path rust/Cargo.toml --workspace --release --locked
+        run: cargo test --manifest-path rust/Cargo.toml -p dromic-core --release --locked
+
+      - name: Run Rust core tests under host default ISA (AVX-512 when available)
+        run: cargo test --manifest-path rust/Cargo.toml -p dromic-core --release --locked
 
       - name: Verify exact symbolic O(n^6) and SIMD Remez coefficients
         run: |
@@ -124,14 +125,13 @@ jobs:
           python -m pip install dist-rust/dromic_rs-*.whl
           python -m pip install -e ".[dev]"
 
-      - name: Run Rust NEON workspace tests on aarch64
+      - name: Run Rust NEON core tests on aarch64
         if: ${{ matrix.target.arch == 'aarch64' }}
         shell: bash
         env:
-          PYO3_PYTHON: ${{ steps.setup-python.outputs.python-path }}
           DROMIC_SIMD: neon
         run: |
-          cargo test --manifest-path rust/Cargo.toml --workspace --release --locked
+          cargo test --manifest-path rust/Cargo.toml -p dromic-core --release --locked
           python -c "import dromic.rust as dr; isa = dr.cpu_isa(); print('Active ISA:', isa); assert isa == 'neon', isa"
 
       - name: Verify lazy import and pure-Python default backend

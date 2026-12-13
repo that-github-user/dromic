@@ -1152,7 +1152,14 @@ mod tests {
                         "m out of range for {}: m={m}",
                         split_vals[j]
                     );
-                    let recon = m * 2.0_f64.powi(k as i32);
+                    let ki = k as i32;
+                    let recon = if ki > 1023 {
+                        (m * 2.0_f64.powi(ki - 1)) * 2.0
+                    } else if ki < -1022 {
+                        (m * 2.0_f64.powi(ki + 1)) * 0.5
+                    } else {
+                        m * 2.0_f64.powi(ki)
+                    };
                     assert_eq!(recon.to_bits(), split_vals[j].to_bits());
                 }
             }

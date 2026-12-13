@@ -87,10 +87,12 @@ def _ensure_lines_geod() -> None:
     geod = _ensure_pyproj()
     from pyproj.enums import GeodIntermediateFlag
 
+    from dromic import _geodesic as _geod_mod
+
     _LINES_AZIS_DISCARD_FLAG = GeodIntermediateFlag.AZIS_DISCARD
     _LINES_GEOD_FWD_INTERMEDIATE = geod.fwd_intermediate
-    _LINES_GEOD_INV = geod.inv
-    _LINES_GEOD_FWD = geod.fwd
+    _LINES_GEOD_INV = _geod_mod._GEOD_INV
+    _LINES_GEOD_FWD = _geod_mod._GEOD_FWD
 
 
 def _get_lines_geod_inv() -> Callable[..., Any]:
