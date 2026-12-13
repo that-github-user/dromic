@@ -1025,7 +1025,7 @@
    Uses 4-panel 8-point Gauss-Legendre quadrature of exact <span class="arithmatex">\(M(\phi)\)</span> and <span class="arithmatex">\(d\psi/d\phi\)</span> (in exact co-latitude near the poles), cross-checked against both <code>PyGeodesy.RhumbAux(exact=True)</code> and the 60-digit <code>Decimal</code> fixture before validating <strong>1,200,000 stratified random pairs</strong> across NumPy, Numba, and Rust SIMD backends.</li>
 <li><strong>Symbolic Coefficient &amp; SIMD ULP Verification + Hypothesis Property Tests:</strong></li>
 <li><code>scripts/derive_coeffs.py --check</code> symbolically derives all six <span class="arithmatex">\(O(n^6)\)</span> auxiliary-latitude Fourier tables, <span class="arithmatex">\(R_q\)</span>, and all eight Karney (2013) order-6 geodesic tables (<code>A1m1</code>, <code>A2m1</code>, <code>C1</code>, <code>C1p</code>, <code>C2</code>, <code>A3</code>, <code>C3</code>, <code>C4</code>) in exact <code>fractions.Fraction</code> arithmetic and verifies <code>src/dromic/_constants.py</code>, <code>rust/crates/dromic-core/src/constants.rs</code>, and <code>rust/crates/dromic-core/src/geodesic/constants.rs</code> bit-for-bit.</li>
-<li><code>scripts/derive_simd_coeffs.py --check</code> reproduces all 51 IEEE 754 <code>f64</code> compensated and Remez minimax constants in <code>rust/crates/dromic-core/src/simd/math.rs</code> using 80-digit <code>Decimal</code> arithmetic; <code>dromic-core</code> unit tests verify <code>&lt;= 0.583 ULP</code> max error across 1,048,576-point sweeps against a 106-bit double-double oracle with <code>0 ULP</code> cross-ISA bit-identity (<code>scalar == avx2 == avx512 == neon</code>).</li>
+<li><code>scripts/derive_simd_coeffs.py --check</code> reproduces all 71 IEEE 754 <code>f64</code> compensated and Remez minimax constants in <code>rust/crates/dromic-core/src/simd/math.rs</code> using 80-digit <code>Decimal</code> arithmetic; <code>dromic-core</code> unit tests verify <code>&lt;= 0.583 ULP</code> max error across 1,048,576-point sweeps against a 106-bit double-double oracle with <code>0 ULP</code> cross-ISA bit-identity (<code>scalar == avx2 == avx512 == neon</code>).</li>
 <li><code>tests/test_properties.py</code> runs 5,000 Hypothesis examples verifying direct/inverse round-trip, distance symmetry and reverse course, exact longitude wrap invariance up to <code>±DBL_MAX</code>, negative <code>s12</code> reversal, and geodesic symmetry/round-trip.</li>
 </ol>
 <h3 id="upstream-pygeodesy-261111-precision-notes-verified-to-60-digits">Upstream <code>PyGeodesy 26.11.11</code> Precision Notes (Verified to 60 Digits)<a class="headerlink" href="#upstream-pygeodesy-261111-precision-notes-verified-to-60-digits" title="Permanent link">&para;</a></h3>
@@ -1055,8 +1055,8 @@
 <td style="text-align: right;"><code>0.0003 nanometers</code></td>
 <td style="text-align: right;"><code>7.45 nanometers</code></td>
 <td style="text-align: right;"><code>11.18 nanometers</code></td>
-<td style="text-align: right;"><code>&lt;= 25.0 nanometers</code></td>
-<td style="text-align: left;"><code>~10 nanometers</code> (<code>1 ULP</code> at 20,000 km = <code>3.73 nanometers</code>)</td>
+<td style="text-align: right;"><strong><code>14.90 nanometers</code></strong> <em>(60-digit exact)</em></td>
+<td style="text-align: left;">Matches Karney <code>15 nanometers</code> <code>float64</code> floor (<code>1 ULP</code> at 20,000 km = <code>3.73 nanometers</code>); 1.2M CI gate <code>&lt;= 25.0 nanometers</code> includes up to <code>18.63 nanometers</code> of roundoff in the <code>float64</code> Gauss-Legendre test oracle</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong><code>rhumb_inverse</code> azimuth error</strong></td>
@@ -1071,8 +1071,8 @@
 <td style="text-align: right;"><code>0.59 nanometers</code></td>
 <td style="text-align: right;"><code>12.38 nanometers</code></td>
 <td style="text-align: right;">—</td>
-<td style="text-align: right;"><code>&lt;= 30.0 nanometers</code></td>
-<td style="text-align: left;">Near-polar max <code>1.30 nanometers</code>; short max <code>3.54 nanometers</code></td>
+<td style="text-align: right;"><strong><code>12.48</code></strong> (Rust) / <strong><code>16.78 nanometers</code></strong> (NumPy) <em>(60-digit exact)</em></td>
+<td style="text-align: left;">Near-polar max <code>0.00–1.30 nanometers</code>; short max <code>3.54 nanometers</code>; 1.2M CI gate <code>&lt;= 30.0 nanometers</code> includes up to <code>26.91 nanometers</code> of <code>float64</code> oracle input roundoff</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Rust SIMD transcendentals (1M-pt double-double sweeps)</strong></td>
@@ -1671,7 +1671,7 @@
 <td style="text-align: left;"><strong><code>dromic.rhumb_distance</code> (NP / NB / Rust)</strong></td>
 <td style="text-align: right;"><strong><code>0.0003 nanometers</code></strong></td>
 <td style="text-align: right;"><strong><code>7.45 nanometers</code></strong></td>
-<td style="text-align: right;"><strong><code>&lt;= 25.0 nanometers</code></strong></td>
+<td style="text-align: right;"><strong><code>14.90 nanometers</code></strong> <em>(60-digit exact)</em></td>
 </tr>
 </tbody>
 </table>
