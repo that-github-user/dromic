@@ -4,6 +4,7 @@ Pure Python standard library (zero external dependencies). Produces light/dark-m
 compatible SVG charts under `docs/assets/`:
 - `docs/assets/batch_speedup_vs_c.svg`
 - `docs/assets/rhumb_throughput_comparison.svg`
+- `docs/assets/v04_capabilities_and_haversine.svg`
 
 Usage:
     python scripts/generate_charts.py
@@ -580,8 +581,8 @@ def build_batch_speedup_svg() -> str:
         _t(
             w / 2,
             446,
-            "v0.4.0 persistent pool unlocks 9.9x/3.3x in pure NumPy (8T, N >= 32k); "
-            "AVX2 micro-tiled Numba 1T beats NumPy 1T across all batch sizes.",
+            "Linux CI v0.4.0 (4-vCPU): x86_64 reaches 21.0x/6.2x (rhumb) & 3.0x/2.7x (geod); "
+            "aarch64 reaches 24.0x/7.7x & 3.7x/3.6x (inv/dir).",
             size=9.5,
             fill=MUTED,
             anchor="middle",
@@ -619,18 +620,18 @@ def build_throughput_comparison_svg() -> str:
         ),
     ]
 
-    # --- Left panel: Linux x86_64 CI throughput (linear Mpairs/s, ubuntu-24.04 2 CPUs) ---
+    # --- Left panel: Linux x86_64 CI throughput (linear Mpairs/s, ubuntu-24.04 4 CPUs, v0.4.0) ---
     lx_label = 180.0
     lx_left = 188.0
     lx_right = 442.0
     lw = lx_right - lx_left
-    max_mp = 10.0
+    max_mp = 30.0
 
     parts.append(
         _t(
             236,
             75,
-            "Linux x86_64 CI (2-vCPU, Batch)",
+            "Linux x86_64 CI (4-vCPU, v0.4.0)",
             size=12.2,
             weight="700",
             anchor="middle",
@@ -638,7 +639,7 @@ def build_throughput_comparison_svg() -> str:
     )
 
     # Gridlines drawn first
-    for tick in [0, 2, 4, 6, 8, 10]:
+    for tick in [0, 5, 10, 15, 20, 25, 30]:
         xx = lx_left + (tick / max_mp) * lw
         parts.append(
             f'<line class="panel-grid" x1="{xx:.1f}" y1="88" x2="{xx:.1f}" y2="366" '
@@ -661,22 +662,22 @@ def build_throughput_comparison_svg() -> str:
             "Inverse (10M rhumb / 1M geod)",
             95.0,
             [
-                ("dromic rhumb numba (2c)", 9.31, "9.31 M/s (8.99x)", PURPLE),
-                ("dromic rhumb NumPy (1T)", 7.64, "7.64 M/s (7.38x)", BLUE),
-                ("dromic rhumb numba (1T)", 5.88, "5.88 M/s (5.68x)", GREEN),
-                ("dromic geod (2c C)", 1.53, "1.53 M/s (1.48x)", TEAL),
-                ("Baseline: pyproj C (1T)", 1.04, "1.04 M/s (1.0x)", C_BASE),
+                ("dromic rhumb numba (4c)", 27.52, "27.5 M/s (21.0x)", PURPLE),
+                ("dromic rhumb NumPy (1T)", 10.12, "10.1 M/s (7.72x)", BLUE),
+                ("dromic rhumb numba (1T)", 8.88, "8.88 M/s (6.77x)", GREEN),
+                ("dromic geod (4c C)", 3.90, "3.90 M/s (3.01x)", TEAL),
+                ("Baseline: pyproj C (1T)", 1.31, "1.31 M/s (1.0x)", C_BASE),
             ],
         ),
         (
             "Direct (10M rhumb / 1M geod)",
             234.0,
             [
-                ("dromic rhumb numba (2c)", 7.09, "7.09 M/s (2.52x)", PURPLE),
-                ("dromic rhumb NumPy (1T)", 5.63, "5.63 M/s (2.00x)", BLUE),
-                ("dromic rhumb numba (1T)", 5.27, "5.27 M/s (1.87x)", GREEN),
-                ("dromic geod (2c C)", 4.12, "4.12 M/s (1.47x)", TEAL),
-                ("Baseline: pyproj C (1T)", 2.81, "2.81 M/s (1.0x)", C_BASE),
+                ("dromic rhumb numba (4c)", 22.06, "22.1 M/s (6.20x)", PURPLE),
+                ("dromic geod (4c C)", 10.07, "10.1 M/s (2.67x)", TEAL),
+                ("dromic rhumb NumPy (1T)", 8.01, "8.01 M/s (2.25x)", BLUE),
+                ("dromic rhumb numba (1T)", 7.95, "7.95 M/s (2.23x)", GREEN),
+                ("Baseline: pyproj C (1T)", 3.56, "3.56 M/s (1.0x)", C_BASE),
             ],
         ),
     ]
@@ -819,7 +820,7 @@ def build_throughput_comparison_svg() -> str:
         _t(
             w / 2,
             425,
-            "Fairness note: Left panel shows Linux x86_64 CI (ubuntu-24.04, 2-vCPU). "
+            "Fairness note: Left panel shows Linux x86_64 CI (ubuntu-24.04, 4-vCPU, v0.4.0). "
             "Right panel compares Karney O(n^6) rhumb series vs. scalar PyGeodesy.",
             size=9.5,
             fill=MUTED,
@@ -830,9 +831,352 @@ def build_throughput_comparison_svg() -> str:
         _t(
             w / 2,
             442,
-            "Distance-only (AMD64, 10M): dromic rhumb_distance hits 22.8M/s (NumPy 8T, "
-            "beating Haversine 21.4M/s) and 249M/s (Numba 32c, 11.6x Haversine).",
+            "Linux x86_64 CI rhumb_distance (1M): 33.7M/s (Numba 4c, 26.0x vs C, "
+            "1.72x vs Haversine) | aarch64 CI (4c): 32.0M/s (28.9x vs C, 1.98x vs Haversine).",
             size=9.5,
+            fill=MUTED,
+            anchor="middle",
+        )
+    )
+    parts.append("</svg>")
+    return "\n".join(parts) + "\n"
+
+
+def build_v04_highlights_svg() -> str:
+    """Two-panel v0.4.0 showcase: speedups over v0.3.0 & WGS84 accuracy-vs-speed Pareto plot."""
+    w, h = 920, 464
+    parts: list[str] = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" '
+        f'viewBox="0 0 {w} {h}" role="img" '
+        'aria-label="dromic v0.4.0 speedups over v0.3.0 and WGS84 accuracy versus Haversine">',
+        f'<rect x="0.5" y="0.5" width="{w - 1}" height="{h - 1}" rx="10" '
+        f'fill="{BG}" stroke="{BORDER}"/>',
+        _t(
+            w / 2,
+            28,
+            "dromic v0.4.0: Speedups Over v0.3.0 & Exact WGS84 vs. Spherical Haversine",
+            size=14.2,
+            weight="700",
+            anchor="middle",
+        ),
+        _t(
+            w / 2,
+            46,
+            "AMD64 (32-core Windows, float64): v0.4.0 custom-ellipsoid & spatial gains (left) "
+            "and 10M-pair speed vs. WGS84 max error (right)",
+            size=10.6,
+            fill=MUTED,
+            anchor="middle",
+        ),
+    ]
+
+    # --- Left panel: v0.4.0 speedup over v0.3.0 (log10 scale, 1x to 450x) ---
+    lx_label = 186.0
+    lx_left = 194.0
+    lx_right = 442.0
+    lw = lx_right - lx_left
+    l_min, l_max = 0.0, math.log10(450.0)
+
+    parts.append(
+        _t(
+            238,
+            75,
+            "v0.4.0 Speedup Over v0.3.0 (Higher = Faster)",
+            size=11.8,
+            weight="700",
+            anchor="middle",
+        )
+    )
+
+    for tick, lbl in [
+        (1, "1x"),
+        (3, "3x"),
+        (10, "10x"),
+        (30, "30x"),
+        (100, "100x"),
+        (300, "300x"),
+    ]:
+        xx = lx_left + ((math.log10(tick) - l_min) / (l_max - l_min)) * lw
+        parts.append(
+            f'<line class="panel-grid" x1="{xx:.1f}" y1="88" x2="{xx:.1f}" y2="368" '
+            f'stroke="{GRID}" stroke-width="1"/>'
+        )
+        parts.append(_t(xx, 384, lbl, size=9.6, fill=MUTED, anchor="middle"))
+    parts.append(
+        _t(
+            (lx_left + lx_right) / 2,
+            401,
+            "Speedup ratio vs. dromic v0.3.0 (log scale)",
+            size=10.3,
+            fill=MUTED,
+            anchor="middle",
+        )
+    )
+
+    v04_rows = [
+        ("nearest_on_path (5k legs)", 262.4, "262x (0.35 ms)", PURPLE),
+        ("GRS80 rhumb_inv (1M, NB)", 112.0, "112x (5.7 ns/p)", PURPLE),
+        ("MARS rhumb_inv (1M, NB)", 110.4, "110x (5.7 ns/p)", "#6d28d9"),
+        ("Table within_radius (100k)", 73.1, "73x (0.15 ms NB)", TEAL),
+        ("geodesic_intersect (10k)", 41.6, "42x (1.33 \u00b5s/p)", TEAL),
+        ("FAI_SPHERE inv (1M, NP 8T)", 16.1, "16.1x (20.7 ns/p)", ORANGE),
+        ("rhumb_cross_track (10k)", 11.7, "11.7x (22 ms NP)", ORANGE),
+        ("geodesic_intersect (N=1)", 9.2, "9.2x (16.8 \u00b5s)", GREEN),
+        ("Array API pdist (500)", 5.2, "5.2x (26.4 ms)", BLUE),
+    ]
+
+    for i, (lbl, ratio, ratio_txt, col) in enumerate(v04_rows):
+        by = 94.0 + i * 30.2
+        bh = 19.0
+        bw = max(6.0, ((math.log10(ratio) - l_min) / (l_max - l_min)) * lw)
+        parts.append(_t(lx_label, by + 13.0, lbl, size=9.2, fill=TEXT, anchor="end"))
+        parts.append(
+            f'<rect x="{lx_left:.1f}" y="{by:.1f}" width="{bw:.1f}" '
+            f'height="{bh:.1f}" rx="3" fill="{col}"/>'
+        )
+        if bw > 108:
+            parts.append(
+                _t(
+                    lx_left + bw - 6,
+                    by + 13.0,
+                    ratio_txt,
+                    size=9.0,
+                    weight="700",
+                    fill="#ffffff",
+                    anchor="end",
+                    role_cls="panel-label",
+                )
+            )
+        else:
+            parts.append(
+                _t(
+                    lx_left + bw + 6,
+                    by + 13.0,
+                    ratio_txt,
+                    size=9.0,
+                    weight="700",
+                    fill=TEXT,
+                    halo=BG,
+                    halo_width=3.0,
+                    role_cls="panel-label",
+                )
+            )
+
+    # Vertical divider between panels
+    parts.append(f'<line x1="464" y1="68" x2="464" y2="404" stroke="{GRID}" stroke-width="1.2"/>')
+
+    # --- Right panel: 2-D Log-Log Pareto Frontier (WGS84 Max Error vs. 10M Throughput) ---
+    rx_left = 516.0
+    rx_right = 890.0
+    ry_top = 92.0
+    ry_bot = 368.0
+    rw = rx_right - rx_left
+    rh = ry_bot - ry_top
+
+    ex_min, ex_max = -9.0, 5.5
+    ey_min, ey_max = math.log10(8.0), math.log10(420.0)
+
+    def map_rx(err_m: float) -> float:
+        return rx_left + ((math.log10(err_m) - ex_min) / (ex_max - ex_min)) * rw
+
+    def map_ry(mp_s: float) -> float:
+        return ry_bot - ((math.log10(mp_s) - ey_min) / (ey_max - ey_min)) * rh
+
+    parts.append(
+        _t(
+            (rx_left + rx_right) / 2,
+            75,
+            "10M-Pair Speed vs. WGS84 Error (Top-Left = Best)",
+            size=11.6,
+            weight="700",
+            anchor="middle",
+        )
+    )
+
+    y_hav = map_ry(21.45)
+    x_submm = map_rx(1e-3)
+    parts.append(
+        f'<rect x="{rx_left:.1f}" y="{ry_top:.1f}" width="{x_submm - rx_left:.1f}" '
+        f'height="{y_hav - ry_top:.1f}" fill="{FAST_TINT}"/>'
+    )
+    parts.append(
+        f'<rect x="{rx_left:.1f}" y="{y_hav:.1f}" width="{rw:.1f}" '
+        f'height="{ry_bot - y_hav:.1f}" fill="{SLOW_TINT}" fill-opacity="0.5"/>'
+    )
+
+    for exp, lbl in [
+        (-9, "10^-9"),
+        (-6, "1 \u00b5m"),
+        (-3, "1 mm"),
+        (0, "1 m"),
+        (3, "1 km"),
+        (5, "100 km"),
+    ]:
+        xx = map_rx(10.0**exp)
+        parts.append(
+            f'<line class="panel-grid" x1="{xx:.1f}" y1="{ry_top:.1f}" x2="{xx:.1f}" '
+            f'y2="{ry_bot:.1f}" stroke="{GRID}" stroke-width="1"/>'
+        )
+        parts.append(_t(xx, ry_bot + 16, lbl, size=9.2, fill=MUTED, anchor="middle"))
+
+    for ytick in [10.0, 20.0, 50.0, 100.0, 250.0]:
+        yy = map_ry(ytick)
+        parts.append(
+            f'<line class="panel-grid" x1="{rx_left:.1f}" y1="{yy:.1f}" x2="{rx_right:.1f}" '
+            f'y2="{yy:.1f}" stroke="{GRID}" stroke-width="1"/>'
+        )
+        parts.append(_t(rx_left - 6, yy + 3.5, f"{int(ytick)}", size=9.4, fill=MUTED, anchor="end"))
+
+    parts.append(
+        f'<line class="panel-grid" x1="{rx_left:.1f}" y1="{y_hav:.1f}" x2="{rx_right:.1f}" '
+        f'y2="{y_hav:.1f}" stroke="{AMBER}" stroke-width="1.4" stroke-dasharray="5,4"/>'
+    )
+    parts.append(
+        f'<rect x="{rx_left:.1f}" y="{ry_top:.1f}" width="{rw:.1f}" height="{rh:.1f}" '
+        f'fill="none" stroke="{BORDER}" stroke-width="1"/>'
+    )
+
+    parts.append(
+        _t(
+            (rx_left + rx_right) / 2,
+            401,
+            "Max Global WGS84 Error in meters (log10; left = exact)",
+            size=10.3,
+            fill=MUTED,
+            anchor="middle",
+        )
+    )
+    parts.append(
+        f'<text x="482" y="{(ry_top + ry_bot) / 2:.1f}" font-family="{FONT}" font-size="10.2" '
+        f'fill="{MUTED}" text-anchor="middle" '
+        f'transform="rotate(-90 482 {(ry_top + ry_bot) / 2:.1f})">'
+        "Throughput (Mpairs/s, log)</text>"
+    )
+
+    parts.extend(
+        _badge(
+            rx_left + 14.0,
+            ry_top + 100.0,
+            "Faster AND >10^12x lower error",
+            anchor="start",
+            fill_bg=FAST_TINT,
+            stroke_bg="#a7f3d0",
+            fill_text="#047857",
+            size=9.2,
+        )
+    )
+
+    scatter_pts = [
+        (
+            22.35e-9,
+            249.4,
+            "dromic rhumb NB 32c: 249 M/s (22 nanometers)",
+            PURPLE,
+            "tri",
+            10.0,
+            4.0,
+            "start",
+        ),
+        (
+            22.35e-9,
+            22.8,
+            "dromic rhumb NP 8T: 22.8 M/s (0 Numba)",
+            ORANGE,
+            "ring",
+            10.0,
+            -18.0,
+            "start",
+        ),
+        (
+            22.35e-9,
+            18.3,
+            "dromic rhumb NB 1T: 18.3 M/s",
+            GREEN,
+            "dia",
+            10.0,
+            3.0,
+            "start",
+        ),
+        (
+            14.90e-9,
+            14.9,
+            "dromic geod 8T C: 14.9 M/s (15 nanometers)",
+            TEAL,
+            "sq",
+            12.0,
+            16.0,
+            "start",
+        ),
+        (
+            37_869.2,
+            21.45,
+            "Haversine (NP 1T): 21.4 M/s, 37.9 km err",
+            AMBER,
+            "dia",
+            16.0,
+            -12.0,
+            "end",
+        ),
+    ]
+
+    for err_m, mp_s, lbl, col, shape, dx, dy, anc in scatter_pts:
+        px = map_rx(err_m)
+        py = map_ry(mp_s)
+        if shape == "tri":
+            parts.append(
+                f'<polygon points="{px:.1f},{py - 5.5:.1f} {px + 5.2:.1f},{py + 4.2:.1f} '
+                f'{px - 5.2:.1f},{py + 4.2:.1f}" fill="{col}" stroke="{BG}" stroke-width="1"/>'
+            )
+        elif shape == "ring":
+            parts.append(
+                f'<circle cx="{px:.1f}" cy="{py:.1f}" r="4.6" fill="{BG}" '
+                f'stroke="{col}" stroke-width="2.4"/>'
+            )
+        elif shape == "sq":
+            parts.append(
+                f'<rect x="{px - 4.2:.1f}" y="{py - 4.2:.1f}" width="8.4" height="8.4" '
+                f'fill="{col}" stroke="{BG}" stroke-width="1"/>'
+            )
+        else:
+            parts.append(
+                f'<polygon points="{px:.1f},{py - 5.2:.1f} {px + 5.2:.1f},{py:.1f} '
+                f'{px:.1f},{py + 5.2:.1f} {px - 5.2:.1f},{py:.1f}" '
+                f'fill="{col}" stroke="{BG}" stroke-width="1"/>'
+            )
+        halo_col = FAST_TINT if (px + dx) < x_submm and (py + dy) < y_hav else BG
+        parts.append(
+            _t(
+                px + dx,
+                py + dy,
+                lbl,
+                size=9.1,
+                weight="700",
+                fill=col if col != AMBER else "#b45309",
+                anchor=anc,
+                halo=halo_col,
+                halo_width=3.2,
+                role_cls="panel-label",
+            )
+        )
+
+    parts.append(
+        _t(
+            w / 2,
+            430,
+            "Error reduction: dromic achieves single-digit to 22-nanometer max WGS84 error vs. "
+            "Haversine's 12.1 km median / 37.9 km max (555 m even on 0.1-100 km legs).",
+            size=9.4,
+            fill=MUTED,
+            anchor="middle",
+        )
+    )
+    parts.append(
+        _t(
+            w / 2,
+            446,
+            "All v0.4.0 engines are 100% pure-Python py3-none-any + optional fastmath=False Numba "
+            "(0 compiled extensions of our own; 0-ULP same-host parity).",
+            size=9.4,
             fill=MUTED,
             anchor="middle",
         )
@@ -897,15 +1241,20 @@ def main() -> None:
     ASSETS_DIR.mkdir(parents=True, exist_ok=True)
     svg1 = build_batch_speedup_svg()
     svg2 = build_throughput_comparison_svg()
+    svg3 = build_v04_highlights_svg()
     _assert_no_text_overlaps(svg1, "batch_speedup_vs_c.svg")
     _assert_no_text_overlaps(svg2, "rhumb_throughput_comparison.svg")
+    _assert_no_text_overlaps(svg3, "v04_capabilities_and_haversine.svg")
 
     p1 = ASSETS_DIR / "batch_speedup_vs_c.svg"
     p2 = ASSETS_DIR / "rhumb_throughput_comparison.svg"
+    p3 = ASSETS_DIR / "v04_capabilities_and_haversine.svg"
     p1.write_text(svg1, encoding="utf-8", newline="\n")
     p2.write_text(svg2, encoding="utf-8", newline="\n")
+    p3.write_text(svg3, encoding="utf-8", newline="\n")
     print(f"Wrote and verified {p1}")
     print(f"Wrote and verified {p2}")
+    print(f"Wrote and verified {p3}")
 
 
 if __name__ == "__main__":
