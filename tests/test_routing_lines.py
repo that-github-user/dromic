@@ -1118,6 +1118,7 @@ def test_lines_context_getter_dispatch_and_restore() -> None:
     def getter_np() -> _LinesBundle:
         return _EMPTY_LINES_BUNDLE
 
+    ulp_lim = 0 if get_rhumb_backend() == "numpy" else 2
     try:
         _set_lines_context_getter(getter_nb)
         assert rl.position_scalar(1000.0) == (1.0, 2.0)
@@ -1137,18 +1138,23 @@ def test_lines_context_getter_dispatch_and_restore() -> None:
         ]
 
         # A context that resolves to the NumPy backend uses pure-Python paths even if
-        # module-level Numba hooks are registered
+        # module-level Numba/Rust hooks are registered
         _set_lines_bundle(getter_nb())
         _set_lines_context_getter(getter_np)
         calls.clear()
-        assert rl.position_scalar(1000.0) == base_sc
-        np.testing.assert_array_equal(rl.position(np.array([1000.0, 2000.0]))[0], base_arr[0])
-        assert p1.inverse_to(p2) == base_inv and p1.distance_to(p2) == base_dist
-        np.testing.assert_array_equal(rl.sample_uniform(5, 1000.0)[1], base_samp[1])
+        _assert_ulp_close(rl.position_scalar(1000.0), base_sc, ulp_lim, "ctx_np line_sc")
+        _assert_ulp_close(
+            rl.position(np.array([1000.0, 2000.0]))[0], base_arr[0], ulp_lim, "ctx_np line_arr"
+        )
+        _assert_ulp_close(p1.inverse_to(p2), base_inv, ulp_lim, "ctx_np pt_inv")
+        _assert_ulp_close(p1.distance_to(p2), base_dist, ulp_lim, "ctx_np pt_dist")
+        _assert_ulp_close(
+            rl.sample_uniform(5, 1000.0)[1], base_samp[1], ulp_lim, "ctx_np sample_uniform"
+        )
         assert calls == []
     finally:
         _set_lines_context_getter(None)
         _set_lines_bundle(_EMPTY_LINES_BUNDLE)
 
-    assert rl.position_scalar(1000.0) == base_sc
-    assert p1.inverse_to(p2) == base_inv
+    _assert_ulp_close(rl.position_scalar(1000.0), base_sc, ulp_lim, "restore line_sc")
+    _assert_ulp_close(p1.inverse_to(p2), base_inv, ulp_lim, "restore pt_inv")

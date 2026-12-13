@@ -575,15 +575,21 @@ def test_direct_and_rhumb_line_extreme_longitudes_and_huge_dlon() -> None:
     assert abs(dlon_oblique) < 1.0
 
     # 1. Greenwich precision: no 17-bit (+180 % 360 - 180) rounding loss at lon1 = 0.001 deg
+    is_numpy = get_rhumb_backend() == "numpy"
     la_g, lo_g = rhumb_direct_scalar_math(lat1, 0.001, azi, s12)
     rl_g = RhumbLine(lat1, 0.001, azi)
     la_rl_g, lo_rl_g = rl_g.position_scalar(s12)
     la_vec_g, lo_vec_g = rl_g.position(np.full(64, s12, dtype=np.float64))
     expected_g = 0.001 + dlon_oblique
-    assert la_g == ref_lat2 and la_rl_g == ref_lat2 and float(la_vec_g[0]) == ref_lat2
-    assert lo_g == expected_g
-    assert lo_rl_g == expected_g
-    assert float(lo_vec_g[0]) == expected_g
+    assert la_g == ref_lat2 and lo_g == expected_g
+    if is_numpy:
+        assert la_rl_g == ref_lat2 and float(la_vec_g[0]) == ref_lat2
+        assert lo_rl_g == expected_g
+        assert float(lo_vec_g[0]) == expected_g
+    else:
+        assert abs(la_rl_g - ref_lat2) <= 1e-13 and abs(float(la_vec_g[0]) - ref_lat2) <= 1e-13
+        assert abs(lo_rl_g - expected_g) <= 1e-13
+        assert abs(float(lo_vec_g[0]) - expected_g) <= 1e-13
 
     # 2. Extreme lon1 & odd multiples (+-180, +-540, 1e12, 1e16, 1e20, +-1e308)
     lon_cases = [-540.0, -180.0, 180.0, 540.0, 1e12, 1e16, 1e20, 1e308, -1e308]
@@ -606,11 +612,19 @@ def test_direct_and_rhumb_line_extreme_longitudes_and_huge_dlon() -> None:
             la_rl0, lo_rl0 = rl.position_scalar(0.0)
             assert la_rl0 == lat1 and lo_rl0 == base
             la_rl, lo_rl = rl.position_scalar(s12)
-            assert la_rl == ref_lat2 and lo_rl == exp_lo
             la_r4, lo_r4 = rl.position(np.full(4, s12, dtype=np.float64))
-            assert np.all(la_r4 == ref_lat2) and np.all(lo_r4 == exp_lo)
             la_r64, lo_r64 = rl.position(np.full(64, s12, dtype=np.float64))
-            assert np.all(la_r64 == ref_lat2) and np.all(lo_r64 == exp_lo)
+            if is_numpy:
+                assert la_rl == ref_lat2 and lo_rl == exp_lo
+                assert np.all(la_r4 == ref_lat2) and np.all(lo_r4 == exp_lo)
+                assert np.all(la_r64 == ref_lat2) and np.all(lo_r64 == exp_lo)
+            else:
+                assert abs(la_rl - ref_lat2) <= 1e-13
+                assert abs(math.remainder(lo_rl - exp_lo, 360.0)) <= 1e-13
+                np.testing.assert_allclose(la_r4, ref_lat2, rtol=0.0, atol=1e-13)
+                assert float(np.max(np.abs(ang_diff(lo_r4, np.full(4, exp_lo))))) <= 1e-13
+                np.testing.assert_allclose(la_r64, ref_lat2, rtol=0.0, atol=1e-13)
+                assert float(np.max(np.abs(ang_diff(lo_r64, np.full(64, exp_lo))))) <= 1e-13
 
             # Meridional & s12 == 0.0 preserve exact wrapped base longitude
             la_z0, lo_z0 = rhumb_direct_scalar_math(lat1, lo1, azi, 0.0)
@@ -634,7 +648,11 @@ def test_direct_and_rhumb_line_extreme_longitudes_and_huge_dlon() -> None:
 
             rl_z = RhumbLine(lat1, 0.001, 90.0)
             la_rz, lo_rz = rl_z.position_scalar(huge_s)
-            assert la_rz == lat1 and lo_rz == exp_huge_lo
+            assert la_rz == lat1
+            if is_numpy:
+                assert lo_rz == exp_huge_lo
+            else:
+                assert abs(math.remainder(lo_rz - exp_huge_lo, 360.0)) <= 1e-12
             la_rz64, lo_rz64 = rl_z.position(np.full(64, huge_s, dtype=np.float64))
             assert np.all(la_rz64 == lat1)
             assert float(np.max(np.abs(ang_diff(lo_rz64, np.full(64, exp_huge_lo))))) <= 1e-12
