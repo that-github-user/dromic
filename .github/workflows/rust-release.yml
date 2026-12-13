@@ -172,23 +172,21 @@ jobs:
                 --interpreter /opt/python/cp311-cp311/bin/python \
                 --compatibility "$COMPAT" \
                 --auditwheel repair \
-                --sbom-include sbom/sbom-rust.cdx.json \
+                --sbom-include /io/sbom/sbom-rust.cdx.json \
                 -o dist-wheels
 
-              # Build dedicated free-threaded cp313t and cp314t wheels (no abi3)
-              for pybin in /opt/python/cp313-cp313t/bin/python /opt/python/cp314-cp314t/bin/python; do
-                if [ -x "$pybin" ]; then
-                  /opt/python/cp311-cp311/bin/maturin build \
-                    --manifest-path rust/crates/dromic-py/Cargo.toml \
-                    --release \
-                    --locked \
-                    --interpreter "$pybin" \
-                    --compatibility "$COMPAT" \
-                    --auditwheel repair \
-                    --sbom-include sbom/sbom-rust.cdx.json \
-                    -o dist-wheels
-                fi
-              done
+              # Build dedicated free-threaded cp314t wheel (PyO3 0.30 requires CPython >= 3.14t)
+              if [ -x /opt/python/cp314-cp314t/bin/python ]; then
+                /opt/python/cp311-cp311/bin/maturin build \
+                  --manifest-path rust/crates/dromic-py/Cargo.toml \
+                  --release \
+                  --locked \
+                  --interpreter /opt/python/cp314-cp314t/bin/python \
+                  --compatibility "$COMPAT" \
+                  --auditwheel repair \
+                  --sbom-include /io/sbom/sbom-rust.cdx.json \
+                  -o dist-wheels
+              fi
             '
 
       - name: Upload Linux wheels
@@ -198,7 +196,7 @@ jobs:
           path: dist-wheels/*.whl
 
   build-macos:
-    name: Build macOS (arm64 abi3/3.13t/3.14t + x86_64 abi3)
+    name: Build macOS (arm64 abi3/3.14t + x86_64 abi3)
     needs: [verify-and-sdist]
     runs-on: macos-latest
 
@@ -216,11 +214,6 @@ jobs:
         with:
           python-version: "3.11"
 
-      - id: py313t
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
-        with:
-          python-version: "3.13t"
-
       - id: py314t
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
@@ -230,7 +223,6 @@ jobs:
         env:
           SOURCE_DATE_EPOCH: ${{ needs.verify-and-sdist.outputs.source_date_epoch }}
           PY311: ${{ steps.py311.outputs.python-path }}
-          PY313T: ${{ steps.py313t.outputs.python-path }}
           PY314T: ${{ steps.py314t.outputs.python-path }}
         run: |
           rustup toolchain install stable --profile minimal
@@ -256,19 +248,17 @@ jobs:
             --locked \
             --features abi3 \
             --interpreter "$PY311" \
-            --sbom-include sbom/sbom-rust.cdx.json \
+            --sbom-include "$PWD/sbom/sbom-rust.cdx.json" \
             -o dist-wheels
 
-          # Native arm64 free-threaded cp313t & cp314t wheels
-          for pybin in "$PY313T" "$PY314T"; do
-            MACOSX_DEPLOYMENT_TARGET=11.0 "$PY311" -m maturin build \
-              --manifest-path rust/crates/dromic-py/Cargo.toml \
-              --release \
-              --locked \
-              --interpreter "$pybin" \
-              --sbom-include sbom/sbom-rust.cdx.json \
-              -o dist-wheels
-          done
+          # Native arm64 free-threaded cp314t wheel (PyO3 0.30 requires CPython >= 3.14t)
+          MACOSX_DEPLOYMENT_TARGET=11.0 "$PY311" -m maturin build \
+            --manifest-path rust/crates/dromic-py/Cargo.toml \
+            --release \
+            --locked \
+            --interpreter "$PY314T" \
+            --sbom-include "$PWD/sbom/sbom-rust.cdx.json" \
+            -o dist-wheels
 
           # Cross-compiled x86_64 cp311-abi3 wheel
           MACOSX_DEPLOYMENT_TARGET=10.12 "$PY311" -m maturin build \
@@ -278,7 +268,7 @@ jobs:
             --target x86_64-apple-darwin \
             --features abi3 \
             --interpreter "$PY311" \
-            --sbom-include sbom/sbom-rust.cdx.json \
+            --sbom-include "$PWD/sbom/sbom-rust.cdx.json" \
             -o dist-wheels
 
       - name: Upload macOS wheels
@@ -288,7 +278,7 @@ jobs:
           path: dist-wheels/*.whl
 
   build-windows:
-    name: Build Windows (amd64 abi3/3.13t/3.14t)
+    name: Build Windows (amd64 abi3/3.14t)
     needs: [verify-and-sdist]
     runs-on: windows-latest
 
@@ -306,11 +296,6 @@ jobs:
         with:
           python-version: "3.11"
 
-      - id: py313t
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
-        with:
-          python-version: "3.13t"
-
       - id: py314t
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
@@ -321,15 +306,18 @@ jobs:
         env:
           SOURCE_DATE_EPOCH: ${{ needs.verify-and-sdist.outputs.source_date_epoch }}
           PY311: ${{ steps.py311.outputs.python-path }}
-          PY313T: ${{ steps.py313t.outputs.python-path }}
           PY314T: ${{ steps.py314t.outputs.python-path }}
         run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
+
           rustup toolchain install stable --profile minimal
           rustup default stable
           cargo install --locked cargo-auditable
 
           $cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $env:USERPROFILE ".cargo" }
           $env:RUSTFLAGS = "--remap-path-prefix=$($PWD.Path)=/dromic --remap-path-prefix=$cargoHome=/cargo"
+          $sbomPath = Join-Path $PWD.Path "sbom\sbom-rust.cdx.json"
 
           # Verify auditable Rust metadata build on Windows
           $env:PYO3_PYTHON = $env:PY311
@@ -345,19 +333,17 @@ jobs:
             --locked `
             --features abi3 `
             --interpreter $env:PY311 `
-            --sbom-include sbom/sbom-rust.cdx.json `
+            --sbom-include $sbomPath `
             -o dist-wheels
 
-          # Build free-threaded cp313t and cp314t wheels (no abi3)
-          foreach ($pybin in @($env:PY313T, $env:PY314T)) {
-            & $env:PY311 -m maturin build `
-              --manifest-path rust/crates/dromic-py/Cargo.toml `
-              --release `
-              --locked `
-              --interpreter $pybin `
-              --sbom-include sbom/sbom-rust.cdx.json `
-              -o dist-wheels
-          }
+          # Build free-threaded cp314t wheel (PyO3 0.30 requires CPython >= 3.14t)
+          & $env:PY311 -m maturin build `
+            --manifest-path rust/crates/dromic-py/Cargo.toml `
+            --release `
+            --locked `
+            --interpreter $env:PY314T `
+            --sbom-include $sbomPath `
+            -o dist-wheels
 
       - name: Upload Windows wheels
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
