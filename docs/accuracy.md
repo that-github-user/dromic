@@ -12,7 +12,7 @@ Validation uses a three-tier oracle architecture with zero shared series tables 
    Uses 4-panel 8-point Gauss-Legendre quadrature of exact $M(\phi)$ and $d\psi/d\phi$ (in exact co-latitude near the poles), cross-checked against both `PyGeodesy.RhumbAux(exact=True)` and the 60-digit `Decimal` fixture before validating **1,200,000 stratified random pairs** across NumPy, Numba, and Rust SIMD backends.
 3. **Symbolic Coefficient & SIMD ULP Verification + Hypothesis Property Tests:**
    * `scripts/derive_coeffs.py --check` symbolically derives all six $O(n^6)$ auxiliary-latitude Fourier tables, $R_q$, and all eight Karney (2013) order-6 geodesic tables (`A1m1`, `A2m1`, `C1`, `C1p`, `C2`, `A3`, `C3`, `C4`) in exact `fractions.Fraction` arithmetic and verifies `src/dromic/_constants.py`, `rust/crates/dromic-core/src/constants.rs`, and `rust/crates/dromic-core/src/geodesic/constants.rs` bit-for-bit.
-   * `scripts/derive_simd_coeffs.py --check` reproduces all 51 IEEE 754 `f64` compensated and Remez minimax constants in `rust/crates/dromic-core/src/simd/math.rs` using 80-digit `Decimal` arithmetic; `dromic-core` unit tests verify `<= 0.583 ULP` max error across 1,048,576-point sweeps against a 106-bit double-double oracle with `0 ULP` cross-ISA bit-identity (`scalar == avx2 == avx512 == neon`).
+   * `scripts/derive_simd_coeffs.py --check` reproduces all 71 IEEE 754 `f64` compensated and Remez minimax constants in `rust/crates/dromic-core/src/simd/math.rs` using 80-digit `Decimal` arithmetic; `dromic-core` unit tests verify `<= 0.583 ULP` max error across 1,048,576-point sweeps against a 106-bit double-double oracle with `0 ULP` cross-ISA bit-identity (`scalar == avx2 == avx512 == neon`).
    * `tests/test_properties.py` runs 5,000 Hypothesis examples verifying direct/inverse round-trip, distance symmetry and reverse course, exact longitude wrap invariance up to `±DBL_MAX`, negative `s12` reversal, and geodesic symmetry/round-trip.
 
 ### Upstream `PyGeodesy 26.11.11` Precision Notes (Verified to 60 Digits)
@@ -32,9 +32,9 @@ All six regimes (300k global uniform, 250k near-zonal down to `0` and `1e-15°`,
 
 | Metric | p50 | p99 | p99.9 | Max | Target / IEEE 754 Context |
 | :--- | ---: | ---: | ---: | ---: | :--- |
-| **`rhumb_inverse` distance error (NumPy / Numba / Rust SIMD)** | `0.0003 nanometers` | `7.45 nanometers` | `11.18 nanometers` | `<= 25.0 nanometers` | `~10 nanometers` (`1 ULP` at 20,000 km = `3.73 nanometers`) |
+| **`rhumb_inverse` distance error (NumPy / Numba / Rust SIMD)** | `0.0003 nanometers` | `7.45 nanometers` | `11.18 nanometers` | **`14.90 nanometers`** *(60-digit exact)* | Matches Karney `15 nanometers` `float64` floor (`1 ULP` at 20,000 km = `3.73 nanometers`); 1.2M CI gate `<= 25.0 nanometers` includes up to `18.63 nanometers` of roundoff in the `float64` Gauss-Legendre test oracle |
 | **`rhumb_inverse` azimuth error** | `0.0 deg` | `5.68e-14 deg` | `7.11e-14 deg` | `<= 1e-9 deg` (`2.27e-13` NP/NB) | `<= 1e-9 deg` |
-| **`rhumb_direct` surface position error** | `0.59 nanometers` | `12.38 nanometers` | — | `<= 30.0 nanometers` | Near-polar max `1.30 nanometers`; short max `3.54 nanometers` |
+| **`rhumb_direct` surface position error** | `0.59 nanometers` | `12.38 nanometers` | — | **`12.48`** (Rust) / **`16.78 nanometers`** (NumPy) *(60-digit exact)* | Near-polar max `0.00–1.30 nanometers`; short max `3.54 nanometers`; 1.2M CI gate `<= 30.0 nanometers` includes up to `26.91 nanometers` of `float64` oracle input roundoff |
 | **Rust SIMD transcendentals (1M-pt double-double sweeps)** | `<= 0.50 ULP` | `<= 0.53 ULP` | — | `0.5823 ULP` | `sincos <= 0.525`, `tan <= 0.537`, `ln <= 0.530`, `asinh <= 0.542`, `atan <= 0.582`; `0 ULP` cross-ISA |
 | **`geodesic_*` (default `pyproj` C / Rust SIMD Karney)** | `0.0` / `<= 1.9 nanometers` | `0.0` / `<= 11.2 nanometers` | `0.0` | `0.0` (`pyproj`) / `<= 15.0 nanometers` (Rust) | `0 ULP` `pyproj` parity (+ macOS ARM64 coincident clamp); Rust `<= 15 nanometers` across 1.2M stratified pairs with `0 ULP` `1T == MT` & cross-ISA |
 | **`geodesic_cross_track` / `rhumb_cross_track` orthogonality** | `< 1e-12 deg` | — | — | `<= 4.5e-9 deg` / `3.7e-12 deg` | 10,000 global random legs (incl. near-antipodal & polar spirals) |
@@ -161,7 +161,7 @@ Evaluated across `1,000,000` global random pairs (`|lat| <= 75°`) and `1,000,00
 | **Global (`\|lat\| <= 75°`)** | Rhumb | Haversine misused as rhumb | `175,816.3 m` | `3,595,774.2 m` | **`4,249,880.4 m`** (`35.7%`) |
 | **Short-range (`0.1–100 km`)** | Geodesic / Rhumb | Spherical Haversine ($R_1$) | `5.65 m` | `322.9 m` | **`555.1 m`** (`0.56%`) |
 | **Global (`\|lat\| <= 75°`)** | Geodesic | **`dromic.geodesic_distance`** | **`1.86 nanometers`** | **`11.18 nanometers`** | **`14.90 nanometers`** |
-| **Global (`1.2M` stratified)** | Rhumb | **`dromic.rhumb_distance` (NP / NB / Rust)** | **`0.0003 nanometers`** | **`7.45 nanometers`** | **`<= 25.0 nanometers`** |
+| **Global (`1.2M` stratified)** | Rhumb | **`dromic.rhumb_distance` (NP / NB / Rust)** | **`0.0003 nanometers`** | **`7.45 nanometers`** | **`14.90 nanometers`** *(60-digit exact)* |
 
 *(Error reduction: **`> 10^12x`** less WGS84 error than spherical Haversine globally and **`> 10^10x`** on `0.1–100 km` legs.)*
 

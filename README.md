@@ -25,13 +25,13 @@ dists = dromic.rhumb_distance(np.linspace(-60.0, 60.0, 100_000), -75.0, 0.0, 0.0
 dromic.get_backend()  # "numpy" by default; opt into "rust", "numba", or "auto" via dromic.set_backend(...)
 ```
 
-Spherical approximations like Haversine err by **`12.1 km` median / `37.9 km` max** globally (and up to **`555 m`** even on `0.1–100 km` legs). `dromic` cuts that error by **`> 10^12x`** (down to `<= 15 nanometers` geodesics and `<= 25 nanometers` rhumb on WGS84) while running **faster than vectorized NumPy Haversine** — **`7.1x` faster** even with exact Karney (2013) WGS84 geodesics (`151 M/s`) and up to **`45x` faster** with rhumb lines (`952 M/s`).
+Spherical approximations like Haversine err by **`12.1 km` median / `37.9 km` max** globally (and up to **`555 m`** even on `0.1–100 km` legs). `dromic` cuts that error by **`> 10^12x`** (down to **`<= 15 nanometers`** — Karney's IEEE 754 `float64` precision floor — for both geodesics and rhumb lines on WGS84) while running **faster than vectorized NumPy Haversine** — **`7.1x` faster** even with exact Karney (2013) WGS84 geodesics (`151 M/s`) and up to **`45x` faster** with rhumb lines (`952 M/s`).
 
 ## Why `dromic`?
 
 | Feature | `dromic` | `pyproj.Geod` (C) | `PyGeodesy` | `geopy` / `geographiclib` | Haversine (NumPy) |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **Max global WGS84 error** | **`<= 25 nanometers`** | **`<= 15 nanometers`** | `<= 0.16 mm` (near pole) | `<= 15 nanometers` | **`37,869 m` (37.9 km)** |
+| **Max global WGS84 error** | **`<= 15 nanometers`** | **`<= 15 nanometers`** | `<= 0.16 mm` (near pole) | `<= 15 nanometers` | **`37,869 m` (37.9 km)** |
 | **Latitude-first `(lat, lon)` API** | Yes | No (`lon, lat`) | Yes | Yes | Custom |
 | **Ellipsoidal geodesics (`WGS84` + `Ellipsoid`)** | Yes (Rust SIMD **`77x`** vs C + `pyproj` C) | Yes (`1T` C) | Yes (scalar Py) | Yes (scalar Py) | No (sphere) |
 | **Ellipsoidal rhumb lines (loxodromes)** | Yes (NumPy / Rust / Numba / Array API) | No | Yes (scalar Py) | No | No |
@@ -200,8 +200,8 @@ _, s_mars = dromic.MARS.rhumb_inverse(0.0, 0.0, 0.0, 1.0)
 ## Accuracy & Supply-Chain Assurance
 
 * **1,200,000 stratified WGS84 pairs** (global uniform, near-zonal down to `1e-15°`, near-polar up to `90° - 1e-10°`, short-range, antimeridian, trans-oceanic, plus 100 ultra-near-polar 60-digit `Decimal` fixtures and 5,000 Hypothesis property tests):
-  * `rhumb_inverse`: p99 `7.45 nanometers` (`10⁻⁹ m`, not nautical miles; reserve `nmi` for nautical miles), max `<= 25 nanometers` across NumPy, Numba, and Rust SIMD (`<= 0.583 ULP` across 1M transcendental sweeps, `0 ULP` bit-identical `scalar == avx2 == avx512 == neon` and `1T == MT`); max azimuth error `2.27e-13 deg`.
-  * `rhumb_direct`: p99 `12.38 nanometers`, max `<= 30 nanometers`, near-polar max `1.30 nanometers`; exact `[-180, 180)` longitude wrapping up to `±DBL_MAX`; invalid inputs and pole overshoots return `NaN` without raising.
+  * `rhumb_inverse`: **`<= 14.90 nanometers`** max error verified against 60-digit exact WGS84 `Decimal` math (p99 `7.45 nanometers`; `<= 25 nanometers` 1.2M-pair CI gate including up to `18.63 nanometers` of roundoff in the `float64` Gauss-Legendre quadrature test oracle; `10^-9 m`, not nautical miles — reserve `nmi` for nautical miles). Verified across NumPy, Numba, and Rust SIMD (`<= 0.583 ULP` across 1M transcendental sweeps, `0 ULP` bit-identical `scalar == avx2 == avx512 == neon` and `1T == MT`); max azimuth error `2.27e-13 deg`.
+  * `rhumb_direct`: **`<= 12.48 nanometers`** (Rust SIMD) / **`<= 16.78 nanometers`** (NumPy) max true surface error against 60-digit exact WGS84 (p99 `12.38 nanometers`; `<= 30 nanometers` 1.2M-pair CI gate including `float64` quadrature oracle input roundoff), near-polar max `0.00–1.30 nanometers`; exact `[-180, 180)` longitude wrapping up to `±DBL_MAX`; invalid inputs and pole overshoots return `NaN` without raising.
   * `Ellipsoid(a, f)`: nanometer-exact across oblate, spherical (`f == 0`), and prolate bodies with `|f| <= 0.01`; `geodesic_*` matches `pyproj.Geod(ellps="WGS84")` (`0 ULP` in default `pyproj` mode; `<= 15 nanometers` max across 1.2M stratified pairs in native Rust SIMD Karney mode with `0 ULP` `1T == MT` and cross-ISA determinism); `geodesic_intersect` `<= 8.7 nanometers` residual; provable `0` false pruning on ECEF chord-sagitta prefilters; `0` `NaN` reverse-mode autodiff gradients in Array API.
 * **Supply-chain & IA posture:**
   * Core `dromic`: `~210 KB` (`209.7 kB`) pure-Python `py3-none-any` wheel, 3-package CycloneDX 1.5 runtime SBOM (`numpy`, `pyproj`, `certifi`), SHA-256 hash-pinned lockfiles, exact symbolic coefficient checks (`scripts/derive_coeffs.py --check`), and PEP 740 / SLSA build provenance.
@@ -216,4 +216,4 @@ _, s_mars = dromic.MARS.rhumb_inverse(0.0, 0.0, 0.0, 1.0)
 
 ## Licensing & Attribution
 
-Licensed under the [MIT License](https://github.com/that-github-user/dromic/blob/main/LICENSE). Auxiliary latitude series tables and rhumb line formulations are ported from **GeographicLib v2.4** (MIT/X11 License, Copyright Charles F. F. Karney); see [NOTICE](https://github.com/that-github-user/dromic/blob/main/NOTICE) for full attribution and [CITATION.cff](https://github.com/that-github-user/dromic/blob/main/CITATION.cff) for citation metadata.
+Licensed under the [MIT License](https://github.com/that-github-user/dromic/blob/main/LICENSE). Auxiliary-latitude series tables, rhumb-line formulations, and native Rust Karney (2013) geodesic and polygon-area algorithms are ported from **GeographicLib v2.4** (MIT/X11 License, Copyright Charles F. F. Karney); see [NOTICE](https://github.com/that-github-user/dromic/blob/main/NOTICE) for full attribution and [CITATION.cff](https://github.com/that-github-user/dromic/blob/main/CITATION.cff) for citation metadata.

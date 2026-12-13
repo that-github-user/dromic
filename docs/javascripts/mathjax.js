@@ -12,10 +12,18 @@ window.MathJax = {
 };
 
 document$.subscribe(() => {
-  if (window.MathJax && MathJax.startup && MathJax.startup.output) {
-    MathJax.startup.output.clearCache();
-    MathJax.typesetClear();
-    MathJax.texReset();
-    MathJax.typesetPromise();
+  if (window.MathJax && MathJax.startup && MathJax.startup.promise) {
+    MathJax.startup.promise = MathJax.startup.promise
+      .then(() => {
+        if (MathJax.startup.output) {
+          MathJax.startup.output.clearCache();
+        }
+        MathJax.typesetClear();
+        MathJax.texReset();
+        return MathJax.typesetPromise();
+      })
+      .catch((err) => {
+        console.error("MathJax typeset failed:", err);
+      });
   }
 });
