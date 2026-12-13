@@ -15,6 +15,16 @@
 
 `dromic` solves exact ellipsoidal **rhumb line** (loxodrome) and **geodesic** (orthodrome) inverse, direct, distance, azimuth, interpolation, polyline, polygon, pairwise matrix (`cdist`/`pdist`), indexed graph, line/segment intersection, and signed cross-track problems in Python — from `101 ns` single-point (`N = 1`) inner loops up to **`937 million pairs/second`** (`N = 10^7`), plus GPU/autodiff execution via the Python Array API.
 
+```python
+import numpy as np
+import dromic
+
+azi, s12 = dromic.rhumb_inverse(36.85, -76.29, 50.80, -1.09)              # exact WGS84 rhumb (deg, m)
+azi1, azi2, g_s12 = dromic.geodesic_inverse(36.85, -76.29, 50.80, -1.09)  # exact WGS84 geodesic (deg, deg, m)
+dists = dromic.rhumb_distance(np.linspace(-60.0, 60.0, 100_000), -75.0, 0.0, 0.0)
+dromic.get_backend()  # "numpy" by default; opt into "rust" (dromic[rust]) or "numba" via dromic.set_backend(...)
+```
+
 Spherical approximations like Haversine err by **`12.1 km` median / `37.9 km` max** globally (and up to **`555 m`** even on `0.1–100 km` legs). `dromic` cuts that error by **`> 10^12x`** (down to `<= 25 nanometers` on WGS84) while running **faster than vectorized NumPy Haversine** — even in pure NumPy (`threads=8`), **`3.6x` faster on a single core** with optional Rust SIMD, and up to **`46x` faster** multi-core.
 
 ## Why `dromic`?
@@ -30,15 +40,26 @@ Spherical approximations like Haversine err by **`12.1 km` median / `37.9 km` ma
 | **Throughput (`10^7` pairs)** | **`21–937 M/s`** (`167 M/s` 4-vCPU Linux) | `1.0–5.4 M/s` (`1T`) | `~0.001 M/s` | `~0.04 M/s` | `16–20 M/s` (`1T`) |
 | **GPU/Autodiff Array API & `@njit` device kernels** | Yes (`0` extra deps for Array API) | No | No | No | Custom |
 
-## Choose Your Engine Tier
+## Engine Tiers & What Runs Where
 
-Core `dromic` is a **100% pure-Python `py3-none-any` wheel** (`~50 KB`, zero compiled extensions of its own, two runtime dependencies `numpy` and lazily-loaded `pyproj`, 3-package CycloneDX 1.5 SBOM). Opt into compiled acceleration only when you want it:
+Core `dromic` is a **100% pure-Python `py3-none-any` wheel** (`~200 KB`, zero compiled extensions of its own, two runtime dependencies `numpy` and lazily-loaded `pyproj`, 3-package CycloneDX 1.5 SBOM). Opt into compiled acceleration only when you want it:
 
 | Install | Package Type | Cold Start | Peak Rhumb Throughput (AMD64 / 4c Linux `x86_64`) | Best For |
 | :--- | :--- | ---: | ---: | :--- |
 | **`pip install dromic`** | Pure Python `py3-none-any` | `~50 ms` | `21.3 M/s` (`8T` NumPy) / `10.1 M/s` (`1T`) | Air-gapped / strict IA/RMF, minimal deps, GPU/autodiff (JAX/PyTorch/CuPy) |
 | **`pip install "dromic[rust]"`** | Companion `dromic-rs` wheel (`AVX-512` / `AVX2+FMA` / `NEON`) | **`1.7 ms`** | **`937 M/s`** (`74 M/s` 1T) / **`167 M/s`** (`68 M/s` 1T) | Maximum CPU speed across `N = 1..10^7`, zero JIT warm-up, free-threaded `3.14t` |
 | **`pip install "dromic[numba]"`** | Pure Python + `numba` (`fastmath=False`) | `~350 ms` warm | `234 M/s` / `33.7 M/s` | Inlining `dromic.numba` directly inside user `@numba.njit` loops (`0 ns` FFI) |
+
+### Native Kernels vs. `pyproj` C Delegation
+
+`dromic` writes its entire rhumb-line, custom-ellipsoid rhumb, Array API, and ECEF spatial prefiltering stack from scratch, while delegating core ellipsoidal geodesic evaluations to lazily-loaded `pyproj.Geod` (C GeographicLib) with GIL-free `threads=` parallelization:
+
+| API Family | Default (`"numpy"`) | With `dromic[rust]` (`set_backend("rust")`) | With `dromic[numba]` |
+| :--- | :--- | :--- | :--- |
+| **Rhumb (`rhumb_*`, `Ellipsoid.rhumb_*`, `cdist`/`pdist`, `RhumbLine`, `RhumbPoint`)** | Native NumPy / `math` (`threads=`) + Array API | **Native Rust SIMD + Rayon** (`AVX-512`/`AVX2+FMA`/`NEON`) | Native `@njit` (`prange`) |
+| **`RhumbPointTable` (`*_edges`, `pdist`/`cdist`, `within_radius`, `nearest_k`)** | Native NumPy + ECEF prefilter | **Native Rust SIMD ECEF scan + heap k-NN** *(geodesic metric refines candidates via `pyproj`)* | Native `@njit` ECEF prefilter |
+| **`rhumb_nearest_on_path` & `rhumb_cross_track`** | Native NumPy + `pyproj` geodesic distances | **Rust Schur-Bow ECEF prefilter** + `pyproj` distances | NumPy + `pyproj` |
+| **Geodesics (`geodesic_*`, `GeodesicLine`, `geodesic_intersect`, `geodesic_cross_track`, `geodesic_polygon_*`)** | Lazily-loaded `pyproj.Geod` C + GIL-free `threads=` | Uses `pyproj.Geod` C *(native Rust SIMD Karney geodesics planned next)* | Uses `pyproj.Geod` C |
 
 ```bash
 pip install dromic
@@ -57,6 +78,8 @@ pip install --require-hashes -r requirements/lock-runtime.txt
 pip install --require-hashes -r requirements/lock-py311-runtime.txt
 pip install --no-deps dromic
 ```
+
+*(Note: installing `dromic[rust]` or `dromic[numba]` never alters the default backend silently — `dromic.get_backend()` always starts on `"numpy"`. Activate Rust explicitly via `dromic.set_backend("rust")`, `with dromic.backend("rust"):`, or `DROMIC_BACKEND=rust`, and inspect the active SIMD ISA via `dromic.rust.cpu_isa()`.)*
 
 ## Quickstart
 
@@ -84,7 +107,7 @@ with dromic.backend("numpy"):  # or "rust" (dromic[rust]) / "numba" (dromic[numb
     dromic.rhumb_inverse(lats1, -75.0, lats1 + 1.0, -70.0, out=(out_azi, out_dist))
 ```
 
-*(Backends always default to `"numpy"` unless opted in via `dromic.set_backend("rust")`, `with dromic.backend("rust"):`, or `DROMIC_BACKEND=rust`. For minimum `N = 1` scalar latency, call `dromic.rust.rhumb_distance_scalar(...)` directly at `~101 ns`.)*
+*(For minimum `N = 1` scalar latency without backend dispatch overhead, call `dromic.rust.rhumb_distance_scalar(...)` directly at `~101 ns`.)*
 
 ### Polylines, Interpolation, Polygons, Cross-Track & Intersections
 
@@ -149,19 +172,23 @@ _, s_mars = dromic.MARS.rhumb_inverse(0.0, 0.0, 0.0, 1.0)
 
 ![dromic speedup vs pyproj.Geod C across regimes and exact WGS84 accuracy versus spherical Haversine](https://raw.githubusercontent.com/that-github-user/dromic/main/docs/assets/exact_vs_haversine.svg?v=0.5.0)
 
-**Fair comparison notes** (all ratios measured directly against raw 1T `pyproj.Geod` C GeographicLib, scalar `PyGeodesy.RhumbAux`, and vectorized 1T NumPy Haversine on identical inputs; see [Accuracy & Benchmark Report](https://github.com/that-github-user/dromic/blob/main/docs/accuracy.md) for full tables across AMD64 32-core Windows, Linux `x86_64` 4-vCPU AVX-512, and Linux `aarch64` 4-vCPU NEON):
+**Fair comparison notes** (measured directly against raw 1T `pyproj.Geod` C GeographicLib, scalar `PyGeodesy.RhumbAux`, and 1T NumPy Haversine on identical inputs; full tables in [Accuracy & Benchmark Report](https://github.com/that-github-user/dromic/blob/main/docs/accuracy.md)):
 
-* **Faster than Haversine with `> 10^12x` less WGS84 error:** Against textbook 1T NumPy spherical Haversine (`49.0 ns/pair` AMD64 / `54.6 ns` Linux `x86_64` / `61.4 ns` Linux `aarch64`, `37.9 km` max WGS84 error):
-  * **Zero-Numba pure NumPy (`threads=8`):** **`46.9 ns/pair`** (`21.3 M/s`) — beats Haversine outright with zero compiled extensions.
-  * **Optional `dromic[rust]` single-thread (`1T`):** **`13.5 ns/pair`** (`74.0 M/s`, **`3.6x` faster than Haversine on 1 core** on AMD64; **`14.7 ns/pair` = `3.7x`** on Linux AVX-512; **`57.2 ns/pair`** beats Haversine on 1 ARM64 NEON core!).
-  * **Optional `dromic[rust]` multi-core (Rayon):** **`1.07 ns/pair` (`937 M/s`, `46x` faster than Haversine, `465x` vs raw C)** on AMD64 `out=`, **`6.0 ns/pair` (`166.9 M/s`, `9.1x` vs Haversine, `161.5x` vs C)** on 4-vCPU Linux `x86_64` AVX-512, and **`15.1 ns/pair` (`66.3 M/s`, `4.1x` vs Haversine, `59.8x` vs C)** on 4-vCPU Linux `aarch64` NEON.
-* **Single-point (`N = 1`) & small batches (`N = 10` to `100`):**
-  * **Pure Python / C:** `geodesic_inverse_scalar` **`0.87 µs`**, `geodesic_direct_scalar` **`0.54 µs`**, `geodesic_intersect` **`7.30 µs`**, `geodesic_segment_intersect` **`5.85 µs`**, `rhumb_distance_scalar` (`math`) **`1.62 µs`**.
-  * **Optional `dromic[rust]` (`1.7 ms` import, zero JIT):** Direct `dromic.rust.rhumb_distance_scalar` **`101 ns`** / `rhumb_inverse_scalar` **`117 ns`** (`6.6x` faster than `pyproj.Geod.inv`, `10,570x` faster than `PyGeodesy`); `N = 10` **`64.3 ns/pair`** (`11.8x` vs C); `N = 100` **`22.4 ns/pair`** (`21.7x` vs C).
-* **Matrices, spatial tables, custom ellipsoids & multi-threaded C geodesics:**
-  * `rhumb_pdist` (`1k`, condensed, Rust): **`0.89 ns/cell` (`1.13 Gcells/s`)** on AMD64 / **`2.11 ns/cell` (`474 Mcells/s`)** on 4-vCPU Linux AVX-512.
-  * `RhumbPointTable(V = 100k)`: `within_radius(100 km)` **`35 µs`** (`28.7k q/s`), `nearest_k(16)` **`67 µs`** (`14.9k q/s`) via SIMD ECEF chord prefiltering.
-  * Custom `Ellipsoid` (`1M`, Rust): `GRS80`/`MARS` **`2.34–2.41 ns/pair` (`415–427 M/s`)**, spherical `FAI_SPHERE` **`2.09 ns/pair` (`478 M/s`)**; `geodesic_inverse(threads=8)` **`72.7 ns/pair` (`6.76x` vs 1T C)**, `geodesic_direct(threads=8)` **`31.0 ns/pair` (`5.80x` vs 1T C)**.
+| Workload | AMD64 32c (`AVX2+FMA`) | Linux `x86_64` 4c (`AVX-512`) | Linux `aarch64` 4c (`NEON`) | Speedup vs. External Baseline |
+| :--- | ---: | ---: | ---: | :--- |
+| **`rhumb_distance` (`10M` / `1M`, Rust MT)** | **`1.07 ns`** (`937 M/s`, `out=`) | **`6.0 ns`** (`167 M/s`) | **`15.1 ns`** (`66.3 M/s`) | **`465x` / `161.5x` / `59.8x`** vs C · **`46x` / `9.1x` / `4.1x`** vs Haversine |
+| **`rhumb_distance` (`1M`, Rust 1T)** | **`13.5 ns`** (`74.0 M/s`, `out=`) | **`14.7 ns`** (`68.0 M/s`) | **`57.2 ns`** (`17.5 M/s`) | **`3.6x` / `3.7x` / `1.07x`** faster than 1T Haversine (`49–61 ns`) |
+| **`rhumb_distance` (pure NumPy `8T` / `1T`)** | **`46.9 ns`** (`21.3 M/s`, `8T`) | `104.9 ns` (`1T`) | `155.8 ns` (`1T`) | Beats 1T Haversine on AMD64 with **zero compiled extensions** |
+| **`rhumb_inverse` (`10M`, Rust MT)** | **`2.0 ns`** (`494 M/s`; `1.25 ns` `out=`) | **`7.3 ns`** (`137 M/s`) | **`19.0 ns`** (`52.7 M/s`) | **`246x` / `132x` / `47.5x`** vs C · **`611,700x`** vs `PyGeodesy` |
+| **`rhumb_direct` (`10M`, Rust MT)** | **`2.1 ns`** (`469 M/s`; `1.53 ns` `out=`) | **`8.8 ns`** (`114 M/s`) | **`19.2 ns`** (`52.0 M/s`) | **`87.2x` / `40.3x` / `18.3x`** vs `pyproj.Geod.fwd` C |
+| **`rhumb_pdist` (`M = 1k`, condensed, Rust)** | **`0.89 ns/cell`** (`1.13 G/s`) | **`2.11 ns/cell`** (`474 M/s`) | **`5.48 ns/cell`** (`182 M/s`) | Guaranteed `0-ULP` symmetric matrix |
+| **`N = 1` scalar (`dromic.rust.rhumb_distance_scalar`)** | **`101 ns`** (`9.9 M/s`) | **`170 ns`** (`5.9 M/s`) | **`219 ns`** (`4.6 M/s`) | **`6.6x`–`7.9x`** vs C `Geod.inv` · **`10,570x`** vs `PyGeodesy` |
+| **`N = 10` / `N = 100` (`rhumb_inverse`, Rust)** | **`64.3` / `22.4 ns`** | **`107.0` / `29.1 ns`** | **`127.7` / `78.8 ns`** | **`11.8x` / `21.7x`** (AMD64) · **`12.0x` / `29.8x`** (AVX-512) vs C |
+| **`RhumbPointTable(100k)` (`within_radius` / `nearest_k(16)`)** | **`35` / `67 µs`** | **`94` / `188 µs`** | **`93` / `184 µs`** | SIMD ECEF chord prefilter + binary max-heap |
+| **`geodesic_inverse` / `direct` (`1M`, `threads=8` C)** | **`72.7` / `31.0 ns`** | `333.8` / `125.6 ns` | `237.3` / `95.7 ns` | **`6.76x` / `5.80x`** (AMD64) vs 1T `pyproj.Geod` C |
+
+* **Faster than Haversine with `> 10^12x` less WGS84 error:** Beats 1T NumPy spherical Haversine (`49–61 ns/pair`, `37.9 km` max error) on a **single core** across `x86_64` AVX2, `x86_64` AVX-512, and `aarch64` NEON with `dromic[rust]` — and even in zero-extension pure NumPy (`threads=8`).
+* **Low-latency `N = 1`, zero JIT warm-up & custom ellipsoids:** `dromic_rs` loads in **`1.7 ms`**, delivers `101 ns` direct `METH_FASTCALL` scalar rhumb calls (`~0.54–0.87 µs` pure-Python/C geodesics, `5.85–7.30 µs` geodesic intersections), and runs custom `Ellipsoid` batches (`GRS80`, `MARS`, `FAI_SPHERE`) at **`415–478 Mpairs/s`**.
 * **Same-formula Python baseline (`PyGeodesy.RhumbAux`, `808 pairs/s`):** `dromic` delivers **`689x`** (`N = 1` pure-Python `math`), **`10,570x`** (`N = 1` `dromic.rust`), **`24,110x`** (pure-NumPy `8T`), **`59,260x`** (`1T` Rust AVX2), **`241,600x`** (Numba `32c`), and **`611,700x`** (Rust `32c` allocating / **`~990,000x`** with `out=`).
 
 ## Accuracy & Supply-Chain Assurance
@@ -171,7 +198,7 @@ _, s_mars = dromic.MARS.rhumb_inverse(0.0, 0.0, 0.0, 1.0)
   * `rhumb_direct`: p99 `12.38 nanometers`, max `<= 30 nanometers`, near-polar max `1.30 nanometers`; exact `[-180, 180)` longitude wrapping up to `±DBL_MAX`; invalid inputs and pole overshoots return `NaN` without raising.
   * `Ellipsoid(a, f)`: nanometer-exact across oblate, spherical (`f == 0`), and prolate bodies with `|f| <= 0.01`; `geodesic_*` matches `pyproj.Geod(ellps="WGS84")` (`0 ULP` on Linux/Windows, with coincident-point clamping on macOS ARM64); `geodesic_intersect` `<= 8.7 nanometers` residual; provable `0` false pruning on ECEF chord-sagitta prefilters; `0` `NaN` reverse-mode autodiff gradients in Array API.
 * **Supply-chain & IA posture:**
-  * Core `dromic`: `~50 KB` pure-Python `py3-none-any` wheel, 3-package CycloneDX 1.5 runtime SBOM (`numpy`, `pyproj`, `certifi`), SHA-256 hash-pinned lockfiles, exact symbolic coefficient checks (`scripts/derive_coeffs.py --check`), and PEP 740 / SLSA build provenance.
+  * Core `dromic`: `~200 KB` (`199.1 kB`) pure-Python `py3-none-any` wheel, 3-package CycloneDX 1.5 runtime SBOM (`numpy`, `pyproj`, `certifi`), SHA-256 hash-pinned lockfiles, exact symbolic coefficient checks (`scripts/derive_coeffs.py --check`), and PEP 740 / SLSA build provenance.
   * Optional `dromic-rs` (`dromic[rust]`): zero C/C++ dependencies, `#![deny(unsafe_code)]` outside `simd/arch/`, free-threaded Python `3.14t` safe (`gil_used = false`), `cargo-deny` license/advisory gates, `cargo auditable` binaries, reproducible CycloneDX 1.5 Rust SBOM (`sbom-rust.cdx.json`), 80-digit Remez check (`scripts/derive_simd_coeffs.py --check`), and PEP 740 / SLSA provenance.
 
 ## Documentation
