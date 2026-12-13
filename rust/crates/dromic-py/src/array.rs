@@ -17,7 +17,7 @@ use numpy::{
 };
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
-use pyo3::types::PyTuple;
+use pyo3::types::{PyList, PyTuple};
 
 static DEFAULT_PARALLEL: AtomicBool = AtomicBool::new(true);
 static DEFAULT_PARALLEL_THRESHOLD: AtomicUsize = AtomicUsize::new(512);
@@ -289,6 +289,59 @@ pub fn try_out2_1d_disjoint<'py>(
     Some((a0, p0, a1, p1))
 }
 
+/// Triple of validated non-aliasing 1-D `f64` output arrays with raw write pointers.
+pub type Out3Disjoint<'py> = (
+    Bound<'py, PyArrayDyn<f64>>,
+    *mut f64,
+    Bound<'py, PyArrayDyn<f64>>,
+    *mut f64,
+    Bound<'py, PyArrayDyn<f64>>,
+    *mut f64,
+);
+
+/// Fast non-aliasing 1-D `out=(o0, o1, o2)` check for three `f64` output arrays of length `n`.
+/// Returns `None` on any mismatch, pairwise overlap, or overlap with `in_ranges`
+/// so callers fall back to full `validate_out3` + alias-copy handling.
+#[inline]
+pub fn try_out3_1d_disjoint<'py>(
+    py: Python<'py>,
+    out_obj: &Bound<'py, PyAny>,
+    n: usize,
+    in_ranges: [(usize, usize); 4],
+) -> Option<Out3Disjoint<'py>> {
+    let tup = out_obj.cast::<PyTuple>().ok()?;
+    if tup.len() != 3 {
+        return None;
+    }
+    let item0 = tup.get_item(0).ok()?;
+    let item1 = tup.get_item(1).ok()?;
+    let item2 = tup.get_item(2).ok()?;
+    let p0_obj = item0.as_ptr();
+    let p1_obj = item1.as_ptr();
+    let p2_obj = item2.as_ptr();
+    if p0_obj == p1_obj || p0_obj == p2_obj || p1_obj == p2_obj {
+        return None;
+    }
+    let (a0, p0) = try_out1_1d_disjoint(py, &item0, n, in_ranges)?;
+    let (a1, p1) = try_out1_1d_disjoint(py, &item1, n, in_ranges)?;
+    let (a2, p2) = try_out1_1d_disjoint(py, &item2, n, in_ranges)?;
+    if n > 0 {
+        let bytes = n.saturating_mul(8);
+        let r = [
+            (p0 as usize, (p0 as usize).saturating_add(bytes)),
+            (p1 as usize, (p1 as usize).saturating_add(bytes)),
+            (p2 as usize, (p2 as usize).saturating_add(bytes)),
+        ];
+        if (r[0].0 < r[1].1 && r[1].0 < r[0].1)
+            || (r[0].0 < r[2].1 && r[2].0 < r[0].1)
+            || (r[1].0 < r[2].1 && r[2].0 < r[1].1)
+        {
+            return None;
+        }
+    }
+    Some((a0, p0, a1, p1, a2, p2))
+}
+
 /// Compute contiguous byte range `[start, end)` for a typed slice.
 #[inline(always)]
 pub fn slice_byte_range<T>(s: &[T]) -> (usize, usize) {
@@ -465,11 +518,56 @@ pub fn alloc_f64_1d<'py>(py: Python<'py>, n: usize) -> Bound<'py, PyArray1<f64>>
 /// Pair of dynamic `f64` NumPy arrays returned by 2-output kernels.
 pub type F64ArrayPair<'py> = (Bound<'py, PyArrayDyn<f64>>, Bound<'py, PyArrayDyn<f64>>);
 
+/// Triple of dynamic `f64` NumPy arrays returned by 3-output geodesic kernels.
+pub type F64ArrayTriple<'py> = (
+    Bound<'py, PyArrayDyn<f64>>,
+    Bound<'py, PyArrayDyn<f64>>,
+    Bound<'py, PyArrayDyn<f64>>,
+);
+
+/// Quadruple of dynamic `f64` NumPy arrays returned by 4-output intersection kernels.
+pub type F64ArrayQuad<'py> = (
+    Bound<'py, PyArrayDyn<f64>>,
+    Bound<'py, PyArrayDyn<f64>>,
+    Bound<'py, PyArrayDyn<f64>>,
+    Bound<'py, PyArrayDyn<f64>>,
+);
+
+/// Triple `(leg_idx, xtd, atd)` returned by native `*_nearest_on_path` batch kernels.
+pub type NearestPathTriple<'py> = (
+    Bound<'py, PyArray1<isize>>,
+    Bound<'py, PyArray1<f64>>,
+    Bound<'py, PyArray1<f64>>,
+);
+
 /// Pair of 1-D `isize` (`intp`) and `f64` NumPy arrays returned by spatial queries.
 pub type IdxDistPair<'py> = (Bound<'py, PyArray1<isize>>, Bound<'py, PyArray1<f64>>);
 
 /// Pair of 1-D `isize` (`intp`) NumPy arrays returned by candidate prefilters.
 pub type IdxPair<'py> = (Bound<'py, PyArray1<isize>>, Bound<'py, PyArray1<isize>>);
+
+/// Allocate an uninitialized C-contiguous 1-D `isize` (`np.intp`) NumPy array of length `n`.
+#[inline]
+pub fn alloc_isize_1d<'py>(py: Python<'py>, n: usize) -> Bound<'py, PyArray1<isize>> {
+    // SAFETY: Caller populates all `n` elements before exposing the array to Python.
+    unsafe { PyArray1::<isize>::new(py, [n], false) }
+}
+
+/// Obtain a mutable `&mut [isize]` slice to a newly allocated 1-D `PyArray1<isize>`.
+///
+/// # Safety
+/// Caller MUST ensure `arr` is C-contiguous, writeable, and disjoint from all active slices.
+#[inline]
+#[allow(clippy::mut_from_ref)]
+pub unsafe fn out_isize_1d_as_slice_mut<'a>(
+    arr: &'a Bound<'_, PyArray1<isize>>,
+    len: usize,
+) -> &'a mut [isize] {
+    if len == 0 {
+        return &mut [];
+    }
+    unsafe { std::slice::from_raw_parts_mut(arr.data(), len) }
+}
 
 /// Allocate an uninitialized C-contiguous 2-D `f64` NumPy array of shape `(rows, cols)`.
 #[inline]
@@ -478,11 +576,13 @@ pub fn alloc_f64_2d<'py>(py: Python<'py>, rows: usize, cols: usize) -> Bound<'py
     unsafe { PyArray2::<f64>::new(py, [rows, cols], false) }
 }
 
-/// Validate a single `out=` buffer matching `dromic._rhumb_numpy._validate_out1`.
-pub fn validate_out1<'py>(
+/// Validate a single `out=` buffer; `dtype_type_error` selects `TypeError` (geodesic /
+/// cross-track convention) vs `ValueError` (rhumb convention) on non-`float64` dtypes.
+fn validate_out1_impl<'py>(
     py: Python<'py>,
     out_obj: &Bound<'py, PyAny>,
     expected_shape: &[usize],
+    dtype_type_error: bool,
 ) -> PyResult<Bound<'py, PyArrayDyn<f64>>> {
     let untyped = out_obj.cast::<PyUntypedArray>().map_err(|_| {
         let ty_name = out_obj
@@ -494,14 +594,21 @@ pub fn validate_out1<'py>(
     })?;
     let f64_dt = f64::get_dtype(py);
     if !untyped.dtype().is_equiv_to(&f64_dt) {
-        return Err(PyValueError::new_err(format!(
-            "out must have dtype float64, got {}.",
-            untyped.dtype()
-        )));
+        let msg = format!("out must have dtype float64, got {}.", untyped.dtype());
+        return Err(if dtype_type_error {
+            PyTypeError::new_err(msg)
+        } else {
+            PyValueError::new_err(msg)
+        });
     }
-    let arr = out_obj
-        .cast::<PyArrayDyn<f64>>()
-        .map_err(|_| PyValueError::new_err("out must have native float64 dtype."))?;
+    let arr = out_obj.cast::<PyArrayDyn<f64>>().map_err(|_| {
+        let msg = "out must have native float64 dtype.";
+        if dtype_type_error {
+            PyTypeError::new_err(msg)
+        } else {
+            PyValueError::new_err(msg)
+        }
+    })?;
     if !arr.is_c_contiguous() {
         return Err(PyValueError::new_err("out must be C-contiguous."));
     }
@@ -518,24 +625,53 @@ pub fn validate_out1<'py>(
     Ok(arr.clone())
 }
 
-/// Validate a 2-tuple `out=(out0, out1)` matching `dromic._rhumb_numpy._validate_out2`.
-pub fn validate_out2<'py>(
+/// Validate a single `out=` buffer matching `dromic._rhumb_numpy._validate_out1`.
+pub fn validate_out1<'py>(
     py: Python<'py>,
     out_obj: &Bound<'py, PyAny>,
     expected_shape: &[usize],
+) -> PyResult<Bound<'py, PyArrayDyn<f64>>> {
+    validate_out1_impl(py, out_obj, expected_shape, false)
+}
+
+/// Validate a single `out=` buffer matching `dromic._geodesic._check_out_array` (`TypeError` on dtype).
+pub fn validate_out1_geod<'py>(
+    py: Python<'py>,
+    out_obj: &Bound<'py, PyAny>,
+    expected_shape: &[usize],
+) -> PyResult<Bound<'py, PyArrayDyn<f64>>> {
+    validate_out1_impl(py, out_obj, expected_shape, true)
+}
+
+fn validate_out2_impl<'py>(
+    py: Python<'py>,
+    out_obj: &Bound<'py, PyAny>,
+    expected_shape: &[usize],
+    dtype_type_error: bool,
 ) -> PyResult<F64ArrayPair<'py>> {
-    let tup = out_obj
-        .cast::<PyTuple>()
-        .map_err(|_| PyTypeError::new_err("out must be a 2-tuple of float64 ndarrays."))?;
-    if tup.len() != 2 {
+    let (item0, item1) = if let Ok(tup) = out_obj.cast::<PyTuple>() {
+        if tup.len() != 2 {
+            return Err(PyValueError::new_err(format!(
+                "out must contain exactly 2 arrays, got {}.",
+                tup.len()
+            )));
+        }
+        (tup.get_item(0)?, tup.get_item(1)?)
+    } else if let Ok(lst) = out_obj.cast::<PyList>() {
+        if lst.len() != 2 {
+            return Err(PyValueError::new_err(format!(
+                "out must contain exactly 2 arrays, got {}.",
+                lst.len()
+            )));
+        }
+        (lst.get_item(0)?, lst.get_item(1)?)
+    } else {
         return Err(PyTypeError::new_err(
             "out must be a 2-tuple of float64 ndarrays.",
         ));
-    }
-    let item0 = tup.get_item(0)?;
-    let item1 = tup.get_item(1)?;
-    let out0 = validate_out1(py, &item0, expected_shape)?;
-    let out1 = validate_out1(py, &item1, expected_shape)?;
+    };
+    let out0 = validate_out1_impl(py, &item0, expected_shape, dtype_type_error)?;
+    let out1 = validate_out1_impl(py, &item1, expected_shape, dtype_type_error)?;
     if out0.as_ptr() == out1.as_ptr()
         || bounds_overlap(typed_byte_bounds(&out0), typed_byte_bounds(&out1))
     {
@@ -544,6 +680,110 @@ pub fn validate_out2<'py>(
         ));
     }
     Ok((out0, out1))
+}
+
+/// Validate a 2-tuple (or 2-list) `out=(out0, out1)` matching `dromic._rhumb_numpy._validate_out2`.
+pub fn validate_out2<'py>(
+    py: Python<'py>,
+    out_obj: &Bound<'py, PyAny>,
+    expected_shape: &[usize],
+) -> PyResult<F64ArrayPair<'py>> {
+    validate_out2_impl(py, out_obj, expected_shape, false)
+}
+
+/// Validate a 2-tuple (or 2-list) `out=(out0, out1)` matching `dromic._geodesic._check_out_tuple`.
+pub fn validate_out2_geod<'py>(
+    py: Python<'py>,
+    out_obj: &Bound<'py, PyAny>,
+    expected_shape: &[usize],
+) -> PyResult<F64ArrayPair<'py>> {
+    validate_out2_impl(py, out_obj, expected_shape, true)
+}
+
+/// Validate a 3-tuple (or 3-list) `out=(out0, out1, out2)` matching `_geodesic._check_out_tuple`.
+pub fn validate_out3<'py>(
+    py: Python<'py>,
+    out_obj: &Bound<'py, PyAny>,
+    expected_shape: &[usize],
+) -> PyResult<F64ArrayTriple<'py>> {
+    let (item0, item1, item2) = if let Ok(tup) = out_obj.cast::<PyTuple>() {
+        if tup.len() != 3 {
+            return Err(PyValueError::new_err(format!(
+                "out must contain exactly 3 arrays, got {}.",
+                tup.len()
+            )));
+        }
+        (tup.get_item(0)?, tup.get_item(1)?, tup.get_item(2)?)
+    } else if let Ok(lst) = out_obj.cast::<PyList>() {
+        if lst.len() != 3 {
+            return Err(PyValueError::new_err(format!(
+                "out must contain exactly 3 arrays, got {}.",
+                lst.len()
+            )));
+        }
+        (lst.get_item(0)?, lst.get_item(1)?, lst.get_item(2)?)
+    } else {
+        return Err(PyTypeError::new_err(
+            "out must be a 3-tuple of float64 ndarrays.",
+        ));
+    };
+    let out0 = validate_out1_impl(py, &item0, expected_shape, true)?;
+    let out1 = validate_out1_impl(py, &item1, expected_shape, true)?;
+    let out2 = validate_out1_impl(py, &item2, expected_shape, true)?;
+    let b0 = typed_byte_bounds(&out0);
+    let b1 = typed_byte_bounds(&out1);
+    let b2 = typed_byte_bounds(&out2);
+    if out0.as_ptr() == out1.as_ptr()
+        || out0.as_ptr() == out2.as_ptr()
+        || out1.as_ptr() == out2.as_ptr()
+        || bounds_overlap(b0, b1)
+        || bounds_overlap(b0, b2)
+        || bounds_overlap(b1, b2)
+    {
+        return Err(PyValueError::new_err(
+            "out buffers must not share memory with each other.",
+        ));
+    }
+    Ok((out0, out1, out2))
+}
+
+/// Compute NumPy broadcast shape of an arbitrary slice of shapes and total element count.
+pub fn broadcast_shape_many(shapes: &[&[usize]]) -> PyResult<(Vec<usize>, usize)> {
+    if shapes.is_empty() {
+        return Ok((Vec::new(), 1));
+    }
+    let first = shapes[0];
+    if shapes[1..].iter().all(|&s| s == first) {
+        let mut n: usize = 1;
+        for &d in first {
+            n = n
+                .checked_mul(d)
+                .ok_or_else(|| PyValueError::new_err("Broadcast output size overflows usize."))?;
+        }
+        return Ok((first.to_vec(), n));
+    }
+    let ndim = shapes.iter().map(|s| s.len()).max().unwrap_or(0);
+    let mut out = vec![1usize; ndim];
+    for &s in shapes {
+        let off = ndim - s.len();
+        for (i, &d) in s.iter().enumerate() {
+            let cur = out[off + i];
+            if cur == 1 {
+                out[off + i] = d;
+            } else if d != 1 && d != cur {
+                return Err(PyValueError::new_err(
+                    "shape mismatch: objects cannot be broadcast to a single shape.",
+                ));
+            }
+        }
+    }
+    let mut n: usize = 1;
+    for &d in &out {
+        n = n
+            .checked_mul(d)
+            .ok_or_else(|| PyValueError::new_err("Broadcast output size overflows usize."))?;
+    }
+    Ok((out, n))
 }
 
 /// Obtain a mutable `&mut [f64]` slice to a validated, C-contiguous, writeable `PyArrayDyn<f64>`.

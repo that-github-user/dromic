@@ -31,8 +31,13 @@ from dromic._ellipsoid import (
     _set_wgs84_rhumb_dispatch,
 )
 from dromic._geodesic import (
+    _PYPROJ_GEODESIC_BUNDLE,
+    GeodesicBackend,
     _check_intermediate_args,
     _check_intermediate_endpoints,
+    _GeodesicBundle,
+    _set_geodesic_bundle,
+    _set_geodesic_context_getter,
     geodesic_azimuth,
     geodesic_azimuth_scalar,
     geodesic_cdist,
@@ -54,6 +59,13 @@ from dromic._geodesic import (
     geodesic_segment_intersect,
     get_geodesic_threads,
     set_geodesic_threads,
+)
+from dromic._interop import (
+    CoordOrder,
+    _swap_xp_2d,
+    _validate_coord_order,
+    from_lonlat,
+    to_lonlat,
 )
 from dromic._lines import (
     GeodesicLine,
@@ -107,10 +119,10 @@ from dromic._rhumb_scalar import (
 )
 from dromic._types import ArrayInput, ArrayLike, FloatArray, ScalarInput
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 
 RhumbBackend = Literal["numpy", "numba", "rust"]
-_EXPECTED_RUST_ABI: int = 1
+_EXPECTED_RUST_ABI: int = 2
 _RhumbScalarKernel = Callable[[float, float, float, float], tuple[float, float]]
 _RhumbScalarReduceKernel = Callable[[float, float, float, float], float]
 _RhumbNumbaPathKernel = Callable[[NDArray[Any], NDArray[Any]], float]
@@ -513,25 +525,98 @@ def _numba_kernels() -> _NumbaKernels:
 
 _RUST_MOD_CACHE: Any = None
 _RUST_KERNELS_CACHE: _NumbaKernels | None = None
+_RUST_GEOD_MOD_CACHE: Any = None
+_RUST_GEOD_BUNDLE_CACHE: _GeodesicBundle | None = None
 
 
-def _rust_kernels() -> _NumbaKernels:
-    """Lazily import and ABI-validate the optional Rust SIMD/Rayon backend (`dromic-rs`)."""
-    global _RUST_MOD_CACHE, _RUST_KERNELS_CACHE
+def _import_rust_mod() -> Any:
+    """Lazily import and ABI-validate `dromic_rs`."""
     try:
         mod = importlib.import_module("dromic_rs")
     except ImportError as exc:
         raise ImportError(
             'The "rust" backend requires the optional "rust" extra: pip install "dromic[rust]"'
         ) from exc
-    if mod is _RUST_MOD_CACHE and _RUST_KERNELS_CACHE is not None:
-        return _RUST_KERNELS_CACHE
     abi = getattr(mod, "__abi_version__", None)
     if abi != _EXPECTED_RUST_ABI:
         raise ImportError(
             f"Incompatible dromic-rs ABI version {abi!r}; expected {_EXPECTED_RUST_ABI}. "
             'Reinstall the matching extension via `pip install --upgrade "dromic[rust]"`.'
         )
+    return mod
+
+
+def _rust_geodesic_template() -> _GeodesicBundle:
+    """Build (and cache) the Rust `_GeodesicBundle` template from `dromic_rs` (ABI >= 2)."""
+    global _RUST_GEOD_MOD_CACHE, _RUST_GEOD_BUNDLE_CACHE
+    mod = _import_rust_mod()
+    if mod is _RUST_GEOD_MOD_CACHE and _RUST_GEOD_BUNDLE_CACHE is not None:
+        return _RUST_GEOD_BUNDLE_CACHE
+    if not hasattr(mod, "geodesic_inverse_scalar"):
+        raise ImportError(
+            'The "rust" geodesic backend requires dromic-rs with ABI >= 2; '
+            'upgrade via `pip install --upgrade "dromic[rust]"`.'
+        )
+    gb = _GeodesicBundle(
+        name="rust",
+        inv_scalar=mod.geodesic_inverse_scalar,
+        dir_scalar=mod.geodesic_direct_scalar,
+        dist_scalar=mod.geodesic_distance_scalar,
+        azi_scalar=mod.geodesic_azimuth_scalar,
+        inv_fast=mod._geodesic_inverse_fast,
+        dir_fast=mod._geodesic_direct_fast,
+        dist_fast=mod._geodesic_distance_fast,
+        azi_fast=mod._geodesic_azimuth_fast,
+        inv_batch=mod.geodesic_inverse_batch,
+        dir_batch=mod.geodesic_direct_batch,
+        dist_batch=mod.geodesic_distance_batch,
+        azi_batch=mod.geodesic_azimuth_batch,
+        cdist=mod.geodesic_cdist,
+        pdist=mod.geodesic_pdist,
+        leg_lengths=mod.geodesic_leg_lengths,
+        path_length=mod.geodesic_path_length,
+        intermediate=mod.geodesic_intermediate,
+        polygon_area_perimeter=mod.geodesic_polygon_area_perimeter,
+        pack_line=mod.pack_geodesic_line,
+        line_pos_scalar=mod.geodesic_line_pos_scalar,
+        line_pos_array=mod.geodesic_line_pos_array,
+        line_sample_uniform=mod.geodesic_line_sample_uniform,
+        pack_ellipsoid_params=mod.pack_ellipsoid_params,
+        ell_inv_scalar=mod.geodesic_inverse_ellipsoid_scalar,
+        ell_dir_scalar=mod.geodesic_direct_ellipsoid_scalar,
+        ell_dist_scalar=mod.geodesic_distance_ellipsoid_scalar,
+        ell_azi_scalar=mod.geodesic_azimuth_ellipsoid_scalar,
+        ell_inv_batch=mod.geodesic_inverse_ellipsoid_batch,
+        ell_dir_batch=mod.geodesic_direct_ellipsoid_batch,
+        ell_dist_batch=mod.geodesic_distance_ellipsoid_batch,
+        ell_azi_batch=mod.geodesic_azimuth_ellipsoid_batch,
+        ell_polygon=mod.geodesic_polygon_area_perimeter_ellipsoid,
+        intersect_scalar=mod.geodesic_intersect_scalar,
+        intersect_batch=mod.geodesic_intersect_batch,
+        segment_intersect_scalar=mod.geodesic_segment_intersect_scalar,
+        segment_intersect_batch=mod.geodesic_segment_intersect_batch,
+        geod_xtd_scalar=mod.geodesic_cross_track_scalar,
+        geod_xtd_batch=mod.geodesic_cross_track_batch,
+        rhumb_xtd_scalar=mod.rhumb_cross_track_scalar,
+        rhumb_xtd_batch=mod.rhumb_cross_track_batch,
+        geod_nearest_on_path_scalar=mod.geodesic_nearest_on_path_scalar,
+        geod_nearest_on_path=mod.geodesic_nearest_on_path,
+        rhumb_nearest_on_path_full_scalar=mod.rhumb_nearest_on_path_full_scalar,
+        rhumb_nearest_on_path_full=mod.rhumb_nearest_on_path_full,
+        table_within_radius_geodesic=mod.table_within_radius_geodesic,
+        table_nearest_k_geodesic=mod.table_nearest_k_geodesic,
+    )
+    _RUST_GEOD_MOD_CACHE = mod
+    _RUST_GEOD_BUNDLE_CACHE = gb
+    return gb
+
+
+def _rust_kernels() -> _NumbaKernels:
+    """Lazily import and ABI-validate the optional Rust SIMD/Rayon backend (`dromic-rs`)."""
+    global _RUST_MOD_CACHE, _RUST_KERNELS_CACHE
+    mod = _import_rust_mod()
+    if mod is _RUST_MOD_CACHE and _RUST_KERNELS_CACHE is not None:
+        return _RUST_KERNELS_CACHE
     kern = _NumbaKernels(
         inv_scalar=mod.rhumb_inverse_scalar,
         dir_scalar=mod.rhumb_direct_scalar,
@@ -615,17 +700,71 @@ def _validate_backend_args(backend: Any, parallel_threshold: int | None) -> None
         )
 
 
-# Process-wide default backend (set_rhumb_backend / set_numba_parallel), swapped under lock.
+def _validate_geodesic_backend_args(backend: Any, parallel_threshold: int | None) -> None:
+    if parallel_threshold is not None and parallel_threshold < 1:
+        raise ValueError(f"parallel_threshold must be >= 1, got {parallel_threshold!r}.")
+    if backend not in ("pyproj", "rust"):
+        raise ValueError(f"Unsupported geodesic backend {backend!r}; expected 'pyproj' or 'rust'.")
+
+
+def _make_geodesic_bundle(
+    name: GeodesicBackend, parallel: bool, parallel_threshold: int
+) -> _GeodesicBundle:
+    if name == "rust":
+        return _rust_geodesic_template()._replace(
+            parallel=parallel, parallel_threshold=parallel_threshold
+        )
+    return _PYPROJ_GEODESIC_BUNDLE._replace(
+        parallel=parallel, parallel_threshold=parallel_threshold
+    )
+
+
+def _resolve_unified_backend(
+    choice: Any,
+) -> tuple[RhumbBackend, _NumbaKernels | None, GeodesicBackend]:
+    """Resolve `'numpy'`, `'numba'`, `'rust'`, or `'auto'` to `(rhumb, kernels, geodesic)`."""
+    if choice == "numpy":
+        return "numpy", None, "pyproj"
+    if choice == "numba":
+        return "numba", _numba_kernels(), "pyproj"
+    if choice == "rust":
+        rk_req = _rust_kernels()
+        _rust_geodesic_template()
+        return "rust", rk_req, "rust"
+    if choice == "auto":
+        try:
+            rk = _rust_kernels()
+            _rust_geodesic_template()
+        except ImportError:
+            pass
+        else:
+            return "rust", rk, "rust"
+        try:
+            nk = _numba_kernels()
+        except ImportError:
+            return "numpy", None, "pyproj"
+        return "numba", nk, "pyproj"
+    raise ValueError(
+        f"Unsupported backend {choice!r}; expected 'numpy', 'numba', 'rust', or 'auto'."
+    )
+
+
+# Process-wide default backends, swapped atomically under `_BACKEND_LOCK`.
 _BACKEND_LOCK = threading.Lock()
 _CURRENT_BUNDLE: _BackendBundle = _make_bundle(
     "numpy", None, True, _DEFAULT_NUMBA_PARALLEL_THRESHOLD
 )
+_GEOD_CURRENT_BUNDLE: _GeodesicBundle = _PYPROJ_GEODESIC_BUNDLE
 
-# Scoped `with rhumb_backend(...)` overrides (per thread / asyncio task via contextvars).
+# Scoped `with rhumb_backend(...)` / `with geodesic_backend(...)` / `with backend(...)` overrides.
 _CTX_BUNDLE: contextvars.ContextVar[_BackendBundle | None] = contextvars.ContextVar(
     "dromic_rhumb_backend", default=None
 )
 _ACTIVE_CTX_COUNT: int = 0
+_GEOD_CTX_BUNDLE: contextvars.ContextVar[_GeodesicBundle | None] = contextvars.ContextVar(
+    "dromic_geodesic_backend", default=None
+)
+_GEOD_ACTIVE_CTX_COUNT: int = 0
 
 # Direct scalar & fast-ndarray kernel pointers: the backend's own kernels while no scope is
 # active (zero dispatch overhead); thin contextvar dispatchers / None while any scope is active.
@@ -643,6 +782,16 @@ def _active_bundle() -> _BackendBundle:
     """Return the innermost scoped bundle for this context, else the process-wide default."""
     b = _CTX_BUNDLE.get()
     return _CURRENT_BUNDLE if b is None else b
+
+
+def _active_geod_bundle() -> _GeodesicBundle:
+    """Return the innermost scoped geodesic bundle, else the process-wide default."""
+    gb = _GEOD_CTX_BUNDLE.get()
+    return _GEOD_CURRENT_BUNDLE if gb is None else gb
+
+
+def _geod_ctx_getter() -> _GeodesicBundle:
+    return _active_geod_bundle()
 
 
 def _ctx_inv_scalar(lat1: float, lon1: float, lat2: float, lon2: float) -> tuple[float, float]:
@@ -731,6 +880,33 @@ def _ctx_exit() -> None:
             _set_ellipsoid_context_getter(None)
 
 
+def _apply_global_geod_bundle_locked(gb: _GeodesicBundle) -> None:
+    """Publish a new process-wide geodesic bundle atomically (caller holds `_BACKEND_LOCK`)."""
+    global _GEOD_CURRENT_BUNDLE
+    if gb.name == "rust" and _RUST_GEOD_MOD_CACHE is not None:
+        setter = getattr(_RUST_GEOD_MOD_CACHE, "_set_default_parallel", None)
+        if setter is not None:
+            setter(gb.parallel, gb.parallel_threshold)
+    _GEOD_CURRENT_BUNDLE = gb
+    _set_geodesic_bundle(gb)
+
+
+def _geod_ctx_enter() -> None:
+    global _GEOD_ACTIVE_CTX_COUNT
+    with _BACKEND_LOCK:
+        _GEOD_ACTIVE_CTX_COUNT += 1
+        if _GEOD_ACTIVE_CTX_COUNT == 1:
+            _set_geodesic_context_getter(_geod_ctx_getter)
+
+
+def _geod_ctx_exit() -> None:
+    global _GEOD_ACTIVE_CTX_COUNT
+    with _BACKEND_LOCK:
+        _GEOD_ACTIVE_CTX_COUNT -= 1
+        if _GEOD_ACTIVE_CTX_COUNT == 0:
+            _set_geodesic_context_getter(None)
+
+
 @contextlib.contextmanager
 def _rhumb_backend_scope(bundle: _BackendBundle) -> Iterator[None]:
     _ctx_enter()
@@ -744,6 +920,40 @@ def _rhumb_backend_scope(bundle: _BackendBundle) -> Iterator[None]:
         _ctx_exit()
 
 
+@contextlib.contextmanager
+def _geodesic_backend_scope(bundle: _GeodesicBundle) -> Iterator[None]:
+    _geod_ctx_enter()
+    try:
+        token = _GEOD_CTX_BUNDLE.set(bundle)
+        try:
+            yield
+        finally:
+            _GEOD_CTX_BUNDLE.reset(token)
+    finally:
+        _geod_ctx_exit()
+
+
+@contextlib.contextmanager
+def _unified_backend_scope(r_bundle: _BackendBundle, g_bundle: _GeodesicBundle) -> Iterator[None]:
+    _ctx_enter()
+    try:
+        _geod_ctx_enter()
+        try:
+            r_tok = _CTX_BUNDLE.set(r_bundle)
+            try:
+                g_tok = _GEOD_CTX_BUNDLE.set(g_bundle)
+                try:
+                    yield
+                finally:
+                    _GEOD_CTX_BUNDLE.reset(g_tok)
+            finally:
+                _CTX_BUNDLE.reset(r_tok)
+        finally:
+            _geod_ctx_exit()
+    finally:
+        _ctx_exit()
+
+
 def get_rhumb_backend() -> RhumbBackend:
     """Return the active rhumb line backend (`'numpy'`, `'numba'`, or `'rust'`).
 
@@ -751,6 +961,21 @@ def get_rhumb_backend() -> RhumbBackend:
     the scoped backend.
     """
     return (_active_bundle() if _ACTIVE_CTX_COUNT else _CURRENT_BUNDLE).name
+
+
+def get_geodesic_backend() -> GeodesicBackend:
+    """Return the active geodesic & fused-geometry backend (`'pyproj'` or `'rust'`).
+
+    Inside a `with geodesic_backend(...):` or `with backend(...):` scope this reports
+    the scoped geodesic backend.
+
+    Examples
+    --------
+    >>> import dromic
+    >>> dromic.get_geodesic_backend() in ("pyproj", "rust")
+    True
+    """
+    return (_active_geod_bundle() if _GEOD_ACTIVE_CTX_COUNT else _GEOD_CURRENT_BUNDLE).name
 
 
 def get_backend() -> RhumbBackend:
@@ -797,6 +1022,9 @@ def set_numba_parallel(enabled: bool, *, threshold: int = 512) -> None:
                 parallel_threshold=new_threshold,
             )
         )
+        _apply_global_geod_bundle_locked(
+            _GEOD_CURRENT_BUNDLE._replace(parallel=new_parallel, parallel_threshold=new_threshold)
+        )
 
 
 def set_rhumb_backend(
@@ -827,28 +1055,70 @@ def set_rhumb_backend(
         )
 
 
-def set_backend(
-    backend: RhumbBackend,
+def set_geodesic_backend(
+    backend: GeodesicBackend,
     *,
     parallel: bool | None = None,
     parallel_threshold: int | None = None,
 ) -> None:
-    """Select the process-wide accelerated backend (`'numpy'` default, `'numba'`, or `'rust'`).
+    """Select the process-wide geodesic backend (`'pyproj'` default, or `'rust'`).
 
-    Configures rhumb execution (and in future releases geodesic execution atomically).
-    Optional `parallel` and `parallel_threshold` control multi-core dispatch for
-    accelerated backends.
+    When `'rust'` is active, all geodesic, `GeodesicLine`, `Ellipsoid.geodesic_*`,
+    polygon, geometry (`intersect`/`cross_track`/`nearest_on_path`), and
+    `RhumbPointTable(..., metric='geodesic')` operations execute natively in `dromic-rs`
+    with zero `pyproj` import.
+    """
+    _validate_geodesic_backend_args(backend, parallel_threshold)
+    if backend == "rust":
+        _rust_geodesic_template()
+    with _BACKEND_LOCK:
+        cur = _GEOD_CURRENT_BUNDLE
+        _apply_global_geod_bundle_locked(
+            _make_geodesic_bundle(
+                backend,
+                cur.parallel if parallel is None else bool(parallel),
+                cur.parallel_threshold if parallel_threshold is None else int(parallel_threshold),
+            )
+        )
+
+
+def set_backend(
+    backend: RhumbBackend | Literal["auto"],
+    *,
+    parallel: bool | None = None,
+    parallel_threshold: int | None = None,
+) -> None:
+    """Select the process-wide backend (`'numpy'` default, `'numba'`, `'rust'`, or `'auto'`).
+
+    Switches both rhumb and geodesic execution atomically:
+    - `'rust'` activates native Rust for both rhumb and geodesic (zero `pyproj` import).
+    - `'numba'` activates Numba for rhumb and `'pyproj'` for geodesic.
+    - `'numpy'` activates pure NumPy for rhumb and `'pyproj'` for geodesic.
+    - `'auto'` picks `'rust'` if `dromic-rs` is available, else `'numba'` (with `'pyproj'`
+      geodesics), else `'numpy'` (with `'pyproj'` geodesics).
 
     Examples
     --------
     >>> import dromic
-    >>> prev = dromic.get_backend()
+    >>> prev_r, prev_g = dromic.get_rhumb_backend(), dromic.get_geodesic_backend()
     >>> dromic.set_backend("numpy")
-    >>> dromic.get_backend()
-    'numpy'
-    >>> dromic.set_backend(prev)
+    >>> (dromic.get_backend(), dromic.get_geodesic_backend())
+    ('numpy', 'pyproj')
+    >>> dromic.set_rhumb_backend(prev_r)
+    >>> dromic.set_geodesic_backend(prev_g)
     """
-    set_rhumb_backend(backend, parallel=parallel, parallel_threshold=parallel_threshold)
+    if parallel_threshold is not None and parallel_threshold < 1:
+        raise ValueError(f"parallel_threshold must be >= 1, got {parallel_threshold!r}.")
+    r_name, r_kern, g_name = _resolve_unified_backend(backend)
+    with _BACKEND_LOCK:
+        cur_r = _CURRENT_BUNDLE
+        cur_g = _GEOD_CURRENT_BUNDLE
+        r_par = cur_r.parallel if parallel is None else bool(parallel)
+        r_thr = cur_r.parallel_threshold if parallel_threshold is None else int(parallel_threshold)
+        g_par = cur_g.parallel if parallel is None else bool(parallel)
+        g_thr = cur_g.parallel_threshold if parallel_threshold is None else int(parallel_threshold)
+        _apply_global_bundle_locked(_make_bundle(r_name, r_kern, r_par, r_thr))
+        _apply_global_geod_bundle_locked(_make_geodesic_bundle(g_name, g_par, g_thr))
 
 
 def rhumb_backend(
@@ -888,25 +1158,69 @@ def rhumb_backend(
     return _rhumb_backend_scope(bundle)
 
 
-def backend(
-    backend: RhumbBackend,
+def geodesic_backend(
+    backend: GeodesicBackend,
     *,
     parallel: bool | None = None,
     parallel_threshold: int | None = None,
 ) -> AbstractContextManager[None]:
-    """Temporarily select an accelerated backend for the current thread / asyncio task.
+    """Temporarily select a geodesic backend (`'pyproj'` or `'rust'`) for this thread / task.
 
-    Scopes are isolated per `contextvars` context (threads, asyncio tasks), nest
-    cleanly, and are restored on exceptions.
+    Scopes are isolated per `contextvars` context (threads, asyncio tasks), nest cleanly,
+    and are restored on exceptions.
+
+    Examples
+    --------
+    >>> import dromic
+    >>> with dromic.geodesic_backend("pyproj"):
+    ...     dromic.get_geodesic_backend()
+    'pyproj'
+    """
+    _validate_geodesic_backend_args(backend, parallel_threshold)
+    base = _active_geod_bundle() if _GEOD_ACTIVE_CTX_COUNT else _GEOD_CURRENT_BUNDLE
+    gb = _make_geodesic_bundle(
+        backend,
+        base.parallel if parallel is None else bool(parallel),
+        base.parallel_threshold if parallel_threshold is None else int(parallel_threshold),
+    )
+    return _geodesic_backend_scope(gb)
+
+
+def backend(
+    backend: RhumbBackend | Literal["auto"],
+    *,
+    parallel: bool | None = None,
+    parallel_threshold: int | None = None,
+) -> AbstractContextManager[None]:
+    """Temporarily select both rhumb & geodesic backends for the current thread / asyncio task.
+
+    Accepts `'numpy'`, `'numba'`, `'rust'`, or `'auto'`. Scopes are isolated per
+    `contextvars` context (threads, asyncio tasks), nest cleanly, and restore on exceptions.
 
     Examples
     --------
     >>> import dromic
     >>> with dromic.backend("numpy"):
-    ...     dromic.get_backend()
-    'numpy'
+    ...     (dromic.get_backend(), dromic.get_geodesic_backend())
+    ('numpy', 'pyproj')
     """
-    return rhumb_backend(backend, parallel=parallel, parallel_threshold=parallel_threshold)
+    if parallel_threshold is not None and parallel_threshold < 1:
+        raise ValueError(f"parallel_threshold must be >= 1, got {parallel_threshold!r}.")
+    r_name, r_kern, g_name = _resolve_unified_backend(backend)
+    base_r = _active_bundle() if _ACTIVE_CTX_COUNT else _CURRENT_BUNDLE
+    base_g = _active_geod_bundle() if _GEOD_ACTIVE_CTX_COUNT else _GEOD_CURRENT_BUNDLE
+    r_bundle = _make_bundle(
+        r_name,
+        r_kern,
+        base_r.parallel if parallel is None else bool(parallel),
+        base_r.parallel_threshold if parallel_threshold is None else int(parallel_threshold),
+    )
+    g_bundle = _make_geodesic_bundle(
+        g_name,
+        base_g.parallel if parallel is None else bool(parallel),
+        base_g.parallel_threshold if parallel_threshold is None else int(parallel_threshold),
+    )
+    return _unified_backend_scope(r_bundle, g_bundle)
 
 
 def _is_foreign_xp(x: Any) -> bool:
@@ -1136,6 +1450,7 @@ def rhumb_inverse(
         and type(lon1) is _NDARRAY
         and type(lat2) is _NDARRAY
         and type(lon2) is _NDARRAY
+        and (lat1.ndim or lon1.ndim or lat2.ndim or lon2.ndim)
         and (rust_fast0 := _RHUMB_INV_RUST_FAST) is not None
     ):
         return rust_fast0(lat1, lon1, lat2, lon2)
@@ -1416,6 +1731,7 @@ def rhumb_direct(
         and type(lon1) is _NDARRAY
         and type(azi) is _NDARRAY
         and type(s12) is _NDARRAY
+        and (lat1.ndim or lon1.ndim or azi.ndim or s12.ndim)
         and (rust_fast0 := _RHUMB_DIR_RUST_FAST) is not None
     ):
         return rust_fast0(lat1, lon1, azi, s12)
@@ -1694,6 +2010,7 @@ def rhumb_distance(
         and type(lon1) is _NDARRAY
         and type(lat2) is _NDARRAY
         and type(lon2) is _NDARRAY
+        and (lat1.ndim or lon1.ndim or lat2.ndim or lon2.ndim)
         and (rust_fast0 := _RHUMB_DIST_RUST_FAST) is not None
     ):
         return rust_fast0(lat1, lon1, lat2, lon2)
@@ -1930,6 +2247,7 @@ def rhumb_azimuth(
         and type(lon1) is _NDARRAY
         and type(lat2) is _NDARRAY
         and type(lon2) is _NDARRAY
+        and (lat1.ndim or lon1.ndim or lat2.ndim or lon2.ndim)
         and (rust_fast0 := _RHUMB_AZI_RUST_FAST) is not None
     ):
         return rust_fast0(lat1, lon1, lat2, lon2)
@@ -2071,6 +2389,7 @@ def rhumb_cdist(
     pts1: ArrayInput,
     pts2: ArrayInput,
     *,
+    order: CoordOrder = "latlon",
     out: FloatArray | None = None,
     threads: int | None = None,
 ) -> FloatArray: ...
@@ -2081,6 +2400,7 @@ def rhumb_cdist(
     pts1: Any,
     pts2: Any,
     *,
+    order: CoordOrder = "latlon",
     out: FloatArray | None = None,
     threads: int | None = None,
 ) -> Any: ...
@@ -2090,14 +2410,16 @@ def rhumb_cdist(
     pts1: Any,
     pts2: Any,
     *,
+    order: CoordOrder = "latlon",
     out: FloatArray | None = None,
     threads: int | None = None,
 ) -> Any:
-    """Compute the `(M, N)` pairwise WGS84 rhumb distance matrix (meters) between `(lat, lon)` sets.
+    """Compute the `(M, N)` pairwise WGS84 rhumb distance matrix (meters) between point sets.
 
     Hoists per-vertex trigonometry and auxiliary-latitude series across both point sets (`O(M + N)`
     vertex work instead of `O(M * N)`). Supports NumPy arrays (dispatching automatically to the
-    active `'numpy'` or `'numba'` backend) and Python Array API tensors.
+    active `'numpy'`, `'numba'`, or `'rust'` backend) and Python Array API tensors. Pass
+    `order='lonlat'` for GIS `(lon, lat)` column order.
 
     Examples
     --------
@@ -2106,15 +2428,22 @@ def rhumb_cdist(
     >>> [round(float(x), 2) for x in d[0]]
     [111319.49, 222638.98]
     """
+    ord_v = _validate_coord_order(order)
     if _is_foreign_xp(pts1) or _is_foreign_xp(pts2):
         if out is not None:
             raise ValueError("out= is only supported for NumPy ndarray inputs.")
         if threads is not None:
             raise ValueError("threads= is only supported for NumPy ndarray inputs.")
+        if ord_v == "lonlat":
+            pts1 = _swap_xp_2d(pts1, "pts1")
+            pts2 = _swap_xp_2d(pts2, "pts2")
         return rhumb_cdist_array_api(pts1, pts2)
     _check_rhumb_threads(threads)
     p1 = _as_rhumb_coords_2d(pts1, "pts1")
     p2 = _as_rhumb_coords_2d(pts2, "pts2")
+    if ord_v == "lonlat":
+        p1 = np.ascontiguousarray(p1[:, ::-1])
+        p2 = np.ascontiguousarray(p2[:, ::-1])
     bundle = _active_bundle() if _ACTIVE_CTX_COUNT else _CURRENT_BUNDLE
     if bundle.cdist_numba is not None:
         use_par = bundle.parallel if threads is None else (threads > 1)
@@ -2140,6 +2469,7 @@ def rhumb_pdist(
     pts: ArrayInput,
     *,
     condensed: bool = False,
+    order: CoordOrder = "latlon",
     out: FloatArray | None = None,
     threads: int | None = None,
 ) -> FloatArray: ...
@@ -2150,6 +2480,7 @@ def rhumb_pdist(
     pts: Any,
     *,
     condensed: bool = False,
+    order: CoordOrder = "latlon",
     out: FloatArray | None = None,
     threads: int | None = None,
 ) -> Any: ...
@@ -2159,6 +2490,7 @@ def rhumb_pdist(
     pts: Any,
     *,
     condensed: bool = False,
+    order: CoordOrder = "latlon",
     out: FloatArray | None = None,
     threads: int | None = None,
 ) -> Any:
@@ -2167,7 +2499,8 @@ def rhumb_pdist(
     Exploits bitwise symmetry `s(p, q) == s(q, p)` by evaluating only the `M * (M - 1) // 2`
     upper-triangle pairs with `O(M)` vertex hoisting. When `condensed=True`, returns the 1-D
     condensed upper-triangle vector (`scipy.spatial.distance.pdist` layout, halving memory).
-    Supports NumPy arrays and Python Array API tensors.
+    Supports NumPy arrays and Python Array API tensors. Pass `order='lonlat'` for GIS
+    `(lon, lat)` column order.
 
     Examples
     --------
@@ -2176,14 +2509,19 @@ def rhumb_pdist(
     >>> [round(float(x), 2) for x in dromic.rhumb_pdist(pts, condensed=True)]
     [111319.49, 222638.98, 111319.49]
     """
+    ord_v = _validate_coord_order(order)
     if _is_foreign_xp(pts):
         if out is not None:
             raise ValueError("out= is only supported for NumPy ndarray inputs.")
         if threads is not None:
             raise ValueError("threads= is only supported for NumPy ndarray inputs.")
+        if ord_v == "lonlat":
+            pts = _swap_xp_2d(pts, "pts")
         return rhumb_pdist_array_api(pts, condensed=condensed)
     _check_rhumb_threads(threads)
     p = _as_rhumb_coords_2d(pts, "pts")
+    if ord_v == "lonlat":
+        p = np.ascontiguousarray(p[:, ::-1])
     bundle = _active_bundle() if _ACTIVE_CTX_COUNT else _CURRENT_BUNDLE
     if bundle.pdist_numba is not None:
         use_par = bundle.parallel if threads is None else (threads > 1)
@@ -2437,7 +2775,7 @@ _set_wgs84_rhumb_dispatch(
 
 
 def _apply_env_backend() -> None:
-    """Opt-in `DROMIC_BACKEND` activation; unset/empty leaves default `'numpy'` untouched."""
+    """Opt-in `DROMIC_BACKEND` activation; unset/empty leaves default `'numpy'`/`'pyproj'`."""
     val = os.environ.get("DROMIC_BACKEND")
     if not val:
         return
@@ -2450,9 +2788,12 @@ def _apply_env_backend() -> None:
         set_backend("numba")
     elif cleaned == "rust":
         set_backend("rust")
+    elif cleaned == "auto":
+        set_backend("auto")
     else:
         raise ValueError(
-            f"Unsupported DROMIC_BACKEND value {val!r}; expected 'numpy', 'numba', or 'rust'."
+            f"Unsupported DROMIC_BACKEND value {val!r}; "
+            "expected 'numpy', 'numba', 'rust', or 'auto'."
         )
 
 
@@ -2468,6 +2809,7 @@ __all__ = [
     "NAD83",
     "WGS84",
     "Ellipsoid",
+    "GeodesicBackend",
     "GeodesicLine",
     "RhumbBackend",
     "RhumbLine",
@@ -2475,8 +2817,10 @@ __all__ = [
     "RhumbPointTable",
     "__version__",
     "backend",
+    "from_lonlat",
     "geodesic_azimuth",
     "geodesic_azimuth_scalar",
+    "geodesic_backend",
     "geodesic_cdist",
     "geodesic_cross_track",
     "geodesic_cross_track_scalar",
@@ -2495,6 +2839,7 @@ __all__ = [
     "geodesic_polygon_area_perimeter",
     "geodesic_segment_intersect",
     "get_backend",
+    "get_geodesic_backend",
     "get_geodesic_threads",
     "get_numba_parallel",
     "get_rhumb_backend",
@@ -2517,8 +2862,10 @@ __all__ = [
     "rhumb_path_length",
     "rhumb_pdist",
     "set_backend",
+    "set_geodesic_backend",
     "set_geodesic_threads",
     "set_numba_parallel",
     "set_rhumb_backend",
     "set_rhumb_threads",
+    "to_lonlat",
 ]

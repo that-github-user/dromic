@@ -16,12 +16,23 @@ const RAD2DEG_LO: f64 = -1.9878495670576283e-15; // 0xbce1e7ab456405f9
 const PI_2_HI: f64 = 1.5707963267948966; // 0x3ff921fb54442d18
 const PI_2_LO: f64 = 6.123233995736766e-17; // 0x3c91a62633145c07
 #[allow(clippy::approx_constant)]
+const PI_2_CW0: f64 = 1.5707963267341256; // 0x3ff921fb54400000
+const PI_2_CW1: f64 = 6.077100506303966e-11; // 0x3dd0b4611a600000
+const PI_2_CW2: f64 = 2.0222662487111665e-21; // 0x3ba3198a2e000000
+const PI_2_CW3: f64 = 8.4784276603689e-32; // 0x397b839a252049c1
+#[allow(clippy::approx_constant)]
+const PI_4_HI: f64 = 0.7853981633974474; // 0x3fe921fb54442d10
+const PI_4_LO: f64 = 9.18794589678809e-16; // 0x3cd08d313198a2e0
+#[allow(clippy::approx_constant)]
+const FRAC_2_PI: f64 = 0.6366197723675814; // 0x3fe45f306dc9c883
+#[allow(clippy::approx_constant)]
 const FRAC_PI_4: f64 = 0.7853981633974483; // 0x3fe921fb54442d18
 const TAN_PI_8: f64 = 0.41421356237309503; // 0x3fda827999fcef32
 const LN2_HI: f64 = 0.6931471805598903; // 0x3fe62e42fefa3800
 const LN2_LO: f64 = 5.497923018708371e-14; // 0x3d2ef35793c76730
 const SIN_C0_LO: f64 = -9.240279662722863e-18; // 0xbc654e7f95456ead
 const ATAN_C0_LO: f64 = -1.6438318284292697e-15; // 0xbcdd9cd6151f849e
+const ATAN_RAD_C0_LO: f64 = -1.742113410828236e-17; // 0xbc7415cfad499c9d
 
 // Remez minimax polynomial tables (verified bit-for-bit by scripts/derive_simd_coeffs.py --check)
 const SIN_COEFFS: [f64; 7] = [
@@ -76,6 +87,21 @@ const ATAN_DEG_COEFFS: [f64; 12] = [
     2.608844098223362,   // 0x4004dee9a791db09
     -1.9831335693990757, // 0xbfffbaea4402b34f
     0.9356317653858751,  // 0x3fedf0b2072dcb65
+];
+
+const ATAN_RAD_COEFFS: [f64; 12] = [
+    -0.3333333333333333,  // 0xbfd5555555555555
+    0.19999999999999815,  // 0x3fc9999999999957
+    -0.14285714285662485, // 0xbfc249249248dbab
+    0.11111111105396415,  // 0x3fbc71c71c32f1ac
+    -0.09090908764714113, // 0xbfb745d1665a8a09
+    0.07692296679498263,  // 0x3fb3b1393ab21c4d
+    -0.06666430040333575, // 0xbfb110e95e0b051b
+    0.058789850483709105, // 0x3fae19b40a5419f0
+    -0.05230845836108923, // 0xbfaac82c9bee1bd2
+    0.04553291918522001,  // 0x3fa750173d9577f8
+    -0.03461221029284134, // 0xbfa1b8b10e8003b0
+    0.016329854892230634, // 0x3f90b8c602d79c0a
 ];
 
 /// Lean single-word `(sin, cos)` for `|r_hi + r_lo| <= pi/4` (`<= 0.55 ULP`).
@@ -610,6 +636,285 @@ pub fn atan2d_lat_simd<S: SimdF64>(y: S, x: S) -> S {
     atan_deg_ratio_octant(num, den, base, flip).add(zero)
 }
 
+/// Computes `(sin(r), cos(r))` for tiny angles `|r| <= 0.10` radians (`<= 0.51 ULP`, 10 FMAs).
+///
+/// Ideal for Karney geodesic Clenshaw angle perturbations (`B11`, `B12 - B11`) and Newton steps.
+#[inline(always)]
+pub fn sincos_rad_small<S: SimdF64>(r: S) -> (S, S) {
+    let w = r.mul(r);
+    let r3 = r.mul(w);
+    let one = S::splat(1.0);
+
+    // Degree-9 odd Taylor for sin(r): error <= 0.10^11 / 11! = 2.5e-19 << 0.01 ULP
+    let ps = w.fma(
+        w.fma(
+            w.fma(S::splat(1.0 / 362_880.0), S::splat(-1.0 / 5_040.0)),
+            S::splat(1.0 / 120.0),
+        ),
+        S::splat(-1.0 / 6.0),
+    );
+    let s = r3.fma(ps, r);
+
+    // Degree-10 even Taylor for cos(r): error <= 0.10^12 / 12! = 2.1e-21 << 0.001 ULP.
+    let pc = w.fma(
+        w.fma(
+            w.fma(S::splat(-1.0 / 3_628_800.0), S::splat(1.0 / 40_320.0)),
+            S::splat(-1.0 / 720.0),
+        ),
+        S::splat(1.0 / 24.0),
+    );
+    let c = w.fma(w.fma(pc, S::splat(-0.5)), one);
+    (s, c)
+}
+
+/// Computes `(sin(x_rad), cos(x_rad))` for `|x_rad| <= 1e4` radians (`<= 0.55 ULP`).
+///
+/// Uses 4-word (152-bit) Cody-Waite reduction mod `pi / 2` followed by [`sincos_rad_fast`]
+/// and branchless quadrant reconstruction.
+#[inline(always)]
+pub fn sincos_rad_simd<S: SimdF64>(x_rad: S) -> (S, S) {
+    let q = x_rad.mul(S::splat(FRAC_2_PI)).round_ties_even();
+    // PI_2_CW{0,1,2} each have 20 low mantissa bits zeroed -> exact products for |q| <= 2^20.
+    let r1 = q.fnmadd(S::splat(PI_2_CW0), x_rad);
+    // Exact Knuth TwoSum for r1 - q * PI_2_CW1
+    let t1 = q.mul(S::splat(-PI_2_CW1));
+    let r2 = r1.add(t1);
+    let v1 = r2.sub(r1);
+    let e1 = r1.sub(r2.sub(v1)).add(t1.sub(v1));
+    // Exact Knuth TwoSum for r2 - q * PI_2_CW2
+    let t2 = q.mul(S::splat(-PI_2_CW2));
+    let r_hi = r2.add(t2);
+    let v2 = r_hi.sub(r2);
+    let e2 = r2.sub(r_hi.sub(v2)).add(t2.sub(v2));
+    let r_lo = q.fnmadd(S::splat(PI_2_CW3), e1.add(e2));
+
+    let (s0, c0) = sincos_rad_fast(r_hi, r_lo);
+
+    let q_mod4 = q
+        .mul(S::splat(0.25))
+        .round_ties_even()
+        .fnmadd(S::splat(4.0), q);
+    let zero = S::splat(0.0);
+    let odd = q_mod4.abs().cmp_eq(S::splat(1.0));
+    let neg_q = S::mask_or(q_mod4.cmp_lt(zero), q_mod4.cmp_eq(S::splat(2.0)));
+
+    let s1 = S::select(odd, c0, s0);
+    let c1 = S::select(odd, s0.neg(), c0);
+    let s_out = S::select(neg_q, s1.neg(), s1);
+    let c_out = S::select(neg_q, c1.neg(), c1);
+    (s_out, c_out)
+}
+
+/// Computes octant-reduced signed `atan2(y, x)` in degrees in `[-180.0, 180.0]`.
+///
+/// Exact at all multiples of `45°` and canonicalizes `-0.0` to `+0.0`.
+#[inline(always)]
+pub fn atan2d_simd<S: SimdF64>(y: S, x: S) -> S {
+    let zero = S::splat(0.0);
+    let ay = y.abs();
+    let ax = x.abs();
+    let swap = ay.cmp_gt(ax);
+    let num = S::select(swap, ax, ay);
+    let den = S::select(swap, ay, ax);
+
+    let x_neg = x.cmp_lt(zero);
+    let y_neg = y.cmp_lt(zero);
+    let ninety = S::splat(90.0);
+    let one_eighty = S::splat(180.0);
+
+    let base_pos = S::select(swap, ninety, S::select(x_neg, one_eighty, zero));
+    let neg_pos = mask_xor::<S>(swap, x_neg);
+
+    let base = S::select(y_neg, base_pos.neg(), base_pos);
+    let flip = mask_xor::<S>(neg_pos, y_neg);
+
+    atan_deg_ratio_octant(num, den, base, flip).add(zero)
+}
+
+/// Evaluates `k_oct * (pi / 4) + atan(u_hi + u_lo)` in radians for `|u_hi + u_lo| <= sqrt(2) - 1`
+/// and integer `k_oct in {-4..=4}` (`<= 0.56 ULP`).
+#[inline(always)]
+fn atan_rad_eval<S: SimdF64>(u_hi: S, u_lo: S, k_oct: S) -> S {
+    let w = u_hi.mul(u_hi);
+    let u3 = u_hi.mul(w);
+    let u5 = u3.mul(w);
+    let w2 = w.mul(w);
+    let w4 = w2.mul(w2);
+    let w8 = w4.mul(w4);
+
+    let a12 = w.fma(S::splat(ATAN_RAD_COEFFS[2]), S::splat(ATAN_RAD_COEFFS[1]));
+    let a34 = w.fma(S::splat(ATAN_RAD_COEFFS[4]), S::splat(ATAN_RAD_COEFFS[3]));
+    let a56 = w.fma(S::splat(ATAN_RAD_COEFFS[6]), S::splat(ATAN_RAD_COEFFS[5]));
+    let a78 = w.fma(S::splat(ATAN_RAD_COEFFS[8]), S::splat(ATAN_RAD_COEFFS[7]));
+    let a910 = w.fma(S::splat(ATAN_RAD_COEFFS[10]), S::splat(ATAN_RAD_COEFFS[9]));
+
+    let a14 = w2.fma(a34, a12);
+    let a58 = w2.fma(a78, a56);
+    let a911 = w2.fma(S::splat(ATAN_RAD_COEFFS[11]), a910);
+    let p_atan_tail = w8.fma(a911, w4.fma(a58, a14));
+
+    let one = S::splat(1.0);
+    let zero = S::splat(0.0);
+    let offset_hi = k_oct.mul(S::splat(PI_4_HI));
+    let offset_lo = k_oct.mul(S::splat(PI_4_LO));
+    let has_offset = k_oct.cmp_ne(zero);
+
+    // Exact FastTwoSum(offset_hi, u_hi): when k_oct != 0, |offset_hi| >= 0.785 > 0.415 >= |u_hi|.
+    let s_hi = offset_hi.add(u_hi);
+    let s_lo = S::select(has_offset, offset_hi.sub(s_hi).add(u_hi), zero);
+
+    // FastTwoSum for leading cubic term s_hi + u3 * (-1/3):
+    let t3 = u3.mul(S::splat(ATAN_RAD_COEFFS[0]));
+    let s2_hi = s_hi.add(t3);
+    let s2_lo = s_hi.sub(s2_hi).add(t3);
+
+    let deriv_scale = w.fnmadd(one.sub(w), one); // 1 - w + w^2 ≈ 1/(1 + w)
+    let tail = u5.fma(
+        p_atan_tail,
+        u3.fma(
+            S::splat(ATAN_RAD_C0_LO),
+            u_lo.fma(deriv_scale, offset_lo.add(s_lo).add(s2_lo)),
+        ),
+    );
+    s2_hi.add(tail)
+}
+
+/// Prepares `(a, a_lo, b, b_lo, k_oct, flip)` for `atan2_rad` before division by `b`.
+#[inline(always)]
+fn atan2_rad_prep<S: SimdF64>(y: S, x: S) -> (S, S, S, S, S, S::Mask) {
+    let zero = S::splat(0.0);
+    let one = S::splat(1.0);
+    let ay = y.abs();
+    let ax = x.abs();
+    let swap = ay.cmp_gt(ax);
+    let num_in = S::select(swap, ax, ay);
+    let den_in = S::select(swap, ay, ax);
+
+    let huge = den_in.cmp_gt(S::splat(1.0e300));
+    let scale = S::select(huge, S::splat(0.5), one);
+    let num = num_in.mul(scale);
+    let den = den_in.mul(scale);
+
+    let den_zero = den.cmp_eq(zero);
+    let den_safe = S::select(den_zero, one, den);
+    let num_safe = S::select(den_zero, zero, num);
+
+    let hi = num_safe.cmp_gt(den_safe.mul(S::splat(TAN_PI_8)));
+    let diff = num_safe.sub(den_safe);
+    let diff_lo = num_safe.sub(diff.add(den_safe));
+    let sum = den_safe.add(num_safe);
+    let sum_lo = num_safe.sub(sum.sub(den_safe));
+
+    let a = S::select(hi, diff, num_safe);
+    let a_lo = S::select(hi, diff_lo, zero);
+    let b = S::select(hi, sum, den_safe);
+    let b_lo = S::select(hi, sum_lo, zero);
+
+    let x_neg = x.cmp_lt(zero);
+    let y_neg = y.cmp_lt(zero);
+    let base_pos = S::select(swap, S::splat(2.0), S::select(x_neg, S::splat(4.0), zero));
+    let neg_pos = mask_xor::<S>(swap, x_neg);
+    let base = S::select(y_neg, base_pos.neg(), base_pos);
+    let flip = mask_xor::<S>(neg_pos, y_neg);
+
+    let step = S::select(flip, S::splat(-1.0), one);
+    let k_oct = S::select(hi, base.add(step), base);
+    (a, a_lo, b, b_lo, k_oct, flip)
+}
+
+#[inline(always)]
+fn atan2_rad_finish<S: SimdF64>(
+    a: S,
+    a_lo: S,
+    b: S,
+    b_lo: S,
+    inv_b: S,
+    k_oct: S,
+    flip: S::Mask,
+) -> S {
+    let u_hi_raw = a.mul(inv_b);
+    let u_lo_raw = u_hi_raw
+        .fnmadd(b_lo, u_hi_raw.fnmadd(b, a).add(a_lo))
+        .mul(inv_b);
+    let u_hi = S::select(flip, u_hi_raw.neg(), u_hi_raw);
+    let u_lo = S::select(flip, u_lo_raw.neg(), u_lo_raw);
+    atan_rad_eval(u_hi, u_lo, k_oct)
+}
+
+/// Computes octant-reduced signed `atan2(y, x)` in radians in `[-pi, pi]` (`<= 0.60 ULP`).
+#[inline(always)]
+pub fn atan2_rad_simd<S: SimdF64>(y: S, x: S) -> S {
+    let (a, a_lo, b, b_lo, k_oct, flip) = atan2_rad_prep(y, x);
+    let inv_b = S::splat(1.0).div(b);
+    atan2_rad_finish(a, a_lo, b, b_lo, inv_b, k_oct, flip)
+}
+
+/// Computes two independent `atan2(y1, x1)` and `atan2(y2, x2)` in radians using a **single**
+/// hardware division via Montgomery batch inversion (`<= 0.60 ULP`).
+///
+/// Precondition: operands have magnitudes in `[1e-100, 1e100]` (or `0.0`), such as unit-circle
+/// trig coordinates in Karney geodesic Newton iterations.
+#[inline(always)]
+pub fn atan2_rad_pair_simd<S: SimdF64>(y1: S, x1: S, y2: S, x2: S) -> (S, S) {
+    let (a1, a1_lo, b1, b1_lo, k1, f1) = atan2_rad_prep(y1, x1);
+    let (a2, a2_lo, b2, b2_lo, k2, f2) = atan2_rad_prep(y2, x2);
+    let inv_b12 = S::splat(1.0).div(b1.mul(b2));
+    let inv_b1 = b2.mul(inv_b12);
+    let inv_b2 = b1.mul(inv_b12);
+    (
+        atan2_rad_finish(a1, a1_lo, b1, b1_lo, inv_b1, k1, f1),
+        atan2_rad_finish(a2, a2_lo, b2, b2_lo, inv_b2, k2, f2),
+    )
+}
+
+/// Vectorized Karney Clenshaw summation for `sum_{k=1..=N} c[k - 1] * sin(2 * k * x)`.
+///
+/// Accepts precomputed `ar = 2 * (cosx - sinx) * (cosx + sinx) = 2 * cos(2 * x)` and
+/// `sin2x = 2 * sinx * cosx` so multiple series (`C1`, `C2`, `C3`) reuse them with zero extra ops.
+#[inline(always)]
+pub fn clenshaw_sin2_simd<S: SimdF64, const N: usize>(sin2x: S, ar: S, c: &[S; N]) -> S {
+    let mut y0 = c[N - 1];
+    let mut y1 = S::splat(0.0);
+    let mut i = N - 1;
+    while i > 0 {
+        i -= 1;
+        let next = ar.fma(y0, c[i].sub(y1));
+        y1 = y0;
+        y0 = next;
+    }
+    sin2x.mul(y0)
+}
+
+/// Computes `sqrt(x^2 + y^2)` in pure SIMD for moderate operands `|x|, |y| <= 1e150`.
+#[inline(always)]
+pub fn hypot_unit_simd<S: SimdF64>(x: S, y: S) -> S {
+    x.fma(x, y.mul(y)).sqrt()
+}
+
+/// Normalizes `(x, y)` to unit length `(x / r, y / r)` for moderate non-zero operands.
+#[inline(always)]
+pub fn norm2_simd<S: SimdF64>(x: S, y: S) -> (S, S) {
+    let inv = S::splat(1.0).div(x.fma(x, y.mul(y)).sqrt());
+    (x.mul(inv), y.mul(inv))
+}
+
+/// Normalizes two 2-D vectors `(x1, y1)` and `(x2, y2)` to unit length using a **single**
+/// hardware division via Montgomery batch inversion.
+#[inline(always)]
+pub fn norm2_pair_simd<S: SimdF64>(x1: S, y1: S, x2: S, y2: S) -> (S, S, S, S) {
+    let r1 = x1.fma(x1, y1.mul(y1)).sqrt();
+    let r2 = x2.fma(x2, y2.mul(y2)).sqrt();
+    let inv_r12 = S::splat(1.0).div(r1.mul(r2));
+    let inv_r1 = r2.mul(inv_r12);
+    let inv_r2 = r1.mul(inv_r12);
+    (
+        x1.mul(inv_r1),
+        y1.mul(inv_r1),
+        x2.mul(inv_r2),
+        y2.mul(inv_r2),
+    )
+}
+
 #[cfg(all(test, feature = "std"))]
 mod tests {
     use super::*;
@@ -997,6 +1302,8 @@ mod tests {
 
     def_sincos_kernel!(SincosDegR45Kernel, sincos_deg_r45);
     def_sincos_kernel!(SincosRadR45Kernel, sincos_rad_r45);
+    def_sincos_kernel!(SincosRadSmallKernel, sincos_rad_small);
+    def_sincos_kernel!(SincosRadSimdKernel, sincos_rad_simd);
     def_sincos_kernel!(SincosdLatKernel, sincosd_lat_simd);
     def_sincos_kernel!(SincosdKernel, sincosd_simd);
     def_sincos_kernel!(TanHalfChiNumDenKernel, tan_half_chi_num_den);
@@ -1006,6 +1313,8 @@ mod tests {
     def_unary_kernel!(AtanDegUnitKernel, atan_deg_unit);
     def_binary_kernel!(Atan2dWrap360Kernel, atan2d_wrap360_simd);
     def_binary_kernel!(Atan2dLatKernel, atan2d_lat_simd);
+    def_binary_kernel!(Atan2dKernel, atan2d_simd);
+    def_binary_kernel!(Atan2RadKernel, atan2_rad_simd);
 
     fn sweep_count() -> usize {
         // 1,048,576 points in release mode; fast 32,768 points in debug builds.
@@ -1746,5 +2055,213 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn test_ulp_geodesic_simd_primitives() {
+        let n = sweep_count();
+
+        // 1. sincos_rad_small on [-0.10, 0.10]
+        let sm_xs: Vec<f64> = (0..n)
+            .map(|i| -0.10 + 0.20 * (i as f64) / ((n - 1) as f64))
+            .collect();
+        let mut sout = vec![0.0_f64; n];
+        let mut cout = vec![0.0_f64; n];
+        dispatch(SincosRadSmallKernel {
+            xs: &sm_xs,
+            sout: &mut sout,
+            cout: &mut cout,
+        });
+        let mut max_ss = 0.0_f64;
+        let mut max_sc = 0.0_f64;
+        for i in 0..n {
+            let (es, ec) = dd_sincos_small(Dd::from_f64(sm_xs[i]));
+            max_ss = max_ss.max(ulp_err(sout[i], es));
+            max_sc = max_sc.max(ulp_err(cout[i], ec));
+        }
+        println!(
+            "[{:?}] sincos_rad_small max ULP: sin={max_ss:.4}, cos={max_sc:.4}",
+            active_isa()
+        );
+        assert!(max_ss <= 0.55 && max_sc <= 0.55);
+
+        // 2. sincos_rad_simd on [-100.0, 100.0] (covers |s12| up to 6e8 m!)
+        let rad_xs: Vec<f64> = (0..n)
+            .map(|i| -100.0 + 200.0 * (i as f64) / ((n - 1) as f64))
+            .collect();
+        dispatch(SincosRadSimdKernel {
+            xs: &rad_xs,
+            sout: &mut sout,
+            cout: &mut cout,
+        });
+        let mut max_rs = 0.0_f64;
+        let mut max_rc = 0.0_f64;
+        for i in 0..n {
+            let q = (rad_xs[i] * FRAC_2_PI).round_ties_even();
+            let qd = Dd::from_f64(q);
+            let r = Dd::from_f64(rad_xs[i]).sub(qd.mul(Dd::PI_2));
+            let (s0, c0) = dd_sincos_small(r);
+            let qi = (q as i64).rem_euclid(4);
+            let (es, ec) = match qi {
+                0 => (s0, c0),
+                1 => (c0, s0.neg()),
+                2 => (s0.neg(), c0.neg()),
+                _ => (c0.neg(), s0),
+            };
+            max_rs = max_rs.max(ulp_err(sout[i], es));
+            max_rc = max_rc.max(ulp_err(cout[i], ec));
+        }
+        println!(
+            "[{:?}] sincos_rad_simd max ULP: sin={max_rs:.4}, cos={max_rc:.4}",
+            active_isa()
+        );
+        assert!(
+            max_rs <= 0.56 && max_rc <= 0.56,
+            "sincos_rad_simd ULP exceeded: sin={max_rs:.4}, cos={max_rc:.4}"
+        );
+
+        // 3. atan2d_simd and atan2_rad_simd across full circle + exact corners
+        let mut ys = Vec::with_capacity(n);
+        let mut xs = Vec::with_capacity(n);
+        for i in 0..n {
+            let ang = -core::f64::consts::PI
+                + (2.0 * core::f64::consts::PI) * (i as f64) / ((n - 1) as f64);
+            let rad = 1.0 + (i % 11) as f64 * 0.29;
+            ys.push(rad * ang.sin());
+            xs.push(rad * ang.cos());
+        }
+        let mut out_deg = vec![0.0_f64; n];
+        let mut out_rad = vec![0.0_f64; n];
+        dispatch(Atan2dKernel {
+            ys: &ys,
+            xs: &xs,
+            out: &mut out_deg,
+        });
+        dispatch(Atan2RadKernel {
+            ys: &ys,
+            xs: &xs,
+            out: &mut out_rad,
+        });
+        let mut max_a2d = 0.0_f64;
+        let mut max_a2r = 0.0_f64;
+        for i in 0..n {
+            let ay = ys[i].abs();
+            let ax = xs[i].abs();
+            let swap = ay > ax;
+            let (num, den) = if swap { (ax, ay) } else { (ay, ax) };
+            let ang_d = dd_atan_deg_ratio(num, den);
+            let pos_d = if swap {
+                if xs[i] < 0.0 {
+                    Dd::from_f64(90.0).add(ang_d)
+                } else {
+                    Dd::from_f64(90.0).sub(ang_d)
+                }
+            } else if xs[i] < 0.0 {
+                Dd::from_f64(180.0).sub(ang_d)
+            } else {
+                ang_d
+            };
+            let exact_d = if ys[i] < 0.0 { pos_d.neg() } else { pos_d };
+            let exact_r = exact_d.mul(Dd::DEG2RAD);
+            max_a2d = max_a2d.max(ulp_err(out_deg[i], exact_d));
+            max_a2r = max_a2r.max(ulp_err(out_rad[i], exact_r));
+        }
+        println!(
+            "[{:?}] atan2d_simd max ULP: {max_a2d:.4}; atan2_rad_simd max ULP: {max_a2r:.4}",
+            active_isa()
+        );
+        assert!(max_a2d <= 0.60, "atan2d_simd max={max_a2d:.4}");
+        assert!(max_a2r <= 0.60, "atan2_rad_simd max={max_a2r:.4}");
+
+        // Exact octant corners for atan2d_simd
+        let cy = [0.0, 1.0, 1.0, 1.0, 0.0, -1.0, -1.0, -1.0];
+        let cx = [1.0, 1.0, 0.0, -1.0, -1.0, -1.0, 0.0, 1.0];
+        let exp_d: [f64; 8] = [0.0, 45.0, 90.0, 135.0, 180.0, -135.0, -90.0, -45.0];
+        let mut cd = [0.0_f64; 8];
+        dispatch(Atan2dKernel {
+            ys: &cy,
+            xs: &cx,
+            out: &mut cd,
+        });
+        for i in 0..8 {
+            assert_eq!(cd[i].to_bits(), exp_d[i].to_bits(), "atan2d corner {i}");
+        }
+
+        // 4. atan2_rad_pair_simd, clenshaw_sin2_simd, and norm2_pair_simd parity
+        struct HelperCheck;
+        impl SimdKernel for HelperCheck {
+            type Output = ();
+            #[inline(always)]
+            fn run<S: SimdF64>(self) {
+                let lanes = S::LANES;
+                let y1 = [0.3, -0.7, 0.8, -0.2, 0.5, -0.9, 0.1, -0.6];
+                let x1 = [0.9, 0.4, -0.6, -0.8, 0.5, -0.1, 0.99, 0.8];
+                let y2 = [0.6, 0.1, 0.9, 0.4, 0.2, 0.8, 0.5, 0.7];
+                let x2 = [0.8, -0.95, 0.3, -0.7, 0.98, -0.6, 0.86, 0.71];
+                let (a1, a2) = atan2_rad_pair_simd(
+                    S::load_unaligned(&y1),
+                    S::load_unaligned(&x1),
+                    S::load_unaligned(&y2),
+                    S::load_unaligned(&x2),
+                );
+                let mut o1 = [0.0_f64; 8];
+                let mut o2 = [0.0_f64; 8];
+                a1.store_unaligned(&mut o1);
+                a2.store_unaligned(&mut o2);
+                for j in 0..lanes {
+                    assert!((o1[j] - y1[j].atan2(x1[j])).abs() < 1.0e-15);
+                    assert!((o2[j] - y2[j].atan2(x2[j])).abs() < 1.0e-15);
+                }
+
+                // norm2_pair_simd
+                let (nx1, ny1, nx2, ny2) = norm2_pair_simd(
+                    S::load_unaligned(&x1),
+                    S::load_unaligned(&y1),
+                    S::load_unaligned(&x2),
+                    S::load_unaligned(&y2),
+                );
+                let mut ox1 = [0.0_f64; 8];
+                let mut oy1 = [0.0_f64; 8];
+                let mut ox2 = [0.0_f64; 8];
+                let mut oy2 = [0.0_f64; 8];
+                nx1.store_unaligned(&mut ox1);
+                ny1.store_unaligned(&mut oy1);
+                nx2.store_unaligned(&mut ox2);
+                ny2.store_unaligned(&mut oy2);
+                for j in 0..lanes {
+                    assert!((ox1[j] * ox1[j] + oy1[j] * oy1[j] - 1.0).abs() < 1.0e-15);
+                    assert!((ox2[j] * ox2[j] + oy2[j] * oy2[j] - 1.0).abs() < 1.0e-15);
+                }
+
+                // clenshaw_sin2_simd vs direct sum_{k=1..=6} c[k-1] * sin(2*k*x)
+                let angs: [f64; 8] = [0.1, 0.5, 1.1, 2.0, -0.7, 1.5, 2.8, -1.9];
+                let coeffs = [1.0e-3, -2.0e-6, 3.0e-9, -4.0e-12, 5.0e-15, -6.0e-18];
+                let sx: Vec<f64> = angs.iter().map(|a| a.sin()).collect();
+                let cx_v: Vec<f64> = angs.iter().map(|a| a.cos()).collect();
+                let sv = S::load_unaligned(&sx);
+                let cv = S::load_unaligned(&cx_v);
+                let ar = cv.sub(sv).mul(cv.add(sv));
+                let ar2 = ar.add(ar);
+                let sin2x = sv.add(sv).mul(cv);
+                let c_splat = [
+                    S::splat(coeffs[0]),
+                    S::splat(coeffs[1]),
+                    S::splat(coeffs[2]),
+                    S::splat(coeffs[3]),
+                    S::splat(coeffs[4]),
+                    S::splat(coeffs[5]),
+                ];
+                let res = clenshaw_sin2_simd(sin2x, ar2, &c_splat);
+                res.store_unaligned(&mut o1);
+                for (j, &a) in angs.iter().enumerate().take(lanes) {
+                    let mut exact = 0.0;
+                    for (k, &ck) in coeffs.iter().enumerate() {
+                        exact += ck * (2.0 * (k + 1) as f64 * a).sin();
+                    }
+                    assert!((o1[j] - exact).abs() < 1.0e-16);
+                }
+            }
+        }
+        dispatch(HelperCheck);
     }
 }

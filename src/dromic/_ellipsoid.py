@@ -30,6 +30,7 @@ from dromic._constants import (
     WGS84_F,
     _eval_horner_n,
 )
+from dromic._geodesic import _active_geodesic_bundle
 from dromic._math import (
     _as_float64_masked_safe,
     _atan2d_scalar,
@@ -1629,6 +1630,13 @@ class Ellipsoid:
 
             return dromic.geodesic_inverse_scalar(lat1, lon1, lat2, lon2)
         la1, lo1, la2, lo2 = float(lat1), float(lon1), float(lat2), float(lon2)
+        gb = _active_geodesic_bundle()
+        if gb.ell_inv_scalar is not None:
+            buf = self._nb_buf
+            if buf is None:
+                buf = self._get_nb_buf(gb.pack_ellipsoid_params)
+            res_rs: tuple[float, float, float] = gb.ell_inv_scalar(la1, lo1, la2, lo2, buf)
+            return res_rs
         if not (
             -90.0 <= la1 <= 90.0
             and -90.0 <= la2 <= 90.0
@@ -1663,6 +1671,13 @@ class Ellipsoid:
 
             return dromic.geodesic_direct_scalar(lat1, lon1, azi1, s12)
         la1, lo1, az1, dist = float(lat1), float(lon1), float(azi1), float(s12)
+        gb = _active_geodesic_bundle()
+        if gb.ell_dir_scalar is not None:
+            buf = self._nb_buf
+            if buf is None:
+                buf = self._get_nb_buf(gb.pack_ellipsoid_params)
+            res_rs: tuple[float, float, float] = gb.ell_dir_scalar(la1, lo1, az1, dist, buf)
+            return res_rs
         if not (
             -90.0 <= la1 <= 90.0
             and math.isfinite(lo1)
@@ -1688,6 +1703,15 @@ class Ellipsoid:
             import dromic
 
             return dromic.geodesic_distance_scalar(lat1, lon1, lat2, lon2)
+        gb = _active_geodesic_bundle()
+        if gb.ell_dist_scalar is not None:
+            buf = self._nb_buf
+            if buf is None:
+                buf = self._get_nb_buf(gb.pack_ellipsoid_params)
+            res_rs: float = gb.ell_dist_scalar(
+                float(lat1), float(lon1), float(lat2), float(lon2), buf
+            )
+            return res_rs
         return self.geodesic_inverse_scalar(lat1, lon1, lat2, lon2)[2]
 
     def geodesic_azimuth_scalar(self, lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -1696,6 +1720,15 @@ class Ellipsoid:
             import dromic
 
             return dromic.geodesic_azimuth_scalar(lat1, lon1, lat2, lon2)
+        gb = _active_geodesic_bundle()
+        if gb.ell_azi_scalar is not None:
+            buf = self._nb_buf
+            if buf is None:
+                buf = self._get_nb_buf(gb.pack_ellipsoid_params)
+            res_rs: float = gb.ell_azi_scalar(
+                float(lat1), float(lon1), float(lat2), float(lon2), buf
+            )
+            return res_rs
         return self.geodesic_inverse_scalar(lat1, lon1, lat2, lon2)[0]
 
     def geodesic_inverse(self, lat1: Any, lon1: Any, lat2: Any, lon2: Any) -> Any:
@@ -1711,6 +1744,25 @@ class Ellipsoid:
             and isinstance(lon2, _SCALAR_TYPES)
         ):
             return self.geodesic_inverse_scalar(float(lat1), float(lon1), float(lat2), float(lon2))
+        gb = _active_geodesic_bundle()
+        if gb.ell_inv_batch is not None:
+            la1_r = _promote(lat1)
+            lo1_r = _promote(lon1)
+            la2_r = _promote(lat2)
+            lo2_r = _promote(lon2)
+            if la1_r.ndim == 0 and lo1_r.ndim == 0 and la2_r.ndim == 0 and lo2_r.ndim == 0:
+                return self.geodesic_inverse_scalar(
+                    float(la1_r.item()),
+                    float(lo1_r.item()),
+                    float(la2_r.item()),
+                    float(lo2_r.item()),
+                )
+            buf = self._nb_buf
+            if buf is None:
+                buf = self._get_nb_buf(gb.pack_ellipsoid_params)
+            return gb.ell_inv_batch(
+                la1_r, lo1_r, la2_r, lo2_r, buf, None, None, gb.parallel, gb.parallel_threshold
+            )
         is_sc, la1, lo1, la2, lo2 = broadcast_float64(lat1, lon1, lat2, lon2)
         if is_sc:
             return self.geodesic_inverse_scalar(
@@ -1767,6 +1819,25 @@ class Ellipsoid:
             and isinstance(s12, _SCALAR_TYPES)
         ):
             return self.geodesic_direct_scalar(float(lat1), float(lon1), float(azi1), float(s12))
+        gb = _active_geodesic_bundle()
+        if gb.ell_dir_batch is not None:
+            la1_r = _promote(lat1)
+            lo1_r = _promote(lon1)
+            az1_r = _promote(azi1)
+            s12_r = _promote(s12)
+            if la1_r.ndim == 0 and lo1_r.ndim == 0 and az1_r.ndim == 0 and s12_r.ndim == 0:
+                return self.geodesic_direct_scalar(
+                    float(la1_r.item()),
+                    float(lo1_r.item()),
+                    float(az1_r.item()),
+                    float(s12_r.item()),
+                )
+            buf = self._nb_buf
+            if buf is None:
+                buf = self._get_nb_buf(gb.pack_ellipsoid_params)
+            return gb.ell_dir_batch(
+                la1_r, lo1_r, az1_r, s12_r, buf, None, None, gb.parallel, gb.parallel_threshold
+            )
         is_sc, la1, lo1, az1, dist = broadcast_float64(lat1, lon1, azi1, s12)
         if is_sc:
             return self.geodesic_direct_scalar(
@@ -1810,6 +1881,32 @@ class Ellipsoid:
             import dromic
 
             return dromic.geodesic_distance(lat1, lon1, lat2, lon2)
+        if (
+            isinstance(lat1, _SCALAR_TYPES)
+            and isinstance(lon1, _SCALAR_TYPES)
+            and isinstance(lat2, _SCALAR_TYPES)
+            and isinstance(lon2, _SCALAR_TYPES)
+        ):
+            return self.geodesic_distance_scalar(float(lat1), float(lon1), float(lat2), float(lon2))
+        gb = _active_geodesic_bundle()
+        if gb.ell_dist_batch is not None:
+            la1_r = _promote(lat1)
+            lo1_r = _promote(lon1)
+            la2_r = _promote(lat2)
+            lo2_r = _promote(lon2)
+            if la1_r.ndim == 0 and lo1_r.ndim == 0 and la2_r.ndim == 0 and lo2_r.ndim == 0:
+                return self.geodesic_distance_scalar(
+                    float(la1_r.item()),
+                    float(lo1_r.item()),
+                    float(la2_r.item()),
+                    float(lo2_r.item()),
+                )
+            buf = self._nb_buf
+            if buf is None:
+                buf = self._get_nb_buf(gb.pack_ellipsoid_params)
+            return gb.ell_dist_batch(
+                la1_r, lo1_r, la2_r, lo2_r, buf, None, None, gb.parallel, gb.parallel_threshold
+            )
         return self.geodesic_inverse(lat1, lon1, lat2, lon2)[2]
 
     def geodesic_azimuth(self, lat1: Any, lon1: Any, lat2: Any, lon2: Any) -> Any:
@@ -1818,6 +1915,32 @@ class Ellipsoid:
             import dromic
 
             return dromic.geodesic_azimuth(lat1, lon1, lat2, lon2)
+        if (
+            isinstance(lat1, _SCALAR_TYPES)
+            and isinstance(lon1, _SCALAR_TYPES)
+            and isinstance(lat2, _SCALAR_TYPES)
+            and isinstance(lon2, _SCALAR_TYPES)
+        ):
+            return self.geodesic_azimuth_scalar(float(lat1), float(lon1), float(lat2), float(lon2))
+        gb = _active_geodesic_bundle()
+        if gb.ell_azi_batch is not None:
+            la1_r = _promote(lat1)
+            lo1_r = _promote(lon1)
+            la2_r = _promote(lat2)
+            lo2_r = _promote(lon2)
+            if la1_r.ndim == 0 and lo1_r.ndim == 0 and la2_r.ndim == 0 and lo2_r.ndim == 0:
+                return self.geodesic_azimuth_scalar(
+                    float(la1_r.item()),
+                    float(lo1_r.item()),
+                    float(la2_r.item()),
+                    float(lo2_r.item()),
+                )
+            buf = self._nb_buf
+            if buf is None:
+                buf = self._get_nb_buf(gb.pack_ellipsoid_params)
+            return gb.ell_azi_batch(
+                la1_r, lo1_r, la2_r, lo2_r, buf, None, None, gb.parallel, gb.parallel_threshold
+            )
         return self.geodesic_inverse(lat1, lon1, lat2, lon2)[0]
 
     def geodesic_polygon_area_perimeter(
@@ -1839,6 +1962,14 @@ class Ellipsoid:
             return 0.0, 0.0
         if not bool(((la >= -90.0) & (la <= 90.0) & np.isfinite(lo)).all()):
             return _NAN, _NAN
+        gb = _active_geodesic_bundle()
+        if gb.ell_polygon is not None:
+            buf = self._nb_buf
+            if buf is None:
+                buf = self._get_nb_buf(gb.pack_ellipsoid_params)
+            area_r, perim_r = gb.ell_polygon(la, lo, buf)
+            afr, pfr = float(area_r), float(perim_r)
+            return (0.0 if afr == 0.0 else afr), (0.0 if pfr == 0.0 else pfr)
         area, perim = self._get_geod().polygon_area_perimeter(lo, la)
         af, pf = float(area), float(perim)
         return (0.0 if af == 0.0 else af), (0.0 if pf == 0.0 else pf)

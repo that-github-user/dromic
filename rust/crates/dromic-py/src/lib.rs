@@ -2,6 +2,8 @@
 
 mod array;
 mod ellipsoid;
+mod geodesic;
+mod geometry;
 mod rhumb;
 mod table;
 
@@ -59,7 +61,35 @@ mod dromic_rs {
         rhumb_point_distance_scalar, rhumb_point_inverse_scalar, table_azimuth_1tok,
         table_azimuth_edges, table_build_ecef, table_cdist, table_distance_1tok,
         table_distance_edges, table_ecef_dist_sq, table_inverse_1tok, table_inverse_edges,
-        table_nearest_k_rhumb, table_pdist, table_within_radius_ecef_candidates,
+        table_nearest_k_geodesic, table_nearest_k_rhumb, table_pdist,
+        table_within_radius_ecef_candidates, table_within_radius_geodesic,
         table_within_radius_rhumb,
+    };
+
+    // Native Karney (2013) WGS84 & custom-ellipsoid geodesic scalars, SIMD/Rayon batches,
+    // GeodesicLine, intermediate, polylines, matrices & polygons
+    #[pymodule_export]
+    use crate::geodesic::{
+        _geodesic_azimuth_fast, _geodesic_direct_fast, _geodesic_distance_fast,
+        _geodesic_inverse_fast, geodesic_azimuth_batch, geodesic_azimuth_ellipsoid_batch,
+        geodesic_azimuth_ellipsoid_scalar, geodesic_azimuth_scalar, geodesic_cdist,
+        geodesic_direct_batch, geodesic_direct_ellipsoid_batch, geodesic_direct_ellipsoid_scalar,
+        geodesic_direct_scalar, geodesic_distance_batch, geodesic_distance_ellipsoid_batch,
+        geodesic_distance_ellipsoid_scalar, geodesic_distance_scalar, geodesic_intermediate,
+        geodesic_inverse_batch, geodesic_inverse_ellipsoid_batch,
+        geodesic_inverse_ellipsoid_scalar, geodesic_inverse_scalar, geodesic_leg_lengths,
+        geodesic_line_pos_array, geodesic_line_pos_scalar, geodesic_line_sample_uniform,
+        geodesic_path_length, geodesic_pdist, geodesic_polygon_area_perimeter,
+        geodesic_polygon_area_perimeter_ellipsoid, pack_geodesic_line,
+    };
+
+    // Fused native geometry solvers (intersect, segment_intersect, cross_track, nearest_on_path)
+    #[pymodule_export]
+    use crate::geometry::{
+        geodesic_cross_track_batch, geodesic_cross_track_scalar, geodesic_intersect_batch,
+        geodesic_intersect_scalar, geodesic_nearest_on_path, geodesic_nearest_on_path_scalar,
+        geodesic_segment_intersect_batch, geodesic_segment_intersect_scalar,
+        rhumb_cross_track_batch, rhumb_cross_track_scalar, rhumb_nearest_on_path_full,
+        rhumb_nearest_on_path_full_scalar,
     };
 }

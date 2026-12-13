@@ -3,13 +3,14 @@
 Pure Python standard library (`decimal.Decimal` at 80-digit working precision)
 implementation that derives:
 - Compensated 2-word mathematical constants (`DEG2RAD_HI/LO`, `RAD2DEG_HI/LO`,
-  `PI_2_HI/LO`, `LN2_HI/LO`, `FRAC_PI_4`, `TAN_PI_8`).
+  `PI_2_HI/LO`, `PI_2_CW0..3`, `PI_4_HI/LO`, `FRAC_2_PI`, `LN2_HI/LO`, `FRAC_PI_4`, `TAN_PI_8`).
 - Exact Remez minimax polynomial coefficients for the bounded-domain SIMD kernels:
   - `SIN_COEFFS` (`r + r^3 * P(r^2)` on `[0, pi/4]`, degree 15 odd)
   - `COS_COEFFS` (`1 - r^2/2 + r^4 * P(r^2)` on `[0, pi/4]`, degree 14 even)
   - `LN_COEFFS` (`2*z + z^3 * P(z^2)` on `|z| <= 3 - 2*sqrt(2)`, degree 17 odd)
   - `ASINH_SMALL_COEFFS` (`u + u^3 * P(u^2)` on `|u| <= 0.125`, degree 13 odd)
   - `ATAN_DEG_COEFFS` (`(180/pi)*u + u^3 * P(u^2)` on `|u| <= sqrt(2) - 1`, degree 25 odd)
+  - `ATAN_RAD_COEFFS` (`u + u^3 * P(u^2)` on `|u| <= sqrt(2) - 1`, degree 25 odd)
 
 Usage:
     python scripts/derive_simd_coeffs.py          # print derived Rust constants
@@ -364,6 +365,16 @@ def derive_all_simd_constants() -> tuple[
         deg2rad_hi, deg2rad_lo = _split_hi_lo(deg2rad)
         rad2deg_hi, rad2deg_lo = _split_hi_lo(rad2deg)
         pi_2_hi, pi_2_lo = _split_hi_lo(pi_2)
+        # 4-word Cody-Waite pi/2: top 3 words have 20 low mantissa bits zeroed so
+        # `q * PI_2_CW{0,1,2}` is bit-exact for all integer |q| <= 2^20 (152-bit total).
+        pi_2_cw0, rem1 = _split_hi_lo(pi_2, mask_low_bits=20)
+        rem1_dec = pi_2 - Decimal.from_float(pi_2_cw0)
+        pi_2_cw1, _ = _split_hi_lo(rem1_dec, mask_low_bits=20)
+        rem2_dec = rem1_dec - Decimal.from_float(pi_2_cw1)
+        pi_2_cw2, pi_2_cw3 = _split_hi_lo(rem2_dec, mask_low_bits=20)
+        _ = rem1
+        # Zero bottom 4 mantissa bits of PI_4_HI so k * PI_4_HI is exact for |k| <= 4.
+        pi_4_hi, pi_4_lo = _split_hi_lo(pi_4, mask_low_bits=4)
         # Zero bottom 11 mantissa bits of LN2_HI so k * LN2_HI is exact for all |k| <= 1024
         ln2_hi, ln2_lo = _split_hi_lo(ln2, mask_low_bits=11)
 
@@ -374,6 +385,13 @@ def derive_all_simd_constants() -> tuple[
             "RAD2DEG_LO": rad2deg_lo,
             "PI_2_HI": pi_2_hi,
             "PI_2_LO": pi_2_lo,
+            "PI_2_CW0": pi_2_cw0,
+            "PI_2_CW1": pi_2_cw1,
+            "PI_2_CW2": pi_2_cw2,
+            "PI_2_CW3": pi_2_cw3,
+            "PI_4_HI": pi_4_hi,
+            "PI_4_LO": pi_4_lo,
+            "FRAC_2_PI": _dec_to_f64(Decimal(2) / pi),
             "FRAC_PI_4": _dec_to_f64(pi_4),
             "TAN_PI_8": _dec_to_f64(tan_pi_8),
             "LN2_HI": ln2_hi,
@@ -394,12 +412,21 @@ def derive_all_simd_constants() -> tuple[
             degree=11,
             pi=pi,
         )
+        atan_rad_c, atan_rad_err = _remez_exchange(
+            lambda w: _dec_g_atan_deg(w, Decimal(1)),
+            Decimal(0),
+            tan_pi_8 * tan_pi_8,
+            degree=11,
+            pi=pi,
+        )
 
         # Low compensation words for the leading cubic Remez coefficients (gives <= 0.51 ULP)
         _, sin_c0_lo = _split_hi_lo(sin_c[0])
         _, atan_c0_lo = _split_hi_lo(atan_c[0])
+        _, atan_rad_c0_lo = _split_hi_lo(atan_rad_c[0])
         scalars["SIN_C0_LO"] = sin_c0_lo
         scalars["ATAN_C0_LO"] = atan_c0_lo
+        scalars["ATAN_RAD_C0_LO"] = atan_rad_c0_lo
 
         tables: dict[str, tuple[float, ...]] = {
             "SIN_COEFFS": tuple(_dec_to_f64(c) for c in sin_c),
@@ -407,6 +434,7 @@ def derive_all_simd_constants() -> tuple[
             "LN_COEFFS": tuple(_dec_to_f64(c) for c in ln_c),
             "ASINH_SMALL_COEFFS": tuple(_dec_to_f64(c) for c in asinh_c),
             "ATAN_DEG_COEFFS": tuple(_dec_to_f64(c) for c in atan_c),
+            "ATAN_RAD_COEFFS": tuple(_dec_to_f64(c) for c in atan_rad_c),
         }
 
         errors: dict[str, Decimal] = {
@@ -415,6 +443,7 @@ def derive_all_simd_constants() -> tuple[
             "LN_COEFFS": ln_err * (z_max**3),
             "ASINH_SMALL_COEFFS": asinh_err * (Decimal("0.125") ** 2),
             "ATAN_DEG_COEFFS": atan_err * (tan_pi_8**3),
+            "ATAN_RAD_COEFFS": atan_rad_err * (tan_pi_8**3),
         }
 
     return scalars, tables, errors

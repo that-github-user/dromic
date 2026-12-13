@@ -11,7 +11,7 @@ Validation uses a three-tier oracle architecture with zero shared series tables 
 2. **Independent Vectorized Exact WGS84 Oracle (`tests/_exact_wgs84_oracle.py`):**
    Uses 4-panel 8-point Gauss-Legendre quadrature of exact $M(\phi)$ and $d\psi/d\phi$ (in exact co-latitude near the poles), cross-checked against both `PyGeodesy.RhumbAux(exact=True)` and the 60-digit `Decimal` fixture before validating **1,200,000 stratified random pairs** across NumPy, Numba, and Rust SIMD backends.
 3. **Symbolic Coefficient & SIMD ULP Verification + Hypothesis Property Tests:**
-   * `scripts/derive_coeffs.py --check` symbolically derives all six $O(n^6)$ auxiliary-latitude Fourier tables and $R_q$ in exact `fractions.Fraction` arithmetic and verifies both `src/dromic/_constants.py` and `rust/crates/dromic-core/src/constants.rs`.
+   * `scripts/derive_coeffs.py --check` symbolically derives all six $O(n^6)$ auxiliary-latitude Fourier tables, $R_q$, and all eight Karney (2013) order-6 geodesic tables (`A1m1`, `A2m1`, `C1`, `C1p`, `C2`, `A3`, `C3`, `C4`) in exact `fractions.Fraction` arithmetic and verifies `src/dromic/_constants.py`, `rust/crates/dromic-core/src/constants.rs`, and `rust/crates/dromic-core/src/geodesic/constants.rs` bit-for-bit.
    * `scripts/derive_simd_coeffs.py --check` reproduces all 51 IEEE 754 `f64` compensated and Remez minimax constants in `rust/crates/dromic-core/src/simd/math.rs` using 80-digit `Decimal` arithmetic; `dromic-core` unit tests verify `<= 0.583 ULP` max error across 1,048,576-point sweeps against a 106-bit double-double oracle with `0 ULP` cross-ISA bit-identity (`scalar == avx2 == avx512 == neon`).
    * `tests/test_properties.py` runs 5,000 Hypothesis examples verifying direct/inverse round-trip, distance symmetry and reverse course, exact longitude wrap invariance up to `±DBL_MAX`, negative `s12` reversal, and geodesic symmetry/round-trip.
 
@@ -36,7 +36,7 @@ All six regimes (300k global uniform, 250k near-zonal down to `0` and `1e-15°`,
 | **`rhumb_inverse` azimuth error** | `0.0 deg` | `5.68e-14 deg` | `7.11e-14 deg` | `<= 1e-9 deg` (`2.27e-13` NP/NB) | `<= 1e-9 deg` |
 | **`rhumb_direct` surface position error** | `0.59 nanometers` | `12.38 nanometers` | — | `<= 30.0 nanometers` | Near-polar max `1.30 nanometers`; short max `3.54 nanometers` |
 | **Rust SIMD transcendentals (1M-pt double-double sweeps)** | `<= 0.50 ULP` | `<= 0.53 ULP` | — | `0.5823 ULP` | `sincos <= 0.525`, `tan <= 0.537`, `ln <= 0.530`, `asinh <= 0.542`, `atan <= 0.582`; `0 ULP` cross-ISA |
-| **`geodesic_inverse` / `geodesic_direct` / `geodesic_distance` / `geodesic_azimuth`** | `0.0` | `0.0` | `0.0` | `0.0` | Bit-exact (`0 ULP`) match with `pyproj.Geod(ellps="WGS84")` (+ coincident `0.0` clamp on macOS ARM64) |
+| **`geodesic_*` (default `pyproj` C / Rust SIMD Karney)** | `0.0` / `<= 1.9 nanometers` | `0.0` / `<= 11.2 nanometers` | `0.0` | `0.0` (`pyproj`) / `<= 15.0 nanometers` (Rust) | `0 ULP` `pyproj` parity (+ macOS ARM64 coincident clamp); Rust `<= 15 nanometers` across 1.2M stratified pairs with `0 ULP` `1T == MT` & cross-ISA |
 | **`geodesic_cross_track` / `rhumb_cross_track` orthogonality** | `< 1e-12 deg` | — | — | `<= 4.5e-9 deg` / `3.7e-12 deg` | 10,000 global random legs (incl. near-antipodal & polar spirals) |
 | **Cross-path parity (1T vs MT within backend; `scalar == avx2` Rust)** | `0 ULP` | `0 ULP` | `0 ULP` | `0 ULP` | `<= 25 nanometers` across distinct OS `libm` vs SIMD implementations |
 | **Custom `Ellipsoid` (`GRS80`, `CLARKE1866`, `MARS`, `MOON`, `\|f\| <= 0.01`)** | `1.86 nanometers` | — | — | `5.6–68.9 nanometers` | Nanometer-exact across oblate, spherical (`f == 0`), and prolate bodies |
@@ -58,50 +58,55 @@ All six regimes (300k global uniform, 250k near-zonal down to `0` and `1e-15°`,
 2. **Same-formula Python rhumb baseline (`PyGeodesy 26.11.11 RhumbAux`):** `RhumbAux(exact=False)` evaluates the identical Karney 2024 $O(n^6)$ auxiliary-latitude series (`1,237.9 µs/pair` inverse = `807.8 pairs/s`, `1,769.0 µs/pair` direct = `565.3 pairs/s`), engineered for scalar pure-Python object ergonomics rather than vectorized arrays.
 3. **Regenerating charts:** `python scripts/generate_charts.py` (stdlib only, zero third-party plotting dependencies; enforces zero text overlaps via `_assert_no_text_overlaps`).
 
-### Windows `AMD64` Scaling (`N = 1` to `N = 10,000,000`, 32-core Windows 11, Python 3.12.16, NumPy 2.5.5, pyproj 3.8.0, Numba 0.68.1 `fastmath=False`, `dromic-rs 0.5.0 avx2+fma`)
+### Windows `AMD64` Scaling (`N = 1` to `N = 10,000,000`, 32-core Windows 11, Python 3.12.16, NumPy 2.5.5, pyproj 3.8.0, Numba 0.68.1 `fastmath=False`, `dromic-rs` `avx2+fma`)
 
 #### Inverse (`ns/pair`, ratios vs Baseline `pyproj.Geod.inv` at same `N`, standard allocating API)
 
-| Batch `N` | Baseline: `pyproj.Geod.inv` (C, 1T) | `dromic.geodesic_inverse` (1T / 8T) | `dromic` NumPy (1T / 8T) | `dromic` Numba (1T / 32c) | `dromic` Rust (1T AVX2+FMA) | `dromic` Rust (32c Rayon) |
-| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `1` (scalar) | `671.9 ns` | `898.4 ns` / — | `1,709.0 ns` (`0.39x`) | `311.1 ns` (`2.16x`) | **`227.2 ns` (`2.96x`)** | `229.3 ns` *(serial)* |
-| `10` | `761.5 ns` | `1,154.0 ns` / — | `2,357.9 ns` (`0.32x`) | `232.1 ns` (`3.28x`) | **`66.5 ns` (`11.46x`)** | **`64.3 ns` (`11.84x`)** |
-| `100` | `484.8 ns` | `567.8 ns` / — | `1,041.8 ns` (`0.47x`) | `71.9 ns` (`6.74x`) | **`23.5 ns` (`20.61x`)** | **`22.4 ns` (`21.65x`)** |
-| `1,000` | `486.5 ns` | `509.1 ns` / — | `179.3 ns` (`2.71x`) | `55.9` / `47.3 ns` (`10.3x`) | **`22.7 ns` (`21.42x`)** | `29.8 ns` (`16.34x`) |
-| `10,000` | `484.6 ns` | `505.2 ns` / — | `75.2 ns` (`6.44x`) | `66.1` / `8.30 ns` (`60.9x`) | `19.4 ns` (`24.93x`) | **`11.3 ns` (`42.96x`)** |
-| `100,000` | `490.3 ns` | `504.8` / `104.9 ns` (`4.69x`) | `75.2` / `49.2 ns` (`10.0x`) | `67.8` / `9.5 ns` (`51.8x`) | `22.9 ns` (`21.58x`) | **`4.5 ns` (`109.7x`)** |
-| `1,000,000` | `492.7 ns` | `500.2` / `72.7 ns` (`6.76x`) | `84.2` / `51.3 ns` (`9.58x`) | `69.6` / `5.58 ns` (`87.7x`) | `20.7 ns` (`23.79x`) | **`3.55 ns` (`138.8x`)** |
-| `10,000,000` | `497.2 ns` | `503.9` / `73.1 ns` (`6.70x`) | `77.0` / `49.5 ns` (`9.89x`) | `70.2` / `5.1 ns` (`97.0x`) | `20.9 ns` (`23.80x`) | **`2.0 ns` (`245.7x`, `494 M/s`)** *(with `out=`: `1.25 ns` / `800 M/s`, `392x`)* |
+| Batch `N` | Baseline: `pyproj.Geod.inv` (C, 1T) | `dromic` Geod Rust (1T / 32c Rayon) | `dromic` NumPy (1T / 8T) | `dromic` Numba (1T / 32c) | `dromic` Rhumb Rust (1T / 32c Rayon) |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| `1` (scalar) | `703.2 ns` | **`572.9 ns` (`1.23x`)** *(direct `408.3 ns`)* | `1,725.8 ns` (`0.41x`) | `331.2 ns` (`2.12x`) | **`233.6 ns` (`3.01x`)** *(direct `115.8 ns`)* |
+| `10` | `747.6 ns` | **`176.9 ns` (`4.22x`)** | `2,363.3 ns` (`0.32x`) | `237.5 ns` (`3.15x`) | **`66.4 ns` (`11.27x`)** |
+| `100` | `479.2 ns` | **`95.7 ns` (`5.01x`)** | `1,033.0 ns` (`0.46x`) | `72.8 ns` (`6.58x`) | **`22.8 ns` (`21.06x`)** |
+| `1,000` | `483.4 ns` | `77.9` / **`68.8 ns` (`7.03x`)** | `176.6 ns` (`2.74x`) | `57.5` / `39.7 ns` (`12.2x`) | **`21.2 ns` (`22.77x`)** / `29.1 ns` |
+| `10,000` | `728.4 ns` | `76.9` / **`21.7 ns` (`33.5x`)** | `75.7 ns` (`9.62x`) | `67.0` / `10.3 ns` (`70.6x`) | `23.0` / **`5.4 ns` (`135.4x`)** |
+| `100,000` | `501.6 ns` | `77.4` / **`15.1 ns` (`33.1x`, `66.1 M/s`)** | `73.2` / `49.2 ns` (`10.0x`) | `68.3` / `5.4 ns` (`93.1x`) | `22.9` / **`4.0 ns` (`125.0x`, `249 M/s`)** |
+| `1,000,000` | `512.0 ns` | `83.0` / **`8.5 ns` (`60.5x`, `118 M/s`)** | `84.2` / `55.4 ns` (`9.26x`) | `69.6` / `5.58 ns` (`87.7x`) | `20.7` / **`3.55 ns` (`138.8x`)** |
+| `10,000,000` | `506.6 ns` | **`80.3 ns` (`6.31x`)** / **`6.6 ns` (`76.8x`, `152 M/s`)** | `78.1` / `49.5 ns` (`9.89x`) | `74.2` / `5.7 ns` (`89.2x`) | `22.0` / **`2.3 ns` (`223.8x`, `442 M/s`)** *(with `out=`: `1.25 ns` / `800 M/s`)* |
 
 #### Direct (`ns/pair`, ratios vs Baseline `pyproj.Geod.fwd` at same `N`, standard allocating API)
 
-| Batch `N` | Baseline: `pyproj.Geod.fwd` (C, 1T) | `dromic.geodesic_direct` (1T / 8T) | `dromic` NumPy (1T / 8T) | `dromic` Numba (1T / 32c) | `dromic` Rust (1T AVX2+FMA) | `dromic` Rust (32c Rayon) |
-| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `1` (scalar) | `356.0 ns` | `560.3 ns` / — | `1,996.2 ns` (`0.18x`) | `336.7 ns` (`1.06x`) | **`249.7 ns` (`1.43x`)** | `255.2 ns` *(serial)* |
-| `10` | `447.4 ns` | `812.0 ns` / — | `2,325.9 ns` (`0.19x`) | `251.0 ns` (`1.78x`) | **`69.8 ns` (`6.41x`)** | `73.7 ns` (`6.07x`) |
-| `100` | `185.2 ns` | `242.6 ns` / — | `1,151.6 ns` (`0.16x`) | `96.5 ns` (`1.92x`) | **`27.0 ns` (`6.85x`)** | **`26.1 ns` (`7.10x`)** |
-| `1,000` | `169.5 ns` | `181.4 ns` / — | `214.1 ns` (`0.79x`) | `85.9` / `21.2 ns` (`7.99x`) | `28.1 ns` (`6.03x`) | `32.1 ns` (`5.28x`) |
-| `10,000` | `173.9 ns` | `193.3 ns` / — | `102.8 ns` (`1.71x`) | `89.1` / `6.55 ns` (`26.9x`) | `23.0 ns` (`7.57x`) | **`5.63 ns` (`30.88x`)** |
-| `100,000` | `187.5 ns` | `188.7` / `42.7 ns` (`4.23x`) | `100.7` / `74.9 ns` (`2.42x`) | `90.3` / `8.1 ns` (`23.2x`) | `26.6 ns` (`6.88x`) | **`2.5 ns` (`74.59x`)** |
-| `1,000,000` | `179.4 ns` | `185.5` / `31.0 ns` (`5.80x`) | `104.3` / `56.0 ns` (`3.20x`) | `91.9` / `6.10 ns` (`29.4x`) | `24.9 ns` (`7.22x`) | **`3.58 ns` (`50.09x`)** |
-| `10,000,000` | `185.8 ns` | `188.3` / `30.5 ns` (`5.85x`) | `102.0` / `54.3 ns` (`3.29x`) | `92.5` / `5.9 ns` (`31.3x`) | `25.3 ns` (`7.34x`) | **`2.1 ns` (`87.19x`, `469 M/s`)** *(with `out=`: `1.53 ns` / `654 M/s`)* |
+| Batch `N` | Baseline: `pyproj.Geod.fwd` (C, 1T) | `dromic` Geod Rust (1T / 32c Rayon) | `dromic` NumPy (1T / 8T) | `dromic` Numba (1T / 32c) | `dromic` Rhumb Rust (1T / 32c Rayon) |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| `1` (scalar) | `382.5 ns` | **`323.0 ns` (`1.18x`)** *(direct `166.1 ns`)* | `2,029.4 ns` (`0.19x`) | `349.3 ns` (`1.09x`) | **`266.9 ns` (`1.43x`)** *(direct `152.9 ns`)* |
+| `10` | `449.6 ns` | **`93.4 ns` (`4.81x`)** | `2,332.3 ns` (`0.19x`) | `245.5 ns` (`1.83x`) | **`75.7 ns` (`5.94x`)** |
+| `100` | `183.3 ns` | **`37.2 ns` (`4.93x`)** | `1,160.5 ns` (`0.16x`) | `97.1 ns` (`1.89x`) | **`26.6 ns` (`6.89x`)** |
+| `1,000` | `171.3 ns` | `29.9` / **`28.2 ns` (`6.06x`)** | `199.0 ns` (`0.86x`) | `87.7` / `32.3 ns` (`5.30x`) | **`25.0 ns` (`6.85x`)** / `30.8 ns` |
+| `10,000` | `252.9 ns` | `29.4` / **`7.8 ns` (`32.3x`)** | `100.0 ns` (`2.53x`) | `90.8` / `10.7 ns` (`23.7x`) | `28.0` / **`5.2 ns` (`48.4x`)** |
+| `100,000` | `187.4 ns` | `29.1` / **`4.4 ns` (`42.9x`, `229 M/s`)** | `97.9` / `74.9 ns` (`2.42x`) | `91.0` / `10.3 ns` (`18.3x`) | `26.6` / **`4.0 ns` (`47.1x`, `252 M/s`)** |
+| `1,000,000` | `188.0 ns` | `33.5` / **`4.5 ns` (`42.1x`, `224 M/s`)** | `104.3` / `56.0 ns` (`3.20x`) | `91.9` / `6.10 ns` (`29.4x`) | `24.9` / **`3.58 ns` (`50.1x`)** |
+| `10,000,000` | `188.6 ns` | **`33.4 ns` (`5.65x`)** / **`3.3 ns` (`57.7x`, `306 M/s`)** | `103.9` / `54.3 ns` (`3.29x`) | `99.5` / `6.5 ns` (`29.0x`) | `26.2` / **`2.5 ns` (`74.6x`, `395 M/s`)** *(with `out=`: `1.53 ns` / `654 M/s`)* |
 
-#### Single-Calc Scalar, Stateful Primitives & Spatial Highlights (AMD64 Windows)
+#### Single-Calc Scalar, Stateful Primitives, Fused Geometry & Spatial Highlights (AMD64 Windows)
 
-| Call | Pure Python / C | Optional Numba | Optional Rust (`dromic[rust]`) | Notes |
+| Call | Pure Python / `pyproj` C | Optional Numba | Optional Rust (`dromic[rust]`) | Notes |
 | :--- | ---: | ---: | ---: | :--- |
-| **Cold accelerator import** | `~50 ms` (`dromic`) | `~350 ms` warm (`4–15 s` cold) | **`1.73 ms`** (`dromic_rs`) | Zero JIT warm-up |
-| `dromic.{numba,rust}.rhumb_distance_scalar` (`N = 1`) | `1,623 ns` (`math`) | `150.8 ns` (`6.63 M/s`) | **`101.1 ns` (`9.90 M/s`)** | Direct `METH_FASTCALL` (`6.6x` vs C `Geod.inv`) |
-| `dromic.{numba,rust}.rhumb_inverse_scalar` (`N = 1`) | `1,796 ns` (`math`) | `177.7 ns` (`5.63 M/s`) | **`117.1 ns` (`8.54 M/s`)** | `10,570x` vs `PyGeodesy.RhumbAux` |
-| `dromic.{numba,rust}.rhumb_direct_scalar` (`N = 1`) | `2,067 ns` (`math`) | `216.9 ns` (`4.61 M/s`) | **`133.4 ns` (`7.50 M/s`)** | Direct `METH_FASTCALL` |
-| `RhumbLine.position_scalar` / `RhumbPoint.distance_to` (oblique) | `1,496` / `1,067 ns` | `416` / `410 ns` | **`261`** / **`202 ns`** | Shared 17-`f64` / 11-`f64` zero-copy ABI |
-| `geodesic_inverse_scalar` / `geodesic_direct_scalar` / `geodesic_distance_scalar` | `898` / `560` / `830 ns` | — | — | Public `pyproj.Geod` C |
-| `geodesic_intersect` / `geodesic_segment_intersect` (`N = 1`; `10k` `8T`) | `7.30` / `5.85 µs`; `14.3` / `26.0 ms` | — | — | Vectorized Newton + 2-seed antipodal fallback |
-| `rhumb_pdist` (`M = 1,000`, condensed) | `188.5 ns/cell` (`8T`) | `1.84 ns/cell` (`545 M/s`) | **`0.89 ns/cell` (`1.13 Gcells/s`)** | Guaranteed `0-ULP` symmetry |
-| `RhumbPointTable.distance_edges` (`E = 200k`) | `57.0 ns/edge` (`8T`) | `5.45 ns/edge` (`183 M/s`) | **`3.98 ns/edge` (`251 M/s`)** | Packed `(V, 11)` state |
-| `RhumbPointTable(100k)` `within_radius(100 km)` / `nearest_k(16)` | `0.98` / `1.66 ms` | `54` / `312 µs` | **`35`** / **`67 µs`** | SIMD ECEF chord prefilter + binary max-heap |
-| `GRS80` / `MARS` / `FAI_SPHERE` `rhumb_inverse` (`1M`) | `49.5` / `52.6` / `21.9 ns` (`8T`) | `10.3` / `10.3` / `7.35 ns` | **`2.34`** / **`2.41`** / **`2.09 ns`** | `415–478 Mpairs/s` custom ellipsoids |
-| `rhumb_nearest_on_path` (`M = 1k, Q = 1k`) | `158.1 ms` | `158.1 ms` | **`57.8 ms`** *(prefilter `1.79 ms`)* | Schur-Bow ECEF chord-sagitta prefilter (`0` false prunes) |
+| **Cold accelerator import** | `~50 ms` (`dromic`) | `~350 ms` warm (`4–15 s` cold) | **`1.73 ms`** (`dromic_rs`) | Zero JIT warm-up, zero `pyproj` import |
+| `dromic.{numba,rust}.rhumb_distance_scalar` (`N = 1`) | `1,605 ns` (`math`) | `149.1 ns` (`6.71 M/s`) | **`91.7 ns` (`10.91 M/s`)** | Direct `METH_FASTCALL` (`7.7x` vs C `Geod.inv`) |
+| `dromic.{numba,rust}.rhumb_inverse_scalar` (`N = 1`) | `1,740 ns` (`math`) | `179.6 ns` (`5.57 M/s`) | **`115.8 ns` (`8.64 M/s`)** | `10,690x` vs `PyGeodesy.RhumbAux` |
+| `dromic.rust.geodesic_{inverse,direct,distance}_scalar` (`N = 1`) | `963` / `619` / `870 ns` | — | **`408.3`** / **`166.1`** / **`379.5 ns`** | Native Karney (2013) (`1.7x`–`2.3x` vs raw C `Geod`) |
+| `RhumbLine.position_scalar` / `RhumbPoint.distance_to` (oblique) | `1,510` / `1,094 ns` | `418` / `412 ns` | **`262`** / **`201 ns`** | Shared 17-`f64` / 11-`f64` zero-copy ABI |
+| `GeodesicLine.sample_uniform` / `geodesic_intermediate` (`100 pts`) | `9.81` / `11.40 µs` | — | **`5.11`** / **`5.91 µs`** | Native Rust 36-`f64` `GeodLineState` |
+| `geodesic_intersect` (`N = 1` / `10k`) | `7.78 µs` / `14.6 ms` (`8T`) | — | **`1.53 µs`** / **`0.81 ms`** | **`5.1x` scalar / `18.3x` batch** vs 8T C |
+| `geodesic_segment_intersect` (`N = 1` / `10k`) | `6.19 µs` / `27.8 ms` (`8T`) | — | **`1.07 µs`** / **`1.18 ms`** | **`5.8x` scalar / `23.2x` batch** vs 8T C |
+| `geodesic_cross_track` (`N = 1` / `10k`) | `11.25 µs` / `158.4 ms` (`8T`) | — | **`2.88 µs`** / **`2.79 ms`** | **`3.9x` scalar / `56.6x` batch** vs 8T C |
+| `rhumb_cross_track` (`N = 1` / `10k`) | `41.24 µs` / `23.5 ms` (`8T`) | — | **`4.09 µs`** / **`2.89 ms`** | **`10.1x` scalar / `8.1x` batch** vs 8T NumPy+C |
+| `geodesic_nearest_on_path` / `rhumb_nearest_on_path` (`M = 1k, Q = 1k`) | `103.0` / `160.2 ms` | — | **`2.59`** / **`3.51 ms`** | **`39.8x` / `45.6x`** native Schur-Bow + Rayon |
+| `geodesic_pdist` (`1k`, cond) / `geodesic_cdist` (`1k x 1k`) | `41.30` / `77.79 ns/cell` (`8T`) | — | **`2.97`** / **`5.37 ns/cell`** | **`337` / `186 M/s`** (`13.9x` / `14.5x` vs 8T C) |
+| `rhumb_pdist` (`M = 1,000`, condensed) | `205.3 ns/cell` (`8T`) | `2.47 ns/cell` (`405 M/s`) | **`0.88 ns/cell` (`1.14 Gcells/s`)** | Guaranteed `0-ULP` symmetry |
+| `RhumbPointTable(100k)` `within_radius` / `nearest_k(16)` (rhumb) | `0.98` / `1.66 ms` | `78` / `330 µs` | **`21`** / **`50 µs`** | SIMD ECEF chord prefilter + binary max-heap |
+| `RhumbPointTable(100k)` `within_radius` / `nearest_k(16)` (geodesic) | `pyproj` refine | — | **`24`** / **`51 µs`** | Zero-`pyproj` native Rust Karney refinement |
+| `MARS` / `FAI_SPHERE` `geodesic_inverse` (`1M`) | `pyproj` C | — | **`8.88`** / **`3.22 ns/pair`** | **`113` / `311 Mpairs/s`** custom ellipsoids |
+| `GRS80` / `MARS` / `FAI_SPHERE` `rhumb_inverse` (`1M`) | `55.1` / `23.1 ns` (`8T`) | `10.9` / `7.71 ns` | **`2.62` / `2.64` / `2.65 ns`** | **`377–382 Mpairs/s`** custom ellipsoids |
 
 ---
 
@@ -162,8 +167,8 @@ Evaluated across `1,000,000` global random pairs (`|lat| <= 75°`) and `1,000,00
 
 ### Throughput Comparison (`ns/pair`, lower is faster)
 
-| Platform | Textbook NumPy Haversine (1T) | `dromic` NumPy (1T / 8T) | `dromic` Numba (1T / MT) | `dromic` Rust (1T) | `dromic` Rust (Rayon MT) | `dromic` Geodesic (8T C) |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Windows AMD64 (32c, `avx2+fma`)** | `49.0 ns` (`20.4 M/s`) | `65.4` / **`46.9 ns`** (`1.05x`) | `54.6` / **`4.3 ns`** (`11.4x`) | **`13.5 ns`** (`out=`, **`3.63x`**) | **`1.07 ns`** (`out=`, **`937 M/s`**, **`45.8x`**) | `68.4 ns` (`1.40x` of Hav) |
-| **Linux `x86_64` CI (4c, `avx512`)** | `54.6 ns` (`18.3 M/s`) | `104.9 ns` | `105.1` / **`36.5 ns`** (`1.50x`) | **`14.7 ns`** (**`3.71x`**) | **`6.0 ns`** (`167 M/s`, **`9.10x`**) | `332.9 ns` |
-| **Linux `aarch64` CI (4c, `neon`)** | `61.4 ns` (`16.3 M/s`) | `155.8 ns` | `123.7` / **`31.3 ns`** (`1.96x`) | **`57.2 ns`** (**`1.07x`**) | **`15.1 ns`** (`66.3 M/s`, **`4.07x`**) | `243.8 ns` |
+| Platform | Textbook NumPy Haversine (1T) | `dromic` NumPy (1T / 8T) | `dromic` Rhumb Rust (1T / MT) | `dromic` Geodesic Rust (1T / MT) | `dromic` Geodesic (8T C) |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| **Windows AMD64 (32c, `avx2+fma`)** | `47.3 ns` (`21.1 M/s`) | `65.8` / **`46.9 ns`** (`1.01x`) | **`13.5 ns`** / **`1.07 ns`** (`937 M/s`, **`44x`**) | `72.6 ns` / **`6.6 ns`** (`151 M/s`, **`7.1x` vs Hav**) | `82.8 ns` |
+| **Linux `x86_64` CI (4c, `avx512`)** | `54.6 ns` (`18.3 M/s`) | `104.9 ns` | **`14.7 ns`** / **`6.0 ns`** (`167 M/s`, **`9.1x`**) | *(measured on CI push)* | `332.9 ns` |
+| **Linux `aarch64` CI (4c, `neon`)** | `61.4 ns` (`16.3 M/s`) | `155.8 ns` | **`57.2 ns`** / **`15.1 ns`** (`66.3 M/s`, **`4.1x`**) | *(measured on CI push)* | `243.8 ns` |

@@ -14,12 +14,13 @@ from __future__ import annotations
 import math
 import threading
 from collections.abc import Callable
-from typing import Any, overload
+from typing import Any, Literal, NamedTuple, overload
 
 import numpy as np
 from numpy.typing import NDArray
 
 from dromic._constants import WGS84_A, WGS84_B, WGS84_E2
+from dromic._interop import CoordOrder, _validate_coord_order
 from dromic._math import (
     _as_float64_masked_safe,
     broadcast_float64,
@@ -29,6 +30,130 @@ from dromic._math import (
 )
 from dromic._pool import run_in_pool
 from dromic._types import ArrayInput, ArrayLike, FloatArray, ScalarInput
+
+GeodesicBackend = Literal["pyproj", "rust"]
+
+
+class _GeodesicBundle(NamedTuple):
+    """Atomic immutable snapshot of the active geodesic & fused-geometry backend."""
+
+    name: GeodesicBackend
+    inv_scalar: Any = None
+    dir_scalar: Any = None
+    dist_scalar: Any = None
+    azi_scalar: Any = None
+    inv_fast: Any = None
+    dir_fast: Any = None
+    dist_fast: Any = None
+    azi_fast: Any = None
+    inv_batch: Any = None
+    dir_batch: Any = None
+    dist_batch: Any = None
+    azi_batch: Any = None
+    cdist: Any = None
+    pdist: Any = None
+    leg_lengths: Any = None
+    path_length: Any = None
+    intermediate: Any = None
+    polygon_area_perimeter: Any = None
+    pack_line: Any = None
+    line_pos_scalar: Any = None
+    line_pos_array: Any = None
+    line_sample_uniform: Any = None
+    pack_ellipsoid_params: Any = None
+    ell_inv_scalar: Any = None
+    ell_dir_scalar: Any = None
+    ell_dist_scalar: Any = None
+    ell_azi_scalar: Any = None
+    ell_inv_batch: Any = None
+    ell_dir_batch: Any = None
+    ell_dist_batch: Any = None
+    ell_azi_batch: Any = None
+    ell_polygon: Any = None
+    intersect_scalar: Any = None
+    intersect_batch: Any = None
+    segment_intersect_scalar: Any = None
+    segment_intersect_batch: Any = None
+    geod_xtd_scalar: Any = None
+    geod_xtd_batch: Any = None
+    rhumb_xtd_scalar: Any = None
+    rhumb_xtd_batch: Any = None
+    geod_nearest_on_path_scalar: Any = None
+    geod_nearest_on_path: Any = None
+    rhumb_nearest_on_path_full_scalar: Any = None
+    rhumb_nearest_on_path_full: Any = None
+    table_within_radius_geodesic: Any = None
+    table_nearest_k_geodesic: Any = None
+    parallel: bool = True
+    parallel_threshold: int = 512
+
+
+_PYPROJ_GEODESIC_BUNDLE: _GeodesicBundle = _GeodesicBundle(name="pyproj")
+_GEOD_BUNDLE: _GeodesicBundle = _PYPROJ_GEODESIC_BUNDLE
+_GeodCtxGetter = Callable[[], _GeodesicBundle | None]
+_GEOD_CTX_GETTER: _GeodCtxGetter | None = None
+
+_GEOD_INV_SCALAR_RUST: Any = None
+_GEOD_DIR_SCALAR_RUST: Any = None
+_GEOD_DIST_SCALAR_RUST: Any = None
+_GEOD_AZI_SCALAR_RUST: Any = None
+_GEOD_INV_FAST: Any = None
+_GEOD_DIR_FAST: Any = None
+_GEOD_DIST_FAST: Any = None
+_GEOD_AZI_FAST: Any = None
+
+
+def _install_direct_geod_ptrs(b: _GeodesicBundle | None) -> None:
+    global _GEOD_INV_SCALAR_RUST, _GEOD_DIR_SCALAR_RUST
+    global _GEOD_DIST_SCALAR_RUST, _GEOD_AZI_SCALAR_RUST
+    global _GEOD_INV_FAST, _GEOD_DIR_FAST, _GEOD_DIST_FAST, _GEOD_AZI_FAST
+    if b is None:
+        _GEOD_INV_SCALAR_RUST = None
+        _GEOD_DIR_SCALAR_RUST = None
+        _GEOD_DIST_SCALAR_RUST = None
+        _GEOD_AZI_SCALAR_RUST = None
+        _GEOD_INV_FAST = None
+        _GEOD_DIR_FAST = None
+        _GEOD_DIST_FAST = None
+        _GEOD_AZI_FAST = None
+    else:
+        _GEOD_INV_SCALAR_RUST = b.inv_scalar
+        _GEOD_DIR_SCALAR_RUST = b.dir_scalar
+        _GEOD_DIST_SCALAR_RUST = b.dist_scalar
+        _GEOD_AZI_SCALAR_RUST = b.azi_scalar
+        _GEOD_INV_FAST = b.inv_fast
+        _GEOD_DIR_FAST = b.dir_fast
+        _GEOD_DIST_FAST = b.dist_fast
+        _GEOD_AZI_FAST = b.azi_fast
+
+
+def _set_geodesic_bundle(bundle: _GeodesicBundle) -> None:
+    """Atomically swap the process-wide geodesic backend snapshot."""
+    global _GEOD_BUNDLE
+    _GEOD_BUNDLE = bundle
+    if _GEOD_CTX_GETTER is None:
+        _install_direct_geod_ptrs(bundle)
+
+
+def _set_geodesic_context_getter(getter: _GeodCtxGetter | None) -> None:
+    """Install (or clear with `None`) the active-context `_GeodesicBundle` getter."""
+    global _GEOD_CTX_GETTER
+    _GEOD_CTX_GETTER = getter
+    if getter is not None:
+        _install_direct_geod_ptrs(None)
+    else:
+        _install_direct_geod_ptrs(_GEOD_BUNDLE)
+
+
+def _active_geodesic_bundle() -> _GeodesicBundle:
+    """Return the innermost scoped `_GeodesicBundle`, else the process-wide default."""
+    getter = _GEOD_CTX_GETTER
+    if getter is not None:
+        b = getter()
+        if b is not None:
+            return b
+    return _GEOD_BUNDLE
+
 
 _GEOD_INIT_LOCK = threading.Lock()
 _WGS84_GEOD: Any = None
@@ -154,8 +279,21 @@ _GEOD_FWD: Callable[..., Any] = _boot_fwd
 _isfinite = math.isfinite
 _NAN: float = math.nan
 _F64_DTYPE = np.dtype(np.float64)
+_F32_DTYPE = np.dtype(np.float32)
 _NDARRAY = np.ndarray
 _SCALAR_TYPES = (int, float, np.floating, np.integer)
+
+
+def _promote_geod(x: Any) -> NDArray[Any]:
+    """float64/float32 ndarrays pass through zero-copy; MaskedArray fills masks with NaN."""
+    if type(x) is _NDARRAY and (x.dtype == _F64_DTYPE or x.dtype == _F32_DTYPE):
+        res: NDArray[Any] = x
+        return res
+    if isinstance(x, np.ma.MaskedArray):
+        return np.asarray(np.ma.filled(x.astype(np.float64), np.nan), dtype=np.float64)
+    return np.asarray(x, dtype=np.float64)
+
+
 _TINY_1D_GEOD_THRESHOLD: int = 12
 _TINY_1D_GEOD_DIR_THRESHOLD: int = 10
 _XTD_BATCH_THRESHOLD: int = 8
@@ -743,12 +881,27 @@ def geodesic_inverse_scalar(
 ) -> tuple[float, float, float]:
     """Solve the scalar WGS84 inverse geodesic problem, returning native Python floats."""
     if (
+        (rs_fn := _GEOD_INV_SCALAR_RUST) is not None
+        and type(lat1) is float
+        and type(lon1) is float
+        and type(lat2) is float
+        and type(lon2) is float
+    ):
+        res_rs: tuple[float, float, float] = rs_fn(lat1, lon1, lat2, lon2)
+        return res_rs
+
+    if (
         type(lat1) is not float
         or type(lon1) is not float
         or type(lat2) is not float
         or type(lon2) is not float
     ):
         lat1, lon1, lat2, lon2 = float(lat1), float(lon1), float(lat2), float(lon2)
+
+    gb = _GEOD_BUNDLE if _GEOD_CTX_GETTER is None else _active_geodesic_bundle()
+    if gb.inv_scalar is not None:
+        res_g: tuple[float, float, float] = gb.inv_scalar(lat1, lon1, lat2, lon2)
+        return res_g
 
     if not (
         -90.0 <= lat1 <= 90.0 and -90.0 <= lat2 <= 90.0 and _isfinite(lon1) and _isfinite(lon2)
@@ -785,12 +938,27 @@ def geodesic_direct_scalar(
 ) -> tuple[float, float, float]:
     """Solve the scalar WGS84 direct geodesic problem, returning native Python floats."""
     if (
+        (rs_fn := _GEOD_DIR_SCALAR_RUST) is not None
+        and type(lat1) is float
+        and type(lon1) is float
+        and type(azi1) is float
+        and type(s12) is float
+    ):
+        res_rs: tuple[float, float, float] = rs_fn(lat1, lon1, azi1, s12)
+        return res_rs
+
+    if (
         type(lat1) is not float
         or type(lon1) is not float
         or type(azi1) is not float
         or type(s12) is not float
     ):
         lat1, lon1, azi1, s12 = float(lat1), float(lon1), float(azi1), float(s12)
+
+    gb = _GEOD_BUNDLE if _GEOD_CTX_GETTER is None else _active_geodesic_bundle()
+    if gb.dir_scalar is not None:
+        res_g: tuple[float, float, float] = gb.dir_scalar(lat1, lon1, azi1, s12)
+        return res_g
 
     if not (-90.0 <= lat1 <= 90.0 and _isfinite(lon1) and _isfinite(azi1) and _isfinite(s12)):
         return _NAN, _NAN, _NAN
@@ -821,12 +989,27 @@ def geodesic_direct_scalar(
 def geodesic_distance_scalar(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     """Solve the scalar WGS84 inverse geodesic distance `s12` (meters) as a native float."""
     if (
+        (rs_fn := _GEOD_DIST_SCALAR_RUST) is not None
+        and type(lat1) is float
+        and type(lon1) is float
+        and type(lat2) is float
+        and type(lon2) is float
+    ):
+        res_rs: float = rs_fn(lat1, lon1, lat2, lon2)
+        return res_rs
+
+    if (
         type(lat1) is not float
         or type(lon1) is not float
         or type(lat2) is not float
         or type(lon2) is not float
     ):
         lat1, lon1, lat2, lon2 = float(lat1), float(lon1), float(lat2), float(lon2)
+
+    gb = _GEOD_BUNDLE if _GEOD_CTX_GETTER is None else _active_geodesic_bundle()
+    if gb.dist_scalar is not None:
+        res_g: float = gb.dist_scalar(lat1, lon1, lat2, lon2)
+        return res_g
 
     if not (
         -90.0 <= lat1 <= 90.0 and -90.0 <= lat2 <= 90.0 and _isfinite(lon1) and _isfinite(lon2)
@@ -840,12 +1023,27 @@ def geodesic_distance_scalar(lat1: float, lon1: float, lat2: float, lon2: float)
 def geodesic_azimuth_scalar(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     """Solve the scalar WGS84 initial geodesic azimuth (degrees in `[0, 360)`) as a native float."""
     if (
+        (rs_fn := _GEOD_AZI_SCALAR_RUST) is not None
+        and type(lat1) is float
+        and type(lon1) is float
+        and type(lat2) is float
+        and type(lon2) is float
+    ):
+        res_rs: float = rs_fn(lat1, lon1, lat2, lon2)
+        return res_rs
+
+    if (
         type(lat1) is not float
         or type(lon1) is not float
         or type(lat2) is not float
         or type(lon2) is not float
     ):
         lat1, lon1, lat2, lon2 = float(lat1), float(lon1), float(lat2), float(lon2)
+
+    gb = _GEOD_BUNDLE if _GEOD_CTX_GETTER is None else _active_geodesic_bundle()
+    if gb.azi_scalar is not None:
+        res_g: float = gb.azi_scalar(lat1, lon1, lat2, lon2)
+        return res_g
 
     if not (
         -90.0 <= lat1 <= 90.0 and -90.0 <= lat2 <= 90.0 and _isfinite(lon1) and _isfinite(lon2)
@@ -974,11 +1172,30 @@ def geodesic_inverse(
     """
     if threads is not None and (isinstance(threads, bool) or threads < 1):
         raise ValueError(f"threads must be >= 1, got {threads!r}.")
-    if out is not None:
-        return _geodesic_inverse_out(lat1, lon1, lat2, lon2, out, threads)
+
+    # Fast 4-arg matched Rust ndarray path (zero dispatch tax when no scope is active)
+    if (
+        out is None
+        and threads is None
+        and type(lat1) is _NDARRAY
+        and type(lon1) is _NDARRAY
+        and type(lat2) is _NDARRAY
+        and type(lon2) is _NDARRAY
+        and (lat1.ndim or lon1.ndim or lat2.ndim or lon2.ndim)
+        and (rs_fast := _GEOD_INV_FAST) is not None
+    ):
+        res_fast: tuple[FloatArray, FloatArray, FloatArray] = rs_fast(lat1, lon1, lat2, lon2)
+        return res_fast
 
     # Tier 1: exact Python float fast path (inlined to avoid extra call frame)
     if type(lat1) is float and type(lon1) is float and type(lat2) is float and type(lon2) is float:
+        if out is not None:
+            raise ValueError("out= is not supported for scalar or 0-D inputs.")
+        if (rs_s := _GEOD_INV_SCALAR_RUST) is not None:
+            res_s: tuple[float, float, float] = rs_s(lat1, lon1, lat2, lon2)
+            return res_s
+        if _GEOD_CTX_GETTER is not None:
+            return geodesic_inverse_scalar(lat1, lon1, lat2, lon2)
         if not (
             -90.0 <= lat1 <= 90.0 and -90.0 <= lat2 <= 90.0 and _isfinite(lon1) and _isfinite(lon2)
         ):
@@ -1002,6 +1219,46 @@ def geodesic_inverse(
         if dist == 0.0:
             dist = 0.0
         return az1, az2, dist
+
+    gb = _GEOD_BUNDLE if _GEOD_CTX_GETTER is None else _active_geodesic_bundle()
+    if gb.inv_batch is not None:
+        if (
+            isinstance(lat1, _SCALAR_TYPES)
+            and isinstance(lon1, _SCALAR_TYPES)
+            and isinstance(lat2, _SCALAR_TYPES)
+            and isinstance(lon2, _SCALAR_TYPES)
+        ):
+            if out is not None:
+                raise ValueError("out= is not supported for scalar or 0-D inputs.")
+            res_sc: tuple[float, float, float] = gb.inv_scalar(
+                float(lat1), float(lon1), float(lat2), float(lon2)
+            )
+            return res_sc
+        la1_r = _promote_geod(lat1)
+        lo1_r = _promote_geod(lon1)
+        la2_r = _promote_geod(lat2)
+        lo2_r = _promote_geod(lon2)
+        if la1_r.ndim == 0 and lo1_r.ndim == 0 and la2_r.ndim == 0 and lo2_r.ndim == 0:
+            if out is not None:
+                raise ValueError("out= is not supported for scalar or 0-D inputs.")
+            res_0d: tuple[float, float, float] = gb.inv_scalar(
+                float(la1_r.item()), float(lo1_r.item()), float(la2_r.item()), float(lo2_r.item())
+            )
+            return res_0d
+        res_rb: tuple[FloatArray, FloatArray, FloatArray] = gb.inv_batch(
+            la1_r,
+            lo1_r,
+            la2_r,
+            lo2_r,
+            out,
+            None if threads is None else int(threads),
+            gb.parallel,
+            gb.parallel_threshold,
+        )
+        return res_rb
+
+    if out is not None:
+        return _geodesic_inverse_out(lat1, lon1, lat2, lon2, out, threads)
 
     # Tier 2: numeric scalars (int, float, np.floating, np.integer)
     if (
@@ -1241,11 +1498,30 @@ def geodesic_direct(
     """
     if threads is not None and (isinstance(threads, bool) or threads < 1):
         raise ValueError(f"threads must be >= 1, got {threads!r}.")
-    if out is not None:
-        return _geodesic_direct_out(lat1, lon1, azi1, s12, out, threads)
+
+    # Fast 4-arg matched Rust ndarray path (zero dispatch tax when no scope is active)
+    if (
+        out is None
+        and threads is None
+        and type(lat1) is _NDARRAY
+        and type(lon1) is _NDARRAY
+        and type(azi1) is _NDARRAY
+        and type(s12) is _NDARRAY
+        and (lat1.ndim or lon1.ndim or azi1.ndim or s12.ndim)
+        and (rs_fast := _GEOD_DIR_FAST) is not None
+    ):
+        res_fast: tuple[FloatArray, FloatArray, FloatArray] = rs_fast(lat1, lon1, azi1, s12)
+        return res_fast
 
     # Tier 1: exact Python float fast path (inlined to avoid extra call frame)
     if type(lat1) is float and type(lon1) is float and type(azi1) is float and type(s12) is float:
+        if out is not None:
+            raise ValueError("out= is not supported for scalar or 0-D inputs.")
+        if (rs_s := _GEOD_DIR_SCALAR_RUST) is not None:
+            res_s: tuple[float, float, float] = rs_s(lat1, lon1, azi1, s12)
+            return res_s
+        if _GEOD_CTX_GETTER is not None:
+            return geodesic_direct_scalar(lat1, lon1, azi1, s12)
         if not (-90.0 <= lat1 <= 90.0 and _isfinite(lon1) and _isfinite(azi1) and _isfinite(s12)):
             return _NAN, _NAN, _NAN
         lon2: float
@@ -1265,6 +1541,46 @@ def geodesic_direct(
         elif az2 == 0.0:
             az2 = 0.0
         return lat2, lon2, az2
+
+    gb = _GEOD_BUNDLE if _GEOD_CTX_GETTER is None else _active_geodesic_bundle()
+    if gb.dir_batch is not None:
+        if (
+            isinstance(lat1, _SCALAR_TYPES)
+            and isinstance(lon1, _SCALAR_TYPES)
+            and isinstance(azi1, _SCALAR_TYPES)
+            and isinstance(s12, _SCALAR_TYPES)
+        ):
+            if out is not None:
+                raise ValueError("out= is not supported for scalar or 0-D inputs.")
+            res_sc: tuple[float, float, float] = gb.dir_scalar(
+                float(lat1), float(lon1), float(azi1), float(s12)
+            )
+            return res_sc
+        la1_r = _promote_geod(lat1)
+        lo1_r = _promote_geod(lon1)
+        az1_r = _promote_geod(azi1)
+        s12_r = _promote_geod(s12)
+        if la1_r.ndim == 0 and lo1_r.ndim == 0 and az1_r.ndim == 0 and s12_r.ndim == 0:
+            if out is not None:
+                raise ValueError("out= is not supported for scalar or 0-D inputs.")
+            res_0d: tuple[float, float, float] = gb.dir_scalar(
+                float(la1_r.item()), float(lo1_r.item()), float(az1_r.item()), float(s12_r.item())
+            )
+            return res_0d
+        res_rb: tuple[FloatArray, FloatArray, FloatArray] = gb.dir_batch(
+            la1_r,
+            lo1_r,
+            az1_r,
+            s12_r,
+            out,
+            None if threads is None else int(threads),
+            gb.parallel,
+            gb.parallel_threshold,
+        )
+        return res_rb
+
+    if out is not None:
+        return _geodesic_direct_out(lat1, lon1, azi1, s12, out, threads)
 
     # Tier 2: numeric scalars (int, float, np.floating, np.integer)
     if (
@@ -1504,6 +1820,11 @@ def geodesic_distance(
         and type(lat2) is float
         and type(lon2) is float
     ):
+        if (rs_s := _GEOD_DIST_SCALAR_RUST) is not None:
+            res_s: float = rs_s(lat1, lon1, lat2, lon2)
+            return res_s
+        if _GEOD_CTX_GETTER is not None:
+            return geodesic_distance_scalar(lat1, lon1, lat2, lon2)
         if not (
             -90.0 <= lat1 <= 90.0 and -90.0 <= lat2 <= 90.0 and _isfinite(lon1) and _isfinite(lon2)
         ):
@@ -1511,12 +1832,60 @@ def geodesic_distance(
         dist: float = _GEOD_INV(lon1, lat1, lon2, lat2, False, False, False)[2]
         return 0.0 if dist == 0.0 else dist
 
+    if (
+        out is None
+        and threads is None
+        and type(lat1) is _NDARRAY
+        and type(lon1) is _NDARRAY
+        and type(lat2) is _NDARRAY
+        and type(lon2) is _NDARRAY
+        and (lat1.ndim or lon1.ndim or lat2.ndim or lon2.ndim)
+        and (rs_fast := _GEOD_DIST_FAST) is not None
+    ):
+        res_fast: FloatArray = rs_fast(lat1, lon1, lat2, lon2)
+        return res_fast
+
     _check_threads(threads)
 
     if type(lat1) is float and type(lon1) is float and type(lat2) is float and type(lon2) is float:
         if out is not None:
             raise ValueError("out= is not supported for scalar or 0-D inputs.")
         return geodesic_distance_scalar(lat1, lon1, lat2, lon2)
+
+    gb = _GEOD_BUNDLE if _GEOD_CTX_GETTER is None else _active_geodesic_bundle()
+    if gb.dist_batch is not None:
+        if (
+            isinstance(lat1, _SCALAR_TYPES)
+            and isinstance(lon1, _SCALAR_TYPES)
+            and isinstance(lat2, _SCALAR_TYPES)
+            and isinstance(lon2, _SCALAR_TYPES)
+        ):
+            if out is not None:
+                raise ValueError("out= is not supported for scalar or 0-D inputs.")
+            res_sc: float = gb.dist_scalar(float(lat1), float(lon1), float(lat2), float(lon2))
+            return res_sc
+        la1_r = _promote_geod(lat1)
+        lo1_r = _promote_geod(lon1)
+        la2_r = _promote_geod(lat2)
+        lo2_r = _promote_geod(lon2)
+        if la1_r.ndim == 0 and lo1_r.ndim == 0 and la2_r.ndim == 0 and lo2_r.ndim == 0:
+            if out is not None:
+                raise ValueError("out= is not supported for scalar or 0-D inputs.")
+            res_0d: float = gb.dist_scalar(
+                float(la1_r.item()), float(lo1_r.item()), float(la2_r.item()), float(lo2_r.item())
+            )
+            return res_0d
+        res_rb: FloatArray = gb.dist_batch(
+            la1_r,
+            lo1_r,
+            la2_r,
+            lo2_r,
+            out,
+            None if threads is None else int(threads),
+            gb.parallel,
+            gb.parallel_threshold,
+        )
+        return res_rb
 
     is_scalar, la1, lo1, la2, lo2 = _fast_broadcast_batch(lat1, lon1, lat2, lon2)
     if is_scalar:
@@ -1687,6 +2056,11 @@ def geodesic_azimuth(
         and type(lat2) is float
         and type(lon2) is float
     ):
+        if (rs_s := _GEOD_AZI_SCALAR_RUST) is not None:
+            res_s: float = rs_s(lat1, lon1, lat2, lon2)
+            return res_s
+        if _GEOD_CTX_GETTER is not None:
+            return geodesic_azimuth_scalar(lat1, lon1, lat2, lon2)
         if not (
             -90.0 <= lat1 <= 90.0 and -90.0 <= lat2 <= 90.0 and _isfinite(lon1) and _isfinite(lon2)
         ):
@@ -1700,12 +2074,60 @@ def geodesic_azimuth(
             az1 = 0.0
         return az1
 
+    if (
+        out is None
+        and threads is None
+        and type(lat1) is _NDARRAY
+        and type(lon1) is _NDARRAY
+        and type(lat2) is _NDARRAY
+        and type(lon2) is _NDARRAY
+        and (lat1.ndim or lon1.ndim or lat2.ndim or lon2.ndim)
+        and (rs_fast := _GEOD_AZI_FAST) is not None
+    ):
+        res_fast: FloatArray = rs_fast(lat1, lon1, lat2, lon2)
+        return res_fast
+
     _check_threads(threads)
 
     if type(lat1) is float and type(lon1) is float and type(lat2) is float and type(lon2) is float:
         if out is not None:
             raise ValueError("out= is not supported for scalar or 0-D inputs.")
         return geodesic_azimuth_scalar(lat1, lon1, lat2, lon2)
+
+    gb = _GEOD_BUNDLE if _GEOD_CTX_GETTER is None else _active_geodesic_bundle()
+    if gb.azi_batch is not None:
+        if (
+            isinstance(lat1, _SCALAR_TYPES)
+            and isinstance(lon1, _SCALAR_TYPES)
+            and isinstance(lat2, _SCALAR_TYPES)
+            and isinstance(lon2, _SCALAR_TYPES)
+        ):
+            if out is not None:
+                raise ValueError("out= is not supported for scalar or 0-D inputs.")
+            res_sc: float = gb.azi_scalar(float(lat1), float(lon1), float(lat2), float(lon2))
+            return res_sc
+        la1_r = _promote_geod(lat1)
+        lo1_r = _promote_geod(lon1)
+        la2_r = _promote_geod(lat2)
+        lo2_r = _promote_geod(lon2)
+        if la1_r.ndim == 0 and lo1_r.ndim == 0 and la2_r.ndim == 0 and lo2_r.ndim == 0:
+            if out is not None:
+                raise ValueError("out= is not supported for scalar or 0-D inputs.")
+            res_0d: float = gb.azi_scalar(
+                float(la1_r.item()), float(lo1_r.item()), float(la2_r.item()), float(lo2_r.item())
+            )
+            return res_0d
+        res_rb: FloatArray = gb.azi_batch(
+            la1_r,
+            lo1_r,
+            la2_r,
+            lo2_r,
+            out,
+            None if threads is None else int(threads),
+            gb.parallel,
+            gb.parallel_threshold,
+        )
+        return res_rb
 
     is_scalar, la1, lo1, la2, lo2 = _fast_broadcast_batch(lat1, lon1, lat2, lon2)
     if is_scalar:
@@ -1863,6 +2285,20 @@ def geodesic_intermediate(
         k = 1 if n_points is None else int(n_points)
         return np.full(k, _NAN, dtype=np.float64), np.full(k, _NAN, dtype=np.float64)
 
+    gb = _GEOD_BUNDLE if _GEOD_CTX_GETTER is None else _active_geodesic_bundle()
+    if gb.intermediate is not None:
+        res_int: tuple[FloatArray, FloatArray] = gb.intermediate(
+            la1,
+            lo1,
+            la2,
+            lo2,
+            None if n_points is None else int(n_points),
+            None if max_del_s is None else float(max_del_s),
+            bool(include_start),
+            bool(include_end),
+        )
+        return res_int
+
     initial_idx = 0 if include_start else 1
     terminus_idx = 0 if include_end else 1
 
@@ -1943,8 +2379,8 @@ def _vertex_valid(la: FloatArray, lo: FloatArray) -> _BoolArray:
 def geodesic_leg_lengths(lats: ArrayLike, lons: ArrayLike) -> FloatArray:
     """Return the WGS84 geodesic length (meters) of each leg of a polyline.
 
-    Wraps public `pyproj.Geod.line_lengths`. Returns shape `(max(0, M - 1),)`; legs
-    touching a domain-invalid vertex are `NaN`.
+    Wraps public `pyproj.Geod.line_lengths` (or native Karney Rust solver when active).
+    Returns shape `(max(0, M - 1),)`; legs touching a domain-invalid vertex are `NaN`.
 
     Examples
     --------
@@ -1952,6 +2388,19 @@ def geodesic_leg_lengths(lats: ArrayLike, lons: ArrayLike) -> FloatArray:
     >>> [round(float(x), 2) for x in dromic.geodesic_leg_lengths([0.0, 0.0, 0.0], [0.0, 1.0, 2.0])]
     [111319.49, 111319.49]
     """
+    gb = _GEOD_BUNDLE if _GEOD_CTX_GETTER is None else _active_geodesic_bundle()
+    if gb.leg_lengths is not None:
+        la_r = _promote_geod(lats)
+        lo_r = _promote_geod(lons)
+        if la_r.ndim != 1 or lo_r.ndim != 1 or la_r.shape != lo_r.shape:
+            raise ValueError(
+                f"lats and lons must be 1-D arrays of equal length, got shapes {la_r.shape} and "
+                f"{lo_r.shape}."
+            )
+        if la_r.shape[0] <= 1:
+            return np.empty(0, dtype=np.float64)
+        res_ll: FloatArray = gb.leg_lengths(la_r, lo_r, gb.parallel, gb.parallel_threshold, None)
+        return res_ll
     la, lo = _as_vertex_arrays(lats, lons)
     m = la.shape[0]
     if m <= 1:
@@ -1974,8 +2423,8 @@ def geodesic_leg_lengths(lats: ArrayLike, lons: ArrayLike) -> FloatArray:
 def geodesic_path_length(lats: ArrayLike, lons: ArrayLike) -> float:
     """Return the total WGS84 geodesic length (meters) of a polyline.
 
-    Wraps public `pyproj.Geod.line_length`. `M <= 1` returns `0.0`; any domain-invalid
-    vertex returns `NaN`.
+    Wraps public `pyproj.Geod.line_length` (or native Karney Rust solver when active).
+    `M <= 1` returns `0.0`; any domain-invalid vertex returns `NaN`.
 
     Examples
     --------
@@ -1983,6 +2432,19 @@ def geodesic_path_length(lats: ArrayLike, lons: ArrayLike) -> float:
     >>> round(dromic.geodesic_path_length([0.0, 0.0, 0.0], [0.0, 1.0, 2.0]), 2)
     222638.98
     """
+    gb = _GEOD_BUNDLE if _GEOD_CTX_GETTER is None else _active_geodesic_bundle()
+    if gb.path_length is not None:
+        la_r = _promote_geod(lats)
+        lo_r = _promote_geod(lons)
+        if la_r.ndim != 1 or lo_r.ndim != 1 or la_r.shape != lo_r.shape:
+            raise ValueError(
+                f"lats and lons must be 1-D arrays of equal length, got shapes {la_r.shape} and "
+                f"{lo_r.shape}."
+            )
+        if la_r.shape[0] <= 1:
+            return 0.0
+        total_r = float(gb.path_length(la_r, lo_r, gb.parallel, gb.parallel_threshold, None))
+        return 0.0 if total_r == 0.0 else total_r
     la, lo = _as_vertex_arrays(lats, lons)
     if la.shape[0] <= 1:
         return 0.0
@@ -1996,9 +2458,9 @@ def geodesic_path_length(lats: ArrayLike, lons: ArrayLike) -> float:
 def geodesic_polygon_area_perimeter(lats: ArrayLike, lons: ArrayLike) -> tuple[float, float]:
     """Return signed WGS84 geodesic polygon `(area_m2, perimeter_m)`.
 
-    Wraps public `pyproj.Geod.polygon_area_perimeter` (Karney 2013). Area is positive
-    for counter-clockwise vertex order. The polygon is closed implicitly. `M <= 1`
-    returns `(0.0, 0.0)`; any domain-invalid vertex returns `(NaN, NaN)`.
+    Wraps public `pyproj.Geod.polygon_area_perimeter` (or native Karney Rust solver when
+    active). Area is positive for counter-clockwise vertex order. The polygon is closed
+    implicitly. `M <= 1` returns `(0.0, 0.0)`; any domain-invalid vertex returns `(NaN, NaN)`.
 
     Examples
     --------
@@ -2014,6 +2476,12 @@ def geodesic_polygon_area_perimeter(lats: ArrayLike, lons: ArrayLike) -> tuple[f
         return 0.0, 0.0
     if not bool(_vertex_valid(la, lo).all()):
         return _NAN, _NAN
+    gb = _GEOD_BUNDLE if _GEOD_CTX_GETTER is None else _active_geodesic_bundle()
+    if gb.polygon_area_perimeter is not None:
+        area_r, perim_r = gb.polygon_area_perimeter(la, lo)
+        af = float(area_r)
+        pf = float(perim_r)
+        return (0.0 if af == 0.0 else af), (0.0 if pf == 0.0 else pf)
     geod = _WGS84_GEOD if _WGS84_GEOD is not None else _ensure_pyproj()
     area, perim = geod.polygon_area_perimeter(lo, la)
     area_f = float(area)
@@ -2229,6 +2697,13 @@ def geodesic_cross_track_scalar(
         lat1, lon1 = float(lat1), float(lon1)
         lat2, lon2 = float(lat2), float(lon2)
         lat3, lon3 = float(lat3), float(lon3)
+
+    gb = _GEOD_BUNDLE if _GEOD_CTX_GETTER is None else _active_geodesic_bundle()
+    if gb.geod_xtd_scalar is not None:
+        res_x: tuple[float, float] = gb.geod_xtd_scalar(
+            lat1, lon1, lat2, lon2, lat3, lon3, bool(clamp)
+        )
+        return res_x
 
     if not (
         -90.0 <= lat1 <= 90.0
@@ -2462,6 +2937,7 @@ def geodesic_cross_track(
     *,
     clamp: bool = False,
     out: tuple[FloatArray, FloatArray] | None = None,
+    threads: int | None = None,
 ) -> tuple[float, float]: ...
 
 
@@ -2476,6 +2952,7 @@ def geodesic_cross_track(
     *,
     clamp: bool = False,
     out: tuple[FloatArray, FloatArray] | None = None,
+    threads: int | None = None,
 ) -> tuple[FloatArray, FloatArray]: ...
 
 
@@ -2490,6 +2967,7 @@ def geodesic_cross_track(
     *,
     clamp: bool = False,
     out: tuple[FloatArray, FloatArray] | None = None,
+    threads: int | None = None,
 ) -> tuple[FloatArray, FloatArray]: ...
 
 
@@ -2504,6 +2982,7 @@ def geodesic_cross_track(
     *,
     clamp: bool = False,
     out: tuple[FloatArray, FloatArray] | None = None,
+    threads: int | None = None,
 ) -> tuple[FloatArray, FloatArray]: ...
 
 
@@ -2518,6 +2997,7 @@ def geodesic_cross_track(
     *,
     clamp: bool = False,
     out: tuple[FloatArray, FloatArray] | None = None,
+    threads: int | None = None,
 ) -> tuple[FloatArray, FloatArray]: ...
 
 
@@ -2532,6 +3012,7 @@ def geodesic_cross_track(
     *,
     clamp: bool = False,
     out: tuple[FloatArray, FloatArray] | None = None,
+    threads: int | None = None,
 ) -> tuple[FloatArray, FloatArray]: ...
 
 
@@ -2546,6 +3027,7 @@ def geodesic_cross_track(
     *,
     clamp: bool = False,
     out: tuple[FloatArray, FloatArray] | None = None,
+    threads: int | None = None,
 ) -> tuple[FloatArray, FloatArray]: ...
 
 
@@ -2560,6 +3042,7 @@ def geodesic_cross_track(
     *,
     clamp: bool = False,
     out: tuple[FloatArray, FloatArray] | None = None,
+    threads: int | None = None,
 ) -> tuple[float, float] | tuple[FloatArray, FloatArray]: ...
 
 
@@ -2573,6 +3056,7 @@ def geodesic_cross_track(
     *,
     clamp: bool = False,
     out: tuple[FloatArray, FloatArray] | None = None,
+    threads: int | None = None,
 ) -> tuple[float, float] | tuple[FloatArray, FloatArray]:
     """Compute signed WGS84 geodesic cross-track and along-track distance `(xtd, atd)`.
 
@@ -2589,6 +3073,8 @@ def geodesic_cross_track(
     out : tuple of 2 ndarray of float64, optional
         Preallocated C-contiguous writeable `(xtd, atd)` buffers of the broadcast
         shape, filled in-place and returned (array inputs only).
+    threads : int or None, optional
+        Optional worker thread count override (`>= 1`) for batch inputs.
 
     Returns
     -------
@@ -2604,6 +3090,7 @@ def geodesic_cross_track(
     >>> (round(xtd, 2), round(atd, 2))
     (110574.39, 556597.45)
     """
+    _check_threads(threads)
     if (
         type(lat1) is float
         and type(lon1) is float
@@ -2662,6 +3149,23 @@ def geodesic_cross_track(
             float(lo3.item()),
             clamp=clamp,
         )
+
+    gb = _GEOD_BUNDLE if _GEOD_CTX_GETTER is None else _active_geodesic_bundle()
+    if gb.geod_xtd_batch is not None:
+        res_xb: tuple[FloatArray, FloatArray] = gb.geod_xtd_batch(
+            la1,
+            lo1,
+            la2,
+            lo2,
+            la3,
+            lo3,
+            bool(clamp),
+            out,
+            None if threads is None else int(threads),
+            gb.parallel,
+            gb.parallel_threshold,
+        )
+        return res_xb
 
     hoisted_leg = la1.ndim == 0 and lo1.ndim == 0 and la2.ndim == 0 and lo2.ndim == 0
     if hoisted_leg:
@@ -2904,6 +3408,12 @@ def _nearest_on_path_geodesic_batch(
     la: FloatArray, lo: FloatArray, qla: FloatArray, qlo: FloatArray
 ) -> tuple[NDArray[np.intp], FloatArray, FloatArray]:
     """Chord-prefiltered (or direct for `M <= 5`) nearest-leg solver for `Q` flat queries."""
+    gb = _GEOD_BUNDLE if _GEOD_CTX_GETTER is None else _active_geodesic_bundle()
+    if gb.geod_nearest_on_path is not None:
+        res_np: tuple[NDArray[np.intp], FloatArray, FloatArray] = gb.geod_nearest_on_path(
+            la, lo, qla, qlo, gb.parallel, gb.parallel_threshold, None
+        )
+        return res_np
     q_n = qla.shape[0]
     m_legs = la.shape[0] - 1
     out_idx: NDArray[np.intp] = np.full(q_n, -1, dtype=np.intp)
@@ -3081,6 +3591,10 @@ def geodesic_nearest_on_path(
     if type(lat3) is float and type(lon3) is float:
         if not (-90.0 <= lat3 <= 90.0 and _isfinite(lon3)):
             return -1, _NAN, _NAN
+        gb = _GEOD_BUNDLE if _GEOD_CTX_GETTER is None else _active_geodesic_bundle()
+        if gb.geod_nearest_on_path_scalar is not None:
+            r_idx, r_xtd, r_atd = gb.geod_nearest_on_path_scalar(la, lo, lat3, lon3)
+            return int(r_idx), float(r_xtd), float(r_atd)
         idx_1, xtd_1, atd_1 = _nearest_on_path_geodesic_batch(
             la, lo, np.array([lat3], dtype=np.float64), np.array([lon3], dtype=np.float64)
         )
@@ -3093,6 +3607,10 @@ def geodesic_nearest_on_path(
         lo3 = float(qlo_raw.item())
         if not (-90.0 <= la3 <= 90.0 and _isfinite(lo3)):
             return -1, _NAN, _NAN
+        gb = _GEOD_BUNDLE if _GEOD_CTX_GETTER is None else _active_geodesic_bundle()
+        if gb.geod_nearest_on_path_scalar is not None:
+            r_idx, r_xtd, r_atd = gb.geod_nearest_on_path_scalar(la, lo, la3, lo3)
+            return int(r_idx), float(r_xtd), float(r_atd)
         idx_1, xtd_1, atd_1 = _nearest_on_path_geodesic_batch(
             la, lo, np.array([la3], dtype=np.float64), np.array([lo3], dtype=np.float64)
         )
@@ -3196,6 +3714,12 @@ def _geodesic_intersect_scalar(
     la1: float, lo1: float, az1: float, la2: float, lo2: float, az2: float
 ) -> tuple[float, float, float, float]:
     """Fast scalar geodesic intersection via analytic unit-sphere seeding + 2-D tangent Newton."""
+    gb = _GEOD_BUNDLE if _GEOD_CTX_GETTER is None else _active_geodesic_bundle()
+    if gb.intersect_scalar is not None:
+        res_is: tuple[float, float, float, float] = gb.intersect_scalar(
+            la1, lo1, az1, la2, lo2, az2
+        )
+        return res_is
     if not (
         -90.0 <= la1 <= 90.0
         and -90.0 <= la2 <= 90.0
@@ -3676,6 +4200,21 @@ def geodesic_intersect(
             float(az2.item()),
         )
 
+    gb = _GEOD_BUNDLE if _GEOD_CTX_GETTER is None else _active_geodesic_bundle()
+    if gb.intersect_batch is not None:
+        res_ib: tuple[FloatArray, FloatArray, FloatArray, FloatArray] = gb.intersect_batch(
+            la1,
+            lo1,
+            az1,
+            la2,
+            lo2,
+            az2,
+            None if threads is None else int(threads),
+            gb.parallel,
+            gb.parallel_threshold,
+        )
+        return res_ib
+
     if la1.shape == lo1.shape == az1.shape == la2.shape == lo2.shape == az2.shape:
         la1_b, lo1_b, az1_b, la2_b, lo2_b, az2_b = la1, lo1, az1, la2, lo2, az2
     else:
@@ -3761,6 +4300,12 @@ def _geodesic_segment_intersect_scalar(
     lo4: float,
 ) -> tuple[float, float, float, float]:
     """Scalar finite segment intersection with midpoint seeding and 2-seed ambiguity guard."""
+    gb = _GEOD_BUNDLE if _GEOD_CTX_GETTER is None else _active_geodesic_bundle()
+    if gb.segment_intersect_scalar is not None:
+        res_ss: tuple[float, float, float, float] = gb.segment_intersect_scalar(
+            la1, lo1, la2, lo2, la3, lo3, la4, lo4
+        )
+        return res_ss
     if not (
         -90.0 <= la1 <= 90.0
         and -90.0 <= la2 <= 90.0
@@ -4122,6 +4667,23 @@ def geodesic_segment_intersect(
             float(o4.item()),
         )
 
+    gb = _GEOD_BUNDLE if _GEOD_CTX_GETTER is None else _active_geodesic_bundle()
+    if gb.segment_intersect_batch is not None:
+        res_sb: tuple[FloatArray, FloatArray, FloatArray, FloatArray] = gb.segment_intersect_batch(
+            a1,
+            o1,
+            a2,
+            o2,
+            a3,
+            o3,
+            a4,
+            o4,
+            None if threads is None else int(threads),
+            gb.parallel,
+            gb.parallel_threshold,
+        )
+        return res_sb
+
     if a1.shape == o1.shape == a2.shape == o2.shape == a3.shape == o3.shape == a4.shape == o4.shape:
         a1_b, o1_b, a2_b, o2_b, a3_b, o3_b, a4_b, o4_b = a1, o1, a2, o2, a3, o3, a4, o4
     else:
@@ -4314,18 +4876,23 @@ def geodesic_cdist(
     pts1: ArrayLike,
     pts2: ArrayLike,
     *,
+    order: CoordOrder = "latlon",
     out: FloatArray | None = None,
     threads: int | None = None,
 ) -> FloatArray:
-    """Compute the `(M, N)` pairwise WGS84 geodesic distance matrix (m) between `(lat, lon)` sets.
+    """Compute the `(M, N)` pairwise WGS84 geodesic distance matrix (m) between point sets.
 
     Uses row-tiled 32K L2 scratch buffers directly into `out` (eliminating `(M, N)`
-    broadcast temporaries) with `0 ULP` parity against `geodesic_distance`.
+    broadcast temporaries) with `0 ULP` parity against `geodesic_distance`, or dispatches
+    to the native SIMD/Rayon Rust solver when geodesic backend `'rust'` is active.
 
     Parameters
     ----------
     pts1, pts2 : array_like
-        Coordinate arrays of shape `(M, 2)` and `(N, 2)` with columns `(lat, lon)` in degrees.
+        Coordinate arrays of shape `(M, 2)` and `(N, 2)` in degrees (`(lat, lon)` when
+        `order='latlon'` or `(lon, lat)` when `order='lonlat'`).
+    order : {'latlon', 'lonlat'}, default 'latlon'
+        Column order of `pts1` and `pts2`.
     out : ndarray of float64, optional
         Preallocated C-contiguous writeable buffer of shape `(M, N)`.
     threads : int, optional
@@ -4338,9 +4905,25 @@ def geodesic_cdist(
     >>> [round(float(x), 2) for x in d[0]]
     [111319.49, 222638.98]
     """
+    ord_v = _validate_coord_order(order)
     _check_threads(threads)
     p1 = _as_coords_2d(pts1, "pts1")
     p2 = _as_coords_2d(pts2, "pts2")
+    if ord_v == "lonlat":
+        p1 = np.ascontiguousarray(p1[:, ::-1])
+        p2 = np.ascontiguousarray(p2[:, ::-1])
+    gb = _GEOD_BUNDLE if _GEOD_CTX_GETTER is None else _active_geodesic_bundle()
+    if gb.cdist is not None:
+        use_par = gb.parallel if threads is None else (threads > 1)
+        res_cd: FloatArray = gb.cdist(
+            p1,
+            p2,
+            out,
+            use_par,
+            gb.parallel_threshold,
+            None if threads is None else int(threads),
+        )
+        return res_cd
     m, n = p1.shape[0], p2.shape[0]
     if out is not None:
         out_arr = _check_out_array(out, (m, n), "out")
@@ -4490,6 +5073,7 @@ def geodesic_pdist(
     pts: ArrayLike,
     *,
     condensed: bool = False,
+    order: CoordOrder = "latlon",
     out: FloatArray | None = None,
     threads: int | None = None,
 ) -> FloatArray:
@@ -4502,11 +5086,14 @@ def geodesic_pdist(
     Parameters
     ----------
     pts : array_like
-        Coordinate array of shape `(M, 2)` with columns `(lat, lon)` in degrees.
+        Coordinate array of shape `(M, 2)` in degrees (`(lat, lon)` when `order='latlon'`
+        or `(lon, lat)` when `order='lonlat'`).
     condensed : bool, default False
         When `False`, returns a symmetric `(M, M)` matrix (`0.0` on valid diagonals, `NaN`
         on invalid vertex diagonals/rows/columns). When `True`, returns the 1-D condensed
         upper-triangle vector of length `M * (M - 1) // 2` (`scipy.spatial.distance.pdist`).
+    order : {'latlon', 'lonlat'}, default 'latlon'
+        Column order of `pts`.
     out : ndarray of float64, optional
         Preallocated C-contiguous writeable output buffer of shape `(M * (M - 1) // 2,)`
         if `condensed=True` else `(M, M)`.
@@ -4520,8 +5107,23 @@ def geodesic_pdist(
     >>> [round(float(x), 2) for x in dromic.geodesic_pdist(pts, condensed=True)]
     [111319.49, 222638.98, 111319.49]
     """
+    ord_v = _validate_coord_order(order)
     _check_threads(threads)
     p = _as_coords_2d(pts, "pts")
+    if ord_v == "lonlat":
+        p = np.ascontiguousarray(p[:, ::-1])
+    gb = _GEOD_BUNDLE if _GEOD_CTX_GETTER is None else _active_geodesic_bundle()
+    if gb.pdist is not None:
+        use_par = gb.parallel if threads is None else (threads > 1)
+        res_pd: FloatArray = gb.pdist(
+            p,
+            bool(condensed),
+            out,
+            use_par,
+            gb.parallel_threshold,
+            None if threads is None else int(threads),
+        )
+        return res_pd
     m = p.shape[0]
     k_pairs = (m * (m - 1)) // 2
     expected_shape: tuple[int, ...] = (k_pairs,) if condensed else (m, m)

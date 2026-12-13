@@ -5,6 +5,27 @@ All notable changes to `dromic` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0] - 2026-12-13
+
+### Added
+- **Native Pure-Rust + Multi-ISA SIMD Karney (2013) Geodesic Engine (`dromic-core::geodesic`, `dromic-rs` ABI v2):**
+  - Complete MIT-licensed GeographicLib v2.4 Karney (2013) solver supporting WGS84, arbitrary oblate/prolate `Ellipsoid` (`|f| <= 0.01`), Clenshaw-free spherical (`f == 0`) fast paths, `Astroid` near-antipodal cubic starter, 36-`float64` `GeodLineState` (`GeodesicLine`, `geodesic_intermediate`), 106-bit Dekker/Shewchuk `PolygonArea` (`geodesic_polygon_area_perimeter`), streaming `geodesic_cdist`, `0-ULP` symmetric `geodesic_pdist`, `geodesic_leg_lengths`/`path_length`, and `RhumbPointTable.{within_radius,nearest_k}(..., metric="geodesic")`.
+  - Branchless SIMD Karney direct and lockstep masked Newton inverse (`AVX-512` / `AVX2+FMA` / `NEON` / `Scalar`) verified to `<= 15 nanometers` max WGS84 error vs `pyproj.Geod` across 1,200,000 stratified pairs with `0-ULP` `1T == MT` and cross-ISA determinism, plus full symbolic `fractions.Fraction` verification of all 8 Karney order-6 rational tables (`A1m1`, `A2m1`, `C1`, `C1p`, `C2`, `A3`, `C3`, `C4`) in `scripts/derive_coeffs.py --check`.
+- **Fused Native Rust Geometry Solvers (`dromic-core::geometry`):**
+  - Moved `geodesic_intersect`, `geodesic_segment_intersect`, `geodesic_cross_track` (with new `threads=` support), `rhumb_cross_track`, `geodesic_nearest_on_path`, and full-solver `rhumb_nearest_on_path` into cache-resident Rayon kernels preserving all B2/B3/B4 edge-case invariants and provable zero-false-pruning Schur-Bow ECEF prefiltering.
+- **Geodesic Backend Controls, Zero-`pyproj` Mode, `backend("auto")` & Zero-Dep GIS `(lon, lat)` Interop:**
+  - Added `GeodesicBackend`, `set_geodesic_backend`, `get_geodesic_backend`, `geodesic_backend` (`contextvars`), opt-in `"auto"` backend resolution (`set_backend("auto")` / `with backend("auto"):` / `DROMIC_BACKEND=auto`), `from_lonlat` / `to_lonlat` (supporting `(..., 2)` arrays, `MaskedArray`, Array API tensors, and `__geo_interface__` `Point`/`MultiPoint`/`LineString`/`Polygon` with zero dependency on `shapely`), and `order="latlon"|"lonlat"` on `{rhumb,geodesic}_{cdist,pdist}` (`dromic.__all__` -> **67** exports; `dromic.rust.__all__` -> **30** direct `METH_FASTCALL` exports).
+  - Under `"rust"` mode, **zero `pyproj` import** occurs across every geodesic, line, polygon, geometry, and spatial query API, while default `import dromic` preserves `"numpy"` / `"pyproj"` lazy imports and `100%` pure-Python `py3-none-any` wheel purity.
+- **Hosted Documentation Site (`mkdocs.yml`, `.github/workflows/docs.yml`):**
+  - Added MkDocs Material site with MathJax v3 / Arithmatex equation rendering and strict GitHub Pages CI deployment (`https://that-github-user.github.io/dromic/`).
+
+### Performance
+- **Same-formula Karney (2013) geodesics & fused geometry on 32-core AMD64 (`avx2+fma`) vs `pyproj.Geod` C:**
+  - `geodesic_inverse` (`10M`): **`78.4–80.3 ns/pair` (`6.3x` 1T)** / **`6.4–6.6 ns/pair` (`152–156 Mpairs/s`, `76.8x` vs 1T C, `11.4x` vs 8T C)**.
+  - `geodesic_direct` (`10M`): **`32.3–33.4 ns/pair` (`5.6x` 1T)** / **`3.2–3.3 ns/pair` (`306–314 Mpairs/s`, `57.7x` vs 1T C, `9.3x` vs 8T C)**.
+  - `geodesic_distance` (`1M`): **`6.6 ns/pair` (`151 Mpairs/s`, `77.3x` vs 1T C, `7.1x` faster than 1T NumPy spherical Haversine with `<= 15 nanometers` exact WGS84 accuracy)**.
+  - `geodesic_pdist(1k, cond)` **`2.76–2.97 ns/cell` (`337–362 M/s`)**, `geodesic_cdist(1k x 1k)` **`5.27–5.37 ns/cell` (`186–190 M/s`)**, `geodesic_cross_track(10k)` **`56x`**, `geodesic_intersect(10k)` **`15x–18x`**, `geodesic_segment_intersect(10k)` **`21x–23x`**, `geodesic_nearest_on_path` **`40x–57x`**, `rhumb_nearest_on_path` **`46x–56x`**, and `RhumbPointTable(100k)` geodesic spatial queries **`22–57 µs`**.
+
 ## [0.5.0] - 2026-12-12
 
 ### Added

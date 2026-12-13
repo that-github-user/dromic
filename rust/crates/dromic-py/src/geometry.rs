@@ -1,0 +1,631 @@
+//! PyO3 bindings for fused native Rust WGS84 geometry solvers:
+//! `geodesic_intersect`, `geodesic_segment_intersect`, `geodesic_cross_track`,
+//! `rhumb_cross_track`, `geodesic_nearest_on_path`, and `rhumb_nearest_on_path_full`.
+
+#![allow(unsafe_code)]
+
+use dromic_core::geometry::{
+    geodesic_cross_track_batch as core_geod_xtd_batch,
+    geodesic_cross_track_hoisted as core_geod_xtd_hoisted,
+    geodesic_cross_track_scalar as core_geod_xtd_scalar,
+    geodesic_intersect_batch as core_geod_intersect_batch,
+    geodesic_intersect_scalar as core_geod_intersect_scalar,
+    geodesic_nearest_on_path_batch as core_geod_nearest_batch,
+    geodesic_nearest_on_path_scalar as core_geod_nearest_scalar,
+    geodesic_segment_intersect_batch as core_geod_seg_intersect_batch,
+    geodesic_segment_intersect_scalar as core_geod_seg_intersect_scalar,
+    rhumb_cross_track_batch as core_rhumb_xtd_batch,
+    rhumb_cross_track_hoisted as core_rhumb_xtd_hoisted,
+    rhumb_cross_track_scalar as core_rhumb_xtd_scalar,
+    rhumb_nearest_on_path_batch as core_rhumb_nearest_batch,
+    rhumb_nearest_on_path_scalar as core_rhumb_nearest_scalar,
+};
+use pyo3::exceptions::PyValueError;
+use pyo3::prelude::*;
+
+use crate::array::{
+    F64ArrayPair, F64ArrayQuad, FloatInput, NearestPathTriple, alloc_f64_1d, alloc_f64_dyn,
+    alloc_isize_1d, broadcast_shape_many, format_shape, make_exec_opts, maybe_detach,
+    out_1d_as_slice_mut, out_as_slice_mut, out_isize_1d_as_slice_mut, typed_byte_bounds,
+    validate_out2_geod,
+};
+
+// ---------------------------------------------------------------------------
+// Direct METH_FASTCALL Geometry Scalars
+// ---------------------------------------------------------------------------
+
+/// Direct WGS84 scalar infinite geodesic intersection `(lat, lon, s1, s2)`.
+#[pyfunction]
+#[inline]
+pub fn geodesic_intersect_scalar(
+    lat1: f64,
+    lon1: f64,
+    azi1: f64,
+    lat2: f64,
+    lon2: f64,
+    azi2: f64,
+) -> (f64, f64, f64, f64) {
+    core_geod_intersect_scalar(lat1, lon1, azi1, lat2, lon2, azi2)
+}
+
+/// Direct WGS84 scalar finite geodesic segment intersection `(lat, lon, s1, s2)`.
+#[pyfunction]
+#[inline]
+#[allow(clippy::too_many_arguments)]
+pub fn geodesic_segment_intersect_scalar(
+    lat1: f64,
+    lon1: f64,
+    lat2: f64,
+    lon2: f64,
+    lat3: f64,
+    lon3: f64,
+    lat4: f64,
+    lon4: f64,
+) -> (f64, f64, f64, f64) {
+    core_geod_seg_intersect_scalar(lat1, lon1, lat2, lon2, lat3, lon3, lat4, lon4)
+}
+
+/// Direct WGS84 scalar geodesic cross-track & along-track distance `(xtd, atd)`.
+#[pyfunction]
+#[pyo3(signature = (lat1, lon1, lat2, lon2, lat3, lon3, clamp=false))]
+#[inline]
+pub fn geodesic_cross_track_scalar(
+    lat1: f64,
+    lon1: f64,
+    lat2: f64,
+    lon2: f64,
+    lat3: f64,
+    lon3: f64,
+    clamp: bool,
+) -> (f64, f64) {
+    core_geod_xtd_scalar(lat1, lon1, lat2, lon2, lat3, lon3, clamp)
+}
+
+/// Direct WGS84 scalar rhumb cross-track & along-track distance `(xtd, atd)`.
+#[pyfunction]
+#[pyo3(signature = (lat1, lon1, lat2, lon2, lat3, lon3, clamp=false))]
+#[inline]
+pub fn rhumb_cross_track_scalar(
+    lat1: f64,
+    lon1: f64,
+    lat2: f64,
+    lon2: f64,
+    lat3: f64,
+    lon3: f64,
+    clamp: bool,
+) -> (f64, f64) {
+    core_rhumb_xtd_scalar(lat1, lon1, lat2, lon2, lat3, lon3, clamp)
+}
+
+// ---------------------------------------------------------------------------
+// Batch Geodesic Intersection & Segment Intersection
+// ---------------------------------------------------------------------------
+
+/// Vectorized WGS84 infinite geodesic intersection `(lat, lon, s1, s2)` with Rayon parallelism.
+#[pyfunction]
+#[pyo3(signature = (lat1, lon1, azi1, lat2, lon2, azi2, threads=None, parallel=true, parallel_threshold=512))]
+#[allow(clippy::too_many_arguments)]
+pub fn geodesic_intersect_batch<'py>(
+    py: Python<'py>,
+    lat1: &Bound<'py, PyAny>,
+    lon1: &Bound<'py, PyAny>,
+    azi1: &Bound<'py, PyAny>,
+    lat2: &Bound<'py, PyAny>,
+    lon2: &Bound<'py, PyAny>,
+    azi2: &Bound<'py, PyAny>,
+    threads: Option<usize>,
+    parallel: bool,
+    parallel_threshold: usize,
+) -> PyResult<F64ArrayQuad<'py>> {
+    let i1 = FloatInput::from_py(py, lat1)?;
+    let i2 = FloatInput::from_py(py, lon1)?;
+    let i3 = FloatInput::from_py(py, azi1)?;
+    let i4 = FloatInput::from_py(py, lat2)?;
+    let i5 = FloatInput::from_py(py, lon2)?;
+    let i6 = FloatInput::from_py(py, azi2)?;
+    let (out_shape, n) = broadcast_shape_many(&[
+        i1.shape(),
+        i2.shape(),
+        i3.shape(),
+        i4.shape(),
+        i5.shape(),
+        i6.shape(),
+    ])?;
+
+    let o_lat = alloc_f64_dyn(py, &out_shape);
+    let o_lon = alloc_f64_dyn(py, &out_shape);
+    let o_s1 = alloc_f64_dyn(py, &out_shape);
+    let o_s2 = alloc_f64_dyn(py, &out_shape);
+    if n == 0 {
+        return Ok((o_lat, o_lon, o_s1, o_s2));
+    }
+
+    let c1 = i1.materialize_f64(&out_shape, n, &[]);
+    let c2 = i2.materialize_f64(&out_shape, n, &[]);
+    let c3 = i3.materialize_f64(&out_shape, n, &[]);
+    let c4 = i4.materialize_f64(&out_shape, n, &[]);
+    let c5 = i5.materialize_f64(&out_shape, n, &[]);
+    let c6 = i6.materialize_f64(&out_shape, n, &[]);
+    let opts = make_exec_opts(threads, parallel, parallel_threshold);
+
+    // SAFETY: `o_lat..o_s2` are freshly allocated C-contiguous arrays disjoint from inputs.
+    let s_lat = unsafe { out_as_slice_mut(&o_lat, n) };
+    let s_lon = unsafe { out_as_slice_mut(&o_lon, n) };
+    let s_s1 = unsafe { out_as_slice_mut(&o_s1, n) };
+    let s_s2 = unsafe { out_as_slice_mut(&o_s2, n) };
+    let (r1, r2, r3, r4, r5, r6) = (
+        c1.as_slice(),
+        c2.as_slice(),
+        c3.as_slice(),
+        c4.as_slice(),
+        c5.as_slice(),
+        c6.as_slice(),
+    );
+    maybe_detach(
+        py,
+        n.saturating_mul(8),
+        opts.parallel,
+        opts.parallel_threshold,
+        || {
+            core_geod_intersect_batch(r1, r2, r3, r4, r5, r6, s_lat, s_lon, s_s1, s_s2, opts);
+        },
+    );
+    Ok((o_lat, o_lon, o_s1, o_s2))
+}
+
+/// Vectorized WGS84 finite geodesic segment intersection `(lat, lon, s1, s2)` with Rayon parallelism.
+#[pyfunction]
+#[pyo3(signature = (lat1, lon1, lat2, lon2, lat3, lon3, lat4, lon4, threads=None, parallel=true, parallel_threshold=512))]
+#[allow(clippy::too_many_arguments)]
+pub fn geodesic_segment_intersect_batch<'py>(
+    py: Python<'py>,
+    lat1: &Bound<'py, PyAny>,
+    lon1: &Bound<'py, PyAny>,
+    lat2: &Bound<'py, PyAny>,
+    lon2: &Bound<'py, PyAny>,
+    lat3: &Bound<'py, PyAny>,
+    lon3: &Bound<'py, PyAny>,
+    lat4: &Bound<'py, PyAny>,
+    lon4: &Bound<'py, PyAny>,
+    threads: Option<usize>,
+    parallel: bool,
+    parallel_threshold: usize,
+) -> PyResult<F64ArrayQuad<'py>> {
+    let i1 = FloatInput::from_py(py, lat1)?;
+    let i2 = FloatInput::from_py(py, lon1)?;
+    let i3 = FloatInput::from_py(py, lat2)?;
+    let i4 = FloatInput::from_py(py, lon2)?;
+    let i5 = FloatInput::from_py(py, lat3)?;
+    let i6 = FloatInput::from_py(py, lon3)?;
+    let i7 = FloatInput::from_py(py, lat4)?;
+    let i8 = FloatInput::from_py(py, lon4)?;
+    let (out_shape, n) = broadcast_shape_many(&[
+        i1.shape(),
+        i2.shape(),
+        i3.shape(),
+        i4.shape(),
+        i5.shape(),
+        i6.shape(),
+        i7.shape(),
+        i8.shape(),
+    ])?;
+
+    let o_lat = alloc_f64_dyn(py, &out_shape);
+    let o_lon = alloc_f64_dyn(py, &out_shape);
+    let o_s1 = alloc_f64_dyn(py, &out_shape);
+    let o_s2 = alloc_f64_dyn(py, &out_shape);
+    if n == 0 {
+        return Ok((o_lat, o_lon, o_s1, o_s2));
+    }
+
+    let c1 = i1.materialize_f64(&out_shape, n, &[]);
+    let c2 = i2.materialize_f64(&out_shape, n, &[]);
+    let c3 = i3.materialize_f64(&out_shape, n, &[]);
+    let c4 = i4.materialize_f64(&out_shape, n, &[]);
+    let c5 = i5.materialize_f64(&out_shape, n, &[]);
+    let c6 = i6.materialize_f64(&out_shape, n, &[]);
+    let c7 = i7.materialize_f64(&out_shape, n, &[]);
+    let c8 = i8.materialize_f64(&out_shape, n, &[]);
+    let opts = make_exec_opts(threads, parallel, parallel_threshold);
+
+    let s_lat = unsafe { out_as_slice_mut(&o_lat, n) };
+    let s_lon = unsafe { out_as_slice_mut(&o_lon, n) };
+    let s_s1 = unsafe { out_as_slice_mut(&o_s1, n) };
+    let s_s2 = unsafe { out_as_slice_mut(&o_s2, n) };
+    let (r1, r2, r3, r4, r5, r6, r7, r8) = (
+        c1.as_slice(),
+        c2.as_slice(),
+        c3.as_slice(),
+        c4.as_slice(),
+        c5.as_slice(),
+        c6.as_slice(),
+        c7.as_slice(),
+        c8.as_slice(),
+    );
+    maybe_detach(
+        py,
+        n.saturating_mul(8),
+        opts.parallel,
+        opts.parallel_threshold,
+        || {
+            core_geod_seg_intersect_batch(
+                r1, r2, r3, r4, r5, r6, r7, r8, s_lat, s_lon, s_s1, s_s2, opts,
+            );
+        },
+    );
+    Ok((o_lat, o_lon, o_s1, o_s2))
+}
+
+// ---------------------------------------------------------------------------
+// Batch Geodesic & Rhumb Cross-Track / Along-Track (Hoisted + General + out=)
+// ---------------------------------------------------------------------------
+
+#[allow(clippy::too_many_arguments)]
+fn run_cross_track_batch<'py>(
+    py: Python<'py>,
+    lat1: &Bound<'py, PyAny>,
+    lon1: &Bound<'py, PyAny>,
+    lat2: &Bound<'py, PyAny>,
+    lon2: &Bound<'py, PyAny>,
+    lat3: &Bound<'py, PyAny>,
+    lon3: &Bound<'py, PyAny>,
+    clamp: bool,
+    out: Option<&Bound<'py, PyAny>>,
+    threads: Option<usize>,
+    parallel: bool,
+    parallel_threshold: usize,
+    is_rhumb: bool,
+) -> PyResult<F64ArrayPair<'py>> {
+    let i1 = FloatInput::from_py(py, lat1)?;
+    let i2 = FloatInput::from_py(py, lon1)?;
+    let i3 = FloatInput::from_py(py, lat2)?;
+    let i4 = FloatInput::from_py(py, lon2)?;
+    let i5 = FloatInput::from_py(py, lat3)?;
+    let i6 = FloatInput::from_py(py, lon3)?;
+    let (out_shape, n) = broadcast_shape_many(&[
+        i1.shape(),
+        i2.shape(),
+        i3.shape(),
+        i4.shape(),
+        i5.shape(),
+        i6.shape(),
+    ])?;
+
+    let (o_xtd, o_atd, user_out) = match out {
+        Some(o) => {
+            let (u0, u1) = validate_out2_geod(py, o, &out_shape)?;
+            (u0, u1, true)
+        }
+        None => (
+            alloc_f64_dyn(py, &out_shape),
+            alloc_f64_dyn(py, &out_shape),
+            false,
+        ),
+    };
+    if n == 0 {
+        return Ok((o_xtd, o_atd));
+    }
+
+    let out_bounds = if user_out {
+        vec![typed_byte_bounds(&o_xtd), typed_byte_bounds(&o_atd)]
+    } else {
+        Vec::new()
+    };
+    let opts = make_exec_opts(threads, parallel, parallel_threshold);
+
+    // Hoisted single-line fast path: constant (lat1, lon1, lat2, lon2) vs N query points
+    if i1.is_constant() && i2.is_constant() && i3.is_constant() && i4.is_constant() {
+        let s_la1 = i1.first_f64();
+        let s_lo1 = i2.first_f64();
+        let s_la2 = i3.first_f64();
+        let s_lo2 = i4.first_f64();
+        let c5 = i5.materialize_f64(&out_shape, n, &out_bounds);
+        let c6 = i6.materialize_f64(&out_shape, n, &out_bounds);
+        let sx = unsafe { out_as_slice_mut(&o_xtd, n) };
+        let sa = unsafe { out_as_slice_mut(&o_atd, n) };
+        let (r5, r6) = (c5.as_slice(), c6.as_slice());
+        maybe_detach(
+            py,
+            n.saturating_mul(8),
+            opts.parallel,
+            opts.parallel_threshold,
+            || {
+                if is_rhumb {
+                    core_rhumb_xtd_hoisted(s_la1, s_lo1, s_la2, s_lo2, r5, r6, clamp, sx, sa, opts);
+                } else {
+                    core_geod_xtd_hoisted(s_la1, s_lo1, s_la2, s_lo2, r5, r6, clamp, sx, sa, opts);
+                }
+            },
+        );
+        return Ok((o_xtd, o_atd));
+    }
+
+    let c1 = i1.materialize_f64(&out_shape, n, &out_bounds);
+    let c2 = i2.materialize_f64(&out_shape, n, &out_bounds);
+    let c3 = i3.materialize_f64(&out_shape, n, &out_bounds);
+    let c4 = i4.materialize_f64(&out_shape, n, &out_bounds);
+    let c5 = i5.materialize_f64(&out_shape, n, &out_bounds);
+    let c6 = i6.materialize_f64(&out_shape, n, &out_bounds);
+    let sx = unsafe { out_as_slice_mut(&o_xtd, n) };
+    let sa = unsafe { out_as_slice_mut(&o_atd, n) };
+    let (r1, r2, r3, r4, r5, r6) = (
+        c1.as_slice(),
+        c2.as_slice(),
+        c3.as_slice(),
+        c4.as_slice(),
+        c5.as_slice(),
+        c6.as_slice(),
+    );
+    maybe_detach(
+        py,
+        n.saturating_mul(8),
+        opts.parallel,
+        opts.parallel_threshold,
+        || {
+            if is_rhumb {
+                core_rhumb_xtd_batch(r1, r2, r3, r4, r5, r6, clamp, sx, sa, opts);
+            } else {
+                core_geod_xtd_batch(r1, r2, r3, r4, r5, r6, clamp, sx, sa, opts);
+            }
+        },
+    );
+    Ok((o_xtd, o_atd))
+}
+
+/// Vectorized WGS84 geodesic cross-track & along-track distance `(xtd, atd)`.
+#[pyfunction]
+#[pyo3(signature = (lat1, lon1, lat2, lon2, lat3, lon3, clamp=false, out=None, threads=None, parallel=true, parallel_threshold=512))]
+#[allow(clippy::too_many_arguments)]
+pub fn geodesic_cross_track_batch<'py>(
+    py: Python<'py>,
+    lat1: &Bound<'py, PyAny>,
+    lon1: &Bound<'py, PyAny>,
+    lat2: &Bound<'py, PyAny>,
+    lon2: &Bound<'py, PyAny>,
+    lat3: &Bound<'py, PyAny>,
+    lon3: &Bound<'py, PyAny>,
+    clamp: bool,
+    out: Option<&Bound<'py, PyAny>>,
+    threads: Option<usize>,
+    parallel: bool,
+    parallel_threshold: usize,
+) -> PyResult<F64ArrayPair<'py>> {
+    run_cross_track_batch(
+        py,
+        lat1,
+        lon1,
+        lat2,
+        lon2,
+        lat3,
+        lon3,
+        clamp,
+        out,
+        threads,
+        parallel,
+        parallel_threshold,
+        false,
+    )
+}
+
+/// Vectorized WGS84 rhumb cross-track & along-track distance `(xtd, atd)`.
+#[pyfunction]
+#[pyo3(signature = (lat1, lon1, lat2, lon2, lat3, lon3, clamp=false, out=None, threads=None, parallel=true, parallel_threshold=512))]
+#[allow(clippy::too_many_arguments)]
+pub fn rhumb_cross_track_batch<'py>(
+    py: Python<'py>,
+    lat1: &Bound<'py, PyAny>,
+    lon1: &Bound<'py, PyAny>,
+    lat2: &Bound<'py, PyAny>,
+    lon2: &Bound<'py, PyAny>,
+    lat3: &Bound<'py, PyAny>,
+    lon3: &Bound<'py, PyAny>,
+    clamp: bool,
+    out: Option<&Bound<'py, PyAny>>,
+    threads: Option<usize>,
+    parallel: bool,
+    parallel_threshold: usize,
+) -> PyResult<F64ArrayPair<'py>> {
+    run_cross_track_batch(
+        py,
+        lat1,
+        lon1,
+        lat2,
+        lon2,
+        lat3,
+        lon3,
+        clamp,
+        out,
+        threads,
+        parallel,
+        parallel_threshold,
+        true,
+    )
+}
+
+// ---------------------------------------------------------------------------
+// Full Native Nearest-Leg-on-Polyline Solvers (Geodesic & Rhumb)
+// ---------------------------------------------------------------------------
+
+fn run_nearest_on_path_scalar(
+    py: Python<'_>,
+    lats: &Bound<'_, PyAny>,
+    lons: &Bound<'_, PyAny>,
+    lat3: f64,
+    lon3: f64,
+    is_rhumb: bool,
+) -> PyResult<(isize, f64, f64)> {
+    let la_inp = FloatInput::from_py(py, lats)?;
+    let lo_inp = FloatInput::from_py(py, lons)?;
+    if la_inp.ndim() != 1 || lo_inp.ndim() != 1 || la_inp.shape() != lo_inp.shape() {
+        return Err(PyValueError::new_err(format!(
+            "lats and lons must be 1-D arrays of equal length, got {} and {}.",
+            format_shape(la_inp.shape()),
+            format_shape(lo_inp.shape()),
+        )));
+    }
+    let m = la_inp.shape()[0];
+    if m < 2 {
+        return Err(PyValueError::new_err(format!(
+            "Polyline must contain at least 2 vertices, got {m}."
+        )));
+    }
+    let la = la_inp.materialize_f64(&[m], m, &[]);
+    let lo = lo_inp.materialize_f64(&[m], m, &[]);
+    let (rla, rlo) = (la.as_slice(), lo.as_slice());
+    let res = maybe_detach(py, m, false, usize::MAX, || {
+        if is_rhumb {
+            core_rhumb_nearest_scalar(rla, rlo, lat3, lon3)
+        } else {
+            core_geod_nearest_scalar(rla, rlo, lat3, lon3)
+        }
+    });
+    Ok(res)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_nearest_on_path_batch<'py>(
+    py: Python<'py>,
+    lats: &Bound<'py, PyAny>,
+    lons: &Bound<'py, PyAny>,
+    q_lats: &Bound<'py, PyAny>,
+    q_lons: &Bound<'py, PyAny>,
+    parallel: bool,
+    parallel_threshold: usize,
+    threads: Option<usize>,
+    is_rhumb: bool,
+) -> PyResult<NearestPathTriple<'py>> {
+    let la_inp = FloatInput::from_py(py, lats)?;
+    let lo_inp = FloatInput::from_py(py, lons)?;
+    if la_inp.ndim() != 1 || lo_inp.ndim() != 1 || la_inp.shape() != lo_inp.shape() {
+        return Err(PyValueError::new_err(format!(
+            "lats and lons must be 1-D arrays of equal length, got {} and {}.",
+            format_shape(la_inp.shape()),
+            format_shape(lo_inp.shape()),
+        )));
+    }
+    let m = la_inp.shape()[0];
+    if m < 2 {
+        return Err(PyValueError::new_err(format!(
+            "Polyline must contain at least 2 vertices, got {m}."
+        )));
+    }
+    let qla_inp = FloatInput::from_py(py, q_lats)?;
+    let qlo_inp = FloatInput::from_py(py, q_lons)?;
+    if qla_inp.ndim() != 1 || qlo_inp.ndim() != 1 || qla_inp.shape() != qlo_inp.shape() {
+        return Err(PyValueError::new_err(format!(
+            "q_lats and q_lons must be 1-D arrays of equal length, got {} and {}.",
+            format_shape(qla_inp.shape()),
+            format_shape(qlo_inp.shape()),
+        )));
+    }
+    let q_n = qla_inp.shape()[0];
+    let o_idx = alloc_isize_1d(py, q_n);
+    let o_xtd = alloc_f64_1d(py, q_n);
+    let o_atd = alloc_f64_1d(py, q_n);
+    if q_n == 0 {
+        return Ok((o_idx, o_xtd, o_atd));
+    }
+
+    let la = la_inp.materialize_f64(&[m], m, &[]);
+    let lo = lo_inp.materialize_f64(&[m], m, &[]);
+    let qla = qla_inp.materialize_f64(&[q_n], q_n, &[]);
+    let qlo = qlo_inp.materialize_f64(&[q_n], q_n, &[]);
+    let opts = make_exec_opts(threads, parallel, parallel_threshold);
+
+    let s_idx = unsafe { out_isize_1d_as_slice_mut(&o_idx, q_n) };
+    let s_xtd = unsafe { out_1d_as_slice_mut(&o_xtd, q_n) };
+    let s_atd = unsafe { out_1d_as_slice_mut(&o_atd, q_n) };
+    let (rla, rlo, rqla, rqlo) = (la.as_slice(), lo.as_slice(), qla.as_slice(), qlo.as_slice());
+    maybe_detach(
+        py,
+        q_n.saturating_mul(m),
+        opts.parallel,
+        opts.parallel_threshold,
+        || {
+            if is_rhumb {
+                core_rhumb_nearest_batch(rla, rlo, rqla, rqlo, s_idx, s_xtd, s_atd, opts);
+            } else {
+                core_geod_nearest_batch(rla, rlo, rqla, rqlo, s_idx, s_xtd, s_atd, opts);
+            }
+        },
+    );
+    Ok((o_idx, o_xtd, o_atd))
+}
+
+/// Scalar nearest finite WGS84 geodesic leg on a polyline `(leg_idx, xtd, atd)`.
+#[pyfunction]
+pub fn geodesic_nearest_on_path_scalar(
+    py: Python<'_>,
+    lats: &Bound<'_, PyAny>,
+    lons: &Bound<'_, PyAny>,
+    lat3: f64,
+    lon3: f64,
+) -> PyResult<(isize, f64, f64)> {
+    run_nearest_on_path_scalar(py, lats, lons, lat3, lon3, false)
+}
+
+/// Batch nearest finite WGS84 geodesic leg on a polyline `(leg_idx, xtd, atd)`.
+#[pyfunction]
+#[pyo3(signature = (lats, lons, q_lats, q_lons, parallel=true, parallel_threshold=512, threads=None))]
+#[allow(clippy::too_many_arguments)]
+pub fn geodesic_nearest_on_path<'py>(
+    py: Python<'py>,
+    lats: &Bound<'py, PyAny>,
+    lons: &Bound<'py, PyAny>,
+    q_lats: &Bound<'py, PyAny>,
+    q_lons: &Bound<'py, PyAny>,
+    parallel: bool,
+    parallel_threshold: usize,
+    threads: Option<usize>,
+) -> PyResult<NearestPathTriple<'py>> {
+    run_nearest_on_path_batch(
+        py,
+        lats,
+        lons,
+        q_lats,
+        q_lons,
+        parallel,
+        parallel_threshold,
+        threads,
+        false,
+    )
+}
+
+/// Scalar full native nearest WGS84 rhumb leg on a polyline `(leg_idx, xtd, atd)`.
+#[pyfunction]
+pub fn rhumb_nearest_on_path_full_scalar(
+    py: Python<'_>,
+    lats: &Bound<'_, PyAny>,
+    lons: &Bound<'_, PyAny>,
+    lat3: f64,
+    lon3: f64,
+) -> PyResult<(isize, f64, f64)> {
+    run_nearest_on_path_scalar(py, lats, lons, lat3, lon3, true)
+}
+
+/// Batch full native nearest WGS84 rhumb leg on a polyline `(leg_idx, xtd, atd)`.
+#[pyfunction]
+#[pyo3(signature = (lats, lons, q_lats, q_lons, parallel=true, parallel_threshold=512, threads=None))]
+#[allow(clippy::too_many_arguments)]
+pub fn rhumb_nearest_on_path_full<'py>(
+    py: Python<'py>,
+    lats: &Bound<'py, PyAny>,
+    lons: &Bound<'py, PyAny>,
+    q_lats: &Bound<'py, PyAny>,
+    q_lons: &Bound<'py, PyAny>,
+    parallel: bool,
+    parallel_threshold: usize,
+    threads: Option<usize>,
+) -> PyResult<NearestPathTriple<'py>> {
+    run_nearest_on_path_batch(
+        py,
+        lats,
+        lons,
+        q_lats,
+        q_lons,
+        parallel,
+        parallel_threshold,
+        threads,
+        true,
+    )
+}

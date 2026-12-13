@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import importlib.util
 import inspect
 import math
 import os
@@ -123,7 +124,10 @@ def test_backend_selection_and_parallel_controls() -> None:
     """Backend switcher and Numba parallel controls validate and restore cleanly."""
     orig_backend = get_rhumb_backend()
     env_backend = os.environ.get("DROMIC_BACKEND", "").strip().lower()
-    expected_initial = env_backend if env_backend else "numpy"
+    if env_backend == "auto":
+        expected_initial = "rust" if importlib.util.find_spec("dromic_rs") is not None else "numba"
+    else:
+        expected_initial = env_backend if env_backend else "numpy"
     assert orig_backend == expected_initial
     default_par, default_thr = get_numba_parallel()
     assert default_par is True

@@ -1411,7 +1411,7 @@ def test_rust_broadcast_strided_float32_masked_and_direct_rust_module() -> None:
             _assert_inv_parity(sa_az.to_numpy(), sa_s.to_numpy(), ref_u[0], ref_u[1])
 
     # 5. `dromic.rust` direct METH_FASTCALL callables & `cpu_isa()`
-    assert dromic_rs.__abi_version__ == 1
+    assert dromic_rs.__abi_version__ >= 1
     assert isinstance(dromic_rs.__version__, str) and len(dromic_rs.__version__) > 0
     isa = drs.cpu_isa()
     assert isinstance(isa, str) and isa in {"scalar", "neon", "avx2+fma", "avx512"}

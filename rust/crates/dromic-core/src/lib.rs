@@ -8,10 +8,12 @@
 #![deny(unsafe_code)]
 
 /// Binary ABI version shared between `dromic` (Python) and `dromic-rs` (PyO3).
-pub const ABI_VERSION: u32 = 1;
+pub const ABI_VERSION: u32 = 2;
 
 pub mod constants;
 pub mod ellipsoid;
+pub mod geodesic;
+pub mod geometry;
 pub mod math;
 pub mod nearest_rhumb;
 pub mod pool;

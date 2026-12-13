@@ -4,8 +4,8 @@ message: "If you use dromic in scientific work or software, please cite it using
 type: software
 authors:
   - name: "dromic contributors"
-version: "0.5.0"
-date-released: "2026-12-12"
+version: "0.6.0"
+date-released: "2026-12-13"
 license: MIT
 repository-code: "https://github.com/that-github-user/dromic"
 url: "https://pypi.org/project/dromic/"

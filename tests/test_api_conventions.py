@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 import math
 import os
 import subprocess
@@ -26,11 +27,13 @@ _BACKENDS = ["numpy", "numba"]
 def _preserve_process_backend() -> Iterator[None]:
     """Restore the process-wide backend/parallel state after each test (for `DROMIC_BACKEND`)."""
     orig_be = dromic.get_rhumb_backend()
+    orig_geod_be = dromic.get_geodesic_backend()
     orig_par, orig_thr = dromic.get_numba_parallel()
     try:
         yield
     finally:
         dromic.set_rhumb_backend(orig_be, parallel=orig_par, parallel_threshold=orig_thr)
+        dromic.set_geodesic_backend(orig_geod_be)
 
 
 @pytest.fixture
@@ -239,6 +242,7 @@ def test_public_reexports_and_all_contract() -> None:
         "NAD83",
         "WGS84",
         "Ellipsoid",
+        "GeodesicBackend",
         "GeodesicLine",
         "RhumbBackend",
         "RhumbLine",
@@ -246,8 +250,10 @@ def test_public_reexports_and_all_contract() -> None:
         "RhumbPointTable",
         "__version__",
         "backend",
+        "from_lonlat",
         "geodesic_azimuth",
         "geodesic_azimuth_scalar",
+        "geodesic_backend",
         "geodesic_cdist",
         "geodesic_cross_track",
         "geodesic_cross_track_scalar",
@@ -266,6 +272,7 @@ def test_public_reexports_and_all_contract() -> None:
         "geodesic_polygon_area_perimeter",
         "geodesic_segment_intersect",
         "get_backend",
+        "get_geodesic_backend",
         "get_geodesic_threads",
         "get_numba_parallel",
         "get_rhumb_backend",
@@ -288,22 +295,26 @@ def test_public_reexports_and_all_contract() -> None:
         "rhumb_path_length",
         "rhumb_pdist",
         "set_backend",
+        "set_geodesic_backend",
         "set_geodesic_threads",
         "set_numba_parallel",
         "set_rhumb_backend",
         "set_rhumb_threads",
+        "to_lonlat",
     ]
-    assert len(expected) == 61
+    assert len(expected) == 67
     assert dromic.__all__ == expected
     for name in expected:
         assert hasattr(dromic, name), f"Missing top-level export {name!r}"
 
     # Verify dromic.rust.__all__ contract when the optional dromic-rs extra is installed
     try:
+        dromic_rs: Any = importlib.import_module("dromic_rs")
+
         import dromic.rust as drs
     except ImportError:
         return
-    expected_rust = [
+    expected_rust_m1 = [
         "cpu_isa",
         "pack_ellipsoid",
         "pack_rhumb_line",
@@ -321,6 +332,27 @@ def test_public_reexports_and_all_contract() -> None:
         "rhumb_point_distance_packed",
         "rhumb_point_inverse_packed",
     ]
+    expected_rust_m2 = sorted(
+        [
+            *expected_rust_m1,
+            "geodesic_azimuth_ellipsoid_scalar",
+            "geodesic_azimuth_scalar",
+            "geodesic_cross_track_scalar",
+            "geodesic_direct_ellipsoid_scalar",
+            "geodesic_direct_scalar",
+            "geodesic_distance_ellipsoid_scalar",
+            "geodesic_distance_scalar",
+            "geodesic_intersect_scalar",
+            "geodesic_inverse_ellipsoid_scalar",
+            "geodesic_inverse_scalar",
+            "geodesic_line_position_packed",
+            "geodesic_segment_intersect_scalar",
+            "pack_geodesic_line",
+            "rhumb_cross_track_scalar",
+        ]
+    )
+    abi = int(getattr(dromic_rs, "__abi_version__", 1))
+    expected_rust = expected_rust_m2 if abi >= 2 else expected_rust_m1
     assert drs.__all__ == expected_rust
     for name in expected_rust:
         assert hasattr(drs, name), f"Missing dromic.rust export {name!r}"

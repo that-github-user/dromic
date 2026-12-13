@@ -21,6 +21,8 @@ use crate::constants::{
     C_CHI_MU, C_CHI_PHI, C_MU_PHI, C_PHI_MU, DEG2RAD, POLE_EPS, RAD2DEG, WGS84_A, WGS84_E2,
     WGS84_ONE_M_E2, WGS84_RQ,
 };
+#[cfg(feature = "std")]
+use crate::geodesic::scalar::geodesic_distance_scalar;
 use crate::math::{
     add_lon_wrap180, ang_diff_prereduced, atan2d_lat, atan2d_wrap360, canon_zero, f_asinh, f_atan2,
     f_cos, f_hypot, f_sin, f_sqrt, f_tan, rem360_ieee, sincosd, sincosd_lat, wrap_lon180,
@@ -1199,7 +1201,6 @@ pub fn table_pdist_condensed(state: &[f64], out_cond: &mut [f64], opts: ExecOpts
 }
 
 /// Cache-blocked in-place upper -> lower triangle mirror guaranteeing `0-ULP` `mat[i,j] == mat[j,i]`.
-#[cfg(feature = "std")]
 #[inline]
 pub(crate) fn mirror_upper_to_lower(mat: &mut [f64], m: usize) {
     const BLK: usize = 32;
@@ -2035,6 +2036,280 @@ pub fn table_nearest_k_rhumb(
     (out_idx, out_d)
 }
 
+/// Fused SIMD-ECEF prefilter + exact WGS84 geodesic `within_radius` query.
+///
+/// Reuses the packed 11-`f64` `RhumbPointTable` state (`lat = row[0]`, wrapped `lon = row[3]`)
+/// and `(V, 3)` ECEF cache. Because Euclidean 3D chord length never exceeds geodesic surface
+/// distance on a convex ellipsoid, guarantees **zero false negatives**, deterministic ascending
+/// `(dist, idx)` order, and never returns `NaN` rows.
+#[cfg(feature = "std")]
+pub fn table_within_radius_geodesic(
+    state: &[f64],
+    ecef: &[f64],
+    lat: f64,
+    lon: f64,
+    radius_m: f64,
+    opts: ExecOpts,
+) -> (Vec<isize>, Vec<f64>) {
+    let v = (state.len() / RHUMB_POINT_LEN).min(ecef.len() / 3);
+    if v == 0 || !(lat.abs() <= 90.0 && lon.is_finite() && radius_m.is_finite() && radius_m >= 0.0)
+    {
+        return (Vec::new(), Vec::new());
+    }
+    let q_state = pack_rhumb_point(lat, lon);
+    let mut q_xyz = [0.0_f64; 3];
+    build_ecef_row(&q_state, &mut q_xyz);
+    let r_guard = radius_m * (1.0 + 1e-11) + PREFILTER_SLACK_M;
+    let r_guard_sq = r_guard * r_guard;
+    let cands = table_within_radius_ecef_candidates(
+        &ecef[..v * 3],
+        q_xyz[0],
+        q_xyz[1],
+        q_xyz[2],
+        r_guard_sq,
+        opts,
+    );
+    if cands.is_empty() {
+        return (Vec::new(), Vec::new());
+    }
+
+    let qla = q_state[0];
+    let qlo = q_state[3];
+    let mut hits: Vec<(f64, isize)> = run_with_opts(cands.len(), opts, |is_par, _| {
+        #[cfg(feature = "rayon")]
+        if is_par {
+            use rayon::prelude::*;
+            return cands
+                .par_iter()
+                .filter_map(|&idx| {
+                    let off = (idx as usize) * RHUMB_POINT_LEN;
+                    let vlo = state[off + 3];
+                    if vlo.is_nan() {
+                        return None;
+                    }
+                    let d = geodesic_distance_scalar(qla, qlo, state[off], vlo);
+                    if d <= radius_m { Some((d, idx)) } else { None }
+                })
+                .collect();
+        }
+        let _ = is_par;
+        let mut h = Vec::with_capacity(cands.len());
+        for &idx in &cands {
+            let off = (idx as usize) * RHUMB_POINT_LEN;
+            let vlo = state[off + 3];
+            if vlo.is_nan() {
+                continue;
+            }
+            let d = geodesic_distance_scalar(qla, qlo, state[off], vlo);
+            if d <= radius_m {
+                h.push((d, idx));
+            }
+        }
+        h
+    });
+
+    hits.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    let mut out_idx = Vec::with_capacity(hits.len());
+    let mut out_d = Vec::with_capacity(hits.len());
+    for (d, idx) in hits {
+        out_idx.push(idx);
+        out_d.push(d);
+    }
+    (out_idx, out_d)
+}
+
+/// Fused streaming-ECEF binary-max-heap exact WGS84 geodesic `nearest_k` query.
+///
+/// Guarantees **zero false negatives**, deterministic ascending `(dist, idx)` tie-breaking,
+/// zero `O(V)` temporary array allocations, and never returns `NaN` rows.
+#[cfg(feature = "std")]
+pub fn table_nearest_k_geodesic(
+    state: &[f64],
+    ecef: &[f64],
+    lat: f64,
+    lon: f64,
+    k: usize,
+    opts: ExecOpts,
+) -> (Vec<isize>, Vec<f64>) {
+    let v = (state.len() / RHUMB_POINT_LEN).min(ecef.len() / 3);
+    if k == 0 || v == 0 || !(lat.abs() <= 90.0 && lon.is_finite()) {
+        return (Vec::new(), Vec::new());
+    }
+    let q_state = pack_rhumb_point(lat, lon);
+    let mut q_xyz = [0.0_f64; 3];
+    build_ecef_row(&q_state, &mut q_xyz);
+    let (qx, qy, qz) = (q_xyz[0], q_xyz[1], q_xyz[2]);
+    let qla = q_state[0];
+    let qlo = q_state[3];
+
+    if k >= v {
+        let mut all: Vec<(f64, isize)> = Vec::with_capacity(v);
+        for i in 0..v {
+            let off = i * RHUMB_POINT_LEN;
+            let vlo = state[off + 3];
+            if vlo.is_nan() {
+                continue;
+            }
+            let d = geodesic_distance_scalar(qla, qlo, state[off], vlo);
+            if d.is_finite() {
+                all.push((d, i as isize));
+            }
+        }
+        all.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+        let mut out_idx = Vec::with_capacity(all.len());
+        let mut out_d = Vec::with_capacity(all.len());
+        for (d, idx) in all {
+            out_idx.push(idx);
+            out_d.push(d);
+        }
+        return (out_idx, out_d);
+    }
+
+    // Pass 1: streaming SIMD ECEF squared-chord top-k via L1-resident BinaryHeap
+    let pts = ecef[..v * 3].as_chunks::<3>().0;
+    let ecef_opts = ExecOpts {
+        parallel: opts.parallel && v >= 40_960 && k <= 2_048,
+        parallel_threshold: opts.parallel_threshold.max(40_960),
+        threads: if v <= 262_144 {
+            ecef_small_threads(opts.threads)
+        } else {
+            opts.threads
+        },
+    };
+    let seed_heap: BinaryHeap<HeapItem> = run_with_opts(v, ecef_opts, |is_par, nt| {
+        #[cfg(feature = "rayon")]
+        if is_par {
+            if v <= 262_144 {
+                let q2 = v / 2;
+                let q1 = q2 / 2;
+                let q3 = q2 + (v - q2) / 2;
+                let scan = |lo: usize, hi: usize| {
+                    dispatch(EcefNearestKChunkKernel {
+                        pts: &pts[lo..hi],
+                        base_idx: lo,
+                        qx,
+                        qy,
+                        qz,
+                        k,
+                    })
+                };
+                let ((mut h0, h1), (h2, h3)) = rayon::join(
+                    || rayon::join(|| scan(0, q1), || scan(q1, q2)),
+                    || rayon::join(|| scan(q2, q3), || scan(q3, v)),
+                );
+                for item in h1.into_iter().chain(h2).chain(h3) {
+                    push_top_k(&mut h0, k, item.dist, item.idx);
+                }
+                return h0;
+            }
+            use rayon::prelude::*;
+            let tile = (v / (2 * nt.max(1))).clamp(32_768, 65_536);
+            let n_chunks = v.div_ceil(tile);
+            let locals: Vec<BinaryHeap<HeapItem>> = (0..n_chunks)
+                .into_par_iter()
+                .map(|c| {
+                    let lo = c * tile;
+                    let hi = (lo + tile).min(v);
+                    dispatch(EcefNearestKChunkKernel {
+                        pts: &pts[lo..hi],
+                        base_idx: lo,
+                        qx,
+                        qy,
+                        qz,
+                        k,
+                    })
+                })
+                .collect();
+            let mut merged = BinaryHeap::with_capacity(k + 1);
+            for h in locals {
+                for item in h {
+                    push_top_k(&mut merged, k, item.dist, item.idx);
+                }
+            }
+            return merged;
+        }
+        let _ = (is_par, nt);
+        dispatch(EcefNearestKChunkKernel {
+            pts,
+            base_idx: 0,
+            qx,
+            qy,
+            qz,
+            k,
+        })
+    });
+
+    let k_eff = seed_heap.len();
+    if k_eff == 0 {
+        return (Vec::new(), Vec::new());
+    }
+
+    // Evaluate exact geodesic distances on the k_eff ECEF seeds to establish provable r_max
+    let mut seed_exact: Vec<(f64, isize)> = Vec::with_capacity(k_eff);
+    let mut r_max = 0.0_f64;
+    let mut all_seed_fin = true;
+    for item in seed_heap {
+        let off = item.idx * RHUMB_POINT_LEN;
+        let vlo = state[off + 3];
+        let d = if vlo.is_nan() {
+            f64::NAN
+        } else {
+            geodesic_distance_scalar(qla, qlo, state[off], vlo)
+        };
+        if d.is_finite() {
+            if d > r_max {
+                r_max = d;
+            }
+            seed_exact.push((d, item.idx as isize));
+        } else {
+            all_seed_fin = false;
+        }
+    }
+
+    if k_eff < k {
+        seed_exact.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+        let mut out_idx = Vec::with_capacity(seed_exact.len());
+        let mut out_d = Vec::with_capacity(seed_exact.len());
+        for (d, idx) in seed_exact {
+            out_idx.push(idx);
+            out_d.push(d);
+        }
+        return (out_idx, out_d);
+    }
+
+    // Pass 2: exact geodesic refinement over all vertices with ||P_i - Q||_ECEF <= r_guard
+    let cands = if all_seed_fin && r_max.is_finite() {
+        let r_guard = r_max * (1.0 + 1e-11) + PREFILTER_SLACK_M;
+        table_within_radius_ecef_candidates(&ecef[..v * 3], qx, qy, qz, r_guard * r_guard, opts)
+    } else {
+        (0..v)
+            .filter(|&i| !state[i * RHUMB_POINT_LEN + 3].is_nan())
+            .map(|i| i as isize)
+            .collect()
+    };
+
+    let mut exact_heap: BinaryHeap<HeapItem> = BinaryHeap::with_capacity(k_eff + 1);
+    for idx in cands {
+        let u = idx as usize;
+        let off = u * RHUMB_POINT_LEN;
+        let vlo = state[off + 3];
+        if vlo.is_nan() {
+            continue;
+        }
+        let d = geodesic_distance_scalar(qla, qlo, state[off], vlo);
+        push_top_k(&mut exact_heap, k_eff, d, u);
+    }
+
+    let mut sorted = exact_heap.into_sorted_vec();
+    let mut out_idx = Vec::with_capacity(sorted.len());
+    let mut out_d = Vec::with_capacity(sorted.len());
+    for item in sorted.drain(..) {
+        out_idx.push(item.idx as isize);
+        out_d.push(item.dist);
+    }
+    (out_idx, out_d)
+}
+
 #[cfg(all(test, feature = "std"))]
 mod tests {
     use super::*;
@@ -2106,6 +2381,24 @@ mod tests {
         let (idx_all, _) = table_nearest_k_rhumb(&state, &ecef, 0.0, 0.0, 100, ExecOpts::default());
         assert_eq!(idx_all.len(), 6);
         assert!(!idx_all.contains(&5) && !idx_all.contains(&6));
+
+        // Geodesic within_radius & nearest_k parity, tie-break & NaN exclusion
+        let (gidx_r, gd_r) =
+            table_within_radius_geodesic(&state, &ecef, 0.0, 0.0, 200_000.0, ExecOpts::default());
+        assert_eq!(gidx_r, vec![0, 7, 1, 2]);
+        assert_eq!(gd_r[0], 0.0);
+        assert_eq!(gd_r[1], 0.0);
+        assert!(gd_r.iter().all(|x| x.is_finite()));
+
+        let (gidx_k, gd_k) =
+            table_nearest_k_geodesic(&state, &ecef, 0.0, 0.0, 4, ExecOpts::default());
+        assert_eq!(gidx_k, vec![0, 7, 1, 2]);
+        assert_eq!(gd_k[0], 0.0);
+        assert_eq!(gd_k[1], 0.0);
+        let (gidx_all, _) =
+            table_nearest_k_geodesic(&state, &ecef, 0.0, 0.0, 100, ExecOpts::default());
+        assert_eq!(gidx_all.len(), 6);
+        assert!(!gidx_all.contains(&5) && !gidx_all.contains(&6));
     }
 
     #[test]
@@ -2313,6 +2606,27 @@ mod tests {
         assert_eq!(ik_1t.len(), 16);
         assert_eq!(ik_1t, ik_mt);
         for (a, b) in dk_1t.iter().zip(dk_mt.iter()) {
+            assert_eq!(a.to_bits(), b.to_bits());
+        }
+
+        // Geodesic parallel 1T == MT within_radius & nearest_k parity
+        let (gir_1t, gdr_1t) =
+            table_within_radius_geodesic(&state, &ecef, qla, qlo, 250_000.0, ExecOpts::SERIAL);
+        let (gir_mt, gdr_mt) =
+            table_within_radius_geodesic(&state, &ecef, qla, qlo, 250_000.0, ExecOpts::default());
+        assert_eq!(gir_1t, gir_mt);
+        for (a, b) in gdr_1t.iter().zip(gdr_mt.iter()) {
+            assert_eq!(a.to_bits(), b.to_bits());
+        }
+        assert!(!gir_1t.contains(&17) && !gir_1t.contains(&20_485));
+
+        let (gik_1t, gdk_1t) =
+            table_nearest_k_geodesic(&state, &ecef, qla, qlo, 16, ExecOpts::SERIAL);
+        let (gik_mt, gdk_mt) =
+            table_nearest_k_geodesic(&state, &ecef, qla, qlo, 16, ExecOpts::default());
+        assert_eq!(gik_1t.len(), 16);
+        assert_eq!(gik_1t, gik_mt);
+        for (a, b) in gdk_1t.iter().zip(gdk_mt.iter()) {
             assert_eq!(a.to_bits(), b.to_bits());
         }
         // Check table_ecef_dist_sq 1T == MT

@@ -15,8 +15,10 @@ use dromic_core::table::{
     table_distance_edges as core_table_distance_edges,
     table_ecef_dist_sq as core_table_ecef_dist_sq, table_inverse_1tok as core_table_inverse_1tok,
     table_inverse_edges as core_table_inverse_edges,
+    table_nearest_k_geodesic as core_table_nearest_k_geodesic,
     table_nearest_k_rhumb as core_table_nearest_k_rhumb, table_pdist_condensed, table_pdist_square,
     table_within_radius_ecef_candidates as core_table_within_radius_ecef_candidates,
+    table_within_radius_geodesic as core_table_within_radius_geodesic,
     table_within_radius_rhumb as core_table_within_radius_rhumb,
 };
 use numpy::{PyArray1, PyArray2, PyArrayDyn, PyArrayMethods, PyUntypedArrayMethods};
@@ -677,6 +679,84 @@ pub fn table_nearest_k_rhumb<'py>(
     let ec_s = ec.as_slice();
     let (idx, dist) = maybe_detach(py, v_st, opts.parallel, opts.parallel_threshold, || {
         core_table_nearest_k_rhumb(st_s, ec_s, lat, lon, k, opts)
+    });
+    Ok((PyArray1::from_vec(py, idx), PyArray1::from_vec(py, dist)))
+}
+
+/// Fused ECEF-prefiltered exact geodesic `within_radius` query returning `(indices, distances)`.
+#[pyfunction]
+#[pyo3(signature = (state, ecef, lat, lon, radius_m, parallel=true, parallel_threshold=512, threads=None))]
+#[allow(clippy::too_many_arguments)]
+pub fn table_within_radius_geodesic<'py>(
+    py: Python<'py>,
+    state: &Bound<'py, PyAny>,
+    ecef: &Bound<'py, PyAny>,
+    lat: f64,
+    lon: f64,
+    radius_m: f64,
+    parallel: bool,
+    parallel_threshold: usize,
+    threads: Option<usize>,
+) -> PyResult<IdxDistPair<'py>> {
+    let (st_arr, v_st, st_c) = extract_table_2d::<RHUMB_POINT_LEN>(state, "state")?;
+    let (ec_arr, v_ec, ec_c) = extract_table_2d::<3>(ecef, "ecef")?;
+    if v_st != v_ec {
+        return Err(PyValueError::new_err(format!(
+            "state length {v_st} does not match ecef length {v_ec}."
+        )));
+    }
+    if v_st == 0 {
+        return Ok((
+            PyArray1::from_vec(py, Vec::new()),
+            PyArray1::from_vec(py, Vec::new()),
+        ));
+    }
+    let st = borrow_or_copy_2d::<RHUMB_POINT_LEN>(&st_arr, v_st, st_c);
+    let ec = borrow_or_copy_2d::<3>(&ec_arr, v_ec, ec_c);
+    let opts = make_exec_opts(threads, parallel, parallel_threshold);
+    let st_s = st.as_slice();
+    let ec_s = ec.as_slice();
+    let (idx, dist) = maybe_detach(py, v_st, opts.parallel, opts.parallel_threshold, || {
+        core_table_within_radius_geodesic(st_s, ec_s, lat, lon, radius_m, opts)
+    });
+    Ok((PyArray1::from_vec(py, idx), PyArray1::from_vec(py, dist)))
+}
+
+/// Fused streaming-ECEF binary-max-heap exact geodesic `nearest_k` query returning `(indices, distances)`.
+#[pyfunction]
+#[pyo3(signature = (state, ecef, lat, lon, k, parallel=true, parallel_threshold=512, threads=None))]
+#[allow(clippy::too_many_arguments)]
+pub fn table_nearest_k_geodesic<'py>(
+    py: Python<'py>,
+    state: &Bound<'py, PyAny>,
+    ecef: &Bound<'py, PyAny>,
+    lat: f64,
+    lon: f64,
+    k: usize,
+    parallel: bool,
+    parallel_threshold: usize,
+    threads: Option<usize>,
+) -> PyResult<IdxDistPair<'py>> {
+    let (st_arr, v_st, st_c) = extract_table_2d::<RHUMB_POINT_LEN>(state, "state")?;
+    let (ec_arr, v_ec, ec_c) = extract_table_2d::<3>(ecef, "ecef")?;
+    if v_st != v_ec {
+        return Err(PyValueError::new_err(format!(
+            "state length {v_st} does not match ecef length {v_ec}."
+        )));
+    }
+    if k == 0 || v_st == 0 {
+        return Ok((
+            PyArray1::from_vec(py, Vec::new()),
+            PyArray1::from_vec(py, Vec::new()),
+        ));
+    }
+    let st = borrow_or_copy_2d::<RHUMB_POINT_LEN>(&st_arr, v_st, st_c);
+    let ec = borrow_or_copy_2d::<3>(&ec_arr, v_ec, ec_c);
+    let opts = make_exec_opts(threads, parallel, parallel_threshold);
+    let st_s = st.as_slice();
+    let ec_s = ec.as_slice();
+    let (idx, dist) = maybe_detach(py, v_st, opts.parallel, opts.parallel_threshold, || {
+        core_table_nearest_k_geodesic(st_s, ec_s, lat, lon, k, opts)
     });
     Ok((PyArray1::from_vec(py, idx), PyArray1::from_vec(py, dist)))
 }

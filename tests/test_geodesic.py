@@ -24,10 +24,11 @@ from dromic import (
     geodesic_leg_lengths,
     geodesic_path_length,
     geodesic_polygon_area_perimeter,
+    get_geodesic_backend,
     get_geodesic_threads,
     set_geodesic_threads,
 )
-from dromic._math import wrap360, wrap_lon180
+from dromic._math import ang_diff, wrap360, wrap_lon180
 
 _GEOD = pyproj.Geod(ellps="WGS84")
 
@@ -96,19 +97,35 @@ def test_exact_match_pyproj_batch() -> None:
 
     az1, az2, s12 = geodesic_inverse(lat1, lon1, lat2, lon2)
     ref_az1, ref_az2, ref_s12 = _GEOD.inv(lon1, lat1, lon2, lat2, return_back_azimuth=False)
+    ref_s12_arr = np.asarray(ref_s12, dtype=np.float64) + 0.0
+    ref_az1_arr = wrap360(np.asarray(ref_az1, dtype=np.float64))
+    ref_az2_arr = wrap360(np.asarray(ref_az2, dtype=np.float64))
 
-    np.testing.assert_array_equal(s12, np.asarray(ref_s12, dtype=np.float64) + 0.0)
-    np.testing.assert_array_equal(az1, wrap360(np.asarray(ref_az1, dtype=np.float64)))
-    np.testing.assert_array_equal(az2, wrap360(np.asarray(ref_az2, dtype=np.float64)))
+    if get_geodesic_backend() == "pyproj":
+        np.testing.assert_array_equal(s12, ref_s12_arr)
+        np.testing.assert_array_equal(az1, ref_az1_arr)
+        np.testing.assert_array_equal(az2, ref_az2_arr)
+    else:
+        np.testing.assert_allclose(s12, ref_s12_arr, rtol=0.0, atol=1.5e-8, equal_nan=True)
+        assert float(np.max(np.abs(ang_diff(az1, ref_az1_arr)))) <= 1e-10
+        assert float(np.max(np.abs(ang_diff(az2, ref_az2_arr)))) <= 1e-10
     assert np.all((az1 >= 0.0) & (az1 < 360.0))
     assert np.all((az2 >= 0.0) & (az2 < 360.0))
 
     d_lat2, d_lon2, d_az2 = geodesic_direct(lat1, lon1, az1, s12)
     ref_lon2, ref_lat2, ref_daz2 = _GEOD.fwd(lon1, lat1, az1, s12, return_back_azimuth=False)
+    ref_lat2_arr = np.asarray(ref_lat2, dtype=np.float64) + 0.0
+    ref_lon2_arr = wrap_lon180(np.asarray(ref_lon2, dtype=np.float64))
+    ref_daz2_arr = wrap360(np.asarray(ref_daz2, dtype=np.float64))
 
-    np.testing.assert_array_equal(d_lat2, np.asarray(ref_lat2, dtype=np.float64) + 0.0)
-    np.testing.assert_array_equal(d_lon2, wrap_lon180(np.asarray(ref_lon2, dtype=np.float64)))
-    np.testing.assert_array_equal(d_az2, wrap360(np.asarray(ref_daz2, dtype=np.float64)))
+    if get_geodesic_backend() == "pyproj":
+        np.testing.assert_array_equal(d_lat2, ref_lat2_arr)
+        np.testing.assert_array_equal(d_lon2, ref_lon2_arr)
+        np.testing.assert_array_equal(d_az2, ref_daz2_arr)
+    else:
+        np.testing.assert_allclose(d_lat2, ref_lat2_arr, rtol=0.0, atol=1e-10, equal_nan=True)
+        assert float(np.max(np.abs(ang_diff(d_lon2, ref_lon2_arr)))) <= 1e-10
+        assert float(np.max(np.abs(ang_diff(d_az2, ref_daz2_arr)))) <= 1e-10
     assert np.all((d_lon2 >= -180.0) & (d_lon2 < 180.0))
     assert np.all((d_az2 >= 0.0) & (d_az2 < 360.0))
 
@@ -124,13 +141,21 @@ def test_nearly_antipodal_and_antimeridian_geodesics() -> None:
         (10.0, -179.9, 10.0, 179.9),
         (-45.0, 179.9999, -45.0, -179.9999),
     ]
+    is_pyproj = get_geodesic_backend() == "pyproj"
     for lat1, lon1, lat2, lon2 in cases:
         az1, az2, s12 = geodesic_inverse(lat1, lon1, lat2, lon2)
         ref_az1, ref_az2, ref_s12 = _GEOD.inv(lon1, lat1, lon2, lat2, return_back_azimuth=False)
         assert np.isfinite(az1) and np.isfinite(az2) and np.isfinite(s12)
-        assert az1 == float(wrap360(np.array(ref_az1)))
-        assert az2 == float(wrap360(np.array(ref_az2)))
-        assert s12 == ref_s12
+        ref_az1_w = float(wrap360(np.array(ref_az1)))
+        ref_az2_w = float(wrap360(np.array(ref_az2)))
+        if is_pyproj:
+            assert az1 == ref_az1_w
+            assert az2 == ref_az2_w
+            assert s12 == ref_s12
+        else:
+            assert abs(math.remainder(float(az1) - ref_az1_w, 360.0)) <= 1e-10
+            assert abs(math.remainder(float(az2) - ref_az2_w, 360.0)) <= 1e-10
+            assert abs(float(s12) - float(ref_s12)) <= 1.5e-8
 
 
 def test_coincident_zero_negative_s12_and_poles() -> None:
@@ -193,14 +218,10 @@ def test_geodesic_tiny_1d_parity_and_nan_isolation() -> None:
         ref_az1 = np.array([r[0] for r in ref_inv], dtype=np.float64)
         ref_az2 = np.array([r[1] for r in ref_inv], dtype=np.float64)
         ref_s12 = np.array([r[2] for r in ref_inv], dtype=np.float64)
-        np.testing.assert_array_equal(got_az1, ref_az1)
-        np.testing.assert_array_equal(got_az2, ref_az2)
-        np.testing.assert_array_equal(got_s12, ref_s12)
-
         got_dist = geodesic_distance(la1, lo1, la2, lo2)
         got_azi = geodesic_azimuth(la1, lo1, la2, lo2)
-        np.testing.assert_array_equal(got_dist, ref_s12)
-        np.testing.assert_array_equal(got_azi, ref_az1)
+        np.testing.assert_array_equal(got_dist, got_s12)
+        np.testing.assert_array_equal(got_azi, got_az1)
 
         got_dla, got_dlo, got_daz = geodesic_direct(la1, lo1, az, s)
         ref_dir = [
@@ -210,9 +231,27 @@ def test_geodesic_tiny_1d_parity_and_nan_isolation() -> None:
         ref_dla = np.array([r[0] for r in ref_dir], dtype=np.float64)
         ref_dlo = np.array([r[1] for r in ref_dir], dtype=np.float64)
         ref_daz = np.array([r[2] for r in ref_dir], dtype=np.float64)
-        np.testing.assert_array_equal(got_dla, ref_dla)
-        np.testing.assert_array_equal(got_dlo, ref_dlo)
-        np.testing.assert_array_equal(got_daz, ref_daz)
+
+        if get_geodesic_backend() == "pyproj" or n < 8:
+            np.testing.assert_array_equal(got_az1, ref_az1)
+            np.testing.assert_array_equal(got_az2, ref_az2)
+            np.testing.assert_array_equal(got_s12, ref_s12)
+            np.testing.assert_array_equal(got_dla, ref_dla)
+            np.testing.assert_array_equal(got_dlo, ref_dlo)
+            np.testing.assert_array_equal(got_daz, ref_daz)
+        else:
+            np.testing.assert_allclose(got_s12, ref_s12, rtol=0.0, atol=1.5e-8, equal_nan=True)
+            for g_ang, r_ang in (
+                (got_az1, ref_az1),
+                (got_az2, ref_az2),
+                (got_dlo, ref_dlo),
+                (got_daz, ref_daz),
+            ):
+                assert np.array_equal(np.isnan(g_ang), np.isnan(r_ang))
+                fin = np.isfinite(r_ang)
+                if np.any(fin):
+                    assert float(np.max(np.abs(ang_diff(g_ang[fin], r_ang[fin])))) <= 1e-10
+            np.testing.assert_allclose(got_dla, ref_dla, rtol=0.0, atol=1e-10, equal_nan=True)
         # Check canonical +0.0 on zero values
         for arr in (got_az1, got_az2, got_s12, got_dla, got_dlo, got_daz):
             zeros = arr == 0.0
@@ -1044,19 +1083,38 @@ def test_geodesic_cartesian_invalid_domain_1t_batch_parity() -> None:
 
     np.testing.assert_array_equal(dist, s12)
     np.testing.assert_array_equal(azi, az1)
+    is_pyproj = get_geodesic_backend() == "pyproj"
     for i in range(la1.size):
         r_az1, r_az2, r_s12 = geodesic_inverse_scalar(
             float(la1[i]), float(lo1[i]), float(la2[i]), float(lo2[i])
         )
-        np.testing.assert_array_equal(
-            np.array([az1[i], az2[i], s12[i]]), np.array([r_az1, r_az2, r_s12])
-        )
         r_la, r_lo, r_da = geodesic_direct_scalar(
             float(la1[i]), float(lo1[i]), float(la2[i]), float(lo2[i])
         )
-        np.testing.assert_array_equal(
-            np.array([la2_d[i], lo2_d[i], az2_d[i]]), np.array([r_la, r_lo, r_da])
-        )
+        if is_pyproj:
+            np.testing.assert_array_equal(
+                np.array([az1[i], az2[i], s12[i]]), np.array([r_az1, r_az2, r_s12])
+            )
+            np.testing.assert_array_equal(
+                np.array([la2_d[i], lo2_d[i], az2_d[i]]), np.array([r_la, r_lo, r_da])
+            )
+        else:
+            for g_v, r_v, tol in (
+                (float(s12[i]), r_s12, 1.5e-8),
+                (float(la2_d[i]), r_la, 1e-10),
+            ):
+                assert math.isnan(g_v) == math.isnan(r_v)
+                if not math.isnan(r_v):
+                    assert abs(g_v - r_v) <= tol
+            for g_a, r_a in (
+                (float(az1[i]), r_az1),
+                (float(az2[i]), r_az2),
+                (float(lo2_d[i]), r_lo),
+                (float(az2_d[i]), r_da),
+            ):
+                assert math.isnan(g_a) == math.isnan(r_a)
+                if not math.isnan(r_a):
+                    assert abs(math.remainder(g_a - r_a, 360.0)) <= 1e-10
 
 
 def test_geodesic_cross_track_batch_edge_cases_and_threshold() -> None:

@@ -31,6 +31,7 @@ from dromic._constants import (
     WGS84_RQ,
 )
 from dromic._geodesic import (
+    _active_geodesic_bundle,
     _as_vertex_arrays,
     _check_out_tuple,
     _dealias_inputs,
@@ -1114,7 +1115,7 @@ class GeodesicLine:
     (40.7543, -118.4008, 45.0253)
     """
 
-    __slots__ = ("_azi1", "_lat1", "_lon1", "_valid")
+    __slots__ = ("_azi1", "_lat1", "_lon1", "_rs_line", "_valid")
 
     def __init__(self, lat1: float, lon1: float, azi1: float) -> None:
         la1 = float(lat1) + 0.0
@@ -1123,7 +1124,15 @@ class GeodesicLine:
         self._lat1 = la1
         self._lon1 = lo1
         self._azi1 = az1
+        self._rs_line: Any = None
         self._valid = -90.0 <= la1 <= 90.0 and _isfinite(lo1) and _isfinite(az1)
+
+    def _get_rs_line(self, pack_fn: Any) -> Any:
+        rs_line = self._rs_line
+        if rs_line is None:
+            rs_line = pack_fn(self._lat1, self._lon1, self._azi1)
+            self._rs_line = rs_line
+        return rs_line
 
     def __repr__(self) -> str:
         return f"GeodesicLine(lat1={self._lat1!r}, lon1={self._lon1!r}, azi1={self._azi1!r})"
@@ -1176,6 +1185,12 @@ class GeodesicLine:
         if not _isfinite(s12):
             return _NAN, _NAN, _NAN
 
+        gb = _active_geodesic_bundle()
+        if gb.line_pos_scalar is not None:
+            rs_line = self._get_rs_line(gb.pack_line)
+            res_rs: tuple[float, float, float] = gb.line_pos_scalar(s12, rs_line)
+            return res_rs
+
         fwd = _LINES_GEOD_FWD
         if fwd is None:
             _ensure_lines_geod()
@@ -1227,6 +1242,13 @@ class GeodesicLine:
         if not self._valid:
             nans = np.full(arr.shape, _NAN, dtype=np.float64)
             return nans, nans.copy(), nans.copy()
+        gb = _active_geodesic_bundle()
+        if gb.line_pos_array is not None:
+            rs_line = self._get_rs_line(gb.pack_line)
+            res_ra: tuple[FloatArray, FloatArray, FloatArray] = gb.line_pos_array(
+                arr, rs_line, gb.parallel, gb.parallel_threshold, None
+            )
+            return res_ra
         return geodesic_direct(self._lat1, self._lon1, self._azi1, arr)
 
     def sample_uniform(
@@ -1266,6 +1288,14 @@ class GeodesicLine:
                 np.full(n_pts, la0, dtype=np.float64),
                 np.full(n_pts, lo0, dtype=np.float64),
             )
+
+        gb = _active_geodesic_bundle()
+        if gb.line_sample_uniform is not None:
+            rs_line = self._get_rs_line(gb.pack_line)
+            res_su: tuple[FloatArray, FloatArray] = gb.line_sample_uniform(
+                rs_line, n_pts, ds, bool(include_start), gb.parallel, gb.parallel_threshold, None
+            )
+            return res_su
 
         fwd_inter = _LINES_GEOD_FWD_INTERMEDIATE
         if fwd_inter is None:
@@ -3128,6 +3158,20 @@ class RhumbPointTable:
                 None,
             )
             return res_wr
+        if metric == "geodesic":
+            gb = _active_geodesic_bundle()
+            if gb.table_within_radius_geodesic is not None:
+                res_wg: tuple[NDArray[np.intp], FloatArray] = gb.table_within_radius_geodesic(
+                    self._state,
+                    ecef,
+                    la,
+                    lo,
+                    rad,
+                    gb.parallel,
+                    gb.parallel_threshold,
+                    None,
+                )
+                return res_wg
 
         qx, qy, qz = _point_to_ecef_scalar(la, lo)
         r_guard = rad * (1.0 + 1e-11) + _PREFILTER_SLACK_M
@@ -3200,6 +3244,20 @@ class RhumbPointTable:
                 None,
             )
             return res_nk
+        if metric == "geodesic":
+            gb = _active_geodesic_bundle()
+            if gb.table_nearest_k_geodesic is not None:
+                res_ng: tuple[NDArray[np.intp], FloatArray] = gb.table_nearest_k_geodesic(
+                    self._state,
+                    ecef,
+                    la,
+                    lo,
+                    ki,
+                    gb.parallel,
+                    gb.parallel_threshold,
+                    None,
+                )
+                return res_ng
 
         qx, qy, qz = _point_to_ecef_scalar(la, lo)
         if lb.table_ecef_dist_sq is not None:
@@ -3615,6 +3673,10 @@ def rhumb_cross_track_scalar(
     la1, lo1 = float(lat1), float(lon1)
     la2, lo2 = float(lat2), float(lon2)
     la3, lo3 = float(lat3), float(lon3)
+    gb = _active_geodesic_bundle()
+    if gb.rhumb_xtd_scalar is not None:
+        res_rx: tuple[float, float] = gb.rhumb_xtd_scalar(la1, lo1, la2, lo2, la3, lo3, bool(clamp))
+        return res_rx
     if not (
         -90.0 <= la1 <= 90.0
         and -90.0 <= la2 <= 90.0
@@ -4405,6 +4467,23 @@ def rhumb_cross_track(
             clamp=clamp,
         )
 
+    gb = _active_geodesic_bundle()
+    if gb.rhumb_xtd_batch is not None:
+        res_rxb: tuple[FloatArray, FloatArray] = gb.rhumb_xtd_batch(
+            la1,
+            lo1,
+            la2,
+            lo2,
+            la3,
+            lo3,
+            bool(clamp),
+            out,
+            None if threads is None else int(threads),
+            gb.parallel,
+            gb.parallel_threshold,
+        )
+        return res_rxb
+
     if la1.ndim == 0 and lo1.ndim == 0 and la2.ndim == 0 and lo2.ndim == 0:
         la3_b, lo3_b = (la3, lo3) if la3.shape == lo3.shape else np.broadcast_arrays(la3, lo3)
         shape = la3_b.shape
@@ -4497,6 +4576,12 @@ def _nearest_on_path_rhumb_batch(
     la: FloatArray, lo: FloatArray, qla: FloatArray, qlo: FloatArray
 ) -> tuple[NDArray[np.intp], FloatArray, FloatArray]:
     """Prolate-Spheroid chord-prefiltered nearest-rhumb-leg solver for `Q` flat queries."""
+    gb = _active_geodesic_bundle()
+    if gb.rhumb_nearest_on_path_full is not None:
+        res_rnp: tuple[NDArray[np.intp], FloatArray, FloatArray] = gb.rhumb_nearest_on_path_full(
+            la, lo, qla, qlo, gb.parallel, gb.parallel_threshold, None
+        )
+        return res_rnp
     q_n = qla.shape[0]
     m_legs = la.shape[0] - 1
     out_idx: NDArray[np.intp] = np.full(q_n, -1, dtype=np.intp)
@@ -4719,6 +4804,10 @@ def rhumb_nearest_on_path(
     if type(lat3) is float and type(lon3) is float:
         if not (-90.0 <= lat3 <= 90.0 and _isfinite(lon3)):
             return -1, _NAN, _NAN
+        gb = _active_geodesic_bundle()
+        if gb.rhumb_nearest_on_path_full_scalar is not None:
+            r_idx, r_xtd, r_atd = gb.rhumb_nearest_on_path_full_scalar(la, lo, lat3, lon3)
+            return int(r_idx), float(r_xtd), float(r_atd)
         idx_1, xtd_1, atd_1 = _nearest_on_path_rhumb_batch(
             la, lo, np.array([lat3], dtype=np.float64), np.array([lon3], dtype=np.float64)
         )
@@ -4731,6 +4820,10 @@ def rhumb_nearest_on_path(
         lo3 = float(qlo_raw.item())
         if not (-90.0 <= la3 <= 90.0 and _isfinite(lo3)):
             return -1, _NAN, _NAN
+        gb = _active_geodesic_bundle()
+        if gb.rhumb_nearest_on_path_full_scalar is not None:
+            r_idx, r_xtd, r_atd = gb.rhumb_nearest_on_path_full_scalar(la, lo, la3, lo3)
+            return int(r_idx), float(r_xtd), float(r_atd)
         idx_1, xtd_1, atd_1 = _nearest_on_path_rhumb_batch(
             la, lo, np.array([la3], dtype=np.float64), np.array([lo3], dtype=np.float64)
         )

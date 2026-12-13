@@ -37,6 +37,7 @@ from dromic import (
     geodesic_inverse,
     geodesic_nearest_on_path,
     geodesic_pdist,
+    geodesic_polygon_area_perimeter,
     geodesic_segment_intersect,
     get_numba_parallel,
     rhumb_cross_track,
@@ -50,6 +51,7 @@ from dromic import (
     rhumb_inverse_scalar,
     rhumb_nearest_on_path,
     rhumb_pdist,
+    set_geodesic_backend,
     set_numba_parallel,
     set_rhumb_backend,
 )
@@ -207,6 +209,7 @@ def _run_routing_highlights(modes: tuple[str, ...], geod: pyproj.Geod) -> None:
         return f"{rate / 1e3:.1f} k/s"
 
     set_rhumb_backend("numpy")
+    set_geodesic_backend("pyproj")
     rng_xtd = np.random.default_rng(20260406)
     xtd_lat3 = rng_xtd.uniform(35.0, 52.0, 100)
     xtd_lon3 = rng_xtd.uniform(-75.0, -5.0, 100)
@@ -371,6 +374,7 @@ def _run_routing_highlights(modes: tuple[str, ...], geod: pyproj.Geod) -> None:
     if has_rust:
         drust: Any = importlib.import_module("dromic.rust")
         set_rhumb_backend("rust", parallel=False)
+        set_geodesic_backend("rust", parallel=False)
         scalar_rows.extend(
             [
                 (
@@ -406,6 +410,83 @@ def _run_routing_highlights(modes: tuple[str, ...], geod: pyproj.Geod) -> None:
                     ),
                 ),
                 (
+                    "geodesic_distance_scalar",
+                    "dromic geod rust (1T)",
+                    _median_ns_per_pair(geodesic_distance_scalar, _SCALAR_INV_ARGS, 1, 7, 5_000),
+                ),
+                (
+                    "dromic.rust.geodesic_distance_scalar",
+                    "dromic.rust direct",
+                    _median_ns_per_pair(
+                        drust.geodesic_distance_scalar, _SCALAR_INV_ARGS, 1, 7, 5_000
+                    ),
+                ),
+                (
+                    "dromic.rust.geodesic_inverse_scalar",
+                    "dromic.rust direct",
+                    _median_ns_per_pair(
+                        drust.geodesic_inverse_scalar, _SCALAR_INV_ARGS, 1, 7, 5_000
+                    ),
+                ),
+                (
+                    "dromic.rust.geodesic_direct_scalar",
+                    "dromic.rust direct",
+                    _median_ns_per_pair(
+                        drust.geodesic_direct_scalar, _SCALAR_DIR_ARGS, 1, 7, 5_000
+                    ),
+                ),
+                (
+                    "geodesic_cross_track_scalar",
+                    "dromic geod rust (1T)",
+                    _median_ns_per_pair(geodesic_cross_track_scalar, _SCALAR_XTD_ARGS, 1, 7, 2_000),
+                ),
+                (
+                    "geodesic_cross_track (100 pts)",
+                    "dromic geod rust (1T)",
+                    _median_ns_per_pair(
+                        geodesic_cross_track,
+                        (36.85, -76.29, 50.11, -5.53, xtd_lat3, xtd_lon3),
+                        1,
+                        7,
+                        200,
+                    ),
+                ),
+                (
+                    "GeodesicLine.sample_uniform (100 pts)",
+                    "dromic geod rust (1T)",
+                    _median_ns_per_pair(gline.sample_uniform, (100, 10_000.0), 1, 7, 1_000),
+                ),
+                (
+                    "geodesic_intermediate (100 pts)",
+                    "dromic geod rust (1T)",
+                    _median_ns_per_pair(
+                        geodesic_intermediate, _SCALAR_INV_ARGS, 1, 7, 1_000, {"n_points": 100}
+                    ),
+                ),
+                (
+                    "rhumb_cross_track_scalar",
+                    "dromic rust (1T)",
+                    _median_ns_per_pair(rhumb_cross_track_scalar, _SCALAR_XTD_ARGS, 1, 7, 2_000),
+                ),
+                (
+                    "geodesic_intersect",
+                    "dromic geod rust (1T)",
+                    _median_ns_per_pair(
+                        geodesic_intersect, (36.85, -76.29, 60.0, 50.11, -5.53, 210.0), 1, 7, 2_000
+                    ),
+                ),
+                (
+                    "geodesic_segment_intersect",
+                    "dromic geod rust (1T)",
+                    _median_ns_per_pair(
+                        geodesic_segment_intersect,
+                        (0.0, -10.0, 0.0, 10.0, -10.0, 0.0, 10.0, 0.0),
+                        1,
+                        7,
+                        2_000,
+                    ),
+                ),
+                (
                     "GRS80.rhumb_distance_scalar",
                     "dromic rust (1T)",
                     _median_ns_per_pair(GRS80.rhumb_distance_scalar, _SCALAR_INV_ARGS, 1, 7, 8_000),
@@ -432,6 +513,7 @@ def _run_routing_highlights(modes: tuple[str, ...], geod: pyproj.Geod) -> None:
                 ),
             ]
         )
+        set_geodesic_backend("pyproj")
 
     for op, backend, ns in scalar_rows:
         print(f"| {op} | {backend} | {ns:10.1f} | {_fmt_rate(ns)} |")
@@ -468,6 +550,29 @@ def _run_routing_highlights(modes: tuple[str, ...], geod: pyproj.Geod) -> None:
         f"| geodesic_distance(threads=8) | dromic geod (8T C) | {g_dist_t8:8.1f} "
         f"| {1e3 / g_dist_t8:7.2f} | {raw_inv / g_dist_t8:5.2f}x |"
     )
+
+    if has_rust:
+        for par_flag, g_disp in (
+            (False, "dromic geod rust (1T)"),
+            (True, "dromic geod rust (Rayon)"),
+        ):
+            set_geodesic_backend("rust", parallel=par_flag, parallel_threshold=512)
+            gr_inv = _median_ns_per_pair(geodesic_inverse, inv_args, n_hi, 5)
+            gr_dir = _median_ns_per_pair(geodesic_direct, dir_args, n_hi, 5)
+            gr_dist = _median_ns_per_pair(geodesic_distance, inv_args, n_hi, 5)
+            print(
+                f"| geodesic_inverse | {g_disp:24s} | {gr_inv:8.1f} "
+                f"| {1e3 / gr_inv:7.2f} | {raw_inv / gr_inv:5.2f}x |"
+            )
+            print(
+                f"| geodesic_direct | {g_disp:24s} | {gr_dir:8.1f} "
+                f"| {1e3 / gr_dir:7.2f} | {raw_dir / gr_dir:5.2f}x |"
+            )
+            print(
+                f"| geodesic_distance | {g_disp:24s} | {gr_dist:8.1f} "
+                f"| {1e3 / gr_dist:7.2f} | {raw_inv / gr_dist:5.2f}x |"
+            )
+        set_geodesic_backend("pyproj")
 
     for mode in modes:
         if mode == "numpy":
@@ -587,27 +692,60 @@ def _run_routing_highlights(modes: tuple[str, ...], geod: pyproj.Geod) -> None:
         3,
         kwargs={"threads": 8},
     )
-    rx_batch_ns = _median_ns_per_pair(
-        rhumb_cross_track,
-        (
-            36.85,
-            -76.29,
-            50.11,
-            -5.53,
-            rng_g.uniform(35.0, 52.0, n_geom),
-            rng_g.uniform(-75.0, -5.0, n_geom),
-        ),
+    gs_la1 = rng_g.uniform(-50.0, 50.0, n_geom)
+    gs_lo1 = rng_g.uniform(-160.0, 160.0, n_geom)
+    gs_la2 = gs_la1 + rng_g.uniform(-5.0, 5.0, n_geom)
+    gs_lo2 = gs_lo1 + rng_g.uniform(1.0, 6.0, n_geom)
+    gs_la3 = gs_la1 + rng_g.uniform(1.0, 5.0, n_geom)
+    gs_lo3 = gs_lo1 + rng_g.uniform(0.5, 4.0, n_geom)
+    gs_la4 = gs_la1 - rng_g.uniform(1.0, 5.0, n_geom)
+    gs_lo4 = gs_lo3 + rng_g.uniform(-1.0, 3.0, n_geom)
+    gsi_batch_ns = _median_ns_per_pair(
+        geodesic_segment_intersect,
+        (gs_la1, gs_lo1, gs_la2, gs_lo2, gs_la3, gs_lo3, gs_la4, gs_lo4),
         n_geom,
         3,
         kwargs={"threads": 8},
     )
+    gx_lat3 = rng_g.uniform(35.0, 52.0, n_geom)
+    gx_lon3 = rng_g.uniform(-75.0, -5.0, n_geom)
+    gx_batch_ns = _median_ns_per_pair(
+        geodesic_cross_track,
+        (36.85, -76.29, 50.11, -5.53, gx_lat3, gx_lon3),
+        n_geom,
+        3,
+        kwargs={"threads": 8},
+    )
+    rx_batch_ns = _median_ns_per_pair(
+        rhumb_cross_track,
+        (36.85, -76.29, 50.11, -5.53, gx_lat3, gx_lon3),
+        n_geom,
+        3,
+        kwargs={"threads": 8},
+    )
+    ang_poly = np.linspace(0.0, 2.0 * np.pi, 10_000, endpoint=False)
+    pg_lats = 20.0 + 10.0 * np.sin(ang_poly)
+    pg_lons = -40.0 + 15.0 * np.cos(ang_poly)
+    pg_c_ms = _median_ns_per_pair(geodesic_polygon_area_perimeter, (pg_lats, pg_lons), 1, 5) / 1e6
     print(
         f"| geodesic_intersect (10k, 8T) | dromic geod (8T C) | {gi_batch_ns / 1e3:8.2f} us/pair "
         f"| {1e6 / gi_batch_ns:7.2f} k/s |"
     )
     print(
+        f"| geodesic_segment_intersect (10k, 8T) | dromic geod (8T C) "
+        f"| {gsi_batch_ns / 1e3:8.2f} us/pair | {1e6 / gsi_batch_ns:7.2f} k/s |"
+    )
+    print(
+        f"| geodesic_cross_track (10k, 8T) | dromic geod (8T C) | {gx_batch_ns / 1e3:8.2f} us/pt   "
+        f"| {1e6 / gx_batch_ns:7.2f} k/s |"
+    )
+    print(
         f"| rhumb_cross_track (10k, 8T) | dromic NumPy (8T) | {rx_batch_ns / 1e3:8.2f} us/pt   "
         f"| {1e6 / rx_batch_ns:7.2f} k/s |"
+    )
+    print(
+        f"| geodesic_polygon_area (10k vtx) | dromic geod (1T C) | {pg_c_ms:8.3f} ms/call "
+        f"| {10.0 / pg_c_ms:7.2f} Mvtx/s |"
     )
 
     t_poly = np.linspace(0.0, 1.0, 1_000)
@@ -668,6 +806,19 @@ def _run_routing_highlights(modes: tuple[str, ...], geod: pyproj.Geod) -> None:
 
     if has_rust:
         set_rhumb_backend("rust", parallel=True, parallel_threshold=512)
+        set_geodesic_backend("rust", parallel=True, parallel_threshold=512)
+        g_pd_rs = _median_ns_per_pair(
+            geodesic_pdist, (pts_m,), eff_cells, 5, kwargs={"condensed": True}
+        )
+        g_cd_rs = _median_ns_per_pair(geodesic_cdist, (pts_m, pts_m2), eff_cells, 5)
+        print(
+            f"| geodesic_pdist(condensed) | dromic geod rust (Rayon) | {g_pd_rs:8.2f} ns/cell "
+            f"| {1e3 / g_pd_rs:7.2f} M/s |"
+        )
+        print(
+            f"| geodesic_cdist(1k x 1k) | dromic geod rust (Rayon) | {g_cd_rs:8.2f} ns/cell "
+            f"| {1e3 / g_cd_rs:7.2f} M/s |"
+        )
         r_pd_rs = _median_ns_per_pair(
             rhumb_pdist, (pts_m,), eff_cells, 5, kwargs={"condensed": True}
         )
@@ -684,6 +835,8 @@ def _run_routing_highlights(modes: tuple[str, ...], geod: pyproj.Geod) -> None:
         grs_rs = _median_ns_per_pair(GRS80.rhumb_inverse, inv_args, n_hi, 5)
         mars_rs = _median_ns_per_pair(MARS.rhumb_inverse, inv_args, n_hi, 5)
         sph_rs = _median_ns_per_pair(FAI_SPHERE.rhumb_inverse, inv_args, n_hi, 5)
+        mars_g_rs = _median_ns_per_pair(MARS.geodesic_inverse, inv_args, n_hi, 5)
+        sph_g_rs = _median_ns_per_pair(FAI_SPHERE.geodesic_inverse, inv_args, n_hi, 5)
         print(
             f"| GRS80.rhumb_inverse (1M) | dromic rust (Rayon) | {grs_rs:8.2f} ns/pair "
             f"| {1e3 / grs_rs:7.2f} M/s |"
@@ -696,12 +849,74 @@ def _run_routing_highlights(modes: tuple[str, ...], geod: pyproj.Geod) -> None:
             f"| FAI_SPHERE.rhumb_inverse (1M) | dromic rust (Rayon) | {sph_rs:8.2f} ns/pair "
             f"| {1e3 / sph_rs:7.2f} M/s |"
         )
+        print(
+            f"| MARS.geodesic_inverse (1M) | dromic geod rust (Rayon) | {mars_g_rs:8.2f} ns/pair "
+            f"| {1e3 / mars_g_rs:7.2f} M/s |"
+        )
+        print(
+            f"| FAI_SPHERE.geodesic_inverse (1M) | dromic geod rust (Rayon) "
+            f"| {sph_g_rs:8.2f} ns/pair | {1e3 / sph_g_rs:7.2f} M/s |"
+        )
+        gi_rs_ns = _median_ns_per_pair(
+            geodesic_intersect, (g_la1, g_lo1, g_az1, g_la2, g_lo2, g_az2), n_geom, 5
+        )
+        gsi_rs_ns = _median_ns_per_pair(
+            geodesic_segment_intersect,
+            (gs_la1, gs_lo1, gs_la2, gs_lo2, gs_la3, gs_lo3, gs_la4, gs_lo4),
+            n_geom,
+            5,
+        )
+        gx_rs_ns = _median_ns_per_pair(
+            geodesic_cross_track, (36.85, -76.29, 50.11, -5.53, gx_lat3, gx_lon3), n_geom, 5
+        )
+        rx_rs_ns = _median_ns_per_pair(
+            rhumb_cross_track, (36.85, -76.29, 50.11, -5.53, gx_lat3, gx_lon3), n_geom, 5
+        )
+        pg_rs_ms = (
+            _median_ns_per_pair(geodesic_polygon_area_perimeter, (pg_lats, pg_lons), 1, 7) / 1e6
+        )
+        print(
+            "| geodesic_intersect (10k) | dromic geod rust (Rayon) "
+            f"| {gi_rs_ns / 1e3:8.2f} us/pair | {1e6 / gi_rs_ns:7.2f} k/s |"
+        )
+        print(
+            f"| geodesic_segment_intersect (10k) | dromic geod rust (Rayon) "
+            f"| {gsi_rs_ns / 1e3:8.2f} us/pair | {1e6 / gsi_rs_ns:7.2f} k/s |"
+        )
+        print(
+            f"| geodesic_cross_track (10k) | dromic geod rust (Rayon) "
+            f"| {gx_rs_ns / 1e3:8.2f} us/pt   | {1e6 / gx_rs_ns:7.2f} k/s |"
+        )
+        print(
+            f"| rhumb_cross_track (10k) | dromic rust (Rayon) | {rx_rs_ns / 1e3:8.2f} us/pt   "
+            f"| {1e6 / rx_rs_ns:7.2f} k/s |"
+        )
+        print(
+            f"| geodesic_polygon_area (10k vtx) | dromic geod rust (1T) | {pg_rs_ms:8.3f} ms/call "
+            f"| {10.0 / pg_rs_ms:7.2f} Mvtx/s |"
+        )
         tbl_sp_rs = RhumbPointTable(lat1[:100_000], lon1[:100_000])
         tbl_sp_rs.within_radius(40.0, -74.0, 100_000.0)
         wr_rs_ms = (
             _median_ns_per_pair(tbl_sp_rs.within_radius, (40.0, -74.0, 100_000.0), 1, 7) / 1e6
         )
         nk_rs_ms = _median_ns_per_pair(tbl_sp_rs.nearest_k, (40.0, -74.0, 16), 1, 7) / 1e6
+        wr_g_rs_ms = (
+            _median_ns_per_pair(
+                tbl_sp_rs.within_radius,
+                (40.0, -74.0, 100_000.0),
+                1,
+                7,
+                kwargs={"metric": "geodesic"},
+            )
+            / 1e6
+        )
+        nk_g_rs_ms = (
+            _median_ns_per_pair(
+                tbl_sp_rs.nearest_k, (40.0, -74.0, 16), 1, 7, kwargs={"metric": "geodesic"}
+            )
+            / 1e6
+        )
         print(
             f"| Table(100k).within_radius(100km) | dromic rust (Rayon) | {wr_rs_ms:8.3f} ms/query "
             f"| {1e3 / wr_rs_ms:7.1f} q/s |"
@@ -710,13 +925,30 @@ def _run_routing_highlights(modes: tuple[str, ...], geod: pyproj.Geod) -> None:
             f"| Table(100k).nearest_k(16) | dromic rust (Rayon) | {nk_rs_ms:8.3f} ms/query "
             f"| {1e3 / nk_rs_ms:7.1f} q/s |"
         )
+        print(
+            f"| Table(100k).within_radius(geod) | dromic geod rust (Rayon) "
+            f"| {wr_g_rs_ms:8.3f} ms/query | {1e3 / wr_g_rs_ms:7.1f} q/s |"
+        )
+        print(
+            f"| Table(100k).nearest_k(16, geod) | dromic geod rust (Rayon) "
+            f"| {nk_g_rs_ms:8.3f} ms/query | {1e3 / nk_g_rs_ms:7.1f} q/s |"
+        )
+        gn_rs_ms = (
+            _median_ns_per_pair(geodesic_nearest_on_path, (poly_la, poly_lo, q_la, q_lo), 1, 5)
+            / 1e6
+        )
         rn_rs_ms = (
             _median_ns_per_pair(rhumb_nearest_on_path, (poly_la, poly_lo, q_la, q_lo), 1, 5) / 1e6
+        )
+        print(
+            "| geodesic_nearest_on_path (M=1k, Q=1k) | dromic geod rust (Rayon) "
+            f"| {gn_rs_ms:8.2f} ms/batch | {1e3 / gn_rs_ms:7.1f} kq/s |"
         )
         print(
             "| rhumb_nearest_on_path (M=1k, Q=1k) | dromic rust (Rayon) "
             f"| {rn_rs_ms:8.2f} ms/batch | {1e3 / rn_rs_ms:7.1f} kq/s |"
         )
+        set_geodesic_backend("pyproj")
     print()
 
 
@@ -746,6 +978,7 @@ def run_cli_report(
         (10, 9, 1_000),
         (100, 9, 500),
         (1_000, 15, 10),
+        (10_000, 9, 1),
         (100_000, 7, 1),
         (10_000_000, 3, 1),
     ]
@@ -779,6 +1012,7 @@ def run_cli_report(
                 raw_inv_args = (lon1, lat1, lon2, lat2, False, False, False)
                 raw_dir_args = (lon1, lat1, azi, s12, False, False, False)
 
+            set_geodesic_backend("pyproj")
             raw_g_inv = _median_ns_per_pair(geod.inv, raw_inv_args, n, repeats, inner_iters)
             raw_g_dir = _median_ns_per_pair(geod.fwd, raw_dir_args, n, repeats, inner_iters)
             d_g_inv = _median_ns_per_pair(geodesic_inverse, inv_args, n, repeats, inner_iters)
@@ -804,6 +1038,27 @@ def run_cli_report(
                 f"| geodesic_direct | dromic geod (1T C) | {d_g_dir:8.1f} | {1e3 / d_g_dir:7.2f} "
                 f"| {raw_g_dir / d_g_dir:5.2f}x |"
             )
+
+            for mode in modes:
+                if mode == "rust-serial":
+                    set_geodesic_backend("rust", parallel=False)
+                    g_disp = "dromic geod rust (1T)"
+                elif mode == "rust-parallel":
+                    set_geodesic_backend("rust", parallel=True, parallel_threshold=512)
+                    g_disp = "dromic geod rust (Rayon)"
+                else:
+                    continue
+                rg_inv = _median_ns_per_pair(geodesic_inverse, inv_args, n, repeats, inner_iters)
+                rg_dir = _median_ns_per_pair(geodesic_direct, dir_args, n, repeats, inner_iters)
+                print(
+                    f"| geodesic_inverse | {g_disp:24s} | {rg_inv:8.1f} | {1e3 / rg_inv:7.2f} "
+                    f"| {raw_g_inv / rg_inv:5.2f}x |"
+                )
+                print(
+                    f"| geodesic_direct | {g_disp:24s} | {rg_dir:8.1f} | {1e3 / rg_dir:7.2f} "
+                    f"| {raw_g_dir / rg_dir:5.2f}x |"
+                )
+            set_geodesic_backend("pyproj")
 
             for mode in modes:
                 if mode == "numpy":
@@ -840,6 +1095,7 @@ def run_cli_report(
     finally:
         set_numba_parallel(orig_par, threshold=orig_thr)
         set_rhumb_backend("numpy")
+        set_geodesic_backend("pyproj")
 
 
 if __name__ == "__main__":
