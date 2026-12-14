@@ -209,6 +209,7 @@ _, s_mars = dromic.MARS.rhumb_inverse(0.0, 0.0, 0.0, 1.0)
 
 ## Documentation
 
+* [Hosted Documentation Site](https://that-github-user.github.io/dromic/) · [Searchable API Reference](https://that-github-user.github.io/dromic/api/)
 * [API & Conventions](https://github.com/that-github-user/dromic/blob/main/docs/conventions.md)
 * [Mathematical Derivation & GeographicLib Provenance](https://github.com/that-github-user/dromic/blob/main/docs/derivation.md)
 * [Accuracy & Benchmark Report](https://github.com/that-github-user/dromic/blob/main/docs/accuracy.md)
