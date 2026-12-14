@@ -1072,7 +1072,7 @@
 
 
 <h1 id="exact-ellipsoidal-loxodromeorthodrome-intersections">Exact Ellipsoidal Loxodrome–Orthodrome Intersections<a class="headerlink" href="#exact-ellipsoidal-loxodromeorthodrome-intersections" title="Permanent link">&para;</a></h1>
-<p><em>Web companion to the standalone manuscript <a href="https://github.com/that-github-user/dromic/blob/main/paper/loxodrome_orthodrome_intersection.tex"><code>paper/loxodrome_orthodrome_intersection.tex</code></a> and <a href="https://github.com/that-github-user/dromic/blob/main/paper/references.bib"><code>paper/references.bib</code></a> (<code>dromic 0.7.0</code>, verified against an independent 84-digit Gauss–Legendre ODE oracle in <a href="https://github.com/that-github-user/dromic/blob/main/paper/results.json"><code>paper/results.json</code></a>).</em></p>
+<p><em>Web companion to the standalone manuscript (<a href="https://that-github-user.github.io/dromic/paper/loxodrome_orthodrome_intersection.pdf"><strong>Download PDF</strong></a> · <a href="https://github.com/that-github-user/dromic/blob/main/paper/loxodrome_orthodrome_intersection.tex"><code>paper/loxodrome_orthodrome_intersection.tex</code></a> · <a href="https://github.com/that-github-user/dromic/blob/main/paper/references.bib"><code>paper/references.bib</code></a>; <code>dromic 0.7.0</code>, verified against an independent 84-digit Gauss–Legendre ODE oracle in <a href="https://github.com/that-github-user/dromic/blob/main/paper/results.json"><code>paper/results.json</code></a>).</em></p>
 <div class="admonition abstract">
 <p class="admonition-title">Summary of Main Results</p>
 <p>We formulate and prove a globally convergent algorithm for computing all intersections between a geodesic (orthodrome) and a rhumb line (loxodrome) on an arbitrary oblate, spherical, or prolate ellipsoid of revolution (<span class="arithmatex">\(\lvert f \rvert \le 0.01\)</span>), supporting both finite segments and unbounded lines minimizing Karney's proximity objective <span class="arithmatex">\(\lvert s_g \rvert + \lvert s_r \rvert\)</span>. Validated against an independent 84-digit composite Gauss–Legendre ODE oracle across 6 ellipsoids, the dual <code>#![no_std]</code> Rust (<code>dromic-core</code>) and pure-Python/NumPy implementation achieves:</p>
@@ -1107,7 +1107,7 @@ R_\parallel(\phi) = \frac{a \cos\phi}{\sqrt{1 - e^2 \sin^2\phi}} = a \cos\beta
 \tag{3a}
 \]</div>
 <div class="arithmatex">\[
-\psi(\phi) = \operatorname{asinh}\!\left(\frac{\sin\phi}{\cos\phi}\right) + e' \arctan(e'\sin\phi) \qquad (f &lt; 0,\; e' = \sqrt{-e^2})
+\psi(\phi) = \operatorname{asinh}\!\left(\frac{\sin\phi}{\cos\phi}\right) + \tilde{e} \arctan(\tilde{e}\sin\phi) \qquad (f &lt; 0,\; \tilde{e} = \sqrt{-e^2})
 \tag{3b}
 \]</div>
 <p>with <span class="arithmatex">\(\psi(\phi) = \operatorname{asinh}(\sin\phi/\cos\phi)\)</span> on the sphere (<span class="arithmatex">\(f = 0\)</span>). Using <span class="arithmatex">\(\operatorname{asinh}(\sin\phi/\cos\phi)\)</span> avoids polar argument cancellation as <span class="arithmatex">\(\lvert\phi\rvert \to \pi/2\)</span> and eliminates the <span class="arithmatex">\(O(n^7)\)</span> floor completely across all <span class="arithmatex">\(\lvert f \rvert \le 0.01\)</span>.</p>
