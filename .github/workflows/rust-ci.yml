@@ -144,7 +144,7 @@ jobs:
         shell: bash
         run: |
           python -c "import sys, dromic; assert dromic.get_rhumb_backend() == 'rust'; assert dromic.get_geodesic_backend() == 'rust'; assert dromic.get_backend() == 'rust'; dromic.geodesic_inverse(36.85, -76.29, 50.80, -1.09); dromic.geodesic_intersect(0.0, 0.0, 45.0, 0.0, 2.0, 315.0); assert not ({'numba', 'pyproj'} & set(sys.modules))"
-          DROMIC_BACKEND=numpy python -c "import sys, dromic; assert dromic.get_rhumb_backend() == 'numpy'; assert dromic.get_geodesic_backend() == 'pyproj'; assert dromic.get_backend() == 'numpy'; assert not ({'numba', 'pyproj', 'dromic_rs'} & set(sys.modules))"
+          DROMIC_BACKEND=numpy python -c "import sys, dromic; assert dromic.get_rhumb_backend() == 'numpy'; assert dromic.get_geodesic_backend() == 'numpy'; assert dromic.get_backend() == 'numpy'; assert not ({'numba', 'pyproj', 'dromic_rs'} & set(sys.modules))"
           DROMIC_BACKEND=rust python -c "import sys, dromic; assert dromic.get_geodesic_backend() == 'rust'; dromic.geodesic_inverse(36.85, -76.29, 50.80, -1.09); dromic.geodesic_intersect(0.0, 0.0, 45.0, 0.0, 2.0, 315.0); assert 'pyproj' not in sys.modules"
           DROMIC_BACKEND=auto python -c "import sys, dromic; assert dromic.get_rhumb_backend() == 'rust' and dromic.get_geodesic_backend() == 'rust'; dromic.geodesic_inverse(36.85, -76.29, 50.80, -1.09); assert 'pyproj' not in sys.modules"
 

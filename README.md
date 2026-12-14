@@ -223,7 +223,7 @@ pts_roundtrip = dromic.from_lonlat(ga)
 * [Hosted Documentation Site](https://that-github-user.github.io/dromic/) · [Searchable API Reference](https://that-github-user.github.io/dromic/api/)
 * [API & Conventions](https://that-github-user.github.io/dromic/conventions/)
 * [Mathematical Derivation & GeographicLib Provenance](https://that-github-user.github.io/dromic/derivation/)
-* [Loxodrome–Orthodrome Intersection Paper & 84-Digit Validation](https://that-github-user.github.io/dromic/loxodrome-orthodrome/) · [LaTeX Manuscript](https://github.com/that-github-user/dromic/blob/main/paper/loxodrome_orthodrome_intersection.tex)
+* [Loxodrome–Orthodrome Intersection Paper & 84-Digit Validation](https://that-github-user.github.io/dromic/loxodrome-orthodrome/) · [PDF](https://that-github-user.github.io/dromic/paper/loxodrome_orthodrome_intersection.pdf) · [LaTeX Source](https://github.com/that-github-user/dromic/blob/main/paper/loxodrome_orthodrome_intersection.tex)
 * [Accuracy & Benchmark Report](https://that-github-user.github.io/dromic/accuracy/)
 * [Changelog](https://that-github-user.github.io/dromic/changelog/)
 

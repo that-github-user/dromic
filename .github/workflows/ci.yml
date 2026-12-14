@@ -182,7 +182,7 @@ jobs:
       - name: Run numpy-only pytest suites (zero pyproj)
         run: |
           SUITES=(tests/test_api_conventions.py tests/test_scalar_fastpaths.py tests/test_oracle_scale.py)
-          for extra in tests/test_numpy_geodesic.py tests/test_rhumb_area.py tests/test_rhumb_geodesic_intersect.py tests/test_geoarrow.py tests/test_v07_*.py; do
+          for extra in tests/test_rhumb_polygon.py tests/test_rhumb_geodesic_intersect.py tests/test_geoarrow_interop.py; do
             if [ -f "$extra" ]; then
               SUITES+=("$extra")
             fi

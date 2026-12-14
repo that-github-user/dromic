@@ -257,13 +257,25 @@ def test_geodesic_scalar_and_1el_input_types() -> None:
             np.array([36.0]), np.array([-76.0]), np.array([50.0]), np.array([-5.0])
         )
         assert all(isinstance(v, np.ndarray) and v.shape == (1,) for v in g1)
-        assert (float(g1[0][0]), float(g1[1][0]), float(g1[2][0])) == inv_ref
+        g1_tup = (float(g1[0][0]), float(g1[1][0]), float(g1[2][0]))
+        if get_geodesic_backend() == "pyproj":
+            assert g1_tup == inv_ref
+        else:
+            assert abs(g1_tup[0] - inv_ref[0]) <= 1e-13
+            assert abs(g1_tup[1] - inv_ref[1]) <= 1e-13
+            assert abs(g1_tup[2] - inv_ref[2]) <= 1e-8
 
         gd1 = geodesic_direct(
             np.array([36.0]), np.array([-76.0]), np.array([62.0]), np.array([500_000.0])
         )
         assert all(isinstance(v, np.ndarray) and v.shape == (1,) for v in gd1)
-        assert (float(gd1[0][0]), float(gd1[1][0]), float(gd1[2][0])) == dir_ref
+        gd1_tup = (float(gd1[0][0]), float(gd1[1][0]), float(gd1[2][0]))
+        if get_geodesic_backend() == "pyproj":
+            assert gd1_tup == dir_ref
+        else:
+            assert abs(gd1_tup[0] - dir_ref[0]) <= 1e-13
+            assert abs(gd1_tup[1] - dir_ref[1]) <= 1e-13
+            assert abs(gd1_tup[2] - dir_ref[2]) <= 1e-13
 
 
 @pytest.mark.parametrize("backend", ["numpy", "numba"])

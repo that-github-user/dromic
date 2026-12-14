@@ -27,7 +27,9 @@ import dromic
 
 
 def _available_backends() -> list[str]:
-    bes = ["numpy", "pyproj"]
+    bes = ["numpy"]
+    if importlib.util.find_spec("pyproj") is not None:
+        bes.append("pyproj")
     if importlib.util.find_spec("dromic_rs") is not None:
         bes.append("rust")
     return bes

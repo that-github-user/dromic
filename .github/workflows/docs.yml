@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "docs/**"
+      - "paper/**"
       - "src/dromic/**"
       - "README.md"
       - "CHANGELOG.md"
@@ -14,6 +15,7 @@ on:
     branches: [main]
     paths:
       - "docs/**"
+      - "paper/**"
       - "src/dromic/**"
       - "README.md"
       - "CHANGELOG.md"
@@ -29,12 +31,71 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
-    name: Build MkDocs Material site (strict)
+  paper-pdf:
+    name: Compile LaTeX manuscript PDF with vector figures
     runs-on: ubuntu-24.04
 
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Install TeX Live, librsvg2-bin, fonts, and poppler-utils
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            texlive-latex-base \
+            texlive-latex-recommended \
+            texlive-latex-extra \
+            texlive-science \
+            texlive-fonts-recommended \
+            librsvg2-bin \
+            fonts-dejavu-core \
+            fonts-liberation \
+            poppler-utils
+
+      - name: Convert SVG figures to crisp vector PDFs
+        run: |
+          for svg in docs/assets/paper_fig*.svg; do
+            pdf="${svg%.svg}.pdf"
+            rsvg-convert -f pdf -o "$pdf" "$svg"
+            ls -lh "$pdf"
+          done
+
+      - name: Compile manuscript PDF (pdflatex + bibtex) and verify zero warnings
+        working-directory: paper
+        run: |
+          pdflatex -interaction=nonstopmode -halt-on-error loxodrome_orthodrome_intersection.tex
+          bibtex loxodrome_orthodrome_intersection
+          pdflatex -interaction=nonstopmode -halt-on-error loxodrome_orthodrome_intersection.tex
+          pdflatex -interaction=nonstopmode -halt-on-error loxodrome_orthodrome_intersection.tex
+          if grep -E "There were undefined (references|citations)|Citation .* undefined|Reference .* undefined" loxodrome_orthodrome_intersection.log; then
+            echo "ERROR: Undefined LaTeX references or citations detected." >&2
+            exit 1
+          fi
+          pdfinfo loxodrome_orthodrome_intersection.pdf
+          if pdftotext loxodrome_orthodrome_intersection.pdf - | grep -q "Vector figure source"; then
+            echo "ERROR: Placeholder box found instead of embedded vector PDF figure." >&2
+            exit 1
+          fi
+
+      - name: Upload compiled manuscript PDF artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: loxodrome-orthodrome-paper-pdf
+          path: paper/loxodrome_orthodrome_intersection.pdf
+
+  build:
+    name: Build MkDocs Material site (strict)
+    needs: [paper-pdf]
+    runs-on: ubuntu-24.04
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Download compiled manuscript PDF into docs/paper/
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: loxodrome-orthodrome-paper-pdf
+          path: docs/paper
 
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
@@ -46,7 +107,9 @@ jobs:
           python -m pip install "mkdocs-material>=9.5,<10.0" "mkdocstrings[python]>=0.26,<2.0"
 
       - name: Build documentation site with strict validation
-        run: mkdocs build --strict
+        run: |
+          mkdocs build --strict
+          test -s site/paper/loxodrome_orthodrome_intersection.pdf
 
       - name: Upload built site artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -57,7 +120,7 @@ jobs:
   deploy:
     name: Deploy documentation to GitHub Pages
     if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
-    needs: [build]
+    needs: [paper-pdf, build]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -69,6 +132,12 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 0
+
+      - name: Download compiled manuscript PDF into docs/paper/
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: loxodrome-orthodrome-paper-pdf
+          path: docs/paper
 
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:

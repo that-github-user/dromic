@@ -1,6 +1,6 @@
 # Exact Ellipsoidal Loxodrome–Orthodrome Intersections
 
-*Web companion to the standalone manuscript [`paper/loxodrome_orthodrome_intersection.tex`](https://github.com/that-github-user/dromic/blob/main/paper/loxodrome_orthodrome_intersection.tex) and [`paper/references.bib`](https://github.com/that-github-user/dromic/blob/main/paper/references.bib) (`dromic 0.7.0`, verified against an independent 84-digit Gauss–Legendre ODE oracle in [`paper/results.json`](https://github.com/that-github-user/dromic/blob/main/paper/results.json)).*
+*Web companion to the standalone manuscript ([**Download PDF**](https://that-github-user.github.io/dromic/paper/loxodrome_orthodrome_intersection.pdf) · [`paper/loxodrome_orthodrome_intersection.tex`](https://github.com/that-github-user/dromic/blob/main/paper/loxodrome_orthodrome_intersection.tex) · [`paper/references.bib`](https://github.com/that-github-user/dromic/blob/main/paper/references.bib); `dromic 0.7.0`, verified against an independent 84-digit Gauss–Legendre ODE oracle in [`paper/results.json`](https://github.com/that-github-user/dromic/blob/main/paper/results.json)).*
 
 !!! abstract "Summary of Main Results"
     We formulate and prove a globally convergent algorithm for computing all intersections between a geodesic (orthodrome) and a rhumb line (loxodrome) on an arbitrary oblate, spherical, or prolate ellipsoid of revolution ($\lvert f \rvert \le 0.01$), supporting both finite segments and unbounded lines minimizing Karney's proximity objective $\lvert s_g \rvert + \lvert s_r \rvert$. Validated against an independent 84-digit composite Gauss–Legendre ODE oracle across 6 ellipsoids, the dual `#![no_std]` Rust (`dromic-core`) and pure-Python/NumPy implementation achieves:
@@ -44,7 +44,7 @@ $$
 $$
 
 $$
-\psi(\phi) = \operatorname{asinh}\!\left(\frac{\sin\phi}{\cos\phi}\right) + e' \arctan(e'\sin\phi) \qquad (f < 0,\; e' = \sqrt{-e^2})
+\psi(\phi) = \operatorname{asinh}\!\left(\frac{\sin\phi}{\cos\phi}\right) + \tilde{e} \arctan(\tilde{e}\sin\phi) \qquad (f < 0,\; \tilde{e} = \sqrt{-e^2})
 \tag{3b}
 $$
 
