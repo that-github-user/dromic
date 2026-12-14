@@ -1,0 +1,1639 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Fast, accurate, vectorized ellipsoidal rhumb line (loxodrome) and geodesic (orthodrome) calculations for Python and Rust.">
+      
+      
+      
+        <link rel="canonical" href="https://that-github-user.github.io/dromic/loxodrome-orthodrome/">
+      
+      
+        <link rel="prev" href="../derivation/">
+      
+      
+        <link rel="next" href="../accuracy/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Loxodrome–Orthodrome Paper - dromic</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/_mkdocstrings.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="teal">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#exact-ellipsoidal-loxodromeorthodrome-intersections" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="dromic" class="md-header__button md-logo" aria-label="dromic" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            dromic
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Loxodrome–Orthodrome Paper
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="teal"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="teal"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/that-github-user/dromic" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    that-github-user/dromic
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href=".." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../api/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  API Reference
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../conventions/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Conventions & Recipes
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../derivation/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Mathematical Derivation
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    <li class="md-tabs__item md-tabs__item--active">
+      <a href="./" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Loxodrome–Orthodrome Paper
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../accuracy/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Accuracy & Benchmarks
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../changelog/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Changelog
+
+      </a>
+    </li>
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="dromic" class="md-nav__button md-logo" aria-label="dromic" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    dromic
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/that-github-user/dromic" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    that-github-user/dromic
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../conventions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Conventions & Recipes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../derivation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Mathematical Derivation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Loxodrome–Orthodrome Paper
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Loxodrome–Orthodrome Paper
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#1-conformal-geometry-and-pole-safe-isometric-latitude" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Conformal Geometry and Pole-Safe Isometric Latitude
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-five-foundational-theorems" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Five Foundational Theorems
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2. Five Foundational Theorems">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#theorem-1-clairaut-critical-point-partitioning-and-global-completeness" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Theorem 1: Clairaut Critical-Point Partitioning and Global Completeness
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#theorem-2-exact-ellipsoidal-mercator-curvature-and-the-sharp-3-root-bound" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Theorem 2: Exact Ellipsoidal Mercator Curvature and the Sharp 3-Root Bound
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#theorem-3-multiplicity-2-tangency-bifurcation-and-wilkinson-conditioning" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Theorem 3: Multiplicity-2 Tangency Bifurcation and Wilkinson Conditioning
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#theorem-4-polar-accumulation-versus-near-polar-finiteness" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Theorem 4: Polar Accumulation versus Near-Polar Finiteness
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#theorem-5-constant-time-optimal-sheet-selection-for-tightly-wound-spirals" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Theorem 5: Constant-Time Optimal Sheet Selection for Tightly Wound Spirals
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-experimental-validation-summary-84-digit-ode-oracle" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Experimental Validation Summary (84-Digit ODE Oracle)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3. Experimental Validation Summary (84-Digit ODE Oracle)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#experiment-1-multi-root-completeness-across-6-ellipsoids" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Experiment 1: Multi-Root Completeness Across 6 Ellipsoids
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#experiment-2-multiplicity-2-tangency-bifurcation-wgs84" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Experiment 2: Multiplicity-2 Tangency Bifurcation (WGS84)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#experiment-3-near-polar-conditioning-168-168-pass-0-anomalies" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Experiment 3: Near-Polar Conditioning (168 / 168 Pass, 0 Anomalies)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#experiment-4-tightly-wound-out-of-band-spirals-12-12-globally-optimal" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Experiment 4: Tightly Wound Out-of-Band Spirals (12 / 12 Globally Optimal)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#experiment-5-batch-throughput-scaling-32-core-amd64-avx2fma" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Experiment 5: Batch Throughput Scaling (32-Core AMD64 avx2+fma)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pre-release-hardening-ablation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pre-Release Hardening Ablation
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-reproducibility-and-citation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Reproducibility and Citation
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="4. Reproducibility and Citation">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#related-documentation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Related Documentation
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../accuracy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Accuracy & Benchmarks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../changelog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#1-conformal-geometry-and-pole-safe-isometric-latitude" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Conformal Geometry and Pole-Safe Isometric Latitude
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-five-foundational-theorems" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Five Foundational Theorems
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2. Five Foundational Theorems">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#theorem-1-clairaut-critical-point-partitioning-and-global-completeness" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Theorem 1: Clairaut Critical-Point Partitioning and Global Completeness
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#theorem-2-exact-ellipsoidal-mercator-curvature-and-the-sharp-3-root-bound" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Theorem 2: Exact Ellipsoidal Mercator Curvature and the Sharp 3-Root Bound
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#theorem-3-multiplicity-2-tangency-bifurcation-and-wilkinson-conditioning" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Theorem 3: Multiplicity-2 Tangency Bifurcation and Wilkinson Conditioning
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#theorem-4-polar-accumulation-versus-near-polar-finiteness" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Theorem 4: Polar Accumulation versus Near-Polar Finiteness
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#theorem-5-constant-time-optimal-sheet-selection-for-tightly-wound-spirals" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Theorem 5: Constant-Time Optimal Sheet Selection for Tightly Wound Spirals
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-experimental-validation-summary-84-digit-ode-oracle" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Experimental Validation Summary (84-Digit ODE Oracle)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3. Experimental Validation Summary (84-Digit ODE Oracle)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#experiment-1-multi-root-completeness-across-6-ellipsoids" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Experiment 1: Multi-Root Completeness Across 6 Ellipsoids
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#experiment-2-multiplicity-2-tangency-bifurcation-wgs84" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Experiment 2: Multiplicity-2 Tangency Bifurcation (WGS84)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#experiment-3-near-polar-conditioning-168-168-pass-0-anomalies" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Experiment 3: Near-Polar Conditioning (168 / 168 Pass, 0 Anomalies)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#experiment-4-tightly-wound-out-of-band-spirals-12-12-globally-optimal" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Experiment 4: Tightly Wound Out-of-Band Spirals (12 / 12 Globally Optimal)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#experiment-5-batch-throughput-scaling-32-core-amd64-avx2fma" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Experiment 5: Batch Throughput Scaling (32-Core AMD64 avx2+fma)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pre-release-hardening-ablation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pre-Release Hardening Ablation
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-reproducibility-and-citation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Reproducibility and Citation
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="4. Reproducibility and Citation">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#related-documentation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Related Documentation
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="exact-ellipsoidal-loxodromeorthodrome-intersections">Exact Ellipsoidal Loxodrome–Orthodrome Intersections<a class="headerlink" href="#exact-ellipsoidal-loxodromeorthodrome-intersections" title="Permanent link">&para;</a></h1>
+<p><em>Web companion to the standalone manuscript <a href="https://github.com/that-github-user/dromic/blob/main/paper/loxodrome_orthodrome_intersection.tex"><code>paper/loxodrome_orthodrome_intersection.tex</code></a> and <a href="https://github.com/that-github-user/dromic/blob/main/paper/references.bib"><code>paper/references.bib</code></a> (<code>dromic 0.7.0</code>, verified against an independent 84-digit Gauss–Legendre ODE oracle in <a href="https://github.com/that-github-user/dromic/blob/main/paper/results.json"><code>paper/results.json</code></a>).</em></p>
+<div class="admonition abstract">
+<p class="admonition-title">Summary of Main Results</p>
+<p>We formulate and prove a globally convergent algorithm for computing all intersections between a geodesic (orthodrome) and a rhumb line (loxodrome) on an arbitrary oblate, spherical, or prolate ellipsoid of revolution (<span class="arithmatex">\(\lvert f \rvert \le 0.01\)</span>), supporting both finite segments and unbounded lines minimizing Karney's proximity objective <span class="arithmatex">\(\lvert s_g \rvert + \lvert s_r \rvert\)</span>. Validated against an independent 84-digit composite Gauss–Legendre ODE oracle across 6 ellipsoids, the dual <code>#![no_std]</code> Rust (<code>dromic-core</code>) and pure-Python/NumPy implementation achieves:</p>
+<ul>
+<li><strong><span class="arithmatex">\(98/98\)</span> exact multi-root counts</strong> across 6 ellipsoids (<code>WGS84</code>, <code>GRS80</code>, <code>Mars</code>, <code>Sphere</code>, <code>Oblate +0.01</code>, <code>Prolate -0.01</code>) with orthogonal curve cross-gap <span class="arithmatex">\(\le 5.95\ \mathrm{nanometers}\)</span>.</li>
+<li><strong><span class="arithmatex">\(2/2\)</span> merging-root recovery on <span class="arithmatex">\(13/13\)</span> tangency offsets</strong> down to <span class="arithmatex">\(\Delta\phi_{\mathrm{deg}} = 10^{-12\,\circ}\)</span> (<span class="arithmatex">\(111\ \mathrm{nanometers}\)</span> clearance) with orthogonal curve gap <span class="arithmatex">\(0.10\text{--}2.06\ \mathrm{nanometers}\)</span> and <strong><span class="arithmatex">\(0\)</span> false positives</strong> on genuine <span class="arithmatex">\(111\ \mathrm{nanometers}\)</span> misses (where 5-start Naive Newton errs by up to <span class="arithmatex">\(31.6\ \mathrm{m}\)</span> and hallucinates <span class="arithmatex">\(5\)</span> bogus roots).</li>
+<li><strong><span class="arithmatex">\(168/168\)</span> near-polar and exact-meridian evaluations</strong> down to <span class="arithmatex">\(\delta_{\mathrm{deg}} = 10^{-9\,\circ}\)</span> (<span class="arithmatex">\(111\ \mu\mathrm{m}\)</span> from the North Pole) with worst-case error <strong><span class="arithmatex">\(1.523\ \mathrm{nanometers}\)</span></strong> and <span class="arithmatex">\(0\)</span> anomalies.</li>
+<li><strong><span class="arithmatex">\(12/12\)</span> globally optimal tightly wound spirals</strong> up to <span class="arithmatex">\(k^* = -84{,}636\)</span> wraps (<span class="arithmatex">\(3.133 \times 10^9\ \mathrm{km}\)</span>, <span class="arithmatex">\(0.21\ \mathrm{ULP}\)</span> arc-length accuracy, <span class="arithmatex">\(0.41\ \mathrm{nanometers}\)</span> perpendicular error) in <strong><span class="arithmatex">\(O(1)\)</span> time</strong> (<span class="arithmatex">\(59.8\ \mu\mathrm{s}\)</span> in Rust, <strong><span class="arithmatex">\(532\times\)</span> faster</strong> than brute-force sheet scanning).</li>
+<li><strong><span class="arithmatex">\(18.22\ \mathrm{million\ segment\ pairs/s}\)</span></strong> (<span class="arithmatex">\(897\times\)</span> over NumPy 1T) and <strong><span class="arithmatex">\(2.72\ \mathrm{million\ unbounded\ pairs/s}\)</span></strong> (<span class="arithmatex">\(678\times\)</span> over NumPy 1T) at <span class="arithmatex">\(N = 100{,}000\)</span> on 32-core AMD64.</li>
+</ul>
+</div>
+<hr />
+<h2 id="1-conformal-geometry-and-pole-safe-isometric-latitude">1. Conformal Geometry and Pole-Safe Isometric Latitude<a class="headerlink" href="#1-conformal-geometry-and-pole-safe-isometric-latitude" title="Permanent link">&para;</a></h2>
+<p>Internal analytical angles (<span class="arithmatex">\(\phi, \beta, \lambda, \Lambda_g, \alpha, \sigma\)</span>) are in <strong>radians</strong> throughout; degree quantities carry the explicit subscript <span class="arithmatex">\(\mathrm{deg}\)</span>. We reserve <span class="arithmatex">\(k \in \mathbb{Z}\)</span> for the Mercator sheet wrap integer and write <span class="arithmatex">\(k_{\mathrm{geod}}^2 = e'^2 \cos^2\alpha_0\)</span> for Karney's auxiliary-sphere parameter so the two never clash.</p>
+<p>On an ellipsoid of revolution <span class="arithmatex">\(\mathcal{E}(a, f)\)</span> with semi-minor axis <span class="arithmatex">\(b = a(1 - f)\)</span> and squared first eccentricity <span class="arithmatex">\(e^2 = f(2 - f)\)</span>, the meridional radius <span class="arithmatex">\(M(\phi)\)</span> and parallel circle radius <span class="arithmatex">\(R_\parallel(\phi)\)</span> satisfy the universal identity across oblate, spherical, and prolate bodies:</p>
+<div class="arithmatex">\[
+R_\parallel(\phi) = \frac{a \cos\phi}{\sqrt{1 - e^2 \sin^2\phi}} = a \cos\beta
+\tag{1}
+\]</div>
+<p>where <span class="arithmatex">\(\tan\beta = (1 - f)\tan\phi\)</span> is the reduced (parametric) latitude. Along any smooth curve parameterized by arc length <span class="arithmatex">\(s\)</span> with clockwise azimuth <span class="arithmatex">\(\alpha\)</span> from true North, the isometric latitude <span class="arithmatex">\(\psi(\phi)\)</span> satisfies <span class="arithmatex">\(d\psi/d\phi = M(\phi)/R_\parallel(\phi)\)</span>, making the unwrapped Mercator plane <span class="arithmatex">\((\Lambda, \psi)\)</span> strictly conformal:</p>
+<div class="arithmatex">\[
+\frac{d\psi}{ds} = \frac{\cos\alpha}{R_\parallel(\phi)}
+\tag{2a}
+\]</div>
+<div class="arithmatex">\[
+\frac{d\Lambda}{ds} = \frac{\sin\alpha}{R_\parallel(\phi)}
+\tag{2b}
+\]</div>
+<p>Rather than truncating <span class="arithmatex">\(\psi(\phi)\)</span> via the order-6 conformal series <span class="arithmatex">\(C_{\chi\phi}\)</span> (whose <span class="arithmatex">\(O(n^7)\)</span> remainder reaches <span class="arithmatex">\(\approx 11.3\ \mathrm{nanometers}\)</span> at <span class="arithmatex">\(\lvert f \rvert = 0.01\)</span>), <code>dromic 0.7.0</code> evaluates <span class="arithmatex">\(\psi(\phi)\)</span> in exact closed form from quadrant-exact <span class="arithmatex">\((\sin\phi, \cos\phi)\)</span>:</p>
+<div class="arithmatex">\[
+\psi(\phi) = \operatorname{asinh}\!\left(\frac{\sin\phi}{\cos\phi}\right) - e \operatorname{atanh}(e\sin\phi) \qquad (f &gt; 0,\; e = \sqrt{e^2})
+\tag{3a}
+\]</div>
+<div class="arithmatex">\[
+\psi(\phi) = \operatorname{asinh}\!\left(\frac{\sin\phi}{\cos\phi}\right) + e' \arctan(e'\sin\phi) \qquad (f &lt; 0,\; e' = \sqrt{-e^2})
+\tag{3b}
+\]</div>
+<p>with <span class="arithmatex">\(\psi(\phi) = \operatorname{asinh}(\sin\phi/\cos\phi)\)</span> on the sphere (<span class="arithmatex">\(f = 0\)</span>). Using <span class="arithmatex">\(\operatorname{asinh}(\sin\phi/\cos\phi)\)</span> avoids polar argument cancellation as <span class="arithmatex">\(\lvert\phi\rvert \to \pi/2\)</span> and eliminates the <span class="arithmatex">\(O(n^7)\)</span> floor completely across all <span class="arithmatex">\(\lvert f \rvert \le 0.01\)</span>.</p>
+<p>Tracking the geodesic's <strong>unwrapped</strong> longitude <span class="arithmatex">\(\Lambda_g(\sigma_{12}) \in \mathbb{R}\)</span> as a continuous function of Karney's auxiliary-sphere arc <span class="arithmatex">\(\sigma_{12}\)</span> removes all <span class="arithmatex">\(\pm 180^\circ\)</span> branch cuts. Every intersection on Mercator sheet <span class="arithmatex">\(k \in \mathbb{Z}\)</span> is a root of the uniformly non-singular residual:</p>
+<div class="arithmatex">\[
+F_k(\sigma_{12}) = \cos\alpha_r\bigl(\Lambda_g(\sigma_{12}) - \lambda_{r,0} - 2\pi k\bigr) - \sin\alpha_r\bigl(\psi_g(\sigma_{12}) - \psi_{r,0}\bigr) = 0
+\tag{4}
+\]</div>
+<hr />
+<h2 id="2-five-foundational-theorems">2. Five Foundational Theorems<a class="headerlink" href="#2-five-foundational-theorems" title="Permanent link">&para;</a></h2>
+<h3 id="theorem-1-clairaut-critical-point-partitioning-and-global-completeness">Theorem 1: Clairaut Critical-Point Partitioning and Global Completeness<a class="headerlink" href="#theorem-1-clairaut-critical-point-partitioning-and-global-completeness" title="Permanent link">&para;</a></h3>
+<p>For any non-meridian, non-equatorial geodesic (<span class="arithmatex">\(\sin\alpha_0 &gt; 0\)</span>, <span class="arithmatex">\(\cos\alpha_0 &gt; 0\)</span>) and any rhumb azimuth <span class="arithmatex">\(\alpha_r\)</span> on sheet <span class="arithmatex">\(k \in \mathbb{Z}\)</span>, differentiating Eq. (4) via Eqs. (1)–(2) and Clairaut's sphere relations (<span class="arithmatex">\(\cos\beta\sin\alpha_g = \sin\alpha_0\)</span>, <span class="arithmatex">\(\cos\beta\cos\alpha_g = \cos\alpha_0\cos\sigma\)</span>) yields the exact derivatives:</p>
+<div class="arithmatex">\[
+\frac{dF_k}{ds_g} = \frac{\sin(\alpha_g - \alpha_r)}{R_\parallel(\phi_g)} = \frac{\sin\alpha_0\cos\alpha_r - \cos\alpha_0\sin\alpha_r\cos\sigma}{a\cos^2\beta}
+\tag{5a}
+\]</div>
+<div class="arithmatex">\[
+\frac{dF_k}{d\sigma} = \frac{b\sqrt{1 + k_{\mathrm{geod}}^2\sin^2\sigma}}{a\cos^2\beta}\bigl(\sin\alpha_0\cos\alpha_r - \cos\alpha_0\sin\alpha_r\cos\sigma\bigr)
+\tag{5b}
+\]</div>
+<p>Because the prefactor in Eq. (5b) is strictly positive everywhere away from the poles (<span class="arithmatex">\(\cos\beta \ge \sin\alpha_0 &gt; 0\)</span>), the stationary points of <span class="arithmatex">\(F_k\)</span> are <strong>independent of both flattening <span class="arithmatex">\(f\)</span> and sheet index <span class="arithmatex">\(k\)</span></strong>:</p>
+<div class="arithmatex">\[
+\frac{dF_k}{d\sigma} = 0 \iff \cos\sigma = q = \tan\alpha_0 \cot\alpha_r
+\tag{6}
+\]</div>
+<ul>
+<li>If <span class="arithmatex">\(\lvert q \rvert \ge 1\)</span>, <span class="arithmatex">\(dF_k/d\sigma\)</span> never changes sign, so <span class="arithmatex">\(F_k\)</span> is monotone on <span class="arithmatex">\(\mathbb{R}\)</span> and admits at most one root per sheet <span class="arithmatex">\(k\)</span>.</li>
+<li>If <span class="arithmatex">\(\lvert q \rvert &lt; 1\)</span>, partitioning any compact interval <span class="arithmatex">\([\sigma_{\mathrm{lo}}, \sigma_{\mathrm{hi}}]\)</span> at the finite set of interior critical points <span class="arithmatex">\(\sigma = 2\pi m \pm \arccos(q)\)</span> (<span class="arithmatex">\(m \in \mathbb{Z}\)</span>) guarantees strict monotonicity of <span class="arithmatex">\(F_k\)</span> on every subinterval. Every simple root is uniquely bracketed by an opposite-sign subinterval, and every multiplicity-2 tangency root must lie directly on a partition knot.</li>
+</ul>
+<h3 id="theorem-2-exact-ellipsoidal-mercator-curvature-and-the-sharp-3-root-bound">Theorem 2: Exact Ellipsoidal Mercator Curvature and the Sharp 3-Root Bound<a class="headerlink" href="#theorem-2-exact-ellipsoidal-mercator-curvature-and-the-sharp-3-root-bound" title="Permanent link">&para;</a></h3>
+<p>Differentiating <span class="arithmatex">\(R_\parallel(\phi)\)</span> gives <span class="arithmatex">\(dR_\parallel/d\phi = -M(\phi)\sin\phi\)</span> identically across oblate, spherical, and prolate ellipsoids. Differentiating Clairaut's law <span class="arithmatex">\(R_\parallel(\phi)\sin\alpha_g = a\sin\alpha_0\)</span> and dividing by <span class="arithmatex">\(d\Lambda_g/ds_g = \sin\alpha_g / R_\parallel(\phi)\)</span> cancels both <span class="arithmatex">\(\sin\alpha_g\)</span> and <span class="arithmatex">\(R_\parallel(\phi)\)</span> identically:</p>
+<div class="arithmatex">\[
+\frac{d\alpha_g}{ds_g} = \frac{\sin\phi\sin\alpha_g}{R_\parallel(\phi)}
+\tag{7a}
+\]</div>
+<div class="arithmatex">\[
+\frac{d\alpha_g}{d\Lambda_g} = \sin\phi
+\tag{7b}
+\]</div>
+<div class="arithmatex">\[
+\frac{d^2\psi_g}{d\Lambda_g^2} = -\frac{\sin\phi}{\sin^2\alpha_g}
+\tag{7c}
+\]</div>
+<p>Consequently, every non-meridian ellipsoidal geodesic is strictly concave in the northern hemisphere (<span class="arithmatex">\(\phi &gt; 0\)</span>), strictly convex in the southern hemisphere (<span class="arithmatex">\(\phi &lt; 0\)</span>), and inflects solely at the equator (<span class="arithmatex">\(\phi = 0\)</span>). For any non-collinear shortest geodesic segment (<span class="arithmatex">\(\sigma_{12} \le \pi\)</span>, <span class="arithmatex">\(\lvert\Delta\Lambda_g\rvert &lt; \pi\)</span>) and shortest rhumb segment (<span class="arithmatex">\(\lvert\Delta\Lambda_r\rvert \le \pi\)</span>), the longitude arcs sum to <span class="arithmatex">\(&lt; 2\pi\)</span> on <span class="arithmatex">\(\mathbb{S}^1\)</span> so their overlap is a single connected interval on one Mercator sheet containing at most one interior equatorial inflection. By <strong>Rolle's theorem</strong>, <span class="arithmatex">\(\psi_g(\Lambda) - \psi_r(\Lambda)\)</span> admits <strong>at most 3 distinct intersections</strong> (at most 2 within a single hemisphere), and this bound is <strong>sharp</strong> across all ellipsoids with <span class="arithmatex">\(\lvert f \rvert \le 0.01\)</span>.</p>
+<p><img alt="Ellipsoidal geodesic curvature and 0, 1, 2, and 3-root geometry on orthographic globe and unwrapped Mercator plane" src="../assets/paper_fig1_multi_root_geometry.svg" /></p>
+<h3 id="theorem-3-multiplicity-2-tangency-bifurcation-and-wilkinson-conditioning">Theorem 3: Multiplicity-2 Tangency Bifurcation and Wilkinson Conditioning<a class="headerlink" href="#theorem-3-multiplicity-2-tangency-bifurcation-and-wilkinson-conditioning" title="Permanent link">&para;</a></h3>
+<p>At a non-equatorial Clairaut tangency point <span class="arithmatex">\(p^* = (\phi^*, \lambda^*)\)</span> where <span class="arithmatex">\(\alpha_g = \alpha_r\)</span>, the relative surface curvature between the geodesic (<span class="arithmatex">\(\kappa_g = 0\)</span>) and the constant-azimuth loxodrome is:</p>
+<div class="arithmatex">\[
+\kappa_{\mathrm{rel}} = \frac{\sin\phi^*\sin\alpha_r}{R_\parallel(\phi^*)} = \frac{\tan\phi^*\sin\alpha_r}{N(\phi^*)}
+\tag{8}
+\]</div>
+<p>Displacing the rhumb line transversely into the concave side of the geodesic by normal surface clearance <span class="arithmatex">\(\delta &gt; 0\)</span> splits the double root into two simple roots separated along the geodesic by:</p>
+<div class="arithmatex">\[
+\Delta s = s_+ - s_- = 2\sqrt{\frac{2\delta}{\lvert\kappa_{\mathrm{rel}}\rvert}} + O(\delta)
+\tag{9}
+\]</div>
+<p>meeting at grazing crossing angle <span class="arithmatex">\(\theta = \sqrt{2\delta\lvert\kappa_{\mathrm{rel}}\rvert} + O(\delta)\)</span>. Under IEEE 754 <code>binary64</code> curve-evaluation noise <span class="arithmatex">\(\delta_{\mathrm{eval}}\)</span> (<span class="arithmatex">\(\sim 0.1\text{--}2\ \mathrm{nanometers}\)</span>), tangential root position sensitivity obeys Wilkinson's inverse-square-root law:</p>
+<div class="arithmatex">\[
+\delta s_{\mathrm{tang}} \approx \frac{\delta_{\mathrm{eval}}}{\sin\theta} \approx \frac{\delta_{\mathrm{eval}}}{\sqrt{2\delta\lvert\kappa_{\mathrm{rel}}\rvert}} \propto \delta^{-1/2}
+\tag{10}
+\]</div>
+<p>while the orthogonal curve cross-gap stays uniformly <span class="arithmatex">\(O(\delta_{\mathrm{eval}})\)</span>. Furthermore, rounding exact tangency endpoints (<span class="arithmatex">\(\delta = 0\)</span>) to <code>binary64</code> perturbs normal clearance by <span class="arithmatex">\(\sim \tfrac{1}{2}\operatorname{ulp}(a) \sim 0.04\text{--}0.5\ \mathrm{nanometers}\)</span>, which physically splits the rounded <code>binary64</code> problem into two roots separated by <span class="arithmatex">\(3\text{--}15\ \mathrm{cm}\)</span> (directly observed as <span class="arithmatex">\(4.27\ \mathrm{cm}\)</span> in Experiment 2b). Partitioning at <span class="arithmatex">\(\sigma_c \in \mathcal{C}\)</span> turns the ill-conditioned double-root search into two strictly monotone single-root brackets, and snapping a same-sign critical knot only when <span class="arithmatex">\(d_\perp(\sigma_c) \le 20\ \mathrm{nanometers}\)</span> eliminates false positives at genuine sub-micrometer misses.</p>
+<p><img alt="Multiplicity-2 tangency bifurcation error versus offset comparing Clairaut-Mercator and Naive Newton" src="../assets/paper_fig2_tangency_bifurcation.svg" /></p>
+<h3 id="theorem-4-polar-accumulation-versus-near-polar-finiteness">Theorem 4: Polar Accumulation versus Near-Polar Finiteness<a class="headerlink" href="#theorem-4-polar-accumulation-versus-near-polar-finiteness" title="Permanent link">&para;</a></h3>
+<p>A sharp topological dichotomy separates exact meridians from non-meridian geodesics against an oblique rhumb line (<span class="arithmatex">\(\sin\alpha_r \neq 0\)</span>, <span class="arithmatex">\(\cos\alpha_r \neq 0\)</span>):</p>
+<ol>
+<li><strong>Exact meridian geodesics (<span class="arithmatex">\(\sin\alpha_0 = 0\)</span>):</strong> Passing through a pole produces a countably infinite sequence of intersections accumulating at the pole within finite rhumb arc length <span class="arithmatex">\(\lvert s_r \rvert \le m(\pi/2)/\lvert\cos\alpha_r\rvert\)</span>, whereas any compact polar-free meridian segment has finitely many hits.</li>
+<li><strong>Non-meridian geodesics (<span class="arithmatex">\(\sin\alpha_0 &gt; 0\)</span>):</strong> Clairaut's relation bounds <span class="arithmatex">\(\lvert\beta\rvert \le \tfrac{\pi}{2} - \alpha_0 &lt; \tfrac{\pi}{2}\)</span> and <span class="arithmatex">\(\lvert\psi_g\rvert \le \psi(\phi_{\max}) &lt; \infty\)</span> uniformly on <span class="arithmatex">\(\mathbb{R}\)</span>. Evaluating Eq. (3) from quadrant-exact <span class="arithmatex">\((\sin\phi, \cos\phi)\)</span> keeps the Mercator residual uniformly well-conditioned down to sub-millimeter polar clearance (<span class="arithmatex">\(\delta_{\mathrm{deg}} = 10^{-9\,\circ} \approx 111\ \mu\mathrm{m}\)</span>).</li>
+</ol>
+<p><img alt="Near-polar conditioning down to 111 micrometers from the North Pole across ellipsoids" src="../assets/paper_fig3_near_polar_accuracy.svg" /></p>
+<h3 id="theorem-5-constant-time-optimal-sheet-selection-for-tightly-wound-spirals">Theorem 5: Constant-Time Optimal Sheet Selection for Tightly Wound Spirals<a class="headerlink" href="#theorem-5-constant-time-optimal-sheet-selection-for-tightly-wound-spirals" title="Permanent link">&para;</a></h3>
+<p>When an unbounded rhumb line has near-parallel azimuth <span class="arithmatex">\(\epsilon = \lvert\tfrac{\pi}{2} - \alpha_r\rvert \ll 1\)</span> and originates outside the geodesic latitude band (<span class="arithmatex">\(\lvert\phi_{r,0}\rvert &gt; \phi_{\max}\)</span>), the globally closest intersection minimizing <span class="arithmatex">\(J(s_g, s_r) = \lvert s_g \rvert + \lvert s_r \rvert\)</span> occurs at wrap index <span class="arithmatex">\(\lvert k^* \rvert = \Theta(\cot\epsilon)\)</span> (e.g., <span class="arithmatex">\(k^* = -84{,}636\)</span> at <span class="arithmatex">\(\epsilon_{\mathrm{deg}} = 10^{-5\,\circ}\)</span>).</p>
+<p>Because smooth stationary points of <span class="arithmatex">\(J(\sigma)\)</span> satisfy <span class="arithmatex">\(\lvert\cos\alpha_g\rvert = \lvert\cos\alpha_r\rvert = \sin\epsilon\)</span>, they lie at <span class="arithmatex">\(\sigma_{\mathrm{opt}} = \sigma_v + \delta\sigma\)</span> within <span class="arithmatex">\(\delta\sigma = O(\epsilon)\)</span> of a geodesic vertex <span class="arithmatex">\(\sigma_v = \pm\tfrac{\pi}{2} + 2\pi m\)</span>. At the vertex <span class="arithmatex">\(\psi_g'(\sigma_v) = 0\)</span>, so <span class="arithmatex">\(\psi_g(\sigma_v + \delta\sigma) - \psi_g(\sigma_v) = O(\epsilon^2)\)</span>, and the continuous sheet index <span class="arithmatex">\(K(\sigma) = F_0(\sigma)/(2\pi\cos\alpha_r)\)</span> exhibits exact quadratic vertex cancellation:</p>
+<div class="arithmatex">\[
+K(\sigma_v + \delta\sigma) - K(\sigma_v) = O(\epsilon) + \Theta(\epsilon^{-1})\cdot O(\epsilon^2) = O(\epsilon)
+\tag{11}
+\]</div>
+<p>Consequently, evaluating an <span class="arithmatex">\(O(1)\)</span>-cardinality candidate set around four anchor families — (1) same-latitude crossings <span class="arithmatex">\(\phi_g = \phi_{r,0}\)</span> (where <span class="arithmatex">\(\cos\alpha_r\)</span> cancels identically), (2) geodesic vertices <span class="arithmatex">\(\sigma_2 = \pm\tfrac{\pi}{2} + 2\pi m\)</span>, (3) the geodesic origin <span class="arithmatex">\(\sigma_{12} = 0\)</span>, and (4) Clairaut subinterval endpoints — provably contains the globally optimal wrap <span class="arithmatex">\(k^*\)</span> in <strong><span class="arithmatex">\(O(1)\)</span> time</strong> instead of <span class="arithmatex">\(\Theta(\cot\epsilon)\)</span>. Splitting <span class="arithmatex">\(2\pi = \tau_{\mathrm{hi}} + \tau_{\mathrm{lo}}\)</span> (<code>TWO_PI_HI + TWO_PI_LO</code>) preserves 106-bit longitudinal phase accuracy up to <span class="arithmatex">\(\lvert k \rvert \le 4.5 \times 10^{15}\)</span>.</p>
+<p><img alt="Constant-time tightly wound spiral latency versus brute-force scan and batch throughput scaling" src="../assets/paper_fig4_spiral_and_throughput.svg" /></p>
+<hr />
+<h2 id="3-experimental-validation-summary-84-digit-ode-oracle">3. Experimental Validation Summary (84-Digit ODE Oracle)<a class="headerlink" href="#3-experimental-validation-summary-84-digit-ode-oracle" title="Permanent link">&para;</a></h2>
+<p>All five experiments were validated against an independent 84-digit <code>decimal.Decimal</code> composite 32-point Gauss–Legendre ODE oracle (<code>paper/high_precision_oracle.py</code>, zero shared series with <code>dromic</code>; 32-pt vs. 64-pt self-consistency <span class="arithmatex">\(1.2 \times 10^{-76}\ \mathrm{m}\)</span> arc length and <span class="arithmatex">\(0.0\ \mathrm{rad}\)</span> longitude; <span class="arithmatex">\(0.0\ \mathrm{nanometers}\)</span> vs. independent 60-digit rhumb oracle; <span class="arithmatex">\(3.57\ \mathrm{nanometers}\)</span> vs. <code>pyproj.Geod</code> across 4 ellipsoids) on Python <code>3.12.16</code>, <code>dromic 0.7.0</code>, Windows 11, 32-core AMD64 (<code>avx2+fma</code>).</p>
+<h3 id="experiment-1-multi-root-completeness-across-6-ellipsoids">Experiment 1: Multi-Root Completeness Across 6 Ellipsoids<a class="headerlink" href="#experiment-1-multi-root-completeness-across-6-ellipsoids" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Ellipsoid</th>
+<th style="text-align: left;">Backend</th>
+<th style="text-align: center;">Exact Root Counts</th>
+<th style="text-align: center;">Segment Max Pos Error</th>
+<th style="text-align: center;">Segment Max Orthogonal Gap</th>
+<th style="text-align: center;">Unbounded Max Pos Error</th>
+<th style="text-align: center;">Shallowest Crossing</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>WGS84</strong> (<span class="arithmatex">\(1/298.26\)</span>)</td>
+<td style="text-align: left;">Rust</td>
+<td style="text-align: center;"><strong>14 / 14</strong></td>
+<td style="text-align: center;"><code>18.16 nanometers</code></td>
+<td style="text-align: center;"><strong><code>5.19 nanometers</code></strong></td>
+<td style="text-align: center;"><code>1.93 nanometers</code></td>
+<td style="text-align: center;"><code>7.00°</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>WGS84</strong> (<span class="arithmatex">\(1/298.26\)</span>)</td>
+<td style="text-align: left;">NumPy</td>
+<td style="text-align: center;"><strong>14 / 14</strong></td>
+<td style="text-align: center;"><code>18.16 nanometers</code></td>
+<td style="text-align: center;"><strong><code>2.95 nanometers</code></strong></td>
+<td style="text-align: center;"><code>2.79 nanometers</code></td>
+<td style="text-align: center;"><code>7.00°</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>GRS80</strong> (<span class="arithmatex">\(1/298.26\)</span>)</td>
+<td style="text-align: left;">NumPy</td>
+<td style="text-align: center;"><strong>14 / 14</strong></td>
+<td style="text-align: center;"><code>24.18 nanometers</code></td>
+<td style="text-align: center;"><strong><code>4.47 nanometers</code></strong></td>
+<td style="text-align: center;"><code>3.66 nanometers</code></td>
+<td style="text-align: center;"><code>7.00°</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Mars</strong> (<span class="arithmatex">\(1/169.89\)</span>)</td>
+<td style="text-align: left;">NumPy</td>
+<td style="text-align: center;"><strong>14 / 14</strong></td>
+<td style="text-align: center;"><code>6.40 nanometers</code></td>
+<td style="text-align: center;"><strong><code>1.92 nanometers</code></strong></td>
+<td style="text-align: center;"><code>1.93 nanometers</code></td>
+<td style="text-align: center;"><code>7.02°</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Sphere</strong> (<span class="arithmatex">\(f = 0\)</span>)</td>
+<td style="text-align: left;">NumPy</td>
+<td style="text-align: center;"><strong>14 / 14</strong></td>
+<td style="text-align: center;"><code>17.27 nanometers</code></td>
+<td style="text-align: center;"><strong><code>3.46 nanometers</code></strong></td>
+<td style="text-align: center;"><code>3.73 nanometers</code></td>
+<td style="text-align: center;"><code>6.96°</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Oblate</strong> (<span class="arithmatex">\(f = +0.01\)</span>)</td>
+<td style="text-align: left;">NumPy</td>
+<td style="text-align: center;"><strong>14 / 14</strong></td>
+<td style="text-align: center;"><code>4.17 nanometers</code></td>
+<td style="text-align: center;"><strong><code>5.95 nanometers</code></strong></td>
+<td style="text-align: center;"><code>1.96 nanometers</code></td>
+<td style="text-align: center;"><code>7.06°</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Prolate</strong> (<span class="arithmatex">\(f = -0.01\)</span>)</td>
+<td style="text-align: left;">NumPy</td>
+<td style="text-align: center;"><strong>14 / 14</strong></td>
+<td style="text-align: center;"><code>6.68 nanometers</code></td>
+<td style="text-align: center;"><strong><code>5.92 nanometers</code></strong></td>
+<td style="text-align: center;"><code>3.04 nanometers</code></td>
+<td style="text-align: center;"><code>6.87°</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="experiment-2-multiplicity-2-tangency-bifurcation-wgs84">Experiment 2: Multiplicity-2 Tangency Bifurcation (WGS84)<a class="headerlink" href="#experiment-2-multiplicity-2-tangency-bifurcation-wgs84" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Regime &amp; Offset <span class="arithmatex">\(\Delta\phi_{\mathrm{deg}}\)</span></th>
+<th style="text-align: center;">Oracle <span class="arithmatex">\(n\)</span></th>
+<th style="text-align: center;">Root Sep. <span class="arithmatex">\(\Delta s\)</span></th>
+<th style="text-align: center;"><code>dromic</code> Rust</th>
+<th style="text-align: center;"><code>dromic</code> Rust Gap</th>
+<th style="text-align: center;"><code>dromic</code> Rust Pos</th>
+<th style="text-align: center;">Naive Newton 1-Start</th>
+<th style="text-align: center;">Naive Newton 5-Start</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Parallel <span class="arithmatex">\(+10^{0}\)</span></td>
+<td style="text-align: center;">2</td>
+<td style="text-align: center;"><code>2,010.9 km</code></td>
+<td style="text-align: center;"><strong>2 / 2</strong></td>
+<td style="text-align: center;"><code>0.29 nanometers</code></td>
+<td style="text-align: center;"><code>0.62 nanometers</code></td>
+<td style="text-align: center;"><code>n = 0</code> (<code>F'=0</code> stall)</td>
+<td style="text-align: center;"><code>n = 2</code>, <code>3.67 nanometers</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Parallel <span class="arithmatex">\(+10^{-4}\)</span></td>
+<td style="text-align: center;">2</td>
+<td style="text-align: center;"><code>19.97 km</code></td>
+<td style="text-align: center;"><strong>2 / 2</strong></td>
+<td style="text-align: center;"><code>0.70 nanometers</code></td>
+<td style="text-align: center;"><code>304 nanometers</code></td>
+<td style="text-align: center;"><code>n = 0</code> (<code>F'=0</code> stall)</td>
+<td style="text-align: center;"><code>n = 4</code>, <code>0.638 mm</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Parallel <span class="arithmatex">\(+10^{-9}\)</span></td>
+<td style="text-align: center;">2</td>
+<td style="text-align: center;"><code>63.14 m</code></td>
+<td style="text-align: center;"><strong>2 / 2</strong></td>
+<td style="text-align: center;"><code>0.64 nanometers</code></td>
+<td style="text-align: center;"><code>0.086 mm</code></td>
+<td style="text-align: center;"><code>n = 1</code>, <code>31.57 m</code></td>
+<td style="text-align: center;"><code>n = 5</code>, <strong><code>31.57 m</code></strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">Parallel <span class="arithmatex">\(+10^{-12}\)</span></td>
+<td style="text-align: center;">2</td>
+<td style="text-align: center;"><code>1.996 m</code></td>
+<td style="text-align: center;"><strong>2 / 2</strong></td>
+<td style="text-align: center;"><code>0.23 nanometers</code></td>
+<td style="text-align: center;"><code>0.707 mm</code></td>
+<td style="text-align: center;"><code>n = 1</code>, <code>0.998 m</code></td>
+<td style="text-align: center;"><code>n = 5</code>, <code>3.59 m</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Parallel <span class="arithmatex">\(-10^{-12}\)</span> (miss)</td>
+<td style="text-align: center;">0</td>
+<td style="text-align: center;">—</td>
+<td style="text-align: center;"><strong>0 / 0</strong></td>
+<td style="text-align: center;"><code>0.00 nanometers</code></td>
+<td style="text-align: center;"><strong>0 false pos.</strong></td>
+<td style="text-align: center;"><code>n = 1</code> (bogus)</td>
+<td style="text-align: center;"><code>n = 5</code> (bogus)</td>
+</tr>
+<tr>
+<td style="text-align: left;">Oblique <span class="arithmatex">\(45^\circ\)</span>, <span class="arithmatex">\(+10^{0}\)</span></td>
+<td style="text-align: center;">2</td>
+<td style="text-align: center;"><code>2,367.2 km</code></td>
+<td style="text-align: center;"><strong>2 / 2</strong></td>
+<td style="text-align: center;"><code>0.67 nanometers</code></td>
+<td style="text-align: center;"><code>3.11 nanometers</code></td>
+<td style="text-align: center;"><code>n = 1</code>, <code>5.11 nanometers</code></td>
+<td style="text-align: center;"><code>n = 2</code>, <code>2.69 µm</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Oblique <span class="arithmatex">\(45^\circ\)</span>, <span class="arithmatex">\(+10^{-12}\)</span></td>
+<td style="text-align: center;">2</td>
+<td style="text-align: center;"><code>2.344 m</code></td>
+<td style="text-align: center;"><strong>2 / 2</strong></td>
+<td style="text-align: center;"><code>0.91 nanometers</code></td>
+<td style="text-align: center;"><code>4.01 mm</code></td>
+<td style="text-align: center;"><code>n = 1</code>, <code>1.17 m</code></td>
+<td style="text-align: center;"><code>n = 5</code>, <strong><code>7.07 m</code></strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">Oblique <span class="arithmatex">\(45^\circ\)</span>, <span class="arithmatex">\(0.0\)</span> (rounded)</td>
+<td style="text-align: center;">2</td>
+<td style="text-align: center;"><code>4.27 cm</code></td>
+<td style="text-align: center;"><code>1</code> (NP: <code>2</code>)</td>
+<td style="text-align: center;"><code>0.15 nanometers</code></td>
+<td style="text-align: center;"><code>21.3 mm</code></td>
+<td style="text-align: center;"><code>n = 1</code>, <code>21.3 mm</code></td>
+<td style="text-align: center;"><code>n = 5</code>, <strong><code>8.16 m</code></strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">Oblique <span class="arithmatex">\(45^\circ\)</span>, <span class="arithmatex">\(-10^{-12}\)</span> (miss)</td>
+<td style="text-align: center;">0</td>
+<td style="text-align: center;">—</td>
+<td style="text-align: center;"><strong>0 / 0</strong></td>
+<td style="text-align: center;"><code>0.00 nanometers</code></td>
+<td style="text-align: center;"><strong>0 false pos.</strong></td>
+<td style="text-align: center;"><code>n = 1</code> (bogus)</td>
+<td style="text-align: center;"><code>n = 5</code> (bogus)</td>
+</tr>
+</tbody>
+</table>
+<h3 id="experiment-3-near-polar-conditioning-168-168-pass-0-anomalies">Experiment 3: Near-Polar Conditioning (<code>168 / 168</code> Pass, <code>0</code> Anomalies)<a class="headerlink" href="#experiment-3-near-polar-conditioning-168-168-pass-0-anomalies" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Near-polar unbounded sweep (<span class="arithmatex">\(\delta_{\mathrm{deg}} = 10^0 \to 10^{-9\,\circ}\)</span>, <code>111 km</code> down to <code>111 µm</code>, 160 evaluations):</strong> max error <strong><code>0.780 nanometers</code></strong> on WGS84 (<code>0.000</code> diff between Rust and NumPy; <code>0.634 nanometers</code> at <code>111 µm</code>), <strong><code>0.807 nanometers</code></strong> on Oblate (<span class="arithmatex">\(f = +0.01\)</span>), and <strong><code>0.775 nanometers</code></strong> on Prolate (<span class="arithmatex">\(f = -0.01\)</span>).</li>
+<li><strong>Exact meridian geodesic segments (including over-the-pole, 8 evaluations):</strong> max error <strong><code>0.594 nanometers</code></strong> (WGS84), <strong><code>1.479 nanometers</code></strong> (Oblate <span class="arithmatex">\(+0.01\)</span>), and <strong><code>1.523 nanometers</code></strong> (Prolate <span class="arithmatex">\(-0.01\)</span>).</li>
+</ul>
+<h3 id="experiment-4-tightly-wound-out-of-band-spirals-12-12-globally-optimal">Experiment 4: Tightly Wound Out-of-Band Spirals (<code>12 / 12</code> Globally Optimal)<a class="headerlink" href="#experiment-4-tightly-wound-out-of-band-spirals-12-12-globally-optimal" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;"><span class="arithmatex">\(\epsilon_{\mathrm{deg}}\)</span></th>
+<th style="text-align: center;">Optimal Sheet <span class="arithmatex">\(k^*\)</span></th>
+<th style="text-align: right;">Signed <span class="arithmatex">\(s_r\)</span> (km)</th>
+<th style="text-align: center;"><span class="arithmatex">\(s_r\)</span> Error (ULP)</th>
+<th style="text-align: center;">Perp Curve Error</th>
+<th style="text-align: right;">Rust <span class="arithmatex">\(O(1)\)</span></th>
+<th style="text-align: right;">Brute-Force Scan</th>
+<th style="text-align: center;">Speedup</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;"><code>1e0</code></td>
+<td style="text-align: center;"><code>-1</code></td>
+<td style="text-align: right;"><code>42,867.3</code></td>
+<td style="text-align: center;"><code>1.64</code></td>
+<td style="text-align: center;"><code>0.37 nanometers</code></td>
+<td style="text-align: right;"><code>24.3 µs</code></td>
+<td style="text-align: right;"><code>3.1 µs</code></td>
+<td style="text-align: center;"><code>0.13x</code></td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>1e-1</code></td>
+<td style="text-align: center;"><code>-9</code></td>
+<td style="text-align: right;"><code>340,599.3</code></td>
+<td style="text-align: center;"><code>0.13</code></td>
+<td style="text-align: center;"><code>0.41 nanometers</code></td>
+<td style="text-align: right;"><code>43.1 µs</code></td>
+<td style="text-align: right;"><code>5.0 µs</code></td>
+<td style="text-align: center;"><code>0.12x</code></td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>1e-2</code></td>
+<td style="text-align: center;"><code>-85</code></td>
+<td style="text-align: right;"><code>3,154,825.2</code></td>
+<td style="text-align: center;"><code>0.23</code></td>
+<td style="text-align: center;"><code>0.49 nanometers</code></td>
+<td style="text-align: right;"><code>39.9 µs</code></td>
+<td style="text-align: right;"><code>31.8 µs</code></td>
+<td style="text-align: center;"><code>0.80x</code></td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>1e-3</code></td>
+<td style="text-align: center;"><code>-847</code></td>
+<td style="text-align: right;"><code>31,363,702.2</code></td>
+<td style="text-align: center;"><code>1.62</code></td>
+<td style="text-align: center;"><code>0.25 nanometers</code></td>
+<td style="text-align: right;"><code>50.1 µs</code></td>
+<td style="text-align: right;"><code>315.1 µs</code></td>
+<td style="text-align: center;"><code>6.3x</code></td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>1e-4</code></td>
+<td style="text-align: center;"><code>-8,464</code></td>
+<td style="text-align: right;"><code>313,337,386.8</code></td>
+<td style="text-align: center;"><code>0.51</code></td>
+<td style="text-align: center;"><code>1.00 nanometers</code></td>
+<td style="text-align: right;"><code>63.2 µs</code></td>
+<td style="text-align: right;"><code>3,092.3 µs</code></td>
+<td style="text-align: center;"><code>48.9x</code></td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>1e-5</code></td>
+<td style="text-align: center;"><strong><code>-84,636</code></strong></td>
+<td style="text-align: right;"><strong><code>3,133,148,565.9</code></strong></td>
+<td style="text-align: center;"><strong><code>0.21</code></strong></td>
+<td style="text-align: center;"><strong><code>0.41 nanometers</code></strong></td>
+<td style="text-align: right;"><strong><code>59.8 µs</code></strong></td>
+<td style="text-align: right;"><strong><code>31,815.0 µs</code></strong></td>
+<td style="text-align: center;"><strong><code>532x</code></strong></td>
+</tr>
+</tbody>
+</table>
+<h3 id="experiment-5-batch-throughput-scaling-32-core-amd64-avx2fma">Experiment 5: Batch Throughput Scaling (32-Core AMD64 <code>avx2+fma</code>)<a class="headerlink" href="#experiment-5-batch-throughput-scaling-32-core-amd64-avx2fma" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">Batch Size <span class="arithmatex">\(N\)</span></th>
+<th style="text-align: right;">Unbounded Rust 1T</th>
+<th style="text-align: right;">Unbounded Rust MT</th>
+<th style="text-align: right;">Unbounded NumPy 1T</th>
+<th style="text-align: center;">Unb Speedup</th>
+<th style="text-align: right;">Segment Rust 1T</th>
+<th style="text-align: right;">Segment Rust MT</th>
+<th style="text-align: right;">Segment NumPy 1T</th>
+<th style="text-align: center;">Seg Speedup</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;"><code>1</code></td>
+<td style="text-align: right;"><code>0.0023 ms</code></td>
+<td style="text-align: right;"><code>0.0023 ms</code></td>
+<td style="text-align: right;"><code>0.091 ms</code></td>
+<td style="text-align: center;"><code>39.7x</code></td>
+<td style="text-align: right;"><code>0.0010 ms</code></td>
+<td style="text-align: right;"><code>0.0010 ms</code></td>
+<td style="text-align: right;"><code>0.044 ms</code></td>
+<td style="text-align: center;"><code>43.8x</code></td>
+</tr>
+<tr>
+<td style="text-align: right;"><code>10</code></td>
+<td style="text-align: right;"><code>0.0947 ms</code></td>
+<td style="text-align: right;"><code>0.0942 ms</code></td>
+<td style="text-align: right;"><code>4.072 ms</code></td>
+<td style="text-align: center;"><code>43.2x</code></td>
+<td style="text-align: right;"><code>0.0086 ms</code></td>
+<td style="text-align: right;"><code>0.0084 ms</code></td>
+<td style="text-align: right;"><code>0.497 ms</code></td>
+<td style="text-align: center;"><code>59.2x</code></td>
+</tr>
+<tr>
+<td style="text-align: right;"><code>100</code></td>
+<td style="text-align: right;"><code>0.6285 ms</code></td>
+<td style="text-align: right;"><code>0.6266 ms</code></td>
+<td style="text-align: right;"><code>23.920 ms</code></td>
+<td style="text-align: center;"><code>38.2x</code></td>
+<td style="text-align: right;"><code>0.0715 ms</code></td>
+<td style="text-align: right;"><code>0.0715 ms</code></td>
+<td style="text-align: right;"><code>4.841 ms</code></td>
+<td style="text-align: center;"><code>67.7x</code></td>
+</tr>
+<tr>
+<td style="text-align: right;"><code>1,000</code></td>
+<td style="text-align: right;"><code>6.3907 ms</code></td>
+<td style="text-align: right;"><code>0.9282 ms</code></td>
+<td style="text-align: right;"><code>238.541 ms</code></td>
+<td style="text-align: center;"><code>257.0x</code></td>
+<td style="text-align: right;"><code>0.7959 ms</code></td>
+<td style="text-align: right;"><code>0.0914 ms</code></td>
+<td style="text-align: right;"><code>48.226 ms</code></td>
+<td style="text-align: center;"><code>527.6x</code></td>
+</tr>
+<tr>
+<td style="text-align: right;"><code>10,000</code></td>
+<td style="text-align: right;"><code>63.762 ms</code></td>
+<td style="text-align: right;"><code>4.8086 ms</code></td>
+<td style="text-align: right;"><code>2,397.59 ms</code></td>
+<td style="text-align: center;"><code>498.6x</code></td>
+<td style="text-align: right;"><code>8.7470 ms</code></td>
+<td style="text-align: right;"><code>0.7804 ms</code></td>
+<td style="text-align: right;"><code>520.117 ms</code></td>
+<td style="text-align: center;"><code>666.5x</code></td>
+</tr>
+<tr>
+<td style="text-align: right;"><code>100,000</code></td>
+<td style="text-align: right;"><code>678.13 ms</code></td>
+<td style="text-align: right;"><strong><code>36.801 ms</code> (<code>2.72 M/s</code>)</strong></td>
+<td style="text-align: right;"><code>24,960.2 ms</code></td>
+<td style="text-align: center;"><strong><code>678x</code></strong></td>
+<td style="text-align: right;"><code>81.832 ms</code></td>
+<td style="text-align: right;"><strong><code>5.4884 ms</code> (<code>18.22 M/s</code>)</strong></td>
+<td style="text-align: right;"><code>4,921.67 ms</code></td>
+<td style="text-align: center;"><strong><code>897x</code></strong></td>
+</tr>
+</tbody>
+</table>
+<h3 id="pre-release-hardening-ablation">Pre-Release Hardening Ablation<a class="headerlink" href="#pre-release-hardening-ablation" title="Permanent link">&para;</a></h3>
+<p>Independent 84-digit ODE validation directly drove two production hardenings in <code>dromic 0.7.0</code>:</p>
+<ol>
+<li><strong>Exact closed-form isometric latitude Eqs. (3a)–(3b):</strong> Eliminated the <code>~11.3 nanometers</code> <span class="arithmatex">\(O(n^7)\)</span> truncation residual of the order-6 <span class="arithmatex">\(C_{\chi\phi}\)</span> series at <span class="arithmatex">\(\lvert f \rvert = 0.01\)</span>, improving Experiment 1 worst-case position error by <strong><code>8.6x</code></strong> on Oblate (<code>35.68</code> <span class="arithmatex">\(\to\)</span> <code>4.17 nanometers</code>) and <strong><code>5.0x</code></strong> on Prolate (<code>33.10</code> <span class="arithmatex">\(\to\)</span> <code>6.68 nanometers</code>).</li>
+<li><strong><code>20 nanometers</code> tangency snap ceiling (<code>TANGENT_SNAP_TOL_M</code>):</strong> Tightening the critical-knot snap from <code>1,000 nanometers</code> to <code>20 nanometers</code> eliminated false positives on genuine <code>111 nanometers</code> misses (<span class="arithmatex">\(\Delta\phi_{\mathrm{deg}} = -10^{-12\,\circ}\)</span>) while staying <span class="arithmatex">\(&gt; 50\times\)</span> above true <code>binary64</code> tangency noise (<code>0.15–1.5 nanometers</code>).</li>
+</ol>
+<hr />
+<h2 id="4-reproducibility-and-citation">4. Reproducibility and Citation<a class="headerlink" href="#4-reproducibility-and-citation" title="Permanent link">&para;</a></h2>
+<p>Every number, table, and vector figure can be reproduced verbatim from a clean checkout:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"dromic[rust]"</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>python<span class="w"> </span>paper/run_experiments.py<span class="w">      </span><span class="c1"># regenerates paper/results.json (~175 s)</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>python<span class="w"> </span>paper/generate_figures.py<span class="w">     </span><span class="c1"># regenerates all 4 SVGs in docs/assets/</span>
+</code></pre></div>
+<p>To cite the manuscript or software:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nc">@misc</span><span class="p">{</span><span class="nl">dromic2026loxodrome</span><span class="p">,</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span><span class="na">author</span><span class="w">       </span><span class="p">=</span><span class="w"> </span><span class="s">{{dromic contributors}}</span><span class="p">,</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">  </span><span class="na">title</span><span class="w">        </span><span class="p">=</span><span class="w"> </span><span class="s">{Exact Ellipsoidal Loxodrome--Orthodrome Intersections via Clairaut Critical-Point Partitioning and Unwrapped Mercator Coordinates}</span><span class="p">,</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">  </span><span class="na">year</span><span class="w">         </span><span class="p">=</span><span class="w"> </span><span class="s">{2026}</span><span class="p">,</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="w">  </span><span class="na">howpublished</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s">{\url{https://github.com/that-github-user/dromic/blob/main/paper/loxodrome_orthodrome_intersection.tex}}</span><span class="p">,</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="w">  </span><span class="na">note</span><span class="w">         </span><span class="p">=</span><span class="w"> </span><span class="s">{Reference implementation in dromic 0.7.0 (MIT License)}</span>
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="p">}</span>
+</code></pre></div>
+<h3 id="related-documentation">Related Documentation<a class="headerlink" href="#related-documentation" title="Permanent link">&para;</a></h3>
+<ul>
+<li><a href="../derivation/">Mathematical Derivation &amp; GeographicLib Provenance</a> — Full auxiliary-latitude, Karney (2013) geodesic, and Karney (2024b) rhumb-polygon derivation.</li>
+<li><a href="../api/">API Reference</a> — Signatures for <code>geodesic_rhumb_intersect</code>, <code>geodesic_rhumb_segment_intersect</code>, and <code>geodesic_rhumb_segment_intersections</code>.</li>
+<li><a href="../accuracy/">Accuracy &amp; Benchmark Report</a> — Complete 1.2M-pair WGS84 and cross-ISA benchmark tables.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.instant", "navigation.tracking", "navigation.tabs", "navigation.sections", "navigation.top", "search.suggest", "search.highlight", "content.code.copy"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../javascripts/mathjax.js"></script>
+      
+        <script src="https://unpkg.com/mathjax@3/es5/tex-mml-chtml.js"></script>
+      
+    
+  </body>
+</html>

@@ -16,7 +16,7 @@
         <link rel="prev" href="../conventions/">
       
       
-        <link rel="next" href="../accuracy/">
+        <link rel="next" href="../loxodrome-orthodrome/">
       
       
         
@@ -293,6 +293,25 @@
     
   
   Mathematical Derivation
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../loxodrome-orthodrome/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Loxodrome–Orthodrome Paper
 
       </a>
     </li>
@@ -685,6 +704,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#43-karney-2024b-ellipsoidal-rhumb-polygon-area-and-perimeter" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.3 Karney (2024b) Ellipsoidal Rhumb Polygon Area and Perimeter
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -718,6 +748,17 @@
     <span class="md-ellipsis">
       
         5.2 Multi-ISA SIMD Reformulation and Transcendental Error Envelope
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#53-pure-functional-differentiable-array-api-geodesic-formulation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.3 Pure-Functional Differentiable Array API Geodesic Formulation
       
     </span>
   </a>
@@ -764,10 +805,21 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#63-prolate-spheroid-sagitta-theorem-and-schurs-bow-lemma" class="md-nav__link">
+  <a href="#63-ellipsoidal-loxodromeorthodrome-rhumbgeodesic-intersection" class="md-nav__link">
     <span class="md-ellipsis">
       
-        6.3 Prolate-Spheroid Sagitta Theorem and Schur's Bow Lemma
+        6.3 Ellipsoidal Loxodrome–Orthodrome (Rhumb–Geodesic) Intersection
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#64-prolate-spheroid-sagitta-theorem-and-schurs-bow-lemma" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.4 Prolate-Spheroid Sagitta Theorem and Schur's Bow Lemma
       
     </span>
   </a>
@@ -822,6 +874,33 @@
   
 </nav>
       
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../loxodrome-orthodrome/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Loxodrome–Orthodrome Paper
+  
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -1062,6 +1141,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#43-karney-2024b-ellipsoidal-rhumb-polygon-area-and-perimeter" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.3 Karney (2024b) Ellipsoidal Rhumb Polygon Area and Perimeter
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1095,6 +1185,17 @@
     <span class="md-ellipsis">
       
         5.2 Multi-ISA SIMD Reformulation and Transcendental Error Envelope
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#53-pure-functional-differentiable-array-api-geodesic-formulation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.3 Pure-Functional Differentiable Array API Geodesic Formulation
       
     </span>
   </a>
@@ -1141,10 +1242,21 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#63-prolate-spheroid-sagitta-theorem-and-schurs-bow-lemma" class="md-nav__link">
+  <a href="#63-ellipsoidal-loxodromeorthodrome-rhumbgeodesic-intersection" class="md-nav__link">
     <span class="md-ellipsis">
       
-        6.3 Prolate-Spheroid Sagitta Theorem and Schur's Bow Lemma
+        6.3 Ellipsoidal Loxodrome–Orthodrome (Rhumb–Geodesic) Intersection
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#64-prolate-spheroid-sagitta-theorem-and-schurs-bow-lemma" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.4 Prolate-Spheroid Sagitta Theorem and Schur's Bow Lemma
       
     </span>
   </a>
@@ -1218,17 +1330,18 @@
 <h1 id="mathematical-formulation-and-algorithmic-derivation">Mathematical Formulation and Algorithmic Derivation<a class="headerlink" href="#mathematical-formulation-and-algorithmic-derivation" title="Permanent link">&para;</a></h1>
 <p>This document presents the mathematical formulation of the ellipsoidal rhumb-line (loxodrome), geodesic (orthodrome), and spatial geometry solvers implemented in <code>dromic</code>, together with their numerical conditioning guarantees and module-level provenance. All series coefficients are derived symbolically from first principles in exact rational arithmetic (<code>fractions.Fraction</code>) and verified bit-for-bit against both Python and Rust implementations by <code>scripts/derive_coeffs.py --check</code>.</p>
 <h2 id="scope-and-contributions">Scope and Contributions<a class="headerlink" href="#scope-and-contributions" title="Permanent link">&para;</a></h2>
-<p>The foundational ellipsoidal rhumb-line and geodesic formulations in Sections 1–5.1 faithfully implement the sixth-order auxiliary-latitude series, divided-difference Clenshaw recurrences, geodesic integral tables, near-antipodal <code>Astroid</code> starter, and compensated polygon-area accumulation of Karney and GeographicLib v2.4 [1–3], together with Schur's Bow Lemma [4] for curves of bounded curvature.</p>
-<p>Within that foundation, <code>dromic</code> contributes four applied-mathematical and algorithmic extensions documented in Sections 5.2, 6, and 7:</p>
+<p>The foundational ellipsoidal rhumb-line, rhumb-polygon, and geodesic formulations in Sections 1–5.1 faithfully implement the sixth-order auxiliary-latitude series, divided-difference Clenshaw recurrences, sixth-order rhumb-area Fourier integrals, geodesic integral tables, near-antipodal <code>Astroid</code> starter, and 106-bit compensated polygon-area accumulation of Karney and GeographicLib v2.4 [1–3], together with Schur's Bow Lemma [4] for curves of bounded curvature.</p>
+<p>Within that foundation, <code>dromic</code> contributes five applied-mathematical and algorithmic extensions documented in Sections 5.2, 5.3, 6, and 7:</p>
 <ol>
-<li><strong>Zero-False-Pruning Ellipsoidal Polyline Bounds (Section 6.3):</strong> Synthesizing the exact 3-D prolate-spheroid locus of a rectifiable curve of length <span class="arithmatex">\(L\)</span> with Schur's Bow Lemma (<span class="arithmatex">\(R_{\min} = b^2 / a\)</span>) yields a closed-form ECEF sagitta lower bound for geodesic polylines (without evaluating geodesic inverse distances on pruned legs) and an exact leg-length sagitta bound for spiraling polar rhumb polylines.</li>
+<li><strong>Exact Ellipsoidal Loxodrome–Orthodrome (Rhumb–Geodesic) Intersection via Mercator Curvature and Clairaut Critical-Point Partitioning (Section 6.3):</strong> Establishing the exact ellipsoidal Mercator geodesic curvature identity and proving a sharp <span class="arithmatex">\(\le 3\)</span> crossing bound for non-collinear shortest finite segments across the equatorial inflection point; partitioning the search interval at exact closed-form Clairaut critical points <span class="arithmatex">\(\cos\sigma = \tan\alpha_0\cot\alpha_r\)</span> so the singularity-free sheet residual <span class="arithmatex">\(F_k(s_g)\)</span> is strictly monotone on every subinterval with exact analytical derivative <span class="arithmatex">\(F_k'(s_g) = \sin(\alpha(s_g) - \alpha_r) / (a\cos\beta(s_g))\)</span>; and bounding tightly wound near-parallel spirals in <span class="arithmatex">\(O(1)\)</span> Mercator sheets.</li>
+<li><strong>Pure-Functional Differentiable Array API Karney (2013) Geodesics and Rhumb Solvers (Sections 5.3 and 7):</strong> Strictly functional Python Array API 2023.12 engines featuring a branchless closed-form Cardano/trigonometric <code>Astroid</code> cubic resolvent, fixed-count 12-iteration masked Karney Newton with division-free bisection safeguards, and double-<code>where</code> singular and state-sanitization VJP guards that guarantee zero <code>NaN</code> reverse-mode automatic-differentiation gradients across all coordinate singularities.</li>
 <li><strong>Lockstep Cross-ISA SIMD Reformulation of Karney (2013) Geodesics (Section 5.2):</strong> Combining a fused reduced-length Clenshaw series <span class="arithmatex">\(D_l(\varepsilon) = A_1 C_{1l}(\varepsilon) - A_2 C_{2l}(\varepsilon)\)</span>, trigonometric-free homogeneous unit-vector Newton rotations, paired Montgomery batch inversion, and 80-digit-verified minimax transcendentals (<span class="arithmatex">\(\le 0.583\ \mathrm{ULP}\)</span>) achieves <span class="arithmatex">\(0\ \mathrm{ULP}\)</span> bit-identity across <code>Scalar</code>, <code>NEON</code>, <code>AVX2+FMA</code>, and <code>AVX-512</code> at <code>float64</code> precision.</li>
+<li><strong>Zero-False-Pruning Ellipsoidal Polyline Bounds (Section 6.4):</strong> Synthesizing the exact 3-D prolate-spheroid locus of a rectifiable curve of length <span class="arithmatex">\(L\)</span> with Schur's Bow Lemma (<span class="arithmatex">\(R_{\min} = b^2 / a\)</span>) yields a closed-form ECEF sagitta lower bound for geodesic polylines (without evaluating geodesic inverse distances on pruned legs) and an exact leg-length sagitta bound for spiraling polar rhumb polylines.</li>
 <li><strong>Edge-Case Safeguards for Derived Ellipsoidal Geometry (Sections 6.1–6.2):</strong> Combining Gauss-Lemma cross-track stationarity with an explicit nearer-endpoint trans-oceanic clamping rule and a <span class="arithmatex">\(10^{-12}\ \mathrm{rad}\)</span> oblique-spiral polar pullback, alongside 3-D ECEF great-circle collinearity rejection (invariant to polar longitude degeneracy) and a roundoff-scaled tangent-plane Newton gate for geodesic line and finite-segment intersections.</li>
-<li><strong>Singular-Safe Differentiable Rhumb Formulation (Section 7):</strong> A strictly functional Python Array API formulation using double-<code>where</code> safe denominators and explicit polar/coincident <code>atan2</code> guards that guarantees zero <code>NaN</code> reverse-mode automatic-differentiation gradients across all coordinate singularities.</li>
 </ol>
 <hr />
 <h2 id="notation-and-reference-quantities">Notation and Reference Quantities<a class="headerlink" href="#notation-and-reference-quantities" title="Permanent link">&para;</a></h2>
-<p>Internal analytical quantities (<span class="arithmatex">\(\phi, \beta, \chi, \mu, \lambda, \alpha, \sigma, \omega\)</span>) are expressed in <strong>radians</strong> throughout; degree-valued API inputs and outputs are distinguished explicitly by the subscript <span class="arithmatex">\(\mathrm{deg}\)</span> (e.g., <span class="arithmatex">\(\phi_{\mathrm{deg}}, \lambda_{\mathrm{deg}}, \alpha_{\mathrm{deg}}, \Delta\lambda_{\mathrm{deg}}\)</span>).</p>
+<p>Internal analytical quantities (<span class="arithmatex">\(\phi, \beta, \chi, \mu, \xi, \lambda, \Lambda_g, \alpha, \sigma, \omega\)</span>) are expressed in <strong>radians</strong> throughout; degree-valued API inputs and outputs are distinguished explicitly by the subscript <span class="arithmatex">\(\mathrm{deg}\)</span> (e.g., <span class="arithmatex">\(\phi_{\mathrm{deg}}, \lambda_{\mathrm{deg}}, \alpha_{\mathrm{deg}}, \Delta\lambda_{\mathrm{deg}}\)</span>).</p>
 <table>
 <thead>
 <tr>
@@ -1264,13 +1377,18 @@
 <td style="text-align: left;"><span class="arithmatex">\(R_q \approx 6\,367\,449.145823415\ \mathrm{m}\)</span></td>
 </tr>
 <tr>
+<td style="text-align: left;"><span class="arithmatex">\(c^2,\; A_0\)</span></td>
+<td style="text-align: left;">Authalic radius squared and total ellipsoid surface area <span class="arithmatex">\(4\pi c^2\)</span></td>
+<td style="text-align: left;"><span class="arithmatex">\(c^2 \approx 4.0589732499 \times 10^{13}\ \mathrm{m}^2\)</span>, <span class="arithmatex">\(A_0 \approx 5.1006562172 \times 10^{14}\ \mathrm{m}^2\)</span></td>
+</tr>
+<tr>
 <td style="text-align: left;"><span class="arithmatex">\(R_1,\; R_{\min}\)</span></td>
 <td style="text-align: left;">IUGG mean radius <span class="arithmatex">\((2a + b)/3\)</span> and polar radius of curvature <span class="arithmatex">\(b^2/a\)</span></td>
 <td style="text-align: left;"><span class="arithmatex">\(R_1 \approx 6\,371\,008.7714\ \mathrm{m}\)</span>, <span class="arithmatex">\(R_{\min} \approx 6\,335\,439.327\ \mathrm{m}\)</span></td>
 </tr>
 <tr>
-<td style="text-align: left;"><span class="arithmatex">\(\phi,\; \beta,\; \chi,\; \mu\)</span></td>
-<td style="text-align: left;">Geodetic, parametric (reduced), conformal, and rectifying latitudes</td>
+<td style="text-align: left;"><span class="arithmatex">\(\phi,\; \beta,\; \chi,\; \mu,\; \xi\)</span></td>
+<td style="text-align: left;">Geodetic, parametric (reduced), conformal, rectifying, and authalic latitudes</td>
 <td style="text-align: left;"><span class="arithmatex">\([-\pi/2,\; +\pi/2]\ \mathrm{rad}\)</span></td>
 </tr>
 <tr>
@@ -1284,9 +1402,9 @@
 <td style="text-align: left;"><span class="arithmatex">\(y_\eta^2 + x_\eta^2 = 1\)</span>, <span class="arithmatex">\(x_\eta \ge 0\)</span></td>
 </tr>
 <tr>
-<td style="text-align: left;"><span class="arithmatex">\(\lambda,\; \lambda_{12}\)</span></td>
-<td style="text-align: left;">Longitude and shortest wrapped longitude difference (radians)</td>
-<td style="text-align: left;"><span class="arithmatex">\(\lambda \in [-\pi,\; \pi)\)</span>, <span class="arithmatex">\(\lambda_{12} \in [-\pi,\; \pi]\)</span></td>
+<td style="text-align: left;"><span class="arithmatex">\(\lambda,\; \lambda_{12},\; \Lambda_g\)</span></td>
+<td style="text-align: left;">Wrapped longitude, shortest longitude difference, and unwrapped geodesic longitude</td>
+<td style="text-align: left;"><span class="arithmatex">\(\lambda \in [-\pi,\; \pi)\)</span>, <span class="arithmatex">\(\lambda_{12} \in [-\pi,\; \pi]\)</span>, <span class="arithmatex">\(\Lambda_g \in (-\infty,\; +\infty)\)</span></td>
 </tr>
 <tr>
 <td style="text-align: left;"><span class="arithmatex">\(\alpha,\; \alpha_0,\; \alpha_1,\; \alpha_2\)</span></td>
@@ -1296,21 +1414,21 @@
 <tr>
 <td style="text-align: left;"><span class="arithmatex">\(\sigma,\; \omega\)</span></td>
 <td style="text-align: left;">Spherical arc length and spherical longitude on the auxiliary sphere</td>
-<td style="text-align: left;"><span class="arithmatex">\(\sigma \in [0,\; \pi]\ \mathrm{rad}\)</span></td>
+<td style="text-align: left;"><span class="arithmatex">\(\sigma \in (-\infty,\; +\infty)\ \mathrm{rad}\)</span></td>
 </tr>
 <tr>
-<td style="text-align: left;"><span class="arithmatex">\(k^2,\; \varepsilon\)</span></td>
+<td style="text-align: left;"><span class="arithmatex">\(k_{\mathrm{geod}}^2,\; \varepsilon\)</span></td>
 <td style="text-align: left;">Geodesic equatorial parameter <span class="arithmatex">\(e'^2\cos^2\alpha_0\)</span> and Karney expansion parameter</td>
 <td style="text-align: left;"><span class="arithmatex">\(\lvert \varepsilon \rvert \ll 1\)</span></td>
 </tr>
 <tr>
-<td style="text-align: left;"><span class="arithmatex">\(s,\; s_{12},\; m_{12},\; L\)</span></td>
-<td style="text-align: left;">Ellipsoidal arc length, leg length, reduced length, and segment arc length</td>
+<td style="text-align: left;"><span class="arithmatex">\(s,\; s_{12},\; s_g,\; s_r,\; m_{12},\; L\)</span></td>
+<td style="text-align: left;">Ellipsoidal arc length, leg length, geodesic/rhumb arc lengths, reduced length, segment length</td>
 <td style="text-align: left;">meters (<span class="arithmatex">\(\mathrm{m}\)</span>)</td>
 </tr>
 <tr>
 <td style="text-align: left;"><span class="arithmatex">\(S_{12}\)</span></td>
-<td style="text-align: left;">Ellipsoidal area under a geodesic segment</td>
+<td style="text-align: left;">Signed ellipsoidal area under a geodesic or rhumb segment</td>
 <td style="text-align: left;">square meters (<span class="arithmatex">\(\mathrm{m}^2\)</span>)</td>
 </tr>
 <tr>
@@ -1350,11 +1468,11 @@ R_q = \frac{a}{1 + n}\left(1 + \frac{n^2}{4} + \frac{n^4}{64} + \frac{n^6}{256} 
 \tag{3a}
 \]</div>
 <div class="arithmatex">\[
-C_{\zeta\eta,\,l}(n) = \sum_{k=l}^{6} c_{\zeta\eta,\,l,k}\,n^k
+C_{\zeta\eta,\,l}(n) = \sum_{j=l}^{6} c_{\zeta\eta,\,l,j}\,n^j
 \tag{3b}
 \]</div>
-<p>where the six rational coefficient triangles <span class="arithmatex">\(c_{\zeta\eta,\,l,k} \in \mathbb{Q}\)</span> correspond to the six ordered pairs <span class="arithmatex">\((\chi,\phi)\)</span>, <span class="arithmatex">\((\phi,\chi)\)</span>, <span class="arithmatex">\((\mu,\phi)\)</span>, <span class="arithmatex">\((\phi,\mu)\)</span>, <span class="arithmatex">\((\mu,\chi)\)</span>, and <span class="arithmatex">\((\chi,\mu)\)</span>.</p>
-<p><strong>Truncation Error and Spherical Limit.</strong> On WGS84, <span class="arithmatex">\(a n^7 \approx 0.24\ \mathrm{picometers} \ll 1\ \mathrm{nanometer}\)</span> (<span class="arithmatex">\(10^{-9}\ \mathrm{m}\)</span>), so sixth-order truncation lies more than four orders of magnitude below a single IEEE 754 <code>float64</code> unit in the last place (ULP) at planetary distances (<span class="arithmatex">\(1\ \mathrm{ULP} \approx 3.73\ \mathrm{nanometers}\)</span> at <span class="arithmatex">\(20\,000\ \mathrm{km}\)</span>), eliminating elliptic integrals and iterative inversions entirely. Across arbitrary ellipsoids with <span class="arithmatex">\(\lvert f \rvert \le 0.01\)</span>, <span class="arithmatex">\(O(n^6)\)</span> truncation remains bounded within <span class="arithmatex">\(68.9\ \mathrm{nanometers}\)</span>. In the exact spherical limit (<span class="arithmatex">\(f = 0\)</span>), all coefficients vanish identically (<span class="arithmatex">\(\chi = \mu = \phi\)</span> and <span class="arithmatex">\(R_q = a\)</span>), and both rhumb and geodesic solvers dispatch to exact Clenshaw-free spherical paths.</p>
+<p>where the six rational coefficient triangles <span class="arithmatex">\(c_{\zeta\eta,\,l,j} \in \mathbb{Q}\)</span> correspond to the six ordered pairs <span class="arithmatex">\((\chi,\phi)\)</span>, <span class="arithmatex">\((\phi,\chi)\)</span>, <span class="arithmatex">\((\mu,\phi)\)</span>, <span class="arithmatex">\((\phi,\mu)\)</span>, <span class="arithmatex">\((\mu,\chi)\)</span>, and <span class="arithmatex">\((\chi,\mu)\)</span>.</p>
+<p><strong>Truncation Error and Spherical Limit.</strong> On WGS84, <span class="arithmatex">\(a n^7 \approx 0.24\ \mathrm{picometers} \ll 1\ \mathrm{nanometer}\)</span> (<span class="arithmatex">\(10^{-9}\ \mathrm{m}\)</span>), so sixth-order truncation lies more than four orders of magnitude below a single IEEE 754 <code>float64</code> unit in the last place (ULP) at planetary distances (<span class="arithmatex">\(1\ \mathrm{ULP} \approx 3.73\ \mathrm{nanometers}\)</span> at <span class="arithmatex">\(20\,000\ \mathrm{km}\)</span>), eliminating elliptic integrals and iterative inversions entirely. Across arbitrary ellipsoids with <span class="arithmatex">\(\lvert f \rvert \le 0.01\)</span>, <span class="arithmatex">\(O(n^6)\)</span> truncation remains bounded within <span class="arithmatex">\(68.9\ \mathrm{nanometers}\)</span>. In the exact spherical limit (<span class="arithmatex">\(f = 0\)</span>), all coefficients vanish identically (<span class="arithmatex">\(\chi = \mu = \xi = \phi\)</span> and <span class="arithmatex">\(R_q = c = a\)</span>), and both rhumb and geodesic solvers dispatch to exact Clenshaw-free spherical paths.</p>
 <hr />
 <h2 id="2-degree-exact-trigonometry-and-error-free-angle-reduction">2. Degree-Exact Trigonometry and Error-Free Angle Reduction<a class="headerlink" href="#2-degree-exact-trigonometry-and-error-free-angle-reduction" title="Permanent link">&para;</a></h2>
 <p>Standard radian conversion <span class="arithmatex">\(\phi_{\mathrm{deg}} \mapsto \phi_{\mathrm{deg}} \cdot \frac{\pi}{180}\)</span> loses up to 11 significand bits near the poles (<span class="arithmatex">\(\lvert \phi_{\mathrm{deg}} \rvert \to 90^\circ\)</span>) because <span class="arithmatex">\(\pi/2\)</span> is inexact in binary floating-point. To retain full 53-bit precision up to the poles and exact symmetries at cardinal bearings, <code>dromic</code> adopts the degree-exact primitives of GeographicLib [1].</p>
@@ -1385,7 +1503,7 @@ C_{\zeta\eta,\,l}(n) = \sum_{k=l}^{6} c_{\zeta\eta,\,l,k}\,n^k
 <hr />
 <h2 id="3-normalized-auxiliary-angles-clenshaw-summation-and-divided-difference-clenshaw">3. Normalized Auxiliary Angles, Clenshaw Summation, and Divided-Difference Clenshaw<a class="headerlink" href="#3-normalized-auxiliary-angles-clenshaw-summation-and-divided-difference-clenshaw" title="Permanent link">&para;</a></h2>
 <h3 id="31-unit-vector-auxiliary-conversion">3.1 Unit-Vector Auxiliary Conversion<a class="headerlink" href="#31-unit-vector-auxiliary-conversion" title="Permanent link">&para;</a></h3>
-<p>Rather than storing scalar latitudes <span class="arithmatex">\(\eta\)</span>, intermediate conversions represent every auxiliary latitude as a normalized two-dimensional vector <span class="arithmatex">\((y_\eta, x_\eta) = (\sin\eta, \cos\eta)\)</span> (<code>AuxAngle</code> [1, Section 6, Eqs. (38)–(43)]). Writing <span class="arithmatex">\(C_l \equiv C_{\zeta\eta,\,l}(n)\)</span> for brevity, the Clenshaw recurrence parameter <span class="arithmatex">\(u\)</span>, backward recurrence iterates <span class="arithmatex">\(b_k\)</span>, and sine-series perturbation <span class="arithmatex">\(\Delta\eta = S_{\zeta\eta}(\eta)\)</span> are evaluated as:</p>
+<p>Rather than storing scalar latitudes <span class="arithmatex">\(\eta\)</span>, intermediate conversions represent every auxiliary latitude as a normalized two-dimensional vector <span class="arithmatex">\((y_\eta, x_\eta) = (\sin\eta, \cos\eta)\)</span> (<code>AuxAngle</code> [1, Section 6, Eqs. (38)–(43)]). Writing <span class="arithmatex">\(C_l \equiv C_{\zeta\eta,\,l}(n)\)</span> for brevity, the Clenshaw recurrence parameter <span class="arithmatex">\(u\)</span>, backward recurrence iterates <span class="arithmatex">\(b_j\)</span>, and sine-series perturbation <span class="arithmatex">\(\Delta\eta = S_{\zeta\eta}(\eta)\)</span> are evaluated as:</p>
 <div class="arithmatex">\[
 u = 2\cos(2\eta) = 2(x_\eta - y_\eta)(x_\eta + y_\eta)
 \tag{6a}
@@ -1399,7 +1517,7 @@ b_4 = u\,b_5 + (C_4 - C_6)
 \tag{6c}
 \]</div>
 <div class="arithmatex">\[
-b_k = u\,b_{k+1} - b_{k+2} + C_k \qquad (k = 3, 2, 1)
+b_j = u\,b_{j+1} - b_{j+2} + C_j \qquad (j = 3, 2, 1)
 \tag{6d}
 \]</div>
 <div class="arithmatex">\[
@@ -1430,7 +1548,7 @@ x_\zeta = x_\eta\cos\Delta\eta - y_\eta\sin\Delta\eta
 \Delta(AB) = \bar{A}(\Delta B) + (\Delta A)\bar{B}
 \tag{9b}
 \]</div>
-<p>The base factor <span class="arithmatex">\(\operatorname{dsinc}(h) = \sin(h)/h\)</span> is evaluated algebraically as <span class="arithmatex">\((y_{\eta 2} x_{\eta 1} - y_{\eta 1} x_{\eta 2})/h\)</span> for <span class="arithmatex">\(\lvert h \rvert \ge 0.05\)</span> and by its sixth-order Maclaurin polynomial <span class="arithmatex">\(1 - \tfrac{h^2}{6} + \tfrac{h^4}{120} - \tfrac{h^6}{5040}\)</span> for <span class="arithmatex">\(\lvert h \rvert &lt; 0.05\)</span>, transitioning smoothly to the exact derivative <span class="arithmatex">\(S'(\eta_1)\)</span> as <span class="arithmatex">\(h \to 0\)</span>.</p>
+<p>The base factor <span class="arithmatex">\(\operatorname{dsinc}(h) = \sin(h)/h\)</span> is evaluated algebraically as <span class="arithmatex">\((y_{\eta 2} x_{\eta 1} - y_{\eta 1} x_{\eta 2})/h\)</span> for <span class="arithmatex">\(\lvert h \rvert \ge 0.05\)</span> and by its sixth-order Maclaurin polynomial <span class="arithmatex">\(1 - \tfrac{h^2}{6} + \tfrac{h^4}{120} - \tfrac{h^6}{5040}\)</span> for <span class="arithmatex">\(\lvert h \rvert &lt; 0.05\)</span>, transitioning smoothly to the exact derivative <span class="arithmatex">\(S'(\eta_1)\)</span> as <span class="arithmatex">\(h \to 0\)</span>. The same <span class="arithmatex">\(2 \times 2\)</span> matrix recurrence evaluates even-cosine divided differences <span class="arithmatex">\(\Delta[C](\eta_1, \eta_2)\)</span> for rhumb polygon areas (Section 4.3) by finalizing with <span class="arithmatex">\(\tfrac{1}{2}(\bar{u}\,\Delta b_1 + (\Delta u)\,\bar{b}_1) - \Delta b_2\)</span>.</p>
 <hr />
 <h2 id="4-ellipsoidal-rhumb-line-loxodrome-solvers">4. Ellipsoidal Rhumb-Line (Loxodrome) Solvers<a class="headerlink" href="#4-ellipsoidal-rhumb-line-loxodrome-solvers" title="Permanent link">&para;</a></h2>
 <p>A rhumb line (loxodrome) maintains a constant azimuth <span class="arithmatex">\(\alpha_{12}\)</span> with respect to all meridians, obeying <span class="arithmatex">\(d\lambda / d\psi = \tan\alpha_{12}\)</span> and <span class="arithmatex">\(ds = R_q\,\sec\alpha_{12}\,d\mu\)</span>.</p>
@@ -1495,95 +1613,198 @@ R_q\,\sqrt{\lambda_{12}^2 + \psi_{12}^2}\,\left\lvert \dfrac{\mu_{12}}{\psi_{12}
 \lambda_{2,\mathrm{deg}} = \operatorname{wrap}_{180}\!\left(\operatorname{wrap}_{180}(\lambda_{1,\mathrm{deg}}) + \operatorname{wrap}_{180}\!\left(\lambda_{12}\frac{180}{\pi}\right)\right)
 \tag{15b}
 \]</div>
-<hr />
-<h2 id="5-ellipsoidal-geodesic-orthodrome-solver">5. Ellipsoidal Geodesic (Orthodrome) Solver<a class="headerlink" href="#5-ellipsoidal-geodesic-orthodrome-solver" title="Permanent link">&para;</a></h2>
-<p>In pure-Python mode (<code>get_geodesic_backend() == "pyproj"</code>), geodesic operations delegate strictly to public <code>pyproj.Geod</code> methods (GeographicLib C, lazily imported on first geodesic call). When <code>dromic[rust]</code> is active (automatic on import when <code>dromic-rs</code> is installed, or via <code>set_backend("rust")</code> / <code>set_geodesic_backend("rust")</code>), all geodesic, polygon, matrix, and spatial queries execute natively in pure Rust SIMD implementing Karney (2013) [3] with zero <code>pyproj</code> import.</p>
-<h3 id="51-auxiliary-sphere-mapping-and-order-6-integral-series">5.1 Auxiliary-Sphere Mapping and Order-6 Integral Series<a class="headerlink" href="#51-auxiliary-sphere-mapping-and-order-6-integral-series" title="Permanent link">&para;</a></h3>
-<p>Every geodetic latitude <span class="arithmatex">\(\phi_i\)</span> maps to its parametric (reduced) latitude <span class="arithmatex">\(\beta_i\)</span> via <span class="arithmatex">\(\tan\beta_i = (1 - f)\tan\phi_i\)</span>, and every geodesic satisfies Clairaut's invariant <span class="arithmatex">\(\sin\alpha_0 = \cos\beta_1\sin\alpha_1 = \cos\beta_2\sin\alpha_2\)</span>. The equatorial expansion parameters <span class="arithmatex">\(k^2\)</span> and <span class="arithmatex">\(\varepsilon\)</span> are:</p>
+<h3 id="43-karney-2024b-ellipsoidal-rhumb-polygon-area-and-perimeter">4.3 Karney (2024b) Ellipsoidal Rhumb Polygon Area and Perimeter<a class="headerlink" href="#43-karney-2024b-ellipsoidal-rhumb-polygon-area-and-perimeter" title="Permanent link">&para;</a></h3>
+<p>To compute the exact signed area and perimeter of a closed ellipsoidal polygon whose edges are rhumb segments (<code>rhumb_polygon_area_perimeter</code>), <code>dromic</code> implements Karney's sixth-order Fourier-integral formulation [2] across WGS84, exact spheres (<span class="arithmatex">\(f = 0\)</span>), and arbitrary oblate or prolate ellipsoids (<span class="arithmatex">\(\lvert f \rvert \le 0.01\)</span>).</p>
+<p><strong>Authalic Radius and Surface Area.</strong> The authalic radius squared <span class="arithmatex">\(c^2\)</span> and total ellipsoid area <span class="arithmatex">\(A_0\)</span> satisfy:</p>
 <div class="arithmatex">\[
-k^2 = e'^2\cos^2\alpha_0
+c^2 =
+\begin{cases}
+\dfrac{1}{2}\!\left(a^2 + b^2\,\dfrac{\operatorname{atanh}\sqrt{e^2}}{\sqrt{e^2}}\right), &amp; f &gt; 0 \quad \text{(oblate)}, \\[10pt]
+a^2, &amp; f = 0 \quad \text{(sphere)}, \\[6pt]
+\dfrac{1}{2}\!\left(a^2 + b^2\,\dfrac{\arctan\sqrt{-e^2}}{\sqrt{-e^2}}\right), &amp; f &lt; 0 \quad \text{(prolate)},
+\end{cases}
 \tag{16a}
 \]</div>
 <div class="arithmatex">\[
-\varepsilon = \frac{\sqrt{1 + k^2} - 1}{\sqrt{1 + k^2} + 1}
+A_0 = 4\pi c^2
 \tag{16b}
+\]</div>
+<p><strong>Mean Authalic Sine Along a Rhumb Segment.</strong> By definition of the authalic latitude <span class="arithmatex">\(\xi\)</span>, the area element is <span class="arithmatex">\(dA = c^2\,d(\sin\xi)\,d\lambda\)</span>. Because <span class="arithmatex">\(d\lambda / d\psi = \lambda_{12} / \psi_{12}\)</span> is constant along any oblique rhumb edge from <span class="arithmatex">\((\phi_1, \lambda_1)\)</span> to <span class="arithmatex">\((\phi_2, \lambda_2)\)</span> with shortest longitude increment <span class="arithmatex">\(\lambda_{12} \in (-\pi, \pi]\)</span>, the signed area <span class="arithmatex">\(S_{12}\)</span> between the equator and the rhumb segment integrates exactly to:</p>
+<div class="arithmatex">\[
+S_{12} = c^2 \int_{\lambda_1}^{\lambda_2} \sin\xi\bigl(\phi(\lambda)\bigr)\,d\lambda = c^2\,\lambda_{12}\,\langle \sin\xi \rangle_{12}
+\tag{17a}
+\]</div>
+<div class="arithmatex">\[
+\langle \sin\xi \rangle_{12} = \frac{1}{\psi_2 - \psi_1}\int_{\psi_1}^{\psi_2} \sin\xi(\psi)\,d\psi = \frac{P(\psi_2) - P(\psi_1)}{\psi_2 - \psi_1}
+\tag{17b}
+\]</div>
+<p>where the antiderivative <span class="arithmatex">\(P(\psi)\)</span> satisfies <span class="arithmatex">\(dP / d\psi = \sin\xi(\psi)\)</span>.</p>
+<p><strong>Sixth-Order Fourier Integral Expansion.</strong> Observing that <span class="arithmatex">\(\frac{d}{d\psi}\ln\cosh\psi = \tanh\psi = \sin\chi\)</span> (and <span class="arithmatex">\(\ln\cosh\psi = \ln\sec\chi\)</span>), Karney [2] decomposes <span class="arithmatex">\(P(\psi)\)</span> into its exact spherical antiderivative plus a rapidly convergent even cosine series in conformal latitude <span class="arithmatex">\(\chi\)</span>:</p>
+<div class="arithmatex">\[
+P(\psi) = \ln\cosh\psi + \sum_{l=1}^{6} R_l(n)\,\cos(2l\chi)
+\tag{18a}
+\]</div>
+<div class="arithmatex">\[
+R_l(n) = \sum_{j=l}^{6} r_{l,j}\,n^j \qquad (l = 1, \dots, 6)
+\tag{18b}
+\]</div>
+<p>with leading term <span class="arithmatex">\(R_1(n) = -\tfrac{1}{3}n + \tfrac{22}{45}n^2 - \tfrac{356}{945}n^3 + \dots\)</span>. Every rational entry <span class="arithmatex">\(r_{l,j} \in \mathbb{Q}\)</span> in <code>RHUMB_AREA_R_EXACT</code> is derived symbolically from first principles in <code>scripts/derive_coeffs.py --check</code> and verified bit-for-bit against both Python (<code>src/dromic/_rhumb_area.py</code>) and Rust (<code>rust/crates/dromic-core/src/rhumb/polygon.rs</code>).</p>
+<p><strong>Cancellation-Free Divided-Difference Evaluation.</strong> Applying Eq. (17b) to Eq. (18a) splits <span class="arithmatex">\(\langle \sin\xi \rangle_{12}\)</span> into a spherical divided difference <span class="arithmatex">\(p_0(\psi_1, \psi_2)\)</span> and an ellipsoidal even-cosine divided difference:</p>
+<div class="arithmatex">\[
+\langle \sin\xi \rangle_{12} = p_0(\psi_1, \psi_2) + \frac{\chi_{12}}{\psi_{12}}\,\Delta[C_R](\chi_1, \chi_2)
+\tag{19a}
+\]</div>
+<p>Letting <span class="arithmatex">\(\bar{\psi} = \tfrac{1}{2}(\psi_1 + \psi_2)\)</span> and <span class="arithmatex">\(\delta = \tfrac{1}{2}\psi_{12}\)</span>, the hyperbolic identity <span class="arithmatex">\(\ln\cosh(\bar{\psi} + \delta) - \ln\cosh(\bar{\psi} - \delta) = 2\operatorname{atanh}(\tanh\bar{\psi}\tanh\delta)\)</span> eliminates cancellation for both closely spaced latitudes (<span class="arithmatex">\(\delta \to 0\)</span>) and equator-symmetric edges (<span class="arithmatex">\(\bar{\psi} \to 0\)</span>):</p>
+<div class="arithmatex">\[
+p_0(\psi_1, \psi_2) = \frac{\operatorname{atanh}\!\bigl(\tanh\bar{\psi}\,\tanh\delta\bigr)}{\delta}
+\tag{19b}
+\]</div>
+<p>with exact limit <span class="arithmatex">\(p_0(\psi_1, \psi_1) = \sin\chi_1\)</span> on parallels (<span class="arithmatex">\(\psi_{12} = 0\)</span>). Whenever both <span class="arithmatex">\(\lvert \bar{\psi} \rvert\)</span> and <span class="arithmatex">\(\lvert \delta \rvert\)</span> are large (so <span class="arithmatex">\(\lvert \tanh\bar{\psi}\tanh\delta \rvert\)</span> approaches <span class="arithmatex">\(1\)</span>), overflow is avoided via the exact asymptotic splitting:</p>
+<div class="arithmatex">\[
+\ln\cosh\psi = \lvert \psi \rvert + \ln\!\bigl(1 + e^{-2\lvert \psi \rvert}\bigr) - \ln 2
+\tag{19c}
+\]</div>
+<p>evaluated with <code>log1p(exp(-2 * |psi|))</code>. The ellipsoidal correction <span class="arithmatex">\(\Delta[C_R](\chi_1, \chi_2) = \sum_{l=1}^{6} R_l(n)\,\bigl(\cos(2l\chi_2) - \cos(2l\chi_1)\bigr) / \chi_{12}\)</span> is evaluated by the even-cosine <span class="arithmatex">\(2 \times 2\)</span> divided-difference Clenshaw recurrence (<code>dclenshaw_cos6</code>, Section 3.2), transitioning smoothly on parallels (<span class="arithmatex">\(\psi_{12} = 0\)</span>, where <span class="arithmatex">\(\lim_{\psi_{12}\to 0} \chi_{12}/\psi_{12} = \cos\chi_1\)</span>) to <span class="arithmatex">\(\cos\chi_1 \sum_{l=1}^{6} (-2l\,R_l(n))\sin(2l\chi_1)\)</span>. In the spherical limit (<span class="arithmatex">\(f = 0\)</span>), <span class="arithmatex">\(R_l \equiv 0\)</span> and the Clenshaw pass is skipped identically.</p>
+<p><strong>Polar Conditioning, Compensated Accumulation, and Winding Parity.</strong>
+- <em>Pole-touching edges</em> (<span class="arithmatex">\(\cos\chi_1 = 0\)</span> or <span class="arithmatex">\(\cos\chi_2 = 0\)</span>) carry exact polar lune contributions (<span class="arithmatex">\(\langle \sin\xi \rangle_{12} = \pm 1\)</span>, or <span class="arithmatex">\(0\)</span> for pole-to-pole edges). For single-hemisphere high-latitude closed polygons (all <span class="arithmatex">\(\phi_{i,\mathrm{deg}} &gt; 45^\circ\)</span> or all <span class="arithmatex">\(\phi_{i,\mathrm{deg}} &lt; -45^\circ\)</span>), the Python kernel shifts the integrand directly by <span class="arithmatex">\(s_{\mathrm{shift}} = \pm 1\)</span> using <span class="arithmatex">\(p_0(\psi_1, \psi_2) - s_{\mathrm{shift}}\)</span> expressed in <span class="arithmatex">\(\operatorname{expm1}(-2\lvert\psi_{12}\rvert)\)</span> and <span class="arithmatex">\(\cos^2\chi / (1 + \lvert\sin\chi\rvert)^2\)</span>, avoiding 14-digit cancellation against <span class="arithmatex">\(\pm 2\pi c^2\)</span>.
+- <em>Compensated summation and winding parity:</em> Edge areas <span class="arithmatex">\(S_{12}\)</span> and rhumb lengths <span class="arithmatex">\(s_{12}\)</span> are summed in 106-bit Dekker/Shewchuk error-free <code>Accumulator</code> arithmetic, while prime-meridian (<span class="arithmatex">\(\lambda = 0\)</span>) transits count enclosure parity. For unshifted polygons with odd transit count, Karney's hemisphere adjustment <span class="arithmatex">\(\pm\tfrac{1}{2}A_0\)</span> is applied before reducing modulo <span class="arithmatex">\(A_0\)</span> and negating for counter-clockwise positive area in <span class="arithmatex">\((-A_0/2,\; A_0/2]\)</span> (matching <code>geodesic_polygon_area_perimeter</code> conventions: <span class="arithmatex">\(M \le 1 \mapsto (0, 0)\)</span>, <span class="arithmatex">\(M = 2 \mapsto (0, 2s_{12})\)</span>, invalid vertex <span class="arithmatex">\(\mapsto (\mathrm{NaN}, \mathrm{NaN})\)</span>). Across global, tiny (<span class="arithmatex">\(0.5\ \mathrm{m}^2\)</span>), antimeridian, polar-cap, and custom-ellipsoid polygons, areas match 65-digit Gauss-Legendre quadrature to <span class="arithmatex">\(&lt; 10^{-2}\ \mathrm{m}^2\)</span>.</p>
+<hr />
+<h2 id="5-ellipsoidal-geodesic-orthodrome-solver">5. Ellipsoidal Geodesic (Orthodrome) Solver<a class="headerlink" href="#5-ellipsoidal-geodesic-orthodrome-solver" title="Permanent link">&para;</a></h2>
+<p><code>dromic</code> provides three interchangeable Karney (2013) [3] CPU geodesic backends plus a pure-functional Array API engine:
+1. <strong>Pure-Python / NumPy (<code>get_geodesic_backend() == "numpy"</code>):</strong> Zero-<code>pyproj</code> exact scalar <code>math</code> and L2-tiled (<code>TILE = 16_384</code>) vectorized NumPy implementation (<code>src/dromic/_geodesic_numpy.py</code>), active by default whenever neither <code>dromic-rs</code> nor <code>pyproj</code> is installed (or explicitly via <code>set_backend("numpy")</code> / <code>set_geodesic_backend("numpy")</code>).
+2. <strong>Optional <code>pyproj.Geod</code> (<code>"pyproj"</code>):</strong> Delegates strictly to public <code>pyproj.Geod</code> methods (GeographicLib C, lazily imported on first geodesic call) when <code>dromic[pyproj]</code> is installed.
+3. <strong>Optional Native Rust Multi-ISA SIMD (<code>"rust"</code>):</strong> Automatically active on import whenever <code>dromic-rs</code> is installed, executing all geodesic, polygon, matrix, and spatial queries natively in pure Rust SIMD with zero <code>pyproj</code> import.
+4. <strong>Python Array API (<code>src/dromic/_geodesic_array_api.py</code>):</strong> Automatic pure-functional dispatch for JAX, PyTorch, CuPy, Dask, and <code>array-api-strict</code> tensors (Section 5.3).</p>
+<h3 id="51-auxiliary-sphere-mapping-and-order-6-integral-series">5.1 Auxiliary-Sphere Mapping and Order-6 Integral Series<a class="headerlink" href="#51-auxiliary-sphere-mapping-and-order-6-integral-series" title="Permanent link">&para;</a></h3>
+<p>Every geodetic latitude <span class="arithmatex">\(\phi_i\)</span> maps to its parametric (reduced) latitude <span class="arithmatex">\(\beta_i\)</span> via <span class="arithmatex">\(\tan\beta_i = (1 - f)\tan\phi_i\)</span>, and every geodesic satisfies Clairaut's invariant <span class="arithmatex">\(\sin\alpha_0 = \cos\beta_1\sin\alpha_1 = \cos\beta_2\sin\alpha_2\)</span>. The equatorial expansion parameters <span class="arithmatex">\(k_{\mathrm{geod}}^2\)</span> and <span class="arithmatex">\(\varepsilon\)</span> are:</p>
+<div class="arithmatex">\[
+k_{\mathrm{geod}}^2 = e'^2\cos^2\alpha_0
+\tag{20a}
+\]</div>
+<div class="arithmatex">\[
+\varepsilon = \frac{\sqrt{1 + k_{\mathrm{geod}}^2} - 1}{\sqrt{1 + k_{\mathrm{geod}}^2} + 1}
+\tag{20b}
 \]</div>
 <p>Ellipsoidal arc length <span class="arithmatex">\(s\)</span>, reduced length <span class="arithmatex">\(m_{12}\)</span> (via <span class="arithmatex">\(I_1 - I_2\)</span>), longitude <span class="arithmatex">\(\lambda\)</span>, and geodesic area <span class="arithmatex">\(S_{12}\)</span> (via <span class="arithmatex">\(I_4\)</span>) are governed by Karney's four sixth-order trigonometric series [3, Eqs. (15)–(24), (58)–(63)]:</p>
 <div class="arithmatex">\[
 \frac{s}{b} = I_1(\sigma) = A_1\left(\sigma + \sum_{l=1}^{6} C_{1l}(\varepsilon)\sin(2l\sigma)\right)
-\tag{17a}
+\tag{21a}
 \]</div>
 <div class="arithmatex">\[
 A_1 - 1 = \frac{\varepsilon + \tfrac{1}{4}\varepsilon^2 + \tfrac{1}{64}\varepsilon^4 + \tfrac{1}{256}\varepsilon^6}{1 - \varepsilon}
-\tag{17b}
+\tag{21b}
 \]</div>
 <div class="arithmatex">\[
 I_2(\sigma) = A_2\left(\sigma + \sum_{l=1}^{6} C_{2l}(\varepsilon)\sin(2l\sigma)\right)
-\tag{17c}
+\tag{21c}
 \]</div>
 <div class="arithmatex">\[
 A_2 - 1 = \frac{-\varepsilon - \tfrac{3}{4}\varepsilon^2 - \tfrac{7}{64}\varepsilon^4 - \tfrac{11}{256}\varepsilon^6}{1 + \varepsilon}
-\tag{17d}
+\tag{21d}
 \]</div>
 <div class="arithmatex">\[
 I_3(\sigma) = A_3(n,\varepsilon)\left(\sigma + \sum_{l=1}^{5} C_{3l}(n,\varepsilon)\sin(2l\sigma)\right)
-\tag{17e}
+\tag{21e}
 \]</div>
 <div class="arithmatex">\[
 \lambda = \omega - f\sin\alpha_0\,I_3(\sigma)
-\tag{17f}
+\tag{21f}
 \]</div>
 <div class="arithmatex">\[
 I_4(\sigma) = \sum_{l=0}^{5} C_{4l}(n,\varepsilon)\cos\bigl((2l + 1)\sigma\bigr)
-\tag{17g}
+\tag{21g}
 \]</div>
 <p>For the direct problem, <span class="arithmatex">\(\sigma\)</span> is recovered non-iteratively from <span class="arithmatex">\(\tau = s / (b A_1)\)</span> by the reverted sixth-order series:</p>
 <div class="arithmatex">\[
 \sigma = \tau + \sum_{l=1}^{6} C'_{1l}(\varepsilon)\sin(2l\tau)
-\tag{18}
+\tag{22}
 \]</div>
 <p>All eight exact rational coefficient tables (<span class="arithmatex">\(A_1 - 1\)</span>, <span class="arithmatex">\(A_2 - 1\)</span>, <span class="arithmatex">\(C_1\)</span>, <span class="arithmatex">\(C'_1\)</span>, <span class="arithmatex">\(C_2\)</span>, <span class="arithmatex">\(A_3\)</span>, <span class="arithmatex">\(A_3\)</span>-factored <span class="arithmatex">\(C_3\)</span>, and <span class="arithmatex">\(C_4\)</span>) are symbolically derived from first principles and verified bit-for-bit against <code>rust/crates/dromic-core/src/geodesic/constants.rs</code> by <code>scripts/derive_coeffs.py --check</code>.</p>
 <ul>
-<li><strong>Near-Antipodal Inverse Convergence (<code>Astroid</code>).</strong> For near-antipodal pairs where the spherical starter fails, the scalar kernel solves Karney's depressed quartic <span class="arithmatex">\(\kappa^4 + 2\kappa^3 - (x_a^2 + y_a^2 - 1)\kappa^2 - 2y_a^2\kappa - y_a^2 = 0\)</span> in reduced astroid coordinates <span class="arithmatex">\((x_a, y_a)\)</span> analytically via its cubic resolvent [3, Section 5] to initialize Newton iteration on <span class="arithmatex">\(\lambda_{12}(\alpha_1)\)</span>, guaranteeing machine-precision convergence across all antipodal geometries.</li>
-<li><strong>Polygon Area Accumulation.</strong> <code>GeodPolygonArea</code> accumulates both the ellipsoidal area terms (from Eq. (17g)) and spherical excess terms using 106-bit Dekker/Shewchuk error-free <code>Accumulator</code> arithmetic, preventing catastrophic cancellation on small or high-vertex polygons.</li>
+<li><strong>Near-Antipodal Inverse Convergence (<code>Astroid</code>).</strong> For near-antipodal pairs where the spherical starter fails, the solver finds the positive real root <span class="arithmatex">\(\kappa\)</span> of Karney's depressed quartic <span class="arithmatex">\(\kappa^4 + 2\kappa^3 - (x_a^2 + y_a^2 - 1)\kappa^2 - 2y_a^2\kappa - y_a^2 = 0\)</span> in reduced astroid coordinates <span class="arithmatex">\((x_a, y_a)\)</span> analytically via its cubic resolvent [3, Section 5] to initialize Newton iteration on <span class="arithmatex">\(\lambda_{12}(\alpha_1)\)</span>, guaranteeing machine-precision convergence across all antipodal geometries.</li>
+<li><strong>Polygon Area Accumulation.</strong> <code>GeodPolygonArea</code> (both Rust and pure-NumPy) accumulates both the ellipsoidal area terms (from Eq. (21g)) and spherical excess terms using 106-bit Dekker/Shewchuk error-free <code>Accumulator</code> arithmetic, preventing catastrophic cancellation on small or high-vertex polygons.</li>
 </ul>
 <h3 id="52-multi-isa-simd-reformulation-and-transcendental-error-envelope">5.2 Multi-ISA SIMD Reformulation and Transcendental Error Envelope<a class="headerlink" href="#52-multi-isa-simd-reformulation-and-transcendental-error-envelope" title="Permanent link">&para;</a></h3>
 <p>The native Rust engine compiles portable vector kernels for <code>AVX-512</code> (8-lane), <code>AVX2+FMA</code> (4-lane), <code>ARM NEON</code> (2-lane), and <code>Scalar</code> (1-lane) using identical FMA arithmetic so results are bit-identical (<span class="arithmatex">\(0\ \mathrm{ULP}\)</span>) across ISAs and between single-threaded and multi-core Rayon runs.</p>
 <p><strong>Bounded-Domain Remez/Estrin Transcendentals.</strong> <code>sincos</code>, <code>tan</code>, <code>ln</code>, <code>asinh</code>, and <code>atan2</code> operate on folded bounded domains using 80-digit-verified minimax polynomials (<code>scripts/derive_simd_coeffs.py --check</code>), achieving <span class="arithmatex">\(\le 0.583\ \mathrm{ULP}\)</span> max error across <span class="arithmatex">\(1\,048\,576\)</span>-point sweeps against a 106-bit double-double oracle.</p>
 <p><strong>Branchless SIMD Geodesic Direct.</strong> Evaluates FMA Clenshaw recurrences on <span class="arithmatex">\(C_1, C'_1, C_2, C_3\)</span> without lane branching, falling back per-lane to the exact scalar kernel only when <span class="arithmatex">\(\lvert \phi_{1,\mathrm{deg}} \rvert &gt; 89.9^\circ\)</span>, <span class="arithmatex">\(\lvert \lambda_{1,\mathrm{deg}} \rvert &gt; 360^\circ\)</span>, <span class="arithmatex">\(\lvert \alpha_{1,\mathrm{deg}} \rvert &gt; 360^\circ\)</span>, <span class="arithmatex">\(s_{12} = 0\)</span>, <span class="arithmatex">\(\lvert s_{12} \rvert &gt; 4b\)</span>, or inputs are non-finite.</p>
 <p><strong>Lockstep Masked-Newton SIMD Geodesic Inverse.</strong> Fast-path lanes (<span class="arithmatex">\(\sin\sigma_{12} \ge 10^{-4}\)</span>, non-antipodal, non-polar, non-equatorial) execute a lockstep masked Newton loop on the longitude residual <span class="arithmatex">\(v = \lambda_{12}(\alpha_1) - \lambda_{12}^{\mathrm{target}}\)</span> (with seamless masked scalar <code>Astroid</code> fallback on excluded lanes). Two algebraic reductions eliminate redundant Clenshaw work and transcendental calls inside the iteration:</p>
-<p><strong>Fused Reduced-Length Clenshaw Series.</strong> Evaluating <span class="arithmatex">\(J_{12} = I_1(\sigma_2) - I_1(\sigma_1) - \bigl(I_2(\sigma_2) - I_2(\sigma_1)\bigr)\)</span> for <span class="arithmatex">\(m_{12}\)</span> combines Eqs. (17a) and (17c) into a single sixth-order Clenshaw series with coefficients</p>
+<p><strong>Fused Reduced-Length Clenshaw Series.</strong> Evaluating <span class="arithmatex">\(J_{12} = I_1(\sigma_2) - I_1(\sigma_1) - \bigl(I_2(\sigma_2) - I_2(\sigma_1)\bigr)\)</span> for <span class="arithmatex">\(m_{12}\)</span> combines Eqs. (21a) and (21c) into a single sixth-order Clenshaw series with coefficients</p>
 <div class="arithmatex">\[
 D_l(\varepsilon) = A_1\,C_{1l}(\varepsilon) - A_2\,C_{2l}(\varepsilon) \qquad (l = 1, \dots, 6)
-\tag{19}
+\tag{23}
 \]</div>
 <p>halving the Clenshaw work per Newton step while paired <code>atan2</code> calls share a single SIMD division via two-way Montgomery batch inversion.</p>
 <p><strong>Homogeneous Trigonometric-Free Newton Rotation.</strong> Writing the Newton increment <span class="arithmatex">\(\Delta\alpha_1 = p / q\)</span> in homogeneous numerator/denominator form eliminates <code>sin</code>/<code>cos</code> and division from the angle update:</p>
 <div class="arithmatex">\[
 p = -v\cos\beta_2\cos\alpha_2
-\tag{20a}
+\tag{24a}
 \]</div>
 <div class="arithmatex">\[
 q = (1 - f)\frac{m_{12}}{b}
-\tag{20b}
+\tag{24b}
 \]</div>
 <div class="arithmatex">\[
 (\sin\alpha_1,\; \cos\alpha_1) \;\leftarrow\; \frac{\bigl(q\sin\alpha_1 + p\cos\alpha_1,\; q\cos\alpha_1 - p\sin\alpha_1\bigr)}{\sqrt{(q\sin\alpha_1 + p\cos\alpha_1)^2 + (q\cos\alpha_1 - p\sin\alpha_1)^2}}
-\tag{20c}
+\tag{24c}
 \]</div>
 <p>Active lanes retire as soon as <span class="arithmatex">\(\lvert v \rvert \le 10^{-13}\)</span> and <span class="arithmatex">\(\lvert p \rvert \le 10^{-12} q\)</span> (or <span class="arithmatex">\(\lvert v \rvert \le 10^{-10}\)</span> and <span class="arithmatex">\(\lvert p \rvert \le 10^{-10} q\)</span> away from near-antipodal turning points where <span class="arithmatex">\(\cos\beta_2\cos\alpha_2\)</span> is well-conditioned), typically converging in 2–3 iterations.</p>
+<h3 id="53-pure-functional-differentiable-array-api-geodesic-formulation">5.3 Pure-Functional Differentiable Array API Geodesic Formulation<a class="headerlink" href="#53-pure-functional-differentiable-array-api-geodesic-formulation" title="Permanent link">&para;</a></h3>
+<p>To support JIT-compiled accelerators (JAX, PyTorch, CuPy, Dask) and exact reverse-mode automatic differentiation without host synchronization (<code>.item()</code>), in-place mutation, or data-dependent control flow, <code>src/dromic/_geodesic_array_api.py</code> reformulates Karney (2013) [3] strictly within Python Array API 2023.12 primitives.</p>
+<p><strong>Branchless Closed-Form Astroid Cubic Resolvent.</strong> For near-antipodal lanes (<span class="arithmatex">\(\cos\sigma_{12}^{(0)} &lt; 0\)</span> and <span class="arithmatex">\(\sin\sigma_{12}^{(0)} &lt; 6\lvert n \rvert\pi\cos^2\beta_1\)</span>), Karney's depressed quartic in astroid coordinates <span class="arithmatex">\((x_a, y_a)\)</span> is solved across all lanes simultaneously via its cubic resolvent parameters:</p>
+<div class="arithmatex">\[
+r_a = \frac{x_a^2 + y_a^2 - 1}{6}
+\tag{25a}
+\]</div>
+<div class="arithmatex">\[
+s_a = \frac{x_a^2\,y_a^2}{4}
+\tag{25b}
+\]</div>
+<div class="arithmatex">\[
+D_a = s_a\bigl(s_a + 2r_a^3\bigr)
+\tag{25c}
+\]</div>
+<p>The maximal real resolvent root <span class="arithmatex">\(u_a\)</span> blends the Cardano real cube-root branch (<span class="arithmatex">\(D_a \ge 0\)</span>) and trigonometric <em>casus irreducibilis</em> branch (<span class="arithmatex">\(D_a &lt; 0\)</span>) without host branching:</p>
+<div class="arithmatex">\[
+u_a =
+\begin{cases}
+r_a + t_a + \dfrac{r_a^2}{t_a}, &amp; D_a \ge 0, \\[10pt]
+r_a + 2r_a\cos\!\left(\dfrac{1}{3}\operatorname{atan2}\!\bigl(\sqrt{-D_a},\; -(s_a + r_a^3)\bigr)\right), &amp; D_a &lt; 0,
+\end{cases}
+\tag{25d}
+\]</div>
+<p>where <span class="arithmatex">\(t_a = \operatorname{cbrt}\!\bigl(s_a + r_a^3 + \operatorname{sgn}(s_a + r_a^3)\sqrt{D_a}\bigr)\)</span> is evaluated via <code>xp.pow</code> when exposed or a 6-step Halley cube-root iteration <span class="arithmatex">\(t \leftarrow t(t^3 + 2\lvert x \rvert)/(2t^3 + \lvert x \rvert)\)</span> for strict Array API 2023.12 portability. With <span class="arithmatex">\(v_a = \sqrt{u_a^2 + y_a^2}\)</span>, <span class="arithmatex">\(u_a + v_a\)</span> stabilized as <span class="arithmatex">\(y_a^2 / (v_a - u_a)\)</span> for <span class="arithmatex">\(u_a &lt; 0\)</span>, and <span class="arithmatex">\(w_a = (uv_a - y_a^2)/(2v_a)\)</span>, the positive quartic root is recovered as:</p>
+<div class="arithmatex">\[
+\kappa = \frac{uv_a}{\sqrt{uv_a + w_a^2} + w_a}
+\tag{25e}
+\]</div>
+<p><strong>Fixed-Count Masked Newton with Bisection Safeguard.</strong> All oblique lanes execute a fixed unrolled schedule of <strong>12 masked Karney Newton iterations</strong> (<code>_NEWTON_ITERS = 12</code>). Bracket updates compare slopes without division via cross-products (<span class="arithmatex">\(\cos\alpha_1\sin\alpha_{1b} &gt; \cos\alpha_{1b}\sin\alpha_1\)</span>), falling back branchlessly to normalized bisection midpoints <span class="arithmatex">\(\tfrac{1}{2}(\sin\alpha_{1a} + \sin\alpha_{1b},\; \cos\alpha_{1a} + \cos\alpha_{1b})\)</span> whenever a Newton step leaves <span class="arithmatex">\((0, \pi)\)</span> or fails derivative positivity.</p>
+<p><strong>Double-<code>where</code> Reverse-Mode VJP Guards and State Sanitization.</strong> Under reverse-mode automatic differentiation (<code>jax.grad</code>, <code>torch.autograd</code>), a naive single <code>where(m, 0, f(x))</code> still evaluates the Jacobian of the untaken branch <span class="arithmatex">\(f(x)\)</span>, turning <span class="arithmatex">\(0 \times \infty\)</span> into <code>NaN</code> at singular operands. Every singular primitive therefore masks <em>both</em> the inner argument and the outer result:</p>
+<div class="arithmatex">\[
+\operatorname{safeSqrt}(v) = \operatorname{where}\!\Bigl(v \le 0,\; 0,\; \sqrt{\operatorname{where}(v \le 0,\; 1,\; v)}\Bigr)
+\tag{26a}
+\]</div>
+<div class="arithmatex">\[
+\operatorname{safeDiv}(a, b) = \operatorname{where}\!\Bigl(b = 0,\; 0,\; \frac{a}{\operatorname{where}(b = 0,\; 1,\; b)}\Bigr)
+\tag{26b}
+\]</div>
+<div class="arithmatex">\[
+\operatorname{safeAtan2}(y, x) = \operatorname{where}\!\Bigl(z,\; 0,\; \operatorname{atan2}\!\bigl(\operatorname{where}(z, 0, y),\; \operatorname{where}(z, 1, x)\bigr)\Bigr)
+\tag{26c}
+\]</div>
+<p>where <span class="arithmatex">\(z \equiv (y = 0 \land x = 0)\)</span>, with analogous double-<code>where</code> guards on <code>hypot</code>, vector normalization, and <code>cbrt</code>. In addition, non-antipodal lanes are sanitized to <span class="arithmatex">\(O(1)\)</span> dummy coordinates before entering the <code>Astroid</code> block (preventing <span class="arithmatex">\(1/\cos^2\beta_1\)</span> polar overflow), and non-oblique lanes (coincident, polar, meridian, equatorial, and short-line) are substituted with a well-conditioned oblique dummy pair before entering the 12-iteration Newton loop. Across WGS84, spherical, oblate, and prolate ellipsoids (<span class="arithmatex">\(\lvert f \rvert \le 0.01\)</span>), the Array API engine achieves <span class="arithmatex">\(\le 15\ \mathrm{nanometers}\)</span> distance accuracy in <code>float64</code> with zero <code>NaN</code> or <code>Inf</code> gradients across all singular regimes in both <code>float64</code> and <code>float32</code>.</p>
 <hr />
 <h2 id="6-derived-geometric-and-spatial-algorithms">6. Derived Geometric and Spatial Algorithms<a class="headerlink" href="#6-derived-geometric-and-spatial-algorithms" title="Permanent link">&para;</a></h2>
 <h3 id="61-signed-cross-track-and-along-track-distance">6.1 Signed Cross-Track and Along-Track Distance<a class="headerlink" href="#61-signed-cross-track-and-along-track-distance" title="Permanent link">&para;</a></h3>
 <p>Given a reference track <span class="arithmatex">\(P_1 \to P_2\)</span> of length <span class="arithmatex">\(s_{12}\)</span> (initial azimuth <span class="arithmatex">\(\alpha_{12}\)</span>) and a query point <span class="arithmatex">\(P_3\)</span> (at geodesic distance <span class="arithmatex">\(s_{13}\)</span> and azimuth <span class="arithmatex">\(\alpha_{13}\)</span> from <span class="arithmatex">\(P_1\)</span>), the signed cross-track distance <span class="arithmatex">\(d_{\mathrm{xt}}\)</span> (positive to starboard/right, negative to port/left) and along-track intercept <span class="arithmatex">\(s^*\)</span> minimize the true WGS84 geodesic distance <span class="arithmatex">\(r(s) = d_{\mathrm{geod}}(P(s), P_3)\)</span> along the track <span class="arithmatex">\(P(s)\)</span>. By Gauss's Lemma, an interior minimizer satisfies orthogonality between the local track azimuth <span class="arithmatex">\(\alpha_{\mathrm{track}}(s)\)</span> and the geodesic azimuth from <span class="arithmatex">\(P(s)\)</span> to <span class="arithmatex">\(P_3\)</span>:</p>
 <div class="arithmatex">\[
 f(s) = \cos\!\bigl(\alpha_{\mathrm{geod}}(P(s) \to P_3) - \alpha_{\mathrm{track}}(s)\bigr) = -\frac{dr}{ds} = 0
-\tag{21}
+\tag{27}
 \]</div>
 <p><strong>Geodesic Cross-Track (<code>geodesic_cross_track</code>).</strong> For near queries (<span class="arithmatex">\(s_{13} &lt; 5\,000\ \mathrm{km}\)</span>), iteration starts from the spherical projection using the IUGG mean radius <span class="arithmatex">\(R_1 = (2a + b)/3\)</span>:</p>
 <div class="arithmatex">\[
 s_0 = R_1\,\operatorname{atan2}\!\Bigl(\sin(s_{13}/R_1)\cos(\alpha_{13} - \alpha_{12}),\; \cos(s_{13}/R_1)\Bigr)
-\tag{22}
+\tag{28}
 \]</div>
 <p>augmented by an 8-point global scan over <span class="arithmatex">\([-20\,000\ \mathrm{km},\; +20\,000\ \mathrm{km}]\)</span> whenever <span class="arithmatex">\(s_{13} \ge 5\,000\ \mathrm{km}\)</span> or distance fails to decrease, then refined via safeguarded spherical-Newton and secant-bisection until <span class="arithmatex">\(\lvert \Delta s \rvert \le 10^{-10}\ \mathrm{m}\)</span>.</p>
 <p><strong>Rhumb Cross-Track (<code>rhumb_cross_track</code>).</strong> Exact parallels (<span class="arithmatex">\(\cos\alpha_{12} = 0\)</span>) admit the closed-form intercept <span class="arithmatex">\(\lambda = \lambda_3\)</span>. Oblique and meridional loxodromes minimize <span class="arithmatex">\(d_{\mathrm{geod}}(P(s), P_3)\)</span> along <code>RhumbLine</code> bounded to the primary spiral arm (<span class="arithmatex">\(\lvert \Delta\lambda_{\mathrm{deg}} \rvert \le 180^\circ\)</span>) and polar termination interval, applying a <span class="arithmatex">\(10^{-12}\ \mathrm{rad}\)</span> rectifying-latitude pullback at oblique spiral poles so endpoint longitudes remain finite.</p>
@@ -1592,7 +1813,7 @@ s_0 = R_1\,\operatorname{atan2}\!\Bigl(\sin(s_{13}/R_1)\cos(\alpha_{13} - \alpha
 <p>Given two geodesic rays <span class="arithmatex">\((P_1, \alpha_1)\)</span> and <span class="arithmatex">\((P_2, \alpha_2)\)</span>, unit normal vectors <span class="arithmatex">\(\mathbf{n}_1, \mathbf{n}_2 \in \mathbb{S}^2\)</span> to their osculating great-circle planes are constructed in 3-D Earth-Centered Earth-Fixed (ECEF) coordinates. Collinear or coincident tracks are rejected uniformly (including polar tracks with distinct longitudes) whenever:</p>
 <div class="arithmatex">\[
 \lVert \mathbf{n}_1 \times \mathbf{n}_2 \rVert_2 \le 10^{-12}
-\tag{23}
+\tag{29}
 \]</div>
 <p>Both antipodal spherical seeds <span class="arithmatex">\(\pm(\mathbf{n}_1 \times \mathbf{n}_2)\)</span> are evaluated and the primary branch minimizing <span class="arithmatex">\(\lvert s_1 \rvert + \lvert s_2 \rvert\)</span> is refined by step-clamped 2-D tangent-plane Newton iteration. Letting <span class="arithmatex">\(Q_i(s_i)\)</span> denote the point at signed arc length <span class="arithmatex">\(s_i\)</span> along geodesic <span class="arithmatex">\(i\)</span> with local forward azimuth <span class="arithmatex">\(\alpha_i(s_i)\)</span>, the local East-North displacement vector <span class="arithmatex">\(\mathbf{r} = (r_E, r_N)^{\top}\)</span> between <span class="arithmatex">\(Q_1(s_1)\)</span> and <span class="arithmatex">\(Q_2(s_2)\)</span> satisfies:</p>
 <div class="arithmatex">\[
@@ -1609,35 +1830,101 @@ s_0 = R_1\,\operatorname{atan2}\!\Bigl(\sin(s_{13}/R_1)\cos(\alpha_{13} - \alpha
 r_E \\
 r_N
 \end{pmatrix}
-\tag{24}
+\tag{30}
 \]</div>
 <p>Iteration terminates under the scale-aware convergence gate:</p>
 <div class="arithmatex">\[
 \lVert \mathbf{r} \rVert_2 \le \max\!\bigl(10^{-9}\ \mathrm{m},\; 2 \times 10^{-15}(\lvert s_1 \rvert + \lvert s_2 \rvert)\bigr)
-\tag{25}
+\tag{31}
 \]</div>
 <p>with stagnation exit at the <code>float64</code> geodesic roundoff floor (approximately <span class="arithmatex">\(2\)</span> to <span class="arithmatex">\(6\ \mathrm{nanometers}\)</span> at <span class="arithmatex">\(10\ \mathrm{Mm}\)</span>) and a post-loop gate rejecting residuals <span class="arithmatex">\(&gt; 10^{-6}\ \mathrm{m}\)</span>. For finite segments (<code>geodesic_segment_intersect</code>), each segment <span class="arithmatex">\(P_1 \to P_2\)</span> and <span class="arithmatex">\(P_3 \to P_4\)</span> is seeded at its geodesic midpoint to halve tangent displacement, applies a 2-seed fallback for near-antipodal ambiguity, accepts crossings within <span class="arithmatex">\([-10^{-6}\ \mathrm{m},\; L + 10^{-6}\ \mathrm{m}]\)</span> of both segments (clamping exact endpoints into <span class="arithmatex">\([0, L]\)</span>), and returns <span class="arithmatex">\(\mathrm{NaN}\)</span> for missed, degenerate, or overlapping segments.</p>
-<h3 id="63-prolate-spheroid-sagitta-theorem-and-schurs-bow-lemma">6.3 Prolate-Spheroid Sagitta Theorem and Schur's Bow Lemma<a class="headerlink" href="#63-prolate-spheroid-sagitta-theorem-and-schurs-bow-lemma" title="Permanent link">&para;</a></h3>
+<h3 id="63-ellipsoidal-loxodromeorthodrome-rhumbgeodesic-intersection">6.3 Ellipsoidal Loxodrome–Orthodrome (Rhumb–Geodesic) Intersection<a class="headerlink" href="#63-ellipsoidal-loxodromeorthodrome-rhumbgeodesic-intersection" title="Permanent link">&para;</a></h3>
+<p>Unlike two great circles (which intersect at most once in a hemisphere), an ellipsoidal geodesic (orthodrome) and a rhumb line (loxodrome) can intersect <strong>0, 1, 2, or 3 times</strong> even between two shortest finite segments (e.g., an oblique rhumb segment cutting across a trans-equatorial S-curve geodesic) and can wind through arbitrarily many revolutions when the rhumb bearing approaches <span class="arithmatex">\(\pm 90^\circ\)</span>. <code>dromic</code> solves both unbounded (<code>geodesic_rhumb_intersect</code>) and finite-segment (<code>geodesic_rhumb_segment_intersect</code>, <code>geodesic_rhumb_segment_intersections</code>) problems on WGS84 and arbitrary ellipsoids (<span class="arithmatex">\(\lvert f \rvert \le 0.01\)</span>) with provable completeness via <strong>Mercator Geodesic Curvature and Clairaut Critical-Point Partitioning</strong>.</p>
+<p><strong>Unwrapped Mercator Parameterization and Exact Geodesic Curvature.</strong> Parameterize a non-meridian, non-equatorial geodesic (<span class="arithmatex">\(\sin\alpha_0 \neq 0\)</span>, <span class="arithmatex">\(\cos\alpha_0 &gt; 0\)</span>) by signed arc length <span class="arithmatex">\(s_g\)</span> (equivalently auxiliary-sphere arc <span class="arithmatex">\(\sigma\)</span> measured from its northward equatorial crossing) using <code>GeodLineState</code> with continuous <strong>unwrapped</strong> longitude <span class="arithmatex">\(\Lambda_g(s_g) = \lambda_{g,0} + \Delta\lambda_g(s_g)\)</span>, eliminating all <span class="arithmatex">\(\pm 180^\circ\)</span> branch cuts. Because the parallel radius satisfies <span class="arithmatex">\(\nu(\phi)\cos\phi = a\cos\phi / \sqrt{1 - e^2\sin^2\phi} = a\cos\beta\)</span> identically on every oblate, spherical, and prolate ellipsoid, and <span class="arithmatex">\(d\psi = \rho(\phi)\,d\phi / (\nu(\phi)\cos\phi)\)</span>, the exact coordinate rates in the conformal Mercator plane <span class="arithmatex">\((\Lambda, \psi)\)</span> along the geodesic are:</p>
+<div class="arithmatex">\[
+\frac{d\Lambda_g}{ds_g} = \frac{\sin\alpha(s_g)}{a\cos\beta(s_g)}
+\tag{32a}
+\]</div>
+<div class="arithmatex">\[
+\frac{d\psi}{ds_g} = \frac{\cos\alpha(s_g)}{a\cos\beta(s_g)}
+\tag{32b}
+\]</div>
+<p>Differentiating Clairaut's invariant <span class="arithmatex">\(\cos\beta\sin\alpha = \sin\alpha_0\)</span> with respect to <span class="arithmatex">\(s_g\)</span> and substituting <span class="arithmatex">\(d\beta / ds_g = (d\beta / d\sigma)/(ds_g / d\sigma) = \cos\alpha / \bigl(a\sqrt{1 - e^2\cos^2\beta}\bigr)\)</span> (where <span class="arithmatex">\(ds_g / d\sigma = b\sqrt{1 + k_{\mathrm{geod}}^2\sin^2\sigma} = a\sqrt{1 - e^2\cos^2\beta}\)</span>) yields the exact <strong>ellipsoidal geodesic azimuth turning rate</strong>:</p>
+<div class="arithmatex">\[
+\frac{d\alpha}{ds_g} = \frac{\sin\alpha_0\,\sin\beta}{a\cos^2\beta\sqrt{1 - e^2\cos^2\beta}}
+\tag{33a}
+\]</div>
+<p>Because <span class="arithmatex">\(d\Lambda_g / ds_g = \sin\alpha_0 / (a\cos^2\beta)\)</span> never changes sign for <span class="arithmatex">\(\sin\alpha_0 \neq 0\)</span>, the geodesic lifts to a smooth single-valued graph <span class="arithmatex">\(\psi_g(\Lambda)\)</span> in the Mercator plane with slope <span class="arithmatex">\(d\psi_g / d\Lambda = \cot\alpha\)</span> and exact second derivative:</p>
+<div class="arithmatex">\[
+\frac{d^2\psi_g}{d\Lambda^2} = -\frac{\cos^2\beta\,\sin\beta}{\sin^2\alpha_0\sqrt{1 - e^2\cos^2\beta}}
+\tag{33b}
+\]</div>
+<p><strong>Theorem (Sharp Finite-Segment Crossing Bound).</strong> <em>Any non-collinear pair consisting of a shortest ellipsoidal geodesic segment <span class="arithmatex">\(\gamma_g\)</span> and a shortest ellipsoidal rhumb segment <span class="arithmatex">\(\gamma_r\)</span> intersects in at most <span class="arithmatex">\(3\)</span> distinct points (and at most <span class="arithmatex">\(2\)</span> points if <span class="arithmatex">\(\gamma_g\)</span> does not cross the equator in its interior).</em></p>
+<p><em>Proof.</em> Every non-meridian, non-equatorial shortest geodesic segment spans auxiliary arc <span class="arithmatex">\(\Delta\sigma \le \pi\)</span>, so <span class="arithmatex">\(\sin\beta = \cos\alpha_0\sin\sigma\)</span> has at most one interior zero (an equatorial crossing). On any single Mercator covering sheet, <span class="arithmatex">\(\gamma_r\)</span> is an affine line <span class="arithmatex">\(\psi_r(\Lambda)\)</span> whose second derivative vanishes identically, so the vertical gap <span class="arithmatex">\(g(\Lambda) = \psi_g(\Lambda) - \psi_r(\Lambda)\)</span> satisfies <span class="arithmatex">\(g''(\Lambda) = \psi_g''(\Lambda)\)</span> from Eq. (33b). Because <span class="arithmatex">\(\cos^2\beta / (\sin^2\alpha_0\sqrt{1 - e^2\cos^2\beta}) &gt; 0\)</span> strictly, <span class="arithmatex">\(\operatorname{sgn}(g''(\Lambda)) = -\operatorname{sgn}(\sin\beta)\)</span>:
+- If <span class="arithmatex">\(\gamma_g\)</span> remains within one closed hemisphere, <span class="arithmatex">\(g''\)</span> has no interior sign change, so by Rolle's theorem <span class="arithmatex">\(g'\)</span> has at most <span class="arithmatex">\(1\)</span> zero and <span class="arithmatex">\(g\)</span> has at most <span class="arithmatex">\(2\)</span> roots.
+- If <span class="arithmatex">\(\gamma_g\)</span> crosses the equator once in its interior, <span class="arithmatex">\(g''\)</span> has exactly one interior sign change (a unique equatorial inflection point), so by Rolle's theorem <span class="arithmatex">\(g'\)</span> has at most <span class="arithmatex">\(2\)</span> zeros and <span class="arithmatex">\(g\)</span> has at most <span class="arithmatex">\(3\)</span> roots.</p>
+<p>Finally, because both shortest segments have unwrapped longitude span <span class="arithmatex">\(\le \pi\)</span>, their projections onto the longitude circle <span class="arithmatex">\(\mathbb{S}^1\)</span> intersect either in the empty set, in a single closed arc lifting to a unique Mercator sheet (yielding <span class="arithmatex">\(\le 3\)</span> roots), or in the boundary complementary case at their two shared endpoints (<span class="arithmatex">\(\le 2\)</span> roots). <span class="arithmatex">\(\square\)</span></p>
+<p>In <code>#![no_std]</code> Rust (<code>rust/crates/dromic-core/src/geometry/rhumb_geodesic.rs</code>), <code>SegmentIntersections</code> stores all roots sorted by ascending <span class="arithmatex">\(s_g\)</span> on the stack with capacity <code>MAX_SEGMENT_HITS = 6</code> (twice the sharp bound of <span class="arithmatex">\(3\)</span>).</p>
+<p><strong>Singularity-Free Mercator Sheet Residual and Clairaut Critical-Point Partitioning.</strong> To represent the rhumb line <span class="arithmatex">\((\phi_r, \lambda_{r,0}, \alpha_r)\)</span> on Mercator covering sheet <span class="arithmatex">\(k \in \mathbb{Z}\)</span> with zero <span class="arithmatex">\(\tan / \cot\)</span> singularities at meridians (<span class="arithmatex">\(\sin\alpha_r = 0\)</span>) or parallels (<span class="arithmatex">\(\cos\alpha_r = 0\)</span>), define the signed Mercator sheet residual:</p>
+<div class="arithmatex">\[
+F_k(s_g) = \cos\alpha_r\bigl(\Lambda_g(s_g) - (\lambda_{r,0} + 2\pi k)\bigr) - \sin\alpha_r\bigl(\psi(\phi(s_g)) - \psi(\phi_r)\bigr)
+\tag{34a}
+\]</div>
+<p>Applying Eqs. (32a)–(32b) gives the exact analytical arc-length derivative (independent of sheet index <span class="arithmatex">\(k\)</span>):</p>
+<div class="arithmatex">\[
+F_k'(s_g) = \frac{\sin\bigl(\alpha(s_g) - \alpha_r\bigr)}{a\cos\beta(s_g)}
+\tag{34b}
+\]</div>
+<p>Converting to the auxiliary-sphere arc parameter <span class="arithmatex">\(\sigma\)</span> via <span class="arithmatex">\(ds_g / d\sigma = a\sqrt{1 - e^2\cos^2\beta}\)</span> (evaluated numerically as <span class="arithmatex">\(a(1 - f)\sqrt{1 + k_{\mathrm{geod}}^2\sin^2\sigma}\)</span> from <code>GeodLineState</code>) and substituting <span class="arithmatex">\(\sin\alpha = \sin\alpha_0 / \cos\beta\)</span>, <span class="arithmatex">\(\cos\alpha = \cos\alpha_0\cos\sigma / \cos\beta\)</span> yields:</p>
+<div class="arithmatex">\[
+\frac{dF_k}{d\sigma} = \frac{\sqrt{1 - e^2\cos^2\beta}}{\cos^2\beta}\bigl(\sin\alpha_0\cos\alpha_r - \cos\alpha_0\sin\alpha_r\cos\sigma\bigr)
+\tag{34c}
+\]</div>
+<p>Because <span class="arithmatex">\(\sqrt{1 - e^2\cos^2\beta} / \cos^2\beta &gt; 0\)</span> everywhere on a non-meridian geodesic, every critical point <span class="arithmatex">\(dF_k / d\sigma = 0\)</span> (where the geodesic and rhumb line share an exact local tangent azimuth <span class="arithmatex">\(\alpha(\sigma) = \alpha_r\)</span> or <span class="arithmatex">\(\alpha_r + \pi\)</span>) satisfies the exact closed-form <strong>Clairaut critical-point equation</strong>:</p>
+<div class="arithmatex">\[
+\cos\sigma = \tan\alpha_0\,\cot\alpha_r
+\tag{35}
+\]</div>
+<ul>
+<li>If <span class="arithmatex">\(\lvert \tan\alpha_0\cot\alpha_r \rvert &gt; 1\)</span> (including exact meridional rhumbs <span class="arithmatex">\(\sin\alpha_r = 0\)</span>), <span class="arithmatex">\(F_k(\sigma)\)</span> is <strong>strictly monotone</strong> across the entire search domain (zero critical points).</li>
+<li>Otherwise, setting <span class="arithmatex">\(\theta_c = \arccos(\tan\alpha_0\cot\alpha_r) \in [0, \pi]\)</span>, the exact critical points are <span class="arithmatex">\(\sigma_c = 2\pi m \pm \theta_c\)</span> (<span class="arithmatex">\(m \in \mathbb{Z}\)</span>, at most <span class="arithmatex">\(2\)</span> per <span class="arithmatex">\(2\pi\)</span> revolution). Partitioning the search interval <span class="arithmatex">\([\sigma_{\mathrm{lo}}, \sigma_{\mathrm{hi}}]\)</span> at all interior critical points makes <span class="arithmatex">\(F_k\)</span> <strong>provably strictly monotone on every subinterval</strong>, so a sign change is both necessary and sufficient for a unique root on each subinterval, while evaluating <span class="arithmatex">\(\lvert F_k(\sigma_c) \rvert\,a\cos\beta(\sigma_c) \le 10^{-6}\ \mathrm{m}\)</span> at partition knots directly captures exact tangent grazings.</li>
+</ul>
+<p><strong>Cancellation-Free Signed Rhumb Arc Length.</strong> At any root <span class="arithmatex">\((\phi^*, \Lambda_g^*)\)</span> on sheet <span class="arithmatex">\(k\)</span> with unwrapped longitude offset <span class="arithmatex">\(\Delta\lambda_k = \Lambda_g^* - (\lambda_{r,0} + 2\pi k)\)</span> and <code>DClenshaw</code> differences <span class="arithmatex">\((\mu_{12}, \psi_{12})\)</span> from <span class="arithmatex">\(\phi_r\)</span> to <span class="arithmatex">\(\phi^*\)</span>, the exact signed rhumb arc length <span class="arithmatex">\(s_r\)</span> avoids division by small trigonometric components across all azimuths:</p>
+<div class="arithmatex">\[
+s_r =
+\begin{cases}
+\dfrac{R_q\,\mu_{12}}{\cos\alpha_r}, &amp; \lvert \cos\alpha_r \rvert \ge \lvert \sin\alpha_r \rvert, \\[10pt]
+\dfrac{\bar{r}_{\mathrm{par}}\,\Delta\lambda_k}{\sin\alpha_r}, &amp; \lvert \cos\alpha_r \rvert &lt; \lvert \sin\alpha_r \rvert \;\text{ and }\; (\lvert \phi_{12} \rvert &lt; 10^{-12} \;\text{ or }\; \psi_{12} = 0), \\[10pt]
+R_q\,\dfrac{\mu_{12}}{\psi_{12}}\,\dfrac{\Delta\lambda_k}{\sin\alpha_r}, &amp; \text{otherwise},
+\end{cases}
+\tag{36}
+\]</div>
+<p>where <span class="arithmatex">\(\bar{r}_{\mathrm{par}} = \tfrac{1}{2}\bigl(r_{\mathrm{par}}(\phi_r) + r_{\mathrm{par}}(\phi^*)\bigr)\)</span> with <span class="arithmatex">\(r_{\mathrm{par}}(\phi) = a\cos\phi / \sqrt{1 - e^2\sin^2\phi}\)</span>.</p>
+<p><strong>O(1) Spiral Sheet Bounds, Root Refinement, and Corner Cases.</strong>
+- <em>Sheet selection without spiral blow-up:</em> Adjacent Mercator sheets shift the residual uniformly by <span class="arithmatex">\(\Delta F = 2\pi\cos\alpha_r\)</span>, accumulated with double-double <span class="arithmatex">\(2\pi = \mathrm{TAU}_{\mathrm{hi}} + \mathrm{TAU}_{\mathrm{lo}}\)</span> to preserve 106-bit accuracy at large <span class="arithmatex">\(\lvert k \rvert\)</span>. For finite rhumb segments spanning unwrapped longitudes <span class="arithmatex">\([\lambda_{r,\min}, \lambda_{r,\max}]\)</span>, exact longitude bounds select <span class="arithmatex">\(k \in \bigl[\lfloor(\Lambda_{g,\min} - \lambda_{r,\max}) / (2\pi)\rfloor - 1,\; \lceil(\Lambda_{g,\max} - \lambda_{r,\min}) / (2\pi)\rceil + 1\bigr]\)</span> in <span class="arithmatex">\(O(1)\)</span> without dividing by <span class="arithmatex">\(\cos\alpha_r\)</span>. For unbounded rhumb lines, all bracketed sheets are tested directly whenever the sheet span <span class="arithmatex">\(\lvert F_0(\sigma_{\mathrm{hi}}) - F_0(\sigma_{\mathrm{lo}}) \rvert / \lvert 2\pi\cos\alpha_r \rvert \le 24\)</span>; for tightly wound near-parallel spirals (e.g., <span class="arithmatex">\(\alpha_{r,\mathrm{deg}} = 89.9999^\circ\)</span>), iterating thousands or millions of revolutions is avoided by testing a bounded <span class="arithmatex">\(O(1)\)</span> neighborhood (<span class="arithmatex">\(\pm 4\)</span> sheets) around four exact anchor families that contain the global minimum of <span class="arithmatex">\(\lvert s_g \rvert + \lvert s_r \rvert\)</span>: (i) latitude-matching crossings <span class="arithmatex">\(\sin\sigma_2 = \sin\beta_r / \cos\alpha_0\)</span> (where <span class="arithmatex">\(\psi = \psi_r\)</span> cancels <span class="arithmatex">\(\cos\alpha_r\)</span> identically, yielding <span class="arithmatex">\(k \approx \operatorname{rint}((\Lambda_g - \lambda_{r,0})/(2\pi))\)</span> even as <span class="arithmatex">\(\cos\alpha_r \to 0\)</span>), (ii) geodesic vertices <span class="arithmatex">\(\sigma_2 = \pm\tfrac{\pi}{2} + 2\pi m\)</span>, (iii) geodesic origin <span class="arithmatex">\(\sigma_{12} = 0\)</span>, and (iv) subinterval Clairaut knots (<span class="arithmatex">\(\pm 2\)</span> sheets).
+- <em>Safeguarded Newton–bisection and 2-D tangent-plane polish:</em> Each sign-change bracket is refined using secant warm-start and analytical <span class="arithmatex">\(dF_k / d\sigma\)</span> (Eq. (34c)) with forced bisection every 8th step or on out-of-bracket steps until <span class="arithmatex">\(\Delta\sigma \le 10^{-15}(1 + \lvert \sigma \rvert)\)</span>. Transverse hits (<span class="arithmatex">\(\lvert \sin(\alpha_g - \alpha_r) \rvert &gt; 10^{-6}\)</span>, <span class="arithmatex">\(\lvert \phi_{\mathrm{deg}} \rvert &lt; 89.999999^\circ\)</span>) then undergo up to <span class="arithmatex">\(4\)</span> iterations of direct 2-D tangent-plane Newton polish against <code>GeodLineState::position_scalar(s_g)</code> and <code>rhumb_direct_ellipsoid_scalar(..., s_r)</code> until surface distance residual <span class="arithmatex">\(d_{\mathrm{res}} \le 10^{-10}\ \mathrm{m}\)</span> (strict acceptance gate <span class="arithmatex">\(d_{\mathrm{res}} \le \max(10^{-6}\ \mathrm{m},\; 10^{-13}(\lvert s_g \rvert + \lvert s_r \rvert))\)</span>), delivering <span class="arithmatex">\(\le 15\ \mathrm{nanometers}\)</span> surface residual globally.
+- <em>Closed-form degenerate geodesics:</em> Equatorial geodesics (<span class="arithmatex">\(\cos\alpha_0 \le 10^{-15}\)</span>) reject collinear/disjoint parallels (<span class="arithmatex">\(\cos\alpha_r = 0\)</span>) and solve <span class="arithmatex">\(s_r = -R_q\mu(\phi_r)/\cos\alpha_r\)</span> and <span class="arithmatex">\(s_g = \pm a\,\Delta\lambda\)</span> in closed form. Meridian geodesics (<span class="arithmatex">\(\lvert \sin\alpha_0 \rvert \le 10^{-15}\)</span>, including polar starts) reject collinear meridians, intersect distinct meridians at <span class="arithmatex">\(\pm 90^\circ\)</span>, intersect parallels on both <span class="arithmatex">\(\lambda_{\mathrm{fwd}}\)</span> and <span class="arithmatex">\(\lambda_{\mathrm{anti}}\)</span>, and intersect oblique rhumbs directly via <span class="arithmatex">\(\psi_k = \psi_r + \cot\alpha_r(\Delta\lambda_0 + 2\pi k)\)</span> inverted to geodetic latitude <span class="arithmatex">\(\phi_k\)</span> via <span class="arithmatex">\(C_{\phi\chi}\)</span>.</p>
+<h3 id="64-prolate-spheroid-sagitta-theorem-and-schurs-bow-lemma">6.4 Prolate-Spheroid Sagitta Theorem and Schur's Bow Lemma<a class="headerlink" href="#64-prolate-spheroid-sagitta-theorem-and-schurs-bow-lemma" title="Permanent link">&para;</a></h3>
 <p>To accelerate polyline nearest-leg queries (<code>geodesic_nearest_on_path</code>, <code>rhumb_nearest_on_path</code>) and indexed spatial searches (<code>RhumbPointTable</code>) with <strong>provably zero false pruning</strong>, <code>dromic</code> bounds surface distances strictly from below in 3-D ECEF space.</p>
 <p><strong>Theorem (Prolate-Spheroid Sagitta Lower Bound).</strong> <em>Let <span class="arithmatex">\(\gamma\)</span> be any rectifiable surface curve of arc length <span class="arithmatex">\(L\)</span> connecting 3-D ECEF endpoints <span class="arithmatex">\(\mathbf{a}, \mathbf{b} \in \mathbb{R}^3\)</span> with Euclidean chord length <span class="arithmatex">\(c = \lVert \mathbf{b} - \mathbf{a} \rVert_2 \le L\)</span>. Because Euclidean distance never exceeds arc length, every point <span class="arithmatex">\(\mathbf{p} \in \gamma\)</span> satisfies:</em></p>
 <div class="arithmatex">\[
 \lVert \mathbf{p} - \mathbf{a} \rVert_2 + \lVert \mathbf{p} - \mathbf{b} \rVert_2 \le L
-\tag{26}
+\tag{37}
 \]</div>
 <p><em>Consequently, <span class="arithmatex">\(\gamma\)</span> lies entirely within the closed prolate spheroid of foci <span class="arithmatex">\(\mathbf{a}, \mathbf{b}\)</span> and semi-minor axis:</em></p>
 <div class="arithmatex">\[
 \delta(L, c) = \frac{1}{2}\sqrt{\max(0,\; L^2 - c^2)}
-\tag{27}
+\tag{38}
 \]</div>
 <p><em>Every point <span class="arithmatex">\(\mathbf{p} \in \gamma\)</span> therefore lies within Euclidean distance <span class="arithmatex">\(\delta(L, c)\)</span> of the straight 3-D chord segment <span class="arithmatex">\(\overline{\mathbf{a}\mathbf{b}}\)</span>, yielding the exact lower bound for any query point <span class="arithmatex">\(\mathbf{q} \in \mathbb{R}^3\)</span>:</em></p>
 <div class="arithmatex">\[
 d_{\mathrm{surf}}(\mathbf{q}, \gamma) \;\ge\; d_{\mathrm{ECEF}}(\mathbf{q}, \gamma) \;\ge\; \max\!\bigl(0,\; d_{\mathrm{ECEF}}(\mathbf{q}, \overline{\mathbf{a}\mathbf{b}}) - \delta(L, c)\bigr)
-\tag{28}
+\tag{39}
 \]</div>
 <p><strong>Geodesic Polylines (Schur's Bow Lemma [4]).</strong> On an oblate ellipsoid, every geodesic has spatial curvature bounded above by <span class="arithmatex">\(\kappa_{\max} = 1 / R_{\min}\)</span> where <span class="arithmatex">\(R_{\min} = b^2 / a\)</span> (<span class="arithmatex">\(\approx 6\,335\,439.327\ \mathrm{m}\)</span> on WGS84). By Schur's Bow Lemma, any geodesic leg with chord <span class="arithmatex">\(c \le 12.5\ \mathrm{Mm}\)</span> obeys:</p>
 <div class="arithmatex">\[
 L \le 2 R_{\min}\arcsin\!\left(\frac{c}{2 R_{\min}}\right)
-\tag{29}
+\tag{40}
 \]</div>
 <p>giving a closed-form sagitta bound <span class="arithmatex">\(\delta(L, c)\)</span> without invoking a geodesic inverse solver on pruned legs (legs with <span class="arithmatex">\(c &gt; 12.5\ \mathrm{Mm}\)</span> conservatively retain <span class="arithmatex">\(\delta = +\infty\)</span>).</p>
 <p><strong>Rhumb Polylines.</strong> Exact leg lengths <span class="arithmatex">\(L_k\)</span> are evaluated once via <code>rhumb_leg_lengths</code>, supplying exact prolate-spheroid sagitta bounds <span class="arithmatex">\(\delta(L_k, c_k)\)</span> directly with zero false pruning even on spiraling polar loxodromes.</p>
@@ -1648,18 +1935,18 @@ L \le 2 R_{\min}\arcsin\!\left(\frac{c}{2 R_{\min}}\right)
 <thead>
 <tr>
 <th style="text-align: left;">Mathematical Component</th>
-<th style="text-align: left;">Python / NumPy / Array API</th>
+<th style="text-align: left;">Python / NumPy / Array API (<code>numpy</code>-only core)</th>
 <th style="text-align: left;">Optional Numba (<code>dromic[numba]</code>)</th>
-<th style="text-align: left;">Optional Rust SIMD (<code>dromic[rust]</code>)</th>
+<th style="text-align: left;">Optional Rust SIMD (<code>dromic[rust]</code> / <code>dromic-core</code>)</th>
 <th style="text-align: left;">Verification Script / Gate</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td style="text-align: left;">Ellipsoid constants &amp; <span class="arithmatex">\(O(n^6)\)</span> tables</td>
-<td style="text-align: left;"><code>src/dromic/_constants.py</code>, <code>_ellipsoid.py</code></td>
+<td style="text-align: left;"><code>src/dromic/_constants.py</code>, <code>_ellipsoid.py</code>, <code>_rhumb_area.py</code></td>
 <td style="text-align: left;"><code>_rhumb_numba.py</code> (packed 29-<code>f64</code>)</td>
-<td style="text-align: left;"><code>dromic-core/src/constants.rs</code>, <code>geodesic/constants.rs</code></td>
+<td style="text-align: left;"><code>dromic-core/src/constants.rs</code>, <code>geodesic/constants.rs</code>, <code>rhumb/polygon.rs</code></td>
 <td style="text-align: left;"><code>scripts/derive_coeffs.py --check</code></td>
 </tr>
 <tr>
@@ -1671,38 +1958,45 @@ L \le 2 R_{\min}\arcsin\!\left(\frac{c}{2 R_{\min}}\right)
 </tr>
 <tr>
 <td style="text-align: left;"><code>AuxAngle</code>, Clenshaw &amp; <code>DClenshaw</code></td>
-<td style="text-align: left;"><code>src/dromic/_auxlat.py</code></td>
+<td style="text-align: left;"><code>src/dromic/_auxlat.py</code>, <code>_rhumb_area.py</code></td>
 <td style="text-align: left;"><code>_rhumb_numba.py</code> (<code>TILE=128</code> AVX2)</td>
-<td style="text-align: left;"><code>dromic-core/src/auxlat.rs</code>, <code>simd/rhumb.rs</code></td>
+<td style="text-align: left;"><code>dromic-core/src/rhumb/{scalar,batch,polygon}.rs</code></td>
 <td style="text-align: left;"><code>tests/test_auxlat.py</code></td>
 </tr>
 <tr>
-<td style="text-align: left;">Rhumb inverse, direct, matrices</td>
-<td style="text-align: left;"><code>src/dromic/_rhumb_numpy.py</code>, <code>_rhumb_scalar.py</code>, <code>_rhumb_array_api.py</code></td>
+<td style="text-align: left;">Rhumb inverse, direct, matrices, polygons</td>
+<td style="text-align: left;"><code>src/dromic/_rhumb_numpy.py</code>, <code>_rhumb_scalar.py</code>, <code>_rhumb_array_api.py</code>, <code>_rhumb_area.py</code></td>
 <td style="text-align: left;"><code>_rhumb_numba.py</code>, <code>dromic/numba.py</code></td>
-<td style="text-align: left;"><code>dromic-core/src/rhumb.rs</code>, <code>batch.rs</code>, <code>matrix.rs</code></td>
+<td style="text-align: left;"><code>dromic-core/src/rhumb/{scalar,batch,matrix,polygon}.rs</code></td>
 <td style="text-align: left;"><code>tests/test_oracle_scale.py</code> (1.2M pairs)</td>
 </tr>
 <tr>
 <td style="text-align: left;">Geodesic inverse, direct, lines, polygons</td>
-<td style="text-align: left;"><code>src/dromic/_geodesic.py</code>, <code>_lines.py</code> (lazy <code>pyproj.Geod</code>)</td>
-<td style="text-align: left;">Delegates to <code>pyproj.Geod</code></td>
+<td style="text-align: left;"><code>src/dromic/_geodesic_numpy.py</code>, <code>_geodesic_array_api.py</code>, <code>_geodesic.py</code>, <code>_lines.py</code> (optional <code>pyproj.Geod</code>)</td>
+<td style="text-align: left;">Delegates to active geodesic backend</td>
 <td style="text-align: left;"><code>dromic-core/src/geodesic/{scalar,simd,batch,line,polygon,matrix}.rs</code></td>
 <td style="text-align: left;"><code>tests/test_rust_geodesic.py</code> (1.2M pairs)</td>
 </tr>
 <tr>
-<td style="text-align: left;">Cross-track, intersections, nearest-on-path</td>
-<td style="text-align: left;"><code>src/dromic/_geodesic.py</code>, <code>_lines.py</code></td>
-<td style="text-align: left;">NumPy + <code>pyproj.Geod</code></td>
-<td style="text-align: left;"><code>dromic-core/src/geometry/{intersect,cross_track,nearest_path}.rs</code></td>
+<td style="text-align: left;">Cross-track, geodesic &amp; rhumb–geodesic intersections, nearest-on-path</td>
+<td style="text-align: left;"><code>src/dromic/_geodesic.py</code>, <code>_rhumb_geodesic_intersect.py</code>, <code>_lines.py</code></td>
+<td style="text-align: left;">NumPy + active geodesic backend</td>
+<td style="text-align: left;"><code>dromic-core/src/geometry/{intersect,rhumb_geodesic,cross_track,nearest_path}.rs</code>, <code>nearest_rhumb.rs</code></td>
 <td style="text-align: left;"><code>tests/test_v03_moat.py</code>, <code>test_v04_moat.py</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>RhumbPointTable</code> &amp; ECEF prefiltering</td>
 <td style="text-align: left;"><code>src/dromic/_lines.py</code></td>
 <td style="text-align: left;"><code>_rhumb_numba.py</code></td>
-<td style="text-align: left;"><code>dromic-core/src/table.rs</code>, <code>geodesic/table.rs</code></td>
+<td style="text-align: left;"><code>dromic-core/src/table.rs</code></td>
 <td style="text-align: left;"><code>tests/test_routing_lines.py</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Zero-dependency GeoArrow / Arrow C Data &amp; Stream interop</td>
+<td style="text-align: left;"><code>src/dromic/_interop.py</code> (<code>from_lonlat</code>, <code>to_lonlat</code>, <code>to_geoarrow</code>)</td>
+<td style="text-align: left;">Shared Python interop</td>
+<td style="text-align: left;">Zero-copy <code>float64</code> buffer extraction</td>
+<td style="text-align: left;"><code>tests/test_v04_moat.py</code></td>
 </tr>
 <tr>
 <td style="text-align: left;">Concurrency &amp; free-threading (<code>3.14t</code>)</td>
@@ -1715,10 +2009,11 @@ L \le 2 R_{\min}\arcsin\!\left(\frac{c}{2 R_{\min}}\right)
 </table>
 <h3 id="execution-notes">Execution Notes<a class="headerlink" href="#execution-notes" title="Permanent link">&para;</a></h3>
 <ul>
-<li><strong>Scalar and Tiny-Batch Fast Paths:</strong> Pure-Python stdlib <code>math</code> kernels (<code>_rhumb_scalar.py</code>) handle <span class="arithmatex">\(N = 1\)</span>, tiny 1-D batches (<span class="arithmatex">\(N \le 50\)</span> inverse / <span class="arithmatex">\(N \le 60\)</span> direct), tiny fan-outs (<span class="arithmatex">\(K \le 48\)</span>), and tiny polylines (<span class="arithmatex">\(M \le 48\)</span>) without NumPy dispatch overhead; <code>dromic.rust</code> exposes 30 direct <code>METH_FASTCALL</code> scalar entrypoints (<code>~92</code>–<code>408 ns</code>).</li>
-<li><strong>Cache-Tiled NumPy and Threading:</strong> <code>_rhumb_numpy.py</code> leases thread-local 16K scratch buffers (zero allocation inside inner loops) and dispatches 16K tile-aligned chunks over the shared lazy bounded <code>ThreadPoolExecutor</code> (<code>_pool.py</code>) with <span class="arithmatex">\(0\ \mathrm{ULP}\)</span> single- vs. multi-thread parity.</li>
-<li><strong>Python Array API (2023.12) and Reverse-Mode Autodiff:</strong> <code>_rhumb_array_api.py</code> is 100% functional (zero in-place operations, zero host syncs), using <code>xp.trunc</code>-based <code>fmod</code> emulation, dtype-scaled zonal thresholds, and double-<code>where</code> safe denominators with explicit polar/coincident <code>atan2</code> guards so <code>jax.grad</code> and <code>torch.autograd</code> produce zero <code>NaN</code> gradients on singular inputs.</li>
-<li><strong>Atomic Lock-Free Backend Snapshots:</strong> <code>_lines.py</code>, <code>_ellipsoid.py</code>, and <code>_geodesic.py</code> publish immutable <code>_BackendBundle</code>, <code>_LinesBundle</code>, <code>_EllipsoidBundle</code>, and <code>_GeodesicBundle</code> snapshots under <code>_BACKEND_LOCK</code>, keeping Numba and Rust hook dispatch thread-safe under free-threaded Python (<code>Py_GIL_DISABLED</code>).</li>
+<li><strong>Zero-Dependency Core &amp; Standalone Rust Crate:</strong> Core <code>dromic</code> requires only <code>numpy&gt;=1.26</code> (all rhumb, Karney geodesic, polygon, intersection, and GeoArrow/Arrow C Data &amp; Stream operations execute with zero <code>pyproj</code> dependency), while <code>dromic-core</code> is a standalone <code>#![no_std]</code> + <code>libm</code>-compatible Rust crate (<code>#![deny(unsafe_code)]</code> outside minimal <code>simd::arch</code> intrinsic wrappers).</li>
+<li><strong>Scalar and Tiny-Batch Fast Paths:</strong> Pure-Python stdlib <code>math</code> kernels (<code>_rhumb_scalar.py</code>, <code>_geodesic_numpy.py</code>, <code>_rhumb_geodesic_intersect.py</code>) handle <span class="arithmatex">\(N = 1\)</span>, tiny 1-D batches (<span class="arithmatex">\(N \le 50\)</span> inverse / <span class="arithmatex">\(N \le 60\)</span> direct), tiny fan-outs (<span class="arithmatex">\(K \le 48\)</span>), and tiny polylines (<span class="arithmatex">\(M \le 48\)</span>) without NumPy dispatch overhead; <code>dromic.rust</code> exposes direct <code>METH_FASTCALL</code> scalar entrypoints directly into <code>dromic-core</code>.</li>
+<li><strong>Cache-Tiled NumPy and Threading:</strong> <code>_rhumb_numpy.py</code> and <code>_geodesic_numpy.py</code> process cache-friendly 16K tiles (with thread-local scratch buffers in <code>_rhumb_numpy.py</code>) and dispatch tile-aligned chunks over the shared lazy bounded <code>ThreadPoolExecutor</code> (<code>_pool.py</code>) with <span class="arithmatex">\(0\ \mathrm{ULP}\)</span> single- vs. multi-thread parity.</li>
+<li><strong>Python Array API (2023.12) and Reverse-Mode Autodiff:</strong> Both <code>_rhumb_array_api.py</code> and <code>_geodesic_array_api.py</code> are 100% functional (zero in-place operations, zero host syncs), using double-<code>where</code> safe singular primitives, branchless Cardano/trigonometric <code>Astroid</code> + 12-iteration masked Newton for geodesics, and pre-loop state sanitization so <code>jax.grad</code> and <code>torch.autograd</code> produce zero <code>NaN</code> gradients on all singular inputs.</li>
+<li><strong>Atomic Lock-Free Backend Snapshots:</strong> <code>_lines.py</code>, <code>_ellipsoid.py</code>, and <code>_geodesic.py</code> publish immutable <code>_BackendBundle</code>, <code>_LinesBundle</code>, <code>_EllipsoidBundle</code>, and <code>_GeodesicBundle</code> snapshots under <code>_BACKEND_LOCK</code>, keeping pure-NumPy, Numba, <code>pyproj</code>, and Rust hook dispatch thread-safe under free-threaded Python (<code>Py_GIL_DISABLED</code>).</li>
 </ul>
 <hr />
 <h2 id="references">References<a class="headerlink" href="#references" title="Permanent link">&para;</a></h2>

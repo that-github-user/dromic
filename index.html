@@ -303,6 +303,25 @@
   
   
     <li class="md-tabs__item">
+      <a href="loxodrome-orthodrome/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Loxodrome–Orthodrome Paper
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
       <a href="accuracy/" class="md-tabs__link">
         
   
@@ -466,10 +485,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#native-kernels-vs-pyproj-c-delegation" class="md-nav__link">
+  <a href="#native-engines-across-all-api-families" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Native Kernels vs. pyproj C Delegation
+        Native Engines Across All API Families
       
     </span>
   </a>
@@ -505,10 +524,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#polylines-interpolation-polygons-cross-track-intersections" class="md-nav__link">
+  <a href="#polylines-rhumb-geodesic-polygons-cross-track-loxodromeorthodrome-intersections" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Polylines, Interpolation, Polygons, Cross-Track &amp; Intersections
+        Polylines, Rhumb &amp; Geodesic Polygons, Cross-Track &amp; Loxodrome–Orthodrome Intersections
       
     </span>
   </a>
@@ -516,10 +535,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#matrices-indexed-graphs-spatial-queries-custom-ellipsoids" class="md-nav__link">
+  <a href="#matrices-indexed-graphs-spatial-queries-custom-ellipsoids-geoarrow" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Matrices, Indexed Graphs, Spatial Queries &amp; Custom Ellipsoids
+        Matrices, Indexed Graphs, Spatial Queries, Custom Ellipsoids &amp; GeoArrow
       
     </span>
   </a>
@@ -671,6 +690,33 @@
   
   
     <li class="md-nav__item">
+      <a href="loxodrome-orthodrome/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Loxodrome–Orthodrome Paper
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="accuracy/" class="md-nav__link">
         
   
@@ -766,10 +812,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#native-kernels-vs-pyproj-c-delegation" class="md-nav__link">
+  <a href="#native-engines-across-all-api-families" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Native Kernels vs. pyproj C Delegation
+        Native Engines Across All API Families
       
     </span>
   </a>
@@ -805,10 +851,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#polylines-interpolation-polygons-cross-track-intersections" class="md-nav__link">
+  <a href="#polylines-rhumb-geodesic-polygons-cross-track-loxodromeorthodrome-intersections" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Polylines, Interpolation, Polygons, Cross-Track &amp; Intersections
+        Polylines, Rhumb &amp; Geodesic Polygons, Cross-Track &amp; Loxodrome–Orthodrome Intersections
       
     </span>
   </a>
@@ -816,10 +862,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#matrices-indexed-graphs-spatial-queries-custom-ellipsoids" class="md-nav__link">
+  <a href="#matrices-indexed-graphs-spatial-queries-custom-ellipsoids-geoarrow" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Matrices, Indexed Graphs, Spatial Queries &amp; Custom Ellipsoids
+        Matrices, Indexed Graphs, Spatial Queries, Custom Ellipsoids &amp; GeoArrow
       
     </span>
   </a>
@@ -898,7 +944,7 @@
 <h1 align="center">dromic</h1>
 
 <p align="center">
-  <strong>Nanometer-accurate, vectorized WGS84 &amp; custom-ellipsoid rhumb line (loxodrome) and geodesic (orthodrome) calculations for Python</strong>
+  <strong>Zero-C-dependency, nanometer-accurate WGS84 &amp; custom-ellipsoid rhumb line (loxodrome), Karney geodesic (orthodrome), and spatial geometry engine for Python &amp; Rust</strong>
 </p>
 
 <p align="center">
@@ -910,12 +956,12 @@
   <a href="https://github.com/that-github-user/dromic/releases"><img src="https://img.shields.io/github/v/release/that-github-user/dromic?style=for-the-badge&include_prereleases&label=version" alt="Version"></a>
 </p>
 
-<p><code>dromic</code> solves exact ellipsoidal <strong>rhumb line</strong> (loxodrome) and <strong>geodesic</strong> (orthodrome) inverse, direct, distance, azimuth, interpolation, polyline, polygon, pairwise matrix (<code>cdist</code>/<code>pdist</code>), indexed graph, line/segment intersection, and signed cross-track problems in Python — from <code>92 ns</code> single-point (<code>N = 1</code>) inner loops up to <strong><code>152–306 M/s</code> native Rust SIMD Karney geodesics (<code>77x</code> faster than raw C)</strong> and <strong><code>952 M/s</code> rhumb lines</strong>, plus GPU/autodiff execution via the Python Array API.</p>
+<p><code>dromic</code> solves exact ellipsoidal <strong>rhumb line</strong> (loxodrome) and <strong>Karney geodesic</strong> (orthodrome) inverse, direct, distance, azimuth, interpolation, polyline, <strong>rhumb &amp; geodesic polygon area</strong>, pairwise matrix (<code>cdist</code>/<code>pdist</code>), indexed graph, <strong>geodesic &amp; loxodrome–orthodrome intersection</strong>, and signed cross-track problems with <strong>only <code>numpy</code> required</strong> (zero <code>pyproj</code>, zero <code>PROJ</code>, zero <code>shapely</code>, zero <code>pyarrow</code>) — scaling from <code>92 ns</code> single-point (<code>N = 1</code>) inner loops up to <strong><code>152–306 M/s</code> native Rust SIMD Karney geodesics (<code>77x</code> faster than raw C)</strong> and <strong><code>952 M/s</code> rhumb lines</strong>, plus <strong>GPU/autodiff execution for both rhumb lines and Karney geodesics</strong> via the Python Array API and zero-dependency <strong>GeoArrow / Polars</strong> interop.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="kn">import</span><span class="w"> </span><span class="nn">dromic</span>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="n">azi</span><span class="p">,</span> <span class="n">s12</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">rhumb_inverse</span><span class="p">(</span><span class="mf">36.85</span><span class="p">,</span> <span class="o">-</span><span class="mf">76.29</span><span class="p">,</span> <span class="mf">50.80</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.09</span><span class="p">)</span>              <span class="c1"># exact WGS84 rhumb (deg, m)</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="n">azi1</span><span class="p">,</span> <span class="n">azi2</span><span class="p">,</span> <span class="n">g_s12</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">geodesic_inverse</span><span class="p">(</span><span class="mf">36.85</span><span class="p">,</span> <span class="o">-</span><span class="mf">76.29</span><span class="p">,</span> <span class="mf">50.80</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.09</span><span class="p">)</span>  <span class="c1"># exact WGS84 geodesic (deg, deg, m)</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="n">azi1</span><span class="p">,</span> <span class="n">azi2</span><span class="p">,</span> <span class="n">g_s12</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">geodesic_inverse</span><span class="p">(</span><span class="mf">36.85</span><span class="p">,</span> <span class="o">-</span><span class="mf">76.29</span><span class="p">,</span> <span class="mf">50.80</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.09</span><span class="p">)</span>  <span class="c1"># exact WGS84 Karney geodesic (zero pyproj)</span>
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="n">dists</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">rhumb_distance</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">linspace</span><span class="p">(</span><span class="o">-</span><span class="mf">60.0</span><span class="p">,</span> <span class="mf">60.0</span><span class="p">,</span> <span class="mi">100_000</span><span class="p">),</span> <span class="o">-</span><span class="mf">75.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">)</span>
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="n">dromic</span><span class="o">.</span><span class="n">get_backend</span><span class="p">()</span>  <span class="c1"># "rust" automatically when dromic[rust] is installed; else "numpy"</span>
 </code></pre></div>
@@ -934,6 +980,14 @@
 </thead>
 <tbody>
 <tr>
+<td style="text-align: left;"><strong>Required runtime dependencies</strong></td>
+<td style="text-align: center;"><strong><code>numpy</code> only (1 pkg)</strong></td>
+<td style="text-align: center;"><code>PROJ</code> C + <code>certifi</code></td>
+<td style="text-align: center;">Pure Python</td>
+<td style="text-align: center;">Pure Python</td>
+<td style="text-align: center;"><code>numpy</code></td>
+</tr>
+<tr>
 <td style="text-align: left;"><strong>Max global WGS84 error</strong></td>
 <td style="text-align: center;"><strong><code>&lt;= 15 nanometers</code></strong></td>
 <td style="text-align: center;"><strong><code>&lt;= 15 nanometers</code></strong></td>
@@ -951,14 +1005,14 @@
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Ellipsoidal geodesics (<code>WGS84</code> + <code>Ellipsoid</code>)</strong></td>
-<td style="text-align: center;">Yes (Rust SIMD <strong><code>77x</code></strong> vs C + <code>pyproj</code> C)</td>
+<td style="text-align: center;">Yes (NumPy + Rust SIMD <strong><code>77x</code></strong> vs C + Array API + optional <code>pyproj</code>)</td>
 <td style="text-align: center;">Yes (<code>1T</code> C)</td>
 <td style="text-align: center;">Yes (scalar Py)</td>
 <td style="text-align: center;">Yes (scalar Py)</td>
 <td style="text-align: center;">No (sphere)</td>
 </tr>
 <tr>
-<td style="text-align: left;"><strong>Ellipsoidal rhumb lines (loxodromes)</strong></td>
+<td style="text-align: left;"><strong>Ellipsoidal rhumb lines &amp; Karney (2024b) rhumb polygons</strong></td>
 <td style="text-align: center;">Yes (NumPy / Rust / Numba / Array API)</td>
 <td style="text-align: center;">No</td>
 <td style="text-align: center;">Yes (scalar Py)</td>
@@ -975,11 +1029,19 @@
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Cross-track (<code>clamp=True</code>), nearest-on-path &amp; intersections</strong></td>
-<td style="text-align: center;">Yes (geodesic &amp; rhumb, vectorized)</td>
+<td style="text-align: center;">Yes (geodesic–geodesic &amp; <strong>rhumb–geodesic 0–3 roots</strong>)</td>
 <td style="text-align: center;">No</td>
 <td style="text-align: center;">Partial (scalar)</td>
 <td style="text-align: center;">No</td>
 <td style="text-align: center;">No</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>GPU/Autodiff Array API &amp; zero-dep GeoArrow/Polars</strong></td>
+<td style="text-align: center;">Yes (rhumb + <strong>Karney geodesic</strong> autodiff; <code>to_geoarrow</code>)</td>
+<td style="text-align: center;">No</td>
+<td style="text-align: center;">No</td>
+<td style="text-align: center;">No</td>
+<td style="text-align: center;">Custom</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Throughput (<code>10^7</code> pairs)</strong></td>
@@ -989,104 +1051,103 @@
 <td style="text-align: center;"><code>~0.04 M/s</code></td>
 <td style="text-align: center;"><code>16–21 M/s</code> (<code>1T</code>)</td>
 </tr>
-<tr>
-<td style="text-align: left;"><strong>GPU/Autodiff Array API &amp; <code>@njit</code> device kernels</strong></td>
-<td style="text-align: center;">Yes (<code>0</code> extra deps for Array API)</td>
-<td style="text-align: center;">No</td>
-<td style="text-align: center;">No</td>
-<td style="text-align: center;">No</td>
-<td style="text-align: center;">Custom</td>
-</tr>
 </tbody>
 </table>
 <h2 id="engine-tiers-what-runs-where">Engine Tiers &amp; What Runs Where<a class="headerlink" href="#engine-tiers-what-runs-where" title="Permanent link">&para;</a></h2>
-<p>Core <code>dromic</code> is a <strong>100% pure-Python <code>py3-none-any</code> wheel</strong> (<code>~210 KB</code>, zero compiled extensions of its own, two runtime dependencies <code>numpy</code> and lazily-loaded <code>pyproj</code>, 3-package CycloneDX 1.5 SBOM). Opt into compiled acceleration only when you want it:</p>
+<p>Core <code>dromic</code> is a <strong>100% pure-Python <code>py3-none-any</code> wheel</strong> (<code>~286 KB</code> / <code>286.3 kB</code>, <strong>1 runtime dependency: <code>numpy&gt;=1.26</code> only</strong>, 1-package CycloneDX 1.5 SBOM, zero compiled extensions of its own). Both rhumb lines and exact Karney (2013) geodesics run out of the box with zero <code>pyproj</code> dependency; opt into compiled acceleration or <code>pyproj</code> only when you want it:</p>
 <table>
 <thead>
 <tr>
 <th style="text-align: left;">Install</th>
 <th style="text-align: left;">Package Type</th>
 <th style="text-align: right;">Cold Start</th>
-<th style="text-align: right;">Peak Rhumb Throughput (AMD64 / 4c Linux <code>x86_64</code>)</th>
+<th style="text-align: right;">Peak Throughput (AMD64 / 4c Linux <code>x86_64</code>)</th>
 <th style="text-align: left;">Best For</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td style="text-align: left;"><strong><code>pip install dromic</code></strong></td>
-<td style="text-align: left;">Pure Python <code>py3-none-any</code></td>
+<td style="text-align: left;">Pure Python <code>py3-none-any</code> (<code>numpy</code> only)</td>
 <td style="text-align: right;"><code>~50 ms</code></td>
-<td style="text-align: right;"><code>22.3 M/s</code> (<code>8T</code> NumPy) / <code>9.9 M/s</code> (<code>1T</code>)</td>
-<td style="text-align: left;">Air-gapped / strict IA/RMF, minimal deps, GPU/autodiff (JAX/PyTorch/CuPy)</td>
+<td style="text-align: right;"><code>22.3 M/s</code> rhumb / <code>7.3 M/s</code> geod dir (<code>8T</code> NumPy)</td>
+<td style="text-align: left;">Air-gapped / strict IA/RMF, 1-dep core, GPU/autodiff (JAX/PyTorch/CuPy), GeoArrow/Polars</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong><code>pip install "dromic[rust]"</code></strong></td>
 <td style="text-align: left;">Companion <code>dromic-rs</code> wheel (<code>AVX-512</code> / <code>AVX2+FMA</code> / <code>NEON</code>)</td>
 <td style="text-align: right;"><strong><code>1.7 ms</code></strong></td>
-<td style="text-align: right;"><strong><code>952 M/s</code></strong> (<code>70 M/s</code> 1T) / <strong><code>186 M/s</code></strong> (<code>67 M/s</code> 1T)</td>
+<td style="text-align: right;"><strong><code>952 M/s</code></strong> rhumb / <strong><code>306 M/s</code></strong> geod dir (<strong><code>186 M/s</code></strong> 4c Linux)</td>
 <td style="text-align: left;">Maximum CPU speed across <code>N = 1..10^7</code>, zero JIT warm-up, free-threaded <code>3.14t</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong><code>pip install "dromic[numba]"</code></strong></td>
 <td style="text-align: left;">Pure Python + <code>numba</code> (<code>fastmath=False</code>)</td>
 <td style="text-align: right;"><code>~350 ms</code> warm</td>
-<td style="text-align: right;"><code>176 M/s</code> / <code>27.5 M/s</code></td>
+<td style="text-align: right;"><code>176 M/s</code> / <code>27.5 M/s</code> rhumb</td>
 <td style="text-align: left;">Inlining <code>dromic.numba</code> directly inside user <code>@numba.njit</code> loops (<code>0 ns</code> FFI)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>pip install "dromic[pyproj]"</code></strong></td>
+<td style="text-align: left;">Pure Python + optional <code>pyproj.Geod</code> C</td>
+<td style="text-align: right;"><code>~50 ms</code> (lazy)</td>
+<td style="text-align: right;"><code>10.5</code> / <code>24.4 M/s</code> (<code>8T</code> C geod inv/dir)</td>
+<td style="text-align: left;">Optional <code>pyproj.Geod</code> C delegation or cross-backend C oracle parity</td>
 </tr>
 </tbody>
 </table>
-<h3 id="native-kernels-vs-pyproj-c-delegation">Native Kernels vs. <code>pyproj</code> C Delegation<a class="headerlink" href="#native-kernels-vs-pyproj-c-delegation" title="Permanent link">&para;</a></h3>
-<p>In pure-Python mode (<code>pip install dromic</code> -&gt; <code>"numpy"</code> / <code>"pyproj"</code>), <code>dromic</code> executes rhumb, Array API, and ECEF spatial prefiltering natively while delegating geodesics to lazily-loaded <code>pyproj.Geod</code> (C GeographicLib) with GIL-free <code>threads=</code> parallelization. When optional <code>dromic[rust]</code> is installed, <code>dromic</code> <strong>automatically activates <code>"rust"</code> on import</strong> (override anytime via <code>DROMIC_BACKEND=numpy</code> or <code>set_backend("numpy")</code>), running <strong>every rhumb, Karney (2013) geodesic, polygon, and geometry solver natively in pure Rust SIMD + Rayon with zero <code>pyproj</code> import</strong>:</p>
+<h3 id="native-engines-across-all-api-families">Native Engines Across All API Families<a class="headerlink" href="#native-engines-across-all-api-families" title="Permanent link">&para;</a></h3>
 <table>
 <thead>
 <tr>
 <th style="text-align: left;">API Family</th>
-<th style="text-align: left;">Pure Python (<code>pip install dromic</code>)</th>
+<th style="text-align: left;">Core Pure Python (<code>pip install dromic</code>, <code>numpy</code> only)</th>
 <th style="text-align: left;">With <code>dromic[rust]</code> <em>(auto-active on import)</em></th>
-<th style="text-align: left;">With <code>dromic[numba]</code> <em>(opt-in)</em></th>
+<th style="text-align: left;">With <code>dromic[numba]</code> / <code>dromic[pyproj]</code> <em>(opt-in)</em></th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td style="text-align: left;"><strong>Rhumb (<code>rhumb_*</code>, <code>Ellipsoid.rhumb_*</code>, <code>cdist</code>/<code>pdist</code>, <code>RhumbLine</code>, <code>RhumbPoint</code>)</strong></td>
-<td style="text-align: left;">Native NumPy / <code>math</code> (<code>threads=</code>) + Array API</td>
-<td style="text-align: left;"><strong>Native Rust SIMD + Rayon</strong> (<code>AVX-512</code>/<code>AVX2+FMA</code>/<code>NEON</code>)</td>
+<td style="text-align: left;"><strong>Rhumb (<code>rhumb_*</code>, <code>Ellipsoid.rhumb_*</code>, <code>cdist</code>/<code>pdist</code>, <code>RhumbLine</code>, <code>RhumbPoint</code>, <code>rhumb_polygon_area_perimeter</code>)</strong></td>
+<td style="text-align: left;">Native NumPy / <code>math</code> (<code>threads=</code>) + Array API (<code>0</code> <code>NaN</code> VJP)</td>
+<td style="text-align: left;"><strong>Native Rust SIMD + Rayon</strong> (<code>AVX-512</code>/<code>AVX2+FMA</code>/<code>NEON</code>, <strong><code>35.7x</code></strong> rhumb polygons)</td>
 <td style="text-align: left;">Native <code>@njit</code> (<code>prange</code>)</td>
 </tr>
 <tr>
-<td style="text-align: left;"><strong>Geodesics (<code>geodesic_*</code>, <code>Ellipsoid.geodesic_*</code>, <code>GeodesicLine</code>, <code>cdist</code>/<code>pdist</code>, <code>polygon_*</code>)</strong></td>
-<td style="text-align: left;">Lazily-loaded <code>pyproj.Geod</code> C + GIL-free <code>threads=</code></td>
-<td style="text-align: left;"><strong>Native Rust SIMD Karney (2013) + Rayon</strong> <em>(zero <code>pyproj</code> import, <code>6.3x</code> 1T / <code>77x</code> MT vs C)</em></td>
-<td style="text-align: left;">Uses <code>pyproj.Geod</code> C</td>
+<td style="text-align: left;"><strong>Geodesics (<code>geodesic_*</code>, <code>Ellipsoid.geodesic_*</code>, <code>GeodesicLine</code>, <code>cdist</code>/<code>pdist</code>, <code>geodesic_polygon_area_perimeter</code>)</strong></td>
+<td style="text-align: left;"><strong>Native pure-NumPy Karney (2013)</strong> (<code>threads=</code>, <code>&lt;= 15 nanometers</code>) + <strong>Array API</strong> (<code>0</code> <code>NaN</code> VJP)</td>
+<td style="text-align: left;"><strong>Native Rust SIMD Karney (2013) + Rayon</strong> <em>(zero <code>pyproj</code>, <code>6.3x</code> 1T / <code>77x</code> MT vs C)</em></td>
+<td style="text-align: left;">Optional lazy <code>pyproj.Geod</code> C (<code>dromic[pyproj]</code>)</td>
 </tr>
 <tr>
-<td style="text-align: left;"><strong>Fused Geometry (<code>geodesic_[segment_]intersect</code>, <code>*_cross_track</code>, <code>*_nearest_on_path</code>)</strong></td>
-<td style="text-align: left;">Vectorized NumPy + <code>pyproj</code> + Schur-Bow prefilter</td>
-<td style="text-align: left;"><strong>Native Rust Rayon solvers</strong> <em>(<code>18x</code>–<code>57x</code> vs 8T C/NumPy, zero <code>pyproj</code> import)</em></td>
-<td style="text-align: left;">NumPy + <code>pyproj</code></td>
+<td style="text-align: left;"><strong>Fused Geometry (<code>geodesic_[segment_]intersect</code>, <code>geodesic_rhumb_[segment_]intersect[ions]</code>, <code>*_cross_track</code>, <code>*_nearest_on_path</code>)</strong></td>
+<td style="text-align: left;">Native NumPy + Schur-Bow prefilter + Clairaut critical-point partitioning (zero <code>pyproj</code>)</td>
+<td style="text-align: left;"><strong>Native Rust Rayon solvers</strong> <em>(<code>18x</code>–<code>660x</code> batch speedup, zero <code>pyproj</code>)</em></td>
+<td style="text-align: left;">Uses active geodesic backend</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong><code>RhumbPointTable</code> (<code>*_edges</code>, <code>pdist</code>/<code>cdist</code>, <code>within_radius</code>, <code>nearest_k</code>)</strong></td>
-<td style="text-align: left;">Native NumPy + ECEF prefilter</td>
-<td style="text-align: left;"><strong>Native Rust SIMD ECEF scan + heap k-NN</strong> <em>(both <code>rhumb</code> &amp; <code>geodesic</code> metrics, zero <code>pyproj</code>)</em></td>
+<td style="text-align: left;">Native NumPy + ECEF chord prefilter (both <code>rhumb</code> &amp; <code>geodesic</code> metrics)</td>
+<td style="text-align: left;"><strong>Native Rust SIMD ECEF scan + heap k-NN</strong> <em>(both metrics, zero <code>pyproj</code>)</em></td>
 <td style="text-align: left;">Native <code>@njit</code> ECEF prefilter</td>
 </tr>
 </tbody>
 </table>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>pip<span class="w"> </span>install<span class="w"> </span>dromic
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"dromic[rust]"</span><span class="w">    </span><span class="c1"># Optional multi-ISA SIMD + Rayon accelerator (dromic-rs)</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"dromic[numba]"</span><span class="w">   </span><span class="c1"># Optional Numba JIT &amp; @njit device kernels (fastmath=False)</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"dromic[verify]"</span><span class="w">  </span><span class="c1"># Optional oracle validation suite (pytest, hypothesis, pygeodesy)</span>
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"dromic[bench]"</span><span class="w">   </span><span class="c1"># Optional benchmark suite (pytest, pytest-benchmark, pygeodesy)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>pip<span class="w"> </span>install<span class="w"> </span>dromic<span class="w">             </span><span class="c1"># 100% pure Python, ONLY numpy&gt;=1.26 required (zero pyproj)</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"dromic[rust]"</span><span class="w">     </span><span class="c1"># Optional multi-ISA SIMD + Rayon accelerator (dromic-rs)</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"dromic[pyproj]"</span><span class="w">   </span><span class="c1"># Optional pyproj.Geod C geodesic backend</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"dromic[numba]"</span><span class="w">    </span><span class="c1"># Optional Numba JIT &amp; @njit device kernels (fastmath=False)</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"dromic[verify]"</span><span class="w">   </span><span class="c1"># Optional oracle validation suite (pytest, hypothesis, pyproj, pygeodesy)</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"dromic[bench]"</span><span class="w">    </span><span class="c1"># Optional benchmark suite (pytest, pytest-benchmark, pyproj, pygeodesy)</span>
 </code></pre></div>
-<p>For air-gapped or internal mirror installs using SHA-256 hash-pinned runtime lockfiles:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="c1"># Python 3.12+ (pyproj 3.8+)</span>
+<p>For air-gapped or internal mirror installs using 1-package SHA-256 hash-pinned runtime lockfiles (<code>numpy</code> only):</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="c1"># Python 3.12+ (numpy 2.5.x)</span>
 <a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>pip<span class="w"> </span>install<span class="w"> </span>--require-hashes<span class="w"> </span>-r<span class="w"> </span>requirements/lock-runtime.txt
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="c1"># Python 3.11 (pyproj 3.7.x, numpy 2.4.x)</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="c1"># Python 3.11 (numpy 2.4.x)</span>
 <a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>pip<span class="w"> </span>install<span class="w"> </span>--require-hashes<span class="w"> </span>-r<span class="w"> </span>requirements/lock-py311-runtime.txt
 <a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>pip<span class="w"> </span>install<span class="w"> </span>--no-deps<span class="w"> </span>dromic
 </code></pre></div>
-<p><em>(Backend selection: installing <code>pip install "dromic[rust]"</code> automatically activates <code>"rust"</code> on import for both rhumb and geodesic operations with zero <code>pyproj</code> import (<code>1.7 ms</code> cold load). Bare <code>pip install dromic</code> stays on pure-Python <code>"numpy"</code> / <code>"pyproj"</code> and never silently loads <code>numba</code> or eagerly imports <code>pyproj</code>. Override or switch anytime via <code>dromic.set_backend("numpy" | "numba" | "rust" | "auto")</code>, <code>with dromic.backend(...):</code>, <code>dromic.set_geodesic_backend(...)</code>, or <code>DROMIC_BACKEND=numpy|numba|rust|auto</code>, and inspect the active backend and SIMD ISA via <code>dromic.get_backend()</code> and <code>dromic.rust.cpu_isa()</code>.)</em></p>
+<p><em>(Backend selection: installing <code>pip install "dromic[rust]"</code> automatically activates <code>("rust", "rust")</code> on import (<code>1.7 ms</code> cold load, zero <code>pyproj</code> import). Bare <code>pip install dromic</code> activates pure-Python <code>("numpy", "numpy")</code> — or <code>("numpy", "pyproj")</code> lazily if <code>pyproj</code> is already present in the environment — and never silently loads <code>numba</code>. Switch anytime via <code>dromic.set_backend("numpy" | "numba" | "rust" | "auto")</code>, <code>with dromic.backend(...):</code>, <code>dromic.set_geodesic_backend("numpy" | "pyproj" | "rust")</code>, or <code>DROMIC_BACKEND=numpy|numba|rust|auto</code>, and inspect via <code>dromic.get_backend()</code>, <code>dromic.get_geodesic_backend()</code>, and <code>dromic.rust.cpu_isa()</code>. Rust users can also depend directly on the standalone <code>#![no_std]</code> + <code>libm</code>-compatible <a href="https://github.com/that-github-user/dromic/tree/main/rust/crates/dromic-core"><code>dromic-core</code></a> crate.)</em></p>
 <h2 id="quickstart">Quickstart<a class="headerlink" href="#quickstart" title="Permanent link">&para;</a></h2>
 <h3 id="scalar-vectorized-rhumb-geodesic">Scalar &amp; Vectorized Rhumb + Geodesic<a class="headerlink" href="#scalar-vectorized-rhumb-geodesic" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
@@ -1099,18 +1160,18 @@
 <a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="n">azi1</span><span class="p">,</span> <span class="n">azi2</span><span class="p">,</span> <span class="n">g_s12</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">geodesic_inverse</span><span class="p">(</span><span class="mf">36.85</span><span class="p">,</span> <span class="o">-</span><span class="mf">76.29</span><span class="p">,</span> <span class="mf">50.80</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.09</span><span class="p">)</span>
 <a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="n">g_lat2</span><span class="p">,</span> <span class="n">g_lon2</span><span class="p">,</span> <span class="n">g_azi2</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">geodesic_direct</span><span class="p">(</span><span class="mf">36.85</span><span class="p">,</span> <span class="o">-</span><span class="mf">76.29</span><span class="p">,</span> <span class="n">azi1</span><span class="p">,</span> <span class="n">g_s12</span><span class="p">)</span>
 <a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a>
-<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="c1"># Vectorized NumPy broadcasting (threads= scales pure-Python &amp; C without Numba/Rust)</span>
+<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="c1"># Vectorized NumPy broadcasting (threads= scales pure-NumPy rhumb &amp; Karney geodesics)</span>
 <a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a><span class="n">lats1</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linspace</span><span class="p">(</span><span class="o">-</span><span class="mf">60.0</span><span class="p">,</span> <span class="mf">60.0</span><span class="p">,</span> <span class="mi">100_000</span><span class="p">)</span>
 <a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a><span class="n">r_dists</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">rhumb_distance</span><span class="p">(</span><span class="n">lats1</span><span class="p">,</span> <span class="o">-</span><span class="mf">75.0</span><span class="p">,</span> <span class="n">lats1</span> <span class="o">+</span> <span class="mf">1.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">70.0</span><span class="p">)</span>
 <a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a><span class="n">g_dists</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">geodesic_distance</span><span class="p">(</span><span class="n">lats1</span><span class="p">,</span> <span class="o">-</span><span class="mf">75.0</span><span class="p">,</span> <span class="n">lats1</span> <span class="o">+</span> <span class="mf">1.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">70.0</span><span class="p">,</span> <span class="n">threads</span><span class="o">=</span><span class="mi">4</span><span class="p">)</span>
 <a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a>
 <a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a><span class="c1"># Zero-allocation out= buffers &amp; scoped backend switching ("numpy", "rust", or "numba")</span>
 <a id="__codelineno-3-17" name="__codelineno-3-17" href="#__codelineno-3-17"></a><span class="n">out_azi</span><span class="p">,</span> <span class="n">out_dist</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">empty_like</span><span class="p">(</span><span class="n">lats1</span><span class="p">),</span> <span class="n">np</span><span class="o">.</span><span class="n">empty_like</span><span class="p">(</span><span class="n">lats1</span><span class="p">)</span>
-<a id="__codelineno-3-18" name="__codelineno-3-18" href="#__codelineno-3-18"></a><span class="k">with</span> <span class="n">dromic</span><span class="o">.</span><span class="n">backend</span><span class="p">(</span><span class="s2">"numpy"</span><span class="p">):</span>  <span class="c1"># or "rust" (dromic[rust]) / "numba" (dromic[numba])</span>
+<a id="__codelineno-3-18" name="__codelineno-3-18" href="#__codelineno-3-18"></a><span class="k">with</span> <span class="n">dromic</span><span class="o">.</span><span class="n">backend</span><span class="p">(</span><span class="s2">"numpy"</span><span class="p">):</span>  <span class="c1"># pure Python/NumPy (zero pyproj / Rust / Numba)</span>
 <a id="__codelineno-3-19" name="__codelineno-3-19" href="#__codelineno-3-19"></a>    <span class="n">dromic</span><span class="o">.</span><span class="n">rhumb_inverse</span><span class="p">(</span><span class="n">lats1</span><span class="p">,</span> <span class="o">-</span><span class="mf">75.0</span><span class="p">,</span> <span class="n">lats1</span> <span class="o">+</span> <span class="mf">1.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">70.0</span><span class="p">,</span> <span class="n">out</span><span class="o">=</span><span class="p">(</span><span class="n">out_azi</span><span class="p">,</span> <span class="n">out_dist</span><span class="p">))</span>
 </code></pre></div>
 <p><em>(For minimum <code>N = 1</code> scalar latency without backend dispatch overhead, call <code>dromic.rust.rhumb_distance_scalar(...)</code> directly at <code>91.7 ns</code>.)</em></p>
-<h3 id="polylines-interpolation-polygons-cross-track-intersections">Polylines, Interpolation, Polygons, Cross-Track &amp; Intersections<a class="headerlink" href="#polylines-interpolation-polygons-cross-track-intersections" title="Permanent link">&para;</a></h3>
+<h3 id="polylines-rhumb-geodesic-polygons-cross-track-loxodromeorthodrome-intersections">Polylines, Rhumb &amp; Geodesic Polygons, Cross-Track &amp; Loxodrome–Orthodrome Intersections<a class="headerlink" href="#polylines-rhumb-geodesic-polygons-cross-track-loxodromeorthodrome-intersections" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">dromic</span>
 <a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>
 <a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="c1"># Waypoint interpolation &amp; cumulative path length</span>
@@ -1123,18 +1184,23 @@
 <a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="n">xtd</span><span class="p">,</span> <span class="n">atd</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">geodesic_cross_track</span><span class="p">(</span><span class="mf">36.85</span><span class="p">,</span> <span class="o">-</span><span class="mf">76.29</span><span class="p">,</span> <span class="mf">50.80</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.09</span><span class="p">,</span> <span class="mf">45.20</span><span class="p">,</span> <span class="o">-</span><span class="mf">42.10</span><span class="p">,</span> <span class="n">clamp</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 <a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a><span class="n">rxtd</span><span class="p">,</span> <span class="n">ratd</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">rhumb_cross_track</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">10.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">5.0</span><span class="p">,</span> <span class="n">clamp</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 <a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a>
-<a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a><span class="c1"># Chord-prefiltered nearest leg on a polyline, line &amp; finite-segment intersections, polygon area</span>
+<a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a><span class="c1"># Chord-prefiltered nearest leg on a polyline, geodesic &amp; loxodrome-orthodrome intersections</span>
 <a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a><span class="n">g_leg</span><span class="p">,</span> <span class="n">g_xtd</span><span class="p">,</span> <span class="n">g_atd</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">geodesic_nearest_on_path</span><span class="p">([</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">],</span> <span class="mf">0.5</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">)</span>
 <a id="__codelineno-4-15" name="__codelineno-4-15" href="#__codelineno-4-15"></a><span class="n">r_leg</span><span class="p">,</span> <span class="n">r_xtd</span><span class="p">,</span> <span class="n">r_atd</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">rhumb_nearest_on_path</span><span class="p">([</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">],</span> <span class="mf">0.5</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">)</span>
 <a id="__codelineno-4-16" name="__codelineno-4-16" href="#__codelineno-4-16"></a><span class="n">ix_lat</span><span class="p">,</span> <span class="n">ix_lon</span><span class="p">,</span> <span class="n">s1</span><span class="p">,</span> <span class="n">s2</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">geodesic_intersect</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">45.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">,</span> <span class="mf">315.0</span><span class="p">)</span>
 <a id="__codelineno-4-17" name="__codelineno-4-17" href="#__codelineno-4-17"></a><span class="n">sx_lat</span><span class="p">,</span> <span class="n">sx_lon</span><span class="p">,</span> <span class="n">ss1</span><span class="p">,</span> <span class="n">ss2</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">geodesic_segment_intersect</span><span class="p">(</span>
 <a id="__codelineno-4-18" name="__codelineno-4-18" href="#__codelineno-4-18"></a>    <span class="o">-</span><span class="mf">1.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.0</span>
 <a id="__codelineno-4-19" name="__codelineno-4-19" href="#__codelineno-4-19"></a><span class="p">)</span>
-<a id="__codelineno-4-20" name="__codelineno-4-20" href="#__codelineno-4-20"></a><span class="n">area_m2</span><span class="p">,</span> <span class="n">perim_m</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">geodesic_polygon_area_perimeter</span><span class="p">(</span>
-<a id="__codelineno-4-21" name="__codelineno-4-21" href="#__codelineno-4-21"></a>    <span class="p">[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">]</span>
-<a id="__codelineno-4-22" name="__codelineno-4-22" href="#__codelineno-4-22"></a><span class="p">)</span>
+<a id="__codelineno-4-20" name="__codelineno-4-20" href="#__codelineno-4-20"></a><span class="c1"># Exact ellipsoidal rhumb-geodesic intersection (returns all 0-3 crossings on trans-equatorial S-curves)</span>
+<a id="__codelineno-4-21" name="__codelineno-4-21" href="#__codelineno-4-21"></a><span class="n">gr_lats</span><span class="p">,</span> <span class="n">gr_lons</span><span class="p">,</span> <span class="n">gr_sg</span><span class="p">,</span> <span class="n">gr_sr</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">geodesic_rhumb_segment_intersections</span><span class="p">(</span>
+<a id="__codelineno-4-22" name="__codelineno-4-22" href="#__codelineno-4-22"></a>    <span class="o">-</span><span class="mf">45.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">70.0</span><span class="p">,</span> <span class="mf">45.0</span><span class="p">,</span> <span class="mf">70.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">50.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">70.0</span><span class="p">,</span> <span class="mf">50.0</span><span class="p">,</span> <span class="mf">70.0</span>
+<a id="__codelineno-4-23" name="__codelineno-4-23" href="#__codelineno-4-23"></a><span class="p">)</span>
+<a id="__codelineno-4-24" name="__codelineno-4-24" href="#__codelineno-4-24"></a>
+<a id="__codelineno-4-25" name="__codelineno-4-25" href="#__codelineno-4-25"></a><span class="c1"># Exact geodesic (Karney 2013) &amp; rhumb (Karney 2024b) polygon area + perimeter (CCW positive)</span>
+<a id="__codelineno-4-26" name="__codelineno-4-26" href="#__codelineno-4-26"></a><span class="n">g_area</span><span class="p">,</span> <span class="n">g_perim</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">geodesic_polygon_area_perimeter</span><span class="p">([</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">])</span>
+<a id="__codelineno-4-27" name="__codelineno-4-27" href="#__codelineno-4-27"></a><span class="n">r_area</span><span class="p">,</span> <span class="n">r_perim</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">rhumb_polygon_area_perimeter</span><span class="p">([</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">])</span>
 </code></pre></div>
-<h3 id="matrices-indexed-graphs-spatial-queries-custom-ellipsoids">Matrices, Indexed Graphs, Spatial Queries &amp; Custom Ellipsoids<a class="headerlink" href="#matrices-indexed-graphs-spatial-queries-custom-ellipsoids" title="Permanent link">&para;</a></h3>
+<h3 id="matrices-indexed-graphs-spatial-queries-custom-ellipsoids-geoarrow">Matrices, Indexed Graphs, Spatial Queries, Custom Ellipsoids &amp; GeoArrow<a class="headerlink" href="#matrices-indexed-graphs-spatial-queries-custom-ellipsoids-geoarrow" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="kn">import</span><span class="w"> </span><span class="nn">dromic</span>
 <a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>
@@ -1153,17 +1219,21 @@
 <a id="__codelineno-5-16" name="__codelineno-5-16" href="#__codelineno-5-16"></a>
 <a id="__codelineno-5-17" name="__codelineno-5-17" href="#__codelineno-5-17"></a><span class="c1"># Custom reference ellipsoids &amp; 7 presets (WGS84, GRS80, NAD83, CLARKE1866, FAI_SPHERE, MARS, MOON)</span>
 <a id="__codelineno-5-18" name="__codelineno-5-18" href="#__codelineno-5-18"></a><span class="n">_</span><span class="p">,</span> <span class="n">s_grs80</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">GRS80</span><span class="o">.</span><span class="n">rhumb_inverse</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">)</span>
-<a id="__codelineno-5-19" name="__codelineno-5-19" href="#__codelineno-5-19"></a><span class="n">_</span><span class="p">,</span> <span class="n">s_mars</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">MARS</span><span class="o">.</span><span class="n">rhumb_inverse</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">)</span>
+<a id="__codelineno-5-19" name="__codelineno-5-19" href="#__codelineno-5-19"></a><span class="n">mars_area</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">MARS</span><span class="o">.</span><span class="n">rhumb_polygon_area_perimeter</span><span class="p">([</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">])</span>
+<a id="__codelineno-5-20" name="__codelineno-5-20" href="#__codelineno-5-20"></a>
+<a id="__codelineno-5-21" name="__codelineno-5-21" href="#__codelineno-5-21"></a><span class="c1"># Zero-dependency GeoArrow export &amp; round-trip (Arrow C Data Interface, zero pyarrow required)</span>
+<a id="__codelineno-5-22" name="__codelineno-5-22" href="#__codelineno-5-22"></a><span class="n">ga</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">to_geoarrow</span><span class="p">(</span><span class="n">pts</span><span class="p">)</span>
+<a id="__codelineno-5-23" name="__codelineno-5-23" href="#__codelineno-5-23"></a><span class="n">pts_roundtrip</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">from_lonlat</span><span class="p">(</span><span class="n">ga</span><span class="p">)</span>
 </code></pre></div>
 <ul>
-<li><strong>Python Array API (<code>__array_namespace__</code>, 2023.12):</strong> Pass JAX, PyTorch (CPU/CUDA/MPS), CuPy, Dask, or <code>array-api-strict</code> tensors directly to <code>rhumb_inverse</code>, <code>rhumb_direct</code>, <code>rhumb_distance</code>, <code>rhumb_azimuth</code>, <code>rhumb_cdist</code>, <code>rhumb_pdist</code>, <code>rhumb_leg_lengths</code>, <code>rhumb_path_length</code>, <code>rhumb_intermediate(n_points=...)</code>, or <code>Ellipsoid.rhumb_*</code> for GPU/TPU/XLA execution and <code>NaN</code>-free reverse-mode autodiff with zero extra dependencies.</li>
-<li><strong>Composable <code>@njit</code> &amp; direct Rust callables:</strong> Import <code>dromic.numba</code> (<code>15</code> exports) to inline WGS84 and custom-ellipsoid kernels directly inside <code>@numba.njit</code> loops (<code>0 ns</code> FFI), or <code>dromic.rust</code> (<code>30</code> exports, incl. <code>cpu_isa()</code>, Karney geodesic, and fused geometry scalars) for <code>~92–408 ns</code> direct <code>METH_FASTCALL</code> Python scalar calls.</li>
-<li><strong>Zero-dependency GIS <code>(lon, lat)</code> interop (<code>from_lonlat</code>, <code>to_lonlat</code>, <code>order="lonlat"</code>):</strong> <code>dromic</code> is strictly <strong>latitude-first <code>(lat, lon)</code></strong>, whereas GeoPandas/Shapely and GeoJSON use <code>(x=lon, y=lat)</code>. Use <code>dromic.from_lonlat(geom_or_coords)</code> / <code>dromic.to_lonlat(coords)</code> (supporting <code>(..., 2)</code> arrays, <code>MaskedArray</code>, Array API tensors, and any <code>__geo_interface__</code> <code>Point</code>/<code>MultiPoint</code>/<code>LineString</code>/<code>Polygon</code> with zero dependency on <code>shapely</code>) or pass <code>order="lonlat"</code> directly to <code>rhumb_cdist</code>, <code>rhumb_pdist</code>, <code>geodesic_cdist</code>, and <code>geodesic_pdist</code>. See <a href="https://that-github-user.github.io/dromic/conventions/">API &amp; Conventions</a> for GeoPandas, Pandas, Polars, and Xarray recipes.</li>
+<li><strong>Python Array API (<code>__array_namespace__</code>, 2023.12 — Rhumb &amp; Karney Geodesics):</strong> Pass JAX, PyTorch (CPU/CUDA/MPS), CuPy, Dask, or <code>array-api-strict</code> tensors directly to <code>{rhumb,geodesic}_{inverse,direct,distance,azimuth,cdist,pdist,leg_lengths,path_length,intermediate}</code> (with <code>n_points=</code>) or <code>Ellipsoid.{rhumb,geodesic}_*</code> for GPU/TPU/XLA execution and <strong><code>NaN</code>-free reverse-mode autodiff</strong> (<code>&lt;= 15 nanometers</code> <code>float64</code> Karney geodesic accuracy, zero extra dependencies).</li>
+<li><strong>Composable <code>@njit</code> &amp; direct Rust callables:</strong> Import <code>dromic.numba</code> (<strong>15</strong> exports) to inline WGS84 and custom-ellipsoid kernels directly inside <code>@numba.njit</code> loops (<code>0 ns</code> FFI), or <code>dromic.rust</code> (<strong>33</strong> exports, incl. <code>cpu_isa()</code>, Karney geodesic, and loxodrome–orthodrome scalars) for <code>~92–408 ns</code> direct <code>METH_FASTCALL</code> Python scalar calls.</li>
+<li><strong>Zero-dependency GIS &amp; GeoArrow / Polars interop (<code>from_lonlat</code>, <code>to_lonlat</code>, <code>to_geoarrow</code>, <code>order="lonlat"</code>):</strong> <code>dromic</code> is strictly <strong>latitude-first <code>(lat, lon)</code></strong>, whereas GeoJSON, GeoArrow, GeoPandas, and Shapely use <code>(x=lon, y=lat)</code>. <code>from_lonlat</code> / <code>to_lonlat</code> decode <code>(..., 2)</code> arrays, <code>MaskedArray</code>, Array API tensors, <code>__geo_interface__</code> geometries, and GeoArrow / Polars <code>__arrow_c_array__</code> / <code>__arrow_c_stream__</code> (<code>FixedSizeList&lt;2, f64|f32&gt;</code> and <code>Struct&lt;x, y&gt;</code>) with zero <code>shapely</code> or <code>pyarrow</code> dependency; <code>to_geoarrow</code> exports <code>geoarrow.point</code> Arrow arrays; 1-D nullable Arrow/Polars columns promote directly into <code>rhumb_*</code> / <code>geodesic_*</code> (zero-copy when null-free <code>float64</code>, null-to-<code>NaN</code> otherwise); and <code>order="lonlat"</code> works directly on <code>*_cdist</code> / <code>*_pdist</code>. See <a href="https://that-github-user.github.io/dromic/conventions/">API &amp; Conventions</a> for full recipes.</li>
 </ul>
 <h2 id="performance-vs-external-baselines">Performance vs. External Baselines<a class="headerlink" href="#performance-vs-external-baselines" title="Permanent link">&para;</a></h2>
-<p><img alt="Speedup of dromic rhumb and geodesic engines vs raw compiled C across batch sizes" src="https://raw.githubusercontent.com/that-github-user/dromic/main/docs/assets/batch_speedup_vs_c.svg?v=0.6.0" /></p>
-<p><img alt="Linux x86_64 AVX-512 CI throughput and same-formula Karney rhumb speedup vs PyGeodesy" src="https://raw.githubusercontent.com/that-github-user/dromic/main/docs/assets/rhumb_throughput_comparison.svg?v=0.6.0" /></p>
-<p><img alt="dromic speedup vs pyproj.Geod C across regimes and exact WGS84 accuracy versus spherical Haversine" src="https://raw.githubusercontent.com/that-github-user/dromic/main/docs/assets/exact_vs_haversine.svg?v=0.6.0" /></p>
+<p><img alt="Speedup of dromic rhumb and geodesic engines vs raw compiled C across batch sizes" src="https://raw.githubusercontent.com/that-github-user/dromic/main/docs/assets/batch_speedup_vs_c.svg?v=0.7.0" /></p>
+<p><img alt="Linux x86_64 AVX-512 CI throughput and same-formula Karney rhumb speedup vs PyGeodesy" src="https://raw.githubusercontent.com/that-github-user/dromic/main/docs/assets/rhumb_throughput_comparison.svg?v=0.7.0" /></p>
+<p><img alt="dromic speedup vs pyproj.Geod C across regimes and exact WGS84 accuracy versus spherical Haversine" src="https://raw.githubusercontent.com/that-github-user/dromic/main/docs/assets/exact_vs_haversine.svg?v=0.7.0" /></p>
 <p><strong>Fair comparison notes</strong> (measured directly against raw 1T <code>pyproj.Geod</code> C GeographicLib, scalar <code>PyGeodesy.RhumbAux</code>, and 1T NumPy Haversine on identical inputs; full tables in <a href="https://that-github-user.github.io/dromic/accuracy/">Accuracy &amp; Benchmark Report</a>):</p>
 <table>
 <thead>
@@ -1226,13 +1296,6 @@
 <td style="text-align: left;"><strong><code>6.0x</code>–<code>7.7x</code></strong> vs C <code>Geod.inv</code> · <strong><code>10,690x</code></strong> inv (<code>115.8 ns</code>) vs <code>PyGeodesy</code></td>
 </tr>
 <tr>
-<td style="text-align: left;"><strong><code>N = 10</code> / <code>N = 100</code> (<code>rhumb_inverse</code>, Rust)</strong></td>
-<td style="text-align: right;"><strong><code>66.4</code> / <code>22.8 ns</code></strong></td>
-<td style="text-align: right;"><strong><code>93.5</code> / <code>27.0 ns</code></strong></td>
-<td style="text-align: right;"><strong><code>134.2</code> / <code>79.3 ns</code></strong></td>
-<td style="text-align: left;"><strong><code>11.3x</code> / <code>21.0x</code></strong> (AMD64) · <strong><code>12.8x</code> / <code>30.4x</code></strong> (AVX-512) vs C</td>
-</tr>
-<tr>
 <td style="text-align: left;"><strong><code>geodesic_inverse</code> (<code>10M</code>, Rust 1T / MT)</strong></td>
 <td style="text-align: right;"><strong><code>80.3</code> / <code>6.6 ns</code></strong> (<code>12.5</code> / <code>152 M/s</code>)</td>
 <td style="text-align: right;"><strong><code>87.5</code> / <code>32.9 ns</code></strong> (<code>11.4</code> / <code>30.4 M/s</code>)</td>
@@ -1254,6 +1317,13 @@
 <td style="text-align: left;"><strong><code>77.3x</code></strong> (32c) / <strong><code>31.8x</code></strong> (4c AVX-512) vs C · <strong><code>7.1x</code></strong> / <strong><code>1.75x</code></strong> vs Haversine</td>
 </tr>
 <tr>
+<td style="text-align: left;"><strong><code>geodesic_direct</code> (<code>100k</code>, pure NumPy <code>8T</code>, zero <code>pyproj</code>)</strong></td>
+<td style="text-align: right;"><strong><code>136.8 ns</code></strong> (<code>7.31 M/s</code>)</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: left;"><strong><code>1.32x</code></strong> faster than 1T <code>pyproj.Geod.fwd</code> C (<code>180.7 ns</code>) with <strong>zero C extensions</strong></td>
+</tr>
+<tr>
 <td style="text-align: left;"><strong><code>geodesic_pdist</code> (<code>1k</code>, cond) / <code>cdist</code> (Rust)</strong></td>
 <td style="text-align: right;"><strong><code>2.97</code> / <code>5.37 ns/cell</code></strong> (<code>337</code> / <code>186 M/s</code>)</td>
 <td style="text-align: right;"><strong><code>14.79</code> / <code>27.45 ns/cell</code></strong> (<code>67.6</code> / <code>36.4 M/s</code>)</td>
@@ -1266,6 +1336,20 @@
 <td style="text-align: right;"><strong><code>2.95</code> / <code>0.91 µs</code></strong></td>
 <td style="text-align: right;"><strong><code>2.27</code> / <code>0.65 µs</code></strong></td>
 <td style="text-align: left;"><strong><code>56.8x</code> / <code>18.0x</code></strong> (AMD64) · <strong><code>7.9x</code>–<code>11.2x</code></strong> (4c Linux) vs 8T C</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>geodesic_rhumb_[segment_]intersect</code> (<code>10k</code>, Rust)</strong></td>
+<td style="text-align: right;"><strong><code>0.40</code> / <code>0.15 µs</code></strong> (<code>2.48</code> / <code>6.71 M/s</code>)</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: left;"><strong><code>491x</code> / <code>660x</code></strong> vs 8T pure NumPy · <strong><code>1.95</code> / <code>1.64 µs</code></strong> direct scalar</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>rhumb_polygon_area_perimeter</code> (<code>M = 1k</code>, Rust / NP)</strong></td>
+<td style="text-align: right;"><strong><code>100.4 µs</code></strong> / <code>3.59 ms</code></td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: left;"><strong><code>35.7x</code></strong> Rust vs pure NumPy (<code>&lt; 1e-2 m²</code>, Karney 2024b)</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong><code>geodesic</code> / <code>rhumb_nearest_on_path</code> (<code>1k x 1k</code>)</strong></td>
@@ -1281,18 +1365,11 @@
 <td style="text-align: right;"><strong><code>141</code> / <code>261 µs</code></strong> (<code>101</code> / <code>206 µs</code> geod)</td>
 <td style="text-align: left;">SIMD ECEF chord prefilter + heap k-NN (zero <code>pyproj</code>)</td>
 </tr>
-<tr>
-<td style="text-align: left;"><strong><code>geodesic_inverse</code> / <code>direct</code> (<code>1M</code>, <code>threads=8</code> C)</strong></td>
-<td style="text-align: right;"><strong><code>95.1</code> / <code>41.0 ns</code></strong></td>
-<td style="text-align: right;"><code>338.7</code> / <code>135.6 ns</code></td>
-<td style="text-align: right;"><code>247.3</code> / <code>97.8 ns</code></td>
-<td style="text-align: left;">Pure-Python <code>pyproj</code> mode (<code>5.4x</code> / <code>4.6x</code> AMD64 vs 1T C)</td>
-</tr>
 </tbody>
 </table>
 <ul>
 <li><strong>Faster than Haversine with <code>&gt; 10^12x</code> less WGS84 error:</strong> Beats 1T NumPy spherical Haversine (<code>47–63 ns/pair</code>, <code>37.9 km</code> max error) on a <strong>single core</strong> across <code>x86_64</code> AVX2, <code>x86_64</code> AVX-512, and <code>aarch64</code> NEON with <code>dromic[rust]</code> — even for exact Karney (2013) geodesics multi-core (<code>7.1x</code> AMD64, <code>1.75x</code> 4-vCPU Linux AVX-512) — and reaches <code>1.05x</code> at <code>10M</code> even in zero-extension pure NumPy (<code>threads=8</code>).</li>
-<li><strong>Low-latency <code>N = 1</code>, zero JIT warm-up &amp; custom ellipsoids:</strong> <code>dromic_rs</code> loads in <strong><code>1.7 ms</code></strong>, delivers <code>91.7 ns</code> direct <code>METH_FASTCALL</code> scalar rhumb distance (<code>115.8 ns</code> inverse, <code>408.3 ns</code> / <code>166.1 ns</code> native Karney geodesic inverse/direct, <code>1.53 µs</code> / <code>1.07 µs</code> geodesic line/segment intersections), and runs custom <code>Ellipsoid</code> batches (<code>GRS80</code>, <code>MARS</code>, <code>FAI_SPHERE</code>) at <strong><code>377–382 Mpairs/s</code></strong> rhumb and <strong><code>113–311 Mpairs/s</code></strong> geodesic.</li>
+<li><strong>Low-latency <code>N = 1</code>, zero JIT warm-up &amp; custom ellipsoids:</strong> <code>dromic_rs</code> loads in <strong><code>1.7 ms</code></strong>, delivers <code>91.7 ns</code> direct <code>METH_FASTCALL</code> scalar rhumb distance (<code>115.8 ns</code> inverse, <code>408.3 ns</code> / <code>166.1 ns</code> native Karney geodesic inverse/direct, <code>1.53 µs</code> / <code>1.07 µs</code> geodesic line/segment intersections, <code>1.95 µs</code> / <code>1.64 µs</code> loxodrome–orthodrome intersections), and runs custom <code>Ellipsoid</code> batches (<code>GRS80</code>, <code>MARS</code>, <code>FAI_SPHERE</code>) at <strong><code>377–382 Mpairs/s</code></strong> rhumb and <strong><code>113–311 Mpairs/s</code></strong> geodesic.</li>
 <li><strong>Same-formula Python baseline (<code>PyGeodesy.RhumbAux</code>, <code>808 pairs/s</code>):</strong> <code>dromic</code> delivers <strong><code>711x</code></strong> (<code>N = 1</code> pure-Python <code>math</code>), <strong><code>10,690x</code></strong> (<code>N = 1</code> <code>dromic.rust</code>), <strong><code>23,720x</code></strong> (pure-NumPy <code>8T</code>), <strong><code>56,380x</code></strong> (<code>1T</code> Rust AVX2), <strong><code>218,000x</code></strong> (Numba <code>32c</code>), and <strong><code>546,900x</code></strong> (Rust <code>32c</code> allocating / <strong><code>917,000x</code></strong> with <code>out=</code>).</li>
 </ul>
 <h2 id="accuracy-supply-chain-assurance">Accuracy &amp; Supply-Chain Assurance<a class="headerlink" href="#accuracy-supply-chain-assurance" title="Permanent link">&para;</a></h2>
@@ -1300,21 +1377,22 @@
 <li><strong>1,200,000 stratified WGS84 pairs</strong> (global uniform, near-zonal down to <code>1e-15°</code>, near-polar up to <code>90° - 1e-10°</code>, short-range, antimeridian, trans-oceanic, plus 100 ultra-near-polar 60-digit <code>Decimal</code> fixtures and 5,000 Hypothesis property tests):</li>
 <li><code>rhumb_inverse</code>: <strong><code>&lt;= 14.90 nanometers</code></strong> max error verified against 60-digit exact WGS84 <code>Decimal</code> math (p99 <code>7.45 nanometers</code>; <code>&lt;= 25 nanometers</code> 1.2M-pair CI gate including up to <code>18.63 nanometers</code> of roundoff in the <code>float64</code> Gauss-Legendre quadrature test oracle; <code>10^-9 m</code>, not nautical miles — reserve <code>nmi</code> for nautical miles). Verified across NumPy, Numba, and Rust SIMD (<code>&lt;= 0.583 ULP</code> across 1M transcendental sweeps, <code>0 ULP</code> bit-identical <code>scalar == avx2 == avx512 == neon</code> and <code>1T == MT</code>); max azimuth error <code>2.27e-13 deg</code>.</li>
 <li><code>rhumb_direct</code>: <strong><code>&lt;= 12.48 nanometers</code></strong> (Rust SIMD) / <strong><code>&lt;= 16.78 nanometers</code></strong> (NumPy) max true surface error against 60-digit exact WGS84 (p99 <code>12.38 nanometers</code>; <code>&lt;= 30 nanometers</code> 1.2M-pair CI gate including <code>float64</code> quadrature oracle input roundoff), near-polar max <code>0.00–1.30 nanometers</code>; exact <code>[-180, 180)</code> longitude wrapping up to <code>±DBL_MAX</code>; invalid inputs and pole overshoots return <code>NaN</code> without raising.</li>
-<li><code>Ellipsoid(a, f)</code>: nanometer-exact across oblate, spherical (<code>f == 0</code>), and prolate bodies with <code>|f| &lt;= 0.01</code>; <code>geodesic_*</code> matches <code>pyproj.Geod(ellps="WGS84")</code> (<code>0 ULP</code> in <code>pyproj</code> mode; <code>&lt;= 15 nanometers</code> max across 1.2M stratified pairs in native Rust SIMD Karney mode with <code>0 ULP</code> <code>1T == MT</code> and cross-ISA determinism); <code>geodesic_intersect</code> <code>&lt;= 8.7 nanometers</code> residual; provable <code>0</code> false pruning on ECEF chord-sagitta prefilters; <code>0</code> <code>NaN</code> reverse-mode autodiff gradients in Array API.</li>
+<li><code>geodesic_*</code>, <code>rhumb_polygon_area_perimeter</code>, <code>geodesic_rhumb_*</code>, <code>Ellipsoid(a, f)</code> &amp; Array API: <code>&lt;= 15 nanometers</code> max WGS84 &amp; custom-ellipsoid (<code>|f| &lt;= 0.01</code>, oblate/spherical/prolate) error across pure-NumPy Karney (<code>3.73–6.33 nanometers</code> on 100k pairs), Array API Karney (<code>5.59–6.35 nanometers</code> <code>float64</code>, <strong><code>0</code> <code>NaN</code>/<code>Inf</code> reverse-mode VJP gradients</strong> across all singular regimes), and Rust SIMD Karney (<code>0 ULP</code> <code>1T == MT</code> and cross-ISA determinism); <code>&lt; 1e-2 m²</code> Karney (2024b) rhumb polygon area vs. 65-digit Gauss-Legendre; <code>&lt;= 2.9 nanometers</code> measured loxodrome–orthodrome surface residual (<code>&lt;= 15 nanometers</code> contract); provable <code>0</code> false pruning on ECEF chord-sagitta prefilters.</li>
 <li><strong>Supply-chain &amp; IA posture:</strong></li>
-<li>Core <code>dromic</code>: <code>~210 KB</code> (<code>209.7 kB</code>) pure-Python <code>py3-none-any</code> wheel, 3-package CycloneDX 1.5 runtime SBOM (<code>numpy</code>, <code>pyproj</code>, <code>certifi</code>), SHA-256 hash-pinned lockfiles, exact symbolic coefficient checks (<code>scripts/derive_coeffs.py --check</code>), and PEP 740 / SLSA build provenance.</li>
-<li>Optional <code>dromic-rs</code> (<code>dromic[rust]</code>): zero C/C++ dependencies, <code>#![deny(unsafe_code)]</code> outside <code>simd/arch/</code>, free-threaded Python <code>3.14t</code> safe (<code>gil_used = false</code>), <code>cargo-deny</code> license/advisory gates, <code>cargo auditable</code> binaries, reproducible CycloneDX 1.5 Rust SBOM (<code>sbom-rust.cdx.json</code>), 80-digit Remez check (<code>scripts/derive_simd_coeffs.py --check</code>), and PEP 740 / SLSA provenance.</li>
+<li>Core <code>dromic</code>: <code>~286 KB</code> (<code>286.3 kB</code>) pure-Python <code>py3-none-any</code> wheel, <strong>1-package CycloneDX 1.5 runtime SBOM (<code>numpy</code> only)</strong>, SHA-256 hash-pinned lockfiles, exact symbolic coefficient checks (<code>scripts/derive_coeffs.py --check</code> covering all auxiliary-latitude, Karney 2013 geodesic, and Karney 2024b rhumb-area tables), and PEP 740 / SLSA build provenance.</li>
+<li>Optional <code>dromic-rs</code> (<code>dromic[rust]</code>) &amp; standalone <code>dromic-core</code> crate: zero C/C++ dependencies, <code>#![no_std]</code> + <code>libm</code>-compatible core, <code>#![deny(unsafe_code)]</code> outside <code>simd/arch/</code>, free-threaded Python <code>3.14t</code> safe (<code>gil_used = false</code>), <code>cargo-deny</code> license/advisory gates, <code>cargo auditable</code> binaries (<code>.dep-v0</code> verified), reproducible CycloneDX 1.5 Rust SBOM (<code>sbom-rust.cdx.json</code>), 80-digit Remez check (<code>scripts/derive_simd_coeffs.py --check</code>), and PEP 740 / SLSA provenance.</li>
 </ul>
 <h2 id="documentation">Documentation<a class="headerlink" href="#documentation" title="Permanent link">&para;</a></h2>
 <ul>
 <li><a href="https://that-github-user.github.io/dromic/">Hosted Documentation Site</a> · <a href="https://that-github-user.github.io/dromic/api/">Searchable API Reference</a></li>
 <li><a href="https://that-github-user.github.io/dromic/conventions/">API &amp; Conventions</a></li>
 <li><a href="https://that-github-user.github.io/dromic/derivation/">Mathematical Derivation &amp; GeographicLib Provenance</a></li>
+<li><a href="https://that-github-user.github.io/dromic/loxodrome-orthodrome/">Loxodrome–Orthodrome Intersection Paper &amp; 84-Digit Validation</a> · <a href="https://github.com/that-github-user/dromic/blob/main/paper/loxodrome_orthodrome_intersection.tex">LaTeX Manuscript</a></li>
 <li><a href="https://that-github-user.github.io/dromic/accuracy/">Accuracy &amp; Benchmark Report</a></li>
 <li><a href="https://that-github-user.github.io/dromic/changelog/">Changelog</a></li>
 </ul>
 <h2 id="licensing-attribution">Licensing &amp; Attribution<a class="headerlink" href="#licensing-attribution" title="Permanent link">&para;</a></h2>
-<p>Licensed under the <a href="https://github.com/that-github-user/dromic/blob/main/LICENSE">MIT License</a>. Auxiliary-latitude series tables, rhumb-line formulations, and native Rust Karney (2013) geodesic and polygon-area algorithms are ported from <strong>GeographicLib v2.4</strong> (MIT/X11 License, Copyright Charles F. F. Karney); see <a href="https://github.com/that-github-user/dromic/blob/main/NOTICE">NOTICE</a> for full attribution and <a href="https://github.com/that-github-user/dromic/blob/main/CITATION.cff">CITATION.cff</a> for citation metadata.</p>
+<p>Licensed under the <a href="https://github.com/that-github-user/dromic/blob/main/LICENSE">MIT License</a>. Auxiliary-latitude series tables, rhumb-line and Karney (2024b) rhumb-polygon formulations, and Karney (2013) geodesic and polygon-area algorithms are ported from <strong>GeographicLib v2.4</strong> (MIT/X11 License, Copyright Charles F. F. Karney); see <a href="https://github.com/that-github-user/dromic/blob/main/NOTICE">NOTICE</a> for full attribution and <a href="https://github.com/that-github-user/dromic/blob/main/CITATION.cff">CITATION.cff</a> for citation metadata.</p>
 
 
 
