@@ -88,5 +88,6 @@ nav:
   - API Reference: api.md
   - Conventions & Recipes: conventions.md
   - Mathematical Derivation: derivation.md
+  - Loxodrome–Orthodrome Paper: loxodrome-orthodrome.md
   - Accuracy & Benchmarks: accuracy.md
   - Changelog: changelog.md

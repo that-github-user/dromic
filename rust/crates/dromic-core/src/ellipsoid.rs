@@ -10,6 +10,16 @@
 //! - `[11..17]`: `c_chi_phi` (6th-order Geodetic -> Conformal Fourier coefficients)
 //! - `[17..23]`: `c_phi_mu` (6th-order Rectifying -> Geodetic Fourier coefficients)
 //! - `[23..29]`: `c_chi_mu` (6th-order Rectifying -> Conformal Fourier coefficients)
+//!
+//! # Example
+//!
+//! ```
+//! use dromic_core::ellipsoid::EllipsoidParams;
+//!
+//! let sphere = EllipsoidParams::new(6_371_000.0, 0.0).unwrap();
+//! assert!(sphere.is_sphere);
+//! assert_eq!(sphere.rq, 6_371_000.0);
+//! ```
 
 use crate::constants::{
     C_CHI_MU, C_CHI_MU_EXACT, C_CHI_PHI, C_CHI_PHI_EXACT, C_MU_PHI, C_MU_PHI_EXACT, C_PHI_MU,

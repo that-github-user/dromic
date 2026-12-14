@@ -8,6 +8,22 @@
 //!
 //! ## 17-`f64` `RhumbLine` state layout
 //! `[lat1, lat1_valid, lon1_w, s_azi, c_azi, t_azi, ym1, xm1, inv_xc1, c2_m, xy_m, dist_n, dist_s, r_par1, is_pole1, is_merid, is_zonal]`
+//!
+//! # Example
+//!
+//! ```
+//! use dromic_core::table::{
+//!     pack_rhumb_line, pack_rhumb_point, rhumb_line_pos_scalar, rhumb_point_inverse,
+//! };
+//!
+//! let p1 = pack_rhumb_point(36.85, -76.29);
+//! let p2 = pack_rhumb_point(50.80, -1.09);
+//! let (azi, s12) = rhumb_point_inverse(&p1, &p2);
+//!
+//! let line = pack_rhumb_line(36.85, -76.29, azi);
+//! let (lat2, lon2) = rhumb_line_pos_scalar(s12, &line);
+//! assert!((lat2 - 50.80).abs() < 1e-11 && (lon2 - (-1.09)).abs() < 1e-11);
+//! ```
 
 #[cfg(feature = "std")]
 use core::cmp::Ordering;

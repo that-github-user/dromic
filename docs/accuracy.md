@@ -9,9 +9,9 @@ Validation uses a three-tier oracle architecture with zero shared series tables 
    * **1,014 cases** evaluated with `PyGeodesy 26.11.11` `RhumbAux(exact=True)` (elliptic-integral reference) across global uniform, near-zonal, high-latitude ($\lvert \phi_{\mathrm{deg}} \rvert \le 89.95^\circ$), short tactical, antimeridian, trans-oceanic, and deterministic pole/equator/meridian edge cases.
    * **100 ultra-near-polar cases** ($89.95^\circ < \lvert \phi_{\mathrm{deg}} \rvert < 90^\circ$, down to $(90 - 10^{-10})^\circ$) evaluated with a pure-stdlib 60-digit `decimal.Decimal` exact WGS84 reference solver (`tests/_decimal_oracle.py`).
 2. **Independent Vectorized Exact WGS84 Oracle (`tests/_exact_wgs84_oracle.py`):**
-   Uses 4-panel 8-point Gauss-Legendre quadrature of exact $M(\phi)$ and $d\psi/d\phi$ (in exact co-latitude near the poles), cross-checked against both `PyGeodesy.RhumbAux(exact=True)` and the 60-digit `Decimal` fixture before validating **1,200,000 stratified random pairs** across NumPy, Numba, and Rust SIMD backends.
+   Uses 4-panel 8-point Gauss-Legendre quadrature of exact $M(\phi)$ and $d\psi/d\phi$ (in exact co-latitude near the poles), cross-checked against both `PyGeodesy.RhumbAux(exact=True)` and the 60-digit `Decimal` fixture before validating **1,200,000 stratified random pairs** across NumPy, Numba, and Rust SIMD backends. Rhumb polygon areas are independently verified against 60–65-digit `Decimal` Gauss-Legendre integration of $\int_{\lambda_1}^{\lambda_2} c^2 \sin\xi(\phi(\lambda))\,d\lambda$.
 3. **Symbolic Coefficient & SIMD ULP Verification + Hypothesis Property Tests:**
-   * `scripts/derive_coeffs.py --check` symbolically derives all six $O(n^6)$ auxiliary-latitude Fourier tables, $R_q$, and all eight Karney (2013) order-6 geodesic tables (`A1m1`, `A2m1`, `C1`, `C1p`, `C2`, `A3`, `C3`, `C4`) in exact `fractions.Fraction` arithmetic and verifies `src/dromic/_constants.py`, `rust/crates/dromic-core/src/constants.rs`, and `rust/crates/dromic-core/src/geodesic/constants.rs` bit-for-bit.
+   * `scripts/derive_coeffs.py --check` symbolically derives all six $O(n^6)$ auxiliary-latitude Fourier tables, $R_q$, all eight Karney (2013) order-6 geodesic tables (`A1m1`, `A2m1`, `C1`, `C1p`, `C2`, `A3`, `C3`, `C4`), and Karney (2024b) $O(n^6)$ rhumb-area Fourier coefficients (`RHUMB_AREA_R_EXACT`) in exact `fractions.Fraction` arithmetic and verifies `src/dromic/_constants.py`, `src/dromic/_rhumb_area.py`, `rust/crates/dromic-core/src/constants.rs`, `rust/crates/dromic-core/src/geodesic/constants.rs`, and `rust/crates/dromic-core/src/rhumb/polygon.rs` bit-for-bit.
    * `scripts/derive_simd_coeffs.py --check` reproduces all 71 IEEE 754 `f64` compensated and Remez minimax constants in `rust/crates/dromic-core/src/simd/math.rs` using 80-digit `Decimal` arithmetic; `dromic-core` unit tests verify `<= 0.583 ULP` max error across 1,048,576-point sweeps against a 106-bit double-double oracle with `0 ULP` cross-ISA bit-identity (`scalar == avx2 == avx512 == neon`).
    * `tests/test_properties.py` runs 5,000 Hypothesis examples verifying direct/inverse round-trip, distance symmetry and reverse course, exact longitude wrap invariance up to `±DBL_MAX`, negative `s12` reversal, and geodesic symmetry/round-trip.
 
@@ -26,7 +26,7 @@ During validation, two precision limitations were identified in `PyGeodesy 26.11
 
 ---
 
-## 2. Empirical Accuracy Across 1,200,000 Stratified Pairs
+## 2. Empirical Accuracy Across 1,200,000 Stratified Pairs & Milestone 3 Solvers
 
 All six regimes (300k global uniform, 250k near-zonal down to $0$ and $10^{-15\,\circ}$, 250k high-latitude/near-polar up to $(90 - 10^{-10})^\circ$, 150k short tactical, 150k antimeridian + multi-rev wrap, 100k trans-oceanic):
 
@@ -36,11 +36,13 @@ All six regimes (300k global uniform, 250k near-zonal down to $0$ and $10^{-15\,
 | **`rhumb_inverse` azimuth error** | `0.0 deg` | `5.68e-14 deg` | `7.11e-14 deg` | `<= 1e-9 deg` (`2.27e-13` NP/NB) | `<= 1e-9 deg` |
 | **`rhumb_direct` surface position error** | `0.59 nanometers` | `12.38 nanometers` | — | **`12.48`** (Rust) / **`16.78 nanometers`** (NumPy) *(60-digit exact)* | Near-polar max `0.00–1.30 nanometers`; short max `3.54 nanometers`; 1.2M CI gate `<= 30.0 nanometers` includes up to `26.91 nanometers` of `float64` oracle input roundoff |
 | **Rust SIMD transcendentals (1M-pt double-double sweeps)** | `<= 0.50 ULP` | `<= 0.53 ULP` | — | `0.5823 ULP` | `sincos <= 0.525`, `tan <= 0.537`, `ln <= 0.530`, `asinh <= 0.542`, `atan <= 0.582`; `0 ULP` cross-ISA |
-| **`geodesic_*` (`pyproj` C / Rust SIMD Karney)** | `0.0` / `<= 1.9 nanometers` | `0.0` / `<= 11.2 nanometers` | `0.0` | `0.0` (`pyproj`) / `<= 15.0 nanometers` (Rust) | `0 ULP` `pyproj` parity (+ macOS ARM64 coincident clamp); Rust `<= 15 nanometers` across 1.2M stratified pairs with `0 ULP` `1T == MT` & cross-ISA |
+| **`geodesic_*` (Pure NumPy / `pyproj` C / Rust SIMD Karney)** | `<= 1.9 nanometers` | `<= 11.2 nanometers` | `0.0` (`pyproj`) | **`3.73–6.33 nanometers`** (NumPy 100k) / **`<= 15.0 nanometers`** (Rust 1.2M) | Zero-`pyproj` pure-NumPy & Rust SIMD both `<= 15 nanometers` globally with `0 ULP` `1T == MT`; `0 ULP` `pyproj` parity when optional `dromic[pyproj]` is used |
+| **`rhumb_polygon_area_perimeter` (Karney 2024b, NumPy & Rust)** | `< 1e-4 m²` | — | — | **`< 1e-2 m²`** *(65-digit Gauss-Legendre)* | 100 polygons x 5 ellipsoids (tiny `0.5 m²`, continental, antimeridian, polar cap, pole lune, oblate/sphere/prolate); `0.000e+00 m²` NumPy vs. Rust diff on `M = 1,000` polygon |
+| **`geodesic_rhumb_[segment_]intersect[ions]` (NumPy & Rust)** | `< 0.5 nanometers` | — | — | **`2.88 nanometers`** *(measured)* / `<= 15 nanometers` | Surface residual between `GeodLine` and `RhumbDirect` across 0/1/2/3-root, antimeridian, Clairaut-tangent, polar, and `89.9999°` spiral regimes; `0 ULP` `1T == MT` |
 | **`geodesic_cross_track` / `rhumb_cross_track` orthogonality** | `< 1e-12 deg` | — | — | `<= 4.5e-9 deg` / `3.7e-12 deg` | 10,000 global random legs (incl. near-antipodal & polar spirals) |
 | **Cross-path parity (1T vs MT within backend; `scalar == avx2 == avx512 == neon` Rust)** | `0 ULP` | `0 ULP` | `0 ULP` | `0 ULP` | `<= 15 nanometers` across distinct OS `libm` vs SIMD implementations |
 | **Custom `Ellipsoid` (`GRS80`, `CLARKE1866`, `MARS`, `MOON`, $\lvert f \rvert \le 0.01$)** | `1.86 nanometers` | — | — | `5.6–68.9 nanometers` | Nanometer-exact across oblate, spherical ($f = 0$), and prolate bodies |
-| **Python Array API (`_rhumb_array_api`) & Autodiff** | `0 ULP` | `0 ULP` | — | `0 ULP` (`array-api-strict`) | XLA `jax.jit <= 14.9 nanometers`; `0` `NaN` reverse-mode AD gradients on polar/coincident inputs |
+| **Python Array API (`_rhumb_array_api` & `_geodesic_array_api`) & Autodiff** | `0 ULP` (rhumb) | — | — | `0 ULP` (rhumb) / **`5.59–6.35 nanometers`** (WGS84 geod `f64`) | `<= 15 nanometers` Array API Karney geodesic across 5 ellipsoids (`array-api-strict`); **`0` `NaN`/`Inf` reverse-mode VJP gradients** across all 19 inverse + 8 direct singular regimes in `float64` & `float32` |
 
 ---
 
@@ -58,7 +60,7 @@ All six regimes (300k global uniform, 250k near-zonal down to $0$ and $10^{-15\,
 2. **Same-formula Python rhumb baseline (`PyGeodesy 26.11.11 RhumbAux`):** `RhumbAux(exact=False)` evaluates the identical Karney 2024 $O(n^6)$ auxiliary-latitude series (`1,237.9 µs/pair` inverse = `807.8 pairs/s`, `1,769.0 µs/pair` direct = `565.3 pairs/s`), engineered for scalar pure-Python object ergonomics rather than vectorized arrays.
 3. **Regenerating charts:** `python scripts/generate_charts.py` (stdlib only, zero third-party plotting dependencies; enforces zero text overlaps via `_assert_no_text_overlaps`).
 
-### Windows `AMD64` Scaling (`N = 1` to `N = 10,000,000`, 32-core Windows 11, Python 3.12.16, NumPy 2.5.5, pyproj 3.8.0, Numba 0.68.1 `fastmath=False`, `dromic-rs 0.6.0 avx2+fma`)
+### Windows `AMD64` Scaling (`N = 1` to `N = 10,000,000`, 32-core Windows 11, Python 3.12.16, NumPy 2.5.5, pyproj 3.8.0, Numba 0.68.1 `fastmath=False`, `dromic-rs` `avx2+fma`)
 
 #### Inverse (`ns/pair`, ratios vs Baseline `pyproj.Geod.inv` at same `N`, standard allocating API)
 
@@ -108,6 +110,19 @@ All six regimes (300k global uniform, 250k near-zonal down to $0$ and $10^{-15\,
 | `MARS` / `FAI_SPHERE` `geodesic_inverse` (`1M`) | `pyproj` C | — | **`8.88`** / **`3.22 ns/pair`** | **`113` / `311 Mpairs/s`** custom ellipsoids |
 | `GRS80` / `MARS` / `FAI_SPHERE` `rhumb_inverse` (`1M`) | `55.1` / `23.1 ns` (`8T`) | `10.9` / `7.71 ns` | **`2.62` / `2.64` / `2.65 ns`** | **`377–382 Mpairs/s`** custom ellipsoids |
 
+#### Milestone 3 (`v0.7.0`) Solvers & Zero-`pyproj` Benchmarks (AMD64 Windows, `dromic 0.7.0` / `dromic-rs 0.7.0 avx2+fma`)
+
+| Call / Workload | Pure Python / NumPy (Zero `pyproj`) | Optional Rust (`dromic[rust]`) | Accuracy / Notes |
+| :--- | ---: | ---: | :--- |
+| `geodesic_inverse` (`100k`, `geodesic_backend="numpy"`) | `1,118.9 ns` (`1T`) / **`891.4 ns`** (`8T`, `1.12 M/s`) | **`12.3 ns`** (`81.3 M/s`) | Max err **`3.73 nanometers`** vs `pyproj.Geod` (scalar `18.03 µs`) |
+| `geodesic_direct` (`100k`, `geodesic_backend="numpy"`) | `206.2 ns` (`1T`) / **`136.8 ns`** (`8T`, `7.31 M/s`) | **`4.5 ns`** (`222 M/s`) | Max err **`6.33 nanometers`**; **faster than 1T `pyproj.Geod.fwd` C (`180.7 ns`) with zero C extensions** (scalar `3.99 µs`) |
+| `geodesic_distance` (`100k`, `geodesic_backend="numpy"`) | `802.0 ns` (`1T`) / **`798.0 ns`** (`8T`, `1.25 M/s`) | **`6.6 ns`** (`151 M/s` at `1M`) | Pure-NumPy Karney (2013), `0-ULP` `1T == 8T` |
+| `rhumb_polygon_area_perimeter` (`M = 1,000` vertices) | `3.585 ms` (`3.59 µs/vertex`) | **`100.4 µs`** (`100.4 ns/vertex`) | **`35.7x`** Rust speedup; `< 1e-2 m²` vs 65-digit Gauss-Legendre (`0.000e+00 m²` NP vs Rust diff) |
+| `geodesic_rhumb_intersect` (`N = 1` / `10k`) | `76.76 µs` / `1,979.3 ms` (`8T`) | **`2.11 µs`** *(direct `1.95 µs`)* / **`4.03 ms`** (`0.40 µs/pair`, `2.48 M/s`) | **`36.4x` scalar / `491x` batch**; `<= 15 nanometers` surface residual |
+| `geodesic_rhumb_segment_intersect` (`N = 1` / `10k`) | `100.72 µs` / `983.8 ms` (`8T`) | **`1.96 µs`** *(direct `1.64 µs`)* / **`1.49 ms`** (`0.15 µs/pair`, `6.71 M/s`) | **`51.3x` scalar / `660x` batch**; first crossing (`0–3` roots) |
+| `geodesic_rhumb_segment_intersections` (interior 3-root S-curve) | `216.8 µs` | **`4.12 µs`** *(direct `3.83 µs`)* | **`52.6x`** Rust speedup; all `0–3` crossings sorted by ascending `s_geod` |
+| GeoArrow round-trip (`to_geoarrow` + `from_lonlat`, `10k` pts) | **`58.5 µs`** | — | Pure stdlib `ctypes` + `numpy` (`0` `pyarrow` / `shapely` deps) |
+
 ---
 
 ### Linux `x86_64` CI (`ubuntu-24.04`, 4 vCPUs, Python 3.12.16, NumPy 2.5.5, pyproj 3.8.0, `dromic-rs 0.6.0 avx512`)
@@ -125,7 +140,7 @@ All six regimes (300k global uniform, 250k near-zonal down to $0$ and $10^{-15\,
 | `10,000,000` | Direct | `353.3 ns` | `30.2` (`11.70x`) / **`10.7 ns` (`33.02x`, `93.8 M/s`)** | `157.9 ns` (`2.24x`) | `55.3 ns` (`6.39x`) | `22.4` (`15.8x`) / **`8.4 ns` (`42.06x`, `119.3 M/s`)** |
 | `1,000,000` | Distance | `936.6 ns` *(Hav `51.7 ns`)* | `77.8` / **`29.5 ns` (`31.75x`, `33.9 M/s`, `1.75x` Hav)** | `100.9 ns` (`9.28x`) | `36.4 ns` (`25.73x`) | **`15.0` (`3.45x` Hav)** / **`5.4 ns` (`173.4x`, `185.9 M/s`, `9.6x` Hav)** |
 
-*(Additional Linux `x86_64` 4-vCPU AVX-512 Rust highlights: `geodesic_pdist(1k, cond)` **`14.79 ns/cell` (`67.6 M/s`, `11.6x` vs 8T C)**, `geodesic_cdist` **`27.45 ns/cell` (`36.4 M/s`, `12.1x`)**, `rhumb_pdist(1k, cond)` **`2.14 ns/cell` (`466 M/s`)**, `GRS80`/`MARS`/`FAI_SPHERE` rhumb **`6.63`/`6.59`/`4.90 ns`**, `MARS`/`FAI_SPHERE` geod **`36.01`/`7.34 ns`**, `geodesic_intersect(10k)` **`0.91 µs` (`5.9x`)**, `geodesic_segment_intersect(10k)` **`1.35 µs` (`5.6x`)**, `geodesic_cross_track(10k)` **`2.95 µs` (`7.9x`)**, `geodesic`/`rhumb_nearest_on_path(1k x 1k)` **`18.27`/`28.83 ms` (`7.1x`/`7.2x`)**, `Table(100k)` rhumb **`92`/`174 µs`** & geod **`89`/`194 µs`**, `dromic.rust.rhumb_distance_scalar` **`166.8 ns` (`6.0 M/s`)**, `dromic.rust.geodesic_direct_scalar` **`342.3 ns`**, default `geodesic_inverse(8T C)` **`338.7 ns` (`2.77x`)**, `geodesic_direct(8T C)` **`135.6 ns` (`2.61x`)**.)*
+*(Additional Linux `x86_64` 4-vCPU AVX-512 Rust highlights: `geodesic_pdist(1k, cond)` **`14.79 ns/cell` (`67.6 M/s`, `11.6x` vs 8T C)**, `geodesic_cdist` **`27.45 ns/cell` (`36.4 M/s`, `12.1x`)**, `rhumb_pdist(1k, cond)` **`2.14 ns/cell` (`466 M/s`)**, `GRS80`/`MARS`/`FAI_SPHERE` rhumb **`6.63`/`6.59`/`4.90 ns`**, `MARS`/`FAI_SPHERE` geod **`36.01`/`7.34 ns`**, `geodesic_intersect(10k)` **`0.91 µs` (`5.9x`)**, `geodesic_segment_intersect(10k)` **`1.35 µs` (`5.6x`)**, `geodesic_cross_track(10k)` **`2.95 µs` (`7.9x`)**, `geodesic`/`rhumb_nearest_on_path(1k x 1k)` **`18.27`/`28.83 ms` (`7.1x`/`7.2x`)**, `Table(100k)` rhumb **`92`/`174 µs`** & geod **`89`/`194 µs`**, `dromic.rust.rhumb_distance_scalar` **`166.8 ns` (`6.0 M/s`)**, `dromic.rust.geodesic_direct_scalar` **`342.3 ns`**, optional `pyproj` `geodesic_inverse(8T C)` **`338.7 ns` (`2.77x`)**, `geodesic_direct(8T C)` **`135.6 ns` (`2.61x`)**.)*
 
 ---
 
@@ -144,7 +159,7 @@ All six regimes (300k global uniform, 250k near-zonal down to $0$ and $10^{-15\,
 | `10,000,000` | Direct | `351.6 ns` | `109.7` (`3.21x`) / **`27.8 ns` (`12.65x`, `36.0 M/s`)** | `209.2 ns` (`1.68x`) | `46.1 ns` (`7.63x`) | `75.5` (`4.66x`) / **`19.1 ns` (`18.41x`, `52.3 M/s`)** |
 | `1,000,000` | Distance | `904.7 ns` *(Hav `62.6 ns`)* | `259.3` / **`68.1 ns` (`13.28x`, `14.7 M/s`)** | `162.9 ns` (`5.55x`) | `31.4 ns` (`28.81x`) | **`57.6` (`1.09x` Hav)** / **`15.2 ns` (`59.52x`, `65.9 M/s`, `4.1x` Hav)** |
 
-*(Additional Linux `aarch64` 4-vCPU NEON Rust highlights: `geodesic_pdist(1k, cond)` **`32.43 ns/cell` (`30.8 M/s`, `4.3x` vs 8T C)**, `geodesic_cdist` **`64.06 ns/cell` (`15.6 M/s`, `3.8x`)**, `rhumb_pdist(1k, cond)` **`5.50 ns/cell` (`182 M/s`)**, `GRS80`/`MARS`/`FAI_SPHERE` rhumb **`18.99`/`18.95`/`14.44 ns`**, `MARS`/`FAI_SPHERE` geod **`77.00`/`17.63 ns`**, `geodesic_intersect(10k)` **`0.65 µs` (`8.3x`)**, `geodesic_segment_intersect(10k)` **`0.99 µs` (`7.8x`)**, `geodesic_cross_track(10k)` **`2.27 µs` (`11.2x`)**, `geodesic`/`rhumb_nearest_on_path(1k x 1k)` **`15.46`/`23.54 ms` (`9.7x`/`10.4x`)**, `Table(100k)` rhumb **`141`/`261 µs`** & geod **`101`/`206 µs`**, `dromic.rust.rhumb_distance_scalar` **`220.8 ns` (`4.5 M/s`)**, `dromic.rust.geodesic_direct_scalar` **`374.0 ns`**, default `geodesic_inverse(8T C)` **`247.3 ns` (`3.66x`)**, `geodesic_direct(8T C)` **`97.8 ns` (`3.61x`)**.)*
+*(Additional Linux `aarch64` 4-vCPU NEON Rust highlights: `geodesic_pdist(1k, cond)` **`32.43 ns/cell` (`30.8 M/s`, `4.3x` vs 8T C)**, `geodesic_cdist` **`64.06 ns/cell` (`15.6 M/s`, `3.8x`)**, `rhumb_pdist(1k, cond)` **`5.50 ns/cell` (`182 M/s`)**, `GRS80`/`MARS`/`FAI_SPHERE` rhumb **`18.99`/`18.95`/`14.44 ns`**, `MARS`/`FAI_SPHERE` geod **`77.00`/`17.63 ns`**, `geodesic_intersect(10k)` **`0.65 µs` (`8.3x`)**, `geodesic_segment_intersect(10k)` **`0.99 µs` (`7.8x`)**, `geodesic_cross_track(10k)` **`2.27 µs` (`11.2x`)**, `geodesic`/`rhumb_nearest_on_path(1k x 1k)` **`15.46`/`23.54 ms` (`9.7x`/`10.4x`)**, `Table(100k)` rhumb **`141`/`261 µs`** & geod **`101`/`206 µs`**, `dromic.rust.rhumb_distance_scalar` **`220.8 ns` (`4.5 M/s`)**, `dromic.rust.geodesic_direct_scalar` **`374.0 ns`**, optional `pyproj` `geodesic_inverse(8T C)` **`247.3 ns` (`3.66x`)**, `geodesic_direct(8T C)` **`97.8 ns` (`3.61x`)**.)*
 
 ---
 

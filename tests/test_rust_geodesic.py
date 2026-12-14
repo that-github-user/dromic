@@ -23,7 +23,7 @@ import warnings
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 import numpy as np
 import pyproj
@@ -311,14 +311,15 @@ class _StrictSwapArray:
 
 def test_m2_default_lazy_import_geodesic_controls_and_auto_backend() -> None:
     """Default import auto-activates Rust if installed, else numpy/pyproj; auto resolves."""
-    # 1a. Default unset DROMIC_BACKEND without dromic_rs: numpy/pyproj, zero pyproj/numba imports
+    # 1a. Default unset DROMIC_BACKEND without dromic_rs (with pyproj available): numpy/pyproj lazy
     code_no_rs = (
-        "import sys\n"
+        "import importlib.util, sys\n"
         "sys.modules['dromic_rs'] = None\n"
+        "has_pp = importlib.util.find_spec('pyproj') is not None\n"
         "import dromic\n"
         "assert dromic.get_backend() == 'numpy'\n"
         "assert dromic.get_rhumb_backend() == 'numpy'\n"
-        "assert dromic.get_geodesic_backend() == 'pyproj'\n"
+        "assert dromic.get_geodesic_backend() == ('pyproj' if has_pp else 'numpy')\n"
         "assert not ({'numba', 'pyproj', 'pygeodesy', 'pytest'} & set(sys.modules))\n"
         "pts = dromic.from_lonlat([[-76.29, 36.85], [-5.53, 50.11]])\n"
         "assert pts.shape == (2, 2) and pts[0, 0] == 36.85 and pts[0, 1] == -76.29\n"
@@ -336,13 +337,41 @@ def test_m2_default_lazy_import_geodesic_controls_and_auto_backend() -> None:
     )
     assert proc_no_rs.returncode == 0, f"Pure-Python M2 isolation failed:\n{proc_no_rs.stderr}"
 
+    # 1a-ii. Unset DROMIC_BACKEND without dromic_rs AND without pyproj -> (numpy, numpy),
+    #        and set_geodesic_backend('pyproj') raises actionable ImportError for dromic[pyproj]
+    code_no_rs_no_pp = (
+        "import sys\n"
+        "sys.modules['dromic_rs'] = None\n"
+        "sys.modules['pyproj'] = None\n"
+        "import dromic\n"
+        "assert dromic.get_rhumb_backend() == 'numpy'\n"
+        "assert dromic.get_geodesic_backend() == 'numpy'\n"
+        "dromic.geodesic_inverse(10.0, 20.0, 30.0, 40.0)\n"
+        "try:\n"
+        "    dromic.set_geodesic_backend('pyproj')\n"
+        "except ImportError as exc:\n"
+        "    assert 'dromic[pyproj]' in str(exc), str(exc)\n"
+        "else:\n"
+        "    raise AssertionError('Expected ImportError when pyproj is unavailable')\n"
+    )
+    proc_nopp = subprocess.run(
+        [sys.executable, "-c", code_no_rs_no_pp],
+        env=_clean_env(),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc_nopp.returncode == 0, f"Zero-pyproj isolation failed:\n{proc_nopp.stderr}"
+
     # 1b. Default unset DROMIC_BACKEND on host: auto-Rust if dromic_rs installed, zero pyproj/numba
     code_default = (
         "import importlib.util, sys, dromic\n"
         "has_rs = importlib.util.find_spec('dromic_rs') is not None\n"
+        "has_pp = importlib.util.find_spec('pyproj') is not None\n"
         "assert dromic.get_backend() == ('rust' if has_rs else 'numpy')\n"
         "assert dromic.get_rhumb_backend() == ('rust' if has_rs else 'numpy')\n"
-        "assert dromic.get_geodesic_backend() == ('rust' if has_rs else 'pyproj')\n"
+        "assert dromic.get_geodesic_backend() == ("
+        "'rust' if has_rs else ('pyproj' if has_pp else 'numpy'))\n"
         "assert not ({'numba', 'pyproj', 'pygeodesy', 'pytest'} & set(sys.modules))\n"
         "dromic.rhumb_inverse(10.0, 20.0, 30.0, 40.0)\n"
         "if has_rs:\n"
@@ -358,13 +387,15 @@ def test_m2_default_lazy_import_geodesic_controls_and_auto_backend() -> None:
     )
     assert proc_def.returncode == 0, f"Default M2 auto-Rust isolation failed:\n{proc_def.stderr}"
 
-    # 1c. Explicit DROMIC_BACKEND=numpy overrides auto-Rust without importing dromic_rs
+    # 1c. Explicit DROMIC_BACKEND=numpy activates (numpy, numpy) without importing dromic_rs/pyproj
     code_np_override = (
         "import sys, dromic\n"
         "assert dromic.get_backend() == 'numpy'\n"
         "assert dromic.get_rhumb_backend() == 'numpy'\n"
-        "assert dromic.get_geodesic_backend() == 'pyproj'\n"
+        "assert dromic.get_geodesic_backend() == 'numpy'\n"
         "assert not ({'dromic_rs', 'numba', 'pyproj', 'pygeodesy', 'pytest'} & set(sys.modules))\n"
+        "dromic.geodesic_inverse(10.0, 20.0, 30.0, 40.0)\n"
+        "assert not ({'dromic_rs', 'numba', 'pyproj'} & set(sys.modules))\n"
     )
     proc_np = subprocess.run(
         [sys.executable, "-c", code_np_override],
@@ -375,14 +406,15 @@ def test_m2_default_lazy_import_geodesic_controls_and_auto_backend() -> None:
     )
     assert proc_np.returncode == 0, f"DROMIC_BACKEND=numpy override failed:\n{proc_np.stderr}"
 
-    # 2. DROMIC_BACKEND=auto fallback when neither dromic_rs nor numba is available -> numpy/pyproj
+    # 2a. DROMIC_BACKEND=auto fallback without dromic_rs/numba -> (numpy, pyproj|numpy)
     code_auto_none = (
-        "import sys\n"
+        "import importlib.util, sys\n"
         "sys.modules['dromic_rs'] = None\n"
         "sys.modules['numba'] = None\n"
+        "has_pp = importlib.util.find_spec('pyproj') is not None\n"
         "import dromic\n"
         "assert dromic.get_rhumb_backend() == 'numpy'\n"
-        "assert dromic.get_geodesic_backend() == 'pyproj'\n"
+        "assert dromic.get_geodesic_backend() == ('pyproj' if has_pp else 'numpy')\n"
         "assert 'pyproj' not in sys.modules\n"
     )
     proc_an = subprocess.run(
@@ -394,14 +426,36 @@ def test_m2_default_lazy_import_geodesic_controls_and_auto_backend() -> None:
     )
     assert proc_an.returncode == 0, f"DROMIC_BACKEND=auto fallback failed:\n{proc_an.stderr}"
 
+    # 2b. DROMIC_BACKEND=auto fallback without dromic_rs/numba/pyproj -> (numpy, numpy)
+    code_auto_zero = (
+        "import sys\n"
+        "sys.modules['dromic_rs'] = None\n"
+        "sys.modules['numba'] = None\n"
+        "sys.modules['pyproj'] = None\n"
+        "import dromic\n"
+        "assert dromic.get_rhumb_backend() == 'numpy'\n"
+        "assert dromic.get_geodesic_backend() == 'numpy'\n"
+    )
+    proc_az = subprocess.run(
+        [sys.executable, "-c", code_auto_zero],
+        env=_clean_env(DROMIC_BACKEND="auto"),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc_az.returncode == 0, (
+        f"DROMIC_BACKEND=auto zero-opt fallback failed:\n{proc_az.stderr}"
+    )
+
     # 3. DROMIC_BACKEND=auto fallback to numba when dromic_rs is unavailable
     code_auto_nb = (
         "import importlib.util, sys\n"
         "sys.modules['dromic_rs'] = None\n"
         "has_nb = importlib.util.find_spec('numba') is not None\n"
+        "has_pp = importlib.util.find_spec('pyproj') is not None\n"
         "import dromic\n"
         "assert dromic.get_rhumb_backend() == ('numba' if has_nb else 'numpy')\n"
-        "assert dromic.get_geodesic_backend() == 'pyproj'\n"
+        "assert dromic.get_geodesic_backend() == ('pyproj' if has_pp else 'numpy')\n"
         "assert 'pyproj' not in sys.modules\n"
     )
     proc_nb = subprocess.run(
@@ -413,7 +467,8 @@ def test_m2_default_lazy_import_geodesic_controls_and_auto_backend() -> None:
     )
     assert proc_nb.returncode == 0, f"DROMIC_BACKEND=auto numba fallback failed:\n{proc_nb.stderr}"
 
-    # 4. In-process geodesic backend validation & scoped restoration
+    # 4. In-process geodesic backend validation, GeodesicBackend literal & scoped restoration
+    assert get_args(dromic.GeodesicBackend) == ("numpy", "pyproj", "rust")
     orig_r = dromic.get_rhumb_backend()
     orig_g = dromic.get_geodesic_backend()
     orig_par, orig_thr = dromic.get_numba_parallel()
@@ -423,11 +478,13 @@ def test_m2_default_lazy_import_geodesic_controls_and_auto_backend() -> None:
         with pytest.raises(ValueError):
             dromic.geodesic_backend("invalid")  # type: ignore[arg-type]
 
+        dromic.set_geodesic_backend("numpy")
+        assert dromic.get_geodesic_backend() == "numpy"
         dromic.set_geodesic_backend("pyproj")
         assert dromic.get_geodesic_backend() == "pyproj"
         with dromic.backend("auto"):
             assert dromic.get_rhumb_backend() in ("rust", "numba", "numpy")
-            assert dromic.get_geodesic_backend() in ("rust", "pyproj")
+            assert dromic.get_geodesic_backend() in ("rust", "pyproj", "numpy")
         assert dromic.get_geodesic_backend() == "pyproj"
     finally:
         dromic.set_rhumb_backend(orig_r, parallel=orig_par, parallel_threshold=orig_thr)
@@ -1319,8 +1376,8 @@ def test_rust_geodesic_f32_broadcast_strided_out_aliasing_and_masked() -> None:
                 assert np.isfinite(arr[0]) and np.isfinite(arr[3])
                 assert np.isnan(arr[1]) and np.isnan(arr[2])
 
-        # 5. `dromic.rust` direct METH_FASTCALL M2 geodesic & geometry scalar callables
-        assert dromic_rs.__abi_version__ == 2
+        # 5. `dromic.rust` direct METH_FASTCALL M2/M3 geodesic & geometry scalar callables
+        assert dromic_rs.__abi_version__ == 3
         import dromic.rust as drs
 
         ga1, ga2, gs = drs.geodesic_inverse_scalar(36.85, -76.29, 50.11, -5.53)
@@ -1702,30 +1759,31 @@ def test_rust_nearest_on_path_point_table_geodesic_and_contextvars() -> None:
             ak_i, ak_d = tbl.nearest_k(0.0, 0.0, t_lats.size + 20, metric="geodesic")
             assert ak_i.shape == (n_val,) and np.all(np.isfinite(ak_d))
 
-    # 3. `geodesic_backend` contextvars 8-thread + coroutine isolation
+    # 3. `geodesic_backend` contextvars 8-thread + coroutine isolation (numpy, pyproj, rust)
     orig_r = dromic.get_rhumb_backend()
     orig_g = dromic.get_geodesic_backend()
     orig_par, orig_thr = dromic.get_numba_parallel()
     try:
         dromic.set_backend("numpy")
-        assert dromic.get_geodesic_backend() == "pyproj"
+        assert dromic.get_geodesic_backend() == "numpy"
         ref_d = dromic.geodesic_distance_scalar(36.85, -76.29, 50.11, -5.53)
         barrier = threading.Barrier(8)
+        backends_3 = ("rust", "pyproj", "numpy")
 
         def _worker(tid: int) -> int:
             barrier.wait(timeout=10.0)
-            for it in range(40):
-                want = "rust" if ((tid + it) & 1) == 0 else "pyproj"
+            for it in range(42):
+                want = backends_3[(tid + it) % 3]
                 with dromic.geodesic_backend(want):  # type: ignore[arg-type]
                     assert dromic.get_geodesic_backend() == want
                     got = dromic.geodesic_distance_scalar(36.85, -76.29, 50.11, -5.53)
                     assert abs(got - ref_d) <= 1.5e-8
                     assert dromic.get_geodesic_backend() == want
-            return 40
+            return 42
 
         with ThreadPoolExecutor(max_workers=8) as pool:
-            assert [f.result() for f in [pool.submit(_worker, i) for i in range(8)]] == [40] * 8
-        assert dromic.get_geodesic_backend() == "pyproj"
+            assert [f.result() for f in [pool.submit(_worker, i) for i in range(8)]] == [42] * 8
+        assert dromic.get_geodesic_backend() == "numpy"
 
         @types.coroutine
         def _yield() -> Iterator[None]:
@@ -1744,7 +1802,7 @@ def test_rust_nearest_on_path_point_table_geodesic_and_contextvars() -> None:
             seen.append(dromic.get_geodesic_backend())
             return seen
 
-        specs = [("rust", 5), ("pyproj", 6), ("rust", 4), ("pyproj", 3)]
+        specs = [("rust", 5), ("pyproj", 6), ("numpy", 4), ("rust", 3)]
         running = [(contextvars.copy_context(), _task(w, st)) for w, st in specs]
         results: list[list[str] | None] = [None] * len(running)
         pending = list(range(len(running)))
@@ -1756,12 +1814,12 @@ def test_rust_nearest_on_path_point_table_geodesic_and_contextvars() -> None:
                 except StopIteration as stop:
                     results[idx] = stop.value
                     pending.remove(idx)
-            assert dromic.get_geodesic_backend() == "pyproj"
+            assert dromic.get_geodesic_backend() == "numpy"
 
-        assert results[0] == ["rust"] * 5 + ["pyproj"]
-        assert results[1] == ["pyproj"] * 6 + ["pyproj"]
-        assert results[2] == ["rust"] * 4 + ["pyproj"]
-        assert results[3] == ["pyproj"] * 3 + ["pyproj"]
+        assert results[0] == ["rust"] * 5 + ["numpy"]
+        assert results[1] == ["pyproj"] * 6 + ["numpy"]
+        assert results[2] == ["numpy"] * 4 + ["numpy"]
+        assert results[3] == ["rust"] * 3 + ["numpy"]
     finally:
         dromic.set_rhumb_backend(orig_r, parallel=orig_par, parallel_threshold=orig_thr)
         dromic.set_geodesic_backend(orig_g)

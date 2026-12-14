@@ -3,6 +3,16 @@
 //! Critical invariant: when `threads == Some(1)`, `!parallel`, or `n < parallel_threshold`,
 //! work executes inline on the calling thread **without initializing Rayon**. This keeps
 //! `os.fork()` safe in single-threaded callers and eliminates pool-init latency on tiny batches.
+//!
+//! # Example
+//!
+//! ```
+//! use dromic_core::pool::ExecOpts;
+//!
+//! assert!(!ExecOpts::SERIAL.should_parallelize(1_000_000));
+//! let opts = ExecOpts::default();
+//! assert!(!opts.should_parallelize(16));
+//! ```
 
 #[cfg(feature = "rayon")]
 use std::collections::HashMap;

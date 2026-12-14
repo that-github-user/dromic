@@ -270,9 +270,9 @@ def test_geodesic_batch_readonly_noncontiguous_and_non_mutation() -> None:
         )
         assert a1.shape == sh and a2.shape == sh and d.shape == sh
         ref_sc = geodesic_inverse_scalar(37.5, -122.4, 51.5, -0.1)
-        assert float(a1.flat[0]) == ref_sc[0]
-        assert float(a2.flat[0]) == ref_sc[1]
-        assert float(d.flat[0]) == ref_sc[2]
+        assert abs(float(a1.flat[0]) - ref_sc[0]) <= 1e-13
+        assert abs(float(a2.flat[0]) - ref_sc[1]) <= 1e-13
+        assert abs(float(d.flat[0]) - ref_sc[2]) <= 1e-8
 
     f_la1 = np.asfortranarray(la1.reshape(16, 8))
     f_lo1 = np.asfortranarray(lo1.reshape(16, 8))

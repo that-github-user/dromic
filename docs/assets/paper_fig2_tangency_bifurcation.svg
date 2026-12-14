@@ -1,0 +1,200 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="470" viewBox="0 0 960 470" role="img" aria-label="Tangency bifurcation error versus offset comparing Clairaut-Mercator and Naive Newton">
+<rect x="0.5" y="0.5" width="959" height="469" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+<text x="480.0" y="26.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13.8" font-weight="700" fill="#0f172a" text-anchor="middle">Figure 2: Multiplicity-2 Tangency Bifurcation — Clairaut-Mercator vs. Naive Newton</text>
+<text x="480.0" y="44.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.1" font-weight="400" fill="#475569" text-anchor="middle">Merging double roots across 12 decades of offset Delta phi (WGS84, verified against 84-digit ODE oracle)</text>
+<rect x="76.0" y="88.0" width="380.0" height="274.0" fill="#fafbfc" stroke="#cbd5e1" stroke-width="1"/>
+<text x="266.0" y="77.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.0" font-weight="700" fill="#0f172a" text-anchor="middle">(a) Parallel Tangency (Vertex Kissing Parallel)</text>
+<line class="panel-grid" x1="85.0" y1="88.0" x2="85.0" y2="362.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="85.0" y="377.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.8" font-weight="400" fill="#475569" text-anchor="middle">1e-12</text>
+<line class="panel-grid" x1="145.4" y1="88.0" x2="145.4" y2="362.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="145.4" y="377.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.8" font-weight="400" fill="#475569" text-anchor="middle">1e-10</text>
+<line class="panel-grid" x1="205.7" y1="88.0" x2="205.7" y2="362.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="205.7" y="377.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.8" font-weight="400" fill="#475569" text-anchor="middle">1e-8</text>
+<line class="panel-grid" x1="266.0" y1="88.0" x2="266.0" y2="362.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="266.0" y="377.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.8" font-weight="400" fill="#475569" text-anchor="middle">1e-6</text>
+<line class="panel-grid" x1="326.3" y1="88.0" x2="326.3" y2="362.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="326.3" y="377.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.8" font-weight="400" fill="#475569" text-anchor="middle">1e-4</text>
+<line class="panel-grid" x1="386.6" y1="88.0" x2="386.6" y2="362.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="386.6" y="377.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.8" font-weight="400" fill="#475569" text-anchor="middle">1e-2</text>
+<line class="panel-grid" x1="447.0" y1="88.0" x2="447.0" y2="362.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="447.0" y="377.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.8" font-weight="400" fill="#475569" text-anchor="middle">1</text>
+<line class="panel-grid" x1="76.0" y1="357.5" x2="456.0" y2="357.5" stroke="#e2e8f0" stroke-width="1"/>
+<text x="70.0" y="360.7" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.8" font-weight="400" fill="#475569" text-anchor="end">0.1</text>
+<line class="panel-grid" x1="76.0" y1="334.8" x2="456.0" y2="334.8" stroke="#e2e8f0" stroke-width="1"/>
+<text x="70.0" y="338.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.8" font-weight="400" fill="#475569" text-anchor="end">1</text>
+<line class="panel-grid" x1="76.0" y1="289.5" x2="456.0" y2="289.5" stroke="#e2e8f0" stroke-width="1"/>
+<text x="70.0" y="292.7" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.8" font-weight="400" fill="#475569" text-anchor="end">100</text>
+<line class="panel-grid" x1="76.0" y1="244.2" x2="456.0" y2="244.2" stroke="#e2e8f0" stroke-width="1"/>
+<text x="70.0" y="247.4" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.8" font-weight="400" fill="#475569" text-anchor="end">1e4</text>
+<line class="panel-grid" x1="76.0" y1="199.0" x2="456.0" y2="199.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="70.0" y="202.2" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.8" font-weight="400" fill="#475569" text-anchor="end">1 mm</text>
+<line class="panel-grid" x1="76.0" y1="153.7" x2="456.0" y2="153.7" stroke="#e2e8f0" stroke-width="1"/>
+<text x="70.0" y="156.9" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.8" font-weight="400" fill="#475569" text-anchor="end">10 cm</text>
+<line class="panel-grid" x1="76.0" y1="108.4" x2="456.0" y2="108.4" stroke="#e2e8f0" stroke-width="1"/>
+<text x="70.0" y="111.6" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.8" font-weight="400" fill="#475569" text-anchor="end">10 m</text>
+<line x1="76.0" y1="308.2" x2="456.0" y2="308.2" stroke="#0891b2" stroke-width="1.0" stroke-dasharray="4,3"/>
+<path d="M 85.0 192.1 L 115.2 203.5 L 145.4 214.8 L 175.5 226.1 L 205.7 237.4 L 235.8 248.8 L 266.0 260.1 L 296.2 271.4 L 326.3 282.7 L 356.5 294.0 L 386.6 305.4 L 416.8 316.7 L 447.0 328.0" fill="none" stroke="#64748b" stroke-width="1.2" stroke-dasharray="2,3"/>
+<path d="M 447.0 322.0 L 416.8 310.4 L 386.6 225.2 L 356.5 292.1 L 326.3 203.4 L 296.2 276.7 L 266.0 192.1 L 235.8 234.1 L 205.7 187.5 L 175.5 97.1 L 145.4 108.4 L 115.2 119.7 L 85.0 118.4" fill="none" stroke="#dc2626" stroke-width="1.9" stroke-dasharray="6,3"/>
+<path d="M 444.0 319.0 L 450.0 325.0 M 450.0 319.0 L 444.0 325.0" stroke="#dc2626" stroke-width="1.6"/>
+<path d="M 413.8 307.4 L 419.8 313.4 M 419.8 307.4 L 413.8 313.4" stroke="#dc2626" stroke-width="1.6"/>
+<path d="M 383.6 222.2 L 389.6 228.2 M 389.6 222.2 L 383.6 228.2" stroke="#dc2626" stroke-width="1.6"/>
+<path d="M 353.5 289.1 L 359.5 295.1 M 359.5 289.1 L 353.5 295.1" stroke="#dc2626" stroke-width="1.6"/>
+<path d="M 323.3 200.4 L 329.3 206.4 M 329.3 200.4 L 323.3 206.4" stroke="#dc2626" stroke-width="1.6"/>
+<path d="M 293.2 273.7 L 299.2 279.7 M 299.2 273.7 L 293.2 279.7" stroke="#dc2626" stroke-width="1.6"/>
+<path d="M 263.0 189.1 L 269.0 195.1 M 269.0 189.1 L 263.0 195.1" stroke="#dc2626" stroke-width="1.6"/>
+<path d="M 232.8 231.1 L 238.8 237.1 M 238.8 231.1 L 232.8 237.1" stroke="#dc2626" stroke-width="1.6"/>
+<path d="M 202.7 184.5 L 208.7 190.5 M 208.7 184.5 L 202.7 190.5" stroke="#dc2626" stroke-width="1.6"/>
+<path d="M 172.5 94.1 L 178.5 100.1 M 178.5 94.1 L 172.5 100.1" stroke="#dc2626" stroke-width="1.6"/>
+<path d="M 142.4 105.4 L 148.4 111.4 M 148.4 105.4 L 142.4 111.4" stroke="#dc2626" stroke-width="1.6"/>
+<path d="M 112.2 116.7 L 118.2 122.7 M 118.2 116.7 L 112.2 122.7" stroke="#dc2626" stroke-width="1.6"/>
+<path d="M 82.0 115.4 L 88.0 121.4 M 88.0 115.4 L 82.0 121.4" stroke="#dc2626" stroke-width="1.6"/>
+<path d="M 175.5 97.1 L 145.4 108.4 L 115.2 119.7 L 85.0 131.0" fill="none" stroke="#ea580c" stroke-width="1.6" stroke-dasharray="2,2"/>
+<polygon points="175.5,93.8 172.5,99.7 178.5,99.7" fill="#ea580c"/>
+<polygon points="145.4,105.1 142.4,111.0 148.4,111.0" fill="#ea580c"/>
+<polygon points="115.2,116.4 112.2,122.3 118.2,122.3" fill="#ea580c"/>
+<polygon points="85.0,127.7 82.0,133.6 88.0,133.6" fill="#ea580c"/>
+<path d="M 447.0 339.6 L 416.8 319.7 L 386.6 299.5 L 356.5 289.2 L 326.3 278.6 L 296.2 274.9 L 266.0 249.3 L 235.8 249.0 L 205.7 223.5 L 175.5 223.1 L 145.4 226.3 L 115.2 218.2 L 85.0 202.4" fill="none" stroke="#2563eb" stroke-width="2.2"/>
+<circle cx="447.0" cy="339.6" r="3.1" fill="#2563eb" stroke="#fff" stroke-width="0.9"/>
+<circle cx="416.8" cy="319.7" r="3.1" fill="#2563eb" stroke="#fff" stroke-width="0.9"/>
+<circle cx="386.6" cy="299.5" r="3.1" fill="#2563eb" stroke="#fff" stroke-width="0.9"/>
+<circle cx="356.5" cy="289.2" r="3.1" fill="#2563eb" stroke="#fff" stroke-width="0.9"/>
+<circle cx="326.3" cy="278.6" r="3.1" fill="#2563eb" stroke="#fff" stroke-width="0.9"/>
+<circle cx="296.2" cy="274.9" r="3.1" fill="#2563eb" stroke="#fff" stroke-width="0.9"/>
+<circle cx="266.0" cy="249.3" r="3.1" fill="#2563eb" stroke="#fff" stroke-width="0.9"/>
+<circle cx="235.8" cy="249.0" r="3.1" fill="#2563eb" stroke="#fff" stroke-width="0.9"/>
+<circle cx="205.7" cy="223.5" r="3.1" fill="#2563eb" stroke="#fff" stroke-width="0.9"/>
+<circle cx="175.5" cy="223.1" r="3.1" fill="#2563eb" stroke="#fff" stroke-width="0.9"/>
+<circle cx="145.4" cy="226.3" r="3.1" fill="#2563eb" stroke="#fff" stroke-width="0.9"/>
+<circle cx="115.2" cy="218.2" r="3.1" fill="#2563eb" stroke="#fff" stroke-width="0.9"/>
+<circle cx="85.0" cy="202.4" r="3.1" fill="#2563eb" stroke="#fff" stroke-width="0.9"/>
+<path d="M 447.0 346.9 L 416.8 345.2 L 386.6 336.6 L 356.5 337.6 L 326.3 338.3 L 296.2 344.4 L 266.0 331.4 L 235.8 342.2 L 205.7 328.6 L 175.5 339.2 L 145.4 348.9 L 115.2 357.4 L 85.0 349.1" fill="none" stroke="#059669" stroke-width="2.3"/>
+<rect x="444.4" y="344.3" width="5.2" height="5.2" fill="#059669" stroke="#fff" stroke-width="0.8"/>
+<rect x="414.2" y="342.6" width="5.2" height="5.2" fill="#059669" stroke="#fff" stroke-width="0.8"/>
+<rect x="384.0" y="334.0" width="5.2" height="5.2" fill="#059669" stroke="#fff" stroke-width="0.8"/>
+<rect x="353.9" y="335.0" width="5.2" height="5.2" fill="#059669" stroke="#fff" stroke-width="0.8"/>
+<rect x="323.7" y="335.7" width="5.2" height="5.2" fill="#059669" stroke="#fff" stroke-width="0.8"/>
+<rect x="293.6" y="341.8" width="5.2" height="5.2" fill="#059669" stroke="#fff" stroke-width="0.8"/>
+<rect x="263.4" y="328.8" width="5.2" height="5.2" fill="#059669" stroke="#fff" stroke-width="0.8"/>
+<rect x="233.2" y="339.6" width="5.2" height="5.2" fill="#059669" stroke="#fff" stroke-width="0.8"/>
+<rect x="203.1" y="326.0" width="5.2" height="5.2" fill="#059669" stroke="#fff" stroke-width="0.8"/>
+<rect x="172.9" y="336.6" width="5.2" height="5.2" fill="#059669" stroke="#fff" stroke-width="0.8"/>
+<rect x="142.8" y="346.3" width="5.2" height="5.2" fill="#059669" stroke="#fff" stroke-width="0.8"/>
+<rect x="112.6" y="354.8" width="5.2" height="5.2" fill="#059669" stroke="#fff" stroke-width="0.8"/>
+<rect x="82.4" y="346.5" width="5.2" height="5.2" fill="#059669" stroke="#fff" stroke-width="0.8"/>
+<text x="266.0" y="394.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.8" font-weight="600" fill="#0f172a" text-anchor="middle">Transverse Offset Delta phi (deg)</text>
+<rect x="254.0" y="114.8" width="194.0" height="15.5" rx="3.5" fill="#fff7ed" stroke="#ea580c" stroke-width="0.9"/>
+<text x="442.5" y="126.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.6" font-weight="600" fill="#ea580c" text-anchor="end" class="panel-label">Naive 1-start: 0/13 pairs (F'=0 stall)</text>
+<rect x="84.0" y="94.8" width="189.2" height="15.5" rx="3.5" fill="#fef2f2" stroke="#dc2626" stroke-width="0.9"/>
+<text x="89.5" y="106.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.6" font-weight="600" fill="#dc2626" text-anchor="start" class="panel-label">Naive 5-start: up to 31.6 m (5 bogus)</text>
+<rect x="84.0" y="314.8" width="194.0" height="15.5" rx="3.5" fill="#ecfdf5" stroke="#059669" stroke-width="0.9"/>
+<text x="89.5" y="326.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.6" font-weight="600" fill="#059669" text-anchor="start" class="panel-label">dromic gap: 0.10-1.89 nanometers (2/2)</text>
+<rect x="548.0" y="88.0" width="380.0" height="274.0" fill="#fafbfc" stroke="#cbd5e1" stroke-width="1"/>
+<text x="738.0" y="77.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.0" font-weight="700" fill="#0f172a" text-anchor="middle">(b) Oblique Clairaut Tangency (azi_r = 45 deg)</text>
+<line class="panel-grid" x1="557.0" y1="88.0" x2="557.0" y2="362.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="557.0" y="377.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.8" font-weight="400" fill="#475569" text-anchor="middle">1e-12</text>
+<line class="panel-grid" x1="617.4" y1="88.0" x2="617.4" y2="362.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="617.4" y="377.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.8" font-weight="400" fill="#475569" text-anchor="middle">1e-10</text>
+<line class="panel-grid" x1="677.7" y1="88.0" x2="677.7" y2="362.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="677.7" y="377.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.8" font-weight="400" fill="#475569" text-anchor="middle">1e-8</text>
+<line class="panel-grid" x1="738.0" y1="88.0" x2="738.0" y2="362.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="738.0" y="377.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.8" font-weight="400" fill="#475569" text-anchor="middle">1e-6</text>
+<line class="panel-grid" x1="798.3" y1="88.0" x2="798.3" y2="362.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="798.3" y="377.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.8" font-weight="400" fill="#475569" text-anchor="middle">1e-4</text>
+<line class="panel-grid" x1="858.6" y1="88.0" x2="858.6" y2="362.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="858.6" y="377.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.8" font-weight="400" fill="#475569" text-anchor="middle">1e-2</text>
+<line class="panel-grid" x1="919.0" y1="88.0" x2="919.0" y2="362.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="919.0" y="377.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.8" font-weight="400" fill="#475569" text-anchor="middle">1</text>
+<line class="panel-grid" x1="548.0" y1="357.5" x2="928.0" y2="357.5" stroke="#e2e8f0" stroke-width="1"/>
+<text x="542.0" y="360.7" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.8" font-weight="400" fill="#475569" text-anchor="end">0.1</text>
+<line class="panel-grid" x1="548.0" y1="334.8" x2="928.0" y2="334.8" stroke="#e2e8f0" stroke-width="1"/>
+<text x="542.0" y="338.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.8" font-weight="400" fill="#475569" text-anchor="end">1</text>
+<line class="panel-grid" x1="548.0" y1="289.5" x2="928.0" y2="289.5" stroke="#e2e8f0" stroke-width="1"/>
+<text x="542.0" y="292.7" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.8" font-weight="400" fill="#475569" text-anchor="end">100</text>
+<line class="panel-grid" x1="548.0" y1="244.2" x2="928.0" y2="244.2" stroke="#e2e8f0" stroke-width="1"/>
+<text x="542.0" y="247.4" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.8" font-weight="400" fill="#475569" text-anchor="end">1e4</text>
+<line class="panel-grid" x1="548.0" y1="199.0" x2="928.0" y2="199.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="542.0" y="202.2" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.8" font-weight="400" fill="#475569" text-anchor="end">1 mm</text>
+<line class="panel-grid" x1="548.0" y1="153.7" x2="928.0" y2="153.7" stroke="#e2e8f0" stroke-width="1"/>
+<text x="542.0" y="156.9" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.8" font-weight="400" fill="#475569" text-anchor="end">10 cm</text>
+<line class="panel-grid" x1="548.0" y1="108.4" x2="928.0" y2="108.4" stroke="#e2e8f0" stroke-width="1"/>
+<text x="542.0" y="111.6" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.8" font-weight="400" fill="#475569" text-anchor="end">10 m</text>
+<line x1="548.0" y1="308.2" x2="928.0" y2="308.2" stroke="#0891b2" stroke-width="1.0" stroke-dasharray="4,3"/>
+<path d="M 557.0 182.2 L 587.2 193.5 L 617.4 204.8 L 647.5 216.2 L 677.7 227.5 L 707.8 238.8 L 738.0 250.1 L 768.2 261.4 L 798.3 272.8 L 828.5 284.1 L 858.6 295.4 L 888.8 306.7 L 919.0 318.1" fill="none" stroke="#64748b" stroke-width="1.2" stroke-dasharray="2,3"/>
+<path d="M 919.0 257.1 L 888.8 239.5 L 858.6 295.6 L 828.5 209.3 L 798.3 189.3 L 768.2 182.6 L 738.0 180.4 L 707.8 154.9 L 677.7 147.8 L 647.5 133.1 L 617.4 121.4 L 587.2 115.1 L 557.0 111.8" fill="none" stroke="#dc2626" stroke-width="1.9" stroke-dasharray="6,3"/>
+<path d="M 916.0 254.1 L 922.0 260.1 M 922.0 254.1 L 916.0 260.1" stroke="#dc2626" stroke-width="1.6"/>
+<path d="M 885.8 236.5 L 891.8 242.5 M 891.8 236.5 L 885.8 242.5" stroke="#dc2626" stroke-width="1.6"/>
+<path d="M 855.6 292.6 L 861.6 298.6 M 861.6 292.6 L 855.6 298.6" stroke="#dc2626" stroke-width="1.6"/>
+<path d="M 825.5 206.3 L 831.5 212.3 M 831.5 206.3 L 825.5 212.3" stroke="#dc2626" stroke-width="1.6"/>
+<path d="M 795.3 186.3 L 801.3 192.3 M 801.3 186.3 L 795.3 192.3" stroke="#dc2626" stroke-width="1.6"/>
+<path d="M 765.2 179.6 L 771.2 185.6 M 771.2 179.6 L 765.2 185.6" stroke="#dc2626" stroke-width="1.6"/>
+<path d="M 735.0 177.4 L 741.0 183.4 M 741.0 177.4 L 735.0 183.4" stroke="#dc2626" stroke-width="1.6"/>
+<path d="M 704.8 151.9 L 710.8 157.9 M 710.8 151.9 L 704.8 157.9" stroke="#dc2626" stroke-width="1.6"/>
+<path d="M 674.7 144.8 L 680.7 150.8 M 680.7 144.8 L 674.7 150.8" stroke="#dc2626" stroke-width="1.6"/>
+<path d="M 644.5 130.1 L 650.5 136.1 M 650.5 130.1 L 644.5 136.1" stroke="#dc2626" stroke-width="1.6"/>
+<path d="M 614.4 118.4 L 620.4 124.4 M 620.4 118.4 L 614.4 124.4" stroke="#dc2626" stroke-width="1.6"/>
+<path d="M 584.2 112.1 L 590.2 118.1 M 590.2 112.1 L 584.2 118.1" stroke="#dc2626" stroke-width="1.6"/>
+<path d="M 554.0 108.8 L 560.0 114.8 M 560.0 108.8 L 554.0 114.8" stroke="#dc2626" stroke-width="1.6"/>
+<path d="M 919.0 318.8 L 888.8 239.5 L 858.6 305.5 L 828.5 209.3 L 798.3 273.8 L 768.2 194.1 L 738.0 255.2 L 707.8 186.7 L 677.7 153.6 L 647.5 136.8 L 617.4 130.1 L 587.2 118.1 L 557.0 129.5" fill="none" stroke="#ea580c" stroke-width="1.6" stroke-dasharray="2,2"/>
+<polygon points="919.0,315.5 916.0,321.4 922.0,321.4" fill="#ea580c"/>
+<polygon points="888.8,236.2 885.8,242.1 891.8,242.1" fill="#ea580c"/>
+<polygon points="858.6,302.2 855.6,308.1 861.6,308.1" fill="#ea580c"/>
+<polygon points="828.5,206.0 825.5,211.9 831.5,211.9" fill="#ea580c"/>
+<polygon points="798.3,270.5 795.3,276.4 801.3,276.4" fill="#ea580c"/>
+<polygon points="768.2,190.8 765.2,196.7 771.2,196.7" fill="#ea580c"/>
+<polygon points="738.0,251.9 735.0,257.8 741.0,257.8" fill="#ea580c"/>
+<polygon points="707.8,183.4 704.8,189.3 710.8,189.3" fill="#ea580c"/>
+<polygon points="677.7,150.3 674.7,156.2 680.7,156.2" fill="#ea580c"/>
+<polygon points="647.5,133.5 644.5,139.4 650.5,139.4" fill="#ea580c"/>
+<polygon points="617.4,126.8 614.4,132.7 620.4,132.7" fill="#ea580c"/>
+<polygon points="587.2,114.8 584.2,120.7 590.2,120.7" fill="#ea580c"/>
+<polygon points="557.0,126.2 554.0,132.1 560.0,132.1" fill="#ea580c"/>
+<path d="M 919.0 323.7 L 888.8 301.4 L 858.6 296.7 L 828.5 280.6 L 798.3 270.8 L 768.2 262.0 L 738.0 243.1 L 707.8 234.4 L 677.7 231.4 L 647.5 218.6 L 617.4 195.9 L 587.2 201.0 L 557.0 185.3" fill="none" stroke="#2563eb" stroke-width="2.2"/>
+<circle cx="919.0" cy="323.7" r="3.1" fill="#2563eb" stroke="#fff" stroke-width="0.9"/>
+<circle cx="888.8" cy="301.4" r="3.1" fill="#2563eb" stroke="#fff" stroke-width="0.9"/>
+<circle cx="858.6" cy="296.7" r="3.1" fill="#2563eb" stroke="#fff" stroke-width="0.9"/>
+<circle cx="828.5" cy="280.6" r="3.1" fill="#2563eb" stroke="#fff" stroke-width="0.9"/>
+<circle cx="798.3" cy="270.8" r="3.1" fill="#2563eb" stroke="#fff" stroke-width="0.9"/>
+<circle cx="768.2" cy="262.0" r="3.1" fill="#2563eb" stroke="#fff" stroke-width="0.9"/>
+<circle cx="738.0" cy="243.1" r="3.1" fill="#2563eb" stroke="#fff" stroke-width="0.9"/>
+<circle cx="707.8" cy="234.4" r="3.1" fill="#2563eb" stroke="#fff" stroke-width="0.9"/>
+<circle cx="677.7" cy="231.4" r="3.1" fill="#2563eb" stroke="#fff" stroke-width="0.9"/>
+<circle cx="647.5" cy="218.6" r="3.1" fill="#2563eb" stroke="#fff" stroke-width="0.9"/>
+<circle cx="617.4" cy="195.9" r="3.1" fill="#2563eb" stroke="#fff" stroke-width="0.9"/>
+<circle cx="587.2" cy="201.0" r="3.1" fill="#2563eb" stroke="#fff" stroke-width="0.9"/>
+<circle cx="557.0" cy="185.3" r="3.1" fill="#2563eb" stroke="#fff" stroke-width="0.9"/>
+<path d="M 919.0 338.8 L 888.8 329.8 L 858.6 336.8 L 828.5 335.0 L 798.3 333.3 L 768.2 334.2 L 738.0 327.7 L 707.8 332.6 L 677.7 341.6 L 647.5 338.3 L 617.4 328.4 L 587.2 348.0 L 557.0 335.8" fill="none" stroke="#059669" stroke-width="2.3"/>
+<rect x="916.4" y="336.2" width="5.2" height="5.2" fill="#059669" stroke="#fff" stroke-width="0.8"/>
+<rect x="886.2" y="327.2" width="5.2" height="5.2" fill="#059669" stroke="#fff" stroke-width="0.8"/>
+<rect x="856.0" y="334.2" width="5.2" height="5.2" fill="#059669" stroke="#fff" stroke-width="0.8"/>
+<rect x="825.9" y="332.4" width="5.2" height="5.2" fill="#059669" stroke="#fff" stroke-width="0.8"/>
+<rect x="795.7" y="330.7" width="5.2" height="5.2" fill="#059669" stroke="#fff" stroke-width="0.8"/>
+<rect x="765.6" y="331.6" width="5.2" height="5.2" fill="#059669" stroke="#fff" stroke-width="0.8"/>
+<rect x="735.4" y="325.1" width="5.2" height="5.2" fill="#059669" stroke="#fff" stroke-width="0.8"/>
+<rect x="705.2" y="330.0" width="5.2" height="5.2" fill="#059669" stroke="#fff" stroke-width="0.8"/>
+<rect x="675.1" y="339.0" width="5.2" height="5.2" fill="#059669" stroke="#fff" stroke-width="0.8"/>
+<rect x="644.9" y="335.7" width="5.2" height="5.2" fill="#059669" stroke="#fff" stroke-width="0.8"/>
+<rect x="614.8" y="325.8" width="5.2" height="5.2" fill="#059669" stroke="#fff" stroke-width="0.8"/>
+<rect x="584.6" y="345.4" width="5.2" height="5.2" fill="#059669" stroke="#fff" stroke-width="0.8"/>
+<rect x="554.4" y="333.2" width="5.2" height="5.2" fill="#059669" stroke="#fff" stroke-width="0.8"/>
+<text x="738.0" y="394.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.8" font-weight="600" fill="#0f172a" text-anchor="middle">Transverse Offset Delta phi (deg)</text>
+<rect x="556.0" y="94.8" width="189.2" height="15.5" rx="3.5" fill="#fef2f2" stroke="#dc2626" stroke-width="0.9"/>
+<text x="561.5" y="106.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.6" font-weight="600" fill="#dc2626" text-anchor="start" class="panel-label">Naive 5-start: up to 7.07 m (5 bogus)</text>
+<rect x="745.3" y="116.8" width="174.7" height="15.5" rx="3.5" fill="#f8fafc" stroke="#64748b" stroke-width="0.9"/>
+<text x="914.5" y="128.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.6" font-weight="600" fill="#64748b" text-anchor="end" class="panel-label">Wilkinson slope ~ Delta phi^(-1/2)</text>
+<rect x="556.0" y="314.8" width="194.0" height="15.5" rx="3.5" fill="#ecfdf5" stroke="#059669" stroke-width="0.9"/>
+<text x="561.5" y="326.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.6" font-weight="600" fill="#059669" text-anchor="start" class="panel-label">dromic gap: 0.26-2.06 nanometers (2/2)</text>
+<text x="20.0" y="225.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.8" font-weight="600" fill="#0f172a" text-anchor="middle" transform="rotate(-90 20 225.0)">Error vs. 84-Digit ODE Oracle (nanometers)</text>
+<line x1="52.0" y1="416.5" x2="74.0" y2="416.5" stroke="#059669" stroke-width="2.1"/>
+<rect x="60.4" y="413.9" width="5.2" height="5.2" fill="#059669"/>
+<text x="79.0" y="420.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.2" font-weight="400" fill="#0f172a" text-anchor="start">Clairaut-Mercator orthogonal gap (dromic)</text>
+<line x1="308.0" y1="416.5" x2="330.0" y2="416.5" stroke="#2563eb" stroke-width="2.1"/>
+<circle cx="319.0" cy="416.5" r="3.1" fill="#2563eb"/>
+<text x="335.0" y="420.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.2" font-weight="400" fill="#0f172a" text-anchor="start">Clairaut-Mercator pos error (2/2 roots)</text>
+<line x1="554.0" y1="416.5" x2="576.0" y2="416.5" stroke="#dc2626" stroke-width="2.1" stroke-dasharray="5,2.5"/>
+<path d="M 562.0 413.5 L 568.0 419.5 M 568.0 413.5 L 562.0 419.5" stroke="#dc2626" stroke-width="1.6"/>
+<text x="581.0" y="420.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.2" font-weight="400" fill="#0f172a" text-anchor="start">Naive Newton 5-start</text>
+<line x1="724.0" y1="416.5" x2="746.0" y2="416.5" stroke="#ea580c" stroke-width="2.1" stroke-dasharray="2,2"/>
+<polygon points="735.0,413.2 732.0,419.1 738.0,419.1" fill="#ea580c"/>
+<text x="751.0" y="420.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.2" font-weight="400" fill="#0f172a" text-anchor="start">Naive Newton 1-start</text>
+<text x="480.0" y="446.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.2" font-weight="400" fill="#475569" text-anchor="middle">At genuine 111-nanometer misses (Delta phi = -1e-12 deg), dromic reports 0 false positives (20-nanometer tangency snap) while Naive Newton hallucinates 1-5 roots.</text>
+</svg>

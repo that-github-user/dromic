@@ -1,0 +1,3211 @@
+//! Native Rust ellipsoidal loxodrome–orthodrome (rhumb–geodesic) intersection solvers.
+//!
+//! Solves both unbounded geodesic–rhumb line intersection (minimizing `|s_geod| + |s_rhumb|`)
+//! and finite geodesic–rhumb segment intersection (returning all `0..=N` hits in ascending
+//! `s_geod` order, or the first hit for batch queries) on WGS84 and arbitrary oblate, spherical,
+//! or prolate ellipsoids with `|f| <= 0.01`.
+//!
+//! # Algorithm
+//!
+//! Works directly in exact ellipsoidal Mercator `(lambda, psi)` coordinates parameterized by
+//! Karney's auxiliary sphere arc `sigma_12` on [`GeodLineState`] with unwrapped longitude
+//! `Lambda_g(sigma_12)` (eliminating all `+-180 deg` branch cuts):
+//!
+//! 1. **Exact Clairaut critical-point partitioning**: The signed Mercator residual
+//!    `F_k(sigma_12) = cos(alpha_r) * (Lambda_g - lambda_r0 - 2*pi*k) - sin(alpha_r) * (psi - psi_r)`
+//!    has exact derivative proportional to `sin(alpha_0) * cos(alpha_r) - cos(alpha_0) * sin(alpha_r) * cos(sigma_2)`.
+//!    Partitioning at all critical points `cos(sigma_2) = (sin(alpha_0) * cos(alpha_r)) / (cos(alpha_0) * sin(alpha_r))`
+//!    guarantees strict monotonicity of `F_k` on every subinterval, provably capturing all
+//!    `0`, `1`, `2`, or `3` intersections (including trans-equatorial S-curve multi-roots and
+//!    exact tangent grazings).
+//! 2. **Exact closed-form special cases**: Equatorial geodesics (`cos(alpha_0) == 0`), meridian
+//!    geodesics including polar starts (`sin(alpha_0) == 0`), exact parallels (`cos(alpha_r) == 0`),
+//!    and tightly wound near-parallel spirals (e.g. `89.9999 deg`, `O(1)` sheet selection without
+//!    iterating over thousands of revolutions).
+//! 3. **Safeguarded Newton–bisection + direct 2-D surface polish**: Converges `F_k(sigma_12) = 0`
+//!    to machine precision, evaluates cancellation-free signed `s_rhumb` via Karney's divided-
+//!    difference Clenshaw series, and polishes transverse hits directly against
+//!    [`GeodLineState::position_scalar`] and [`rhumb_direct_ellipsoid_scalar`] for sub-nanometer
+//!    surface residuals (`<= 15 nanometers` globally).
+//!
+//! 100% safe Rust (`#![deny(unsafe_code)]`), `#![no_std]` + `libm` compatible, and `0-ULP`
+//! `1T == MT` deterministic via [`crate::pool::ExecOpts`].
+
+use core::f64::consts::{FRAC_PI_2, PI, TAU};
+
+use crate::constants::{C_PHI_CHI, C_PHI_CHI_EXACT, DEG2RAD, F_MAX, WGS84_F, eval_horner_n};
+use crate::ellipsoid::EllipsoidParams;
+use crate::geodesic::line::GeodLineState;
+use crate::geodesic::scalar::{
+    GeodesicEllipsoid, WGS84_GEOD, f_atan, f_atanh, geodesic_inverse_ellipsoid_scalar, norm2,
+    sin_cos_series,
+};
+use crate::math::{
+    ang_diff, atan2d_lat, atan2d_wrap360, canon_zero, f_asinh, f_atan2, f_cos, f_hypot, f_rint,
+    f_sin, f_sqrt, f_tan, sincosd, sincosd_lat, wrap_lon180,
+};
+use crate::pool::{ExecOpts, run_with_opts};
+use crate::rhumb::scalar::{
+    convert_aux_cs, dclenshaw_eval6, dsinc_from_cs, rhumb_direct_ellipsoid_scalar,
+};
+
+/// Maximum number of hits stored in [`SegmentIntersections`] (stack-allocated, `#![no_std]`).
+pub const MAX_SEGMENT_HITS: usize = 6;
+
+/// Residual acceptance ceiling (meters) for Earth-scale intersections.
+const INTERSECT_RESIDUAL_MAX_M: f64 = 1e-6;
+/// Tangency snap ceiling (meters) at Clairaut critical points with no sign change.
+///
+/// Sits `> 50x` above true float64 double-root tangency noise (`~0.15-1.5 nanometers`) while
+/// cleanly rejecting genuine sub-micrometer misses (e.g. `111 nanometers` at `-1e-12 deg`).
+const TANGENT_SNAP_TOL_M: f64 = 20e-9;
+/// Scale-relative residual allowance for ultra-long spiral tracks (`|s_r| >> 1e7 m`).
+const SCALE_RESIDUAL_FACTOR: f64 = 1e-13;
+/// Finite segment endpoint acceptance tolerance (meters).
+const SEG_TOL_M: f64 = 1e-6;
+/// Deduplication distance tolerance between hits (meters).
+const DEDUP_TOL_M: f64 = 1e-5;
+/// Threshold for detecting meridian (`|salp0| <= 1e-15`) and equatorial (`calp0 <= 1e-15`) geodesics.
+const SPECIAL_GEOD_TOL: f64 = 1e-15;
+/// Unbounded auxiliary-arc search half-width (covers `+-180 deg` longitude for `|f| <= 0.01`).
+const UNBOUNDED_SIG_BOUND: f64 = PI + 0.15;
+/// Maximum exact-precision integer sheet magnitude (`< 2^52`).
+const MAX_SHEET_K: f64 = 4.5e15;
+/// High part of `2 * pi` (`f64::TAU`).
+const TWO_PI_HI: f64 = TAU;
+/// Exact binary64 remainder `2 * pi - f64::TAU`.
+const TWO_PI_LO: f64 = 2.449_293_598_294_706_4e-16;
+/// Maximum finite isometric latitude magnitude (`tanh(40) == 1.0` in float64).
+const MAX_FINITE_PSI: f64 = 40.0;
+
+// ---------------------------------------------------------------------------
+// Portable no_std / std transcendental shims
+// ---------------------------------------------------------------------------
+
+#[cfg(feature = "std")]
+#[inline(always)]
+fn f_acos(x: f64) -> f64 {
+    x.acos()
+}
+
+#[cfg(all(not(feature = "std"), feature = "libm"))]
+#[inline(always)]
+fn f_acos(x: f64) -> f64 {
+    libm::acos(x)
+}
+
+#[cfg(feature = "std")]
+#[inline(always)]
+fn f_asin(x: f64) -> f64 {
+    x.asin()
+}
+
+#[cfg(all(not(feature = "std"), feature = "libm"))]
+#[inline(always)]
+fn f_asin(x: f64) -> f64 {
+    libm::asin(x)
+}
+
+#[cfg(feature = "std")]
+#[inline(always)]
+fn f_sinh(x: f64) -> f64 {
+    x.sinh()
+}
+
+#[cfg(all(not(feature = "std"), feature = "libm"))]
+#[inline(always)]
+fn f_sinh(x: f64) -> f64 {
+    libm::sinh(x)
+}
+
+#[cfg(feature = "std")]
+#[inline(always)]
+fn f_floor(x: f64) -> f64 {
+    x.floor()
+}
+
+#[cfg(all(not(feature = "std"), feature = "libm"))]
+#[inline(always)]
+fn f_floor(x: f64) -> f64 {
+    libm::floor(x)
+}
+
+#[cfg(feature = "std")]
+#[inline(always)]
+fn f_ceil(x: f64) -> f64 {
+    x.ceil()
+}
+
+#[cfg(all(not(feature = "std"), feature = "libm"))]
+#[inline(always)]
+fn f_ceil(x: f64) -> f64 {
+    libm::ceil(x)
+}
+
+// ---------------------------------------------------------------------------
+// Public Result Types
+// ---------------------------------------------------------------------------
+
+/// A single ellipsoidal geodesic–rhumb (orthodrome–loxodrome) intersection point.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct GeodRhumbHit {
+    /// Intersection geodetic latitude in degrees (`[-90, 90]`, canonical `+0.0`).
+    pub lat: f64,
+    /// Intersection geodetic longitude in degrees (`[-180, 180)`, canonical `+0.0`).
+    pub lon: f64,
+    /// Signed arc length along the geodesic from its start point, in meters.
+    pub s_geod: f64,
+    /// Signed arc length along the rhumb line from its start point, in meters.
+    pub s_rhumb: f64,
+}
+
+impl GeodRhumbHit {
+    /// Sentinel all-`NaN` hit.
+    pub const NAN: Self = Self {
+        lat: f64::NAN,
+        lon: f64::NAN,
+        s_geod: f64::NAN,
+        s_rhumb: f64::NAN,
+    };
+
+    /// Convert to the standard `(lat, lon, s_geod, s_rhumb)` 4-tuple.
+    #[inline]
+    pub const fn to_tuple(self) -> (f64, f64, f64, f64) {
+        (self.lat, self.lon, self.s_geod, self.s_rhumb)
+    }
+}
+
+/// Fixed-capacity stack-allocated list of all intersections between a finite geodesic
+/// segment and a finite rhumb segment, sorted by ascending `s_geod`.
+///
+/// A shortest ellipsoidal geodesic segment and a shortest ellipsoidal rhumb segment can
+/// intersect `0`, `1`, `2`, or `3` times (e.g. a trans-equatorial S-curve geodesic crossed
+/// by an oblique rhumb segment). Stored completely on the stack for `#![no_std]` support.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct SegmentIntersections {
+    hits: [GeodRhumbHit; MAX_SEGMENT_HITS],
+    len: usize,
+}
+
+impl SegmentIntersections {
+    /// Empty intersection list (`len == 0`).
+    pub const EMPTY: Self = Self {
+        hits: [GeodRhumbHit::NAN; MAX_SEGMENT_HITS],
+        len: 0,
+    };
+
+    /// Number of intersections found (`0..=MAX_SEGMENT_HITS`).
+    #[inline]
+    pub const fn len(&self) -> usize {
+        self.len
+    }
+
+    /// Returns `true` when no intersection exists.
+    #[inline]
+    pub const fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    /// View all hits in ascending `s_geod` order.
+    #[inline]
+    pub fn as_slice(&self) -> &[GeodRhumbHit] {
+        &self.hits[..self.len]
+    }
+
+    /// Return the first intersection (smallest `s_geod`), or `None` if disjoint/collinear.
+    #[inline]
+    pub fn first(&self) -> Option<GeodRhumbHit> {
+        if self.len > 0 {
+            Some(self.hits[0])
+        } else {
+            None
+        }
+    }
+
+    /// Return the `idx`-th hit in ascending `s_geod` order, or `None` if out of bounds.
+    #[inline]
+    pub fn get(&self, idx: usize) -> Option<GeodRhumbHit> {
+        if idx < self.len {
+            Some(self.hits[idx])
+        } else {
+            None
+        }
+    }
+
+    /// Collect all hits into a `Vec<GeodRhumbHit>` (requires `std`).
+    #[cfg(feature = "std")]
+    #[inline]
+    pub fn to_vec(&self) -> std::vec::Vec<GeodRhumbHit> {
+        self.as_slice().to_vec()
+    }
+}
+
+impl Default for SegmentIntersections {
+    #[inline]
+    fn default() -> Self {
+        Self::EMPTY
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Internal Ellipsoid & Auxiliary-Latitude Helpers
+// ---------------------------------------------------------------------------
+
+#[inline]
+fn ell_is_valid(ell: &EllipsoidParams) -> bool {
+    ell.a.is_finite()
+        && ell.a > 0.0
+        && ell.f.is_finite()
+        && ell.f.abs() <= F_MAX
+        && ell.rq.is_finite()
+        && ell.rq > 0.0
+}
+
+#[inline]
+fn c_phi_chi_for(ell: &EllipsoidParams) -> [f64; 6] {
+    if ell.is_sphere {
+        [0.0; 6]
+    } else if ell.f == WGS84_F {
+        C_PHI_CHI
+    } else {
+        eval_horner_n(&C_PHI_CHI_EXACT, ell.f / (2.0 - ell.f))
+    }
+}
+
+#[inline(always)]
+fn parallel_radius_sc(y_phi: f64, x_phi: f64, ell: &EllipsoidParams) -> f64 {
+    if ell.is_sphere {
+        ell.a * x_phi
+    } else {
+        ell.a * x_phi / f_sqrt(1.0 - ell.e2 * y_phi * y_phi)
+    }
+}
+
+/// Exact rectifying latitude `mu(phi)` in radians `[-pi/2, pi/2]`.
+#[inline]
+fn mu_rad_from_lat(lat_deg: f64, ell: &EllipsoidParams) -> f64 {
+    if lat_deg == 90.0 {
+        return FRAC_PI_2;
+    }
+    if lat_deg == -90.0 {
+        return -FRAC_PI_2;
+    }
+    if ell.is_sphere {
+        return lat_deg * DEG2RAD;
+    }
+    let (y, x) = sincosd_lat(lat_deg);
+    let c2 = (x - y) * (x + y);
+    let xy = x * y;
+    let (ym, xm) = convert_aux_cs(&ell.c_mu_phi, y, x, c2, xy);
+    f_atan2(ym, xm)
+}
+
+/// Exact closed-form, pole-safe isometric latitude `psi(phi)` from geodetic `(sin(phi), cos(phi))`.
+///
+/// Eliminates the `O(n^7)` (`~10 nanometers` at `|f| = 0.01`) truncation error of the order-6
+/// `C_CHI_PHI` series across oblate (`f > 0`), spherical (`f == 0`), and prolate (`f < 0`)
+/// ellipsoids while staying accurate down to sub-nanometer polar clearance.
+#[inline(always)]
+fn psi_exact_from_sc(y_phi: f64, x_phi: f64, ell: &EllipsoidParams) -> f64 {
+    if x_phi == 0.0 {
+        return if y_phi >= 0.0 {
+            f64::INFINITY
+        } else {
+            f64::NEG_INFINITY
+        };
+    }
+    let psi_sph = f_asinh(y_phi / x_phi);
+    if ell.is_sphere {
+        psi_sph
+    } else if ell.e2 > 0.0 {
+        let e = f_sqrt(ell.e2);
+        psi_sph - e * f_atanh(e * y_phi)
+    } else {
+        let ep = f_sqrt(-ell.e2);
+        psi_sph + ep * f_atan(ep * y_phi)
+    }
+}
+
+/// Exact closed-form, cancellation-free isometric latitude difference `psi(phi2) - psi(phi1)`.
+///
+/// Uses Karney's spherical isometric difference identity for `asinh(tan(phi2)) - asinh(tan(phi1))`
+/// combined with exact hyperbolic/circular tangent difference identities for the eccentricity
+/// term and the cancellation-free half-angle identity `y2 - y1 = 2*sin(phi12/2)*(x1*cos(phi12/2) - y1*sin(phi12/2))`.
+#[inline]
+fn psi_diff_exact_from_sc(
+    y1: f64,
+    x1: f64,
+    y2: f64,
+    x2: f64,
+    phi12: f64,
+    ell: &EllipsoidParams,
+) -> f64 {
+    if phi12 == 0.0 {
+        return 0.0;
+    }
+    if x1 == 0.0 || x2 == 0.0 {
+        return if phi12 > 0.0 {
+            f64::INFINITY
+        } else {
+            f64::NEG_INFINITY
+        };
+    }
+    if (y2 - y1).abs() >= 0.5 || (x2 - x1).abs() >= 0.5 {
+        return psi_exact_from_sc(y2, x2, ell) - psi_exact_from_sc(y1, x1, ell);
+    }
+    let half = 0.5 * phi12;
+    let psi_sph = f_asinh((1.0 / x1 + 1.0 / x2) * f_tan(half));
+    if ell.is_sphere {
+        return psi_sph;
+    }
+    let sh = f_sin(half);
+    let ch = f_cos(half);
+    let dy = 2.0 * sh * (x1 * ch - y1 * sh);
+    let denom = 1.0 - ell.e2 * y1 * y2;
+    if ell.e2 > 0.0 {
+        let e = f_sqrt(ell.e2);
+        psi_sph - e * f_atanh((e * dy) / denom)
+    } else {
+        let ep = f_sqrt(-ell.e2);
+        psi_sph + ep * f_atan((ep * dy) / denom)
+    }
+}
+
+/// Invert finite isometric latitude `psi` to geodetic `(lat_deg, y_phi, x_phi)` with full
+/// 53-bit precision across all `|f| <= 0.01` via order-6 `C_PHI_CHI` + 1 exact Newton step.
+///
+/// Returns `None` if `|psi| > MAX_FINITE_PSI` (indistinguishable from a pole in float64).
+#[inline]
+fn psi_to_geodetic(
+    psi: f64,
+    ell: &EllipsoidParams,
+    c_phi_chi: &[f64; 6],
+) -> Option<(f64, f64, f64)> {
+    if !psi.is_finite() || psi.abs() > MAX_FINITE_PSI {
+        return None;
+    }
+    let t = f_sinh(psi);
+    let inv_h = 1.0 / f_hypot(1.0, t);
+    let yc = t * inv_h;
+    let xc = inv_h;
+    if xc == 0.0 {
+        return None;
+    }
+    let (mut yp, mut xp) = if ell.is_sphere {
+        (yc, xc)
+    } else {
+        let c2 = (xc - yc) * (xc + yc);
+        let xy = xc * yc;
+        convert_aux_cs(c_phi_chi, yc, xc, c2, xy)
+    };
+    if !ell.is_sphere && xp > 0.0 {
+        // 1 closed-form Newton refinement removes any O(n^7) truncation at |f| -> 0.01
+        let psi_cur = psi_exact_from_sc(yp, xp, ell);
+        let dpsi = psi - psi_cur;
+        if dpsi != 0.0 && dpsi.is_finite() {
+            let dphi = dpsi * (xp * (1.0 - ell.e2 * yp * yp)) / (1.0 - ell.e2);
+            let sd = f_sin(dphi);
+            let cd = f_cos(dphi);
+            (yp, xp) = norm2(yp * cd + xp * sd, (xp * cd - yp * sd).max(0.0));
+        }
+    }
+    let lat = atan2d_lat(yp, xp);
+    if lat.abs() >= 90.0 {
+        return None;
+    }
+    Some((lat, yp, xp))
+}
+
+/// Cancellation-free `(phi12, mu12, psi12)` from geodetic state 1 to geodetic state 2,
+/// using exact closed-form `psi12` (zero `O(n^7)` truncation for `|f| <= 0.01`).
+#[inline]
+#[allow(clippy::too_many_arguments)]
+fn diff_mu_psi_from_sc(
+    y1: f64,
+    x1: f64,
+    c2_1: f64,
+    xy1: f64,
+    y2: f64,
+    x2: f64,
+    ell: &EllipsoidParams,
+) -> (f64, f64, f64) {
+    let phi12 = f_atan2(y2 * x1 - x2 * y1, x2 * x1 + y2 * y1);
+    if phi12 == 0.0 {
+        return (0.0, 0.0, 0.0);
+    }
+    let psi12 = psi_diff_exact_from_sc(y1, x1, y2, x2, phi12, ell);
+    if ell.is_sphere {
+        return (phi12, phi12, psi12);
+    }
+    let c2_2 = (x2 - y2) * (x2 + y2);
+    let xy2 = x2 * y2;
+    let d2 = phi12 * phi12;
+    let dsinc = dsinc_from_cs(y1, x1, y2, x2, phi12);
+    let x_bar = c2_1 + c2_2;
+    let dx = -4.0 * (y1 * x2 + x1 * y2) * dsinc;
+    let d2q_dx = (0.25 * d2) * dx;
+    let z_bar = xy1 + xy2;
+    let dz = 2.0 * (x1 * x2 - y1 * y2) * dsinc;
+
+    let mu12 = phi12 * (1.0 + dclenshaw_eval6(&ell.c_mu_phi, x_bar, dx, d2q_dx, z_bar, dz));
+    (phi12, mu12, psi12)
+}
+
+/// Exact closed-form inverse rhumb `(azi_deg, s12_m)` for a finite rhumb segment, eliminating
+/// `C_CHI_PHI` `O(n^7)` azimuth and length drift at extreme `|f| = 0.01`.
+#[inline]
+fn rhumb_segment_inverse_exact(
+    lat1: f64,
+    lon1: f64,
+    lat2: f64,
+    lon2: f64,
+    ell: &EllipsoidParams,
+) -> (f64, f64) {
+    if !(lat1.abs() <= 90.0 && lat2.abs() <= 90.0 && lon1.is_finite() && lon2.is_finite()) {
+        return (f64::NAN, f64::NAN);
+    }
+    let lam12 = ang_diff(lon1, lon2) * DEG2RAD;
+    let (y1, x1) = sincosd_lat(lat1);
+    if lat1 == lat2 {
+        if lam12 == 0.0 {
+            return (0.0, 0.0);
+        }
+        if x1 == 0.0 {
+            return (if lam12 > 0.0 { 90.0 } else { 270.0 }, 0.0);
+        }
+        let r_par = parallel_radius_sc(y1, x1, ell);
+        let azi = if lam12 > 0.0 { 90.0 } else { 270.0 };
+        return (azi, canon_zero(r_par * lam12.abs()));
+    }
+    let (y2, x2) = sincosd_lat(lat2);
+    let c2_1 = (x1 - y1) * (x1 + y1);
+    let xy1 = x1 * y1;
+    let (phi12, mu12, psi12) = diff_mu_psi_from_sc(y1, x1, c2_1, xy1, y2, x2, ell);
+    if lam12 == 0.0 || x1 == 0.0 || x2 == 0.0 {
+        return (
+            if phi12 > 0.0 { 0.0 } else { 180.0 },
+            canon_zero(ell.rq * mu12.abs()),
+        );
+    }
+    let azi = if psi12 == 0.0 && lam12 == 0.0 {
+        0.0
+    } else {
+        atan2d_wrap360(canon_zero(lam12), canon_zero(psi12))
+    };
+    let s12 = if phi12.abs() < 1e-100 || psi12 == 0.0 {
+        parallel_radius_sc(y1, x1, ell) * lam12.abs()
+    } else if !psi12.is_finite() {
+        ell.rq * mu12.abs()
+    } else {
+        ell.rq * f_hypot(lam12, psi12) * (mu12 / psi12).abs()
+    };
+    (azi, canon_zero(s12))
+}
+
+/// Well-conditioned exact signed rhumb arc length `s_rhumb` from start `(lat_r, ...)`
+/// to `(y2, x2)` along unwrapped longitude span `dlam` (rad) and unit azimuth `(s_r, c_r)`.
+#[inline]
+#[allow(clippy::too_many_arguments)]
+fn compute_s_rhumb_well_conditioned(
+    y_r: f64,
+    x_r: f64,
+    c2_r: f64,
+    xy_r: f64,
+    s_r: f64,
+    c_r: f64,
+    y2: f64,
+    x2: f64,
+    dlam: f64,
+    ell: &EllipsoidParams,
+) -> f64 {
+    let (phi12, mu12, psi12) = diff_mu_psi_from_sc(y_r, x_r, c2_r, xy_r, y2, x2, ell);
+    if c_r.abs() >= s_r.abs() {
+        (ell.rq * mu12) / c_r
+    } else if phi12.abs() < 1e-12 || psi12 == 0.0 || !psi12.is_finite() {
+        let r_mid = 0.5 * (parallel_radius_sc(y_r, x_r, ell) + parallel_radius_sc(y2, x2, ell));
+        (r_mid * dlam) / s_r
+    } else {
+        ell.rq * (mu12 / psi12) * (dlam / s_r)
+    }
+}
+
+/// Convert `f64` sheet coordinate safely to `i64` within exact float64 integer range.
+#[inline]
+fn to_sheet_i64(x: f64) -> Option<i64> {
+    if x.is_finite() && x.abs() <= MAX_SHEET_K {
+        Some(f_rint(x) as i64)
+    } else {
+        None
+    }
+}
+
+/// Residual threshold allowing float64 1-ULP quantization on ultra-long spirals.
+#[inline]
+fn residual_limit(s_g: f64, s_r: f64) -> f64 {
+    INTERSECT_RESIDUAL_MAX_M.max(SCALE_RESIDUAL_FACTOR * (s_g.abs() + s_r.abs()))
+}
+
+// ---------------------------------------------------------------------------
+// Candidate Collector (Unbounded Best-Cost vs Finite Segment Multi-Hit)
+// ---------------------------------------------------------------------------
+
+#[derive(Copy, Clone)]
+#[allow(clippy::large_enum_variant)]
+enum CollectMode {
+    /// Unbounded lines: keep single hit minimizing `|s_g| + |s_r|`.
+    Unbounded {
+        best_cost: f64,
+        best: Option<GeodRhumbHit>,
+    },
+    /// Finite segments: keep all hits with `s_g in [0, len_g]`, `s_r in [0, len_r]`.
+    Segment {
+        len_g: f64,
+        len_r: f64,
+        hits: [GeodRhumbHit; MAX_SEGMENT_HITS],
+        res: [f64; MAX_SEGMENT_HITS],
+        len: usize,
+    },
+}
+
+impl CollectMode {
+    #[inline]
+    fn unbounded() -> Self {
+        Self::Unbounded {
+            best_cost: f64::INFINITY,
+            best: None,
+        }
+    }
+
+    #[inline]
+    fn segment(len_g: f64, len_r: f64) -> Self {
+        Self::Segment {
+            len_g,
+            len_r,
+            hits: [GeodRhumbHit::NAN; MAX_SEGMENT_HITS],
+            res: [f64::INFINITY; MAX_SEGMENT_HITS],
+            len: 0,
+        }
+    }
+
+    #[inline]
+    fn is_segment(&self) -> bool {
+        matches!(self, Self::Segment { .. })
+    }
+
+    /// Polish (if transverse), verify surface residual against direct solvers, enforce
+    /// segment bounds, and record candidate hit.
+    #[allow(clippy::too_many_arguments)]
+    fn try_record(
+        &mut self,
+        line_g: &GeodLineState,
+        lat_r: f64,
+        lon_r: f64,
+        azi_r: f64,
+        mut s_g: f64,
+        mut s_r: f64,
+        allow_polish: bool,
+        ell: &EllipsoidParams,
+        geod_ell: &GeodesicEllipsoid,
+    ) {
+        if !(s_g.is_finite() && s_r.is_finite()) {
+            return;
+        }
+
+        // Quick range rejection for finite segments before expensive direct calls
+        if let Self::Segment { len_g, len_r, .. } = *self
+            && (s_g < -10.0 * SEG_TOL_M - 1.0
+                || s_g > len_g + 10.0 * SEG_TOL_M + 1.0
+                || s_r < -10.0 * SEG_TOL_M - 1.0
+                || s_r > len_r + 10.0 * SEG_TOL_M + 1.0)
+        {
+            return;
+        }
+
+        let (mut gla, mut glo, mut gaz) = line_g.position_scalar(s_g);
+        let (rla, rlo) = rhumb_direct_ellipsoid_scalar(lat_r, lon_r, azi_r, s_r, ell);
+        if !(gla.is_finite() && glo.is_finite() && rla.is_finite() && rlo.is_finite()) {
+            return;
+        }
+
+        let (mut a12, mut a2f, mut d_res) =
+            geodesic_inverse_ellipsoid_scalar(gla, glo, rla, rlo, geod_ell);
+        if !d_res.is_finite() {
+            return;
+        }
+
+        // Direct 2-D tangent-plane polish on transverse crossings.
+        // For extreme flattening (|f| > 0.005), skip polish when already within 50 nanometers
+        // so the exact closed-form Mercator root is not pulled toward order-6 C_CHI_MU truncation.
+        let polish_floor = if ell.f.abs() > 0.005 { 50e-9 } else { 1e-10 };
+        if allow_polish && d_res > polish_floor && gla.abs() < 89.999_999 && rla.abs() < 89.999_999
+        {
+            for _ in 0..4 {
+                let (ugx, ugy) = sincosd(gaz);
+                let (urx, ury) = sincosd(azi_r - (a2f - a12));
+                let det = urx * ugy - ugx * ury;
+                if det.abs() <= 1e-6 {
+                    break;
+                }
+                let (sa12, ca12) = sincosd(a12);
+                let px = d_res * sa12;
+                let py = d_res * ca12;
+                let ds_g = (-px * ury + urx * py) / det;
+                let ds_r = (ugx * py - px * ugy) / det;
+                if !(ds_g.is_finite() && ds_r.is_finite()) {
+                    break;
+                }
+                let max_dg = 10.0 * d_res + 1.0;
+                let max_dr = 10.0 * d_res / det.abs() + 1.0;
+                if ds_g.abs() > max_dg || ds_r.abs() > max_dr {
+                    break;
+                }
+                let sg_new = s_g + ds_g;
+                let sr_new = s_r + ds_r;
+                let (gla_n, glo_n, gaz_n) = line_g.position_scalar(sg_new);
+                let (rla_n, rlo_n) =
+                    rhumb_direct_ellipsoid_scalar(lat_r, lon_r, azi_r, sr_new, ell);
+                if !(gla_n.is_finite()
+                    && glo_n.is_finite()
+                    && rla_n.is_finite()
+                    && rlo_n.is_finite())
+                {
+                    break;
+                }
+                let (a12_n, a2f_n, d_new) =
+                    geodesic_inverse_ellipsoid_scalar(gla_n, glo_n, rla_n, rlo_n, geod_ell);
+                if !d_new.is_finite() || d_new >= d_res {
+                    break;
+                }
+                s_g = sg_new;
+                s_r = sr_new;
+                gla = gla_n;
+                glo = glo_n;
+                gaz = gaz_n;
+                a12 = a12_n;
+                a2f = a2f_n;
+                d_res = d_new;
+                if d_res <= 1e-10 {
+                    break;
+                }
+            }
+        }
+
+        let max_res = residual_limit(s_g, s_r);
+        if d_res > max_res {
+            return;
+        }
+        let hit_lat = if rla.abs() == 90.0 {
+            rla
+        } else {
+            canon_zero(gla)
+        };
+
+        match self {
+            Self::Unbounded { best_cost, best } => {
+                let cost = s_g.abs() + s_r.abs();
+                if cost < *best_cost {
+                    *best_cost = cost;
+                    *best = Some(GeodRhumbHit {
+                        lat: hit_lat,
+                        lon: wrap_lon180(glo),
+                        s_geod: canon_zero(s_g),
+                        s_rhumb: canon_zero(s_r),
+                    });
+                }
+            }
+            Self::Segment {
+                len_g,
+                len_r,
+                hits,
+                res,
+                len,
+            } => {
+                if !(-SEG_TOL_M..=*len_g + SEG_TOL_M).contains(&s_g)
+                    || !(-SEG_TOL_M..=*len_r + SEG_TOL_M).contains(&s_r)
+                {
+                    return;
+                }
+                let sg_c = canon_zero(s_g.clamp(0.0, *len_g));
+                let sr_c = canon_zero(s_r.clamp(0.0, *len_r));
+                let hit = GeodRhumbHit {
+                    lat: hit_lat,
+                    lon: wrap_lon180(glo),
+                    s_geod: sg_c,
+                    s_rhumb: sr_c,
+                };
+                // Deduplicate against existing hits within DEDUP_TOL_M
+                for idx in 0..*len {
+                    if (hits[idx].s_geod - sg_c).abs() <= DEDUP_TOL_M
+                        && (hits[idx].s_rhumb - sr_c).abs() <= DEDUP_TOL_M
+                    {
+                        if d_res < res[idx] {
+                            hits[idx] = hit;
+                            res[idx] = d_res;
+                        }
+                        return;
+                    }
+                }
+                if *len < MAX_SEGMENT_HITS {
+                    hits[*len] = hit;
+                    res[*len] = d_res;
+                    *len += 1;
+                }
+            }
+        }
+    }
+
+    #[inline]
+    fn finish_unbounded(self) -> (f64, f64, f64, f64) {
+        match self {
+            Self::Unbounded { best: Some(h), .. } => h.to_tuple(),
+            _ => (f64::NAN, f64::NAN, f64::NAN, f64::NAN),
+        }
+    }
+
+    #[inline]
+    fn finish_segment(self) -> SegmentIntersections {
+        match self {
+            Self::Segment { mut hits, len, .. } => {
+                // Insertion sort by ascending s_geod (len <= MAX_SEGMENT_HITS)
+                for i in 1..len {
+                    let key = hits[i];
+                    let mut j = i;
+                    while j > 0 && hits[j - 1].s_geod > key.s_geod {
+                        hits[j] = hits[j - 1];
+                        j -= 1;
+                    }
+                    hits[j] = key;
+                }
+                SegmentIntersections { hits, len }
+            }
+            Self::Unbounded { .. } => SegmentIntersections::EMPTY,
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Unwrapped Geodesic Evaluation Along sigma_12
+// ---------------------------------------------------------------------------
+
+struct GeodEval {
+    ssig2: f64,
+    csig2: f64,
+    cbet2: f64,
+    y_phi2: f64,
+    x_phi2: f64,
+    psi2: f64,
+    lam_g: f64,
+}
+
+/// Evaluate exact unwrapped geodesic state at auxiliary arc increment `sig12` (rad)
+/// for a non-meridian geodesic (`|line.salp0| > SPECIAL_GEOD_TOL`).
+#[inline]
+fn eval_geod_unwrapped(
+    line: &GeodLineState,
+    lam_g0: f64,
+    sig12: f64,
+    ell: &EllipsoidParams,
+) -> GeodEval {
+    let s12 = f_sin(sig12);
+    let c12 = f_cos(sig12);
+    let ssig2 = line.ssig1 * c12 + line.csig1 * s12;
+    let csig2 = line.csig1 * c12 - line.ssig1 * s12;
+    let sbet2 = line.calp0 * ssig2;
+    let cbet2 = f_hypot(line.salp0, line.calp0 * csig2);
+
+    let (y_phi2, x_phi2) = if line.is_sphere {
+        (sbet2, cbet2)
+    } else {
+        norm2(sbet2, line.f1 * cbet2)
+    };
+    let psi2 = psi_exact_from_sc(y_phi2, x_phi2, ell);
+
+    // Continuous unwrapped auxiliary longitude omega_12 (immune to +-pi wrap glitches)
+    let m = f_rint(sig12 / PI);
+    let dsig = sig12 - m * PI;
+    let sign_m = if ((m as i64) & 1) == 0 { 1.0 } else { -1.0 };
+    let somg_ref = sign_m * line.somg1;
+    let comg_ref = sign_m * line.comg1;
+    let somg2 = line.salp0 * ssig2;
+    let comg2 = csig2;
+    let s_diff = somg2 * comg_ref - comg2 * somg_ref;
+    let c_diff = comg2 * comg_ref + somg2 * somg_ref;
+    let mut domg = f_atan2(s_diff, c_diff);
+    if c_diff < 0.0 {
+        let expected = line.salp0 * dsig;
+        if expected > 0.0 && domg < 0.0 {
+            domg += TAU;
+        } else if expected < 0.0 && domg > 0.0 {
+            domg -= TAU;
+        }
+    }
+    let m_signed = if line.salp0 > 0.0 { m } else { -m };
+    let omg12 = m_signed * PI + domg;
+
+    let lam12 = if line.is_sphere {
+        omg12
+    } else {
+        let b312 = sin_cos_series(true, ssig2, csig2, &line.c3a) - line.b31;
+        omg12 + line.a3c * (sig12 + b312)
+    };
+    let lam_g = lam_g0 + lam12;
+
+    GeodEval {
+        ssig2,
+        csig2,
+        cbet2,
+        y_phi2,
+        x_phi2,
+        psi2,
+        lam_g,
+    }
+}
+
+/// Exact signed geodesic arc length `s_geod` (m) from auxiliary arc `sig12` (rad).
+#[inline]
+fn s_geod_from_sig12(line: &GeodLineState, sig12: f64, ssig2: f64, csig2: f64) -> f64 {
+    if line.is_sphere {
+        line.a * sig12
+    } else {
+        let b12 = sin_cos_series(true, ssig2, csig2, &line.c1a);
+        line.b * (1.0 + line.a1m1) * (sig12 + (b12 - line.b11))
+    }
+}
+
+/// Exact auxiliary arc `sig12` (rad) corresponding to geodesic distance `s12` (m).
+#[inline]
+fn sig12_from_s_geod(line: &GeodLineState, s12: f64) -> f64 {
+    if line.is_sphere {
+        return s12 * line.inv_b_a1;
+    }
+    let tau12 = s12 * line.inv_b_a1;
+    let st = f_sin(tau12);
+    let ct = f_cos(tau12);
+    let b12 = -sin_cos_series(
+        true,
+        line.stau1 * ct + line.ctau1 * st,
+        line.ctau1 * ct - line.stau1 * st,
+        &line.c1pa,
+    );
+    let mut sig12 = tau12 - (b12 - line.b11);
+    // 1 Newton refinement for exact 1e-16 round-trip consistency with s_geod_from_sig12
+    let s12s = f_sin(sig12);
+    let c12s = f_cos(sig12);
+    let ssig2 = line.ssig1 * c12s + line.csig1 * s12s;
+    let csig2 = line.csig1 * c12s - line.ssig1 * s12s;
+    let b12_ref = sin_cos_series(true, ssig2, csig2, &line.c1a);
+    let serr = (1.0 + line.a1m1) * (sig12 + (b12_ref - line.b11)) - s12 / line.b;
+    sig12 -= serr / f_sqrt(1.0 + line.k2 * ssig2 * ssig2);
+    sig12
+}
+
+// ---------------------------------------------------------------------------
+// Special Case 1: Equatorial Geodesic (`calp0 <= SPECIAL_GEOD_TOL`)
+// ---------------------------------------------------------------------------
+
+#[allow(clippy::too_many_arguments)]
+fn solve_equatorial_geodesic(
+    line_g: &GeodLineState,
+    lat_r: f64,
+    lon_r: f64,
+    azi_r: f64,
+    s_r_unit: f64,
+    c_r_unit: f64,
+    ell: &EllipsoidParams,
+    geod_ell: &GeodesicEllipsoid,
+    collector: &mut CollectMode,
+) {
+    // Parallel rhumb: collinear on equator (lat_r == 0) or disjoint (lat_r != 0)
+    if c_r_unit == 0.0 {
+        return;
+    }
+    // Oblique rhumb anchored at a pole only exists at s_r == 0 (never reaches equator)
+    if lat_r.abs() == 90.0 && s_r_unit != 0.0 {
+        return;
+    }
+
+    let mu_r = mu_rad_from_lat(lat_r, ell);
+    let mut s_r = -(ell.rq * mu_r) / c_r_unit;
+    if !s_r.is_finite() {
+        return;
+    }
+    if let CollectMode::Segment { len_r, .. } = *collector {
+        if !(-SEG_TOL_M..=len_r + SEG_TOL_M).contains(&s_r) {
+            return;
+        }
+        s_r = s_r.clamp(0.0, len_r);
+    }
+
+    let (lat_c, lon_c) = rhumb_direct_ellipsoid_scalar(lat_r, lon_r, azi_r, s_r, ell);
+    if !(lat_c.is_finite() && lon_c.is_finite() && lat_c.abs() <= 1e-6) {
+        return;
+    }
+
+    let dir_lon = if line_g.salp0 >= 0.0 { 1.0 } else { -1.0 };
+    let dlon_rad = ang_diff(line_g.lon1, lon_c) * DEG2RAD;
+    let s_g0 = dir_lon * ell.a * dlon_rad;
+
+    if let CollectMode::Segment { len_g, .. } = *collector {
+        let circ = TAU * ell.a;
+        for shift in [0.0, circ, -circ] {
+            let cand = s_g0 + shift;
+            if (-SEG_TOL_M..=len_g + SEG_TOL_M).contains(&cand) {
+                collector.try_record(line_g, lat_r, lon_r, azi_r, cand, s_r, false, ell, geod_ell);
+            }
+        }
+    } else {
+        collector.try_record(line_g, lat_r, lon_r, azi_r, s_g0, s_r, false, ell, geod_ell);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Special Case 2: Meridian Geodesic (`|salp0| <= SPECIAL_GEOD_TOL`)
+// ---------------------------------------------------------------------------
+
+/// Determine `(lon_fwd_deg, lon_anti_deg, u0_m, dir_sign)` for a meridian geodesic.
+#[inline]
+fn meridian_geodesic_params(line_g: &GeodLineState, ell: &EllipsoidParams) -> (f64, f64, f64, f64) {
+    let quarter_m = FRAC_PI_2 * ell.rq;
+    if line_g.lat1 == 90.0 || (line_g.lat1 >= 90.0 - 1e-12 && line_g.salp1.abs() > 1e-3) {
+        let lon_fwd = wrap_lon180(line_g.lon1 + 180.0 - line_g.azi1);
+        let lon_anti = wrap_lon180(lon_fwd + 180.0);
+        return (lon_fwd, lon_anti, quarter_m, -1.0);
+    }
+    if line_g.lat1 == -90.0 || (line_g.lat1 <= -90.0 + 1e-12 && line_g.salp1.abs() > 1e-3) {
+        let lon_fwd = wrap_lon180(line_g.lon1 + line_g.azi1);
+        let lon_anti = wrap_lon180(lon_fwd + 180.0);
+        return (lon_fwd, lon_anti, -quarter_m, 1.0);
+    }
+    let lon_fwd = wrap_lon180(line_g.lon1);
+    let lon_anti = wrap_lon180(lon_fwd + 180.0);
+    let u0 = ell.rq * mu_rad_from_lat(line_g.lat1, ell);
+    let dir_sign = if line_g.calp1 >= 0.0 { 1.0 } else { -1.0 };
+    (lon_fwd, lon_anti, u0, dir_sign)
+}
+
+/// Evaluate meridian geodesic `s_g` candidates reaching meridian coordinate `u_base + 4*M*j`.
+#[allow(clippy::too_many_arguments)]
+fn record_meridian_sg_candidates(
+    line_g: &GeodLineState,
+    u0: f64,
+    dir_sign: f64,
+    u_base: f64,
+    quarter_m: f64,
+    lat_r: f64,
+    lon_r: f64,
+    azi_r: f64,
+    s_r: f64,
+    allow_polish: bool,
+    ell: &EllipsoidParams,
+    geod_ell: &GeodesicEllipsoid,
+    collector: &mut CollectMode,
+) {
+    let full_m = 4.0 * quarter_m;
+    if collector.is_segment() {
+        for j in -1..=1 {
+            let s_g = dir_sign * (u_base + full_m * (j as f64) - u0);
+            collector.try_record(
+                line_g,
+                lat_r,
+                lon_r,
+                azi_r,
+                s_g,
+                s_r,
+                allow_polish,
+                ell,
+                geod_ell,
+            );
+        }
+    } else {
+        let j0 = f_rint((u0 - u_base) / full_m) as i64;
+        for dj in -1..=1 {
+            let s_g = dir_sign * (u_base + full_m * ((j0 + dj) as f64) - u0);
+            collector.try_record(
+                line_g,
+                lat_r,
+                lon_r,
+                azi_r,
+                s_g,
+                s_r,
+                allow_polish,
+                ell,
+                geod_ell,
+            );
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn solve_meridian_geodesic(
+    line_g: &GeodLineState,
+    lat_r: f64,
+    lon_r: f64,
+    azi_r: f64,
+    s_r_unit: f64,
+    c_r_unit: f64,
+    ell: &EllipsoidParams,
+    geod_ell: &GeodesicEllipsoid,
+    c_phi_chi: &[f64; 6],
+    collector: &mut CollectMode,
+) {
+    let (lon_fwd, lon_anti, u0, dir_sign) = meridian_geodesic_params(line_g, ell);
+    let quarter_m = FRAC_PI_2 * ell.rq;
+
+    // D1: Meridional rhumb (`s_r_unit == 0.0`)
+    if s_r_unit == 0.0 {
+        // Collinear if rhumb lies on lon_fwd or lon_anti
+        if ang_diff(lon_r, lon_fwd).abs() <= 1e-12 || ang_diff(lon_r, lon_anti).abs() <= 1e-12 {
+            return;
+        }
+        // Distinct meridians meet ONLY at the North Pole (+90) and South Pole (-90)
+        let u_r = ell.rq * mu_rad_from_lat(lat_r, ell);
+        for u_p in [quarter_m, -quarter_m] {
+            let s_r = c_r_unit * (u_p - u_r);
+            record_meridian_sg_candidates(
+                line_g, u0, dir_sign, u_p, quarter_m, lat_r, lon_r, azi_r, s_r, false, ell,
+                geod_ell, collector,
+            );
+        }
+        return;
+    }
+
+    // D2: Non-meridional rhumb anchored at a pole only exists at s_r == 0 (that pole)
+    if lat_r.abs() == 90.0 {
+        let u_p = if lat_r > 0.0 { quarter_m } else { -quarter_m };
+        record_meridian_sg_candidates(
+            line_g, u0, dir_sign, u_p, quarter_m, lat_r, lon_r, azi_r, 0.0, false, ell, geod_ell,
+            collector,
+        );
+        return;
+    }
+
+    let (y_r, x_r) = sincosd_lat(lat_r);
+
+    // D3: Parallel rhumb (`c_r_unit == 0.0`)
+    if c_r_unit == 0.0 {
+        let r_par = parallel_radius_sc(y_r, x_r, ell);
+        let circ_par = TAU * r_par;
+        let u_lat = ell.rq * mu_rad_from_lat(lat_r, ell);
+        let branches = [(lon_fwd, u_lat), (lon_anti, 2.0 * quarter_m - u_lat)];
+        for (lon_m, u_base) in branches {
+            let dlon = ang_diff(lon_r, lon_m) * DEG2RAD;
+            let s_r0 = s_r_unit * r_par * dlon;
+            if collector.is_segment() {
+                for shift in [0.0, circ_par, -circ_par] {
+                    record_meridian_sg_candidates(
+                        line_g,
+                        u0,
+                        dir_sign,
+                        u_base,
+                        quarter_m,
+                        lat_r,
+                        lon_r,
+                        azi_r,
+                        s_r0 + shift,
+                        false,
+                        ell,
+                        geod_ell,
+                        collector,
+                    );
+                }
+            } else {
+                record_meridian_sg_candidates(
+                    line_g, u0, dir_sign, u_base, quarter_m, lat_r, lon_r, azi_r, s_r0, false, ell,
+                    geod_ell, collector,
+                );
+            }
+        }
+        return;
+    }
+
+    // D4: Oblique rhumb (`s_r_unit != 0` and `c_r_unit != 0`)
+    let c2_r = (x_r - y_r) * (x_r + y_r);
+    let xy_r = x_r * y_r;
+    let psi_r = psi_exact_from_sc(y_r, x_r, ell);
+    let cot_r = c_r_unit / s_r_unit;
+
+    // Optional geodesic start psi for near-meridional sheet hint
+    let psi_g1_opt = if line_g.lat1.abs() < 90.0 {
+        let (yg1, xg1) = sincosd_lat(line_g.lat1);
+        let psig1 = psi_exact_from_sc(yg1, xg1, ell);
+        if psig1.is_finite() { Some(psig1) } else { None }
+    } else {
+        None
+    };
+
+    let branches = [(lon_fwd, false), (lon_anti, true)];
+    for (lon_m, is_anti) in branches {
+        let dlam0 = ang_diff(lon_r, lon_m) * DEG2RAD;
+        let mut ks = [0i64; 24];
+        let mut nk = 0usize;
+
+        if collector.is_segment() {
+            for k in -1..=1 {
+                push_unique_i64(&mut ks, &mut nk, k);
+            }
+        } else {
+            for k in -4..=4 {
+                push_unique_i64(&mut ks, &mut nk, k);
+            }
+            if let Some(psi_g1) = psi_g1_opt {
+                let kg_f = ((psi_g1 - psi_r) / cot_r - dlam0) / TAU;
+                if let Some(kg) = to_sheet_i64(kg_f) {
+                    for dk in -4..=4 {
+                        push_unique_i64(&mut ks, &mut nk, kg.saturating_add(dk));
+                    }
+                }
+            }
+        }
+
+        for &k in &ks[..nk] {
+            let kf = k as f64;
+            let dlam_k = dlam0 + TWO_PI_HI * kf + TWO_PI_LO * kf;
+            let psi_k = psi_r + cot_r * dlam_k;
+            let Some((lat_k, yk, xk)) = psi_to_geodetic(psi_k, ell, c_phi_chi) else {
+                continue;
+            };
+            let s_r = compute_s_rhumb_well_conditioned(
+                y_r, x_r, c2_r, xy_r, s_r_unit, c_r_unit, yk, xk, dlam_k, ell,
+            );
+            let u_lat = ell.rq * mu_rad_from_lat(lat_k, ell);
+            let u_base = if is_anti {
+                2.0 * quarter_m - u_lat
+            } else {
+                u_lat
+            };
+            record_meridian_sg_candidates(
+                line_g, u0, dir_sign, u_base, quarter_m, lat_r, lon_r, azi_r, s_r, true, ell,
+                geod_ell, collector,
+            );
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// General Case: Non-Equatorial, Non-Meridian Geodesic (`Clairaut + Mercator`)
+// ---------------------------------------------------------------------------
+
+#[inline]
+fn push_unique_i64(buf: &mut [i64], len: &mut usize, val: i64) {
+    for &x in &buf[..*len] {
+        if x == val {
+            return;
+        }
+    }
+    if *len < buf.len() {
+        buf[*len] = val;
+        *len += 1;
+    }
+}
+
+/// Precomputed rhumb + geodesic Mercator problem context for fast `F_k` / `F_0'` evaluation.
+struct MercatorCtx<'a> {
+    line_g: &'a GeodLineState,
+    ell: &'a EllipsoidParams,
+    geod_ell: &'a GeodesicEllipsoid,
+    lam_g0: f64,
+    lat_r: f64,
+    lon_r: f64,
+    azi_r: f64,
+    lam_r0: f64,
+    s_r: f64,
+    c_r: f64,
+    y_r: f64,
+    x_r: f64,
+    c2_r: f64,
+    xy_r: f64,
+    psi_r: f64,
+    /// Optional finite rhumb segment unwrapped longitude bounds `[lam_r_min, lam_r_max]`.
+    seg_lam_bounds: Option<(f64, f64)>,
+}
+
+impl<'a> MercatorCtx<'a> {
+    /// Evaluate exact closed-form, cancellation-free `psi(phi2) - psi_r` from `GeodEval`.
+    #[inline]
+    fn psi_diff(&self, ev: &GeodEval) -> f64 {
+        if (ev.y_phi2 - self.y_r).abs() < 0.5 && (ev.x_phi2 - self.x_r).abs() < 0.5 {
+            let phi12 = f_atan2(
+                ev.y_phi2 * self.x_r - ev.x_phi2 * self.y_r,
+                ev.x_phi2 * self.x_r + ev.y_phi2 * self.y_r,
+            );
+            psi_diff_exact_from_sc(self.y_r, self.x_r, ev.y_phi2, ev.x_phi2, phi12, self.ell)
+        } else {
+            ev.psi2 - self.psi_r
+        }
+    }
+
+    /// Evaluate exact `F_k(sig12)` and exact derivative `F_0'(sig12)` along with `GeodEval`.
+    #[inline]
+    fn eval_fk(&self, sig12: f64, k: i64) -> (f64, f64, GeodEval) {
+        let ev = eval_geod_unwrapped(self.line_g, self.lam_g0, sig12, self.ell);
+        let kf = k as f64;
+        let dlam = (ev.lam_g - self.lam_r0) - TWO_PI_HI * kf - TWO_PI_LO * kf;
+        let f_val = if self.s_r == 0.0 {
+            self.c_r * dlam
+        } else if self.c_r == 0.0 {
+            -self.s_r * self.psi_diff(&ev)
+        } else {
+            self.c_r * dlam - self.s_r * self.psi_diff(&ev)
+        };
+        let ds_dsig_over_a = self.line_g.f1 * f_sqrt(1.0 + self.line_g.k2 * ev.ssig2 * ev.ssig2);
+        let f_prime = (ds_dsig_over_a / (ev.cbet2 * ev.cbet2))
+            * (self.line_g.salp0 * self.c_r - self.line_g.calp0 * self.s_r * ev.csig2);
+        (f_val, f_prime, ev)
+    }
+
+    /// Convert solved root `(sig12, ev, k)` to `(s_geod, s_rhumb)` and record in `collector`.
+    fn record_root(
+        &self,
+        sig12: f64,
+        ev: &GeodEval,
+        k: i64,
+        allow_polish: bool,
+        collector: &mut CollectMode,
+    ) {
+        let s_g = s_geod_from_sig12(self.line_g, sig12, ev.ssig2, ev.csig2);
+        if self.c_r == 0.0 {
+            // Exact parallel rhumb: compute shortest or segment-wrapped s_r along parallel
+            let (_, lon_g) = self.line_g.position_latlon_scalar(s_g);
+            if !lon_g.is_finite() {
+                return;
+            }
+            let r_par = parallel_radius_sc(self.y_r, self.x_r, self.ell);
+            let dlon = ang_diff(self.lon_r, lon_g) * DEG2RAD;
+            let s_r0 = self.s_r * r_par * dlon;
+            if collector.is_segment() {
+                let circ = TAU * r_par;
+                for shift in [0.0, circ, -circ] {
+                    collector.try_record(
+                        self.line_g,
+                        self.lat_r,
+                        self.lon_r,
+                        self.azi_r,
+                        s_g,
+                        s_r0 + shift,
+                        allow_polish,
+                        self.ell,
+                        self.geod_ell,
+                    );
+                }
+            } else {
+                collector.try_record(
+                    self.line_g,
+                    self.lat_r,
+                    self.lon_r,
+                    self.azi_r,
+                    s_g,
+                    s_r0,
+                    allow_polish,
+                    self.ell,
+                    self.geod_ell,
+                );
+            }
+            return;
+        }
+
+        let kf = k as f64;
+        let dlam = (ev.lam_g - self.lam_r0) - TWO_PI_HI * kf - TWO_PI_LO * kf;
+        let s_r = compute_s_rhumb_well_conditioned(
+            self.y_r, self.x_r, self.c2_r, self.xy_r, self.s_r, self.c_r, ev.y_phi2, ev.x_phi2,
+            dlam, self.ell,
+        );
+        collector.try_record(
+            self.line_g,
+            self.lat_r,
+            self.lon_r,
+            self.azi_r,
+            s_g,
+            s_r,
+            allow_polish,
+            self.ell,
+            self.geod_ell,
+        );
+    }
+
+    /// Safeguarded Newton–bisection solver for `F_k(sig12) = 0` on a monotone bracket `[lo, hi]`.
+    fn solve_bracket(
+        &self,
+        mut lo: f64,
+        mut hi: f64,
+        mut f_lo: f64,
+        f_hi: f64,
+        k: i64,
+    ) -> (f64, GeodEval) {
+        if f_lo == 0.0 {
+            let (_, _, ev) = self.eval_fk(lo, k);
+            return (lo, ev);
+        }
+        if f_hi == 0.0 {
+            let (_, _, ev) = self.eval_fk(hi, k);
+            return (hi, ev);
+        }
+
+        // Secant warm-start clamped strictly inside bracket
+        let span = hi - lo;
+        let mut sig = if (f_hi - f_lo).abs() > 0.0 {
+            let frac = (-f_lo / (f_hi - f_lo)).clamp(0.05, 0.95);
+            lo + frac * span
+        } else {
+            0.5 * (lo + hi)
+        };
+
+        for iter in 0..64 {
+            let (fv, fp, ev) = self.eval_fk(sig, k);
+            if fv == 0.0 {
+                return (sig, ev);
+            }
+            if (fv > 0.0) == (f_lo > 0.0) {
+                lo = sig;
+                f_lo = fv;
+            } else {
+                hi = sig;
+            }
+            let tol = 1e-15 * (1.0 + sig.abs());
+            if hi - lo <= tol {
+                return (0.5 * (lo + hi), ev);
+            }
+            if fp != 0.0 && fp.is_finite() {
+                let step = fv / fp;
+                if step.abs() <= tol {
+                    let s_fin = (sig - step).clamp(lo, hi);
+                    let (_, _, ev_fin) = self.eval_fk(s_fin, k);
+                    return (s_fin, ev_fin);
+                }
+                let cand = sig - step;
+                if iter % 8 != 7 && cand > lo && cand < hi {
+                    sig = cand;
+                    continue;
+                }
+            }
+            sig = 0.5 * (lo + hi);
+        }
+        let mid = 0.5 * (lo + hi);
+        let (_, _, ev_mid) = self.eval_fk(mid, k);
+        (mid, ev_mid)
+    }
+
+    /// Check if `F_k` has a root or tangent grazing on monotone subinterval `[lo, hi]` for sheet `k`.
+    #[allow(clippy::too_many_arguments)]
+    fn check_sheet_on_subinterval(
+        &self,
+        lo: f64,
+        hi: f64,
+        f0_lo: f64,
+        f0_hi: f64,
+        ev_lo: &GeodEval,
+        ev_hi: &GeodEval,
+        k: i64,
+        collector: &mut CollectMode,
+    ) {
+        let kf = k as f64;
+        let shift = self.c_r * (TWO_PI_HI * kf) + self.c_r * (TWO_PI_LO * kf);
+        let f_lo = f0_lo - shift;
+        let f_hi = f0_hi - shift;
+
+        if (f_lo <= 0.0 && f_hi >= 0.0) || (f_lo >= 0.0 && f_hi <= 0.0) {
+            let (sig_star, ev_star) = self.solve_bracket(lo, hi, f_lo, f_hi, k);
+            self.record_root(sig_star, &ev_star, k, true, collector);
+            return;
+        }
+
+        // Tangent grazing safeguard at endpoints (which include all Clairaut critical points).
+        // Tightened to TANGENT_SNAP_TOL_M (20 nanometers) to catch true sub-ULP tangencies while
+        // cleanly rejecting genuine sub-micrometer misses (e.g. 111 nanometers at -1e-12 deg).
+        let err_lo_m = f_lo.abs() * (self.ell.a * ev_lo.cbet2);
+        if err_lo_m <= TANGENT_SNAP_TOL_M {
+            self.record_root(lo, ev_lo, k, false, collector);
+        }
+        let err_hi_m = f_hi.abs() * (self.ell.a * ev_hi.cbet2);
+        if err_hi_m <= TANGENT_SNAP_TOL_M {
+            self.record_root(hi, ev_hi, k, false, collector);
+        }
+    }
+
+    /// Collect optimal candidate sheet integers `k` for a tight unbounded spiral on `[lo, hi]`.
+    fn collect_spiral_sheets(
+        &self,
+        lo: f64,
+        hi: f64,
+        f0_lo: f64,
+        f0_hi: f64,
+        step: f64,
+        sig1: f64,
+    ) -> ([i64; 64], usize) {
+        let mut ks = [0i64; 64];
+        let mut nk = 0usize;
+
+        // 1. Roots of phi(sig) == lat_r (exact c_r cancellation -> O(1) sheet k even for c_r -> 0!)
+        let (sbet_r, _) = if self.ell.is_sphere {
+            (self.y_r, self.x_r)
+        } else {
+            norm2(self.line_g.f1 * self.y_r, self.x_r)
+        };
+        let ratio = sbet_r / self.line_g.calp0;
+        if ratio.abs() <= 1.0 {
+            let a_sig = f_asin(ratio);
+            let m_lo = f_floor((sig1 + lo) / TAU) as i64 - 1;
+            let m_hi = f_ceil((sig1 + hi) / TAU) as i64 + 1;
+            for m in m_lo..=m_hi {
+                let base = TAU * (m as f64);
+                for sig2_lat in [base + a_sig, base + PI - a_sig] {
+                    let s12 = sig2_lat - sig1;
+                    if s12 >= lo - 1e-9 && s12 <= hi + 1e-9 {
+                        let ev = eval_geod_unwrapped(
+                            self.line_g,
+                            self.lam_g0,
+                            s12.clamp(lo, hi),
+                            self.ell,
+                        );
+                        if let Some(kc) = to_sheet_i64((ev.lam_g - self.lam_r0) / TAU) {
+                            for d in -4..=4 {
+                                push_unique_i64(&mut ks, &mut nk, kc.saturating_add(d));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. Geodesic vertices (sig2 = +-pi/2 + 2*pi*m) where spiral first reaches geodesic band
+        let mv_lo = f_floor((sig1 + lo - FRAC_PI_2) / PI) as i64 - 1;
+        let mv_hi = f_ceil((sig1 + hi - FRAC_PI_2) / PI) as i64 + 1;
+        for m in mv_lo..=mv_hi {
+            let s12 = FRAC_PI_2 + PI * (m as f64) - sig1;
+            if s12 >= lo && s12 <= hi {
+                let (fv, _, _) = self.eval_fk(s12, 0);
+                if let Some(kv) = to_sheet_i64(fv / step) {
+                    for d in -4..=4 {
+                        push_unique_i64(&mut ks, &mut nk, kv.saturating_add(d));
+                    }
+                }
+            }
+        }
+
+        // 3. Geodesic start (sig12 == 0) if inside [lo, hi]
+        if lo <= 0.0 && 0.0 <= hi {
+            let (f_zero, _, _) = self.eval_fk(0.0, 0);
+            if let Some(k0) = to_sheet_i64(f_zero / step) {
+                for d in -4..=4 {
+                    push_unique_i64(&mut ks, &mut nk, k0.saturating_add(d));
+                }
+            }
+        }
+
+        // 4. Endpoints lo and hi (which also include interior Clairaut critical points!)
+        for fv in [f0_lo, f0_hi] {
+            if let Some(ke) = to_sheet_i64(fv / step) {
+                for d in -2..=2 {
+                    push_unique_i64(&mut ks, &mut nk, ke.saturating_add(d));
+                }
+            }
+        }
+
+        (ks, nk)
+    }
+
+    /// Solve all roots across `[sig_lo, sig_hi]` via exact Clairaut critical-point partitioning.
+    fn solve_interval(&self, sig_lo: f64, sig_hi: f64, collector: &mut CollectMode) {
+        let sig1 = f_atan2(self.line_g.ssig1, self.line_g.csig1);
+
+        // Build sorted partition knots: sig_lo, all interior Clairaut critical points, sig_hi
+        let mut knots = [0.0f64; 20];
+        let mut n_knots = 0usize;
+        knots[n_knots] = sig_lo;
+        n_knots += 1;
+
+        let denom = self.line_g.calp0 * self.s_r;
+        if denom.abs() > 0.0 {
+            let q = (self.line_g.salp0 * self.c_r) / denom;
+            if q.abs() <= 1.0 {
+                let theta_c = f_acos(q);
+                let m_lo = f_floor((sig1 + sig_lo) / TAU) as i64 - 1;
+                let m_hi = f_ceil((sig1 + sig_hi) / TAU) as i64 + 1;
+                for m in m_lo..=m_hi {
+                    let base = TAU * (m as f64);
+                    for sig2_c in [base + theta_c, base - theta_c] {
+                        let s12 = sig2_c - sig1;
+                        if s12 > sig_lo + 1e-13 && s12 < sig_hi - 1e-13 && n_knots < knots.len() - 1
+                        {
+                            knots[n_knots] = s12;
+                            n_knots += 1;
+                        }
+                    }
+                }
+            }
+        }
+        knots[n_knots] = sig_hi;
+        n_knots += 1;
+
+        // Insertion sort knots and deduplicate nearly-identical critical points (theta_c ~ 0, pi)
+        for i in 1..n_knots {
+            let key = knots[i];
+            let mut j = i;
+            while j > 0 && knots[j - 1] > key {
+                knots[j] = knots[j - 1];
+                j -= 1;
+            }
+            knots[j] = key;
+        }
+        let mut unique_len = 1usize;
+        for i in 1..n_knots {
+            if knots[i] - knots[unique_len - 1] > 1e-13 {
+                knots[unique_len] = knots[i];
+                unique_len += 1;
+            }
+        }
+        knots[unique_len - 1] = sig_hi;
+
+        // Evaluate F_0 once at each knot and process every strictly monotone subinterval
+        let (mut f0_prev, _, mut ev_prev) = self.eval_fk(knots[0], 0);
+        let step = TAU * self.c_r;
+
+        for idx in 0..(unique_len - 1) {
+            let lo = knots[idx];
+            let hi = knots[idx + 1];
+            let (f0_curr, _, ev_curr) = self.eval_fk(hi, 0);
+
+            if self.c_r == 0.0 {
+                // Parallel rhumb: F_k is independent of k
+                self.check_sheet_on_subinterval(
+                    lo, hi, f0_prev, f0_curr, &ev_prev, &ev_curr, 0, collector,
+                );
+            } else if let Some((lam_r_min, lam_r_max)) = self.seg_lam_bounds {
+                // Finite rhumb segment: exact O(1) longitude-sheet window (no division by c_r!)
+                let lam_g_min = ev_prev.lam_g.min(ev_curr.lam_g);
+                let lam_g_max = ev_prev.lam_g.max(ev_curr.lam_g);
+                let k_lo = (f_floor((lam_g_min - lam_r_max) / TAU) as i64) - 1;
+                let k_hi = (f_ceil((lam_g_max - lam_r_min) / TAU) as i64) + 1;
+                for k in k_lo..=k_hi {
+                    self.check_sheet_on_subinterval(
+                        lo, hi, f0_prev, f0_curr, &ev_prev, &ev_curr, k, collector,
+                    );
+                }
+            } else {
+                // Unbounded rhumb line
+                let span = (f0_curr - f0_prev).abs() / step.abs();
+                if span <= 24.0 {
+                    let ka = f0_prev / step;
+                    let kb = f0_curr / step;
+                    let k_min_f = ka.min(kb);
+                    let k_max_f = ka.max(kb);
+                    if k_min_f.is_finite()
+                        && k_max_f.is_finite()
+                        && k_min_f.abs().max(k_max_f.abs()) <= MAX_SHEET_K
+                    {
+                        let k_lo = (f_floor(k_min_f) as i64) - 1;
+                        let k_hi = (f_ceil(k_max_f) as i64) + 1;
+                        for k in k_lo..=k_hi {
+                            self.check_sheet_on_subinterval(
+                                lo, hi, f0_prev, f0_curr, &ev_prev, &ev_curr, k, collector,
+                            );
+                        }
+                    }
+                } else {
+                    // Tightly wound near-parallel spiral: O(1) provably optimal sheet set
+                    let (ks, nk) = self.collect_spiral_sheets(lo, hi, f0_prev, f0_curr, step, sig1);
+                    for &k in &ks[..nk] {
+                        self.check_sheet_on_subinterval(
+                            lo, hi, f0_prev, f0_curr, &ev_prev, &ev_curr, k, collector,
+                        );
+                    }
+                }
+            }
+
+            f0_prev = f0_curr;
+            ev_prev = ev_curr;
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Core Dispatch Helpers (Unbounded & Finite Segment)
+// ---------------------------------------------------------------------------
+
+#[allow(clippy::too_many_arguments)]
+fn solve_unbounded_core(
+    lat_g: f64,
+    lon_g: f64,
+    azi_g: f64,
+    lat_r: f64,
+    lon_r: f64,
+    azi_r: f64,
+    ell: &EllipsoidParams,
+    geod_ell: &GeodesicEllipsoid,
+    c_phi_chi: &[f64; 6],
+) -> (f64, f64, f64, f64) {
+    if !(ell_is_valid(ell)
+        && lat_g.abs() <= 90.0
+        && lon_g.is_finite()
+        && azi_g.is_finite()
+        && lat_r.abs() <= 90.0
+        && lon_r.is_finite()
+        && azi_r.is_finite())
+    {
+        return (f64::NAN, f64::NAN, f64::NAN, f64::NAN);
+    }
+
+    let line_g = GeodLineState::new_ellipsoid(lat_g, lon_g, azi_g, geod_ell);
+    if !line_g.valid {
+        return (f64::NAN, f64::NAN, f64::NAN, f64::NAN);
+    }
+
+    let (s_r, c_r) = sincosd(azi_r);
+    let mut collector = CollectMode::unbounded();
+
+    // Special case 1: equatorial geodesic
+    if line_g.calp0 <= SPECIAL_GEOD_TOL {
+        solve_equatorial_geodesic(
+            &line_g,
+            lat_r,
+            lon_r,
+            azi_r,
+            s_r,
+            c_r,
+            ell,
+            geod_ell,
+            &mut collector,
+        );
+        return collector.finish_unbounded();
+    }
+
+    // Special case 2: meridian geodesic (including polar starts)
+    if line_g.salp0.abs() <= SPECIAL_GEOD_TOL {
+        solve_meridian_geodesic(
+            &line_g,
+            lat_r,
+            lon_r,
+            azi_r,
+            s_r,
+            c_r,
+            ell,
+            geod_ell,
+            c_phi_chi,
+            &mut collector,
+        );
+        return collector.finish_unbounded();
+    }
+
+    // Oblique/parallel rhumb starting at a pole cannot leave the pole, and a non-meridian
+    // geodesic never passes through either pole.
+    if lat_r.abs() == 90.0 && s_r != 0.0 {
+        return (f64::NAN, f64::NAN, f64::NAN, f64::NAN);
+    }
+
+    // Exact coincident start point fast path (general non-collinear geodesic)
+    if lat_g == lat_r && ang_diff(lon_g, lon_r) == 0.0 {
+        return (canon_zero(lat_g), wrap_lon180(lon_g), 0.0, 0.0);
+    }
+
+    let (y_r, x_r) = sincosd_lat(lat_r);
+    let c2_r = (x_r - y_r) * (x_r + y_r);
+    let xy_r = x_r * y_r;
+    let psi_r = psi_exact_from_sc(y_r, x_r, ell);
+    let lam_g0 = wrap_lon180(lon_g) * DEG2RAD;
+    let lam_r0 = wrap_lon180(lon_r) * DEG2RAD;
+
+    let ctx = MercatorCtx {
+        line_g: &line_g,
+        ell,
+        geod_ell,
+        lam_g0,
+        lat_r,
+        lon_r: wrap_lon180(lon_r),
+        azi_r,
+        lam_r0,
+        s_r,
+        c_r,
+        y_r,
+        x_r,
+        c2_r,
+        xy_r,
+        psi_r,
+        seg_lam_bounds: None,
+    };
+
+    ctx.solve_interval(-UNBOUNDED_SIG_BOUND, UNBOUNDED_SIG_BOUND, &mut collector);
+    collector.finish_unbounded()
+}
+
+#[allow(clippy::too_many_arguments)]
+fn solve_segment_core(
+    lat_g1: f64,
+    lon_g1: f64,
+    lat_g2: f64,
+    lon_g2: f64,
+    lat_r1: f64,
+    lon_r1: f64,
+    lat_r2: f64,
+    lon_r2: f64,
+    ell: &EllipsoidParams,
+    geod_ell: &GeodesicEllipsoid,
+    c_phi_chi: &[f64; 6],
+) -> SegmentIntersections {
+    if !(ell_is_valid(ell)
+        && lat_g1.abs() <= 90.0
+        && lon_g1.is_finite()
+        && lat_g2.abs() <= 90.0
+        && lon_g2.is_finite()
+        && lat_r1.abs() <= 90.0
+        && lon_r1.is_finite()
+        && lat_r2.abs() <= 90.0
+        && lon_r2.is_finite())
+    {
+        return SegmentIntersections::EMPTY;
+    }
+
+    let (line_g, len_g) =
+        GeodLineState::from_inverse_ellipsoid(lat_g1, lon_g1, lat_g2, lon_g2, geod_ell);
+    if !line_g.valid || !len_g.is_finite() || len_g <= 0.0 {
+        return SegmentIntersections::EMPTY;
+    }
+
+    let (azi_r, len_r) = rhumb_segment_inverse_exact(lat_r1, lon_r1, lat_r2, lon_r2, ell);
+    if !len_r.is_finite() || len_r <= 0.0 || !azi_r.is_finite() {
+        return SegmentIntersections::EMPTY;
+    }
+
+    // When a rhumb segment leaves a pole toward a non-polar endpoint, its unique meridian
+    // longitude is `lon_r2` (not the undefined pole longitude `lon_r1`).
+    let lon_r_anchor = if lat_r1.abs() == 90.0 && lat_r2.abs() < 90.0 {
+        wrap_lon180(lon_r2)
+    } else {
+        wrap_lon180(lon_r1)
+    };
+    let (s_r, c_r) = sincosd(azi_r);
+    let mut collector = CollectMode::segment(len_g, len_r);
+
+    // Special case 1: equatorial geodesic
+    if line_g.calp0 <= SPECIAL_GEOD_TOL {
+        solve_equatorial_geodesic(
+            &line_g,
+            lat_r1,
+            lon_r_anchor,
+            azi_r,
+            s_r,
+            c_r,
+            ell,
+            geod_ell,
+            &mut collector,
+        );
+        return collector.finish_segment();
+    }
+
+    // Special case 2: meridian geodesic (including polar starts)
+    if line_g.salp0.abs() <= SPECIAL_GEOD_TOL {
+        solve_meridian_geodesic(
+            &line_g,
+            lat_r1,
+            lon_r_anchor,
+            azi_r,
+            s_r,
+            c_r,
+            ell,
+            geod_ell,
+            c_phi_chi,
+            &mut collector,
+        );
+        return collector.finish_segment();
+    }
+
+    let (y_r, x_r) = sincosd_lat(lat_r1);
+    let c2_r = (x_r - y_r) * (x_r + y_r);
+    let xy_r = x_r * y_r;
+    let psi_r = psi_exact_from_sc(y_r, x_r, ell);
+    let lam_g0 = wrap_lon180(lon_g1) * DEG2RAD;
+    let lam_r0 = lon_r_anchor * DEG2RAD;
+
+    // Exact unwrapped longitude bounds of the shortest rhumb segment
+    let dlam_r_seg = if s_r == 0.0 {
+        0.0
+    } else {
+        ang_diff(lon_r_anchor, lon_r2) * DEG2RAD
+    };
+    let lam_r_end = lam_r0 + dlam_r_seg;
+    let seg_lam_bounds = Some((lam_r0.min(lam_r_end), lam_r0.max(lam_r_end)));
+
+    let sig12_max = sig12_from_s_geod(&line_g, len_g);
+    let sig_pad = (10.0 * SEG_TOL_M / line_g.b).max(1e-6);
+
+    let ctx = MercatorCtx {
+        line_g: &line_g,
+        ell,
+        geod_ell,
+        lam_g0,
+        lat_r: lat_r1,
+        lon_r: lon_r_anchor,
+        azi_r,
+        lam_r0,
+        s_r,
+        c_r,
+        y_r,
+        x_r,
+        c2_r,
+        xy_r,
+        psi_r,
+        seg_lam_bounds,
+    };
+
+    // Exact coincident start point recorded first so 0.0 m residual wins ties cleanly
+    if lat_g1 == lat_r1 && ang_diff(lon_g1, lon_r_anchor) == 0.0 {
+        collector.try_record(
+            &line_g,
+            lat_r1,
+            lon_r_anchor,
+            azi_r,
+            0.0,
+            0.0,
+            false,
+            ell,
+            geod_ell,
+        );
+    }
+    ctx.solve_interval(-sig_pad, sig12_max + sig_pad, &mut collector);
+    collector.finish_segment()
+}
+
+// ---------------------------------------------------------------------------
+// Public Scalar & Batch APIs (WGS84 & Arbitrary Ellipsoid)
+// ---------------------------------------------------------------------------
+
+/// Solve unbounded WGS84 geodesic–rhumb line intersection.
+///
+/// Finds the primary intersection minimizing `|s_geod| + |s_rhumb|` between the geodesic
+/// starting at `(lat_g, lon_g)` with forward azimuth `azi_g` and the rhumb line starting at
+/// `(lat_r, lon_r)` with constant azimuth `azi_r`.
+///
+/// Returns `(lat, lon, s_geod, s_rhumb)` with `lat` in `[-90, 90]`, `lon` in `[-180, 180)`,
+/// signed arc lengths in meters, and canonical `+0.0`. Returns `(NaN, NaN, NaN, NaN)` when
+/// disjoint, collinear (equatorial or same-meridian), or domain-invalid.
+///
+/// # Example
+///
+/// ```
+/// use dromic_core::geometry::geodesic_rhumb_intersect_scalar;
+///
+/// let (lat, lon, s_g, s_r) =
+///     geodesic_rhumb_intersect_scalar(35.0, -70.0, 45.0, 45.0, -60.0, 135.0);
+/// assert!(lat.is_finite() && lon.is_finite() && s_g > 0.0 && s_r > 0.0);
+/// ```
+#[inline]
+pub fn geodesic_rhumb_intersect_scalar(
+    lat_g: f64,
+    lon_g: f64,
+    azi_g: f64,
+    lat_r: f64,
+    lon_r: f64,
+    azi_r: f64,
+) -> (f64, f64, f64, f64) {
+    solve_unbounded_core(
+        lat_g,
+        lon_g,
+        azi_g,
+        lat_r,
+        lon_r,
+        azi_r,
+        &EllipsoidParams::WGS84,
+        &WGS84_GEOD,
+        &C_PHI_CHI,
+    )
+}
+
+/// Solve unbounded geodesic–rhumb line intersection on an arbitrary [`EllipsoidParams`].
+///
+/// Supports oblate (`f > 0`), spherical (`f == 0`), and prolate (`f < 0`) bodies with
+/// `|f| <= 0.01`. Returns `(lat, lon, s_geod, s_rhumb)` or `(NaN, NaN, NaN, NaN)`.
+#[inline]
+pub fn geodesic_rhumb_intersect_ellipsoid_scalar(
+    lat_g: f64,
+    lon_g: f64,
+    azi_g: f64,
+    lat_r: f64,
+    lon_r: f64,
+    azi_r: f64,
+    ell: &EllipsoidParams,
+) -> (f64, f64, f64, f64) {
+    if !ell_is_valid(ell) {
+        return (f64::NAN, f64::NAN, f64::NAN, f64::NAN);
+    }
+    let geod_ell = GeodesicEllipsoid::from_ellipsoid_params(ell);
+    let c_phi_chi = c_phi_chi_for(ell);
+    solve_unbounded_core(
+        lat_g, lon_g, azi_g, lat_r, lon_r, azi_r, ell, &geod_ell, &c_phi_chi,
+    )
+}
+
+/// Batch unbounded WGS84 geodesic–rhumb line intersection (`0-ULP` `scalar == batch == 1T == MT`).
+#[allow(clippy::too_many_arguments)]
+pub fn geodesic_rhumb_intersect_batch(
+    lat_g: &[f64],
+    lon_g: &[f64],
+    azi_g: &[f64],
+    lat_r: &[f64],
+    lon_r: &[f64],
+    azi_r: &[f64],
+    out_lat: &mut [f64],
+    out_lon: &mut [f64],
+    out_s_geod: &mut [f64],
+    out_s_rhumb: &mut [f64],
+    opts: ExecOpts,
+) {
+    let n = lat_g
+        .len()
+        .min(lon_g.len())
+        .min(azi_g.len())
+        .min(lat_r.len())
+        .min(lon_r.len())
+        .min(azi_r.len())
+        .min(out_lat.len())
+        .min(out_lon.len())
+        .min(out_s_geod.len())
+        .min(out_s_rhumb.len());
+    if n == 0 {
+        return;
+    }
+
+    run_with_opts(n, opts, |is_par, nt| {
+        #[cfg(feature = "rayon")]
+        if is_par {
+            use rayon::prelude::*;
+            let tile = (n / (4 * nt.max(1))).clamp(16, 512).div_ceil(8) * 8;
+            out_lat[..n]
+                .par_chunks_mut(tile)
+                .zip(out_lon[..n].par_chunks_mut(tile))
+                .zip(out_s_geod[..n].par_chunks_mut(tile))
+                .zip(out_s_rhumb[..n].par_chunks_mut(tile))
+                .enumerate()
+                .for_each(|(c, (((la_blk, lo_blk), sg_blk), sr_blk))| {
+                    let base = c * tile;
+                    for j in 0..la_blk.len() {
+                        let i = base + j;
+                        let (la, lo, sg, sr) = geodesic_rhumb_intersect_scalar(
+                            lat_g[i], lon_g[i], azi_g[i], lat_r[i], lon_r[i], azi_r[i],
+                        );
+                        la_blk[j] = la;
+                        lo_blk[j] = lo;
+                        sg_blk[j] = sg;
+                        sr_blk[j] = sr;
+                    }
+                });
+            return;
+        }
+        let _ = (is_par, nt);
+        for i in 0..n {
+            let (la, lo, sg, sr) = geodesic_rhumb_intersect_scalar(
+                lat_g[i], lon_g[i], azi_g[i], lat_r[i], lon_r[i], azi_r[i],
+            );
+            out_lat[i] = la;
+            out_lon[i] = lo;
+            out_s_geod[i] = sg;
+            out_s_rhumb[i] = sr;
+        }
+    });
+}
+
+/// Batch unbounded geodesic–rhumb line intersection on an arbitrary [`EllipsoidParams`]
+/// (`0-ULP` `scalar == batch == 1T == MT`).
+#[allow(clippy::too_many_arguments)]
+pub fn geodesic_rhumb_intersect_ellipsoid_batch(
+    lat_g: &[f64],
+    lon_g: &[f64],
+    azi_g: &[f64],
+    lat_r: &[f64],
+    lon_r: &[f64],
+    azi_r: &[f64],
+    ell: &EllipsoidParams,
+    out_lat: &mut [f64],
+    out_lon: &mut [f64],
+    out_s_geod: &mut [f64],
+    out_s_rhumb: &mut [f64],
+    opts: ExecOpts,
+) {
+    let n = lat_g
+        .len()
+        .min(lon_g.len())
+        .min(azi_g.len())
+        .min(lat_r.len())
+        .min(lon_r.len())
+        .min(azi_r.len())
+        .min(out_lat.len())
+        .min(out_lon.len())
+        .min(out_s_geod.len())
+        .min(out_s_rhumb.len());
+    if n == 0 {
+        return;
+    }
+    if !ell_is_valid(ell) {
+        out_lat[..n].fill(f64::NAN);
+        out_lon[..n].fill(f64::NAN);
+        out_s_geod[..n].fill(f64::NAN);
+        out_s_rhumb[..n].fill(f64::NAN);
+        return;
+    }
+
+    let geod_ell = GeodesicEllipsoid::from_ellipsoid_params(ell);
+    let c_phi_chi = c_phi_chi_for(ell);
+
+    run_with_opts(n, opts, |is_par, nt| {
+        #[cfg(feature = "rayon")]
+        if is_par {
+            use rayon::prelude::*;
+            let tile = (n / (4 * nt.max(1))).clamp(16, 512).div_ceil(8) * 8;
+            out_lat[..n]
+                .par_chunks_mut(tile)
+                .zip(out_lon[..n].par_chunks_mut(tile))
+                .zip(out_s_geod[..n].par_chunks_mut(tile))
+                .zip(out_s_rhumb[..n].par_chunks_mut(tile))
+                .enumerate()
+                .for_each(|(c, (((la_blk, lo_blk), sg_blk), sr_blk))| {
+                    let base = c * tile;
+                    for j in 0..la_blk.len() {
+                        let i = base + j;
+                        let (la, lo, sg, sr) = solve_unbounded_core(
+                            lat_g[i], lon_g[i], azi_g[i], lat_r[i], lon_r[i], azi_r[i], ell,
+                            &geod_ell, &c_phi_chi,
+                        );
+                        la_blk[j] = la;
+                        lo_blk[j] = lo;
+                        sg_blk[j] = sg;
+                        sr_blk[j] = sr;
+                    }
+                });
+            return;
+        }
+        let _ = (is_par, nt);
+        for i in 0..n {
+            let (la, lo, sg, sr) = solve_unbounded_core(
+                lat_g[i], lon_g[i], azi_g[i], lat_r[i], lon_r[i], azi_r[i], ell, &geod_ell,
+                &c_phi_chi,
+            );
+            out_lat[i] = la;
+            out_lon[i] = lo;
+            out_s_geod[i] = sg;
+            out_s_rhumb[i] = sr;
+        }
+    });
+}
+
+/// Find all intersections (`0`, `1`, `2`, or `3`+) between a finite WGS84 geodesic segment
+/// `(lat_g1, lon_g1) -> (lat_g2, lon_g2)` and a finite WGS84 rhumb segment
+/// `(lat_r1, lon_r1) -> (lat_r2, lon_r2)`.
+///
+/// Hits are returned sorted by ascending `s_geod` in a stack-allocated [`SegmentIntersections`].
+///
+/// # Example
+///
+/// ```
+/// use dromic_core::geometry::geodesic_rhumb_segment_intersections_scalar;
+///
+/// // Arched northern geodesic crossing a constant-latitude parallel twice:
+/// let hits = geodesic_rhumb_segment_intersections_scalar(
+///     45.0, -60.0, 45.0, 60.0, 52.0, -60.0, 52.0, 60.0,
+/// );
+/// assert_eq!(hits.len(), 2);
+/// assert!(hits.as_slice()[0].s_geod < hits.as_slice()[1].s_geod);
+/// ```
+#[inline]
+#[allow(clippy::too_many_arguments)]
+pub fn geodesic_rhumb_segment_intersections_scalar(
+    lat_g1: f64,
+    lon_g1: f64,
+    lat_g2: f64,
+    lon_g2: f64,
+    lat_r1: f64,
+    lon_r1: f64,
+    lat_r2: f64,
+    lon_r2: f64,
+) -> SegmentIntersections {
+    solve_segment_core(
+        lat_g1,
+        lon_g1,
+        lat_g2,
+        lon_g2,
+        lat_r1,
+        lon_r1,
+        lat_r2,
+        lon_r2,
+        &EllipsoidParams::WGS84,
+        &WGS84_GEOD,
+        &C_PHI_CHI,
+    )
+}
+
+/// Find all intersections between a finite geodesic segment and a finite rhumb segment on
+/// an arbitrary [`EllipsoidParams`], sorted by ascending `s_geod`.
+#[inline]
+#[allow(clippy::too_many_arguments)]
+pub fn geodesic_rhumb_segment_intersections_ellipsoid_scalar(
+    lat_g1: f64,
+    lon_g1: f64,
+    lat_g2: f64,
+    lon_g2: f64,
+    lat_r1: f64,
+    lon_r1: f64,
+    lat_r2: f64,
+    lon_r2: f64,
+    ell: &EllipsoidParams,
+) -> SegmentIntersections {
+    if !ell_is_valid(ell) {
+        return SegmentIntersections::EMPTY;
+    }
+    let geod_ell = GeodesicEllipsoid::from_ellipsoid_params(ell);
+    let c_phi_chi = c_phi_chi_for(ell);
+    solve_segment_core(
+        lat_g1, lon_g1, lat_g2, lon_g2, lat_r1, lon_r1, lat_r2, lon_r2, ell, &geod_ell, &c_phi_chi,
+    )
+}
+
+/// Find the first intersection (smallest `s_geod`) between a finite WGS84 geodesic segment
+/// and a finite WGS84 rhumb segment.
+///
+/// Returns `(lat, lon, s_geod, s_rhumb)` or `(NaN, NaN, NaN, NaN)` when disjoint, collinear,
+/// degenerate, or domain-invalid.
+#[inline]
+#[allow(clippy::too_many_arguments)]
+pub fn geodesic_rhumb_segment_intersect_scalar(
+    lat_g1: f64,
+    lon_g1: f64,
+    lat_g2: f64,
+    lon_g2: f64,
+    lat_r1: f64,
+    lon_r1: f64,
+    lat_r2: f64,
+    lon_r2: f64,
+) -> (f64, f64, f64, f64) {
+    match geodesic_rhumb_segment_intersections_scalar(
+        lat_g1, lon_g1, lat_g2, lon_g2, lat_r1, lon_r1, lat_r2, lon_r2,
+    )
+    .first()
+    {
+        Some(h) => h.to_tuple(),
+        None => (f64::NAN, f64::NAN, f64::NAN, f64::NAN),
+    }
+}
+
+/// Find the first intersection (smallest `s_geod`) between a finite geodesic segment and a
+/// finite rhumb segment on an arbitrary [`EllipsoidParams`].
+#[inline]
+#[allow(clippy::too_many_arguments)]
+pub fn geodesic_rhumb_segment_intersect_ellipsoid_scalar(
+    lat_g1: f64,
+    lon_g1: f64,
+    lat_g2: f64,
+    lon_g2: f64,
+    lat_r1: f64,
+    lon_r1: f64,
+    lat_r2: f64,
+    lon_r2: f64,
+    ell: &EllipsoidParams,
+) -> (f64, f64, f64, f64) {
+    match geodesic_rhumb_segment_intersections_ellipsoid_scalar(
+        lat_g1, lon_g1, lat_g2, lon_g2, lat_r1, lon_r1, lat_r2, lon_r2, ell,
+    )
+    .first()
+    {
+        Some(h) => h.to_tuple(),
+        None => (f64::NAN, f64::NAN, f64::NAN, f64::NAN),
+    }
+}
+
+/// Batch finite WGS84 geodesic–rhumb segment intersection returning the first hit
+/// (smallest `s_geod`) per pair (`0-ULP` `scalar == batch == 1T == MT`).
+#[allow(clippy::too_many_arguments)]
+pub fn geodesic_rhumb_segment_intersect_batch(
+    lat_g1: &[f64],
+    lon_g1: &[f64],
+    lat_g2: &[f64],
+    lon_g2: &[f64],
+    lat_r1: &[f64],
+    lon_r1: &[f64],
+    lat_r2: &[f64],
+    lon_r2: &[f64],
+    out_lat: &mut [f64],
+    out_lon: &mut [f64],
+    out_s_geod: &mut [f64],
+    out_s_rhumb: &mut [f64],
+    opts: ExecOpts,
+) {
+    let n = lat_g1
+        .len()
+        .min(lon_g1.len())
+        .min(lat_g2.len())
+        .min(lon_g2.len())
+        .min(lat_r1.len())
+        .min(lon_r1.len())
+        .min(lat_r2.len())
+        .min(lon_r2.len())
+        .min(out_lat.len())
+        .min(out_lon.len())
+        .min(out_s_geod.len())
+        .min(out_s_rhumb.len());
+    if n == 0 {
+        return;
+    }
+
+    run_with_opts(n, opts, |is_par, nt| {
+        #[cfg(feature = "rayon")]
+        if is_par {
+            use rayon::prelude::*;
+            let tile = (n / (4 * nt.max(1))).clamp(16, 512).div_ceil(8) * 8;
+            out_lat[..n]
+                .par_chunks_mut(tile)
+                .zip(out_lon[..n].par_chunks_mut(tile))
+                .zip(out_s_geod[..n].par_chunks_mut(tile))
+                .zip(out_s_rhumb[..n].par_chunks_mut(tile))
+                .enumerate()
+                .for_each(|(c, (((la_blk, lo_blk), sg_blk), sr_blk))| {
+                    let base = c * tile;
+                    for j in 0..la_blk.len() {
+                        let i = base + j;
+                        let (la, lo, sg, sr) = geodesic_rhumb_segment_intersect_scalar(
+                            lat_g1[i], lon_g1[i], lat_g2[i], lon_g2[i], lat_r1[i], lon_r1[i],
+                            lat_r2[i], lon_r2[i],
+                        );
+                        la_blk[j] = la;
+                        lo_blk[j] = lo;
+                        sg_blk[j] = sg;
+                        sr_blk[j] = sr;
+                    }
+                });
+            return;
+        }
+        let _ = (is_par, nt);
+        for i in 0..n {
+            let (la, lo, sg, sr) = geodesic_rhumb_segment_intersect_scalar(
+                lat_g1[i], lon_g1[i], lat_g2[i], lon_g2[i], lat_r1[i], lon_r1[i], lat_r2[i],
+                lon_r2[i],
+            );
+            out_lat[i] = la;
+            out_lon[i] = lo;
+            out_s_geod[i] = sg;
+            out_s_rhumb[i] = sr;
+        }
+    });
+}
+
+/// Batch finite geodesic–rhumb segment intersection on an arbitrary [`EllipsoidParams`]
+/// returning the first hit (smallest `s_geod`) per pair (`0-ULP` `scalar == batch == 1T == MT`).
+#[allow(clippy::too_many_arguments)]
+pub fn geodesic_rhumb_segment_intersect_ellipsoid_batch(
+    lat_g1: &[f64],
+    lon_g1: &[f64],
+    lat_g2: &[f64],
+    lon_g2: &[f64],
+    lat_r1: &[f64],
+    lon_r1: &[f64],
+    lat_r2: &[f64],
+    lon_r2: &[f64],
+    ell: &EllipsoidParams,
+    out_lat: &mut [f64],
+    out_lon: &mut [f64],
+    out_s_geod: &mut [f64],
+    out_s_rhumb: &mut [f64],
+    opts: ExecOpts,
+) {
+    let n = lat_g1
+        .len()
+        .min(lon_g1.len())
+        .min(lat_g2.len())
+        .min(lon_g2.len())
+        .min(lat_r1.len())
+        .min(lon_r1.len())
+        .min(lat_r2.len())
+        .min(lon_r2.len())
+        .min(out_lat.len())
+        .min(out_lon.len())
+        .min(out_s_geod.len())
+        .min(out_s_rhumb.len());
+    if n == 0 {
+        return;
+    }
+    if !ell_is_valid(ell) {
+        out_lat[..n].fill(f64::NAN);
+        out_lon[..n].fill(f64::NAN);
+        out_s_geod[..n].fill(f64::NAN);
+        out_s_rhumb[..n].fill(f64::NAN);
+        return;
+    }
+
+    let geod_ell = GeodesicEllipsoid::from_ellipsoid_params(ell);
+    let c_phi_chi = c_phi_chi_for(ell);
+
+    run_with_opts(n, opts, |is_par, nt| {
+        #[cfg(feature = "rayon")]
+        if is_par {
+            use rayon::prelude::*;
+            let tile = (n / (4 * nt.max(1))).clamp(16, 512).div_ceil(8) * 8;
+            out_lat[..n]
+                .par_chunks_mut(tile)
+                .zip(out_lon[..n].par_chunks_mut(tile))
+                .zip(out_s_geod[..n].par_chunks_mut(tile))
+                .zip(out_s_rhumb[..n].par_chunks_mut(tile))
+                .enumerate()
+                .for_each(|(c, (((la_blk, lo_blk), sg_blk), sr_blk))| {
+                    let base = c * tile;
+                    for j in 0..la_blk.len() {
+                        let i = base + j;
+                        let (la, lo, sg, sr) = match solve_segment_core(
+                            lat_g1[i], lon_g1[i], lat_g2[i], lon_g2[i], lat_r1[i], lon_r1[i],
+                            lat_r2[i], lon_r2[i], ell, &geod_ell, &c_phi_chi,
+                        )
+                        .first()
+                        {
+                            Some(h) => h.to_tuple(),
+                            None => (f64::NAN, f64::NAN, f64::NAN, f64::NAN),
+                        };
+                        la_blk[j] = la;
+                        lo_blk[j] = lo;
+                        sg_blk[j] = sg;
+                        sr_blk[j] = sr;
+                    }
+                });
+            return;
+        }
+        let _ = (is_par, nt);
+        for i in 0..n {
+            let (la, lo, sg, sr) = match solve_segment_core(
+                lat_g1[i], lon_g1[i], lat_g2[i], lon_g2[i], lat_r1[i], lon_r1[i], lat_r2[i],
+                lon_r2[i], ell, &geod_ell, &c_phi_chi,
+            )
+            .first()
+            {
+                Some(h) => h.to_tuple(),
+                None => (f64::NAN, f64::NAN, f64::NAN, f64::NAN),
+            };
+            out_lat[i] = la;
+            out_lon[i] = lo;
+            out_s_geod[i] = sg;
+            out_s_rhumb[i] = sr;
+        }
+    });
+}
+
+// ---------------------------------------------------------------------------
+// Comprehensive Unit Tests
+// ---------------------------------------------------------------------------
+
+#[cfg(all(test, feature = "std"))]
+mod tests {
+    use super::*;
+    use crate::geodesic::scalar::{
+        geodesic_direct_ellipsoid_scalar, geodesic_distance_ellipsoid_scalar,
+    };
+    use crate::rhumb::scalar::rhumb_direct_ellipsoid_scalar;
+
+    /// Independent surface-residual verification helper (checks direct geodesic vs direct rhumb).
+    #[allow(clippy::too_many_arguments)]
+    fn surface_residual(
+        lat_g: f64,
+        lon_g: f64,
+        azi_g: f64,
+        lat_r: f64,
+        lon_r: f64,
+        azi_r: f64,
+        lat: f64,
+        lon: f64,
+        s_g: f64,
+        s_r: f64,
+        ell: &EllipsoidParams,
+    ) -> f64 {
+        let geod_ell = GeodesicEllipsoid::from_ellipsoid_params(ell);
+        let (gla, glo, _) = geodesic_direct_ellipsoid_scalar(lat_g, lon_g, azi_g, s_g, &geod_ell);
+        let (rla, rlo) = rhumb_direct_ellipsoid_scalar(lat_r, lon_r, azi_r, s_r, ell);
+        let d_gr = geodesic_distance_ellipsoid_scalar(gla, glo, rla, rlo, &geod_ell);
+        let d_gp = geodesic_distance_ellipsoid_scalar(gla, glo, lat, lon, &geod_ell);
+        let d_rp = geodesic_distance_ellipsoid_scalar(rla, rlo, lat, lon, &geod_ell);
+        d_gr.max(d_gp).max(d_rp)
+    }
+
+    /// Independent segment surface-residual verifier.
+    #[allow(clippy::too_many_arguments)]
+    fn segment_surface_residual(
+        lat_g1: f64,
+        lon_g1: f64,
+        lat_g2: f64,
+        lon_g2: f64,
+        lat_r1: f64,
+        lon_r1: f64,
+        lat_r2: f64,
+        lon_r2: f64,
+        hit: GeodRhumbHit,
+        ell: &EllipsoidParams,
+    ) -> (f64, f64, f64) {
+        let geod_ell = GeodesicEllipsoid::from_ellipsoid_params(ell);
+        let (azi_g, _, len_g) =
+            geodesic_inverse_ellipsoid_scalar(lat_g1, lon_g1, lat_g2, lon_g2, &geod_ell);
+        let (azi_r, len_r) = rhumb_segment_inverse_exact(lat_r1, lon_r1, lat_r2, lon_r2, ell);
+        let lon_r_anchor = if lat_r1.abs() == 90.0 && lat_r2.abs() < 90.0 {
+            lon_r2
+        } else {
+            lon_r1
+        };
+        let res = surface_residual(
+            lat_g1,
+            lon_g1,
+            azi_g,
+            lat_r1,
+            lon_r_anchor,
+            azi_r,
+            hit.lat,
+            hit.lon,
+            hit.s_geod,
+            hit.s_rhumb,
+            ell,
+        );
+        (res, len_g, len_r)
+    }
+
+    #[test]
+    fn unbounded_standard_crossings_sub_nanometer() {
+        let cases = [
+            // Mid-latitude oblique crossing
+            (35.0, -70.0, 45.0, 45.0, -60.0, 135.0),
+            // Southern hemisphere crossing
+            (-40.0, 120.0, 60.0, -30.0, 140.0, 210.0),
+            // Antimeridian crossing
+            (30.0, 175.0, 55.0, 40.0, -175.0, 220.0),
+            // Meridional rhumb crossing oblique geodesic
+            (10.0, -20.0, 65.0, 0.0, 10.0, 0.0),
+            // Parallel rhumb crossing oblique geodesic
+            (0.0, 0.0, 45.0, 30.0, 15.0, 90.0),
+            // Reverse direction (negative s_g, negative s_r)
+            (40.0, 10.0, 225.0, 35.0, 15.0, 315.0),
+            // Huge unwrapped longitude inputs (3.6e18 deg)
+            (35.0, 3.6e18 - 70.0, 45.0, 45.0, -3.6e18 - 60.0, 135.0),
+            // Coincident start points with distinct azimuths
+            (48.8566, 2.3522, 30.0, 48.8566, 2.3522, 120.0),
+            // Near-polar high-latitude crossing
+            (80.0, -30.0, 35.0, 82.0, 10.0, 250.0),
+        ];
+
+        for (i, &(lg, lo_g, ag, lr, lo_r, ar)) in cases.iter().enumerate() {
+            let (lat, lon, sg, sr) = geodesic_rhumb_intersect_scalar(lg, lo_g, ag, lr, lo_r, ar);
+            assert!(
+                lat.is_finite() && lon.is_finite() && sg.is_finite() && sr.is_finite(),
+                "case {i} returned NaN: ({lat}, {lon}, {sg}, {sr})"
+            );
+            let res = surface_residual(
+                lg,
+                lo_g,
+                ag,
+                lr,
+                lo_r,
+                ar,
+                lat,
+                lon,
+                sg,
+                sr,
+                &EllipsoidParams::WGS84,
+            );
+            assert!(
+                res <= 15e-9,
+                "case {i} residual {res:.3e} m exceeded 15 nanometers"
+            );
+            assert!((-90.0..=90.0).contains(&lat));
+            assert!((-180.0..180.0).contains(&lon));
+        }
+    }
+
+    #[test]
+    fn segment_zero_one_two_and_three_roots() {
+        // 0 roots: disjoint segments
+        let h0 = geodesic_rhumb_segment_intersections_scalar(
+            10.0, 0.0, 20.0, 10.0, -30.0, 40.0, -20.0, 50.0,
+        );
+        assert!(h0.is_empty());
+        let (la0, lo0, sg0, sr0) = geodesic_rhumb_segment_intersect_scalar(
+            10.0, 0.0, 20.0, 10.0, -30.0, 40.0, -20.0, 50.0,
+        );
+        assert!(la0.is_nan() && lo0.is_nan() && sg0.is_nan() && sr0.is_nan());
+
+        // 1 root: simple transverse X crossing
+        let h1 = geodesic_rhumb_segment_intersections_scalar(
+            30.0, -10.0, 50.0, 10.0, 50.0, -10.0, 30.0, 10.0,
+        );
+        assert_eq!(h1.len(), 1);
+        let (res1, lg1, lr1) = segment_surface_residual(
+            30.0,
+            -10.0,
+            50.0,
+            10.0,
+            50.0,
+            -10.0,
+            30.0,
+            10.0,
+            h1.as_slice()[0],
+            &EllipsoidParams::WGS84,
+        );
+        assert!(res1 <= 15e-9, "1-root residual {res1:.3e} m");
+        assert!(h1.as_slice()[0].s_geod > 0.0 && h1.as_slice()[0].s_geod < lg1);
+        assert!(h1.as_slice()[0].s_rhumb > 0.0 && h1.as_slice()[0].s_rhumb < lr1);
+
+        // 2 roots: arched northern geodesic crossing a constant-latitude parallel twice
+        let h2 = geodesic_rhumb_segment_intersections_scalar(
+            45.0, -60.0, 45.0, 60.0, 52.0, -60.0, 52.0, 60.0,
+        );
+        assert_eq!(h2.len(), 2, "expected 2 hits, got {:?}", h2.as_slice());
+        assert!(h2.as_slice()[0].s_geod < h2.as_slice()[1].s_geod);
+        for (idx, &hit) in h2.as_slice().iter().enumerate() {
+            let (res, _, _) = segment_surface_residual(
+                45.0,
+                -60.0,
+                45.0,
+                60.0,
+                52.0,
+                -60.0,
+                52.0,
+                60.0,
+                hit,
+                &EllipsoidParams::WGS84,
+            );
+            assert!(res <= 15e-9, "2-root hit {idx} residual {res:.3e} m");
+            assert!((hit.lat - 52.0).abs() < 1e-12);
+        }
+        // segment_intersect returns exact first hit
+        let first2 = geodesic_rhumb_segment_intersect_scalar(
+            45.0, -60.0, 45.0, 60.0, 52.0, -60.0, 52.0, 60.0,
+        );
+        assert_eq!(first2, h2.as_slice()[0].to_tuple());
+
+        // 3 roots: trans-equatorial S-curve geodesic crossed by a straight Mercator rhumb!
+        // Geodesic (-30, -70) -> (+30, +70) arches south of the Mercator chord for lon < 0,
+        // crosses the equator at (0, 0), and arches north of the Mercator chord for lon > 0.
+        // A slightly steeper rhumb segment (-32, -70) -> (+32, +70) crosses the geodesic
+        // THREE times: once in the southern hemisphere, once at (0, 0), and once in the north!
+        let h3 = geodesic_rhumb_segment_intersections_scalar(
+            -30.0, -70.0, 30.0, 70.0, -32.0, -70.0, 32.0, 70.0,
+        );
+        assert_eq!(h3.len(), 3, "expected 3 hits, got {:?}", h3.as_slice());
+        let s = h3.as_slice();
+        assert!(s[0].s_geod < s[1].s_geod && s[1].s_geod < s[2].s_geod);
+        assert!(s[0].lat < -10.0 && s[1].lat.abs() < 1e-12 && s[2].lat > 10.0);
+        for (idx, &hit) in s.iter().enumerate() {
+            let (res, len_g, len_r) = segment_surface_residual(
+                -30.0,
+                -70.0,
+                30.0,
+                70.0,
+                -32.0,
+                -70.0,
+                32.0,
+                70.0,
+                hit,
+                &EllipsoidParams::WGS84,
+            );
+            assert!(res <= 15e-9, "3-root hit {idx} residual {res:.3e} m");
+            assert!(hit.s_geod >= 0.0 && hit.s_geod <= len_g);
+            assert!(hit.s_rhumb >= 0.0 && hit.s_rhumb <= len_r);
+        }
+        // Verify segment_intersect returns exact first hit of the 3
+        let first3 = geodesic_rhumb_segment_intersect_scalar(
+            -30.0, -70.0, 30.0, 70.0, -32.0, -70.0, 32.0, 70.0,
+        );
+        assert_eq!(first3, s[0].to_tuple());
+
+        // Antimeridian-crossing 3-root segment (shifted by +180 deg across the dateline!)
+        let h3_am = geodesic_rhumb_segment_intersections_scalar(
+            -30.0, 110.0, 30.0, -110.0, -32.0, 110.0, 32.0, -110.0,
+        );
+        assert_eq!(
+            h3_am.len(),
+            3,
+            "expected 3 antimeridian hits, got {:?}",
+            h3_am.as_slice()
+        );
+        for (idx, &hit) in h3_am.as_slice().iter().enumerate() {
+            assert!((hit.lat - s[idx].lat).abs() < 1e-12);
+            assert!((hit.s_geod - s[idx].s_geod).abs() < 5e-8);
+            assert!((hit.s_rhumb - s[idx].s_rhumb).abs() < 5e-8);
+            let (res, _, _) = segment_surface_residual(
+                -30.0,
+                110.0,
+                30.0,
+                -110.0,
+                -32.0,
+                110.0,
+                32.0,
+                -110.0,
+                hit,
+                &EllipsoidParams::WGS84,
+            );
+            assert!(
+                res <= 15e-9,
+                "antimeridian 3-root hit {idx} residual {res:.3e} m"
+            );
+        }
+
+        // Exact shared endpoint intersections (s_g == 0, s_r == 0 and s_g == len_g, s_r == len_r)
+        let he0 = geodesic_rhumb_segment_intersections_scalar(
+            20.0, 10.0, 40.0, 30.0, 20.0, 10.0, 10.0, 40.0,
+        );
+        assert_eq!(he0.len(), 1);
+        assert_eq!(he0.as_slice()[0].s_geod, 0.0);
+        assert_eq!(he0.as_slice()[0].s_rhumb, 0.0);
+
+        let he1 = geodesic_rhumb_segment_intersections_scalar(
+            20.0, 10.0, 40.0, 30.0, 10.0, 40.0, 40.0, 30.0,
+        );
+        assert_eq!(he1.len(), 1);
+        let (res_e1, len_ge1, len_re1) = segment_surface_residual(
+            20.0,
+            10.0,
+            40.0,
+            30.0,
+            10.0,
+            40.0,
+            40.0,
+            30.0,
+            he1.as_slice()[0],
+            &EllipsoidParams::WGS84,
+        );
+        assert!(res_e1 <= 15e-9);
+        assert!((he1.as_slice()[0].s_geod - len_ge1).abs() < 1e-9);
+        assert!((he1.as_slice()[0].s_rhumb - len_re1).abs() < 1e-9);
+    }
+
+    #[test]
+    fn exact_tangent_grazings() {
+        // Case 1: Parallel tangent to geodesic at its northern vertex (45 N, 0 E)
+        let (lat, lon, sg, sr) =
+            geodesic_rhumb_intersect_scalar(45.0, 0.0, 90.0, 45.0, 10.0, 270.0);
+        assert!(lat.is_finite() && (lat - 45.0).abs() < 1e-12);
+        assert!(lon.abs() < 1e-12 && sg.abs() < 1e-9 && sr > 0.0);
+        let res = surface_residual(
+            45.0,
+            0.0,
+            90.0,
+            45.0,
+            10.0,
+            270.0,
+            lat,
+            lon,
+            sg,
+            sr,
+            &EllipsoidParams::WGS84,
+        );
+        assert!(res <= 15e-9, "vertex tangency residual {res:.3e} m");
+
+        // Case 2: Coincident start tangent (non-equatorial eastbound geodesic vs parallel)
+        let (lat2, lon2, sg2, sr2) =
+            geodesic_rhumb_intersect_scalar(45.0, 0.0, 90.0, 45.0, 0.0, 90.0);
+        assert!((lat2 - 45.0).abs() < 1e-12 && lon2.abs() < 1e-12);
+        assert!(sg2.abs() < 1e-9 && sr2.abs() < 1e-9);
+
+        // Case 3: Oblique Clairaut tangency — construct an exact point along a geodesic
+        // and launch a rhumb line with the geodesic's exact instantaneous azimuth there!
+        let line_g = GeodLineState::new(0.0, 0.0, 40.0);
+        let (t_lat, t_lon, t_azi) = line_g.position_scalar(2_500_000.0);
+        let (r_lat, r_lon) =
+            rhumb_direct_ellipsoid_scalar(t_lat, t_lon, t_azi, -500_000.0, &EllipsoidParams::WGS84);
+        let (lat3, lon3, sg3, sr3) =
+            geodesic_rhumb_intersect_scalar(0.0, 0.0, 40.0, r_lat, r_lon, t_azi);
+        assert!(lat3.is_finite() && lon3.is_finite());
+        let res3 = surface_residual(
+            0.0,
+            0.0,
+            40.0,
+            r_lat,
+            r_lon,
+            t_azi,
+            lat3,
+            lon3,
+            sg3,
+            sr3,
+            &EllipsoidParams::WGS84,
+        );
+        assert!(res3 <= 1e-6, "oblique tangency residual {res3:.3e} m");
+
+        // Case 4: Parallel strictly above geodesic vertex -> disjoint (NaN)
+        let (lat4, lon4, sg4, sr4) =
+            geodesic_rhumb_intersect_scalar(45.0, 0.0, 90.0, 46.0, 0.0, 90.0);
+        assert!(lat4.is_nan() && lon4.is_nan() && sg4.is_nan() && sr4.is_nan());
+
+        // Case 5 (Step B2a regression): Exact parallel tangency (0.0 deg -> 1 hit) vs
+        // genuine 111-nanometer miss (-1e-12 deg -> 0 hits) and +1e-12 deg overlap (-> 2 hits).
+        let line_v = GeodLineState::new(55.0, 30.0, 90.0);
+        let (gp_la1, gp_lo1, _) = line_v.position_scalar(-1_500_000.0);
+        let (gp_la2, gp_lo2, _) = line_v.position_scalar(1_500_000.0);
+        let h_par_exact = geodesic_rhumb_segment_intersections_scalar(
+            gp_la1, gp_lo1, gp_la2, gp_lo2, 55.0, 10.0, 55.0, 50.0,
+        );
+        assert_eq!(
+            h_par_exact.len(),
+            1,
+            "exact parallel tangency must return 1 hit"
+        );
+        let h_par_miss = geodesic_rhumb_segment_intersections_scalar(
+            gp_la1,
+            gp_lo1,
+            gp_la2,
+            gp_lo2,
+            55.0 + 1e-12,
+            10.0,
+            55.0 + 1e-12,
+            50.0,
+        );
+        assert!(
+            h_par_miss.is_empty(),
+            "111-nanometer parallel miss must return 0 hits, got {:?}",
+            h_par_miss.as_slice()
+        );
+        let h_par_two = geodesic_rhumb_segment_intersections_scalar(
+            gp_la1,
+            gp_lo1,
+            gp_la2,
+            gp_lo2,
+            55.0 - 1e-12,
+            10.0,
+            55.0 - 1e-12,
+            50.0,
+        );
+        assert_eq!(
+            h_par_two.len(),
+            2,
+            "111-nanometer parallel overlap must return 2 hits, got {:?}",
+            h_par_two.as_slice()
+        );
+
+        // Case 6 (Step B2a regression): Oblique Clairaut tangency (0.0 deg -> 1 hit) vs
+        // genuine 111-nanometer miss (+1e-12 deg shifted north of critical point -> 0 hits).
+        let (go_la1, go_lo1, _) = line_g.position_scalar(1_000_000.0);
+        let (go_la2, go_lo2, _) = line_g.position_scalar(4_000_000.0);
+        let (r_la_a, r_lo_a) =
+            rhumb_direct_ellipsoid_scalar(t_lat, t_lon, t_azi, -500_000.0, &EllipsoidParams::WGS84);
+        let (r_la_b, r_lo_b) =
+            rhumb_direct_ellipsoid_scalar(t_lat, t_lon, t_azi, 500_000.0, &EllipsoidParams::WGS84);
+        let h_obl_exact = geodesic_rhumb_segment_intersections_scalar(
+            go_la1, go_lo1, go_la2, go_lo2, r_la_a, r_lo_a, r_la_b, r_lo_b,
+        );
+        assert!(
+            !h_obl_exact.is_empty(),
+            "exact oblique Clairaut tangency must hit"
+        );
+        // Shifting the northern-hemisphere rhumb north by +1e-12 deg moves it strictly outside
+        // the concave-southward geodesic arch by ~111 nanometers -> must return 0 hits.
+        let (r_la_am, r_lo_am) = rhumb_direct_ellipsoid_scalar(
+            t_lat + 1e-12,
+            t_lon,
+            t_azi,
+            -500_000.0,
+            &EllipsoidParams::WGS84,
+        );
+        let (r_la_bm, r_lo_bm) = rhumb_direct_ellipsoid_scalar(
+            t_lat + 1e-12,
+            t_lon,
+            t_azi,
+            500_000.0,
+            &EllipsoidParams::WGS84,
+        );
+        let h_obl_miss = geodesic_rhumb_segment_intersections_scalar(
+            go_la1, go_lo1, go_la2, go_lo2, r_la_am, r_lo_am, r_la_bm, r_lo_bm,
+        );
+        assert!(
+            h_obl_miss.is_empty(),
+            "111-nanometer oblique Clairaut miss must return 0 hits, got {:?}",
+            h_obl_miss.as_slice()
+        );
+    }
+
+    #[test]
+    fn meridian_equatorial_and_polar_special_cases() {
+        // Equatorial geodesic + oblique rhumb
+        let (lat, lon, sg, sr) = geodesic_rhumb_intersect_scalar(0.0, 0.0, 90.0, 10.0, 5.0, 135.0);
+        assert!(lat.abs() < 1e-12 && lon.is_finite() && sg > 0.0 && sr > 0.0);
+        let res = surface_residual(
+            0.0,
+            0.0,
+            90.0,
+            10.0,
+            5.0,
+            135.0,
+            lat,
+            lon,
+            sg,
+            sr,
+            &EllipsoidParams::WGS84,
+        );
+        assert!(res <= 15e-9, "equator oblique residual {res:.3e} m");
+
+        // Equatorial geodesic + collinear equatorial rhumb -> NaN
+        let (la_c, _, _, _) = geodesic_rhumb_intersect_scalar(0.0, 0.0, 90.0, 0.0, 20.0, 270.0);
+        assert!(la_c.is_nan());
+
+        // Equatorial geodesic + non-equatorial parallel rhumb -> NaN
+        let (la_d, _, _, _) = geodesic_rhumb_intersect_scalar(0.0, 0.0, 90.0, 15.0, 0.0, 90.0);
+        assert!(la_d.is_nan());
+
+        // Meridian geodesic + collinear same-meridian rhumb -> NaN
+        let (la_m1, _, _, _) = geodesic_rhumb_intersect_scalar(10.0, 25.0, 0.0, -30.0, 25.0, 180.0);
+        assert!(la_m1.is_nan());
+
+        // Meridian geodesic + collinear anti-meridian rhumb -> NaN
+        let (la_m2, _, _, _) = geodesic_rhumb_intersect_scalar(10.0, 25.0, 0.0, -30.0, -155.0, 0.0);
+        assert!(la_m2.is_nan());
+
+        // Distinct meridians meet at the nearer pole (North Pole for lat > 0)
+        let (la_p, _lo_p, sg_p, sr_p) =
+            geodesic_rhumb_intersect_scalar(40.0, 10.0, 0.0, 50.0, 80.0, 0.0);
+        assert_eq!(la_p, 90.0);
+        assert!(sg_p > 0.0 && sr_p > 0.0);
+        let res_p = surface_residual(
+            40.0,
+            10.0,
+            0.0,
+            50.0,
+            80.0,
+            0.0,
+            la_p,
+            _lo_p,
+            sg_p,
+            sr_p,
+            &EllipsoidParams::WGS84,
+        );
+        assert!(res_p <= 15e-9, "pole residual {res_p:.3e} m");
+
+        // Geodesic starting AT the North Pole (90, 10, azi=45 -> heads South along lon = 145)
+        let (la_np, lo_np, sg_np, sr_np) =
+            geodesic_rhumb_intersect_scalar(90.0, 10.0, 45.0, 60.0, 130.0, 90.0);
+        assert!((la_np - 60.0).abs() < 1e-12);
+        assert!((lo_np - 145.0).abs() < 1e-12);
+        assert!(sg_np > 0.0 && sr_np > 0.0);
+        let res_np = surface_residual(
+            90.0,
+            10.0,
+            45.0,
+            60.0,
+            130.0,
+            90.0,
+            la_np,
+            lo_np,
+            sg_np,
+            sr_np,
+            &EllipsoidParams::WGS84,
+        );
+        assert!(res_np <= 15e-9, "north-pole start residual {res_np:.3e} m");
+
+        // Geodesic starting AT the South Pole (-90, 10, azi=45 -> heads North along lon = 55)
+        let (la_sp, lo_sp, sg_sp, sr_sp) =
+            geodesic_rhumb_intersect_scalar(-90.0, 10.0, 45.0, -60.0, 40.0, 90.0);
+        assert!((la_sp + 60.0).abs() < 1e-12);
+        assert!((lo_sp - 55.0).abs() < 1e-12);
+        let res_sp = surface_residual(
+            -90.0,
+            10.0,
+            45.0,
+            -60.0,
+            40.0,
+            90.0,
+            la_sp,
+            lo_sp,
+            sg_sp,
+            sr_sp,
+            &EllipsoidParams::WGS84,
+        );
+        assert!(res_sp <= 15e-9, "south-pole start residual {res_sp:.3e} m");
+
+        // Finite rhumb segment starting at North Pole (90, 0) -> (45, 30) (meridian lon = 30!)
+        let hp = geodesic_rhumb_segment_intersections_scalar(
+            60.0, 10.0, 60.0, 50.0, 90.0, 0.0, 45.0, 30.0,
+        );
+        assert_eq!(hp.len(), 1);
+        assert!((hp.as_slice()[0].lon - 30.0).abs() < 1e-11);
+        let (res_hp, _, _) = segment_surface_residual(
+            60.0,
+            10.0,
+            60.0,
+            50.0,
+            90.0,
+            0.0,
+            45.0,
+            30.0,
+            hp.as_slice()[0],
+            &EllipsoidParams::WGS84,
+        );
+        assert!(
+            res_hp <= 15e-9,
+            "pole-anchor rhumb seg residual {res_hp:.3e} m"
+        );
+    }
+
+    #[test]
+    fn near_parallel_89_9999_spirals() {
+        // Case 1: Rhumb inside geodesic latitude band (O(1) cost, < 15 nanometers)
+        let (la1, lo1, sg1, sr1) =
+            geodesic_rhumb_intersect_scalar(10.0, 0.0, 45.0, 20.0, 5.0, 89.9999);
+        assert!(la1.is_finite() && lo1.is_finite());
+        let res1 = surface_residual(
+            10.0,
+            0.0,
+            45.0,
+            20.0,
+            5.0,
+            89.9999,
+            la1,
+            lo1,
+            sg1,
+            sr1,
+            &EllipsoidParams::WGS84,
+        );
+        assert!(
+            res1 <= 15e-9,
+            "in-band 89.9999 spiral residual {res1:.3e} m"
+        );
+
+        // Case 2: Equatorial geodesic + 89.9999 deg spiral (~100,000 revolutions, < 15 nanometers)
+        let (la2, lo2, sg2, sr2) =
+            geodesic_rhumb_intersect_scalar(0.0, 0.0, 90.0, 10.0, 0.0, 89.9999);
+        assert!(la2.abs() < 1e-9 && lo2.is_finite() && sr2 < -1e11);
+        let res2 = surface_residual(
+            0.0,
+            0.0,
+            90.0,
+            10.0,
+            0.0,
+            89.9999,
+            la2,
+            lo2,
+            sg2,
+            sr2,
+            &EllipsoidParams::WGS84,
+        );
+        assert!(
+            res2 <= 15e-9,
+            "equator 89.9999 spiral residual {res2:.3e} m"
+        );
+
+        // Case 3: Rhumb outside geodesic latitude band (geodesic max lat ~30 N, rhumb at 35 N)
+        let (la3, lo3, sg3, sr3) =
+            geodesic_rhumb_intersect_scalar(30.0, 0.0, 90.0, 35.0, 0.0, 89.9999);
+        assert!(la3.is_finite() && lo3.is_finite() && sr3 < -1e10);
+        let res3 = surface_residual(
+            30.0,
+            0.0,
+            90.0,
+            35.0,
+            0.0,
+            89.9999,
+            la3,
+            lo3,
+            sg3,
+            sr3,
+            &EllipsoidParams::WGS84,
+        );
+        assert!(
+            res3 <= residual_limit(sg3, sr3),
+            "out-of-band 89.9999 spiral residual {res3:.3e} m"
+        );
+
+        // Case 4: Meridian geodesic + 89.9999 deg spiral
+        let (la4, lo4, sg4, sr4) =
+            geodesic_rhumb_intersect_scalar(0.0, 20.0, 0.0, 15.0, 10.0, 89.9999);
+        assert!(la4.is_finite() && (lo4 - 20.0).abs() < 1e-12);
+        let res4 = surface_residual(
+            0.0,
+            20.0,
+            0.0,
+            15.0,
+            10.0,
+            89.9999,
+            la4,
+            lo4,
+            sg4,
+            sr4,
+            &EllipsoidParams::WGS84,
+        );
+        assert!(
+            res4 <= 15e-9,
+            "meridian 89.9999 spiral residual {res4:.3e} m"
+        );
+    }
+
+    #[test]
+    fn custom_ellipsoids_sphere_mars_oblate_prolate() {
+        let ellipsoids = [
+            EllipsoidParams::new(6_371_000.0, 0.0).unwrap(), // FAI sphere
+            EllipsoidParams::new(3_396_190.0, 1.0 / 169.894_447_223_611_8).unwrap(), // Mars
+            EllipsoidParams::new(6_378_137.0, 0.01).unwrap(), // Max oblate (+1/100)
+            EllipsoidParams::new(6_378_137.0, -0.005).unwrap(), // Prolate (-1/200)
+        ];
+
+        for (ei, ell) in ellipsoids.iter().enumerate() {
+            // Unbounded
+            let (lat, lon, sg, sr) = geodesic_rhumb_intersect_ellipsoid_scalar(
+                35.0, -70.0, 45.0, 45.0, -60.0, 135.0, ell,
+            );
+            let res =
+                surface_residual(35.0, -70.0, 45.0, 45.0, -60.0, 135.0, lat, lon, sg, sr, ell);
+            assert!(res <= 15e-9, "ell {ei} unbounded residual {res:.3e} m");
+
+            // 3-root segment on every ellipsoid
+            let hits = geodesic_rhumb_segment_intersections_ellipsoid_scalar(
+                -30.0, -70.0, 30.0, 70.0, -32.0, -70.0, 32.0, 70.0, ell,
+            );
+            assert_eq!(
+                hits.len(),
+                3,
+                "ell {ei} expected 3 hits, got {}",
+                hits.len()
+            );
+            for (hi, &h) in hits.as_slice().iter().enumerate() {
+                let (r_seg, _, _) = segment_surface_residual(
+                    -30.0, -70.0, 30.0, 70.0, -32.0, -70.0, 32.0, 70.0, h, ell,
+                );
+                assert!(r_seg <= 15e-9, "ell {ei} hit {hi} residual {r_seg:.3e} m");
+            }
+        }
+    }
+
+    #[test]
+    fn invalid_and_degenerate_inputs_return_nan() {
+        let bad = [
+            (91.0, 0.0, 45.0, 0.0, 0.0, 45.0),
+            (0.0, f64::NAN, 45.0, 0.0, 0.0, 45.0),
+            (0.0, 0.0, f64::INFINITY, 0.0, 0.0, 45.0),
+            (0.0, 0.0, 45.0, -91.0, 0.0, 45.0),
+        ];
+        for (lg, log, ag, lr, lor, ar) in bad {
+            let (la, lo, sg, sr) = geodesic_rhumb_intersect_scalar(lg, log, ag, lr, lor, ar);
+            assert!(la.is_nan() && lo.is_nan() && sg.is_nan() && sr.is_nan());
+        }
+
+        // Degenerate zero-length geodesic or rhumb segments
+        assert!(
+            geodesic_rhumb_segment_intersections_scalar(
+                10.0, 20.0, 10.0, 20.0, 0.0, 0.0, 20.0, 40.0
+            )
+            .is_empty()
+        );
+        assert!(
+            geodesic_rhumb_segment_intersections_scalar(
+                0.0, 0.0, 20.0, 40.0, 10.0, 20.0, 10.0, 380.0
+            )
+            .is_empty()
+        );
+    }
+
+    #[test]
+    fn batch_zero_ulp_1t_eq_mt_and_empty() {
+        // n == 0 no-op
+        let empty: [f64; 0] = [];
+        let mut o1: [f64; 0] = [];
+        let mut o2: [f64; 0] = [];
+        let mut o3: [f64; 0] = [];
+        let mut o4: [f64; 0] = [];
+        geodesic_rhumb_intersect_batch(
+            &empty,
+            &empty,
+            &empty,
+            &empty,
+            &empty,
+            &empty,
+            &mut o1,
+            &mut o2,
+            &mut o3,
+            &mut o4,
+            ExecOpts::SERIAL,
+        );
+        geodesic_rhumb_segment_intersect_batch(
+            &empty,
+            &empty,
+            &empty,
+            &empty,
+            &empty,
+            &empty,
+            &empty,
+            &empty,
+            &mut o1,
+            &mut o2,
+            &mut o3,
+            &mut o4,
+            ExecOpts::SERIAL,
+        );
+
+        let n = 128;
+        let mut lg = Vec::with_capacity(n);
+        let mut log = Vec::with_capacity(n);
+        let mut ag = Vec::with_capacity(n);
+        let mut lr = Vec::with_capacity(n);
+        let mut lor = Vec::with_capacity(n);
+        let mut ar = Vec::with_capacity(n);
+        let mut lg2 = Vec::with_capacity(n);
+        let mut log2 = Vec::with_capacity(n);
+        let mut lr2 = Vec::with_capacity(n);
+        let mut lor2 = Vec::with_capacity(n);
+
+        for i in 0..n {
+            let t = i as f64;
+            lg.push(-40.0 + 0.6 * t);
+            log.push(-170.0 + 2.7 * t);
+            ag.push((15.0 + 13.0 * t) % 360.0);
+            lr.push(40.0 - 0.5 * t);
+            lor.push(-160.0 + 2.5 * t);
+            ar.push((85.0 + 17.0 * t) % 360.0);
+            lg2.push((-40.0 + 0.6 * t + 20.0).min(80.0));
+            log2.push(-170.0 + 2.7 * t + 30.0);
+            lr2.push((40.0 - 0.5 * t - 25.0).max(-80.0));
+            lor2.push(-160.0 + 2.5 * t + 35.0);
+        }
+
+        let opts_1t = ExecOpts {
+            parallel: false,
+            threads: Some(1),
+            parallel_threshold: 1,
+        };
+        let opts_mt = ExecOpts {
+            parallel: true,
+            threads: Some(4),
+            parallel_threshold: 1,
+        };
+
+        let mut la_1t = vec![0.0; n];
+        let mut lo_1t = vec![0.0; n];
+        let mut sg_1t = vec![0.0; n];
+        let mut sr_1t = vec![0.0; n];
+        let mut la_mt = vec![0.0; n];
+        let mut lo_mt = vec![0.0; n];
+        let mut sg_mt = vec![0.0; n];
+        let mut sr_mt = vec![0.0; n];
+
+        geodesic_rhumb_intersect_batch(
+            &lg, &log, &ag, &lr, &lor, &ar, &mut la_1t, &mut lo_1t, &mut sg_1t, &mut sr_1t, opts_1t,
+        );
+        geodesic_rhumb_intersect_batch(
+            &lg, &log, &ag, &lr, &lor, &ar, &mut la_mt, &mut lo_mt, &mut sg_mt, &mut sr_mt, opts_mt,
+        );
+
+        for i in 0..n {
+            let (sl, slo, ssg, ssr) =
+                geodesic_rhumb_intersect_scalar(lg[i], log[i], ag[i], lr[i], lor[i], ar[i]);
+            assert_eq!(la_1t[i].to_bits(), sl.to_bits());
+            assert_eq!(lo_1t[i].to_bits(), slo.to_bits());
+            assert_eq!(sg_1t[i].to_bits(), ssg.to_bits());
+            assert_eq!(sr_1t[i].to_bits(), ssr.to_bits());
+            assert_eq!(la_mt[i].to_bits(), sl.to_bits());
+            assert_eq!(lo_mt[i].to_bits(), slo.to_bits());
+            assert_eq!(sg_mt[i].to_bits(), ssg.to_bits());
+            assert_eq!(sr_mt[i].to_bits(), ssr.to_bits());
+        }
+
+        let mars = EllipsoidParams::new(3_396_190.0, 1.0 / 169.894_447_223_611_8).unwrap();
+        geodesic_rhumb_segment_intersect_ellipsoid_batch(
+            &lg, &log, &lg2, &log2, &lr, &lor, &lr2, &lor2, &mars, &mut la_1t, &mut lo_1t,
+            &mut sg_1t, &mut sr_1t, opts_1t,
+        );
+        geodesic_rhumb_segment_intersect_ellipsoid_batch(
+            &lg, &log, &lg2, &log2, &lr, &lor, &lr2, &lor2, &mars, &mut la_mt, &mut lo_mt,
+            &mut sg_mt, &mut sr_mt, opts_mt,
+        );
+        for i in 0..n {
+            let (sl, slo, ssg, ssr) = geodesic_rhumb_segment_intersect_ellipsoid_scalar(
+                lg[i], log[i], lg2[i], log2[i], lr[i], lor[i], lr2[i], lor2[i], &mars,
+            );
+            assert_eq!(la_1t[i].to_bits(), sl.to_bits());
+            assert_eq!(lo_1t[i].to_bits(), slo.to_bits());
+            assert_eq!(sg_1t[i].to_bits(), ssg.to_bits());
+            assert_eq!(sr_1t[i].to_bits(), ssr.to_bits());
+            assert_eq!(la_mt[i].to_bits(), sl.to_bits());
+            assert_eq!(lo_mt[i].to_bits(), slo.to_bits());
+            assert_eq!(sg_mt[i].to_bits(), ssg.to_bits());
+            assert_eq!(sr_mt[i].to_bits(), ssr.to_bits());
+        }
+    }
+}

@@ -1,9 +1,10 @@
 """Generate a reproducible CycloneDX 1.5 JSON SBOM for `dromic`.
 
-By default, generates a runtime-only SBOM from `pyproject.toml` and the
-SHA-256 hash-pinned lockfile `requirements/lock-runtime.txt` so test-only and
-optional dependencies (`pygeodesy`, `numba`, `pytest`, etc.) are excluded from
-release SBOMs. Pass `--from-environment` to inventory the full Python
+By default, generates a 1-package `numpy`-only runtime SBOM from
+`pyproject.toml` and the SHA-256 hash-pinned lockfile
+`requirements/lock-runtime.txt` so optional and test-only dependencies
+(`pyproj`, `numba`, `dromic-rs`, `pygeodesy`, `pytest`, etc.) are excluded
+from release SBOMs. Pass `--from-environment` to inventory the full Python
 environment instead.
 
 Usage:
@@ -24,8 +25,6 @@ ROOT = Path(__file__).resolve().parents[1]
 
 _RUNTIME_SPDX_LICENSES: dict[str, str] = {
     "numpy": "BSD-3-Clause",
-    "pyproj": "MIT",
-    "certifi": "MPL-2.0",
 }
 
 
@@ -55,17 +54,13 @@ def _postprocess_lockfile_sbom(sbom_path: Path) -> None:
             comp["licenses"] = [{"license": {"id": spdx_id}}]
 
     deps_by_ref: dict[str, list[str]] = {
-        "dromic": [bom_ref_by_name[dep] for dep in ("numpy", "pyproj") if dep in bom_ref_by_name]
+        "dromic": [bom_ref_by_name[dep] for dep in ("numpy",) if dep in bom_ref_by_name]
     }
     for comp in components:
         bom_ref = comp.get("bom-ref")
         if not isinstance(bom_ref, str):
             continue
-        name = str(comp.get("name", "")).lower()
-        if name == "pyproj" and "certifi" in bom_ref_by_name:
-            deps_by_ref[bom_ref] = [bom_ref_by_name["certifi"]]
-        else:
-            deps_by_ref.setdefault(bom_ref, [])
+        deps_by_ref.setdefault(bom_ref, [])
 
     dependencies: list[dict[str, Any]] = []
     for ref in sorted(deps_by_ref):

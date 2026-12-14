@@ -11,6 +11,7 @@ use dromic_core::rhumb::batch::{
     rhumb_distance_ellipsoid_batch_f32, rhumb_distance_ellipsoid_batch_f64,
     rhumb_inverse_ellipsoid_batch_f32, rhumb_inverse_ellipsoid_batch_f64,
 };
+use dromic_core::rhumb::polygon::rhumb_polygon_area_perimeter_ellipsoid as core_rhumb_polygon_ell;
 use dromic_core::rhumb::scalar::{
     rhumb_azimuth_ellipsoid_scalar as core_azi_ell_scalar,
     rhumb_direct_ellipsoid_scalar as core_dir_ell_scalar,
@@ -23,9 +24,9 @@ use pyo3::prelude::*;
 
 use crate::array::{
     F64ArrayPair, FloatInput, Matched4, alloc_f64_1d, alloc_f64_dyn, broadcast_shape4,
-    inspect_4_fast, make_exec_opts, maybe_detach, out_1d_as_slice_mut, out_as_slice_mut,
-    set_array_readonly, slice_byte_range, try_out1_1d_disjoint, try_out2_1d_disjoint,
-    typed_byte_bounds, validate_out1, validate_out2, with_fixed_f64,
+    format_shape, inspect_4_fast, make_exec_opts, maybe_detach, out_1d_as_slice_mut,
+    out_as_slice_mut, set_array_readonly, slice_byte_range, try_out1_1d_disjoint,
+    try_out2_1d_disjoint, typed_byte_bounds, validate_out1, validate_out2, with_fixed_f64,
 };
 
 const ELLIPSOID_BUF_LEN: usize = 29;
@@ -629,4 +630,38 @@ pub fn rhumb_azimuth_ellipsoid_batch<'py>(
         parallel_threshold,
         true,
     )
+}
+
+/// Custom-ellipsoid rhumb polygon signed `(area_m2, perimeter_m)` over packed 29-f64 buffer.
+#[pyfunction]
+pub fn rhumb_polygon_area_perimeter_ellipsoid(
+    py: Python<'_>,
+    lats: &Bound<'_, PyAny>,
+    lons: &Bound<'_, PyAny>,
+    ell_buf: &Bound<'_, PyAny>,
+) -> PyResult<(f64, f64)> {
+    let ell = extract_ellipsoid(ell_buf)?;
+    let la_inp = FloatInput::from_py(py, lats)?;
+    let lo_inp = FloatInput::from_py(py, lons)?;
+    if la_inp.ndim() != 1 || lo_inp.ndim() != 1 || la_inp.shape() != lo_inp.shape() {
+        return Err(PyValueError::new_err(format!(
+            "lats and lons must be 1-D arrays of equal length, got {} and {}.",
+            format_shape(la_inp.shape()),
+            format_shape(lo_inp.shape()),
+        )));
+    }
+    let m = la_inp.shape()[0];
+    if m <= 1 {
+        return Ok((0.0, 0.0));
+    }
+    let la = la_inp.materialize_f64(&[m], m, &[]);
+    let lo = lo_inp.materialize_f64(&[m], m, &[]);
+    let (ra, ro) = (la.as_slice(), lo.as_slice());
+    Ok(maybe_detach(
+        py,
+        m.saturating_mul(2),
+        false,
+        usize::MAX,
+        || core_rhumb_polygon_ell(ra, ro, &ell),
+    ))
 }

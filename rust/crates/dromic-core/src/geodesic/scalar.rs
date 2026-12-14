@@ -948,11 +948,13 @@ pub struct GenInverseResult {
     pub big_m21: f64,
     /// Signed area under geodesic segment `S12` in square meters.
     pub big_s12: f64,
-    /// Unit vector `(salp1, calp1)` of initial forward azimuth.
+    /// Sine component `sin(alpha1)` of initial forward azimuth.
     pub salp1: f64,
+    /// Cosine component `cos(alpha1)` of initial forward azimuth.
     pub calp1: f64,
-    /// Unit vector `(salp2, calp2)` of final forward azimuth.
+    /// Sine component `sin(alpha2)` of final forward azimuth.
     pub salp2: f64,
+    /// Cosine component `cos(alpha2)` of final forward azimuth.
     pub calp2: f64,
 }
 

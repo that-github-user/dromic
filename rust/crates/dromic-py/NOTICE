@@ -12,8 +12,10 @@ Upstream Source Provenance:
   Clenshaw series conversion.
 - `src/DAuxLatitude.cpp`: Divided differences of auxiliary latitudes and
   divided-difference Clenshaw summation (`DClenshaw`).
-- `src/Rhumb.cpp`: `Rhumb::GenInverse` and `RhumbLine::GenPosition`
-  loxodrome formulations.
+- `src/Rhumb.cpp`: `Rhumb::GenInverse`, `RhumbLine::GenPosition` loxodrome
+  formulations, and Karney (2024b) 6th-order ellipsoidal rhumb polygon area
+  (`RHUMB_AREA_R_EXACT`, `p0` divided differences, and even-cosine `DClenshaw`
+  ported into `dromic-core::rhumb::polygon`).
 - `src/Geodesic.cpp` / `src/geodesic.c`: 6th-order Karney (2013) geodesic
   inverse, direct, and line formulations (`A1m1`, `A2m1`, `C1`, `C1p`, `C2`,
   `A3`, `C3`, `C4`, `Astroid` antipodal starter, and Newton iteration).

@@ -32,7 +32,14 @@ from dromic._constants import (
     WGS84_F,
     _eval_horner_n,
 )
-from dromic._geodesic import _active_geodesic_bundle
+from dromic._geodesic import _PYPROJ_MISSING_MSG, _active_geodesic_bundle
+from dromic._geodesic_array_api import (
+    geodesic_azimuth_array_api,
+    geodesic_direct_array_api,
+    geodesic_distance_array_api,
+    geodesic_inverse_array_api,
+)
+from dromic._interop import _from_arrow_1d_float64
 from dromic._math import (
     _as_float64_masked_safe,
     _atan2d_scalar,
@@ -41,6 +48,7 @@ from dromic._math import (
     broadcast_float64,
     wrap_lon180_scalar,
 )
+from dromic._rhumb_area import rhumb_polygon_area_perimeter_ellipsoid_numpy
 from dromic._rhumb_array_api import (
     rhumb_azimuth_array_api,
     rhumb_direct_array_api,
@@ -85,6 +93,7 @@ class _EllipsoidBundle(NamedTuple):
     parallel: bool
     parallel_threshold: int
     accepts_threads: bool = False
+    rhumb_polygon: Any = None
 
 
 _EMPTY_ELLIPSOID_BUNDLE: _EllipsoidBundle = _EllipsoidBundle(
@@ -162,12 +171,16 @@ def _add_lon_wrap180_scalar(lo1_w: float, dlon_deg: float) -> float:
 
 
 def _promote(x: Any) -> NDArray[Any]:
-    """float64/float32 ndarrays pass through zero-copy; MaskedArray fills masks with NaN."""
+    """float64/float32 ndarrays pass through zero-copy; MaskedArray & Arrow nulls fill with NaN."""
     if type(x) is _NDARRAY and (x.dtype == _F64_DTYPE or x.dtype == _F32_DTYPE):
         res: NDArray[Any] = x
         return res
     if isinstance(x, np.ma.MaskedArray):
         return np.asarray(np.ma.filled(x.astype(np.float64), np.nan), dtype=np.float64)
+    if not isinstance(x, (_NDARRAY, list, tuple)):
+        arrow_arr = _from_arrow_1d_float64(x)
+        if arrow_arr is not None:
+            return arrow_arr
     return np.asarray(x, dtype=np.float64)
 
 
@@ -426,7 +439,10 @@ class Ellipsoid:
         with self._geod_lock:
             g = self._geod
             if g is None:
-                import pyproj
+                try:
+                    import pyproj
+                except ImportError as exc:
+                    raise ImportError(_PYPROJ_MISSING_MSG) from exc
 
                 g = pyproj.Geod(a=self._a, f=self._f)
                 object.__setattr__(self, "_geod", g)
@@ -1746,6 +1762,13 @@ class Ellipsoid:
             and isinstance(lon2, _SCALAR_TYPES)
         ):
             return self.geodesic_inverse_scalar(float(lat1), float(lon1), float(lat2), float(lon2))
+        if (
+            _is_foreign_xp(lat1)
+            or _is_foreign_xp(lon1)
+            or _is_foreign_xp(lat2)
+            or _is_foreign_xp(lon2)
+        ):
+            return geodesic_inverse_array_api(lat1, lon1, lat2, lon2, a=self._a, f=self._f)
         gb = _active_geodesic_bundle()
         if gb.ell_inv_batch is not None:
             la1_r = _promote(lat1)
@@ -1821,6 +1844,13 @@ class Ellipsoid:
             and isinstance(s12, _SCALAR_TYPES)
         ):
             return self.geodesic_direct_scalar(float(lat1), float(lon1), float(azi1), float(s12))
+        if (
+            _is_foreign_xp(lat1)
+            or _is_foreign_xp(lon1)
+            or _is_foreign_xp(azi1)
+            or _is_foreign_xp(s12)
+        ):
+            return geodesic_direct_array_api(lat1, lon1, azi1, s12, a=self._a, f=self._f)
         gb = _active_geodesic_bundle()
         if gb.ell_dir_batch is not None:
             la1_r = _promote(lat1)
@@ -1890,6 +1920,13 @@ class Ellipsoid:
             and isinstance(lon2, _SCALAR_TYPES)
         ):
             return self.geodesic_distance_scalar(float(lat1), float(lon1), float(lat2), float(lon2))
+        if (
+            _is_foreign_xp(lat1)
+            or _is_foreign_xp(lon1)
+            or _is_foreign_xp(lat2)
+            or _is_foreign_xp(lon2)
+        ):
+            return geodesic_distance_array_api(lat1, lon1, lat2, lon2, a=self._a, f=self._f)
         gb = _active_geodesic_bundle()
         if gb.ell_dist_batch is not None:
             la1_r = _promote(lat1)
@@ -1924,6 +1961,13 @@ class Ellipsoid:
             and isinstance(lon2, _SCALAR_TYPES)
         ):
             return self.geodesic_azimuth_scalar(float(lat1), float(lon1), float(lat2), float(lon2))
+        if (
+            _is_foreign_xp(lat1)
+            or _is_foreign_xp(lon1)
+            or _is_foreign_xp(lat2)
+            or _is_foreign_xp(lon2)
+        ):
+            return geodesic_azimuth_array_api(lat1, lon1, lat2, lon2, a=self._a, f=self._f)
         gb = _active_geodesic_bundle()
         if gb.ell_azi_batch is not None:
             la1_r = _promote(lat1)
@@ -1975,6 +2019,56 @@ class Ellipsoid:
         area, perim = self._get_geod().polygon_area_perimeter(lo, la)
         af, pf = float(area), float(perim)
         return (0.0 if af == 0.0 else af), (0.0 if pf == 0.0 else pf)
+
+    def rhumb_polygon_area_perimeter(self, lats: ArrayLike, lons: ArrayLike) -> tuple[float, float]:
+        """Return signed rhumb polygon `(area_m2, perimeter_m)` on this ellipsoid.
+
+        Uses Karney (2024b) exact `O(n^6)` Fourier rhumb-area integration with 106-bit
+        compensated accumulation. Counter-clockwise vertex order yields positive area in
+        `(-area0/2, area0/2]`. The polygon is closed implicitly; `M <= 1` returns
+        `(0.0, 0.0)` and any domain-invalid vertex returns `(NaN, NaN)`.
+
+        Examples
+        --------
+        >>> import dromic
+        >>> area, perim = dromic.MARS.rhumb_polygon_area_perimeter(
+        ...     [0.0, 0.0, 1.0, 1.0], [0.0, 1.0, 1.0, 0.0]
+        ... )
+        >>> (round(area / 1e9, 3), round(perim, 1))
+        (3.472, 235698.6)
+        """
+        if self._is_wgs84:
+            import dromic
+
+            return dromic.rhumb_polygon_area_perimeter(lats, lons)
+        la = _as_float64_masked_safe(lats)
+        lo = _as_float64_masked_safe(lons)
+        if la.ndim != 1 or lo.ndim != 1 or la.shape != lo.shape:
+            raise ValueError(
+                f"lats and lons must be 1-D arrays of equal length, got shapes {la.shape} and "
+                f"{lo.shape}."
+            )
+        if la.shape[0] <= 1:
+            return 0.0, 0.0
+        if not bool(((la >= -90.0) & (la <= 90.0) & np.isfinite(lo)).all()):
+            return _NAN, _NAN
+        bundle = _ELLIPSOID_BUNDLE if _ELLIPSOID_CTX_GETTER is None else _active_ellipsoid_bundle()
+        if bundle.rhumb_polygon is not None:
+            buf = self._nb_buf
+            if buf is None:
+                buf = self._get_nb_buf(bundle.pack_params)
+            area_r, perim_r = bundle.rhumb_polygon(la, lo, buf)
+            afr, pfr = float(area_r), float(perim_r)
+            return (0.0 if afr == 0.0 else afr), (0.0 if pfr == 0.0 else pfr)
+        return rhumb_polygon_area_perimeter_ellipsoid_numpy(
+            la,
+            lo,
+            a=self._a,
+            f=self._f,
+            rq=self._rq,
+            c_chi_phi=self._c_chi_phi,
+            c_mu_phi=self._c_mu_phi,
+        )
 
 
 def _unpickle_ellipsoid(a: float, f: float, name: str) -> Ellipsoid:

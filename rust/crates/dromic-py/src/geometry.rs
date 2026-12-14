@@ -12,6 +12,11 @@ use dromic_core::geometry::{
     geodesic_intersect_scalar as core_geod_intersect_scalar,
     geodesic_nearest_on_path_batch as core_geod_nearest_batch,
     geodesic_nearest_on_path_scalar as core_geod_nearest_scalar,
+    geodesic_rhumb_intersect_batch as core_geod_rhumb_intersect_batch,
+    geodesic_rhumb_intersect_scalar as core_geod_rhumb_intersect_scalar,
+    geodesic_rhumb_segment_intersect_batch as core_geod_rhumb_seg_intersect_batch,
+    geodesic_rhumb_segment_intersect_scalar as core_geod_rhumb_seg_intersect_scalar,
+    geodesic_rhumb_segment_intersections_scalar as core_geod_rhumb_seg_intersections_scalar,
     geodesic_segment_intersect_batch as core_geod_seg_intersect_batch,
     geodesic_segment_intersect_scalar as core_geod_seg_intersect_scalar,
     rhumb_cross_track_batch as core_rhumb_xtd_batch,
@@ -20,6 +25,7 @@ use dromic_core::geometry::{
     rhumb_nearest_on_path_batch as core_rhumb_nearest_batch,
     rhumb_nearest_on_path_scalar as core_rhumb_nearest_scalar,
 };
+use numpy::PyArray1;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
@@ -29,6 +35,13 @@ use crate::array::{
     out_1d_as_slice_mut, out_as_slice_mut, out_isize_1d_as_slice_mut, typed_byte_bounds,
     validate_out2_geod,
 };
+
+type F64Array1Quad<'py> = (
+    Bound<'py, PyArray1<f64>>,
+    Bound<'py, PyArray1<f64>>,
+    Bound<'py, PyArray1<f64>>,
+    Bound<'py, PyArray1<f64>>,
+);
 
 // ---------------------------------------------------------------------------
 // Direct METH_FASTCALL Geometry Scalars
@@ -628,4 +641,236 @@ pub fn rhumb_nearest_on_path_full<'py>(
         threads,
         true,
     )
+}
+
+// ---------------------------------------------------------------------------
+// WGS84 Geodesic–Rhumb (Orthodrome–Loxodrome) Intersection Solvers
+// ---------------------------------------------------------------------------
+
+/// Direct WGS84 scalar unbounded geodesic–rhumb line intersection `(lat, lon, s_geod, s_rhumb)`.
+#[pyfunction]
+#[inline]
+pub fn geodesic_rhumb_intersect_scalar(
+    lat_g: f64,
+    lon_g: f64,
+    azi_g: f64,
+    lat_r: f64,
+    lon_r: f64,
+    azi_r: f64,
+) -> (f64, f64, f64, f64) {
+    core_geod_rhumb_intersect_scalar(lat_g, lon_g, azi_g, lat_r, lon_r, azi_r)
+}
+
+/// Direct WGS84 scalar finite geodesic–rhumb segment intersection (first hit, smallest `s_geod`).
+#[pyfunction]
+#[inline]
+#[allow(clippy::too_many_arguments)]
+pub fn geodesic_rhumb_segment_intersect_scalar(
+    lat_g1: f64,
+    lon_g1: f64,
+    lat_g2: f64,
+    lon_g2: f64,
+    lat_r1: f64,
+    lon_r1: f64,
+    lat_r2: f64,
+    lon_r2: f64,
+) -> (f64, f64, f64, f64) {
+    core_geod_rhumb_seg_intersect_scalar(
+        lat_g1, lon_g1, lat_g2, lon_g2, lat_r1, lon_r1, lat_r2, lon_r2,
+    )
+}
+
+/// Direct WGS84 scalar multi-root finite geodesic–rhumb segment intersections.
+///
+/// Returns `(lats, lons, s_geod, s_rhumb)` 1-D `float64` NumPy arrays of length `0..=N`
+/// sorted by ascending `s_geod`.
+#[pyfunction]
+#[allow(clippy::too_many_arguments)]
+pub fn geodesic_rhumb_segment_intersections_scalar<'py>(
+    py: Python<'py>,
+    lat_g1: f64,
+    lon_g1: f64,
+    lat_g2: f64,
+    lon_g2: f64,
+    lat_r1: f64,
+    lon_r1: f64,
+    lat_r2: f64,
+    lon_r2: f64,
+) -> F64Array1Quad<'py> {
+    let hits = core_geod_rhumb_seg_intersections_scalar(
+        lat_g1, lon_g1, lat_g2, lon_g2, lat_r1, lon_r1, lat_r2, lon_r2,
+    );
+    let slice = hits.as_slice();
+    let k = slice.len();
+    let o_lat = alloc_f64_1d(py, k);
+    let o_lon = alloc_f64_1d(py, k);
+    let o_sg = alloc_f64_1d(py, k);
+    let o_sr = alloc_f64_1d(py, k);
+    if k > 0 {
+        let s_lat = unsafe { out_1d_as_slice_mut(&o_lat, k) };
+        let s_lon = unsafe { out_1d_as_slice_mut(&o_lon, k) };
+        let s_sg = unsafe { out_1d_as_slice_mut(&o_sg, k) };
+        let s_sr = unsafe { out_1d_as_slice_mut(&o_sr, k) };
+        for (i, h) in slice.iter().enumerate() {
+            s_lat[i] = h.lat;
+            s_lon[i] = h.lon;
+            s_sg[i] = h.s_geod;
+            s_sr[i] = h.s_rhumb;
+        }
+    }
+    (o_lat, o_lon, o_sg, o_sr)
+}
+
+/// Vectorized WGS84 unbounded geodesic–rhumb line intersection `(lat, lon, s_geod, s_rhumb)`.
+#[pyfunction]
+#[pyo3(signature = (lat_g, lon_g, azi_g, lat_r, lon_r, azi_r, threads=None, parallel=true, parallel_threshold=512))]
+#[allow(clippy::too_many_arguments)]
+pub fn geodesic_rhumb_intersect_batch<'py>(
+    py: Python<'py>,
+    lat_g: &Bound<'py, PyAny>,
+    lon_g: &Bound<'py, PyAny>,
+    azi_g: &Bound<'py, PyAny>,
+    lat_r: &Bound<'py, PyAny>,
+    lon_r: &Bound<'py, PyAny>,
+    azi_r: &Bound<'py, PyAny>,
+    threads: Option<usize>,
+    parallel: bool,
+    parallel_threshold: usize,
+) -> PyResult<F64ArrayQuad<'py>> {
+    let i1 = FloatInput::from_py(py, lat_g)?;
+    let i2 = FloatInput::from_py(py, lon_g)?;
+    let i3 = FloatInput::from_py(py, azi_g)?;
+    let i4 = FloatInput::from_py(py, lat_r)?;
+    let i5 = FloatInput::from_py(py, lon_r)?;
+    let i6 = FloatInput::from_py(py, azi_r)?;
+    let (out_shape, n) = broadcast_shape_many(&[
+        i1.shape(),
+        i2.shape(),
+        i3.shape(),
+        i4.shape(),
+        i5.shape(),
+        i6.shape(),
+    ])?;
+
+    let o_lat = alloc_f64_dyn(py, &out_shape);
+    let o_lon = alloc_f64_dyn(py, &out_shape);
+    let o_sg = alloc_f64_dyn(py, &out_shape);
+    let o_sr = alloc_f64_dyn(py, &out_shape);
+    if n == 0 {
+        return Ok((o_lat, o_lon, o_sg, o_sr));
+    }
+
+    let c1 = i1.materialize_f64(&out_shape, n, &[]);
+    let c2 = i2.materialize_f64(&out_shape, n, &[]);
+    let c3 = i3.materialize_f64(&out_shape, n, &[]);
+    let c4 = i4.materialize_f64(&out_shape, n, &[]);
+    let c5 = i5.materialize_f64(&out_shape, n, &[]);
+    let c6 = i6.materialize_f64(&out_shape, n, &[]);
+    let opts = make_exec_opts(threads, parallel, parallel_threshold);
+
+    let s_lat = unsafe { out_as_slice_mut(&o_lat, n) };
+    let s_lon = unsafe { out_as_slice_mut(&o_lon, n) };
+    let s_sg = unsafe { out_as_slice_mut(&o_sg, n) };
+    let s_sr = unsafe { out_as_slice_mut(&o_sr, n) };
+    let (r1, r2, r3, r4, r5, r6) = (
+        c1.as_slice(),
+        c2.as_slice(),
+        c3.as_slice(),
+        c4.as_slice(),
+        c5.as_slice(),
+        c6.as_slice(),
+    );
+    maybe_detach(
+        py,
+        n.saturating_mul(8),
+        opts.parallel,
+        opts.parallel_threshold,
+        || {
+            core_geod_rhumb_intersect_batch(r1, r2, r3, r4, r5, r6, s_lat, s_lon, s_sg, s_sr, opts);
+        },
+    );
+    Ok((o_lat, o_lon, o_sg, o_sr))
+}
+
+/// Vectorized WGS84 finite geodesic–rhumb segment intersection `(lat, lon, s_geod, s_rhumb)` (first hit).
+#[pyfunction]
+#[pyo3(signature = (lat_g1, lon_g1, lat_g2, lon_g2, lat_r1, lon_r1, lat_r2, lon_r2, threads=None, parallel=true, parallel_threshold=512))]
+#[allow(clippy::too_many_arguments)]
+pub fn geodesic_rhumb_segment_intersect_batch<'py>(
+    py: Python<'py>,
+    lat_g1: &Bound<'py, PyAny>,
+    lon_g1: &Bound<'py, PyAny>,
+    lat_g2: &Bound<'py, PyAny>,
+    lon_g2: &Bound<'py, PyAny>,
+    lat_r1: &Bound<'py, PyAny>,
+    lon_r1: &Bound<'py, PyAny>,
+    lat_r2: &Bound<'py, PyAny>,
+    lon_r2: &Bound<'py, PyAny>,
+    threads: Option<usize>,
+    parallel: bool,
+    parallel_threshold: usize,
+) -> PyResult<F64ArrayQuad<'py>> {
+    let i1 = FloatInput::from_py(py, lat_g1)?;
+    let i2 = FloatInput::from_py(py, lon_g1)?;
+    let i3 = FloatInput::from_py(py, lat_g2)?;
+    let i4 = FloatInput::from_py(py, lon_g2)?;
+    let i5 = FloatInput::from_py(py, lat_r1)?;
+    let i6 = FloatInput::from_py(py, lon_r1)?;
+    let i7 = FloatInput::from_py(py, lat_r2)?;
+    let i8 = FloatInput::from_py(py, lon_r2)?;
+    let (out_shape, n) = broadcast_shape_many(&[
+        i1.shape(),
+        i2.shape(),
+        i3.shape(),
+        i4.shape(),
+        i5.shape(),
+        i6.shape(),
+        i7.shape(),
+        i8.shape(),
+    ])?;
+
+    let o_lat = alloc_f64_dyn(py, &out_shape);
+    let o_lon = alloc_f64_dyn(py, &out_shape);
+    let o_sg = alloc_f64_dyn(py, &out_shape);
+    let o_sr = alloc_f64_dyn(py, &out_shape);
+    if n == 0 {
+        return Ok((o_lat, o_lon, o_sg, o_sr));
+    }
+
+    let c1 = i1.materialize_f64(&out_shape, n, &[]);
+    let c2 = i2.materialize_f64(&out_shape, n, &[]);
+    let c3 = i3.materialize_f64(&out_shape, n, &[]);
+    let c4 = i4.materialize_f64(&out_shape, n, &[]);
+    let c5 = i5.materialize_f64(&out_shape, n, &[]);
+    let c6 = i6.materialize_f64(&out_shape, n, &[]);
+    let c7 = i7.materialize_f64(&out_shape, n, &[]);
+    let c8 = i8.materialize_f64(&out_shape, n, &[]);
+    let opts = make_exec_opts(threads, parallel, parallel_threshold);
+
+    let s_lat = unsafe { out_as_slice_mut(&o_lat, n) };
+    let s_lon = unsafe { out_as_slice_mut(&o_lon, n) };
+    let s_sg = unsafe { out_as_slice_mut(&o_sg, n) };
+    let s_sr = unsafe { out_as_slice_mut(&o_sr, n) };
+    let (r1, r2, r3, r4, r5, r6, r7, r8) = (
+        c1.as_slice(),
+        c2.as_slice(),
+        c3.as_slice(),
+        c4.as_slice(),
+        c5.as_slice(),
+        c6.as_slice(),
+        c7.as_slice(),
+        c8.as_slice(),
+    );
+    maybe_detach(
+        py,
+        n.saturating_mul(8),
+        opts.parallel,
+        opts.parallel_threshold,
+        || {
+            core_geod_rhumb_seg_intersect_batch(
+                r1, r2, r3, r4, r5, r6, r7, r8, s_lat, s_lon, s_sg, s_sr, opts,
+            );
+        },
+    );
+    Ok((o_lat, o_lon, o_sg, o_sr))
 }

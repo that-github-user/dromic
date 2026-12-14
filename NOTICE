@@ -1,8 +1,8 @@
 THIRD-PARTY NOTICES AND ATTRIBUTION
 
 This project (`dromic`) includes algorithms, formulas, and 6th-order
-auxiliary latitude and geodesic series coefficient tables ported from
-GeographicLib (version 2.4) by Charles F. F. Karney, licensed under the
+auxiliary latitude, rhumb-area, and geodesic series coefficient tables ported
+from GeographicLib (version 2.4) by Charles F. F. Karney, licensed under the
 MIT/X11 License.
 
 Upstream Source Provenance:
@@ -12,12 +12,16 @@ Upstream Source Provenance:
   Clenshaw series conversion.
 - `src/DAuxLatitude.cpp`: Divided differences of auxiliary latitudes and
   divided-difference Clenshaw summation (`DClenshaw`).
-- `src/Rhumb.cpp`: `Rhumb::GenInverse` and `RhumbLine::GenPosition`
-  loxodrome formulations.
+- `src/Rhumb.cpp`: `Rhumb::GenInverse`, `RhumbLine::GenPosition` loxodrome
+  formulations, and Karney (2024b) 6th-order ellipsoidal rhumb polygon area
+  (`RHUMB_AREA_R_EXACT`, `p0` divided differences, and even-cosine `DClenshaw`
+  ported into `src/dromic/_rhumb_area.py` and `dromic-core::rhumb::polygon`).
 - `src/Geodesic.cpp`, `src/geodesic.c`, and `src/PolygonArea.cpp`:
   6th-order Karney (2013) geodesic series (`A1m1f`, `C1f`, `C1pf`, `A2m1f`,
   `C2f`, `A3f`, `C3f`, `C4f`), `Astroid` antipodal starter, `GeodesicLine`,
-  and `PolygonArea` accumulator (ported natively into `dromic-core::geodesic`).
+  and 106-bit Dekker/Shewchuk `PolygonArea` accumulator (ported natively into
+  `src/dromic/_geodesic_numpy.py`, `src/dromic/_geodesic_array_api.py`, and
+  `dromic-core::geodesic`).
 - `include/GeographicLib/AuxAngle.hpp`: Normalized 2D `(y, x)` angle
   representation.
 - `include/GeographicLib/Math.hpp`: `sincosd`, `atan2d`, `AngDiff`, and
@@ -31,9 +35,10 @@ Academic References:
    Geodaetica 68(3-4), 99-120 (2024), https://doi.org/10.1007/s11200-024-0709-z
    (arXiv:2303.03219).
 3. C. F. F. Karney, "Algorithms for geodesics," Journal of Geodesy 87(1),
-   43-55 (2013), https://doi.org/10.1007/s00190-012-0578-z (wrapped via
-   pyproj.Geod / PROJ in default pure-Python mode; ported natively into
-   `dromic-core::geodesic` in optional `dromic-rs`).
+   43-55 (2013), https://doi.org/10.1007/s00190-012-0578-z (ported natively
+   into pure-NumPy `_geodesic_numpy.py`, Array API `_geodesic_array_api.py`,
+   and Rust `dromic-core::geodesic`, with optional `pyproj.Geod` C delegation
+   via `dromic[pyproj]`).
 
 GeographicLib MIT/X11 License Notice:
 

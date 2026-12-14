@@ -54,12 +54,16 @@ jobs:
       - name: Check Rust formatting (cargo fmt)
         run: cargo fmt --manifest-path rust/Cargo.toml --all -- --check
 
-      - name: Run Clippy lints and no_std check with warnings denied
+      - name: Run Clippy lints, no_std check, rustdoc, doctests, and cargo package
         env:
           PYO3_PYTHON: ${{ steps.setup-python.outputs.python-path }}
+          RUSTDOCFLAGS: "-D warnings"
         run: |
           cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets --locked -- -D warnings
           cargo check --manifest-path rust/Cargo.toml -p dromic-core --no-default-features --features libm --locked
+          cargo doc --manifest-path rust/Cargo.toml -p dromic-core --no-deps --locked
+          cargo test --manifest-path rust/Cargo.toml -p dromic-core --doc --locked
+          cargo package --manifest-path rust/Cargo.toml -p dromic-core --locked
 
       - name: Run Rust core tests under DROMIC_SIMD=scalar
         env:

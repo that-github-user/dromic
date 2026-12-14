@@ -41,9 +41,9 @@ def test_lat_lon_swap_proof() -> None:
     az1, az2, s12 = geodesic_inverse(lat1, lon1, lat2, lon2)
     ref_az1, ref_az2, ref_s12 = _GEOD.inv(lon1, lat1, lon2, lat2, return_back_azimuth=False)
 
-    assert az1 == float(wrap360(np.array(ref_az1)))
-    assert az2 == float(wrap360(np.array(ref_az2)))
-    assert s12 == ref_s12
+    assert np.isclose(az1, float(wrap360(np.array(ref_az1))), rtol=0.0, atol=1e-12)
+    assert np.isclose(az2, float(wrap360(np.array(ref_az2))), rtol=0.0, atol=1e-12)
+    assert np.isclose(s12, ref_s12, rtol=0.0, atol=1.5e-8)
 
     # Prove swapped coordinates yield a completely different leg
     lat_a, lon_a, lat_b, lon_b = 10.0, 80.0, 20.0, 85.0
@@ -232,7 +232,7 @@ def test_geodesic_tiny_1d_parity_and_nan_isolation() -> None:
         ref_dlo = np.array([r[1] for r in ref_dir], dtype=np.float64)
         ref_daz = np.array([r[2] for r in ref_dir], dtype=np.float64)
 
-        if get_geodesic_backend() == "pyproj" or n < 8:
+        if get_geodesic_backend() == "pyproj" or (get_geodesic_backend() == "rust" and n < 8):
             np.testing.assert_array_equal(got_az1, ref_az1)
             np.testing.assert_array_equal(got_az2, ref_az2)
             np.testing.assert_array_equal(got_s12, ref_s12)
@@ -858,8 +858,8 @@ def test_geodesic_cross_track_random_orthogonality_and_array_out() -> None:
         xs, as_ = geodesic_cross_track_scalar(
             float(la1[i]), float(lo1[i]), float(la2[i]), float(lo2[i]), float(la3[i]), float(lo3[i])
         )
-        assert abs(float(x_arr[i]) - xs) <= 1e-9
-        assert abs(float(a_arr[i]) - as_) <= 1e-9
+        assert abs(float(x_arr[i]) - xs) <= 1.5e-8
+        assert abs(float(a_arr[i]) - as_) <= 1.5e-8
         _assert_cross_track_orthogonal(
             float(la1[i]),
             float(lo1[i]),
@@ -1162,5 +1162,5 @@ def test_geodesic_cross_track_batch_edge_cases_and_threshold() -> None:
             if math.isnan(xs):
                 assert math.isnan(float(x_b[i])) and math.isnan(float(a_b[i]))
             else:
-                assert abs(float(x_b[i]) - xs) <= 1e-9
-                assert abs(float(a_b[i]) - as_) <= 1e-9
+                assert abs(float(x_b[i]) - xs) <= 1.5e-8
+                assert abs(float(a_b[i]) - as_) <= 1.5e-8

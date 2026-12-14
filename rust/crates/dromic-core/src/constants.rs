@@ -7,6 +7,16 @@
 //!   latitudes," Survey Review 56(395), 165-180 (2024), Appendix A
 //!   (arXiv:2212.05818).
 //! - Independently verified symbolically by `scripts/derive_coeffs.py --check`.
+//!
+//! # Example
+//!
+//! ```
+//! use dromic_core::constants::{WGS84_A, WGS84_B, WGS84_N, WGS84_RQ, compute_rq};
+//!
+//! assert_eq!(WGS84_A, 6_378_137.0);
+//! assert!(WGS84_B < WGS84_A);
+//! assert!((compute_rq(WGS84_A, WGS84_N) - WGS84_RQ).abs() < 1e-12);
+//! ```
 
 use core::f64::consts::PI;
 

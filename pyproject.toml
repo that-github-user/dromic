@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "dromic"
-version = "0.6.0"
+version = "0.7.0"
 description = "Fast, accurate, vectorized WGS84 rhumb line (loxodrome) and geodesic (orthodrome) course and distance."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -42,8 +42,6 @@ classifiers = [
 ]
 dependencies = [
     "numpy>=1.26",
-    "pyproj>=3.7,<3.8; python_version < '3.12'",
-    "pyproj>=3.7; python_version >= '3.12'",
 ]
 
 [project.urls]
@@ -54,23 +52,33 @@ Changelog = "https://github.com/that-github-user/dromic/blob/main/CHANGELOG.md"
 Issues = "https://github.com/that-github-user/dromic/issues"
 
 [project.optional-dependencies]
+pyproj = [
+    "pyproj>=3.7,<3.8; python_version < '3.12'",
+    "pyproj>=3.7; python_version >= '3.12'",
+]
 numba = [
     "numba>=0.60",
 ]
 rust = [
-    "dromic-rs>=0.6.0,<0.7.0",
+    "dromic-rs>=0.7.0,<0.8.0",
 ]
 verify = [
+    "pyproj>=3.7,<3.8; python_version < '3.12'",
+    "pyproj>=3.7; python_version >= '3.12'",
     "pytest>=8.0",
     "hypothesis>=6.100",
     "pygeodesy>=24.5",
 ]
 bench = [
+    "pyproj>=3.7,<3.8; python_version < '3.12'",
+    "pyproj>=3.7; python_version >= '3.12'",
     "pytest>=8.0",
     "pytest-benchmark>=4.0",
     "pygeodesy>=24.5",
 ]
 dev = [
+    "pyproj>=3.7,<3.8; python_version < '3.12'",
+    "pyproj>=3.7; python_version >= '3.12'",
     "pytest>=8.0",
     "hypothesis>=6.100",
     "pygeodesy>=24.5",

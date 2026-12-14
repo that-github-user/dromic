@@ -428,13 +428,14 @@ class _StrictArrayMinimal:
 
 def test_default_import_lazy_isolation_and_invalid_env_var() -> None:
     """Default import auto-activates Rust if installed; never eagerly imports numba/pyproj."""
-    # 1. Unset and empty DROMIC_BACKEND without dromic_rs: pure numpy/pyproj, zero optional imports
+    # 1a. Unset and empty DROMIC_BACKEND without dromic_rs (with pyproj installed if available)
     code_no_rs = (
-        "import sys\n"
+        "import importlib.util, sys\n"
         "sys.modules['dromic_rs'] = None\n"
+        "has_pp = importlib.util.find_spec('pyproj') is not None\n"
         "import dromic\n"
         "assert dromic.get_rhumb_backend() == 'numpy'\n"
-        "assert dromic.get_geodesic_backend() == 'pyproj'\n"
+        "assert dromic.get_geodesic_backend() == ('pyproj' if has_pp else 'numpy')\n"
         "assert dromic.get_backend() == 'numpy'\n"
         "assert not ({'numba', 'pyproj', 'pygeodesy', 'pytest'} & set(sys.modules))\n"
         "dromic.rhumb_inverse(10.0, 20.0, 30.0, 40.0)\n"
@@ -452,12 +453,35 @@ def test_default_import_lazy_isolation_and_invalid_env_var() -> None:
         )
         assert proc.returncode == 0, f"Pure-Python default failed ({extra_env}):\n{proc.stderr}"
 
+    # 1b. Unset DROMIC_BACKEND without dromic_rs AND without pyproj -> (numpy, numpy)
+    code_no_rs_no_pp = (
+        "import sys\n"
+        "sys.modules['dromic_rs'] = None\n"
+        "sys.modules['pyproj'] = None\n"
+        "import dromic\n"
+        "assert dromic.get_rhumb_backend() == 'numpy'\n"
+        "assert dromic.get_geodesic_backend() == 'numpy'\n"
+        "assert dromic.get_backend() == 'numpy'\n"
+        "dromic.geodesic_inverse(10.0, 20.0, 30.0, 40.0)\n"
+        "assert 'numba' not in sys.modules\n"
+    )
+    proc_nopp = subprocess.run(
+        [sys.executable, "-c", code_no_rs_no_pp],
+        env=_clean_env(),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc_nopp.returncode == 0, f"Zero-pyproj default failed:\n{proc_nopp.stderr}"
+
     # 2. Unset and empty DROMIC_BACKEND with host environment: auto-Rust when dromic_rs installed
     code_default_host = (
         "import importlib.util, sys, dromic\n"
         "has_rs = importlib.util.find_spec('dromic_rs') is not None\n"
+        "has_pp = importlib.util.find_spec('pyproj') is not None\n"
         "assert dromic.get_rhumb_backend() == ('rust' if has_rs else 'numpy')\n"
-        "assert dromic.get_geodesic_backend() == ('rust' if has_rs else 'pyproj')\n"
+        "assert dromic.get_geodesic_backend() == ("
+        "'rust' if has_rs else ('pyproj' if has_pp else 'numpy'))\n"
         "assert dromic.get_backend() == ('rust' if has_rs else 'numpy')\n"
         "assert not ({'numba', 'pyproj', 'pygeodesy', 'pytest'} & set(sys.modules))\n"
         "dromic.rhumb_inverse(10.0, 20.0, 30.0, 40.0)\n"
@@ -479,14 +503,15 @@ def test_default_import_lazy_isolation_and_invalid_env_var() -> None:
             f"Host default isolation failed ({extra_env}):\n{proc_def.stderr}"
         )
 
-    # 3. Explicit DROMIC_BACKEND=numpy forces pure-Python with zero dromic_rs import
+    # 3. Explicit DROMIC_BACKEND=numpy forces pure-NumPy (numpy, numpy) with zero optional imports
     code_force_np = (
         "import sys, dromic\n"
         "assert dromic.get_rhumb_backend() == 'numpy'\n"
-        "assert dromic.get_geodesic_backend() == 'pyproj'\n"
+        "assert dromic.get_geodesic_backend() == 'numpy'\n"
         "assert dromic.get_backend() == 'numpy'\n"
         "assert not ({'dromic_rs', 'numba', 'pyproj', 'pygeodesy', 'pytest'} & set(sys.modules))\n"
         "dromic.rhumb_inverse(10.0, 20.0, 30.0, 40.0)\n"
+        "dromic.geodesic_inverse(10.0, 20.0, 30.0, 40.0)\n"
         "assert not ({'dromic_rs', 'numba', 'pyproj'} & set(sys.modules))\n"
     )
     proc_np = subprocess.run(
@@ -498,10 +523,11 @@ def test_default_import_lazy_isolation_and_invalid_env_var() -> None:
     )
     assert proc_np.returncode == 0, f"DROMIC_BACKEND=numpy isolation failed:\n{proc_np.stderr}"
 
-    # 4. ABI-mismatched dromic_rs on default import warns and falls back cleanly to numpy/pyproj;
+    # 4. ABI-mismatched dromic_rs on default import warns and falls back cleanly;
     #    explicit set_backend('rust') still raises ImportError
     code_bad_abi = (
-        "import sys, types, warnings\n"
+        "import importlib.util, sys, types, warnings\n"
+        "has_pp = importlib.util.find_spec('pyproj') is not None\n"
         "fake = types.ModuleType('dromic_rs')\n"
         "fake.__abi_version__ = 999\n"
         "sys.modules['dromic_rs'] = fake\n"
@@ -512,7 +538,7 @@ def test_default_import_lazy_isolation_and_invalid_env_var() -> None:
         "msg = str(rec[0].message)\n"
         "assert 'ABI' in msg and 'dromic[rust]' in msg, msg\n"
         "assert dromic.get_rhumb_backend() == 'numpy'\n"
-        "assert dromic.get_geodesic_backend() == 'pyproj'\n"
+        "assert dromic.get_geodesic_backend() == ('pyproj' if has_pp else 'numpy')\n"
         "try:\n"
         "    dromic.set_backend('rust')\n"
         "except ImportError as exc:\n"
@@ -2194,12 +2220,13 @@ def test_rust_env_var_activation_and_unified_backend_api() -> None:
     )
     assert proc_rust.returncode == 0, f"DROMIC_BACKEND=rust failed:\n{proc_rust.stderr}"
 
-    # 2. Fresh subprocess with DROMIC_BACKEND=numpy stays lazy
+    # 2. Fresh subprocess with DROMIC_BACKEND=numpy stays lazy (numpy, numpy)
     code_np = (
         "import sys, dromic; "
         "assert dromic.get_rhumb_backend() == 'numpy'; "
+        "assert dromic.get_geodesic_backend() == 'numpy'; "
         "assert dromic.get_backend() == 'numpy'; "
-        "assert 'dromic_rs' not in sys.modules"
+        "assert not ({'dromic_rs', 'numba', 'pyproj'} & set(sys.modules))"
     )
     proc_np = subprocess.run(
         [sys.executable, "-c", code_np],

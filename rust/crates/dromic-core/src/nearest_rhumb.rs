@@ -10,6 +10,22 @@
 //! point on the polyline), this prunes > 99.5% of polyline legs with **zero false eliminations**
 //! (including spiraling high-latitude rhumb legs, `lon = 3.6e18`, and `(30, 0) -> (30, 360)`
 //! wrap-zero legs).
+//!
+//! # Example
+//!
+//! ```
+//! # #[cfg(feature = "std")]
+//! # {
+//! use dromic_core::nearest_rhumb::rhumb_nearest_on_path_prefilter;
+//! use dromic_core::pool::ExecOpts;
+//!
+//! let path_lats = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+//! let path_lons = [0.0, 10.0, 20.0, 30.0, 40.0, 50.0, 60.0];
+//! let (cand_q, cand_leg) =
+//!     rhumb_nearest_on_path_prefilter(&path_lats, &path_lons, &[0.5], &[35.0], ExecOpts::SERIAL);
+//! assert!(!cand_q.is_empty() && cand_leg.contains(&3));
+//! # }
+//! ```
 
 #[cfg(feature = "std")]
 use crate::constants::{WGS84_A, WGS84_E2, WGS84_ONE_M_E2};

@@ -15,6 +15,7 @@ from typing import Any
 
 import numpy as np
 
+from dromic._interop import _from_arrow_1d_float64
 from dromic._types import ArrayLike, FloatArray
 
 _DEG2RAD: float = math.pi / 180.0
@@ -155,12 +156,16 @@ def wrap_lon180(deg: FloatArray) -> FloatArray:
 
 
 def _as_float64_masked_safe(x: Any) -> FloatArray:
-    """Promote `x` to float64 ndarray, filling `np.ma.MaskedArray` masks with `NaN`."""
+    """Promote `x` to float64 ndarray, filling `np.ma.MaskedArray` and Arrow nulls with `NaN`."""
     if type(x) is _NDARRAY and x.dtype == _FLOAT64_DTYPE:
         res: FloatArray = x
         return res
     if isinstance(x, np.ma.MaskedArray):
         return np.asarray(np.ma.filled(x.astype(np.float64), np.nan), dtype=np.float64)
+    if not isinstance(x, (_NDARRAY, list, tuple)):
+        arrow_arr = _from_arrow_1d_float64(x)
+        if arrow_arr is not None:
+            return arrow_arr
     return np.asarray(x, dtype=np.float64)
 
 

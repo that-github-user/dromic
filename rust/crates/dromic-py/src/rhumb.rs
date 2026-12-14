@@ -18,6 +18,7 @@ use dromic_core::rhumb::matrix::{
     rhumb_leg_lengths_f64, rhumb_path_length_f32, rhumb_path_length_f64, rhumb_pdist_condensed_f64,
     rhumb_pdist_square_f64,
 };
+use dromic_core::rhumb::polygon::rhumb_polygon_area_perimeter as core_rhumb_polygon_wgs84;
 use dromic_core::rhumb::scalar::{
     rhumb_azimuth_scalar as core_azi_scalar, rhumb_direct_scalar as core_dir_scalar,
     rhumb_distance_scalar as core_dist_scalar, rhumb_inverse_scalar as core_inv_scalar,
@@ -1264,4 +1265,36 @@ pub fn rhumb_pdist<'py>(
         }
     });
     Ok(out_arr)
+}
+
+/// WGS84 rhumb polygon signed `(area_m2, perimeter_m)` using Karney (2024b).
+#[pyfunction]
+pub fn rhumb_polygon_area_perimeter(
+    py: Python<'_>,
+    lats: &Bound<'_, PyAny>,
+    lons: &Bound<'_, PyAny>,
+) -> PyResult<(f64, f64)> {
+    let la_inp = FloatInput::from_py(py, lats)?;
+    let lo_inp = FloatInput::from_py(py, lons)?;
+    if la_inp.ndim() != 1 || lo_inp.ndim() != 1 || la_inp.shape() != lo_inp.shape() {
+        return Err(PyValueError::new_err(format!(
+            "lats and lons must be 1-D arrays of equal length, got {} and {}.",
+            format_shape(la_inp.shape()),
+            format_shape(lo_inp.shape()),
+        )));
+    }
+    let m = la_inp.shape()[0];
+    if m <= 1 {
+        return Ok((0.0, 0.0));
+    }
+    let la = la_inp.materialize_f64(&[m], m, &[]);
+    let lo = lo_inp.materialize_f64(&[m], m, &[]);
+    let (ra, ro) = (la.as_slice(), lo.as_slice());
+    Ok(maybe_detach(
+        py,
+        m.saturating_mul(2),
+        false,
+        usize::MAX,
+        || core_rhumb_polygon_wgs84(ra, ro),
+    ))
 }

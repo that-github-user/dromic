@@ -38,6 +38,7 @@ from dromic._geodesic import (
     _dealias_inputs,
     _ensure_pyproj,
     _latlon_to_ecef,
+    _np_geod_inv,
     _point_to_chord_dists,
     _polyline_ecef_sagitta_bounds,
     _vertex_valid,
@@ -98,7 +99,9 @@ def _ensure_lines_geod() -> None:
 
 
 def _get_lines_geod_inv() -> Callable[..., Any]:
-    """Return lazily-bound `pyproj.Geod.inv` callable without `None` typing noise."""
+    """Return active geodesic inverse adapter (`_np_geod_inv` in `'numpy'` mode, else `pyproj`)."""
+    if _active_geodesic_bundle().name == "numpy":
+        return _np_geod_inv
     geod_inv = _LINES_GEOD_INV
     if geod_inv is None:
         _ensure_lines_geod()
@@ -1116,7 +1119,7 @@ class GeodesicLine:
     (40.7543, -118.4008, 45.0253)
     """
 
-    __slots__ = ("_azi1", "_lat1", "_lon1", "_rs_line", "_valid")
+    __slots__ = ("_azi1", "_lat1", "_lon1", "_np_line", "_rs_line", "_valid")
 
     def __init__(self, lat1: float, lon1: float, azi1: float) -> None:
         la1 = float(lat1) + 0.0
@@ -1125,15 +1128,22 @@ class GeodesicLine:
         self._lat1 = la1
         self._lon1 = lo1
         self._azi1 = az1
+        self._np_line: Any = None
         self._rs_line: Any = None
         self._valid = -90.0 <= la1 <= 90.0 and _isfinite(lo1) and _isfinite(az1)
 
-    def _get_rs_line(self, pack_fn: Any) -> Any:
-        rs_line = self._rs_line
-        if rs_line is None:
-            rs_line = pack_fn(self._lat1, self._lon1, self._azi1)
-            self._rs_line = rs_line
-        return rs_line
+    def _get_packed_line(self, gb: Any) -> Any:
+        if gb.name == "rust":
+            rs_line = self._rs_line
+            if rs_line is None:
+                rs_line = gb.pack_line(self._lat1, self._lon1, self._azi1)
+                self._rs_line = rs_line
+            return rs_line
+        np_line = self._np_line
+        if np_line is None:
+            np_line = gb.pack_line(self._lat1, self._lon1, self._azi1)
+            self._np_line = np_line
+        return np_line
 
     def __repr__(self) -> str:
         return f"GeodesicLine(lat1={self._lat1!r}, lon1={self._lon1!r}, azi1={self._azi1!r})"
@@ -1188,8 +1198,8 @@ class GeodesicLine:
 
         gb = _active_geodesic_bundle()
         if gb.line_pos_scalar is not None:
-            rs_line = self._get_rs_line(gb.pack_line)
-            res_rs: tuple[float, float, float] = gb.line_pos_scalar(s12, rs_line)
+            packed_line = self._get_packed_line(gb)
+            res_rs: tuple[float, float, float] = gb.line_pos_scalar(s12, packed_line)
             return res_rs
 
         fwd = _LINES_GEOD_FWD
@@ -1245,9 +1255,9 @@ class GeodesicLine:
             return nans, nans.copy(), nans.copy()
         gb = _active_geodesic_bundle()
         if gb.line_pos_array is not None:
-            rs_line = self._get_rs_line(gb.pack_line)
+            packed_line = self._get_packed_line(gb)
             res_ra: tuple[FloatArray, FloatArray, FloatArray] = gb.line_pos_array(
-                arr, rs_line, gb.parallel, gb.parallel_threshold, None
+                arr, packed_line, gb.parallel, gb.parallel_threshold, None
             )
             return res_ra
         return geodesic_direct(self._lat1, self._lon1, self._azi1, arr)
@@ -1292,9 +1302,15 @@ class GeodesicLine:
 
         gb = _active_geodesic_bundle()
         if gb.line_sample_uniform is not None:
-            rs_line = self._get_rs_line(gb.pack_line)
+            packed_line = self._get_packed_line(gb)
             res_su: tuple[FloatArray, FloatArray] = gb.line_sample_uniform(
-                rs_line, n_pts, ds, bool(include_start), gb.parallel, gb.parallel_threshold, None
+                packed_line,
+                n_pts,
+                ds,
+                bool(include_start),
+                gb.parallel,
+                gb.parallel_threshold,
+                None,
             )
             return res_su
 
@@ -3710,10 +3726,7 @@ def _geod_inv_xtd_inplace(
     workers: int,
 ) -> tuple[FloatArray, FloatArray]:
     """In-place `_GEOD_INV` returning `(az12, dist)`, parallelized via `run_in_pool`."""
-    geod_inv = _LINES_GEOD_INV
-    if geod_inv is None:
-        _ensure_lines_geod()
-        geod_inv = _LINES_GEOD_INV
+    geod_inv = _get_lines_geod_inv()
     a = np.array(lon1, dtype=np.float64, order="C", copy=True)
     b = np.array(lat1, dtype=np.float64, order="C", copy=True)
     c = np.array(lon2, dtype=np.float64, order="C", copy=True)
@@ -3723,13 +3736,13 @@ def _geod_inv_xtd_inplace(
     if actual_w > 1:
         ranges = [((i * m) // actual_w, ((i + 1) * m) // actual_w) for i in range(actual_w)]
         run_in_pool(
-            lambda r: geod_inv(  # type: ignore[misc]
+            lambda r: geod_inv(
                 a[r[0] : r[1]], b[r[0] : r[1]], c[r[0] : r[1]], d[r[0] : r[1]], False, True, False
             ),
             ranges,
         )
     else:
-        geod_inv(a, b, c, d, False, True, False)  # type: ignore[misc]
+        geod_inv(a, b, c, d, False, True, False)
     return a, c
 
 
@@ -3963,10 +3976,7 @@ def _rhumb_xtd_hoisted_vec(
             fa[~valid] = _NAN
 
         if bool(fallback.any()):
-            geod_inv = _LINES_GEOD_INV
-            if geod_inv is None:
-                _ensure_lines_geod()
-                geod_inv = _LINES_GEOD_INV
+            geod_inv = _get_lines_geod_inv()
             for i_np in np.flatnonzero(fallback):
                 i = int(i_np)
                 fx[i], fa[i] = _rhumb_cross_track_from_line_full(
@@ -3976,7 +3986,7 @@ def _rhumb_xtd_hoisted_vec(
                     lo2,
                     float(la3[i]),
                     float(lo3[i]),
-                    geod_inv,  # type: ignore[arg-type]
+                    geod_inv,
                     clamp=False,
                 )
 
@@ -4217,10 +4227,7 @@ def _rhumb_xtd_general_vec(
         fa[~valid] = _NAN
 
     if bool(fallback.any()):
-        geod_inv = _LINES_GEOD_INV
-        if geod_inv is None:
-            _ensure_lines_geod()
-            geod_inv = _LINES_GEOD_INV
+        geod_inv = _get_lines_geod_inv()
         for i_np in np.flatnonzero(fallback):
             i = int(i_np)
             ln_i, s12_i = RhumbLine.from_inverse(
@@ -4233,7 +4240,7 @@ def _rhumb_xtd_general_vec(
                 float(lo2[i]),
                 float(la3[i]),
                 float(lo3[i]),
-                geod_inv,  # type: ignore[arg-type]
+                geod_inv,
                 clamp=False,
             )
 

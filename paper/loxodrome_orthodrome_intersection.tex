@@ -1,0 +1,644 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{mathtools}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage[hidelinks]{hyperref}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{proposition}[theorem]{Proposition}
+\theoremstyle{remark}
+\newtheorem{remark}{Remark}
+
+\DeclareMathOperator{\asinh}{asinh}
+\DeclareMathOperator{\atanh}{atanh}
+\DeclareMathOperator{\sgn}{sgn}
+\DeclareMathOperator{\round}{round}
+
+% Helper macro: embeds a converted vector PDF figure if available, otherwise
+% displays a clean placeholder box pointing to the canonical SVG artifact.
+\newcommand{\includevectorfig}[2]{%
+  \IfFileExists{../docs/assets/#1.pdf}{%
+    \includegraphics[width=#2]{../docs/assets/#1.pdf}%
+  }{%
+    \fbox{\parbox{0.92\linewidth}{\centering\small\vspace{1.2em}%
+      Vector figure source: \texttt{docs/assets/#1.svg}\\
+      (Convert to \texttt{docs/assets/#1.pdf} via \texttt{rsvg-convert} or \texttt{inkscape} for PDF embedding.)%
+    \vspace{1.2em}}}%
+  }%
+}
+
+\title{\textbf{Exact Ellipsoidal Loxodrome--Orthodrome Intersections via Clairaut Critical-Point Partitioning and Unwrapped Mercator Coordinates}}
+
+\author{dromic contributors\thanks{Open-source reference implementation (\texttt{dromic 0.7.0}, MIT license) and full 84-digit validation suite available at \url{https://github.com/that-github-user/dromic}.}}
+
+\date{December 2026}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+We present a mathematically complete, globally convergent algorithm for computing all intersections between a geodesic (orthodrome) and a rhumb line (loxodrome) on an arbitrary oblate, spherical, or prolate ellipsoid of revolution ($\lvert f \rvert \le 0.01$), supporting both finite segments and unbounded lines under the Karney proximity objective $\lvert s_g \rvert + \lvert s_r \rvert$.
+Working directly in unwrapped ellipsoidal Mercator coordinates $(\Lambda, \psi)$ parameterized by Karney's auxiliary-sphere arc $\sigma$, we prove five foundational results:
+(i)~the exact derivative of the Mercator residual $F_k(\sigma)$ vanishes if and only if $\cos\sigma = \tan\alpha_0\cot\alpha_r$, independent of flattening $f$ and sheet index $k \in \mathbb{Z}$, yielding a finite Clairaut critical-point partition on which $F_k$ is strictly monotone and provably captures every simple and multiplicity-2 tangent root;
+(ii)~on every ellipsoid of revolution, a non-meridian geodesic satisfies $d\alpha_g/d\Lambda_g = \sin\phi$ and $d^2\psi_g/d\Lambda_g^2 = -\sin\phi/\sin^2\alpha_g$ identically, proving via Rolle's theorem that a shortest geodesic segment and a shortest rhumb segment intersect at most $3$ times ($2$ within one hemisphere), and that this bound is sharp;
+(iii)~near a multiplicity-2 tangency, the two merging roots obey the exact Wilkinson bifurcation law $\Delta s = 2\sqrt{2\delta/\lvert\kappa_{\mathrm{rel}}\rvert}$ with $\kappa_{\mathrm{rel}} = \sin\phi^*\sin\alpha_r / R_\parallel(\phi^*)$, explaining both why naive Newton fails catastrophically and how a $20$-nanometer tangency snap eliminates false positives at genuine sub-micrometer misses;
+(iv)~a sharp polar dichotomy separates exact meridian geodesics (infinite spiral accumulation in finite rhumb arc length) from non-meridian geodesics (uniform boundedness down to sub-millimeter polar clearance); and
+(v)~a four-anchor sheet selector finds the globally optimal wrap index $k^*$ for tightly wound near-parallel spirals in $O(1)$ time rather than $\Theta(\cot\epsilon)$, proven via quadratic vertex flatness $\Theta(\epsilon^{-1})\cdot O(\epsilon^2) = O(\epsilon)$.
+Validated against an independent 84-digit composite Gauss--Legendre ODE oracle across 6 ellipsoids, the dual \texttt{\#![no\_std]} Rust and pure-Python/NumPy implementation achieves $98/98$ exact multi-root counts ($\le 5.95$~nanometers orthogonal curve gap), $2/2$ root recovery down to $10^{-12\,\circ}$ ($111$~nanometers) tangency offsets where 5-start Newton errs by up to $31.6$~m, $\le 1.523$~nanometers across $168/168$ near-polar cases down to $111~\mu\mathrm{m}$ from the North Pole, $12/12$ globally optimal spirals up to $84{,}636$ wraps ($3.133\times 10^9$~km, $532\times$ faster than brute-force scan), and $18.22$~million segment pairs/s ($897\times$ over NumPy) on 32-core AMD64.
+\end{abstract}
+
+\noindent\textbf{Keywords:} Geodesy; Loxodrome; Orthodrome; Rhumb--geodesic intersection; Clairaut's relation; Mercator projection; Ellipsoid of revolution; Auxiliary latitudes; High-precision validation.
+
+% ============================================================================
+\section{Introduction}
+\label{sec:intro}
+% ============================================================================
+
+Intersection problems on a reference ellipsoid of revolution arise across geodesy, geospatial indexing, cartographic boundary delineation, and computational geometry.
+While exact ellipsoidal geodesic--geodesic intersection has recently received a comprehensive, full-precision treatment by Karney~\cite{karney2024intersect} built on the ellipsoidal geodesic formulation~\cite{karney2013}, the mixed \emph{loxodrome--orthodrome} (rhumb--geodesic) intersection problem possesses fundamentally different geometric, topological, and numerical structure:
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+  \item \textbf{Multi-root curvature reversal.} Unlike two shortest geodesic segments (which intersect at most once in the interior unless antipodal or coincident), a shortest ellipsoidal geodesic curves toward the nearer pole in conformal Mercator coordinates while a rhumb line is straight. Across the equator, the geodesic exhibits an inflection point, allowing $0$, $1$, $2$, or $3$ strictly interior intersections between two shortest segments.
+  \item \textbf{Multiplicity-2 tangencies.} A geodesic can graze a parallel at its vertex ($\alpha_g = \pm 90^\circ$) or graze an oblique rhumb line at any Clairaut matching point ($\alpha_g = \alpha_r$). Standard single-start or multi-start Newton iteration loses quadratic convergence, stalls where $F' = 0$, misses both merging roots, or hallucinates spurious roots on genuine sub-micrometer misses.
+  \item \textbf{Infinite helical winding.} An unbounded oblique rhumb line winds around the ellipsoid infinitely many times while approaching both poles in finite arc length. Minimizing the Karney proximity objective $J(s_g, s_r) = \lvert s_g \rvert + \lvert s_r \rvert$~\cite{karney2024intersect} for a tightly wound spiral ($\alpha_{r,\mathrm{deg}} = 90^\circ \pm \epsilon$, $\epsilon \ll 1$) requires jumping across $\Theta(\cot\epsilon)$ Mercator sheets without linear scanning.
+  \item \textbf{Polar singularities.} The Mercator isometric latitude $\psi(\phi)$ diverges logarithmically as $\lvert\phi\rvert \to 90^\circ$, whereas an exact meridian geodesic passes directly across the poles and intersects an oblique loxodrome infinitely many times in every neighborhood of a pole.
+\end{enumerate}
+
+Despite the classical prominence of both curves~\cite{snyder1987,karney2013,karney2024aux,karney2024rhumb}, neither \texttt{GeographicLib}~\cite{geographiclib2024} nor \texttt{PROJ} provides an exact ellipsoidal loxodrome--orthodrome intersection solver.
+In this paper we formulate, prove, implement, and validate a unified solver for both finite segments and unbounded lines across oblate ($f > 0$), spherical ($f = 0$), and prolate ($f < 0$) ellipsoids with $\lvert f \rvert \le 0.01$.
+All theoretical guarantees are empirically tested against a completely independent 84-digit arbitrary-precision Gauss--Legendre ordinary differential equation (ODE) oracle that integrates the ellipsoid geodesic differential equations directly without reusing any series expansion from the production solver.
+
+% ============================================================================
+\section{Ellipsoid Geometry and Exact Conformal Formulation}
+\label{sec:geometry}
+% ============================================================================
+
+Let $\mathcal{E}(a, f)$ denote an ellipsoid of revolution with equatorial semi-axis $a > 0$, flattening $f \in [-0.01, 0.01]$, polar semi-axis $b = a(1-f)$, squared first eccentricity $e^2 = f(2-f)$, second eccentricity squared $e'^2 = e^2/(1-e^2)$, and third flattening $n = f/(2-f)$.
+For geodetic latitude $\phi \in [-\tfrac{\pi}{2}, \tfrac{\pi}{2}]$ (radians; degree quantities are written with subscript $\mathrm{deg}$, e.g.\ $\phi_{\mathrm{deg}}$), the meridional and prime-vertical radii of curvature and the parallel circle radius are
+\begin{equation}
+  M(\phi) = \frac{a(1 - e^2)}{(1 - e^2 \sin^2\phi)^{3/2}}, \qquad
+  N(\phi) = \frac{a}{(1 - e^2 \sin^2\phi)^{1/2}}, \qquad
+  R_\parallel(\phi) = N(\phi)\cos\phi.
+  \label{eq:radii}
+\end{equation}
+Introducing the reduced (parametric) latitude $\beta$ defined by $\tan\beta = (1-f)\tan\phi$, a direct algebraic simplification yields
+\begin{equation}
+  R_\parallel(\phi) = a\cos\beta,
+  \label{eq:rpar-beta}
+\end{equation}
+which holds identically for oblate, spherical, and prolate ellipsoids.
+Along any smooth surface curve $(\phi(s), \Lambda(s))$ parameterized by arc length $s$ with clockwise azimuth $\alpha$ from true North, the first fundamental form gives $ds\cos\alpha = M(\phi)\,d\phi$ and $ds\sin\alpha = R_\parallel(\phi)\,d\Lambda$.
+
+\subsection{Pole-Safe Closed-Form Isometric Latitude}
+\label{sec:psi}
+
+The isometric latitude $\psi(\phi)$ satisfies $d\psi/d\phi = M(\phi)/R_\parallel(\phi) = (1-e^2)/[(1-e^2\sin^2\phi)\cos\phi]$, rendering the Mercator map $(\Lambda, \psi)$ strictly conformal:
+\begin{equation}
+  \frac{d\psi}{ds} = \frac{\cos\alpha}{R_\parallel(\phi)}, \qquad
+  \frac{d\Lambda}{ds} = \frac{\sin\alpha}{R_\parallel(\phi)}.
+  \label{eq:conformal-rates}
+\end{equation}
+While Karney's order-6 conformal-latitude series $C_{\chi\phi}$~\cite{karney2024aux} is accurate to sub-nanometer precision on WGS84 ($n \approx 1.68\times 10^{-3}$), its $O(n^7)$ truncation residual grows to $\approx 11.3$~nanometers at the solver domain boundary $\lvert f \rvert = 0.01$ ($n \approx 5.03\times 10^{-3}$), which amplifies to $33\text{--}36$~nanometers along shallow $7^\circ$ crossings (see Section~\ref{sec:ablation}).
+We therefore evaluate $\psi(\phi)$ directly in exact closed form from $(\sin\phi, \cos\phi)$:
+\begin{equation}
+  \psi(\phi) = \asinh\!\left(\frac{\sin\phi}{\cos\phi}\right) +
+  \begin{cases}
+    -\,e\,\atanh(e\sin\phi), & f > 0\ \ (e = \sqrt{e^2}), \\[3pt]
+    0, & f = 0, \\[3pt]
+    +\,e'\,\arctan(e'\sin\phi), & f < 0\ \ (e' = \sqrt{-e^2}).
+  \end{cases}
+  \label{eq:psi-exact}
+\end{equation}
+Differentiating~\eqref{eq:psi-exact} verifies $d\psi/d\phi = (1-e^2)/[(1-e^2\sin^2\phi)\cos\phi]$ identically across all three regimes.
+Evaluating $\asinh(\sin\phi/\cos\phi)$ rather than $\ln\tan(\tfrac{\pi}{4} + \tfrac{\phi}{2})$ avoids catastrophic argument loss near $\lvert\phi\rvert \to \tfrac{\pi}{2}$ and eliminates the $O(n^7)$ truncation floor completely; for short latitude increments $\lvert\phi_2 - \phi_1\rvert$, the cancellation-free difference $\psi(\phi_2) - \psi(\phi_1)$ combines Karney's spherical isometric difference identity with exact $\atanh$/$\arctan$ subtraction identities~\cite{karney2024aux,karney2024rhumb}.
+
+\subsection{Unwrapped Geodesic State and Mercator Sheet Residual}
+\label{sec:residual}
+
+Following Karney~\cite{karney2013}, a geodesic starting at $(\phi_{g,0}, \lambda_{g,0})$ with azimuth $\alpha_{g,0}$ obeys Clairaut's relation
+\begin{equation}
+  \cos\beta\sin\alpha_g = \sin\alpha_0, \qquad
+  \cos\beta\cos\alpha_g = \cos\alpha_0\cos\sigma, \qquad
+  \sin\beta = \cos\alpha_0\sin\sigma,
+  \label{eq:clairaut-sphere}
+\end{equation}
+where $\alpha_0 \in [0, \pi]$ is the equatorial azimuth ($\sin\alpha_0 \ge 0$, $\cos\alpha_0 \ge 0$ by orienting the ascending node at $\sigma = 0$) and $\sigma = \sigma_1 + \sigma_{12}$ is the auxiliary-sphere arc length from the ascending node.
+We track the \emph{unwrapped} geodesic longitude $\Lambda_g(\sigma_{12}) \in \mathbb{R}$ continuously as a smooth function of $\sigma_{12}$ rather than wrapping to $[-\pi, \pi)$, completely removing all $\pm 180^\circ$ antimeridian discontinuities.
+The geodesic arc length satisfies $ds_g/d\sigma = b\sqrt{1 + k_{\mathrm{geod}}^2\sin^2\sigma} > 0$, where $k_{\mathrm{geod}}^2 = e'^2\cos^2\alpha_0$ (written with subscript $\mathrm{geod}$ throughout to distinguish it from the integer Mercator sheet wrap index $k \in \mathbb{Z}$).
+
+A rhumb line passing through $(\phi_{r,0}, \lambda_{r,0})$ at constant azimuth $\alpha_r$ maps onto the unwrapped Mercator plane as a countable family of parallel straight lines indexed by integer sheet $k \in \mathbb{Z}$:
+\begin{equation}
+  F_k(\sigma_{12}) \equiv \cos\alpha_r\bigl(\Lambda_g(\sigma_{12}) - \lambda_{r,0} - 2\pi k\bigr)
+  - \sin\alpha_r\bigl(\psi_g(\sigma_{12}) - \psi_{r,0}\bigr) = 0,
+  \label{eq:residual}
+\end{equation}
+where $\psi_{r,0} = \psi(\phi_{r,0})$ and $\psi_g(\sigma_{12}) = \psi(\phi_g(\sigma_{12}))$.
+Because $\cos\alpha_r$ and $\sin\alpha_r$ never vanish simultaneously, \eqref{eq:residual} is uniformly non-singular for all bearings $\alpha_r$, including exact parallels ($\cos\alpha_r = 0$) and exact meridians ($\sin\alpha_r = 0$).
+
+% ============================================================================
+\section{Main Theoretical Results}
+\label{sec:theory}
+% ============================================================================
+
+\subsection{Clairaut Critical-Point Partitioning and Global Completeness}
+
+\begin{theorem}[Clairaut Critical-Point Partitioning]
+\label{thm:clairaut}
+Let $\gamma_g$ be any non-meridian, non-equatorial geodesic ($\sin\alpha_0 > 0$, $\cos\alpha_0 > 0$) on $\mathcal{E}(a, f)$, and let $\gamma_r$ be any rhumb line with constant azimuth $\alpha_r$ on sheet $k \in \mathbb{Z}$.
+Then for every $\sigma_{12} \in \mathbb{R}$ (with $\sigma = \sigma_1 + \sigma_{12}$):
+\begin{align}
+  \frac{dF_k}{ds_g} &= \frac{\sin(\alpha_g - \alpha_r)}{R_\parallel(\phi_g)}
+    = \frac{\sin\alpha_0\cos\alpha_r - \cos\alpha_0\sin\alpha_r\cos\sigma}{a\cos^2\beta}, \label{eq:dF-ds} \\[4pt]
+  \frac{dF_k}{d\sigma} &= \frac{b\sqrt{1 + k_{\mathrm{geod}}^2\sin^2\sigma}}{a\cos^2\beta}
+    \bigl(\sin\alpha_0\cos\alpha_r - \cos\alpha_0\sin\alpha_r\cos\sigma\bigr). \label{eq:dF-dsig}
+\end{align}
+Consequently, for $\sin\alpha_r \neq 0$, the stationary points of $F_k$ are independent of both $f$ and $k$, and satisfy
+\begin{equation}
+  \frac{dF_k}{d\sigma} = 0 \iff \cos\sigma = q \equiv \tan\alpha_0\cot\alpha_r.
+  \label{eq:clairaut-crit}
+\end{equation}
+Specifically:
+\begin{enumerate}[label=(\alph*),leftmargin=*,itemsep=2pt]
+  \item If $\lvert q \rvert \ge 1$, then $dF_k/d\sigma$ never changes sign; $F_k$ is monotone on $\mathbb{R}$ and admits at most one root per sheet $k$.
+  \item If $\lvert q \rvert < 1$, let $\theta_c = \arccos(q) \in (0, \pi)$. Partitioning any compact interval $[\sigma_{\mathrm{lo}}, \sigma_{\mathrm{hi}}]$ at the finite set of interior critical points
+  \begin{equation}
+    \mathcal{C} = \bigl\{\, 2\pi m \pm \theta_c - \sigma_1 \;:\; m \in \mathbb{Z} \,\bigr\} \cap (\sigma_{\mathrm{lo}}, \sigma_{\mathrm{hi}})
+    \label{eq:partition}
+  \end{equation}
+  yields subintervals on each of which $F_k$ is strictly monotone. Every simple zero of $F_k$ on $[\sigma_{\mathrm{lo}}, \sigma_{\mathrm{hi}}]$ is uniquely bracketed by an opposite-sign subinterval, and every multiplicity-2 tangency zero occurs precisely at a partition knot in $\mathcal{C}$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+Differentiating~\eqref{eq:residual} using~\eqref{eq:conformal-rates} gives
+\[
+  \frac{dF_k}{ds_g} = \cos\alpha_r\frac{\sin\alpha_g}{R_\parallel(\phi_g)} - \sin\alpha_r\frac{\cos\alpha_g}{R_\parallel(\phi_g)} = \frac{\sin(\alpha_g - \alpha_r)}{R_\parallel(\phi_g)}.
+\]
+Substituting $R_\parallel(\phi_g) = a\cos\beta$ from~\eqref{eq:rpar-beta} together with $\sin\alpha_g = \sin\alpha_0/\cos\beta$ and $\cos\alpha_g = \cos\alpha_0\cos\sigma/\cos\beta$ from~\eqref{eq:clairaut-sphere} produces~\eqref{eq:dF-ds}.
+Multiplying by $ds_g/d\sigma = b\sqrt{1 + k_{\mathrm{geod}}^2\sin^2\sigma}$ yields~\eqref{eq:dF-dsig}.
+Because $\sin\alpha_0 > 0$, the geodesic stays strictly bounded away from the poles ($\cos\beta \ge \sin\alpha_0 > 0$), so the prefactor $b\sqrt{1 + k_{\mathrm{geod}}^2\sin^2\sigma}/(a\cos^2\beta)$ is strictly positive for all $\sigma \in \mathbb{R}$.
+Thus $dF_k/d\sigma$ has the exact sign of $\sin\alpha_0\cos\alpha_r - \cos\alpha_0\sin\alpha_r\cos\sigma$.
+When $\lvert q \rvert \ge 1$, this affine function of $\cos\sigma \in [-1, 1]$ vanishes at most at isolated boundary extrema $\cos\sigma = \pm 1$ without changing sign, proving~(a).
+When $\lvert q \rvert < 1$, the zeros of $dF_k/d\sigma$ are simple and occur precisely at $\sigma = 2\pi m \pm \theta_c$, separating intervals where $dF_k/d\sigma$ has constant strict sign.
+Strict monotonicity on each closed subinterval implies at most one zero per subinterval; if $F_k(\sigma^*) = F_k'(\sigma^*) = 0$, then necessarily $\sigma^* \in \mathcal{C}$ (or a domain endpoint).
+\end{proof}
+
+\begin{remark}[Independence of Sheet $k$]
+Because the shift $-2\pi k\cos\alpha_r$ in~\eqref{eq:residual} is constant with respect to $\sigma_{12}$, the partition knots $\mathcal{C}$ and knot evaluations $F_0(\sigma_j)$ are computed \emph{once} per query and reused across all candidate sheets $k$ via $F_k(\sigma_j) = F_0(\sigma_j) - 2\pi k\cos\alpha_r$.
+\end{remark}
+
+\subsection{Exact Ellipsoidal Mercator Curvature and the Sharp 3-Root Bound}
+
+\begin{theorem}[Ellipsoidal Mercator Curvature and Sharp Segment Crossing Bound]
+\label{thm:three-roots}
+Let $\gamma_g$ be any non-meridian geodesic ($\sin\alpha_0 > 0$) on an arbitrary oblate, spherical, or prolate ellipsoid $\mathcal{E}(a, f)$ with $\lvert f \rvert < 1$. Then:
+\begin{enumerate}[label=(\alph*),leftmargin=*,itemsep=2pt]
+  \item Along $\gamma_g$, the azimuth rate and Mercator-plane curvature satisfy the exact, flattening-independent identities
+  \begin{equation}
+    \frac{d\alpha_g}{ds_g} = \frac{\sin\phi\sin\alpha_g}{R_\parallel(\phi)}, \qquad
+    \frac{d\alpha_g}{d\Lambda_g} = \sin\phi, \qquad
+    \frac{d^2\psi_g}{d\Lambda_g^2} = -\frac{\sin\phi}{\sin^2\alpha_g}.
+    \label{eq:merc-curv}
+  \end{equation}
+  In particular, $\psi_g(\Lambda_g)$ is strictly concave in the northern hemisphere ($\phi > 0$), strictly convex in the southern hemisphere ($\phi < 0$), and inflects solely at equatorial crossings ($\phi = 0$).
+  \item Let $\Gamma_g$ be a non-degenerate shortest geodesic segment ($\sigma_{12} \le \pi$, $\lvert\Delta\Lambda_g\rvert < \pi$) and $\Gamma_r$ a non-degenerate shortest rhumb segment ($\lvert\Delta\Lambda_r\rvert \le \pi$) that are not collinear. Then $\Gamma_g$ and $\Gamma_r$ intersect in \textbf{at most $3$ distinct points} (and at most $2$ distinct points if $\Gamma_g$ does not cross the equator in its interior).
+  \item The bound of $3$ strictly interior intersections is \textbf{sharp} on every ellipsoid $\mathcal{E}(a, f)$ with $\lvert f \rvert \le 0.01$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+\emph{Part (a).} Differentiating $R_\parallel(\phi) = a\cos\phi\,(1 - e^2\sin^2\phi)^{-1/2}$ yields
+\[
+  \frac{dR_\parallel}{d\phi}
+  = a\sin\phi(1 - e^2\sin^2\phi)^{-3/2}\bigl[-(1 - e^2\sin^2\phi) + e^2\cos^2\phi\bigr]
+  = -\frac{a(1 - e^2)\sin\phi}{(1 - e^2\sin^2\phi)^{3/2}}
+  = -M(\phi)\sin\phi.
+\]
+Differentiating Clairaut's constant $R_\parallel(\phi)\sin\alpha_g = a\sin\alpha_0$ with respect to $s_g$ and substituting $d\phi/ds_g = \cos\alpha_g / M(\phi)$ gives
+\[
+  \bigl(-M(\phi)\sin\phi\bigr)\frac{\cos\alpha_g}{M(\phi)}\sin\alpha_g
+  + R_\parallel(\phi)\cos\alpha_g\frac{d\alpha_g}{ds_g} = 0,
+\]
+whence $d\alpha_g/ds_g = \sin\phi\sin\alpha_g / R_\parallel(\phi)$ (extending smoothly across vertices $\cos\alpha_g = 0$ by continuity).
+Dividing by $d\Lambda_g/ds_g = \sin\alpha_g / R_\parallel(\phi)$ cancels both $\sin\alpha_g$ and $R_\parallel(\phi)$ identically, yielding $d\alpha_g/d\Lambda_g = \sin\phi$.
+Since $d\psi_g/d\Lambda_g = \cot\alpha_g$ by~\eqref{eq:conformal-rates}, differentiating once more gives
+\[
+  \frac{d^2\psi_g}{d\Lambda_g^2}
+  = -\csc^2\alpha_g\,\frac{d\alpha_g}{d\Lambda_g}
+  = -\frac{\sin\phi}{\sin^2\alpha_g}.
+\]
+(We verified~\eqref{eq:merc-curv} numerically against the 84-digit ODE oracle at $\phi > 0$ across WGS84, $f=+0.01$, and $f=-0.01$, observing residuals $< 10^{-37}$.)
+
+\emph{Part (b).} If $\Gamma_r$ is meridional ($\Delta\Lambda_r = 0$), monotonicity of $\Lambda_g(\sigma)$ for $\sin\alpha_0 > 0$ gives at most $1$ intersection; similarly if $\Gamma_g$ is meridional ($\sin\alpha_0 = 0$) or equatorial ($\cos\alpha_0 = 0$), a non-collinear rhumb segment intersects it at most once (for $\lvert\Delta\Lambda_r\rvert < \pi$, or at most twice at antipodal endpoints if $\lvert\Delta\Lambda_r\rvert = \pi$).
+Now assume both segments are non-meridian.
+Because $\lvert\Delta\Lambda_g\rvert < \pi$ and $\lvert\Delta\Lambda_r\rvert \le \pi$, the sum of the longitude-arc lengths on the circle $\mathbb{S}^1$ satisfies $\lvert\Delta\Lambda_g\rvert + \lvert\Delta\Lambda_r\rvert < 2\pi$.
+Hence $\mathbb{S}^1 \setminus (\pi_\Lambda(\Gamma_g) \cup \pi_\Lambda(\Gamma_r))$ is non-empty; cutting $\mathbb{S}^1$ at any omitted meridian identifies both longitude projections with compact intervals in $(0, 2\pi)$, so their overlap $I = [\Lambda_{\min}, \Lambda_{\max}]$ is a \emph{single} compact interval on one Mercator sheet.
+(In the degenerate antipodal boundary case $\lvert\Delta\Lambda_g\rvert = \lvert\Delta\Lambda_r\rvert = \pi$, a second sheet can meet only at the shared antipodal endpoints; for a non-collinear shortest geodesic on an oblate or spherical ellipsoid, $\lvert\Delta\Lambda_g\rvert = \pi$ occurs only for a meridian or equatorial half-circle, which already has $\le 2$ hits.)
+
+On $I$, $\psi_g(\Lambda)$ is $C^\infty$ and $\psi_r(\Lambda)$ is affine, so $h(\Lambda) \equiv \psi_g(\Lambda) - \psi_r(\Lambda)$ satisfies $h''(\Lambda) = -\sin\phi(\Lambda)/\sin^2\alpha_g(\Lambda)$.
+Because a shortest geodesic has $\sigma_{12} \le \pi$ (strictly $\sigma_{12} < \pi$ on a prolate ellipsoid when $\lvert\Delta\Lambda_g\rvert < \pi$, since half-revolution longitude excursion exceeds $\pi$ for $f < 0$), $\sin\beta = \cos\alpha_0\sin\sigma$ changes sign at most \emph{once} on $\operatorname{int}(I)$.
+Suppose for contradiction that $h$ had at least $4$ distinct zeros in $I$.
+By Rolle's theorem, $h'$ would have at least $3$ distinct zeros in $\operatorname{int}(I)$, and hence $h''$ would have at least $2$ distinct zeros in $\operatorname{int}(I)$, contradicting the fact that $\sin\phi$ vanishes at most once on $\operatorname{int}(I)$.
+If $\phi$ never vanishes on $\operatorname{int}(I)$, $h''$ is strictly signed on $\operatorname{int}(I)$, so Rolle's theorem limits $h$ to at most $2$ zeros.
+
+\emph{Part (c).} On any ellipsoid with $\lvert f \rvert \le 0.01$, consider the trans-equatorial shortest geodesic segment from $(-45^\circ, -63^\circ)$ to $(+45^\circ, +97^\circ)$ ($\Delta\Lambda_g = 160^\circ < 180^\circ$) and the shortest rhumb segment from $(-47^\circ, -53^\circ)$ to $(+49^\circ, +87^\circ)$ ($\Delta\Lambda_r = 140^\circ$).
+Because $\psi_g(\Lambda)$ is convex for $\Lambda < 17^\circ$ and concave for $\Lambda > 17^\circ$, choosing the rhumb slope slightly steeper than the secant slope through the inflection point produces $3$ strictly interior sign changes (verified across all 6 ellipsoids in Experiment~1, Figure~\ref{fig:multiroot}).
+\end{proof}
+
+\subsection{Multiplicity-2 Tangency Bifurcation and Conditioning}
+
+\begin{theorem}[Wilkinson Tangency Bifurcation Law]
+\label{thm:tangency}
+Suppose $\gamma_g$ and $\gamma_r$ meet tangentially at a non-equatorial Clairaut critical point $p^* = (\phi^*, \lambda^*)$ with $\alpha_g = \alpha_r$ ($\phi^* \neq 0$, $\sin\alpha_r \neq 0$).
+Define the relative surface curvature at $p^*$ by
+\begin{equation}
+  \kappa_{\mathrm{rel}} \equiv \left.\frac{d(\alpha_g - \alpha_r)}{ds_g}\right|_{p^*}
+  = \frac{\sin\phi^*\sin\alpha_r}{R_\parallel(\phi^*)}
+  = \frac{\tan\phi^*\sin\alpha_r}{N(\phi^*)} \neq 0.
+  \label{eq:kappa-rel}
+\end{equation}
+If $\gamma_r$ is displaced transversely into the concave side of $\gamma_g$ by normal surface clearance $\delta > 0$ ($\delta \ll R_\parallel(\phi^*)$), then:
+\begin{enumerate}[label=(\alph*),leftmargin=*,itemsep=2pt]
+  \item The multiplicity-2 root splits into two simple intersections separated along the geodesic by
+  \begin{equation}
+    \Delta s = s_+ - s_- = 2\sqrt{\frac{2\delta}{\lvert\kappa_{\mathrm{rel}}\rvert}} + O(\delta),
+    \label{eq:wilkinson-sep}
+  \end{equation}
+  meeting at grazing crossing angle $\theta = \lvert\alpha_g - \alpha_r\rvert = \sqrt{2\delta\lvert\kappa_{\mathrm{rel}}\rvert} + O(\delta)$.
+  \item Under IEEE-754 \texttt{binary64} evaluation noise $\delta_{\mathrm{eval}}$ ($\sim 0.1\text{--}2$~nanometers) orthogonal to the curves, the tangential position uncertainty of each simple root scales as
+  \begin{equation}
+    \delta s_{\mathrm{tang}} \approx \frac{\delta_{\mathrm{eval}}}{\sin\theta} \approx \frac{\delta_{\mathrm{eval}}}{\sqrt{2\delta\lvert\kappa_{\mathrm{rel}}\rvert}} \propto \delta^{-1/2},
+    \label{eq:wilkinson-err}
+  \end{equation}
+  while the orthogonal curve cross-gap remains uniformly $O(\delta_{\mathrm{eval}})$ independent of $\delta$.
+  \item Conversely, rounding exact tangency endpoint coordinates ($\delta = 0$) to \texttt{binary64} introduces an irreducible input perturbation $\delta_{\mathrm{in}} \sim \tfrac{1}{2}\operatorname{ulp}(a) \sim 0.04\text{--}0.5$~nanometers, which by~\eqref{eq:wilkinson-sep} physically splits an exact \texttt{binary64} tangency problem into two roots separated by $O(\sqrt{a\,\varepsilon_m}) \approx 3\text{--}15$~cm (or converts it into a sub-nanometer miss).
+  \item For an unpartitioned Newton iteration with stopping tolerance $\tau$ on $F_k$, convergence slows to linear near $p^*$ with stagnation radius $O(\sqrt{\tau / \lvert F_k''\rvert})$ and produces false positives on genuine misses whenever $\delta \lesssim \tau$.
+  In contrast, Clairaut critical-point partitioning evaluates $F_k$ directly at the exact knot $\sigma_c \in \mathcal{C}$, bracketing both roots on opposite sides of $\sigma_c$ whenever $F_k(\sigma_c)$ reverses sign and snapping a same-sign critical point to a tangent hit only if its orthogonal surface clearance satisfies $d_\perp(\sigma_c) \le \tau_{\mathrm{snap}} = 20$~nanometers.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+Let $y_\perp(s)$ denote the signed orthogonal surface distance from $\gamma_g(s)$ to $\gamma_r$ near $p^* = \gamma_g(s^*)$.
+At $s = s^*$, $y_\perp(s^*) = 0$ and $dy_\perp/ds = \sin(\alpha_g(s) - \alpha_r) = 0$.
+Since $\alpha_r$ is constant, differentiating gives $d^2y_\perp/ds^2|_{s^*} = \cos(0)\,(d\alpha_g/ds_g)|_{p^*} = \kappa_{\mathrm{rel}}$ by Theorem~\ref{thm:three-roots}(a).
+Taylor expansion yields $y_\perp(s) = \tfrac{1}{2}\kappa_{\mathrm{rel}}(s - s^*)^2 + O((s - s^*)^3)$.
+Setting $y_\perp(s) = \pm\delta$ yields $s_\pm - s^* = \pm\sqrt{2\delta/\lvert\kappa_{\mathrm{rel}}\rvert} + O(\delta)$ and $\theta = \lvert\kappa_{\mathrm{rel}}(s_\pm - s^*)\rvert = \sqrt{2\delta\lvert\kappa_{\mathrm{rel}}\rvert} + O(\delta)$, proving~(a).
+Part~(b) follows from Wilkinson's classical root-perturbation sensitivity~\cite{wilkinson1963}: perturbing $y_\perp$ by $\delta_{\mathrm{eval}}$ shifts $s_\pm$ by $\delta_{\mathrm{eval}}/\lvert y_\perp'(s_\pm)\rvert = \delta_{\mathrm{eval}}/\sin\theta$.
+Part~(c) follows immediately by substituting $\delta = \delta_{\mathrm{in}} \sim 0.04$~nanometers into~\eqref{eq:wilkinson-sep}: at $\lvert\kappa_{\mathrm{rel}}\rvert \approx 1.8\times 10^{-7}~\mathrm{m}^{-1}$, $\Delta s \approx 4.2$~cm (directly observed as $4.27$~cm in Experiment~2b).
+Part~(d) follows from Theorem~\ref{thm:clairaut}(b): because $\sigma_c$ is the exact extremum of $F_k$, any two merging roots lie strictly on opposite sides of $\sigma_c$, converting an ill-conditioned double-root search into two strictly monotone, well-bracketed single-root problems.
+The snap ceiling $\tau_{\mathrm{snap}} = 20$~nanometers sits $> 50\times$ above typical \texttt{binary64} tangency noise ($0.15\text{--}1.5$~nanometers) while cleanly rejecting genuine sub-micrometer misses such as $\Delta\phi = -10^{-12\,\circ}$ ($111$~nanometers).
+\end{proof}
+
+\subsection{Polar Accumulation versus Near-Polar Finiteness}
+
+\begin{theorem}[Polar Dichotomy]
+\label{thm:polar}
+Let $\gamma_r$ be an oblique rhumb line ($\sin\alpha_r \neq 0$, $\cos\alpha_r \neq 0$) on $\mathcal{E}(a, f)$ and let $\gamma_g$ be a geodesic with equatorial azimuth $\alpha_0$.
+\begin{enumerate}[label=(\alph*),leftmargin=*,itemsep=2pt]
+  \item \textbf{Exact meridian accumulation ($\sin\alpha_0 = 0$).} If $\gamma_g$ is a meridian geodesic passing through a pole $P = (\pm\tfrac{\pi}{2}, \cdot)$, then $\gamma_g \cap \gamma_r$ contains a countably infinite sequence of distinct intersections converging to $P$ within finite rhumb arc length $\lvert s_r \rvert \le m(\tfrac{\pi}{2})/\lvert\cos\alpha_r\rvert$.
+  Every compact geodesic segment $\Gamma_g$ strictly bounded away from both poles ($\max_{\Gamma_g}\lvert\phi\rvert < \tfrac{\pi}{2}$) still intersects $\gamma_r$ only finitely many times (at most once on a single-sheet rhumb segment).
+  \item \textbf{Near-polar uniform finiteness ($\sin\alpha_0 > 0$).} For every non-meridian geodesic, $\lvert\beta\rvert \le \tfrac{\pi}{2} - \alpha_0 < \tfrac{\pi}{2}$, so $\lvert\psi_g(\sigma)\rvert \le \psi(\phi_{\max}) < \infty$ uniformly on $\mathbb{R}$, where $\tan\phi_{\max} = (1-f)^{-1}\cot\alpha_0$.
+  Over any bounded auxiliary-arc domain $[\sigma_{\mathrm{lo}}, \sigma_{\mathrm{hi}}]$, the total intersection set across all sheets $k \in \mathbb{Z}$ is finite, and the Mercator residual~\eqref{eq:residual} evaluated via~\eqref{eq:psi-exact} remains uniformly well-conditioned down to $\delta = \tfrac{\pi}{2} - \phi_{\max} \to 0^+$ (empirically $\le 0.81$~nanometers down to $\delta_{\mathrm{deg}} = 10^{-9\,\circ} \approx 111~\mu\mathrm{m}$).
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+For~(a), as $\phi \to \pm\tfrac{\pi}{2}$ along $\gamma_r$, $\psi(\phi) \to \pm\infty$ and therefore $\Lambda_r(\phi) = \lambda_{r,0} + \tan\alpha_r(\psi(\phi) - \psi_{r,0})$ sweeps monotonically across all longitudes $\lambda_g + 2\pi k$ ($k \in \mathbb{Z}$) infinitely often, while the meridional distance $m(\phi) = \int_0^\phi M(u)\,du$ approaches the finite quarter-meridian $m(\tfrac{\pi}{2})$ so $\lvert s_r \rvert = \lvert m(\phi) - m(\phi_{r,0})\rvert/\lvert\cos\alpha_r\rvert$ stays bounded.
+On any closed polar-free meridian segment $\Gamma_g \subset [-\phi_*, \phi_*]$ with $\phi_* < \tfrac{\pi}{2}$, $\psi$ is bounded by $\psi(\phi_*)$, so $\Lambda_r$ spans only finitely many multiples of $2\pi$.
+For~(b), Clairaut's law~\eqref{eq:clairaut-sphere} gives $\lvert\sin\beta\rvert = \cos\alpha_0\lvert\sin\sigma\rvert \le \cos\alpha_0 < 1$, bounding $\lvert\phi\rvert \le \phi_{\max} < \tfrac{\pi}{2}$ and $\lvert\psi_g\rvert \le \psi(\phi_{\max}) < \infty$.
+Because~\eqref{eq:psi-exact} evaluates $\psi(\phi)$ from $\sin\phi/\cos\phi$ using Karney's quadrant-exact $\operatorname{sincosd}$~\cite{karney2013}, $\cos\phi = \sin\delta$ retains full 53-bit significand precision even at $\delta_{\mathrm{deg}} = 10^{-9\,\circ}$, keeping $\psi(\phi_{\max}) \approx 20.6$ free of overflow or cancellation.
+\end{proof}
+
+\subsection{O(1) Optimal Sheet Selection for Tightly Wound Spirals}
+
+For an unbounded geodesic and unbounded oblique rhumb line, infinitely many sheets $k \in \mathbb{Z}$ can intersect $\gamma_g$; following Karney~\cite{karney2024intersect}, we seek the globally closest intersection minimizing $J(s_g, s_r) = \lvert s_g \rvert + \lvert s_r \rvert$.
+When $\alpha_r$ is near $\pm\tfrac{\pi}{2}$ ($\epsilon \equiv \lvert\tfrac{\pi}{2} - \alpha_r\rvert \ll 1$), the rhumb line winds tightly around the ellipsoid with latitude advance $O(\epsilon)$ per $2\pi$ revolution.
+If $\lvert\phi_{r,0}\rvert > \phi_{\max}$ (rhumb origin outside the geodesic latitude band), the first sheet reaching the geodesic band has wrap count
+\begin{equation}
+  \lvert k^* \rvert = \frac{\lvert\psi(\phi_{\max}) - \psi(\phi_{r,0})\rvert}{2\pi}\cot\epsilon + O(1) = \Theta(\cot\epsilon).
+  \label{eq:spiral-wraps}
+\end{equation}
+Scanning sheets sequentially from $k = 0$ therefore costs $\Theta(\cot\epsilon)$ operations (e.g.\ $84{,}636$ sheets at $\epsilon_{\mathrm{deg}} = 10^{-5\,\circ}$).
+
+\begin{theorem}[O(1) Four-Anchor Optimal Sheet Selection]
+\label{thm:spiral}
+Let $\gamma_g$ be a non-meridian, non-equatorial geodesic ($\sin\alpha_0 > 0, \cos\alpha_0 > 0$) and $\gamma_r$ an unbounded oblique rhumb line with $0 < \epsilon = \lvert\tfrac{\pi}{2} - \alpha_r\rvert \ll 1$.
+On any Clairaut-monotone subinterval $[\sigma_{\mathrm{lo}}, \sigma_{\mathrm{hi}}]$ inside the primary search window $[-\pi - 0.15, \pi + 0.15]$, define the continuous sheet function $K(\sigma) \equiv F_0(\sigma)/(2\pi\cos\alpha_r)$ and form the $O(1)$-cardinality candidate sheet set $\mathcal{K}$ from the $\pm 4$ integer neighborhoods of four anchor families:
+\begin{enumerate}[label=(\arabic*),leftmargin=*,itemsep=2pt]
+  \item \textbf{Same-latitude crossings} $\phi_g(\sigma) = \phi_{r,0}$ (when $\lvert\sin\beta_{r,0}\rvert \le \cos\alpha_0$), where $\cos\alpha_r$ cancels identically and $K(\sigma) = (\Lambda_g(\sigma) - \lambda_{r,0})/(2\pi)$;
+  \item \textbf{Geodesic vertices} $\sigma_2 = \pm\tfrac{\pi}{2} + 2\pi m$, where $\lvert\phi_g\rvert = \phi_{\max}$;
+  \item \textbf{Geodesic origin} $\sigma_{12} = 0$ ($s_g = 0$);
+  \item \textbf{Subinterval endpoints} $\sigma_{\mathrm{lo}}, \sigma_{\mathrm{hi}}$ (which include all interior Clairaut critical points $\mathcal{C}$, neighborhood $\pm 2$).
+\end{enumerate}
+Then for all sufficiently small $\epsilon > 0$, the globally optimal sheet $k^*$ minimizing $J(s_g, s_r) = \lvert s_g \rvert + \lvert s_r \rvert$ lies inside $\mathcal{K}$, reducing worst-case sheet search complexity from $\Theta(\cot\epsilon)$ to $O(1)$.
+\end{theorem}
+
+\begin{proof}
+Along the continuous family of intersections parameterized by $\sigma \in [\sigma_{\mathrm{lo}}, \sigma_{\mathrm{hi}}]$ via $k = K(\sigma)$, the signed rhumb arc length is $s_r(\sigma) = [m(\phi_g(\sigma)) - m(\phi_{r,0})]/\cos\alpha_r$, while $s_g(\sigma)$ is strictly increasing with $ds_g/d\sigma > 0$.
+Hence $J(\sigma) = \lvert s_g(\sigma) \rvert + \lvert s_r(\sigma) \rvert$ is piecewise smooth, and any minimizer $\sigma_{\mathrm{opt}} \in [\sigma_{\mathrm{lo}}, \sigma_{\mathrm{hi}}]$ must occur at one of:
+(i)~the non-differentiable kinks $s_r = 0 \iff \phi_g(\sigma) = \phi_{r,0}$ (Anchor~1) or $s_g = 0 \iff \sigma_{12} = 0$ (Anchor~3);
+(ii)~the endpoints $\sigma_{\mathrm{lo}}, \sigma_{\mathrm{hi}}$ (Anchor~4); or
+(iii)~a smooth interior stationary point where $d\lvert s_r \rvert / ds_g = \pm 1$.
+
+At any smooth stationary point~(iii), using $dm(\phi_g)/ds_g = M(\phi_g)\,d\phi_g/ds_g = \cos\alpha_g$, we obtain
+\[
+  \left\lvert \frac{ds_r}{ds_g} \right\rvert = \frac{\lvert\cos\alpha_g\rvert}{\lvert\cos\alpha_r\rvert} = 1
+  \implies \lvert\cos\alpha_g\rvert = \lvert\cos\alpha_r\rvert = \sin\epsilon.
+\]
+By~\eqref{eq:clairaut-sphere}, $\cos\alpha_g = \cos\alpha_0\cos\sigma/\cos\beta$, so $\lvert\cos\alpha_g\rvert = \sin\epsilon$ forces $\sigma_{\mathrm{opt}} = \sigma_v + \delta\sigma$ for a geodesic vertex $\sigma_v = \pm\tfrac{\pi}{2} + 2\pi m$ with $\delta\sigma = O(\epsilon)$.
+Now expand $K(\sigma)$ about $\sigma_v$:
+\[
+  K(\sigma_v + \delta\sigma) - K(\sigma_v)
+  = \frac{\Lambda_g(\sigma_v + \delta\sigma) - \Lambda_g(\sigma_v)}{2\pi}
+  - \frac{\tan\alpha_r}{2\pi}\bigl(\psi_g(\sigma_v + \delta\sigma) - \psi_g(\sigma_v)\bigr).
+\]
+The first term is $O(\delta\sigma) = O(\epsilon)$.
+In the second term, $\psi_g'(\sigma_v) = 0$ identically at the geodesic vertex (since $\cos\alpha_g(\sigma_v) = 0$), so by Taylor's theorem $\psi_g(\sigma_v + \delta\sigma) - \psi_g(\sigma_v) = \tfrac{1}{2}\psi_g''(\sigma_v)\,(\delta\sigma)^2 + O(\delta\sigma^3) = O(\epsilon^2)$.
+Multiplying by $\tan\alpha_r = \pm\cot\epsilon = \Theta(\epsilon^{-1})$ produces the exact cancellation
+\begin{equation}
+  K(\sigma_v + \delta\sigma) - K(\sigma_v) = O(\epsilon) + \Theta(\epsilon^{-1})\cdot O(\epsilon^2) = O(\epsilon) \xrightarrow{\;\epsilon \to 0\;} 0.
+  \label{eq:vertex-cancellation}
+\end{equation}
+Therefore the optimal integer sheet $k^* = \round(K(\sigma_{\mathrm{opt}}))$ stays within a fixed $O(1)$ offset of $\round(K(\sigma_v))$ (Anchor~2) uniformly as $\epsilon \to 0^+$, even when $\lvert k^* \rvert = \Theta(\cot\epsilon) \to \infty$.
+Since each of the four anchor families produces at most $O(1)$ candidates over $[-\pi - 0.15, \pi + 0.15]$, $\lvert\mathcal{K}\rvert = O(1)$ independent of $\epsilon$.
+\end{proof}
+
+\begin{remark}[106-Bit Sheet Arithmetic]
+When $\lvert k \rvert \sim 10^5$, forming $2\pi k$ in plain \texttt{binary64} loses $\approx 17$~bits of fractional longitude precision ($\approx 450$~nanometers on Earth).
+Splitting $2\pi = \mathrm{TWO\_PI\_HI} + \mathrm{TWO\_PI\_LO}$ with $\mathrm{TWO\_PI\_HI} = \mathrm{fl}(2\pi)$ and $\mathrm{TWO\_PI\_LO} = 2.4492935982947064\times 10^{-16}$ preserves full 106-bit accuracy for $\lvert k \rvert \le 4.5\times 10^{15}$, keeping perpendicular curve error $\le 1.00$~nanometer even at $k^* = -84{,}636$ ($3.133\times 10^9$~km, Experiment~4).
+\end{remark}
+
+% ============================================================================
+\section{Numerical Algorithm and Implementation}
+\label{sec:algorithm}
+% ============================================================================
+
+Algorithm~\ref{alg:intersect} summarizes the complete ellipsoidal loxodrome--orthodrome intersection solver implemented identically in \texttt{\#![no\_std]} safe Rust (\texttt{dromic-core}) and pure Python/NumPy (\texttt{dromic 0.7.0}).
+
+\begin{algorithm}[t]
+\caption{Ellipsoidal Loxodrome--Orthodrome Intersection (\texttt{dromic 0.7.0})}
+\label{alg:intersect}
+\begin{algorithmic}[1]
+\Require Geodesic specification (line $(\phi_{g,0}, \lambda_{g,0}, \alpha_{g,0})$ or segment endpoints), rhumb specification (line or segment), ellipsoid $\mathcal{E}(a, f)$ with $\lvert f \rvert \le 0.01$.
+\Ensure Globally closest hit $(\phi, \lambda, s_g, s_r)$ minimizing $\lvert s_g \rvert + \lvert s_r \rvert$ (unbounded), or all $0\text{--}3$ hits sorted by ascending $s_g$ (segment).
+\State Initialize unwrapped \texttt{GeodLineState} $(\alpha_0, \sigma_1, \Lambda_{g,0})$ and quadrant-exact $(\sin\alpha_r, \cos\alpha_r)$.
+\If{$\cos\alpha_0 \le 10^{-15}$ (equatorial) \textbf{or} $\sin\alpha_0 \le 10^{-15}$ (meridian) \textbf{or} $\lvert\phi_{r,0}\rvert = 90^\circ$}
+  \State \Return exact closed-form degenerate intersection(s) (equatorial / meridian / pole-anchor).
+\EndIf
+\State Set search domain $[\sigma_{\mathrm{lo}}, \sigma_{\mathrm{hi}}] \leftarrow [0, \sigma_{12,\mathrm{seg}}]$ (segment) or $[-\pi - 0.15, \pi + 0.15]$ (unbounded).
+\State Compute Clairaut critical points $\mathcal{C}$ via~\eqref{eq:clairaut-crit}--\eqref{eq:partition}; sort and merge knots within $10^{-13}$~rad.
+\State Evaluate $F_0(\sigma_j)$ and $(\phi_g, \Lambda_g, \psi_g)$ once at every partition knot $\sigma_j$ using exact $\psi$~\eqref{eq:psi-exact}.
+\For{each strictly monotone subinterval $[\mathrm{lo}, \mathrm{hi}] = [\sigma_j, \sigma_{j+1}]$}
+  \If{$\cos\alpha_r = 0$ (parallel rhumb)}
+    \State $\mathcal{K} \leftarrow \{0\}$
+  \ElsIf{finite rhumb segment with unwrapped longitude range $[\Lambda_{r,\min}, \Lambda_{r,\max}]$}
+    \State $\mathcal{K} \leftarrow [\lfloor (\Lambda_{g,\min} - \Lambda_{r,\max})/(2\pi)\rfloor - 1,\; \lceil (\Lambda_{g,\max} - \Lambda_{r,\min})/(2\pi)\rceil + 1]$
+  \ElsIf{unbounded and $\lvert F_0(\mathrm{hi}) - F_0(\mathrm{lo})\rvert / (2\pi\lvert\cos\alpha_r\rvert) \le 24$}
+    \State $\mathcal{K} \leftarrow [\lfloor \min K\rfloor - 1,\; \lceil \max K\rceil + 1]$
+  \Else \Comment{Tightly wound spiral: Theorem~\ref{thm:spiral}}
+    \State $\mathcal{K} \leftarrow \text{FourAnchorSheets}(\mathrm{lo}, \mathrm{hi}, F_0(\mathrm{lo}), F_0(\mathrm{hi}))$ \Comment{$O(1)$ cardinality}
+  \EndIf
+  \For{each $k \in \mathcal{K}$}
+    \State $f_a \leftarrow F_0(\mathrm{lo}) - \cos\alpha_r(\mathrm{TWO\_PI\_HI}\cdot k + \mathrm{TWO\_PI\_LO}\cdot k)$; similarly $f_b$ at $\mathrm{hi}$.
+    \If{$f_a \cdot f_b \le 0$}
+      \State Solve $F_k(\sigma) = 0$ on $[\mathrm{lo}, \mathrm{hi}]$ via safeguarded Newton--bisection using exact $dF_k/d\sigma$~\eqref{eq:dF-dsig}.
+    \ElsIf{interior knot $\mathrm{lo}$ or $\mathrm{hi}$ satisfies orthogonal clearance $d_\perp \le \tau_{\mathrm{snap}} = 20$~nanometers}
+      \State Accept tangency root at the critical knot (Theorem~\ref{thm:tangency}(d)).
+    \EndIf
+    \State Compute cancellation-free signed $s_r$ via Karney divided-difference Clenshaw series~\cite{karney2024rhumb}.
+    \State For transverse hits ($\lvert\sin(\alpha_g - \alpha_r)\rvert > 10^{-6}$), apply 1--2 local 2-D tangent-plane Newton steps directly on $\texttt{geod\_pos}(s_g) - \texttt{rhumb\_pos}(s_r) = \mathbf{0}$.
+    \State Enforce segment bounds ($-\tau_{\mathrm{seg}} \le s \le L + \tau_{\mathrm{seg}}$), deduplicate within $10^{-5}$~m, and record.
+  \EndFor
+\EndFor
+\end{algorithmic}
+\end{algorithm}
+
+Key numerical engineering details ensure machine-precision robustness across all regimes:
+\begin{itemize}[leftmargin=*,itemsep=2pt]
+  \item \textbf{Safeguarded Newton--bisection.} Inside each monotone subinterval, Newton updates using exact~\eqref{eq:dF-dsig} converge quadratically while automatically falling back to bisection~\cite{brent1973} whenever an iterate leaves the active bracket, guaranteeing convergence in $4\text{--}7$ iterations (worst case $56$ bisections).
+  \item \textbf{Cancellation-free signed rhumb arc length.} Rather than evaluating $s_r = (m(\phi) - m(\phi_{r,0}))/\cos\alpha_r$ directly (which cancels when $\cos\alpha_r \to 0$ or $\phi \to \phi_{r,0}$), we compute $s_r = R_q \Delta\mu / \cos\alpha_r$ when $\lvert\cos\alpha_r\rvert \ge \lvert\sin\alpha_r\rvert$ and $s_r = R_\parallel(\phi_{\mathrm{mid}})\,\Delta\Lambda_k / (\sin\alpha_r \cdot \mathrm{ddiff})$ using Karney's divided-difference Clenshaw sum~\cite{karney2024rhumb} otherwise, eliminating $0/0$ loss near parallels.
+  \item \textbf{Direct 2-D tangent-plane polish.} For transverse hits, solving the $2\times 2$ local ENU linear system directly against the exact forward evaluators \texttt{GeodLineState::position\_scalar} and \texttt{rhumb\_direct\_ellipsoid\_scalar} removes residual conversion mismatch between $\psi(\phi)$ and forward position evaluation, driving surface residuals to $\le 1\text{--}5$~nanometers.
+  \item \textbf{Zero-allocation \texttt{\#![no\_std]} Rust core.} All segment hits are stored in a fixed-capacity stack array (\texttt{MAX\_SEGMENT\_HITS = 6}); batch calls parallelize deterministically ($0$-ULP \texttt{1T == MT}) via Rayon, while pure Python/NumPy shares the identical mathematical pipeline with zero C/C++ dependencies.
+\end{itemize}
+
+% ============================================================================
+\section{Experimental Validation Against an 84-Digit ODE Oracle}
+\label{sec:experiments}
+% ============================================================================
+
+\subsection{Independent 84-Digit Gauss--Legendre ODE Oracle}
+
+To avoid any circular validation against Karney's order-6 series expansions, we constructed an independent arbitrary-precision oracle (\texttt{paper/high\_precision\_oracle.py}) operating at 84 decimal digits of working precision (\texttt{decimal.Decimal}, $\approx 80+$ verified significant digits).
+The oracle integrates the exact ellipsoidal geodesic differential equations
+\begin{equation}
+  \frac{ds_g}{d\sigma} = b\sqrt{1 + k_{\mathrm{geod}}^2\sin^2\sigma}, \qquad
+  \frac{d\Lambda_g}{d\sigma} = \frac{\sin\alpha_0\,(1 - f)\,\sqrt{1 + k_{\mathrm{geod}}^2\sin^2\sigma}}{(1 - e^2\cos^2\beta)\cos^2\beta},
+  \label{eq:ode-oracle}
+\end{equation}
+directly via composite 32-point Gauss--Legendre quadrature, solves $F_k(\sigma) = 0$ to $10^{-68}$~rad by 84-digit bisection + Newton, and evaluates rhumb meridional arc lengths by direct 32-point Gauss--Legendre integration of $M(\phi)$.
+Oracle self-consistency checks verify:
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+  \item \textbf{32-pt vs.\ 64-pt Gauss--Legendre quadrature:} $1.2\times 10^{-76}$~m arc-length discrepancy and $0.0$~rad longitude discrepancy.
+  \item \textbf{Rhumb cross-check vs.\ independent 60-digit \texttt{Decimal} oracle:} $0.0$~nanometers max discrepancy.
+  \item \textbf{Geodesic cross-check vs.\ \texttt{pyproj.Geod} (4 ellipsoids):} $3.57$~nanometers max discrepancy ($\approx 1$~ULP of \texttt{binary64}).
+\end{itemize}
+All experiments ran on Python 3.12.16, \texttt{dromic 0.7.0} (hardened \texttt{dromic-rs 0.7.0}), Windows 11, 32-core AMD64 (\texttt{avx2+fma}); full machine-readable output is archived in \texttt{paper/results.json}.
+
+\subsection{Experiment 1: Global and Multi-Root Completeness Across 6 Ellipsoids}
+
+We evaluated 14 canonical geometries (8 finite segment cases covering $0, 1, 2,$ and $3$ roots, including antimeridian crossings and shallow $7.0^\circ$ trans-equatorial S-curves, plus 6 unbounded geometries) across 6 ellipsoids: WGS84 (both Rust and NumPy), GRS80, Mars ($f = 1/169.894447$), Sphere ($f = 0$), extreme Oblate ($f = +0.01$), and extreme Prolate ($f = -0.01$) --- $98$ total evaluations.
+Figure~\ref{fig:multiroot} illustrates the WGS84 orthographic globe and unwrapped Mercator trajectories for the $0$-, $2$-, and $3$-root regimes, and Table~\ref{tab:exp1} summarizes accuracy across all 6 ellipsoids.
+
+\begin{figure}[t]
+  \centering
+  \includevectorfig{paper_fig1_multi_root_geometry}{\linewidth}
+  \caption{Exact WGS84 trajectories on (a)~an orthographic globe and (b)~the unwrapped Mercator plane $(\Lambda, \psi)$, illustrating the $3$-root trans-equatorial S-curve inflection (Theorem~\ref{thm:three-roots}), the $2$-root northern arch crossing parallel $36^\circ\mathrm{N}$, and the $0$-root disjoint parallel $55^\circ\mathrm{N}$.}
+  \label{fig:multiroot}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{Experiment 1: Global and multi-root completeness across 6 ellipsoids ($98/98$ exact root-count matches against the 84-digit ODE oracle; all errors in nanometers).}
+\label{tab:exp1}
+\small
+\begin{tabular}{llccccc}
+\toprule
+Ellipsoid & Backend & Root Counts & Seg Max Pos & Seg Max Curve Gap & Unb Max Pos & Shallowest Angle \\
+\midrule
+WGS84 ($f \approx 1/298.26$) & Rust  & 14/14 & 18.16 & 5.19 & 1.93 & $7.00^\circ$ \\
+WGS84 ($f \approx 1/298.26$) & NumPy & 14/14 & 18.16 & 2.95 & 2.79 & $7.00^\circ$ \\
+GRS80 ($f \approx 1/298.26$) & NumPy & 14/14 & 24.18 & 4.47 & 3.66 & $7.00^\circ$ \\
+Mars ($f \approx 1/169.89$)  & NumPy & 14/14 &  6.40 & 1.92 & 1.93 & $7.02^\circ$ \\
+Sphere ($f = 0$)             & NumPy & 14/14 & 17.27 & 3.46 & 3.73 & $6.96^\circ$ \\
+Oblate ($f = +0.01$)         & NumPy & 14/14 &  4.17 & 5.95 & 1.96 & $7.06^\circ$ \\
+Prolate ($f = -0.01$)        & NumPy & 14/14 &  6.68 & 5.92 & 3.04 & $6.87^\circ$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Across all $98/98$ evaluations, \texttt{dromic} recovers the exact root multiplicity with orthogonal curve cross-gap $\le 5.95$~nanometers (well below Karney's $15$-nanometer global floor).
+The largest tangential position discrepancies ($18.16$~nanometers on WGS84, $24.18$~nanometers on GRS80) occur exclusively on the $3$-root trans-equatorial segment where the shallowest crossing angle is $\theta = 7.00^\circ$, matching the exact geometric amplification factor $1/\sin 7.00^\circ \approx 8.2\times$ applied to a $\sim 2.9\text{--}4.5$~nanometer orthogonal curve residual.
+On normal-angle crossings ($\theta \approx 59^\circ\text{--}64^\circ$) and all unbounded queries, position error is $0.18\text{--}3.73$~nanometers.
+
+\subsection{Experiment 2: Tangency Bifurcation vs.\ Analytical-Derivative Naive Newton}
+
+We tested two tangency families on WGS84 across 17 transverse offsets $\Delta\phi_{\mathrm{deg}} \in \{10^0, 10^{-1}, \dots, 10^{-12}, 0, -10^{-12}, -10^{-8}, -10^{-4}\}$:
+(a)~\textbf{Parallel tangency} at a geodesic vertex ($55^\circ\mathrm{N}, 30^\circ\mathrm{E}, \alpha_g = 90^\circ$, $\pm 1{,}500$~km arc); and
+(b)~\textbf{Oblique Clairaut tangency} ($\alpha_r = 45^\circ$ kissing the geodesic through $(10^\circ\mathrm{N}, 0^\circ\mathrm{E}, \alpha_g = 30^\circ)$ at its exact Clairaut critical point).
+We benchmarked \texttt{dromic} (Rust and NumPy) against a fair analytical-derivative Naive Newton baseline using either 1 midpoint start or 5 uniform starts ($t \in \{0.1, 0.3, 0.5, 0.7, 0.9\}$).
+Results are shown in Figure~\ref{fig:tangency} and Table~\ref{tab:exp2}.
+
+\begin{figure}[t]
+  \centering
+  \includevectorfig{paper_fig2_tangency_bifurcation}{\linewidth}
+  \caption{Multiplicity-2 tangency bifurcation (Theorem~\ref{thm:tangency}): error versus transverse offset $\Delta\phi_{\mathrm{deg}}$ for (a)~parallel vertex tangency and (b)~oblique Clairaut tangency ($\alpha_{r,\mathrm{deg}} = 45^\circ$). While Clairaut--Mercator keeps orthogonal curve gap at $0.10\text{--}2.06$~nanometers and recovers $2/2$ roots on $13/13$ positive offsets with exact Wilkinson $\Delta\phi^{-1/2}$ tangential conditioning, Naive Newton stalls ($F'=0$), loses roots, or spawns up to 5 bogus roots with errors up to $31.6$~m.}
+  \label{fig:tangency}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{Experiment 2: Selected offsets across parallel and oblique Clairaut ($\alpha_{r,\mathrm{deg}} = 45^\circ$) tangency sweeps on WGS84. \texttt{dromic} Rust orthogonal gap remains $\le 2.06$~nanometers throughout.}
+\label{tab:exp2}
+\small
+\begin{tabular}{lccccccc}
+\toprule
+Regime / $\Delta\phi_{\mathrm{deg}}$ & Oracle $n$ & Sep.\ $\Delta s$ & Rust $n$ & Rust Gap & Rust Pos & Naive 1-st & Naive 5-st \\
+\midrule
+\multicolumn{8}{l}{\textit{(a) Parallel vertex tangency ($55^\circ\mathrm{N}$)}} \\
+$+10^{0}$   & 2 & 2,010.9 km & 2 & 0.29 nanometers & 0.62 nanometers & $n=0$ (stall) & $n=2$, 3.67 nanometers \\
+$+10^{-4}$  & 2 & 19.97 km   & 2 & 0.70 nanometers & 304 nanometers  & $n=0$ (stall) & $n=4$, 0.638 mm \\
+$+10^{-9}$  & 2 & 63.14 m    & 2 & 0.64 nanometers & 0.086 mm        & $n=1$, 31.57 m & $n=5$, 31.57 m \\
+$+10^{-12}$ & 2 & 1.996 m    & 2 & 0.23 nanometers & 0.707 mm        & $n=1$, 0.998 m & $n=5$, 3.59 m \\
+$0.0$ (exact) & 0 & ---       & 1 & 0.33 nanometers & ---             & $n=1$          & $n=5$ \\
+$-10^{-12}$ & 0 & ---        & 0 & 0.00 nanometers & 0 false pos.    & $n=1$ (bogus)  & $n=5$ (bogus) \\
+\midrule
+\multicolumn{8}{l}{\textit{(b) Oblique Clairaut tangency ($\alpha_{r,\mathrm{deg}} = 45^\circ$)}} \\
+$+10^{0}$   & 2 & 2,367.2 km & 2 & 0.67 nanometers & 3.11 nanometers & $n=1$, 5.11 nanometers & $n=2$, 2.69 $\mu$m \\
+$+10^{-4}$  & 2 & 23.44 km   & 2 & 1.17 nanometers & 676 nanometers  & $n=1$, 493 nanometers  & $n=4$, 2.68 mm \\
+$+10^{-11}$ & 2 & 7.413 m    & 2 & 0.26 nanometers & 0.809 mm        & $n=1$, 3.71 m  & $n=5$, 5.03 m \\
+$+10^{-12}$ & 2 & 2.344 m    & 2 & 0.91 nanometers & 4.01 mm         & $n=1$, 1.17 m  & $n=5$, 7.07 m \\
+$0.0$ (rounded) & 2 & 4.27 cm & 1 & 0.15 nanometers & 21.3 mm$^\dagger$ & $n=1$, 21.3 mm & $n=5$, 8.16 m \\
+$-10^{-12}$ & 0 & ---        & 0 & 0.00 nanometers & 0 false pos.    & $n=1$ (bogus)  & $n=5$ (bogus) \\
+\bottomrule
+\end{tabular}
+
+\vspace{4pt}
+\parbox{0.96\linewidth}{\footnotesize $^\dagger$Direct experimental confirmation of Theorem~\ref{thm:tangency}(c): rounding exact 80-digit tangency endpoints to \texttt{binary64} shifts normal clearance by $\sim 0.04$~nanometers, splitting the \texttt{binary64} problem into two roots $4.27$~cm apart; \texttt{dromic} Rust snaps the midpoint ($0.15$~nanometers orthogonal gap), while \texttt{dromic} NumPy resolves both ($0.39$~nanometers gap).}
+\end{table}
+
+Theorem~\ref{thm:tangency} is confirmed to four significant figures: at $\Delta\phi_{\mathrm{deg}} = 10^{-12\,\circ}$ ($\delta = 111.3$~nanometers), \eqref{eq:wilkinson-sep} predicts $\Delta s = 1.996$~m (parallel), matching the 84-digit oracle ($1.996$~m) identically.
+Across all $13/13$ positive offsets in both regimes, \texttt{dromic} Rust and NumPy recover $2/2$ roots with orthogonal curve gap $0.10\text{--}2.06$~nanometers and tangential error following the exact theoretical $\Delta\phi^{-1/2}$ envelope ($0.707$~mm Rust / $0.736$~mm NumPy at $10^{-12\,\circ}$ parallel; $4.01$~mm / $2.12$~mm oblique).
+On genuine $111$-nanometer misses ($\Delta\phi_{\mathrm{deg}} = -10^{-12\,\circ}$), \texttt{dromic} reports $0$ false positives, whereas Naive Newton hallucinates $1\text{--}5$ bogus roots.
+
+\subsection{Experiment 3: Near-Polar Sweep Down to 111 Micrometers}
+
+To validate Theorem~\ref{thm:polar}, we swept geodesic vertex clearance $\delta_{\mathrm{deg}} = 90^\circ - \phi_{\max,\mathrm{deg}} \in \{10^0, 10^{-1}, \dots, 10^{-9}\}$ ($111$~km down to $111~\mu\mathrm{m}$ from the North Pole) across 4 rhumb configurations (oblique $35^\circ$, oblique $70^\circ$, parallel near vertex, meridian rhumb) plus 2 exact meridian geodesic segments (including over-the-pole) across WGS84 (Rust and NumPy), Oblate ($f = +0.01$), and Prolate ($f = -0.01$) --- $168$ total evaluations (Figure~\ref{fig:polar}).
+
+\begin{figure}[t]
+  \centering
+  \includevectorfig{paper_fig3_near_polar_accuracy}{\linewidth}
+  \caption{Near-polar conditioning (Theorem~\ref{thm:polar}): (a)~maximum surface error stays flat at $\le 0.81$~nanometers across 9 decades of polar clearance from $111$~km down to $111~\mu\mathrm{m}$; (b)~worst-case error across all $168/168$ near-polar and exact-meridian evaluations peaks at $1.523$~nanometers with zero anomalies.}
+  \label{fig:polar}
+\end{figure}
+
+Every single evaluation ($168/168$) passed with zero anomalies:
+all $160$ near-polar unbounded evaluations stay uniformly below $0.807$~nanometers ($0.780$~nanometers WGS84 with $0.000$ Rust-vs-NumPy discrepancy; $0.807$~nanometers Oblate; $0.775$~nanometers Prolate; $0.634$~nanometers at $\delta_{\mathrm{deg}} = 10^{-9\,\circ}$ on WGS84), and all $8$ exact meridian segments stay below $1.523$~nanometers ($0.594$~nanometers WGS84, $1.479$~nanometers Oblate, $1.523$~nanometers Prolate).
+
+\subsection{Experiment 4: Tightly Wound Spirals and O(1) Complexity}
+
+To validate Theorem~\ref{thm:spiral}, we swept bearing clearance $\epsilon_{\mathrm{deg}} = \lvert 90^\circ - \alpha_{r,\mathrm{deg}}\rvert \in \{10^0, 10^{-1}, \dots, 10^{-5}\}$ across both an out-of-band spiral (geodesic confined to $[-20^\circ, 20^\circ]$, rhumb starting at $25^\circ\mathrm{N}$ heading $90^\circ + \epsilon$) and an in-band spiral (geodesic spanning $[-45^\circ, 45^\circ]$, rhumb starting at $20^\circ\mathrm{N}$ heading $90^\circ - \epsilon$).
+Table~\ref{tab:exp4} and Figure~\ref{fig:spiral}(a) report optimality, 84-digit accuracy, and latency vs.\ brute-force sheet scanning.
+
+\begin{table}[t]
+\centering
+\caption{Experiment 4: Tightly wound out-of-band spirals ($\alpha_{r,\mathrm{deg}} = 90^\circ + \epsilon_{\mathrm{deg}}$). All $12/12$ out-of-band and in-band cases achieve exact global optimality of $\lvert s_g \rvert + \lvert s_r \rvert$.}
+\label{tab:exp4}
+\small
+\begin{tabular}{rrcrrrrr}
+\toprule
+$\epsilon_{\mathrm{deg}}$ & Optimal $k^*$ & $s_r$ (km) & $s_r$ Err (ULP) & Perp Gap & Rust $O(1)$ & Brute-Force & Speedup \\
+\midrule
+$10^{0}$  & $-1$       & 42,867.3        & 1.64 & 0.37 nanometers & 24.3 $\mu$s & 3.1 $\mu$s      & $0.13\times$ \\
+$10^{-1}$ & $-9$       & 340,599.3       & 0.13 & 0.41 nanometers & 43.1 $\mu$s & 5.0 $\mu$s      & $0.12\times$ \\
+$10^{-2}$ & $-85$      & 3,154,825.2     & 0.23 & 0.49 nanometers & 39.9 $\mu$s & 31.8 $\mu$s     & $0.80\times$ \\
+$10^{-3}$ & $-847$     & 31,363,702.2    & 1.62 & 0.25 nanometers & 50.1 $\mu$s & 315.1 $\mu$s    & $6.3\times$ \\
+$10^{-4}$ & $-8{,}464$ & 313,337,386.8   & 0.51 & 1.00 nanometers & 63.2 $\mu$s & 3,092.3 $\mu$s  & $48.9\times$ \\
+$10^{-5}$ & $-84{,}636$& 3,133,148,565.9 & 0.21 & 0.41 nanometers & 59.8 $\mu$s & 31,815.0 $\mu$s & $\mathbf{532\times}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+All $12/12$ spiral cases achieve globally optimal $\lvert s_g \rvert + \lvert s_r \rvert$.
+At $\epsilon_{\mathrm{deg}} = 10^{-5\,\circ}$, the rhumb line wraps $84{,}636$ times around the Earth ($3.133\times 10^9$~km, roughly the distance to Uranus), yet the 106-bit sheet arithmetic holds signed $s_r$ accurate to $0.21$~ULP and perpendicular curve error to $0.41$~nanometers (the $717.11$-nanometer tangential shift equals $0.41\text{--}0.54~\mathrm{nanometers}/\sin 0.043^\circ$, purely geometric grazing amplification).
+Brute-force scanning scales $\Theta(\cot\epsilon)$ to $31.8$~ms, whereas \texttt{dromic} Rust $O(1)$ remains flat at $24.3\text{--}63.2~\mu\mathrm{s}$ ($532\times$ faster; even pure Python/NumPy $O(1)$ at $2.13$~ms beats brute-force scanning by $15\times$).
+Across the 6 in-band spirals ($k^* = 0$, $s_r \approx 1{,}172$~km), position error stays at $0.16\text{--}0.78$~nanometers (Rust) and perpendicular error at $0.08\text{--}0.64$~nanometers.
+
+\subsection{Experiment 5: Batch Throughput Scaling}
+
+Figure~\ref{fig:spiral}(b) and Table~\ref{tab:exp5} report wall-clock batch throughput across $N = 1$ to $100{,}000$ random global pairs on 32-core AMD64 (\texttt{avx2+fma}).
+At $N = 100{,}000$, Rayon-parallel Rust reaches \textbf{18.22~million segment pairs/s} ($5.488$~ms, $897\times$ over NumPy 1T) and \textbf{2.72~million unbounded pairs/s} ($36.80$~ms, $678\times$ over NumPy 1T), while single-pair scalar latency is $1.0~\mu\mathrm{s}$ (segment) and $2.3~\mu\mathrm{s}$ (unbounded).
+
+\begin{figure}[t]
+  \centering
+  \includevectorfig{paper_fig4_spiral_and_throughput}{\linewidth}
+  \caption{(a)~$O(1)$ four-anchor spiral latency vs.\ $\Theta(\cot\epsilon)$ brute-force sheet scan up to $84{,}636$ wraps ($532\times$ faster in Rust); (b)~batch throughput scaling from $N=1$ to $100{,}000$ pairs on 32-core AMD64, reaching $18.22$~M/s (segment, $897\times$) and $2.72$~M/s (unbounded, $678\times$).}
+  \label{fig:spiral}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{Experiment 5: Median wall-clock time (ms) and speedup across batch sizes $N = 1\dots 100{,}000$ on 32-core AMD64 (\texttt{avx2+fma}).}
+\label{tab:exp5}
+\small
+\begin{tabular}{r|rrrr|rrrr}
+\toprule
+ & \multicolumn{4}{c|}{Unbounded Line Intersection} & \multicolumn{4}{c}{Finite Segment Intersection} \\
+$N$ & Rust 1T & Rust MT & NumPy 1T & MT/NP & Rust 1T & Rust MT & NumPy 1T & MT/NP \\
+\midrule
+1       & 0.0023 & 0.0023 & 0.091     & $39.7\times$  & 0.0010 & 0.0010 & 0.044    & $43.8\times$ \\
+10      & 0.0947 & 0.0942 & 4.072     & $43.2\times$  & 0.0086 & 0.0084 & 0.497    & $59.2\times$ \\
+100     & 0.6285 & 0.6266 & 23.920    & $38.2\times$  & 0.0715 & 0.0715 & 4.841    & $67.7\times$ \\
+1,000   & 6.3907 & 0.9282 & 238.541   & $257.0\times$ & 0.7959 & 0.0914 & 48.226   & $527.6\times$ \\
+10,000  & 63.762 & 4.8086 & 2,397.59  & $498.6\times$ & 8.7470 & 0.7804 & 520.117  & $666.5\times$ \\
+100,000 & 678.13 & \textbf{36.801} & 24,960.2 & $\mathbf{678\times}$ & 81.832 & \textbf{5.4884} & 4,921.67 & $\mathbf{897\times}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Pre-Release Hardening Ablation from the 84-Digit Oracle}
+\label{sec:ablation}
+
+Validating against an independent 84-digit ODE oracle directly uncovered and eliminated two subtle production edge effects prior to the \texttt{v0.7.0} release:
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+  \item \textbf{Exact closed-form isometric latitude~\eqref{eq:psi-exact}:} Replacing the order-6 $C_{\chi\phi}$ conformal series in $\psi(\phi)$ with~\eqref{eq:psi-exact} eliminated an $11.3$-nanometer $O(n^7)$ floor at $\lvert f \rvert = 0.01$, cutting worst-case Experiment~1 position error by $\mathbf{8.6\times}$ on Oblate ($35.68 \to 4.17$~nanometers) and $\mathbf{5.0\times}$ on Prolate ($33.10 \to 6.68$~nanometers).
+  \item \textbf{Tightened tangency snap ceiling ($\tau_{\mathrm{snap}} = 20$~nanometers):} Tightening the critical-knot snap from $10^{-6}$~m ($1{,}000$~nanometers) to $20$~nanometers eliminated false-positive tangency snaps on genuine $111$-nanometer misses ($\Delta\phi_{\mathrm{deg}} = -10^{-12\,\circ}$ in Experiment~2) while remaining $> 50\times$ above true \texttt{binary64} tangency noise ($0.15\text{--}1.5$~nanometers).
+\end{enumerate}
+
+% ============================================================================
+\section{Reproducibility and Software Availability}
+\label{sec:repro}
+% ============================================================================
+
+The complete reference implementation (\texttt{dromic 0.7.0}, MIT license; pure-Python \texttt{dromic} and optional \texttt{\#![no\_std]} Rust \texttt{dromic-core} / \texttt{dromic-rs}), the 84-digit ODE oracle, experiment harness, dataset, and vector figure generator are publicly available at \url{https://github.com/that-github-user/dromic}.
+Every number, table, and figure in this paper can be reproduced verbatim from a clean checkout:
+\begin{verbatim}
+pip install "dromic[rust]"
+python paper/run_experiments.py      # regenerates paper/results.json (~175 s)
+python paper/generate_figures.py     # regenerates all 4 SVGs in docs/assets/
+\end{verbatim}
+An interactive web companion with rendered equations and embedded vector figures is published at \url{https://that-github-user.github.io/dromic/loxodrome-orthodrome/}.
+
+\bibliographystyle{plain}
+\bibliography{references}
+
+\end{document}

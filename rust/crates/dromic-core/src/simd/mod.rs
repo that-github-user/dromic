@@ -1,8 +1,20 @@
 //! Runtime-dispatched multi-ISA SIMD abstraction (`AVX-512` / `AVX2+FMA` / `NEON` / `Scalar`).
 //!
-//! All batch transcendental and rhumb kernels are monomorphized over [`SimdF64`] and
-//! invoked through [`dispatch`], which caches the active host ISA in an `AtomicU8` once
-//! at startup (honoring `DROMIC_SIMD=scalar|neon|avx2|avx512` when supported by the host).
+//! All batch transcendental, rhumb, geodesic, and spatial kernels are monomorphized over
+//! [`SimdF64`] and invoked through [`dispatch`], which caches the active host ISA in an
+//! `AtomicU8` once at startup (honoring `DROMIC_SIMD=scalar|neon|avx2|avx512` when supported
+//! by the host).
+//!
+//! # Example
+//!
+//! ```
+//! use dromic_core::simd::{CpuIsa, active_isa, host_supports};
+//!
+//! let isa = active_isa();
+//! assert!(host_supports(isa));
+//! assert!(host_supports(CpuIsa::Scalar));
+//! assert!(!isa.as_str().is_empty());
+//! ```
 
 mod arch;
 pub mod math;

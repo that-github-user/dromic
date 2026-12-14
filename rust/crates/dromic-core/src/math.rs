@@ -6,6 +6,16 @@
 //! - `atan2d` / `atan2d_wrap360` / `atan2d_lat`: octant reduction exact at multiples of 45 deg.
 //! - `two_sum` / `rem360_ieee` / `ang_diff`: error-free angle subtraction preserving
 //!   sub-ULP precision across the antimeridian up to `+-f64::MAX`.
+//!
+//! # Example
+//!
+//! ```
+//! use dromic_core::math::{ang_diff, sincosd, wrap_lon180};
+//!
+//! assert_eq!(sincosd(90.0), (1.0, 0.0));
+//! assert_eq!(wrap_lon180(180.0), -180.0);
+//! assert!((ang_diff(179.5, -179.5) - 1.0).abs() < 1e-15);
+//! ```
 
 use crate::constants::{DEG2RAD, RAD2DEG};
 

@@ -3,9 +3,11 @@
 Pure Python standard library (`fractions.Fraction`) implementation following:
 - C. F. F. Karney, "On auxiliary latitudes," Survey Review 56(395), 165-180 (2024),
   Appendix A (arXiv:2212.05818).
+- C. F. F. Karney, "The area of rhumb polygons," Studia Geophysica et Geodaetica 68,
+  99-120 (2024) (arXiv:2303.03219).
 - C. F. F. Karney, "Algorithms for geodesics," J. Geodesy 87(1), 43-55 (2013),
   Eqs. (15)-(25), (41)-(43), (59)-(65).
-- GeographicLib v2.4 `src/AuxLatitude.cpp` and `geodesic.c` (MIT License,
+- GeographicLib v2.4 `src/AuxLatitude.cpp`, `src/Rhumb.cpp`, and `geodesic.c` (MIT License,
   Copyright (c) 2008-2024 Charles Karney).
 
 Usage:
@@ -16,6 +18,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import ast
 import importlib.util
 import re
 from dataclasses import dataclass
@@ -259,6 +262,108 @@ def derive_all_tables() -> tuple[tuple[Fraction, ...], dict[str, tuple[tuple[Fra
         "C_CHI_MU": chi_mu.sin_table(),
     }
     return rq_poly, tables
+
+
+def derive_rhumb_area_table(
+    phi_chi_table: tuple[tuple[Fraction, ...], ...] | None = None,
+) -> tuple[tuple[Fraction, ...], ...]:
+    """Derive exact Karney (2024b) O(n^6) rhumb-area Fourier coefficients R_l(n) (l=1..6).
+
+    For the rhumb-line area antiderivative in conformal latitude `chi`:
+        p(chi) = ln(sec(chi)) + sum_{l=1..6} R_l(n) * cos(2 * l * chi)
+    satisfying `dp/dpsi = cos(chi) * dp/dchi = sin(xi)`, where `xi` is the authalic
+    latitude (`sin(xi) = q(phi) / q(pi/2)`).
+
+    Returns a 6-row triangle where row `l - 1` holds the exact rational coefficients of
+    `n^l, n^(l+1), ..., n^6` in `R_l(n)`.
+    """
+    if phi_chi_table is None:
+        _, tables = derive_all_tables()
+        phi_chi_table = tables["C_PHI_CHI"]
+
+    # e^2 = 4n / (1 + n)^2 = sum_{j=0..5} (-1)^j * 4*(j+1) * n^(j+1)
+    e2 = TrigPoly()
+    for j in range(ORDER):
+        e2.c[j + 1][0] = Fraction(((-1) ** j) * 4 * (j + 1))
+
+    sin2 = TrigPoly()
+    sin2.c[0][0] = Fraction(1, 2)
+    sin2.c[0][1] = Fraction(-1, 2)
+
+    # q(phi) / sin(phi) = sum_{m=0..6} (2m+2)/(2m+1) * e^(2m) * sin^(2m)(phi) + O(n^7)
+    q_over_sin = TrigPoly.const(Fraction(2))
+    q_pole = [Fraction(0)] * (ORDER + 1)
+    q_pole[0] = Fraction(2)
+    e2_pow = TrigPoly.const(Fraction(1))
+    sin2_pow = TrigPoly.const(Fraction(1))
+    for m in range(1, ORDER + 1):
+        e2_pow = e2_pow * e2
+        sin2_pow = sin2_pow * sin2
+        coeff = Fraction(2 * m + 2, 2 * m + 1)
+        q_over_sin = q_over_sin + (e2_pow * sin2_pow).scale(coeff)
+        for p in range(ORDER + 1):
+            q_pole[p] += e2_pow.c[p][0] * coeff
+
+    inv_q_pole = _poly_inv_1d(q_pole, ORDER)
+    inv_q_poly = TrigPoly()
+    for p, v in enumerate(inv_q_pole):
+        inv_q_poly.c[p][0] = v
+
+    # Q(phi) = sin(xi(phi)) / sin(phi)
+    q_ratio_phi = q_over_sin * inv_q_poly
+
+    # Delta(chi) = phi(chi) - chi = sum_{k=1..6} C_PHI_CHI[k-1] * sin(2*k*chi)
+    phi_chi = TrigPoly()
+    for k_idx, row in enumerate(phi_chi_table, start=1):
+        for j, frac in enumerate(row):
+            phi_chi.s[k_idx + j][k_idx] = frac
+
+    q_ratio_chi = _compose_delta(q_ratio_phi, phi_chi)
+
+    d = phi_chi
+    d2 = d * d
+    d3 = d2 * d
+    d4 = d2 * d2
+    d5 = d4 * d
+    d6 = d4 * d2
+    cos_d = (
+        TrigPoly.const(Fraction(1))
+        - d2.scale(Fraction(1, 2))
+        + d4.scale(Fraction(1, 24))
+        - d6.scale(Fraction(1, 720))
+    )
+    sin_d = d - d3.scale(Fraction(1, 6)) + d5.scale(Fraction(1, 120))
+
+    # (sin(xi) - sin(chi)) / cos(chi) = tan(chi) * A(chi) + sin(Delta) * Q(chi + Delta)
+    # where A(chi) = cos(Delta) * Q(chi + Delta) - 1 vanishes identically at chi = pi/2.
+    a_poly = cos_d * q_ratio_chi - TrigPoly.const(Fraction(1))
+    for p in range(ORDER + 1):
+        at_pole = sum(((-1) ** k) * a_poly.c[p][k] for k in range(MAX_HARMONIC))
+        if at_pole != 0:
+            raise AssertionError(f"A(pi/2) failed to vanish at n^{p}: {at_pole}")
+
+    # tan(chi) * (cos(2*k*chi) - (-1)^k) = sin(2*k*chi) + 2*sum_{j=1..k-1} (-1)^(k-j) sin(2*j*chi)
+    tan_a = TrigPoly()
+    for p in range(ORDER + 1):
+        for k in range(1, MAX_HARMONIC):
+            ck = a_poly.c[p][k]
+            if ck == 0:
+                continue
+            tan_a.s[p][k] += ck
+            for j in range(1, k):
+                tan_a.s[p][j] += (2 * ck) if (k - j) % 2 == 0 else (-2 * ck)
+
+    g_poly = tan_a + sin_d * q_ratio_chi
+    for p in range(ORDER + 1):
+        for k in range(MAX_HARMONIC):
+            if g_poly.c[p][k] != 0:
+                raise AssertionError(f"Non-zero cosine harmonic at n^{p}, k={k}: {g_poly.c[p][k]}")
+
+    # Integrate g(chi) = sum a_l sin(2*l*chi) -> sum (-a_l / (2*l)) cos(2*l*chi)
+    return tuple(
+        tuple(-g_poly.s[p][ell] / (2 * ell) for p in range(ell, ORDER + 1))
+        for ell in range(1, ORDER + 1)
+    )
 
 
 def _poly_mul_1d(a: list[Fraction], b: list[Fraction], max_deg: int) -> list[Fraction]:
@@ -738,6 +843,100 @@ def _check_rust_constants(
             raise SystemExit(f"Rust {name}_EXACT mismatch: {rust_tbl} != {exact_tbl}")
 
 
+def _parse_python_fraction_table(src: str, name: str) -> tuple[tuple[Fraction, ...], ...]:
+    """Parse a `tuple[tuple[Fraction, ...], ...]` constant from Python source via stdlib `ast`."""
+    tree = ast.parse(src)
+    value_node: ast.expr | None = None
+    for node in tree.body:
+        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            if node.target.id == name and node.value is not None:
+                value_node = node.value
+                break
+        elif isinstance(node, ast.Assign):
+            for tgt in node.targets:
+                if isinstance(tgt, ast.Name) and tgt.id == name:
+                    value_node = node.value
+                    break
+            if value_node is not None:
+                break
+    if not isinstance(value_node, ast.Tuple):
+        raise SystemExit(f"Could not locate tuple constant {name} in Python source")
+
+    def _eval_int(expr: ast.expr) -> int:
+        if isinstance(expr, ast.Constant) and isinstance(expr.value, int):
+            return expr.value
+        if isinstance(expr, ast.UnaryOp) and isinstance(expr.op, ast.USub):
+            return -_eval_int(expr.operand)
+        if isinstance(expr, ast.UnaryOp) and isinstance(expr.op, ast.UAdd):
+            return _eval_int(expr.operand)
+        raise SystemExit(f"Unsupported integer AST in {name}: {ast.dump(expr)}")
+
+    rows: list[tuple[Fraction, ...]] = []
+    for row_node in value_node.elts:
+        if not isinstance(row_node, ast.Tuple):
+            raise SystemExit(f"Expected tuple row in {name}")
+        row: list[Fraction] = []
+        for elem in row_node.elts:
+            if (
+                isinstance(elem, ast.Call)
+                and isinstance(elem.func, ast.Name)
+                and elem.func.id == "Fraction"
+                and 1 <= len(elem.args) <= 2
+            ):
+                num = _eval_int(elem.args[0])
+                den = _eval_int(elem.args[1]) if len(elem.args) == 2 else 1
+                row.append(Fraction(num, den))
+            else:
+                raise SystemExit(f"Expected Fraction(...) in {name}, got {ast.dump(elem)}")
+        rows.append(tuple(row))
+    return tuple(rows)
+
+
+def _check_py_rhumb_area_constants(
+    r_area: tuple[tuple[Fraction, ...], ...], *, require_file: bool = False
+) -> bool:
+    """Verify `src/dromic/_rhumb_area.py` Karney (2024b) `RHUMB_AREA_R_EXACT` table."""
+    py_path = Path(__file__).resolve().parent.parent / "src" / "dromic" / "_rhumb_area.py"
+    if not py_path.is_file():
+        if require_file:
+            raise SystemExit(f"Missing Python rhumb area file: {py_path}")
+        return False
+    src = py_path.read_text(encoding="utf-8")
+    got = _parse_python_fraction_table(src, "RHUMB_AREA_R_EXACT")
+    if got != r_area:
+        raise SystemExit(f"Python RHUMB_AREA_R_EXACT mismatch: {got} != {r_area}")
+    return True
+
+
+def _check_rust_rhumb_area_constants(
+    r_area: tuple[tuple[Fraction, ...], ...], *, require_file: bool = False
+) -> bool:
+    """Verify `rust/crates/dromic-core/src/rhumb/polygon.rs` Karney (2024b) `RHUMB_AREA_R_EXACT`."""
+    rust_path = (
+        Path(__file__).resolve().parent.parent
+        / "rust"
+        / "crates"
+        / "dromic-core"
+        / "src"
+        / "rhumb"
+        / "polygon.rs"
+    )
+    if not rust_path.is_file():
+        if require_file:
+            raise SystemExit(f"Missing Rust rhumb area file: {rust_path}")
+        return False
+    src = rust_path.read_text(encoding="utf-8")
+    rows_raw = _split_top_level_slices(_extract_rust_const_body(src, "RHUMB_AREA_R_EXACT"))
+    if len(rows_raw) != len(r_area):
+        raise SystemExit(
+            f"Rust RHUMB_AREA_R_EXACT row count mismatch: {len(rows_raw)} != {len(r_area)}"
+        )
+    got = tuple(_parse_rust_rational_pairs(r) for r in rows_raw)
+    if got != r_area:
+        raise SystemExit(f"Rust RHUMB_AREA_R_EXACT mismatch: {got} != {r_area}")
+    return True
+
+
 def _load_constants_module() -> ModuleType:
     """Load `src/dromic/_constants.py` directly using stdlib only (no `numpy` required)."""
     const_path = Path(__file__).resolve().parents[1] / "src" / "dromic" / "_constants.py"
@@ -764,6 +963,7 @@ def main() -> None:
     args = parser.parse_args()
 
     rq_poly, tables = derive_all_tables()
+    r_area = derive_rhumb_area_table(tables["C_PHI_CHI"])
     geod_tables = derive_geodesic_tables()
 
     if args.check:
@@ -782,9 +982,17 @@ def main() -> None:
                     raise SystemExit(f"{name}[{k}] float64 mismatch: {got!r} != {exp!r}")
         _check_rust_constants(rq_poly, tables)
         _check_rust_geodesic_constants(geod_tables, require_file=True)
+        py_ra_ok = _check_py_rhumb_area_constants(r_area, require_file=True)
+        rs_ra_ok = _check_rust_rhumb_area_constants(r_area, require_file=True)
+        ra_targets = [lbl for lbl, ok in (("Python", py_ra_ok), ("Rust", rs_ra_ok)) if ok]
+        ra_note = (
+            f"Karney (2024b) RHUMB_AREA_R_EXACT verified ({' + '.join(ra_targets)})"
+            if ra_targets
+            else "Karney (2024b) RHUMB_AREA_R_EXACT derived"
+        )
         print(
-            "OK: All 6 auxiliary latitude O(n^6) tables, R_q, and all 8 Karney (2013) "
-            "geodesic tables verified (Python + Rust)."
+            "OK: All 6 auxiliary latitude O(n^6) tables, R_q, all 8 Karney (2013) "
+            f"geodesic tables (Python + Rust), and {ra_note}."
         )
         return
 
@@ -794,6 +1002,14 @@ def main() -> None:
         for k, row in enumerate(tbl, start=1):
             terms = "  ".join(f"({c})*n^{k + idx}" for idx, c in enumerate(row))
             print(f"  k={k}: {terms}")
+
+    print("\n=== Karney (2024b) Rhumb Area R_l(n) (p = ln(sec chi) + sum R_l cos(2l chi)) ===")
+    for ell, row in enumerate(r_area, start=1):
+        terms = "  ".join(f"({c})*n^{ell + idx}" for idx, c in enumerate(row))
+        print(f"  l={ell}: {terms}")
+    wgs84_n = (1.0 / 298.257223563) / (2.0 - 1.0 / 298.257223563)
+    wgs84_r_f64 = eval_table_float64(r_area, wgs84_n)
+    print("  WGS84 float64:", repr(wgs84_r_f64))
 
     print("\n=== Karney (2013) Geodesic Order-6 Tables ===")
     print("A1m1_num (eps^2, eps^4, eps^6):", geod_tables.a1m1)

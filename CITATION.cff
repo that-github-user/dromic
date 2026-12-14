@@ -4,14 +4,16 @@ message: "If you use dromic in scientific work or software, please cite it using
 type: software
 authors:
   - name: "dromic contributors"
-version: "0.6.0"
+version: "0.7.0"
 date-released: "2026-12-13"
 license: MIT
 repository-code: "https://github.com/that-github-user/dromic"
 url: "https://pypi.org/project/dromic/"
 abstract: >-
-  Fast, accurate, vectorized WGS84 rhumb line (loxodrome) and ellipsoidal
-  geodesic (orthodrome) course and distance calculations for Python.
+  Zero-C-dependency, nanometer-accurate vectorized WGS84 and custom-ellipsoid
+  rhumb line (loxodrome), Karney geodesic (orthodrome), polygon area, and
+  loxodrome-orthodrome intersection solvers for Python with Array API autodiff,
+  GeoArrow interop, and optional multi-ISA Rust SIMD acceleration.
 keywords:
   - geodesy
   - wgs84
@@ -19,7 +21,8 @@ keywords:
   - loxodrome
   - geodesic
   - orthodrome
-  - navigation
+  - geoarrow
+  - array-api
   - numpy
   - python
 references:

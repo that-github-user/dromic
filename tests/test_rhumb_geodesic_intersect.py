@@ -1,0 +1,388 @@
+"""Adversarial verification for ellipsoidal loxodrome-orthodrome (rhumb-geodesic) intersection.
+
+Exhaustively verifies `geodesic_rhumb_intersect[_scalar]`,
+`geodesic_rhumb_segment_intersect[_scalar]`, `geodesic_rhumb_segment_intersections`, and
+`dromic.rust.geodesic_rhumb_*` across `"rust"`, `"numpy"`, and `"pyproj"` backends:
+- 0-, 1-, 2-, and 3-root finite segments (incl. arched geodesic vs parallel, trans-equatorial
+  S-curve 3-root, and antimeridian 3-root crossings), sorted by ascending `s_geod`.
+- Exact surface residual `<= 15 nanometers` (comparing both `geodesic_direct(s_g)` and
+  `rhumb_direct(s_r)` against the reported `(lat, lon)`).
+- Clairaut tangencies (parallel vertex grazing & oblique tangency), tightly-wound `89.9999 deg`
+  spirals, meridians, equator, poles, collinear/degenerate/invalid inputs, broadcasting,
+  `MaskedArray`, `0-ULP` `1T == MT`, and Rust vs Python parity.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import math
+import time
+import warnings
+from typing import Any
+
+import numpy as np
+from tests._exact_wgs84_oracle import surface_error_m
+
+import dromic
+
+
+def _available_backends() -> list[str]:
+    bes = ["numpy", "pyproj"]
+    if importlib.util.find_spec("dromic_rs") is not None:
+        bes.append("rust")
+    return bes
+
+
+def _surface_err_scalar(la1: float, lo1: float, la2: float, lo2: float) -> float:
+    return float(
+        surface_error_m(
+            np.array([la1], dtype=np.float64),
+            np.array([lo1], dtype=np.float64),
+            np.array([la2], dtype=np.float64),
+            np.array([lo2], dtype=np.float64),
+        )[0]
+    )
+
+
+def _verify_line_hit(
+    lat_g: float,
+    lon_g: float,
+    azi_g: float,
+    lat_r: float,
+    lon_r: float,
+    azi_r: float,
+    hit: tuple[float, float, float, float],
+    *,
+    max_res_m: float = 1.5e-8,
+    label: str = "",
+) -> None:
+    la, lo, sg, sr = hit
+    assert all(math.isfinite(v) for v in hit), f"{label}: non-finite hit {hit}"
+    assert -90.0 <= la <= 90.0 and -180.0 <= lo < 180.0, f"{label}: out-of-range ({la}, {lo})"
+    g_la, g_lo, _ = dromic.geodesic_direct_scalar(lat_g, lon_g, azi_g, sg)
+    r_la, r_lo = dromic.rhumb_direct_scalar(lat_r, lon_r, azi_r, sr)
+    err_g = _surface_err_scalar(la, lo, g_la, g_lo)
+    err_r = _surface_err_scalar(la, lo, r_la, r_lo)
+    err_gr = _surface_err_scalar(g_la, g_lo, r_la, r_lo)
+    worst = max(err_g, err_r, err_gr)
+    assert worst <= max_res_m, (
+        f"{label}: residual {worst:.3e} m > {max_res_m:.3e} m "
+        f"(g={err_g:.3e}, r={err_r:.3e}, gr={err_gr:.3e})"
+    )
+
+
+def _verify_segment_hit(
+    g1: tuple[float, float],
+    g2: tuple[float, float],
+    r1: tuple[float, float],
+    r2: tuple[float, float],
+    hit: tuple[float, float, float, float],
+    *,
+    max_res_m: float = 1.5e-8,
+    label: str = "",
+) -> None:
+    _la, _lo, sg, sr = hit
+    az_g, _, len_g = dromic.geodesic_inverse_scalar(g1[0], g1[1], g2[0], g2[1])
+    az_r, len_r = dromic.rhumb_inverse_scalar(r1[0], r1[1], r2[0], r2[1])
+    assert -1e-6 <= sg <= len_g + 1e-6, f"{label}: sg={sg} outside [0, {len_g}]"
+    assert -1e-6 <= sr <= len_r + 1e-6, f"{label}: sr={sr} outside [0, {len_r}]"
+    _verify_line_hit(g1[0], g1[1], az_g, r1[0], r1[1], az_r, hit, max_res_m=max_res_m, label=label)
+
+
+# ---------------------------------------------------------------------------
+# 1. Finite-Segment 0-, 1-, 2-, and 3-Root Crossings (incl. Antimeridian)
+# ---------------------------------------------------------------------------
+
+
+def test_geodesic_rhumb_segment_0_1_2_3_roots_and_antimeridian() -> None:
+    """Finite geodesic & rhumb segments produce exact 0, 1, 2, & 3 crossings sorted by `s_geod`."""
+    # Construct canonical 0, 1, 2, 3-root segment pairs:
+    # - 0-root: disjoint hemispheres
+    case_0 = ((10.0, 0.0), (20.0, 10.0), (-30.0, 100.0), (-20.0, 110.0))
+    # - 1-root: simple transverse X crossing across equator
+    case_1 = ((-10.0, 0.0), (10.0, 20.0), (10.0, 0.0), (-10.0, 20.0))
+    # - 2-root: arched northern geodesic (40, -60) -> (40, 60) arches to ~56.8 deg N,
+    #           crossed twice by zonal parallel rhumb at lat = 50 deg N!
+    case_2 = ((40.0, -60.0), (40.0, 60.0), (50.0, -60.0), (50.0, 60.0))
+    # - 3-root: trans-equatorial S-curve geodesic (-30, -60) -> (30, 60) vs rhumb connecting
+    #           the same endpoints (shares both endpoints AND crosses symmetrically at (0, 0)!)
+    #           Extend slightly on both ends so all 3 crossings are strictly interior!
+    g_az3, _, g_len3 = dromic.geodesic_inverse_scalar(-30.0, -60.0, 30.0, 60.0)
+    # Shorten geodesic slightly or nudge rhumb slightly so 3 strictly interior crossings exist:
+    # Geodesic (-30,-60)->(30,60) is south of rhumb for lon<0 and north of rhumb for lon>0;
+    # at (-30,-60) and (30,60) they meet! Extending both segments by 100 km beyond each endpoint
+    # guarantees 3 clean strictly-interior crossings: near (-30,-60), at (0,0), near (30,60).
+    g3_start = dromic.geodesic_direct_scalar(-30.0, -60.0, g_az3, -100_000.0)[:2]
+    g3_end = dromic.geodesic_direct_scalar(-30.0, -60.0, g_az3, g_len3 + 100_000.0)[:2]
+    r_az3, r_len3 = dromic.rhumb_inverse_scalar(-30.0, -60.0, 30.0, 60.0)
+    r3_start = dromic.rhumb_direct_scalar(-30.0, -60.0, r_az3, -100_000.0)
+    r3_end = dromic.rhumb_direct_scalar(-30.0, -60.0, r_az3, r_len3 + 100_000.0)
+    case_3 = (g3_start, g3_end, r3_start, r3_end)
+
+    # - 3-root antimeridian: shift the exact same 3-root S-curve by +180 deg across +-180!
+    def _shift180(pt: tuple[float, float]) -> tuple[float, float]:
+        lon = ((pt[1] + 180.0 + 180.0) % 360.0) - 180.0
+        return (pt[0], lon)
+
+    case_3_anti = (
+        _shift180(g3_start),
+        _shift180(g3_end),
+        _shift180(r3_start),
+        _shift180(r3_end),
+    )
+
+    cases = [
+        ("0_root", case_0, 0),
+        ("1_root", case_1, 1),
+        ("2_root_arch", case_2, 2),
+        ("3_root_scurve", case_3, 3),
+        ("3_root_antimeridian", case_3_anti, 3),
+    ]
+
+    backends = _available_backends()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        for name, (g1, g2, r1, r2), expected_n in cases:
+            per_be: list[tuple[np.ndarray[Any, Any], ...]] = []
+            for be in backends:
+                with dromic.geodesic_backend(be):  # type: ignore[arg-type]
+                    lats, lons, sgs, srs = dromic.geodesic_rhumb_segment_intersections(
+                        g1[0], g1[1], g2[0], g2[1], r1[0], r1[1], r2[0], r2[1]
+                    )
+                    assert lats.dtype == np.float64 and lats.shape == (expected_n,)
+                    assert lons.shape == (expected_n,) and sgs.shape == (expected_n,)
+                    assert srs.shape == (expected_n,)
+
+                    first = dromic.geodesic_rhumb_segment_intersect_scalar(
+                        g1[0], g1[1], g2[0], g2[1], r1[0], r1[1], r2[0], r2[1]
+                    )
+                    if expected_n == 0:
+                        assert all(math.isnan(v) for v in first)
+                    else:
+                        # Strictly ascending s_geod
+                        if expected_n > 1:
+                            assert bool(np.all(np.diff(sgs) > 1.0)), f"{name}/{be}: not sorted"
+                        for k in range(expected_n):
+                            _verify_segment_hit(
+                                g1,
+                                g2,
+                                r1,
+                                r2,
+                                (float(lats[k]), float(lons[k]), float(sgs[k]), float(srs[k])),
+                                label=f"{name}/{be}[{k}]",
+                            )
+                        # First-hit API must match hit[0]
+                        assert abs(first[0] - float(lats[0])) <= 1e-12
+                        assert abs(math.remainder(first[1] - float(lons[0]), 360.0)) <= 1e-12
+                        assert abs(first[2] - float(sgs[0])) <= 1e-7
+                        assert abs(first[3] - float(srs[0])) <= 1e-7
+                    per_be.append((lats, lons, sgs, srs))
+
+            # Cross-backend parity across numpy, pyproj, rust
+            ref_la, ref_lo, ref_sg, ref_sr = per_be[0]
+            for la_b, lo_b, sg_b, sr_b in per_be[1:]:
+                if expected_n > 0:
+                    np.testing.assert_allclose(sg_b, ref_sg, rtol=0.0, atol=1.5e-7)
+                    np.testing.assert_allclose(sr_b, ref_sr, rtol=0.0, atol=1.5e-7)
+                    err = float(np.max(surface_error_m(la_b, lo_b, ref_la, ref_lo)))
+                    assert err <= 1.5e-7, f"{name}: cross-backend surface diff {err:.3e} m"
+
+
+# ---------------------------------------------------------------------------
+# 2. Unbounded Intersections, Clairaut Tangencies, Spirals, Corner Cases
+# ---------------------------------------------------------------------------
+
+
+def test_geodesic_rhumb_unbounded_randomized_tangencies_spirals_and_corners() -> None:
+    """Randomized pairs (`<= 15 nanometers`), tangencies, `89.9999 deg` spirals & corner cases."""
+    rng = np.random.default_rng(20260705)
+    backends = _available_backends()
+
+    # 1. 80 randomized crossings guaranteed to cross near a known anchor point (lat0, lon0)
+    n_rand = 80
+    la0 = rng.uniform(-72.0, 72.0, n_rand)
+    lo0 = rng.uniform(-180.0, 180.0, n_rand)
+    az_g = rng.uniform(0.0, 360.0, n_rand)
+    # Ensure non-collinear rhumb bearing at anchor (delta >= 12 deg)
+    az_r = (az_g + rng.choice([-1.0, 1.0], n_rand) * rng.uniform(12.0, 168.0, n_rand)) % 360.0
+    off_g = rng.uniform(-400_000.0, 400_000.0, n_rand)
+    off_r = rng.uniform(-400_000.0, 400_000.0, n_rand)
+
+    g_la, g_lo, g_az_start = dromic.geodesic_direct(la0, lo0, az_g, off_g)
+    r_la, r_lo = dromic.rhumb_direct(la0, lo0, az_r, off_r)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        per_be_batch: list[tuple[np.ndarray[Any, Any], ...]] = []
+        for be in backends:
+            with dromic.geodesic_backend(be):  # type: ignore[arg-type]
+                b1 = dromic.geodesic_rhumb_intersect(
+                    g_la, g_lo, g_az_start, r_la, r_lo, az_r, threads=1
+                )
+                b4 = dromic.geodesic_rhumb_intersect(
+                    g_la, g_lo, g_az_start, r_la, r_lo, az_r, threads=4
+                )
+                # 0-ULP 1T == 4T determinism
+                for a1, a4 in zip(b1, b4, strict=True):
+                    np.testing.assert_array_equal(a1, a4)
+                for i in range(n_rand):
+                    _verify_line_hit(
+                        float(g_la[i]),
+                        float(g_lo[i]),
+                        float(g_az_start[i]),
+                        float(r_la[i]),
+                        float(r_lo[i]),
+                        float(az_r[i]),
+                        (float(b1[0][i]), float(b1[1][i]), float(b1[2][i]), float(b1[3][i])),
+                        label=f"rand/{be}[{i}]",
+                    )
+                per_be_batch.append(b1)
+
+        # Cross-backend batch parity
+        ref_b = per_be_batch[0]
+        for other_b in per_be_batch[1:]:
+            err = float(np.max(surface_error_m(other_b[0], other_b[1], ref_b[0], ref_b[1])))
+            assert err <= 1.5e-7, f"batch cross-backend diff {err:.3e} m"
+
+        # 2. Clairaut tangencies (parallel vertex grazing & oblique tangency)
+        for be in backends:
+            with dromic.geodesic_backend(be):  # type: ignore[arg-type]
+                # Geodesic starting at vertex (45, 0) heading east (90 deg) grazes parallel 45 deg N
+                hit_tan = dromic.geodesic_rhumb_intersect_scalar(45.0, 0.0, 90.0, 45.0, 5.0, 90.0)
+                _verify_line_hit(
+                    45.0, 0.0, 90.0, 45.0, 5.0, 90.0, hit_tan, max_res_m=1e-6, label=f"tan_par/{be}"
+                )
+                assert abs(hit_tan[0] - 45.0) <= 1e-6
+
+                # Oblique Clairaut tangency: geodesic & rhumb share point (30, 10) & azimuth 55 deg
+                hit_ob = dromic.geodesic_rhumb_intersect_scalar(30.0, 10.0, 55.0, 30.0, 10.0, 55.0)
+                _verify_line_hit(
+                    30.0,
+                    10.0,
+                    55.0,
+                    30.0,
+                    10.0,
+                    55.0,
+                    hit_ob,
+                    max_res_m=1e-6,
+                    label=f"tan_ob/{be}",
+                )
+
+                # 3. Tightly wound near-parallel rhumb spirals (must stay O(1) fast & accurate!)
+                t0 = time.perf_counter()
+                for spi_az in (89.9999, 270.0001):
+                    h_sp = dromic.geodesic_rhumb_intersect_scalar(
+                        20.0, 0.0, 35.0, 20.0, 10.0, spi_az
+                    )
+                    _verify_line_hit(
+                        20.0, 0.0, 35.0, 20.0, 10.0, spi_az, h_sp, label=f"spiral_{spi_az}/{be}"
+                    )
+                assert time.perf_counter() - t0 < 1.0, f"Tightly-wound spiral too slow on {be}"
+
+                # 4. Meridional, equatorial, polar & collinear / disjoint / invalid corner cases
+                # Meridian geodesic vs oblique rhumb
+                h_mer = dromic.geodesic_rhumb_intersect_scalar(10.0, 20.0, 0.0, 15.0, 10.0, 60.0)
+                _verify_line_hit(10.0, 20.0, 0.0, 15.0, 10.0, 60.0, h_mer, label=f"mer/{be}")
+                # Equatorial geodesic vs oblique rhumb
+                h_eq = dromic.geodesic_rhumb_intersect_scalar(0.0, 0.0, 90.0, 10.0, 5.0, 210.0)
+                _verify_line_hit(0.0, 0.0, 90.0, 10.0, 5.0, 210.0, h_eq, label=f"eq/{be}")
+                # Polar start geodesic
+                h_pol = dromic.geodesic_rhumb_intersect_scalar(90.0, 0.0, 180.0, 45.0, -5.0, 90.0)
+                _verify_line_hit(90.0, 0.0, 180.0, 45.0, -5.0, 90.0, h_pol, label=f"pole/{be}")
+
+                # Collinear equator, collinear meridian, disjoint parallel, invalid -> all NaN
+                nan_cases = [
+                    (0.0, 0.0, 90.0, 0.0, 10.0, 90.0),  # collinear equator
+                    (10.0, 20.0, 0.0, 30.0, 20.0, 0.0),  # collinear meridian
+                    (0.0, 0.0, 90.0, 10.0, 0.0, 90.0),  # equator vs parallel at 10 N (disjoint!)
+                    (95.0, 0.0, 45.0, 0.0, 10.0, 315.0),  # invalid lat_g
+                    (0.0, 0.0, 45.0, -95.0, 10.0, 315.0),  # invalid lat_r
+                    (0.0, math.nan, 45.0, 0.0, 10.0, 315.0),  # NaN lon
+                    (0.0, 0.0, math.inf, 0.0, 10.0, 315.0),  # Inf azi
+                ]
+                for nc in nan_cases:
+                    res_n = dromic.geodesic_rhumb_intersect_scalar(*nc)
+                    assert all(math.isnan(v) for v in res_n), f"Expected NaN for {nc}/{be}: {res_n}"
+
+                # Degenerate & invalid segment inputs -> empty / NaN
+                for bad_seg in (
+                    (10.0, 10.0, 10.0, 10.0, 0.0, 0.0, 20.0, 20.0),  # zero-length geodesic
+                    (0.0, 0.0, 20.0, 20.0, 10.0, 10.0, 10.0, 10.0),  # zero-length rhumb
+                    (95.0, 0.0, 10.0, 10.0, 0.0, 0.0, 10.0, 10.0),  # invalid lat
+                ):
+                    seg_first = dromic.geodesic_rhumb_segment_intersect_scalar(*bad_seg)
+                    seg_all = dromic.geodesic_rhumb_segment_intersections(*bad_seg)
+                    assert all(math.isnan(v) for v in seg_first)
+                    assert all(arr.size == 0 for arr in seg_all)
+
+
+# ---------------------------------------------------------------------------
+# 3. Broadcasting, MaskedArray, Segment Batch 1T == MT & `dromic.rust` Direct
+# ---------------------------------------------------------------------------
+
+
+def test_geodesic_rhumb_broadcast_masked_batch_and_direct_rust_callables() -> None:
+    """Broadcasting, MaskedArray, batch segment 0-ULP 1T == MT, & `dromic.rust` direct scalars."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        # Broadcasting scalar + 1-D array + MaskedArray
+        r_lons = np.array([5.0, 10.0, 15.0, 20.0], dtype=np.float64)
+        ma_lons: Any = np.ma.masked_array(r_lons, mask=[False, True, False, False])
+        for be in _available_backends():
+            with dromic.geodesic_backend(be):  # type: ignore[arg-type]
+                la, lo, sg, sr = dromic.geodesic_rhumb_intersect(
+                    0.0, 0.0, 45.0, 0.0, ma_lons, 315.0
+                )
+                assert la.shape == (4,) and type(la) is np.ndarray
+                assert np.isfinite(la[0]) and np.isnan(la[1]) and np.isfinite(la[2])
+                assert np.isnan(lo[1]) and np.isnan(sg[1]) and np.isnan(sr[1])
+
+                # Batch segment intersect 1T == 4T determinism
+                n = 64
+                rng = np.random.default_rng(20260706)
+                g1_la = rng.uniform(-20.0, -5.0, n)
+                g1_lo = rng.uniform(-10.0, 0.0, n)
+                g2_la = rng.uniform(5.0, 20.0, n)
+                g2_lo = rng.uniform(10.0, 20.0, n)
+                r1_la = rng.uniform(5.0, 20.0, n)
+                r1_lo = rng.uniform(-10.0, 0.0, n)
+                r2_la = rng.uniform(-20.0, -5.0, n)
+                r2_lo = rng.uniform(10.0, 20.0, n)
+                g1_la[0] = 95.0  # invalid lane
+                s1 = dromic.geodesic_rhumb_segment_intersect(
+                    g1_la, g1_lo, g2_la, g2_lo, r1_la, r1_lo, r2_la, r2_lo, threads=1
+                )
+                s4 = dromic.geodesic_rhumb_segment_intersect(
+                    g1_la, g1_lo, g2_la, g2_lo, r1_la, r1_lo, r2_la, r2_lo, threads=4
+                )
+                for a1, a4 in zip(s1, s4, strict=True):
+                    np.testing.assert_array_equal(a1, a4)
+                assert math.isnan(float(s1[0][0])) and bool(np.all(np.isfinite(s1[0][1:])))
+
+                # Empty n == 0 batch
+                emp = np.empty(0, dtype=np.float64)
+                e_res = dromic.geodesic_rhumb_intersect(emp, emp, emp, emp, emp, emp)
+                assert all(arr.shape == (0,) and arr.dtype == np.float64 for arr in e_res)
+
+        # Direct `dromic.rust.geodesic_rhumb_*` callables (when dromic_rs installed)
+        if importlib.util.find_spec("dromic_rs") is not None:
+            import dromic.rust as drs
+
+            h1 = drs.geodesic_rhumb_intersect_scalar(0.0, 0.0, 45.0, 0.0, 10.0, 315.0)
+            _verify_line_hit(0.0, 0.0, 45.0, 0.0, 10.0, 315.0, h1, label="rust_direct_line")
+            h2 = drs.geodesic_rhumb_segment_intersect_scalar(
+                40.0, -60.0, 40.0, 60.0, 50.0, -60.0, 50.0, 60.0
+            )
+            _verify_segment_hit(
+                (40.0, -60.0),
+                (40.0, 60.0),
+                (50.0, -60.0),
+                (50.0, 60.0),
+                h2,
+                label="rust_direct_seg",
+            )
+            hall = drs.geodesic_rhumb_segment_intersections_scalar(
+                40.0, -60.0, 40.0, 60.0, 50.0, -60.0, 50.0, 60.0
+            )
+            assert all(arr.shape == (2,) and arr.dtype == np.float64 for arr in hall)
+            assert float(hall[0][0]) == h2[0] and float(hall[2][0]) == h2[2]

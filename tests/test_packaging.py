@@ -29,14 +29,20 @@ def test_lockfiles_pinned_and_isolated() -> None:
 
     for name, content in (("lock-runtime.txt", lock_main), ("lock-py311-runtime.txt", lock_py311)):
         assert "--hash=sha256:" in content, f"{name} missing SHA-256 hashes"
-        assert "numpy==" in content, f"{name} missing numpy pin"
-        assert "certifi==" in content, f"{name} missing certifi pin"
-        lower = content.lower()
-        for forbidden in ("pygeodesy", "numba", "pytest", "hypothesis"):
-            assert forbidden not in lower, f"{name} must not contain {forbidden}"
-
-    assert "pyproj==3." in lock_main
-    assert "pyproj==3.7." in lock_py311
+        req_lines = [
+            line.strip().lower()
+            for line in content.splitlines()
+            if line.strip() and not line.lstrip().startswith("#")
+        ]
+        pinned_pkgs = [
+            line.split("==", 1)[0]
+            for line in req_lines
+            if "==" in line and not line.startswith("--hash=")
+        ]
+        assert pinned_pkgs == ["numpy"], f"{name} must pin only numpy, got {pinned_pkgs}"
+        joined = "\n".join(req_lines)
+        for forbidden in ("pyproj", "certifi", "pygeodesy", "numba", "pytest", "hypothesis"):
+            assert forbidden not in joined, f"{name} must not contain {forbidden}"
 
     py311_numpy_match = re.search(r"(?m)^numpy==(\d+)\.(\d+)\.", lock_py311)
     assert py311_numpy_match is not None, "lock-py311-runtime.txt missing numpy==X.Y pin"
@@ -100,6 +106,11 @@ def test_pure_python_wheel_and_bundled_licenses(tmp_path: Path) -> None:
         pkg_meta = zf.read(pkg_meta_entries[0]).decode("utf-8")
         assert "License-Expression: MIT" in pkg_meta
         assert "Classifier: License ::" not in pkg_meta
+        req_lines = [line for line in pkg_meta.splitlines() if line.startswith("Requires-Dist:")]
+        core_reqs = [line for line in req_lines if "extra ==" not in line]
+        assert core_reqs == ["Requires-Dist: numpy>=1.26"], (
+            f"Core wheel must depend only on numpy>=1.26, got: {core_reqs}"
+        )
 
 
 def test_sdist_includes_sources_and_notices(tmp_path: Path) -> None:
@@ -170,12 +181,10 @@ def test_generate_sbom_reproducible_cyclonedx(tmp_path: Path) -> None:
 
     components = sbom["components"]
     comp_names = {c["name"] for c in components}
-    assert comp_names == {"numpy", "pyproj", "certifi"}
+    assert comp_names == {"numpy"}
 
     expected_licenses = {
         "numpy": "BSD-3-Clause",
-        "pyproj": "MIT",
-        "certifi": "MPL-2.0",
     }
     ref_by_name: dict[str, str] = {}
     for comp in components:
@@ -196,8 +205,7 @@ def test_generate_sbom_reproducible_cyclonedx(tmp_path: Path) -> None:
     dependencies = sbom.get("dependencies", [])
     deps_by_ref = {entry["ref"]: entry.get("dependsOn", []) for entry in dependencies}
     assert "root-component" not in deps_by_ref
-    assert deps_by_ref["dromic"] == [ref_by_name["numpy"], ref_by_name["pyproj"]]
-    assert deps_by_ref[ref_by_name["pyproj"]] == [ref_by_name["certifi"]]
+    assert deps_by_ref["dromic"] == [ref_by_name["numpy"]]
 
     py311_sbom_path = tmp_path / "sbom-py311.cdx.json"
     proc_311 = subprocess.run(
@@ -218,5 +226,5 @@ def test_generate_sbom_reproducible_cyclonedx(tmp_path: Path) -> None:
     )
     sbom_311 = json.loads(py311_sbom_path.read_text(encoding="utf-8"))
     versions_311 = {c["name"]: c["version"] for c in sbom_311["components"]}
+    assert set(versions_311) == {"numpy"}
     assert versions_311["numpy"].startswith("2.4.")
-    assert versions_311["pyproj"].startswith("3.7.")

@@ -288,7 +288,7 @@ pub fn sincosd_simd<S: SimdF64>(deg: S) -> (S, S) {
 /// Computes `(tan_num, tan_den)` for `|x| < pi / 2` radians such that
 /// `tan_num / tan_den == tan(x)` with `tan_den > 0.0` and the sign of `x` applied to `tan_num`.
 ///
-/// Reuses [`sincos_rad_fast`] (`sin <= 0.51 ULP`, `cos <= 0.53 ULP`) with zero division so
+/// Reuses `sincos_rad_fast` (`sin <= 0.51 ULP`, `cos <= 0.53 ULP`) with zero division so
 /// batch rhumb kernels can fuse `((1/xc1) + (1/xc2)) * tan(0.5 * chi12)` into a single
 /// hardware division `(xc1 + xc2) * tan_num / (xc1 * xc2 * tan_den)` (`ratio <= 1.5 ULP`).
 #[inline(always)]
@@ -306,7 +306,7 @@ pub fn tan_half_chi_num_den<S: SimdF64>(x: S) -> (S, S) {
 
 /// Computes `tan(x)` for `|x| < pi / 2` radians (`<= 0.65 ULP`, typically `<= 0.54 ULP`).
 ///
-/// Folds `|x| > pi / 4` via compensated `PI_2_HI + PI_2_LO`, reuses [`sincos_rad_pair`],
+/// Folds `|x| > pi / 4` via compensated `PI_2_HI + PI_2_LO`, reuses `sincos_rad_pair`,
 /// and finishes with a single hardware division plus 1-step residual refinement.
 #[inline(always)]
 pub fn tan_half_chi<S: SimdF64>(x: S) -> S {
@@ -669,7 +669,7 @@ pub fn sincos_rad_small<S: SimdF64>(r: S) -> (S, S) {
 
 /// Computes `(sin(x_rad), cos(x_rad))` for `|x_rad| <= 1e4` radians (`<= 0.55 ULP`).
 ///
-/// Uses 4-word (152-bit) Cody-Waite reduction mod `pi / 2` followed by [`sincos_rad_fast`]
+/// Uses 4-word (152-bit) Cody-Waite reduction mod `pi / 2` followed by `sincos_rad_fast`
 /// and branchless quadrant reconstruction.
 #[inline(always)]
 pub fn sincos_rad_simd<S: SimdF64>(x_rad: S) -> (S, S) {

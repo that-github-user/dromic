@@ -1,12 +1,31 @@
-//! Fused native Rust WGS84 geometry solvers (`intersect`, `cross_track`, `nearest_path`).
+//! Fused native Rust WGS84 and arbitrary-ellipsoid geometry solvers (`intersect`,
+//! `rhumb_geodesic`, `cross_track`, `nearest_path`).
 //!
 //! All solvers are 100% safe Rust (`#![deny(unsafe_code)]`), preserve strict `0-ULP`
 //! single-thread / multi-thread determinism (`1T == MT`) via `crate::pool`, and avoid
 //! initializing Rayon when `threads == Some(1)` or `!parallel`.
+//!
+//! # Example
+//!
+//! ```
+//! use dromic_core::geometry::{
+//!     geodesic_cross_track_scalar, geodesic_intersect_scalar, geodesic_rhumb_intersect_scalar,
+//! };
+//!
+//! let (lat, lon, s1, s2) = geodesic_intersect_scalar(0.0, 0.0, 45.0, 0.0, 2.0, 315.0);
+//! assert!(lat > 0.0 && (lon - 1.0).abs() < 1e-6 && s1 > 0.0 && s2 > 0.0);
+//!
+//! let (rlat, rlon, sg, sr) = geodesic_rhumb_intersect_scalar(0.0, 0.0, 45.0, 0.0, 2.0, 315.0);
+//! assert!(rlat > 0.0 && (rlon - 1.0).abs() < 1e-3 && sg > 0.0 && sr > 0.0);
+//!
+//! let (xtd, atd) = geodesic_cross_track_scalar(0.0, 0.0, 0.0, 10.0, 1.0, 5.0, false);
+//! assert!(xtd < 0.0 && atd > 500_000.0);
+//! ```
 
 pub mod cross_track;
 pub mod intersect;
 pub mod nearest_path;
+pub mod rhumb_geodesic;
 
 use crate::geodesic::line::GeodLineState;
 
@@ -45,4 +64,13 @@ pub use intersect::{
 pub use nearest_path::{
     geodesic_nearest_on_path_batch, geodesic_nearest_on_path_scalar, rhumb_nearest_on_path_batch,
     rhumb_nearest_on_path_scalar,
+};
+pub use rhumb_geodesic::{
+    GeodRhumbHit, MAX_SEGMENT_HITS, SegmentIntersections, geodesic_rhumb_intersect_batch,
+    geodesic_rhumb_intersect_ellipsoid_batch, geodesic_rhumb_intersect_ellipsoid_scalar,
+    geodesic_rhumb_intersect_scalar, geodesic_rhumb_segment_intersect_batch,
+    geodesic_rhumb_segment_intersect_ellipsoid_batch,
+    geodesic_rhumb_segment_intersect_ellipsoid_scalar, geodesic_rhumb_segment_intersect_scalar,
+    geodesic_rhumb_segment_intersections_ellipsoid_scalar,
+    geodesic_rhumb_segment_intersections_scalar,
 };

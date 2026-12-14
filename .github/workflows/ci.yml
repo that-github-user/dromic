@@ -93,6 +93,102 @@ jobs:
           python -m pip wheel --no-deps --no-build-isolation -w dist .
           python -m pytest tests/test_packaging.py -v
 
+  test-numpy-only:
+    name: Test numpy-only (zero pyproj)
+    runs-on: ubuntu-24.04
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+
+      - name: Install core dromic (numpy-only) and pytest without pyproj/numba/dromic-rs
+        run: |
+          python -m pip install --upgrade pip hatchling
+          python -m pip install --no-build-isolation -e .
+          python -m pip install "pytest>=8.0"
+
+      - name: Verify 1-package numpy-only lockfile hash resolution (dry-run)
+        run: python -m pip install --dry-run --ignore-installed --no-deps --require-hashes -r requirements/lock-runtime.txt
+
+      - name: Verify zero-pyproj import and pure-NumPy geodesic, rhumb, polygon, intersection, and GeoArrow paths
+        shell: python
+        run: |
+          import importlib.util
+          import math
+          import sys
+          import numpy as np
+
+          for forbidden in ("pyproj", "numba", "dromic_rs"):
+              assert importlib.util.find_spec(forbidden) is None, f"Unexpected optional package installed: {forbidden}"
+
+          import dromic
+
+          assert dromic.get_rhumb_backend() == "numpy", dromic.get_rhumb_backend()
+          assert dromic.get_geodesic_backend() == "numpy", dromic.get_geodesic_backend()
+          assert dromic.get_backend() == "numpy", dromic.get_backend()
+
+          azi1, azi2, s12 = dromic.geodesic_inverse(36.85, -76.29, 50.80, -1.09)
+          lat2, lon2, azi2_fwd = dromic.geodesic_direct(36.85, -76.29, azi1, s12)
+          assert math.isclose(lat2, 50.80, abs_tol=1e-9)
+          assert math.isclose(lon2, -1.09, abs_tol=1e-9)
+          assert math.isclose(azi2, azi2_fwd, abs_tol=1e-8)
+
+          r_azi, r_s12 = dromic.rhumb_inverse(36.85, -76.29, 50.80, -1.09)
+          r_lat2, r_lon2 = dromic.rhumb_direct(36.85, -76.29, r_azi, r_s12)
+          assert math.isclose(r_lat2, 50.80, abs_tol=1e-9)
+          assert math.isclose(r_lon2, -1.09, abs_tol=1e-9)
+
+          g_area, g_perim = dromic.geodesic_polygon_area_perimeter(
+              [0.0, 0.0, 1.0, 1.0], [0.0, 1.0, 1.0, 0.0]
+          )
+          assert g_area > 1.2e10 and g_perim > 4.4e5
+          if hasattr(dromic, "rhumb_polygon_area_perimeter"):
+              r_area, r_perim = dromic.rhumb_polygon_area_perimeter(
+                  [0.0, 0.0, 1.0, 1.0], [0.0, 1.0, 1.0, 0.0]
+              )
+              assert r_area > 1.2e10 and r_perim > 4.4e5
+
+          ix_lat, ix_lon, s1, s2 = dromic.geodesic_intersect(0.0, 0.0, 45.0, 0.0, 2.0, 315.0)
+          assert math.isfinite(ix_lat) and math.isfinite(ix_lon) and s1 > 0.0 and s2 > 0.0
+          sx_lat, sx_lon, ss1, ss2 = dromic.geodesic_segment_intersect(
+              -1.0, -1.0, 1.0, 1.0, -1.0, 1.0, 1.0, -1.0
+          )
+          assert math.isclose(sx_lat, 0.0, abs_tol=1e-9) and math.isclose(sx_lon, 0.0, abs_tol=1e-9)
+          if hasattr(dromic, "geodesic_rhumb_intersect"):
+              gr_lat, gr_lon, gs, rs = dromic.geodesic_rhumb_intersect(
+                  0.0, 0.0, 45.0, 0.0, 2.0, 315.0
+              )
+              assert math.isfinite(gr_lat) and math.isfinite(gr_lon) and gs > 0.0 and rs > 0.0
+
+          xtd, atd = dromic.geodesic_cross_track(0.0, 0.0, 0.0, 10.0, 1.0, 5.0, clamp=True)
+          assert math.isfinite(xtd) and math.isfinite(atd)
+          leg, n_xtd, n_atd = dromic.geodesic_nearest_on_path(
+              [0.0, 0.0, 1.0], [0.0, 2.0, 2.0], 0.5, 1.0
+          )
+          assert leg in (0, 1) and math.isfinite(n_xtd) and math.isfinite(n_atd)
+
+          pts = np.array([[36.85, -76.29], [50.80, -1.09], [35.68, 139.69]], dtype=np.float64)
+          assert dromic.geodesic_pdist(pts).shape == (3, 3)
+          if hasattr(dromic, "to_geoarrow"):
+              ga = dromic.to_geoarrow(pts)
+              roundtrip = dromic.from_lonlat(ga)
+              np.testing.assert_array_equal(roundtrip, pts)
+
+          assert not ({"pyproj", "numba", "dromic_rs"} & set(sys.modules))
+
+      - name: Run numpy-only pytest suites (zero pyproj)
+        run: |
+          SUITES=(tests/test_api_conventions.py tests/test_scalar_fastpaths.py tests/test_oracle_scale.py)
+          for extra in tests/test_numpy_geodesic.py tests/test_rhumb_area.py tests/test_rhumb_geodesic_intersect.py tests/test_geoarrow.py tests/test_v07_*.py; do
+            if [ -f "$extra" ]; then
+              SUITES+=("$extra")
+            fi
+          done
+          pytest "${SUITES[@]}" -v
+
   benchmark:
     name: Benchmark (${{ matrix.target.arch }})
     needs: [config]

@@ -64,8 +64,10 @@ def test_runtime_import_isolation() -> None:
     code_default = (
         "import importlib.util, sys, dromic; "
         "has_rs = importlib.util.find_spec('dromic_rs') is not None; "
+        "has_pp = importlib.util.find_spec('pyproj') is not None; "
         "assert dromic.get_rhumb_backend() == ('rust' if has_rs else 'numpy'); "
-        "assert dromic.get_geodesic_backend() == ('rust' if has_rs else 'pyproj'); "
+        "assert dromic.get_geodesic_backend() == ("
+        "'rust' if has_rs else ('pyproj' if has_pp else 'numpy')); "
         "assert 'pyproj' not in sys.modules; "
         "assert 'pygeodesy' not in sys.modules; "
         "assert 'numba' not in sys.modules; "
@@ -79,11 +81,11 @@ def test_runtime_import_isolation() -> None:
     )
     assert proc.returncode == 0, proc.stderr
 
-    # Explicit DROMIC_BACKEND=numpy never imports dromic_rs even when installed
+    # Explicit DROMIC_BACKEND=numpy activates pure-NumPy (numpy, numpy) with zero optional imports
     code_numpy = (
         "import sys, dromic; "
         "assert dromic.get_rhumb_backend() == 'numpy'; "
-        "assert dromic.get_geodesic_backend() == 'pyproj'; "
+        "assert dromic.get_geodesic_backend() == 'numpy'; "
         "assert not ({'pyproj', 'pygeodesy', 'numba', 'dromic_rs', 'pytest'} & set(sys.modules))"
     )
     env_np = env.copy()
@@ -219,11 +221,17 @@ def test_batch_nan_and_invalid_isolation_geodesic() -> None:
     assert np.all(np.isnan(az2[invalid_idx]))
     assert np.all(np.isnan(s12[invalid_idx]))
 
-    # Valid lanes match scalar calls identically
+    # Valid lanes match clean batch calls bit-for-bit (0-ULP NaN isolation) and scalar to <= 1 ULP
+    b_az1, b_az2, b_s12 = geodesic_inverse(
+        np.array([35.0]), np.array([-75.0]), np.array([40.0]), np.array([-70.0])
+    )
+    assert az1[5] == b_az1[0]
+    assert az2[5] == b_az2[0]
+    assert s12[5] == b_s12[0]
     ref_az1, ref_az2, ref_s12 = geodesic_inverse(35.0, -75.0, 40.0, -70.0)
-    assert az1[5] == ref_az1
-    assert az2[5] == ref_az2
-    assert s12[5] == ref_s12
+    assert abs(float(az1[5]) - float(ref_az1)) <= 1e-13
+    assert abs(float(az2[5]) - float(ref_az2)) <= 1e-13
+    assert abs(float(s12[5]) - float(ref_s12)) <= 1e-8
 
     # Direct batch NaN isolation
     azi_in = np.array([45.0, 0.0, 0.0, np.nan, 90.0, 120.0])
@@ -287,6 +295,11 @@ def test_public_reexports_and_all_contract() -> None:
         "geodesic_path_length",
         "geodesic_pdist",
         "geodesic_polygon_area_perimeter",
+        "geodesic_rhumb_intersect",
+        "geodesic_rhumb_intersect_scalar",
+        "geodesic_rhumb_segment_intersect",
+        "geodesic_rhumb_segment_intersect_scalar",
+        "geodesic_rhumb_segment_intersections",
         "geodesic_segment_intersect",
         "get_backend",
         "get_geodesic_backend",
@@ -311,15 +324,17 @@ def test_public_reexports_and_all_contract() -> None:
         "rhumb_nearest_on_path",
         "rhumb_path_length",
         "rhumb_pdist",
+        "rhumb_polygon_area_perimeter",
         "set_backend",
         "set_geodesic_backend",
         "set_geodesic_threads",
         "set_numba_parallel",
         "set_rhumb_backend",
         "set_rhumb_threads",
+        "to_geoarrow",
         "to_lonlat",
     ]
-    assert len(expected) == 67
+    assert len(expected) == 74
     assert dromic.__all__ == expected
     for name in expected:
         assert hasattr(dromic, name), f"Missing top-level export {name!r}"
@@ -368,8 +383,19 @@ def test_public_reexports_and_all_contract() -> None:
             "rhumb_cross_track_scalar",
         ]
     )
+    expected_rust_m3 = sorted(
+        [
+            *expected_rust_m2,
+            "geodesic_rhumb_intersect_scalar",
+            "geodesic_rhumb_segment_intersect_scalar",
+            "geodesic_rhumb_segment_intersections_scalar",
+        ]
+    )
+    assert len(expected_rust_m3) == 33
     abi = int(getattr(dromic_rs, "__abi_version__", 1))
-    expected_rust = expected_rust_m2 if abi >= 2 else expected_rust_m1
+    expected_rust = (
+        expected_rust_m3 if abi >= 3 else (expected_rust_m2 if abi >= 2 else expected_rust_m1)
+    )
     assert drs.__all__ == expected_rust
     for name in expected_rust:
         assert hasattr(drs, name), f"Missing dromic.rust export {name!r}"

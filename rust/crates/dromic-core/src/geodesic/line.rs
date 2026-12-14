@@ -43,20 +43,25 @@ pub struct GeodLineState {
     pub lon1_norm: f64,
     /// Initial forward azimuth in degrees.
     pub azi1: f64,
-    /// `sin(alpha1)` and `cos(alpha1)`.
+    /// Sine of initial azimuth `sin(alpha1)`.
     pub salp1: f64,
+    /// Cosine of initial azimuth `cos(alpha1)`.
     pub calp1: f64,
-    /// Equatorial crossing azimuth `(sin(alpha0), cos(alpha0))`.
+    /// Sine of equatorial crossing azimuth `sin(alpha0)`.
     pub salp0: f64,
+    /// Cosine of equatorial crossing azimuth `cos(alpha0)`.
     pub calp0: f64,
-    /// Initial auxiliary sphere arc `(sin(sigma1), cos(sigma1))`.
+    /// Sine of initial auxiliary sphere arc `sin(sigma1)`.
     pub ssig1: f64,
+    /// Cosine of initial auxiliary sphere arc `cos(sigma1)`.
     pub csig1: f64,
-    /// Initial auxiliary sphere longitude `(sin(omega1), cos(omega1))` (unit-normalized).
+    /// Sine of initial auxiliary sphere longitude `sin(omega1)` (unit-normalized).
     pub somg1: f64,
+    /// Cosine of initial auxiliary sphere longitude `cos(omega1)` (unit-normalized).
     pub comg1: f64,
-    /// Initial scaled arc `(sin(tau1), cos(tau1))`.
+    /// Sine of initial scaled arc `sin(tau1)`.
     pub stau1: f64,
+    /// Cosine of initial scaled arc `cos(tau1)`.
     pub ctau1: f64,
     /// `k^2 = ep2 * calp0^2`.
     pub k2: f64,
