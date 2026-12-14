@@ -4,10 +4,11 @@ Import this submodule when calling scalar rhumb, geodesic, or geometry kernels i
 Python loops to avoid wrapper dispatch overhead (`~75-150 ns` per call) or to inspect the
 runtime-dispatched SIMD instruction set (`cpu_isa()`).
 
-Importing `dromic` itself never imports `dromic_rs`; the compiled extension is loaded
-only when `dromic.rust` is explicitly imported (or when `set_backend("rust")` /
-`set_rhumb_backend("rust")` / `set_geodesic_backend("rust")` is called). Requires the
-optional extra `pip install "dromic[rust]"`.
+When `dromic-rs` is installed (`pip install "dromic[rust]"`), importing `dromic`
+automatically activates the `'rust'` backend unless overridden by `DROMIC_BACKEND=numpy`
+(or `DROMIC_BACKEND=numba`). When `dromic-rs` is not installed, `dromic` stays on
+pure-Python `'numpy'` / `'pyproj'` with zero compiled imports. Requires the optional
+extra `pip install "dromic[rust]"`.
 
 Examples
 --------

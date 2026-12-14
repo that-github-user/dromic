@@ -310,20 +310,44 @@ class _StrictSwapArray:
 
 
 def test_m2_default_lazy_import_geodesic_controls_and_auto_backend() -> None:
-    """Default import stays `numpy`/`pyproj` with zero eager imports; `auto` resolves cleanly."""
-    # 1. Default unset DROMIC_BACKEND: zero pyproj / numba / dromic_rs imports
-    code_default = (
-        "import sys, dromic\n"
+    """Default import auto-activates Rust if installed, else numpy/pyproj; auto resolves."""
+    # 1a. Default unset DROMIC_BACKEND without dromic_rs: numpy/pyproj, zero pyproj/numba imports
+    code_no_rs = (
+        "import sys\n"
+        "sys.modules['dromic_rs'] = None\n"
+        "import dromic\n"
         "assert dromic.get_backend() == 'numpy'\n"
         "assert dromic.get_rhumb_backend() == 'numpy'\n"
         "assert dromic.get_geodesic_backend() == 'pyproj'\n"
-        "assert not ({'dromic_rs', 'numba', 'pyproj', 'pygeodesy', 'pytest'} & set(sys.modules))\n"
+        "assert not ({'numba', 'pyproj', 'pygeodesy', 'pytest'} & set(sys.modules))\n"
         "pts = dromic.from_lonlat([[-76.29, 36.85], [-5.53, 50.11]])\n"
         "assert pts.shape == (2, 2) and pts[0, 0] == 36.85 and pts[0, 1] == -76.29\n"
         "back = dromic.to_lonlat(pts)\n"
         "assert back[0, 0] == -76.29 and back[0, 1] == 36.85\n"
         "dromic.rhumb_inverse(10.0, 20.0, 30.0, 40.0)\n"
-        "assert not ({'dromic_rs', 'numba', 'pyproj'} & set(sys.modules))\n"
+        "assert not ({'numba', 'pyproj'} & set(sys.modules))\n"
+    )
+    proc_no_rs = subprocess.run(
+        [sys.executable, "-c", code_no_rs],
+        env=_clean_env(),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc_no_rs.returncode == 0, f"Pure-Python M2 isolation failed:\n{proc_no_rs.stderr}"
+
+    # 1b. Default unset DROMIC_BACKEND on host: auto-Rust if dromic_rs installed, zero pyproj/numba
+    code_default = (
+        "import importlib.util, sys, dromic\n"
+        "has_rs = importlib.util.find_spec('dromic_rs') is not None\n"
+        "assert dromic.get_backend() == ('rust' if has_rs else 'numpy')\n"
+        "assert dromic.get_rhumb_backend() == ('rust' if has_rs else 'numpy')\n"
+        "assert dromic.get_geodesic_backend() == ('rust' if has_rs else 'pyproj')\n"
+        "assert not ({'numba', 'pyproj', 'pygeodesy', 'pytest'} & set(sys.modules))\n"
+        "dromic.rhumb_inverse(10.0, 20.0, 30.0, 40.0)\n"
+        "if has_rs:\n"
+        "    dromic.geodesic_inverse(10.0, 20.0, 30.0, 40.0)\n"
+        "assert not ({'numba', 'pyproj'} & set(sys.modules))\n"
     )
     proc_def = subprocess.run(
         [sys.executable, "-c", code_default],
@@ -332,7 +356,24 @@ def test_m2_default_lazy_import_geodesic_controls_and_auto_backend() -> None:
         text=True,
         check=False,
     )
-    assert proc_def.returncode == 0, f"Default M2 lazy isolation failed:\n{proc_def.stderr}"
+    assert proc_def.returncode == 0, f"Default M2 auto-Rust isolation failed:\n{proc_def.stderr}"
+
+    # 1c. Explicit DROMIC_BACKEND=numpy overrides auto-Rust without importing dromic_rs
+    code_np_override = (
+        "import sys, dromic\n"
+        "assert dromic.get_backend() == 'numpy'\n"
+        "assert dromic.get_rhumb_backend() == 'numpy'\n"
+        "assert dromic.get_geodesic_backend() == 'pyproj'\n"
+        "assert not ({'dromic_rs', 'numba', 'pyproj', 'pygeodesy', 'pytest'} & set(sys.modules))\n"
+    )
+    proc_np = subprocess.run(
+        [sys.executable, "-c", code_np_override],
+        env=_clean_env(DROMIC_BACKEND="numpy"),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc_np.returncode == 0, f"DROMIC_BACKEND=numpy override failed:\n{proc_np.stderr}"
 
     # 2. DROMIC_BACKEND=auto fallback when neither dromic_rs nor numba is available -> numpy/pyproj
     code_auto_none = (

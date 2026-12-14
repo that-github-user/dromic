@@ -6,8 +6,9 @@ ellipsoids with `|f| <= 1/100` (WGS84, GRS80, NAD83, Clarke 1866, Mars, Moon, sp
 an exact Clenshaw-free spherical fast path when `f == 0`.
 
 Constructing an `Ellipsoid` never imports `pyproj`; `pyproj.Geod(a=..., f=...)` is created
-lazily only when a geodesic method is invoked under the default `'pyproj'` geodesic
-backend (zero `pyproj` import when `geodesic_backend='rust'` is active).
+lazily only when a geodesic method is invoked under the `'pyproj'` geodesic backend
+(zero `pyproj` import when `geodesic_backend='rust'` is active, which is automatic when
+`dromic-rs` is installed).
 """
 
 from __future__ import annotations

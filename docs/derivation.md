@@ -289,7 +289,7 @@ $$
 
 ## 5. Ellipsoidal Geodesic (Orthodrome) Solver
 
-In default pure-Python mode (`get_geodesic_backend() == "pyproj"`), geodesic operations delegate strictly to public `pyproj.Geod` methods (GeographicLib C, lazily imported on first geodesic call). When `dromic[rust]` is active (`set_backend("rust")` or `set_geodesic_backend("rust")`), all geodesic, polygon, matrix, and spatial queries execute natively in pure Rust SIMD implementing Karney (2013) [3] with zero `pyproj` import.
+In pure-Python mode (`get_geodesic_backend() == "pyproj"`), geodesic operations delegate strictly to public `pyproj.Geod` methods (GeographicLib C, lazily imported on first geodesic call). When `dromic[rust]` is active (automatic on import when `dromic-rs` is installed, or via `set_backend("rust")` / `set_geodesic_backend("rust")`), all geodesic, polygon, matrix, and spatial queries execute natively in pure Rust SIMD implementing Karney (2013) [3] with zero `pyproj` import.
 
 ### 5.1 Auxiliary-Sphere Mapping and Order-6 Integral Series
 

@@ -60,21 +60,38 @@ def _ang_err(a: Any, b: Any) -> float:
 
 
 def test_runtime_import_isolation() -> None:
-    """Importing dromic must never eagerly import optional, test, or lazy dependencies."""
-    code = (
-        "import sys, dromic; "
+    """Importing dromic never eagerly imports pyproj/numba/dev deps; auto-Rust only if installed."""
+    code_default = (
+        "import importlib.util, sys, dromic; "
+        "has_rs = importlib.util.find_spec('dromic_rs') is not None; "
+        "assert dromic.get_rhumb_backend() == ('rust' if has_rs else 'numpy'); "
+        "assert dromic.get_geodesic_backend() == ('rust' if has_rs else 'pyproj'); "
         "assert 'pyproj' not in sys.modules; "
         "assert 'pygeodesy' not in sys.modules; "
         "assert 'numba' not in sys.modules; "
-        "assert 'dromic_rs' not in sys.modules; "
-        "assert 'pytest' not in sys.modules"
+        "assert 'pytest' not in sys.modules; "
+        "assert ('dromic_rs' in sys.modules) == has_rs"
     )
     env = os.environ.copy()
     env.pop("DROMIC_BACKEND", None)
     proc = subprocess.run(
-        [sys.executable, "-c", code], env=env, capture_output=True, text=True, check=False
+        [sys.executable, "-c", code_default], env=env, capture_output=True, text=True, check=False
     )
     assert proc.returncode == 0, proc.stderr
+
+    # Explicit DROMIC_BACKEND=numpy never imports dromic_rs even when installed
+    code_numpy = (
+        "import sys, dromic; "
+        "assert dromic.get_rhumb_backend() == 'numpy'; "
+        "assert dromic.get_geodesic_backend() == 'pyproj'; "
+        "assert not ({'pyproj', 'pygeodesy', 'numba', 'dromic_rs', 'pytest'} & set(sys.modules))"
+    )
+    env_np = env.copy()
+    env_np["DROMIC_BACKEND"] = "numpy"
+    proc_np = subprocess.run(
+        [sys.executable, "-c", code_numpy], env=env_np, capture_output=True, text=True, check=False
+    )
+    assert proc_np.returncode == 0, proc_np.stderr
 
 
 def test_wrap360_ieee_boundaries() -> None:

@@ -427,38 +427,109 @@ class _StrictArrayMinimal:
 
 
 def test_default_import_lazy_isolation_and_invalid_env_var() -> None:
-    """Default `import dromic` stays `'numpy'`, never imports `dromic_rs`/`numba`/`pyproj`."""
-    # 1. Unset DROMIC_BACKEND: pure numpy default, zero optional imports even after calls
-    code_default = (
-        "import sys, dromic; "
-        "assert dromic.get_rhumb_backend() == 'numpy'; "
-        "assert dromic.get_backend() == 'numpy'; "
-        "assert not ({'dromic_rs', 'numba', 'pyproj', 'pygeodesy', 'pytest'} & set(sys.modules)); "
-        "dromic.rhumb_inverse(10.0, 20.0, 30.0, 40.0); "
-        "dromic.MARS.rhumb_direct(0.0, 0.0, 45.0, 1000.0); "
-        "dromic.RhumbPointTable([0.0, 1.0], [0.0, 1.0]).distance_edges([0], [1]); "
-        "assert not ({'dromic_rs', 'numba', 'pyproj'} & set(sys.modules))"
+    """Default import auto-activates Rust if installed; never eagerly imports numba/pyproj."""
+    # 1. Unset and empty DROMIC_BACKEND without dromic_rs: pure numpy/pyproj, zero optional imports
+    code_no_rs = (
+        "import sys\n"
+        "sys.modules['dromic_rs'] = None\n"
+        "import dromic\n"
+        "assert dromic.get_rhumb_backend() == 'numpy'\n"
+        "assert dromic.get_geodesic_backend() == 'pyproj'\n"
+        "assert dromic.get_backend() == 'numpy'\n"
+        "assert not ({'numba', 'pyproj', 'pygeodesy', 'pytest'} & set(sys.modules))\n"
+        "dromic.rhumb_inverse(10.0, 20.0, 30.0, 40.0)\n"
+        "dromic.MARS.rhumb_direct(0.0, 0.0, 45.0, 1000.0)\n"
+        "dromic.RhumbPointTable([0.0, 1.0], [0.0, 1.0]).distance_edges([0], [1])\n"
+        "assert not ({'numba', 'pyproj'} & set(sys.modules))\n"
     )
-    proc_def = subprocess.run(
-        [sys.executable, "-c", code_default],
+    for extra_env in ({}, {"DROMIC_BACKEND": ""}, {"DROMIC_BACKEND": "   "}):
+        proc = subprocess.run(
+            [sys.executable, "-c", code_no_rs],
+            env=_clean_env(**extra_env),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert proc.returncode == 0, f"Pure-Python default failed ({extra_env}):\n{proc.stderr}"
+
+    # 2. Unset and empty DROMIC_BACKEND with host environment: auto-Rust when dromic_rs installed
+    code_default_host = (
+        "import importlib.util, sys, dromic\n"
+        "has_rs = importlib.util.find_spec('dromic_rs') is not None\n"
+        "assert dromic.get_rhumb_backend() == ('rust' if has_rs else 'numpy')\n"
+        "assert dromic.get_geodesic_backend() == ('rust' if has_rs else 'pyproj')\n"
+        "assert dromic.get_backend() == ('rust' if has_rs else 'numpy')\n"
+        "assert not ({'numba', 'pyproj', 'pygeodesy', 'pytest'} & set(sys.modules))\n"
+        "dromic.rhumb_inverse(10.0, 20.0, 30.0, 40.0)\n"
+        "dromic.MARS.rhumb_direct(0.0, 0.0, 45.0, 1000.0)\n"
+        "dromic.RhumbPointTable([0.0, 1.0], [0.0, 1.0]).distance_edges([0], [1])\n"
+        "if has_rs:\n"
+        "    dromic.geodesic_inverse(10.0, 20.0, 30.0, 40.0)\n"
+        "assert not ({'numba', 'pyproj'} & set(sys.modules))\n"
+    )
+    for extra_env in ({}, {"DROMIC_BACKEND": ""}):
+        proc_def = subprocess.run(
+            [sys.executable, "-c", code_default_host],
+            env=_clean_env(**extra_env),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert proc_def.returncode == 0, (
+            f"Host default isolation failed ({extra_env}):\n{proc_def.stderr}"
+        )
+
+    # 3. Explicit DROMIC_BACKEND=numpy forces pure-Python with zero dromic_rs import
+    code_force_np = (
+        "import sys, dromic\n"
+        "assert dromic.get_rhumb_backend() == 'numpy'\n"
+        "assert dromic.get_geodesic_backend() == 'pyproj'\n"
+        "assert dromic.get_backend() == 'numpy'\n"
+        "assert not ({'dromic_rs', 'numba', 'pyproj', 'pygeodesy', 'pytest'} & set(sys.modules))\n"
+        "dromic.rhumb_inverse(10.0, 20.0, 30.0, 40.0)\n"
+        "assert not ({'dromic_rs', 'numba', 'pyproj'} & set(sys.modules))\n"
+    )
+    proc_np = subprocess.run(
+        [sys.executable, "-c", code_force_np],
+        env=_clean_env(DROMIC_BACKEND="numpy"),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc_np.returncode == 0, f"DROMIC_BACKEND=numpy isolation failed:\n{proc_np.stderr}"
+
+    # 4. ABI-mismatched dromic_rs on default import warns and falls back cleanly to numpy/pyproj;
+    #    explicit set_backend('rust') still raises ImportError
+    code_bad_abi = (
+        "import sys, types, warnings\n"
+        "fake = types.ModuleType('dromic_rs')\n"
+        "fake.__abi_version__ = 999\n"
+        "sys.modules['dromic_rs'] = fake\n"
+        "with warnings.catch_warnings(record=True) as rec:\n"
+        "    warnings.simplefilter('always')\n"
+        "    import dromic\n"
+        "assert len(rec) == 1 and issubclass(rec[0].category, UserWarning), rec\n"
+        "msg = str(rec[0].message)\n"
+        "assert 'ABI' in msg and 'dromic[rust]' in msg, msg\n"
+        "assert dromic.get_rhumb_backend() == 'numpy'\n"
+        "assert dromic.get_geodesic_backend() == 'pyproj'\n"
+        "try:\n"
+        "    dromic.set_backend('rust')\n"
+        "except ImportError as exc:\n"
+        "    assert 'ABI' in str(exc) and 'dromic[rust]' in str(exc), str(exc)\n"
+        "else:\n"
+        "    raise AssertionError('Expected ImportError for set_backend(rust) with bad ABI')\n"
+    )
+    proc_abi = subprocess.run(
+        [sys.executable, "-c", code_bad_abi],
         env=_clean_env(),
         capture_output=True,
         text=True,
         check=False,
     )
-    assert proc_def.returncode == 0, f"Default isolation failed:\n{proc_def.stderr}"
+    assert proc_abi.returncode == 0, f"ABI fallback warning check failed:\n{proc_abi.stderr}"
 
-    # 2. Empty DROMIC_BACKEND="": behaves identically to unset
-    proc_empty = subprocess.run(
-        [sys.executable, "-c", code_default],
-        env=_clean_env(DROMIC_BACKEND=""),
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert proc_empty.returncode == 0, f"Empty DROMIC_BACKEND failed:\n{proc_empty.stderr}"
-
-    # 3. Invalid DROMIC_BACKEND=bogus must fail loudly with ValueError on import
+    # 5. Invalid DROMIC_BACKEND=bogus must fail loudly with ValueError on import
     code_bogus = (
         "try:\n"
         "    import dromic\n"
@@ -476,13 +547,14 @@ def test_default_import_lazy_isolation_and_invalid_env_var() -> None:
     )
     assert proc_bogus.returncode == 0, f"DROMIC_BACKEND=bogus check failed:\n{proc_bogus.stderr}"
 
-    # 4. Missing dromic_rs raises actionable ImportError mentioning `dromic[rust]`
+    # 6. Missing dromic_rs raises actionable ImportError mentioning `dromic[rust]`
     code_missing = (
         "import sys\n"
         "sys.modules['dromic_rs'] = None\n"
         "import dromic\n"
         "for fn in (\n"
         "    lambda: dromic.set_rhumb_backend('rust'),\n"
+        "    lambda: dromic.set_geodesic_backend('rust'),\n"
         "    lambda: dromic.set_backend('rust'),\n"
         "):\n"
         "    try:\n"

@@ -8,6 +8,7 @@ import importlib
 import math
 import os
 import threading
+import warnings
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager
 from typing import Any, Literal, NamedTuple, Protocol, overload
@@ -1033,13 +1034,15 @@ def set_rhumb_backend(
     parallel: bool | None = None,
     parallel_threshold: int | None = None,
 ) -> None:
-    """Select the process-wide rhumb line backend (`'numpy'` default, `'numba'`, or `'rust'`).
+    """Select the process-wide rhumb line backend (`'numpy'`, `'numba'`, or `'rust'`).
 
-    Optional backends are imported lazily (`'numba'` enforces `fastmath=False`; `'rust'`
-    dispatches runtime multi-ISA SIMD + Rayon via `dromic-rs`). Optional `parallel` and
-    `parallel_threshold` configure multi-core dispatch for large batches. Active
-    `with rhumb_backend(...):` / `with backend(...):` scopes take precedence within
-    their own thread / asyncio task until they exit.
+    On import, `dromic` automatically activates `'rust'` when the optional `dromic-rs`
+    companion wheel is installed, and defaults to `'numpy'` otherwise (never eagerly
+    importing `numba` or `pyproj`). Optional backends are imported lazily (`'numba'`
+    enforces `fastmath=False`; `'rust'` dispatches runtime multi-ISA SIMD + Rayon via
+    `dromic-rs`). Optional `parallel` and `parallel_threshold` configure multi-core
+    dispatch for large batches. Active `with rhumb_backend(...):` / `with backend(...):`
+    scopes take precedence within their own thread / asyncio task until they exit.
     """
     _validate_backend_args(backend, parallel_threshold)
     kern = _kernels_for_backend(backend)
@@ -1061,11 +1064,13 @@ def set_geodesic_backend(
     parallel: bool | None = None,
     parallel_threshold: int | None = None,
 ) -> None:
-    """Select the process-wide geodesic backend (`'pyproj'` default, or `'rust'`).
+    """Select the process-wide geodesic backend (`'pyproj'` or `'rust'`).
 
-    When `'rust'` is active, all geodesic, `GeodesicLine`, `Ellipsoid.geodesic_*`,
-    polygon, geometry (`intersect`/`cross_track`/`nearest_on_path`), and
-    `RhumbPointTable(..., metric='geodesic')` operations execute natively in `dromic-rs`
+    On import, `dromic` automatically activates `'rust'` when the optional `dromic-rs`
+    companion wheel is installed, and defaults to `'pyproj'` otherwise (lazily imported
+    on first geodesic call). When `'rust'` is active, all geodesic, `GeodesicLine`,
+    `Ellipsoid.geodesic_*`, polygon, geometry (`intersect`/`cross_track`/`nearest_on_path`),
+    and `RhumbPointTable(..., metric='geodesic')` operations execute natively in `dromic-rs`
     with zero `pyproj` import.
     """
     _validate_geodesic_backend_args(backend, parallel_threshold)
@@ -1088,7 +1093,13 @@ def set_backend(
     parallel: bool | None = None,
     parallel_threshold: int | None = None,
 ) -> None:
-    """Select the process-wide backend (`'numpy'` default, `'numba'`, `'rust'`, or `'auto'`).
+    """Select the process-wide backend (`'numpy'`, `'numba'`, `'rust'`, or `'auto'`).
+
+    On import (when `DROMIC_BACKEND` is unset), `dromic` automatically activates `'rust'`
+    if the dedicated optional `dromic-rs` companion wheel is installed, and otherwise
+    defaults to `'numpy'` / `'pyproj'` (never eagerly importing `numba` or `pyproj`).
+    Set `DROMIC_BACKEND=numpy` (or call `set_backend("numpy")`) to force pure-Python
+    execution even when `dromic-rs` is installed.
 
     Switches both rhumb and geodesic execution atomically:
     - `'rust'` activates native Rust for both rhumb and geodesic (zero `pyproj` import).
@@ -2776,14 +2787,55 @@ _set_wgs84_rhumb_dispatch(
 )
 
 
+def _try_activate_default_rust() -> None:
+    """Auto-activate the dedicated `dromic-rs` companion wheel when installed.
+
+    Leaves the default pure-Python `('numpy', 'pyproj')` backend active when
+    `dromic_rs` is not installed (never eagerly importing `numba` or `pyproj`).
+    If an incompatible or broken `dromic_rs` installation is present, emits a
+    `UserWarning` and falls back cleanly to `('numpy', 'pyproj')`.
+    """
+    try:
+        mod = importlib.import_module("dromic_rs")
+    except ModuleNotFoundError as exc:
+        if exc.name == "dromic_rs":
+            return
+        warnings.warn(
+            f"dromic-rs is installed but failed to import ({exc}); "
+            "falling back to the pure-Python 'numpy'/'pyproj' backend.",
+            UserWarning,
+            stacklevel=3,
+        )
+        return
+    except ImportError as exc:
+        warnings.warn(
+            f"dromic-rs is installed but could not be loaded ({exc}); "
+            "falling back to the pure-Python 'numpy'/'pyproj' backend.",
+            UserWarning,
+            stacklevel=3,
+        )
+        return
+    abi = getattr(mod, "__abi_version__", None)
+    if abi != _EXPECTED_RUST_ABI or not hasattr(mod, "geodesic_inverse_scalar"):
+        warnings.warn(
+            f"Installed dromic-rs has incompatible ABI version {abi!r} "
+            f"(expected {_EXPECTED_RUST_ABI}); falling back to the pure-Python "
+            "'numpy'/'pyproj' backend. "
+            'Upgrade via `pip install --upgrade "dromic[rust]"`.',
+            UserWarning,
+            stacklevel=3,
+        )
+        return
+    set_backend("rust")
+
+
 def _apply_env_backend() -> None:
-    """Opt-in `DROMIC_BACKEND` activation; unset/empty leaves default `'numpy'`/`'pyproj'`."""
+    """Configure startup backend: respect `DROMIC_BACKEND`, else auto-activate `dromic-rs`."""
     val = os.environ.get("DROMIC_BACKEND")
-    if not val:
+    if not val or not val.strip():
+        _try_activate_default_rust()
         return
     cleaned = val.strip()
-    if not cleaned:
-        return
     if cleaned == "numpy":
         set_backend("numpy")
     elif cleaned == "numba":

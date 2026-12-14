@@ -1,4 +1,4 @@
-"""WGS84 geodesic solver & fused geometry over `pyproj.Geod` (default) or native Rust (`dromic-rs`).
+"""WGS84 geodesic solver & fused geometry over `pyproj.Geod` or native Rust (`dromic-rs`).
 
 Conventions:
 - Latitude first in all signatures (swapped internally to pyproj's lon-first order when
