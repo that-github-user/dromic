@@ -1,0 +1,169 @@
+\documentclass[11pt,border=2pt]{standalone}
+\usepackage{amsmath,amssymb}
+\usepackage{tikz}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepgfplotslibrary{groupplots}
+\usetikzlibrary{calc,positioning}
+
+% Restrained colorblind-safe academic palette (print & screen legible)
+\definecolor{colNavy}{HTML}{004488}
+\definecolor{colVermilion}{HTML}{BB3311}
+\definecolor{colTeal}{HTML}{007766}
+\definecolor{colAmber}{HTML}{CC6600}
+\definecolor{colPurple}{HTML}{663399}
+\definecolor{colSky}{HTML}{2B7BBA}
+\definecolor{colSlate}{HTML}{555555}
+
+\pgfplotsset{
+  journal axis/.style={
+    axis background/.style={fill=white},
+    axis line style={line width=0.55pt, black},
+    tick align=inside,
+    tick style={line width=0.4pt, black!80},
+    major tick length=3.2pt,
+    minor tick length=1.8pt,
+    tick label style={font=\scriptsize, black},
+    label style={font=\footnotesize, black},
+    title style={font=\small, black, yshift=2pt},
+    major grid style={line width=0.3pt, draw=black!14},
+    legend style={
+      font=\scriptsize,
+      draw=black!35,
+      fill=white,
+      fill opacity=0.94,
+      text opacity=1,
+      line width=0.4pt,
+      inner sep=2.5pt,
+      row sep=0.8pt,
+      rounded corners=0pt,
+    },
+    legend cell align={left},
+  },
+}
+\begin{document}
+\begin{tikzpicture}
+
+  % ---- Panel (a): Position error vs polar clearance ----
+  \begin{axis}[
+    name=polar_left,
+    journal axis,
+    width=6.20cm,
+    height=5.00cm,
+    scale only axis,
+    xmode=log,
+    x dir=reverse,
+    xmin=4e-10, xmax=2.5,
+    ymin=0, ymax=16.0,
+    xtick={1e0,1e-3,1e-6,1e-9},
+    minor xtick={1e-1,1e-2,1e-4,1e-5,1e-7,1e-8},
+    ytick={0,3,6,9,12,15},
+    xmajorgrids=true,
+    ymajorgrids=true,
+    axis x line*=bottom,
+    xlabel={Polar clearance $\delta = 90^\circ - \phi_{\max}$ (deg)},
+    ylabel={Max.\ surface position error (nanometers)},
+    legend style={
+      at={(0.97,0.96)},
+      anchor=north east,
+      inner sep=2pt,
+      /pgfplots/legend image code/.code={%
+        \draw[mark repeat=2, mark phase=2, #1]
+          plot coordinates {(0cm,0cm) (0.22cm,0cm) (0.44cm,0cm)};
+      },
+    },
+  ]
+    \addplot[colNavy, solid, line width=1.05pt, mark=*, mark size=1.55pt,
+             mark options={fill=colNavy, draw=white, line width=0.3pt}]
+      coordinates {(1.0e+00,0.9468) (1.0e-01,2.4249) (1.0e-02,3.8853) (1.0e-03,0.5333) (1.0e-04,13.1917) (1.0e-05,4.4969) (1.0e-06,1.8415) (1.0e-07,0.7517) (1.0e-08,0.7855) (1.0e-09,0.5387)};
+    \addlegendentry{WGS84}
+
+    \addplot[colTeal, dashed, line width=0.95pt, mark=square*, mark size=1.45pt,
+             mark options={solid, fill=colTeal, draw=white, line width=0.3pt}]
+      coordinates {(1.0e+00,0.7266) (1.0e-01,0.7749) (1.0e-02,0.7054) (1.0e-03,0.6431) (1.0e-04,1.2281) (1.0e-05,1.2019) (1.0e-06,1.7929) (1.0e-07,1.2545) (1.0e-08,1.3023) (1.0e-09,1.1381)};
+    \addlegendentry{Oblate ($+0.01$)}
+
+    \addplot[colPurple, densely dotted, line width=1.0pt, mark=triangle*, mark size=1.8pt,
+             mark options={solid, fill=colPurple}]
+      coordinates {(1.0e+00,1.5773) (1.0e-01,0.9533) (1.0e-02,0.5639) (1.0e-03,0.8823) (1.0e-04,0.5091) (1.0e-05,0.7898) (1.0e-06,1.9552) (1.0e-07,1.1314) (1.0e-08,0.7900) (1.0e-09,0.6293)};
+    \addlegendentry{Prolate ($-0.01$)}
+
+    % Subtle unboxed callout on the single non-monotonic grazing peak
+    \node[anchor=west, font=\scriptsize, text=colNavy, inner sep=1pt]
+      at (axis cs:1.4, 14.2) {Oblique $70^\circ$ (13.19)};
+    \draw[colNavy!70, line width=0.45pt] (axis cs:1.2e-3, 13.75) -- (axis cs:1.6e-4, 13.28);
+  \end{axis}
+
+  % Top physical pole-distance scale for Panel (a) (transparent overlay!)
+  \begin{axis}[
+    journal axis,
+    axis background/.style={fill=none},
+    at={(polar_left.south west)},
+    anchor=south west,
+    width=6.20cm,
+    height=5.00cm,
+    scale only axis,
+    xmode=log,
+    x dir=reverse,
+    xmin=4e-10, xmax=2.5,
+    ymin=0, ymax=16.0,
+    axis x line*=top,
+    axis y line=none,
+    xtick={1e0,1e-3,1e-6,1e-9},
+    xticklabels={$111\,\mathrm{km}$,$111\,\mathrm{m}$,$111\,\mathrm{mm}$,$111\,\mu\mathrm{m}$},
+    xticklabel style={font=\scriptsize, yshift=1pt},
+    xlabel={Distance from North Pole},
+    xlabel style={font=\scriptsize, yshift=-2pt},
+  ]
+  \end{axis}
+
+  % ---- Panel (b): Worst-case error by polar regime ----
+  \begin{axis}[
+    name=polar_right,
+    journal axis,
+    at={(polar_left.south east)},
+    anchor=south west,
+    xshift=3.55cm,
+    width=4.35cm,
+    height=5.00cm,
+    scale only axis,
+    xmin=0, xmax=6.5,
+    ymin=0.1, ymax=8.1,
+    xtick={0,1,2,3,4,5,6},
+    ytick={7.20,6.20,5.20,4.20,2.80,1.80,0.80},
+    yticklabels={{Oblique $35^\circ$ ($45^\circ\mathrm{N}$)},{Oblique $70^\circ$ ($45^\circ\mathrm{N}$)},{Parallel at cap ($90^\circ\mathrm{W}$)},{Meridian ($45^\circ\mathrm{N}$)},{Meridian seg.\ (WGS84)},{Meridian seg.\ ($+0.01$)},{Meridian seg.\ ($-0.01$)}},
+    ytick style={draw=none},
+    yticklabel style={font=\scriptsize, xshift=-2pt},
+    xmajorgrids=true,
+    xlabel={Maximum error (nanometers)},
+  ]
+    \draw[fill=colNavy, draw=black!50, line width=0.35pt] (axis cs:0, 6.90) rectangle (axis cs:2.7823, 7.50);
+    \node[anchor=west, font=\scriptsize, black, inner sep=2.5pt] at (axis cs:2.7823, 7.20) {2.78};
+    \draw[fill=colSky, draw=black!50, line width=0.35pt] (axis cs:0, 5.90) rectangle (axis cs:4.8689, 6.50);
+    \node[anchor=west, font=\scriptsize, black, inner sep=2.5pt] at (axis cs:4.8689, 6.20) {4.87};
+    \draw[fill=colTeal, draw=black!50, line width=0.35pt] (axis cs:0, 4.90) rectangle (axis cs:1.7342, 5.50);
+    \node[anchor=west, font=\scriptsize, black, inner sep=2.5pt] at (axis cs:1.7342, 5.20) {1.73};
+    \draw[fill=colAmber, draw=black!50, line width=0.35pt] (axis cs:0, 3.90) rectangle (axis cs:2.3397, 4.50);
+    \node[anchor=west, font=\scriptsize, black, inner sep=2.5pt] at (axis cs:2.3397, 4.20) {2.34};
+    \draw[fill=colNavy!70, draw=black!50, line width=0.35pt] (axis cs:0, 2.50) rectangle (axis cs:0.7887, 3.10);
+    \node[anchor=west, font=\scriptsize, black, inner sep=2.5pt] at (axis cs:0.7887, 2.80) {0.79};
+    \draw[fill=colTeal!75, draw=black!50, line width=0.35pt] (axis cs:0, 1.50) rectangle (axis cs:1.3913, 2.10);
+    \node[anchor=west, font=\scriptsize, black, inner sep=2.5pt] at (axis cs:1.3913, 1.80) {1.39};
+    \draw[fill=colPurple!80, draw=black!50, line width=0.35pt] (axis cs:0, 0.50) rectangle (axis cs:1.7882, 1.10);
+    \node[anchor=west, font=\scriptsize, black, inner sep=2.5pt] at (axis cs:1.7882, 0.80) {1.79};
+    % Honest metric divider: near-polar orthogonal curve gap vs exact-meridian position error
+    \draw[black!45, densely dashed, line width=0.5pt] (axis cs:0, 3.50) -- (axis cs:6.5, 3.50);
+    \node[anchor=south east, font=\tiny\itshape, text=black!65, inner sep=1.5pt]
+      at (axis cs:6.42, 3.56) {Near-polar curve gap};
+    \node[anchor=north east, font=\tiny\itshape, text=black!65, inner sep=1.5pt]
+      at (axis cs:6.42, 3.44) {Exact-meridian pos.\ err.};
+  \end{axis}
+
+  % Mathematically baseline-aligned panel titles
+  \node[font=\small, black, anchor=base] at ($(polar_left.north) + (0, 1.08cm)$)
+    {(a) Position error vs.\ polar clearance};
+  \node[font=\small, black, anchor=base] at ($(polar_right.north) + (0, 1.08cm)$)
+    {(b) Worst-case error by regime};
+
+\end{tikzpicture}
+\end{document}

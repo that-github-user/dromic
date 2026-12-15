@@ -854,7 +854,7 @@ fn lambda12(
         } else {
             (sbet1 - sbet2) * (sbet1 + sbet2)
         };
-        f_sqrt((calp1 * cbet1) * (calp1 * cbet1) + diff) / cbet2
+        f_sqrt(((calp1 * cbet1) * (calp1 * cbet1) + diff).max(0.0)) / cbet2
     } else {
         calp1.abs()
     };

@@ -296,7 +296,10 @@ def test_public_reexports_and_all_contract() -> None:
         "geodesic_pdist",
         "geodesic_polygon_area_perimeter",
         "geodesic_rhumb_intersect",
+        "geodesic_rhumb_intersect_next",
+        "geodesic_rhumb_intersect_next_scalar",
         "geodesic_rhumb_intersect_scalar",
+        "geodesic_rhumb_intersections_within",
         "geodesic_rhumb_segment_intersect",
         "geodesic_rhumb_segment_intersect_scalar",
         "geodesic_rhumb_segment_intersections",
@@ -334,7 +337,7 @@ def test_public_reexports_and_all_contract() -> None:
         "to_geoarrow",
         "to_lonlat",
     ]
-    assert len(expected) == 74
+    assert len(expected) == 77
     assert dromic.__all__ == expected
     for name in expected:
         assert hasattr(dromic, name), f"Missing top-level export {name!r}"
@@ -386,12 +389,14 @@ def test_public_reexports_and_all_contract() -> None:
     expected_rust_m3 = sorted(
         [
             *expected_rust_m2,
+            "geodesic_rhumb_intersect_next_scalar",
             "geodesic_rhumb_intersect_scalar",
+            "geodesic_rhumb_intersections_within_scalar",
             "geodesic_rhumb_segment_intersect_scalar",
             "geodesic_rhumb_segment_intersections_scalar",
         ]
     )
-    assert len(expected_rust_m3) == 33
+    assert len(expected_rust_m3) == 35
     abi = int(getattr(dromic_rs, "__abi_version__", 1))
     expected_rust = (
         expected_rust_m3 if abi >= 3 else (expected_rust_m2 if abi >= 2 else expected_rust_m1)

@@ -135,7 +135,16 @@ from dromic._rhumb_geodesic_intersect import (
     geodesic_rhumb_intersect as _py_geod_rhumb_intersect,
 )
 from dromic._rhumb_geodesic_intersect import (
+    geodesic_rhumb_intersect_next as _py_geod_rhumb_intersect_next,
+)
+from dromic._rhumb_geodesic_intersect import (
+    geodesic_rhumb_intersect_next_scalar as _py_geod_rhumb_intersect_next_scalar,
+)
+from dromic._rhumb_geodesic_intersect import (
     geodesic_rhumb_intersect_scalar as _py_geod_rhumb_intersect_scalar,
+)
+from dromic._rhumb_geodesic_intersect import (
+    geodesic_rhumb_intersections_within_scalar as _py_geod_rhumb_intersections_within_scalar,
 )
 from dromic._rhumb_geodesic_intersect import (
     geodesic_rhumb_segment_intersect as _py_geod_rhumb_seg_intersect,
@@ -225,6 +234,9 @@ class _GeodesicBundle(NamedTuple):
     table_nearest_k_geodesic: Any = None
     geod_rhumb_intersect_scalar: Any = None
     geod_rhumb_intersect_batch: Any = None
+    geod_rhumb_intersect_next_scalar: Any = None
+    geod_rhumb_intersect_next_batch: Any = None
+    geod_rhumb_intersections_within_scalar: Any = None
     geod_rhumb_seg_intersect_scalar: Any = None
     geod_rhumb_seg_intersect_batch: Any = None
     geod_rhumb_seg_intersections_scalar: Any = None
@@ -6612,6 +6624,315 @@ def geodesic_rhumb_segment_intersections(
     )
 
 
+def geodesic_rhumb_intersect_next_scalar(
+    lat_g: float,
+    lon_g: float,
+    azi_g: float,
+    lat_r: float,
+    lon_r: float,
+    azi_r: float,
+    s_geod_min: float = 0.0,
+) -> tuple[float, float, float, float]:
+    """Find the first forward WGS84 intersection (``s_geod >= s_geod_min``) of unbounded lines.
+
+    Steps strictly forward along the geodesic from ``s_geod_min`` (meters) to the first
+    crossing with the unbounded rhumb line in ``O(1)`` time per Clairaut subinterval.
+
+    Parameters
+    ----------
+    lat_g, lon_g, azi_g : float
+        Geodesic start latitude, longitude, and initial forward azimuth (degrees).
+    lat_r, lon_r, azi_r : float
+        Rhumb line start latitude, longitude, and constant azimuth (degrees).
+    s_geod_min : float, default 0.0
+        Minimum geodesic arc length (meters) from the geodesic start point.
+
+    Returns
+    -------
+    lat, lon, s_geod, s_rhumb : float
+        Next forward crossing coordinates (degrees) and signed arc lengths (meters),
+        or ``(nan, nan, nan, nan)`` when disjoint, collinear, or domain-invalid.
+
+    Examples
+    --------
+    >>> import dromic
+    >>> lat, lon, sg, sr = dromic.geodesic_rhumb_intersect_next_scalar(
+    ...     0.0, 0.0, 45.0, 0.0, 2.0, 315.0
+    ... )
+    >>> (round(lat, 3), round(lon, 3), sg > 0.0)
+    (1.007, 1.0, True)
+    """
+    la_g, lo_g, az_g = float(lat_g), float(lon_g), float(azi_g)
+    la_r, lo_r, az_r = float(lat_r), float(lon_r), float(azi_r)
+    s_min = float(s_geod_min)
+    gb = _GEOD_BUNDLE if _GEOD_CTX_GETTER is None else _active_geodesic_bundle()
+    if gb.geod_rhumb_intersect_next_scalar is not None:
+        res_rs: tuple[float, float, float, float] = gb.geod_rhumb_intersect_next_scalar(
+            la_g, lo_g, az_g, la_r, lo_r, az_r, s_min
+        )
+        return res_rs
+    return _py_geod_rhumb_intersect_next_scalar(la_g, lo_g, az_g, la_r, lo_r, az_r, s_min)
+
+
+@overload
+def geodesic_rhumb_intersect_next(
+    lat_g: ScalarInput,
+    lon_g: ScalarInput,
+    azi_g: ScalarInput,
+    lat_r: ScalarInput,
+    lon_r: ScalarInput,
+    azi_r: ScalarInput,
+    s_geod_min: ScalarInput = ...,
+    *,
+    threads: int | None = None,
+) -> tuple[float, float, float, float]: ...
+
+
+@overload
+def geodesic_rhumb_intersect_next(
+    lat_g: ArrayInput,
+    lon_g: ArrayLike,
+    azi_g: ArrayLike,
+    lat_r: ArrayLike,
+    lon_r: ArrayLike,
+    azi_r: ArrayLike,
+    s_geod_min: ArrayLike = ...,
+    *,
+    threads: int | None = None,
+) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+
+@overload
+def geodesic_rhumb_intersect_next(
+    lat_g: ArrayLike,
+    lon_g: ArrayLike,
+    azi_g: ArrayLike,
+    lat_r: ArrayLike,
+    lon_r: ArrayLike,
+    azi_r: ArrayLike,
+    s_geod_min: ArrayLike = ...,
+    *,
+    threads: int | None = None,
+) -> tuple[float, float, float, float] | tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+
+def geodesic_rhumb_intersect_next(
+    lat_g: Any,
+    lon_g: Any,
+    azi_g: Any,
+    lat_r: Any,
+    lon_r: Any,
+    azi_r: Any,
+    s_geod_min: Any = 0.0,
+    *,
+    threads: int | None = None,
+) -> tuple[float, float, float, float] | tuple[FloatArray, FloatArray, FloatArray, FloatArray]:
+    """Find the next forward WGS84 intersection (``s_geod >= s_geod_min``) of unbounded lines.
+
+    Parameters
+    ----------
+    lat_g, lon_g, azi_g : float or array_like
+        Geodesic start latitude, longitude, and initial forward azimuth (degrees).
+    lat_r, lon_r, azi_r : float or array_like
+        Rhumb line start latitude, longitude, and constant azimuth (degrees).
+    s_geod_min : float or array_like, default 0.0
+        Minimum geodesic arc length (meters) from the geodesic start point.
+    threads : int or None, optional
+        Optional worker thread count override (``>= 1``) for batched arrays.
+
+    Returns
+    -------
+    lat, lon, s_geod, s_rhumb : float or ndarray of float64
+        Next forward crossing coordinates (degrees) and signed arc lengths (meters),
+        with ``NaN`` when disjoint, collinear, or domain-invalid.
+
+    Examples
+    --------
+    >>> import dromic
+    >>> lat, lon, sg1, sr1 = dromic.geodesic_rhumb_intersect_next(
+    ...     0.0, 0.0, 45.0, 20.0, 0.0, 90.0
+    ... )
+    >>> _, _, sg2, _ = dromic.geodesic_rhumb_intersect_next(
+    ...     0.0, 0.0, 45.0, 20.0, 0.0, 90.0, s_geod_min=sg1 + 1.0
+    ... )
+    >>> bool(sg2 > sg1 > 0.0)
+    True
+    """
+    _check_threads(threads)
+    if (
+        type(lat_g) is float
+        and type(lon_g) is float
+        and type(azi_g) is float
+        and type(lat_r) is float
+        and type(lon_r) is float
+        and type(azi_r) is float
+        and type(s_geod_min) is float
+    ):
+        return geodesic_rhumb_intersect_next_scalar(
+            lat_g, lon_g, azi_g, lat_r, lon_r, azi_r, s_geod_min
+        )
+
+    if (
+        isinstance(lat_g, _SCALAR_TYPES)
+        and isinstance(lon_g, _SCALAR_TYPES)
+        and isinstance(azi_g, _SCALAR_TYPES)
+        and isinstance(lat_r, _SCALAR_TYPES)
+        and isinstance(lon_r, _SCALAR_TYPES)
+        and isinstance(azi_r, _SCALAR_TYPES)
+        and isinstance(s_geod_min, _SCALAR_TYPES)
+    ):
+        return geodesic_rhumb_intersect_next_scalar(
+            float(lat_g),
+            float(lon_g),
+            float(azi_g),
+            float(lat_r),
+            float(lon_r),
+            float(azi_r),
+            float(s_geod_min),
+        )
+
+    la_g = _as_float64_masked_safe(lat_g)
+    lo_g = _as_float64_masked_safe(lon_g)
+    az_g = _as_float64_masked_safe(azi_g)
+    la_r = _as_float64_masked_safe(lat_r)
+    lo_r = _as_float64_masked_safe(lon_r)
+    az_r = _as_float64_masked_safe(azi_r)
+    sm_a = _as_float64_masked_safe(s_geod_min)
+
+    if (
+        la_g.ndim == 0
+        and lo_g.ndim == 0
+        and az_g.ndim == 0
+        and la_r.ndim == 0
+        and lo_r.ndim == 0
+        and az_r.ndim == 0
+        and sm_a.ndim == 0
+    ):
+        return geodesic_rhumb_intersect_next_scalar(
+            float(la_g.item()),
+            float(lo_g.item()),
+            float(az_g.item()),
+            float(la_r.item()),
+            float(lo_r.item()),
+            float(az_r.item()),
+            float(sm_a.item()),
+        )
+
+    gb = _GEOD_BUNDLE if _GEOD_CTX_GETTER is None else _active_geodesic_bundle()
+    if gb.geod_rhumb_intersect_next_batch is not None:
+        res_rb: tuple[FloatArray, FloatArray, FloatArray, FloatArray] = (
+            gb.geod_rhumb_intersect_next_batch(
+                la_g,
+                lo_g,
+                az_g,
+                la_r,
+                lo_r,
+                az_r,
+                sm_a,
+                None if threads is None else int(threads),
+                gb.parallel,
+                gb.parallel_threshold,
+            )
+        )
+        return res_rb
+    return _py_geod_rhumb_intersect_next(la_g, lo_g, az_g, la_r, lo_r, az_r, sm_a, threads=threads)
+
+
+def geodesic_rhumb_intersections_within(
+    lat_g: float,
+    lon_g: float,
+    azi_g: float,
+    lat_r: float,
+    lon_r: float,
+    azi_r: float,
+    s_geod_max: float,
+    *,
+    s_geod_min: float = 0.0,
+    s_rhumb_max: float | None = None,
+    max_hits: int = 1024,
+) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]:
+    """Enumerate all WGS84 geodesic-rhumb intersections within a geodesic distance range.
+
+    Returns up to ``max_hits`` crossings satisfying ``s_geod_min <= s_geod <= s_geod_max``
+    (and optionally ``|s_rhumb| <= s_rhumb_max``), sorted by ascending ``s_geod``.
+    When an exact meridian geodesic window passes through a pole against an oblique
+    rhumb line (which accumulates infinitely many crossings at the pole), crossings are
+    enumerated chronologically across each pole-bounded half-meridian sub-arc up to the
+    ``float64`` polar representation / deduplication cutoff, subject to ``max_hits``.
+
+    Parameters
+    ----------
+    lat_g, lon_g, azi_g : float
+        Geodesic start latitude, longitude, and initial forward azimuth (degrees).
+    lat_r, lon_r, azi_r : float
+        Rhumb line start latitude, longitude, and constant azimuth (degrees).
+    s_geod_max : float
+        Upper geodesic arc-length bound in meters (``>= s_geod_min``).
+    s_geod_min : float, default 0.0
+        Lower geodesic arc-length bound in meters.
+    s_rhumb_max : float or None, optional
+        Optional symmetric cap ``|s_rhumb| <= s_rhumb_max`` in meters.
+    max_hits : int, default 1024
+        Maximum number of crossings returned in ascending ``s_geod`` order.
+
+    Returns
+    -------
+    lats, lons, s_geod, s_rhumb : ndarray of float64
+        Four 1-D arrays of identical length ``N`` sorted by ascending ``s_geod``.
+
+    Examples
+    --------
+    >>> import dromic
+    >>> lats, lons, s_geod, s_rhumb = dromic.geodesic_rhumb_intersections_within(
+    ...     0.0, 0.0, 45.0, 20.0, 0.0, 90.0, 20_000_000.0
+    ... )
+    >>> (len(lats), bool(s_geod[0] < s_geod[1]))
+    (2, True)
+    """
+    if (
+        isinstance(max_hits, bool)
+        or not isinstance(max_hits, (int, np.integer))
+        or int(max_hits) < 0
+    ):
+        raise ValueError(f"max_hits must be a non-negative integer, got {max_hits!r}.")
+    mh = int(max_hits)
+    la_g, lo_g, az_g = float(lat_g), float(lon_g), float(azi_g)
+    la_r, lo_r, az_r = float(lat_r), float(lon_r), float(azi_r)
+    sg_max, sg_min = float(s_geod_max), float(s_geod_min)
+    sr_max = None if s_rhumb_max is None else float(s_rhumb_max)
+
+    gb = _GEOD_BUNDLE if _GEOD_CTX_GETTER is None else _active_geodesic_bundle()
+    if gb.geod_rhumb_intersections_within_scalar is not None:
+        res_rs: tuple[FloatArray, FloatArray, FloatArray, FloatArray] = (
+            gb.geod_rhumb_intersections_within_scalar(
+                la_g, lo_g, az_g, la_r, lo_r, az_r, sg_max, sg_min, sr_max, mh
+            )
+        )
+        return res_rs
+    hits = _py_geod_rhumb_intersections_within_scalar(
+        la_g,
+        lo_g,
+        az_g,
+        la_r,
+        lo_r,
+        az_r,
+        sg_max,
+        s_geod_min=sg_min,
+        s_rhumb_max=sr_max,
+        max_hits=mh,
+    )
+    k = len(hits)
+    if k == 0:
+        empty = np.empty(0, dtype=np.float64)
+        return empty, empty.copy(), empty.copy(), empty.copy()
+    return (
+        np.fromiter((h.lat for h in hits), dtype=np.float64, count=k),
+        np.fromiter((h.lon for h in hits), dtype=np.float64, count=k),
+        np.fromiter((h.s_geod for h in hits), dtype=np.float64, count=k),
+        np.fromiter((h.s_rhumb for h in hits), dtype=np.float64, count=k),
+    )
+
+
 __all__ = [
     "geodesic_azimuth",
     "geodesic_azimuth_scalar",
@@ -6632,7 +6953,10 @@ __all__ = [
     "geodesic_pdist",
     "geodesic_polygon_area_perimeter",
     "geodesic_rhumb_intersect",
+    "geodesic_rhumb_intersect_next",
+    "geodesic_rhumb_intersect_next_scalar",
     "geodesic_rhumb_intersect_scalar",
+    "geodesic_rhumb_intersections_within",
     "geodesic_rhumb_segment_intersect",
     "geodesic_rhumb_segment_intersect_scalar",
     "geodesic_rhumb_segment_intersections",

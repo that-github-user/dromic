@@ -68,9 +68,17 @@ pub use nearest_path::{
 pub use rhumb_geodesic::{
     GeodRhumbHit, MAX_SEGMENT_HITS, SegmentIntersections, geodesic_rhumb_intersect_batch,
     geodesic_rhumb_intersect_ellipsoid_batch, geodesic_rhumb_intersect_ellipsoid_scalar,
-    geodesic_rhumb_intersect_scalar, geodesic_rhumb_segment_intersect_batch,
+    geodesic_rhumb_intersect_next_batch, geodesic_rhumb_intersect_next_ellipsoid_batch,
+    geodesic_rhumb_intersect_next_ellipsoid_scalar, geodesic_rhumb_intersect_next_scalar,
+    geodesic_rhumb_intersect_scalar, geodesic_rhumb_intersections_within_ellipsoid_into,
+    geodesic_rhumb_intersections_within_into, geodesic_rhumb_segment_intersect_batch,
     geodesic_rhumb_segment_intersect_ellipsoid_batch,
     geodesic_rhumb_segment_intersect_ellipsoid_scalar, geodesic_rhumb_segment_intersect_scalar,
     geodesic_rhumb_segment_intersections_ellipsoid_scalar,
     geodesic_rhumb_segment_intersections_scalar,
+};
+#[cfg(feature = "std")]
+pub use rhumb_geodesic::{
+    geodesic_rhumb_intersections_within_ellipsoid_scalar,
+    geodesic_rhumb_intersections_within_scalar,
 };

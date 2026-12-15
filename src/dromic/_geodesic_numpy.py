@@ -728,7 +728,7 @@ def _lambda12_scalar(
             diff = (cbet2 - cbet1) * (cbet1 + cbet2)
         else:
             diff = (sbet1 - sbet2) * (sbet1 + sbet2)
-        calp2 = _sqrt((calp1 * cbet1) * (calp1 * cbet1) + diff) / cbet2
+        calp2 = _sqrt(max((calp1 * cbet1) * (calp1 * cbet1) + diff, 0.0)) / cbet2
     else:
         calp2 = abs(calp1)
 

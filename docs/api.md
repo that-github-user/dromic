@@ -1,6 +1,6 @@
 # API Reference
 
-Complete searchable reference for all **74 public exports** of `dromic`, plus the optional direct-scalar accelerator modules [`dromic.rust`](#direct-rust-scalars-dromicrust) (**33 exports**) and [`dromic.numba`](#numba-device-kernels-dromicnumba) (**15 exports**). See [Conventions & Recipes](conventions.md) for coordinate ordering, broadcasting, `out=` buffers, `MaskedArray`, Array API, and GIS / GeoArrow interoperability rules.
+Complete searchable reference for all **77 public exports** of `dromic`, plus the optional direct-scalar accelerator modules [`dromic.rust`](#direct-rust-scalars-dromicrust) (**35 exports**) and [`dromic.numba`](#numba-device-kernels-dromicnumba) (**15 exports**). See [Conventions & Recipes](conventions.md) for coordinate ordering, broadcasting, `out=` buffers, `MaskedArray`, Array API, and GIS / GeoArrow interoperability rules.
 
 ---
 
@@ -55,6 +55,9 @@ Complete searchable reference for all **74 public exports** of `dromic`, plus th
 ::: dromic.geodesic_segment_intersect
 ::: dromic.geodesic_rhumb_intersect
 ::: dromic.geodesic_rhumb_intersect_scalar
+::: dromic.geodesic_rhumb_intersect_next
+::: dromic.geodesic_rhumb_intersect_next_scalar
+::: dromic.geodesic_rhumb_intersections_within
 ::: dromic.geodesic_rhumb_segment_intersect
 ::: dromic.geodesic_rhumb_segment_intersect_scalar
 ::: dromic.geodesic_rhumb_segment_intersections
@@ -133,7 +136,7 @@ Complete searchable reference for all **74 public exports** of `dromic`, plus th
 
 ## Direct Rust Scalars (`dromic.rust`)
 
-Requires `pip install "dromic[rust]"`. Exposes **33 direct `METH_FASTCALL` scalar entrypoints** (`~92–408 ns` for rhumb/geodesic scalars plus loxodrome–orthodrome intersections) and SIMD ISA diagnostics (`cpu_isa()`), with zero `pyproj` import.
+Requires `pip install "dromic[rust]"`. Exposes **35 direct `METH_FASTCALL` scalar entrypoints** (`~92–408 ns` for rhumb/geodesic scalars plus loxodrome–orthodrome intersections) and SIMD ISA diagnostics (`cpu_isa()`), with zero `pyproj` import.
 
 ::: dromic.rust
     options:
@@ -141,7 +144,7 @@ Requires `pip install "dromic[rust]"`. Exposes **33 direct `METH_FASTCALL` scala
       members:
         - pack_ellipsoid
 
-See [Conventions & Recipes (`dromic.rust` table)](conventions.md#dromicrust-direct-meth_fastcall-submodule-33-exports) for the complete 33-export signature reference.
+See [Conventions & Recipes (`dromic.rust` table)](conventions.md#dromicrust-direct-meth_fastcall-submodule-35-exports) for the complete 35-export signature reference.
 
 ---
 

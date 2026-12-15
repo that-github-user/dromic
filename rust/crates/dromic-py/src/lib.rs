@@ -98,9 +98,11 @@ mod dromic_rs {
     use crate::geometry::{
         geodesic_cross_track_batch, geodesic_cross_track_scalar, geodesic_intersect_batch,
         geodesic_intersect_scalar, geodesic_nearest_on_path, geodesic_nearest_on_path_scalar,
-        geodesic_rhumb_intersect_batch, geodesic_rhumb_intersect_scalar,
-        geodesic_rhumb_segment_intersect_batch, geodesic_rhumb_segment_intersect_scalar,
-        geodesic_rhumb_segment_intersections_scalar, geodesic_segment_intersect_batch,
+        geodesic_rhumb_intersect_batch, geodesic_rhumb_intersect_next_batch,
+        geodesic_rhumb_intersect_next_scalar, geodesic_rhumb_intersect_scalar,
+        geodesic_rhumb_intersections_within_scalar, geodesic_rhumb_segment_intersect_batch,
+        geodesic_rhumb_segment_intersect_scalar, geodesic_rhumb_segment_intersections_scalar,
+        geodesic_segment_intersect_batch,
         geodesic_segment_intersect_scalar, rhumb_cross_track_batch, rhumb_cross_track_scalar,
         rhumb_nearest_on_path_full, rhumb_nearest_on_path_full_scalar,
     };

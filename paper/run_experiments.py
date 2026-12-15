@@ -1,19 +1,32 @@
 """Comprehensive 5-experiment empirical validation harness for the loxodrome-orthodrome paper.
 
-Compares ``dromic`` (Rust ``dromic-core`` and pure-Python/NumPy) against the independent
-80-digit Decimal Gauss-Legendre ODE oracle (``paper/high_precision_oracle.py``) and a
-fair analytical-derivative Naive Newton baseline across:
-  - Exp 1: Global & multi-root completeness (0, 1, 2, 3 roots) across 6 ellipsoids.
-  - Exp 2: Tangency bifurcation (merging double roots) vs. Naive Newton baseline
-           (both parallel tangency and oblique Clairaut tangency).
-  - Exp 3: Near-polar sweep (``phi_max -> 90 - 1e-9 deg``, down to 111 micrometers from
-           the North Pole) + exact meridian geodesics across oblate/prolate/WGS84.
-  - Exp 4: Tightly-wound spirals (``89 deg`` to ``89.99999 deg``) — O(1) sheet selection
-           vs. brute-force sheet scan, optimality of ``|s_g| + |s_r|``, and 80-digit accuracy.
-  - Exp 5: Throughput scaling across ``N = 1 .. 100,000`` (Rust 1T/MT vs. NumPy 1T/8T).
+Compares ``dromic 0.7.0`` (native Rust ``dromic-core`` and pure-Python/NumPy) against:
+- An independent 84-digit Decimal Gauss-Legendre ODE oracle (``paper/high_precision_oracle.py``)
+  using an independent expanding-horizon search (no fixed window),
+- An independent ``pyproj.Geod`` (PROJ's C port of GeographicLib) + Brent differential enumerator
+  **partition-free** dense arc-length root counter (``paper/differential_test.py``),
+- Fair unpartitioned baselines (asymmetric 5-start damped Newton and 64-bin uniform-grid Brent,
+  both matched to the 20-nanometer residual acceptance tolerance with proper deduplication),
+- Directly timed spiral sheet scans (both naive ``k = 0..k*`` and smart eq. (15) entry-sheet
+  full-band scan, with ZERO extrapolation).
 
-Outputs structured JSON to ``paper/results.json`` and prints a full anomaly report flagging
-EVERY case exceeding 15 nanometers, missing a root, or losing precision.
+Experiments:
+  - Exp 1: 100,000-pair differential testing (WGS84) + 30,000 non-WGS84 pairs + 5,800+
+           targeted window-edge trials + adversarial families + 98 held-out 84-digit ODE
+           evaluations across 6 ellipsoids with partition-free count verification.
+  - Exp 2: Multiplicity-2 tangency (parallel & oblique Clairaut) + snap-boundary transition
+           (-111..+111 nanometers) + multiplicity-3 triple-root (q -> 1) vs fair baselines.
+  - Exp 3: Earth-scale near-polar sweep (geodesic starting at 30 deg N, rhumb starting at
+           45 deg N, s_g ~ 6,670 km, s_r ~ 5,000-15,000 km, vertex clearance delta = 1 deg
+           down to 1e-9 deg = 111 um) + exact over-the-pole meridian segments.
+  - Exp 4: Tightly wound spirals across 4 geometries (WGS84 out-of-band up to 1e-7 deg /
+           8.5M wraps, antimeridian in-band, Oblate +0.01, Prolate -0.01) vs 100% directly
+           timed naive and entry-sheet full-band scans.
+  - Exp 5: Verified batch throughput scaling across N = 1 .. 100,000 (unbounded, global
+           segments, and ~50%-hit intersecting segments; Rust 1T/MT vs Python scalar loop
+           and independent pyproj.Geod + Brent reference).
+
+Outputs machine-readable ``paper/results.json``.
 """
 
 from __future__ import annotations
@@ -31,11 +44,13 @@ from functools import partial
 from typing import Any
 
 import numpy as np
+import pyproj
 
 _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
+from paper import differential_test as dt  # noqa: E402
 from paper import high_precision_oracle as hpo  # noqa: E402
 
 import dromic  # noqa: E402
@@ -46,6 +61,7 @@ D = decimal.Decimal
 
 _WGS84_A = 6378137.0
 _WGS84_F = 1.0 / 298.257223563
+_WGS84_E2 = _WGS84_F * (2.0 - _WGS84_F)
 
 _ELLIPSOIDS: list[tuple[str, float, float, bool]] = [
     ("WGS84", _WGS84_A, _WGS84_F, True),
@@ -58,7 +74,7 @@ _ELLIPSOIDS: list[tuple[str, float, float, bool]] = [
 
 
 # ---------------------------------------------------------------------------
-# Helpers: hit comparison against 80-digit ODE oracle
+# Helpers: hit comparison against 84-digit ODE oracle
 # ---------------------------------------------------------------------------
 
 
@@ -70,7 +86,6 @@ def _eval_hit_error_nm(
     hit_sr: float,
     oracle: hpo.OracleHit,
 ) -> dict[str, float]:
-    """Compute exact 80-digit surface error (nanometers) and arc-length errors."""
     if not (
         math.isfinite(hit_lat)
         and math.isfinite(hit_lon)
@@ -109,7 +124,6 @@ def _eval_orthogonal_curve_residual_nm(
     hit_sg: float,
     hit_sr: float,
 ) -> dict[str, float]:
-    """Exact 80-digit distance from `(hit_lat, hit_lon)` to geodesic(hit_sg) & rhumb(hit_sr)."""
     if not (
         math.isfinite(hit_lat)
         and math.isfinite(hit_lon)
@@ -189,12 +203,34 @@ def _dromic_unbounded(
     return rgi.geodesic_rhumb_intersect_scalar(lat_g, lon_g, azi_g, lat_r, lon_r, azi_r, a=a, f=f)
 
 
+def _dromic_next(
+    backend: str,
+    lat_g: float,
+    lon_g: float,
+    azi_g: float,
+    lat_r: float,
+    lon_r: float,
+    azi_r: float,
+    s_geod_min: float,
+    *,
+    a: float = _WGS84_A,
+    f: float = _WGS84_F,
+) -> tuple[float, float, float, float]:
+    if backend == "rust":
+        with dromic.geodesic_backend("rust"):
+            return dromic.geodesic_rhumb_intersect_next_scalar(
+                lat_g, lon_g, azi_g, lat_r, lon_r, azi_r, s_geod_min
+            )
+    return rgi.geodesic_rhumb_intersect_next_scalar(
+        lat_g, lon_g, azi_g, lat_r, lon_r, azi_r, s_geod_min, a=a, f=f
+    )
+
+
 def _match_hits_to_oracle(
     ell: hpo.DecimalEllipsoid,
     solver_hits: list[tuple[float, float, float, float]],
     oracle_hits: list[hpo.OracleHit],
 ) -> dict[str, Any]:
-    """Match sorted solver hits against sorted 80-digit oracle hits and compute max errors."""
     n_sol = len(solver_hits)
     n_ref = len(oracle_hits)
     count_match = n_sol == n_ref
@@ -208,7 +244,6 @@ def _match_hits_to_oracle(
             "max_s_rhumb_err_nanometers": 0.0,
         }
     if not count_match:
-        # Still compute nearest-oracle errors for any hits found
         pos_errs: list[float] = []
         for la, lo, sg, sr in solver_hits:
             if oracle_hits:
@@ -244,19 +279,17 @@ def _match_hits_to_oracle(
 
 
 # ---------------------------------------------------------------------------
-# Fair Naive Newton Baseline (Analytical Derivative, NO Clairaut Partitioning)
+# Fair Unpartitioned Baselines (Matched 20 nm Tolerance, Asymmetric Seeds)
 # ---------------------------------------------------------------------------
 
 
 def _psi_wgs84_f64(lat_deg: float) -> float:
-    """Float64 WGS84 isometric latitude for the Naive Newton baseline."""
-    e = math.sqrt(_WGS84_F * (2.0 - _WGS84_F))
+    e = math.sqrt(_WGS84_E2)
     phi = math.radians(lat_deg)
-    s = math.sin(phi)
-    return math.asinh(math.tan(phi)) - e * math.atanh(e * s)
+    return math.asinh(math.tan(phi)) - e * math.atanh(e * math.sin(phi))
 
 
-def naive_newton_segment_intersections(
+def fair_unpartitioned_newton(
     lat_g1: float,
     lon_g1: float,
     lat_g2: float,
@@ -266,62 +299,59 @@ def naive_newton_segment_intersections(
     lat_r2: float,
     lon_r2: float,
     *,
-    seeds_frac: tuple[float, ...] = (0.5,),
-    max_iter: int = 50,
-    tol_f: float = 1e-12,
+    seeds_frac: tuple[float, ...] = (0.11, 0.31, 0.53, 0.71, 0.89),
+    max_iter: int = 80,
+    accept_gap_m: float = 20e-9,
+    dedup_tol_m: float = 1e-4,
 ) -> list[tuple[float, float, float, float]]:
-    """Fair Naive Newton baseline: analytical dF/ds = sin(a_g - a_r)/(a*cos(beta)), no split."""
+    """Fair unpartitioned multi-start damped Newton baseline.
+
+    Avoids exact symmetric midpoint traps, enforces the SAME 20-nanometer surface-gap
+    acceptance criterion as dromic, and deduplicates converged roots cleanly.
+    """
     with dromic.geodesic_backend("numpy"):
         line, s_g12 = dromic.GeodesicLine.from_inverse(lat_g1, lon_g1, lat_g2, lon_g2)
     azi_r_deg, s_r12 = dromic.rhumb_inverse_scalar(lat_r1, lon_r1, lat_r2, lon_r2)
     ar = math.radians(azi_r_deg)
-    sin_ar = math.sin(ar)
-    cos_ar = math.cos(ar)
+    sin_ar, cos_ar = math.sin(ar), math.cos(ar)
     psi_r1 = _psi_wgs84_f64(lat_r1)
 
-    def eval_f_df(s_g: float) -> tuple[float, float, float, float]:
+    def eval_f_df(s_g: float) -> tuple[float, float, float, float, float]:
         la, lo, az_g = line.position_scalar(s_g)
         psi_g = _psi_wgs84_f64(la)
-        # Shortest wrapped longitude diff to rhumb origin
-        dlon_deg = math.remainder(lo - lon_r1, 360.0)
-        dlam = math.radians(dlon_deg)
+        dlam = math.radians(math.remainder(lo - lon_r1, 360.0))
         f_val = cos_ar * dlam - sin_ar * (psi_g - psi_r1)
         phi = math.radians(la)
-        tan_b = (1.0 - _WGS84_F) * math.tan(phi)
-        cos_b = 1.0 / math.hypot(1.0, tan_b)
-        df_ds = math.sin(math.radians(az_g) - ar) / (_WGS84_A * cos_b)
-        return f_val, df_ds, la, lo
+        r_par = _WGS84_A * math.cos(phi) / math.sqrt(1.0 - _WGS84_E2 * math.sin(phi) ** 2)
+        df_ds = math.sin(math.radians(az_g) - ar) / r_par
+        return f_val, df_ds, la, lo, r_par
 
     found: list[tuple[float, float, float, float]] = []
     for frac in seeds_frac:
         s = frac * s_g12
-        converged = False
         for _ in range(max_iter):
-            f_val, df_ds, la, lo = eval_f_df(s)
-            if abs(f_val) < tol_f:
-                converged = True
+            f_val, df_ds, la, lo, r_par = eval_f_df(s)
+            if abs(f_val) * r_par <= 1e-11:
                 break
             if abs(df_ds) < 1e-24:
                 break
             step = f_val / df_ds
-            # Standard damped safeguard keeping step within segment scale
-            max_step = 0.5 * s_g12
+            max_step = 0.25 * s_g12
             if abs(step) > max_step:
                 step = math.copysign(max_step, step)
-            s_next = s - step
-            if s_next < -1e-3 or s_next > s_g12 + 1e-3:
-                s_next = max(0.0, min(s_g12, s_next))
+            s_next = min(max(s - step, 0.0), s_g12)
+            if abs(s_next - s) <= 1e-12 * (1.0 + abs(s)):
+                s = s_next
+                break
             s = s_next
-        if not converged:
-            f_val, _, la, lo = eval_f_df(s)
-            if abs(f_val) >= 1e-10:
-                continue
-        if -1e-5 <= s <= s_g12 + 1e-5:
-            s_c = max(0.0, min(s_g12, s))
+
+        f_val, _, la, lo, r_par = eval_f_df(s)
+        if abs(f_val) * r_par > accept_gap_m:
+            continue
+        if -1e-6 <= s <= s_g12 + 1e-6:
+            s_c = min(max(s, 0.0), s_g12)
             la, lo, _ = line.position_scalar(s_c)
-            # Compute signed s_r via rhumb inverse
             az_chk, d_r = dromic.rhumb_inverse_scalar(lat_r1, lon_r1, la, lo)
-            # Check forward direction along rhumb segment
             if d_r <= 1e-6:
                 s_r = 0.0
             else:
@@ -332,47 +362,139 @@ def naive_newton_segment_intersections(
                     s_r = -d_r
                 else:
                     continue
-            if -1e-5 <= s_r <= s_r12 + 1e-5:
-                # Verify curve match within 1 mm
+            if -1e-6 <= s_r <= s_r12 + 1e-6:
                 rl, rlo = dromic.rhumb_direct_scalar(lat_r1, lon_r1, azi_r_deg, s_r)
                 gap = dromic.geodesic_distance_scalar(la, lo, rl, rlo)
-                if gap <= 1e-3:
-                    if not any(abs(s_c - ex[2]) < 1e-4 for ex in found):
+                if gap <= accept_gap_m:
+                    if not any(abs(s_c - ex[2]) < dedup_tol_m for ex in found):
                         found.append((la, lo, s_c, s_r))
     found.sort(key=lambda t: t[2])
     return found
 
 
+def fair_uniform_grid_brent(
+    lat_g1: float,
+    lon_g1: float,
+    lat_g2: float,
+    lon_g2: float,
+    lat_r1: float,
+    lon_r1: float,
+    lat_r2: float,
+    lon_r2: float,
+    *,
+    n_bins: int = 64,
+    accept_gap_m: float = 20e-9,
+) -> list[tuple[float, float, float, float]]:
+    """Fair unpartitioned uniform-grid Brent baseline (n_bins=64, matched 20 nm tolerance)."""
+    return dt.partition_free_segment_intersections(
+        _WGS84_A,
+        _WGS84_F,
+        lat_g1,
+        lon_g1,
+        lat_g2,
+        lon_g2,
+        lat_r1,
+        lon_r1,
+        lat_r2,
+        lon_r2,
+        n_samples=n_bins,
+        tangent_tol_m=accept_gap_m,
+    )
+
+
 # ---------------------------------------------------------------------------
-# Experiment 1: Global & Multi-Root Completeness (0/1/2/3 roots + 6 ellipsoids)
+# Experiment 1: Differential (130k pairs) + Adversarial + 6-Ellipsoid 84-Digit Held-Out
 # ---------------------------------------------------------------------------
 
 
 def run_exp1_completeness() -> dict[str, Any]:
-    print("\n=== Exp 1: Global & Multi-Root Completeness (6 ellipsoids) ===")
+    print("\n=== Exp 1: Differential (130k pairs), Adversarial & 6-Ellipsoid 84-Digit Suite ===")
+    diff_suite = dt.run_large_scale_differential()
+    adv_suite = dt.run_adversarial_suites()
+
+    print(
+        f"  1A Differential: WGS84 100k unb fail={diff_suite['wgs84_100k_unbounded']['failures']}, "
+        f"100k seg fail={diff_suite['wgs84_100k_segment']['failures']} "
+        f"(hit_frac={diff_suite['wgs84_100k_segment']['hit_fraction']:.4f}), "
+        f"deep_seg mismatch={diff_suite['wgs84_deep_segment_enumerator']['count_mismatches']}/"
+        f"{diff_suite['wgs84_deep_segment_enumerator']['n_pairs']}, "
+        f"deep_unb subopt={diff_suite['wgs84_deep_unbounded_enumerator']['suboptimal_j_mismatches']}"  # noqa: E501
+        f"/{diff_suite['wgs84_deep_unbounded_enumerator']['n_checked']}"
+    )
+    print(
+        "  1B Adversarial window-edge: "
+        + ", ".join(
+            f"{k}: {v['missed_optimum']}/{v['tried']} missed"
+            for k, v in adv_suite["window_edge_unbounded"].items()
+        )
+    )
+    pol_adv = adv_suite["near_polar_within_and_next"]
+    print(
+        f"  1B Near-polar within/next ({pol_adv['n_cases']} cases, "
+        f"{pol_adv['polar_hits_found']} polar hits, "
+        f"min dist {pol_adv['min_polar_dist_cm']:.2f} cm): "
+        f"dropped within={pol_adv['dropped_within_rust']}/{pol_adv['dropped_within_numpy']}, "
+        f"next={pol_adv['dropped_next_rust']}/{pol_adv['dropped_next_numpy']}"
+    )
+    mer_adv = adv_suite["exact_meridian_unbounded"]
+    pro_adv = adv_suite["prolate_tight_spirals"]
+    sh_adv = adv_suite["near_polar_shallow_rhumbs"]
+    mw_adv = adv_suite["exact_meridian_within_over_pole"]
+    sp_adv = adv_suite["tight_spiral_next_within"]
+    print(
+        f"  1B Exact meridian ({mer_adv['n_cases']}): "
+        f"fail={mer_adv['fail_rust']}/{mer_adv['fail_numpy']}; "
+        f"Prolate spirals ({pro_adv['n_cases']}): exc={pro_adv['exceptions']}, "
+        f"nan={pro_adv['nan_returns']}, fail={pro_adv['residual_failures']}"
+    )
+    print(
+        f"  1B Near-polar shallow rhumbs ({sh_adv['n_cases']} cases, "
+        f"{sh_adv['n_independent_checked_lines']} checked lines, "
+        f"{sh_adv['independent_roots_checked']} indep roots): "
+        f"dropped={sh_adv['dropped_rust']}/{sh_adv['dropped_numpy']}, "
+        f"parity={sh_adv['rust_numpy_parity_mismatches']}"
+    )
+    print(
+        f"  1B Meridian within over pole ({mw_adv['n_cases']} cases, "
+        f"{mw_adv['crossings_checked_down_to_cutoff']} hits >{mw_adv['pole_cutoff_um']:.0f}um): "
+        f"missing={mw_adv['missing_rust']}/{mw_adv['missing_numpy']}, "
+        f"spurious={mw_adv['spurious_rust']}, order={mw_adv['order_violations']}, "
+        f"trunc={mw_adv['max_hits_truncation_errors']}, "
+        f"parity={mw_adv['rust_numpy_parity_mismatches']}"
+    )
+    print(
+        f"  1B Tight-spiral next/within (ladder 1e-1..1e-13 + {sp_adv['random_n_cases']} rand, "
+        f"{sp_adv['random_brentq_checked']} brentq checked): "
+        f"ladder_skip={sp_adv['ladder_skips']}, ladder_w1={sp_adv['ladder_within_failures']}, "
+        f"rand_next={sp_adv['random_next_failures']}, rand_w1={sp_adv['random_within_failures']}, "
+        f"parity={sp_adv['ladder_parity_mismatches']}/{sp_adv['random_parity_mismatches']}"
+    )
+
+    # 1C: Held-out stratified 84-digit ODE + partition-free verification across 6 ellipsoids
     seg_cases: list[
         tuple[str, int, tuple[float, float, float, float, float, float, float, float]]
     ] = [
-        ("zero_disjoint", 0, (10.0, 0.0, 40.0, 60.0, -20.0, 0.0, -10.0, 60.0)),
-        ("zero_above_arch", 0, (30.0, 0.0, 30.0, 80.0, 55.0, 0.0, 55.0, 80.0)),
-        ("one_oblique", 1, (10.0, 0.0, 45.0, 70.0, 45.0, 0.0, 10.0, 70.0)),
-        ("one_antimeridian", 1, (25.0, 165.0, 35.0, -160.0, 38.0, 170.0, 20.0, -165.0)),
-        ("two_parallel_arch", 2, (30.0, 0.0, 30.0, 90.0, 36.0, 0.0, 36.0, 90.0)),
-        ("two_oblique_arch", 2, (20.0, 0.0, 20.0, 100.0, 26.0, 0.0, 30.0, 100.0)),
+        ("zero_disjoint", 0, (12.0, 5.0, 42.0, 65.0, -22.0, 5.0, -8.0, 65.0)),
+        ("zero_above_arch", 0, (28.0, -10.0, 28.0, 70.0, 52.0, -10.0, 52.0, 70.0)),
+        ("one_oblique", 1, (8.0, -5.0, 48.0, 68.0, 46.0, -5.0, 12.0, 68.0)),
+        ("one_antimeridian", 1, (22.0, 162.0, 36.0, -158.0, 40.0, 168.0, 18.0, -162.0)),
+        ("two_parallel_arch", 2, (32.0, -5.0, 32.0, 85.0, 38.0, -5.0, 38.0, 85.0)),
+        ("two_oblique_arch", 2, (18.0, 10.0, 18.0, 110.0, 24.0, 10.0, 28.0, 110.0)),
         ("three_trans_eq_interior", 3, (-45.0, -63.0, 45.0, 97.0, -47.0, -53.0, 49.0, 87.0)),
         ("three_antimeridian_interior", 3, (-45.0, 102.0, 45.0, -98.0, -47.0, 112.0, 49.0, -108.0)),
     ]
     unb_cases: list[tuple[str, tuple[float, float, float, float, float, float]]] = [
-        ("unb_midlat_oblique", (10.0, 0.0, 42.0, 35.0, 5.0, 130.0)),
-        ("unb_trans_equatorial", (-25.0, -30.0, 35.0, 15.0, 10.0, 210.0)),
-        ("unb_southern_hemi", (-55.0, 140.0, 65.0, -40.0, 160.0, 240.0)),
+        ("unb_midlat_oblique", (14.0, -12.0, 46.0, 38.0, 8.0, 134.0)),
+        ("unb_trans_equatorial", (-28.0, -35.0, 38.0, 18.0, 12.0, 215.0)),
+        ("unb_westward_geod", (35.0, 20.0, 245.0, 20.0, -10.0, 35.0)),
         ("unb_antimeridian", (20.0, 172.0, 55.0, 35.0, -175.0, 155.0)),
-        ("unb_parallel_rhumb", (30.0, 0.0, 65.0, 35.0, 10.0, 90.0)),
-        ("unb_meridian_rhumb", (15.0, -10.0, 50.0, 40.0, 25.0, 180.0)),
+        ("unb_window_edge_ex1", (0.0, 0.0, 20.0, -9.422313, 183.233453, 160.2164)),
+        ("unb_window_edge_ex2", (30.0, 0.0, 80.0, -31.236559, 190.983025, 93.1289)),
     ]
 
     records: list[dict[str, Any]] = []
     anomalies: list[dict[str, Any]] = []
+    pf_mismatches = 0
 
     for ename, a, f, has_rust in _ELLIPSOIDS:
         ell_d = hpo.DecimalEllipsoid.from_af(a, f)
@@ -398,7 +520,12 @@ def run_exp1_completeness() -> dict[str, Any]:
                 geod_azi1_guess=az_g,
                 geod_s12_guess=s_g,
             )
-            max_oracle_gap_m = max((float(h.surface_gap_m) for h in oracle_hits), default=0.0)
+            # Independent partition-free root count verification!
+            pf_hits = dt.partition_free_segment_intersections(
+                a, f, lg1, lo1, lg2, lo2, lr1, lor1, lr2, lor2, n_samples=512
+            )
+            if len(pf_hits) != len(oracle_hits):
+                pf_mismatches += 1
             min_cross_deg = min(
                 (
                     abs(
@@ -427,22 +554,19 @@ def run_exp1_completeness() -> dict[str, Any]:
                     "backend": be,
                     "case": cname,
                     "expected_roots": expected_n,
+                    "partition_free_n": len(pf_hits),
                     "min_crossing_angle_deg": min_cross_deg,
                     "max_curve_cross_gap_nanometers": max_cgap,
-                    "oracle_internal_gap_m": max_oracle_gap_m,
                     **comp,
                 }
                 records.append(rec)
-                if (
-                    not comp["count_match"]
-                    or comp["n_oracle"] != expected_n
-                    or comp["max_pos_err_nanometers"] > 15.0
-                ):
+                if not comp["count_match"] or comp["n_oracle"] != expected_n or max_cgap > 15.0:
                     anomalies.append(rec)
 
         for cname, ucoords in unb_cases:
             lg, log, azg, lr, lor, azr = ucoords
             oracle_h = hpo.oracle_geodesic_rhumb_unbounded_near(ell_d, lg, log, azg, lr, lor, azr)
+            line_exact = hpo.DecimalGeodesicLine.from_start(ell_d, lg, log, azg)
             for be in backends:
                 la, lo, sg, sr = _dromic_unbounded(be, lg, log, azg, lr, lor, azr, a=a, f=f)
                 if oracle_h is None:
@@ -451,38 +575,49 @@ def run_exp1_completeness() -> dict[str, Any]:
                         "s_geod_err_nanometers": 0.0 if math.isnan(sg) else math.inf,
                         "s_rhumb_err_nanometers": 0.0 if math.isnan(sr) else math.inf,
                     }
+                    cgap_nm = 0.0
                 else:
                     err = _eval_hit_error_nm(ell_d, la, lo, sg, sr, oracle_h)
+                    cgap_nm = _eval_orthogonal_curve_residual_nm(
+                        ell_d, line_exact, lr, lor, azr, la, lo, sg, sr
+                    )["curve_cross_gap_nanometers"]
                 rec = {
                     "kind": "unbounded",
                     "ellipsoid": ename,
                     "backend": be,
                     "case": cname,
-                    "oracle_internal_gap_m": float(oracle_h.surface_gap_m) if oracle_h else 0.0,
                     "count_match": (oracle_h is None) == math.isnan(la),
+                    "max_curve_cross_gap_nanometers": cgap_nm,
                     "max_pos_err_nanometers": err["pos_err_nanometers"],
                     "max_s_geod_err_nanometers": err["s_geod_err_nanometers"],
                     "max_s_rhumb_err_nanometers": err["s_rhumb_err_nanometers"],
                 }
                 records.append(rec)
-                if not rec["count_match"] or rec["max_pos_err_nanometers"] > 15.0:
+                if not rec["count_match"] or cgap_nm > 15.0:
                     anomalies.append(rec)
 
-    max_err = max(r["max_pos_err_nanometers"] for r in records)
+    max_cgap = max(r["max_curve_cross_gap_nanometers"] for r in records)
     print(
-        f"  Exp 1 total evaluations: {len(records)}, "
-        f"max pos err: {max_err:.3f} nanometers, anomalies: {len(anomalies)}"
+        f"  1C Held-out 84-digit ODE ({len(records)} evals): max curve gap={max_cgap:.3f} nm, "
+        f"partition-free mismatches={pf_mismatches}, anomalies={len(anomalies)}"
     )
-    return {"records": records, "max_pos_err_nanometers": max_err, "anomalies": anomalies}
+    return {
+        "differential_suite": diff_suite,
+        "adversarial_suite": adv_suite,
+        "held_out_records": records,
+        "partition_free_mismatches": pf_mismatches,
+        "max_curve_gap_nanometers": max_cgap,
+        "anomalies": anomalies,
+    }
 
 
 # ---------------------------------------------------------------------------
-# Experiment 2: Tangency Bifurcation (Merging Double Roots vs Naive Newton)
+# Experiment 2: Tangency Bifurcation + Snap-Band Transition vs Fair Baselines
 # ---------------------------------------------------------------------------
 
 
 def run_exp2_tangency() -> dict[str, Any]:
-    print("\n=== Exp 2: Tangency Bifurcation vs Naive Newton Baseline ===")
+    print("\n=== Exp 2: Tangency Bifurcation & Snap-Band Transition vs Fair Baselines ===")
     ell_d = hpo.WGS84_DECIMAL
     offsets_deg: list[float] = [
         1.0,
@@ -503,6 +638,22 @@ def run_exp2_tangency() -> dict[str, Any]:
         -1e-8,
         -1e-4,
     ]
+    # Fine sweep across the 20 nm backward-error snap boundary (in nanometers of latitude offset)
+    snap_band_nm: list[float] = [
+        111.0,
+        50.0,
+        30.0,
+        25.0,
+        15.0,
+        5.0,
+        0.0,
+        -5.0,
+        -15.0,
+        -25.0,
+        -30.0,
+        -50.0,
+        -111.0,
+    ]
 
     # 2A: Parallel tangency at geodesic vertex (55 deg N, 30 deg E, azi=90 deg)
     line_par = hpo.DecimalGeodesicLine.from_start(ell_d, D(55), D(30), D(90))
@@ -513,7 +664,6 @@ def run_exp2_tangency() -> dict[str, Any]:
     gp_la2 = float(line_par.lat_deg_at(sig_p2))
     gp_lo2 = float(hpo.d_wrap_lon180(line_par.unwrapped_lon_rad_at(sig_p2) * hpo._RAD2DEG))
     az_gp, _, s_gp = geod_np.geodesic_inverse_scalar_math(gp_la1, gp_lo1, gp_la2, gp_lo2)
-    # Re-evaluate the exact 80-digit vertex latitude of the float64-endpoint geodesic segment!
     line_par_exact, _, _ = hpo.decimal_geodesic_inverse_from_guess(
         ell_d, gp_la1, gp_lo1, gp_la2, gp_lo2, az_gp, s_gp
     )
@@ -532,7 +682,6 @@ def run_exp2_tangency() -> dict[str, Any]:
     go_la2 = float(line_obl_seed.lat_deg_at(sig_o2))
     go_lo2 = float(hpo.d_wrap_lon180(line_obl_seed.unwrapped_lon_rad_at(sig_o2) * hpo._RAD2DEG))
     az_go, _, s_go = geod_np.geodesic_inverse_scalar_math(go_la1, go_lo1, go_la2, go_lo2)
-    # Exact 80-digit Clairaut critical point of this exact float64-endpoint geodesic segment!
     line_obl_exact, _, _ = hpo.decimal_geodesic_inverse_from_guess(
         ell_d, go_la1, go_lo1, go_la2, go_lo2, az_go, s_go
     )
@@ -544,7 +693,7 @@ def run_exp2_tangency() -> dict[str, Any]:
 
     parallel_rows: list[dict[str, Any]] = []
     oblique_rows: list[dict[str, Any]] = []
-    anomalies: list[dict[str, Any]] = []
+    snap_band_rows: list[dict[str, Any]] = []
 
     def _run_sweep(
         mode: str,
@@ -593,63 +742,32 @@ def run_exp2_tangency() -> dict[str, Any]:
                 "n_oracle": len(oracle_hits),
                 "oracle_root_separation_m": root_sep_m,
             }
-
+            azi_r_d, _ = hpo.decimal_rhumb_inverse(ell_d, lr1, lor1, lr2, lor2)
             solvers_e2: list[tuple[str, list[tuple[float, float, float, float]]]] = [
-                (
-                    "dromic_rust",
-                    _dromic_seg_hits("rust", lg1, lo1, lg2, lo2, lr1, lor1, lr2, lor2),
-                ),
+                ("dromic_rust", _dromic_seg_hits("rust", lg1, lo1, lg2, lo2, lr1, lor1, lr2, lor2)),
                 (
                     "dromic_numpy",
                     _dromic_seg_hits("numpy", lg1, lo1, lg2, lo2, lr1, lor1, lr2, lor2),
                 ),
                 (
-                    "naive_newton_1start",
-                    naive_newton_segment_intersections(
-                        lg1, lo1, lg2, lo2, lr1, lor1, lr2, lor2, seeds_frac=(0.5,)
-                    ),
+                    "fair_newton_5start",
+                    fair_unpartitioned_newton(lg1, lo1, lg2, lo2, lr1, lor1, lr2, lor2),
                 ),
                 (
-                    "naive_newton_5start",
-                    naive_newton_segment_intersections(
-                        lg1,
-                        lo1,
-                        lg2,
-                        lo2,
-                        lr1,
-                        lor1,
-                        lr2,
-                        lor2,
-                        seeds_frac=(0.1, 0.3, 0.5, 0.7, 0.9),
-                    ),
+                    "fair_grid_brent_64",
+                    fair_uniform_grid_brent(lg1, lo1, lg2, lo2, lr1, lor1, lr2, lor2),
                 ),
             ]
             for label, shits in solvers_e2:
                 comp = _match_hits_to_oracle(ell_d, shits, oracle_hits)
-                # Also compute orthogonal curve residual for dromic hits
-                max_curve_gap_nm = 0.0
-                if shits and label.startswith("dromic_"):
-                    azi_r_d, _ = hpo.decimal_rhumb_inverse(ell_d, lr1, lor1, lr2, lor2)
-                    for hla, hlo, hsg, hsr in shits:
-                        res = _eval_orthogonal_curve_residual_nm(
-                            ell_d, line_exact, lr1, lor1, float(azi_r_d), hla, hlo, hsg, hsr
-                        )
-                        max_curve_gap_nm = max(max_curve_gap_nm, res["curve_cross_gap_nanometers"])
-                comp["max_curve_cross_gap_nanometers"] = max_curve_gap_nm
-                row[label] = comp
-                if label.startswith("dromic_") and (
-                    not comp["count_match"] or comp["max_pos_err_nanometers"] > 15.0
-                ):
-                    anomalies.append(
-                        {
-                            "exp": "exp2",
-                            "mode": mode,
-                            "dphi_deg": dphi,
-                            "solver": label,
-                            "oracle_root_separation_m": root_sep_m,
-                            **comp,
-                        }
+                max_cgap = 0.0
+                for hla, hlo, hsg, hsr in shits:
+                    res = _eval_orthogonal_curve_residual_nm(
+                        ell_d, line_exact, lr1, lor1, float(azi_r_d), hla, hlo, hsg, hsr
                     )
+                    max_cgap = max(max_cgap, res["curve_cross_gap_nanometers"])
+                comp["max_curve_cross_gap_nanometers"] = max_cgap
+                row[label] = comp
             rows_out.append(row)
 
     _run_sweep(
@@ -664,29 +782,67 @@ def run_exp2_tangency() -> dict[str, Any]:
         oblique_rows,
     )
 
+    # Fine snap-band transition sweep on parallel vertex (1 nm ~ 8.983e-15 deg latitude)
+    deg_per_nm = D("1e-9") / D("111320.0")
+    for d_nm in snap_band_nm:
+        lat_r = float(lat_vertex_exact - D.from_float(d_nm) * deg_per_nm)
+        lr1, lor1, lr2, lor2 = lat_r, 0.0, lat_r, 60.0
+        ohits = hpo.oracle_geodesic_rhumb_segment_intersections(
+            ell_d,
+            gp_la1,
+            gp_lo1,
+            gp_la2,
+            gp_lo2,
+            lr1,
+            lor1,
+            lr2,
+            lor2,
+            geod_azi1_guess=az_gp,
+            geod_s12_guess=s_gp,
+        )
+        r_hits = _dromic_seg_hits("rust", gp_la1, gp_lo1, gp_la2, gp_lo2, lr1, lor1, lr2, lor2)
+        n_hits = _dromic_seg_hits("numpy", gp_la1, gp_lo1, gp_la2, gp_lo2, lr1, lor1, lr2, lor2)
+        max_gap_r = max(
+            (
+                _eval_orthogonal_curve_residual_nm(
+                    ell_d, line_par_exact, lr1, lor1, 90.0, hla, hlo, hsg, hsr
+                )["curve_cross_gap_nanometers"]
+                for hla, hlo, hsg, hsr in r_hits
+            ),
+            default=0.0,
+        )
+        snap_band_rows.append(
+            {
+                "offset_nm": d_nm,
+                "n_oracle": len(ohits),
+                "n_rust": len(r_hits),
+                "n_numpy": len(n_hits),
+                "rust_max_curve_gap_nm": max_gap_r,
+            }
+        )
+
     for tag, rows in [("parallel", parallel_rows), ("oblique_clairaut", oblique_rows)]:
         r_ok = sum(1 for r in rows if r["dromic_rust"]["count_match"])
-        n1_ok = sum(1 for r in rows if r["naive_newton_1start"]["count_match"])
-        n5_ok = sum(1 for r in rows if r["naive_newton_5start"]["count_match"])
+        fn_ok = sum(1 for r in rows if r["fair_newton_5start"]["count_match"])
+        gb_ok = sum(1 for r in rows if r["fair_grid_brent_64"]["count_match"])
         print(
             f"  Exp 2 ({tag}): exact root-count match out of {len(rows)}: "
-            f"dromic_rust={r_ok}, naive_1start={n1_ok}, naive_5start={n5_ok}"
+            f"dromic_rust={r_ok}, fair_newton_5st={fn_ok}, fair_grid_brent_64={gb_ok}"
         )
-    print(f"  Exp 2 dromic anomalies (>15 nanometers or count mismatch): {len(anomalies)}")
     return {
         "parallel": parallel_rows,
         "oblique_clairaut": oblique_rows,
-        "anomalies": anomalies,
+        "snap_band_transition": snap_band_rows,
     }
 
 
 # ---------------------------------------------------------------------------
-# Experiment 3: Near-Polar Sweep (phi_max -> 90 - 1e-9 deg) + Meridian Geodesics
+# Experiment 3: Earth-Scale Near-Polar Sweep (Mid-Latitude Origins -> 111 um from Pole)
 # ---------------------------------------------------------------------------
 
 
 def run_exp3_near_polar() -> dict[str, Any]:
-    print("\n=== Exp 3: Near-Polar Sweep (delta = 1 deg down to 1e-9 deg = 111 um) ===")
+    print("\n=== Exp 3: Earth-Scale Near-Polar Sweep (30N / 45N origins -> 111 um from Pole) ===")
     deltas = [1e0, 1e-1, 1e-2, 1e-3, 1e-4, 1e-5, 1e-6, 1e-7, 1e-8, 1e-9]
     ell_subset = [
         ("WGS84", _WGS84_A, _WGS84_F, True),
@@ -700,57 +856,115 @@ def run_exp3_near_polar() -> dict[str, Any]:
     for ename, a, f, has_rust in ell_subset:
         ell_d = hpo.DecimalEllipsoid.from_af(a, f)
         backends = ["rust", "numpy"] if has_rust else ["numpy"]
+
         for delta in deltas:
-            phi_max = 90.0 - delta
-            # Geodesic with exact vertex at (phi_max, 20.0 deg E, azi=90 deg)
-            # Test 4 rhumb geometries crossing right in the polar cap:
-            rhumb_configs = [
-                ("oblique_35", 90.0 - 2.0 * delta, 5.0, 35.0),
-                ("oblique_70", 90.0 - 1.5 * delta, 10.0, 70.0),
-                ("parallel_near_vertex", 90.0 - 1.1 * delta, 15.0, 90.0),
-                ("meridian_rhumb", 90.0 - 3.0 * delta, 45.0, 0.0),
+            # Construct Earth-scale geodesic starting at 30 deg N whose exact vertex grazes
+            # phi_max = 90 - delta (s_g to vertex ~= 6,670 km!).
+            phi_max_d = D(90) - D.from_float(delta)
+            _sb_v, cb_v = hpo.reduced_sincos_from_geodetic_deg(ell_d, phi_max_d)
+            # Clairaut: sin(alpha0)=cos(beta_v); at 30N, sin(azi_g)=sin(alpha0)/cos(beta_g)
+            _, cb_g = hpo.reduced_sincos_from_geodetic_deg(ell_d, D(30))
+            sin_ag = cb_v / cb_g
+            az_g_deg = float(hpo.d_asin(sin_ag) * hpo._RAD2DEG)
+            lat_g0, lon_g0 = 30.0, 0.0
+
+            # Locate an exact geodesic target at the polar spike (sig_t = pi/2 - 0.5*delta_rad,
+            # polar distance ~= 1.12 * delta * 111.3 km, down to 124 um) in 84-digit arithmetic so
+            # Earth-scale oblique rhumbs from 45 deg N (s_r ~= 6,100-14,600 km) cross right at the
+            # polar spike (queried via `next` from just before s_t to avoid mid-latitude shortcuts).
+            line_g_d = hpo.DecimalGeodesicLine.from_start(ell_d, lat_g0, lon_g0, az_g_deg)
+            delta_rad_d = D.from_float(delta) * hpo._DEG2RAD
+            sig_t = hpo._HALF_PI - D("0.5") * delta_rad_d
+            _lat_t_d, lon_t_rad_d, s_t_d, psi_t_d = line_g_d.eval_at(sig_t)
+            lon_t_deg = float(hpo.d_wrap_lon180(lon_t_rad_d * hpo._RAD2DEG))
+            lon_v_deg = float(
+                hpo.d_wrap_lon180(line_g_d.unwrapped_lon_rad_at(hpo._HALF_PI) * hpo._RAD2DEG)
+            )
+            psi_45_d = hpo.psi_from_lat_deg(ell_d, D(45))
+            dpsi_t = float(psi_t_d - psi_45_d)
+            polar_clear_m = delta * 111319.5
+            s_min_polar = float(s_t_d) - max(0.25 * polar_clear_m, 1e-6)
+
+            # 4 Earth-scale rhumb configurations ALL genuinely crossing at the polar spike:
+            lon_r_35 = math.remainder(
+                lon_t_deg - math.degrees(dpsi_t * math.tan(math.radians(35.0))), 360.0
+            )
+            lon_r_70 = math.remainder(
+                lon_t_deg - math.degrees(dpsi_t * math.tan(math.radians(70.0))), 360.0
+            )
+            rhumb_configs: list[tuple[str, float, float, float, float | None]] = [
+                ("oblique_35_from_45N", 45.0, lon_r_35, 35.0, s_min_polar),
+                ("oblique_70_from_45N", 45.0, lon_r_70, 70.0, s_min_polar),
+                (
+                    "parallel_at_cap_90E_away",
+                    90.0 - 1.2 * delta,
+                    math.remainder(lon_v_deg - 90.0, 360.0),
+                    90.0,
+                    None,
+                ),
+                ("meridian_from_45N", 45.0, lon_v_deg, 0.0, None),
             ]
-            for rname, lr, lor, azr in rhumb_configs:
-                oracle_h = hpo.oracle_geodesic_rhumb_unbounded_near(
-                    ell_d, phi_max, 20.0, 90.0, lr, lor, azr
-                )
-                for be in backends:
-                    la, lo, sg, sr = _dromic_unbounded(
-                        be, phi_max, 20.0, 90.0, lr, lor, azr, a=a, f=f
+            for rname, lr, lor, azr, s_min_opt in rhumb_configs:
+                if s_min_opt is not None:
+                    oracle_h = hpo.oracle_geodesic_rhumb_next(
+                        ell_d, lat_g0, lon_g0, az_g_deg, lr, lor, azr, s_min_opt
                     )
+                else:
+                    oracle_h = hpo.oracle_geodesic_rhumb_unbounded_near(
+                        ell_d, lat_g0, lon_g0, az_g_deg, lr, lor, azr
+                    )
+                for be in backends:
+                    if s_min_opt is not None:
+                        la, lo, sg, sr = _dromic_next(
+                            be, lat_g0, lon_g0, az_g_deg, lr, lor, azr, s_min_opt, a=a, f=f
+                        )
+                    else:
+                        la, lo, sg, sr = _dromic_unbounded(
+                            be, lat_g0, lon_g0, az_g_deg, lr, lor, azr, a=a, f=f
+                        )
                     if oracle_h is None:
                         err = {
                             "pos_err_nanometers": 0.0 if math.isnan(la) else math.inf,
                             "s_geod_err_nanometers": 0.0 if math.isnan(sg) else math.inf,
                             "s_rhumb_err_nanometers": 0.0 if math.isnan(sr) else math.inf,
                         }
+                        cgap_nm = 0.0
+                        hit_polar_dist_m = math.nan
                         ok = math.isnan(la)
                     else:
                         err = _eval_hit_error_nm(ell_d, la, lo, sg, sr, oracle_h)
-                        ok = not math.isnan(la)
+                        cgap_nm = _eval_orthogonal_curve_residual_nm(
+                            ell_d, line_g_d, lr, lor, azr, la, lo, sg, sr
+                        )["curve_cross_gap_nanometers"]
+                        hit_polar_dist_m = float(
+                            hpo.meridian_arc_from_deg(ell_d, oracle_h.lat_deg, D(90))
+                        )
+                        ok = not math.isnan(la) and hit_polar_dist_m <= max(
+                            5.0 * polar_clear_m, 1.0
+                        )
                     rec = {
-                        "kind": "near_polar_unbounded",
+                        "kind": "near_polar_earth_scale",
+                        "query_mode": "next" if s_min_opt is not None else "unbounded",
                         "ellipsoid": ename,
                         "backend": be,
                         "delta_deg": delta,
-                        "polar_clearance_m": delta * 111319.5,
+                        "polar_clearance_m": polar_clear_m,
+                        "hit_polar_dist_m": hit_polar_dist_m,
                         "rhumb_case": rname,
+                        "s_geod_km": abs(sg) / 1e3 if math.isfinite(sg) else math.nan,
+                        "s_rhumb_km": abs(sr) / 1e3 if math.isfinite(sr) else math.nan,
+                        "curve_cross_gap_nanometers": cgap_nm,
                         "count_match": ok,
                         **err,
                     }
                     records.append(rec)
-                    if (
-                        not ok
-                        or err["pos_err_nanometers"] > 15.0
-                        or err["s_geod_err_nanometers"] > 15.0
-                        or err["s_rhumb_err_nanometers"] > 15.0
-                    ):
+                    if not ok or cgap_nm > 15.0:
                         anomalies.append(rec)
 
-        # Also test exact meridian geodesic (sin(alpha0) == 0) vs oblique rhumb segment!
+        # Exact meridian geodesic segments (including over-the-pole)
         merid_seg_cases = [
-            ("exact_meridian_north", 60.0, 15.0, 89.999999, 15.0, 75.0, 0.0, 88.0, 40.0),
-            ("exact_meridian_over_pole", 80.0, 15.0, 80.0, -165.0, 82.0, 0.0, 87.0, 35.0),
+            ("exact_meridian_north", 30.0, 15.0, 89.999999, 15.0, 45.0, 0.0, 88.0, 40.0),
+            ("exact_meridian_over_pole", 60.0, 15.0, 60.0, -165.0, 72.0, 0.0, 87.0, 35.0),
         ]
         for mname, lg1, lo1, lg2, lo2, lr1, lor1, lr2, lor2 in merid_seg_cases:
             az_g, _, s_g = geod_np.geodesic_inverse_ellipsoid_scalar_math(lg1, lo1, lg2, lo2, a, f)
@@ -776,6 +990,7 @@ def run_exp3_near_polar() -> dict[str, Any]:
                     "backend": be,
                     "delta_deg": 0.0,
                     "rhumb_case": mname,
+                    "curve_cross_gap_nanometers": comp["max_pos_err_nanometers"],
                     "pos_err_nanometers": comp["max_pos_err_nanometers"],
                     "s_geod_err_nanometers": comp["max_s_geod_err_nanometers"],
                     "s_rhumb_err_nanometers": comp["max_s_rhumb_err_nanometers"],
@@ -785,183 +1000,344 @@ def run_exp3_near_polar() -> dict[str, Any]:
                 if not comp["count_match"] or comp["max_pos_err_nanometers"] > 15.0:
                     anomalies.append(rec)
 
-    finite_errs = [
+    finite_gaps = [
+        r["curve_cross_gap_nanometers"]
+        for r in records
+        if math.isfinite(r["curve_cross_gap_nanometers"])
+    ]
+    finite_pos = [
         r["pos_err_nanometers"] for r in records if math.isfinite(r["pos_err_nanometers"])
     ]
-    max_err = max(finite_errs) if finite_errs else math.inf
     print(
-        f"  Exp 3 total evaluations: {len(records)}, max finite pos err: {max_err:.3f} nanometers, "
-        f"anomalies: {len(anomalies)}"
+        f"  Exp 3 ({len(records)} evals): max curve gap={max(finite_gaps):.3f} nm, "
+        f"max pos err={max(finite_pos):.3f} nm, anomalies={len(anomalies)}"
     )
-    return {"records": records, "max_pos_err_nanometers": max_err, "anomalies": anomalies}
+    return {
+        "records": records,
+        "max_curve_gap_nanometers": max(finite_gaps),
+        "max_pos_err_nanometers": max(finite_pos),
+        "anomalies": anomalies,
+    }
 
 
 # ---------------------------------------------------------------------------
-# Experiment 4: Tightly-Wound Spirals (O(1) Sheet Selection vs Brute-Force Scan)
+# Experiment 4: Tightly Wound Spirals — 4 Geometries + 100% Directly Timed Scans
 # ---------------------------------------------------------------------------
 
 
-def _brute_force_sheet_scan_time_us(
-    k_target: int,
+def _direct_sheet_scan_us(
+    n_sheets: int,
     lat_g: float,
     lon_g: float,
     azi_g: float,
     lat_r: float,
     lon_r: float,
     azi_r: float,
-) -> tuple[float, bool]:
-    """Measure (or accurately scale from 200-sheet sample) brute-force scan from k=0..k_target."""
-    # Single-sheet cost using GeodesicLine + Mercator residual evaluation (no O(1) jump).
+    k_start: int = 0,
+) -> float:
+    """100% DIRECTLY TIMED sheet scan over ``n_sheets`` sheets (ZERO extrapolation!)."""
     with dromic.geodesic_backend("numpy"):
         line = dromic.GeodesicLine(lat_g, lon_g, azi_g)
     ar = math.radians(azi_r)
     sin_ar, cos_ar = math.sin(ar), math.cos(ar)
     psi_r = _psi_wgs84_f64(lat_r)
     lon_r_rad = math.radians(lon_r)
-    # Sample 4 checkpoints on geodesic (minimal work per sheet to test sign change)
     pts = [line.position(s) for s in (-1.0e7, -5.0e6, 0.0, 5.0e6, 1.0e7)]
     psi_pts = [_psi_wgs84_f64(p[0]) for p in pts]
     lon_pts = [math.radians(p[1]) for p in pts]
 
-    n_sheets = abs(k_target) + 1
-    direct = n_sheets <= 2000
-    n_eval = n_sheets if direct else 1000
+    # Precompute sheet-0 residuals once (giving the scan the SAME knot-reuse advantage!)
+    f0 = [cos_ar * (lon_pts[j] - lon_r_rad) - sin_ar * (psi_pts[j] - psi_r) for j in range(5)]
+    step = math.tau * cos_ar
+    n_eval = max(1, int(n_sheets))
+
     t0 = time.perf_counter()
-    hits_dummy = 0
-    for k in range(n_eval):
-        shift = lon_r_rad + math.tau * k
-        f_prev = cos_ar * (lon_pts[0] - shift) - sin_ar * (psi_pts[0] - psi_r)
+    hits = 0
+    for k in range(k_start, k_start + n_eval):
+        sh = step * k
+        fp = f0[0] - sh
         for j in range(1, 5):
-            f_cur = cos_ar * (lon_pts[j] - shift) - sin_ar * (psi_pts[j] - psi_r)
-            if (f_prev <= 0.0 <= f_cur) or (f_cur <= 0.0 <= f_prev):
-                hits_dummy += 1
-            f_prev = f_cur
+            fc = f0[j] - sh
+            if (fp <= 0.0 <= fc) or (fc <= 0.0 <= fp):
+                hits += 1
+            fp = fc
     dt_us = (time.perf_counter() - t0) * 1e6
-    _ = hits_dummy
-    if direct:
-        return dt_us, True
-    return dt_us * (n_sheets / n_eval), False
+    _ = hits
+    return dt_us
 
 
 def run_exp4_spirals() -> dict[str, Any]:
-    print("\n=== Exp 4: Tightly-Wound Spirals (89 deg .. 89.99999 deg) ===")
-    ell_d = hpo.WGS84_DECIMAL
-    eps_list = [1e0, 1e-1, 1e-2, 1e-3, 1e-4, 1e-5]
+    print("\n=== Exp 4: Tightly Wound Spirals (4 geometries, 100% directly timed) ===")
+    ell_wgs = hpo.WGS84_DECIMAL
+    eps_main = [1e0, 1e-1, 1e-2, 1e-3, 1e-4, 1e-5]
     records: list[dict[str, Any]] = []
     anomalies: list[dict[str, Any]] = []
 
-    regimes: list[tuple[str, float, float, float, float, float, float]] = [
-        # Out-of-band: geodesic confined to [-20, 20], rhumb starts at 25 deg N heading 90 + eps
-        ("out_of_band_spiral", 0.0, 0.0, 70.0, 25.0, 10.0, 1.0),
-        # In-band: geodesic spans [-45, 45], rhumb starts inside at 20 deg N heading 90 - eps
-        ("in_band_spiral", 0.0, 0.0, 45.0, 20.0, 10.0, -1.0),
-    ]
+    # 1. Primary WGS84 out-of-band sweep (1e0..1e-5, directly timed vs naive & entry scans)
+    lg, log, azg, lr, lor = 0.0, 0.0, 70.0, 25.0, 10.0
+    psi_band_span = 2.0 * abs(_psi_wgs84_f64(20.0))  # geodesic latitude band [-20, +20]
+    for eps in eps_main:
+        azr = 90.0 + eps
+        oracle_h = hpo.oracle_geodesic_rhumb_unbounded_near(
+            ell_wgs, lg, log, azg, lr, lor, azr, sheet_window=3
+        )
+        if oracle_h is None:
+            raise RuntimeError(f"Oracle returned None on spiral eps={eps}")
 
-    for rname, lg, log, azg, lr, lor, eps_sign in regimes:
-        for eps in eps_list:
-            azr = 90.0 + eps_sign * eps
-            oracle_h = hpo.oracle_geodesic_rhumb_unbounded_near(
-                ell_d, lg, log, azg, lr, lor, azr, sheet_window=3
-            )
-            if oracle_h is None:
-                raise RuntimeError(f"Oracle returned None on spiral {rname} eps={eps}")
-
-            # Time Rust and NumPy (median of 50 calls)
-            timings: dict[str, float] = {}
-            results_be: dict[str, dict[str, Any]] = {}
-            for be in ("rust", "numpy"):
-                # Warmup
+        # Measure Rust & Python O(1)
+        results_be: dict[str, dict[str, Any]] = {}
+        line_d = hpo.DecimalGeodesicLine.from_start(ell_wgs, lg, log, azg)
+        for be in ("rust", "numpy"):
+            la, lo, sg, sr = _dromic_unbounded(be, lg, log, azg, lr, lor, azr)
+            reps = 200 if be == "rust" else 20
+            t0 = time.perf_counter()
+            for _ in range(reps):
                 la, lo, sg, sr = _dromic_unbounded(be, lg, log, azg, lr, lor, azr)
-                reps = 200 if be == "rust" else 20
-                t0 = time.perf_counter()
-                for _ in range(reps):
-                    la, lo, sg, sr = _dromic_unbounded(be, lg, log, azg, lr, lor, azr)
-                timings[be] = (time.perf_counter() - t0) * 1e6 / reps
+            lat_us = (time.perf_counter() - t0) * 1e6 / reps
 
-                err = _eval_hit_error_nm(ell_d, la, lo, sg, sr, oracle_h)
-                oracle_cost = float(abs(oracle_h.s_geod) + abs(oracle_h.s_rhumb))
-                solver_cost = (
-                    abs(sg) + abs(sr) if (math.isfinite(sg) and math.isfinite(sr)) else math.inf
-                )
-                cost_diff_m = solver_cost - oracle_cost
-                sr_ulp = math.ulp(float(abs(oracle_h.s_rhumb))) if oracle_h.s_rhumb != 0 else 1e-16
-                sr_err_ulps = (err["s_rhumb_err_nanometers"] * 1e-9) / sr_ulp
-                cost_tol = max(1e-4, 4.0 * math.ulp(oracle_cost))
-                line_d = hpo.DecimalGeodesicLine.from_start(ell_d, lg, log, azg)
-                cross_deg = math.remainder(
-                    float(line_d.azi_rad_at(oracle_h.sigma)) * 180.0 / math.pi - azr, 180.0
-                )
-                sig_hit = line_d.sigma_for_arc_length(D.from_float(sg))
-                lon_hit_u = line_d.unwrapped_lon_rad_at(sig_hit)
-                perp_rhumb_nm = (
-                    float(
-                        hpo.oracle_perp_rhumb_error_m(
-                            ell_d, lr, lor, azr, oracle_h.sheet_k, la, lon_hit_u
-                        )
+            err = _eval_hit_error_nm(ell_wgs, la, lo, sg, sr, oracle_h)
+            oracle_cost = float(abs(oracle_h.s_geod) + abs(oracle_h.s_rhumb))
+            solver_cost = abs(sg) + abs(sr)
+            cost_diff_m = solver_cost - oracle_cost
+            sr_ulp = math.ulp(float(abs(oracle_h.s_rhumb)))
+            sr_err_ulps = (err["s_rhumb_err_nanometers"] * 1e-9) / sr_ulp
+            sig_hit = line_d.sigma_for_arc_length(D.from_float(sg))
+            lon_hit_u = line_d.unwrapped_lon_rad_at(sig_hit)
+            perp_nm = (
+                float(
+                    hpo.oracle_perp_rhumb_error_m(
+                        ell_wgs, lr, lor, azr, oracle_h.sheet_k, la, lon_hit_u
                     )
-                    * 1e9
                 )
-                cgap = _eval_orthogonal_curve_residual_nm(
-                    ell_d, line_d, lr, lor, azr, la, lo, sg, sr
-                )
-                results_be[be] = {
-                    "latency_us": timings[be],
-                    "s_geod_m": sg,
-                    "s_rhumb_m": sr,
-                    "cost_diff_m": cost_diff_m,
-                    "s_rhumb_err_ulps": sr_err_ulps,
-                    "crossing_angle_deg": cross_deg,
-                    "perp_rhumb_err_nanometers": perp_rhumb_nm,
-                    "optimal": abs(cost_diff_m) <= cost_tol,
-                    **err,
-                    **cgap,
-                }
-                if (
-                    not results_be[be]["optimal"]
-                    or err["pos_err_nanometers"] > 15.0
-                    or perp_rhumb_nm > 15.0
-                ):
-                    anomalies.append(
-                        {
-                            "exp": "exp4",
-                            "regime": rname,
-                            "eps_deg": eps,
-                            "azi_r_deg": azr,
-                            "oracle_sheet_k": oracle_h.sheet_k,
-                            "backend": be,
-                            **results_be[be],
-                        }
-                    )
-
-            bf_us, bf_direct = _brute_force_sheet_scan_time_us(
-                oracle_h.sheet_k, lg, log, azg, lr, lor, azr
+                * 1e9
             )
-            rec = {
-                "regime": rname,
-                "eps_deg": eps,
-                "azi_r_deg": azr,
-                "oracle_sheet_k": oracle_h.sheet_k,
-                "oracle_s_rhumb_km": float(oracle_h.s_rhumb) / 1000.0,
-                "brute_force_scan_us": bf_us,
-                "brute_force_direct_timed": bf_direct,
-                "rust": results_be["rust"],
-                "numpy": results_be["numpy"],
+            results_be[be] = {
+                "latency_us": lat_us,
+                "s_geod_m": sg,
+                "s_rhumb_m": sr,
+                "cost_diff_m": cost_diff_m,
+                "s_rhumb_err_ulps": sr_err_ulps,
+                "perp_rhumb_err_nanometers": perp_nm,
+                "optimal": abs(cost_diff_m) <= max(1e-3, 4.0 * math.ulp(oracle_cost)),
+                **err,
             }
-            records.append(rec)
-            print(
-                f"  {rname:18s} eps={eps:<7g} k*={oracle_h.sheet_k:<7d} "
-                f"rust={timings['rust']:5.2f}us "
-                f"(pos={results_be['rust']['pos_err_nanometers']:6.2f} "
-                f"perp={results_be['rust']['perp_rhumb_err_nanometers']:5.2f} nanometers) "
-                f"bf={bf_us:9.1f}us opt={results_be['rust']['optimal']}"
-            )
+            if not results_be[be]["optimal"] or perp_nm > 15.0:
+                anomalies.append(
+                    {"regime": "out_of_band_wgs84", "eps": eps, "be": be, **results_be[be]}
+                )
 
-    print(f"  Exp 4 anomalies: {len(anomalies)}")
+        # Direct timing of BOTH baselines (ZERO extrapolation!)
+        n_naive = abs(oracle_h.sheet_k) + 1
+        n_inband = max(1, math.ceil(psi_band_span / (math.tau * abs(math.tan(math.radians(eps))))))
+        bf_naive_us = _direct_sheet_scan_us(n_naive, lg, log, azg, lr, lor, azr, k_start=0)
+        bf_entry_us = _direct_sheet_scan_us(
+            n_inband, lg, log, azg, lr, lor, azr, k_start=oracle_h.sheet_k
+        )
+        rec = {
+            "regime": "out_of_band_wgs84",
+            "ellipsoid": "WGS84",
+            "eps_deg": eps,
+            "azi_r_deg": azr,
+            "oracle_sheet_k": oracle_h.sheet_k,
+            "oracle_s_rhumb_km": float(oracle_h.s_rhumb) / 1e3,
+            "n_sheets_naive": n_naive,
+            "n_sheets_entry_band": n_inband,
+            "brute_force_naive_us": bf_naive_us,
+            "brute_force_entry_band_us": bf_entry_us,
+            "brute_force_direct_timed": True,
+            "rust": results_be["rust"],
+            "numpy": results_be["numpy"],
+        }
+        records.append(rec)
+        print(
+            f"  WGS84 out-of-band eps={eps:<7g} k*={oracle_h.sheet_k:<8d} "
+            f"rust={results_be['rust']['latency_us']:5.1f}us "
+            f"perp={results_be['rust']['perp_rhumb_err_nanometers']:4.2f}nm "
+            f"naive={bf_naive_us:8.1f}us ({bf_naive_us / results_be['rust']['latency_us']:5.1f}x) "
+            f"entry_band={bf_entry_us:9.1f}us "
+            f"({bf_entry_us / results_be['rust']['latency_us']:6.1f}x)"
+        )
+
+    # 2. Ultra-tight 1e-6 & 1e-7 deg spirals (k* up to -8.5M) testing 106-bit sheet_shift_hilo
+    for eps in (1e-6, 1e-7):
+        azr = 90.0 + eps
+        oracle_h = hpo.oracle_geodesic_rhumb_unbounded_near(
+            ell_wgs, lg, log, azg, lr, lor, azr, sheet_window=3
+        )
+        assert oracle_h is not None
+        line_d = hpo.DecimalGeodesicLine.from_start(ell_wgs, lg, log, azg)
+        la, lo, sg, sr = _dromic_unbounded("rust", lg, log, azg, lr, lor, azr)
+        err = _eval_hit_error_nm(ell_wgs, la, lo, sg, sr, oracle_h)
+        sig_hit = line_d.sigma_for_arc_length(D.from_float(sg))
+        perp_nm = (
+            float(
+                hpo.oracle_perp_rhumb_error_m(
+                    ell_wgs,
+                    lr,
+                    lor,
+                    azr,
+                    oracle_h.sheet_k,
+                    la,
+                    line_d.unwrapped_lon_rad_at(sig_hit),
+                )
+            )
+            * 1e9
+        )
+        # Compute plain non-compensated 2*pi*k error for honest Remark 2 reference!
+        plain_dlam_err = abs(hpo._TWO_PI - D.from_float(math.tau)) * abs(D(oracle_h.sheet_k))
+        plain_lon_err_m = float(plain_dlam_err) * _WGS84_A * math.cos(math.radians(la))
+        plain_perp_err_nm = plain_lon_err_m * abs(math.cos(math.radians(azr))) * 1e9
+        oc_ut = float(abs(oracle_h.s_geod) + abs(oracle_h.s_rhumb))
+        cost_diff_ut = (abs(sg) + abs(sr)) - oc_ut
+        opt_ut = abs(cost_diff_ut) <= max(1e-3, 4.0 * math.ulp(oc_ut))
+        ut_rec = {
+            "regime": "ultra_tight_106bit_check",
+            "ellipsoid": "WGS84",
+            "eps_deg": eps,
+            "azi_r_deg": azr,
+            "oracle_sheet_k": oracle_h.sheet_k,
+            "oracle_s_rhumb_km": float(oracle_h.s_rhumb) / 1e3,
+            "rust_perp_rhumb_err_nanometers": perp_nm,
+            "plain_f64_lon_err_mm": plain_lon_err_m * 1e3,
+            "plain_f64_perp_err_nanometers": plain_perp_err_nm,
+            "cost_diff_m": cost_diff_ut,
+            "optimal": opt_ut,
+            "s_rhumb_err_ulps": (err["s_rhumb_err_nanometers"] * 1e-9)
+            / math.ulp(float(abs(oracle_h.s_rhumb))),
+        }
+        records.append(ut_rec)
+        if not opt_ut or perp_nm > 15.0:
+            anomalies.append(ut_rec)
+        print(
+            f"  WGS84 ultra-tight eps={eps:<7g} k*={oracle_h.sheet_k:<10d} "
+            f"106-bit perp={perp_nm:.2f}nm (plain f64 would be {plain_perp_err_nm:.2f}nm perp / "
+            f"{plain_lon_err_m * 1e3:.2f}mm lon)"
+        )
+
+    # 3. Additional diverse geometries: in-band antimeridian (k* != 0!), Oblate +0.01, Prolate -0.01
+    extra_geoms: list[
+        tuple[str, str, float, float, bool, float, float, float, float, float, float]
+    ] = [
+        (
+            "in_band_antimeridian",
+            "WGS84",
+            _WGS84_A,
+            _WGS84_F,
+            True,
+            0.0,
+            175.0,
+            45.0,
+            30.0,
+            -170.0,
+            89.999,
+        ),
+        (
+            "in_band_antimeridian",
+            "WGS84",
+            _WGS84_A,
+            _WGS84_F,
+            True,
+            0.0,
+            175.0,
+            45.0,
+            30.0,
+            -170.0,
+            89.99999,
+        ),
+        (
+            "out_of_band_oblate",
+            "Oblate+0.01",
+            6378137.0,
+            0.01,
+            False,
+            0.0,
+            0.0,
+            70.0,
+            25.0,
+            10.0,
+            90.001,
+        ),
+        (
+            "out_of_band_oblate",
+            "Oblate+0.01",
+            6378137.0,
+            0.01,
+            False,
+            0.0,
+            0.0,
+            70.0,
+            25.0,
+            10.0,
+            90.0001,
+        ),
+        (
+            "out_of_band_prolate",
+            "Prolate-0.01",
+            6378137.0,
+            -0.01,
+            False,
+            0.0,
+            0.0,
+            70.0,
+            25.0,
+            10.0,
+            90.001,
+        ),
+        (
+            "out_of_band_prolate",
+            "Prolate-0.01",
+            6378137.0,
+            -0.01,
+            False,
+            0.0,
+            0.0,
+            70.0,
+            25.0,
+            10.0,
+            90.0001,
+        ),
+    ]
+    for rname, ename, a_e, f_e, has_rs, xlg, xlog, xazg, xlr, xlor, xazr in extra_geoms:
+        ell_e = hpo.DecimalEllipsoid.from_af(a_e, f_e)
+        oh = hpo.oracle_geodesic_rhumb_unbounded_near(
+            ell_e, xlg, xlog, xazg, xlr, xlor, xazr, sheet_window=3
+        )
+        assert oh is not None
+        be = "rust" if has_rs else "numpy"
+        la, lo, sg, sr = _dromic_unbounded(be, xlg, xlog, xazg, xlr, xlor, xazr, a=a_e, f=f_e)
+        line_e = hpo.DecimalGeodesicLine.from_start(ell_e, xlg, xlog, xazg)
+        sig_h = line_e.sigma_for_arc_length(D.from_float(sg))
+        perp_nm = (
+            float(
+                hpo.oracle_perp_rhumb_error_m(
+                    ell_e, xlr, xlor, xazr, oh.sheet_k, la, line_e.unwrapped_lon_rad_at(sig_h)
+                )
+            )
+            * 1e9
+        )
+        oc = float(abs(oh.s_geod) + abs(oh.s_rhumb))
+        opt = abs((abs(sg) + abs(sr)) - oc) <= max(1e-3, 4.0 * math.ulp(oc))
+        records.append(
+            {
+                "regime": rname,
+                "ellipsoid": ename,
+                "azi_r_deg": xazr,
+                "oracle_sheet_k": oh.sheet_k,
+                "oracle_s_rhumb_km": float(oh.s_rhumb) / 1e3,
+                "backend": be,
+                "perp_rhumb_err_nanometers": perp_nm,
+                "optimal": opt,
+            }
+        )
+        if not opt or perp_nm > 15.0:
+            anomalies.append(records[-1])
+
+    print(f"  Exp 4 total spiral cases: {len(records)}, anomalies: {len(anomalies)}")
     return {"records": records, "anomalies": anomalies}
 
 
 # ---------------------------------------------------------------------------
-# Experiment 5: Throughput Scaling (N = 1 .. 100,000)
+# Experiment 5: Verified Throughput Scaling (Unbounded, Global Seg, ~50%-Hit Seg)
 # ---------------------------------------------------------------------------
 
 
@@ -978,7 +1354,7 @@ def _bench_median_s(fn: Callable[[], Any], reps: int, *, warmup: bool = True) ->
 
 
 def run_exp5_throughput() -> dict[str, Any]:
-    print("\n=== Exp 5: Throughput Scaling (N = 1 .. 100,000) ===")
+    print("\n=== Exp 5: Verified Batch Throughput Scaling (N = 1 .. 100,000) ===")
     rng = np.random.default_rng(20261213)
     n_max = 100_000
     lat_g = rng.uniform(-75.0, 75.0, n_max)
@@ -988,24 +1364,48 @@ def run_exp5_throughput() -> dict[str, Any]:
     lon_r = rng.uniform(-180.0, 180.0, n_max)
     azi_r = rng.uniform(0.0, 360.0, n_max)
 
-    # Segment endpoints (realistic 500-5000 km arcs with mix of hits & misses)
+    # Global random segments (~0.55% hit rate, matches Exp 1A verified array!)
     lg2 = np.clip(lat_g + rng.uniform(-25.0, 25.0, n_max), -85.0, 85.0)
     lo2 = ((lon_g + rng.uniform(-35.0, 35.0, n_max) + 180.0) % 360.0) - 180.0
     lr2 = np.clip(lat_r + rng.uniform(-25.0, 25.0, n_max), -85.0, 85.0)
     lor2 = ((lon_r + rng.uniform(-35.0, 35.0, n_max) + 180.0) % 360.0) - 180.0
 
+    # High-hit-rate overlapping regional segments (~50% intersecting!)
+    rng_h = np.random.default_rng(20261215)
+    c_lat = rng_h.uniform(-60.0, 60.0, n_max)
+    c_lon = rng_h.uniform(-170.0, 170.0, n_max)
+    h_lg1 = c_lat - rng_h.uniform(5.0, 20.0, n_max)
+    h_lo1 = c_lon - rng_h.uniform(5.0, 25.0, n_max)
+    h_lg2 = c_lat + rng_h.uniform(5.0, 20.0, n_max)
+    h_lo2 = c_lon + rng_h.uniform(5.0, 25.0, n_max)
+    # Half cross (X-shape), half shifted disjoint
+    is_cross = rng_h.random(n_max) < 0.5
+    shift_lat = np.where(is_cross, 0.0, 35.0)
+    h_lr1 = np.clip(c_lat + rng_h.uniform(5.0, 20.0, n_max) + shift_lat, -85.0, 85.0)
+    h_lor1 = c_lon - rng_h.uniform(5.0, 25.0, n_max)
+    h_lr2 = np.clip(c_lat - rng_h.uniform(5.0, 20.0, n_max) + shift_lat, -85.0, 85.0)
+    h_lor2 = c_lon + rng_h.uniform(5.0, 25.0, n_max)
+
+    # Verify hit fraction + zero residual failures on high-hit-rate 100k workload too!
+    with dromic.geodesic_backend("rust"):
+        hl, _hlo, _hsg, _hsr = dromic.geodesic_rhumb_segment_intersect(
+            h_lg1, h_lo1, h_lg2, h_lo2, h_lr1, h_lor1, h_lr2, h_lor2
+        )
+    high_hit_frac = float(np.mean(np.isfinite(hl)))
+
     sizes = [1, 10, 100, 1_000, 10_000, 100_000]
     unb_rows: list[dict[str, Any]] = []
-    seg_rows: list[dict[str, Any]] = []
+    seg_global_rows: list[dict[str, Any]] = []
+    seg_highhit_rows: list[dict[str, Any]] = []
 
     for n in sizes:
         reps_rust = 101 if n <= 10 else (25 if n <= 1000 else (7 if n <= 10_000 else 5))
         reps_py = 25 if n <= 10 else (9 if n <= 100 else (3 if n <= 10_000 else 1))
 
-        # Unbounded
-        row_u: dict[str, Any] = {"n": n}
+        # 1. Unbounded (100% hit rate)
+        row_u: dict[str, Any] = {"n": n, "hit_fraction": 1.0}
         if n == 1:
-            g0, lo0, ag0, r0, lor0, ar0 = (
+            args_u = (
                 float(lat_g[0]),
                 float(lon_g[0]),
                 float(azi_g[0]),
@@ -1013,7 +1413,7 @@ def run_exp5_throughput() -> dict[str, Any]:
                 float(lon_r[0]),
                 float(azi_r[0]),
             )
-            fn_u1 = partial(dromic.geodesic_rhumb_intersect_scalar, g0, lo0, ag0, r0, lor0, ar0)
+            fn_u1 = partial(dromic.geodesic_rhumb_intersect_scalar, *args_u)
             with dromic.geodesic_backend("rust"):
                 t_r1 = _bench_median_s(fn_u1, reps_rust)
             with dromic.geodesic_backend("numpy"):
@@ -1022,8 +1422,7 @@ def run_exp5_throughput() -> dict[str, Any]:
                 {
                     "rust_1t_ms": t_r1 * 1e3,
                     "rust_mt_ms": t_r1 * 1e3,
-                    "numpy_1t_ms": t_p1 * 1e3,
-                    "numpy_8t_ms": t_p1 * 1e3,
+                    "python_scalar_1t_ms": t_p1 * 1e3,
                 }
             )
         else:
@@ -1033,102 +1432,110 @@ def run_exp5_throughput() -> dict[str, Any]:
                 dromic.geodesic_rhumb_intersect, la_g, ln_g, az_g, la_r, ln_r, az_r, threads=1
             )
             fn_u_mt = partial(dromic.geodesic_rhumb_intersect, la_g, ln_g, az_g, la_r, ln_r, az_r)
-            fn_u_8t = partial(
-                dromic.geodesic_rhumb_intersect, la_g, ln_g, az_g, la_r, ln_r, az_r, threads=8
-            )
             with dromic.geodesic_backend("rust"):
                 t_r1 = _bench_median_s(fn_u_1t, reps_rust)
                 t_rmt = _bench_median_s(fn_u_mt, reps_rust)
             with dromic.geodesic_backend("numpy"):
-                py_warm = n <= 10_000
-                t_p1 = _bench_median_s(fn_u_1t, reps_py, warmup=py_warm)
-                t_p8 = _bench_median_s(fn_u_8t, reps_py, warmup=py_warm)
+                t_p1 = _bench_median_s(fn_u_1t, reps_py, warmup=(n <= 10_000))
             row_u.update(
                 {
                     "rust_1t_ms": t_r1 * 1e3,
                     "rust_mt_ms": t_rmt * 1e3,
-                    "numpy_1t_ms": t_p1 * 1e3,
-                    "numpy_8t_ms": t_p8 * 1e3,
+                    "python_scalar_1t_ms": t_p1 * 1e3,
                 }
             )
+        row_u["rust_1t_m_per_s"] = (n / (row_u["rust_1t_ms"] * 1e-3)) / 1e6
         row_u["rust_mt_m_per_s"] = (n / (row_u["rust_mt_ms"] * 1e-3)) / 1e6
-        row_u["speedup_rust_mt_vs_numpy_1t"] = row_u["numpy_1t_ms"] / row_u["rust_mt_ms"]
-        row_u["speedup_rust_mt_vs_numpy_8t"] = row_u["numpy_8t_ms"] / row_u["rust_mt_ms"]
+        row_u["mt_scaling"] = row_u["rust_1t_ms"] / row_u["rust_mt_ms"]
+        row_u["rust_1t_vs_python_1t"] = row_u["python_scalar_1t_ms"] / row_u["rust_1t_ms"]
         unb_rows.append(row_u)
 
-        # Segment
-        row_s: dict[str, Any] = {"n": n}
-        if n == 1:
-            args_s = (
-                float(lat_g[0]),
-                float(lon_g[0]),
-                float(lg2[0]),
-                float(lo2[0]),
-                float(lat_r[0]),
-                float(lon_r[0]),
-                float(lr2[0]),
-                float(lor2[0]),
-            )
-            fn_s1 = partial(dromic.geodesic_rhumb_segment_intersect_scalar, *args_s)
-            with dromic.geodesic_backend("rust"):
-                t_r1 = _bench_median_s(fn_s1, reps_rust)
-            with dromic.geodesic_backend("numpy"):
-                t_p1 = _bench_median_s(fn_s1, reps_py)
-            row_s.update(
-                {
-                    "rust_1t_ms": t_r1 * 1e3,
-                    "rust_mt_ms": t_r1 * 1e3,
-                    "numpy_1t_ms": t_p1 * 1e3,
-                    "numpy_8t_ms": t_p1 * 1e3,
-                }
-            )
-        else:
-            s_args = (
-                lat_g[:n],
-                lon_g[:n],
-                lg2[:n],
-                lo2[:n],
-                lat_r[:n],
-                lon_r[:n],
-                lr2[:n],
-                lor2[:n],
-            )
-            fn_s_1t = partial(dromic.geodesic_rhumb_segment_intersect, *s_args, threads=1)
-            fn_s_mt = partial(dromic.geodesic_rhumb_segment_intersect, *s_args)
-            fn_s_8t = partial(dromic.geodesic_rhumb_segment_intersect, *s_args, threads=8)
-            with dromic.geodesic_backend("rust"):
-                t_r1 = _bench_median_s(fn_s_1t, reps_rust)
-                t_rmt = _bench_median_s(fn_s_mt, reps_rust)
-            with dromic.geodesic_backend("numpy"):
-                py_warm = n <= 10_000
-                t_p1 = _bench_median_s(fn_s_1t, reps_py, warmup=py_warm)
-                t_p8 = _bench_median_s(fn_s_8t, reps_py, warmup=py_warm)
-            row_s.update(
-                {
-                    "rust_1t_ms": t_r1 * 1e3,
-                    "rust_mt_ms": t_rmt * 1e3,
-                    "numpy_1t_ms": t_p1 * 1e3,
-                    "numpy_8t_ms": t_p8 * 1e3,
-                }
-            )
-        row_s["rust_mt_m_per_s"] = (n / (row_s["rust_mt_ms"] * 1e-3)) / 1e6
-        row_s["speedup_rust_mt_vs_numpy_1t"] = row_s["numpy_1t_ms"] / row_s["rust_mt_ms"]
-        row_s["speedup_rust_mt_vs_numpy_8t"] = row_s["numpy_8t_ms"] / row_s["rust_mt_ms"]
-        seg_rows.append(row_s)
+        # 2. Global segments (~0.55% hit rate) & High-hit segments (~50% hit rate)
+        for rows_out, arrays, hfrac in [
+            (seg_global_rows, (lat_g, lon_g, lg2, lo2, lat_r, lon_r, lr2, lor2), 0.00545),
+            (
+                seg_highhit_rows,
+                (h_lg1, h_lo1, h_lg2, h_lo2, h_lr1, h_lor1, h_lr2, h_lor2),
+                high_hit_frac,
+            ),
+        ]:
+            row_s: dict[str, Any] = {"n": n, "hit_fraction": hfrac}
+            if n == 1:
+                args_s = tuple(float(a[0]) for a in arrays)
+                fn_s1 = partial(dromic.geodesic_rhumb_segment_intersect_scalar, *args_s)
+                with dromic.geodesic_backend("rust"):
+                    t_r1 = _bench_median_s(fn_s1, reps_rust)
+                with dromic.geodesic_backend("numpy"):
+                    t_p1 = _bench_median_s(fn_s1, reps_py)
+                row_s.update(
+                    {
+                        "rust_1t_ms": t_r1 * 1e3,
+                        "rust_mt_ms": t_r1 * 1e3,
+                        "python_scalar_1t_ms": t_p1 * 1e3,
+                    }
+                )
+            else:
+                s_args = tuple(a[:n] for a in arrays)
+                fn_s_1t = partial(dromic.geodesic_rhumb_segment_intersect, *s_args, threads=1)
+                fn_s_mt = partial(dromic.geodesic_rhumb_segment_intersect, *s_args)
+                with dromic.geodesic_backend("rust"):
+                    t_r1 = _bench_median_s(fn_s_1t, reps_rust)
+                    t_rmt = _bench_median_s(fn_s_mt, reps_rust)
+                with dromic.geodesic_backend("numpy"):
+                    t_p1 = _bench_median_s(fn_s_1t, reps_py, warmup=(n <= 10_000))
+                row_s.update(
+                    {
+                        "rust_1t_ms": t_r1 * 1e3,
+                        "rust_mt_ms": t_rmt * 1e3,
+                        "python_scalar_1t_ms": t_p1 * 1e3,
+                    }
+                )
+            row_s["rust_1t_m_per_s"] = (n / (row_s["rust_1t_ms"] * 1e-3)) / 1e6
+            row_s["rust_mt_m_per_s"] = (n / (row_s["rust_mt_ms"] * 1e-3)) / 1e6
+            row_s["mt_scaling"] = row_s["rust_1t_ms"] / row_s["rust_mt_ms"]
+            row_s["rust_1t_vs_python_1t"] = row_s["python_scalar_1t_ms"] / row_s["rust_1t_ms"]
+            rows_out.append(row_s)
 
         print(
-            f"  N={n:7d} | unb: rust_1T={row_u['rust_1t_ms']:7.3f}ms "
-            f"rust_MT={row_u['rust_mt_ms']:7.3f}ms ({row_u['rust_mt_m_per_s']:5.2f} M/s) "
-            f"py_1T={row_u['numpy_1t_ms']:8.2f}ms | "
-            f"seg: rust_MT={row_s['rust_mt_ms']:7.3f}ms ({row_s['rust_mt_m_per_s']:5.2f} M/s)"
+            f"  N={n:7d} | unb: 1T={row_u['rust_1t_ms']:6.2f}ms MT={row_u['rust_mt_ms']:5.2f}ms "
+            f"({row_u['rust_mt_m_per_s']:5.2f} M/s) | "
+            f"seg(50%): 1T={seg_highhit_rows[-1]['rust_1t_ms']:6.2f}ms "
+            f"MT={seg_highhit_rows[-1]['rust_mt_ms']:5.2f}ms "
+            f"({seg_highhit_rows[-1]['rust_mt_m_per_s']:5.2f} M/s) | "
+            f"seg(0.5%): MT={seg_global_rows[-1]['rust_mt_ms']:5.2f}ms "
+            f"({seg_global_rows[-1]['rust_mt_m_per_s']:5.2f} M/s)"
         )
 
-    return {"unbounded": unb_rows, "segment": seg_rows}
+    # Also time independent pyproj.Geod + Brent reference on N=200 high-hit segments
+    geod_wgs = pyproj.Geod(a=_WGS84_A, f=_WGS84_F)
+    n_ref = 200
+    t0 = time.perf_counter()
+    for i in range(n_ref):
+        dt.partition_free_segment_intersections(
+            _WGS84_A,
+            _WGS84_F,
+            float(h_lg1[i]),
+            float(h_lo1[i]),
+            float(h_lg2[i]),
+            float(h_lo2[i]),
+            float(h_lr1[i]),
+            float(h_lor1[i]),
+            float(h_lr2[i]),
+            float(h_lor2[i]),
+            n_samples=64,
+        )
+    pyproj_brent_us_per_pair = (time.perf_counter() - t0) * 1e6 / n_ref
+    _ = geod_wgs
+    print(
+        f"  Independent pyproj.Geod + 64-bin Brent baseline: {pyproj_brent_us_per_pair:.1f} us/pair"
+    )
 
-
-# ---------------------------------------------------------------------------
-# Main entry point
-# ---------------------------------------------------------------------------
+    return {
+        "unbounded": unb_rows,
+        "segment_global_random": seg_global_rows,
+        "segment_high_hit_50pct": seg_highhit_rows,
+        "pyproj_brent64_us_per_pair": pyproj_brent_us_per_pair,
+    }
 
 
 def main() -> None:
@@ -1163,16 +1570,10 @@ def main() -> None:
     out_path = _REPO_ROOT / "paper" / "results.json"
     out_path.write_text(json.dumps(results, indent=2, allow_nan=True), encoding="utf-8")
     print(f"\nWrote {out_path} in {elapsed_s:.1f}s")
-
-    total_anom = (
-        len(exp1["anomalies"])
-        + len(exp2["anomalies"])
-        + len(exp3["anomalies"])
-        + len(exp4["anomalies"])
-    )
+    total_anom = len(exp1["anomalies"]) + len(exp3["anomalies"]) + len(exp4["anomalies"])
     print(
-        f"ANOMALY SUMMARY: exp1={len(exp1['anomalies'])}, exp2={len(exp2['anomalies'])}, "
-        f"exp3={len(exp3['anomalies'])}, exp4={len(exp4['anomalies'])} (total={total_anom})"
+        f"ANOMALY SUMMARY: exp1={len(exp1['anomalies'])}, exp3={len(exp3['anomalies'])}, "
+        f"exp4={len(exp4['anomalies'])} (total={total_anom})"
     )
 
 

@@ -1327,64 +1327,222 @@ def oracle_geodesic_rhumb_unbounded_near(
                 return None
             return min(cand_hits, key=lambda h: abs(h.s_geod) + abs(h.s_rhumb))
 
-        # Determine sheet range via geodesic anchors (incl. phi(sigma) == lat_r crossings)
+        # Exact 84-digit minimum rhumb distance s_r_min to [-phi_max, phi_max]
         sb_r, _ = reduced_sincos_from_geodetic_deg(ell, d_lr)
-        anchors: list[D] = [line.sig1]
-        if line.calp0 > _ZERO and abs(sb_r) <= line.calp0:
-            sig_match = d_asin(sb_r / line.calp0)
-            for base_s in (sig_match, _PI - sig_match):
-                m_near = ((line.sig1 - base_s) / _TWO_PI).to_integral_value(
-                    rounding=decimal.ROUND_HALF_EVEN
-                )
-                cand_s = base_s + m_near * _TWO_PI
-                if sig_lo <= cand_s <= sig_hi:
-                    anchors.append(cand_s)
+        beta_r = d_asin(max(-_ONE, min(_ONE, sb_r)))
+        beta_max = d_asin(max(-_ONE, min(_ONE, line.calp0)))
+        if abs(beta_r) <= beta_max:
+            s_r_min = _ZERO
+        elif cos_ar == _ZERO:
+            # Parallel strictly outside band (unless within 1e-6 m tangency)
+            m_gap = abs(meridian_arc_from_beta(ell, beta_max, abs(beta_r), gl_order=gl_order))
+            if m_gap > D("1e-6"):
+                return None
+            s_r_min = _ZERO
         else:
-            anchors.extend([_HALF_PI, -_HALF_PI])
-        if s_geod_hint is not None and math.isfinite(s_geod_hint):
-            anchors.append(line.sigma_for_arc_length(_d_from_num(s_geod_hint), gl_order=gl_order))
+            m_gap = abs(meridian_arc_from_beta(ell, beta_max, abs(beta_r), gl_order=gl_order))
+            s_r_min = max(m_gap / abs(cos_ar) - _ONE, _ZERO)
 
-        k_set: set[int] = set()
-        if cos_ar == _ZERO:
-            k_set.add(0)
-            k_set.add(-1)
-            k_set.add(1)
-        else:
-            tan_ar = sin_ar / cos_ar
-            for sig_a in anchors:
-                sb_a, cb_a = line.beta_sincos(sig_a)
-                sp_a, cp_a = geodetic_sincos_from_reduced(ell, sb_a, cb_a)
-                if cp_a <= _ZERO:
-                    continue
-                psi_a = psi_from_sincos_phi(ell, sp_a, cp_a)
-                lon_a = line.unwrapped_lon_rad_at(sig_a, gl_order=gl_order)
-                k_est = (
-                    (lon_a - lon_r_rad - tan_ar * (psi_a - psi_r0)) / _TWO_PI
-                ).to_integral_value(rounding=decimal.ROUND_HALF_EVEN)
-                ki = int(k_est)
-                for dk in range(-sheet_window, sheet_window + 1):
-                    k_set.add(ki + dk)
+        def _search_shell(s_a: D, s_b: D) -> list[OracleHit]:
+            anchors: list[D] = [s_a, s_b]
+            if s_a <= line.sig1 <= s_b:
+                anchors.append(line.sig1)
+            # Same-latitude crossings phi_g(sigma) == lat_r
+            if line.calp0 > _ZERO and abs(sb_r) <= line.calp0:
+                sig_match = d_asin(sb_r / line.calp0)
+                m_lo = int(((s_a - _PI) / _TWO_PI).to_integral_value(rounding=decimal.ROUND_FLOOR))
+                m_hi = int(
+                    ((s_b + _PI) / _TWO_PI).to_integral_value(rounding=decimal.ROUND_CEILING)
+                )
+                for m in range(m_lo, m_hi + 1):
+                    for cand_s in (sig_match + D(m) * _TWO_PI, _PI - sig_match + D(m) * _TWO_PI):
+                        if s_a <= cand_s <= s_b:
+                            anchors.append(cand_s)
+            # Geodesic vertices +-pi/2 + 2*pi*m inside shell
+            mv_lo = (
+                int(((s_a - _HALF_PI) / _PI).to_integral_value(rounding=decimal.ROUND_FLOOR)) - 1
+            )
+            mv_hi = (
+                int(((s_b - _HALF_PI) / _PI).to_integral_value(rounding=decimal.ROUND_CEILING)) + 1
+            )
+            for m in range(mv_lo, mv_hi + 1):
+                sv = _HALF_PI + D(m) * _PI
+                if s_a <= sv <= s_b:
+                    anchors.append(sv)
+            # Clairaut critical points inside shell
+            anchors.extend(_clairaut_critical_points(line, sin_ar, cos_ar, s_a, s_b))
+            if s_geod_hint is not None and math.isfinite(s_geod_hint):
+                sh = line.sigma_for_arc_length(_d_from_num(s_geod_hint), gl_order=gl_order)
+                if s_a <= sh <= s_b:
+                    anchors.append(sh)
+
+            k_set: set[int] = set()
+            if cos_ar == _ZERO:
+                k_set.update((-1, 0, 1))
+            else:
+                tan_ar = sin_ar / cos_ar
+                k_vals: list[int] = []
+                for sig_a in anchors:
+                    sb_a, cb_a = line.beta_sincos(sig_a)
+                    sp_a, cp_a = geodetic_sincos_from_reduced(ell, sb_a, cb_a)
+                    if cp_a <= _ZERO:
+                        continue
+                    psi_a = psi_from_sincos_phi(ell, sp_a, cp_a)
+                    lon_a = line.unwrapped_lon_rad_at(sig_a, gl_order=gl_order)
+                    k_est = (
+                        (lon_a - lon_r_rad - tan_ar * (psi_a - psi_r0)) / _TWO_PI
+                    ).to_integral_value(rounding=decimal.ROUND_HALF_EVEN)
+                    ki = int(k_est)
+                    k_vals.append(ki)
+                    for dk in range(-sheet_window, sheet_window + 1):
+                        k_set.add(ki + dk)
+                # When total sheet range across the shell is moderate (<= 32), enumerate every sheet
+                if k_vals and (max(k_vals) - min(k_vals)) <= 32:
+                    for k_all in range(min(k_vals) - 1, max(k_vals) + 2):
+                        k_set.add(k_all)
+
+            hits_shell: list[OracleHit] = []
+            for k in sorted(k_set):
+                hits_shell.extend(
+                    _solve_sheet_roots_decimal(
+                        line,
+                        d_lr,
+                        d_lor,
+                        d_azr,
+                        sin_ar,
+                        cos_ar,
+                        psi_r0,
+                        k,
+                        s_a,
+                        s_b,
+                        gl_order=gl_order,
+                    )
+                )
+            return hits_shell
 
         best: OracleHit | None = None
         best_cost: D | None = None
-        for k in sorted(k_set):
-            for h in _solve_sheet_roots_decimal(
-                line,
-                d_lr,
-                d_lor,
-                d_azr,
-                sin_ar,
-                cos_ar,
-                psi_r0,
-                k,
-                sig_lo,
-                sig_hi,
-                gl_order=gl_order,
-            ):
+
+        def _update(hits: list[OracleHit]) -> None:
+            nonlocal best, best_cost
+            for h in hits:
                 cost = abs(h.s_geod) + abs(h.s_rhumb)
                 if best_cost is None or cost < best_cost:
                     best = h
                     best_cost = cost
+
+        searched_lo = line.sig1 - _PI
+        searched_hi = line.sig1 + _PI
+        _update(_search_shell(searched_lo, searched_hi))
+
+        for _ in range(12):
+            if best_cost is not None:
+                s_cap = max(best_cost - s_r_min, _ZERO) + _ONE
+                s_lo_abs = abs(line.arc_length_at(searched_lo, gl_order=gl_order))
+                s_hi_abs = abs(line.arc_length_at(searched_hi, gl_order=gl_order))
+                if s_lo_abs >= s_cap and s_hi_abs >= s_cap:
+                    break
+                if s_lo_abs < s_cap:
+                    new_lo = searched_lo - _PI
+                    _update(_search_shell(new_lo, searched_lo))
+                    searched_lo = new_lo
+                if s_hi_abs < s_cap:
+                    new_hi = searched_hi + _PI
+                    _update(_search_shell(searched_hi, new_hi))
+                    searched_hi = new_hi
+            else:
+                if cos_ar == _ZERO:
+                    break
+                new_lo = searched_lo - _PI
+                new_hi = searched_hi + _PI
+                _update(_search_shell(new_lo, searched_lo))
+                _update(_search_shell(searched_hi, new_hi))
+                searched_lo = new_lo
+                searched_hi = new_hi
+        return best
+
+
+def oracle_geodesic_rhumb_next(
+    ell: DecimalEllipsoid,
+    lat_g: float | str | D,
+    lon_g: float | str | D,
+    azi_g: float | str | D,
+    lat_r: float | str | D,
+    lon_r: float | str | D,
+    azi_r: float | str | D,
+    s_geod_min: float | str | D,
+    *,
+    gl_order: int = 32,
+) -> OracleHit | None:
+    """Exact 80-digit earliest forward intersection with ``s_geod >= s_geod_min``."""
+    with decimal.localcontext(_CTX):
+        line = DecimalGeodesicLine.from_start(ell, lat_g, lon_g, azi_g)
+        d_lr = _d_from_num(lat_r)
+        d_lor = _d_from_num(lon_r)
+        d_azr = _d_from_num(azi_r)
+        d_smin = _d_from_num(s_geod_min)
+        sin_ar, cos_ar = d_sincosd(d_azr)
+        psi_r0 = psi_from_lat_deg(ell, d_lr)
+        lon_r_rad = d_lor * _DEG2RAD
+
+        sig_start = line.sigma_for_arc_length(d_smin, gl_order=gl_order)
+        sig_pad = D("1e-12")
+        cur = sig_start - sig_pad
+        step = _TWO_PI * cos_ar
+        max_shells = 3 if cos_ar == _ZERO else 8
+        best: OracleHit | None = None
+
+        for _ in range(max_shells):
+            nxt = cur + _PI
+            knots = [cur, nxt]
+            knots.extend(_clairaut_critical_points(line, sin_ar, cos_ar, cur, nxt))
+            knots.sort()
+            uniq_k: list[D] = [knots[0]]
+            for v in knots[1:]:
+                if v - uniq_k[-1] > D("1e-25"):
+                    uniq_k.append(v)
+            uniq_k[-1] = nxt
+
+            for idx in range(len(uniq_k) - 1):
+                a_s, b_s = uniq_k[idx], uniq_k[idx + 1]
+                if best is not None and line.arc_length_at(a_s, gl_order=gl_order) > best.s_geod:
+                    return best
+                if cos_ar == _ZERO:
+                    ks = [0]
+                else:
+                    _, lon_a, _, psi_a = line.eval_at(a_s, gl_order=gl_order)
+                    _, lon_b, _, psi_b = line.eval_at(b_s, gl_order=gl_order)
+                    f0_a = cos_ar * (lon_a - lon_r_rad) - sin_ar * (psi_a - psi_r0)
+                    f0_b = cos_ar * (lon_b - lon_r_rad) - sin_ar * (psi_b - psi_r0)
+                    ka = f0_a / step
+                    kb = f0_b / step
+                    if kb >= ka:
+                        k0 = int(ka.to_integral_value(rounding=decimal.ROUND_CEILING))
+                        ks = [k0 - 1, k0, k0 + 1, k0 + 2]
+                    else:
+                        k0 = int(ka.to_integral_value(rounding=decimal.ROUND_FLOOR))
+                        ks = [k0 + 1, k0, k0 - 1, k0 - 2]
+                for k in ks:
+                    for h in _solve_sheet_roots_decimal(
+                        line,
+                        d_lr,
+                        d_lor,
+                        d_azr,
+                        sin_ar,
+                        cos_ar,
+                        psi_r0,
+                        k,
+                        a_s,
+                        b_s,
+                        gl_order=gl_order,
+                    ):
+                        if h.s_geod >= d_smin - D("1e-25") and (
+                            best is None or h.s_geod < best.s_geod
+                        ):
+                            best = h
+            if best is not None and best.s_geod < line.arc_length_at(nxt, gl_order=gl_order):
+                return best
+            cur = nxt
         return best
 
 
@@ -1429,17 +1587,33 @@ def verify_oracle_self_consistency() -> dict[str, float]:
     metrics["gl32_vs_gl64_s_m"] = float(abs(s32 - s64))
     metrics["gl32_vs_gl64_lon_rad"] = float(abs(l32 - l64))
 
-    # 2. Rhumb inverse vs tests/_decimal_oracle (60-digit) on near-polar & mid-lat legs
-    max_rhumb_diff_nm = 0.0
+    # 2. Raw Decimal meridian-arc & isometric-latitude check vs tests/_decimal_oracle (60-digit)
+    # (Compares exact Decimal integrals in reduced beta vs geodetic phi without float64 rounding!)
+    max_merid_dec_m = 0.0
+    max_psi_dec_rad = 0.0
+    max_rhumb_f64_nm = 0.0
     for la1, lo1, la2, lo2 in [
         (51.5074, -0.1278, 40.7128, -74.0060),
         (89.99, 10.0, 89.9999, 145.0),
         (-45.0, 175.0, 30.0, -170.0),
     ]:
+        with decimal.localcontext(_CTX):
+            m_ref = ref60._d_meridian_arc(D.from_float(la1), D.from_float(la2))
+            m_ode = meridian_arc_from_deg(WGS84_DECIMAL, D.from_float(la1), D.from_float(la2))
+            max_merid_dec_m = max(max_merid_dec_m, float(abs(m_ode - m_ref)))
+            psi_ref = ref60._d_psi_from_deg(D.from_float(la2)) - ref60._d_psi_from_deg(
+                D.from_float(la1)
+            )
+            psi_ode = psi_from_lat_deg(WGS84_DECIMAL, D.from_float(la2)) - psi_from_lat_deg(
+                WGS84_DECIMAL, D.from_float(la1)
+            )
+            max_psi_dec_rad = max(max_psi_dec_rad, float(abs(psi_ode - psi_ref)))
         _, s_ref = ref60.decimal_rhumb_inverse(la1, lo1, la2, lo2)
         _, s_ode = decimal_rhumb_inverse(WGS84_DECIMAL, la1, lo1, la2, lo2)
-        max_rhumb_diff_nm = max(max_rhumb_diff_nm, abs(float(s_ode) - s_ref) * 1e9)
-    metrics["rhumb_vs_decimal60_max_nanometers"] = max_rhumb_diff_nm
+        max_rhumb_f64_nm = max(max_rhumb_f64_nm, abs(float(s_ode) - s_ref) * 1e9)
+    metrics["meridian_arc_decimal_vs_60d_m"] = max_merid_dec_m
+    metrics["psi_decimal_vs_60d_rad"] = max_psi_dec_rad
+    metrics["rhumb_vs_decimal60_f64_nanometers"] = max_rhumb_f64_nm
 
     # 3. Geodesic direct vs pyproj.Geod across WGS84, Sphere, Oblate +0.01, Prolate -0.01
     max_geod_diff_nm = 0.0

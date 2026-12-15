@@ -176,6 +176,12 @@ geodesic_segment_intersect_scalar: Callable[
 geodesic_rhumb_intersect_scalar: Callable[
     [float, float, float, float, float, float], tuple[float, float, float, float]
 ] = _dromic_rs.geodesic_rhumb_intersect_scalar
+geodesic_rhumb_intersect_next_scalar: Callable[..., tuple[float, float, float, float]] = (
+    _dromic_rs.geodesic_rhumb_intersect_next_scalar
+)
+geodesic_rhumb_intersections_within_scalar: Callable[
+    ..., tuple[FloatArray, FloatArray, FloatArray, FloatArray]
+] = _dromic_rs.geodesic_rhumb_intersections_within_scalar
 geodesic_rhumb_segment_intersect_scalar: Callable[
     [float, float, float, float, float, float, float, float], tuple[float, float, float, float]
 ] = _dromic_rs.geodesic_rhumb_segment_intersect_scalar
@@ -199,7 +205,9 @@ __all__ = [
     "geodesic_inverse_ellipsoid_scalar",
     "geodesic_inverse_scalar",
     "geodesic_line_position_packed",
+    "geodesic_rhumb_intersect_next_scalar",
     "geodesic_rhumb_intersect_scalar",
+    "geodesic_rhumb_intersections_within_scalar",
     "geodesic_rhumb_segment_intersect_scalar",
     "geodesic_rhumb_segment_intersections_scalar",
     "geodesic_segment_intersect_scalar",

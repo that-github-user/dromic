@@ -1,0 +1,212 @@
+\documentclass[11pt,border=2pt]{standalone}
+\usepackage{amsmath,amssymb}
+\usepackage{tikz}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepgfplotslibrary{groupplots}
+\usetikzlibrary{calc,positioning}
+
+% Restrained colorblind-safe academic palette (print & screen legible)
+\definecolor{colNavy}{HTML}{004488}
+\definecolor{colVermilion}{HTML}{BB3311}
+\definecolor{colTeal}{HTML}{007766}
+\definecolor{colAmber}{HTML}{CC6600}
+\definecolor{colPurple}{HTML}{663399}
+\definecolor{colSky}{HTML}{2B7BBA}
+\definecolor{colSlate}{HTML}{555555}
+
+\pgfplotsset{
+  journal axis/.style={
+    axis background/.style={fill=white},
+    axis line style={line width=0.55pt, black},
+    tick align=inside,
+    tick style={line width=0.4pt, black!80},
+    major tick length=3.2pt,
+    minor tick length=1.8pt,
+    tick label style={font=\scriptsize, black},
+    label style={font=\footnotesize, black},
+    title style={font=\small, black, yshift=2pt},
+    major grid style={line width=0.3pt, draw=black!14},
+    legend style={
+      font=\scriptsize,
+      draw=black!35,
+      fill=white,
+      fill opacity=0.94,
+      text opacity=1,
+      line width=0.4pt,
+      inner sep=2.5pt,
+      row sep=0.8pt,
+      rounded corners=0pt,
+    },
+    legend cell align={left},
+  },
+}
+\begin{document}
+\begin{tikzpicture}
+
+  % ---- Panel (a): Directly timed O(1) spiral latency ----
+  \begin{axis}[
+    name=spiral_left,
+    journal axis,
+    width=6.05cm,
+    height=4.90cm,
+    scale only axis,
+    xmode=log,
+    ymode=log,
+    x dir=reverse,
+    xmin=4.5e-6, xmax=2.2,
+    ymin=1.1, ymax=5.5e5,
+    xtick={1e0,1e-1,1e-2,1e-3,1e-4,1e-5},
+    ytick={1e1,1e2,1e3,1e4,1e5},
+    yticklabels={$10\,\mu\mathrm{s}$,$100\,\mu\mathrm{s}$,$1\,\mathrm{ms}$,$10\,\mathrm{ms}$,$100\,\mathrm{ms}$},
+    minor y tick num=1,
+    xmajorgrids=true,
+    ymajorgrids=true,
+    axis x line*=bottom,
+    xlabel={Bearing clearance $\lvert 90^\circ - \alpha_{r,\mathrm{deg}}\rvert$ (deg)},
+    ylabel={Single-call latency},
+    legend to name=fig4legendA,
+    legend columns=1,
+    legend style={
+      font=\scriptsize,
+      draw=black!35,
+      fill=white,
+      line width=0.4pt,
+      inner xsep=4pt,
+      inner ysep=2pt,
+      row sep=1pt,
+    },
+  ]
+    \addplot[colVermilion, dashed, line width=0.95pt, mark=x, mark size=2.1pt,
+             mark options={solid, line width=0.75pt}]
+      coordinates {(1.0e+00,2.600) (1.0e-01,17.100) (1.0e-02,173.900) (1.0e-03,1735.300) (1.0e-04,17534.800) (1.0e-05,168570.800)};
+    \addlegendentry{Entry-band scan}
+
+    \addplot[colAmber, densely dashed, line width=0.9pt, mark=triangle*, mark size=1.7pt,
+             mark options={solid, fill=colAmber}]
+      coordinates {(1.0e+00,2.000) (1.0e-01,3.600) (1.0e-02,23.600) (1.0e-03,228.100) (1.0e-04,2227.100) (1.0e-05,22675.200)};
+    \addlegendentry{Naive $k=0\dots k^*$ scan}
+
+    \addplot[colTeal, densely dotted, line width=0.95pt, mark=square*, mark size=1.45pt,
+             mark options={solid, fill=colTeal, draw=white, line width=0.3pt}]
+      coordinates {(1.0e+00,526.850) (1.0e-01,2514.160) (1.0e-02,1980.985) (1.0e-03,3009.940) (1.0e-04,3301.220) (1.0e-05,3343.640)};
+    \addlegendentry{Proposed $O(1)$ (Python)}
+
+    \addplot[colNavy, solid, line width=1.05pt, mark=*, mark size=1.55pt,
+             mark options={fill=colNavy, draw=white, line width=0.3pt}]
+      coordinates {(1.0e+00,17.419) (1.0e-01,65.328) (1.0e-02,51.835) (1.0e-03,75.482) (1.0e-04,89.151) (1.0e-05,89.984)};
+    \addlegendentry{Proposed $O(1)$ (compiled)}
+
+    % Minimalist unboxed end-of-curve speedup labels at eps = 1e-5
+    \node[anchor=east, font=\scriptsize, text=colVermilion, inner sep=2pt]
+      at (axis cs:2.0e-5, 2.0e5) {$1{,}873\times$};
+    \node[anchor=east, font=\scriptsize, text=colAmber, inner sep=2pt]
+      at (axis cs:5.2e-6, 6.2e3) {$252\times$};
+  \end{axis}
+
+  % Top wrap-count axis for Panel (a) (transparent overlay!)
+  \begin{axis}[
+    journal axis,
+    axis background/.style={fill=none},
+    at={(spiral_left.south west)},
+    anchor=south west,
+    width=6.05cm,
+    height=4.90cm,
+    scale only axis,
+    xmode=log,
+    x dir=reverse,
+    xmin=4.5e-6, xmax=2.2,
+    ymin=0, ymax=1,
+    axis x line*=top,
+    axis y line=none,
+    xtick={1.0e+00,1.0e-01,1.0e-02,1.0e-03,1.0e-04,1.0e-05},
+    xticklabels={$1$,$9$,$85$,$847$,$8.5\mathrm{k}$,$84.6\mathrm{k}$},
+    xticklabel style={font=\scriptsize, yshift=1pt},
+    xlabel={Optimal wrap count $\lvert k^*\rvert$ (directly timed)},
+    xlabel style={font=\scriptsize, yshift=-2pt},
+  ]
+  \end{axis}
+
+  % ---- Panel (b): Verified batch throughput scaling ----
+  \begin{axis}[
+    name=spiral_right,
+    journal axis,
+    at={(spiral_left.south east)},
+    anchor=south west,
+    xshift=1.65cm,
+    width=6.05cm,
+    height=4.90cm,
+    scale only axis,
+    xmode=log,
+    ymode=log,
+    xmin=0.55, xmax=2.0e5,
+    ymin=2.5e3, ymax=4.5e7,
+    xtick={1e0,1e1,1e2,1e3,1e4,1e5},
+    ytick={1e4,1e5,1e6,1e7},
+    minor y tick num=1,
+    xmajorgrids=true,
+    ymajorgrids=true,
+    xlabel={Batch size $N$ (pairs)},
+    ylabel={Throughput (pairs/s)},
+    legend to name=fig4legendB,
+    legend columns=2,
+    legend style={
+      font=\scriptsize,
+      draw=black!35,
+      fill=white,
+      line width=0.4pt,
+      inner xsep=3.5pt,
+      inner ysep=2pt,
+      column sep=5pt,
+      row sep=1pt,
+    },
+  ]
+    \addplot[colTeal, solid, line width=1.0pt, mark=*, mark size=1.5pt,
+             mark options={fill=colTeal, draw=white, line width=0.3pt}]
+      coordinates {(1.0e+00,9.9999e+05) (1.0e+01,1.1111e+06) (1.0e+02,1.3351e+06) (1.0e+03,9.6246e+06) (1.0e+04,6.4604e+06) (1.0e+05,1.5692e+07)};
+    \addlegendentry{Compiled MT, seg.\ ($0.55\%$)}
+
+    \addplot[colSky, dashed, line width=0.85pt, mark=triangle, mark size=1.7pt,
+             mark options={solid}]
+      coordinates {(1.0e+00,9.0908e+05) (1.0e+01,8.8496e+05) (1.0e+02,8.3472e+05) (1.0e+03,7.3411e+05) (1.0e+04,7.0684e+05) (1.0e+05,7.0148e+05)};
+    \addlegendentry{Compiled 1T, seg.\ ($50.25\%$)}
+
+    \addplot[colPurple, solid, line width=1.0pt, mark=triangle*, mark size=1.7pt,
+             mark options={fill=colPurple}]
+      coordinates {(1.0e+00,9.0908e+05) (1.0e+01,9.0090e+05) (1.0e+02,8.3542e+05) (1.0e+03,6.6979e+06) (1.0e+04,5.3732e+06) (1.0e+05,1.1043e+07)};
+    \addlegendentry{Compiled MT, seg.\ ($50.25\%$)}
+
+    \addplot[colSlate, dashed, line width=0.85pt, mark=square, mark size=1.4pt,
+             mark options={solid}]
+      coordinates {(1.0e+00,4.5454e+05) (1.0e+01,1.2407e+05) (1.0e+02,1.7289e+05) (1.0e+03,1.7033e+05) (1.0e+04,1.7494e+05) (1.0e+05,1.7557e+05)};
+    \addlegendentry{Compiled 1T, unbounded}
+
+    \addplot[colNavy, solid, line width=1.0pt, mark=square*, mark size=1.45pt,
+             mark options={fill=colNavy, draw=white, line width=0.3pt}]
+      coordinates {(1.0e+00,4.5454e+05) (1.0e+01,1.2484e+05) (1.0e+02,1.7355e+05) (1.0e+03,1.1693e+06) (1.0e+04,2.5739e+06) (1.0e+05,3.0904e+06)};
+    \addlegendentry{Compiled MT, unbounded}
+
+    \addplot[colAmber, densely dotted, line width=0.95pt, mark=o, mark size=1.5pt,
+             mark options={solid}]
+      coordinates {(1.0e+00,1.8904e+04) (1.0e+01,1.4986e+04) (1.0e+02,1.3585e+04) (1.0e+03,1.2305e+04) (1.0e+04,1.2245e+04) (1.0e+05,1.2249e+04)};
+    \addlegendentry{Python 1T, seg.\ ($50.25\%$)}
+
+    \addplot[colVermilion, densely dashed, line width=0.8pt]
+      coordinates {(0.55,5776.81) (2.0e5,5776.81)};
+    \addlegendentry{PROJ + 64-bin Brent}
+  \end{axis}
+
+  % Mathematically baseline-aligned panel titles
+  \node[font=\small, black, anchor=base] at ($(spiral_left.north) + (0, 1.12cm)$)
+    {(a) Tightly wound spiral latency};
+  \node[font=\small, black, anchor=base] at ($(spiral_right.north) + (0, 1.12cm)$)
+    {(b) Verified batch throughput};
+
+  % Independent, height-matched (4-row) per-panel legends with zero overlap
+  \node[anchor=north west] at ($(spiral_left.south west) + (-0.98cm, -0.95cm)$)
+    {\pgfplotslegendfromname{fig4legendA}};
+  \node[anchor=north east] at ($(spiral_right.south east) + (0.00cm, -0.95cm)$)
+    {\pgfplotslegendfromname{fig4legendB}};
+
+\end{tikzpicture}
+\end{document}
