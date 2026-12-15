@@ -1,6 +1,6 @@
 # Ellipsoidal Loxodrome–Orthodrome Intersections
 
-*Web companion to the 30-page standalone research manuscript ([**Download PDF**](https://that-github-user.github.io/dromic/paper/loxodrome_orthodrome_intersection.pdf) · [`paper/loxodrome_orthodrome_intersection.tex`](https://github.com/that-github-user/dromic/blob/main/paper/loxodrome_orthodrome_intersection.tex) · [`paper/references.bib`](https://github.com/that-github-user/dromic/blob/main/paper/references.bib); December 2026, `dromic v0.7.0`, validated via an independent `pyproj.Geod` — PROJ's C port of GeographicLib — partition-free enumerator and an 84-digit composite Gauss–Legendre ODE oracle in [`paper/results.json`](https://github.com/that-github-user/dromic/blob/main/paper/results.json)).*
+*Web companion to the standalone research manuscript ([**Download PDF**](https://that-github-user.github.io/dromic/paper/loxodrome_orthodrome_intersection.pdf) · [`paper/loxodrome_orthodrome_intersection.tex`](https://github.com/that-github-user/dromic/blob/main/paper/loxodrome_orthodrome_intersection.tex) · [`paper/references.bib`](https://github.com/that-github-user/dromic/blob/main/paper/references.bib); December 2026, `dromic v0.7.0`, validated via an independent `pyproj.Geod` — PROJ's C port of GeographicLib — partition-free enumerator and an 84-digit composite Gauss–Legendre ODE oracle in [`paper/results.json`](https://github.com/that-github-user/dromic/blob/main/paper/results.json)).*
 
 !!! abstract "Summary of Main Results"
     We formulate, prove, and validate a provably complete, globally convergent algorithm for computing intersections between an ellipsoidal geodesic (orthodrome) and a rhumb line (loxodrome) on an oblate, spherical, or prolate ellipsoid of revolution, unifying finite segments (`geodesic_rhumb_segment_intersect`, `geodesic_rhumb_segment_intersections`), unbounded closest crossings under Karney's proximity objective $J = \lvert s_g \rvert + \lvert s_r \rvert$ (`geodesic_rhumb_intersect`), forward next-crossing queries (`geodesic_rhumb_intersect_next`), and bounded arc-length enumeration (`geodesic_rhumb_intersections_within`). We establish **six analytical results** (all geometric theorems for $\lvert f \rvert < 1$; quantitative shell/spiral constants and order-6 series for $\lvert f \rvert \le 0.01$, explicitly preserving exact-meridian, equatorial, and parallel exclusions for global optimality). Validated across **6 ellipsoids** (WGS84, GRS80, Mars, Sphere, Oblate $+0.01$, Prolate $-0.01$) against **PROJ's C port of GeographicLib** and an **84-digit composite Gauss–Legendre ODE oracle**, the dual `#![no_std]` Rust (`dromic-core` on [crates.io](https://crates.io/crates/dromic-core)) and pure-Python/NumPy implementation achieves:
@@ -338,7 +338,7 @@ To cite the manuscript or software:
   month        = dec,
   year         = {2026},
   howpublished = {\url{https://github.com/that-github-user/dromic/blob/main/paper/loxodrome_orthodrome_intersection.tex}},
-  note         = {30-page manuscript; reference implementation in dromic v0.7.0 (MIT License)}
+  note         = {Manuscript; reference implementation in dromic v0.7.0 (MIT License)}
 }
 ```
 
