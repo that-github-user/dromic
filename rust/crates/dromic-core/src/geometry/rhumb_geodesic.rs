@@ -1299,9 +1299,8 @@ fn solve_equatorial_geodesic(
             for shift in [0.0, circ, -circ] {
                 let cand = s_g0 + shift;
                 if (-SEG_TOL_M..=len_g + SEG_TOL_M).contains(&cand) {
-                    collector.try_record(
-                        line_g, lat_r, lon_r, azi_r, cand, s_r, false, ell, geod_ell,
-                    );
+                    collector
+                        .try_record(line_g, lat_r, lon_r, azi_r, cand, s_r, false, ell, geod_ell);
                 }
             }
         }
@@ -1334,9 +1333,8 @@ fn solve_equatorial_geodesic(
                 }
                 let cand = s_g0 + circ * (m as f64);
                 if (s_geod_min - SEG_TOL_M..=s_geod_max + SEG_TOL_M).contains(&cand) {
-                    collector.try_record(
-                        line_g, lat_r, lon_r, azi_r, cand, s_r, false, ell, geod_ell,
-                    );
+                    collector
+                        .try_record(line_g, lat_r, lon_r, azi_r, cand, s_r, false, ell, geod_ell);
                 }
             }
         }
@@ -1601,11 +1599,7 @@ fn solve_meridian_geodesic(
             if line_g.lat1.abs() < 90.0 {
                 let (yg1, xg1) = sincosd_lat(line_g.lat1);
                 let psig1 = psi_exact_from_sc(yg1, xg1, ell);
-                if psig1.is_finite() {
-                    Some(psig1)
-                } else {
-                    None
-                }
+                if psig1.is_finite() { Some(psig1) } else { None }
             } else {
                 None
             }
@@ -1715,15 +1709,25 @@ fn solve_meridian_geodesic(
                 if arc_ok {
                     let pole_at_start = ulat_s.abs() >= quarter_m - pole_eps;
                     let pole_at_end = ulat_e.abs() >= quarter_m - pole_eps;
-                    let touches_n = (pole_at_start && ulat_s > 0.0) || (pole_at_end && ulat_e > 0.0);
-                    let touches_s = (pole_at_start && ulat_s < 0.0) || (pole_at_end && ulat_e < 0.0);
+                    let touches_n =
+                        (pole_at_start && ulat_s > 0.0) || (pole_at_end && ulat_e > 0.0);
+                    let touches_s =
+                        (pole_at_start && ulat_s < 0.0) || (pole_at_end && ulat_e < 0.0);
                     let psi_hi_lim = if touches_n { psi_pole_cap } else { psi_max_f64 };
-                    let psi_lo_lim = if touches_s { -psi_pole_cap } else { -psi_max_f64 };
+                    let psi_lo_lim = if touches_s {
+                        -psi_pole_cap
+                    } else {
+                        -psi_max_f64
+                    };
 
                     // 1. If sub-arc starts at a pole, record the pole hit first
                     if pole_at_start && !collector.is_within_full() {
                         let u_p = if ulat_s > 0.0 { quarter_m } else { -quarter_m };
-                        let u_hit_p = if is_anti { two_m_q - u_p } else { two_m_q + u_p };
+                        let u_hit_p = if is_anti {
+                            two_m_q - u_p
+                        } else {
+                            two_m_q + u_p
+                        };
                         let s_g_p = dir_sign * (u_hit_p - u0);
                         if s_g_p >= s_win_lo && s_g_p <= s_win_hi {
                             let s_r_p = (u_p - u_r) / c_r_unit;
@@ -1787,7 +1791,8 @@ fn solve_meridian_geodesic(
                             let psi_k = psi_r + cot_r * dlam_k;
                             if psi_k >= psi_lo_lim - 1e-12
                                 && psi_k <= psi_hi_lim + 1e-12
-                                && let Some((lat_k, yk, xk)) = psi_to_geodetic(psi_k, ell, c_phi_chi)
+                                && let Some((lat_k, yk, xk)) =
+                                    psi_to_geodetic(psi_k, ell, c_phi_chi)
                             {
                                 let u_lat = ell.rq * mu_rad_from_lat(lat_k, ell);
                                 let u_hit = if is_anti {
@@ -1816,7 +1821,11 @@ fn solve_meridian_geodesic(
                     // 3. If sub-arc ends at a pole, record the pole hit last
                     if pole_at_end && !collector.is_within_full() {
                         let u_p = if ulat_e > 0.0 { quarter_m } else { -quarter_m };
-                        let u_hit_p = if is_anti { two_m_q - u_p } else { two_m_q + u_p };
+                        let u_hit_p = if is_anti {
+                            two_m_q - u_p
+                        } else {
+                            two_m_q + u_p
+                        };
                         let s_g_p = dir_sign * (u_hit_p - u0);
                         if s_g_p >= s_win_lo && s_g_p <= s_win_hi {
                             let s_r_p = (u_p - u_r) / c_r_unit;
@@ -2258,12 +2267,9 @@ impl<'a> MercatorCtx<'a> {
         knots[n_knots] = sig_lo;
         n_knots += 1;
 
-        if let Some(theta_c) = clairaut_critical_angle(
-            self.line_g.salp0,
-            self.line_g.calp0,
-            self.s_r,
-            self.c_r,
-        ) {
+        if let Some(theta_c) =
+            clairaut_critical_angle(self.line_g.salp0, self.line_g.calp0, self.s_r, self.c_r)
+        {
             let m_lo = f_floor((sig1 + sig_lo) / TAU) as i64 - 1;
             let m_hi = f_ceil((sig1 + sig_hi) / TAU) as i64 + 1;
             for m in m_lo..=m_hi {
@@ -2475,7 +2481,9 @@ impl<'a> MercatorCtx<'a> {
                         .is_none_or(|best_sg| best_sg > sg_hi - 1e-3);
                     if no_hit_on_sub && sg_hi >= sg_min_tol {
                         if increasing {
-                            let mut k_a = k0.saturating_add(2).clamp(-MAX_SHEET_K_I64, MAX_SHEET_K_I64);
+                            let mut k_a = k0
+                                .saturating_add(2)
+                                .clamp(-MAX_SHEET_K_I64, MAX_SHEET_K_I64);
                             let mut k_b = (f_floor(kb.min(MAX_SHEET_K)) as i64)
                                 .clamp(-MAX_SHEET_K_I64, MAX_SHEET_K_I64);
                             if k_a < k_b
@@ -2501,7 +2509,9 @@ impl<'a> MercatorCtx<'a> {
                                 }
                             }
                         } else {
-                            let mut k_b = k0.saturating_sub(2).clamp(-MAX_SHEET_K_I64, MAX_SHEET_K_I64);
+                            let mut k_b = k0
+                                .saturating_sub(2)
+                                .clamp(-MAX_SHEET_K_I64, MAX_SHEET_K_I64);
                             let mut k_a = (f_ceil(kb.max(-MAX_SHEET_K)) as i64)
                                 .clamp(-MAX_SHEET_K_I64, MAX_SHEET_K_I64);
                             if k_a < k_b
@@ -2601,10 +2611,10 @@ impl<'a> MercatorCtx<'a> {
                     let k_min_f = ka_eff.min(kb_eff);
                     let k_max_f = ka_eff.max(kb_eff);
                     if k_min_f <= MAX_SHEET_K && k_max_f >= -MAX_SHEET_K {
-                        let mut k_lo = ((f_floor(k_min_f.max(-MAX_SHEET_K)) as i64) - 1)
-                            .max(-MAX_SHEET_K_I64);
-                        let mut k_hi = ((f_ceil(k_max_f.min(MAX_SHEET_K)) as i64) + 1)
-                            .min(MAX_SHEET_K_I64);
+                        let mut k_lo =
+                            ((f_floor(k_min_f.max(-MAX_SHEET_K)) as i64) - 1).max(-MAX_SHEET_K_I64);
+                        let mut k_hi =
+                            ((f_ceil(k_max_f.min(MAX_SHEET_K)) as i64) + 1).min(MAX_SHEET_K_I64);
                         if let Some((lam_r_min, lam_r_max)) = self.seg_lam_bounds {
                             let lam_g_min = ev_prev.lam_g.min(ev_curr.lam_g);
                             let lam_g_max = ev_prev.lam_g.max(ev_curr.lam_g);
@@ -3105,8 +3115,17 @@ fn solve_within_core(
     let lon_r_w = wrap_lon180(lon_r);
     let lam_g0 = wrap_lon180(lon_g) * DEG2RAD;
     let lam_r0 = lon_r_w * DEG2RAD;
-    let seg_lam_bounds =
-        rhumb_range_lam_bounds(lat_r, lon_r_w, azi_r, lam_r0, s_r, c_r, psi_r, s_rhumb_max, ell);
+    let seg_lam_bounds = rhumb_range_lam_bounds(
+        lat_r,
+        lon_r_w,
+        azi_r,
+        lam_r0,
+        s_r,
+        c_r,
+        psi_r,
+        s_rhumb_max,
+        ell,
+    );
 
     let ctx = MercatorCtx {
         line_g: &line_g,
@@ -5053,7 +5072,15 @@ mod tests {
         // lies strictly beyond the old fixed [-pi - 0.15, pi + 0.15] window.
         let cases = [
             // Ex 1: crosses ~1 m from rhumb origin at s_g ~= 21,109.5 km (sigma12 ~= +3.316)
-            (0.0, 0.0, 20.0, -9.422313, 183.233453, 160.2164, 21_200_000.0),
+            (
+                0.0,
+                0.0,
+                20.0,
+                -9.422313,
+                183.233453,
+                160.2164,
+                21_200_000.0,
+            ),
             // Ex 2: optimum J ~= 21,090 km outside window (old best inside was 41,329 km)
             (
                 30.0,
@@ -5109,18 +5136,25 @@ mod tests {
     fn triple_root_near_equatorial_inflection() {
         // Near q = +1 equatorial inflection: gap = 5e-11 rad produces 3 roots ~155 m apart
         let gap_deg = (5e-11_f64).to_degrees();
-        let (la1, lo1, _) =
-            geodesic_direct_ellipsoid_scalar(0.0, 0.0, 225.0, 500.0, &WGS84_GEOD);
-        let (la2, lo2, _) =
-            geodesic_direct_ellipsoid_scalar(0.0, 0.0, 45.0, 500.0, &WGS84_GEOD);
-        let (rla1, rlo1) =
-            rhumb_direct_ellipsoid_scalar(0.0, 0.0, 225.0 + gap_deg, 500.0, &EllipsoidParams::WGS84);
+        let (la1, lo1, _) = geodesic_direct_ellipsoid_scalar(0.0, 0.0, 225.0, 500.0, &WGS84_GEOD);
+        let (la2, lo2, _) = geodesic_direct_ellipsoid_scalar(0.0, 0.0, 45.0, 500.0, &WGS84_GEOD);
+        let (rla1, rlo1) = rhumb_direct_ellipsoid_scalar(
+            0.0,
+            0.0,
+            225.0 + gap_deg,
+            500.0,
+            &EllipsoidParams::WGS84,
+        );
         let (rla2, rlo2) =
             rhumb_direct_ellipsoid_scalar(0.0, 0.0, 45.0 + gap_deg, 500.0, &EllipsoidParams::WGS84);
-        let hits = geodesic_rhumb_segment_intersections_scalar(
-            la1, lo1, la2, lo2, rla1, rlo1, rla2, rlo2,
+        let hits =
+            geodesic_rhumb_segment_intersections_scalar(la1, lo1, la2, lo2, rla1, rlo1, rla2, rlo2);
+        assert_eq!(
+            hits.len(),
+            3,
+            "expected 3 roots near q=1, got {:?}",
+            hits.as_slice()
         );
-        assert_eq!(hits.len(), 3, "expected 3 roots near q=1, got {:?}", hits.as_slice());
         assert!(hits.as_slice()[0].s_geod < hits.as_slice()[1].s_geod);
         assert!(hits.as_slice()[1].s_geod < hits.as_slice()[2].s_geod);
     }
@@ -5140,7 +5174,11 @@ mod tests {
             None,
             16,
         );
-        assert!(hits.len() >= 2, "expected >= 2 hits in 45,000 km, got {}", hits.len());
+        assert!(
+            hits.len() >= 2,
+            "expected >= 2 hits in 45,000 km, got {}",
+            hits.len()
+        );
         let mut s_min = 0.0;
         for (idx, h) in hits.iter().enumerate() {
             let (la, lo, sg, sr) =
@@ -5264,7 +5302,12 @@ mod tests {
             89.9999997812671,
             &prolate,
         );
-        assert!(hit_b.0.is_finite() && hit_b.1.is_finite() && hit_b.2.is_finite() && hit_b.3.is_finite());
+        assert!(
+            hit_b.0.is_finite()
+                && hit_b.1.is_finite()
+                && hit_b.2.is_finite()
+                && hit_b.3.is_finite()
+        );
 
         // C. Exact meridian geodesic with global optimum 0.14 nm from North Pole
         let hit_c = geodesic_rhumb_intersect_scalar(

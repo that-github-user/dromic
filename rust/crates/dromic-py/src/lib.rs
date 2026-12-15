@@ -102,8 +102,8 @@ mod dromic_rs {
         geodesic_rhumb_intersect_next_scalar, geodesic_rhumb_intersect_scalar,
         geodesic_rhumb_intersections_within_scalar, geodesic_rhumb_segment_intersect_batch,
         geodesic_rhumb_segment_intersect_scalar, geodesic_rhumb_segment_intersections_scalar,
-        geodesic_segment_intersect_batch,
-        geodesic_segment_intersect_scalar, rhumb_cross_track_batch, rhumb_cross_track_scalar,
-        rhumb_nearest_on_path_full, rhumb_nearest_on_path_full_scalar,
+        geodesic_segment_intersect_batch, geodesic_segment_intersect_scalar,
+        rhumb_cross_track_batch, rhumb_cross_track_scalar, rhumb_nearest_on_path_full,
+        rhumb_nearest_on_path_full_scalar,
     };
 }

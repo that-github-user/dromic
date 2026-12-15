@@ -397,6 +397,7 @@ def test_geodesic_rhumb_broadcast_masked_batch_and_direct_rust_callables() -> No
             )
             assert len(hw[0]) == 2 and float(hw[2][0]) == hn[2]
 
+
 def test_expanding_shell_global_optimality_and_triple_root() -> None:
     """Certified expanding-shell unbounded optimum + near-q=1 triple-root recovery."""
     # Three WGS84 cases whose global J = |s_g| + |s_r| optimum lies outside [-pi-0.15, pi+0.15]
@@ -444,9 +445,7 @@ def test_next_and_within_modes_rust_numpy_parity() -> None:
                 hn = dromic.geodesic_rhumb_intersect_next_scalar(
                     0.0, 0.0, 45.0, 20.0, 0.0, 90.0, s_min
                 )
-                _verify_line_hit(
-                    0.0, 0.0, 45.0, 20.0, 0.0, 90.0, hn, label=f"{backend}_next_{idx}"
-                )
+                _verify_line_hit(0.0, 0.0, 45.0, 20.0, 0.0, 90.0, hn, label=f"{backend}_next_{idx}")
                 assert abs(hn[2] - float(sgs[idx])) <= 1e-6
                 s_min = hn[2] + 1.0
 

@@ -2236,9 +2236,7 @@ class _MercatorCtx:
                     k_min_f = min(ka_eff, kb_eff)
                     k_max_f = max(ka_eff, kb_eff)
                     if k_min_f <= _MAX_SHEET_K and k_max_f >= -_MAX_SHEET_K:
-                        k_lo = max(
-                            int(_floor(max(k_min_f, -_MAX_SHEET_K))) - 1, -_MAX_SHEET_K_INT
-                        )
+                        k_lo = max(int(_floor(max(k_min_f, -_MAX_SHEET_K))) - 1, -_MAX_SHEET_K_INT)
                         k_hi = min(int(_ceil(min(k_max_f, _MAX_SHEET_K))) + 1, _MAX_SHEET_K_INT)
                         if self.seg_lam_bounds is not None:
                             lam_r_min, lam_r_max = self.seg_lam_bounds
