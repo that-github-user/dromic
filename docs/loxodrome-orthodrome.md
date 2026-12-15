@@ -14,6 +14,72 @@
 
 ---
 
+## Quickstart
+
+Install core pure-Python `dromic` (`numpy` only, zero `pyproj` required) or add the optional Rust SIMD/Rayon backend (`pip install "dromic[rust]"`), then run all five loxodrome–orthodrome query modes directly on WGS84:
+
+```python
+import numpy as np
+import dromic
+
+# 1. All 0–3 crossings between a finite geodesic segment and a finite rhumb segment
+#    (trans-equatorial S-curve: 3 strictly interior crossings!)
+lats, lons, s_geod, s_rhumb = dromic.geodesic_rhumb_segment_intersections(
+    -45.0, -70.0, 45.0, 70.0,   # geodesic segment endpoints (lat, lon)
+    -50.0, -70.0, 50.0, 70.0,   # rhumb segment endpoints (lat, lon)
+)
+# -> 3 crossings: (-40.7447°, -53.9922°), (0.0000°, 0.0000°), (+40.7447°, +53.9922°)
+
+# Self-verify that geodesic_direct(s_geod) and rhumb_direct(s_rhumb) meet to the nanometer
+azi_g, _, _ = dromic.geodesic_inverse(-45.0, -70.0, 45.0, 70.0)
+azi_r, _ = dromic.rhumb_inverse(-50.0, -70.0, 50.0, 70.0)
+g_lat, g_lon, _ = dromic.geodesic_direct(-45.0, -70.0, azi_g, s_geod)
+r_lat, r_lon = dromic.rhumb_direct(-50.0, -70.0, azi_r, s_rhumb)
+max_gap_nanometers = float(np.max(dromic.geodesic_distance(g_lat, g_lon, r_lat, r_lon))) * 1e9
+# -> 2.79 nanometers
+
+# 2. First segment crossing (supports full NumPy array broadcasting & multi-threading)
+lat1, lon1, sg1, sr1 = dromic.geodesic_rhumb_segment_intersect(
+    -45.0, -70.0, 45.0, 70.0, -50.0, -70.0, 50.0, 70.0
+)
+# -> (-40.7447°, -53.9922°), s_geod = 1,387.92 km
+
+# 3. Unbounded globally closest crossing minimizing |s_g| + |s_r|
+#    (handles tightly wound spirals in O(1) time via Theorem 6's four-anchor bound)
+lat_c, lon_c, sg_c, sr_c = dromic.geodesic_rhumb_intersect(
+    0.0, 0.0, 70.0,      # geodesic origin & azimuth (stays within [-20°, +20°])
+    25.0, 0.0, 90.001,   # tight rhumb spiral wrapping ~847 times before 20°N
+)
+# -> (20.0566°, 88.3492°), s_geod = 9,844.1 km, s_rhumb = 31,364,750 km
+
+# 4. Forward next crossing (s_geod >= s_geod_min) and bounded arc-length enumeration
+lat_n, lon_n, sg_n, sr_n = dromic.geodesic_rhumb_intersect_next(
+    0.0, 0.0, 45.0, 10.0, 0.0, 90.0, s_geod_min=0.0
+)  # -> (10.0000°, 10.0879°), s_geod = 1,572.01 km
+
+w_lats, w_lons, w_sg, w_sr = dromic.geodesic_rhumb_intersections_within(
+    0.0, 0.0, 45.0, 10.0, 0.0, 90.0, s_geod_max=45_000_000.0
+)  # -> all 3 crossings inside 45,000 km, sorted by ascending s_geod
+```
+
+In Rust (`dromic-core` on [crates.io](https://crates.io/crates/dromic-core), `#![no_std]` + `libm`-compatible):
+
+```rust
+use dromic_core::geometry::{
+    geodesic_rhumb_intersect_scalar, geodesic_rhumb_segment_intersections_scalar,
+};
+
+let hits = geodesic_rhumb_segment_intersections_scalar(
+    -45.0, -70.0, 45.0, 70.0, -50.0, -70.0, 50.0, 70.0,
+);
+assert_eq!(hits.len(), 3);
+
+let (lat, lon, sg, sr) = geodesic_rhumb_intersect_scalar(0.0, 0.0, 70.0, 25.0, 0.0, 90.001);
+assert!(lat.is_finite() && lon.is_finite() && sg > 0.0 && sr > 0.0);
+```
+
+---
+
 ## 1. Conformal Geometry, Notation, and Pole-Safe Isometric Latitude
 
 All analytical angles ($\phi, \beta, \chi, \mu, \lambda, \Lambda, \alpha_g, \alpha_r, \alpha_0, \sigma, \epsilon, \delta$) are in **radians** throughout; degree quantities carry the subscript $\mathrm{deg}$ (e.g., $\phi_{\mathrm{deg}}$, $\Delta\phi_{\mathrm{deg}}$, $\delta_{\mathrm{deg}}$, $\epsilon_{\mathrm{deg}}$). The table below mirrors Table 1 of the manuscript and aligns with the repository-wide notation in [Mathematical Derivation](derivation.md) and [Conventions & Recipes](conventions.md).

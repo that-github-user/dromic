@@ -184,6 +184,28 @@ pts_roundtrip = dromic.from_lonlat(ga)
 * **Independent multi-oracle validation (`> 264,000` tests, `0` failures):** `264,713` differential, unconditional 512-bin partition-free, optimality, near-polar, exact-meridian, and tight-spiral tests across **6 ellipsoids** (WGS84, GRS80, Mars, Sphere, Oblate `+0.01`, Prolate `-0.01`) against **PROJ's C port of GeographicLib** and an **84-digit composite Gauss–Legendre ODE oracle** (`98/98` held-out ODE root counts, `0` failures).
 * **`O(1)` tight-spiral optimality & verified parallel throughput:** **`252x`–`1,873x` directly timed speedups** over linear sheet scans at `84,636` wraps (`90.0 µs`, zero extrapolation) with global optimality certified up to **`8.46 million` wraps** (`k* = -8,463,548`, `<= 0.70 nanometers` perpendicular gap); **`11.0–15.7 M/s`** parallel segment throughput (`11.04 M/s` at `50.25%` hits, `15.69 M/s` global `0.545%` hits; `3.09 M/s` unbounded) — **`121x` faster** in single-threaded Rust and **`2.1x` faster** in pure-Python `dromic` than `pyproj.Geod` + 64-bin Brent (`173.1 µs/pair`).
 
+```python
+import dromic
+
+# 1. All 3 interior crossings between a trans-equatorial great-circle and rhumb segment
+lats, lons, s_geod, s_rhumb = dromic.geodesic_rhumb_segment_intersections(
+    -45.0, -70.0, 45.0, 70.0,   # geodesic segment endpoints (lat, lon)
+    -50.0, -70.0, 50.0, 70.0,   # rhumb segment endpoints (lat, lon)
+)
+# -> 3 crossings: (-40.7447°, -53.9922°), (0.0000°, 0.0000°), (+40.7447°, +53.9922°)
+#    both curves agree on WGS84 within 2.79 nanometers
+
+# 2. Globally closest crossing on an 847-wrap tight spiral in O(1) time (microseconds)
+lat, lon, sg, sr = dromic.geodesic_rhumb_intersect(0.0, 0.0, 70.0, 25.0, 0.0, 90.001)
+# -> (20.0566°, 88.3492°), s_geod = 9,844.1 km, s_rhumb = 31,364,750 km
+
+# 3. Forward next crossing (s_geod >= s_min) and bounded arc-length enumeration
+nx = dromic.geodesic_rhumb_intersect_next(0.0, 0.0, 45.0, 10.0, 0.0, 90.0, s_geod_min=0.0)
+w_lats, w_lons, w_sg, w_sr = dromic.geodesic_rhumb_intersections_within(
+    0.0, 0.0, 45.0, 10.0, 0.0, 90.0, s_geod_max=45_000_000.0
+)  # -> all 3 crossings inside 45,000 km, sorted by ascending s_geod
+```
+
 ## Performance vs. External Baselines
 
 ![Speedup of dromic rhumb and geodesic engines vs raw compiled C across batch sizes](https://raw.githubusercontent.com/that-github-user/dromic/main/docs/assets/batch_speedup_vs_c.svg?v=0.7.0)
