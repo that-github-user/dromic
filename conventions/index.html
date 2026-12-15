@@ -578,10 +578,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#dromicrust-direct-meth_fastcall-submodule-33-exports" class="md-nav__link">
+  <a href="#dromicrust-direct-meth_fastcall-submodule-35-exports" class="md-nav__link">
     <span class="md-ellipsis">
       
-        dromic.rust Direct METH_FASTCALL Submodule (33 Exports)
+        dromic.rust Direct METH_FASTCALL Submodule (35 Exports)
       
     </span>
   </a>
@@ -847,10 +847,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#dromicrust-direct-meth_fastcall-submodule-33-exports" class="md-nav__link">
+  <a href="#dromicrust-direct-meth_fastcall-submodule-35-exports" class="md-nav__link">
     <span class="md-ellipsis">
       
-        dromic.rust Direct METH_FASTCALL Submodule (33 Exports)
+        dromic.rust Direct METH_FASTCALL Submodule (35 Exports)
       
     </span>
   </a>
@@ -1431,7 +1431,7 @@
 </tbody>
 </table>
 <p><em>(Rows <code>table.state[i]</code> from <code>RhumbPointTable</code> share the exact <code>(11,)</code> layout expected by <code>rhumb_point_*_packed</code>. Calling <code>dromic.numba.rhumb_{inverse,direct,distance,azimuth}_scalar</code> directly from Python also skips live backend-switch dispatch overhead for lowest <code>N = 1</code> Python-to-JIT latency.)</em></p>
-<h3 id="dromicrust-direct-meth_fastcall-submodule-33-exports"><code>dromic.rust</code> Direct <code>METH_FASTCALL</code> Submodule (33 Exports)<a class="headerlink" href="#dromicrust-direct-meth_fastcall-submodule-33-exports" title="Permanent link">&para;</a></h3>
+<h3 id="dromicrust-direct-meth_fastcall-submodule-35-exports"><code>dromic.rust</code> Direct <code>METH_FASTCALL</code> Submodule (35 Exports)<a class="headerlink" href="#dromicrust-direct-meth_fastcall-submodule-35-exports" title="Permanent link">&para;</a></h3>
 <p>Import <code>dromic.rust</code> (requires optional <code>pip install "dromic[rust]"</code>) for zero-JIT direct PyO3 <code>METH_FASTCALL</code> scalar calls (rhumb, Karney geodesic, and fused geometry) and ISA introspection without Python wrapper dispatch overhead:</p>
 <table>
 <thead>
@@ -1588,6 +1588,16 @@
 <td style="text-align: left;"><code>tuple[float, float, float, float]</code> (<code>lat, lon, s_geod, s_rhumb</code>)</td>
 </tr>
 <tr>
+<td style="text-align: left;"><code>geodesic_rhumb_intersect_next_scalar</code></td>
+<td style="text-align: left;"><code>(lat_g, lon_g, azi_g, lat_r, lon_r, azi_r, s_min: float = 0.0)</code></td>
+<td style="text-align: left;"><code>tuple[float, float, float, float]</code> (earliest hit with <code>s_geod &gt;= s_min</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>geodesic_rhumb_intersections_within_scalar</code></td>
+<td style="text-align: left;"><code>(lat_g, lon_g, azi_g, lat_r, lon_r, azi_r, s_geod_max, s_rhumb_max = inf)</code></td>
+<td style="text-align: left;"><code>tuple[FloatArray, FloatArray, FloatArray, FloatArray]</code> (all hits sorted by <code>s_geod</code>)</td>
+</tr>
+<tr>
 <td style="text-align: left;"><code>geodesic_rhumb_segment_intersect_scalar</code></td>
 <td style="text-align: left;"><code>(lat_g1, lon_g1, lat_g2, lon_g2, lat_r1, lon_r1, lat_r2, lon_r2)</code></td>
 <td style="text-align: left;"><code>tuple[float, float, float, float]</code> (<code>lat, lon, s_geod, s_rhumb</code>)</td>
@@ -1623,8 +1633,10 @@
 <li><strong><code>geodesic_cross_track</code> / <code>rhumb_cross_track</code>:</strong> Returns <code>(xtd, atd)</code> in meters for query point <code>(lat3, lon3)</code> relative to the reference track <code>1 -&gt; 2</code>. <code>xtd</code> is signed geodesic distance (<strong>positive to starboard/right</strong>, <strong>negative to port/left</strong>, canonical <code>+0.0</code>); <code>atd</code> is signed along-track distance from <code>(lat1, lon1)</code>. When <code>clamp=True</code> and the intercept falls outside <code>[0, s12]</code>, the distance clamps to the <strong>nearer endpoint <code>min(dist(P1, P3), dist(P2, P3))</code></strong> (preventing trans-oceanic wraparound errors when <code>s12 &gt; 10,000 km</code>). Coincident <code>(lat3, lon3) == (lat1, lon1)</code> returns <code>(0.0, 0.0)</code>; degenerate zero-length legs (<code>s12 == 0</code>) or invalid inputs return <code>(NaN, NaN)</code>. Both <code>geodesic_cross_track</code> and <code>rhumb_cross_track</code> accept <code>threads=</code> to parallelize batch execution (<code>0 ULP</code> parity).</li>
 <li><strong><code>geodesic_nearest_on_path</code> / <code>rhumb_nearest_on_path(lats, lons, lat3, lon3)</code>:</strong> Accepts a scalar or NumPy-broadcast array of query points <code>(lat3, lon3)</code> against a finite polyline (<code>M &gt;= 2</code>). Uses provable 3-D ECEF chord-sagitta prefiltering (zero false pruning) before evaluating clamped cross-track across surviving legs, returning <code>(leg_index, xtd_m, atd_m)</code> minimizing <code>abs(xtd_m)</code> (<code>int, float, float</code> for scalars; <code>(NDArray[np.intp], FloatArray, FloatArray)</code> for arrays; <code>-1, nan, nan</code> on invalid queries or polylines with no valid finite leg).</li>
 <li><strong><code>geodesic_intersect</code> / <code>geodesic_segment_intersect</code>:</strong> Support both scalar and NumPy-broadcast array inputs (<code>threads=</code> parallelizes large batches with <code>0 ULP</code> parity). <code>geodesic_intersect</code> returns <code>(lat, lon, s1, s2)</code> minimizing <code>|s1| + |s2|</code> (<code>NaN</code> lanes for invalid, collinear/coincident <code>||n1 x n2|| &lt;= 1e-12</code>, or grazing <code>residual &gt; 1e-6 m</code>). <code>geodesic_segment_intersect</code> uses midpoint seeding + 2-seed near-antipodal fallback, accepting crossings within <code>[-1e-6 m, leg_len + 1e-6 m]</code> (clamped into <code>[0, leg_len]</code> at exact endpoints) and returning <code>NaN</code> on misses, degenerate legs, or overlaps.</li>
-<li><strong><code>geodesic_rhumb_intersect[_scalar]</code> / <code>geodesic_rhumb_segment_intersect[_scalar]</code> / <code>geodesic_rhumb_segment_intersections</code>:</strong> Exact ellipsoidal loxodrome–orthodrome solvers using Mercator Geodesic Curvature and Clairaut Critical-Point Partitioning (<code>cos(sigma) = tan(azi0) * cot(azi_r)</code>), guaranteed to find all roots (including exact Clairaut tangencies and tightly wound near-parallel spirals such as <code>89.9999°</code> in <code>O(1)</code> sheets) with <code>&lt;= 15 nanometers</code> surface residual:<ul>
-<li><strong>Unbounded (<code>geodesic_rhumb_intersect[_scalar]</code>):</strong> Minimizes <code>|s_geod| + |s_rhumb|</code>, returning <code>(lat, lon, s_geod, s_rhumb)</code> (<code>NaN</code> when disjoint, collinear equatorial/meridional, polar-anchored oblique rhumb, or invalid).</li>
+<li><strong><code>geodesic_rhumb_intersect[_scalar]</code> / <code>geodesic_rhumb_intersect_next[_scalar]</code> / <code>geodesic_rhumb_intersections_within</code> / <code>geodesic_rhumb_segment_intersect[_scalar]</code> / <code>geodesic_rhumb_segment_intersections</code>:</strong> Ellipsoidal loxodrome–orthodrome solvers using Mercator Geodesic Curvature, Clairaut Critical-Point Partitioning (<code>cos(sigma) = tan(azi0) * cot(azi_r)</code>), certified expanding-shell global search, and non-asymptotic <code>O(1)</code> four-anchor spiral selection (<code>&lt;= 15 nanometers</code> typical orthogonal residual, <code>20-nanometer</code> backward-error tangency snap):<ul>
+<li><strong>Unbounded (<code>geodesic_rhumb_intersect[_scalar]</code>):</strong> Minimizes <code>|s_geod| + |s_rhumb|</code> globally over all revolutions and Mercator sheets, returning <code>(lat, lon, s_geod, s_rhumb)</code> (<code>NaN</code> when disjoint, collinear equatorial/meridional, polar-anchored oblique rhumb, or invalid). On exact meridian geodesics, oblique-rhumb crossings within <code>&lt; 0.79 nanometers</code> of a pole (<code>|psi_k| &gt; 40</code>, below half a <code>float64</code> ULP of <code>90°</code>) snap to <code>(±90°, lon)</code> with exact finite arc lengths to the pole.</li>
+<li><strong>Next forward crossing (<code>geodesic_rhumb_intersect_next[_scalar]</code>):</strong> Returns the earliest intersection along the geodesic with <code>s_geod &gt;= s_geod_min</code> (default <code>0.0</code>, <code>1e-9 m</code> boundary tolerance) in <code>O(1)</code> per Clairaut subinterval across the full <code>binary64</code> sheet range <code>|K| &lt;= 4.5e15</code> (<code>|azi_r ± 90°| &gt;= ~1e-13°</code>, supports broadcasting and <code>threads=</code>).</li>
+<li><strong>All crossings within arc-length bounds (<code>geodesic_rhumb_intersections_within</code>):</strong> Returns up to <code>max_hits</code> (default <code>1024</code>) intersections with <code>s_geod_min &lt;= s_geod &lt;= s_geod_max</code> (default <code>s_geod_min = 0.0</code>, <code>1e-6 m</code> endpoint tolerance, and optionally <code>|s_rhumb| &lt;= s_rhumb_max</code>) sorted by ascending <code>s_geod</code>, anchoring sheet enumeration directly at <code>[sigma(s_geod_min - 1e-6), sigma(s_geod_max + 1e-6)]</code> so <code>max_hits=1</code> runs in <code>O(1)</code> time even on tightly wound spirals. When an exact meridian geodesic window passes through a pole against an oblique rhumb line (which accumulates countably infinitely many crossings at the pole), crossings are enumerated chronologically across each pole-bounded half-meridian sub-arc up to the <code>binary64</code> polar representation / deduplication limit (<code>10 µm</code>, including the pole point itself), subject to <code>max_hits</code>.</li>
 <li><strong>Finite segments (<code>0–3</code> crossing semantics):</strong> A non-collinear shortest geodesic segment and shortest rhumb segment can intersect <strong>0, 1, 2</strong> (arched hemisphere geodesic vs. parallel), or <strong>3 times</strong> (trans-equatorial S-curve geodesic crossed by an oblique rhumb segment). <code>geodesic_rhumb_segment_intersections</code> returns all <code>0..3</code> crossings as 1-D <code>FloatArray</code>s <code>(lats, lons, s_geod, s_rhumb)</code> sorted by ascending <code>s_geod</code> (empty <code>(0,)</code> arrays when disjoint/collinear/invalid). <code>geodesic_rhumb_segment_intersect[_scalar]</code> returns the <strong>first crossing</strong> (smallest <code>s_geod</code> in <code>[0, len_g]</code>), supporting NumPy broadcasting and <code>threads=</code> (<code>0 ULP</code> <code>1T == MT</code>).</li>
 </ul>
 </li>
