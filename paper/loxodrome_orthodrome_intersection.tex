@@ -51,9 +51,10 @@
 
 \title{\textbf{Ellipsoidal Loxodrome--Orthodrome Intersections via Clairaut Critical-Point Partitioning and Unwrapped Mercator Coordinates}}
 
-\author{that-github-user\thanks{Open-source reference implementation (\emph{dromic}, version~0.7.0, MIT license) and complete validation artifacts are available at \url{https://github.com/that-github-user/dromic}.}}
+\author{that-github-user\thanks{Open-source reference implementation (\emph{dromic}, version~0.7.0, MIT license) and complete validation artifacts are available at \url{https://github.com/that-github-user/dromic}.}\\
+\small Independent Researcher}
 
-\date{December 2026}
+\date{December 15, 2026}
 
 \begin{document}
 
@@ -1135,6 +1136,14 @@ Third, because an oblique loxodrome crosses an exact polar meridian infinitely m
 Several promising extensions follow naturally from this foundation.
 Replacing the order-6 geodesic and loxodrome series with higher-order series or adaptive elliptic-integral quadrature would immediately extend the same Clairaut partitioning and four-anchor theorems to strongly flattened ellipsoids ($|f| > 0.01$).
 Furthermore, integrating the certified three-crossing segment solver into ellipsoidal polygon-clipping kernels enables exact Boolean operations and area calculations between mixed geodesic and loxodrome boundaries, while embedding fast ordered next-crossing queries into dynamic maritime and aeronautical routing frameworks offers exact boundary-avoidance enforcement along constant-heading and shortest-path legs.
+
+% ============================================================================
+\section*{Acknowledgments and Disclosure of AI Assistance}
+% ============================================================================
+
+This work was conducted independently and is not affiliated with, funded by, or representative of any employer or institution.
+Large language model (LLM) assistants were used substantially throughout this project to assist with mathematical derivations, proof drafting, Python and Rust implementation, figure generation, and manuscript editing, under the author's problem formulation, technical direction, and review.
+All algorithms, bounds, and experimental results were independently verified through deterministic differential test suites against PROJ's C port of GeographicLib and an 84-digit differential-equation oracle; the complete source code, verification harnesses, and archived benchmark outputs are publicly released so that every claim and figure can be audited and reproduced directly.
 
 % ============================================================================
 \appendix
