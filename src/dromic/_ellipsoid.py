@@ -39,6 +39,10 @@ from dromic._geodesic_array_api import (
     geodesic_distance_array_api,
     geodesic_inverse_array_api,
 )
+from dromic._geodesic_numpy import (
+    geodesic_inverse_ellipsoid_numpy,
+    geodesic_inverse_ellipsoid_scalar_math,
+)
 from dromic._interop import _from_arrow_1d_float64
 from dromic._math import (
     _as_float64_masked_safe,
@@ -1666,6 +1670,10 @@ class Ellipsoid:
         a1 = float(az1)
         a2 = float(az2)
         s = float(s12)
+        if not (math.isfinite(a1) and math.isfinite(a2) and math.isfinite(s)):
+            # Upstream PROJ C geodesic.c can return NaN on valid finite prolate (f < 0)
+            # pairs when non-FMA rounding drives (1 - salp2^2) slightly negative in Lambda12.
+            return geodesic_inverse_ellipsoid_scalar_math(la1, lo1, la2, lo2, a=self._a, f=self._f)
         if a1 < 0.0:
             a1 += 360.0
             if a1 >= 360.0:
@@ -1824,6 +1832,15 @@ class Ellipsoid:
         out_a1 = np.where(out_a1 >= 360.0, 0.0, out_a1) + 0.0
         out_a2 = np.where(out_a2 < 0.0, out_a2 + 360.0, out_a2)
         out_a2 = np.where(out_a2 >= 360.0, 0.0, out_a2) + 0.0
+        if self._f < 0.0:
+            bad = valid & ~(np.isfinite(out_a1) & np.isfinite(out_a2) & np.isfinite(out_s))
+            if bool(bad.any()):
+                fb_a1, fb_a2, fb_s = geodesic_inverse_ellipsoid_numpy(
+                    la1[bad], lo1[bad], la2[bad], lo2[bad], a=self._a, f=self._f
+                )
+                out_a1[bad] = fb_a1
+                out_a2[bad] = fb_a2
+                out_s[bad] = fb_s
         if not all_v:
             inv = ~valid
             out_a1[inv] = _NAN

@@ -525,6 +525,31 @@ def test_peer_review_regressions_polar_prolate_meridian() -> None:
         with dromic.geodesic_backend(backend):  # type: ignore[arg-type]
             az1, az2, dist = ell_prolate.geodesic_inverse(*pts_b)
             assert math.isfinite(az1) and math.isfinite(az2) and 0.2 < dist < 0.35
+            b_az1, b_az2, b_dist = ell_prolate.geodesic_inverse(
+                [pts_b[0], 0.0], [pts_b[1], 0.0], [pts_b[2], 1.0], [pts_b[3], 1.0]
+            )
+            assert np.all(np.isfinite(b_az1)) and np.all(np.isfinite(b_az2))
+            assert 0.2 < float(b_dist[0]) < 0.35 and float(b_dist[1]) > 150_000.0
+    if "pyproj" in _available_backends():
+        # Deterministically simulate upstream PROJ x86_64 Lambda12 NaN on prolate f < 0
+        class _NanProlateGeod:
+            def inv(self, lo1: Any, la1: Any, lo2: Any, la2: Any, *_args: Any) -> Any:
+                if np.ndim(lo1) == 0:
+                    return float("nan"), float("nan"), float("nan")
+                nan_arr = np.full(np.shape(lo1), np.nan, dtype=np.float64)
+                return nan_arr, nan_arr.copy(), nan_arr.copy()
+
+        ell_mock = dromic.Ellipsoid(a=6_378_137.0, f=-0.01)
+        object.__setattr__(ell_mock, "_geod", _NanProlateGeod())
+        with dromic.geodesic_backend("pyproj"):
+            m_az1, m_az2, m_dist = ell_mock.geodesic_inverse(*pts_b)
+            assert math.isfinite(m_az1) and math.isfinite(m_az2) and 0.2 < m_dist < 0.35
+            mb_az1, mb_az2, mb_dist = ell_mock.geodesic_inverse(
+                [pts_b[0], np.nan], [pts_b[1], 0.0], [pts_b[2], 1.0], [pts_b[3], 1.0]
+            )
+            assert math.isfinite(float(mb_az1[0])) and math.isfinite(float(mb_az2[0]))
+            assert 0.2 < float(mb_dist[0]) < 0.35
+            assert math.isnan(float(mb_dist[1]))
 
     # C. Exact meridian geodesic with global optimum 0.14 nm from the North Pole
     case_c = (
