@@ -430,9 +430,12 @@ def test_geodesic_line_position_and_sample_uniform() -> None:
     ds_arr = np.array([0.0, 10_000.0, -50_000.0, 1_500_000.0, np.nan], dtype=np.float64)
     p_la, p_lo, p_az = gl.position(ds_arr)
     r_la, r_lo, r_az = geodesic_direct(37.5, -122.4, 42.5, ds_arr)
-    _assert_ulp_close(p_la, r_la, 0, "GeodesicLine.position arr lat")
-    _assert_ulp_close(p_lo, r_lo, 0, "GeodesicLine.position arr lon")
-    _assert_ulp_close(p_az, r_az, 0, "GeodesicLine.position arr az")
+    # Under Rust v0.8.0 (n >= 2), GeodesicLine.position uses libm scalar while
+    # geodesic_direct uses 0.58-ULP Remez SIMD (observed <= 3 ULP).
+    ulp_pos = 8 if get_geodesic_backend() == "rust" else 0
+    _assert_ulp_close(p_la, r_la, ulp_pos, "GeodesicLine.position arr lat")
+    _assert_ulp_close(p_lo, r_lo, ulp_pos, "GeodesicLine.position arr lon")
+    _assert_ulp_close(p_az, r_az, ulp_pos, "GeodesicLine.position arr az")
 
     # sample_uniform: include_start=False and True, small (<=32) and large (>32), neg del_s
     for include_start in (False, True):
@@ -447,9 +450,9 @@ def test_geodesic_line_position_and_sample_uniform() -> None:
                     dtype=np.float64,
                 )
                 exp_la, exp_lo, _ = geodesic_direct(37.5, -122.4, 42.5, idx * del_s)
-                # Under Rust with n_points >= 8, GeodesicLine uses libm scalar while
+                # Under Rust with n_points >= 2, GeodesicLine uses libm scalar while
                 # geodesic_direct uses 0.58-ULP Remez SIMD (observed <= 3 ULP).
-                ulp_lim = 1 if (get_geodesic_backend() == "pyproj" or n_points < 8) else 8
+                ulp_lim = 1 if (get_geodesic_backend() == "pyproj" or n_points == 1) else 8
                 _assert_ulp_close(
                     u_la, exp_la, ulp_lim, f"sample_uniform lat inc={include_start} n={n_points}"
                 )

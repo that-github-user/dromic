@@ -73,7 +73,9 @@ jobs:
         run: |
           cargo fmt --manifest-path rust/Cargo.toml --all -- --check
           cargo clippy --manifest-path rust/Cargo.toml -p dromic-core --all-targets --locked -- -D warnings
-          cargo check --manifest-path rust/Cargo.toml -p dromic-core --no-default-features --features libm --locked
+          cargo test --manifest-path rust/Cargo.toml -p dromic-core --no-default-features --features libm --locked
+          cargo test --manifest-path rust/Cargo.toml -p dromic-core --no-default-features --features std --locked
+          cargo check --manifest-path rust/Cargo.toml -p dromic-core --no-default-features --features "libm,alloc" --locked
           cargo doc --manifest-path rust/Cargo.toml -p dromic-core --no-deps --locked
           cargo test --manifest-path rust/Cargo.toml -p dromic-core --doc --locked
           DROMIC_SIMD=scalar cargo test --manifest-path rust/Cargo.toml -p dromic-core --release --locked
@@ -140,6 +142,8 @@ jobs:
           rustup toolchain install stable --profile minimal
           rustup default stable
 
+      # Note: crates.io OIDC Trusted Publishing can replace CARGO_REGISTRY_TOKEN
+      # once the publisher is manually configured in the crates.io web UI.
       - name: Publish dromic-core crate to crates.io
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}

@@ -692,15 +692,47 @@ fn rhumb_polygon_slice(
     (canon_zero(area_acc.sum()), perim)
 }
 
-/// Compute WGS84 rhumb polygon `(area_m2, perimeter_m)` using Karney (2024b).
+/// Slice-based rhumb polyline length evaluator (`(0.0, open_length_m)`).
+fn rhumb_polyline_slice(lats: &[f64], lons: &[f64], ell: &EllipsoidParams) -> (f64, f64) {
+    if lats.len() != lons.len() {
+        return (f64::NAN, f64::NAN);
+    }
+    let m = lats.len();
+    if m <= 1 {
+        return (0.0, 0.0);
+    }
+    for i in 0..m {
+        if !(lats[i].abs() <= 90.0 && lons[i].is_finite()) {
+            return (f64::NAN, f64::NAN);
+        }
+    }
+    let mut perim_acc = Accumulator::new();
+    let mut lat1 = lats[0];
+    let mut lon1_n = ang_normalize(lons[0]);
+    for i in 1..m {
+        let lat2 = lats[i];
+        let lon2_n = ang_normalize(lons[i]);
+        let s12 = rhumb_distance_ellipsoid_scalar(lat1, lon1_n, lat2, lon2_n, ell);
+        perim_acc.add(s12);
+        lat1 = lat2;
+        lon1_n = lon2_n;
+    }
+    (0.0, canon_zero(perim_acc.sum()))
+}
+
+/// Compute WGS84 rhumb polygon `(area_m2, perimeter_m)` (or `(0.0, length_m)` when
+/// `polyline == true`) using Karney (2024b).
 ///
 /// Counter-clockwise vertex order produces positive area in `(-area0/2, area0/2]`, matching
-/// [`crate::geodesic::polygon::geodesic_polygon_area_perimeter`]. The polygon is closed
-/// implicitly: `M <= 1` returns `(0.0, 0.0)`, `M == 2` returns `(0.0, 2 * s12)`, and
-/// mismatched slice lengths or any domain-invalid vertex (`|lat| > 90` or non-finite)
-/// return `(NaN, NaN)`.
+/// [`crate::geodesic::polygon::geodesic_polygon_area_perimeter`]. When `polyline == false`,
+/// the polygon is closed implicitly (`M <= 1` returns `(0.0, 0.0)`, `M == 2` returns
+/// `(0.0, 2 * s12)`). When `polyline == true`, returns `(0.0, open_length_m)`. Mismatched
+/// slice lengths or any domain-invalid vertex (`|lat| > 90` or non-finite) return `(NaN, NaN)`.
 #[inline]
-pub fn rhumb_polygon_area_perimeter(lats: &[f64], lons: &[f64]) -> (f64, f64) {
+pub fn rhumb_polygon_area_perimeter(lats: &[f64], lons: &[f64], polyline: bool) -> (f64, f64) {
+    if polyline {
+        return rhumb_polyline_slice(lats, lons, &EllipsoidParams::WGS84);
+    }
     rhumb_polygon_slice(
         lats,
         lons,
@@ -710,7 +742,8 @@ pub fn rhumb_polygon_area_perimeter(lats: &[f64], lons: &[f64]) -> (f64, f64) {
     )
 }
 
-/// Compute rhumb polygon `(area_m2, perimeter_m)` on an arbitrary [`EllipsoidParams`] (`|f| <= 0.01`).
+/// Compute rhumb polygon `(area_m2, perimeter_m)` (or `(0.0, length_m)` when
+/// `polyline == true`) on an arbitrary [`EllipsoidParams`] (`|f| <= 0.01`).
 ///
 /// Includes a dedicated Clenshaw-free exact spherical (`f == 0.0`) fast path and supports
 /// both oblate (`f > 0`) and prolate (`f < 0`) ellipsoids.
@@ -718,14 +751,21 @@ pub fn rhumb_polygon_area_perimeter_ellipsoid(
     lats: &[f64],
     lons: &[f64],
     ell: &EllipsoidParams,
+    polyline: bool,
 ) -> (f64, f64) {
+    if polyline {
+        return rhumb_polyline_slice(lats, lons, ell);
+    }
     let c2 = authalic_c2(ell);
     let r_area = eval_rhumb_area_coeffs(ell);
     rhumb_polygon_slice(lats, lons, ell, c2, &r_area)
 }
 
-#[cfg(all(test, feature = "std"))]
+#[cfg(test)]
 mod tests {
+    #[cfg(not(feature = "std"))]
+    use std::vec::Vec;
+
     use super::*;
     use crate::constants::{WGS84_A, WGS84_F};
     use crate::geodesic::polygon::geodesic_polygon_area_perimeter;
@@ -827,7 +867,7 @@ mod tests {
 
         for &(name, lats, lons, a, f, exp_area) in &cases {
             let ell = EllipsoidParams::new(a, f).expect("valid ellipsoid");
-            let (area, perim) = rhumb_polygon_area_perimeter_ellipsoid(lats, lons, &ell);
+            let (area, perim) = rhumb_polygon_area_perimeter_ellipsoid(lats, lons, &ell, false);
             let tol = 1e-2 + 1e-12 * exp_area.abs();
             assert!(
                 (area - exp_area).abs() <= tol,
@@ -839,7 +879,7 @@ mod tests {
             let rev_la: Vec<f64> = lats.iter().copied().rev().collect();
             let rev_lo: Vec<f64> = lons.iter().copied().rev().collect();
             let (cw_area, cw_perim) =
-                rhumb_polygon_area_perimeter_ellipsoid(&rev_la, &rev_lo, &ell);
+                rhumb_polygon_area_perimeter_ellipsoid(&rev_la, &rev_lo, &ell, false);
             assert!(
                 (cw_area + area).abs() <= tol,
                 "{name} CW/CCW mismatch: {area} vs {cw_area}"
@@ -851,7 +891,7 @@ mod tests {
 
             // WGS84 convenience wrapper matches ellipsoid path bit-for-bit (or <= 1 ULP)
             if a == WGS84_A && f == WGS84_F {
-                let (wa, wp) = rhumb_polygon_area_perimeter(lats, lons);
+                let (wa, wp) = rhumb_polygon_area_perimeter(lats, lons, false);
                 assert!((wa - area).abs() <= 1e-6 * area.abs().max(1.0));
                 assert!((wp - perim).abs() <= 1e-11 * perim.max(1.0));
 
@@ -869,7 +909,8 @@ mod tests {
         }
 
         // Octant triangle with arbitrary pole longitude (including antimeridian & prime meridian)
-        let (oct_a, _) = rhumb_polygon_area_perimeter(&[0.0, 0.0, 90.0], &[0.0, 90.0, -135.0]);
+        let (oct_a, _) =
+            rhumb_polygon_area_perimeter(&[0.0, 0.0, 90.0], &[0.0, 90.0, -135.0], false);
         let (geod_oct_a, _) =
             geodesic_polygon_area_perimeter(&[90.0, 0.0, 0.0], &[0.0, 0.0, 90.0], false);
         // 1 ULP of area0 / 2 (~2.55e14 m^2) is 0.03125 m^2 (~5e-16 relative)
@@ -879,17 +920,33 @@ mod tests {
         );
 
         // Degenerate & invalid inputs
-        assert_eq!(rhumb_polygon_area_perimeter(&[], &[]), (0.0, 0.0));
-        assert_eq!(rhumb_polygon_area_perimeter(&[10.0], &[20.0]), (0.0, 0.0));
-        let (a2, p2) = rhumb_polygon_area_perimeter(&[0.0, 0.0], &[0.0, 180.0]);
+        assert_eq!(rhumb_polygon_area_perimeter(&[], &[], false), (0.0, 0.0));
+        assert_eq!(rhumb_polygon_area_perimeter(&[], &[], true), (0.0, 0.0));
+        assert_eq!(
+            rhumb_polygon_area_perimeter(&[10.0], &[20.0], false),
+            (0.0, 0.0)
+        );
+        assert_eq!(
+            rhumb_polygon_area_perimeter(&[10.0], &[20.0], true),
+            (0.0, 0.0)
+        );
+        let (a2, p2) = rhumb_polygon_area_perimeter(&[0.0, 0.0], &[0.0, 180.0], false);
         assert_eq!(a2, 0.0);
         assert!((p2 - 2.0 * rhumb_distance_scalar(0.0, 0.0, 0.0, 180.0)).abs() < 1e-8);
-        let (na, np) = rhumb_polygon_area_perimeter(&[0.0, 95.0, 1.0], &[0.0, 1.0, 1.0]);
+        let (a2_pl, p2_pl) = rhumb_polygon_area_perimeter(&[0.0, 0.0], &[0.0, 180.0], true);
+        assert_eq!(a2_pl, 0.0);
+        assert!((p2_pl - rhumb_distance_scalar(0.0, 0.0, 0.0, 180.0)).abs() < 1e-8);
+        let (na, np) = rhumb_polygon_area_perimeter(&[0.0, 95.0, 1.0], &[0.0, 1.0, 1.0], false);
         assert!(na.is_nan() && np.is_nan());
-        let (ma, mp) = rhumb_polygon_area_perimeter(&[0.0, 1.0], &[0.0]);
+        let (na_pl, np_pl) =
+            rhumb_polygon_area_perimeter(&[0.0, 95.0, 1.0], &[0.0, 1.0, 1.0], true);
+        assert!(na_pl.is_nan() && np_pl.is_nan());
+        let (ma, mp) = rhumb_polygon_area_perimeter(&[0.0, 1.0], &[0.0], false);
         assert!(ma.is_nan() && mp.is_nan());
+        let (ma_pl, mp_pl) = rhumb_polygon_area_perimeter(&[0.0, 1.0], &[0.0], true);
+        assert!(ma_pl.is_nan() && mp_pl.is_nan());
 
-        // Polyline mode returns (0.0, open_length)
+        // Polyline mode returns (0.0, open_length) matching RhumbPolygonArea::new(..., true) bit-for-bit
         let mut pl = RhumbPolygonArea::new_wgs84(true);
         pl.add_point(0.0, 0.0);
         pl.add_point(0.0, 1.0);
@@ -897,10 +954,35 @@ mod tests {
         let (pla, plp) = pl.compute(false, true);
         assert_eq!(pla, 0.0);
         assert!((plp - 2.0 * rhumb_distance_scalar(0.0, 0.0, 0.0, 1.0)).abs() < 1e-8);
+        let (pla_fn, plp_fn) =
+            rhumb_polygon_area_perimeter(&[0.0, 0.0, 0.0], &[0.0, 1.0, 2.0], true);
+        assert_eq!(pla_fn, 0.0);
+        assert_eq!(plp_fn.to_bits(), plp.to_bits());
+
+        // Custom ellipsoid polyline (Mars & Sphere)
+        for ell in [
+            EllipsoidParams::new(6_371_000.0, 0.0).unwrap(),
+            EllipsoidParams::new(3_396_190.0, 1.0 / 169.894_447_223_611_8).unwrap(),
+        ] {
+            let lats = [10.0, 20.0, 35.0];
+            let lons = [-30.0, 15.0, 60.0];
+            let (ea, ep) = rhumb_polygon_area_perimeter_ellipsoid(&lats, &lons, &ell, true);
+            let mut acc = RhumbPolygonArea::new(&ell, true);
+            for i in 0..lats.len() {
+                acc.add_point(lats[i], lons[i]);
+            }
+            let (ra, rp) = acc.compute(false, true);
+            assert_eq!(ea, 0.0);
+            assert_eq!(ra, 0.0);
+            assert_eq!(ep.to_bits(), rp.to_bits());
+        }
 
         // Ultra-high-latitude (|psi| > 15) polar-shift accuracy & huge longitude wrapping (3.6e18)
-        let (cap89_a, _) =
-            rhumb_polygon_area_perimeter(&[89.0, 89.0, 89.0, 89.0], &[0.0, 90.0, 180.0, -90.0]);
+        let (cap89_a, _) = rhumb_polygon_area_perimeter(
+            &[89.0, 89.0, 89.0, 89.0],
+            &[0.0, 90.0, 180.0, -90.0],
+            false,
+        );
         assert!(
             (cap89_a - 39_192_005_389.034_76).abs() < 1e-4,
             "cap89 polar-shift err: got {cap89_a}"
@@ -908,13 +990,14 @@ mod tests {
         let (cap_tiny_a, _) = rhumb_polygon_area_perimeter(
             &[89.9999, 89.9999, 89.9999, 89.9999],
             &[0.0, 90.0, 180.0, -90.0],
+            false,
         );
         assert!(
             (cap_tiny_a - 391.930_807).abs() < 1e-5,
             "cap_89_9999 polar-shift err: got {cap_tiny_a}"
         );
         let (ultra_a, _) =
-            rhumb_polygon_area_perimeter(&[89.999, 89.999, 89.9995], &[0.0, 120.0, 60.0]);
+            rhumb_polygon_area_perimeter(&[89.999, 89.999, 89.9995], &[0.0, 120.0, 60.0], false);
         assert!(
             (ultra_a - 5_996.402_344).abs() < 1e-5,
             "ultra_high_lat polar-shift err: got {ultra_a}"
@@ -922,21 +1005,24 @@ mod tests {
         let (hi_a, hi_p) = rhumb_polygon_area_perimeter(
             &[89.9999, 89.9999, 89.99995, 89.99995],
             &[0.0, 90.0, 90.0, 0.0],
+            false,
         );
         assert!(hi_a.is_finite() && hi_a > 0.0 && hi_p.is_finite() && hi_p > 0.0);
 
         let (big_lo_a, big_lo_p) = rhumb_polygon_area_perimeter(
             &[0.0, 0.0, 1.0, 1.0],
             &[3.6e18, 3.6e18 + 1.0, 3.6e18 + 1.0, 3.6e18],
+            false,
         );
         let (base_a, base_p) =
-            rhumb_polygon_area_perimeter(&[0.0, 0.0, 1.0, 1.0], &[0.0, 1.0, 1.0, 0.0]);
+            rhumb_polygon_area_perimeter(&[0.0, 0.0, 1.0, 1.0], &[0.0, 1.0, 1.0, 0.0], false);
         // Note: 3.6e18 + 1.0 == 3.6e18 in float64 (ulp(3.6e18) = 512), so test 3.6e12 + 1.0 exact!
         assert_eq!(big_lo_a, 0.0);
         assert!(big_lo_p.is_finite());
         let (wrap_a, wrap_p) = rhumb_polygon_area_perimeter(
             &[0.0, 0.0, 1.0, 1.0],
             &[3.6e12, 3.6e12 + 1.0, 3.6e12 + 1.0, 3.6e12],
+            false,
         );
         assert!((wrap_a - base_a).abs() < 1e-2);
         assert!((wrap_p - base_p).abs() < 1e-6);

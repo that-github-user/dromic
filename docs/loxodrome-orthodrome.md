@@ -348,5 +348,5 @@ To cite the manuscript or software:
 
 - [Mathematical Derivation & GeographicLib Provenance](derivation.md) — Unified notation, auxiliary-latitude, Karney (2013) geodesic, Karney (2024b) rhumb-polygon, and loxodrome–orthodrome derivations.
 - [Conventions & Recipes](conventions.md) — Backend selection, prolate fallback, edge-case contracts, and GeoArrow / Array API recipes.
-- [API Reference](api.md) — Signatures for all 77 `dromic` exports including all five `geodesic_rhumb_*` APIs and `dromic.rust`.
+- [API Reference](api.md) — Signatures for all 80 `dromic` exports including all five `geodesic_rhumb_*` APIs and `dromic.rust`.
 - [Accuracy & Benchmark Report](accuracy.md) — Complete 1.2M-pair WGS84, cross-ISA, and loxodrome–orthodrome verification tables.

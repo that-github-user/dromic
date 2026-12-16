@@ -26,7 +26,6 @@ from pathlib import Path
 from typing import Any, get_args
 
 import numpy as np
-import pyproj
 import pytest
 from numpy.typing import NDArray
 from tests._exact_wgs84_oracle import surface_error_m
@@ -34,12 +33,23 @@ from tests._exact_wgs84_oracle import surface_error_m
 import dromic
 from dromic._math import ang_diff, wrap_lon180
 
+try:
+    import pyproj
+except ImportError:  # zero-pyproj CI job (`test-numpy-only`, free-threaded legs)
+    pyproj = None
+
+HAS_PYPROJ = pyproj is not None
+requires_pyproj = pytest.mark.skipif(not HAS_PYPROJ, reason="pyproj not installed")
+# Reference geodesic backend: pyproj.Geod (GeographicLib C) when installed, else the
+# pure-NumPy Karney port (<= 15 nm vs GeographicLib).
+_REF_GEOD = "pyproj" if HAS_PYPROJ else "numpy"
+
 ROOT = Path(__file__).resolve().parents[1]
 RUST_CORE_SRC = ROOT / "rust" / "crates" / "dromic-core" / "src"
 
 FloatArray = NDArray[np.float64]
 
-_WGS84_PYPROJ = pyproj.Geod(ellps="WGS84")
+_WGS84_PYPROJ = pyproj.Geod(ellps="WGS84") if HAS_PYPROJ else None
 
 
 # ---------------------------------------------------------------------------
@@ -480,12 +490,12 @@ def test_m2_default_lazy_import_geodesic_controls_and_auto_backend() -> None:
 
         dromic.set_geodesic_backend("numpy")
         assert dromic.get_geodesic_backend() == "numpy"
-        dromic.set_geodesic_backend("pyproj")
-        assert dromic.get_geodesic_backend() == "pyproj"
+        dromic.set_geodesic_backend(_REF_GEOD)
+        assert dromic.get_geodesic_backend() == _REF_GEOD
         with dromic.backend("auto"):
             assert dromic.get_rhumb_backend() in ("rust", "numba", "numpy")
             assert dromic.get_geodesic_backend() in ("rust", "pyproj", "numpy")
-        assert dromic.get_geodesic_backend() == "pyproj"
+        assert dromic.get_geodesic_backend() == _REF_GEOD
     finally:
         dromic.set_rhumb_backend(orig_r, parallel=orig_par, parallel_threshold=orig_thr)
         dromic.set_geodesic_backend(orig_g)
@@ -735,6 +745,7 @@ def test_rust_geodesic_zero_pyproj_import_guarantee() -> None:
 # ---------------------------------------------------------------------------
 
 
+@requires_pyproj
 def test_rust_geodesic_scale_1_2m_stratified_vs_pyproj_1t_mt() -> None:
     """1,200,000 stratified WGS84 pairs vs `pyproj.Geod`: <= 15 nanometers & 0-ULP 1T == MT."""
     _require_rust_m2()
@@ -808,7 +819,7 @@ def test_rust_geodesic_scale_1_2m_stratified_vs_pyproj_1t_mt() -> None:
     assert lat1.shape == (1_200_000,)
 
     # Independent pyproj.Geod C reference
-    with dromic.geodesic_backend("pyproj"):
+    with dromic.geodesic_backend(_REF_GEOD):
         ref_az1, ref_az2, ref_s12 = dromic.geodesic_inverse(lat1, lon1, lat2, lon2, threads=8)
         ref_dla, ref_dlo, ref_daz2 = dromic.geodesic_direct(lat1, lon1, ref_az1, ref_s12, threads=8)
 
@@ -966,7 +977,7 @@ def test_rust_geodesic_corner_cases_antipodal_poles_dblmax_nan_empty() -> None:
     a2 = np.array([c[2] for c in cases], dtype=np.float64)
     o2 = np.array([c[3] for c in cases], dtype=np.float64)
 
-    with dromic.geodesic_backend("pyproj"):
+    with dromic.geodesic_backend(_REF_GEOD):
         p_az1, p_az2, p_s12 = dromic.geodesic_inverse(a1, o1, a2, o2)
 
     with warnings.catch_warnings():
@@ -1012,7 +1023,7 @@ def test_rust_geodesic_corner_cases_antipodal_poles_dblmax_nan_empty() -> None:
         do1 = np.array([c[1] for c in dir_cases], dtype=np.float64)
         daz = np.array([c[2] for c in dir_cases], dtype=np.float64)
         ds = np.array([c[3] for c in dir_cases], dtype=np.float64)
-        with dromic.geodesic_backend("pyproj"):
+        with dromic.geodesic_backend(_REF_GEOD):
             pd_la, pd_lo, pd_az = dromic.geodesic_direct(da1, do1, daz, ds)
         with dromic.geodesic_backend("rust"):
             rd_la, rd_lo, rd_az = dromic.geodesic_direct(da1, do1, daz, ds)
@@ -1027,7 +1038,7 @@ def test_rust_geodesic_corner_cases_antipodal_poles_dblmax_nan_empty() -> None:
             lo2_t = rng.uniform(-180.0, 180.0, n)
             az_t = rng.uniform(0.0, 360.0, n)
             s_t = rng.uniform(-5e6, 5e6, n)
-            with dromic.geodesic_backend("pyproj"):
+            with dromic.geodesic_backend(_REF_GEOD):
                 pi_t = dromic.geodesic_inverse(la1_t, lo1_t, la2_t, lo2_t)
                 pd_t = dromic.geodesic_direct(la1_t, lo1_t, az_t, s_t)
             with dromic.geodesic_backend("rust", parallel=False):
@@ -1090,7 +1101,7 @@ def test_rust_geodesic_ellipsoids_line_intermediate_polygon_and_matrix() -> None
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         for ell in bodies:
-            with dromic.geodesic_backend("pyproj"):
+            with dromic.geodesic_backend(_REF_GEOD):
                 p_inv = ell.geodesic_inverse(la1, lo1, la2, lo2)
                 p_dir = ell.geodesic_direct(la1, lo1, az, s12)
                 p_sc_i = ell.geodesic_inverse_scalar(36.85, -76.29, 50.11, -5.53)
@@ -1125,7 +1136,7 @@ def test_rust_geodesic_ellipsoids_line_intermediate_polygon_and_matrix() -> None
 
         # 2. GeodesicLine: position_scalar, position, sample_uniform, from_inverse, pickle
         dists = np.array([0.0, -0.0, 100.0, 500_000.0, -450_000.0, 1.5e7, np.nan, np.inf])
-        with dromic.geodesic_backend("pyproj"):
+        with dromic.geodesic_backend(_REF_GEOD):
             gl_p, s_p = dromic.GeodesicLine.from_inverse(36.85, -76.29, 50.11, -5.53)
             p_pos = gl_p.position(dists)
             p_sc = gl_p.position_scalar(500_000.0)
@@ -1151,7 +1162,7 @@ def test_rust_geodesic_ellipsoids_line_intermediate_polygon_and_matrix() -> None
             assert np.all(np.isnan(bad_gl.sample_uniform(4, 1000.0)[0]))
 
         # 3. geodesic_intermediate, geodesic_leg_lengths, geodesic_path_length
-        with dromic.geodesic_backend("pyproj"):
+        with dromic.geodesic_backend(_REF_GEOD):
             pi_n = dromic.geodesic_intermediate(37.5, -122.4, 35.6762, 139.6503, n_points=50)
             pi_d = dromic.geodesic_intermediate(
                 37.5, -122.4, 35.6762, 139.6503, max_del_s=500_000.0
@@ -1191,7 +1202,11 @@ def test_rust_geodesic_ellipsoids_line_intermediate_polygon_and_matrix() -> None
             ),
         ]
         for pl, po in poly_cases:
-            ref_a, ref_p = _WGS84_PYPROJ.polygon_area_perimeter(po, pl)
+            if HAS_PYPROJ:
+                ref_a, ref_p = _WGS84_PYPROJ.polygon_area_perimeter(po, pl)
+            else:
+                with dromic.geodesic_backend("numpy"):
+                    ref_a, ref_p = dromic.geodesic_polygon_area_perimeter(pl, po)
             with dromic.geodesic_backend("rust"):
                 got_a, got_p = dromic.geodesic_polygon_area_perimeter(pl, po)
             assert type(got_a) is float and type(got_p) is float
@@ -1213,7 +1228,7 @@ def test_rust_geodesic_ellipsoids_line_intermediate_polygon_and_matrix() -> None
             pts2 = np.column_stack(
                 [rng.uniform(-85.0, 85.0, m + 4), rng.uniform(-180.0, 180.0, m + 4)]
             )
-            with dromic.geodesic_backend("pyproj"):
+            with dromic.geodesic_backend(_REF_GEOD):
                 p_pd = dromic.geodesic_pdist(pts, condensed=False)
                 p_cd = dromic.geodesic_cdist(pts, pts2)
             with dromic.geodesic_backend("rust", parallel=False):
@@ -1296,7 +1311,7 @@ def test_rust_geodesic_f32_broadcast_strided_out_aliasing_and_masked() -> None:
                 lo_k[:14].reshape(2, 1, 7),
             ),
         ):
-            with dromic.geodesic_backend("pyproj"):
+            with dromic.geodesic_backend(_REF_GEOD):
                 p_i = dromic.geodesic_inverse(a, b, c, d)
             with dromic.geodesic_backend("rust", parallel=True, parallel_threshold=16):
                 r_i = dromic.geodesic_inverse(a, b, c, d)
@@ -1376,8 +1391,8 @@ def test_rust_geodesic_f32_broadcast_strided_out_aliasing_and_masked() -> None:
                 assert np.isfinite(arr[0]) and np.isfinite(arr[3])
                 assert np.isnan(arr[1]) and np.isnan(arr[2])
 
-        # 5. `dromic.rust` direct METH_FASTCALL M2/M3 geodesic & geometry scalar callables
-        assert dromic_rs.__abi_version__ == 3
+        # 5. `dromic.rust` direct METH_FASTCALL M2/M3/M4 geodesic & geometry scalar callables
+        assert dromic_rs.__abi_version__ == 4
         import dromic.rust as drs
 
         ga1, ga2, gs = drs.geodesic_inverse_scalar(36.85, -76.29, 50.11, -5.53)
@@ -1511,7 +1526,7 @@ def test_rust_geodesic_intersect_and_segment_intersect_b3_b4() -> None:
             90.0,
         )
 
-        with dromic.geodesic_backend("pyproj"):
+        with dromic.geodesic_backend(_REF_GEOD):
             p_b = dromic.geodesic_intersect(b_la1, b_lo1, b_az1, b_la2, b_lo2, b_az2)
         with dromic.geodesic_backend("rust", parallel=True, parallel_threshold=16):
             r_b1 = dromic.geodesic_intersect(b_la1, b_lo1, b_az1, b_la2, b_lo2, b_az2, threads=1)
@@ -1768,7 +1783,7 @@ def test_rust_nearest_on_path_point_table_geodesic_and_contextvars() -> None:
         assert dromic.get_geodesic_backend() == "numpy"
         ref_d = dromic.geodesic_distance_scalar(36.85, -76.29, 50.11, -5.53)
         barrier = threading.Barrier(8)
-        backends_3 = ("rust", "pyproj", "numpy")
+        backends_3 = ("rust", _REF_GEOD, "numpy")
 
         def _worker(tid: int) -> int:
             barrier.wait(timeout=10.0)
@@ -1802,7 +1817,7 @@ def test_rust_nearest_on_path_point_table_geodesic_and_contextvars() -> None:
             seen.append(dromic.get_geodesic_backend())
             return seen
 
-        specs = [("rust", 5), ("pyproj", 6), ("numpy", 4), ("rust", 3)]
+        specs = [("rust", 5), (_REF_GEOD, 6), ("numpy", 4), ("rust", 3)]
         running = [(contextvars.copy_context(), _task(w, st)) for w, st in specs]
         results: list[list[str] | None] = [None] * len(running)
         pending = list(range(len(running)))
@@ -1817,7 +1832,7 @@ def test_rust_nearest_on_path_point_table_geodesic_and_contextvars() -> None:
             assert dromic.get_geodesic_backend() == "numpy"
 
         assert results[0] == ["rust"] * 5 + ["numpy"]
-        assert results[1] == ["pyproj"] * 6 + ["numpy"]
+        assert results[1] == [_REF_GEOD] * 6 + ["numpy"]
         assert results[2] == ["numpy"] * 4 + ["numpy"]
         assert results[3] == ["rust"] * 3 + ["numpy"]
     finally:
@@ -1879,7 +1894,7 @@ def test_m2_audit_236_interop_empty_copy_ndarray_geo_and_pyproj_threads() -> Non
     la3[1] = 95.0  # invalid query lat
     la1[2], lo1[2], la2[2], lo2[2], la3[2], lo3[2] = 0.0, 0.0, 0.0, 135.0, 0.0, -170.0
 
-    with dromic.geodesic_backend("pyproj"):
+    with dromic.geodesic_backend(_REF_GEOD):
         for clamp in (False, True):
             x1, a1 = dromic.geodesic_cross_track(
                 la1, lo1, la2, lo2, la3, lo3, clamp=clamp, threads=1

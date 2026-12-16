@@ -788,9 +788,13 @@ class _GenInverseResult(NamedTuple):
     big_s12: float
     salp1: float
     calp1: float
+    a12: float = 0.0
+    m12: float = 0.0
+    big_m12: float = 0.0
+    big_m21: float = 0.0
 
 
-_GEN_INV_NAN = _GenInverseResult(_NAN, _NAN, _NAN, _NAN, _NAN, _NAN)
+_GEN_INV_NAN = _GenInverseResult(_NAN, _NAN, _NAN, _NAN, _NAN, _NAN, _NAN, _NAN, _NAN, _NAN)
 
 
 def _gen_inverse_sphere_scalar(
@@ -877,6 +881,16 @@ def _gen_inverse_sphere_scalar(
 
     s12_raw = ell.a * sig12
     s12 = 0.0 if s12_raw == 0.0 else s12_raw
+    a12_raw = sig12 * _RAD2DEG
+    a12 = 0.0 if a12_raw == 0.0 else a12_raw
+    if (outmask & OUT_REDUCEDLENGTH) != 0:
+        m12_raw = ell.a * _sin(sig12)
+        m12 = 0.0 if m12_raw == 0.0 else m12_raw
+    else:
+        m12 = 0.0
+    big_m = _cos(sig12) if (outmask & OUT_GEODESICSCALE) != 0 else 0.0
+    big_m12 = big_m
+    big_m21 = big_m
 
     big_s12 = 0.0
     if (outmask & OUT_AREA) != 0:
@@ -904,6 +918,7 @@ def _gen_inverse_sphere_scalar(
     if swapp < 0.0:
         salp1, salp2 = salp2, salp1
         calp1, calp2 = calp2, calp1
+        big_m12, big_m21 = big_m21, big_m12
     salp1 *= swapp * lonsign
     calp1 *= swapp * latsign
     salp2 *= swapp * lonsign
@@ -916,7 +931,7 @@ def _gen_inverse_sphere_scalar(
         azi1 = 0.0
         azi2 = 0.0
 
-    return _GenInverseResult(s12, azi1, azi2, big_s12, salp1, calp1)
+    return _GenInverseResult(s12, azi1, azi2, big_s12, salp1, calp1, a12, m12, big_m12, big_m21)
 
 
 def _gen_inverse_scalar(
@@ -980,12 +995,18 @@ def _gen_inverse_scalar(
 
     meridian = lat1 == -90.0 or slam12 == 0.0
     s12x = 0.0
+    m12x = 0.0
+    big_m12 = 0.0
+    big_m21 = 0.0
+    a12 = 0.0
     sig12 = 0.0
     salp1 = 0.0
     calp1 = 0.0
     salp2 = 0.0
     calp2 = 0.0
     omg12 = 0.0
+    need_redl = (outmask & OUT_REDUCEDLENGTH) != 0
+    need_scale = (outmask & OUT_GEODESICSCALE) != 0
     need_area = (outmask & OUT_AREA) != 0
 
     if meridian:
@@ -999,7 +1020,7 @@ def _gen_inverse_scalar(
         csig2 = calp2 * cbet2
         num = csig1 * ssig2 - ssig1 * csig2
         sig12 = _atan2(num if num > 0.0 else 0.0, csig1 * csig2 + ssig1 * ssig2)
-        s12b, m12b, _, _, _ = _lengths_scalar(
+        s12b, m12b, _, big_m12, big_m21 = _lengths_scalar(
             ell,
             ell.n,
             sig12,
@@ -1011,13 +1032,16 @@ def _gen_inverse_scalar(
             dn2,
             cbet1,
             cbet2,
-            OUT_DISTANCE | OUT_REDUCEDLENGTH,
+            OUT_DISTANCE | OUT_REDUCEDLENGTH | (OUT_GEODESICSCALE if need_scale else 0),
         )
         if sig12 < 1.0 or m12b >= 0.0:
             if sig12 < 3.0 * _TINY:
                 sig12 = 0.0
+                m12b = 0.0
                 s12b = 0.0
+            m12x = m12b * ell.b
             s12x = s12b * ell.b
+            a12 = sig12 * _RAD2DEG
         else:
             meridian = False
 
@@ -1029,12 +1053,22 @@ def _gen_inverse_scalar(
         s12x = ell.a * lam12
         sig12 = lam12 / ell.f1
         omg12 = sig12
+        m12x = ell.b * _sin(sig12)
+        if need_scale:
+            big_m12 = _cos(sig12)
+            big_m21 = big_m12
+        a12 = lon12 / ell.f1
     elif not meridian:
         sig12, salp1, calp1, salp2, calp2, dnm = _inverse_start_scalar(
             ell, sbet1, cbet1, dn1, sbet2, cbet2, dn2, lam12, slam12, clam12
         )
         if sig12 >= 0.0:
             s12x = sig12 * dnm * ell.b
+            m12x = dnm * dnm * ell.b * _sin(sig12 / dnm)
+            if need_scale:
+                big_m12 = _cos(sig12 / dnm)
+                big_m21 = big_m12
+            a12 = sig12 * _RAD2DEG
             omg12 = lam12 / (ell.f1 * dnm)
         else:
             ssig1 = 0.0
@@ -1109,8 +1143,13 @@ def _gen_inverse_scalar(
                     or abs(salp1 - salp1b) + (calp1 - calp1b) < _TOLB
                 )
 
-            if (outmask & OUT_DISTANCE) != 0:
-                s12b, _, _, _, _ = _lengths_scalar(
+            lengthmask = (
+                (OUT_DISTANCE if (outmask & OUT_DISTANCE) != 0 else 0)
+                | (OUT_REDUCEDLENGTH if need_redl else 0)
+                | (OUT_GEODESICSCALE if need_scale else 0)
+            )
+            if lengthmask != 0:
+                s12b, m12b, _, big_m12, big_m21 = _lengths_scalar(
                     ell,
                     eps,
                     sig12,
@@ -1122,13 +1161,17 @@ def _gen_inverse_scalar(
                     dn2,
                     cbet1,
                     cbet2,
-                    OUT_DISTANCE,
+                    lengthmask,
                 )
                 s12x = s12b * ell.b
+                m12x = m12b * ell.b
             if need_area:
                 omg12 = lam12 - domg12
+            a12 = sig12 * _RAD2DEG
 
     s12 = 0.0 if s12x == 0.0 else s12x
+    m12 = 0.0 if m12x == 0.0 else m12x
+    a12 = 0.0 if a12 == 0.0 else a12
 
     big_s12 = 0.0
     if need_area:
@@ -1171,6 +1214,7 @@ def _gen_inverse_scalar(
     if swapp < 0.0:
         salp1, salp2 = salp2, salp1
         calp1, calp2 = calp2, calp1
+        big_m12, big_m21 = big_m21, big_m12
     salp1 *= swapp * lonsign
     calp1 *= swapp * latsign
     salp2 *= swapp * lonsign
@@ -1183,12 +1227,58 @@ def _gen_inverse_scalar(
         azi1 = 0.0
         azi2 = 0.0
 
-    return _GenInverseResult(s12, azi1, azi2, big_s12, salp1, calp1)
+    return _GenInverseResult(s12, azi1, azi2, big_s12, salp1, calp1, a12, m12, big_m12, big_m21)
 
 
 # ---------------------------------------------------------------------------
 # Public Scalar Exact `math` Geodesic APIs (WGS84 & Custom Ellipsoid)
 # ---------------------------------------------------------------------------
+
+
+def geodesic_inverse_full_ellipsoid_scalar_math(
+    lat1: float,
+    lon1: float,
+    lat2: float,
+    lon2: float,
+    a: float,
+    f: float,
+) -> tuple[float, float, float, float, float, float, float, float]:
+    """Solve full inverse geodesic on `(a, f)` returning 8-tuple `(azi1..S12)`."""
+    ell = make_geodesic_ellipsoid_params(a, f)
+    r = _gen_inverse_scalar(ell, float(lat1), float(lon1), float(lat2), float(lon2), OUT_ALL)
+    if _isnan(r.s12):
+        return _NAN, _NAN, _NAN, _NAN, _NAN, _NAN, _NAN, _NAN
+    return (
+        _azi_to_dromic(r.azi1),
+        _azi_to_dromic(r.azi2),
+        r.s12,
+        r.a12,
+        r.m12,
+        0.0 if r.big_m12 == 0.0 else r.big_m12,
+        0.0 if r.big_m21 == 0.0 else r.big_m21,
+        r.big_s12,
+    )
+
+
+def geodesic_inverse_full_scalar_math(
+    lat1: float, lon1: float, lat2: float, lon2: float
+) -> tuple[float, float, float, float, float, float, float, float]:
+    """Solve full WGS84 inverse geodesic returning `(azi1, azi2, s12, a12, m12, M12, M21, S12)`."""
+    r = _gen_inverse_scalar(
+        WGS84_GEOD_PARAMS, float(lat1), float(lon1), float(lat2), float(lon2), OUT_ALL
+    )
+    if _isnan(r.s12):
+        return _NAN, _NAN, _NAN, _NAN, _NAN, _NAN, _NAN, _NAN
+    return (
+        _azi_to_dromic(r.azi1),
+        _azi_to_dromic(r.azi2),
+        r.s12,
+        r.a12,
+        r.m12,
+        0.0 if r.big_m12 == 0.0 else r.big_m12,
+        0.0 if r.big_m21 == 0.0 else r.big_m21,
+        r.big_s12,
+    )
 
 
 def geodesic_inverse_ellipsoid_scalar_math(
@@ -1578,6 +1668,32 @@ def pack_geodesic_line_from_inverse_numpy(
         return _invalid_geodesic_line_state(la1, lo1, _NAN), _NAN
     az1 = _azi_to_dromic(inv.azi1)
     return _pack_geodesic_line_from_sincos(la1, lo1, az1, inv.salp1, inv.calp1, ell), inv.s12
+
+
+def pack_geodesic_line_from_inverse_full_numpy(
+    lat1: float,
+    lon1: float,
+    lat2: float,
+    lon2: float,
+    *,
+    ell: GeodesicEllipsoidParams = WGS84_GEOD_PARAMS,
+) -> tuple[FloatArray, float, float, float]:
+    """Pack a geodesic line from two endpoints, returning `(state, s12, azi1, azi2)`."""
+    la1 = float(lat1)
+    lo1 = float(lon1)
+    la2 = float(lat2)
+    lo2 = float(lon2)
+    inv = _gen_inverse_scalar(ell, la1, lo1, la2, lo2, OUT_DISTANCE | OUT_AZIMUTH)
+    if _isnan(inv.s12):
+        return _invalid_geodesic_line_state(la1, lo1, _NAN), _NAN, _NAN, _NAN
+    az1 = _azi_to_dromic(inv.azi1)
+    az2 = _azi_to_dromic(inv.azi2)
+    return (
+        _pack_geodesic_line_from_sincos(la1, lo1, az1, inv.salp1, inv.calp1, ell),
+        inv.s12,
+        az1,
+        az2,
+    )
 
 
 def geodesic_line_pos_scalar_math(s12: float, state: FloatArray) -> tuple[float, float, float]:
@@ -3009,6 +3125,133 @@ def _run_azimuth_batch(
     return o_az1
 
 
+def _run_inverse_full_batch(
+    lat1: ArrayLike,
+    lon1: ArrayLike,
+    lat2: ArrayLike,
+    lon2: ArrayLike,
+    *,
+    ell: GeodesicEllipsoidParams,
+    threads: int | None = None,
+) -> tuple[
+    FloatArray,
+    FloatArray,
+    FloatArray,
+    FloatArray,
+    FloatArray,
+    FloatArray,
+    FloatArray,
+    FloatArray,
+]:
+    _check_threads(threads)
+    _, la1, lo1, la2, lo2 = broadcast_float64(lat1, lon1, lat2, lon2)
+    shape = la1.shape
+    n = la1.size
+    o_az1 = np.empty(shape, dtype=np.float64)
+    o_az2 = np.empty(shape, dtype=np.float64)
+    o_s12 = np.empty(shape, dtype=np.float64)
+    o_a12 = np.empty(shape, dtype=np.float64)
+    o_m12 = np.empty(shape, dtype=np.float64)
+    o_M12 = np.empty(shape, dtype=np.float64)
+    o_M21 = np.empty(shape, dtype=np.float64)
+    o_S12 = np.empty(shape, dtype=np.float64)
+    if n == 0:
+        return o_az1, o_az2, o_s12, o_a12, o_m12, o_M12, o_M21, o_S12
+
+    f_la1 = np.ascontiguousarray(la1, dtype=np.float64).reshape(-1)
+    f_lo1 = np.ascontiguousarray(lo1, dtype=np.float64).reshape(-1)
+    f_la2 = np.ascontiguousarray(la2, dtype=np.float64).reshape(-1)
+    f_lo2 = np.ascontiguousarray(lo2, dtype=np.float64).reshape(-1)
+    v_az1 = o_az1.reshape(-1)
+    v_az2 = o_az2.reshape(-1)
+    v_s12 = o_s12.reshape(-1)
+    v_a12 = o_a12.reshape(-1)
+    v_m12 = o_m12.reshape(-1)
+    v_M12 = o_M12.reshape(-1)
+    v_M21 = o_M21.reshape(-1)
+    v_S12 = o_S12.reshape(-1)
+    la1_l: list[float] = f_la1.tolist()
+    lo1_l: list[float] = f_lo1.tolist()
+    la2_l: list[float] = f_la2.tolist()
+    lo2_l: list[float] = f_lo2.tolist()
+
+    def _run_range(rng: tuple[int, int]) -> None:
+        lo_i, hi_i = rng
+        for i in range(lo_i, hi_i):
+            r = _gen_inverse_scalar(ell, la1_l[i], lo1_l[i], la2_l[i], lo2_l[i], OUT_ALL)
+            if _isnan(r.s12):
+                v_az1[i] = _NAN
+                v_az2[i] = _NAN
+                v_s12[i] = _NAN
+                v_a12[i] = _NAN
+                v_m12[i] = _NAN
+                v_M12[i] = _NAN
+                v_M21[i] = _NAN
+                v_S12[i] = _NAN
+            else:
+                v_az1[i] = _azi_to_dromic(r.azi1)
+                v_az2[i] = _azi_to_dromic(r.azi2)
+                v_s12[i] = r.s12
+                v_a12[i] = r.a12
+                v_m12[i] = r.m12
+                v_M12[i] = 0.0 if r.big_m12 == 0.0 else r.big_m12
+                v_M21[i] = 0.0 if r.big_m21 == 0.0 else r.big_m21
+                v_S12[i] = r.big_s12
+
+    workers = _effective_workers(threads, n)
+    if workers > 1:
+        ranges = [((i * n) // workers, ((i + 1) * n) // workers) for i in range(workers)]
+        run_in_pool(_run_range, [r for r in ranges if r[0] < r[1]])
+    else:
+        _run_range((0, n))
+    return o_az1, o_az2, o_s12, o_a12, o_m12, o_M12, o_M21, o_S12
+
+
+def geodesic_inverse_full_numpy(
+    lat1: ArrayLike,
+    lon1: ArrayLike,
+    lat2: ArrayLike,
+    lon2: ArrayLike,
+    *,
+    threads: int | None = None,
+) -> tuple[
+    FloatArray,
+    FloatArray,
+    FloatArray,
+    FloatArray,
+    FloatArray,
+    FloatArray,
+    FloatArray,
+    FloatArray,
+]:
+    """Batch WGS84 Karney differential inverse `(azi1, azi2, s12, a12, m12, M12, M21, S12)`."""
+    return _run_inverse_full_batch(lat1, lon1, lat2, lon2, ell=WGS84_GEOD_PARAMS, threads=threads)
+
+
+def geodesic_inverse_full_ellipsoid_numpy(
+    lat1: ArrayLike,
+    lon1: ArrayLike,
+    lat2: ArrayLike,
+    lon2: ArrayLike,
+    *,
+    a: float,
+    f: float,
+    threads: int | None = None,
+) -> tuple[
+    FloatArray,
+    FloatArray,
+    FloatArray,
+    FloatArray,
+    FloatArray,
+    FloatArray,
+    FloatArray,
+    FloatArray,
+]:
+    """Batch Karney full inverse on `(a, f)` returning 8 arrays `(azi1..S12)`."""
+    ell = make_geodesic_ellipsoid_params(a, f)
+    return _run_inverse_full_batch(lat1, lon1, lat2, lon2, ell=ell, threads=threads)
+
+
 def geodesic_inverse_numpy(
     lat1: ArrayLike,
     lon1: ArrayLike,
@@ -3656,6 +3899,10 @@ __all__ = [
     "geodesic_intermediate_numpy",
     "geodesic_inverse_ellipsoid_numpy",
     "geodesic_inverse_ellipsoid_scalar_math",
+    "geodesic_inverse_full_ellipsoid_numpy",
+    "geodesic_inverse_full_ellipsoid_scalar_math",
+    "geodesic_inverse_full_numpy",
+    "geodesic_inverse_full_scalar_math",
     "geodesic_inverse_numpy",
     "geodesic_inverse_scalar_math",
     "geodesic_leg_lengths_numpy",
@@ -3667,6 +3914,7 @@ __all__ = [
     "geodesic_polygon_area_perimeter_ellipsoid_numpy",
     "geodesic_polygon_area_perimeter_numpy",
     "make_geodesic_ellipsoid_params",
+    "pack_geodesic_line_from_inverse_full_numpy",
     "pack_geodesic_line_from_inverse_numpy",
     "pack_geodesic_line_numpy",
 ]

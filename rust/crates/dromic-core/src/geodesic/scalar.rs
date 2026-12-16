@@ -1677,6 +1677,79 @@ pub fn geodesic_azimuth_ellipsoid_scalar(
     azi_to_dromic(r.azi1)
 }
 
+/// Karney (2013) general inverse geodesic solver on WGS84.
+///
+/// Equivalent to [`gen_inverse_ellipsoid`] with [`WGS84_GEOD`]. Returns `NaN` fields if
+/// `|lat1| > 90`, `|lat2| > 90`, or any input is non-finite.
+#[inline]
+pub fn gen_inverse_wgs84(
+    lat1: f64,
+    lon1: f64,
+    lat2: f64,
+    lon2: f64,
+    outmask: u32,
+) -> GenInverseResult {
+    gen_inverse_ellipsoid(&WGS84_GEOD, lat1, lon1, lat2, lon2, outmask)
+}
+
+/// Full Karney (2013) differential inverse geodesic solver on an arbitrary [`GeodesicEllipsoid`].
+///
+/// Returns `(azi1, azi2, s12, a12, m12, big_m12, big_m21, big_s12)` where:
+/// - `azi1`, `azi2`: canonical forward azimuths in `[0, 360)` degrees;
+/// - `s12`: geodesic distance in meters;
+/// - `a12`: spherical arc length on the auxiliary sphere in degrees;
+/// - `m12`: reduced length in meters;
+/// - `big_m12`, `big_m21`: geodesic scales `M12`, `M21` (dimensionless);
+/// - `big_s12`: signed area under the geodesic segment `S12` in square meters.
+///
+/// Returns all-`NaN` if `|lat1| > 90`, `|lat2| > 90`, or any input is non-finite.
+#[inline]
+pub fn geodesic_inverse_full_ellipsoid_scalar(
+    lat1: f64,
+    lon1: f64,
+    lat2: f64,
+    lon2: f64,
+    ell: &GeodesicEllipsoid,
+) -> (f64, f64, f64, f64, f64, f64, f64, f64) {
+    let r = gen_inverse_ellipsoid(ell, lat1, lon1, lat2, lon2, OUT_ALL);
+    if r.s12.is_nan() {
+        return (
+            f64::NAN,
+            f64::NAN,
+            f64::NAN,
+            f64::NAN,
+            f64::NAN,
+            f64::NAN,
+            f64::NAN,
+            f64::NAN,
+        );
+    }
+    (
+        azi_to_dromic(r.azi1),
+        azi_to_dromic(r.azi2),
+        r.s12,
+        canon_zero(r.a12),
+        canon_zero(r.m12),
+        canon_zero(r.big_m12),
+        canon_zero(r.big_m21),
+        canon_zero(r.big_s12),
+    )
+}
+
+/// Full Karney (2013) differential inverse geodesic solver on WGS84.
+///
+/// Returns `(azi1, azi2, s12, a12, m12, big_m12, big_m21, big_s12)` with `azi1`, `azi2` in
+/// `[0, 360)` degrees. Equivalent to [`geodesic_inverse_full_ellipsoid_scalar`] with [`WGS84_GEOD`].
+#[inline]
+pub fn geodesic_inverse_full_scalar(
+    lat1: f64,
+    lon1: f64,
+    lat2: f64,
+    lon2: f64,
+) -> (f64, f64, f64, f64, f64, f64, f64, f64) {
+    geodesic_inverse_full_ellipsoid_scalar(lat1, lon1, lat2, lon2, &WGS84_GEOD)
+}
+
 /// WGS84 scalar inverse geodesic solver: returns `(azi1, azi2, s12)`.
 ///
 /// Both `azi1` and `azi2` are forward azimuths in `[0, 360)` degrees; `s12` is distance in meters.
@@ -1705,12 +1778,18 @@ pub fn geodesic_azimuth_scalar(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> f6
     geodesic_azimuth_ellipsoid_scalar(lat1, lon1, lat2, lon2, &WGS84_GEOD)
 }
 
-#[cfg(all(test, feature = "std"))]
+#[cfg(test)]
 mod tests {
+    #[cfg(all(feature = "alloc", not(feature = "std")))]
+    use std::vec;
+
     use super::*;
+    #[cfg(any(feature = "std", feature = "alloc"))]
+    use crate::geodesic::line::geodesic_intermediate;
     use crate::geodesic::line::{
-        GeodLineState, geodesic_intermediate, geodesic_line_pos_packed_scalar, pack_geodesic_line,
+        GeodLineState, geodesic_line_pos_packed_scalar, pack_geodesic_line,
     };
+    #[cfg(any(feature = "std", feature = "alloc"))]
     use crate::pool::ExecOpts;
 
     #[test]
@@ -2074,36 +2153,39 @@ mod tests {
         }
 
         // Intermediate endpoints & coincident edge case
-        let (lats, lons) = geodesic_intermediate(
-            0.0,
-            0.0,
-            0.0,
-            2.0,
-            Some(3),
-            None,
-            true,
-            true,
-            ExecOpts::SERIAL,
-        )
-        .expect("intermediate ok");
-        assert_eq!(lats, vec![0.0, 0.0, 0.0]);
-        assert!((lons[0] - 0.0).abs() == 0.0);
-        assert!((lons[1] - 1.0).abs() < 1e-13);
-        assert!((lons[2] - 2.0).abs() == 0.0);
+        #[cfg(any(feature = "std", feature = "alloc"))]
+        {
+            let (lats, lons) = geodesic_intermediate(
+                0.0,
+                0.0,
+                0.0,
+                2.0,
+                Some(3),
+                None,
+                true,
+                true,
+                ExecOpts::SERIAL,
+            )
+            .expect("intermediate ok");
+            assert_eq!(lats, vec![0.0, 0.0, 0.0]);
+            assert!((lons[0] - 0.0).abs() == 0.0);
+            assert!((lons[1] - 1.0).abs() < 1e-13);
+            assert!((lons[2] - 2.0).abs() == 0.0);
 
-        let (clats, clons) = geodesic_intermediate(
-            10.0,
-            20.0,
-            10.0,
-            20.0,
-            None,
-            Some(1000.0),
-            false,
-            false,
-            ExecOpts::SERIAL,
-        )
-        .expect("coincident ok");
-        assert!(clats.is_empty() && clons.is_empty());
+            let (clats, clons) = geodesic_intermediate(
+                10.0,
+                20.0,
+                10.0,
+                20.0,
+                None,
+                Some(1000.0),
+                false,
+                false,
+                ExecOpts::SERIAL,
+            )
+            .expect("coincident ok");
+            assert!(clats.is_empty() && clons.is_empty());
+        }
 
         // Invalid inputs return NaN without panic
         let (ia1, ia2, is12) = geodesic_inverse_scalar(95.0, 0.0, 0.0, 0.0);
@@ -2125,5 +2207,94 @@ mod tests {
         assert_eq!(zp_la.to_bits(), 90.0_f64.to_bits());
         assert_eq!(zp_lo.to_bits(), 10.0_f64.to_bits());
         assert_eq!(zp_az.to_bits(), 37.0_f64.to_bits());
+    }
+
+    #[test]
+    fn differential_inverse_full_wgs84_sphere_and_ellipsoids() {
+        // WGS84 San Francisco -> London: verify azimuths/distance match geodesic_inverse_scalar,
+        // reduced length & scales satisfy Karney reciprocal identity M12*M21 - m12*(dM12/ds) ~ 1,
+        // and reversing endpoints preserves s12, a12, m12 while swapping M12 <-> M21 and negating S12.
+        let (a1, a2, s12, a12, m12, bm12, bm21, bs12) =
+            geodesic_inverse_full_scalar(37.5, -122.4, 51.5, -0.1);
+        let (ra1, ra2, rs12) = geodesic_inverse_scalar(37.5, -122.4, 51.5, -0.1);
+        assert_eq!(a1.to_bits(), ra1.to_bits());
+        assert_eq!(a2.to_bits(), ra2.to_bits());
+        assert_eq!(s12.to_bits(), rs12.to_bits());
+        assert!((a12 - 77.968_6).abs() < 0.05);
+        assert!(m12 > 6_000_000.0 && m12 < 6_500_000.0);
+        assert!((bm12 - 0.207).abs() < 0.05 && (bm21 - 0.207).abs() < 0.05);
+        assert!(bs12.is_finite() && bs12.abs() > 1e13);
+
+        // Endpoint reversal symmetry
+        let (_, _, rev_s12, rev_a12, rev_m12, rev_bm12, rev_bm21, rev_bs12) =
+            geodesic_inverse_full_scalar(51.5, -0.1, 37.5, -122.4);
+        assert!((rev_s12 - s12).abs() < 1e-8);
+        assert!((rev_a12 - a12).abs() < 1e-12);
+        assert!((rev_m12 - m12).abs() < 1e-8);
+        assert!((rev_bm12 - bm21).abs() < 1e-12);
+        assert!((rev_bm21 - bm12).abs() < 1e-12);
+        assert!((rev_bs12 + bs12).abs() < 1e2);
+
+        // gen_inverse_wgs84 matches gen_inverse_ellipsoid(&WGS84_GEOD, ...) bit-for-bit
+        let g1 = gen_inverse_wgs84(37.5, -122.4, 51.5, -0.1, OUT_ALL);
+        let g2 = gen_inverse_ellipsoid(&WGS84_GEOD, 37.5, -122.4, 51.5, -0.1, OUT_ALL);
+        assert_eq!(g1.s12.to_bits(), g2.s12.to_bits());
+        assert_eq!(g1.a12.to_bits(), g2.a12.to_bits());
+        assert_eq!(g1.m12.to_bits(), g2.m12.to_bits());
+        assert_eq!(g1.big_m12.to_bits(), g2.big_m12.to_bits());
+        assert_eq!(g1.big_m21.to_bits(), g2.big_m21.to_bits());
+        assert_eq!(g1.big_s12.to_bits(), g2.big_s12.to_bits());
+
+        // Exact analytic spherical identities: s12 = R*sig, m12 = R*sin(sig), M12 = M21 = cos(sig)
+        let r_sph = 6_371_000.0;
+        let sphere = GeodesicEllipsoid::new(r_sph, 0.0).unwrap();
+        let (_, _, ss, sa, sm, sbm12, sbm21, sbs) =
+            geodesic_inverse_full_ellipsoid_scalar(0.0, 0.0, 0.0, 60.0, &sphere);
+        let sig = 60.0 * DEG2RAD;
+        assert!((ss - r_sph * sig).abs() < 1e-9);
+        assert!((sa - 60.0).abs() < 1e-13);
+        assert!((sm - r_sph * f_sin(sig)).abs() < 1e-9);
+        assert!((sbm12 - f_cos(sig)).abs() < 1e-14);
+        assert!((sbm21 - f_cos(sig)).abs() < 1e-14);
+        assert_eq!(sbs, 0.0);
+
+        // Coincident point: s12 = 0, a12 = 0, m12 = 0, M12 = M21 = 1, S12 = 0
+        let (_, _, cs, ca, cm, cbm12, cbm21, cbs) =
+            geodesic_inverse_full_scalar(12.34, -56.78, 12.34, -56.78);
+        assert_eq!(cs, 0.0);
+        assert_eq!(ca, 0.0);
+        assert_eq!(cm, 0.0);
+        assert!((cbm12 - 1.0).abs() < 1e-15);
+        assert!((cbm21 - 1.0).abs() < 1e-15);
+        assert_eq!(cbs, 0.0);
+
+        // Prolate & Mars ellipsoids produce finite self-consistent values
+        for ell in [
+            GeodesicEllipsoid::new(6_378_137.0, -0.01).unwrap(),
+            GeodesicEllipsoid::new(3_396_190.0, 1.0 / 169.894_447_223_611_8).unwrap(),
+        ] {
+            let (ea1, ea2, es, ea, em, ebm12, ebm21, ebs) =
+                geodesic_inverse_full_ellipsoid_scalar(-20.0, 15.0, 35.0, -140.0, &ell);
+            assert!(ea1.is_finite() && (0.0..360.0).contains(&ea1));
+            assert!(ea2.is_finite() && (0.0..360.0).contains(&ea2));
+            assert!(es.is_finite() && es > 0.0);
+            assert!(ea.is_finite() && ea > 0.0);
+            assert!(em.is_finite());
+            assert!(ebm12.is_finite() && ebm21.is_finite());
+            assert!(ebs.is_finite());
+        }
+
+        // Invalid inputs -> all 8 NaNs
+        let (n1, n2, n3, n4, n5, n6, n7, n8) = geodesic_inverse_full_scalar(95.0, 0.0, 0.0, 0.0);
+        assert!(
+            n1.is_nan()
+                && n2.is_nan()
+                && n3.is_nan()
+                && n4.is_nan()
+                && n5.is_nan()
+                && n6.is_nan()
+                && n7.is_nan()
+                && n8.is_nan()
+        );
     }
 }

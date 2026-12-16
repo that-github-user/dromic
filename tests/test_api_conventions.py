@@ -221,13 +221,13 @@ def test_batch_nan_and_invalid_isolation_geodesic() -> None:
     assert np.all(np.isnan(az2[invalid_idx]))
     assert np.all(np.isnan(s12[invalid_idx]))
 
-    # Valid lanes match clean batch calls bit-for-bit (0-ULP NaN isolation) and scalar to <= 1 ULP
+    # Valid lanes match a clean batch call bit-for-bit (0-ULP NaN isolation) and scalar to <= 1 ULP
     b_az1, b_az2, b_s12 = geodesic_inverse(
-        np.array([35.0]), np.array([-75.0]), np.array([40.0]), np.array([-70.0])
+        lat1[valid_idx], lon1[valid_idx], lat2[valid_idx], lon2[valid_idx]
     )
-    assert az1[5] == b_az1[0]
-    assert az2[5] == b_az2[0]
-    assert s12[5] == b_s12[0]
+    assert az1[0] == b_az1[0] and az1[5] == b_az1[1]
+    assert az2[0] == b_az2[0] and az2[5] == b_az2[1]
+    assert s12[0] == b_s12[0] and s12[5] == b_s12[1]
     ref_az1, ref_az2, ref_s12 = geodesic_inverse(35.0, -75.0, 40.0, -70.0)
     assert abs(float(az1[5]) - float(ref_az1)) <= 1e-13
     assert abs(float(az2[5]) - float(ref_az2)) <= 1e-13
@@ -267,6 +267,7 @@ def test_public_reexports_and_all_contract() -> None:
         "NAD83",
         "WGS84",
         "Ellipsoid",
+        "GeoArrowPointArray",
         "GeodesicBackend",
         "GeodesicLine",
         "RhumbBackend",
@@ -289,6 +290,8 @@ def test_public_reexports_and_all_contract() -> None:
         "geodesic_intermediate",
         "geodesic_intersect",
         "geodesic_inverse",
+        "geodesic_inverse_full",
+        "geodesic_inverse_full_scalar",
         "geodesic_inverse_scalar",
         "geodesic_leg_lengths",
         "geodesic_nearest_on_path",
@@ -337,7 +340,7 @@ def test_public_reexports_and_all_contract() -> None:
         "to_geoarrow",
         "to_lonlat",
     ]
-    assert len(expected) == 77
+    assert len(expected) == 80
     assert dromic.__all__ == expected
     for name in expected:
         assert hasattr(dromic, name), f"Missing top-level export {name!r}"
@@ -397,9 +400,23 @@ def test_public_reexports_and_all_contract() -> None:
         ]
     )
     assert len(expected_rust_m3) == 35
+    expected_rust_m4 = sorted(
+        [
+            *expected_rust_m3,
+            "geodesic_inverse_full_ellipsoid_scalar",
+            "geodesic_inverse_full_scalar",
+            "geodesic_nearest_on_path_scalar",
+            "rhumb_nearest_on_path_full_scalar",
+        ]
+    )
+    assert len(expected_rust_m4) == 39
     abi = int(getattr(dromic_rs, "__abi_version__", 1))
     expected_rust = (
-        expected_rust_m3 if abi >= 3 else (expected_rust_m2 if abi >= 2 else expected_rust_m1)
+        expected_rust_m4
+        if abi >= 4
+        else (
+            expected_rust_m3 if abi >= 3 else (expected_rust_m2 if abi >= 2 else expected_rust_m1)
+        )
     )
     assert drs.__all__ == expected_rust
     for name in expected_rust:
@@ -605,20 +622,20 @@ def test_set_rhumb_backend_thread_safety() -> None:
 
 
 def test_default_numba_parallel_and_geodesic_threads() -> None:
-    """Default parallel thresholds match v0.4.0 tuning (`512` Numba, `16_384` geodesic)."""
+    """Default parallel thresholds match v0.8.0 tuning (`2048` rhumb/Numba, `16_384` geodesic)."""
     from dromic import (
         get_geodesic_threads,
         get_numba_parallel,
         set_numba_parallel,
     )
 
-    assert get_numba_parallel() == (True, 512)
+    assert get_numba_parallel() == (True, 2048)
     assert get_geodesic_threads() == (1, 16_384)
 
     orig_par, orig_thr = get_numba_parallel()
     try:
         set_numba_parallel(False)
-        assert get_numba_parallel() == (False, 512)
+        assert get_numba_parallel() == (False, 2048)
     finally:
         set_numba_parallel(orig_par, threshold=orig_thr)
 
@@ -968,7 +985,7 @@ def test_rhumb_backend_scope_dispatch_nesting_and_exceptions(
 
     dromic.set_rhumb_backend("numpy")
     _assert_no_active_scope()
-    assert dromic.get_numba_parallel() == (True, 512)
+    assert dromic.get_numba_parallel() == (True, 2048)
 
     calls = {"dist": 0, "inv": 0}
     real_dist = nbmod.rhumb_distance_scalar_numba
@@ -1014,7 +1031,7 @@ def test_rhumb_backend_scope_dispatch_nesting_and_exceptions(
 
     assert dromic.get_rhumb_backend() == "numpy"
     assert dromic.get_numba_parallel() == (True, 123)
-    dromic.set_numba_parallel(True, threshold=512)
+    dromic.set_numba_parallel(True, threshold=2048)
     dromic.rhumb_distance_scalar(10.0, 20.0, 30.0, 40.0)
     assert calls["dist"] == 2
     _assert_no_active_scope()

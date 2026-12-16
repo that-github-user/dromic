@@ -14,7 +14,7 @@
 //! # Example
 //!
 //! ```
-//! # #[cfg(feature = "std")]
+//! # #[cfg(any(feature = "std", feature = "alloc"))]
 //! # {
 //! use dromic_core::nearest_rhumb::rhumb_nearest_on_path_prefilter;
 //! use dromic_core::pool::ExecOpts;
@@ -27,17 +27,20 @@
 //! # }
 //! ```
 
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
+use alloc::{vec, vec::Vec};
+
+#[cfg(any(feature = "std", feature = "alloc"))]
 use crate::constants::{WGS84_A, WGS84_E2, WGS84_ONE_M_E2};
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
 use crate::math::{f_sqrt, sincosd, sincosd_lat, wrap_lon180};
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
 use crate::pool::{ExecOpts, run_with_opts};
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
 use crate::rhumb::matrix::rhumb_leg_lengths_f64;
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
 use crate::rhumb::scalar::{rhumb_azimuth_scalar, rhumb_direct_scalar, rhumb_distance_scalar};
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
 use crate::simd::{SimdF64, SimdKernel, dispatch};
 
 /// Conservative additive slack (10 micrometers) matching `dromic._lines._PREFILTER_SLACK_M`.
@@ -48,7 +51,7 @@ pub const PREFILTER_SLACK_M: f64 = 1e-5;
 /// Always reduces longitude via `wrap_lon180` before trig so extreme longitudes
 /// (e.g. `3.6e18` deg) retain full precision without false pruning.
 #[inline(always)]
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
 pub(crate) fn latlon_to_ecef_wgs84(lat_deg: f64, lon_deg: f64) -> (f64, f64, f64) {
     let (sp, cp) = sincosd_lat(lat_deg);
     let (sl, cl) = sincosd(wrap_lon180(lon_deg));
@@ -57,7 +60,7 @@ pub(crate) fn latlon_to_ecef_wgs84(lat_deg: f64, lon_deg: f64) -> (f64, f64, f64
     (r_par * cl, r_par * sl, (n_rad * WGS84_ONE_M_E2) * sp)
 }
 
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
 struct PolylineEcef {
     m_legs: usize,
     leg_valid: Vec<bool>,
@@ -74,7 +77,7 @@ struct PolylineEcef {
     invalid_pad: Vec<f64>,
 }
 
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
 fn build_polyline_ecef(lats: &[f64], lons: &[f64], leg_s: Vec<f64>) -> (PolylineEcef, bool) {
     let m_verts = lats.len();
     let m_legs = m_verts - 1;
@@ -157,7 +160,7 @@ fn build_polyline_ecef(lats: &[f64], lons: &[f64], leg_s: Vec<f64>) -> (Polyline
     )
 }
 
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
 struct PrefilterChordKernel<'a> {
     poly: &'a PolylineEcef,
     qx: f64,
@@ -166,7 +169,7 @@ struct PrefilterChordKernel<'a> {
     d_lower: &'a mut [f64],
 }
 
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
 impl SimdKernel for PrefilterChordKernel<'_> {
     type Output = (usize, f64);
     #[inline(always)]
@@ -258,7 +261,7 @@ impl SimdKernel for PrefilterChordKernel<'_> {
     }
 }
 
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
 fn prefilter_single_query(
     poly: &PolylineEcef,
     lats: &[f64],
@@ -340,7 +343,8 @@ fn prefilter_single_query(
 /// Returns `(cand_q, cand_leg)` sorted lexicographically by `(q_idx, leg_idx)` containing
 /// every `(query, leg)` pair that cannot be provably pruned by the exact rhumb sagitta bound.
 /// Invalid queries and invalid polyline legs are omitted cleanly with zero panics or NaN poisons.
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
+#[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
 pub fn rhumb_nearest_on_path_prefilter(
     lats: &[f64],
     lons: &[f64],
@@ -457,7 +461,7 @@ pub fn rhumb_nearest_on_path_prefilter(
     (cand_q, cand_leg)
 }
 
-#[cfg(all(test, feature = "std"))]
+#[cfg(all(test, any(feature = "std", feature = "alloc")))]
 mod tests {
     use super::*;
 

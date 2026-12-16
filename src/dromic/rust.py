@@ -34,9 +34,9 @@ from collections.abc import Callable
 from typing import Any, Protocol
 
 from dromic._ellipsoid import Ellipsoid
-from dromic._types import FloatArray
+from dromic._types import ArrayLike, FloatArray
 
-_EXPECTED_RUST_ABI: int = 3
+_EXPECTED_RUST_ABI: int = 4
 
 try:
     _dromic_rs: Any = importlib.import_module("dromic_rs")
@@ -161,6 +161,15 @@ geodesic_azimuth_ellipsoid_scalar: Callable[[float, float, float, float, FloatAr
     _dromic_rs.geodesic_azimuth_ellipsoid_scalar
 )
 
+geodesic_inverse_full_scalar: Callable[
+    [float, float, float, float],
+    tuple[float, float, float, float, float, float, float, float],
+] = _dromic_rs.geodesic_inverse_full_scalar
+geodesic_inverse_full_ellipsoid_scalar: Callable[
+    [float, float, float, float, FloatArray],
+    tuple[float, float, float, float, float, float, float, float],
+] = _dromic_rs.geodesic_inverse_full_ellipsoid_scalar
+
 pack_geodesic_line: Callable[[float, float, float], FloatArray] = _dromic_rs.pack_geodesic_line
 geodesic_line_position_packed: Callable[[float, FloatArray], tuple[float, float, float]] = (
     _dromic_rs.geodesic_line_pos_scalar
@@ -191,6 +200,12 @@ geodesic_rhumb_segment_intersections_scalar: Callable[
 ] = _dromic_rs.geodesic_rhumb_segment_intersections_scalar
 geodesic_cross_track_scalar: _CrossTrackScalar = _dromic_rs.geodesic_cross_track_scalar
 rhumb_cross_track_scalar: _CrossTrackScalar = _dromic_rs.rhumb_cross_track_scalar
+geodesic_nearest_on_path_scalar: Callable[
+    [ArrayLike, ArrayLike, float, float], tuple[int, float, float]
+] = _dromic_rs.geodesic_nearest_on_path_scalar
+rhumb_nearest_on_path_full_scalar: Callable[
+    [ArrayLike, ArrayLike, float, float], tuple[int, float, float]
+] = _dromic_rs.rhumb_nearest_on_path_full_scalar
 
 __all__ = [
     "cpu_isa",
@@ -203,8 +218,11 @@ __all__ = [
     "geodesic_distance_scalar",
     "geodesic_intersect_scalar",
     "geodesic_inverse_ellipsoid_scalar",
+    "geodesic_inverse_full_ellipsoid_scalar",
+    "geodesic_inverse_full_scalar",
     "geodesic_inverse_scalar",
     "geodesic_line_position_packed",
+    "geodesic_nearest_on_path_scalar",
     "geodesic_rhumb_intersect_next_scalar",
     "geodesic_rhumb_intersect_scalar",
     "geodesic_rhumb_intersections_within_scalar",
@@ -225,6 +243,7 @@ __all__ = [
     "rhumb_inverse_ellipsoid_scalar",
     "rhumb_inverse_scalar",
     "rhumb_line_position_packed",
+    "rhumb_nearest_on_path_full_scalar",
     "rhumb_point_azimuth_packed",
     "rhumb_point_distance_packed",
     "rhumb_point_inverse_packed",

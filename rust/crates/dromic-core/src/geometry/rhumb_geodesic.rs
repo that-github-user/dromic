@@ -31,6 +31,8 @@
 //! 100% safe Rust (`#![deny(unsafe_code)]`), `#![no_std]` + `libm` compatible, and `0-ULP`
 //! `1T == MT` deterministic via [`crate::pool::ExecOpts`].
 
+#[cfg(any(feature = "std", feature = "alloc"))]
+use alloc::{vec, vec::Vec};
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
 
 use crate::constants::{C_PHI_CHI, C_PHI_CHI_EXACT, DEG2RAD, F_MAX, WGS84_F, eval_horner_n};
@@ -85,6 +87,9 @@ const MAX_NONPOLE_LAT_DEG: f64 = f64::from_bits(90.0_f64.to_bits() - 1);
 // Portable no_std / std transcendental & error-free arithmetic shims
 // ---------------------------------------------------------------------------
 
+#[cfg(all(not(feature = "std"), not(feature = "libm")))]
+compile_error!("Enable either the `std` or `libm` feature");
+
 #[cfg(feature = "std")]
 #[inline(always)]
 fn f_fma(a: f64, b: f64, c: f64) -> f64 {
@@ -95,6 +100,12 @@ fn f_fma(a: f64, b: f64, c: f64) -> f64 {
 #[inline(always)]
 fn f_fma(a: f64, b: f64, c: f64) -> f64 {
     libm::fma(a, b, c)
+}
+
+#[cfg(all(not(feature = "std"), not(feature = "libm")))]
+#[inline(always)]
+fn f_fma(_a: f64, _b: f64, _c: f64) -> f64 {
+    0.0
 }
 
 /// Error-free IEEE-754 binary64 product `a * b = hi + lo` (exact to 106 bits).
@@ -154,6 +165,12 @@ fn f_asin(x: f64) -> f64 {
     libm::asin(x)
 }
 
+#[cfg(all(not(feature = "std"), not(feature = "libm")))]
+#[inline(always)]
+fn f_asin(_x: f64) -> f64 {
+    0.0
+}
+
 #[cfg(feature = "std")]
 #[inline(always)]
 fn f_sinh(x: f64) -> f64 {
@@ -164,6 +181,12 @@ fn f_sinh(x: f64) -> f64 {
 #[inline(always)]
 fn f_sinh(x: f64) -> f64 {
     libm::sinh(x)
+}
+
+#[cfg(all(not(feature = "std"), not(feature = "libm")))]
+#[inline(always)]
+fn f_sinh(_x: f64) -> f64 {
+    0.0
 }
 
 #[cfg(feature = "std")]
@@ -178,6 +201,12 @@ fn f_floor(x: f64) -> f64 {
     libm::floor(x)
 }
 
+#[cfg(all(not(feature = "std"), not(feature = "libm")))]
+#[inline(always)]
+fn f_floor(_x: f64) -> f64 {
+    0.0
+}
+
 #[cfg(feature = "std")]
 #[inline(always)]
 fn f_ceil(x: f64) -> f64 {
@@ -190,6 +219,12 @@ fn f_ceil(x: f64) -> f64 {
     libm::ceil(x)
 }
 
+#[cfg(all(not(feature = "std"), not(feature = "libm")))]
+#[inline(always)]
+fn f_ceil(_x: f64) -> f64 {
+    0.0
+}
+
 #[cfg(feature = "std")]
 #[inline(always)]
 fn f_ln(x: f64) -> f64 {
@@ -200,6 +235,12 @@ fn f_ln(x: f64) -> f64 {
 #[inline(always)]
 fn f_ln(x: f64) -> f64 {
     libm::log(x)
+}
+
+#[cfg(all(not(feature = "std"), not(feature = "libm")))]
+#[inline(always)]
+fn f_ln(_x: f64) -> f64 {
+    0.0
 }
 
 // ---------------------------------------------------------------------------
@@ -292,10 +333,11 @@ impl SegmentIntersections {
         }
     }
 
-    /// Collect all hits into a `Vec<GeodRhumbHit>` (requires `std`).
-    #[cfg(feature = "std")]
+    /// Collect all hits into a `Vec<GeodRhumbHit>` (requires `alloc` or `std`).
+    #[cfg(any(feature = "std", feature = "alloc"))]
+    #[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
     #[inline]
-    pub fn to_vec(&self) -> std::vec::Vec<GeodRhumbHit> {
+    pub fn to_vec(&self) -> Vec<GeodRhumbHit> {
         self.as_slice().to_vec()
     }
 }
@@ -1129,6 +1171,7 @@ impl<'a> CollectMode<'a> {
 // Unwrapped Geodesic Evaluation Along sigma_12
 // ---------------------------------------------------------------------------
 
+#[derive(Copy, Clone)]
 struct GeodEval {
     ssig2: f64,
     csig2: f64,
@@ -1958,8 +2001,12 @@ struct MercatorCtx<'a> {
     c2_r: f64,
     xy_r: f64,
     psi_r: f64,
-    /// Optional finite rhumb segment unwrapped longitude bounds `[lam_r_min, lam_r_max]`.
+    /// Optional unwrapped rhumb longitude bounds `[lam_r_min, lam_r_max]`.
+    /// Either endpoint may be `-inf` / `+inf` when only one side reaches a pole.
     seg_lam_bounds: Option<(f64, f64)>,
+    /// Optional finite reachable reduced-latitude sine interval `[sbet_lo, sbet_hi]`
+    /// for bounded `s_rhumb_max` queries.
+    rhumb_sbet_bounds: Option<(f64, f64)>,
 }
 
 impl<'a> MercatorCtx<'a> {
@@ -2594,18 +2641,43 @@ impl<'a> MercatorCtx<'a> {
                     lo, hi, f0_prev, f0_curr, &ev_prev, &ev_curr, 0, collector,
                 );
             } else {
-                let ka_eff = if lo < sig_min_exact && sig_min_exact < hi {
-                    let (f0_s, _, _) = self.eval_fk(sig_min_exact, 0);
-                    f0_s / step
+                let (sig_a, f0_a, ev_a) = if lo < sig_min_exact && sig_min_exact < hi {
+                    let (f0_s, _, ev_s) = self.eval_fk(sig_min_exact, 0);
+                    (sig_min_exact, f0_s, ev_s)
                 } else {
-                    f0_prev / step
+                    (lo, f0_prev, ev_prev)
                 };
-                let kb_eff = if lo < sig_max_exact && sig_max_exact < hi {
-                    let (f0_e, _, _) = self.eval_fk(sig_max_exact, 0);
-                    f0_e / step
+                let (sig_b, f0_b, ev_b) = if lo < sig_max_exact && sig_max_exact < hi {
+                    let (f0_e, _, ev_e) = self.eval_fk(sig_max_exact, 0);
+                    (sig_max_exact, f0_e, ev_e)
                 } else {
-                    f0_curr / step
+                    (hi, f0_curr, ev_curr)
                 };
+
+                // O(1) latitude-band skip when the geodesic subinterval [sig_a, sig_b] never
+                // enters the rhumb's finite reachable latitude interval [mu_r - dmu, mu_r + dmu].
+                if let Some((sbet_r_lo, sbet_r_hi)) = self.rhumb_sbet_bounds {
+                    let sbet_a = self.line_g.calp0 * ev_a.ssig2;
+                    let sbet_b = self.line_g.calp0 * ev_b.ssig2;
+                    let mut sbet_g_lo = sbet_a.min(sbet_b);
+                    let mut sbet_g_hi = sbet_a.max(sbet_b);
+                    let m_n = f_ceil((sig1 + sig_a - FRAC_PI_2) / TAU);
+                    if FRAC_PI_2 + m_n * TAU < sig1 + sig_b {
+                        sbet_g_hi = self.line_g.calp0;
+                    }
+                    let m_s = f_ceil((sig1 + sig_a + FRAC_PI_2) / TAU);
+                    if -FRAC_PI_2 + m_s * TAU < sig1 + sig_b {
+                        sbet_g_lo = -self.line_g.calp0;
+                    }
+                    if sbet_g_hi < sbet_r_lo || sbet_g_lo > sbet_r_hi {
+                        f0_prev = f0_curr;
+                        ev_prev = ev_curr;
+                        continue;
+                    }
+                }
+
+                let ka_eff = f0_a / step;
+                let kb_eff = f0_b / step;
                 let increasing = (f0_curr - f0_prev) * step >= 0.0;
                 if ka_eff.is_finite() && kb_eff.is_finite() {
                     let k_min_f = ka_eff.min(kb_eff);
@@ -2616,12 +2688,26 @@ impl<'a> MercatorCtx<'a> {
                         let mut k_hi =
                             ((f_ceil(k_max_f.min(MAX_SHEET_K)) as i64) + 1).min(MAX_SHEET_K_I64);
                         if let Some((lam_r_min, lam_r_max)) = self.seg_lam_bounds {
-                            let lam_g_min = ev_prev.lam_g.min(ev_curr.lam_g);
-                            let lam_g_max = ev_prev.lam_g.max(ev_curr.lam_g);
-                            let k_seg_lo = (f_floor((lam_g_min - lam_r_max) / TAU) as i64) - 1;
-                            let k_seg_hi = (f_ceil((lam_g_max - lam_r_min) / TAU) as i64) + 1;
-                            k_lo = k_lo.max(k_seg_lo);
-                            k_hi = k_hi.min(k_seg_hi);
+                            let lam_g_min = ev_a.lam_g.min(ev_b.lam_g);
+                            let lam_g_max = ev_a.lam_g.max(ev_b.lam_g);
+                            if lam_r_max.is_finite() {
+                                let kf_lo = (lam_g_min - lam_r_max) / TAU;
+                                if kf_lo > MAX_SHEET_K {
+                                    k_lo = MAX_SHEET_K_I64 + 1;
+                                } else if kf_lo >= -MAX_SHEET_K {
+                                    let k_seg_lo = (f_floor(kf_lo) as i64).saturating_sub(1);
+                                    k_lo = k_lo.max(k_seg_lo);
+                                }
+                            }
+                            if lam_r_min.is_finite() {
+                                let kf_hi = (lam_g_max - lam_r_min) / TAU;
+                                if kf_hi < -MAX_SHEET_K {
+                                    k_hi = -MAX_SHEET_K_I64 - 1;
+                                } else if kf_hi <= MAX_SHEET_K {
+                                    let k_seg_hi = (f_ceil(kf_hi) as i64).saturating_add(1);
+                                    k_hi = k_hi.min(k_seg_hi);
+                                }
+                            }
                         }
                         if k_lo <= k_hi {
                             if increasing {
@@ -2692,7 +2778,31 @@ fn geod_band_s_r_min(
     Some((m_gap / c_r.abs() - 1.0).max(0.0))
 }
 
-/// Compute optional unwrapped rhumb longitude bounds for `|s_rhumb| <= s_rhumb_max`.
+/// Convert rectifying latitude `mu` in `[-pi/2, pi/2]` to reduced latitude sine `sin(beta)`.
+#[inline]
+fn mu_to_sbet(mu: f64, ell: &EllipsoidParams, geod_ell: &GeodesicEllipsoid) -> f64 {
+    if mu >= FRAC_PI_2 - 1e-12 {
+        return 1.0;
+    }
+    if mu <= -FRAC_PI_2 + 1e-12 {
+        return -1.0;
+    }
+    let ym = f_sin(mu);
+    let xm = f_cos(mu).max(0.0);
+    if ell.is_sphere {
+        return ym;
+    }
+    let c2 = (xm - ym) * (xm + ym);
+    let xy = xm * ym;
+    let (yp, xp) = convert_aux_cs(&ell.c_phi_mu, ym, xm, c2, xy);
+    norm2(geod_ell.f1 * yp, xp).0
+}
+
+type RhumbRangeBounds = (Option<(f64, f64)>, Option<(f64, f64)>);
+
+/// Compute optional unwrapped rhumb longitude bounds (preserving the finite opposite-side bound
+/// when only one pole is reached) and finite reachable reduced-latitude sine bounds
+/// `[sbet_lo, sbet_hi]` for `|s_rhumb| <= s_rhumb_max`.
 #[inline]
 #[allow(clippy::too_many_arguments)]
 fn rhumb_range_lam_bounds(
@@ -2705,42 +2815,74 @@ fn rhumb_range_lam_bounds(
     psi_r: f64,
     s_rhumb_max: Option<f64>,
     ell: &EllipsoidParams,
-) -> Option<(f64, f64)> {
-    let sr_max = s_rhumb_max?;
+    geod_ell: &GeodesicEllipsoid,
+) -> RhumbRangeBounds {
+    let Some(sr_max) = s_rhumb_max else {
+        return (None, None);
+    };
     if !sr_max.is_finite() || sr_max < 0.0 {
-        return None;
+        return (None, None);
     }
+    let sr_eff = sr_max + 2.0 * SEG_TOL_M;
+    let mu_r = mu_rad_from_lat(lat_r, ell);
+    let dmu = (sr_eff * c_r.abs()) / ell.rq;
+    let mu_lo = (mu_r - dmu).max(-FRAC_PI_2);
+    let mu_hi = (mu_r + dmu).min(FRAC_PI_2);
+    let sbet_lo = (mu_to_sbet(mu_lo, ell, geod_ell) - 1e-9).max(-1.0);
+    let sbet_hi = (mu_to_sbet(mu_hi, ell, geod_ell) + 1e-9).min(1.0);
+    let sbet_bounds = Some((sbet_lo, sbet_hi));
+
     if s_r == 0.0 {
-        return Some((lam_r0, lam_r0));
+        return (Some((lam_r0 - 1e-6, lam_r0 + 1e-6)), sbet_bounds);
     }
     if c_r == 0.0 {
-        return None;
+        return (None, sbet_bounds);
     }
-    let mu_r = mu_rad_from_lat(lat_r, ell);
-    let dmu = (sr_max * c_r.abs()) / ell.rq;
-    if mu_r + dmu >= FRAC_PI_2 - 1e-11 || mu_r - dmu <= -FRAC_PI_2 + 1e-11 {
-        // Reaches a pole within sr_max -> unwrapped longitude spans infinitely many sheets
-        return None;
-    }
-    let (lat_p, _) = rhumb_direct_ellipsoid_scalar(lat_r, lon_r, azi_r, sr_max, ell);
-    let (lat_m, _) = rhumb_direct_ellipsoid_scalar(lat_r, lon_r, azi_r, -sr_max, ell);
-    if !(lat_p.is_finite() && lat_m.is_finite() && lat_p.abs() < 90.0 && lat_m.abs() < 90.0) {
-        return None;
-    }
-    let (yp, xp) = sincosd_lat(lat_p);
-    let (ym, xm) = sincosd_lat(lat_m);
-    let psi_p = psi_exact_from_sc(yp, xp, ell);
-    let psi_m = psi_exact_from_sc(ym, xm, ell);
-    if !(psi_p.is_finite() && psi_m.is_finite()) {
-        return None;
-    }
+
     let tan_r = s_r / c_r;
-    let lam_p = lam_r0 + (psi_p - psi_r) * tan_r;
-    let lam_m = lam_r0 + (psi_m - psi_r) * tan_r;
-    if !(lam_p.is_finite() && lam_m.is_finite()) {
-        return None;
-    }
-    Some((lam_p.min(lam_m) - 1e-6, lam_p.max(lam_m) + 1e-6))
+    let end_lam = |s_signed: f64, inf_sign: f64| -> f64 {
+        let mu_end = mu_r + (s_signed * c_r) / ell.rq;
+        if mu_end >= FRAC_PI_2 - 1e-11 || mu_end <= -FRAC_PI_2 + 1e-11 {
+            return inf_sign * f64::INFINITY;
+        }
+        let (lat_e, _) = rhumb_direct_ellipsoid_scalar(lat_r, lon_r, azi_r, s_signed, ell);
+        if !(lat_e.is_finite() && lat_e.abs() < 90.0) {
+            return inf_sign * f64::INFINITY;
+        }
+        let (ye, xe) = sincosd_lat(lat_e);
+        let psi_e = psi_exact_from_sc(ye, xe, ell);
+        if !psi_e.is_finite() {
+            return inf_sign * f64::INFINITY;
+        }
+        let lam_e = lam_r0 + (psi_e - psi_r) * tan_r;
+        if lam_e.is_finite() {
+            lam_e
+        } else {
+            inf_sign * f64::INFINITY
+        }
+    };
+
+    let s_dir = if s_r > 0.0 { 1.0 } else { -1.0 };
+    let lam_p = end_lam(sr_eff, s_dir);
+    let lam_m = end_lam(-sr_eff, -s_dir);
+    let raw_lo = lam_p.min(lam_m);
+    let raw_hi = lam_p.max(lam_m);
+    let lam_lo = if raw_lo.is_finite() {
+        raw_lo - 1e-6
+    } else {
+        f64::NEG_INFINITY
+    };
+    let lam_hi = if raw_hi.is_finite() {
+        raw_hi + 1e-6
+    } else {
+        f64::INFINITY
+    };
+    let lam_bounds = if lam_lo.is_finite() || lam_hi.is_finite() {
+        Some((lam_lo, lam_hi))
+    } else {
+        None
+    };
+    (lam_bounds, sbet_bounds)
 }
 
 // ---------------------------------------------------------------------------
@@ -2850,6 +2992,7 @@ fn solve_unbounded_core(
         xy_r,
         psi_r,
         seg_lam_bounds: None,
+        rhumb_sbet_bounds: None,
     };
 
     // Certified expanding-shell global search:
@@ -2996,6 +3139,7 @@ fn solve_next_core(
         xy_r,
         psi_r,
         seg_lam_bounds: None,
+        rhumb_sbet_bounds: None,
     };
 
     let sig_start = sig12_from_s_geod(&line_g, s_geod_min);
@@ -3115,7 +3259,7 @@ fn solve_within_core(
     let lon_r_w = wrap_lon180(lon_r);
     let lam_g0 = wrap_lon180(lon_g) * DEG2RAD;
     let lam_r0 = lon_r_w * DEG2RAD;
-    let seg_lam_bounds = rhumb_range_lam_bounds(
+    let (seg_lam_bounds, rhumb_sbet_bounds) = rhumb_range_lam_bounds(
         lat_r,
         lon_r_w,
         azi_r,
@@ -3125,7 +3269,13 @@ fn solve_within_core(
         psi_r,
         s_rhumb_max,
         ell,
+        geod_ell,
     );
+    if let Some((sbet_r_lo, sbet_r_hi)) = rhumb_sbet_bounds
+        && (line_g.calp0 < sbet_r_lo || -line_g.calp0 > sbet_r_hi)
+    {
+        return 0;
+    }
 
     let ctx = MercatorCtx {
         line_g: &line_g,
@@ -3144,6 +3294,7 @@ fn solve_within_core(
         xy_r,
         psi_r,
         seg_lam_bounds,
+        rhumb_sbet_bounds,
     };
 
     let sig_min_exact = sig12_from_s_geod(&line_g, s_geod_min - SEG_TOL_M);
@@ -3152,7 +3303,9 @@ fn solve_within_core(
     let sig_lo = sig_min_exact - sig_pad;
     let sig_hi = sig_max_exact + sig_pad;
 
-    // Walk [sig_lo, sig_hi] left-to-right in TAU-wide chunks (stack-safe for any span)
+    // Walk [sig_lo, sig_hi] left-to-right in TAU-wide chunks (stack-safe for any span).
+    // MAX_CHUNKS caps traversal at 16_384 full geodesic revolutions (~6.56e11 m on Earth)
+    // to bound worst-case latency on astronomical [s_geod_min, s_geod_max] windows.
     let mut cur = sig_lo;
     let mut chunks = 0usize;
     const MAX_CHUNKS: usize = 16_384;
@@ -3283,6 +3436,7 @@ fn solve_segment_core(
         xy_r,
         psi_r,
         seg_lam_bounds,
+        rhumb_sbet_bounds: None,
     };
 
     // Exact coincident start point recorded first so 0.0 m residual wins ties cleanly
@@ -4164,7 +4318,8 @@ pub fn geodesic_rhumb_intersections_within_ellipsoid_into(
 /// assert_eq!(hits.len(), 2);
 /// assert!(hits[0].s_geod < hits[1].s_geod);
 /// ```
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
+#[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
 #[allow(clippy::too_many_arguments)]
 pub fn geodesic_rhumb_intersections_within_scalar(
     lat_g: f64,
@@ -4177,11 +4332,11 @@ pub fn geodesic_rhumb_intersections_within_scalar(
     s_geod_max: f64,
     s_rhumb_max: Option<f64>,
     max_hits: usize,
-) -> std::vec::Vec<GeodRhumbHit> {
+) -> Vec<GeodRhumbHit> {
     if max_hits == 0 {
-        return std::vec::Vec::new();
+        return Vec::new();
     }
-    let mut buf = std::vec![GeodRhumbHit::NAN; max_hits];
+    let mut buf = vec![GeodRhumbHit::NAN; max_hits];
     let n = geodesic_rhumb_intersections_within_into(
         lat_g,
         lon_g,
@@ -4200,7 +4355,8 @@ pub fn geodesic_rhumb_intersections_within_scalar(
 
 /// Enumerate up to `max_hits` geodesic–rhumb intersections within `[s_geod_min, s_geod_max]` on
 /// an arbitrary [`EllipsoidParams`], sorted by ascending `s_geod`.
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
+#[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
 #[allow(clippy::too_many_arguments)]
 pub fn geodesic_rhumb_intersections_within_ellipsoid_scalar(
     lat_g: f64,
@@ -4214,11 +4370,11 @@ pub fn geodesic_rhumb_intersections_within_ellipsoid_scalar(
     s_rhumb_max: Option<f64>,
     max_hits: usize,
     ell: &EllipsoidParams,
-) -> std::vec::Vec<GeodRhumbHit> {
+) -> Vec<GeodRhumbHit> {
     if max_hits == 0 || !ell_is_valid(ell) {
-        return std::vec::Vec::new();
+        return Vec::new();
     }
-    let mut buf = std::vec![GeodRhumbHit::NAN; max_hits];
+    let mut buf = vec![GeodRhumbHit::NAN; max_hits];
     let n = geodesic_rhumb_intersections_within_ellipsoid_into(
         lat_g,
         lon_g,
@@ -4240,13 +4396,64 @@ pub fn geodesic_rhumb_intersections_within_ellipsoid_scalar(
 // Comprehensive Unit Tests
 // ---------------------------------------------------------------------------
 
-#[cfg(all(test, feature = "std"))]
+#[cfg(test)]
 mod tests {
+    #[cfg(not(any(feature = "std", feature = "alloc")))]
+    use std::{vec, vec::Vec};
+
     use super::*;
     use crate::geodesic::scalar::{
         geodesic_direct_ellipsoid_scalar, geodesic_distance_ellipsoid_scalar,
     };
     use crate::rhumb::scalar::rhumb_direct_ellipsoid_scalar;
+
+    #[allow(clippy::too_many_arguments)]
+    fn within_hits_vec(
+        lat_g: f64,
+        lon_g: f64,
+        azi_g: f64,
+        lat_r: f64,
+        lon_r: f64,
+        azi_r: f64,
+        s_geod_min: f64,
+        s_geod_max: f64,
+        s_rhumb_max: Option<f64>,
+        max_hits: usize,
+    ) -> Vec<GeodRhumbHit> {
+        #[cfg(any(feature = "std", feature = "alloc"))]
+        {
+            geodesic_rhumb_intersections_within_scalar(
+                lat_g,
+                lon_g,
+                azi_g,
+                lat_r,
+                lon_r,
+                azi_r,
+                s_geod_min,
+                s_geod_max,
+                s_rhumb_max,
+                max_hits,
+            )
+        }
+        #[cfg(not(any(feature = "std", feature = "alloc")))]
+        {
+            let mut buf = vec![GeodRhumbHit::NAN; max_hits];
+            let n = geodesic_rhumb_intersections_within_into(
+                lat_g,
+                lon_g,
+                azi_g,
+                lat_r,
+                lon_r,
+                azi_r,
+                s_geod_min,
+                s_geod_max,
+                s_rhumb_max,
+                &mut buf,
+            );
+            buf.truncate(n);
+            buf
+        }
+    }
 
     /// Independent surface-residual verification helper (checks direct geodesic vs direct rhumb).
     #[allow(clippy::too_many_arguments)]
@@ -5162,18 +5369,7 @@ mod tests {
     #[test]
     fn next_and_within_enumeration_modes() {
         // 1. Stepping forward with `next` matches `within` hits 1-to-1
-        let hits = geodesic_rhumb_intersections_within_scalar(
-            0.0,
-            0.0,
-            45.0,
-            20.0,
-            0.0,
-            90.0,
-            0.0,
-            45_000_000.0,
-            None,
-            16,
-        );
+        let hits = within_hits_vec(0.0, 0.0, 45.0, 20.0, 0.0, 90.0, 0.0, 45_000_000.0, None, 16);
         assert!(
             hits.len() >= 2,
             "expected >= 2 hits in 45,000 km, got {}",
@@ -5225,7 +5421,7 @@ mod tests {
         assert!(res_sp <= 1e-4, "spiral next residual {res_sp:.3e} m");
 
         // 3. `within` with s_rhumb_max filter
-        let filtered = geodesic_rhumb_intersections_within_scalar(
+        let filtered = within_hits_vec(
             0.0,
             0.0,
             45.0,
@@ -5244,18 +5440,7 @@ mod tests {
         let (ld, _, _, _) =
             geodesic_rhumb_intersect_next_scalar(0.0, 0.0, 70.0, 40.0, 0.0, 90.0, 0.0);
         assert!(ld.is_nan());
-        let empty = geodesic_rhumb_intersections_within_scalar(
-            0.0,
-            0.0,
-            70.0,
-            40.0,
-            0.0,
-            90.0,
-            0.0,
-            40_000_000.0,
-            None,
-            16,
-        );
+        let empty = within_hits_vec(0.0, 0.0, 70.0, 40.0, 0.0, 90.0, 0.0, 40_000_000.0, None, 16);
         assert!(empty.is_empty());
     }
 
@@ -5263,7 +5448,7 @@ mod tests {
     fn test_peer_review_regressions_polar_prolate_meridian() {
         // A. Near-polar transversal crossing 572 m from South Pole with |s_r| ~= 39,451 km
         let s_root = 33_953_850.377442;
-        let hits = geodesic_rhumb_intersections_within_scalar(
+        let hits = within_hits_vec(
             -35.665062270584386,
             52.347872310859486,
             0.004217259558174646,
@@ -5326,7 +5511,7 @@ mod tests {
         );
 
         // E. Nearly parallel rhumb near South Pole (L2 branch condition R_bar >= 2*R_par*sin^2(azi_r))
-        let hits_e = geodesic_rhumb_intersections_within_scalar(
+        let hits_e = within_hits_vec(
             22.990546722922463,
             -93.84801405014701,
             -179.99498091805947,
@@ -5342,7 +5527,7 @@ mod tests {
         assert!(hits_e.windows(2).all(|w| w[0].s_geod < w[1].s_geod));
 
         // F. Exact meridian geodesic whose `within` window passes both poles
-        let hits_f = geodesic_rhumb_intersections_within_scalar(
+        let hits_f = within_hits_vec(
             -59.369529358296646,
             -69.06224295315475,
             0.0,
@@ -5386,7 +5571,7 @@ mod tests {
                 nx.2 - s_min_gh
             );
             if x_exp <= 11.75 {
-                let hw = geodesic_rhumb_intersections_within_scalar(
+                let hw = within_hits_vec(
                     -19.124257622960087,
                     73.15560724012218,
                     29.860449191054556,
@@ -5405,6 +5590,110 @@ mod tests {
                     hw[0].s_geod - s_min_gh
                 );
             }
+        }
+    }
+
+    #[test]
+    fn test_within_tight_spiral_one_pole_reached_o1_no_hang() {
+        // Bug #3 regression: finite s_rhumb_max reaches North Pole while staying far from
+        // South Pole (reachable latitude band ~ [87.4 deg, 90 deg]).
+        // Geodesic reaches 89.5 deg globally (so geod_band_s_r_min == 0), while the queried
+        // window [0, 9_500_000 m] stays strictly below 87 deg -> MUST return empty in O(1) (< 1 ms)!
+        let sr_max_1e6 = 1.0e13; // dmu ~ 1.57 deg -> reaches North Pole from lat_r = 89.0
+        let t0 = std::time::Instant::now();
+        let out_of_band = within_hits_vec(
+            0.0,
+            0.0,
+            0.5,
+            89.0,
+            0.0,
+            90.0 - 1e-6,
+            0.0,
+            9_500_000.0,
+            Some(sr_max_1e6),
+            1,
+        );
+        let dt_ms = t0.elapsed().as_secs_f64() * 1e3;
+        assert!(out_of_band.is_empty(), "expected 0 out-of-band hits");
+        assert!(
+            dt_ms < 1.0 || cfg!(debug_assertions) && dt_ms < 20.0,
+            "out-of-band tight spiral took {dt_ms:.3} ms (expected < 1 ms)"
+        );
+
+        // Even tighter spiral |cos(azi_r)| ~ 1e-10 (azi_r = 90 - 5.73e-9 deg) with one pole reached:
+        // 1) Completely out-of-band window -> empty in O(1)
+        // 2) Window entering the reachable [87.4, 90] band with max_hits = 1 -> 1 valid hit in O(1)!
+        let azi_1e10 = 90.0 - 5.729_577_951_3e-9; // cos(azi_r) ~= 1e-10
+        let sr_max_1e10 = 1.75e15; // dmu ~= 0.0275 rad ~= 1.57 deg -> North Pole reached, south bound ~87.43 deg
+        let t1 = std::time::Instant::now();
+        let empty_1e10 = within_hits_vec(
+            0.0,
+            0.0,
+            0.5,
+            89.0,
+            0.0,
+            azi_1e10,
+            0.0,
+            9_500_000.0,
+            Some(sr_max_1e10),
+            1,
+        );
+        let hit_1e10 = within_hits_vec(
+            0.0,
+            0.0,
+            0.5,
+            89.0,
+            0.0,
+            azi_1e10,
+            0.0,
+            10_000_000.0,
+            Some(sr_max_1e10),
+            1,
+        );
+        let dt2_ms = t1.elapsed().as_secs_f64() * 1e3;
+        assert!(empty_1e10.is_empty());
+        assert_eq!(hit_1e10.len(), 1);
+        assert!(hit_1e10[0].s_rhumb.abs() <= sr_max_1e10 + SEG_TOL_M);
+        assert!(hit_1e10[0].lat > 87.3 && hit_1e10[0].lat < 87.6);
+        assert!(
+            dt2_ms < 5.0 || cfg!(debug_assertions) && dt2_ms < 50.0,
+            "1e-10 spiral took {dt2_ms:.3} ms"
+        );
+
+        // Also test all 4 azimuth quadrants (NE, NW, SE, SW) near N/S poles!
+        for &(lat_g, azi_g, lat_r, azi_r) in &[
+            (0.0, 0.5, 89.0, 90.0 - 1e-6),     // NE -> N pole
+            (0.0, 0.5, 89.0, 270.0 + 1e-6),    // NW -> N pole
+            (0.0, 179.5, -89.0, 90.0 + 1e-6),  // SE -> S pole
+            (0.0, 179.5, -89.0, 270.0 - 1e-6), // SW -> S pole
+        ] {
+            let empty_q = within_hits_vec(
+                lat_g,
+                0.0,
+                azi_g,
+                lat_r,
+                0.0,
+                azi_r,
+                0.0,
+                9_500_000.0,
+                Some(sr_max_1e6),
+                1,
+            );
+            assert!(empty_q.is_empty(), "quadrant azi_r={azi_r} should be empty");
+            let hit_q = within_hits_vec(
+                lat_g,
+                0.0,
+                azi_g,
+                lat_r,
+                0.0,
+                azi_r,
+                0.0,
+                10_000_000.0,
+                Some(sr_max_1e6),
+                1,
+            );
+            assert_eq!(hit_q.len(), 1, "quadrant azi_r={azi_r} should find 1 hit");
+            assert!(hit_q[0].s_rhumb.abs() <= sr_max_1e6 + SEG_TOL_M);
         }
     }
 }

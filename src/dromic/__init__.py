@@ -54,6 +54,8 @@ from dromic._geodesic import (
     geodesic_intermediate,
     geodesic_intersect,
     geodesic_inverse,
+    geodesic_inverse_full,
+    geodesic_inverse_full_scalar,
     geodesic_inverse_scalar,
     geodesic_leg_lengths,
     geodesic_nearest_on_path,
@@ -74,6 +76,7 @@ from dromic._geodesic import (
 )
 from dromic._interop import (
     CoordOrder,
+    GeoArrowPointArray,
     _from_arrow_1d_float64,
     _swap_xp_2d,
     _validate_coord_order,
@@ -134,10 +137,10 @@ from dromic._rhumb_scalar import (
 )
 from dromic._types import ArrayInput, ArrayLike, FloatArray, ScalarInput
 
-__version__ = "0.7.0"
+__version__ = "0.8.0"
 
 RhumbBackend = Literal["numpy", "numba", "rust"]
-_EXPECTED_RUST_ABI: int = 3
+_EXPECTED_RUST_ABI: int = 4
 _RhumbScalarKernel = Callable[[float, float, float, float], tuple[float, float]]
 _RhumbScalarReduceKernel = Callable[[float, float, float, float], float]
 _RhumbNumbaPathKernel = Callable[[NDArray[Any], NDArray[Any]], float]
@@ -202,8 +205,8 @@ class _NumbaKernels(NamedTuple):
     dir_loop: Any
     dist_loop: Any
     azi_loop: Any
-    leg_numba: _RhumbNumbaLegKernel
-    path_numba: _RhumbNumbaPathKernel
+    leg_numba: Any
+    path_numba: Any
     cdist_numba: Any
     pdist_numba: Any
     line_pos_scalar: Any
@@ -247,6 +250,11 @@ class _NumbaKernels(NamedTuple):
     rhumb_polygon: Any = None
     ell_rhumb_polygon: Any = None
     accepts_threads: bool = False
+    pack_rhumb_line: Any = None
+    rhumb_xtd_scalar: Any = None
+    rhumb_xtd_batch: Any = None
+    rhumb_nearest_on_path_full_scalar: Any = None
+    rhumb_nearest_on_path_full: Any = None
 
 
 class _BackendBundle(NamedTuple):
@@ -278,8 +286,8 @@ class _BackendBundle(NamedTuple):
     dir_loop: Any
     dist_loop: Any
     azi_loop: Any
-    leg_numba: _RhumbNumbaLegKernel | None
-    path_numba: _RhumbNumbaPathKernel | None
+    leg_numba: Any
+    path_numba: Any
     cdist_numba: Any
     pdist_numba: Any
     lines_bundle: _LinesBundle
@@ -297,7 +305,7 @@ _TINY_1D_THRESHOLD: int = 50
 _TINY_1D_DIRECT_THRESHOLD: int = 60
 _TINY_1_TO_K_THRESHOLD: int = 48
 _TINY_LEGS_THRESHOLD: int = 48
-_DEFAULT_NUMBA_PARALLEL_THRESHOLD: int = 512
+_DEFAULT_NUMBA_PARALLEL_THRESHOLD: int = 2048
 _SCALAR_OUT_MSG = "out= is not supported for scalar or 0-D inputs."
 
 
@@ -386,6 +394,12 @@ def _make_bundle(
         inv_batch=kern.inv_numba,
         dir_batch=kern.dir_numba,
         accepts_threads=kern.accepts_threads,
+        inv_scalar=kern.inv_scalar,
+        pack_line=kern.pack_rhumb_line,
+        rhumb_xtd_scalar=kern.rhumb_xtd_scalar,
+        rhumb_xtd_batch=kern.rhumb_xtd_batch,
+        rhumb_nearest_on_path_full_scalar=kern.rhumb_nearest_on_path_full_scalar,
+        rhumb_nearest_on_path_full=kern.rhumb_nearest_on_path_full,
     )
     eb = _EllipsoidBundle(
         inv_scalar=kern.ell_inv_scalar,
@@ -592,6 +606,8 @@ def _rust_geodesic_template() -> _GeodesicBundle:
         dir_batch=mod.geodesic_direct_batch,
         dist_batch=mod.geodesic_distance_batch,
         azi_batch=mod.geodesic_azimuth_batch,
+        inv_full_scalar=mod.geodesic_inverse_full_scalar,
+        inv_full_batch=mod.geodesic_inverse_full_batch,
         cdist=mod.geodesic_cdist,
         pdist=mod.geodesic_pdist,
         leg_lengths=mod.geodesic_leg_lengths,
@@ -599,6 +615,7 @@ def _rust_geodesic_template() -> _GeodesicBundle:
         intermediate=mod.geodesic_intermediate,
         polygon_area_perimeter=mod.geodesic_polygon_area_perimeter,
         pack_line=mod.pack_geodesic_line,
+        pack_line_from_inverse=mod.pack_geodesic_line_from_inverse,
         line_pos_scalar=mod.geodesic_line_pos_scalar,
         line_pos_array=mod.geodesic_line_pos_array,
         line_sample_uniform=mod.geodesic_line_sample_uniform,
@@ -611,6 +628,15 @@ def _rust_geodesic_template() -> _GeodesicBundle:
         ell_dir_batch=mod.geodesic_direct_ellipsoid_batch,
         ell_dist_batch=mod.geodesic_distance_ellipsoid_batch,
         ell_azi_batch=mod.geodesic_azimuth_ellipsoid_batch,
+        ell_inv_full_scalar=mod.geodesic_inverse_full_ellipsoid_scalar,
+        ell_inv_full_batch=mod.geodesic_inverse_full_ellipsoid_batch,
+        ell_cdist=mod.geodesic_cdist_ellipsoid,
+        ell_pdist=mod.geodesic_pdist_ellipsoid,
+        ell_leg_lengths=mod.geodesic_leg_lengths_ellipsoid,
+        ell_path_length=mod.geodesic_path_length_ellipsoid,
+        ell_intermediate=mod.geodesic_intermediate_ellipsoid,
+        ell_pack_line=mod.pack_geodesic_line_ellipsoid,
+        ell_pack_line_from_inverse=mod.pack_geodesic_line_from_inverse_ellipsoid,
         ell_polygon=mod.geodesic_polygon_area_perimeter_ellipsoid,
         intersect_scalar=mod.geodesic_intersect_scalar,
         intersect_batch=mod.geodesic_intersect_batch,
@@ -634,6 +660,14 @@ def _rust_geodesic_template() -> _GeodesicBundle:
         geod_rhumb_seg_intersect_scalar=mod.geodesic_rhumb_segment_intersect_scalar,
         geod_rhumb_seg_intersect_batch=mod.geodesic_rhumb_segment_intersect_batch,
         geod_rhumb_seg_intersections_scalar=mod.geodesic_rhumb_segment_intersections_scalar,
+        ell_geod_rhumb_intersect_scalar=mod.geodesic_rhumb_intersect_ellipsoid_scalar,
+        ell_geod_rhumb_intersect_batch=mod.geodesic_rhumb_intersect_ellipsoid_batch,
+        ell_geod_rhumb_intersect_next_scalar=mod.geodesic_rhumb_intersect_next_ellipsoid_scalar,
+        ell_geod_rhumb_intersect_next_batch=mod.geodesic_rhumb_intersect_next_ellipsoid_batch,
+        ell_geod_rhumb_intersections_within_scalar=mod.geodesic_rhumb_intersections_within_ellipsoid_scalar,
+        ell_geod_rhumb_seg_intersect_scalar=mod.geodesic_rhumb_segment_intersect_ellipsoid_scalar,
+        ell_geod_rhumb_seg_intersect_batch=mod.geodesic_rhumb_segment_intersect_ellipsoid_batch,
+        ell_geod_rhumb_seg_intersections_scalar=mod.geodesic_rhumb_segment_intersections_ellipsoid_scalar,
     )
     _RUST_GEOD_MOD_CACHE = mod
     _RUST_GEOD_BUNDLE_CACHE = gb
@@ -708,6 +742,11 @@ def _rust_kernels() -> _NumbaKernels:
         rhumb_polygon=mod.rhumb_polygon_area_perimeter,
         ell_rhumb_polygon=mod.rhumb_polygon_area_perimeter_ellipsoid,
         accepts_threads=True,
+        pack_rhumb_line=mod.pack_rhumb_line,
+        rhumb_xtd_scalar=mod.rhumb_cross_track_scalar,
+        rhumb_xtd_batch=mod.rhumb_cross_track_batch,
+        rhumb_nearest_on_path_full_scalar=mod.rhumb_nearest_on_path_full_scalar,
+        rhumb_nearest_on_path_full=mod.rhumb_nearest_on_path_full,
     )
     _RUST_MOD_CACHE = mod
     _RUST_KERNELS_CACHE = kern
@@ -722,9 +761,19 @@ def _kernels_for_backend(backend: RhumbBackend) -> _NumbaKernels | None:
     return None
 
 
+def _validate_parallel_threshold(value: int | None, name: str = "parallel_threshold") -> int | None:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, np.integer)):
+        raise TypeError(f"{name} must be an integer >= 1, got {type(value).__name__}.")
+    v = int(value)
+    if v < 1:
+        raise ValueError(f"{name} must be >= 1, got {value!r}.")
+    return v
+
+
 def _validate_backend_args(backend: Any, parallel_threshold: int | None) -> None:
-    if parallel_threshold is not None and parallel_threshold < 1:
-        raise ValueError(f"parallel_threshold must be >= 1, got {parallel_threshold!r}.")
+    _validate_parallel_threshold(parallel_threshold)
     if backend not in ("numpy", "numba", "rust"):
         raise ValueError(
             f"Unsupported rhumb backend {backend!r}; expected 'numpy', 'numba', or 'rust'."
@@ -732,8 +781,7 @@ def _validate_backend_args(backend: Any, parallel_threshold: int | None) -> None
 
 
 def _validate_geodesic_backend_args(backend: Any, parallel_threshold: int | None) -> None:
-    if parallel_threshold is not None and parallel_threshold < 1:
-        raise ValueError(f"parallel_threshold must be >= 1, got {parallel_threshold!r}.")
+    _validate_parallel_threshold(parallel_threshold)
     if backend not in ("numpy", "pyproj", "rust"):
         raise ValueError(
             f"Unsupported geodesic backend {backend!r}; expected 'numpy', 'pyproj', or 'rust'."
@@ -806,8 +854,24 @@ _GEOD_CTX_BUNDLE: contextvars.ContextVar[_GeodesicBundle | None] = contextvars.C
 )
 _GEOD_ACTIVE_CTX_COUNT: int = 0
 
-# Direct scalar & fast-ndarray kernel pointers: the backend's own kernels while no scope is
-# active (zero dispatch overhead); thin contextvar dispatchers / None while any scope is active.
+
+class _RhumbDispatch(NamedTuple):
+    """Immutable atomic dispatch snapshot swapped via a single reference write."""
+
+    bundle: _BackendBundle
+    ctx_active: bool
+    inv_scalar: _RhumbScalarKernel
+    dir_scalar: _RhumbScalarKernel
+    dist_scalar: _RhumbScalarReduceKernel
+    azi_scalar: _RhumbScalarReduceKernel
+    inv_rust_fast: Any
+    dir_rust_fast: Any
+    dist_rust_fast: Any
+    azi_rust_fast: Any
+
+
+# Direct scalar & fast-ndarray kernel pointers kept in sync under `_BACKEND_LOCK`
+# for legacy inspection; hot paths read ONLY the atomic `_RHUMB_DISPATCH` snapshot.
 _RHUMB_INV_SCALAR_IMPL: _RhumbScalarKernel = rhumb_inverse_scalar_math
 _RHUMB_DIR_SCALAR_IMPL: _RhumbScalarKernel = rhumb_direct_scalar_math
 _RHUMB_DIST_SCALAR_IMPL: _RhumbScalarReduceKernel = rhumb_distance_scalar_math
@@ -817,17 +881,49 @@ _RHUMB_DIR_RUST_FAST: Any = None
 _RHUMB_DIST_RUST_FAST: Any = None
 _RHUMB_AZI_RUST_FAST: Any = None
 
+_RHUMB_DISPATCH: _RhumbDispatch = _RhumbDispatch(
+    bundle=_CURRENT_BUNDLE,
+    ctx_active=False,
+    inv_scalar=rhumb_inverse_scalar_math,
+    dir_scalar=rhumb_direct_scalar_math,
+    dist_scalar=rhumb_distance_scalar_math,
+    azi_scalar=rhumb_azimuth_scalar_math,
+    inv_rust_fast=None,
+    dir_rust_fast=None,
+    dist_rust_fast=None,
+    azi_rust_fast=None,
+)
+_GEOD_DISPATCH_STATE: tuple[_GeodesicBundle, bool] = (_GEOD_CURRENT_BUNDLE, False)
+
+
+def _current_rhumb_bundle() -> _BackendBundle:
+    """Return active `_BackendBundle` via a single atomic snapshot read."""
+    d = _RHUMB_DISPATCH
+    if d.ctx_active:
+        b = _CTX_BUNDLE.get()
+        return d.bundle if b is None else b
+    return d.bundle
+
+
+def _current_geod_bundle() -> _GeodesicBundle:
+    """Return active `_GeodesicBundle` via a single atomic snapshot read."""
+    gb_default, ctx_active = _GEOD_DISPATCH_STATE
+    if ctx_active:
+        gb = _GEOD_CTX_BUNDLE.get()
+        return gb_default if gb is None else gb
+    return gb_default
+
 
 def _active_bundle() -> _BackendBundle:
     """Return the innermost scoped bundle for this context, else the process-wide default."""
     b = _CTX_BUNDLE.get()
-    return _CURRENT_BUNDLE if b is None else b
+    return _RHUMB_DISPATCH.bundle if b is None else b
 
 
 def _active_geod_bundle() -> _GeodesicBundle:
     """Return the innermost scoped geodesic bundle, else the process-wide default."""
     gb = _GEOD_CTX_BUNDLE.get()
-    return _GEOD_CURRENT_BUNDLE if gb is None else gb
+    return _GEOD_DISPATCH_STATE[0] if gb is None else gb
 
 
 def _geod_ctx_getter() -> _GeodesicBundle:
@@ -836,22 +932,22 @@ def _geod_ctx_getter() -> _GeodesicBundle:
 
 def _ctx_inv_scalar(lat1: float, lon1: float, lat2: float, lon2: float) -> tuple[float, float]:
     b = _CTX_BUNDLE.get()
-    return (_CURRENT_BUNDLE if b is None else b).inv_scalar(lat1, lon1, lat2, lon2)
+    return (_RHUMB_DISPATCH.bundle if b is None else b).inv_scalar(lat1, lon1, lat2, lon2)
 
 
 def _ctx_dir_scalar(lat1: float, lon1: float, azi: float, s12: float) -> tuple[float, float]:
     b = _CTX_BUNDLE.get()
-    return (_CURRENT_BUNDLE if b is None else b).dir_scalar(lat1, lon1, azi, s12)
+    return (_RHUMB_DISPATCH.bundle if b is None else b).dir_scalar(lat1, lon1, azi, s12)
 
 
 def _ctx_dist_scalar(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     b = _CTX_BUNDLE.get()
-    return (_CURRENT_BUNDLE if b is None else b).dist_scalar(lat1, lon1, lat2, lon2)
+    return (_RHUMB_DISPATCH.bundle if b is None else b).dist_scalar(lat1, lon1, lat2, lon2)
 
 
 def _ctx_azi_scalar(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     b = _CTX_BUNDLE.get()
-    return (_CURRENT_BUNDLE if b is None else b).azi_scalar(lat1, lon1, lat2, lon2)
+    return (_RHUMB_DISPATCH.bundle if b is None else b).azi_scalar(lat1, lon1, lat2, lon2)
 
 
 def _lines_ctx_getter() -> _LinesBundle:
@@ -862,19 +958,48 @@ def _ellipsoid_ctx_getter() -> _EllipsoidBundle:
     return _active_bundle().ellipsoid_bundle
 
 
-def _install_direct_scalar_locked(b: _BackendBundle) -> None:
+def _publish_rhumb_dispatch_locked(b: _BackendBundle, ctx_active: bool) -> None:
+    """Atomically publish `_RHUMB_DISPATCH` via a single reference write (caller holds lock)."""
+    global _RHUMB_DISPATCH
     global _RHUMB_INV_SCALAR_IMPL, _RHUMB_DIR_SCALAR_IMPL
     global _RHUMB_DIST_SCALAR_IMPL, _RHUMB_AZI_SCALAR_IMPL
     global _RHUMB_INV_RUST_FAST, _RHUMB_DIR_RUST_FAST
     global _RHUMB_DIST_RUST_FAST, _RHUMB_AZI_RUST_FAST
-    _RHUMB_INV_SCALAR_IMPL = b.inv_scalar
-    _RHUMB_DIR_SCALAR_IMPL = b.dir_scalar
-    _RHUMB_DIST_SCALAR_IMPL = b.dist_scalar
-    _RHUMB_AZI_SCALAR_IMPL = b.azi_scalar
-    _RHUMB_INV_RUST_FAST = b.inv_rust_fast
-    _RHUMB_DIR_RUST_FAST = b.dir_rust_fast
-    _RHUMB_DIST_RUST_FAST = b.dist_rust_fast
-    _RHUMB_AZI_RUST_FAST = b.azi_rust_fast
+    if ctx_active:
+        d = _RhumbDispatch(
+            bundle=b,
+            ctx_active=True,
+            inv_scalar=_ctx_inv_scalar,
+            dir_scalar=_ctx_dir_scalar,
+            dist_scalar=_ctx_dist_scalar,
+            azi_scalar=_ctx_azi_scalar,
+            inv_rust_fast=None,
+            dir_rust_fast=None,
+            dist_rust_fast=None,
+            azi_rust_fast=None,
+        )
+    else:
+        d = _RhumbDispatch(
+            bundle=b,
+            ctx_active=False,
+            inv_scalar=b.inv_scalar,
+            dir_scalar=b.dir_scalar,
+            dist_scalar=b.dist_scalar,
+            azi_scalar=b.azi_scalar,
+            inv_rust_fast=b.inv_rust_fast,
+            dir_rust_fast=b.dir_rust_fast,
+            dist_rust_fast=b.dist_rust_fast,
+            azi_rust_fast=b.azi_rust_fast,
+        )
+    _RHUMB_DISPATCH = d
+    _RHUMB_INV_SCALAR_IMPL = d.inv_scalar
+    _RHUMB_DIR_SCALAR_IMPL = d.dir_scalar
+    _RHUMB_DIST_SCALAR_IMPL = d.dist_scalar
+    _RHUMB_AZI_SCALAR_IMPL = d.azi_scalar
+    _RHUMB_INV_RUST_FAST = d.inv_rust_fast
+    _RHUMB_DIR_RUST_FAST = d.dir_rust_fast
+    _RHUMB_DIST_RUST_FAST = d.dist_rust_fast
+    _RHUMB_AZI_RUST_FAST = d.azi_rust_fast
 
 
 def _apply_global_bundle_locked(b: _BackendBundle) -> None:
@@ -885,27 +1010,15 @@ def _apply_global_bundle_locked(b: _BackendBundle) -> None:
     _CURRENT_BUNDLE = b
     _set_lines_bundle(b.lines_bundle)
     _set_ellipsoid_bundle(b.ellipsoid_bundle)
-    if _ACTIVE_CTX_COUNT == 0:
-        _install_direct_scalar_locked(b)
+    _publish_rhumb_dispatch_locked(b, _ACTIVE_CTX_COUNT > 0)
 
 
 def _ctx_enter() -> None:
     global _ACTIVE_CTX_COUNT
-    global _RHUMB_INV_SCALAR_IMPL, _RHUMB_DIR_SCALAR_IMPL
-    global _RHUMB_DIST_SCALAR_IMPL, _RHUMB_AZI_SCALAR_IMPL
-    global _RHUMB_INV_RUST_FAST, _RHUMB_DIR_RUST_FAST
-    global _RHUMB_DIST_RUST_FAST, _RHUMB_AZI_RUST_FAST
     with _BACKEND_LOCK:
         _ACTIVE_CTX_COUNT += 1
         if _ACTIVE_CTX_COUNT == 1:
-            _RHUMB_INV_SCALAR_IMPL = _ctx_inv_scalar
-            _RHUMB_DIR_SCALAR_IMPL = _ctx_dir_scalar
-            _RHUMB_DIST_SCALAR_IMPL = _ctx_dist_scalar
-            _RHUMB_AZI_SCALAR_IMPL = _ctx_azi_scalar
-            _RHUMB_INV_RUST_FAST = None
-            _RHUMB_DIR_RUST_FAST = None
-            _RHUMB_DIST_RUST_FAST = None
-            _RHUMB_AZI_RUST_FAST = None
+            _publish_rhumb_dispatch_locked(_CURRENT_BUNDLE, True)
             _set_lines_context_getter(_lines_ctx_getter)
             _set_ellipsoid_context_getter(_ellipsoid_ctx_getter)
 
@@ -915,35 +1028,38 @@ def _ctx_exit() -> None:
     with _BACKEND_LOCK:
         _ACTIVE_CTX_COUNT -= 1
         if _ACTIVE_CTX_COUNT == 0:
-            _install_direct_scalar_locked(_CURRENT_BUNDLE)
+            _publish_rhumb_dispatch_locked(_CURRENT_BUNDLE, False)
             _set_lines_context_getter(None)
             _set_ellipsoid_context_getter(None)
 
 
 def _apply_global_geod_bundle_locked(gb: _GeodesicBundle) -> None:
     """Publish a new process-wide geodesic bundle atomically (caller holds `_BACKEND_LOCK`)."""
-    global _GEOD_CURRENT_BUNDLE
+    global _GEOD_CURRENT_BUNDLE, _GEOD_DISPATCH_STATE
     if gb.name == "rust" and _RUST_GEOD_MOD_CACHE is not None:
         setter = getattr(_RUST_GEOD_MOD_CACHE, "_set_default_geod_parallel", None)
         if setter is not None:
             setter(gb.parallel, gb.parallel_threshold)
     _GEOD_CURRENT_BUNDLE = gb
+    _GEOD_DISPATCH_STATE = (gb, _GEOD_ACTIVE_CTX_COUNT > 0)
     _set_geodesic_bundle(gb)
 
 
 def _geod_ctx_enter() -> None:
-    global _GEOD_ACTIVE_CTX_COUNT
+    global _GEOD_ACTIVE_CTX_COUNT, _GEOD_DISPATCH_STATE
     with _BACKEND_LOCK:
         _GEOD_ACTIVE_CTX_COUNT += 1
         if _GEOD_ACTIVE_CTX_COUNT == 1:
+            _GEOD_DISPATCH_STATE = (_GEOD_CURRENT_BUNDLE, True)
             _set_geodesic_context_getter(_geod_ctx_getter)
 
 
 def _geod_ctx_exit() -> None:
-    global _GEOD_ACTIVE_CTX_COUNT
+    global _GEOD_ACTIVE_CTX_COUNT, _GEOD_DISPATCH_STATE
     with _BACKEND_LOCK:
         _GEOD_ACTIVE_CTX_COUNT -= 1
         if _GEOD_ACTIVE_CTX_COUNT == 0:
+            _GEOD_DISPATCH_STATE = (_GEOD_CURRENT_BUNDLE, False)
             _set_geodesic_context_getter(None)
 
 
@@ -1000,7 +1116,7 @@ def get_rhumb_backend() -> RhumbBackend:
     Inside a `with rhumb_backend(...):` or `with backend(...):` scope this reports
     the scoped backend.
     """
-    return (_active_bundle() if _ACTIVE_CTX_COUNT else _CURRENT_BUNDLE).name
+    return _current_rhumb_bundle().name
 
 
 def get_geodesic_backend() -> GeodesicBackend:
@@ -1015,7 +1131,7 @@ def get_geodesic_backend() -> GeodesicBackend:
     >>> dromic.get_geodesic_backend() in ("numpy", "pyproj", "rust")
     True
     """
-    return (_active_geod_bundle() if _GEOD_ACTIVE_CTX_COUNT else _GEOD_CURRENT_BUNDLE).name
+    return _current_geod_bundle().name
 
 
 def get_backend() -> RhumbBackend:
@@ -1035,19 +1151,20 @@ def get_backend() -> RhumbBackend:
 
 def get_numba_parallel() -> tuple[bool, int]:
     """Return the active `(enabled, threshold)` for multi-core Numba `prange` execution."""
-    bundle = _active_bundle() if _ACTIVE_CTX_COUNT else _CURRENT_BUNDLE
+    bundle = _current_rhumb_bundle()
     return bundle.parallel, bundle.parallel_threshold
 
 
-def set_numba_parallel(enabled: bool, *, threshold: int = 512) -> None:
-    """Configure process-wide multi-core Numba `prange` execution and its element threshold.
+def set_numba_parallel(enabled: bool, *, threshold: int = 2048) -> None:
+    """Configure process-wide multi-core parallel execution and its element threshold.
 
     Active `with rhumb_backend(...):` scopes keep their own (immutable) settings.
     """
-    if threshold < 1:
-        raise ValueError(f"threshold must be >= 1, got {threshold!r}.")
+    validated = _validate_parallel_threshold(threshold, "threshold")
+    if validated is None:
+        raise TypeError("threshold must be an integer >= 1, got NoneType.")
     new_parallel = bool(enabled)
-    new_threshold = int(threshold)
+    new_threshold = validated
     with _BACKEND_LOCK:
         cur = _CURRENT_BUNDLE
         new_lb = cur.lines_bundle._replace(parallel=new_parallel, parallel_threshold=new_threshold)
@@ -1159,8 +1276,7 @@ def set_backend(
     >>> dromic.set_rhumb_backend(prev_r)
     >>> dromic.set_geodesic_backend(prev_g)
     """
-    if parallel_threshold is not None and parallel_threshold < 1:
-        raise ValueError(f"parallel_threshold must be >= 1, got {parallel_threshold!r}.")
+    _validate_parallel_threshold(parallel_threshold)
     r_name, r_kern, g_name = _resolve_unified_backend(backend)
     with _BACKEND_LOCK:
         cur_r = _CURRENT_BUNDLE
@@ -1200,7 +1316,7 @@ def rhumb_backend(
     """
     _validate_backend_args(backend, parallel_threshold)
     kern = _kernels_for_backend(backend)
-    base = _active_bundle() if _ACTIVE_CTX_COUNT else _CURRENT_BUNDLE
+    base = _current_rhumb_bundle()
     bundle = _make_bundle(
         backend,
         kern,
@@ -1229,7 +1345,7 @@ def geodesic_backend(
     'numpy'
     """
     _validate_geodesic_backend_args(backend, parallel_threshold)
-    base = _active_geod_bundle() if _GEOD_ACTIVE_CTX_COUNT else _GEOD_CURRENT_BUNDLE
+    base = _current_geod_bundle()
     gb = _make_geodesic_bundle(
         backend,
         base.parallel if parallel is None else bool(parallel),
@@ -1256,11 +1372,10 @@ def backend(
     ...     (dromic.get_backend(), dromic.get_geodesic_backend())
     ('numpy', 'numpy')
     """
-    if parallel_threshold is not None and parallel_threshold < 1:
-        raise ValueError(f"parallel_threshold must be >= 1, got {parallel_threshold!r}.")
+    _validate_parallel_threshold(parallel_threshold)
     r_name, r_kern, g_name = _resolve_unified_backend(backend)
-    base_r = _active_bundle() if _ACTIVE_CTX_COUNT else _CURRENT_BUNDLE
-    base_g = _active_geod_bundle() if _GEOD_ACTIVE_CTX_COUNT else _GEOD_CURRENT_BUNDLE
+    base_r = _current_rhumb_bundle()
+    base_g = _current_geod_bundle()
     r_bundle = _make_bundle(
         r_name,
         r_kern,
@@ -1316,11 +1431,19 @@ def _is_tiny_matched_1d(
         and b.flags.c_contiguous
         and c.flags.c_contiguous
         and d.flags.c_contiguous
+        and a.flags.aligned
+        and b.flags.aligned
+        and c.flags.aligned
+        and d.flags.aligned
+        and a.dtype.isnative
+        and b.dtype.isnative
+        and c.dtype.isnative
+        and d.dtype.isnative
     )
 
 
 def _is_tiny_fan(s1: NDArray[Any], s2: NDArray[Any], v1: NDArray[Any], v2: NDArray[Any]) -> bool:
-    """True when `(s1, s2)` are 0-D and `(v1, v2)` are matched tiny C-contiguous 1-D."""
+    """True when `(s1, s2)` are 0-D and `(v1, v2)` are matched tiny aligned C-contiguous 1-D."""
     return (
         s1.ndim == 0
         and s2.ndim == 0
@@ -1330,6 +1453,10 @@ def _is_tiny_fan(s1: NDArray[Any], s2: NDArray[Any], v1: NDArray[Any], v2: NDArr
         and 1 <= v1.shape[0] <= _TINY_1_TO_K_THRESHOLD
         and v1.flags.c_contiguous
         and v2.flags.c_contiguous
+        and v1.flags.aligned
+        and v2.flags.aligned
+        and v1.dtype.isnative
+        and v2.dtype.isnative
     )
 
 
@@ -1342,8 +1469,8 @@ def rhumb_inverse_scalar(lat1: float, lon1: float, lat2: float, lon2: float) -> 
     `float`s `(azi, s12)`.
     """
     if type(lat1) is float and type(lon1) is float and type(lat2) is float and type(lon2) is float:
-        return _RHUMB_INV_SCALAR_IMPL(lat1, lon1, lat2, lon2)
-    return _RHUMB_INV_SCALAR_IMPL(float(lat1), float(lon1), float(lat2), float(lon2))
+        return _RHUMB_DISPATCH.inv_scalar(lat1, lon1, lat2, lon2)
+    return _RHUMB_DISPATCH.inv_scalar(float(lat1), float(lon1), float(lat2), float(lon2))
 
 
 def rhumb_direct_scalar(lat1: float, lon1: float, azi: float, s12: float) -> tuple[float, float]:
@@ -1355,8 +1482,8 @@ def rhumb_direct_scalar(lat1: float, lon1: float, azi: float, s12: float) -> tup
     `float`s `(lat2, lon2)`.
     """
     if type(lat1) is float and type(lon1) is float and type(azi) is float and type(s12) is float:
-        return _RHUMB_DIR_SCALAR_IMPL(lat1, lon1, azi, s12)
-    return _RHUMB_DIR_SCALAR_IMPL(float(lat1), float(lon1), float(azi), float(s12))
+        return _RHUMB_DISPATCH.dir_scalar(lat1, lon1, azi, s12)
+    return _RHUMB_DISPATCH.dir_scalar(float(lat1), float(lon1), float(azi), float(s12))
 
 
 def rhumb_distance_scalar(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -1366,8 +1493,8 @@ def rhumb_distance_scalar(lat1: float, lon1: float, lat2: float, lon2: float) ->
     isometric-latitude series.
     """
     if type(lat1) is float and type(lon1) is float and type(lat2) is float and type(lon2) is float:
-        return _RHUMB_DIST_SCALAR_IMPL(lat1, lon1, lat2, lon2)
-    return _RHUMB_DIST_SCALAR_IMPL(float(lat1), float(lon1), float(lat2), float(lon2))
+        return _RHUMB_DISPATCH.dist_scalar(lat1, lon1, lat2, lon2)
+    return _RHUMB_DISPATCH.dist_scalar(float(lat1), float(lon1), float(lat2), float(lon2))
 
 
 def rhumb_azimuth_scalar(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -1376,8 +1503,8 @@ def rhumb_azimuth_scalar(lat1: float, lon1: float, lat2: float, lon2: float) -> 
     Skips the rectifying-latitude series and distance computation.
     """
     if type(lat1) is float and type(lon1) is float and type(lat2) is float and type(lon2) is float:
-        return _RHUMB_AZI_SCALAR_IMPL(lat1, lon1, lat2, lon2)
-    return _RHUMB_AZI_SCALAR_IMPL(float(lat1), float(lon1), float(lat2), float(lon2))
+        return _RHUMB_DISPATCH.azi_scalar(lat1, lon1, lat2, lon2)
+    return _RHUMB_DISPATCH.azi_scalar(float(lat1), float(lon1), float(lat2), float(lon2))
 
 
 @overload
@@ -1498,9 +1625,9 @@ def rhumb_inverse(
             raise ValueError(_SCALAR_OUT_MSG)
         if threads is not None:
             _check_rhumb_threads(threads)
-        return _RHUMB_INV_SCALAR_IMPL(lat1, lon1, lat2, lon2)
+        return _RHUMB_DISPATCH.inv_scalar(lat1, lon1, lat2, lon2)
 
-    # Tier 1b: global Rust zero-overhead 4-arg METH_FASTCALL ndarray fast path
+    # Tier 1b: global Rust zero-overhead 4-arg METH_FASTCALL ndarray fast path (including 0-D)
     if (
         out is None
         and threads is None
@@ -1508,8 +1635,7 @@ def rhumb_inverse(
         and type(lon1) is _NDARRAY
         and type(lat2) is _NDARRAY
         and type(lon2) is _NDARRAY
-        and (lat1.ndim or lon1.ndim or lat2.ndim or lon2.ndim)
-        and (rust_fast0 := _RHUMB_INV_RUST_FAST) is not None
+        and (rust_fast0 := _RHUMB_DISPATCH.inv_rust_fast) is not None
     ):
         return rust_fast0(lat1, lon1, lat2, lon2)
 
@@ -1525,7 +1651,7 @@ def rhumb_inverse(
         and type(lat2) is _NDARRAY
         and type(lon2) is _NDARRAY
     ):
-        bundle_1d = _active_bundle() if _ACTIVE_CTX_COUNT else _CURRENT_BUNDLE
+        bundle_1d = _current_rhumb_bundle()
         rust_fast = bundle_1d.inv_rust
         if rust_fast is not None:
             if lat1.ndim != 0 or lon1.ndim != 0 or lat2.ndim != 0 or lon2.ndim != 0:
@@ -1551,6 +1677,10 @@ def rhumb_inverse(
             and lon1.flags.c_contiguous
             and lat2.flags.c_contiguous
             and lon2.flags.c_contiguous
+            and lat1.flags.aligned
+            and lon1.flags.aligned
+            and lat2.flags.aligned
+            and lon2.flags.aligned
         ):
             n1 = lat1.shape[0]
             use_par1 = (bundle_1d.parallel if threads_i is None else (threads_i > 1)) and (
@@ -1570,6 +1700,8 @@ def rhumb_inverse(
                     and out[1].dtype == _F64_DTYPE
                     and out[0].flags.c_contiguous
                     and out[1].flags.c_contiguous
+                    and out[0].flags.aligned
+                    and out[1].flags.aligned
                     and out[0].flags.writeable
                     and out[1].flags.writeable
                 ):
@@ -1603,7 +1735,7 @@ def rhumb_inverse(
     ):
         if out is not None:
             raise ValueError(_SCALAR_OUT_MSG)
-        return _RHUMB_INV_SCALAR_IMPL(float(lat1), float(lon1), float(lat2), float(lon2))
+        return _RHUMB_DISPATCH.inv_scalar(float(lat1), float(lon1), float(lat2), float(lon2))
 
     # Zero-dependency Python Array API dispatch (JAX, PyTorch, CuPy, Dask, array-api-strict)
     if _is_foreign_xp(lat1) or _is_foreign_xp(lon1) or _is_foreign_xp(lat2) or _is_foreign_xp(lon2):
@@ -1623,11 +1755,11 @@ def rhumb_inverse(
     if la1.ndim == 0 and lo1.ndim == 0 and la2.ndim == 0 and lo2.ndim == 0:
         if out is not None:
             raise ValueError(_SCALAR_OUT_MSG)
-        return _RHUMB_INV_SCALAR_IMPL(
+        return _RHUMB_DISPATCH.inv_scalar(
             float(la1.item()), float(lo1.item()), float(la2.item()), float(lo2.item())
         )
 
-    bundle = _active_bundle() if _ACTIVE_CTX_COUNT else _CURRENT_BUNDLE
+    bundle = _current_rhumb_bundle()
     if bundle.inv_rust is not None:
         return bundle.inv_rust(
             la1,
@@ -1779,9 +1911,9 @@ def rhumb_direct(
             raise ValueError(_SCALAR_OUT_MSG)
         if threads is not None:
             _check_rhumb_threads(threads)
-        return _RHUMB_DIR_SCALAR_IMPL(lat1, lon1, azi, s12)
+        return _RHUMB_DISPATCH.dir_scalar(lat1, lon1, azi, s12)
 
-    # Tier 1b: global Rust zero-overhead 4-arg METH_FASTCALL ndarray fast path
+    # Tier 1b: global Rust zero-overhead 4-arg METH_FASTCALL ndarray fast path (including 0-D)
     if (
         out is None
         and threads is None
@@ -1789,8 +1921,7 @@ def rhumb_direct(
         and type(lon1) is _NDARRAY
         and type(azi) is _NDARRAY
         and type(s12) is _NDARRAY
-        and (lat1.ndim or lon1.ndim or azi.ndim or s12.ndim)
-        and (rust_fast0 := _RHUMB_DIR_RUST_FAST) is not None
+        and (rust_fast0 := _RHUMB_DISPATCH.dir_rust_fast) is not None
     ):
         return rust_fast0(lat1, lon1, azi, s12)
 
@@ -1806,7 +1937,7 @@ def rhumb_direct(
         and type(azi) is _NDARRAY
         and type(s12) is _NDARRAY
     ):
-        bundle_1d = _active_bundle() if _ACTIVE_CTX_COUNT else _CURRENT_BUNDLE
+        bundle_1d = _current_rhumb_bundle()
         rust_fast = bundle_1d.dir_rust
         if rust_fast is not None:
             if lat1.ndim != 0 or lon1.ndim != 0 or azi.ndim != 0 or s12.ndim != 0:
@@ -1832,6 +1963,10 @@ def rhumb_direct(
             and lon1.flags.c_contiguous
             and azi.flags.c_contiguous
             and s12.flags.c_contiguous
+            and lat1.flags.aligned
+            and lon1.flags.aligned
+            and azi.flags.aligned
+            and s12.flags.aligned
         ):
             n1 = lat1.shape[0]
             use_par1 = (bundle_1d.parallel if threads_i is None else (threads_i > 1)) and (
@@ -1851,6 +1986,8 @@ def rhumb_direct(
                     and out[1].dtype == _F64_DTYPE
                     and out[0].flags.c_contiguous
                     and out[1].flags.c_contiguous
+                    and out[0].flags.aligned
+                    and out[1].flags.aligned
                     and out[0].flags.writeable
                     and out[1].flags.writeable
                 ):
@@ -1884,7 +2021,7 @@ def rhumb_direct(
     ):
         if out is not None:
             raise ValueError(_SCALAR_OUT_MSG)
-        return _RHUMB_DIR_SCALAR_IMPL(float(lat1), float(lon1), float(azi), float(s12))
+        return _RHUMB_DISPATCH.dir_scalar(float(lat1), float(lon1), float(azi), float(s12))
 
     # Zero-dependency Python Array API dispatch
     if _is_foreign_xp(lat1) or _is_foreign_xp(lon1) or _is_foreign_xp(azi) or _is_foreign_xp(s12):
@@ -1904,11 +2041,11 @@ def rhumb_direct(
     if la1.ndim == 0 and lo1.ndim == 0 and az.ndim == 0 and dist.ndim == 0:
         if out is not None:
             raise ValueError(_SCALAR_OUT_MSG)
-        return _RHUMB_DIR_SCALAR_IMPL(
+        return _RHUMB_DISPATCH.dir_scalar(
             float(la1.item()), float(lo1.item()), float(az.item()), float(dist.item())
         )
 
-    bundle = _active_bundle() if _ACTIVE_CTX_COUNT else _CURRENT_BUNDLE
+    bundle = _current_rhumb_bundle()
     if bundle.dir_rust is not None:
         return bundle.dir_rust(
             la1,
@@ -1944,6 +2081,8 @@ def rhumb_direct(
             and dist.ndim == 1
             and 1 <= dist.shape[0] <= _TINY_1_TO_K_THRESHOLD
             and dist.flags.c_contiguous
+            and dist.flags.aligned
+            and dist.dtype.isnative
         ):
             return rhumb_direct_tiny_1_to_k(
                 float(la1.item()), float(lo1.item()), float(az.item()), dist
@@ -1953,6 +2092,8 @@ def rhumb_direct(
             and dist.ndim == 0
             and 1 <= az.shape[0] <= _TINY_1_TO_K_THRESHOLD
             and az.flags.c_contiguous
+            and az.flags.aligned
+            and az.dtype.isnative
         ):
             return rhumb_direct_tiny_1_to_k(
                 float(la1.item()), float(lo1.item()), az, float(dist.item())
@@ -2059,7 +2200,7 @@ def rhumb_distance(
             raise ValueError(_SCALAR_OUT_MSG)
         if threads is not None:
             _check_rhumb_threads(threads)
-        return _RHUMB_DIST_SCALAR_IMPL(lat1, lon1, lat2, lon2)
+        return _RHUMB_DISPATCH.dist_scalar(lat1, lon1, lat2, lon2)
 
     if (
         out is None
@@ -2068,8 +2209,7 @@ def rhumb_distance(
         and type(lon1) is _NDARRAY
         and type(lat2) is _NDARRAY
         and type(lon2) is _NDARRAY
-        and (lat1.ndim or lon1.ndim or lat2.ndim or lon2.ndim)
-        and (rust_fast0 := _RHUMB_DIST_RUST_FAST) is not None
+        and (rust_fast0 := _RHUMB_DISPATCH.dist_rust_fast) is not None
     ):
         return rust_fast0(lat1, lon1, lat2, lon2)
     threads_i: int | None = None
@@ -2084,7 +2224,7 @@ def rhumb_distance(
         and type(lat2) is _NDARRAY
         and type(lon2) is _NDARRAY
     ):
-        bundle_1d = _active_bundle() if _ACTIVE_CTX_COUNT else _CURRENT_BUNDLE
+        bundle_1d = _current_rhumb_bundle()
         rust_fast = bundle_1d.dist_rust
         if rust_fast is not None:
             if lat1.ndim != 0 or lon1.ndim != 0 or lat2.ndim != 0 or lon2.ndim != 0:
@@ -2110,6 +2250,10 @@ def rhumb_distance(
             and lon1.flags.c_contiguous
             and lat2.flags.c_contiguous
             and lon2.flags.c_contiguous
+            and lat1.flags.aligned
+            and lon1.flags.aligned
+            and lat2.flags.aligned
+            and lon2.flags.aligned
         ):
             n1 = lat1.shape[0]
             use_par1 = (bundle_1d.parallel if threads_i is None else (threads_i > 1)) and (
@@ -2123,6 +2267,7 @@ def rhumb_distance(
                     and out.shape == lat1.shape
                     and out.dtype == _F64_DTYPE
                     and out.flags.c_contiguous
+                    and out.flags.aligned
                     and out.flags.writeable
                     and out.base is None
                     and lat1.base is None
@@ -2145,7 +2290,7 @@ def rhumb_distance(
     ):
         if out is not None:
             raise ValueError(_SCALAR_OUT_MSG)
-        return _RHUMB_DIST_SCALAR_IMPL(float(lat1), float(lon1), float(lat2), float(lon2))
+        return _RHUMB_DISPATCH.dist_scalar(float(lat1), float(lon1), float(lat2), float(lon2))
 
     if _is_foreign_xp(lat1) or _is_foreign_xp(lon1) or _is_foreign_xp(lat2) or _is_foreign_xp(lon2):
         if out is not None:
@@ -2161,11 +2306,11 @@ def rhumb_distance(
     if la1.ndim == 0 and lo1.ndim == 0 and la2.ndim == 0 and lo2.ndim == 0:
         if out is not None:
             raise ValueError(_SCALAR_OUT_MSG)
-        return _RHUMB_DIST_SCALAR_IMPL(
+        return _RHUMB_DISPATCH.dist_scalar(
             float(la1.item()), float(lo1.item()), float(la2.item()), float(lo2.item())
         )
 
-    bundle = _active_bundle() if _ACTIVE_CTX_COUNT else _CURRENT_BUNDLE
+    bundle = _current_rhumb_bundle()
     if bundle.dist_rust is not None:
         return bundle.dist_rust(
             la1,
@@ -2296,7 +2441,7 @@ def rhumb_azimuth(
             raise ValueError(_SCALAR_OUT_MSG)
         if threads is not None:
             _check_rhumb_threads(threads)
-        return _RHUMB_AZI_SCALAR_IMPL(lat1, lon1, lat2, lon2)
+        return _RHUMB_DISPATCH.azi_scalar(lat1, lon1, lat2, lon2)
 
     if (
         out is None
@@ -2305,8 +2450,7 @@ def rhumb_azimuth(
         and type(lon1) is _NDARRAY
         and type(lat2) is _NDARRAY
         and type(lon2) is _NDARRAY
-        and (lat1.ndim or lon1.ndim or lat2.ndim or lon2.ndim)
-        and (rust_fast0 := _RHUMB_AZI_RUST_FAST) is not None
+        and (rust_fast0 := _RHUMB_DISPATCH.azi_rust_fast) is not None
     ):
         return rust_fast0(lat1, lon1, lat2, lon2)
     threads_i: int | None = None
@@ -2321,7 +2465,7 @@ def rhumb_azimuth(
         and type(lat2) is _NDARRAY
         and type(lon2) is _NDARRAY
     ):
-        bundle_1d = _active_bundle() if _ACTIVE_CTX_COUNT else _CURRENT_BUNDLE
+        bundle_1d = _current_rhumb_bundle()
         rust_fast = bundle_1d.azi_rust
         if rust_fast is not None:
             if lat1.ndim != 0 or lon1.ndim != 0 or lat2.ndim != 0 or lon2.ndim != 0:
@@ -2347,6 +2491,10 @@ def rhumb_azimuth(
             and lon1.flags.c_contiguous
             and lat2.flags.c_contiguous
             and lon2.flags.c_contiguous
+            and lat1.flags.aligned
+            and lon1.flags.aligned
+            and lat2.flags.aligned
+            and lon2.flags.aligned
         ):
             n1 = lat1.shape[0]
             use_par1 = (bundle_1d.parallel if threads_i is None else (threads_i > 1)) and (
@@ -2360,6 +2508,7 @@ def rhumb_azimuth(
                     and out.shape == lat1.shape
                     and out.dtype == _F64_DTYPE
                     and out.flags.c_contiguous
+                    and out.flags.aligned
                     and out.flags.writeable
                     and out.base is None
                     and lat1.base is None
@@ -2382,7 +2531,7 @@ def rhumb_azimuth(
     ):
         if out is not None:
             raise ValueError(_SCALAR_OUT_MSG)
-        return _RHUMB_AZI_SCALAR_IMPL(float(lat1), float(lon1), float(lat2), float(lon2))
+        return _RHUMB_DISPATCH.azi_scalar(float(lat1), float(lon1), float(lat2), float(lon2))
 
     if _is_foreign_xp(lat1) or _is_foreign_xp(lon1) or _is_foreign_xp(lat2) or _is_foreign_xp(lon2):
         if out is not None:
@@ -2398,11 +2547,11 @@ def rhumb_azimuth(
     if la1.ndim == 0 and lo1.ndim == 0 and la2.ndim == 0 and lo2.ndim == 0:
         if out is not None:
             raise ValueError(_SCALAR_OUT_MSG)
-        return _RHUMB_AZI_SCALAR_IMPL(
+        return _RHUMB_DISPATCH.azi_scalar(
             float(la1.item()), float(lo1.item()), float(la2.item()), float(lo2.item())
         )
 
-    bundle = _active_bundle() if _ACTIVE_CTX_COUNT else _CURRENT_BUNDLE
+    bundle = _current_rhumb_bundle()
     if bundle.azi_rust is not None:
         return bundle.azi_rust(
             la1,
@@ -2502,7 +2651,7 @@ def rhumb_cdist(
     if ord_v == "lonlat":
         p1 = np.ascontiguousarray(p1[:, ::-1])
         p2 = np.ascontiguousarray(p2[:, ::-1])
-    bundle = _active_bundle() if _ACTIVE_CTX_COUNT else _CURRENT_BUNDLE
+    bundle = _current_rhumb_bundle()
     if bundle.cdist_numba is not None:
         use_par = bundle.parallel if threads is None else (threads > 1)
         if bundle.name == "rust":
@@ -2580,7 +2729,7 @@ def rhumb_pdist(
     p = _as_rhumb_coords_2d(pts, "pts")
     if ord_v == "lonlat":
         p = np.ascontiguousarray(p[:, ::-1])
-    bundle = _active_bundle() if _ACTIVE_CTX_COUNT else _CURRENT_BUNDLE
+    bundle = _current_rhumb_bundle()
     if bundle.pdist_numba is not None:
         use_par = bundle.parallel if threads is None else (threads > 1)
         if bundle.name == "rust":
@@ -2616,14 +2765,16 @@ def _as_rhumb_vertices(lats: ArrayLike, lons: ArrayLike) -> tuple[NDArray[Any], 
 
 
 @overload
-def rhumb_leg_lengths(lats: ArrayInput, lons: ArrayInput) -> FloatArray: ...
+def rhumb_leg_lengths(
+    lats: ArrayInput, lons: ArrayInput, *, threads: int | None = None
+) -> FloatArray: ...
 
 
 @overload
-def rhumb_leg_lengths(lats: Any, lons: Any) -> Any: ...
+def rhumb_leg_lengths(lats: Any, lons: Any, *, threads: int | None = None) -> Any: ...
 
 
-def rhumb_leg_lengths(lats: Any, lons: Any) -> Any:
+def rhumb_leg_lengths(lats: Any, lons: Any, *, threads: int | None = None) -> Any:
     """Return the WGS84 rhumb length (meters) of each leg of a polyline.
 
     Vertex-hoisted: per-vertex trigonometry and isometric/rectifying latitude series
@@ -2638,30 +2789,43 @@ def rhumb_leg_lengths(lats: Any, lons: Any) -> Any:
     [111319.49, 111319.49]
     """
     if _is_foreign_xp(lats) or _is_foreign_xp(lons):
+        if threads is not None:
+            raise ValueError("threads= is only supported for NumPy ndarray inputs.")
         return rhumb_leg_lengths_array_api(lats, lons)
+    _check_rhumb_threads(threads)
+    threads_i = None if threads is None else int(threads)
     la, lo = _as_rhumb_vertices(lats, lons)
     m = la.shape[0]
     if m <= 1:
         return np.empty(0, dtype=np.float64)
-    bundle = _active_bundle() if _ACTIVE_CTX_COUNT else _CURRENT_BUNDLE
+    bundle = _current_rhumb_bundle()
     if bundle.leg_numba is not None:
-        return bundle.leg_numba(
-            la, lo, parallel=bundle.parallel, parallel_threshold=bundle.parallel_threshold
+        use_par = bundle.parallel if threads_i is None else (threads_i > 1)
+        if bundle.name == "rust":
+            res_rs: FloatArray = bundle.leg_numba(
+                la, lo, use_par, bundle.parallel_threshold, threads_i
+            )
+            return res_rs
+        res_nb: FloatArray = bundle.leg_numba(
+            la, lo, parallel=use_par, parallel_threshold=bundle.parallel_threshold
         )
+        return res_nb
     if m <= _TINY_LEGS_THRESHOLD:
         return rhumb_leg_lengths_scalar(la, lo)
     return rhumb_leg_lengths_numpy(la, lo)
 
 
 @overload
-def rhumb_path_length(lats: ArrayInput, lons: ArrayInput) -> float: ...
+def rhumb_path_length(
+    lats: ArrayInput, lons: ArrayInput, *, threads: int | None = None
+) -> float: ...
 
 
 @overload
-def rhumb_path_length(lats: Any, lons: Any) -> Any: ...
+def rhumb_path_length(lats: Any, lons: Any, *, threads: int | None = None) -> Any: ...
 
 
-def rhumb_path_length(lats: Any, lons: Any) -> Any:
+def rhumb_path_length(lats: Any, lons: Any, *, threads: int | None = None) -> Any:
     """Return the total WGS84 rhumb length (meters) of a polyline.
 
     `M <= 1` returns `0.0`; any domain-invalid vertex returns `NaN`. Supports
@@ -2675,15 +2839,23 @@ def rhumb_path_length(lats: Any, lons: Any) -> Any:
     222638.98
     """
     if _is_foreign_xp(lats) or _is_foreign_xp(lons):
+        if threads is not None:
+            raise ValueError("threads= is only supported for NumPy ndarray inputs.")
         return rhumb_path_length_array_api(lats, lons)
+    _check_rhumb_threads(threads)
+    threads_i = None if threads is None else int(threads)
     la, lo = _as_rhumb_vertices(lats, lons)
     m = la.shape[0]
     if m <= 1:
         return 0.0
-    bundle = _active_bundle() if _ACTIVE_CTX_COUNT else _CURRENT_BUNDLE
+    bundle = _current_rhumb_bundle()
     total: float
     if bundle.path_numba is not None:
-        total = float(bundle.path_numba(la, lo))
+        if bundle.name == "rust":
+            use_par = bundle.parallel if threads_i is None else (threads_i > 1)
+            total = float(bundle.path_numba(la, lo, use_par, bundle.parallel_threshold, threads_i))
+        else:
+            total = float(bundle.path_numba(la, lo))
     else:
         legs = (
             rhumb_leg_lengths_scalar(la, lo)
@@ -2796,19 +2968,39 @@ def rhumb_intermediate(
         k = 1 if n_points is None else int(n_points)
         return np.full(k, math.nan, dtype=np.float64), np.full(k, math.nan, dtype=np.float64)
 
-    line, s12 = RhumbLine.from_inverse(la1, lo1, la2, lo2)
+    bundle = _current_rhumb_bundle()
+    lb = bundle.lines_bundle
     initial_idx = 0 if include_start else 1
     terminus_idx = 0 if include_end else 1
-    if n_points is not None:
-        npts = int(n_points)
-        n_seg = npts + initial_idx + terminus_idx - 1
+    if lb.pack_line is not None and lb.line_array is not None:
+        azi, s12 = bundle.inv_scalar(la1, lo1, la2, lo2)
+        if n_points is not None:
+            npts = int(n_points)
+            n_seg = npts + initial_idx + terminus_idx - 1
+        else:
+            n_seg = max(1, math.ceil(s12 / float(max_del_s)))  # type: ignore[arg-type]
+            npts = n_seg + 1 - initial_idx - terminus_idx
+            if npts == 0:
+                return np.empty(0, dtype=np.float64), np.empty(0, dtype=np.float64)
+        ds = s12 / n_seg if n_seg > 0 else 0.0
+        if ds == 0.0:
+            lats = np.full(npts, 0.0 if la1 == 0.0 else la1, dtype=np.float64)
+            lons = np.full(npts, wrap_lon180_scalar(lo1), dtype=np.float64)
+        else:
+            st = lb.pack_line(la1, lo1, azi)
+            dist = np.arange(initial_idx, initial_idx + npts, dtype=np.float64) * ds
+            lats, lons = lb.line_array(dist, st, lb.parallel, lb.parallel_threshold, None)
     else:
-        n_seg = max(1, math.ceil(s12 / float(max_del_s)))  # type: ignore[arg-type]
-        npts = n_seg + 1 - initial_idx - terminus_idx
-        if npts == 0:
-            return np.empty(0, dtype=np.float64), np.empty(0, dtype=np.float64)
-
-    lats, lons = line.sample_uniform(npts, s12 / n_seg, include_start=include_start)
+        line, s12 = RhumbLine.from_inverse(la1, lo1, la2, lo2)
+        if n_points is not None:
+            npts = int(n_points)
+            n_seg = npts + initial_idx + terminus_idx - 1
+        else:
+            n_seg = max(1, math.ceil(s12 / float(max_del_s)))  # type: ignore[arg-type]
+            npts = n_seg + 1 - initial_idx - terminus_idx
+            if npts == 0:
+                return np.empty(0, dtype=np.float64), np.empty(0, dtype=np.float64)
+        lats, lons = line.sample_uniform(npts, s12 / n_seg, include_start=include_start)
     if include_start:
         lats[0] = 0.0 if la1 == 0.0 else la1
         lons[0] = wrap_lon180_scalar(lo1)
@@ -2818,27 +3010,35 @@ def rhumb_intermediate(
     return lats, lons
 
 
-def rhumb_polygon_area_perimeter(lats: ArrayLike, lons: ArrayLike) -> tuple[float, float]:
+def rhumb_polygon_area_perimeter(
+    lats: ArrayLike, lons: ArrayLike, *, polyline: bool = False
+) -> tuple[float, float]:
     """Return signed WGS84 rhumb polygon `(area_m2, perimeter_m)` using Karney (2024b).
 
     Evaluates exact `O(n^6)` ellipsoidal rhumb-area Fourier integrals with cancellation-free
     divided-difference Clenshaw summation and 106-bit Dekker/Shewchuk compensated
     accumulation. Counter-clockwise vertex order yields positive area in
     `(-area0/2, area0/2]`, matching `geodesic_polygon_area_perimeter`. The polygon is
-    closed implicitly; `M <= 1` returns `(0.0, 0.0)`, `M == 2` returns `(0.0, 2 * s12)`,
-    and any domain-invalid vertex (`|lat| > 90`, `NaN`, or `±Inf`) returns `(NaN, NaN)`.
+    closed implicitly unless `polyline=True`, in which case `(0.0, path_length_m)` is
+    returned without closing the final edge. `M <= 1` returns `(0.0, 0.0)`, `M == 2`
+    returns `(0.0, 2 * s12)` (or `(0.0, s12)` when `polyline=True`), and any domain-invalid
+    vertex (`|lat| > 90`, `NaN`, or `±Inf`) returns `(NaN, NaN)`.
 
     Parameters
     ----------
     lats, lons : array_like
         1-D equal-length arrays of polygon vertex latitudes and longitudes in degrees.
+    polyline : bool, default False
+        If `True`, compute open-polyline length `(0.0, path_length_m)` without closing
+        the final edge.
 
     Returns
     -------
     area_m2 : float
-        Signed enclosed rhumb polygon area in square meters (positive counter-clockwise).
+        Signed enclosed rhumb polygon area in square meters (positive counter-clockwise),
+        or `0.0` when `polyline=True`.
     perimeter_m : float
-        Closed rhumb polygon perimeter in meters (`>= 0`).
+        Closed rhumb polygon perimeter (or open polyline length) in meters (`>= 0`).
 
     Examples
     --------
@@ -2858,15 +3058,13 @@ def rhumb_polygon_area_perimeter(lats: ArrayLike, lons: ArrayLike) -> tuple[floa
         )
     if la.shape[0] <= 1:
         return 0.0, 0.0
-    if not bool(((la >= -90.0) & (la <= 90.0) & np.isfinite(lo)).all()):
-        return math.nan, math.nan
-    bundle = _active_bundle() if _ACTIVE_CTX_COUNT else _CURRENT_BUNDLE
+    bundle = _current_rhumb_bundle()
     if bundle.rhumb_polygon is not None:
-        area_r, perim_r = bundle.rhumb_polygon(la, lo)
+        area_r, perim_r = bundle.rhumb_polygon(la, lo, bool(polyline))
         af = float(area_r)
         pf = float(perim_r)
         return (0.0 if af == 0.0 else af), (0.0 if pf == 0.0 else pf)
-    return rhumb_polygon_area_perimeter_numpy(la, lo)
+    return rhumb_polygon_area_perimeter_numpy(la, lo, polyline=bool(polyline))
 
 
 # Bind top-level WGS84 rhumb dispatch into `_ellipsoid` once at import time so
@@ -2880,6 +3078,7 @@ _set_wgs84_rhumb_dispatch(
     rhumb_direct_scalar,
     rhumb_distance_scalar,
     rhumb_azimuth_scalar,
+    rhumb_polygon_area_perimeter,
 )
 
 
@@ -2968,6 +3167,7 @@ __all__ = [
     "NAD83",
     "WGS84",
     "Ellipsoid",
+    "GeoArrowPointArray",
     "GeodesicBackend",
     "GeodesicLine",
     "RhumbBackend",
@@ -2990,6 +3190,8 @@ __all__ = [
     "geodesic_intermediate",
     "geodesic_intersect",
     "geodesic_inverse",
+    "geodesic_inverse_full",
+    "geodesic_inverse_full_scalar",
     "geodesic_inverse_scalar",
     "geodesic_leg_lengths",
     "geodesic_nearest_on_path",

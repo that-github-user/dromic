@@ -76,20 +76,26 @@ mod dromic_rs {
     };
 
     // Native Karney (2013) WGS84 & custom-ellipsoid geodesic scalars, SIMD/Rayon batches,
-    // GeodesicLine, intermediate, polylines, matrices & polygons
+    // differential inverse, GeodesicLine, intermediate, polylines, matrices & polygons
     #[pymodule_export]
     use crate::geodesic::{
         _geodesic_azimuth_fast, _geodesic_direct_fast, _geodesic_distance_fast,
         _geodesic_inverse_fast, geodesic_azimuth_batch, geodesic_azimuth_ellipsoid_batch,
         geodesic_azimuth_ellipsoid_scalar, geodesic_azimuth_scalar, geodesic_cdist,
-        geodesic_direct_batch, geodesic_direct_ellipsoid_batch, geodesic_direct_ellipsoid_scalar,
-        geodesic_direct_scalar, geodesic_distance_batch, geodesic_distance_ellipsoid_batch,
-        geodesic_distance_ellipsoid_scalar, geodesic_distance_scalar, geodesic_intermediate,
+        geodesic_cdist_ellipsoid, geodesic_direct_batch, geodesic_direct_ellipsoid_batch,
+        geodesic_direct_ellipsoid_scalar, geodesic_direct_scalar, geodesic_distance_batch,
+        geodesic_distance_ellipsoid_batch, geodesic_distance_ellipsoid_scalar,
+        geodesic_distance_scalar, geodesic_intermediate, geodesic_intermediate_ellipsoid,
         geodesic_inverse_batch, geodesic_inverse_ellipsoid_batch,
-        geodesic_inverse_ellipsoid_scalar, geodesic_inverse_scalar, geodesic_leg_lengths,
-        geodesic_line_pos_array, geodesic_line_pos_scalar, geodesic_line_sample_uniform,
-        geodesic_path_length, geodesic_pdist, geodesic_polygon_area_perimeter,
+        geodesic_inverse_ellipsoid_scalar, geodesic_inverse_full_batch,
+        geodesic_inverse_full_ellipsoid_batch, geodesic_inverse_full_ellipsoid_scalar,
+        geodesic_inverse_full_scalar, geodesic_inverse_scalar, geodesic_leg_lengths,
+        geodesic_leg_lengths_ellipsoid, geodesic_line_pos_array, geodesic_line_pos_scalar,
+        geodesic_line_sample_uniform, geodesic_path_length, geodesic_path_length_ellipsoid,
+        geodesic_pdist, geodesic_pdist_ellipsoid, geodesic_polygon_area_perimeter,
         geodesic_polygon_area_perimeter_ellipsoid, pack_geodesic_line,
+        pack_geodesic_line_ellipsoid, pack_geodesic_line_from_inverse,
+        pack_geodesic_line_from_inverse_ellipsoid,
     };
 
     // Fused native geometry solvers (intersect, segment_intersect, rhumb-geodesic intersect,
@@ -98,12 +104,17 @@ mod dromic_rs {
     use crate::geometry::{
         geodesic_cross_track_batch, geodesic_cross_track_scalar, geodesic_intersect_batch,
         geodesic_intersect_scalar, geodesic_nearest_on_path, geodesic_nearest_on_path_scalar,
-        geodesic_rhumb_intersect_batch, geodesic_rhumb_intersect_next_batch,
-        geodesic_rhumb_intersect_next_scalar, geodesic_rhumb_intersect_scalar,
+        geodesic_rhumb_intersect_batch, geodesic_rhumb_intersect_ellipsoid_batch,
+        geodesic_rhumb_intersect_ellipsoid_scalar, geodesic_rhumb_intersect_next_batch,
+        geodesic_rhumb_intersect_next_ellipsoid_batch,
+        geodesic_rhumb_intersect_next_ellipsoid_scalar, geodesic_rhumb_intersect_next_scalar,
+        geodesic_rhumb_intersect_scalar, geodesic_rhumb_intersections_within_ellipsoid_scalar,
         geodesic_rhumb_intersections_within_scalar, geodesic_rhumb_segment_intersect_batch,
-        geodesic_rhumb_segment_intersect_scalar, geodesic_rhumb_segment_intersections_scalar,
-        geodesic_segment_intersect_batch, geodesic_segment_intersect_scalar,
-        rhumb_cross_track_batch, rhumb_cross_track_scalar, rhumb_nearest_on_path_full,
-        rhumb_nearest_on_path_full_scalar,
+        geodesic_rhumb_segment_intersect_ellipsoid_batch,
+        geodesic_rhumb_segment_intersect_ellipsoid_scalar, geodesic_rhumb_segment_intersect_scalar,
+        geodesic_rhumb_segment_intersections_ellipsoid_scalar,
+        geodesic_rhumb_segment_intersections_scalar, geodesic_segment_intersect_batch,
+        geodesic_segment_intersect_scalar, rhumb_cross_track_batch, rhumb_cross_track_scalar,
+        rhumb_nearest_on_path_full, rhumb_nearest_on_path_full_scalar,
     };
 }

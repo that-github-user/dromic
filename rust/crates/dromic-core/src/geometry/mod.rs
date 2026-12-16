@@ -60,7 +60,7 @@ pub use intersect::{
     geodesic_intersect_batch, geodesic_intersect_scalar, geodesic_segment_intersect_batch,
     geodesic_segment_intersect_scalar,
 };
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
 pub use nearest_path::{
     geodesic_nearest_on_path_batch, geodesic_nearest_on_path_scalar, rhumb_nearest_on_path_batch,
     rhumb_nearest_on_path_scalar,
@@ -77,7 +77,7 @@ pub use rhumb_geodesic::{
     geodesic_rhumb_segment_intersections_ellipsoid_scalar,
     geodesic_rhumb_segment_intersections_scalar,
 };
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
 pub use rhumb_geodesic::{
     geodesic_rhumb_intersections_within_ellipsoid_scalar,
     geodesic_rhumb_intersections_within_scalar,

@@ -310,23 +310,31 @@ pub trait SimdKernel {
 }
 
 /// Dispatches `kernel` to the host's [`active_isa`] target-feature wrapper.
-#[inline]
-pub fn dispatch<K: SimdKernel>(kernel: K) -> K::Output {
-    dispatch_isa(active_isa(), kernel)
-}
-
+///
+/// Zero per-call feature probing overhead: [`active_isa`] verifies host support once via
+/// [`host_supports`] and caches the result in `ACTIVE_ISA`.
 #[allow(unsafe_code)]
 #[inline]
-pub(crate) fn dispatch_isa<K: SimdKernel>(isa: CpuIsa, kernel: K) -> K::Output {
+pub fn dispatch<K: SimdKernel>(kernel: K) -> K::Output {
+    let isa = active_isa();
+    // SAFETY: `active_isa()` only ever returns a `CpuIsa` verified via `host_supports(...)`
+    // and cached in `ACTIVE_ISA`.
+    unsafe { dispatch_isa_unchecked(isa, kernel) }
+}
+
+/// Dispatches `kernel` to `isa` assuming the caller has already verified `host_supports(isa)`.
+#[allow(unsafe_code)]
+#[inline]
+unsafe fn dispatch_isa_unchecked<K: SimdKernel>(isa: CpuIsa, kernel: K) -> K::Output {
     #[cfg(target_arch = "x86_64")]
     {
         match isa {
-            CpuIsa::Avx512 if host_supports(CpuIsa::Avx512) => {
-                // SAFETY: `host_supports(CpuIsa::Avx512)` confirmed `avx512f` and `avx512dq`.
+            CpuIsa::Avx512 => {
+                // SAFETY: caller guarantees `host_supports(CpuIsa::Avx512)`.
                 unsafe { run_avx512(kernel) }
             }
-            CpuIsa::Avx2Fma if host_supports(CpuIsa::Avx2Fma) => {
-                // SAFETY: `host_supports(CpuIsa::Avx2Fma)` confirmed `avx2` and `fma`.
+            CpuIsa::Avx2Fma => {
+                // SAFETY: caller guarantees `host_supports(CpuIsa::Avx2Fma)`.
                 unsafe { run_avx2(kernel) }
             }
             _ => kernel.run::<arch::scalar::ScalarF64>(),
@@ -336,8 +344,8 @@ pub(crate) fn dispatch_isa<K: SimdKernel>(isa: CpuIsa, kernel: K) -> K::Output {
     #[cfg(target_arch = "aarch64")]
     {
         match isa {
-            CpuIsa::Neon if host_supports(CpuIsa::Neon) => {
-                // SAFETY: `host_supports(CpuIsa::Neon)` confirmed `neon`.
+            CpuIsa::Neon => {
+                // SAFETY: caller guarantees `host_supports(CpuIsa::Neon)`.
                 unsafe { run_neon(kernel) }
             }
             _ => kernel.run::<arch::scalar::ScalarF64>(),
@@ -347,6 +355,18 @@ pub(crate) fn dispatch_isa<K: SimdKernel>(isa: CpuIsa, kernel: K) -> K::Output {
     #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
     {
         let _ = isa;
+        kernel.run::<arch::scalar::ScalarF64>()
+    }
+}
+
+#[cfg(test)]
+#[allow(unsafe_code)]
+#[inline]
+pub(crate) fn dispatch_isa<K: SimdKernel>(isa: CpuIsa, kernel: K) -> K::Output {
+    if host_supports(isa) {
+        // SAFETY: `host_supports(isa)` confirmed the required target features on this host.
+        unsafe { dispatch_isa_unchecked(isa, kernel) }
+    } else {
         kernel.run::<arch::scalar::ScalarF64>()
     }
 }

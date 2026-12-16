@@ -107,7 +107,7 @@ def test_numba_fastmath_strictly_disabled_ast_and_runtime() -> None:
         rnb.rhumb_line_pos_array_numba,
         rnb.rhumb_line_pos_array_packed_numba,
     ):
-        assert inspect.signature(fn).parameters["parallel_threshold"].default == 512
+        assert inspect.signature(fn).parameters["parallel_threshold"].default == 2048
 
 
 @pytest.fixture(autouse=True)

@@ -15,6 +15,7 @@ jobs:
     outputs:
       source_date_epoch: ${{ steps.metadata.outputs.source_date_epoch }}
       linux_targets: ${{ steps.metadata.outputs.linux_targets }}
+      windows_targets: ${{ steps.metadata.outputs.windows_targets }}
 
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -25,13 +26,18 @@ jobs:
           python-version: "3.12"
 
       - id: metadata
+        env:
+          REPO_OWNER: ${{ github.repository_owner }}
+          REPO_PRIVATE: ${{ github.event.repository.private }}
         run: |
           EPOCH="$(git log -1 --format=%ct)"
           echo "source_date_epoch=${EPOCH}" >> "$GITHUB_OUTPUT"
-          if [ "${{ github.event.repository.private }}" = "true" ]; then
-            echo 'linux_targets=[{"runner":"ubuntu-24.04","arch":"x86_64","libc":"manylinux_2_28","image":"quay.io/pypa/manylinux_2_28_x86_64"},{"runner":"ubuntu-24.04","arch":"x86_64","libc":"musllinux_1_2","image":"quay.io/pypa/musllinux_1_2_x86_64"}]' >> "$GITHUB_OUTPUT"
-          else
+          if [ -n "$REPO_OWNER" ] && [ "$REPO_PRIVATE" != "true" ]; then
             echo 'linux_targets=[{"runner":"ubuntu-24.04","arch":"x86_64","libc":"manylinux_2_28","image":"quay.io/pypa/manylinux_2_28_x86_64"},{"runner":"ubuntu-24.04-arm","arch":"aarch64","libc":"manylinux_2_28","image":"quay.io/pypa/manylinux_2_28_aarch64"},{"runner":"ubuntu-24.04","arch":"x86_64","libc":"musllinux_1_2","image":"quay.io/pypa/musllinux_1_2_x86_64"},{"runner":"ubuntu-24.04-arm","arch":"aarch64","libc":"musllinux_1_2","image":"quay.io/pypa/musllinux_1_2_aarch64"}]' >> "$GITHUB_OUTPUT"
+            echo 'windows_targets=[{"runner":"windows-latest","arch":"amd64","python_arch":"x64"},{"runner":"windows-11-arm","arch":"win_arm64","python_arch":"arm64"}]' >> "$GITHUB_OUTPUT"
+          else
+            echo 'linux_targets=[{"runner":"ubuntu-24.04","arch":"x86_64","libc":"manylinux_2_28","image":"quay.io/pypa/manylinux_2_28_x86_64"},{"runner":"ubuntu-24.04","arch":"x86_64","libc":"musllinux_1_2","image":"quay.io/pypa/musllinux_1_2_x86_64"}]' >> "$GITHUB_OUTPUT"
+            echo 'windows_targets=[{"runner":"windows-latest","arch":"amd64","python_arch":"x64"}]' >> "$GITHUB_OUTPUT"
           fi
 
       - name: Verify dromic-rs-v* git tag matches pyproject.toml and Cargo.toml
@@ -75,7 +81,9 @@ jobs:
         run: |
           cargo fmt --manifest-path rust/Cargo.toml --all -- --check
           cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets --locked -- -D warnings
-          cargo check --manifest-path rust/Cargo.toml -p dromic-core --no-default-features --features libm --locked
+          cargo test --manifest-path rust/Cargo.toml -p dromic-core --no-default-features --features libm --locked
+          cargo check --manifest-path rust/Cargo.toml -p dromic-core --no-default-features --features std --locked
+          cargo check --manifest-path rust/Cargo.toml -p dromic-core --no-default-features --features "libm,alloc" --locked
           DROMIC_SIMD=scalar cargo test --manifest-path rust/Cargo.toml -p dromic-core --release --locked
           DROMIC_SIMD=avx2 cargo test --manifest-path rust/Cargo.toml -p dromic-core --release --locked
           cargo test --manifest-path rust/Cargo.toml -p dromic-core --release --locked
@@ -84,7 +92,7 @@ jobs:
           cargo install --locked cargo-deny@0.22.3 cargo-cyclonedx@0.5.10
           cargo deny --manifest-path rust/Cargo.toml check
 
-      - name: Generate CycloneDX 1.5 Rust SBOM
+      - name: Generate and normalize deterministic CycloneDX 1.5 Rust SBOM
         run: |
           mkdir -p sbom
           cargo cyclonedx \
@@ -98,14 +106,67 @@ jobs:
             exit 1
           fi
           cp "$SBOM_FILE" sbom/sbom-rust.cdx.json
-          python -c "import json; d = json.load(open('sbom/sbom-rust.cdx.json', encoding='utf-8')); assert d['bomFormat'] == 'CycloneDX' and d['specVersion'] == '1.5'"
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          sbom_path = Path("sbom/sbom-rust.cdx.json")
+          data = json.loads(sbom_path.read_text(encoding="utf-8"))
+          assert data.get("bomFormat") == "CycloneDX" and data.get("specVersion") == "1.5"
+
+          data.pop("serialNumber", None)
+          metadata = data.get("metadata")
+          if isinstance(metadata, dict):
+              metadata.pop("timestamp", None)
+
+          replacements: list[tuple[str, str]] = []
+          cwd_str = str(Path.cwd().resolve())
+          if cwd_str:
+              replacements.append((cwd_str, "/dromic"))
+          cargo_home = os.environ.get("CARGO_HOME")
+          if cargo_home:
+              replacements.append((str(Path(cargo_home).resolve()), "/cargo"))
+          home_str = str(Path.home().resolve())
+          if home_str:
+              replacements.append((home_str, "/home"))
+          replacements.sort(key=lambda pair: len(pair[0]), reverse=True)
+
+          def scrub(obj):
+              if isinstance(obj, str):
+                  out = obj
+                  for old, new in replacements:
+                      out = out.replace(old, new)
+                  return out
+              if isinstance(obj, list):
+                  return [scrub(item) for item in obj]
+              if isinstance(obj, dict):
+                  return {k: scrub(v) for k, v in obj.items()}
+              return obj
+
+          data = scrub(data)
+          rendered = json.dumps(data, indent=2, sort_keys=True) + "\n"
+          assert "serialNumber" not in data
+          assert "timestamp" not in data.get("metadata", {})
+          assert cwd_str not in rendered, f"Host workspace path leaked into SBOM: {cwd_str}"
+          sbom_path.write_text(rendered, encoding="utf-8")
+          print("Normalized deterministic SBOM:", sbom_path, f"({len(rendered)} bytes)")
+          PY
 
       - name: Build reproducible source distribution (sdist)
         env:
           SOURCE_DATE_EPOCH: ${{ steps.metadata.outputs.source_date_epoch }}
         run: |
-          python -m pip install --upgrade pip "maturin>=1.7,<2.0"
+          python -m pip install --upgrade pip "maturin>=1.14,<2.0"
           maturin sdist --manifest-path rust/crates/dromic-py/Cargo.toml -o dist-sdist
+
+      - name: Smoke-test building and importing from source distribution (sdist)
+        run: |
+          python -m venv /tmp/sdist-smoke
+          /tmp/sdist-smoke/bin/python -m pip install --upgrade pip "maturin>=1.14,<2.0" "numpy>=2.0"
+          /tmp/sdist-smoke/bin/python -m pip install --no-build-isolation --no-deps dist-sdist/dromic_rs-*.tar.gz
+          /tmp/sdist-smoke/bin/python -c "import dromic_rs; assert dromic_rs.abi_version() == 4, dromic_rs.abi_version(); assert abs(dromic_rs.rhumb_distance_scalar(0.0, 0.0, 0.0, 1.0) - 111319.49079327357) < 1e-6; print('sdist smoke OK:', dromic_rs.__version__, dromic_rs.abi_version(), dromic_rs.cpu_isa())"
+          rm -rf /tmp/sdist-smoke
 
       - name: Upload sdist artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -137,7 +198,7 @@ jobs:
           name: rust-sbom
           path: sbom/
 
-      - name: Build abi3 and free-threaded wheels inside ${{ matrix.target.libc }} container
+      - name: Build and smoke-test abi3, cp314t, and abi3t wheels inside ${{ matrix.target.libc }} container
         env:
           SOURCE_DATE_EPOCH: ${{ needs.verify-and-sdist.outputs.source_date_epoch }}
           COMPAT: ${{ matrix.target.libc }}
@@ -162,9 +223,9 @@ jobs:
               export PATH="/tmp/auditable-bin:$PATH"
 
               export RUSTFLAGS="--remap-path-prefix=/io=/dromic --remap-path-prefix=/root/.cargo=/cargo"
-              /opt/python/cp311-cp311/bin/python -m pip install --upgrade pip "maturin>=1.7,<2.0"
+              /opt/python/cp311-cp311/bin/python -m pip install --upgrade pip "maturin>=1.14,<2.0"
 
-              # Build cp311-abi3 wheel (covers CPython 3.11-3.14)
+              # 1. Build cp311-abi3 wheel (covers GIL CPython 3.11+)
               /opt/python/cp311-cp311/bin/maturin build \
                 --manifest-path rust/crates/dromic-py/Cargo.toml \
                 --release \
@@ -176,7 +237,7 @@ jobs:
                 --sbom-include /io/sbom/sbom-rust.cdx.json \
                 -o dist-wheels
 
-              # Build dedicated free-threaded cp314t wheel (PyO3 0.30 requires CPython >= 3.14t)
+              # 2. Build dedicated free-threaded cp314t wheel (PyO3 0.30 requires CPython >= 3.14t)
               if [ ! -x /opt/python/cp314-cp314t/bin/python ]; then
                 echo "ERROR: Expected /opt/python/cp314-cp314t/bin/python in ${COMPAT} image" >&2
                 exit 1
@@ -190,7 +251,58 @@ jobs:
                 --auditwheel repair \
                 --sbom-include /io/sbom/sbom-rust.cdx.json \
                 -o dist-wheels
+
+              # 3. Build free-threaded stable-ABI cp315-abi3t wheel (PEP 803, covers CPython 3.15t+)
+              if [ ! -x /opt/python/cp315-cp315t/bin/python ]; then
+                echo "ERROR: Expected /opt/python/cp315-cp315t/bin/python in ${COMPAT} image" >&2
+                exit 1
+              fi
+              /opt/python/cp311-cp311/bin/maturin build \
+                --manifest-path rust/crates/dromic-py/Cargo.toml \
+                --release \
+                --locked \
+                --features abi3t \
+                --interpreter /opt/python/cp315-cp315t/bin/python \
+                --compatibility "$COMPAT" \
+                --auditwheel repair \
+                --sbom-include /io/sbom/sbom-rust.cdx.json \
+                -o dist-wheels
+
+              # Post-build wheel smoke tests inside container
+              /opt/python/cp311-cp311/bin/python -m venv /tmp/smoke-cp311
+              /tmp/smoke-cp311/bin/python -m pip install --no-deps dist-wheels/*-cp311-abi3-*.whl
+              /tmp/smoke-cp311/bin/python -c "import dromic_rs; assert dromic_rs.abi_version() == 4, dromic_rs.abi_version(); assert abs(dromic_rs.rhumb_distance_scalar(0.0, 0.0, 0.0, 1.0) - 111319.49079327357) < 1e-6; print(\"cp311-abi3 smoke OK:\", dromic_rs.cpu_isa())"
+
+              /opt/python/cp314-cp314t/bin/python -m venv /tmp/smoke-cp314t
+              /tmp/smoke-cp314t/bin/python -m pip install --no-deps dist-wheels/*-cp314-cp314t-*.whl
+              /tmp/smoke-cp314t/bin/python -c "import sys, dromic_rs; assert dromic_rs.abi_version() == 4, dromic_rs.abi_version(); assert not sys._is_gil_enabled(), \"GIL enabled on cp314t\"; assert abs(dromic_rs.rhumb_distance_scalar(0.0, 0.0, 0.0, 1.0) - 111319.49079327357) < 1e-6; print(\"cp314t smoke OK:\", dromic_rs.cpu_isa())"
+
+              /opt/python/cp315-cp315t/bin/python -m venv /tmp/smoke-cp315t
+              /tmp/smoke-cp315t/bin/python -m pip install --upgrade pip
+              /tmp/smoke-cp315t/bin/python -m pip install --no-deps dist-wheels/*-cp315-abi3t-*.whl
+              /tmp/smoke-cp315t/bin/python -c "import sys, dromic_rs; assert dromic_rs.abi_version() == 4, dromic_rs.abi_version(); assert not sys._is_gil_enabled(), \"GIL enabled on cp315-abi3t\"; assert abs(dromic_rs.rhumb_distance_scalar(0.0, 0.0, 0.0, 1.0) - 111319.49079327357) < 1e-6; print(\"cp315-abi3t smoke OK:\", dromic_rs.cpu_isa())"
             '
+
+      - name: Verify embedded .dep-v0 auditable metadata and single SBOM in Linux wheels
+        run: |
+          python3 - <<'PY'
+          import glob
+          import zipfile
+
+          whls = sorted(glob.glob("dist-wheels/*.whl"))
+          assert len(whls) == 3, f"Expected 3 Linux wheels, got {whls}"
+          for whl in whls:
+              with zipfile.ZipFile(whl) as zf:
+                  names = zf.namelist()
+                  so_files = [n for n in names if n.endswith(".so")]
+                  assert so_files, f"No .so extension binary in {whl}"
+                  assert any(b".dep-v0" in zf.read(so) for so in so_files), (
+                      f"Missing .dep-v0 auditable metadata in {whl}"
+                  )
+                  sboms = [n for n in names if ".dist-info/sboms/" in n]
+                  assert len(sboms) == 1, f"Expected exactly 1 SBOM in {whl}, got {sboms}"
+          print("Verified .dep-v0 auditable metadata and single SBOM in", whls)
+          PY
 
       - name: Upload Linux wheels
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -199,7 +311,7 @@ jobs:
           path: dist-wheels/*.whl
 
   build-macos:
-    name: Build macOS (arm64 abi3/3.14t + x86_64 abi3)
+    name: Build macOS (arm64 abi3/3.14t/abi3t + x86_64 abi3/abi3t)
     needs: [verify-and-sdist]
     runs-on: macos-latest
 
@@ -216,17 +328,26 @@ jobs:
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.11"
+          architecture: "arm64"
 
       - id: py314t
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.14t"
+          architecture: "arm64"
+
+      - id: py315t
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.15t"
+          architecture: "arm64"
 
       - name: Build macOS auditable wheels (arm64 + x86_64)
         env:
           SOURCE_DATE_EPOCH: ${{ needs.verify-and-sdist.outputs.source_date_epoch }}
           PY311: ${{ steps.py311.outputs.python-path }}
           PY314T: ${{ steps.py314t.outputs.python-path }}
+          PY315T: ${{ steps.py315t.outputs.python-path }}
         run: |
           rustup toolchain install stable --profile minimal
           rustup default stable
@@ -242,9 +363,9 @@ jobs:
           CARGO_HOME_DIR="${CARGO_HOME:-$HOME/.cargo}"
           export RUSTFLAGS="--remap-path-prefix=$PWD=/dromic --remap-path-prefix=$CARGO_HOME_DIR=/cargo"
 
-          "$PY311" -m pip install --upgrade pip "maturin>=1.7,<2.0"
+          "$PY311" -m pip install --upgrade pip "maturin>=1.14,<2.0"
 
-          # Native arm64 cp311-abi3 wheel
+          # 1. Native arm64 cp311-abi3 wheel
           MACOSX_DEPLOYMENT_TARGET=11.0 "$PY311" -m maturin build \
             --manifest-path rust/crates/dromic-py/Cargo.toml \
             --release \
@@ -254,7 +375,7 @@ jobs:
             --sbom-include "$PWD/sbom/sbom-rust.cdx.json" \
             -o dist-wheels
 
-          # Native arm64 free-threaded cp314t wheel (PyO3 0.30 requires CPython >= 3.14t)
+          # 2. Native arm64 free-threaded cp314t wheel (PyO3 0.30 requires CPython >= 3.14t)
           MACOSX_DEPLOYMENT_TARGET=11.0 "$PY311" -m maturin build \
             --manifest-path rust/crates/dromic-py/Cargo.toml \
             --release \
@@ -263,7 +384,17 @@ jobs:
             --sbom-include "$PWD/sbom/sbom-rust.cdx.json" \
             -o dist-wheels
 
-          # Cross-compiled x86_64 cp311-abi3 wheel
+          # 3. Native arm64 free-threaded stable-ABI cp315-abi3t wheel (PEP 803)
+          MACOSX_DEPLOYMENT_TARGET=11.0 "$PY311" -m maturin build \
+            --manifest-path rust/crates/dromic-py/Cargo.toml \
+            --release \
+            --locked \
+            --features abi3t \
+            --interpreter "$PY315T" \
+            --sbom-include "$PWD/sbom/sbom-rust.cdx.json" \
+            -o dist-wheels
+
+          # 4. Cross-compiled x86_64 cp311-abi3 wheel
           MACOSX_DEPLOYMENT_TARGET=10.12 "$PY311" -m maturin build \
             --manifest-path rust/crates/dromic-py/Cargo.toml \
             --release \
@@ -274,6 +405,55 @@ jobs:
             --sbom-include "$PWD/sbom/sbom-rust.cdx.json" \
             -o dist-wheels
 
+          # 5. Cross-compiled x86_64 cp315-abi3t wheel
+          MACOSX_DEPLOYMENT_TARGET=10.12 "$PY311" -m maturin build \
+            --manifest-path rust/crates/dromic-py/Cargo.toml \
+            --release \
+            --locked \
+            --target x86_64-apple-darwin \
+            --features abi3t \
+            --interpreter "$PY315T" \
+            --sbom-include "$PWD/sbom/sbom-rust.cdx.json" \
+            -o dist-wheels
+
+      - name: Verify embedded .dep-v0 auditable metadata, single SBOM, and native arm64 smoke tests
+        env:
+          PY311: ${{ steps.py311.outputs.python-path }}
+          PY314T: ${{ steps.py314t.outputs.python-path }}
+          PY315T: ${{ steps.py315t.outputs.python-path }}
+        run: |
+          "$PY311" - <<'PY'
+          import glob
+          import zipfile
+
+          whls = sorted(glob.glob("dist-wheels/*.whl"))
+          assert len(whls) == 5, f"Expected 5 macOS wheels, got {whls}"
+          for whl in whls:
+              with zipfile.ZipFile(whl) as zf:
+                  names = zf.namelist()
+                  so_files = [n for n in names if n.endswith(".so")]
+                  assert so_files, f"No .so extension binary in {whl}"
+                  assert any(b".dep-v0" in zf.read(so) for so in so_files), (
+                      f"Missing .dep-v0 auditable metadata in {whl}"
+                  )
+                  sboms = [n for n in names if ".dist-info/sboms/" in n]
+                  assert len(sboms) == 1, f"Expected exactly 1 SBOM in {whl}, got {sboms}"
+          print("Verified .dep-v0 auditable metadata and single SBOM in", whls)
+          PY
+
+          "$PY311" -m venv "$RUNNER_TEMP/smoke-cp311"
+          "$RUNNER_TEMP/smoke-cp311/bin/python" -m pip install --no-deps dist-wheels/*-cp311-abi3-*arm64*.whl
+          "$RUNNER_TEMP/smoke-cp311/bin/python" -c "import dromic_rs; assert dromic_rs.abi_version() == 4, dromic_rs.abi_version(); assert abs(dromic_rs.rhumb_distance_scalar(0.0, 0.0, 0.0, 1.0) - 111319.49079327357) < 1e-6; print('macOS arm64 cp311-abi3 smoke OK:', dromic_rs.cpu_isa())"
+
+          "$PY314T" -m venv "$RUNNER_TEMP/smoke-cp314t"
+          "$RUNNER_TEMP/smoke-cp314t/bin/python" -m pip install --no-deps dist-wheels/*-cp314-cp314t-*arm64*.whl
+          "$RUNNER_TEMP/smoke-cp314t/bin/python" -c "import sys, dromic_rs; assert dromic_rs.abi_version() == 4, dromic_rs.abi_version(); assert not sys._is_gil_enabled(), 'GIL enabled on cp314t'; assert abs(dromic_rs.rhumb_distance_scalar(0.0, 0.0, 0.0, 1.0) - 111319.49079327357) < 1e-6; print('macOS arm64 cp314t smoke OK:', dromic_rs.cpu_isa())"
+
+          "$PY315T" -m venv "$RUNNER_TEMP/smoke-cp315t"
+          "$RUNNER_TEMP/smoke-cp315t/bin/python" -m pip install --upgrade pip
+          "$RUNNER_TEMP/smoke-cp315t/bin/python" -m pip install --no-deps dist-wheels/*-cp315-abi3t-*arm64*.whl
+          "$RUNNER_TEMP/smoke-cp315t/bin/python" -c "import sys, dromic_rs; assert dromic_rs.abi_version() == 4, dromic_rs.abi_version(); assert not sys._is_gil_enabled(), 'GIL enabled on cp315-abi3t'; assert abs(dromic_rs.rhumb_distance_scalar(0.0, 0.0, 0.0, 1.0) - 111319.49079327357) < 1e-6; print('macOS arm64 cp315-abi3t smoke OK:', dromic_rs.cpu_isa())"
+
       - name: Upload macOS wheels
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -281,9 +461,13 @@ jobs:
           path: dist-wheels/*.whl
 
   build-windows:
-    name: Build Windows (amd64 abi3/3.14t)
+    name: Build Windows (${{ matrix.target.arch }} abi3/3.14t/abi3t)
     needs: [verify-and-sdist]
-    runs-on: windows-latest
+    runs-on: ${{ matrix.target.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJson(needs.verify-and-sdist.outputs.windows_targets) }}
 
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -298,18 +482,27 @@ jobs:
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.11"
+          architecture: ${{ matrix.target.python_arch }}
 
       - id: py314t
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.14t"
+          architecture: ${{ matrix.target.python_arch }}
 
-      - name: Build Windows auditable wheels (amd64)
+      - id: py315t
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.15t"
+          architecture: ${{ matrix.target.python_arch }}
+
+      - name: Build and smoke-test Windows auditable wheels (${{ matrix.target.arch }})
         shell: pwsh
         env:
           SOURCE_DATE_EPOCH: ${{ needs.verify-and-sdist.outputs.source_date_epoch }}
           PY311: ${{ steps.py311.outputs.python-path }}
           PY314T: ${{ steps.py314t.outputs.python-path }}
+          PY315T: ${{ steps.py315t.outputs.python-path }}
         run: |
           $ErrorActionPreference = "Stop"
           $PSNativeCommandUseErrorActionPreference = $true
@@ -336,12 +529,12 @@ jobs:
           $env:RUSTFLAGS = "--remap-path-prefix=$($PWD.Path)=/dromic --remap-path-prefix=$cargoHome=/cargo"
           $sbomPath = Join-Path $PWD.Path "sbom\sbom-rust.cdx.json"
 
-          & $env:PY311 -m pip install --upgrade pip "maturin>=1.7,<2.0"
+          & $env:PY311 -m pip install --upgrade pip "maturin>=1.14,<2.0"
 
           # Route maturin's cargo build/rustc invocations through cargo auditable
           $env:CARGO = $shimPath
           try {
-            # Build cp311-abi3 wheel (covers CPython 3.11-3.14)
+            # 1. Build cp311-abi3 wheel (covers GIL CPython 3.11+)
             & $env:PY311 -m maturin build `
               --manifest-path rust/crates/dromic-py/Cargo.toml `
               --release `
@@ -351,7 +544,7 @@ jobs:
               --sbom-include $sbomPath `
               -o dist-wheels
 
-            # Build free-threaded cp314t wheel (PyO3 0.30 requires CPython >= 3.14t)
+            # 2. Build free-threaded cp314t wheel (PyO3 0.30 requires CPython >= 3.14t)
             & $env:PY311 -m maturin build `
               --manifest-path rust/crates/dromic-py/Cargo.toml `
               --release `
@@ -359,17 +552,65 @@ jobs:
               --interpreter $env:PY314T `
               --sbom-include $sbomPath `
               -o dist-wheels
+
+            # 3. Build free-threaded stable-ABI cp315-abi3t wheel (PEP 803, covers CPython 3.15t+)
+            & $env:PY311 -m maturin build `
+              --manifest-path rust/crates/dromic-py/Cargo.toml `
+              --release `
+              --locked `
+              --features abi3t `
+              --interpreter $env:PY315T `
+              --sbom-include $sbomPath `
+              -o dist-wheels
           } finally {
             Remove-Item Env:CARGO -ErrorAction SilentlyContinue
           }
 
-          # Verify embedded cargo-auditable metadata in every built Windows wheel
-          & $env:PY311 -c "import glob, zipfile; whls = sorted(glob.glob('dist-wheels/*.whl')); assert len(whls) == 2, whls; [None for w in whls if (lambda p: (lambda z: z.read([n for n in z.namelist() if n.endswith('.pyd')][0]).find(b'.dep-v0') != -1)(zipfile.ZipFile(p)))(w) or (_ for _ in ()).throw(AssertionError(f'Missing .dep-v0 in {w}'))]; print('Verified .dep-v0 auditable metadata in', whls)"
+          # Verify embedded cargo-auditable metadata and single SBOM in every built Windows wheel
+          @'
+          import glob
+          import zipfile
+
+          whls = sorted(glob.glob("dist-wheels/*.whl"))
+          assert len(whls) == 3, f"Expected 3 Windows wheels, got {whls}"
+          for whl in whls:
+              with zipfile.ZipFile(whl) as zf:
+                  names = zf.namelist()
+                  pyd_files = [n for n in names if n.endswith(".pyd")]
+                  assert pyd_files, f"No .pyd extension binary in {whl}"
+                  assert any(b".dep-v0" in zf.read(p) for p in pyd_files), (
+                      f"Missing .dep-v0 auditable metadata in {whl}"
+                  )
+                  sboms = [n for n in names if ".dist-info/sboms/" in n]
+                  assert len(sboms) == 1, f"Expected exactly 1 SBOM in {whl}, got {sboms}"
+          print("Verified .dep-v0 auditable metadata and single SBOM in", whls)
+          '@ | & $env:PY311 -
+
+          # Post-build wheel smoke tests
+          $abi3Whls = @(Get-Item "dist-wheels\*-cp311-abi3-*.whl")
+          $cp314tWhls = @(Get-Item "dist-wheels\*-cp314-cp314t-*.whl")
+          $abi3tWhls = @(Get-Item "dist-wheels\*-cp315-abi3t-*.whl")
+          if ($abi3Whls.Count -ne 1 -or $cp314tWhls.Count -ne 1 -or $abi3tWhls.Count -ne 1) {
+            throw "Unexpected wheel set in dist-wheels: $(Get-ChildItem dist-wheels | ForEach-Object Name)"
+          }
+
+          & $env:PY311 -m venv "$env:RUNNER_TEMP\smoke-cp311"
+          & "$env:RUNNER_TEMP\smoke-cp311\Scripts\python.exe" -m pip install --no-deps $abi3Whls[0].FullName
+          & "$env:RUNNER_TEMP\smoke-cp311\Scripts\python.exe" -c "import dromic_rs; assert dromic_rs.abi_version() == 4, dromic_rs.abi_version(); assert abs(dromic_rs.rhumb_distance_scalar(0.0, 0.0, 0.0, 1.0) - 111319.49079327357) < 1e-6; print('Windows cp311-abi3 smoke OK:', dromic_rs.cpu_isa())"
+
+          & $env:PY314T -m venv "$env:RUNNER_TEMP\smoke-cp314t"
+          & "$env:RUNNER_TEMP\smoke-cp314t\Scripts\python.exe" -m pip install --no-deps $cp314tWhls[0].FullName
+          & "$env:RUNNER_TEMP\smoke-cp314t\Scripts\python.exe" -c "import sys, dromic_rs; assert dromic_rs.abi_version() == 4, dromic_rs.abi_version(); assert not sys._is_gil_enabled(), 'GIL enabled on cp314t'; assert abs(dromic_rs.rhumb_distance_scalar(0.0, 0.0, 0.0, 1.0) - 111319.49079327357) < 1e-6; print('Windows cp314t smoke OK:', dromic_rs.cpu_isa())"
+
+          & $env:PY315T -m venv "$env:RUNNER_TEMP\smoke-cp315t"
+          & "$env:RUNNER_TEMP\smoke-cp315t\Scripts\python.exe" -m pip install --upgrade pip
+          & "$env:RUNNER_TEMP\smoke-cp315t\Scripts\python.exe" -m pip install --no-deps $abi3tWhls[0].FullName
+          & "$env:RUNNER_TEMP\smoke-cp315t\Scripts\python.exe" -c "import sys, dromic_rs; assert dromic_rs.abi_version() == 4, dromic_rs.abi_version(); assert not sys._is_gil_enabled(), 'GIL enabled on cp315-abi3t'; assert abs(dromic_rs.rhumb_distance_scalar(0.0, 0.0, 0.0, 1.0) - 111319.49079327357) < 1e-6; print('Windows cp315-abi3t smoke OK:', dromic_rs.cpu_isa())"
 
       - name: Upload Windows wheels
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: rust-wheels-windows
+          name: rust-wheels-windows-${{ matrix.target.arch }}
           path: dist-wheels/*.whl
 
   attest-and-stage:

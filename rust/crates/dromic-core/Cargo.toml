@@ -25,7 +25,8 @@ rustdoc-args = ["--cfg", "docsrs"]
 
 [features]
 default = ["std", "rayon"]
-std = []
+alloc = []
+std = ["alloc"]
 rayon = ["dep:rayon", "std"]
 libm = ["dep:libm"]
 

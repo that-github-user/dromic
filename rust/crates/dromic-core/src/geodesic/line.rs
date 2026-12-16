@@ -7,6 +7,9 @@
 //!
 //! 100% safe Rust (`#![deny(unsafe_code)]`), `#![no_std]` + `libm` compatible.
 
+#[cfg(any(feature = "std", feature = "alloc"))]
+use alloc::{vec, vec::Vec};
+
 use crate::constants::RAD2DEG;
 use crate::geodesic::constants::{a1m1f, a3f, c1f, c1pf, c3f};
 use crate::geodesic::scalar::{
@@ -14,6 +17,8 @@ use crate::geodesic::scalar::{
     atan2dx, azi_to_dromic, f_atan2, f_cos, f_hypot, f_sin, f_sqrt, gen_inverse_ellipsoid,
     lon_to_dromic, norm2, sin_cos_series, sincosdx,
 };
+#[cfg(any(feature = "std", feature = "alloc"))]
+use crate::math::f_ceil;
 use crate::math::{canon_zero, wrap_lon180, wrap360};
 use crate::pool::{ExecOpts, run_with_opts};
 
@@ -685,6 +690,49 @@ pub fn pack_geodesic_line_ellipsoid(
     GeodLineState::new_ellipsoid(lat1, lon1, azi1, ell).to_packed()
 }
 
+/// Pack a WGS84 geodesic line directly from `(lat1, lon1)` to `(lat2, lon2)` without an
+/// intermediate azimuth trig round-trip, returning `(packed_state, s12, azi1, azi2)`.
+///
+/// Both `azi1` and `azi2` are canonical forward azimuths in `[0, 360)`. On invalid inputs,
+/// returns `(invalid_packed_state, NaN, NaN, NaN)`.
+#[inline]
+pub fn pack_geodesic_line_from_inverse(
+    lat1: f64,
+    lon1: f64,
+    lat2: f64,
+    lon2: f64,
+) -> ([f64; GEOD_LINE_LEN], f64, f64, f64) {
+    pack_geodesic_line_from_inverse_ellipsoid(lat1, lon1, lat2, lon2, &WGS84_GEOD)
+}
+
+/// Pack a geodesic line on `ell` directly from `(lat1, lon1)` to `(lat2, lon2)` without an
+/// intermediate azimuth trig round-trip, returning `(packed_state, s12, azi1, azi2)`.
+///
+/// Both `azi1` and `azi2` are canonical forward azimuths in `[0, 360)`. On invalid inputs,
+/// returns `(invalid_packed_state, NaN, NaN, NaN)`.
+#[inline]
+pub fn pack_geodesic_line_from_inverse_ellipsoid(
+    lat1: f64,
+    lon1: f64,
+    lat2: f64,
+    lon2: f64,
+    ell: &GeodesicEllipsoid,
+) -> ([f64; GEOD_LINE_LEN], f64, f64, f64) {
+    let inv = gen_inverse_ellipsoid(ell, lat1, lon1, lat2, lon2, OUT_DISTANCE | OUT_AZIMUTH);
+    if inv.s12.is_nan() {
+        return (
+            GeodLineState::invalid(canon_zero(lat1), canon_zero(lon1), f64::NAN).to_packed(),
+            f64::NAN,
+            f64::NAN,
+            f64::NAN,
+        );
+    }
+    let az1 = azi_to_dromic(inv.azi1);
+    let az2 = azi_to_dromic(inv.azi2);
+    let line = GeodLineState::from_sincos_unchecked(lat1, lon1, az1, inv.salp1, inv.calp1, ell);
+    (line.to_packed(), inv.s12, az1, az2)
+}
+
 /// Evaluate `(lat2, lon2, azi2)` at distance `s12` from a packed `GEOD_LINE_LEN`-`f64` state.
 #[inline]
 pub fn geodesic_line_pos_packed_scalar(s12: f64, state: &[f64]) -> (f64, f64, f64) {
@@ -701,7 +749,8 @@ pub fn geodesic_line_pos_packed_scalar(s12: f64, state: &[f64]) -> (f64, f64, f6
 /// - Included endpoints are pinned exactly to canonical `(lat1, wrap_lon180(lon1))` and
 ///   `(lat2, wrap_lon180(lon2))`.
 /// - Domain-invalid endpoints return `NaN` arrays of length `n_points.unwrap_or(1)`.
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
+#[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
 #[allow(clippy::too_many_arguments)]
 pub fn geodesic_intermediate(
     lat1: f64,
@@ -729,7 +778,8 @@ pub fn geodesic_intermediate(
 }
 
 /// Sample equally spaced points along a geodesic on an arbitrary [`GeodesicEllipsoid`].
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
+#[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
 #[allow(clippy::too_many_arguments)]
 pub fn geodesic_intermediate_ellipsoid(
     lat1: f64,
@@ -781,7 +831,7 @@ pub fn geodesic_intermediate_ellipsoid(
             let n = 2usize.saturating_sub(initial_idx + terminus_idx);
             (n, 0.0)
         } else {
-            let n_segs_f = (s12 / ds_max).ceil();
+            let n_segs_f = f_ceil(s12 / ds_max);
             if !(n_segs_f.is_finite() && n_segs_f <= (usize::MAX as f64)) {
                 return Err("max_del_s produces too many segments.");
             }

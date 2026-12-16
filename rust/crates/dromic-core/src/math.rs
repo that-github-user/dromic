@@ -23,6 +23,9 @@ use crate::constants::{DEG2RAD, RAD2DEG};
 // Portable std / libm elementary math shims (100% safe Rust)
 // ---------------------------------------------------------------------------
 
+#[cfg(all(not(feature = "std"), not(feature = "libm")))]
+compile_error!("Enable either the `std` or `libm` feature");
+
 #[cfg(feature = "std")]
 #[inline(always)]
 pub(crate) fn f_sin(x: f64) -> f64 {
@@ -33,6 +36,12 @@ pub(crate) fn f_sin(x: f64) -> f64 {
 #[inline(always)]
 pub(crate) fn f_sin(x: f64) -> f64 {
     libm::sin(x)
+}
+
+#[cfg(all(not(feature = "std"), not(feature = "libm")))]
+#[inline(always)]
+pub(crate) fn f_sin(_x: f64) -> f64 {
+    0.0
 }
 
 #[cfg(feature = "std")]
@@ -47,6 +56,12 @@ pub(crate) fn f_cos(x: f64) -> f64 {
     libm::cos(x)
 }
 
+#[cfg(all(not(feature = "std"), not(feature = "libm")))]
+#[inline(always)]
+pub(crate) fn f_cos(_x: f64) -> f64 {
+    0.0
+}
+
 #[cfg(feature = "std")]
 #[inline(always)]
 pub(crate) fn f_tan(x: f64) -> f64 {
@@ -57,6 +72,30 @@ pub(crate) fn f_tan(x: f64) -> f64 {
 #[inline(always)]
 pub(crate) fn f_tan(x: f64) -> f64 {
     libm::tan(x)
+}
+
+#[cfg(all(not(feature = "std"), not(feature = "libm")))]
+#[inline(always)]
+pub(crate) fn f_tan(_x: f64) -> f64 {
+    0.0
+}
+
+#[cfg(feature = "std")]
+#[inline(always)]
+pub(crate) fn f_asin(x: f64) -> f64 {
+    x.asin()
+}
+
+#[cfg(all(not(feature = "std"), feature = "libm", feature = "alloc"))]
+#[inline(always)]
+pub(crate) fn f_asin(x: f64) -> f64 {
+    libm::asin(x)
+}
+
+#[cfg(all(not(feature = "std"), not(feature = "libm"), feature = "alloc"))]
+#[inline(always)]
+pub(crate) fn f_asin(_x: f64) -> f64 {
+    0.0
 }
 
 #[cfg(feature = "std")]
@@ -71,6 +110,12 @@ pub(crate) fn f_asinh(x: f64) -> f64 {
     libm::asinh(x)
 }
 
+#[cfg(all(not(feature = "std"), not(feature = "libm")))]
+#[inline(always)]
+pub(crate) fn f_asinh(_x: f64) -> f64 {
+    0.0
+}
+
 #[cfg(feature = "std")]
 #[inline(always)]
 pub(crate) fn f_atan2(y: f64, x: f64) -> f64 {
@@ -81,6 +126,12 @@ pub(crate) fn f_atan2(y: f64, x: f64) -> f64 {
 #[inline(always)]
 pub(crate) fn f_atan2(y: f64, x: f64) -> f64 {
     libm::atan2(y, x)
+}
+
+#[cfg(all(not(feature = "std"), not(feature = "libm")))]
+#[inline(always)]
+pub(crate) fn f_atan2(_y: f64, _x: f64) -> f64 {
+    0.0
 }
 
 #[cfg(feature = "std")]
@@ -95,6 +146,12 @@ pub(crate) fn f_sqrt(x: f64) -> f64 {
     libm::sqrt(x)
 }
 
+#[cfg(all(not(feature = "std"), not(feature = "libm")))]
+#[inline(always)]
+pub(crate) fn f_sqrt(_x: f64) -> f64 {
+    0.0
+}
+
 #[cfg(feature = "std")]
 #[inline(always)]
 pub(crate) fn f_hypot(x: f64, y: f64) -> f64 {
@@ -105,6 +162,12 @@ pub(crate) fn f_hypot(x: f64, y: f64) -> f64 {
 #[inline(always)]
 pub(crate) fn f_hypot(x: f64, y: f64) -> f64 {
     libm::hypot(x, y)
+}
+
+#[cfg(all(not(feature = "std"), not(feature = "libm")))]
+#[inline(always)]
+pub(crate) fn f_hypot(_x: f64, _y: f64) -> f64 {
+    0.0
 }
 
 #[cfg(feature = "std")]
@@ -119,6 +182,30 @@ pub(crate) fn f_rint(x: f64) -> f64 {
     libm::rint(x)
 }
 
+#[cfg(all(not(feature = "std"), not(feature = "libm")))]
+#[inline(always)]
+pub(crate) fn f_rint(_x: f64) -> f64 {
+    0.0
+}
+
+#[cfg(feature = "std")]
+#[inline(always)]
+pub(crate) fn f_ceil(x: f64) -> f64 {
+    x.ceil()
+}
+
+#[cfg(all(not(feature = "std"), feature = "libm", feature = "alloc"))]
+#[inline(always)]
+pub(crate) fn f_ceil(x: f64) -> f64 {
+    libm::ceil(x)
+}
+
+#[cfg(all(not(feature = "std"), not(feature = "libm"), feature = "alloc"))]
+#[inline(always)]
+pub(crate) fn f_ceil(_x: f64) -> f64 {
+    0.0
+}
+
 #[cfg(feature = "std")]
 #[inline(always)]
 pub(crate) fn f_fmod(x: f64, y: f64) -> f64 {
@@ -129,6 +216,12 @@ pub(crate) fn f_fmod(x: f64, y: f64) -> f64 {
 #[inline(always)]
 pub(crate) fn f_fmod(x: f64, y: f64) -> f64 {
     libm::fmod(x, y)
+}
+
+#[cfg(all(not(feature = "std"), not(feature = "libm")))]
+#[inline(always)]
+pub(crate) fn f_fmod(_x: f64, _y: f64) -> f64 {
+    0.0
 }
 
 // ---------------------------------------------------------------------------

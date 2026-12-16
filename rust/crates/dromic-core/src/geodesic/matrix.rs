@@ -286,31 +286,46 @@ fn run_pdist_square<T: GeodDistSlice + ?Sized>(
         #[cfg(feature = "rayon")]
         if is_par {
             use rayon::prelude::*;
-            out_mat[..m * m]
-                .par_chunks_mut(m)
+            let half = m / 2;
+            let (top, rem) = out_mat[..m * m].split_at_mut(half * m);
+            let (mid_slice, bot) = if m % 2 == 1 {
+                let (mid, bot) = rem.split_at_mut(m);
+                (Some(mid), bot)
+            } else {
+                (None, rem)
+            };
+            let eval_row = |i: usize, row: &mut [f64]| {
+                let lai = lats.get_f64(i);
+                let loi = lons.get_f64(i);
+                row[i] = if vertex_valid(lai, loi) {
+                    0.0
+                } else {
+                    f64::NAN
+                };
+                if i + 1 < m {
+                    T::eval_1tok(
+                        lai,
+                        loi,
+                        lats,
+                        lons,
+                        i + 1,
+                        m,
+                        ell,
+                        is_wgs84,
+                        &mut row[i + 1..m],
+                    );
+                }
+            };
+            top.par_chunks_mut(m)
+                .zip(bot.par_chunks_mut(m).rev())
                 .enumerate()
-                .for_each(|(i, row)| {
-                    let lai = lats.get_f64(i);
-                    let loi = lons.get_f64(i);
-                    row[i] = if vertex_valid(lai, loi) {
-                        0.0
-                    } else {
-                        f64::NAN
-                    };
-                    if i + 1 < m {
-                        T::eval_1tok(
-                            lai,
-                            loi,
-                            lats,
-                            lons,
-                            i + 1,
-                            m,
-                            ell,
-                            is_wgs84,
-                            &mut row[i + 1..m],
-                        );
-                    }
+                .for_each(|(i, (row_a, row_b))| {
+                    eval_row(i, row_a);
+                    eval_row(m - 1 - i, row_b);
                 });
+            if let Some(mid_row) = mid_slice {
+                eval_row(half, mid_row);
+            }
             return;
         }
         let _ = is_par;
@@ -338,7 +353,7 @@ fn run_pdist_square<T: GeodDistSlice + ?Sized>(
             }
         }
     });
-    mirror_upper_to_lower(&mut out_mat[..m * m], m);
+    mirror_upper_to_lower(&mut out_mat[..m * m], m, opts);
 }
 
 fn run_pdist_condensed<T: GeodDistSlice + ?Sized>(
@@ -366,7 +381,16 @@ fn run_pdist_condensed<T: GeodDistSlice + ?Sized>(
                 rows.push((i, head));
                 rest = tail;
             }
-            rows.into_par_iter().for_each(|(i, row)| {
+            let n_rows = rows.len();
+            let half = n_rows / 2;
+            let (left, rem) = rows.split_at_mut(half);
+            let (mid, right) = if n_rows % 2 == 1 {
+                let (m_sl, r_sl) = rem.split_at_mut(1);
+                (Some(&mut m_sl[0]), r_sl)
+            } else {
+                (None, rem)
+            };
+            let eval_row = |i: usize, row: &mut [f64]| {
                 T::eval_1tok(
                     lats.get_f64(i),
                     lons.get_f64(i),
@@ -378,7 +402,16 @@ fn run_pdist_condensed<T: GeodDistSlice + ?Sized>(
                     is_wgs84,
                     row,
                 );
-            });
+            };
+            left.par_iter_mut()
+                .zip(right.par_iter_mut().rev())
+                .for_each(|((i, row_a), (j, row_b))| {
+                    eval_row(*i, row_a);
+                    eval_row(*j, row_b);
+                });
+            if let Some((i, row_m)) = mid {
+                eval_row(*i, row_m);
+            }
             return;
         }
         let _ = is_par;
@@ -723,8 +756,11 @@ pub fn geodesic_path_length_ellipsoid_f64(
     run_path_length(lats, lons, ell, false, opts)
 }
 
-#[cfg(all(test, feature = "std"))]
+#[cfg(test)]
 mod tests {
+    #[cfg(not(feature = "std"))]
+    use std::{vec, vec::Vec};
+
     use super::*;
     use crate::geodesic::scalar::geodesic_distance_scalar;
 

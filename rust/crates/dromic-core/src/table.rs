@@ -25,25 +25,25 @@
 //! assert!((lat2 - 50.80).abs() < 1e-11 && (lon2 - (-1.09)).abs() < 1e-11);
 //! ```
 
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
+use alloc::{collections::BinaryHeap, vec::Vec};
+#[cfg(any(feature = "std", feature = "alloc"))]
 use core::cmp::Ordering;
 use core::f64::consts::PI;
-#[cfg(feature = "std")]
-use std::collections::BinaryHeap;
-#[cfg(feature = "std")]
+#[cfg(feature = "rayon")]
 use std::sync::OnceLock;
 
 use crate::constants::{
     C_CHI_MU, C_CHI_PHI, C_MU_PHI, C_PHI_MU, DEG2RAD, POLE_EPS, RAD2DEG, WGS84_A, WGS84_E2,
     WGS84_ONE_M_E2, WGS84_RQ,
 };
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
 use crate::geodesic::scalar::geodesic_distance_scalar;
 use crate::math::{
     add_lon_wrap180, ang_diff_prereduced, atan2d_lat, atan2d_wrap360, canon_zero, f_asinh, f_atan2,
     f_cos, f_hypot, f_sin, f_sqrt, f_tan, rem360_ieee, sincosd, sincosd_lat, wrap_lon180,
 };
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
 use crate::nearest_rhumb::PREFILTER_SLACK_M;
 #[cfg(feature = "rayon")]
 use crate::pool::compute_tile_size;
@@ -52,7 +52,7 @@ use crate::rhumb::batch::{
     FloatSlice, add_lon_wrap180_simd, convert_aux_cos_simd, convert_aux_simd, dclenshaw_eval6_simd,
     dsinc_from_cs_simd, sincos_rad_lt_pi2,
 };
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
 use crate::rhumb::matrix::{
     SoaVertices, cdist_from_soa, pdist_condensed_from_soa, pdist_square_from_soa,
 };
@@ -1187,7 +1187,8 @@ pub fn table_azimuth_1tok(
 /// Condensed upper-triangle pairwise distances directly from packed `(V, 11)` table state.
 ///
 /// Uses zero-trig SoA extraction + multi-ISA SIMD when `M >= 8`.
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
+#[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
 pub fn table_pdist_condensed(state: &[f64], out_cond: &mut [f64], opts: ExecOpts) {
     let m = state.len() / RHUMB_POINT_LEN;
     let k_pairs = (m * m.saturating_sub(1)) / 2;
@@ -1216,20 +1217,128 @@ pub fn table_pdist_condensed(state: &[f64], out_cond: &mut [f64], opts: ExecOpts
     }
 }
 
-/// Cache-blocked in-place upper -> lower triangle mirror guaranteeing `0-ULP` `mat[i,j] == mat[j,i]`.
+/// Cache-blocked (64x64 tiled) in-place upper -> lower triangle mirror guaranteeing `0-ULP`
+/// `mat[i, j] == mat[j, i]`, parallelized across balanced 64-row slabs under `rayon`.
 #[inline]
-pub(crate) fn mirror_upper_to_lower(mat: &mut [f64], m: usize) {
-    const BLK: usize = 32;
+pub(crate) fn mirror_upper_to_lower(mat: &mut [f64], m: usize, opts: ExecOpts) {
+    const BLK: usize = 64;
+    if m <= 1 {
+        return;
+    }
+
+    #[cfg(feature = "rayon")]
+    {
+        let k_pairs = (m * m.saturating_sub(1)) / 2;
+        if m >= 256 && opts.should_parallelize(k_pairs) {
+            let done = run_with_opts(k_pairs, opts, |is_par, _| {
+                if !is_par {
+                    return false;
+                }
+                use rayon::prelude::*;
+                let mut lowers: Vec<&mut [f64]> = Vec::with_capacity(m);
+                let mut uppers: Vec<&[f64]> = Vec::with_capacity(m);
+                for (r, row) in mat[..m * m].chunks_mut(m).enumerate() {
+                    let (lo, up) = row.split_at_mut(r);
+                    lowers.push(lo);
+                    uppers.push(&*up);
+                }
+                let uppers_ref: &[&[f64]] = &uppers;
+                let n_slabs = m.div_ceil(BLK);
+                let mut slabs: Vec<(usize, &mut [&mut [f64]])> = Vec::with_capacity(n_slabs);
+                let mut rem_lowers = lowers.as_mut_slice();
+                for s in 0..n_slabs {
+                    let take = BLK.min(rem_lowers.len());
+                    let (head, tail) = rem_lowers.split_at_mut(take);
+                    slabs.push((s * BLK, head));
+                    rem_lowers = tail;
+                }
+                let half_slabs = slabs.len() / 2;
+                let (left_slabs, right_slabs) = slabs.split_at_mut(half_slabs);
+                let (mid_slab, right_rev) = if right_slabs.len() > half_slabs {
+                    let (mid, rest) = right_slabs.split_at_mut(1);
+                    (Some(&mut mid[0]), rest)
+                } else {
+                    (None, right_slabs)
+                };
+
+                let fill_slab = |j0: usize, slab: &mut [&mut [f64]]| {
+                    let cols_j = slab.len();
+                    let j1 = j0 + cols_j;
+                    let mut tile = [[0.0_f64; BLK]; BLK];
+                    let mut i0 = 0;
+                    while i0 < j1 {
+                        let i1 = (i0 + BLK).min(j1);
+                        if i0 == j0 {
+                            for (dj, row_j) in slab.iter_mut().enumerate().skip(1) {
+                                let j = j0 + dj;
+                                let dst = &mut row_j[j0..j];
+                                for (di, slot) in dst.iter_mut().enumerate() {
+                                    let i = j0 + di;
+                                    *slot = uppers_ref[i][j - i];
+                                }
+                            }
+                        } else {
+                            let rows_i = i1 - i0;
+                            for (di, upper_row) in uppers_ref[i0..i1].iter().enumerate() {
+                                let i = i0 + di;
+                                let src = &upper_row[j0 - i..j1 - i];
+                                for (dj, &val) in src.iter().enumerate() {
+                                    tile[dj][di] = val;
+                                }
+                            }
+                            for (dj, row_j) in slab.iter_mut().enumerate() {
+                                row_j[i0..i1].copy_from_slice(&tile[dj][..rows_i]);
+                            }
+                        }
+                        i0 += BLK;
+                    }
+                };
+
+                left_slabs
+                    .par_iter_mut()
+                    .zip(right_rev.par_iter_mut().rev())
+                    .for_each(|((j0_a, slab_a), (j0_b, slab_b))| {
+                        fill_slab(*j0_a, slab_a);
+                        fill_slab(*j0_b, slab_b);
+                    });
+                if let Some((j0_m, slab_m)) = mid_slab {
+                    fill_slab(*j0_m, slab_m);
+                }
+                true
+            });
+            if done {
+                return;
+            }
+        }
+    }
+    let _ = opts;
+
+    let mut tile = [[0.0_f64; BLK]; BLK];
     let mut i0 = 0;
     while i0 < m {
         let i1 = (i0 + BLK).min(m);
+        let rows_i = i1 - i0;
         let mut j0 = i0;
         while j0 < m {
             let j1 = (j0 + BLK).min(m);
-            for i in i0..i1 {
-                let j_start = j0.max(i + 1);
-                for j in j_start..j1 {
-                    mat[j * m + i] = mat[i * m + j];
+            let cols_j = j1 - j0;
+            if i0 == j0 {
+                for i in i0..i1 {
+                    let row_i = i * m;
+                    for j in (i + 1)..j1 {
+                        mat[j * m + i] = mat[row_i + j];
+                    }
+                }
+            } else {
+                for di in 0..rows_i {
+                    let src = &mat[(i0 + di) * m + j0..(i0 + di) * m + j1];
+                    for dj in 0..cols_j {
+                        tile[dj][di] = src[dj];
+                    }
+                }
+                for (dj, tile_row) in tile.iter().enumerate().take(cols_j) {
+                    let dst_off = (j0 + dj) * m + i0;
+                    mat[dst_off..dst_off + rows_i].copy_from_slice(&tile_row[..rows_i]);
                 }
             }
             j0 += BLK;
@@ -1242,7 +1351,8 @@ pub(crate) fn mirror_upper_to_lower(mat: &mut [f64], m: usize) {
 ///
 /// Guarantees `0-ULP` bitwise symmetry `out_mat[i * m + j] == out_mat[j * m + i]`.
 /// Uses zero-trig SoA extraction + multi-ISA SIMD when `M >= 8`.
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
+#[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
 pub fn table_pdist_square(state: &[f64], out_mat: &mut [f64], opts: ExecOpts) {
     let m = state.len() / RHUMB_POINT_LEN;
     if m == 0 || out_mat.len() < m * m {
@@ -1266,14 +1376,15 @@ pub fn table_pdist_square(state: &[f64], out_mat: &mut [f64], opts: ExecOpts) {
             out_mat[base + j] = rhumb_point_distance(si, sj);
         }
     }
-    mirror_upper_to_lower(&mut out_mat[..m * m], m);
+    mirror_upper_to_lower(&mut out_mat[..m * m], m, opts);
 }
 
 /// Pairwise `(M, N)` rhumb distances between two packed `(M, 11)` and `(N, 11)` table states.
 ///
 /// Uses zero-trig SoA extraction + multi-ISA SIMD when `M * N >= 64 && N >= 4` (including all
 /// `M * N >= TABLE_CDIST_SOA_THRESHOLD`).
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
+#[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
 pub fn table_cdist(state1: &[f64], state2: &[f64], out_mat: &mut [f64], opts: ExecOpts) {
     let m = state1.len() / RHUMB_POINT_LEN;
     let n = state2.len() / RHUMB_POINT_LEN;
@@ -1482,7 +1593,7 @@ pub fn table_ecef_dist_sq(
     });
 }
 
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
 struct EcefWithinRadiusKernel<'a> {
     pts: &'a [[f64; 3]],
     base_idx: usize,
@@ -1492,7 +1603,7 @@ struct EcefWithinRadiusKernel<'a> {
     r_guard_sq: f64,
 }
 
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
 impl SimdKernel for EcefWithinRadiusKernel<'_> {
     type Output = Vec<isize>;
     #[inline(always)]
@@ -1556,23 +1667,31 @@ impl SimdKernel for EcefWithinRadiusKernel<'_> {
 
 /// Cap medium-size ECEF scans (`<= 262_144` points) to a cached `<= 4`-thread pool so
 /// 28+ extra workers on high-core hosts do not contend on a `~15 us` 4-way `rayon::join`.
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
 #[inline]
 fn ecef_small_threads(requested: Option<usize>) -> Option<usize> {
-    static MAX_SMALL: OnceLock<usize> = OnceLock::new();
-    let cap = *MAX_SMALL.get_or_init(|| {
-        std::thread::available_parallelism()
-            .map(|p| p.get())
-            .unwrap_or(1)
-            .clamp(1, 4)
-    });
-    Some(requested.unwrap_or(cap).min(cap))
+    #[cfg(feature = "rayon")]
+    {
+        static MAX_SMALL: OnceLock<usize> = OnceLock::new();
+        let cap = *MAX_SMALL.get_or_init(|| {
+            std::thread::available_parallelism()
+                .map(|p| p.get())
+                .unwrap_or(1)
+                .clamp(1, 4)
+        });
+        Some(requested.unwrap_or(cap).min(cap))
+    }
+    #[cfg(not(feature = "rayon"))]
+    {
+        requested
+    }
 }
 
 /// Return ascending `isize` indices of vertices with 3-D ECEF `dist_sq <= r_guard_sq`.
 ///
 /// `NaN` rows satisfy `(NaN <= r_guard_sq) == false` and are never emitted.
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
+#[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
 pub fn table_within_radius_ecef_candidates(
     ecef: &[f64],
     qx: f64,
@@ -1670,7 +1789,8 @@ pub fn table_within_radius_ecef_candidates(
 /// Fused ECEF-prefiltered exact rhumb `within_radius` query returning `(indices, distances)`.
 ///
 /// Results are sorted deterministically by ascending `(dist, idx)`. Never returns `NaN` rows.
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
+#[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
 pub fn table_within_radius_rhumb(
     state: &[f64],
     ecef: &[f64],
@@ -1720,31 +1840,31 @@ pub fn table_within_radius_rhumb(
 }
 
 /// Max-heap entry ordered by `(dist, idx)` so popping removes the worst (largest) candidate.
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
 #[derive(Copy, Clone, Debug)]
 struct HeapItem {
     dist: f64,
     idx: usize,
 }
 
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
 impl PartialEq for HeapItem {
     fn eq(&self, other: &Self) -> bool {
         self.dist.to_bits() == other.dist.to_bits() && self.idx == other.idx
     }
 }
 
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
 impl Eq for HeapItem {}
 
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
 impl PartialOrd for HeapItem {
     fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
         Some(self.cmp(other))
     }
 }
 
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
 impl Ord for HeapItem {
     fn cmp(&self, other: &Self) -> Ordering {
         self.dist
@@ -1753,7 +1873,7 @@ impl Ord for HeapItem {
     }
 }
 
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
 #[inline]
 fn push_top_k(heap: &mut BinaryHeap<HeapItem>, k: usize, dist: f64, idx: usize) {
     if !dist.is_finite() {
@@ -1770,7 +1890,7 @@ fn push_top_k(heap: &mut BinaryHeap<HeapItem>, k: usize, dist: f64, idx: usize) 
     }
 }
 
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
 struct EcefNearestKChunkKernel<'a> {
     pts: &'a [[f64; 3]],
     base_idx: usize,
@@ -1780,7 +1900,7 @@ struct EcefNearestKChunkKernel<'a> {
     k: usize,
 }
 
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
 impl SimdKernel for EcefNearestKChunkKernel<'_> {
     type Output = BinaryHeap<HeapItem>;
     #[inline(always)]
@@ -1873,7 +1993,8 @@ impl SimdKernel for EcefNearestKChunkKernel<'_> {
 ///
 /// Guarantees **zero false negatives**, deterministic ascending `(dist, idx)` tie-breaking,
 /// zero `O(V)` temporary array allocations, and never returns `NaN` rows.
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
+#[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
 pub fn table_nearest_k_rhumb(
     state: &[f64],
     ecef: &[f64],
@@ -2058,7 +2179,8 @@ pub fn table_nearest_k_rhumb(
 /// and `(V, 3)` ECEF cache. Because Euclidean 3D chord length never exceeds geodesic surface
 /// distance on a convex ellipsoid, guarantees **zero false negatives**, deterministic ascending
 /// `(dist, idx)` order, and never returns `NaN` rows.
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
+#[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
 pub fn table_within_radius_geodesic(
     state: &[f64],
     ecef: &[f64],
@@ -2138,7 +2260,8 @@ pub fn table_within_radius_geodesic(
 ///
 /// Guarantees **zero false negatives**, deterministic ascending `(dist, idx)` tie-breaking,
 /// zero `O(V)` temporary array allocations, and never returns `NaN` rows.
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
+#[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
 pub fn table_nearest_k_geodesic(
     state: &[f64],
     ecef: &[f64],
@@ -2326,8 +2449,11 @@ pub fn table_nearest_k_geodesic(
     (out_idx, out_d)
 }
 
-#[cfg(all(test, feature = "std"))]
+#[cfg(test)]
 mod tests {
+    #[cfg(not(feature = "std"))]
+    use std::vec;
+
     use super::*;
     use crate::rhumb::scalar::{rhumb_direct_scalar, rhumb_inverse_scalar};
 
@@ -2349,6 +2475,7 @@ mod tests {
         assert_eq!(rhumb_point_azimuth(&p1, &p2), az_p);
     }
 
+    #[cfg(any(feature = "std", feature = "alloc"))]
     #[test]
     fn table_pdist_symmetry_and_spatial_queries() {
         let lats = [0.0, 0.0, 1.0, 36.85, 90.0, 95.0, f64::NAN, 0.0];
@@ -2417,6 +2544,7 @@ mod tests {
         assert!(!gidx_all.contains(&5) && !gidx_all.contains(&6));
     }
 
+    #[cfg(any(feature = "std", feature = "alloc"))]
     #[test]
     fn table_simd_build_line_batch_cdist_edges_and_1tok() {
         // Test SIMD build_point_table against scalar pack_rhumb_point across [-180, 180], [0, 360], poles, NaN
@@ -2578,6 +2706,7 @@ mod tests {
         }
     }
 
+    #[cfg(any(feature = "std", feature = "alloc"))]
     #[test]
     fn table_ecef_simd_parallel_within_radius_and_nearest_k_parity() {
         // Exercises parallel AVX2+FMA EcefWithinRadiusKernel, EcefNearestKChunkKernel & EcefDistSqKernel (v >= 40_960)
@@ -2655,6 +2784,44 @@ mod tests {
                 assert!(d2_mt[i].is_nan());
             } else {
                 assert_eq!(d2_1t[i].to_bits(), d2_mt[i].to_bits());
+            }
+        }
+    }
+
+    #[test]
+    fn mirror_upper_to_lower_tiled_serial_and_parallel_exact() {
+        let par_opts = ExecOpts {
+            parallel: true,
+            parallel_threshold: 1,
+            threads: None,
+        };
+        for &m in &[1usize, 2, 63, 64, 65, 129, 256, 300, 321] {
+            let mut m_1t = vec![-1.0_f64; m * m];
+            let mut m_mt = vec![-1.0_f64; m * m];
+            for i in 0..m {
+                m_1t[i * m + i] = (i as f64) * 0.5;
+                m_mt[i * m + i] = (i as f64) * 0.5;
+                for j in (i + 1)..m {
+                    let val = (i as f64) * 1000.0 + (j as f64) + 0.125;
+                    m_1t[i * m + j] = val;
+                    m_mt[i * m + j] = val;
+                }
+            }
+            mirror_upper_to_lower(&mut m_1t, m, ExecOpts::SERIAL);
+            mirror_upper_to_lower(&mut m_mt, m, par_opts);
+            for i in 0..m {
+                for j in 0..m {
+                    assert_eq!(
+                        m_1t[i * m + j].to_bits(),
+                        m_mt[i * m + j].to_bits(),
+                        "mirror 1T!=MT at m={m} ({i},{j})"
+                    );
+                    assert_eq!(
+                        m_mt[i * m + j].to_bits(),
+                        m_mt[j * m + i].to_bits(),
+                        "mirror not symmetric at m={m} ({i},{j})"
+                    );
+                }
             }
         }
     }

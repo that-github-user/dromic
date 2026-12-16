@@ -872,6 +872,14 @@ def rhumb_inverse_tiny_1d(
         and lon1.flags.c_contiguous
         and lat2.flags.c_contiguous
         and lon2.flags.c_contiguous
+        and lat1.flags.aligned
+        and lon1.flags.aligned
+        and lat2.flags.aligned
+        and lon2.flags.aligned
+        and lat1.dtype.isnative
+        and lon1.dtype.isnative
+        and lat2.dtype.isnative
+        and lon2.dtype.isnative
     ):
         out_azi = np.empty(n, dtype=np.float64)
         out_s12 = np.empty(n, dtype=np.float64)
@@ -1089,6 +1097,14 @@ def rhumb_direct_tiny_1d(
         and lon1.flags.c_contiguous
         and azi.flags.c_contiguous
         and s12.flags.c_contiguous
+        and lat1.flags.aligned
+        and lon1.flags.aligned
+        and azi.flags.aligned
+        and s12.flags.aligned
+        and lat1.dtype.isnative
+        and lon1.dtype.isnative
+        and azi.dtype.isnative
+        and s12.dtype.isnative
     ):
         out_la2 = np.empty(n, dtype=np.float64)
         out_lo2 = np.empty(n, dtype=np.float64)
@@ -2543,6 +2559,14 @@ def rhumb_distance_tiny_1d(
         and lon1.flags.c_contiguous
         and lat2.flags.c_contiguous
         and lon2.flags.c_contiguous
+        and lat1.flags.aligned
+        and lon1.flags.aligned
+        and lat2.flags.aligned
+        and lon2.flags.aligned
+        and lat1.dtype.isnative
+        and lon1.dtype.isnative
+        and lat2.dtype.isnative
+        and lon2.dtype.isnative
     ):
         out = np.empty(n, dtype=np.float64)
         b_la1: Any = lat1
@@ -2580,6 +2604,14 @@ def rhumb_azimuth_tiny_1d(
         and lon1.flags.c_contiguous
         and lat2.flags.c_contiguous
         and lon2.flags.c_contiguous
+        and lat1.flags.aligned
+        and lon1.flags.aligned
+        and lat2.flags.aligned
+        and lon2.flags.aligned
+        and lat1.dtype.isnative
+        and lon1.dtype.isnative
+        and lat2.dtype.isnative
+        and lon2.dtype.isnative
     ):
         out = np.empty(n, dtype=np.float64)
         b_la1: Any = lat1

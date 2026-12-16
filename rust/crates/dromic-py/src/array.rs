@@ -20,9 +20,9 @@ use pyo3::prelude::*;
 use pyo3::types::{PyList, PyTuple};
 
 static DEFAULT_RHUMB_PARALLEL: AtomicBool = AtomicBool::new(true);
-static DEFAULT_RHUMB_PARALLEL_THRESHOLD: AtomicUsize = AtomicUsize::new(512);
+static DEFAULT_RHUMB_PARALLEL_THRESHOLD: AtomicUsize = AtomicUsize::new(2048);
 static DEFAULT_GEOD_PARALLEL: AtomicBool = AtomicBool::new(true);
-static DEFAULT_GEOD_PARALLEL_THRESHOLD: AtomicUsize = AtomicUsize::new(512);
+static DEFAULT_GEOD_PARALLEL_THRESHOLD: AtomicUsize = AtomicUsize::new(1024);
 static PYARRAY_TYPE: OnceLock<usize> = OnceLock::new();
 static F64_DESCR: OnceLock<usize> = OnceLock::new();
 
@@ -175,31 +175,41 @@ pub fn inspect_4_fast<'a>(
                 if n == 0 {
                     return Matched4::F64(&[], &[], &[], &[]);
                 }
+                let p_a = (*fa).data.cast::<f64>();
+                let p_b = (*fb).data.cast::<f64>();
+                let p_c = (*fc).data.cast::<f64>();
+                let p_d = (*fd).data.cast::<f64>();
+                if !(p_a.is_aligned() && p_b.is_aligned() && p_c.is_aligned() && p_d.is_aligned()) {
+                    return Matched4::Fallback;
+                }
                 return Matched4::F64(
-                    std::slice::from_raw_parts((*fa).data.cast::<f64>(), n),
-                    std::slice::from_raw_parts((*fb).data.cast::<f64>(), n),
-                    std::slice::from_raw_parts((*fc).data.cast::<f64>(), n),
-                    std::slice::from_raw_parts((*fd).data.cast::<f64>(), n),
+                    std::slice::from_raw_parts(p_a, n),
+                    std::slice::from_raw_parts(p_b, n),
+                    std::slice::from_raw_parts(p_c, n),
+                    std::slice::from_raw_parts(p_d, n),
                 );
             }
             if tn == NPY_TYPES::NPY_FLOAT as std::ffi::c_int {
                 if n == 0 {
                     return Matched4::F32(&[], &[], &[], &[]);
                 }
+                let p_a = (*fa).data.cast::<f32>();
+                let p_b = (*fb).data.cast::<f32>();
+                let p_c = (*fc).data.cast::<f32>();
+                let p_d = (*fd).data.cast::<f32>();
+                if !(p_a.is_aligned() && p_b.is_aligned() && p_c.is_aligned() && p_d.is_aligned()) {
+                    return Matched4::Fallback;
+                }
                 return Matched4::F32(
-                    std::slice::from_raw_parts((*fa).data.cast::<f32>(), n),
-                    std::slice::from_raw_parts((*fb).data.cast::<f32>(), n),
-                    std::slice::from_raw_parts((*fc).data.cast::<f32>(), n),
-                    std::slice::from_raw_parts((*fd).data.cast::<f32>(), n),
+                    std::slice::from_raw_parts(p_a, n),
+                    std::slice::from_raw_parts(p_b, n),
+                    std::slice::from_raw_parts(p_c, n),
+                    std::slice::from_raw_parts(p_d, n),
                 );
             }
             return Matched4::Fallback;
         }
         if nd_a == 0 && (*fb).nd == 0 && (*fc).nd == 0 && (*fd).nd == 0 {
-            let req = NPY_ARRAY_ALIGNED;
-            if ((*fa).flags & (*fb).flags & (*fc).flags & (*fd).flags & req) != req {
-                return Matched4::Fallback;
-            }
             let read0 = |f: *mut npyffi::PyArrayObject_fields| -> Option<f64> {
                 let d = _PyDataType_GET_ITEM_DATA((*f).descr);
                 if !is_native_byteorder((*d).byteorder as u8) {
@@ -207,9 +217,9 @@ pub fn inspect_4_fast<'a>(
                 }
                 let tn = (*d).type_num;
                 if tn == NPY_TYPES::NPY_DOUBLE as std::ffi::c_int {
-                    Some(*(*f).data.cast::<f64>())
+                    Some((*f).data.cast::<f64>().read_unaligned())
                 } else if tn == NPY_TYPES::NPY_FLOAT as std::ffi::c_int {
-                    Some(f64::from(*(*f).data.cast::<f32>()))
+                    Some(f64::from((*f).data.cast::<f32>().read_unaligned()))
                 } else {
                     None
                 }
@@ -256,6 +266,9 @@ pub fn try_out1_1d_disjoint<'py>(
             return None;
         }
         let ptr = (*fo).data.cast::<f64>();
+        if ptr.is_null() || !ptr.is_aligned() {
+            return None;
+        }
         if n > 0 {
             let o0 = ptr as usize;
             let o1 = o0.saturating_add(n.saturating_mul(8));
@@ -429,6 +442,84 @@ pub fn is_array_writeable<T: Element, D: numpy::ndarray::Dimension>(
     unsafe { ((*_PyArray_GET_ITEM_DATA(arr.as_array_ptr())).flags & NPY_ARRAY_WRITEABLE) != 0 }
 }
 
+/// Check whether a NumPy array has `NPY_ARRAY_ALIGNED` set and its data pointer satisfies
+/// Rust's alignment requirement for `T`.
+#[inline]
+pub fn is_array_aligned<T: Element, D: numpy::ndarray::Dimension>(
+    arr: &Bound<'_, PyArray<T, D>>,
+) -> bool {
+    // SAFETY: `arr.as_array_ptr()` is a valid non-null `PyArrayObject*` while `arr` is alive.
+    let flag =
+        unsafe { ((*_PyArray_GET_ITEM_DATA(arr.as_array_ptr())).flags & NPY_ARRAY_ALIGNED) != 0 };
+    let ptr = arr.data();
+    flag && !ptr.is_null() && ptr.is_aligned()
+}
+
+/// Copy `len` contiguous `T` elements from a potentially unaligned pointer into an aligned `Vec<T>`.
+///
+/// # Safety
+/// `src` must point to `len * size_of::<T>()` initialized readable bytes.
+#[inline]
+pub unsafe fn copy_unaligned_vec<T: Copy>(src: *const T, len: usize) -> Vec<T> {
+    let mut out = Vec::<T>::with_capacity(len);
+    if len > 0 {
+        // SAFETY: Byte-level copy has alignment 1 and never constructs misaligned `&[T]`.
+        unsafe {
+            std::ptr::copy_nonoverlapping(
+                src.cast::<u8>(),
+                out.as_mut_ptr().cast::<u8>(),
+                len * std::mem::size_of::<T>(),
+            );
+            out.set_len(len);
+        }
+    }
+    out
+}
+
+/// Append `len` contiguous `f64` elements from a potentially unaligned pointer into `dst`.
+///
+/// # Safety
+/// `src` must point to `len * 8` initialized readable bytes.
+#[inline]
+unsafe fn extend_unaligned_f64(src: *const f64, len: usize, dst: &mut Vec<f64>) {
+    if len == 0 {
+        return;
+    }
+    let old_len = dst.len();
+    dst.reserve(len);
+    // SAFETY: Byte-level copy has alignment 1 and never constructs misaligned `&[f64]`.
+    unsafe {
+        std::ptr::copy_nonoverlapping(
+            src.cast::<u8>(),
+            dst.as_mut_ptr().add(old_len).cast::<u8>(),
+            len * std::mem::size_of::<f64>(),
+        );
+        dst.set_len(old_len + len);
+    }
+}
+
+/// Append `len` contiguous `f32` elements (widened to `f64`) from a potentially unaligned pointer.
+///
+/// # Safety
+/// `src` must point to `len * 4` initialized readable bytes.
+#[inline]
+unsafe fn extend_unaligned_f32_to_f64(src: *const f32, len: usize, dst: &mut Vec<f64>) {
+    if len == 0 {
+        return;
+    }
+    if src.is_aligned() {
+        let s = unsafe { std::slice::from_raw_parts(src, len) };
+        dst.extend(s.iter().map(|&v| f64::from(v)));
+    } else {
+        let base = src.cast::<u8>();
+        dst.reserve(len);
+        for i in 0..len {
+            let v = unsafe { base.add(i * 4).cast::<f32>().read_unaligned() };
+            dst.push(f64::from(v));
+        }
+    }
+}
+
 /// Format a Rust slice of dimensions as a Python tuple string, e.g. `(3,)` or `(3, 4)`.
 pub fn format_shape(shape: &[usize]) -> String {
     match shape.len() {
@@ -555,6 +646,18 @@ pub type F64ArrayQuad<'py> = (
     Bound<'py, PyArrayDyn<f64>>,
 );
 
+/// 8-tuple of dynamic `f64` NumPy arrays returned by full differential geodesic inverse batches.
+pub type F64ArrayOctet<'py> = (
+    Bound<'py, PyArrayDyn<f64>>,
+    Bound<'py, PyArrayDyn<f64>>,
+    Bound<'py, PyArrayDyn<f64>>,
+    Bound<'py, PyArrayDyn<f64>>,
+    Bound<'py, PyArrayDyn<f64>>,
+    Bound<'py, PyArrayDyn<f64>>,
+    Bound<'py, PyArrayDyn<f64>>,
+    Bound<'py, PyArrayDyn<f64>>,
+);
+
 /// Triple `(leg_idx, xtd, atd)` returned by native `*_nearest_on_path` batch kernels.
 pub type NearestPathTriple<'py> = (
     Bound<'py, PyArray1<isize>>,
@@ -588,7 +691,12 @@ pub unsafe fn out_isize_1d_as_slice_mut<'a>(
     if len == 0 {
         return &mut [];
     }
-    unsafe { std::slice::from_raw_parts_mut(arr.data(), len) }
+    let ptr = arr.data();
+    assert!(
+        ptr.is_aligned(),
+        "out_isize_1d_as_slice_mut requires aligned isize buffer"
+    );
+    unsafe { std::slice::from_raw_parts_mut(ptr, len) }
 }
 
 /// Allocate an uninitialized C-contiguous 2-D `f64` NumPy array of shape `(rows, cols)`.
@@ -808,13 +916,99 @@ pub fn broadcast_shape_many(shapes: &[&[usize]]) -> PyResult<(Vec<usize>, usize)
     Ok((out, n))
 }
 
-/// Obtain a mutable `&mut [f64]` slice to a validated, C-contiguous, writeable `PyArrayDyn<f64>`.
+/// Alignment-safe mutable view over a validated C-contiguous writeable `f64` NumPy output array.
+///
+/// Borrows `&mut [f64]` directly (zero-copy) when aligned, or stages into an aligned `Vec<f64>`
+/// and copies the bytes back via `ptr::copy_nonoverlapping` (`*mut u8`, alignment 1) on drop
+/// when the underlying NumPy buffer is unaligned.
+pub enum OutBuf<'a> {
+    Direct(&'a mut [f64]),
+    Staged { dst: *mut u8, buf: Vec<f64> },
+}
+
+impl<'a> OutBuf<'a> {
+    /// Create an alignment-safe mutable view over a validated C-contiguous writeable `PyArrayDyn<f64>`.
+    ///
+    /// # Safety
+    /// Caller MUST ensure:
+    /// 1. `arr` is C-contiguous and writeable (verified by `validate_out1` or newly allocated)
+    ///    and has at least `len` elements.
+    /// 2. No active shared or mutable Rust references alias `arr`'s backing memory (all aliased
+    ///    inputs must already have been copied into owned `Vec`s, and multiple outputs proven disjoint).
+    #[inline]
+    pub unsafe fn from_dyn(arr: &'a Bound<'_, PyArrayDyn<f64>>, len: usize) -> Self {
+        if len == 0 {
+            return Self::Direct(&mut []);
+        }
+        let ptr = arr.data();
+        if ptr.is_aligned() {
+            // SAFETY: Verified aligned, C-contiguous, writeable, and disjoint.
+            Self::Direct(unsafe { std::slice::from_raw_parts_mut(ptr, len) })
+        } else {
+            Self::Staged {
+                dst: ptr.cast::<u8>(),
+                buf: vec![0.0; len],
+            }
+        }
+    }
+
+    /// Create an alignment-safe mutable view over a validated C-contiguous writeable 1-D `PyArray1<f64>`.
+    ///
+    /// # Safety
+    /// Caller MUST ensure `arr` is C-contiguous, writeable, has at least `len` elements, and is
+    /// disjoint from all active shared/mutable borrows.
+    #[inline]
+    pub unsafe fn from_1d(arr: &'a Bound<'_, PyArray1<f64>>, len: usize) -> Self {
+        if len == 0 {
+            return Self::Direct(&mut []);
+        }
+        let ptr = arr.data();
+        if ptr.is_aligned() {
+            // SAFETY: Verified aligned, C-contiguous, writeable, and disjoint.
+            Self::Direct(unsafe { std::slice::from_raw_parts_mut(ptr, len) })
+        } else {
+            Self::Staged {
+                dst: ptr.cast::<u8>(),
+                buf: vec![0.0; len],
+            }
+        }
+    }
+
+    /// Borrow the aligned mutable `&mut [f64]` slice for kernel execution.
+    #[inline]
+    pub fn as_mut_slice(&mut self) -> &mut [f64] {
+        match self {
+            Self::Direct(s) => s,
+            Self::Staged { buf, .. } => buf.as_mut_slice(),
+        }
+    }
+}
+
+impl Drop for OutBuf<'_> {
+    #[inline]
+    fn drop(&mut self) {
+        if let Self::Staged { dst, buf } = self {
+            // SAFETY: `dst` points to `buf.len() * 8` valid writeable bytes of the validated
+            // C-contiguous `out=` array; `u8` copy has alignment 1.
+            unsafe {
+                std::ptr::copy_nonoverlapping(
+                    buf.as_ptr().cast::<u8>(),
+                    *dst,
+                    buf.len() * std::mem::size_of::<f64>(),
+                );
+            }
+        }
+    }
+}
+
+/// Obtain a mutable `&mut [f64]` slice to a freshly allocated, aligned, C-contiguous `PyArrayDyn<f64>`.
+///
+/// For user-provided `out=` arrays (which may be unaligned), use [`OutBuf::from_dyn`] instead.
 ///
 /// # Safety
 /// Caller MUST ensure:
-/// 1. `arr` is C-contiguous and writeable (verified by `validate_out1` or newly allocated).
-/// 2. No active shared or mutable Rust references alias `arr`'s backing memory (all aliased
-///    inputs must already have been copied into owned `Vec`s, and `out0`/`out1` proven disjoint).
+/// 1. `arr` is aligned, C-contiguous, and writeable (e.g., freshly allocated via `alloc_f64_dyn`).
+/// 2. No active shared or mutable Rust references alias `arr`'s backing memory.
 #[inline]
 #[allow(clippy::mut_from_ref)]
 pub unsafe fn out_as_slice_mut<'a>(
@@ -824,18 +1018,25 @@ pub unsafe fn out_as_slice_mut<'a>(
     if len == 0 {
         return &mut [];
     }
-    // SAFETY: Checked by caller invariants above.
-    unsafe { std::slice::from_raw_parts_mut(arr.data(), len) }
+    let ptr = arr.data();
+    assert!(
+        ptr.is_aligned(),
+        "out_as_slice_mut requires aligned f64 buffer; use OutBuf::from_dyn for user out="
+    );
+    // SAFETY: Checked by caller invariants and alignment assertion above.
+    unsafe { std::slice::from_raw_parts_mut(ptr, len) }
 }
 
-/// Zero-copy `f64` or `f32` NumPy input array handle.
+/// Zero-copy scalar, `f64`, or `f32` NumPy input handle.
 pub enum FloatInput<'py> {
+    Scalar(f64),
     F64(Bound<'py, PyArrayDyn<f64>>),
     F32(Bound<'py, PyArrayDyn<f32>>),
 }
 
 impl<'py> FloatInput<'py> {
-    /// Extract a `FloatInput` with zero copies for native `float64`/`float32` ndarrays,
+    /// Extract a `FloatInput` with zero copies for native `float64`/`float32` ndarrays and
+    /// Python/NumPy scalar numbers (avoiding `py.import("numpy")` on mixed scalar+array calls),
     /// falling back to `numpy.asarray(obj, dtype=float64)` for other dtypes or array-likes.
     #[inline]
     pub fn from_py(py: Python<'py>, obj: &Bound<'py, PyAny>) -> PyResult<Self> {
@@ -844,6 +1045,11 @@ impl<'py> FloatInput<'py> {
         }
         if let Ok(a) = obj.cast::<PyArrayDyn<f32>>() {
             return Ok(Self::F32(a.clone()));
+        }
+        if !obj.is_instance_of::<PyUntypedArray>()
+            && let Ok(v) = obj.extract::<f64>()
+        {
+            return Ok(Self::Scalar(v));
         }
         let np = py.import("numpy")?;
         let coerced = np.call_method1("asarray", (obj, f64::get_dtype(py)))?;
@@ -856,6 +1062,7 @@ impl<'py> FloatInput<'py> {
     #[inline]
     pub fn shape(&self) -> &[usize] {
         match self {
+            Self::Scalar(_) => &[],
             Self::F64(a) => a.shape(),
             Self::F32(a) => a.shape(),
         }
@@ -864,6 +1071,7 @@ impl<'py> FloatInput<'py> {
     #[inline]
     pub fn strides(&self) -> &[isize] {
         match self {
+            Self::Scalar(_) => &[],
             Self::F64(a) => a.strides(),
             Self::F32(a) => a.strides(),
         }
@@ -877,6 +1085,7 @@ impl<'py> FloatInput<'py> {
     #[inline]
     pub fn size(&self) -> usize {
         match self {
+            Self::Scalar(_) => 1,
             Self::F64(a) => a.len(),
             Self::F32(a) => a.len(),
         }
@@ -890,14 +1099,25 @@ impl<'py> FloatInput<'py> {
     #[inline]
     pub fn is_c_contiguous(&self) -> bool {
         match self {
+            Self::Scalar(_) => true,
             Self::F64(a) => a.is_c_contiguous(),
             Self::F32(a) => a.is_c_contiguous(),
         }
     }
 
     #[inline]
+    pub fn is_aligned(&self) -> bool {
+        match self {
+            Self::Scalar(_) => true,
+            Self::F64(a) => is_array_aligned(a),
+            Self::F32(a) => is_array_aligned(a),
+        }
+    }
+
+    #[inline]
     pub fn byte_bounds(&self) -> Option<(usize, usize)> {
         match self {
+            Self::Scalar(_) => None,
             Self::F64(a) => typed_byte_bounds(a),
             Self::F32(a) => typed_byte_bounds(a),
         }
@@ -906,6 +1126,9 @@ impl<'py> FloatInput<'py> {
     /// True if this input is a scalar / 0-D / size-1 / stride-0 broadcast constant.
     #[inline]
     pub fn is_constant(&self) -> bool {
+        if matches!(self, Self::Scalar(_)) {
+            return true;
+        }
         let sz = self.size();
         sz == 1 || (sz > 0 && self.strides().iter().all(|&s| s == 0))
     }
@@ -914,13 +1137,14 @@ impl<'py> FloatInput<'py> {
     #[inline]
     pub fn first_f64(&self) -> f64 {
         match self {
-            Self::F64(a) => unsafe { *a.data() },
-            Self::F32(a) => unsafe { (*a.data()) as f64 },
+            Self::Scalar(v) => *v,
+            Self::F64(a) => unsafe { a.data().read_unaligned() },
+            Self::F32(a) => unsafe { f64::from(a.data().read_unaligned()) },
         }
     }
 
-    /// Borrow `&[f64]` directly if C-contiguous `f64` and disjoint from `out_bounds`,
-    /// otherwise copy into an owned `Vec<f64>`. Requires `self.shape() == out_shape` or
+    /// Borrow `&[f64]` directly if aligned C-contiguous `f64` and disjoint from `out_bounds`,
+    /// otherwise copy into an owned aligned `Vec<f64>`. Requires `self.shape() == out_shape` or
     /// broadcasts `self` to `out_shape`.
     pub fn materialize_f64<'a>(
         &'a self,
@@ -928,34 +1152,39 @@ impl<'py> FloatInput<'py> {
         out_len: usize,
         out_bounds: &[Option<(usize, usize)>],
     ) -> CowSlice<'a, f64> {
+        if out_len == 0 {
+            return CowSlice::Borrowed(&[]);
+        }
+        if let Self::Scalar(v) = self {
+            return if out_len == 1 {
+                CowSlice::Borrowed(std::slice::from_ref(v))
+            } else {
+                CowSlice::Owned(vec![*v; out_len])
+            };
+        }
         let same_shape = self.shape() == out_shape;
         let aliased = overlaps_any(self.byte_bounds(), out_bounds);
         if same_shape
             && self.is_c_contiguous()
+            && self.is_aligned()
             && !aliased
             && let Self::F64(a) = self
         {
-            if out_len == 0 {
-                return CowSlice::Borrowed(&[]);
-            }
-            // SAFETY: `a` is C-contiguous `f64` of length `out_len` and proven disjoint from outputs.
+            // SAFETY: `a` is aligned C-contiguous `f64` of length `out_len` and disjoint from outputs.
             let slice = unsafe { std::slice::from_raw_parts(a.data(), out_len) };
             return CowSlice::Borrowed(slice);
         }
         let mut buf = Vec::with_capacity(out_len);
-        if out_len == 0 {
-            return CowSlice::Owned(buf);
-        }
         if same_shape && self.is_c_contiguous() {
             match self {
+                Self::Scalar(_) => unreachable!(),
                 Self::F64(a) => {
-                    // SAFETY: `a` is C-contiguous of length `out_len`; reading BEFORE outputs are borrowed mutably.
-                    let s = unsafe { std::slice::from_raw_parts(a.data(), out_len) };
-                    buf.extend_from_slice(s);
+                    // SAFETY: `a` is C-contiguous of length `out_len`; bytewise copy is alignment-safe.
+                    unsafe { extend_unaligned_f64(a.data(), out_len, &mut buf) };
                 }
                 Self::F32(a) => {
-                    let s = unsafe { std::slice::from_raw_parts(a.data(), out_len) };
-                    buf.extend(s.iter().map(|&v| v as f64));
+                    // SAFETY: `a` is C-contiguous of length `out_len`; alignment-safe widening read.
+                    unsafe { extend_unaligned_f32_to_f64(a.data(), out_len, &mut buf) };
                 }
             }
             return CowSlice::Owned(buf);
@@ -968,9 +1197,9 @@ impl<'py> FloatInput<'py> {
         CowSlice::Owned(buf)
     }
 
-    /// Borrow `&[f32]` directly if C-contiguous `f32`, same shape, and disjoint from `out_bounds`,
-    /// otherwise copy into an owned `Vec<f32>`. Caller guarantees `self.is_f32()` and
-    /// `self.shape() == out_shape` and `self.is_c_contiguous()`.
+    /// Borrow `&[f32]` directly if aligned C-contiguous `f32`, same shape, and disjoint from
+    /// `out_bounds`, otherwise copy into an owned aligned `Vec<f32>`. Caller guarantees
+    /// `self.is_f32()`, `self.shape() == out_shape`, and `self.is_c_contiguous()`.
     #[inline]
     pub fn borrow_or_copy_f32<'a>(
         &'a self,
@@ -978,17 +1207,18 @@ impl<'py> FloatInput<'py> {
         out_bounds: &[Option<(usize, usize)>],
     ) -> CowSlice<'a, f32> {
         let Self::F32(a) = self else {
-            unreachable!("borrow_or_copy_f32 called on F64 input");
+            unreachable!("borrow_or_copy_f32 called on non-F32 input");
         };
         if out_len == 0 {
             return CowSlice::Borrowed(&[]);
         }
-        // SAFETY: `a` is C-contiguous `f32` of length `out_len`.
-        let s = unsafe { std::slice::from_raw_parts(a.data(), out_len) };
-        if overlaps_any(typed_byte_bounds(a), out_bounds) {
-            CowSlice::Owned(s.to_vec())
-        } else {
+        if is_array_aligned(a) && !overlaps_any(typed_byte_bounds(a), out_bounds) {
+            // SAFETY: `a` is aligned C-contiguous `f32` of length `out_len` and disjoint from outputs.
+            let s = unsafe { std::slice::from_raw_parts(a.data(), out_len) };
             CowSlice::Borrowed(s)
+        } else {
+            // SAFETY: `a` is C-contiguous `f32` of length `out_len`; bytewise copy is alignment-safe.
+            CowSlice::Owned(unsafe { copy_unaligned_vec(a.data(), out_len) })
         }
     }
 
@@ -999,6 +1229,9 @@ impl<'py> FloatInput<'py> {
         m: usize,
         out_bounds: &[Option<(usize, usize)>],
     ) -> Option<CowSlice<'_, f64>> {
+        if m == 0 {
+            return Some(CowSlice::Borrowed(&[]));
+        }
         let sh = self.shape();
         let st = self.strides();
         if self.is_constant() {
@@ -1008,26 +1241,29 @@ impl<'py> FloatInput<'py> {
             let stride0 = st[0];
             if let Self::F64(a) = self
                 && stride0 == 8
+                && !a.data().is_null()
+                && a.data().is_aligned()
                 && !overlaps_any(typed_byte_bounds(a), out_bounds)
             {
-                // SAFETY: stride along axis 0 is 8 bytes, length m, disjoint from outputs.
+                // SAFETY: aligned pointer, stride 8 bytes along axis 0, length m, disjoint from outputs.
                 let s = unsafe { std::slice::from_raw_parts(a.data(), m) };
                 return Some(CowSlice::Borrowed(s));
             }
             let mut buf = Vec::with_capacity(m);
             match self {
+                Self::Scalar(_) => unreachable!(),
                 Self::F64(a) => {
                     let base = a.data() as *const u8;
                     for i in 0..m {
-                        let ptr = unsafe { base.offset((i as isize) * stride0) as *const f64 };
-                        buf.push(unsafe { *ptr });
+                        let ptr = unsafe { base.offset((i as isize) * stride0).cast::<f64>() };
+                        buf.push(unsafe { ptr.read_unaligned() });
                     }
                 }
                 Self::F32(a) => {
                     let base = a.data() as *const u8;
                     for i in 0..m {
-                        let ptr = unsafe { base.offset((i as isize) * stride0) as *const f32 };
-                        buf.push(unsafe { *ptr } as f64);
+                        let ptr = unsafe { base.offset((i as isize) * stride0).cast::<f32>() };
+                        buf.push(f64::from(unsafe { ptr.read_unaligned() }));
                     }
                 }
             }
@@ -1043,6 +1279,9 @@ impl<'py> FloatInput<'py> {
         k: usize,
         out_bounds: &[Option<(usize, usize)>],
     ) -> Option<CowSlice<'_, f64>> {
+        if k == 0 {
+            return Some(CowSlice::Borrowed(&[]));
+        }
         let sh = self.shape();
         let st = self.strides();
         if self.is_constant() {
@@ -1057,25 +1296,29 @@ impl<'py> FloatInput<'py> {
         };
         if let Self::F64(a) = self
             && stride_k == 8
+            && !a.data().is_null()
+            && a.data().is_aligned()
             && !overlaps_any(typed_byte_bounds(a), out_bounds)
         {
+            // SAFETY: aligned pointer, stride 8 bytes along axis 1, length k, disjoint from outputs.
             let s = unsafe { std::slice::from_raw_parts(a.data(), k) };
             return Some(CowSlice::Borrowed(s));
         }
         let mut buf = Vec::with_capacity(k);
         match self {
+            Self::Scalar(_) => unreachable!(),
             Self::F64(a) => {
                 let base = a.data() as *const u8;
                 for j in 0..k {
-                    let ptr = unsafe { base.offset((j as isize) * stride_k) as *const f64 };
-                    buf.push(unsafe { *ptr });
+                    let ptr = unsafe { base.offset((j as isize) * stride_k).cast::<f64>() };
+                    buf.push(unsafe { ptr.read_unaligned() });
                 }
             }
             Self::F32(a) => {
                 let base = a.data() as *const u8;
                 for j in 0..k {
-                    let ptr = unsafe { base.offset((j as isize) * stride_k) as *const f32 };
-                    buf.push(unsafe { *ptr } as f64);
+                    let ptr = unsafe { base.offset((j as isize) * stride_k).cast::<f32>() };
+                    buf.push(f64::from(unsafe { ptr.read_unaligned() }));
                 }
             }
         }
@@ -1153,6 +1396,10 @@ fn broadcast_copy_to_f64(
     dst: &mut Vec<f64>,
 ) {
     debug_assert!(out_len > 0);
+    if let FloatInput::Scalar(v) = inp {
+        dst.resize(dst.len() + out_len, *v);
+        return;
+    }
     let ndim = out_shape.len();
     let in_sh = inp.shape();
     let in_st = inp.strides();
@@ -1167,22 +1414,23 @@ fn broadcast_copy_to_f64(
         };
     }
 
-    // Fast 1-D strided loop (e.g., arr[::-1], arr[::2])
+    // Fast 1-D strided loop (e.g., arr[::-1], arr[::2], unaligned)
     if ndim == 1 {
         let st0 = eff_strides[0];
         match inp {
+            FloatInput::Scalar(_) => unreachable!(),
             FloatInput::F64(a) => {
                 let base = a.data() as *const u8;
                 for i in 0..out_len {
-                    let p = unsafe { base.offset((i as isize) * st0) as *const f64 };
-                    dst.push(unsafe { *p });
+                    let p = unsafe { base.offset((i as isize) * st0).cast::<f64>() };
+                    dst.push(unsafe { p.read_unaligned() });
                 }
             }
             FloatInput::F32(a) => {
                 let base = a.data() as *const u8;
                 for i in 0..out_len {
-                    let p = unsafe { base.offset((i as isize) * st0) as *const f32 };
-                    dst.push(unsafe { *p } as f64);
+                    let p = unsafe { base.offset((i as isize) * st0).cast::<f32>() };
+                    dst.push(f64::from(unsafe { p.read_unaligned() }));
                 }
             }
         }
@@ -1198,22 +1446,22 @@ fn broadcast_copy_to_f64(
     let mut idx = vec![0usize; outer_dims.len()];
 
     match inp {
+        FloatInput::Scalar(_) => unreachable!(),
         FloatInput::F64(a) => {
             let base = a.data() as *const u8;
             let mut outer_byte_off: isize = 0;
             for _ in 0..outer_count {
                 let row_ptr = unsafe { base.offset(outer_byte_off) };
                 if inner_stride == 8 {
-                    let s = unsafe { std::slice::from_raw_parts(row_ptr as *const f64, inner_len) };
-                    dst.extend_from_slice(s);
+                    unsafe { extend_unaligned_f64(row_ptr.cast::<f64>(), inner_len, dst) };
                 } else if inner_stride == 0 {
-                    let v = unsafe { *(row_ptr as *const f64) };
+                    let v = unsafe { row_ptr.cast::<f64>().read_unaligned() };
                     dst.resize(dst.len() + inner_len, v);
                 } else {
                     for j in 0..inner_len {
                         let p =
-                            unsafe { row_ptr.offset((j as isize) * inner_stride) as *const f64 };
-                        dst.push(unsafe { *p });
+                            unsafe { row_ptr.offset((j as isize) * inner_stride).cast::<f64>() };
+                        dst.push(unsafe { p.read_unaligned() });
                     }
                 }
                 // Advance odometer
@@ -1234,16 +1482,15 @@ fn broadcast_copy_to_f64(
             for _ in 0..outer_count {
                 let row_ptr = unsafe { base.offset(outer_byte_off) };
                 if inner_stride == 4 {
-                    let s = unsafe { std::slice::from_raw_parts(row_ptr as *const f32, inner_len) };
-                    dst.extend(s.iter().map(|&v| v as f64));
+                    unsafe { extend_unaligned_f32_to_f64(row_ptr.cast::<f32>(), inner_len, dst) };
                 } else if inner_stride == 0 {
-                    let v = unsafe { *(row_ptr as *const f32) } as f64;
+                    let v = f64::from(unsafe { row_ptr.cast::<f32>().read_unaligned() });
                     dst.resize(dst.len() + inner_len, v);
                 } else {
                     for j in 0..inner_len {
                         let p =
-                            unsafe { row_ptr.offset((j as isize) * inner_stride) as *const f32 };
-                        dst.push(unsafe { *p } as f64);
+                            unsafe { row_ptr.offset((j as isize) * inner_stride).cast::<f32>() };
+                        dst.push(f64::from(unsafe { p.read_unaligned() }));
                     }
                 }
                 for d in (0..outer_dims.len()).rev() {
@@ -1261,7 +1508,7 @@ fn broadcast_copy_to_f64(
 }
 
 /// Extract a fixed-length `[f64; N]` buffer from a 1-D NumPy array (e.g., 11-f64 `RhumbPoint`,
-/// 17-f64 `RhumbLine`, 29-f64 `Ellipsoid`), zero-copy when C-contiguous `f64`.
+/// 17-f64 `RhumbLine`, 29-f64 `Ellipsoid`), alignment-safe for both C-contiguous and strided arrays.
 #[inline]
 pub fn extract_fixed_f64<const N: usize>(obj: &Bound<'_, PyAny>, name: &str) -> PyResult<[f64; N]> {
     let arr = obj.cast::<PyArray1<f64>>().map_err(|_| {
@@ -1275,15 +1522,20 @@ pub fn extract_fixed_f64<const N: usize>(obj: &Bound<'_, PyAny>, name: &str) -> 
     }
     let mut out = [0.0f64; N];
     if arr.is_c_contiguous() {
-        // SAFETY: C-contiguous `f64` of length `N`.
-        let s = unsafe { std::slice::from_raw_parts(arr.data(), N) };
-        out.copy_from_slice(s);
+        // SAFETY: C-contiguous `f64` of length `N`; bytewise copy has alignment 1.
+        unsafe {
+            std::ptr::copy_nonoverlapping(
+                arr.data().cast::<u8>(),
+                out.as_mut_ptr().cast::<u8>(),
+                N * std::mem::size_of::<f64>(),
+            );
+        }
     } else {
         let base = arr.data() as *const u8;
         let stride = arr.strides()[0];
         for (i, slot) in out.iter_mut().enumerate() {
-            let p = unsafe { base.offset((i as isize) * stride) as *const f64 };
-            *slot = unsafe { *p };
+            let p = unsafe { base.offset((i as isize) * stride).cast::<f64>() };
+            *slot = unsafe { p.read_unaligned() };
         }
     }
     Ok(out)
@@ -1314,8 +1566,9 @@ pub fn extract_coords_2d(
     let s0 = st[0];
     let s1 = st[1];
     match &inp {
+        FloatInput::Scalar(_) => unreachable!(),
         FloatInput::F64(a) => {
-            if a.is_c_contiguous() {
+            if a.is_c_contiguous() && is_array_aligned(a) {
                 let raw = unsafe { std::slice::from_raw_parts(a.data(), m * 2) };
                 for &[la, lo] in raw.as_chunks::<2>().0 {
                     lats.push(la);
@@ -1325,8 +1578,8 @@ pub fn extract_coords_2d(
                 let base = a.data() as *const u8;
                 for i in 0..m {
                     let row = unsafe { base.offset((i as isize) * s0) };
-                    lats.push(unsafe { *(row as *const f64) });
-                    lons.push(unsafe { *(row.offset(s1) as *const f64) });
+                    lats.push(unsafe { row.cast::<f64>().read_unaligned() });
+                    lons.push(unsafe { row.offset(s1).cast::<f64>().read_unaligned() });
                 }
             }
         }
@@ -1334,16 +1587,18 @@ pub fn extract_coords_2d(
             let base = a.data() as *const u8;
             for i in 0..m {
                 let row = unsafe { base.offset((i as isize) * s0) };
-                lats.push(unsafe { *(row as *const f32) } as f64);
-                lons.push(unsafe { *(row.offset(s1) as *const f32) } as f64);
+                lats.push(f64::from(unsafe { row.cast::<f32>().read_unaligned() }));
+                lons.push(f64::from(unsafe {
+                    row.offset(s1).cast::<f32>().read_unaligned()
+                }));
             }
         }
     }
     Ok((lats, lons))
 }
 
-/// Extract a 2-D C-contiguous `f64` array of shape `(V, COLS)` (e.g. `(V, 11)` table state or
-/// `(V, 3)` ECEF), borrowing zero-copy when C-contiguous or copying if strided.
+/// Extract a 2-D `f64` array of shape `(V, COLS)` (e.g. `(V, 11)` table state or `(V, 3)` ECEF),
+/// returning `(arr, V, is_c_contiguous)`.
 pub fn extract_table_2d<'py, const COLS: usize>(
     obj: &Bound<'py, PyAny>,
     name: &str,
@@ -1370,9 +1625,12 @@ pub fn borrow_or_copy_2d<'a, const COLS: usize>(
     if v == 0 {
         return CowSlice::Borrowed(&[]);
     }
-    if is_c {
+    if is_c && is_array_aligned(arr) {
         let s = unsafe { std::slice::from_raw_parts(arr.data(), v * COLS) };
         return CowSlice::Borrowed(s);
+    }
+    if is_c {
+        return CowSlice::Owned(unsafe { copy_unaligned_vec(arr.data(), v * COLS) });
     }
     let mut out = Vec::with_capacity(v * COLS);
     let base = arr.data() as *const u8;
@@ -1382,8 +1640,8 @@ pub fn borrow_or_copy_2d<'a, const COLS: usize>(
     for i in 0..v {
         let row = unsafe { base.offset((i as isize) * s0) };
         for c in 0..COLS {
-            let p = unsafe { row.offset((c as isize) * s1) as *const f64 };
-            out.push(unsafe { *p });
+            let p = unsafe { row.offset((c as isize) * s1).cast::<f64>() };
+            out.push(unsafe { p.read_unaligned() });
         }
     }
     CowSlice::Owned(out)
@@ -1441,8 +1699,8 @@ pub fn make_exec_opts(
     }
 }
 
-/// Zero-copy read of a fixed-length `N`-element 1-D `f64` buffer when C-contiguous,
-/// with stack-allocated strided fallback (zero heap allocation).
+/// Zero-copy read of a fixed-length `N`-element 1-D `f64` buffer when aligned and C-contiguous,
+/// with stack-allocated unaligned/strided fallback (zero heap allocation).
 #[inline]
 pub fn with_fixed_f64<const N: usize, R>(
     obj: &Bound<'_, PyAny>,
@@ -1452,7 +1710,7 @@ pub fn with_fixed_f64<const N: usize, R>(
     let py = obj.py();
     let p = obj.as_ptr();
     // Ultra-fast raw `PyArrayObject` path (~5 CPU cycles, 0 NumPy C-API calls) for exact 1-D
-    // C-contiguous native `float64` state buffers (`RhumbPoint`, `RhumbLine`, `EllipsoidParams`).
+    // aligned C-contiguous native `float64` state buffers (`RhumbPoint`, `RhumbLine`, `EllipsoidParams`).
     unsafe {
         if pyo3::ffi::Py_TYPE(p) == pyarray_type_ptr(py) {
             let fa = _PyArray_GET_ITEM_DATA(p.cast::<PyArrayObject>());
@@ -1462,8 +1720,14 @@ pub fn with_fixed_f64<const N: usize, R>(
                 if (*d).type_num == NPY_TYPES::NPY_DOUBLE as std::ffi::c_int
                     && is_native_byteorder((*d).byteorder as u8)
                 {
-                    let s = std::slice::from_raw_parts((*fa).data.cast::<f64>(), N);
-                    return Ok(f(s));
+                    let ptr = (*fa).data.cast::<f64>();
+                    if N == 0 {
+                        return Ok(f(&[]));
+                    }
+                    if !ptr.is_null() && ptr.is_aligned() {
+                        let s = std::slice::from_raw_parts(ptr, N);
+                        return Ok(f(s));
+                    }
                 }
             }
         }
@@ -1477,17 +1741,28 @@ pub fn with_fixed_f64<const N: usize, R>(
             arr.len()
         )));
     }
-    if arr.is_c_contiguous() {
-        // SAFETY: C-contiguous `f64` of exact length `N`.
+    if arr.is_c_contiguous() && is_array_aligned(arr) {
+        // SAFETY: Aligned C-contiguous `f64` of exact length `N`.
         let s = unsafe { std::slice::from_raw_parts(arr.data(), N) };
         return Ok(f(s));
     }
     let mut tmp = [0.0f64; N];
-    let base = arr.data() as *const u8;
-    let stride = arr.strides()[0];
-    for (i, slot) in tmp.iter_mut().enumerate() {
-        let p = unsafe { base.offset((i as isize) * stride) as *const f64 };
-        *slot = unsafe { *p };
+    if arr.is_c_contiguous() {
+        // SAFETY: C-contiguous `f64` of length `N`; bytewise copy has alignment 1.
+        unsafe {
+            std::ptr::copy_nonoverlapping(
+                arr.data().cast::<u8>(),
+                tmp.as_mut_ptr().cast::<u8>(),
+                N * std::mem::size_of::<f64>(),
+            );
+        }
+    } else {
+        let base = arr.data() as *const u8;
+        let stride = arr.strides()[0];
+        for (i, slot) in tmp.iter_mut().enumerate() {
+            let p = unsafe { base.offset((i as isize) * stride).cast::<f64>() };
+            *slot = unsafe { p.read_unaligned() };
+        }
     }
     Ok(f(&tmp))
 }
@@ -1510,7 +1785,7 @@ pub fn extract_isize_1d<'py>(
     Ok(arr.clone())
 }
 
-/// Borrow `&[isize]` zero-copy if C-contiguous and disjoint from `out_bounds`, else copy.
+/// Borrow `&[isize]` zero-copy if aligned C-contiguous and disjoint from `out_bounds`, else copy.
 #[inline]
 pub fn borrow_or_copy_isize_1d<'a>(
     arr: &'a Bound<'_, PyArray1<isize>>,
@@ -1520,29 +1795,32 @@ pub fn borrow_or_copy_isize_1d<'a>(
     if n == 0 {
         return CowSlice::Borrowed(&[]);
     }
-    if arr.is_c_contiguous() && !overlaps_any(typed_byte_bounds(arr), out_bounds) {
+    if arr.is_c_contiguous()
+        && is_array_aligned(arr)
+        && !overlaps_any(typed_byte_bounds(arr), out_bounds)
+    {
         let s = unsafe { std::slice::from_raw_parts(arr.data(), n) };
         return CowSlice::Borrowed(s);
     }
-    let mut out = Vec::with_capacity(n);
     if arr.is_c_contiguous() {
-        let s = unsafe { std::slice::from_raw_parts(arr.data(), n) };
-        out.extend_from_slice(s);
-    } else {
-        let base = arr.data() as *const u8;
-        let stride = arr.strides()[0];
-        for i in 0..n {
-            let p = unsafe { base.offset((i as isize) * stride) as *const isize };
-            out.push(unsafe { *p });
-        }
+        return CowSlice::Owned(unsafe { copy_unaligned_vec(arr.data(), n) });
+    }
+    let mut out = Vec::with_capacity(n);
+    let base = arr.data() as *const u8;
+    let stride = arr.strides()[0];
+    for i in 0..n {
+        let p = unsafe { base.offset((i as isize) * stride).cast::<isize>() };
+        out.push(unsafe { p.read_unaligned() });
     }
     CowSlice::Owned(out)
 }
 
-/// Obtain a mutable `&mut [f64]` slice to a validated, C-contiguous, writeable 1-D `PyArray1<f64>`.
+/// Obtain a mutable `&mut [f64]` slice to a freshly allocated, aligned, C-contiguous 1-D `PyArray1<f64>`.
+///
+/// For user-provided `out=` arrays (which may be unaligned), use [`OutBuf::from_1d`] instead.
 ///
 /// # Safety
-/// Caller MUST ensure `arr` is C-contiguous, writeable, and disjoint from all active slices.
+/// Caller MUST ensure `arr` is aligned, C-contiguous, writeable, and disjoint from all active slices.
 #[inline]
 #[allow(clippy::mut_from_ref)]
 pub unsafe fn out_1d_as_slice_mut<'a>(
@@ -1552,7 +1830,12 @@ pub unsafe fn out_1d_as_slice_mut<'a>(
     if len == 0 {
         return &mut [];
     }
-    unsafe { std::slice::from_raw_parts_mut(arr.data(), len) }
+    let ptr = arr.data();
+    assert!(
+        ptr.is_aligned(),
+        "out_1d_as_slice_mut requires aligned f64 buffer; use OutBuf::from_1d for user out="
+    );
+    unsafe { std::slice::from_raw_parts_mut(ptr, len) }
 }
 
 /// Silence unused import lint if `npyffi` is accessed via constants only.

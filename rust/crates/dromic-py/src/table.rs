@@ -26,11 +26,11 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
 use crate::array::{
-    CowSlice, F64ArrayPair, FloatInput, IdxDistPair, IdxPair, alloc_f64_2d, alloc_f64_dyn,
-    borrow_or_copy_2d, borrow_or_copy_isize_1d, bounds_overlap, extract_fixed_f64,
-    extract_isize_1d, extract_table_2d, format_shape, make_exec_opts, maybe_detach,
-    out_1d_as_slice_mut, out_as_slice_mut, overlaps_any, typed_byte_bounds, validate_out_1d_f64,
-    validate_out1, with_fixed_f64,
+    CowSlice, F64ArrayPair, FloatInput, IdxDistPair, IdxPair, OutBuf, alloc_f64_2d, alloc_f64_dyn,
+    borrow_or_copy_2d, borrow_or_copy_isize_1d, bounds_overlap, copy_unaligned_vec,
+    extract_fixed_f64, extract_isize_1d, extract_table_2d, format_shape, is_array_aligned,
+    make_exec_opts, maybe_detach, out_as_slice_mut, overlaps_any, typed_byte_bounds,
+    validate_out_1d_f64, validate_out1, with_fixed_f64,
 };
 
 /// Pack a single WGS84 `(lat, lon)` into the 11-float64 `RhumbPoint` state vector.
@@ -60,7 +60,7 @@ pub fn rhumb_line_pos_scalar(s12: f64, state: &Bound<'_, PyAny>) -> PyResult<(f6
 
 /// Vectorized `RhumbLine.position` over packed 17-float64 state (supports `f64`, `f32`, N-D, strided).
 #[pyfunction]
-#[pyo3(signature = (s12_arr, state, parallel=true, parallel_threshold=512, threads=None))]
+#[pyo3(signature = (s12_arr, state, parallel=true, parallel_threshold=2048, threads=None))]
 pub fn rhumb_line_pos_array<'py>(
     py: Python<'py>,
     s12_arr: &Bound<'py, PyAny>,
@@ -129,7 +129,7 @@ pub fn rhumb_point_azimuth_scalar(s1: &Bound<'_, PyAny>, s2: &Bound<'_, PyAny>) 
 
 /// Build packed `(V, 11)` float64 vertex table matching `RhumbPoint._nb_state`.
 #[pyfunction]
-#[pyo3(signature = (lats, lons, parallel=true, parallel_threshold=512, threads=None))]
+#[pyo3(signature = (lats, lons, parallel=true, parallel_threshold=2048, threads=None))]
 pub fn build_point_table<'py>(
     py: Python<'py>,
     lats: &Bound<'py, PyAny>,
@@ -166,7 +166,7 @@ pub fn build_point_table<'py>(
     Ok(out)
 }
 
-/// Borrow or copy a `(V, COLS)` table, ensuring it is copied if aliased with any output bounds.
+/// Borrow or copy a `(V, COLS)` table, ensuring it is copied if unaligned or aliased with any output bounds.
 fn borrow_table_dealiased<'a, const COLS: usize>(
     arr: &'a Bound<'_, PyArray2<f64>>,
     v: usize,
@@ -177,12 +177,11 @@ fn borrow_table_dealiased<'a, const COLS: usize>(
         return CowSlice::Borrowed(&[]);
     }
     let aliased = overlaps_any(typed_byte_bounds(arr), out_bounds);
-    if is_c && !aliased {
+    if is_c && is_array_aligned(arr) && !aliased {
         let s = unsafe { std::slice::from_raw_parts(arr.data(), v * COLS) };
         CowSlice::Borrowed(s)
     } else if is_c {
-        let s = unsafe { std::slice::from_raw_parts(arr.data(), v * COLS) };
-        CowSlice::Owned(s.to_vec())
+        CowSlice::Owned(unsafe { copy_unaligned_vec(arr.data(), v * COLS) })
     } else {
         borrow_or_copy_2d::<COLS>(arr, v, false)
     }
@@ -190,7 +189,7 @@ fn borrow_table_dealiased<'a, const COLS: usize>(
 
 /// In-place indexed edge distances `(u_idx[k] -> v_idx[k])`.
 #[pyfunction]
-#[pyo3(signature = (state, u_idx, v_idx, out, parallel=true, parallel_threshold=512, threads=None))]
+#[pyo3(signature = (state, u_idx, v_idx, out, parallel=true, parallel_threshold=2048, threads=None))]
 #[allow(clippy::too_many_arguments)]
 pub fn table_distance_edges(
     py: Python<'_>,
@@ -222,7 +221,8 @@ pub fn table_distance_edges(
     let vi = borrow_or_copy_isize_1d(&v_arr, &ob);
     let opts = make_exec_opts(threads, parallel, parallel_threshold);
     // SAFETY: `out_arr` validated C-contiguous writeable, all inputs de-aliased above.
-    let out_s = unsafe { out_1d_as_slice_mut(&out_arr, e) };
+    let mut out_buf = unsafe { OutBuf::from_1d(&out_arr, e) };
+    let out_s = out_buf.as_mut_slice();
     let st_s = st.as_slice();
     let u_s = u.as_slice();
     let vi_s = vi.as_slice();
@@ -234,7 +234,7 @@ pub fn table_distance_edges(
 
 /// In-place indexed edge inverse `(azi, s12)` for `(u_idx[k] -> v_idx[k])`.
 #[pyfunction]
-#[pyo3(signature = (state, u_idx, v_idx, out_azi, out_s12, parallel=true, parallel_threshold=512, threads=None))]
+#[pyo3(signature = (state, u_idx, v_idx, out_azi, out_s12, parallel=true, parallel_threshold=2048, threads=None))]
 #[allow(clippy::too_many_arguments)]
 pub fn table_inverse_edges(
     py: Python<'_>,
@@ -274,8 +274,10 @@ pub fn table_inverse_edges(
     let u = borrow_or_copy_isize_1d(&u_arr, &ob);
     let vi = borrow_or_copy_isize_1d(&v_arr, &ob);
     let opts = make_exec_opts(threads, parallel, parallel_threshold);
-    let az_s = unsafe { out_1d_as_slice_mut(&az_arr, e) };
-    let s_s = unsafe { out_1d_as_slice_mut(&s_arr, e) };
+    let mut az_buf = unsafe { OutBuf::from_1d(&az_arr, e) };
+    let mut s_buf = unsafe { OutBuf::from_1d(&s_arr, e) };
+    let az_s = az_buf.as_mut_slice();
+    let s_s = s_buf.as_mut_slice();
     let st_s = st.as_slice();
     let u_s = u.as_slice();
     let vi_s = vi.as_slice();
@@ -287,7 +289,7 @@ pub fn table_inverse_edges(
 
 /// In-place indexed edge azimuths `[0, 360)` for `(u_idx[k] -> v_idx[k])`.
 #[pyfunction]
-#[pyo3(signature = (state, u_idx, v_idx, out_azi, parallel=true, parallel_threshold=512, threads=None))]
+#[pyo3(signature = (state, u_idx, v_idx, out_azi, parallel=true, parallel_threshold=2048, threads=None))]
 #[allow(clippy::too_many_arguments)]
 pub fn table_azimuth_edges(
     py: Python<'_>,
@@ -318,7 +320,8 @@ pub fn table_azimuth_edges(
     let u = borrow_or_copy_isize_1d(&u_arr, &ob);
     let vi = borrow_or_copy_isize_1d(&v_arr, &ob);
     let opts = make_exec_opts(threads, parallel, parallel_threshold);
-    let az_s = unsafe { out_1d_as_slice_mut(&az_arr, e) };
+    let mut az_buf = unsafe { OutBuf::from_1d(&az_arr, e) };
+    let az_s = az_buf.as_mut_slice();
     let st_s = st.as_slice();
     let u_s = u.as_slice();
     let vi_s = vi.as_slice();
@@ -330,7 +333,7 @@ pub fn table_azimuth_edges(
 
 /// In-place `1 -> K` distances from packed 11-float64 `u_state` to `v_idx`.
 #[pyfunction]
-#[pyo3(signature = (u_state, state, v_idx, out, parallel=true, parallel_threshold=512, threads=None))]
+#[pyo3(signature = (u_state, state, v_idx, out, parallel=true, parallel_threshold=2048, threads=None))]
 #[allow(clippy::too_many_arguments)]
 pub fn table_distance_1tok(
     py: Python<'_>,
@@ -354,7 +357,8 @@ pub fn table_distance_1tok(
     let st = borrow_table_dealiased::<RHUMB_POINT_LEN>(&st_arr, v, st_c, &ob);
     let vi = borrow_or_copy_isize_1d(&v_arr, &ob);
     let opts = make_exec_opts(threads, parallel, parallel_threshold);
-    let out_s = unsafe { out_1d_as_slice_mut(&out_arr, n) };
+    let mut out_buf = unsafe { OutBuf::from_1d(&out_arr, n) };
+    let out_s = out_buf.as_mut_slice();
     let st_s = st.as_slice();
     let vi_s = vi.as_slice();
     maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
@@ -365,7 +369,7 @@ pub fn table_distance_1tok(
 
 /// In-place `1 -> K` inverse `(azi, s12)` from packed 11-float64 `u_state` to `v_idx`.
 #[pyfunction]
-#[pyo3(signature = (u_state, state, v_idx, out_azi, out_s12, parallel=true, parallel_threshold=512, threads=None))]
+#[pyo3(signature = (u_state, state, v_idx, out_azi, out_s12, parallel=true, parallel_threshold=2048, threads=None))]
 #[allow(clippy::too_many_arguments)]
 pub fn table_inverse_1tok(
     py: Python<'_>,
@@ -398,8 +402,10 @@ pub fn table_inverse_1tok(
     let st = borrow_table_dealiased::<RHUMB_POINT_LEN>(&st_arr, v, st_c, &ob);
     let vi = borrow_or_copy_isize_1d(&v_arr, &ob);
     let opts = make_exec_opts(threads, parallel, parallel_threshold);
-    let az_s = unsafe { out_1d_as_slice_mut(&az_arr, n) };
-    let s_s = unsafe { out_1d_as_slice_mut(&s_arr, n) };
+    let mut az_buf = unsafe { OutBuf::from_1d(&az_arr, n) };
+    let mut s_buf = unsafe { OutBuf::from_1d(&s_arr, n) };
+    let az_s = az_buf.as_mut_slice();
+    let s_s = s_buf.as_mut_slice();
     let st_s = st.as_slice();
     let vi_s = vi.as_slice();
     maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
@@ -410,7 +416,7 @@ pub fn table_inverse_1tok(
 
 /// In-place `1 -> K` azimuths from packed 11-float64 `u_state` to `v_idx`.
 #[pyfunction]
-#[pyo3(signature = (u_state, state, v_idx, out_azi, parallel=true, parallel_threshold=512, threads=None))]
+#[pyo3(signature = (u_state, state, v_idx, out_azi, parallel=true, parallel_threshold=2048, threads=None))]
 #[allow(clippy::too_many_arguments)]
 pub fn table_azimuth_1tok(
     py: Python<'_>,
@@ -434,7 +440,8 @@ pub fn table_azimuth_1tok(
     let st = borrow_table_dealiased::<RHUMB_POINT_LEN>(&st_arr, v, st_c, &ob);
     let vi = borrow_or_copy_isize_1d(&v_arr, &ob);
     let opts = make_exec_opts(threads, parallel, parallel_threshold);
-    let az_s = unsafe { out_1d_as_slice_mut(&az_arr, n) };
+    let mut az_buf = unsafe { OutBuf::from_1d(&az_arr, n) };
+    let az_s = az_buf.as_mut_slice();
     let st_s = st.as_slice();
     let vi_s = vi.as_slice();
     maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
@@ -445,7 +452,7 @@ pub fn table_azimuth_1tok(
 
 /// Symmetric pairwise rhumb distances directly from packed `(V, 11)` table state.
 #[pyfunction]
-#[pyo3(signature = (state, condensed=false, out=None, parallel=true, parallel_threshold=512, threads=None))]
+#[pyo3(signature = (state, condensed=false, out=None, parallel=true, parallel_threshold=2048, threads=None))]
 pub fn table_pdist<'py>(
     py: Python<'py>,
     state: &Bound<'py, PyAny>,
@@ -469,21 +476,24 @@ pub fn table_pdist<'py>(
     let ob = [typed_byte_bounds(&out_arr)];
     let st = borrow_table_dealiased::<RHUMB_POINT_LEN>(&st_arr, m, st_c, &ob);
     let opts = make_exec_opts(threads, parallel, parallel_threshold);
-    let out_s = unsafe { out_as_slice_mut(&out_arr, out_len) };
-    let st_s = st.as_slice();
-    maybe_detach(py, k_pairs, opts.parallel, opts.parallel_threshold, || {
-        if condensed {
-            table_pdist_condensed(st_s, out_s, opts);
-        } else {
-            table_pdist_square(st_s, out_s, opts);
-        }
-    });
+    {
+        let mut out_buf = unsafe { OutBuf::from_dyn(&out_arr, out_len) };
+        let out_s = out_buf.as_mut_slice();
+        let st_s = st.as_slice();
+        maybe_detach(py, k_pairs, opts.parallel, opts.parallel_threshold, || {
+            if condensed {
+                table_pdist_condensed(st_s, out_s, opts);
+            } else {
+                table_pdist_square(st_s, out_s, opts);
+            }
+        });
+    }
     Ok(out_arr)
 }
 
 /// Pairwise `(M, N)` rhumb distance matrix between two packed `(V, 11)` tables.
 #[pyfunction]
-#[pyo3(signature = (state1, state2, out=None, parallel=true, parallel_threshold=512, threads=None))]
+#[pyo3(signature = (state1, state2, out=None, parallel=true, parallel_threshold=2048, threads=None))]
 pub fn table_cdist<'py>(
     py: Python<'py>,
     state1: &Bound<'py, PyAny>,
@@ -508,18 +518,21 @@ pub fn table_cdist<'py>(
     let st1 = borrow_table_dealiased::<RHUMB_POINT_LEN>(&st1_arr, m, st1_c, &ob);
     let st2 = borrow_table_dealiased::<RHUMB_POINT_LEN>(&st2_arr, n, st2_c, &ob);
     let opts = make_exec_opts(threads, parallel, parallel_threshold);
-    let out_s = unsafe { out_as_slice_mut(&out_arr, total) };
-    let s1 = st1.as_slice();
-    let s2 = st2.as_slice();
-    maybe_detach(py, total, opts.parallel, opts.parallel_threshold, || {
-        core_table_cdist(s1, s2, out_s, opts);
-    });
+    {
+        let mut out_buf = unsafe { OutBuf::from_dyn(&out_arr, total) };
+        let out_s = out_buf.as_mut_slice();
+        let s1 = st1.as_slice();
+        let s2 = st2.as_slice();
+        maybe_detach(py, total, opts.parallel, opts.parallel_threshold, || {
+            core_table_cdist(s1, s2, out_s, opts);
+        });
+    }
     Ok(out_arr)
 }
 
 /// Build `(V, 3)` WGS84 ECEF coordinates from packed `(V, 11)` table state.
 #[pyfunction]
-#[pyo3(signature = (state, parallel=true, parallel_threshold=512, threads=None))]
+#[pyo3(signature = (state, parallel=true, parallel_threshold=2048, threads=None))]
 pub fn table_build_ecef<'py>(
     py: Python<'py>,
     state: &Bound<'py, PyAny>,
@@ -544,7 +557,7 @@ pub fn table_build_ecef<'py>(
 
 /// Compute squared 3-D ECEF chord distances from `(qx, qy, qz)` to every vertex in `(V, 3)` `ecef`.
 #[pyfunction]
-#[pyo3(signature = (ecef, qx, qy, qz, out=None, parallel=true, parallel_threshold=512, threads=None))]
+#[pyo3(signature = (ecef, qx, qy, qz, out=None, parallel=true, parallel_threshold=2048, threads=None))]
 #[allow(clippy::too_many_arguments)]
 pub fn table_ecef_dist_sq<'py>(
     py: Python<'py>,
@@ -569,17 +582,20 @@ pub fn table_ecef_dist_sq<'py>(
     let ob = [typed_byte_bounds(&out_arr)];
     let ec = borrow_table_dealiased::<3>(&ec_arr, v, ec_c, &ob);
     let opts = make_exec_opts(threads, parallel, parallel_threshold);
-    let out_s = unsafe { out_as_slice_mut(&out_arr, v) };
-    let ec_s = ec.as_slice();
-    maybe_detach(py, v, opts.parallel, opts.parallel_threshold, || {
-        core_table_ecef_dist_sq(ec_s, qx, qy, qz, out_s, opts);
-    });
+    {
+        let mut out_buf = unsafe { OutBuf::from_dyn(&out_arr, v) };
+        let out_s = out_buf.as_mut_slice();
+        let ec_s = ec.as_slice();
+        maybe_detach(py, v, opts.parallel, opts.parallel_threshold, || {
+            core_table_ecef_dist_sq(ec_s, qx, qy, qz, out_s, opts);
+        });
+    }
     Ok(out_arr)
 }
 
 /// Return ascending `intp` indices of vertices with 3-D ECEF `dist_sq <= r_guard_sq`.
 #[pyfunction]
-#[pyo3(signature = (ecef, qx, qy, qz, r_guard_sq, parallel=true, parallel_threshold=512, threads=None))]
+#[pyo3(signature = (ecef, qx, qy, qz, r_guard_sq, parallel=true, parallel_threshold=2048, threads=None))]
 #[allow(clippy::too_many_arguments)]
 pub fn table_within_radius_ecef_candidates<'py>(
     py: Python<'py>,
@@ -607,7 +623,7 @@ pub fn table_within_radius_ecef_candidates<'py>(
 
 /// Fused ECEF-prefiltered exact rhumb `within_radius` query returning `(indices, distances)`.
 #[pyfunction]
-#[pyo3(signature = (state, ecef, lat, lon, radius_m, parallel=true, parallel_threshold=512, threads=None))]
+#[pyo3(signature = (state, ecef, lat, lon, radius_m, parallel=true, parallel_threshold=2048, threads=None))]
 #[allow(clippy::too_many_arguments)]
 pub fn table_within_radius_rhumb<'py>(
     py: Python<'py>,
@@ -646,7 +662,7 @@ pub fn table_within_radius_rhumb<'py>(
 
 /// Fused streaming-ECEF binary-max-heap exact rhumb `nearest_k` query returning `(indices, distances)`.
 #[pyfunction]
-#[pyo3(signature = (state, ecef, lat, lon, k, parallel=true, parallel_threshold=512, threads=None))]
+#[pyo3(signature = (state, ecef, lat, lon, k, parallel=true, parallel_threshold=2048, threads=None))]
 #[allow(clippy::too_many_arguments)]
 pub fn table_nearest_k_rhumb<'py>(
     py: Python<'py>,
@@ -685,7 +701,7 @@ pub fn table_nearest_k_rhumb<'py>(
 
 /// Fused ECEF-prefiltered exact geodesic `within_radius` query returning `(indices, distances)`.
 #[pyfunction]
-#[pyo3(signature = (state, ecef, lat, lon, radius_m, parallel=true, parallel_threshold=512, threads=None))]
+#[pyo3(signature = (state, ecef, lat, lon, radius_m, parallel=true, parallel_threshold=1024, threads=None))]
 #[allow(clippy::too_many_arguments)]
 pub fn table_within_radius_geodesic<'py>(
     py: Python<'py>,
@@ -724,7 +740,7 @@ pub fn table_within_radius_geodesic<'py>(
 
 /// Fused streaming-ECEF binary-max-heap exact geodesic `nearest_k` query returning `(indices, distances)`.
 #[pyfunction]
-#[pyo3(signature = (state, ecef, lat, lon, k, parallel=true, parallel_threshold=512, threads=None))]
+#[pyo3(signature = (state, ecef, lat, lon, k, parallel=true, parallel_threshold=1024, threads=None))]
 #[allow(clippy::too_many_arguments)]
 pub fn table_nearest_k_geodesic<'py>(
     py: Python<'py>,
@@ -765,7 +781,7 @@ pub fn table_nearest_k_geodesic<'py>(
 ///
 /// Returns `(cand_q, cand_leg)` `intp` index arrays of all unpruned `(query, leg)` candidates.
 #[pyfunction]
-#[pyo3(signature = (lats, lons, q_lats, q_lons, parallel=true, parallel_threshold=512, threads=None))]
+#[pyo3(signature = (lats, lons, q_lats, q_lons, parallel=true, parallel_threshold=2048, threads=None))]
 #[allow(clippy::too_many_arguments)]
 pub fn rhumb_nearest_on_path<'py>(
     py: Python<'py>,

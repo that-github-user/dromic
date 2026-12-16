@@ -36,8 +36,9 @@ Academic References:
    (arXiv:2303.03219).
 3. C. F. F. Karney, "Algorithms for geodesics," Journal of Geodesy 87(1),
    43-55 (2013), https://doi.org/10.1007/s00190-012-0578-z (ported natively
-   in `dromic-core::geodesic`, and wrapped via `pyproj.Geod` / PROJ in the
-   default pure-Python backend).
+   into pure-NumPy `_geodesic_numpy.py`, Array API `_geodesic_array_api.py`,
+   and Rust `dromic-core::geodesic`, with optional `pyproj.Geod` C delegation
+   via `dromic[pyproj]`).
 
 GeographicLib MIT/X11 License Notice:
 

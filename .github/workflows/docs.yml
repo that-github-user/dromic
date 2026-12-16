@@ -100,6 +100,8 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: pyproject.toml
 
       - name: Install MkDocs Material & mkdocstrings
         run: |
@@ -120,7 +122,7 @@ jobs:
   deploy:
     name: Deploy documentation to GitHub Pages
     if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
-    needs: [paper-pdf, build]
+    needs: [build]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -130,26 +132,34 @@ jobs:
 
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          fetch-depth: 0
 
-      - name: Download compiled manuscript PDF into docs/paper/
+      - name: Download pre-built MkDocs site artifact
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: loxodrome-orthodrome-paper-pdf
-          path: docs/paper
+          name: docs-site
+          path: ${{ runner.temp }}/docs-site
 
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
-        with:
-          python-version: "3.12"
-
-      - name: Install MkDocs Material & mkdocstrings
+      - name: Deploy pre-built site to gh-pages branch
+        env:
+          SITE_DIR: ${{ runner.temp }}/docs-site
         run: |
-          python -m pip install --upgrade pip
-          python -m pip install "mkdocs-material>=9.5,<10.0" "mkdocstrings[python]>=0.26,<2.0"
-
-      - name: Deploy to gh-pages branch
-        run: |
+          test -s "$SITE_DIR/index.html"
+          test -s "$SITE_DIR/paper/loxodrome_orthodrome_intersection.pdf"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          mkdocs gh-deploy --force --strict
+          if git fetch origin gh-pages; then
+            git checkout -B gh-pages FETCH_HEAD
+          else
+            git checkout --orphan gh-pages
+          fi
+          git rm -rf --ignore-unmatch .
+          git clean -fdx
+          cp -a "$SITE_DIR/." .
+          touch .nojekyll
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No documentation changes to deploy."
+          else
+            git commit -m "Deploy docs from ${GITHUB_SHA::7}"
+            git push --force origin gh-pages
+          fi

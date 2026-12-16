@@ -24,11 +24,10 @@ Supports:
 
 from __future__ import annotations
 
-import ctypes
 import struct
 import threading
 from collections.abc import Mapping, Sequence
-from typing import Any, Literal, TypeVar, overload
+from typing import Any, Literal, NamedTuple, TypeVar, overload
 
 import numpy as np
 from numpy.typing import NDArray
@@ -75,97 +74,6 @@ _ARROW_FLOAT_FORMATS: dict[bytes, tuple[np.dtype[Any], int]] = {
 }
 
 
-class _ArrowSchema(ctypes.Structure):
-    pass
-
-
-_ARROW_SCHEMA_RELEASE_FN = ctypes.CFUNCTYPE(None, ctypes.POINTER(_ArrowSchema))
-
-_ArrowSchema._fields_ = [
-    ("format", ctypes.c_char_p),
-    ("name", ctypes.c_char_p),
-    ("metadata", ctypes.c_void_p),
-    ("flags", ctypes.c_int64),
-    ("n_children", ctypes.c_int64),
-    ("children", ctypes.POINTER(ctypes.POINTER(_ArrowSchema))),
-    ("dictionary", ctypes.POINTER(_ArrowSchema)),
-    ("release", _ARROW_SCHEMA_RELEASE_FN),
-    ("private_data", ctypes.c_void_p),
-]
-
-
-class _ArrowArray(ctypes.Structure):
-    pass
-
-
-_ARROW_ARRAY_RELEASE_FN = ctypes.CFUNCTYPE(None, ctypes.POINTER(_ArrowArray))
-
-_ArrowArray._fields_ = [
-    ("length", ctypes.c_int64),
-    ("null_count", ctypes.c_int64),
-    ("offset", ctypes.c_int64),
-    ("n_buffers", ctypes.c_int64),
-    ("n_children", ctypes.c_int64),
-    ("buffers", ctypes.POINTER(ctypes.c_void_p)),
-    ("children", ctypes.POINTER(ctypes.POINTER(_ArrowArray))),
-    ("dictionary", ctypes.POINTER(_ArrowArray)),
-    ("release", _ARROW_ARRAY_RELEASE_FN),
-    ("private_data", ctypes.c_void_p),
-]
-
-
-class _ArrowArrayStream(ctypes.Structure):
-    pass
-
-
-_ARROW_STREAM_GET_SCHEMA_FN = ctypes.CFUNCTYPE(
-    ctypes.c_int, ctypes.POINTER(_ArrowArrayStream), ctypes.POINTER(_ArrowSchema)
-)
-_ARROW_STREAM_GET_NEXT_FN = ctypes.CFUNCTYPE(
-    ctypes.c_int, ctypes.POINTER(_ArrowArrayStream), ctypes.POINTER(_ArrowArray)
-)
-_ARROW_STREAM_GET_ERR_FN = ctypes.CFUNCTYPE(ctypes.c_void_p, ctypes.POINTER(_ArrowArrayStream))
-_ARROW_STREAM_RELEASE_FN = ctypes.CFUNCTYPE(None, ctypes.POINTER(_ArrowArrayStream))
-
-_ArrowArrayStream._fields_ = [
-    ("get_schema", _ARROW_STREAM_GET_SCHEMA_FN),
-    ("get_next", _ARROW_STREAM_GET_NEXT_FN),
-    ("get_last_error", _ARROW_STREAM_GET_ERR_FN),
-    ("release", _ARROW_STREAM_RELEASE_FN),
-    ("private_data", ctypes.c_void_p),
-]
-
-# Private CPython PyCapsule & PyMem_Raw C-API bindings constructed via `PYFUNCTYPE`
-# so we never mutate shared `ctypes.pythonapi.*` descriptors used by other libraries.
-# NOTE: Capsule destructors receive a dying `PyObject*` whose refcount is already 0,
-# so destructors MUST accept `ctypes.c_void_p` (never `ctypes.py_object`) and read the
-# pointer via `_PY_CAPSULE_GET_PTR_RAW` without touching the capsule's refcount.
-_CAPSULE_DTOR_FN = ctypes.CFUNCTYPE(None, ctypes.c_void_p)
-
-_PY_CAPSULE_NEW: Any = ctypes.PYFUNCTYPE(
-    ctypes.py_object, ctypes.c_void_p, ctypes.c_char_p, _CAPSULE_DTOR_FN
-)(("PyCapsule_New", ctypes.pythonapi))
-
-_PY_CAPSULE_IS_VALID: Any = ctypes.PYFUNCTYPE(ctypes.c_int, ctypes.py_object, ctypes.c_char_p)(
-    ("PyCapsule_IsValid", ctypes.pythonapi)
-)
-
-_PY_CAPSULE_GET_PTR: Any = ctypes.PYFUNCTYPE(ctypes.c_void_p, ctypes.py_object, ctypes.c_char_p)(
-    ("PyCapsule_GetPointer", ctypes.pythonapi)
-)
-
-_PY_CAPSULE_GET_PTR_RAW: Any = ctypes.PYFUNCTYPE(ctypes.c_void_p, ctypes.c_void_p, ctypes.c_char_p)(
-    ("PyCapsule_GetPointer", ctypes.pythonapi)
-)
-
-_PY_MEM_RAW_MALLOC: Any = ctypes.PYFUNCTYPE(ctypes.c_void_p, ctypes.c_size_t)(
-    ("PyMem_RawMalloc", ctypes.pythonapi)
-)
-
-_PY_MEM_RAW_FREE: Any = ctypes.PYFUNCTYPE(None, ctypes.c_void_p)(
-    ("PyMem_RawFree", ctypes.pythonapi)
-)
-
 # Export lifecycle registry keeping Python buffers, ctypes child structs, and pointer
 # arrays alive across Arrow by-value struct moves until `release()` is invoked.
 _LIVE_EXPORTS_LOCK: threading.Lock = threading.Lock()
@@ -204,96 +112,306 @@ _GEOARROW_EMPTY_NAME: bytes = b""
 _GEOARROW_XY_NAME: bytes = b"xy"
 
 
-def _release_exported_schema(
-    schema_ptr: Any,
-    _exports: dict[int, Any] = _LIVE_EXPORTS,
-    _lock: threading.Lock = _LIVE_EXPORTS_LOCK,
-) -> None:
-    if not schema_ptr:
-        return
-    schema = schema_ptr.contents
-    if schema.n_children > 0 and schema.children:
-        for i in range(int(schema.n_children)):
-            child_ptr = schema.children[i]
-            if child_ptr and bool(child_ptr.contents.release):
-                child_ptr.contents.release(child_ptr)
-    key = schema.private_data
-    schema.release = _ARROW_SCHEMA_RELEASE_FN(0)
-    schema.private_data = None
-    if key is not None:
-        with _lock:
-            _exports.pop(int(key), None)
+class _ArrowCApi(NamedTuple):
+    ctypes_mod: Any
+    schema_t: type[Any]
+    array_t: type[Any]
+    stream_t: type[Any]
+    schema_ptr_t: Any
+    array_ptr_t: Any
+    stream_ptr_t: Any
+    schema_release_fn: Any
+    array_release_fn: Any
+    stream_get_schema_fn: Any
+    stream_get_next_fn: Any
+    stream_get_err_fn: Any
+    stream_release_fn: Any
+    capsule_dtor_fn: Any
+    py_capsule_new: Any
+    py_capsule_is_valid: Any
+    py_capsule_get_ptr: Any
+    py_capsule_get_ptr_raw: Any
+    py_mem_raw_malloc: Any
+    py_mem_raw_free: Any
+    release_exported_schema: Any
+    release_exported_array: Any
+    release_schema_cb: Any
+    release_array_cb: Any
+    capsule_schema_destructor: Any
+    capsule_array_destructor: Any
+    capsule_schema_dtor: Any
+    capsule_array_dtor: Any
 
 
-def _release_exported_array(
-    arr_ptr: Any,
-    _exports: dict[int, Any] = _LIVE_EXPORTS,
-    _lock: threading.Lock = _LIVE_EXPORTS_LOCK,
-) -> None:
-    if not arr_ptr:
-        return
-    arr = arr_ptr.contents
-    if arr.n_children > 0 and arr.children:
-        for i in range(int(arr.n_children)):
-            child_ptr = arr.children[i]
-            if child_ptr and bool(child_ptr.contents.release):
-                child_ptr.contents.release(child_ptr)
-    key = arr.private_data
-    arr.release = _ARROW_ARRAY_RELEASE_FN(0)
-    arr.private_data = None
-    if key is not None:
-        with _lock:
-            _exports.pop(int(key), None)
+_ARROW_INIT_LOCK: threading.Lock = threading.Lock()
+_ARROW_C_API: _ArrowCApi | None = None
 
 
-_RELEASE_SCHEMA_CB = _ARROW_SCHEMA_RELEASE_FN(_release_exported_schema)
-_RELEASE_ARRAY_CB = _ARROW_ARRAY_RELEASE_FN(_release_exported_array)
+def _build_arrow_c_api() -> _ArrowCApi:
+    """Construct Arrow C Data ctypes structs, CPython PyCapsule bindings, and shutdown-safe dtors.
+
+    Deferred until first Arrow C Data import/export so importing `dromic` never touches
+    `ctypes.pythonapi` or `CFUNCTYPE` (unblocking PyPy and hardening Pyodide).
+    """
+    try:
+        import ctypes
+    except Exception as exc:
+        raise RuntimeError(
+            f"Arrow C Data Interface requires the stdlib `ctypes` module: {exc}"
+        ) from exc
+
+    pythonapi = getattr(ctypes, "pythonapi", None)
+    if pythonapi is None:
+        raise RuntimeError(
+            "Arrow C Data Interface requires CPython's `ctypes.pythonapi`, which is unavailable "
+            "in this Python runtime (e.g. PyPy or minimal Wasm builds)."
+        )
+
+    cfunctype = getattr(ctypes, "CFUNCTYPE", None)
+    pyfunctype = getattr(ctypes, "PYFUNCTYPE", None)
+    if cfunctype is None or pyfunctype is None:
+        raise RuntimeError(
+            "Arrow C Data Interface requires `ctypes.CFUNCTYPE` and `ctypes.PYFUNCTYPE`, "
+            "which are unavailable in this Python runtime."
+        )
+
+    try:
+
+        class _ArrowSchema(ctypes.Structure):
+            pass
+
+        schema_ptr_t = ctypes.POINTER(_ArrowSchema)
+        schema_release_fn = cfunctype(None, schema_ptr_t)
+        _ArrowSchema._fields_ = [
+            ("format", ctypes.c_char_p),
+            ("name", ctypes.c_char_p),
+            ("metadata", ctypes.c_void_p),
+            ("flags", ctypes.c_int64),
+            ("n_children", ctypes.c_int64),
+            ("children", ctypes.POINTER(schema_ptr_t)),
+            ("dictionary", schema_ptr_t),
+            ("release", schema_release_fn),
+            ("private_data", ctypes.c_void_p),
+        ]
+
+        class _ArrowArray(ctypes.Structure):
+            pass
+
+        array_ptr_t = ctypes.POINTER(_ArrowArray)
+        array_release_fn = cfunctype(None, array_ptr_t)
+        _ArrowArray._fields_ = [
+            ("length", ctypes.c_int64),
+            ("null_count", ctypes.c_int64),
+            ("offset", ctypes.c_int64),
+            ("n_buffers", ctypes.c_int64),
+            ("n_children", ctypes.c_int64),
+            ("buffers", ctypes.POINTER(ctypes.c_void_p)),
+            ("children", ctypes.POINTER(array_ptr_t)),
+            ("dictionary", array_ptr_t),
+            ("release", array_release_fn),
+            ("private_data", ctypes.c_void_p),
+        ]
+
+        class _ArrowArrayStream(ctypes.Structure):
+            pass
+
+        stream_ptr_t = ctypes.POINTER(_ArrowArrayStream)
+        stream_get_schema_fn = cfunctype(ctypes.c_int, stream_ptr_t, schema_ptr_t)
+        stream_get_next_fn = cfunctype(ctypes.c_int, stream_ptr_t, array_ptr_t)
+        stream_get_err_fn = cfunctype(ctypes.c_void_p, stream_ptr_t)
+        stream_release_fn = cfunctype(None, stream_ptr_t)
+        _ArrowArrayStream._fields_ = [
+            ("get_schema", stream_get_schema_fn),
+            ("get_next", stream_get_next_fn),
+            ("get_last_error", stream_get_err_fn),
+            ("release", stream_release_fn),
+            ("private_data", ctypes.c_void_p),
+        ]
+
+        # Private CPython PyCapsule & PyMem_Raw C-API bindings constructed via `PYFUNCTYPE`
+        # so we never mutate shared `ctypes.pythonapi.*` descriptors used by other libraries.
+        # NOTE: Capsule destructors receive a dying `PyObject*` whose refcount is already 0,
+        # so destructors MUST accept `ctypes.c_void_p` (never `ctypes.py_object`) and read the
+        # pointer via `py_capsule_get_ptr_raw` without touching the capsule's refcount.
+        capsule_dtor_fn = cfunctype(None, ctypes.c_void_p)
+        py_capsule_new: Any = pyfunctype(
+            ctypes.py_object, ctypes.c_void_p, ctypes.c_char_p, capsule_dtor_fn
+        )(("PyCapsule_New", pythonapi))
+        py_capsule_is_valid: Any = pyfunctype(ctypes.c_int, ctypes.py_object, ctypes.c_char_p)(
+            ("PyCapsule_IsValid", pythonapi)
+        )
+        py_capsule_get_ptr: Any = pyfunctype(ctypes.c_void_p, ctypes.py_object, ctypes.c_char_p)(
+            ("PyCapsule_GetPointer", pythonapi)
+        )
+        py_capsule_get_ptr_raw: Any = pyfunctype(ctypes.c_void_p, ctypes.c_void_p, ctypes.c_char_p)(
+            ("PyCapsule_GetPointer", pythonapi)
+        )
+        py_mem_raw_malloc: Any = pyfunctype(ctypes.c_void_p, ctypes.c_size_t)(
+            ("PyMem_RawMalloc", pythonapi)
+        )
+        py_mem_raw_free: Any = pyfunctype(None, ctypes.c_void_p)(("PyMem_RawFree", pythonapi))
+
+        # Shutdown-safe release callbacks and capsule destructors: every callable, type, and
+        # state container is bound via default arguments (zero module-global lookups, including
+        # avoiding `ctypes.cast` / `ctypes.POINTER` which depend on `ctypes` module globals).
+        def _release_exported_schema(
+            schema_ptr: Any,
+            _exports: dict[int, Any] = _LIVE_EXPORTS,
+            _lock: threading.Lock = _LIVE_EXPORTS_LOCK,
+            _release_fn: Any = schema_release_fn,
+            _bool: Any = bool,
+            _int: Any = int,
+            _range: Any = range,
+        ) -> None:
+            if not schema_ptr:
+                return
+            schema = schema_ptr.contents
+            if schema.n_children > 0 and schema.children:
+                for i in _range(_int(schema.n_children)):
+                    child_ptr = schema.children[i]
+                    if child_ptr and _bool(child_ptr.contents.release):
+                        child_ptr.contents.release(child_ptr)
+            key = schema.private_data
+            schema.release = _release_fn(0)
+            schema.private_data = None
+            if key is not None:
+                with _lock:
+                    _exports.pop(_int(key), None)
+
+        def _release_exported_array(
+            arr_ptr: Any,
+            _exports: dict[int, Any] = _LIVE_EXPORTS,
+            _lock: threading.Lock = _LIVE_EXPORTS_LOCK,
+            _release_fn: Any = array_release_fn,
+            _bool: Any = bool,
+            _int: Any = int,
+            _range: Any = range,
+        ) -> None:
+            if not arr_ptr:
+                return
+            arr = arr_ptr.contents
+            if arr.n_children > 0 and arr.children:
+                for i in _range(_int(arr.n_children)):
+                    child_ptr = arr.children[i]
+                    if child_ptr and _bool(child_ptr.contents.release):
+                        child_ptr.contents.release(child_ptr)
+            key = arr.private_data
+            arr.release = _release_fn(0)
+            arr.private_data = None
+            if key is not None:
+                with _lock:
+                    _exports.pop(_int(key), None)
+
+        release_schema_cb = schema_release_fn(_release_exported_schema)
+        release_array_cb = array_release_fn(_release_exported_array)
+
+        # Pin the C callback thunks inside the destructor defaults so they cannot drop to
+        # refcount 0 mid-callback during late interpreter teardown after module globals clear.
+        dtor_pin: list[Any] = [release_schema_cb, release_array_cb]
+
+        def _capsule_schema_destructor(
+            capsule_ptr: Any,
+            _get_ptr: Any = py_capsule_get_ptr_raw,
+            _free: Any = py_mem_raw_free,
+            _name: bytes = _ARROW_SCHEMA_NAME,
+            _schema_t: type[Any] = _ArrowSchema,
+            _schema_ptr_t: Any = schema_ptr_t,
+            _bool: Any = bool,
+            _pin: list[Any] = dtor_pin,
+        ) -> None:
+            raw = _get_ptr(capsule_ptr, _name)
+            if not raw:
+                return
+            schema_ptr = _schema_ptr_t(_schema_t.from_address(raw))
+            if _bool(schema_ptr.contents.release):
+                schema_ptr.contents.release(schema_ptr)
+            _free(raw)
+
+        def _capsule_array_destructor(
+            capsule_ptr: Any,
+            _get_ptr: Any = py_capsule_get_ptr_raw,
+            _free: Any = py_mem_raw_free,
+            _name: bytes = _ARROW_ARRAY_NAME,
+            _array_t: type[Any] = _ArrowArray,
+            _array_ptr_t: Any = array_ptr_t,
+            _bool: Any = bool,
+            _pin: list[Any] = dtor_pin,
+        ) -> None:
+            raw = _get_ptr(capsule_ptr, _name)
+            if not raw:
+                return
+            arr_ptr = _array_ptr_t(_array_t.from_address(raw))
+            if _bool(arr_ptr.contents.release):
+                arr_ptr.contents.release(arr_ptr)
+            _free(raw)
+
+        capsule_schema_dtor = capsule_dtor_fn(_capsule_schema_destructor)
+        capsule_array_dtor = capsule_dtor_fn(_capsule_array_destructor)
+        dtor_pin.extend((capsule_schema_dtor, capsule_array_dtor))
+    except Exception as exc:
+        raise RuntimeError(
+            "Arrow C Data Interface requires CPython `ctypes.pythonapi` C-API symbols "
+            "(PyCapsule_New, PyCapsule_IsValid, PyCapsule_GetPointer, PyMem_RawMalloc, "
+            f"PyMem_RawFree) and CFUNCTYPE callbacks, which are unavailable in this runtime: {exc}"
+        ) from exc
+
+    return _ArrowCApi(
+        ctypes_mod=ctypes,
+        schema_t=_ArrowSchema,
+        array_t=_ArrowArray,
+        stream_t=_ArrowArrayStream,
+        schema_ptr_t=schema_ptr_t,
+        array_ptr_t=array_ptr_t,
+        stream_ptr_t=stream_ptr_t,
+        schema_release_fn=schema_release_fn,
+        array_release_fn=array_release_fn,
+        stream_get_schema_fn=stream_get_schema_fn,
+        stream_get_next_fn=stream_get_next_fn,
+        stream_get_err_fn=stream_get_err_fn,
+        stream_release_fn=stream_release_fn,
+        capsule_dtor_fn=capsule_dtor_fn,
+        py_capsule_new=py_capsule_new,
+        py_capsule_is_valid=py_capsule_is_valid,
+        py_capsule_get_ptr=py_capsule_get_ptr,
+        py_capsule_get_ptr_raw=py_capsule_get_ptr_raw,
+        py_mem_raw_malloc=py_mem_raw_malloc,
+        py_mem_raw_free=py_mem_raw_free,
+        release_exported_schema=_release_exported_schema,
+        release_exported_array=_release_exported_array,
+        release_schema_cb=release_schema_cb,
+        release_array_cb=release_array_cb,
+        capsule_schema_destructor=_capsule_schema_destructor,
+        capsule_array_destructor=_capsule_array_destructor,
+        capsule_schema_dtor=capsule_schema_dtor,
+        capsule_array_dtor=capsule_array_dtor,
+    )
 
 
-def _capsule_schema_destructor(
-    capsule_ptr: Any,
-    _get_ptr: Any = _PY_CAPSULE_GET_PTR_RAW,
-    _free: Any = _PY_MEM_RAW_FREE,
-    _name: bytes = _ARROW_SCHEMA_NAME,
-    _schema_t: type[_ArrowSchema] = _ArrowSchema,
-) -> None:
-    raw = _get_ptr(capsule_ptr, _name)
-    if not raw:
-        return
-    schema_ptr = ctypes.cast(raw, ctypes.POINTER(_schema_t))
-    if bool(schema_ptr.contents.release):
-        schema_ptr.contents.release(schema_ptr)
-    _free(raw)
-
-
-def _capsule_array_destructor(
-    capsule_ptr: Any,
-    _get_ptr: Any = _PY_CAPSULE_GET_PTR_RAW,
-    _free: Any = _PY_MEM_RAW_FREE,
-    _name: bytes = _ARROW_ARRAY_NAME,
-    _array_t: type[_ArrowArray] = _ArrowArray,
-) -> None:
-    raw = _get_ptr(capsule_ptr, _name)
-    if not raw:
-        return
-    arr_ptr = ctypes.cast(raw, ctypes.POINTER(_array_t))
-    if bool(arr_ptr.contents.release):
-        arr_ptr.contents.release(arr_ptr)
-    _free(raw)
-
-
-_CAPSULE_SCHEMA_DTOR = _CAPSULE_DTOR_FN(_capsule_schema_destructor)
-_CAPSULE_ARRAY_DTOR = _CAPSULE_DTOR_FN(_capsule_array_destructor)
+def _get_arrow_c_api() -> _ArrowCApi:
+    """Return cached Arrow C Data ctypes bindings, initializing lazily under a lock."""
+    global _ARROW_C_API
+    api = _ARROW_C_API
+    if api is not None:
+        return api
+    with _ARROW_INIT_LOCK:
+        if _ARROW_C_API is not None:
+            return _ARROW_C_API
+        api = _build_arrow_c_api()
+        _ARROW_C_API = api
+        return api
 
 
 def _export_geoarrow_point_schema() -> Any:
     """Allocate and return an `arrow_schema` PyCapsule for `geoarrow.point` (`+w:2`, `xy: g`)."""
-    raw = _PY_MEM_RAW_MALLOC(ctypes.sizeof(_ArrowSchema))
+    api = _get_arrow_c_api()
+    ct = api.ctypes_mod
+    schema_t = api.schema_t
+    raw = api.py_mem_raw_malloc(ct.sizeof(schema_t))
     if not raw:
         raise MemoryError("Failed to allocate ArrowSchema.")
-    ctypes.memset(raw, 0, ctypes.sizeof(_ArrowSchema))
+    ct.memset(raw, 0, ct.sizeof(schema_t))
 
-    child_schema = _ArrowSchema()
+    child_schema = schema_t()
     child_schema.format = _GEOARROW_FMT_F64
     child_schema.name = _GEOARROW_XY_NAME
     child_schema.metadata = None
@@ -301,45 +419,48 @@ def _export_geoarrow_point_schema() -> Any:
     child_schema.n_children = 0
     child_schema.children = None
     child_schema.dictionary = None
-    child_key = _register_export_state((child_schema, _GEOARROW_FMT_F64, _GEOARROW_XY_NAME))
-    child_schema.private_data = ctypes.c_void_p(child_key)
-    child_schema.release = _RELEASE_SCHEMA_CB
+    child_key = _register_export_state((api, child_schema, _GEOARROW_FMT_F64, _GEOARROW_XY_NAME))
+    child_schema.private_data = ct.c_void_p(child_key)
+    child_schema.release = api.release_schema_cb
 
-    children_arr = (ctypes.POINTER(_ArrowSchema) * 1)(ctypes.pointer(child_schema))
-    meta_buf = ctypes.create_string_buffer(_GEOARROW_POINT_METADATA, len(_GEOARROW_POINT_METADATA))
-    parent_key = _register_export_state((child_schema, children_arr, meta_buf))
+    children_arr = (api.schema_ptr_t * 1)(ct.pointer(child_schema))
+    meta_buf = ct.create_string_buffer(_GEOARROW_POINT_METADATA, len(_GEOARROW_POINT_METADATA))
+    parent_key = _register_export_state((api, child_schema, children_arr, meta_buf))
 
-    schema = _ArrowSchema.from_address(raw)
+    schema = schema_t.from_address(raw)
     schema.format = _GEOARROW_FMT_FSL2
     schema.name = _GEOARROW_EMPTY_NAME
-    schema.metadata = ctypes.addressof(meta_buf)
+    schema.metadata = ct.addressof(meta_buf)
     schema.flags = _ARROW_FLAG_NULLABLE
     schema.n_children = 1
     schema.children = children_arr
     schema.dictionary = None
-    schema.private_data = ctypes.c_void_p(parent_key)
-    schema.release = _RELEASE_SCHEMA_CB
+    schema.private_data = ct.c_void_p(parent_key)
+    schema.release = api.release_schema_cb
 
     try:
-        return _PY_CAPSULE_NEW(raw, _ARROW_SCHEMA_NAME, _CAPSULE_SCHEMA_DTOR)
+        return api.py_capsule_new(raw, _ARROW_SCHEMA_NAME, api.capsule_schema_dtor)
     except BaseException:
-        schema_ptr = ctypes.cast(raw, ctypes.POINTER(_ArrowSchema))
+        schema_ptr = api.schema_ptr_t(schema_t.from_address(raw))
         if bool(schema_ptr.contents.release):
             schema_ptr.contents.release(schema_ptr)
-        _PY_MEM_RAW_FREE(raw)
+        api.py_mem_raw_free(raw)
         raise
 
 
 def _export_geoarrow_point_array(coords_lonlat: FloatArray) -> Any:
     """Allocate an `arrow_array` PyCapsule over read-only `(N, 2)` float64 `[lon, lat]`."""
-    raw = _PY_MEM_RAW_MALLOC(ctypes.sizeof(_ArrowArray))
+    api = _get_arrow_c_api()
+    ct = api.ctypes_mod
+    array_t = api.array_t
+    raw = api.py_mem_raw_malloc(ct.sizeof(array_t))
     if not raw:
         raise MemoryError("Failed to allocate ArrowArray.")
-    ctypes.memset(raw, 0, ctypes.sizeof(_ArrowArray))
+    ct.memset(raw, 0, ct.sizeof(array_t))
 
     n_pts = int(coords_lonlat.shape[0])
-    child_buffers = (ctypes.c_void_p * 2)(None, ctypes.c_void_p(int(coords_lonlat.ctypes.data)))
-    child_arr = _ArrowArray()
+    child_buffers = (ct.c_void_p * 2)(None, ct.c_void_p(int(coords_lonlat.ctypes.data)))
+    child_arr = array_t()
     child_arr.length = 2 * n_pts
     child_arr.null_count = 0
     child_arr.offset = 0
@@ -349,15 +470,17 @@ def _export_geoarrow_point_array(coords_lonlat: FloatArray) -> Any:
     child_arr.children = None
     child_arr.dictionary = None
     # Child holds its own reference to `coords_lonlat` so moving child out independently is safe.
-    child_key = _register_export_state((coords_lonlat, child_buffers, child_arr))
-    child_arr.private_data = ctypes.c_void_p(child_key)
-    child_arr.release = _RELEASE_ARRAY_CB
+    child_key = _register_export_state((api, coords_lonlat, child_buffers, child_arr))
+    child_arr.private_data = ct.c_void_p(child_key)
+    child_arr.release = api.release_array_cb
 
-    parent_buffers = (ctypes.c_void_p * 1)(None)
-    parent_children = (ctypes.POINTER(_ArrowArray) * 1)(ctypes.pointer(child_arr))
-    parent_key = _register_export_state((coords_lonlat, child_arr, parent_buffers, parent_children))
+    parent_buffers = (ct.c_void_p * 1)(None)
+    parent_children = (api.array_ptr_t * 1)(ct.pointer(child_arr))
+    parent_key = _register_export_state(
+        (api, coords_lonlat, child_arr, parent_buffers, parent_children)
+    )
 
-    arr = _ArrowArray.from_address(raw)
+    arr = array_t.from_address(raw)
     arr.length = n_pts
     arr.null_count = 0
     arr.offset = 0
@@ -366,50 +489,53 @@ def _export_geoarrow_point_array(coords_lonlat: FloatArray) -> Any:
     arr.buffers = parent_buffers
     arr.children = parent_children
     arr.dictionary = None
-    arr.private_data = ctypes.c_void_p(parent_key)
-    arr.release = _RELEASE_ARRAY_CB
+    arr.private_data = ct.c_void_p(parent_key)
+    arr.release = api.release_array_cb
 
     try:
-        return _PY_CAPSULE_NEW(raw, _ARROW_ARRAY_NAME, _CAPSULE_ARRAY_DTOR)
+        return api.py_capsule_new(raw, _ARROW_ARRAY_NAME, api.capsule_array_dtor)
     except BaseException:
-        arr_ptr = ctypes.cast(raw, ctypes.POINTER(_ArrowArray))
+        arr_ptr = api.array_ptr_t(array_t.from_address(raw))
         if bool(arr_ptr.contents.release):
             arr_ptr.contents.release(arr_ptr)
-        _PY_MEM_RAW_FREE(raw)
+        api.py_mem_raw_free(raw)
         raise
 
 
 def _capsule_to_schema_ptr(cap: Any) -> Any:
-    if not _PY_CAPSULE_IS_VALID(cap, _ARROW_SCHEMA_NAME):
+    api = _get_arrow_c_api()
+    if not api.py_capsule_is_valid(cap, _ARROW_SCHEMA_NAME):
         raise ValueError("Expected a valid 'arrow_schema' PyCapsule.")
-    raw = _PY_CAPSULE_GET_PTR(cap, _ARROW_SCHEMA_NAME)
+    raw = api.py_capsule_get_ptr(cap, _ARROW_SCHEMA_NAME)
     if not raw:
         raise ValueError("Null 'arrow_schema' PyCapsule pointer.")
-    ptr = ctypes.cast(raw, ctypes.POINTER(_ArrowSchema))
+    ptr = api.schema_ptr_t(api.schema_t.from_address(raw))
     if not bool(ptr.contents.release):
         raise ValueError("ArrowSchema has already been released.")
     return ptr
 
 
 def _capsule_to_array_ptr(cap: Any) -> Any:
-    if not _PY_CAPSULE_IS_VALID(cap, _ARROW_ARRAY_NAME):
+    api = _get_arrow_c_api()
+    if not api.py_capsule_is_valid(cap, _ARROW_ARRAY_NAME):
         raise ValueError("Expected a valid 'arrow_array' PyCapsule.")
-    raw = _PY_CAPSULE_GET_PTR(cap, _ARROW_ARRAY_NAME)
+    raw = api.py_capsule_get_ptr(cap, _ARROW_ARRAY_NAME)
     if not raw:
         raise ValueError("Null 'arrow_array' PyCapsule pointer.")
-    ptr = ctypes.cast(raw, ctypes.POINTER(_ArrowArray))
+    ptr = api.array_ptr_t(api.array_t.from_address(raw))
     if not bool(ptr.contents.release):
         raise ValueError("ArrowArray has already been released.")
     return ptr
 
 
 def _capsule_to_stream_ptr(cap: Any) -> Any:
-    if not _PY_CAPSULE_IS_VALID(cap, _ARROW_STREAM_NAME):
+    api = _get_arrow_c_api()
+    if not api.py_capsule_is_valid(cap, _ARROW_STREAM_NAME):
         raise ValueError("Expected a valid 'arrow_array_stream' PyCapsule.")
-    raw = _PY_CAPSULE_GET_PTR(cap, _ARROW_STREAM_NAME)
+    raw = api.py_capsule_get_ptr(cap, _ARROW_STREAM_NAME)
     if not raw:
         raise ValueError("Null 'arrow_array_stream' PyCapsule pointer.")
-    ptr = ctypes.cast(raw, ctypes.POINTER(_ArrowArrayStream))
+    ptr = api.stream_ptr_t(api.stream_t.from_address(raw))
     if not bool(ptr.contents.release):
         raise ValueError("ArrowArrayStream has already been released.")
     return ptr
@@ -417,15 +543,20 @@ def _capsule_to_stream_ptr(cap: Any) -> Any:
 
 def _decode_arrow_validity(bitmap_ptr: int | None, offset: int, length: int) -> NDArray[np.bool_]:
     """Decode an Arrow LSB-first validity bitmap into a boolean mask (`True` = valid)."""
+    if length < 0:
+        raise ValueError(f"Invalid negative ArrowArray length {length}.")
+    if offset < 0:
+        raise ValueError(f"Invalid negative ArrowArray offset {offset}.")
     if length == 0:
         return np.empty(0, dtype=np.bool_)
     if not bitmap_ptr:
         return np.ones(length, dtype=np.bool_)
+    ct = _get_arrow_c_api().ctypes_mod
     b0 = offset >> 3
     rem = offset & 7
     b1 = (offset + length + 7) >> 3
     nbytes = b1 - b0
-    raw = np.ctypeslib.as_array((ctypes.c_uint8 * nbytes).from_address(bitmap_ptr + b0))
+    raw = np.ctypeslib.as_array((ct.c_uint8 * nbytes).from_address(bitmap_ptr + b0))
     bits = np.unpackbits(raw, bitorder="little")[rem : rem + length]
     return bits.astype(np.bool_, copy=False)
 
@@ -438,19 +569,24 @@ def _read_arrow_numeric_buffer(
     length: int,
 ) -> FloatArray:
     """Read `length` numeric elements starting at `offset` from an Arrow value buffer as `f64`."""
+    if length < 0:
+        raise ValueError(f"Invalid negative ArrowArray length {length}.")
+    if offset < 0:
+        raise ValueError(f"Invalid negative ArrowArray offset {offset}.")
     if length == 0:
         return np.empty(0, dtype=np.float64)
     if not buf_ptr:
         raise ValueError("Arrow array has a NULL value buffer for non-zero length.")
+    ct = _get_arrow_c_api().ctypes_mod
     nbytes = length * itemsize
-    raw = np.ctypeslib.as_array((ctypes.c_uint8 * nbytes).from_address(buf_ptr + offset * itemsize))
+    raw = np.ctypeslib.as_array((ct.c_uint8 * nbytes).from_address(buf_ptr + offset * itemsize))
     view = raw.view(dtype)
     return np.array(view, dtype=np.float64, order="C", copy=True)
 
 
 def _decode_point_chunk(
-    schema: _ArrowSchema,
-    arr: _ArrowArray,
+    schema: Any,
+    arr: Any,
     *,
     swap_to_latlon: bool,
 ) -> FloatArray:
@@ -458,11 +594,13 @@ def _decode_point_chunk(
     n = int(arr.length)
     if n < 0:
         raise ValueError(f"Invalid negative ArrowArray length {n}.")
+    p_off = int(arr.offset)
+    if p_off < 0:
+        raise ValueError(f"Invalid negative ArrowArray offset {p_off}.")
     if n == 0:
         return np.empty((0, 2), dtype=np.float64)
 
     fmt = schema.format
-    p_off = int(arr.offset)
     p_nulls = int(arr.null_count)
     p_bmp = int(arr.buffers[0]) if (arr.n_buffers >= 1 and arr.buffers and arr.buffers[0]) else 0
 
@@ -483,14 +621,20 @@ def _decode_point_chunk(
             )
         c_dtype, c_itemsize = _ARROW_FLOAT_FORMATS[c_fmt]
         c_arr = arr.children[0].contents
+        c_len = int(c_arr.length)
+        if c_len < 0:
+            raise ValueError(f"Invalid negative GeoArrow child ArrowArray length {c_len}.")
+        c_raw_off = int(c_arr.offset)
+        if c_raw_off < 0:
+            raise ValueError(f"Invalid negative GeoArrow child ArrowArray offset {c_raw_off}.")
         if c_arr.n_buffers < 2 or not c_arr.buffers:
             raise ValueError("Invalid GeoArrow FixedSizeList<2> child ArrowArray buffers.")
-        c_off = int(c_arr.offset) + 2 * p_off
-        if int(c_arr.length) < 2 * (p_off + n):
+        c_off = c_raw_off + 2 * p_off
+        if c_len < 2 * (p_off + n):
             raise ValueError("GeoArrow FixedSizeList<2> child ArrowArray is shorter than 2*length.")
         c_nulls = int(c_arr.null_count)
         c_bmp = int(c_arr.buffers[0]) if c_arr.buffers[0] else 0
-        if c_nulls == int(c_arr.length):
+        if c_nulls == c_len:
             return np.full((n, 2), _NAN, dtype=np.float64)
 
         val_ptr = int(c_arr.buffers[1]) if c_arr.buffers[1] else 0
@@ -515,9 +659,14 @@ def _decode_point_chunk(
         return out
 
     if fmt == b"+s":
-        if schema.n_children != 2 or not schema.children:
+        if (
+            schema.n_children != 2
+            or not schema.children
+            or not schema.children[0]
+            or not schema.children[1]
+        ):
             raise ValueError("Invalid GeoArrow Struct ArrowSchema: expected exactly 2 children.")
-        if arr.n_children != 2 or not arr.children:
+        if arr.n_children != 2 or not arr.children or not arr.children[0] or not arr.children[1]:
             raise ValueError("Invalid GeoArrow Struct ArrowArray: expected exactly 2 children.")
         c0_s = schema.children[0].contents
         c1_s = schema.children[1].contents
@@ -530,17 +679,28 @@ def _decode_point_chunk(
         dt1, sz1 = _ARROW_FLOAT_FORMATS[c1_s.format]
         c0 = arr.children[0].contents
         c1 = arr.children[1].contents
+        c0_len, c1_len = int(c0.length), int(c1.length)
+        if c0_len < 0 or c1_len < 0:
+            raise ValueError(
+                f"Invalid negative GeoArrow Struct child ArrowArray length ({c0_len}, {c1_len})."
+            )
+        c0_raw_off, c1_raw_off = int(c0.offset), int(c1.offset)
+        if c0_raw_off < 0 or c1_raw_off < 0:
+            raise ValueError(
+                f"Invalid negative GeoArrow Struct child ArrowArray offset "
+                f"({c0_raw_off}, {c1_raw_off})."
+            )
         if c0.n_buffers < 2 or not c0.buffers or c1.n_buffers < 2 or not c1.buffers:
             raise ValueError("Invalid GeoArrow Struct child ArrowArray buffers.")
-        if int(c0.length) < p_off + n or int(c1.length) < p_off + n:
+        if c0_len < p_off + n or c1_len < p_off + n:
             raise ValueError("GeoArrow Struct child ArrowArray is shorter than parent length.")
 
         c0_nulls, c1_nulls = int(c0.null_count), int(c1.null_count)
-        if c0_nulls == int(c0.length) or c1_nulls == int(c1.length):
+        if c0_nulls == c0_len or c1_nulls == c1_len:
             return np.full((n, 2), _NAN, dtype=np.float64)
 
-        c0_off = int(c0.offset) + p_off
-        c1_off = int(c1.offset) + p_off
+        c0_off = c0_raw_off + p_off
+        c1_off = c1_raw_off + p_off
         x_vals = _read_arrow_numeric_buffer(
             int(c0.buffers[1]) if c0.buffers[1] else 0, dt0, sz0, c0_off, n
         )
@@ -576,7 +736,7 @@ def _decode_point_chunk(
     )
 
 
-def _validate_point_schema(schema: _ArrowSchema) -> None:
+def _validate_point_schema(schema: Any) -> None:
     """Validate that an `ArrowSchema` represents a supported GeoArrow point type."""
     fmt = schema.format
     if fmt == b"+w:2":
@@ -590,7 +750,12 @@ def _validate_point_schema(schema: _ArrowSchema) -> None:
             )
         return
     if fmt == b"+s":
-        if schema.n_children != 2 or not schema.children:
+        if (
+            schema.n_children != 2
+            or not schema.children
+            or not schema.children[0]
+            or not schema.children[1]
+        ):
             raise ValueError("Invalid GeoArrow Struct ArrowSchema: expected exactly 2 children.")
         c0_f = schema.children[0].contents.format
         c1_f = schema.children[1].contents.format
@@ -612,7 +777,8 @@ def _stream_error_msg(stream_ptr: Any, op: str, rc: int) -> str:
     if bool(err_fn):
         raw = err_fn(stream_ptr)
         if raw:
-            msg_bytes = ctypes.cast(raw, ctypes.c_char_p).value
+            ct = _get_arrow_c_api().ctypes_mod
+            msg_bytes = ct.cast(raw, ct.c_char_p).value
             if msg_bytes:
                 detail = f": {msg_bytes.decode('utf-8', errors='replace')}"
     return f"ArrowArrayStream.{op} failed (errno={rc}){detail}"
@@ -626,6 +792,9 @@ def _extract_arrow_points(obj: Any, *, swap_to_latlon: bool) -> FloatArray | Non
     has_stream = hasattr(obj, "__arrow_c_stream__")
     if not (has_arr or has_stream):
         return None
+
+    api = _get_arrow_c_api()
+    ct = api.ctypes_mod
 
     if has_arr:
         schema_cap, array_cap = obj.__arrow_c_array__()
@@ -644,31 +813,37 @@ def _extract_arrow_points(obj: Any, *, swap_to_latlon: bool) -> FloatArray | Non
 
     stream_cap = obj.__arrow_c_stream__()
     stream_ptr = _capsule_to_stream_ptr(stream_cap)
-    schema = _ArrowSchema()
+    schema = api.schema_t()
     chunks: list[FloatArray] = []
     try:
-        rc = int(stream_ptr.contents.get_schema(stream_ptr, ctypes.byref(schema)))
+        rc = int(stream_ptr.contents.get_schema(stream_ptr, ct.byref(schema)))
         if rc != 0:
             raise ValueError(_stream_error_msg(stream_ptr, "get_schema", rc))
         _validate_point_schema(schema)
         while True:
-            chunk = _ArrowArray()
-            rc = int(stream_ptr.contents.get_next(stream_ptr, ctypes.byref(chunk)))
+            chunk = api.array_t()
+            rc = int(stream_ptr.contents.get_next(stream_ptr, ct.byref(chunk)))
             if rc != 0:
                 if bool(chunk.release):
-                    chunk.release(ctypes.byref(chunk))
+                    chunk.release(ct.byref(chunk))
                 raise ValueError(_stream_error_msg(stream_ptr, "get_next", rc))
             if not bool(chunk.release):
                 break
             try:
-                if int(chunk.length) > 0:
+                chunk_len = int(chunk.length)
+                if chunk_len < 0:
+                    raise ValueError(f"Invalid negative ArrowArray length {chunk_len}.")
+                chunk_off = int(chunk.offset)
+                if chunk_off < 0:
+                    raise ValueError(f"Invalid negative ArrowArray offset {chunk_off}.")
+                if chunk_len > 0:
                     chunks.append(_decode_point_chunk(schema, chunk, swap_to_latlon=swap_to_latlon))
             finally:
                 if bool(chunk.release):
-                    chunk.release(ctypes.byref(chunk))
+                    chunk.release(ct.byref(chunk))
     finally:
         if bool(schema.release):
-            schema.release(ctypes.byref(schema))
+            schema.release(ct.byref(schema))
         if bool(stream_ptr.contents.release):
             stream_ptr.contents.release(stream_ptr)
 
@@ -696,7 +871,7 @@ class _ArrowBufferOwner:
         }
 
 
-def _decode_1d_chunk_copy(schema: _ArrowSchema, arr: _ArrowArray) -> FloatArray:
+def _decode_1d_chunk_copy(schema: Any, arr: Any) -> FloatArray:
     """Decode one 1-D Arrow numeric array chunk into a fresh float64 array (nulls -> NaN)."""
     fmt = schema.format
     if fmt not in _ARROW_1D_FORMATS:
@@ -707,6 +882,9 @@ def _decode_1d_chunk_copy(schema: _ArrowSchema, arr: _ArrowArray) -> FloatArray:
     n = int(arr.length)
     if n < 0:
         raise ValueError(f"Invalid negative ArrowArray length {n}.")
+    off = int(arr.offset)
+    if off < 0:
+        raise ValueError(f"Invalid negative ArrowArray offset {off}.")
     if n == 0:
         return np.empty(0, dtype=np.float64)
     if arr.n_buffers < 2 or not arr.buffers:
@@ -716,7 +894,6 @@ def _decode_1d_chunk_copy(schema: _ArrowSchema, arr: _ArrowArray) -> FloatArray:
     if null_count == n:
         return np.full(n, _NAN, dtype=np.float64)
 
-    off = int(arr.offset)
     val_ptr = int(arr.buffers[1]) if arr.buffers[1] else 0
     out = _read_arrow_numeric_buffer(val_ptr, dtype, itemsize, off, n)
     bmp_ptr = int(arr.buffers[0]) if arr.buffers[0] else 0
@@ -742,6 +919,9 @@ def _from_arrow_1d_float64(obj: Any) -> FloatArray | None:
     if not (has_arr or has_stream):
         return None
 
+    api = _get_arrow_c_api()
+    ct = api.ctypes_mod
+
     if has_arr:
         schema_cap, array_cap = obj.__arrow_c_array__()
         schema_ptr = _capsule_to_schema_ptr(schema_cap)
@@ -759,12 +939,14 @@ def _from_arrow_1d_float64(obj: Any) -> FloatArray | None:
             n = int(arr.length)
             if n < 0:
                 raise ValueError(f"Invalid negative ArrowArray length {n}.")
+            off = int(arr.offset)
+            if off < 0:
+                raise ValueError(f"Invalid negative ArrowArray offset {off}.")
             if n == 0:
                 return np.empty(0, dtype=np.float64)
             if arr.n_buffers < 2 or not arr.buffers:
                 raise ValueError("Invalid 1-D Arrow numeric array: expected at least 2 buffers.")
 
-            off = int(arr.offset)
             null_count = int(arr.null_count)
             bmp_ptr = int(arr.buffers[0]) if arr.buffers[0] else 0
             val_ptr = int(arr.buffers[1]) if arr.buffers[1] else 0
@@ -793,10 +975,10 @@ def _from_arrow_1d_float64(obj: Any) -> FloatArray | None:
 
     stream_cap = obj.__arrow_c_stream__()
     stream_ptr = _capsule_to_stream_ptr(stream_cap)
-    schema_s = _ArrowSchema()
+    schema_s = api.schema_t()
     chunks: list[FloatArray] = []
     try:
-        rc = int(stream_ptr.contents.get_schema(stream_ptr, ctypes.byref(schema_s)))
+        rc = int(stream_ptr.contents.get_schema(stream_ptr, ct.byref(schema_s)))
         if rc != 0:
             raise ValueError(_stream_error_msg(stream_ptr, "get_schema", rc))
         if schema_s.format not in _ARROW_1D_FORMATS:
@@ -805,23 +987,29 @@ def _from_arrow_1d_float64(obj: Any) -> FloatArray | None:
                 "expected float or integer column."
             )
         while True:
-            chunk = _ArrowArray()
-            rc = int(stream_ptr.contents.get_next(stream_ptr, ctypes.byref(chunk)))
+            chunk = api.array_t()
+            rc = int(stream_ptr.contents.get_next(stream_ptr, ct.byref(chunk)))
             if rc != 0:
                 if bool(chunk.release):
-                    chunk.release(ctypes.byref(chunk))
+                    chunk.release(ct.byref(chunk))
                 raise ValueError(_stream_error_msg(stream_ptr, "get_next", rc))
             if not bool(chunk.release):
                 break
             try:
-                if int(chunk.length) > 0:
+                chunk_len = int(chunk.length)
+                if chunk_len < 0:
+                    raise ValueError(f"Invalid negative ArrowArray length {chunk_len}.")
+                chunk_off = int(chunk.offset)
+                if chunk_off < 0:
+                    raise ValueError(f"Invalid negative ArrowArray offset {chunk_off}.")
+                if chunk_len > 0:
                     chunks.append(_decode_1d_chunk_copy(schema_s, chunk))
             finally:
                 if bool(chunk.release):
-                    chunk.release(ctypes.byref(chunk))
+                    chunk.release(ct.byref(chunk))
     finally:
         if bool(schema_s.release):
-            schema_s.release(ctypes.byref(schema_s))
+            schema_s.release(ct.byref(schema_s))
         if bool(stream_ptr.contents.release):
             stream_ptr.contents.release(stream_ptr)
 
@@ -832,7 +1020,7 @@ def _from_arrow_1d_float64(obj: Any) -> FloatArray | None:
     return np.ascontiguousarray(np.concatenate(chunks), dtype=np.float64)
 
 
-class _GeoArrowPointArray:
+class GeoArrowPointArray:
     """Lightweight immutable `geoarrow.point` exporter implementing the Arrow PyCapsule Interface.
 
     Exports interleaved `FixedSizeList<2, float64>` (`+w:2`, child `xy: g`) coordinates
@@ -853,7 +1041,7 @@ class _GeoArrowPointArray:
         return int(self._coords_lonlat.shape[0])
 
     def __repr__(self) -> str:
-        return f"_GeoArrowPointArray(n={len(self)})"
+        return f"GeoArrowPointArray(n={len(self)})"
 
     def __arrow_c_schema__(self) -> Any:
         """Export the `geoarrow.point` Arrow C schema as an `arrow_schema` PyCapsule."""
@@ -875,6 +1063,9 @@ class _GeoArrowPointArray:
                     "to_geoarrow only exports geoarrow.point FixedSizeList<2, float64>."
                 )
         return _export_geoarrow_point_schema(), _export_geoarrow_point_array(self._coords_lonlat)
+
+
+_GeoArrowPointArray = GeoArrowPointArray
 
 
 # ---------------------------------------------------------------------------
@@ -1127,7 +1318,7 @@ def to_lonlat(coords: Any) -> Any:
     return _swap_last_axis(coords)
 
 
-def to_geoarrow(coords: Any, *, order: CoordOrder = "latlon") -> _GeoArrowPointArray:
+def to_geoarrow(coords: Any, *, order: CoordOrder = "latlon") -> GeoArrowPointArray:
     """Export `(N, 2)` coordinates as a zero-dependency `geoarrow.point` Arrow C array wrapper.
 
     Returns an immutable object implementing `__arrow_c_array__` and `__arrow_c_schema__`
@@ -1146,7 +1337,7 @@ def to_geoarrow(coords: Any, *, order: CoordOrder = "latlon") -> _GeoArrowPointA
 
     Returns
     -------
-    _GeoArrowPointArray
+    GeoArrowPointArray
         Immutable Arrow PyCapsule exporter consumable by `pyarrow.array(...)`,
         `polars.Series(...)`, `geoarrow`, `arro3`, or `dromic.from_lonlat(...)`.
 
@@ -1171,7 +1362,7 @@ def to_geoarrow(coords: Any, *, order: CoordOrder = "latlon") -> _GeoArrowPointA
                 lonlat = _coerce_coords_to_lonlat_2d(coords, validated_order)
     else:
         lonlat = _coerce_coords_to_lonlat_2d(coords, validated_order)
-    return _GeoArrowPointArray(lonlat)
+    return GeoArrowPointArray(lonlat)
 
 
 def _coerce_coords_to_lonlat_2d(coords: Any, order: CoordOrder) -> FloatArray:
@@ -1189,7 +1380,43 @@ def _coerce_coords_to_lonlat_2d(coords: Any, order: CoordOrder) -> FloatArray:
     return np.array(arr, dtype=np.float64, order="C", copy=True)
 
 
+_LAZY_ARROW_ATTRS: dict[str, str] = {
+    "_ArrowSchema": "schema_t",
+    "_ArrowArray": "array_t",
+    "_ArrowArrayStream": "stream_t",
+    "_ARROW_SCHEMA_RELEASE_FN": "schema_release_fn",
+    "_ARROW_ARRAY_RELEASE_FN": "array_release_fn",
+    "_ARROW_STREAM_GET_SCHEMA_FN": "stream_get_schema_fn",
+    "_ARROW_STREAM_GET_NEXT_FN": "stream_get_next_fn",
+    "_ARROW_STREAM_GET_ERR_FN": "stream_get_err_fn",
+    "_ARROW_STREAM_RELEASE_FN": "stream_release_fn",
+    "_CAPSULE_DTOR_FN": "capsule_dtor_fn",
+    "_PY_CAPSULE_NEW": "py_capsule_new",
+    "_PY_CAPSULE_IS_VALID": "py_capsule_is_valid",
+    "_PY_CAPSULE_GET_PTR": "py_capsule_get_ptr",
+    "_PY_CAPSULE_GET_PTR_RAW": "py_capsule_get_ptr_raw",
+    "_PY_MEM_RAW_MALLOC": "py_mem_raw_malloc",
+    "_PY_MEM_RAW_FREE": "py_mem_raw_free",
+    "_release_exported_schema": "release_exported_schema",
+    "_release_exported_array": "release_exported_array",
+    "_RELEASE_SCHEMA_CB": "release_schema_cb",
+    "_RELEASE_ARRAY_CB": "release_array_cb",
+    "_capsule_schema_destructor": "capsule_schema_destructor",
+    "_capsule_array_destructor": "capsule_array_destructor",
+    "_CAPSULE_SCHEMA_DTOR": "capsule_schema_dtor",
+    "_CAPSULE_ARRAY_DTOR": "capsule_array_dtor",
+}
+
+
+def __getattr__(name: str) -> Any:
+    field = _LAZY_ARROW_ATTRS.get(name)
+    if field is not None:
+        return getattr(_get_arrow_c_api(), field)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
 __all__ = [
+    "GeoArrowPointArray",
     "from_lonlat",
     "to_geoarrow",
     "to_lonlat",

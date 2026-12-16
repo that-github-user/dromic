@@ -23,10 +23,12 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: pyproject.toml
 
-      - name: Install build, test, numba, and SBOM tools
+      - name: Install build, test, numba, twine, and SBOM tools
         run: |
-          python -m pip install --upgrade pip hatchling
+          python -m pip install --upgrade pip hatchling "twine>=6.0"
           python -m pip install -e ".[dev,numba]"
 
       - name: Verify git tag matches dromic.__version__
@@ -56,6 +58,7 @@ jobs:
           rm -rf dist sbom
           python -m pip wheel --no-deps --no-build-isolation -w dist .
           python -c "from hatchling.build import build_sdist; print(build_sdist('dist'))"
+          twine check dist/*
 
       - name: Generate CycloneDX 1.5 runtime SBOMs
         run: |
@@ -88,9 +91,25 @@ jobs:
             sbom/sbom.cdx.json
             sbom/sbom-py311.cdx.json
 
+  verify-py311-lockfile:
+    name: Verify Python 3.11 runtime lockfile hash resolution
+    runs-on: ubuntu-24.04
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: pyproject.toml
+
+      - name: Verify Python 3.11 runtime lockfile hash resolution (dry-run)
+        run: python -m pip install --dry-run --ignore-installed --no-deps --require-hashes -r requirements/lock-py311-runtime.txt
+
   publish-pypi:
     name: Publish to PyPI via Trusted Publishing (OIDC)
-    needs: [build]
+    needs: [build, verify-py311-lockfile]
     runs-on: ubuntu-24.04
     environment:
       name: pypi

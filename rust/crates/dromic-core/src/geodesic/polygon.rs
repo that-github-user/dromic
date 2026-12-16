@@ -270,7 +270,7 @@ pub fn geodesic_polygon_area_perimeter_ellipsoid(
     poly.compute(false, true)
 }
 
-#[cfg(all(test, feature = "std"))]
+#[cfg(test)]
 mod tests {
     use super::*;
 

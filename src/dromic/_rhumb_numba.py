@@ -81,7 +81,7 @@ _C_CHI_MU: tuple[float, float, float, float, float, float] = (
 # ---------------------------------------------------------------------------
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _rem360_ieee(deg: float) -> float:
     """Exact IEEE 754 remainder(deg, 360.0) in [-180, 180] up to ±DBL_MAX."""
     if abs(deg) <= 1e12:
@@ -99,7 +99,7 @@ def _rem360_ieee(deg: float) -> float:
     return r
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _wrap_lon180(deg: float) -> float:
     if -180.0 <= deg < 180.0:
         return 0.0 if deg == 0.0 else deg
@@ -111,7 +111,7 @@ def _wrap_lon180(deg: float) -> float:
     return 0.0 if r == 0.0 else r
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _add_lon_wrap180(lo1: float, dlon_deg: float) -> float:
     base = lo1 if (-180.0 <= lo1 < 180.0) else _wrap_lon180(lo1)
     dl = dlon_deg if abs(dlon_deg) < 180.0 else _rem360_ieee(dlon_deg)
@@ -123,7 +123,7 @@ def _add_lon_wrap180(lo1: float, dlon_deg: float) -> float:
     return 0.0 if s == 0.0 else s
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _sincosd_lat(lat_deg: float) -> tuple[float, float]:
     abs_lat = abs(lat_deg)
     if abs_lat > 45.0:
@@ -142,7 +142,7 @@ def _sincosd_lat(lat_deg: float) -> tuple[float, float]:
     return s_val, c_val
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _sincosd(deg: float) -> tuple[float, float]:
     ad = abs(deg)
     if ad <= 360.0:
@@ -171,7 +171,7 @@ def _sincosd(deg: float) -> tuple[float, float]:
     return sv, cv
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _atan2d_wrap360(y: float, x: float) -> float:
     """Fused wrap360(atan2d(y, x)) without fmod for non-NaN inputs."""
     ay = abs(y)
@@ -190,7 +190,7 @@ def _atan2d_wrap360(y: float, x: float) -> float:
     return 0.0 if pos == 0.0 else pos
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _atan2d_lat(y: float, x: float) -> float:
     ay = abs(y)
     if ay > x:
@@ -201,7 +201,7 @@ def _atan2d_lat(y: float, x: float) -> float:
     return -pos if y < 0.0 else pos
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _two_sum(a: float, b: float) -> tuple[float, float]:
     s = a + b
     v = s - a
@@ -209,7 +209,7 @@ def _two_sum(a: float, b: float) -> tuple[float, float]:
     return s, err
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _ang_diff_prereduced(lon1: float, lon2: float, a: float, b: float) -> float:
     d = a + b
     if -180.0 < d < 180.0:
@@ -223,7 +223,7 @@ def _ang_diff_prereduced(lon1: float, lon2: float, a: float, b: float) -> float:
     return d + t
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _convert_aux_cs(
     c1: float,
     c2: float,
@@ -249,7 +249,7 @@ def _convert_aux_cs(
     return y * c_d + x * s_d, x * c_d - y * s_d
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _convert_aux_cos_cs(
     c1: float,
     c2: float,
@@ -275,7 +275,7 @@ def _convert_aux_cos_cs(
     return x * c_d - y * s_d
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _dclenshaw_eval6(
     c1: float,
     c2: float,
@@ -302,7 +302,7 @@ def _dclenshaw_eval6(
     return z_bar * db1 + dz * b1_bar
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _inv_from_precomp(
     la1: float,
     lo1: float,
@@ -375,7 +375,7 @@ def _inv_from_precomp(
     return azi, s12 + 0.0
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _inv_elem(la1: float, lo1: float, la2: float, lo2: float) -> tuple[float, float]:
     if not (abs(la1) <= 90.0 and abs(la2) <= 90.0 and (lo1 - lo1) == 0.0 and (lo2 - lo2) == 0.0):
         return math.nan, math.nan
@@ -414,7 +414,7 @@ def _inv_elem(la1: float, lo1: float, la2: float, lo2: float) -> tuple[float, fl
     )
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _dist_from_precomp(
     la1: float,
     lo1: float,
@@ -481,7 +481,7 @@ def _dist_from_precomp(
     return (WGS84_RQ * math.hypot(lam12, psi12) * abs(mu12 / psi12)) + 0.0
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _dist_elem(la1: float, lo1: float, la2: float, lo2: float) -> float:
     if not (abs(la1) <= 90.0 and abs(la2) <= 90.0 and (lo1 - lo1) == 0.0 and (lo2 - lo2) == 0.0):
         return math.nan
@@ -545,7 +545,7 @@ def _dist_elem(la1: float, lo1: float, la2: float, lo2: float) -> float:
     return (WGS84_RQ * math.hypot(lam12, psi12) * abs(mu12 / psi12)) + 0.0
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _azi_from_precomp(
     la1: float,
     lo1: float,
@@ -599,7 +599,7 @@ def _azi_from_precomp(
     return _atan2d_wrap360(lam12 + 0.0, psi12 + 0.0)
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _azi_elem(la1: float, lo1: float, la2: float, lo2: float) -> float:
     if not (abs(la1) <= 90.0 and abs(la2) <= 90.0 and (lo1 - lo1) == 0.0 and (lo2 - lo2) == 0.0):
         return math.nan
@@ -652,7 +652,7 @@ def _azi_elem(la1: float, lo1: float, la2: float, lo2: float) -> float:
     return _atan2d_wrap360(lam12 + 0.0, psi12 + 0.0)
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _dir_from_start(
     la1: float,
     lo1: float,
@@ -737,7 +737,7 @@ def _dir_from_start(
     return lat2, lon2
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _dir_elem(la1: float, lo1: float, az: float, dist: float) -> tuple[float, float]:
     if not (abs(la1) <= 90.0 and (lo1 - lo1) == 0.0 and (az - az) == 0.0 and (dist - dist) == 0.0):
         return math.nan, math.nan
@@ -820,7 +820,7 @@ def _dir_elem(la1: float, lo1: float, az: float, dist: float) -> tuple[float, fl
 # ---------------------------------------------------------------------------
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def rhumb_inverse_scalar_numba(
     lat1: float, lon1: float, lat2: float, lon2: float
 ) -> tuple[float, float]:
@@ -828,7 +828,7 @@ def rhumb_inverse_scalar_numba(
     return _inv_elem(np.float64(lat1), np.float64(lon1), np.float64(lat2), np.float64(lon2))
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def rhumb_direct_scalar_numba(
     lat1: float, lon1: float, azi: float, s12: float
 ) -> tuple[float, float]:
@@ -836,13 +836,13 @@ def rhumb_direct_scalar_numba(
     return _dir_elem(np.float64(lat1), np.float64(lon1), np.float64(azi), np.float64(s12))
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def rhumb_distance_scalar_numba(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     """Direct scalar Numba WGS84 rhumb distance kernel (`fastmath=False`)."""
     return _dist_elem(np.float64(lat1), np.float64(lon1), np.float64(lat2), np.float64(lon2))
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def rhumb_azimuth_scalar_numba(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     """Direct scalar Numba WGS84 rhumb azimuth kernel (`fastmath=False`)."""
     return _azi_elem(np.float64(lat1), np.float64(lon1), np.float64(lat2), np.float64(lon2))
@@ -853,7 +853,7 @@ def rhumb_azimuth_scalar_numba(lat1: float, lon1: float, lat2: float, lon2: floa
 # ---------------------------------------------------------------------------
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def rhumb_line_pos_scalar_numba(
     s12: float,
     valid: bool,
@@ -953,7 +953,7 @@ def rhumb_line_pos_scalar_numba(
     return lat2, _add_lon_wrap180(lon1_wrapped, dlon_deg)
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _rhumb_line_pos_loop_serial(
     s12_arr: NDArray[Any],
     valid: bool,
@@ -1004,7 +1004,7 @@ def _rhumb_line_pos_loop_serial(
         out_lon2[i] = lo2
 
 
-@numba.njit(parallel=True, fastmath=False, cache=True)
+@numba.njit(parallel=True, fastmath=False, nogil=True, cache=True)
 def _rhumb_line_pos_loop_parallel(
     s12_arr: NDArray[Any],
     valid: bool,
@@ -1077,7 +1077,7 @@ def rhumb_line_pos_array_numba(
     is_zonal: bool,
     *,
     parallel: bool = True,
-    parallel_threshold: int = 512,
+    parallel_threshold: int = 2048,
 ) -> tuple[FloatArray, FloatArray]:
     """Array Numba kernel for `RhumbLine.position` (arbitrary shape, `float64`/`float32`)."""
     orig_shape = s12_arr.shape
@@ -1125,7 +1125,7 @@ def rhumb_line_pos_array_numba(
     return out_lat2.reshape(orig_shape), out_lon2.reshape(orig_shape)
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def rhumb_point_inverse_numba(
     la1: float,
     lo1: float,
@@ -1209,7 +1209,7 @@ def rhumb_point_inverse_numba(
     return azi, s12 + 0.0
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def rhumb_point_distance_numba(
     la1: float,
     lo1: float,
@@ -1291,7 +1291,7 @@ def rhumb_point_distance_numba(
 # ---------------------------------------------------------------------------
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def rhumb_line_pos_packed_numba(s12: float, state: FloatArray) -> tuple[float, float]:
     """Scalar Numba kernel for `RhumbLine.position_scalar` over packed 17-float state."""
     lat1_canon = state[1]
@@ -1385,7 +1385,7 @@ def rhumb_line_pos_packed_numba(s12: float, state: FloatArray) -> tuple[float, f
     return lat2, _add_lon_wrap180(lon1_wrapped, dlon_deg)
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _rhumb_line_pos_packed_alloc_serial(
     s12_arr: NDArray[Any], state: FloatArray
 ) -> tuple[FloatArray, FloatArray]:
@@ -1399,7 +1399,7 @@ def _rhumb_line_pos_packed_alloc_serial(
     return out_lat2, out_lon2
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _rhumb_line_pos_packed_loop_serial(
     s12_arr: NDArray[Any],
     state: FloatArray,
@@ -1413,7 +1413,7 @@ def _rhumb_line_pos_packed_loop_serial(
         out_lon2[i] = lo2
 
 
-@numba.njit(parallel=True, fastmath=False, cache=True)
+@numba.njit(parallel=True, fastmath=False, nogil=True, cache=True)
 def _rhumb_line_pos_packed_loop_parallel(
     s12_arr: NDArray[Any],
     state: FloatArray,
@@ -1432,7 +1432,7 @@ def rhumb_line_pos_array_packed_numba(
     state: FloatArray,
     *,
     parallel: bool = True,
-    parallel_threshold: int = 512,
+    parallel_threshold: int = 2048,
 ) -> tuple[FloatArray, FloatArray]:
     """Array Numba kernel for `RhumbLine.position` over packed 17-float state."""
     orig_shape = s12_arr.shape
@@ -1464,7 +1464,7 @@ def rhumb_line_pos_array_packed_numba(
     return out_lat2.reshape(orig_shape), out_lon2.reshape(orig_shape)
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def rhumb_point_inverse_packed_numba(s1: FloatArray, s2: FloatArray) -> tuple[float, float]:
     """Scalar Numba kernel for `RhumbPoint.inverse_to` over packed 11-float states."""
     rem_lon1 = s1[3]
@@ -1541,7 +1541,7 @@ def rhumb_point_inverse_packed_numba(s1: FloatArray, s2: FloatArray) -> tuple[fl
     return azi, s12 + 0.0
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def rhumb_point_distance_packed_numba(s1: FloatArray, s2: FloatArray) -> float:
     """Scalar Numba kernel for `RhumbPoint.distance_to` over packed 11-float states."""
     rem_lon1 = s1[3]
@@ -1620,7 +1620,7 @@ def rhumb_point_distance_packed_numba(s1: FloatArray, s2: FloatArray) -> float:
 # while keeping `fastmath=False` (0 FMA contraction, 0 ULP bit-exact parity).
 
 
-@numba.njit(fastmath=False, error_model="numpy", cache=True)
+@numba.njit(fastmath=False, error_model="numpy", nogil=True, cache=True)
 def _tile_clenshaw_avx2(
     y1: FloatArray,
     x1: FloatArray,
@@ -1713,7 +1713,7 @@ def _tile_clenshaw_avx2(
         out_half_chi12[k] = 0.5 * (p * (1.0 + (z_bar * db1 + dz * b1)))
 
 
-@numba.njit(fastmath=False, error_model="numpy", cache=True)
+@numba.njit(fastmath=False, error_model="numpy", nogil=True, cache=True)
 def _tile_dist_fin_avx2(
     tlam: FloatArray,
     tpsi: FloatArray,
@@ -1727,7 +1727,7 @@ def _tile_dist_fin_avx2(
         out_tile[k] = (WGS84_RQ * math.sqrt(lam * lam + psi * psi) * abs(tmu[k] / psi)) + 0.0
 
 
-@numba.njit(fastmath=False, error_model="numpy", cache=True)
+@numba.njit(fastmath=False, error_model="numpy", nogil=True, cache=True)
 def _inv_mt_range(
     lat1: NDArray[Any],
     lon1: NDArray[Any],
@@ -1839,7 +1839,7 @@ def _inv_mt_range(
                     out_s12[idx] = s
 
 
-@numba.njit(fastmath=False, error_model="numpy", cache=True)
+@numba.njit(fastmath=False, error_model="numpy", nogil=True, cache=True)
 def _dist_mt_range(
     lat1: NDArray[Any],
     lon1: NDArray[Any],
@@ -1948,7 +1948,7 @@ def _dist_mt_range(
 # ---------------------------------------------------------------------------
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _inv_1d_alloc_serial(
     lat1: NDArray[Any],
     lon1: NDArray[Any],
@@ -1970,7 +1970,7 @@ def _inv_1d_alloc_serial(
     return out_azi, out_s12
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _dir_1d_alloc_serial(
     lat1: NDArray[Any],
     lon1: NDArray[Any],
@@ -1989,7 +1989,7 @@ def _dir_1d_alloc_serial(
     return out_lat2, out_lon2
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _dist_1d_alloc_serial(
     lat1: NDArray[Any],
     lon1: NDArray[Any],
@@ -2008,7 +2008,7 @@ def _dist_1d_alloc_serial(
     return out_s12
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _azi_1d_alloc_serial(
     lat1: NDArray[Any],
     lon1: NDArray[Any],
@@ -2024,7 +2024,7 @@ def _azi_1d_alloc_serial(
     return out_azi
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _rhumb_inverse_loop(
     lat1: NDArray[Any],
     lon1: NDArray[Any],
@@ -2045,7 +2045,7 @@ def _rhumb_inverse_loop(
         _inv_mt_range(lat1, lon1, lat2, lon2, out_azi, out_s12, 0, n)
 
 
-@numba.njit(parallel=True, fastmath=False, cache=True)
+@numba.njit(parallel=True, fastmath=False, nogil=True, cache=True)
 def _rhumb_inverse_loop_parallel(
     lat1: NDArray[Any],
     lon1: NDArray[Any],
@@ -2077,7 +2077,7 @@ def _rhumb_inverse_loop_parallel(
         _inv_mt_range(lat1, lon1, lat2, lon2, out_azi, out_s12, lo, hi)
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _rhumb_direct_loop(
     lat1: NDArray[Any],
     lon1: NDArray[Any],
@@ -2095,7 +2095,7 @@ def _rhumb_direct_loop(
         out_lon2[i] = lo2
 
 
-@numba.njit(parallel=True, fastmath=False, cache=True)
+@numba.njit(parallel=True, fastmath=False, nogil=True, cache=True)
 def _rhumb_direct_loop_parallel(
     lat1: NDArray[Any],
     lon1: NDArray[Any],
@@ -2118,7 +2118,7 @@ def _rhumb_direct_loop_parallel(
 # ---------------------------------------------------------------------------
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _inv_1tok_serial(
     la1: float,
     lo1: float,
@@ -2177,7 +2177,7 @@ def _inv_1tok_serial(
         out_s12[i] = s
 
 
-@numba.njit(parallel=True, fastmath=False, cache=True)
+@numba.njit(parallel=True, fastmath=False, nogil=True, cache=True)
 def _inv_1tok_parallel(
     la1: float,
     lo1: float,
@@ -2236,7 +2236,7 @@ def _inv_1tok_parallel(
         out_s12[i] = s
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _inv_kto1_serial(
     lat1: NDArray[Any],
     lon1: NDArray[Any],
@@ -2295,7 +2295,7 @@ def _inv_kto1_serial(
         out_s12[i] = s
 
 
-@numba.njit(parallel=True, fastmath=False, cache=True)
+@numba.njit(parallel=True, fastmath=False, nogil=True, cache=True)
 def _inv_kto1_parallel(
     lat1: NDArray[Any],
     lon1: NDArray[Any],
@@ -2354,7 +2354,7 @@ def _inv_kto1_parallel(
         out_s12[i] = s
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _dir_1tok_serial(
     la1: float,
     lo1: float,
@@ -2415,7 +2415,7 @@ def _dir_1tok_serial(
         out_lon2[i] = lo2
 
 
-@numba.njit(parallel=True, fastmath=False, cache=True)
+@numba.njit(parallel=True, fastmath=False, nogil=True, cache=True)
 def _dir_1tok_parallel(
     la1: float,
     lo1: float,
@@ -2476,7 +2476,7 @@ def _dir_1tok_parallel(
         out_lon2[i] = lo2
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _dir_1tok_const_azi_serial(
     la1: float,
     lo1: float,
@@ -2536,7 +2536,7 @@ def _dir_1tok_const_azi_serial(
         out_lon2[i] = lo2
 
 
-@numba.njit(parallel=True, fastmath=False, cache=True)
+@numba.njit(parallel=True, fastmath=False, nogil=True, cache=True)
 def _dir_1tok_const_azi_parallel(
     la1: float,
     lo1: float,
@@ -2601,7 +2601,7 @@ def _dir_1tok_const_azi_parallel(
 # ---------------------------------------------------------------------------
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _inv_mxk_serial(
     lat1: NDArray[Any],
     lon1: NDArray[Any],
@@ -2683,7 +2683,7 @@ def _inv_mxk_serial(
             out_s12[i, j] = s
 
 
-@numba.njit(parallel=True, fastmath=False, cache=True)
+@numba.njit(parallel=True, fastmath=False, nogil=True, cache=True)
 def _inv_mxk_parallel(
     lat1: NDArray[Any],
     lon1: NDArray[Any],
@@ -2808,7 +2808,7 @@ def _inv_mxk_parallel(
                 out_s12[i, j] = s
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _inv_mxk_xy_serial(
     lat1_k: NDArray[Any],
     lon1_k: NDArray[Any],
@@ -2891,7 +2891,7 @@ def _inv_mxk_xy_serial(
             out_s12[i, j] = s
 
 
-@numba.njit(parallel=True, fastmath=False, cache=True)
+@numba.njit(parallel=True, fastmath=False, nogil=True, cache=True)
 def _inv_mxk_xy_parallel(
     lat1_k: NDArray[Any],
     lon1_k: NDArray[Any],
@@ -3017,7 +3017,7 @@ def _inv_mxk_xy_parallel(
                 out_s12[i, j] = s
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _dir_mxk_serial(
     lat1: NDArray[Any],
     lon1: NDArray[Any],
@@ -3093,7 +3093,7 @@ def _dir_mxk_serial(
             out_lon2[i, j] = lo2
 
 
-@numba.njit(parallel=True, fastmath=False, cache=True)
+@numba.njit(parallel=True, fastmath=False, nogil=True, cache=True)
 def _dir_mxk_parallel(
     lat1: NDArray[Any],
     lon1: NDArray[Any],
@@ -3222,7 +3222,7 @@ def _dir_mxk_parallel(
                 out_lon2[i, j] = lo2
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _dir_mxk_xy_serial(
     lat1_k: NDArray[Any],
     lon1_k: NDArray[Any],
@@ -3313,7 +3313,7 @@ def _dir_mxk_xy_serial(
             out_lon2[i, j] = lo2
 
 
-@numba.njit(parallel=True, fastmath=False, cache=True)
+@numba.njit(parallel=True, fastmath=False, nogil=True, cache=True)
 def _dir_mxk_xy_parallel(
     lat1_k: NDArray[Any],
     lon1_k: NDArray[Any],
@@ -3443,7 +3443,7 @@ def _dir_mxk_xy_parallel(
 # ---------------------------------------------------------------------------
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _inv_bmk_serial(
     lat1: NDArray[Any],
     lon1: NDArray[Any],
@@ -3528,7 +3528,7 @@ def _inv_bmk_serial(
                 out_s12[b, i, j] = s
 
 
-@numba.njit(parallel=True, fastmath=False, cache=True)
+@numba.njit(parallel=True, fastmath=False, nogil=True, cache=True)
 def _inv_bmk_parallel(
     lat1: NDArray[Any],
     lon1: NDArray[Any],
@@ -3662,7 +3662,7 @@ def _inv_bmk_parallel(
                     out_s12[b, i, j] = s
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _dir_bmk_serial(
     lat1: NDArray[Any],
     lon1: NDArray[Any],
@@ -3743,7 +3743,7 @@ def _dir_bmk_serial(
                 out_lon2[b, i, j] = lo2
 
 
-@numba.njit(parallel=True, fastmath=False, cache=True)
+@numba.njit(parallel=True, fastmath=False, nogil=True, cache=True)
 def _dir_bmk_parallel(
     lat1: NDArray[Any],
     lon1: NDArray[Any],
@@ -4078,7 +4078,7 @@ def _guard_alias4(
 # ---------------------------------------------------------------------------
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _rhumb_distance_loop(
     lat1: NDArray[Any],
     lon1: NDArray[Any],
@@ -4096,7 +4096,7 @@ def _rhumb_distance_loop(
         _dist_mt_range(lat1, lon1, lat2, lon2, out_s12, 0, n)
 
 
-@numba.njit(parallel=True, fastmath=False, cache=True)
+@numba.njit(parallel=True, fastmath=False, nogil=True, cache=True)
 def _rhumb_distance_loop_parallel(
     lat1: NDArray[Any],
     lon1: NDArray[Any],
@@ -4125,7 +4125,7 @@ def _rhumb_distance_loop_parallel(
         _dist_mt_range(lat1, lon1, lat2, lon2, out_s12, lo, hi)
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _dist_1tok_serial(
     la1: float, lo1: float, lat2: NDArray[Any], lon2: NDArray[Any], out_s12: FloatArray
 ) -> None:
@@ -4175,7 +4175,7 @@ def _dist_1tok_serial(
         )
 
 
-@numba.njit(parallel=True, fastmath=False, cache=True)
+@numba.njit(parallel=True, fastmath=False, nogil=True, cache=True)
 def _dist_1tok_parallel(
     la1: float, lo1: float, lat2: NDArray[Any], lon2: NDArray[Any], out_s12: FloatArray
 ) -> None:
@@ -4225,7 +4225,7 @@ def _dist_1tok_parallel(
         )
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _dist_kto1_serial(
     lat1: NDArray[Any], lon1: NDArray[Any], la2: float, lo2: float, out_s12: FloatArray
 ) -> None:
@@ -4275,7 +4275,7 @@ def _dist_kto1_serial(
         )
 
 
-@numba.njit(parallel=True, fastmath=False, cache=True)
+@numba.njit(parallel=True, fastmath=False, nogil=True, cache=True)
 def _dist_kto1_parallel(
     lat1: NDArray[Any], lon1: NDArray[Any], la2: float, lo2: float, out_s12: FloatArray
 ) -> None:
@@ -4325,7 +4325,7 @@ def _dist_kto1_parallel(
         )
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _dist_mxk_serial(
     lat1: NDArray[Any],
     lon1: NDArray[Any],
@@ -4400,7 +4400,7 @@ def _dist_mxk_serial(
             )
 
 
-@numba.njit(parallel=True, fastmath=False, cache=True)
+@numba.njit(parallel=True, fastmath=False, nogil=True, cache=True)
 def _dist_mxk_parallel(
     lat1: NDArray[Any],
     lon1: NDArray[Any],
@@ -4514,7 +4514,7 @@ def _dist_mxk_parallel(
                 )
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _rhumb_azimuth_loop(
     lat1: NDArray[Any],
     lon1: NDArray[Any],
@@ -4529,7 +4529,7 @@ def _rhumb_azimuth_loop(
         )
 
 
-@numba.njit(parallel=True, fastmath=False, cache=True)
+@numba.njit(parallel=True, fastmath=False, nogil=True, cache=True)
 def _rhumb_azimuth_loop_parallel(
     lat1: NDArray[Any],
     lon1: NDArray[Any],
@@ -4544,7 +4544,7 @@ def _rhumb_azimuth_loop_parallel(
         )
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _azi_1tok_serial(
     la1: float, lo1: float, lat2: NDArray[Any], lon2: NDArray[Any], out_azi: FloatArray
 ) -> None:
@@ -4594,7 +4594,7 @@ def _azi_1tok_serial(
         )
 
 
-@numba.njit(parallel=True, fastmath=False, cache=True)
+@numba.njit(parallel=True, fastmath=False, nogil=True, cache=True)
 def _azi_1tok_parallel(
     la1: float, lo1: float, lat2: NDArray[Any], lon2: NDArray[Any], out_azi: FloatArray
 ) -> None:
@@ -4644,7 +4644,7 @@ def _azi_1tok_parallel(
         )
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _azi_kto1_serial(
     lat1: NDArray[Any], lon1: NDArray[Any], la2: float, lo2: float, out_azi: FloatArray
 ) -> None:
@@ -4694,7 +4694,7 @@ def _azi_kto1_serial(
         )
 
 
-@numba.njit(parallel=True, fastmath=False, cache=True)
+@numba.njit(parallel=True, fastmath=False, nogil=True, cache=True)
 def _azi_kto1_parallel(
     lat1: NDArray[Any], lon1: NDArray[Any], la2: float, lo2: float, out_azi: FloatArray
 ) -> None:
@@ -4744,7 +4744,7 @@ def _azi_kto1_parallel(
         )
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _azi_mxk_serial(
     lat1: NDArray[Any],
     lon1: NDArray[Any],
@@ -4819,7 +4819,7 @@ def _azi_mxk_serial(
             )
 
 
-@numba.njit(parallel=True, fastmath=False, cache=True)
+@numba.njit(parallel=True, fastmath=False, nogil=True, cache=True)
 def _azi_mxk_parallel(
     lat1: NDArray[Any],
     lon1: NDArray[Any],
@@ -4933,7 +4933,7 @@ def _azi_mxk_parallel(
                 )
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _rhumb_leg_lengths_serial(lats: NDArray[Any], lons: NDArray[Any], out: FloatArray) -> None:
     """Vertex-hoisted zero-temp-array polyline leg lengths (`O(M)` trig/auxlat)."""
     m = lats.size
@@ -4993,7 +4993,7 @@ def _rhumb_leg_lengths_serial(lats: NDArray[Any], lons: NDArray[Any], out: Float
         y1, x1, c2_1, s2_1, xc1, inv_xc1, rlo1 = y2, x2, c2_2, s2_2, xc2, inv_xc2, rlo2
 
 
-@numba.njit(parallel=True, fastmath=False, cache=True)
+@numba.njit(parallel=True, fastmath=False, nogil=True, cache=True)
 def _rhumb_leg_lengths_parallel(lats: NDArray[Any], lons: NDArray[Any], out: FloatArray) -> None:
     """Parallel vertex-hoisted polyline leg lengths (`O(M)` trig/auxlat)."""
     m = lats.size
@@ -5050,7 +5050,7 @@ def _rhumb_leg_lengths_parallel(lats: NDArray[Any], lons: NDArray[Any], out: Flo
             out[i] = math.nan
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _rhumb_path_length_loop(lats: NDArray[Any], lons: NDArray[Any]) -> float:
     """Zero-temp-array scalar reduction for polyline path length."""
     m = lats.size
@@ -5119,7 +5119,7 @@ def rhumb_inverse_numba(
     *,
     out: tuple[FloatArray, FloatArray] | None = None,
     parallel: bool = True,
-    parallel_threshold: int = 512,
+    parallel_threshold: int = 2048,
 ) -> tuple[FloatArray, FloatArray]:
     """Numba-accelerated WGS84 inverse rhumb kernel (`fastmath=False`)."""
     # Fast path for matched-shape 1-D float64/float32 arrays (contiguous or strided)
@@ -5346,7 +5346,7 @@ def rhumb_direct_numba(
     *,
     out: tuple[FloatArray, FloatArray] | None = None,
     parallel: bool = True,
-    parallel_threshold: int = 512,
+    parallel_threshold: int = 2048,
 ) -> tuple[FloatArray, FloatArray]:
     """Numba-accelerated WGS84 direct rhumb kernel (`fastmath=False`)."""
     # Fast path for matched-shape 1-D float64/float32 arrays (contiguous or strided)
@@ -5568,7 +5568,7 @@ def rhumb_distance_numba(
     *,
     out: FloatArray | None = None,
     parallel: bool = True,
-    parallel_threshold: int = 512,
+    parallel_threshold: int = 2048,
 ) -> FloatArray:
     """Numba-accelerated distance-only WGS84 rhumb kernel (`fastmath=False`)."""
     if (
@@ -5701,7 +5701,7 @@ def rhumb_azimuth_numba(
     *,
     out: FloatArray | None = None,
     parallel: bool = True,
-    parallel_threshold: int = 512,
+    parallel_threshold: int = 2048,
 ) -> FloatArray:
     """Numba-accelerated azimuth-only WGS84 rhumb kernel (`fastmath=False`)."""
     if (
@@ -5831,7 +5831,7 @@ def rhumb_leg_lengths_numba(
     lons: NDArray[Any],
     *,
     parallel: bool = True,
-    parallel_threshold: int = 512,
+    parallel_threshold: int = 2048,
 ) -> FloatArray:
     """Vertex-hoisted Numba polyline leg lengths (`fastmath=False`, shape `(max(0, M - 1),)`)."""
     if lats.ndim != 1 or lons.ndim != 1 or lats.shape[0] != lons.shape[0]:
@@ -5868,7 +5868,7 @@ def rhumb_path_length_numba(lats: NDArray[Any], lons: NDArray[Any]) -> float:
 # ---------------------------------------------------------------------------
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def rhumb_point_azimuth_packed_numba(s1: FloatArray, s2: FloatArray) -> float:
     """Scalar Numba kernel for `RhumbPoint.azimuth_to` over packed 11-float states."""
     rem_lon1 = s1[3]
@@ -5929,7 +5929,7 @@ def rhumb_point_azimuth_packed_numba(s1: FloatArray, s2: FloatArray) -> float:
     return _atan2d_wrap360(lam12 + 0.0, psi12 + 0.0)
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def pack_rhumb_point_numba(lat: float, lon: float) -> FloatArray:
     """Pack a single WGS84 `(lat, lon)` into the 11-float `RhumbPoint` state vector."""
     st = np.empty(11, dtype=np.float64)
@@ -5967,7 +5967,7 @@ def pack_rhumb_point_numba(lat: float, lon: float) -> FloatArray:
     return st
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def pack_rhumb_line_numba(lat1: float, lon1: float, azi: float) -> FloatArray:
     """Pack a WGS84 `(lat1, lon1, azi)` into the 17-float `RhumbLine` state vector."""
     st = np.empty(17, dtype=np.float64)
@@ -6021,7 +6021,7 @@ def pack_rhumb_line_numba(lat1: float, lon1: float, azi: float) -> FloatArray:
     return st
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _build_point_table_row(state: FloatArray, i: int, lat: float, lon: float) -> None:
     la = np.float64(lat) + 0.0
     lo = np.float64(lon) + 0.0
@@ -6055,13 +6055,13 @@ def _build_point_table_row(state: FloatArray, i: int, lat: float, lon: float) ->
     state[i, 10] = WGS84_A * xp / math.sqrt(1.0 - WGS84_E2 * yp * yp)
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _build_point_table_serial(lats: NDArray[Any], lons: NDArray[Any], state: FloatArray) -> None:
     for i in range(lats.shape[0]):
         _build_point_table_row(state, i, np.float64(lats[i]), np.float64(lons[i]))
 
 
-@numba.njit(parallel=True, fastmath=False, cache=True)
+@numba.njit(parallel=True, fastmath=False, nogil=True, cache=True)
 def _build_point_table_parallel(lats: NDArray[Any], lons: NDArray[Any], state: FloatArray) -> None:
     for i in numba.prange(lats.shape[0]):
         _build_point_table_row(state, i, np.float64(lats[i]), np.float64(lons[i]))
@@ -6072,7 +6072,7 @@ def build_point_table_numba(
     lons: NDArray[Any],
     *,
     parallel: bool = True,
-    parallel_threshold: int = 512,
+    parallel_threshold: int = 2048,
 ) -> FloatArray:
     """Build packed `(V, 11)` float64 vertex table matching `RhumbPoint._nb_state`."""
     v = lats.shape[0]
@@ -6088,7 +6088,7 @@ def build_point_table_numba(
     return state
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _pt_table_dist_edges_serial(
     state: FloatArray, u_idx: NDArray[Any], v_idx: NDArray[Any], out: FloatArray
 ) -> None:
@@ -6096,7 +6096,7 @@ def _pt_table_dist_edges_serial(
         out[i] = rhumb_point_distance_packed_numba(state[u_idx[i]], state[v_idx[i]])
 
 
-@numba.njit(parallel=True, fastmath=False, cache=True)
+@numba.njit(parallel=True, fastmath=False, nogil=True, cache=True)
 def _pt_table_dist_edges_parallel(
     state: FloatArray, u_idx: NDArray[Any], v_idx: NDArray[Any], out: FloatArray
 ) -> None:
@@ -6104,7 +6104,7 @@ def _pt_table_dist_edges_parallel(
         out[i] = rhumb_point_distance_packed_numba(state[u_idx[i]], state[v_idx[i]])
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _pt_table_inv_edges_serial(
     state: FloatArray,
     u_idx: NDArray[Any],
@@ -6118,7 +6118,7 @@ def _pt_table_inv_edges_serial(
         out_s12[i] = s
 
 
-@numba.njit(parallel=True, fastmath=False, cache=True)
+@numba.njit(parallel=True, fastmath=False, nogil=True, cache=True)
 def _pt_table_inv_edges_parallel(
     state: FloatArray,
     u_idx: NDArray[Any],
@@ -6132,7 +6132,7 @@ def _pt_table_inv_edges_parallel(
         out_s12[i] = s
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _pt_table_azi_edges_serial(
     state: FloatArray, u_idx: NDArray[Any], v_idx: NDArray[Any], out_azi: FloatArray
 ) -> None:
@@ -6140,7 +6140,7 @@ def _pt_table_azi_edges_serial(
         out_azi[i] = rhumb_point_azimuth_packed_numba(state[u_idx[i]], state[v_idx[i]])
 
 
-@numba.njit(parallel=True, fastmath=False, cache=True)
+@numba.njit(parallel=True, fastmath=False, nogil=True, cache=True)
 def _pt_table_azi_edges_parallel(
     state: FloatArray, u_idx: NDArray[Any], v_idx: NDArray[Any], out_azi: FloatArray
 ) -> None:
@@ -6148,7 +6148,7 @@ def _pt_table_azi_edges_parallel(
         out_azi[i] = rhumb_point_azimuth_packed_numba(state[u_idx[i]], state[v_idx[i]])
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _pt_table_dist_1tok_serial(
     u_state: FloatArray, state: FloatArray, v_idx: NDArray[Any], out: FloatArray
 ) -> None:
@@ -6156,7 +6156,7 @@ def _pt_table_dist_1tok_serial(
         out[i] = rhumb_point_distance_packed_numba(u_state, state[v_idx[i]])
 
 
-@numba.njit(parallel=True, fastmath=False, cache=True)
+@numba.njit(parallel=True, fastmath=False, nogil=True, cache=True)
 def _pt_table_dist_1tok_parallel(
     u_state: FloatArray, state: FloatArray, v_idx: NDArray[Any], out: FloatArray
 ) -> None:
@@ -6164,7 +6164,7 @@ def _pt_table_dist_1tok_parallel(
         out[i] = rhumb_point_distance_packed_numba(u_state, state[v_idx[i]])
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _pt_table_inv_1tok_serial(
     u_state: FloatArray,
     state: FloatArray,
@@ -6178,7 +6178,7 @@ def _pt_table_inv_1tok_serial(
         out_s12[i] = s
 
 
-@numba.njit(parallel=True, fastmath=False, cache=True)
+@numba.njit(parallel=True, fastmath=False, nogil=True, cache=True)
 def _pt_table_inv_1tok_parallel(
     u_state: FloatArray,
     state: FloatArray,
@@ -6199,7 +6199,7 @@ def point_table_distance_edges_numba(
     out: FloatArray,
     *,
     parallel: bool = True,
-    parallel_threshold: int = 512,
+    parallel_threshold: int = 2048,
 ) -> None:
     loop = (
         _pt_table_dist_edges_parallel
@@ -6217,7 +6217,7 @@ def point_table_inverse_edges_numba(
     out_s12: FloatArray,
     *,
     parallel: bool = True,
-    parallel_threshold: int = 512,
+    parallel_threshold: int = 2048,
 ) -> None:
     loop = (
         _pt_table_inv_edges_parallel
@@ -6234,7 +6234,7 @@ def point_table_azimuth_edges_numba(
     out_azi: FloatArray,
     *,
     parallel: bool = True,
-    parallel_threshold: int = 512,
+    parallel_threshold: int = 2048,
 ) -> None:
     loop = (
         _pt_table_azi_edges_parallel
@@ -6251,7 +6251,7 @@ def point_table_distance_1tok_numba(
     out: FloatArray,
     *,
     parallel: bool = True,
-    parallel_threshold: int = 512,
+    parallel_threshold: int = 2048,
 ) -> None:
     loop = (
         _pt_table_dist_1tok_parallel
@@ -6269,7 +6269,7 @@ def point_table_inverse_1tok_numba(
     out_s12: FloatArray,
     *,
     parallel: bool = True,
-    parallel_threshold: int = 512,
+    parallel_threshold: int = 2048,
 ) -> None:
     loop = (
         _pt_table_inv_1tok_parallel
@@ -6279,7 +6279,7 @@ def point_table_inverse_1tok_numba(
     loop(u_state, state, v_idx, out_azi, out_s12)
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _pdist_cond_row(state: FloatArray, i: int, m: int, out_cond: FloatArray) -> None:
     base = i * m - (i * (i + 1)) // 2 - i - 1
     si = state[i]
@@ -6287,14 +6287,14 @@ def _pdist_cond_row(state: FloatArray, i: int, m: int, out_cond: FloatArray) -> 
         out_cond[base + j] = rhumb_point_distance_packed_numba(si, state[j])
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _pdist_cond_serial(state: FloatArray, out_cond: FloatArray) -> None:
     m = state.shape[0]
     for i in range(m - 1):
         _pdist_cond_row(state, i, m, out_cond)
 
 
-@numba.njit(parallel=True, fastmath=False, cache=True)
+@numba.njit(parallel=True, fastmath=False, nogil=True, cache=True)
 def _pdist_cond_parallel(state: FloatArray, out_cond: FloatArray) -> None:
     m = state.shape[0]
     half = m // 2
@@ -6307,7 +6307,7 @@ def _pdist_cond_parallel(state: FloatArray, out_cond: FloatArray) -> None:
         _pdist_cond_row(state, half, m, out_cond)
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _pdist_mat_row(state: FloatArray, i: int, m: int, out_mat: FloatArray) -> None:
     si = state[i]
     out_mat[i, i] = math.nan if math.isnan(si[3]) else 0.0
@@ -6317,14 +6317,14 @@ def _pdist_mat_row(state: FloatArray, i: int, m: int, out_mat: FloatArray) -> No
         out_mat[j, i] = d
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _pdist_mat_serial(state: FloatArray, out_mat: FloatArray) -> None:
     m = state.shape[0]
     for i in range(m):
         _pdist_mat_row(state, i, m, out_mat)
 
 
-@numba.njit(parallel=True, fastmath=False, cache=True)
+@numba.njit(parallel=True, fastmath=False, nogil=True, cache=True)
 def _pdist_mat_parallel(state: FloatArray, out_mat: FloatArray) -> None:
     m = state.shape[0]
     half = m // 2
@@ -6341,7 +6341,7 @@ def rhumb_cdist_numba(
     *,
     out: FloatArray | None = None,
     parallel: bool = True,
-    parallel_threshold: int = 512,
+    parallel_threshold: int = 2048,
 ) -> FloatArray:
     """Pairwise `(M, N)` WGS84 rhumb distance matrix in Numba (`fastmath=False`)."""
     m, n = pts1.shape[0], pts2.shape[0]
@@ -6374,7 +6374,7 @@ def rhumb_pdist_numba(
     condensed: bool = False,
     out: FloatArray | None = None,
     parallel: bool = True,
-    parallel_threshold: int = 512,
+    parallel_threshold: int = 2048,
 ) -> FloatArray:
     """Symmetric upper-triangle WGS84 rhumb pairwise distances in Numba (`fastmath=False`)."""
     m = pts.shape[0]
@@ -6427,7 +6427,7 @@ def rhumb_pdist_numba(
 # ---------------------------------------------------------------------------
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _pt_table_azi_1tok_serial(
     u_state: FloatArray, state: FloatArray, v_idx: NDArray[Any], out_azi: FloatArray
 ) -> None:
@@ -6435,7 +6435,7 @@ def _pt_table_azi_1tok_serial(
         out_azi[i] = rhumb_point_azimuth_packed_numba(u_state, state[v_idx[i]])
 
 
-@numba.njit(parallel=True, fastmath=False, cache=True)
+@numba.njit(parallel=True, fastmath=False, nogil=True, cache=True)
 def _pt_table_azi_1tok_parallel(
     u_state: FloatArray, state: FloatArray, v_idx: NDArray[Any], out_azi: FloatArray
 ) -> None:
@@ -6450,7 +6450,7 @@ def point_table_azimuth_1tok_numba(
     out_azi: FloatArray,
     *,
     parallel: bool = True,
-    parallel_threshold: int = 512,
+    parallel_threshold: int = 2048,
 ) -> None:
     """In-place `1 -> K` azimuth evaluation from pre-indexed `u_state` to `v_idx`."""
     loop = (
@@ -6468,7 +6468,7 @@ def table_azimuth_from_numba(
     *,
     out: FloatArray | None = None,
     parallel: bool = True,
-    parallel_threshold: int = 512,
+    parallel_threshold: int = 2048,
 ) -> FloatArray:
     """Evaluate `1 -> K` constant rhumb azimuths `[0, 360)` from vertex `u` to `vs`."""
     shape = vs.shape
@@ -6495,7 +6495,7 @@ def point_table_pdist_numba(
     condensed: bool = False,
     out: FloatArray | None = None,
     parallel: bool = True,
-    parallel_threshold: int = 512,
+    parallel_threshold: int = 2048,
 ) -> FloatArray:
     """Symmetric pairwise WGS84 rhumb distances directly from packed `(V, 11)` table state."""
     m = state.shape[0]
@@ -6528,7 +6528,7 @@ def point_table_pdist_numba(
 _WGS84_ONE_M_E2: float = 1.0 - WGS84_E2
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _build_ecef_row(state: FloatArray, ecef: FloatArray, i: int) -> None:
     rem_lon = state[i, 3]
     if math.isnan(rem_lon):
@@ -6545,13 +6545,13 @@ def _build_ecef_row(state: FloatArray, ecef: FloatArray, i: int) -> None:
     ecef[i, 2] = (n_rad * _WGS84_ONE_M_E2) * yp
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _table_build_ecef_serial(state: FloatArray, ecef: FloatArray) -> None:
     for i in range(state.shape[0]):
         _build_ecef_row(state, ecef, i)
 
 
-@numba.njit(parallel=True, fastmath=False, cache=True)
+@numba.njit(parallel=True, fastmath=False, nogil=True, cache=True)
 def _table_build_ecef_parallel(state: FloatArray, ecef: FloatArray) -> None:
     for i in numba.prange(state.shape[0]):
         _build_ecef_row(state, ecef, i)
@@ -6561,7 +6561,7 @@ def table_build_ecef_numba(
     state: FloatArray,
     *,
     parallel: bool = True,
-    parallel_threshold: int = 512,
+    parallel_threshold: int = 2048,
 ) -> FloatArray:
     """Build `(V, 3)` WGS84 ECEF coordinates from packed `(V, 11)` table state.
 
@@ -6582,7 +6582,7 @@ def table_build_ecef_numba(
     return ecef
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _table_ecef_dist_sq_serial(
     ecef: FloatArray, qx: float, qy: float, qz: float, out_d2: FloatArray
 ) -> None:
@@ -6593,7 +6593,7 @@ def _table_ecef_dist_sq_serial(
         out_d2[i] = dx * dx + dy * dy + dz * dz
 
 
-@numba.njit(parallel=True, fastmath=False, cache=True)
+@numba.njit(parallel=True, fastmath=False, nogil=True, cache=True)
 def _table_ecef_dist_sq_parallel(
     ecef: FloatArray, qx: float, qy: float, qz: float, out_d2: FloatArray
 ) -> None:
@@ -6612,7 +6612,7 @@ def table_ecef_dist_sq_numba(
     *,
     out: FloatArray | None = None,
     parallel: bool = True,
-    parallel_threshold: int = 512,
+    parallel_threshold: int = 2048,
 ) -> FloatArray:
     """Compute squared 3-D ECEF chord distances from `(qx, qy, qz)` to every vertex in `ecef`."""
     v = ecef.shape[0]
@@ -6628,7 +6628,7 @@ def table_ecef_dist_sq_numba(
     return out_arr
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _table_within_radius_mask_serial(
     ecef: FloatArray, qx: float, qy: float, qz: float, r_guard_sq: float, mask: NDArray[np.uint8]
 ) -> int:
@@ -6643,7 +6643,7 @@ def _table_within_radius_mask_serial(
     return count
 
 
-@numba.njit(parallel=True, fastmath=False, cache=True)
+@numba.njit(parallel=True, fastmath=False, nogil=True, cache=True)
 def _table_within_radius_mask_parallel(
     ecef: FloatArray, qx: float, qy: float, qz: float, r_guard_sq: float, mask: NDArray[np.uint8]
 ) -> int:
@@ -6658,7 +6658,7 @@ def _table_within_radius_mask_parallel(
     return count
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _pack_mask_indices(mask: NDArray[np.uint8], count: int) -> NDArray[np.intp]:
     out = np.empty(count, dtype=np.intp)
     pos = 0
@@ -6677,7 +6677,7 @@ def table_within_radius_ecef_candidates_numba(
     r_guard_sq: float,
     *,
     parallel: bool = True,
-    parallel_threshold: int = 512,
+    parallel_threshold: int = 2048,
 ) -> NDArray[np.intp]:
     """Return sorted `intp` indices of vertices with 3-D ECEF `dist_sq <= r_guard_sq`."""
     v = ecef.shape[0]
@@ -6742,7 +6742,7 @@ def pack_ellipsoid_params(
     return buf
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def rhumb_inverse_ellipsoid_scalar_numba(
     lat1: float, lon1: float, lat2: float, lon2: float, ell_buf: FloatArray
 ) -> tuple[float, float]:
@@ -6871,7 +6871,7 @@ def rhumb_inverse_ellipsoid_scalar_numba(
     return azi, s12 + 0.0
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def rhumb_distance_ellipsoid_scalar_numba(
     lat1: float, lon1: float, lat2: float, lon2: float, ell_buf: FloatArray
 ) -> float:
@@ -6973,7 +6973,7 @@ def rhumb_distance_ellipsoid_scalar_numba(
     return (rq * math.hypot(lam12, psi12) * abs(mu12 / psi12)) + 0.0
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def rhumb_azimuth_ellipsoid_scalar_numba(
     lat1: float, lon1: float, lat2: float, lon2: float, ell_buf: FloatArray
 ) -> float:
@@ -7044,7 +7044,7 @@ def rhumb_azimuth_ellipsoid_scalar_numba(
     return _atan2d_wrap360(lam12 + 0.0, psi12 + 0.0)
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def rhumb_direct_ellipsoid_scalar_numba(
     lat1: float, lon1: float, azi: float, s12: float, ell_buf: FloatArray
 ) -> tuple[float, float]:
@@ -7178,7 +7178,7 @@ def rhumb_direct_ellipsoid_scalar_numba(
     return lat2, lon2
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _inv_ell_loop_serial(
     lat1: NDArray[Any],
     lon1: NDArray[Any],
@@ -7200,7 +7200,7 @@ def _inv_ell_loop_serial(
         out_s12[i] = s
 
 
-@numba.njit(parallel=True, fastmath=False, cache=True)
+@numba.njit(parallel=True, fastmath=False, nogil=True, cache=True)
 def _inv_ell_loop_parallel(
     lat1: NDArray[Any],
     lon1: NDArray[Any],
@@ -7222,7 +7222,7 @@ def _inv_ell_loop_parallel(
         out_s12[i] = s
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _dir_ell_loop_serial(
     lat1: NDArray[Any],
     lon1: NDArray[Any],
@@ -7244,7 +7244,7 @@ def _dir_ell_loop_serial(
         out_lon2[i] = lo2
 
 
-@numba.njit(parallel=True, fastmath=False, cache=True)
+@numba.njit(parallel=True, fastmath=False, nogil=True, cache=True)
 def _dir_ell_loop_parallel(
     lat1: NDArray[Any],
     lon1: NDArray[Any],
@@ -7266,7 +7266,7 @@ def _dir_ell_loop_parallel(
         out_lon2[i] = lo2
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _dist_ell_loop_serial(
     lat1: NDArray[Any],
     lon1: NDArray[Any],
@@ -7285,7 +7285,7 @@ def _dist_ell_loop_serial(
         )
 
 
-@numba.njit(parallel=True, fastmath=False, cache=True)
+@numba.njit(parallel=True, fastmath=False, nogil=True, cache=True)
 def _dist_ell_loop_parallel(
     lat1: NDArray[Any],
     lon1: NDArray[Any],
@@ -7304,7 +7304,7 @@ def _dist_ell_loop_parallel(
         )
 
 
-@numba.njit(fastmath=False, cache=True)
+@numba.njit(fastmath=False, nogil=True, cache=True)
 def _azi_ell_loop_serial(
     lat1: NDArray[Any],
     lon1: NDArray[Any],
@@ -7323,7 +7323,7 @@ def _azi_ell_loop_serial(
         )
 
 
-@numba.njit(parallel=True, fastmath=False, cache=True)
+@numba.njit(parallel=True, fastmath=False, nogil=True, cache=True)
 def _azi_ell_loop_parallel(
     lat1: NDArray[Any],
     lon1: NDArray[Any],
@@ -7351,7 +7351,7 @@ def rhumb_inverse_ellipsoid_numba(
     *,
     out: tuple[FloatArray, FloatArray] | None = None,
     parallel: bool = True,
-    parallel_threshold: int = 512,
+    parallel_threshold: int = 2048,
 ) -> tuple[FloatArray, FloatArray]:
     """Numba-accelerated inverse rhumb kernel for an arbitrary packed ellipsoid."""
     s1 = lat1.shape
@@ -7401,7 +7401,7 @@ def rhumb_direct_ellipsoid_numba(
     *,
     out: tuple[FloatArray, FloatArray] | None = None,
     parallel: bool = True,
-    parallel_threshold: int = 512,
+    parallel_threshold: int = 2048,
 ) -> tuple[FloatArray, FloatArray]:
     """Numba-accelerated direct rhumb kernel for an arbitrary packed ellipsoid."""
     s1 = lat1.shape
@@ -7451,7 +7451,7 @@ def rhumb_distance_ellipsoid_numba(
     *,
     out: FloatArray | None = None,
     parallel: bool = True,
-    parallel_threshold: int = 512,
+    parallel_threshold: int = 2048,
 ) -> FloatArray:
     """Numba-accelerated distance-only rhumb kernel for an arbitrary packed ellipsoid."""
     s1 = lat1.shape
@@ -7494,7 +7494,7 @@ def rhumb_azimuth_ellipsoid_numba(
     *,
     out: FloatArray | None = None,
     parallel: bool = True,
-    parallel_threshold: int = 512,
+    parallel_threshold: int = 2048,
 ) -> FloatArray:
     """Numba-accelerated azimuth-only rhumb kernel for an arbitrary packed ellipsoid."""
     s1 = lat1.shape

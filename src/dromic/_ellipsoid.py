@@ -32,18 +32,79 @@ from dromic._constants import (
     WGS84_F,
     _eval_horner_n,
 )
-from dromic._geodesic import _PYPROJ_MISSING_MSG, _active_geodesic_bundle
+from dromic._geodesic import (
+    _PYPROJ_MISSING_MSG,
+    _active_geodesic_bundle,
+    _as_coords_2d,
+    _check_intermediate_args,
+    _check_intermediate_endpoints,
+    _check_out_array,
+    _check_out_tuple,
+    _check_threads,
+    _dealias_inputs,
+    _set_ellipsoid_cls,
+)
+from dromic._geodesic import geodesic_azimuth as _wgs84_geod_azi
+from dromic._geodesic import geodesic_azimuth_scalar as _wgs84_geod_azi_s
+from dromic._geodesic import geodesic_cdist as _wgs84_geod_cdist
+from dromic._geodesic import geodesic_direct as _wgs84_geod_dir
+from dromic._geodesic import geodesic_direct_scalar as _wgs84_geod_dir_s
+from dromic._geodesic import geodesic_distance as _wgs84_geod_dist
+from dromic._geodesic import geodesic_distance_scalar as _wgs84_geod_dist_s
+from dromic._geodesic import geodesic_intermediate as _wgs84_geod_intermediate
+from dromic._geodesic import geodesic_inverse as _wgs84_geod_inv
+from dromic._geodesic import geodesic_inverse_full as _wgs84_geod_inv_full
+from dromic._geodesic import geodesic_inverse_full_scalar as _wgs84_geod_inv_full_s
+from dromic._geodesic import geodesic_inverse_scalar as _wgs84_geod_inv_s
+from dromic._geodesic import geodesic_leg_lengths as _wgs84_geod_leg_lengths
+from dromic._geodesic import geodesic_path_length as _wgs84_geod_path_length
+from dromic._geodesic import geodesic_pdist as _wgs84_geod_pdist
+from dromic._geodesic import geodesic_polygon_area_perimeter as _wgs84_geod_polygon
+from dromic._geodesic import geodesic_rhumb_intersect as _geod_rhumb_intersect
+from dromic._geodesic import geodesic_rhumb_intersect_next as _geod_rhumb_intersect_next
+from dromic._geodesic import (
+    geodesic_rhumb_intersect_next_scalar as _geod_rhumb_intersect_next_scalar,
+)
+from dromic._geodesic import geodesic_rhumb_intersect_scalar as _geod_rhumb_intersect_scalar
+from dromic._geodesic import (
+    geodesic_rhumb_intersections_within as _geod_rhumb_intersections_within,
+)
+from dromic._geodesic import geodesic_rhumb_segment_intersect as _geod_rhumb_segment_intersect
+from dromic._geodesic import (
+    geodesic_rhumb_segment_intersect_scalar as _geod_rhumb_segment_intersect_scalar,
+)
+from dromic._geodesic import (
+    geodesic_rhumb_segment_intersections as _geod_rhumb_segment_intersections,
+)
 from dromic._geodesic_array_api import (
     geodesic_azimuth_array_api,
+    geodesic_cdist_array_api,
     geodesic_direct_array_api,
     geodesic_distance_array_api,
+    geodesic_intermediate_array_api,
     geodesic_inverse_array_api,
+    geodesic_leg_lengths_array_api,
+    geodesic_path_length_array_api,
+    geodesic_pdist_array_api,
 )
 from dromic._geodesic_numpy import (
+    geodesic_cdist_numpy,
+    geodesic_intermediate_numpy,
     geodesic_inverse_ellipsoid_numpy,
     geodesic_inverse_ellipsoid_scalar_math,
+    geodesic_inverse_full_ellipsoid_numpy,
+    geodesic_inverse_full_ellipsoid_scalar_math,
+    geodesic_leg_lengths_numpy,
+    geodesic_path_length_numpy,
+    geodesic_pdist_numpy,
+    make_geodesic_ellipsoid_params,
 )
-from dromic._interop import _from_arrow_1d_float64
+from dromic._interop import (
+    CoordOrder,
+    _from_arrow_1d_float64,
+    _swap_xp_2d,
+    _validate_coord_order,
+)
 from dromic._math import (
     _as_float64_masked_safe,
     _atan2d_scalar,
@@ -101,11 +162,16 @@ class _EllipsoidBundle(NamedTuple):
 
 
 _EMPTY_ELLIPSOID_BUNDLE: _EllipsoidBundle = _EllipsoidBundle(
-    None, None, None, None, None, None, None, None, None, True, 512
+    None, None, None, None, None, None, None, None, None, True, 2048
 )
 _ELLIPSOID_BUNDLE: _EllipsoidBundle = _EMPTY_ELLIPSOID_BUNDLE
 _EllipsoidCtxGetter = Callable[[], _EllipsoidBundle | None]
 _ELLIPSOID_CTX_GETTER: _EllipsoidCtxGetter | None = None
+_ELLIPSOID_DISPATCH_LOCK = threading.Lock()
+_ELLIPSOID_DISPATCH: tuple[_EllipsoidBundle, _EllipsoidCtxGetter | None] = (
+    _EMPTY_ELLIPSOID_BUNDLE,
+    None,
+)
 
 _WGS84_INV: Any = None
 _WGS84_DIR: Any = None
@@ -115,18 +181,23 @@ _WGS84_INV_S: Any = None
 _WGS84_DIR_S: Any = None
 _WGS84_DIST_S: Any = None
 _WGS84_AZI_S: Any = None
+_WGS84_RHUMB_POLYGON: Any = None
 
 
 def _set_ellipsoid_bundle(bundle: _EllipsoidBundle) -> None:
     """Atomically swap the process-wide accelerated rhumb kernel snapshot for `_ellipsoid`."""
-    global _ELLIPSOID_BUNDLE
-    _ELLIPSOID_BUNDLE = bundle
+    global _ELLIPSOID_BUNDLE, _ELLIPSOID_DISPATCH
+    with _ELLIPSOID_DISPATCH_LOCK:
+        _ELLIPSOID_BUNDLE = bundle
+        _ELLIPSOID_DISPATCH = (bundle, _ELLIPSOID_CTX_GETTER)
 
 
 def _set_ellipsoid_context_getter(getter: _EllipsoidCtxGetter | None) -> None:
     """Install (or clear with `None`) the active-context `_EllipsoidBundle` getter."""
-    global _ELLIPSOID_CTX_GETTER
-    _ELLIPSOID_CTX_GETTER = getter
+    global _ELLIPSOID_CTX_GETTER, _ELLIPSOID_DISPATCH
+    with _ELLIPSOID_DISPATCH_LOCK:
+        _ELLIPSOID_CTX_GETTER = getter
+        _ELLIPSOID_DISPATCH = (_ELLIPSOID_BUNDLE, getter)
 
 
 def _set_wgs84_rhumb_dispatch(
@@ -138,10 +209,11 @@ def _set_wgs84_rhumb_dispatch(
     dir_s: Any,
     dist_s: Any,
     azi_s: Any,
+    rhumb_polygon: Any = None,
 ) -> None:
     """Bind top-level WGS84 rhumb dispatchers once at `dromic` import time."""
     global _WGS84_INV, _WGS84_DIR, _WGS84_DIST, _WGS84_AZI
-    global _WGS84_INV_S, _WGS84_DIR_S, _WGS84_DIST_S, _WGS84_AZI_S
+    global _WGS84_INV_S, _WGS84_DIR_S, _WGS84_DIST_S, _WGS84_AZI_S, _WGS84_RHUMB_POLYGON
     _WGS84_INV = inv
     _WGS84_DIR = dir_
     _WGS84_DIST = dist
@@ -150,15 +222,16 @@ def _set_wgs84_rhumb_dispatch(
     _WGS84_DIR_S = dir_s
     _WGS84_DIST_S = dist_s
     _WGS84_AZI_S = azi_s
+    _WGS84_RHUMB_POLYGON = rhumb_polygon
 
 
 def _active_ellipsoid_bundle() -> _EllipsoidBundle:
-    getter = _ELLIPSOID_CTX_GETTER
+    bundle, getter = _ELLIPSOID_DISPATCH
     if getter is not None:
         b = getter()
         if b is not None:
             return b
-    return _ELLIPSOID_BUNDLE
+    return bundle
 
 
 def _add_lon_wrap180_scalar(lo1_w: float, dlon_deg: float) -> float:
@@ -494,7 +567,7 @@ class Ellipsoid:
         lo1 = lon1 if type(lon1) is float else float(lon1)
         la2 = lat2 if type(lat2) is float else float(lat2)
         lo2 = lon2 if type(lon2) is float else float(lon2)
-        bundle = _ELLIPSOID_BUNDLE if _ELLIPSOID_CTX_GETTER is None else _active_ellipsoid_bundle()
+        bundle = _active_ellipsoid_bundle()
         if bundle.inv_scalar is not None:
             buf = self._nb_buf
             if buf is None:
@@ -597,7 +670,7 @@ class Ellipsoid:
         lo1 = lon1 if type(lon1) is float else float(lon1)
         la2 = lat2 if type(lat2) is float else float(lat2)
         lo2 = lon2 if type(lon2) is float else float(lon2)
-        bundle = _ELLIPSOID_BUNDLE if _ELLIPSOID_CTX_GETTER is None else _active_ellipsoid_bundle()
+        bundle = _active_ellipsoid_bundle()
         if bundle.dist_scalar is not None:
             buf = self._nb_buf
             if buf is None:
@@ -680,7 +753,7 @@ class Ellipsoid:
         lo1 = lon1 if type(lon1) is float else float(lon1)
         la2 = lat2 if type(lat2) is float else float(lat2)
         lo2 = lon2 if type(lon2) is float else float(lon2)
-        bundle = _ELLIPSOID_BUNDLE if _ELLIPSOID_CTX_GETTER is None else _active_ellipsoid_bundle()
+        bundle = _active_ellipsoid_bundle()
         if bundle.azi_scalar is not None:
             buf = self._nb_buf
             if buf is None:
@@ -759,7 +832,7 @@ class Ellipsoid:
         lo1 = lon1 if type(lon1) is float else float(lon1)
         az = azi if type(azi) is float else float(azi)
         dist = s12 if type(s12) is float else float(s12)
-        bundle = _ELLIPSOID_BUNDLE if _ELLIPSOID_CTX_GETTER is None else _active_ellipsoid_bundle()
+        bundle = _active_ellipsoid_bundle()
         if bundle.dir_scalar is not None:
             buf = self._nb_buf
             if buf is None:
@@ -1027,7 +1100,7 @@ class Ellipsoid:
             return self.rhumb_inverse_scalar(
                 float(la1.item()), float(lo1.item()), float(la2.item()), float(lo2.item())
             )
-        bundle = _ELLIPSOID_BUNDLE if _ELLIPSOID_CTX_GETTER is None else _active_ellipsoid_bundle()
+        bundle = _active_ellipsoid_bundle()
         if bundle.inv_batch is not None:
             buf = self._nb_buf
             if buf is None:
@@ -1217,7 +1290,7 @@ class Ellipsoid:
             return self.rhumb_direct_scalar(
                 float(la1.item()), float(lo1.item()), float(az_a.item()), float(s_a.item())
             )
-        bundle = _ELLIPSOID_BUNDLE if _ELLIPSOID_CTX_GETTER is None else _active_ellipsoid_bundle()
+        bundle = _active_ellipsoid_bundle()
         if bundle.dir_batch is not None:
             buf = self._nb_buf
             if buf is None:
@@ -1407,7 +1480,7 @@ class Ellipsoid:
             return self.rhumb_distance_scalar(
                 float(la1.item()), float(lo1.item()), float(la2.item()), float(lo2.item())
             )
-        bundle = _ELLIPSOID_BUNDLE if _ELLIPSOID_CTX_GETTER is None else _active_ellipsoid_bundle()
+        bundle = _active_ellipsoid_bundle()
         if bundle.dist_batch is not None:
             buf = self._nb_buf
             if buf is None:
@@ -1596,7 +1669,7 @@ class Ellipsoid:
             return self.rhumb_azimuth_scalar(
                 float(la1.item()), float(lo1.item()), float(la2.item()), float(lo2.item())
             )
-        bundle = _ELLIPSOID_BUNDLE if _ELLIPSOID_CTX_GETTER is None else _active_ellipsoid_bundle()
+        bundle = _active_ellipsoid_bundle()
         if bundle.azi_batch is not None:
             buf = self._nb_buf
             if buf is None:
@@ -1640,7 +1713,8 @@ class Ellipsoid:
         )
 
     # ------------------------------------------------------------------
-    # Geodesic methods (native Rust Karney in 'rust' mode, lazy pyproj.Geod otherwise)
+    # Geodesic methods (native Rust Karney in 'rust' mode, pure-NumPy Karney in 'numpy'
+    # mode, lazy pyproj.Geod in 'pyproj' mode)
     # ------------------------------------------------------------------
 
     def geodesic_inverse_scalar(
@@ -1648,9 +1722,7 @@ class Ellipsoid:
     ) -> tuple[float, float, float]:
         """Solve scalar geodesic `(azi1, azi2, s12)` on this ellipsoid."""
         if self._is_wgs84:
-            import dromic
-
-            return dromic.geodesic_inverse_scalar(lat1, lon1, lat2, lon2)
+            return _wgs84_geod_inv_s(lat1, lon1, lat2, lon2)
         la1, lo1, la2, lo2 = float(lat1), float(lon1), float(lat2), float(lon2)
         gb = _active_geodesic_bundle()
         if gb.ell_inv_scalar is not None:
@@ -1693,9 +1765,7 @@ class Ellipsoid:
     ) -> tuple[float, float, float]:
         """Solve scalar geodesic `(lat2, lon2, azi2)` on this ellipsoid."""
         if self._is_wgs84:
-            import dromic
-
-            return dromic.geodesic_direct_scalar(lat1, lon1, azi1, s12)
+            return _wgs84_geod_dir_s(lat1, lon1, azi1, s12)
         la1, lo1, az1, dist = float(lat1), float(lon1), float(azi1), float(s12)
         gb = _active_geodesic_bundle()
         if gb.ell_dir_scalar is not None:
@@ -1726,9 +1796,7 @@ class Ellipsoid:
     def geodesic_distance_scalar(self, lat1: float, lon1: float, lat2: float, lon2: float) -> float:
         """Solve scalar geodesic distance `s12` (m) on this ellipsoid."""
         if self._is_wgs84:
-            import dromic
-
-            return dromic.geodesic_distance_scalar(lat1, lon1, lat2, lon2)
+            return _wgs84_geod_dist_s(lat1, lon1, lat2, lon2)
         gb = _active_geodesic_bundle()
         if gb.ell_dist_scalar is not None:
             buf = self._nb_buf
@@ -1743,9 +1811,7 @@ class Ellipsoid:
     def geodesic_azimuth_scalar(self, lat1: float, lon1: float, lat2: float, lon2: float) -> float:
         """Solve scalar geodesic forward azimuth `azi1` in `[0, 360)` on this ellipsoid."""
         if self._is_wgs84:
-            import dromic
-
-            return dromic.geodesic_azimuth_scalar(lat1, lon1, lat2, lon2)
+            return _wgs84_geod_azi_s(lat1, lon1, lat2, lon2)
         gb = _active_geodesic_bundle()
         if gb.ell_azi_scalar is not None:
             buf = self._nb_buf
@@ -1757,18 +1823,351 @@ class Ellipsoid:
             return res_rs
         return self.geodesic_inverse_scalar(lat1, lon1, lat2, lon2)[0]
 
-    def geodesic_inverse(self, lat1: Any, lon1: Any, lat2: Any, lon2: Any) -> Any:
-        """Solve scalar or vectorized geodesic `(azi1, azi2, s12)` on this ellipsoid."""
+    def geodesic_inverse_full_scalar(
+        self, lat1: float, lon1: float, lat2: float, lon2: float
+    ) -> tuple[float, float, float, float, float, float, float, float]:
+        """Solve full Karney inverse `(azi1, azi2, s12, a12, m12, M12, M21, S12)`."""
         if self._is_wgs84:
-            import dromic
+            return _wgs84_geod_inv_full_s(lat1, lon1, lat2, lon2)
+        la1, lo1, la2, lo2 = float(lat1), float(lon1), float(lat2), float(lon2)
+        gb = _active_geodesic_bundle()
+        if gb.ell_inv_full_scalar is not None:
+            buf = self._nb_buf
+            if buf is None:
+                buf = self._get_nb_buf(gb.pack_ellipsoid_params)
+            res_rs: tuple[float, float, float, float, float, float, float, float] = (
+                gb.ell_inv_full_scalar(la1, lo1, la2, lo2, buf)
+            )
+            return res_rs
+        return geodesic_inverse_full_ellipsoid_scalar_math(la1, lo1, la2, lo2, a=self._a, f=self._f)
 
-            return dromic.geodesic_inverse(lat1, lon1, lat2, lon2)
+    @overload
+    def geodesic_inverse_full(
+        self,
+        lat1: ScalarInput,
+        lon1: ScalarInput,
+        lat2: ScalarInput,
+        lon2: ScalarInput,
+        *,
+        threads: int | None = None,
+    ) -> tuple[float, float, float, float, float, float, float, float]: ...
+
+    @overload
+    def geodesic_inverse_full(
+        self,
+        lat1: ArrayInput,
+        lon1: ArrayLike,
+        lat2: ArrayLike,
+        lon2: ArrayLike,
+        *,
+        threads: int | None = None,
+    ) -> tuple[
+        FloatArray,
+        FloatArray,
+        FloatArray,
+        FloatArray,
+        FloatArray,
+        FloatArray,
+        FloatArray,
+        FloatArray,
+    ]: ...
+
+    @overload
+    def geodesic_inverse_full(
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayInput,
+        lat2: ArrayLike,
+        lon2: ArrayLike,
+        *,
+        threads: int | None = None,
+    ) -> tuple[
+        FloatArray,
+        FloatArray,
+        FloatArray,
+        FloatArray,
+        FloatArray,
+        FloatArray,
+        FloatArray,
+        FloatArray,
+    ]: ...
+
+    @overload
+    def geodesic_inverse_full(
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayLike,
+        lat2: ArrayInput,
+        lon2: ArrayLike,
+        *,
+        threads: int | None = None,
+    ) -> tuple[
+        FloatArray,
+        FloatArray,
+        FloatArray,
+        FloatArray,
+        FloatArray,
+        FloatArray,
+        FloatArray,
+        FloatArray,
+    ]: ...
+
+    @overload
+    def geodesic_inverse_full(
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayLike,
+        lat2: ArrayLike,
+        lon2: ArrayInput,
+        *,
+        threads: int | None = None,
+    ) -> tuple[
+        FloatArray,
+        FloatArray,
+        FloatArray,
+        FloatArray,
+        FloatArray,
+        FloatArray,
+        FloatArray,
+        FloatArray,
+    ]: ...
+
+    @overload
+    def geodesic_inverse_full(
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayLike,
+        lat2: ArrayLike,
+        lon2: ArrayLike,
+        *,
+        threads: int | None = None,
+    ) -> (
+        tuple[float, float, float, float, float, float, float, float]
+        | tuple[
+            FloatArray,
+            FloatArray,
+            FloatArray,
+            FloatArray,
+            FloatArray,
+            FloatArray,
+            FloatArray,
+            FloatArray,
+        ]
+    ): ...
+
+    def geodesic_inverse_full(
+        self,
+        lat1: Any,
+        lon1: Any,
+        lat2: Any,
+        lon2: Any,
+        *,
+        threads: int | None = None,
+    ) -> (
+        tuple[float, float, float, float, float, float, float, float]
+        | tuple[
+            FloatArray,
+            FloatArray,
+            FloatArray,
+            FloatArray,
+            FloatArray,
+            FloatArray,
+            FloatArray,
+            FloatArray,
+        ]
+    ):
+        """Solve full Karney inverse `(azi1, azi2, s12, a12, m12, M12, M21, S12)`."""
+        if self._is_wgs84:
+            res_w: (
+                tuple[float, float, float, float, float, float, float, float]
+                | tuple[
+                    FloatArray,
+                    FloatArray,
+                    FloatArray,
+                    FloatArray,
+                    FloatArray,
+                    FloatArray,
+                    FloatArray,
+                    FloatArray,
+                ]
+            ) = _wgs84_geod_inv_full(lat1, lon1, lat2, lon2, threads=threads)
+            return res_w
+        if threads is not None:
+            _check_threads(threads)
+        if (
+            type(lat1) is float
+            and type(lon1) is float
+            and type(lat2) is float
+            and type(lon2) is float
+        ):
+            return self.geodesic_inverse_full_scalar(lat1, lon1, lat2, lon2)
         if (
             isinstance(lat1, _SCALAR_TYPES)
             and isinstance(lon1, _SCALAR_TYPES)
             and isinstance(lat2, _SCALAR_TYPES)
             and isinstance(lon2, _SCALAR_TYPES)
         ):
+            return self.geodesic_inverse_full_scalar(
+                float(lat1), float(lon1), float(lat2), float(lon2)
+            )
+        if (
+            _is_foreign_xp(lat1)
+            or _is_foreign_xp(lon1)
+            or _is_foreign_xp(lat2)
+            or _is_foreign_xp(lon2)
+        ):
+            raise TypeError(
+                "geodesic_inverse_full() only supports Python scalars and NumPy-compatible inputs."
+            )
+        la1_r = _promote(lat1)
+        lo1_r = _promote(lon1)
+        la2_r = _promote(lat2)
+        lo2_r = _promote(lon2)
+        if la1_r.ndim == 0 and lo1_r.ndim == 0 and la2_r.ndim == 0 and lo2_r.ndim == 0:
+            return self.geodesic_inverse_full_scalar(
+                float(la1_r.item()),
+                float(lo1_r.item()),
+                float(la2_r.item()),
+                float(lo2_r.item()),
+            )
+        gb = _active_geodesic_bundle()
+        if gb.ell_inv_full_batch is not None:
+            buf = self._nb_buf
+            if buf is None:
+                buf = self._get_nb_buf(gb.pack_ellipsoid_params)
+            res_b: tuple[
+                FloatArray,
+                FloatArray,
+                FloatArray,
+                FloatArray,
+                FloatArray,
+                FloatArray,
+                FloatArray,
+                FloatArray,
+            ] = gb.ell_inv_full_batch(
+                la1_r,
+                lo1_r,
+                la2_r,
+                lo2_r,
+                buf,
+                None if threads is None else int(threads),
+                gb.parallel,
+                gb.parallel_threshold,
+            )
+            return res_b
+        return geodesic_inverse_full_ellipsoid_numpy(
+            la1_r, lo1_r, la2_r, lo2_r, a=self._a, f=self._f, threads=threads
+        )
+
+    @overload
+    def geodesic_inverse(
+        self,
+        lat1: ScalarInput,
+        lon1: ScalarInput,
+        lat2: ScalarInput,
+        lon2: ScalarInput,
+        *,
+        out: None = None,
+        threads: int | None = None,
+    ) -> tuple[float, float, float]: ...
+
+    @overload
+    def geodesic_inverse(
+        self,
+        lat1: ArrayInput,
+        lon1: ArrayLike,
+        lat2: ArrayLike,
+        lon2: ArrayLike,
+        *,
+        out: tuple[FloatArray, FloatArray, FloatArray] | None = None,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray, FloatArray]: ...
+
+    @overload
+    def geodesic_inverse(
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayInput,
+        lat2: ArrayLike,
+        lon2: ArrayLike,
+        *,
+        out: tuple[FloatArray, FloatArray, FloatArray] | None = None,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray, FloatArray]: ...
+
+    @overload
+    def geodesic_inverse(
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayLike,
+        lat2: ArrayInput,
+        lon2: ArrayLike,
+        *,
+        out: tuple[FloatArray, FloatArray, FloatArray] | None = None,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray, FloatArray]: ...
+
+    @overload
+    def geodesic_inverse(
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayLike,
+        lat2: ArrayLike,
+        lon2: ArrayInput,
+        *,
+        out: tuple[FloatArray, FloatArray, FloatArray] | None = None,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray, FloatArray]: ...
+
+    @overload
+    def geodesic_inverse(
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayLike,
+        lat2: ArrayLike,
+        lon2: ArrayLike,
+        *,
+        out: tuple[FloatArray, FloatArray, FloatArray] | None = None,
+        threads: int | None = None,
+    ) -> tuple[float, float, float] | tuple[FloatArray, FloatArray, FloatArray]: ...
+
+    def geodesic_inverse(
+        self,
+        lat1: Any,
+        lon1: Any,
+        lat2: Any,
+        lon2: Any,
+        *,
+        out: tuple[FloatArray, FloatArray, FloatArray] | None = None,
+        threads: int | None = None,
+    ) -> tuple[float, float, float] | tuple[FloatArray, FloatArray, FloatArray]:
+        """Solve scalar or vectorized geodesic `(azi1, azi2, s12)` on this ellipsoid."""
+        if self._is_wgs84:
+            res_w: tuple[float, float, float] | tuple[FloatArray, FloatArray, FloatArray] = (
+                _wgs84_geod_inv(lat1, lon1, lat2, lon2, out=out, threads=threads)
+            )
+            return res_w
+        if (
+            type(lat1) is float
+            and type(lon1) is float
+            and type(lat2) is float
+            and type(lon2) is float
+        ):
+            if out is not None:
+                raise ValueError(_SCALAR_OUT_MSG)
+            if threads is not None:
+                _check_threads(threads)
+            return self.geodesic_inverse_scalar(lat1, lon1, lat2, lon2)
+        if (
+            isinstance(lat1, _SCALAR_TYPES)
+            and isinstance(lon1, _SCALAR_TYPES)
+            and isinstance(lat2, _SCALAR_TYPES)
+            and isinstance(lon2, _SCALAR_TYPES)
+        ):
+            if out is not None:
+                raise ValueError(_SCALAR_OUT_MSG)
+            if threads is not None:
+                _check_threads(threads)
             return self.geodesic_inverse_scalar(float(lat1), float(lon1), float(lat2), float(lon2))
         if (
             _is_foreign_xp(lat1)
@@ -1776,7 +2175,13 @@ class Ellipsoid:
             or _is_foreign_xp(lat2)
             or _is_foreign_xp(lon2)
         ):
+            if out is not None:
+                raise ValueError("out= is only supported for NumPy ndarray inputs.")
+            if threads is not None:
+                raise ValueError("threads= is only supported for NumPy ndarray inputs.")
             return geodesic_inverse_array_api(lat1, lon1, lat2, lon2, a=self._a, f=self._f)
+        if threads is not None:
+            _check_threads(threads)
         gb = _active_geodesic_bundle()
         if gb.ell_inv_batch is not None:
             la1_r = _promote(lat1)
@@ -1784,6 +2189,8 @@ class Ellipsoid:
             la2_r = _promote(lat2)
             lo2_r = _promote(lon2)
             if la1_r.ndim == 0 and lo1_r.ndim == 0 and la2_r.ndim == 0 and lo2_r.ndim == 0:
+                if out is not None:
+                    raise ValueError(_SCALAR_OUT_MSG)
                 return self.geodesic_inverse_scalar(
                     float(la1_r.item()),
                     float(lo1_r.item()),
@@ -1793,15 +2200,33 @@ class Ellipsoid:
             buf = self._nb_buf
             if buf is None:
                 buf = self._get_nb_buf(gb.pack_ellipsoid_params)
-            return gb.ell_inv_batch(
-                la1_r, lo1_r, la2_r, lo2_r, buf, None, None, gb.parallel, gb.parallel_threshold
+            res_b: tuple[FloatArray, FloatArray, FloatArray] = gb.ell_inv_batch(
+                la1_r,
+                lo1_r,
+                la2_r,
+                lo2_r,
+                buf,
+                out,
+                None if threads is None else int(threads),
+                gb.parallel,
+                gb.parallel_threshold,
             )
+            return res_b
         is_sc, la1, lo1, la2, lo2 = broadcast_float64(lat1, lon1, lat2, lon2)
         if is_sc:
+            if out is not None:
+                raise ValueError(_SCALAR_OUT_MSG)
             return self.geodesic_inverse_scalar(
                 float(la1.item()), float(lo1.item()), float(la2.item()), float(lo2.item())
             )
+        out_tup: tuple[FloatArray, FloatArray, FloatArray] | None = None
+        if out is not None:
+            o1, o2, o3 = _check_out_tuple(out, la1.shape, 3)
+            out_tup = (o1, o2, o3)
+            la1, lo1, la2, lo2 = _dealias_inputs((la1, lo1, la2, lo2), out_tup)
         if la1.size == 0:
+            if out_tup is not None:
+                return out_tup
             empty = np.empty(la1.shape, dtype=np.float64)
             return empty, empty.copy(), empty.copy()
         valid: NDArray[np.bool_] = (
@@ -1846,20 +2271,122 @@ class Ellipsoid:
             out_a1[inv] = _NAN
             out_a2[inv] = _NAN
             out_s[inv] = _NAN
+        if out_tup is not None:
+            np.copyto(out_tup[0], out_a1)
+            np.copyto(out_tup[1], out_a2)
+            np.copyto(out_tup[2], out_s)
+            return out_tup
         return out_a1, out_a2, out_s
 
-    def geodesic_direct(self, lat1: Any, lon1: Any, azi1: Any, s12: Any) -> Any:
+    @overload
+    def geodesic_direct(
+        self,
+        lat1: ScalarInput,
+        lon1: ScalarInput,
+        azi1: ScalarInput,
+        s12: ScalarInput,
+        *,
+        out: None = None,
+        threads: int | None = None,
+    ) -> tuple[float, float, float]: ...
+
+    @overload
+    def geodesic_direct(
+        self,
+        lat1: ArrayInput,
+        lon1: ArrayLike,
+        azi1: ArrayLike,
+        s12: ArrayLike,
+        *,
+        out: tuple[FloatArray, FloatArray, FloatArray] | None = None,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray, FloatArray]: ...
+
+    @overload
+    def geodesic_direct(
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayInput,
+        azi1: ArrayLike,
+        s12: ArrayLike,
+        *,
+        out: tuple[FloatArray, FloatArray, FloatArray] | None = None,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray, FloatArray]: ...
+
+    @overload
+    def geodesic_direct(
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayLike,
+        azi1: ArrayInput,
+        s12: ArrayLike,
+        *,
+        out: tuple[FloatArray, FloatArray, FloatArray] | None = None,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray, FloatArray]: ...
+
+    @overload
+    def geodesic_direct(
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayLike,
+        azi1: ArrayLike,
+        s12: ArrayInput,
+        *,
+        out: tuple[FloatArray, FloatArray, FloatArray] | None = None,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray, FloatArray]: ...
+
+    @overload
+    def geodesic_direct(
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayLike,
+        azi1: ArrayLike,
+        s12: ArrayLike,
+        *,
+        out: tuple[FloatArray, FloatArray, FloatArray] | None = None,
+        threads: int | None = None,
+    ) -> tuple[float, float, float] | tuple[FloatArray, FloatArray, FloatArray]: ...
+
+    def geodesic_direct(
+        self,
+        lat1: Any,
+        lon1: Any,
+        azi1: Any,
+        s12: Any,
+        *,
+        out: tuple[FloatArray, FloatArray, FloatArray] | None = None,
+        threads: int | None = None,
+    ) -> tuple[float, float, float] | tuple[FloatArray, FloatArray, FloatArray]:
         """Solve scalar or vectorized geodesic `(lat2, lon2, azi2)` on this ellipsoid."""
         if self._is_wgs84:
-            import dromic
-
-            return dromic.geodesic_direct(lat1, lon1, azi1, s12)
+            res_w: tuple[float, float, float] | tuple[FloatArray, FloatArray, FloatArray] = (
+                _wgs84_geod_dir(lat1, lon1, azi1, s12, out=out, threads=threads)
+            )
+            return res_w
+        if (
+            type(lat1) is float
+            and type(lon1) is float
+            and type(azi1) is float
+            and type(s12) is float
+        ):
+            if out is not None:
+                raise ValueError(_SCALAR_OUT_MSG)
+            if threads is not None:
+                _check_threads(threads)
+            return self.geodesic_direct_scalar(lat1, lon1, azi1, s12)
         if (
             isinstance(lat1, _SCALAR_TYPES)
             and isinstance(lon1, _SCALAR_TYPES)
             and isinstance(azi1, _SCALAR_TYPES)
             and isinstance(s12, _SCALAR_TYPES)
         ):
+            if out is not None:
+                raise ValueError(_SCALAR_OUT_MSG)
+            if threads is not None:
+                _check_threads(threads)
             return self.geodesic_direct_scalar(float(lat1), float(lon1), float(azi1), float(s12))
         if (
             _is_foreign_xp(lat1)
@@ -1867,7 +2394,13 @@ class Ellipsoid:
             or _is_foreign_xp(azi1)
             or _is_foreign_xp(s12)
         ):
+            if out is not None:
+                raise ValueError("out= is only supported for NumPy ndarray inputs.")
+            if threads is not None:
+                raise ValueError("threads= is only supported for NumPy ndarray inputs.")
             return geodesic_direct_array_api(lat1, lon1, azi1, s12, a=self._a, f=self._f)
+        if threads is not None:
+            _check_threads(threads)
         gb = _active_geodesic_bundle()
         if gb.ell_dir_batch is not None:
             la1_r = _promote(lat1)
@@ -1875,6 +2408,8 @@ class Ellipsoid:
             az1_r = _promote(azi1)
             s12_r = _promote(s12)
             if la1_r.ndim == 0 and lo1_r.ndim == 0 and az1_r.ndim == 0 and s12_r.ndim == 0:
+                if out is not None:
+                    raise ValueError(_SCALAR_OUT_MSG)
                 return self.geodesic_direct_scalar(
                     float(la1_r.item()),
                     float(lo1_r.item()),
@@ -1884,15 +2419,33 @@ class Ellipsoid:
             buf = self._nb_buf
             if buf is None:
                 buf = self._get_nb_buf(gb.pack_ellipsoid_params)
-            return gb.ell_dir_batch(
-                la1_r, lo1_r, az1_r, s12_r, buf, None, None, gb.parallel, gb.parallel_threshold
+            res_b: tuple[FloatArray, FloatArray, FloatArray] = gb.ell_dir_batch(
+                la1_r,
+                lo1_r,
+                az1_r,
+                s12_r,
+                buf,
+                out,
+                None if threads is None else int(threads),
+                gb.parallel,
+                gb.parallel_threshold,
             )
+            return res_b
         is_sc, la1, lo1, az1, dist = broadcast_float64(lat1, lon1, azi1, s12)
         if is_sc:
+            if out is not None:
+                raise ValueError(_SCALAR_OUT_MSG)
             return self.geodesic_direct_scalar(
                 float(la1.item()), float(lo1.item()), float(az1.item()), float(dist.item())
             )
+        out_tup: tuple[FloatArray, FloatArray, FloatArray] | None = None
+        if out is not None:
+            o1, o2, o3 = _check_out_tuple(out, la1.shape, 3)
+            out_tup = (o1, o2, o3)
+            la1, lo1, az1, dist = _dealias_inputs((la1, lo1, az1, dist), out_tup)
         if la1.size == 0:
+            if out_tup is not None:
+                return out_tup
             empty = np.empty(la1.shape, dtype=np.float64)
             return empty, empty.copy(), empty.copy()
         valid: NDArray[np.bool_] = (
@@ -1922,20 +2475,122 @@ class Ellipsoid:
             out_la2[inv] = _NAN
             out_lo2[inv] = _NAN
             out_a2[inv] = _NAN
+        if out_tup is not None:
+            np.copyto(out_tup[0], out_la2)
+            np.copyto(out_tup[1], out_lo2)
+            np.copyto(out_tup[2], out_a2)
+            return out_tup
         return out_la2, out_lo2, out_a2
 
-    def geodesic_distance(self, lat1: Any, lon1: Any, lat2: Any, lon2: Any) -> Any:
+    @overload
+    def geodesic_distance(
+        self,
+        lat1: ScalarInput,
+        lon1: ScalarInput,
+        lat2: ScalarInput,
+        lon2: ScalarInput,
+        *,
+        out: None = None,
+        threads: int | None = None,
+    ) -> float: ...
+
+    @overload
+    def geodesic_distance(
+        self,
+        lat1: ArrayInput,
+        lon1: ArrayLike,
+        lat2: ArrayLike,
+        lon2: ArrayLike,
+        *,
+        out: FloatArray | None = None,
+        threads: int | None = None,
+    ) -> FloatArray: ...
+
+    @overload
+    def geodesic_distance(
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayInput,
+        lat2: ArrayLike,
+        lon2: ArrayLike,
+        *,
+        out: FloatArray | None = None,
+        threads: int | None = None,
+    ) -> FloatArray: ...
+
+    @overload
+    def geodesic_distance(
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayLike,
+        lat2: ArrayInput,
+        lon2: ArrayLike,
+        *,
+        out: FloatArray | None = None,
+        threads: int | None = None,
+    ) -> FloatArray: ...
+
+    @overload
+    def geodesic_distance(
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayLike,
+        lat2: ArrayLike,
+        lon2: ArrayInput,
+        *,
+        out: FloatArray | None = None,
+        threads: int | None = None,
+    ) -> FloatArray: ...
+
+    @overload
+    def geodesic_distance(
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayLike,
+        lat2: ArrayLike,
+        lon2: ArrayLike,
+        *,
+        out: FloatArray | None = None,
+        threads: int | None = None,
+    ) -> float | FloatArray: ...
+
+    def geodesic_distance(
+        self,
+        lat1: Any,
+        lon1: Any,
+        lat2: Any,
+        lon2: Any,
+        *,
+        out: FloatArray | None = None,
+        threads: int | None = None,
+    ) -> float | FloatArray:
         """Solve scalar or vectorized geodesic distance `s12` (m) on this ellipsoid."""
         if self._is_wgs84:
-            import dromic
-
-            return dromic.geodesic_distance(lat1, lon1, lat2, lon2)
+            res_w: float | FloatArray = _wgs84_geod_dist(
+                lat1, lon1, lat2, lon2, out=out, threads=threads
+            )
+            return res_w
+        if (
+            type(lat1) is float
+            and type(lon1) is float
+            and type(lat2) is float
+            and type(lon2) is float
+        ):
+            if out is not None:
+                raise ValueError(_SCALAR_OUT_MSG)
+            if threads is not None:
+                _check_threads(threads)
+            return self.geodesic_distance_scalar(lat1, lon1, lat2, lon2)
         if (
             isinstance(lat1, _SCALAR_TYPES)
             and isinstance(lon1, _SCALAR_TYPES)
             and isinstance(lat2, _SCALAR_TYPES)
             and isinstance(lon2, _SCALAR_TYPES)
         ):
+            if out is not None:
+                raise ValueError(_SCALAR_OUT_MSG)
+            if threads is not None:
+                _check_threads(threads)
             return self.geodesic_distance_scalar(float(lat1), float(lon1), float(lat2), float(lon2))
         if (
             _is_foreign_xp(lat1)
@@ -1943,7 +2598,16 @@ class Ellipsoid:
             or _is_foreign_xp(lat2)
             or _is_foreign_xp(lon2)
         ):
-            return geodesic_distance_array_api(lat1, lon1, lat2, lon2, a=self._a, f=self._f)
+            if out is not None:
+                raise ValueError("out= is only supported for NumPy ndarray inputs.")
+            if threads is not None:
+                raise ValueError("threads= is only supported for NumPy ndarray inputs.")
+            res_xp: FloatArray = geodesic_distance_array_api(
+                lat1, lon1, lat2, lon2, a=self._a, f=self._f
+            )
+            return res_xp
+        if threads is not None:
+            _check_threads(threads)
         gb = _active_geodesic_bundle()
         if gb.ell_dist_batch is not None:
             la1_r = _promote(lat1)
@@ -1951,6 +2615,8 @@ class Ellipsoid:
             la2_r = _promote(lat2)
             lo2_r = _promote(lon2)
             if la1_r.ndim == 0 and lo1_r.ndim == 0 and la2_r.ndim == 0 and lo2_r.ndim == 0:
+                if out is not None:
+                    raise ValueError(_SCALAR_OUT_MSG)
                 return self.geodesic_distance_scalar(
                     float(la1_r.item()),
                     float(lo1_r.item()),
@@ -1960,23 +2626,141 @@ class Ellipsoid:
             buf = self._nb_buf
             if buf is None:
                 buf = self._get_nb_buf(gb.pack_ellipsoid_params)
-            return gb.ell_dist_batch(
-                la1_r, lo1_r, la2_r, lo2_r, buf, None, None, gb.parallel, gb.parallel_threshold
+            res_b: FloatArray = gb.ell_dist_batch(
+                la1_r,
+                lo1_r,
+                la2_r,
+                lo2_r,
+                buf,
+                out,
+                None if threads is None else int(threads),
+                gb.parallel,
+                gb.parallel_threshold,
             )
-        return self.geodesic_inverse(lat1, lon1, lat2, lon2)[2]
+            return res_b
+        if out is not None:
+            is_sc, la1, lo1, la2, lo2 = broadcast_float64(lat1, lon1, lat2, lon2)
+            if is_sc:
+                raise ValueError(_SCALAR_OUT_MSG)
+            o_s = _check_out_array(out, la1.shape, "out")
+            la1, lo1, la2, lo2 = _dealias_inputs((la1, lo1, la2, lo2), (o_s,))
+            _, _, s_arr = self.geodesic_inverse(la1, lo1, la2, lo2, threads=threads)
+            np.copyto(o_s, s_arr)
+            return o_s
+        res_s: float | FloatArray = self.geodesic_inverse(lat1, lon1, lat2, lon2, threads=threads)[
+            2
+        ]
+        return res_s
 
-    def geodesic_azimuth(self, lat1: Any, lon1: Any, lat2: Any, lon2: Any) -> Any:
+    @overload
+    def geodesic_azimuth(
+        self,
+        lat1: ScalarInput,
+        lon1: ScalarInput,
+        lat2: ScalarInput,
+        lon2: ScalarInput,
+        *,
+        out: None = None,
+        threads: int | None = None,
+    ) -> float: ...
+
+    @overload
+    def geodesic_azimuth(
+        self,
+        lat1: ArrayInput,
+        lon1: ArrayLike,
+        lat2: ArrayLike,
+        lon2: ArrayLike,
+        *,
+        out: FloatArray | None = None,
+        threads: int | None = None,
+    ) -> FloatArray: ...
+
+    @overload
+    def geodesic_azimuth(
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayInput,
+        lat2: ArrayLike,
+        lon2: ArrayLike,
+        *,
+        out: FloatArray | None = None,
+        threads: int | None = None,
+    ) -> FloatArray: ...
+
+    @overload
+    def geodesic_azimuth(
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayLike,
+        lat2: ArrayInput,
+        lon2: ArrayLike,
+        *,
+        out: FloatArray | None = None,
+        threads: int | None = None,
+    ) -> FloatArray: ...
+
+    @overload
+    def geodesic_azimuth(
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayLike,
+        lat2: ArrayLike,
+        lon2: ArrayInput,
+        *,
+        out: FloatArray | None = None,
+        threads: int | None = None,
+    ) -> FloatArray: ...
+
+    @overload
+    def geodesic_azimuth(
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayLike,
+        lat2: ArrayLike,
+        lon2: ArrayLike,
+        *,
+        out: FloatArray | None = None,
+        threads: int | None = None,
+    ) -> float | FloatArray: ...
+
+    def geodesic_azimuth(
+        self,
+        lat1: Any,
+        lon1: Any,
+        lat2: Any,
+        lon2: Any,
+        *,
+        out: FloatArray | None = None,
+        threads: int | None = None,
+    ) -> float | FloatArray:
         """Solve scalar or vectorized geodesic forward azimuth `azi1` on this ellipsoid."""
         if self._is_wgs84:
-            import dromic
-
-            return dromic.geodesic_azimuth(lat1, lon1, lat2, lon2)
+            res_w: float | FloatArray = _wgs84_geod_azi(
+                lat1, lon1, lat2, lon2, out=out, threads=threads
+            )
+            return res_w
+        if (
+            type(lat1) is float
+            and type(lon1) is float
+            and type(lat2) is float
+            and type(lon2) is float
+        ):
+            if out is not None:
+                raise ValueError(_SCALAR_OUT_MSG)
+            if threads is not None:
+                _check_threads(threads)
+            return self.geodesic_azimuth_scalar(lat1, lon1, lat2, lon2)
         if (
             isinstance(lat1, _SCALAR_TYPES)
             and isinstance(lon1, _SCALAR_TYPES)
             and isinstance(lat2, _SCALAR_TYPES)
             and isinstance(lon2, _SCALAR_TYPES)
         ):
+            if out is not None:
+                raise ValueError(_SCALAR_OUT_MSG)
+            if threads is not None:
+                _check_threads(threads)
             return self.geodesic_azimuth_scalar(float(lat1), float(lon1), float(lat2), float(lon2))
         if (
             _is_foreign_xp(lat1)
@@ -1984,7 +2768,16 @@ class Ellipsoid:
             or _is_foreign_xp(lat2)
             or _is_foreign_xp(lon2)
         ):
-            return geodesic_azimuth_array_api(lat1, lon1, lat2, lon2, a=self._a, f=self._f)
+            if out is not None:
+                raise ValueError("out= is only supported for NumPy ndarray inputs.")
+            if threads is not None:
+                raise ValueError("threads= is only supported for NumPy ndarray inputs.")
+            res_xp: FloatArray = geodesic_azimuth_array_api(
+                lat1, lon1, lat2, lon2, a=self._a, f=self._f
+            )
+            return res_xp
+        if threads is not None:
+            _check_threads(threads)
         gb = _active_geodesic_bundle()
         if gb.ell_azi_batch is not None:
             la1_r = _promote(lat1)
@@ -1992,6 +2785,8 @@ class Ellipsoid:
             la2_r = _promote(lat2)
             lo2_r = _promote(lon2)
             if la1_r.ndim == 0 and lo1_r.ndim == 0 and la2_r.ndim == 0 and lo2_r.ndim == 0:
+                if out is not None:
+                    raise ValueError(_SCALAR_OUT_MSG)
                 return self.geodesic_azimuth_scalar(
                     float(la1_r.item()),
                     float(lo1_r.item()),
@@ -2001,19 +2796,384 @@ class Ellipsoid:
             buf = self._nb_buf
             if buf is None:
                 buf = self._get_nb_buf(gb.pack_ellipsoid_params)
-            return gb.ell_azi_batch(
-                la1_r, lo1_r, la2_r, lo2_r, buf, None, None, gb.parallel, gb.parallel_threshold
+            res_b: FloatArray = gb.ell_azi_batch(
+                la1_r,
+                lo1_r,
+                la2_r,
+                lo2_r,
+                buf,
+                out,
+                None if threads is None else int(threads),
+                gb.parallel,
+                gb.parallel_threshold,
             )
-        return self.geodesic_inverse(lat1, lon1, lat2, lon2)[0]
+            return res_b
+        if out is not None:
+            is_sc, la1, lo1, la2, lo2 = broadcast_float64(lat1, lon1, lat2, lon2)
+            if is_sc:
+                raise ValueError(_SCALAR_OUT_MSG)
+            o_a = _check_out_array(out, la1.shape, "out")
+            la1, lo1, la2, lo2 = _dealias_inputs((la1, lo1, la2, lo2), (o_a,))
+            a1_arr, _, _ = self.geodesic_inverse(la1, lo1, la2, lo2, threads=threads)
+            np.copyto(o_a, a1_arr)
+            return o_a
+        res_a: float | FloatArray = self.geodesic_inverse(lat1, lon1, lat2, lon2, threads=threads)[
+            0
+        ]
+        return res_a
+
+    @overload
+    def geodesic_cdist(
+        self,
+        pts1: ArrayInput,
+        pts2: ArrayInput,
+        *,
+        order: CoordOrder = "latlon",
+        out: FloatArray | None = None,
+        threads: int | None = None,
+    ) -> FloatArray: ...
+
+    @overload
+    def geodesic_cdist(
+        self,
+        pts1: Any,
+        pts2: Any,
+        *,
+        order: CoordOrder = "latlon",
+        out: FloatArray | None = None,
+        threads: int | None = None,
+    ) -> Any: ...
+
+    def geodesic_cdist(
+        self,
+        pts1: Any,
+        pts2: Any,
+        *,
+        order: CoordOrder = "latlon",
+        out: FloatArray | None = None,
+        threads: int | None = None,
+    ) -> Any:
+        """Compute the `(M, N)` pairwise geodesic distance matrix (m) on this ellipsoid."""
+        if self._is_wgs84:
+            return _wgs84_geod_cdist(pts1, pts2, order=order, out=out, threads=threads)
+        ord_v = _validate_coord_order(order)
+        if _is_foreign_xp(pts1) or _is_foreign_xp(pts2):
+            if out is not None:
+                raise ValueError("out= is only supported for NumPy ndarray inputs.")
+            if threads is not None:
+                raise ValueError("threads= is only supported for NumPy ndarray inputs.")
+            if ord_v == "lonlat":
+                pts1 = _swap_xp_2d(pts1, "pts1")
+                pts2 = _swap_xp_2d(pts2, "pts2")
+            return geodesic_cdist_array_api(pts1, pts2, a=self._a, f=self._f)
+        _check_threads(threads)
+        p1 = _as_coords_2d(pts1, "pts1")
+        p2 = _as_coords_2d(pts2, "pts2")
+        if ord_v == "lonlat":
+            p1 = np.ascontiguousarray(p1[:, ::-1])
+            p2 = np.ascontiguousarray(p2[:, ::-1])
+        gb = _active_geodesic_bundle()
+        if gb.ell_cdist is not None:
+            buf = self._nb_buf
+            if buf is None:
+                buf = self._get_nb_buf(gb.pack_ellipsoid_params)
+            use_par = gb.parallel if threads is None else (threads > 1)
+            res_cd: FloatArray = gb.ell_cdist(
+                p1,
+                p2,
+                buf,
+                out,
+                use_par,
+                gb.parallel_threshold,
+                None if threads is None else int(threads),
+            )
+            return res_cd
+        ell_p = make_geodesic_ellipsoid_params(self._a, self._f)
+        return geodesic_cdist_numpy(p1, p2, out=out, threads=threads, ell=ell_p)
+
+    @overload
+    def geodesic_pdist(
+        self,
+        pts: ArrayInput,
+        *,
+        condensed: bool = False,
+        order: CoordOrder = "latlon",
+        out: FloatArray | None = None,
+        threads: int | None = None,
+    ) -> FloatArray: ...
+
+    @overload
+    def geodesic_pdist(
+        self,
+        pts: Any,
+        *,
+        condensed: bool = False,
+        order: CoordOrder = "latlon",
+        out: FloatArray | None = None,
+        threads: int | None = None,
+    ) -> Any: ...
+
+    def geodesic_pdist(
+        self,
+        pts: Any,
+        *,
+        condensed: bool = False,
+        order: CoordOrder = "latlon",
+        out: FloatArray | None = None,
+        threads: int | None = None,
+    ) -> Any:
+        """Compute pairwise geodesic distances (m) within one `(M, 2)` point set."""
+        if self._is_wgs84:
+            return _wgs84_geod_pdist(
+                pts, condensed=condensed, order=order, out=out, threads=threads
+            )
+        ord_v = _validate_coord_order(order)
+        if _is_foreign_xp(pts):
+            if out is not None:
+                raise ValueError("out= is only supported for NumPy ndarray inputs.")
+            if threads is not None:
+                raise ValueError("threads= is only supported for NumPy ndarray inputs.")
+            if ord_v == "lonlat":
+                pts = _swap_xp_2d(pts, "pts")
+            return geodesic_pdist_array_api(pts, condensed=condensed, a=self._a, f=self._f)
+        _check_threads(threads)
+        p = _as_coords_2d(pts, "pts")
+        if ord_v == "lonlat":
+            p = np.ascontiguousarray(p[:, ::-1])
+        gb = _active_geodesic_bundle()
+        if gb.ell_pdist is not None:
+            buf = self._nb_buf
+            if buf is None:
+                buf = self._get_nb_buf(gb.pack_ellipsoid_params)
+            use_par = gb.parallel if threads is None else (threads > 1)
+            res_pd: FloatArray = gb.ell_pdist(
+                p,
+                buf,
+                bool(condensed),
+                out,
+                use_par,
+                gb.parallel_threshold,
+                None if threads is None else int(threads),
+            )
+            return res_pd
+        ell_p = make_geodesic_ellipsoid_params(self._a, self._f)
+        return geodesic_pdist_numpy(p, condensed=condensed, out=out, threads=threads, ell=ell_p)
+
+    @overload
+    def geodesic_leg_lengths(
+        self, lats: ArrayInput, lons: ArrayInput, *, threads: int | None = None
+    ) -> FloatArray: ...
+
+    @overload
+    def geodesic_leg_lengths(self, lats: Any, lons: Any, *, threads: int | None = None) -> Any: ...
+
+    def geodesic_leg_lengths(self, lats: Any, lons: Any, *, threads: int | None = None) -> Any:
+        """Return the geodesic length (m) of each leg of a polyline on this ellipsoid."""
+        if self._is_wgs84:
+            return _wgs84_geod_leg_lengths(lats, lons, threads=threads)
+        if _is_foreign_xp(lats) or _is_foreign_xp(lons):
+            if threads is not None:
+                raise ValueError("threads= is only supported for NumPy ndarray inputs.")
+            return geodesic_leg_lengths_array_api(lats, lons, a=self._a, f=self._f)
+        _check_threads(threads)
+        la_r = _promote(lats)
+        lo_r = _promote(lons)
+        if la_r.ndim != 1 or lo_r.ndim != 1 or la_r.shape != lo_r.shape:
+            raise ValueError(
+                f"lats and lons must be 1-D arrays of equal length, got shapes {la_r.shape} and "
+                f"{lo_r.shape}."
+            )
+        if la_r.shape[0] <= 1:
+            return np.empty(0, dtype=np.float64)
+        gb = _active_geodesic_bundle()
+        if gb.ell_leg_lengths is not None:
+            buf = self._nb_buf
+            if buf is None:
+                buf = self._get_nb_buf(gb.pack_ellipsoid_params)
+            res_ll: FloatArray = gb.ell_leg_lengths(
+                la_r,
+                lo_r,
+                buf,
+                gb.parallel,
+                gb.parallel_threshold,
+                None if threads is None else int(threads),
+            )
+            return res_ll
+        ell_p = make_geodesic_ellipsoid_params(self._a, self._f)
+        return geodesic_leg_lengths_numpy(la_r, lo_r, threads=threads, ell=ell_p)
+
+    @overload
+    def geodesic_path_length(
+        self, lats: ArrayInput, lons: ArrayInput, *, threads: int | None = None
+    ) -> float: ...
+
+    @overload
+    def geodesic_path_length(self, lats: Any, lons: Any, *, threads: int | None = None) -> Any: ...
+
+    def geodesic_path_length(self, lats: Any, lons: Any, *, threads: int | None = None) -> Any:
+        """Return the total geodesic length (m) of a polyline on this ellipsoid."""
+        if self._is_wgs84:
+            return _wgs84_geod_path_length(lats, lons, threads=threads)
+        if _is_foreign_xp(lats) or _is_foreign_xp(lons):
+            if threads is not None:
+                raise ValueError("threads= is only supported for NumPy ndarray inputs.")
+            return geodesic_path_length_array_api(lats, lons, a=self._a, f=self._f)
+        _check_threads(threads)
+        la_r = _promote(lats)
+        lo_r = _promote(lons)
+        if la_r.ndim != 1 or lo_r.ndim != 1 or la_r.shape != lo_r.shape:
+            raise ValueError(
+                f"lats and lons must be 1-D arrays of equal length, got shapes {la_r.shape} and "
+                f"{lo_r.shape}."
+            )
+        if la_r.shape[0] <= 1:
+            return 0.0
+        gb = _active_geodesic_bundle()
+        if gb.ell_path_length is not None:
+            buf = self._nb_buf
+            if buf is None:
+                buf = self._get_nb_buf(gb.pack_ellipsoid_params)
+            total_r = float(
+                gb.ell_path_length(
+                    la_r,
+                    lo_r,
+                    buf,
+                    gb.parallel,
+                    gb.parallel_threshold,
+                    None if threads is None else int(threads),
+                )
+            )
+            return 0.0 if total_r == 0.0 else total_r
+        ell_p = make_geodesic_ellipsoid_params(self._a, self._f)
+        return geodesic_path_length_numpy(la_r, lo_r, threads=threads, ell=ell_p)
+
+    @overload
+    def geodesic_intermediate(
+        self,
+        lat1: float,
+        lon1: float,
+        lat2: float,
+        lon2: float,
+        *,
+        n_points: int | None = None,
+        max_del_s: float | None = None,
+        include_start: bool = True,
+        include_end: bool = True,
+    ) -> tuple[FloatArray, FloatArray]: ...
+
+    @overload
+    def geodesic_intermediate(
+        self,
+        lat1: Any,
+        lon1: Any,
+        lat2: Any,
+        lon2: Any,
+        *,
+        n_points: int | None = None,
+        max_del_s: float | None = None,
+        include_start: bool = True,
+        include_end: bool = True,
+    ) -> tuple[Any, Any]: ...
+
+    def geodesic_intermediate(
+        self,
+        lat1: Any,
+        lon1: Any,
+        lat2: Any,
+        lon2: Any,
+        *,
+        n_points: int | None = None,
+        max_del_s: float | None = None,
+        include_start: bool = True,
+        include_end: bool = True,
+    ) -> tuple[Any, Any]:
+        """Sample equally spaced points along the geodesic between two points on this ellipsoid."""
+        if self._is_wgs84:
+            return _wgs84_geod_intermediate(
+                lat1,
+                lon1,
+                lat2,
+                lon2,
+                n_points=n_points,
+                max_del_s=max_del_s,
+                include_start=include_start,
+                include_end=include_end,
+            )
+        if (
+            _is_foreign_xp(lat1)
+            or _is_foreign_xp(lon1)
+            or _is_foreign_xp(lat2)
+            or _is_foreign_xp(lon2)
+        ):
+            if max_del_s is not None:
+                raise TypeError(
+                    "max_del_s= is not supported for Array API tensor inputs; pass n_points=."
+                )
+            if n_points is None:
+                _check_intermediate_args(None, None)
+                raise ValueError("n_points must be specified for Array API tensor inputs.")
+            _check_intermediate_args(n_points, None)
+            _check_intermediate_endpoints(n_points, include_start, include_end)
+            return geodesic_intermediate_array_api(
+                lat1,
+                lon1,
+                lat2,
+                lon2,
+                n_points=n_points,
+                include_start=include_start,
+                include_end=include_end,
+                a=self._a,
+                f=self._f,
+            )
+        _check_intermediate_args(n_points, max_del_s)
+        _check_intermediate_endpoints(n_points, include_start, include_end)
+        if n_points == 0:
+            return np.empty(0, dtype=np.float64), np.empty(0, dtype=np.float64)
+        la1, lo1, la2, lo2 = float(lat1), float(lon1), float(lat2), float(lon2)
+        if not (
+            -90.0 <= la1 <= 90.0
+            and -90.0 <= la2 <= 90.0
+            and math.isfinite(lo1)
+            and math.isfinite(lo2)
+        ):
+            k = 1 if n_points is None else int(n_points)
+            return np.full(k, _NAN, dtype=np.float64), np.full(k, _NAN, dtype=np.float64)
+        gb = _active_geodesic_bundle()
+        if gb.ell_intermediate is not None:
+            buf = self._nb_buf
+            if buf is None:
+                buf = self._get_nb_buf(gb.pack_ellipsoid_params)
+            res_int: tuple[FloatArray, FloatArray] = gb.ell_intermediate(
+                la1,
+                lo1,
+                la2,
+                lo2,
+                buf,
+                None if n_points is None else int(n_points),
+                None if max_del_s is None else float(max_del_s),
+                bool(include_start),
+                bool(include_end),
+            )
+            return res_int
+        ell_p = make_geodesic_ellipsoid_params(self._a, self._f)
+        return geodesic_intermediate_numpy(
+            la1,
+            lo1,
+            la2,
+            lo2,
+            n_points=None if n_points is None else int(n_points),
+            max_del_s=None if max_del_s is None else float(max_del_s),
+            include_start=bool(include_start),
+            include_end=bool(include_end),
+            ell=ell_p,
+        )
 
     def geodesic_polygon_area_perimeter(
-        self, lats: ArrayLike, lons: ArrayLike
+        self, lats: ArrayLike, lons: ArrayLike, *, polyline: bool = False
     ) -> tuple[float, float]:
         """Return signed geodesic polygon `(area_m2, perimeter_m)` on this ellipsoid."""
         if self._is_wgs84:
-            import dromic
-
-            return dromic.geodesic_polygon_area_perimeter(lats, lons)
+            return _wgs84_geod_polygon(lats, lons, polyline=polyline)
         la = _as_float64_masked_safe(lats)
         lo = _as_float64_masked_safe(lons)
         if la.ndim != 1 or lo.ndim != 1 or la.shape != lo.shape:
@@ -2023,27 +3183,33 @@ class Ellipsoid:
             )
         if la.shape[0] <= 1:
             return 0.0, 0.0
-        if not bool(((la >= -90.0) & (la <= 90.0) & np.isfinite(lo)).all()):
-            return _NAN, _NAN
         gb = _active_geodesic_bundle()
         if gb.ell_polygon is not None:
             buf = self._nb_buf
             if buf is None:
                 buf = self._get_nb_buf(gb.pack_ellipsoid_params)
-            area_r, perim_r = gb.ell_polygon(la, lo, buf)
+            area_r, perim_r = gb.ell_polygon(la, lo, buf, bool(polyline))
             afr, pfr = float(area_r), float(perim_r)
             return (0.0 if afr == 0.0 else afr), (0.0 if pfr == 0.0 else pfr)
+        if not bool(((la >= -90.0) & (la <= 90.0) & np.isfinite(lo)).all()):
+            return _NAN, _NAN
+        if polyline:
+            perim_p = float(self._get_geod().line_length(lo, la))
+            return 0.0, (0.0 if perim_p == 0.0 else perim_p)
         area, perim = self._get_geod().polygon_area_perimeter(lo, la)
         af, pf = float(area), float(perim)
         return (0.0 if af == 0.0 else af), (0.0 if pf == 0.0 else pf)
 
-    def rhumb_polygon_area_perimeter(self, lats: ArrayLike, lons: ArrayLike) -> tuple[float, float]:
+    def rhumb_polygon_area_perimeter(
+        self, lats: ArrayLike, lons: ArrayLike, *, polyline: bool = False
+    ) -> tuple[float, float]:
         """Return signed rhumb polygon `(area_m2, perimeter_m)` on this ellipsoid.
 
         Uses Karney (2024b) exact `O(n^6)` Fourier rhumb-area integration with 106-bit
         compensated accumulation. Counter-clockwise vertex order yields positive area in
-        `(-area0/2, area0/2]`. The polygon is closed implicitly; `M <= 1` returns
-        `(0.0, 0.0)` and any domain-invalid vertex returns `(NaN, NaN)`.
+        `(-area0/2, area0/2]`. The polygon is closed implicitly unless `polyline=True`,
+        in which case `(0.0, path_length_m)` is returned without closing the final edge.
+        `M <= 1` returns `(0.0, 0.0)` and any domain-invalid vertex returns `(NaN, NaN)`.
 
         Examples
         --------
@@ -2055,9 +3221,13 @@ class Ellipsoid:
         (3.472, 235698.6)
         """
         if self._is_wgs84:
-            import dromic
+            fn = _WGS84_RHUMB_POLYGON
+            if fn is None:
+                import dromic
 
-            return dromic.rhumb_polygon_area_perimeter(lats, lons)
+                fn = dromic.rhumb_polygon_area_perimeter
+            res_w: tuple[float, float] = fn(lats, lons, polyline=polyline)
+            return res_w
         la = _as_float64_masked_safe(lats)
         lo = _as_float64_masked_safe(lons)
         if la.ndim != 1 or lo.ndim != 1 or la.shape != lo.shape:
@@ -2067,14 +3237,12 @@ class Ellipsoid:
             )
         if la.shape[0] <= 1:
             return 0.0, 0.0
-        if not bool(((la >= -90.0) & (la <= 90.0) & np.isfinite(lo)).all()):
-            return _NAN, _NAN
-        bundle = _ELLIPSOID_BUNDLE if _ELLIPSOID_CTX_GETTER is None else _active_ellipsoid_bundle()
+        bundle = _active_ellipsoid_bundle()
         if bundle.rhumb_polygon is not None:
             buf = self._nb_buf
             if buf is None:
                 buf = self._get_nb_buf(bundle.pack_params)
-            area_r, perim_r = bundle.rhumb_polygon(la, lo, buf)
+            area_r, perim_r = bundle.rhumb_polygon(la, lo, buf, bool(polyline))
             afr, pfr = float(area_r), float(perim_r)
             return (0.0 if afr == 0.0 else afr), (0.0 if pfr == 0.0 else pfr)
         return rhumb_polygon_area_perimeter_ellipsoid_numpy(
@@ -2085,6 +3253,603 @@ class Ellipsoid:
             rq=self._rq,
             c_chi_phi=self._c_chi_phi,
             c_mu_phi=self._c_mu_phi,
+            polyline=bool(polyline),
+        )
+
+    # ------------------------------------------------------------------
+    # Loxodrome-orthodrome (geodesic-rhumb) intersection methods
+    # ------------------------------------------------------------------
+
+    def geodesic_rhumb_intersect_scalar(
+        self,
+        lat_g: float,
+        lon_g: float,
+        azi_g: float,
+        lat_r: float,
+        lon_r: float,
+        azi_r: float,
+    ) -> tuple[float, float, float, float]:
+        """Find closest intersection `(lat, lon, s_geod, s_rhumb)` of a geodesic and rhumb line."""
+        return _geod_rhumb_intersect_scalar(
+            lat_g,
+            lon_g,
+            azi_g,
+            lat_r,
+            lon_r,
+            azi_r,
+            ellipsoid=None if self._is_wgs84 else self,
+        )
+
+    @overload
+    def geodesic_rhumb_intersect(
+        self,
+        lat_g: ScalarInput,
+        lon_g: ScalarInput,
+        azi_g: ScalarInput,
+        lat_r: ScalarInput,
+        lon_r: ScalarInput,
+        azi_r: ScalarInput,
+        *,
+        threads: int | None = None,
+    ) -> tuple[float, float, float, float]: ...
+
+    @overload
+    def geodesic_rhumb_intersect(
+        self,
+        lat_g: ArrayInput,
+        lon_g: ArrayLike,
+        azi_g: ArrayLike,
+        lat_r: ArrayLike,
+        lon_r: ArrayLike,
+        azi_r: ArrayLike,
+        *,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+    @overload
+    def geodesic_rhumb_intersect(
+        self,
+        lat_g: ArrayLike,
+        lon_g: ArrayInput,
+        azi_g: ArrayLike,
+        lat_r: ArrayLike,
+        lon_r: ArrayLike,
+        azi_r: ArrayLike,
+        *,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+    @overload
+    def geodesic_rhumb_intersect(
+        self,
+        lat_g: ArrayLike,
+        lon_g: ArrayLike,
+        azi_g: ArrayInput,
+        lat_r: ArrayLike,
+        lon_r: ArrayLike,
+        azi_r: ArrayLike,
+        *,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+    @overload
+    def geodesic_rhumb_intersect(
+        self,
+        lat_g: ArrayLike,
+        lon_g: ArrayLike,
+        azi_g: ArrayLike,
+        lat_r: ArrayInput,
+        lon_r: ArrayLike,
+        azi_r: ArrayLike,
+        *,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+    @overload
+    def geodesic_rhumb_intersect(
+        self,
+        lat_g: ArrayLike,
+        lon_g: ArrayLike,
+        azi_g: ArrayLike,
+        lat_r: ArrayLike,
+        lon_r: ArrayInput,
+        azi_r: ArrayLike,
+        *,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+    @overload
+    def geodesic_rhumb_intersect(
+        self,
+        lat_g: ArrayLike,
+        lon_g: ArrayLike,
+        azi_g: ArrayLike,
+        lat_r: ArrayLike,
+        lon_r: ArrayLike,
+        azi_r: ArrayInput,
+        *,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+    @overload
+    def geodesic_rhumb_intersect(
+        self,
+        lat_g: ArrayLike,
+        lon_g: ArrayLike,
+        azi_g: ArrayLike,
+        lat_r: ArrayLike,
+        lon_r: ArrayLike,
+        azi_r: ArrayLike,
+        *,
+        threads: int | None = None,
+    ) -> (
+        tuple[float, float, float, float] | tuple[FloatArray, FloatArray, FloatArray, FloatArray]
+    ): ...
+
+    def geodesic_rhumb_intersect(
+        self,
+        lat_g: Any,
+        lon_g: Any,
+        azi_g: Any,
+        lat_r: Any,
+        lon_r: Any,
+        azi_r: Any,
+        *,
+        threads: int | None = None,
+    ) -> tuple[float, float, float, float] | tuple[FloatArray, FloatArray, FloatArray, FloatArray]:
+        """Find closest intersection `(lat, lon, s_geod, s_rhumb)` on this ellipsoid."""
+        res: (
+            tuple[float, float, float, float]
+            | tuple[FloatArray, FloatArray, FloatArray, FloatArray]
+        ) = _geod_rhumb_intersect(
+            lat_g,
+            lon_g,
+            azi_g,
+            lat_r,
+            lon_r,
+            azi_r,
+            ellipsoid=None if self._is_wgs84 else self,
+            threads=threads,
+        )
+        return res
+
+    def geodesic_rhumb_intersect_next_scalar(
+        self,
+        lat_g: float,
+        lon_g: float,
+        azi_g: float,
+        lat_r: float,
+        lon_r: float,
+        azi_r: float,
+        s_geod_min: float = 0.0,
+    ) -> tuple[float, float, float, float]:
+        """Find next forward geodesic-rhumb intersection with `s_geod >= s_geod_min`."""
+        return _geod_rhumb_intersect_next_scalar(
+            lat_g,
+            lon_g,
+            azi_g,
+            lat_r,
+            lon_r,
+            azi_r,
+            s_geod_min,
+            ellipsoid=None if self._is_wgs84 else self,
+        )
+
+    @overload
+    def geodesic_rhumb_intersect_next(
+        self,
+        lat_g: ScalarInput,
+        lon_g: ScalarInput,
+        azi_g: ScalarInput,
+        lat_r: ScalarInput,
+        lon_r: ScalarInput,
+        azi_r: ScalarInput,
+        s_geod_min: ScalarInput = ...,
+        *,
+        threads: int | None = None,
+    ) -> tuple[float, float, float, float]: ...
+
+    @overload
+    def geodesic_rhumb_intersect_next(
+        self,
+        lat_g: ArrayInput,
+        lon_g: ArrayLike,
+        azi_g: ArrayLike,
+        lat_r: ArrayLike,
+        lon_r: ArrayLike,
+        azi_r: ArrayLike,
+        s_geod_min: ArrayLike = ...,
+        *,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+    @overload
+    def geodesic_rhumb_intersect_next(
+        self,
+        lat_g: ArrayLike,
+        lon_g: ArrayInput,
+        azi_g: ArrayLike,
+        lat_r: ArrayLike,
+        lon_r: ArrayLike,
+        azi_r: ArrayLike,
+        s_geod_min: ArrayLike = ...,
+        *,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+    @overload
+    def geodesic_rhumb_intersect_next(
+        self,
+        lat_g: ArrayLike,
+        lon_g: ArrayLike,
+        azi_g: ArrayInput,
+        lat_r: ArrayLike,
+        lon_r: ArrayLike,
+        azi_r: ArrayLike,
+        s_geod_min: ArrayLike = ...,
+        *,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+    @overload
+    def geodesic_rhumb_intersect_next(
+        self,
+        lat_g: ArrayLike,
+        lon_g: ArrayLike,
+        azi_g: ArrayLike,
+        lat_r: ArrayInput,
+        lon_r: ArrayLike,
+        azi_r: ArrayLike,
+        s_geod_min: ArrayLike = ...,
+        *,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+    @overload
+    def geodesic_rhumb_intersect_next(
+        self,
+        lat_g: ArrayLike,
+        lon_g: ArrayLike,
+        azi_g: ArrayLike,
+        lat_r: ArrayLike,
+        lon_r: ArrayInput,
+        azi_r: ArrayLike,
+        s_geod_min: ArrayLike = ...,
+        *,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+    @overload
+    def geodesic_rhumb_intersect_next(
+        self,
+        lat_g: ArrayLike,
+        lon_g: ArrayLike,
+        azi_g: ArrayLike,
+        lat_r: ArrayLike,
+        lon_r: ArrayLike,
+        azi_r: ArrayInput,
+        s_geod_min: ArrayLike = ...,
+        *,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+    @overload
+    def geodesic_rhumb_intersect_next(
+        self,
+        lat_g: ArrayLike,
+        lon_g: ArrayLike,
+        azi_g: ArrayLike,
+        lat_r: ArrayLike,
+        lon_r: ArrayLike,
+        azi_r: ArrayLike,
+        s_geod_min: ArrayInput,
+        *,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+    @overload
+    def geodesic_rhumb_intersect_next(
+        self,
+        lat_g: ArrayLike,
+        lon_g: ArrayLike,
+        azi_g: ArrayLike,
+        lat_r: ArrayLike,
+        lon_r: ArrayLike,
+        azi_r: ArrayLike,
+        s_geod_min: ArrayLike = ...,
+        *,
+        threads: int | None = None,
+    ) -> (
+        tuple[float, float, float, float] | tuple[FloatArray, FloatArray, FloatArray, FloatArray]
+    ): ...
+
+    def geodesic_rhumb_intersect_next(
+        self,
+        lat_g: Any,
+        lon_g: Any,
+        azi_g: Any,
+        lat_r: Any,
+        lon_r: Any,
+        azi_r: Any,
+        s_geod_min: Any = 0.0,
+        *,
+        threads: int | None = None,
+    ) -> tuple[float, float, float, float] | tuple[FloatArray, FloatArray, FloatArray, FloatArray]:
+        """Find next forward geodesic-rhumb intersection with `s_geod >= s_geod_min`."""
+        res: (
+            tuple[float, float, float, float]
+            | tuple[FloatArray, FloatArray, FloatArray, FloatArray]
+        ) = _geod_rhumb_intersect_next(
+            lat_g,
+            lon_g,
+            azi_g,
+            lat_r,
+            lon_r,
+            azi_r,
+            s_geod_min,
+            ellipsoid=None if self._is_wgs84 else self,
+            threads=threads,
+        )
+        return res
+
+    def geodesic_rhumb_intersections_within(
+        self,
+        lat_g: float,
+        lon_g: float,
+        azi_g: float,
+        lat_r: float,
+        lon_r: float,
+        azi_r: float,
+        s_geod_max: float,
+        *,
+        s_geod_min: float = 0.0,
+        s_rhumb_max: float | None = None,
+        max_hits: int = 1024,
+    ) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]:
+        """Enumerate geodesic-rhumb crossings in `[s_geod_min, s_geod_max]` on this ellipsoid."""
+        return _geod_rhumb_intersections_within(
+            lat_g,
+            lon_g,
+            azi_g,
+            lat_r,
+            lon_r,
+            azi_r,
+            s_geod_max,
+            s_geod_min=s_geod_min,
+            s_rhumb_max=s_rhumb_max,
+            max_hits=max_hits,
+            ellipsoid=None if self._is_wgs84 else self,
+        )
+
+    def geodesic_rhumb_segment_intersect_scalar(
+        self,
+        lat_g1: float,
+        lon_g1: float,
+        lat_g2: float,
+        lon_g2: float,
+        lat_r1: float,
+        lon_r1: float,
+        lat_r2: float,
+        lon_r2: float,
+    ) -> tuple[float, float, float, float]:
+        """Find first intersection `(lat, lon, s_geod, s_rhumb)` of finite geodesic & rhumb."""
+        return _geod_rhumb_segment_intersect_scalar(
+            lat_g1,
+            lon_g1,
+            lat_g2,
+            lon_g2,
+            lat_r1,
+            lon_r1,
+            lat_r2,
+            lon_r2,
+            ellipsoid=None if self._is_wgs84 else self,
+        )
+
+    @overload
+    def geodesic_rhumb_segment_intersect(
+        self,
+        lat_g1: ScalarInput,
+        lon_g1: ScalarInput,
+        lat_g2: ScalarInput,
+        lon_g2: ScalarInput,
+        lat_r1: ScalarInput,
+        lon_r1: ScalarInput,
+        lat_r2: ScalarInput,
+        lon_r2: ScalarInput,
+        *,
+        threads: int | None = None,
+    ) -> tuple[float, float, float, float]: ...
+
+    @overload
+    def geodesic_rhumb_segment_intersect(
+        self,
+        lat_g1: ArrayInput,
+        lon_g1: ArrayLike,
+        lat_g2: ArrayLike,
+        lon_g2: ArrayLike,
+        lat_r1: ArrayLike,
+        lon_r1: ArrayLike,
+        lat_r2: ArrayLike,
+        lon_r2: ArrayLike,
+        *,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+    @overload
+    def geodesic_rhumb_segment_intersect(
+        self,
+        lat_g1: ArrayLike,
+        lon_g1: ArrayInput,
+        lat_g2: ArrayLike,
+        lon_g2: ArrayLike,
+        lat_r1: ArrayLike,
+        lon_r1: ArrayLike,
+        lat_r2: ArrayLike,
+        lon_r2: ArrayLike,
+        *,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+    @overload
+    def geodesic_rhumb_segment_intersect(
+        self,
+        lat_g1: ArrayLike,
+        lon_g1: ArrayLike,
+        lat_g2: ArrayInput,
+        lon_g2: ArrayLike,
+        lat_r1: ArrayLike,
+        lon_r1: ArrayLike,
+        lat_r2: ArrayLike,
+        lon_r2: ArrayLike,
+        *,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+    @overload
+    def geodesic_rhumb_segment_intersect(
+        self,
+        lat_g1: ArrayLike,
+        lon_g1: ArrayLike,
+        lat_g2: ArrayLike,
+        lon_g2: ArrayInput,
+        lat_r1: ArrayLike,
+        lon_r1: ArrayLike,
+        lat_r2: ArrayLike,
+        lon_r2: ArrayLike,
+        *,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+    @overload
+    def geodesic_rhumb_segment_intersect(
+        self,
+        lat_g1: ArrayLike,
+        lon_g1: ArrayLike,
+        lat_g2: ArrayLike,
+        lon_g2: ArrayLike,
+        lat_r1: ArrayInput,
+        lon_r1: ArrayLike,
+        lat_r2: ArrayLike,
+        lon_r2: ArrayLike,
+        *,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+    @overload
+    def geodesic_rhumb_segment_intersect(
+        self,
+        lat_g1: ArrayLike,
+        lon_g1: ArrayLike,
+        lat_g2: ArrayLike,
+        lon_g2: ArrayLike,
+        lat_r1: ArrayLike,
+        lon_r1: ArrayInput,
+        lat_r2: ArrayLike,
+        lon_r2: ArrayLike,
+        *,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+    @overload
+    def geodesic_rhumb_segment_intersect(
+        self,
+        lat_g1: ArrayLike,
+        lon_g1: ArrayLike,
+        lat_g2: ArrayLike,
+        lon_g2: ArrayLike,
+        lat_r1: ArrayLike,
+        lon_r1: ArrayLike,
+        lat_r2: ArrayInput,
+        lon_r2: ArrayLike,
+        *,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+    @overload
+    def geodesic_rhumb_segment_intersect(
+        self,
+        lat_g1: ArrayLike,
+        lon_g1: ArrayLike,
+        lat_g2: ArrayLike,
+        lon_g2: ArrayLike,
+        lat_r1: ArrayLike,
+        lon_r1: ArrayLike,
+        lat_r2: ArrayLike,
+        lon_r2: ArrayInput,
+        *,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+    @overload
+    def geodesic_rhumb_segment_intersect(
+        self,
+        lat_g1: ArrayLike,
+        lon_g1: ArrayLike,
+        lat_g2: ArrayLike,
+        lon_g2: ArrayLike,
+        lat_r1: ArrayLike,
+        lon_r1: ArrayLike,
+        lat_r2: ArrayLike,
+        lon_r2: ArrayLike,
+        *,
+        threads: int | None = None,
+    ) -> (
+        tuple[float, float, float, float] | tuple[FloatArray, FloatArray, FloatArray, FloatArray]
+    ): ...
+
+    def geodesic_rhumb_segment_intersect(
+        self,
+        lat_g1: Any,
+        lon_g1: Any,
+        lat_g2: Any,
+        lon_g2: Any,
+        lat_r1: Any,
+        lon_r1: Any,
+        lat_r2: Any,
+        lon_r2: Any,
+        *,
+        threads: int | None = None,
+    ) -> tuple[float, float, float, float] | tuple[FloatArray, FloatArray, FloatArray, FloatArray]:
+        """Find first intersection `(lat, lon, s_geod, s_rhumb)` of finite geodesic & rhumb."""
+        res: (
+            tuple[float, float, float, float]
+            | tuple[FloatArray, FloatArray, FloatArray, FloatArray]
+        ) = _geod_rhumb_segment_intersect(
+            lat_g1,
+            lon_g1,
+            lat_g2,
+            lon_g2,
+            lat_r1,
+            lon_r1,
+            lat_r2,
+            lon_r2,
+            ellipsoid=None if self._is_wgs84 else self,
+            threads=threads,
+        )
+        return res
+
+    def geodesic_rhumb_segment_intersections(
+        self,
+        lat_g1: float,
+        lon_g1: float,
+        lat_g2: float,
+        lon_g2: float,
+        lat_r1: float,
+        lon_r1: float,
+        lat_r2: float,
+        lon_r2: float,
+    ) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]:
+        """Return ALL intersections of finite geodesic and rhumb segments on this ellipsoid."""
+        return _geod_rhumb_segment_intersections(
+            lat_g1,
+            lon_g1,
+            lat_g2,
+            lon_g2,
+            lat_r1,
+            lon_r1,
+            lat_r2,
+            lon_r2,
+            ellipsoid=None if self._is_wgs84 else self,
         )
 
 
@@ -2094,6 +3859,7 @@ def _unpickle_ellipsoid(a: float, f: float, name: str) -> Ellipsoid:
 
 # Standard geodetic, aviation, and planetary ellipsoid presets (zero pyproj import at import time)
 WGS84: Ellipsoid = Ellipsoid.from_inv_f(6378137.0, 298.257223563, name="WGS84")
+_set_ellipsoid_cls(Ellipsoid, WGS84)
 GRS80: Ellipsoid = Ellipsoid.from_inv_f(6378137.0, 298.257222101, name="GRS80")
 NAD83: Ellipsoid = Ellipsoid.from_inv_f(6378137.0, 298.257222101, name="NAD83")
 CLARKE1866: Ellipsoid = Ellipsoid(6378206.4, 1.0 - 6356583.8 / 6378206.4, name="CLARKE1866")

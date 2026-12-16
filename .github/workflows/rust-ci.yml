@@ -23,17 +23,20 @@ jobs:
       wheel_matrix: ${{ steps.set-matrix.outputs.wheel_matrix }}
     steps:
       - id: set-matrix
+        env:
+          REPO_OWNER: ${{ github.repository_owner }}
+          REPO_PRIVATE: ${{ github.event.repository.private }}
         run: |
-          if [ "${{ github.event.repository.private }}" = "true" ]; then
-            echo 'bench_arches=[{"runner":"ubuntu-24.04","arch":"x86_64"}]' >> "$GITHUB_OUTPUT"
-            echo 'wheel_matrix=[{"runner":"ubuntu-24.04","arch":"x86_64","python":"3.11"},{"runner":"ubuntu-24.04","arch":"x86_64","python":"3.12"},{"runner":"ubuntu-24.04","arch":"x86_64","python":"3.13"},{"runner":"ubuntu-24.04","arch":"x86_64","python":"3.14"},{"runner":"windows-latest","arch":"AMD64","python":"3.12"},{"runner":"macos-latest","arch":"arm64","python":"3.12"}]' >> "$GITHUB_OUTPUT"
-          else
+          if [ -n "$REPO_OWNER" ] && [ "$REPO_PRIVATE" != "true" ]; then
             echo 'bench_arches=[{"runner":"ubuntu-24.04","arch":"x86_64"},{"runner":"ubuntu-24.04-arm","arch":"aarch64"}]' >> "$GITHUB_OUTPUT"
-            echo 'wheel_matrix=[{"runner":"ubuntu-24.04","arch":"x86_64","python":"3.11"},{"runner":"ubuntu-24.04","arch":"x86_64","python":"3.12"},{"runner":"ubuntu-24.04","arch":"x86_64","python":"3.13"},{"runner":"ubuntu-24.04","arch":"x86_64","python":"3.14"},{"runner":"ubuntu-24.04-arm","arch":"aarch64","python":"3.12"},{"runner":"windows-latest","arch":"AMD64","python":"3.12"},{"runner":"macos-latest","arch":"arm64","python":"3.12"}]' >> "$GITHUB_OUTPUT"
+            echo 'wheel_matrix=[{"runner":"ubuntu-24.04","arch":"x86_64","python_arch":"x64","python":"3.11","features":"abi3","label":"py3.11-abi3","free_threaded":false},{"runner":"ubuntu-24.04","arch":"x86_64","python_arch":"x64","python":"3.12","features":"","label":"py3.12","free_threaded":false},{"runner":"ubuntu-24.04","arch":"x86_64","python_arch":"x64","python":"3.13","features":"","label":"py3.13","free_threaded":false},{"runner":"ubuntu-24.04","arch":"x86_64","python_arch":"x64","python":"3.14","features":"","label":"py3.14","free_threaded":false},{"runner":"ubuntu-24.04","arch":"x86_64","python_arch":"x64","python":"3.14t","features":"","label":"py3.14t","free_threaded":true},{"runner":"ubuntu-24.04","arch":"x86_64","python_arch":"x64","python":"3.15","features":"","label":"py3.15","free_threaded":false},{"runner":"ubuntu-24.04","arch":"x86_64","python_arch":"x64","python":"3.15t","features":"abi3t","label":"py3.15t-abi3t","free_threaded":true},{"runner":"ubuntu-24.04-arm","arch":"aarch64","python_arch":"arm64","python":"3.12","features":"","label":"py3.12","free_threaded":false},{"runner":"windows-latest","arch":"AMD64","python_arch":"x64","python":"3.12","features":"","label":"py3.12","free_threaded":false},{"runner":"windows-11-arm","arch":"win_arm64","python_arch":"arm64","python":"3.12","features":"abi3","label":"py3.12-abi3","free_threaded":false},{"runner":"macos-latest","arch":"arm64","python_arch":"arm64","python":"3.12","features":"","label":"py3.12","free_threaded":false}]' >> "$GITHUB_OUTPUT"
+          else
+            echo 'bench_arches=[{"runner":"ubuntu-24.04","arch":"x86_64"}]' >> "$GITHUB_OUTPUT"
+            echo 'wheel_matrix=[{"runner":"ubuntu-24.04","arch":"x86_64","python_arch":"x64","python":"3.11","features":"abi3","label":"py3.11-abi3","free_threaded":false},{"runner":"ubuntu-24.04","arch":"x86_64","python_arch":"x64","python":"3.12","features":"","label":"py3.12","free_threaded":false},{"runner":"ubuntu-24.04","arch":"x86_64","python_arch":"x64","python":"3.13","features":"","label":"py3.13","free_threaded":false},{"runner":"ubuntu-24.04","arch":"x86_64","python_arch":"x64","python":"3.14","features":"","label":"py3.14","free_threaded":false},{"runner":"ubuntu-24.04","arch":"x86_64","python_arch":"x64","python":"3.14t","features":"","label":"py3.14t","free_threaded":true},{"runner":"ubuntu-24.04","arch":"x86_64","python_arch":"x64","python":"3.15","features":"","label":"py3.15","free_threaded":false},{"runner":"ubuntu-24.04","arch":"x86_64","python_arch":"x64","python":"3.15t","features":"abi3t","label":"py3.15t-abi3t","free_threaded":true},{"runner":"windows-latest","arch":"AMD64","python_arch":"x64","python":"3.12","features":"","label":"py3.12","free_threaded":false},{"runner":"macos-latest","arch":"arm64","python_arch":"arm64","python":"3.12","features":"","label":"py3.12","free_threaded":false}]' >> "$GITHUB_OUTPUT"
           fi
 
   rust-audit:
-    name: Rust audit, clippy, SIMD ULP & cargo-deny
+    name: Rust audit, MSRV, no_std/WASM, clippy, SIMD ULP & cargo-deny
     runs-on: ubuntu-24.04
 
     steps:
@@ -44,23 +47,32 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Ensure stable Rust toolchain with rustfmt and clippy
+      - name: Ensure stable Rust toolchain with rustfmt, clippy, and wasm32 target
         run: |
           rustup toolchain install stable --profile minimal --component rustfmt --component clippy
           rustup default stable
+          rustup target add wasm32-unknown-unknown
           rustc --version
           cargo --version
 
       - name: Check Rust formatting (cargo fmt)
         run: cargo fmt --manifest-path rust/Cargo.toml --all -- --check
 
-      - name: Run Clippy lints, no_std check, rustdoc, doctests, and cargo package
+      - name: Verify MSRV 1.89 compatibility (dromic-core)
+        run: |
+          rustup toolchain install 1.89.0 --profile minimal
+          cargo +1.89.0 check --manifest-path rust/Cargo.toml -p dromic-core --locked
+
+      - name: Run Clippy lints, feature/no_std/WASM matrix, rustdoc, doctests, and cargo package
         env:
           PYO3_PYTHON: ${{ steps.setup-python.outputs.python-path }}
           RUSTDOCFLAGS: "-D warnings"
         run: |
           cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets --locked -- -D warnings
-          cargo check --manifest-path rust/Cargo.toml -p dromic-core --no-default-features --features libm --locked
+          cargo test --manifest-path rust/Cargo.toml -p dromic-core --no-default-features --features libm --locked
+          cargo check --manifest-path rust/Cargo.toml -p dromic-core --no-default-features --features std --locked
+          cargo check --manifest-path rust/Cargo.toml -p dromic-core --no-default-features --features "libm,alloc" --locked
+          cargo check --manifest-path rust/Cargo.toml -p dromic-core --target wasm32-unknown-unknown --no-default-features --features libm --locked
           cargo doc --manifest-path rust/Cargo.toml -p dromic-core --no-deps --locked
           cargo test --manifest-path rust/Cargo.toml -p dromic-core --doc --locked
           cargo package --manifest-path rust/Cargo.toml -p dromic-core --locked
@@ -89,7 +101,7 @@ jobs:
           cargo deny --manifest-path rust/Cargo.toml check
 
   wheel-test:
-    name: Wheel & parity (${{ matrix.target.arch }} / py${{ matrix.target.python }})
+    name: Wheel & parity (${{ matrix.target.arch }} / ${{ matrix.target.label }})
     needs: [config]
     runs-on: ${{ matrix.target.runner }}
     strategy:
@@ -104,6 +116,9 @@ jobs:
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: ${{ matrix.target.python }}
+          architecture: ${{ matrix.target.python_arch }}
+          cache: "pip"
+          cache-dependency-path: pyproject.toml
 
       - name: Ensure stable Rust toolchain
         shell: bash
@@ -116,23 +131,40 @@ jobs:
       - name: Build dromic-rs release wheel with maturin
         shell: bash
         run: |
-          python -m pip install --upgrade pip hatchling "maturin>=1.7,<2.0"
+          python -m pip install --upgrade pip hatchling "maturin>=1.14,<2.0"
           PYTHON_BIN="$(python -c 'import sys; print(sys.executable)')"
+          FEATURE_ARGS=()
+          if [ -n "${{ matrix.target.features }}" ]; then
+            FEATURE_ARGS=(--features "${{ matrix.target.features }}")
+          fi
           maturin build \
             --manifest-path rust/crates/dromic-py/Cargo.toml \
             --release \
             --locked \
+            "${FEATURE_ARGS[@]}" \
             --interpreter "$PYTHON_BIN" \
             -o dist-rust
 
-      - name: Install dromic-rs wheel and dromic[dev]
+      - name: Install dromic-rs wheel and test dependencies
         shell: bash
         run: |
           python -m pip install dist-rust/dromic_rs-*.whl
-          python -m pip install -e ".[dev]"
+          if [ "${{ matrix.target.free_threaded }}" = "true" ] || [ "${{ matrix.target.arch }}" = "win_arm64" ]; then
+            python -m pip install --no-build-isolation -e .
+            python -m pip install "pytest>=8.0" "hypothesis>=6.100" "pygeodesy>=24.5"
+          else
+            python -m pip install -e ".[dev]"
+          fi
 
-      - name: Run Rust NEON core tests on aarch64
-        if: ${{ matrix.target.arch == 'aarch64' }}
+      - name: Verify free-threaded wheel keeps GIL disabled
+        if: ${{ matrix.target.free_threaded }}
+        shell: bash
+        run: |
+          python -c "import sys, dromic_rs; assert dromic_rs.abi_version() == 4, dromic_rs.abi_version(); assert not sys._is_gil_enabled(), 'GIL unexpectedly enabled after importing dromic_rs'"
+          python -c "import sys, dromic; assert dromic.get_backend() == 'rust'; assert not sys._is_gil_enabled(), 'GIL unexpectedly enabled after importing dromic'"
+
+      - name: Run Rust NEON core tests on ARM64
+        if: ${{ matrix.target.arch == 'aarch64' || matrix.target.arch == 'win_arm64' }}
         shell: bash
         env:
           DROMIC_SIMD: neon
@@ -165,6 +197,7 @@ jobs:
         run: pytest tests/test_rust_backend.py tests/test_rust_geodesic.py -v
 
       - name: Verify core dromic wheel stays 100% pure Python
+        if: ${{ !matrix.target.free_threaded && matrix.target.arch != 'win_arm64' }}
         shell: bash
         run: |
           rm -rf dist
@@ -186,6 +219,8 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: pyproject.toml
 
       - name: Ensure stable Rust toolchain
         run: |
@@ -194,7 +229,7 @@ jobs:
 
       - name: Build dromic-rs release wheel and install dromic[dev,numba]
         run: |
-          python -m pip install --upgrade pip hatchling "maturin>=1.7,<2.0"
+          python -m pip install --upgrade pip hatchling "maturin>=1.14,<2.0"
           PYTHON_BIN="$(python -c 'import sys; print(sys.executable)')"
           maturin build \
             --manifest-path rust/crates/dromic-py/Cargo.toml \

@@ -16,7 +16,7 @@ import math
 import operator
 import threading
 from collections.abc import Callable
-from typing import Any, Literal, NamedTuple, SupportsIndex, overload
+from typing import TYPE_CHECKING, Any, Literal, NamedTuple, SupportsIndex, overload
 
 import numpy as np
 from numpy.typing import NDArray
@@ -36,11 +36,13 @@ from dromic._geodesic import (
     _as_vertex_arrays,
     _check_out_tuple,
     _dealias_inputs,
-    _ensure_pyproj,
+    _ensure_pyproj_state,
+    _get_wgs84,
     _latlon_to_ecef,
     _np_geod_inv,
     _point_to_chord_dists,
     _polyline_ecef_sagitta_bounds,
+    _validate_ellipsoid,
     _vertex_valid,
     _wrap_lon180_geod_inplace,
     geodesic_direct,
@@ -75,40 +77,51 @@ from dromic._rhumb_numpy import (
 from dromic._rhumb_scalar import rhumb_inverse_scalar_math
 from dromic._types import ArrayInput, ArrayLike, FloatArray, ScalarInput
 
-_LINES_GEOD_FWD: Callable[..., Any] | None = None
-_LINES_GEOD_INV: Callable[..., Any] | None = None
-_LINES_GEOD_FWD_INTERMEDIATE: Callable[..., Any] | None = None
-_LINES_AZIS_DISCARD_FLAG: Any = None
+if TYPE_CHECKING:
+    from dromic._ellipsoid import Ellipsoid
 
 
-def _ensure_lines_geod() -> None:
-    """Lazily bind `pyproj.Geod` methods on first geodesic line / cross-track call."""
-    global _LINES_GEOD_FWD, _LINES_GEOD_INV, _LINES_GEOD_FWD_INTERMEDIATE
-    global _LINES_AZIS_DISCARD_FLAG
-    if _LINES_GEOD_FWD is not None:
-        return
-    geod = _ensure_pyproj()
-    from pyproj.enums import GeodIntermediateFlag
+class _LinesGeodState(NamedTuple):
+    """Immutable lazily-initialized `pyproj.Geod` handle bundle for `_lines`."""
 
-    from dromic import _geodesic as _geod_mod
+    fwd: Callable[..., Any]
+    inv: Callable[..., Any]
+    fwd_intermediate: Callable[..., Any]
+    azis_discard_flag: Any
 
-    _LINES_AZIS_DISCARD_FLAG = GeodIntermediateFlag.AZIS_DISCARD
-    _LINES_GEOD_FWD_INTERMEDIATE = geod.fwd_intermediate
-    _LINES_GEOD_INV = _geod_mod._GEOD_INV
-    _LINES_GEOD_FWD = _geod_mod._GEOD_FWD
+
+_LINES_GEOD_LOCK = threading.Lock()
+_LINES_GEOD_STATE: _LinesGeodState | None = None
+
+
+def _ensure_lines_geod() -> _LinesGeodState:
+    """Lazily bind `pyproj.Geod` methods atomically under lock on first geodesic call."""
+    global _LINES_GEOD_STATE
+    st = _LINES_GEOD_STATE
+    if st is not None:
+        return st
+    with _LINES_GEOD_LOCK:
+        st = _LINES_GEOD_STATE
+        if st is None:
+            pyproj_st = _ensure_pyproj_state()
+            from pyproj.enums import GeodIntermediateFlag
+
+            st = _LinesGeodState(
+                fwd=pyproj_st.fwd,
+                inv=pyproj_st.inv,
+                fwd_intermediate=pyproj_st.geod.fwd_intermediate,
+                azis_discard_flag=GeodIntermediateFlag.AZIS_DISCARD,
+            )
+            _LINES_GEOD_STATE = st
+    return st
 
 
 def _get_lines_geod_inv() -> Callable[..., Any]:
     """Return active geodesic inverse adapter (`_np_geod_inv` in `'numpy'` mode, else `pyproj`)."""
     if _active_geodesic_bundle().name == "numpy":
         return _np_geod_inv
-    geod_inv = _LINES_GEOD_INV
-    if geod_inv is None:
-        _ensure_lines_geod()
-        geod_inv = _LINES_GEOD_INV
-    if geod_inv is None:
-        raise RuntimeError("pyproj.Geod.inv initialization failed.")
-    return geod_inv
+    st = _LINES_GEOD_STATE
+    return st.inv if st is not None else _ensure_lines_geod().inv
 
 
 _isfinite = math.isfinite
@@ -162,30 +175,46 @@ class _LinesBundle(NamedTuple):
     inv_batch: Any = None
     dir_batch: Any = None
     accepts_threads: bool = False
+    inv_scalar: Any = None
+    pack_line: Any = None
+    rhumb_xtd_scalar: Any = None
+    rhumb_xtd_batch: Any = None
+    rhumb_nearest_on_path_full_scalar: Any = None
+    rhumb_nearest_on_path_full: Any = None
 
 
 _EMPTY_LINES_BUNDLE: _LinesBundle = _LinesBundle(
-    None, None, None, None, None, None, None, None, None, None, None, True, 512
+    None, None, None, None, None, None, None, None, None, None, None, True, 2048
 )
 _LINES_BUNDLE: _LinesBundle = _EMPTY_LINES_BUNDLE
-
-
-def _set_lines_bundle(bundle: _LinesBundle) -> None:
-    """Atomically swap the process-wide Numba kernel snapshot for `_lines`."""
-    global _LINES_BUNDLE
-    _LINES_BUNDLE = bundle
-
-
 _LinesCtxGetter = Callable[[], _LinesBundle]
 
 # Optional `with rhumb_backend(...)` context getter; None => read `_LINES_BUNDLE` directly
 _LINES_CTX_GETTER: _LinesCtxGetter | None = None
+_LINES_DISPATCH_LOCK = threading.Lock()
+_LINES_DISPATCH: tuple[_LinesBundle, _LinesCtxGetter | None] = (_EMPTY_LINES_BUNDLE, None)
+
+
+def _set_lines_bundle(bundle: _LinesBundle) -> None:
+    """Atomically swap the process-wide accelerated kernel snapshot for `_lines`."""
+    global _LINES_BUNDLE, _LINES_DISPATCH
+    with _LINES_DISPATCH_LOCK:
+        _LINES_BUNDLE = bundle
+        _LINES_DISPATCH = (bundle, _LINES_CTX_GETTER)
 
 
 def _set_lines_context_getter(getter: _LinesCtxGetter | None) -> None:
     """Install (or clear with `None`) the active-context `_LinesBundle` getter."""
-    global _LINES_CTX_GETTER
-    _LINES_CTX_GETTER = getter
+    global _LINES_CTX_GETTER, _LINES_DISPATCH
+    with _LINES_DISPATCH_LOCK:
+        _LINES_CTX_GETTER = getter
+        _LINES_DISPATCH = (_LINES_BUNDLE, getter)
+
+
+def _active_lines_bundle() -> _LinesBundle:
+    """Return the active `_LinesBundle` via a single atomic snapshot read."""
+    bundle, getter = _LINES_DISPATCH
+    return bundle if getter is None else getter()
 
 
 # Unpacked 6th-order WGS84 auxiliary latitude Clenshaw coefficients
@@ -564,7 +593,13 @@ class RhumbLine:
         """
         la1 = float(lat1)
         lo1 = float(lon1)
-        azi, s12 = rhumb_inverse_scalar_math(la1, lo1, float(lat2), float(lon2))
+        la2 = float(lat2)
+        lo2 = float(lon2)
+        inv_s = _active_lines_bundle().inv_scalar
+        if inv_s is not None:
+            azi_a, s12_a = inv_s(la1, lo1, la2, lo2)
+            return cls(la1, lo1, float(azi_a)), float(s12_a)
+        azi, s12 = rhumb_inverse_scalar_math(la1, lo1, la2, lo2)
         return cls(la1, lo1, azi), s12
 
     def sample_uniform(
@@ -605,8 +640,7 @@ class RhumbLine:
             )
 
         k0 = 0 if include_start else 1
-        getter = _LINES_CTX_GETTER
-        lb = _LINES_BUNDLE if getter is None else getter()
+        lb = _active_lines_bundle()
         if lb.line_array is None and n <= _RHUMB_LINE_SAMPLE_SMALL_N:
             # Exact k * del_s per sample with hoisted locals (0-ULP vs position_scalar)
             la_l, lo_l = self._position_many([k * ds for k in range(k0, k0 + n)])
@@ -784,8 +818,7 @@ class RhumbLine:
             return _NAN, _NAN
         if type(s12) is not float:
             s12 = float(s12)
-        getter = _LINES_CTX_GETTER
-        nb_sc = (_LINES_BUNDLE if getter is None else getter()).line_scalar
+        nb_sc = _active_lines_bundle().line_scalar
         if nb_sc is not None:
             st = self._nb_state
             if st is None:
@@ -1039,8 +1072,7 @@ class RhumbLine:
         if isinstance(s12, _NDARRAY) and s12.ndim == 0:
             return self.position_scalar(float(s12.item()))
 
-        getter = _LINES_CTX_GETTER
-        lb = _LINES_BUNDLE if getter is None else getter()
+        lb = _active_lines_bundle()
         nb_arr = lb.line_array
         nb_par = lb.parallel
         nb_thr = lb.parallel_threshold
@@ -1103,12 +1135,18 @@ class RhumbLine:
 # ---------------------------------------------------------------------------
 
 
-class GeodesicLine:
-    """WGS84 geodesic line backed by `pyproj.Geod` (default) or native Rust Karney (`dromic-rs`).
+def _unpickle_geodesic_line(
+    lat1: float, lon1: float, azi1: float, ellipsoid: Ellipsoid | None
+) -> GeodesicLine:
+    return GeodesicLine(lat1, lon1, azi1, ellipsoid=ellipsoid)
 
-    Caches start-point validation (and precomputed 36-float64 `GeodLineState` in `'rust'`
-    mode) for fast `.position_scalar(s12)` / `.position(s12)` / `.sample_uniform(...)`
-    evaluation without importing `pyproj` when `geodesic_backend="rust"` is active.
+
+class GeodesicLine:
+    """Geodesic line on WGS84 (default) or a custom `Ellipsoid`.
+
+    Caches start-point validation and precomputed 36-float64 `GeodLineState` in `'rust'`
+    and `'numpy'` modes for fast `.position_scalar(s12)` / `.position(s12)` /
+    `.sample_uniform(...)` evaluation without importing `pyproj`.
 
     Examples
     --------
@@ -1119,58 +1157,124 @@ class GeodesicLine:
     (40.7543, -118.4008, 45.0253)
     """
 
-    __slots__ = ("_azi1", "_lat1", "_lon1", "_np_line", "_rs_line", "_valid")
+    __slots__ = ("_azi1", "_ellipsoid", "_lat1", "_lon1", "_np_line", "_rs_line", "_valid")
 
-    def __init__(self, lat1: float, lon1: float, azi1: float) -> None:
+    def __init__(
+        self,
+        lat1: float,
+        lon1: float,
+        azi1: float,
+        *,
+        ellipsoid: Ellipsoid | None = None,
+    ) -> None:
+        ell: Ellipsoid | None = _validate_ellipsoid(ellipsoid)
         la1 = float(lat1) + 0.0
         lo1 = float(lon1) + 0.0
         az1 = float(azi1) + 0.0
         self._lat1 = la1
         self._lon1 = lo1
         self._azi1 = az1
+        self._ellipsoid: Ellipsoid | None = ell
         self._np_line: Any = None
         self._rs_line: Any = None
         self._valid = -90.0 <= la1 <= 90.0 and _isfinite(lo1) and _isfinite(az1)
 
     def _get_packed_line(self, gb: Any) -> Any:
+        ell = self._ellipsoid
         if gb.name == "rust":
             rs_line = self._rs_line
             if rs_line is None:
-                rs_line = gb.pack_line(self._lat1, self._lon1, self._azi1)
+                if ell is None:
+                    rs_line = gb.pack_line(self._lat1, self._lon1, self._azi1)
+                else:
+                    buf = ell._nb_buf
+                    if buf is None:
+                        buf = ell._get_nb_buf(gb.pack_ellipsoid_params)
+                    rs_line = gb.ell_pack_line(self._lat1, self._lon1, self._azi1, buf)
                 self._rs_line = rs_line
             return rs_line
         np_line = self._np_line
         if np_line is None:
-            np_line = gb.pack_line(self._lat1, self._lon1, self._azi1)
+            if ell is None:
+                np_line = gb.pack_line(self._lat1, self._lon1, self._azi1)
+            else:
+                buf = ell._nb_buf
+                if buf is None:
+                    buf = ell._get_nb_buf(gb.pack_ellipsoid_params)
+                np_line = gb.ell_pack_line(self._lat1, self._lon1, self._azi1, buf)
             self._np_line = np_line
         return np_line
 
     def __repr__(self) -> str:
-        return f"GeodesicLine(lat1={self._lat1!r}, lon1={self._lon1!r}, azi1={self._azi1!r})"
+        if self._ellipsoid is None:
+            return f"GeodesicLine(lat1={self._lat1!r}, lon1={self._lon1!r}, azi1={self._azi1!r})"
+        return (
+            f"GeodesicLine(lat1={self._lat1!r}, lon1={self._lon1!r}, azi1={self._azi1!r}, "
+            f"ellipsoid={self._ellipsoid!r})"
+        )
 
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, GeodesicLine):
             return NotImplemented
-        return self._lat1 == other._lat1 and self._lon1 == other._lon1 and self._azi1 == other._azi1
+        return (
+            self._lat1 == other._lat1
+            and self._lon1 == other._lon1
+            and self._azi1 == other._azi1
+            and self._ellipsoid == other._ellipsoid
+        )
 
     def __hash__(self) -> int:
-        return hash((self._lat1, self._lon1, self._azi1))
+        return hash((self._lat1, self._lon1, self._azi1, self._ellipsoid))
 
-    def __reduce__(self) -> tuple[type[GeodesicLine], tuple[float, float, float]]:
-        return (GeodesicLine, (self._lat1, self._lon1, self._azi1))
+    def __reduce__(self) -> tuple[Any, tuple[Any, ...]]:
+        if self._ellipsoid is None:
+            return (GeodesicLine, (self._lat1, self._lon1, self._azi1))
+        return (_unpickle_geodesic_line, (self._lat1, self._lon1, self._azi1, self._ellipsoid))
 
     @classmethod
     def from_inverse(
-        cls, lat1: float, lon1: float, lat2: float, lon2: float
+        cls,
+        lat1: float,
+        lon1: float,
+        lat2: float,
+        lon2: float,
+        *,
+        ellipsoid: Ellipsoid | None = None,
     ) -> tuple[GeodesicLine, float]:
         """Build the geodesic from `(lat1, lon1)` toward `(lat2, lon2)` and its length `s12`.
 
         Invalid endpoints yield an invalid line (all positions `nan`) and `s12 = nan`.
         """
+        ell: Ellipsoid | None = _validate_ellipsoid(ellipsoid)
         la1 = float(lat1)
         lo1 = float(lon1)
-        az1, _, s12 = geodesic_inverse_scalar(la1, lo1, float(lat2), float(lon2))
-        return cls(la1, lo1, az1), s12
+        la2 = float(lat2)
+        lo2 = float(lon2)
+        gb = _active_geodesic_bundle()
+        if ell is None:
+            if gb.pack_line_from_inverse is not None:
+                state, s12_r, az1_r, _az2 = gb.pack_line_from_inverse(la1, lo1, la2, lo2)
+                line = cls(la1, lo1, float(az1_r))
+                if gb.name == "rust":
+                    line._rs_line = state
+                else:
+                    line._np_line = state
+                return line, float(s12_r)
+            az1, _, s12 = geodesic_inverse_scalar(la1, lo1, la2, lo2)
+            return cls(la1, lo1, az1), s12
+        if gb.ell_pack_line_from_inverse is not None:
+            buf = ell._nb_buf
+            if buf is None:
+                buf = ell._get_nb_buf(gb.pack_ellipsoid_params)
+            state, s12_e, az1_e, _az2 = gb.ell_pack_line_from_inverse(la1, lo1, la2, lo2, buf)
+            line = cls(la1, lo1, float(az1_e), ellipsoid=ell)
+            if gb.name == "rust":
+                line._rs_line = state
+            else:
+                line._np_line = state
+            return line, float(s12_e)
+        az1, _, s12 = ell.geodesic_inverse_scalar(la1, lo1, la2, lo2)
+        return cls(la1, lo1, az1, ellipsoid=ell), s12
 
     @property
     def lat1(self) -> float:
@@ -1187,6 +1291,14 @@ class GeodesicLine:
         """Initial forward azimuth in degrees clockwise from true North."""
         return self._azi1
 
+    @property
+    def ellipsoid(self) -> Ellipsoid:
+        """Reference `Ellipsoid` for this geodesic line (`WGS84` by default)."""
+        if self._ellipsoid is not None:
+            return self._ellipsoid
+        w: Ellipsoid = _get_wgs84()
+        return w
+
     def position_scalar(self, s12: float) -> tuple[float, float, float]:
         """Solve `(lat2, lon2, azi2)` at distance `s12` (m) as native Python floats."""
         if not self._valid:
@@ -1202,14 +1314,16 @@ class GeodesicLine:
             res_rs: tuple[float, float, float] = gb.line_pos_scalar(s12, packed_line)
             return res_rs
 
-        fwd = _LINES_GEOD_FWD
-        if fwd is None:
-            _ensure_lines_geod()
-            fwd = _LINES_GEOD_FWD
+        ell = self._ellipsoid
+        if ell is not None:
+            fwd = ell._get_geod().fwd
+        else:
+            st = _LINES_GEOD_STATE
+            fwd = st.fwd if st is not None else _ensure_lines_geod().fwd
         lon2: float
         lat2: float
         az2: float
-        lon2, lat2, az2 = fwd(self._lon1, self._lat1, self._azi1, s12, False, False, False)  # type: ignore[misc]
+        lon2, lat2, az2 = fwd(self._lon1, self._lat1, self._azi1, s12, False, False, False)
 
         if lat2 == 0.0:
             lat2 = 0.0
@@ -1260,6 +1374,11 @@ class GeodesicLine:
                 arr, packed_line, gb.parallel, gb.parallel_threshold, None
             )
             return res_ra
+        if self._ellipsoid is not None:
+            res_ell: tuple[FloatArray, FloatArray, FloatArray] = self._ellipsoid.geodesic_direct(
+                self._lat1, self._lon1, self._azi1, arr
+            )
+            return res_ell
         return geodesic_direct(self._lat1, self._lon1, self._azi1, arr)
 
     def sample_uniform(
@@ -1314,13 +1433,14 @@ class GeodesicLine:
             )
             return res_su
 
-        fwd_inter = _LINES_GEOD_FWD_INTERMEDIATE
-        if fwd_inter is None:
-            _ensure_lines_geod()
-            fwd_inter = _LINES_GEOD_FWD_INTERMEDIATE
+        st = _LINES_GEOD_STATE
+        if st is None:
+            st = _ensure_lines_geod()
+        ell = self._ellipsoid
+        fwd_inter = ell._get_geod().fwd_intermediate if ell is not None else st.fwd_intermediate
         lats = np.empty(n_pts, dtype=np.float64)
         lons = np.empty(n_pts, dtype=np.float64)
-        fwd_inter(  # type: ignore[misc]
+        fwd_inter(
             lon1=self._lon1,
             lat1=self._lat1,
             azi1=self._azi1,
@@ -1328,7 +1448,7 @@ class GeodesicLine:
             del_s=ds,
             initial_idx=0 if include_start else 1,
             terminus_idx=0,
-            flags=_LINES_AZIS_DISCARD_FLAG,
+            flags=st.azis_discard_flag,
             out_lons=lons,
             out_lats=lats,
             out_azis=None,
@@ -1496,8 +1616,7 @@ class RhumbPoint:
         if not (self._valid and other._valid):
             return _NAN, _NAN
 
-        getter = _LINES_CTX_GETTER
-        nb_inv = (_LINES_BUNDLE if getter is None else getter()).pt_inv
+        nb_inv = _active_lines_bundle().pt_inv
         if nb_inv is not None:
             s1 = self._nb_state
             if s1 is None:
@@ -1614,8 +1733,7 @@ class RhumbPoint:
         if not (self._valid and other._valid):
             return _NAN
 
-        getter = _LINES_CTX_GETTER
-        nb_dist = (_LINES_BUNDLE if getter is None else getter()).pt_dist
+        nb_dist = _active_lines_bundle().pt_dist
         if nb_dist is not None:
             s1 = self._nb_state
             if s1 is None:
@@ -1714,8 +1832,7 @@ class RhumbPoint:
         if not (self._valid and other._valid):
             return _NAN
 
-        getter = _LINES_CTX_GETTER
-        nb_azi = (_LINES_BUNDLE if getter is None else getter()).pt_azi
+        nb_azi = _active_lines_bundle().pt_azi
         if nb_azi is not None:
             s1 = self._nb_state
             if s1 is None:
@@ -2546,8 +2663,7 @@ class RhumbPointTable:
         self._ecef: FloatArray | None = None
         self._ecef_lock = threading.Lock()
 
-        getter = _LINES_CTX_GETTER
-        lb = _LINES_BUNDLE if getter is None else getter()
+        lb = _active_lines_bundle()
         if lb.table_build is not None:
             st: FloatArray = lb.table_build(
                 la, lo, parallel=lb.parallel, parallel_threshold=lb.parallel_threshold
@@ -2605,8 +2721,7 @@ class RhumbPointTable:
         with self._ecef_lock:
             ecef = self._ecef
             if ecef is None:
-                getter = _LINES_CTX_GETTER
-                lb = _LINES_BUNDLE if getter is None else getter()
+                lb = _active_lines_bundle()
                 if lb.table_build_ecef is not None:
                     xyz: FloatArray = lb.table_build_ecef(
                         self._state,
@@ -2647,8 +2762,7 @@ class RhumbPointTable:
         v_f = np.ascontiguousarray(v_b, dtype=np.intp).reshape(-1)
         out_f = out_arr.reshape(-1)
 
-        getter = _LINES_CTX_GETTER
-        lb = _LINES_BUNDLE if getter is None else getter()
+        lb = _active_lines_bundle()
         if lb.table_dist_edges is not None:
             use_par = lb.parallel if threads is None else (threads > 1)
             if lb.accepts_threads:
@@ -2712,8 +2826,7 @@ class RhumbPointTable:
         az_f = out_azi.reshape(-1)
         s_f = out_s12.reshape(-1)
 
-        getter = _LINES_CTX_GETTER
-        lb = _LINES_BUNDLE if getter is None else getter()
+        lb = _active_lines_bundle()
         if lb.table_inv_edges is not None:
             use_par = lb.parallel if threads is None else (threads > 1)
             if lb.accepts_threads:
@@ -2777,8 +2890,7 @@ class RhumbPointTable:
         v_f = np.ascontiguousarray(v_b, dtype=np.intp).reshape(-1)
         az_f = out_arr.reshape(-1)
 
-        getter = _LINES_CTX_GETTER
-        lb = _LINES_BUNDLE if getter is None else getter()
+        lb = _active_lines_bundle()
         if lb.table_azi_edges is not None:
             use_par = lb.parallel if threads is None else (threads > 1)
             if lb.accepts_threads:
@@ -2834,8 +2946,7 @@ class RhumbPointTable:
         v_f = v_arr.reshape(-1)
         out_f = out_arr.reshape(-1)
 
-        getter = _LINES_CTX_GETTER
-        lb = _LINES_BUNDLE if getter is None else getter()
+        lb = _active_lines_bundle()
         if lb.table_dist_1tok is not None:
             use_par = lb.parallel if threads is None else (threads > 1)
             if lb.accepts_threads:
@@ -2894,8 +3005,7 @@ class RhumbPointTable:
         az_f = out_azi.reshape(-1)
         s_f = out_s12.reshape(-1)
 
-        getter = _LINES_CTX_GETTER
-        lb = _LINES_BUNDLE if getter is None else getter()
+        lb = _active_lines_bundle()
         if lb.table_inv_1tok is not None:
             use_par = lb.parallel if threads is None else (threads > 1)
             if lb.accepts_threads:
@@ -2954,8 +3064,7 @@ class RhumbPointTable:
         v_f = v_arr.reshape(-1)
         az_f = out_arr.reshape(-1)
 
-        getter = _LINES_CTX_GETTER
-        lb = _LINES_BUNDLE if getter is None else getter()
+        lb = _active_lines_bundle()
         if lb.table_azi_1tok is not None:
             use_par = lb.parallel if threads is None else (threads > 1)
             if lb.accepts_threads:
@@ -2998,8 +3107,7 @@ class RhumbPointTable:
     ) -> FloatArray:
         """Compute symmetric pairwise WGS84 rhumb distances (m) reusing precomputed vertex state."""
         _check_rhumb_threads(threads)
-        getter = _LINES_CTX_GETTER
-        lb = _LINES_BUNDLE if getter is None else getter()
+        lb = _active_lines_bundle()
         if lb.table_pdist is not None:
             use_par = lb.parallel if threads is None else (threads > 1)
             if lb.accepts_threads:
@@ -3041,8 +3149,7 @@ class RhumbPointTable:
         if m == 0 or n == 0:
             return out_arr
 
-        getter = _LINES_CTX_GETTER
-        lb = _LINES_BUNDLE if getter is None else getter()
+        lb = _active_lines_bundle()
         if lb.table_cdist is not None:
             use_par = lb.parallel if threads is None else (threads > 1)
             res_cd: FloatArray = lb.table_cdist(
@@ -3110,8 +3217,7 @@ class RhumbPointTable:
             )
         q_state = RhumbPoint(lat, lon)._get_nb_state()
         out_d = np.empty(cand.shape[0], dtype=np.float64)
-        getter = _LINES_CTX_GETTER
-        lb = _LINES_BUNDLE if getter is None else getter()
+        lb = _active_lines_bundle()
         if lb.table_dist_1tok is not None:
             lb.table_dist_1tok(
                 q_state,
@@ -3161,8 +3267,7 @@ class RhumbPointTable:
             return np.empty(0, dtype=np.intp), np.empty(0, dtype=np.float64)
 
         ecef = self._get_ecef()
-        getter = _LINES_CTX_GETTER
-        lb = _LINES_BUNDLE if getter is None else getter()
+        lb = _active_lines_bundle()
         if metric == "rhumb" and lb.table_within_radius_rhumb is not None:
             res_wr: tuple[NDArray[np.intp], FloatArray] = lb.table_within_radius_rhumb(
                 self._state,
@@ -3247,8 +3352,7 @@ class RhumbPointTable:
             return np.empty(0, dtype=np.intp), np.empty(0, dtype=np.float64)
 
         ecef = self._get_ecef()
-        getter = _LINES_CTX_GETTER
-        lb = _LINES_BUNDLE if getter is None else getter()
+        lb = _active_lines_bundle()
         if metric == "rhumb" and lb.table_nearest_k_rhumb is not None:
             res_nk: tuple[NDArray[np.intp], FloatArray] = lb.table_nearest_k_rhumb(
                 self._state,
@@ -3690,9 +3794,9 @@ def rhumb_cross_track_scalar(
     la1, lo1 = float(lat1), float(lon1)
     la2, lo2 = float(lat2), float(lon2)
     la3, lo3 = float(lat3), float(lon3)
-    gb = _active_geodesic_bundle()
-    if gb.rhumb_xtd_scalar is not None:
-        res_rx: tuple[float, float] = gb.rhumb_xtd_scalar(la1, lo1, la2, lo2, la3, lo3, bool(clamp))
+    lb = _active_lines_bundle()
+    if lb.rhumb_xtd_scalar is not None:
+        res_rx: tuple[float, float] = lb.rhumb_xtd_scalar(la1, lo1, la2, lo2, la3, lo3, bool(clamp))
         return res_rx
     if not (
         -90.0 <= la1 <= 90.0
@@ -3750,8 +3854,7 @@ def _rhumb_inv_batch_active(
     la1: FloatArray, lo1: FloatArray, la2: FloatArray, lo2: FloatArray
 ) -> tuple[FloatArray, FloatArray]:
     """Dispatch vectorized `rhumb_inverse` to the active backend without importing `dromic`."""
-    getter = _LINES_CTX_GETTER
-    lb = _LINES_BUNDLE if getter is None else getter()
+    lb = _active_lines_bundle()
     if lb.inv_batch is not None:
         res: tuple[FloatArray, FloatArray] = lb.inv_batch(
             la1, lo1, la2, lo2, parallel=lb.parallel, parallel_threshold=lb.parallel_threshold
@@ -3764,8 +3867,7 @@ def _rhumb_dir_batch_active(
     la1: FloatArray, lo1: FloatArray, azi: FloatArray, s12: FloatArray
 ) -> tuple[FloatArray, FloatArray]:
     """Dispatch vectorized `rhumb_direct` to the active backend without importing `dromic`."""
-    getter = _LINES_CTX_GETTER
-    lb = _LINES_BUNDLE if getter is None else getter()
+    lb = _active_lines_bundle()
     if lb.dir_batch is not None:
         res: tuple[FloatArray, FloatArray] = lb.dir_batch(
             la1, lo1, azi, s12, parallel=lb.parallel, parallel_threshold=lb.parallel_threshold
@@ -4475,9 +4577,9 @@ def rhumb_cross_track(
             clamp=clamp,
         )
 
-    gb = _active_geodesic_bundle()
-    if gb.rhumb_xtd_batch is not None:
-        res_rxb: tuple[FloatArray, FloatArray] = gb.rhumb_xtd_batch(
+    lb = _active_lines_bundle()
+    if lb.rhumb_xtd_batch is not None:
+        res_rxb: tuple[FloatArray, FloatArray] = lb.rhumb_xtd_batch(
             la1,
             lo1,
             la2,
@@ -4487,8 +4589,8 @@ def rhumb_cross_track(
             bool(clamp),
             out,
             None if threads is None else int(threads),
-            gb.parallel,
-            gb.parallel_threshold,
+            lb.parallel,
+            lb.parallel_threshold,
         )
         return res_rxb
 
@@ -4581,13 +4683,18 @@ def rhumb_cross_track(
 
 
 def _nearest_on_path_rhumb_batch(
-    la: FloatArray, lo: FloatArray, qla: FloatArray, qlo: FloatArray
+    la: FloatArray,
+    lo: FloatArray,
+    qla: FloatArray,
+    qlo: FloatArray,
+    *,
+    threads: int | None = None,
 ) -> tuple[NDArray[np.intp], FloatArray, FloatArray]:
     """Prolate-Spheroid chord-prefiltered nearest-rhumb-leg solver for `Q` flat queries."""
-    gb = _active_geodesic_bundle()
-    if gb.rhumb_nearest_on_path_full is not None:
-        res_rnp: tuple[NDArray[np.intp], FloatArray, FloatArray] = gb.rhumb_nearest_on_path_full(
-            la, lo, qla, qlo, gb.parallel, gb.parallel_threshold, None
+    lb = _active_lines_bundle()
+    if lb.rhumb_nearest_on_path_full is not None:
+        res_rnp: tuple[NDArray[np.intp], FloatArray, FloatArray] = lb.rhumb_nearest_on_path_full(
+            la, lo, qla, qlo, lb.parallel, lb.parallel_threshold, threads
         )
         return res_rnp
     q_n = qla.shape[0]
@@ -4618,6 +4725,7 @@ def _nearest_on_path_rhumb_batch(
             qla[valid_q][None, :],
             qlo[valid_q][None, :],
             clamp=True,
+            threads=threads,
         )
         zero_mask = leg_valid[:, None] & np.isnan(x_mat)
         if bool(zero_mask.any()):
@@ -4633,13 +4741,11 @@ def _nearest_on_path_rhumb_batch(
         out_atd[valid_q] = a_mat[best_k, cols]
         return out_idx, out_xtd, out_atd
 
-    getter = _LINES_CTX_GETTER
-    lb = _LINES_BUNDLE if getter is None else getter()
     if lb.rhumb_nearest_on_path is not None:
         cand_q: NDArray[np.intp]
         cand_leg: NDArray[np.intp]
         cand_q, cand_leg = lb.rhumb_nearest_on_path(
-            la, lo, qla, qlo, lb.parallel, lb.parallel_threshold, None
+            la, lo, qla, qlo, lb.parallel, lb.parallel_threshold, threads
         )
         n_cand = cand_q.shape[0]
         if n_cand == 0:
@@ -4652,6 +4758,7 @@ def _nearest_on_path_rhumb_batch(
             qla[cand_q],
             qlo[cand_q],
             clamp=True,
+            threads=threads,
         )
         nanc = np.isnan(xc)
         if bool(nanc.any()):
@@ -4701,7 +4808,9 @@ def _nearest_on_path_rhumb_batch(
 
         q_la_b = qla[q_idx_batch]
         q_lo_b = qlo[q_idx_batch]
-        x0, a0 = rhumb_cross_track(a1[k0], o1[k0], a2[k0], o2[k0], q_la_b, q_lo_b, clamp=True)
+        x0, a0 = rhumb_cross_track(
+            a1[k0], o1[k0], a2[k0], o2[k0], q_la_b, q_lo_b, clamp=True, threads=threads
+        )
         nan0 = np.isnan(x0)
         if bool(nan0.any()):
             k0_n = k0[nan0]
@@ -4722,7 +4831,14 @@ def _nearest_on_path_rhumb_batch(
         if qi_rel.shape[0] > 0:
             q_abs = q_idx_batch[qi_rel]
             xc, ac = rhumb_cross_track(
-                a1[leg_k], o1[leg_k], a2[leg_k], o2[leg_k], qla[q_abs], qlo[q_abs], clamp=True
+                a1[leg_k],
+                o1[leg_k],
+                a2[leg_k],
+                o2[leg_k],
+                qla[q_abs],
+                qlo[q_abs],
+                clamp=True,
+                threads=threads,
             )
             nanc = np.isnan(xc)
             if bool(nanc.any()):
@@ -4748,30 +4864,55 @@ def _nearest_on_path_rhumb_batch(
 
 @overload
 def rhumb_nearest_on_path(
-    lats: ArrayLike, lons: ArrayLike, lat3: ScalarInput, lon3: ScalarInput
+    lats: ArrayLike,
+    lons: ArrayLike,
+    lat3: ScalarInput,
+    lon3: ScalarInput,
+    *,
+    threads: int | None = None,
 ) -> tuple[int, float, float]: ...
 
 
 @overload
 def rhumb_nearest_on_path(
-    lats: ArrayLike, lons: ArrayLike, lat3: ArrayInput, lon3: ArrayLike
+    lats: ArrayLike,
+    lons: ArrayLike,
+    lat3: ArrayInput,
+    lon3: ArrayLike,
+    *,
+    threads: int | None = None,
 ) -> tuple[NDArray[np.intp], FloatArray, FloatArray]: ...
 
 
 @overload
 def rhumb_nearest_on_path(
-    lats: ArrayLike, lons: ArrayLike, lat3: ArrayLike, lon3: ArrayInput
+    lats: ArrayLike,
+    lons: ArrayLike,
+    lat3: ArrayLike,
+    lon3: ArrayInput,
+    *,
+    threads: int | None = None,
 ) -> tuple[NDArray[np.intp], FloatArray, FloatArray]: ...
 
 
 @overload
 def rhumb_nearest_on_path(
-    lats: ArrayLike, lons: ArrayLike, lat3: ArrayLike, lon3: ArrayLike
+    lats: ArrayLike,
+    lons: ArrayLike,
+    lat3: ArrayLike,
+    lon3: ArrayLike,
+    *,
+    threads: int | None = None,
 ) -> tuple[int, float, float] | tuple[NDArray[np.intp], FloatArray, FloatArray]: ...
 
 
 def rhumb_nearest_on_path(
-    lats: ArrayLike, lons: ArrayLike, lat3: Any, lon3: Any
+    lats: ArrayLike,
+    lons: ArrayLike,
+    lat3: Any,
+    lon3: Any,
+    *,
+    threads: int | None = None,
 ) -> tuple[int, float, float] | tuple[NDArray[np.intp], FloatArray, FloatArray]:
     """Find the closest finite WGS84 rhumb leg of a polyline to `(lat3, lon3)`.
 
@@ -4786,6 +4927,8 @@ def rhumb_nearest_on_path(
         1-D equal-length polyline vertex arrays (`M >= 2`).
     lat3, lon3 : float or array_like
         Query point latitude(s) and longitude(s) in degrees.
+    threads : int or None, default=None
+        Optional worker thread count override (`>= 1`).
 
     Returns
     -------
@@ -4805,6 +4948,8 @@ def rhumb_nearest_on_path(
     >>> (idx, round(xtd, 1), round(atd, 1))
     (0, -55287.2, 111319.5)
     """
+    _check_rhumb_threads(threads)
+    t = None if threads is None else int(threads)
     la, lo = _as_vertex_arrays(lats, lons)
     if la.shape[0] < 2:
         raise ValueError(f"Polyline must contain at least 2 vertices, got {la.shape[0]}.")
@@ -4812,12 +4957,16 @@ def rhumb_nearest_on_path(
     if type(lat3) is float and type(lon3) is float:
         if not (-90.0 <= lat3 <= 90.0 and _isfinite(lon3)):
             return -1, _NAN, _NAN
-        gb = _active_geodesic_bundle()
-        if gb.rhumb_nearest_on_path_full_scalar is not None:
-            r_idx, r_xtd, r_atd = gb.rhumb_nearest_on_path_full_scalar(la, lo, lat3, lon3)
+        lb = _active_lines_bundle()
+        if lb.rhumb_nearest_on_path_full_scalar is not None:
+            r_idx, r_xtd, r_atd = lb.rhumb_nearest_on_path_full_scalar(la, lo, lat3, lon3)
             return int(r_idx), float(r_xtd), float(r_atd)
         idx_1, xtd_1, atd_1 = _nearest_on_path_rhumb_batch(
-            la, lo, np.array([lat3], dtype=np.float64), np.array([lon3], dtype=np.float64)
+            la,
+            lo,
+            np.array([lat3], dtype=np.float64),
+            np.array([lon3], dtype=np.float64),
+            threads=t,
         )
         return int(idx_1[0]), float(xtd_1[0]), float(atd_1[0])
 
@@ -4828,12 +4977,12 @@ def rhumb_nearest_on_path(
         lo3 = float(qlo_raw.item())
         if not (-90.0 <= la3 <= 90.0 and _isfinite(lo3)):
             return -1, _NAN, _NAN
-        gb = _active_geodesic_bundle()
-        if gb.rhumb_nearest_on_path_full_scalar is not None:
-            r_idx, r_xtd, r_atd = gb.rhumb_nearest_on_path_full_scalar(la, lo, la3, lo3)
+        lb = _active_lines_bundle()
+        if lb.rhumb_nearest_on_path_full_scalar is not None:
+            r_idx, r_xtd, r_atd = lb.rhumb_nearest_on_path_full_scalar(la, lo, la3, lo3)
             return int(r_idx), float(r_xtd), float(r_atd)
         idx_1, xtd_1, atd_1 = _nearest_on_path_rhumb_batch(
-            la, lo, np.array([la3], dtype=np.float64), np.array([lo3], dtype=np.float64)
+            la, lo, np.array([la3], dtype=np.float64), np.array([lo3], dtype=np.float64), threads=t
         )
         return int(idx_1[0]), float(xtd_1[0]), float(atd_1[0])
 
@@ -4851,7 +5000,7 @@ def rhumb_nearest_on_path(
         )
     qla_f = np.ascontiguousarray(qla_b, dtype=np.float64).reshape(-1)
     qlo_f = np.ascontiguousarray(qlo_b, dtype=np.float64).reshape(-1)
-    o_idx, o_xtd, o_atd = _nearest_on_path_rhumb_batch(la, lo, qla_f, qlo_f)
+    o_idx, o_xtd, o_atd = _nearest_on_path_rhumb_batch(la, lo, qla_f, qlo_f, threads=t)
     return o_idx.reshape(q_shape), o_xtd.reshape(q_shape), o_atd.reshape(q_shape)
 
 

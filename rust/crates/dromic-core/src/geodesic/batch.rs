@@ -14,7 +14,7 @@
 use crate::geodesic::scalar::{
     GeodesicEllipsoid, WGS84_GEOD, geodesic_azimuth_ellipsoid_scalar,
     geodesic_direct_ellipsoid_scalar, geodesic_distance_ellipsoid_scalar,
-    geodesic_inverse_ellipsoid_scalar,
+    geodesic_inverse_ellipsoid_scalar, geodesic_inverse_full_ellipsoid_scalar,
 };
 use crate::geodesic::simd::{
     ELL_CUSTOM, ELL_SPHERE, ELL_WGS84, GeodSimdParams, MODE_AZI, MODE_BOTH, MODE_DIST,
@@ -81,11 +81,10 @@ fn eval_inv_chunk_simd<S: SimdF64, T: FloatSlice + ?Sized, const ELL_KIND: u8, c
     mut out_s12: Option<&mut [f64]>,
 ) {
     let lanes = S::LANES;
+    debug_assert!(lanes <= 8);
     let all_bits = all_lanes_mask::<S>();
     let n = hi - lo;
-    // Align SIMD loop to 8-element blocks (divisible by 1, 2, 4, 8) so every ISA runs identical
-    // SIMD on 0..vec_end and exact scalar on vec_end..n (0-ULP cross-ISA + 0-ULP 1-el == scalar).
-    let vec_end = (n / 8) * 8;
+    let vec_end = (n / lanes) * lanes;
 
     let mut off = 0usize;
     while off < vec_end {
@@ -166,33 +165,75 @@ fn eval_inv_chunk_simd<S: SimdF64, T: FloatSlice + ?Sized, const ELL_KIND: u8, c
         off += lanes;
     }
 
-    // Scalar tail (0..7 elements, identical across all ISAs & matches scalar APIs to 0 ULP).
-    while off < n {
-        let idx = lo + off;
-        let (a1, a2, s) = inv_scalar_fallback(
-            ell,
-            MODE,
-            lat1.get_f64(idx),
-            lon1.get_f64(idx),
-            lat2.get_f64(idx),
-            lon2.get_f64(idx),
-        );
-        if MODE != MODE_DIST
-            && let Some(ref mut oa1) = out_azi1
-        {
-            oa1[off] = a1;
+    // Uniform stack-padded SIMD tail (1..lanes-1 elements) preserving 0-ULP cross-ISA & 1T==MT.
+    if off < n {
+        let rem = n - off;
+        let base = lo + off;
+        let rem_mask = (1u32 << rem) - 1;
+        let mut b_la1 = [lat1.get_f64(base); 8];
+        let mut b_lo1 = [lon1.get_f64(base); 8];
+        let mut b_la2 = [lat2.get_f64(base); 8];
+        let mut b_lo2 = [lon2.get_f64(base); 8];
+        for k in 1..rem {
+            let idx = base + k;
+            b_la1[k] = lat1.get_f64(idx);
+            b_lo1[k] = lon1.get_f64(idx);
+            b_la2[k] = lat2.get_f64(idx);
+            b_lo2[k] = lon2.get_f64(idx);
         }
-        if MODE == MODE_BOTH
-            && let Some(ref mut oa2) = out_azi2
-        {
-            oa2[off] = a2;
+        let la1_v = S::load_unaligned(&b_la1);
+        let lo1_v = S::load_unaligned(&b_lo1);
+        let la2_v = S::load_unaligned(&b_la2);
+        let lo2_v = S::load_unaligned(&b_lo2);
+
+        let (az1, az2, s12, ok) =
+            inverse_lanes_simd::<S, ELL_KIND, MODE>(la1_v, lo1_v, la2_v, lo2_v, params);
+        let ok_bits = S::bitmask(ok) & rem_mask;
+        if ok_bits != 0 {
+            if MODE != MODE_DIST
+                && let Some(ref mut oa1) = out_azi1
+            {
+                let mut tmp = [0.0_f64; 8];
+                az1.store_unaligned(&mut tmp);
+                oa1[off..n].copy_from_slice(&tmp[..rem]);
+            }
+            if MODE == MODE_BOTH
+                && let Some(ref mut oa2) = out_azi2
+            {
+                let mut tmp = [0.0_f64; 8];
+                az2.store_unaligned(&mut tmp);
+                oa2[off..n].copy_from_slice(&tmp[..rem]);
+            }
+            if MODE != MODE_AZI
+                && let Some(ref mut os) = out_s12
+            {
+                let mut tmp = [0.0_f64; 8];
+                s12.store_unaligned(&mut tmp);
+                os[off..n].copy_from_slice(&tmp[..rem]);
+            }
         }
-        if MODE != MODE_AZI
-            && let Some(ref mut os) = out_s12
-        {
-            os[off] = s;
+        let mut bad = (!ok_bits) & rem_mask;
+        while bad != 0 {
+            let k = bad.trailing_zeros() as usize;
+            let (a1, a2, s) =
+                inv_scalar_fallback(ell, MODE, b_la1[k], b_lo1[k], b_la2[k], b_lo2[k]);
+            if MODE != MODE_DIST
+                && let Some(ref mut oa1) = out_azi1
+            {
+                oa1[off + k] = a1;
+            }
+            if MODE == MODE_BOTH
+                && let Some(ref mut oa2) = out_azi2
+            {
+                oa2[off + k] = a2;
+            }
+            if MODE != MODE_AZI
+                && let Some(ref mut os) = out_s12
+            {
+                os[off + k] = s;
+            }
+            bad &= bad - 1;
         }
-        off += 1;
     }
 }
 
@@ -325,6 +366,19 @@ fn run_inv_batch<T: FloatSlice + ?Sized>(
     if n == 0 {
         return;
     }
+    if n == 1 {
+        let (a1, a2, s) = geodesic_inverse_ellipsoid_scalar(
+            lat1.get_f64(0),
+            lon1.get_f64(0),
+            lat2.get_f64(0),
+            lon2.get_f64(0),
+            ell,
+        );
+        out_azi1[0] = a1;
+        out_azi2[0] = a2;
+        out_s12[0] = s;
+        return;
+    }
     let ell_kind = select_ell_kind(ell, is_wgs84);
     let params = if is_wgs84 {
         GeodSimdParams::WGS84
@@ -401,6 +455,16 @@ fn run_dist_batch<T: FloatSlice + ?Sized>(
     if n == 0 {
         return;
     }
+    if n == 1 {
+        out_s12[0] = geodesic_distance_ellipsoid_scalar(
+            lat1.get_f64(0),
+            lon1.get_f64(0),
+            lat2.get_f64(0),
+            lon2.get_f64(0),
+            ell,
+        );
+        return;
+    }
     let ell_kind = select_ell_kind(ell, is_wgs84);
     let params = if is_wgs84 {
         GeodSimdParams::WGS84
@@ -471,6 +535,16 @@ fn run_azi_batch<T: FloatSlice + ?Sized>(
         .min(lon2.len())
         .min(out_azi1.len());
     if n == 0 {
+        return;
+    }
+    if n == 1 {
+        out_azi1[0] = geodesic_azimuth_ellipsoid_scalar(
+            lat1.get_f64(0),
+            lon1.get_f64(0),
+            lat2.get_f64(0),
+            lon2.get_f64(0),
+            ell,
+        );
         return;
     }
     let ell_kind = select_ell_kind(ell, is_wgs84);
@@ -545,9 +619,10 @@ fn eval_dir_chunk_simd<S: SimdF64, T: FloatSlice + ?Sized, const ELL_KIND: u8>(
     out_azi2: &mut [f64],
 ) {
     let lanes = S::LANES;
+    debug_assert!(lanes <= 8);
     let all_bits = all_lanes_mask::<S>();
     let n = hi - lo;
-    let vec_end = (n / 8) * 8;
+    let vec_end = (n / lanes) * lanes;
 
     let mut off = 0usize;
     while off < vec_end {
@@ -590,20 +665,49 @@ fn eval_dir_chunk_simd<S: SimdF64, T: FloatSlice + ?Sized, const ELL_KIND: u8>(
         off += lanes;
     }
 
-    // Scalar tail (0..7 elements, identical across all ISAs & matches scalar APIs to 0 ULP).
-    while off < n {
-        let idx = lo + off;
-        let (r_la, r_lo, r_az) = geodesic_direct_ellipsoid_scalar(
-            lat1.get_f64(idx),
-            lon1.get_f64(idx),
-            azi1.get_f64(idx),
-            s12.get_f64(idx),
-            ell,
-        );
-        out_lat2[off] = r_la;
-        out_lon2[off] = r_lo;
-        out_azi2[off] = r_az;
-        off += 1;
+    // Uniform stack-padded SIMD tail (1..lanes-1 elements) preserving 0-ULP cross-ISA & 1T==MT.
+    if off < n {
+        let rem = n - off;
+        let base = lo + off;
+        let rem_mask = (1u32 << rem) - 1;
+        let mut b_la1 = [lat1.get_f64(base); 8];
+        let mut b_lo1 = [lon1.get_f64(base); 8];
+        let mut b_az1 = [azi1.get_f64(base); 8];
+        let mut b_s12 = [s12.get_f64(base); 8];
+        for k in 1..rem {
+            let idx = base + k;
+            b_la1[k] = lat1.get_f64(idx);
+            b_lo1[k] = lon1.get_f64(idx);
+            b_az1[k] = azi1.get_f64(idx);
+            b_s12[k] = s12.get_f64(idx);
+        }
+        let la1_v = S::load_unaligned(&b_la1);
+        let lo1_v = S::load_unaligned(&b_lo1);
+        let az1_v = S::load_unaligned(&b_az1);
+        let s12_v = S::load_unaligned(&b_s12);
+
+        let (la2, lo2, az2, ok) =
+            direct_lanes_simd::<S, ELL_KIND>(la1_v, lo1_v, az1_v, s12_v, params);
+        let ok_bits = S::bitmask(ok) & rem_mask;
+        if ok_bits != 0 {
+            let mut tmp = [0.0_f64; 8];
+            la2.store_unaligned(&mut tmp);
+            out_lat2[off..n].copy_from_slice(&tmp[..rem]);
+            lo2.store_unaligned(&mut tmp);
+            out_lon2[off..n].copy_from_slice(&tmp[..rem]);
+            az2.store_unaligned(&mut tmp);
+            out_azi2[off..n].copy_from_slice(&tmp[..rem]);
+        }
+        let mut bad = (!ok_bits) & rem_mask;
+        while bad != 0 {
+            let k = bad.trailing_zeros() as usize;
+            let (r_la, r_lo, r_az) =
+                geodesic_direct_ellipsoid_scalar(b_la1[k], b_lo1[k], b_az1[k], b_s12[k], ell);
+            out_lat2[off + k] = r_la;
+            out_lon2[off + k] = r_lo;
+            out_azi2[off + k] = r_az;
+            bad &= bad - 1;
+        }
     }
 }
 
@@ -721,6 +825,19 @@ fn run_dir_batch<T: FloatSlice + ?Sized>(
         .min(out_lon2.len())
         .min(out_azi2.len());
     if n == 0 {
+        return;
+    }
+    if n == 1 {
+        let (r_la, r_lo, r_az) = geodesic_direct_ellipsoid_scalar(
+            lat1.get_f64(0),
+            lon1.get_f64(0),
+            azi1.get_f64(0),
+            s12.get_f64(0),
+            ell,
+        );
+        out_lat2[0] = r_la;
+        out_lon2[0] = r_lo;
+        out_azi2[0] = r_az;
         return;
     }
     let ell_kind = select_ell_kind(ell, is_wgs84);
@@ -851,8 +968,9 @@ fn eval_hoisted_inv_chunk_simd<
     }
 
     let lanes = S::LANES;
+    debug_assert!(lanes <= 8);
     let all_bits = all_lanes_mask::<S>();
-    let vec_end = (n / 8) * 8;
+    let vec_end = (n / lanes) * lanes;
 
     let mut off = 0usize;
     while off < vec_end {
@@ -934,30 +1052,78 @@ fn eval_hoisted_inv_chunk_simd<
         off += lanes;
     }
 
-    while off < n {
-        let idx = lo + off;
-        let (la1, lo1, la2, lo2) = if fixed_is_start {
-            (fixed.lat, fixed.lon, lats.get_f64(idx), lons.get_f64(idx))
-        } else {
-            (lats.get_f64(idx), lons.get_f64(idx), fixed.lat, fixed.lon)
-        };
-        let (a1, a2, s) = inv_scalar_fallback(ell, MODE, la1, lo1, la2, lo2);
-        if MODE != MODE_DIST
-            && let Some(ref mut oa1) = out_azi1
-        {
-            oa1[off] = a1;
+    // Uniform stack-padded SIMD tail (1..lanes-1 elements) preserving 0-ULP cross-ISA & 1T==MT.
+    if off < n {
+        let rem = n - off;
+        let base = lo + off;
+        let rem_mask = (1u32 << rem) - 1;
+        let mut b_la = [lats.get_f64(base); 8];
+        let mut b_lo = [lons.get_f64(base); 8];
+        for k in 1..rem {
+            let idx = base + k;
+            b_la[k] = lats.get_f64(idx);
+            b_lo[k] = lons.get_f64(idx);
         }
-        if MODE == MODE_BOTH
-            && let Some(ref mut oa2) = out_azi2
-        {
-            oa2[off] = a2;
+        let v_la = S::load_unaligned(&b_la);
+        let v_lo = S::load_unaligned(&b_lo);
+
+        let (az1, az2, s12, ok) = inverse_hoisted_lanes_simd::<S, ELL_KIND, MODE>(
+            fixed,
+            fixed_is_start,
+            v_la,
+            v_lo,
+            params,
+        );
+        let ok_bits = S::bitmask(ok) & rem_mask;
+        if ok_bits != 0 {
+            if MODE != MODE_DIST
+                && let Some(ref mut oa1) = out_azi1
+            {
+                let mut tmp = [0.0_f64; 8];
+                az1.store_unaligned(&mut tmp);
+                oa1[off..n].copy_from_slice(&tmp[..rem]);
+            }
+            if MODE == MODE_BOTH
+                && let Some(ref mut oa2) = out_azi2
+            {
+                let mut tmp = [0.0_f64; 8];
+                az2.store_unaligned(&mut tmp);
+                oa2[off..n].copy_from_slice(&tmp[..rem]);
+            }
+            if MODE != MODE_AZI
+                && let Some(ref mut os) = out_s12
+            {
+                let mut tmp = [0.0_f64; 8];
+                s12.store_unaligned(&mut tmp);
+                os[off..n].copy_from_slice(&tmp[..rem]);
+            }
         }
-        if MODE != MODE_AZI
-            && let Some(ref mut os) = out_s12
-        {
-            os[off] = s;
+        let mut bad = (!ok_bits) & rem_mask;
+        while bad != 0 {
+            let k = bad.trailing_zeros() as usize;
+            let (la1, lo1, la2, lo2) = if fixed_is_start {
+                (fixed.lat, fixed.lon, b_la[k], b_lo[k])
+            } else {
+                (b_la[k], b_lo[k], fixed.lat, fixed.lon)
+            };
+            let (a1, a2, s) = inv_scalar_fallback(ell, MODE, la1, lo1, la2, lo2);
+            if MODE != MODE_DIST
+                && let Some(ref mut oa1) = out_azi1
+            {
+                oa1[off + k] = a1;
+            }
+            if MODE == MODE_BOTH
+                && let Some(ref mut oa2) = out_azi2
+            {
+                oa2[off + k] = a2;
+            }
+            if MODE != MODE_AZI
+                && let Some(ref mut os) = out_s12
+            {
+                os[off + k] = s;
+            }
+            bad &= bad - 1;
         }
-        off += 1;
     }
 }
 
@@ -1078,6 +1244,18 @@ fn run_hoisted_inv<T: FloatSlice + ?Sized>(
     if n == 0 {
         return;
     }
+    if n == 1 {
+        let (la1, lo1, la2, lo2) = if fixed_is_start {
+            (fixed_lat, fixed_lon, lats.get_f64(0), lons.get_f64(0))
+        } else {
+            (lats.get_f64(0), lons.get_f64(0), fixed_lat, fixed_lon)
+        };
+        let (a1, a2, s) = geodesic_inverse_ellipsoid_scalar(la1, lo1, la2, lo2, ell);
+        out_azi1[0] = a1;
+        out_azi2[0] = a2;
+        out_s12[0] = s;
+        return;
+    }
     let fixed = dispatch(PrecompVertexKernel {
         lat: fixed_lat,
         lon: fixed_lon,
@@ -1161,6 +1339,15 @@ fn run_hoisted_dist<T: FloatSlice + ?Sized>(
     if n == 0 {
         return;
     }
+    if n == 1 {
+        let (la1, lo1, la2, lo2) = if fixed_is_start {
+            (fixed_lat, fixed_lon, lats.get_f64(0), lons.get_f64(0))
+        } else {
+            (lats.get_f64(0), lons.get_f64(0), fixed_lat, fixed_lon)
+        };
+        out_s12[0] = geodesic_distance_ellipsoid_scalar(la1, lo1, la2, lo2, ell);
+        return;
+    }
     let fixed = dispatch(PrecompVertexKernel {
         lat: fixed_lat,
         lon: fixed_lon,
@@ -1236,6 +1423,15 @@ fn run_hoisted_azi<T: FloatSlice + ?Sized>(
 ) {
     let n = lats.len().min(lons.len()).min(out_azi1.len());
     if n == 0 {
+        return;
+    }
+    if n == 1 {
+        let (la1, lo1, la2, lo2) = if fixed_is_start {
+            (fixed_lat, fixed_lon, lats.get_f64(0), lons.get_f64(0))
+        } else {
+            (lats.get_f64(0), lons.get_f64(0), fixed_lat, fixed_lon)
+        };
+        out_azi1[0] = geodesic_azimuth_ellipsoid_scalar(la1, lo1, la2, lo2, ell);
         return;
     }
     let fixed = dispatch(PrecompVertexKernel {
@@ -1332,8 +1528,9 @@ fn eval_dir_1tok_chunk_simd<S: SimdF64, T: FloatSlice + ?Sized, const ELL_KIND: 
     }
 
     let lanes = S::LANES;
+    debug_assert!(lanes <= 8);
     let all_bits = all_lanes_mask::<S>();
-    let vec_end = (n / 8) * 8;
+    let vec_end = (n / lanes) * lanes;
 
     let mut off = 0usize;
     while off < vec_end {
@@ -1374,19 +1571,42 @@ fn eval_dir_1tok_chunk_simd<S: SimdF64, T: FloatSlice + ?Sized, const ELL_KIND: 
         off += lanes;
     }
 
-    while off < n {
-        let idx = lo + off;
-        let (r_la, r_lo, r_az) = geodesic_direct_ellipsoid_scalar(
-            start.lat1,
-            start.lon1,
-            azi1.get_f64(idx),
-            s12.get_f64(idx),
-            ell,
-        );
-        out_lat2[off] = r_la;
-        out_lon2[off] = r_lo;
-        out_azi2[off] = r_az;
-        off += 1;
+    // Uniform stack-padded SIMD tail (1..lanes-1 elements) preserving 0-ULP cross-ISA & 1T==MT.
+    if off < n {
+        let rem = n - off;
+        let base = lo + off;
+        let rem_mask = (1u32 << rem) - 1;
+        let mut b_az = [azi1.get_f64(base); 8];
+        let mut b_s12 = [s12.get_f64(base); 8];
+        for k in 1..rem {
+            let idx = base + k;
+            b_az[k] = azi1.get_f64(idx);
+            b_s12[k] = s12.get_f64(idx);
+        }
+        let az_v = S::load_unaligned(&b_az);
+        let s12_v = S::load_unaligned(&b_s12);
+
+        let (la2, lo2, az2, ok) = direct_1tok_lanes_simd::<S, ELL_KIND>(start, az_v, s12_v, params);
+        let ok_bits = S::bitmask(ok) & rem_mask;
+        if ok_bits != 0 {
+            let mut tmp = [0.0_f64; 8];
+            la2.store_unaligned(&mut tmp);
+            out_lat2[off..n].copy_from_slice(&tmp[..rem]);
+            lo2.store_unaligned(&mut tmp);
+            out_lon2[off..n].copy_from_slice(&tmp[..rem]);
+            az2.store_unaligned(&mut tmp);
+            out_azi2[off..n].copy_from_slice(&tmp[..rem]);
+        }
+        let mut bad = (!ok_bits) & rem_mask;
+        while bad != 0 {
+            let k = bad.trailing_zeros() as usize;
+            let (r_la, r_lo, r_az) =
+                geodesic_direct_ellipsoid_scalar(start.lat1, start.lon1, b_az[k], b_s12[k], ell);
+            out_lat2[off + k] = r_la;
+            out_lon2[off + k] = r_lo;
+            out_azi2[off + k] = r_az;
+            bad &= bad - 1;
+        }
     }
 }
 
@@ -1496,6 +1716,14 @@ fn run_dir_1tok<T: FloatSlice + ?Sized>(
         .min(out_lon2.len())
         .min(out_azi2.len());
     if n == 0 {
+        return;
+    }
+    if n == 1 {
+        let (r_la, r_lo, r_az) =
+            geodesic_direct_ellipsoid_scalar(lat1, lon1, azi1.get_f64(0), s12.get_f64(0), ell);
+        out_lat2[0] = r_la;
+        out_lon2[0] = r_lo;
+        out_azi2[0] = r_az;
         return;
     }
     let start = dispatch(PrecompDirectStartKernel { lat1, lon1, ell });
@@ -2518,11 +2746,154 @@ pub fn geodesic_direct_1tok_ellipsoid_f32(
 }
 
 // ---------------------------------------------------------------------------
+// Public Differential Inverse Batch APIs (`f64`, WGS84 & Custom Ellipsoid)
+// ---------------------------------------------------------------------------
+
+/// Rayon-parallelized full Karney (2013) differential inverse geodesic batch on an arbitrary
+/// [`GeodesicEllipsoid`].
+///
+/// Writes `(azi1, azi2, s12, a12, m12, big_m12, big_m21, big_s12)` per element with `0-ULP`
+/// `1T == MT == scalar` determinism.
+#[allow(clippy::too_many_arguments)]
+pub fn geodesic_inverse_full_ellipsoid_f64(
+    lat1: &[f64],
+    lon1: &[f64],
+    lat2: &[f64],
+    lon2: &[f64],
+    ell: &GeodesicEllipsoid,
+    out_azi1: &mut [f64],
+    out_azi2: &mut [f64],
+    out_s12: &mut [f64],
+    out_a12: &mut [f64],
+    out_m12: &mut [f64],
+    out_big_m12: &mut [f64],
+    out_big_m21: &mut [f64],
+    out_big_s12: &mut [f64],
+    opts: ExecOpts,
+) {
+    let n = lat1
+        .len()
+        .min(lon1.len())
+        .min(lat2.len())
+        .min(lon2.len())
+        .min(out_azi1.len())
+        .min(out_azi2.len())
+        .min(out_s12.len())
+        .min(out_a12.len())
+        .min(out_m12.len())
+        .min(out_big_m12.len())
+        .min(out_big_m21.len())
+        .min(out_big_s12.len());
+    if n == 0 {
+        return;
+    }
+    run_with_opts(n, opts, |is_par, nt| {
+        #[cfg(feature = "rayon")]
+        if is_par {
+            use rayon::prelude::*;
+            let tile = compute_tile_size(n, 8, nt);
+            (
+                out_azi1[..n].par_chunks_mut(tile),
+                out_azi2[..n].par_chunks_mut(tile),
+                out_s12[..n].par_chunks_mut(tile),
+                out_a12[..n].par_chunks_mut(tile),
+            )
+                .into_par_iter()
+                .zip(
+                    (
+                        out_m12[..n].par_chunks_mut(tile),
+                        out_big_m12[..n].par_chunks_mut(tile),
+                        out_big_m21[..n].par_chunks_mut(tile),
+                        out_big_s12[..n].par_chunks_mut(tile),
+                    )
+                        .into_par_iter(),
+                )
+                .enumerate()
+                .for_each(
+                    |(c, ((az1_b, az2_b, s_b, a12_b), (m12_b, bm12_b, bm21_b, bs12_b)))| {
+                        let base = c * tile;
+                        for k in 0..s_b.len() {
+                            let idx = base + k;
+                            let (a1, a2, s, a12, m12, bm12, bm21, bs12) =
+                                geodesic_inverse_full_ellipsoid_scalar(
+                                    lat1[idx], lon1[idx], lat2[idx], lon2[idx], ell,
+                                );
+                            az1_b[k] = a1;
+                            az2_b[k] = a2;
+                            s_b[k] = s;
+                            a12_b[k] = a12;
+                            m12_b[k] = m12;
+                            bm12_b[k] = bm12;
+                            bm21_b[k] = bm21;
+                            bs12_b[k] = bs12;
+                        }
+                    },
+                );
+            return;
+        }
+        let _ = (is_par, nt);
+        for i in 0..n {
+            let (a1, a2, s, a12, m12, bm12, bm21, bs12) =
+                geodesic_inverse_full_ellipsoid_scalar(lat1[i], lon1[i], lat2[i], lon2[i], ell);
+            out_azi1[i] = a1;
+            out_azi2[i] = a2;
+            out_s12[i] = s;
+            out_a12[i] = a12;
+            out_m12[i] = m12;
+            out_big_m12[i] = bm12;
+            out_big_m21[i] = bm21;
+            out_big_s12[i] = bs12;
+        }
+    });
+}
+
+/// Rayon-parallelized full Karney (2013) differential inverse geodesic batch on WGS84.
+///
+/// Writes `(azi1, azi2, s12, a12, m12, big_m12, big_m21, big_s12)` per element with `0-ULP`
+/// `1T == MT == scalar` determinism.
+#[allow(clippy::too_many_arguments)]
+pub fn geodesic_inverse_full_wgs84_f64(
+    lat1: &[f64],
+    lon1: &[f64],
+    lat2: &[f64],
+    lon2: &[f64],
+    out_azi1: &mut [f64],
+    out_azi2: &mut [f64],
+    out_s12: &mut [f64],
+    out_a12: &mut [f64],
+    out_m12: &mut [f64],
+    out_big_m12: &mut [f64],
+    out_big_m21: &mut [f64],
+    out_big_s12: &mut [f64],
+    opts: ExecOpts,
+) {
+    geodesic_inverse_full_ellipsoid_f64(
+        lat1,
+        lon1,
+        lat2,
+        lon2,
+        &WGS84_GEOD,
+        out_azi1,
+        out_azi2,
+        out_s12,
+        out_a12,
+        out_m12,
+        out_big_m12,
+        out_big_m21,
+        out_big_s12,
+        opts,
+    );
+}
+
+// ---------------------------------------------------------------------------
 // Comprehensive Verification Suite
 // ---------------------------------------------------------------------------
 
-#[cfg(all(test, feature = "std"))]
+#[cfg(test)]
 mod tests {
+    #[cfg(not(feature = "std"))]
+    use std::{println, vec, vec::Vec};
+
     use super::*;
     use crate::geodesic::scalar::{geodesic_direct_scalar, geodesic_inverse_scalar};
     use crate::simd::{CpuIsa, dispatch_isa, host_supports};
@@ -2886,8 +3257,9 @@ mod tests {
 
     #[test]
     fn cross_isa_zero_ulp_determinism() {
-        // Test prime length n = 131 so full vectors AND padded tail are verified bit-for-bit!
-        let n = 131;
+        // Test every tail length N = 1..=17 plus prime length N = 131 across all host ISAs
+        // for inverse, direct, hoisted inverse, and hoisted direct (0-ULP cross-ISA!).
+        let max_n = 131;
         let StratifiedDataset {
             la1,
             lo1,
@@ -2895,7 +3267,7 @@ mod tests {
             lo2,
             azi: azi_in,
             s12: s_in,
-        } = build_stratified_dataset(n);
+        } = build_stratified_dataset(max_n);
         let params = GeodSimdParams::WGS84;
 
         let mut isas = vec![CpuIsa::Scalar];
@@ -2909,101 +3281,247 @@ mod tests {
             isas.push(CpuIsa::Neon);
         }
 
-        let mut ref_a1 = vec![0.0; n];
-        let mut ref_a2 = vec![0.0; n];
-        let mut ref_s = vec![0.0; n];
-        let mut ref_dla = vec![0.0; n];
-        let mut ref_dlo = vec![0.0; n];
-        let mut ref_daz = vec![0.0; n];
+        let lengths: [usize; 18] = [
+            1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 131,
+        ];
+        for &n in &lengths {
+            let mut ref_a1 = vec![0.0; n];
+            let mut ref_a2 = vec![0.0; n];
+            let mut ref_s = vec![0.0; n];
+            let mut ref_dla = vec![0.0; n];
+            let mut ref_dlo = vec![0.0; n];
+            let mut ref_daz = vec![0.0; n];
+            let mut ref_ha1 = vec![0.0; n];
+            let mut ref_ha2 = vec![0.0; n];
+            let mut ref_hs = vec![0.0; n];
+            let mut ref_hdla = vec![0.0; n];
+            let mut ref_hdlo = vec![0.0; n];
+            let mut ref_hdaz = vec![0.0; n];
 
-        for (idx_isa, &isa) in isas.iter().enumerate() {
-            let mut a1 = vec![0.0; n];
-            let mut a2 = vec![0.0; n];
-            let mut s = vec![0.0; n];
-            let mut dla = vec![0.0; n];
-            let mut dlo = vec![0.0; n];
-            let mut daz = vec![0.0; n];
+            for (idx_isa, &isa) in isas.iter().enumerate() {
+                let mut a1 = vec![0.0; n];
+                let mut a2 = vec![0.0; n];
+                let mut s = vec![0.0; n];
+                let mut dla = vec![0.0; n];
+                let mut dlo = vec![0.0; n];
+                let mut daz = vec![0.0; n];
+                let mut ha1 = vec![0.0; n];
+                let mut ha2 = vec![0.0; n];
+                let mut hs = vec![0.0; n];
+                let mut hdla = vec![0.0; n];
+                let mut hdlo = vec![0.0; n];
+                let mut hdaz = vec![0.0; n];
 
-            dispatch_isa(
-                isa,
-                InvBatchKernel::<[f64], ELL_WGS84, MODE_BOTH> {
-                    lat1: &la1[..],
-                    lon1: &lo1[..],
-                    lat2: &la2[..],
-                    lon2: &lo2[..],
-                    ell: &WGS84_GEOD,
-                    params: &params,
-                    lo: 0,
-                    hi: n,
-                    out_azi1: Some(&mut a1),
-                    out_azi2: Some(&mut a2),
-                    out_s12: Some(&mut s),
-                },
-            );
-            dispatch_isa(
-                isa,
-                DirBatchKernel::<[f64], ELL_WGS84> {
-                    lat1: &la1[..],
-                    lon1: &lo1[..],
-                    azi1: &azi_in[..],
-                    s12: &s_in[..],
-                    ell: &WGS84_GEOD,
-                    params: &params,
-                    lo: 0,
-                    hi: n,
-                    out_lat2: &mut dla,
-                    out_lon2: &mut dlo,
-                    out_azi2: &mut daz,
-                },
-            );
+                let fixed = dispatch_isa(
+                    isa,
+                    PrecompVertexKernel {
+                        lat: 37.7749,
+                        lon: -122.4194,
+                        ell: &WGS84_GEOD,
+                    },
+                );
+                let start = dispatch_isa(
+                    isa,
+                    PrecompDirectStartKernel {
+                        lat1: 51.5074,
+                        lon1: -0.1278,
+                        ell: &WGS84_GEOD,
+                    },
+                );
 
-            if idx_isa == 0 {
-                ref_a1 = a1;
-                ref_a2 = a2;
-                ref_s = s;
-                ref_dla = dla;
-                ref_dlo = dlo;
-                ref_daz = daz;
-            } else {
-                for i in 0..n {
-                    assert_eq!(
-                        a1[i].to_bits(),
-                        ref_a1[i].to_bits(),
-                        "cross-ISA azi1 mismatch ({:?} vs Scalar) at {i}",
-                        isa
-                    );
-                    assert_eq!(
-                        a2[i].to_bits(),
-                        ref_a2[i].to_bits(),
-                        "cross-ISA azi2 mismatch ({:?} vs Scalar) at {i}",
-                        isa
-                    );
-                    assert_eq!(
-                        s[i].to_bits(),
-                        ref_s[i].to_bits(),
-                        "cross-ISA s12 mismatch ({:?} vs Scalar) at {i}",
-                        isa
-                    );
-                    assert_eq!(
-                        dla[i].to_bits(),
-                        ref_dla[i].to_bits(),
-                        "cross-ISA dir lat2 mismatch ({:?} vs Scalar) at {i}",
-                        isa
-                    );
-                    assert_eq!(
-                        dlo[i].to_bits(),
-                        ref_dlo[i].to_bits(),
-                        "cross-ISA dir lon2 mismatch ({:?} vs Scalar) at {i}",
-                        isa
-                    );
-                    assert_eq!(
-                        daz[i].to_bits(),
-                        ref_daz[i].to_bits(),
-                        "cross-ISA dir azi2 mismatch ({:?} vs Scalar) at {i}",
-                        isa
-                    );
+                dispatch_isa(
+                    isa,
+                    InvBatchKernel::<[f64], ELL_WGS84, MODE_BOTH> {
+                        lat1: &la1[..n],
+                        lon1: &lo1[..n],
+                        lat2: &la2[..n],
+                        lon2: &lo2[..n],
+                        ell: &WGS84_GEOD,
+                        params: &params,
+                        lo: 0,
+                        hi: n,
+                        out_azi1: Some(&mut a1),
+                        out_azi2: Some(&mut a2),
+                        out_s12: Some(&mut s),
+                    },
+                );
+                dispatch_isa(
+                    isa,
+                    DirBatchKernel::<[f64], ELL_WGS84> {
+                        lat1: &la1[..n],
+                        lon1: &lo1[..n],
+                        azi1: &azi_in[..n],
+                        s12: &s_in[..n],
+                        ell: &WGS84_GEOD,
+                        params: &params,
+                        lo: 0,
+                        hi: n,
+                        out_lat2: &mut dla,
+                        out_lon2: &mut dlo,
+                        out_azi2: &mut daz,
+                    },
+                );
+                dispatch_isa(
+                    isa,
+                    HoistedInvKernel::<[f64], ELL_WGS84, MODE_BOTH> {
+                        fixed: &fixed,
+                        fixed_is_start: true,
+                        lats: &la2[..n],
+                        lons: &lo2[..n],
+                        ell: &WGS84_GEOD,
+                        params: &params,
+                        lo: 0,
+                        hi: n,
+                        out_azi1: Some(&mut ha1),
+                        out_azi2: Some(&mut ha2),
+                        out_s12: Some(&mut hs),
+                    },
+                );
+                dispatch_isa(
+                    isa,
+                    Dir1ToKKernel::<[f64], ELL_WGS84> {
+                        start: &start,
+                        azi1: &azi_in[..n],
+                        s12: &s_in[..n],
+                        ell: &WGS84_GEOD,
+                        params: &params,
+                        lo: 0,
+                        hi: n,
+                        out_lat2: &mut hdla,
+                        out_lon2: &mut hdlo,
+                        out_azi2: &mut hdaz,
+                    },
+                );
+
+                if idx_isa == 0 {
+                    ref_a1 = a1;
+                    ref_a2 = a2;
+                    ref_s = s;
+                    ref_dla = dla;
+                    ref_dlo = dlo;
+                    ref_daz = daz;
+                    ref_ha1 = ha1;
+                    ref_ha2 = ha2;
+                    ref_hs = hs;
+                    ref_hdla = hdla;
+                    ref_hdlo = hdlo;
+                    ref_hdaz = hdaz;
+                } else {
+                    for i in 0..n {
+                        assert_eq!(
+                            a1[i].to_bits(),
+                            ref_a1[i].to_bits(),
+                            "cross-ISA azi1 mismatch ({:?} vs Scalar) at n={n} i={i}",
+                            isa
+                        );
+                        assert_eq!(
+                            a2[i].to_bits(),
+                            ref_a2[i].to_bits(),
+                            "cross-ISA azi2 mismatch ({:?} vs Scalar) at n={n} i={i}",
+                            isa
+                        );
+                        assert_eq!(
+                            s[i].to_bits(),
+                            ref_s[i].to_bits(),
+                            "cross-ISA s12 mismatch ({:?} vs Scalar) at n={n} i={i}",
+                            isa
+                        );
+                        assert_eq!(
+                            dla[i].to_bits(),
+                            ref_dla[i].to_bits(),
+                            "cross-ISA dir lat2 mismatch ({:?} vs Scalar) at n={n} i={i}",
+                            isa
+                        );
+                        assert_eq!(
+                            dlo[i].to_bits(),
+                            ref_dlo[i].to_bits(),
+                            "cross-ISA dir lon2 mismatch ({:?} vs Scalar) at n={n} i={i}",
+                            isa
+                        );
+                        assert_eq!(
+                            daz[i].to_bits(),
+                            ref_daz[i].to_bits(),
+                            "cross-ISA dir azi2 mismatch ({:?} vs Scalar) at n={n} i={i}",
+                            isa
+                        );
+                        assert_eq!(
+                            ha1[i].to_bits(),
+                            ref_ha1[i].to_bits(),
+                            "cross-ISA hoisted azi1 mismatch ({:?} vs Scalar) at n={n} i={i}",
+                            isa
+                        );
+                        assert_eq!(
+                            ha2[i].to_bits(),
+                            ref_ha2[i].to_bits(),
+                            "cross-ISA hoisted azi2 mismatch ({:?} vs Scalar) at n={n} i={i}",
+                            isa
+                        );
+                        assert_eq!(
+                            hs[i].to_bits(),
+                            ref_hs[i].to_bits(),
+                            "cross-ISA hoisted s12 mismatch ({:?} vs Scalar) at n={n} i={i}",
+                            isa
+                        );
+                        assert_eq!(
+                            hdla[i].to_bits(),
+                            ref_hdla[i].to_bits(),
+                            "cross-ISA 1tok lat2 mismatch ({:?} vs Scalar) at n={n} i={i}",
+                            isa
+                        );
+                        assert_eq!(
+                            hdlo[i].to_bits(),
+                            ref_hdlo[i].to_bits(),
+                            "cross-ISA 1tok lon2 mismatch ({:?} vs Scalar) at n={n} i={i}",
+                            isa
+                        );
+                        assert_eq!(
+                            hdaz[i].to_bits(),
+                            ref_hdaz[i].to_bits(),
+                            "cross-ISA 1tok azi2 mismatch ({:?} vs Scalar) at n={n} i={i}",
+                            isa
+                        );
+                    }
                 }
             }
+        }
+
+        // Verify 0-ULP 1T == MT determinism on n = 2049 (exercises a 1-element final Rayon chunk!).
+        let m = 2049;
+        let ds = build_stratified_dataset(m);
+        let mut a1_1t = vec![0.0; m];
+        let mut a2_1t = vec![0.0; m];
+        let mut s_1t = vec![0.0; m];
+        let mut a1_mt = vec![0.0; m];
+        let mut a2_mt = vec![0.0; m];
+        let mut s_mt = vec![0.0; m];
+        geodesic_inverse_batch_f64(
+            &ds.la1,
+            &ds.lo1,
+            &ds.la2,
+            &ds.lo2,
+            &mut a1_1t,
+            &mut a2_1t,
+            &mut s_1t,
+            ExecOpts::SERIAL,
+        );
+        geodesic_inverse_batch_f64(
+            &ds.la1,
+            &ds.lo1,
+            &ds.la2,
+            &ds.lo2,
+            &mut a1_mt,
+            &mut a2_mt,
+            &mut s_mt,
+            ExecOpts {
+                parallel: true,
+                parallel_threshold: 16,
+                threads: None,
+            },
+        );
+        for i in 0..m {
+            assert_eq!(a1_1t[i].to_bits(), a1_mt[i].to_bits(), "inv 1T!=MT at {i}");
+            assert_eq!(a2_1t[i].to_bits(), a2_mt[i].to_bits(), "inv 1T!=MT at {i}");
+            assert_eq!(s_1t[i].to_bits(), s_mt[i].to_bits(), "inv 1T!=MT at {i}");
         }
     }
 
@@ -3505,11 +4023,33 @@ mod tests {
             assert_eq!(z_az[k].to_bits(), sc_az.to_bits());
         }
 
-        // Tiny arrays (n = 1, 6 < 8) match scalar bit-for-bit across all ISAs
-        for tiny_n in [1usize, 6] {
+        // N == 1 matches scalar bit-for-bit; N = 2..=17 runs uniform SIMD tail matching ScalarF64 to 0 ULP
+        {
+            let mut ta1 = [0.0; 1];
+            let mut ta2 = [0.0; 1];
+            let mut ts = [0.0; 1];
+            geodesic_inverse_batch_f64(
+                &b_la1[..1],
+                &b_lo1[..1],
+                &b_la2[..1],
+                &b_lo2[..1],
+                &mut ta1,
+                &mut ta2,
+                &mut ts,
+                ExecOpts::SERIAL,
+            );
+            let (ra1, ra2, rd) = geodesic_inverse_scalar(b_la1[0], b_lo1[0], b_la2[0], b_lo2[0]);
+            assert_eq!(ta1[0].to_bits(), ra1.to_bits());
+            assert_eq!(ta2[0].to_bits(), ra2.to_bits());
+            assert_eq!(ts[0].to_bits(), rd.to_bits());
+        }
+        for tiny_n in 2usize..=17 {
             let mut ta1 = vec![0.0; tiny_n];
             let mut ta2 = vec![0.0; tiny_n];
             let mut ts = vec![0.0; tiny_n];
+            let mut sa1 = vec![0.0; tiny_n];
+            let mut sa2 = vec![0.0; tiny_n];
+            let mut ss = vec![0.0; tiny_n];
             geodesic_inverse_batch_f64(
                 &b_la1[..tiny_n],
                 &b_lo1[..tiny_n],
@@ -3520,13 +4060,166 @@ mod tests {
                 &mut ts,
                 ExecOpts::SERIAL,
             );
+            dispatch_isa(
+                CpuIsa::Scalar,
+                InvBatchKernel::<[f64], ELL_WGS84, MODE_BOTH> {
+                    lat1: &b_la1[..tiny_n],
+                    lon1: &b_lo1[..tiny_n],
+                    lat2: &b_la2[..tiny_n],
+                    lon2: &b_lo2[..tiny_n],
+                    ell: &WGS84_GEOD,
+                    params: &GeodSimdParams::WGS84,
+                    lo: 0,
+                    hi: tiny_n,
+                    out_azi1: Some(&mut sa1),
+                    out_azi2: Some(&mut sa2),
+                    out_s12: Some(&mut ss),
+                },
+            );
             for k in 0..tiny_n {
+                assert_eq!(ta1[k].to_bits(), sa1[k].to_bits());
+                assert_eq!(ta2[k].to_bits(), sa2[k].to_bits());
+                assert_eq!(ts[k].to_bits(), ss[k].to_bits());
                 let (ra1, ra2, rd) =
                     geodesic_inverse_scalar(b_la1[k], b_lo1[k], b_la2[k], b_lo2[k]);
-                assert_eq!(ta1[k].to_bits(), ra1.to_bits());
-                assert_eq!(ta2[k].to_bits(), ra2.to_bits());
-                assert_eq!(ts[k].to_bits(), rd.to_bits());
+                assert!((ts[k] - rd).abs() < 1.5e-8);
+                assert!(angle_err_deg(ta1[k], ra1) < 1e-10);
+                assert!(angle_err_deg(ta2[k], ra2) < 1e-10);
             }
         }
+    }
+
+    #[test]
+    fn geodesic_inverse_full_batch_1t_mt_scalar_exact() {
+        let n = 1029;
+        let ds = build_stratified_dataset(n);
+        let par_opts = ExecOpts {
+            parallel: true,
+            parallel_threshold: 16,
+            threads: None,
+        };
+
+        let mut a1_1t = vec![0.0; n];
+        let mut a2_1t = vec![0.0; n];
+        let mut s_1t = vec![0.0; n];
+        let mut a12_1t = vec![0.0; n];
+        let mut m12_1t = vec![0.0; n];
+        let mut bm12_1t = vec![0.0; n];
+        let mut bm21_1t = vec![0.0; n];
+        let mut bs12_1t = vec![0.0; n];
+
+        let mut a1_mt = vec![0.0; n];
+        let mut a2_mt = vec![0.0; n];
+        let mut s_mt = vec![0.0; n];
+        let mut a12_mt = vec![0.0; n];
+        let mut m12_mt = vec![0.0; n];
+        let mut bm12_mt = vec![0.0; n];
+        let mut bm21_mt = vec![0.0; n];
+        let mut bs12_mt = vec![0.0; n];
+
+        geodesic_inverse_full_wgs84_f64(
+            &ds.la1,
+            &ds.lo1,
+            &ds.la2,
+            &ds.lo2,
+            &mut a1_1t,
+            &mut a2_1t,
+            &mut s_1t,
+            &mut a12_1t,
+            &mut m12_1t,
+            &mut bm12_1t,
+            &mut bm21_1t,
+            &mut bs12_1t,
+            ExecOpts::SERIAL,
+        );
+        geodesic_inverse_full_wgs84_f64(
+            &ds.la1,
+            &ds.lo1,
+            &ds.la2,
+            &ds.lo2,
+            &mut a1_mt,
+            &mut a2_mt,
+            &mut s_mt,
+            &mut a12_mt,
+            &mut m12_mt,
+            &mut bm12_mt,
+            &mut bm21_mt,
+            &mut bs12_mt,
+            par_opts,
+        );
+        for i in 0..n {
+            let (ra1, ra2, rs, ra12, rm12, rbm12, rbm21, rbs12) =
+                geodesic_inverse_full_ellipsoid_scalar(
+                    ds.la1[i],
+                    ds.lo1[i],
+                    ds.la2[i],
+                    ds.lo2[i],
+                    &WGS84_GEOD,
+                );
+            assert_eq!(a1_1t[i].to_bits(), ra1.to_bits());
+            assert_eq!(a2_1t[i].to_bits(), ra2.to_bits());
+            assert_eq!(s_1t[i].to_bits(), rs.to_bits());
+            assert_eq!(a12_1t[i].to_bits(), ra12.to_bits());
+            assert_eq!(m12_1t[i].to_bits(), rm12.to_bits());
+            assert_eq!(bm12_1t[i].to_bits(), rbm12.to_bits());
+            assert_eq!(bm21_1t[i].to_bits(), rbm21.to_bits());
+            assert_eq!(bs12_1t[i].to_bits(), rbs12.to_bits());
+            assert_eq!(a1_mt[i].to_bits(), a1_1t[i].to_bits());
+            assert_eq!(a2_mt[i].to_bits(), a2_1t[i].to_bits());
+            assert_eq!(s_mt[i].to_bits(), s_1t[i].to_bits());
+            assert_eq!(a12_mt[i].to_bits(), a12_1t[i].to_bits());
+            assert_eq!(m12_mt[i].to_bits(), m12_1t[i].to_bits());
+            assert_eq!(bm12_mt[i].to_bits(), bm12_1t[i].to_bits());
+            assert_eq!(bm21_mt[i].to_bits(), bm21_1t[i].to_bits());
+            assert_eq!(bs12_mt[i].to_bits(), bs12_1t[i].to_bits());
+        }
+
+        // Custom ellipsoid (Mars) + empty slice safety
+        let mars = GeodesicEllipsoid::new(3_396_190.0, 1.0 / 169.894_447_223_611_8).unwrap();
+        geodesic_inverse_full_ellipsoid_f64(
+            &ds.la1[..32],
+            &ds.lo1[..32],
+            &ds.la2[..32],
+            &ds.lo2[..32],
+            &mars,
+            &mut a1_mt[..32],
+            &mut a2_mt[..32],
+            &mut s_mt[..32],
+            &mut a12_mt[..32],
+            &mut m12_mt[..32],
+            &mut bm12_mt[..32],
+            &mut bm21_mt[..32],
+            &mut bs12_mt[..32],
+            par_opts,
+        );
+        for i in 0..32 {
+            let (ra1, ra2, rs, ra12, rm12, rbm12, rbm21, rbs12) =
+                geodesic_inverse_full_ellipsoid_scalar(
+                    ds.la1[i], ds.lo1[i], ds.la2[i], ds.lo2[i], &mars,
+                );
+            assert_eq!(a1_mt[i].to_bits(), ra1.to_bits());
+            assert_eq!(a2_mt[i].to_bits(), ra2.to_bits());
+            assert_eq!(s_mt[i].to_bits(), rs.to_bits());
+            assert_eq!(a12_mt[i].to_bits(), ra12.to_bits());
+            assert_eq!(m12_mt[i].to_bits(), rm12.to_bits());
+            assert_eq!(bm12_mt[i].to_bits(), rbm12.to_bits());
+            assert_eq!(bm21_mt[i].to_bits(), rbm21.to_bits());
+            assert_eq!(bs12_mt[i].to_bits(), rbs12.to_bits());
+        }
+        geodesic_inverse_full_wgs84_f64(
+            &[],
+            &[],
+            &[],
+            &[],
+            &mut [],
+            &mut [],
+            &mut [],
+            &mut [],
+            &mut [],
+            &mut [],
+            &mut [],
+            &mut [],
+            ExecOpts::default(),
+        );
     }
 }

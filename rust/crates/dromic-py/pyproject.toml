@@ -1,10 +1,10 @@
 [build-system]
-requires = ["maturin>=1.7,<2.0"]
+requires = ["maturin>=1.14,<2.0"]
 build-backend = "maturin"
 
 [project]
 name = "dromic-rs"
-version = "0.7.0"
+version = "0.8.0"
 description = "Optional Rust multi-ISA SIMD & Rayon accelerator backend for dromic."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -36,11 +36,15 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+    "Programming Language :: Python :: Free Threading",
+    "Programming Language :: Python :: Free Threading :: 3 - Stable",
     "Programming Language :: Rust",
     "Topic :: Scientific/Engineering :: GIS",
+    "Typing :: Typed",
 ]
 dependencies = [
-    "numpy>=1.26",
+    "numpy>=2.0",
 ]
 
 [project.urls]
@@ -51,7 +55,11 @@ Changelog = "https://github.com/that-github-user/dromic/blob/main/CHANGELOG.md"
 Issues = "https://github.com/that-github-user/dromic/issues"
 
 [tool.maturin]
-module-name = "dromic_rs"
+python-source = "python"
+module-name = "dromic_rs.dromic_rs"
 manifest-path = "Cargo.toml"
 locked = true
 strip = true
+
+[tool.maturin.sbom]
+rust = false

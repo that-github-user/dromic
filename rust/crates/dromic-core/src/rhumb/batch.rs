@@ -5,7 +5,8 @@
 //! - Both `[-180, 180]` and `[0, 360)` NOAA/ERA5 longitude grids in the full SIMD fast path.
 //! - Dedicated Clenshaw-free spherical (`f == 0.0`) SIMD fast paths for custom ellipsoids.
 //! - Broadcast-hoisted `1 -> K` and `K -> 1` SIMD kernels.
-//! - `0-ULP` `1T == MT` determinism via lane-aligned Rayon chunking.
+//! - `0-ULP` `1T == MT` determinism (via lane-aligned Rayon chunking) AND `0-ULP` cross-ISA
+//!   determinism (`scalar == neon == avx2 == avx512`) for every slice length `n`.
 
 use crate::constants::{C_CHI_MU, C_CHI_PHI, C_MU_PHI, C_PHI_MU, DEG2RAD, RAD2DEG, WGS84_RQ};
 use crate::ellipsoid::EllipsoidParams;
@@ -293,23 +294,44 @@ enum InvMode {
 }
 
 #[inline(always)]
-#[allow(clippy::too_many_arguments)]
-fn eval_inv_chunk_simd<const MODE: u8, const ELL_KIND: u8, S: SimdF64, T: FloatSlice + ?Sized>(
-    lat1: &T,
-    lon1: &T,
-    lat2: &T,
-    lon2: &T,
+fn inv_scalar_fallback_rhumb<const MODE: u8, const ELL_KIND: u8>(
+    a1: f64,
+    o1: f64,
+    a2: f64,
+    o2: f64,
     ell: &EllipsoidParams,
-    lo: usize,
-    hi: usize,
-    mut out_azi: Option<&mut [f64]>,
-    mut out_s12: Option<&mut [f64]>,
-) {
-    let lanes = S::LANES;
-    let all_bits = all_lanes_mask::<S>();
-    let n = hi - lo;
-    let vec_end = (n / lanes) * lanes;
+) -> (f64, f64) {
+    if MODE == MODE_BOTH {
+        if ELL_KIND == ELL_WGS84 {
+            rhumb_inverse_scalar(a1, o1, a2, o2)
+        } else {
+            rhumb_inverse_ellipsoid_scalar(a1, o1, a2, o2, ell)
+        }
+    } else if MODE == MODE_DIST {
+        let s = if ELL_KIND == ELL_WGS84 {
+            rhumb_distance_scalar(a1, o1, a2, o2)
+        } else {
+            rhumb_distance_ellipsoid_scalar(a1, o1, a2, o2, ell)
+        };
+        (0.0, s)
+    } else {
+        let az = if ELL_KIND == ELL_WGS84 {
+            rhumb_azimuth_scalar(a1, o1, a2, o2)
+        } else {
+            rhumb_azimuth_ellipsoid_scalar(a1, o1, a2, o2, ell)
+        };
+        (az, 0.0)
+    }
+}
 
+#[inline(always)]
+fn inv_lanes_simd<const MODE: u8, const ELL_KIND: u8, S: SimdF64>(
+    la1: S,
+    lo1: S,
+    la2: S,
+    lo2: S,
+    ell: &EllipsoidParams,
+) -> (S, S, S::Mask) {
     let d2r = S::splat(DEG2RAD);
     let half = S::splat(0.5);
     let zero = S::splat(0.0);
@@ -329,6 +351,102 @@ fn eval_inv_chunk_simd<const MODE: u8, const ELL_KIND: u8, S: SimdF64, T: FloatS
         ell.c_chi_phi
     };
 
+    let (fast, dlon) = inv_fast_mask(la1, lo1, la2, lo2);
+    if !S::any_true(fast) {
+        return (zero, zero, fast);
+    }
+    let (la1_s, la2_s, dlon_s) = if S::all_true(fast) {
+        (la1, la2, dlon)
+    } else {
+        (
+            S::select(fast, la1, zero),
+            S::select(fast, la2, S::splat(10.0)),
+            S::select(fast, dlon, S::splat(10.0)),
+        )
+    };
+
+    let lam12 = dlon_s.mul(d2r);
+    let phi12 = la2_s.sub(la1_s).mul(d2r);
+    let (y1, x1) = sincosd_lat_simd(la1_s);
+    let (y2, x2) = sincosd_lat_simd(la2_s);
+
+    let (mu12, psi12) = if ELL_KIND == ELL_SPHERE {
+        let (t_num, t_den) = tan_half_chi_num_den(half.mul(phi12));
+        let psi = asinh_fast(x1.add(x2).mul(t_num).div(x1.mul(x2).mul(t_den)));
+        (phi12, psi)
+    } else {
+        // Launch dsinc division BEFORE convert_aux_cos_simd so its 14-cycle latency hides
+        // behind both Clenshaw chains, then fuse (1/xc1 + 1/xc2) * (t_num / t_den) into 1 div.
+        let half_phi12 = half.mul(phi12);
+        let d2q = half_phi12.mul(half_phi12);
+        let dsinc = dsinc_from_cs_simd(y1, x1, y2, x2, phi12, d2q.mul(S::splat(4.0)));
+
+        let c2_1 = x1.sub(y1).mul(x1.add(y1));
+        let c2_2 = x2.sub(y2).mul(x2.add(y2));
+        let xy1 = x1.mul(y1);
+        let xy2 = x2.mul(y2);
+        let xc1 = convert_aux_cos_simd(c_cp, y1, x1, c2_1, xy1);
+        let xc2 = convert_aux_cos_simd(c_cp, y2, x2, c2_2, xy2);
+        let xc_sum = xc1.add(xc2);
+        let xc_prod = xc1.mul(xc2);
+
+        let sin_sum = y1.fma(x2, x1.mul(y2));
+        let cos_sum = y1.fnmadd(y2, x1.mul(x2));
+        let x_bar = c2_1.add(c2_2);
+        let dx = S::splat(-4.0).mul(sin_sum).mul(dsinc);
+        let d2q_dx = d2q.mul(dx);
+        let z_bar = xy1.add(xy2);
+        let dz = S::splat(2.0).mul(cos_sum).mul(dsinc);
+
+        // Keep only half_phi12 live across Clenshaw (<= 12 YMM regs peak -> zero spills on AVX2)
+        let mu = if MODE != MODE_AZI {
+            let d_mu = dclenshaw_eval6_simd(c_mp, x_bar, dx, d2q_dx, z_bar, dz);
+            let half_mu = half_phi12.fma(d_mu, half_phi12);
+            half_mu.add(half_mu)
+        } else {
+            half_phi12
+        };
+        let d_chi = dclenshaw_eval6_simd(c_cp, x_bar, dx, d2q_dx, z_bar, dz);
+        let half_chi12 = half_phi12.fma(d_chi, half_phi12);
+        let (t_num, t_den) = tan_half_chi_num_den(half_chi12);
+        let psi = asinh_fast(xc_sum.mul(t_num).div(xc_prod.mul(t_den)));
+        (mu, psi)
+    };
+
+    let azi_v = if MODE == MODE_BOTH || MODE == MODE_AZI {
+        atan2d_wrap360_simd(lam12, psi12)
+    } else {
+        zero
+    };
+    let s12_v = if MODE == MODE_BOTH || MODE == MODE_DIST {
+        let hypot = lam12.fma(lam12, psi12.mul(psi12)).sqrt();
+        let q_abs = mu12.div(psi12).abs();
+        rq_v.mul(hypot).mul(q_abs)
+    } else {
+        zero
+    };
+    (azi_v, s12_v, fast)
+}
+
+#[inline(always)]
+#[allow(clippy::too_many_arguments)]
+fn eval_inv_chunk_simd<const MODE: u8, const ELL_KIND: u8, S: SimdF64, T: FloatSlice + ?Sized>(
+    lat1: &T,
+    lon1: &T,
+    lat2: &T,
+    lon2: &T,
+    ell: &EllipsoidParams,
+    lo: usize,
+    hi: usize,
+    mut out_azi: Option<&mut [f64]>,
+    mut out_s12: Option<&mut [f64]>,
+) {
+    let lanes = S::LANES;
+    debug_assert!(lanes <= 8);
+    let all_bits = all_lanes_mask::<S>();
+    let n = hi - lo;
+    let vec_end = (n / lanes) * lanes;
+
     let mut off = 0;
     while off < vec_end {
         let base = lo + off;
@@ -337,161 +455,42 @@ fn eval_inv_chunk_simd<const MODE: u8, const ELL_KIND: u8, S: SimdF64, T: FloatS
         let la2 = lat2.load_simd::<S>(base);
         let lo2 = lon2.load_simd::<S>(base);
 
-        let (fast, dlon) = inv_fast_mask(la1, lo1, la2, lo2);
+        let (azi_v, s12_v, fast) = inv_lanes_simd::<MODE, ELL_KIND, S>(la1, lo1, la2, lo2, ell);
         let bits = S::bitmask(fast);
-        let (la1_s, la2_s, dlon_s) = if bits == all_bits {
-            (la1, la2, dlon)
-        } else {
-            if bits == 0 {
-                for k in 0..lanes {
-                    let idx = base + k;
-                    let a1 = lat1.get_f64(idx);
-                    let o1 = lon1.get_f64(idx);
-                    let a2 = lat2.get_f64(idx);
-                    let o2 = lon2.get_f64(idx);
-                    if MODE == MODE_BOTH {
-                        let (az, s) = if ELL_KIND == ELL_WGS84 {
-                            rhumb_inverse_scalar(a1, o1, a2, o2)
-                        } else {
-                            rhumb_inverse_ellipsoid_scalar(a1, o1, a2, o2, ell)
-                        };
-                        if let Some(ref mut oa) = out_azi {
-                            oa[off + k] = az;
-                        }
-                        if let Some(ref mut os) = out_s12 {
-                            os[off + k] = s;
-                        }
-                    } else if MODE == MODE_DIST {
-                        let s = if ELL_KIND == ELL_WGS84 {
-                            rhumb_distance_scalar(a1, o1, a2, o2)
-                        } else {
-                            rhumb_distance_ellipsoid_scalar(a1, o1, a2, o2, ell)
-                        };
-                        if let Some(ref mut os) = out_s12 {
-                            os[off + k] = s;
-                        }
-                    } else {
-                        let az = if ELL_KIND == ELL_WGS84 {
-                            rhumb_azimuth_scalar(a1, o1, a2, o2)
-                        } else {
-                            rhumb_azimuth_ellipsoid_scalar(a1, o1, a2, o2, ell)
-                        };
-                        if let Some(ref mut oa) = out_azi {
-                            oa[off + k] = az;
-                        }
-                    }
-                }
-                off += lanes;
-                continue;
+
+        if bits != 0 {
+            if (MODE == MODE_BOTH || MODE == MODE_AZI)
+                && let Some(ref mut oa) = out_azi
+            {
+                azi_v.store_unaligned(&mut oa[off..]);
             }
-            (
-                S::select(fast, la1, zero),
-                S::select(fast, la2, S::splat(10.0)),
-                S::select(fast, dlon, S::splat(10.0)),
-            )
-        };
-
-        let lam12 = dlon_s.mul(d2r);
-        let phi12 = la2_s.sub(la1_s).mul(d2r);
-        let (y1, x1) = sincosd_lat_simd(la1_s);
-        let (y2, x2) = sincosd_lat_simd(la2_s);
-
-        let (mu12, psi12) = if ELL_KIND == ELL_SPHERE {
-            let (t_num, t_den) = tan_half_chi_num_den(half.mul(phi12));
-            let psi = asinh_fast(x1.add(x2).mul(t_num).div(x1.mul(x2).mul(t_den)));
-            (phi12, psi)
-        } else {
-            // Launch dsinc division BEFORE convert_aux_cos_simd so its 14-cycle latency hides
-            // behind both Clenshaw chains, then fuse (1/xc1 + 1/xc2) * (t_num / t_den) into 1 div.
-            let half_phi12 = half.mul(phi12);
-            let d2q = half_phi12.mul(half_phi12);
-            let dsinc = dsinc_from_cs_simd(y1, x1, y2, x2, phi12, d2q.mul(S::splat(4.0)));
-
-            let c2_1 = x1.sub(y1).mul(x1.add(y1));
-            let c2_2 = x2.sub(y2).mul(x2.add(y2));
-            let xy1 = x1.mul(y1);
-            let xy2 = x2.mul(y2);
-            let xc1 = convert_aux_cos_simd(c_cp, y1, x1, c2_1, xy1);
-            let xc2 = convert_aux_cos_simd(c_cp, y2, x2, c2_2, xy2);
-            let xc_sum = xc1.add(xc2);
-            let xc_prod = xc1.mul(xc2);
-
-            let sin_sum = y1.fma(x2, x1.mul(y2));
-            let cos_sum = y1.fnmadd(y2, x1.mul(x2));
-            let x_bar = c2_1.add(c2_2);
-            let dx = S::splat(-4.0).mul(sin_sum).mul(dsinc);
-            let d2q_dx = d2q.mul(dx);
-            let z_bar = xy1.add(xy2);
-            let dz = S::splat(2.0).mul(cos_sum).mul(dsinc);
-
-            // Keep only half_phi12 live across Clenshaw (<= 12 YMM regs peak -> zero spills on AVX2)
-            let mu = if MODE != MODE_AZI {
-                let d_mu = dclenshaw_eval6_simd(c_mp, x_bar, dx, d2q_dx, z_bar, dz);
-                let half_mu = half_phi12.fma(d_mu, half_phi12);
-                half_mu.add(half_mu)
-            } else {
-                half_phi12
-            };
-            let d_chi = dclenshaw_eval6_simd(c_cp, x_bar, dx, d2q_dx, z_bar, dz);
-            let half_chi12 = half_phi12.fma(d_chi, half_phi12);
-            let (t_num, t_den) = tan_half_chi_num_den(half_chi12);
-            let psi = asinh_fast(xc_sum.mul(t_num).div(xc_prod.mul(t_den)));
-            (mu, psi)
-        };
-
-        if (MODE == MODE_BOTH || MODE == MODE_AZI)
-            && let Some(ref mut oa) = out_azi
-        {
-            atan2d_wrap360_simd(lam12, psi12).store_unaligned(&mut oa[off..]);
+            if (MODE == MODE_BOTH || MODE == MODE_DIST)
+                && let Some(ref mut os) = out_s12
+            {
+                s12_v.store_unaligned(&mut os[off..]);
+            }
         }
-        if (MODE == MODE_BOTH || MODE == MODE_DIST)
-            && let Some(ref mut os) = out_s12
-        {
-            let hypot = lam12.fma(lam12, psi12.mul(psi12)).sqrt();
-            let q_abs = mu12.div(psi12).abs();
-            let s12 = rq_v.mul(hypot).mul(q_abs);
-            s12.store_unaligned(&mut os[off..]);
-        }
-
         if bits != all_bits {
             let mut bad = (!bits) & all_bits;
             while bad != 0 {
                 let k = bad.trailing_zeros() as usize;
                 let idx = base + k;
-                let a1 = lat1.get_f64(idx);
-                let o1 = lon1.get_f64(idx);
-                let a2 = lat2.get_f64(idx);
-                let o2 = lon2.get_f64(idx);
-                if MODE == MODE_BOTH {
-                    let (az, s) = if ELL_KIND == ELL_WGS84 {
-                        rhumb_inverse_scalar(a1, o1, a2, o2)
-                    } else {
-                        rhumb_inverse_ellipsoid_scalar(a1, o1, a2, o2, ell)
-                    };
-                    if let Some(ref mut oa) = out_azi {
-                        oa[off + k] = az;
-                    }
-                    if let Some(ref mut os) = out_s12 {
-                        os[off + k] = s;
-                    }
-                } else if MODE == MODE_DIST {
-                    let s = if ELL_KIND == ELL_WGS84 {
-                        rhumb_distance_scalar(a1, o1, a2, o2)
-                    } else {
-                        rhumb_distance_ellipsoid_scalar(a1, o1, a2, o2, ell)
-                    };
-                    if let Some(ref mut os) = out_s12 {
-                        os[off + k] = s;
-                    }
-                } else {
-                    let az = if ELL_KIND == ELL_WGS84 {
-                        rhumb_azimuth_scalar(a1, o1, a2, o2)
-                    } else {
-                        rhumb_azimuth_ellipsoid_scalar(a1, o1, a2, o2, ell)
-                    };
-                    if let Some(ref mut oa) = out_azi {
-                        oa[off + k] = az;
-                    }
+                let (az, s) = inv_scalar_fallback_rhumb::<MODE, ELL_KIND>(
+                    lat1.get_f64(idx),
+                    lon1.get_f64(idx),
+                    lat2.get_f64(idx),
+                    lon2.get_f64(idx),
+                    ell,
+                );
+                if (MODE == MODE_BOTH || MODE == MODE_AZI)
+                    && let Some(ref mut oa) = out_azi
+                {
+                    oa[off + k] = az;
+                }
+                if (MODE == MODE_BOTH || MODE == MODE_DIST)
+                    && let Some(ref mut os) = out_s12
+                {
+                    os[off + k] = s;
                 }
                 bad &= bad - 1;
             }
@@ -499,66 +498,75 @@ fn eval_inv_chunk_simd<const MODE: u8, const ELL_KIND: u8, S: SimdF64, T: FloatS
         off += lanes;
     }
 
-    // Scalar tail for remaining < LANES elements
-    while off < n {
-        let idx = lo + off;
-        let a1 = lat1.get_f64(idx);
-        let o1 = lon1.get_f64(idx);
-        let a2 = lat2.get_f64(idx);
-        let o2 = lon2.get_f64(idx);
-        if MODE == MODE_BOTH {
-            let (az, s) = if ELL_KIND == ELL_WGS84 {
-                rhumb_inverse_scalar(a1, o1, a2, o2)
-            } else {
-                rhumb_inverse_ellipsoid_scalar(a1, o1, a2, o2, ell)
-            };
-            if let Some(ref mut oa) = out_azi {
-                oa[off] = az;
+    // Uniform stack-padded SIMD tail (1..lanes-1 elements) preserving 0-ULP cross-ISA & 1T==MT.
+    if off < n {
+        let rem = n - off;
+        let base = lo + off;
+        let rem_mask = (1u32 << rem) - 1;
+        let mut b_la1 = [lat1.get_f64(base); 8];
+        let mut b_lo1 = [lon1.get_f64(base); 8];
+        let mut b_la2 = [lat2.get_f64(base); 8];
+        let mut b_lo2 = [lon2.get_f64(base); 8];
+        for k in 1..rem {
+            let idx = base + k;
+            b_la1[k] = lat1.get_f64(idx);
+            b_lo1[k] = lon1.get_f64(idx);
+            b_la2[k] = lat2.get_f64(idx);
+            b_lo2[k] = lon2.get_f64(idx);
+        }
+        let la1_v = S::load_unaligned(&b_la1);
+        let lo1_v = S::load_unaligned(&b_lo1);
+        let la2_v = S::load_unaligned(&b_la2);
+        let lo2_v = S::load_unaligned(&b_lo2);
+
+        let (azi_v, s12_v, fast) =
+            inv_lanes_simd::<MODE, ELL_KIND, S>(la1_v, lo1_v, la2_v, lo2_v, ell);
+        let bits = S::bitmask(fast) & rem_mask;
+        if bits != 0 {
+            if (MODE == MODE_BOTH || MODE == MODE_AZI)
+                && let Some(ref mut oa) = out_azi
+            {
+                let mut tmp = [0.0_f64; 8];
+                azi_v.store_unaligned(&mut tmp);
+                oa[off..n].copy_from_slice(&tmp[..rem]);
             }
-            if let Some(ref mut os) = out_s12 {
-                os[off] = s;
-            }
-        } else if MODE == MODE_DIST {
-            let s = if ELL_KIND == ELL_WGS84 {
-                rhumb_distance_scalar(a1, o1, a2, o2)
-            } else {
-                rhumb_distance_ellipsoid_scalar(a1, o1, a2, o2, ell)
-            };
-            if let Some(ref mut os) = out_s12 {
-                os[off] = s;
-            }
-        } else {
-            let az = if ELL_KIND == ELL_WGS84 {
-                rhumb_azimuth_scalar(a1, o1, a2, o2)
-            } else {
-                rhumb_azimuth_ellipsoid_scalar(a1, o1, a2, o2, ell)
-            };
-            if let Some(ref mut oa) = out_azi {
-                oa[off] = az;
+            if (MODE == MODE_BOTH || MODE == MODE_DIST)
+                && let Some(ref mut os) = out_s12
+            {
+                let mut tmp = [0.0_f64; 8];
+                s12_v.store_unaligned(&mut tmp);
+                os[off..n].copy_from_slice(&tmp[..rem]);
             }
         }
-        off += 1;
+        let mut bad = (!bits) & rem_mask;
+        while bad != 0 {
+            let k = bad.trailing_zeros() as usize;
+            let (az, s) = inv_scalar_fallback_rhumb::<MODE, ELL_KIND>(
+                b_la1[k], b_lo1[k], b_la2[k], b_lo2[k], ell,
+            );
+            if (MODE == MODE_BOTH || MODE == MODE_AZI)
+                && let Some(ref mut oa) = out_azi
+            {
+                oa[off + k] = az;
+            }
+            if (MODE == MODE_BOTH || MODE == MODE_DIST)
+                && let Some(ref mut os) = out_s12
+            {
+                os[off + k] = s;
+            }
+            bad &= bad - 1;
+        }
     }
 }
 
 #[inline(always)]
-#[allow(clippy::too_many_arguments)]
-fn eval_dir_chunk_simd<const ELL_KIND: u8, S: SimdF64, T: FloatSlice + ?Sized>(
-    lat1: &T,
-    lon1: &T,
-    azi: &T,
-    s12: &T,
+fn dir_lanes_simd<const ELL_KIND: u8, S: SimdF64>(
+    la1: S,
+    lo1: S,
+    az: S,
+    dist: S,
     ell: &EllipsoidParams,
-    lo: usize,
-    hi: usize,
-    out_lat2: &mut [f64],
-    out_lon2: &mut [f64],
-) {
-    let lanes = S::LANES;
-    let all_bits = all_lanes_mask::<S>();
-    let n = hi - lo;
-    let vec_end = (n / lanes) * lanes;
-
+) -> (S, S, S::Mask) {
     let zero = S::splat(0.0);
     let one = S::splat(1.0);
     let half = S::splat(0.5);
@@ -586,6 +594,145 @@ fn eval_dir_chunk_simd<const ELL_KIND: u8, S: SimdF64, T: FloatSlice + ?Sized>(
         ell.c_chi_mu
     };
 
+    let m_in = S::mask_and(
+        S::mask_and(
+            la1.abs().cmp_le(S::splat(89.9)),
+            lo1.abs().cmp_le(S::splat(360.0)),
+        ),
+        S::mask_and(
+            az.abs().cmp_le(S::splat(360.0)),
+            S::mask_and(dist.is_finite(), dist.cmp_ne(zero)),
+        ),
+    );
+    if !S::any_true(m_in) {
+        return (zero, zero, m_in);
+    }
+    let (la1_s, az_s, dist_s) = if S::all_true(m_in) {
+        (la1, az, dist)
+    } else {
+        (
+            S::select(m_in, la1, zero),
+            S::select(m_in, az, S::splat(45.0)),
+            S::select(m_in, dist, S::splat(1_000.0)),
+        )
+    };
+
+    let (s_azi, c_azi) = sincosd_simd(az_s);
+    let (y_phi1, x_phi1) = sincosd_lat_simd(la1_s);
+    let (y_mu1, x_mu1) = if ELL_KIND == ELL_SPHERE {
+        (y_phi1, x_phi1)
+    } else {
+        let c2_p1 = x_phi1.sub(y_phi1).mul(x_phi1.add(y_phi1));
+        let xy_p1 = x_phi1.mul(y_phi1);
+        convert_aux_simd(c_mp, y_phi1, x_phi1, c2_p1, xy_p1)
+    };
+
+    let mu12 = dist_s.mul(c_azi).mul(inv_rq);
+    let abs_mu12 = mu12.abs();
+    let fast = S::mask_and(
+        m_in,
+        S::mask_and(
+            S::mask_and(
+                abs_mu12.cmp_lt(x_mu1.sub(eps_pole)),
+                abs_mu12.cmp_ge(S::splat(1e-100)),
+            ),
+            S::mask_and(s_azi.cmp_ne(zero), c_azi.cmp_ne(zero)),
+        ),
+    );
+    if !S::any_true(fast) {
+        return (zero, zero, fast);
+    }
+    let (mu12_s, ym1_s, xm1_s, c_azi_s, s_azi_s, lo1_s) = if S::all_true(fast) {
+        (mu12, y_mu1, x_mu1, c_azi, s_azi, lo1)
+    } else {
+        (
+            S::select(fast, mu12, S::splat(0.01)),
+            S::select(fast, y_mu1, zero),
+            S::select(fast, x_mu1, one),
+            S::select(fast, c_azi, S::splat(core::f64::consts::FRAC_1_SQRT_2)),
+            S::select(fast, s_azi, S::splat(core::f64::consts::FRAC_1_SQRT_2)),
+            S::select(fast, lo1, zero),
+        )
+    };
+
+    // Collapse (s_azi, c_azi) -> t_azi early to hide its division and free 1 YMM reg
+    // while keeping `(psi12 * t_azi) * RAD2DEG` rounding order identical to scalar.
+    let t_azi = s_azi_s.div(c_azi_s);
+    let (s_m, c_m) = sincos_rad_lt_pi2(mu12_s);
+    let mut y_mu2 = xm1_s.fma(s_m, ym1_s.mul(c_m));
+    let mut x_mu2 = ym1_s.fnmadd(s_m, xm1_s.mul(c_m)).max(zero);
+    let norm2 = x_mu2.fma(x_mu2, y_mu2.mul(y_mu2));
+    let inv_r = half.fnmadd(norm2, one_five);
+    y_mu2 = y_mu2.mul(inv_r);
+    x_mu2 = x_mu2.mul(inv_r);
+
+    let (lat2_v, psi12) = if ELL_KIND == ELL_SPHERE {
+        let la2 = atan2d_lat_simd(y_mu2, x_mu2);
+        let (t_num, t_den) = tan_half_chi_num_den(half.mul(mu12_s));
+        let psi = asinh_fast(fused_ratio(
+            xm1_s.add(x_mu2),
+            t_num,
+            xm1_s.mul(x_mu2),
+            t_den,
+        ));
+        (la2, psi)
+    } else {
+        let half_mu12 = half.mul(mu12_s);
+        let d2q = half_mu12.mul(half_mu12);
+        let dsinc = dsinc_from_cs_simd(ym1_s, xm1_s, y_mu2, x_mu2, mu12_s, d2q.mul(S::splat(4.0)));
+
+        let c2_m2 = x_mu2.sub(y_mu2).mul(x_mu2.add(y_mu2));
+        let xy_m2 = x_mu2.mul(y_mu2);
+        let (y_phi2, x_phi2) = convert_aux_simd(c_pm, y_mu2, x_mu2, c2_m2, xy_m2);
+        let la2 = atan2d_lat_simd(y_phi2, x_phi2);
+
+        let c2_m1 = xm1_s.sub(ym1_s).mul(xm1_s.add(ym1_s));
+        let xy_m1 = xm1_s.mul(ym1_s);
+        let xc1 = convert_aux_cos_simd(c_cm, ym1_s, xm1_s, c2_m1, xy_m1);
+        let xc2 = convert_aux_cos_simd(c_cm, y_mu2, x_mu2, c2_m2, xy_m2);
+        let xc_sum = xc1.add(xc2);
+        let xc_prod = xc1.mul(xc2);
+
+        let sin_sum = ym1_s.fma(x_mu2, xm1_s.mul(y_mu2));
+        let cos_sum = ym1_s.fnmadd(y_mu2, xm1_s.mul(x_mu2));
+        let x_bar = c2_m1.add(c2_m2);
+        let dx = S::splat(-4.0).mul(sin_sum).mul(dsinc);
+        let d2q_dx = d2q.mul(dx);
+        let z_bar = xy_m1.add(xy_m2);
+        let dz = S::splat(2.0).mul(cos_sum).mul(dsinc);
+
+        let d_mc = dclenshaw_eval6_simd(c_cm, x_bar, dx, d2q_dx, z_bar, dz);
+        let half_chi12 = half_mu12.fma(d_mc, half_mu12);
+        let (t_num, t_den) = tan_half_chi_num_den(half_chi12);
+        let psi = asinh_fast(fused_ratio(xc_sum, t_num, xc_prod, t_den));
+        (la2, psi)
+    };
+
+    let dlon_deg = psi12.mul(t_azi).mul(r2d);
+    let final_mask = S::mask_and(fast, dlon_deg.abs().cmp_lt(S::splat(1e12)));
+    let lon2_v = add_lon_wrap180_simd(lo1_s, dlon_deg);
+    (lat2_v, lon2_v, final_mask)
+}
+
+#[inline(always)]
+#[allow(clippy::too_many_arguments)]
+fn eval_dir_chunk_simd<const ELL_KIND: u8, S: SimdF64, T: FloatSlice + ?Sized>(
+    lat1: &T,
+    lon1: &T,
+    azi: &T,
+    s12: &T,
+    ell: &EllipsoidParams,
+    lo: usize,
+    hi: usize,
+    out_lat2: &mut [f64],
+    out_lon2: &mut [f64],
+) {
+    let lanes = S::LANES;
+    debug_assert!(lanes <= 8);
+    let all_bits = all_lanes_mask::<S>();
+    let n = hi - lo;
+    let vec_end = (n / lanes) * lanes;
+
     let mut off = 0;
     while off < vec_end {
         let base = lo + off;
@@ -594,172 +741,13 @@ fn eval_dir_chunk_simd<const ELL_KIND: u8, S: SimdF64, T: FloatSlice + ?Sized>(
         let az = azi.load_simd::<S>(base);
         let dist = s12.load_simd::<S>(base);
 
-        let m_in = S::mask_and(
-            S::mask_and(
-                la1.abs().cmp_le(S::splat(89.9)),
-                lo1.abs().cmp_le(S::splat(360.0)),
-            ),
-            S::mask_and(
-                az.abs().cmp_le(S::splat(360.0)),
-                S::mask_and(dist.is_finite(), dist.cmp_ne(zero)),
-            ),
-        );
-        let in_bits = S::bitmask(m_in);
-        let (la1_s, az_s, dist_s) = if in_bits == all_bits {
-            (la1, az, dist)
-        } else {
-            if in_bits == 0 {
-                for k in 0..lanes {
-                    let idx = base + k;
-                    let (la2, lo2) = if ELL_KIND == ELL_WGS84 {
-                        rhumb_direct_scalar(
-                            lat1.get_f64(idx),
-                            lon1.get_f64(idx),
-                            azi.get_f64(idx),
-                            s12.get_f64(idx),
-                        )
-                    } else {
-                        rhumb_direct_ellipsoid_scalar(
-                            lat1.get_f64(idx),
-                            lon1.get_f64(idx),
-                            azi.get_f64(idx),
-                            s12.get_f64(idx),
-                            ell,
-                        )
-                    };
-                    out_lat2[off + k] = la2;
-                    out_lon2[off + k] = lo2;
-                }
-                off += lanes;
-                continue;
-            }
-            (
-                S::select(m_in, la1, zero),
-                S::select(m_in, az, S::splat(45.0)),
-                S::select(m_in, dist, S::splat(1_000.0)),
-            )
-        };
-
-        let (s_azi, c_azi) = sincosd_simd(az_s);
-        let (y_phi1, x_phi1) = sincosd_lat_simd(la1_s);
-        let (y_mu1, x_mu1) = if ELL_KIND == ELL_SPHERE {
-            (y_phi1, x_phi1)
-        } else {
-            let c2_p1 = x_phi1.sub(y_phi1).mul(x_phi1.add(y_phi1));
-            let xy_p1 = x_phi1.mul(y_phi1);
-            convert_aux_simd(c_mp, y_phi1, x_phi1, c2_p1, xy_p1)
-        };
-
-        let mu12 = dist_s.mul(c_azi).mul(inv_rq);
-        let abs_mu12 = mu12.abs();
-        let fast = S::mask_and(
-            m_in,
-            S::mask_and(
-                S::mask_and(
-                    abs_mu12.cmp_lt(x_mu1.sub(eps_pole)),
-                    abs_mu12.cmp_ge(S::splat(1e-100)),
-                ),
-                S::mask_and(s_azi.cmp_ne(zero), c_azi.cmp_ne(zero)),
-            ),
-        );
-        let bits = S::bitmask(fast);
-        let (mu12_s, ym1_s, xm1_s, c_azi_s, s_azi_s, lo1_s) = if bits == all_bits {
-            (mu12, y_mu1, x_mu1, c_azi, s_azi, lo1)
-        } else {
-            if bits == 0 {
-                for k in 0..lanes {
-                    let idx = base + k;
-                    let (la2, lo2) = if ELL_KIND == ELL_WGS84 {
-                        rhumb_direct_scalar(
-                            lat1.get_f64(idx),
-                            lon1.get_f64(idx),
-                            azi.get_f64(idx),
-                            s12.get_f64(idx),
-                        )
-                    } else {
-                        rhumb_direct_ellipsoid_scalar(
-                            lat1.get_f64(idx),
-                            lon1.get_f64(idx),
-                            azi.get_f64(idx),
-                            s12.get_f64(idx),
-                            ell,
-                        )
-                    };
-                    out_lat2[off + k] = la2;
-                    out_lon2[off + k] = lo2;
-                }
-                off += lanes;
-                continue;
-            }
-            (
-                S::select(fast, mu12, S::splat(0.01)),
-                S::select(fast, y_mu1, zero),
-                S::select(fast, x_mu1, one),
-                S::select(fast, c_azi, S::splat(core::f64::consts::FRAC_1_SQRT_2)),
-                S::select(fast, s_azi, S::splat(core::f64::consts::FRAC_1_SQRT_2)),
-                S::select(fast, lo1, zero),
-            )
-        };
-
-        // Collapse (s_azi, c_azi) -> t_azi early to hide its division and free 1 YMM reg
-        // while keeping `(psi12 * t_azi) * RAD2DEG` rounding order identical to scalar.
-        let t_azi = s_azi_s.div(c_azi_s);
-        let (s_m, c_m) = sincos_rad_lt_pi2(mu12_s);
-        let mut y_mu2 = xm1_s.fma(s_m, ym1_s.mul(c_m));
-        let mut x_mu2 = ym1_s.fnmadd(s_m, xm1_s.mul(c_m)).max(zero);
-        let norm2 = x_mu2.fma(x_mu2, y_mu2.mul(y_mu2));
-        let inv_r = half.fnmadd(norm2, one_five);
-        y_mu2 = y_mu2.mul(inv_r);
-        x_mu2 = x_mu2.mul(inv_r);
-
-        let psi12 = if ELL_KIND == ELL_SPHERE {
-            atan2d_lat_simd(y_mu2, x_mu2).store_unaligned(&mut out_lat2[off..]);
-            let (t_num, t_den) = tan_half_chi_num_den(half.mul(mu12_s));
-            asinh_fast(fused_ratio(
-                xm1_s.add(x_mu2),
-                t_num,
-                xm1_s.mul(x_mu2),
-                t_den,
-            ))
-        } else {
-            let half_mu12 = half.mul(mu12_s);
-            let d2q = half_mu12.mul(half_mu12);
-            let dsinc =
-                dsinc_from_cs_simd(ym1_s, xm1_s, y_mu2, x_mu2, mu12_s, d2q.mul(S::splat(4.0)));
-
-            let c2_m2 = x_mu2.sub(y_mu2).mul(x_mu2.add(y_mu2));
-            let xy_m2 = x_mu2.mul(y_mu2);
-            let (y_phi2, x_phi2) = convert_aux_simd(c_pm, y_mu2, x_mu2, c2_m2, xy_m2);
-            atan2d_lat_simd(y_phi2, x_phi2).store_unaligned(&mut out_lat2[off..]);
-
-            let c2_m1 = xm1_s.sub(ym1_s).mul(xm1_s.add(ym1_s));
-            let xy_m1 = xm1_s.mul(ym1_s);
-            let xc1 = convert_aux_cos_simd(c_cm, ym1_s, xm1_s, c2_m1, xy_m1);
-            let xc2 = convert_aux_cos_simd(c_cm, y_mu2, x_mu2, c2_m2, xy_m2);
-            let xc_sum = xc1.add(xc2);
-            let xc_prod = xc1.mul(xc2);
-
-            let sin_sum = ym1_s.fma(x_mu2, xm1_s.mul(y_mu2));
-            let cos_sum = ym1_s.fnmadd(y_mu2, xm1_s.mul(x_mu2));
-            let x_bar = c2_m1.add(c2_m2);
-            let dx = S::splat(-4.0).mul(sin_sum).mul(dsinc);
-            let d2q_dx = d2q.mul(dx);
-            let z_bar = xy_m1.add(xy_m2);
-            let dz = S::splat(2.0).mul(cos_sum).mul(dsinc);
-
-            let d_mc = dclenshaw_eval6_simd(c_cm, x_bar, dx, d2q_dx, z_bar, dz);
-            let half_chi12 = half_mu12.fma(d_mc, half_mu12);
-            let (t_num, t_den) = tan_half_chi_num_den(half_chi12);
-            asinh_fast(fused_ratio(xc_sum, t_num, xc_prod, t_den))
-        };
-
-        let dlon_deg = psi12.mul(t_azi).mul(r2d);
-        let final_mask = S::mask_and(fast, dlon_deg.abs().cmp_lt(S::splat(1e12)));
+        let (lat2_v, lon2_v, final_mask) = dir_lanes_simd::<ELL_KIND, S>(la1, lo1, az, dist, ell);
         let final_bits = S::bitmask(final_mask);
 
-        let lon2_v = add_lon_wrap180_simd(lo1_s, dlon_deg);
-        lon2_v.store_unaligned(&mut out_lon2[off..]);
-
+        if final_bits != 0 {
+            lat2_v.store_unaligned(&mut out_lat2[off..]);
+            lon2_v.store_unaligned(&mut out_lon2[off..]);
+        }
         if final_bits != all_bits {
             let mut bad = (!final_bits) & all_bits;
             while bad != 0 {
@@ -789,27 +777,49 @@ fn eval_dir_chunk_simd<const ELL_KIND: u8, S: SimdF64, T: FloatSlice + ?Sized>(
         off += lanes;
     }
 
-    while off < n {
-        let idx = lo + off;
-        let (la2, lo2) = if ELL_KIND == ELL_WGS84 {
-            rhumb_direct_scalar(
-                lat1.get_f64(idx),
-                lon1.get_f64(idx),
-                azi.get_f64(idx),
-                s12.get_f64(idx),
-            )
-        } else {
-            rhumb_direct_ellipsoid_scalar(
-                lat1.get_f64(idx),
-                lon1.get_f64(idx),
-                azi.get_f64(idx),
-                s12.get_f64(idx),
-                ell,
-            )
-        };
-        out_lat2[off] = la2;
-        out_lon2[off] = lo2;
-        off += 1;
+    // Uniform stack-padded SIMD tail (1..lanes-1 elements) preserving 0-ULP cross-ISA & 1T==MT.
+    if off < n {
+        let rem = n - off;
+        let base = lo + off;
+        let rem_mask = (1u32 << rem) - 1;
+        let mut b_la1 = [lat1.get_f64(base); 8];
+        let mut b_lo1 = [lon1.get_f64(base); 8];
+        let mut b_az = [azi.get_f64(base); 8];
+        let mut b_s12 = [s12.get_f64(base); 8];
+        for k in 1..rem {
+            let idx = base + k;
+            b_la1[k] = lat1.get_f64(idx);
+            b_lo1[k] = lon1.get_f64(idx);
+            b_az[k] = azi.get_f64(idx);
+            b_s12[k] = s12.get_f64(idx);
+        }
+        let la1_v = S::load_unaligned(&b_la1);
+        let lo1_v = S::load_unaligned(&b_lo1);
+        let az_v = S::load_unaligned(&b_az);
+        let s12_v = S::load_unaligned(&b_s12);
+
+        let (lat2_v, lon2_v, final_mask) =
+            dir_lanes_simd::<ELL_KIND, S>(la1_v, lo1_v, az_v, s12_v, ell);
+        let final_bits = S::bitmask(final_mask) & rem_mask;
+        if final_bits != 0 {
+            let mut tmp = [0.0_f64; 8];
+            lat2_v.store_unaligned(&mut tmp);
+            out_lat2[off..n].copy_from_slice(&tmp[..rem]);
+            lon2_v.store_unaligned(&mut tmp);
+            out_lon2[off..n].copy_from_slice(&tmp[..rem]);
+        }
+        let mut bad = (!final_bits) & rem_mask;
+        while bad != 0 {
+            let k = bad.trailing_zeros() as usize;
+            let (la2, lo2) = if ELL_KIND == ELL_WGS84 {
+                rhumb_direct_scalar(b_la1[k], b_lo1[k], b_az[k], b_s12[k])
+            } else {
+                rhumb_direct_ellipsoid_scalar(b_la1[k], b_lo1[k], b_az[k], b_s12[k], ell)
+            };
+            out_lat2[off + k] = la2;
+            out_lon2[off + k] = lo2;
+            bad &= bad - 1;
+        }
     }
 }
 
@@ -1007,6 +1017,27 @@ fn run_inv_batch<T: FloatSlice + ?Sized>(
     if n == 0 {
         return;
     }
+    if n == 1 {
+        let (az, s) = if is_wgs84 {
+            rhumb_inverse_scalar(
+                lat1.get_f64(0),
+                lon1.get_f64(0),
+                lat2.get_f64(0),
+                lon2.get_f64(0),
+            )
+        } else {
+            rhumb_inverse_ellipsoid_scalar(
+                lat1.get_f64(0),
+                lon1.get_f64(0),
+                lat2.get_f64(0),
+                lon2.get_f64(0),
+                ell,
+            )
+        };
+        out_azi[0] = az;
+        out_s12[0] = s;
+        return;
+    }
     run_with_opts(n, opts, |is_par, nt| {
         #[cfg(feature = "rayon")]
         if is_par {
@@ -1068,6 +1099,25 @@ fn run_dist_batch<T: FloatSlice + ?Sized>(
         .min(lon2.len())
         .min(out_s12.len());
     if n == 0 {
+        return;
+    }
+    if n == 1 {
+        out_s12[0] = if is_wgs84 {
+            rhumb_distance_scalar(
+                lat1.get_f64(0),
+                lon1.get_f64(0),
+                lat2.get_f64(0),
+                lon2.get_f64(0),
+            )
+        } else {
+            rhumb_distance_ellipsoid_scalar(
+                lat1.get_f64(0),
+                lon1.get_f64(0),
+                lat2.get_f64(0),
+                lon2.get_f64(0),
+                ell,
+            )
+        };
         return;
     }
     run_with_opts(n, opts, |is_par, nt| {
@@ -1132,6 +1182,25 @@ fn run_azi_batch<T: FloatSlice + ?Sized>(
     if n == 0 {
         return;
     }
+    if n == 1 {
+        out_azi[0] = if is_wgs84 {
+            rhumb_azimuth_scalar(
+                lat1.get_f64(0),
+                lon1.get_f64(0),
+                lat2.get_f64(0),
+                lon2.get_f64(0),
+            )
+        } else {
+            rhumb_azimuth_ellipsoid_scalar(
+                lat1.get_f64(0),
+                lon1.get_f64(0),
+                lat2.get_f64(0),
+                lon2.get_f64(0),
+                ell,
+            )
+        };
+        return;
+    }
     run_with_opts(n, opts, |is_par, nt| {
         #[cfg(feature = "rayon")]
         if is_par {
@@ -1194,6 +1263,27 @@ fn run_dir_batch<T: FloatSlice + ?Sized>(
         .min(out_lat2.len())
         .min(out_lon2.len());
     if n == 0 {
+        return;
+    }
+    if n == 1 {
+        let (la2, lo2) = if is_wgs84 {
+            rhumb_direct_scalar(
+                lat1.get_f64(0),
+                lon1.get_f64(0),
+                azi.get_f64(0),
+                s12.get_f64(0),
+            )
+        } else {
+            rhumb_direct_ellipsoid_scalar(
+                lat1.get_f64(0),
+                lon1.get_f64(0),
+                azi.get_f64(0),
+                s12.get_f64(0),
+                ell,
+            )
+        };
+        out_lat2[0] = la2;
+        out_lon2[0] = lo2;
         return;
     }
     run_with_opts(n, opts, |is_par, nt| {
@@ -1525,6 +1615,127 @@ pub fn rhumb_direct_ellipsoid_batch_f32(
 // ---------------------------------------------------------------------------
 
 #[inline(always)]
+fn hoisted_inv_lanes_simd<S: SimdF64>(
+    fixed: &PrecompWgs84Vertex,
+    fixed_is_start: bool,
+    v_la: S,
+    v_lo: S,
+    mode: InvMode,
+) -> (S, S, S::Mask) {
+    let d2r = S::splat(DEG2RAD);
+    let zero = S::splat(0.0);
+    let one = S::splat(1.0);
+    let half = S::splat(0.5);
+    let rq_v = S::splat(WGS84_RQ);
+    let f_la = S::splat(fixed.lat);
+    let f_lo = S::splat(fixed.lon);
+    let f_y = S::splat(fixed.y);
+    let f_x = S::splat(fixed.x);
+    let f_c2 = S::splat(fixed.c2);
+    let f_xy = S::splat(fixed.xy);
+    let f_inv_xc = S::splat(fixed.inv_xc);
+
+    let (la1, lo1, la2, lo2) = if fixed_is_start {
+        (f_la, f_lo, v_la, v_lo)
+    } else {
+        (v_la, v_lo, f_la, f_lo)
+    };
+    let (fast, dlon) = inv_fast_mask(la1, lo1, la2, lo2);
+    if !S::any_true(fast) {
+        return (zero, zero, fast);
+    }
+
+    let safe_var_la = if fixed.lat >= 0.0 {
+        S::splat(-10.0)
+    } else {
+        S::splat(10.0)
+    };
+    let (v_la_s, dlon_s) = if S::all_true(fast) {
+        (v_la, dlon)
+    } else {
+        (
+            S::select(fast, v_la, safe_var_la),
+            S::select(fast, dlon, S::splat(10.0)),
+        )
+    };
+    let phi12 = if fixed_is_start {
+        v_la_s.sub(f_la)
+    } else {
+        f_la.sub(v_la_s)
+    }
+    .mul(d2r);
+    let lam12 = dlon_s.mul(d2r);
+
+    let (v_y, v_x) = sincosd_lat_simd(v_la_s);
+    let (y1, x1, y2, x2) = if fixed_is_start {
+        (f_y, f_x, v_y, v_x)
+    } else {
+        (v_y, v_x, f_y, f_x)
+    };
+    let half_phi12 = half.mul(phi12);
+    let d2q = half_phi12.mul(half_phi12);
+    let dsinc = dsinc_from_cs_simd(y1, x1, y2, x2, phi12, d2q.mul(S::splat(4.0)));
+
+    let v_c2 = v_x.sub(v_y).mul(v_x.add(v_y));
+    let v_xy = v_x.mul(v_y);
+    let v_xc = convert_aux_cos_simd(C_CHI_PHI, v_y, v_x, v_c2, v_xy);
+
+    let sin_sum = y1.fma(x2, x1.mul(y2));
+    let cos_sum = y1.fnmadd(y2, x1.mul(x2));
+    let x_bar = f_c2.add(v_c2);
+    let dx = S::splat(-4.0).mul(sin_sum).mul(dsinc);
+    let d2q_dx = d2q.mul(dx);
+    let z_bar = f_xy.add(v_xy);
+    let dz = S::splat(2.0).mul(cos_sum).mul(dsinc);
+
+    let mu12 = if mode != InvMode::AzimuthOnly {
+        let d_mu = dclenshaw_eval6_simd(C_MU_PHI, x_bar, dx, d2q_dx, z_bar, dz);
+        let half_mu = half_phi12.fma(d_mu, half_phi12);
+        half_mu.add(half_mu)
+    } else {
+        half_phi12
+    };
+    let d_chi = dclenshaw_eval6_simd(C_CHI_PHI, x_bar, dx, d2q_dx, z_bar, dz);
+    let half_chi12 = half_phi12.fma(d_chi, half_phi12);
+    let (t_num, t_den) = tan_half_chi_num_den(half_chi12);
+    let psi12 = asinh_fast(f_inv_xc.fma(v_xc, one).mul(t_num).div(v_xc.mul(t_den)));
+
+    let azi_v = if mode != InvMode::DistanceOnly {
+        atan2d_wrap360_simd(lam12, psi12)
+    } else {
+        zero
+    };
+    let s12_v = if mode != InvMode::AzimuthOnly {
+        let hypot = lam12.fma(lam12, psi12.mul(psi12)).sqrt();
+        rq_v.mul(hypot).mul(mu12.div(psi12).abs())
+    } else {
+        zero
+    };
+    (azi_v, s12_v, fast)
+}
+
+#[inline(always)]
+fn hoisted_inv_scalar_fallback(
+    fixed: &PrecompWgs84Vertex,
+    fixed_is_start: bool,
+    var_lat: f64,
+    var_lon: f64,
+    mode: InvMode,
+) -> (f64, f64) {
+    let v_var = PrecompWgs84Vertex::new(var_lat, var_lon);
+    let (v1, v2) = if fixed_is_start {
+        (fixed, &v_var)
+    } else {
+        (&v_var, fixed)
+    };
+    match mode {
+        InvMode::Both => inv_from_precomp(v1, v2),
+        InvMode::DistanceOnly => (0.0, dist_from_precomp(v1, v2)),
+        InvMode::AzimuthOnly => (azi_from_precomp(v1, v2), 0.0),
+    }
+}
+
+#[inline(always)]
 #[allow(clippy::too_many_arguments)]
 fn eval_hoisted_inv_chunk_simd<S: SimdF64, T: FloatSlice + ?Sized>(
     fixed: &PrecompWgs84Vertex,
@@ -1538,6 +1749,7 @@ fn eval_hoisted_inv_chunk_simd<S: SimdF64, T: FloatSlice + ?Sized>(
     mut out_s12: Option<&mut [f64]>,
 ) {
     let lanes = S::LANES;
+    debug_assert!(lanes <= 8);
     let all_bits = all_lanes_mask::<S>();
     let n = hi - lo;
     let vec_end = (n / lanes) * lanes;
@@ -1546,194 +1758,57 @@ fn eval_hoisted_inv_chunk_simd<S: SimdF64, T: FloatSlice + ?Sized>(
     if !fixed_fast {
         for off in 0..n {
             let idx = lo + off;
-            let v_var = PrecompWgs84Vertex::new(lats.get_f64(idx), lons.get_f64(idx));
-            let (v1, v2) = if fixed_is_start {
-                (fixed, &v_var)
-            } else {
-                (&v_var, fixed)
-            };
-            match mode {
-                InvMode::Both => {
-                    let (az, s) = inv_from_precomp(v1, v2);
-                    if let Some(ref mut oa) = out_azi {
-                        oa[off] = az;
-                    }
-                    if let Some(ref mut os) = out_s12 {
-                        os[off] = s;
-                    }
-                }
-                InvMode::DistanceOnly => {
-                    if let Some(ref mut os) = out_s12 {
-                        os[off] = dist_from_precomp(v1, v2);
-                    }
-                }
-                InvMode::AzimuthOnly => {
-                    if let Some(ref mut oa) = out_azi {
-                        oa[off] = azi_from_precomp(v1, v2);
-                    }
-                }
+            let (az, s) = hoisted_inv_scalar_fallback(
+                fixed,
+                fixed_is_start,
+                lats.get_f64(idx),
+                lons.get_f64(idx),
+                mode,
+            );
+            if let Some(ref mut oa) = out_azi {
+                oa[off] = az;
+            }
+            if let Some(ref mut os) = out_s12 {
+                os[off] = s;
             }
         }
         return;
     }
-
-    let d2r = S::splat(DEG2RAD);
-    let one = S::splat(1.0);
-    let half = S::splat(0.5);
-    let rq_v = S::splat(WGS84_RQ);
-    let f_la = S::splat(fixed.lat);
-    let f_lo = S::splat(fixed.lon);
-    let f_y = S::splat(fixed.y);
-    let f_x = S::splat(fixed.x);
-    let f_c2 = S::splat(fixed.c2);
-    let f_xy = S::splat(fixed.xy);
-    let f_inv_xc = S::splat(fixed.inv_xc);
 
     let mut off = 0;
     while off < vec_end {
         let base = lo + off;
         let v_la = lats.load_simd::<S>(base);
         let v_lo = lons.load_simd::<S>(base);
-        let (la1, lo1, la2, lo2) = if fixed_is_start {
-            (f_la, f_lo, v_la, v_lo)
-        } else {
-            (v_la, v_lo, f_la, f_lo)
-        };
-        let (fast, dlon) = inv_fast_mask(la1, lo1, la2, lo2);
+        let (azi_v, s12_v, fast) =
+            hoisted_inv_lanes_simd::<S>(fixed, fixed_is_start, v_la, v_lo, mode);
         let bits = S::bitmask(fast);
-        if bits == 0 {
-            for k in 0..lanes {
-                let idx = base + k;
-                let v_var = PrecompWgs84Vertex::new(lats.get_f64(idx), lons.get_f64(idx));
-                let (v1, v2) = if fixed_is_start {
-                    (fixed, &v_var)
-                } else {
-                    (&v_var, fixed)
-                };
-                match mode {
-                    InvMode::Both => {
-                        let (az, s) = inv_from_precomp(v1, v2);
-                        if let Some(ref mut oa) = out_azi {
-                            oa[off + k] = az;
-                        }
-                        if let Some(ref mut os) = out_s12 {
-                            os[off + k] = s;
-                        }
-                    }
-                    InvMode::DistanceOnly => {
-                        if let Some(ref mut os) = out_s12 {
-                            os[off + k] = dist_from_precomp(v1, v2);
-                        }
-                    }
-                    InvMode::AzimuthOnly => {
-                        if let Some(ref mut oa) = out_azi {
-                            oa[off + k] = azi_from_precomp(v1, v2);
-                        }
-                    }
-                }
+
+        if bits != 0 {
+            if let Some(ref mut oa) = out_azi {
+                azi_v.store_unaligned(&mut oa[off..]);
             }
-            off += lanes;
-            continue;
+            if let Some(ref mut os) = out_s12 {
+                s12_v.store_unaligned(&mut os[off..]);
+            }
         }
-
-        let safe_var_la = if fixed.lat >= 0.0 {
-            S::splat(-10.0)
-        } else {
-            S::splat(10.0)
-        };
-        let v_la_s = if bits == all_bits {
-            v_la
-        } else {
-            S::select(fast, v_la, safe_var_la)
-        };
-        let dlon_s = if bits == all_bits {
-            dlon
-        } else {
-            S::select(fast, dlon, S::splat(10.0))
-        };
-        let phi12 = if fixed_is_start {
-            v_la_s.sub(f_la)
-        } else {
-            f_la.sub(v_la_s)
-        }
-        .mul(d2r);
-        let lam12 = dlon_s.mul(d2r);
-
-        let (v_y, v_x) = sincosd_lat_simd(v_la_s);
-        let (y1, x1, y2, x2) = if fixed_is_start {
-            (f_y, f_x, v_y, v_x)
-        } else {
-            (v_y, v_x, f_y, f_x)
-        };
-        let half_phi12 = half.mul(phi12);
-        let d2q = half_phi12.mul(half_phi12);
-        let dsinc = dsinc_from_cs_simd(y1, x1, y2, x2, phi12, d2q.mul(S::splat(4.0)));
-
-        let v_c2 = v_x.sub(v_y).mul(v_x.add(v_y));
-        let v_xy = v_x.mul(v_y);
-        let v_xc = convert_aux_cos_simd(C_CHI_PHI, v_y, v_x, v_c2, v_xy);
-
-        let sin_sum = y1.fma(x2, x1.mul(y2));
-        let cos_sum = y1.fnmadd(y2, x1.mul(x2));
-        let x_bar = f_c2.add(v_c2);
-        let dx = S::splat(-4.0).mul(sin_sum).mul(dsinc);
-        let d2q_dx = d2q.mul(dx);
-        let z_bar = f_xy.add(v_xy);
-        let dz = S::splat(2.0).mul(cos_sum).mul(dsinc);
-
-        let mu12 = if mode != InvMode::AzimuthOnly {
-            let d_mu = dclenshaw_eval6_simd(C_MU_PHI, x_bar, dx, d2q_dx, z_bar, dz);
-            let half_mu = half_phi12.fma(d_mu, half_phi12);
-            half_mu.add(half_mu)
-        } else {
-            half_phi12
-        };
-        let d_chi = dclenshaw_eval6_simd(C_CHI_PHI, x_bar, dx, d2q_dx, z_bar, dz);
-        let half_chi12 = half_phi12.fma(d_chi, half_phi12);
-        let (t_num, t_den) = tan_half_chi_num_den(half_chi12);
-        let psi12 = asinh_fast(f_inv_xc.fma(v_xc, one).mul(t_num).div(v_xc.mul(t_den)));
-
-        if let Some(ref mut oa) = out_azi {
-            atan2d_wrap360_simd(lam12, psi12).store_unaligned(&mut oa[off..]);
-        }
-        if let Some(ref mut os) = out_s12 {
-            let hypot = lam12.fma(lam12, psi12.mul(psi12)).sqrt();
-            rq_v.mul(hypot)
-                .mul(mu12.div(psi12).abs())
-                .store_unaligned(&mut os[off..]);
-        }
-
         if bits != all_bits {
             let mut bad = (!bits) & all_bits;
             while bad != 0 {
                 let k = bad.trailing_zeros() as usize;
                 let idx = base + k;
-                let v_var = PrecompWgs84Vertex::new(lats.get_f64(idx), lons.get_f64(idx));
-                let (v1, v2) = if fixed_is_start {
-                    (fixed, &v_var)
-                } else {
-                    (&v_var, fixed)
-                };
-                match mode {
-                    InvMode::Both => {
-                        let (az, s) = inv_from_precomp(v1, v2);
-                        if let Some(ref mut oa) = out_azi {
-                            oa[off + k] = az;
-                        }
-                        if let Some(ref mut os) = out_s12 {
-                            os[off + k] = s;
-                        }
-                    }
-                    InvMode::DistanceOnly => {
-                        if let Some(ref mut os) = out_s12 {
-                            os[off + k] = dist_from_precomp(v1, v2);
-                        }
-                    }
-                    InvMode::AzimuthOnly => {
-                        if let Some(ref mut oa) = out_azi {
-                            oa[off + k] = azi_from_precomp(v1, v2);
-                        }
-                    }
+                let (az, s) = hoisted_inv_scalar_fallback(
+                    fixed,
+                    fixed_is_start,
+                    lats.get_f64(idx),
+                    lons.get_f64(idx),
+                    mode,
+                );
+                if let Some(ref mut oa) = out_azi {
+                    oa[off + k] = az;
+                }
+                if let Some(ref mut os) = out_s12 {
+                    os[off + k] = s;
                 }
                 bad &= bad - 1;
             }
@@ -1741,36 +1816,48 @@ fn eval_hoisted_inv_chunk_simd<S: SimdF64, T: FloatSlice + ?Sized>(
         off += lanes;
     }
 
-    while off < n {
-        let idx = lo + off;
-        let v_var = PrecompWgs84Vertex::new(lats.get_f64(idx), lons.get_f64(idx));
-        let (v1, v2) = if fixed_is_start {
-            (fixed, &v_var)
-        } else {
-            (&v_var, fixed)
-        };
-        match mode {
-            InvMode::Both => {
-                let (az, s) = inv_from_precomp(v1, v2);
-                if let Some(ref mut oa) = out_azi {
-                    oa[off] = az;
-                }
-                if let Some(ref mut os) = out_s12 {
-                    os[off] = s;
-                }
+    // Uniform stack-padded SIMD tail (1..lanes-1 elements) preserving 0-ULP cross-ISA & 1T==MT.
+    if off < n {
+        let rem = n - off;
+        let base = lo + off;
+        let rem_mask = (1u32 << rem) - 1;
+        let mut b_la = [lats.get_f64(base); 8];
+        let mut b_lo = [lons.get_f64(base); 8];
+        for k in 1..rem {
+            let idx = base + k;
+            b_la[k] = lats.get_f64(idx);
+            b_lo[k] = lons.get_f64(idx);
+        }
+        let v_la = S::load_unaligned(&b_la);
+        let v_lo = S::load_unaligned(&b_lo);
+        let (azi_v, s12_v, fast) =
+            hoisted_inv_lanes_simd::<S>(fixed, fixed_is_start, v_la, v_lo, mode);
+        let bits = S::bitmask(fast) & rem_mask;
+        if bits != 0 {
+            if let Some(ref mut oa) = out_azi {
+                let mut tmp = [0.0_f64; 8];
+                azi_v.store_unaligned(&mut tmp);
+                oa[off..n].copy_from_slice(&tmp[..rem]);
             }
-            InvMode::DistanceOnly => {
-                if let Some(ref mut os) = out_s12 {
-                    os[off] = dist_from_precomp(v1, v2);
-                }
-            }
-            InvMode::AzimuthOnly => {
-                if let Some(ref mut oa) = out_azi {
-                    oa[off] = azi_from_precomp(v1, v2);
-                }
+            if let Some(ref mut os) = out_s12 {
+                let mut tmp = [0.0_f64; 8];
+                s12_v.store_unaligned(&mut tmp);
+                os[off..n].copy_from_slice(&tmp[..rem]);
             }
         }
-        off += 1;
+        let mut bad = (!bits) & rem_mask;
+        while bad != 0 {
+            let k = bad.trailing_zeros() as usize;
+            let (az, s) =
+                hoisted_inv_scalar_fallback(fixed, fixed_is_start, b_la[k], b_lo[k], mode);
+            if let Some(ref mut oa) = out_azi {
+                oa[off + k] = az;
+            }
+            if let Some(ref mut os) = out_s12 {
+                os[off + k] = s;
+            }
+            bad &= bad - 1;
+        }
     }
 }
 
@@ -1821,6 +1908,17 @@ fn run_hoisted_inv<T: FloatSlice + ?Sized>(
         .min(out_azi.len())
         .min(out_s12.len());
     if n == 0 {
+        return;
+    }
+    if n == 1 {
+        let (la1, lo1, la2, lo2) = if fixed_is_start {
+            (fixed_lat, fixed_lon, lats.get_f64(0), lons.get_f64(0))
+        } else {
+            (lats.get_f64(0), lons.get_f64(0), fixed_lat, fixed_lon)
+        };
+        let (az, s) = rhumb_inverse_scalar(la1, lo1, la2, lo2);
+        out_azi[0] = az;
+        out_s12[0] = s;
         return;
     }
     let fixed = PrecompWgs84Vertex::new(fixed_lat, fixed_lon);
@@ -1883,6 +1981,15 @@ fn run_hoisted_dist<T: FloatSlice + ?Sized>(
     if n == 0 {
         return;
     }
+    if n == 1 {
+        let (la1, lo1, la2, lo2) = if fixed_is_start {
+            (fixed_lat, fixed_lon, lats.get_f64(0), lons.get_f64(0))
+        } else {
+            (lats.get_f64(0), lons.get_f64(0), fixed_lat, fixed_lon)
+        };
+        out_s12[0] = rhumb_distance_scalar(la1, lo1, la2, lo2);
+        return;
+    }
     let fixed = PrecompWgs84Vertex::new(fixed_lat, fixed_lon);
     if !fixed.valid {
         out_s12[..n].fill(f64::NAN);
@@ -1939,6 +2046,15 @@ fn run_hoisted_azi<T: FloatSlice + ?Sized>(
 ) {
     let n = lats.len().min(lons.len()).min(out_azi.len());
     if n == 0 {
+        return;
+    }
+    if n == 1 {
+        let (la1, lo1, la2, lo2) = if fixed_is_start {
+            (fixed_lat, fixed_lon, lats.get_f64(0), lons.get_f64(0))
+        } else {
+            (lats.get_f64(0), lons.get_f64(0), fixed_lat, fixed_lon)
+        };
+        out_azi[0] = rhumb_azimuth_scalar(la1, lo1, la2, lo2);
         return;
     }
     let fixed = PrecompWgs84Vertex::new(fixed_lat, fixed_lon);
@@ -2139,31 +2255,11 @@ pub fn rhumb_azimuth_kto1_f32(
 // ---------------------------------------------------------------------------
 
 #[inline(always)]
-#[allow(clippy::too_many_arguments)]
-fn eval_dir_1tok_chunk_simd<S: SimdF64, T: FloatSlice + ?Sized>(
+fn dir_1tok_lanes_simd<S: SimdF64>(
     start: &PrecompWgs84DirectStart,
-    azi: &T,
-    s12: &T,
-    lo: usize,
-    hi: usize,
-    out_lat2: &mut [f64],
-    out_lon2: &mut [f64],
-) {
-    let lanes = S::LANES;
-    let all_bits = all_lanes_mask::<S>();
-    let n = hi - lo;
-    let vec_end = (n / lanes) * lanes;
-
-    if start.lat1.abs() > 89.9 {
-        for off in 0..n {
-            let idx = lo + off;
-            let (la2, lo2) = start.step(azi.get_f64(idx), s12.get_f64(idx));
-            out_lat2[off] = la2;
-            out_lon2[off] = lo2;
-        }
-        return;
-    }
-
+    az: S,
+    dist: S,
+) -> (S, S, S::Mask) {
     let zero = S::splat(0.0);
     let one = S::splat(1.0);
     let half = S::splat(0.5);
@@ -2178,107 +2274,122 @@ fn eval_dir_1tok_chunk_simd<S: SimdF64, T: FloatSlice + ?Sized>(
     let lo1_v = S::splat(start.lon1_w);
     let pole_bound = S::splat(start.x_mu1 - 1e-9);
 
+    let m_in = S::mask_and(
+        az.abs().cmp_le(S::splat(360.0)),
+        S::mask_and(dist.is_finite(), dist.cmp_ne(zero)),
+    );
+    if !S::any_true(m_in) {
+        return (zero, zero, m_in);
+    }
+    let (az_s, dist_s) = if S::all_true(m_in) {
+        (az, dist)
+    } else {
+        (
+            S::select(m_in, az, S::splat(45.0)),
+            S::select(m_in, dist, S::splat(1_000.0)),
+        )
+    };
+    let (s_azi, c_azi) = sincosd_simd(az_s);
+    let mu12 = dist_s.mul(c_azi).mul(inv_rq);
+    let abs_mu12 = mu12.abs();
+    let fast = S::mask_and(
+        m_in,
+        S::mask_and(
+            S::mask_and(
+                abs_mu12.cmp_lt(pole_bound),
+                abs_mu12.cmp_ge(S::splat(1e-100)),
+            ),
+            S::mask_and(s_azi.cmp_ne(zero), c_azi.cmp_ne(zero)),
+        ),
+    );
+    if !S::any_true(fast) {
+        return (zero, zero, fast);
+    }
+    let (mu12_s, c_azi_s, s_azi_s) = if S::all_true(fast) {
+        (mu12, c_azi, s_azi)
+    } else {
+        (
+            S::select(fast, mu12, S::splat(0.01)),
+            S::select(fast, c_azi, S::splat(core::f64::consts::FRAC_1_SQRT_2)),
+            S::select(fast, s_azi, S::splat(core::f64::consts::FRAC_1_SQRT_2)),
+        )
+    };
+
+    let t_azi = s_azi_s.div(c_azi_s);
+    let (s_m, c_m) = sincos_rad_lt_pi2(mu12_s);
+    let mut y_mu2 = xm1_v.fma(s_m, ym1_v.mul(c_m));
+    let mut x_mu2 = ym1_v.fnmadd(s_m, xm1_v.mul(c_m)).max(zero);
+    let inv_r = half.fnmadd(x_mu2.fma(x_mu2, y_mu2.mul(y_mu2)), one_five);
+    y_mu2 = y_mu2.mul(inv_r);
+    x_mu2 = x_mu2.mul(inv_r);
+
+    let half_mu12 = half.mul(mu12_s);
+    let d2q = half_mu12.mul(half_mu12);
+    let dsinc = dsinc_from_cs_simd(ym1_v, xm1_v, y_mu2, x_mu2, mu12_s, d2q.mul(S::splat(4.0)));
+
+    let c2_m2 = x_mu2.sub(y_mu2).mul(x_mu2.add(y_mu2));
+    let xy_m2 = x_mu2.mul(y_mu2);
+    let (y_phi2, x_phi2) = convert_aux_simd(C_PHI_MU, y_mu2, x_mu2, c2_m2, xy_m2);
+    let lat2_v = atan2d_lat_simd(y_phi2, x_phi2);
+
+    let xc2 = convert_aux_cos_simd(C_CHI_MU, y_mu2, x_mu2, c2_m2, xy_m2);
+    let sin_sum = ym1_v.fma(x_mu2, xm1_v.mul(y_mu2));
+    let cos_sum = ym1_v.fnmadd(y_mu2, xm1_v.mul(x_mu2));
+    let x_bar = c2_m1_v.add(c2_m2);
+    let dx = S::splat(-4.0).mul(sin_sum).mul(dsinc);
+    let d2q_dx = d2q.mul(dx);
+    let z_bar = xy_m1_v.add(xy_m2);
+    let dz = S::splat(2.0).mul(cos_sum).mul(dsinc);
+
+    let d_mc = dclenshaw_eval6_simd(C_CHI_MU, x_bar, dx, d2q_dx, z_bar, dz);
+    let half_chi12 = half_mu12.fma(d_mc, half_mu12);
+    let (t_num, t_den) = tan_half_chi_num_den(half_chi12);
+    let psi12 = asinh_fast(fused_ratio(inv_xc1_v.fma(xc2, one), t_num, xc2, t_den));
+    let dlon_deg = psi12.mul(t_azi).mul(r2d);
+    let final_mask = S::mask_and(fast, dlon_deg.abs().cmp_lt(S::splat(1e12)));
+    let lon2_v = add_lon_wrap180_simd(lo1_v, dlon_deg);
+    (lat2_v, lon2_v, final_mask)
+}
+
+#[inline(always)]
+#[allow(clippy::too_many_arguments)]
+fn eval_dir_1tok_chunk_simd<S: SimdF64, T: FloatSlice + ?Sized>(
+    start: &PrecompWgs84DirectStart,
+    azi: &T,
+    s12: &T,
+    lo: usize,
+    hi: usize,
+    out_lat2: &mut [f64],
+    out_lon2: &mut [f64],
+) {
+    let lanes = S::LANES;
+    debug_assert!(lanes <= 8);
+    let all_bits = all_lanes_mask::<S>();
+    let n = hi - lo;
+    let vec_end = (n / lanes) * lanes;
+
+    if start.lat1.abs() > 89.9 {
+        for off in 0..n {
+            let idx = lo + off;
+            let (la2, lo2) = start.step(azi.get_f64(idx), s12.get_f64(idx));
+            out_lat2[off] = la2;
+            out_lon2[off] = lo2;
+        }
+        return;
+    }
+
     let mut off = 0;
     while off < vec_end {
         let base = lo + off;
         let az = azi.load_simd::<S>(base);
         let dist = s12.load_simd::<S>(base);
-        let m_in = S::mask_and(
-            az.abs().cmp_le(S::splat(360.0)),
-            S::mask_and(dist.is_finite(), dist.cmp_ne(zero)),
-        );
-        let in_bits = S::bitmask(m_in);
-        if in_bits == 0 {
-            for k in 0..lanes {
-                let idx = base + k;
-                let (la2, lo2) = start.step(azi.get_f64(idx), s12.get_f64(idx));
-                out_lat2[off + k] = la2;
-                out_lon2[off + k] = lo2;
-            }
-            off += lanes;
-            continue;
-        }
-        let az_s = if in_bits == all_bits {
-            az
-        } else {
-            S::select(m_in, az, S::splat(45.0))
-        };
-        let dist_s = if in_bits == all_bits {
-            dist
-        } else {
-            S::select(m_in, dist, S::splat(1_000.0))
-        };
-        let (s_azi, c_azi) = sincosd_simd(az_s);
-        let mu12 = dist_s.mul(c_azi).mul(inv_rq);
-        let abs_mu12 = mu12.abs();
-        let fast = S::mask_and(
-            m_in,
-            S::mask_and(
-                S::mask_and(
-                    abs_mu12.cmp_lt(pole_bound),
-                    abs_mu12.cmp_ge(S::splat(1e-100)),
-                ),
-                S::mask_and(s_azi.cmp_ne(zero), c_azi.cmp_ne(zero)),
-            ),
-        );
-        let bits = S::bitmask(fast);
-        if bits == 0 {
-            for k in 0..lanes {
-                let idx = base + k;
-                let (la2, lo2) = start.step(azi.get_f64(idx), s12.get_f64(idx));
-                out_lat2[off + k] = la2;
-                out_lon2[off + k] = lo2;
-            }
-            off += lanes;
-            continue;
-        }
-
-        let (mu12_s, c_azi_s, s_azi_s) = if bits == all_bits {
-            (mu12, c_azi, s_azi)
-        } else {
-            (
-                S::select(fast, mu12, S::splat(0.01)),
-                S::select(fast, c_azi, S::splat(core::f64::consts::FRAC_1_SQRT_2)),
-                S::select(fast, s_azi, S::splat(core::f64::consts::FRAC_1_SQRT_2)),
-            )
-        };
-
-        let t_azi = s_azi_s.div(c_azi_s);
-        let (s_m, c_m) = sincos_rad_lt_pi2(mu12_s);
-        let mut y_mu2 = xm1_v.fma(s_m, ym1_v.mul(c_m));
-        let mut x_mu2 = ym1_v.fnmadd(s_m, xm1_v.mul(c_m)).max(zero);
-        let inv_r = half.fnmadd(x_mu2.fma(x_mu2, y_mu2.mul(y_mu2)), one_five);
-        y_mu2 = y_mu2.mul(inv_r);
-        x_mu2 = x_mu2.mul(inv_r);
-
-        let half_mu12 = half.mul(mu12_s);
-        let d2q = half_mu12.mul(half_mu12);
-        let dsinc = dsinc_from_cs_simd(ym1_v, xm1_v, y_mu2, x_mu2, mu12_s, d2q.mul(S::splat(4.0)));
-
-        let c2_m2 = x_mu2.sub(y_mu2).mul(x_mu2.add(y_mu2));
-        let xy_m2 = x_mu2.mul(y_mu2);
-        let (y_phi2, x_phi2) = convert_aux_simd(C_PHI_MU, y_mu2, x_mu2, c2_m2, xy_m2);
-        atan2d_lat_simd(y_phi2, x_phi2).store_unaligned(&mut out_lat2[off..]);
-
-        let xc2 = convert_aux_cos_simd(C_CHI_MU, y_mu2, x_mu2, c2_m2, xy_m2);
-        let sin_sum = ym1_v.fma(x_mu2, xm1_v.mul(y_mu2));
-        let cos_sum = ym1_v.fnmadd(y_mu2, xm1_v.mul(x_mu2));
-        let x_bar = c2_m1_v.add(c2_m2);
-        let dx = S::splat(-4.0).mul(sin_sum).mul(dsinc);
-        let d2q_dx = d2q.mul(dx);
-        let z_bar = xy_m1_v.add(xy_m2);
-        let dz = S::splat(2.0).mul(cos_sum).mul(dsinc);
-
-        let d_mc = dclenshaw_eval6_simd(C_CHI_MU, x_bar, dx, d2q_dx, z_bar, dz);
-        let half_chi12 = half_mu12.fma(d_mc, half_mu12);
-        let (t_num, t_den) = tan_half_chi_num_den(half_chi12);
-        let psi12 = asinh_fast(fused_ratio(inv_xc1_v.fma(xc2, one), t_num, xc2, t_den));
-        let dlon_deg = psi12.mul(t_azi).mul(r2d);
-        let final_mask = S::mask_and(fast, dlon_deg.abs().cmp_lt(S::splat(1e12)));
+        let (lat2_v, lon2_v, final_mask) = dir_1tok_lanes_simd::<S>(start, az, dist);
         let final_bits = S::bitmask(final_mask);
 
-        add_lon_wrap180_simd(lo1_v, dlon_deg).store_unaligned(&mut out_lon2[off..]);
-
+        if final_bits != 0 {
+            lat2_v.store_unaligned(&mut out_lat2[off..]);
+            lon2_v.store_unaligned(&mut out_lon2[off..]);
+        }
         if final_bits != all_bits {
             let mut bad = (!final_bits) & all_bits;
             while bad != 0 {
@@ -2293,12 +2404,37 @@ fn eval_dir_1tok_chunk_simd<S: SimdF64, T: FloatSlice + ?Sized>(
         off += lanes;
     }
 
-    while off < n {
-        let idx = lo + off;
-        let (la2, lo2) = start.step(azi.get_f64(idx), s12.get_f64(idx));
-        out_lat2[off] = la2;
-        out_lon2[off] = lo2;
-        off += 1;
+    // Uniform stack-padded SIMD tail (1..lanes-1 elements) preserving 0-ULP cross-ISA & 1T==MT.
+    if off < n {
+        let rem = n - off;
+        let base = lo + off;
+        let rem_mask = (1u32 << rem) - 1;
+        let mut b_az = [azi.get_f64(base); 8];
+        let mut b_s12 = [s12.get_f64(base); 8];
+        for k in 1..rem {
+            let idx = base + k;
+            b_az[k] = azi.get_f64(idx);
+            b_s12[k] = s12.get_f64(idx);
+        }
+        let az_v = S::load_unaligned(&b_az);
+        let s12_v = S::load_unaligned(&b_s12);
+        let (lat2_v, lon2_v, final_mask) = dir_1tok_lanes_simd::<S>(start, az_v, s12_v);
+        let final_bits = S::bitmask(final_mask) & rem_mask;
+        if final_bits != 0 {
+            let mut tmp = [0.0_f64; 8];
+            lat2_v.store_unaligned(&mut tmp);
+            out_lat2[off..n].copy_from_slice(&tmp[..rem]);
+            lon2_v.store_unaligned(&mut tmp);
+            out_lon2[off..n].copy_from_slice(&tmp[..rem]);
+        }
+        let mut bad = (!final_bits) & rem_mask;
+        while bad != 0 {
+            let k = bad.trailing_zeros() as usize;
+            let (la2, lo2) = start.step(b_az[k], b_s12[k]);
+            out_lat2[off + k] = la2;
+            out_lon2[off + k] = lo2;
+            bad &= bad - 1;
+        }
     }
 }
 
@@ -2343,6 +2479,12 @@ fn run_dir_1tok<T: FloatSlice + ?Sized>(
         .min(out_lat2.len())
         .min(out_lon2.len());
     if n == 0 {
+        return;
+    }
+    if n == 1 {
+        let (la2, lo2) = rhumb_direct_scalar(lat1, lon1, azi.get_f64(0), s12.get_f64(0));
+        out_lat2[0] = la2;
+        out_lon2[0] = lo2;
         return;
     }
     let start = PrecompWgs84DirectStart::new(lat1, lon1);
@@ -2442,8 +2584,11 @@ pub fn rhumb_direct_1tok_const_azi_f32(
     rhumb_line_pos_batch_f32(s12, &state, out_lat2, out_lon2, opts);
 }
 
-#[cfg(all(test, feature = "std"))]
+#[cfg(test)]
 mod tests {
+    #[cfg(not(feature = "std"))]
+    use std::{vec, vec::Vec};
+
     use super::*;
 
     #[test]
@@ -3206,5 +3351,282 @@ mod tests {
             "direct near-zonal SIMD vs scalar drift too large: {:.3} nanometers",
             max_drift_m * 1e9
         );
+    }
+
+    #[test]
+    fn cross_isa_zero_ulp_determinism() {
+        use crate::simd::{CpuIsa, dispatch_isa, host_supports};
+
+        let max_n = 131;
+        let mut la1 = Vec::with_capacity(max_n);
+        let mut lo1 = Vec::with_capacity(max_n);
+        let mut la2 = Vec::with_capacity(max_n);
+        let mut lo2 = Vec::with_capacity(max_n);
+        let mut azi_in = Vec::with_capacity(max_n);
+        let mut s_in = Vec::with_capacity(max_n);
+        for i in 0..max_n {
+            let t = i as f64;
+            la1.push(((t * 17.3) % 178.0) - 89.0);
+            lo1.push(((t * 41.7) % 360.0) - 180.0);
+            la2.push(((t * 23.1) % 178.0) - 89.0);
+            lo2.push(((t * 53.9) % 360.0) - 180.0);
+            azi_in.push((t * 37.1) % 360.0);
+            s_in.push(100.0 + (t * 7919.0) % 5_000_000.0);
+        }
+        // Inject edge cases into the first 8 elements to stress padded tails (N = 1..=17)
+        la1[0] = 36.85;
+        lo1[0] = -76.29;
+        la2[0] = 51.50;
+        lo2[0] = -0.12;
+        la1[2] = 90.0;
+        la2[2] = -90.0;
+        lo1[3] = f64::NAN;
+        la1[4] = 45.0;
+        la2[4] = 45.0;
+        lo1[5] = 200.0;
+        lo2[5] = 350.0;
+        azi_in[6] = 90.0;
+        s_in[6] = 1e300;
+        azi_in[7] = 0.0;
+        s_in[7] = 20_000_000.0;
+
+        let mut isas = vec![CpuIsa::Scalar];
+        if host_supports(CpuIsa::Avx2Fma) {
+            isas.push(CpuIsa::Avx2Fma);
+        }
+        if host_supports(CpuIsa::Avx512) {
+            isas.push(CpuIsa::Avx512);
+        }
+        if host_supports(CpuIsa::Neon) {
+            isas.push(CpuIsa::Neon);
+        }
+
+        let fixed = PrecompWgs84Vertex::new(36.85, -76.29);
+        let start = PrecompWgs84DirectStart::new(36.85, -76.29);
+        let lengths: [usize; 18] = [
+            1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 131,
+        ];
+        for &n in &lengths {
+            let mut ref_az = vec![0.0; n];
+            let mut ref_s = vec![0.0; n];
+            let mut ref_dla = vec![0.0; n];
+            let mut ref_dlo = vec![0.0; n];
+            let mut ref_haz = vec![0.0; n];
+            let mut ref_hs = vec![0.0; n];
+            let mut ref_hdla = vec![0.0; n];
+            let mut ref_hdlo = vec![0.0; n];
+
+            for (idx_isa, &isa) in isas.iter().enumerate() {
+                let mut az = vec![0.0; n];
+                let mut s = vec![0.0; n];
+                let mut dla = vec![0.0; n];
+                let mut dlo = vec![0.0; n];
+                let mut haz = vec![0.0; n];
+                let mut hs = vec![0.0; n];
+                let mut hdla = vec![0.0; n];
+                let mut hdlo = vec![0.0; n];
+
+                dispatch_isa(
+                    isa,
+                    InvChunkKernel::<MODE_BOTH, ELL_WGS84, [f64]> {
+                        lat1: &la1[..n],
+                        lon1: &lo1[..n],
+                        lat2: &la2[..n],
+                        lon2: &lo2[..n],
+                        ell: &EllipsoidParams::WGS84,
+                        lo: 0,
+                        hi: n,
+                        out_azi: Some(&mut az),
+                        out_s12: Some(&mut s),
+                    },
+                );
+                dispatch_isa(
+                    isa,
+                    DirChunkKernel::<ELL_WGS84, [f64]> {
+                        lat1: &la1[..n],
+                        lon1: &lo1[..n],
+                        azi: &azi_in[..n],
+                        s12: &s_in[..n],
+                        ell: &EllipsoidParams::WGS84,
+                        lo: 0,
+                        hi: n,
+                        out_lat2: &mut dla,
+                        out_lon2: &mut dlo,
+                    },
+                );
+                dispatch_isa(
+                    isa,
+                    HoistedInvKernel::<[f64]> {
+                        fixed: &fixed,
+                        fixed_is_start: true,
+                        lats: &la2[..n],
+                        lons: &lo2[..n],
+                        mode: InvMode::Both,
+                        lo: 0,
+                        hi: n,
+                        out_azi: Some(&mut haz),
+                        out_s12: Some(&mut hs),
+                    },
+                );
+                dispatch_isa(
+                    isa,
+                    Dir1ToKKernel::<[f64]> {
+                        start: &start,
+                        azi: &azi_in[..n],
+                        s12: &s_in[..n],
+                        lo: 0,
+                        hi: n,
+                        out_lat2: &mut hdla,
+                        out_lon2: &mut hdlo,
+                    },
+                );
+
+                if idx_isa == 0 {
+                    ref_az = az;
+                    ref_s = s;
+                    ref_dla = dla;
+                    ref_dlo = dlo;
+                    ref_haz = haz;
+                    ref_hs = hs;
+                    ref_hdla = hdla;
+                    ref_hdlo = hdlo;
+                } else {
+                    for i in 0..n {
+                        assert_eq!(
+                            az[i].to_bits(),
+                            ref_az[i].to_bits(),
+                            "rhumb inv azi mismatch ({:?} vs Scalar) at n={n} i={i}",
+                            isa
+                        );
+                        assert_eq!(
+                            s[i].to_bits(),
+                            ref_s[i].to_bits(),
+                            "rhumb inv s12 mismatch ({:?} vs Scalar) at n={n} i={i}",
+                            isa
+                        );
+                        assert_eq!(
+                            dla[i].to_bits(),
+                            ref_dla[i].to_bits(),
+                            "rhumb dir lat2 mismatch ({:?} vs Scalar) at n={n} i={i}",
+                            isa
+                        );
+                        assert_eq!(
+                            dlo[i].to_bits(),
+                            ref_dlo[i].to_bits(),
+                            "rhumb dir lon2 mismatch ({:?} vs Scalar) at n={n} i={i}",
+                            isa
+                        );
+                        assert_eq!(
+                            haz[i].to_bits(),
+                            ref_haz[i].to_bits(),
+                            "rhumb hoisted azi mismatch ({:?} vs Scalar) at n={n} i={i}",
+                            isa
+                        );
+                        assert_eq!(
+                            hs[i].to_bits(),
+                            ref_hs[i].to_bits(),
+                            "rhumb hoisted s12 mismatch ({:?} vs Scalar) at n={n} i={i}",
+                            isa
+                        );
+                        assert_eq!(
+                            hdla[i].to_bits(),
+                            ref_hdla[i].to_bits(),
+                            "rhumb 1tok lat2 mismatch ({:?} vs Scalar) at n={n} i={i}",
+                            isa
+                        );
+                        assert_eq!(
+                            hdlo[i].to_bits(),
+                            ref_hdlo[i].to_bits(),
+                            "rhumb 1tok lon2 mismatch ({:?} vs Scalar) at n={n} i={i}",
+                            isa
+                        );
+                    }
+                }
+            }
+        }
+
+        // N == 1 public batch APIs match exact scalar bit-for-bit
+        let mut az1 = [0.0; 1];
+        let mut s1 = [0.0; 1];
+        rhumb_inverse_batch_f64(
+            &la1[..1],
+            &lo1[..1],
+            &la2[..1],
+            &lo2[..1],
+            &mut az1,
+            &mut s1,
+            ExecOpts::SERIAL,
+        );
+        let (sc_az, sc_s) = rhumb_inverse_scalar(la1[0], lo1[0], la2[0], lo2[0]);
+        assert_eq!(az1[0].to_bits(), sc_az.to_bits());
+        assert_eq!(s1[0].to_bits(), sc_s.to_bits());
+
+        let mut dla1 = [0.0; 1];
+        let mut dlo1 = [0.0; 1];
+        rhumb_direct_batch_f64(
+            &la1[..1],
+            &lo1[..1],
+            &azi_in[..1],
+            &s_in[..1],
+            &mut dla1,
+            &mut dlo1,
+            ExecOpts::SERIAL,
+        );
+        let (sc_la, sc_lo) = rhumb_direct_scalar(la1[0], lo1[0], azi_in[0], s_in[0]);
+        assert_eq!(dla1[0].to_bits(), sc_la.to_bits());
+        assert_eq!(dlo1[0].to_bits(), sc_lo.to_bits());
+
+        // 0-ULP 1T == MT on n = 2049 (exercises a 1-element final Rayon chunk!)
+        let m = 2049;
+        let m_la1: Vec<f64> = (0..m)
+            .map(|i| (((i as f64) * 17.3) % 178.0) - 89.0)
+            .collect();
+        let m_lo1: Vec<f64> = (0..m)
+            .map(|i| (((i as f64) * 41.7) % 360.0) - 180.0)
+            .collect();
+        let m_la2: Vec<f64> = (0..m)
+            .map(|i| (((i as f64) * 23.1) % 178.0) - 89.0)
+            .collect();
+        let m_lo2: Vec<f64> = (0..m)
+            .map(|i| (((i as f64) * 53.9) % 360.0) - 180.0)
+            .collect();
+        let mut m_az_1t = vec![0.0; m];
+        let mut m_s_1t = vec![0.0; m];
+        let mut m_az_mt = vec![0.0; m];
+        let mut m_s_mt = vec![0.0; m];
+        rhumb_inverse_batch_f64(
+            &m_la1,
+            &m_lo1,
+            &m_la2,
+            &m_lo2,
+            &mut m_az_1t,
+            &mut m_s_1t,
+            ExecOpts::SERIAL,
+        );
+        rhumb_inverse_batch_f64(
+            &m_la1,
+            &m_lo1,
+            &m_la2,
+            &m_lo2,
+            &mut m_az_mt,
+            &mut m_s_mt,
+            ExecOpts {
+                parallel: true,
+                parallel_threshold: 16,
+                threads: None,
+            },
+        );
+        for i in 0..m {
+            assert_eq!(
+                m_az_1t[i].to_bits(),
+                m_az_mt[i].to_bits(),
+                "rhumb inv 1T!=MT at {i}"
+            );
+            assert_eq!(
+                m_s_1t[i].to_bits(),
+                m_s_mt[i].to_bits(),
+                "rhumb inv 1T!=MT at {i}"
+            );
+        }
     }
 }

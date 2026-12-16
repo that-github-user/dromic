@@ -37,7 +37,7 @@ jobs:
       fail-fast: false
       matrix:
         target: ${{ fromJson(needs.config.outputs.arches) }}
-        python-version: ["3.11", "3.12", "3.13", "3.14"]
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
 
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -45,11 +45,17 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: ${{ matrix.python-version }}
+          cache: "pip"
+          cache-dependency-path: pyproject.toml
 
-      - name: Install package, dev, and optional numba dependencies
+      - name: Install package and dev dependencies
         run: |
           python -m pip install --upgrade pip hatchling
-          python -m pip install -e ".[dev,numba]"
+          python -m pip install -e ".[dev]"
+
+      - name: Install optional numba extra on supported Python versions
+        if: ${{ matrix.python-version != '3.15' }}
+        run: python -m pip install -e ".[numba]"
 
       - name: Verify runtime lockfile hash resolution (dry-run)
         run: |
@@ -83,12 +89,58 @@ jobs:
         run: python -O scripts/derive_coeffs.py --check
 
       - name: Run docstring examples (doctests)
-        run: pytest --doctest-modules src/dromic --ignore=src/dromic/rust.py -v
+        run: |
+          if [ "${{ matrix.python-version }}" = "3.15" ]; then
+            pytest --doctest-modules src/dromic --ignore=src/dromic/rust.py --ignore=src/dromic/numba.py --ignore=src/dromic/_rhumb_numba.py -v
+          else
+            pytest --doctest-modules src/dromic --ignore=src/dromic/rust.py -v
+          fi
 
       - name: Run full test suite (unit, edge-case, 1.2M oracle, Hypothesis)
         run: pytest --ignore=tests/test_packaging.py -v
 
       - name: Build and verify pure-Python wheel
+        run: |
+          python -m pip wheel --no-deps --no-build-isolation -w dist .
+          python -m pytest tests/test_packaging.py -v
+
+  test-cross-platform:
+    name: Test (${{ matrix.os }} / py3.12)
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: pyproject.toml
+
+      - name: Install package and dev dependencies
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip hatchling
+          python -m pip install -e ".[dev]"
+
+      - name: Verify runtime lockfile hash resolution (dry-run)
+        shell: bash
+        run: python -m pip install --dry-run --ignore-installed --no-deps --require-hashes -r requirements/lock-runtime.txt
+
+      - name: Run docstring examples (doctests)
+        shell: bash
+        run: pytest --doctest-modules src/dromic --ignore=src/dromic/rust.py --ignore=src/dromic/numba.py --ignore=src/dromic/_rhumb_numba.py -v
+
+      - name: Run full test suite (pure Python + pyproj parity)
+        shell: bash
+        run: pytest --ignore=tests/test_packaging.py -v
+
+      - name: Build and verify pure-Python wheel
+        shell: bash
         run: |
           python -m pip wheel --no-deps --no-build-isolation -w dist .
           python -m pytest tests/test_packaging.py -v
@@ -103,12 +155,14 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: pyproject.toml
 
-      - name: Install core dromic (numpy-only) and pytest without pyproj/numba/dromic-rs
+      - name: Install core dromic (numpy-only) and test runners without pyproj/numba/dromic-rs
         run: |
           python -m pip install --upgrade pip hatchling
           python -m pip install --no-build-isolation -e .
-          python -m pip install "pytest>=8.0"
+          python -m pip install "pytest>=8.0" "hypothesis>=6.100" "pygeodesy>=24.5"
 
       - name: Verify 1-package numpy-only lockfile hash resolution (dry-run)
         run: python -m pip install --dry-run --ignore-installed --no-deps --require-hashes -r requirements/lock-runtime.txt
@@ -179,15 +233,8 @@ jobs:
 
           assert not ({"pyproj", "numba", "dromic_rs"} & set(sys.modules))
 
-      - name: Run numpy-only pytest suites (zero pyproj)
-        run: |
-          SUITES=(tests/test_api_conventions.py tests/test_scalar_fastpaths.py tests/test_oracle_scale.py)
-          for extra in tests/test_rhumb_polygon.py tests/test_rhumb_geodesic_intersect.py tests/test_geoarrow_interop.py; do
-            if [ -f "$extra" ]; then
-              SUITES+=("$extra")
-            fi
-          done
-          pytest "${SUITES[@]}" -v
+      - name: Run full pytest suite under numpy-only environment (zero pyproj)
+        run: pytest --ignore=tests/test_packaging.py -v
 
   benchmark:
     name: Benchmark (${{ matrix.target.arch }})
@@ -204,6 +251,8 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: pyproject.toml
 
       - name: Install package with optional numba
         run: |

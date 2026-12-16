@@ -23,6 +23,7 @@ Provides:
 from __future__ import annotations
 
 import math
+import os
 import sys
 from functools import lru_cache
 from typing import Any, NamedTuple, overload
@@ -257,7 +258,11 @@ def _resolve_ellipsoid(
     a: float = WGS84_A, f: float = WGS84_F, ellipsoid: Any = None
 ) -> _RhumbGeodEllipsoid:
     if ellipsoid is not None:
-        return _make_ellipsoid(float(ellipsoid.a), float(ellipsoid.f))
+        ea = float(ellipsoid.a)
+        ef = float(ellipsoid.f)
+        if ea == WGS84_A and ef == WGS84_F:
+            return _WGS84_ELL
+        return _make_ellipsoid(ea, ef)
     if a == WGS84_A and f == WGS84_F:
         return _WGS84_ELL
     return _make_ellipsoid(a, f)
@@ -1710,6 +1715,7 @@ class _MercatorCtx:
         "line_g",
         "lon_r",
         "psi_r",
+        "rhumb_sbet_bounds",
         "s_r",
         "seg_lam_bounds",
         "x_r",
@@ -1734,6 +1740,7 @@ class _MercatorCtx:
         xy_r: float,
         psi_r: float,
         seg_lam_bounds: tuple[float, float] | None,
+        rhumb_sbet_bounds: tuple[float, float] | None = None,
     ) -> None:
         self.line_g = line_g
         self.ell = ell
@@ -1750,6 +1757,7 @@ class _MercatorCtx:
         self.xy_r = xy_r
         self.psi_r = psi_r
         self.seg_lam_bounds = seg_lam_bounds
+        self.rhumb_sbet_bounds = rhumb_sbet_bounds
 
     def _psi_diff(self, ev: _GeodEval) -> float:
         if abs(ev.y_phi2 - self.y_r) < 0.5 and abs(ev.x_phi2 - self.x_r) < 0.5:
@@ -2216,21 +2224,44 @@ class _MercatorCtx:
                 ev_prev = ev_curr
                 continue
 
+            if self.rhumb_sbet_bounds is not None:
+                sbet_lo, sbet_hi = self.rhumb_sbet_bounds
+                sig_a = max(lo, sig_min_exact - 1e-12)
+                sig_b = min(hi, sig_max_exact + 1e-12)
+                if sig_a <= sig_b:
+                    t_a = sig1 + sig_a
+                    t_b = sig1 + sig_b
+                    sin_a = _sin(t_a)
+                    sin_b = _sin(t_b)
+                    s_min = min(sin_a, sin_b)
+                    s_max = max(sin_a, sin_b)
+                    if _ceil((t_a - _FRAC_PI_2) / _TAU) <= _floor((t_b - _FRAC_PI_2) / _TAU):
+                        s_max = 1.0
+                    if _ceil((t_a + _FRAC_PI_2) / _TAU) <= _floor((t_b + _FRAC_PI_2) / _TAU):
+                        s_min = -1.0
+                    calp0 = self.line_g.calp0
+                    if calp0 * s_max < sbet_lo or calp0 * s_min > sbet_hi:
+                        f0_prev = f0_curr
+                        ev_prev = ev_curr
+                        continue
+
             if self.c_r == 0.0:
                 self.check_sheet_on_subinterval(
                     lo, hi, f0_prev, f0_curr, ev_prev, ev_curr, 0, collector
                 )
             else:
                 if lo < sig_min_exact < hi:
-                    f0_s, _, _ = self.eval_fk(sig_min_exact, 0)
+                    f0_s, _, ev_s = self.eval_fk(sig_min_exact, 0)
                     ka_eff = f0_s / step
                 else:
                     ka_eff = f0_prev / step
+                    ev_s = ev_prev
                 if lo < sig_max_exact < hi:
-                    f0_e, _, _ = self.eval_fk(sig_max_exact, 0)
+                    f0_e, _, ev_e = self.eval_fk(sig_max_exact, 0)
                     kb_eff = f0_e / step
                 else:
                     kb_eff = f0_curr / step
+                    ev_e = ev_curr
                 increasing = (f0_curr - f0_prev) * step >= 0.0
                 if _isfinite(ka_eff) and _isfinite(kb_eff):
                     k_min_f = min(ka_eff, kb_eff)
@@ -2240,10 +2271,12 @@ class _MercatorCtx:
                         k_hi = min(int(_ceil(min(k_max_f, _MAX_SHEET_K))) + 1, _MAX_SHEET_K_INT)
                         if self.seg_lam_bounds is not None:
                             lam_r_min, lam_r_max = self.seg_lam_bounds
-                            lam_g_min = min(ev_prev.lam_g, ev_curr.lam_g)
-                            lam_g_max = max(ev_prev.lam_g, ev_curr.lam_g)
-                            k_lo = max(k_lo, int(_floor((lam_g_min - lam_r_max) / _TAU)) - 1)
-                            k_hi = min(k_hi, int(_ceil((lam_g_max - lam_r_min) / _TAU)) + 1)
+                            lam_g_min = min(ev_s.lam_g, ev_e.lam_g)
+                            lam_g_max = max(ev_s.lam_g, ev_e.lam_g)
+                            if _isfinite(lam_r_max):
+                                k_lo = max(k_lo, int(_floor((lam_g_min - lam_r_max) / _TAU)) - 1)
+                            if _isfinite(lam_r_min):
+                                k_hi = min(k_hi, int(_ceil((lam_g_max - lam_r_min) / _TAU)) + 1)
                         if k_lo <= k_hi:
                             k_iter = (
                                 range(k_lo, k_hi + 1) if increasing else range(k_hi, k_lo - 1, -1)
@@ -2291,32 +2324,98 @@ def _rhumb_range_lam_bounds(
     s_rhumb_max: float | None,
     ell: _RhumbGeodEllipsoid,
 ) -> tuple[float, float] | None:
+    """Compute unwrapped rhumb longitude bounds `(lam_lo, lam_hi)` for `|s_rhumb| <= s_rhumb_max`.
+
+    Preserves one-sided bounds `(lam_lo, +inf)` or `(-inf, lam_hi)` when `s_rhumb_max` reaches
+    only one pole so tight near-parallel spirals remain `O(1)` when out-of-band.
+    """
     if s_rhumb_max is None or not _isfinite(s_rhumb_max) or s_rhumb_max < 0.0:
         return None
     if s_r == 0.0:
         return (lam_r0, lam_r0)
     if c_r == 0.0:
         return None
+    if s_rhumb_max == 0.0:
+        return (lam_r0 - 1e-6, lam_r0 + 1e-6)
+
     mu_r = _mu_rad_from_lat(lat_r, ell)
     dmu = (s_rhumb_max * abs(c_r)) / ell.rq
-    if mu_r + dmu >= _FRAC_PI_2 - 1e-11 or mu_r - dmu <= -_FRAC_PI_2 + 1e-11:
-        return None
-    lat_p, _ = _rhumb_direct_ell_scalar(lat_r, lon_r, azi_r, s_rhumb_max, ell)
-    lat_m, _ = _rhumb_direct_ell_scalar(lat_r, lon_r, azi_r, -s_rhumb_max, ell)
-    if not (_isfinite(lat_p) and _isfinite(lat_m) and abs(lat_p) < 90.0 and abs(lat_m) < 90.0):
-        return None
-    yp, xp = _sincosd_lat_scalar(lat_p)
-    ym, xm = _sincosd_lat_scalar(lat_m)
-    psi_p = _psi_exact_from_sc(yp, xp, ell)
-    psi_m = _psi_exact_from_sc(ym, xm, ell)
-    if not (_isfinite(psi_p) and _isfinite(psi_m)):
-        return None
     tan_r = s_r / c_r
-    lam_p = lam_r0 + (psi_p - psi_r) * tan_r
-    lam_m = lam_r0 + (psi_m - psi_r) * tan_r
-    if not (_isfinite(lam_p) and _isfinite(lam_m)):
+
+    if mu_r + dmu >= _FRAC_PI_2 - 1e-11:
+        lam_north = _INF if tan_r > 0.0 else -_INF
+    else:
+        s_north = s_rhumb_max if c_r > 0.0 else -s_rhumb_max
+        lat_n, _ = _rhumb_direct_ell_scalar(lat_r, lon_r, azi_r, s_north, ell)
+        if _isfinite(lat_n) and abs(lat_n) < 90.0:
+            yn, xn = _sincosd_lat_scalar(lat_n)
+            psi_n = _psi_exact_from_sc(yn, xn, ell)
+            cand_n = lam_r0 + (psi_n - psi_r) * tan_r if _isfinite(psi_n) else _NAN
+            lam_north = cand_n if _isfinite(cand_n) else (_INF if tan_r > 0.0 else -_INF)
+        else:
+            lam_north = _INF if tan_r > 0.0 else -_INF
+
+    if mu_r - dmu <= -_FRAC_PI_2 + 1e-11:
+        lam_south = -_INF if tan_r > 0.0 else _INF
+    else:
+        s_south = -s_rhumb_max if c_r > 0.0 else s_rhumb_max
+        lat_s, _ = _rhumb_direct_ell_scalar(lat_r, lon_r, azi_r, s_south, ell)
+        if _isfinite(lat_s) and abs(lat_s) < 90.0:
+            ys, xs = _sincosd_lat_scalar(lat_s)
+            psi_s = _psi_exact_from_sc(ys, xs, ell)
+            cand_s = lam_r0 + (psi_s - psi_r) * tan_r if _isfinite(psi_s) else _NAN
+            lam_south = cand_s if _isfinite(cand_s) else (-_INF if tan_r > 0.0 else _INF)
+        else:
+            lam_south = -_INF if tan_r > 0.0 else _INF
+
+    lam_lo = min(lam_north, lam_south)
+    lam_hi = max(lam_north, lam_south)
+    if not _isfinite(lam_lo) and not _isfinite(lam_hi):
         return None
-    return (min(lam_p, lam_m) - 1e-6, max(lam_p, lam_m) + 1e-6)
+    if _isfinite(lam_lo):
+        lam_lo -= 1e-6
+    if _isfinite(lam_hi):
+        lam_hi += 1e-6
+    return (lam_lo, lam_hi)
+
+
+def _rhumb_range_sbet_bounds(
+    line_g: _GeodLine,
+    lat_r: float,
+    c_r: float,
+    s_rhumb_max: float | None,
+    ell: _RhumbGeodEllipsoid,
+) -> tuple[float, float] | None:
+    """Compute conservative reachable parametric-latitude `sin(beta)` band `[sbet_lo, sbet_hi]`."""
+    if s_rhumb_max is None or not _isfinite(s_rhumb_max) or s_rhumb_max < 0.0:
+        return None
+    if c_r == 0.0:
+        return None
+    mu_r = _mu_rad_from_lat(lat_r, ell)
+    dmu = ((s_rhumb_max + 10.0 * _SEG_TOL_M + 1.0) * abs(c_r)) / ell.rq + 1e-12
+    mu_lo = max(-_FRAC_PI_2, mu_r - dmu)
+    mu_hi = min(_FRAC_PI_2, mu_r + dmu)
+    if mu_lo <= -_FRAC_PI_2 and mu_hi >= _FRAC_PI_2:
+        return None
+
+    def _mu_to_sbet(mu: float) -> float:
+        if mu >= _FRAC_PI_2:
+            return 1.0
+        if mu <= -_FRAC_PI_2:
+            return -1.0
+        ym = _sin(mu)
+        xm = max(_cos(mu), 0.0)
+        if ell.is_sphere:
+            return ym
+        c2_m = (xm - ym) * (xm + ym)
+        xy_m = xm * ym
+        yp, xp = _convert_aux_cs(ell.c_phi_mu, ym, xm, c2_m, xy_m)
+        sbet, _ = _norm2(line_g.f1 * yp, xp)
+        return sbet
+
+    sbet_lo = max(-1.0, _mu_to_sbet(mu_lo) - 1e-12) if mu_lo > -_FRAC_PI_2 else -1.0
+    sbet_hi = min(1.0, _mu_to_sbet(mu_hi) + 1e-12) if mu_hi < _FRAC_PI_2 else 1.0
+    return (sbet_lo, sbet_hi)
 
 
 # ---------------------------------------------------------------------------
@@ -2577,6 +2676,7 @@ def _solve_within_core(
     seg_lam_bounds = _rhumb_range_lam_bounds(
         lat_r, lon_r_w, azi_r, lam_r0, s_r, c_r, psi_r, s_rhumb_max, ell
     )
+    rhumb_sbet_bounds = _rhumb_range_sbet_bounds(line_g, lat_r, c_r, s_rhumb_max, ell)
 
     ctx = _MercatorCtx(
         line_g=line_g,
@@ -2594,6 +2694,7 @@ def _solve_within_core(
         xy_r=xy_r,
         psi_r=psi_r,
         seg_lam_bounds=seg_lam_bounds,
+        rhumb_sbet_bounds=rhumb_sbet_bounds,
     )
 
     sig_min_exact = _sig12_from_s_geod(line_g, s_geod_min - _SEG_TOL_M)
@@ -2721,10 +2822,25 @@ def _broadcast_n(*inputs: ArrayLike) -> tuple[list[FloatArray], bool]:
     return bcast, all_scalar
 
 
+def _is_gil_enabled() -> bool:
+    """Return True when the Python GIL is active (always True on CPython < 3.13)."""
+    fn = getattr(sys, "_is_gil_enabled", None)
+    return True if fn is None else bool(fn())
+
+
 def _chunk_ranges(n: int, threads: int | None) -> list[tuple[int, int]]:
-    if threads is None or int(threads) <= 1 or n < _THREAD_CHUNK * 2:
+    if n < _THREAD_CHUNK * 2:
         return [(0, n)]
-    workers = min(int(threads), 16, n // _THREAD_CHUNK)
+    if threads is None:
+        # Pure-Python bytecode loops thrash under the GIL; only auto-thread on free-threaded builds.
+        if _is_gil_enabled():
+            return [(0, n)]
+        eff_threads = min(os.cpu_count() or 1, 16)
+    else:
+        eff_threads = int(threads)
+    if eff_threads <= 1:
+        return [(0, n)]
+    workers = min(eff_threads, 16, n // _THREAD_CHUNK)
     if workers <= 1:
         return [(0, n)]
     n_blocks = (n + _THREAD_CHUNK - 1) // _THREAD_CHUNK
@@ -2886,6 +3002,86 @@ def geodesic_rhumb_intersect(
     lat_r: ArrayLike,
     lon_r: ArrayLike,
     azi_r: ArrayLike,
+    *,
+    a: float = ...,
+    f: float = ...,
+    ellipsoid: Any = ...,
+    threads: int | None = ...,
+) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+
+@overload
+def geodesic_rhumb_intersect(
+    lat_g: ArrayLike,
+    lon_g: ArrayInput,
+    azi_g: ArrayLike,
+    lat_r: ArrayLike,
+    lon_r: ArrayLike,
+    azi_r: ArrayLike,
+    *,
+    a: float = ...,
+    f: float = ...,
+    ellipsoid: Any = ...,
+    threads: int | None = ...,
+) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+
+@overload
+def geodesic_rhumb_intersect(
+    lat_g: ArrayLike,
+    lon_g: ArrayLike,
+    azi_g: ArrayInput,
+    lat_r: ArrayLike,
+    lon_r: ArrayLike,
+    azi_r: ArrayLike,
+    *,
+    a: float = ...,
+    f: float = ...,
+    ellipsoid: Any = ...,
+    threads: int | None = ...,
+) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+
+@overload
+def geodesic_rhumb_intersect(
+    lat_g: ArrayLike,
+    lon_g: ArrayLike,
+    azi_g: ArrayLike,
+    lat_r: ArrayInput,
+    lon_r: ArrayLike,
+    azi_r: ArrayLike,
+    *,
+    a: float = ...,
+    f: float = ...,
+    ellipsoid: Any = ...,
+    threads: int | None = ...,
+) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+
+@overload
+def geodesic_rhumb_intersect(
+    lat_g: ArrayLike,
+    lon_g: ArrayLike,
+    azi_g: ArrayLike,
+    lat_r: ArrayLike,
+    lon_r: ArrayInput,
+    azi_r: ArrayLike,
+    *,
+    a: float = ...,
+    f: float = ...,
+    ellipsoid: Any = ...,
+    threads: int | None = ...,
+) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+
+@overload
+def geodesic_rhumb_intersect(
+    lat_g: ArrayLike,
+    lon_g: ArrayLike,
+    azi_g: ArrayLike,
+    lat_r: ArrayLike,
+    lon_r: ArrayLike,
+    azi_r: ArrayInput,
     *,
     a: float = ...,
     f: float = ...,
@@ -3059,6 +3255,132 @@ def geodesic_rhumb_segment_intersect(
     lon_r1: ArrayLike,
     lat_r2: ArrayLike,
     lon_r2: ArrayLike,
+    *,
+    a: float = ...,
+    f: float = ...,
+    ellipsoid: Any = ...,
+    threads: int | None = ...,
+) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+
+@overload
+def geodesic_rhumb_segment_intersect(
+    lat_g1: ArrayLike,
+    lon_g1: ArrayInput,
+    lat_g2: ArrayLike,
+    lon_g2: ArrayLike,
+    lat_r1: ArrayLike,
+    lon_r1: ArrayLike,
+    lat_r2: ArrayLike,
+    lon_r2: ArrayLike,
+    *,
+    a: float = ...,
+    f: float = ...,
+    ellipsoid: Any = ...,
+    threads: int | None = ...,
+) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+
+@overload
+def geodesic_rhumb_segment_intersect(
+    lat_g1: ArrayLike,
+    lon_g1: ArrayLike,
+    lat_g2: ArrayInput,
+    lon_g2: ArrayLike,
+    lat_r1: ArrayLike,
+    lon_r1: ArrayLike,
+    lat_r2: ArrayLike,
+    lon_r2: ArrayLike,
+    *,
+    a: float = ...,
+    f: float = ...,
+    ellipsoid: Any = ...,
+    threads: int | None = ...,
+) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+
+@overload
+def geodesic_rhumb_segment_intersect(
+    lat_g1: ArrayLike,
+    lon_g1: ArrayLike,
+    lat_g2: ArrayLike,
+    lon_g2: ArrayInput,
+    lat_r1: ArrayLike,
+    lon_r1: ArrayLike,
+    lat_r2: ArrayLike,
+    lon_r2: ArrayLike,
+    *,
+    a: float = ...,
+    f: float = ...,
+    ellipsoid: Any = ...,
+    threads: int | None = ...,
+) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+
+@overload
+def geodesic_rhumb_segment_intersect(
+    lat_g1: ArrayLike,
+    lon_g1: ArrayLike,
+    lat_g2: ArrayLike,
+    lon_g2: ArrayLike,
+    lat_r1: ArrayInput,
+    lon_r1: ArrayLike,
+    lat_r2: ArrayLike,
+    lon_r2: ArrayLike,
+    *,
+    a: float = ...,
+    f: float = ...,
+    ellipsoid: Any = ...,
+    threads: int | None = ...,
+) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+
+@overload
+def geodesic_rhumb_segment_intersect(
+    lat_g1: ArrayLike,
+    lon_g1: ArrayLike,
+    lat_g2: ArrayLike,
+    lon_g2: ArrayLike,
+    lat_r1: ArrayLike,
+    lon_r1: ArrayInput,
+    lat_r2: ArrayLike,
+    lon_r2: ArrayLike,
+    *,
+    a: float = ...,
+    f: float = ...,
+    ellipsoid: Any = ...,
+    threads: int | None = ...,
+) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+
+@overload
+def geodesic_rhumb_segment_intersect(
+    lat_g1: ArrayLike,
+    lon_g1: ArrayLike,
+    lat_g2: ArrayLike,
+    lon_g2: ArrayLike,
+    lat_r1: ArrayLike,
+    lon_r1: ArrayLike,
+    lat_r2: ArrayInput,
+    lon_r2: ArrayLike,
+    *,
+    a: float = ...,
+    f: float = ...,
+    ellipsoid: Any = ...,
+    threads: int | None = ...,
+) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+
+@overload
+def geodesic_rhumb_segment_intersect(
+    lat_g1: ArrayLike,
+    lon_g1: ArrayLike,
+    lat_g2: ArrayLike,
+    lon_g2: ArrayLike,
+    lat_r1: ArrayLike,
+    lon_r1: ArrayLike,
+    lat_r2: ArrayLike,
+    lon_r2: ArrayInput,
     *,
     a: float = ...,
     f: float = ...,
@@ -3304,6 +3626,108 @@ def geodesic_rhumb_intersect_next(
     lon_r: ArrayLike,
     azi_r: ArrayLike,
     s_geod_min: ArrayLike = ...,
+    *,
+    a: float = ...,
+    f: float = ...,
+    ellipsoid: Any = ...,
+    threads: int | None = ...,
+) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+
+@overload
+def geodesic_rhumb_intersect_next(
+    lat_g: ArrayLike,
+    lon_g: ArrayInput,
+    azi_g: ArrayLike,
+    lat_r: ArrayLike,
+    lon_r: ArrayLike,
+    azi_r: ArrayLike,
+    s_geod_min: ArrayLike = ...,
+    *,
+    a: float = ...,
+    f: float = ...,
+    ellipsoid: Any = ...,
+    threads: int | None = ...,
+) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+
+@overload
+def geodesic_rhumb_intersect_next(
+    lat_g: ArrayLike,
+    lon_g: ArrayLike,
+    azi_g: ArrayInput,
+    lat_r: ArrayLike,
+    lon_r: ArrayLike,
+    azi_r: ArrayLike,
+    s_geod_min: ArrayLike = ...,
+    *,
+    a: float = ...,
+    f: float = ...,
+    ellipsoid: Any = ...,
+    threads: int | None = ...,
+) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+
+@overload
+def geodesic_rhumb_intersect_next(
+    lat_g: ArrayLike,
+    lon_g: ArrayLike,
+    azi_g: ArrayLike,
+    lat_r: ArrayInput,
+    lon_r: ArrayLike,
+    azi_r: ArrayLike,
+    s_geod_min: ArrayLike = ...,
+    *,
+    a: float = ...,
+    f: float = ...,
+    ellipsoid: Any = ...,
+    threads: int | None = ...,
+) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+
+@overload
+def geodesic_rhumb_intersect_next(
+    lat_g: ArrayLike,
+    lon_g: ArrayLike,
+    azi_g: ArrayLike,
+    lat_r: ArrayLike,
+    lon_r: ArrayInput,
+    azi_r: ArrayLike,
+    s_geod_min: ArrayLike = ...,
+    *,
+    a: float = ...,
+    f: float = ...,
+    ellipsoid: Any = ...,
+    threads: int | None = ...,
+) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+
+@overload
+def geodesic_rhumb_intersect_next(
+    lat_g: ArrayLike,
+    lon_g: ArrayLike,
+    azi_g: ArrayLike,
+    lat_r: ArrayLike,
+    lon_r: ArrayLike,
+    azi_r: ArrayInput,
+    s_geod_min: ArrayLike = ...,
+    *,
+    a: float = ...,
+    f: float = ...,
+    ellipsoid: Any = ...,
+    threads: int | None = ...,
+) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+
+@overload
+def geodesic_rhumb_intersect_next(
+    lat_g: ArrayLike,
+    lon_g: ArrayLike,
+    azi_g: ArrayLike,
+    lat_r: ArrayLike,
+    lon_r: ArrayLike,
+    azi_r: ArrayLike,
+    s_geod_min: ArrayInput,
     *,
     a: float = ...,
     f: float = ...,

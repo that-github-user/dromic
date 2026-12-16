@@ -915,8 +915,11 @@ pub fn norm2_pair_simd<S: SimdF64>(x1: S, y1: S, x2: S, y2: S) -> (S, S, S, S) {
     )
 }
 
-#[cfg(all(test, feature = "std"))]
+#[cfg(test)]
 mod tests {
+    #[cfg(not(feature = "std"))]
+    use std::{println, vec, vec::Vec};
+
     use super::*;
     use crate::simd::{CpuIsa, SimdKernel, active_isa, dispatch, dispatch_isa, host_supports};
 

@@ -10,11 +10,18 @@ import warnings
 from typing import Any
 
 import numpy as np
-import pyproj
 import pytest
 
 import dromic
 from dromic._math import ang_diff
+
+try:
+    import pyproj
+except ImportError:  # zero-pyproj CI job (`test-numpy-only`, free-threaded legs)
+    pyproj = None
+
+HAS_PYPROJ = pyproj is not None
+requires_pyproj = pytest.mark.skipif(not HAS_PYPROJ, reason="pyproj not installed")
 
 # ---------------------------------------------------------------------------
 # Minimal strict Python Array API (2023.12) mock tensor & namespace
@@ -370,7 +377,6 @@ def test_geodesic_nearest_on_path_edges_and_duplicates() -> None:
 def test_rhumb_cross_track_orthogonality_clamping_and_broadcasting() -> None:
     """`rhumb_cross_track` satisfies geodesic orthogonality, zonal/meridional limits, & clamping."""
     rng = np.random.default_rng(20261211)
-    geod = pyproj.Geod(ellps="WGS84")
 
     # 1. Stratified oblique, zonal, meridional, and high-latitude tracks
     cases = [
@@ -390,8 +396,8 @@ def test_rhumb_cross_track_orthogonality_clamping_and_broadcasting() -> None:
         if not (math.isfinite(la2) and math.isfinite(lo2) and abs(la2) < 82.0):
             continue
         mid_la, mid_lo = dromic.rhumb_direct_scalar(la1, lo1, az, 0.5 * dist)
-        off_lo, off_la, _ = geod.fwd(
-            mid_lo, mid_la, (az + 90.0) % 360.0, float(rng.uniform(-200_000.0, 200_000.0))
+        off_la, off_lo, _ = dromic.geodesic_direct_scalar(
+            mid_la, mid_lo, (az + 90.0) % 360.0, float(rng.uniform(-200_000.0, 200_000.0))
         )
         cases.append((la1, lo1, la2, lo2, float(off_la), float(off_lo)))
 
@@ -779,7 +785,6 @@ def test_ellipsoid_presets_accuracy_immutability_and_lazy_pyproj() -> None:
             if ell.f >= 0.0
             else pyg_ekx.Rhumb(ref_el, exact=True)
         )
-        geod_ref = pyproj.Geod(a=ell.a, f=ell.f)
 
         # Vectorized & scalar rhumb inverse/direct vs PyGeodesy exact elliptic integral
         b_az, b_s = ell.rhumb_inverse(la1, lo1, la2, lo2)
@@ -803,6 +808,9 @@ def test_ellipsoid_presets_accuracy_immutability_and_lazy_pyproj() -> None:
         assert max_s_err <= 7.5e-8, f"{ell!r} max rhumb s12 error {max_s_err} m > 75 nanometers"
 
         # Geodesic parity with pyproj.Geod(a=ell.a, f=ell.f)
+        if not HAS_PYPROJ:
+            continue
+        geod_ref = pyproj.Geod(a=ell.a, f=ell.f)
         ga1, ga2, gs = ell.geodesic_inverse(
             float(la1[0]), float(lo1[0]), float(la2[0]), float(lo2[0])
         )

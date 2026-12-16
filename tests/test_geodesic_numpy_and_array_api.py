@@ -27,7 +27,6 @@ import warnings
 from typing import Any
 
 import numpy as np
-import pyproj
 import pytest
 from numpy.typing import NDArray
 from tests._exact_wgs84_oracle import surface_error_m
@@ -35,8 +34,19 @@ from tests._exact_wgs84_oracle import surface_error_m
 import dromic
 from dromic._math import ang_diff, wrap360, wrap_lon180
 
+try:
+    import pyproj
+except ImportError:  # zero-pyproj CI job (`test-numpy-only`, free-threaded legs)
+    pyproj = None
+
+HAS_PYPROJ = pyproj is not None
+requires_pyproj = pytest.mark.skipif(not HAS_PYPROJ, reason="pyproj not installed")
+# Reference geodesic backend: pyproj.Geod (GeographicLib C) when installed, else the
+# pure-NumPy Karney port (<= 15 nm vs GeographicLib).
+_REF_GEOD = "pyproj" if HAS_PYPROJ else "numpy"
+
 FloatArray = NDArray[np.float64]
-_WGS84_PYPROJ = pyproj.Geod(ellps="WGS84")
+_WGS84_PYPROJ = pyproj.Geod(ellps="WGS84") if HAS_PYPROJ else None
 
 
 # ---------------------------------------------------------------------------
@@ -787,13 +797,14 @@ class _VjpArray:
 # ---------------------------------------------------------------------------
 
 
+@requires_pyproj
 def test_geodesic_numpy_stratified_accuracy_ellipsoids_and_contracts() -> None:
     """Pure-NumPy Karney (2013) achieves `<= 15 nanometers` vs `pyproj.Geod` & 0-ULP 1T == 4T."""
     la1, lo1, la2, lo2 = _stratified_pairs(20260701, 20_000)
 
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        with dromic.geodesic_backend("pyproj"):
+        with dromic.geodesic_backend(_REF_GEOD):
             p_az1, p_az2, p_s12 = dromic.geodesic_inverse(la1, lo1, la2, lo2)
             p_dla, p_dlo, p_daz = dromic.geodesic_direct(la1, lo1, p_az1, p_s12)
 
@@ -1025,11 +1036,11 @@ def test_geodesic_array_api_strict_all_apis_ellipsoids_and_backends() -> None:
     StrictNoCbrt, _ = _make_strict_xp(with_cbrt=False)
 
     la1, lo1, la2, lo2 = _stratified_pairs(20260703, 180)
-    with dromic.geodesic_backend("pyproj"):
+    with dromic.geodesic_backend(_REF_GEOD):
         ref_az1, ref_az2, ref_s12 = dromic.geodesic_inverse(la1, lo1, la2, lo2)
         ref_dla, ref_dlo, ref_daz = dromic.geodesic_direct(la1, lo1, ref_az1, ref_s12)
 
-    active_backends: list[str] = ["numpy", "pyproj"]
+    active_backends: list[str] = ["numpy", "pyproj"] if HAS_PYPROJ else ["numpy"]
     if importlib.util.find_spec("dromic_rs") is not None:
         active_backends.append("rust")
 
@@ -1097,7 +1108,7 @@ def test_geodesic_array_api_strict_all_apis_ellipsoids_and_backends() -> None:
         cd_xy = dromic.geodesic_cdist(StrictArr(pts_xy[:6]), StrictArr(pts_xy[6:]), order="lonlat")
         assert isinstance(cd_ll, StrictArr) and isinstance(cd_xy, StrictArr)
         np.testing.assert_array_equal(cd_ll.to_numpy(), cd_xy.to_numpy())
-        with dromic.geodesic_backend("pyproj"):
+        with dromic.geodesic_backend(_REF_GEOD):
             ref_cd = dromic.geodesic_cdist(pts_ll[:6], pts_ll[6:])
             ref_pd = dromic.geodesic_pdist(pts_ll, condensed=False)
             ref_pc = dromic.geodesic_pdist(pts_ll, condensed=True)
@@ -1139,10 +1150,14 @@ def test_geodesic_array_api_strict_all_apis_ellipsoids_and_backends() -> None:
             dromic.Ellipsoid(6_378_137.0, 0.01),
             dromic.Ellipsoid(6_378_137.0, -0.01),
         ):
-            gref = pyproj.Geod(a=ell.a, f=ell.f)
-            ra1, ra2, rs = gref.inv(
-                lo1[:20], la1[:20], lo2[:20], la2[:20], return_back_azimuth=False
-            )
+            if HAS_PYPROJ:
+                gref = pyproj.Geod(a=ell.a, f=ell.f)
+                ra1, ra2, rs = gref.inv(
+                    lo1[:20], la1[:20], lo2[:20], la2[:20], return_back_azimuth=False
+                )
+            else:
+                with dromic.geodesic_backend("numpy"):
+                    ra1, ra2, rs = ell.geodesic_inverse(la1[:20], lo1[:20], la2[:20], lo2[:20])
             e_a1, e_a2, e_s = ell.geodesic_inverse(
                 StrictArr(la1[:20]), StrictArr(lo1[:20]), StrictArr(la2[:20]), StrictArr(lo2[:20])
             )

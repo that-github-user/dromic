@@ -23,10 +23,10 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
 use crate::array::{
-    F64ArrayPair, FloatInput, Matched4, alloc_f64_1d, alloc_f64_dyn, broadcast_shape4,
+    F64ArrayPair, FloatInput, Matched4, OutBuf, alloc_f64_1d, alloc_f64_dyn, broadcast_shape4,
     format_shape, inspect_4_fast, make_exec_opts, maybe_detach, out_1d_as_slice_mut,
-    out_as_slice_mut, set_array_readonly, slice_byte_range, try_out1_1d_disjoint,
-    try_out2_1d_disjoint, typed_byte_bounds, validate_out1, validate_out2, with_fixed_f64,
+    set_array_readonly, slice_byte_range, try_out1_1d_disjoint, try_out2_1d_disjoint,
+    typed_byte_bounds, validate_out1, validate_out2, with_fixed_f64,
 };
 
 const ELLIPSOID_BUF_LEN: usize = 29;
@@ -42,7 +42,7 @@ fn extract_coeff6(obj: &Bound<'_, PyAny>) -> PyResult<[f64; 6]> {
 }
 
 #[inline]
-fn extract_ellipsoid(ell_buf: &Bound<'_, PyAny>) -> PyResult<EllipsoidParams> {
+pub(crate) fn extract_ellipsoid(ell_buf: &Bound<'_, PyAny>) -> PyResult<EllipsoidParams> {
     with_fixed_f64::<ELLIPSOID_BUF_LEN, _>(ell_buf, "ell_buf", |s| {
         EllipsoidParams::from_packed_29(s)
     })?
@@ -304,16 +304,20 @@ fn run_ell_pair_batch<'py>(
         let sb = ib.borrow_or_copy_f32(n, &out_bounds);
         let sc = ic.borrow_or_copy_f32(n, &out_bounds);
         let sd = id.borrow_or_copy_f32(n, &out_bounds);
-        let so0 = unsafe { out_as_slice_mut(&o0, n) };
-        let so1 = unsafe { out_as_slice_mut(&o1, n) };
-        let (ra, rb, rc, rd) = (sa.as_slice(), sb.as_slice(), sc.as_slice(), sd.as_slice());
-        maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
-            if is_direct {
-                rhumb_direct_ellipsoid_batch_f32(ra, rb, rc, rd, &ell, so0, so1, opts);
-            } else {
-                rhumb_inverse_ellipsoid_batch_f32(ra, rb, rc, rd, &ell, so0, so1, opts);
-            }
-        });
+        {
+            let mut ob0 = unsafe { OutBuf::from_dyn(&o0, n) };
+            let mut ob1 = unsafe { OutBuf::from_dyn(&o1, n) };
+            let so0 = ob0.as_mut_slice();
+            let so1 = ob1.as_mut_slice();
+            let (ra, rb, rc, rd) = (sa.as_slice(), sb.as_slice(), sc.as_slice(), sd.as_slice());
+            maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
+                if is_direct {
+                    rhumb_direct_ellipsoid_batch_f32(ra, rb, rc, rd, &ell, so0, so1, opts);
+                } else {
+                    rhumb_inverse_ellipsoid_batch_f32(ra, rb, rc, rd, &ell, so0, so1, opts);
+                }
+            });
+        }
         return Ok((o0, o1));
     }
 
@@ -321,16 +325,20 @@ fn run_ell_pair_batch<'py>(
     let sb = ib.materialize_f64(&out_shape, n, &out_bounds);
     let sc = ic.materialize_f64(&out_shape, n, &out_bounds);
     let sd = id.materialize_f64(&out_shape, n, &out_bounds);
-    let so0 = unsafe { out_as_slice_mut(&o0, n) };
-    let so1 = unsafe { out_as_slice_mut(&o1, n) };
-    let (ra, rb, rc, rd) = (sa.as_slice(), sb.as_slice(), sc.as_slice(), sd.as_slice());
-    maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
-        if is_direct {
-            rhumb_direct_ellipsoid_batch_f64(ra, rb, rc, rd, &ell, so0, so1, opts);
-        } else {
-            rhumb_inverse_ellipsoid_batch_f64(ra, rb, rc, rd, &ell, so0, so1, opts);
-        }
-    });
+    {
+        let mut ob0 = unsafe { OutBuf::from_dyn(&o0, n) };
+        let mut ob1 = unsafe { OutBuf::from_dyn(&o1, n) };
+        let so0 = ob0.as_mut_slice();
+        let so1 = ob1.as_mut_slice();
+        let (ra, rb, rc, rd) = (sa.as_slice(), sb.as_slice(), sc.as_slice(), sd.as_slice());
+        maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
+            if is_direct {
+                rhumb_direct_ellipsoid_batch_f64(ra, rb, rc, rd, &ell, so0, so1, opts);
+            } else {
+                rhumb_inverse_ellipsoid_batch_f64(ra, rb, rc, rd, &ell, so0, so1, opts);
+            }
+        });
+    }
     Ok((o0, o1))
 }
 
@@ -480,15 +488,18 @@ fn run_ell_single_batch<'py>(
         let sb = ib.borrow_or_copy_f32(n, &out_bounds);
         let sc = ic.borrow_or_copy_f32(n, &out_bounds);
         let sd = id.borrow_or_copy_f32(n, &out_bounds);
-        let so0 = unsafe { out_as_slice_mut(&o0, n) };
-        let (ra, rb, rc, rd) = (sa.as_slice(), sb.as_slice(), sc.as_slice(), sd.as_slice());
-        maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
-            if is_azimuth {
-                rhumb_azimuth_ellipsoid_batch_f32(ra, rb, rc, rd, &ell, so0, opts);
-            } else {
-                rhumb_distance_ellipsoid_batch_f32(ra, rb, rc, rd, &ell, so0, opts);
-            }
-        });
+        {
+            let mut ob0 = unsafe { OutBuf::from_dyn(&o0, n) };
+            let so0 = ob0.as_mut_slice();
+            let (ra, rb, rc, rd) = (sa.as_slice(), sb.as_slice(), sc.as_slice(), sd.as_slice());
+            maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
+                if is_azimuth {
+                    rhumb_azimuth_ellipsoid_batch_f32(ra, rb, rc, rd, &ell, so0, opts);
+                } else {
+                    rhumb_distance_ellipsoid_batch_f32(ra, rb, rc, rd, &ell, so0, opts);
+                }
+            });
+        }
         return Ok(o0);
     }
 
@@ -496,21 +507,24 @@ fn run_ell_single_batch<'py>(
     let sb = ib.materialize_f64(&out_shape, n, &out_bounds);
     let sc = ic.materialize_f64(&out_shape, n, &out_bounds);
     let sd = id.materialize_f64(&out_shape, n, &out_bounds);
-    let so0 = unsafe { out_as_slice_mut(&o0, n) };
-    let (ra, rb, rc, rd) = (sa.as_slice(), sb.as_slice(), sc.as_slice(), sd.as_slice());
-    maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
-        if is_azimuth {
-            rhumb_azimuth_ellipsoid_batch_f64(ra, rb, rc, rd, &ell, so0, opts);
-        } else {
-            rhumb_distance_ellipsoid_batch_f64(ra, rb, rc, rd, &ell, so0, opts);
-        }
-    });
+    {
+        let mut ob0 = unsafe { OutBuf::from_dyn(&o0, n) };
+        let so0 = ob0.as_mut_slice();
+        let (ra, rb, rc, rd) = (sa.as_slice(), sb.as_slice(), sc.as_slice(), sd.as_slice());
+        maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
+            if is_azimuth {
+                rhumb_azimuth_ellipsoid_batch_f64(ra, rb, rc, rd, &ell, so0, opts);
+            } else {
+                rhumb_distance_ellipsoid_batch_f64(ra, rb, rc, rd, &ell, so0, opts);
+            }
+        });
+    }
     Ok(o0)
 }
 
 /// Custom-ellipsoid inverse rhumb batch `(azi, s12)`.
 #[pyfunction]
-#[pyo3(signature = (lat1, lon1, lat2, lon2, ell_buf, out=None, threads=None, parallel=true, parallel_threshold=512))]
+#[pyo3(signature = (lat1, lon1, lat2, lon2, ell_buf, out=None, threads=None, parallel=true, parallel_threshold=2048))]
 #[allow(clippy::too_many_arguments)]
 pub fn rhumb_inverse_ellipsoid_batch<'py>(
     py: Python<'py>,
@@ -541,7 +555,7 @@ pub fn rhumb_inverse_ellipsoid_batch<'py>(
 
 /// Custom-ellipsoid direct rhumb batch `(lat2, lon2)`.
 #[pyfunction]
-#[pyo3(signature = (lat1, lon1, azi, s12, ell_buf, out=None, threads=None, parallel=true, parallel_threshold=512))]
+#[pyo3(signature = (lat1, lon1, azi, s12, ell_buf, out=None, threads=None, parallel=true, parallel_threshold=2048))]
 #[allow(clippy::too_many_arguments)]
 pub fn rhumb_direct_ellipsoid_batch<'py>(
     py: Python<'py>,
@@ -572,7 +586,7 @@ pub fn rhumb_direct_ellipsoid_batch<'py>(
 
 /// Custom-ellipsoid distance-only rhumb batch `s12`.
 #[pyfunction]
-#[pyo3(signature = (lat1, lon1, lat2, lon2, ell_buf, out=None, threads=None, parallel=true, parallel_threshold=512))]
+#[pyo3(signature = (lat1, lon1, lat2, lon2, ell_buf, out=None, threads=None, parallel=true, parallel_threshold=2048))]
 #[allow(clippy::too_many_arguments)]
 pub fn rhumb_distance_ellipsoid_batch<'py>(
     py: Python<'py>,
@@ -603,7 +617,7 @@ pub fn rhumb_distance_ellipsoid_batch<'py>(
 
 /// Custom-ellipsoid azimuth-only rhumb batch `azi`.
 #[pyfunction]
-#[pyo3(signature = (lat1, lon1, lat2, lon2, ell_buf, out=None, threads=None, parallel=true, parallel_threshold=512))]
+#[pyo3(signature = (lat1, lon1, lat2, lon2, ell_buf, out=None, threads=None, parallel=true, parallel_threshold=2048))]
 #[allow(clippy::too_many_arguments)]
 pub fn rhumb_azimuth_ellipsoid_batch<'py>(
     py: Python<'py>,
@@ -634,11 +648,13 @@ pub fn rhumb_azimuth_ellipsoid_batch<'py>(
 
 /// Custom-ellipsoid rhumb polygon signed `(area_m2, perimeter_m)` over packed 29-f64 buffer.
 #[pyfunction]
+#[pyo3(signature = (lats, lons, ell_buf, polyline=false))]
 pub fn rhumb_polygon_area_perimeter_ellipsoid(
     py: Python<'_>,
     lats: &Bound<'_, PyAny>,
     lons: &Bound<'_, PyAny>,
     ell_buf: &Bound<'_, PyAny>,
+    polyline: bool,
 ) -> PyResult<(f64, f64)> {
     let ell = extract_ellipsoid(ell_buf)?;
     let la_inp = FloatInput::from_py(py, lats)?;
@@ -662,6 +678,6 @@ pub fn rhumb_polygon_area_perimeter_ellipsoid(
         m.saturating_mul(2),
         false,
         usize::MAX,
-        || core_rhumb_polygon_ell(ra, ro, &ell),
+        || core_rhumb_polygon_ell(ra, ro, &ell, polyline),
     ))
 }

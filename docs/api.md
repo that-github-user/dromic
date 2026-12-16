@@ -1,6 +1,6 @@
 # API Reference
 
-Complete searchable reference for all **77 public exports** of `dromic`, plus the optional direct-scalar accelerator modules [`dromic.rust`](#direct-rust-scalars-dromicrust) (**35 exports**) and [`dromic.numba`](#numba-device-kernels-dromicnumba) (**15 exports**). See [Conventions & Recipes](conventions.md) for coordinate ordering, broadcasting, `out=` buffers, `MaskedArray`, Array API, and GIS / GeoArrow interoperability rules.
+Complete searchable reference for all **80 public exports** of `dromic`, plus the optional direct-scalar accelerator modules [`dromic.rust`](#direct-rust-scalars-dromicrust) (**39 exports**) and [`dromic.numba`](#numba-device-kernels-dromicnumba) (**15 exports**). See [Conventions & Recipes](conventions.md) for coordinate ordering, broadcasting, `out=` buffers, `MaskedArray`, Array API, and GIS / GeoArrow interoperability rules.
 
 ---
 
@@ -20,10 +20,12 @@ Complete searchable reference for all **77 public exports** of `dromic`, plus th
 ## Core Geodesic Solvers
 
 ::: dromic.geodesic_inverse
+::: dromic.geodesic_inverse_full
 ::: dromic.geodesic_direct
 ::: dromic.geodesic_distance
 ::: dromic.geodesic_azimuth
 ::: dromic.geodesic_inverse_scalar
+::: dromic.geodesic_inverse_full_scalar
 ::: dromic.geodesic_direct_scalar
 ::: dromic.geodesic_distance_scalar
 ::: dromic.geodesic_azimuth_scalar
@@ -105,6 +107,7 @@ Complete searchable reference for all **77 public exports** of `dromic`, plus th
 ::: dromic.from_lonlat
 ::: dromic.to_lonlat
 ::: dromic.to_geoarrow
+::: dromic.GeoArrowPointArray
 
 ---
 
@@ -114,7 +117,7 @@ Complete searchable reference for all **77 public exports** of `dromic`, plus th
 
 - **`dromic.RhumbBackend`**: `Literal["numpy", "numba", "rust"]`
 - **`dromic.GeodesicBackend`**: `Literal["numpy", "pyproj", "rust"]`
-- **`dromic.__version__`**: Package semantic version string (e.g., `"0.7.0"`).
+- **`dromic.__version__`**: Package semantic version string (e.g., `"0.8.0"`).
 
 ::: dromic.set_backend
 ::: dromic.get_backend
@@ -136,7 +139,7 @@ Complete searchable reference for all **77 public exports** of `dromic`, plus th
 
 ## Direct Rust Scalars (`dromic.rust`)
 
-Requires `pip install "dromic[rust]"`. Exposes **35 direct `METH_FASTCALL` scalar entrypoints** (`~92–408 ns` for rhumb/geodesic scalars plus loxodrome–orthodrome intersections) and SIMD ISA diagnostics (`cpu_isa()`), with zero `pyproj` import.
+Requires `pip install "dromic[rust]"`. Exposes **39 direct `METH_FASTCALL` scalar entrypoints** (`~92–408 ns` for rhumb/geodesic scalars plus differential inverse, nearest-on-path, and loxodrome–orthodrome intersections) and SIMD ISA diagnostics (`cpu_isa()`), with zero `pyproj` import.
 
 ::: dromic.rust
     options:
@@ -144,7 +147,7 @@ Requires `pip install "dromic[rust]"`. Exposes **35 direct `METH_FASTCALL` scala
       members:
         - pack_ellipsoid
 
-See [Conventions & Recipes (`dromic.rust` table)](conventions.md#dromicrust-direct-meth_fastcall-submodule-35-exports) for the complete 35-export signature reference.
+See [Conventions & Recipes (`dromic.rust` table)](conventions.md#dromicrust-direct-meth_fastcall-submodule-39-exports) for the complete 39-export signature reference.
 
 ---
 

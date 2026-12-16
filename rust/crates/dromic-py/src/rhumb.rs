@@ -28,9 +28,9 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
 use crate::array::{
-    F64ArrayPair, FloatInput, Matched4, alloc_f64_1d, alloc_f64_dyn, broadcast_shape4,
+    F64ArrayPair, FloatInput, Matched4, OutBuf, alloc_f64_1d, alloc_f64_dyn, broadcast_shape4,
     default_exec_opts, extract_coords_2d, format_shape, inspect_4_fast, make_exec_opts,
-    maybe_detach, out_1d_as_slice_mut, out_as_slice_mut, slice_byte_range, try_out1_1d_disjoint,
+    maybe_detach, out_1d_as_slice_mut, slice_byte_range, try_out1_1d_disjoint,
     try_out2_1d_disjoint, typed_byte_bounds, validate_out1, validate_out2,
 };
 
@@ -126,12 +126,16 @@ fn run_wgs84_inv_general<'py>(
         let sb = ib.borrow_or_copy_f32(n, &out_bounds);
         let sc = ic.borrow_or_copy_f32(n, &out_bounds);
         let sd = id.borrow_or_copy_f32(n, &out_bounds);
-        let so0 = unsafe { out_as_slice_mut(&o0, n) };
-        let so1 = unsafe { out_as_slice_mut(&o1, n) };
-        let (ra, rb, rc, rd) = (sa.as_slice(), sb.as_slice(), sc.as_slice(), sd.as_slice());
-        maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
-            rhumb_inverse_batch_f32(ra, rb, rc, rd, so0, so1, opts);
-        });
+        {
+            let mut ob0 = unsafe { OutBuf::from_dyn(&o0, n) };
+            let mut ob1 = unsafe { OutBuf::from_dyn(&o1, n) };
+            let so0 = ob0.as_mut_slice();
+            let so1 = ob1.as_mut_slice();
+            let (ra, rb, rc, rd) = (sa.as_slice(), sb.as_slice(), sc.as_slice(), sd.as_slice());
+            maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
+                rhumb_inverse_batch_f32(ra, rb, rc, rd, so0, so1, opts);
+            });
+        }
         return Ok((o0, o1));
     }
 
@@ -148,22 +152,30 @@ fn run_wgs84_inv_general<'py>(
         {
             let sc = ic.borrow_or_copy_f32(n, &out_bounds);
             let sd = id.borrow_or_copy_f32(n, &out_bounds);
-            let so0 = unsafe { out_as_slice_mut(&o0, n) };
-            let so1 = unsafe { out_as_slice_mut(&o1, n) };
-            let (rc, rd) = (sc.as_slice(), sd.as_slice());
-            maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
-                rhumb_inverse_1tok_f32(la1_s, lo1_s, rc, rd, so0, so1, opts);
-            });
+            {
+                let mut ob0 = unsafe { OutBuf::from_dyn(&o0, n) };
+                let mut ob1 = unsafe { OutBuf::from_dyn(&o1, n) };
+                let so0 = ob0.as_mut_slice();
+                let so1 = ob1.as_mut_slice();
+                let (rc, rd) = (sc.as_slice(), sd.as_slice());
+                maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
+                    rhumb_inverse_1tok_f32(la1_s, lo1_s, rc, rd, so0, so1, opts);
+                });
+            }
             return Ok((o0, o1));
         }
         let sc = ic.materialize_f64(&out_shape, n, &out_bounds);
         let sd = id.materialize_f64(&out_shape, n, &out_bounds);
-        let so0 = unsafe { out_as_slice_mut(&o0, n) };
-        let so1 = unsafe { out_as_slice_mut(&o1, n) };
-        let (rc, rd) = (sc.as_slice(), sd.as_slice());
-        maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
-            rhumb_inverse_1tok_f64(la1_s, lo1_s, rc, rd, so0, so1, opts);
-        });
+        {
+            let mut ob0 = unsafe { OutBuf::from_dyn(&o0, n) };
+            let mut ob1 = unsafe { OutBuf::from_dyn(&o1, n) };
+            let so0 = ob0.as_mut_slice();
+            let so1 = ob1.as_mut_slice();
+            let (rc, rd) = (sc.as_slice(), sd.as_slice());
+            maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
+                rhumb_inverse_1tok_f64(la1_s, lo1_s, rc, rd, so0, so1, opts);
+            });
+        }
         return Ok((o0, o1));
     }
 
@@ -180,22 +192,30 @@ fn run_wgs84_inv_general<'py>(
         {
             let sa = ia.borrow_or_copy_f32(n, &out_bounds);
             let sb = ib.borrow_or_copy_f32(n, &out_bounds);
-            let so0 = unsafe { out_as_slice_mut(&o0, n) };
-            let so1 = unsafe { out_as_slice_mut(&o1, n) };
-            let (ra, rb) = (sa.as_slice(), sb.as_slice());
-            maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
-                rhumb_inverse_kto1_f32(ra, rb, la2_s, lo2_s, so0, so1, opts);
-            });
+            {
+                let mut ob0 = unsafe { OutBuf::from_dyn(&o0, n) };
+                let mut ob1 = unsafe { OutBuf::from_dyn(&o1, n) };
+                let so0 = ob0.as_mut_slice();
+                let so1 = ob1.as_mut_slice();
+                let (ra, rb) = (sa.as_slice(), sb.as_slice());
+                maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
+                    rhumb_inverse_kto1_f32(ra, rb, la2_s, lo2_s, so0, so1, opts);
+                });
+            }
             return Ok((o0, o1));
         }
         let sa = ia.materialize_f64(&out_shape, n, &out_bounds);
         let sb = ib.materialize_f64(&out_shape, n, &out_bounds);
-        let so0 = unsafe { out_as_slice_mut(&o0, n) };
-        let so1 = unsafe { out_as_slice_mut(&o1, n) };
-        let (ra, rb) = (sa.as_slice(), sb.as_slice());
-        maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
-            rhumb_inverse_kto1_f64(ra, rb, la2_s, lo2_s, so0, so1, opts);
-        });
+        {
+            let mut ob0 = unsafe { OutBuf::from_dyn(&o0, n) };
+            let mut ob1 = unsafe { OutBuf::from_dyn(&o1, n) };
+            let so0 = ob0.as_mut_slice();
+            let so1 = ob1.as_mut_slice();
+            let (ra, rb) = (sa.as_slice(), sb.as_slice());
+            maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
+                rhumb_inverse_kto1_f64(ra, rb, la2_s, lo2_s, so0, so1, opts);
+            });
+        }
         return Ok((o0, o1));
     }
 
@@ -208,17 +228,21 @@ fn run_wgs84_inv_general<'py>(
             ic.extract_axis1_f64(k, &out_bounds),
             id.extract_axis1_f64(k, &out_bounds),
         ) {
-            let so0 = unsafe { out_as_slice_mut(&o0, n) };
-            let so1 = unsafe { out_as_slice_mut(&o1, n) };
-            let (a1, o1s, a2, o2s) = (
-                la1_m.as_slice(),
-                lo1_m.as_slice(),
-                la2_k.as_slice(),
-                lo2_k.as_slice(),
-            );
-            maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
-                rhumb_cdist_inverse_f64(a1, o1s, a2, o2s, so0, so1, opts);
-            });
+            {
+                let mut ob0 = unsafe { OutBuf::from_dyn(&o0, n) };
+                let mut ob1 = unsafe { OutBuf::from_dyn(&o1, n) };
+                let so0 = ob0.as_mut_slice();
+                let so1 = ob1.as_mut_slice();
+                let (a1, o1s, a2, o2s) = (
+                    la1_m.as_slice(),
+                    lo1_m.as_slice(),
+                    la2_k.as_slice(),
+                    lo2_k.as_slice(),
+                );
+                maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
+                    rhumb_cdist_inverse_f64(a1, o1s, a2, o2s, so0, so1, opts);
+                });
+            }
             return Ok((o0, o1));
         }
     }
@@ -228,12 +252,16 @@ fn run_wgs84_inv_general<'py>(
     let sb = ib.materialize_f64(&out_shape, n, &out_bounds);
     let sc = ic.materialize_f64(&out_shape, n, &out_bounds);
     let sd = id.materialize_f64(&out_shape, n, &out_bounds);
-    let so0 = unsafe { out_as_slice_mut(&o0, n) };
-    let so1 = unsafe { out_as_slice_mut(&o1, n) };
-    let (ra, rb, rc, rd) = (sa.as_slice(), sb.as_slice(), sc.as_slice(), sd.as_slice());
-    maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
-        rhumb_inverse_batch_f64(ra, rb, rc, rd, so0, so1, opts);
-    });
+    {
+        let mut ob0 = unsafe { OutBuf::from_dyn(&o0, n) };
+        let mut ob1 = unsafe { OutBuf::from_dyn(&o1, n) };
+        let so0 = ob0.as_mut_slice();
+        let so1 = ob1.as_mut_slice();
+        let (ra, rb, rc, rd) = (sa.as_slice(), sb.as_slice(), sc.as_slice(), sd.as_slice());
+        maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
+            rhumb_inverse_batch_f64(ra, rb, rc, rd, so0, so1, opts);
+        });
+    }
     Ok((o0, o1))
 }
 
@@ -282,8 +310,8 @@ pub fn _rhumb_inverse_fast<'py>(
         Matched4::Fallback => {
             let (o0, o1) = run_wgs84_inv_general(py, lat1, lon1, lat2, lon2, None, opts)?;
             if numpy::PyUntypedArrayMethods::ndim(&o0) == 0 {
-                let az = unsafe { *numpy::PyArrayMethods::data(&o0) };
-                let s = unsafe { *numpy::PyArrayMethods::data(&o1) };
+                let az = unsafe { numpy::PyArrayMethods::data(&o0).read_unaligned() };
+                let s = unsafe { numpy::PyArrayMethods::data(&o1).read_unaligned() };
                 return Ok((az, s).into_pyobject(py)?.into_any());
             }
             Ok((o0, o1).into_pyobject(py)?.into_any())
@@ -293,7 +321,7 @@ pub fn _rhumb_inverse_fast<'py>(
 
 /// WGS84 inverse rhumb batch `(azi, s12)`.
 #[pyfunction]
-#[pyo3(signature = (lat1, lon1, lat2, lon2, out=None, threads=None, parallel=true, parallel_threshold=512))]
+#[pyo3(signature = (lat1, lon1, lat2, lon2, out=None, threads=None, parallel=true, parallel_threshold=2048))]
 #[allow(clippy::too_many_arguments)]
 pub fn rhumb_inverse_batch<'py>(
     py: Python<'py>,
@@ -450,12 +478,16 @@ fn run_wgs84_dir_general<'py>(
         let sb = ib.borrow_or_copy_f32(n, &out_bounds);
         let sc = ic.borrow_or_copy_f32(n, &out_bounds);
         let sd = id.borrow_or_copy_f32(n, &out_bounds);
-        let so0 = unsafe { out_as_slice_mut(&o0, n) };
-        let so1 = unsafe { out_as_slice_mut(&o1, n) };
-        let (ra, rb, rc, rd) = (sa.as_slice(), sb.as_slice(), sc.as_slice(), sd.as_slice());
-        maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
-            rhumb_direct_batch_f32(ra, rb, rc, rd, so0, so1, opts);
-        });
+        {
+            let mut ob0 = unsafe { OutBuf::from_dyn(&o0, n) };
+            let mut ob1 = unsafe { OutBuf::from_dyn(&o1, n) };
+            let so0 = ob0.as_mut_slice();
+            let so1 = ob1.as_mut_slice();
+            let (ra, rb, rc, rd) = (sa.as_slice(), sb.as_slice(), sc.as_slice(), sd.as_slice());
+            maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
+                rhumb_direct_batch_f32(ra, rb, rc, rd, so0, so1, opts);
+            });
+        }
         return Ok((o0, o1));
     }
 
@@ -467,21 +499,29 @@ fn run_wgs84_dir_general<'py>(
             let az_s = ic.first_f64();
             if id.shape() == out_shape && id.is_f32() && id.is_c_contiguous() {
                 let sd = id.borrow_or_copy_f32(n, &out_bounds);
-                let so0 = unsafe { out_as_slice_mut(&o0, n) };
-                let so1 = unsafe { out_as_slice_mut(&o1, n) };
-                let rd = sd.as_slice();
-                maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
-                    rhumb_direct_1tok_const_azi_f32(la1_s, lo1_s, az_s, rd, so0, so1, opts);
-                });
+                {
+                    let mut ob0 = unsafe { OutBuf::from_dyn(&o0, n) };
+                    let mut ob1 = unsafe { OutBuf::from_dyn(&o1, n) };
+                    let so0 = ob0.as_mut_slice();
+                    let so1 = ob1.as_mut_slice();
+                    let rd = sd.as_slice();
+                    maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
+                        rhumb_direct_1tok_const_azi_f32(la1_s, lo1_s, az_s, rd, so0, so1, opts);
+                    });
+                }
                 return Ok((o0, o1));
             }
             let sd = id.materialize_f64(&out_shape, n, &out_bounds);
-            let so0 = unsafe { out_as_slice_mut(&o0, n) };
-            let so1 = unsafe { out_as_slice_mut(&o1, n) };
-            let rd = sd.as_slice();
-            maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
-                rhumb_direct_1tok_const_azi_f64(la1_s, lo1_s, az_s, rd, so0, so1, opts);
-            });
+            {
+                let mut ob0 = unsafe { OutBuf::from_dyn(&o0, n) };
+                let mut ob1 = unsafe { OutBuf::from_dyn(&o1, n) };
+                let so0 = ob0.as_mut_slice();
+                let so1 = ob1.as_mut_slice();
+                let rd = sd.as_slice();
+                maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
+                    rhumb_direct_1tok_const_azi_f64(la1_s, lo1_s, az_s, rd, so0, so1, opts);
+                });
+            }
             return Ok((o0, o1));
         }
         if ic.shape() == out_shape
@@ -493,22 +533,30 @@ fn run_wgs84_dir_general<'py>(
         {
             let sc = ic.borrow_or_copy_f32(n, &out_bounds);
             let sd = id.borrow_or_copy_f32(n, &out_bounds);
-            let so0 = unsafe { out_as_slice_mut(&o0, n) };
-            let so1 = unsafe { out_as_slice_mut(&o1, n) };
-            let (rc, rd) = (sc.as_slice(), sd.as_slice());
-            maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
-                rhumb_direct_1tok_f32(la1_s, lo1_s, rc, rd, so0, so1, opts);
-            });
+            {
+                let mut ob0 = unsafe { OutBuf::from_dyn(&o0, n) };
+                let mut ob1 = unsafe { OutBuf::from_dyn(&o1, n) };
+                let so0 = ob0.as_mut_slice();
+                let so1 = ob1.as_mut_slice();
+                let (rc, rd) = (sc.as_slice(), sd.as_slice());
+                maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
+                    rhumb_direct_1tok_f32(la1_s, lo1_s, rc, rd, so0, so1, opts);
+                });
+            }
             return Ok((o0, o1));
         }
         let sc = ic.materialize_f64(&out_shape, n, &out_bounds);
         let sd = id.materialize_f64(&out_shape, n, &out_bounds);
-        let so0 = unsafe { out_as_slice_mut(&o0, n) };
-        let so1 = unsafe { out_as_slice_mut(&o1, n) };
-        let (rc, rd) = (sc.as_slice(), sd.as_slice());
-        maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
-            rhumb_direct_1tok_f64(la1_s, lo1_s, rc, rd, so0, so1, opts);
-        });
+        {
+            let mut ob0 = unsafe { OutBuf::from_dyn(&o0, n) };
+            let mut ob1 = unsafe { OutBuf::from_dyn(&o1, n) };
+            let so0 = ob0.as_mut_slice();
+            let so1 = ob1.as_mut_slice();
+            let (rc, rd) = (sc.as_slice(), sd.as_slice());
+            maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
+                rhumb_direct_1tok_f64(la1_s, lo1_s, rc, rd, so0, so1, opts);
+            });
+        }
         return Ok((o0, o1));
     }
 
@@ -516,12 +564,16 @@ fn run_wgs84_dir_general<'py>(
     let sb = ib.materialize_f64(&out_shape, n, &out_bounds);
     let sc = ic.materialize_f64(&out_shape, n, &out_bounds);
     let sd = id.materialize_f64(&out_shape, n, &out_bounds);
-    let so0 = unsafe { out_as_slice_mut(&o0, n) };
-    let so1 = unsafe { out_as_slice_mut(&o1, n) };
-    let (ra, rb, rc, rd) = (sa.as_slice(), sb.as_slice(), sc.as_slice(), sd.as_slice());
-    maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
-        rhumb_direct_batch_f64(ra, rb, rc, rd, so0, so1, opts);
-    });
+    {
+        let mut ob0 = unsafe { OutBuf::from_dyn(&o0, n) };
+        let mut ob1 = unsafe { OutBuf::from_dyn(&o1, n) };
+        let so0 = ob0.as_mut_slice();
+        let so1 = ob1.as_mut_slice();
+        let (ra, rb, rc, rd) = (sa.as_slice(), sb.as_slice(), sc.as_slice(), sd.as_slice());
+        maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
+            rhumb_direct_batch_f64(ra, rb, rc, rd, so0, so1, opts);
+        });
+    }
     Ok((o0, o1))
 }
 
@@ -569,8 +621,8 @@ pub fn _rhumb_direct_fast<'py>(
         Matched4::Fallback => {
             let (o0, o1) = run_wgs84_dir_general(py, lat1, lon1, azi, s12, None, opts)?;
             if numpy::PyUntypedArrayMethods::ndim(&o0) == 0 {
-                let la2 = unsafe { *numpy::PyArrayMethods::data(&o0) };
-                let lo2 = unsafe { *numpy::PyArrayMethods::data(&o1) };
+                let la2 = unsafe { numpy::PyArrayMethods::data(&o0).read_unaligned() };
+                let lo2 = unsafe { numpy::PyArrayMethods::data(&o1).read_unaligned() };
                 return Ok((la2, lo2).into_pyobject(py)?.into_any());
             }
             Ok((o0, o1).into_pyobject(py)?.into_any())
@@ -580,7 +632,7 @@ pub fn _rhumb_direct_fast<'py>(
 
 /// WGS84 direct rhumb batch `(lat2, lon2)`.
 #[pyfunction]
-#[pyo3(signature = (lat1, lon1, azi, s12, out=None, threads=None, parallel=true, parallel_threshold=512))]
+#[pyo3(signature = (lat1, lon1, azi, s12, out=None, threads=None, parallel=true, parallel_threshold=2048))]
 #[allow(clippy::too_many_arguments)]
 pub fn rhumb_direct_batch<'py>(
     py: Python<'py>,
@@ -731,15 +783,18 @@ fn run_wgs84_single_general<'py>(
         let sb = ib.borrow_or_copy_f32(n, &out_bounds);
         let sc = ic.borrow_or_copy_f32(n, &out_bounds);
         let sd = id.borrow_or_copy_f32(n, &out_bounds);
-        let so0 = unsafe { out_as_slice_mut(&o0, n) };
-        let (ra, rb, rc, rd) = (sa.as_slice(), sb.as_slice(), sc.as_slice(), sd.as_slice());
-        maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
-            if is_azimuth {
-                rhumb_azimuth_batch_f32(ra, rb, rc, rd, so0, opts);
-            } else {
-                rhumb_distance_batch_f32(ra, rb, rc, rd, so0, opts);
-            }
-        });
+        {
+            let mut ob0 = unsafe { OutBuf::from_dyn(&o0, n) };
+            let so0 = ob0.as_mut_slice();
+            let (ra, rb, rc, rd) = (sa.as_slice(), sb.as_slice(), sc.as_slice(), sd.as_slice());
+            maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
+                if is_azimuth {
+                    rhumb_azimuth_batch_f32(ra, rb, rc, rd, so0, opts);
+                } else {
+                    rhumb_distance_batch_f32(ra, rb, rc, rd, so0, opts);
+                }
+            });
+        }
         return Ok(o0);
     }
 
@@ -755,28 +810,34 @@ fn run_wgs84_single_general<'py>(
         {
             let sc = ic.borrow_or_copy_f32(n, &out_bounds);
             let sd = id.borrow_or_copy_f32(n, &out_bounds);
-            let so0 = unsafe { out_as_slice_mut(&o0, n) };
-            let (rc, rd) = (sc.as_slice(), sd.as_slice());
-            maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
-                if is_azimuth {
-                    rhumb_azimuth_1tok_f32(la1_s, lo1_s, rc, rd, so0, opts);
-                } else {
-                    rhumb_distance_1tok_f32(la1_s, lo1_s, rc, rd, so0, opts);
-                }
-            });
+            {
+                let mut ob0 = unsafe { OutBuf::from_dyn(&o0, n) };
+                let so0 = ob0.as_mut_slice();
+                let (rc, rd) = (sc.as_slice(), sd.as_slice());
+                maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
+                    if is_azimuth {
+                        rhumb_azimuth_1tok_f32(la1_s, lo1_s, rc, rd, so0, opts);
+                    } else {
+                        rhumb_distance_1tok_f32(la1_s, lo1_s, rc, rd, so0, opts);
+                    }
+                });
+            }
             return Ok(o0);
         }
         let sc = ic.materialize_f64(&out_shape, n, &out_bounds);
         let sd = id.materialize_f64(&out_shape, n, &out_bounds);
-        let so0 = unsafe { out_as_slice_mut(&o0, n) };
-        let (rc, rd) = (sc.as_slice(), sd.as_slice());
-        maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
-            if is_azimuth {
-                rhumb_azimuth_1tok_f64(la1_s, lo1_s, rc, rd, so0, opts);
-            } else {
-                rhumb_distance_1tok_f64(la1_s, lo1_s, rc, rd, so0, opts);
-            }
-        });
+        {
+            let mut ob0 = unsafe { OutBuf::from_dyn(&o0, n) };
+            let so0 = ob0.as_mut_slice();
+            let (rc, rd) = (sc.as_slice(), sd.as_slice());
+            maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
+                if is_azimuth {
+                    rhumb_azimuth_1tok_f64(la1_s, lo1_s, rc, rd, so0, opts);
+                } else {
+                    rhumb_distance_1tok_f64(la1_s, lo1_s, rc, rd, so0, opts);
+                }
+            });
+        }
         return Ok(o0);
     }
 
@@ -792,28 +853,34 @@ fn run_wgs84_single_general<'py>(
         {
             let sa = ia.borrow_or_copy_f32(n, &out_bounds);
             let sb = ib.borrow_or_copy_f32(n, &out_bounds);
-            let so0 = unsafe { out_as_slice_mut(&o0, n) };
-            let (ra, rb) = (sa.as_slice(), sb.as_slice());
-            maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
-                if is_azimuth {
-                    rhumb_azimuth_kto1_f32(ra, rb, la2_s, lo2_s, so0, opts);
-                } else {
-                    rhumb_distance_kto1_f32(ra, rb, la2_s, lo2_s, so0, opts);
-                }
-            });
+            {
+                let mut ob0 = unsafe { OutBuf::from_dyn(&o0, n) };
+                let so0 = ob0.as_mut_slice();
+                let (ra, rb) = (sa.as_slice(), sb.as_slice());
+                maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
+                    if is_azimuth {
+                        rhumb_azimuth_kto1_f32(ra, rb, la2_s, lo2_s, so0, opts);
+                    } else {
+                        rhumb_distance_kto1_f32(ra, rb, la2_s, lo2_s, so0, opts);
+                    }
+                });
+            }
             return Ok(o0);
         }
         let sa = ia.materialize_f64(&out_shape, n, &out_bounds);
         let sb = ib.materialize_f64(&out_shape, n, &out_bounds);
-        let so0 = unsafe { out_as_slice_mut(&o0, n) };
-        let (ra, rb) = (sa.as_slice(), sb.as_slice());
-        maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
-            if is_azimuth {
-                rhumb_azimuth_kto1_f64(ra, rb, la2_s, lo2_s, so0, opts);
-            } else {
-                rhumb_distance_kto1_f64(ra, rb, la2_s, lo2_s, so0, opts);
-            }
-        });
+        {
+            let mut ob0 = unsafe { OutBuf::from_dyn(&o0, n) };
+            let so0 = ob0.as_mut_slice();
+            let (ra, rb) = (sa.as_slice(), sb.as_slice());
+            maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
+                if is_azimuth {
+                    rhumb_azimuth_kto1_f64(ra, rb, la2_s, lo2_s, so0, opts);
+                } else {
+                    rhumb_distance_kto1_f64(ra, rb, la2_s, lo2_s, so0, opts);
+                }
+            });
+        }
         return Ok(o0);
     }
 
@@ -825,20 +892,23 @@ fn run_wgs84_single_general<'py>(
             ic.extract_axis1_f64(k, &out_bounds),
             id.extract_axis1_f64(k, &out_bounds),
         ) {
-            let so0 = unsafe { out_as_slice_mut(&o0, n) };
-            let (a1, o1s, a2, o2s) = (
-                la1_m.as_slice(),
-                lo1_m.as_slice(),
-                la2_k.as_slice(),
-                lo2_k.as_slice(),
-            );
-            maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
-                if is_azimuth {
-                    rhumb_cdist_azimuth_f64(a1, o1s, a2, o2s, so0, opts);
-                } else {
-                    rhumb_cdist_f64(a1, o1s, a2, o2s, so0, opts);
-                }
-            });
+            {
+                let mut ob0 = unsafe { OutBuf::from_dyn(&o0, n) };
+                let so0 = ob0.as_mut_slice();
+                let (a1, o1s, a2, o2s) = (
+                    la1_m.as_slice(),
+                    lo1_m.as_slice(),
+                    la2_k.as_slice(),
+                    lo2_k.as_slice(),
+                );
+                maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
+                    if is_azimuth {
+                        rhumb_cdist_azimuth_f64(a1, o1s, a2, o2s, so0, opts);
+                    } else {
+                        rhumb_cdist_f64(a1, o1s, a2, o2s, so0, opts);
+                    }
+                });
+            }
             return Ok(o0);
         }
     }
@@ -847,15 +917,18 @@ fn run_wgs84_single_general<'py>(
     let sb = ib.materialize_f64(&out_shape, n, &out_bounds);
     let sc = ic.materialize_f64(&out_shape, n, &out_bounds);
     let sd = id.materialize_f64(&out_shape, n, &out_bounds);
-    let so0 = unsafe { out_as_slice_mut(&o0, n) };
-    let (ra, rb, rc, rd) = (sa.as_slice(), sb.as_slice(), sc.as_slice(), sd.as_slice());
-    maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
-        if is_azimuth {
-            rhumb_azimuth_batch_f64(ra, rb, rc, rd, so0, opts);
-        } else {
-            rhumb_distance_batch_f64(ra, rb, rc, rd, so0, opts);
-        }
-    });
+    {
+        let mut ob0 = unsafe { OutBuf::from_dyn(&o0, n) };
+        let so0 = ob0.as_mut_slice();
+        let (ra, rb, rc, rd) = (sa.as_slice(), sb.as_slice(), sc.as_slice(), sd.as_slice());
+        maybe_detach(py, n, opts.parallel, opts.parallel_threshold, || {
+            if is_azimuth {
+                rhumb_azimuth_batch_f64(ra, rb, rc, rd, so0, opts);
+            } else {
+                rhumb_distance_batch_f64(ra, rb, rc, rd, so0, opts);
+            }
+        });
+    }
     Ok(o0)
 }
 
@@ -911,7 +984,7 @@ fn run_wgs84_single_fast<'py>(
         Matched4::Fallback => {
             let o0 = run_wgs84_single_general(py, lat1, lon1, lat2, lon2, None, opts, is_azimuth)?;
             if numpy::PyUntypedArrayMethods::ndim(&o0) == 0 {
-                let v = unsafe { *numpy::PyArrayMethods::data(&o0) };
+                let v = unsafe { numpy::PyArrayMethods::data(&o0).read_unaligned() };
                 return Ok(v.into_pyobject(py)?.into_any());
             }
             Ok(o0.into_any())
@@ -1047,7 +1120,7 @@ fn run_wgs84_single_batch<'py>(
 
 /// WGS84 distance-only rhumb batch `s12`.
 #[pyfunction]
-#[pyo3(signature = (lat1, lon1, lat2, lon2, out=None, threads=None, parallel=true, parallel_threshold=512))]
+#[pyo3(signature = (lat1, lon1, lat2, lon2, out=None, threads=None, parallel=true, parallel_threshold=2048))]
 #[allow(clippy::too_many_arguments)]
 pub fn rhumb_distance_batch<'py>(
     py: Python<'py>,
@@ -1076,7 +1149,7 @@ pub fn rhumb_distance_batch<'py>(
 
 /// WGS84 azimuth-only rhumb batch `azi`.
 #[pyfunction]
-#[pyo3(signature = (lat1, lon1, lat2, lon2, out=None, threads=None, parallel=true, parallel_threshold=512))]
+#[pyo3(signature = (lat1, lon1, lat2, lon2, out=None, threads=None, parallel=true, parallel_threshold=2048))]
 #[allow(clippy::too_many_arguments)]
 pub fn rhumb_azimuth_batch<'py>(
     py: Python<'py>,
@@ -1109,7 +1182,7 @@ pub fn rhumb_azimuth_batch<'py>(
 
 /// Vertex-hoisted WGS84 rhumb polyline leg lengths `(max(0, M - 1),)`.
 #[pyfunction]
-#[pyo3(signature = (lats, lons, parallel=true, parallel_threshold=512, threads=None))]
+#[pyo3(signature = (lats, lons, parallel=true, parallel_threshold=2048, threads=None))]
 pub fn rhumb_leg_lengths<'py>(
     py: Python<'py>,
     lats: &Bound<'py, PyAny>,
@@ -1156,7 +1229,7 @@ pub fn rhumb_leg_lengths<'py>(
 
 /// Vertex-hoisted Neumaier-compensated WGS84 rhumb polyline total path length (meters).
 #[pyfunction]
-#[pyo3(signature = (lats, lons, parallel=true, parallel_threshold=512, threads=None))]
+#[pyo3(signature = (lats, lons, parallel=true, parallel_threshold=2048, threads=None))]
 pub fn rhumb_path_length(
     py: Python<'_>,
     lats: &Bound<'_, PyAny>,
@@ -1199,7 +1272,7 @@ pub fn rhumb_path_length(
 
 /// Pairwise `(M, N)` WGS84 rhumb distance matrix between `(M, 2)` and `(N, 2)` point arrays.
 #[pyfunction]
-#[pyo3(signature = (pts1, pts2, out=None, parallel=true, parallel_threshold=512, threads=None))]
+#[pyo3(signature = (pts1, pts2, out=None, parallel=true, parallel_threshold=2048, threads=None))]
 pub fn rhumb_cdist<'py>(
     py: Python<'py>,
     pts1: &Bound<'py, PyAny>,
@@ -1224,16 +1297,19 @@ pub fn rhumb_cdist<'py>(
         return Ok(out_arr);
     }
     let opts = make_exec_opts(threads, parallel, parallel_threshold);
-    let out_s = unsafe { out_as_slice_mut(&out_arr, total) };
-    maybe_detach(py, total, opts.parallel, opts.parallel_threshold, || {
-        rhumb_cdist_f64(&la1, &lo1, &la2, &lo2, out_s, opts);
-    });
+    {
+        let mut out_buf = unsafe { OutBuf::from_dyn(&out_arr, total) };
+        let out_s = out_buf.as_mut_slice();
+        maybe_detach(py, total, opts.parallel, opts.parallel_threshold, || {
+            rhumb_cdist_f64(&la1, &lo1, &la2, &lo2, out_s, opts);
+        });
+    }
     Ok(out_arr)
 }
 
 /// Symmetric pairwise WGS84 rhumb distances within `(M, 2)` point array (`condensed` or square).
 #[pyfunction]
-#[pyo3(signature = (pts, condensed=false, out=None, parallel=true, parallel_threshold=512, threads=None))]
+#[pyo3(signature = (pts, condensed=false, out=None, parallel=true, parallel_threshold=2048, threads=None))]
 pub fn rhumb_pdist<'py>(
     py: Python<'py>,
     pts: &Bound<'py, PyAny>,
@@ -1256,23 +1332,28 @@ pub fn rhumb_pdist<'py>(
         return Ok(out_arr);
     }
     let opts = make_exec_opts(threads, parallel, parallel_threshold);
-    let out_s = unsafe { out_as_slice_mut(&out_arr, out_len) };
-    maybe_detach(py, k_pairs, opts.parallel, opts.parallel_threshold, || {
-        if condensed {
-            rhumb_pdist_condensed_f64(&la, &lo, out_s, opts);
-        } else {
-            rhumb_pdist_square_f64(&la, &lo, out_s, opts);
-        }
-    });
+    {
+        let mut out_buf = unsafe { OutBuf::from_dyn(&out_arr, out_len) };
+        let out_s = out_buf.as_mut_slice();
+        maybe_detach(py, k_pairs, opts.parallel, opts.parallel_threshold, || {
+            if condensed {
+                rhumb_pdist_condensed_f64(&la, &lo, out_s, opts);
+            } else {
+                rhumb_pdist_square_f64(&la, &lo, out_s, opts);
+            }
+        });
+    }
     Ok(out_arr)
 }
 
 /// WGS84 rhumb polygon signed `(area_m2, perimeter_m)` using Karney (2024b).
 #[pyfunction]
+#[pyo3(signature = (lats, lons, polyline=false))]
 pub fn rhumb_polygon_area_perimeter(
     py: Python<'_>,
     lats: &Bound<'_, PyAny>,
     lons: &Bound<'_, PyAny>,
+    polyline: bool,
 ) -> PyResult<(f64, f64)> {
     let la_inp = FloatInput::from_py(py, lats)?;
     let lo_inp = FloatInput::from_py(py, lons)?;
@@ -1295,6 +1376,6 @@ pub fn rhumb_polygon_area_perimeter(
         m.saturating_mul(2),
         false,
         usize::MAX,
-        || core_rhumb_polygon_wgs84(ra, ro),
+        || core_rhumb_polygon_wgs84(ra, ro, polyline),
     ))
 }

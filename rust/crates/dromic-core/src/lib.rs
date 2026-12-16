@@ -25,8 +25,11 @@
 //!
 //! # Feature Flags
 //!
-//! - `std` *(default)*: standard library math, runtime ISA detection (`DROMIC_SIMD`), and
-//!   spatial/table query helpers.
+//! - `alloc`: heap-allocated helpers (`Vec`/`BinaryHeap` spatial queries, `geodesic_intermediate`,
+//!   `geodesic_rhumb_intersections_within_scalar`, `nearest_path`, and matrix/table queries) for
+//!   `#![no_std]` + `alloc` targets.
+//! - `std` *(default)*: standard library math, `alloc`, runtime ISA detection (`DROMIC_SIMD`),
+//!   and spatial/table query helpers.
 //! - `rayon` *(default)*: fork-safe multi-core parallelism via [`pool::ExecOpts`] (never
 //!   initializes Rayon when `threads == Some(1)` or `!parallel`).
 //! - `libm`: pure-Rust `libm` math backend for `#![no_std]` targets
@@ -85,11 +88,17 @@
 //! ```
 
 #![cfg_attr(not(feature = "std"), no_std)]
+#![cfg_attr(docsrs, feature(doc_cfg))]
 #![deny(unsafe_code)]
 #![warn(missing_docs)]
 
+#[cfg(any(feature = "std", feature = "alloc"))]
+extern crate alloc;
+#[cfg(all(test, not(feature = "std")))]
+extern crate std;
+
 /// Binary ABI version shared between `dromic` (Python) and `dromic-rs` (PyO3).
-pub const ABI_VERSION: u32 = 3;
+pub const ABI_VERSION: u32 = 4;
 
 pub mod constants;
 pub mod ellipsoid;

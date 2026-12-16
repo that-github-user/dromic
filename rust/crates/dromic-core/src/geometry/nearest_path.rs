@@ -20,34 +20,37 @@
 //! - Exact deterministic tie-breaking (smaller leg index wins) guarantees `0-ULP`
 //!   `scalar == batch == 1T == MT` and cross-ISA determinism.
 
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
+use alloc::{vec, vec::Vec};
+
+#[cfg(any(feature = "std", feature = "alloc"))]
 use crate::constants::{WGS84_A, WGS84_B};
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
 use crate::geodesic::scalar::geodesic_distance_scalar;
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
 use crate::geometry::cross_track::{GeodLeg, RhumbLeg};
-#[cfg(feature = "std")]
-use crate::math::{canon_zero, f_sqrt};
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
+use crate::math::{canon_zero, f_asin, f_sqrt};
+#[cfg(any(feature = "std", feature = "alloc"))]
 use crate::nearest_rhumb::{PREFILTER_SLACK_M, latlon_to_ecef_wgs84};
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
 use crate::pool::{ExecOpts, run_with_opts};
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
 use crate::rhumb::matrix::rhumb_leg_lengths_f64;
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
 use crate::simd::{SimdF64, SimdKernel, dispatch};
 
 /// Minimum WGS84 radius of curvature `R_min = b^2 / a` in meters for Schur's Bow Lemma.
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
 const SCHUR_R_MIN: f64 = (WGS84_B * WGS84_B) / WGS84_A;
 /// `2 * R_min` in meters (`~12.6709 Mm > 12.5 Mm`).
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
 const SCHUR_TWO_R_MIN: f64 = 2.0 * SCHUR_R_MIN;
 /// Chord cutoff (`12.5 Mm`): legs longer than this receive `delta = +inf` (never pruned).
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
 const SCHUR_CHORD_CUTOFF: f64 = 12_500_000.0;
 
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
 struct PolylineEcef {
     m_legs: usize,
     leg_valid: Vec<bool>,
@@ -63,7 +66,7 @@ struct PolylineEcef {
     invalid_pad: Vec<f64>,
 }
 
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
 fn build_polyline_ecef(
     lats: &[f64],
     lons: &[f64],
@@ -128,7 +131,7 @@ fn build_polyline_ecef(
                 None => {
                     let c = f_sqrt(c2);
                     if c <= SCHUR_CHORD_CUTOFF {
-                        let l_up = SCHUR_TWO_R_MIN * (c / SCHUR_TWO_R_MIN).min(1.0).asin();
+                        let l_up = SCHUR_TWO_R_MIN * f_asin((c / SCHUR_TWO_R_MIN).min(1.0));
                         0.5 * f_sqrt((l_up * l_up - c2).max(0.0))
                     } else {
                         f64::INFINITY
@@ -165,7 +168,7 @@ fn build_polyline_ecef(
     )
 }
 
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
 struct ChordLowerBoundKernel<'a> {
     poly: &'a PolylineEcef,
     qx: f64,
@@ -174,7 +177,7 @@ struct ChordLowerBoundKernel<'a> {
     d_lower: &'a mut [f64],
 }
 
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
 impl SimdKernel for ChordLowerBoundKernel<'_> {
     type Output = usize;
 
@@ -264,7 +267,7 @@ impl SimdKernel for ChordLowerBoundKernel<'_> {
 
 /// Evaluate clamped cross-track on a known-valid geodesic leg `k`, substituting exact vertex
 /// distance when the leg is duplicate/wrap-equivalent zero-length (e.g. `(30, 0) -> (30, 360)`).
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
 #[inline]
 fn eval_geod_leg_clamped(
     lats: &[f64],
@@ -290,7 +293,7 @@ fn eval_geod_leg_clamped(
 
 /// Evaluate clamped cross-track on a known-valid rhumb leg `k`, substituting exact vertex
 /// distance when the leg is duplicate/wrap-equivalent zero-length (e.g. `(30, 0) -> (30, 360)`).
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
 #[inline]
 fn eval_rhumb_leg_clamped(
     lats: &[f64],
@@ -314,7 +317,7 @@ fn eval_rhumb_leg_clamped(
     }
 }
 
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
 #[inline]
 fn solve_single_query_prefiltered<F>(
     poly: &PolylineEcef,
@@ -378,7 +381,7 @@ where
     (best_idx as isize, best_xtd, best_atd)
 }
 
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
 #[inline]
 fn solve_single_query_tiny<F>(
     leg_valid: &[bool],
@@ -416,7 +419,7 @@ where
     (best_idx, best_xtd, best_atd)
 }
 
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
 fn precompute_geod_legs(lats: &[f64], lons: &[f64], opts: ExecOpts) -> Vec<Option<GeodLeg>> {
     let m_legs = lats.len() - 1;
     run_with_opts(m_legs, opts, |is_par, _nt| {
@@ -435,7 +438,7 @@ fn precompute_geod_legs(lats: &[f64], lons: &[f64], opts: ExecOpts) -> Vec<Optio
     })
 }
 
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
 fn precompute_rhumb_legs(lats: &[f64], lons: &[f64], opts: ExecOpts) -> Vec<Option<RhumbLeg>> {
     let m_legs = lats.len() - 1;
     run_with_opts(m_legs, opts, |is_par, _nt| {
@@ -458,7 +461,8 @@ fn precompute_rhumb_legs(lats: &[f64], lons: &[f64], opts: ExecOpts) -> Vec<Opti
 ///
 /// Returns `(-1, NaN, NaN)` if the polyline has `< 2` vertices, all legs are invalid, or
 /// the query point is domain-invalid.
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
+#[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
 pub fn geodesic_nearest_on_path_scalar(
     lats: &[f64],
     lons: &[f64],
@@ -485,7 +489,8 @@ pub fn geodesic_nearest_on_path_scalar(
 ///
 /// Guarantees provable zero false eliminations via Prolate-Spheroid / Schur-Bow SIMD ECEF
 /// prefiltering and strict `0-ULP` `scalar == batch == 1T == MT`.
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
+#[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
 #[allow(clippy::too_many_arguments)]
 pub fn geodesic_nearest_on_path_batch(
     lats: &[f64],
@@ -649,7 +654,8 @@ pub fn geodesic_nearest_on_path_batch(
 ///
 /// Returns `(-1, NaN, NaN)` if the polyline has `< 2` vertices, all legs are invalid, or
 /// the query point is domain-invalid.
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
+#[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
 pub fn rhumb_nearest_on_path_scalar(
     lats: &[f64],
     lons: &[f64],
@@ -677,7 +683,8 @@ pub fn rhumb_nearest_on_path_scalar(
 ///
 /// Guarantees provable zero false eliminations (including spiraling high-latitude rhumb legs
 /// and wrap-zero legs) and strict `0-ULP` `scalar == batch == 1T == MT`.
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "alloc"))]
+#[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
 #[allow(clippy::too_many_arguments)]
 pub fn rhumb_nearest_on_path_batch(
     lats: &[f64],
@@ -838,7 +845,7 @@ pub fn rhumb_nearest_on_path_batch(
     });
 }
 
-#[cfg(all(test, feature = "std"))]
+#[cfg(all(test, any(feature = "std", feature = "alloc")))]
 mod tests {
     use core::f64::consts::PI;
 

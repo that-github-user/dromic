@@ -982,8 +982,11 @@ pub fn rhumb_cross_track_batch(
     });
 }
 
-#[cfg(all(test, feature = "std"))]
+#[cfg(test)]
 mod tests {
+    #[cfg(not(feature = "std"))]
+    use std::{vec, vec::Vec};
+
     use super::*;
     use crate::geodesic::scalar::geodesic_direct_scalar;
     use crate::rhumb::scalar::{rhumb_direct_scalar, rhumb_distance_scalar};

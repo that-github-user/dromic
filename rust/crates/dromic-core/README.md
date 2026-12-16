@@ -13,7 +13,8 @@ Pure-Rust, multi-ISA SIMD (`AVX-512`, `AVX2+FMA`, `AArch64 NEON`, `Scalar`) and 
 
 | Feature | Default | Description |
 | --- | :---: | --- |
-| `std` | Yes | Standard library math, runtime CPU feature detection (`DROMIC_SIMD`), and spatial/table helpers. |
+| `alloc` | No | Enables heap-allocated helpers (`Vec`/`BinaryHeap` spatial queries, `geodesic_intermediate`, `geodesic_rhumb_intersections_within_scalar`, `nearest_path`, and matrix/table queries) in `#![no_std]` environments. |
+| `std` | Yes | Standard library math, `alloc`, runtime CPU feature detection (`DROMIC_SIMD`), and spatial/table helpers. |
 | `rayon` | Yes | Fork-safe multi-core Rayon parallelism via [`ExecOpts`](https://docs.rs/dromic-core/latest/dromic_core/pool/struct.ExecOpts) (never initializes Rayon when `threads == Some(1)` or `!parallel`). Implies `std`. |
 | `libm` | No | Pure-Rust `libm` elementary math backend for `#![no_std]` targets. |
 
@@ -21,14 +22,14 @@ Pure-Rust, multi-ISA SIMD (`AVX-512`, `AVX2+FMA`, `AArch64 NEON`, `Scalar`) and 
 
 ```toml
 [dependencies]
-dromic-core = "0.7"
+dromic-core = "0.8"
 ```
 
 ### `Cargo.toml` (`#![no_std]` + `libm`)
 
 ```toml
 [dependencies]
-dromic-core = { version = "0.7", default-features = false, features = ["libm"] }
+dromic-core = { version = "0.8", default-features = false, features = ["libm"] }
 ```
 
 ## Quick Start
@@ -104,7 +105,7 @@ assert!(r_azi > 0.0 && r_s12 > 0.0);
 let (g_area, g_perim) =
     geodesic_polygon_area_perimeter(&[0.0, 0.0, 1.0, 1.0], &[0.0, 1.0, 1.0, 0.0], false);
 let (r_area, r_perim) =
-    rhumb_polygon_area_perimeter(&[0.0, 0.0, 1.0, 1.0], &[0.0, 1.0, 1.0, 0.0]);
+    rhumb_polygon_area_perimeter(&[0.0, 0.0, 1.0, 1.0], &[0.0, 1.0, 1.0, 0.0], false);
 assert!((g_area - 12_308_778_361.47).abs() < 1.0 && g_perim > 440_000.0);
 assert!((r_area - g_area).abs() < 1e6 && r_perim > 440_000.0);
 

@@ -13,7 +13,7 @@
 //! assert!((lat2 - 50.80).abs() < 1e-11 && (lon2 - (-1.09)).abs() < 1e-11);
 //!
 //! let (area_m2, perim_m) =
-//!     rhumb_polygon_area_perimeter(&[0.0, 0.0, 1.0, 1.0], &[0.0, 1.0, 1.0, 0.0]);
+//!     rhumb_polygon_area_perimeter(&[0.0, 0.0, 1.0, 1.0], &[0.0, 1.0, 1.0, 0.0], false);
 //! assert!(area_m2 > 1.2e10 && perim_m > 440_000.0);
 //! ```
 
