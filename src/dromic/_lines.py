@@ -117,8 +117,8 @@ def _ensure_lines_geod() -> _LinesGeodState:
 
 
 def _get_lines_geod_inv() -> Callable[..., Any]:
-    """Return active geodesic inverse adapter (`_np_geod_inv` in `'numpy'` mode, else `pyproj`)."""
-    if _active_geodesic_bundle().name == "numpy":
+    """Return geodesic inverse adapter (`pyproj` in `'pyproj'` mode, else `_np_geod_inv`)."""
+    if _active_geodesic_bundle().name != "pyproj":
         return _np_geod_inv
     st = _LINES_GEOD_STATE
     return st.inv if st is not None else _ensure_lines_geod().inv

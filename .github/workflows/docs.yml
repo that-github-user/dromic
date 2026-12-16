@@ -40,6 +40,7 @@ jobs:
 
       - name: Install TeX Live, librsvg2-bin, fonts, and poppler-utils
         run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             texlive-latex-base \
