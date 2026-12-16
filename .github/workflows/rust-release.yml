@@ -279,7 +279,7 @@ jobs:
 
               /opt/python/cp315-cp315t/bin/python -m venv /tmp/smoke-cp315t
               /tmp/smoke-cp315t/bin/python -m pip install --upgrade pip
-              /tmp/smoke-cp315t/bin/python -m pip install --no-deps dist-wheels/*-cp315-abi3t-*.whl
+              /tmp/smoke-cp315t/bin/python -m pip install --no-deps dist-wheels/*-cp315-*abi3t-*.whl
               /tmp/smoke-cp315t/bin/python -c "import sys, dromic_rs; assert dromic_rs.abi_version() == 4, dromic_rs.abi_version(); assert not sys._is_gil_enabled(), \"GIL enabled on cp315-abi3t\"; assert abs(dromic_rs.rhumb_distance_scalar(0.0, 0.0, 0.0, 1.0) - 111319.49079327357) < 1e-6; print(\"cp315-abi3t smoke OK:\", dromic_rs.cpu_isa())"
             '
 
@@ -451,7 +451,7 @@ jobs:
 
           "$PY315T" -m venv "$RUNNER_TEMP/smoke-cp315t"
           "$RUNNER_TEMP/smoke-cp315t/bin/python" -m pip install --upgrade pip
-          "$RUNNER_TEMP/smoke-cp315t/bin/python" -m pip install --no-deps dist-wheels/*-cp315-abi3t-*arm64*.whl
+          "$RUNNER_TEMP/smoke-cp315t/bin/python" -m pip install --no-deps dist-wheels/*-cp315-*abi3t-*arm64*.whl
           "$RUNNER_TEMP/smoke-cp315t/bin/python" -c "import sys, dromic_rs; assert dromic_rs.abi_version() == 4, dromic_rs.abi_version(); assert not sys._is_gil_enabled(), 'GIL enabled on cp315-abi3t'; assert abs(dromic_rs.rhumb_distance_scalar(0.0, 0.0, 0.0, 1.0) - 111319.49079327357) < 1e-6; print('macOS arm64 cp315-abi3t smoke OK:', dromic_rs.cpu_isa())"
 
       - name: Upload macOS wheels
@@ -589,7 +589,7 @@ jobs:
           # Post-build wheel smoke tests
           $abi3Whls = @(Get-Item "dist-wheels\*-cp311-abi3-*.whl")
           $cp314tWhls = @(Get-Item "dist-wheels\*-cp314-cp314t-*.whl")
-          $abi3tWhls = @(Get-Item "dist-wheels\*-cp315-abi3t-*.whl")
+          $abi3tWhls = @(Get-Item "dist-wheels\*-cp315-*abi3t-*.whl")
           if ($abi3Whls.Count -ne 1 -or $cp314tWhls.Count -ne 1 -or $abi3tWhls.Count -ne 1) {
             throw "Unexpected wheel set in dist-wheels: $(Get-ChildItem dist-wheels | ForEach-Object Name)"
           }
