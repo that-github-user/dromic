@@ -25,6 +25,18 @@ keywords:
   - array-api
   - numpy
   - python
+preferred-citation:
+  type: generic
+  title: "Ellipsoidal Loxodrome-Orthodrome Intersections via Clairaut Critical-Point Partitioning and Unwrapped Mercator Coordinates"
+  authors:
+    - name: "that-github-user"
+  year: 2026
+  month: 12
+  version: "1.0"
+  publisher:
+    name: "Zenodo"
+  doi: "10.5281/zenodo.25254504"
+  url: "https://doi.org/10.5281/zenodo.25254504"
 references:
   - type: article
     title: "Algorithms for geodesics"
