@@ -165,7 +165,7 @@ jobs:
           python -m venv /tmp/sdist-smoke
           /tmp/sdist-smoke/bin/python -m pip install --upgrade pip "maturin>=1.14,<2.0" "numpy>=2.0"
           /tmp/sdist-smoke/bin/python -m pip install --no-build-isolation --no-deps dist-sdist/dromic_rs-*.tar.gz
-          /tmp/sdist-smoke/bin/python -c "import dromic_rs; assert dromic_rs.abi_version() == 4, dromic_rs.abi_version(); assert abs(dromic_rs.rhumb_distance_scalar(0.0, 0.0, 0.0, 1.0) - 111319.49079327357) < 1e-6; print('sdist smoke OK:', dromic_rs.__version__, dromic_rs.abi_version(), dromic_rs.cpu_isa())"
+          /tmp/sdist-smoke/bin/python -c "import dromic_rs; assert dromic_rs.abi_version() == 5, dromic_rs.abi_version(); assert abs(dromic_rs.rhumb_distance_scalar(0.0, 0.0, 0.0, 1.0) - 111319.49079327357) < 1e-6; print('sdist smoke OK:', dromic_rs.__version__, dromic_rs.abi_version(), dromic_rs.cpu_isa())"
           rm -rf /tmp/sdist-smoke
 
       - name: Upload sdist artifact
@@ -271,16 +271,16 @@ jobs:
               # Post-build wheel smoke tests inside container
               /opt/python/cp311-cp311/bin/python -m venv /tmp/smoke-cp311
               /tmp/smoke-cp311/bin/python -m pip install --no-deps dist-wheels/*-cp311-abi3-*.whl
-              /tmp/smoke-cp311/bin/python -c "import dromic_rs; assert dromic_rs.abi_version() == 4, dromic_rs.abi_version(); assert abs(dromic_rs.rhumb_distance_scalar(0.0, 0.0, 0.0, 1.0) - 111319.49079327357) < 1e-6; print(\"cp311-abi3 smoke OK:\", dromic_rs.cpu_isa())"
+              /tmp/smoke-cp311/bin/python -c "import dromic_rs; assert dromic_rs.abi_version() == 5, dromic_rs.abi_version(); assert abs(dromic_rs.rhumb_distance_scalar(0.0, 0.0, 0.0, 1.0) - 111319.49079327357) < 1e-6; print(\"cp311-abi3 smoke OK:\", dromic_rs.cpu_isa())"
 
               /opt/python/cp314-cp314t/bin/python -m venv /tmp/smoke-cp314t
               /tmp/smoke-cp314t/bin/python -m pip install --no-deps dist-wheels/*-cp314-cp314t-*.whl
-              /tmp/smoke-cp314t/bin/python -c "import sys, dromic_rs; assert dromic_rs.abi_version() == 4, dromic_rs.abi_version(); assert not sys._is_gil_enabled(), \"GIL enabled on cp314t\"; assert abs(dromic_rs.rhumb_distance_scalar(0.0, 0.0, 0.0, 1.0) - 111319.49079327357) < 1e-6; print(\"cp314t smoke OK:\", dromic_rs.cpu_isa())"
+              /tmp/smoke-cp314t/bin/python -c "import sys, dromic_rs; assert dromic_rs.abi_version() == 5, dromic_rs.abi_version(); assert not sys._is_gil_enabled(), \"GIL enabled on cp314t\"; assert abs(dromic_rs.rhumb_distance_scalar(0.0, 0.0, 0.0, 1.0) - 111319.49079327357) < 1e-6; print(\"cp314t smoke OK:\", dromic_rs.cpu_isa())"
 
               /opt/python/cp315-cp315t/bin/python -m venv /tmp/smoke-cp315t
               /tmp/smoke-cp315t/bin/python -m pip install --upgrade pip
               /tmp/smoke-cp315t/bin/python -m pip install --no-deps dist-wheels/*-cp315-*abi3t-*.whl
-              /tmp/smoke-cp315t/bin/python -c "import sys, dromic_rs; assert dromic_rs.abi_version() == 4, dromic_rs.abi_version(); assert not sys._is_gil_enabled(), \"GIL enabled on cp315-abi3t\"; assert abs(dromic_rs.rhumb_distance_scalar(0.0, 0.0, 0.0, 1.0) - 111319.49079327357) < 1e-6; print(\"cp315-abi3t smoke OK:\", dromic_rs.cpu_isa())"
+              /tmp/smoke-cp315t/bin/python -c "import sys, dromic_rs; assert dromic_rs.abi_version() == 5, dromic_rs.abi_version(); assert not sys._is_gil_enabled(), \"GIL enabled on cp315-abi3t\"; assert abs(dromic_rs.rhumb_distance_scalar(0.0, 0.0, 0.0, 1.0) - 111319.49079327357) < 1e-6; print(\"cp315-abi3t smoke OK:\", dromic_rs.cpu_isa())"
             '
 
       - name: Verify embedded .dep-v0 auditable metadata and single SBOM in Linux wheels
@@ -451,16 +451,16 @@ jobs:
 
           "$PY311" -m venv "$RUNNER_TEMP/smoke-cp311"
           "$RUNNER_TEMP/smoke-cp311/bin/python" -m pip install --no-deps dist-wheels/*-cp311-abi3-*arm64*.whl
-          "$RUNNER_TEMP/smoke-cp311/bin/python" -c "import dromic_rs; assert dromic_rs.abi_version() == 4, dromic_rs.abi_version(); assert abs(dromic_rs.rhumb_distance_scalar(0.0, 0.0, 0.0, 1.0) - 111319.49079327357) < 1e-6; print('macOS arm64 cp311-abi3 smoke OK:', dromic_rs.cpu_isa())"
+          "$RUNNER_TEMP/smoke-cp311/bin/python" -c "import dromic_rs; assert dromic_rs.abi_version() == 5, dromic_rs.abi_version(); assert abs(dromic_rs.rhumb_distance_scalar(0.0, 0.0, 0.0, 1.0) - 111319.49079327357) < 1e-6; print('macOS arm64 cp311-abi3 smoke OK:', dromic_rs.cpu_isa())"
 
           "$PY314T" -m venv "$RUNNER_TEMP/smoke-cp314t"
           "$RUNNER_TEMP/smoke-cp314t/bin/python" -m pip install --no-deps dist-wheels/*-cp314-cp314t-*arm64*.whl
-          "$RUNNER_TEMP/smoke-cp314t/bin/python" -c "import sys, dromic_rs; assert dromic_rs.abi_version() == 4, dromic_rs.abi_version(); assert not sys._is_gil_enabled(), 'GIL enabled on cp314t'; assert abs(dromic_rs.rhumb_distance_scalar(0.0, 0.0, 0.0, 1.0) - 111319.49079327357) < 1e-6; print('macOS arm64 cp314t smoke OK:', dromic_rs.cpu_isa())"
+          "$RUNNER_TEMP/smoke-cp314t/bin/python" -c "import sys, dromic_rs; assert dromic_rs.abi_version() == 5, dromic_rs.abi_version(); assert not sys._is_gil_enabled(), 'GIL enabled on cp314t'; assert abs(dromic_rs.rhumb_distance_scalar(0.0, 0.0, 0.0, 1.0) - 111319.49079327357) < 1e-6; print('macOS arm64 cp314t smoke OK:', dromic_rs.cpu_isa())"
 
           "$PY315T" -m venv "$RUNNER_TEMP/smoke-cp315t"
           "$RUNNER_TEMP/smoke-cp315t/bin/python" -m pip install --upgrade pip
           "$RUNNER_TEMP/smoke-cp315t/bin/python" -m pip install --no-deps dist-wheels/*-cp315-*abi3t-*arm64*.whl
-          "$RUNNER_TEMP/smoke-cp315t/bin/python" -c "import sys, dromic_rs; assert dromic_rs.abi_version() == 4, dromic_rs.abi_version(); assert not sys._is_gil_enabled(), 'GIL enabled on cp315-abi3t'; assert abs(dromic_rs.rhumb_distance_scalar(0.0, 0.0, 0.0, 1.0) - 111319.49079327357) < 1e-6; print('macOS arm64 cp315-abi3t smoke OK:', dromic_rs.cpu_isa())"
+          "$RUNNER_TEMP/smoke-cp315t/bin/python" -c "import sys, dromic_rs; assert dromic_rs.abi_version() == 5, dromic_rs.abi_version(); assert not sys._is_gil_enabled(), 'GIL enabled on cp315-abi3t'; assert abs(dromic_rs.rhumb_distance_scalar(0.0, 0.0, 0.0, 1.0) - 111319.49079327357) < 1e-6; print('macOS arm64 cp315-abi3t smoke OK:', dromic_rs.cpu_isa())"
 
       - name: Upload macOS wheels
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -608,16 +608,16 @@ jobs:
 
           & $env:PY311 -m venv "$env:RUNNER_TEMP\smoke-cp311"
           & "$env:RUNNER_TEMP\smoke-cp311\Scripts\python.exe" -m pip install --no-deps $abi3Whls[0].FullName
-          & "$env:RUNNER_TEMP\smoke-cp311\Scripts\python.exe" -c "import dromic_rs; assert dromic_rs.abi_version() == 4, dromic_rs.abi_version(); assert abs(dromic_rs.rhumb_distance_scalar(0.0, 0.0, 0.0, 1.0) - 111319.49079327357) < 1e-6; print('Windows cp311-abi3 smoke OK:', dromic_rs.cpu_isa())"
+          & "$env:RUNNER_TEMP\smoke-cp311\Scripts\python.exe" -c "import dromic_rs; assert dromic_rs.abi_version() == 5, dromic_rs.abi_version(); assert abs(dromic_rs.rhumb_distance_scalar(0.0, 0.0, 0.0, 1.0) - 111319.49079327357) < 1e-6; print('Windows cp311-abi3 smoke OK:', dromic_rs.cpu_isa())"
 
           & $env:PY314T -m venv "$env:RUNNER_TEMP\smoke-cp314t"
           & "$env:RUNNER_TEMP\smoke-cp314t\Scripts\python.exe" -m pip install --no-deps $cp314tWhls[0].FullName
-          & "$env:RUNNER_TEMP\smoke-cp314t\Scripts\python.exe" -c "import sys, dromic_rs; assert dromic_rs.abi_version() == 4, dromic_rs.abi_version(); assert not sys._is_gil_enabled(), 'GIL enabled on cp314t'; assert abs(dromic_rs.rhumb_distance_scalar(0.0, 0.0, 0.0, 1.0) - 111319.49079327357) < 1e-6; print('Windows cp314t smoke OK:', dromic_rs.cpu_isa())"
+          & "$env:RUNNER_TEMP\smoke-cp314t\Scripts\python.exe" -c "import sys, dromic_rs; assert dromic_rs.abi_version() == 5, dromic_rs.abi_version(); assert not sys._is_gil_enabled(), 'GIL enabled on cp314t'; assert abs(dromic_rs.rhumb_distance_scalar(0.0, 0.0, 0.0, 1.0) - 111319.49079327357) < 1e-6; print('Windows cp314t smoke OK:', dromic_rs.cpu_isa())"
 
           & $env:PY315T -m venv "$env:RUNNER_TEMP\smoke-cp315t"
           & "$env:RUNNER_TEMP\smoke-cp315t\Scripts\python.exe" -m pip install --upgrade pip
           & "$env:RUNNER_TEMP\smoke-cp315t\Scripts\python.exe" -m pip install --no-deps $abi3tWhls[0].FullName
-          & "$env:RUNNER_TEMP\smoke-cp315t\Scripts\python.exe" -c "import sys, dromic_rs; assert dromic_rs.abi_version() == 4, dromic_rs.abi_version(); assert not sys._is_gil_enabled(), 'GIL enabled on cp315-abi3t'; assert abs(dromic_rs.rhumb_distance_scalar(0.0, 0.0, 0.0, 1.0) - 111319.49079327357) < 1e-6; print('Windows cp315-abi3t smoke OK:', dromic_rs.cpu_isa())"
+          & "$env:RUNNER_TEMP\smoke-cp315t\Scripts\python.exe" -c "import sys, dromic_rs; assert dromic_rs.abi_version() == 5, dromic_rs.abi_version(); assert not sys._is_gil_enabled(), 'GIL enabled on cp315-abi3t'; assert abs(dromic_rs.rhumb_distance_scalar(0.0, 0.0, 0.0, 1.0) - 111319.49079327357) < 1e-6; print('Windows cp315-abi3t smoke OK:', dromic_rs.cpu_isa())"
 
       - name: Upload Windows wheels
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

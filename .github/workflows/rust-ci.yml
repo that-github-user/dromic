@@ -160,7 +160,7 @@ jobs:
         if: ${{ matrix.target.free_threaded }}
         shell: bash
         run: |
-          python -c "import sys, dromic_rs; assert dromic_rs.abi_version() == 4, dromic_rs.abi_version(); assert not sys._is_gil_enabled(), 'GIL unexpectedly enabled after importing dromic_rs'"
+          python -c "import sys, dromic_rs; assert dromic_rs.abi_version() == 5, dromic_rs.abi_version(); assert not sys._is_gil_enabled(), 'GIL unexpectedly enabled after importing dromic_rs'"
           python -c "import sys, dromic; assert dromic.get_backend() == 'rust'; assert not sys._is_gil_enabled(), 'GIL unexpectedly enabled after importing dromic'"
 
       - name: Run Rust NEON core tests on ARM64
