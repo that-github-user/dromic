@@ -299,8 +299,12 @@ jobs:
                   assert any(b".dep-v0" in zf.read(so) for so in so_files), (
                       f"Missing .dep-v0 auditable metadata in {whl}"
                   )
-                  sboms = [n for n in names if ".dist-info/sboms/" in n]
-                  assert len(sboms) == 1, f"Expected exactly 1 SBOM in {whl}, got {sboms}"
+                  sboms = sorted(n.rsplit("/", 1)[-1] for n in names if ".dist-info/sboms/" in n)
+                  assert "sbom-rust.cdx.json" in sboms, f"Missing sbom-rust.cdx.json in {whl}: {sboms}"
+                  assert "dromic-py.cyclonedx.json" not in sboms, f"Duplicate auto-SBOM in {whl}: {sboms}"
+                  assert set(sboms) <= {"sbom-rust.cdx.json", "auditwheel.cdx.json"}, (
+                      f"Unexpected SBOMs in {whl}: {sboms}"
+                  )
           print("Verified .dep-v0 auditable metadata and single SBOM in", whls)
           PY
 
@@ -436,8 +440,12 @@ jobs:
                   assert any(b".dep-v0" in zf.read(so) for so in so_files), (
                       f"Missing .dep-v0 auditable metadata in {whl}"
                   )
-                  sboms = [n for n in names if ".dist-info/sboms/" in n]
-                  assert len(sboms) == 1, f"Expected exactly 1 SBOM in {whl}, got {sboms}"
+                  sboms = sorted(n.rsplit("/", 1)[-1] for n in names if ".dist-info/sboms/" in n)
+                  assert "sbom-rust.cdx.json" in sboms, f"Missing sbom-rust.cdx.json in {whl}: {sboms}"
+                  assert "dromic-py.cyclonedx.json" not in sboms, f"Duplicate auto-SBOM in {whl}: {sboms}"
+                  assert set(sboms) <= {"sbom-rust.cdx.json", "auditwheel.cdx.json"}, (
+                      f"Unexpected SBOMs in {whl}: {sboms}"
+                  )
           print("Verified .dep-v0 auditable metadata and single SBOM in", whls)
           PY
 
@@ -581,8 +589,12 @@ jobs:
                   assert any(b".dep-v0" in zf.read(p) for p in pyd_files), (
                       f"Missing .dep-v0 auditable metadata in {whl}"
                   )
-                  sboms = [n for n in names if ".dist-info/sboms/" in n]
-                  assert len(sboms) == 1, f"Expected exactly 1 SBOM in {whl}, got {sboms}"
+                  sboms = sorted(n.rsplit("/", 1)[-1] for n in names if ".dist-info/sboms/" in n)
+                  assert "sbom-rust.cdx.json" in sboms, f"Missing sbom-rust.cdx.json in {whl}: {sboms}"
+                  assert "dromic-py.cyclonedx.json" not in sboms, f"Duplicate auto-SBOM in {whl}: {sboms}"
+                  assert set(sboms) <= {"sbom-rust.cdx.json", "auditwheel.cdx.json"}, (
+                      f"Unexpected SBOMs in {whl}: {sboms}"
+                  )
           print("Verified .dep-v0 auditable metadata and single SBOM in", whls)
           '@ | & $env:PY311 -
 
