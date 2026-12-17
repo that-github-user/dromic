@@ -265,6 +265,25 @@
   
   
     <li class="md-tabs__item">
+      <a href="playground/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Playground
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
       <a href="conventions/" class="md-tabs__link">
         
   
@@ -647,6 +666,33 @@
   
   
     <li class="md-nav__item">
+      <a href="playground/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Playground
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="conventions/" class="md-nav__link">
         
   
@@ -980,7 +1026,7 @@
   <a href="https://doi.org/10.5281/zenodo.25254504"><img src="https://img.shields.io/badge/DOI-10.5281%2Fzenodo.25254504-blue?style=for-the-badge" alt="DOI"></a>
 </p>
 
-<p><code>dromic</code> (v0.8.0) solves exact ellipsoidal <strong>rhumb line</strong> (loxodrome) and <strong>Karney geodesic</strong> (orthodrome) inverse, direct, distance, azimuth, interpolation, polyline, <strong>rhumb &amp; geodesic polygon area</strong>, pairwise matrix (<code>cdist</code>/<code>pdist</code>), indexed graph, <strong>geodesic &amp; loxodrome–orthodrome intersection</strong> (backed by our <a href="https://that-github-user.github.io/dromic/paper/loxodrome_orthodrome_intersection.pdf">companion research manuscript</a>), and signed cross-track problems with <strong>only <code>numpy&gt;=2.0</code> required</strong> (zero <code>pyproj</code>, zero <code>PROJ</code>, zero <code>shapely</code>, zero <code>pyarrow</code>) — scaling from <code>92 ns</code> single-point (<code>N = 1</code>) inner loops up to <strong><code>152–306 M/s</code> native Rust SIMD Karney geodesics (<code>77x</code> faster than raw C)</strong> and <strong><code>952 M/s</code> rhumb lines</strong>, plus <strong>GPU/autodiff execution for both rhumb lines and Karney geodesics</strong> via the Python Array API and zero-dependency <strong>GeoArrow / Polars</strong> interop.</p>
+<p><code>dromic</code> (v0.9.0) solves exact ellipsoidal <strong>rhumb line</strong> (loxodrome) and <strong>Karney geodesic</strong> (orthodrome) inverse, direct, distance, azimuth, interpolation, polyline, <strong>rhumb &amp; geodesic polygon area</strong>, pairwise matrix (<code>cdist</code>/<code>pdist</code>), indexed graph, <strong>geodesic, rhumb–rhumb &amp; loxodrome–orthodrome intersection</strong> (backed by our <a href="https://that-github-user.github.io/dromic/paper/loxodrome_orthodrome_intersection.pdf">companion research manuscript</a>), and signed cross-track problems with <strong>only <code>numpy&gt;=2.0</code> required</strong> (zero <code>pyproj</code>, zero <code>PROJ</code>, zero <code>shapely</code>, zero <code>pyarrow</code>) — scaling from <code>92 ns</code> single-point (<code>N = 1</code>) inner loops up to <strong><code>152–306 M/s</code> native Rust SIMD Karney geodesics (<code>77x</code> faster than raw C)</strong> and <strong><code>952 M/s</code> rhumb lines</strong>, plus <strong>GPU/autodiff execution for both rhumb lines and Karney geodesics</strong> via the Python Array API and zero-dependency <strong>GeoArrow / WKB / Polars</strong> interop.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="kn">import</span><span class="w"> </span><span class="nn">dromic</span>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>
@@ -1053,15 +1099,15 @@
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Cross-track (<code>clamp=True</code>), nearest-on-path &amp; intersections</strong></td>
-<td style="text-align: center;">Yes (geodesic–geodesic &amp; <strong>loxodrome–orthodrome: 0–3 roots, <code>next</code>/<code>within</code>, <code>O(1)</code> spirals</strong>)</td>
+<td style="text-align: center;">Yes (geodesic–geodesic, <strong>rhumb–rhumb</strong> &amp; <strong>loxodrome–orthodrome: 0–3 roots, <code>next</code>/<code>within</code>, <code>O(1)</code> spirals</strong>)</td>
 <td style="text-align: center;">No</td>
 <td style="text-align: center;">Partial (scalar)</td>
 <td style="text-align: center;">No</td>
 <td style="text-align: center;">No</td>
 </tr>
 <tr>
-<td style="text-align: left;"><strong>GPU/Autodiff Array API &amp; zero-dep GeoArrow/Polars</strong></td>
-<td style="text-align: center;">Yes (rhumb + <strong>Karney geodesic</strong> autodiff; <code>to_geoarrow</code>)</td>
+<td style="text-align: left;"><strong>GPU/Autodiff Array API &amp; zero-dep GeoArrow/WKB/Polars</strong></td>
+<td style="text-align: center;">Yes (rhumb + <strong>Karney geodesic</strong> autodiff; <code>from_geoarrow</code>/<code>from_wkb</code>/<code>to_geoarrow</code>)</td>
 <td style="text-align: center;">No</td>
 <td style="text-align: center;">No</td>
 <td style="text-align: center;">No</td>
@@ -1078,7 +1124,7 @@
 </tbody>
 </table>
 <h2 id="engine-tiers-what-runs-where">Engine Tiers &amp; What Runs Where<a class="headerlink" href="#engine-tiers-what-runs-where" title="Permanent link">&para;</a></h2>
-<p>Core <code>dromic</code> (<code>v0.8.0</code>) is a <strong>100% pure-Python <code>py3-none-any</code> wheel</strong> (<code>~296 kB</code>, <strong>1 runtime dependency: <code>numpy&gt;=2.0</code> only</strong>, 1-package CycloneDX 1.5 SBOM, zero compiled extensions of its own). Both rhumb lines and exact Karney (2013) geodesics ship natively out of the box with zero <code>pyproj</code> required; opt into compiled Rust acceleration (<code>dromic-rs</code> / <code>#![no_std]</code> <code>dromic-core</code> on crates.io), Numba, or optional <code>pyproj</code> reference delegation only when you want it:</p>
+<p>Core <code>dromic</code> (<code>v0.9.0</code>) is a <strong>100% pure-Python <code>py3-none-any</code> wheel</strong> (<strong>1 runtime dependency: <code>numpy&gt;=2.0</code> only</strong>, 1-package CycloneDX 1.5 SBOM, zero compiled extensions of its own). Both rhumb lines and exact Karney (2013) geodesics ship natively out of the box with zero <code>pyproj</code> required; opt into compiled Rust acceleration (<code>dromic-rs</code> / <code>#![no_std]</code> <code>dromic-core</code> on crates.io), Numba, or optional <code>pyproj</code> reference delegation only when you want it:</p>
 <table>
 <thead>
 <tr>
@@ -1431,7 +1477,7 @@
 <li><code>rhumb_direct</code>: <strong><code>&lt;= 12.48 nanometers</code></strong> (Rust SIMD) / <strong><code>&lt;= 16.78 nanometers</code></strong> (NumPy) max true surface error against 60-digit exact WGS84 (p99 <code>12.38 nanometers</code>; <code>&lt;= 30 nanometers</code> 1.2M-pair CI gate including <code>float64</code> quadrature oracle input roundoff), near-polar max <code>0.00–1.30 nanometers</code>; exact <code>[-180, 180)</code> longitude wrapping up to <code>±DBL_MAX</code>; invalid inputs and pole overshoots return <code>NaN</code> without raising.</li>
 <li><code>geodesic_*</code>, <code>rhumb_polygon_area_perimeter</code>, <code>geodesic_rhumb_*</code>, <code>Ellipsoid(a, f)</code> &amp; Array API: <code>&lt;= 15 nanometers</code> max WGS84 &amp; custom-ellipsoid (<code>|f| &lt;= 0.01</code>, oblate/spherical/prolate) error across pure-NumPy Karney (<code>3.73–6.33 nanometers</code> on 100k pairs), Array API Karney (<code>5.59–6.35 nanometers</code> <code>float64</code>, <strong><code>0</code> <code>NaN</code>/<code>Inf</code> reverse-mode VJP gradients</strong> across all singular regimes), and Rust SIMD Karney (<code>0 ULP</code> <code>1T == MT</code> and cross-ISA determinism); automatic native clamped fallback rescues upstream PROJ <code>NaN</code> edge cases on prolate (<code>f &lt; 0</code>) pairs when the optional <code>pyproj</code> backend is selected; <code>&lt; 1e-2 m²</code> Karney (2024b) rhumb polygon area vs. 65-digit Gauss-Legendre; <code>&gt; 264,000</code> loxodrome–orthodrome validation tests (<code>0</code> failures across 6 ellipsoids, <code>&lt;= 2.94 nanometers</code> segment residual / <code>&lt;= 12.84 nanometers</code> unbounded, <code>&lt;= 15 nanometers</code> contract); provable <code>0</code> false pruning on ECEF chord-sagitta prefilters.</li>
 <li><strong>Supply-chain &amp; IA posture:</strong></li>
-<li>Core <code>dromic</code> (<code>v0.8.0</code>): <code>~296 kB</code> pure-Python <code>py3-none-any</code> wheel, <strong>1-package CycloneDX 1.5 runtime SBOM (<code>numpy</code> only)</strong>, SHA-256 hash-pinned lockfiles, exact symbolic coefficient checks (<code>scripts/derive_coeffs.py --check</code> covering all auxiliary-latitude, Karney 2013 geodesic, and Karney 2024b rhumb-area tables), and PEP 740 / SLSA build provenance.</li>
+<li>Core <code>dromic</code> (<code>v0.9.0</code>): pure-Python <code>py3-none-any</code> wheel, <strong>1-package CycloneDX 1.5 runtime SBOM (<code>numpy</code> only)</strong>, SHA-256 hash-pinned lockfiles, exact symbolic coefficient checks (<code>scripts/derive_coeffs.py --check</code> covering all auxiliary-latitude, Karney 2013 geodesic, and Karney 2024b rhumb-area tables), and PEP 740 / SLSA build provenance.</li>
 <li>Optional <code>dromic-rs</code> (<code>dromic[rust]</code>) &amp; standalone <code>dromic-core</code> crate on <a href="https://crates.io/crates/dromic-core">crates.io</a>: zero C/C++ dependencies, <code>#![no_std]</code> + <code>libm</code>-compatible core, <code>#![deny(unsafe_code)]</code> outside <code>simd/arch/</code>, free-threaded Python <code>3.14t</code>/<code>3.15t</code> safe (<code>gil_used = false</code>, <code>cp314t</code> + <code>cp315-abi3t</code> wheels), <code>cargo-deny</code> license/advisory gates, <code>cargo auditable</code> binaries (<code>.dep-v0</code> verified), reproducible CycloneDX 1.5 Rust SBOM (<code>sbom-rust.cdx.json</code>), 80-digit Remez check (<code>scripts/derive_simd_coeffs.py --check</code>), and PEP 740 / SLSA provenance.</li>
 </ul>
 <h2 id="documentation">Documentation<a class="headerlink" href="#documentation" title="Permanent link">&para;</a></h2>
