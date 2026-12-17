@@ -249,6 +249,7 @@ fn f_ln(_x: f64) -> f64 {
 
 /// A single ellipsoidal geodesic–rhumb (orthodrome–loxodrome) intersection point.
 #[derive(Copy, Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct GeodRhumbHit {
     /// Intersection geodetic latitude in degrees (`[-90, 90]`, canonical `+0.0`).
     pub lat: f64,
@@ -346,6 +347,150 @@ impl Default for SegmentIntersections {
     #[inline]
     fn default() -> Self {
         Self::EMPTY
+    }
+}
+
+impl core::ops::Deref for SegmentIntersections {
+    type Target = [GeodRhumbHit];
+
+    #[inline]
+    fn deref(&self) -> &[GeodRhumbHit] {
+        self.as_slice()
+    }
+}
+
+impl AsRef<[GeodRhumbHit]> for SegmentIntersections {
+    #[inline]
+    fn as_ref(&self) -> &[GeodRhumbHit] {
+        self.as_slice()
+    }
+}
+
+impl core::ops::Index<usize> for SegmentIntersections {
+    type Output = GeodRhumbHit;
+
+    #[inline]
+    fn index(&self, idx: usize) -> &Self::Output {
+        &self.as_slice()[idx]
+    }
+}
+
+impl<'a> IntoIterator for &'a SegmentIntersections {
+    type Item = &'a GeodRhumbHit;
+    type IntoIter = core::slice::Iter<'a, GeodRhumbHit>;
+
+    #[inline]
+    fn into_iter(self) -> Self::IntoIter {
+        self.as_slice().iter()
+    }
+}
+
+/// Owning stack iterator over [`SegmentIntersections`].
+#[derive(Clone, Debug)]
+pub struct SegmentIntersectionsIter {
+    hits: [GeodRhumbHit; MAX_SEGMENT_HITS],
+    front: usize,
+    back: usize,
+}
+
+impl Iterator for SegmentIntersectionsIter {
+    type Item = GeodRhumbHit;
+
+    #[inline]
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.front < self.back {
+            let item = self.hits[self.front];
+            self.front += 1;
+            Some(item)
+        } else {
+            None
+        }
+    }
+
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let rem = self.back - self.front;
+        (rem, Some(rem))
+    }
+}
+
+impl DoubleEndedIterator for SegmentIntersectionsIter {
+    #[inline]
+    fn next_back(&mut self) -> Option<Self::Item> {
+        if self.front < self.back {
+            self.back -= 1;
+            Some(self.hits[self.back])
+        } else {
+            None
+        }
+    }
+}
+
+impl ExactSizeIterator for SegmentIntersectionsIter {}
+
+impl core::iter::FusedIterator for SegmentIntersectionsIter {}
+
+impl IntoIterator for SegmentIntersections {
+    type Item = GeodRhumbHit;
+    type IntoIter = SegmentIntersectionsIter;
+
+    #[inline]
+    fn into_iter(self) -> Self::IntoIter {
+        SegmentIntersectionsIter {
+            hits: self.hits,
+            front: 0,
+            back: self.len,
+        }
+    }
+}
+
+#[cfg(feature = "serde")]
+#[cfg_attr(docsrs, doc(cfg(feature = "serde")))]
+impl serde::Serialize for SegmentIntersections {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        self.as_slice().serialize(serializer)
+    }
+}
+
+#[cfg(feature = "serde")]
+#[cfg_attr(docsrs, doc(cfg(feature = "serde")))]
+impl<'de> serde::Deserialize<'de> for SegmentIntersections {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        struct HitsVisitor;
+
+        impl<'de> serde::de::Visitor<'de> for HitsVisitor {
+            type Value = SegmentIntersections;
+
+            fn expecting(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                write!(
+                    f,
+                    "a sequence of at most {MAX_SEGMENT_HITS} GeodRhumbHit items"
+                )
+            }
+
+            fn visit_seq<A>(self, mut seq: A) -> Result<Self::Value, A::Error>
+            where
+                A: serde::de::SeqAccess<'de>,
+            {
+                let mut out = SegmentIntersections::EMPTY;
+                while let Some(hit) = seq.next_element::<GeodRhumbHit>()? {
+                    if out.len >= MAX_SEGMENT_HITS {
+                        return Err(serde::de::Error::invalid_length(out.len + 1, &self));
+                    }
+                    out.hits[out.len] = hit;
+                    out.len += 1;
+                }
+                Ok(out)
+            }
+        }
+
+        deserializer.deserialize_seq(HitsVisitor)
     }
 }
 

@@ -39,6 +39,8 @@ use crate::pool::{ExecOpts, run_with_opts};
 use crate::rhumb::matrix::rhumb_leg_lengths_f64;
 #[cfg(any(feature = "std", feature = "alloc"))]
 use crate::simd::{SimdF64, SimdKernel, dispatch};
+#[cfg(any(feature = "std", feature = "alloc"))]
+use crate::spatial::SegmentBvh;
 
 /// Minimum WGS84 radius of curvature `R_min = b^2 / a` in meters for Schur's Bow Lemma.
 #[cfg(any(feature = "std", feature = "alloc"))]
@@ -315,6 +317,61 @@ fn eval_rhumb_leg_clamped(
             0.0,
         ),
     }
+}
+
+#[cfg(any(feature = "std", feature = "alloc"))]
+impl PolylineEcef {
+    /// Exact scalar chord lower bound `d_chord(Q, seg_k) - delta[k]` for valid leg `k`.
+    #[inline(always)]
+    fn leg_lower_bound(&self, k: usize, qx: f64, qy: f64, qz: f64) -> f64 {
+        let ux = self.ux[k];
+        let uy = self.uy[k];
+        let uz = self.uz[k];
+        let inv_c2 = self.inv_c2[k];
+        let t = if inv_c2 > 0.0 {
+            let qu = qx * ux + qy * uy + qz * uz;
+            ((qu - self.au[k]) * inv_c2).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let dx = qx - (self.ax[k] + t * ux);
+        let dy = qy - (self.ay[k] + t * uy);
+        let dz = qz - (self.az[k] + t * uz);
+        f_sqrt(dx * dx + dy * dy + dz * dz) - self.delta[k]
+    }
+}
+
+/// Minimum `(m_legs, q_n)` threshold where building a 3-D ECEF [`SegmentBvh`] amortizes cleanly
+/// over a linear SIMD chord scan.
+#[cfg(any(feature = "std", feature = "alloc"))]
+#[inline(always)]
+const fn should_use_segment_bvh(m_legs: usize, q_n: usize) -> bool {
+    (m_legs >= 64 && q_n >= 4) || (m_legs >= 256 && q_n >= 2)
+}
+
+#[cfg(any(feature = "std", feature = "alloc"))]
+#[inline]
+fn solve_single_query_bvh<F>(
+    poly: &PolylineEcef,
+    bvh: &SegmentBvh,
+    qla: f64,
+    qlo: f64,
+    eval_leg: F,
+) -> (isize, f64, f64)
+where
+    F: Fn(usize) -> (f64, f64),
+{
+    if !(qla.abs() <= 90.0 && qlo.is_finite()) {
+        return (-1, f64::NAN, f64::NAN);
+    }
+    let (qx, qy, qz) = latlon_to_ecef_wgs84(qla, qlo);
+    bvh.query_nearest(
+        qx,
+        qy,
+        qz,
+        |k| poly.leg_lower_bound(k, qx, qy, qz),
+        eval_leg,
+    )
 }
 
 #[cfg(any(feature = "std", feature = "alloc"))]
@@ -606,6 +663,22 @@ pub fn geodesic_nearest_on_path_batch(
     };
     let precomp_ref = precomp.as_deref();
 
+    let bvh = if should_use_segment_bvh(m_legs, q_n) {
+        Some(SegmentBvh::build(
+            &poly.leg_valid,
+            &poly.ax,
+            &poly.ay,
+            &poly.az,
+            &poly.ux,
+            &poly.uy,
+            &poly.uz,
+            &poly.delta,
+        ))
+    } else {
+        None
+    };
+    let bvh_ref = bvh.as_ref();
+
     let total_work = q_n.saturating_mul(m_legs);
     run_with_opts(total_work, opts, |is_par, nt| {
         #[cfg(feature = "rayon")]
@@ -619,33 +692,64 @@ pub fn geodesic_nearest_on_path_batch(
                 .enumerate()
                 .for_each(|(c, ((i_blk, x_blk), a_blk))| {
                     let base = c * tile;
-                    let mut scratch = vec![0.0; m_legs];
-                    for j in 0..i_blk.len() {
-                        let q = base + j;
-                        let qla = q_lats[q];
-                        let qlo = q_lons[q];
-                        let (li, x, a) =
-                            solve_single_query_prefiltered(&poly, qla, qlo, &mut scratch, |k| {
+                    if let Some(tree) = bvh_ref {
+                        for j in 0..i_blk.len() {
+                            let q = base + j;
+                            let qla = q_lats[q];
+                            let qlo = q_lons[q];
+                            let (li, x, a) = solve_single_query_bvh(&poly, tree, qla, qlo, |k| {
                                 eval_geod_leg_clamped(lats, lons, precomp_ref, k, qla, qlo)
                             });
-                        i_blk[j] = li;
-                        x_blk[j] = x;
-                        a_blk[j] = a;
+                            i_blk[j] = li;
+                            x_blk[j] = x;
+                            a_blk[j] = a;
+                        }
+                    } else {
+                        let mut scratch = vec![0.0; m_legs];
+                        for j in 0..i_blk.len() {
+                            let q = base + j;
+                            let qla = q_lats[q];
+                            let qlo = q_lons[q];
+                            let (li, x, a) = solve_single_query_prefiltered(
+                                &poly,
+                                qla,
+                                qlo,
+                                &mut scratch,
+                                |k| eval_geod_leg_clamped(lats, lons, precomp_ref, k, qla, qlo),
+                            );
+                            i_blk[j] = li;
+                            x_blk[j] = x;
+                            a_blk[j] = a;
+                        }
                     }
                 });
             return;
         }
         let _ = (is_par, nt);
-        let mut scratch = vec![0.0; m_legs];
-        for q in 0..q_n {
-            let qla = q_lats[q];
-            let qlo = q_lons[q];
-            let (li, x, a) = solve_single_query_prefiltered(&poly, qla, qlo, &mut scratch, |k| {
-                eval_geod_leg_clamped(lats, lons, precomp_ref, k, qla, qlo)
-            });
-            out_idx[q] = li;
-            out_xtd[q] = x;
-            out_atd[q] = a;
+        if let Some(tree) = bvh_ref {
+            for q in 0..q_n {
+                let qla = q_lats[q];
+                let qlo = q_lons[q];
+                let (li, x, a) = solve_single_query_bvh(&poly, tree, qla, qlo, |k| {
+                    eval_geod_leg_clamped(lats, lons, precomp_ref, k, qla, qlo)
+                });
+                out_idx[q] = li;
+                out_xtd[q] = x;
+                out_atd[q] = a;
+            }
+        } else {
+            let mut scratch = vec![0.0; m_legs];
+            for q in 0..q_n {
+                let qla = q_lats[q];
+                let qlo = q_lons[q];
+                let (li, x, a) =
+                    solve_single_query_prefiltered(&poly, qla, qlo, &mut scratch, |k| {
+                        eval_geod_leg_clamped(lats, lons, precomp_ref, k, qla, qlo)
+                    });
+                out_idx[q] = li;
+                out_xtd[q] = x;
+                out_atd[q] = a;
+            }
         }
     });
 }
@@ -801,6 +905,22 @@ pub fn rhumb_nearest_on_path_batch(
     };
     let precomp_ref = precomp.as_deref();
 
+    let bvh = if should_use_segment_bvh(m_legs, q_n) {
+        Some(SegmentBvh::build(
+            &poly.leg_valid,
+            &poly.ax,
+            &poly.ay,
+            &poly.az,
+            &poly.ux,
+            &poly.uy,
+            &poly.uz,
+            &poly.delta,
+        ))
+    } else {
+        None
+    };
+    let bvh_ref = bvh.as_ref();
+
     let total_work = q_n.saturating_mul(m_legs);
     run_with_opts(total_work, opts, |is_par, nt| {
         #[cfg(feature = "rayon")]
@@ -814,33 +934,64 @@ pub fn rhumb_nearest_on_path_batch(
                 .enumerate()
                 .for_each(|(c, ((i_blk, x_blk), a_blk))| {
                     let base = c * tile;
-                    let mut scratch = vec![0.0; m_legs];
-                    for j in 0..i_blk.len() {
-                        let q = base + j;
-                        let qla = q_lats[q];
-                        let qlo = q_lons[q];
-                        let (li, x, a) =
-                            solve_single_query_prefiltered(&poly, qla, qlo, &mut scratch, |k| {
+                    if let Some(tree) = bvh_ref {
+                        for j in 0..i_blk.len() {
+                            let q = base + j;
+                            let qla = q_lats[q];
+                            let qlo = q_lons[q];
+                            let (li, x, a) = solve_single_query_bvh(&poly, tree, qla, qlo, |k| {
                                 eval_rhumb_leg_clamped(lats, lons, precomp_ref, k, qla, qlo)
                             });
-                        i_blk[j] = li;
-                        x_blk[j] = x;
-                        a_blk[j] = a;
+                            i_blk[j] = li;
+                            x_blk[j] = x;
+                            a_blk[j] = a;
+                        }
+                    } else {
+                        let mut scratch = vec![0.0; m_legs];
+                        for j in 0..i_blk.len() {
+                            let q = base + j;
+                            let qla = q_lats[q];
+                            let qlo = q_lons[q];
+                            let (li, x, a) = solve_single_query_prefiltered(
+                                &poly,
+                                qla,
+                                qlo,
+                                &mut scratch,
+                                |k| eval_rhumb_leg_clamped(lats, lons, precomp_ref, k, qla, qlo),
+                            );
+                            i_blk[j] = li;
+                            x_blk[j] = x;
+                            a_blk[j] = a;
+                        }
                     }
                 });
             return;
         }
         let _ = (is_par, nt);
-        let mut scratch = vec![0.0; m_legs];
-        for q in 0..q_n {
-            let qla = q_lats[q];
-            let qlo = q_lons[q];
-            let (li, x, a) = solve_single_query_prefiltered(&poly, qla, qlo, &mut scratch, |k| {
-                eval_rhumb_leg_clamped(lats, lons, precomp_ref, k, qla, qlo)
-            });
-            out_idx[q] = li;
-            out_xtd[q] = x;
-            out_atd[q] = a;
+        if let Some(tree) = bvh_ref {
+            for q in 0..q_n {
+                let qla = q_lats[q];
+                let qlo = q_lons[q];
+                let (li, x, a) = solve_single_query_bvh(&poly, tree, qla, qlo, |k| {
+                    eval_rhumb_leg_clamped(lats, lons, precomp_ref, k, qla, qlo)
+                });
+                out_idx[q] = li;
+                out_xtd[q] = x;
+                out_atd[q] = a;
+            }
+        } else {
+            let mut scratch = vec![0.0; m_legs];
+            for q in 0..q_n {
+                let qla = q_lats[q];
+                let qlo = q_lons[q];
+                let (li, x, a) =
+                    solve_single_query_prefiltered(&poly, qla, qlo, &mut scratch, |k| {
+                        eval_rhumb_leg_clamped(lats, lons, precomp_ref, k, qla, qlo)
+                    });
+                out_idx[q] = li;
+                out_xtd[q] = x;
+                out_atd[q] = a;
+            }
         }
     });
 }
@@ -1130,6 +1281,144 @@ mod tests {
             assert_eq!(bx1[q].to_bits(), bxm[q].to_bits());
             assert_eq!(ba1[q].to_bits(), sa.to_bits());
             assert_eq!(ba1[q].to_bits(), bam[q].to_bits());
+        }
+    }
+
+    #[test]
+    fn nearest_on_path_bvh_bit_identical_to_linear_with_ties_and_unbounded_legs() {
+        // Large route (M = 400 >= 64) + duplicate/tie-break legs + trans-hemispheric leg + NaN vertex.
+        let m = 400;
+        let mut lats: Vec<f64> = (0..m)
+            .map(|i| {
+                let t = (i as f64) / ((m - 1) as f64);
+                -50.0 + 110.0 * (3.0 * PI * t).sin() * 0.5 + 40.0 * t
+            })
+            .collect();
+        let mut lons: Vec<f64> = (0..m)
+            .map(|i| {
+                let t = (i as f64) / ((m - 1) as f64);
+                wrap_lon180(-150.0 + 330.0 * t)
+            })
+            .collect();
+        // Inject exact duplicate leg (tie-break: smaller index must win), NaN vertex, and trans-hemispheric leg
+        lats[51] = lats[50];
+        lons[51] = lons[50];
+        lats[120] = f64::NAN;
+        lats[200] = 0.0;
+        lons[200] = 0.0;
+        lats[201] = 0.0;
+        lons[201] = 170.0; // > 12.5 Mm chord -> unbounded geodesic leg
+        // Inject exact symmetric tie between leg 300 and leg 310 around (10.0, 10.0)
+        lats[300] = 10.0;
+        lons[300] = 9.0;
+        lats[301] = 10.0;
+        lons[301] = 10.0;
+        lats[310] = 10.0;
+        lons[310] = 10.0;
+        lats[311] = 10.0;
+        lons[311] = 11.0;
+
+        let mut rng: u64 = 0xabcd_1234_ef01_5678;
+        let mut next_f64 = || -> f64 {
+            rng = rng
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            ((rng >> 11) as f64) * (1.0 / ((1u64 << 53) as f64))
+        };
+        let qn = 80;
+        let mut q_lats = Vec::with_capacity(qn);
+        let mut q_lons = Vec::with_capacity(qn);
+        q_lats.push(10.0); // exact tie between leg 300 and 310 -> 300 must win
+        q_lons.push(10.0);
+        q_lats.push(1.0); // close to unbounded trans-hemispheric leg 200
+        q_lons.push(85.0);
+        q_lats.push(f64::NAN);
+        q_lons.push(0.0);
+        while q_lats.len() < qn {
+            q_lats.push(-65.0 + 130.0 * next_f64());
+            q_lons.push(-180.0 + 360.0 * next_f64());
+        }
+
+        let par_opts = ExecOpts {
+            parallel: true,
+            parallel_threshold: 16,
+            threads: Some(4),
+        };
+
+        // Geodesic BVH batch vs linear scalar (q_n=1 takes linear scan) + 1T == MT
+        let (mut gi1, mut gx1, mut ga1) = (vec![-1; qn], vec![0.0; qn], vec![0.0; qn]);
+        let (mut gim, mut gxm, mut gam) = (vec![-1; qn], vec![0.0; qn], vec![0.0; qn]);
+        geodesic_nearest_on_path_batch(
+            &lats,
+            &lons,
+            &q_lats,
+            &q_lons,
+            &mut gi1,
+            &mut gx1,
+            &mut ga1,
+            ExecOpts::SERIAL,
+        );
+        geodesic_nearest_on_path_batch(
+            &lats, &lons, &q_lats, &q_lons, &mut gim, &mut gxm, &mut gam, par_opts,
+        );
+        for q in 0..qn {
+            let (si, sx, sa) = geodesic_nearest_on_path_scalar(&lats, &lons, q_lats[q], q_lons[q]);
+            assert_eq!(gi1[q], si, "geod BVH vs linear idx mismatch at q={q}");
+            assert_eq!(gi1[q], gim[q], "geod BVH 1T!=MT idx at q={q}");
+            if sx.is_nan() {
+                assert!(gx1[q].is_nan() && gxm[q].is_nan() && ga1[q].is_nan() && gam[q].is_nan());
+            } else {
+                assert_eq!(
+                    gx1[q].to_bits(),
+                    sx.to_bits(),
+                    "geod BVH xtd mismatch q={q}"
+                );
+                assert_eq!(gx1[q].to_bits(), gxm[q].to_bits());
+                assert_eq!(
+                    ga1[q].to_bits(),
+                    sa.to_bits(),
+                    "geod BVH atd mismatch q={q}"
+                );
+                assert_eq!(ga1[q].to_bits(), gam[q].to_bits());
+            }
+        }
+
+        // Rhumb BVH batch vs linear scalar + 1T == MT
+        let (mut ri1, mut rx1, mut ra1) = (vec![-1; qn], vec![0.0; qn], vec![0.0; qn]);
+        let (mut rim, mut rxm, mut ram) = (vec![-1; qn], vec![0.0; qn], vec![0.0; qn]);
+        rhumb_nearest_on_path_batch(
+            &lats,
+            &lons,
+            &q_lats,
+            &q_lons,
+            &mut ri1,
+            &mut rx1,
+            &mut ra1,
+            ExecOpts::SERIAL,
+        );
+        rhumb_nearest_on_path_batch(
+            &lats, &lons, &q_lats, &q_lons, &mut rim, &mut rxm, &mut ram, par_opts,
+        );
+        for q in 0..qn {
+            let (si, sx, sa) = rhumb_nearest_on_path_scalar(&lats, &lons, q_lats[q], q_lons[q]);
+            assert_eq!(ri1[q], si, "rhumb BVH vs linear idx mismatch at q={q}");
+            assert_eq!(ri1[q], rim[q], "rhumb BVH 1T!=MT idx at q={q}");
+            if sx.is_nan() {
+                assert!(rx1[q].is_nan() && rxm[q].is_nan() && ra1[q].is_nan() && ram[q].is_nan());
+            } else {
+                assert_eq!(
+                    rx1[q].to_bits(),
+                    sx.to_bits(),
+                    "rhumb BVH xtd mismatch q={q}"
+                );
+                assert_eq!(rx1[q].to_bits(), rxm[q].to_bits());
+                assert_eq!(
+                    ra1[q].to_bits(),
+                    sa.to_bits(),
+                    "rhumb BVH atd mismatch q={q}"
+                );
+                assert_eq!(ra1[q].to_bits(), ram[q].to_bits());
+            }
         }
     }
 }

@@ -65,12 +65,12 @@ mod dromic_rs {
     // RhumbLine, RhumbPoint, RhumbPointTable, ECEF spatial & nearest_on_path prefilter
     #[pymodule_export]
     use crate::table::{
-        build_point_table, pack_rhumb_line, pack_rhumb_point, rhumb_line_pos_array,
+        EcefPointIndex, build_point_table, pack_rhumb_line, pack_rhumb_point, rhumb_line_pos_array,
         rhumb_line_pos_scalar, rhumb_nearest_on_path, rhumb_point_azimuth_scalar,
         rhumb_point_distance_scalar, rhumb_point_inverse_scalar, table_azimuth_1tok,
-        table_azimuth_edges, table_build_ecef, table_cdist, table_distance_1tok,
-        table_distance_edges, table_ecef_dist_sq, table_inverse_1tok, table_inverse_edges,
-        table_nearest_k_geodesic, table_nearest_k_rhumb, table_pdist,
+        table_azimuth_edges, table_build_ecef, table_build_ecef_index, table_cdist,
+        table_distance_1tok, table_distance_edges, table_ecef_dist_sq, table_inverse_1tok,
+        table_inverse_edges, table_nearest_k_geodesic, table_nearest_k_rhumb, table_pdist,
         table_within_radius_ecef_candidates, table_within_radius_geodesic,
         table_within_radius_rhumb,
     };
@@ -115,6 +115,10 @@ mod dromic_rs {
         geodesic_rhumb_segment_intersections_ellipsoid_scalar,
         geodesic_rhumb_segment_intersections_scalar, geodesic_segment_intersect_batch,
         geodesic_segment_intersect_scalar, rhumb_cross_track_batch, rhumb_cross_track_scalar,
-        rhumb_nearest_on_path_full, rhumb_nearest_on_path_full_scalar,
+        rhumb_intersect_batch, rhumb_intersect_ellipsoid_batch, rhumb_intersect_ellipsoid_scalar,
+        rhumb_intersect_scalar, rhumb_nearest_on_path_full, rhumb_nearest_on_path_full_scalar,
+        rhumb_segment_intersect_batch, rhumb_segment_intersect_ellipsoid_batch,
+        rhumb_segment_intersect_ellipsoid_scalar, rhumb_segment_intersect_scalar,
+        rhumb_segment_intersections_ellipsoid_scalar, rhumb_segment_intersections_scalar,
     };
 }

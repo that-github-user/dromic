@@ -1,0 +1,42 @@
+name: Feature request
+description: Propose a new geodesy capability, API improvement, or ecosystem integration.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What workflow or calculation are you trying to solve?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed API or behavior
+      description: Sketch the desired function signature, conventions (`(lat, lon)` in degrees, meters), and edge-case semantics (`NaN` isolation, custom ellipsoids, etc.).
+    validations:
+      required: true
+
+  - type: dropdown
+    id: scope
+    attributes:
+      label: Target component
+      multiple: true
+      options:
+        - Pure-Python / NumPy core (dromic)
+        - Native Rust crate (dromic-core / dromic-rs)
+        - GIS interop (GeoArrow / WKB / __geo_interface__)
+        - Documentation / examples / playground
+        - Packaging / CI
+    validations:
+      required: false
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Any workarounds or alternative designs you considered.
+    validations:
+      required: false

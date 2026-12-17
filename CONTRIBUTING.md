@@ -1,6 +1,14 @@
 # Contributing to `dromic`
 
-Contributions, bug reports, and pull requests are welcome.
+Contributions, bug reports, and pull requests are welcome. Please review our
+[Code of Conduct](CODE_OF_CONDUCT.md) and [Security Policy](SECURITY.md) before
+participating.
+
+- **Bug reports & feature requests:** open an issue using the templates in
+  [`.github/ISSUE_TEMPLATE/`](.github/ISSUE_TEMPLATE/).
+- **Pull requests:** follow the checklist in
+  [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md).
+- **Runnable examples:** see [`examples/`](examples/) for end-to-end scripts.
 
 ## Development Setup
 
@@ -16,8 +24,8 @@ python -m pip install -e ".[dev,numba]"  # add ",rust" to test/benchmark optiona
 Before opening a pull request, run the full local verification suite:
 
 ```bash
-ruff check src tests scripts benchmarks
-ruff format --check src tests scripts benchmarks
+ruff check src tests scripts benchmarks examples
+ruff format --check src tests scripts benchmarks examples
 mypy --strict src/dromic
 python -O scripts/derive_coeffs.py --check
 pytest --doctest-modules src/dromic --ignore=src/dromic/rust.py -v  # drop --ignore with dromic[rust]

@@ -229,6 +229,43 @@ def geodesic_rhumb_segment_intersections_scalar(
     """Return all WGS84 intersections `(lats, lons, s_geod, s_rhumb)` of finite segments."""
     ...
 
+def rhumb_intersect_scalar(
+    lat1: float,
+    lon1: float,
+    azi1: float,
+    lat2: float,
+    lon2: float,
+    azi2: float,
+) -> tuple[float, float, float, float]:
+    """Find closest WGS84 intersection `(lat, lon, s1, s2)` of two unbounded rhumb lines."""
+    ...
+
+def rhumb_segment_intersect_scalar(
+    lat1: float,
+    lon1: float,
+    lat2: float,
+    lon2: float,
+    lat3: float,
+    lon3: float,
+    lat4: float,
+    lon4: float,
+) -> tuple[float, float, float, float]:
+    """Find first WGS84 intersection `(lat, lon, s1, s2)` of two finite rhumb segments."""
+    ...
+
+def rhumb_segment_intersections_scalar(
+    lat1: float,
+    lon1: float,
+    lat2: float,
+    lon2: float,
+    lat3: float,
+    lon3: float,
+    lat4: float,
+    lon4: float,
+) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]:
+    """Return all WGS84 intersections `(lats, lons, s1, s2)` of two finite rhumb segments."""
+    ...
+
 def geodesic_cross_track_scalar(
     lat1: float,
     lon1: float,
@@ -298,6 +335,7 @@ __all__ = [
     "rhumb_direct_scalar",
     "rhumb_distance_ellipsoid_scalar",
     "rhumb_distance_scalar",
+    "rhumb_intersect_scalar",
     "rhumb_inverse_ellipsoid_scalar",
     "rhumb_inverse_scalar",
     "rhumb_line_position_packed",
@@ -305,4 +343,6 @@ __all__ = [
     "rhumb_point_azimuth_packed",
     "rhumb_point_distance_packed",
     "rhumb_point_inverse_packed",
+    "rhumb_segment_intersect_scalar",
+    "rhumb_segment_intersections_scalar",
 ]

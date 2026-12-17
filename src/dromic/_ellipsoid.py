@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import math
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any, NamedTuple, overload
 
 import numpy as np
@@ -101,8 +101,11 @@ from dromic._geodesic_numpy import (
 )
 from dromic._interop import (
     CoordOrder,
+    _combine_polygon_with_holes,
     _from_arrow_1d_float64,
     _swap_xp_2d,
+    _unpack_polygon_and_holes,
+    _unpack_polyline_coords,
     _validate_coord_order,
 )
 from dromic._math import (
@@ -119,6 +122,15 @@ from dromic._rhumb_array_api import (
     rhumb_direct_array_api,
     rhumb_distance_array_api,
     rhumb_inverse_array_api,
+)
+from dromic._rhumb_intersect import rhumb_intersect as _rhumb_intersect
+from dromic._rhumb_intersect import rhumb_intersect_scalar as _rhumb_intersect_scalar
+from dromic._rhumb_intersect import rhumb_segment_intersect as _rhumb_segment_intersect
+from dromic._rhumb_intersect import (
+    rhumb_segment_intersect_scalar as _rhumb_segment_intersect_scalar,
+)
+from dromic._rhumb_intersect import (
+    rhumb_segment_intersections as _rhumb_segment_intersections,
 )
 from dromic._rhumb_numpy import (
     _check_rhumb_threads,
@@ -2961,16 +2973,36 @@ class Ellipsoid:
 
     @overload
     def geodesic_leg_lengths(
-        self, lats: ArrayInput, lons: ArrayInput, *, threads: int | None = None
+        self,
+        lats: ArrayInput,
+        lons: ArrayInput | None = None,
+        *,
+        order: CoordOrder = "latlon",
+        threads: int | None = None,
     ) -> FloatArray: ...
 
     @overload
-    def geodesic_leg_lengths(self, lats: Any, lons: Any, *, threads: int | None = None) -> Any: ...
+    def geodesic_leg_lengths(
+        self,
+        lats: Any,
+        lons: Any = None,
+        *,
+        order: CoordOrder = "latlon",
+        threads: int | None = None,
+    ) -> Any: ...
 
-    def geodesic_leg_lengths(self, lats: Any, lons: Any, *, threads: int | None = None) -> Any:
+    def geodesic_leg_lengths(
+        self,
+        lats: Any,
+        lons: Any = None,
+        *,
+        order: CoordOrder = "latlon",
+        threads: int | None = None,
+    ) -> Any:
         """Return the geodesic length (m) of each leg of a polyline on this ellipsoid."""
         if self._is_wgs84:
-            return _wgs84_geod_leg_lengths(lats, lons, threads=threads)
+            return _wgs84_geod_leg_lengths(lats, lons, order=order, threads=threads)
+        lats, lons = _unpack_polyline_coords(lats, lons, order=order)
         if _is_foreign_xp(lats) or _is_foreign_xp(lons):
             if threads is not None:
                 raise ValueError("threads= is only supported for NumPy ndarray inputs.")
@@ -3004,16 +3036,36 @@ class Ellipsoid:
 
     @overload
     def geodesic_path_length(
-        self, lats: ArrayInput, lons: ArrayInput, *, threads: int | None = None
+        self,
+        lats: ArrayInput,
+        lons: ArrayInput | None = None,
+        *,
+        order: CoordOrder = "latlon",
+        threads: int | None = None,
     ) -> float: ...
 
     @overload
-    def geodesic_path_length(self, lats: Any, lons: Any, *, threads: int | None = None) -> Any: ...
+    def geodesic_path_length(
+        self,
+        lats: Any,
+        lons: Any = None,
+        *,
+        order: CoordOrder = "latlon",
+        threads: int | None = None,
+    ) -> Any: ...
 
-    def geodesic_path_length(self, lats: Any, lons: Any, *, threads: int | None = None) -> Any:
+    def geodesic_path_length(
+        self,
+        lats: Any,
+        lons: Any = None,
+        *,
+        order: CoordOrder = "latlon",
+        threads: int | None = None,
+    ) -> Any:
         """Return the total geodesic length (m) of a polyline on this ellipsoid."""
         if self._is_wgs84:
-            return _wgs84_geod_path_length(lats, lons, threads=threads)
+            return _wgs84_geod_path_length(lats, lons, order=order, threads=threads)
+        lats, lons = _unpack_polyline_coords(lats, lons, order=order)
         if _is_foreign_xp(lats) or _is_foreign_xp(lons):
             if threads is not None:
                 raise ValueError("threads= is only supported for NumPy ndarray inputs.")
@@ -3168,12 +3220,9 @@ class Ellipsoid:
             ell=ell_p,
         )
 
-    def geodesic_polygon_area_perimeter(
-        self, lats: ArrayLike, lons: ArrayLike, *, polyline: bool = False
+    def _geodesic_polygon_single(
+        self, lats: ArrayLike, lons: ArrayLike, *, is_poly: bool
     ) -> tuple[float, float]:
-        """Return signed geodesic polygon `(area_m2, perimeter_m)` on this ellipsoid."""
-        if self._is_wgs84:
-            return _wgs84_geod_polygon(lats, lons, polyline=polyline)
         la = _as_float64_masked_safe(lats)
         lo = _as_float64_masked_safe(lons)
         if la.ndim != 1 or lo.ndim != 1 or la.shape != lo.shape:
@@ -3188,20 +3237,80 @@ class Ellipsoid:
             buf = self._nb_buf
             if buf is None:
                 buf = self._get_nb_buf(gb.pack_ellipsoid_params)
-            area_r, perim_r = gb.ell_polygon(la, lo, buf, bool(polyline))
+            area_r, perim_r = gb.ell_polygon(la, lo, buf, is_poly)
             afr, pfr = float(area_r), float(perim_r)
             return (0.0 if afr == 0.0 else afr), (0.0 if pfr == 0.0 else pfr)
         if not bool(((la >= -90.0) & (la <= 90.0) & np.isfinite(lo)).all()):
             return _NAN, _NAN
-        if polyline:
+        if is_poly:
             perim_p = float(self._get_geod().line_length(lo, la))
             return 0.0, (0.0 if perim_p == 0.0 else perim_p)
         area, perim = self._get_geod().polygon_area_perimeter(lo, la)
         af, pf = float(area), float(perim)
         return (0.0 if af == 0.0 else af), (0.0 if pf == 0.0 else pf)
 
+    def geodesic_polygon_area_perimeter(
+        self,
+        lats: Any,
+        lons: Any = None,
+        *,
+        polyline: bool = False,
+        order: CoordOrder = "latlon",
+        holes: Sequence[Any] | None = None,
+    ) -> tuple[float, float]:
+        """Return signed geodesic polygon `(area_m2, perimeter_m)` on this ellipsoid."""
+        if self._is_wgs84:
+            return _wgs84_geod_polygon(lats, lons, polyline=polyline, order=order, holes=holes)
+        is_poly = bool(polyline)
+        ext_la, ext_lo, hole_pairs = _unpack_polygon_and_holes(
+            lats, lons, order=order, holes=holes, polyline=is_poly
+        )
+        return _combine_polygon_with_holes(
+            ext_la,
+            ext_lo,
+            hole_pairs,
+            lambda a, b: self._geodesic_polygon_single(a, b, is_poly=is_poly),
+        )
+
+    def _rhumb_polygon_single(
+        self, lats: ArrayLike, lons: ArrayLike, *, is_poly: bool
+    ) -> tuple[float, float]:
+        la = _as_float64_masked_safe(lats)
+        lo = _as_float64_masked_safe(lons)
+        if la.ndim != 1 or lo.ndim != 1 or la.shape != lo.shape:
+            raise ValueError(
+                f"lats and lons must be 1-D arrays of equal length, got shapes {la.shape} and "
+                f"{lo.shape}."
+            )
+        if la.shape[0] <= 1:
+            return 0.0, 0.0
+        bundle = _active_ellipsoid_bundle()
+        if bundle.rhumb_polygon is not None:
+            buf = self._nb_buf
+            if buf is None:
+                buf = self._get_nb_buf(bundle.pack_params)
+            area_r, perim_r = bundle.rhumb_polygon(la, lo, buf, is_poly)
+            afr, pfr = float(area_r), float(perim_r)
+            return (0.0 if afr == 0.0 else afr), (0.0 if pfr == 0.0 else pfr)
+        return rhumb_polygon_area_perimeter_ellipsoid_numpy(
+            la,
+            lo,
+            a=self._a,
+            f=self._f,
+            rq=self._rq,
+            c_chi_phi=self._c_chi_phi,
+            c_mu_phi=self._c_mu_phi,
+            polyline=is_poly,
+        )
+
     def rhumb_polygon_area_perimeter(
-        self, lats: ArrayLike, lons: ArrayLike, *, polyline: bool = False
+        self,
+        lats: Any,
+        lons: Any = None,
+        *,
+        polyline: bool = False,
+        order: CoordOrder = "latlon",
+        holes: Sequence[Any] | None = None,
     ) -> tuple[float, float]:
         """Return signed rhumb polygon `(area_m2, perimeter_m)` on this ellipsoid.
 
@@ -3226,34 +3335,17 @@ class Ellipsoid:
                 import dromic
 
                 fn = dromic.rhumb_polygon_area_perimeter
-            res_w: tuple[float, float] = fn(lats, lons, polyline=polyline)
+            res_w: tuple[float, float] = fn(lats, lons, polyline=polyline, order=order, holes=holes)
             return res_w
-        la = _as_float64_masked_safe(lats)
-        lo = _as_float64_masked_safe(lons)
-        if la.ndim != 1 or lo.ndim != 1 or la.shape != lo.shape:
-            raise ValueError(
-                f"lats and lons must be 1-D arrays of equal length, got shapes {la.shape} and "
-                f"{lo.shape}."
-            )
-        if la.shape[0] <= 1:
-            return 0.0, 0.0
-        bundle = _active_ellipsoid_bundle()
-        if bundle.rhumb_polygon is not None:
-            buf = self._nb_buf
-            if buf is None:
-                buf = self._get_nb_buf(bundle.pack_params)
-            area_r, perim_r = bundle.rhumb_polygon(la, lo, buf, bool(polyline))
-            afr, pfr = float(area_r), float(perim_r)
-            return (0.0 if afr == 0.0 else afr), (0.0 if pfr == 0.0 else pfr)
-        return rhumb_polygon_area_perimeter_ellipsoid_numpy(
-            la,
-            lo,
-            a=self._a,
-            f=self._f,
-            rq=self._rq,
-            c_chi_phi=self._c_chi_phi,
-            c_mu_phi=self._c_mu_phi,
-            polyline=bool(polyline),
+        is_poly = bool(polyline)
+        ext_la, ext_lo, hole_pairs = _unpack_polygon_and_holes(
+            lats, lons, order=order, holes=holes, polyline=is_poly
+        )
+        return _combine_polygon_with_holes(
+            ext_la,
+            ext_lo,
+            hole_pairs,
+            lambda a, b: self._rhumb_polygon_single(a, b, is_poly=is_poly),
         )
 
     # ------------------------------------------------------------------
@@ -3849,6 +3941,394 @@ class Ellipsoid:
             lon_r1,
             lat_r2,
             lon_r2,
+            ellipsoid=None if self._is_wgs84 else self,
+        )
+
+    # ------------------------------------------------------------------
+    # Rhumb-rhumb (loxodrome-loxodrome) intersection methods
+    # ------------------------------------------------------------------
+
+    def rhumb_intersect_scalar(
+        self,
+        lat1: float,
+        lon1: float,
+        azi1: float,
+        lat2: float,
+        lon2: float,
+        azi2: float,
+    ) -> tuple[float, float, float, float]:
+        """Find closest intersection `(lat, lon, s1, s2)` of two unbounded rhumb lines."""
+        return _rhumb_intersect_scalar(
+            lat1,
+            lon1,
+            azi1,
+            lat2,
+            lon2,
+            azi2,
+            ellipsoid=None if self._is_wgs84 else self,
+        )
+
+    @overload
+    def rhumb_intersect(
+        self,
+        lat1: ScalarInput,
+        lon1: ScalarInput,
+        azi1: ScalarInput,
+        lat2: ScalarInput,
+        lon2: ScalarInput,
+        azi2: ScalarInput,
+        *,
+        threads: int | None = None,
+    ) -> tuple[float, float, float, float]: ...
+
+    @overload
+    def rhumb_intersect(
+        self,
+        lat1: ArrayInput,
+        lon1: ArrayLike,
+        azi1: ArrayLike,
+        lat2: ArrayLike,
+        lon2: ArrayLike,
+        azi2: ArrayLike,
+        *,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+    @overload
+    def rhumb_intersect(
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayInput,
+        azi1: ArrayLike,
+        lat2: ArrayLike,
+        lon2: ArrayLike,
+        azi2: ArrayLike,
+        *,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+    @overload
+    def rhumb_intersect(
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayLike,
+        azi1: ArrayInput,
+        lat2: ArrayLike,
+        lon2: ArrayLike,
+        azi2: ArrayLike,
+        *,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+    @overload
+    def rhumb_intersect(
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayLike,
+        azi1: ArrayLike,
+        lat2: ArrayInput,
+        lon2: ArrayLike,
+        azi2: ArrayLike,
+        *,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+    @overload
+    def rhumb_intersect(
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayLike,
+        azi1: ArrayLike,
+        lat2: ArrayLike,
+        lon2: ArrayInput,
+        azi2: ArrayLike,
+        *,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+    @overload
+    def rhumb_intersect(
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayLike,
+        azi1: ArrayLike,
+        lat2: ArrayLike,
+        lon2: ArrayLike,
+        azi2: ArrayInput,
+        *,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+    @overload
+    def rhumb_intersect(
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayLike,
+        azi1: ArrayLike,
+        lat2: ArrayLike,
+        lon2: ArrayLike,
+        azi2: ArrayLike,
+        *,
+        threads: int | None = None,
+    ) -> (
+        tuple[float, float, float, float] | tuple[FloatArray, FloatArray, FloatArray, FloatArray]
+    ): ...
+
+    def rhumb_intersect(
+        self,
+        lat1: Any,
+        lon1: Any,
+        azi1: Any,
+        lat2: Any,
+        lon2: Any,
+        azi2: Any,
+        *,
+        threads: int | None = None,
+    ) -> tuple[float, float, float, float] | tuple[FloatArray, FloatArray, FloatArray, FloatArray]:
+        """Find closest intersection `(lat, lon, s1, s2)` of unbounded rhumb lines."""
+        res: (
+            tuple[float, float, float, float]
+            | tuple[FloatArray, FloatArray, FloatArray, FloatArray]
+        ) = _rhumb_intersect(
+            lat1,
+            lon1,
+            azi1,
+            lat2,
+            lon2,
+            azi2,
+            ellipsoid=None if self._is_wgs84 else self,
+            threads=threads,
+        )
+        return res
+
+    def rhumb_segment_intersect_scalar(
+        self,
+        lat1: float,
+        lon1: float,
+        lat2: float,
+        lon2: float,
+        lat3: float,
+        lon3: float,
+        lat4: float,
+        lon4: float,
+    ) -> tuple[float, float, float, float]:
+        """Find first intersection `(lat, lon, s1, s2)` of two finite rhumb segments."""
+        return _rhumb_segment_intersect_scalar(
+            lat1,
+            lon1,
+            lat2,
+            lon2,
+            lat3,
+            lon3,
+            lat4,
+            lon4,
+            ellipsoid=None if self._is_wgs84 else self,
+        )
+
+    @overload
+    def rhumb_segment_intersect(
+        self,
+        lat1: ScalarInput,
+        lon1: ScalarInput,
+        lat2: ScalarInput,
+        lon2: ScalarInput,
+        lat3: ScalarInput,
+        lon3: ScalarInput,
+        lat4: ScalarInput,
+        lon4: ScalarInput,
+        *,
+        threads: int | None = None,
+    ) -> tuple[float, float, float, float]: ...
+
+    @overload
+    def rhumb_segment_intersect(
+        self,
+        lat1: ArrayInput,
+        lon1: ArrayLike,
+        lat2: ArrayLike,
+        lon2: ArrayLike,
+        lat3: ArrayLike,
+        lon3: ArrayLike,
+        lat4: ArrayLike,
+        lon4: ArrayLike,
+        *,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+    @overload
+    def rhumb_segment_intersect(
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayInput,
+        lat2: ArrayLike,
+        lon2: ArrayLike,
+        lat3: ArrayLike,
+        lon3: ArrayLike,
+        lat4: ArrayLike,
+        lon4: ArrayLike,
+        *,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+    @overload
+    def rhumb_segment_intersect(
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayLike,
+        lat2: ArrayInput,
+        lon2: ArrayLike,
+        lat3: ArrayLike,
+        lon3: ArrayLike,
+        lat4: ArrayLike,
+        lon4: ArrayLike,
+        *,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+    @overload
+    def rhumb_segment_intersect(
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayLike,
+        lat2: ArrayLike,
+        lon2: ArrayInput,
+        lat3: ArrayLike,
+        lon3: ArrayLike,
+        lat4: ArrayLike,
+        lon4: ArrayLike,
+        *,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+    @overload
+    def rhumb_segment_intersect(
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayLike,
+        lat2: ArrayLike,
+        lon2: ArrayLike,
+        lat3: ArrayInput,
+        lon3: ArrayLike,
+        lat4: ArrayLike,
+        lon4: ArrayLike,
+        *,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+    @overload
+    def rhumb_segment_intersect(
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayLike,
+        lat2: ArrayLike,
+        lon2: ArrayLike,
+        lat3: ArrayLike,
+        lon3: ArrayInput,
+        lat4: ArrayLike,
+        lon4: ArrayLike,
+        *,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+    @overload
+    def rhumb_segment_intersect(
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayLike,
+        lat2: ArrayLike,
+        lon2: ArrayLike,
+        lat3: ArrayLike,
+        lon3: ArrayLike,
+        lat4: ArrayInput,
+        lon4: ArrayLike,
+        *,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+    @overload
+    def rhumb_segment_intersect(
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayLike,
+        lat2: ArrayLike,
+        lon2: ArrayLike,
+        lat3: ArrayLike,
+        lon3: ArrayLike,
+        lat4: ArrayLike,
+        lon4: ArrayInput,
+        *,
+        threads: int | None = None,
+    ) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]: ...
+
+    @overload
+    def rhumb_segment_intersect(
+        self,
+        lat1: ArrayLike,
+        lon1: ArrayLike,
+        lat2: ArrayLike,
+        lon2: ArrayLike,
+        lat3: ArrayLike,
+        lon3: ArrayLike,
+        lat4: ArrayLike,
+        lon4: ArrayLike,
+        *,
+        threads: int | None = None,
+    ) -> (
+        tuple[float, float, float, float] | tuple[FloatArray, FloatArray, FloatArray, FloatArray]
+    ): ...
+
+    def rhumb_segment_intersect(
+        self,
+        lat1: Any,
+        lon1: Any,
+        lat2: Any,
+        lon2: Any,
+        lat3: Any,
+        lon3: Any,
+        lat4: Any,
+        lon4: Any,
+        *,
+        threads: int | None = None,
+    ) -> tuple[float, float, float, float] | tuple[FloatArray, FloatArray, FloatArray, FloatArray]:
+        """Find first intersection `(lat, lon, s1, s2)` of two finite rhumb segments."""
+        res: (
+            tuple[float, float, float, float]
+            | tuple[FloatArray, FloatArray, FloatArray, FloatArray]
+        ) = _rhumb_segment_intersect(
+            lat1,
+            lon1,
+            lat2,
+            lon2,
+            lat3,
+            lon3,
+            lat4,
+            lon4,
+            ellipsoid=None if self._is_wgs84 else self,
+            threads=threads,
+        )
+        return res
+
+    def rhumb_segment_intersections(
+        self,
+        lat1: float,
+        lon1: float,
+        lat2: float,
+        lon2: float,
+        lat3: float,
+        lon3: float,
+        lat4: float,
+        lon4: float,
+    ) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]:
+        """Return ALL intersections of two finite rhumb segments on this ellipsoid."""
+        return _rhumb_segment_intersections(
+            lat1,
+            lon1,
+            lat2,
+            lon2,
+            lat3,
+            lon3,
+            lat4,
+            lon4,
             ellipsoid=None if self._is_wgs84 else self,
         )
 

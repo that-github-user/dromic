@@ -34,6 +34,10 @@
 //!   initializes Rayon when `threads == Some(1)` or `!parallel`).
 //! - `libm`: pure-Rust `libm` math backend for `#![no_std]` targets
 //!   (`default-features = false, features = ["libm"]`).
+//! - `serde`: `Serialize`/`Deserialize` derives on error, ellipsoid, execution-option, line, table,
+//!   and intersection result types (`#![no_std]` compatible).
+//! - `geo-types`: bidirectional `From`/`Into` conversions for `geo_types::Point`, `Coord`,
+//!   `LineString`, and hole-aware `Polygon` geodesic/rhumb area helpers (implies `alloc`).
 //!
 //! # Examples
 //!
@@ -98,18 +102,35 @@ extern crate alloc;
 extern crate std;
 
 /// Binary ABI version shared between `dromic` (Python) and `dromic-rs` (PyO3).
-pub const ABI_VERSION: u32 = 4;
+pub const ABI_VERSION: u32 = 5;
 
 pub mod constants;
 pub mod ellipsoid;
+pub mod error;
+#[cfg(feature = "geo-types")]
+#[cfg_attr(docsrs, doc(cfg(feature = "geo-types")))]
+pub mod geo_interop;
 pub mod geodesic;
 pub mod geometry;
 pub mod math;
 pub mod nearest_rhumb;
 pub mod pool;
 pub mod rhumb;
+pub mod rhumb_types;
 pub mod simd;
+#[cfg(any(feature = "std", feature = "alloc"))]
+#[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
+pub mod spatial;
 pub mod table;
+
+pub use crate::ellipsoid::{
+    CLARKE1866, Ellipsoid, EllipsoidParams, FAI_SPHERE, GRS80, MARS, MOON, NAD83, WGS84,
+};
+pub use crate::error::{DromicError, Result};
+#[cfg(any(feature = "std", feature = "alloc"))]
+#[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
+pub use crate::rhumb_types::RhumbPointTable;
+pub use crate::rhumb_types::{RhumbLine, RhumbPoint};
 
 #[cfg(doctest)]
 #[doc = include_str!("../README.md")]

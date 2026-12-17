@@ -300,6 +300,14 @@ def table_within_radius_ecef_candidates(
     parallel_threshold: int = 2048,
     threads: int | None = None,
 ) -> _IntpArray: ...
+
+class EcefPointIndex:
+    @property
+    def n_total(self) -> int: ...
+    @property
+    def n_valid(self) -> int: ...
+
+def table_build_ecef_index(ecef: _FloatArray) -> EcefPointIndex: ...
 def table_within_radius_rhumb(
     state: _FloatArray,
     ecef: _FloatArray,
@@ -309,6 +317,7 @@ def table_within_radius_rhumb(
     parallel: bool = True,
     parallel_threshold: int = 2048,
     threads: int | None = None,
+    index: EcefPointIndex | None = None,
 ) -> tuple[_IntpArray, _FloatArray]: ...
 def table_nearest_k_rhumb(
     state: _FloatArray,
@@ -319,6 +328,7 @@ def table_nearest_k_rhumb(
     parallel: bool = True,
     parallel_threshold: int = 2048,
     threads: int | None = None,
+    index: EcefPointIndex | None = None,
 ) -> tuple[_IntpArray, _FloatArray]: ...
 def table_within_radius_geodesic(
     state: _FloatArray,
@@ -329,6 +339,7 @@ def table_within_radius_geodesic(
     parallel: bool = True,
     parallel_threshold: int = 1024,
     threads: int | None = None,
+    index: EcefPointIndex | None = None,
 ) -> tuple[_IntpArray, _FloatArray]: ...
 def table_nearest_k_geodesic(
     state: _FloatArray,
@@ -339,6 +350,7 @@ def table_nearest_k_geodesic(
     parallel: bool = True,
     parallel_threshold: int = 1024,
     threads: int | None = None,
+    index: EcefPointIndex | None = None,
 ) -> tuple[_IntpArray, _FloatArray]: ...
 def rhumb_nearest_on_path(
     lats: ArrayLike,
@@ -903,5 +915,109 @@ def geodesic_rhumb_segment_intersections_ellipsoid_scalar(
     lon_r1: float,
     lat_r2: float,
     lon_r2: float,
+    ell_buf: _FloatArray,
+) -> tuple[_FloatArray, _FloatArray, _FloatArray, _FloatArray]: ...
+def rhumb_intersect_scalar(
+    lat1: float, lon1: float, azi1: float, lat2: float, lon2: float, azi2: float
+) -> tuple[float, float, float, float]: ...
+def rhumb_intersect_batch(
+    lat1: ArrayLike,
+    lon1: ArrayLike,
+    azi1: ArrayLike,
+    lat2: ArrayLike,
+    lon2: ArrayLike,
+    azi2: ArrayLike,
+    threads: int | None = None,
+    parallel: bool = True,
+    parallel_threshold: int = 2048,
+) -> tuple[_FloatArray, _FloatArray, _FloatArray, _FloatArray]: ...
+def rhumb_intersect_ellipsoid_scalar(
+    lat1: float,
+    lon1: float,
+    azi1: float,
+    lat2: float,
+    lon2: float,
+    azi2: float,
+    ell_buf: _FloatArray,
+) -> tuple[float, float, float, float]: ...
+def rhumb_intersect_ellipsoid_batch(
+    lat1: ArrayLike,
+    lon1: ArrayLike,
+    azi1: ArrayLike,
+    lat2: ArrayLike,
+    lon2: ArrayLike,
+    azi2: ArrayLike,
+    ell_buf: _FloatArray,
+    threads: int | None = None,
+    parallel: bool = True,
+    parallel_threshold: int = 2048,
+) -> tuple[_FloatArray, _FloatArray, _FloatArray, _FloatArray]: ...
+def rhumb_segment_intersect_scalar(
+    lat1: float,
+    lon1: float,
+    lat2: float,
+    lon2: float,
+    lat3: float,
+    lon3: float,
+    lat4: float,
+    lon4: float,
+) -> tuple[float, float, float, float]: ...
+def rhumb_segment_intersect_batch(
+    lat1: ArrayLike,
+    lon1: ArrayLike,
+    lat2: ArrayLike,
+    lon2: ArrayLike,
+    lat3: ArrayLike,
+    lon3: ArrayLike,
+    lat4: ArrayLike,
+    lon4: ArrayLike,
+    threads: int | None = None,
+    parallel: bool = True,
+    parallel_threshold: int = 2048,
+) -> tuple[_FloatArray, _FloatArray, _FloatArray, _FloatArray]: ...
+def rhumb_segment_intersect_ellipsoid_scalar(
+    lat1: float,
+    lon1: float,
+    lat2: float,
+    lon2: float,
+    lat3: float,
+    lon3: float,
+    lat4: float,
+    lon4: float,
+    ell_buf: _FloatArray,
+) -> tuple[float, float, float, float]: ...
+def rhumb_segment_intersect_ellipsoid_batch(
+    lat1: ArrayLike,
+    lon1: ArrayLike,
+    lat2: ArrayLike,
+    lon2: ArrayLike,
+    lat3: ArrayLike,
+    lon3: ArrayLike,
+    lat4: ArrayLike,
+    lon4: ArrayLike,
+    ell_buf: _FloatArray,
+    threads: int | None = None,
+    parallel: bool = True,
+    parallel_threshold: int = 2048,
+) -> tuple[_FloatArray, _FloatArray, _FloatArray, _FloatArray]: ...
+def rhumb_segment_intersections_scalar(
+    lat1: float,
+    lon1: float,
+    lat2: float,
+    lon2: float,
+    lat3: float,
+    lon3: float,
+    lat4: float,
+    lon4: float,
+) -> tuple[_FloatArray, _FloatArray, _FloatArray, _FloatArray]: ...
+def rhumb_segment_intersections_ellipsoid_scalar(
+    lat1: float,
+    lon1: float,
+    lat2: float,
+    lon2: float,
+    lat3: float,
+    lon3: float,
+    lat4: float,
+    lon4: float,
     ell_buf: _FloatArray,
 ) -> tuple[_FloatArray, _FloatArray, _FloatArray, _FloatArray]: ...

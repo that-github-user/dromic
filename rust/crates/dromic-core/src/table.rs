@@ -50,15 +50,19 @@ use crate::pool::compute_tile_size;
 use crate::pool::{ExecOpts, run_with_opts};
 use crate::rhumb::batch::{
     FloatSlice, add_lon_wrap180_simd, convert_aux_cos_simd, convert_aux_simd, dclenshaw_eval6_simd,
-    dsinc_from_cs_simd, sincos_rad_lt_pi2,
+    dsinc_from_cs_simd, inv_fast_mask, sincos_rad_lt_pi2,
 };
 #[cfg(any(feature = "std", feature = "alloc"))]
 use crate::rhumb::matrix::{
     SoaVertices, cdist_from_soa, pdist_condensed_from_soa, pdist_square_from_soa,
 };
 use crate::rhumb::scalar::{convert_aux_cos_cs, convert_aux_cs, dclenshaw_eval6, dsinc_from_cs};
-use crate::simd::math::{asinh_fast, atan2d_lat_simd, sincosd_lat_simd, tan_half_chi_num_den};
+use crate::simd::math::{
+    asinh_fast, atan2d_lat_simd, atan2d_wrap360_simd, sincosd_lat_simd, tan_half_chi_num_den,
+};
 use crate::simd::{SimdF64, SimdKernel, dispatch};
+#[cfg(any(feature = "std", feature = "alloc"))]
+use crate::spatial::EcefPointBvh;
 
 /// Number of `f64` elements per packed `RhumbPoint` / `RhumbPointTable` row.
 pub const RHUMB_POINT_LEN: usize = 11;
@@ -66,6 +70,10 @@ pub const RHUMB_POINT_LEN: usize = 11;
 pub const RHUMB_LINE_LEN: usize = 17;
 /// Threshold `M * N >= 250_000` for SoA hoisted `table_cdist`.
 pub const TABLE_CDIST_SOA_THRESHOLD: usize = 250_000;
+
+#[cfg(any(feature = "std", feature = "alloc"))]
+pub use crate::rhumb_types::RhumbPointTable;
+pub use crate::rhumb_types::{RhumbLine, RhumbPoint};
 
 // ---------------------------------------------------------------------------
 // State packers (11-f64 RhumbPoint & 17-f64 RhumbLine)
@@ -891,7 +899,598 @@ fn row_slice(state: &[f64], idx: isize, v: usize) -> Option<&[f64]> {
     }
 }
 
-/// Evaluate rhumb distances for indexed edges `(u_idx[k] -> v_idx[k])`.
+const TABLE_MODE_BOTH: u8 = 0;
+const TABLE_MODE_DIST: u8 = 1;
+const TABLE_MODE_AZI: u8 = 2;
+
+/// L1-friendly stack SoA gather tile size (multiple of 8 for Scalar/NEON/AVX2/AVX-512).
+const TABLE_GATHER_TILE: usize = 32;
+
+#[inline(always)]
+fn table_all_lanes_mask<S: SimdF64>() -> u32 {
+    if S::LANES >= 32 {
+        u32::MAX
+    } else {
+        (1u32 << S::LANES) - 1
+    }
+}
+
+#[inline(always)]
+fn table_eval_pair_scalar<const MODE: u8>(
+    rows: &[[f64; RHUMB_POINT_LEN]],
+    u: isize,
+    vi: isize,
+) -> (f64, f64) {
+    match (rows.get(u as usize), rows.get(vi as usize)) {
+        (Some(su), Some(sv)) => {
+            if MODE == TABLE_MODE_BOTH {
+                rhumb_point_inverse(su, sv)
+            } else if MODE == TABLE_MODE_DIST {
+                (0.0, rhumb_point_distance(su, sv))
+            } else {
+                (rhumb_point_azimuth(su, sv), 0.0)
+            }
+        }
+        _ => (f64::NAN, f64::NAN),
+    }
+}
+
+#[inline(always)]
+fn table_eval_1tok_scalar<const MODE: u8>(
+    u_state: &[f64],
+    rows: &[[f64; RHUMB_POINT_LEN]],
+    vi: isize,
+) -> (f64, f64) {
+    match rows.get(vi as usize) {
+        Some(sv) => {
+            if MODE == TABLE_MODE_BOTH {
+                rhumb_point_inverse(u_state, sv)
+            } else if MODE == TABLE_MODE_DIST {
+                (0.0, rhumb_point_distance(u_state, sv))
+            } else {
+                (rhumb_point_azimuth(u_state, sv), 0.0)
+            }
+        }
+        None => (f64::NAN, f64::NAN),
+    }
+}
+
+/// Core lane-independent SIMD rhumb evaluation from precomputed `RhumbPointTable` fields.
+///
+/// Skips all start/end trigonometry (`sincosd_lat_simd`) and conformal cosine Clenshaw
+/// (`convert_aux_cos_simd`), consuming the precomputed `(lat, lon, yp, xp, inv_xc, c2, xy)`
+/// lanes directly. Strict 0-ULP cross-ISA determinism (`Scalar == NEON == AVX2 == AVX-512`).
+#[inline(always)]
+#[allow(clippy::too_many_arguments)]
+fn table_inv_lanes_simd<const MODE: u8, S: SimdF64>(
+    la1: S,
+    lo1: S,
+    y1: S,
+    x1: S,
+    ixc1: S,
+    c2_1: S,
+    xy1: S,
+    la2: S,
+    lo2: S,
+    y2: S,
+    x2: S,
+    ixc2: S,
+    c2_2: S,
+    xy2: S,
+) -> (S, S, S::Mask) {
+    let zero = S::splat(0.0);
+    let one = S::splat(1.0);
+    let half = S::splat(0.5);
+    let d2r = S::splat(DEG2RAD);
+
+    let (fast0, dlon) = inv_fast_mask(la1, lo1, la2, lo2);
+    let fast = S::mask_and(fast0, S::mask_and(ixc1.is_finite(), ixc2.is_finite()));
+    if !S::any_true(fast) {
+        return (zero, zero, fast);
+    }
+
+    let (
+        la1_s,
+        la2_s,
+        dlon_s,
+        y1_s,
+        x1_s,
+        ixc1_s,
+        c2_1_s,
+        xy1_s,
+        y2_s,
+        x2_s,
+        ixc2_s,
+        c2_2_s,
+        xy2_s,
+    ) = if S::all_true(fast) {
+        (
+            la1, la2, dlon, y1, x1, ixc1, c2_1, xy1, y2, x2, ixc2, c2_2, xy2,
+        )
+    } else {
+        (
+            S::select(fast, la1, zero),
+            S::select(fast, la2, S::splat(10.0)),
+            S::select(fast, dlon, S::splat(10.0)),
+            S::select(fast, y1, zero),
+            S::select(fast, x1, one),
+            S::select(fast, ixc1, one),
+            S::select(fast, c2_1, one),
+            S::select(fast, xy1, zero),
+            S::select(fast, y2, zero),
+            S::select(fast, x2, one),
+            S::select(fast, ixc2, one),
+            S::select(fast, c2_2, one),
+            S::select(fast, xy2, zero),
+        )
+    };
+
+    let lam12 = dlon_s.mul(d2r);
+    let phi12 = la2_s.sub(la1_s).mul(d2r);
+    let half_phi12 = half.mul(phi12);
+    let d2q = half_phi12.mul(half_phi12);
+    let dsinc = dsinc_from_cs_simd(y1_s, x1_s, y2_s, x2_s, phi12, d2q.mul(S::splat(4.0)));
+
+    let sin_sum = y1_s.fma(x2_s, x1_s.mul(y2_s));
+    let cos_sum = y1_s.fnmadd(y2_s, x1_s.mul(x2_s));
+    let x_bar = c2_1_s.add(c2_2_s);
+    let dx = S::splat(-4.0).mul(sin_sum).mul(dsinc);
+    let d2q_dx = d2q.mul(dx);
+    let z_bar = xy1_s.add(xy2_s);
+    let dz = S::splat(2.0).mul(cos_sum).mul(dsinc);
+
+    let mu12 = if MODE != TABLE_MODE_AZI {
+        let d_mu = dclenshaw_eval6_simd(C_MU_PHI, x_bar, dx, d2q_dx, z_bar, dz);
+        let half_mu = half_phi12.fma(d_mu, half_phi12);
+        half_mu.add(half_mu)
+    } else {
+        zero
+    };
+    let d_chi = dclenshaw_eval6_simd(C_CHI_PHI, x_bar, dx, d2q_dx, z_bar, dz);
+    let half_chi12 = half_phi12.fma(d_chi, half_phi12);
+    let (t_num, t_den) = tan_half_chi_num_den(half_chi12);
+    let psi12 = asinh_fast(ixc1_s.add(ixc2_s).mul(t_num).div(t_den));
+
+    let azi_v = if MODE == TABLE_MODE_BOTH || MODE == TABLE_MODE_AZI {
+        atan2d_wrap360_simd(lam12, psi12)
+    } else {
+        zero
+    };
+    let s12_v = if MODE == TABLE_MODE_BOTH || MODE == TABLE_MODE_DIST {
+        let hypot = lam12.fma(lam12, psi12.mul(psi12)).sqrt();
+        let q_abs = mu12.div(psi12).abs();
+        S::splat(WGS84_RQ).mul(hypot).mul(q_abs)
+    } else {
+        zero
+    };
+    (azi_v, s12_v, fast)
+}
+
+struct TableEdgesKernel<'a, const MODE: u8> {
+    rows: &'a [[f64; RHUMB_POINT_LEN]],
+    u_idx: &'a [isize],
+    v_idx: &'a [isize],
+    lo: usize,
+    hi: usize,
+    out_azi: Option<&'a mut [f64]>,
+    out_s12: Option<&'a mut [f64]>,
+}
+
+impl<const MODE: u8> SimdKernel for TableEdgesKernel<'_, MODE> {
+    type Output = ();
+    #[inline(always)]
+    fn run<S: SimdF64>(mut self) {
+        let lanes = S::LANES;
+        debug_assert!(lanes <= 8);
+        let all_bits = table_all_lanes_mask::<S>();
+        let n = self.hi - self.lo;
+
+        let mut u_la = [0.0_f64; TABLE_GATHER_TILE];
+        let mut u_lo = [0.0_f64; TABLE_GATHER_TILE];
+        let mut u_y = [0.0_f64; TABLE_GATHER_TILE];
+        let mut u_x = [0.0_f64; TABLE_GATHER_TILE];
+        let mut u_ixc = [0.0_f64; TABLE_GATHER_TILE];
+        let mut u_c2 = [0.0_f64; TABLE_GATHER_TILE];
+        let mut u_xy = [0.0_f64; TABLE_GATHER_TILE];
+
+        let mut v_la = [0.0_f64; TABLE_GATHER_TILE];
+        let mut v_lo = [0.0_f64; TABLE_GATHER_TILE];
+        let mut v_y = [0.0_f64; TABLE_GATHER_TILE];
+        let mut v_x = [0.0_f64; TABLE_GATHER_TILE];
+        let mut v_ixc = [0.0_f64; TABLE_GATHER_TILE];
+        let mut v_c2 = [0.0_f64; TABLE_GATHER_TILE];
+        let mut v_xy = [0.0_f64; TABLE_GATHER_TILE];
+
+        let mut off = 0;
+        while off < n {
+            let cnt = (n - off).min(TABLE_GATHER_TILE);
+            let tile_base = self.lo + off;
+
+            // L1-resident SoA gather: hides random table-row latency & eliminates STLF stalls.
+            for k in 0..cnt {
+                let idx = tile_base + k;
+                if let (Some(ru), Some(rv)) = (
+                    self.rows.get(self.u_idx[idx] as usize),
+                    self.rows.get(self.v_idx[idx] as usize),
+                ) {
+                    u_la[k] = if ru[3].is_nan() { f64::NAN } else { ru[0] };
+                    u_lo[k] = ru[1];
+                    u_y[k] = ru[5];
+                    u_x[k] = ru[6];
+                    u_ixc[k] = ru[7];
+                    u_c2[k] = ru[8];
+                    u_xy[k] = ru[9];
+
+                    v_la[k] = if rv[3].is_nan() { f64::NAN } else { rv[0] };
+                    v_lo[k] = rv[1];
+                    v_y[k] = rv[5];
+                    v_x[k] = rv[6];
+                    v_ixc[k] = rv[7];
+                    v_c2[k] = rv[8];
+                    v_xy[k] = rv[9];
+                } else {
+                    u_la[k] = f64::NAN;
+                    v_la[k] = f64::NAN;
+                }
+            }
+
+            let vec_end = (cnt / lanes) * lanes;
+            let mut j = 0;
+            while j < vec_end {
+                let (azi_v, s12_v, fast) = table_inv_lanes_simd::<MODE, S>(
+                    S::load_unaligned(&u_la[j..]),
+                    S::load_unaligned(&u_lo[j..]),
+                    S::load_unaligned(&u_y[j..]),
+                    S::load_unaligned(&u_x[j..]),
+                    S::load_unaligned(&u_ixc[j..]),
+                    S::load_unaligned(&u_c2[j..]),
+                    S::load_unaligned(&u_xy[j..]),
+                    S::load_unaligned(&v_la[j..]),
+                    S::load_unaligned(&v_lo[j..]),
+                    S::load_unaligned(&v_y[j..]),
+                    S::load_unaligned(&v_x[j..]),
+                    S::load_unaligned(&v_ixc[j..]),
+                    S::load_unaligned(&v_c2[j..]),
+                    S::load_unaligned(&v_xy[j..]),
+                );
+                let bits = S::bitmask(fast);
+                let out_pos = off + j;
+
+                if bits != 0 {
+                    if (MODE == TABLE_MODE_BOTH || MODE == TABLE_MODE_AZI)
+                        && let Some(ref mut oa) = self.out_azi
+                    {
+                        azi_v.store_unaligned(&mut oa[out_pos..]);
+                    }
+                    if (MODE == TABLE_MODE_BOTH || MODE == TABLE_MODE_DIST)
+                        && let Some(ref mut os) = self.out_s12
+                    {
+                        s12_v.store_unaligned(&mut os[out_pos..]);
+                    }
+                }
+                if bits != all_bits {
+                    let mut bad = (!bits) & all_bits;
+                    while bad != 0 {
+                        let k = bad.trailing_zeros() as usize;
+                        let idx = tile_base + j + k;
+                        let (az, s) = table_eval_pair_scalar::<MODE>(
+                            self.rows,
+                            self.u_idx[idx],
+                            self.v_idx[idx],
+                        );
+                        if (MODE == TABLE_MODE_BOTH || MODE == TABLE_MODE_AZI)
+                            && let Some(ref mut oa) = self.out_azi
+                        {
+                            oa[out_pos + k] = az;
+                        }
+                        if (MODE == TABLE_MODE_BOTH || MODE == TABLE_MODE_DIST)
+                            && let Some(ref mut os) = self.out_s12
+                        {
+                            os[out_pos + k] = s;
+                        }
+                        bad &= bad - 1;
+                    }
+                }
+                j += lanes;
+            }
+
+            // Uniform stack-padded SIMD tail (1..lanes-1 elements) preserving 0-ULP cross-ISA & 1T==MT.
+            if vec_end < cnt {
+                let rem = cnt - vec_end;
+                let rem_mask = (1u32 << rem) - 1;
+                let pad_end = vec_end + lanes;
+                for p in cnt..pad_end {
+                    u_la[p] = u_la[vec_end];
+                    u_lo[p] = u_lo[vec_end];
+                    u_y[p] = u_y[vec_end];
+                    u_x[p] = u_x[vec_end];
+                    u_ixc[p] = u_ixc[vec_end];
+                    u_c2[p] = u_c2[vec_end];
+                    u_xy[p] = u_xy[vec_end];
+
+                    v_la[p] = v_la[vec_end];
+                    v_lo[p] = v_lo[vec_end];
+                    v_y[p] = v_y[vec_end];
+                    v_x[p] = v_x[vec_end];
+                    v_ixc[p] = v_ixc[vec_end];
+                    v_c2[p] = v_c2[vec_end];
+                    v_xy[p] = v_xy[vec_end];
+                }
+
+                let (azi_v, s12_v, fast) = table_inv_lanes_simd::<MODE, S>(
+                    S::load_unaligned(&u_la[vec_end..]),
+                    S::load_unaligned(&u_lo[vec_end..]),
+                    S::load_unaligned(&u_y[vec_end..]),
+                    S::load_unaligned(&u_x[vec_end..]),
+                    S::load_unaligned(&u_ixc[vec_end..]),
+                    S::load_unaligned(&u_c2[vec_end..]),
+                    S::load_unaligned(&u_xy[vec_end..]),
+                    S::load_unaligned(&v_la[vec_end..]),
+                    S::load_unaligned(&v_lo[vec_end..]),
+                    S::load_unaligned(&v_y[vec_end..]),
+                    S::load_unaligned(&v_x[vec_end..]),
+                    S::load_unaligned(&v_ixc[vec_end..]),
+                    S::load_unaligned(&v_c2[vec_end..]),
+                    S::load_unaligned(&v_xy[vec_end..]),
+                );
+                let bits = S::bitmask(fast) & rem_mask;
+                let out_pos = off + vec_end;
+
+                if bits != 0 {
+                    if (MODE == TABLE_MODE_BOTH || MODE == TABLE_MODE_AZI)
+                        && let Some(ref mut oa) = self.out_azi
+                    {
+                        let mut tmp = [0.0_f64; 8];
+                        azi_v.store_unaligned(&mut tmp);
+                        oa[out_pos..out_pos + rem].copy_from_slice(&tmp[..rem]);
+                    }
+                    if (MODE == TABLE_MODE_BOTH || MODE == TABLE_MODE_DIST)
+                        && let Some(ref mut os) = self.out_s12
+                    {
+                        let mut tmp = [0.0_f64; 8];
+                        s12_v.store_unaligned(&mut tmp);
+                        os[out_pos..out_pos + rem].copy_from_slice(&tmp[..rem]);
+                    }
+                }
+                let mut bad = (!bits) & rem_mask;
+                while bad != 0 {
+                    let k = bad.trailing_zeros() as usize;
+                    let idx = tile_base + vec_end + k;
+                    let (az, s) =
+                        table_eval_pair_scalar::<MODE>(self.rows, self.u_idx[idx], self.v_idx[idx]);
+                    if (MODE == TABLE_MODE_BOTH || MODE == TABLE_MODE_AZI)
+                        && let Some(ref mut oa) = self.out_azi
+                    {
+                        oa[out_pos + k] = az;
+                    }
+                    if (MODE == TABLE_MODE_BOTH || MODE == TABLE_MODE_DIST)
+                        && let Some(ref mut os) = self.out_s12
+                    {
+                        os[out_pos + k] = s;
+                    }
+                    bad &= bad - 1;
+                }
+            }
+            off += cnt;
+        }
+    }
+}
+
+struct Table1ToKKernel<'a, const MODE: u8> {
+    u_state: &'a [f64],
+    rows: &'a [[f64; RHUMB_POINT_LEN]],
+    v_idx: &'a [isize],
+    lo: usize,
+    hi: usize,
+    out_azi: Option<&'a mut [f64]>,
+    out_s12: Option<&'a mut [f64]>,
+}
+
+impl<const MODE: u8> SimdKernel for Table1ToKKernel<'_, MODE> {
+    type Output = ();
+    #[inline(always)]
+    fn run<S: SimdF64>(mut self) {
+        let n = self.hi - self.lo;
+        // Source outside SIMD fast domain (e.g. pole or |lon| > 360) -> exact scalar for all lanes.
+        let u_fast = self.u_state[0].abs() <= 89.9
+            && self.u_state[1].abs() <= 360.0
+            && self.u_state[7].is_finite();
+        if !u_fast {
+            for k in 0..n {
+                let (az, s) = table_eval_1tok_scalar::<MODE>(
+                    self.u_state,
+                    self.rows,
+                    self.v_idx[self.lo + k],
+                );
+                if (MODE == TABLE_MODE_BOTH || MODE == TABLE_MODE_AZI)
+                    && let Some(ref mut oa) = self.out_azi
+                {
+                    oa[k] = az;
+                }
+                if (MODE == TABLE_MODE_BOTH || MODE == TABLE_MODE_DIST)
+                    && let Some(ref mut os) = self.out_s12
+                {
+                    os[k] = s;
+                }
+            }
+            return;
+        }
+
+        let lanes = S::LANES;
+        debug_assert!(lanes <= 8);
+        let all_bits = table_all_lanes_mask::<S>();
+
+        // Hoist source vertex state into SIMD registers once per chunk.
+        let la1_v = S::splat(self.u_state[0]);
+        let lo1_v = S::splat(self.u_state[1]);
+        let y1_v = S::splat(self.u_state[5]);
+        let x1_v = S::splat(self.u_state[6]);
+        let ixc1_v = S::splat(self.u_state[7]);
+        let c2_1_v = S::splat(self.u_state[8]);
+        let xy1_v = S::splat(self.u_state[9]);
+
+        let mut v_la = [0.0_f64; TABLE_GATHER_TILE];
+        let mut v_lo = [0.0_f64; TABLE_GATHER_TILE];
+        let mut v_y = [0.0_f64; TABLE_GATHER_TILE];
+        let mut v_x = [0.0_f64; TABLE_GATHER_TILE];
+        let mut v_ixc = [0.0_f64; TABLE_GATHER_TILE];
+        let mut v_c2 = [0.0_f64; TABLE_GATHER_TILE];
+        let mut v_xy = [0.0_f64; TABLE_GATHER_TILE];
+
+        let mut off = 0;
+        while off < n {
+            let cnt = (n - off).min(TABLE_GATHER_TILE);
+            let tile_base = self.lo + off;
+
+            for k in 0..cnt {
+                if let Some(rv) = self.rows.get(self.v_idx[tile_base + k] as usize) {
+                    v_la[k] = if rv[3].is_nan() { f64::NAN } else { rv[0] };
+                    v_lo[k] = rv[1];
+                    v_y[k] = rv[5];
+                    v_x[k] = rv[6];
+                    v_ixc[k] = rv[7];
+                    v_c2[k] = rv[8];
+                    v_xy[k] = rv[9];
+                } else {
+                    v_la[k] = f64::NAN;
+                }
+            }
+
+            let vec_end = (cnt / lanes) * lanes;
+            let mut j = 0;
+            while j < vec_end {
+                let (azi_v, s12_v, fast) = table_inv_lanes_simd::<MODE, S>(
+                    la1_v,
+                    lo1_v,
+                    y1_v,
+                    x1_v,
+                    ixc1_v,
+                    c2_1_v,
+                    xy1_v,
+                    S::load_unaligned(&v_la[j..]),
+                    S::load_unaligned(&v_lo[j..]),
+                    S::load_unaligned(&v_y[j..]),
+                    S::load_unaligned(&v_x[j..]),
+                    S::load_unaligned(&v_ixc[j..]),
+                    S::load_unaligned(&v_c2[j..]),
+                    S::load_unaligned(&v_xy[j..]),
+                );
+                let bits = S::bitmask(fast);
+                let out_pos = off + j;
+
+                if bits != 0 {
+                    if (MODE == TABLE_MODE_BOTH || MODE == TABLE_MODE_AZI)
+                        && let Some(ref mut oa) = self.out_azi
+                    {
+                        azi_v.store_unaligned(&mut oa[out_pos..]);
+                    }
+                    if (MODE == TABLE_MODE_BOTH || MODE == TABLE_MODE_DIST)
+                        && let Some(ref mut os) = self.out_s12
+                    {
+                        s12_v.store_unaligned(&mut os[out_pos..]);
+                    }
+                }
+                if bits != all_bits {
+                    let mut bad = (!bits) & all_bits;
+                    while bad != 0 {
+                        let k = bad.trailing_zeros() as usize;
+                        let (az, s) = table_eval_1tok_scalar::<MODE>(
+                            self.u_state,
+                            self.rows,
+                            self.v_idx[tile_base + j + k],
+                        );
+                        if (MODE == TABLE_MODE_BOTH || MODE == TABLE_MODE_AZI)
+                            && let Some(ref mut oa) = self.out_azi
+                        {
+                            oa[out_pos + k] = az;
+                        }
+                        if (MODE == TABLE_MODE_BOTH || MODE == TABLE_MODE_DIST)
+                            && let Some(ref mut os) = self.out_s12
+                        {
+                            os[out_pos + k] = s;
+                        }
+                        bad &= bad - 1;
+                    }
+                }
+                j += lanes;
+            }
+
+            if vec_end < cnt {
+                let rem = cnt - vec_end;
+                let rem_mask = (1u32 << rem) - 1;
+                let pad_end = vec_end + lanes;
+                for p in cnt..pad_end {
+                    v_la[p] = v_la[vec_end];
+                    v_lo[p] = v_lo[vec_end];
+                    v_y[p] = v_y[vec_end];
+                    v_x[p] = v_x[vec_end];
+                    v_ixc[p] = v_ixc[vec_end];
+                    v_c2[p] = v_c2[vec_end];
+                    v_xy[p] = v_xy[vec_end];
+                }
+
+                let (azi_v, s12_v, fast) = table_inv_lanes_simd::<MODE, S>(
+                    la1_v,
+                    lo1_v,
+                    y1_v,
+                    x1_v,
+                    ixc1_v,
+                    c2_1_v,
+                    xy1_v,
+                    S::load_unaligned(&v_la[vec_end..]),
+                    S::load_unaligned(&v_lo[vec_end..]),
+                    S::load_unaligned(&v_y[vec_end..]),
+                    S::load_unaligned(&v_x[vec_end..]),
+                    S::load_unaligned(&v_ixc[vec_end..]),
+                    S::load_unaligned(&v_c2[vec_end..]),
+                    S::load_unaligned(&v_xy[vec_end..]),
+                );
+                let bits = S::bitmask(fast) & rem_mask;
+                let out_pos = off + vec_end;
+
+                if bits != 0 {
+                    if (MODE == TABLE_MODE_BOTH || MODE == TABLE_MODE_AZI)
+                        && let Some(ref mut oa) = self.out_azi
+                    {
+                        let mut tmp = [0.0_f64; 8];
+                        azi_v.store_unaligned(&mut tmp);
+                        oa[out_pos..out_pos + rem].copy_from_slice(&tmp[..rem]);
+                    }
+                    if (MODE == TABLE_MODE_BOTH || MODE == TABLE_MODE_DIST)
+                        && let Some(ref mut os) = self.out_s12
+                    {
+                        let mut tmp = [0.0_f64; 8];
+                        s12_v.store_unaligned(&mut tmp);
+                        os[out_pos..out_pos + rem].copy_from_slice(&tmp[..rem]);
+                    }
+                }
+                let mut bad = (!bits) & rem_mask;
+                while bad != 0 {
+                    let k = bad.trailing_zeros() as usize;
+                    let (az, s) = table_eval_1tok_scalar::<MODE>(
+                        self.u_state,
+                        self.rows,
+                        self.v_idx[tile_base + vec_end + k],
+                    );
+                    if (MODE == TABLE_MODE_BOTH || MODE == TABLE_MODE_AZI)
+                        && let Some(ref mut oa) = self.out_azi
+                    {
+                        oa[out_pos + k] = az;
+                    }
+                    if (MODE == TABLE_MODE_BOTH || MODE == TABLE_MODE_DIST)
+                        && let Some(ref mut os) = self.out_s12
+                    {
+                        os[out_pos + k] = s;
+                    }
+                    bad &= bad - 1;
+                }
+            }
+            off += cnt;
+        }
+    }
+}
+
+/// Evaluate rhumb distances for indexed edges `(u_idx[k] -> v_idx[k])` (SIMD + Rayon).
 pub fn table_distance_edges(
     state: &[f64],
     u_idx: &[isize],
@@ -904,40 +1503,53 @@ pub fn table_distance_edges(
     if e == 0 {
         return;
     }
+    if e == 1 {
+        out[0] = match (row_slice(state, u_idx[0], v), row_slice(state, v_idx[0], v)) {
+            (Some(su), Some(sv)) => rhumb_point_distance(su, sv),
+            _ => f64::NAN,
+        };
+        return;
+    }
+    let rows = state[..v * RHUMB_POINT_LEN]
+        .as_chunks::<RHUMB_POINT_LEN>()
+        .0;
     run_with_opts(e, opts, |is_par, nt| {
         #[cfg(feature = "rayon")]
         if is_par {
             use rayon::prelude::*;
-            let tile = crate::pool::compute_tile_size(e, 8, nt);
+            let tile = compute_tile_size(e, 8, nt);
             out[..e]
                 .par_chunks_mut(tile)
                 .enumerate()
                 .for_each(|(c, blk)| {
-                    let base = c * tile;
-                    for (k, slot) in blk.iter_mut().enumerate() {
-                        let idx = base + k;
-                        *slot = match (
-                            row_slice(state, u_idx[idx], v),
-                            row_slice(state, v_idx[idx], v),
-                        ) {
-                            (Some(su), Some(sv)) => rhumb_point_distance(su, sv),
-                            _ => f64::NAN,
-                        };
-                    }
+                    let lo = c * tile;
+                    let hi = lo + blk.len();
+                    dispatch(TableEdgesKernel::<TABLE_MODE_DIST> {
+                        rows,
+                        u_idx,
+                        v_idx,
+                        lo,
+                        hi,
+                        out_azi: None,
+                        out_s12: Some(blk),
+                    });
                 });
             return;
         }
         let _ = (is_par, nt);
-        for i in 0..e {
-            out[i] = match (row_slice(state, u_idx[i], v), row_slice(state, v_idx[i], v)) {
-                (Some(su), Some(sv)) => rhumb_point_distance(su, sv),
-                _ => f64::NAN,
-            };
-        }
+        dispatch(TableEdgesKernel::<TABLE_MODE_DIST> {
+            rows,
+            u_idx,
+            v_idx,
+            lo: 0,
+            hi: e,
+            out_azi: None,
+            out_s12: Some(&mut out[..e]),
+        });
     });
 }
 
-/// Evaluate `(azi, s12)` for indexed edges `(u_idx[k] -> v_idx[k])`.
+/// Evaluate `(azi, s12)` for indexed edges `(u_idx[k] -> v_idx[k])` (SIMD + Rayon).
 pub fn table_inverse_edges(
     state: &[f64],
     u_idx: &[isize],
@@ -955,45 +1567,56 @@ pub fn table_inverse_edges(
     if e == 0 {
         return;
     }
+    if e == 1 {
+        let (az, s) = match (row_slice(state, u_idx[0], v), row_slice(state, v_idx[0], v)) {
+            (Some(su), Some(sv)) => rhumb_point_inverse(su, sv),
+            _ => (f64::NAN, f64::NAN),
+        };
+        out_azi[0] = az;
+        out_s12[0] = s;
+        return;
+    }
+    let rows = state[..v * RHUMB_POINT_LEN]
+        .as_chunks::<RHUMB_POINT_LEN>()
+        .0;
     run_with_opts(e, opts, |is_par, nt| {
         #[cfg(feature = "rayon")]
         if is_par {
             use rayon::prelude::*;
-            let tile = crate::pool::compute_tile_size(e, 8, nt);
+            let tile = compute_tile_size(e, 8, nt);
             out_azi[..e]
                 .par_chunks_mut(tile)
                 .zip(out_s12[..e].par_chunks_mut(tile))
                 .enumerate()
                 .for_each(|(c, (az_blk, s_blk))| {
-                    let base = c * tile;
-                    for k in 0..az_blk.len() {
-                        let idx = base + k;
-                        let (az, s) = match (
-                            row_slice(state, u_idx[idx], v),
-                            row_slice(state, v_idx[idx], v),
-                        ) {
-                            (Some(su), Some(sv)) => rhumb_point_inverse(su, sv),
-                            _ => (f64::NAN, f64::NAN),
-                        };
-                        az_blk[k] = az;
-                        s_blk[k] = s;
-                    }
+                    let lo = c * tile;
+                    let hi = lo + az_blk.len();
+                    dispatch(TableEdgesKernel::<TABLE_MODE_BOTH> {
+                        rows,
+                        u_idx,
+                        v_idx,
+                        lo,
+                        hi,
+                        out_azi: Some(az_blk),
+                        out_s12: Some(s_blk),
+                    });
                 });
             return;
         }
         let _ = (is_par, nt);
-        for i in 0..e {
-            let (az, s) = match (row_slice(state, u_idx[i], v), row_slice(state, v_idx[i], v)) {
-                (Some(su), Some(sv)) => rhumb_point_inverse(su, sv),
-                _ => (f64::NAN, f64::NAN),
-            };
-            out_azi[i] = az;
-            out_s12[i] = s;
-        }
+        dispatch(TableEdgesKernel::<TABLE_MODE_BOTH> {
+            rows,
+            u_idx,
+            v_idx,
+            lo: 0,
+            hi: e,
+            out_azi: Some(&mut out_azi[..e]),
+            out_s12: Some(&mut out_s12[..e]),
+        });
     });
 }
 
-/// Evaluate rhumb azimuths `[0, 360)` for indexed edges `(u_idx[k] -> v_idx[k])`.
+/// Evaluate rhumb azimuths `[0, 360)` for indexed edges `(u_idx[k] -> v_idx[k])` (SIMD + Rayon).
 pub fn table_azimuth_edges(
     state: &[f64],
     u_idx: &[isize],
@@ -1006,40 +1629,53 @@ pub fn table_azimuth_edges(
     if e == 0 {
         return;
     }
+    if e == 1 {
+        out_azi[0] = match (row_slice(state, u_idx[0], v), row_slice(state, v_idx[0], v)) {
+            (Some(su), Some(sv)) => rhumb_point_azimuth(su, sv),
+            _ => f64::NAN,
+        };
+        return;
+    }
+    let rows = state[..v * RHUMB_POINT_LEN]
+        .as_chunks::<RHUMB_POINT_LEN>()
+        .0;
     run_with_opts(e, opts, |is_par, nt| {
         #[cfg(feature = "rayon")]
         if is_par {
             use rayon::prelude::*;
-            let tile = crate::pool::compute_tile_size(e, 8, nt);
+            let tile = compute_tile_size(e, 8, nt);
             out_azi[..e]
                 .par_chunks_mut(tile)
                 .enumerate()
                 .for_each(|(c, blk)| {
-                    let base = c * tile;
-                    for (k, slot) in blk.iter_mut().enumerate() {
-                        let idx = base + k;
-                        *slot = match (
-                            row_slice(state, u_idx[idx], v),
-                            row_slice(state, v_idx[idx], v),
-                        ) {
-                            (Some(su), Some(sv)) => rhumb_point_azimuth(su, sv),
-                            _ => f64::NAN,
-                        };
-                    }
+                    let lo = c * tile;
+                    let hi = lo + blk.len();
+                    dispatch(TableEdgesKernel::<TABLE_MODE_AZI> {
+                        rows,
+                        u_idx,
+                        v_idx,
+                        lo,
+                        hi,
+                        out_azi: Some(blk),
+                        out_s12: None,
+                    });
                 });
             return;
         }
         let _ = (is_par, nt);
-        for i in 0..e {
-            out_azi[i] = match (row_slice(state, u_idx[i], v), row_slice(state, v_idx[i], v)) {
-                (Some(su), Some(sv)) => rhumb_point_azimuth(su, sv),
-                _ => f64::NAN,
-            };
-        }
+        dispatch(TableEdgesKernel::<TABLE_MODE_AZI> {
+            rows,
+            u_idx,
+            v_idx,
+            lo: 0,
+            hi: e,
+            out_azi: Some(&mut out_azi[..e]),
+            out_s12: None,
+        });
     });
 }
 
-/// Evaluate `1 -> K` distances from packed 11-`f64` `u_state` to table vertices `v_idx`.
+/// Evaluate `1 -> K` distances from packed 11-`f64` `u_state` to table vertices `v_idx` (SIMD + Rayon).
 pub fn table_distance_1tok(
     u_state: &[f64],
     state: &[f64],
@@ -1056,36 +1692,53 @@ pub fn table_distance_1tok(
         out[..n].fill(f64::NAN);
         return;
     }
+    if n == 1 {
+        out[0] = match row_slice(state, v_idx[0], v) {
+            Some(sv) => rhumb_point_distance(u_state, sv),
+            None => f64::NAN,
+        };
+        return;
+    }
+    let rows = state[..v * RHUMB_POINT_LEN]
+        .as_chunks::<RHUMB_POINT_LEN>()
+        .0;
     run_with_opts(n, opts, |is_par, nt| {
         #[cfg(feature = "rayon")]
         if is_par {
             use rayon::prelude::*;
-            let tile = crate::pool::compute_tile_size(n, 8, nt);
+            let tile = compute_tile_size(n, 8, nt);
             out[..n]
                 .par_chunks_mut(tile)
                 .enumerate()
                 .for_each(|(c, blk)| {
-                    let base = c * tile;
-                    for (k, slot) in blk.iter_mut().enumerate() {
-                        *slot = match row_slice(state, v_idx[base + k], v) {
-                            Some(sv) => rhumb_point_distance(u_state, sv),
-                            None => f64::NAN,
-                        };
-                    }
+                    let lo = c * tile;
+                    let hi = lo + blk.len();
+                    dispatch(Table1ToKKernel::<TABLE_MODE_DIST> {
+                        u_state,
+                        rows,
+                        v_idx,
+                        lo,
+                        hi,
+                        out_azi: None,
+                        out_s12: Some(blk),
+                    });
                 });
             return;
         }
         let _ = (is_par, nt);
-        for i in 0..n {
-            out[i] = match row_slice(state, v_idx[i], v) {
-                Some(sv) => rhumb_point_distance(u_state, sv),
-                None => f64::NAN,
-            };
-        }
+        dispatch(Table1ToKKernel::<TABLE_MODE_DIST> {
+            u_state,
+            rows,
+            v_idx,
+            lo: 0,
+            hi: n,
+            out_azi: None,
+            out_s12: Some(&mut out[..n]),
+        });
     });
 }
 
-/// Evaluate `1 -> K` `(azi, s12)` from packed 11-`f64` `u_state` to table vertices `v_idx`.
+/// Evaluate `1 -> K` `(azi, s12)` from packed 11-`f64` `u_state` to table vertices `v_idx` (SIMD + Rayon).
 pub fn table_inverse_1tok(
     u_state: &[f64],
     state: &[f64],
@@ -1104,41 +1757,56 @@ pub fn table_inverse_1tok(
         out_s12[..n].fill(f64::NAN);
         return;
     }
+    if n == 1 {
+        let (az, s) = match row_slice(state, v_idx[0], v) {
+            Some(sv) => rhumb_point_inverse(u_state, sv),
+            None => (f64::NAN, f64::NAN),
+        };
+        out_azi[0] = az;
+        out_s12[0] = s;
+        return;
+    }
+    let rows = state[..v * RHUMB_POINT_LEN]
+        .as_chunks::<RHUMB_POINT_LEN>()
+        .0;
     run_with_opts(n, opts, |is_par, nt| {
         #[cfg(feature = "rayon")]
         if is_par {
             use rayon::prelude::*;
-            let tile = crate::pool::compute_tile_size(n, 8, nt);
+            let tile = compute_tile_size(n, 8, nt);
             out_azi[..n]
                 .par_chunks_mut(tile)
                 .zip(out_s12[..n].par_chunks_mut(tile))
                 .enumerate()
                 .for_each(|(c, (az_blk, s_blk))| {
-                    let base = c * tile;
-                    for k in 0..az_blk.len() {
-                        let (az, s) = match row_slice(state, v_idx[base + k], v) {
-                            Some(sv) => rhumb_point_inverse(u_state, sv),
-                            None => (f64::NAN, f64::NAN),
-                        };
-                        az_blk[k] = az;
-                        s_blk[k] = s;
-                    }
+                    let lo = c * tile;
+                    let hi = lo + az_blk.len();
+                    dispatch(Table1ToKKernel::<TABLE_MODE_BOTH> {
+                        u_state,
+                        rows,
+                        v_idx,
+                        lo,
+                        hi,
+                        out_azi: Some(az_blk),
+                        out_s12: Some(s_blk),
+                    });
                 });
             return;
         }
         let _ = (is_par, nt);
-        for i in 0..n {
-            let (az, s) = match row_slice(state, v_idx[i], v) {
-                Some(sv) => rhumb_point_inverse(u_state, sv),
-                None => (f64::NAN, f64::NAN),
-            };
-            out_azi[i] = az;
-            out_s12[i] = s;
-        }
+        dispatch(Table1ToKKernel::<TABLE_MODE_BOTH> {
+            u_state,
+            rows,
+            v_idx,
+            lo: 0,
+            hi: n,
+            out_azi: Some(&mut out_azi[..n]),
+            out_s12: Some(&mut out_s12[..n]),
+        });
     });
 }
 
-/// Evaluate `1 -> K` azimuths from packed 11-`f64` `u_state` to table vertices `v_idx`.
+/// Evaluate `1 -> K` azimuths from packed 11-`f64` `u_state` to table vertices `v_idx` (SIMD + Rayon).
 pub fn table_azimuth_1tok(
     u_state: &[f64],
     state: &[f64],
@@ -1155,32 +1823,49 @@ pub fn table_azimuth_1tok(
         out_azi[..n].fill(f64::NAN);
         return;
     }
+    if n == 1 {
+        out_azi[0] = match row_slice(state, v_idx[0], v) {
+            Some(sv) => rhumb_point_azimuth(u_state, sv),
+            None => f64::NAN,
+        };
+        return;
+    }
+    let rows = state[..v * RHUMB_POINT_LEN]
+        .as_chunks::<RHUMB_POINT_LEN>()
+        .0;
     run_with_opts(n, opts, |is_par, nt| {
         #[cfg(feature = "rayon")]
         if is_par {
             use rayon::prelude::*;
-            let tile = crate::pool::compute_tile_size(n, 8, nt);
+            let tile = compute_tile_size(n, 8, nt);
             out_azi[..n]
                 .par_chunks_mut(tile)
                 .enumerate()
                 .for_each(|(c, blk)| {
-                    let base = c * tile;
-                    for (k, slot) in blk.iter_mut().enumerate() {
-                        *slot = match row_slice(state, v_idx[base + k], v) {
-                            Some(sv) => rhumb_point_azimuth(u_state, sv),
-                            None => f64::NAN,
-                        };
-                    }
+                    let lo = c * tile;
+                    let hi = lo + blk.len();
+                    dispatch(Table1ToKKernel::<TABLE_MODE_AZI> {
+                        u_state,
+                        rows,
+                        v_idx,
+                        lo,
+                        hi,
+                        out_azi: Some(blk),
+                        out_s12: None,
+                    });
                 });
             return;
         }
         let _ = (is_par, nt);
-        for i in 0..n {
-            out_azi[i] = match row_slice(state, v_idx[i], v) {
-                Some(sv) => rhumb_point_azimuth(u_state, sv),
-                None => f64::NAN,
-            };
-        }
+        dispatch(Table1ToKKernel::<TABLE_MODE_AZI> {
+            u_state,
+            rows,
+            v_idx,
+            lo: 0,
+            hi: n,
+            out_azi: Some(&mut out_azi[..n]),
+            out_s12: None,
+        });
     });
 }
 
@@ -2449,6 +3134,179 @@ pub fn table_nearest_k_geodesic(
     (out_idx, out_d)
 }
 
+/// BVH-indexed exact rhumb `within_radius` query returning `(indices, distances)`.
+///
+/// Uses a prebuilt 3-D ECEF [`EcefPointBvh`] for `O(log V + cands)` pruning and evaluates exact
+/// `rhumb_point_distance` on every candidate. Results (including ascending `(dist, idx)`
+/// tie-breaking) are bit-identical to [`table_within_radius_rhumb`].
+#[cfg(any(feature = "std", feature = "alloc"))]
+#[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
+pub fn table_within_radius_rhumb_indexed(
+    state: &[f64],
+    bvh: &EcefPointBvh,
+    lat: f64,
+    lon: f64,
+    radius_m: f64,
+) -> (Vec<isize>, Vec<f64>) {
+    let v = (state.len() / RHUMB_POINT_LEN).min(bvh.n_total());
+    if v == 0 || !(lat.abs() <= 90.0 && lon.is_finite() && radius_m.is_finite() && radius_m >= 0.0)
+    {
+        return (Vec::new(), Vec::new());
+    }
+    let q_state = pack_rhumb_point(lat, lon);
+    let mut q_xyz = [0.0_f64; 3];
+    build_ecef_row(&q_state, &mut q_xyz);
+    let r_guard = radius_m * (1.0 + 1e-11) + PREFILTER_SLACK_M;
+    let cands = bvh.within_radius_candidates(q_xyz[0], q_xyz[1], q_xyz[2], r_guard * r_guard);
+    if cands.is_empty() {
+        return (Vec::new(), Vec::new());
+    }
+    let mut hits: Vec<(f64, isize)> = Vec::with_capacity(cands.len());
+    for idx in cands {
+        let u = idx as usize;
+        if u >= v {
+            continue;
+        }
+        let off = u * RHUMB_POINT_LEN;
+        let d = rhumb_point_distance(&q_state, &state[off..off + RHUMB_POINT_LEN]);
+        if d <= radius_m {
+            hits.push((d, idx));
+        }
+    }
+    hits.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    let mut out_idx = Vec::with_capacity(hits.len());
+    let mut out_d = Vec::with_capacity(hits.len());
+    for (d, idx) in hits {
+        out_idx.push(idx);
+        out_d.push(d);
+    }
+    (out_idx, out_d)
+}
+
+/// BVH-indexed exact rhumb `nearest_k` query returning `(indices, distances)`.
+///
+/// Uses single-pass conservative branch-and-bound over [`EcefPointBvh`] (`O(log V + k)`)
+/// and evaluates exact `rhumb_point_distance`. Results (including tie-breaks) are bit-identical
+/// to [`table_nearest_k_rhumb`].
+#[cfg(any(feature = "std", feature = "alloc"))]
+#[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
+pub fn table_nearest_k_rhumb_indexed(
+    state: &[f64],
+    bvh: &EcefPointBvh,
+    lat: f64,
+    lon: f64,
+    k: usize,
+) -> (Vec<isize>, Vec<f64>) {
+    let v = (state.len() / RHUMB_POINT_LEN).min(bvh.n_total());
+    if k == 0 || v == 0 || !(lat.abs() <= 90.0 && lon.is_finite()) {
+        return (Vec::new(), Vec::new());
+    }
+    let q_state = pack_rhumb_point(lat, lon);
+    let mut q_xyz = [0.0_f64; 3];
+    build_ecef_row(&q_state, &mut q_xyz);
+    bvh.nearest_k_exact(q_xyz[0], q_xyz[1], q_xyz[2], k, |u| {
+        if u >= v {
+            return f64::NAN;
+        }
+        let off = u * RHUMB_POINT_LEN;
+        if state[off + 3].is_nan() {
+            f64::NAN
+        } else {
+            rhumb_point_distance(&q_state, &state[off..off + RHUMB_POINT_LEN])
+        }
+    })
+}
+
+/// BVH-indexed exact WGS84 geodesic `within_radius` query returning `(indices, distances)`.
+///
+/// Results (including ascending `(dist, idx)` tie-breaking) are bit-identical to
+/// [`table_within_radius_geodesic`].
+#[cfg(any(feature = "std", feature = "alloc"))]
+#[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
+pub fn table_within_radius_geodesic_indexed(
+    state: &[f64],
+    bvh: &EcefPointBvh,
+    lat: f64,
+    lon: f64,
+    radius_m: f64,
+) -> (Vec<isize>, Vec<f64>) {
+    let v = (state.len() / RHUMB_POINT_LEN).min(bvh.n_total());
+    if v == 0 || !(lat.abs() <= 90.0 && lon.is_finite() && radius_m.is_finite() && radius_m >= 0.0)
+    {
+        return (Vec::new(), Vec::new());
+    }
+    let q_state = pack_rhumb_point(lat, lon);
+    let mut q_xyz = [0.0_f64; 3];
+    build_ecef_row(&q_state, &mut q_xyz);
+    let r_guard = radius_m * (1.0 + 1e-11) + PREFILTER_SLACK_M;
+    let cands = bvh.within_radius_candidates(q_xyz[0], q_xyz[1], q_xyz[2], r_guard * r_guard);
+    if cands.is_empty() {
+        return (Vec::new(), Vec::new());
+    }
+    let qla = q_state[0];
+    let qlo = q_state[3];
+    let mut hits: Vec<(f64, isize)> = Vec::with_capacity(cands.len());
+    for idx in cands {
+        let u = idx as usize;
+        if u >= v {
+            continue;
+        }
+        let off = u * RHUMB_POINT_LEN;
+        let vlo = state[off + 3];
+        if vlo.is_nan() {
+            continue;
+        }
+        let d = geodesic_distance_scalar(qla, qlo, state[off], vlo);
+        if d <= radius_m {
+            hits.push((d, idx));
+        }
+    }
+    hits.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    let mut out_idx = Vec::with_capacity(hits.len());
+    let mut out_d = Vec::with_capacity(hits.len());
+    for (d, idx) in hits {
+        out_idx.push(idx);
+        out_d.push(d);
+    }
+    (out_idx, out_d)
+}
+
+/// BVH-indexed exact WGS84 geodesic `nearest_k` query returning `(indices, distances)`.
+///
+/// Results (including ascending `(dist, idx)` tie-breaking) are bit-identical to
+/// [`table_nearest_k_geodesic`].
+#[cfg(any(feature = "std", feature = "alloc"))]
+#[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
+pub fn table_nearest_k_geodesic_indexed(
+    state: &[f64],
+    bvh: &EcefPointBvh,
+    lat: f64,
+    lon: f64,
+    k: usize,
+) -> (Vec<isize>, Vec<f64>) {
+    let v = (state.len() / RHUMB_POINT_LEN).min(bvh.n_total());
+    if k == 0 || v == 0 || !(lat.abs() <= 90.0 && lon.is_finite()) {
+        return (Vec::new(), Vec::new());
+    }
+    let q_state = pack_rhumb_point(lat, lon);
+    let mut q_xyz = [0.0_f64; 3];
+    build_ecef_row(&q_state, &mut q_xyz);
+    let qla = q_state[0];
+    let qlo = q_state[3];
+    bvh.nearest_k_exact(q_xyz[0], q_xyz[1], q_xyz[2], k, |u| {
+        if u >= v {
+            return f64::NAN;
+        }
+        let off = u * RHUMB_POINT_LEN;
+        let vlo = state[off + 3];
+        if vlo.is_nan() {
+            f64::NAN
+        } else {
+            geodesic_distance_scalar(qla, qlo, state[off], vlo)
+        }
+    })
+}
+
 #[cfg(test)]
 mod tests {
     #[cfg(not(feature = "std"))]
@@ -2821,6 +3679,351 @@ mod tests {
                         m_mt[j * m + i].to_bits(),
                         "mirror not symmetric at m={m} ({i},{j})"
                     );
+                }
+            }
+        }
+    }
+
+    #[cfg(any(feature = "std", feature = "alloc"))]
+    #[test]
+    fn table_edges_and_1tok_cross_isa_zero_ulp_and_1t_mt() {
+        use crate::simd::{CpuIsa, dispatch_isa, host_supports};
+
+        let mut rng: u64 = 0x51a7_9921_cdef_1234;
+        let mut next_f64 = || -> f64 {
+            rng = rng
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            ((rng >> 11) as f64) * (1.0 / ((1u64 << 53) as f64))
+        };
+
+        let v = 256;
+        let mut lats = Vec::with_capacity(v);
+        let mut lons = Vec::with_capacity(v);
+        for _ in 0..v {
+            lats.push(-85.0 + 170.0 * next_f64());
+            lons.push(-180.0 + 360.0 * next_f64());
+        }
+        // Inject adversarial vertices: poles, exact 180, [0, 360), 3.6e18, NaN, >90, duplicates.
+        lats[0] = 36.85;
+        lons[0] = -76.29;
+        lats[1] = 50.80;
+        lons[1] = -1.09;
+        lats[2] = 90.0;
+        lons[2] = 0.0;
+        lats[3] = -90.0;
+        lons[3] = 45.0;
+        lats[4] = 95.0;
+        lons[4] = 0.0;
+        lats[5] = f64::NAN;
+        lons[5] = 0.0;
+        lats[6] = 15.0;
+        lons[6] = 3.6e18;
+        lats[7] = 15.0;
+        lons[7] = 180.0;
+        lats[8] = 15.0;
+        lons[8] = -180.0;
+        lats[9] = -22.5;
+        lons[9] = 359.25;
+        lats[10] = -22.5;
+        lons[10] = 0.75;
+
+        let mut state = vec![0.0; v * RHUMB_POINT_LEN];
+        build_point_table(&lats, &lons, &mut state, ExecOpts::SERIAL);
+        let rows = state.as_chunks::<RHUMB_POINT_LEN>().0;
+
+        let max_n = 4_099;
+        let mut u_idx = Vec::with_capacity(max_n);
+        let mut v_idx = Vec::with_capacity(max_n);
+        for i in 0..max_n {
+            let ui = if i < 20 {
+                match i {
+                    0 => 0,
+                    1 => 0,
+                    2 => 2,
+                    3 => 3,
+                    4 => 4,
+                    5 => 5,
+                    6 => 6,
+                    7 => 7,
+                    8 => 9,
+                    9 => -1,
+                    10 => 999,
+                    11 => 10,
+                    _ => (i % v) as isize,
+                }
+            } else {
+                (next_f64() * (v as f64)) as isize
+            };
+            let vi = if i < 20 {
+                match i {
+                    0 => 1,
+                    1 => 0, // identical
+                    2 => 1,
+                    3 => 2,
+                    4 => 1,
+                    5 => 1,
+                    6 => 7,
+                    7 => 8,  // exact 180 diff
+                    8 => 10, // same lat
+                    9 => 1,
+                    10 => 1,
+                    11 => 9,
+                    _ => ((i * 7 + 3) % v) as isize,
+                }
+            } else {
+                (next_f64() * (v as f64)) as isize
+            };
+            u_idx.push(ui);
+            v_idx.push(vi);
+        }
+
+        // 1. N == 1 public batch APIs match exact scalar bit-for-bit.
+        let mut d1 = [0.0; 1];
+        let mut a1 = [0.0; 1];
+        let mut ia1 = [0.0; 1];
+        let mut is1 = [0.0; 1];
+        table_distance_edges(&state, &[0], &[1], &mut d1, ExecOpts::SERIAL);
+        table_azimuth_edges(&state, &[0], &[1], &mut a1, ExecOpts::SERIAL);
+        table_inverse_edges(&state, &[0], &[1], &mut ia1, &mut is1, ExecOpts::SERIAL);
+        let (sc_az, sc_s) = rhumb_point_inverse(&rows[0], &rows[1]);
+        assert_eq!(d1[0].to_bits(), sc_s.to_bits());
+        assert_eq!(a1[0].to_bits(), sc_az.to_bits());
+        assert_eq!(ia1[0].to_bits(), sc_az.to_bits());
+        assert_eq!(is1[0].to_bits(), sc_s.to_bits());
+
+        table_distance_1tok(&rows[0], &state, &[1], &mut d1, ExecOpts::SERIAL);
+        table_azimuth_1tok(&rows[0], &state, &[1], &mut a1, ExecOpts::SERIAL);
+        table_inverse_1tok(&rows[0], &state, &[1], &mut ia1, &mut is1, ExecOpts::SERIAL);
+        assert_eq!(d1[0].to_bits(), sc_s.to_bits());
+        assert_eq!(a1[0].to_bits(), sc_az.to_bits());
+        assert_eq!(ia1[0].to_bits(), sc_az.to_bits());
+        assert_eq!(is1[0].to_bits(), sc_s.to_bits());
+
+        // 2. Cross-ISA 0-ULP determinism across N = 2..=35 (stresses padded tail & tile boundary) and N = 4099.
+        let mut test_lens: Vec<usize> = (2..=35).collect();
+        test_lens.push(max_n);
+        let isas = [
+            CpuIsa::Scalar,
+            CpuIsa::Neon,
+            CpuIsa::Avx2Fma,
+            CpuIsa::Avx512,
+        ];
+        for &n in &test_lens {
+            let mut ref_az = vec![0.0; n];
+            let mut ref_s = vec![0.0; n];
+            dispatch_isa(
+                CpuIsa::Scalar,
+                TableEdgesKernel::<TABLE_MODE_BOTH> {
+                    rows,
+                    u_idx: &u_idx[..n],
+                    v_idx: &v_idx[..n],
+                    lo: 0,
+                    hi: n,
+                    out_azi: Some(&mut ref_az),
+                    out_s12: Some(&mut ref_s),
+                },
+            );
+
+            let mut ref_1k_az = vec![0.0; n];
+            let mut ref_1k_s = vec![0.0; n];
+            dispatch_isa(
+                CpuIsa::Scalar,
+                Table1ToKKernel::<TABLE_MODE_BOTH> {
+                    u_state: &rows[0],
+                    rows,
+                    v_idx: &v_idx[..n],
+                    lo: 0,
+                    hi: n,
+                    out_azi: Some(&mut ref_1k_az),
+                    out_s12: Some(&mut ref_1k_s),
+                },
+            );
+
+            for &isa in &isas {
+                if !host_supports(isa) {
+                    continue;
+                }
+                let mut az = vec![0.0; n];
+                let mut s = vec![0.0; n];
+                dispatch_isa(
+                    isa,
+                    TableEdgesKernel::<TABLE_MODE_BOTH> {
+                        rows,
+                        u_idx: &u_idx[..n],
+                        v_idx: &v_idx[..n],
+                        lo: 0,
+                        hi: n,
+                        out_azi: Some(&mut az),
+                        out_s12: Some(&mut s),
+                    },
+                );
+                let mut d_only = vec![0.0; n];
+                dispatch_isa(
+                    isa,
+                    TableEdgesKernel::<TABLE_MODE_DIST> {
+                        rows,
+                        u_idx: &u_idx[..n],
+                        v_idx: &v_idx[..n],
+                        lo: 0,
+                        hi: n,
+                        out_azi: None,
+                        out_s12: Some(&mut d_only),
+                    },
+                );
+                let mut a_only = vec![0.0; n];
+                dispatch_isa(
+                    isa,
+                    TableEdgesKernel::<TABLE_MODE_AZI> {
+                        rows,
+                        u_idx: &u_idx[..n],
+                        v_idx: &v_idx[..n],
+                        lo: 0,
+                        hi: n,
+                        out_azi: Some(&mut a_only),
+                        out_s12: None,
+                    },
+                );
+                for k in 0..n {
+                    if ref_s[k].is_nan() {
+                        assert!(s[k].is_nan() && d_only[k].is_nan());
+                    } else {
+                        assert_eq!(
+                            ref_s[k].to_bits(),
+                            s[k].to_bits(),
+                            "edges s mismatch isa={isa:?} n={n} k={k}"
+                        );
+                        assert_eq!(
+                            ref_s[k].to_bits(),
+                            d_only[k].to_bits(),
+                            "edges dist-only mismatch isa={isa:?} n={n} k={k}"
+                        );
+                    }
+                    if ref_az[k].is_nan() {
+                        assert!(az[k].is_nan() && a_only[k].is_nan());
+                    } else {
+                        assert_eq!(
+                            ref_az[k].to_bits(),
+                            az[k].to_bits(),
+                            "edges azi mismatch isa={isa:?} n={n} k={k}"
+                        );
+                        assert_eq!(
+                            ref_az[k].to_bits(),
+                            a_only[k].to_bits(),
+                            "edges azi-only mismatch isa={isa:?} n={n} k={k}"
+                        );
+                    }
+                }
+
+                let mut k_az = vec![0.0; n];
+                let mut k_s = vec![0.0; n];
+                dispatch_isa(
+                    isa,
+                    Table1ToKKernel::<TABLE_MODE_BOTH> {
+                        u_state: &rows[0],
+                        rows,
+                        v_idx: &v_idx[..n],
+                        lo: 0,
+                        hi: n,
+                        out_azi: Some(&mut k_az),
+                        out_s12: Some(&mut k_s),
+                    },
+                );
+                for k in 0..n {
+                    if ref_1k_s[k].is_nan() {
+                        assert!(k_s[k].is_nan());
+                    } else {
+                        assert_eq!(
+                            ref_1k_s[k].to_bits(),
+                            k_s[k].to_bits(),
+                            "1tok s mismatch isa={isa:?} n={n} k={k}"
+                        );
+                    }
+                    if ref_1k_az[k].is_nan() {
+                        assert!(k_az[k].is_nan());
+                    } else {
+                        assert_eq!(
+                            ref_1k_az[k].to_bits(),
+                            k_az[k].to_bits(),
+                            "1tok azi mismatch isa={isa:?} n={n} k={k}"
+                        );
+                    }
+                }
+            }
+        }
+
+        // 3. 1T == MT bitwise + parity vs scalar rhumb_point_inverse on full N = 4099
+        let par_opts = ExecOpts {
+            parallel: true,
+            parallel_threshold: 64,
+            threads: Some(4),
+        };
+        let (mut az_1t, mut s_1t) = (vec![0.0; max_n], vec![0.0; max_n]);
+        let (mut az_mt, mut s_mt) = (vec![0.0; max_n], vec![0.0; max_n]);
+        let mut d_mt = vec![0.0; max_n];
+        let mut a_mt = vec![0.0; max_n];
+        table_inverse_edges(
+            &state,
+            &u_idx,
+            &v_idx,
+            &mut az_1t,
+            &mut s_1t,
+            ExecOpts::SERIAL,
+        );
+        table_inverse_edges(&state, &u_idx, &v_idx, &mut az_mt, &mut s_mt, par_opts);
+        table_distance_edges(&state, &u_idx, &v_idx, &mut d_mt, par_opts);
+        table_azimuth_edges(&state, &u_idx, &v_idx, &mut a_mt, par_opts);
+
+        for i in 0..max_n {
+            let (sc_a, sc_d) = table_eval_pair_scalar::<TABLE_MODE_BOTH>(rows, u_idx[i], v_idx[i]);
+            if sc_d.is_nan() {
+                assert!(s_1t[i].is_nan() && s_mt[i].is_nan() && d_mt[i].is_nan());
+                assert!(az_1t[i].is_nan() && az_mt[i].is_nan() && a_mt[i].is_nan());
+            } else {
+                assert_eq!(s_1t[i].to_bits(), s_mt[i].to_bits());
+                assert_eq!(s_1t[i].to_bits(), d_mt[i].to_bits());
+                assert_eq!(az_1t[i].to_bits(), az_mt[i].to_bits());
+                assert_eq!(az_1t[i].to_bits(), a_mt[i].to_bits());
+                assert!(
+                    (s_1t[i] - sc_d).abs() < 2.5e-8,
+                    "i={i}: {} vs {}",
+                    s_1t[i],
+                    sc_d
+                );
+                let mut da = (az_1t[i] - sc_a).abs();
+                if da > 180.0 {
+                    da = 360.0 - da;
+                }
+                assert!(da < 1e-11, "i={i}: azi {} vs {}", az_1t[i], sc_a);
+            }
+        }
+
+        // 1->K 1T == MT bitwise (normal source AND polar source)
+        for &src_i in &[0usize, 2] {
+            let (mut k_az1, mut k_s1) = (vec![0.0; max_n], vec![0.0; max_n]);
+            let (mut k_azm, mut k_sm) = (vec![0.0; max_n], vec![0.0; max_n]);
+            table_inverse_1tok(
+                &rows[src_i],
+                &state,
+                &v_idx,
+                &mut k_az1,
+                &mut k_s1,
+                ExecOpts::SERIAL,
+            );
+            table_inverse_1tok(
+                &rows[src_i],
+                &state,
+                &v_idx,
+                &mut k_azm,
+                &mut k_sm,
+                par_opts,
+            );
+            for i in 0..max_n {
+                if k_s1[i].is_nan() {
+                    assert!(k_sm[i].is_nan() && k_az1[i].is_nan() && k_azm[i].is_nan());
+                } else {
+                    assert_eq!(k_s1[i].to_bits(), k_sm[i].to_bits());
+                    assert_eq!(k_az1[i].to_bits(), k_azm[i].to_bits());
                 }
             }
         }

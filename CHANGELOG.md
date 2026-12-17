@@ -5,6 +5,35 @@ All notable changes to `dromic` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.0] - 2026-12-16
+
+### Added
+- **Rhumb–Rhumb Intersection Triad (`rhumb_intersect`, `rhumb_segment_intersect`, `rhumb_segment_intersections`):**
+  - Completes the curve-intersection triad alongside geodesic–geodesic and loxodrome–orthodrome solvers in both native Rust (`dromic-core` / `dromic-rs` ABI v5) and pure-Python/NumPy, plus `Ellipsoid` methods (`WGS84` and arbitrary oblate, spherical, and prolate ellipsoids with `|f| <= 0.01`) and `dromic.rust` direct scalars.
+  - Solves exact unwrapped ellipsoidal Mercator $(\Lambda, \psi)$ intersections with $O(1)$ convex sheet selection, 106-bit compensated sheet arithmetic, bounded surface polish (single-digit nanometer back-substitution residuals across all ellipsoids), and `0-ULP` `1T == MT` determinism.
+- **Zero-Dependency GIS Interop Upgrade (`from_geoarrow`, `from_wkb`, `from_geo_interface`, `GeoArrowGeometries`, `PolygonCoords`):**
+  - Added zero-dependency GeoArrow ingest for nested `geoarrow.point`, `geoarrow.linestring`, `geoarrow.multipoint`, `geoarrow.polygon`, `geoarrow.multilinestring`, `geoarrow.multipolygon` (32-bit `List` and 64-bit `LargeList`, interleaved `+w:2` and separated `+s` float64/float32) and `geoarrow.wkb` via `__arrow_c_array__` / `__arrow_c_stream__`.
+  - Added ISO WKB and PostGIS EWKB decoding (`from_wkb`: little- and big-endian, Z/M/ZM and SRID tolerated) supporting GeoPandas' default `to_arrow()` format with zero `pyarrow`/`shapely` dependency.
+  - Added optional `crs=` (string or PROJJSON mapping) metadata and LSB-first null validity bitmaps for `NaN` rows in `to_geoarrow`, hole-aware `Polygon` / `MultiPolygon` / `MultiLineString` / `FeatureCollection` / `GeometryCollection` support in `from_geo_interface` and all polygon area/perimeter APIs (`holes=` / `PolygonCoords`), and `order="lonlat"` + `(N, 2)` input on polyline and polygon APIs (expanding public exports to **90** in `dromic.__all__` and **42** in `dromic.rust.__all__`).
+- **Ergonomic `dromic-core` Rust Crate API (crates.io):**
+  - Added `DromicError` (`#[non_exhaustive]`, `Display`, `core::error::Error`, `#![no_std]`-compatible), unified `Ellipsoid` facade with all 7 presets (`WGS84`, `GRS80`, `NAD83`, `CLARKE1866`, `FAI_SPHERE`, `MARS`, `MOON`), optional `serde` and `geo-types` features, `Deref` / `AsRef` / `Index` / `IntoIterator` on `SegmentIntersections` and `RhumbSegmentIntersections`, typed `RhumbPoint` / `RhumbLine` / `RhumbPointTable` wrappers, and 4 runnable `dromic-core/examples/` binaries.
+- **Ecosystem, Examples & Browser Playground:**
+  - Added `conda-forge` recipes (`conda-recipe/meta.yaml` & `recipe.yaml`), GitHub issue/PR templates, `CODE_OF_CONDUCT.md`, 5 runnable Python scripts in `examples/`, and an interactive client-side Pyodide playground (`docs/playground.md`) on GitHub Pages.
+
+### Changed
+- **Breaking (`dromic-core` Rust crate only, SemVer `0.9.0`):** Replaced `Result<_, &'static str>` with `Result<_, DromicError>` on `EllipsoidParams::new`, `EllipsoidParams::from_inv_f`, `GeodesicEllipsoid::new`, `geodesic_intermediate`, and `geodesic_intermediate_ellipsoid`. Python `dromic_rs` continues raising `ValueError` with unchanged error messages.
+- **FFI ABI Bump (`v4 -> v5`):** Bumped `dromic_core::ABI_VERSION` to `5` and updated `dromic[rust]` pin to `dromic-rs>=0.9.0,<0.10.0`.
+
+### Performance
+- **SIMD-Vectorized Precomputed Primitives & Lazy 3-D ECEF BVH (Strict `0-ULP` Cross-ISA & `1T == MT`):**
+  - Vectorized `RhumbPointTable` edge (`distance_edges`, `inverse_edges`, `azimuth_edges`) and `1->K` (`distance_from`, `inverse_from`, `azimuth_from`) queries with L1-resident SoA gather tiles (3.1–4.8× faster at `E = 200k`, now outperforming from-scratch `rhumb_distance`).
+  - Vectorized `GeodLineState::position_batch` / `sample_uniform` / `geodesic_intermediate` (2.6–3.7× faster at `N = 100k`, now faster than `geodesic_direct`).
+  - Added lazy lock-protected 3-D ECEF BVH spatial indexes (`EcefPointBvh` on `RhumbPointTable`, `SegmentBvh` on `geodesic_nearest_on_path` / `rhumb_nearest_on_path`) with conservative branch-and-bound pruning and strict `0-ULP` bit-identical tie-breaking vs linear scan (5–27× faster on multi-query and route workloads).
+- **Fixed-Block Deterministic SIMD+Rayon Polygons, Vectorized Pure-NumPy Area, 2-D Matrices & Strided Slices:**
+  - Replaced scalar 1T Rust polygon loops with `PATH_BLOCK = 2048` deterministic SIMD+Rayon kernels with single-pass vertex hoisting and fixed-order 106-bit Dekker merges (4–14.5× faster geodesic polygons, 4.5–22.6× faster rhumb polygons; pure-NumPy `rhumb_polygon_area_perimeter` vectorized to 12–30× faster at `V = 1k–100k`).
+  - Added `GeodSoaVertices` hoisting + outer-row Rayon for 2-D `(M, 1) x (1, K)` broadcasts (`8.7–11.5×` faster on `316x316`) and `geodesic_{cdist,pdist}` (`1.14–1.41×` faster).
+  - Added detached Rayon-chunked unaligned-safe strided gather with thread-local scratch pooling for interleaved `(N, 2)` slices (`pts[:, 0], pts[:, 1]`, `1.57–3.22×` faster end-to-end, `6–11×` faster gather) and expanded `benchmarks/bench_dromic.py --bundle4`.
+
 ## [0.8.0] - 2026-12-15
 
 ### Added

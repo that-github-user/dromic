@@ -11,22 +11,34 @@
 use alloc::{vec, vec::Vec};
 
 use crate::constants::RAD2DEG;
+#[cfg(any(feature = "std", feature = "alloc"))]
+use crate::error::DromicError;
 use crate::geodesic::constants::{a1m1f, a3f, c1f, c1pf, c3f};
 use crate::geodesic::scalar::{
     GeodesicEllipsoid, OUT_AZIMUTH, OUT_DISTANCE, TINY, WGS84_GEOD, ang_normalize, ang_round,
     atan2dx, azi_to_dromic, f_atan2, f_cos, f_hypot, f_sin, f_sqrt, gen_inverse_ellipsoid,
     lon_to_dromic, norm2, sin_cos_series, sincosdx,
 };
+use crate::geodesic::simd::add_lon_wrap180_simd;
 #[cfg(any(feature = "std", feature = "alloc"))]
 use crate::math::f_ceil;
 use crate::math::{canon_zero, wrap_lon180, wrap360};
+#[cfg(feature = "rayon")]
+use crate::pool::compute_tile_size;
 use crate::pool::{ExecOpts, run_with_opts};
+use crate::rhumb::batch::FloatSlice;
+use crate::simd::math::{
+    atan2_rad_simd, atan2d_lat_simd, atan2d_wrap360_simd, clenshaw_sin2_simd, hypot_unit_simd,
+    sincos_rad_simd, sincos_rad_small,
+};
+use crate::simd::{SimdF64, SimdKernel, dispatch};
 
 /// Number of `f64` elements in a packed geodesic line state buffer.
 pub const GEOD_LINE_LEN: usize = 36;
 
 /// Precomputed Karney (2013) geodesic line state for fast repeated distance evaluations.
 #[derive(Copy, Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct GeodLineState {
     /// Whether the start point and azimuth are domain-valid.
     pub valid: bool,
@@ -502,7 +514,22 @@ impl GeodLineState {
         })
     }
 
-    /// Evaluate batch positions `(out_lat, out_lon, out_azi2)` for `s12: &[f64]` with `0-ULP` `1T == MT`.
+    /// Returns `true` iff this geodesic line qualifies for the fast SIMD evaluation domain.
+    #[inline(always)]
+    fn can_simd(&self) -> bool {
+        self.valid
+            && self.lat1.abs() <= 89.9
+            && self.f.abs() <= 0.01
+            && self.b > 0.0
+            && self.b.is_finite()
+            && self.inv_b_a1.is_finite()
+            && self.lon1_norm.abs() <= 180.0
+    }
+
+    /// Evaluate batch positions `(out_lat, out_lon, out_azi2)` for `s12: &[f64]` with `0-ULP`
+    /// cross-ISA (`Scalar == NEON == AVX2 == AVX-512`) and `1T == MT` determinism.
+    ///
+    /// Uses exact scalar evaluation for `n == 1` and uniform stack-padded SIMD for `n >= 2`.
     pub fn position_batch(
         &self,
         s12: &[f64],
@@ -511,56 +538,25 @@ impl GeodLineState {
         out_azi2: &mut [f64],
         opts: ExecOpts,
     ) {
-        let n = s12
-            .len()
-            .min(out_lat.len())
-            .min(out_lon.len())
-            .min(out_azi2.len());
-        if n == 0 {
-            return;
-        }
-        if !self.valid {
-            out_lat[..n].fill(f64::NAN);
-            out_lon[..n].fill(f64::NAN);
-            out_azi2[..n].fill(f64::NAN);
-            return;
-        }
-        let line = *self;
-        run_with_opts(n, opts, |is_par, nt| {
-            #[cfg(feature = "rayon")]
-            if is_par {
-                use rayon::prelude::*;
-                let tile = crate::pool::compute_tile_size(n, 8, nt);
-                out_lat[..n]
-                    .par_chunks_mut(tile)
-                    .zip(out_lon[..n].par_chunks_mut(tile))
-                    .zip(out_azi2[..n].par_chunks_mut(tile))
-                    .enumerate()
-                    .for_each(|(c, ((la_c, lo_c), az_c))| {
-                        let base = c * tile;
-                        for k in 0..la_c.len() {
-                            let (la, lo, az) = line.position_scalar(s12[base + k]);
-                            la_c[k] = la;
-                            lo_c[k] = lo;
-                            az_c[k] = az;
-                        }
-                    });
-                return;
-            }
-            let _ = (is_par, nt);
-            for k in 0..n {
-                let (la, lo, az) = line.position_scalar(s12[k]);
-                out_lat[k] = la;
-                out_lon[k] = lo;
-                out_azi2[k] = az;
-            }
-        });
+        self.run_position_batch(s12, out_lat, out_lon, out_azi2, opts);
     }
 
-    /// Evaluate batch positions for `s12: &[f32]` (widened to `f64`) with `0-ULP` `1T == MT`.
+    /// Evaluate batch positions for `s12: &[f32]` (hardware-widened to `f64`) with `0-ULP`
+    /// cross-ISA and `1T == MT` determinism.
     pub fn position_batch_f32(
         &self,
         s12: &[f32],
+        out_lat: &mut [f64],
+        out_lon: &mut [f64],
+        out_azi2: &mut [f64],
+        opts: ExecOpts,
+    ) {
+        self.run_position_batch(s12, out_lat, out_lon, out_azi2, opts);
+    }
+
+    fn run_position_batch<T: FloatSlice + ?Sized>(
+        &self,
+        s12: &T,
         out_lat: &mut [f64],
         out_lon: &mut [f64],
         out_azi2: &mut [f64],
@@ -580,39 +576,73 @@ impl GeodLineState {
             out_azi2[..n].fill(f64::NAN);
             return;
         }
+        if n == 1 {
+            let (la, lo, az) = self.position_scalar(s12.get_f64(0));
+            out_lat[0] = la;
+            out_lon[0] = lo;
+            out_azi2[0] = az;
+            return;
+        }
         let line = *self;
+        let use_simd = line.can_simd();
         run_with_opts(n, opts, |is_par, nt| {
             #[cfg(feature = "rayon")]
             if is_par {
                 use rayon::prelude::*;
-                let tile = crate::pool::compute_tile_size(n, 8, nt);
+                let tile = compute_tile_size(n, 8, nt);
                 out_lat[..n]
                     .par_chunks_mut(tile)
                     .zip(out_lon[..n].par_chunks_mut(tile))
                     .zip(out_azi2[..n].par_chunks_mut(tile))
                     .enumerate()
                     .for_each(|(c, ((la_c, lo_c), az_c))| {
-                        let base = c * tile;
-                        for k in 0..la_c.len() {
-                            let (la, lo, az) = line.position_scalar(f64::from(s12[base + k]));
-                            la_c[k] = la;
-                            lo_c[k] = lo;
-                            az_c[k] = az;
+                        let lo = c * tile;
+                        let hi = lo + la_c.len();
+                        if use_simd {
+                            dispatch(GeodLinePosKernel {
+                                line: &line,
+                                s12,
+                                lo,
+                                hi,
+                                out_lat: la_c,
+                                out_lon: lo_c,
+                                out_azi2: az_c,
+                            });
+                        } else {
+                            for k in 0..la_c.len() {
+                                let (la, lo_v, az) = line.position_scalar(s12.get_f64(lo + k));
+                                la_c[k] = la;
+                                lo_c[k] = lo_v;
+                                az_c[k] = az;
+                            }
                         }
                     });
                 return;
             }
             let _ = (is_par, nt);
-            for k in 0..n {
-                let (la, lo, az) = line.position_scalar(f64::from(s12[k]));
-                out_lat[k] = la;
-                out_lon[k] = lo;
-                out_azi2[k] = az;
+            if use_simd {
+                dispatch(GeodLinePosKernel {
+                    line: &line,
+                    s12,
+                    lo: 0,
+                    hi: n,
+                    out_lat: &mut out_lat[..n],
+                    out_lon: &mut out_lon[..n],
+                    out_azi2: &mut out_azi2[..n],
+                });
+            } else {
+                for k in 0..n {
+                    let (la, lo_v, az) = line.position_scalar(s12.get_f64(k));
+                    out_lat[k] = la;
+                    out_lon[k] = lo_v;
+                    out_azi2[k] = az;
+                }
             }
         });
     }
 
-    /// Sample `n_points` uniformly spaced `(lats, lons)` every `step_m` meters along this line.
+    /// Sample `n_points` uniformly spaced `(lats, lons)` every `step_m` meters along this line
+    /// (multi-ISA SIMD + Rayon, `0-ULP` cross-ISA and `1T == MT`).
     ///
     /// - If `include_start == true`: samples at `0, step_m, ..., (n_points - 1) * step_m`.
     /// - If `include_start == false`: samples at `step_m, 2 * step_m, ..., n_points * step_m`.
@@ -640,36 +670,367 @@ impl GeodLineState {
             out_lon[..n].fill(lo0);
             return;
         }
-        let line = *self;
         let idx_offset: usize = usize::from(!include_start);
+        if n == 1 {
+            let s = (idx_offset as f64) * step_m;
+            let (la, lo) = self.position_latlon_scalar(s);
+            out_lat[0] = la;
+            out_lon[0] = lo;
+            return;
+        }
+        let line = *self;
+        let use_simd = line.can_simd();
         run_with_opts(n, opts, |is_par, nt| {
             #[cfg(feature = "rayon")]
             if is_par {
                 use rayon::prelude::*;
-                let tile = crate::pool::compute_tile_size(n, 8, nt);
+                let tile = compute_tile_size(n, 8, nt);
                 out_lat[..n]
                     .par_chunks_mut(tile)
                     .zip(out_lon[..n].par_chunks_mut(tile))
                     .enumerate()
                     .for_each(|(c, (la_c, lo_c))| {
-                        let base = c * tile;
-                        for k in 0..la_c.len() {
-                            let s = ((base + k + idx_offset) as f64) * step_m;
-                            let (la, lo) = line.position_latlon_scalar(s);
-                            la_c[k] = la;
-                            lo_c[k] = lo;
+                        let lo = c * tile;
+                        let hi = lo + la_c.len();
+                        if use_simd {
+                            dispatch(GeodLineUniformKernel {
+                                line: &line,
+                                step_m,
+                                idx_offset,
+                                lo,
+                                hi,
+                                out_lat: la_c,
+                                out_lon: lo_c,
+                            });
+                        } else {
+                            for k in 0..la_c.len() {
+                                let s = ((lo + k + idx_offset) as f64) * step_m;
+                                let (la, lo_v) = line.position_latlon_scalar(s);
+                                la_c[k] = la;
+                                lo_c[k] = lo_v;
+                            }
                         }
                     });
                 return;
             }
             let _ = (is_par, nt);
-            for k in 0..n {
-                let s = ((k + idx_offset) as f64) * step_m;
-                let (la, lo) = line.position_latlon_scalar(s);
-                out_lat[k] = la;
-                out_lon[k] = lo;
+            if use_simd {
+                dispatch(GeodLineUniformKernel {
+                    line: &line,
+                    step_m,
+                    idx_offset,
+                    lo: 0,
+                    hi: n,
+                    out_lat: &mut out_lat[..n],
+                    out_lon: &mut out_lon[..n],
+                });
+            } else {
+                for k in 0..n {
+                    let s = ((k + idx_offset) as f64) * step_m;
+                    let (la, lo_v) = line.position_latlon_scalar(s);
+                    out_lat[k] = la;
+                    out_lon[k] = lo_v;
+                }
             }
         });
+    }
+}
+
+#[inline(always)]
+fn line_all_lanes_mask<S: SimdF64>() -> u32 {
+    if S::LANES >= 32 {
+        u32::MAX
+    } else {
+        (1u32 << S::LANES) - 1
+    }
+}
+
+/// Core lane-independent SIMD geodesic line position kernel reusing hoisted `GeodLineState`.
+///
+/// Uses a single full-range `sincos_rad_simd(tau12)` plus 10-FMA `sincos_rad_small(dsig)`
+/// rotation (mirroring `geodesic::simd::direct_ellipsoid_core`) with zero start-point trig
+/// and zero polynomial coefficient recomputation.
+#[inline(always)]
+fn line_pos_lanes_simd<S: SimdF64, const NEED_AZI: bool>(
+    line: &GeodLineState,
+    s12: S,
+) -> (S, S, S, S::Mask) {
+    let zero = S::splat(0.0);
+    let max_s12 = S::splat(4.0 * line.b);
+    let m_in = S::mask_and(s12.cmp_ne(zero), s12.abs().cmp_le(max_s12));
+    if !S::any_true(m_in) {
+        return (zero, zero, zero, m_in);
+    }
+
+    let s12_s = if S::all_true(m_in) {
+        s12
+    } else {
+        S::select(m_in, s12, S::splat(1_000.0))
+    };
+
+    let ssig1 = S::splat(line.ssig1);
+    let csig1 = S::splat(line.csig1);
+    let salp0 = S::splat(line.salp0);
+    let calp0 = S::splat(line.calp0);
+    let somg1 = S::splat(line.somg1);
+    let comg1 = S::splat(line.comg1);
+    let lon1_norm = S::splat(line.lon1_norm);
+    let inv_b_a1 = S::splat(line.inv_b_a1);
+    let r2d = S::splat(RAD2DEG);
+
+    if line.is_sphere {
+        let sig12 = s12_s.mul(inv_b_a1);
+        let (ssig12, csig12) = sincos_rad_simd(sig12);
+
+        let ssig2 = ssig1.fma(csig12, csig1.mul(ssig12));
+        let csig2 = ssig1.fnmadd(ssig12, csig1.mul(csig12));
+
+        let sbet2 = calp0.mul(ssig2);
+        let cbet2 = hypot_unit_simd(salp0, calp0.mul(csig2));
+        let ok = S::mask_and(m_in, cbet2.cmp_gt(S::splat(1.0e-9)));
+
+        let lat2 = atan2d_lat_simd(sbet2, cbet2);
+        let somg2 = salp0.mul(ssig2);
+        let comg2 = csig2;
+        let omg12 = atan2_rad_simd(
+            comg2.fnmadd(somg1, somg2.mul(comg1)),
+            comg2.fma(comg1, somg2.mul(somg1)),
+        );
+        let lon2 = add_lon_wrap180_simd(lon1_norm, omg12.mul(r2d));
+        let azi2 = if NEED_AZI {
+            atan2d_wrap360_simd(salp0, calp0.mul(csig2))
+        } else {
+            zero
+        };
+        return (lat2, lon2, azi2, ok);
+    }
+
+    let tau12 = s12_s.mul(inv_b_a1);
+    let (st, ct) = sincos_rad_simd(tau12);
+
+    let stau1 = S::splat(line.stau1);
+    let ctau1 = S::splat(line.ctau1);
+    let stau2 = stau1.fma(ct, ctau1.mul(st));
+    let ctau2 = stau1.fnmadd(st, ctau1.mul(ct));
+
+    let sin2_tau2 = stau2.add(stau2).mul(ctau2);
+    let ar_tau2_h = ctau2.sub(stau2).mul(ctau2.add(stau2));
+    let ar_tau2 = ar_tau2_h.add(ar_tau2_h);
+
+    let c1pa = [
+        S::splat(line.c1pa[0]),
+        S::splat(line.c1pa[1]),
+        S::splat(line.c1pa[2]),
+        S::splat(line.c1pa[3]),
+        S::splat(line.c1pa[4]),
+        S::splat(line.c1pa[5]),
+    ];
+    let b12p = clenshaw_sin2_simd(sin2_tau2, ar_tau2, &c1pa);
+
+    // sig12 = tau12 + (b12p + b11); |dsig| <= 0.0055 << 0.10 -> 10-FMA sincos_rad_small + rotation
+    let dsig = b12p.add(S::splat(line.b11));
+    let sig12 = tau12.add(dsig);
+    let (sd, cd) = sincos_rad_small(dsig);
+    let ssig12 = st.fma(cd, ct.mul(sd));
+    let csig12 = st.fnmadd(sd, ct.mul(cd));
+
+    let ssig2 = ssig1.fma(csig12, csig1.mul(ssig12));
+    let csig2 = ssig1.fnmadd(ssig12, csig1.mul(csig12));
+
+    let sbet2 = calp0.mul(ssig2);
+    let cbet2 = hypot_unit_simd(salp0, calp0.mul(csig2));
+    let ok = S::mask_and(m_in, cbet2.cmp_gt(S::splat(1.0e-9)));
+
+    let sin2_2 = ssig2.add(ssig2).mul(csig2);
+    let ar2_h = csig2.sub(ssig2).mul(csig2.add(ssig2));
+    let ar2 = ar2_h.add(ar2_h);
+    let c3a = [
+        S::splat(line.c3a[0]),
+        S::splat(line.c3a[1]),
+        S::splat(line.c3a[2]),
+        S::splat(line.c3a[3]),
+        S::splat(line.c3a[4]),
+    ];
+    let b32 = clenshaw_sin2_simd(sin2_2, ar2, &c3a);
+    let b312 = b32.sub(S::splat(line.b31));
+
+    let somg2 = salp0.mul(ssig2);
+    let comg2 = csig2;
+    let omg12 = atan2_rad_simd(
+        comg2.fnmadd(somg1, somg2.mul(comg1)),
+        comg2.fma(comg1, somg2.mul(somg1)),
+    );
+    let lam12 = S::splat(line.a3c).fma(sig12.add(b312), omg12);
+
+    let lat2 = atan2d_lat_simd(sbet2, S::splat(line.f1).mul(cbet2));
+    let lon2 = add_lon_wrap180_simd(lon1_norm, lam12.mul(r2d));
+    let azi2 = if NEED_AZI {
+        atan2d_wrap360_simd(salp0, calp0.mul(csig2))
+    } else {
+        zero
+    };
+    (lat2, lon2, azi2, ok)
+}
+
+struct GeodLinePosKernel<'a, T: FloatSlice + ?Sized> {
+    line: &'a GeodLineState,
+    s12: &'a T,
+    lo: usize,
+    hi: usize,
+    out_lat: &'a mut [f64],
+    out_lon: &'a mut [f64],
+    out_azi2: &'a mut [f64],
+}
+
+impl<T: FloatSlice + ?Sized> SimdKernel for GeodLinePosKernel<'_, T> {
+    type Output = ();
+    #[inline(always)]
+    fn run<S: SimdF64>(self) {
+        let lanes = S::LANES;
+        debug_assert!(lanes <= 8);
+        let all_bits = line_all_lanes_mask::<S>();
+        let n = self.hi - self.lo;
+        let vec_end = (n / lanes) * lanes;
+
+        let mut off = 0;
+        while off < vec_end {
+            let base = self.lo + off;
+            let dist = self.s12.load_simd::<S>(base);
+            let (lat_v, lon_v, azi_v, ok) = line_pos_lanes_simd::<S, true>(self.line, dist);
+            let bits = S::bitmask(ok);
+
+            if bits != 0 {
+                lat_v.store_unaligned(&mut self.out_lat[off..]);
+                lon_v.store_unaligned(&mut self.out_lon[off..]);
+                azi_v.store_unaligned(&mut self.out_azi2[off..]);
+            }
+            if bits != all_bits {
+                let mut bad = (!bits) & all_bits;
+                while bad != 0 {
+                    let k = bad.trailing_zeros() as usize;
+                    let (la, lo_v, az) = self.line.position_scalar(self.s12.get_f64(base + k));
+                    self.out_lat[off + k] = la;
+                    self.out_lon[off + k] = lo_v;
+                    self.out_azi2[off + k] = az;
+                    bad &= bad - 1;
+                }
+            }
+            off += lanes;
+        }
+
+        // Uniform stack-padded SIMD tail (1..lanes-1 elements) preserving 0-ULP cross-ISA & 1T==MT.
+        if off < n {
+            let rem = n - off;
+            let base = self.lo + off;
+            let rem_mask = (1u32 << rem) - 1;
+            let mut b_s12 = [self.s12.get_f64(base); 8];
+            for (k, slot) in b_s12.iter_mut().enumerate().take(rem).skip(1) {
+                *slot = self.s12.get_f64(base + k);
+            }
+            let dist = S::load_unaligned(&b_s12);
+            let (lat_v, lon_v, azi_v, ok) = line_pos_lanes_simd::<S, true>(self.line, dist);
+            let bits = S::bitmask(ok) & rem_mask;
+            if bits != 0 {
+                let mut tmp = [0.0_f64; 8];
+                lat_v.store_unaligned(&mut tmp);
+                self.out_lat[off..n].copy_from_slice(&tmp[..rem]);
+                lon_v.store_unaligned(&mut tmp);
+                self.out_lon[off..n].copy_from_slice(&tmp[..rem]);
+                azi_v.store_unaligned(&mut tmp);
+                self.out_azi2[off..n].copy_from_slice(&tmp[..rem]);
+            }
+            let mut bad = (!bits) & rem_mask;
+            while bad != 0 {
+                let k = bad.trailing_zeros() as usize;
+                let (la, lo_v, az) = self.line.position_scalar(b_s12[k]);
+                self.out_lat[off + k] = la;
+                self.out_lon[off + k] = lo_v;
+                self.out_azi2[off + k] = az;
+                bad &= bad - 1;
+            }
+        }
+    }
+}
+
+struct GeodLineUniformKernel<'a> {
+    line: &'a GeodLineState,
+    step_m: f64,
+    idx_offset: usize,
+    lo: usize,
+    hi: usize,
+    out_lat: &'a mut [f64],
+    out_lon: &'a mut [f64],
+}
+
+impl SimdKernel for GeodLineUniformKernel<'_> {
+    type Output = ();
+    #[inline(always)]
+    fn run<S: SimdF64>(self) {
+        let lanes = S::LANES;
+        debug_assert!(lanes <= 8);
+        let all_bits = line_all_lanes_mask::<S>();
+        let n = self.hi - self.lo;
+        let vec_end = (n / lanes) * lanes;
+
+        const LANE_OFFSETS: [f64; 8] = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
+        let lane_off_v = S::load_unaligned(&LANE_OFFSETS);
+        let step_v = S::splat(self.step_m);
+
+        let mut off = 0;
+        while off < vec_end {
+            let base = self.lo + off;
+            let k_v = S::splat((base + self.idx_offset) as f64).add(lane_off_v);
+            let dist = k_v.mul(step_v);
+            let (lat_v, lon_v, _, ok) = line_pos_lanes_simd::<S, false>(self.line, dist);
+            let bits = S::bitmask(ok);
+
+            if bits != 0 {
+                lat_v.store_unaligned(&mut self.out_lat[off..]);
+                lon_v.store_unaligned(&mut self.out_lon[off..]);
+            }
+            if bits != all_bits {
+                let mut bad = (!bits) & all_bits;
+                while bad != 0 {
+                    let k = bad.trailing_zeros() as usize;
+                    let s = ((base + k + self.idx_offset) as f64) * self.step_m;
+                    let (la, lo_v) = self.line.position_latlon_scalar(s);
+                    self.out_lat[off + k] = la;
+                    self.out_lon[off + k] = lo_v;
+                    bad &= bad - 1;
+                }
+            }
+            off += lanes;
+        }
+
+        // Uniform stack-padded SIMD tail (1..lanes-1 elements) preserving 0-ULP cross-ISA & 1T==MT.
+        if off < n {
+            let rem = n - off;
+            let base = self.lo + off;
+            let rem_mask = (1u32 << rem) - 1;
+            let s0 = ((base + self.idx_offset) as f64) * self.step_m;
+            let mut b_s12 = [s0; 8];
+            for (k, slot) in b_s12.iter_mut().enumerate().take(rem).skip(1) {
+                *slot = ((base + k + self.idx_offset) as f64) * self.step_m;
+            }
+            let dist = S::load_unaligned(&b_s12);
+            let (lat_v, lon_v, _, ok) = line_pos_lanes_simd::<S, false>(self.line, dist);
+            let bits = S::bitmask(ok) & rem_mask;
+            if bits != 0 {
+                let mut tmp = [0.0_f64; 8];
+                lat_v.store_unaligned(&mut tmp);
+                self.out_lat[off..n].copy_from_slice(&tmp[..rem]);
+                lon_v.store_unaligned(&mut tmp);
+                self.out_lon[off..n].copy_from_slice(&tmp[..rem]);
+            }
+            let mut bad = (!bits) & rem_mask;
+            while bad != 0 {
+                let k = bad.trailing_zeros() as usize;
+                let (la, lo_v) = self.line.position_latlon_scalar(b_s12[k]);
+                self.out_lat[off + k] = la;
+                self.out_lon[off + k] = lo_v;
+                bad &= bad - 1;
+            }
+        }
     }
 }
 
@@ -762,7 +1123,7 @@ pub fn geodesic_intermediate(
     include_start: bool,
     include_end: bool,
     opts: ExecOpts,
-) -> Result<(Vec<f64>, Vec<f64>), &'static str> {
+) -> Result<(Vec<f64>, Vec<f64>), DromicError> {
     geodesic_intermediate_ellipsoid(
         lat1,
         lon1,
@@ -792,17 +1153,17 @@ pub fn geodesic_intermediate_ellipsoid(
     include_end: bool,
     ell: &GeodesicEllipsoid,
     opts: ExecOpts,
-) -> Result<(Vec<f64>, Vec<f64>), &'static str> {
+) -> Result<(Vec<f64>, Vec<f64>), DromicError> {
     if n_points.is_some() == max_del_s.is_some() {
-        return Err("Exactly one of n_points or max_del_s must be given.");
+        return Err(DromicError::AmbiguousSampleSpec);
     }
     if let Some(ds) = max_del_s
         && !(ds.is_finite() && ds > 0.0)
     {
-        return Err("max_del_s must be a finite float > 0.");
+        return Err(DromicError::InvalidMaxStep { max_del_s: ds });
     }
     if n_points == Some(1) && include_start && include_end {
-        return Err("n_points must be >= 2 when both include_start and include_end are True.");
+        return Err(DromicError::TooFewSamplePoints { n_points: 1 });
     }
     if n_points == Some(0) {
         return Ok((Vec::new(), Vec::new()));
@@ -833,7 +1194,7 @@ pub fn geodesic_intermediate_ellipsoid(
         } else {
             let n_segs_f = f_ceil(s12 / ds_max);
             if !(n_segs_f.is_finite() && n_segs_f <= (usize::MAX as f64)) {
-                return Err("max_del_s produces too many segments.");
+                return Err(DromicError::TooManySegments);
             }
             let n_segs = (n_segs_f as usize).max(1);
             let n = (n_segs + 1).saturating_sub(initial_idx + terminus_idx);
@@ -859,4 +1220,293 @@ pub fn geodesic_intermediate_ellipsoid(
     }
 
     Ok((lats, lons))
+}
+
+#[cfg(test)]
+mod tests {
+    #[cfg(not(feature = "std"))]
+    use std::{vec, vec::Vec};
+
+    use super::*;
+    use crate::simd::{CpuIsa, dispatch_isa, host_supports};
+
+    #[test]
+    fn geod_line_simd_cross_isa_zero_ulp_1t_mt_and_parity() {
+        let ell_grs80 = GeodesicEllipsoid::new(6_378_137.0, 1.0 / 298.257_222_101).unwrap();
+        let ell_sphere = GeodesicEllipsoid::new(6_371_000.0, 0.0).unwrap();
+        let ell_prolate = GeodesicEllipsoid::new(6_378_137.0, -0.01).unwrap();
+        let ell_oblate = GeodesicEllipsoid::new(6_378_137.0, 0.01).unwrap();
+
+        let lines = [
+            GeodLineState::new(36.85, -76.29, 42.5),
+            GeodLineState::new(-12.3, 179.5, 115.0),
+            GeodLineState::new(0.0, 0.0, 0.0),     // meridional
+            GeodLineState::new(0.0, 0.0, 90.0),    // equatorial
+            GeodLineState::new(90.0, 10.0, 120.0), // polar start -> scalar fallback
+            GeodLineState::new_ellipsoid(48.85, 2.35, 312.7, &ell_grs80),
+            GeodLineState::new_ellipsoid(-33.86, 151.2, 67.3, &ell_sphere),
+            GeodLineState::new_ellipsoid(25.0, -80.0, 210.0, &ell_prolate),
+            GeodLineState::new_ellipsoid(10.0, 20.0, 50.0, &ell_oblate),
+        ];
+
+        let mut rng: u64 = 0xdead_beef_1357_9bdf;
+        let mut next_f64 = || -> f64 {
+            rng = rng
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            ((rng >> 11) as f64) * (1.0 / ((1u64 << 53) as f64))
+        };
+
+        let max_n = 4_099;
+        let mut s_vals = Vec::with_capacity(max_n);
+        for i in 0..max_n {
+            let s = match i {
+                0 => 0.0,
+                1 => f64::NAN,
+                2 => f64::INFINITY,
+                3 => f64::NEG_INFINITY,
+                4 => 35_000_000.0, // > 4*b -> scalar fallback
+                5 => -35_000_000.0,
+                6 => 1e-6,
+                _ => -19_000_000.0 + 38_000_000.0 * next_f64(),
+            };
+            s_vals.push(s);
+        }
+
+        let isas = [
+            CpuIsa::Scalar,
+            CpuIsa::Neon,
+            CpuIsa::Avx2Fma,
+            CpuIsa::Avx512,
+        ];
+
+        for line in &lines {
+            // N == 1 exact scalar bit-identity
+            let mut la1 = [0.0; 1];
+            let mut lo1 = [0.0; 1];
+            let mut az1 = [0.0; 1];
+            line.position_batch(&[500_000.0], &mut la1, &mut lo1, &mut az1, ExecOpts::SERIAL);
+            let (sla, slo, saz) = line.position_scalar(500_000.0);
+            assert_eq!(la1[0].to_bits(), sla.to_bits());
+            assert_eq!(lo1[0].to_bits(), slo.to_bits());
+            assert_eq!(az1[0].to_bits(), saz.to_bits());
+
+            line.sample_uniform(1, 100_000.0, false, &mut la1, &mut lo1, ExecOpts::SERIAL);
+            let (ula, ulo) = line.position_latlon_scalar(100_000.0);
+            assert_eq!(la1[0].to_bits(), ula.to_bits());
+            assert_eq!(lo1[0].to_bits(), ulo.to_bits());
+
+            // Cross-ISA 0-ULP determinism for N = 2..=17 and N = 4099
+            if line.can_simd() {
+                let mut lens: Vec<usize> = (2..=17).collect();
+                lens.push(max_n);
+                for &n in &lens {
+                    let (mut ref_la, mut ref_lo, mut ref_az) =
+                        (vec![0.0; n], vec![0.0; n], vec![0.0; n]);
+                    dispatch_isa(
+                        CpuIsa::Scalar,
+                        GeodLinePosKernel {
+                            line,
+                            s12: &s_vals[..n],
+                            lo: 0,
+                            hi: n,
+                            out_lat: &mut ref_la,
+                            out_lon: &mut ref_lo,
+                            out_azi2: &mut ref_az,
+                        },
+                    );
+                    let (mut uref_la, mut uref_lo) = (vec![0.0; n], vec![0.0; n]);
+                    dispatch_isa(
+                        CpuIsa::Scalar,
+                        GeodLineUniformKernel {
+                            line,
+                            step_m: 12_345.67,
+                            idx_offset: 0,
+                            lo: 0,
+                            hi: n,
+                            out_lat: &mut uref_la,
+                            out_lon: &mut uref_lo,
+                        },
+                    );
+
+                    for &isa in &isas {
+                        if !host_supports(isa) {
+                            continue;
+                        }
+                        let (mut la, mut lo, mut az) = (vec![0.0; n], vec![0.0; n], vec![0.0; n]);
+                        dispatch_isa(
+                            isa,
+                            GeodLinePosKernel {
+                                line,
+                                s12: &s_vals[..n],
+                                lo: 0,
+                                hi: n,
+                                out_lat: &mut la,
+                                out_lon: &mut lo,
+                                out_azi2: &mut az,
+                            },
+                        );
+                        let (mut ula, mut ulo) = (vec![0.0; n], vec![0.0; n]);
+                        dispatch_isa(
+                            isa,
+                            GeodLineUniformKernel {
+                                line,
+                                step_m: 12_345.67,
+                                idx_offset: 0,
+                                lo: 0,
+                                hi: n,
+                                out_lat: &mut ula,
+                                out_lon: &mut ulo,
+                            },
+                        );
+                        for k in 0..n {
+                            if ref_la[k].is_nan() {
+                                assert!(la[k].is_nan() && lo[k].is_nan() && az[k].is_nan());
+                            } else {
+                                assert_eq!(ref_la[k].to_bits(), la[k].to_bits());
+                                assert_eq!(ref_lo[k].to_bits(), lo[k].to_bits());
+                                assert_eq!(ref_az[k].to_bits(), az[k].to_bits());
+                            }
+                            if uref_la[k].is_nan() {
+                                assert!(ula[k].is_nan() && ulo[k].is_nan());
+                            } else {
+                                assert_eq!(uref_la[k].to_bits(), ula[k].to_bits());
+                                assert_eq!(uref_lo[k].to_bits(), ulo[k].to_bits());
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 1T == MT bitwise + parity vs position_scalar
+            let par_opts = ExecOpts {
+                parallel: true,
+                parallel_threshold: 64,
+                threads: Some(4),
+            };
+            let (mut la_1t, mut lo_1t, mut az_1t) =
+                (vec![0.0; max_n], vec![0.0; max_n], vec![0.0; max_n]);
+            let (mut la_mt, mut lo_mt, mut az_mt) =
+                (vec![0.0; max_n], vec![0.0; max_n], vec![0.0; max_n]);
+            line.position_batch(
+                &s_vals,
+                &mut la_1t,
+                &mut lo_1t,
+                &mut az_1t,
+                ExecOpts::SERIAL,
+            );
+            line.position_batch(&s_vals, &mut la_mt, &mut lo_mt, &mut az_mt, par_opts);
+
+            for k in 0..max_n {
+                let (sla, slo, saz) = line.position_scalar(s_vals[k]);
+                if sla.is_nan() {
+                    assert!(la_1t[k].is_nan() && la_mt[k].is_nan());
+                    assert!(lo_1t[k].is_nan() && lo_mt[k].is_nan());
+                    assert!(az_1t[k].is_nan() && az_mt[k].is_nan());
+                } else {
+                    assert_eq!(la_1t[k].to_bits(), la_mt[k].to_bits());
+                    assert_eq!(lo_1t[k].to_bits(), lo_mt[k].to_bits());
+                    assert_eq!(az_1t[k].to_bits(), az_mt[k].to_bits());
+                    assert!((la_1t[k] - sla).abs() < 1e-11, "lat diff at k={k}");
+                    let mut dlo = (lo_1t[k] - slo).abs();
+                    if dlo > 180.0 {
+                        dlo = 360.0 - dlo;
+                    }
+                    assert!(dlo < 1e-11, "lon diff at k={k}: {} vs {}", lo_1t[k], slo);
+                    let mut daz = (az_1t[k] - saz).abs();
+                    if daz > 180.0 {
+                        daz = 360.0 - daz;
+                    }
+                    assert!(daz < 1e-11, "azi diff at k={k}: {} vs {}", az_1t[k], saz);
+                }
+            }
+
+            // f32 widening batch 1T == MT
+            let s_f32: Vec<f32> = s_vals.iter().map(|&x| x as f32).collect();
+            let (mut la32_1, mut lo32_1, mut az32_1) =
+                (vec![0.0; max_n], vec![0.0; max_n], vec![0.0; max_n]);
+            let (mut la32_m, mut lo32_m, mut az32_m) =
+                (vec![0.0; max_n], vec![0.0; max_n], vec![0.0; max_n]);
+            line.position_batch_f32(
+                &s_f32,
+                &mut la32_1,
+                &mut lo32_1,
+                &mut az32_1,
+                ExecOpts::SERIAL,
+            );
+            line.position_batch_f32(&s_f32, &mut la32_m, &mut lo32_m, &mut az32_m, par_opts);
+            for k in 0..max_n {
+                if la32_1[k].is_nan() {
+                    assert!(la32_m[k].is_nan());
+                } else {
+                    assert_eq!(la32_1[k].to_bits(), la32_m[k].to_bits());
+                    assert_eq!(lo32_1[k].to_bits(), lo32_m[k].to_bits());
+                    assert_eq!(az32_1[k].to_bits(), az32_m[k].to_bits());
+                }
+            }
+
+            // sample_uniform 1T == MT + parity vs position_latlon_scalar
+            let (mut ula_1, mut ulo_1) = (vec![0.0; max_n], vec![0.0; max_n]);
+            let (mut ula_m, mut ulo_m) = (vec![0.0; max_n], vec![0.0; max_n]);
+            line.sample_uniform(
+                max_n,
+                4_500.0,
+                true,
+                &mut ula_1,
+                &mut ulo_1,
+                ExecOpts::SERIAL,
+            );
+            line.sample_uniform(max_n, 4_500.0, true, &mut ula_m, &mut ulo_m, par_opts);
+            for k in 0..max_n {
+                assert_eq!(ula_1[k].to_bits(), ula_m[k].to_bits());
+                assert_eq!(ulo_1[k].to_bits(), ulo_m[k].to_bits());
+                let (sla, slo) = line.position_latlon_scalar((k as f64) * 4_500.0);
+                assert!((ula_1[k] - sla).abs() < 1e-11);
+                let mut dlo = (ulo_1[k] - slo).abs();
+                if dlo > 180.0 {
+                    dlo = 360.0 - dlo;
+                }
+                assert!(dlo < 1e-11);
+            }
+        }
+
+        // geodesic_intermediate 1T == MT
+        #[cfg(any(feature = "std", feature = "alloc"))]
+        {
+            let par_opts = ExecOpts {
+                parallel: true,
+                parallel_threshold: 64,
+                threads: Some(4),
+            };
+            let (ila1, ilo1) = geodesic_intermediate(
+                36.85,
+                -76.29,
+                50.80,
+                -1.09,
+                Some(2_053),
+                None,
+                true,
+                true,
+                ExecOpts::SERIAL,
+            )
+            .unwrap();
+            let (ilam, ilom) = geodesic_intermediate(
+                36.85,
+                -76.29,
+                50.80,
+                -1.09,
+                Some(2_053),
+                None,
+                true,
+                true,
+                par_opts,
+            )
+            .unwrap();
+            assert_eq!(ila1.len(), 2_053);
+            for k in 0..2_053 {
+                assert_eq!(ila1[k].to_bits(), ilam[k].to_bits());
+                assert_eq!(ilo1[k].to_bits(), ilom[k].to_bits());
+            }
+        }
+    }
 }

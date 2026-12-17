@@ -4,6 +4,7 @@
 #![allow(unsafe_code)]
 
 use dromic_core::nearest_rhumb::rhumb_nearest_on_path_prefilter;
+use dromic_core::spatial::EcefPointBvh;
 use dromic_core::table::{
     RHUMB_LINE_LEN, RHUMB_POINT_LEN, build_point_table as core_build_point_table,
     pack_rhumb_line as core_pack_rhumb_line, pack_rhumb_point as core_pack_rhumb_point,
@@ -16,10 +17,15 @@ use dromic_core::table::{
     table_ecef_dist_sq as core_table_ecef_dist_sq, table_inverse_1tok as core_table_inverse_1tok,
     table_inverse_edges as core_table_inverse_edges,
     table_nearest_k_geodesic as core_table_nearest_k_geodesic,
-    table_nearest_k_rhumb as core_table_nearest_k_rhumb, table_pdist_condensed, table_pdist_square,
+    table_nearest_k_geodesic_indexed as core_table_nearest_k_geodesic_indexed,
+    table_nearest_k_rhumb as core_table_nearest_k_rhumb,
+    table_nearest_k_rhumb_indexed as core_table_nearest_k_rhumb_indexed, table_pdist_condensed,
+    table_pdist_square,
     table_within_radius_ecef_candidates as core_table_within_radius_ecef_candidates,
     table_within_radius_geodesic as core_table_within_radius_geodesic,
+    table_within_radius_geodesic_indexed as core_table_within_radius_geodesic_indexed,
     table_within_radius_rhumb as core_table_within_radius_rhumb,
+    table_within_radius_rhumb_indexed as core_table_within_radius_rhumb_indexed,
 };
 use numpy::{PyArray1, PyArray2, PyArrayDyn, PyArrayMethods, PyUntypedArrayMethods};
 use pyo3::exceptions::PyValueError;
@@ -621,9 +627,45 @@ pub fn table_within_radius_ecef_candidates<'py>(
     Ok(PyArray1::from_vec(py, cands))
 }
 
+/// Immutable 3-D ECEF BVH spatial index for `O(log V)` multi-query `RhumbPointTable` searches.
+#[pyclass(frozen)]
+pub struct EcefPointIndex {
+    bvh: EcefPointBvh,
+}
+
+#[pymethods]
+impl EcefPointIndex {
+    /// Total number of source vertices (including invalid rows).
+    #[getter]
+    fn n_total(&self) -> usize {
+        self.bvh.n_total()
+    }
+
+    /// Number of valid finite vertices indexed in the BVH.
+    #[getter]
+    fn n_valid(&self) -> usize {
+        self.bvh.n_valid()
+    }
+}
+
+/// Build an immutable 3-D ECEF BVH spatial index from `(V, 3)` WGS84 ECEF coordinates.
+#[pyfunction]
+pub fn table_build_ecef_index(py: Python<'_>, ecef: &Bound<'_, PyAny>) -> PyResult<EcefPointIndex> {
+    let (ec_arr, v, ec_c) = extract_table_2d::<3>(ecef, "ecef")?;
+    if v == 0 {
+        return Ok(EcefPointIndex {
+            bvh: EcefPointBvh::build(&[]),
+        });
+    }
+    let ec = borrow_or_copy_2d::<3>(&ec_arr, v, ec_c);
+    let ec_s = ec.as_slice();
+    let bvh = maybe_detach(py, v, true, 2048, || EcefPointBvh::build(ec_s));
+    Ok(EcefPointIndex { bvh })
+}
+
 /// Fused ECEF-prefiltered exact rhumb `within_radius` query returning `(indices, distances)`.
 #[pyfunction]
-#[pyo3(signature = (state, ecef, lat, lon, radius_m, parallel=true, parallel_threshold=2048, threads=None))]
+#[pyo3(signature = (state, ecef, lat, lon, radius_m, parallel=true, parallel_threshold=2048, threads=None, index=None))]
 #[allow(clippy::too_many_arguments)]
 pub fn table_within_radius_rhumb<'py>(
     py: Python<'py>,
@@ -635,19 +677,35 @@ pub fn table_within_radius_rhumb<'py>(
     parallel: bool,
     parallel_threshold: usize,
     threads: Option<usize>,
+    index: Option<PyRef<'_, EcefPointIndex>>,
 ) -> PyResult<IdxDistPair<'py>> {
     let (st_arr, v_st, st_c) = extract_table_2d::<RHUMB_POINT_LEN>(state, "state")?;
+    if v_st == 0 {
+        let (_, v_ec, _) = extract_table_2d::<3>(ecef, "ecef")?;
+        if v_st != v_ec {
+            return Err(PyValueError::new_err(format!(
+                "state length {v_st} does not match ecef length {v_ec}."
+            )));
+        }
+        return Ok((
+            PyArray1::from_vec(py, Vec::new()),
+            PyArray1::from_vec(py, Vec::new()),
+        ));
+    }
+    if let Some(idx_ref) = index
+        && idx_ref.bvh.n_total() == v_st
+    {
+        let st = borrow_or_copy_2d::<RHUMB_POINT_LEN>(&st_arr, v_st, st_c);
+        let st_s = st.as_slice();
+        let bvh = &idx_ref.bvh;
+        let (idx, dist) = core_table_within_radius_rhumb_indexed(st_s, bvh, lat, lon, radius_m);
+        return Ok((PyArray1::from_vec(py, idx), PyArray1::from_vec(py, dist)));
+    }
     let (ec_arr, v_ec, ec_c) = extract_table_2d::<3>(ecef, "ecef")?;
     if v_st != v_ec {
         return Err(PyValueError::new_err(format!(
             "state length {v_st} does not match ecef length {v_ec}."
         )));
-    }
-    if v_st == 0 {
-        return Ok((
-            PyArray1::from_vec(py, Vec::new()),
-            PyArray1::from_vec(py, Vec::new()),
-        ));
     }
     let st = borrow_or_copy_2d::<RHUMB_POINT_LEN>(&st_arr, v_st, st_c);
     let ec = borrow_or_copy_2d::<3>(&ec_arr, v_ec, ec_c);
@@ -662,7 +720,7 @@ pub fn table_within_radius_rhumb<'py>(
 
 /// Fused streaming-ECEF binary-max-heap exact rhumb `nearest_k` query returning `(indices, distances)`.
 #[pyfunction]
-#[pyo3(signature = (state, ecef, lat, lon, k, parallel=true, parallel_threshold=2048, threads=None))]
+#[pyo3(signature = (state, ecef, lat, lon, k, parallel=true, parallel_threshold=2048, threads=None, index=None))]
 #[allow(clippy::too_many_arguments)]
 pub fn table_nearest_k_rhumb<'py>(
     py: Python<'py>,
@@ -674,19 +732,35 @@ pub fn table_nearest_k_rhumb<'py>(
     parallel: bool,
     parallel_threshold: usize,
     threads: Option<usize>,
+    index: Option<PyRef<'_, EcefPointIndex>>,
 ) -> PyResult<IdxDistPair<'py>> {
     let (st_arr, v_st, st_c) = extract_table_2d::<RHUMB_POINT_LEN>(state, "state")?;
+    if k == 0 || v_st == 0 {
+        let (_, v_ec, _) = extract_table_2d::<3>(ecef, "ecef")?;
+        if v_st != v_ec {
+            return Err(PyValueError::new_err(format!(
+                "state length {v_st} does not match ecef length {v_ec}."
+            )));
+        }
+        return Ok((
+            PyArray1::from_vec(py, Vec::new()),
+            PyArray1::from_vec(py, Vec::new()),
+        ));
+    }
+    if let Some(idx_ref) = index
+        && idx_ref.bvh.n_total() == v_st
+    {
+        let st = borrow_or_copy_2d::<RHUMB_POINT_LEN>(&st_arr, v_st, st_c);
+        let st_s = st.as_slice();
+        let bvh = &idx_ref.bvh;
+        let (idx, dist) = core_table_nearest_k_rhumb_indexed(st_s, bvh, lat, lon, k);
+        return Ok((PyArray1::from_vec(py, idx), PyArray1::from_vec(py, dist)));
+    }
     let (ec_arr, v_ec, ec_c) = extract_table_2d::<3>(ecef, "ecef")?;
     if v_st != v_ec {
         return Err(PyValueError::new_err(format!(
             "state length {v_st} does not match ecef length {v_ec}."
         )));
-    }
-    if k == 0 || v_st == 0 {
-        return Ok((
-            PyArray1::from_vec(py, Vec::new()),
-            PyArray1::from_vec(py, Vec::new()),
-        ));
     }
     let st = borrow_or_copy_2d::<RHUMB_POINT_LEN>(&st_arr, v_st, st_c);
     let ec = borrow_or_copy_2d::<3>(&ec_arr, v_ec, ec_c);
@@ -701,7 +775,7 @@ pub fn table_nearest_k_rhumb<'py>(
 
 /// Fused ECEF-prefiltered exact geodesic `within_radius` query returning `(indices, distances)`.
 #[pyfunction]
-#[pyo3(signature = (state, ecef, lat, lon, radius_m, parallel=true, parallel_threshold=1024, threads=None))]
+#[pyo3(signature = (state, ecef, lat, lon, radius_m, parallel=true, parallel_threshold=1024, threads=None, index=None))]
 #[allow(clippy::too_many_arguments)]
 pub fn table_within_radius_geodesic<'py>(
     py: Python<'py>,
@@ -713,19 +787,35 @@ pub fn table_within_radius_geodesic<'py>(
     parallel: bool,
     parallel_threshold: usize,
     threads: Option<usize>,
+    index: Option<PyRef<'_, EcefPointIndex>>,
 ) -> PyResult<IdxDistPair<'py>> {
     let (st_arr, v_st, st_c) = extract_table_2d::<RHUMB_POINT_LEN>(state, "state")?;
+    if v_st == 0 {
+        let (_, v_ec, _) = extract_table_2d::<3>(ecef, "ecef")?;
+        if v_st != v_ec {
+            return Err(PyValueError::new_err(format!(
+                "state length {v_st} does not match ecef length {v_ec}."
+            )));
+        }
+        return Ok((
+            PyArray1::from_vec(py, Vec::new()),
+            PyArray1::from_vec(py, Vec::new()),
+        ));
+    }
+    if let Some(idx_ref) = index
+        && idx_ref.bvh.n_total() == v_st
+    {
+        let st = borrow_or_copy_2d::<RHUMB_POINT_LEN>(&st_arr, v_st, st_c);
+        let st_s = st.as_slice();
+        let bvh = &idx_ref.bvh;
+        let (idx, dist) = core_table_within_radius_geodesic_indexed(st_s, bvh, lat, lon, radius_m);
+        return Ok((PyArray1::from_vec(py, idx), PyArray1::from_vec(py, dist)));
+    }
     let (ec_arr, v_ec, ec_c) = extract_table_2d::<3>(ecef, "ecef")?;
     if v_st != v_ec {
         return Err(PyValueError::new_err(format!(
             "state length {v_st} does not match ecef length {v_ec}."
         )));
-    }
-    if v_st == 0 {
-        return Ok((
-            PyArray1::from_vec(py, Vec::new()),
-            PyArray1::from_vec(py, Vec::new()),
-        ));
     }
     let st = borrow_or_copy_2d::<RHUMB_POINT_LEN>(&st_arr, v_st, st_c);
     let ec = borrow_or_copy_2d::<3>(&ec_arr, v_ec, ec_c);
@@ -740,7 +830,7 @@ pub fn table_within_radius_geodesic<'py>(
 
 /// Fused streaming-ECEF binary-max-heap exact geodesic `nearest_k` query returning `(indices, distances)`.
 #[pyfunction]
-#[pyo3(signature = (state, ecef, lat, lon, k, parallel=true, parallel_threshold=1024, threads=None))]
+#[pyo3(signature = (state, ecef, lat, lon, k, parallel=true, parallel_threshold=1024, threads=None, index=None))]
 #[allow(clippy::too_many_arguments)]
 pub fn table_nearest_k_geodesic<'py>(
     py: Python<'py>,
@@ -752,19 +842,35 @@ pub fn table_nearest_k_geodesic<'py>(
     parallel: bool,
     parallel_threshold: usize,
     threads: Option<usize>,
+    index: Option<PyRef<'_, EcefPointIndex>>,
 ) -> PyResult<IdxDistPair<'py>> {
     let (st_arr, v_st, st_c) = extract_table_2d::<RHUMB_POINT_LEN>(state, "state")?;
+    if k == 0 || v_st == 0 {
+        let (_, v_ec, _) = extract_table_2d::<3>(ecef, "ecef")?;
+        if v_st != v_ec {
+            return Err(PyValueError::new_err(format!(
+                "state length {v_st} does not match ecef length {v_ec}."
+            )));
+        }
+        return Ok((
+            PyArray1::from_vec(py, Vec::new()),
+            PyArray1::from_vec(py, Vec::new()),
+        ));
+    }
+    if let Some(idx_ref) = index
+        && idx_ref.bvh.n_total() == v_st
+    {
+        let st = borrow_or_copy_2d::<RHUMB_POINT_LEN>(&st_arr, v_st, st_c);
+        let st_s = st.as_slice();
+        let bvh = &idx_ref.bvh;
+        let (idx, dist) = core_table_nearest_k_geodesic_indexed(st_s, bvh, lat, lon, k);
+        return Ok((PyArray1::from_vec(py, idx), PyArray1::from_vec(py, dist)));
+    }
     let (ec_arr, v_ec, ec_c) = extract_table_2d::<3>(ecef, "ecef")?;
     if v_st != v_ec {
         return Err(PyValueError::new_err(format!(
             "state length {v_st} does not match ecef length {v_ec}."
         )));
-    }
-    if k == 0 || v_st == 0 {
-        return Ok((
-            PyArray1::from_vec(py, Vec::new()),
-            PyArray1::from_vec(py, Vec::new()),
-        ));
     }
     let st = borrow_or_copy_2d::<RHUMB_POINT_LEN>(&st_arr, v_st, st_c);
     let ec = borrow_or_copy_2d::<3>(&ec_arr, v_ec, ec_c);

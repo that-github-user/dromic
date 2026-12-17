@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security Vulnerability (Private)
+    url: https://github.com/that-github-user/dromic/security/advisories/new
+    about: Privately report security vulnerabilities via GitHub Security Advisories.
+  - name: Documentation & API Reference
+    url: https://that-github-user.github.io/dromic/
+    about: Browse API docs, conventions, mathematical derivations, and the live browser playground.

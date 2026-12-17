@@ -5,6 +5,7 @@
 Pure-Rust, multi-ISA SIMD (`AVX-512`, `AVX2+FMA`, `AArch64 NEON`, `Scalar`) and optional fork-safe Rayon geodesy core for WGS84 and arbitrary ellipsoids (`|f| <= 0.01`, oblate, spherical, and prolate).
 
 - **Nanometer accuracy**: Karney (2013) order-6 geodesics (`<= 15 nanometers` max error globally, including poles, equator, short legs, and near-antipodal `Astroid` conjugate points) and Karney (2024) order-6 rhumb lines (`<= 25 nanometers`).
+- **Unified `Ellipsoid` facade & typed errors**: High-level [`Ellipsoid`](https://docs.rs/dromic-core/latest/dromic_core/struct.Ellipsoid.html) with all 7 standard presets (`WGS84`, `GRS80`, `NAD83`, `CLARKE1866`, `FAI_SPHERE`, `MARS`, `MOON`), typed [`DromicError`](https://docs.rs/dromic-core/latest/dromic_core/enum.DromicError.html) (`#[non_exhaustive]`, `core::error::Error`), and typed [`RhumbLine`](https://docs.rs/dromic-core/latest/dromic_core/struct.RhumbLine.html) / [`RhumbPointTable`](https://docs.rs/dromic-core/latest/dromic_core/struct.RhumbPointTable.html) wrappers.
 - **Multi-ISA SIMD + `0-ULP` determinism**: Runtime-dispatched `SimdF64` engine (`AVX-512` 8-lane, `AVX2+FMA` 4-lane, `NEON` 2-lane, `Scalar` 1-lane) with bounded-domain Remez transcendental math (`<= 0.59 ULP`), `0-ULP` cross-ISA bit-identity (`scalar == neon == avx2 == avx512`), and `0-ULP` `1T == MT` determinism via lane-aligned tiling.
 - **Safe Rust & `#![no_std]` compatible**: Crate-wide `#![deny(unsafe_code)]` with `unsafe` quarantined strictly to minimal `std::arch` intrinsic wrappers in `simd::arch` and target-feature dispatch in `simd`. Works in embedded `#![no_std]` targets via `default-features = false, features = ["libm"]`.
 - **Zero C/C++ dependencies**: No `PROJ`, `GEOS`, or `GeographicLib` native libraries required.
@@ -13,47 +14,59 @@ Pure-Rust, multi-ISA SIMD (`AVX-512`, `AVX2+FMA`, `AArch64 NEON`, `Scalar`) and 
 
 | Feature | Default | Description |
 | --- | :---: | --- |
-| `alloc` | No | Enables heap-allocated helpers (`Vec`/`BinaryHeap` spatial queries, `geodesic_intermediate`, `geodesic_rhumb_intersections_within_scalar`, `nearest_path`, and matrix/table queries) in `#![no_std]` environments. |
+| `alloc` | No | Enables heap-allocated helpers (`Vec`/`BinaryHeap` spatial queries, `RhumbPointTable`, `geodesic_intermediate`, `geodesic_rhumb_intersections_within`, `nearest_path`, and matrix/table queries) in `#![no_std]` environments. |
 | `std` | Yes | Standard library math, `alloc`, runtime CPU feature detection (`DROMIC_SIMD`), and spatial/table helpers. |
-| `rayon` | Yes | Fork-safe multi-core Rayon parallelism via [`ExecOpts`](https://docs.rs/dromic-core/latest/dromic_core/pool/struct.ExecOpts) (never initializes Rayon when `threads == Some(1)` or `!parallel`). Implies `std`. |
+| `rayon` | Yes | Fork-safe multi-core Rayon parallelism via [`ExecOpts`](https://docs.rs/dromic-core/latest/dromic_core/pool/struct.ExecOpts.html) (never initializes Rayon when `threads == Some(1)` or `!parallel`). Implies `std`. |
 | `libm` | No | Pure-Rust `libm` elementary math backend for `#![no_std]` targets. |
+| `serde` | No | `Serialize`/`Deserialize` support for `DromicError`, `Ellipsoid`, `EllipsoidParams`, `GeodesicEllipsoid`, `GenInverseResult`, `GeodLineState`, `ExecOpts`, `GeodRhumbHit`, `SegmentIntersections`, `RhumbPoint`, `RhumbLine`, and `RhumbPointTable`. Works in `#![no_std]`. |
+| `geo-types` | No | Bidirectional `From`/`Into` conversions for `geo_types::Point`, `Coord`, `LineString`, and hole-aware `Polygon` geodesic/rhumb area helpers (`geo_interop`). Implies `alloc`. |
 
 ### `Cargo.toml` (`std` + `rayon`)
 
 ```toml
 [dependencies]
-dromic-core = "0.8"
+dromic-core = "0.9"
 ```
 
-### `Cargo.toml` (`#![no_std]` + `libm`)
+### `Cargo.toml` (`#![no_std]` + `libm` + `serde`)
 
 ```toml
 [dependencies]
-dromic-core = { version = "0.8", default-features = false, features = ["libm"] }
+dromic-core = { version = "0.9", default-features = false, features = ["libm", "serde"] }
 ```
 
 ## Quick Start
 
-### WGS84 Geodesic Inverse & Direct
+### Unified `Ellipsoid` Facade (WGS84 & Planetary Presets)
 
 ```rust
-use dromic_core::geodesic::scalar::{geodesic_direct_scalar, geodesic_inverse_scalar};
+use dromic_core::{DromicError, Ellipsoid};
 
 // Norfolk, VA -> Portsmouth, UK (latitude first, degrees, meters)
-let (azi1, azi2, s12) = geodesic_inverse_scalar(36.85, -76.29, 50.80, -1.09);
+let (azi1, azi2, s12) = Ellipsoid::WGS84.geodesic_inverse(36.85, -76.29, 50.80, -1.09);
 assert!((s12 - 5_970_583.542).abs() < 1e-3);
 assert!((0.0..360.0).contains(&azi1) && (0.0..360.0).contains(&azi2));
 
 // Exact round-trip back to Portsmouth
-let (lat2, lon2, _) = geodesic_direct_scalar(36.85, -76.29, azi1, s12);
+let (lat2, lon2, _) = Ellipsoid::WGS84.geodesic_direct(36.85, -76.29, azi1, s12);
 assert!((lat2 - 50.80).abs() < 1e-11);
 assert!((lon2 - (-1.09)).abs() < 1e-11);
+
+// Built-in planetary & geodetic presets (WGS84, GRS80, NAD83, CLARKE1866, FAI_SPHERE, MARS, MOON)
+let mars_dist = Ellipsoid::MARS.geodesic_distance(0.0, 0.0, 10.0, 10.0);
+assert!(mars_dist > 800_000.0);
+
+// Typed error handling for invalid parameters
+assert!(matches!(
+    Ellipsoid::new(6_378_137.0, 0.05),
+    Err(DromicError::InvalidFlattening { .. })
+));
 ```
 
 ### Multi-ISA SIMD Batch with Fork-Safe `ExecOpts`
 
 ```rust
-use dromic_core::geodesic::batch::geodesic_inverse_batch_f64;
+use dromic_core::Ellipsoid;
 use dromic_core::pool::ExecOpts;
 use dromic_core::simd::active_isa;
 
@@ -67,7 +80,7 @@ let mut azi2 = [0.0; 8];
 let mut s12 = [0.0; 8];
 
 // Use ExecOpts::SERIAL for guaranteed single-threaded execution, or ExecOpts::default() for Rayon
-geodesic_inverse_batch_f64(
+Ellipsoid::WGS84.geodesic_inverse_batch(
     &lat1,
     &lon1,
     &lat2,
@@ -80,57 +93,60 @@ geodesic_inverse_batch_f64(
 println!("Active ISA: {}, first leg: {:.3} m", active_isa().as_str(), s12[0]);
 ```
 
-### Custom Ellipsoids, Rhumb Lines, Polygons & Geometry
+### Polygons, Rhumb Lines & Intersections
 
 ```rust
-use dromic_core::ellipsoid::EllipsoidParams;
-use dromic_core::geodesic::polygon::geodesic_polygon_area_perimeter;
-use dromic_core::geodesic::scalar::{GeodesicEllipsoid, geodesic_distance_ellipsoid_scalar};
-use dromic_core::geometry::{
-    geodesic_cross_track_scalar, geodesic_intersect_scalar, geodesic_rhumb_intersect_scalar,
-};
-use dromic_core::rhumb::polygon::rhumb_polygon_area_perimeter;
-use dromic_core::rhumb::scalar::rhumb_inverse_ellipsoid_scalar;
-
-// Custom planetary ellipsoid (Mars IAU 2000)
-let mars_geod = GeodesicEllipsoid::new(3_396_190.0, 1.0 / 169.894_447_223_611_8).unwrap();
-let mars_dist = geodesic_distance_ellipsoid_scalar(0.0, 0.0, 10.0, 10.0, &mars_geod);
-assert!(mars_dist > 800_000.0);
-
-let sphere = EllipsoidParams::new(6_371_000.0, 0.0).unwrap();
-let (r_azi, r_s12) = rhumb_inverse_ellipsoid_scalar(10.0, 20.0, 30.0, 40.0, &sphere);
-assert!(r_azi > 0.0 && r_s12 > 0.0);
+use dromic_core::geometry::{geodesic_cross_track_scalar, geodesic_intersect_scalar};
+use dromic_core::{Ellipsoid, RhumbLine};
 
 // WGS84 geodesic & rhumb polygon area + perimeter (counter-clockwise positive)
 let (g_area, g_perim) =
-    geodesic_polygon_area_perimeter(&[0.0, 0.0, 1.0, 1.0], &[0.0, 1.0, 1.0, 0.0], false);
+    Ellipsoid::WGS84.geodesic_polygon_area_perimeter(&[0.0, 0.0, 1.0, 1.0], &[0.0, 1.0, 1.0, 0.0], false);
 let (r_area, r_perim) =
-    rhumb_polygon_area_perimeter(&[0.0, 0.0, 1.0, 1.0], &[0.0, 1.0, 1.0, 0.0], false);
+    Ellipsoid::WGS84.rhumb_polygon_area_perimeter(&[0.0, 0.0, 1.0, 1.0], &[0.0, 1.0, 1.0, 0.0], false);
 assert!((g_area - 12_308_778_361.47).abs() < 1.0 && g_perim > 440_000.0);
 assert!((r_area - g_area).abs() < 1e6 && r_perim > 440_000.0);
 
+// Typed RhumbLine wrapper
+let (line, dist) = RhumbLine::from_inverse(36.85, -76.29, 50.80, -1.09);
+let (end_lat, end_lon) = line.position(dist);
+assert!((end_lat - 50.80).abs() < 1e-11 && (end_lon - (-1.09)).abs() < 1e-11);
+
 // Geodesic-geodesic & loxodrome-orthodrome intersections + cross-track distance
 let (ix_lat, ix_lon, _, _) = geodesic_intersect_scalar(0.0, 0.0, 45.0, 0.0, 2.0, 315.0);
-let (gr_lat, gr_lon, _, _) = geodesic_rhumb_intersect_scalar(0.0, 0.0, 45.0, 0.0, 2.0, 315.0);
+let hits = Ellipsoid::WGS84.geodesic_rhumb_segment_intersections(
+    0.0, 0.0, 20.0, 20.0, 20.0, 0.0, 0.0, 20.0,
+);
 let (xtd_m, atd_m) = geodesic_cross_track_scalar(0.0, 0.0, 0.0, 10.0, 1.0, 5.0, false);
 assert!(ix_lat > 0.0 && (ix_lon - 1.0).abs() < 1e-6);
-assert!(gr_lat > 0.0 && (gr_lon - 1.0).abs() < 1e-3);
+assert_eq!(hits.len(), 1);
+assert!(hits[0].lat > 0.0);
 assert!(xtd_m < 0.0 && atd_m > 500_000.0);
+```
+
+## Runnable Examples
+
+```sh
+cargo run -p dromic-core --example scalar_geodesy
+cargo run -p dromic-core --example batch_simd
+cargo run -p dromic-core --example loxodrome_orthodrome
+cargo run -p dromic-core --example custom_ellipsoid
 ```
 
 ## Module Overview
 
+- `ellipsoid`: Unified [`Ellipsoid`](https://docs.rs/dromic-core/latest/dromic_core/struct.Ellipsoid.html) facade, 7 standard presets (`WGS84`, `GRS80`, `NAD83`, `CLARKE1866`, `FAI_SPHERE`, `MARS`, `MOON`), and packed 29-`f64` `EllipsoidParams`.
+- `error`: Typed `#![no_std]` [`DromicError`](https://docs.rs/dromic-core/latest/dromic_core/enum.DromicError.html) enum and `Result<T>` alias.
 - `geodesic`: Karney (2013) order-6 scalar & SIMD batch solvers (`scalar`, `simd`, `batch`), precomputed `GeodLineState` (`line`), pairwise `cdist`/`pdist` (`matrix`), compensated polygon area (`polygon`), and rational series tables (`constants`).
 - `rhumb`: Karney (2024a/b) order-6 loxodrome scalar & SIMD batch solvers (`scalar`, `batch`), pairwise matrices (`matrix`), and exact compensated rhumb polygon area & perimeter (`polygon`).
-- `geometry`: Ellipsoidal geodesic–geodesic line/segment intersections (`intersect`), ellipsoidal loxodrome–orthodrome (rhumb–geodesic) intersections (`rhumb_geodesic`), geodesic & rhumb cross-track / along-track distance (`cross_track`), and Schur-Bow ECEF-prefiltered nearest-point-on-path (`nearest_path`).
-- `ellipsoid`, `constants`, `math`: Validated ellipsoid parameter structs (`EllipsoidParams`), WGS84 & auxiliary latitude constants, and degree-exact quadrant/octant trigonometry (`sincosd`, `atan2d`, `ang_diff`, `wrap_lon180`).
-- `simd`: Runtime-dispatched multi-ISA `SimdF64` engine (`active_isa`, `dispatch`) and bounded-domain Remez transcendental math (`simd::math`).
-- `pool`: Fork-safe `ExecOpts` and lane-aligned Rayon tile scheduling.
-- `table` & `nearest_rhumb`: Packed zero-copy vertex/line tables and spatial radius / k-NN queries.
+- `rhumb_types` & `table` & `nearest_rhumb`: Typed `RhumbPoint`, `RhumbLine`, and `RhumbPointTable` wrappers, packed zero-copy vertex/line tables, and spatial radius / k-NN queries.
+- `geometry`: Ellipsoidal geodesic–geodesic line/segment intersections (`intersect`), ellipsoidal loxodrome–orthodrome (rhumb–geodesic) intersections (`rhumb_geodesic`, `SegmentIntersections`), geodesic & rhumb cross-track / along-track distance (`cross_track`), and Schur-Bow ECEF-prefiltered nearest-point-on-path (`nearest_path`).
+- `geo_interop` *(feature `geo-types`)*: `LatLon`, `From`/`Into` conversions for `geo_types::{Point, Coord, LineString, MultiPoint}`, and hole-aware `Polygon` area/perimeter helpers.
+- `constants`, `math`, `simd`, `pool`: WGS84 & auxiliary latitude constants, degree-exact quadrant/octant trigonometry, runtime-dispatched multi-ISA `SimdF64` engine, and fork-safe `ExecOpts`.
 
 ## Conventions
 
-- **Coordinate order**: Latitude first `(lat, lon)` in degrees; distances in meters; areas in square meters.
+- **Coordinate order**: Latitude first `(lat, lon)` in degrees; distances in meters; areas in square meters. (When using `feature = "geo-types"`, `geo_types` `(x = lon, y = lat)` coordinates are converted automatically.)
 - **Angles**: Forward azimuths in `[0, 360)`, longitudes in `[-180, 180)`, canonical `+0.0` (never `-0.0`).
 - **Invalid inputs**: `|lat| > 90`, `NaN`, or `±Inf` propagate `NaN` cleanly without panicking.
 

@@ -1,5 +1,5 @@
 //! Fused native Rust WGS84 and arbitrary-ellipsoid geometry solvers (`intersect`,
-//! `rhumb_geodesic`, `cross_track`, `nearest_path`).
+//! `rhumb_geodesic`, `rhumb_rhumb`, `cross_track`, `nearest_path`).
 //!
 //! All solvers are 100% safe Rust (`#![deny(unsafe_code)]`), preserve strict `0-ULP`
 //! single-thread / multi-thread determinism (`1T == MT`) via `crate::pool`, and avoid
@@ -26,6 +26,7 @@ pub mod cross_track;
 pub mod intersect;
 pub mod nearest_path;
 pub mod rhumb_geodesic;
+pub mod rhumb_rhumb;
 
 use crate::geodesic::line::GeodLineState;
 
@@ -81,4 +82,11 @@ pub use rhumb_geodesic::{
 pub use rhumb_geodesic::{
     geodesic_rhumb_intersections_within_ellipsoid_scalar,
     geodesic_rhumb_intersections_within_scalar,
+};
+pub use rhumb_rhumb::{
+    MAX_RHUMB_SEGMENT_HITS, RhumbHit, RhumbSegmentIntersections, RhumbSegmentIntersectionsIter,
+    rhumb_intersect_batch, rhumb_intersect_ellipsoid_batch, rhumb_intersect_ellipsoid_scalar,
+    rhumb_intersect_scalar, rhumb_segment_intersect_batch, rhumb_segment_intersect_ellipsoid_batch,
+    rhumb_segment_intersect_ellipsoid_scalar, rhumb_segment_intersect_scalar,
+    rhumb_segment_intersections_ellipsoid_scalar, rhumb_segment_intersections_scalar,
 };

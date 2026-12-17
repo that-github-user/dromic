@@ -17,6 +17,7 @@ include = [
     "NOTICE",
     "README.md",
     "src/**",
+    "examples/**",
 ]
 
 [package.metadata.docs.rs]
@@ -25,11 +26,23 @@ rustdoc-args = ["--cfg", "docsrs"]
 
 [features]
 default = ["std", "rayon"]
-alloc = []
-std = ["alloc"]
+alloc = ["serde?/alloc"]
+std = ["alloc", "serde?/std"]
 rayon = ["dep:rayon", "std"]
 libm = ["dep:libm"]
+serde = ["dep:serde"]
+geo-types = ["dep:geo-types", "alloc"]
 
 [dependencies]
 rayon = { version = "1.10", optional = true }
 libm = { version = "0.2", optional = true }
+serde = { version = "1.0", default-features = false, features = ["derive"], optional = true }
+geo-types = { version = "0.7", default-features = false, optional = true }
+
+[[example]]
+name = "batch_simd"
+required-features = ["alloc"]
+
+[[example]]
+name = "loxodrome_orthodrome"
+required-features = ["alloc"]

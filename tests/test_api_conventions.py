@@ -267,16 +267,21 @@ def test_public_reexports_and_all_contract() -> None:
         "NAD83",
         "WGS84",
         "Ellipsoid",
+        "GeoArrowGeometries",
         "GeoArrowPointArray",
         "GeodesicBackend",
         "GeodesicLine",
+        "PolygonCoords",
         "RhumbBackend",
         "RhumbLine",
         "RhumbPoint",
         "RhumbPointTable",
         "__version__",
         "backend",
+        "from_geo_interface",
+        "from_geoarrow",
         "from_lonlat",
+        "from_wkb",
         "geodesic_azimuth",
         "geodesic_azimuth_scalar",
         "geodesic_backend",
@@ -324,6 +329,8 @@ def test_public_reexports_and_all_contract() -> None:
         "rhumb_distance",
         "rhumb_distance_scalar",
         "rhumb_intermediate",
+        "rhumb_intersect",
+        "rhumb_intersect_scalar",
         "rhumb_inverse",
         "rhumb_inverse_scalar",
         "rhumb_leg_lengths",
@@ -331,6 +338,9 @@ def test_public_reexports_and_all_contract() -> None:
         "rhumb_path_length",
         "rhumb_pdist",
         "rhumb_polygon_area_perimeter",
+        "rhumb_segment_intersect",
+        "rhumb_segment_intersect_scalar",
+        "rhumb_segment_intersections",
         "set_backend",
         "set_geodesic_backend",
         "set_geodesic_threads",
@@ -340,7 +350,7 @@ def test_public_reexports_and_all_contract() -> None:
         "to_geoarrow",
         "to_lonlat",
     ]
-    assert len(expected) == 80
+    assert len(expected) == 90
     assert dromic.__all__ == expected
     for name in expected:
         assert hasattr(dromic, name), f"Missing top-level export {name!r}"
@@ -410,12 +420,27 @@ def test_public_reexports_and_all_contract() -> None:
         ]
     )
     assert len(expected_rust_m4) == 39
+    expected_rust_m5 = sorted(
+        [
+            *expected_rust_m4,
+            "rhumb_intersect_scalar",
+            "rhumb_segment_intersect_scalar",
+            "rhumb_segment_intersections_scalar",
+        ]
+    )
+    assert len(expected_rust_m5) == 42
     abi = int(getattr(dromic_rs, "__abi_version__", 1))
     expected_rust = (
-        expected_rust_m4
-        if abi >= 4
+        expected_rust_m5
+        if abi >= 5
         else (
-            expected_rust_m3 if abi >= 3 else (expected_rust_m2 if abi >= 2 else expected_rust_m1)
+            expected_rust_m4
+            if abi >= 4
+            else (
+                expected_rust_m3
+                if abi >= 3
+                else (expected_rust_m2 if abi >= 2 else expected_rust_m1)
+            )
         )
     )
     assert drs.__all__ == expected_rust

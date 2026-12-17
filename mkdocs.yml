@@ -86,6 +86,7 @@ extra_javascript:
 nav:
   - Home: index.md
   - API Reference: api.md
+  - Playground: playground.md
   - Conventions & Recipes: conventions.md
   - Mathematical Derivation: derivation.md
   - Loxodrome–Orthodrome Paper: loxodrome-orthodrome.md

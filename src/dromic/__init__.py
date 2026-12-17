@@ -9,7 +9,7 @@ import math
 import os
 import threading
 import warnings
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import AbstractContextManager
 from typing import Any, Literal, NamedTuple, Protocol, overload
 
@@ -76,11 +76,19 @@ from dromic._geodesic import (
 )
 from dromic._interop import (
     CoordOrder,
+    GeoArrowGeometries,
     GeoArrowPointArray,
+    PolygonCoords,
+    _combine_polygon_with_holes,
     _from_arrow_1d_float64,
     _swap_xp_2d,
+    _unpack_polygon_and_holes,
+    _unpack_polyline_coords,
     _validate_coord_order,
+    from_geo_interface,
+    from_geoarrow,
     from_lonlat,
+    from_wkb,
     to_geoarrow,
     to_lonlat,
 )
@@ -108,6 +116,17 @@ from dromic._rhumb_array_api import (
     rhumb_leg_lengths_array_api,
     rhumb_path_length_array_api,
     rhumb_pdist_array_api,
+)
+from dromic._rhumb_intersect import (
+    _EMPTY_RHUMB_INTERSECT_BUNDLE,
+    _RhumbIntersectBundle,
+    _set_rhumb_intersect_bundle,
+    _set_rhumb_intersect_context_getter,
+    rhumb_intersect,
+    rhumb_intersect_scalar,
+    rhumb_segment_intersect,
+    rhumb_segment_intersect_scalar,
+    rhumb_segment_intersections,
 )
 from dromic._rhumb_numpy import (
     _check_rhumb_threads,
@@ -137,10 +156,10 @@ from dromic._rhumb_scalar import (
 )
 from dromic._types import ArrayInput, ArrayLike, FloatArray, ScalarInput
 
-__version__ = "0.8.0"
+__version__ = "0.9.0"
 
 RhumbBackend = Literal["numpy", "numba", "rust"]
-_EXPECTED_RUST_ABI: int = 4
+_EXPECTED_RUST_ABI: int = 5
 _RhumbScalarKernel = Callable[[float, float, float, float], tuple[float, float]]
 _RhumbScalarReduceKernel = Callable[[float, float, float, float], float]
 _RhumbNumbaPathKernel = Callable[[NDArray[Any], NDArray[Any]], float]
@@ -255,6 +274,17 @@ class _NumbaKernels(NamedTuple):
     rhumb_xtd_batch: Any = None
     rhumb_nearest_on_path_full_scalar: Any = None
     rhumb_nearest_on_path_full: Any = None
+    rhumb_intersect_scalar: Any = None
+    rhumb_intersect_batch: Any = None
+    ell_rhumb_intersect_scalar: Any = None
+    ell_rhumb_intersect_batch: Any = None
+    rhumb_seg_intersect_scalar: Any = None
+    rhumb_seg_intersect_batch: Any = None
+    ell_rhumb_seg_intersect_scalar: Any = None
+    ell_rhumb_seg_intersect_batch: Any = None
+    rhumb_seg_intersections_scalar: Any = None
+    ell_rhumb_seg_intersections_scalar: Any = None
+    table_build_ecef_index: Any = None
 
 
 class _BackendBundle(NamedTuple):
@@ -292,6 +322,7 @@ class _BackendBundle(NamedTuple):
     pdist_numba: Any
     lines_bundle: _LinesBundle
     ellipsoid_bundle: _EllipsoidBundle
+    rhumb_intersect_bundle: _RhumbIntersectBundle
     parallel: bool
     parallel_threshold: int
     rhumb_polygon: Any = None
@@ -331,6 +362,9 @@ def _make_bundle(
         eb = _EMPTY_ELLIPSOID_BUNDLE._replace(
             parallel=parallel, parallel_threshold=parallel_threshold
         )
+        rib = _EMPTY_RHUMB_INTERSECT_BUNDLE._replace(
+            parallel=parallel, parallel_threshold=parallel_threshold
+        )
         return _BackendBundle(
             name=name,
             inv_scalar=rhumb_inverse_scalar_math,
@@ -364,6 +398,7 @@ def _make_bundle(
             pdist_numba=None,
             lines_bundle=lb,
             ellipsoid_bundle=eb,
+            rhumb_intersect_bundle=rib,
             parallel=parallel,
             parallel_threshold=parallel_threshold,
             rhumb_polygon=None,
@@ -400,6 +435,7 @@ def _make_bundle(
         rhumb_xtd_batch=kern.rhumb_xtd_batch,
         rhumb_nearest_on_path_full_scalar=kern.rhumb_nearest_on_path_full_scalar,
         rhumb_nearest_on_path_full=kern.rhumb_nearest_on_path_full,
+        table_build_ecef_index=kern.table_build_ecef_index,
     )
     eb = _EllipsoidBundle(
         inv_scalar=kern.ell_inv_scalar,
@@ -415,6 +451,21 @@ def _make_bundle(
         parallel_threshold=parallel_threshold,
         accepts_threads=kern.accepts_threads,
         rhumb_polygon=kern.ell_rhumb_polygon,
+    )
+    rib = _RhumbIntersectBundle(
+        intersect_scalar=kern.rhumb_intersect_scalar,
+        intersect_batch=kern.rhumb_intersect_batch,
+        ell_intersect_scalar=kern.ell_rhumb_intersect_scalar,
+        ell_intersect_batch=kern.ell_rhumb_intersect_batch,
+        seg_intersect_scalar=kern.rhumb_seg_intersect_scalar,
+        seg_intersect_batch=kern.rhumb_seg_intersect_batch,
+        ell_seg_intersect_scalar=kern.ell_rhumb_seg_intersect_scalar,
+        ell_seg_intersect_batch=kern.ell_rhumb_seg_intersect_batch,
+        seg_intersections_scalar=kern.rhumb_seg_intersections_scalar,
+        ell_seg_intersections_scalar=kern.ell_rhumb_seg_intersections_scalar,
+        pack_ellipsoid_params=kern.ell_pack_params,
+        parallel=parallel,
+        parallel_threshold=parallel_threshold,
     )
     return _BackendBundle(
         name=name,
@@ -449,6 +500,7 @@ def _make_bundle(
         pdist_numba=kern.pdist_numba,
         lines_bundle=lb,
         ellipsoid_bundle=eb,
+        rhumb_intersect_bundle=rib,
         parallel=parallel,
         parallel_threshold=parallel_threshold,
         rhumb_polygon=kern.rhumb_polygon,
@@ -747,6 +799,21 @@ def _rust_kernels() -> _NumbaKernels:
         rhumb_xtd_batch=mod.rhumb_cross_track_batch,
         rhumb_nearest_on_path_full_scalar=mod.rhumb_nearest_on_path_full_scalar,
         rhumb_nearest_on_path_full=mod.rhumb_nearest_on_path_full,
+        rhumb_intersect_scalar=getattr(mod, "rhumb_intersect_scalar", None),
+        rhumb_intersect_batch=getattr(mod, "rhumb_intersect_batch", None),
+        ell_rhumb_intersect_scalar=getattr(mod, "rhumb_intersect_ellipsoid_scalar", None),
+        ell_rhumb_intersect_batch=getattr(mod, "rhumb_intersect_ellipsoid_batch", None),
+        rhumb_seg_intersect_scalar=getattr(mod, "rhumb_segment_intersect_scalar", None),
+        rhumb_seg_intersect_batch=getattr(mod, "rhumb_segment_intersect_batch", None),
+        ell_rhumb_seg_intersect_scalar=getattr(
+            mod, "rhumb_segment_intersect_ellipsoid_scalar", None
+        ),
+        ell_rhumb_seg_intersect_batch=getattr(mod, "rhumb_segment_intersect_ellipsoid_batch", None),
+        rhumb_seg_intersections_scalar=getattr(mod, "rhumb_segment_intersections_scalar", None),
+        ell_rhumb_seg_intersections_scalar=getattr(
+            mod, "rhumb_segment_intersections_ellipsoid_scalar", None
+        ),
+        table_build_ecef_index=getattr(mod, "table_build_ecef_index", None),
     )
     _RUST_MOD_CACHE = mod
     _RUST_KERNELS_CACHE = kern
@@ -958,6 +1025,10 @@ def _ellipsoid_ctx_getter() -> _EllipsoidBundle:
     return _active_bundle().ellipsoid_bundle
 
 
+def _rhumb_intersect_ctx_getter() -> _RhumbIntersectBundle:
+    return _active_bundle().rhumb_intersect_bundle
+
+
 def _publish_rhumb_dispatch_locked(b: _BackendBundle, ctx_active: bool) -> None:
     """Atomically publish `_RHUMB_DISPATCH` via a single reference write (caller holds lock)."""
     global _RHUMB_DISPATCH
@@ -1010,6 +1081,7 @@ def _apply_global_bundle_locked(b: _BackendBundle) -> None:
     _CURRENT_BUNDLE = b
     _set_lines_bundle(b.lines_bundle)
     _set_ellipsoid_bundle(b.ellipsoid_bundle)
+    _set_rhumb_intersect_bundle(b.rhumb_intersect_bundle)
     _publish_rhumb_dispatch_locked(b, _ACTIVE_CTX_COUNT > 0)
 
 
@@ -1021,6 +1093,7 @@ def _ctx_enter() -> None:
             _publish_rhumb_dispatch_locked(_CURRENT_BUNDLE, True)
             _set_lines_context_getter(_lines_ctx_getter)
             _set_ellipsoid_context_getter(_ellipsoid_ctx_getter)
+            _set_rhumb_intersect_context_getter(_rhumb_intersect_ctx_getter)
 
 
 def _ctx_exit() -> None:
@@ -1031,6 +1104,7 @@ def _ctx_exit() -> None:
             _publish_rhumb_dispatch_locked(_CURRENT_BUNDLE, False)
             _set_lines_context_getter(None)
             _set_ellipsoid_context_getter(None)
+            _set_rhumb_intersect_context_getter(None)
 
 
 def _apply_global_geod_bundle_locked(gb: _GeodesicBundle) -> None:
@@ -2766,21 +2840,38 @@ def _as_rhumb_vertices(lats: ArrayLike, lons: ArrayLike) -> tuple[NDArray[Any], 
 
 @overload
 def rhumb_leg_lengths(
-    lats: ArrayInput, lons: ArrayInput, *, threads: int | None = None
+    lats: ArrayInput,
+    lons: ArrayInput | None = None,
+    *,
+    order: CoordOrder = "latlon",
+    threads: int | None = None,
 ) -> FloatArray: ...
 
 
 @overload
-def rhumb_leg_lengths(lats: Any, lons: Any, *, threads: int | None = None) -> Any: ...
+def rhumb_leg_lengths(
+    lats: Any,
+    lons: Any = None,
+    *,
+    order: CoordOrder = "latlon",
+    threads: int | None = None,
+) -> Any: ...
 
 
-def rhumb_leg_lengths(lats: Any, lons: Any, *, threads: int | None = None) -> Any:
+def rhumb_leg_lengths(
+    lats: Any,
+    lons: Any = None,
+    *,
+    order: CoordOrder = "latlon",
+    threads: int | None = None,
+) -> Any:
     """Return the WGS84 rhumb length (meters) of each leg of a polyline.
 
-    Vertex-hoisted: per-vertex trigonometry and isometric/rectifying latitude series
-    are evaluated once per vertex rather than twice per leg. Returns shape
-    `(max(0, M - 1),)`; legs touching a domain-invalid vertex are `NaN`. Supports
-    NumPy arrays and Python Array API tensors.
+    Accepts either separate 1-D `(lats, lons)` arrays or a single `(N, 2)` coordinate array
+    (pass `order='lonlat'` for GIS `(lon, lat)` order). Vertex-hoisted: per-vertex
+    trigonometry and isometric/rectifying latitude series are evaluated once per vertex
+    rather than twice per leg. Returns shape `(max(0, M - 1),)`; legs touching a
+    domain-invalid vertex are `NaN`. Supports NumPy arrays and Python Array API tensors.
 
     Examples
     --------
@@ -2788,6 +2879,7 @@ def rhumb_leg_lengths(lats: Any, lons: Any, *, threads: int | None = None) -> An
     >>> [round(float(x), 2) for x in dromic.rhumb_leg_lengths([0.0, 0.0, 0.0], [0.0, 1.0, 2.0])]
     [111319.49, 111319.49]
     """
+    lats, lons = _unpack_polyline_coords(lats, lons, order=order)
     if _is_foreign_xp(lats) or _is_foreign_xp(lons):
         if threads is not None:
             raise ValueError("threads= is only supported for NumPy ndarray inputs.")
@@ -2817,20 +2909,38 @@ def rhumb_leg_lengths(lats: Any, lons: Any, *, threads: int | None = None) -> An
 
 @overload
 def rhumb_path_length(
-    lats: ArrayInput, lons: ArrayInput, *, threads: int | None = None
+    lats: ArrayInput,
+    lons: ArrayInput | None = None,
+    *,
+    order: CoordOrder = "latlon",
+    threads: int | None = None,
 ) -> float: ...
 
 
 @overload
-def rhumb_path_length(lats: Any, lons: Any, *, threads: int | None = None) -> Any: ...
+def rhumb_path_length(
+    lats: Any,
+    lons: Any = None,
+    *,
+    order: CoordOrder = "latlon",
+    threads: int | None = None,
+) -> Any: ...
 
 
-def rhumb_path_length(lats: Any, lons: Any, *, threads: int | None = None) -> Any:
+def rhumb_path_length(
+    lats: Any,
+    lons: Any = None,
+    *,
+    order: CoordOrder = "latlon",
+    threads: int | None = None,
+) -> Any:
     """Return the total WGS84 rhumb length (meters) of a polyline.
 
-    `M <= 1` returns `0.0`; any domain-invalid vertex returns `NaN`. Supports
-    NumPy arrays (returning a native `float`) and Python Array API tensors
-    (returning a 0-D same-backend tensor without host synchronization).
+    Accepts either separate 1-D `(lats, lons)` arrays or a single `(N, 2)` coordinate array
+    (pass `order='lonlat'` for GIS `(lon, lat)` order). `M <= 1` returns `0.0`; any
+    domain-invalid vertex returns `NaN`. Supports NumPy arrays (returning a native `float`)
+    and Python Array API tensors (returning a 0-D same-backend tensor without host
+    synchronization).
 
     Examples
     --------
@@ -2838,6 +2948,7 @@ def rhumb_path_length(lats: Any, lons: Any, *, threads: int | None = None) -> An
     >>> round(dromic.rhumb_path_length([0.0, 0.0, 0.0], [0.0, 1.0, 2.0]), 2)
     222638.98
     """
+    lats, lons = _unpack_polyline_coords(lats, lons, order=order)
     if _is_foreign_xp(lats) or _is_foreign_xp(lons):
         if threads is not None:
             raise ValueError("threads= is only supported for NumPy ndarray inputs.")
@@ -3010,14 +3121,44 @@ def rhumb_intermediate(
     return lats, lons
 
 
+def _rhumb_polygon_single(
+    lats: ArrayLike, lons: ArrayLike, *, is_poly: bool
+) -> tuple[float, float]:
+    la = _as_float64_masked_safe(lats)
+    lo = _as_float64_masked_safe(lons)
+    if la.ndim != 1 or lo.ndim != 1 or la.shape != lo.shape:
+        raise ValueError(
+            f"lats and lons must be 1-D arrays of equal length, got shapes {la.shape} and "
+            f"{lo.shape}."
+        )
+    if la.shape[0] <= 1:
+        return 0.0, 0.0
+    bundle = _current_rhumb_bundle()
+    if bundle.rhumb_polygon is not None:
+        area_r, perim_r = bundle.rhumb_polygon(la, lo, is_poly)
+        af = float(area_r)
+        pf = float(perim_r)
+        return (0.0 if af == 0.0 else af), (0.0 if pf == 0.0 else pf)
+    return rhumb_polygon_area_perimeter_numpy(la, lo, polyline=is_poly)
+
+
 def rhumb_polygon_area_perimeter(
-    lats: ArrayLike, lons: ArrayLike, *, polyline: bool = False
+    lats: Any,
+    lons: Any = None,
+    *,
+    polyline: bool = False,
+    order: CoordOrder = "latlon",
+    holes: Sequence[Any] | None = None,
 ) -> tuple[float, float]:
     """Return signed WGS84 rhumb polygon `(area_m2, perimeter_m)` using Karney (2024b).
 
-    Evaluates exact `O(n^6)` ellipsoidal rhumb-area Fourier integrals with cancellation-free
-    divided-difference Clenshaw summation and 106-bit Dekker/Shewchuk compensated
-    accumulation. Counter-clockwise vertex order yields positive area in
+    Accepts separate 1-D `(lats, lons)` arrays, a single `(N, 2)` coordinate array, or a
+    `PolygonCoords` object (pass `order='lonlat'` for GIS `(lon, lat)` order). Interior
+    hole rings may be passed via `holes=` or inside `PolygonCoords`; hole areas are
+    subtracted from the exterior area regardless of hole winding, and all ring perimeters
+    are summed. Evaluates exact `O(n^6)` ellipsoidal rhumb-area Fourier integrals with
+    cancellation-free divided-difference Clenshaw summation and 106-bit Dekker/Shewchuk
+    compensated accumulation. Counter-clockwise vertex order yields positive area in
     `(-area0/2, area0/2]`, matching `geodesic_polygon_area_perimeter`. The polygon is
     closed implicitly unless `polyline=True`, in which case `(0.0, path_length_m)` is
     returned without closing the final edge. `M <= 1` returns `(0.0, 0.0)`, `M == 2`
@@ -3026,11 +3167,18 @@ def rhumb_polygon_area_perimeter(
 
     Parameters
     ----------
-    lats, lons : array_like
-        1-D equal-length arrays of polygon vertex latitudes and longitudes in degrees.
+    lats : array_like or PolygonCoords
+        1-D array of vertex latitudes (with `lons`), a `(N, 2)` coordinate array, or a
+        `PolygonCoords` object.
+    lons : array_like or None, optional
+        1-D array of vertex longitudes (omit when passing `(N, 2)` coords or `PolygonCoords`).
     polyline : bool, default False
         If `True`, compute open-polyline length `(0.0, path_length_m)` without closing
         the final edge.
+    order : {'latlon', 'lonlat'}, default 'latlon'
+        Coordinate order of vertex inputs (`'lonlat'` for GIS `(lon, lat)` order).
+    holes : Sequence or None, default None
+        Optional sequence of interior hole rings (each a `(K, 2)` array or `(lats, lons)` tuple).
 
     Returns
     -------
@@ -3049,22 +3197,16 @@ def rhumb_polygon_area_perimeter(
     >>> (round(area / 1e9, 3), round(perim, 1))
     (12.308, 443770.9)
     """
-    la = _as_float64_masked_safe(lats)
-    lo = _as_float64_masked_safe(lons)
-    if la.ndim != 1 or lo.ndim != 1 or la.shape != lo.shape:
-        raise ValueError(
-            f"lats and lons must be 1-D arrays of equal length, got shapes {la.shape} and "
-            f"{lo.shape}."
-        )
-    if la.shape[0] <= 1:
-        return 0.0, 0.0
-    bundle = _current_rhumb_bundle()
-    if bundle.rhumb_polygon is not None:
-        area_r, perim_r = bundle.rhumb_polygon(la, lo, bool(polyline))
-        af = float(area_r)
-        pf = float(perim_r)
-        return (0.0 if af == 0.0 else af), (0.0 if pf == 0.0 else pf)
-    return rhumb_polygon_area_perimeter_numpy(la, lo, polyline=bool(polyline))
+    is_poly = bool(polyline)
+    ext_la, ext_lo, hole_pairs = _unpack_polygon_and_holes(
+        lats, lons, order=order, holes=holes, polyline=is_poly
+    )
+    return _combine_polygon_with_holes(
+        ext_la,
+        ext_lo,
+        hole_pairs,
+        lambda a, b: _rhumb_polygon_single(a, b, is_poly=is_poly),
+    )
 
 
 # Bind top-level WGS84 rhumb dispatch into `_ellipsoid` once at import time so
@@ -3167,16 +3309,21 @@ __all__ = [
     "NAD83",
     "WGS84",
     "Ellipsoid",
+    "GeoArrowGeometries",
     "GeoArrowPointArray",
     "GeodesicBackend",
     "GeodesicLine",
+    "PolygonCoords",
     "RhumbBackend",
     "RhumbLine",
     "RhumbPoint",
     "RhumbPointTable",
     "__version__",
     "backend",
+    "from_geo_interface",
+    "from_geoarrow",
     "from_lonlat",
+    "from_wkb",
     "geodesic_azimuth",
     "geodesic_azimuth_scalar",
     "geodesic_backend",
@@ -3224,6 +3371,8 @@ __all__ = [
     "rhumb_distance",
     "rhumb_distance_scalar",
     "rhumb_intermediate",
+    "rhumb_intersect",
+    "rhumb_intersect_scalar",
     "rhumb_inverse",
     "rhumb_inverse_scalar",
     "rhumb_leg_lengths",
@@ -3231,6 +3380,9 @@ __all__ = [
     "rhumb_path_length",
     "rhumb_pdist",
     "rhumb_polygon_area_perimeter",
+    "rhumb_segment_intersect",
+    "rhumb_segment_intersect_scalar",
+    "rhumb_segment_intersections",
     "set_backend",
     "set_geodesic_backend",
     "set_geodesic_threads",

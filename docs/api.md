@@ -1,6 +1,6 @@
 # API Reference
 
-Complete searchable reference for all **80 public exports** of `dromic`, plus the optional direct-scalar accelerator modules [`dromic.rust`](#direct-rust-scalars-dromicrust) (**39 exports**) and [`dromic.numba`](#numba-device-kernels-dromicnumba) (**15 exports**). See [Conventions & Recipes](conventions.md) for coordinate ordering, broadcasting, `out=` buffers, `MaskedArray`, Array API, and GIS / GeoArrow interoperability rules.
+Complete searchable reference for all **90 public exports** of `dromic`, plus the optional direct-scalar accelerator modules [`dromic.rust`](#direct-rust-scalars-dromicrust) (**42 exports**) and [`dromic.numba`](#numba-device-kernels-dromicnumba) (**15 exports**). See [Conventions & Recipes](conventions.md) for coordinate ordering, broadcasting, `out=` buffers, `MaskedArray`, Array API, and GIS / GeoArrow interoperability rules.
 
 ---
 
@@ -63,6 +63,24 @@ Complete searchable reference for all **80 public exports** of `dromic`, plus th
 ::: dromic.geodesic_rhumb_segment_intersect
 ::: dromic.geodesic_rhumb_segment_intersect_scalar
 ::: dromic.geodesic_rhumb_segment_intersections
+::: dromic.rhumb_intersect
+::: dromic.rhumb_intersect_scalar
+::: dromic.rhumb_segment_intersect
+::: dromic.rhumb_segment_intersect_scalar
+::: dromic.rhumb_segment_intersections
+
+### Rhumb–Rhumb Intersection Semantics
+
+In unwrapped ellipsoidal Mercator coordinates $(\Lambda, \psi)$, every non-polar rhumb line with constant azimuth $\alpha$ is a straight line with unit tangent $(\sin\alpha, \cos\alpha)$.
+
+- **Sheet selection (`rhumb_intersect`)**: Because longitude wraps modulo $2\pi$, two non-parallel oblique (or meridian–oblique) rhumb lines intersect on an infinite discrete family of sheets $k \in \mathbb{Z}$. `rhumb_intersect` returns the primary crossing minimizing $|s_1| + |s_2|$ (breaking exact equal-weight ties $|\cos\alpha_1| = |\cos\alpha_2|$ by minimizing $\max(|s_1|, |s_2|)$, then higher latitude).
+- **Meridians and parallels**:
+    - A meridian ($\sin\alpha = 0$) and a parallel ($\cos\alpha = 0$) cross at a unique point $(\phi_{\text{par}}, \lambda_{\text{mer}})$.
+    - A parallel and an oblique line cross at a unique latitude crossing.
+    - Two distinct non-opposite meridians ($0^\circ < |\Delta\lambda| < 180^\circ$) intersect transversely at both poles ($\pm 90^\circ$); `rhumb_intersect` returns the closer pole minimizing $|s_1| + |s_2|$.
+- **Parallel or coincident lines**: Same-azimuth or antiparallel oblique loxodromes ($|\sin(\alpha_2 - \alpha_1)| \le 10^{-12}$), same or distinct parallels, and identical or opposite ($180^\circ$) meridians return `(nan, nan, nan, nan)` (or empty arrays for `rhumb_segment_intersections`).
+- **Pole limits**: When the nearest crossing of non-parallel oblique (or meridian–oblique) lines falls beyond IEEE-754 float64 polar latitude resolution ($|\psi| > 40$), the solver returns the exact finite-arc-length pole limit $(\pm 90^\circ, \lambda_{\text{pole}}, (\pm Q - u_1)/\cos\alpha_1, (\pm Q - u_2)/\cos\alpha_2)$.
+- **Finite segments (`rhumb_segment_intersect` / `rhumb_segment_intersections`)**: Each finite shortest rhumb segment spans $|\Delta\lambda| \le 180^\circ$. Two such segments can intersect `0`, `1`, or `2` times (for example, opposing $180^\circ$ eastward oblique segments meeting at both endpoints across the antimeridian, or two pole-to-pole meridians meeting at both poles). `rhumb_segment_intersect` returns the first crossing (smallest $s_1 \ge 0$) with full NumPy broadcasting; `rhumb_segment_intersections` returns all crossings sorted by ascending $s_1$ as four 1-D `float64` arrays `(lats, lons, s1, s2)`.
 
 ---
 
@@ -107,7 +125,12 @@ Complete searchable reference for all **80 public exports** of `dromic`, plus th
 ::: dromic.from_lonlat
 ::: dromic.to_lonlat
 ::: dromic.to_geoarrow
+::: dromic.from_geoarrow
+::: dromic.from_wkb
+::: dromic.from_geo_interface
 ::: dromic.GeoArrowPointArray
+::: dromic.GeoArrowGeometries
+::: dromic.PolygonCoords
 
 ---
 
@@ -117,7 +140,7 @@ Complete searchable reference for all **80 public exports** of `dromic`, plus th
 
 - **`dromic.RhumbBackend`**: `Literal["numpy", "numba", "rust"]`
 - **`dromic.GeodesicBackend`**: `Literal["numpy", "pyproj", "rust"]`
-- **`dromic.__version__`**: Package semantic version string (e.g., `"0.8.0"`).
+- **`dromic.__version__`**: Package semantic version string (e.g., `"0.9.0"`).
 
 ::: dromic.set_backend
 ::: dromic.get_backend
@@ -139,7 +162,7 @@ Complete searchable reference for all **80 public exports** of `dromic`, plus th
 
 ## Direct Rust Scalars (`dromic.rust`)
 
-Requires `pip install "dromic[rust]"`. Exposes **39 direct `METH_FASTCALL` scalar entrypoints** (`~92–408 ns` for rhumb/geodesic scalars plus differential inverse, nearest-on-path, and loxodrome–orthodrome intersections) and SIMD ISA diagnostics (`cpu_isa()`), with zero `pyproj` import.
+Requires `pip install "dromic[rust]"`. Exposes **42 direct `METH_FASTCALL` scalar entrypoints** (`~92–408 ns` for rhumb/geodesic scalars plus differential inverse, nearest-on-path, rhumb–rhumb, and loxodrome–orthodrome intersections) and SIMD ISA diagnostics (`cpu_isa()`), with zero `pyproj` import.
 
 ::: dromic.rust
     options:
@@ -147,7 +170,7 @@ Requires `pip install "dromic[rust]"`. Exposes **39 direct `METH_FASTCALL` scala
       members:
         - pack_ellipsoid
 
-See [Conventions & Recipes (`dromic.rust` table)](conventions.md#dromicrust-direct-meth_fastcall-submodule-39-exports) for the complete 39-export signature reference.
+See [Conventions & Recipes (`dromic.rust` table)](conventions.md#dromicrust-direct-meth_fastcall-submodule-39-exports) for the complete `dromic.rust` signature reference.
 
 ---
 

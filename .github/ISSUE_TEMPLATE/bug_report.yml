@@ -1,0 +1,67 @@
+name: Bug report
+description: Report an unexpected result, numerical discrepancy, crash, or packaging issue in dromic.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting an issue. For security vulnerabilities, please use
+        [Private Vulnerability Reporting](https://github.com/that-github-user/dromic/security/advisories/new)
+        instead of a public issue.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: Clear summary of what went wrong and what you expected.
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproducible example
+      description: Smallest self-contained Python or Rust snippet that triggers the issue (remember `dromic` uses `(lat, lon)` in degrees).
+      render: python
+      placeholder: |
+        import dromic
+        print(dromic.__version__, dromic.get_backend())
+        ...
+    validations:
+      required: true
+
+  - type: dropdown
+    id: backend
+    attributes:
+      label: Backend
+      options:
+        - numpy (pure Python)
+        - rust (dromic-rs)
+        - numba
+        - pyproj
+        - dromic-core (Rust crate)
+        - Multiple / all backends
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, CPU architecture, Python/Rust version, NumPy version, and `dromic` version.
+      placeholder: |
+        - OS / Arch:
+        - Python / Rust:
+        - dromic:
+        - numpy:
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Stack traces, reference values (e.g., GeographicLib / Karney 2013), or anything else helpful.
+    validations:
+      required: false

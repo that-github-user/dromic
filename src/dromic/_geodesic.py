@@ -18,7 +18,7 @@ import importlib.util
 import math
 import sys
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple, overload
 
 import numpy as np
@@ -140,8 +140,11 @@ from dromic._geodesic_numpy import (
 )
 from dromic._interop import (
     CoordOrder,
+    _combine_polygon_with_holes,
     _from_arrow_1d_float64,
     _swap_xp_2d,
+    _unpack_polygon_and_holes,
+    _unpack_polyline_coords,
     _validate_coord_order,
 )
 from dromic._math import (
@@ -3477,21 +3480,38 @@ def _vertex_valid(la: FloatArray, lo: FloatArray) -> _BoolArray:
 
 @overload
 def geodesic_leg_lengths(
-    lats: ArrayInput, lons: ArrayInput, *, threads: int | None = None
+    lats: ArrayInput,
+    lons: ArrayInput | None = None,
+    *,
+    order: CoordOrder = "latlon",
+    threads: int | None = None,
 ) -> FloatArray: ...
 
 
 @overload
-def geodesic_leg_lengths(lats: Any, lons: Any, *, threads: int | None = None) -> Any: ...
+def geodesic_leg_lengths(
+    lats: Any,
+    lons: Any = None,
+    *,
+    order: CoordOrder = "latlon",
+    threads: int | None = None,
+) -> Any: ...
 
 
-def geodesic_leg_lengths(lats: Any, lons: Any, *, threads: int | None = None) -> Any:
+def geodesic_leg_lengths(
+    lats: Any,
+    lons: Any = None,
+    *,
+    order: CoordOrder = "latlon",
+    threads: int | None = None,
+) -> Any:
     """Return the WGS84 geodesic length (meters) of each leg of a polyline.
 
-    Dispatches to native Karney Rust (`'rust'`), pure-NumPy Karney (`'numpy'`),
-    `pyproj.Geod.line_lengths` (`'pyproj'`), or functional Array API kernels for
-    non-NumPy tensors. Returns shape `(max(0, M - 1),)`; legs touching a domain-invalid
-    vertex are `NaN`.
+    Accepts either separate 1-D `(lats, lons)` arrays or a single `(N, 2)` coordinate array
+    (pass `order='lonlat'` for GIS `(lon, lat)` order). Dispatches to native Karney Rust
+    (`'rust'`), pure-NumPy Karney (`'numpy'`), `pyproj.Geod.line_lengths` (`'pyproj'`), or
+    functional Array API kernels for non-NumPy tensors. Returns shape `(max(0, M - 1),)`;
+    legs touching a domain-invalid vertex are `NaN`.
 
     Examples
     --------
@@ -3499,6 +3519,7 @@ def geodesic_leg_lengths(lats: Any, lons: Any, *, threads: int | None = None) ->
     >>> [round(float(x), 2) for x in dromic.geodesic_leg_lengths([0.0, 0.0, 0.0], [0.0, 1.0, 2.0])]
     [111319.49, 111319.49]
     """
+    lats, lons = _unpack_polyline_coords(lats, lons, order=order)
     if _is_foreign_xp(lats) or _is_foreign_xp(lons):
         if threads is not None:
             raise ValueError("threads= is only supported for NumPy ndarray inputs.")
@@ -3544,21 +3565,38 @@ def geodesic_leg_lengths(lats: Any, lons: Any, *, threads: int | None = None) ->
 
 @overload
 def geodesic_path_length(
-    lats: ArrayInput, lons: ArrayInput, *, threads: int | None = None
+    lats: ArrayInput,
+    lons: ArrayInput | None = None,
+    *,
+    order: CoordOrder = "latlon",
+    threads: int | None = None,
 ) -> float: ...
 
 
 @overload
-def geodesic_path_length(lats: Any, lons: Any, *, threads: int | None = None) -> Any: ...
+def geodesic_path_length(
+    lats: Any,
+    lons: Any = None,
+    *,
+    order: CoordOrder = "latlon",
+    threads: int | None = None,
+) -> Any: ...
 
 
-def geodesic_path_length(lats: Any, lons: Any, *, threads: int | None = None) -> Any:
+def geodesic_path_length(
+    lats: Any,
+    lons: Any = None,
+    *,
+    order: CoordOrder = "latlon",
+    threads: int | None = None,
+) -> Any:
     """Return the total WGS84 geodesic length (meters) of a polyline.
 
-    Dispatches to native Karney Rust (`'rust'`), pure-NumPy Karney (`'numpy'`),
-    `pyproj.Geod.line_length` (`'pyproj'`), or functional Array API kernels (returning
-    a 0-D tensor without host sync). `M <= 1` returns `0.0`; any domain-invalid vertex
-    returns `NaN`.
+    Accepts either separate 1-D `(lats, lons)` arrays or a single `(N, 2)` coordinate array
+    (pass `order='lonlat'` for GIS `(lon, lat)` order). Dispatches to native Karney Rust
+    (`'rust'`), pure-NumPy Karney (`'numpy'`), `pyproj.Geod.line_length` (`'pyproj'`), or
+    functional Array API kernels (returning a 0-D tensor without host sync). `M <= 1` returns
+    `0.0`; any domain-invalid vertex returns `NaN`.
 
     Examples
     --------
@@ -3566,6 +3604,7 @@ def geodesic_path_length(lats: Any, lons: Any, *, threads: int | None = None) ->
     >>> round(dromic.geodesic_path_length([0.0, 0.0, 0.0], [0.0, 1.0, 2.0]), 2)
     222638.98
     """
+    lats, lons = _unpack_polyline_coords(lats, lons, order=order)
     if _is_foreign_xp(lats) or _is_foreign_xp(lons):
         if threads is not None:
             raise ValueError("threads= is only supported for NumPy ndarray inputs.")
@@ -3602,31 +3641,12 @@ def geodesic_path_length(lats: Any, lons: Any, *, threads: int | None = None) ->
     return 0.0 if total == 0.0 else total
 
 
-def geodesic_polygon_area_perimeter(
-    lats: ArrayLike, lons: ArrayLike, *, polyline: bool = False
+def _geodesic_polygon_single(
+    lats: ArrayLike, lons: ArrayLike, *, is_poly: bool
 ) -> tuple[float, float]:
-    """Return signed WGS84 geodesic polygon `(area_m2, perimeter_m)`.
-
-    Wraps native Karney Rust (`'rust'`), pure-NumPy Karney (`'numpy'`), or public
-    `pyproj.Geod.polygon_area_perimeter` (`'pyproj'`). Area is positive for
-    counter-clockwise vertex order. The polygon is closed implicitly unless
-    `polyline=True`, in which case `(0.0, path_length_m)` is returned without closing
-    the final edge. `M <= 1` returns `(0.0, 0.0)`; any domain-invalid vertex returns
-    `(NaN, NaN)`.
-
-    Examples
-    --------
-    >>> import dromic
-    >>> area, perim = dromic.geodesic_polygon_area_perimeter(
-    ...     [0.0, 0.0, 1.0, 1.0], [0.0, 1.0, 1.0, 0.0]
-    ... )
-    >>> (round(area / 1e9, 3), round(perim, 1))
-    (12.309, 443770.9)
-    """
     la, lo = _as_vertex_arrays(lats, lons)
     if la.shape[0] <= 1:
         return 0.0, 0.0
-    is_poly = bool(polyline)
     gb = _active_geodesic_bundle()
     if gb.polygon_area_perimeter is not None:
         area_r, perim_r = gb.polygon_area_perimeter(la, lo, is_poly)
@@ -3643,6 +3663,48 @@ def geodesic_polygon_area_perimeter(
     area_f = float(area)
     perim_f = float(perim)
     return (0.0 if area_f == 0.0 else area_f), (0.0 if perim_f == 0.0 else perim_f)
+
+
+def geodesic_polygon_area_perimeter(
+    lats: Any,
+    lons: Any = None,
+    *,
+    polyline: bool = False,
+    order: CoordOrder = "latlon",
+    holes: Sequence[Any] | None = None,
+) -> tuple[float, float]:
+    """Return signed WGS84 geodesic polygon `(area_m2, perimeter_m)`.
+
+    Accepts separate 1-D `(lats, lons)` arrays, a single `(N, 2)` coordinate array, or a
+    `PolygonCoords` object (pass `order='lonlat'` for GIS `(lon, lat)` order). Interior
+    hole rings may be passed via `holes=` or inside `PolygonCoords`; hole areas are
+    subtracted from the exterior area regardless of hole winding, and all ring perimeters
+    are summed. Wraps native Karney Rust (`'rust'`), pure-NumPy Karney (`'numpy'`), or
+    public `pyproj.Geod.polygon_area_perimeter` (`'pyproj'`). Area is positive for
+    counter-clockwise vertex order. The polygon is closed implicitly unless
+    `polyline=True`, in which case `(0.0, path_length_m)` is returned without closing
+    the final edge. `M <= 1` returns `(0.0, 0.0)`; any domain-invalid vertex returns
+    `(NaN, NaN)`.
+
+    Examples
+    --------
+    >>> import dromic
+    >>> area, perim = dromic.geodesic_polygon_area_perimeter(
+    ...     [0.0, 0.0, 1.0, 1.0], [0.0, 1.0, 1.0, 0.0]
+    ... )
+    >>> (round(area / 1e9, 3), round(perim, 1))
+    (12.309, 443770.9)
+    """
+    is_poly = bool(polyline)
+    ext_la, ext_lo, hole_pairs = _unpack_polygon_and_holes(
+        lats, lons, order=order, holes=holes, polyline=is_poly
+    )
+    return _combine_polygon_with_holes(
+        ext_la,
+        ext_lo,
+        hole_pairs,
+        lambda a, b: _geodesic_polygon_single(a, b, is_poly=is_poly),
+    )
 
 
 def _cross_track_eval(

@@ -1174,7 +1174,7 @@ impl<'py> FloatInput<'py> {
             let slice = unsafe { std::slice::from_raw_parts(a.data(), out_len) };
             return CowSlice::Borrowed(slice);
         }
-        let mut buf = Vec::with_capacity(out_len);
+        let mut buf = take_scratch_f64(out_len);
         if same_shape && self.is_c_contiguous() {
             match self {
                 Self::Scalar(_) => unreachable!(),
@@ -1187,14 +1187,80 @@ impl<'py> FloatInput<'py> {
                     unsafe { extend_unaligned_f32_to_f64(a.data(), out_len, &mut buf) };
                 }
             }
-            return CowSlice::Owned(buf);
+            return CowSlice::Pooled(buf, return_scratch_f64);
         }
         if self.is_constant() {
             buf.resize(out_len, self.first_f64());
-            return CowSlice::Owned(buf);
+            return CowSlice::Pooled(buf, return_scratch_f64);
+        }
+        // Fast detached + Rayon 1-D strided gather/deinterleave (e.g. `pts[:, 0]` / `pts[:, 1]`
+        // with stride 16, negative strides `arr[::-1]`, or unaligned strided views).
+        // Uses thread-local pooled scratch buffers to avoid repeated Windows `VirtualAlloc`
+        // page-fault overhead on >512 KiB buffers.
+        if same_shape && out_shape.len() == 1 {
+            let gather_opts = dromic_core::pool::ExecOpts {
+                parallel: default_exec_opts().parallel,
+                parallel_threshold: 32_768,
+                threads: None,
+            };
+            let dst_addr = buf.as_mut_ptr() as usize;
+            match self {
+                Self::Scalar(_) => unreachable!(),
+                Self::F64(a) => {
+                    let base_addr = a.data() as usize;
+                    let st0 = a.strides()[0];
+                    let py = a.py();
+                    maybe_detach(
+                        py,
+                        out_len,
+                        gather_opts.parallel,
+                        gather_opts.parallel_threshold,
+                        || {
+                            // SAFETY: `a` remains alive across `detach`; `buf` has capacity
+                            // `out_len` and disjoint chunks `[lo..hi)` are written exactly once.
+                            unsafe {
+                                gather_strided_1d_f64(
+                                    base_addr,
+                                    st0,
+                                    dst_addr,
+                                    out_len,
+                                    gather_opts,
+                                );
+                            }
+                        },
+                    );
+                }
+                Self::F32(a) => {
+                    let base_addr = a.data() as usize;
+                    let st0 = a.strides()[0];
+                    let py = a.py();
+                    maybe_detach(
+                        py,
+                        out_len,
+                        gather_opts.parallel,
+                        gather_opts.parallel_threshold,
+                        || {
+                            // SAFETY: `a` remains alive across `detach`; `buf` has capacity
+                            // `out_len` and disjoint chunks `[lo..hi)` are written exactly once.
+                            unsafe {
+                                gather_strided_1d_f32_to_f64(
+                                    base_addr,
+                                    st0,
+                                    dst_addr,
+                                    out_len,
+                                    gather_opts,
+                                );
+                            }
+                        },
+                    );
+                }
+            }
+            // SAFETY: every index `0..out_len` was initialized above.
+            unsafe { buf.set_len(out_len) };
+            return CowSlice::Pooled(buf, return_scratch_f64);
         }
         broadcast_copy_to_f64(self, out_shape, out_len, &mut buf);
-        CowSlice::Owned(buf)
+        CowSlice::Pooled(buf, return_scratch_f64)
     }
 
     /// Borrow `&[f32]` directly if aligned C-contiguous `f32`, same shape, and disjoint from
@@ -1327,9 +1393,59 @@ impl<'py> FloatInput<'py> {
 }
 
 /// Borrowed-or-owned contiguous slice (Send + Sync for `py.detach`).
+/// Maximum number of cached `f64` scratch buffers per thread (4 covers all 4 inputs of a batch call).
+const MAX_POOLED_F64_BUFFERS: usize = 4;
+/// Maximum element capacity per cached scratch buffer (`1_048_576` = 8 MiB).
+const MAX_POOLED_F64_CAP: usize = 1_048_576;
+
+thread_local! {
+    static SCRATCH_F64_POOL: std::cell::RefCell<Vec<Vec<f64>>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+#[inline]
+fn take_scratch_f64(min_cap: usize) -> Vec<f64> {
+    if min_cap <= MAX_POOLED_F64_CAP
+        && let Ok(Some(mut v)) = SCRATCH_F64_POOL.try_with(|cell| {
+            let mut pool = cell.try_borrow_mut().ok()?;
+            // Prefer a buffer that already has >= `min_cap` capacity to avoid realloc/page-fault.
+            if let Some(pos) = pool.iter().position(|b| b.capacity() >= min_cap) {
+                Some(pool.swap_remove(pos))
+            } else {
+                pool.pop()
+            }
+        })
+    {
+        v.clear();
+        if v.capacity() < min_cap {
+            v.reserve_exact(min_cap - v.len());
+        }
+        return v;
+    }
+    Vec::with_capacity(min_cap)
+}
+
+#[inline]
+fn return_scratch_f64(mut v: Vec<f64>) {
+    let cap = v.capacity();
+    if cap > 0 && cap <= MAX_POOLED_F64_CAP {
+        v.clear();
+        let _ = SCRATCH_F64_POOL.try_with(|cell| {
+            if let Ok(mut pool) = cell.try_borrow_mut()
+                && pool.len() < MAX_POOLED_F64_BUFFERS
+            {
+                pool.push(v);
+            }
+        });
+    }
+}
+
+/// Borrowed, owned, or thread-local pooled contiguous slice (eliminates redundant copies and
+/// repeated OS page faults on large strided inputs).
 pub enum CowSlice<'a, T> {
     Borrowed(&'a [T]),
     Owned(Vec<T>),
+    Pooled(Vec<T>, fn(Vec<T>)),
 }
 
 impl<'a, T> CowSlice<'a, T> {
@@ -1337,7 +1453,17 @@ impl<'a, T> CowSlice<'a, T> {
     pub fn as_slice(&self) -> &[T] {
         match self {
             Self::Borrowed(s) => s,
-            Self::Owned(v) => v.as_slice(),
+            Self::Owned(v) | Self::Pooled(v, _) => v.as_slice(),
+        }
+    }
+}
+
+impl<T> Drop for CowSlice<'_, T> {
+    #[inline]
+    fn drop(&mut self) {
+        if let Self::Pooled(v, ret) = self {
+            let taken = std::mem::take(v);
+            ret(taken);
         }
     }
 }
@@ -1385,6 +1511,111 @@ pub fn broadcast_shape4(
             .ok_or_else(|| PyValueError::new_err("Broadcast output size overflows usize."))?;
     }
     Ok((out, n))
+}
+
+/// Alignment-safe 1-D strided `f64` gather/deinterleave into uninitialized `dst_addr[0..len]`.
+///
+/// Specializes stride `16` (interleaved `(N, 2)` slices `pts[:, 0]` / `pts[:, 1]`) with a 4x-unrolled
+/// loop that LLVM vectorizes cleanly, and runs in parallel across Rayon chunks for large `len`
+/// (all loads use `read_unaligned` to uphold v0.8.0 alignment-safety guarantees).
+///
+/// # Safety
+/// `base_addr + i * st0` must be readable as 8 bytes for all `0 <= i < len`, and `dst_addr` must
+/// point to writable, aligned `f64` storage of at least `len` elements disjoint from the source.
+#[inline]
+unsafe fn gather_strided_1d_f64(
+    base_addr: usize,
+    st0: isize,
+    dst_addr: usize,
+    len: usize,
+    opts: dromic_core::pool::ExecOpts,
+) {
+    dromic_core::pool::for_each_aligned_chunk(len, 64, opts, move |lo, hi| {
+        let base = base_addr as *const u8;
+        let dst = dst_addr as *mut f64;
+        if st0 == 16 {
+            let mut i = lo;
+            let end4 = lo + ((hi - lo) & !3);
+            while i < end4 {
+                unsafe {
+                    let p = base.add(i * 16);
+                    dst.add(i).write(p.cast::<f64>().read_unaligned());
+                    dst.add(i + 1)
+                        .write(p.add(16).cast::<f64>().read_unaligned());
+                    dst.add(i + 2)
+                        .write(p.add(32).cast::<f64>().read_unaligned());
+                    dst.add(i + 3)
+                        .write(p.add(48).cast::<f64>().read_unaligned());
+                }
+                i += 4;
+            }
+            while i < hi {
+                unsafe {
+                    dst.add(i)
+                        .write(base.add(i * 16).cast::<f64>().read_unaligned());
+                }
+                i += 1;
+            }
+        } else {
+            for i in lo..hi {
+                unsafe {
+                    let p = base.offset((i as isize) * st0).cast::<f64>();
+                    dst.add(i).write(p.read_unaligned());
+                }
+            }
+        }
+    });
+}
+
+/// Alignment-safe 1-D strided `f32 -> f64` gather/deinterleave into uninitialized `dst_addr[0..len]`.
+///
+/// # Safety
+/// `base_addr + i * st0` must be readable as 4 bytes for all `0 <= i < len`, and `dst_addr` must
+/// point to writable, aligned `f64` storage of at least `len` elements disjoint from the source.
+#[inline]
+unsafe fn gather_strided_1d_f32_to_f64(
+    base_addr: usize,
+    st0: isize,
+    dst_addr: usize,
+    len: usize,
+    opts: dromic_core::pool::ExecOpts,
+) {
+    dromic_core::pool::for_each_aligned_chunk(len, 64, opts, move |lo, hi| {
+        let base = base_addr as *const u8;
+        let dst = dst_addr as *mut f64;
+        if st0 == 8 {
+            let mut i = lo;
+            let end4 = lo + ((hi - lo) & !3);
+            while i < end4 {
+                unsafe {
+                    let p = base.add(i * 8);
+                    dst.add(i)
+                        .write(f64::from(p.cast::<f32>().read_unaligned()));
+                    dst.add(i + 1)
+                        .write(f64::from(p.add(8).cast::<f32>().read_unaligned()));
+                    dst.add(i + 2)
+                        .write(f64::from(p.add(16).cast::<f32>().read_unaligned()));
+                    dst.add(i + 3)
+                        .write(f64::from(p.add(24).cast::<f32>().read_unaligned()));
+                }
+                i += 4;
+            }
+            while i < hi {
+                unsafe {
+                    dst.add(i)
+                        .write(f64::from(base.add(i * 8).cast::<f32>().read_unaligned()));
+                }
+                i += 1;
+            }
+        } else {
+            for i in lo..hi {
+                unsafe {
+                    let p = base.offset((i as isize) * st0).cast::<f32>();
+                    dst.add(i).write(f64::from(p.read_unaligned()));
+                }
+            }
+        }
+    });
 }
 
 /// Materialize an arbitrary strided / negative-strided / broadcast `FloatInput` into `dst`

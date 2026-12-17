@@ -1,0 +1,63 @@
+{% set name = "dromic" %}
+{% set version = "0.9.0" %}
+{% set python_min = "3.11" %}
+
+package:
+  name: {{ name|lower }}
+  version: {{ version }}
+
+source:
+  url: https://pypi.org/packages/source/{{ name[0] }}/{{ name }}/{{ name }}-{{ version }}.tar.gz
+  # Replace with the SHA-256 checksum of the released PyPI sdist before opening
+  # the conda-forge staged-recipes PR (see conda-recipe/README.md).
+  sha256: REPLACE_WITH_PYPI_SDIST_SHA256
+
+build:
+  noarch: python
+  script: {{ PYTHON }} -m pip install . -vv --no-deps --no-build-isolation
+  number: 0
+
+requirements:
+  host:
+    - python {{ python_min }}
+    - hatchling >=1.24
+    - pip
+  run:
+    - python >={{ python_min }}
+    - numpy >=2.0
+
+test:
+  source_files:
+    - tests/conftest.py
+    - tests/_exact_wgs84_oracle.py
+    - tests/test_api_conventions.py
+    - tests/test_scalar_fastpaths.py
+  imports:
+    - dromic
+  requires:
+    - python {{ python_min }}
+    - pip
+    - pytest
+  commands:
+    - pip check
+    - python -c "import dromic; azi, s = dromic.rhumb_inverse_scalar(0.0, 0.0, 0.0, 1.0); assert abs(azi - 90.0) < 1e-12 and abs(s - 111319.49079327357) < 1e-6"
+    - pytest -q tests/test_api_conventions.py tests/test_scalar_fastpaths.py
+
+about:
+  home: https://github.com/that-github-user/dromic
+  summary: Fast, accurate, vectorized WGS84 rhumb line (loxodrome) and geodesic (orthodrome) course and distance.
+  description: |
+    dromic provides sub-nanometer ellipsoidal rhumb-line (loxodrome), geodesic (orthodrome),
+    and loxodrome-orthodrome intersection calculations for Python with a single runtime
+    dependency (NumPy >= 2.0) and optional compiled acceleration via dromic-rs.
+  license: MIT
+  license_family: MIT
+  license_file:
+    - LICENSE
+    - NOTICE
+  doc_url: https://that-github-user.github.io/dromic/
+  dev_url: https://github.com/that-github-user/dromic
+
+extra:
+  recipe-maintainers:
+    - that-github-user

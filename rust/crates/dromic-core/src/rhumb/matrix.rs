@@ -363,7 +363,33 @@ fn eval_soa_row_simd<S: SimdF64>(
     } else {
         (1u32 << lanes) - 1
     };
-    let vec_end = (count / lanes) * lanes;
+    if count == 1 {
+        let v1 = v1_lazy.get_or_insert_with(|| PrecompWgs84Vertex::new(la1_sc, lo1_sc));
+        let v2 = dst.vertex(j_start);
+        match mode {
+            RowMode::Distance => {
+                if let Some(ref mut os) = out_s12 {
+                    os[0] = dist_from_precomp(v1, &v2);
+                }
+            }
+            RowMode::Inverse => {
+                let (az, s) = inv_from_precomp(v1, &v2);
+                if let Some(ref mut oa) = out_azi {
+                    oa[0] = az;
+                }
+                if let Some(ref mut os) = out_s12 {
+                    os[0] = s;
+                }
+            }
+            RowMode::Azimuth => {
+                if let Some(ref mut oa) = out_azi {
+                    oa[0] = azi_from_precomp(v1, &v2);
+                }
+            }
+        }
+        return;
+    }
+    let vec_end = (count / 8) * 8;
 
     let d2r = S::splat(DEG2RAD);
     let one = S::splat(1.0);
@@ -507,32 +533,129 @@ fn eval_soa_row_simd<S: SimdF64>(
         off += lanes;
     }
 
-    if off < count {
-        let v1 = v1_lazy.get_or_insert_with(|| PrecompWgs84Vertex::new(la1_sc, lo1_sc));
-        while off < count {
-            let v2 = dst.vertex(j_start + off);
-            match mode {
-                RowMode::Distance => {
-                    if let Some(ref mut os) = out_s12 {
-                        os[off] = dist_from_precomp(v1, &v2);
-                    }
+    // Uniform `[f64; 8]` stack-padded SIMD tail (`0-ULP` cross-ISA determinism for `count >= 2`).
+    let rem = count - vec_end;
+    if rem > 0 {
+        let j0 = j_start + vec_end;
+        let mut b_la2 = [dst.lat[j0]; 8];
+        let mut b_lo2 = [dst.lon[j0]; 8];
+        let mut b_y2 = [dst.y[j0]; 8];
+        let mut b_x2 = [dst.x[j0]; 8];
+        let mut b_c2 = [dst.c2[j0]; 8];
+        let mut b_xy = [dst.xy[j0]; 8];
+        let mut b_ixc = [dst.inv_xc[j0]; 8];
+        for k in 1..rem {
+            let j = j0 + k;
+            b_la2[k] = dst.lat[j];
+            b_lo2[k] = dst.lon[j];
+            b_y2[k] = dst.y[j];
+            b_x2[k] = dst.x[j];
+            b_c2[k] = dst.c2[j];
+            b_xy[k] = dst.xy[j];
+            b_ixc[k] = dst.inv_xc[j];
+        }
+        let mut t_azi = [0.0_f64; 8];
+        let mut t_s12 = [0.0_f64; 8];
+        let mut t_ok = [false; 8];
+        let mut t_off = 0;
+        while t_off < 8 {
+            let la2 = S::load_unaligned(&b_la2[t_off..]);
+            let lo2 = S::load_unaligned(&b_lo2[t_off..]);
+            let (fast, dlon) = inv_fast_mask(la1_v, lo1_v, la2, lo2);
+            let bits = S::bitmask(fast);
+            if bits != 0 {
+                let y2 = S::load_unaligned(&b_y2[t_off..]);
+                let x2 = S::load_unaligned(&b_x2[t_off..]);
+                let c2_2 = S::load_unaligned(&b_c2[t_off..]);
+                let xy2 = S::load_unaligned(&b_xy[t_off..]);
+                let ixc2 = S::load_unaligned(&b_ixc[t_off..]);
+                let (la2_s, dlon_s, y2_s, x2_s, c2_2_s, xy2_s, ixc2_s) = if bits == all_bits {
+                    (la2, dlon, y2, x2, c2_2, xy2, ixc2)
+                } else {
+                    (
+                        S::select(fast, la2, safe_la2),
+                        S::select(fast, dlon, one),
+                        S::select(fast, y2, zero),
+                        S::select(fast, x2, one),
+                        S::select(fast, c2_2, one),
+                        S::select(fast, xy2, zero),
+                        S::select(fast, ixc2, one),
+                    )
+                };
+                let lam12 = dlon_s.mul(d2r);
+                let phi12 = la2_s.sub(la1_v).mul(d2r);
+                let d2 = phi12.mul(phi12);
+                let dsinc = dsinc_from_cs_simd(y1_v, x1_v, y2_s, x2_s, phi12, d2);
+                let sin_sum = y1_v.fma(x2_s, x1_v.mul(y2_s));
+                let cos_sum = x1_v.mul(x2_s).sub(y1_v.mul(y2_s));
+                let x_bar = c2_1_v.add(c2_2_s);
+                let dx = S::splat(-4.0).mul(sin_sum).mul(dsinc);
+                let d2q_dx = S::splat(0.25).mul(d2).mul(dx);
+                let z_bar = xy1_v.add(xy2_s);
+                let dz = S::splat(2.0).mul(cos_sum).mul(dsinc);
+
+                let mu12 = if mode != RowMode::Azimuth {
+                    phi12.mul(one.add(dclenshaw_eval6_simd(C_MU_PHI, x_bar, dx, d2q_dx, z_bar, dz)))
+                } else {
+                    phi12
+                };
+                let chi12 = phi12.mul(one.add(dclenshaw_eval6_simd(
+                    C_CHI_PHI, x_bar, dx, d2q_dx, z_bar, dz,
+                )));
+                let (t_num, t_den) = tan_half_chi_num_den(half.mul(chi12));
+                let psi12 = asinh_fast(inv_xc1_v.add(ixc2_s).mul(t_num).div(t_den));
+
+                if mode != RowMode::Distance {
+                    atan2d_wrap360_simd(lam12.add(zero), psi12.add(zero))
+                        .store_unaligned(&mut t_azi[t_off..]);
                 }
-                RowMode::Inverse => {
-                    let (az, s) = inv_from_precomp(v1, &v2);
-                    if let Some(ref mut oa) = out_azi {
-                        oa[off] = az;
-                    }
-                    if let Some(ref mut os) = out_s12 {
-                        os[off] = s;
-                    }
+                if mode != RowMode::Azimuth {
+                    let hypot = lam12.fma(lam12, psi12.mul(psi12)).sqrt();
+                    rq_v.mul(hypot)
+                        .mul(mu12.div(psi12).abs())
+                        .add(zero)
+                        .store_unaligned(&mut t_s12[t_off..]);
                 }
-                RowMode::Azimuth => {
-                    if let Some(ref mut oa) = out_azi {
-                        oa[off] = azi_from_precomp(v1, &v2);
+            }
+            for lane in 0..lanes {
+                t_ok[t_off + lane] = (bits & (1u32 << lane)) != 0;
+            }
+            t_off += lanes;
+        }
+        for k in 0..rem {
+            let idx = vec_end + k;
+            if t_ok[k] {
+                if let Some(ref mut oa) = out_azi {
+                    oa[idx] = t_azi[k];
+                }
+                if let Some(ref mut os) = out_s12 {
+                    os[idx] = t_s12[k];
+                }
+            } else {
+                let v1 = v1_lazy.get_or_insert_with(|| PrecompWgs84Vertex::new(la1_sc, lo1_sc));
+                let v2 = dst.vertex(j0 + k);
+                match mode {
+                    RowMode::Distance => {
+                        if let Some(ref mut os) = out_s12 {
+                            os[idx] = dist_from_precomp(v1, &v2);
+                        }
+                    }
+                    RowMode::Inverse => {
+                        let (az, s) = inv_from_precomp(v1, &v2);
+                        if let Some(ref mut oa) = out_azi {
+                            oa[idx] = az;
+                        }
+                        if let Some(ref mut os) = out_s12 {
+                            os[idx] = s;
+                        }
+                    }
+                    RowMode::Azimuth => {
+                        if let Some(ref mut oa) = out_azi {
+                            oa[idx] = azi_from_precomp(v1, &v2);
+                        }
                     }
                 }
             }
-            off += 1;
         }
     }
 }

@@ -17,6 +17,7 @@ use core::f64::consts::PI;
 
 use crate::constants::{DEG2RAD, F_MAX, RAD2DEG, WGS84_A, WGS84_E2, WGS84_F, WGS84_N};
 use crate::ellipsoid::EllipsoidParams;
+use crate::error::DromicError;
 use crate::geodesic::constants::{
     WGS84_A3X, WGS84_C3X, WGS84_C4X, a1m1f, a2m1f, a3f, c1f, c1pf, c2f, c3f, c4f, compute_a3x,
     compute_c3x, compute_c4x,
@@ -108,6 +109,23 @@ pub(crate) fn f_cos(x: f64) -> f64 {
     {
         let _ = x;
         0.0
+    }
+}
+
+#[inline(always)]
+pub(crate) fn f_sincos(x: f64) -> (f64, f64) {
+    #[cfg(feature = "std")]
+    {
+        x.sin_cos()
+    }
+    #[cfg(all(not(feature = "std"), feature = "libm"))]
+    {
+        libm::sincos(x)
+    }
+    #[cfg(all(not(feature = "std"), not(feature = "libm")))]
+    {
+        let _ = x;
+        (0.0, 1.0)
     }
 }
 
@@ -242,6 +260,7 @@ pub const OUT_ALL: u32 =
 /// Supports oblate (`0 < f <= 0.01`), exact spherical (`f == 0.0`), and prolate
 /// (`-0.01 <= f < 0`) ellipsoids.
 #[derive(Copy, Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct GeodesicEllipsoid {
     /// Equatorial semi-major axis `a` in meters.
     pub a: f64,
@@ -314,16 +333,62 @@ impl GeodesicEllipsoid {
         }
     }
 
+    /// Compile-time constructor for validated oblate or spherical (`0.0 <= f <= 0.01`, `a > 0`)
+    /// preset ellipsoids.
+    pub(crate) const fn const_from_valid(a: f64, f: f64) -> Self {
+        let f = if f == 0.0 { 0.0 } else { f };
+        let f1 = 1.0 - f;
+        let e2 = f * (2.0 - f);
+        let ep2 = e2 / (f1 * f1);
+        let n = f / (2.0 - f);
+        let b = a * f1;
+        let is_sphere = f == 0.0;
+        let es = if is_sphere { 0.0 } else { const_sqrt(e2) };
+        let c2 = if is_sphere {
+            a * a
+        } else {
+            (a * a + b * b * (const_atanh_small(es) / es)) * 0.5
+        };
+        let f_abs = if f < 0.0 { -f } else { f };
+        let f_max = if f_abs > 0.001 { f_abs } else { 0.001 };
+        let one_m_hf = 1.0 - 0.5 * f;
+        let min_term = if one_m_hf < 1.0 { one_m_hf } else { 1.0 };
+        let etol2 = 0.1 * TOL2 / const_sqrt(f_max * min_term * 0.5);
+        let a3x = if is_sphere {
+            [1.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+        } else {
+            compute_a3x(n)
+        };
+        let c3x = if is_sphere { [0.0; 15] } else { compute_c3x(n) };
+        let c4x = if is_sphere { [0.0; 21] } else { compute_c4x(n) };
+        Self {
+            a,
+            f,
+            f1,
+            e2,
+            ep2,
+            n,
+            b,
+            c2,
+            etol2,
+            es,
+            is_sphere,
+            a3x,
+            c3x,
+            c4x,
+        }
+    }
+
     /// Construct validated geodesic ellipsoid parameters from `(a, f)`.
     ///
     /// Requires `a > 0` finite and `|f| <= 0.01` finite (guaranteeing `< 15 nanometers`
     /// order-6 Karney series accuracy).
-    pub fn new(a: f64, f: f64) -> Result<Self, &'static str> {
+    pub fn new(a: f64, f: f64) -> Result<Self, DromicError> {
         if !(a.is_finite() && a > 0.0) {
-            return Err("Semi-major axis `a` must be finite and > 0.");
+            return Err(DromicError::InvalidSemiMajorAxis { a });
         }
         if !(f.is_finite() && f.abs() <= F_MAX) {
-            return Err("Flattening `f` must be finite with |f| <= 0.01.");
+            return Err(DromicError::InvalidFlattening { f });
         }
         Ok(Self::new_unchecked(a, f))
     }
@@ -450,8 +515,7 @@ pub(crate) fn sincosde(x: f64, t: f64) -> (f64, f64) {
         (2, r360 + 180.0)
     };
     let rad = (rem + t) * DEG2RAD;
-    let s = f_sin(rad);
-    let c = f_cos(rad);
+    let (s, c) = f_sincos(rad);
     let (mut sinx, mut cosx) = match q {
         0 => (s, c),
         1 => (c, -s),
@@ -492,10 +556,16 @@ pub(crate) fn atan2dx(mut y: f64, mut x: f64) -> f64 {
     }
 }
 
-/// Normalize `(x, y)` to unit length via `hypot`.
+/// Normalize `(x, y)` to unit length, fast-pathing unit-scale vectors with `sqrt(x*x + y*y)`
+/// while preserving overflow/underflow-safe `hypot` fallback for extreme magnitudes.
 #[inline(always)]
 pub(crate) fn norm2(x: f64, y: f64) -> (f64, f64) {
-    let r = f_hypot(x, y);
+    let m = x.abs().max(y.abs());
+    let r = if m > 1.0e-100 && m < 1.0e100 {
+        f_sqrt(x * x + y * y)
+    } else {
+        f_hypot(x, y)
+    };
     (x / r, y / r)
 }
 
@@ -930,7 +1000,8 @@ fn lambda12(
 // ---------------------------------------------------------------------------
 
 /// Full result of Karney's general inverse geodesic solver.
-#[derive(Copy, Clone, Debug)]
+#[derive(Copy, Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct GenInverseResult {
     /// Geodesic distance `s12` in meters.
     pub s12: f64,

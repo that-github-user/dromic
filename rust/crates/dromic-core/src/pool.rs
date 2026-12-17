@@ -21,6 +21,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 /// Execution policy for batch, matrix, table, and spatial kernels.
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ExecOpts {
     /// Enable multi-core Rayon execution when `n >= parallel_threshold`.
     pub parallel: bool,

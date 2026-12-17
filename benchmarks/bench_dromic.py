@@ -7,6 +7,7 @@ Supports both:
 
 from __future__ import annotations
 
+import argparse
 import importlib
 import importlib.util
 import os
@@ -26,6 +27,7 @@ from dromic import (
     RhumbLine,
     RhumbPoint,
     RhumbPointTable,
+    geodesic_azimuth,
     geodesic_cdist,
     geodesic_cross_track,
     geodesic_cross_track_scalar,
@@ -36,6 +38,7 @@ from dromic import (
     geodesic_intersect,
     geodesic_inverse,
     geodesic_nearest_on_path,
+    geodesic_path_length,
     geodesic_pdist,
     geodesic_polygon_area_perimeter,
     geodesic_segment_intersect,
@@ -50,7 +53,9 @@ from dromic import (
     rhumb_inverse,
     rhumb_inverse_scalar,
     rhumb_nearest_on_path,
+    rhumb_path_length,
     rhumb_pdist,
+    rhumb_polygon_area_perimeter,
     set_geodesic_backend,
     set_numba_parallel,
     set_rhumb_backend,
@@ -149,6 +154,47 @@ def test_bench_geodesic_direct(benchmark: Any, n: int) -> None:
     lat1, lon1, _, _, azi, s12 = _make_dataset(n)
     rounds = 3 if n >= 10_000_000 else 10
     benchmark.pedantic(geodesic_direct, args=(lat1, lon1, azi, s12), rounds=rounds, warmup_rounds=1)
+
+
+def _make_polygon(
+    v: int,
+) -> tuple[np.ndarray[Any, np.dtype[np.float64]], np.ndarray[Any, np.dtype[np.float64]]]:
+    th = np.linspace(0.0, 2.0 * np.pi, v, endpoint=False)
+    la = 25.0 + 18.0 * np.sin(th) + 2.0 * np.sin(17.0 * th)
+    lo = 15.0 + 25.0 * np.cos(th) + 2.0 * np.cos(13.0 * th)
+    return la, lo
+
+
+@_parametrize("n", [1_000, 10_000, 100_000])
+def test_bench_geodesic_polygon(benchmark: Any, n: int) -> None:
+    la, lo = _make_polygon(n)
+    benchmark.pedantic(geodesic_polygon_area_perimeter, args=(la, lo), rounds=7, warmup_rounds=1)
+
+
+@_parametrize("n", [1_000, 10_000, 100_000])
+def test_bench_rhumb_polygon(benchmark: Any, n: int) -> None:
+    la, lo = _make_polygon(n)
+    benchmark.pedantic(rhumb_polygon_area_perimeter, args=(la, lo), rounds=7, warmup_rounds=1)
+
+
+@_parametrize("n", [7, 8, 1_000, 100_000])
+def test_bench_strided_slices(benchmark: Any, n: int) -> None:
+    rng = np.random.default_rng(20260407)
+    pts1 = rng.uniform(-75.0, 75.0, (n, 2))
+    pts2 = rng.uniform(-75.0, 75.0, (n, 2))
+    benchmark.pedantic(
+        geodesic_distance,
+        args=(pts1[:, 0], pts1[:, 1], pts2[:, 0], pts2[:, 1]),
+        rounds=7,
+        warmup_rounds=1,
+    )
+
+
+@_parametrize("n", [100_000])
+def test_bench_geodesic_line_batch(benchmark: Any, n: int) -> None:
+    line = GeodesicLine(36.85, -76.29, 62.5)
+    dists = np.linspace(0.0, 5_000_000.0, n)
+    benchmark.pedantic(line.position, args=(dists,), rounds=7, warmup_rounds=1)
 
 
 def _median_ns_per_pair(
@@ -1098,10 +1144,284 @@ def run_cli_report(
         set_geodesic_backend("pyproj")
 
 
+def _median_ms(fn: Any, args: tuple[Any, ...], repeats: int = 7, inner_iters: int = 1) -> float:
+    """Return median total latency in milliseconds per call."""
+    fn(*args)
+    samples: list[float] = []
+    for _ in range(repeats):
+        t0 = time.perf_counter_ns()
+        for _ in range(inner_iters):
+            fn(*args)
+        samples.append((time.perf_counter_ns() - t0) / (inner_iters * 1e6))
+    samples.sort()
+    return samples[len(samples) // 2]
+
+
+def run_bundle4_report(modes: tuple[str, ...], *, quick: bool = False) -> None:
+    """Run v0.9.0 Bundle 4 diagnostic benchmarks: polygons, lines, N=7 tail, Rayon sweep,
+    strided (N, 2) slices, 2-D broadcasting / matrices, and custom-ellipsoid intersections."""
+    has_rust = any(m.startswith("rust") for m in modes)
+    reps = 3 if quick else 7
+
+    print("## Bundle 4 Benchmarks (v0.9.0)")
+    print(
+        f"Architecture: {platform.machine()} | OS: {platform.system()} {platform.release()} "
+        f"| CPUs: {os.cpu_count()} | Python: {platform.python_version()} "
+        f"| NumPy: {np.__version__}\n"
+    )
+
+    try:
+        # 1. Polygons vs path_length
+        print("### 1. Polygons (`*_polygon_area_perimeter` vs `*_path_length`)")
+        print(
+            "| Vertices | Engine | geod_poly (ms) | geod_path (ms) | Ratio "
+            "| rhumb_poly (ms) | rhumb_path (ms) | Ratio |"
+        )
+        print("| ---: | :--- | ---: | ---: | ---: | ---: | ---: | ---: |")
+        poly_sizes = (1_000, 10_000) if quick else (1_000, 10_000, 100_000)
+        for v in poly_sizes:
+            la, lo = _make_polygon(v)
+            inner = 5 if v == 1_000 else 1
+            if has_rust:
+                for par, label in ((False, "rust 1T"), (True, "rust Rayon")):
+                    set_geodesic_backend("rust", parallel=par)
+                    set_rhumb_backend("rust", parallel=par)
+                    gp = _median_ms(geodesic_polygon_area_perimeter, (la, lo), reps, inner)
+                    gl = _median_ms(geodesic_path_length, (la, lo), reps, inner)
+                    rp = _median_ms(rhumb_polygon_area_perimeter, (la, lo), reps, inner)
+                    rl = _median_ms(rhumb_path_length, (la, lo), reps, inner)
+                    print(
+                        f"| {v:,} | {label} | {gp:8.3f} | {gl:8.3f} | {gp / gl:5.2f}x "
+                        f"| {rp:8.3f} | {rl:8.3f} | {rp / rl:5.2f}x |"
+                    )
+            set_rhumb_backend("numpy")
+            rp_np = _median_ms(rhumb_polygon_area_perimeter, (la, lo), reps, 1)
+            rl_np = _median_ms(rhumb_path_length, (la, lo), reps, 1)
+            print(
+                f"| {v:,} | numpy 1T | — | — | — | {rp_np:8.3f} | {rl_np:8.3f} "
+                f"| {rp_np / rl_np:5.2f}x |"
+            )
+        print()
+
+        # 2. Lines & intermediate sampling
+        n_line = 10_000 if quick else 100_000
+        dists = np.linspace(0.0, 5_000_000.0, n_line)
+        print(f"### 2. Lines & Intermediate Sampling (N = {n_line:,})")
+        print("| Operation | Engine | ms | ns/pt |")
+        print("| :--- | :--- | ---: | ---: |")
+        if has_rust:
+            for par, label in ((False, "rust 1T"), (True, "rust Rayon")):
+                set_geodesic_backend("rust", parallel=par)
+                set_rhumb_backend("rust", parallel=par)
+                gline = GeodesicLine(36.85, -76.29, 62.5)
+                rline = RhumbLine(36.85, -76.29, 62.5)
+                t_gl = _median_ms(gline.position, (dists,), reps)
+                t_gi = _median_ms(
+                    lambda: geodesic_intermediate(36.85, -76.29, 50.11, -5.53, n_points=n_line),
+                    (),
+                    reps,
+                )
+                t_rl = _median_ms(rline.position, (dists,), reps)
+                t_ri = _median_ms(
+                    lambda: rhumb_intermediate(36.85, -76.29, 50.11, -5.53, n_points=n_line),
+                    (),
+                    reps,
+                )
+                print(
+                    f"| GeodesicLine.position | {label} | {t_gl:8.3f} "
+                    f"| {t_gl * 1e6 / n_line:7.2f} |"
+                )
+                print(
+                    f"| geodesic_intermediate | {label} | {t_gi:8.3f} "
+                    f"| {t_gi * 1e6 / n_line:7.2f} |"
+                )
+                print(
+                    f"| RhumbLine.position | {label} | {t_rl:8.3f} | {t_rl * 1e6 / n_line:7.2f} |"
+                )
+                print(
+                    f"| rhumb_intermediate | {label} | {t_ri:8.3f} | {t_ri * 1e6 / n_line:7.2f} |"
+                )
+        print()
+
+        # 3. Small-N SIMD tail cliff (N = 1..16, esp. N=7 vs N=8)
+        if has_rust:
+            set_geodesic_backend("rust", parallel=False)
+            set_rhumb_backend("rust", parallel=False)
+            print("### 3. SIMD Tail Check (N = 1..16, Rust 1T)")
+            print("| N | rhumb_inverse (ns/call) | geodesic_inverse (ns/call) |")
+            print("| ---: | ---: | ---: |")
+            for n_t in (1, 2, 4, 7, 8, 9, 16):
+                la1, lo1, la2, lo2, _, _ = _make_dataset(n_t)
+                r_ns = _median_ns_per_pair(rhumb_inverse, (la1, lo1, la2, lo2), 1, reps, 200)
+                g_ns = _median_ns_per_pair(geodesic_inverse, (la1, lo1, la2, lo2), 1, reps, 200)
+                print(f"| {n_t} | {r_ns:8.1f} | {g_ns:8.1f} |")
+            print()
+
+            # 4. Rayon threshold sweep (N = 256..8192)
+            print("### 4. Rayon Threshold Sweep (N = 256..8192)")
+            print(
+                "| N | rhumb_dist 1T (us) | rhumb_dist MT (us) | geod_dist 1T (us) "
+                "| geod_dist MT (us) | geod_dir 1T (us) | geod_dir MT (us) |"
+            )
+            print("| ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
+            for n_sw in (256, 512, 1024, 2048, 4096, 8192):
+                la1, lo1, la2, lo2, azi, s12 = _make_dataset(n_sw)
+                it = 10 if n_sw <= 1024 else 3
+                set_rhumb_backend("rust", parallel=False)
+                set_geodesic_backend("rust", parallel=False)
+                rd1 = _median_ms(rhumb_distance, (la1, lo1, la2, lo2), reps, it) * 1e3
+                gd1 = _median_ms(geodesic_distance, (la1, lo1, la2, lo2), reps, it) * 1e3
+                gf1 = _median_ms(geodesic_direct, (la1, lo1, azi, s12), reps, it) * 1e3
+                set_rhumb_backend("rust", parallel=True)
+                set_geodesic_backend("rust", parallel=True)
+                rdm = _median_ms(rhumb_distance, (la1, lo1, la2, lo2), reps, it) * 1e3
+                gdm = _median_ms(geodesic_distance, (la1, lo1, la2, lo2), reps, it) * 1e3
+                gfm = _median_ms(geodesic_direct, (la1, lo1, azi, s12), reps, it) * 1e3
+                print(
+                    f"| {n_sw} | {rd1:8.1f} | {rdm:8.1f} | {gd1:8.1f} | {gdm:8.1f} "
+                    f"| {gf1:8.1f} | {gfm:8.1f} |"
+                )
+            print()
+
+        # 5. Strided (N, 2) slices vs contiguous
+        n_str = 20_000 if quick else 100_000
+        rng = np.random.default_rng(20260408)
+        pts1 = rng.uniform(-75.0, 75.0, (n_str, 2))
+        pts2 = rng.uniform(-75.0, 75.0, (n_str, 2))
+        c_la1 = np.ascontiguousarray(pts1[:, 0])
+        c_lo1 = np.ascontiguousarray(pts1[:, 1])
+        c_la2 = np.ascontiguousarray(pts2[:, 0])
+        c_lo2 = np.ascontiguousarray(pts2[:, 1])
+        print(f"### 5. Strided `(N, 2)` Slices vs Contiguous (N = {n_str:,})")
+        print(
+            "| Engine | rhumb_dist contig (ms) | rhumb_dist strided (ms) | Ratio "
+            "| geod_dist contig (ms) | geod_dist strided (ms) | Ratio |"
+        )
+        print("| :--- | ---: | ---: | ---: | ---: | ---: | ---: |")
+        if has_rust:
+            for par, label in ((False, "rust 1T"), (True, "rust Rayon")):
+                set_rhumb_backend("rust", parallel=par)
+                set_geodesic_backend("rust", parallel=par)
+                rc = _median_ms(rhumb_distance, (c_la1, c_lo1, c_la2, c_lo2), reps)
+                rs = _median_ms(
+                    rhumb_distance, (pts1[:, 0], pts1[:, 1], pts2[:, 0], pts2[:, 1]), reps
+                )
+                gc = _median_ms(geodesic_distance, (c_la1, c_lo1, c_la2, c_lo2), reps)
+                gs = _median_ms(
+                    geodesic_distance, (pts1[:, 0], pts1[:, 1], pts2[:, 0], pts2[:, 1]), reps
+                )
+                print(
+                    f"| {label} | {rc:8.3f} | {rs:8.3f} | {rs / rc:5.2f}x "
+                    f"| {gc:8.3f} | {gs:8.3f} | {gs / gc:5.2f}x |"
+                )
+        print()
+
+        # 6. 2-D (M,1)x(1,K) broadcasting & cdist/pdist
+        m_dim = 128 if quick else 316
+        k_dim = m_dim
+        p_dim = 180 if quick else 448
+        la_m = rng.uniform(-75.0, 75.0, m_dim)
+        lo_m = rng.uniform(-180.0, 180.0, m_dim)
+        la_k = rng.uniform(-75.0, 75.0, k_dim)
+        lo_k = rng.uniform(-180.0, 180.0, k_dim)
+        pts_m = np.column_stack([la_m, lo_m])
+        pts_k = np.column_stack([la_k, lo_k])
+        fla1, flo1, fla2, flo2, _, _ = _make_dataset(m_dim * k_dim)
+        pts_p = np.column_stack(
+            [rng.uniform(-75.0, 75.0, p_dim), rng.uniform(-180.0, 180.0, p_dim)]
+        )
+        print(f"### 6. 2-D `({m_dim},1)x(1,{k_dim})` Broadcasting & Matrices (`pdist` M = {p_dim})")
+        print(
+            "| Engine | dist 1D (ms) | dist 2D (ms) | inv 1D (ms) | inv 2D (ms) | azi 2D (ms) "
+            "| cdist (ms) | geod_pdist sq/cond (ms) | rhumb_pdist sq/cond (ms) |"
+        )
+        print("| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
+        if has_rust:
+            for par, label in ((False, "rust 1T"), (True, "rust Rayon")):
+                set_geodesic_backend("rust", parallel=par)
+                set_rhumb_backend("rust", parallel=par)
+                d1 = _median_ms(geodesic_distance, (fla1, flo1, fla2, flo2), reps)
+                d2 = _median_ms(
+                    geodesic_distance,
+                    (la_m[:, None], lo_m[:, None], la_k[None, :], lo_k[None, :]),
+                    reps,
+                )
+                i1 = _median_ms(geodesic_inverse, (fla1, flo1, fla2, flo2), reps)
+                i2 = _median_ms(
+                    geodesic_inverse,
+                    (la_m[:, None], lo_m[:, None], la_k[None, :], lo_k[None, :]),
+                    reps,
+                )
+                a2 = _median_ms(
+                    geodesic_azimuth,
+                    (la_m[:, None], lo_m[:, None], la_k[None, :], lo_k[None, :]),
+                    reps,
+                )
+                cd = _median_ms(geodesic_cdist, (pts_m, pts_k), reps)
+                ps = _median_ms(lambda: geodesic_pdist(pts_p, condensed=False), (), reps)
+                pc = _median_ms(lambda: geodesic_pdist(pts_p, condensed=True), (), reps)
+                rps = _median_ms(lambda: rhumb_pdist(pts_p, condensed=False), (), reps)
+                rpc = _median_ms(lambda: rhumb_pdist(pts_p, condensed=True), (), reps)
+                print(
+                    f"| {label} | {d1:7.3f} | {d2:7.3f} | {i1:7.3f} | {i2:7.3f} | {a2:7.3f} "
+                    f"| {cd:7.3f} | {ps:6.3f} / {pc:6.3f} | {rps:6.3f} / {rpc:6.3f} |"
+                )
+        print()
+
+        # 7. Custom-ellipsoid intersections
+        n_int = 1_000 if quick else 10_000
+        la1, lo1, la2, lo2, az1, _ = _make_dataset(n_int)
+        az2 = rng.uniform(0.0, 360.0, n_int)
+        print(f"### 7. Custom-Ellipsoid Intersections (N = {n_int:,})")
+        print("| Operation | Engine | ms | ns/pair |")
+        print("| :--- | :--- | ---: | ---: |")
+        if has_rust:
+            set_geodesic_backend("rust", parallel=True)
+            set_rhumb_backend("rust", parallel=True)
+            for ell_name, ell_obj in (("MARS", MARS), ("GRS80", GRS80)):
+                if hasattr(ell_obj, "geodesic_rhumb_intersect"):
+                    t_gr = _median_ms(
+                        ell_obj.geodesic_rhumb_intersect, (la1, lo1, az1, la2, lo2, az2), reps
+                    )
+                    print(
+                        f"| {ell_name}.geodesic_rhumb_intersect | rust Rayon | {t_gr:8.3f} "
+                        f"| {t_gr * 1e6 / n_int:8.1f} |"
+                    )
+                if hasattr(ell_obj, "rhumb_intersect"):
+                    t_rr = _median_ms(ell_obj.rhumb_intersect, (la1, lo1, az1, la2, lo2, az2), reps)
+                    print(
+                        f"| {ell_name}.rhumb_intersect | rust Rayon | {t_rr:8.3f} "
+                        f"| {t_rr * 1e6 / n_int:8.1f} |"
+                    )
+        print()
+    finally:
+        set_rhumb_backend("numpy")
+        set_geodesic_backend("pyproj")
+
+
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="dromic benchmark suite")
+    parser.add_argument(
+        "--bundle4",
+        action="store_true",
+        help=(
+            "Run v0.9.0 Bundle 4 diagnostic benchmarks "
+            "(polygons, lines, tail, Rayon sweep, strided, 2-D, intersections)"
+        ),
+    )
+    parser.add_argument(
+        "--quick",
+        action="store_true",
+        help="Use smaller sizes/repeats with --bundle4 for fast smoke checks",
+    )
+    cli_args = parser.parse_args()
+
     active_modes: list[str] = ["numpy"]
     if importlib.util.find_spec("numba") is not None:
         active_modes.extend(["numba-serial", "numba-parallel"])
     if importlib.util.find_spec("dromic_rs") is not None:
         active_modes.extend(["rust-serial", "rust-parallel"])
-    run_cli_report(modes=tuple(active_modes))
+    if cli_args.bundle4:
+        run_bundle4_report(modes=tuple(active_modes), quick=cli_args.quick)
+    else:
+        run_cli_report(modes=tuple(active_modes))

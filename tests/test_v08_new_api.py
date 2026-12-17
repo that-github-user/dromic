@@ -1129,8 +1129,8 @@ def test_geoarrow_point_array_public_export() -> None:
 def test_dromic_rs_abi_v4_and_new_bindings() -> None:
     import dromic_rs
 
-    assert dromic_rs.__abi_version__ == 4
-    assert dromic_rs.__version__ == dromic.__version__ == "0.8.0"
+    assert dromic_rs.__abi_version__ >= 4
+    assert dromic_rs.__version__ == dromic.__version__
     for name in (
         "geodesic_inverse_full_scalar",
         "geodesic_inverse_full_ellipsoid_scalar",

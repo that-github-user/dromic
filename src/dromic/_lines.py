@@ -181,6 +181,7 @@ class _LinesBundle(NamedTuple):
     rhumb_xtd_batch: Any = None
     rhumb_nearest_on_path_full_scalar: Any = None
     rhumb_nearest_on_path_full: Any = None
+    table_build_ecef_index: Any = None
 
 
 _EMPTY_LINES_BUNDLE: _LinesBundle = _LinesBundle(
@@ -2645,7 +2646,15 @@ class RhumbPointTable:
     [111319.49, 110574.39]
     """
 
-    __slots__ = ("_ecef", "_ecef_lock", "_lats", "_lons", "_state")
+    __slots__ = (
+        "_ecef",
+        "_ecef_index",
+        "_ecef_lock",
+        "_lats",
+        "_lons",
+        "_spatial_queries",
+        "_state",
+    )
 
     def __init__(self, lats: ArrayLike, lons: ArrayLike) -> None:
         la = np.ascontiguousarray(_as_float64_masked_safe(lats), dtype=np.float64)
@@ -2661,6 +2670,8 @@ class RhumbPointTable:
         self._lats: FloatArray = la
         self._lons: FloatArray = lo
         self._ecef: FloatArray | None = None
+        self._ecef_index: Any = None
+        self._spatial_queries: int = 0
         self._ecef_lock = threading.Lock()
 
         lb = _active_lines_bundle()
@@ -2734,6 +2745,25 @@ class RhumbPointTable:
                 self._ecef = xyz
                 ecef = xyz
         return ecef
+
+    def _get_ecef_index(self, lb: _LinesBundle, ecef: FloatArray) -> Any:
+        """Lazily build and cache an immutable 3-D ECEF BVH on multi-query workloads (V >= 1024)."""
+        idx = self._ecef_index
+        if idx is not None:
+            return idx
+        build_fn = lb.table_build_ecef_index
+        if build_fn is None or len(self) < 1024:
+            return None
+        with self._ecef_lock:
+            idx = self._ecef_index
+            if idx is not None:
+                return idx
+            self._spatial_queries += 1
+            if self._spatial_queries < 2:
+                return None
+            idx = build_fn(ecef)
+            self._ecef_index = idx
+        return idx
 
     def distance_edges(
         self,
@@ -3269,29 +3299,59 @@ class RhumbPointTable:
         ecef = self._get_ecef()
         lb = _active_lines_bundle()
         if metric == "rhumb" and lb.table_within_radius_rhumb is not None:
-            res_wr: tuple[NDArray[np.intp], FloatArray] = lb.table_within_radius_rhumb(
-                self._state,
-                ecef,
-                la,
-                lo,
-                rad,
-                lb.parallel,
-                lb.parallel_threshold,
-                None,
-            )
-            return res_wr
-        if metric == "geodesic":
-            gb = _active_geodesic_bundle()
-            if gb.table_within_radius_geodesic is not None:
-                res_wg: tuple[NDArray[np.intp], FloatArray] = gb.table_within_radius_geodesic(
+            ecef_idx = self._get_ecef_index(lb, ecef)
+            res_wr: tuple[NDArray[np.intp], FloatArray] = (
+                lb.table_within_radius_rhumb(
                     self._state,
                     ecef,
                     la,
                     lo,
                     rad,
-                    gb.parallel,
-                    gb.parallel_threshold,
+                    lb.parallel,
+                    lb.parallel_threshold,
                     None,
+                    ecef_idx,
+                )
+                if ecef_idx is not None
+                else lb.table_within_radius_rhumb(
+                    self._state,
+                    ecef,
+                    la,
+                    lo,
+                    rad,
+                    lb.parallel,
+                    lb.parallel_threshold,
+                    None,
+                )
+            )
+            return res_wr
+        if metric == "geodesic":
+            gb = _active_geodesic_bundle()
+            if gb.table_within_radius_geodesic is not None:
+                ecef_idx = self._get_ecef_index(lb, ecef)
+                res_wg: tuple[NDArray[np.intp], FloatArray] = (
+                    gb.table_within_radius_geodesic(
+                        self._state,
+                        ecef,
+                        la,
+                        lo,
+                        rad,
+                        gb.parallel,
+                        gb.parallel_threshold,
+                        None,
+                        ecef_idx,
+                    )
+                    if ecef_idx is not None
+                    else gb.table_within_radius_geodesic(
+                        self._state,
+                        ecef,
+                        la,
+                        lo,
+                        rad,
+                        gb.parallel,
+                        gb.parallel_threshold,
+                        None,
+                    )
                 )
                 return res_wg
 
@@ -3354,29 +3414,59 @@ class RhumbPointTable:
         ecef = self._get_ecef()
         lb = _active_lines_bundle()
         if metric == "rhumb" and lb.table_nearest_k_rhumb is not None:
-            res_nk: tuple[NDArray[np.intp], FloatArray] = lb.table_nearest_k_rhumb(
-                self._state,
-                ecef,
-                la,
-                lo,
-                ki,
-                lb.parallel,
-                lb.parallel_threshold,
-                None,
-            )
-            return res_nk
-        if metric == "geodesic":
-            gb = _active_geodesic_bundle()
-            if gb.table_nearest_k_geodesic is not None:
-                res_ng: tuple[NDArray[np.intp], FloatArray] = gb.table_nearest_k_geodesic(
+            ecef_idx = self._get_ecef_index(lb, ecef)
+            res_nk: tuple[NDArray[np.intp], FloatArray] = (
+                lb.table_nearest_k_rhumb(
                     self._state,
                     ecef,
                     la,
                     lo,
                     ki,
-                    gb.parallel,
-                    gb.parallel_threshold,
+                    lb.parallel,
+                    lb.parallel_threshold,
                     None,
+                    ecef_idx,
+                )
+                if ecef_idx is not None
+                else lb.table_nearest_k_rhumb(
+                    self._state,
+                    ecef,
+                    la,
+                    lo,
+                    ki,
+                    lb.parallel,
+                    lb.parallel_threshold,
+                    None,
+                )
+            )
+            return res_nk
+        if metric == "geodesic":
+            gb = _active_geodesic_bundle()
+            if gb.table_nearest_k_geodesic is not None:
+                ecef_idx = self._get_ecef_index(lb, ecef)
+                res_ng: tuple[NDArray[np.intp], FloatArray] = (
+                    gb.table_nearest_k_geodesic(
+                        self._state,
+                        ecef,
+                        la,
+                        lo,
+                        ki,
+                        gb.parallel,
+                        gb.parallel_threshold,
+                        None,
+                        ecef_idx,
+                    )
+                    if ecef_idx is not None
+                    else gb.table_nearest_k_geodesic(
+                        self._state,
+                        ecef,
+                        la,
+                        lo,
+                        ki,
+                        gb.parallel,
+                        gb.parallel_threshold,
+                        None,
+                    )
                 )
                 return res_ng
 

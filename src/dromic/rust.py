@@ -36,7 +36,7 @@ from typing import Any, Protocol
 from dromic._ellipsoid import Ellipsoid
 from dromic._types import ArrayLike, FloatArray
 
-_EXPECTED_RUST_ABI: int = 4
+_EXPECTED_RUST_ABI: int = 5
 
 try:
     _dromic_rs: Any = importlib.import_module("dromic_rs")
@@ -198,6 +198,16 @@ geodesic_rhumb_segment_intersections_scalar: Callable[
     [float, float, float, float, float, float, float, float],
     tuple[FloatArray, FloatArray, FloatArray, FloatArray],
 ] = _dromic_rs.geodesic_rhumb_segment_intersections_scalar
+rhumb_intersect_scalar: Callable[
+    [float, float, float, float, float, float], tuple[float, float, float, float]
+] = _dromic_rs.rhumb_intersect_scalar
+rhumb_segment_intersect_scalar: Callable[
+    [float, float, float, float, float, float, float, float], tuple[float, float, float, float]
+] = _dromic_rs.rhumb_segment_intersect_scalar
+rhumb_segment_intersections_scalar: Callable[
+    [float, float, float, float, float, float, float, float],
+    tuple[FloatArray, FloatArray, FloatArray, FloatArray],
+] = _dromic_rs.rhumb_segment_intersections_scalar
 geodesic_cross_track_scalar: _CrossTrackScalar = _dromic_rs.geodesic_cross_track_scalar
 rhumb_cross_track_scalar: _CrossTrackScalar = _dromic_rs.rhumb_cross_track_scalar
 geodesic_nearest_on_path_scalar: Callable[
@@ -240,6 +250,7 @@ __all__ = [
     "rhumb_direct_scalar",
     "rhumb_distance_ellipsoid_scalar",
     "rhumb_distance_scalar",
+    "rhumb_intersect_scalar",
     "rhumb_inverse_ellipsoid_scalar",
     "rhumb_inverse_scalar",
     "rhumb_line_position_packed",
@@ -247,4 +258,6 @@ __all__ = [
     "rhumb_point_azimuth_packed",
     "rhumb_point_distance_packed",
     "rhumb_point_inverse_packed",
+    "rhumb_segment_intersect_scalar",
+    "rhumb_segment_intersections_scalar",
 ]

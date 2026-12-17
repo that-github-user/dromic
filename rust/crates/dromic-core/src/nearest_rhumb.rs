@@ -42,6 +42,8 @@ use crate::rhumb::matrix::rhumb_leg_lengths_f64;
 use crate::rhumb::scalar::{rhumb_azimuth_scalar, rhumb_direct_scalar, rhumb_distance_scalar};
 #[cfg(any(feature = "std", feature = "alloc"))]
 use crate::simd::{SimdF64, SimdKernel, dispatch};
+#[cfg(any(feature = "std", feature = "alloc"))]
+use crate::spatial::SegmentBvh;
 
 /// Conservative additive slack (10 micrometers) matching `dromic._lines._PREFILTER_SLACK_M`.
 pub const PREFILTER_SLACK_M: f64 = 1e-5;
@@ -262,6 +264,103 @@ impl SimdKernel for PrefilterChordKernel<'_> {
 }
 
 #[cfg(any(feature = "std", feature = "alloc"))]
+impl PolylineEcef {
+    #[inline(always)]
+    fn leg_chord_and_t(&self, k: usize, qx: f64, qy: f64, qz: f64) -> (f64, f64) {
+        let ux = self.ux[k];
+        let uy = self.uy[k];
+        let uz = self.uz[k];
+        let inv_c2 = self.inv_c2[k];
+        let t = if inv_c2 > 0.0 {
+            let qu = qx * ux + qy * uy + qz * uz;
+            ((qu - self.au[k]) * inv_c2).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let dx = qx - (self.ax[k] + t * ux);
+        let dy = qy - (self.ay[k] + t * uy);
+        let dz = qz - (self.az[k] + t * uz);
+        (f_sqrt(dx * dx + dy * dy + dz * dz), t)
+    }
+
+    #[inline(always)]
+    fn leg_lower_bound(&self, k: usize, qx: f64, qy: f64, qz: f64) -> f64 {
+        let (dc, _) = self.leg_chord_and_t(k, qx, qy, qz);
+        dc - self.delta[k]
+    }
+}
+
+#[cfg(any(feature = "std", feature = "alloc"))]
+#[allow(clippy::too_many_arguments)]
+fn prefilter_single_query_bvh(
+    poly: &PolylineEcef,
+    bvh: &SegmentBvh,
+    lats: &[f64],
+    lons: &[f64],
+    qla: f64,
+    qlo: f64,
+    out_legs: &mut Vec<isize>,
+) {
+    if !(qla.abs() <= 90.0 && qlo.is_finite()) {
+        return;
+    }
+    let (qx, qy, qz) = latlon_to_ecef_wgs84(qla, qlo);
+    let (best_k0, best_t) =
+        bvh.query_nearest_chord(qx, qy, qz, |k| poly.leg_chord_and_t(k, qx, qy, qz));
+    if best_k0 == usize::MAX {
+        return;
+    }
+
+    let d_v0 = rhumb_distance_scalar(lats[best_k0], lons[best_k0], qla, qlo);
+    let d_v1 = rhumb_distance_scalar(lats[best_k0 + 1], lons[best_k0 + 1], qla, qlo);
+    let mut d_upper = if d_v0.is_finite() && d_v1.is_finite() {
+        d_v0.min(d_v1)
+    } else if d_v0.is_finite() {
+        d_v0
+    } else if d_v1.is_finite() {
+        d_v1
+    } else {
+        f64::INFINITY
+    };
+
+    let leg_len = poly.leg_s[best_k0];
+    if best_t > 0.0 && best_t < 1.0 && leg_len > 0.0 && leg_len.is_finite() {
+        let az_leg = rhumb_azimuth_scalar(
+            lats[best_k0],
+            lons[best_k0],
+            lats[best_k0 + 1],
+            lons[best_k0 + 1],
+        );
+        if az_leg.is_finite() {
+            let (mla, mlo) =
+                rhumb_direct_scalar(lats[best_k0], lons[best_k0], az_leg, best_t * leg_len);
+            if mla.is_finite() && mlo.is_finite() {
+                let dm = rhumb_distance_scalar(mla, mlo, qla, qlo);
+                if dm.is_finite() && dm < d_upper {
+                    d_upper = dm;
+                }
+            }
+        }
+    }
+
+    let d_thresh = if d_upper.is_finite() {
+        d_upper * (1.0 + 1e-9) + PREFILTER_SLACK_M
+    } else {
+        f64::INFINITY
+    };
+
+    bvh.collect_within_lower_bound(
+        qx,
+        qy,
+        qz,
+        d_thresh,
+        best_k0,
+        |k| poly.leg_lower_bound(k, qx, qy, qz),
+        out_legs,
+    );
+}
+
+#[cfg(any(feature = "std", feature = "alloc"))]
 fn prefilter_single_query(
     poly: &PolylineEcef,
     lats: &[f64],
@@ -394,6 +493,22 @@ pub fn rhumb_nearest_on_path_prefilter(
         return (Vec::new(), Vec::new());
     }
 
+    let bvh = if (m_legs >= 64 && q_n >= 4) || (m_legs >= 256 && q_n >= 2) {
+        Some(SegmentBvh::build(
+            &poly.leg_valid,
+            &poly.ax,
+            &poly.ay,
+            &poly.az,
+            &poly.ux,
+            &poly.uy,
+            &poly.uz,
+            &poly.delta,
+        ))
+    } else {
+        None
+    };
+    let bvh_ref = bvh.as_ref();
+
     let total_work = q_n.saturating_mul(m_legs);
     let per_q: Vec<Vec<isize>> = run_with_opts(total_work, opts, |is_par, nt| {
         #[cfg(feature = "rayon")]
@@ -406,20 +521,30 @@ pub fn rhumb_nearest_on_path_prefilter(
                 .map(|c| {
                     let lo = c * chunk_q;
                     let hi = (lo + chunk_q).min(q_n);
-                    let mut scratch = vec![0.0; m_legs];
                     let mut out_chunk = Vec::with_capacity(hi - lo);
-                    for q in lo..hi {
-                        let mut legs = Vec::with_capacity(4);
-                        prefilter_single_query(
-                            &poly,
-                            lats,
-                            lons,
-                            q_lats[q],
-                            q_lons[q],
-                            &mut scratch,
-                            &mut legs,
-                        );
-                        out_chunk.push(legs);
+                    if let Some(tree) = bvh_ref {
+                        for q in lo..hi {
+                            let mut legs = Vec::with_capacity(4);
+                            prefilter_single_query_bvh(
+                                &poly, tree, lats, lons, q_lats[q], q_lons[q], &mut legs,
+                            );
+                            out_chunk.push(legs);
+                        }
+                    } else {
+                        let mut scratch = vec![0.0; m_legs];
+                        for q in lo..hi {
+                            let mut legs = Vec::with_capacity(4);
+                            prefilter_single_query(
+                                &poly,
+                                lats,
+                                lons,
+                                q_lats[q],
+                                q_lons[q],
+                                &mut scratch,
+                                &mut legs,
+                            );
+                            out_chunk.push(legs);
+                        }
                     }
                     out_chunk
                 })
@@ -431,20 +556,30 @@ pub fn rhumb_nearest_on_path_prefilter(
             return merged;
         }
         let _ = (is_par, nt);
-        let mut scratch = vec![0.0; m_legs];
         let mut out_all = Vec::with_capacity(q_n);
-        for q in 0..q_n {
-            let mut legs = Vec::with_capacity(4);
-            prefilter_single_query(
-                &poly,
-                lats,
-                lons,
-                q_lats[q],
-                q_lons[q],
-                &mut scratch,
-                &mut legs,
-            );
-            out_all.push(legs);
+        if let Some(tree) = bvh_ref {
+            for q in 0..q_n {
+                let mut legs = Vec::with_capacity(4);
+                prefilter_single_query_bvh(
+                    &poly, tree, lats, lons, q_lats[q], q_lons[q], &mut legs,
+                );
+                out_all.push(legs);
+            }
+        } else {
+            let mut scratch = vec![0.0; m_legs];
+            for q in 0..q_n {
+                let mut legs = Vec::with_capacity(4);
+                prefilter_single_query(
+                    &poly,
+                    lats,
+                    lons,
+                    q_lats[q],
+                    q_lons[q],
+                    &mut scratch,
+                    &mut legs,
+                );
+                out_all.push(legs);
+            }
         }
         out_all
     });

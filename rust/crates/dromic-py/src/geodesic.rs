@@ -40,17 +40,21 @@ use dromic_core::geodesic::line::{
 };
 use dromic_core::geodesic::matrix::{
     geodesic_cdist as core_geodesic_cdist,
+    geodesic_cdist_azimuth_ellipsoid_f64 as core_geodesic_cdist_azimuth_ellipsoid,
+    geodesic_cdist_azimuth_f64 as core_geodesic_cdist_azimuth,
     geodesic_cdist_ellipsoid_f64 as core_geodesic_cdist_ellipsoid,
-    geodesic_leg_lengths_ellipsoid_f64, geodesic_leg_lengths_f32, geodesic_leg_lengths_f64,
-    geodesic_path_length_ellipsoid_f64, geodesic_path_length_f32, geodesic_path_length_f64,
+    geodesic_cdist_inverse_ellipsoid_f64 as core_geodesic_cdist_inverse_ellipsoid,
+    geodesic_cdist_inverse_f64 as core_geodesic_cdist_inverse, geodesic_leg_lengths_ellipsoid_f64,
+    geodesic_leg_lengths_f32, geodesic_leg_lengths_f64, geodesic_path_length_ellipsoid_f64,
+    geodesic_path_length_f32, geodesic_path_length_f64,
     geodesic_pdist_condensed as core_geodesic_pdist_condensed,
     geodesic_pdist_condensed_ellipsoid_f64 as core_geodesic_pdist_condensed_ellipsoid,
     geodesic_pdist_square as core_geodesic_pdist_square,
     geodesic_pdist_square_ellipsoid_f64 as core_geodesic_pdist_square_ellipsoid,
 };
 use dromic_core::geodesic::polygon::{
-    geodesic_polygon_area_perimeter as core_polygon_wgs84,
-    geodesic_polygon_area_perimeter_ellipsoid as core_polygon_ellipsoid,
+    geodesic_polygon_area_perimeter_ellipsoid_with_opts as core_polygon_ellipsoid_opts,
+    geodesic_polygon_area_perimeter_with_opts as core_polygon_wgs84_opts,
 };
 use dromic_core::geodesic::scalar::{
     GeodesicEllipsoid, WGS84_GEOD, geodesic_azimuth_ellipsoid_scalar as core_azi_ell_scalar,
@@ -115,7 +119,7 @@ fn get_or_build_geod_ell(a: f64, f: f64) -> PyResult<GeodesicEllipsoid> {
     }) {
         return Ok(hit);
     }
-    let built = GeodesicEllipsoid::new(a, f).map_err(PyValueError::new_err)?;
+    let built = GeodesicEllipsoid::new(a, f).map_err(|e| PyValueError::new_err(e.to_string()))?;
     GEOD_ELL_CACHE.with(|cell| {
         let mut slots = cell.borrow_mut();
         slots[1] = slots[0];
@@ -416,20 +420,9 @@ fn run_wgs84_inv_general<'py>(
                     opts.parallel,
                     opts.parallel_threshold,
                     || {
-                        for i in 0..m {
-                            let lo = i * k;
-                            let hi = lo + k;
-                            geodesic_inverse_1tok_f64(
-                                rla_m[i],
-                                rlo_m[i],
-                                rla_k,
-                                rlo_k,
-                                &mut so0[lo..hi],
-                                &mut so1[lo..hi],
-                                &mut so2[lo..hi],
-                                opts,
-                            );
-                        }
+                        core_geodesic_cdist_inverse(
+                            rla_m, rlo_m, rla_k, rlo_k, so0, so1, so2, opts,
+                        );
                     },
                 );
             }
@@ -1235,18 +1228,7 @@ fn run_wgs84_single_general<'py>(
                     opts.parallel_threshold,
                     || {
                         if is_azimuth {
-                            for i in 0..m {
-                                let lo = i * k;
-                                let hi = lo + k;
-                                geodesic_azimuth_1tok_f64(
-                                    rla_m[i],
-                                    rlo_m[i],
-                                    rla_k,
-                                    rlo_k,
-                                    &mut so0[lo..hi],
-                                    opts,
-                                );
-                            }
+                            core_geodesic_cdist_azimuth(rla_m, rlo_m, rla_k, rlo_k, so0, opts);
                         } else {
                             core_geodesic_cdist(rla_m, rlo_m, rla_k, rlo_k, so0, opts);
                         }
@@ -1917,21 +1899,9 @@ pub fn geodesic_inverse_ellipsoid_batch<'py>(
                     opts.parallel,
                     opts.parallel_threshold,
                     || {
-                        for i in 0..m {
-                            let lo = i * k;
-                            let hi = lo + k;
-                            geodesic_inverse_1tok_ellipsoid_f64(
-                                rla_m[i],
-                                rlo_m[i],
-                                rla_k,
-                                rlo_k,
-                                &ell,
-                                &mut so0[lo..hi],
-                                &mut so1[lo..hi],
-                                &mut so2[lo..hi],
-                                opts,
-                            );
-                        }
+                        core_geodesic_cdist_inverse_ellipsoid(
+                            rla_m, rlo_m, rla_k, rlo_k, &ell, so0, so1, so2, opts,
+                        );
                     },
                 );
             }
@@ -2592,30 +2562,14 @@ fn run_ell_single_batch<'py>(
                     opts.parallel,
                     opts.parallel_threshold,
                     || {
-                        for i in 0..m {
-                            let lo = i * k;
-                            let hi = lo + k;
-                            if is_azimuth {
-                                geodesic_azimuth_1tok_ellipsoid_f64(
-                                    rla_m[i],
-                                    rlo_m[i],
-                                    rla_k,
-                                    rlo_k,
-                                    &ell,
-                                    &mut so0[lo..hi],
-                                    opts,
-                                );
-                            } else {
-                                geodesic_distance_1tok_ellipsoid_f64(
-                                    rla_m[i],
-                                    rlo_m[i],
-                                    rla_k,
-                                    rlo_k,
-                                    &ell,
-                                    &mut so0[lo..hi],
-                                    opts,
-                                );
-                            }
+                        if is_azimuth {
+                            core_geodesic_cdist_azimuth_ellipsoid(
+                                rla_m, rlo_m, rla_k, rlo_k, &ell, so0, opts,
+                            );
+                        } else {
+                            core_geodesic_cdist_ellipsoid(
+                                rla_m, rlo_m, rla_k, rlo_k, &ell, so0, opts,
+                            );
                         }
                     },
                 );
@@ -3074,7 +3028,7 @@ pub fn geodesic_intermediate<'py>(
             opts,
         )
     })
-    .map_err(PyValueError::new_err)?;
+    .map_err(|e| PyValueError::new_err(e.to_string()))?;
     Ok((PyArray1::from_vec(py, lats), PyArray1::from_vec(py, lons)))
 }
 
@@ -3111,7 +3065,7 @@ pub fn geodesic_intermediate_ellipsoid<'py>(
             opts,
         )
     })
-    .map_err(PyValueError::new_err)?;
+    .map_err(|e| PyValueError::new_err(e.to_string()))?;
     Ok((PyArray1::from_vec(py, lats), PyArray1::from_vec(py, lons)))
 }
 
@@ -3515,15 +3469,16 @@ pub fn geodesic_polygon_area_perimeter(
     if m <= 1 {
         return Ok((0.0, 0.0));
     }
+    let opts = default_geod_exec_opts();
     let la = la_inp.materialize_f64(&[m], m, &[]);
     let lo = lo_inp.materialize_f64(&[m], m, &[]);
     let (ra, ro) = (la.as_slice(), lo.as_slice());
     Ok(maybe_detach(
         py,
         m.saturating_mul(4),
-        false,
-        usize::MAX,
-        || core_polygon_wgs84(ra, ro, polyline),
+        opts.parallel,
+        opts.parallel_threshold,
+        || core_polygon_wgs84_opts(ra, ro, polyline, opts),
     ))
 }
 
@@ -3551,14 +3506,15 @@ pub fn geodesic_polygon_area_perimeter_ellipsoid(
     if m <= 1 {
         return Ok((0.0, 0.0));
     }
+    let opts = default_geod_exec_opts();
     let la = la_inp.materialize_f64(&[m], m, &[]);
     let lo = lo_inp.materialize_f64(&[m], m, &[]);
     let (ra, ro) = (la.as_slice(), lo.as_slice());
     Ok(maybe_detach(
         py,
         m.saturating_mul(4),
-        false,
-        usize::MAX,
-        || core_polygon_ellipsoid(ra, ro, &ell, polyline),
+        opts.parallel,
+        opts.parallel_threshold,
+        || core_polygon_ellipsoid_opts(ra, ro, &ell, polyline, opts),
     ))
 }

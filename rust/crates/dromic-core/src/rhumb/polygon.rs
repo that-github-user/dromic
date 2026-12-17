@@ -18,14 +18,38 @@
 
 use core::f64::consts::PI;
 
-use crate::constants::{DEG2RAD, WGS84_N, eval_horner_n};
+use crate::constants::{DEG2RAD, WGS84_N, WGS84_RQ, eval_horner_n};
 use crate::ellipsoid::EllipsoidParams;
 use crate::geodesic::polygon::Accumulator;
 use crate::geodesic::scalar::{WGS84_GEOD, ang_diff_geod, ang_normalize, f_atan, f_atanh};
 use crate::math::{canon_zero, f_asinh, f_hypot, f_sqrt, f_tan, sincosd_lat};
+use crate::pool::{ExecOpts, run_with_opts};
+use crate::rhumb::batch::{
+    convert_aux_simd, dclenshaw_eval6_simd, dsinc_from_cs_simd, inv_fast_mask,
+};
 use crate::rhumb::scalar::{
     convert_aux_cs, dclenshaw_eval6, dsinc_from_cs, rhumb_distance_ellipsoid_scalar,
 };
+use crate::simd::math::{asinh_fast, hypot_unit_simd, ln_pos, sincosd_lat_simd, tan_half_chi};
+use crate::simd::{SimdF64, SimdKernel, dispatch};
+
+/// Fixed L1-resident block size (multiple of 8) for deterministic `0-ULP` `1T == MT` rhumb
+/// polygon area/perimeter accumulation.
+const PATH_BLOCK: usize = 2048;
+
+/// L1-hot sub-block size (multiple of 8) for single-pass per-vertex SIMD precomputation.
+const SUB_BLOCK: usize = 256;
+
+/// Default execution policy for slice-based rhumb polygon evaluation.
+const DEFAULT_POLY_OPTS: ExecOpts = ExecOpts {
+    parallel: true,
+    parallel_threshold: PATH_BLOCK + 1,
+    threads: None,
+};
+
+const ELL_WGS84: u8 = 0;
+const ELL_SPHERE: u8 = 1;
+const ELL_CUSTOM: u8 = 2;
 
 // ---------------------------------------------------------------------------
 // Portable no_std / std math shims
@@ -600,17 +624,643 @@ impl<'a> RhumbPolygonArea<'a> {
     }
 }
 
-/// Slice-based closed rhumb polygon evaluator with automatic high-latitude polar shift.
-///
-/// When all vertices lie strictly in `lat > 45 deg` (`s_shift = +1.0`) or `lat < -45 deg`
-/// (`s_shift = -1.0`), applies Karney's polar shift analytically to eliminate `2.55e14 - 2.55e14`
-/// cancellation on polar caps and tiny high-latitude polygons.
-fn rhumb_polygon_slice(
+/// Vectorized 6-term even-cosine divided-difference Clenshaw summation matching [`dclenshaw_cos6`].
+#[inline(always)]
+fn dclenshaw_cos6_simd<S: SimdF64>(c: [f64; 6], x_bar: S, dx: S, d2q_dx: S) -> S {
+    let c5 = S::splat(c[5]);
+    let b5_bar = x_bar.fma(c5, S::splat(c[4]));
+    let db5 = dx.mul(c5);
+    let b4_bar = d2q_dx.fma(db5, x_bar.fma(b5_bar, S::splat(c[3] - c[5])));
+    let db4 = dx.fma(b5_bar, x_bar.mul(db5));
+    let b3_bar = d2q_dx
+        .fma(db4, x_bar.fma(b4_bar, S::splat(c[2])))
+        .sub(b5_bar);
+    let db3 = dx.fma(b4_bar, x_bar.mul(db4)).sub(db5);
+    let b2_bar = d2q_dx
+        .fma(db3, x_bar.fma(b3_bar, S::splat(c[1])))
+        .sub(b4_bar);
+    let db2 = dx.fma(b3_bar, x_bar.mul(db3)).sub(db4);
+    let b1_bar = d2q_dx
+        .fma(db2, x_bar.fma(b2_bar, S::splat(c[0])))
+        .sub(b3_bar);
+    let db1 = dx.fma(b2_bar, x_bar.mul(db2)).sub(db3);
+    S::splat(0.5).mul(dx.fma(b1_bar, x_bar.mul(db1))).sub(db2)
+}
+
+/// Evaluates `2 * atanh(u)` for `|u| <= 0.125` to `< 0.5 ULP` using 9 odd Taylor terms (0 divisions).
+#[inline(always)]
+fn two_atanh_small_simd<S: SimdF64>(u: S) -> S {
+    let u2 = u.mul(u);
+    let p = u2.fma(S::splat(1.0 / 17.0), S::splat(1.0 / 15.0));
+    let p = u2.fma(p, S::splat(1.0 / 13.0));
+    let p = u2.fma(p, S::splat(1.0 / 11.0));
+    let p = u2.fma(p, S::splat(1.0 / 9.0));
+    let p = u2.fma(p, S::splat(1.0 / 7.0));
+    let p = u2.fma(p, S::splat(1.0 / 5.0));
+    let p = u2.fma(p, S::splat(1.0 / 3.0));
+    let p = u2.fma(p, S::splat(1.0));
+    u.add(u).mul(p)
+}
+
+#[inline(always)]
+fn all_lanes_mask<S: SimdF64>() -> u32 {
+    if S::LANES >= 32 {
+        u32::MAX
+    } else {
+        (1u32 << S::LANES) - 1
+    }
+}
+
+/// Partial compensated result produced by a single fixed-size rhumb polygon block.
+#[derive(Copy, Clone, Debug)]
+struct RhumbPolyBlockResult {
+    perim: Accumulator,
+    area: Accumulator,
+    crossings: i64,
+}
+
+/// Evaluate edges `lo..hi` of a rhumb polygon or polyline using single-pass SIMD vertex
+/// precomputation (eliminating per-vertex double work) and uniform `[f64; 8]` padded SIMD tail.
+#[inline(always)]
+#[allow(clippy::too_many_arguments)]
+fn eval_rhumb_poly_block_simd<S: SimdF64, const ELL_KIND: u8, const POLYLINE: bool>(
     lats: &[f64],
     lons: &[f64],
     ell: &EllipsoidParams,
+    c2_val: f64,
+    r_area: [f64; 6],
+    s_shift: f64,
+    lo: usize,
+    hi: usize,
+) -> RhumbPolyBlockResult {
+    let m = lats.len();
+    let lanes = S::LANES;
+    let all_bits = all_lanes_mask::<S>();
+    let zero = S::splat(0.0);
+    let one = S::splat(1.0);
+    let two = S::splat(2.0);
+    let half = S::splat(0.5);
+    let quarter = S::splat(0.25);
+    let neg4 = S::splat(-4.0);
+    let d2r = S::splat(DEG2RAD);
+
+    let rq_v = S::splat(if ELL_KIND == ELL_WGS84 {
+        WGS84_RQ
+    } else {
+        ell.rq
+    });
+    let c2_v = S::splat(c2_val);
+    let c_chi = if ELL_KIND == ELL_WGS84 {
+        EllipsoidParams::WGS84.c_chi_phi
+    } else {
+        ell.c_chi_phi
+    };
+    let c_mu = if ELL_KIND == ELL_WGS84 {
+        EllipsoidParams::WGS84.c_mu_phi
+    } else {
+        ell.c_mu_phi
+    };
+    let r_c = if ELL_KIND == ELL_WGS84 {
+        WGS84_RHUMB_AREA_R
+    } else {
+        r_area
+    };
+
+    let mut perim_acc = Accumulator::new();
+    let mut area_acc = Accumulator::new();
+    let mut crossings: i64 = 0;
+
+    // L1-resident single-pass vertex buffers (`SUB_BLOCK + 8 = 264`).
+    let mut v_lat = [10.0_f64; SUB_BLOCK + 8];
+    let mut v_lon = [0.0_f64; SUB_BLOCK + 8];
+    let mut v_y = [0.0_f64; SUB_BLOCK + 8];
+    let mut v_x = [1.0_f64; SUB_BLOCK + 8];
+    let mut v_c2 = [1.0_f64; SUB_BLOCK + 8];
+    let mut v_xy = [0.0_f64; SUB_BLOCK + 8];
+    let mut v_yc = [0.0_f64; SUB_BLOCK + 8];
+    let mut v_xc = [1.0_f64; SUB_BLOCK + 8];
+    let mut v_inv_xc = [1.0_f64; SUB_BLOCK + 8];
+    let mut v_c2_c = [1.0_f64; SUB_BLOCK + 8];
+    let mut edge_s12 = [0.0_f64; SUB_BLOCK];
+    let mut edge_area = [0.0_f64; SUB_BLOCK];
+
+    let mut sub_lo = lo;
+    while sub_lo < hi {
+        let sub_hi = (sub_lo + SUB_BLOCK).min(hi);
+        let k = sub_hi - sub_lo;
+        let nv = k + 1;
+
+        for t in 0..nv {
+            let idx = sub_lo + t;
+            let src_idx = if idx < m { idx } else { 0 };
+            v_lat[t] = lats[src_idx];
+            v_lon[t] = lons[src_idx];
+        }
+        let nv_pad = nv.div_ceil(8) * 8;
+        for t in nv..nv_pad {
+            v_lat[t] = 10.0;
+            v_lon[t] = 0.0;
+        }
+
+        // Single-pass SIMD precomputation of every vertex in the sub-block (1x instead of 2x).
+        let mut vt = 0;
+        while vt < nv_pad {
+            let la_raw = S::load_unaligned(&v_lat[vt..]);
+            let v_ok = la_raw.abs().cmp_le(S::splat(89.9));
+            let la_s = S::select(v_ok, la_raw, S::splat(10.0));
+            let (y, x) = sincosd_lat_simd(la_s);
+            let c2 = x.sub(y).mul(x.add(y));
+            let xy = x.mul(y);
+            y.store_unaligned(&mut v_y[vt..]);
+            x.store_unaligned(&mut v_x[vt..]);
+            c2.store_unaligned(&mut v_c2[vt..]);
+            xy.store_unaligned(&mut v_xy[vt..]);
+            if ELL_KIND == ELL_SPHERE {
+                y.store_unaligned(&mut v_yc[vt..]);
+                x.store_unaligned(&mut v_xc[vt..]);
+                one.div(x).store_unaligned(&mut v_inv_xc[vt..]);
+                c2.store_unaligned(&mut v_c2_c[vt..]);
+            } else {
+                let (yc, xc) = convert_aux_simd(c_chi, y, x, c2, xy);
+                yc.store_unaligned(&mut v_yc[vt..]);
+                xc.store_unaligned(&mut v_xc[vt..]);
+                one.div(xc).store_unaligned(&mut v_inv_xc[vt..]);
+                xc.sub(yc)
+                    .mul(xc.add(yc))
+                    .store_unaligned(&mut v_c2_c[vt..]);
+            }
+            vt += lanes;
+        }
+
+        // Helper closure-free inline macro-style block for SIMD edge evaluation is kept inline
+        // in both the main aligned-8 loop and the uniform `[f64; 8]` tail so LLVM keeps all
+        // registers hot inside the `#[target_feature]` wrapper.
+        let vec_end = (k / 8) * 8;
+        let mut off = 0;
+        while off < vec_end {
+            let la1 = S::load_unaligned(&v_lat[off..]);
+            let lo1 = S::load_unaligned(&v_lon[off..]);
+            let la2 = S::load_unaligned(&v_lat[off + 1..]);
+            let lo2 = S::load_unaligned(&v_lon[off + 1..]);
+            let (m_fast, dlon_deg) = inv_fast_mask(la1, lo1, la2, lo2);
+            let mut bits = S::bitmask(m_fast);
+
+            if bits != 0 {
+                let y1 = S::load_unaligned(&v_y[off..]);
+                let x1 = S::load_unaligned(&v_x[off..]);
+                let y2 = S::load_unaligned(&v_y[off + 1..]);
+                let x2 = S::load_unaligned(&v_x[off + 1..]);
+                let yc1 = S::load_unaligned(&v_yc[off..]);
+                let xc1 = S::load_unaligned(&v_xc[off..]);
+                let yc2 = S::load_unaligned(&v_yc[off + 1..]);
+                let xc2 = S::load_unaligned(&v_xc[off + 1..]);
+                let inv_xc1 = S::load_unaligned(&v_inv_xc[off..]);
+                let inv_xc2 = S::load_unaligned(&v_inv_xc[off + 1..]);
+
+                let la2_s = S::select(m_fast, la2, la1.add(one));
+                let phi12 = la2_s.sub(la1).mul(d2r);
+                let (mu12, chi12) = if ELL_KIND == ELL_SPHERE {
+                    (phi12, phi12)
+                } else {
+                    let c2_1 = S::load_unaligned(&v_c2[off..]);
+                    let xy1 = S::load_unaligned(&v_xy[off..]);
+                    let c2_2 = S::load_unaligned(&v_c2[off + 1..]);
+                    let xy2 = S::load_unaligned(&v_xy[off + 1..]);
+                    let d2 = phi12.mul(phi12);
+                    let dsinc_p = dsinc_from_cs_simd(y1, x1, y2, x2, phi12, d2);
+                    let x_bar_p = c2_1.add(c2_2);
+                    let dx_p = neg4.mul(y1.fma(x2, x1.mul(y2))).mul(dsinc_p);
+                    let d2q_dx_p = quarter.mul(d2).mul(dx_p);
+                    let z_bar_p = xy1.add(xy2);
+                    let dz_p = two.mul(y1.fnmadd(y2, x1.mul(x2))).mul(dsinc_p);
+                    let mu = phi12.mul(one.add(dclenshaw_eval6_simd(
+                        c_mu, x_bar_p, dx_p, d2q_dx_p, z_bar_p, dz_p,
+                    )));
+                    let chi = phi12.mul(one.add(dclenshaw_eval6_simd(
+                        c_chi, x_bar_p, dx_p, d2q_dx_p, z_bar_p, dz_p,
+                    )));
+                    (mu, chi)
+                };
+
+                let t_half = tan_half_chi(half.mul(chi12));
+                let psi12 = asinh_fast(inv_xc1.add(inv_xc2).mul(t_half));
+                let psi_ok = S::mask_and(
+                    m_fast,
+                    S::mask_and(psi12.abs().cmp_ge(S::splat(1.0e-15)), psi12.is_finite()),
+                );
+                bits = S::bitmask(psi_ok);
+
+                if bits != 0 {
+                    let psi_safe = S::select(psi_ok, psi12, one);
+                    let inv_psi = one.div(psi_safe);
+                    let lam12 = dlon_deg.mul(d2r);
+                    let s12_v = rq_v
+                        .mul(hypot_unit_simd(lam12, psi_safe))
+                        .mul(mu12.mul(inv_psi).abs())
+                        .add(zero);
+                    s12_v.store_unaligned(&mut edge_s12[off..]);
+
+                    if !POLYLINE {
+                        let p0_s = if s_shift != 0.0 {
+                            let den_p = two.add(yc1.abs().add(yc2.abs()));
+                            let u_raw = xc1.add(xc2).mul(t_half).div(den_p);
+                            let u_pol = if s_shift > 0.0 { u_raw.neg() } else { u_raw };
+                            two_atanh_small_simd(u_pol).mul(inv_psi)
+                        } else {
+                            let u = yc1.add(yc2).mul(t_half).div(xc1.add(xc2));
+                            let small_u = u.abs().cmp_le(S::splat(0.125));
+                            let u_clamped = S::select(small_u, u, zero);
+                            let num_small = two_atanh_small_simd(u_clamped);
+                            let num = if S::all_true(small_u) {
+                                num_small
+                            } else {
+                                let ratio = xc1.mul(inv_xc2);
+                                let num_lg = ln_pos(S::select(small_u, one, ratio));
+                                S::select(small_u, num_small, num_lg)
+                            };
+                            num.mul(inv_psi)
+                        };
+
+                        let mean_shifted = if ELL_KIND == ELL_SPHERE {
+                            p0_s
+                        } else {
+                            let c2_c1 = S::load_unaligned(&v_c2_c[off..]);
+                            let c2_c2 = S::load_unaligned(&v_c2_c[off + 1..]);
+                            let chi2 = chi12.mul(chi12);
+                            let dsinc_c = dsinc_from_cs_simd(yc1, xc1, yc2, xc2, chi12, chi2);
+                            let x_bar_c = c2_c1.add(c2_c2);
+                            let dx_c = neg4.mul(yc1.fma(xc2, xc1.mul(yc2))).mul(dsinc_c);
+                            let d2q_dx_c = quarter.mul(chi2).mul(dx_c);
+                            let d_cos = dclenshaw_cos6_simd(r_c, x_bar_c, dx_c, d2q_dx_c);
+                            d_cos.fma(chi12.mul(inv_psi), p0_s)
+                        };
+                        let area_v = c2_v.mul(lam12).mul(mean_shifted).add(zero);
+                        area_v.store_unaligned(&mut edge_area[off..]);
+                    }
+                }
+            }
+
+            if bits != all_bits {
+                let mut miss = (!bits) & all_bits;
+                while miss != 0 {
+                    let lane = miss.trailing_zeros() as usize;
+                    miss &= miss - 1;
+                    let idx = off + lane;
+                    if POLYLINE {
+                        edge_s12[idx] = rhumb_distance_ellipsoid_scalar(
+                            v_lat[idx],
+                            ang_normalize(v_lon[idx]),
+                            v_lat[idx + 1],
+                            ang_normalize(v_lon[idx + 1]),
+                            ell,
+                        );
+                    } else {
+                        let (s12, big_s12) = rhumb_edge_dist_and_area_shifted(
+                            v_lat[idx],
+                            ang_normalize(v_lon[idx]),
+                            v_lat[idx + 1],
+                            ang_normalize(v_lon[idx + 1]),
+                            ell,
+                            c2_val,
+                            &r_area,
+                            s_shift,
+                        );
+                        edge_s12[idx] = s12;
+                        edge_area[idx] = big_s12;
+                    }
+                }
+            }
+            off += lanes;
+        }
+
+        // Uniform `[f64; 8]` stack-padded SIMD tail (`vec_end..k`) for `0-ULP` cross-ISA.
+        let rem = k - vec_end;
+        if rem > 0 {
+            let mut b_la1 = [v_lat[vec_end]; 8];
+            let mut b_lo1 = [v_lon[vec_end]; 8];
+            let mut b_la2 = [v_lat[vec_end + 1]; 8];
+            let mut b_lo2 = [v_lon[vec_end + 1]; 8];
+            let mut b_y1 = [v_y[vec_end]; 8];
+            let mut b_x1 = [v_x[vec_end]; 8];
+            let mut b_c2_1 = [v_c2[vec_end]; 8];
+            let mut b_xy1 = [v_xy[vec_end]; 8];
+            let mut b_yc1 = [v_yc[vec_end]; 8];
+            let mut b_xc1 = [v_xc[vec_end]; 8];
+            let mut b_ixc1 = [v_inv_xc[vec_end]; 8];
+            let mut b_c2c1 = [v_c2_c[vec_end]; 8];
+            let mut b_y2 = [v_y[vec_end + 1]; 8];
+            let mut b_x2 = [v_x[vec_end + 1]; 8];
+            let mut b_c2_2 = [v_c2[vec_end + 1]; 8];
+            let mut b_xy2 = [v_xy[vec_end + 1]; 8];
+            let mut b_yc2 = [v_yc[vec_end + 1]; 8];
+            let mut b_xc2 = [v_xc[vec_end + 1]; 8];
+            let mut b_ixc2 = [v_inv_xc[vec_end + 1]; 8];
+            let mut b_c2c2 = [v_c2_c[vec_end + 1]; 8];
+            for j in 1..rem {
+                let idx = vec_end + j;
+                b_la1[j] = v_lat[idx];
+                b_lo1[j] = v_lon[idx];
+                b_la2[j] = v_lat[idx + 1];
+                b_lo2[j] = v_lon[idx + 1];
+                b_y1[j] = v_y[idx];
+                b_x1[j] = v_x[idx];
+                b_c2_1[j] = v_c2[idx];
+                b_xy1[j] = v_xy[idx];
+                b_yc1[j] = v_yc[idx];
+                b_xc1[j] = v_xc[idx];
+                b_ixc1[j] = v_inv_xc[idx];
+                b_c2c1[j] = v_c2_c[idx];
+                b_y2[j] = v_y[idx + 1];
+                b_x2[j] = v_x[idx + 1];
+                b_c2_2[j] = v_c2[idx + 1];
+                b_xy2[j] = v_xy[idx + 1];
+                b_yc2[j] = v_yc[idx + 1];
+                b_xc2[j] = v_xc[idx + 1];
+                b_ixc2[j] = v_inv_xc[idx + 1];
+                b_c2c2[j] = v_c2_c[idx + 1];
+            }
+            let mut t_s12 = [0.0_f64; 8];
+            let mut t_area = [0.0_f64; 8];
+            let mut t_ok = [false; 8];
+            let mut t_off = 0;
+            while t_off < 8 {
+                let la1 = S::load_unaligned(&b_la1[t_off..]);
+                let lo1 = S::load_unaligned(&b_lo1[t_off..]);
+                let la2 = S::load_unaligned(&b_la2[t_off..]);
+                let lo2 = S::load_unaligned(&b_lo2[t_off..]);
+                let (m_fast, dlon_deg) = inv_fast_mask(la1, lo1, la2, lo2);
+                let mut bits = S::bitmask(m_fast);
+                if bits != 0 {
+                    let y1 = S::load_unaligned(&b_y1[t_off..]);
+                    let x1 = S::load_unaligned(&b_x1[t_off..]);
+                    let y2 = S::load_unaligned(&b_y2[t_off..]);
+                    let x2 = S::load_unaligned(&b_x2[t_off..]);
+                    let yc1 = S::load_unaligned(&b_yc1[t_off..]);
+                    let xc1 = S::load_unaligned(&b_xc1[t_off..]);
+                    let yc2 = S::load_unaligned(&b_yc2[t_off..]);
+                    let xc2 = S::load_unaligned(&b_xc2[t_off..]);
+                    let inv_xc1 = S::load_unaligned(&b_ixc1[t_off..]);
+                    let inv_xc2 = S::load_unaligned(&b_ixc2[t_off..]);
+
+                    let la2_s = S::select(m_fast, la2, la1.add(one));
+                    let phi12 = la2_s.sub(la1).mul(d2r);
+                    let (mu12, chi12) = if ELL_KIND == ELL_SPHERE {
+                        (phi12, phi12)
+                    } else {
+                        let c2_1 = S::load_unaligned(&b_c2_1[t_off..]);
+                        let xy1 = S::load_unaligned(&b_xy1[t_off..]);
+                        let c2_2 = S::load_unaligned(&b_c2_2[t_off..]);
+                        let xy2 = S::load_unaligned(&b_xy2[t_off..]);
+                        let d2 = phi12.mul(phi12);
+                        let dsinc_p = dsinc_from_cs_simd(y1, x1, y2, x2, phi12, d2);
+                        let x_bar_p = c2_1.add(c2_2);
+                        let dx_p = neg4.mul(y1.fma(x2, x1.mul(y2))).mul(dsinc_p);
+                        let d2q_dx_p = quarter.mul(d2).mul(dx_p);
+                        let z_bar_p = xy1.add(xy2);
+                        let dz_p = two.mul(y1.fnmadd(y2, x1.mul(x2))).mul(dsinc_p);
+                        let mu = phi12.mul(one.add(dclenshaw_eval6_simd(
+                            c_mu, x_bar_p, dx_p, d2q_dx_p, z_bar_p, dz_p,
+                        )));
+                        let chi = phi12.mul(one.add(dclenshaw_eval6_simd(
+                            c_chi, x_bar_p, dx_p, d2q_dx_p, z_bar_p, dz_p,
+                        )));
+                        (mu, chi)
+                    };
+
+                    let t_half = tan_half_chi(half.mul(chi12));
+                    let psi12 = asinh_fast(inv_xc1.add(inv_xc2).mul(t_half));
+                    let psi_ok = S::mask_and(
+                        m_fast,
+                        S::mask_and(psi12.abs().cmp_ge(S::splat(1.0e-15)), psi12.is_finite()),
+                    );
+                    bits = S::bitmask(psi_ok);
+
+                    if bits != 0 {
+                        let psi_safe = S::select(psi_ok, psi12, one);
+                        let inv_psi = one.div(psi_safe);
+                        let lam12 = dlon_deg.mul(d2r);
+                        let s12_v = rq_v
+                            .mul(hypot_unit_simd(lam12, psi_safe))
+                            .mul(mu12.mul(inv_psi).abs())
+                            .add(zero);
+                        s12_v.store_unaligned(&mut t_s12[t_off..]);
+
+                        if !POLYLINE {
+                            let p0_s = if s_shift != 0.0 {
+                                let den_p = two.add(yc1.abs().add(yc2.abs()));
+                                let u_raw = xc1.add(xc2).mul(t_half).div(den_p);
+                                let u_pol = if s_shift > 0.0 { u_raw.neg() } else { u_raw };
+                                two_atanh_small_simd(u_pol).mul(inv_psi)
+                            } else {
+                                let u = yc1.add(yc2).mul(t_half).div(xc1.add(xc2));
+                                let small_u = u.abs().cmp_le(S::splat(0.125));
+                                let u_clamped = S::select(small_u, u, zero);
+                                let num_small = two_atanh_small_simd(u_clamped);
+                                let num = if S::all_true(small_u) {
+                                    num_small
+                                } else {
+                                    let ratio = xc1.mul(inv_xc2);
+                                    let num_lg = ln_pos(S::select(small_u, one, ratio));
+                                    S::select(small_u, num_small, num_lg)
+                                };
+                                num.mul(inv_psi)
+                            };
+
+                            let mean_shifted = if ELL_KIND == ELL_SPHERE {
+                                p0_s
+                            } else {
+                                let c2_c1 = S::load_unaligned(&b_c2c1[t_off..]);
+                                let c2_c2 = S::load_unaligned(&b_c2c2[t_off..]);
+                                let chi2 = chi12.mul(chi12);
+                                let dsinc_c = dsinc_from_cs_simd(yc1, xc1, yc2, xc2, chi12, chi2);
+                                let x_bar_c = c2_c1.add(c2_c2);
+                                let dx_c = neg4.mul(yc1.fma(xc2, xc1.mul(yc2))).mul(dsinc_c);
+                                let d2q_dx_c = quarter.mul(chi2).mul(dx_c);
+                                let d_cos = dclenshaw_cos6_simd(r_c, x_bar_c, dx_c, d2q_dx_c);
+                                d_cos.fma(chi12.mul(inv_psi), p0_s)
+                            };
+                            let area_v = c2_v.mul(lam12).mul(mean_shifted).add(zero);
+                            area_v.store_unaligned(&mut t_area[t_off..]);
+                        }
+                    }
+                }
+                for lane in 0..lanes {
+                    t_ok[t_off + lane] = (bits & (1u32 << lane)) != 0;
+                }
+                t_off += lanes;
+            }
+            for j in 0..rem {
+                let idx = vec_end + j;
+                if t_ok[j] {
+                    edge_s12[idx] = t_s12[j];
+                    if !POLYLINE {
+                        edge_area[idx] = t_area[j];
+                    }
+                } else if POLYLINE {
+                    edge_s12[idx] = rhumb_distance_ellipsoid_scalar(
+                        v_lat[idx],
+                        ang_normalize(v_lon[idx]),
+                        v_lat[idx + 1],
+                        ang_normalize(v_lon[idx + 1]),
+                        ell,
+                    );
+                } else {
+                    let (s12, big_s12) = rhumb_edge_dist_and_area_shifted(
+                        v_lat[idx],
+                        ang_normalize(v_lon[idx]),
+                        v_lat[idx + 1],
+                        ang_normalize(v_lon[idx + 1]),
+                        ell,
+                        c2_val,
+                        &r_area,
+                        s_shift,
+                    );
+                    edge_s12[idx] = s12;
+                    edge_area[idx] = big_s12;
+                }
+            }
+        }
+
+        // Fixed-order 106-bit Dekker accumulation and prime-meridian crossing parity.
+        for j in 0..k {
+            perim_acc.add(edge_s12[j]);
+            if !POLYLINE {
+                area_acc.add(edge_area[j]);
+                crossings += transit(v_lon[j], v_lon[j + 1]);
+            }
+        }
+
+        sub_lo = sub_hi;
+    }
+
+    RhumbPolyBlockResult {
+        perim: perim_acc,
+        area: area_acc,
+        crossings,
+    }
+}
+
+struct RhumbPolyBlockKernel<'a, const ELL_KIND: u8, const POLYLINE: bool> {
+    lats: &'a [f64],
+    lons: &'a [f64],
+    ell: &'a EllipsoidParams,
+    c2_val: f64,
+    r_area: [f64; 6],
+    s_shift: f64,
+    lo: usize,
+    hi: usize,
+}
+
+impl<const ELL_KIND: u8, const POLYLINE: bool> SimdKernel
+    for RhumbPolyBlockKernel<'_, ELL_KIND, POLYLINE>
+{
+    type Output = RhumbPolyBlockResult;
+
+    #[inline(always)]
+    fn run<S: SimdF64>(self) -> RhumbPolyBlockResult {
+        eval_rhumb_poly_block_simd::<S, ELL_KIND, POLYLINE>(
+            self.lats,
+            self.lons,
+            self.ell,
+            self.c2_val,
+            self.r_area,
+            self.s_shift,
+            self.lo,
+            self.hi,
+        )
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+#[inline]
+fn dispatch_rhumb_poly_block(
+    lats: &[f64],
+    lons: &[f64],
+    ell: &EllipsoidParams,
+    ell_kind: u8,
+    polyline: bool,
+    c2_val: f64,
+    r_area: [f64; 6],
+    s_shift: f64,
+    lo: usize,
+    hi: usize,
+) -> RhumbPolyBlockResult {
+    match (ell_kind, polyline) {
+        (ELL_WGS84, false) => dispatch(RhumbPolyBlockKernel::<ELL_WGS84, false> {
+            lats,
+            lons,
+            ell,
+            c2_val,
+            r_area,
+            s_shift,
+            lo,
+            hi,
+        }),
+        (ELL_WGS84, true) => dispatch(RhumbPolyBlockKernel::<ELL_WGS84, true> {
+            lats,
+            lons,
+            ell,
+            c2_val,
+            r_area,
+            s_shift,
+            lo,
+            hi,
+        }),
+        (ELL_SPHERE, false) => dispatch(RhumbPolyBlockKernel::<ELL_SPHERE, false> {
+            lats,
+            lons,
+            ell,
+            c2_val,
+            r_area,
+            s_shift,
+            lo,
+            hi,
+        }),
+        (ELL_SPHERE, true) => dispatch(RhumbPolyBlockKernel::<ELL_SPHERE, true> {
+            lats,
+            lons,
+            ell,
+            c2_val,
+            r_area,
+            s_shift,
+            lo,
+            hi,
+        }),
+        (_, false) => dispatch(RhumbPolyBlockKernel::<ELL_CUSTOM, false> {
+            lats,
+            lons,
+            ell,
+            c2_val,
+            r_area,
+            s_shift,
+            lo,
+            hi,
+        }),
+        (_, true) => dispatch(RhumbPolyBlockKernel::<ELL_CUSTOM, true> {
+            lats,
+            lons,
+            ell,
+            c2_val,
+            r_area,
+            s_shift,
+            lo,
+            hi,
+        }),
+    }
+}
+
+/// Slice-based closed rhumb polygon or polyline evaluator using fixed-block (`PATH_BLOCK = 2048`)
+/// deterministic SIMD + Rayon evaluation with automatic high-latitude polar shift.
+#[allow(clippy::too_many_arguments)]
+fn run_rhumb_polygon(
+    lats: &[f64],
+    lons: &[f64],
+    ell: &EllipsoidParams,
+    is_wgs84: bool,
     c2: f64,
-    r_area: &[f64; 6],
+    r_area: [f64; 6],
+    polyline: bool,
+    opts: ExecOpts,
 ) -> (f64, f64) {
     if lats.len() != lons.len() {
         return (f64::NAN, f64::NAN);
@@ -620,8 +1270,9 @@ fn rhumb_polygon_slice(
         return (0.0, 0.0);
     }
 
-    let mut all_north_high = true;
-    let mut all_south_high = true;
+    let need_area = !polyline && m >= 3;
+    let mut all_north_high = need_area;
+    let mut all_south_high = need_area;
     for i in 0..m {
         let la = lats[i];
         let lo = lons[i];
@@ -636,6 +1287,19 @@ fn rhumb_polygon_slice(
         }
     }
 
+    let n_edges = if polyline { m - 1 } else { m };
+    // Exact scalar single-edge fast path (`N == 1` invariant).
+    if n_edges == 1 {
+        let s12 = rhumb_distance_ellipsoid_scalar(
+            lats[0],
+            ang_normalize(lons[0]),
+            lats[1],
+            ang_normalize(lons[1]),
+            ell,
+        );
+        return (0.0, canon_zero(s12));
+    }
+
     let s_shift = if all_north_high {
         1.0
     } else if all_south_high {
@@ -644,42 +1308,75 @@ fn rhumb_polygon_slice(
         0.0
     };
 
-    let area0 = 4.0 * PI * c2;
-    let mut area_acc = Accumulator::new();
-    let mut perim_acc = Accumulator::new();
-    let mut crossings: i64 = 0;
+    let ell_kind = if is_wgs84 {
+        ELL_WGS84
+    } else if ell.is_sphere {
+        ELL_SPHERE
+    } else {
+        ELL_CUSTOM
+    };
+    let n_blocks = n_edges.div_ceil(PATH_BLOCK);
 
-    let lat0 = lats[0];
-    let lon0_n = ang_normalize(lons[0]);
-    let mut lat1 = lat0;
-    let mut lon1_n = lon0_n;
-
-    for i in 0..m {
-        let (lat2, lon2_n) = if i + 1 < m {
-            (lats[i + 1], ang_normalize(lons[i + 1]))
-        } else {
-            (lat0, lon0_n)
-        };
-        let (s12, big_s12) =
-            rhumb_edge_dist_and_area_shifted(lat1, lon1_n, lat2, lon2_n, ell, c2, r_area, s_shift);
-        perim_acc.add(s12);
-        if m >= 3 {
-            area_acc.add(big_s12);
-            crossings += transit(lon1_n, lon2_n);
+    let merged = run_with_opts(n_edges, opts, |is_par, _| {
+        #[cfg(feature = "rayon")]
+        if is_par && n_blocks > 1 {
+            use rayon::prelude::*;
+            let partials: std::vec::Vec<RhumbPolyBlockResult> = (0..n_blocks)
+                .into_par_iter()
+                .map(|b| {
+                    let lo = b * PATH_BLOCK;
+                    let hi = (lo + PATH_BLOCK).min(n_edges);
+                    dispatch_rhumb_poly_block(
+                        lats, lons, ell, ell_kind, polyline, c2, r_area, s_shift, lo, hi,
+                    )
+                })
+                .collect();
+            let mut perim = Accumulator::new();
+            let mut area = Accumulator::new();
+            let mut crossings: i64 = 0;
+            for part in partials {
+                perim.add_acc(part.perim);
+                area.add_acc(part.area);
+                crossings += part.crossings;
+            }
+            return RhumbPolyBlockResult {
+                perim,
+                area,
+                crossings,
+            };
         }
-        lat1 = lat2;
-        lon1_n = lon2_n;
-    }
+        let _ = is_par;
+        let mut perim = Accumulator::new();
+        let mut area = Accumulator::new();
+        let mut crossings: i64 = 0;
+        for b in 0..n_blocks {
+            let lo = b * PATH_BLOCK;
+            let hi = (lo + PATH_BLOCK).min(n_edges);
+            let part = dispatch_rhumb_poly_block(
+                lats, lons, ell, ell_kind, polyline, c2, r_area, s_shift, lo, hi,
+            );
+            perim.add_acc(part.perim);
+            area.add_acc(part.area);
+            crossings += part.crossings;
+        }
+        RhumbPolyBlockResult {
+            perim,
+            area,
+            crossings,
+        }
+    });
 
-    let perim = canon_zero(perim_acc.sum());
-    if m < 3 {
+    let perim = canon_zero(merged.perim.sum());
+    if !need_area {
         return (0.0, perim);
     }
 
+    let area0 = 4.0 * PI * c2;
+    let mut area_acc = merged.area;
     area_acc.rem(area0);
     // When `s_shift == +-1.0`, the polar shift `+-2*pi*c^2*w` has already absorbed the
     // meridian-crossing hemisphere parity term analytically without `area0/2` cancellation.
-    if s_shift == 0.0 && (crossings & 1) != 0 {
+    if s_shift == 0.0 && (merged.crossings & 1) != 0 {
         area_acc.add((if area_acc.sum() < 0.0 { 1.0 } else { -1.0 }) * 0.5 * area0);
     }
     area_acc.negate();
@@ -692,34 +1389,6 @@ fn rhumb_polygon_slice(
     (canon_zero(area_acc.sum()), perim)
 }
 
-/// Slice-based rhumb polyline length evaluator (`(0.0, open_length_m)`).
-fn rhumb_polyline_slice(lats: &[f64], lons: &[f64], ell: &EllipsoidParams) -> (f64, f64) {
-    if lats.len() != lons.len() {
-        return (f64::NAN, f64::NAN);
-    }
-    let m = lats.len();
-    if m <= 1 {
-        return (0.0, 0.0);
-    }
-    for i in 0..m {
-        if !(lats[i].abs() <= 90.0 && lons[i].is_finite()) {
-            return (f64::NAN, f64::NAN);
-        }
-    }
-    let mut perim_acc = Accumulator::new();
-    let mut lat1 = lats[0];
-    let mut lon1_n = ang_normalize(lons[0]);
-    for i in 1..m {
-        let lat2 = lats[i];
-        let lon2_n = ang_normalize(lons[i]);
-        let s12 = rhumb_distance_ellipsoid_scalar(lat1, lon1_n, lat2, lon2_n, ell);
-        perim_acc.add(s12);
-        lat1 = lat2;
-        lon1_n = lon2_n;
-    }
-    (0.0, canon_zero(perim_acc.sum()))
-}
-
 /// Compute WGS84 rhumb polygon `(area_m2, perimeter_m)` (or `(0.0, length_m)` when
 /// `polyline == true`) using Karney (2024b).
 ///
@@ -728,17 +1397,40 @@ fn rhumb_polyline_slice(lats: &[f64], lons: &[f64], ell: &EllipsoidParams) -> (f
 /// the polygon is closed implicitly (`M <= 1` returns `(0.0, 0.0)`, `M == 2` returns
 /// `(0.0, 2 * s12)`). When `polyline == true`, returns `(0.0, open_length_m)`. Mismatched
 /// slice lengths or any domain-invalid vertex (`|lat| > 90` or non-finite) return `(NaN, NaN)`.
+///
+/// Uses fixed-block (`PATH_BLOCK = 2048`) deterministic SIMD + Rayon evaluation with 106-bit
+/// compensated block merges (`0-ULP` `1T == MT` and cross-ISA identical).
 #[inline]
 pub fn rhumb_polygon_area_perimeter(lats: &[f64], lons: &[f64], polyline: bool) -> (f64, f64) {
-    if polyline {
-        return rhumb_polyline_slice(lats, lons, &EllipsoidParams::WGS84);
-    }
-    rhumb_polygon_slice(
+    run_rhumb_polygon(
         lats,
         lons,
         &EllipsoidParams::WGS84,
+        true,
         WGS84_GEOD.c2,
-        &WGS84_RHUMB_AREA_R,
+        WGS84_RHUMB_AREA_R,
+        polyline,
+        DEFAULT_POLY_OPTS,
+    )
+}
+
+/// Compute WGS84 rhumb polygon `(area_m2, perimeter_m)` with explicit [`ExecOpts`].
+#[inline]
+pub fn rhumb_polygon_area_perimeter_with_opts(
+    lats: &[f64],
+    lons: &[f64],
+    polyline: bool,
+    opts: ExecOpts,
+) -> (f64, f64) {
+    run_rhumb_polygon(
+        lats,
+        lons,
+        &EllipsoidParams::WGS84,
+        true,
+        WGS84_GEOD.c2,
+        WGS84_RHUMB_AREA_R,
+        polyline,
+        opts,
     )
 }
 
@@ -753,12 +1445,32 @@ pub fn rhumb_polygon_area_perimeter_ellipsoid(
     ell: &EllipsoidParams,
     polyline: bool,
 ) -> (f64, f64) {
-    if polyline {
-        return rhumb_polyline_slice(lats, lons, ell);
-    }
     let c2 = authalic_c2(ell);
     let r_area = eval_rhumb_area_coeffs(ell);
-    rhumb_polygon_slice(lats, lons, ell, c2, &r_area)
+    run_rhumb_polygon(
+        lats,
+        lons,
+        ell,
+        false,
+        c2,
+        r_area,
+        polyline,
+        DEFAULT_POLY_OPTS,
+    )
+}
+
+/// Compute rhumb polygon `(area_m2, perimeter_m)` on an arbitrary [`EllipsoidParams`] with
+/// explicit [`ExecOpts`].
+pub fn rhumb_polygon_area_perimeter_ellipsoid_with_opts(
+    lats: &[f64],
+    lons: &[f64],
+    ell: &EllipsoidParams,
+    polyline: bool,
+    opts: ExecOpts,
+) -> (f64, f64) {
+    let c2 = authalic_c2(ell);
+    let r_area = eval_rhumb_area_coeffs(ell);
+    run_rhumb_polygon(lats, lons, ell, false, c2, r_area, polyline, opts)
 }
 
 #[cfg(test)]
@@ -1026,5 +1738,121 @@ mod tests {
         );
         assert!((wrap_a - base_a).abs() < 1e-2);
         assert!((wrap_p - base_p).abs() < 1e-6);
+    }
+
+    #[test]
+    fn rhumb_polygon_1t_mt_and_cross_isa_zero_ulp() {
+        use crate::simd::{CpuIsa, dispatch_isa, host_supports};
+
+        // 5,005-vertex wavy mid-latitude polygon (s_shift = 0) and polar polygon (s_shift = +1)
+        let m = 5_005usize;
+        let mut lats = Vec::with_capacity(m);
+        let mut lons = Vec::with_capacity(m);
+        let mut pol_lats = Vec::with_capacity(m);
+        let mut pol_lons = Vec::with_capacity(m);
+        for i in 0..m {
+            let th = (i as f64) * (2.0 * PI / m as f64);
+            let (st, ct) = (
+                crate::geodesic::scalar::f_sin(th),
+                crate::geodesic::scalar::f_cos(th),
+            );
+            let (s7, c5) = (
+                crate::geodesic::scalar::f_sin(7.0 * th),
+                crate::geodesic::scalar::f_cos(5.0 * th),
+            );
+            lats.push(25.0 + 18.0 * st + 2.5 * s7);
+            lons.push(15.0 + 25.0 * ct + 2.5 * c5);
+            pol_lats.push(72.0 + 8.0 * st + 1.2 * s7);
+            pol_lons.push(-175.0 + 30.0 * ct + 2.0 * c5);
+        }
+
+        let par_opts = ExecOpts {
+            parallel: true,
+            parallel_threshold: 1,
+            threads: Some(4),
+        };
+        for &(name, la, lo) in &[("midlat", &lats, &lons), ("polar", &pol_lats, &pol_lons)] {
+            let (a_1t, p_1t) =
+                rhumb_polygon_area_perimeter_with_opts(la, lo, false, ExecOpts::SERIAL);
+            let (a_mt, p_mt) = rhumb_polygon_area_perimeter_with_opts(la, lo, false, par_opts);
+            assert_eq!(a_1t.to_bits(), a_mt.to_bits(), "{name} area 1T != MT");
+            assert_eq!(p_1t.to_bits(), p_mt.to_bits(), "{name} perim 1T != MT");
+
+            // Compare against scalar RhumbPolygonArea oracle
+            let mut oracle = RhumbPolygonArea::new_wgs84(false);
+            for i in 0..m {
+                oracle.add_point(la[i], lo[i]);
+            }
+            let (a_ref, p_ref) = oracle.compute(false, true);
+            assert!(
+                (a_1t - a_ref).abs() <= 1e-1 + 1e-12 * a_ref.abs(),
+                "{name} area err {} vs ref {a_ref}",
+                (a_1t - a_ref).abs()
+            );
+            assert!(
+                (p_1t - p_ref).abs() <= 1e-4,
+                "{name} perim err {} vs ref {p_ref}",
+                (p_1t - p_ref).abs()
+            );
+
+            // Polyline 1T == MT
+            let (pa_1t, pp_1t) =
+                rhumb_polygon_area_perimeter_with_opts(la, lo, true, ExecOpts::SERIAL);
+            let (pa_mt, pp_mt) = rhumb_polygon_area_perimeter_with_opts(la, lo, true, par_opts);
+            assert_eq!(pa_1t.to_bits(), pa_mt.to_bits());
+            assert_eq!(pp_1t.to_bits(), pp_mt.to_bits());
+        }
+
+        // Cross-ISA 0-ULP determinism across sizes including tail lengths 3, 7, 8, 9, 15, 257
+        for &n in &[3usize, 7, 8, 9, 15, 257] {
+            for &(s_shift, la, lo) in &[(0.0, &lats, &lons), (1.0, &pol_lats, &pol_lons)] {
+                let sub_la = &la[..n];
+                let sub_lo = &lo[..n];
+                let ref_blk = dispatch_isa(
+                    CpuIsa::Scalar,
+                    RhumbPolyBlockKernel::<ELL_WGS84, false> {
+                        lats: sub_la,
+                        lons: sub_lo,
+                        ell: &EllipsoidParams::WGS84,
+                        c2_val: WGS84_GEOD.c2,
+                        r_area: WGS84_RHUMB_AREA_R,
+                        s_shift,
+                        lo: 0,
+                        hi: n,
+                    },
+                );
+                for isa in [CpuIsa::Neon, CpuIsa::Avx2Fma, CpuIsa::Avx512] {
+                    if !host_supports(isa) {
+                        continue;
+                    }
+                    let got = dispatch_isa(
+                        isa,
+                        RhumbPolyBlockKernel::<ELL_WGS84, false> {
+                            lats: sub_la,
+                            lons: sub_lo,
+                            ell: &EllipsoidParams::WGS84,
+                            c2_val: WGS84_GEOD.c2,
+                            r_area: WGS84_RHUMB_AREA_R,
+                            s_shift,
+                            lo: 0,
+                            hi: n,
+                        },
+                    );
+                    assert_eq!(
+                        got.area.sum().to_bits(),
+                        ref_blk.area.sum().to_bits(),
+                        "ISA {:?} s_shift={s_shift} area mismatch at n={n}",
+                        isa
+                    );
+                    assert_eq!(
+                        got.perim.sum().to_bits(),
+                        ref_blk.perim.sum().to_bits(),
+                        "ISA {:?} s_shift={s_shift} perim mismatch at n={n}",
+                        isa
+                    );
+                    assert_eq!(got.crossings, ref_blk.crossings);
+                }
+            }
+        }
     }
 }

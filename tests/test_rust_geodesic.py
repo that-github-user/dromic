@@ -1391,8 +1391,8 @@ def test_rust_geodesic_f32_broadcast_strided_out_aliasing_and_masked() -> None:
                 assert np.isfinite(arr[0]) and np.isfinite(arr[3])
                 assert np.isnan(arr[1]) and np.isnan(arr[2])
 
-        # 5. `dromic.rust` direct METH_FASTCALL M2/M3/M4 geodesic & geometry scalar callables
-        assert dromic_rs.__abi_version__ == 4
+        # 5. `dromic.rust` direct METH_FASTCALL M2/M3/M4/M5 geodesic & geometry scalar callables
+        assert dromic_rs.__abi_version__ == 5
         import dromic.rust as drs
 
         ga1, ga2, gs = drs.geodesic_inverse_scalar(36.85, -76.29, 50.11, -5.53)

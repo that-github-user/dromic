@@ -42,6 +42,8 @@ pub const MODE_BOTH: u8 = 0;
 pub const MODE_DIST: u8 = 1;
 /// Inverse mode tag: compute initial forward azimuth `azi1` only.
 pub const MODE_AZI: u8 = 2;
+/// Inverse mode tag: compute `(big_s12, 0.0, s12)` (distance and Karney signed area `S12`).
+pub const MODE_DIST_AREA: u8 = 3;
 
 /// Maximum lockstep Newton iterations in SIMD before falling back to scalar bisection.
 const MAX_SIMD_ITERS: usize = 6;
@@ -63,6 +65,10 @@ pub struct GeodSimdParams {
     pub f1: f64,
     /// Second eccentricity squared `e'^2`.
     pub ep2: f64,
+    /// First eccentricity squared `e^2 = f * (2 - f)`.
+    pub e2: f64,
+    /// Authalic radius squared `c^2` (`4 * pi * c^2 = total surface area`).
+    pub c2: f64,
     /// Short-line tolerance `etol2`.
     pub etol2: f64,
     /// Maximum `|s12|` in meters for the SIMD direct fast path (`4 * b`, keeping `|tau12| <= 4 rad`
@@ -74,6 +80,8 @@ pub struct GeodSimdParams {
     pub a3x: [f64; 6],
     /// Precomputed `C3x[0..15]` triangular coefficients in `eps`.
     pub c3x: [f64; 15],
+    /// Precomputed `C4x[0..21]` triangular area-series coefficients in `eps`.
+    pub c4x: [f64; 21],
 }
 
 impl GeodSimdParams {
@@ -92,11 +100,14 @@ impl GeodSimdParams {
             f: ell.f,
             f1: ell.f1,
             ep2: ell.ep2,
+            e2: ell.e2,
+            c2: ell.c2,
             etol2: ell.etol2,
             max_direct_s12: 4.0 * ell.b,
             astroid_k: 8.0 * abs_n * PI,
             a3x: ell.a3x,
             c3x: ell.c3x,
+            c4x: ell.c4x,
         }
     }
 }
@@ -334,6 +345,68 @@ fn d_series_simd<S: SimdF64>(
 }
 
 /// Evaluates Karney `A3(eps)` via Estrin's scheme for low FMA latency.
+#[inline(always)]
+fn c4f_simd<S: SimdF64>(c4x: &[f64; 21], eps: S, eps2: S, eps3: S, eps4: S, eps5: S) -> [S; 6] {
+    let p0 = eps.fma(
+        eps.fma(
+            eps.fma(
+                eps.fma(
+                    eps.fma(S::splat(c4x[5]), S::splat(c4x[4])),
+                    S::splat(c4x[3]),
+                ),
+                S::splat(c4x[2]),
+            ),
+            S::splat(c4x[1]),
+        ),
+        S::splat(c4x[0]),
+    );
+    let p1 = eps.fma(
+        eps.fma(
+            eps.fma(
+                eps.fma(S::splat(c4x[10]), S::splat(c4x[9])),
+                S::splat(c4x[8]),
+            ),
+            S::splat(c4x[7]),
+        ),
+        S::splat(c4x[6]),
+    );
+    let p2 = eps.fma(
+        eps.fma(
+            eps.fma(S::splat(c4x[14]), S::splat(c4x[13])),
+            S::splat(c4x[12]),
+        ),
+        S::splat(c4x[11]),
+    );
+    let p3 = eps.fma(
+        eps.fma(S::splat(c4x[17]), S::splat(c4x[16])),
+        S::splat(c4x[15]),
+    );
+    let p4 = eps.fma(S::splat(c4x[19]), S::splat(c4x[18]));
+    [
+        p0,
+        eps.mul(p1),
+        eps2.mul(p2),
+        eps3.mul(p3),
+        eps4.mul(p4),
+        eps5.mul(S::splat(c4x[20])),
+    ]
+}
+
+/// Vectorized Karney odd-cosine Clenshaw series: `sum_{k=0..=5} c[k] * cos((2 * k + 1) * x)`.
+#[inline(always)]
+fn clenshaw_cos_odd_simd<S: SimdF64>(cosx: S, ar: S, c: &[S; 6]) -> S {
+    let mut y0 = c[5];
+    let mut y1 = S::splat(0.0);
+    let mut i = 5;
+    while i > 0 {
+        i -= 1;
+        let y_new = ar.fma(y0, c[i].sub(y1));
+        y1 = y0;
+        y0 = y_new;
+    }
+    cosx.mul(y0.sub(y1))
+}
+
 #[inline(always)]
 fn a3f_simd<S: SimdF64>(a3x: &[f64; 6], eps: S, eps2: S, eps4: S) -> S {
     let p01 = eps.fma(S::splat(a3x[1]), S::splat(a3x[0]));
@@ -1029,6 +1102,119 @@ pub fn inverse_hoisted_lanes_simd<S: SimdF64, const ELL_KIND: u8, const MODE: u8
     )
 }
 
+/// Pair-precomputed SIMD inverse geodesic kernel consuming SoA-hoisted `(lat, lon_w, sbet, cbet, dn)`
+/// for **both** endpoints with zero per-pair latitude trig, `norm2`, `dn`, or longitude wrapping.
+///
+/// Used by `GeodSoaVertices` matrices (`cdist`, `pdist`, 2-D broadcasting) and fixed-block SIMD
+/// geodesic polygon evaluation (`MODE_DIST_AREA` / `MODE_DIST`).
+#[inline(always)]
+#[allow(clippy::too_many_arguments)]
+pub fn inverse_precomp_pair_lanes_simd<S: SimdF64, const ELL_KIND: u8, const MODE: u8>(
+    lat1: S,
+    lon1_w: S,
+    sbet1_in: S,
+    cbet1_in: S,
+    dn1_in: S,
+    lat2: S,
+    lon2_w: S,
+    sbet2_in: S,
+    cbet2_in: S,
+    dn2_in: S,
+    endpoints_fast: S::Mask,
+    params: &GeodSimdParams,
+) -> (S, S, S, S::Mask) {
+    let zero = S::splat(0.0);
+    let (lon12_raw, lon12_lo_raw) = ang_diff_wrapped_simd(lon1_w, lon2_w);
+    let lonsign0_neg = lon12_raw.cmp_lt(zero);
+    let lon12 = lon12_raw.abs();
+    let lon12_lo = S::select(lonsign0_neg, lon12_lo_raw.neg(), lon12_lo_raw);
+
+    let max_lon12 = if ELL_KIND == ELL_SPHERE {
+        S::splat(179.9)
+    } else {
+        S::splat(179.0)
+    };
+    let m_in = S::mask_and(
+        endpoints_fast,
+        S::mask_and(
+            S::mask_and(lon12.cmp_ge(S::splat(1.0e-5)), lon12.cmp_le(max_lon12)),
+            S::mask_or(
+                lat1.abs().cmp_ge(S::splat(1.0e-6)),
+                lat2.abs().cmp_ge(S::splat(1.0e-6)),
+            ),
+        ),
+    );
+    if !S::any_true(m_in) {
+        return (zero, zero, zero, m_in);
+    }
+
+    let (lat1_s, lat2_s, lon12_s, lon12_lo_s, sb1_0, cb1_0, dn1_0, sb2_0, cb2_0, dn2_0) =
+        if S::all_true(m_in) {
+            (
+                lat1, lat2, lon12, lon12_lo, sbet1_in, cbet1_in, dn1_in, sbet2_in, cbet2_in, dn2_in,
+            )
+        } else {
+            let one = S::splat(1.0);
+            (
+                S::select(m_in, lat1, S::splat(10.0)),
+                S::select(m_in, lat2, S::splat(20.0)),
+                S::select(m_in, lon12, S::splat(15.0)),
+                S::select(m_in, lon12_lo, zero),
+                S::select(m_in, sbet1_in, S::splat(0.1730689340982297)),
+                S::select(m_in, cbet1_in, S::splat(0.9849097136540519)),
+                S::select(m_in, dn1_in, one),
+                S::select(m_in, sbet2_in, S::splat(0.3409588936404493)),
+                S::select(m_in, cbet2_in, S::splat(0.9400782057071001)),
+                S::select(m_in, dn2_in, one),
+            )
+        };
+
+    let swapp = lat1_s.abs().cmp_lt(lat2_s.abs());
+    let la1 = S::select(swapp, lat2_s, lat1_s);
+    let latsign_neg = la1.cmp_ge(zero);
+
+    let sb1_sw = S::select(swapp, sb2_0, sb1_0);
+    let cb1 = S::select(swapp, cb2_0, cb1_0);
+    let sb2_sw = S::select(swapp, sb1_0, sb2_0);
+    let cb2 = S::select(swapp, cb1_0, cb2_0);
+    let sbet1 = S::select(latsign_neg, sb1_sw.neg(), sb1_sw);
+    let sbet2 = S::select(latsign_neg, sb2_sw.neg(), sb2_sw);
+
+    if ELL_KIND == ELL_SPHERE {
+        return inverse_sphere_core::<S, MODE>(
+            sbet1,
+            cb1,
+            sbet2,
+            cb2,
+            lon12_s,
+            lon12_lo_s,
+            swapp,
+            lonsign0_neg,
+            latsign_neg,
+            m_in,
+            params.a,
+        );
+    }
+
+    let dn1 = S::select(swapp, dn2_0, dn1_0);
+    let dn2 = S::select(swapp, dn1_0, dn2_0);
+    inverse_ellipsoid_core::<S, ELL_KIND, MODE>(
+        sbet1,
+        cb1,
+        dn1,
+        sbet2,
+        cb2,
+        dn2,
+        lon12_s,
+        lon12_lo_s,
+        swapp,
+        lonsign0_neg,
+        latsign_neg,
+        m_in,
+        params,
+    )
+}
+
 #[inline(always)]
 #[allow(clippy::too_many_arguments)]
 fn inverse_sphere_core<S: SimdF64, const MODE: u8>(
@@ -1065,14 +1251,39 @@ fn inverse_sphere_core<S: SimdF64, const MODE: u8>(
     // Require sin(sig12) >= 1e-4 (~637 m on Earth) so sub-kilometer azimuths match 1-word pyproj
     let ok = S::mask_and(m_in, hypot_sq.cmp_ge(S::splat(1.0e-8)));
 
-    let s12 = if MODE != MODE_AZI {
-        let ssig12 = hypot_sq.sqrt();
-        let csig12 = cbet1.mul(cbet2).fma(clam12, sbet1.mul(sbet2));
-        let sig12 = atan2_rad_simd(ssig12, csig12);
-        sig12.mul(S::splat(a_val)).add(zero)
+    let (ssig12, csig12, s12) = if MODE != MODE_AZI {
+        let ss = hypot_sq.sqrt();
+        let cs = cbet1.mul(cbet2).fma(clam12, sbet1.mul(sbet2));
+        let sig12 = atan2_rad_simd(ss, cs);
+        (ss, cs, sig12.mul(S::splat(a_val)).add(zero))
     } else {
-        zero
+        (zero, one, zero)
     };
+
+    if MODE == MODE_DIST_AREA {
+        let t2 = S::select(pos_c, term, one.sub(clam12));
+        let calp2 = cbet1.mul(sbet2).fnmadd(t2, sbet12);
+
+        let inv_r = one.div(S::select(ok, ssig12, one));
+        let sa1_u = salp1.mul(inv_r);
+        let ca1_u = calp1.mul(inv_r);
+        let ca2_u = calp2.mul(inv_r);
+        let salp0 = sa1_u.mul(cbet1);
+        let calp0 = hypot_unit_simd(ca1_u, sa1_u.mul(sbet1));
+        let (ssig1, csig1, _ssig2, csig2) =
+            norm2_pair_simd(sbet1, ca1_u.mul(cbet1), sbet2, ca2_u.mul(cbet2));
+
+        let le_zero = csig12.cmp_le(zero);
+        let one_p_cs = S::select(le_zero, one, one.add(csig12));
+        let s_neg = csig1.mul(one.sub(csig12)).add(ssig12.mul(ssig1));
+        let s_pos = ssig12.mul(csig1.mul(ssig12).div(one_p_cs).add(ssig1));
+        let salp12 = calp0.mul(salp0).mul(S::select(le_zero, s_neg, s_pos));
+        let calp12 = salp0.mul(salp0).add(calp0.mul(calp0).mul(csig1.mul(csig2)));
+        let total = S::splat(a_val * a_val).mul(atan2_rad_simd(salp12, calp12));
+        let neg_area = mask_xor::<S>(lonsign0_neg, latsign_neg);
+        let big_s12 = S::select(neg_area, total.neg(), total).add(zero);
+        return (big_s12, zero, s12, ok);
+    }
 
     let (azi1, azi2) = if MODE != MODE_DIST {
         let salp2 = cbet1.mul(slam12);
@@ -1456,6 +1667,65 @@ fn inverse_ellipsoid_core<S: SimdF64, const ELL_KIND: u8, const MODE: u8>(
     } else {
         zero
     };
+
+    if MODE == MODE_DIST_AREA {
+        let e2_val = if ELL_KIND == ELL_WGS84 {
+            GeodSimdParams::WGS84.e2
+        } else {
+            params.e2
+        };
+        let c2_val = if ELL_KIND == ELL_WGS84 {
+            GeodSimdParams::WGS84.c2
+        } else {
+            params.c2
+        };
+        let c4x = if ELL_KIND == ELL_WGS84 {
+            &GeodSimdParams::WGS84.c4x
+        } else {
+            &params.c4x
+        };
+
+        let f_cc1 = f_calp1.mul(cbet1);
+        let f_cc2 = f_cc1.fma(f_cc1, cbet_diff_prod).sqrt();
+        let salp0 = f_salp1.mul(cbet1);
+        let calp0 = hypot_unit_simd(f_calp1, f_salp1.mul(sbet1));
+
+        let (ssig1, csig1, ssig2, csig2) = norm2_pair_simd(sbet1, f_cc1, sbet2, f_cc2);
+        let ssig12 = ssig1.fnmadd(csig2, csig1.mul(ssig2)).max(zero);
+        let csig12 = csig1.fma(csig2, ssig1.mul(ssig2));
+
+        let k2 = calp0.mul(calp0).mul(ep2);
+        let d_eps = two.mul(one.add(one.add(k2).sqrt())).add(k2);
+        let le_zero = csig12.cmp_le(zero);
+        let one_p_cs = S::select(le_zero, one, one.add(csig12));
+        let inv_pair = one.div(d_eps.mul(one_p_cs));
+        let eps = k2.mul(one_p_cs.mul(inv_pair));
+        let inv_1p_cs = d_eps.mul(inv_pair);
+
+        let e2 = eps.mul(eps);
+        let e3 = e2.mul(eps);
+        let e4 = e2.mul(e2);
+        let e5 = e4.mul(eps);
+        let c4 = c4f_simd(c4x, eps, e2, e3, e4, e5);
+
+        let ar1_h = csig1.sub(ssig1).mul(csig1.add(ssig1));
+        let ar1 = ar1_h.add(ar1_h);
+        let ar2_h = csig2.sub(ssig2).mul(csig2.add(ssig2));
+        let ar2 = ar2_h.add(ar2_h);
+        let b41 = clenshaw_cos_odd_simd(csig1, ar1, &c4);
+        let b42 = clenshaw_cos_odd_simd(csig2, ar2, &c4);
+        let a4 = S::splat(a_val * a_val * e2_val).mul(calp0).mul(salp0);
+        let s12_series = a4.mul(b42.sub(b41));
+
+        let s_neg = csig1.mul(one.sub(csig12)).add(ssig12.mul(ssig1));
+        let s_pos = ssig12.mul(csig1.mul(ssig12).mul(inv_1p_cs).add(ssig1));
+        let salp12 = calp0.mul(salp0).mul(S::select(le_zero, s_neg, s_pos));
+        let calp12 = salp0.mul(salp0).add(calp0.mul(calp0).mul(csig1.mul(csig2)));
+        let total = S::splat(c2_val).fma(atan2_rad_simd(salp12, calp12), s12_series);
+        let neg_area = mask_xor::<S>(lonsign0_neg, latsign_neg);
+        let big_s12 = S::select(neg_area, total.neg(), total).add(zero);
+        return (big_s12, zero, s12, done);
+    }
 
     // Azimuths from post-Newton quadratic-precision (f_salp1, f_calp1) & (f_salp2, f_calp2)
     let (azi1, azi2) = if MODE != MODE_DIST {
