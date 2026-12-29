@@ -81,7 +81,8 @@ def test_v100_release_versions_consistent_across_manifests() -> None:
 
     cff = (ROOT / "CITATION.cff").read_text(encoding="utf-8")
     assert re.search(r'(?m)^version: "1\.0\.0"$', cff)
-    assert "10.5281/zenodo.25254504" in cff
+    assert "10.5281/zenodo.25741545" in cff
+    assert "10.5281/zenodo.25741087" in cff
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     assert "## [1.0.0]" in changelog
     security = (ROOT / "SECURITY.md").read_text(encoding="utf-8")

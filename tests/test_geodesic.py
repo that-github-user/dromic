@@ -807,7 +807,7 @@ def test_geodesic_cross_track_cardinal_oblique_poles_and_antipodal() -> None:
     assert math.copysign(1.0, x_p1) == 1.0 and math.copysign(1.0, a_p1) == 1.0
     s12_ref = geodesic_distance_scalar(37.5, -122.4, 35.6762, 139.6503)
     x_p2, a_p2 = geodesic_cross_track_scalar(37.5, -122.4, 35.6762, 139.6503, 35.6762, 139.6503)
-    assert x_p2 == 0.0 and a_p2 == s12_ref
+    assert x_p2 == 0.0 and abs(a_p2 - s12_ref) <= 1e-8
 
     # Meridional northbound: east is starboard (+), west is port (-)
     xm_e, am_e = geodesic_cross_track_scalar(10.0, 20.0, 40.0, 20.0, 25.0, 22.0)

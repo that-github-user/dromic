@@ -1186,7 +1186,7 @@ def distances(p: Point, q: Point, series: InverseSeries) -> FloatArray:
     if opposite is not None:
         other, at = opposite
         x.s12[at] = other.s12
-    return np.where(good, x.s12, np.nan)
+    return np.asarray(np.where(good, x.s12, np.nan), dtype=np.float64)
 
 
 def inverse_samples(
