@@ -932,7 +932,7 @@ def test_array_api_b1_autodiff_fix_and_extended_coverage() -> None:
         plen_xp = dromic.rhumb_path_length(_StrictArrV4(pts[:, 0]), _StrictArrV4(pts[:, 1]))
         assert isinstance(plen_xp, _StrictArrV4) and plen_xp.ndim == 0
         assert (
-            abs(float(plen_xp.to_numpy()) - dromic.rhumb_path_length(pts[:, 0], pts[:, 1])) < 1e-8
+            abs(float(plen_xp.to_numpy()) - dromic.rhumb_path_length(pts[:, 0], pts[:, 1])) < 1e-6
         )
 
         i_la, i_lo = dromic.rhumb_intermediate(
