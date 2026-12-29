@@ -1,0 +1,195 @@
+-- A place of a finite extension K of k(X) at which X vanishes, and bounds for derivations there.
+from crossings.Fibre use constants_fibre, residues_fibre, bounded_fibre
+from crossings.Residuefield use residue_of
+from crossings.Places use product
+from mathlib.Algebra.Algebra.Defs use Algebra, algebra_map
+from mathlib.Algebra.Arithmetic.NatCast use #◌, -#◌
+from mathlib.Algebra.CharZero.Defs use CharZero
+from mathlib.Algebra.Field.Defs use Field
+from mathlib.Algebra.Group.Action.Defs use IsScalarTower, smul-eq-mul
+from mathlib.Algebra.Group.Hom.Defs use map-add, map-mul, map-zero
+from mathlib.Algebra.Group.WithOne.Defs use ◌ᵐ⁰
+from mathlib.Algebra.Module.Submodule.Defs use Submodule
+from mathlib.Algebra.Order.IsBotOne use zero-le
+from mathlib.Algebra.Order.Monoid.Unbundled.Basic use mul-le_of_le-one_of_le
+from mathlib.Algebra.Polynomial.Basic use ◌[X], 𝐗
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Core.Prelude use infer_instance, （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use ｛◌｝ˢ
+from mathlib.FieldTheory.IsAlgClosed.Basic use IsAlgClosed
+from mathlib.Instances.Ring use all_rings
+from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional
+from mathlib.Order.Defs.Lattice use le-sup_left, le-sup_right
+from mathlib.Order.Defs.PartialOrder use le_trans
+from mathlib.Order.Notation use ⊥ₒ
+from mathlib.Prelude.Base use Coded, ap, by_em, obtain, refl, subst, sym, ℤ, ↥◌, ∃, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌•◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, ◌⊔◌, ⟦◌⟧, 𝟘, 𝟙
+from mathlib.RingTheory.DedekindDomain.Basic use IsDedekindDomain
+from mathlib.RingTheory.DedekindDomain.Ideal.Lemmas use HeightOneSpectrum
+from mathlib.RingTheory.DedekindDomain.IntegralClosure use integral_closure-is_dedekind_domain
+from mathlib.RingTheory.Derivation.Basic use Derivation
+from mathlib.RingTheory.Ideal.Defs use Ideal
+from mathlib.RingTheory.IntegralClosure.Algebra.Basic use integral_closure
+from mathlib.RingTheory.Localization.FractionRing use IsFractionRing
+from mathlib.RingTheory.Localization.Integral use integral_closure-IsFractionRing-of_finite_extension
+from mathlib.RingTheory.Valuation.Basic use Valuation
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌⨾◌
+from mathlib.SolverAdapter.Syntax use 𝐂
+mod Algebra where
+  pub from mathlib.Algebra.Algebra.Defs.Algebra use smul_def
+  pub from mathlib.FieldTheory.Separable.Algebra use IsSeparable
+  pub from mathlib.RingTheory.IntegralClosure.Algebra.Defs.Algebra use IsIntegral
+  pub mod IsAlgebraic where
+    pub from mathlib.FieldTheory.Perfect.Algebra.IsAlgebraic use is_separable_of_perfect_field
+mod CharZero where
+  pub from mathlib.Algebra.CharP.Algebra.CharZero use of_Injective-algebra_map
+mod Derivation where
+  pub from mathlib.RingTheory.Derivation.Basic.Derivation use map-aeval
+mod Finset where
+  pub from mathlib.Data.Finset.Defs.Finset use mem-coe
+  pub from mathlib.Data.Finset.Lattice.Fold.Finset use le-sup, sup
+mod HeightOneSpectrum where
+  pub from mathlib.RingTheory.DedekindDomain.AdicValuation.HeightOneSpectrum use valuation, valuation-le-one, valuation-lt-one_iff_mem, valuation_exists_uniformizer
+mod Ideal where
+  pub from mathlib.RingTheory.Ideal.Defs.Ideal use zero-mem
+  pub from mathlib.RingTheory.Ideal.GoingUp.Ideal use exists_Ideal-over-IsPrime_of_IsIntegral_of_IsDomain
+  pub from mathlib.RingTheory.Ideal.Lattice.Ideal use mem-bot
+  pub from mathlib.RingTheory.Ideal.Maps.Ideal use mem-comap
+  pub from mathlib.RingTheory.Ideal.Maximal.Ideal use span-singleton-Prime
+  pub from mathlib.RingTheory.Ideal.Prime.Ideal use IsPrime
+  pub from mathlib.RingTheory.Ideal.Span.Ideal use mem-span-singleton_self, span
+mod Injective where
+  pub from mathlib.Core.Data.Function.Injective use «unfold»
+mod IsConcreteLe where
+  pub from mathlib.Basic.SetLike.Basic.IsConcreteLe use le_iff
+mod IsFractionRing where
+  pub from mathlib.RingTheory.Localization.FractionRing.IsFractionRing use injective
+mod IsIntegralClosure where
+  pub from mathlib.RingTheory.DedekindDomain.IntegralClosure.IsIntegralClosure use finite
+mod IsScalarTower where
+  pub from mathlib.Algebra.Algebra.Tower.IsScalarTower use algebra_map_apply
+mod Module where
+  pub from mathlib.RingTheory.Finiteness.Defs.Module use Finite
+  pub mod Finite where
+    pub from mathlib.RingTheory.Finiteness.Defs.Module.Finite use Fg-top
+mod Polynomial where
+  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use aeval-X_left_apply, aeval·
+  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use X-ne-zero
+  pub from mathlib.Algebra.Polynomial.Derivative.Polynomial use derivative·
+  pub from mathlib.Algebra.Polynomial.RingDivision.Polynomial use Prime-X
+  pub from mathlib.RingTheory.Polynomial.Tower.Polynomial use aeval-algebra_map_apply
+mod RingHom where
+  pub from mathlib.RingTheory.Ideal.Maps.RingHom use ker·, mem-ker
+  pub from mathlib.RingTheory.SimpleRing.Basic.RingHom use injective
+mod Submodule where
+  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use mem-top
+  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use span_induction
+  pub mod Fg where
+    pub from mathlib.RingTheory.Finiteness.Defs.Submodule.Fg use «unfold»
+mod Valuation where
+  pub from mathlib.RingTheory.Valuation.Basic.Valuation use map-add-le, map-mul
+mod WithZero where
+  pub from mathlib.Algebra.GroupWithZero.WithZero.WithZero use exp
+
+-- body
+mod _ {ℓ} {k F K : Type ℓ} ⦃ck : Coded k⦄ ⦃cF : Coded F⦄ ⦃cK : Coded K⦄ ⦃fk : Field k⦄ ⦃ac : IsAlgClosed k⦄ ⦃zk : CharZero k⦄ ⦃fF : Field F⦄ ⦃fK : Field K⦄
+    ⦃aF : Algebra (k [X]) F⦄ ⦃fr : IsFractionRing (k [X]) F⦄ ⦃aK : Algebra (k [X]) K⦄ ⦃bK : Algebra F K⦄ ⦃st : IsScalarTower (k [X]) F K⦄ ⦃fin : FiniteDimensional F K⦄
+    ⦃a0 : Algebra k K⦄ ⦃s0 : IsScalarTower k (k [X]) K⦄ where
+  zF : CharZero F
+  zF = CharZero.of_Injective-algebra_map (IsFractionRing.injective (k [X]) F)
+
+  sepK : Algebra.IsSeparable F K
+  sepK = let instance z = zF in Algebra.IsAlgebraic.is_separable_of_perfect_field
+
+  zK : CharZero K
+  zK = let instance z = zF in CharZero.of_Injective-algebra_map (RingHom.injective (algebra_map F K))
+
+  abbrev B : Type ℓ
+  B = ↥ (integral_closure (k [X]) K)
+
+  ddB : IsDedekindDomain B
+  ddB = let instance z = sepK in integral_closure-is_dedekind_domain (k [X]) F K
+
+  frB : IsFractionRing B K
+  frB = integral_closure-IsFractionRing-of_finite_extension F K
+
+  inB : Algebra.IsIntegral (k [X]) B
+  inB = infer_instance
+
+  fiB : Module.Finite (k [X]) B
+  fiB = let instance z = sepK in IsIntegralClosure.finite (k [X]) F K B
+
+  s1 : IsScalarTower k (k [X]) B
+  s1 = infer_instance
+
+  s2 : IsScalarTower k B K
+  s2 = infer_instance
+
+  variable : K
+  variable = ⟦ algebra_map (k [X]) K ⟧ 𝐗
+
+  polynomial : (a : k [X]) → Polynomial.aeval· variable a ≡ ⟦ algebra_map (k [X]) K ⟧ a
+  unfolding variable
+  polynomial a = Polynomial.aeval-algebra_map_apply K 𝐗 a ∙ ap ⟦ algebra_map (k [X]) K ⟧ (Polynomial.aeval-X_left_apply a)
+
+  -- A derivation takes bounded values on the integral elements, since these form a finite module over k[X].
+  bounded_integral : (v : Valuation K (ℤ ᵐ⁰)) → ((b : B) → ⟦ v ⟧ (⟦ algebra_map B K ⟧ b) ≤ 𝟙) → (W : Derivation k K K)
+      → ∃ λ (g : ℤ ᵐ⁰). (b : B) → ⟦ v ⟧ (⟦ W ⟧ (⟦ algebra_map B K ⟧ b)) ≤ g
+  bounded_integral v hv W =
+      let instance fi = fiB in
+      let instance z0 = zK in
+      let ι = λ (b : B). ⟦ algebra_map B K ⟧ b in
+      let f = λ (b : B). ⟦ v ⟧ (⟦ W ⟧ (ι b)) in
+      obtain (Submodule.Fg.unfold (Module.Finite.Fg-top {R = k [X]} {M = B})) λ S e.
+        let g = Finset.sup S f ⊔ ⟦ v ⟧ (⟦ W ⟧ variable) in
+        ∣ (g, λ b. Submodule.span_induction {R = k [X]} {s = ⟦ S ⟧} {p = λ (x : B) _. f x ≤ g}
+          (λ x hx. le_trans (Finset.le-sup (Finset.mem-coe.0 hx)) le-sup_left)
+          (subst (λ (y : K). ⟦ v ⟧ y ≤ g) (sym (ap ⟦ W ⟧ (map-zero (algebra_map B K)) ∙ map-zero W)) (subst (λ y. y ≤ g) (sym (map-zero v)) zero-le))
+          (λ x y _ _ hx hy. subst (λ (y : K). ⟦ v ⟧ y ≤ g) (sym (ap ⟦ W ⟧ (map-add (algebra_map B K) x y) ∙ map-add W (ι x) (ι y))) (Valuation.map-add-le v hx hy))
+          (λ a x _ hx.
+            let c : K = ⟦ algebra_map (k [X]) K ⟧ a in
+            let d : K = ⟦ algebra_map (k [X]) K ⟧ (Polynomial.derivative· a) in
+            let u : K = ⟦ W ⟧ variable in
+            let q0 : ι (a • x) ≡ c * ι x = ap ι (Algebra.smul_def a x) ∙ map-mul (algebra_map B K) (⟦ algebra_map (k [X]) B ⟧ a) x
+                  ∙ ap (λ (y : K). y * ι x) (sym (IsScalarTower.algebra_map_apply (k [X]) B K a)) in
+            let q1 : ⟦ W ⟧ c ≡ d * u = ap ⟦ W ⟧ (sym (polynomial a)) ∙ Derivation.map-aeval W a variable ∙ smul-eq-mul (Polynomial.aeval· variable (Polynomial.derivative· a)) u
+                  ∙ ap (λ (y : K). y * u) (polynomial (Polynomial.derivative· a)) in
+            let q : ⟦ W ⟧ (ι (a • x)) ≡ c * ⟦ W ⟧ (ι x) + ι x * (d * u) = ap ⟦ W ⟧ q0 ∙ product W c (ι x) ∙ ap (λ (y : K). c * ⟦ W ⟧ (ι x) + ι x * y) q1 in
+            let small : (a : k [X]) → ⟦ v ⟧ (⟦ algebra_map (k [X]) K ⟧ a) ≤ 𝟙 = λ a. subst (λ (y : K). ⟦ v ⟧ y ≤ 𝟙) (sym (IsScalarTower.algebra_map_apply (k [X]) B K a)) (hv (⟦ algebra_map (k [X]) B ⟧ a)) in
+            let times : (y z : K) → ⟦ v ⟧ y ≤ 𝟙 → ⟦ v ⟧ z ≤ g → ⟦ v ⟧ (y * z) ≤ g = λ y z hy hz. subst (λ y. y ≤ g) (sym (Valuation.map-mul v y z)) (mul-le_of_le-one_of_le hy hz) in
+            subst (λ (y : K). ⟦ v ⟧ y ≤ g) (sym q)
+              (Valuation.map-add-le v (times c (⟦ W ⟧ (ι x)) (small a) hx) (times (ι x) (d * u) (hv x) (times d u (small (Polynomial.derivative· a)) le-sup_right))))
+          (subst (λ (N : Submodule (k [X]) B). b ∈ N) (sym e) Submodule.mem-top)) ∣₁
+
+  injection : (a : k [X]) → ⟦ algebra_map (k [X]) B ⟧ a ≡ 𝟘 → a ≡ 𝟘
+  injection a h =
+      let e : ⟦ algebra_map F K ⟧ (⟦ algebra_map (k [X]) F ⟧ a) ≡ 𝟘 = sym (IsScalarTower.algebra_map_apply (k [X]) F K a) ∙ IsScalarTower.algebra_map_apply (k [X]) B K a ∙ ap ⟦ algebra_map B K ⟧ h ∙ map-zero (algebra_map B K) in
+      let e' : ⟦ algebra_map (k [X]) F ⟧ a ≡ 𝟘 = Injective.unfold (RingHom.injective (algebra_map F K)) _ _ (e ∙ sym (map-zero (algebra_map F K))) in
+      Injective.unfold (IsFractionRing.injective (k [X]) F) _ _ (e' ∙ sym (map-zero (algebra_map (k [X]) F)))
+
+  -- A discrete valuation over k with residue field k at which X vanishes and every derivation is bounded.
+  pub place_over :
+      ((v : Valuation K (ℤ ᵐ⁰)) → ((a : k) → ⟦ v ⟧ (⟦ algebra_map k K ⟧ a) ≤ 𝟙) → (∃ λ (π : K). ⟦ v ⟧ π ≡ WithZero.exp (-# 1))
+        → ((x : K) → ⟦ v ⟧ x ≤ 𝟙 → ∃ λ (a : k). ⟦ v ⟧ (x - ⟦ algebra_map k K ⟧ a) < 𝟙)
+        → ⟦ v ⟧ (⟦ algebra_map (k [X]) K ⟧ 𝐗) < 𝟙
+        → ((W : Derivation k K K) → ∃ λ (g : ℤ ᵐ⁰). (x : K) → ⟦ v ⟧ x ≤ 𝟙 → ⟦ v ⟧ (⟦ W ⟧ x) ≤ g)
+        → ⊥) → ⊥
+  place_over go =
+      let instance dd = ddB in
+      let instance fr = frB in
+      let instance ib = inB in
+      let instance t1 = s1 in
+      let instance t2 = s2 in
+      let instance z0 = zK in
+      let P : Ideal (k [X]) = Ideal.span ｛ 𝐗 ｝ˢ in
+      let instance pP : Ideal.IsPrime P = (Ideal.span-singleton-Prime Polynomial.X-ne-zero).1 Polynomial.Prime-X in
+      let hP : RingHom.ker· (algebra_map (k [X]) B) ≤ P = IsConcreteLe.le_iff.1 λ a ha. subst (λ (y : k [X]). y ∈ P) (sym (injection a (RingHom.mem-ker.0 ha))) (Ideal.zero-mem P) in
+      obtain (Ideal.exists_Ideal-over-IsPrime_of_IsIntegral_of_IsDomain {S = B} P hP) λ Q r.
+        let pQ = r.0 in
+        let hX : ⟦ algebra_map (k [X]) B ⟧ 𝐗 ∈ Q = (Ideal.mem-comap {R = k [X]} {S = B} {f = algebra_map (k [X]) B} {K = Q} {x = 𝐗}).0 (subst (λ (I : Ideal (k [X])). 𝐗 {R = k} ∈ I) (sym r.1) (Ideal.mem-span-singleton_self 𝐗)) in
+        let nb : Q ≢ ⊥ₒ = λ e. Polynomial.X-ne-zero (injection 𝐗 (Ideal.mem-bot.0 (subst (λ (I : Ideal B). ⟦ algebra_map (k [X]) B ⟧ 𝐗 ∈ I) e hX))) in
+        let H : HeightOneSpectrum B = record { as_ideal = Q; is_prime = pQ; ne_bot' = nb } in
+        let v = HeightOneSpectrum.valuation K H in
+        let res : (b : B) → ∃ λ (a : k). b - ⟦ algebra_map k B ⟧ a ∈ Q = residue_of Q pQ hX in
+        go v (constants_fibre H res) (HeightOneSpectrum.valuation_exists_uniformizer K H) (residues_fibre H res)
+          (subst (λ (y : K). ⟦ v ⟧ y < 𝟙) (sym (IsScalarTower.algebra_map_apply (k [X]) B K 𝐗)) ((HeightOneSpectrum.valuation-lt-one_iff_mem H (⟦ algebra_map (k [X]) B ⟧ 𝐗)).1 hX))
+          (λ W. obtain (bounded_integral v (HeightOneSpectrum.valuation-le-one H) W) λ g hg. ∣ (g, bounded_fibre H res W g hg) ∣₁)

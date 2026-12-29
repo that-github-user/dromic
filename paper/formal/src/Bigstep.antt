@@ -1,0 +1,156 @@
+-- Steps of a point. The position k moves in the plane of ξ and avoids a countable set W; a point p that is free at k follows all these steps.
+unfoldable from crossings.Avoid use Bad
+from crossings.Continue use continues
+from crossings.Geom use Disc, Geom, Pt
+from crossings.Lift use between_ends, nonzero_times, on_surface, seg_box, seg_disc, straight
+unfoldable from crossings.Lift use Lift, Path, Seg
+from crossings.Polygon use Car, avoids_less, bypass, car_end, car_next, car_none, car_one, car_out
+unfoldable from crossings.Polygon use Avoids, total
+from crossings.Reached use Value, value_car, value_seg
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_of_nonneg, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos, mul-pos
+from mathlib.Analysis.Normed.Group.Basic use norm-add-le, norm-sub-le, norm_nonneg
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.Normed.Ring.Basic use norm-mul
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use Set
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_lt, le_refl, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, min, obtain, obtain₂, refl, subst, sym, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Casts use push_cast
+from mathlib.SolverAdapter.Shut use marked
+from std.List use List, [], ◌∷◌
+mod Complex where
+  pub from mathlib.Analysis.Complex.Exponential.Complex use exp, exp-add
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm-I, norm_real, re-le-norm
+  pub from mathlib.Analysis.Complex.Trigonometric.Complex use norm-exp
+  pub from mathlib.Basic.Complex.Basic.Complex use I
+mod Real where
+  pub from mathlib.Analysis.Complex.Exponential.Real use exp, exp-le-exp, exp-lt-exp
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+  pub from mathlib.Analysis.SpecialFunctions.Log.Basic.Real use exp-log, log, log-pos
+mod Set where
+  pub from mathlib.Data.Set.Countable.Set use Countable
+
+-- body
+mod _ (S : Geom) where
+  -- p continues along every polygon from k that avoids W.
+  abbrev pub Free : Set ℂ → ℂ → Pt → Type 0
+  Free W k p = ∃ λ (ξ : ℂ). Value S p (ξ + k) × ((v : ℂ) → v ∈ Bad S → v - ξ ∈ W)
+
+  pub seg_in : {h : ℂ} {p p' : Pt} → Seg S h p p' → p ∈ S.Y × p' ∈ S.Y
+  unfolding Seg
+  seg_in s =
+      obtain s λ P k.
+        (subst (λ (y : Pt). y ∈ S.Y) k.1 (on_surface S k.0 𝟘 (le_refl 𝟘) (by_real tt (reify reals) tt)), subst (λ (y : Pt). y ∈ S.Y) k.2 (on_surface S k.0 𝟙 (by_real tt (reify reals) tt) (le_refl 𝟙)))
+
+  pub car_in : (hs : List ℂ) {p p' : Pt} → Car S hs p p' → p ∈ S.Y → p' ∈ S.Y
+  car_in [] c m = subst (λ (y : Pt). y ∈ S.Y) (car_end S c) m
+  car_in (h ∷ hs) c m = obtain (car_out S c) λ o k. car_in hs k.1 (seg_in k.0).1
+
+  pub value_in : {p : Pt} {ξ : ℂ} → Value S p ξ → p ∈ S.Y
+  value_in v = obtain v λ hs k. car_in hs k.0 S.based
+
+  pub free_in : {W : Set ℂ} {k : ℂ} {p : Pt} → Free W k p → p ∈ S.Y
+  free_in f = obtain f λ ξ v. value_in v.0
+
+  shifted_lift : {γ γ' : ℝ → ℂ} {a : ℝ} {P : ℝ → Pt} → ((u t : ℝ) → γ u - γ t ≡ γ' u - γ' t) → Lift S γ a P → Lift S γ' a P
+  unfolding Lift
+  shifted_lift e l t t0 ta =
+      obtain₂ (l t t0 ta) λ ε f h. obtain h.2 λ δ k.
+        ∣ (ε, ∣ (f, (h.0, h.1, ∣ (δ, (k.0, λ u u0 ua m. let x = k.1 u u0 ua m in (subst (λ (z : ℂ). ‖ z ‖ < ε) (e u t) x.0, x.1 ∙ ap f (e u t)))) ∣₁)) ∣₁) ∣₁
+
+  one_seg : {p : Pt} {ξ : ℂ} (h : ℂ) → Value S p ξ → ((t : ℝ) → 𝟘 ≤ t → t ≤ 𝟙 → ξ + ↑ℂ t * h ∈ Bad S → ⊥) → ∃ λ (p' : Pt). Seg S h p p'
+  unfolding Seg Path
+  one_seg {p} {ξ} h v n =
+      let c : Path (λ t. ξ + ↑ℂ t * h) 𝟙 = λ t t0 t1 η η0. obtain (straight S h 𝟙 t t0 t1 η η0) λ δ k.
+            ∣ (δ, (k.0, λ u u0 u1 m. subst (λ (z : ℂ). ‖ z ‖ < η) (let a = ↑ℂ u * h in let b = ↑ℂ t * h in let q : a - b ≡ ξ + a - (ξ + b) = by_ring (reify terms) tt in q) (k.1 u u0 u1 m))) ∣₁ in
+      obtain (continues S 𝟙 (by_real tt (reify reals) tt) c n (value_in v) (subst (Value S p) (let q : ξ ≡ ξ + ↑ℂ 𝟘 * h = marked (simp push_cast (by_ring (reify terms) tt)) in q) v)) λ P k.
+        ∣ (P 𝟙, ∣ (P, (shifted_lift (λ u t. let a = ↑ℂ u * h in let b = ↑ℂ t * h in let q : ξ + a - (ξ + b) ≡ a - b = by_ring (reify terms) tt in q) k.0, k.1, refl)) ∣₁) ∣₁
+
+  pub car_exists : (hs : List ℂ) {p : Pt} {ξ : ℂ} → Value S p ξ → Avoids (Bad S) ξ hs → ∃ λ (p' : Pt). Car S hs p p'
+  unfolding Avoids
+  car_exists [] {p} v a = ∣ (p, car_none S p) ∣₁
+  car_exists (h ∷ hs) v a = obtain (one_seg h v a.0) λ o s. obtain (car_exists hs (value_seg S v s) a.1) λ p' c. ∣ (p', car_next S s c) ∣₁
+
+  pub free_car : {W : Set ℂ} {k : ℂ} (hs : List ℂ) {p p' : Pt} → Free W k p → Car S hs p p' → Free W (k + total hs) p'
+  free_car {k = k} hs {p' = p'} f c =
+      obtain f λ ξ v. ∣ (ξ, (subst (Value S p') (let x = total hs in let q : ξ + k + x ≡ ξ + (k + x) = by_ring (reify terms) tt in q) (value_car S hs v.0 c), v.1)) ∣₁
+
+  pub go : {W : Set ℂ} {k : ℂ} (hs : List ℂ) {p : Pt} → Avoids W k hs → Free W k p → ∃ λ (p' : Pt). Car S hs p p' × Free W (k + total hs) p'
+  go {W} {k} hs {p} a f =
+      obtain f λ ξ v.
+        obtain (car_exists hs v.0 (avoids_less {W = W} {V = Bad S} {k = k} {k' = ξ + k} hs
+            (λ z m. subst (λ (y : ℂ). y ∈ W) (let q : ξ + k + z - ξ ≡ k + z = by_ring (reify terms) tt in q) (v.1 (ξ + k + z) m)) a)) λ p' c.
+          ∣ (p', (c, free_car hs f c)) ∣₁
+
+norm_exp_le : (w : ℂ) → ‖ Complex.exp w ‖ ≤ Real.exp ‖ w ‖
+norm_exp_le w = rw (Complex.norm-exp w) (Real.exp-le-exp.1 (Complex.re-le-norm w))
+
+norm_li : (l : ℝ) → 𝟘 ≤ l → ‖ ↑ℂ l * Complex.I ‖ ≡ l
+norm_li l l0 = norm-mul (↑ℂ l) Complex.I ∙ ap₂ (λ (x y : ℝ). x * y) (Complex.norm_real l ∙ Real.norm-eq-abs l ∙ abs_of_nonneg l0) Complex.norm-I ∙ (let q : l * 𝟙 ≡ l = by_real tt (reify reals) tt in q)
+
+norm_half : ‖ ↑ℂ (𝟙 / # 2) ‖ ≡ 𝟙 / # 2
+norm_half = Complex.norm_real (𝟙 / # 2) ∙ Real.norm-eq-abs (𝟙 / # 2) ∙ abs_of_nonneg (by_real tt (reify reals) tt)
+
+mod _ (S : Geom) where
+  -- From k to k + h on two edges. A point with a section of radius more than ‖ h ‖ reaches the value of the section at h, and a point of a disc moves as
+  -- its coordinate does.
+  pub bigstep : (W : Set ℂ) → Set.Countable W → (k h : ℂ) → (k ∈ W → ⊥) → (k + h ∈ W → ⊥) → (c η : ℝ) → 𝟘 < c → 𝟘 < η
+      → ∃ λ (hs : List ℂ). Avoids W k hs × total hs ≡ h
+          × ((f : ℂ → Pt) (ε : ℝ) (p : Pt) → S.Sec f ε p → ‖ h ‖ + η ≤ ε → Car S hs p (f h))
+          × ((Ω : ℂ → Pt) (s x : ℂ) → Disc S.Y S.Sec Ω s → ‖ s ‖ ≤ c → 𝟘 < ‖ x ‖ → ‖ x ‖ < 𝟙 → ‖ x * Complex.exp (h * s) ‖ < 𝟙 → Car S hs (Ω x) (Ω (x * Complex.exp (h * s))))
+  unfolding total
+  bigstep W cW k h nk nk' c η c0 η0 =
+      let n0 = norm_nonneg h in
+      let H = ‖ h ‖ + 𝟙 in
+      let H0 : 𝟘 < H = by_real n0 (reify reals) tt in
+      let L = Real.log (# 2) in
+      let L0 : 𝟘 < L = Real.log-pos (by_real tt (reify reals) tt) in
+      obtain (bypass W cW k (k + h) nk nk' (min (η / (# 2 * H)) (L / (H * c))) (by_real （ div-pos η0 (let i : 𝟘 < # 2 * H = by_real H0 (reify reals) tt in i) ， div-pos L0 (mul-pos H0 c0) ） (reify reals) tt)) λ l hl.
+        let e : k + h - k ≡ h = by_ring (reify terms) tt in
+        let a = h * (↑ℂ (𝟙 / # 2) + ↑ℂ l * Complex.I) in let b = h * (↑ℂ (𝟙 / # 2) - ↑ℂ l * Complex.I) in
+        let l0 = hl.0 in
+        let s1 : ‖ ↑ℂ (𝟙 / # 2) + ↑ℂ l * Complex.I ‖ ≤ 𝟙 / # 2 + l = by_real （ norm-add-le (↑ℂ (𝟙 / # 2)) (↑ℂ l * Complex.I) ， norm_half ， norm_li l (le_of_lt l0) ） (reify reals) tt in
+        let s2 : ‖ ↑ℂ (𝟙 / # 2) - ↑ℂ l * Complex.I ‖ ≤ 𝟙 / # 2 + l = by_real （ norm-sub-le (↑ℂ (𝟙 / # 2)) (↑ℂ l * Complex.I) ， norm_half ， norm_li l (le_of_lt l0) ） (reify reals) tt in
+        let small : # 2 * (l * ‖ h ‖) < η =
+              (let i : l < η / (# 2 * H) = by_real hl.1 (reify reals) tt in
+               let j : η / (# 2 * H) * (# 2 * H) ≡ η = field_simp (in_field ℝ ⨾ ne_of_gt H0) (reify terms) found tt in
+               by_real （ j ， (let u : 𝟘 < η / (# 2 * H) - l = by_real i (reify reals) tt in u) ✕ H0 ， l0 ） (reify reals) tt) in
+        let small' : l * ‖ h ‖ * c < L =
+              (let i : l < L / (H * c) = by_real hl.1 (reify reals) tt in
+               let j : L / (H * c) * (H * c) ≡ L = field_simp (in_field ℝ ⨾ ne_of_gt H0 ⨾ ne_of_gt c0) (reify terms) found tt in
+               by_real （ j ， (let u : 𝟘 < L / (H * c) - l = by_real i (reify reals) tt in u) ✕ (mul-pos H0 c0) ， l0 ✕ c0 ） (reify reals) tt) in
+        let na : ‖ a ‖ ≤ ‖ h ‖ * (𝟙 / # 2 + l) = by_real （ norm-mul h (↑ℂ (𝟙 / # 2) + ↑ℂ l * Complex.I) ， (let i : 𝟘 ≤ 𝟙 / # 2 + l - ‖ ↑ℂ (𝟙 / # 2) + ↑ℂ l * Complex.I ‖ = by_real s1 (reify reals) tt in i) ✕ n0 ） (reify reals) tt in
+        let nb : ‖ b ‖ ≤ ‖ h ‖ * (𝟙 / # 2 + l) = by_real （ norm-mul h (↑ℂ (𝟙 / # 2) - ↑ℂ l * Complex.I) ， (let i : 𝟘 ≤ 𝟙 / # 2 + l - ‖ ↑ℂ (𝟙 / # 2) - ↑ℂ l * Complex.I ‖ = by_real s2 (reify reals) tt in i) ✕ n0 ） (reify reals) tt in
+        let sum : a + b ≡ h = marked (simp push_cast (let v = ↑ℂ l * Complex.I in let q : h * (𝟙 / # 2 + v) + h * (𝟙 / # 2 - v) ≡ h = by_field (reify terms) tt in q)) in
+        ∣ (a ∷ b ∷ [], (subst (λ (z : ℂ). Avoids W k (z * (↑ℂ (𝟙 / # 2) + ↑ℂ l * Complex.I) ∷ z * (↑ℂ (𝟙 / # 2) - ↑ℂ l * Complex.I) ∷ [])) e hl.2,
+            (let q : a + (b + 𝟘) ≡ a + b = by_ring (reify terms) tt in q) ∙ sum,
+            (λ f ε p F le.
+              let la : ‖ a ‖ < ε = by_real （ na ， small ， le ， n0 ， η0 ） (reify reals) tt in
+              car_next S (seg_box S F la) (subst (Car S (b ∷ []) (f a)) (ap f sum) (car_one S (seg_box S (S.shift a F la) (by_real （ na ， nb ， small ， le ） (reify reals) tt))))),
+            (λ Ω s x D sc x0 x1 y1.
+              let w = h * s in
+              let m = ↑ℂ (𝟙 / # 2) * w in
+              let mid : ‖ x * Complex.exp m ‖ < 𝟙 = by_real （ between_ends S x w (𝟙 / # 2) (by_real tt (reify reals) tt) (by_real tt (reify reals) tt) ， x1 ， y1 ） (reify reals) tt in
+              let v = ↑ℂ l * Complex.I * w in
+              let ea : x * Complex.exp (a * s) ≡ x * Complex.exp m * Complex.exp v =
+                    ap (λ (z : ℂ). x * z) (ap Complex.exp (let u = ↑ℂ (𝟙 / # 2) in let g = ↑ℂ l * Complex.I in let q : h * (u + g) * s ≡ u * (h * s) + g * (h * s) = by_ring (reify terms) tt in q) ∙ Complex.exp-add m v)
+                    ∙ (let y = Complex.exp m in let z = Complex.exp v in let q : x * (y * z) ≡ x * y * z = by_ring (reify terms) tt in q) in
+              let nw : ‖ w ‖ ≤ ‖ h ‖ * c = by_real （ norm-mul h s ， n0 ✕ (let i : 𝟘 ≤ c - ‖ s ‖ = by_real sc (reify reals) tt in i) ） (reify reals) tt in
+              let nv : ‖ v ‖ < L = by_real （ norm-mul (↑ℂ l * Complex.I) w ， norm_li l (le_of_lt l0) ， ap (λ (z : ℝ). z * ‖ w ‖) (norm_li l (le_of_lt l0)) ， (le_of_lt l0) ✕ (let i : 𝟘 ≤ ‖ h ‖ * c - ‖ w ‖ = by_real nw (reify reals) tt in i) ， small' ） (reify reals) tt in
+              let ev : ‖ Complex.exp v ‖ < # 2 = by_real （ norm_exp_le v ， Real.exp-lt-exp.1 nv ， Real.exp-log (let q : 𝟘 {α = ℝ} < # 2 = by_real tt (reify reals) tt in q) ） (reify reals) tt in
+              let y = x * Complex.exp (a * s) in
+              let y2 : ‖ y ‖ < # 2 = by_real （ ap (λ (z : ℂ). ‖ z ‖) ea ， norm-mul (x * Complex.exp m) (Complex.exp v) ， (norm_nonneg (x * Complex.exp m)) ✕ (let i : 𝟘 ≤ # 2 - ‖ Complex.exp v ‖ = by_real ev (reify reals) tt in i) ， mid ） (reify reals) tt in
+              let eb : y * Complex.exp (b * s) ≡ x * Complex.exp (h * s) =
+                    (let u = Complex.exp (a * s) in let z = Complex.exp (b * s) in let q : x * u * z ≡ x * (u * z) = by_ring (reify terms) tt in q)
+                    ∙ ap (λ (z : ℂ). x * z) (sym (Complex.exp-add (a * s) (b * s)) ∙ ap Complex.exp ((let q : a * s + b * s ≡ (a + b) * s = by_ring (reify terms) tt in q) ∙ ap (λ (z : ℂ). z * s) sum)) in
+              car_next S (seg_disc S D x a x0 (by_real x1 (reify reals) tt) y2)
+                (subst (Car S (b ∷ []) (Ω y)) (ap Ω eb)
+                  (car_one S (seg_disc S D y b (nonzero_times S x (a * s) x0) y2 (by_real （ ap (λ (z : ℂ). ‖ z ‖) eb ， y1 ） (reify reals) tt))))))) ∣₁

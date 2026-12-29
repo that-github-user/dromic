@@ -1,0 +1,230 @@
+-- The geodesic between two points in the notation of Appendix J of the theory paper, with the formulas written out.
+-- The latitudes are given by s₁ = sin β₁ and s₂ = sin β₂. The flattening is f, and e² = f (2 - f), ε = e² / 2. Lengths are in units of the equatorial radius a.
+from crossings.Arcform use arc_form
+from crossings.Azimuth use ex_is, sine_pos, sine_sq
+unfoldable from crossings.Azimuth use S₀, arc, sine
+from crossings.Bends use arc_pos
+unfoldable from crossings.Chain use A₀
+from crossings.Chord use root_le
+unfoldable from crossings.Chord use first
+from crossings.Latitudes use Inside, Latitudes, cosine_low, cosine_top
+unfoldable from crossings.Latitudes use moment
+unfoldable from crossings.Leading use q₀
+from crossings.Reduction use d_red, d_root, ecc, ecc_pos, ecc_top
+unfoldable from crossings.Reduction use full, red, root
+unfoldable from crossings.Span use span
+unfoldable from crossings.Substitute use height
+unfoldable from crossings.Surround use lam
+from crossings.Turn use inside₂
+unfoldable from crossings.Turn use cosine, ex, g₀
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Group.DivInvMonoid use div-eq-mul-inv
+from mathlib.Algebra.GroupWithZero.Defs use mul_right_cancel₀
+from mathlib.Algebra.GroupWithZero.Units.Basic use div-mul_cancel₀
+from mathlib.Algebra.Order.GroupWithZero.Basic use mul-pos
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use interval_integral-integral-add, interval_integral-integral-const-mul, ∫⟨◌⋯◌⟩
+from mathlib.Order.Defs.PartialOrder use le_antisymm, le_of_eq, le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, fun_ext, refl, subst, sym, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌⁻¹, ◌∙◌, ◌≡◌, ◌≤◌, ⟨◌⟩, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Search.Analysis use continuity
+from mathlib.Topology.Defs.Basic use Continuous
+from mathlib.Topology.Defs.Filter use ContinuousAt
+mod Continuous where
+  pub from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.Continuous use interval_integrable
+  pub from mathlib.Topology.Algebra.Group.Defs.Continuous use sub
+  pub from mathlib.Topology.Algebra.GroupWithZero.Continuous use div-const
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use const-mul, mul
+  pub from mathlib.Topology.Continuous.Continuous use const, continuous_at, iff_ContinuousAt
+mod ContinuousAt where
+  pub from mathlib.Topology.Continuous.ContinuousAt use comp
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use continuous_at
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin, sin-sq-add-cos-sq
+  pub from mathlib.Analysis.Real.Sqrt.Real use mul_self_sqrt, sqrt-pos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use sin-pos_of_pos_of_lt-pi
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse.Real use arccos, arccos-lt-pi, cos-arccos
+
+-- body
+mod _ (s₁ s₂ : ℝ) where
+  -- b = cos β₁ cos β₂
+  unfoldable pub b : ℝ
+  b = √ ((𝟙 - s₁ * s₁) * (𝟙 - s₂ * s₂))
+
+  -- the arc σ₁₂ on the auxiliary sphere for the longitude difference ω
+  unfoldable pub sigma : ℝ → ℝ
+  sigma ω = Real.arccos (s₁ * s₂ + b * Real.cos ω)
+
+  -- S = sin α₀, by the law of sines
+  unfoldable pub S : ℝ → ℝ
+  S ω = b * Real.sin ω / Real.sin (sigma ω)
+
+  -- sin β at the arc u from P₁ on the great circle through both points
+  unfoldable pub sine_beta : ℝ → ℝ → ℝ
+  sine_beta ω u = (s₁ * Real.sin (sigma ω - u) + s₂ * Real.sin u) / Real.sin (sigma ω)
+
+  -- w = √(1 - e² cos² β)
+  unfoldable pub w : ℝ → ℝ → ℝ → ℝ
+  w e2 ω u = √ (𝟙 - e2 * (𝟙 - sine_beta ω u * sine_beta ω u))
+
+  -- λ(ω) = ω - Γ(ω) with Γ = S ∫ e² / (1 + w) dσ
+  unfoldable pub lambda : ℝ → ℝ → ℝ
+  lambda e2 ω = ω - S ω * ∫⟨ 𝟘 ⋯ sigma ω ⟩ λ u. e2 / (𝟙 + w e2 ω u)
+
+  -- the length ∫ w dσ
+  unfoldable pub len : ℝ → ℝ → ℝ
+  len e2 ω = ∫⟨ 𝟘 ⋯ sigma ω ⟩ λ u. w e2 ω u
+
+  -- the integral of the last step, ∫ (w + e² S² / (1 + w)) dσ
+  unfoldable pub reduced : ℝ → ℝ → ℝ
+  reduced e2 ω = ∫⟨ 𝟘 ⋯ sigma ω ⟩ λ u. w e2 ω u + e2 * (S ω * S ω) / (𝟙 + w e2 ω u)
+
+  -- q = S σ₁₂
+  unfoldable pub q : ℝ → ℝ
+  q ω = S ω * sigma ω
+
+mod _ {s₁ s₂ : ℝ} (h₁ : s₁ * s₁ < 𝟙) (h₂ : s₂ * s₂ < 𝟙) where
+  under : 𝟘 < (𝟙 - s₁ * s₁) * (𝟙 - s₂ * s₂)
+  under = mul-pos (by_real h₁ (reify reals) tt) (by_real h₂ (reify reals) tt)
+
+  pub b_pos : 𝟘 < b s₁ s₂
+  unfolding b
+  b_pos = Real.sqrt-pos.1 under
+
+  pub b_square : b s₁ s₂ * b s₁ s₂ ≡ (𝟙 - s₁ * s₁) * (𝟙 - s₂ * s₂)
+  unfolding b
+  b_square = Real.mul_self_sqrt (le_of_lt under)
+
+  -- the same latitudes as a record
+  unfoldable pub made : Latitudes
+  made = record {
+      s = s₁; t = s₂; β = √ (b s₁ s₂); β0 = Real.sqrt-pos.1 b_pos; s1 = h₁; t1 = h₂;
+      is = by_real （ ap₂ (λ (x y : ℝ). x * y) (Real.mul_self_sqrt (le_of_lt b_pos)) (Real.mul_self_sqrt (le_of_lt b_pos)) ， b_square ） (reify reals) tt }
+
+  pub beta_plain : made.β * made.β ≡ b s₁ s₂
+  unfolding made
+  beta_plain = Real.mul_self_sqrt (le_of_lt b_pos)
+
+  mod _ (ne : s₁ + s₂ ≢ 𝟘) where
+    pub ne_plain : made.s + made.t ≢ 𝟘
+    unfolding made
+    ne_plain = ne
+
+    mod _ {ω : ℝ} (a : 𝟘 < ω) (c : ω < # 2 * π) where
+      o : Inside made (cosine made ω)
+      o = inside₂ made ne_plain a c
+
+      pub cosine_plain : cosine made ω ≡ s₁ * s₂ + b s₁ s₂ * Real.cos ω
+      cosine_plain = (let e : cosine made ω ≡ s₁ * s₂ + made.β * made.β * Real.cos ω = unfold cosine made in refl in e) ∙ ap (λ (x : ℝ). s₁ * s₂ + x * Real.cos ω) beta_plain
+
+      pub sigma_plain : arc made ω ≡ sigma s₁ s₂ ω
+      unfolding arc sigma
+      sigma_plain = ap Real.arccos cosine_plain
+
+      sigma_pos : 𝟘 < sigma s₁ s₂ ω
+      sigma_pos = subst (λ (x : ℝ). 𝟘 < x) sigma_plain (arc_pos made o)
+
+      sigma_top : sigma s₁ s₂ ω < π
+      sigma_top = subst (λ (x : ℝ). x < π) sigma_plain (unfold arc in Real.arccos-lt-pi.1 (cosine_low made o))
+
+      pub cos_plain : Real.cos (sigma s₁ s₂ ω) ≡ cosine made ω
+      cos_plain = ap Real.cos (sym sigma_plain) ∙ (unfold arc in Real.cos-arccos (le_of_lt (cosine_low made o)) (le_of_lt (cosine_top made o)))
+
+      sin_sigma_pos : 𝟘 < Real.sin (sigma s₁ s₂ ω)
+      sin_sigma_pos = Real.sin-pos_of_pos_of_lt-pi sigma_pos sigma_top
+
+      pub sine_plain : Real.sin (sigma s₁ s₂ ω) ≡ sine made ω
+      sine_plain =
+          let p = sine_pos made o in
+          let e : Real.sin (sigma s₁ s₂ ω) * Real.sin (sigma s₁ s₂ ω) ≡ sine made ω * sine made ω = by_real （ sine_sq made o ， Real.sin-sq-add-cos-sq (sigma s₁ s₂ ω) ， ap₂ (λ (x y : ℝ). x * y) cos_plain cos_plain ） (reify reals) tt in
+          le_antisymm (root_le _ _ (le_of_lt p) (le_of_eq e)) (root_le _ _ (le_of_lt sin_sigma_pos) (le_of_eq (sym e)))
+
+      ex_plain : ex made ω ≡ b s₁ s₂ * Real.sin ω
+      ex_plain = (let e : ex made ω ≡ made.β * made.β * Real.sin ω = unfold ex in refl in e) ∙ ap (λ (x : ℝ). x * Real.sin ω) beta_plain
+
+      -- S is the function S₀ of the proofs.
+      pub S_plain : S s₁ s₂ ω ≡ S₀ made ω
+      unfolding S
+      S_plain =
+          let n = ne_of_gt (sine_pos made o) in
+          mul_right_cancel₀ n (ap (λ (x : ℝ). b s₁ s₂ * Real.sin ω / x * sine made ω) sine_plain ∙ div-mul_cancel₀ (b s₁ s₂ * Real.sin ω) n ∙ sym ex_plain ∙ sym (ex_is made o))
+
+      height_plain : (u : ℝ) → sine_beta s₁ s₂ ω u ≡ height made (sigma s₁ s₂ ω) u
+      height_plain u = unfold sine_beta height made in refl
+
+      -- an integral over the arc
+      arc_plain : (g : ℝ → ℝ) → ((z : ℝ) → z ≤ 𝟙 → ContinuousAt g z) → ∫⟨ 𝟘 ⋯ sigma s₁ s₂ ω ⟩ (λ u. g (𝟙 - sine_beta s₁ s₂ ω u * sine_beta s₁ s₂ ω u)) ≡ sine made ω * moment made g first (cosine made ω)
+      arc_plain g k =
+          let σ = sigma s₁ s₂ ω in
+          let e2 : # 2 * (σ / # 2) ≡ σ = by_real tt (reify reals) tt in
+          let f = arc_form g k made {a = σ / # 2} (by_real sigma_pos (reify reals) tt) (by_real sigma_top (reify reals) tt) in
+          let f' : ∫⟨ 𝟘 ⋯ σ ⟩ (λ u. g (𝟙 - height made σ u * height made σ u)) ≡ Real.sin σ * moment made g first (Real.cos σ) =
+                subst (λ (x : ℝ). ∫⟨ 𝟘 ⋯ x ⟩ (λ u. g (𝟙 - height made x u * height made x u)) ≡ Real.sin x * moment made g first (Real.cos x)) e2 f in
+          ap (λ (F : ℝ → ℝ). ∫⟨ 𝟘 ⋯ σ ⟩ F) (fun_ext λ u. ap (λ (x : ℝ). g (𝟙 - x * x)) (height_plain u)) ∙ f' ∙ ap₂ (λ (x y : ℝ). x * moment made g first y) sine_plain cos_plain
+
+      pub q_plain : q s₁ s₂ ω ≡ q₀ made ω
+      unfolding q q₀
+      q_plain = ap₂ (λ (x y : ℝ). x * y) S_plain (sym sigma_plain)
+
+      mod _ {f : ℝ} (f0 : 𝟘 < f) (f1 : f ≤ 𝟙 / # 290) where
+        z1 : (u : ℝ) → 𝟙 - sine_beta s₁ s₂ ω u * sine_beta s₁ s₂ ω u ≤ 𝟙
+        z1 u = by_real (let e : 𝟘 ≤ sine_beta s₁ s₂ ω u * sine_beta s₁ s₂ ω u = by_real tt (reify reals) tt in e) (reify reals) tt
+
+        w_plain : (u : ℝ) → w s₁ s₂ (ecc f) ω u ≡ root (ecc f) (𝟙 - sine_beta s₁ s₂ ω u * sine_beta s₁ s₂ ω u)
+        w_plain u = unfold w root in refl
+
+        red_plain : (u : ℝ) → ecc f / (𝟙 + w s₁ s₂ (ecc f) ω u) ≡ red (ecc f) (𝟙 - sine_beta s₁ s₂ ω u * sine_beta s₁ s₂ ω u)
+        red_plain u = unfold red in (div-eq-mul-inv _ _ ∙ ap (λ (x : ℝ). ecc f * (𝟙 + x) ⁻¹) (w_plain u))
+
+        cred : (z : ℝ) → z ≤ 𝟙 → ContinuousAt (red (ecc f)) z
+        cred z k = HasDerivAt.continuous_at (d_red (ecc_pos f0 f1) (ecc_top f0 f1) k)
+
+        croot : (z : ℝ) → z ≤ 𝟙 → ContinuousAt (root (ecc f)) z
+        croot z k = HasDerivAt.continuous_at (d_root (ecc_pos f0 f1) (ecc_top f0 f1) k)
+
+        -- Γ
+        gamma_plain : S s₁ s₂ ω * ∫⟨ 𝟘 ⋯ sigma s₁ s₂ ω ⟩ (λ u. ecc f / (𝟙 + w s₁ s₂ (ecc f) ω u)) ≡ g₀ made (full f0 f1) ω
+        gamma_plain =
+            let i = ap (λ (F : ℝ → ℝ). ∫⟨ 𝟘 ⋯ sigma s₁ s₂ ω ⟩ F) (fun_ext red_plain) ∙ arc_plain (red (ecc f)) cred in
+            let M = moment made (red (ecc f)) first (cosine made ω) in
+            let g : g₀ made (full f0 f1) ω ≡ ex made ω * M = unfold g₀ A₀ full in refl in
+            by_real （ ap₂ (λ (x y : ℝ). x * y) S_plain i ， g ， ap (λ (x : ℝ). x * M) (ex_is made o) ） (reify reals) tt
+
+        pub lambda_plain : lambda s₁ s₂ (ecc f) ω ≡ lam f0 f1 made ω
+        unfolding lambda lam
+        lambda_plain = ap (λ (x : ℝ). ω - x) gamma_plain
+
+        pub len_plain : len s₁ s₂ (ecc f) ω ≡ span f made ω
+        unfolding len span
+        len_plain = ap (λ (F : ℝ → ℝ). ∫⟨ 𝟘 ⋯ sigma s₁ s₂ ω ⟩ F) (fun_ext w_plain) ∙ arc_plain (root (ecc f)) croot
+
+        cone : Continuous λ (u : ℝ). 𝟙 - sine_beta s₁ s₂ ω u * sine_beta s₁ s₂ ω u
+        cone =
+            let c : Continuous (sine_beta s₁ s₂ ω) = unfold sine_beta in (Continuous.div-const (search continuity) (Real.sin (sigma s₁ s₂ ω))) in
+            Continuous.sub Continuous.const (Continuous.mul c c)
+
+        cw : Continuous λ (u : ℝ). w s₁ s₂ (ecc f) ω u
+        cw = subst (λ (F : ℝ → ℝ). Continuous F) (sym (fun_ext w_plain)) (Continuous.iff_ContinuousAt.1 λ u. ContinuousAt.comp {g = root (ecc f)} (croot _ (z1 u)) (Continuous.continuous_at cone))
+
+        cr : Continuous λ (u : ℝ). ecc f / (𝟙 + w s₁ s₂ (ecc f) ω u)
+        cr = subst (λ (F : ℝ → ℝ). Continuous F) (sym (fun_ext red_plain)) (Continuous.iff_ContinuousAt.1 λ u. ContinuousAt.comp {g = red (ecc f)} (cred _ (z1 u)) (Continuous.continuous_at cone))
+
+        -- ∫ (w + e² S² / (1 + w)) dσ = L + S (ω - λ(ω))
+        pub reduced_plain : reduced s₁ s₂ (ecc f) ω ≡ len s₁ s₂ (ecc f) ω + S s₁ s₂ ω * (ω - lambda s₁ s₂ (ecc f) ω)
+        unfolding reduced len lambda
+        reduced_plain =
+            let σ = sigma s₁ s₂ ω in let SS = S s₁ s₂ ω * S s₁ s₂ ω in
+            let e : (λ u. w s₁ s₂ (ecc f) ω u + ecc f * (S s₁ s₂ ω * S s₁ s₂ ω) / (𝟙 + w s₁ s₂ (ecc f) ω u)) ≡ (λ u. w s₁ s₂ (ecc f) ω u + SS * (ecc f / (𝟙 + w s₁ s₂ (ecc f) ω u))) =
+                  fun_ext λ u. ap (λ (x : ℝ). w s₁ s₂ (ecc f) ω u + x) (by_real （ div-eq-mul-inv (ecc f * SS) (𝟙 + w s₁ s₂ (ecc f) ω u) ， ap (λ (x : ℝ). SS * x) (div-eq-mul-inv (ecc f) (𝟙 + w s₁ s₂ (ecc f) ω u)) ） (reify reals) tt) in
+            let s = ap (λ (F : ℝ → ℝ). ∫⟨ 𝟘 ⋯ σ ⟩ F) e
+                  ∙ interval_integral-integral-add (Continuous.interval_integrable cw 𝟘 σ) (Continuous.interval_integrable (Continuous.const-mul cr SS) 𝟘 σ)
+                  ∙ ap (λ (x : ℝ). ∫⟨ 𝟘 ⋯ σ ⟩ (λ u. w s₁ s₂ (ecc f) ω u) + x) (interval_integral-integral-const-mul SS (λ (u : ℝ). ecc f / (𝟙 + w s₁ s₂ (ecc f) ω u))) in
+            by_real s (reify reals) tt

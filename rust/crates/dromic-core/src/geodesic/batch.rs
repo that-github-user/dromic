@@ -1,5 +1,9 @@
-//! Runtime-dispatched multi-ISA SIMD batch Karney (2013) geodesic solvers with masked IEEE
-//! scalar fallback and lane-aligned Rayon parallelism.
+//! Runtime-dispatched multi-ISA SIMD batch geodesic solvers with masked IEEE scalar fallback and
+//! lane-aligned Rayon parallelism.
+//!
+//! The inverse problem for `0 < f <= 1/290`, WGS84 included, is solved without iteration by
+//! `geodesic::inverse_samples`. The inverse kernels here use Karney's method (2013) for all other
+//! flattenings, and closed formulas on the sphere.
 //!
 //! Supports:
 //! - Zero-copy `f64` AND hardware-widening `f32 -> f64` SIMD batches (`_f64` / `_f32`).
@@ -11,22 +15,26 @@
 //!   determinism (`scalar == neon == avx2 == avx512`) for every slice length `n`.
 //! - 100% safe Rust (`#![deny(unsafe_code)]`), `#![no_std]` compatible.
 
+use crate::geodesic::inverse_samples::{
+    InverseSeries, Pairs, Point, Results, SLOPES, single_point, solve_list,
+};
 use crate::geodesic::scalar::{
     GeodesicEllipsoid, WGS84_GEOD, geodesic_azimuth_ellipsoid_scalar,
-    geodesic_direct_ellipsoid_scalar, geodesic_distance_ellipsoid_scalar,
+    geodesic_direct_ellipsoid_scalar, geodesic_direct_scalar, geodesic_distance_ellipsoid_scalar,
     geodesic_inverse_ellipsoid_scalar, geodesic_inverse_full_ellipsoid_scalar,
 };
 use crate::geodesic::simd::{
-    ELL_CUSTOM, ELL_SPHERE, ELL_WGS84, GeodSimdParams, MODE_AZI, MODE_BOTH, MODE_DIST,
-    PrecompGeodDirectStart, PrecompGeodVertex, direct_1tok_lanes_simd, direct_lanes_simd,
-    inverse_hoisted_lanes_simd, inverse_lanes_simd, precompute_direct_start_simd,
-    precompute_vertex_simd,
+    ELL_CUSTOM, ELL_SPHERE, ELL_WGS84, GeodSimdParams, MODE_ALL, MODE_AZI, MODE_BOTH, MODE_DIST,
+    MODE_DIST_SLOPES, MODE_SLOPES, PrecompGeodDirectStart, PrecompGeodVertex,
+    direct_1tok_lanes_simd, direct_lanes_simd, inverse_hoisted_lanes_simd, inverse_lanes_simd,
+    precompute_direct_start_simd, precompute_vertex_simd,
 };
 #[cfg(feature = "rayon")]
 use crate::pool::compute_tile_size;
 use crate::pool::{ExecOpts, run_with_opts};
 use crate::rhumb::batch::FloatSlice;
 use crate::simd::{SimdF64, SimdKernel, dispatch};
+use crate::with_slopes::{common, for_tiles};
 
 #[inline(always)]
 fn all_lanes_mask<S: SimdF64>() -> u32 {
@@ -58,6 +66,75 @@ fn inv_scalar_fallback(
             0.0,
         ),
         _ => geodesic_inverse_ellipsoid_scalar(lat1, lon1, lat2, lon2, ell),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Lists of pairs for the solution without iteration (`geodesic::inverse_samples`)
+// ---------------------------------------------------------------------------
+
+/// Pairs of two lists of points, from index `lo` on.
+struct Elementwise<'a, T: FloatSlice + ?Sized> {
+    lat1: &'a T,
+    lon1: &'a T,
+    lat2: &'a T,
+    lon2: &'a T,
+    lo: usize,
+}
+
+impl<T: FloatSlice + ?Sized> Pairs for Elementwise<'_, T> {
+    #[inline(always)]
+    fn get(&self, at: usize) -> [f64; 4] {
+        let i = self.lo + at;
+        [
+            self.lat1.get_f64(i),
+            self.lon1.get_f64(i),
+            self.lat2.get_f64(i),
+            self.lon2.get_f64(i),
+        ]
+    }
+
+    #[inline(always)]
+    fn load<S: SimdF64>(&self, at: usize, series: &InverseSeries) -> [Point<S>; 2] {
+        let i = self.lo + at;
+        [
+            Point::new(self.lat1.load_simd(i), self.lon1.load_simd(i), series),
+            Point::new(self.lat2.load_simd(i), self.lon2.load_simd(i), series),
+        ]
+    }
+}
+
+/// Pairs of a fixed point with the points of a list, from index `lo` on.
+struct OneToMany<'a, T: FloatSlice + ?Sized> {
+    fixed: Point<f64>,
+    fixed_is_start: bool,
+    lats: &'a T,
+    lons: &'a T,
+    lo: usize,
+}
+
+impl<T: FloatSlice + ?Sized> Pairs for OneToMany<'_, T> {
+    #[inline(always)]
+    fn get(&self, at: usize) -> [f64; 4] {
+        let i = self.lo + at;
+        let (lat, lon) = (self.lats.get_f64(i), self.lons.get_f64(i));
+        if self.fixed_is_start {
+            [self.fixed.lat, self.fixed.lon, lat, lon]
+        } else {
+            [lat, lon, self.fixed.lat, self.fixed.lon]
+        }
+    }
+
+    #[inline(always)]
+    fn load<S: SimdF64>(&self, at: usize, series: &InverseSeries) -> [Point<S>; 2] {
+        let i = self.lo + at;
+        let fixed = Point::splat(&self.fixed);
+        let other = Point::new(self.lats.load_simd(i), self.lons.load_simd(i), series);
+        if self.fixed_is_start {
+            [fixed, other]
+        } else {
+            [other, fixed]
+        }
     }
 }
 
@@ -288,20 +365,22 @@ fn dispatch_inv_chunk<T: FloatSlice + ?Sized, const MODE: u8>(
     out_azi2: Option<&mut [f64]>,
     out_s12: Option<&mut [f64]>,
 ) {
-    match ell_kind {
-        ELL_WGS84 => dispatch(InvBatchKernel::<T, ELL_WGS84, MODE> {
+    if let Some(series) = &ell.inverse {
+        let pairs = Elementwise {
             lat1,
             lon1,
             lat2,
             lon2,
-            ell,
-            params,
             lo,
-            hi,
-            out_azi1,
-            out_azi2,
-            out_s12,
-        }),
+        };
+        let out = Results::new([
+            out_azi1.unwrap_or_default(),
+            out_azi2.unwrap_or_default(),
+            out_s12.unwrap_or_default(),
+        ]);
+        return solve_list::<_, MODE>(pairs, hi - lo, ell, series, out);
+    }
+    match ell_kind {
         ELL_SPHERE => dispatch(InvBatchKernel::<T, ELL_SPHERE, MODE> {
             lat1,
             lon1,
@@ -828,13 +907,13 @@ fn run_dir_batch<T: FloatSlice + ?Sized>(
         return;
     }
     if n == 1 {
-        let (r_la, r_lo, r_az) = geodesic_direct_ellipsoid_scalar(
-            lat1.get_f64(0),
-            lon1.get_f64(0),
-            azi1.get_f64(0),
-            s12.get_f64(0),
-            ell,
-        );
+        let (la, lo) = (lat1.get_f64(0), lon1.get_f64(0));
+        let (az, s) = (azi1.get_f64(0), s12.get_f64(0));
+        let (r_la, r_lo, r_az) = if is_wgs84 {
+            geodesic_direct_scalar(la, lo, az, s)
+        } else {
+            geodesic_direct_ellipsoid_scalar(la, lo, az, s, ell)
+        };
         out_lat2[0] = r_la;
         out_lon2[0] = r_lo;
         out_azi2[0] = r_az;
@@ -908,13 +987,14 @@ struct PrecompDirectStartKernel<'a> {
     lat1: f64,
     lon1: f64,
     ell: &'a GeodesicEllipsoid,
+    is_wgs84: bool,
 }
 
 impl SimdKernel for PrecompDirectStartKernel<'_> {
     type Output = PrecompGeodDirectStart;
     #[inline(always)]
     fn run<S: SimdF64>(self) -> PrecompGeodDirectStart {
-        precompute_direct_start_simd::<S>(self.lat1, self.lon1, self.ell)
+        precompute_direct_start_simd::<S>(self.lat1, self.lon1, self.ell, self.is_wgs84)
     }
 }
 
@@ -1178,20 +1258,22 @@ fn dispatch_hoisted_inv_chunk<T: FloatSlice + ?Sized, const MODE: u8>(
     out_azi2: Option<&mut [f64]>,
     out_s12: Option<&mut [f64]>,
 ) {
-    match ell_kind {
-        ELL_WGS84 => dispatch(HoistedInvKernel::<T, ELL_WGS84, MODE> {
-            fixed,
+    if let Some(series) = &ell.inverse {
+        let pairs = OneToMany {
+            fixed: single_point(fixed.lat, fixed.lon, series),
             fixed_is_start,
             lats,
             lons,
-            ell,
-            params,
             lo,
-            hi,
-            out_azi1,
-            out_azi2,
-            out_s12,
-        }),
+        };
+        let out = Results::new([
+            out_azi1.unwrap_or_default(),
+            out_azi2.unwrap_or_default(),
+            out_s12.unwrap_or_default(),
+        ]);
+        return solve_list::<_, MODE>(pairs, hi - lo, ell, series, out);
+    }
+    match ell_kind {
         ELL_SPHERE => dispatch(HoistedInvKernel::<T, ELL_SPHERE, MODE> {
             fixed,
             fixed_is_start,
@@ -1719,14 +1801,23 @@ fn run_dir_1tok<T: FloatSlice + ?Sized>(
         return;
     }
     if n == 1 {
-        let (r_la, r_lo, r_az) =
-            geodesic_direct_ellipsoid_scalar(lat1, lon1, azi1.get_f64(0), s12.get_f64(0), ell);
+        let (az, s) = (azi1.get_f64(0), s12.get_f64(0));
+        let (r_la, r_lo, r_az) = if is_wgs84 {
+            geodesic_direct_scalar(lat1, lon1, az, s)
+        } else {
+            geodesic_direct_ellipsoid_scalar(lat1, lon1, az, s, ell)
+        };
         out_lat2[0] = r_la;
         out_lon2[0] = r_lo;
         out_azi2[0] = r_az;
         return;
     }
-    let start = dispatch(PrecompDirectStartKernel { lat1, lon1, ell });
+    let start = dispatch(PrecompDirectStartKernel {
+        lat1,
+        lon1,
+        ell,
+        is_wgs84,
+    });
     if !start.valid {
         out_lat2[..n].fill(f64::NAN);
         out_lon2[..n].fill(f64::NAN);
@@ -2749,7 +2840,7 @@ pub fn geodesic_direct_1tok_ellipsoid_f32(
 // Public Differential Inverse Batch APIs (`f64`, WGS84 & Custom Ellipsoid)
 // ---------------------------------------------------------------------------
 
-/// Rayon-parallelized full Karney (2013) differential inverse geodesic batch on an arbitrary
+/// Rayon-parallelized full differential inverse geodesic batch on an arbitrary
 /// [`GeodesicEllipsoid`].
 ///
 /// Writes `(azi1, azi2, s12, a12, m12, big_m12, big_m21, big_s12)` per element with `0-ULP`
@@ -2812,6 +2903,20 @@ pub fn geodesic_inverse_full_ellipsoid_f64(
                 .for_each(
                     |(c, ((az1_b, az2_b, s_b, a12_b), (m12_b, bm12_b, bm21_b, bs12_b)))| {
                         let base = c * tile;
+                        if let Some(series) = &ell.inverse {
+                            let pairs = Elementwise {
+                                lat1,
+                                lon1,
+                                lat2,
+                                lon2,
+                                lo: base,
+                            };
+                            let n = s_b.len();
+                            let out = Results::all([
+                                az1_b, az2_b, s_b, a12_b, m12_b, bm12_b, bm21_b, bs12_b,
+                            ]);
+                            return solve_list::<_, MODE_ALL>(pairs, n, ell, series, out);
+                        }
                         for k in 0..s_b.len() {
                             let idx = base + k;
                             let (a1, a2, s, a12, m12, bm12, bm21, bs12) =
@@ -2832,6 +2937,26 @@ pub fn geodesic_inverse_full_ellipsoid_f64(
             return;
         }
         let _ = (is_par, nt);
+        if let Some(series) = &ell.inverse {
+            let pairs = Elementwise {
+                lat1,
+                lon1,
+                lat2,
+                lon2,
+                lo: 0,
+            };
+            let out = Results::all([
+                &mut out_azi1[..n],
+                &mut out_azi2[..n],
+                &mut out_s12[..n],
+                &mut out_a12[..n],
+                &mut out_m12[..n],
+                &mut out_big_m12[..n],
+                &mut out_big_m21[..n],
+                &mut out_big_s12[..n],
+            ]);
+            return solve_list::<_, MODE_ALL>(pairs, n, ell, series, out);
+        }
         for i in 0..n {
             let (a1, a2, s, a12, m12, bm12, bm21, bs12) =
                 geodesic_inverse_full_ellipsoid_scalar(lat1[i], lon1[i], lat2[i], lon2[i], ell);
@@ -2847,7 +2972,7 @@ pub fn geodesic_inverse_full_ellipsoid_f64(
     });
 }
 
-/// Rayon-parallelized full Karney (2013) differential inverse geodesic batch on WGS84.
+/// Rayon-parallelized full differential inverse geodesic batch on WGS84.
 ///
 /// Writes `(azi1, azi2, s12, a12, m12, big_m12, big_m21, big_s12)` per element with `0-ULP`
 /// `1T == MT == scalar` determinism.
@@ -2886,6 +3011,66 @@ pub fn geodesic_inverse_full_wgs84_f64(
 }
 
 // ---------------------------------------------------------------------------
+// Results with Slopes (`f64`, Ellipsoids with `inverse`)
+// ---------------------------------------------------------------------------
+
+fn run_slopes<const MODE: u8, const N: usize>(
+    points: [&[f64]; 4],
+    ell: &GeodesicEllipsoid,
+    out: [&mut [f64]; N],
+    opts: ExecOpts,
+    results: impl for<'a> Fn([&'a mut [f64]; N]) -> Results<'a> + Sync,
+) {
+    let Some(series) = &ell.inverse else {
+        return;
+    };
+    let [lat1, lon1, lat2, lon2] = points;
+    for_tiles(common(points, &out), out, opts, |lo, out| {
+        let count = out[0].len();
+        let pairs = Elementwise {
+            lat1,
+            lon1,
+            lat2,
+            lon2,
+            lo,
+        };
+        solve_list::<_, MODE>(pairs, count, ell, series, results(out));
+    });
+}
+
+/// Lengths of geodesics, and their slopes per degree of `lat1`, `lat2`, and `lon2`.
+///
+/// The points come as `lat1`, `lon1`, `lat2`, and `lon2` in degrees. The slope for `lon1` is the
+/// opposite of that for `lon2`. Slopes that do not exist, for coincident points, are zero. The
+/// function does nothing for ellipsoids without [`GeodesicEllipsoid::has_slopes`].
+pub fn geodesic_distance_slopes_f64(
+    points: [&[f64]; 4],
+    ell: &GeodesicEllipsoid,
+    out: [&mut [f64]; 4],
+    opts: ExecOpts,
+) {
+    run_slopes::<MODE_DIST_SLOPES, 4>(points, ell, out, opts, |[s12, a, b, c]| {
+        let mut slopes = [(); SLOPES].map(|()| &mut [][..]);
+        [slopes[0], slopes[1], slopes[2]] = [a, b, c];
+        Results::with_slopes([&mut [], &mut [], s12], slopes)
+    });
+}
+
+/// Azimuths at both points and lengths of geodesics, and the slopes of the length, of the first, and
+/// of the second azimuth, as in [`geodesic_distance_slopes_f64`].
+pub fn geodesic_inverse_slopes_f64(
+    points: [&[f64]; 4],
+    ell: &GeodesicEllipsoid,
+    out: [&mut [f64]; 3 + SLOPES],
+    opts: ExecOpts,
+) {
+    run_slopes::<MODE_SLOPES, { 3 + SLOPES }>(points, ell, out, opts, |out| {
+        let [azi1, azi2, s12, a, b, c, d, e, f, g, h, i] = out;
+        Results::with_slopes([azi1, azi2, s12], [a, b, c, d, e, f, g, h, i])
+    });
+}
+
+// ---------------------------------------------------------------------------
 // Comprehensive Verification Suite
 // ---------------------------------------------------------------------------
 
@@ -2895,6 +3080,7 @@ mod tests {
     use std::{println, vec, vec::Vec};
 
     use super::*;
+    use crate::geodesic::inverse_samples::List;
     use crate::geodesic::scalar::{geodesic_direct_scalar, geodesic_inverse_scalar};
     use crate::simd::{CpuIsa, dispatch_isa, host_supports};
 
@@ -3255,6 +3441,100 @@ mod tests {
         );
     }
 
+    /// The kernel behind `geodesic_inverse_*_batch` on a given instruction set.
+    fn inverse_on(
+        isa: CpuIsa,
+        ell: &GeodesicEllipsoid,
+        [lat1, lon1, lat2, lon2]: [&[f64]; 4],
+        [azi1, azi2, s12]: [&mut [f64]; 3],
+    ) {
+        let n = lat1.len();
+        if let Some(series) = &ell.inverse {
+            let pairs = Elementwise {
+                lat1,
+                lon1,
+                lat2,
+                lon2,
+                lo: 0,
+            };
+            let out = Results::new([azi1, azi2, s12]);
+            return dispatch_isa(
+                isa,
+                List::<_, MODE_BOTH> {
+                    pairs,
+                    n,
+                    ell,
+                    series,
+                    out,
+                },
+            );
+        }
+        dispatch_isa(
+            isa,
+            InvBatchKernel::<[f64], ELL_CUSTOM, MODE_BOTH> {
+                lat1,
+                lon1,
+                lat2,
+                lon2,
+                ell,
+                params: &GeodSimdParams::from_geod(ell),
+                lo: 0,
+                hi: n,
+                out_azi1: Some(azi1),
+                out_azi2: Some(azi2),
+                out_s12: Some(s12),
+            },
+        );
+    }
+
+    /// The same for the kernel behind `geodesic_inverse_1tok_*`.
+    fn hoisted_inverse_on(
+        isa: CpuIsa,
+        ell: &GeodesicEllipsoid,
+        [lat, lon]: [f64; 2],
+        [lats, lons]: [&[f64]; 2],
+        [azi1, azi2, s12]: [&mut [f64]; 3],
+    ) {
+        let n = lats.len();
+        if let Some(series) = &ell.inverse {
+            let pairs = OneToMany {
+                fixed: single_point(lat, lon, series),
+                fixed_is_start: true,
+                lats,
+                lons,
+                lo: 0,
+            };
+            let out = Results::new([azi1, azi2, s12]);
+            return dispatch_isa(
+                isa,
+                List::<_, MODE_BOTH> {
+                    pairs,
+                    n,
+                    ell,
+                    series,
+                    out,
+                },
+            );
+        }
+        let fixed = dispatch_isa(isa, PrecompVertexKernel { lat, lon, ell });
+        dispatch_isa(
+            isa,
+            HoistedInvKernel::<[f64], ELL_CUSTOM, MODE_BOTH> {
+                fixed: &fixed,
+                fixed_is_start: true,
+                lats,
+                lons,
+                ell,
+                params: &GeodSimdParams::from_geod(ell),
+                lo: 0,
+                hi: n,
+                out_azi1: Some(azi1),
+                out_azi2: Some(azi2),
+                out_s12: Some(s12),
+            },
+        );
+    }
+
     #[test]
     fn cross_isa_zero_ulp_determinism() {
         // Test every tail length N = 1..=17 plus prime length N = 131 across all host ISAs
@@ -3284,7 +3564,15 @@ mod tests {
         let lengths: [usize; 18] = [
             1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 131,
         ];
-        for &n in &lengths {
+        // Without iteration, and with Karney's method
+        let ellipsoids = [
+            WGS84_GEOD,
+            GeodesicEllipsoid::new(6_378_137.0, 1.0 / 200.0).unwrap(),
+        ];
+        for (ell, &n) in ellipsoids
+            .iter()
+            .flat_map(|ell| lengths.iter().map(move |n| (ell, n)))
+        {
             let mut ref_a1 = vec![0.0; n];
             let mut ref_a2 = vec![0.0; n];
             let mut ref_s = vec![0.0; n];
@@ -3312,38 +3600,21 @@ mod tests {
                 let mut hdlo = vec![0.0; n];
                 let mut hdaz = vec![0.0; n];
 
-                let fixed = dispatch_isa(
-                    isa,
-                    PrecompVertexKernel {
-                        lat: 37.7749,
-                        lon: -122.4194,
-                        ell: &WGS84_GEOD,
-                    },
-                );
                 let start = dispatch_isa(
                     isa,
                     PrecompDirectStartKernel {
                         lat1: 51.5074,
                         lon1: -0.1278,
                         ell: &WGS84_GEOD,
+                        is_wgs84: true,
                     },
                 );
 
-                dispatch_isa(
+                inverse_on(
                     isa,
-                    InvBatchKernel::<[f64], ELL_WGS84, MODE_BOTH> {
-                        lat1: &la1[..n],
-                        lon1: &lo1[..n],
-                        lat2: &la2[..n],
-                        lon2: &lo2[..n],
-                        ell: &WGS84_GEOD,
-                        params: &params,
-                        lo: 0,
-                        hi: n,
-                        out_azi1: Some(&mut a1),
-                        out_azi2: Some(&mut a2),
-                        out_s12: Some(&mut s),
-                    },
+                    ell,
+                    [&la1[..n], &lo1[..n], &la2[..n], &lo2[..n]],
+                    [&mut a1, &mut a2, &mut s],
                 );
                 dispatch_isa(
                     isa,
@@ -3361,21 +3632,12 @@ mod tests {
                         out_azi2: &mut daz,
                     },
                 );
-                dispatch_isa(
+                hoisted_inverse_on(
                     isa,
-                    HoistedInvKernel::<[f64], ELL_WGS84, MODE_BOTH> {
-                        fixed: &fixed,
-                        fixed_is_start: true,
-                        lats: &la2[..n],
-                        lons: &lo2[..n],
-                        ell: &WGS84_GEOD,
-                        params: &params,
-                        lo: 0,
-                        hi: n,
-                        out_azi1: Some(&mut ha1),
-                        out_azi2: Some(&mut ha2),
-                        out_s12: Some(&mut hs),
-                    },
+                    ell,
+                    [37.7749, -122.4194],
+                    [&la2[..n], &lo2[..n]],
+                    [&mut ha1, &mut ha2, &mut hs],
                 );
                 dispatch_isa(
                     isa,
@@ -4060,21 +4322,16 @@ mod tests {
                 &mut ts,
                 ExecOpts::SERIAL,
             );
-            dispatch_isa(
+            inverse_on(
                 CpuIsa::Scalar,
-                InvBatchKernel::<[f64], ELL_WGS84, MODE_BOTH> {
-                    lat1: &b_la1[..tiny_n],
-                    lon1: &b_lo1[..tiny_n],
-                    lat2: &b_la2[..tiny_n],
-                    lon2: &b_lo2[..tiny_n],
-                    ell: &WGS84_GEOD,
-                    params: &GeodSimdParams::WGS84,
-                    lo: 0,
-                    hi: tiny_n,
-                    out_azi1: Some(&mut sa1),
-                    out_azi2: Some(&mut sa2),
-                    out_s12: Some(&mut ss),
-                },
+                &WGS84_GEOD,
+                [
+                    &b_la1[..tiny_n],
+                    &b_lo1[..tiny_n],
+                    &b_la2[..tiny_n],
+                    &b_lo2[..tiny_n],
+                ],
+                [&mut sa1, &mut sa2, &mut ss],
             );
             for k in 0..tiny_n {
                 assert_eq!(ta1[k].to_bits(), sa1[k].to_bits());
@@ -4082,9 +4339,9 @@ mod tests {
                 assert_eq!(ts[k].to_bits(), ss[k].to_bits());
                 let (ra1, ra2, rd) =
                     geodesic_inverse_scalar(b_la1[k], b_lo1[k], b_la2[k], b_lo2[k]);
-                assert!((ts[k] - rd).abs() < 1.5e-8);
-                assert!(angle_err_deg(ta1[k], ra1) < 1e-10);
-                assert!(angle_err_deg(ta2[k], ra2) < 1e-10);
+                assert_eq!(ts[k].to_bits(), rd.to_bits());
+                assert_eq!(ta1[k].to_bits(), ra1.to_bits());
+                assert_eq!(ta2[k].to_bits(), ra2.to_bits());
             }
         }
     }

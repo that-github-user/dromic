@@ -1,0 +1,147 @@
+-- The certified step for loxodromes with small bearings, where the crossing function itself is real only at real points.
+from crossings.Cubic use Same
+from crossings.Formula use real_arc, steepest
+from crossings.Theory use crossing, same_sign
+from crossings.Kernel use lower_bounds, norm_parts
+from crossings.Samples use OnlyReal, opposite, arc_range
+from crossings.RealValues use continued, continued_real
+from crossings.Bearing use hs, hc, part, gentle_real, numbers_c
+from crossings.Numbers use exp_disc_c, exp_power_high
+from crossings.Bound use flat_up
+from crossings.Window use arc
+from crossings.Certificate use five, value_near
+from crossings.Local use V, reach_of_disc, local_arc, local_facts, local_real
+from crossings.Step use coefficient, finish, near_point, near_same, merged_step, turned
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Group.DivInvMonoid use neg-neg
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs-neg, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-lt_iff₀
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt, deriv
+from mathlib.Analysis.Calculus.FDeriv.Defs use DifferentiableAt
+from mathlib.Analysis.Normed.Field.Basic use norm-div
+from mathlib.Analysis.Normed.Group.Basic use mem-ball-zero_iff, norm_nonneg
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Prelude.Base use -◌, ap, ap₂, fun_ext, refl, subst, suppose_not, sym, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+mod AnalyticAt where
+  pub from mathlib.Analysis.Calculus.FDeriv.Analytic.AnalyticAt use differentiable_at
+mod Complex where
+  pub from mathlib.Analysis.Complex.Exponential.Complex use exp
+  pub from mathlib.Analysis.Complex.Norm.Complex use abs-im-le-norm, abs-re-le-norm, norm_real
+  pub from mathlib.Analysis.Complex.Trigonometric.Complex use exp-im, exp-re
+  pub from mathlib.Basic.Complex.Basic.Complex use neg-im, of_real-neg, of_real-re
+mod DifferentiableAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.DifferentiableAt use has_deriv_at
+  pub from mathlib.Analysis.Calculus.FDeriv.Add.DifferentiableAt use neg
+  pub from mathlib.Analysis.Calculus.FDeriv.Comp.DifferentiableAt use comp
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use neg
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_of_EventuallyEq, deriv
+  pub from mathlib.Analysis.Complex.RealDeriv.HasDerivAt use Real-of_Complex
+mod Real where
+  pub from mathlib.Analysis.Complex.Exponential.Real use exp, exp-add, exp-pos, exp-zero
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin, sin-sq-add-cos-sq, tan
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds.Real use one-sub-sq-div-two-le-cos
+mod Set where
+  pub from mathlib.Data.Set.Operations.Set use mem-image_of_mem
+
+-- body
+real_norm : (x : ℝ) → ‖ ↑ℂ x ‖ ≡ ∣ x ∣
+real_norm x = Complex.norm_real x ∙ Real.norm-eq-abs x
+
+exp_half : (x : ℝ) → x ≤ 𝟙 / # 2 → Real.exp x < # 2
+exp_half x h = by_real (exp_power_high x 3 (by_real h (reify reals) tt)) (reify reals) tt
+
+-- |tanh(t/2)| < 173/200 for |t| < 1/2.
+small_V : (t : ℂ) → ‖ t ‖ < 𝟙 / # 2 → ‖ V t ‖ < # 173 / # 200
+unfolding V
+small_V t h =
+    let a = t.re in
+    let b = t.im in
+    let ha : ∣ a ∣ < 𝟙 / # 2 = by_real （ Complex.abs-re-le-norm t ， h ） (reify reals) tt in
+    let hb : ∣ b ∣ < 𝟙 / # 2 = by_real （ Complex.abs-im-le-norm t ， h ） (reify reals) tt in
+    let q = Real.exp a in
+    let q0 : 𝟘 < q = Real.exp-pos a in
+    let q2 : q < # 2 = exp_half a (by_real ha (reify reals) tt) in
+    let p2 : Real.exp (- a) < # 2 = exp_half (- a) (by_real ha (reify reals) tt) in
+    let one : q * Real.exp (- a) ≡ 𝟙 = sym (Real.exp-add a (- a)) ∙ ap Real.exp (by_real tt (reify reals) tt) ∙ Real.exp-zero in
+    let q1 : 𝟙 / # 2 < q = suppose_not λ n.
+          let g : 𝟘 ≤ 𝟙 / # 2 - q = by_real n (reify reals) tt in
+          let k : 𝟘 < # 2 - Real.exp (- a) = by_real p2 (reify reals) tt in
+          by_real （ one ， k ✕ q0 ， g ） (reify reals) tt in
+    let e = Complex.exp t in
+    let c = Real.cos b in
+    let c1 : # 7 / # 8 ≤ c =
+          let k : 𝟘 < 𝟙 / # 2 - b = by_real hb (reify reals) tt in
+          let l : 𝟘 < 𝟙 / # 2 + b = by_real hb (reify reals) tt in
+          by_real （ Real.one-sub-sq-div-two-le-cos {x = b} ， k ✕ l ） (reify reals) tt in
+    let x = e.re in
+    let y = e.im in
+    let xe : x ≡ q * c = Complex.exp-re t in
+    let ye : y ≡ q * Real.sin b = Complex.exp-im t in
+    let n : x ^ₙ 2 + y ^ₙ 2 ≡ q ^ₙ 2 =
+          ap₂ (λ (u v : ℝ). u ^ₙ 2 + v ^ₙ 2) xe ye ∙ by_real (ap (λ (v : ℝ). q ^ₙ 2 * v) (Real.sin-sq-add-cos-sq b)) (reify reals) tt in
+    let xl : # 7 / # 8 * q ≤ x = let k : 𝟘 ≤ c - # 7 / # 8 = by_real c1 (reify reals) tt in by_real （ xe ， k ✕ q0 ） (reify reals) tt in
+    let m : ‖ e - 𝟙 ‖ ^ₙ 2 ≡ (x - 𝟙) ^ₙ 2 + y ^ₙ 2 = norm_parts (e - 𝟙) ∙ ap₂ (λ (u v : ℝ). u ^ₙ 2 + v ^ₙ 2) (simp complex_simps refl) (simp complex_simps (by_real tt (reify reals) tt)) in
+    let p : ‖ e + 𝟙 ‖ ^ₙ 2 ≡ (x + 𝟙) ^ₙ 2 + y ^ₙ 2 = norm_parts (e + 𝟙) ∙ ap₂ (λ (u v : ℝ). u ^ₙ 2 + v ^ₙ 2) (simp complex_simps refl) (simp complex_simps (by_real tt (reify reals) tt)) in
+    let r1 : 𝟘 < q - 𝟙 / # 2 = by_real q1 (reify reals) tt in
+    let r2 : 𝟘 < # 2 - q = by_real q2 (reify reals) tt in
+    let s : ‖ e - 𝟙 ‖ ^ₙ 2 < (# 173 / # 200 * ‖ e + 𝟙 ‖) ^ₙ 2 = by_real （ m ， p ， n ， xl ， r1 ✕ r2 ， q0 ） (reify reals) tt in
+    let P0 : 𝟘 < ‖ e + 𝟙 ‖ = suppose_not λ w.
+          let z : ‖ e + 𝟙 ‖ ≡ 𝟘 = by_real （ w ， norm_nonneg (e + 𝟙) ） (reify reals) tt in
+          by_real （ p ， ap (λ (v : ℝ). v ^ₙ 2) z ， square (x + 𝟙) ， square y ， xl ， q0 ） (reify reals) tt in
+    let l : ‖ e - 𝟙 ‖ < # 173 / # 200 * ‖ e + 𝟙 ‖ = suppose_not λ w.
+          let g : 𝟘 ≤ ‖ e - 𝟙 ‖ - # 173 / # 200 * ‖ e + 𝟙 ‖ = by_real w (reify reals) tt in
+          by_real （ s ， g ✕ g ， g ✕ P0 ） (reify reals) tt in
+    subst (λ (v : ℝ). v < # 173 / # 200) (sym (norm-div (e - 𝟙) (e + 𝟙))) ((div-lt_iff₀ P0).1 l)
+
+-- The certified step for 0 ≤ T ≤ (2/π) artanh(sin α₀) and |f| ≤ 1/100. T = 0 belongs to a loxodrome along a meridian. One check is sufficient.
+pub certified_step_small : (f α₀ : ℝ) → ∣ f ∣ ≤ 𝟙 / # 100 → 𝟘 < α₀ → α₀ < π / # 2 → (T : ℝ) → 𝟘 ≤ T → T ≤ steepest α₀
+    → (u₀ ξ : ℝ) → ξ ≢ near_point (f * (# 2 - f)) α₀ T u₀ 𝟘
+    → # 5000 * ∣ ξ - near_point (f * (# 2 - f)) α₀ T u₀ 𝟘 ∣ ≤ # 7 * ∣ deriv (near_point (f * (# 2 - f)) α₀ T u₀) 𝟘 ∣
+    → ∃ λ (x₀ : ℝ). (near_point (f * (# 2 - f)) α₀ T u₀ x₀ ≡ ξ × ∣ x₀ ∣ < 𝟙 / # 600)
+        × ∣ real_arc α₀ (u₀ + merged_step (near_point (f * (# 2 - f)) α₀ T u₀) ξ) - real_arc α₀ (u₀ + x₀) ∣ < # 9 / (# 10) ^ₙ 18
+unfolding merged_step near_point crossing part local_arc
+certified_step_small f α₀ hf a0 a1 T T0 T1 u₀ ξ ne h1 =
+    let e2 = f * (# 2 - f) in
+    let h : e2 ≤ # 199 / # 10000 = by_real (flat_up f (𝟙 / # 100) (by_real tt (reify reals) tt) (by_real hf (reify reals) tt)) (reify reals) tt in
+    let h' : - (# 201 / # 10000) ≤ e2 = by_real (flat_up (- (𝟙 / # 100)) f (by_real hf (reify reals) tt) (by_real hf (reify reals) tt)) (reify reals) tt in
+    let he : e2 < 𝟙 = by_real h (reify reals) tt in
+    let P = gentle_real a0 a1 he numbers_c h' h T T0 T1 (# 173 / # 200) (# 263 / # 100) (by_real tt (reify reals) tt) (by_real tt (reify reals) tt) (by_real tt (reify reals) tt) exp_disc_c (by_real tt (reify reals) tt) u₀ in
+    let C = continued (hs a0 a1 he numbers_c h' h T T0 T1) (hc a0 a1 he numbers_c h' h T T0 T1) he T in
+    let κ = Real.tan (α₀ / # 2) in
+    let g = near_point e2 α₀ T u₀ in
+    let Y : ℂ → ℂ = λ t. - C (local_arc α₀ u₀ t) in
+    let wide : (t : ℂ) → ‖ t ‖ < 𝟙 / # 2 → ‖ t ‖ < reach_of_disc = λ t k. by_real k (reify reals) tt in
+    let inside : (t : ℂ) → ‖ t ‖ < 𝟙 / # 2 → local_arc α₀ u₀ t ∈ part a0 a1 he numbers_c h' h T T0 T1 (# 173 / # 200) u₀ = λ t k.
+          Set.mem-image_of_mem (arc κ u₀) (mem-ball-zero_iff.1 (small_V t k)) in
+    let d : (t : ℂ) → ‖ t ‖ < 𝟙 / # 2 → DifferentiableAt ℂ Y t = λ t k.
+          DifferentiableAt.neg (DifferentiableAt.comp t (AnalyticAt.differentiable_at (P.0 _ (inside t k))) (local_facts a0 a1 u₀ t (wide t k)).0) in
+    let s : (t : ℂ) → ‖ t ‖ < 𝟙 / # 2 → Same t.im (Y t).im = λ t k.
+          subst (λ (v : ℝ). Same t.im v) (sym (Complex.neg-im _)) (opposite (local_facts a0 a1 u₀ t (wide t k)).5 (P.1 _ (inside t k))) in
+    let line : (x : ℝ) → ∣ x ∣ < 𝟙 / # 2 → Y (↑ℂ x) ≡ ↑ℂ (- g x) = λ x k.
+          ap (λ (v : ℂ). - C v) (local_real u₀ x (by_real k (reify reals) tt)) ∙ ap (λ (v : ℂ). - v) (continued_real _ _ he T (real_arc α₀ (u₀ + x))) ∙ sym (Complex.of_real-neg _) in
+    let zero_in : ‖ ↑ℂ 𝟘 ‖ < 𝟙 / # 2 = by_real (real_norm 𝟘) (reify reals) tt in
+    let A = (deriv Y (↑ℂ 𝟘)).re in
+    let eA : deriv Y (↑ℂ 𝟘) ≡ ↑ℂ A =
+          (lower_bounds {R₁ = 𝟙 / # 2} {R = # 1 / # 4} (by_real tt (reify reals) tt) (by_real tt (reify reals) tt) Y d s 𝟘 (by_real tt (reify reals) tt)).0.1 in
+    let r : HasDerivAt (λ (x : ℝ). (Y (↑ℂ x)).re) A 𝟘 = HasDerivAt.Real-of_Complex (DifferentiableAt.has_deriv_at (d (↑ℂ 𝟘) zero_in)) in
+    let m : HasDerivAt (λ (x : ℝ). - g x) A 𝟘 =
+          HasDerivAt.congr_of_EventuallyEq r (near_same {r = 𝟙 / # 2} (by_real tt (reify reals) tt) λ x l.
+            sym (ap (λ (v : ℂ). v.re) (line x (by_real l (reify reals) tt)) ∙ Complex.of_real-re (- g x))) in
+    let n : HasDerivAt g (- A) 𝟘 = subst (λ (F : ℝ → ℝ). HasDerivAt F (- A) 𝟘) (fun_ext λ x. neg-neg (g x)) (HasDerivAt.neg m) in
+    let e : A ≡ - deriv g 𝟘 = by_real (HasDerivAt.deriv n) (reify reals) tt in
+    let k1 : # 5000 * ∣ - ξ - - g 𝟘 ∣ ≤ # 7 * ∣ - deriv g 𝟘 ∣ = by_real （ h1 ， turned ξ (g 𝟘) ， abs-neg (deriv g 𝟘) ） (reify reals) tt in
+    finish a0 a1 u₀ ξ (𝟙 / # 2) (by_real tt (reify reals) tt) Y d g line ne
+      (value_near {R₁ = 𝟙 / # 2} (by_real tt (reify reals) tt) Y d s (- g 𝟘) (- deriv g 𝟘) (line 𝟘 (by_real tt (reify reals) tt)) (eA ∙ ap (λ (v : ℝ). ↑ℂ v) e) (- ξ)
+        (λ z. ne (by_real z (reify reals) tt)) k1)

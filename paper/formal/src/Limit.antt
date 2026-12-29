@@ -1,0 +1,249 @@
+-- The limit case of the quotient of two sums. If the value y₀ tends to the value of a sample, the quotient tends to the value z of this
+-- sample. With this convention Lemma 6 of the theory paper holds for every point of the window.
+from crossings.Formula use IsQuotient, quotient
+from crossings.General use delta_any
+from crossings.Main use boundary, closed_ellipse, delta, proposition_7, size, weighted
+from crossings.Nodes use angle, node, weight
+from crossings.Quotient use sample
+from crossings.Samples use sample_low
+from mathlib.Algebra.Arithmetic.NatCast use #◌, ℕ↑
+from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∑∈
+from mathlib.Algebra.Group.Basic use sub-eq-zero
+from mathlib.Algebra.Group.Monoid use mul-one
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero, pow-ne-zero
+from mathlib.Algebra.GroupWithZero.Defs use mul-inv_cancel₀
+from mathlib.Algebra.GroupWithZero.Units.Basic use div-div-div_cancel_right₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_of_nonneg, abs_of_nonpos, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos, div_nonneg, inv-pos, mul-pos, mul_nonneg
+from mathlib.Algebra.Order.ZeroLeOne use zero-lt-one
+from mathlib.Analysis.Calculus.Deriv.Basic use deriv
+from mathlib.Analysis.Calculus.FDeriv.Defs use DifferentiableOn
+from mathlib.Analysis.Normed.Group.Basic use norm-zero, norm_nonneg
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use ◌⊆◌, （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use Set, ｛◌｝ˢ
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use interval_integral-integral_nonneg_of_forall
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Order.Filter.Defs use Tendsto
+from mathlib.Order.Notation use ◌ᶜ
+from mathlib.Prelude.Base use ap, ap₂, by_em, obtain, or_elim, or_inl, or_inr, refl, subst, suc, suppose_not, sym, ℕ, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, nat_arith, ring_using, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Casts use push_cast
+from mathlib.SolverAdapter.Shut use marked
+from mathlib.Topology.Defs.Basic use IsOpen
+from mathlib.Topology.Defs.Filter use ContinuousAt, 𝓝◌, 𝓝⟨◌⟩
+from mathlib.Topology.NhdsWithin use nhds_within-le-nhds, self_mem-nhds_within
+mod Complex where
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm_real
+mod ContinuousAt where
+  pub from mathlib.Topology.Algebra.GroupWithZero.ContinuousAt use div
+  pub from mathlib.Topology.Algebra.Monoid.Defs.ContinuousAt use add, mul
+  pub from mathlib.Topology.Continuous.ContinuousAt use const, tendsto
+mod DifferentiableAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Inv.DifferentiableAt use div
+  pub from mathlib.Analysis.Calculus.FDeriv.Add.DifferentiableAt use const-sub, fun-sum
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableAt use continuous_at, id
+  pub from mathlib.Analysis.Calculus.FDeriv.Const.DifferentiableAt use const
+  pub from mathlib.Analysis.Calculus.FDeriv.Mul.DifferentiableAt use mul-const
+mod EqOn where
+  pub from mathlib.Data.Set.Operations.EqOn use fold
+mod EventuallyEq where
+  pub from mathlib.Order.Filter.Basic.EventuallyEq use of_mem
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use add-sum-erase, sum_congr
+  pub from mathlib.Data.Finset.Erase.Finset use erase, mem-erase
+  pub from mathlib.Data.Finset.Range.Finset use mem-range, range
+mod Nat where
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-succ
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le
+  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use cast-pos, cast_nonneg
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use abs-cos-le-one, cos
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use pi-pos, sin-pos_of_pos_of_lt-pi
+mod Set where
+  pub from mathlib.Data.Set.Operations.Set use mem-of_pred
+  pub from mathlib.Order.BooleanAlgebra.Set.Set use mem-compl-singleton_iff
+mod Tendsto where
+  pub from mathlib.Order.Filter.Tendsto.Tendsto use congr', mono_left
+
+-- body
+-- The weights are not zero.
+weight_ne : (J j : ℕ) → j < J → weight J j ≢ 𝟘
+unfolding weight angle
+weight_ne J j h =
+    let pp = Real.pi-pos in
+    let J0 : 𝟘 < ℕ↑ {R = ℝ} J = Nat.cast-pos.1 (omega (nat_arith, h)) in
+    let j0 : 𝟘 ≤ ℕ↑ {R = ℝ} j = Nat.cast_nonneg j in
+    let jJ : ℕ↑ {R = ℝ} j + 𝟙 ≤ ℕ↑ J = let h' : suc j ≤ J = omega (nat_arith, h) in subst (λ (x : ℝ). x ≤ ℕ↑ J) (Nat.cast-succ j) (Nat.cast-le.1 h') in
+    let a = (# 2 * ℕ↑ {R = ℝ} j + 𝟙) * π / (# 2 * ℕ↑ J) in
+    let e : a * (# 2 * ℕ↑ J) ≡ (# 2 * ℕ↑ {R = ℝ} j + 𝟙) * π = field_simp (in_field ℝ ⨾ ne_of_gt J0) (reify terms) found tt in
+    let a0 : 𝟘 < a = div-pos (mul-pos (by_real j0 (reify reals) tt) pp) (by_real J0 (reify reals) tt) in
+    let a1 : a < π = suppose_not λ n.
+          let k : 𝟘 ≤ a - π = by_real n (reify reals) tt in
+          let i : 𝟘 ≤ ℕ↑ {R = ℝ} J - ℕ↑ j - 𝟙 = by_real jJ (reify reals) tt in
+          by_real （ e ， k ✕ J0 ， i ✕ pp ， pp ） (reify reals) tt in
+    mul-ne-zero (pow-ne-zero j (λ z. ne_of_gt (zero-lt-one {α = ℝ}) (by_real z (reify reals) tt))) (ne_of_gt (Real.sin-pos_of_pos_of_lt-pi a0 a1))
+
+-- A sum over the samples without the j-th one is continuous at y j, if no other sample has this value.
+rest : (J j : ℕ) (y c : ℕ → ℝ) → ℝ → ℝ
+rest J j y c x = ∑∈ (Finset.erase (Finset.range J) j) λ i. weight J i / (y i - x) * c i
+
+rest_continuous : (J j : ℕ) (y c : ℕ → ℝ) → ((i : ℕ) → i < J → y i ≡ y j → i ≡ j) → ContinuousAt (rest J j y c) (y j)
+unfolding rest
+rest_continuous J j y c single =
+    DifferentiableAt.continuous_at {𝕜 = ℝ}
+      (DifferentiableAt.fun-sum λ i m.
+        let q = Finset.mem-erase.0 m in
+        let n : y i - y j ≢ 𝟘 = λ z. q.0 (single i (Finset.mem-range.0 q.1) (sub-eq-zero.0 z)) in
+        DifferentiableAt.mul-const (DifferentiableAt.div (DifferentiableAt.const (weight J i)) (DifferentiableAt.const-sub DifferentiableAt.id (y i)) n) (c i))
+
+-- Each sum is (w_j c_j + (y_j - x) · rest)/(y_j - x).
+split_off : (J j : ℕ) (y c : ℕ → ℝ) (x : ℝ) → j < J → y j - x ≢ 𝟘
+    → ∑∈ (Finset.range J) (λ i. weight J i / (y i - x) * c i) ≡ (weight J j * c j + (y j - x) * rest J j y c x) / (y j - x)
+unfolding rest
+split_off J j y c x h n =
+    sym (Finset.add-sum-erase (Finset.range J) (λ i. weight J i / (y i - x) * c i) (Finset.mem-range.1 h))
+      ∙ field_simp (in_field ℝ ⨾ n) (reify terms) found tt
+
+-- The limit.
+pub quotient_limit : (J : ℕ) (y z : ℕ → ℝ) (j : ℕ) → j < J → ((i : ℕ) → i < J → y i ≡ y j → i ≡ j)
+    → Tendsto (quotient J y z) (𝓝⟨ ｛ y j ｝ˢ ᶜ ⟩ (y j)) (𝓝 (z j))
+unfolding quotient
+quotient_limit J y z j h single =
+    let w = weight J j in
+    let w0 = weight_ne J j h in
+    let A : ℝ → ℝ = λ x. w * z j + (y j - x) * rest J j y z x in
+    let B : ℝ → ℝ = λ x. w * 𝟙 + (y j - x) * rest J j y (λ _. 𝟙) x in
+    let line : ContinuousAt (λ (x : ℝ). y j - x) (y j) = DifferentiableAt.continuous_at {𝕜 = ℝ} (DifferentiableAt.const-sub DifferentiableAt.id (y j)) in
+    let cA : ContinuousAt A (y j) = ContinuousAt.add (ContinuousAt.const) (ContinuousAt.mul line (rest_continuous J j y z single)) in
+    let cB : ContinuousAt B (y j) = ContinuousAt.add (ContinuousAt.const) (ContinuousAt.mul line (rest_continuous J j y (λ _. 𝟙) single)) in
+    let a₀ : A (y j) ≡ w * z j = by_ring (reify terms) tt in
+    let b₀ : B (y j) ≡ w = by_ring (reify terms) tt in
+    let q : ContinuousAt (λ x. A x / B x) (y j) = ContinuousAt.div cA cB (λ e. w0 (sym b₀ ∙ e)) in
+    let v : A (y j) / B (y j) ≡ z j = ap₂ (λ (s t : ℝ). s / t) a₀ b₀ ∙ field_simp (in_field ℝ ⨾ w0) (reify terms) found tt in
+    let near : Tendsto (λ x. A x / B x) (𝓝⟨ ｛ y j ｝ˢ ᶜ ⟩ (y j)) (𝓝 (z j)) =
+          subst (λ (c : ℝ). Tendsto (λ x. A x / B x) (𝓝⟨ ｛ y j ｝ˢ ᶜ ⟩ (y j)) (𝓝 c)) v (Tendsto.mono_left (ContinuousAt.tendsto q) nhds_within-le-nhds) in
+    Tendsto.congr'
+      (EventuallyEq.of_mem (self_mem-nhds_within {a = y j} {s = ｛ y j ｝ˢ ᶜ}) (EqOn.fold λ x m.
+        let n : y j - x ≢ 𝟘 = λ e. Set.mem-compl-singleton_iff.0 m (sym (sub-eq-zero.0 e)) in
+        let s₁ = split_off J j y z x h n in
+        let s₂ : ∑∈ (Finset.range J) (λ i. weight J i / (y i - x)) ≡ B x / (y j - x) =
+              Finset.sum_congr refl (λ i _. sym (mul-one _)) ∙ split_off J j y (λ _. 𝟙) x h n in
+        sym (ap₂ (λ (s t : ℝ). s / t) s₁ s₂ ∙ div-div-div_cancel_right₀ n (A x) (B x))))
+      near
+
+-- The same limit for complex values, as Lemma 6 needs it.
+rest_complex : (J j : ℕ) (y c : ℕ → ℂ) → ℂ → ℂ
+rest_complex J j y c x = ∑∈ (Finset.erase (Finset.range J) j) λ i. ↑ℂ (weight J i) / (y i - x) * c i
+
+rest_complex_continuous : (J j : ℕ) (y c : ℕ → ℂ) → ((i : ℕ) → i < J → y i ≡ y j → i ≡ j) → ContinuousAt (rest_complex J j y c) (y j)
+unfolding rest_complex
+rest_complex_continuous J j y c single =
+    DifferentiableAt.continuous_at {𝕜 = ℂ}
+      (DifferentiableAt.fun-sum λ i m.
+        let q = Finset.mem-erase.0 m in
+        let n : y i - y j ≢ 𝟘 = λ z. q.0 (single i (Finset.mem-range.0 q.1) (sub-eq-zero.0 z)) in
+        DifferentiableAt.mul-const (DifferentiableAt.div (DifferentiableAt.const (↑ℂ (weight J i))) (DifferentiableAt.const-sub DifferentiableAt.id (y i)) n) (c i))
+
+split_complex : (J j : ℕ) (y c : ℕ → ℂ) (x : ℂ) → j < J → y j - x ≢ 𝟘
+    → ∑∈ (Finset.range J) (λ i. ↑ℂ (weight J i) / (y i - x) * c i) ≡ (↑ℂ (weight J j) * c j + (y j - x) * rest_complex J j y c x) / (y j - x)
+unfolding rest_complex
+split_complex J j y c x h n =
+    sym (Finset.add-sum-erase (Finset.range J) (λ i. ↑ℂ (weight J i) / (y i - x) * c i) (Finset.mem-range.1 h))
+      ∙ field_simp (in_field ℂ ⨾ n) (reify terms) found tt
+
+pub quotient_limit_complex : (J : ℕ) (y z : ℕ → ℂ) (j : ℕ) → j < J → ((i : ℕ) → i < J → y i ≡ y j → i ≡ j)
+    → Tendsto (λ (x : ℂ). ∑∈ (Finset.range J) (λ i. ↑ℂ (weight J i) / (y i - x) * z i) / ∑∈ (Finset.range J) (λ i. ↑ℂ (weight J i) / (y i - x)))
+        (𝓝⟨ ｛ y j ｝ˢ ᶜ ⟩ (y j)) (𝓝 (z j))
+quotient_limit_complex J y z j h single =
+    let w = ↑ℂ (weight J j) in
+    let w0 : w ≢ 𝟘 = λ e. weight_ne J j h (by_real (ap (λ (v : ℂ). v.re) e) (reify reals) tt) in
+    let A : ℂ → ℂ = λ x. w * z j + (y j - x) * rest_complex J j y z x in
+    let B : ℂ → ℂ = λ x. w * 𝟙 + (y j - x) * rest_complex J j y (λ _. 𝟙) x in
+    let line : ContinuousAt (λ (x : ℂ). y j - x) (y j) = DifferentiableAt.continuous_at {𝕜 = ℂ} (DifferentiableAt.const-sub DifferentiableAt.id (y j)) in
+    let cA : ContinuousAt A (y j) = ContinuousAt.add (ContinuousAt.const) (ContinuousAt.mul line (rest_complex_continuous J j y z single)) in
+    let cB : ContinuousAt B (y j) = ContinuousAt.add (ContinuousAt.const) (ContinuousAt.mul line (rest_complex_continuous J j y (λ _. 𝟙) single)) in
+    let a₀ : A (y j) ≡ w * z j = by_ring (reify terms) tt in
+    let b₀ : B (y j) ≡ w = by_ring (reify terms) tt in
+    let q : ContinuousAt (λ x. A x / B x) (y j) = ContinuousAt.div cA cB (λ e. w0 (sym b₀ ∙ e)) in
+    let v : A (y j) / B (y j) ≡ z j = ap₂ (λ (s t : ℂ). s / t) a₀ b₀ ∙ field_simp (in_field ℂ ⨾ w0) (reify terms) found tt in
+    let near : Tendsto (λ x. A x / B x) (𝓝⟨ ｛ y j ｝ˢ ᶜ ⟩ (y j)) (𝓝 (z j)) =
+          subst (λ (c : ℂ). Tendsto (λ x. A x / B x) (𝓝⟨ ｛ y j ｝ˢ ᶜ ⟩ (y j)) (𝓝 c)) v (Tendsto.mono_left (ContinuousAt.tendsto q) nhds_within-le-nhds) in
+    Tendsto.congr'
+      (EventuallyEq.of_mem (self_mem-nhds_within {a = y j} {s = ｛ y j ｝ˢ ᶜ}) (EqOn.fold λ x m.
+        let n : y j - x ≢ 𝟘 = λ e. Set.mem-compl-singleton_iff.0 m (sym (sub-eq-zero.0 e)) in
+        let s₁ = split_complex J j y z x h n in
+        let s₂ : ∑∈ (Finset.range J) (λ i. ↑ℂ (weight J i) / (y i - x)) ≡ B x / (y j - x) =
+              Finset.sum_congr refl (λ i _. sym (mul-one _)) ∙ split_complex J j y (λ _. 𝟙) x h n in
+        sym (ap₂ (λ (s t : ℂ). s / t) s₁ s₂ ∙ div-div-div_cancel_right₀ n (A x) (B x))))
+      near
+
+-- For samples with different values of y there is exactly one such number q.
+pub quotient_unique : (J : ℕ) (y z : ℕ → ℝ) (y₀ : ℝ) → ((i j : ℕ) → i < J → j < J → y i ≡ y j → i ≡ j)
+    → ∃ λ (q : ℝ). IsQuotient J y z y₀ q × ((p : ℝ) → IsQuotient J y z y₀ p → p ≡ q)
+quotient_unique J y z y₀ single =
+    or_elim (by_em (∃ λ (j : ℕ). j < J × y j ≡ y₀) or_inl or_inr)
+      (λ h. obtain h λ j hj.
+        ∣ (z j, ((λ apart. absurd (apart j hj.0 hj.1), λ i hi e. ap z (sym (single i j hi hj.0 (e ∙ sym hj.1)))), λ p hp. hp.1 j hj.0 hj.1)) ∣₁)
+      λ h.
+        let apart : (j : ℕ) → j < J → y j ≢ y₀ = λ j hj e. h ∣ (j, (hj, e)) ∣₁ in
+        ∣ (quotient J y z y₀, ((λ _. refl, λ j hj e. absurd (apart j hj e)), λ p hp. hp.0 apart)) ∣₁
+
+-- The norm of Lemma 6 is not negative, and the samples lie inside the ellipse.
+size_nonneg : (h r : ℝ) (Y F : ℂ → ℂ) (t₀ : ℂ) → 𝟘 ≤ size h r Y t₀ F
+unfolding size
+size_nonneg h r Y F t₀ =
+    let pp = Real.pi-pos in
+    mul_nonneg (le_of_lt (inv-pos.1 (by_real pp (reify reals) tt)))
+      (interval_integral-integral_nonneg_of_forall (by_real pp (reify reals) tt) λ θ. mul_nonneg (norm_nonneg _) (norm_nonneg _))
+
+sample_inside : (h r : ℝ) (S j : ℕ) → 𝟘 < h → 𝟘 < r → sample h S j ∈ closed_ellipse h r
+unfolding closed_ellipse sample node
+sample_inside h r S j h0 r0 =
+    let x = h * Real.cos (angle S j) in
+    let c = Real.abs-cos-le-one (angle S j) in
+    let k : 𝟘 ≤ 𝟙 - Real.cos (angle S j) = by_real c (reify reals) tt in
+    let l : 𝟘 ≤ 𝟙 + Real.cos (angle S j) = by_real c (reify reals) tt in
+    let e₁ : ↑ℂ h * ↑ℂ (Real.cos (angle S j)) - ↑ℂ h ≡ ↑ℂ (x - h) = marked (simp push_cast refl) in
+    let e₂ : ↑ℂ h * ↑ℂ (Real.cos (angle S j)) + ↑ℂ h ≡ ↑ℂ (x + h) = marked (simp push_cast refl) in
+    let n₁ : ‖ ↑ℂ h * ↑ℂ (Real.cos (angle S j)) - ↑ℂ h ‖ ≡ h - x =
+          ap (λ (v : ℂ). ‖ v ‖) e₁ ∙ Complex.norm_real _ ∙ Real.norm-eq-abs _ ∙ abs_of_nonpos (by_real (h0 ✕ k) (reify reals) tt) ∙ by_real tt (reify reals) tt in
+    let n₂ : ‖ ↑ℂ h * ↑ℂ (Real.cos (angle S j)) + ↑ℂ h ‖ ≡ h + x =
+          ap (λ (v : ℂ). ‖ v ‖) e₂ ∙ Complex.norm_real _ ∙ Real.norm-eq-abs _ ∙ abs_of_nonneg (by_real (h0 ✕ l) (reify reals) tt) ∙ by_real tt (reify reals) tt in
+    let i : r * r ⁻¹ ≡ 𝟙 = mul-inv_cancel₀ (ne_of_gt r0) in
+    let r1 : 𝟘 < r ⁻¹ = inv-pos.1 r0 in
+    let s : # 2 ≤ r + r ⁻¹ = suppose_not λ n.
+          let m : 𝟘 < # 2 - (r + r ⁻¹) = by_real n (reify reals) tt in
+          by_real （ i ， m ✕ r0 ， square (r - 𝟙) ） (reify reals) tt in
+    Set.mem-of_pred.1 (by_real （ n₁ ， n₂ ， h0 ✕ (let t : 𝟘 ≤ r + r ⁻¹ - # 2 = by_real s (reify reals) tt in t) ） (reify reals) tt)
+
+-- Lemma 6, Quotient of Two Sums, for every point of the window. The number q is the quotient, or its limit Z(t_j) if Y(t_j) = Y(t₀).
+pub lemma_6 : (h r t₀ : ℝ) (S : ℕ) (V : Set ℂ) (Y Z : ℂ → ℂ)
+    → 𝟘 < h → 𝟘 < r → r < 𝟙 → 0 < S → ∣ t₀ ∣ ≤ h
+    → IsOpen V → closed_ellipse h r ⊆ V
+    → DifferentiableOn ℂ Y V → DifferentiableOn ℂ Z V
+    → deriv Y (↑ℂ t₀) ≢ 𝟘
+    → ((t : ℂ) → t ∈ closed_ellipse h r → Y t ≡ Y (↑ℂ t₀) → t ≡ ↑ℂ t₀)
+    → delta r S * size h r Y (↑ℂ t₀) (λ _. 𝟙) < 𝟙
+    → (q : ℂ) → (((j : ℕ) → j < S → Y (sample h S j) ≢ Y (↑ℂ t₀)) → q ≡ weighted h S Y (↑ℂ t₀) Z / weighted h S Y (↑ℂ t₀) (λ _. 𝟙))
+    → ((j : ℕ) → j < S → Y (sample h S j) ≡ Y (↑ℂ t₀) → q ≡ Z (sample h S j))
+    → ‖ q - Z (↑ℂ t₀) ‖ ≤ delta r S * size h r Y (↑ℂ t₀) (λ t. Z t - Z (↑ℂ t₀)) / (𝟙 - delta r S * size h r Y (↑ℂ t₀) (λ _. 𝟙))
+lemma_6 h r t₀ S V Y Z h0 r0 r1 S0 ht hV sub hY hZ steep once less q hq hl =
+    let B = delta r S * size h r Y (↑ℂ t₀) (λ t. Z t - Z (↑ℂ t₀)) / (𝟙 - delta r S * size h r Y (↑ℂ t₀) (λ _. 𝟙)) in
+    let B0 : 𝟘 ≤ B = div_nonneg (mul_nonneg (delta_any r S r0 r1 S0).1 (size_nonneg h r Y _ (↑ℂ t₀))) (by_real less (reify reals) tt) in
+    let hit : (j : ℕ) → j < S → Y (sample h S j) ≡ Y (↑ℂ t₀) → ‖ q - Z (↑ℂ t₀) ‖ ≤ B = λ j hj e.
+          let t = once (sample h S j) (sample_inside h r S j h0 r0) e in
+          let z : q - Z (↑ℂ t₀) ≡ 𝟘 = sub-eq-zero.1 (hl j hj e ∙ ap Z t) in
+          by_real （ ap (λ (v : ℂ). ‖ v ‖) z ∙ norm-zero ， B0 ） (reify reals) tt in
+    suppose_not λ n.
+      let apart : (j : ℕ) → j < S → Y (sample h S j) ≢ Y (↑ℂ t₀) = λ j hj e. n (hit j hj e) in
+      n (subst (λ (v : ℂ). ‖ v - Z (↑ℂ t₀) ‖ ≤ B) (sym (hq apart)) (proposition_7 h r t₀ S V Y Z h0 r0 r1 S0 ht hV sub hY hZ steep once apart less))

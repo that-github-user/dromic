@@ -1,0 +1,224 @@
+-- Every list of different points over one value is carried to a normal form, and so any two lists of the same length are carried to each other.
+unfoldable from crossings.Avoid use Bad
+from crossings.Bigstep use bigstep, value_in
+from crossings.Blocks use Rigid, separated
+from crossings.Bounded use cost
+from crossings.Few use bad_countable
+from crossings.Gaps use close_self
+from crossings.Geom use Geom, Pt
+from crossings.Lift use nonzero_times
+from crossings.Lists use Carries, Config, Differ, Vals, carry_all, common, differ_goes, inward, same_value, sub_zero, vals_goes
+from crossings.Loops use Goes, free_value, goes_back, goes_then, one_point
+from crossings.Pairs use In, in_surface, open_disc
+from crossings.Periods use deep_fixed, deep_points, one_side
+from crossings.Polygon use Car, avoids_append, car_append, car_same, total_append
+unfoldable from crossings.Polygon use Avoids, total
+from crossings.Reached use Value
+from crossings.Runner use times_one
+unfoldable from crossings.Runner use Can, Keeps
+from mathlib.Algebra.Arithmetic.Nat use eq_of_lt-succ_of_not-lt, lt-succ_of_lt, lt_of_succ-lt-succ, succ-lt-succ, succ_inj
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Arithmetic.NatPrelude use lt-succ_self
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_of_nonneg, ∣◌∣
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Core.Prelude.Nat use not-lt-zero, zero-lt-succ
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_refl
+from mathlib.Prelude.Base use -◌, Nat-rec, ap, ap₂, by_em, max, obtain, obtain₂, or_elim, or_inl, or_inr, refl, subst, suc, sym, ℕ, ∃, ∃₂, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, terms
+from std.List use ◌++◌
+from std.Path use subst₂
+mod Complex where
+  pub from mathlib.Analysis.Complex.Exponential.Complex use exp
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm_real
+mod Real where
+  pub from mathlib.Analysis.Complex.Exponential.Real use exp, exp-le-exp, exp-le-one_iff
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+
+-- body
+-- The list that starts with p and goes on with f.
+abbrev pub cons : Pt → (ℕ → Pt) → ℕ → Pt
+cons p f j = Nat-rec {motive = λ _. Pt} p (λ i _. f i) j
+
+mod _ (S : Geom) where
+  -- Every list of n different points over a good value is carried to a normal form over some good value.
+  abbrev pub Normal : ℕ → Type 0
+  Normal n = (ξ : ℂ) → (ξ ∈ Bad S → ⊥) → (y : ℕ → Pt) → Vals S ξ n y → Differ S n y → ∃₂ λ (ζ : ℂ) (z : ℕ → Pt). (ζ ∈ Bad S → ⊥) × Config S ζ n z × Goes S ξ ζ n y z
+
+  forms : (n : ℕ) → Carries S n → {ξ ξ' : ℂ} → (ξ ∈ Bad S → ⊥) → (ξ' ∈ Bad S → ⊥) → {y z : ℕ → Pt} → Config S ξ (suc n) y → Config S ξ' (suc n) z → Differ S (suc n) y → Differ S (suc n) z → Goes S ξ ξ' (suc n) y z
+  forms n T {ξ} {ξ'} nξ nξ' C C' d d' =
+      obtain (common S ξ ξ') λ ζ h. obtain (inward S nξ h.0 h.1 h.2 (zero-lt-succ n) C) λ y' a. obtain (inward S nξ' h.0 h.3 h.4 (zero-lt-succ n) C') λ z' b.
+        goes_then S a.1 (goes_then S (same_value S n T h.0 a.0 b.0 (differ_goes S a.1 d) (differ_goes S b.1 d')) (goes_back S b.1))
+
+  from_normal : (n : ℕ) → Carries S n → Normal (suc n) → Carries S (suc n)
+  from_normal n T N ξ ξ' nξ nξ' y z v v' d d' =
+      obtain₂ (N ξ nξ y v d) λ ζ y' a. obtain₂ (N ξ' nξ' z v' d') λ ζ' z' b.
+        goes_then S a.2 (goes_then S (forms n T a.0 b.0 a.1 b.1 (differ_goes S a.2 d) (differ_goes S b.2 d')) (goes_back S b.2))
+
+  carries_none : Carries S 0
+  carries_none ξ ξ' nξ nξ' y z _ _ _ _ =
+      obtain S.bound λ c hc. obtain (bigstep S (Bad S) (bad_countable S) ξ (ξ' - ξ) nξ (λ m. nξ' (subst (λ (z : ℂ). z ∈ Bad S) (let q : ξ + (ξ' - ξ) ≡ ξ' = by_ring (reify terms) tt in q) m)) c 𝟙 hc.0 (by_real tt (reify reals) tt)) λ hs H.
+        ∣ (hs, (H.0, ap (λ (z : ℂ). ξ + z) H.1 ∙ (let q : ξ + (ξ' - ξ) ≡ ξ' = by_ring (reify terms) tt in q), λ j l. absurd (not-lt-zero j l))) ∣₁
+
+  carries_one : Carries S 1
+  carries_one ξ ξ' nξ nξ' y z v v' _ _ =
+      obtain (one_point S nξ nξ' (v 0 (zero-lt-succ 0)) (v' 0 (zero-lt-succ 0))) λ hs h.
+        ∣ (hs, (h.0, h.1, λ j. Nat-rec {motive = λ (j : ℕ). j < 1 → Car S hs (y j) (z j)} (λ _. h.2) (λ i _ l. absurd (not-lt-zero i (lt_of_succ-lt-succ l))) j)) ∣₁
+
+  -- Two different points can be separated, and this gives their normal form.
+  normal_two : Rigid S → Normal 2
+  normal_two rigid ξ nξ y v d =
+      let z0 = zero-lt-succ 1 in let o1 : 1 < 2 = succ-lt-succ (zero-lt-succ 0) in
+      let v₀ = v 0 z0 in let v₁ = v 1 o1 in
+      let ne : y 0 ≡ y 1 → ⊥ = λ e. zero-ne-one' (d 0 1 z0 o1 e) in
+      obtain (separated S rigid (value_in S v₀) (value_in S v₁) ne) λ δ h.
+        obtain (h.1 (y 0) (y 1) (value_in S v₀) (value_in S v₁) (close_self (y 0) h.0) (close_self (y 1) h.0) (Bad S) (bad_countable S) ξ nξ (free_value S v₀) (free_value S v₁)) λ hs H. obtain₂ H.2 λ z z' k.
+          let g : Goes S ξ (ξ + total hs) 2 y (cons z (λ _. z')) =
+                ∣ (hs, (H.0, refl, λ j. Nat-rec {motive = λ (j : ℕ). j < 2 → Car S hs (y j) (cons z (λ _. z') j)} (λ _. k.1)
+                    (λ i _ l. let e : i ≡ 0 = eq_zero_of_lt-one i (lt_of_succ-lt-succ l) in subst (λ (i : ℕ). Car S hs (y (suc i)) z') (sym e) k.2) j)) ∣₁ in
+          ∣ (ξ + total hs, ∣ (cons z (λ _. z'), (H.1, (vals_goes S g v, k.0.0, λ j. Nat-rec {motive = λ (j : ℕ). 0 < j → j < 2 → In S S.r 𝟙 (cons z (λ _. z') j)} (λ l _. absurd (not-lt-zero 0 l)) (λ i _ _ _. k.0.1) j), g)) ∣₁) ∣₁
+    where
+      zero-ne-one' : ◌≡◌ {A = ℕ} 0 1 → ⊥
+      zero-ne-one' e = not-lt-zero 0 (subst (λ (n : ℕ). 0 < n) (sym e) (zero-lt-succ 0))
+      eq_zero_of_lt-one : (i : ℕ) → i < 1 → i ≡ 0
+      eq_zero_of_lt-one i = Nat-rec {motive = λ (i : ℕ). i < 1 → i ≡ 0} (λ _. refl) (λ k _ l. absurd (not-lt-zero k (lt_of_succ-lt-succ l))) i
+
+  -- The marked poles are q and r.
+  abbrev Two : S.Pole.carrier → Type 0
+  Two P = (P ≡ S.q) ∨₁ (P ≡ S.r)
+
+  -- One bound for all starting points outside the discs at q and r, with the disc at r as the target.
+  two_anchors : ∃ λ (K : ℝ). 𝟘 ≤ K × ((e : Pt) → e ∈ S.Y → (In S S.q 𝟙 e → ⊥) → (In S S.r 𝟙 e → ⊥) → Can S Two (In S S.r 𝟙) 𝟘 K 𝟘 e)
+  unfolding Can
+  two_anchors =
+      let instance cp = S.Pole.coded in
+      obtain S.bound λ c hc.
+        let x₀ = ↑ℂ (𝟙 / # 2) in
+        let n : ‖ x₀ ‖ ≡ 𝟙 / # 2 = Complex.norm_real (𝟙 / # 2) ∙ Real.norm-eq-abs (𝟙 / # 2) ∙ abs_of_nonneg (by_real tt (reify reals) tt) in
+        let i₀ : In S S.r 𝟙 (S.Ψ S.r x₀) = ∣ (x₀, (by_real n (reify reals) tt, by_real n (reify reals) tt, refl)) ∣₁ in
+        let l : 𝟙 {α = ℝ} ≤ # 2 = by_real tt (reify reals) tt in
+        let both : (d : ℂ) → (d * S.s S.q).re ≤ 𝟘 → (d * S.s S.r).re ≤ 𝟘 → (A : S.Pole.carrier) → Two A → (d * S.s A).re ≤ 𝟘 = λ d a b A t.
+              or_elim t (λ e. subst (λ (Q : S.Pole.carrier). (d * S.s Q).re ≤ 𝟘) (sym e) a) (λ e. subst (λ (Q : S.Pole.carrier). (d * S.s Q).re ≤ 𝟘) (sym e) b) in
+        obtain (open_disc S S.r 𝟙 (S.Ψ S.r x₀) l i₀) λ δ h.
+          obtain (cost S Two (In S S.r 𝟙) 𝟘 c hc.0 (λ B _. hc.1 B)
+              (λ B nB. obtain (S.leave_both B (λ e. nB (or_inl e)) (λ e. nB (or_inr e))) λ d hd. ∣ (d, (hd.0, both d hd.1 hd.2)) ∣₁)
+              (λ m. obtain (S.leave_both_end m) λ d hd. ∣ (d, (hd.0, both d hd.1 hd.2)) ∣₁)
+              (S.Ψ S.r x₀) (in_surface S l i₀) δ h.0 h.1 (le_refl 𝟘)) λ K g.
+            ∣ (K, (g.0, λ e me nq nr. g.1 e me (λ B x t x0 xl eq.
+                or_elim t (λ b. nq ∣ (x, (x0, by_real xl (reify reals) tt, subst (λ (Q : S.Pole.carrier). S.Ψ Q x ≡ e) b eq)) ∣₁) (λ b. nr ∣ (x, (x0, by_real xl (reify reals) tt, subst (λ (Q : S.Pole.carrier). S.Ψ Q x ≡ e) b eq)) ∣₁)))) ∣₁
+
+  -- A list is in normal form if its first point and its last point lie in the right discs, and the points between them agree with v.
+  assemble : {ξ ζ : ℂ} (n : ℕ) {y z : ℕ → Pt} → Goes S ξ ζ (suc (suc n)) y z → Vals S ξ (suc (suc n)) y → In S S.q 𝟙 (z 0) → ((i : ℕ) → i < n → In S S.r 𝟙 (z (suc i))) → In S S.r 𝟙 (z (suc n)) → Config S ζ (suc (suc n)) z
+  assemble n {z = z} g v a b c =
+      (vals_goes S g v, a, λ j. Nat-rec {motive = λ (j : ℕ). 0 < j → j < suc (suc n) → In S S.r 𝟙 (z j)} (λ l _. absurd (not-lt-zero 0 l))
+        (λ i _ _ l. let l' = lt_of_succ-lt-succ l in by_em (i < n) (λ k. b i k) (λ k. subst (λ (m : ℕ). In S S.r 𝟙 (z (suc m))) (sym (eq_of_lt-succ_of_not-lt l' k)) c)) j)
+
+  duo_vals : {ξ : ℂ} {p o : Pt} → Value S p ξ → Value S o ξ → Vals S ξ 2 (cons p (λ _. o))
+  duo_vals {ξ} {p} {o} a b j _ = Nat-rec {motive = λ (j : ℕ). Value S (cons p (λ _. o) j) ξ} a (λ _ _. b) j
+
+  duo_differ : {p o : Pt} → (p ≡ o → ⊥) → Differ S 2 (cons p (λ _. o))
+  duo_differ {p} {o} n i j =
+      let f = cons p (λ _. o) in
+      Nat-rec {motive = λ (i : ℕ). (j : ℕ) → i < 2 → j < 2 → f i ≡ f j → i ≡ j}
+        (λ j. Nat-rec {motive = λ (j : ℕ). 0 < 2 → j < 2 → f 0 ≡ f j → 0 ≡ j} (λ _ _ _. refl) (λ _ _ _ _ e. absurd (n e)) j)
+        (λ i _ j. Nat-rec {motive = λ (j : ℕ). suc i < 2 → j < 2 → f (suc i) ≡ f j → suc i ≡ j} (λ _ _ e. absurd (n (sym e)))
+          (λ j _ li lj _. ap suc (small i (lt_of_succ-lt-succ li) ∙ sym (small j (lt_of_succ-lt-succ lj)))) j) i j
+    where
+      small : (i : ℕ) → i < 1 → i ≡ 0
+      small i = Nat-rec {motive = λ (i : ℕ). i < 1 → i ≡ 0} (λ _. refl) (λ k _ l. absurd (not-lt-zero k (lt_of_succ-lt-succ l))) i
+
+  cross : {x x' : ℂ} → 𝟘 < ‖ x ‖ → ‖ x ‖ < 𝟙 → 𝟘 < ‖ x' ‖ → ‖ x' ‖ < 𝟙 → S.Ψ S.q x ≡ S.Ψ S.r x' → ⊥
+  cross {x} {x'} x0 x1 x0' x1' e = S.differ (S.apart S.q S.r x x' x0 (by_real x1 (reify reals) tt) x0' (by_real x1' (reify reals) tt) e).0
+
+  exp_le_one : {K : ℝ} → 𝟘 ≤ K → Real.exp (- K) ≤ 𝟙
+  exp_le_one k = Real.exp-le-one_iff.1 (by_real k (reify reals) tt)
+
+  zero-ne-suc : (n : ℕ) → ◌≡◌ {A = ℕ} 0 (suc n) → ⊥
+  zero-ne-suc n e = not-lt-zero 0 (subst (λ (m : ℕ). 0 < m) (sym e) (zero-lt-succ n))
+
+  normal_more : (n : ℕ) → Carries S (suc (suc n)) → Carries S 2 → Normal (suc (suc (suc n)))
+  unfolding Can Keeps
+  normal_more n T T₂ ξ nξ y v d =
+      let N = suc (suc n) in
+      obtain two_anchors λ K k. obtain (deep_points S S.q S.r S.turn_r ξ 𝟘) λ a ha. obtain (deep_points S S.r S.q S.turn_q ξ 𝟘) λ b hb.
+        obtain (one_point S nξ nξ (ha.0 0).2 (hb.0 0).2) λ g₀ h₀. obtain (deep_fixed S g₀) λ K₀ k₀.
+          let L = max K K₀ in
+          let L0 : 𝟘 ≤ L = by_real k.0 (reify reals) tt in
+          let e₁ : Real.exp (- L) ≤ 𝟙 = exp_le_one L0 in
+          let eK : Real.exp (- L) ≤ Real.exp (- K) = Real.exp-le-exp.1 (by_real tt (reify reals) tt) in
+          let eK₀ : Real.exp (- L) ≤ Real.exp (- K₀) = Real.exp-le-exp.1 (by_real tt (reify reals) tt) in
+          let e₀ : Real.exp (- 𝟘) ≤ 𝟙 = exp_le_one (le_refl 𝟘) in
+          obtain (deep_points S S.q S.r S.turn_r ξ L) λ u hu. obtain (deep_points S S.r S.q S.turn_q ξ L) λ w hw.
+            let u1 : (i : ℕ) → ‖ u i ‖ < 𝟙 = λ i. by_real （ (hu.0 i).1 ， e₁ ） (reify reals) tt in
+            let w1 : (i : ℕ) → ‖ w i ‖ < 𝟙 = λ i. by_real （ (hw.0 i).1 ， e₁ ） (reify reals) tt in
+            let t : ℕ → Pt = cons (S.Ψ S.q (u 0)) (λ i. S.Ψ S.r (w i)) in
+            let vt : Vals S ξ N t = λ j _. Nat-rec {motive = λ (j : ℕ). Value S (t j) ξ} (hu.0 0).2 (λ i _. (hw.0 i).2) j in
+            let dt : Differ S N t = λ i j _ _ e.
+                  Nat-rec {motive = λ (i : ℕ). (j : ℕ) → t i ≡ t j → i ≡ j}
+                    (λ j. Nat-rec {motive = λ (j : ℕ). t 0 ≡ t j → 0 ≡ j} (λ _. refl) (λ j _ e. absurd (cross (hu.0 0).0 (u1 0) (hw.0 j).0 (w1 j) e)) j)
+                    (λ i _ j. Nat-rec {motive = λ (j : ℕ). t (suc i) ≡ t j → suc i ≡ j} (λ e. absurd (cross (hu.0 0).0 (u1 0) (hw.0 i).0 (w1 i) (sym e)))
+                      (λ j _ e. ap suc (hw.1 i j (S.apart S.r S.r (w i) (w j) (hw.0 i).0 (by_real (w1 i) (reify reals) tt) (hw.0 j).0 (by_real (w1 j) (reify reals) tt) e).1)) j) i j e in
+            obtain (T ξ ξ nξ nξ y t (λ j l. v j (lt-succ_of_lt l)) vt (λ i j li lj. d i j (lt-succ_of_lt li) (lt-succ_of_lt lj)) dt) λ hs₁ h₁. obtain (carry_all S hs₁ h₁.0 v) λ z₁ c₁.
+              let g₁ : Goes S ξ ξ (suc N) y z₁ = ∣ (hs₁, (h₁.0, h₁.1, c₁)) ∣₁ in
+              let same : (j : ℕ) → j < N → z₁ j ≡ t j = λ j l. car_same S hs₁ (c₁ j (lt-succ_of_lt l)) (h₁.2 j l) in
+              let vz = vals_goes S g₁ v in let dz = differ_goes S g₁ d in
+              let last : N < suc N = lt-succ_self N in
+              let e = z₁ N in let ve = vz N last in
+              let q0 : In S S.q 𝟙 (z₁ 0) = ∣ (u 0, ((hu.0 0).0, u1 0, sym (same 0 (zero-lt-succ (suc n))))) ∣₁ in
+              let rs : (i : ℕ) → i < suc n → In S S.r 𝟙 (z₁ (suc i)) = λ i l. ∣ (w i, ((hw.0 i).0, w1 i, sym (same (suc i) (succ-lt-succ l)))) ∣₁ in
+              by_em (In S S.r 𝟙 e)
+                (λ i. ∣ (ξ, ∣ (z₁, (nξ, assemble (suc n) g₁ v q0 rs i, g₁)) ∣₁) ∣₁)
+                (λ nr. by_em (In S S.q 𝟙 e)
+                  (λ iq.
+                    let pick : ∃ λ (m : ℕ). u (suc m) ≡ a 0 → ⊥ =
+                          by_em (u 1 ≡ a 0)
+                            (λ s. ∣ (1, λ s'. zero-ne-suc 0 (succ_inj.0 (hu.1 1 2 (s ∙ sym s')))) ∣₁)
+                            (λ s. ∣ (0, s) ∣₁) in
+                    obtain pick λ m hm.
+                      let p' = S.Ψ S.q (u (suc m)) in
+                      let ne : z₁ 0 ≡ e → ⊥ = λ s. zero-ne-suc (suc n) (dz 0 N (zero-lt-succ N) last s) in
+                      let ne' : p' ≡ S.Ψ S.q (a 0) → ⊥ = λ s. hm (S.apart S.q S.q (u (suc m)) (a 0) (hu.0 (suc m)).0 (by_real (u1 (suc m)) (reify reals) tt) (ha.0 0).0 (by_real （ (ha.0 0).1 ， e₀ ） (reify reals) tt) s).1 in
+                      obtain (T₂ ξ ξ nξ nξ (cons (z₁ 0) (λ _. e)) (cons p' (λ _. S.Ψ S.q (a 0))) (duo_vals (vz 0 (zero-lt-succ N)) ve) (duo_vals (hu.0 (suc m)).2 (ha.0 0).2) (duo_differ ne) (duo_differ ne')) λ g h.
+                        obtain (one_side S S.r S.q S.turn_q g nξ h.0 (sub_zero S ξ (total g) h.1)) λ g' α.
+                          let t₀ = sub_zero S ξ (total g₀) h₀.1 in
+                          let av : Avoids (Bad S) ξ (g' ++ g₀) = avoids_append (Bad S) ξ g' g₀ α.0 (subst (λ (o : ℂ). Avoids (Bad S) o g₀) ((let q : ξ ≡ ξ + 𝟘 = by_ring (reify terms) tt in q) ∙ ap (λ (o : ℂ). ξ + o) (sym α.1)) h₀.0) in
+                          let tot : ξ + total (g' ++ g₀) ≡ ξ = ap (λ (o : ℂ). ξ + o) (total_append g' g₀ ∙ ap₂ (λ (x y : ℂ). x + y) α.1 t₀) ∙ (let q : ξ + (𝟘 + 𝟘) ≡ ξ = by_ring (reify terms) tt in q) in
+                          let stays : (P : S.Pole.carrier) (x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < Real.exp (- L) → Car S g₀ (S.Ψ P x) (S.Ψ P x) = λ P x x0 xl.
+                                subst (λ (o : ℂ). Car S g₀ (S.Ψ P x) (S.Ψ P o)) (ap (λ (o : ℂ). x * Complex.exp (o * S.s P)) t₀ ∙ ap (λ (o : ℂ). x * Complex.exp o) (let s = S.s P in let q : 𝟘 * s ≡ 𝟘 = by_ring (reify terms) tt in q) ∙ times_one x)
+                                  (k₀.1 P x x0 (by_real （ xl ， eK₀ ） (reify reals) tt)) in
+                          obtain (carry_all S (g' ++ g₀) av vz) λ z₂ c₂.
+                            let g₂ : Goes S ξ ξ (suc N) z₁ z₂ = ∣ (g' ++ g₀, (av, tot, c₂)) ∣₁ in
+                            let one : (p o : Pt) → In S S.q 𝟙 p → In S S.q 𝟙 o → Car S g p o → Car S g' p o = λ p o i j c. obtain i λ x hx. obtain j λ x' hx'.
+                                  subst₂ (Car S g') hx.2 hx'.2 (α.3 x x' hx.0 hx.1 hx'.0 hx'.1 (subst₂ (Car S g) (sym hx.2) (sym hx'.2) c)) in
+                            let s₀ : z₂ 0 ≡ p' = car_same S (g' ++ g₀) (c₂ 0 (zero-lt-succ N)) (car_append S g' g₀ (one (z₁ 0) p' q0 ∣ (u (suc m), ((hu.0 (suc m)).0, u1 (suc m), refl)) ∣₁ (h.2 0 (zero-lt-succ 1))) (stays S.q (u (suc m)) (hu.0 (suc m)).0 (hu.0 (suc m)).1)) in
+                            let s₁ : (i : ℕ) → i < suc n → z₂ (suc i) ≡ S.Ψ S.r (w i) = λ i l.
+                                  let l' : suc i < N = succ-lt-succ l in
+                                  car_same S (g' ++ g₀) (subst (λ (o : Pt). Car S (g' ++ g₀) o (z₂ (suc i))) (same (suc i) l') (c₂ (suc i) (lt-succ_of_lt l')))
+                                    (car_append S g' g₀ (α.2 (w i) (hw.0 i).0 (w1 i)) (stays S.r (w i) (hw.0 i).0 (hw.0 i).1)) in
+                            let s₂ : z₂ N ≡ S.Ψ S.r (b 0) = car_same S (g' ++ g₀) (c₂ N last) (car_append S g' g₀ (one e (S.Ψ S.q (a 0)) iq ∣ (a 0, ((ha.0 0).0, by_real （ (ha.0 0).1 ， e₀ ） (reify reals) tt, refl)) ∣₁ (h.2 1 (succ-lt-succ (zero-lt-succ 0)))) h₀.2) in
+                            let gg = goes_then S g₁ g₂ in
+                            ∣ (ξ, ∣ (z₂, (nξ, assemble (suc n) gg v ∣ (u (suc m), ((hu.0 (suc m)).0, u1 (suc m), sym s₀)) ∣₁ (λ i l. ∣ (w i, ((hw.0 i).0, w1 i, sym (s₁ i l))) ∣₁) ∣ (b 0, ((hb.0 0).0, by_real （ (hb.0 0).1 ， e₀ ） (reify reals) tt, sym s₂)) ∣₁, gg)) ∣₁) ∣₁)
+                  (λ nq.
+                    obtain (k.1 e (value_in S ve) nq nr (Bad S) (bad_countable S) ξ nξ (free_value S ve)) λ hs₂ h₂. obtain h₂.2 λ e' te. obtain (carry_all S hs₂ h₂.0 vz) λ z₂ c₂.
+                      let g₂ : Goes S ξ (ξ + total hs₂) (suc N) z₁ z₂ = ∣ (hs₂, (h₂.0, refl, c₂)) ∣₁ in
+                      let keep : (A : S.Pole.carrier) → Two A → (x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < Real.exp (- L) → (p p' : Pt) → S.Ψ A x ≡ p → Car S hs₂ p p' → In S A 𝟙 p' = λ A m x x0 xl p p' ep c.
+                            let s = S.s A in
+                            let r = h₂.3 A m x x0 (subst (λ (o : ℂ). ‖ o ‖ < Real.exp (- K)) (sym (ap (λ (o : ℂ). x * Complex.exp o) (let q : - (𝟘 * s) ≡ 𝟘 = by_ring (reify terms) tt in q) ∙ times_one x)) (by_real （ xl ， eK ） (reify reals) tt)) in
+                            ∣ (x * Complex.exp (total hs₂ * s), (nonzero_times S x (total hs₂ * s) x0, by_real （ r.1 ， e₀ ） (reify reals) tt, car_same S hs₂ (subst (λ (o : Pt). Car S hs₂ o (S.Ψ A (x * Complex.exp (total hs₂ * s)))) ep r.0) c)) ∣₁ in
+                      let gg = goes_then S g₁ g₂ in
+                      ∣ (ξ + total hs₂, ∣ (z₂, (h₂.1, assemble (suc n) gg v (keep S.q (or_inl refl) (u 0) (hu.0 0).0 (hu.0 0).1 (z₁ 0) (z₂ 0) (sym (same 0 (zero-lt-succ (suc n)))) (c₂ 0 (zero-lt-succ N)))
+                          (λ i l. keep S.r (or_inr refl) (w i) (hw.0 i).0 (hw.0 i).1 (z₁ (suc i)) (z₂ (suc i)) (sym (same (suc i) (succ-lt-succ l))) (c₂ (suc i) (lt-succ_of_lt (succ-lt-succ l))))
+                          (subst (In S S.r 𝟙) (car_same S hs₂ te.1 (c₂ N last)) te.0), gg)) ∣₁) ∣₁))
+
+  -- Any two lists of n different points over good values are carried to each other by one polygon that avoids the bad values.
+  pub carries : Rigid S → (n : ℕ) → Carries S n
+  carries rigid n =
+      let two : Carries S 2 = from_normal 1 carries_one (normal_two rigid) in
+      Nat-rec {motive = λ (n : ℕ). Carries S n} carries_none
+        (λ n _. Nat-rec {motive = λ (n : ℕ). Carries S (suc n)} carries_one
+          (λ n _. Nat-rec {motive = λ (n : ℕ). Carries S (suc (suc n))} two (λ n T. from_normal (suc (suc n)) T (normal_more n T two)) n) n) n

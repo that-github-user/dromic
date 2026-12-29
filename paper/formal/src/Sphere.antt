@@ -1,0 +1,358 @@
+-- The great circle in the Mercator plane: longitude and isometric latitude in closed form.
+from crossings.Crossing use constant, iso_zero, lon_across, lon_odd, lon_zero, shift, turn, turn_pos, up_on
+from crossings.Curves use cos_sq, cos_sq_pos, has_deriv_iso, has_deriv_lon, iso, lon, speed
+from crossings.Signs use rises_through
+from crossings.Theory use crossing
+from mathlib.Algebra.Arithmetic.Int use ℤ↑
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Group.Monoid use mul-one, one-mul
+from mathlib.Algebra.Group.Semigroup use mul_comm
+from mathlib.Algebra.GroupWithZero.Defs use mul_left_cancel₀, mul_right_cancel₀, mul_self_eq-zero
+from mathlib.Algebra.Order.Floor.Defs use ⌊◌⌋
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos, mul-pos
+from mathlib.Algebra.Order.ZeroLeOne use zero-lt-one
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Finset.Card use ♯◌
+from mathlib.Data.Finset.Defs use Finset
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use lt-or-gt_of_ne
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, by_em, obtain, or_elim, subst, suppose_not, sym, ℤ, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Steps.Omega use all_arith
+mod Continuous where
+  pub from mathlib.Topology.Continuous.Continuous use iff_ContinuousAt
+mod Finset where
+  pub from mathlib.Data.Finset.Card.Finset use card-image_of_InjOn
+  pub from mathlib.Data.Finset.Defs.Finset use mem-coe
+  pub from mathlib.Data.Finset.Image.Finset use image, mem-image
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add, const-sub, sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, continuous_at
+  pub from mathlib.Analysis.Calculus.Deriv.Inv.HasDerivAt use fun-div
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, mul
+  pub from mathlib.Analysis.Calculus.Deriv.Pow.HasDerivAt use pow
+  pub from mathlib.Analysis.SpecialFunctions.Arsinh.HasDerivAt use arsinh
+  pub from mathlib.Analysis.SpecialFunctions.Sqrt.HasDerivAt use sqrt
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv.HasDerivAt use cos, sin
+mod InjOn where
+  pub from mathlib.Data.Set.Operations.InjOn use fold
+mod Int where
+  pub from mathlib.Algebra.Order.Floor.Defs.Int use floor-le
+  pub from mathlib.Algebra.Order.Floor.Ring.Int use lt-floor-add-one
+  pub from mathlib.Algebra.Order.Ring.Cast.Int use cast-le
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-neg, cast-one, cast-sub, cast-zero
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cos-zero, cosh, sin, sin-sq-add-cos-sq, sin-zero, tan, tan-eq-sin-div-cos
+  pub from mathlib.Analysis.Real.Sqrt.Real use mul_self_sqrt, sqrt-one, sqrt-pos, sqrt-sq
+  pub from mathlib.Analysis.SpecialFunctions.Arcosh.Real use arcosh, arcosh-cosh
+  pub from mathlib.Analysis.SpecialFunctions.Arsinh.Real use arsinh, arsinh-zero, arsinh_nonneg_iff, cosh-arsinh
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use cos-pos_of_mem-Ioo, pi-pos, sin-pi, sin-pos_of_pos_of_lt-pi
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv.Real use HasDerivAt-cos, HasDerivAt-sin
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse.Real use arccos, arccos-cos
+mod Set where
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Ioo
+
+-- body
+-- cos β, the radius of the parallel in units of a.
+unfoldable pub radius : ℝ → ℝ → ℝ
+radius α₀ σ = √ (cos_sq α₀ σ)
+
+mod _ {α₀ : ℝ} (hs : 𝟘 < Real.sin α₀) (hc : 𝟘 < Real.cos α₀) where
+  flat : 𝟘 {α = ℝ} < 𝟙
+  flat = zero-lt-one
+
+  abbrev r : ℝ → ℝ
+  r = radius α₀
+
+  pub radius_pos : (σ : ℝ) → 𝟘 < radius α₀ σ
+  unfolding radius
+  radius_pos σ = Real.sqrt-pos.1 (cos_sq_pos flat (ne_of_gt hs) σ)
+
+  pub radius_sq : (σ : ℝ) → radius α₀ σ * radius α₀ σ ≡ 𝟙 - (Real.cos α₀ * Real.sin σ) ^ₙ 2
+  unfolding radius cos_sq
+  radius_sq σ = Real.mul_self_sqrt (le_of_lt (unfold cos_sq in cos_sq_pos flat (ne_of_gt hs) σ))
+
+  no_flattening : (σ : ℝ) → speed 𝟘 α₀ σ ≡ 𝟙
+  unfolding speed
+  no_flattening σ = ap √◌ {x = 𝟙 - 𝟘 * cos_sq α₀ σ} {y = 𝟙} (by_real tt (reify reals) tt) ∙ Real.sqrt-one
+
+  is_square : (σ : ℝ) → cos_sq α₀ σ ≡ r σ * r σ
+  unfolding radius
+  is_square σ = sym (Real.mul_self_sqrt (le_of_lt (cos_sq_pos flat (ne_of_gt hs) σ)))
+
+  d_lon₀ : (σ : ℝ) → HasDerivAt (lon 𝟘 α₀) (Real.sin α₀ / (r σ * r σ)) σ
+  d_lon₀ σ = HasDerivAt.congr_deriv (has_deriv_lon flat (ne_of_gt hs) σ)
+      (ap₂ (λ (x y : ℝ). x * Real.sin α₀ / y) (no_flattening σ) (is_square σ) ∙ by_field (reify terms) tt)
+
+  d_iso₀ : (σ : ℝ) → HasDerivAt (iso 𝟘 α₀) (Real.cos α₀ * Real.cos σ / (r σ * r σ)) σ
+  d_iso₀ σ = HasDerivAt.congr_deriv (has_deriv_iso flat (ne_of_gt hs) σ)
+      (ap₂ (λ (x y : ℝ). x * (Real.cos α₀ * Real.cos σ) / y) (no_flattening σ) (is_square σ) ∙ by_field (reify terms) tt)
+
+  d_radius : (σ : ℝ) → HasDerivAt (radius α₀) (- (Real.cos α₀ * Real.cos α₀ * Real.sin σ * Real.cos σ) / r σ) σ
+  unfolding radius cos_sq
+  d_radius σ =
+      let p : 𝟘 < 𝟙 - (Real.cos α₀ * Real.sin σ) ^ₙ 2 = unfold cos_sq in cos_sq_pos flat (ne_of_gt hs) σ in
+      let d : HasDerivAt (λ (t : ℝ). 𝟙 - (Real.cos α₀ * Real.sin t) ^ₙ 2) (- (# 2 * (Real.cos α₀ * Real.cos α₀ * Real.sin σ * Real.cos σ))) σ =
+            HasDerivAt.congr_deriv (HasDerivAt.const-sub 𝟙 (HasDerivAt.pow (HasDerivAt.const-mul (Real.cos α₀) (Real.HasDerivAt-sin σ)) 2)) (by_real tt (reify reals) tt) in
+      let q : √ (𝟙 - (Real.cos α₀ * Real.sin σ) ^ₙ 2) ≢ 𝟘 = ne_of_gt (Real.sqrt-pos.1 p) in
+      HasDerivAt.congr_deriv (HasDerivAt.sqrt d (ne_of_gt p)) (field_simp (in_field ℝ ⨾ q) (reify terms) found tt)
+
+  -- The coordinates cos σ / cos β and sin α₀ sin σ / cos β of the point, seen from the axis.
+  east : ℝ → ℝ
+  east σ = Real.cos σ / r σ
+
+  north : ℝ → ℝ
+  north σ = Real.sin α₀ * Real.sin σ / r σ
+
+  e_east : (σ : ℝ) → east σ * r σ ≡ Real.cos σ
+  unfolding east
+  e_east σ = field_simp (in_field ℝ ⨾ ne_of_gt (radius_pos σ)) (reify terms) found tt
+
+  e_north : (σ : ℝ) → north σ * r σ ≡ Real.sin α₀ * Real.sin σ
+  unfolding north
+  e_north σ = field_simp (in_field ℝ ⨾ ne_of_gt (radius_pos σ)) (reify terms) found tt
+
+  -- They lie on the unit circle.
+  on_circle : (σ : ℝ) → east σ * east σ + north σ * north σ ≡ 𝟙
+  on_circle σ =
+      let R = r σ * r σ in
+      let R0 : R ≢ 𝟘 = ne_of_gt (mul-pos (radius_pos σ) (radius_pos σ)) in
+      let a : (east σ * east σ + north σ * north σ) * R ≡ Real.cos σ * Real.cos σ + Real.sin α₀ * Real.sin σ * (Real.sin α₀ * Real.sin σ) =
+            by_ring (reify terms) tt ∙ ap₂ (λ (x y : ℝ). x * x + y * y) (e_east σ) (e_north σ) in
+      let b : Real.cos σ * Real.cos σ + Real.sin α₀ * Real.sin σ * (Real.sin α₀ * Real.sin σ) ≡ R =
+            by_real （ radius_sq σ ， Real.sin-sq-add-cos-sq σ ， ap (λ (x : ℝ). x * (Real.sin σ * Real.sin σ)) (Real.sin-sq-add-cos-sq α₀) ） (reify reals) tt in
+      mul_right_cancel₀ R0 (a ∙ b ∙ sym (one-mul R))
+
+  d_east : (σ : ℝ) → HasDerivAt east (- (Real.sin α₀ / (r σ * r σ)) * north σ) σ
+  unfolding east north
+  d_east σ =
+      let q = ne_of_gt (radius_pos σ) in
+      let e : - Real.sin σ * (r σ * r σ) + Real.cos σ * (Real.cos α₀ * Real.cos α₀ * Real.sin σ * Real.cos σ) ≡ - (Real.sin α₀ * (Real.sin α₀ * Real.sin σ)) =
+            by_real （ ap (λ (x : ℝ). Real.sin σ * x) (radius_sq σ) ，
+              ap (λ (x : ℝ). Real.sin σ * (Real.cos α₀ * Real.cos α₀) * x) (Real.sin-sq-add-cos-sq σ) ， ap (λ (x : ℝ). Real.sin σ * x) (Real.sin-sq-add-cos-sq α₀) ） (reify reals) tt in
+      HasDerivAt.congr_deriv (HasDerivAt.fun-div (Real.HasDerivAt-cos σ) (d_radius σ) q)
+        (field_simp (in_field ℝ ⨾ q) (reify terms) found tt ∙ ap (λ (x : ℝ). x / (r σ * r σ * r σ)) e ∙ field_simp (in_field ℝ ⨾ q) (reify terms) found tt)
+
+  -- The derivative of a sin σ / cos β.
+  d_part : (a σ : ℝ) → HasDerivAt (λ (t : ℝ). a * Real.sin t / r t) (a * Real.cos σ / (r σ * r σ * r σ)) σ
+  d_part a σ =
+      let q = ne_of_gt (radius_pos σ) in
+      let e : a * Real.cos σ * (r σ * r σ) + a * Real.sin σ * (Real.cos α₀ * Real.cos α₀ * Real.sin σ * Real.cos σ) ≡ a * Real.cos σ =
+            by_real (ap (λ (x : ℝ). a * Real.cos σ * x) (radius_sq σ)) (reify reals) tt in
+      HasDerivAt.congr_deriv (HasDerivAt.fun-div (HasDerivAt.const-mul a (Real.HasDerivAt-sin σ)) (d_radius σ) q)
+        (field_simp (in_field ℝ ⨾ q) (reify terms) found tt ∙ ap (λ (x : ℝ). x / (r σ * r σ * r σ)) e)
+
+  d_north : (σ : ℝ) → HasDerivAt north (Real.sin α₀ / (r σ * r σ) * east σ) σ
+  unfolding east north
+  d_north σ =
+      HasDerivAt.congr_deriv (d_part (Real.sin α₀) σ) (field_simp (in_field ℝ ⨾ ne_of_gt (radius_pos σ)) (reify terms) found tt)
+
+  radius_zero : r 𝟘 ≡ 𝟙
+  unfolding radius cos_sq
+  radius_zero = ap √◌ {x = 𝟙 - (Real.cos α₀ * Real.sin 𝟘) ^ₙ 2} {y = 𝟙} (by_real (ap (λ (x : ℝ). (Real.cos α₀ * x) ^ₙ 2) Real.sin-zero) (reify reals) tt) ∙ Real.sqrt-one
+
+  -- The point with the angle Λ_g(σ) on the unit circle is the point above.
+  align : (σ : ℝ) → Real.cos (lon 𝟘 α₀ σ) * east σ + Real.sin (lon 𝟘 α₀ σ) * north σ ≡ 𝟙
+  align σ =
+      let F : ℝ → ℝ = λ t. Real.cos (lon 𝟘 α₀ t) * east t + Real.sin (lon 𝟘 α₀ t) * north t in
+      let d : (t : ℝ) → HasDerivAt F 𝟘 t = λ t.
+            HasDerivAt.congr_deriv (HasDerivAt.add (HasDerivAt.mul (HasDerivAt.cos (d_lon₀ t)) (d_east t)) (HasDerivAt.mul (HasDerivAt.sin (d_lon₀ t)) (d_north t))) (by_ring (reify terms) tt) in
+      let z = lon_zero flat hs hc in
+      let c1 : Real.cos (lon 𝟘 α₀ 𝟘) ≡ 𝟙 = ap Real.cos z ∙ Real.cos-zero in
+      let s1 : Real.sin (lon 𝟘 α₀ 𝟘) ≡ 𝟘 = ap Real.sin z ∙ Real.sin-zero in
+      let e1 : east 𝟘 ≡ 𝟙 = sym (mul-one (east 𝟘)) ∙ ap (λ (x : ℝ). east 𝟘 * x) (sym radius_zero) ∙ e_east 𝟘 ∙ Real.cos-zero in
+      constant F d σ ∙ ap₂ (λ (x y : ℝ). x * east 𝟘 + y * north 𝟘) c1 s1 ∙ by_real e1 (reify reals) tt
+
+  close : (u v p q : ℝ) → u * u + v * v ≡ 𝟙 → p * p + q * q ≡ 𝟙 → u * p + v * q ≡ 𝟙 → u ≡ p × v ≡ q
+  close u v p q a b c =
+      let x : (u - p) * (u - p) ≡ 𝟘 = by_real （ a ， b ， c ， square (u - p) ， square (v - q) ） (reify reals) tt in
+      let y : (v - q) * (v - q) ≡ 𝟘 = by_real （ a ， b ， c ， square (u - p) ， square (v - q) ） (reify reals) tt in
+      (by_real (mul_self_eq-zero.0 x) (reify reals) tt, by_real (mul_self_eq-zero.0 y) (reify reals) tt)
+
+  angle : (σ : ℝ) → Real.cos (lon 𝟘 α₀ σ) ≡ east σ × Real.sin (lon 𝟘 α₀ σ) ≡ north σ
+  angle σ = close _ _ _ _ (by_real (Real.sin-sq-add-cos-sq (lon 𝟘 α₀ σ)) (reify reals) tt) (on_circle σ) (align σ)
+
+  -- The longitude ω = Λ_g(σ) on the sphere: cos β cos ω = cos σ and cos β sin ω = sin α₀ sin σ.
+  pub sphere_lon : (σ : ℝ) → radius α₀ σ * Real.cos (lon 𝟘 α₀ σ) ≡ Real.cos σ × radius α₀ σ * Real.sin (lon 𝟘 α₀ σ) ≡ Real.sin α₀ * Real.sin σ
+  sphere_lon σ =
+      (ap (λ (x : ℝ). r σ * x) (angle σ).0 ∙ mul_comm (r σ) (east σ) ∙ e_east σ, ap (λ (x : ℝ). r σ * x) (angle σ).1 ∙ mul_comm (r σ) (north σ) ∙ e_north σ)
+
+  -- The hyperbolic sine of the isometric latitude.
+  steepness : ℝ → ℝ
+  steepness σ = Real.cos α₀ * Real.sin σ / r σ
+
+  e_steep : (σ : ℝ) → steepness σ * r σ ≡ Real.cos α₀ * Real.sin σ
+  unfolding steepness
+  e_steep σ = field_simp (in_field ℝ ⨾ ne_of_gt (radius_pos σ)) (reify terms) found tt
+
+  root_steep : (σ : ℝ) → √ (𝟙 + steepness σ ^ₙ 2) ≡ 𝟙 / r σ
+  root_steep σ =
+      let q = ne_of_gt (radius_pos σ) in
+      let v : 𝟙 / r σ * r σ ≡ 𝟙 = field_simp (in_field ℝ ⨾ q) (reify terms) found tt in
+      let R0 : r σ * r σ ≢ 𝟘 = ne_of_gt (mul-pos (radius_pos σ) (radius_pos σ)) in
+      let e : 𝟙 + steepness σ ^ₙ 2 ≡ (𝟙 / r σ) ^ₙ 2 =
+            mul_right_cancel₀ R0 (by_real （ radius_sq σ ， ap (λ (x : ℝ). x * x) (e_steep σ) ， ap (λ (x : ℝ). x * x) v ） (reify reals) tt) in
+      ap √◌ e ∙ Real.sqrt-sq (le_of_lt (div-pos (zero-lt-one {α = ℝ}) (radius_pos σ)))
+
+  pub sphere_iso : (σ : ℝ) → iso 𝟘 α₀ σ ≡ Real.arsinh (Real.cos α₀ * Real.sin σ / radius α₀ σ)
+  unfolding steepness
+  sphere_iso σ =
+      let F : ℝ → ℝ = λ t. iso 𝟘 α₀ t - Real.arsinh (steepness t) in
+      let d : (t : ℝ) → HasDerivAt F 𝟘 t = λ t.
+            let q = ne_of_gt (radius_pos t) in
+            let e : (√ (𝟙 + steepness t ^ₙ 2)) ⁻¹ * (Real.cos α₀ * Real.cos t / (r t * r t * r t)) ≡ Real.cos α₀ * Real.cos t / (r t * r t) =
+                  ap (λ (x : ℝ). x ⁻¹ * (Real.cos α₀ * Real.cos t / (r t * r t * r t))) (root_steep t) ∙ field_simp (in_field ℝ ⨾ q) (reify terms) found tt in
+            HasDerivAt.congr_deriv (HasDerivAt.sub (d_iso₀ t) (HasDerivAt.arsinh (d_steep t))) (by_real e (reify reals) tt) in
+      let z : steepness 𝟘 ≡ 𝟘 = sym (mul-one (steepness 𝟘)) ∙ ap (λ (x : ℝ). steepness 𝟘 * x) (sym radius_zero) ∙ e_steep 𝟘 ∙ by_real (ap (λ (x : ℝ). Real.cos α₀ * x) Real.sin-zero) (reify reals) tt in
+      by_real （ constant F d σ ， iso_zero flat hs hc ， ap Real.arsinh z ∙ Real.arsinh-zero ） (reify reals) tt
+    where
+      d_steep : (t : ℝ) → HasDerivAt steepness (Real.cos α₀ * Real.cos t / (r t * r t * r t)) t
+      d_steep t = d_part (Real.cos α₀) t
+
+  same_square : (x y : ℝ) → 𝟘 < x → 𝟘 < y → x * x ≡ y * y → x ≡ y
+  same_square x y p q e =
+      let z : 𝟘 < x + y = by_real （ p ， q ） (reify reals) tt in
+      by_real (mul_right_cancel₀ {a = x - y} {b = x + y} {c = 𝟘} (ne_of_gt z) (by_real e (reify reals) tt)) (reify reals) tt
+
+  -- On the sphere the geodesic gains the longitude 2π per revolution.
+  half_turn : lon 𝟘 α₀ π ≡ π
+  half_turn =
+      let twice : lon 𝟘 α₀ (# 2 * π) ≡ # 2 * lon 𝟘 α₀ π =
+            ap (lon 𝟘 α₀) {x = # 2 * π} {y = π - - π} (by_real tt (reify reals) tt) ∙ by_real （ lon_across flat hs hc (- π) ， lon_odd flat hs hc π ） (reify reals) tt in
+      let gain : 𝟘 < lon 𝟘 α₀ (# 2 * π) = unfold turn in turn_pos flat hs hc 𝟘 in
+      let pos : 𝟘 < lon 𝟘 α₀ π = by_real （ twice ， gain ） (reify reals) tt in
+      let zero_of : (t : ℝ) → Real.sin (lon 𝟘 α₀ t) ≡ 𝟘 → Real.sin t ≡ 𝟘 = λ t e.
+            mul_left_cancel₀ (ne_of_gt hs) (sym (sphere_lon t).1 ∙ ap (λ (x : ℝ). r t * x) e ∙ by_real tt (reify reals) tt) in
+      let s0 : Real.sin (lon 𝟘 α₀ π) ≡ 𝟘 =
+            mul_left_cancel₀ (ne_of_gt (radius_pos π)) ((sphere_lon π).1 ∙ by_real (ap (λ (x : ℝ). Real.sin α₀ * x) Real.sin-pi) (reify reals) tt) in
+      let low : π ≤ lon 𝟘 α₀ π = suppose_not λ n.
+            by_real （ Real.sin-pos_of_pos_of_lt-pi pos (by_real n (reify reals) tt) ， s0 ） (reify reals) tt in
+      let high : lon 𝟘 α₀ π ≤ π = suppose_not λ n.
+            obtain (rises_through (lon 𝟘 α₀) 𝟘 π π (Continuous.iff_ContinuousAt.1 λ t. HasDerivAt.continuous_at (d_lon₀ t)) (le_of_lt Real.pi-pos)
+                (by_real （ lon_zero flat hs hc ， Real.pi-pos ） (reify reals) tt) (by_real n (reify reals) tt)) λ z hz.
+              let e : Real.sin z ≡ 𝟘 = zero_of z (ap Real.sin hz.2 ∙ Real.sin-pi) in
+              let l : z ≢ 𝟘 = λ w. by_real （ ap (lon 𝟘 α₀) w ， lon_zero flat hs hc ， hz.2 ， Real.pi-pos ） (reify reals) tt in
+              let g : z ≢ π = λ w. by_real （ ap (lon 𝟘 α₀) w ， hz.2 ， n ） (reify reals) tt in
+              by_real （ Real.sin-pos_of_pos_of_lt-pi {x = z} (by_real （ hz.0 ， l ） (reify reals) tt) (by_real （ hz.1 ， g ） (reify reals) tt) ， e ） (reify reals) tt in
+      by_real （ low ， high ） (reify reals) tt
+
+  pub sphere_turn : lon 𝟘 α₀ (# 2 * π) ≡ # 2 * π
+  sphere_turn =
+      ap (lon 𝟘 α₀) {x = # 2 * π} {y = π - - π} (by_real tt (reify reals) tt)
+        ∙ by_real （ lon_across flat hs hc (- π) ， lon_odd flat hs hc π ， half_turn ） (reify reals) tt
+
+  lon_up : (x y : ℝ) → x < y → lon 𝟘 α₀ x < lon 𝟘 α₀ y
+  lon_up x y h =
+      let u : lon 𝟘 α₀ x - 𝟘 * iso 𝟘 α₀ x < lon 𝟘 α₀ y - 𝟘 * iso 𝟘 α₀ y =
+            unfold crossing in up_on flat hs hc 𝟘 x y h (λ σ _ _. by_real hs (reify reals) tt) in
+      by_real u (reify reals) tt
+
+  -- The critical offset ξ_c = -G(σ_c) on the sphere, for a loxodrome with the bearing αr.
+  pub sphere_offset : (αr c : ℝ) → 𝟘 < αr → αr < π / # 2 → 𝟘 < c → c < π / # 2
+      → Real.tan αr * Real.cos α₀ * Real.cos c ≡ Real.sin α₀
+      → - crossing 𝟘 α₀ (Real.tan αr) c
+          ≡ Real.tan αr * Real.arcosh (Real.sin αr / Real.sin α₀) - Real.arccos (Real.cos αr / Real.cos α₀)
+  unfolding crossing
+  sphere_offset αr c a0 a1 c0 c1 crit =
+      let pp = Real.pi-pos in
+      let sr : 𝟘 < Real.sin αr = Real.sin-pos_of_pos_of_lt-pi a0 (by_real （ a1 ， pp ） (reify reals) tt) in
+      let cr : 𝟘 < Real.cos αr = Real.cos-pos_of_mem-Ioo (Set.mem-Ioo.1 (by_real （ a0 ， pp ） (reify reals) tt, a1)) in
+      let sc : 𝟘 < Real.sin c = Real.sin-pos_of_pos_of_lt-pi c0 (by_real （ c1 ， pp ） (reify reals) tt) in
+      let t : Real.tan αr * Real.cos αr ≡ Real.sin αr =
+            ap (λ (y : ℝ). y * Real.cos αr) (Real.tan-eq-sin-div-cos αr) ∙ field_simp (in_field ℝ ⨾ ne_of_gt cr) (reify terms) found tt in
+      let k : Real.sin αr * (Real.cos α₀ * Real.cos c) ≡ Real.sin α₀ * Real.cos αr =
+            by_real （ ap (λ (y : ℝ). y * (Real.cos α₀ * Real.cos c)) t ， ap (λ (y : ℝ). y * Real.cos αr) crit ） (reify reals) tt in
+      let u : Real.sin αr * r c ≡ Real.sin α₀ = same_square _ _ (mul-pos sr (radius_pos c)) hs
+            (by_real （ ap (λ (x : ℝ). Real.sin αr * Real.sin αr * x) (radius_sq c) ， ap (λ (x : ℝ). x * x) k ，
+              ap (λ (x : ℝ). Real.sin αr * Real.sin αr * (Real.cos α₀ * Real.cos α₀) * x) (Real.sin-sq-add-cos-sq c) ，
+              （ ap (λ (x : ℝ). Real.sin αr * Real.sin αr * x) (Real.sin-sq-add-cos-sq α₀) ， ap (λ (x : ℝ). Real.sin α₀ * Real.sin α₀ * x) (Real.sin-sq-add-cos-sq αr) ） ） (reify reals) tt) in
+      let q = ne_of_gt (radius_pos c) in
+      let v : 𝟙 / r c ≡ Real.sin αr / Real.sin α₀ =
+            field_simp (in_field ℝ ⨾ q ⨾ ne_of_gt sr) (reify terms) found tt ∙ ap (λ (x : ℝ). Real.sin αr / x) u in
+      let w' : Real.cos α₀ * Real.cos (lon 𝟘 α₀ c) ≡ Real.cos αr = mul_left_cancel₀ (ne_of_gt hs)
+            (by_real （ ap (λ (x : ℝ). Real.cos α₀ * Real.cos (lon 𝟘 α₀ c) * x) u ， ap (λ (x : ℝ). Real.sin αr * Real.cos α₀ * x) (sphere_lon c).0 ， k ） (reify reals) tt) in
+      let w : Real.cos (lon 𝟘 α₀ c) ≡ Real.cos αr / Real.cos α₀ =
+            field_simp (in_field ℝ ⨾ ne_of_gt hc) (reify terms) found tt ∙ ap (λ (x : ℝ). x / Real.cos α₀) w' in
+      let l0 : 𝟘 ≤ lon 𝟘 α₀ c = by_real （ lon_up 𝟘 c c0 ， lon_zero flat hs hc ） (reify reals) tt in
+      let l1 : lon 𝟘 α₀ c ≤ π = by_real （ lon_up c π (by_real （ c1 ， pp ） (reify reals) tt) ， half_turn ） (reify reals) tt in
+      let long : Real.arccos (Real.cos αr / Real.cos α₀) ≡ lon 𝟘 α₀ c = ap Real.arccos (sym w) ∙ Real.arccos-cos l0 l1 in
+      let i0 : 𝟘 ≤ iso 𝟘 α₀ c = subst (λ (x : ℝ). 𝟘 ≤ x) (sym (sphere_iso c)) (Real.arsinh_nonneg_iff.1 (le_of_lt (div-pos (mul-pos hc sc) (radius_pos c)))) in
+      let ch : Real.cosh (iso 𝟘 α₀ c) ≡ Real.sin αr / Real.sin α₀ =
+            ap Real.cosh (sphere_iso c) ∙ Real.cosh-arsinh _ ∙ (unfold steepness in root_steep c) ∙ v in
+      let high : Real.arcosh (Real.sin αr / Real.sin α₀) ≡ iso 𝟘 α₀ c = ap Real.arcosh (sym ch) ∙ Real.arcosh-cosh i0 in
+      by_real （ long ， ap (λ (x : ℝ). Real.tan αr * x) high ） (reify reals) tt
+
+  -- The point of the first revolution with the same position on the closed great circle.
+  whole : ℝ → ℤ
+  whole x = ⌊ x / (# 2 * π) ⌋
+
+  back : ℝ → ℝ
+  back x = x - # 2 * π * ℤ↑ (whole x)
+
+  back_range : (x : ℝ) → 𝟘 ≤ back x × back x < # 2 * π
+  unfolding back whole
+  back_range x =
+      let p : 𝟘 < # 2 * π = by_real Real.pi-pos (reify reals) tt in
+      let q = x / (# 2 * π) in
+      let e : q * (# 2 * π) ≡ x = field_simp (in_field ℝ ⨾ ne_of_gt p) (reify terms) found tt in
+      let a : 𝟘 ≤ q - ℤ↑ ⌊ q ⌋ = by_real (Int.floor-le q) (reify reals) tt in
+      let b : 𝟘 < ℤ↑ ⌊ q ⌋ + 𝟙 - q = by_real (Int.lt-floor-add-one q) (reify reals) tt in
+      (by_real （ a ✕ p ， e ） (reify reals) tt, by_real （ b ✕ p ， e ） (reify reals) tt)
+
+  moved : (T : ℝ) (m : ℤ) (x : ℝ) → crossing 𝟘 α₀ T (x + # 2 * π * ℤ↑ m) ≡ crossing 𝟘 α₀ T x + # 2 * π * ℤ↑ m
+  moved T m x =
+      let e : ℤ↑ m * lon 𝟘 α₀ (# 2 * π) ≡ ℤ↑ m * (# 2 * π) = ap (λ (y : ℝ). ℤ↑ m * y) sphere_turn in
+      let h : crossing 𝟘 α₀ T (x + # 2 * π * ℤ↑ m) ≡ crossing 𝟘 α₀ T x + ℤ↑ m * lon 𝟘 α₀ (# 2 * π) = unfold turn in shift flat hs hc T m x in
+      by_real （ h ， e ） (reify reals) tt
+
+  same_spot : (y z : ℝ) (m : ℤ) → 𝟘 ≤ y → y < # 2 * π → 𝟘 ≤ z → z < # 2 * π → y - z ≡ # 2 * π * ℤ↑ m → y ≡ z
+  same_spot y z m a b c d e =
+      let far : (n : ℤ) → # 0 < n → 𝟙 ≤ ℤ↑ {R = ℝ} n = λ n h.
+            by_real （ (Int.cast-le {R = ℝ}).1 (let k : # 1 ≤ n = omega (all_arith, h) in k) ， Int.cast-one {R = ℝ} ） (reify reals) tt in
+      by_em (m ≡ # 0) (λ h. by_real （ e ， ap (λ (n : ℤ). # 2 * π * ℤ↑ n) h ， Int.cast-zero {R = ℝ} ， ap (λ (u : ℝ). # 2 * π * u) (Int.cast-zero {R = ℝ}) ） (reify reals) tt)
+        λ n. or_elim (lt-or-gt_of_ne n)
+          (λ l.
+            let t : 𝟙 ≤ ℤ↑ {R = ℝ} (- m) = far (- m) (omega (all_arith, l)) in
+            let u : 𝟘 ≤ - ℤ↑ {R = ℝ} m - 𝟙 = by_real （ t ， Int.cast-neg {R = ℝ} m ） (reify reals) tt in
+            by_real （ u ✕ Real.pi-pos ， e ， a ， d ） (reify reals) tt)
+          λ l.
+            let u : 𝟘 ≤ ℤ↑ {R = ℝ} m - 𝟙 = by_real (far m l) (reify reals) tt in
+            by_real （ u ✕ Real.pi-pos ， e ， b ， c ） (reify reals) tt
+
+  -- On the sphere the crossings on one sheet are the common points of the complete curves on the closed great circle.
+  pub sphere_points : (T ξ : ℝ) (S : Finset ℝ) → ((σ : ℝ) → σ ∈ S ↔ crossing 𝟘 α₀ T σ ≡ ξ)
+      → ∃ λ (P : Finset ℝ). ((σ : ℝ) → σ ∈ P ↔ ((𝟘 ≤ σ × σ < # 2 * π) × ∃ λ (k : ℤ). crossing 𝟘 α₀ T σ ≡ ξ + # 2 * π * ℤ↑ k)) × ♯ P ≡ ♯ S
+  unfolding back
+  sphere_points T ξ S mem =
+      let home : (x : ℝ) → crossing 𝟘 α₀ T x ≡ crossing 𝟘 α₀ T (back x) + # 2 * π * ℤ↑ (whole x) = λ x.
+            ap (crossing 𝟘 α₀ T) (shape x) ∙ moved T (whole x) (back x) in
+      ∣ (Finset.image back S,
+        ((λ y.
+          (λ h. obtain (Finset.mem-image.0 h) λ x hx.
+              let e = (mem x).0 hx.0 in
+              subst (λ (z : ℝ). (𝟘 ≤ z × z < # 2 * π) × ∃ λ (k : ℤ). crossing 𝟘 α₀ T z ≡ ξ + # 2 * π * ℤ↑ k) hx.1
+                (back_range x, ∣ (- whole x, by_real （ home x ， e ， ap (λ (u : ℝ). # 2 * π * u) (Int.cast-neg {R = ℝ} (whole x)) ） (reify reals) tt) ∣₁),
+            λ h. obtain h.1 λ k hk.
+              let c = Int.cast-neg {R = ℝ} k in
+              let x = y + # 2 * π * ℤ↑ (- k) in
+              let e : crossing 𝟘 α₀ T x ≡ ξ = by_real （ moved T (- k) y ， hk ， ap (λ (u : ℝ). # 2 * π * u) c ） (reify reals) tt in
+              let b = back_range x in
+              let f : ℤ↑ {R = ℝ} (- k - whole x) ≡ ℤ↑ (- k) - ℤ↑ (whole x) = Int.cast-sub (- k) (whole x) in
+              Finset.mem-image.1 ∣ (x, ((mem x).1 e,
+                same_spot (back x) y (- k - whole x) b.0 b.1 h.0.0 h.0.1 (by_real （ shape x ， ap (λ (u : ℝ). # 2 * π * u) f ） (reify reals) tt))) ∣₁)),
+          Finset.card-image_of_InjOn (InjOn.fold λ x hx z hz e.
+            let a = (mem x).0 (Finset.mem-coe.0 hx) in
+            let b = (mem z).0 (Finset.mem-coe.0 hz) in
+            by_real （ home x ， home z ， ap (crossing 𝟘 α₀ T) e ， a ， b ， （ e ， shape x ， shape z ） ） (reify reals) tt))) ∣₁
+    where
+      shape : (x : ℝ) → x ≡ back x + # 2 * π * ℤ↑ (whole x)
+      shape x = by_real tt (reify reals) tt

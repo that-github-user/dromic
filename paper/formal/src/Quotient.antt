@@ -1,0 +1,214 @@
+-- The quotient of two sums over fixed samples (Lemma 6 of the theory paper, Proposition 7 of the
+-- algorithm manuscript).
+from crossings.Ellipse use a_ne, away, cauchy, joukowski, joukowski_differentiable, joukowski_rate, on_circle, rate_differentiable, separated
+from crossings.Nodes use angle, cheb, node, on_ellipse, partial, weight
+from mathlib.Algebra.Arithmetic.NatCast use #◌, ℕ↑
+from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∑∈
+from mathlib.Algebra.Group.Basic use sub-eq-zero
+from mathlib.Algebra.Group.DivInvMonoid use div-eq-mul-inv, inv-eq_of_mul-eq-one_right
+from mathlib.Algebra.Group.Monoid use one-mul
+from mathlib.Algebra.Group.Semigroup use mul_comm
+from mathlib.Algebra.GroupWithZero.Units.Basic use div-eq_iff
+from mathlib.Analysis.Calculus.FDeriv.Defs use DifferentiableOn
+from mathlib.Analysis.Normed.Group.Basic use mem-sphere-zero_iff_norm
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.SpecialFunctions.Complex.CircleMap use circle_map, circle_map-zero, norm-circle_map-zero
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）
+from mathlib.Data.Set.Defs use Set
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.CircleIntegral use CircleIntegrable, circle_integral, circle_integral-integral-const-mul, circle_integral-integral-fun-sum, circle_integral-integral-sub, circle_integral-integral_congr, ∮
+from mathlib.Order.Defs.PartialOrder use ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, refl, subst, sym, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌⁻¹, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Casts use push_cast
+from mathlib.SolverAdapter.Shut use marked
+from mathlib.Topology.Defs.Basic use IsOpen
+mod CircleIntegrable where
+  pub from mathlib.MeasureTheory.Integral.CircleIntegral.CircleIntegrable use const-smul, sub
+mod Complex where
+  pub from mathlib.Analysis.Complex.Exponential.Complex use exp, exp-neg
+  pub from mathlib.Analysis.Complex.Trigonometric.Complex use of_real-cos, two-cos
+  pub from mathlib.Basic.Complex.Basic.Complex use I, of_real-eq-zero, of_real-one
+mod ContinuousAt where
+  pub from mathlib.Topology.ContinuousOn.ContinuousAt use continuous_within_at
+mod ContinuousOn where
+  pub from mathlib.MeasureTheory.Integral.CircleIntegral.ContinuousOn use circle_integrable
+  pub from mathlib.Topology.Defs.Filter.ContinuousOn use fold
+mod DifferentiableAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Inv.DifferentiableAt use div
+  pub from mathlib.Analysis.Calculus.FDeriv.Add.DifferentiableAt use sub-const
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableAt use continuous_at
+  pub from mathlib.Analysis.Calculus.FDeriv.Comp.DifferentiableAt use comp
+  pub from mathlib.Analysis.Calculus.FDeriv.Mul.DifferentiableAt use mul
+mod DifferentiableOn where
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableOn use differentiable_at
+mod EqOn where
+  pub from mathlib.Data.Set.Operations.EqOn use fold
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-add_distrib, sum_congr
+  pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use mul-sum
+  pub from mathlib.Data.Finset.Range.Finset use mem-range, range
+mod IsOpen where
+  pub from mathlib.Topology.Neighborhoods.IsOpen use mem-nhds
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos
+
+-- body
+-- The points of the segment between the foci are the images of the unit circle.
+pub segment : (h θ : ℝ) → joukowski h (circle_map 𝟘 𝟙 θ) ≡ ↑ℂ h * ↑ℂ (Real.cos θ)
+unfolding joukowski
+segment h θ =
+    let e : circle_map 𝟘 𝟙 θ ≡ Complex.exp (↑ℂ θ * Complex.I) =
+          circle_map-zero 𝟙 θ ∙ rw Complex.of_real-one (one-mul {M = ℂ} _) in
+    let f : (Complex.exp (↑ℂ θ * Complex.I)) ⁻¹ ≡ Complex.exp (- ↑ℂ θ * Complex.I) =
+          sym (Complex.exp-neg _) ∙ ap Complex.exp (by_ring (reify terms) tt) in
+    let c : # 2 * ↑ℂ (Real.cos θ) ≡ Complex.exp (↑ℂ θ * Complex.I) + Complex.exp (- ↑ℂ θ * Complex.I) =
+          rw (Complex.of_real-cos θ) (Complex.two-cos (↑ℂ θ)) in
+    let k : ↑ℂ (h / # 2) ≡ ↑ℂ h / # 2 = marked (simp push_cast refl) in
+    rw (e, f, k) (half_product (↑ℂ h) _ _ c)
+    where
+      half_product : (a k u : ℂ) → # 2 * k ≡ u → a / # 2 * u ≡ a * k
+      half_product a k u q = rw (← q) (by_field (reify terms) tt)
+
+-- Partial fractions for two poles.
+two_poles : (r u t p q c h : ℂ) → t - p ≢ 𝟘 → t - q ≢ 𝟘 → p - q ≢ 𝟘
+    → r * (u / (t - p)) * (c * (h * (t - q) ⁻¹))
+      ≡ c * h * (p - q) ⁻¹ * (r * (u / (t - p)) - r * (u / (t - q)))
+two_poles r u t p q c h h1 h2 h3 = field_simp (in_field ℂ ⨾ h1 ⨾ h2 ⨾ h3) (reify terms) found tt
+
+scaled_pole : (t v h : ℂ) → h ≢ 𝟘 → t - h * v ≢ 𝟘 → (t / h - v) ⁻¹ ≡ h * (t - h * v) ⁻¹
+scaled_pole t v h h0 h1 =
+    inv-eq_of_mul-eq-one_right (field_simp (in_field ℂ ⨾ h0 ⨾ h1) (reify terms) found tt)
+
+reciprocal : (a p s : ℂ) → p * s ≡ 𝟙 → a / p ≡ a * s
+reciprocal a p s e = div-eq-mul-inv a p ∙ ap (λ (v : ℂ). a * v) (inv-eq_of_mul-eq-one_right e)
+
+combine : (k u v c h p q : ℂ) → p - q ≢ 𝟘
+    → k * (u * (c * (h * (p - q) ⁻¹)) + c * h * (v / (q - p))) ≡ c * h * (p - q) ⁻¹ * (k * u - k * v)
+combine k u v c h p q h1 =
+    let h2 : q - p ≢ 𝟘 = λ z. h1 (sub-eq-zero.1 (sym (sub-eq-zero.0 z))) in
+    let e : (q - p) ⁻¹ ≡ - (p - q) ⁻¹ =
+          inv-eq_of_mul-eq-one_right (field_simp (in_field ℂ ⨾ h1) (reify terms) found tt) in
+    ap (λ (w : ℂ). k * (u * (c * (h * (p - q) ⁻¹)) + c * h * w)) (div-eq-mul-inv v (q - p) ∙ ap (λ (w : ℂ). v * w) e)
+      ∙ by_ring (reify terms) tt
+
+-- The samples t_i = h cos((2 i + 1) π / (2 J)).
+unfoldable pub sample : ℝ → ℕ → ℕ → ℂ
+sample h J i = ↑ℂ h * node J i
+
+unfoldable pub coefficient : ℝ → ℕ → ℕ → ℂ
+coefficient h J i = ↑ℂ (weight J i) / ℕ↑ J * ↑ℂ h
+
+mod _ {h R : ℝ} {V : Set ℂ} (h0 : 𝟘 < h) (hR : 𝟙 < R) (hV : IsOpen V)
+    (inside : (ζ : ℂ) → 𝟙 ≤ ‖ ζ ‖ → ‖ ζ ‖ ≤ R → joukowski h ζ ∈ V) (J : ℕ) (hJ : 0 < J) where
+  h_ne : h ≢ 𝟘
+  h_ne = ne_of_gt h0
+
+  hc_ne : ↑ℂ h ≢ 𝟘
+  hc_ne z = h_ne (Complex.of_real-eq-zero.0 z)
+
+  at_node : (t : ℂ) (i : ℕ) → t / ↑ℂ h ≡ node J i → t - sample h J i ≡ 𝟘
+  unfolding sample
+  at_node t i z = sub-eq-zero.1 ((div-eq_iff hc_ne).0 z ∙ mul_comm (node J i) (↑ℂ h))
+
+  root : ℕ → ℂ
+  root i = circle_map 𝟘 𝟙 (angle J i)
+
+  root_norm : (i : ℕ) → ‖ root i ‖ ≡ 𝟙
+  unfolding root
+  root_norm i = norm-circle_map-zero 𝟙 _ ∙ by_real tt (reify reals) tt
+
+  sample_is : (i : ℕ) → joukowski h (root i) ≡ sample h J i
+  unfolding root sample node
+  sample_is i = segment h (angle J i)
+
+  -- On the circle |ζ| = R the point J(ζ) is no point of the segment between the foci.
+  pub off_segment : (a ζ : ℂ) → ‖ a ‖ ≡ 𝟙 → ‖ ζ ‖ ≡ R → joukowski h ζ - joukowski h a ≢ 𝟘
+  off_segment a ζ ha hζ =
+      let o = on_circle h_ne hR ha ζ hζ in
+      separated h a ζ h_ne (a_ne h_ne hR ha) o.0 o.1 o.2
+
+  pub pole_integrable : (U : ℂ → ℂ) (a : ℂ) → DifferentiableOn ℂ U V → ‖ a ‖ ≡ 𝟙
+      → CircleIntegrable (λ ζ. joukowski_rate h ζ * (U (joukowski h ζ) / (joukowski h ζ - joukowski h a))) 𝟘 R
+  pole_integrable U a hU ha =
+      ContinuousOn.circle_integrable (by_real hR (reify reals) tt)
+        (ContinuousOn.fold λ ζ hζ.
+          let e = mem-sphere-zero_iff_norm.0 hζ in
+          let low : 𝟙 ≤ ‖ ζ ‖ = by_real （ e ， hR ） (reify reals) tt in
+          let high : ‖ ζ ‖ ≤ R = by_real e (reify reals) tt in
+          let o : ζ ≢ 𝟘 = away h_ne hR hV inside ζ low in
+          let d = joukowski_differentiable h ζ o in
+          ContinuousAt.continuous_within_at
+            (DifferentiableAt.continuous_at
+              (DifferentiableAt.mul (rate_differentiable h ζ o)
+                (DifferentiableAt.div
+                  (DifferentiableAt.comp ζ (DifferentiableOn.differentiable_at hU (IsOpen.mem-nhds hV (inside ζ low high))) d)
+                  (DifferentiableAt.sub-const d (joukowski h a))
+                  (off_segment a ζ ha e)))))
+
+  mod _ (U : ℂ → ℂ) (b : ℂ) (hU : DifferentiableOn ℂ U V) (hb : ‖ b ‖ ≡ 𝟙)
+      (apart : (i : ℕ) → i < J → joukowski h b ≢ sample h J i) where
+    part : ℕ → ℂ → ℂ
+    part i ζ = coefficient h J i * (joukowski h b - sample h J i) ⁻¹
+        * (joukowski_rate h ζ * (U (joukowski h ζ) / (joukowski h ζ - joukowski h b))
+          - joukowski_rate h ζ * (U (joukowski h ζ) / (joukowski h ζ - joukowski h (root i))))
+
+    pointwise : (ζ : ℂ) → ‖ ζ ‖ ≡ R
+        → joukowski_rate h ζ * (U (joukowski h ζ) / (joukowski h ζ - joukowski h b)) / cheb J (joukowski h ζ / ↑ℂ h)
+          ≡ ∑∈ (Finset.range J) λ i. part i ζ
+    unfolding part coefficient sample
+    pointwise ζ e =
+        let t = joukowski h ζ in
+        let x = t / ↑ℂ h in
+        let A = joukowski_rate h ζ * (U t / (t - joukowski h b)) in
+        let far : (i : ℕ) → t - sample h J i ≢ 𝟘 =
+              λ i. subst (λ (q : ℂ). t - q ≢ 𝟘) (sample_is i) (off_segment (root i) ζ (root_norm i) e) in
+        let hx : (i : ℕ) → i < J → x ≢ node J i = λ i _ z. far i (at_node t i z) in
+        reciprocal A (cheb J x) _ (partial J hJ x hx)
+          ∙ Finset.mul-sum (Finset.range J) _ A
+          ∙ Finset.sum_congr refl λ i hi.
+              ap (λ (v : ℂ). A * (↑ℂ (weight J i) / ℕ↑ J * v)) (scaled_pole t (node J i) (↑ℂ h) hc_ne (far i))
+                ∙ two_poles (joukowski_rate h ζ) (U t) t (joukowski h b) (sample h J i) (↑ℂ (weight J i) / ℕ↑ J) (↑ℂ h)
+                    (off_segment b ζ hb e) (far i) (λ z. apart i (Finset.mem-range.0 hi) (sub-eq-zero.0 z))
+                ∙ rw (sample_is i) refl
+
+    -- The integral over the ellipse is a sum over the samples.
+    pub residues :
+        ∮ 𝟘 R (λ ζ. joukowski_rate h ζ * (U (joukowski h ζ) / (joukowski h ζ - joukowski h b)) / cheb J (joukowski h ζ / ↑ℂ h))
+          ≡ # 2 * ↑ℂ π * Complex.I
+            * (U (joukowski h b) / cheb J (joukowski h b / ↑ℂ h)
+              + ∑∈ (Finset.range J) λ i. coefficient h J i * (U (sample h J i) / (sample h J i - joukowski h b)))
+    unfolding part coefficient sample
+    residues =
+        let k : ℂ = # 2 * ↑ℂ π * Complex.I in
+        let n = joukowski h b in
+        let away' : (i : ℕ) → i ∈ Finset.range J → n - sample h J i ≢ 𝟘 =
+              λ i hi z. apart i (Finset.mem-range.0 hi) (sub-eq-zero.0 z) in
+        let whole = partial J hJ (n / ↑ℂ h) (λ i hi z. away' i (Finset.mem-range.1 hi) (at_node n i z)) in
+        circle_integral-integral_congr (by_real hR (reify reals) tt)
+            (EqOn.fold λ ζ hζ. pointwise ζ (mem-sphere-zero_iff_norm.0 hζ))
+          ∙ circle_integral-integral-fun-sum {s = Finset.range J} {f = part} {c = 𝟘} {R = R}
+              (λ i hi. CircleIntegrable.const-smul {a = coefficient h J i * (n - sample h J i) ⁻¹}
+                (CircleIntegrable.sub (pole_integrable U b hU hb) (pole_integrable U (root i) hU (root_norm i))))
+          ∙ Finset.sum_congr refl (λ i hi.
+              circle_integral-integral-const-mul (coefficient h J i * (n - sample h J i) ⁻¹) _ 𝟘 R
+                ∙ ap (λ (v : ℂ). coefficient h J i * (n - sample h J i) ⁻¹ * v)
+                    (circle_integral-integral-sub (pole_integrable U b hU hb) (pole_integrable U (root i) hU (root_norm i))
+                      ∙ ap₂ (λ (u v : ℂ). u - v) (cauchy h_ne hR hV inside U b hU hb)
+                          (cauchy h_ne hR hV inside U (root i) hU (root_norm i) ∙ ap (λ (v : ℂ). k * U v) (sample_is i)))
+                ∙ ap (λ (v : ℂ). ↑ℂ (weight J i) / ℕ↑ J * ↑ℂ h * v * (k * U n - k * U (sample h J i))) refl)
+          ∙ sym
+              (ap (λ (v : ℂ). k * (v + ∑∈ (Finset.range J) λ i. coefficient h J i * (U (sample h J i) / (sample h J i - n))))
+                  (reciprocal (U n) (cheb J (n / ↑ℂ h)) _ whole ∙ Finset.mul-sum (Finset.range J) _ (U n))
+                ∙ ap (λ (v : ℂ). k * v) (sym Finset.sum-add_distrib)
+                ∙ Finset.mul-sum (Finset.range J) _ k
+                ∙ Finset.sum_congr refl λ i hi.
+                    ap (λ (v : ℂ). k * (U n * (↑ℂ (weight J i) / ℕ↑ J * v) + ↑ℂ (weight J i) / ℕ↑ J * ↑ℂ h * (U (sample h J i) / (sample h J i - n))))
+                        (scaled_pole n (node J i) (↑ℂ h) hc_ne (away' i hi))
+                      ∙ combine k (U n) (U (sample h J i)) (↑ℂ (weight J i) / ℕ↑ J) (↑ℂ h) n (sample h J i) (away' i hi))

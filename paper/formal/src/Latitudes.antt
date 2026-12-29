@@ -1,0 +1,130 @@
+-- Two points of the auxiliary sphere, given by their reduced latitudes. s and t are the sines of the latitudes, and β * β is the product of the cosines.
+-- C is the cosine of the arc between the points. `zone` is cos² of the latitude in the direction of the chord point (1 - τ) p₁ + τ p₂.
+-- A moment is the integral of a function of `zone` with one of the kernels of the chord as weight.
+from crossings.Chord use Core, cont_inverse, d_inverse, gap, inverse_is, inverse_pos, root_le
+unfoldable from crossings.Chord use size
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_nonneg, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Defs use le_of_mul-le-mul_left
+from mathlib.Algebra.Order.Ring.Abs use abs-mul-abs_self
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use ∫⟨◌⋯◌⟩
+from mathlib.Order.Defs.PartialOrder use le_of_lt
+from mathlib.Prelude.Base use -◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌⁻¹, ◌≡◌, ◌≤◌, ⟨◌⟩, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use ◌✕◌
+from mathlib.SolverAdapter.Search.Analysis use continuity
+from mathlib.Topology.Defs.Basic use Continuous
+from mathlib.Topology.Defs.Filter use ContinuousAt
+mod Continuous where
+  pub from mathlib.Topology.Algebra.Group.Defs.Continuous use sub
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use mul
+  pub from mathlib.Topology.Continuous.Continuous use const, continuous_at, iff_ContinuousAt
+mod ContinuousAt where
+  pub from mathlib.Topology.Continuous.ContinuousAt use comp
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use const-sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, continuous_at
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul
+
+-- body
+pub record Latitudes : Type 0 where
+  pub s : ℝ
+  pub t : ℝ
+  pub β : ℝ
+  pub β0 : 𝟘 < β
+  pub s1 : s * s < 𝟙
+  pub t1 : t * t < 𝟙
+  pub is : β * β * (β * β) ≡ (𝟙 - s * s) * (𝟙 - t * t)
+
+-- The second point and the antipode of the first one.
+unfoldable pub opposite : Latitudes → Latitudes
+opposite P = record { s = P.t; t = - P.s; β = P.β; β0 = P.β0; s1 = P.t1; t1 = by_real P.s1 (reify reals) tt; is = by_real P.is (reify reals) tt }
+
+abbrev pub level : Latitudes → ℝ → ℝ
+level P τ = (𝟙 - τ) * P.s + τ * P.t
+
+unfoldable pub zone : Latitudes → ℝ → ℝ → ℝ
+zone P C τ = 𝟙 - level P τ * level P τ * (size C τ) ⁻¹
+
+-- C is the cosine of an arc between points with these latitudes. The two points are neither equal nor opposite to each other.
+abbrev pub Inside : Latitudes → ℝ → Type 0
+Inside P C = (- 𝟙 < C × C < 𝟙) × ∣ C - P.s * P.t ∣ ≤ P.β * P.β
+
+mod _ (P : Latitudes) where
+  pub product_top : P.β * P.β ≤ 𝟙 - ∣ P.s * P.t ∣
+  product_top =
+      let u = ∣ P.s * P.t ∣ in
+      let u0 : 𝟘 ≤ u = abs_nonneg (P.s * P.t) in
+      let uu : u * u ≡ P.s * P.t * (P.s * P.t) = abs-mul-abs_self (P.s * P.t) in
+      let a : u ≤ 𝟙 = root_le u 𝟙 (by_real tt (reify reals) tt) (by_real （ uu ， le_of_lt P.s1 ， le_of_lt P.t1 ， (let j : 𝟘 ≤ 𝟙 - P.s * P.s = by_real P.s1 (reify reals) tt in j) ✕ (let j : 𝟘 ≤ P.t * P.t = by_real tt (reify reals) tt in j) ） (reify reals) tt) in
+      root_le (P.β * P.β) (𝟙 - u) (by_real a (reify reals) tt)
+        (by_real （ P.is ， uu ， (let j : 𝟘 ≤ (P.s - P.t) * (P.s - P.t) = by_real tt (reify reals) tt in j) ， (let j : 𝟘 ≤ (P.s + P.t) * (P.s + P.t) = by_real tt (reify reals) tt in j) ） (reify reals) tt)
+
+  mod _ {C : ℝ} (low : - 𝟙 < C) (top : C ≤ 𝟙) where
+    pub zone_top' : (τ : ℝ) → zone P C τ ≤ 𝟙
+    unfolding zone
+    zone_top' τ = by_real ((let j : 𝟘 ≤ level P τ * level P τ = by_real tt (reify reals) tt in j) ✕ le_of_lt (inverse_pos low top τ)) (reify reals) tt
+
+    pub d_zone' : (τ : ℝ) → HasDerivAt (λ (y : ℝ). zone P y τ) ((𝟙 - zone P C τ) * (gap τ * (size C τ) ⁻¹)) C
+    unfolding zone
+    d_zone' τ = HasDerivAt.congr_deriv (HasDerivAt.const-sub 𝟙 (HasDerivAt.const-mul (level P τ * level P τ) (d_inverse low top τ))) (by_real tt (reify reals) tt)
+
+    pub cont_zone' : Continuous (zone P C)
+    unfolding zone
+    cont_zone' = Continuous.sub Continuous.const (Continuous.mul (search continuity) (cont_inverse low top))
+
+  mod _ {C : ℝ} (o : Inside P C) where
+    pub cosine_low : - 𝟙 < C
+    cosine_low = o.0.0
+
+    pub cosine_top : C < 𝟙
+    cosine_top = o.0.1
+
+    pub zone_top : (τ : ℝ) → zone P C τ ≤ 𝟙
+    zone_top τ = zone_top' o.0.0 (le_of_lt o.0.1) τ
+
+    pub zone_low : (τ : ℝ) → 𝟘 ≤ zone P C τ
+    unfolding zone
+    zone_low τ =
+        let a = 𝟙 - P.s * P.s in let c = 𝟙 - P.t * P.t in let e = C - P.s * P.t in let p = 𝟙 - τ in
+        let a0 : 𝟘 < a = by_real P.s1 (reify reals) tt in
+        let ee : e * e ≤ a * c = by_real （ P.is ， (let j : 𝟘 ≤ P.β * P.β - ∣ e ∣ = by_real o.1 (reify reals) tt in j) ✕ (let j : 𝟘 ≤ P.β * P.β + ∣ e ∣ = by_real （ o.1 ， abs_nonneg e ） (reify reals) tt in j) ， abs-mul-abs_self e ） (reify reals) tt in
+        let whole : 𝟘 ≤ a * (a * (p * p) + # 2 * e * (p * τ) + c * (τ * τ)) =
+              by_real （ (let j : 𝟘 ≤ (a * p + e * τ) * (a * p + e * τ) = by_real tt (reify reals) tt in j) ， (let j : 𝟘 ≤ a * c - e * e = by_real ee (reify reals) tt in j) ✕ (let j : 𝟘 ≤ τ * τ = by_real tt (reify reals) tt in j) ） (reify reals) tt in
+        let part : 𝟘 ≤ a * (p * p) + # 2 * e * (p * τ) + c * (τ * τ) = le_of_mul-le-mul_left (by_real whole (reify reals) tt) a0 in
+        let is : size C τ - level P τ * level P τ ≡ a * (p * p) + # 2 * e * (p * τ) + c * (τ * τ) = unfold size in (by_real tt (reify reals) tt) in
+        by_real （ (let j : 𝟘 ≤ size C τ - level P τ * level P τ = by_real （ is ， part ） (reify reals) tt in j) ✕ le_of_lt (inverse_pos cosine_low (le_of_lt cosine_top) τ) ， inverse_is cosine_low (le_of_lt cosine_top) τ ） (reify reals) tt
+
+    pub d_zone : (τ : ℝ) → HasDerivAt (λ (y : ℝ). zone P y τ) ((𝟙 - zone P C τ) * (gap τ * (size C τ) ⁻¹)) C
+    d_zone τ = d_zone' o.0.0 (le_of_lt o.0.1) τ
+
+    pub cont_zone : Continuous (zone P C)
+    cont_zone = cont_zone' o.0.0 (le_of_lt o.0.1)
+
+-- A function of `zone` with its derivative, and a bound for both on [-1, 1]. The values of `zone` lie between 0 and 1, and slightly below 0 for a value of C
+-- that no difference of the longitudes gives.
+pub record Smooth (h h' : ℝ → ℝ) (B : ℝ) : Type 0 where
+  pub rate : (z : ℝ) → z ≤ 𝟙 → HasDerivAt h (h' z) z
+  pub cont : (z : ℝ) → z ≤ 𝟙 → ContinuousAt h' z
+  pub near : (z : ℝ) → - 𝟙 ≤ z → z ≤ 𝟙 → ∣ h z ∣ ≤ B
+  pub near' : (z : ℝ) → - 𝟙 ≤ z → z ≤ 𝟙 → ∣ h' z ∣ ≤ B
+
+unfoldable pub moment : Latitudes → (ℝ → ℝ) → Core → ℝ → ℝ
+moment P h M C = ∫⟨ 𝟘 ⋯ 𝟙 ⟩ λ τ. h (zone P C τ) * M.c C τ
+
+-- The function whose moment with the next kernel is the derivative of the moment of h.
+abbrev pub lower : (ℝ → ℝ) → (ℝ → ℝ) → ℝ → ℝ → ℝ
+lower h h' ρ z = h z - (𝟙 - z) * h' z * ρ ⁻¹
+
+mod _ (P : Latitudes) {h h' : ℝ → ℝ} {B : ℝ} (S : Smooth h h' B) (M : Core) where
+  pub cont_part' : {C : ℝ} → - 𝟙 < C → C ≤ 𝟙 → Continuous λ (τ : ℝ). h (zone P C τ) * M.c C τ
+  cont_part' {C} a b =
+      Continuous.mul (Continuous.iff_ContinuousAt.1 λ τ. ContinuousAt.comp {g = h} (HasDerivAt.continuous_at (S.rate _ (zone_top' P a b τ))) (Continuous.continuous_at (cont_zone' P a b))) (M.cont C a b)
+
+  pub cont_part : {C : ℝ} → Inside P C → Continuous λ (τ : ℝ). h (zone P C τ) * M.c C τ
+  cont_part o = cont_part' o.0.0 (le_of_lt o.0.1)

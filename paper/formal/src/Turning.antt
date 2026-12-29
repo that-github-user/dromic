@@ -1,0 +1,177 @@
+-- The turning points of the crossing function on the axes, and its isolated critical points.
+from crossings.Slope use Near, near_open, near_of, near_both, near_weaken, on_im_im
+from crossings.Root use root, root_sq, slit_nonzero
+from crossings.Strip use R, w, c, Dom, c_root, R_slit, w_pos, c_differentiable, dom_open, in_dom
+from crossings.Longitude use slope
+from crossings.Axes use G, G', gap
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Group.Defs use sub_self
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero
+from mathlib.Algebra.GroupWithZero.Defs use mul_left_cancel₀
+from mathlib.Algebra.GroupWithZero.Units.Basic use eq-div_iff
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Star.Basic use conj
+from mathlib.Analysis.Analytic.Basic use AnalyticAt
+from mathlib.Analysis.Normed.Group.Basic use norm-neg, norm-zero
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, max, min, obtain, or_elim, or_inr, out_all, out_eq, out_ne, suppose_not, sym, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+mod AnalyticAt where
+  pub from mathlib.Analysis.Analytic.Constructions.AnalyticAt use const
+  pub from mathlib.Analysis.Analytic.IsolatedZeros.AnalyticAt use Eventually-eq-or-Eventually-ne
+mod Complex where
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm_real
+  pub from mathlib.Analysis.Complex.Trigonometric.Complex use cos, cos-add, cos-of_real-re, cos-sub, sin, sin-of_real-re, sin-sq-add-cos-sq
+  pub from mathlib.Basic.Complex.Basic.Complex use I, of_real-mul
+mod DifferentiableAt where
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableAt use differentiable_within_at
+mod DifferentiableOn where
+  pub from mathlib.Analysis.Calculus.FDeriv.Defs.DifferentiableOn use fold
+  pub from mathlib.Analysis.Complex.CauchyIntegral.DifferentiableOn use analytic_at
+mod Eventually where
+  pub from mathlib.Topology.NhdsWithin.Eventually use nhds_within_iff
+mod IsOpen where
+  pub from mathlib.Topology.Neighborhoods.IsOpen use mem-nhds
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cosh, cosh-sq, sin, sin-two-mul, sinh
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+  pub from mathlib.Analysis.Real.Pi.Bounds.Real use pi-gt-three
+  pub from mathlib.Analysis.Real.Sqrt.Real use sq-sqrt, sqrt-pos
+  pub from mathlib.Analysis.SpecialFunctions.Arsinh.Real use arsinh, sinh-arsinh
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use sin-pos_of_pos_of_lt-pi
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp.Real use sinh-pos_iff
+mod Set where
+  pub from mathlib.Order.BooleanAlgebra.Set.Set use mem-compl-singleton_iff
+
+-- body
+mod _ (k E T : ℝ) (k0 : 𝟘 < k) (E1 : E < 𝟙) (T0 : 𝟘 < T) where
+  top : ℝ
+  top = (𝟙 + k * k) / ((T * k) ^ₙ 2 + k * k)
+
+  below : 𝟘 < (T * k) ^ₙ 2 + k * k
+  below = by_real （ k0 ✕ k0 ， square (T * k) ） (reify reals) tt
+
+  top_eq : ((T * k) ^ₙ 2 + k * k) * top ≡ 𝟙 + k * k
+  unfolding top
+  top_eq = field_simp (in_field ℝ ⨾ ne_of_gt below) (reify terms) found tt
+
+  -- For ρ < 1 and slopes above the threshold it vanishes at a point i q of the imaginary axis inside of the domain.
+  pub turning_small : T * k < 𝟙 → max E 𝟘 * (k * k) < (T * k) ^ₙ 2 * (k * k + 𝟙 - max E 𝟘)
+      → ∃ λ (q : ℝ). 𝟘 < q × ↑ℂ q * Complex.I ∈ Dom k E × gap k E T k0 E1 T0 (Real.cosh q) ≡ 𝟘
+  unfolding gap
+  turning_small h l =
+      let ρ0 : 𝟘 < T * k = by_real (T0 ✕ k0) (reify reals) tt in
+      let a : 𝟘 < 𝟙 - T * k = by_real h (reify reals) tt in
+      let t1 : 𝟙 < top = suppose_not λ n.
+            let b : 𝟘 ≤ 𝟙 - top = by_real n (reify reals) tt in
+            by_real （ top_eq ， b ✕ below ， a ✕ ρ0 ， a ） (reify reals) tt in
+      let S = √ (top - 𝟙) in
+      let S2 : S ^ₙ 2 ≡ top - 𝟙 = Real.sq-sqrt (by_real t1 (reify reals) tt) in
+      let S0 : 𝟘 < S = Real.sqrt-pos.1 (by_real t1 (reify reals) tt) in
+      let q = Real.arsinh S in
+      let e : Real.sinh q ≡ S = Real.sinh-arsinh S in
+      let q0 : 𝟘 < q = Real.sinh-pos_iff.0 (rw e S0) in
+      let co : Real.cosh q ^ₙ 2 ≡ top = Real.cosh-sq q ∙ ap (λ (x : ℝ). x ^ₙ 2 + 𝟙) e ∙ by_real S2 (reify reals) tt in
+      let m : k * k * (Real.sinh q * Real.sinh q) < 𝟙 - max E 𝟘 = rw e (suppose_not λ n.
+            let b : 𝟘 ≤ k * k * (S * S) - (𝟙 - max E 𝟘) = by_real n (reify reals) tt in
+            by_real （ b ✕ below ， ap (λ (x : ℝ). k * k * ((T * k) ^ₙ 2 + k * k) * x) S2 ， ap (λ (x : ℝ). k * k * x) top_eq ， l ）
+              (reify reals) tt) in
+      ∣ (q, (q0, in_dom.1 (or_inr (rw (on_im_im q) m)),
+          ap (λ (x : ℝ). 𝟙 + k * k - ((T * k) ^ₙ 2 + k * k) * x) co ∙ by_real top_eq (reify reals) tt)) ∣₁
+
+  no_common : (a b x y C : ℂ) → x ≢ 𝟘 → y ≢ 𝟘 → x * x + y * y ≡ 𝟙 → a * a + b * b ≡ 𝟙 → a * a ≡ C
+      → (a * x - b * y) * (a * x - b * y) ≡ C → (a * x + b * y) * (a * x + b * y) ≡ C → ⊥
+  no_common a b x y C x0 y0 xy ab e₀ e₁ e₂ =
+      let four0 : # 4 * (x * y) ≢ 𝟘 = mul-ne-zero (λ z. by_real (ap (λ (w : ℂ). w.re) z) (reify reals) tt) (mul-ne-zero x0 y0) in
+      let h₁ : (# 4 * (x * y)) * (a * b) ≡ (# 4 * (x * y)) * 𝟘 =
+            ring_using (in_ring ℂ ⨾ e₁ ⨾ e₂) (reify terms) found tt in
+      let p : a * b ≡ 𝟘 = mul_left_cancel₀ four0 h₁ in
+      let two : # 2 * (a * a * (x * x) + b * b * (y * y)) ≡ # 2 * C = ring_using (in_ring ℂ ⨾ e₁ ⨾ e₂) (reify terms) found tt in
+      let y2 : # 2 * (y * y) ≢ 𝟘 = mul-ne-zero (λ z. by_real (ap (λ (w : ℂ). w.re) z) (reify reals) tt) (mul-ne-zero y0 y0) in
+      let h₂ : (# 2 * (y * y)) * (b * b - a * a) ≡ (# 2 * (y * y)) * 𝟘 = ring_using (in_ring ℂ ⨾ two ⨾ e₀ ⨾ xy) (reify terms) found tt in
+      let q : b * b - a * a ≡ 𝟘 = mul_left_cancel₀ y2 h₂ in
+      let z : 𝟙 {α = ℂ} ≡ 𝟘 = ring_using (in_ring ℂ ⨾ p ⨾ q ⨾ ab) (reify terms) found tt in
+      by_real (ap (λ (w : ℂ). w.re) z) (reify reals) tt
+
+  -- cos² ω is constant on no disc.
+  square_moves : (v₀ C : ℂ) → Near v₀ (λ v. Complex.cos v * Complex.cos v ≡ C) → ⊥
+  square_moves v₀ C h =
+      obtain h λ r hr.
+        let t = min r 𝟙 / # 2 in
+        let t0 : 𝟘 < t = by_real hr.0 (reify reals) tt in
+        let t1 : # 2 * t < π = by_real Real.pi-gt-three (reify reals) tt in
+        let tr : t < r = by_real hr.0 (reify reals) tt in
+        let nt : ‖ ↑ℂ t ‖ < r = rw (Complex.norm_real t, Real.norm-eq-abs t) (by_real （ t0 ， tr ） (reify reals) tt) in
+        let e₀ = hr.1 v₀ (rw (sub_self v₀, norm-zero {E = ℂ}) hr.0) in
+        let d₁ : v₀ + ↑ℂ t - v₀ ≡ ↑ℂ t = by_ring (reify terms) tt in
+        let d₂ : v₀ - ↑ℂ t - v₀ ≡ - ↑ℂ t = by_ring (reify terms) tt in
+        let e₁ = hr.1 (v₀ + ↑ℂ t) (rw d₁ nt) in
+        let e₂ = hr.1 (v₀ - ↑ℂ t) (rw (d₂, norm-neg (↑ℂ t)) nt) in
+        let s2 : 𝟘 < Real.sin (# 2 * t) = Real.sin-pos_of_pos_of_lt-pi (by_real t0 (reify reals) tt) t1 in
+        let d = Real.sin-two-mul t in
+        let x0 : Complex.cos (↑ℂ t) ≢ 𝟘 = λ z.
+              by_real （ s2 ， d ， ap (λ (x : ℝ). # 2 * Real.sin t * x) (sym (Complex.cos-of_real-re t) ∙ ap (λ (w : ℂ). w.re) z) ） (reify reals) tt in
+        let y0 : Complex.sin (↑ℂ t) ≢ 𝟘 = λ z.
+              by_real （ s2 ， d ， ap (λ (x : ℝ). # 2 * x * Real.cos t) (sym (Complex.sin-of_real-re t) ∙ ap (λ (w : ℂ). w.re) z) ） (reify reals) tt in
+        let sq : (u : ℂ) → Complex.cos u * Complex.cos u + Complex.sin u * Complex.sin u ≡ 𝟙 = λ u.
+              by_ring (reify terms) tt ∙ Complex.sin-sq-add-cos-sq u in
+        no_common (Complex.cos v₀) (Complex.sin v₀) (Complex.cos (↑ℂ t)) (Complex.sin (↑ℂ t)) C x0 y0 (sq (↑ℂ t)) (sq v₀) e₀
+          (ap (λ (w : ℂ). w * w) (sym (Complex.cos-add v₀ (↑ℂ t))) ∙ e₁)
+          (ap (λ (w : ℂ). w * w) (sym (Complex.cos-sub v₀ (↑ℂ t))) ∙ e₂)
+
+  constant_square : (P K r s u d e : ℂ) → P * d ≡ 𝟙 → e ≡ d → e * r ≡ s → r * r ≡ 𝟙 + K * (u * u) → s * s + u * u ≡ 𝟙
+      → (P * P + K) * (s * s) ≡ 𝟙 + K
+  constant_square P K r s u d e a b f g h =
+      let i : s ≡ d * r = sym f ∙ ap (λ (x : ℂ). x * r) b in
+      let j₁ : (P * P) * ((d * r) * (d * r)) ≡ (P * d) * (P * d) * (r * r) = by_ring (reify terms) tt in
+      let j₂ : 𝟙 * 𝟙 * (r * r) ≡ r * r = by_ring (reify terms) tt in
+      let j : (P * P) * (s * s) ≡ r * r =
+            ap (λ (x : ℂ). (P * P) * (x * x)) i ∙ j₁ ∙ ap (λ (x : ℂ). x * x * (r * r)) a ∙ j₂ in
+      ring_using (in_ring ℂ ⨾ j ⨾ g ⨾ h) (reify terms) found tt
+
+  -- The critical points of G are isolated.
+  pub isolated : (v₀ : ℂ) → v₀ ∈ Dom k E → Near v₀ λ v. v ≢ v₀ → G' k E T v ≢ 𝟘
+  unfolding G' slope R
+  isolated v₀ m =
+      let ρ = T * k in
+      let ρ0 : 𝟘 < ρ = by_real (T0 ✕ k0) (reify reals) tt in
+      let d : ℂ = ↑ℂ (𝟙 / ρ) in
+      let pd : ↑ℂ ρ * d ≡ 𝟙 =
+            sym (Complex.of_real-mul ρ (𝟙 / ρ)) ∙ ap (λ (x : ℝ). ↑ℂ x) (field_simp (in_field ℝ ⨾ ne_of_gt ρ0) (reify terms) found tt) in
+      let a : AnalyticAt ℂ (c k) v₀ =
+            DifferentiableOn.analytic_at
+              (DifferentiableOn.fold λ v h. DifferentiableAt.differentiable_within_at (c_differentiable k E k0 E1 v h))
+              (IsOpen.mem-nhds (dom_open k E k0 E1) m) in
+      let M = ↑ℂ ρ * ↑ℂ ρ + ↑ℂ (k * k) in
+      let Mr : M.re ≡ ρ * ρ + k * k = simp complex_simps (by_real tt (reify reals) tt) in
+      let M0 : M ≢ 𝟘 = λ z. by_real （ Mr ， ap (λ (x : ℂ). x.re) z ， k0 ✕ k0 ， ρ0 ✕ ρ0 ） (reify reals) tt in
+      or_elim (AnalyticAt.Eventually-eq-or-Eventually-ne {f = c k} {g = λ _. d} a AnalyticAt.const)
+        (λ h. absurd (square_moves v₀ ((𝟙 + ↑ℂ (k * k)) / M)
+          (near_weaken
+            (λ v l.
+              let n0 = slit_nonzero _ (R_slit k E k0 E1 v l.0) in
+              let q = constant_square (↑ℂ ρ) (↑ℂ (k * k)) (root (R k v)) (Complex.cos v) (Complex.sin v) d (c k v) pd (out_eq l.1)
+                    (c_root k E k0 E1 v l.0) (root_sq _ n0) (by_ring (reify terms) tt ∙ Complex.sin-sq-add-cos-sq v) in
+              let q' : (Complex.cos v * Complex.cos v) * M ≡ 𝟙 + ↑ℂ (k * k) = by_ring (reify terms) tt ∙ q in
+              (eq-div_iff M0).1 q')
+            (near_both (near_open (dom_open k E k0 E1) m) (near_of h)))))
+        λ h. near_weaken
+          (λ v l ne z.
+            let W : w k E v ≢ 𝟘 = λ e. by_real （ w_pos k E k0 E1 v l.0 ， ap (λ (x : ℂ). x.re) e ） (reify reals) tt in
+            let f : w k E v * (𝟙 - ↑ℂ T * ↑ℂ k * c k v) ≡ w k E v * 𝟘 = by_ring (reify terms) tt ∙ z ∙ by_ring (reify terms) tt in
+            let g : 𝟙 - ↑ℂ T * ↑ℂ k * c k v ≡ 𝟘 = mul_left_cancel₀ W f in
+            let p : ↑ℂ ρ ≡ ↑ℂ T * ↑ℂ k = Complex.of_real-mul T k in
+            let e : c k v ≡ d = ring_using (in_ring ℂ ⨾ g ⨾ p ⨾ pd) (reify terms) found tt in
+            out_ne (out_all l.1 (Set.mem-compl-singleton_iff.1 ne)) e)
+          (near_both (near_open (dom_open k E k0 E1) m) (near_of (Eventually.nhds_within_iff.0 h)))

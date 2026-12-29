@@ -1,0 +1,176 @@
+-- Sums of the sawtooth function x - ⌊x⌋ along the multiples of an irrational number. For any two starting points y and z the sums over n
+-- steps differ by at most J + nε, where J depends on ε only. This is what the secant law needs of equidistribution.
+from mathlib.Algebra.Arithmetic.Int use ℤ↑, ↑ℤ◌
+from mathlib.Algebra.Arithmetic.NatCast use ℕ↑
+from mathlib.Algebra.GroupWithZero.Defs use mul_right_cancel₀
+from mathlib.Algebra.Order.Archimedean.Defs use exists_Nat-gt
+from mathlib.Algebra.Order.Floor.Defs use ⌊◌⌋, ⌊◌⌋₊
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos, div_nonneg
+from mathlib.Algebra.Order.Round use round
+from mathlib.Algebra.Order.ZeroLeOne use zero-lt-one
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.NumberTheory.Real.Irrational use Irrational
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, by_em, obtain, refl, suc, suppose_not, zero, ℕ, ℤ, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, nat_arith, ring_using, square, terms, ◌✕◌, ◌⨾◌
+mod Int where
+  pub from mathlib.Algebra.Order.Floor.Defs.Int use floor-le, le-floor
+  pub from mathlib.Algebra.Order.Floor.Ring.Int use floor-add-int_cast, lt-floor-add-one
+  pub from mathlib.Algebra.Order.Ring.Cast.Int use cast-le
+  pub from mathlib.Algebra.Ring.Int.Defs.Int use cast-mul
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-add, cast-nat_cast, cast-neg, cast-sub
+mod Irrational where
+  pub from mathlib.NumberTheory.Real.Irrational.Irrational use ne-rational
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat use mul-le-mul_right
+  pub from mathlib.Algebra.Order.Floor.Semiring.Nat use floor-le, floor-le-floor, lt-floor-add-one
+  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-succ, cast-zero
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le
+  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use cast-pos, cast_nonneg
+mod Real where
+  pub from mathlib.NumberTheory.DiophantineApproximation.Basic.Real use exists_Nat-abs-mul-sub-round-le
+
+-- body
+unfoldable pub saw : ℝ → ℝ
+saw x = x - ℤ↑ ⌊ x ⌋
+
+pub saw_range : (x : ℝ) → 𝟘 ≤ saw x × saw x < 𝟙
+unfolding saw
+saw_range x = (by_real (Int.floor-le x) (reify reals) tt, by_real (Int.lt-floor-add-one x) (reify reals) tt)
+
+-- ⌊x⌋ is the only integer n with n ≤ x < n + 1.
+saw_shift : (x : ℝ) (k : ℤ) → saw (x + ℤ↑ k) ≡ saw x
+unfolding saw
+saw_shift x k = by_real （ ap (ℤ↑ {R = ℝ}) (Int.floor-add-int_cast x k) ， Int.cast-add {R = ℝ} ⌊ x ⌋ k ） (reify reals) tt
+
+saw_slope : (x s : ℝ) → 𝟘 ≤ s → saw (x + s) ≤ saw x + s
+unfolding saw
+saw_slope x s h =
+    let l : ⌊ x ⌋ ≤ ⌊ x + s ⌋ = Int.le-floor.1 (by_real （ Int.floor-le x ， h ） (reify reals) tt) in
+    by_real ((Int.cast-le {R = ℝ}).1 l) (reify reals) tt
+
+-- The sum of saw(y + mθ) for m = 0, ..., n - 1.
+unfoldable pub total : ℝ → ℕ → ℝ → ℝ
+total θ zero y = 𝟘
+total θ (suc n) y = total θ n y + saw (y + ℕ↑ n * θ)
+
+total_slope : (θ : ℝ) (n : ℕ) (y s : ℝ) → 𝟘 ≤ s → total θ n (y + s) ≤ total θ n y + ℕ↑ n * s
+unfolding total
+total_slope θ zero y s h = by_real (ap (λ (x : ℝ). x * s) (Nat.cast-zero {R = ℝ})) (reify reals) tt
+total_slope θ (suc n) y s h =
+    let e : saw (y + s + ℕ↑ n * θ) ≡ saw (y + ℕ↑ n * θ + s) = ap saw (by_real tt (reify reals) tt) in
+    by_real （ total_slope θ n y s h ， saw_slope (y + ℕ↑ n * θ) s h ， e ， ap (λ (x : ℝ). x * s) (Nat.cast-succ {R = ℝ} n) ） (reify reals) tt
+
+total_shift : (θ : ℝ) (n : ℕ) (y : ℝ) (k : ℤ) → total θ n (y + ℤ↑ k) ≡ total θ n y
+unfolding total
+total_shift θ zero y k = refl
+total_shift θ (suc n) y k =
+    let e : saw (y + ℤ↑ k + ℕ↑ n * θ) ≡ saw (y + ℕ↑ n * θ + ℤ↑ k) = ap saw (by_real tt (reify reals) tt) in
+    ap₂ (λ (a b : ℝ). a + b) (total_shift θ n y k) (e ∙ saw_shift (y + ℕ↑ n * θ) k)
+
+-- One more step at the beginning.
+total_next : (θ : ℝ) (n : ℕ) (y : ℝ) → total θ n (y + θ) ≡ total θ n y + saw (y + ℕ↑ n * θ) - saw y
+unfolding total
+total_next θ zero y = by_real (ap saw {x = y + ℕ↑ zero * θ} {y = y} (by_real (ap (λ (x : ℝ). x * θ) (Nat.cast-zero {R = ℝ})) (reify reals) tt)) (reify reals) tt
+total_next θ (suc n) y =
+    let e : saw (y + θ + ℕ↑ n * θ) ≡ saw (y + ℕ↑ (suc n) * θ) = ap saw (by_real (ap (λ (x : ℝ). x * θ) (Nat.cast-succ {R = ℝ} n)) (reify reals) tt) in
+    by_real （ total_next θ n y ， e ） (reify reals) tt
+
+total_steps : (θ : ℝ) (n : ℕ) (y : ℝ) (j : ℕ) → total θ n (y + ℕ↑ j * θ) ≤ total θ n y + ℕ↑ j
+total_steps θ n y zero =
+    by_real （ ap (total θ n) {x = y + ℕ↑ zero * θ} {y = y} (by_real (ap (λ (x : ℝ). x * θ) (Nat.cast-zero {R = ℝ})) (reify reals) tt) ， Nat.cast-zero {R = ℝ} ） (reify reals) tt
+total_steps θ n y (suc j) =
+    let c = Nat.cast-succ {R = ℝ} j in
+    let e : total θ n (y + ℕ↑ (suc j) * θ) ≡ total θ n (y + ℕ↑ j * θ + θ) = ap (total θ n) (by_real (ap (λ (x : ℝ). x * θ) c) (reify reals) tt) in
+    by_real （ e ， total_next θ n (y + ℕ↑ j * θ) ， total_steps θ n y j ，
+      （ saw_range (y + ℕ↑ j * θ + ℕ↑ n * θ) ， saw_range (y + ℕ↑ j * θ) ， c ） ） (reify reals) tt
+
+cancel : (a b : ℝ) → 𝟘 < b → a / b * b ≡ a
+cancel a b h = field_simp (in_field ℝ ⨾ ne_of_gt h) (reify terms) found tt
+
+-- An irrational rotation returns: q steps lead to a point at a distance d with 0 < |d| < ε.
+return : (θ ε : ℝ) → Irrational θ → 𝟘 < ε → ∃ λ (q : ℕ). ∃ λ (p : ℤ). ∣ ℕ↑ q * θ - ℤ↑ p ∣ < ε × ℕ↑ q * θ - ℤ↑ p ≢ 𝟘
+return θ ε irr ε0 =
+    obtain (exists_Nat-gt (𝟙 / ε)) λ n hn.
+      let u : 𝟘 < 𝟙 / ε = div-pos (zero-lt-one {α = ℝ}) ε0 in
+      let n0 : 0 < n = (Nat.cast-pos {α = ℝ}).0 (by_real （ u ， hn ） (reify reals) tt) in
+      obtain (Real.exists_Nat-abs-mul-sub-round-le θ n0) λ q hq.
+        let N : 𝟘 < ℕ↑ {R = ℝ} n + 𝟙 = by_real （ u ， hn ） (reify reals) tt in
+        let q0 : 𝟘 < ℕ↑ {R = ℝ} q = (Nat.cast-pos {α = ℝ}).1 hq.0 in
+        let v : 𝟙 / (ℕ↑ n + 𝟙) < ε = suppose_not λ m.
+              let g : 𝟘 ≤ 𝟙 / (ℕ↑ {R = ℝ} n + 𝟙) - ε = by_real m (reify reals) tt in
+              let a : 𝟘 < ℕ↑ {R = ℝ} n - 𝟙 / ε = by_real hn (reify reals) tt in
+              by_real （ g ✕ N ， cancel 𝟙 (ℕ↑ n + 𝟙) N ， a ✕ ε0 ， cancel 𝟙 ε ε0 ， ε0 ） (reify reals) tt in
+        ∣ (q, ∣ (round (ℕ↑ q * θ), (by_real （ hq.1.1 ， v ） (reify reals) tt,
+          λ z. Irrational.ne-rational irr (round (ℕ↑ q * θ)) (↑ℤ q)
+            (mul_right_cancel₀ (ne_of_gt q0)
+              (by_real （ z ， cancel (ℤ↑ (round (ℕ↑ q * θ))) (ℕ↑ q) q0 ， ap (λ (x : ℝ). ℤ↑ (round (ℕ↑ q * θ)) / x * ℕ↑ q) (Int.cast-nat_cast {R = ℝ} q) ） (reify reals) tt)))) ∣₁) ∣₁
+
+-- Every point is reached up to ε from below, by at most J steps and a shift by an integer.
+reach : (θ ε : ℝ) → Irrational θ → 𝟘 < ε → ∃ λ (J : ℕ). (t : ℝ) → ∃ λ (j : ℕ). ∃ λ (k : ℤ).
+    j ≤ J × 𝟘 ≤ t - ℕ↑ j * θ - ℤ↑ k × t - ℕ↑ j * θ - ℤ↑ k ≤ ε
+unfolding saw
+reach θ ε irr ε0 =
+    obtain (return θ ε irr ε0) λ q hq. obtain hq λ p h.
+      let d = ℕ↑ q * θ - ℤ↑ p in
+      let g = ∣ d ∣ in
+      let g0 : 𝟘 < g = by_real h.1 (reify reals) tt in
+      let J = (⌊ 𝟙 / g ⌋₊ + 1) * q in
+      ∣ (J, λ t.
+        by_em (𝟘 < d)
+          (λ pos.
+            let i = ⌊ saw t / g ⌋₊ in
+            let r = saw_range t in
+            let c = cancel (saw t) g g0 in
+            let w : 𝟘 ≤ saw t / g = div_nonneg r.0 (le_of_lt g0) in
+            let a : 𝟘 ≤ saw t / g - ℕ↑ i = by_real (Nat.floor-le w) (reify reals) tt in
+            let b : 𝟘 < ℕ↑ i + 𝟙 - saw t / g = by_real (Nat.lt-floor-add-one (saw t / g)) (reify reals) tt in
+            let small : i ≤ ⌊ 𝟙 / g ⌋₊ = Nat.floor-le-floor (below (saw t) 𝟙 g g0 (le_of_lt r.1)) in
+            let e : t - ℕ↑ (i * q) * θ - ℤ↑ (⌊ t ⌋ - ↑ℤ i * p) ≡ saw t - ℕ↑ i * d = place t θ i q p ⌊ t ⌋ in
+            ∣ (i * q, ∣ (⌊ t ⌋ - ↑ℤ i * p, (Nat.mul-le-mul_right q (omega (nat_arith, small)),
+              by_real （ e ， a ✕ g0 ， c ， pos ） (reify reals) tt, by_real （ e ， b ✕ g0 ， c ， pos ， h.0 ） (reify reals) tt)) ∣₁) ∣₁)
+          λ n.
+            let i = ⌊ saw (- t) / g ⌋₊ + 1 in
+            let r = saw_range (- t) in
+            let c = cancel (saw (- t)) g g0 in
+            let w : 𝟘 ≤ saw (- t) / g = div_nonneg r.0 (le_of_lt g0) in
+            let o : ℕ↑ {R = ℝ} i ≡ ℕ↑ ⌊ saw (- t) / g ⌋₊ + 𝟙 = Nat.cast-succ ⌊ saw (- t) / g ⌋₊ in
+            let a : 𝟘 ≤ saw (- t) / g - ℕ↑ ⌊ saw (- t) / g ⌋₊ = by_real (Nat.floor-le w) (reify reals) tt in
+            let b : 𝟘 < ℕ↑ ⌊ saw (- t) / g ⌋₊ + 𝟙 - saw (- t) / g = by_real (Nat.lt-floor-add-one (saw (- t) / g)) (reify reals) tt in
+            let small : ⌊ saw (- t) / g ⌋₊ ≤ ⌊ 𝟙 / g ⌋₊ = Nat.floor-le-floor (below (saw (- t)) 𝟙 g g0 (le_of_lt r.1)) in
+            let e : t - ℕ↑ (i * q) * θ - ℤ↑ (- ⌊ - t ⌋ - ↑ℤ i * p) ≡ - saw (- t) - ℕ↑ i * d =
+                  by_real （ place t θ i q p (- ⌊ - t ⌋) ， Int.cast-neg {R = ℝ} ⌊ - t ⌋ ） (reify reals) tt in
+            ∣ (i * q, ∣ (- ⌊ - t ⌋ - ↑ℤ i * p, (Nat.mul-le-mul_right q (omega (nat_arith, small)),
+              by_real （ e ， b ✕ g0 ， c ， n ， ap (λ (x : ℝ). x * d) o ） (reify reals) tt, by_real （ e ， a ✕ g0 ， c ， n ， h.0 ， ap (λ (x : ℝ). x * d) o ） (reify reals) tt)) ∣₁) ∣₁) ∣₁
+    where
+      below : (x y g : ℝ) → 𝟘 < g → x ≤ y → x / g ≤ y / g
+      below x y g g0 l = suppose_not λ n.
+          let m : 𝟘 < x / g - y / g = by_real n (reify reals) tt in
+          by_real （ m ✕ g0 ， cancel x g g0 ， cancel y g g0 ， l ） (reify reals) tt
+
+      place : (t θ : ℝ) (i q : ℕ) (p f : ℤ) → t - ℕ↑ (i * q) * θ - ℤ↑ (f - ↑ℤ i * p) ≡ t - ℤ↑ f - ℕ↑ i * (ℕ↑ q * θ - ℤ↑ p)
+      place t θ i q p f =
+          let a : ℕ↑ {R = ℝ} (i * q) ≡ ℕ↑ i * ℕ↑ q = Nat.cast-mul i q in
+          let b : ℤ↑ {R = ℝ} (f - ↑ℤ i * p) ≡ ℤ↑ f - ℕ↑ i * ℤ↑ p =
+                Int.cast-sub f (↑ℤ i * p) ∙ ap (λ (x : ℝ). ℤ↑ f - x) (Int.cast-mul (↑ℤ i) p ∙ ap (λ (x : ℝ). x * ℤ↑ p) (Int.cast-nat_cast i)) in
+          by_real （ ap (λ (x : ℝ). x * θ) a ， b ） (reify reals) tt
+
+-- The sums from two starting points.
+pub spread : (θ ε : ℝ) → Irrational θ → 𝟘 < ε → ∃ λ (J : ℕ). (n : ℕ) (y z : ℝ) → total θ n z ≤ total θ n y + ℕ↑ J + ℕ↑ n * ε
+spread θ ε irr ε0 =
+    obtain (reach θ ε irr ε0) λ J hJ.
+      ∣ (J, λ n y z. obtain (hJ (z - y)) λ j hj. obtain hj λ k h.
+        let s = z - y - ℕ↑ j * θ - ℤ↑ k in
+        let e : total θ n z ≡ total θ n (y + ℕ↑ j * θ + s + ℤ↑ k) = ap (total θ n) (by_real tt (reify reals) tt) in
+        let c : ℕ↑ {R = ℝ} j ≤ ℕ↑ J = (Nat.cast-le {α = ℝ}).1 h.0 in
+        let m : 𝟘 ≤ ε - s = by_real h.2 (reify reals) tt in
+        let n0 : 𝟘 ≤ ℕ↑ {R = ℝ} n = Nat.cast_nonneg n in
+        by_real （ e ∙ total_shift θ n (y + ℕ↑ j * θ + s) k ， total_slope θ n (y + ℕ↑ j * θ) s h.1 ， total_steps θ n y j ， c ， m ✕ n0 ） (reify reals) tt) ∣₁

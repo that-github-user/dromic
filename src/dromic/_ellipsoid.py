@@ -16,11 +16,13 @@ from __future__ import annotations
 import math
 import threading
 from collections.abc import Callable, Sequence
+from functools import partial
 from typing import Any, NamedTuple, overload
 
 import numpy as np
 from numpy.typing import NDArray
 
+from dromic._arrays import check_scalars, is_foreign
 from dromic._constants import (
     C_CHI_MU_EXACT,
     C_CHI_PHI_EXACT,
@@ -118,6 +120,7 @@ from dromic._math import (
 )
 from dromic._rhumb_area import rhumb_polygon_area_perimeter_ellipsoid_numpy
 from dromic._rhumb_array_api import (
+    Body,
     rhumb_azimuth_array_api,
     rhumb_direct_array_api,
     rhumb_distance_array_api,
@@ -140,6 +143,7 @@ from dromic._rhumb_numpy import (
     rhumb_inverse_ellipsoid_numpy,
 )
 from dromic._rhumb_scalar import _ang_diff_slow
+from dromic._torch import is_tensor, run
 from dromic._types import ArrayInput, ArrayLike, FloatArray, ScalarInput
 
 _PI: float = math.pi
@@ -171,6 +175,8 @@ class _EllipsoidBundle(NamedTuple):
     parallel_threshold: int
     accepts_threads: bool = False
     rhumb_polygon: Any = None
+    slopes: Any = None
+    direct_slopes: Any = None
 
 
 _EMPTY_ELLIPSOID_BUNDLE: _EllipsoidBundle = _EllipsoidBundle(
@@ -326,14 +332,6 @@ def _dclenshaw_scalar(
     b1 = c1 + x_bar * b2 + d2q_dx * db2 - b3
     db1 = x_bar * db2 + dx * b2 - db3
     return z_bar * db1 + dz * b1
-
-
-def _is_foreign_xp(x: Any) -> bool:
-    return (
-        not isinstance(x, (_NDARRAY, _SCALAR_TYPES, list, tuple))
-        and hasattr(x, "__array_namespace__")
-        and not isinstance(x, np.ma.MaskedArray)
-    )
 
 
 class Ellipsoid:
@@ -536,6 +534,20 @@ class Ellipsoid:
                 g = pyproj.Geod(a=self._a, f=self._f)
                 object.__setattr__(self, "_geod", g)
         return g
+
+    def _body(self) -> Body:
+        return Body(
+            self._a,
+            self._f,
+            self._e2,
+            self._rq,
+            self._is_sphere,
+            self._c_mu_phi,
+            self._c_chi_phi,
+            self._c_phi_mu,
+            self._c_chi_mu,
+            self._c_mu_chi,
+        )
 
     def _get_nb_buf(self, pack_params: Any) -> FloatArray:
         buf = self._nb_buf
@@ -1078,27 +1090,18 @@ class Ellipsoid:
             if threads is not None:
                 _check_rhumb_threads(threads)
             return self.rhumb_inverse_scalar(float(lat1), float(lon1), float(lat2), float(lon2))
-        if (
-            _is_foreign_xp(lat1)
-            or _is_foreign_xp(lon1)
-            or _is_foreign_xp(lat2)
-            or _is_foreign_xp(lon2)
-        ):
+        if is_foreign(lat1) or is_foreign(lon1) or is_foreign(lat2) or is_foreign(lon2):
             if out is not None:
                 raise ValueError("out= is only supported for NumPy ndarray inputs.")
             if threads is not None:
                 raise ValueError("threads= is only supported for NumPy ndarray inputs.")
-            return rhumb_inverse_array_api(
+            return run(
+                self.rhumb_inverse,
+                partial(rhumb_inverse_array_api, ell=self._body()),
                 lat1,
                 lon1,
                 lat2,
                 lon2,
-                a_rad=self._a,
-                e2=self._e2,
-                rq=self._rq,
-                c_chi_phi=self._c_chi_phi,
-                c_mu_phi=self._c_mu_phi,
-                is_sphere=self._is_sphere,
             )
         if threads is not None:
             _check_rhumb_threads(threads)
@@ -1267,28 +1270,18 @@ class Ellipsoid:
             if threads is not None:
                 _check_rhumb_threads(threads)
             return self.rhumb_direct_scalar(float(lat1), float(lon1), float(azi), float(s12))
-        if (
-            _is_foreign_xp(lat1)
-            or _is_foreign_xp(lon1)
-            or _is_foreign_xp(azi)
-            or _is_foreign_xp(s12)
-        ):
+        if is_foreign(lat1) or is_foreign(lon1) or is_foreign(azi) or is_foreign(s12):
             if out is not None:
                 raise ValueError("out= is only supported for NumPy ndarray inputs.")
             if threads is not None:
                 raise ValueError("threads= is only supported for NumPy ndarray inputs.")
-            return rhumb_direct_array_api(
+            return run(
+                self.rhumb_direct,
+                partial(rhumb_direct_array_api, ell=self._body()),
                 lat1,
                 lon1,
                 azi,
                 s12,
-                a_rad=self._a,
-                e2=self._e2,
-                rq=self._rq,
-                c_mu_phi=self._c_mu_phi,
-                c_phi_mu=self._c_phi_mu,
-                c_chi_mu=self._c_chi_mu,
-                is_sphere=self._is_sphere,
             )
         if threads is not None:
             _check_rhumb_threads(threads)
@@ -1458,27 +1451,18 @@ class Ellipsoid:
             if threads is not None:
                 _check_rhumb_threads(threads)
             return self.rhumb_distance_scalar(float(lat1), float(lon1), float(lat2), float(lon2))
-        if (
-            _is_foreign_xp(lat1)
-            or _is_foreign_xp(lon1)
-            or _is_foreign_xp(lat2)
-            or _is_foreign_xp(lon2)
-        ):
+        if is_foreign(lat1) or is_foreign(lon1) or is_foreign(lat2) or is_foreign(lon2):
             if out is not None:
                 raise ValueError("out= is only supported for NumPy ndarray inputs.")
             if threads is not None:
                 raise ValueError("threads= is only supported for NumPy ndarray inputs.")
-            return rhumb_distance_array_api(
+            return run(
+                self.rhumb_distance,
+                partial(rhumb_distance_array_api, ell=self._body()),
                 lat1,
                 lon1,
                 lat2,
                 lon2,
-                a_rad=self._a,
-                e2=self._e2,
-                rq=self._rq,
-                c_chi_phi=self._c_chi_phi,
-                c_mu_phi=self._c_mu_phi,
-                is_sphere=self._is_sphere,
             )
         if threads is not None:
             _check_rhumb_threads(threads)
@@ -1647,27 +1631,18 @@ class Ellipsoid:
             if threads is not None:
                 _check_rhumb_threads(threads)
             return self.rhumb_azimuth_scalar(float(lat1), float(lon1), float(lat2), float(lon2))
-        if (
-            _is_foreign_xp(lat1)
-            or _is_foreign_xp(lon1)
-            or _is_foreign_xp(lat2)
-            or _is_foreign_xp(lon2)
-        ):
+        if is_foreign(lat1) or is_foreign(lon1) or is_foreign(lat2) or is_foreign(lon2):
             if out is not None:
                 raise ValueError("out= is only supported for NumPy ndarray inputs.")
             if threads is not None:
                 raise ValueError("threads= is only supported for NumPy ndarray inputs.")
-            return rhumb_azimuth_array_api(
+            return run(
+                self.rhumb_azimuth,
+                partial(rhumb_azimuth_array_api, ell=self._body()),
                 lat1,
                 lon1,
                 lat2,
                 lon2,
-                a_rad=self._a,
-                e2=self._e2,
-                rq=self._rq,
-                c_chi_phi=self._c_chi_phi,
-                c_mu_phi=self._c_mu_phi,
-                is_sphere=self._is_sphere,
             )
         if threads is not None:
             _check_rhumb_threads(threads)
@@ -1838,7 +1813,7 @@ class Ellipsoid:
     def geodesic_inverse_full_scalar(
         self, lat1: float, lon1: float, lat2: float, lon2: float
     ) -> tuple[float, float, float, float, float, float, float, float]:
-        """Solve full Karney inverse `(azi1, azi2, s12, a12, m12, M12, M21, S12)`."""
+        """Solve the full inverse problem `(azi1, azi2, s12, a12, m12, M12, M21, S12)`."""
         if self._is_wgs84:
             return _wgs84_geod_inv_full_s(lat1, lon1, lat2, lon2)
         la1, lo1, la2, lo2 = float(lat1), float(lon1), float(lat2), float(lon2)
@@ -1988,7 +1963,7 @@ class Ellipsoid:
             FloatArray,
         ]
     ):
-        """Solve full Karney inverse `(azi1, azi2, s12, a12, m12, M12, M21, S12)`."""
+        """Solve the full inverse problem `(azi1, azi2, s12, a12, m12, M12, M21, S12)`."""
         if self._is_wgs84:
             res_w: (
                 tuple[float, float, float, float, float, float, float, float]
@@ -2022,12 +1997,7 @@ class Ellipsoid:
             return self.geodesic_inverse_full_scalar(
                 float(lat1), float(lon1), float(lat2), float(lon2)
             )
-        if (
-            _is_foreign_xp(lat1)
-            or _is_foreign_xp(lon1)
-            or _is_foreign_xp(lat2)
-            or _is_foreign_xp(lon2)
-        ):
+        if any(is_foreign(x) and not is_tensor(x) for x in (lat1, lon1, lat2, lon2)):
             raise TypeError(
                 "geodesic_inverse_full() only supports Python scalars and NumPy-compatible inputs."
             )
@@ -2181,17 +2151,20 @@ class Ellipsoid:
             if threads is not None:
                 _check_threads(threads)
             return self.geodesic_inverse_scalar(float(lat1), float(lon1), float(lat2), float(lon2))
-        if (
-            _is_foreign_xp(lat1)
-            or _is_foreign_xp(lon1)
-            or _is_foreign_xp(lat2)
-            or _is_foreign_xp(lon2)
-        ):
+        if is_foreign(lat1) or is_foreign(lon1) or is_foreign(lat2) or is_foreign(lon2):
             if out is not None:
                 raise ValueError("out= is only supported for NumPy ndarray inputs.")
             if threads is not None:
                 raise ValueError("threads= is only supported for NumPy ndarray inputs.")
-            return geodesic_inverse_array_api(lat1, lon1, lat2, lon2, a=self._a, f=self._f)
+            found: tuple[FloatArray, FloatArray, FloatArray] = run(
+                self.geodesic_inverse,
+                partial(geodesic_inverse_array_api, a=self._a, f=self._f),
+                lat1,
+                lon1,
+                lat2,
+                lon2,
+            )
+            return found
         if threads is not None:
             _check_threads(threads)
         gb = _active_geodesic_bundle()
@@ -2400,17 +2373,20 @@ class Ellipsoid:
             if threads is not None:
                 _check_threads(threads)
             return self.geodesic_direct_scalar(float(lat1), float(lon1), float(azi1), float(s12))
-        if (
-            _is_foreign_xp(lat1)
-            or _is_foreign_xp(lon1)
-            or _is_foreign_xp(azi1)
-            or _is_foreign_xp(s12)
-        ):
+        if is_foreign(lat1) or is_foreign(lon1) or is_foreign(azi1) or is_foreign(s12):
             if out is not None:
                 raise ValueError("out= is only supported for NumPy ndarray inputs.")
             if threads is not None:
                 raise ValueError("threads= is only supported for NumPy ndarray inputs.")
-            return geodesic_direct_array_api(lat1, lon1, azi1, s12, a=self._a, f=self._f)
+            found: tuple[FloatArray, FloatArray, FloatArray] = run(
+                self.geodesic_direct,
+                partial(geodesic_direct_array_api, a=self._a, f=self._f),
+                lat1,
+                lon1,
+                azi1,
+                s12,
+            )
+            return found
         if threads is not None:
             _check_threads(threads)
         gb = _active_geodesic_bundle()
@@ -2604,20 +2580,20 @@ class Ellipsoid:
             if threads is not None:
                 _check_threads(threads)
             return self.geodesic_distance_scalar(float(lat1), float(lon1), float(lat2), float(lon2))
-        if (
-            _is_foreign_xp(lat1)
-            or _is_foreign_xp(lon1)
-            or _is_foreign_xp(lat2)
-            or _is_foreign_xp(lon2)
-        ):
+        if is_foreign(lat1) or is_foreign(lon1) or is_foreign(lat2) or is_foreign(lon2):
             if out is not None:
                 raise ValueError("out= is only supported for NumPy ndarray inputs.")
             if threads is not None:
                 raise ValueError("threads= is only supported for NumPy ndarray inputs.")
-            res_xp: FloatArray = geodesic_distance_array_api(
-                lat1, lon1, lat2, lon2, a=self._a, f=self._f
+            found: FloatArray = run(
+                self.geodesic_distance,
+                partial(geodesic_distance_array_api, a=self._a, f=self._f),
+                lat1,
+                lon1,
+                lat2,
+                lon2,
             )
-            return res_xp
+            return found
         if threads is not None:
             _check_threads(threads)
         gb = _active_geodesic_bundle()
@@ -2774,20 +2750,20 @@ class Ellipsoid:
             if threads is not None:
                 _check_threads(threads)
             return self.geodesic_azimuth_scalar(float(lat1), float(lon1), float(lat2), float(lon2))
-        if (
-            _is_foreign_xp(lat1)
-            or _is_foreign_xp(lon1)
-            or _is_foreign_xp(lat2)
-            or _is_foreign_xp(lon2)
-        ):
+        if is_foreign(lat1) or is_foreign(lon1) or is_foreign(lat2) or is_foreign(lon2):
             if out is not None:
                 raise ValueError("out= is only supported for NumPy ndarray inputs.")
             if threads is not None:
                 raise ValueError("threads= is only supported for NumPy ndarray inputs.")
-            res_xp: FloatArray = geodesic_azimuth_array_api(
-                lat1, lon1, lat2, lon2, a=self._a, f=self._f
+            found: FloatArray = run(
+                self.geodesic_azimuth,
+                partial(geodesic_azimuth_array_api, a=self._a, f=self._f),
+                lat1,
+                lon1,
+                lat2,
+                lon2,
             )
-            return res_xp
+            return found
         if threads is not None:
             _check_threads(threads)
         gb = _active_geodesic_bundle()
@@ -2869,7 +2845,7 @@ class Ellipsoid:
         if self._is_wgs84:
             return _wgs84_geod_cdist(pts1, pts2, order=order, out=out, threads=threads)
         ord_v = _validate_coord_order(order)
-        if _is_foreign_xp(pts1) or _is_foreign_xp(pts2):
+        if is_foreign(pts1) or is_foreign(pts2):
             if out is not None:
                 raise ValueError("out= is only supported for NumPy ndarray inputs.")
             if threads is not None:
@@ -2877,7 +2853,12 @@ class Ellipsoid:
             if ord_v == "lonlat":
                 pts1 = _swap_xp_2d(pts1, "pts1")
                 pts2 = _swap_xp_2d(pts2, "pts2")
-            return geodesic_cdist_array_api(pts1, pts2, a=self._a, f=self._f)
+            return run(
+                self.geodesic_cdist,
+                partial(geodesic_cdist_array_api, a=self._a, f=self._f),
+                pts1,
+                pts2,
+            )
         _check_threads(threads)
         p1 = _as_coords_2d(pts1, "pts1")
         p2 = _as_coords_2d(pts2, "pts2")
@@ -2940,14 +2921,19 @@ class Ellipsoid:
                 pts, condensed=condensed, order=order, out=out, threads=threads
             )
         ord_v = _validate_coord_order(order)
-        if _is_foreign_xp(pts):
+        if is_foreign(pts):
             if out is not None:
                 raise ValueError("out= is only supported for NumPy ndarray inputs.")
             if threads is not None:
                 raise ValueError("threads= is only supported for NumPy ndarray inputs.")
             if ord_v == "lonlat":
                 pts = _swap_xp_2d(pts, "pts")
-            return geodesic_pdist_array_api(pts, condensed=condensed, a=self._a, f=self._f)
+            return run(
+                self.geodesic_pdist,
+                partial(geodesic_pdist_array_api, a=self._a, f=self._f),
+                pts,
+                condensed=condensed,
+            )
         _check_threads(threads)
         p = _as_coords_2d(pts, "pts")
         if ord_v == "lonlat":
@@ -3003,10 +2989,15 @@ class Ellipsoid:
         if self._is_wgs84:
             return _wgs84_geod_leg_lengths(lats, lons, order=order, threads=threads)
         lats, lons = _unpack_polyline_coords(lats, lons, order=order)
-        if _is_foreign_xp(lats) or _is_foreign_xp(lons):
+        if is_foreign(lats) or is_foreign(lons):
             if threads is not None:
                 raise ValueError("threads= is only supported for NumPy ndarray inputs.")
-            return geodesic_leg_lengths_array_api(lats, lons, a=self._a, f=self._f)
+            return run(
+                self.geodesic_leg_lengths,
+                partial(geodesic_leg_lengths_array_api, a=self._a, f=self._f),
+                lats,
+                lons,
+            )
         _check_threads(threads)
         la_r = _promote(lats)
         lo_r = _promote(lons)
@@ -3066,10 +3057,15 @@ class Ellipsoid:
         if self._is_wgs84:
             return _wgs84_geod_path_length(lats, lons, order=order, threads=threads)
         lats, lons = _unpack_polyline_coords(lats, lons, order=order)
-        if _is_foreign_xp(lats) or _is_foreign_xp(lons):
+        if is_foreign(lats) or is_foreign(lons):
             if threads is not None:
                 raise ValueError("threads= is only supported for NumPy ndarray inputs.")
-            return geodesic_path_length_array_api(lats, lons, a=self._a, f=self._f)
+            return run(
+                self.geodesic_path_length,
+                partial(geodesic_path_length_array_api, a=self._a, f=self._f),
+                lats,
+                lons,
+            )
         _check_threads(threads)
         la_r = _promote(lats)
         lo_r = _promote(lons)
@@ -3151,12 +3147,7 @@ class Ellipsoid:
                 include_start=include_start,
                 include_end=include_end,
             )
-        if (
-            _is_foreign_xp(lat1)
-            or _is_foreign_xp(lon1)
-            or _is_foreign_xp(lat2)
-            or _is_foreign_xp(lon2)
-        ):
+        if is_foreign(lat1) or is_foreign(lon1) or is_foreign(lat2) or is_foreign(lon2):
             if max_del_s is not None:
                 raise TypeError(
                     "max_del_s= is not supported for Array API tensor inputs; pass n_points=."
@@ -3166,7 +3157,10 @@ class Ellipsoid:
                 raise ValueError("n_points must be specified for Array API tensor inputs.")
             _check_intermediate_args(n_points, None)
             _check_intermediate_endpoints(n_points, include_start, include_end)
-            return geodesic_intermediate_array_api(
+            check_scalars("geodesic_intermediate", lat1, lon1, lat2, lon2)
+            found: tuple[Any, Any] = run(
+                self.geodesic_intermediate,
+                partial(geodesic_intermediate_array_api, a=self._a, f=self._f),
                 lat1,
                 lon1,
                 lat2,
@@ -3174,9 +3168,8 @@ class Ellipsoid:
                 n_points=n_points,
                 include_start=include_start,
                 include_end=include_end,
-                a=self._a,
-                f=self._f,
             )
+            return found
         _check_intermediate_args(n_points, max_del_s)
         _check_intermediate_endpoints(n_points, include_start, include_end)
         if n_points == 0:

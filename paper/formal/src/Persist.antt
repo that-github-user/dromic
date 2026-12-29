@@ -1,0 +1,270 @@
+-- How far a crossing persists: the abstract part of Corollary 15. G is a function on the line, g is its rate, and D is a second function
+-- whose rate d is at most c times as large as g. Where g vanishes, D is 1. The solution of G = y through a point x₀ with g x₀ ≢ 0 then continues
+-- for all y with |y - G x₀| < (1 - D x₀)/c.
+from crossings.Signs use falls_through, rises_through
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Group.Defs use sub_self
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs-lt, abs-neg, abs-zero, abs_of_nonneg, abs_of_nonpos, le-abs_self, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos, mul-pos
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Calculus.Deriv.MeanValue use exists_HasDerivAt-eq-slope
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use Set, set_of
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Bounds.Basic use mem-lower_bounds
+from mathlib.Order.Defs.LinearOrder use le_total, lt-or-ge
+from mathlib.Order.Defs.PartialOrder use le_of_eq, le_of_lt, le_refl, ne_of_gt, ne_of_lt
+from mathlib.Order.Filter.Defs use ∀ᶠ
+from mathlib.Prelude.Base use -◌, El, ap, ap₂, by_em, in_eq, max, min, obtain, or_elim, subst, sym, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌∙◌, ◌∩◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.Topology.Defs.Basic use Continuous
+from mathlib.Topology.Defs.Filter use ContinuousAt, 𝓝◌
+mod Classical where
+  pub from mathlib.Basic.Logic.Basic.Classical use axiom_of_choice
+mod Continuous where
+  pub from mathlib.Topology.Algebra.Group.Defs.Continuous use neg
+  pub from mathlib.Topology.Continuous.Continuous use comp, const, id, iff_ContinuousAt
+mod ContinuousAt where
+  pub from mathlib.Topology.ContinuousOn.ContinuousAt use continuous_within_at
+mod ContinuousOn where
+  pub from mathlib.Topology.Defs.Filter.ContinuousOn use fold
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use neg, sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, continuous_at, id
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Inverse.HasDerivAt use of_local_LeftInverse
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul
+mod IsClosed where
+  pub from mathlib.Topology.Order.OrderClosed.IsClosed use le
+mod IsCompact where
+  pub from mathlib.Topology.Compactness.Compact.IsCompact use inter_right
+  pub from mathlib.Topology.Order.Compact.IsCompact use exists_IsLeast, icc
+mod IsLeast where
+  pub from mathlib.Order.Bounds.Defs.IsLeast use «unfold»
+mod Metric where
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use ContinuousAt-iff, Eventually-nhds_iff
+mod Real where
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Real use dist-eq
+mod Set where
+  pub from mathlib.Data.Set.Basic.Set use mem-inter_iff
+  pub from mathlib.Data.Set.Operations.Set use mem-of_pred-eq
+  pub from mathlib.Order.Interval.Set.Defs.Set use Icc, mem-Icc, mem-Ioo
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Basic.Set.Nonempty use of_mem
+mod Tendsto where
+  pub from mathlib.Topology.Order.OrderClosed.Tendsto use Eventually-const-lt
+
+-- body
+unfoldable pub Setting : (G g D d : ℝ → ℝ) (c : ℝ) → Type 0
+Setting G g D d c =
+    ((x : ℝ) → HasDerivAt G (g x) x) × Continuous g × ((x : ℝ) → HasDerivAt D (d x) x) × ((x : ℝ) → ∣ d x ∣ ≤ c * ∣ g x ∣) × ((x : ℝ) → g x ≡ 𝟘 → D x ≡ 𝟙)
+      × ((x M : ℝ) → ∃ λ (b : ℝ). x ≤ b × M < ∣ G b - G x ∣) × ((x M : ℝ) → ∃ λ (b : ℝ). b ≤ x × M < ∣ G b - G x ∣)
+
+mirror : (x : ℝ) → HasDerivAt (λ t. - t) (- 𝟙) x
+mirror x = HasDerivAt.neg (HasDerivAt.id x)
+
+-- The same holds for -G, and for functions of -x.
+negated : {G g D d : ℝ → ℝ} {c : ℝ} → Setting G g D d c → Setting (λ t. - G t) (λ t. - g t) D d c
+unfolding Setting
+negated {G} {g} {D} {d} {c} h =
+    let same : (a b : ℝ) → ∣ - a - - b ∣ ≡ ∣ a - b ∣ = λ a b. ap (λ (z : ℝ). ∣ z ∣) (by_ring (reify terms) tt) ∙ abs-neg (a - b) in
+    ( (λ x. HasDerivAt.neg (h.0 x)), Continuous.neg h.1, h.2, (λ x. rw (abs-neg (g x)) (h.3 x)), (λ x e. h.4 x (by_real e (reify reals) tt))
+    , (λ x M. obtain (h.5 x M) λ b k. ∣ (b, (k.0, rw (same (G b) (G x)) k.1)) ∣₁)
+    , (λ x M. obtain (h.6 x M) λ b k. ∣ (b, (k.0, rw (same (G b) (G x)) k.1)) ∣₁))
+
+reversed : {G g D d : ℝ → ℝ} {c : ℝ} → Setting G g D d c → Setting (λ t. G (- t)) (λ t. - g (- t)) (λ t. D (- t)) (λ t. - d (- t)) c
+unfolding Setting
+reversed {G} {g} {D} {d} {c} h =
+    ( (λ x. HasDerivAt.congr_deriv (HasDerivAt.comp x (h.0 (- x)) (mirror x)) (by_ring (reify terms) tt))
+    , Continuous.neg (Continuous.comp h.1 (Continuous.neg Continuous.id))
+    , (λ x. HasDerivAt.congr_deriv (HasDerivAt.comp x (h.2 (- x)) (mirror x)) (by_ring (reify terms) tt))
+    , (λ x. rw (abs-neg (g (- x)), abs-neg (d (- x))) (h.3 (- x)))
+    , (λ x e. h.4 (- x) (by_real e (reify reals) tt))
+    , (λ x M. obtain (h.6 (- x) M) λ b k. ∣ (- b, (by_real k.0 (reify reals) tt, subst (λ (z : ℝ). M < ∣ G z - G (- x) ∣) (by_ring (reify terms) tt) k.1)) ∣₁)
+    , (λ x M. obtain (h.5 (- x) M) λ b k. ∣ (- b, (by_real k.0 (reify reals) tt, subst (λ (z : ℝ). M < ∣ G z - G (- x) ∣) (by_ring (reify terms) tt) k.1)) ∣₁))
+
+-- A function whose rate is not negative on [x, y] does not decrease.
+rise : (F f : ℝ → ℝ) (x y : ℝ) → x ≤ y → ((t : ℝ) → HasDerivAt F (f t) t) → ((t : ℝ) → x ≤ t → t ≤ y → 𝟘 ≤ f t) → F x ≤ F y
+rise F f x y h d p =
+    or_elim (lt-or-ge x y)
+      (λ k.
+        obtain (exists_HasDerivAt-eq-slope F f k (ContinuousOn.fold λ t _. ContinuousAt.continuous_within_at (HasDerivAt.continuous_at (d t))) λ t _. d t) λ t ht.
+          let i = Set.mem-Ioo.0 ht.0 in
+          let n : y - x ≢ 𝟘 = ne_of_gt (by_real k (reify reals) tt) in
+          let q : (F y - F x) / (y - x) * (y - x) ≡ F y - F x = field_simp (in_field ℝ ⨾ n) (reify terms) found tt in
+          let r : 𝟘 ≤ y - x = by_real h (reify reals) tt in
+          by_real （ q ， ap (λ (z : ℝ). z * (y - x)) ht.1 ， p t (le_of_lt i.0) (le_of_lt i.1) ✕ r ） (reify reals) tt)
+      λ k. le_of_eq (ap F (by_real （ h ， k ） (reify reals) tt))
+
+-- It increases if the rate is positive.
+climb : (F f : ℝ → ℝ) (x y : ℝ) → x < y → ((t : ℝ) → HasDerivAt F (f t) t) → ((t : ℝ) → x ≤ t → t ≤ y → 𝟘 < f t) → F x < F y
+climb F f x y k d p =
+    obtain (exists_HasDerivAt-eq-slope F f k (ContinuousOn.fold λ t _. ContinuousAt.continuous_within_at (HasDerivAt.continuous_at (d t))) λ t _. d t) λ t ht.
+      let i = Set.mem-Ioo.0 ht.0 in
+      let r : 𝟘 < y - x = by_real k (reify reals) tt in
+      let n : y - x ≢ 𝟘 = ne_of_gt r in
+      let q : (F y - F x) / (y - x) * (y - x) ≡ F y - F x = field_simp (in_field ℝ ⨾ n) (reify terms) found tt in
+      by_real （ q ， ap (λ (z : ℝ). z * (y - x)) ht.1 ， p t (le_of_lt i.0) (le_of_lt i.1) ✕ r ） (reify reals) tt
+
+-- The first zero of a continuous function to the right of a point where it is positive.
+first_zero : (g : ℝ → ℝ) (x z : ℝ) → Continuous g → 𝟘 < g x → x ≤ z → g z ≤ 𝟘 → ∃ λ (b : ℝ). x < b × g b ≡ 𝟘 × ((t : ℝ) → x ≤ t → t < b → 𝟘 < g t)
+first_zero g x z c gx xz gz =
+    let Z : Set ℝ = set_of λ (t : ℝ). g t ≤ᵖ 𝟘 in
+    let S = Set.Icc x z ∩ Z in
+    let into : (t : ℝ) → g t ≤ 𝟘 → t ∈ Z = λ t h. subst El (sym (Set.mem-of_pred-eq {x = t} {p = λ (t : ℝ). g t ≤ᵖ 𝟘})) h in
+    let from : (t : ℝ) → t ∈ Z → g t ≤ 𝟘 = λ t h. subst El (Set.mem-of_pred-eq {x = t} {p = λ (t : ℝ). g t ≤ᵖ 𝟘}) h in
+    let zS : z ∈ S = (Set.mem-inter_iff z (Set.Icc x z) Z).1 (Set.mem-Icc.1 (xz, le_refl z), into z gz) in
+    obtain (IsCompact.exists_IsLeast {s = S} (IsCompact.inter_right IsCompact.icc (IsClosed.le c (Continuous.const {y = 𝟘}))) (Set.Nonempty.of_mem {x = z} zS)) λ b lb.
+      let hb = IsLeast.unfold lb in
+      let bS = (Set.mem-inter_iff b (Set.Icc x z) Z).0 hb.0 in
+      let bI = Set.mem-Icc.0 bS.0 in
+      let gb : g b ≤ 𝟘 = from b bS.1 in
+      let before : (t : ℝ) → x ≤ t → t < b → 𝟘 < g t = λ t i j.
+            or_elim (lt-or-ge 𝟘 (g t)) (λ h. h) λ h.
+              let tS : t ∈ S = (Set.mem-inter_iff t (Set.Icc x z) Z).1 (Set.mem-Icc.1 (i, by_real （ j ， bI.1 ） (reify reals) tt), into t h) in
+              let k : b ≤ t = mem-lower_bounds.0 hb.1 t tS in
+              by_real （ j ， k ） (reify reals) tt in
+      obtain (falls_through g x b 𝟘 c bI.0 gb (le_of_lt gx)) λ t ht.
+        let equal : t ≡ b = or_elim (lt-or-ge t b) (λ j. by_real （ before t ht.0 j ， ht.2 ） (reify reals) tt) (λ j. by_real （ ht.1 ， j ） (reify reals) tt) in
+        let zero : g b ≡ 𝟘 = ap g (sym equal) ∙ ht.2 in
+        ∣ (b, (or_elim (lt-or-ge x b) (λ h. h) (λ h. by_real （ ap g (let e : x ≡ b = by_real （ h ， bI.0 ） (reify reals) tt in e) ， zero ， gx ） (reify reals) tt), zero, before)) ∣₁
+
+-- For g x₀ > 0 and y between G x₀ and G x₀ + (1 - D x₀)/c there is a solution of G x = y to the right of x₀, without a zero of g in between.
+right : {G g D d : ℝ → ℝ} {c x₀ y : ℝ} → 𝟘 < c → Setting G g D d c → 𝟘 < g x₀ → G x₀ ≤ y → c * (y - G x₀) < 𝟙 - D x₀
+    → ∃ λ (x : ℝ). x₀ ≤ x × G x ≡ y × ((t : ℝ) → x₀ ≤ t → t ≤ x → 𝟘 < g t)
+unfolding Setting
+right {G} {g} {D} {d} {c} {x₀} {y} c0 h gx low high =
+    let cG : Continuous G = Continuous.iff_ContinuousAt.1 λ t. HasDerivAt.continuous_at (h.0 t) in
+    by_em (∃ λ (z : ℝ). x₀ ≤ z × g z ≤ 𝟘)
+      (λ e. obtain e λ z hz. obtain (first_zero g x₀ z h.1 gx hz.0 hz.1) λ b hb.
+        let gain : c * G x₀ - D x₀ ≤ c * G b - D b =
+              rise (λ t. c * G t - D t) (λ t. c * g t - d t) x₀ b (le_of_lt hb.0) (λ t. HasDerivAt.sub (HasDerivAt.const-mul c (h.0 t)) (h.2 t))
+                (λ t i j.
+                  let k : 𝟘 ≤ g t = or_elim (lt-or-ge t b) (λ l. le_of_lt (hb.2 t i l)) (λ l. by_real （ ap g (let q : t ≡ b = by_real （ j ， l ） (reify reals) tt in q) ， hb.1 ） (reify reals) tt) in
+                  by_real （ h.3 t ， abs_of_nonneg k ， ap (λ (z : ℝ). c * z) (abs_of_nonneg k) ， le-abs_self (d t) ） (reify reals) tt) in
+        let past : y < G b = or_elim (lt-or-ge y (G b)) (λ l. l) λ l.
+              by_real （ c0 ✕ (let q : 𝟘 ≤ y - G b = by_real l (reify reals) tt in q) ， gain ， h.4 b hb.1 ， high ） (reify reals) tt in
+        obtain (rises_through G x₀ b y cG (le_of_lt hb.0) low (le_of_lt past)) λ x hx.
+          let k : x < b = or_elim (lt-or-ge x b) (λ l. l) (λ l. by_real （ ap G (let q : x ≡ b = by_real （ hx.1 ， l ） (reify reals) tt in q) ， hx.2 ， past ） (reify reals) tt) in
+          ∣ (x, (hx.0, hx.2, λ t i j. hb.2 t i (by_real （ j ， k ） (reify reals) tt))) ∣₁)
+      λ n.
+        let p : (t : ℝ) → x₀ ≤ t → 𝟘 < g t = λ t i. or_elim (lt-or-ge 𝟘 (g t)) (λ k. k) (λ k. absurd (n ∣ (t, (i, k)) ∣₁)) in
+        obtain (h.5 x₀ (y - G x₀)) λ b hb.
+          let up : G x₀ ≤ G b = rise G g x₀ b hb.0 h.0 (λ t i _. le_of_lt (p t i)) in
+          let past : y < G b = by_real （ hb.1 ， abs_of_nonneg (let q : 𝟘 ≤ G b - G x₀ = by_real up (reify reals) tt in q) ） (reify reals) tt in
+          obtain (rises_through G x₀ b y cG hb.0 low (le_of_lt past)) λ x hx. ∣ (x, (hx.0, hx.2, λ t i _. p t i)) ∣₁
+
+-- The same to the left, by a point reflection.
+left : {G g D d : ℝ → ℝ} {c x₀ y : ℝ} → 𝟘 < c → Setting G g D d c → 𝟘 < g x₀ → y ≤ G x₀ → c * (G x₀ - y) < 𝟙 - D x₀
+    → ∃ λ (x : ℝ). x ≤ x₀ × G x ≡ y × ((t : ℝ) → x ≤ t → t ≤ x₀ → 𝟘 < g t)
+left {G} {g} {D} {d} {c} {x₀} {y} c0 h gx high low =
+    let back : - - x₀ ≡ x₀ = by_ring (reify terms) tt in
+    let gb = ap g back in let Gb = ap G back in let Db = ap D back in
+    obtain (right {x₀ = - x₀} {y = - y} c0 (negated (reversed h)) (by_real （ gx ， gb ） (reify reals) tt) (by_real （ high ， Gb ） (reify reals) tt)
+              (by_real （ low ， ap (λ (z : ℝ). c * z) Gb ， Db ） (reify reals) tt)) λ x hx.
+      ∣ (- x, (by_real hx.0 (reify reals) tt, by_real hx.1 (reify reals) tt, λ t i j.
+          by_real （ hx.2 (- t) (by_real j (reify reals) tt) (by_real i (reify reals) tt) ， ap g (let q : - - t ≡ t = by_ring (reify terms) tt in q) ） (reify reals) tt)) ∣₁
+
+-- g is positive between x₀ and x.
+Open : (g : ℝ → ℝ) (x₀ x : ℝ) → Type 0
+Open g x₀ x = (t : ℝ) → min x₀ x ≤ t → t ≤ max x₀ x → 𝟘 < g t
+
+mod _ {G g D d : ℝ → ℝ} {c x₀ : ℝ} (c0 : 𝟘 < c) (h : Setting G g D d c) (gx : 𝟘 < g x₀) where
+  both : (y : ℝ) → c * ∣ y - G x₀ ∣ < 𝟙 - D x₀ → ∃ λ (x : ℝ). G x ≡ y × Open g x₀ x
+  unfolding Open
+  both y k =
+      or_elim (le_total (G x₀) y)
+        (λ i. obtain (right c0 h gx i (by_real （ k ， ap (λ (z : ℝ). c * z) (abs_of_nonneg (let q : 𝟘 ≤ y - G x₀ = by_real i (reify reals) tt in q)) ） (reify reals) tt)) λ x hx.
+          ∣ (x, (hx.1, λ t u v. hx.2 t (by_real （ u ， hx.0 ） (reify reals) tt) (by_real （ v ， hx.0 ） (reify reals) tt))) ∣₁)
+        λ i. obtain (left c0 h gx i (by_real （ k ， ap (λ (z : ℝ). c * z) (abs_of_nonpos (let q : y - G x₀ ≤ 𝟘 = by_real i (reify reals) tt in q)) ） (reify reals) tt)) λ x hx.
+          ∣ (x, (hx.1, λ t u v. hx.2 t (by_real （ u ， hx.0 ） (reify reals) tt) (by_real （ v ， hx.0 ） (reify reals) tt))) ∣₁
+
+  -- G increases between two points that x₀ reaches without a zero of g.
+  ordered : (x x' : ℝ) → Open g x₀ x → Open g x₀ x' → x < x' → G x < G x'
+  unfolding Open Setting
+  ordered x x' p p' k =
+      climb G g x x' k h.0 λ t i j.
+        or_elim (le_total x₀ t)
+          (λ l. p' t (by_real l (reify reals) tt) (by_real j (reify reals) tt))
+          (λ l. p t (by_real i (reify reals) tt) (by_real l (reify reals) tt))
+
+  order : (x x' : ℝ) → Open g x₀ x → Open g x₀ x' → G x < G x' → x < x'
+  order x x' p p' k =
+      or_elim (lt-or-ge x x') (λ l. l) λ l.
+        or_elim (lt-or-ge x' x) (λ m. by_real （ ordered x' x p' p m ， k ） (reify reals) tt) λ m.
+          by_real （ ap G (let q : x ≡ x' = by_real （ l ， m ） (reify reals) tt in q) ， k ） (reify reals) tt
+
+  -- A small interval around a reached point is reached as well.
+  wider : (x ε : ℝ) → 𝟘 < ε → Open g x₀ x → ∃ λ (ρ : ℝ). 𝟘 < ρ × ρ < ε × Open g x₀ (x - ρ) × Open g x₀ (x + ρ)
+  unfolding Open Setting mathlib.Order.Filter.Defs.Tendstoᵖ mathlib.Topology.Defs.Filter.ContinuousAtᵖ
+  wider x ε e p =
+      let g0 : 𝟘 < g x = p x (by_real tt (reify reals) tt) (by_real tt (reify reals) tt) in
+      let near : ∀ᶠ (𝓝 x) λ t. 𝟘 <ᵖ g t = Tendsto.Eventually-const-lt g0 (Continuous.iff_ContinuousAt.0 h.1 x) in
+      obtain (Metric.Eventually-nhds_iff.0 near) λ η hη.
+        let ρ = min ε η / # 2 in
+        let around : (t : ℝ) → x - ρ ≤ t → t ≤ x + ρ → 𝟘 < g t = λ t i j.
+              hη.1 t (rw (Real.dist-eq t x) (abs-lt.1 (by_real （ i ， hη.0 ， e ） (reify reals) tt, by_real （ j ， hη.0 ， e ） (reify reals) tt))) in
+        ∣ (ρ, (by_real （ e ， hη.0 ） (reify reals) tt, by_real （ e ， hη.0 ） (reify reals) tt,
+          (λ t i j. or_elim (lt-or-ge t (x - ρ))
+              (λ l. p t (by_real （ i ， l ） (reify reals) tt) (by_real （ j ， l ， e ， hη.0 ） (reify reals) tt))
+              (λ l. or_elim (le_total t (x + ρ)) (λ m. around t l m) (λ m. p t (by_real （ m ， e ， hη.0 ， i ， j ） (reify reals) tt) (by_real （ j ， m ， e ， hη.0 ） (reify reals) tt)))),
+          (λ t i j. or_elim (lt-or-ge (x + ρ) t)
+              (λ l. p t (by_real （ i ， l ， e ， hη.0 ） (reify reals) tt) (by_real （ j ， l ， e ， hη.0 ） (reify reals) tt))
+              (λ l. or_elim (le_total (x - ρ) t) (λ m. around t m l) (λ m. p t (by_real （ i ， m ， e ， hη.0 ） (reify reals) tt) (by_real （ m ， e ， hη.0 ， j ） (reify reals) tt))))))
+        ∣₁
+
+  -- The solution as a function of y. It has a rate everywhere in the range, and it starts at x₀.
+  solution : D x₀ < 𝟙 → ∃ λ (s : ℝ → ℝ). s (G x₀) ≡ x₀ × ((y : ℝ) → c * ∣ y - G x₀ ∣ < 𝟙 - D x₀ → G (s y) ≡ y × 𝟘 < g (s y) × HasDerivAt s (g (s y) ⁻¹) y)
+  unfolding Open Setting
+  solution D0 =
+      obtain (Classical.axiom_of_choice {r = λ (y x : ℝ). c * ∣ y - G x₀ ∣ < 𝟙 - D x₀ → G x ≡ y × Open g x₀ x}
+          (λ y. by_em (c * ∣ y - G x₀ ∣ < 𝟙 - D x₀) (λ k. obtain (both y k) λ x hx. ∣ (x, λ _. hx) ∣₁) λ n. ∣ (x₀, λ k. absurd (n k)) ∣₁)) λ s hs.
+        let own : c * ∣ G x₀ - G x₀ ∣ < 𝟙 - D x₀ = by_real （ D0 ， ap (λ (z : ℝ). c * ∣ z ∣) (sub_self (G x₀)) ， ap (λ (z : ℝ). c * z) (abs-zero {α = ℝ}) ） (reify reals) tt in
+        let at : Open g x₀ x₀ = λ t i j. by_real （ gx ， ap g (let q : t ≡ x₀ = by_real （ i ， j ） (reify reals) tt in q) ） (reify reals) tt in
+        let hx = hs (G x₀) own in
+        let start : s (G x₀) ≡ x₀ =
+              or_elim (lt-or-ge (s (G x₀)) x₀) (λ l. by_real （ ordered (s (G x₀)) x₀ hx.1 at l ， hx.0 ） (reify reals) tt) λ l.
+                or_elim (lt-or-ge x₀ (s (G x₀))) (λ m. by_real （ ordered x₀ (s (G x₀)) at hx.1 m ， hx.0 ） (reify reals) tt) λ m. by_real （ l ， m ） (reify reals) tt in
+        ∣ (s, (start, λ y k.
+          let hy = hs y k in
+          let g0 : 𝟘 < g (s y) = hy.1 (s y) (by_real tt (reify reals) tt) (by_real tt (reify reals) tt) in
+          let slack = (𝟙 - D x₀ - c * ∣ y - G x₀ ∣) / c in
+          let room : 𝟘 < slack = div-pos (by_real k (reify reals) tt) c0 in
+          let times : c * slack ≡ 𝟙 - D x₀ - c * ∣ y - G x₀ ∣ = field_simp (in_field ℝ ⨾ ne_of_gt c0) (reify terms) found tt in
+          let stay : (y' : ℝ) → ∣ y' - y ∣ < slack → c * ∣ y' - G x₀ ∣ < 𝟙 - D x₀ = λ y' l.
+                by_real （ c0 ✕ (let q : 𝟘 < slack - ∣ y' - y ∣ = by_real l (reify reals) tt in q)
+                        ， c0 ✕ (let q : 𝟘 ≤ ∣ y' - y ∣ + ∣ y - G x₀ ∣ - ∣ y' - G x₀ ∣ = by_real tt (reify reals) tt in q) ， times ） (reify reals) tt in
+          let cont : ContinuousAt s y =
+                Metric.ContinuousAt-iff.1 λ ε e.
+                  obtain (wider (s y) ε e hy.1) λ ρ hρ.
+                    let lower = ordered (s y - ρ) (s y) hρ.2 hy.1 (by_real hρ.0 (reify reals) tt) in
+                    let upper = ordered (s y) (s y + ρ) hy.1 hρ.3 (by_real hρ.0 (reify reals) tt) in
+                    ∣ (min (min (G (s y + ρ) - y) (y - G (s y - ρ))) slack, (by_real （ lower ， upper ， room ， hy.0 ） (reify reals) tt, λ y' l.
+                        let l' : ∣ y' - y ∣ < min (min (G (s y + ρ) - y) (y - G (s y - ρ))) slack = rw (← Real.dist-eq y' y) l in
+                        let hz = hs y' (stay y' (by_real l' (reify reals) tt)) in
+                        let a = order (s y - ρ) (s y') hρ.2 hz.1 (by_real （ l' ， hz.0 ） (reify reals) tt) in
+                        let b = order (s y') (s y + ρ) hz.1 hρ.3 (by_real （ l' ， hz.0 ） (reify reals) tt) in
+                        rw (Real.dist-eq (s y') (s y)) (by_real （ a ， b ， hρ.1 ） (reify reals) tt))) ∣₁ in
+          (hy.0, g0, HasDerivAt.of_local_LeftInverse {f = G} {g = s} cont (h.0 (s y)) (ne_of_gt g0)
+            (Metric.Eventually-nhds_iff.1 ∣ (slack, (room, λ y' l. in_eq (hs y' (stay y' (rw (← Real.dist-eq y' y) l))).0)) ∣₁)))) ∣₁
+
+pub persists : {G g D d : ℝ → ℝ} {c x₀ : ℝ} → 𝟘 < c → Setting G g D d c → D x₀ < 𝟙
+    → ∃ λ (s : ℝ → ℝ). s (G x₀) ≡ x₀ × ((y : ℝ) → c * ∣ y - G x₀ ∣ < 𝟙 - D x₀ → G (s y) ≡ y × g (s y) ≢ 𝟘 × HasDerivAt s (g (s y) ⁻¹) y)
+unfolding Setting
+persists {G} {g} {D} {d} {c} {x₀} c0 h D0 =
+    or_elim (lt-or-ge 𝟘 (g x₀))
+      (λ k. obtain (solution c0 h k D0) λ s hs. ∣ (s, (hs.0, λ y l. let q = hs.1 y l in (q.0, ne_of_gt q.1, q.2))) ∣₁)
+      λ k.
+        let n : g x₀ < 𝟘 = or_elim (lt-or-ge (g x₀) 𝟘) (λ l. l) (λ l. by_real （ h.4 x₀ (by_real （ k ， l ） (reify reals) tt) ， D0 ） (reify reals) tt) in
+        obtain (solution c0 (negated h) (by_real n (reify reals) tt) D0) λ s hs.
+          ∣ ((λ y. s (- y)), (hs.0, λ y l.
+              let q = hs.1 (- y) (by_real l (reify reals) tt) in
+              let m : g (s (- y)) < 𝟘 = by_real q.1 (reify reals) tt in
+              (by_real q.0 (reify reals) tt, ne_of_lt m,
+                HasDerivAt.congr_deriv (HasDerivAt.comp y q.2 (mirror y)) (field_simp (in_field ℝ ⨾ ne_of_lt m) (reify terms) found tt)))) ∣₁

@@ -1,0 +1,108 @@
+-- The length that Taylor's formula of degree two gives at a place x, as a function of the longitude: its error is of the third order in x - y.
+from crossings.Azimuth use d_S₀, d_S₁
+unfoldable from crossings.Azimuth use S₀, S₁, S₂
+from crossings.Laststep use spread
+from crossings.Latitudes use Inside, Latitudes
+unfoldable from crossings.Reduction use full
+from crossings.Remainder use change
+unfoldable from crossings.Scale use half
+from crossings.Sizes use abs_prod
+from crossings.Span use d_span
+unfoldable from crossings.Span use span
+from crossings.Surround use convex, cur₂, d_lam, d_slo, slo_low, ρ0
+unfoldable from crossings.Surround use lam, slo
+from crossings.Turn use inside₂
+unfoldable from crossings.Turn use cosine, g₂
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Defs use mul-inv_cancel₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_nonneg, abs_of_nonneg, abs_of_pos, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use mul_nonneg
+from mathlib.Algebra.Order.Ring.Abs use abs-mul
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_lt, le_trans, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, subst, sym, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌⁻¹, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, field_simp, found, in_field, terms, ◌✕◌, ◌⨾◌
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add, const-sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv
+  pub from mathlib.Analysis.Calculus.Deriv.Inv.HasDerivAt use inv
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use div-const, mul
+
+-- body
+mod _ {f : ℝ} (f0 : 𝟘 < f) (f1 : f ≤ 𝟙 / # 290) (P : Latitudes) (T : ℝ) where
+  -- s̄ = s(x) + S (T - λ(x)) + S' (T - λ(x))² / (2 λ')
+  unfoldable pub reach : ℝ → ℝ
+  reach x = span f P x + S₀ P x * (T - lam f0 f1 P x) + S₁ P x * (slo f0 f1 P x) ⁻¹ / # 2 * ((T - lam f0 f1 P x) * (T - lam f0 f1 P x))
+
+  unfoldable pub reach' : ℝ → ℝ
+  reach' x = (S₂ P x * (slo f0 f1 P x) ⁻¹ + S₁ P x * (g₂ P (full f0 f1) x * ((slo f0 f1 P x) ⁻¹ * (slo f0 f1 P x) ⁻¹))) / # 2 * ((T - lam f0 f1 P x) * (T - lam f0 f1 P x))
+
+  mod _ (ne : P.s + P.t ≢ 𝟘) {x : ℝ} (a : 𝟘 < x) (b : x < # 2 * π) (pos : 𝟘 < slo f0 f1 P x) where
+    o : Inside P (cosine P x)
+    o = inside₂ P ne a b
+
+    pub d_reach : HasDerivAt reach (reach' x) x
+    unfolding reach reach'
+    d_reach =
+        let l = slo f0 f1 P x in let li = l ⁻¹ in let ln : l ≢ 𝟘 = ne_of_gt pos in let g = g₂ P (full f0 f1) x in let D = T - lam f0 f1 P x in
+        let dl = d_slo f0 f1 P ne a b in
+        let di : HasDerivAt (λ (v : ℝ). (slo f0 f1 P v) ⁻¹) (g * (li * li)) x =
+              HasDerivAt.congr_deriv (HasDerivAt.inv dl ln) (let q : - - g / l ^ₙ 2 ≡ g * (l ⁻¹ * l ⁻¹) = field_simp (in_field ℝ ⨾ ln) (reify terms) found tt in q) in
+        let dD : HasDerivAt (λ (v : ℝ). T - lam f0 f1 P v) (- l) x = HasDerivAt.const-sub T (d_lam f0 f1 P ne a b) in
+        let ds : HasDerivAt (span f P) (S₀ P x * l) x = unfold slo in d_span f0 f1 P o in
+        let whole = HasDerivAt.add (HasDerivAt.add ds (HasDerivAt.mul (d_S₀ P o) dD)) (HasDerivAt.mul (HasDerivAt.div-const (HasDerivAt.mul (d_S₁ P o) di) (# 2)) (HasDerivAt.mul dD dD)) in
+        let lli : l * li ≡ 𝟙 = mul-inv_cancel₀ ln in
+        HasDerivAt.congr_deriv whole (by_real (ap (λ (v : ℝ). v * (S₁ P x * D)) lli) (reify reals) tt)
+
+mod _ {f : ℝ} (f0 : 𝟘 < f) (f1 : f ≤ 𝟙 / # 290) (P : Latitudes) (ne : P.s + P.t ≢ 𝟘) {y r ρ : ℝ} (y0 : 𝟘 < y) (y1 : y < # 2 * π) (r0 : 𝟘 < r) (r1 : r ≤ 𝟙) (rρ : r * ρ ≡ 𝟙) (ry : P.β * r ≤ half P y)
+    {T x : ℝ} (sol : lam f0 f1 P y ≡ T) (x0 : 𝟘 < x) (x1 : x < # 2 * π) (near : ∣ x - y ∣ ≤ r / # 200)
+    (E : ℝ) (bound : (z : ℝ) → (𝟘 < z × z < # 2 * π) × ∣ z - y ∣ ≤ ∣ x - y ∣ → slo f0 f1 P z * (∣ S₂ P z ∣ + # 5 / # 3 * (ρ * ∣ S₁ P z ∣)) ≤ E) where
+  -- The value at the solution is the length itself.
+  pub at_solution : reach f0 f1 P T y ≡ span f P y
+  unfolding reach
+  at_solution = by_real （ ap (λ (v : ℝ). S₀ P y * (T - v)) sol ， ap (λ (v : ℝ). S₁ P y * (slo f0 f1 P y) ⁻¹ / # 2 * ((T - v) * (T - v))) sol ） (reify reals) tt
+
+  pub length_error : ∣ reach f0 f1 P T x - span f P y ∣ ≤ # 3 / # 5 * E * (∣ x - y ∣ * ∣ x - y ∣ * ∣ x - y ∣)
+  length_error =
+      let d = ∣ x - y ∣ in let d0 : 𝟘 ≤ d = abs_nonneg _ in
+      let e : y + (x - y) ≡ x = by_real tt (reify reals) tt in
+      let hx : (𝟘 < x × x < # 2 * π) × ∣ x - y ∣ ≤ r / # 50 = ((x0, x1), by_real （ near ， r0 ） (reify reals) tt) in
+      let hy : (𝟘 < y × y < # 2 * π) × ∣ y - y ∣ ≤ r / # 50 = ((y0, y1), by_real r0 (reify reals) tt) in
+      let hx' = subst (λ (z : ℝ). (𝟘 < z × z < # 2 * π) × ∣ z - y ∣ ≤ r / # 50) (sym e) hx in
+      let cv = convex f0 f1 P ne y0 y1 r0 r1 rρ ry y (x - y) hy hx' in
+      let p0 = ρ0 f0 f1 P ne y0 y1 r0 r1 rρ ry in
+      let low : (s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → # 9 / # 10 ≤ slo f0 f1 P (y + s * (x - y)) = λ s a b. slo_low f0 f1 P ne y0 y1 r0 r1 rρ ry (cv s a b) in
+      let c = change (reach f0 f1 P T) (reach' f0 f1 P T) y (x - y) (# 3 / # 5 * E * (d * d))
+            (λ s a b. let m = cv s a b in d_reach f0 f1 P T ne m.0.0 m.0.1 (by_real (low s a b) (reify reals) tt))
+            (λ s a b.
+              let z = y + s * (x - y) in let m = cv s a b in let l = slo f0 f1 P z in let li = l ⁻¹ in
+              let l0 : 𝟘 < l = by_real (low s a b) (reify reals) tt in let lli : l * li ≡ 𝟙 = mul-inv_cancel₀ (ne_of_gt l0) in
+              let D = T - lam f0 f1 P z in let A = S₂ P z in let B = S₁ P z in let g = g₂ P (full f0 f1) z in
+              let zy : ∣ z - y ∣ ≤ d = by_real （ ap ∣◌∣ (let q : z - y ≡ s * (x - y) = by_real tt (reify reals) tt in q) ， abs-mul s (x - y) ， ap (λ (v : ℝ). v * d) (abs_of_nonneg a) ， (let q : 𝟘 ≤ 𝟙 - s = by_real b (reify reals) tt in q) ✕ d0 ） (reify reals) tt in
+              let e' : z + (y - z) ≡ y = by_real tt (reify reals) tt in
+              let hy' = subst (λ (v : ℝ). (𝟘 < v × v < # 2 * π) × ∣ v - y ∣ ≤ r / # 50) (sym e') hy in
+              let sp = (spread f0 f1 P ne y0 y1 r0 r1 rρ ry z (y - z) m hy' (by_real （ zy ， near ， r0 ） (reify reals) tt)).0 in
+              let D1 : ∣ D ∣ ≤ # 26 / # 25 * (l * d) = by_real （ sp ， ap (lam f0 f1 P) e' ， sol ， le_of_lt l0 ✕ (let q : 𝟘 ≤ d - ∣ z - y ∣ = by_real zy (reify reals) tt in q) ， ap (λ (v : ℝ). l * v) (let q : ∣ y - z ∣ ≡ ∣ z - y ∣ = by_real tt (reify reals) tt in q) ） (reify reals) tt in
+              let ld : 𝟘 ≤ l * d = mul_nonneg (le_of_lt l0) d0 in
+              let D2 : ∣ D * D ∣ ≤ # 26 / # 25 * (l * d) * (# 26 / # 25 * (l * d)) = abs_prod D D _ _ D1 D1 in
+              let gb : ∣ g ∣ ≤ # 5 / # 3 * (ρ * l) = cur₂ f0 f1 P ne y0 y1 r0 r1 rρ ry m in
+              -- l² times the bracket
+              let k : l * l * (A * li + B * (g * (li * li))) ≡ l * A + B * g = by_real （ ap (λ (v : ℝ). v * (l * A)) lli ， ap₂ (λ (u v : ℝ). u * v * (B * g)) lli lli ） (reify reals) tt in
+              let kb : ∣ l * A + B * g ∣ ≤ E =
+                    by_real （ abs-mul l A ， ap (λ (v : ℝ). v * ∣ A ∣) (abs_of_pos l0) ， abs-mul B g ， abs_nonneg B ✕ (let q : 𝟘 ≤ # 5 / # 3 * (ρ * l) - ∣ g ∣ = by_real gb (reify reals) tt in q) ， bound z (m.0, zy) ） (reify reals) tt in
+              let X = A * li + B * (g * (li * li)) in
+              let XD : ∣ X / # 2 * (D * D) ∣ ≤ # 3 / # 5 * E * (d * d) =
+                    let u : ∣ X ∣ * (l * l) ≤ E = by_real （ abs-mul (l * l) X ， ap (λ (v : ℝ). v * ∣ X ∣) (abs_of_nonneg (let q : 𝟘 ≤ l * l = by_real tt (reify reals) tt in q)) ， ap ∣◌∣ k ， kb ） (reify reals) tt in
+                    let dd : 𝟘 ≤ d * d = mul_nonneg d0 d0 in
+                    let E0 : 𝟘 ≤ E = le_trans (abs_nonneg _) kb in
+                    by_real （ abs-mul (X / # 2) (D * D) ， ap (λ (v : ℝ). v * ∣ D * D ∣) (let q : ∣ X / # 2 ∣ ≡ ∣ X ∣ / # 2 = by_real tt (reify reals) tt in q) ， abs_nonneg X ✕ (let q : 𝟘 ≤ # 26 / # 25 * (l * d) * (# 26 / # 25 * (l * d)) - ∣ D * D ∣ = by_real D2 (reify reals) tt in q) ，
+                      (let q : 𝟘 ≤ E - ∣ X ∣ * (l * l) = by_real u (reify reals) tt in q) ✕ dd ， E0 ✕ dd ） (reify reals) tt in
+              unfold reach' in XD) in
+      by_real （ c ， ap (reach f0 f1 P T) e ， at_solution ） (reify reals) tt

@@ -1,0 +1,187 @@
+-- One step of a tower: F(V) contains no new solution if V is a finite-dimensional vector space over F that is closed under the derivation.
+from crossings.Coincide use Solution
+from crossings.Ratio use Good
+from crossings.Flow use term, series, at, s_const, act, act_at, act_C, flow, flow_apply
+from crossings.Constants use consts
+from crossings.Derive use derivation, derivation_apply
+from crossings.Transfer use transfer
+from crossings.Rates use rates
+from crossings.Compare use M, w_is, m_transfer, m_mere, m_const, m_add, m_mul, m_inv, m_zero, m_L, j, j_apply, w, compare, through_w, k
+from mathlib.Algebra.Algebra.Defs use Algebra, algebra_map
+from mathlib.Algebra.Arithmetic.NatCast use #◌, ℕ↑
+from mathlib.Algebra.BigOperators.Group.Finset.Defs use map-sum, ∑∈
+from mathlib.Algebra.CharZero.Defs use CharZero
+from mathlib.Algebra.Field.Defs use Field
+from mathlib.Algebra.Group.Hom.Defs use map-add, map-mul, map-one, map-zero
+from mathlib.Algebra.Group.Semigroup use mul_comm
+from mathlib.Algebra.GroupWithZero.Defs use mul-eq-zero
+from mathlib.Algebra.GroupWithZero.NeZero use inv-ne-zero
+from mathlib.Algebra.GroupWithZero.Units.Lemmas use map-inv₀
+from mathlib.Algebra.Module.Submodule.Defs use Submodule
+from mathlib.Algebra.Polynomial.Basic use ◌[X], 𝐂◌, 𝐗
+from mathlib.Algebra.Ring.Hom.Defs use ◌→+*◌
+from mathlib.Core.Data.Function use Injective
+from mathlib.Core.Prelude use infer_instance, （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Nat.Cast.Basic use map-nat_cast
+from mathlib.Data.Set.Defs use Set
+from mathlib.FieldTheory.IntermediateField.Basic use IntermediateField
+from mathlib.FieldTheory.IsAlgClosed.Basic use IsAlgClosed
+from mathlib.Instances.Ring use all_rings
+from mathlib.Prelude.Base use Coded, Mere, ap, ap₂, by_em, obtain, or_elim, refl, subst, suc, sym, zero, ℕ, ↥◌, ∃, ◌*◌, ◌+◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ⟦◌⟧, 𝟘, 𝟙
+from mathlib.RingTheory.Algebraic.Defs use IsAlgebraic
+from mathlib.RingTheory.Derivation.Basic use Derivation
+from mathlib.RingTheory.PowerSeries.Basic use ◌⟦X⟧
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌⨾◌
+mod Algebra where
+  pub from mathlib.Algebra.Algebra.Defs.Algebra use smul_def
+mod Classical where
+  pub from mathlib.Core.Classical.Classical use axiom_of_choice'
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum_induction
+mod Injective where
+  pub from mathlib.Core.Data.Function.Injective use «unfold»
+mod IntermediateField where
+  pub from mathlib.FieldTheory.IntermediateField.Adjoin.Defs.IntermediateField use adjoin, adjoin_induction
+  pub from mathlib.FieldTheory.IntermediateField.Basic.IntermediateField use algebra_map-mem, algebra_map_apply, inv-mem, mul-mem
+mod Nat where
+  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-add-one-ne-zero
+mod Polynomial where
+  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use aeval
+mod PowerSeries where
+  pub from mathlib.RingTheory.PowerSeries.Basic.PowerSeries use C·, coeff, coeff-mk, coeff-mul-C, coeff-succ-C, coeff·, ext, mk
+mod RingHom where
+  pub from mathlib.Algebra.Algebra.Defs.RingHom use to_algebra
+  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use comp, comp_apply
+mod RingHomClass where
+  pub from mathlib.Algebra.Ring.Hom.Defs.RingHomClass use to_ring_hom
+mod Submodule where
+  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use smul-mem
+  pub from mathlib.LinearAlgebra.Finsupp.LinearCombination.Submodule use mem-span-Finset
+  pub from mathlib.RingTheory.Finiteness.Defs.Submodule use Fg
+  pub mod Fg where
+    pub from mathlib.RingTheory.Finiteness.Defs.Submodule.Fg use «unfold»
+
+-- body
+mod _ {ℓ} {C L K : Type ℓ} ⦃cC : Coded C⦄ ⦃cL : Coded L⦄ ⦃cK : Coded K⦄ ⦃fC : Field C⦄ ⦃fL : Field L⦄ ⦃fK : Field K⦄ ⦃aL : Algebra C L⦄ ⦃zC : CharZero C⦄ ⦃zL : CharZero L⦄ ⦃zK : CharZero K⦄
+    (e : L → L) (add : (y z : L) → e (y + z) ≡ e y + e z) (mul : (y z : L) → e (y * z) ≡ y * e z + z * e y) (kill : (a : C) → e (⟦ algebra_map C L ⟧ a) ≡ 𝟘)
+    (ι : L ⟦X⟧ →+* K) (E : K → K) (E_add : (x y : K) → E (x + y) ≡ E x + E y) (E_mul : (x y : K) → E (x * y) ≡ x * E y + y * E x)
+    (E_ι : (f : L ⟦X⟧) → E (⟦ ι ⟧ f) ≡ ⟦ ι ⟧ (act (derivation e add mul kill) f))
+    (c : L) (one : e c ≡ 𝟙)
+    (alg : (a : L) → IsAlgebraic ((↥ (consts e add mul)) [X]) ⦃algRA = RingHom.to_algebra (RingHomClass.to_ring_hom (Polynomial.aeval {R = ↥ (consts e add mul)} c))⦄ a)
+    (D : Derivation C L L) (F : IntermediateField C L) (stable : (x : L) → x ∈ F → ⟦ D ⟧ x ∈ F) (fixed : (x : L) → x ∈ F → e x ≡ 𝟘) where
+  MM : K → Type 0
+  MM = M e add mul kill ι E E_add E_mul E_ι c one alg
+
+  mere : (x : K) → Mere (MM x)
+  unfolding MM
+  mere = m_mere e add mul kill ι E E_add E_mul E_ι c one alg
+
+  plus : (x y : K) → MM x → MM y → MM (x + y)
+  unfolding MM
+  plus x y = m_add e add mul kill ι E E_add E_mul E_ι c one alg
+
+  times : (x y : K) → MM x → MM y → MM (x * y)
+  unfolding MM
+  times x y = m_mul e add mul kill ι E E_add E_mul E_ι c one alg
+
+  inverse : (x : K) → MM x → MM (x ⁻¹)
+  unfolding MM
+  inverse x = m_inv e add mul kill ι E E_add E_mul E_ι c one alg
+
+  nought : MM 𝟘
+  unfolding MM
+  nought = m_zero e add mul kill ι E E_add E_mul E_ι c one alg
+
+  from_L : (a : L) → MM (⟦ ι ⟧ (PowerSeries.C· a))
+  unfolding MM
+  from_L a = subst MM (j_apply e add mul kill ι E E_add E_mul E_ι c one alg a) (m_L e add mul kill ι E E_add E_mul E_ι c one alg a)
+
+  -- A series whose coefficients are constants of e is a constant of E.
+  low : (f : L ⟦X⟧) → ((n : ℕ) → e (PowerSeries.coeff· n f) ≡ 𝟘) → MM (⟦ ι ⟧ f)
+  unfolding MM
+  low f h =
+      let d = derivation e add mul kill in
+      let z : act d f ≡ 𝟘 = PowerSeries.ext λ n. act_at d n f ∙ derivation_apply e add mul kill (PowerSeries.coeff· n f) ∙ h n ∙ sym (map-zero (PowerSeries.coeff {R = L} n)) in
+      m_const e add mul kill ι E E_add E_mul E_ι c one alg (⟦ ι ⟧ f) (E_ι f ∙ ap ⟦ ι ⟧ z ∙ map-zero ι)
+
+  natural : (n : ℕ) → ℕ↑ n + 𝟙 {α = L} ∈ F
+  natural n =
+      subst (λ (y : L). y ∈ F) (map-add (algebra_map C L) (ℕ↑ n) 𝟙 ∙ ap₂ (λ (x y : L). x + y) (map-nat_cast (algebra_map C L) n) (map-one (algebra_map C L))) (IntermediateField.algebra_map-mem F (ℕ↑ n + 𝟙))
+
+  term_F : (n : ℕ) (x : L) → x ∈ F → term D n x ∈ F
+  unfolding term
+  term_F zero x h = h
+  term_F (suc n) x h = IntermediateField.mul-mem F (term_F n (⟦ D ⟧ x) (stable x h)) (IntermediateField.inv-mem F (natural n))
+
+  τ : L →+* K
+  τ = RingHom.comp ι (flow D)
+
+  τ_apply : (x : L) → ⟦ τ ⟧ x ≡ ⟦ ι ⟧ (series D x)
+  unfolding τ
+  τ_apply x = RingHom.comp_apply ι (flow D) x ∙ ap ⟦ ι ⟧ (flow_apply D x)
+
+  τ_F : (x : L) → x ∈ F → MM (⟦ τ ⟧ x)
+  τ_F x h = subst MM (sym (τ_apply x)) (low (series D x) (λ n. ap e (at D n x) ∙ fixed (term D n x) (term_F n x h)))
+
+  scale : (a : ↥ F) (y : L) → a • y ≡ a.0 * y
+  scale a y = Algebra.smul_def a y ∙ ap (λ (z : L). z * y) (IntermediateField.algebra_map_apply F a)
+
+  mod _ (V : Submodule (↥ F) L) (fg : Submodule.Fg V) (closed : (x : L) → x ∈ V → ⟦ D ⟧ x ∈ V) where
+    term_V : (n : ℕ) (x : L) → x ∈ V → term D n x ∈ V
+    unfolding term
+    term_V zero x h = h
+    term_V (suc n) x h =
+        let i : L = (ℕ↑ n + 𝟙) ⁻¹ in
+        let a : ↥ F = (i, IntermediateField.inv-mem F (natural n)) in
+        let y = term D n (⟦ D ⟧ x) in
+        subst (λ (z : L). z ∈ V) (scale a y ∙ mul_comm i y) (Submodule.smul-mem V a (term_V n (⟦ D ⟧ x) (closed x h)))
+
+    -- The derivatives of x in V are combinations of finitely many elements, with coefficients in F.
+    τ_V : (x : L) → x ∈ V → MM (⟦ τ ⟧ x)
+    τ_V x hx =
+        let instance mi = mere (⟦ τ ⟧ x) in
+        obtain (Submodule.Fg.unfold fg) λ S eS.
+          let hn : (n : ℕ) → ∃ λ (f : L → ↥ F). ∑∈ S (λ a. f a • a) ≡ term D n x = λ n.
+                obtain (Submodule.mem-span-Finset.0 (subst (λ (N : Submodule (↥ F) L). term D n x ∈ N) (sym eS) (term_V n x hx))) λ f hf. ∣ (f, hf.1) ∣₁ in
+          obtain (Classical.axiom_of_choice' hn) λ f hf.
+            let h : L → L ⟦X⟧ = λ a. PowerSeries.mk λ n. (f n a).0 in
+            let s : series D x ≡ ∑∈ S (λ a. h a * PowerSeries.C· a) =
+                  PowerSeries.ext λ n.
+                    at D n x ∙ sym (hf n)
+                    ∙ sym (map-sum (PowerSeries.coeff {R = L} n) (λ a. h a * PowerSeries.C· a) S
+                        ∙ Finset.sum_congr refl (λ a _. PowerSeries.coeff-mul-C n (h a) a ∙ ap (λ (z : L). z * a) (PowerSeries.coeff-mk n (λ n. (f n a).0)) ∙ sym (scale (f n a) a))) in
+            subst MM (sym (τ_apply x ∙ ap ⟦ ι ⟧ s ∙ map-sum ι (λ a. h a * PowerSeries.C· a) S))
+              (Finset.sum_induction (λ a. ⟦ ι ⟧ (h a * PowerSeries.C· a)) MM ⦃mp = mere⦄ plus nought λ a _.
+                subst MM (sym (map-mul ι (h a) (PowerSeries.C· a)))
+                  (times (⟦ ι ⟧ (h a)) (⟦ ι ⟧ (PowerSeries.C· a)) (low (h a) (λ n. ap e (PowerSeries.coeff-mk n (λ n. (f n a).0)) ∙ fixed (f n a).0 (f n a).1)) (from_L a)))
+
+    -- If c is algebraic over F(V), then it is a constant of D.
+    pub step : ⦃ac : IsAlgClosed K⦄ → Injective ⟦ ι ⟧ → {q1 q2 p p' : C} → Good q1 q2 p p' → Solution D q1 q2 p p' c
+        → IsAlgebraic (↥ (IntermediateField.adjoin (↥ F) ⟦ V ⟧)) c → ⟦ D ⟧ c ≡ 𝟘
+    unfolding MM Set ◌∈ᵖ◌ term
+    step inj {q1} {q2} {p} {p'} good s al =
+        by_em (⟦ D ⟧ c ≡ 𝟘) (λ z. z) λ nc.
+          let N = IntermediateField.adjoin (↥ F) ⟦ V ⟧ in
+          let sub : (y : L) → y ∈ N → MM (⟦ τ ⟧ y) = λ y hy.
+                IntermediateField.adjoin_induction (↥ F) {motive = λ (y : L) _. MM (⟦ τ ⟧ y)} ⦃m_motive = λ y _. mere (⟦ τ ⟧ y)⦄
+                  (λ y h. τ_V y h)
+                  (λ a. subst (λ (y : L). MM (⟦ τ ⟧ y)) (sym (IntermediateField.algebra_map_apply F a)) (τ_F a.0 a.1))
+                  (λ x y _ _ h h'. subst MM (sym (map-add τ x y)) (plus (⟦ τ ⟧ x) (⟦ τ ⟧ y) h h'))
+                  (λ x _ h. subst MM (sym (map-inv₀ τ x)) (inverse (⟦ τ ⟧ x) h))
+                  (λ x y _ _ h h'. subst MM (sym (map-mul τ x y)) (times (⟦ τ ⟧ x) (⟦ τ ⟧ y) h h')) hy in
+          let d = derivation e add mul kill in
+          let one' : ⟦ d ⟧ c ≡ 𝟙 = derivation_apply e add mul kill c ∙ one in
+          let mc : MM (⟦ τ ⟧ c) =
+                m_transfer e add mul kill ι E E_add E_mul E_ι c one alg {N = ↥ N} τ (λ n. subst (λ (y : L). MM (⟦ τ ⟧ y)) (sym (IntermediateField.algebra_map_apply N n)) (sub n.0 n.1)) c al in
+          let jj = j e add mul kill ι E E_add E_mul E_ι c one alg in
+          let ja : (a : L) → ⟦ jj ⟧ a ≡ ⟦ ι ⟧ (PowerSeries.C· a) = j_apply e add mul kill ι E E_add E_mul E_ι c one alg in
+          let same : (a : C) → ⟦ τ ⟧ (⟦ algebra_map C L ⟧ a) ≡ ⟦ jj ⟧ (⟦ algebra_map C L ⟧ a) = λ a. τ_apply (⟦ algebra_map C L ⟧ a) ∙ ap ⟦ ι ⟧ (s_const D a) ∙ sym (ja (⟦ algebra_map C L ⟧ a)) in
+          let rate : ⟦ jj ⟧ (⟦ D ⟧ c) * E (⟦ τ ⟧ c) ≡ ⟦ τ ⟧ (⟦ D ⟧ c) =
+                ap₂ (λ (x y : K). x * y) (ja (⟦ D ⟧ c)) (ap E (τ_apply c) ∙ E_ι (series D c)) ∙ sym (map-mul ι (PowerSeries.C· (⟦ D ⟧ c)) (act d (series D c)))
+                ∙ ap ⟦ ι ⟧ (rates D d good.np' c nc s one') ∙ sym (τ_apply (⟦ D ⟧ c)) in
+          let eq : ⟦ jj ⟧ c ≡ ⟦ τ ⟧ c = sym (w_is e add mul kill ι E E_add E_mul E_ι c one alg) ∙ compare e add mul kill ι E E_add E_mul E_ι c one alg D good nc s τ same c nc s rate mc in
+          let f : PowerSeries.C· c ≡ series D c = Injective.unfold inj _ _ (sym (ja c) ∙ eq ∙ τ_apply c) in
+          let i : L = (ℕ↑ 0 + 𝟙) ⁻¹ in
+          let t : ⟦ D ⟧ c * i ≡ 𝟘 = sym (at D 1 c) ∙ ap (λ (x : L ⟦X⟧). PowerSeries.coeff· 1 x) (sym f) ∙ PowerSeries.coeff-succ-C {a = c} {n = 0} in
+          absurd (or_elim (mul-eq-zero.0 t) nc (λ z. inv-ne-zero (Nat.cast-add-one-ne-zero 0) z))

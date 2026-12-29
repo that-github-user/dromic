@@ -1,0 +1,215 @@
+-- The points over c = ∞: two poles on an ellipsoid, two holes on a sphere.
+from crossings.Capture use Hit, far_holes, far_poles
+from crossings.Compass use Choice, Four, choice_imaginary, choice_real, dir, sigma
+unfoldable from crossings.Compass use sg
+from crossings.Endholes use EndHole, end_hole, ww_flat
+from crossings.Endpoles use end_pole
+from crossings.Geom use Disc, Hole, Pt
+unfoldable from crossings.Geom use Close
+from crossings.Invert use flat
+from crossings.Model use Shape, bb, ww
+unfoldable from crossings.Solutions use Solution, Surface
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_of_nonneg, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos, mul-pos
+from mathlib.Analysis.Normed.Group.Basic use norm-add-le, norm-sub-le
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.Normed.Ring.Basic use norm-mul, norm-one
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Countable.Defs use Countable
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use infer_instance, （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use lt_trichotomy
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt, ne_of_lt
+from mathlib.Prelude.Base use -◌, Bool, Mere, U, ap, ap₂, max, min, obtain, obtain₂, or_elim, refl, subst, sym, ∃, ∃₂, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌⁻¹, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≤◌, ⟨◌⟩, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, field_simp, found, in_field, terms, ◌⨾◌
+from mathlib.SolverAdapter.Casts use push_cast
+from mathlib.SolverAdapter.Shut use marked
+mod Complex where
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm-I, norm_real
+  pub from mathlib.Basic.Complex.Basic.Complex use I, I-mul-I
+mod Real where
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+  pub from mathlib.Analysis.Real.Sqrt.Real use mul_self_sqrt, sqrt-pos
+
+-- body
+abbrev pub by_bool {ℓ} : {C : Bool → Type ℓ} → C Bool.true → C Bool.false → (b : Bool) → C b
+by_bool a b Bool.true = a
+by_bool a b Bool.false = b
+
+dir_true : (r : ℝ) → ↑ℂ r ≡ dir (sg Bool.true * r) 𝟘
+unfolding sg
+dir_true r = marked (simp push_cast (let z = ↑ℂ r in let i = Complex.I in let q : z ≡ 𝟙 * z + 𝟘 * i = by_ring (reify terms) tt in q))
+
+dir_false : (r : ℝ) → - ↑ℂ r ≡ dir (sg Bool.false * r) 𝟘
+unfolding sg
+dir_false r = marked (simp push_cast (let z = ↑ℂ r in let i = Complex.I in let q : - z ≡ - 𝟙 * z + 𝟘 * i = by_ring (reify terms) tt in q))
+
+dir_up : (r : ℝ) → - - (Complex.I * ↑ℂ r) ≡ dir 𝟘 (sg Bool.true * r)
+unfolding sg
+dir_up r = marked (simp push_cast (let z = ↑ℂ r in let i = Complex.I in let q : - - (i * z) ≡ 𝟘 + 𝟙 * z * i = by_ring (reify terms) tt in q))
+
+dir_down : (r : ℝ) → - (Complex.I * ↑ℂ r) ≡ dir 𝟘 (sg Bool.false * r)
+unfolding sg
+dir_down r = marked (simp push_cast (let z = ↑ℂ r in let i = Complex.I in let q : - (i * z) ≡ 𝟘 + - 𝟙 * z * i = by_ring (reify terms) tt in q))
+
+twice : (u : ℂ) → u - - Complex.I - (u - Complex.I) ≡ ↑ℂ (# 2) * Complex.I
+twice u = marked (simp push_cast (let i = Complex.I in let q : u - - i - (u - i) ≡ # 2 * i = by_ring (reify terms) tt in q))
+
+cast_one : (w k : ℝ) → - 𝟙 * (↑ℂ (w * k) * ↑ℂ (w * k)) ≡ ↑ℂ (- (w * k * (w * k)))
+cast_one w k = marked (simp push_cast (let a = ↑ℂ w in let b = ↑ℂ k in let q : - 𝟙 * (a * b * (a * b)) ≡ - (a * b * (a * b)) = by_ring (reify terms) tt in q))
+
+cast_two : (r s ρ w k : ℝ) → - - 𝟙 * (↑ℂ r * (↑ℂ s * ↑ℂ ρ * ↑ℂ (w * k))) ≡ ↑ℂ (r * (s * ρ * (w * k)))
+cast_two r s ρ w k = marked (simp push_cast (let a = ↑ℂ w in let b = ↑ℂ k in let c = ↑ℂ r in let d = ↑ℂ s in let e = ↑ℂ ρ in let q : - - 𝟙 * (c * (d * e * (a * b))) ≡ c * (d * e * (a * b)) = by_ring (reify terms) tt in q))
+
+mod _ (M : Shape) where
+  unfoldable pub ratio : ℝ
+  ratio = M.ρ * M.s / M.k
+
+  pub ratio_pos : 𝟘 < ratio
+  unfolding ratio
+  ratio_pos = div-pos (mul-pos M.ρ0 M.s0) M.k0
+
+  abbrev pub rate : Four → ℂ
+  rate = sigma ratio ratio_pos
+
+  pub record Infinity : Type 1 where
+    pub End : Type 0
+    pub Ω : End → ℂ → Pt
+    pub e : End → ℂ
+    pub end : (n : End) → Disc (Surface M) (Solution M) (Ω n) (e n)
+    pub Tip : U {0}
+    pub tips : Countable Tip.carrier
+    pub χ : Tip.carrier → ℂ → Pt
+    pub E : Tip.carrier → ℂ → ℂ
+    pub hole : (i : Tip.carrier) → Hole (Surface M) (Solution M) (χ i) (E i)
+    pub alone : (i j : Tip.carrier) (x x' : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < 𝟙 → 𝟘 < ‖ x' ‖ → ‖ x' ‖ < 𝟙 → χ i x ≡ χ j x' → i ≡ j × x ≡ x'
+    pub far : (i : Tip.carrier) (x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < 𝟙 → (p : Pt) → ww M p.0 * bb M p.0 ≡ 𝟘 → Close 𝟙 p (χ i x) → ⊥
+    -- A bound that exists near the points over ∞ holds for all points whose first coordinate is large.
+    pub outer : (Q : ℝ → Pt → Type 0) ⦃mQ : (K : ℝ) (p : Pt) → Mere (Q K p)⦄ → ((K K' : ℝ) (p : Pt) → K ≤ K' → Q K p → Q K' p)
+        → ((i : Tip.carrier) → ∃₂ λ (K δ : ℝ). 𝟘 < δ × ((x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < δ → Q K (χ i x)))
+        → ((n : End) → ∃₂ λ (K δ : ℝ). 𝟘 < δ × ((x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < δ → Q K (Ω n x)))
+        → ∃₂ λ (K B : ℝ). (z : Pt) → z ∈ Surface M → B < ‖ z.0 ‖ → Q K z
+    pub choice : Choice End e rate
+
+  two_sided : (Ω Ω' : ℂ → Pt) → ((η : ℝ) → 𝟘 < η → ∃ λ (B : ℝ). (z : Pt) → z ∈ Surface M → B < ‖ z.0 ‖ → Hit Ω η z ∨₁ Hit Ω' η z)
+      → (Q : ℝ → Pt → Type 0) ⦃mQ : (K : ℝ) (p : Pt) → Mere (Q K p)⦄ → ((K K' : ℝ) (p : Pt) → K ≤ K' → Q K p → Q K' p)
+      → (∃₂ λ (K δ : ℝ). 𝟘 < δ × ((x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < δ → Q K (Ω x)))
+      → (∃₂ λ (K δ : ℝ). 𝟘 < δ × ((x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < δ → Q K (Ω' x)))
+      → ∃₂ λ (K B : ℝ). (z : Pt) → z ∈ Surface M → B < ‖ z.0 ‖ → Q K z
+  two_sided Ω Ω' cap Q mono h h' =
+      obtain₂ h λ K δ k. obtain₂ h' λ K' δ' k'. obtain (cap (min δ δ') (by_real （ k.0 ， k'.0 ） (reify reals) tt)) λ B c.
+        ∣ (max K K', ∣ (B, λ z m l. or_elim (c z m l)
+          (λ e. obtain e λ x u. subst (Q (max K K')) u.2 (mono K (max K K') (Ω x) (by_real tt (reify reals) tt) (k.1 x u.0 (by_real u.1 (reify reals) tt))))
+          (λ e. obtain e λ x u. subst (Q (max K K')) u.2 (mono K' (max K K') (Ω' x) (by_real tt (reify reals) tt) (k'.1 x u.0 (by_real u.1 (reify reals) tt))))) ∣₁) ∣₁
+
+  with_poles : ↑ℂ M.E ≢ 𝟘 → (u₀ σ : ℂ) → u₀ * u₀ ≡ ↑ℂ M.E * (↑ℂ M.k * ↑ℂ M.k) → σ * (↑ℂ M.s * ↑ℂ M.ρ * u₀) ≡ ↑ℂ M.k * ↑ℂ M.k
+      → Choice Bool (by_bool σ (- σ)) rate → ∃ λ (_ : Infinity). Unit {0}
+  with_poles nE u₀ σ hu hσ ch =
+      obtain (end_pole M nE u₀ σ hu hσ) λ Ω₁ P₁.
+        obtain (end_pole M nE (- u₀) (- σ) ((let q : - u₀ * - u₀ ≡ u₀ * u₀ = by_ring (reify terms) tt in q) ∙ hu) ((let a = ↑ℂ M.s * ↑ℂ M.ρ in let q : - σ * (a * - u₀) ≡ σ * (a * u₀) = by_ring (reify terms) tt in q) ∙ hσ)) λ Ω₂ P₂.
+          ∣ (record {
+            End = Bool;
+            Ω = by_bool Ω₁ Ω₂;
+            e = by_bool σ (- σ);
+            end = by_bool P₁.disc P₂.disc;
+            Tip = ⟨ ⊥ ⟩;
+            tips = infer_instance;
+            χ = λ i. absurd i;
+            E = λ i. absurd i;
+            hole = λ i. absurd i;
+            alone = λ i. absurd i;
+            far = λ i. absurd i;
+            outer = λ Q mono h h'. two_sided Ω₁ Ω₂ (far_poles M hu P₁ P₂) Q mono (h' Bool.true) (h' Bool.false);
+            choice = ch;
+          }, tt) ∣₁
+
+  away : ↑ℂ M.E ≡ 𝟘 → {u₀ : ℂ} {χ : ℂ → Pt} {E : ℂ → ℂ} → EndHole M u₀ (𝟙 / M.ρ + # 2) χ E → (x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < 𝟙 → (p : Pt) → ww M p.0 * bb M p.0 ≡ 𝟘 → Close 𝟙 p (χ x) → ⊥
+  unfolding Close
+  away flat {χ = χ} P x x0 l p c n =
+      let i = 𝟙 / M.ρ in
+      let y = ‖ p.0 ‖ in
+      let e : ↑ℂ M.ρ * p.0 ≡ 𝟙 =
+            (let r = ↑ℂ M.ρ in let o = p.0 in let q : r * o ≡ 𝟙 - 𝟙 * (𝟙 - r * o) = by_ring (reify terms) tt in q) ∙ ap (λ (w : ℂ). 𝟙 - w * bb M p.0) (sym (ww_flat M flat p.0)) ∙ ap (λ (w : ℂ). 𝟙 - w) c
+            ∙ (let q : 𝟙 - 𝟘 ≡ 𝟙 {α = ℂ} = by_ring (reify terms) tt in q) in
+      let f : M.ρ * y ≡ 𝟙 = ap (λ (r : ℝ). r * y) (sym (Complex.norm_real M.ρ ∙ Real.norm-eq-abs M.ρ ∙ abs_of_nonneg (le_of_lt M.ρ0))) ∙ sym (norm-mul (↑ℂ M.ρ) p.0) ∙ ap (λ (z : ℂ). ‖ z ‖) e ∙ norm-one in
+      let g : i * M.ρ ≡ 𝟙 = field_simp (in_field ℝ ⨾ ne_of_gt M.ρ0) (reify terms) found tt in
+      let h : y ≡ i = (let r = M.ρ in let q : y ≡ 𝟙 * y = by_ring (reify terms) tt in q) ∙ ap (λ (o : ℝ). o * y) (sym g) ∙ (let r = M.ρ in let q : i * r * y ≡ i * (r * y) = by_ring (reify terms) tt in q) ∙ ap (λ (o : ℝ). i * o) f ∙ (let q : i * 𝟙 ≡ i = by_ring (reify terms) tt in q) in
+      by_real （ P.beyond x x0 l ， n.0 ， h ， norm-add-le ((χ x).0 - p.0) p.0 ， ap (λ (z : ℂ). ‖ z ‖) (let a = (χ x).0 in let b = p.0 in let q : a - b + b ≡ a = by_ring (reify terms) tt in q) ） (reify reals) tt
+
+  with_holes : ↑ℂ M.E ≡ 𝟘 → ∃ λ (_ : Infinity). Unit {0}
+  with_holes flat =
+      let B = 𝟙 / M.ρ + # 2 in
+      let i0 : 𝟘 < 𝟙 / M.ρ = div-pos (by_real tt (reify reals) tt) M.ρ0 in
+      let B0 : 𝟘 < B = by_real i0 (reify reals) tt in
+      let h₁ : Complex.I * Complex.I ≡ - 𝟙 = Complex.I-mul-I in
+      let h₂ : - Complex.I * - Complex.I ≡ - 𝟙 = (let i = Complex.I in let q : - i * - i ≡ i * i = by_ring (reify terms) tt in q) ∙ h₁ in
+      obtain₂ (end_hole M flat Complex.I h₁ B B0) λ χ₁ E₁ P₁. obtain₂ (end_hole M flat (- Complex.I) h₂ B B0) λ χ₂ E₂ P₂.
+        let χ : Bool → ℂ → Pt = by_bool χ₁ χ₂ in let E : Bool → ℂ → ℂ = by_bool E₁ E₂ in
+        let split : (x x' : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < 𝟙 → 𝟘 < ‖ x' ‖ → ‖ x' ‖ < 𝟙 → χ₁ x ≡ χ₂ x' → ⊥ = λ x x' x0 l x0' l' e.
+              let u = (χ₁ x).1 * (χ₁ x).0 ⁻¹ in
+              let a = P₁.side x x0 l in
+              let b : ‖ u - - Complex.I ‖ < 𝟙 = subst (λ (o : Pt). ‖ o.1 * o.0 ⁻¹ - - Complex.I ‖ < 𝟙) (sym e) (P₂.side x' x0' l') in
+              let j : ‖ ↑ℂ (# 2) * Complex.I ‖ ≡ # 2 = norm-mul (↑ℂ (# 2)) Complex.I ∙ ap₂ (λ (a b : ℝ). a * b) (Complex.norm_real (# 2) ∙ Real.norm-eq-abs (# 2) ∙ abs_of_nonneg (by_real tt (reify reals) tt)) Complex.norm-I ∙ (let q : ◌≡◌ {A = ℝ} (# 2 * 𝟙) (# 2) = by_ring (reify terms) tt in q) in
+              by_real （ a ， b ， j ， norm-sub-le (u - - Complex.I) (u - Complex.I) ， ap (λ (z : ℂ). ‖ z ‖) (twice u) ） (reify reals) tt in
+        ∣ (record {
+            End = ⊥;
+            Ω = λ n. absurd n;
+            e = λ n. absurd n;
+            end = λ n. absurd n;
+            Tip = ⟨ Bool ⟩;
+            tips = infer_instance;
+            χ = χ;
+            E = E;
+            hole = by_bool P₁.hole P₂.hole;
+            alone = by_bool
+              (by_bool (λ x x' x0 l x0' l' e. (refl, P₁.inject x x' x0 l x0' l' e)) (λ x x' x0 l x0' l' e. absurd (split x x' x0 l x0' l' e)))
+              (by_bool (λ x x' x0 l x0' l' e. absurd (split x' x x0' l' x0 l (sym e))) (λ x x' x0 l x0' l' e. (refl, P₂.inject x x' x0 l x0' l' e)));
+            far = by_bool (away flat P₁) (away flat P₂);
+            outer = λ Q mono h h'. two_sided χ₁ χ₂ (far_holes M flat h₁ P₁ P₂) Q mono (h Bool.true) (h Bool.false);
+            choice = choice_real ratio ratio_pos ⊥ (λ n. absurd n) (λ n. absurd n);
+          }, tt) ∣₁
+
+  ne_real : (r : ℝ) → (r ≡ 𝟘 → ⊥) → ↑ℂ r ≢ 𝟘
+  ne_real r n e = n (ap (λ (z : ℂ). z.re) e)
+
+  with_real : 𝟘 < M.E → ∃ λ (_ : Infinity). Unit {0}
+  with_real E0 =
+      let w = √ M.E in
+      let w0 : 𝟘 < w = Real.sqrt-pos.1 E0 in
+      let ww' : w * w ≡ M.E = Real.mul_self_sqrt (le_of_lt E0) in
+      let d0 : 𝟘 < M.s * M.ρ * w = mul-pos (mul-pos M.s0 M.ρ0) w0 in
+      let r = M.k / (M.s * M.ρ * w) in
+      let r0 : 𝟘 < r = div-pos M.k0 d0 in
+      let e₁ : w * M.k * (w * M.k) ≡ M.E * (M.k * M.k) = (let k = M.k in let q : w * k * (w * k) ≡ w * w * (k * k) = by_ring (reify terms) tt in q) ∙ ap (λ (x : ℝ). x * (M.k * M.k)) ww' in
+      let e₂ : r * (M.s * M.ρ * (w * M.k)) ≡ M.k * M.k = (let d = M.s * M.ρ * w in let k = M.k in let nd : d ≢ 𝟘 = ne_of_gt d0 in
+              (let s = M.s in let ρ = M.ρ in let q : k / d * (s * ρ * (w * k)) ≡ k / d * (s * ρ * w) * k = by_ring (reify terms) tt in q) ∙ (let q : k / d * d * k ≡ k * k = field_simp (in_field ℝ ⨾ nd) (reify terms) found tt in q)) in
+      with_poles (ne_real M.E (ne_of_gt E0)) (↑ℂ (w * M.k)) (↑ℂ r)
+        (marked (simp push_cast refl) ∙ ap (λ (x : ℝ). ↑ℂ x) e₁ ∙ marked (simp push_cast refl)) (marked (simp push_cast refl) ∙ ap (λ (x : ℝ). ↑ℂ x) e₂ ∙ marked (simp push_cast refl))
+        (choice_real ratio ratio_pos Bool (by_bool (↑ℂ r) (- ↑ℂ r)) (by_bool ∣ (r, ∣ (Bool.true, (r0, dir_true r)) ∣₁) ∣₁ ∣ (r, ∣ (Bool.false, (r0, dir_false r)) ∣₁) ∣₁))
+
+  with_imaginary : M.E < 𝟘 → ∃ λ (_ : Infinity). Unit {0}
+  with_imaginary E0 =
+      let w = √ (- M.E) in
+      let w0 : 𝟘 < w = Real.sqrt-pos.1 (by_real E0 (reify reals) tt) in
+      let ww' : w * w ≡ - M.E = Real.mul_self_sqrt (by_real E0 (reify reals) tt) in
+      let d0 : 𝟘 < M.s * M.ρ * w = mul-pos (mul-pos M.s0 M.ρ0) w0 in
+      let r = M.k / (M.s * M.ρ * w) in
+      let r0 : 𝟘 < r = div-pos M.k0 d0 in
+      let e₁ : - (w * M.k * (w * M.k)) ≡ M.E * (M.k * M.k) = (let k = M.k in let q : - (w * k * (w * k)) ≡ - (w * w) * (k * k) = by_ring (reify terms) tt in q) ∙ ap (λ (x : ℝ). - x * (M.k * M.k)) ww'
+              ∙ (let a = M.E in let k = M.k in let q : - - a * (k * k) ≡ a * (k * k) = by_ring (reify terms) tt in q) in
+      let e₂ : r * (M.s * M.ρ * (w * M.k)) ≡ M.k * M.k = (let d = M.s * M.ρ * w in let k = M.k in let nd : d ≢ 𝟘 = ne_of_gt d0 in
+              (let s = M.s in let ρ = M.ρ in let q : k / d * (s * ρ * (w * k)) ≡ k / d * (s * ρ * w) * k = by_ring (reify terms) tt in q) ∙ (let q : k / d * d * k ≡ k * k = field_simp (in_field ℝ ⨾ nd) (reify terms) found tt in q)) in
+      with_poles (ne_real M.E (ne_of_lt E0)) (Complex.I * ↑ℂ (w * M.k)) (- (Complex.I * ↑ℂ r))
+        ((let i = Complex.I in let x = ↑ℂ (w * M.k) in let q : i * x * (i * x) ≡ i * i * (x * x) = by_ring (reify terms) tt in q) ∙ ap (λ (z : ℂ). z * (↑ℂ (w * M.k) * ↑ℂ (w * M.k))) Complex.I-mul-I ∙ cast_one w M.k ∙ ap (λ (x : ℝ). ↑ℂ x) e₁ ∙ marked (simp push_cast refl))
+        ((let i = Complex.I in let x = ↑ℂ (w * M.k) in let z = ↑ℂ r in let y = ↑ℂ M.s * ↑ℂ M.ρ in let q : - (i * z) * (y * (i * x)) ≡ - (i * i) * (z * (y * x)) = by_ring (reify terms) tt in q) ∙ ap (λ (z : ℂ). - z * (↑ℂ r * (↑ℂ M.s * ↑ℂ M.ρ * ↑ℂ (w * M.k)))) Complex.I-mul-I
+          ∙ cast_two r M.s M.ρ w M.k ∙ ap (λ (x : ℝ). ↑ℂ x) e₂ ∙ marked (simp push_cast refl))
+        (choice_imaginary ratio ratio_pos Bool (by_bool (- (Complex.I * ↑ℂ r)) (- - (Complex.I * ↑ℂ r))) (by_bool ∣ (r, ∣ (Bool.false, (r0, dir_down r)) ∣₁) ∣₁ ∣ (r, ∣ (Bool.true, (r0, dir_up r)) ∣₁) ∣₁))
+
+  pub infinity : ∃ λ (_ : Infinity). Unit {0}
+  infinity = or_elim (lt_trichotomy M.E 𝟘) with_imaginary λ h. or_elim h (λ e. with_holes (ap (λ (r : ℝ). ↑ℂ r) e)) with_real

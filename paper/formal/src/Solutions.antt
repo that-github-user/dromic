@@ -1,0 +1,202 @@
+-- The points where dξ has neither a zero nor a pole, and the solutions of the differential equation of the crossing through them. A solution f is
+-- defined on a disc, and f h is the point that is reached if ξ increases by h.
+from crossings.Chart use Chart, Curve, chart
+from crossings.Geom use Pt
+unfoldable from crossings.Geom use Close
+from crossings.Invert use congr_disc, flat, invert, near_deriv, primitive
+from crossings.Model use Shape, bb, bb_deriv, dd, dd_deriv, qq', s_ne, two_ne, ww, ww_deriv
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Group.Basic use neg-ne-zero
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero
+from mathlib.Algebra.GroupWithZero.NeZero use inv-ne-zero
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Calculus.FDeriv.Defs use DifferentiableAt
+from mathlib.Analysis.Normed.Group.Basic use norm-add-le, norm-neg, norm-pos_iff, norm-zero, norm_nonneg
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.Normed.Ring.Basic use norm-mul
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use Set, set_of
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use ne_of_gt
+from mathlib.Prelude.Base use -◌, El, ap, min, obtain, obtain₂, prf, subst, sym, unbox, ∃, ∃₂, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌⁻¹, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, ⟪◌⟫, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, field_simp, found, in_field, terms, ◌✕◌, ◌⨾◌
+mod DifferentiableAt where
+  pub from mathlib.Analysis.Calculus.FDeriv.Mul.DifferentiableAt use mul
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add, neg, sub, sub-const
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, differentiable_at, id, unique
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Inv.HasDerivAt use inv
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, mul
+mod Set where
+  pub from mathlib.Data.Set.Operations.Set use mem-of_pred-eq
+
+-- body
+pub nonzero_near : {φ : ℂ → ℂ} {φ' x₀ : ℂ} → HasDerivAt φ φ' x₀ → φ x₀ ≢ 𝟘 → ∃ λ (δ : ℝ). 𝟘 < δ × ((x : ℂ) → ‖ x - x₀ ‖ < δ → φ x ≢ 𝟘)
+nonzero_near {φ} {x₀ = x₀} d n =
+    obtain (near_deriv d ‖ φ x₀ ‖ (norm-pos_iff.1 n)) λ δ h.
+      ∣ (δ, (h.0, λ x l e. by_real （ h.1 x l ， ap (λ (z : ℂ). ‖ z - φ x₀ ‖) e ， ap (λ (z : ℂ). ‖ z ‖) (let a = φ x₀ in let q : 𝟘 - a ≡ - a = by_ring (reify terms) tt in q) ， norm-neg (φ x₀) ） (reify reals) tt)) ∣₁
+
+mod _ (M : Shape) where
+  abbrev pub Regular : Pt → Type 0
+  Regular p = Curve M p × ww M p.0 ≢ 𝟘 × bb M p.0 ≢ 𝟘 × dd M p.0 ≢ 𝟘
+
+  unfoldable pub Surface : Set Pt
+  Surface = set_of λ (p : Pt). ⟪ (Regular p) ⟫
+
+  pub into : {p : Pt} → Regular p → p ∈ Surface
+  unfolding Surface
+  into {p} h = subst El (sym (Set.mem-of_pred-eq {x = p} {p = λ (p : Pt). ⟪ (Regular p) ⟫})) (prf h)
+
+  pub out_of : {p : Pt} → p ∈ Surface → Regular p
+  unfolding Surface
+  out_of {p} m = unbox (subst El (Set.mem-of_pred-eq {x = p} {p = λ (p : Pt). ⟪ (Regular p) ⟫}) m)
+
+  -- The derivative of (c, v) with respect to ξ is this factor times (2 v, q'(c)).
+  abbrev pub factor : Pt → ℂ
+  factor p = - dd M p.0 * (# 2 * ↑ℂ M.s * ww M p.0 * bb M p.0) ⁻¹
+
+  pub factor_ne : {p : Pt} → Regular p → factor p ≢ 𝟘
+  factor_ne {p} h = mul-ne-zero (neg-ne-zero.1 h.3) (inv-ne-zero (mul-ne-zero (mul-ne-zero (mul-ne-zero (two_ne M) (s_ne M)) h.1) h.2))
+
+  -- f is a solution on the disc of radius ε with f 0 = p.
+  unfoldable pub Solution : (ℂ → Pt) → ℝ → Pt → Type 0
+  Solution f ε p = f 𝟘 ≡ p × ((h : ℂ) → ‖ h ‖ < ε → f h ∈ Surface
+      × HasDerivAt (λ z. (f z).0) (factor (f h) * (# 2 * (f h).1)) h × HasDerivAt (λ z. (f z).1) (factor (f h) * qq' M (f h).0) h)
+
+  -- Along χ the offset changes as dξ = F dx.
+  abbrev pub Moves : (ℂ → Pt) → (ℂ → ℂ) → ℂ → Type 0
+  Moves χ F x = χ x ∈ Surface × HasDerivAt (λ z. (χ z).0) (F x * (factor (χ x) * (# 2 * (χ x).1))) x × HasDerivAt (λ z. (χ z).1) (F x * (factor (χ x) * qq' M (χ x).0)) x
+
+  -- With the inverse function g of a primitive G of F, h ↦ χ (g h) is a solution.
+  pub solution_of : (χ : ℂ → Pt) (F G : ℂ → ℂ) (x₀ : ℂ) (r : ℝ) → 𝟘 < r → ((x : ℂ) → ‖ x - x₀ ‖ < r → Moves χ F x × HasDerivAt G (F x) x) → F x₀ ≢ 𝟘 → (η : ℝ) → 𝟘 < η
+      → ∃₂ λ (ε : ℝ) (g : ℂ → ℂ). 𝟘 < ε × Solution (λ h. χ (g h)) ε (χ x₀) × g 𝟘 ≡ x₀
+          × ((h : ℂ) → ‖ h ‖ < ε → ‖ g h - x₀ ‖ < η × ‖ g h - x₀ ‖ < r × G (g h) ≡ G x₀ + h)
+          × ((η' : ℝ) → 𝟘 < η' → ∃ λ (δ : ℝ). 𝟘 < δ × ((x : ℂ) → ‖ x - x₀ ‖ < δ → ∃ λ (h : ℂ). ‖ h ‖ < η' × ‖ h ‖ < ε × g h ≡ x))
+  unfolding Solution
+  solution_of χ F G x₀ r r0 m nz η e0 =
+      obtain₂ (invert G F x₀ r r0 (λ x l. (m x l).1) nz η e0) λ ε g k.
+        ∣ (ε, ∣ (g, (k.0,
+          (ap χ k.1, λ h l.
+            let v = k.2 h l in
+            let mv = (m (g h) v.1).0 in
+            let drop : (y : ℂ) → F (g h) * y * F (g h) ⁻¹ ≡ y = λ y. (let a = F (g h) in let na : a ≢ 𝟘 = v.3 in let q : a * y * a ⁻¹ ≡ y = field_simp (in_field ℂ ⨾ na) (reify terms) found tt in q) in
+            (mv.0, HasDerivAt.congr_deriv (HasDerivAt.comp h mv.1 v.4) (drop _), HasDerivAt.congr_deriv (HasDerivAt.comp h mv.2 v.4) (drop _))),
+          k.1, (λ h l. let v = k.2 h l in (v.0, v.1, v.2)), k.3)) ∣₁) ∣₁
+
+  -- The density F of dξ in a chart.
+  abbrev pub density : {p₀ : Pt} → Chart M p₀ → ℂ → ℂ
+  density C x = C.μ x * factor (C.χ x) ⁻¹
+
+  pub chart_moves : {p₀ : Pt} (C : Chart M p₀) (x : ℂ) → ‖ x ‖ < C.r → Regular (C.χ x) → Moves C.χ (density C) x × density C x ≢ 𝟘
+  chart_moves C x l h =
+      let nf = factor_ne h in
+      let e : (y : ℂ) → C.μ x * y ≡ density C x * (factor (C.χ x) * y) = λ y. (let a = factor (C.χ x) in let m = C.μ x in let na : a ≢ 𝟘 = nf in let q : m * y ≡ m * a ⁻¹ * (a * y) = field_simp (in_field ℂ ⨾ na) (reify terms) found tt in q) in
+      ((into h, HasDerivAt.congr_deriv (C.move₀ x l) (e _), HasDerivAt.congr_deriv (C.move₁ x l) (e _)), mul-ne-zero (C.speed x l).0 (inv-ne-zero nf))
+
+  factor_deriv : (c : ℂ) → ww M c ≢ 𝟘 → bb M c ≢ 𝟘 → dd M c ≢ 𝟘 → ∃ λ (d : ℂ). HasDerivAt (λ z. (- dd M z * (# 2 * ↑ℂ M.s * ww M z * bb M z) ⁻¹) ⁻¹) d c
+  factor_deriv c hw hb hd =
+      let n : # 2 * ↑ℂ M.s * ww M c * bb M c ≢ 𝟘 = mul-ne-zero (mul-ne-zero (mul-ne-zero (two_ne M) (s_ne M)) hw) hb in
+      ∣ (_, HasDerivAt.inv (HasDerivAt.mul (HasDerivAt.neg (dd_deriv M c)) (HasDerivAt.inv (HasDerivAt.mul (HasDerivAt.const-mul (# 2 * ↑ℂ M.s) (ww_deriv M c)) (bb_deriv M c)) n)) (mul-ne-zero (neg-ne-zero.1 hd) (inv-ne-zero n))) ∣₁
+
+  pub density_smooth : {p₀ : Pt} (C : Chart M p₀) (x : ℂ) → ‖ x ‖ < C.r → Regular (C.χ x) → DifferentiableAt ℂ (density C) x
+  density_smooth C x l h =
+      obtain (factor_deriv (C.χ x).0 h.1 h.2 h.3) λ d k. DifferentiableAt.mul (C.speed x l).1 (HasDerivAt.differentiable_at (HasDerivAt.comp x k (C.move₀ x l)))
+
+  -- Near a regular point all points of the curve are regular.
+  pub regular_near : {p₀ : Pt} (C : Chart M p₀) → Regular p₀ → ∃ λ (r : ℝ). 𝟘 < r × r ≤ C.r × ((x : ℂ) → ‖ x ‖ < r → Regular (C.χ x))
+  regular_near {p₀} C h =
+      let z0 : ‖ 𝟘 {α = ℂ} ‖ < C.r = by_real （ norm-zero {E = ℂ} ， C.r0 ） (reify reals) tt in
+      let near : (φ φ' : ℂ → ℂ) → ((c : ℂ) → HasDerivAt φ (φ' c) c) → φ p₀.0 ≢ 𝟘 → ∃ λ (δ : ℝ). 𝟘 < δ × ((x : ℂ) → ‖ x - 𝟘 ‖ < δ → φ (C.χ x).0 ≢ 𝟘) = λ φ φ' d n.
+            nonzero_near (HasDerivAt.comp 𝟘 (d (C.χ 𝟘).0) (C.move₀ 𝟘 z0)) (λ e. n (ap (λ (p : Pt). φ p.0) (sym C.center) ∙ e)) in
+      obtain (near (ww M) _ (ww_deriv M) h.1) λ δ₁ h₁. obtain (near (bb M) _ (bb_deriv M) h.2) λ δ₂ h₂. obtain (near (dd M) _ (dd_deriv M) h.3) λ δ₃ h₃.
+        ∣ (min C.r (min δ₁ (min δ₂ δ₃)), (by_real （ C.r0 ， h₁.0 ， h₂.0 ， h₃.0 ） (reify reals) tt, by_real tt (reify reals) tt, λ x l.
+            let e : ‖ x - 𝟘 ‖ ≡ ‖ x ‖ = ap (λ (z : ℂ). ‖ z ‖) (let q : x - 𝟘 ≡ x = by_ring (reify terms) tt in q) in
+            (C.on x (by_real l (reify reals) tt), h₁.1 x (by_real （ e ， l ） (reify reals) tt), h₂.1 x (by_real （ e ， l ） (reify reals) tt), h₃.1 x (by_real （ e ， l ） (reify reals) tt)))) ∣₁
+
+  linear_bound : (a b u v : ℂ) (η : ℝ) → ‖ u ‖ < η → ‖ v ‖ < η → ‖ a * u + b * v ‖ ≤ (‖ a ‖ + ‖ b ‖) * η
+  linear_bound a b u v η lu lv =
+      by_real （ norm-add-le (a * u) (b * v) ， norm-mul a u ， norm-mul b v ， (norm_nonneg a) ✕ (let j : 𝟘 < η - ‖ u ‖ = by_real lu (reify reals) tt in j) ， (norm_nonneg b) ✕ (let j : 𝟘 < η - ‖ v ‖ = by_real lv (reify reals) tt in j) ） (reify reals) tt
+
+  -- The coordinate of the points near p₀ is small.
+  pub grab_near : {p₀ : Pt} (C : Chart M p₀) (η : ℝ) → 𝟘 < η → ∃ λ (δ : ℝ). 𝟘 < δ × ((z : Pt) → Curve M z → Close δ p₀ z
+      → ‖ C.a * (z.0 - p₀.0) + C.b * (z.1 - p₀.1) ‖ < η × C.χ (C.a * (z.0 - p₀.0) + C.b * (z.1 - p₀.1)) ≡ z)
+  unfolding Close
+  grab_near {p₀} C η e0 =
+      let A = ‖ C.a ‖ + ‖ C.b ‖ + 𝟙 in
+      let A0 : 𝟘 < A = by_real （ norm_nonneg C.a ， norm_nonneg C.b ） (reify reals) tt in
+      let d = min C.δ (η / A) in
+      let q0 : 𝟘 < η / A = div-pos e0 A0 in
+      let qe : η / A * A ≡ η = field_simp (in_field ℝ ⨾ ne_of_gt A0) (reify terms) found tt in
+      ∣ (d, (by_real （ C.δ0 ， q0 ） (reify reals) tt, λ z cz c.
+          let l₀ : ‖ z.0 - p₀.0 ‖ < η / A = by_real c.0 (reify reals) tt in let l₁ : ‖ z.1 - p₀.1 ‖ < η / A = by_real c.1 (reify reals) tt in
+          (by_real （ linear_bound C.a C.b (z.0 - p₀.0) (z.1 - p₀.1) (η / A) l₀ l₁ ， qe ， q0 ） (reify reals) tt, C.grab z cz (by_real c.0 (reify reals) tt) (by_real c.1 (reify reals) tt)))) ∣₁
+
+  pub coordinate_speed : {p₀ : Pt} (C : Chart M p₀) (x : ℂ) → ‖ x ‖ < C.r → C.μ x * (C.a * (# 2 * (C.χ x).1) + C.b * qq' M (C.χ x).0) ≡ 𝟙
+  coordinate_speed {p₀} C x l =
+      let d₁ : HasDerivAt (λ z. C.a * ((C.χ z).0 - p₀.0) + C.b * ((C.χ z).1 - p₀.1)) (C.a * (C.μ x * (# 2 * (C.χ x).1)) + C.b * (C.μ x * qq' M (C.χ x).0)) x =
+            HasDerivAt.add (HasDerivAt.const-mul C.a (HasDerivAt.sub-const p₀.0 (C.move₀ x l))) (HasDerivAt.const-mul C.b (HasDerivAt.sub-const p₀.1 (C.move₁ x l))) in
+      let d₂ : HasDerivAt (λ z. C.a * ((C.χ z).0 - p₀.0) + C.b * ((C.χ z).1 - p₀.1)) 𝟙 x =
+            congr_disc (C.r - ‖ x ‖) (by_real l (reify reals) tt) (HasDerivAt.id x) (λ y k. C.coord y (by_real （ k ， norm-add-le (y - x) x ， ap (λ (z : ℂ). ‖ z ‖) (let q : y - x + x ≡ y = by_ring (reify terms) tt in q) ） (reify reals) tt)) in
+      (let a = C.a in let b = C.b in let m = C.μ x in let u = # 2 * (C.χ x).1 in let v = qq' M (C.χ x).0 in let q : m * (a * u + b * v) ≡ a * (m * u) + b * (m * v) = by_ring (reify terms) tt in q) ∙ HasDerivAt.unique d₁ d₂
+
+  -- Through every regular point there is a solution. It reaches all points nearby, and every other solution agrees with it near 0.
+  pub section_at : (y : Pt) → y ∈ Surface → ∃₂ λ (ε : ℝ) (f : ℂ → Pt). 𝟘 < ε × Solution f ε y
+      × ((η : ℝ) → 𝟘 < η → ∃ λ (δ : ℝ). 𝟘 < δ × ((z : Pt) → z ∈ Surface → Close δ y z → ∃ λ (h : ℂ). ‖ h ‖ < η × ‖ h ‖ < ε × f h ≡ z))
+      × ((f' : ℂ → Pt) (ε' : ℝ) → 𝟘 < ε' → Solution f' ε' y → ∃ λ (η : ℝ). 𝟘 < η × ((h : ℂ) → ‖ h ‖ < η → ‖ h ‖ < ε × f' h ≡ f h))
+  unfolding Solution Close
+  section_at y my =
+      obtain (chart M y (out_of my).0) λ C _. obtain (regular_near C (out_of my)) λ r hr.
+        let F = density C in
+        let r₀ : r ≤ C.r = hr.1 in
+        let min₀ : (x : ℂ) → ‖ x - 𝟘 ‖ ≡ ‖ x ‖ = λ x. ap (λ (z : ℂ). ‖ z ‖) (let q : x - 𝟘 ≡ x = by_ring (reify terms) tt in q) in
+        obtain (primitive F r (λ x l. density_smooth C x (by_real （ l ， r₀ ） (reify reals) tt) (hr.2 x l))) λ G hG.
+          let mv : (x : ℂ) → ‖ x - 𝟘 ‖ < r → Moves C.χ F x × HasDerivAt G (F x) x = λ x l. let l' : ‖ x ‖ < r = by_real （ l ， min₀ x ） (reify reals) tt in ((chart_moves C x (by_real （ l' ， r₀ ） (reify reals) tt) (hr.2 x l')).0, hG x l') in
+          let zr : ‖ 𝟘 {α = ℂ} ‖ < r = by_real （ norm-zero {E = ℂ} ， hr.0 ） (reify reals) tt in
+          obtain₂ (solution_of C.χ F G 𝟘 r hr.0 mv (chart_moves C 𝟘 (by_real （ zr ， r₀ ） (reify reals) tt) (hr.2 𝟘 zr)).1 𝟙 (by_real tt (reify reals) tt)) λ ε g k.
+            let S₀ : Solution (λ h. C.χ (g h)) ε y = subst (Solution (λ h. C.χ (g h)) ε) C.center k.1 in
+            ∣ (ε, ∣ ((λ h. C.χ (g h)), (k.0, S₀,
+              (λ η e0. obtain (k.4 η e0) λ δ₁ h₁. obtain (grab_near C δ₁ h₁.0) λ δ hδ.
+                ∣ (δ, (hδ.0, λ z mz c.
+                    let w = hδ.1 z (out_of mz).0 c in
+                    let x = C.a * (z.0 - y.0) + C.b * (z.1 - y.1) in
+                    obtain (h₁.1 x (by_real （ w.0 ， min₀ x ） (reify reals) tt)) λ h hh. ∣ (h, (hh.0, hh.1, ap C.χ hh.2 ∙ w.1)) ∣₁)) ∣₁),
+              (λ f' ε' e0' S'.
+                obtain (k.4 ε k.0) λ δ₁ h₁. obtain (grab_near C (min δ₁ r) (by_real （ h₁.0 ， hr.0 ） (reify reals) tt)) λ δ hδ.
+                  let z' : ‖ 𝟘 {α = ℂ} ‖ < ε' = by_real （ norm-zero {E = ℂ} ， e0' ） (reify reals) tt in
+                  obtain (near_deriv (S'.1 𝟘 z').1 δ hδ.0) λ a ha. obtain (near_deriv (S'.1 𝟘 z').2 δ hδ.0) λ b hb.
+                    let η = min ε' (min a b) in
+                    let η0 : 𝟘 < η = by_real （ e0' ， ha.0 ， hb.0 ） (reify reals) tt in
+                    let x₁ : ℂ → ℂ = λ h. C.a * ((f' h).0 - y.0) + C.b * ((f' h).1 - y.1) in
+                    let facts : (h : ℂ) → ‖ h ‖ < η → ‖ x₁ h ‖ < min δ₁ r × C.χ (x₁ h) ≡ f' h = λ h l.
+                          hδ.1 (f' h) (out_of (S'.1 h (by_real l (reify reals) tt)).0).0
+                            (by_real （ ha.1 h (by_real （ l ， min₀ h ） (reify reals) tt) ， ap (λ (p : Pt). ‖ (f' h).0 - p.0 ‖) S'.0 ） (reify reals) tt, by_real （ hb.1 h (by_real （ l ， min₀ h ） (reify reals) tt) ， ap (λ (p : Pt). ‖ (f' h).1 - p.1 ‖) S'.0 ） (reify reals) tt) in
+                    let H : ℂ → ℂ = λ h. G (x₁ h) - h in
+                    let dH : (h : ℂ) → ‖ h - 𝟘 ‖ < η → HasDerivAt H 𝟘 h = λ h l'.
+                          let l : ‖ h ‖ < η = by_real （ l' ， min₀ h ） (reify reals) tt in
+                          let s = S'.1 h (by_real l (reify reals) tt) in let w = facts h l in
+                          let xr : ‖ x₁ h ‖ < r = by_real w.0 (reify reals) tt in
+                          let dx = HasDerivAt.add (HasDerivAt.const-mul C.a (HasDerivAt.sub-const y.0 s.1)) (HasDerivAt.const-mul C.b (HasDerivAt.sub-const y.1 s.2)) in
+                          let sp = coordinate_speed C (x₁ h) (by_real （ xr ， r₀ ） (reify reals) tt) in
+                          let nf = factor_ne (hr.2 (x₁ h) xr) in
+                          let one : F (x₁ h) * (C.a * (factor (f' h) * (# 2 * (f' h).1)) + C.b * (factor (f' h) * qq' M (f' h).0)) ≡ 𝟙 =
+                                ap (λ (p : Pt). F (x₁ h) * (C.a * (factor p * (# 2 * p.1)) + C.b * (factor p * qq' M p.0))) (sym w.1)
+                                ∙ (let A = C.a in let B = C.b in let m = C.μ (x₁ h) in let u = # 2 * (C.χ (x₁ h)).1 in let v = qq' M (C.χ (x₁ h)).0 in let o = factor (C.χ (x₁ h)) in let no : o ≢ 𝟘 = nf in
+                                    let q : m * o ⁻¹ * (A * (o * u) + B * (o * v)) ≡ m * (A * u + B * v) = field_simp (in_field ℂ ⨾ no) (reify terms) found tt in q) ∙ sp in
+                          HasDerivAt.congr_deriv (HasDerivAt.sub (HasDerivAt.comp h (hG (x₁ h) xr) dx) (HasDerivAt.id h)) (ap (λ (z : ℂ). z - 𝟙) one ∙ (let q : 𝟙 - 𝟙 ≡ 𝟘 {α = ℂ} = by_ring (reify terms) tt in q)) in
+                    let x0 : x₁ 𝟘 ≡ 𝟘 = ap (λ (p : Pt). C.a * (p.0 - y.0) + C.b * (p.1 - y.1)) S'.0 ∙ (let A = C.a in let B = C.b in let u = y.0 in let v = y.1 in let q : A * (u - u) + B * (v - v) ≡ 𝟘 = by_ring (reify terms) tt in q) in
+                    ∣ (min η ε, (by_real （ η0 ， k.0 ） (reify reals) tt, λ h l.
+                        let lη : ‖ h ‖ < η = by_real l (reify reals) tt in
+                        let w = facts h lη in
+                        let c = flat H 𝟘 η dH h (by_real （ lη ， min₀ h ） (reify reals) tt) in
+                        let val : G (x₁ h) ≡ G 𝟘 + h = (let u = G (x₁ h) in let q : u ≡ u - h + h = by_ring (reify terms) tt in q) ∙ ap (λ (z : ℂ). z + h) (c ∙ ap (λ (z : ℂ). G z - 𝟘) x0) ∙ (let u = G 𝟘 in let q : u - 𝟘 + h ≡ u + h = by_ring (reify terms) tt in q) in
+                        obtain (h₁.1 (x₁ h) (by_real （ w.0 ， min₀ (x₁ h) ） (reify reals) tt)) λ h' hh.
+                          let eh : h' ≡ h = (let u = G 𝟘 in let q : h' ≡ u + h' - u = by_ring (reify terms) tt in q) ∙ ap (λ (z : ℂ). z - G 𝟘) (sym (k.3 h' hh.1).2 ∙ ap G hh.2 ∙ val) ∙ (let u = G 𝟘 in let q : u + h - u ≡ h = by_ring (reify terms) tt in q) in
+                          (by_real l (reify reals) tt, sym w.1 ∙ ap C.χ (sym hh.2 ∙ ap g eh)))) ∣₁))) ∣₁) ∣₁

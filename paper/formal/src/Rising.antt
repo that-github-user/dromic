@@ -1,0 +1,139 @@
+-- An analytic function whose imaginary part has the sign of Im v is real on the real axis and increases there.
+from crossings.Cubic use Same, same_zero, same_pos
+from crossings.Slope use near_open, near_of, near_both, along_im, mean_value, seg, seg_re, seg_im, re_of, diff_re, diff_im
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Order.ZeroLeOne use zero-lt-one
+from mathlib.Analysis.Analytic.Basic use AnalyticAt
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt, deriv
+from mathlib.Analysis.Calculus.FDeriv.Defs use DifferentiableAt
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Complex.Basic.Complex use ext as Complex-ext
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use Set
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_lt
+from mathlib.Prelude.Base use ap, ap₂, min, obtain, or_elim, out_all, out_eq, out_ne, refl, subst, suppose_not, sym, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.Topology.Defs.Basic use IsOpen
+from mathlib.Topology.Defs.Filter use ContinuousAt
+mod AnalyticAt where
+  pub from mathlib.Analysis.Analytic.Basic.AnalyticAt use continuous_at
+  pub from mathlib.Analysis.Analytic.Constructions.AnalyticAt use const
+  pub from mathlib.Analysis.Analytic.IsolatedZeros.AnalyticAt use Eventually-eq-or-Eventually-ne
+  pub from mathlib.Analysis.Calculus.FDeriv.Analytic.AnalyticAt use deriv
+mod Complex where
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm-I, norm-mul, norm_real
+  pub from mathlib.Basic.Complex.Basic.Complex use I, of_real-im
+mod DifferentiableAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.DifferentiableAt use has_deriv_at
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableAt use differentiable_within_at
+mod DifferentiableOn where
+  pub from mathlib.Analysis.Calculus.FDeriv.Defs.DifferentiableOn use fold
+  pub from mathlib.Analysis.Complex.CauchyIntegral.DifferentiableOn use analytic_at
+mod Eventually where
+  pub from mathlib.Topology.NhdsWithin.Eventually use nhds_within_iff
+mod IsOpen where
+  pub from mathlib.Topology.Neighborhoods.IsOpen use mem-nhds
+mod Real where
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+mod Set where
+  pub from mathlib.Order.BooleanAlgebra.Set.Set use mem-compl-singleton_iff
+
+-- body
+mod _ {S : Set ℂ} (Y : ℂ → ℂ) (o : IsOpen S)
+    (d : (v : ℂ) → v ∈ S → DifferentiableAt ℂ Y v)
+    (s : (v : ℂ) → v ∈ S → Same v.im (Y v).im) where
+  analytic : (v : ℂ) → v ∈ S → AnalyticAt ℂ Y v
+  analytic v m =
+      DifferentiableOn.analytic_at (DifferentiableOn.fold λ w k. DifferentiableAt.differentiable_within_at (d w k)) (IsOpen.mem-nhds o m)
+
+  rate : (v : ℂ) → v ∈ S → HasDerivAt Y (deriv Y v) v
+  rate v m = DifferentiableAt.has_deriv_at (d v m)
+
+  up_from : (x h : ℝ) → ‖ (↑ℂ x + ↑ℂ h * Complex.I) - ↑ℂ x ‖ ≡ ∣ h ∣
+  up_from x h =
+      let e : (↑ℂ x + ↑ℂ h * Complex.I) - ↑ℂ x ≡ ↑ℂ h * Complex.I = by_ring (reify terms) tt in
+      ap (λ (v : ℂ). ‖ v ‖) e ∙ Complex.norm-mul (↑ℂ h) Complex.I
+        ∙ ap₂ (λ (a b : ℝ). a * b) (Complex.norm_real h ∙ Real.norm-eq-abs h) Complex.norm-I
+        ∙ by_real tt (reify reals) tt
+
+  along_real : (x h : ℝ) → ‖ ↑ℂ (x + h) - ↑ℂ x ‖ ≡ ∣ h ∣
+  along_real x h =
+      let e : ↑ℂ (x + h) - ↑ℂ x ≡ ↑ℂ h =
+            Complex-ext (simp complex_simps (by_real tt (reify reals) tt)) (simp complex_simps refl) in
+      ap (λ (v : ℂ). ‖ v ‖) e ∙ Complex.norm_real h ∙ Real.norm-eq-abs h
+
+  pub rate_nonneg : (x : ℝ) → ↑ℂ x ∈ S → 𝟘 ≤ (deriv Y (↑ℂ x)).re
+  rate_nonneg x m = suppose_not λ n.
+      let neg : (deriv Y (↑ℂ x)).re < 𝟘 = by_real n (reify reals) tt in
+      let c : ContinuousAt (deriv Y) (↑ℂ x) = AnalyticAt.continuous_at (AnalyticAt.deriv (analytic _ m)) in
+      obtain
+        (near_both (near_open o m)
+          (along_im Y (deriv Y) (↑ℂ x) o m rate c (λ e. by_real （ neg ， e ） (reify reals) tt)
+            (λ v k e. same_zero (s v k) e) (Complex.of_real-im x)))
+        λ r hr.
+          let v = ↑ℂ x + ↑ℂ (r / # 2) * Complex.I in
+          let vi : v.im ≡ r / # 2 = simp complex_simps (by_real tt (reify reals) tt) in
+          let k = hr.1 v (rw (up_from x (r / # 2)) (by_real hr.0 (reify reals) tt)) in
+          let p = same_pos (s v k.0) (λ e. by_real （ hr.0 ， vi ， e ） (reify reals) tt) in
+          obtain k.1 λ A hA.
+            let Am : A < 𝟘 = suppose_not λ l.
+                  let A0 : 𝟘 ≤ A = by_real l (reify reals) tt in
+                  by_real （ hA.1 ， A0 ✕ neg ） (reify reals) tt in
+            let v2 : 𝟘 < v.im ^ₙ 2 = by_real p (reify reals) tt in
+            by_real （ subst (λ (w : ℝ). 𝟘 < v.im * w) hA.0 p ， Am ✕ v2 ） (reify reals) tt
+
+  on_axis : (x : ℝ) → ↑ℂ x ∈ S → (Y (↑ℂ x)).im ≡ 𝟘
+  on_axis x m = same_zero (s _ m) (Complex.of_real-im x)
+
+  mod _ (a b : ℝ) (ab : a < b) (all : (x : ℝ) → a ≤ x → x ≤ b → ↑ℂ x ∈ S) where
+    weakly : (x y : ℝ) → a ≤ x → x ≤ y → y ≤ b → (Y (↑ℂ x)).re ≤ (Y (↑ℂ y)).re
+    weakly x y ax xy yb =
+        let on : (t : ℝ) → 𝟘 ≤ t → t ≤ 𝟙 → seg (↑ℂ x) (↑ℂ y) t ≡ ↑ℂ (x + t * (y - x)) = λ t _ _.
+              Complex-ext (seg_re _ _ t) (seg_im _ _ t ∙ by_real tt (reify reals) tt) in
+        let mem : (t : ℝ) → 𝟘 ≤ t → t ≤ 𝟙 → ↑ℂ (x + t * (y - x)) ∈ S = λ t t0 t1.
+              let h : 𝟘 ≤ y - x = by_real xy (reify reals) tt in
+              all _ (by_real （ ax ， t0 ✕ h ） (reify reals) tt) (by_real （ yb ， t1 ✕ h ） (reify reals) tt) in
+        obtain (mean_value Y (deriv Y) 𝟙 (↑ℂ x) (↑ℂ y) λ t t0 t1.
+            rate _ (subst (λ (w : ℂ). w ∈ S) (sym (on t t0 t1)) (mem t t0 t1)))
+          λ t ht.
+            let i = on t (le_of_lt ht.0) (le_of_lt ht.1) in
+            let r : 𝟘 ≤ (deriv Y (seg (↑ℂ x) (↑ℂ y) t)).re =
+                  subst (λ (w : ℂ). 𝟘 ≤ (deriv Y w).re) (sym i) (rate_nonneg _ (mem t (le_of_lt ht.0) (le_of_lt ht.1))) in
+            let e = re_of _ _ _ _ ht.2 in
+            let h : 𝟘 ≤ y - x = by_real xy (reify reals) tt in
+            by_real （ e ， diff_re (↑ℂ y) (↑ℂ x) ， diff_im (↑ℂ y) (↑ℂ x) ， r ✕ h ） (reify reals) tt
+
+    pub rising : (Y (↑ℂ a)).re < (Y (↑ℂ b)).re
+    rising = suppose_not λ n.
+        let flat : (x : ℝ) → a ≤ x → x ≤ b → Y (↑ℂ x) ≡ Y (↑ℂ a) = λ x ax xb.
+              Complex-ext
+                (by_real （ n ， weakly a x (by_real tt (reify reals) tt) ax xb ， weakly x b ax xb (by_real tt (reify reals) tt) ） (reify reals) tt)
+                (on_axis x (all x ax xb) ∙ sym (on_axis a (all a (by_real tt (reify reals) tt) (le_of_lt ab)))) in
+        let m = (a + b) / # 2 in
+        let ms = all m (by_real ab (reify reals) tt) (by_real ab (reify reals) tt) in
+        or_elim (AnalyticAt.Eventually-eq-or-Eventually-ne {f = Y} {g = λ _. Y (↑ℂ a)} (analytic _ ms) AnalyticAt.const)
+          (λ h. obtain (near_both (near_open o ms) (near_of h)) λ r hr.
+            let v = ↑ℂ m + ↑ℂ (r / # 2) * Complex.I in
+            let vi : v.im ≡ r / # 2 = simp complex_simps (by_real tt (reify reals) tt) in
+            let k = hr.1 v (rw (up_from m (r / # 2)) (by_real hr.0 (reify reals) tt)) in
+            let p = same_pos (s v k.0) (λ e. by_real （ hr.0 ， vi ， e ） (reify reals) tt) in
+            let z : (Y v).im ≡ 𝟘 = ap (λ (w : ℂ). w.im) (out_eq k.1) ∙ on_axis a (all a (by_real tt (reify reals) tt) (le_of_lt ab)) in
+            by_real （ p ， z ） (reify reals) tt)
+          λ h. obtain (near_of (Eventually.nhds_within_iff.0 h)) λ r hr.
+            let t = min r (b - a) / # 4 in
+            let t0 : 𝟘 < t = by_real （ hr.0 ， ab ） (reify reals) tt in
+            let t1 : # 4 * t ≤ r = by_real tt (reify reals) tt in
+            let t2 : # 4 * t ≤ b - a = by_real tt (reify reals) tt in
+            let v = ↑ℂ (m + t) in
+            let near : ‖ v - ↑ℂ m ‖ < r = rw (along_real m t) (by_real （ t0 ， t1 ） (reify reals) tt) in
+            let ne : v ≢ ↑ℂ m = λ e. by_real （ t0 ， ap (λ (w : ℂ). w.re) e ） (reify reals) tt in
+            out_ne (out_all (hr.1 v near) (Set.mem-compl-singleton_iff.1 ne))
+              (flat _ (by_real （ t0 ， ab ） (reify reals) tt) (by_real （ t2 ， t0 ， ab ） (reify reals) tt))

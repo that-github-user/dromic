@@ -34,6 +34,7 @@ from typing import Any, Literal, NamedTuple, TypeVar, overload
 import numpy as np
 from numpy.typing import NDArray
 
+from dromic._arrays import is_foreign, library
 from dromic._types import FloatArray
 
 CoordOrder = Literal["latlon", "lonlat"]
@@ -2139,15 +2140,6 @@ _GeoArrowPointArray = GeoArrowPointArray
 # ---------------------------------------------------------------------------
 
 
-def _is_foreign_xp(x: Any) -> bool:
-    """True for non-NumPy Array API tensors (JAX, PyTorch, CuPy, Dask, array-api-strict)."""
-    return (
-        not isinstance(x, (_NDARRAY, _SCALAR_TYPES, list, tuple))
-        and hasattr(x, "__array_namespace__")
-        and not isinstance(x, np.ma.MaskedArray)
-    )
-
-
 def _validate_coord_order(order: Any) -> CoordOrder:
     """Validate `order` parameter for `(N, 2)` coordinate matrix APIs."""
     if order == "latlon":
@@ -2263,10 +2255,10 @@ def _swap_last_axis(coords: Any) -> Any:
             raise ValueError(f"coords must have shape (..., 2), got {coords.shape}.")
         return coords[..., ::-1].copy()
 
-    if _is_foreign_xp(coords):
+    if is_foreign(coords):
         if coords.ndim < 1 or coords.shape[-1] != 2:
             raise ValueError(f"coords must have shape (..., 2), got {coords.shape}.")
-        xp = coords.__array_namespace__()
+        xp = library(coords)
         return xp.stack((coords[..., 1], coords[..., 0]), axis=-1)
 
     if isinstance(coords, _NDARRAY):
@@ -2286,10 +2278,10 @@ def _swap_xp_2d(pts: Any, name: str) -> Any:
         if pts.ndim != 2 or pts.shape[1] != 2:
             raise ValueError(f"{name} must have shape (N, 2) of (lon, lat) pairs, got {pts.shape}.")
         return pts[:, ::-1].copy()
-    if _is_foreign_xp(pts):
+    if is_foreign(pts):
         if pts.ndim != 2 or pts.shape[1] != 2:
             raise ValueError(f"{name} must have shape (N, 2) of (lon, lat) pairs, got {pts.shape}.")
-        xp = pts.__array_namespace__()
+        xp = library(pts)
         return xp.stack((pts[:, 1], pts[:, 0]), axis=1)
     arr = np.asarray(pts, dtype=np.float64)
     if arr.ndim != 2 or arr.shape[1] != 2:
@@ -2799,7 +2791,7 @@ def _unpack_polyline_coords(
             if ord_v == "latlon"
             else (lats_or_coords[:, 1], lats_or_coords[:, 0])
         )
-    if _is_foreign_xp(lats_or_coords):
+    if is_foreign(lats_or_coords):
         if lats_or_coords.ndim != 2 or lats_or_coords.shape[1] != 2:
             raise ValueError(f"coords must have shape (N, 2), got {lats_or_coords.shape}.")
         return (

@@ -1,0 +1,232 @@
+-- The crossing function G = Λ - T ψ on the two axes of the ω-plane.
+from crossings.Slope use diff_re, diff_im, seg, seg_re, seg_im, mean_value, re_of, im_of, on_im_re, on_im_im
+from crossings.Root use root, slit_nonzero, root_sq, root_pos
+from crossings.Strip use w_neg, c_neg, w_conj, c_conj, R, w, c, Dom, R_re, R_im, cos_re, c_root, R_slit, w_pos, w_differentiable, dom_real
+from crossings.Longitude use slope_neg, slope_conj, slope_differentiable, Λ, ψ, slope, Λ_zero, ψ_zero, dΛ, dψ, Λ_neg, ψ_neg, Λ_conj, ψ_conj, dom_vertical
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Group.Hom.Defs use map-mul, map-sub
+from mathlib.Algebra.GroupWithZero.Defs use mul_left_cancel₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Star.Basic use conj
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Complex.Basic.Complex use ext as Complex-ext
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, max, min, obtain, or_elim, refl, subst, suppose_not, sym, ∃, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^ₙ◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≤◌, ⟦◌⟧, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.Topology.Defs.Filter use ContinuousAt
+mod Complex where
+  pub from mathlib.Analysis.Complex.Trigonometric.Complex use cos
+  pub from mathlib.Basic.Complex.Basic.Complex use I, conj-im, conj-of_real, conj-re, mul-im, mul-re, neg-im, neg-re
+mod ContinuousAt where
+  pub from mathlib.Topology.Algebra.Group.Defs.ContinuousAt use sub
+  pub from mathlib.Topology.Algebra.Monoid.Defs.ContinuousAt use mul
+  pub from mathlib.Topology.Continuous.ContinuousAt use const
+mod DifferentiableAt where
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableAt use continuous_at
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use sub
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cosh, cosh-sq, sin, sin-sq-add-cos-sq, sin-zero, sinh, sinh-zero
+
+-- body
+-- The crossing function and its rate; ρ = T k.
+unfoldable pub G : ℝ → ℝ → ℝ → ℂ → ℂ
+G k E T v = Λ k E v - ↑ℂ T * ψ k E v
+
+unfoldable pub G' : ℝ → ℝ → ℝ → ℂ → ℂ
+G' k E T v = w k E v - ↑ℂ T * slope k E v
+
+real_product : (A B C T k : ℝ) (u v : ℂ) → u ≡ ↑ℂ A → v ≡ ↑ℂ C → (u - ↑ℂ T * (↑ℂ k * v * u)).re ≡ A * (𝟙 - T * k * C)
+real_product A B C T k u v e f = rw (e, f) (simp complex_simps (by_real tt (reify reals) tt))
+
+-- r (1 - ρ C) = r - ρ K has the sign of r² - ρ² K² for K > 0.
+sign_rate : (C r K ρ N : ℝ) → 𝟘 < r → 𝟘 < ρ → C * r ≡ K → r * r - ρ ^ₙ 2 * K ^ₙ 2 ≡ N
+    → ((K ≤ 𝟘 → 𝟘 < 𝟙 - ρ * C) × (𝟘 < K → 𝟘 < N → 𝟘 < 𝟙 - ρ * C))
+      × ((𝟘 < K → N < 𝟘 → 𝟙 - ρ * C < 𝟘) × (𝟘 < K → N ≡ 𝟘 → 𝟙 - ρ * C ≡ 𝟘))
+sign_rate C r K ρ N r0 ρ0 e f =
+    let g : r * (𝟙 - ρ * C) ≡ r - ρ * K = by_real (ap (λ (x : ℝ). ρ * x) e) (reify reals) tt in
+    let s : 𝟘 < K → 𝟘 < r + ρ * K = λ K0. by_real （ r0 ， ρ0 ✕ K0 ） (reify reals) tt in
+    let h : (r * (𝟙 - ρ * C)) * (r + ρ * K) ≡ N =
+          ap (λ (x : ℝ). x * (r + ρ * K)) g ∙ by_real f (reify reals) tt in
+    ((λ K0. suppose_not λ n.
+          let a : 𝟘 ≤ - (𝟙 - ρ * C) = by_real n (reify reals) tt in
+          let K1 : 𝟘 ≤ - K = by_real K0 (reify reals) tt in
+          by_real （ g ， r0 ， a ✕ r0 ， K1 ✕ ρ0 ） (reify reals) tt,
+        λ K0 N0. suppose_not λ n.
+          let a : 𝟘 ≤ - (𝟙 - ρ * C) = by_real n (reify reals) tt in
+          by_real （ h ， N0 ， (a ✕ r0) ✕ s K0 ） (reify reals) tt),
+      (λ K0 N0. suppose_not λ n.
+          let a : 𝟘 ≤ 𝟙 - ρ * C = by_real n (reify reals) tt in
+          by_real （ h ， N0 ， (a ✕ r0) ✕ s K0 ） (reify reals) tt,
+        λ K0 N0.
+          let z : (r * (r + ρ * K)) * (𝟙 - ρ * C) ≡ (r * (r + ρ * K)) * 𝟘 = by_real （ h ， N0 ） (reify reals) tt in
+          mul_left_cancel₀ (ne_of_gt (by_real (r0 ✕ s K0) (reify reals) tt)) z))
+
+mod _ (k E T : ℝ) (k0 : 𝟘 < k) (E1 : E < 𝟙) (T0 : 𝟘 < T) where
+  pub dG : (v : ℂ) → v ∈ Dom k E → HasDerivAt (G k E T) (G' k E T v) v
+  unfolding G G'
+  dG v m = HasDerivAt.sub (dΛ k E k0 E1 v m) (HasDerivAt.const-mul (↑ℂ T) (dψ k E k0 E1 v m))
+
+  -- On the two axes w and cos σ are real.
+  pub real_values : (v : ℂ) → v ∈ Dom k E → v.im ≡ 𝟘 ∨₁ v.re ≡ 𝟘 → (w k E v).im ≡ 𝟘 × (c k v).im ≡ 𝟘
+  real_values v m h =
+      or_elim h
+        (λ e.
+          let f : ⟦ conj ℂ ⟧ v ≡ v = Complex-ext (Complex.conj-re v) (Complex.conj-im v ∙ by_real e (reify reals) tt) in
+          let a = sym (ap (w k E) f) ∙ w_conj k E k0 E1 v m in
+          let b = sym (ap (c k) f) ∙ c_conj k E k0 E1 v m in
+          (by_real (ap (λ (x : ℂ). x.im) a ∙ Complex.conj-im (w k E v)) (reify reals) tt,
+          by_real (ap (λ (x : ℂ). x.im) b ∙ Complex.conj-im (c k v)) (reify reals) tt))
+        λ e.
+          let f : ⟦ conj ℂ ⟧ v ≡ - v =
+                Complex-ext (Complex.conj-re v ∙ by_real e (reify reals) tt ∙ sym (Complex.neg-re v)) (Complex.conj-im v ∙ sym (Complex.neg-im v)) in
+          let a = sym (w_neg k E v) ∙ sym (ap (w k E) f) ∙ w_conj k E k0 E1 v m in
+          let b = sym (c_neg k v) ∙ sym (ap (c k) f) ∙ c_conj k E k0 E1 v m in
+          (by_real (ap (λ (x : ℂ). x.im) a ∙ Complex.conj-im (w k E v)) (reify reals) tt,
+          by_real (ap (λ (x : ℂ). x.im) b ∙ Complex.conj-im (c k v)) (reify reals) tt)
+
+  pub rate_real : (v : ℂ) → v ∈ Dom k E → v.im ≡ 𝟘 ∨₁ v.re ≡ 𝟘
+      → (G' k E T v).re ≡ (w k E v).re * (𝟙 - T * k * (c k v).re)
+  unfolding G' slope
+  rate_real v m h =
+      let r = real_values v m h in
+      real_product (w k E v).re 𝟘 (c k v).re T k (w k E v) (c k v) (Complex-ext refl r.0) (Complex-ext refl r.1)
+
+  -- On the axes the rate of G has the sign of 1 + k² - (ρ² + k²) (cos ω)², where cos ω is positive.
+  pub axis_root : (v : ℂ) → v ∈ Dom k E → v.im ≡ 𝟘 ∨₁ v.re ≡ 𝟘
+      → ∃ λ (r : ℝ). 𝟘 < r × (c k v).re * r ≡ (Complex.cos v).re × r * r ≡ 𝟙 + k * k - k * k * (Complex.cos v).re ^ₙ 2
+  axis_root v m h =
+      let r = root (R k v) in
+      let n0 = slit_nonzero _ (R_slit k E k0 E1 v m) in
+      let r0 = root_pos _ (R_slit k E k0 E1 v m) in
+      let sq = root_sq _ n0 in
+      let cz = (real_values v m h).1 in
+      let sn = Real.sin v.re in
+      let cs = Real.cos v.re in
+      let p = Real.cosh v.im in
+      let q = Real.sinh v.im in
+      let z : sn * q ≡ 𝟘 =
+            or_elim h
+              (λ e. ap (λ (x : ℝ). sn * Real.sinh x) e ∙ ap (λ (x : ℝ). sn * x) Real.sinh-zero ∙ by_real tt (reify reals) tt)
+              λ e. ap (λ (x : ℝ). Real.sin x * q) e ∙ ap (λ (x : ℝ). x * q) Real.sin-zero ∙ by_real tt (reify reals) tt in
+      let im2 : r.re * r.im + r.im * r.re ≡ # 2 * (k * k) * (sn * p) * (cs * q) =
+            sym (Complex.mul-im r r) ∙ ap (λ (x : ℂ). x.im) sq ∙ R_im k v in
+      let im : r.im ≡ 𝟘 =
+            mul_left_cancel₀ (ne_of_gt r0)
+              (by_real （ im2 ， ap (λ (x : ℝ). k * k * p * cs * x) z ） (reify reals) tt) in
+      let ab = Real.sin-sq-add-cos-sq v.re in
+      let pq = Real.cosh-sq v.im in
+      let e₁ = sym (Complex.mul-re (c k v) r) ∙ ap (λ (x : ℂ). x.re) (c_root k E k0 E1 v m) in
+      let e₂ = sym (Complex.mul-re r r) ∙ ap (λ (x : ℂ). x.re) sq ∙ R_re k v in
+      let f : (sn * p) ^ₙ 2 - (cs * q) ^ₙ 2 ≡ 𝟙 - (cs * p) ^ₙ 2 =
+            by_real
+              （ ap (λ (x : ℝ). p ^ₙ 2 * x) ab ， ap (λ (x : ℝ). q ^ₙ 2 * x) ab ， pq ， ap (λ (x : ℝ). x * (sn * q)) z ） (reify reals) tt in
+      ∣ (r.re, (r0, by_real （ e₁ ， cz ， im ） (reify reals) tt,
+          rw (cos_re v) (by_real （ e₂ ， im ， ap (λ (x : ℝ). k * k * x) f ） (reify reals) tt))) ∣₁
+
+  -- N is positive, negative or zero together with the rate of G, as long as cos ω > 0.
+  unfoldable pub gap : ℝ → ℝ
+  gap K = 𝟙 + k * k - ((T * k) ^ₙ 2 + k * k) * K ^ₙ 2
+
+  abbrev pub RateSign : ℂ → Type 0
+  RateSign v =
+      (((Complex.cos v).re ≤ 𝟘 → 𝟘 < (G' k E T v).re) × (𝟘 < (Complex.cos v).re → 𝟘 < gap (Complex.cos v).re → 𝟘 < (G' k E T v).re))
+        × ((𝟘 < (Complex.cos v).re → gap (Complex.cos v).re < 𝟘 → (G' k E T v).re < 𝟘)
+          × (𝟘 < (Complex.cos v).re → gap (Complex.cos v).re ≡ 𝟘 → (G' k E T v).re ≡ 𝟘))
+
+  pub rate_sign : (v : ℂ) → v ∈ Dom k E → v.im ≡ 𝟘 ∨₁ v.re ≡ 𝟘 → RateSign v
+  unfolding gap
+  rate_sign v m h =
+      obtain (axis_root v m h) λ r hr.
+        let K = (Complex.cos v).re in
+        let W = w_pos k E k0 E1 v m in
+        let e = rate_real v m h in
+        let s = sign_rate (c k v).re r K (T * k) (gap K) hr.0 (by_real (T0 ✕ k0) (reify reals) tt) hr.1 (by_real hr.2 (reify reals) tt) in
+        ((λ a. rw e (by_real (W ✕ s.0.0 a) (reify reals) tt), λ a b. rw e (by_real (W ✕ s.0.1 a b) (reify reals) tt)),
+          (λ a b. rw e (by_real (W ✕ s.1.0 a b) (reify reals) tt),
+          λ a b. e ∙ ap (λ (x : ℝ). (w k E v).re * x) (s.1.1 a b) ∙ by_real tt (reify reals) tt))
+
+  -- Increments of G along the axes.
+  pub step_real : (x y : ℝ) → x < y
+      → ∃ λ (s : ℝ). x < s × s < y × (G k E T (↑ℂ y)).re - (G k E T (↑ℂ x)).re ≡ (G' k E T (↑ℂ s)).re * (y - x)
+  step_real x y l =
+      let on : (t : ℝ) → seg (↑ℂ x) (↑ℂ y) t ≡ ↑ℂ (x + t * (y - x)) = λ t.
+            Complex-ext (seg_re _ _ t) (seg_im _ _ t ∙ by_real tt (reify reals) tt) in
+      obtain (mean_value (G k E T) (G' k E T) 𝟙 (↑ℂ x) (↑ℂ y)
+          λ t _ _. dG _ (subst (λ (v : ℂ). v ∈ Dom k E) (sym (on t)) (dom_real k E k0 E1 _)))
+        λ t ht.
+          let l' : 𝟘 < y - x = by_real l (reify reals) tt in
+          let s : 𝟘 < 𝟙 - t = by_real ht.1 (reify reals) tt in
+          let f = re_of _ _ _ _ ht.2 in
+          let g = subst (λ (v : ℂ). (G k E T (↑ℂ y)).re - (G k E T (↑ℂ x)).re
+                    ≡ (G' k E T v).re * (↑ℂ y - ↑ℂ x).re - (G' k E T v).im * (↑ℂ y - ↑ℂ x).im) (on t) f in
+          ∣ (x + t * (y - x), (by_real (ht.0 ✕ l') (reify reals) tt, by_real (s ✕ l') (reify reals) tt,
+              g ∙ rw (diff_re (↑ℂ y) (↑ℂ x), diff_im (↑ℂ y) (↑ℂ x)) (by_real tt (reify reals) tt))) ∣₁
+
+  pub step_imag : (x y : ℝ) → x < y → ↑ℂ x * Complex.I ∈ Dom k E → ↑ℂ y * Complex.I ∈ Dom k E
+      → ∃ λ (s : ℝ). x < s × s < y × ↑ℂ s * Complex.I ∈ Dom k E
+          × (G k E T (↑ℂ y * Complex.I)).im - (G k E T (↑ℂ x * Complex.I)).im ≡ (G' k E T (↑ℂ s * Complex.I)).re * (y - x)
+  step_imag x y l mx my =
+      let a = ↑ℂ x * Complex.I in
+      let b = ↑ℂ y * Complex.I in
+      let ar = on_im_re x in let ai = on_im_im x in let br = on_im_re y in let bi = on_im_im y in
+      let on : (t : ℝ) → seg a b t ≡ ↑ℂ (x + t * (y - x)) * Complex.I = λ t.
+            Complex-ext (seg_re _ _ t ∙ by_real （ ar ， br ， ap (λ (r : ℝ). t * r) ar ， ap (λ (r : ℝ). t * r) br ， on_im_re (x + t * (y - x)) ） (reify reals) tt)
+              (seg_im _ _ t ∙ by_real （ ai ， bi ， ap (λ (r : ℝ). t * r) ai ， ap (λ (r : ℝ). t * r) bi ， on_im_im (x + t * (y - x)) ） (reify reals) tt) in
+      let m = dom_vertical k E k0 E1 a b (ar ∙ sym br) mx my in
+      let di : (b - a).im ≡ y - x = diff_im b a ∙ by_real （ ai ， bi ） (reify reals) tt in
+      let dr : (b - a).re ≡ 𝟘 = diff_re b a ∙ by_real （ ar ， br ） (reify reals) tt in
+      obtain (mean_value (G k E T) (G' k E T) (- Complex.I) a b λ t t0 t1. dG _ (m t t0 t1))
+        λ t ht.
+          let l' : 𝟘 < y - x = by_real l (reify reals) tt in
+          let s : 𝟘 < 𝟙 - t = by_real ht.1 (reify reals) tt in
+          let f = im_of _ _ _ _ ht.2 in
+          let g = subst (λ (v : ℂ). (G k E T b).im - (G k E T a).im
+                    ≡ (G' k E T v).re * (b - a).im + (G' k E T v).im * (b - a).re) (on t) f in
+          ∣ (x + t * (y - x), (by_real (ht.0 ✕ l') (reify reals) tt, by_real (s ✕ l') (reify reals) tt,
+              subst (λ (v : ℂ). v ∈ Dom k E) (on t) (m t (le_of_lt ht.0) (le_of_lt ht.1)),
+              g ∙ ap₂ (λ (p r : ℝ). (G' k E T (↑ℂ (x + t * (y - x)) * Complex.I)).re * p + (G' k E T (↑ℂ (x + t * (y - x)) * Complex.I)).im * r)
+                    di dr
+                ∙ by_real tt (reify reals) tt)) ∣₁
+
+  -- The symmetries of G.
+  pub G_zero : G k E T 𝟘 ≡ 𝟘
+  unfolding G
+  G_zero = ap₂ (λ (x y : ℂ). x - ↑ℂ T * y) (Λ_zero k E k0 E1) (ψ_zero k E k0 E1) ∙ by_ring (reify terms) tt
+
+  pub G_neg : (v : ℂ) → v ∈ Dom k E → G k E T (- v) ≡ - G k E T v
+  unfolding G
+  G_neg v m = ap₂ (λ (x y : ℂ). x - ↑ℂ T * y) (Λ_neg k E k0 E1 v m) (ψ_neg k E k0 E1 v m) ∙ by_ring (reify terms) tt
+
+  pub G'_neg : (v : ℂ) → G' k E T (- v) ≡ G' k E T v
+  unfolding G'
+  G'_neg v = ap₂ (λ (x y : ℂ). x - ↑ℂ T * y) (w_neg k E v) (slope_neg k E k0 E1 v)
+
+  conj_form : (a b : ℂ) → ⟦ conj ℂ ⟧ a - ↑ℂ T * ⟦ conj ℂ ⟧ b ≡ ⟦ conj ℂ ⟧ (a - ↑ℂ T * b)
+  conj_form a b =
+      ap (λ (x : ℂ). ⟦ conj ℂ ⟧ a - x)
+          (ap (λ (x : ℂ). x * ⟦ conj ℂ ⟧ b) (sym (Complex.conj-of_real T)) ∙ sym (map-mul (conj ℂ) (↑ℂ T) b))
+        ∙ sym (map-sub (conj ℂ) a (↑ℂ T * b))
+
+  pub G_conj : (v : ℂ) → v ∈ Dom k E → G k E T (⟦ conj ℂ ⟧ v) ≡ ⟦ conj ℂ ⟧ (G k E T v)
+  unfolding G
+  G_conj v m = ap₂ (λ (x y : ℂ). x - ↑ℂ T * y) (Λ_conj k E k0 E1 v m) (ψ_conj k E k0 E1 v m) ∙ conj_form (Λ k E v) (ψ k E v)
+
+  pub G'_conj : (v : ℂ) → v ∈ Dom k E → G' k E T (⟦ conj ℂ ⟧ v) ≡ ⟦ conj ℂ ⟧ (G' k E T v)
+  unfolding G'
+  G'_conj v m = ap₂ (λ (x y : ℂ). x - ↑ℂ T * y) (w_conj k E k0 E1 v m) (slope_conj k E k0 E1 v m) ∙ conj_form (w k E v) (slope k E v)
+
+  pub G'_continuous : (v : ℂ) → v ∈ Dom k E → ContinuousAt (G' k E T) v
+  unfolding G'
+  G'_continuous v m =
+      ContinuousAt.sub (DifferentiableAt.continuous_at (w_differentiable k E k0 E1 v m))
+        (ContinuousAt.mul ContinuousAt.const (DifferentiableAt.continuous_at (slope_differentiable k E k0 E1 v m)))

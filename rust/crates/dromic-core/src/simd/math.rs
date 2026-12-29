@@ -4,14 +4,18 @@
 //! by `scripts/derive_simd_coeffs.py --check`. Every function is `#[inline(always)]` and
 //! generic over [`SimdF64`] so LLVM emits pure register-only SIMD code under the active
 //! runtime-dispatched ISA (`AVX-512` / `AVX2+FMA` / `NEON` / `Scalar`).
+//!
+//! The lean functions at the end serve the geodesic between two points, whose own rounding errors
+//! are larger. They need fewer operations and reach `<= 0.9 ULP` for sine and cosine and
+//! `<= 2.5 ULP` for azimuths.
 
 use crate::simd::SimdF64;
 
 // Compensated mathematical constants (verified bit-for-bit by scripts/derive_simd_coeffs.py --check)
-const DEG2RAD_HI: f64 = 0.017453292519943295; // 0x3f91df46a2529d39
-const DEG2RAD_LO: f64 = 2.9486522708701687e-19; // 0x3c15c1d8becdd291
-const RAD2DEG_HI: f64 = 57.29577951308232; // 0x404ca5dc1a63c1f8
-const RAD2DEG_LO: f64 = -1.9878495670576283e-15; // 0xbce1e7ab456405f9
+pub(crate) const DEG2RAD_HI: f64 = 0.017453292519943295; // 0x3f91df46a2529d39
+pub(crate) const DEG2RAD_LO: f64 = 2.9486522708701687e-19; // 0x3c15c1d8becdd291
+pub(crate) const RAD2DEG_HI: f64 = 57.29577951308232; // 0x404ca5dc1a63c1f8
+pub(crate) const RAD2DEG_LO: f64 = -1.9878495670576283e-15; // 0xbce1e7ab456405f9
 #[allow(clippy::approx_constant)]
 const PI_2_HI: f64 = 1.5707963267948966; // 0x3ff921fb54442d18
 const PI_2_LO: f64 = 6.123233995736766e-17; // 0x3c91a62633145c07
@@ -28,8 +32,10 @@ const FRAC_2_PI: f64 = 0.6366197723675814; // 0x3fe45f306dc9c883
 #[allow(clippy::approx_constant)]
 const FRAC_PI_4: f64 = 0.7853981633974483; // 0x3fe921fb54442d18
 const TAN_PI_8: f64 = 0.41421356237309503; // 0x3fda827999fcef32
-const LN2_HI: f64 = 0.6931471805598903; // 0x3fe62e42fefa3800
-const LN2_LO: f64 = 5.497923018708371e-14; // 0x3d2ef35793c76730
+const SIN_PI_8: f64 = 0.3826834323650898; // only separates two cases
+const FRAC_1_SQRT_2_REST: f64 = -6.835808657661922e-17; // what the constant lacks, relative to it
+pub(crate) const LN2_HI: f64 = 0.6931471805598903; // 0x3fe62e42fefa3800
+pub(crate) const LN2_LO: f64 = 5.497923018708371e-14; // 0x3d2ef35793c76730
 const SIN_C0_LO: f64 = -9.240279662722863e-18; // 0xbc654e7f95456ead
 const ATAN_C0_LO: f64 = -1.6438318284292697e-15; // 0xbcdd9cd6151f849e
 const ATAN_RAD_C0_LO: f64 = -1.742113410828236e-17; // 0xbc7415cfad499c9d
@@ -103,6 +109,110 @@ const ATAN_RAD_COEFFS: [f64; 12] = [
     -0.03461221029284134, // 0xbfa1b8b10e8003b0
     0.016329854892230634, // 0x3f90b8c602d79c0a
 ];
+
+/// `asin(x) = x + x^3 P(x^2)` for `|x| <= sin(pi / 8)`
+const ASIN_COEFFS: [f64; 10] = [
+    0.16666666666666652,  // 0x3fc5555555555550
+    0.07500000000018105,  // 0x3fb3333333336629
+    0.044642857102622,    // 0x3fa6db6db682f358
+    0.030381947908398033, // 0x3f9f1c72029f12cd
+    0.022372007995857236, // 0x3f96e8b00ac0921a
+    0.01735653523456693,  // 0x3f91c5e95cd13da1
+    0.013907928302747539, // 0x3f8c7bc289b92ab2
+    0.012077263734600423, // 0x3f88bbf6e61f48d6
+    0.006899225207313198, // 0x3f7c425caa2160da
+    0.01650707548166135,  // 0x3f90e73b1562a6ad
+];
+
+// Cube root: `((1 + s) / (1 - s))^(1/3) = 1 + s^2 * E(s^2) + s * O(s^2)`
+const CBRT_EVEN_COEFFS: [f64; 8] = [
+    0.2222222222222222,  // 0x3fcc71c71c71c71c
+    0.15637860082305072, // 0x3fc40436c82a2496
+    0.12467611644179784, // 0x3fbfeac622b5b615
+    0.1054378577415365,  // 0x3fbafdf9b6c29c72
+    0.09229441705638826, // 0x3fb7a09b5edc4e75
+    0.08264942706595119, // 0x3fb528834a4809ac
+    0.07479290499692597, // 0x3fb325a0b8ef440b
+    0.07733904574512855, // 0x3fb3cc7de02dde6b
+];
+
+const CBRT_ODD_COEFFS: [f64; 8] = [
+    0.6666666666666666,  // 0x3fe5555555555555
+    0.2716049382716113,  // 0x3fd161f9add3c13d
+    0.18381344306816594, // 0x3fc78732eb457ec0
+    0.14316923356023367, // 0x3fc2535e93f7a09f
+    0.1191638959704573,  // 0x3fbe81866c0e9b81
+    0.10310320424574884, // 0x3fba64f8ba592a2a
+    0.09100365964941166, // 0x3fb74c040e02b29d
+    0.0921327330884044,  // 0x3fb79602c3817bb7
+];
+
+/// `(((1 + s) / (1 - s))^(1/3) + ((1 - s) / (1 + s))^(1/3) - 2) / (2 s^2)` in powers of `q = s^2` for
+/// `-tan(pi / 8)^2 <= q <= 0.0295`. The cube root from both tables has a relative error below `2e-9`.
+pub(crate) const CBRT_ROUGH_EVEN_COEFFS: [f64; 6] = [
+    0.222_222_222_222_222_2,
+    0.156_378_742_307_652_78,
+    0.124_677_241_703_164_87,
+    0.105_289_486_576_529_13,
+    0.089_005_000_506_028_3,
+    0.057_433_514_890_970_77,
+];
+
+/// `(((1 + s) / (1 - s))^(1/3) - ((1 - s) / (1 + s))^(1/3)) / (2 s)`, likewise.
+pub(crate) const CBRT_ROUGH_ODD_COEFFS: [f64; 6] = [
+    0.666_666_666_666_666_6,
+    0.271_605_111_587_731_7,
+    0.183_814_818_239_119,
+    0.142_987_453_331_193_5,
+    0.115_137_803_820_415_1,
+    0.072_292_794_971_861_03,
+];
+
+/// Chebyshev points `cos((2j - 1) pi / 32)`, ascending (samples of `geometry::crossing_samples`).
+pub(crate) const CHEB16_NODES: [f64; 16] = [
+    -0.9951847266721969,  // 0xbfefd88da3d12526
+    -0.9569403357322088,  // 0xbfee9f4156c62dda
+    -0.881921264348355,   // 0xbfec38b2f180bdb1
+    -0.773010453362737,   // 0xbfe8bc806b151741
+    -0.6343932841636455,  // 0xbfe44cf325091dd6
+    -0.47139673682599764, // 0xbfde2b5d3806f63b
+    -0.2902846772544624,  // 0xbfd294062ed59f06
+    -0.0980171403295606,  // 0xbfb917a6bc29b42c
+    0.0980171403295606,   // 0x3fb917a6bc29b42c
+    0.2902846772544624,   // 0x3fd294062ed59f06
+    0.47139673682599764,  // 0x3fde2b5d3806f63b
+    0.6343932841636455,   // 0x3fe44cf325091dd6
+    0.773010453362737,    // 0x3fe8bc806b151741
+    0.881921264348355,    // 0x3fec38b2f180bdb1
+    0.9569403357322088,   // 0x3fee9f4156c62dda
+    0.9951847266721969,   // 0x3fefd88da3d12526
+];
+
+/// Weights `(-1)^j sin((2j - 1) pi / 32)` of the crossing sums, in the order of `CHEB16_NODES`.
+pub(crate) const CHEB16_WEIGHTS: [f64; 16] = [
+    0.0980171403295606,   // 0x3fb917a6bc29b42c
+    -0.2902846772544624,  // 0xbfd294062ed59f06
+    0.47139673682599764,  // 0x3fde2b5d3806f63b
+    -0.6343932841636455,  // 0xbfe44cf325091dd6
+    0.773010453362737,    // 0x3fe8bc806b151741
+    -0.881921264348355,   // 0xbfec38b2f180bdb1
+    0.9569403357322088,   // 0x3fee9f4156c62dda
+    -0.9951847266721969,  // 0xbfefd88da3d12526
+    0.9951847266721969,   // 0x3fefd88da3d12526
+    -0.9569403357322088,  // 0xbfee9f4156c62dda
+    0.881921264348355,    // 0x3fec38b2f180bdb1
+    -0.773010453362737,   // 0xbfe8bc806b151741
+    0.6343932841636455,   // 0x3fe44cf325091dd6
+    -0.47139673682599764, // 0xbfde2b5d3806f63b
+    0.2902846772544624,   // 0x3fd294062ed59f06
+    -0.0980171403295606,  // 0xbfb917a6bc29b42c
+];
+
+/// `2^(1/3)` and `2^(-1/3)`
+#[allow(clippy::excessive_precision)]
+const CBRT_2: f64 = 1.2599210498948732;
+#[allow(clippy::excessive_precision)]
+const INV_CBRT_2: f64 = 0.7937005259840998;
 
 /// Lean single-word `(sin, cos)` for `|r_hi + r_lo| <= pi/4` (`<= 0.55 ULP`).
 ///
@@ -459,6 +569,13 @@ pub fn asinh_fast<S: SimdF64>(u: S) -> S {
 /// Evaluates `offset + (180/pi) * atan(u_hi + u_lo)` for `|u_hi + u_lo| <= sqrt(2) - 1`.
 #[inline(always)]
 fn atan_deg_eval<S: SimdF64>(u_hi: S, u_lo: S, offset: S, has_offset: S::Mask) -> S {
+    let (s2_hi, tail) = atan_deg_parts(u_hi, u_lo, offset, has_offset);
+    s2_hi.add(tail)
+}
+
+/// The two parts of [`atan_deg_eval`] before the last rounding.
+#[inline(always)]
+fn atan_deg_parts<S: SimdF64>(u_hi: S, u_lo: S, offset: S, has_offset: S::Mask) -> (S, S) {
     let w = u_hi.mul(u_hi);
     let u3 = u_hi.mul(w);
     let u5 = u3.mul(w);
@@ -505,7 +622,7 @@ fn atan_deg_eval<S: SimdF64>(u_hi: S, u_lo: S, offset: S, has_offset: S::Mask) -
         p_atan_tail,
         u3.fma(S::splat(ATAN_C0_LO), lin_lo.add(s_lo).add(s2_lo)),
     );
-    s2_hi.add(tail)
+    (s2_hi, tail)
 }
 
 /// Computes `atan(t)` in degrees for `t in [0.0, 1.0]` (`<= 0.60 ULP`, typically `<= 0.51 ULP`).
@@ -535,10 +652,10 @@ pub fn atan_deg_unit<S: SimdF64>(t: S) -> S {
     atan_deg_eval(u_hi, u_lo, offset, hi)
 }
 
-/// Computes `base + (if flip { -1 } else { 1 }) * atan(num / den)` in degrees for
-/// `0 <= num <= den` with a single division and a single final rounding (`<= 0.53 ULP`).
+/// Reduces `base + (if flip { -1 } else { 1 }) * atan(num / den)` in degrees, for `0 <= num <= den`,
+/// to the arguments of [`atan_deg_eval`], with a single division.
 #[inline(always)]
-fn atan_deg_ratio_octant<S: SimdF64>(num_in: S, den_in: S, base: S, flip: S::Mask) -> S {
+fn octant_ratio<S: SimdF64>(num_in: S, den_in: S, base: S, flip: S::Mask) -> (S, S, S, S::Mask) {
     let zero = S::splat(0.0);
     let one = S::splat(1.0);
 
@@ -553,30 +670,122 @@ fn atan_deg_ratio_octant<S: SimdF64>(num_in: S, den_in: S, base: S, flip: S::Mas
     let den_safe = S::select(den_zero, one, den);
     let num_safe = S::select(den_zero, zero, num);
 
-    let hi = num_safe.cmp_gt(den_safe.mul(S::splat(TAN_PI_8)));
+    let ratio = OctantRatio::new(num_safe, den_safe, base, flip);
+    ratio.quotient(one.div(ratio.b))
+}
 
-    // Exact FastTwoSum for `num - den` and `den + num` (valid since den_safe >= num_safe >= 0):
-    let diff = num_safe.sub(den_safe);
-    let diff_lo = num_safe.sub(diff.add(den_safe));
-    let sum = den_safe.add(num_safe);
-    let sum_lo = num_safe.sub(sum.sub(den_safe));
+/// The quotient of [`octant_ratio`] before the division by `b`, as the fraction
+/// `(a + a_lo) / (b + b_lo)`.
+#[derive(Copy, Clone)]
+struct OctantRatio<S: SimdF64> {
+    a: S,
+    a_lo: S,
+    b: S,
+    b_lo: S,
+    offset: S,
+    flip: S::Mask,
+}
 
-    let a = S::select(hi, diff, num_safe);
-    let a_lo = S::select(hi, diff_lo, zero);
-    let b = S::select(hi, sum, den_safe);
-    let b_lo = S::select(hi, sum_lo, zero);
+impl<S: SimdF64> OctantRatio<S> {
+    /// For `0 <= num <= den` and `0 < den < 1e300`.
+    #[inline(always)]
+    fn new(num: S, den: S, base: S, flip: S::Mask) -> Self {
+        let zero = S::splat(0.0);
+        let hi = num.cmp_gt(den.mul(S::splat(TAN_PI_8)));
 
-    let inv_b = one.div(b);
-    let u_hi_raw = a.mul(inv_b);
-    let u_lo_raw = u_hi_raw
-        .fnmadd(b_lo, u_hi_raw.fnmadd(b, a).add(a_lo))
-        .mul(inv_b);
+        // Exact FastTwoSum for `num - den` and `den + num` (valid since den >= num >= 0):
+        let diff = num.sub(den);
+        let diff_lo = num.sub(diff.add(den));
+        let sum = den.add(num);
+        let sum_lo = num.sub(sum.sub(den));
+        let step45 = S::select(flip, S::splat(-45.0), S::splat(45.0));
+        Self {
+            a: S::select(hi, diff, num),
+            a_lo: S::select(hi, diff_lo, zero),
+            b: S::select(hi, sum, den),
+            b_lo: S::select(hi, sum_lo, zero),
+            offset: S::select(hi, base.add(step45), base),
+            flip,
+        }
+    }
 
-    let u_hi = S::select(flip, u_hi_raw.neg(), u_hi_raw);
-    let u_lo = S::select(flip, u_lo_raw.neg(), u_lo_raw);
-    let step45 = S::select(flip, S::splat(-45.0), S::splat(45.0));
-    let offset = S::select(hi, base.add(step45), base);
-    let has_offset = offset.cmp_ne(zero);
+    /// The arguments of [`atan_deg_eval`]. The remainder of the division makes up for the rounding
+    /// errors of `inv_b`, which is about `1 / b`.
+    #[inline(always)]
+    fn quotient(&self, inv_b: S) -> (S, S, S, S::Mask) {
+        let u_hi_raw = self.a.mul(inv_b);
+        let u_lo_raw = u_hi_raw
+            .fnmadd(self.b_lo, u_hi_raw.fnmadd(self.b, self.a).add(self.a_lo))
+            .mul(inv_b);
+        (
+            S::select(self.flip, u_hi_raw.neg(), u_hi_raw),
+            S::select(self.flip, u_lo_raw.neg(), u_lo_raw),
+            self.offset,
+            self.offset.cmp_ne(S::splat(0.0)),
+        )
+    }
+}
+
+/// `min(|y|, |x|)`, `max(|y|, |x|)`, the nearest multiple of 90 degrees, and the direction from there
+/// for the angle `atan2(y, x)`, which counts from `whole` if it is negative.
+#[inline(always)]
+fn circle_octant<S: SimdF64>(y: S, x: S, whole: S) -> (S, S, S, S::Mask) {
+    let zero = S::splat(0.0);
+    let (ay, ax) = (y.abs(), x.abs());
+    let swap = ay.cmp_gt(ax);
+    let (x_neg, y_neg) = (x.cmp_lt(zero), y.cmp_lt(zero));
+    let base = S::select(
+        swap,
+        S::splat(90.0),
+        S::select(x_neg, S::splat(180.0), zero),
+    );
+    (
+        S::select(swap, ax, ay),
+        S::select(swap, ay, ax),
+        S::select(y_neg, whole.sub(base), base),
+        mask_xor::<S>(mask_xor::<S>(swap, x_neg), y_neg),
+    )
+}
+
+/// The end of a geodesic in degrees from one division: the latitude `atan2(lat)`, the longitude
+/// `atan2(turn) - missing`, and the azimuth `atan2(azi)` from 0 to 360.
+///
+/// The arguments are sines and cosines up to a common factor between `1e-9` and 1, and `missing` is a
+/// small angle in radians. Every angle has a single final rounding, since the quotients are corrected
+/// by their remainders (`<= 0.58 ULP` if `missing` is below half a percent of the longitude).
+#[inline(always)]
+pub(crate) fn end_angles<S: SimdF64>(lat: [S; 2], turn: [S; 2], missing: S, azi: [S; 2]) -> [S; 3] {
+    let zero = S::splat(0.0);
+    let (num, den, base, flip) = latitude_octant(lat[0], lat[1]);
+    let first = OctantRatio::new(num, den, base, flip);
+    let (num, den, base, flip) = circle_octant(turn[0], turn[1], zero);
+    let second = OctantRatio::new(num, den, base, flip);
+    let full = S::splat(360.0);
+    let (num, den, base, flip) = circle_octant(azi[0], azi[1], full);
+    let third = OctantRatio::new(num, den, base, flip);
+
+    let both = first.b.mul(second.b);
+    let inv = S::splat(1.0).div(both.mul(third.b));
+    let other = inv.mul(third.b);
+    let (u, u_lo, offset, has_offset) = first.quotient(other.mul(second.b));
+    let lat = atan_deg_parts(u, u_lo, offset, has_offset);
+    let (u, u_lo, offset, has_offset) = second.quotient(other.mul(first.b));
+    let turn = atan_deg_parts(u, u_lo, offset, has_offset);
+    let (u, u_lo, offset, has_offset) = third.quotient(inv.mul(both));
+    let azi = atan_deg_parts(u, u_lo, offset, has_offset);
+    let azi = azi.0.add(azi.1);
+    [
+        lat.0.add(lat.1).add(zero),
+        turn.0.add(missing.fnmadd(S::splat(RAD2DEG_HI), turn.1)),
+        S::select(azi.cmp_ge(full), zero, azi).add(zero),
+    ]
+}
+
+/// Computes `base + (if flip { -1 } else { 1 }) * atan(num / den)` in degrees for
+/// `0 <= num <= den` with a single division and a single final rounding (`<= 0.53 ULP`).
+#[inline(always)]
+fn atan_deg_ratio_octant<S: SimdF64>(num: S, den: S, base: S, flip: S::Mask) -> S {
+    let (u_hi, u_lo, offset, has_offset) = octant_ratio(num, den, base, flip);
     atan_deg_eval(u_hi, u_lo, offset, has_offset)
 }
 
@@ -613,11 +822,9 @@ pub fn atan2d_wrap360_simd<S: SimdF64>(y: S, x: S) -> S {
     S::select(wrapped.cmp_ge(three_sixty), zero, wrapped).add(zero)
 }
 
-/// Computes octant-reduced `atan2(y, x)` in degrees for latitudes in `[-90.0, 90.0]` (`x >= 0`).
-///
-/// Exact at `0°`, `±45°`, and `±90°`, and canonicalizes `-0.0` to `+0.0`.
+/// Numerator, denominator, offset, and direction of `atan2(y, x)` in its octant, for `x >= 0`.
 #[inline(always)]
-pub fn atan2d_lat_simd<S: SimdF64>(y: S, x: S) -> S {
+fn latitude_octant<S: SimdF64>(y: S, x: S) -> (S, S, S, S::Mask) {
     let zero = S::splat(0.0);
     let ay = y.abs();
     let ax = x.abs();
@@ -631,9 +838,27 @@ pub fn atan2d_lat_simd<S: SimdF64>(y: S, x: S) -> S {
         S::select(y_neg, S::splat(-90.0), S::splat(90.0)),
         zero,
     );
-    let flip = mask_xor::<S>(swap, y_neg);
+    (num, den, base, mask_xor::<S>(swap, y_neg))
+}
 
-    atan_deg_ratio_octant(num, den, base, flip).add(zero)
+/// Computes octant-reduced `atan2(y, x)` in degrees for latitudes in `[-90.0, 90.0]` (`x >= 0`).
+///
+/// Exact at `0°`, `±45°`, and `±90°`, and canonicalizes `-0.0` to `+0.0`.
+#[inline(always)]
+pub fn atan2d_lat_simd<S: SimdF64>(y: S, x: S) -> S {
+    let (num, den, base, flip) = latitude_octant(y, x);
+    atan_deg_ratio_octant(num, den, base, flip).add(S::splat(0.0))
+}
+
+/// The latitude `atan2(y, x) + turn` in degrees, with a single final rounding. The angle `turn` is in
+/// radians and as small as a rounding error.
+#[inline(always)]
+pub(crate) fn atan2d_lat_turned_simd<S: SimdF64>(y: S, x: S, turn: S) -> S {
+    let (num, den, base, flip) = latitude_octant(y, x);
+    let (u_hi, u_lo, offset, has_offset) = octant_ratio(num, den, base, flip);
+    // The tangent `u` changes by `(1 + u^2) turn`
+    let u_lo = u_lo.add(u_hi.fma(u_hi, S::splat(1.0)).mul(turn));
+    atan_deg_eval(u_hi, u_lo, offset, has_offset).add(S::splat(0.0))
 }
 
 /// Computes `(sin(r), cos(r))` for tiny angles `|r| <= 0.10` radians (`<= 0.51 ULP`, 10 FMAs).
@@ -867,6 +1092,72 @@ pub fn atan2_rad_pair_simd<S: SimdF64>(y1: S, x1: S, y2: S, x2: S) -> (S, S) {
     )
 }
 
+/// Estrin evaluation of `c[0] + c[1] x + ... + c[7] x^7` from `x`, `x2 = x^2`, and `x4 = x^4`.
+#[inline(always)]
+pub(crate) fn estrin8<S: SimdF64>(x: S, x2: S, x4: S, c: &[f64; 8]) -> S {
+    let c01 = x.fma(S::splat(c[1]), S::splat(c[0]));
+    let c23 = x.fma(S::splat(c[3]), S::splat(c[2]));
+    let c45 = x.fma(S::splat(c[5]), S::splat(c[4]));
+    let c67 = x.fma(S::splat(c[7]), S::splat(c[6]));
+    x4.fma(x2.fma(c67, c45), x2.fma(c23, c01))
+}
+
+/// Computes `(x^(1/3), x^(-1/3))` for finite positive normal `x` with one division (`<= 2 ULP`).
+///
+/// With `x = 2^(3j + i) * m`, `i` in `{-1, 0, 1}`, `m` in `[sqrt(0.5), sqrt(2)]`, and `s = (m - 1) / (m + 1)`,
+/// the root of `m` is `E + s * O` with two even polynomials, and its reciprocal is `E - s * O`.
+#[inline(always)]
+pub fn cbrt_pair<S: SimdF64>(x: S) -> (S, S) {
+    let one = S::splat(1.0);
+    let (k, m) = x.ln_pos_split();
+    let s = m.sub(one).div(m.add(one));
+    cbrt_from_split(k, s, s.mul(s))
+}
+
+/// Computes `(x^(1/3), x^(-1/3))` for `x = 2^k (1 + s) / (1 - s)` and `q = s^2`.
+#[inline(always)]
+pub(crate) fn cbrt_from_split<S: SimdF64>(k: S, s: S, q: S) -> (S, S) {
+    let one = S::splat(1.0);
+    let j = k.mul(S::splat(1.0 / 3.0)).round_ties_even();
+    let i = j.fnmadd(S::splat(3.0), k);
+    let q2 = q.mul(q);
+    let q4 = q2.mul(q2);
+    let odd = s.mul(estrin8(q, q2, q4, &CBRT_ODD_COEFFS));
+    let even = q.mul(estrin8(q, q2, q4, &CBRT_EVEN_COEFFS));
+    let root = one.add(odd.add(even));
+    let inv = one.add(even.sub(odd));
+
+    let up = i.cmp_gt(S::splat(0.5));
+    let down = i.cmp_lt(S::splat(-0.5));
+    let (c, ic) = (S::splat(CBRT_2), S::splat(INV_CBRT_2));
+    let scale = S::select(up, c, S::select(down, ic, one)).mul(j.pow2i());
+    let inv_scale = S::select(up, ic, S::select(down, c, one)).mul(j.neg().pow2i());
+    (root.mul(scale), inv.mul(inv_scale))
+}
+
+/// Computes `ln(a / b) / 2` for positive `a`, `b` whose difference `diff = a - b` is known to full
+/// relative precision, so that the result keeps its relative precision for `a` close to `b` (`<= 3 ULP`).
+#[inline(always)]
+pub fn half_ln_ratio<S: SimdF64>(a: S, b: S, diff: S) -> S {
+    let one = S::splat(1.0);
+    let zero = S::splat(0.0);
+    let half = S::splat(0.5);
+    let (k, m) = a.div(b).ln_pos_split();
+    let same = k.cmp_eq(zero);
+    let num = S::select(same, diff, m.sub(one));
+    let den = S::select(same, a.add(b), m.add(one));
+    let z = num.div(den);
+
+    let w = z.mul(z);
+    let w2 = w.mul(w);
+    let w4 = w2.mul(w2);
+    let p_ln = estrin8(w, w2, w4, &LN_COEFFS);
+
+    let hk = k.mul(half);
+    let tail = hk.fma(S::splat(LN2_LO), z.mul(w).mul(half).mul(p_ln));
+    hk.mul(S::splat(LN2_HI)).add(z.add(tail))
+}
+
 /// Vectorized Karney Clenshaw summation for `sum_{k=1..=N} c[k - 1] * sin(2 * k * x)`.
 ///
 /// Accepts precomputed `ar = 2 * (cosx - sinx) * (cosx + sinx) = 2 * cos(2 * x)` and
@@ -913,6 +1204,399 @@ pub fn norm2_pair_simd<S: SimdF64>(x1: S, y1: S, x2: S, y2: S) -> (S, S, S, S) {
         x2.mul(inv_r2),
         y2.mul(inv_r2),
     )
+}
+
+// ---------------------------------------------------------------------------
+// Leaner functions for the geodesic between two points (`geodesic::inverse_samples`)
+// ---------------------------------------------------------------------------
+
+/// `t[i] + t[i + 1] w`.
+#[inline(always)]
+fn linear<S: SimdF64>(w: S, t: &[f64], i: usize) -> S {
+    w.fma(S::splat(t[i + 1]), S::splat(t[i]))
+}
+
+/// `P(w)` in `sin(r) = r + r^3 P(r^2)`.
+#[inline(always)]
+fn sin_tail<S: SimdF64>(w: S, w2: S, w4: S) -> S {
+    let high = w2.fma(S::splat(SIN_COEFFS[6]), linear(w, &SIN_COEFFS, 4));
+    w4.fma(
+        high,
+        w2.fma(linear(w, &SIN_COEFFS, 2), linear(w, &SIN_COEFFS, 0)),
+    )
+}
+
+/// `x` degrees in radians, as a number and its rounding error.
+#[inline(always)]
+fn radians<S: SimdF64>(x: S) -> (S, S) {
+    let hi = S::splat(DEG2RAD_HI);
+    let r = x.mul(hi);
+    (r, x.fma(S::splat(DEG2RAD_LO), x.fmsub(hi, r)))
+}
+
+#[inline(always)]
+fn sincos_lean<S: SimdF64>(r: S, r_lo: S) -> (S, S) {
+    let (one, half) = (S::splat(1.0), S::splat(-0.5));
+    let w = r.mul(r);
+    let w_err = r.fmsub(r, w);
+    let (w2, r3) = (w.mul(w), r.mul(w));
+    let w4 = w2.mul(w2);
+    let c_tail = w4.fma(
+        linear(w, &COS_COEFFS, 4),
+        w2.fma(linear(w, &COS_COEFFS, 2), linear(w, &COS_COEFFS, 0)),
+    );
+    let c_main = w.fma(half, one);
+    let c_rest = w.fma(half, one.sub(c_main));
+    let s = r.add(r3.fma(sin_tail(w, w2, w4), r_lo.mul(c_main)));
+    let c = c_main.add(w2.fma(c_tail, w_err.fma(half, r_lo.fnmadd(r, c_rest))));
+    (s, c)
+}
+
+/// Largest argument of the lean sine and cosine, `pi / 4`.
+const LEAN_LIMIT: f64 = 0.785_398_163_397_449;
+/// Their relative errors in exact arithmetic, which `paper/rounding_bound.py` proves, for a rest
+/// `r_lo` of up to `7e-17`.
+const LEAN_ERROR: f64 = 1e-17;
+/// The same of the sine and of the cosine for a rest of up to `5.7e-16`.
+const LEAN_SUM_ERROR: [f64; 2] = [2e-17, 7e-17];
+/// Largest argument of the arcsine in [`arc_octant`], `sin(pi / 8)`, and its relative error.
+const ARC_LIMIT: f64 = 0.382_683_432_365_091;
+const ARC_ERROR: f64 = 3e-17;
+
+/// Computes `(sin(x), cos(x))` for `|x| <= 45` degrees (`<= 0.8 ULP`).
+///
+/// It needs about two thirds of the operations of [`sincos_deg_r45`].
+#[inline(always)]
+pub(crate) fn sincos_deg_lean<S: SimdF64>(x: S) -> (S, S) {
+    let (r, r_lo) = radians(x);
+    let (s, c) = sincos_lean(r, r_lo);
+    (
+        s.approximates(r, LEAN_LIMIT, LEAN_ERROR),
+        c.approximates(r, LEAN_LIMIT, LEAN_ERROR),
+    )
+}
+
+/// Computes `(sin(r), cos(r))` for `|r| <= pi / 4` (`<= 0.8 ULP`).
+#[inline(always)]
+pub(crate) fn sincos_rad_lean<S: SimdF64>(r: S) -> (S, S) {
+    let (s, c) = sincos_lean(r, S::splat(0.0));
+    (
+        s.approximates(r, LEAN_LIMIT, LEAN_ERROR),
+        c.approximates(r, LEAN_LIMIT, LEAN_ERROR),
+    )
+}
+
+/// Computes `(sin(x + lo), cos(x + lo))` for `|x| <= 45` degrees and a tiny `lo` (`<= 0.9 ULP`).
+#[inline(always)]
+pub(crate) fn sincos_deg_lean_sum<S: SimdF64>(x: S, lo: S) -> (S, S) {
+    let (r, r_lo) = radians(x);
+    let (s, c) = sincos_lean(r, lo.fma(S::splat(DEG2RAD_HI), r_lo));
+    (
+        s.approximates(r, LEAN_LIMIT, LEAN_SUM_ERROR[0]),
+        c.approximates(r, LEAN_LIMIT, LEAN_SUM_ERROR[1]),
+    )
+}
+
+/// Computes `sin(x)` for `|x| <= 45` degrees (`<= 0.8 ULP`).
+#[inline(always)]
+pub(crate) fn sin_deg_lean<S: SimdF64>(x: S) -> S {
+    let (r, r_lo) = radians(x);
+    let w = r.mul(r);
+    let w2 = w.mul(w);
+    let slope = w.fma(S::splat(-0.5), S::splat(1.0));
+    r.add(r.mul(w).fma(sin_tail(w, w2, w2.mul(w2)), r_lo.mul(slope)))
+        .approximates(r, LEAN_LIMIT, LEAN_ERROR)
+}
+
+/// Computes `sin(x + lo)` for `|x| <= 45` degrees and a tiny `lo` (`<= 0.9 ULP`).
+#[inline(always)]
+pub(crate) fn sin_deg_lean_sum<S: SimdF64>(x: S, lo: S) -> S {
+    let (r, r_lo) = radians(x);
+    let r_lo = lo.fma(S::splat(DEG2RAD_HI), r_lo);
+    let w = r.mul(r);
+    let w2 = w.mul(w);
+    let slope = w.fma(S::splat(-0.5), S::splat(1.0));
+    r.add(r.mul(w).fma(sin_tail(w, w2, w2.mul(w2)), r_lo.mul(slope)))
+        .approximates(r, LEAN_LIMIT, LEAN_SUM_ERROR[0])
+}
+
+/// Computes `(k, r)` with `k pi / 4 + r = atan2(sin, cos)` and `|r| <= pi / 8` for a point on the
+/// upper half of the unit circle. `k` is an integer from 0 to 4.
+///
+/// The arcsine takes the place of the arctangent, so that no division is needed. The error of the
+/// arc is at most `6e-16 min(arc, 1)`.
+#[inline(always)]
+pub(crate) fn arc_octant<S: SimdF64>(sin: S, cos: S) -> (S, S) {
+    let (zero, one) = (S::splat(0.0), S::splat(1.0));
+    let size = cos.abs();
+    let (num, den) = (sin.min(size), sin.max(size));
+    let up = sin.cmp_gt(size);
+    let left = cos.cmp_lt(zero);
+    let half = num.cmp_gt(S::splat(SIN_PI_8));
+    // The arcsine of x, or of (x - y) / sqrt(2)
+    let part = S::select(half, num.sub(den), num);
+    let scale = S::select(half, S::splat(core::f64::consts::FRAC_1_SQRT_2), one);
+    let rest = S::select(half, S::splat(FRAC_1_SQRT_2_REST), zero);
+    let x = part.mul(scale).at_most(ARC_LIMIT);
+    let add = S::select(half, one, zero);
+    // The angle is base +- (add pi / 4 + arcsin(x))
+    let minus = mask_xor::<S>(up, left);
+    let base = S::select(up, S::splat(2.0), S::select(left, S::splat(4.0), zero));
+    let k = S::select(minus, base.sub(add), base.add(add));
+    let w = x.mul(x);
+    let w2 = w.mul(w);
+    let w4 = w2.mul(w2);
+    let c = &ASIN_COEFFS;
+    let high = w4.fma(linear(w, c, 8), w2.fma(linear(w, c, 6), linear(w, c, 4)));
+    let tail = w4.fma(high, w2.fma(linear(w, c, 2), linear(w, c, 0)));
+    let r = part
+        .fma(scale, x.mul(w.fma(tail, rest)))
+        .approximates(x, ARC_LIMIT, ARC_ERROR);
+    (k, S::select(minus, r.neg(), r))
+}
+
+/// An azimuth `offset +- atan(num / den)` before the division.
+#[derive(Copy, Clone)]
+pub(crate) struct AzimuthRatio<S: SimdF64> {
+    num: S,
+    den: S,
+    offset: S,
+    minus: S::Mask,
+}
+
+impl<S: SimdF64> AzimuthRatio<S> {
+    /// The azimuth with the sine `y >= 0` and the cosine `x`, or the opposite one, `360 - azimuth`,
+    /// where `west` holds.
+    #[inline(always)]
+    pub(crate) fn new(y: S, x: S, west: S::Mask) -> Self {
+        let zero = S::splat(0.0);
+        let size = x.abs();
+        let (num, den) = (y.min(size), y.max(size));
+        let up = y.cmp_gt(size);
+        let left = x.cmp_lt(zero);
+        let half = num.cmp_gt(den.mul(S::splat(TAN_PI_8)));
+        let base = S::select(up, S::splat(90.0), S::select(left, S::splat(180.0), zero));
+        let base = S::select(west, S::splat(360.0).sub(base), base);
+        let minus = mask_xor::<S>(mask_xor::<S>(up, left), west);
+        let step = S::select(half, S::splat(45.0), zero);
+        Self {
+            num: S::select(half, num.sub(den), num),
+            den: S::select(half, num.add(den), den),
+            offset: S::select(minus, base.sub(step), base.add(step)),
+            minus,
+        }
+    }
+
+    /// The reciprocals of two denominators by one division.
+    #[inline(always)]
+    pub(crate) fn reciprocals(first: &Self, second: &Self) -> [S; 2] {
+        let inv = S::splat(1.0).div(first.den.mul(second.den));
+        [inv.mul(second.den), inv.mul(first.den)]
+    }
+
+    /// The azimuth in degrees, `0 <= azimuth < 360` (`<= 2.5 ULP`).
+    #[inline(always)]
+    pub(crate) fn degrees(&self, reciprocal: S) -> S {
+        let u = self.num.mul(reciprocal);
+        let w = u.mul(u);
+        let w2 = w.mul(w);
+        let w4 = w2.mul(w2);
+        let c = &ATAN_DEG_COEFFS;
+        let high = w4.fma(
+            w2.fma(linear(w, c, 10), linear(w, c, 8)),
+            w2.fma(linear(w, c, 6), linear(w, c, 4)),
+        );
+        let tail = w4.fma(high, w2.fma(linear(w, c, 2), linear(w, c, 0)));
+        let rest = u.mul(w).fma(tail, u.mul(S::splat(RAD2DEG_LO)));
+        let part = u.fma(S::splat(RAD2DEG_HI), rest);
+        let sum = self.offset.add(S::select(self.minus, part.neg(), part));
+        S::select(sum.cmp_ge(S::splat(360.0)), S::splat(0.0), sum)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Functions for the way of a loxodrome from one parallel to another (`geometry::rhumb_lines`)
+// ---------------------------------------------------------------------------
+
+/// Computes `(exp(x), exp(x) - 1)` for `x = hi + lo` with `|hi| <= 700` and a tiny `lo` (`<= 1 ULP`).
+#[inline(always)]
+pub(crate) fn exp_pair<S: SimdF64>(hi: S, lo: S) -> (S, S) {
+    // 1 / 2!, 1 / 3!, ..., 1 / 13!
+    const LOW: [f64; 8] = [
+        1.0 / 2.0,
+        1.0 / 6.0,
+        1.0 / 24.0,
+        1.0 / 120.0,
+        1.0 / 720.0,
+        1.0 / 5040.0,
+        1.0 / 40_320.0,
+        1.0 / 362_880.0,
+    ];
+    const HIGH: [f64; 4] = [
+        1.0 / 3_628_800.0,
+        1.0 / 39_916_800.0,
+        1.0 / 479_001_600.0,
+        1.0 / 6_227_020_800.0,
+    ];
+    let k = hi
+        .mul(S::splat(core::f64::consts::LOG2_E))
+        .round_ties_even();
+    // The first product has no rounding error
+    let r = k.fnmadd(S::splat(LN2_HI), hi);
+    let r = r.sub(k.fmsub(S::splat(LN2_LO), lo));
+    let r2 = r.mul(r);
+    let r4 = r2.mul(r2);
+    let high = r2.fma(linear(r, &HIGH, 2), linear(r, &HIGH, 0));
+    let tail = r4.mul(r4).fma(high, estrin8(r, r2, r4, &LOW));
+    let rest = r2.fma(tail, r);
+    let up = k.pow2i();
+    (up.fma(rest, up), up.fma(rest, up.sub(S::splat(1.0))))
+}
+
+/// An angle `atan2(y, x)` of the first quadrant before the division.
+#[derive(Copy, Clone)]
+pub(crate) struct ArcRatio<S: SimdF64> {
+    num: S,
+    num_lo: S,
+    pub(crate) den: S,
+    den_lo: S,
+    k: S,
+    minus: S::Mask,
+}
+
+impl<S: SimdF64> ArcRatio<S> {
+    /// For `y + lo >= 0` with a tiny `lo`, and for `x > 0`.
+    #[inline(always)]
+    pub(crate) fn new(y: S, lo: S, x: S) -> Self {
+        let (zero, one) = (S::splat(0.0), S::splat(1.0));
+        let up = y.cmp_gt(x);
+        let (num, den) = (y.min(x), y.max(x));
+        let half = num.cmp_gt(den.mul(S::splat(TAN_PI_8)));
+        // Difference and sum as two numbers each
+        let (diff, sum) = (num.sub(den), num.add(den));
+        let diff_lo = num.sub(diff.add(den)).add(S::select(up, lo.neg(), lo));
+        let sum_lo = num.sub(sum.sub(den)).add(lo);
+        let step = S::select(half, one, zero);
+        Self {
+            num: S::select(half, diff, num),
+            num_lo: S::select(half, diff_lo, S::select(up, zero, lo)),
+            den: S::select(half, sum, den),
+            den_lo: S::select(half, sum_lo, S::select(up, lo, zero)),
+            k: S::select(up, S::splat(2.0).sub(step), step),
+            minus: up,
+        }
+    }
+
+    /// `(k, r)` with the angle `k pi / 4 + r` and `|r| <= pi / 8`, from the reciprocal of `den`. The
+    /// reciprocal may have an error of some ULP, and that of `r` stays below 1 ULP.
+    #[inline(always)]
+    pub(crate) fn angle(&self, reciprocal: S) -> (S, S) {
+        let u = self.num.mul(reciprocal);
+        let rest = u
+            .fnmadd(self.den, self.num)
+            .add(u.fnmadd(self.den_lo, self.num_lo))
+            .mul(reciprocal);
+        let w = u.mul(u);
+        let w2 = w.mul(w);
+        let w4 = w2.mul(w2);
+        let c = &ATAN_RAD_COEFFS;
+        let high = w4.fma(
+            w2.fma(linear(w, c, 10), linear(w, c, 8)),
+            w2.fma(linear(w, c, 6), linear(w, c, 4)),
+        );
+        let tail = w4.fma(high, w2.fma(linear(w, c, 2), linear(w, c, 0)));
+        let r = u.add(u.mul(w).fma(tail, w.fnmadd(rest, rest)));
+        (self.k, S::select(self.minus, r.neg(), r))
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Functions for the evaluation next to a crossing (`geometry::evaluation`)
+// ---------------------------------------------------------------------------
+
+/// Computes `(sin(r), cos(r))` for `|r| <= pi / 4` with at most 26 significant digits, so that the
+/// square of `r` is exact (`<= 0.8 ULP`).
+#[inline(always)]
+pub(crate) fn sincos_short<S: SimdF64>(r: S) -> (S, S) {
+    let (one, half) = (S::splat(1.0), S::splat(-0.5));
+    let w = r.mul(r);
+    let w2 = w.mul(w);
+    let w4 = w2.mul(w2);
+    let c_tail = w4.fma(
+        linear(w, &COS_COEFFS, 4),
+        w2.fma(linear(w, &COS_COEFFS, 2), linear(w, &COS_COEFFS, 0)),
+    );
+    let c_main = w.fma(half, one);
+    let c_rest = w.fma(half, one.sub(c_main));
+    (
+        r.mul(w).fma(sin_tail(w, w2, w4), r),
+        c_main.add(w2.fma(c_tail, c_rest)),
+    )
+}
+
+/// Sine and cosine of an angle after `q` more quarter turns, `q` an integer.
+#[inline(always)]
+pub(crate) fn after_quarter_turns<S: SimdF64>(q: S, sin: S, cos: S) -> (S, S) {
+    // The rest of the division by 4 is one of -2, -1, 0, 1, 2
+    let part = q
+        .mul(S::splat(0.25))
+        .round_ties_even()
+        .fnmadd(S::splat(4.0), q);
+    let odd = part.abs().cmp_eq(S::splat(1.0));
+    let turned = S::mask_or(part.cmp_lt(S::splat(0.0)), part.cmp_eq(S::splat(2.0)));
+    let sign = S::select(turned, S::splat(-1.0), S::splat(1.0));
+    (
+        S::select(odd, cos, sin).mul(sign),
+        S::select(odd, sin.neg(), cos).mul(sign),
+    )
+}
+
+/// Computes `(sin(x), cos(x))` for `x` degrees (`<= 0.8 ULP`).
+#[inline(always)]
+pub(crate) fn sincos_any_deg_lean<S: SimdF64>(x: S) -> (S, S) {
+    let q = x.mul(S::splat(1.0 / 90.0)).round_ties_even();
+    let (s, c) = sincos_deg_lean(q.fnmadd(S::splat(90.0), x));
+    after_quarter_turns(q, s, c)
+}
+
+/// [`arc_octant`] for the point `(x + x_lo, y + y_lo)` with `y >= 0` at the distance `1 / inv` from the
+/// origin. The small parts contain what the rounding of the coordinates has lost.
+#[inline(always)]
+pub(crate) fn arc_octant_sum<S: SimdF64>([y, y_lo]: [S; 2], [x, x_lo]: [S; 2], inv: S) -> (S, S) {
+    let (zero, one) = (S::splat(0.0), S::splat(1.0));
+    let size = x.abs();
+    let (num, den) = (y.min(size), y.max(size));
+    let up = y.cmp_gt(size);
+    let left = x.cmp_lt(zero);
+    let half = num.cmp_gt(den.mul(S::splat(TAN_PI_8)));
+    let size_lo = S::select(left, x_lo.neg(), x_lo);
+    let num_lo = S::select(up, size_lo, y_lo);
+    let den_lo = S::select(up, y_lo, size_lo);
+    let part = S::select(half, num.sub(den), num);
+    let part_lo = S::select(half, num_lo.sub(den_lo), num_lo);
+    let scale = S::select(half, S::splat(core::f64::consts::FRAC_1_SQRT_2), one);
+    let rest = S::select(half, S::splat(FRAC_1_SQRT_2_REST), zero);
+    let add = S::select(half, one, zero);
+    let minus = mask_xor::<S>(up, left);
+    let base = S::select(up, S::splat(2.0), S::select(left, S::splat(4.0), zero));
+    let k = S::select(minus, base.sub(add), base.add(add));
+    let factor = scale.mul(inv);
+    let x = part.mul(factor);
+    let w = x.mul(x);
+    let w2 = w.mul(w);
+    let w4 = w2.mul(w2);
+    let c = &ASIN_COEFFS;
+    let high = w4.fma(linear(w, c, 8), w2.fma(linear(w, c, 6), linear(w, c, 4)));
+    let tail = w4.fma(high, w2.fma(linear(w, c, 2), linear(w, c, 0)));
+    let r = x.add(part_lo.fma(factor, x.mul(w.fma(tail, rest))));
+    (k, S::select(minus, r.neg(), r))
+}
+
+/// `P(v^2)` in `ln((1 + v) / (1 - v)) = 2 v + v^3 P(v^2)` for `|v| <= 0.172`, from `w = v^2`.
+#[inline(always)]
+pub(crate) fn ln_ratio_tail<S: SimdF64>(w: S) -> S {
+    let w2 = w.mul(w);
+    estrin8(w, w2, w2.mul(w2), &LN_COEFFS)
 }
 
 #[cfg(test)]
@@ -1158,6 +1842,16 @@ mod tests {
         out
     }
 
+    /// The signed angle.
+    fn dd_atan2d_signed(y: f64, x: f64) -> Dd {
+        let angle = dd_atan2d_wrap360(y.abs(), x);
+        if y < 0.0 {
+            Dd(-angle.0, -angle.1)
+        } else {
+            angle
+        }
+    }
+
     fn dd_atan2d_lat(y: f64, x: f64) -> Dd {
         let ay = y.abs();
         let ax = x.abs();
@@ -1318,6 +2012,133 @@ mod tests {
     def_binary_kernel!(Atan2dLatKernel, atan2d_lat_simd);
     def_binary_kernel!(Atan2dKernel, atan2d_simd);
     def_binary_kernel!(Atan2RadKernel, atan2_rad_simd);
+    def_sincos_kernel!(CbrtPairKernel, cbrt_pair);
+    def_binary_kernel!(HalfLnShiftKernel, half_ln_shift);
+    def_sincos_kernel!(Pow2iKernel, pow2i_pair);
+    def_sincos_kernel!(SincosDegLeanKernel, sincos_deg_lean);
+    def_unary_kernel!(SinDegLeanKernel, sin_deg_lean);
+    def_binary_kernel!(SinDegLeanSumKernel, sin_deg_lean_sum);
+    def_binary_kernel!(SineOfSumKernel, sine_of_sum);
+    def_binary_kernel!(CosDegLeanSumKernel, cos_deg_lean_sum);
+    def_binary_kernel!(ArcOctantKernel, arc_octant_sum);
+    def_binary_kernel!(AzimuthEastKernel, azimuth_east);
+    def_binary_kernel!(AzimuthWestKernel, azimuth_west);
+    def_binary_kernel!(EndLatitudeKernel, end_latitude);
+    def_binary_kernel!(EndLongitudeKernel, end_longitude);
+    def_binary_kernel!(EndAzimuthKernel, end_azimuth);
+    def_binary_kernel!(ExpKernel, exp_sum);
+    def_binary_kernel!(ExpLessOneKernel, exp_less_one_sum);
+    def_binary_kernel!(ArcRatioTurnsKernel, arc_ratio_turns);
+    def_binary_kernel!(ArcRatioRestKernel, arc_ratio_rest);
+
+    #[inline(always)]
+    fn exp_sum<S: SimdF64>(x: S, lo: S) -> S {
+        exp_pair(x, lo).0
+    }
+
+    #[inline(always)]
+    fn exp_less_one_sum<S: SimdF64>(x: S, lo: S) -> S {
+        exp_pair(x, lo).1
+    }
+
+    /// The size of the low part of the numerator relative to the high one.
+    const LOW_PART: f64 = 3.0 / (1_u64 << 55) as f64;
+
+    /// The angle from the reciprocal of the denominator with an error of some ULP.
+    #[inline(always)]
+    fn arc_ratio<S: SimdF64>(y: S, x: S) -> (S, S) {
+        let ratio = ArcRatio::new(y, y.mul(S::splat(LOW_PART)), x);
+        ratio.angle(S::splat(1.0 + 4.0 * f64::EPSILON).div(ratio.den))
+    }
+
+    #[inline(always)]
+    fn arc_ratio_turns<S: SimdF64>(y: S, x: S) -> S {
+        arc_ratio(y, x).0
+    }
+
+    #[inline(always)]
+    fn arc_ratio_rest<S: SimdF64>(y: S, x: S) -> S {
+        arc_ratio(y, x).1
+    }
+
+    #[inline(always)]
+    fn sine_of_sum<S: SimdF64>(x: S, lo: S) -> S {
+        sincos_deg_lean_sum(x, lo).0
+    }
+
+    #[inline(always)]
+    fn cos_deg_lean_sum<S: SimdF64>(x: S, lo: S) -> S {
+        sincos_deg_lean_sum(x, lo).1
+    }
+
+    /// The arc as one number.
+    #[inline(always)]
+    fn arc_octant_sum<S: SimdF64>(sin: S, cos: S) -> S {
+        let (k, r) = arc_octant(sin, cos);
+        k.fma(S::splat(FRAC_PI_4), r)
+    }
+
+    /// The azimuth of `(y, x)`, which shares its division with another one.
+    #[inline(always)]
+    fn azimuth_east<S: SimdF64>(y: S, x: S) -> S {
+        let (zero, one) = (S::splat(0.0), S::splat(1.0));
+        let no = one.cmp_lt(zero);
+        let first = AzimuthRatio::new(y, x, no);
+        let second = AzimuthRatio::new(S::splat(0.3), S::splat(-0.7), no);
+        first.degrees(AzimuthRatio::reciprocals(&first, &second)[0])
+    }
+
+    /// The opposite azimuth, `(-y, x)`.
+    #[inline(always)]
+    fn azimuth_west<S: SimdF64>(y: S, x: S) -> S {
+        let (zero, one) = (S::splat(0.0), S::splat(1.0));
+        let first = AzimuthRatio::new(S::splat(0.3), S::splat(-0.7), one.cmp_lt(zero));
+        let second = AzimuthRatio::new(y, x, zero.cmp_lt(one));
+        second.degrees(AzimuthRatio::reciprocals(&first, &second)[1])
+    }
+
+    /// The size of the missing longitude relative to the sine of the longitude.
+    const MISSING: f64 = 0.0034;
+
+    /// The latitude, the longitude, and the azimuth for the same vector, up to different factors.
+    #[inline(always)]
+    fn ends<S: SimdF64>(y: S, x: S) -> [S; 3] {
+        let (small, tiny) = (S::splat(0.37), S::splat(3e-9));
+        let missing = y.mul(S::splat(MISSING));
+        end_angles(
+            [y, x.abs()],
+            [y.mul(tiny), x.mul(tiny)],
+            missing,
+            [y.mul(small), x.mul(small)],
+        )
+    }
+
+    #[inline(always)]
+    fn end_latitude<S: SimdF64>(y: S, x: S) -> S {
+        ends(y, x)[0]
+    }
+
+    #[inline(always)]
+    fn end_longitude<S: SimdF64>(y: S, x: S) -> S {
+        ends(y, x)[1]
+    }
+
+    #[inline(always)]
+    fn end_azimuth<S: SimdF64>(y: S, x: S) -> S {
+        ends(y, x)[2]
+    }
+
+    /// `ln(1 + d / b) / 2` by [`half_ln_ratio`].
+    #[inline(always)]
+    fn half_ln_shift<S: SimdF64>(d: S, b: S) -> S {
+        half_ln_ratio(b.add(d), b, d)
+    }
+
+    /// `2^k` and `2^(-k)`.
+    #[inline(always)]
+    fn pow2i_pair<S: SimdF64>(k: S) -> (S, S) {
+        (k.pow2i(), k.neg().pow2i())
+    }
 
     fn sweep_count() -> usize {
         // 1,048,576 points in release mode; fast 32,768 points in debug builds.
@@ -1679,6 +2500,128 @@ mod tests {
     }
 
     #[test]
+    fn test_ulp_lean_functions_of_the_inverse_problem() {
+        let n = sweep_count();
+        let xs: Vec<f64> = (0..n)
+            .map(|i| -45.0 + 90.0 * (i as f64) / ((n - 1) as f64))
+            .collect();
+        // Second parts of up to half a unit in the last place of a longitude
+        let los: Vec<f64> = (0..n)
+            .map(|i| 2.8e-14 * ((i * 7919 % 2001) as f64 / 1000.0 - 1.0))
+            .collect();
+        let mut out = [vec![0.0; n], vec![0.0; n], vec![0.0; n], vec![0.0; n]];
+        let mut sin = vec![0.0; n];
+        let [s0, c0, s1, c1] = &mut out;
+        dispatch(SincosDegLeanKernel {
+            xs: &xs,
+            sout: s0,
+            cout: c0,
+        });
+        dispatch(SineOfSumKernel {
+            ys: &xs,
+            xs: &los,
+            out: s1,
+        });
+        dispatch(CosDegLeanSumKernel {
+            ys: &xs,
+            xs: &los,
+            out: c1,
+        });
+        dispatch(SinDegLeanKernel {
+            xs: &xs,
+            out: &mut sin,
+        });
+        let mut worst = [0.0_f64; 5];
+        for i in 0..n {
+            let (s, c) = dd_sin_cos_deg(xs[i]);
+            let r = Dd::two_sum(xs[i], los[i]).mul(Dd::DEG2RAD);
+            let (s_sum, c_sum) = dd_sincos_small(r);
+            for (w, u) in worst.iter_mut().zip([
+                ulp_err(out[0][i], s),
+                ulp_err(out[1][i], c),
+                ulp_err(out[2][i], s_sum),
+                ulp_err(out[3][i], c_sum),
+                ulp_err(sin[i], s),
+            ]) {
+                *w = w.max(u);
+            }
+        }
+        println!("[{:?}] lean sin and cos max ULP: {worst:.4?}", active_isa());
+        assert!(worst.iter().all(|w| *w <= 0.9), "{worst:?}");
+        // The sine alone has the same bits as that of the pair
+        dispatch(SinDegLeanSumKernel {
+            ys: &xs,
+            xs: &los,
+            out: &mut sin,
+        });
+        assert_eq!(sin, out[2]);
+
+        // Points on the upper half of the unit circle
+        let angles: Vec<f64> = (0..n)
+            .map(|i| 180.0 * ((i as f64) + 0.5) / (n as f64))
+            .collect();
+        let (ys, xs): (Vec<f64>, Vec<f64>) = angles
+            .iter()
+            .map(|a| {
+                let (s, c) = dd_sin_cos_deg(*a);
+                (s.0, c.0)
+            })
+            .unzip();
+        let [arc, east, west, _] = &mut out;
+        dispatch(ArcOctantKernel {
+            ys: &ys,
+            xs: &xs,
+            out: arc,
+        });
+        dispatch(AzimuthEastKernel {
+            ys: &ys,
+            xs: &xs,
+            out: east,
+        });
+        dispatch(AzimuthWestKernel {
+            ys: &ys,
+            xs: &xs,
+            out: west,
+        });
+        let mut worst = [0.0_f64; 3];
+        for i in 0..n {
+            // The arc of the exact point, whose coordinates carry rounding errors of their own
+            let exact = Dd::from_f64(angles[i]).mul(Dd::DEG2RAD);
+            let error = Dd::from_f64(arc[i]).sub(exact).0.abs();
+            worst[0] = worst[0].max(error / exact.0.min(1.0));
+            worst[1] = worst[1].max(ulp_err(east[i], dd_atan2d_wrap360(ys[i], xs[i])));
+            worst[2] = worst[2].max(ulp_err(west[i], dd_atan2d_wrap360(-ys[i], xs[i])));
+        }
+        println!(
+            "[{:?}] arc: {:.2e}, azimuths max ULP: {:.4} and {:.4}",
+            active_isa(),
+            worst[0],
+            worst[1],
+            worst[2]
+        );
+        assert!(worst[0] <= 6e-16 && worst[1] <= 2.5 && worst[2] <= 2.5);
+
+        // The axes and the diagonals are exact, and an azimuth never reaches 360 degrees
+        let (ys, xs) = (
+            [0.0, 1.0, 1.0, 1.0, 0.0, 1e-20],
+            [2.0, 1.0, 0.0, -1.0, -3.0, 1.0],
+        );
+        let mut out = [0.0_f64; 6];
+        dispatch(AzimuthEastKernel {
+            ys: &ys,
+            xs: &xs,
+            out: &mut out,
+        });
+        assert_eq!(out[..5], [0.0, 45.0, 90.0, 135.0, 180.0]);
+        dispatch(AzimuthWestKernel {
+            ys: &ys,
+            xs: &xs,
+            out: &mut out,
+        });
+        assert_eq!(out, [0.0, 315.0, 270.0, 225.0, 180.0, 0.0]);
+    }
+
+    #[test]
     fn test_ulp_sincosd_lat_and_full() {
         let n = sweep_count();
         let lats: Vec<f64> = (0..n)
@@ -1943,6 +2886,74 @@ mod tests {
         );
     }
 
+    /// The three angles at the end of a geodesic, which share a division.
+    #[test]
+    fn test_ulp_end_angles() {
+        let n = sweep_count();
+        let (ys, xs): (Vec<f64>, Vec<f64>) = (0..n)
+            .map(|i| {
+                let (s, c) = dd_sin_cos_deg(-180.0 + 360.0 * (i as f64) / ((n - 1) as f64));
+                (s.0, c.0)
+            })
+            .unzip();
+        let mut out = [vec![0.0; n], vec![0.0; n], vec![0.0; n]];
+        let [lat, lon, azi] = &mut out;
+        dispatch(EndLatitudeKernel {
+            ys: &ys,
+            xs: &xs,
+            out: lat,
+        });
+        dispatch(EndLongitudeKernel {
+            ys: &ys,
+            xs: &xs,
+            out: lon,
+        });
+        dispatch(EndAzimuthKernel {
+            ys: &ys,
+            xs: &xs,
+            out: azi,
+        });
+        let mut worst = [0.0_f64; 3];
+        for i in 0..n {
+            let (y, x) = (ys[i], xs[i]);
+            let scaled = |v: f64, by: f64| v * by;
+            let turn = [scaled(y, 3e-9), scaled(x, 3e-9)];
+            let missing = Dd::from_f64(y * MISSING).mul(Dd::RAD2DEG);
+            let turned = dd_atan2d_signed(turn[0], turn[1]).sub(missing);
+            for (w, u) in worst.iter_mut().zip([
+                ulp_err(out[0][i], dd_atan2d_lat(y, x.abs())),
+                ulp_err(out[1][i], turned),
+                ulp_err(
+                    out[2][i],
+                    dd_atan2d_wrap360(scaled(y, 0.37), scaled(x, 0.37)),
+                ),
+            ]) {
+                *w = w.max(u);
+            }
+        }
+        println!("[{:?}] end angles max ULP: {worst:.4?}", active_isa());
+        assert!(worst.iter().all(|w| *w <= 0.60), "{worst:?}");
+
+        // The axes and the diagonals are exact, and an azimuth never reaches 360 degrees
+        let (ys, xs) = (
+            [0.0, 1.0, 1.0, 0.0, -1.0, -1e-20],
+            [1.0, 1.0, 0.0, -1.0, 0.0, 1.0],
+        );
+        let mut out = [0.0_f64; 6];
+        dispatch(EndAzimuthKernel {
+            ys: &ys,
+            xs: &xs,
+            out: &mut out,
+        });
+        assert_eq!(out, [0.0, 45.0, 90.0, 180.0, 270.0, 0.0]);
+        dispatch(EndLatitudeKernel {
+            ys: &ys,
+            xs: &xs,
+            out: &mut out,
+        });
+        assert_eq!(out[..5], [0.0, 45.0, 90.0, 0.0, -90.0]);
+    }
+
     #[test]
     fn test_cross_isa_bit_identity() {
         // Verify Scalar vs AVX2/AVX-512/NEON agree within 0 ULP (identical FMA & bit ops)
@@ -2056,6 +3067,238 @@ mod tests {
                     atan_ref[i].to_bits(),
                     "atan mismatch on {isa:?} at {i}"
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn test_ulp_cbrt_pair_and_half_ln_ratio() {
+        let n = sweep_count();
+
+        // 1. cbrt_pair over 200 binary orders of magnitude around 1
+        let xs: Vec<f64> = (0..n)
+            .map(|i| {
+                let k = (i % 401) as f64 - 200.0;
+                k.exp2() * (1.0 + (i as f64) / (n as f64))
+            })
+            .collect();
+        let mut root = vec![0.0_f64; n];
+        let mut inv = vec![0.0_f64; n];
+        dispatch(CbrtPairKernel {
+            xs: &xs,
+            sout: &mut root,
+            cout: &mut inv,
+        });
+        let (mut max_r, mut max_i) = (0.0_f64, 0.0_f64);
+        let third = Dd::ONE.div(Dd::from_f64(3.0));
+        for i in 0..n {
+            // A correction in double-double arithmetic gives the reference
+            let (x, r, v) = (
+                Dd::from_f64(xs[i]),
+                Dd::from_f64(root[i]),
+                Dd::from_f64(inv[i]),
+            );
+            let dr = x.sub(r.mul(r).mul(r)).div(r.mul(r)).mul(third);
+            let dv = Dd::ONE.sub(v.mul(v).mul(v).mul(x)).mul(v).mul(third);
+            max_r = max_r.max(ulp_err(root[i], r.add(dr)));
+            max_i = max_i.max(ulp_err(inv[i], v.add(dv)));
+        }
+        println!(
+            "[{:?}] cbrt_pair max ULP: root={max_r:.4}, inverse root={max_i:.4}",
+            active_isa()
+        );
+        assert!(
+            max_r <= 2.0 && max_i <= 2.0,
+            "cbrt_pair: {max_r:.4}, {max_i:.4}"
+        );
+
+        // 2. half_ln_ratio for a = b + d from |d| / b = 2^(-60) to 2^20, relative precision throughout
+        let mut ds = Vec::with_capacity(n);
+        let mut bs = Vec::with_capacity(n);
+        for i in 0..n {
+            let k = (i % 81) as f64 - 60.0;
+            let b = 1.0 + (i % 1024) as f64 / 1024.0;
+            let d = k.exp2() * (1.0 + (i as f64) / (n as f64));
+            ds.push(if i % 2 == 1 && d < b { -d } else { d });
+            bs.push(b);
+        }
+        let mut out = vec![0.0_f64; n];
+        dispatch(HalfLnShiftKernel {
+            ys: &ds,
+            xs: &bs,
+            out: &mut out,
+        });
+        let mut max_l = 0.0_f64;
+        for i in 0..n {
+            let z = Dd::from_f64(ds[i]).div(Dd::from_f64(bs[i]));
+            let exact = if ds[i].abs() < 1e-3 * bs[i] {
+                // ln(1 + z) = 2 atanh(z / (2 + z))
+                let u = z.div(Dd::TWO.add(z));
+                let w = u.mul(u);
+                let mut sum = Dd::ZERO;
+                for j in (0..8).rev() {
+                    sum = sum
+                        .mul(w)
+                        .add(Dd::ONE.div(Dd::from_f64((2 * j + 1) as f64)));
+                }
+                sum.mul(u)
+            } else {
+                let twice = dd_ln_pos_dd(Dd::ONE.add(z));
+                Dd(0.5 * twice.0, 0.5 * twice.1)
+            };
+            // The sum b + d is rounded; its error counts as part of the result
+            max_l = max_l.max(ulp_err(out[i], exact));
+        }
+        println!("[{:?}] half_ln_ratio max ULP: {max_l:.4}", active_isa());
+        assert!(max_l <= 3.0, "half_ln_ratio: {max_l:.4}");
+    }
+
+    #[test]
+    fn test_ulp_exp_pair_and_arc_ratio() {
+        let n = sweep_count();
+
+        // 1. exp_pair for x + lo with sizes of x from 2^-60 to 80, and with both signs
+        let xs: Vec<f64> = (0..n)
+            .map(|i| {
+                let part = i as f64 / n as f64;
+                let size = if i % 2 == 0 {
+                    ((i % 131) as f64 / 2.0 - 60.0).exp2() * (1.0 + part)
+                } else {
+                    80.0 * part
+                };
+                if i % 8 == 0 { -size } else { size }
+            })
+            .collect();
+        let los: Vec<f64> = xs
+            .iter()
+            .enumerate()
+            .map(|(i, x)| x * f64::EPSILON * ((i % 9) as f64 / 8.0 - 0.5))
+            .collect();
+        let (mut all, mut less) = (vec![0.0_f64; n], vec![0.0_f64; n]);
+        dispatch(ExpKernel {
+            ys: &xs,
+            xs: &los,
+            out: &mut all,
+        });
+        dispatch(ExpLessOneKernel {
+            ys: &xs,
+            xs: &los,
+            out: &mut less,
+        });
+        let (mut max_e, mut max_l) = (0.0_f64, 0.0_f64);
+        for i in 0..n {
+            let k = (xs[i] / core::f64::consts::LN_2).round_ties_even();
+            let r = Dd::from_f64(xs[i])
+                .add(Dd::from_f64(los[i]))
+                .sub(Dd::LN2.mul(Dd::from_f64(k)));
+            // exp(r) - 1
+            let mut sum = Dd::ZERO;
+            for j in (1..=26).rev() {
+                sum = sum.add(Dd::ONE).mul(r).div(Dd::from_f64(f64::from(j)));
+            }
+            let up = Dd::from_f64(k.exp2());
+            let scaled = up.mul(sum);
+            max_e = max_e.max(ulp_err(all[i], up.add(scaled)));
+            max_l = max_l.max(ulp_err(less[i], up.sub(Dd::ONE).add(scaled)));
+        }
+        println!(
+            "[{:?}] exp_pair max ULP: exp={max_e:.4}, exp-1={max_l:.4}",
+            active_isa()
+        );
+        assert!(
+            max_e <= 1.0 && max_l <= 2.0,
+            "exp_pair: {max_e:.4}, {max_l:.4}"
+        );
+
+        // 2. ArcRatio for ratios from 2^-60 to 2^60
+        let xs: Vec<f64> = (0..n).map(|i| 1.0 + (i % 1024) as f64 / 1024.0).collect();
+        let ys: Vec<f64> = (0..n)
+            .map(|i| {
+                let part = i as f64 / n as f64;
+                xs[i]
+                    * if i % 2 == 0 {
+                        ((i % 121) as f64 - 60.0).exp2() * (1.0 + part)
+                    } else {
+                        4.0 * part
+                    }
+            })
+            .collect();
+        let (mut turns, mut rest) = (vec![0.0_f64; n], vec![0.0_f64; n]);
+        dispatch(ArcRatioTurnsKernel {
+            ys: &ys,
+            xs: &xs,
+            out: &mut turns,
+        });
+        dispatch(ArcRatioRestKernel {
+            ys: &ys,
+            xs: &xs,
+            out: &mut rest,
+        });
+        let mut max_r = 0.0_f64;
+        for i in 0..n {
+            let y = Dd::from_f64(ys[i]).add(Dd::from_f64(ys[i] * LOW_PART));
+            let x = Dd::from_f64(xs[i]);
+            // tan(angle - k pi / 4)
+            let u = match turns[i] {
+                0.0 => y.div(x),
+                1.0 => y.sub(x).div(y.add(x)),
+                2.0 => x.div(y).neg(),
+                k => panic!("{k} for {:e} and {:e}", ys[i], xs[i]),
+            };
+            assert!(u.0.abs() <= TAN_PI_8 * (1.0 + 1e-15), "{:e}", u.0);
+            max_r = max_r.max(ulp_err(rest[i], dd_atan_deg_small(u).div(Dd::RAD2DEG)));
+        }
+        println!("[{:?}] ArcRatio max ULP: {max_r:.4}", active_isa());
+        assert!(max_r <= 1.0, "ArcRatio: {max_r:.4}");
+    }
+
+    #[test]
+    fn test_pow2i_and_cross_isa_identity_of_cubic_kernels() {
+        let ks: Vec<f64> = (-1022..=1022).map(f64::from).collect();
+        let n = ks.len();
+        let xs: Vec<f64> = ks.iter().map(|k| (0.1 * k).exp2() * 1.37).collect();
+        let bs: Vec<f64> = ks.iter().map(|k| 1.5 + k / 2048.0).collect();
+        let run = |isa: CpuIsa| {
+            let mut out = vec![vec![0.0_f64; n]; 5];
+            let [up, down, root, inv, ln] = &mut out[..] else {
+                unreachable!()
+            };
+            dispatch_isa(
+                isa,
+                Pow2iKernel {
+                    xs: &ks,
+                    sout: up,
+                    cout: down,
+                },
+            );
+            dispatch_isa(
+                isa,
+                CbrtPairKernel {
+                    xs: &xs,
+                    sout: root,
+                    cout: inv,
+                },
+            );
+            dispatch_isa(
+                isa,
+                HalfLnShiftKernel {
+                    ys: &xs,
+                    xs: &bs,
+                    out: ln,
+                },
+            );
+            out
+        };
+        let scalar = run(CpuIsa::Scalar);
+        for (i, &k) in ks.iter().enumerate() {
+            assert_eq!(scalar[0][i], k.exp2(), "2^{k}");
+            assert_eq!(scalar[1][i], (-k).exp2(), "2^-{k}");
+        }
+        for isa in [CpuIsa::Neon, CpuIsa::Avx2Fma, CpuIsa::Avx512] {
+            if host_supports(isa) {
+                for (a, b) in run(isa).iter().flatten().zip(scalar.iter().flatten()) {
+                    assert_eq!(a.to_bits(), b.to_bits(), "{isa:?}: {a:e} and {b:e}");
+                }
             }
         }
     }

@@ -1,0 +1,136 @@
+-- The total variation of the crossing function over one revolution is D + 4 ξ_c.
+from crossings.Average use critical, critical_point, critical_zero
+from crossings.Crossing use d_G, factor_pos, half, odd, rate, rate_cont, turn
+from crossings.Curves use lon
+from crossings.Number use inside, outside
+from crossings.Theory use crossing, hc, hs
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Group.Monoid use add-zero
+from mathlib.Algebra.GroupWithZero.Basic use div-zero
+from mathlib.Algebra.GroupWithZero.Defs use mul-zero, mul_right_cancel₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_nonneg, abs_of_nonneg, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos, div_nonneg, mul-pos, mul_nonneg
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Basic.EnnReal.Basic use ℝ≥0∞
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use Set, ◌''◌
+from mathlib.Data.Set.Operations use InjOn
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Function.JacobianOneDim use lintegral-image-eq-lintegral-abs-deriv-mul
+from mathlib.MeasureTheory.Integral.Bochner.Basic use of_real-integral-eq-lintegral-of_real
+from mathlib.MeasureTheory.Integral.IntegrableOn use IntegrableOn, IntegrableOnᵖ
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use IntervalIntegrable, interval_integral-integral-add_adjacent_intervals, interval_integral-integral-const-mul, interval_integral-integral-neg, interval_integral-integral_congr, interval_integral-integral_of_le, ∫⟨◌⋯◌⟩
+from mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus use interval_integral-integral-eq-sub_of_HasDerivAt
+from mathlib.MeasureTheory.Integral.Lebesgue.Basic use lintegral-add-compl, lintegral-zero, set_lintegral_congr_fun, ∫⁻◌
+from mathlib.MeasureTheory.MeasurableSpace.Defs use MeasurableSet
+from mathlib.MeasureTheory.Measure.MeasureSpaceDef use Measure, volume
+from mathlib.MeasureTheory.Measure.Typeclasses.NullSingletonClass use restrict-Ioo-eq-restrict-Ioc
+from mathlib.MeasureTheory.OuterMeasure.Ae use ◌≤ᵐ⟨◌⟩◌
+from mathlib.Order.Defs.LinearOrder use lt-or-gt_of_ne
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Order.Notation use ◌ᶜ
+from mathlib.Prelude.Base use -◌, ap, ap₂, by_em, enc, funext, or_elim, refl, subst, sym, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌↔◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.Topology.Defs.Basic use Continuous
+mod Continuous where
+  pub from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.Continuous use interval_integrable
+  pub from mathlib.Topology.Algebra.Order.Group.Continuous use abs
+mod EqOn where
+  pub from mathlib.Data.Set.Operations.EqOn use fold
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cos-le-one, cos-neg, sin, tan, tan-eq-sin-div-cos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use pi-pos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse.Real use arccos
+mod Set where
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Icc
+  pub from mathlib.Order.Interval.Set.UnorderedInterval.Set use u_icc_of_le
+
+-- body
+mod _ {e2 α₀ : ℝ} (he : e2 < 𝟙) (a0 : 𝟘 < α₀) (a1 : α₀ < π / # 2) (T : ℝ) (T0 : 𝟘 < T) where
+  abbrev s : 𝟘 < Real.sin α₀
+  s = hs he a0 a1
+
+  abbrev k : 𝟘 < Real.cos α₀
+  k = hc he a0 a1
+
+  hT : 𝟘 < T * Real.cos α₀
+  hT = by_real (T0 ✕ k) (reify reals) tt
+
+  abbrev g : ℝ → ℝ
+  g = rate he s k T
+
+  size_cont : Continuous (λ (σ : ℝ). ∣ g σ ∣)
+  size_cont = Continuous.abs (rate_cont he s k T)
+
+  gain : (a b : ℝ) → ∫⟨ a ⋯ b ⟩ g ≡ crossing e2 α₀ T b - crossing e2 α₀ T a
+  gain a b = interval_integral-integral-eq-sub_of_HasDerivAt {f = crossing e2 α₀ T} (λ σ _. d_G he s k T σ) (Continuous.interval_integrable (rate_cont he s k T) a b)
+
+  -- The sign of the rate.
+  sign_up : (σ : ℝ) → T * Real.cos α₀ * Real.cos σ ≤ Real.sin α₀ → 𝟘 ≤ g σ
+  unfolding rate
+  sign_up σ h = mul_nonneg (le_of_lt (factor_pos he s k σ)) (by_real h (reify reals) tt)
+
+  sign_down : (σ : ℝ) → Real.sin α₀ ≤ T * Real.cos α₀ * Real.cos σ → 𝟘 ≤ - g σ
+  unfolding rate
+  sign_down σ h =
+      let t : 𝟘 ≤ T * Real.cos α₀ * Real.cos σ - Real.sin α₀ = by_real h (reify reals) tt in
+      by_real (le_of_lt (factor_pos he s k σ) ✕ t) (reify reals) tt
+
+  -- The integral of |G'| over an interval on which the rate has one sign.
+  rising_part : (a b : ℝ) → a ≤ b → ((σ : ℝ) → a ≤ σ → σ ≤ b → 𝟘 ≤ g σ) → ∫⟨ a ⋯ b ⟩ (λ σ. ∣ g σ ∣) ≡ crossing e2 α₀ T b - crossing e2 α₀ T a
+  rising_part a b ab h =
+      interval_integral-integral_congr (EqOn.fold {f₂ = g} λ σ m.
+        let i = Set.mem-Icc.0 (subst (λ (S : Set ℝ). σ ∈ S) (Set.u_icc_of_le ab) m) in abs_of_nonneg (h σ i.0 i.1)) ∙ gain a b
+
+  falling_part : (a b : ℝ) → a ≤ b → ((σ : ℝ) → a ≤ σ → σ ≤ b → 𝟘 ≤ - g σ) → ∫⟨ a ⋯ b ⟩ (λ σ. ∣ g σ ∣) ≡ crossing e2 α₀ T a - crossing e2 α₀ T b
+  falling_part a b ab h =
+      interval_integral-integral_congr (EqOn.fold {f₂ = λ σ. - g σ} λ σ m.
+        let i = Set.mem-Icc.0 (subst (λ (S : Set ℝ). σ ∈ S) (Set.u_icc_of_le ab) m) in by_real (h σ i.0 i.1) (reify reals) tt)
+        ∙ interval_integral-integral-neg ∙ by_real (gain a b) (reify reals) tt
+
+  pub variation : ∫⟨ - π ⋯ π ⟩ (λ σ. ∣ rate he s k T σ ∣) ≡ lon e2 α₀ (# 2 * π) + # 4 * critical e2 α₀ T
+  unfolding critical
+  variation =
+      let pp = Real.pi-pos in
+      let H : crossing e2 α₀ T π ≡ lon e2 α₀ (# 2 * π) / # 2 = unfold turn in half he s k T in
+      let H' = odd he s k T π in
+      by_em (T ≤ Real.tan α₀)
+        (λ l.
+          let t : Real.tan α₀ * Real.cos α₀ ≡ Real.sin α₀ =
+                ap (λ (y : ℝ). y * Real.cos α₀) (Real.tan-eq-sin-div-cos α₀) ∙ field_simp (in_field ℝ ⨾ ne_of_gt k) (reify terms) found tt in
+          let steady : T * Real.cos α₀ ≤ Real.sin α₀ =
+                by_real （ t ，
+                  (let u : 𝟘 ≤ Real.tan α₀ - T = by_real l (reify reals) tt in u) ✕ k ） (reify reals) tt in
+          rising_part (- π) π (by_real pp (reify reals) tt)
+              (λ σ _ _. sign_up σ (by_real （ steady ， hT ✕ (let u : 𝟘 ≤ 𝟙 - Real.cos σ = by_real (Real.cos-le-one σ) (reify reals) tt in u) ） (reify reals) tt))
+            ∙ by_real （ H ， H' ， (unfold critical in critical_zero he a0 a1 T T0 l) ） (reify reals) tt)
+        λ n.
+          let p = critical_point he a0 a1 T T0 (by_real n (reify reals) tt) in
+          let c = Real.arccos (Real.tan α₀ / T) in
+          let c0 : 𝟘 < c = p.0.0 in
+          let c1 : c < π = by_real （ p.0.1 ， pp ） (reify reals) tt in
+          let crit = p.1 in
+          let near : (σ : ℝ) → - c ≤ σ → σ ≤ c → 𝟘 ≤ - g σ = λ σ a b. sign_down σ
+                (by_em (- c ≡ σ) (λ e. by_real （ crit ， ap (λ (x : ℝ). T * Real.cos α₀ * x) (ap Real.cos (sym e) ∙ Real.cos-neg c) ） (reify reals) tt)
+                  λ x. by_em (σ ≡ c) (λ e. by_real （ crit ， ap (λ (x : ℝ). T * Real.cos α₀ * Real.cos x) e ） (reify reals) tt)
+                    λ y. by_real （ crit ， hT ✕ (let u : 𝟘 < Real.cos σ - Real.cos c = by_real (inside c σ c0 c1 (by_real （ a ， x ） (reify reals) tt) (by_real （ b ， y ） (reify reals) tt)) (reify reals) tt in u) ） (reify reals) tt) in
+          let far : (σ : ℝ) → c ≤ σ → σ ≤ π → 𝟘 ≤ g σ = λ σ a b. sign_up σ
+                (by_em (c ≡ σ) (λ e. by_real （ crit ， ap (λ (x : ℝ). T * Real.cos α₀ * Real.cos x) e ） (reify reals) tt)
+                  λ x. by_real （ crit ， hT ✕ (let u : 𝟘 < Real.cos c - Real.cos σ = by_real (outside c σ c0 c1 (by_real （ a ， x ） (reify reals) tt) (by_real （ b ， c1 ） (reify reals) tt)) (reify reals) tt in u) ） (reify reals) tt) in
+          let far' : (σ : ℝ) → - π ≤ σ → σ ≤ - c → 𝟘 ≤ g σ = λ σ a b. sign_up σ
+                (by_em (c ≡ - σ) (λ e. by_real （ crit ， ap (λ (x : ℝ). T * Real.cos α₀ * x) (ap Real.cos e ∙ Real.cos-neg σ) ） (reify reals) tt)
+                  λ x. by_real （ crit ， hT ✕ (let u : 𝟘 < Real.cos c - Real.cos (- σ) = by_real (outside c (- σ) c0 c1 (by_real （ b ， x ） (reify reals) tt) (by_real （ a ， c1 ） (reify reals) tt)) (reify reals) tt in u) ，
+                    ap (λ (x : ℝ). T * Real.cos α₀ * x) (Real.cos-neg σ) ） (reify reals) tt) in
+          let i : (a b : ℝ) → IntervalIntegrable (λ σ. ∣ g σ ∣) volume a b = λ a b. Continuous.interval_integrable size_cont a b in
+          by_real （ sym (interval_integral-integral-add_adjacent_intervals {μ = volume} (i (- π) (- c)) (i (- c) π)) ，
+            sym (interval_integral-integral-add_adjacent_intervals {μ = volume} (i (- c) c) (i c π)) ，
+            rising_part (- π) (- c) (by_real c1 (reify reals) tt) far' ， falling_part (- c) c (by_real c0 (reify reals) tt) near ，
+            （ rising_part c π (le_of_lt c1) far ， H ， H' ， odd he s k T c ， crit_is ） ） (reify reals) tt
+    where
+      crit_is : critical e2 α₀ T ≡ - crossing e2 α₀ T (Real.arccos (Real.tan α₀ / T))
+      crit_is = refl

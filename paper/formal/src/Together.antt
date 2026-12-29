@@ -1,0 +1,184 @@
+-- One formula for all pairs of points: the explicit center, the last step from any place next to the solution, and the last step applied twice.
+unfoldable from crossings.Astroid use exact, varpi
+from crossings.Bends use arc_pos
+from crossings.Bracket use bracket, rho_low, rho_near
+from crossings.Chord use root_le
+from crossings.Farcenter use center_far, shift_top
+unfoldable from crossings.Farcenter use start
+from crossings.Farstep use length_far, longitude_far, place_far
+from crossings.Farzone use Away
+unfoldable from crossings.Laststep use better
+from crossings.Latitudes use Latitudes
+unfoldable from crossings.Latitudes use opposite
+unfoldable from crossings.Lengthstep use reach
+from crossings.Near use mirror₀
+unfoldable from crossings.Near use e₀
+from crossings.Nearstep use Rsmall, Rβ, length_near, longitude_near, near_flat, near_mm, near_one, near_pos, place_near
+from crossings.Nextzone use Next
+from crossings.Quartic use Quartic, center_pos, solves
+unfoldable from crossings.Quartic use center
+from crossings.Reduction use eps
+unfoldable from crossings.Reduction use full
+from crossings.Saucer use ρ_pos, ρ_small, ρ_sq
+unfoldable from crossings.Saucer use gee, rho
+from crossings.Scale use half_pos
+unfoldable from crossings.Span use span
+from crossings.Spanlow use span_low
+unfoldable from crossings.Surround use lam
+from crossings.Turn use inside
+unfoldable from crossings.Turn use g₀
+from crossings.Wide use beta_small
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_refl
+from mathlib.Prelude.Base use -◌, ap, obtain, or_elim, subst, sym, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+mod Real where
+  pub from mathlib.Analysis.Real.Pi.Bounds.Real use pi-gt-three
+  pub from mathlib.Analysis.Real.Sqrt.Real use sqrt_nonneg
+
+-- body
+mod _ {f : ℝ} (f0 : 𝟘 < f) (f1 : f ≤ 𝟙 / # 290) (P : Latitudes) where
+  -- The place c and the scale W for λ₁₂ = T. Next to the antipode z is a positive root of the quartic equation.
+  abbrev pub Center : ℝ → ℝ → ℝ → Type 0
+  Center T c W =
+      (Away P T × c ≡ T + start f P T × W ≡ # 2 * start f P T)
+        ∨₁ (Next P T × ∃ λ (z : ℝ). let p = 𝟙 - eps f * (P.β * P.β) in 𝟘 < z × Quartic p (varpi f0 f1 (opposite P)) (gee (opposite P)) (π - T) z × c ≡ π - center p (π - T) z × W ≡ rho (opposite P) (center p (π - T) z) / # 4)
+
+  mod _ (ne : P.s + P.t ≢ 𝟘) {T y : ℝ} (T0 : 𝟘 < T) (T1 : T < π) (yT : T < y) (yπ : y < π) (sol : lam f0 f1 P y ≡ T) where
+    abbrev R : Latitudes
+    R = opposite P
+
+    abbrev h : ℝ
+    h = π - y
+
+    abbrev ρ : ℝ
+    ρ = rho (opposite P) (π - y)
+
+    -- the exact equation in terms of h
+    exact_is : exact f0 f1 R h ≡ π - T
+    unfolding exact
+    exact_is =
+        let W = full f0 f1 in let back : π - (π - y) ≡ y = by_real tt (reify reals) tt in
+        let y0 : 𝟘 < y = by_real （ T0 ， yT ） (reify reals) tt in
+        let m : g₀ P W y ≡ e₀ R W h = ap (g₀ P W) (sym back) ∙ mirror₀ P W (by_real yπ (reify reals) tt) (by_real y0 (reify reals) tt) in
+        let e : y - g₀ P W y ≡ T = unfold lam in sol in
+        by_real （ m ， e ） (reify reals) tt
+
+    -- the center next to the antipode
+    mod _ (next : Next P T) {z : ℝ} (z0 : 𝟘 < z) (root : Quartic (𝟙 - eps f * (P.β * P.β)) (varpi f0 f1 (opposite P)) (gee (opposite P)) (π - T) z) where
+      abbrev k : ℝ
+      k = center (𝟙 - eps f * (P.β * P.β)) (π - T) z
+
+      pub bracketed : ∣ k - h ∣ ≤ # 13 / # 10000 * ρ × rho R k ≤ # 10013 / # 10000 * ρ × # 9987 / # 10000 * ρ ≤ rho R k
+      bracketed =
+          let e = Rβ f0 f1 P ne T1 next yT yπ in let l0 : 𝟘 < π - T = by_real T1 (reify reals) tt in
+          let sm = Rsmall f0 f1 P ne T1 next yT yπ in let a = near_pos f0 f1 P ne T1 next yT yπ in let b = near_one f0 f1 P ne T1 next yT yπ in
+          let m0 = half_pos P (inside P (by_real （ T0 ， yT ） (reify reals) tt) yπ) in let mm' = near_mm f0 f1 P ne T1 next yT yπ in let fl = near_flat f0 f1 P ne T1 next yT yπ in
+          let rr = subst (λ (r : ℝ). Quartic (𝟙 - eps f * (r * r)) (varpi f0 f1 R) (gee R) (π - T) z) (sym e) root in
+          let same = solves f0 f1 R sm l0 z0 rr ∙ sym exact_is in let c0 = center_pos f0 f1 R sm l0 z0 rr in
+          let b1 = bracket f0 f1 R sm a b m0 mm' fl c0 same in let b2 = rho_near f0 f1 R sm a b m0 mm' fl c0 same in let b3 = rho_low f0 f1 R sm a b m0 mm' fl c0 same in
+          (subst (λ (r : ℝ). ∣ center (𝟙 - eps f * (r * r)) (π - T) z - h ∣ ≤ # 13 / # 10000 * ρ) e b1, subst (λ (r : ℝ). rho R (center (𝟙 - eps f * (r * r)) (π - T) z) ≤ # 10013 / # 10000 * ρ) e b2,
+           subst (λ (r : ℝ). # 9987 / # 10000 * ρ ≤ rho R (center (𝟙 - eps f * (r * r)) (π - T) z)) e b3)
+
+    span0 : 𝟘 < span f P y
+    span0 = let o = inside P (by_real （ T0 ， yT ） (reify reals) tt) yπ in by_real （ span_low f0 f1 P o ， arc_pos P o ） (reify reals) tt
+
+    v0 : 𝟘 < y - T
+    v0 = by_real yT (reify reals) tt
+
+    ρ0 : 𝟘 ≤ ρ
+    ρ0 = unfold rho in Real.sqrt_nonneg _
+
+    -- The last step from any place x with |x - y| ≤ 3.2 · 10⁻¹⁰ W
+    pub last_step : {c W x : ℝ} → Center T c W → ∣ x - y ∣ ≤ # 32 / # 100000000000 * W
+        → ∣ lam f0 f1 P (better f0 f1 P T x) - T ∣ < 𝟙 / # 1000000000000000000000000 × ∣ reach f0 f1 P T x - span f P y ∣ < 𝟙 / # 1000000000000000000000000000000 * span f P y
+    last_step {c} {W} {x} C near =
+        or_elim C
+          (λ q.
+            let ce = center_far f0 f1 P ne T0 T1 q.0 yT yπ sol in
+            let n : ∣ x - y ∣ ≤ # 65 / # 100000000000 * (y - T) = by_real （ near ， q.2 ， ce ， v0 ） (reify reals) tt in
+            let η : ℝ = # 65 / # 100000000000 in let η0 : 𝟘 ≤ η = by_real tt (reify reals) tt in let η1 : η ≤ # 103 / # 10000 = by_real tt (reify reals) tt in
+            (by_real (longitude_far f0 f1 P ne T0 T1 q.0 yT yπ sol η0 η1 n) (reify reals) tt, by_real （ length_far f0 f1 P ne T0 T1 q.0 yT yπ sol η0 η1 n ， span0 ） (reify reals) tt))
+          (λ q. obtain q.1 λ z r.
+            let b = bracketed q.0 r.0 r.1 in
+            let n : ∣ x - y ∣ ≤ # 80104 / # 1000000000000000 * ρ = by_real （ near ， r.3 ， b.1 ） (reify reals) tt in
+            let η : ℝ = # 80104 / # 1000000000000000 in let η0 : 𝟘 ≤ η = by_real tt (reify reals) tt in let η1 : η ≤ # 13 / # 10000 = by_real tt (reify reals) tt in
+            (by_real (longitude_near f0 f1 P ne T1 q.0 yT yπ sol η0 η1 n) (reify reals) tt, by_real （ length_near f0 f1 P ne T1 q.0 yT yπ sol η0 η1 n ， span0 ） (reify reals) tt))
+
+    -- The last step from the center itself, applied twice
+    pub twice : {c W : ℝ} → Center T c W → let x = better f0 f1 P T c in
+        ∣ lam f0 f1 P (better f0 f1 P T x) - T ∣ < 𝟙 / # 1000000000000000000 × ∣ reach f0 f1 P T x - span f P y ∣ < 𝟙 / # 1000000000000000000000 * span f P y
+    twice {c} {W} C =
+        let x = better f0 f1 P T c in
+        or_elim C
+          (λ q.
+            let ce = center_far f0 f1 P ne T0 T1 q.0 yT yπ sol in
+            let n₁ : ∣ c - y ∣ ≤ # 103 / # 10000 * (y - T) = by_real （ q.1 ， ce ） (reify reals) tt in
+            let p = place_far f0 f1 P ne T0 T1 q.0 yT yπ sol (by_real tt (reify reals) tt) (le_refl _) n₁ in
+            let n : ∣ x - y ∣ ≤ # 6 / # 100000000 * (y - T) = by_real （ p ， v0 ） (reify reals) tt in
+            let η : ℝ = # 6 / # 100000000 in let η0 : 𝟘 ≤ η = by_real tt (reify reals) tt in let η1 : η ≤ # 103 / # 10000 = by_real tt (reify reals) tt in
+            (by_real (longitude_far f0 f1 P ne T0 T1 q.0 yT yπ sol η0 η1 n) (reify reals) tt, by_real （ length_far f0 f1 P ne T0 T1 q.0 yT yπ sol η0 η1 n ， span0 ） (reify reals) tt))
+          (λ q. obtain q.1 λ z r.
+            let b = bracketed q.0 r.0 r.1 in
+            let n₁ : ∣ c - y ∣ ≤ # 13 / # 10000 * ρ = by_real （ r.2 ， b.0 ） (reify reals) tt in
+            let p = place_near f0 f1 P ne T1 q.0 yT yπ sol (by_real tt (reify reals) tt) (le_refl _) n₁ in
+            let n : ∣ x - y ∣ ≤ # 5 / # 100000000 * ρ = by_real （ p ， ρ0 ） (reify reals) tt in
+            let η : ℝ = # 5 / # 100000000 in let η0 : 𝟘 ≤ η = by_real tt (reify reals) tt in let η1 : η ≤ # 13 / # 10000 = by_real tt (reify reals) tt in
+            (by_real (longitude_near f0 f1 P ne T1 q.0 yT yπ sol η0 η1 n) (reify reals) tt, by_real （ length_near f0 f1 P ne T1 q.0 yT yπ sol η0 η1 n ， span0 ） (reify reals) tt))
+
+    -- The places around the center
+    pub around : {c W : ℝ} → Center T c W → (𝟘 < W × ∣ c - y ∣ ≤ W / # 100) × ((z : ℝ) → ∣ z - c ∣ ≤ W / # 50 → 𝟘 < z × z < # 2 * π)
+    around {c} {W} C =
+        or_elim C
+          (λ q.
+            let ce = center_far f0 f1 P ne T0 T1 q.0 yT yπ sol in let gt = shift_top f0 f1 P ne T0 T1 q.0 yT yπ sol in let β1 = beta_small P ne in
+            let W0 : 𝟘 < W = by_real （ q.2 ， ce ， v0 ） (reify reals) tt in
+            ((W0, by_real （ q.1 ， q.2 ， ce ， v0 ） (reify reals) tt),
+             λ z h'. (by_real （ h' ， q.1 ， q.2 ， W0 ， T0 ） (reify reals) tt, by_real （ h' ， q.1 ， q.2 ， (let r : start f P T ≤ # 2 / # 100 = by_real （ ce ， gt ， β1 ， v0 ） (reify reals) tt in r) ， T1 ， Real.pi-gt-three ） (reify reals) tt)))
+          (λ q. obtain q.1 λ z r.
+            let b = bracketed q.0 r.0 r.1 in let y0 : 𝟘 < y = by_real （ T0 ， yT ） (reify reals) tt in
+            let κ0 = half_pos P (inside P y0 yπ) in let a = near_pos f0 f1 P ne T1 q.0 yT yπ in let e1 = near_one f0 f1 P ne T1 q.0 yT yπ in let m = near_mm f0 f1 P ne T1 q.0 yT yπ in let fl = near_flat f0 f1 P ne T1 q.0 yT yπ in
+            let ρ0' : 𝟘 < ρ = ρ_pos (opposite P) a e1 κ0 m fl in
+            let ρ1 : ρ ≤ 𝟙 = root_le ρ 𝟙 (by_real tt (reify reals) tt) (by_real （ ρ_sq (opposite P) a e1 κ0 m fl ， ρ_small (opposite P) a e1 κ0 m fl ） (reify reals) tt) in
+            let W0 : 𝟘 < W = by_real （ r.3 ， b.2 ， ρ0' ） (reify reals) tt in
+            let W1 : W ≤ 𝟙 = by_real （ r.3 ， b.1 ， ρ1 ） (reify reals) tt in
+            let c1 : - 𝟙 ≤ c - y × c - y ≤ 𝟙 = (by_real （ r.2 ， b.0 ， ρ1 ） (reify reals) tt, by_real （ r.2 ， b.0 ， ρ1 ） (reify reals) tt) in
+            ((W0, by_real （ r.2 ， r.3 ， b.0 ， b.2 ， ρ0' ） (reify reals) tt),
+             λ z' h'. (by_real （ h' ， W1 ， c1 ， yT ， q.0.0 ， Real.pi-gt-three ） (reify reals) tt, by_real （ h' ， W1 ， c1 ， yπ ， Real.pi-gt-three ） (reify reals) tt)))
+
+    -- The place after the first of two steps
+    pub first_place : {c W : ℝ} → Center T c W → ∣ better f0 f1 P T c - y ∣ ≤ W / # 1000
+    first_place {c} {W} C =
+        let x = better f0 f1 P T c in
+        or_elim C
+          (λ q.
+            let ce = center_far f0 f1 P ne T0 T1 q.0 yT yπ sol in
+            let n₁ : ∣ c - y ∣ ≤ # 103 / # 10000 * (y - T) = by_real （ q.1 ， ce ） (reify reals) tt in
+            let p = place_far f0 f1 P ne T0 T1 q.0 yT yπ sol (by_real tt (reify reals) tt) (le_refl _) n₁ in
+            by_real （ p ， q.2 ， ce ， v0 ） (reify reals) tt)
+          (λ q. obtain q.1 λ z r.
+            let b = bracketed q.0 r.0 r.1 in
+            let n₁ : ∣ c - y ∣ ≤ # 13 / # 10000 * ρ = by_real （ r.2 ， b.0 ） (reify reals) tt in
+            let p = place_near f0 f1 P ne T1 q.0 yT yπ sol (by_real tt (reify reals) tt) (le_refl _) n₁ in
+            by_real （ p ， r.3 ， b.2 ， ρ0 ） (reify reals) tt)
+
+    pub second_place : {c W x : ℝ} → Center T c W → ∣ x - y ∣ ≤ W / # 1000 → ∣ better f0 f1 P T x - y ∣ ≤ W / # 1000
+    second_place {c} {W} {x} C near =
+        or_elim C
+          (λ q.
+            let ce = center_far f0 f1 P ne T0 T1 q.0 yT yπ sol in
+            let n₁ : ∣ x - y ∣ ≤ # 103 / # 10000 * (y - T) = by_real （ near ， q.2 ， ce ， v0 ） (reify reals) tt in
+            let p = place_far f0 f1 P ne T0 T1 q.0 yT yπ sol (by_real tt (reify reals) tt) (le_refl _) n₁ in
+            by_real （ p ， q.2 ， ce ， v0 ） (reify reals) tt)
+          (λ q. obtain q.1 λ z r.
+            let b = bracketed q.0 r.0 r.1 in
+            let n₁ : ∣ x - y ∣ ≤ # 13 / # 10000 * ρ = by_real （ near ， r.3 ， b.1 ， ρ0 ） (reify reals) tt in
+            let p = place_near f0 f1 P ne T1 q.0 yT yπ sol (by_real tt (reify reals) tt) (le_refl _) n₁ in
+            by_real （ p ， r.3 ， b.2 ， ρ0 ） (reify reals) tt)

@@ -1,0 +1,160 @@
+-- The pieces of a finite arc and its division points (Corollary 3 of the theory paper). Pieces.antt counts the crossings.
+from crossings.Crossing use continuous, d_G, rate, rate_cont, rate_zero
+from crossings.Rule use Down, Up
+from crossings.Signs use closed_sign, constant_sign, falls_through, rises_through, strictly_up
+from crossings.Theory use crossing
+from mathlib.Algebra.Arithmetic.Int use ℤ↑
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Defs use mul_right_cancel₀
+from mathlib.Algebra.Order.Floor.Defs use ⌈◌⌉, ⌊◌⌋
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Finset.Defs use Finset
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_lt, le_rfl, ne_of_gt
+from mathlib.Prelude.Base use -◌, obtain, or_elim, or_inl, or_inr, refl, subst, suppose_not, sym, ℤ, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌∪◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Search.Analysis use continuity
+from mathlib.Topology.Defs.Basic use Continuous
+mod Continuous where
+  pub from mathlib.Topology.Algebra.Group.Defs.Continuous use neg
+mod Finset where
+  pub from mathlib.Data.Finset.Image.Finset use image, mem-image
+  pub from mathlib.Data.Finset.Lattice.Basic.Finset use mem-union
+  pub from mathlib.Order.Interval.Finset.Defs.Finset use Icc, mem-Icc
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use neg
+mod Int where
+  pub from mathlib.Algebra.Order.Floor.Defs.Int use ceil-le, le-floor
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cos-le-one, neg-one-le-cos, sin
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use cos-pi-div-two-sub, pi-pos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Complex.Real use cos-eq-cos_iff
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse.Real use arccos, cos-arccos
+
+-- body
+mod _ {e2 α₀ : ℝ} (he : e2 < 𝟙) (hs : 𝟘 < Real.sin α₀) (hc : 𝟘 < Real.cos α₀) (T : ℝ) where
+  -- G is strictly monotone between two points at which the curves have the same direction.
+  monotone_piece : (p r : ℝ) → ((σ : ℝ) → p < σ → σ < r → T * Real.cos α₀ * Real.cos σ ≢ Real.sin α₀)
+      → Up (crossing e2 α₀ T) p r ∨₁ Down (crossing e2 α₀ T) p r
+  monotone_piece p r free =
+      let g = rate he hs hc T in
+      let c = rate_cont he hs hc T in
+      let middle : (x y : ℝ) → x < y → x < (x + y) / # 2 × (x + y) / # 2 < y = λ x y h. (by_real h (reify reals) tt, by_real h (reify reals) tt) in
+      or_elim (constant_sign g p r c λ σ a b e. free σ a b ((rate_zero he hs hc T σ).0 e))
+        (λ pos. or_inl λ x y a h b.
+          let i : (σ : ℝ) → x < σ → σ < y → 𝟘 < g σ = λ σ u v. pos σ (by_real （ a ， u ） (reify reals) tt) (by_real （ b ， v ） (reify reals) tt) in
+          let m = middle x y h in
+          strictly_up (crossing e2 α₀ T) g x y c (d_G he hs hc T) h (λ σ u v. le_of_lt (i σ u v)) ∣ ((x + y) / # 2, (m.0, m.1, ne_of_gt (i _ m.0 m.1))) ∣₁)
+        λ neg. or_inr λ x y a h b.
+          let i : (σ : ℝ) → x < σ → σ < y → 𝟘 < - g σ = λ σ u v. by_real (neg σ (by_real （ a ， u ） (reify reals) tt) (by_real （ b ， v ） (reify reals) tt)) (reify reals) tt in
+          let m = middle x y h in
+          let u = strictly_up (λ t. - crossing e2 α₀ T t) (λ t. - g t) x y (Continuous.neg c) (λ t. HasDerivAt.neg (d_G he hs hc T t)) h (λ σ u v. le_of_lt (i σ u v))
+                ∣ ((x + y) / # 2, (m.0, m.1, ne_of_gt (i _ m.0 m.1))) ∣₁ in
+          by_real u (reify reals) tt
+
+  -- The point σ of the geodesic has the reduced latitude β with sin β = cos α₀ sin σ. Between two points of the parallels
+  -- with sin β = b₁ and sin β = b₂ the latitudes belong to the range of the loxodrome everywhere or nowhere.
+  one_side : (b p r : ℝ) → p < r → ((σ : ℝ) → p < σ → σ < r → Real.cos α₀ * Real.sin σ ≢ b)
+      → ((σ : ℝ) → p ≤ σ → σ ≤ r → b ≤ Real.cos α₀ * Real.sin σ) ∨₁ ((σ : ℝ) → p < σ → σ < r → Real.cos α₀ * Real.sin σ < b)
+  one_side b p r pr free =
+      let g : ℝ → ℝ = λ t. Real.cos α₀ * Real.sin t - b in
+      let c : Continuous g = search continuity in
+      or_elim (constant_sign g p r c λ σ u v e. free σ u v (by_real e (reify reals) tt))
+        (λ pos. or_inl λ σ u v. by_real (closed_sign g p r c pr (λ s u v. le_of_lt (pos s u v)) σ u v) (reify reals) tt)
+        λ neg. or_inr λ σ u v. by_real (neg σ u v) (reify reals) tt
+
+  other_side : (b p r : ℝ) → p < r → ((σ : ℝ) → p < σ → σ < r → Real.cos α₀ * Real.sin σ ≢ b)
+      → ((σ : ℝ) → p ≤ σ → σ ≤ r → Real.cos α₀ * Real.sin σ ≤ b) ∨₁ ((σ : ℝ) → p < σ → σ < r → b < Real.cos α₀ * Real.sin σ)
+  other_side b p r pr free =
+      let g : ℝ → ℝ = λ t. b - Real.cos α₀ * Real.sin t in
+      let c : Continuous g = search continuity in
+      or_elim (constant_sign g p r c λ σ u v e. free σ u v (by_real e (reify reals) tt))
+        (λ pos. or_inl λ σ u v. by_real (closed_sign g p r c pr (λ s u v. le_of_lt (pos s u v)) σ u v) (reify reals) tt)
+        λ neg. or_inr λ σ u v. by_real (neg σ u v) (reify reals) tt
+
+  -- Corollary 3 for one piece [p, r] between consecutive division points.
+  pub on_piece : (b₁ b₂ p r : ℝ) → p < r
+      → ((σ : ℝ) → p < σ → σ < r → T * Real.cos α₀ * Real.cos σ ≢ Real.sin α₀)
+      → ((σ : ℝ) → p < σ → σ < r → Real.cos α₀ * Real.sin σ ≢ b₁ × Real.cos α₀ * Real.sin σ ≢ b₂)
+      → (Up (crossing e2 α₀ T) p r ∨₁ Down (crossing e2 α₀ T) p r)
+        × (((σ : ℝ) → p ≤ σ → σ ≤ r → b₁ ≤ Real.cos α₀ * Real.sin σ × Real.cos α₀ * Real.sin σ ≤ b₂)
+            ∨₁ ((σ : ℝ) → p < σ → σ < r → ¬ (b₁ ≤ Real.cos α₀ * Real.sin σ × Real.cos α₀ * Real.sin σ ≤ b₂)))
+  on_piece b₁ b₂ p r pr free lat =
+      (monotone_piece p r free,
+        or_elim (one_side b₁ p r pr λ σ u v. (lat σ u v).0)
+          (λ a. or_elim (other_side b₂ p r pr λ σ u v. (lat σ u v).1)
+            (λ b. or_inl λ σ u v. (a σ u v, b σ u v))
+            λ b. or_inr λ σ u v h. by_real （ b σ u v ， h.1 ） (reify reals) tt)
+          λ a. or_inr λ σ u v h. by_real （ a σ u v ， h.0 ） (reify reals) tt)
+
+-- The numbers of a bounded interval that are θ plus a multiple of 2π are finitely many.
+turns_of : (θ a b : ℝ) → ∃ λ (S : Finset ℝ). (k : ℤ) → a ≤ θ + # 2 * π * ℤ↑ k → θ + # 2 * π * ℤ↑ k ≤ b → θ + # 2 * π * ℤ↑ k ∈ S
+turns_of θ a b =
+    let full : 𝟘 < # 2 * π = by_real Real.pi-pos (reify reals) tt in
+    let scaled : (y : ℝ) → (y - θ) / (# 2 * π) * (# 2 * π) ≡ y - θ = λ y. field_simp (in_field ℝ ⨾ ne_of_gt full) (reify terms) found tt in
+    ∣ (Finset.image (λ (k : ℤ). θ + # 2 * π * ℤ↑ k) (Finset.Icc ⌈ (a - θ) / (# 2 * π) ⌉ ⌊ (b - θ) / (# 2 * π) ⌋),
+      λ k u v. Finset.mem-image.1 ∣ (k, (Finset.mem-Icc.1
+        (Int.ceil-le.1 (suppose_not λ n.
+            let c : 𝟘 < (a - θ) / (# 2 * π) - ℤ↑ k = by_real n (reify reals) tt in by_real （ c ✕ full ， scaled a ， u ） (reify reals) tt),
+          Int.le-floor.1 (suppose_not λ n.
+            let c : 𝟘 < ℤ↑ k - (b - θ) / (# 2 * π) = by_real n (reify reals) tt in by_real （ c ✕ full ， scaled b ， v ） (reify reals) tt)), refl)) ∣₁) ∣₁
+
+-- The numbers of a bounded interval with a given cosine are finitely many.
+finite_cosine : (q a b : ℝ) → ∃ λ (S : Finset ℝ). (σ : ℝ) → a ≤ σ → σ ≤ b → Real.cos σ ≡ q → σ ∈ S
+finite_cosine q a b =
+    let θ = Real.arccos q in
+    obtain (turns_of θ a b) λ S hS.
+      obtain (turns_of (- θ) a b) λ S' hS'.
+        ∣ (S ∪ S', λ σ u v e.
+          let l : - 𝟙 ≤ q = by_real （ e ， Real.neg-one-le-cos σ ） (reify reals) tt in
+          let m : q ≤ 𝟙 = by_real （ e ， Real.cos-le-one σ ） (reify reals) tt in
+          let f : Real.cos θ ≡ Real.cos σ = Real.cos-arccos l m ∙ sym e in
+          obtain (Real.cos-eq-cos_iff.0 f) λ k hk.
+            or_elim hk
+              (λ h.
+                let g : σ ≡ θ + # 2 * π * ℤ↑ k = by_real h (reify reals) tt in
+                Finset.mem-union.1 (or_inl (subst (λ (y : ℝ). y ∈ S) (sym g) (hS k (by_real （ g ， u ） (reify reals) tt) (by_real （ g ， v ） (reify reals) tt)))))
+              λ h.
+                let g : σ ≡ - θ + # 2 * π * ℤ↑ k = by_real h (reify reals) tt in
+                Finset.mem-union.1 (or_inr (subst (λ (y : ℝ). y ∈ S') (sym g) (hS' k (by_real （ g ， u ） (reify reals) tt) (by_real （ g ， v ） (reify reals) tt))))) ∣₁
+
+-- The division points of Corollary 3 are finitely many. They are the ends p and r of the arc, the points at which the curves have the same
+-- direction, and the points at which sin β = cos α₀ sin σ takes the values b₁ and b₂.
+pub division_points : (α₀ T b₁ b₂ p r : ℝ) → 𝟘 < Real.cos α₀ → 𝟘 < T → p ≤ r
+    → ∃ λ (D : Finset ℝ). (p ∈ D × r ∈ D)
+        × ((σ : ℝ) → p ≤ σ → σ ≤ r
+          → (T * Real.cos α₀ * Real.cos σ ≡ Real.sin α₀) ∨₁ ((Real.cos α₀ * Real.sin σ ≡ b₁) ∨₁ (Real.cos α₀ * Real.sin σ ≡ b₂)) → σ ∈ D)
+division_points α₀ T b₁ b₂ p r c T0 pr =
+    let Tc : 𝟘 < T * Real.cos α₀ = by_real (T0 ✕ c) (reify reals) tt in
+    let one : (σ : ℝ) → T * Real.cos α₀ * Real.cos σ ≡ Real.sin α₀ → Real.cos σ ≡ Real.sin α₀ / (T * Real.cos α₀) = λ σ e.
+          let h : Real.sin α₀ / (T * Real.cos α₀) * (T * Real.cos α₀) ≡ Real.sin α₀ = field_simp (in_field ℝ ⨾ ne_of_gt T0 ⨾ ne_of_gt c) (reify terms) found tt in
+          mul_right_cancel₀ (ne_of_gt Tc) (by_real （ e ， h ） (reify reals) tt) in
+    let sine : (b σ : ℝ) → Real.cos α₀ * Real.sin σ ≡ b → Real.cos (π / # 2 - σ) ≡ b / Real.cos α₀ = λ b σ e.
+          let h : b / Real.cos α₀ * Real.cos α₀ ≡ b = field_simp (in_field ℝ ⨾ ne_of_gt c) (reify terms) found tt in
+          Real.cos-pi-div-two-sub σ ∙ mul_right_cancel₀ (ne_of_gt c) (by_real （ e ， h ） (reify reals) tt) in
+    let back : Finset ℝ → Finset ℝ = Finset.image (λ (x : ℝ). π / # 2 - x) in
+    let flip : (σ : ℝ) → π / # 2 - (π / # 2 - σ) ≡ σ = λ σ. by_real tt (reify reals) tt in
+    obtain (finite_cosine (Real.sin α₀ / (T * Real.cos α₀)) p r) λ A hA.
+    obtain (finite_cosine (b₁ / Real.cos α₀) (π / # 2 - r) (π / # 2 - p)) λ B hB.
+    obtain (finite_cosine (b₂ / Real.cos α₀) (π / # 2 - r) (π / # 2 - p)) λ C hC.
+    obtain (finite_cosine (Real.cos p) p r) λ P hP.
+    obtain (finite_cosine (Real.cos r) p r) λ R hR.
+      ∣ (A ∪ (back B ∪ (back C ∪ (P ∪ R))),
+        ((Finset.mem-union.1 (or_inr (Finset.mem-union.1 (or_inr (Finset.mem-union.1 (or_inr (Finset.mem-union.1 (or_inl (hP p le_rfl pr refl)))))))),
+          Finset.mem-union.1 (or_inr (Finset.mem-union.1 (or_inr (Finset.mem-union.1 (or_inr (Finset.mem-union.1 (or_inr (hR r pr le_rfl refl))))))))),
+          λ σ u v h.
+            let u' : π / # 2 - r ≤ π / # 2 - σ = by_real v (reify reals) tt in
+            let v' : π / # 2 - σ ≤ π / # 2 - p = by_real u (reify reals) tt in
+            or_elim h
+              (λ e. Finset.mem-union.1 (or_inl (hA σ u v (one σ e))))
+              λ h'. or_elim h'
+                (λ e. Finset.mem-union.1 (or_inr (Finset.mem-union.1 (or_inl
+                    (Finset.mem-image.1 ∣ (π / # 2 - σ, (hB (π / # 2 - σ) u' v' (sine b₁ σ e), flip σ)) ∣₁)))))
+                λ e. Finset.mem-union.1 (or_inr (Finset.mem-union.1 (or_inr (Finset.mem-union.1 (or_inl
+                    (Finset.mem-image.1 ∣ (π / # 2 - σ, (hC (π / # 2 - σ) u' v' (sine b₂ σ e), flip σ)) ∣₁)))))))) ∣₁

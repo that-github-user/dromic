@@ -1,0 +1,56 @@
+-- Rolle's theorem, applied several times: a function with four zeros, and a function with five zeros.
+from crossings.Remainder use mean_value
+from mathlib.Algebra.GroupWithZero.Defs use mul_left_cancel₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_lt, le_refl, le_trans, ne_of_gt
+from mathlib.Prelude.Base use -◌, obtain, ∃, ◌*◌, ◌-◌, ◌<◌, ◌≡◌, ◌≤◌, 𝟘
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+
+-- body
+pub rolle : (f f' : ℝ → ℝ) (x y : ℝ) → x < y → ((t : ℝ) → x ≤ t → t ≤ y → HasDerivAt f (f' t) t) → f x ≡ 𝟘 → f y ≡ 𝟘 → ∃ λ (c : ℝ). (x < c × c < y) × f' c ≡ 𝟘
+rolle f f' x y l d p q =
+    obtain (mean_value f f' x y l d) λ c k.
+      let n : 𝟘 < y - x = by_real l (reify reals) tt in
+      let e : (y - x) * f' c ≡ (y - x) * 𝟘 = by_real （ k.1 ， p ， q ） (reify reals) tt in
+      ∣ (c, (k.0, mul_left_cancel₀ (ne_of_gt n) e)) ∣₁
+
+-- the closed interval from a to b
+abbrev pub Span : ℝ → ℝ → ℝ → Type 0
+Span a b t = a ≤ t × t ≤ b
+
+mod _ {a b : ℝ} (f f₁ f₂ f₃ : ℝ → ℝ) (d : (t : ℝ) → Span a b t → HasDerivAt f (f₁ t) t) (d₁ : (t : ℝ) → Span a b t → HasDerivAt f₁ (f₂ t) t) (d₂ : (t : ℝ) → Span a b t → HasDerivAt f₂ (f₃ t) t) where
+  -- Four zeros of f give a zero of each of the next three derivatives.
+  pub four_zeros : (x₁ x₂ x₃ x₄ : ℝ) → a ≤ x₁ → x₁ < x₂ → x₂ < x₃ → x₃ < x₄ → x₄ ≤ b → (f x₁ ≡ 𝟘 × f x₂ ≡ 𝟘) × (f x₃ ≡ 𝟘 × f x₄ ≡ 𝟘)
+      → (∃ λ (u : ℝ). Span a b u × f₁ u ≡ 𝟘) × (∃ λ (u : ℝ). Span a b u × f₂ u ≡ 𝟘) × (∃ λ (u : ℝ). Span a b u × f₃ u ≡ 𝟘)
+  four_zeros x₁ x₂ x₃ x₄ l₀ l₁ l₂ l₃ l₄ z =
+      let in₁ : (t : ℝ) → x₁ ≤ t → t ≤ x₄ → Span a b t = λ t p q. (le_trans l₀ p, le_trans q l₄) in
+      obtain (rolle f f₁ x₁ x₂ l₁ (λ t p q. d t (in₁ t p (by_real （ q ， l₂ ， l₃ ） (reify reals) tt))) z.0.0 z.0.1) λ c₁ k₁.
+      obtain (rolle f f₁ x₂ x₃ l₂ (λ t p q. d t (in₁ t (by_real （ p ， l₁ ） (reify reals) tt) (by_real （ q ， l₃ ） (reify reals) tt))) z.0.1 z.1.0) λ c₂ k₂.
+      obtain (rolle f f₁ x₃ x₄ l₃ (λ t p q. d t (in₁ t (by_real （ p ， l₁ ， l₂ ） (reify reals) tt) q)) z.1.0 z.1.1) λ c₃ k₃.
+      let m₁ : c₁ < c₂ = by_real （ k₁.0.1 ， k₂.0.0 ） (reify reals) tt in let m₂ : c₂ < c₃ = by_real （ k₂.0.1 ， k₃.0.0 ） (reify reals) tt in
+      let in₂ : (t : ℝ) → c₁ ≤ t → t ≤ c₃ → Span a b t = λ t p q. in₁ t (by_real （ p ， k₁.0.0 ） (reify reals) tt) (by_real （ q ， k₃.0.1 ） (reify reals) tt) in
+      obtain (rolle f₁ f₂ c₁ c₂ m₁ (λ t p q. d₁ t (in₂ t p (by_real （ q ， m₂ ） (reify reals) tt))) k₁.1 k₂.1) λ e₁ n₁.
+      obtain (rolle f₁ f₂ c₂ c₃ m₂ (λ t p q. d₁ t (in₂ t (by_real （ p ， m₁ ） (reify reals) tt) q)) k₂.1 k₃.1) λ e₂ n₂.
+      let r₁ : e₁ < e₂ = by_real （ n₁.0.1 ， n₂.0.0 ） (reify reals) tt in
+      let in₃ : (t : ℝ) → e₁ ≤ t → t ≤ e₂ → Span a b t = λ t p q. in₂ t (by_real （ p ， n₁.0.0 ） (reify reals) tt) (by_real （ q ， n₂.0.1 ） (reify reals) tt) in
+      obtain (rolle f₂ f₃ e₁ e₂ r₁ (λ t p q. d₂ t (in₃ t p q)) n₁.1 n₂.1) λ g k.
+      (∣ (c₁, (in₂ c₁ (le_refl _) (by_real （ m₁ ， m₂ ） (reify reals) tt), k₁.1)) ∣₁, ∣ (e₁, (in₃ e₁ (le_refl _) (le_of_lt r₁), n₁.1)) ∣₁, ∣ (g, (in₃ g (le_of_lt k.0.0) (le_of_lt k.0.1), k.1)) ∣₁)
+
+mod _ {a b : ℝ} (f f₁ f₂ f₃ f₄ : ℝ → ℝ) (d : (t : ℝ) → Span a b t → HasDerivAt f (f₁ t) t) (d₁ : (t : ℝ) → Span a b t → HasDerivAt f₁ (f₂ t) t) (d₂ : (t : ℝ) → Span a b t → HasDerivAt f₂ (f₃ t) t) (d₃ : (t : ℝ) → Span a b t → HasDerivAt f₃ (f₄ t) t) where
+  -- Five zeros of f give a zero of the fourth derivative.
+  pub five_zeros : (x₁ x₂ x₃ x₄ x₅ : ℝ) → (a ≤ x₁ × x₁ < x₂) × (x₂ < x₃ × x₃ < x₄) × (x₄ < x₅ × x₅ ≤ b) → (f x₁ ≡ 𝟘 × f x₂ ≡ 𝟘) × (f x₃ ≡ 𝟘 × f x₄ ≡ 𝟘) × f x₅ ≡ 𝟘
+      → ∃ λ (u : ℝ). Span a b u × f₄ u ≡ 𝟘
+  five_zeros x₁ x₂ x₃ x₄ x₅ l z =
+      let l₁ = l.0.1 in let l₂ = l.1.0 in let l₃ = l.1.1 in let l₄ = l.2.0 in
+      let in₁ : (t : ℝ) → x₁ ≤ t → t ≤ x₅ → Span a b t = λ t p q. (le_trans l.0.0 p, le_trans q l.2.1) in
+      obtain (rolle f f₁ x₁ x₂ l₁ (λ t p q. d t (in₁ t p (by_real （ q ， l₂ ， l₃ ， l₄ ） (reify reals) tt))) z.0.0 z.0.1) λ c₁ k₁.
+      obtain (rolle f f₁ x₂ x₃ l₂ (λ t p q. d t (in₁ t (by_real （ p ， l₁ ） (reify reals) tt) (by_real （ q ， l₃ ， l₄ ） (reify reals) tt))) z.0.1 z.1.0) λ c₂ k₂.
+      obtain (rolle f f₁ x₃ x₄ l₃ (λ t p q. d t (in₁ t (by_real （ p ， l₁ ， l₂ ） (reify reals) tt) (by_real （ q ， l₄ ） (reify reals) tt))) z.1.0 z.1.1) λ c₃ k₃.
+      obtain (rolle f f₁ x₄ x₅ l₄ (λ t p q. d t (in₁ t (by_real （ p ， l₁ ， l₂ ， l₃ ） (reify reals) tt) q)) z.1.1 z.2) λ c₄ k₄.
+      (four_zeros f₁ f₂ f₃ f₄ d₁ d₂ d₃ c₁ c₂ c₃ c₄ (by_real （ l.0.0 ， k₁.0.0 ） (reify reals) tt) (by_real （ k₁.0.1 ， k₂.0.0 ） (reify reals) tt) (by_real （ k₂.0.1 ， k₃.0.0 ） (reify reals) tt) (by_real （ k₃.0.1 ， k₄.0.0 ） (reify reals) tt)
+        (by_real （ l.2.1 ， k₄.0.1 ） (reify reals) tt) ((k₁.1, k₂.1), (k₃.1, k₄.1))).2

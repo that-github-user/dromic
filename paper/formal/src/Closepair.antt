@@ -1,0 +1,247 @@
+-- Two points that are close to each other: with sin (σ/2) = μ ≤ β/4 and j = 1/μ the derivatives of S = sin α₀ are small in comparison with powers of M = β j.
+from crossings.Azimuth use S_pos, S_top, cosec_is, cosec_pos, ex_is, sine_pos, sine_sq
+unfoldable from crossings.Azimuth use S₀, S₁, S₂, S₃, S₄, cosec, cotan, sine
+from crossings.Chord use root_le
+from crossings.Latitudes use Latitudes, product_top
+from crossings.Moments use abs_times
+from crossings.Sizes use abs_prod
+from crossings.Turn use inside, xy
+unfoldable from crossings.Turn use cosine, ex, ey
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_nonneg, abs_of_nonneg, abs_of_pos, le-abs_self, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use mul-pos, mul_nonneg
+from mathlib.Algebra.Order.Ring.Abs use abs-mul
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use lt-or-ge
+from mathlib.Order.Defs.PartialOrder use le_of_lt, le_refl
+from mathlib.Prelude.Base use -◌, ap, ap₂, or_elim, refl, sym, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, terms, ◌✕◌
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cos-le-one, sin, sin-sq-add-cos-sq
+
+-- body
+pub root_top' : (a b : ℝ) → 𝟘 ≤ b → a * a ≤ b * b → a ≤ b
+root_top' a b b0 h = root_le a b b0 h
+
+mod _ (P : Latitudes) {h μ j : ℝ} (a : 𝟘 < h) (b : h < π) (m0 : 𝟘 < μ) (mm : # 2 * (μ * μ) ≡ 𝟙 - cosine P h) (mj : μ * j ≡ 𝟙) (close : # 4 * μ ≤ P.β) (small : P.β < 𝟙) where
+  abbrev M : ℝ
+  M = P.β * j
+
+  abbrev k : ℝ
+  k = cosec P h
+
+  j0 : 𝟘 < j
+  j0 = or_elim (lt-or-ge 𝟘 j) (λ l. l) λ g. by_real （ mj ， le_of_lt m0 ✕ (let q : 𝟘 ≤ - j = by_real g (reify reals) tt in q) ） (reify reals) tt
+
+  k0 : 𝟘 < cosec P h
+  k0 = cosec_pos P (inside P a b)
+
+  mu_top : μ ≤ 𝟙 / # 4
+  mu_top = by_real （ close ， small ） (reify reals) tt
+
+  mu_sq : μ * μ ≤ 𝟙 / # 16
+  mu_sq = by_real （ (let q : 𝟘 ≤ 𝟙 / # 4 - μ = by_real mu_top (reify reals) tt in q) ✕ le_of_lt m0 ， mu_top ） (reify reals) tt
+
+  pub M4 : # 4 ≤ P.β * j
+  M4 = by_real （ (let q : 𝟘 ≤ P.β - # 4 * μ = by_real close (reify reals) tt in q) ✕ le_of_lt j0 ， mj ） (reify reals) tt
+
+  cos0 : 𝟘 ≤ cosine P h
+  cos0 = by_real （ mm ， mu_sq ） (reify reals) tt
+
+  -- 1 / sin² σ ≤ (4/15) / μ²
+  k_sq : cosec P h * cosec P h ≤ # 4 / # 15 * (j * j)
+  k_sq =
+      let n = sine P h in let C = cosine P h in
+      let e1 : n * n ≡ # 4 * (μ * μ * (𝟙 - μ * μ)) = by_real （ sine_sq P (inside P a b) ， ap (λ (r : ℝ). r * (𝟙 + C)) mm ， ap (λ (r : ℝ). # 2 * (μ * μ) * r) mm ） (reify reals) tt in
+      let e2 : # 15 / # 4 * (μ * μ) ≤ n * n = by_real （ e1 ， (let q : 𝟘 ≤ μ * μ = by_real tt (reify reals) tt in q) ✕ (let q : 𝟘 ≤ 𝟙 / # 16 - μ * μ = by_real mu_sq (reify reals) tt in q) ） (reify reals) tt in
+      let nk : n * k * (n * k) ≡ 𝟙 = ap₂ (λ (x y : ℝ). x * y) (cosec_is P (inside P a b)) (cosec_is P (inside P a b)) ∙ by_real tt (reify reals) tt in
+      let kj : 𝟘 ≤ k * k * (j * j) = by_real tt (reify reals) tt in
+      by_real （ (let q : 𝟘 ≤ n * n - # 15 / # 4 * (μ * μ) = by_real e2 (reify reals) tt in q) ✕ kj ， ap (λ (r : ℝ). j * j * r) nk ， ap₂ (λ (x y : ℝ). k * k * (x * y)) mj mj ） (reify reals) tt
+
+  pub k_top : cosec P h ≤ # 1033 / # 2000 * j
+  k_top = root_le k (# 1033 / # 2000 * j) (by_real j0 (reify reals) tt) (by_real （ k_sq ， (let q : 𝟘 ≤ j * j = by_real tt (reify reals) tt in q) ） (reify reals) tt)
+
+  -- x = β² sin h ≤ 2 β μ
+  x_top : ex P h ≤ # 2 * (P.β * μ)
+  unfolding ex
+  x_top =
+      let c = Real.cos h in let s = Real.sin h in let β = P.β in
+      let w0 : 𝟘 < β * β = mul-pos P.β0 P.β0 in
+      let q : 𝟘 ≤ 𝟙 - c = by_real (Real.cos-le-one h) (reify reals) tt in
+      let m1 : β * β * (𝟙 - c) ≤ # 2 * (μ * μ) = unfold cosine in (by_real （ mm ， product_top P ， le-abs_self (P.s * P.t) ） (reify reals) tt) in
+      root_le (β * β * s) (# 2 * (β * μ)) (by_real (P.β0 ✕ m0) (reify reals) tt)
+        (by_real （ Real.sin-sq-add-cos-sq h ✕ (let q : 𝟘 ≤ β * β * (β * β) = by_real tt (reify reals) tt in q) ， (mul_nonneg q q) ✕ (let q : 𝟘 ≤ β * β * (β * β) = by_real tt (reify reals) tt in q) ， (let q : 𝟘 ≤ # 2 * (μ * μ) - β * β * (𝟙 - c) = by_real m1 (reify reals) tt in q) ✕ le_of_lt w0 ） (reify reals) tt)
+
+  s0 : 𝟘 < S₀ P h
+  s0 = S_pos P a b
+
+  -- S / sin σ ≤ (8/15) M
+  pub Sk_top : S₀ P h * cosec P h ≤ # 8 / # 15 * (P.β * j)
+  Sk_top =
+      let x = ex P h in let e : S₀ P h ≡ x * k = unfold S₀ in refl in
+      let x0 : 𝟘 ≤ x = by_real （ ex_is P (inside P a b) ， s0 ✕ sine_pos P (inside P a b) ） (reify reals) tt in
+      by_real （ ap (λ (r : ℝ). r * k) e ， x0 ✕ (let q : 𝟘 ≤ # 4 / # 15 * (j * j) - k * k = by_real k_sq (reify reals) tt in q) ， (let q : 𝟘 ≤ # 2 * (P.β * μ) - x = by_real x_top (reify reals) tt in q) ✕ (let q : 𝟘 ≤ j * j = by_real tt (reify reals) tt in q) ， ap (λ (r : ℝ). P.β * j * r) mj ） (reify reals) tt
+
+  pub Sk_low : 𝟘 ≤ S₀ P h * cosec P h
+  Sk_low = le_of_lt (mul-pos s0 k0)
+
+  cot_low : 𝟘 ≤ cotan P h
+  unfolding cotan
+  cot_low = mul_nonneg cos0 (le_of_lt k0)
+
+  cot_top : cotan P h ≤ cosec P h
+  unfolding cotan
+  cot_top = by_real ((let q : 𝟘 ≤ 𝟙 - cosine P h = by_real （ mm ， (let q : 𝟘 ≤ μ * μ = by_real tt (reify reals) tt in q) ） (reify reals) tt in q) ✕ le_of_lt k0) (reify reals) tt
+
+  -- S₁ sin³ σ = C (s - t)² - s t (1 - C)²
+  S₁_is : S₁ P h ≡ cosec P h * cosec P h * cosec P h * (cosine P h * ((P.s - P.t) * (P.s - P.t)) - P.s * P.t * ((𝟙 - cosine P h) * (𝟙 - cosine P h)))
+  unfolding S₁ S₀ cotan
+  S₁_is =
+      let C = cosine P h in let x = ex P h in let y = ey P h in let n = sine P h in let s = P.s in let t = P.t in
+      let nk : n * k * (n * k) ≡ 𝟙 = ap₂ (λ (x y : ℝ). x * y) (cosec_is P (inside P a b)) (cosec_is P (inside P a b)) ∙ by_real tt (reify reals) tt in
+      let kk : k * k * (𝟙 - C * C) ≡ 𝟙 = ap (λ (r : ℝ). k * k * r) (sym (sine_sq P (inside P a b))) ∙ (let q : k * k * (n * n) ≡ n * k * (n * k) = by_ring (reify terms) tt in q) ∙ nk in
+      let Cy : y ≡ C - s * t = unfold cosine ey in (by_real tt (reify reals) tt) in
+      let X : x * x ≡ (𝟙 - s * s) * (𝟙 - t * t) - (C - s * t) * (C - s * t) = by_real （ P.is ， xy P h ， ap₂ (λ (u v : ℝ). u * v) Cy Cy ） (reify reals) tt in
+      let e1 : y * k - x * k * (x * k) * (C * k) ≡ k * (C - s * t) - k * k * k * C * ((𝟙 - s * s) * (𝟙 - t * t) - (C - s * t) * (C - s * t)) =
+            by_real （ ap (λ (r : ℝ). r * k) Cy ， ap (λ (r : ℝ). k * k * k * C * r) X ） (reify reals) tt in
+      e1 ∙ by_real (ap (λ (r : ℝ). k * (C - s * t) * r) kk) (reify reals) tt
+
+  S₁_high : S₁ P h ≤ P.β * P.β * cosec P h
+  unfolding S₁
+  S₁_high =
+      let y1 : ey P h ≤ P.β * P.β = unfold ey in (by_real ((let q : 𝟘 ≤ 𝟙 - Real.cos h = by_real (Real.cos-le-one h) (reify reals) tt in q) ✕ (let q : 𝟘 ≤ P.β * P.β = by_real tt (reify reals) tt in q)) (reify reals) tt) in
+      by_real （ cot_low ✕ (let q : 𝟘 ≤ S₀ P h * S₀ P h = by_real tt (reify reals) tt in q) ， (let q : 𝟘 ≤ P.β * P.β - ey P h = by_real y1 (reify reals) tt in q) ✕ le_of_lt k0 ） (reify reals) tt
+
+  -- S₁ ≥ - (14/25) μ
+  pub S₁_low : - (# 14 / # 25 * μ) ≤ S₁ P h
+  S₁_low =
+      let C = cosine P h in let p = P.s * P.t in
+      let k3 : 𝟘 ≤ k * k * k = mul_nonneg (mul_nonneg (le_of_lt k0) (le_of_lt k0)) (le_of_lt k0) in
+      let p1 : p ≤ 𝟙 = by_real （ product_top P ， le-abs_self p ， (let q : 𝟘 ≤ P.β * P.β = by_real tt (reify reals) tt in q) ） (reify reals) tt in
+      let v : (𝟙 - C) * (𝟙 - C) ≡ # 4 * (μ * μ * (μ * μ)) = by_real (ap₂ (λ (x y : ℝ). x * y) (sym mm) (sym mm)) (reify reals) tt in
+      let q1 : - (# 4 * (μ * μ * (μ * μ))) ≤ C * ((P.s - P.t) * (P.s - P.t)) - p * ((𝟙 - C) * (𝟙 - C)) =
+            by_real （ cos0 ✕ (let q : 𝟘 ≤ (P.s - P.t) * (P.s - P.t) = by_real tt (reify reals) tt in q) ， v ， (let q : 𝟘 ≤ 𝟙 - p = by_real p1 (reify reals) tt in q) ✕ (let q : 𝟘 ≤ (𝟙 - C) * (𝟙 - C) = by_real tt (reify reals) tt in q) ） (reify reals) tt in
+      let L = # 1033 / # 2000 * j in
+      let l0 : 𝟘 ≤ L = by_real j0 (reify reals) tt in let dk : 𝟘 ≤ L - k = by_real k_top (reify reals) tt in
+      let kk : k * k ≤ L * L = by_real （ dk ✕ l0 ， dk ✕ le_of_lt k0 ） (reify reals) tt in
+      let kkk : k * k * k ≤ L * L * L = by_real （ (let q : 𝟘 ≤ L * L - k * k = by_real kk (reify reals) tt in q) ✕ le_of_lt k0 ， dk ✕ (mul_nonneg l0 l0) ） (reify reals) tt in
+      let m4 : 𝟘 ≤ μ * μ * (μ * μ) = by_real tt (reify reals) tt in
+      let one3 : j * j * j * (μ * μ * (μ * μ)) ≡ μ = (let q : j * j * j * (μ * μ * (μ * μ)) ≡ μ * j * (μ * j) * (μ * j) * μ = by_ring (reify terms) tt in q) ∙ ap (λ (r : ℝ). r * r * r * μ) mj ∙ by_real tt (reify reals) tt in
+      by_real （ S₁_is ， k3 ✕ (let q : 𝟘 ≤ C * ((P.s - P.t) * (P.s - P.t)) - p * ((𝟙 - C) * (𝟙 - C)) + # 4 * (μ * μ * (μ * μ)) = by_real q1 (reify reals) tt in q) ， (let q : 𝟘 ≤ L * L * L - k * k * k = by_real kkk (reify reals) tt in q) ✕ m4 ， one3 ， m0 ） (reify reals) tt
+
+  pub S₁_abs : ∣ S₁ P h ∣ ≤ # 1033 / # 2000 * (P.β * (P.β * j))
+  S₁_abs =
+      let β0 = P.β0 in let w0 : 𝟘 ≤ P.β * P.β = by_real tt (reify reals) tt in
+      by_real （ S₁_high ， S₁_low ， w0 ✕ (let q : 𝟘 ≤ # 1033 / # 2000 * j - k = by_real k_top (reify reals) tt in q) ， β0 ✕ (let q : 𝟘 ≤ P.β * j - # 4 = by_real M4 (reify reals) tt in q) ， close ， β0 ） (reify reals) tt
+
+  -- |S₁| / sin σ ≤ (4/15) M²
+  pub S₁k_top : ∣ S₁ P h ∣ * cosec P h ≤ # 4 / # 15 * (P.β * j * (P.β * j))
+  S₁k_top =
+      let w0 : 𝟘 ≤ P.β * P.β = by_real tt (reify reals) tt in
+      let up : S₁ P h * k ≤ # 4 / # 15 * (P.β * j * (P.β * j)) = by_real （ (let q : 𝟘 ≤ P.β * P.β * k - S₁ P h = by_real S₁_high (reify reals) tt in q) ✕ le_of_lt k0 ， w0 ✕ (let q : 𝟘 ≤ # 4 / # 15 * (j * j) - k * k = by_real k_sq (reify reals) tt in q) ） (reify reals) tt in
+      let mk : μ * k ≤ 𝟙 = by_real （ le_of_lt m0 ✕ (let q : 𝟘 ≤ # 1033 / # 2000 * j - k = by_real k_top (reify reals) tt in q) ， mj ） (reify reals) tt in
+      let mm16 : # 16 ≤ P.β * j * (P.β * j) = by_real （ M4 ， (let q : 𝟘 ≤ P.β * j - # 4 = by_real M4 (reify reals) tt in q) ✕ (let q : 𝟘 ≤ P.β * j - # 4 = by_real M4 (reify reals) tt in q) ） (reify reals) tt in
+      let down : - (S₁ P h * k) ≤ # 4 / # 15 * (P.β * j * (P.β * j)) = by_real （ (let q : 𝟘 ≤ S₁ P h + # 14 / # 25 * μ = by_real S₁_low (reify reals) tt in q) ✕ le_of_lt k0 ， mk ， mm16 ） (reify reals) tt in
+      let e : ∣ S₁ P h * k ∣ ≡ ∣ S₁ P h ∣ * k = abs-mul (S₁ P h) k ∙ ap (λ (r : ℝ). ∣ S₁ P h ∣ * r) (abs_of_pos k0) in
+      by_real （ e ， up ， down ） (reify reals) tt
+
+  sig0 : 𝟘 ≤ ∣ S₁ P h ∣
+  sig0 = abs_nonneg (S₁ P h)
+
+  Mpos : 𝟘 ≤ P.β * j
+  Mpos = by_real M4 (reify reals) tt
+
+  pub S_one : S₀ P h ≤ 𝟙
+  S_one = by_real （ S_top P (inside P a b) ， small ） (reify reals) tt
+
+  SS_one : S₀ P h * S₀ P h ≤ 𝟙
+  SS_one = by_real （ (let q : 𝟘 ≤ 𝟙 - S₀ P h = by_real S_one (reify reals) tt in q) ✕ le_of_lt s0 ， S_one ） (reify reals) tt
+
+  -- A factor S cot σ and a factor S / sin σ.
+  Sc_low : 𝟘 ≤ S₀ P h * cotan P h
+  Sc_low = mul_nonneg (le_of_lt s0) cot_low
+
+  Sc_top : S₀ P h * cotan P h ≤ # 8 / # 15 * (P.β * j)
+  Sc_top = by_real （ Sk_top ， le_of_lt s0 ✕ (let q : 𝟘 ≤ k - cotan P h = by_real cot_top (reify reals) tt in q) ） (reify reals) tt
+
+  SkSk_low : 𝟘 ≤ S₀ P h * cosec P h * (S₀ P h * cosec P h)
+  SkSk_low = mul_nonneg Sk_low Sk_low
+
+  SkSk_top : S₀ P h * cosec P h * (S₀ P h * cosec P h) ≤ # 64 / # 225 * (P.β * j * (P.β * j))
+  SkSk_top = let d : 𝟘 ≤ # 8 / # 15 * (P.β * j) - S₀ P h * k = by_real Sk_top (reify reals) tt in by_real （ d ✕ Sk_low ， d ✕ Mpos ） (reify reals) tt
+
+  -- |S₁| cot σ
+  S₁c_low : 𝟘 ≤ ∣ S₁ P h ∣ * cotan P h
+  S₁c_low = mul_nonneg sig0 cot_low
+
+  S₁c_top : ∣ S₁ P h ∣ * cotan P h ≤ # 4 / # 15 * (P.β * j * (P.β * j))
+  S₁c_top = by_real （ S₁k_top ， sig0 ✕ (let q : 𝟘 ≤ k - cotan P h = by_real cot_top (reify reals) tt in q) ） (reify reals) tt
+
+  around : (q : ℝ) → ∣ q * (𝟙 - # 3 * (S₀ P h * S₀ P h)) ∣ ≤ # 2 * ∣ q ∣
+  around q =
+      let f : ∣ 𝟙 - # 3 * (S₀ P h * S₀ P h) ∣ ≤ # 2 = by_real （ SS_one ， (let q : 𝟘 ≤ S₀ P h * S₀ P h = by_real tt (reify reals) tt in q) ） (reify reals) tt in
+      by_real (abs_prod q (𝟙 - # 3 * (S₀ P h * S₀ P h)) ∣ q ∣ (# 2) (le_refl _) f) (reify reals) tt
+
+  with_abs : (p q r B : ℝ) → 𝟘 ≤ ∣ p ∣ * r → ∣ p ∣ * r ≤ B → 𝟘 ≤ r → ∣ q * (p * r) ∣ ≤ ∣ q ∣ * B
+  with_abs p q r B l t r0 =
+      abs_prod q (p * r) ∣ q ∣ B (le_refl _) (by_real （ abs-mul p r ， ap (λ (x : ℝ). ∣ p ∣ * x) (abs_of_nonneg r0) ， t ） (reify reals) tt)
+
+  pub S₂_abs : ∣ S₂ P h ∣ ≤ S₀ P h + # 8 / # 5 * (P.β * j * ∣ S₁ P h ∣)
+  unfolding S₂
+  S₂_abs =
+      let u1 : ∣ S₀ P h * (𝟙 - S₀ P h * S₀ P h) ∣ ≤ S₀ P h = by_real （ le_of_lt s0 ✕ (let q : 𝟘 ≤ 𝟙 - S₀ P h * S₀ P h = by_real SS_one (reify reals) tt in q) ， le_of_lt s0 ✕ (let q : 𝟘 ≤ S₀ P h * S₀ P h = by_real tt (reify reals) tt in q) ， s0 ） (reify reals) tt in
+      let u2 = abs_times (S₁ P h) (S₀ P h * cotan P h) ∣ S₁ P h ∣ (# 8 / # 15 * (P.β * j)) (le_refl _) Sc_low Sc_top in
+      by_real （ u1 ， u2 ） (reify reals) tt
+
+  pub S₃_abs : ∣ S₃ P h ∣ ≤ ∣ S₁ P h ∣ * (# 2 + # 316 / # 75 * (P.β * j * (P.β * j))) + # 8 / # 5 * (P.β * j * S₀ P h)
+  unfolding S₃
+  S₃_abs =
+      let u1 = around (S₁ P h) in
+      let u2 = with_abs (S₁ P h) (S₁ P h) (cotan P h) (# 4 / # 15 * (P.β * j * (P.β * j))) S₁c_low S₁c_top cot_low in
+      let u3 = abs_times (S₂ P h) (S₀ P h * cotan P h) ∣ S₂ P h ∣ (# 8 / # 15 * (P.β * j)) (le_refl _) Sc_low Sc_top in
+      let u4 = abs_times (S₁ P h) (S₀ P h * k * (S₀ P h * k)) ∣ S₁ P h ∣ (# 64 / # 225 * (P.β * j * (P.β * j))) (le_refl _) SkSk_low SkSk_top in
+      let v3 : # 8 / # 15 * (P.β * j) * ∣ S₂ P h ∣ ≤ # 8 / # 15 * (P.β * j) * (S₀ P h + # 8 / # 5 * (P.β * j * ∣ S₁ P h ∣)) = by_real (Mpos ✕ (let q : 𝟘 ≤ S₀ P h + # 8 / # 5 * (P.β * j * ∣ S₁ P h ∣) - ∣ S₂ P h ∣ = by_real S₂_abs (reify reals) tt in q)) (reify reals) tt in
+      by_real （ u1 ， u2 ， u3 ， u4 ， v3 ） (reify reals) tt
+
+  MM0 : 𝟘 ≤ P.β * j * (P.β * j)
+  MM0 = mul_nonneg Mpos Mpos
+
+  MMM0 : 𝟘 ≤ P.β * j * (P.β * j) * (P.β * j)
+  MMM0 = mul_nonneg MM0 Mpos
+
+  pub S₁_flat : ∣ S₁ P h ∣ ≤ # 1033 / # 2000 * (P.β * j)
+  S₁_flat = by_real （ S₁_abs ， Mpos ✕ (let q : 𝟘 ≤ 𝟙 - P.β = by_real small (reify reals) tt in q) ） (reify reals) tt
+
+  pub S₄_abs : ∣ S₄ P h ∣ ≤ S₀ P h * (# 2 + # 20 / # 3 * (P.β * j * (P.β * j))) + ∣ S₁ P h ∣ * (# 19 / # 2 * (P.β * j) + # 1551 / # 100 * (P.β * j * (P.β * j) * (P.β * j)))
+  unfolding S₄
+  S₄_abs =
+      let S = S₀ P h in let T = S₁ P h in let c = cotan P h in let M = P.β * j in let s = ∣ T ∣ in let z = ∣ S₂ P h ∣ in let y = ∣ S₃ P h ∣ in
+      let SS = S * S in let SS0 : 𝟘 ≤ SS = by_real tt (reify reals) tt in
+      let u1 = around (S₂ P h) in
+      let u2 : ∣ S * T * T ∣ ≤ # 1033 / # 2000 * (M * s) =
+            by_real （ abs_prod T (S * T) s s (le_refl _) (by_real (abs_times T S s 𝟙 (le_refl _) (le_of_lt s0) S_one) (reify reals) tt) ， sig0 ✕ (let q : 𝟘 ≤ # 1033 / # 2000 * M - s = by_real S₁_flat (reify reals) tt in q) ） (reify reals) tt in
+      let u3 = with_abs T (S₂ P h) c (# 4 / # 15 * (M * M)) S₁c_low S₁c_top cot_low in
+      let u4 = abs_times (S₃ P h) (S * c) y (# 8 / # 15 * M) (le_refl _) Sc_low Sc_top in
+      let Sk = S * k in
+      let g1 : ∣ T * k ∣ ≤ # 4 / # 15 * (M * M) = by_real （ abs-mul T k ， ap (λ (r : ℝ). s * r) (abs_of_pos k0) ， S₁k_top ） (reify reals) tt in
+      let g2 : ∣ Sk ∣ ≤ # 8 / # 15 * M = by_real （ Sk_low ， Sk_top ） (reify reals) tt in
+      let u5 : ∣ T * (T * k * Sk) ∣ ≤ s * (# 4 / # 15 * (M * M) * (# 8 / # 15 * M)) = abs_prod T (T * k * Sk) s _ (le_refl _) (abs_prod (T * k) Sk _ _ g1 g2) in
+      let u6 = abs_times (S₂ P h) (Sk * Sk) z (# 64 / # 225 * (M * M)) (le_refl _) SkSk_low SkSk_top in
+      let g3 : ∣ Sk * Sk ∣ ≤ # 64 / # 225 * (M * M) = by_real （ SkSk_low ， SkSk_top ） (reify reals) tt in
+      let g4 : ∣ S * c ∣ ≤ # 8 / # 15 * M = by_real （ Sc_low ， Sc_top ） (reify reals) tt in
+      let u7 : ∣ T * (Sk * Sk * (S * c)) ∣ ≤ s * (# 64 / # 225 * (M * M) * (# 8 / # 15 * M)) = abs_prod T (Sk * Sk * (S * c)) s _ (le_refl _) (abs_prod (Sk * Sk) (S * c) _ _ g3 g4) in
+      let part : ∣ - (S₂ P h * (𝟙 - # 3 * (S * S))) + # 6 * (S * T * T) - # 3 * ((# 3 * (T * S₂ P h) + S * S₃ P h) * c) + (# 9 * (S * T * T) + # 6 * (S * S * S₂ P h)) * (k * k) - # 6 * (S * S * S * T * c * (k * k)) ∣
+            ≤ z * (# 2 + # 308 / # 75 * (M * M)) + # 8 / # 5 * (M * y) + s * (# 31 / # 10 * M + # 2464 / # 1125 * (M * M * M)) =
+            (let p1 : ∣ - (S₂ P h * (𝟙 - # 3 * (S * S))) + # 6 * (S * T * T) - # 9 * (S₂ P h * (T * c)) ∣ ≤ z * (# 2 + # 12 / # 5 * (M * M)) + # 31 / # 10 * (M * s) = by_real （ u1 ， u2 ， u3 ， sig0 ✕ Mpos ） (reify reals) tt in
+             let p2 : ∣ # 9 * (T * (T * k * Sk)) + # 6 * (S₂ P h * (Sk * Sk)) - # 6 * (T * (Sk * Sk * (S * c))) - # 3 * (S₃ P h * (S * c)) ∣ ≤ # 128 / # 75 * (M * M * z) + # 8 / # 5 * (M * y) + # 2464 / # 1125 * (M * M * M * s) = by_real （ u4 ， u5 ， u6 ， u7 ） (reify reals) tt in
+             by_real （ p1 ， p2 ） (reify reals) tt) in
+      let w1 : z * (# 2 + # 308 / # 75 * (M * M)) ≤ (S + # 8 / # 5 * (M * s)) * (# 2 + # 308 / # 75 * (M * M)) =
+            by_real ((let q : 𝟘 ≤ S + # 8 / # 5 * (M * s) - z = by_real S₂_abs (reify reals) tt in q) ✕ (let q : 𝟘 ≤ # 2 + # 308 / # 75 * (M * M) = by_real MM0 (reify reals) tt in q)) (reify reals) tt in
+      let w2 : M * y ≤ M * (s * (# 2 + # 316 / # 75 * (M * M)) + # 8 / # 5 * (M * S)) =
+            by_real (Mpos ✕ (let q : 𝟘 ≤ s * (# 2 + # 316 / # 75 * (M * M)) + # 8 / # 5 * (M * S) - y = by_real S₃_abs (reify reals) tt in q)) (reify reals) tt in
+      by_real （ part ， w1 ， w2 ， sig0 ✕ MMM0 ） (reify reals) tt

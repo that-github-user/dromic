@@ -18,6 +18,8 @@
 
 mod arch;
 pub mod math;
+pub(crate) mod math32;
+pub(crate) mod single;
 
 use core::sync::atomic::{AtomicU8, Ordering};
 
@@ -257,6 +259,22 @@ pub trait SimdF64: Copy + Sized {
     fn round_ties_even(self) -> Self;
     /// Lane-wise IEEE `copysign(self, sign)`.
     fn copysign(self, sign: Self) -> Self;
+    /// The value itself, for the proof of the error bounds.
+    ///
+    /// It states that the value approximates a function of `x` with the given relative error if
+    /// `|x| <= limit` and all operations are exact. `paper/rounding_bound` runs the kernels with
+    /// intervals in place of numbers, checks the limit, and adds the error.
+    #[inline(always)]
+    fn approximates(self, x: Self, limit: f64, error: f64) -> Self {
+        let _ = (x, limit, error);
+        self
+    }
+    /// The value itself. For the same proof it states that the exact number is at most this large.
+    #[inline(always)]
+    fn at_most(self, limit: f64) -> Self {
+        let _ = limit;
+        self
+    }
 
     /// Ordered lane-wise `self == rhs` (`false` if either operand is `NaN`).
     fn cmp_eq(self, rhs: Self) -> Self::Mask;
@@ -295,6 +313,19 @@ pub trait SimdF64: Copy + Sized {
     /// where `k` is an exact integer in `f64` and `m` lies in `[sqrt(0.5), sqrt(2)]`,
     /// using pure-register SIMD integer bit operations.
     fn ln_pos_split(self) -> (Self, Self);
+
+    /// Returns `2^self` for integer-valued `self` in `[-1022, 1023]`. The backends use pure-register
+    /// SIMD integer bit operations.
+    #[inline(always)]
+    fn pow2i(self) -> Self {
+        let mut lanes = [0.0; 8];
+        self.store_unaligned(&mut lanes);
+        for x in &mut lanes[..Self::LANES] {
+            // Adding 2^52 + 1023 leaves the biased exponent in the lowest bits
+            *x = f64::from_bits((*x + 4_503_599_627_371_519.0).to_bits() << 52);
+        }
+        Self::load_unaligned(&lanes)
+    }
 }
 
 /// Generic SIMD kernel executable on any [`SimdF64`] backend via [`dispatch`].
@@ -320,6 +351,22 @@ pub fn dispatch<K: SimdKernel>(kernel: K) -> K::Output {
     // SAFETY: `active_isa()` only ever returns a `CpuIsa` verified via `host_supports(...)`
     // and cached in `ACTIVE_ISA`.
     unsafe { dispatch_isa_unchecked(isa, kernel) }
+}
+
+/// Dispatches `kernel` with a single lane, compiled for the active instruction set.
+///
+/// The results are the same as those of [`dispatch`], bit for bit. A single problem is solved faster
+/// this way than in one lane of a wide register.
+#[allow(unsafe_code)]
+#[inline]
+pub(crate) fn dispatch_single<K: SimdKernel>(kernel: K) -> K::Output {
+    #[cfg(target_arch = "x86_64")]
+    if matches!(active_isa(), CpuIsa::Avx512 | CpuIsa::Avx2Fma) {
+        // SAFETY: `active_isa()` only returns instruction sets verified via `host_supports(...)`, and
+        // AVX-512F includes AVX2 and FMA.
+        return unsafe { run_single(kernel) };
+    }
+    kernel.run::<arch::scalar::ScalarF64>()
 }
 
 /// Dispatches `kernel` to `isa` assuming the caller has already verified `host_supports(isa)`.
@@ -383,6 +430,13 @@ unsafe fn run_avx512<K: SimdKernel>(kernel: K) -> K::Output {
 #[target_feature(enable = "avx2,fma")]
 unsafe fn run_avx2<K: SimdKernel>(kernel: K) -> K::Output {
     kernel.run::<arch::avx2::Avx2F64>()
+}
+
+#[cfg(target_arch = "x86_64")]
+#[allow(unsafe_code)]
+#[target_feature(enable = "avx2,fma")]
+unsafe fn run_single<K: SimdKernel>(kernel: K) -> K::Output {
+    kernel.run::<arch::scalar::ScalarF64>()
 }
 
 #[cfg(target_arch = "aarch64")]

@@ -1,0 +1,149 @@
+-- Local inverses of holomorphic functions, with the bounds in the form in which they are used later.
+from crossings.Slope use im_of, mean_value, re_of, seg
+from mathlib.Algebra.NeZero use one-ne-zero
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_of_nonneg, ∣◌∣
+from mathlib.Analysis.Analytic.Basic use AnalyticAt
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt, deriv
+from mathlib.Analysis.Calculus.FDeriv.Defs use DifferentiableAt
+from mathlib.Analysis.Normed.Group.Basic use dist-eq-norm, norm-add-le, norm-zero, norm_nonneg
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.Normed.Ring.Basic use norm-mul
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Complex.Basic.Complex use ext as Complex-ext
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Filter.Defs use ∀ᶠ
+unfoldable from mathlib.Order.Filter.Defs use EventuallyEqᵖ, Eventuallyᵖ
+from mathlib.Prelude.Base use -◌, El, H, ap, ap₂, in_eq, min, obtain, obtain₂, out_eq, subst, sym, Ω, ∃, ∃₂, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌⁻¹, ◌∈◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, field_simp, found, in_field, terms, ◌✕◌, ◌⨾◌
+from mathlib.Topology.Defs.Filter use 𝓝◌
+from mathlib.Topology.MetricSpace.Pseudo.Defs use ball
+mod AnalyticAt where
+  pub from mathlib.Analysis.Calculus.FDeriv.Analytic.AnalyticAt use has_strict_deriv_at
+  pub from mathlib.Analysis.Calculus.InverseFunctionTheorem.Analytic.AnalyticAt use AnalyticAt-local_inverse
+mod Complex where
+  pub from mathlib.Analysis.Complex.CauchyIntegral.Complex use AnalyticAt-iff_Eventually-DifferentiableAt
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm_real
+  pub from mathlib.Basic.Complex.Basic.Complex use I
+mod ContinuousAt where
+  pub from mathlib.Topology.Continuous.ContinuousAt use Eventually-mem
+mod DifferentiableAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.DifferentiableAt use has_deriv_at
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableAt use differentiable_within_at
+mod DifferentiableOn where
+  pub from mathlib.Analysis.Calculus.FDeriv.Defs.DifferentiableOn use fold
+  pub from mathlib.Analysis.Complex.HasPrimitives.DifferentiableOn use IsExactOn-ball
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use const-add, sub-const
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, congr_of_EventuallyEq, continuous_at, deriv, differentiable_at, id, unique
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Shift.HasDerivAt use comp-const-add
+mod HasStrictDerivAt where
+  pub from mathlib.Analysis.Calculus.InverseFunctionTheorem.Deriv.HasStrictDerivAt use Eventually-LeftInverse, Eventually-RightInverse, local_inverse
+mod IsExactOn where
+  pub from mathlib.Analysis.Complex.HasPrimitives.Complex.IsExactOn use «unfold»
+mod Metric where
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use Eventually-nhds_iff, ball-mem-nhds, mem-ball
+mod Real where
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+
+-- body
+-- A statement that holds near x holds in a small disc around x.
+pub in_disc : {p : ℂ → Ω} {x : ℂ} → ∀ᶠ (𝓝 x) p → ∃ λ (δ : ℝ). 𝟘 < δ × ((y : ℂ) → ‖ y - x ‖ < δ → El (p y))
+in_disc {p} {x} h = obtain (Metric.Eventually-nhds_iff.0 h) λ δ k. ∣ (δ, (k.0, λ y l. k.1 y (subst (λ (r : ℝ). r < δ) (sym (dist-eq-norm y x)) l))) ∣₁
+
+pub from_disc : {p : ℂ → Ω} {x : ℂ} (δ : ℝ) → 𝟘 < δ → ((y : ℂ) → ‖ y - x ‖ < δ → El (p y)) → ∀ᶠ (𝓝 x) p
+from_disc {p} {x} δ d0 h = Metric.Eventually-nhds_iff.1 ∣ (δ, (d0, λ y l. h y (subst (λ (r : ℝ). r < δ) (dist-eq-norm y x) l))) ∣₁
+
+pub near_deriv : {f : ℂ → ℂ} {f' x : ℂ} → HasDerivAt f f' x → (η : ℝ) → 𝟘 < η → ∃ λ (δ : ℝ). 𝟘 < δ × ((y : ℂ) → ‖ y - x ‖ < δ → ‖ f y - f x ‖ < η)
+near_deriv {f} {x = x} d η e0 =
+    obtain (in_disc (ContinuousAt.Eventually-mem (HasDerivAt.continuous_at d) (Metric.ball-mem-nhds (f x) e0))) λ δ h.
+      ∣ (δ, (h.0, λ y l. subst (λ (r : ℝ). r < η) (dist-eq-norm (f y) (f x)) (Metric.mem-ball.0 (h.1 y l)))) ∣₁
+
+-- The derivative depends only on the values near x.
+pub congr_disc : {f f₁ : ℂ → ℂ} {f' x : ℂ} (δ : ℝ) → 𝟘 < δ → HasDerivAt f f' x → ((y : ℂ) → ‖ y - x ‖ < δ → f₁ y ≡ f y) → HasDerivAt f₁ f' x
+unfolding EventuallyEqᵖ Eventuallyᵖ
+congr_disc {f} {f₁} {x = x} δ d0 d h = HasDerivAt.congr_of_EventuallyEq d (from_disc {p = λ y. f₁ y ≡ᵖ f y} δ d0 (λ y l. in_eq (h y l)))
+
+-- A function with the derivative F near x₀, F x₀ ≠ 0, has a local inverse g, written as a function of the increment h of the value.
+pub invert : (G F : ℂ → ℂ) (x₀ : ℂ) (r : ℝ) → 𝟘 < r → ((x : ℂ) → ‖ x - x₀ ‖ < r → HasDerivAt G (F x) x) → F x₀ ≢ 𝟘 → (η : ℝ) → 𝟘 < η
+    → ∃₂ λ (ε : ℝ) (g : ℂ → ℂ). 𝟘 < ε × g 𝟘 ≡ x₀
+        × ((h : ℂ) → ‖ h ‖ < ε → ‖ g h - x₀ ‖ < η × ‖ g h - x₀ ‖ < r × G (g h) ≡ G x₀ + h × F (g h) ≢ 𝟘 × HasDerivAt g (F (g h) ⁻¹) h)
+        × ((η' : ℝ) → 𝟘 < η' → ∃ λ (δ : ℝ). 𝟘 < δ × ((x : ℂ) → ‖ x - x₀ ‖ < δ → ∃ λ (h : ℂ). ‖ h ‖ < η' × ‖ h ‖ < ε × g h ≡ x))
+invert G F x₀ r r0 d nz η e0 =
+    let z0 : ‖ x₀ - x₀ ‖ < r = by_real （ ap (λ (z : ℂ). ‖ z ‖) (let q : x₀ - x₀ ≡ 𝟘 = by_ring (reify terms) tt in q) ， norm-zero {E = ℂ} ， r0 ） (reify reals) tt in
+    let d₀ = d x₀ z0 in
+    let an : AnalyticAt ℂ G x₀ = Complex.AnalyticAt-iff_Eventually-DifferentiableAt.1 (from_disc r r0 (λ y l. HasDerivAt.differentiable_at (d y l))) in
+    let nd : deriv G x₀ ≢ 𝟘 = λ e. nz (sym (HasDerivAt.deriv d₀) ∙ e) in
+    let hs = AnalyticAt.has_strict_deriv_at an in
+    let g₀ = HasStrictDerivAt.local_inverse G (deriv G x₀) x₀ hs nd in
+    let an' : AnalyticAt ℂ g₀ (G x₀) = AnalyticAt.AnalyticAt-local_inverse an nd in
+    obtain (in_disc (HasStrictDerivAt.Eventually-LeftInverse hs nd)) λ δ₁ left.
+      let back₀ : g₀ (G x₀) ≡ x₀ = out_eq (left.1 x₀ (by_real （ ap (λ (z : ℂ). ‖ z ‖) (let q : x₀ - x₀ ≡ 𝟘 = by_ring (reify terms) tt in q) ， norm-zero {E = ℂ} ， left.0 ） (reify reals) tt)) in
+      obtain (in_disc (Complex.AnalyticAt-iff_Eventually-DifferentiableAt.0 an')) λ ε₁ diff. obtain (in_disc (HasStrictDerivAt.Eventually-RightInverse hs nd)) λ ε₂ right.
+        let dg₀ : HasDerivAt g₀ (deriv g₀ (G x₀)) (G x₀) = DifferentiableAt.has_deriv_at (diff.1 (G x₀) (by_real （ ap (λ (z : ℂ). ‖ z ‖) (let u = G x₀ in let q : u - u ≡ 𝟘 = by_ring (reify terms) tt in q) ， norm-zero {E = ℂ} ， diff.0 ） (reify reals) tt)) in
+        obtain (near_deriv dg₀ (min η r) (by_real （ e0 ， r0 ） (reify reals) tt)) λ ε₃ near.
+          let ε = min ε₁ (min ε₂ ε₃) in
+          let ε0 : 𝟘 < ε = by_real （ diff.0 ， right.0 ， near.0 ） (reify reals) tt in
+          let u = G x₀ in
+          let g : ℂ → ℂ = λ h. g₀ (u + h) in
+          let sh : (h : ℂ) → u + h - u ≡ h = λ h. by_ring (reify terms) tt in
+          let inv : (h : ℂ) → ‖ h ‖ < ε → G (g h) ≡ u + h = λ h l. out_eq (right.1 (u + h) (by_real （ ap (λ (z : ℂ). ‖ z ‖) (sh h) ， l ） (reify reals) tt)) in
+          ∣ (ε, ∣ (g, (ε0, ap g₀ (let q : u + 𝟘 ≡ u = by_ring (reify terms) tt in q) ∙ back₀,
+              (λ h l.
+                let n = near.1 (u + h) (by_real （ ap (λ (z : ℂ). ‖ z ‖) (sh h) ， l ） (reify reals) tt) in
+                let n' : ‖ g h - x₀ ‖ < min η r = by_real （ n ， ap (λ (z : ℂ). ‖ g h - z ‖) back₀ ） (reify reals) tt in
+                let dG = d (g h) (by_real n' (reify reals) tt) in
+                let dg : HasDerivAt g₀ (deriv g₀ (u + h)) (u + h) = DifferentiableAt.has_deriv_at (diff.1 (u + h) (by_real （ ap (λ (z : ℂ). ‖ z ‖) (sh h) ， l ） (reify reals) tt)) in
+                let dg' : HasDerivAt g (deriv g₀ (u + h)) h = HasDerivAt.comp-const-add u h dg in
+                let p₁ : HasDerivAt (λ y. G (g y)) (F (g h) * deriv g₀ (u + h)) h = HasDerivAt.comp h dG dg' in
+                let p₂ : HasDerivAt (λ y. u + y) 𝟙 h = HasDerivAt.const-add u (HasDerivAt.id h) in
+                let p₃ : HasDerivAt (λ y. G (g y)) 𝟙 h = congr_disc (ε - ‖ h ‖) (by_real l (reify reals) tt) p₂ (λ y k. (inv y (by_real （ k ， norm-add-le (y - h) h ， ap (λ (z : ℂ). ‖ z ‖) (let q : y - h + h ≡ y = by_ring (reify terms) tt in q) ） (reify reals) tt))) in
+                let one : F (g h) * deriv g₀ (u + h) ≡ 𝟙 = HasDerivAt.unique p₁ p₃ in
+                let nF : F (g h) ≢ 𝟘 = λ e. one-ne-zero {α = ℂ} (sym one ∙ ap (λ (z : ℂ). z * deriv g₀ (u + h)) e ∙ (let v = deriv g₀ (u + h) in let q : 𝟘 * v ≡ 𝟘 = by_ring (reify terms) tt in q)) in
+                let v : deriv g₀ (u + h) ≡ F (g h) ⁻¹ =
+                      (let a = F (g h) in let b = deriv g₀ (u + h) in let na : a ≢ 𝟘 = nF in let q : b ≡ (a * b) * a ⁻¹ = field_simp (in_field ℂ ⨾ na) (reify terms) found tt in q) ∙ ap (λ (z : ℂ). z * F (g h) ⁻¹) one ∙ (let a = F (g h) ⁻¹ in let q : 𝟙 * a ≡ a = by_ring (reify terms) tt in q) in
+                (by_real n' (reify reals) tt, by_real n' (reify reals) tt, inv h l, nF, HasDerivAt.congr_deriv dg' v)),
+              (λ η' e0'. obtain (near_deriv d₀ (min η' ε) (by_real （ e0' ， ε0 ） (reify reals) tt)) λ δ k.
+                ∣ (min δ δ₁, (by_real （ k.0 ， left.0 ） (reify reals) tt, λ x l.
+                    let m = k.1 x (by_real l (reify reals) tt) in
+                    ∣ (G x - u, (by_real m (reify reals) tt, by_real m (reify reals) tt, ap g₀ (let a = G x in let q : u + (a - u) ≡ a = by_ring (reify terms) tt in q) ∙ out_eq (left.1 x (by_real l (reify reals) tt)))) ∣₁)) ∣₁))) ∣₁) ∣₁
+
+-- A function with the derivative 0 on a disc is constant there.
+pub flat : (H : ℂ → ℂ) (x₀ : ℂ) (r : ℝ) → ((x : ℂ) → ‖ x - x₀ ‖ < r → HasDerivAt H 𝟘 x) → (x : ℂ) → ‖ x - x₀ ‖ < r → H x ≡ H x₀
+unfolding seg
+flat H x₀ r d x l =
+    let e : (t : ℝ) → 𝟘 ≤ t → t ≤ 𝟙 → HasDerivAt H 𝟘 (seg x₀ x t) = λ t t0 t1. d (seg x₀ x t)
+          (by_real （ norm-mul (↑ℂ t) (x - x₀) ， ap (λ (y : ℝ). y * ‖ x - x₀ ‖) (Complex.norm_real t ∙ Real.norm-eq-abs t ∙ abs_of_nonneg t0)
+            ， ap (λ (z : ℂ). ‖ z ‖) (let c = ↑ℂ t in let q : x₀ + c * (x - x₀) - x₀ ≡ c * (x - x₀) = by_ring (reify terms) tt in q) ， (let j : 𝟘 ≤ 𝟙 - t = by_real t1 (reify reals) tt in j) ✕ (norm_nonneg (x - x₀)) ， l ） (reify reals) tt) in
+    let re : (H x).re ≡ (H x₀).re = obtain (mean_value H (λ _. 𝟘) 𝟙 x₀ x e) λ t ht. by_real (re_of _ _ _ _ ht.2) (reify reals) tt in
+    let im : (H x).im ≡ (H x₀).im = obtain (mean_value H (λ _. 𝟘) (- Complex.I) x₀ x e) λ t ht. by_real (im_of _ _ _ _ ht.2) (reify reals) tt in
+    Complex-ext re im
+
+pub primitive : (F : ℂ → ℂ) (r : ℝ) → ((x : ℂ) → ‖ x ‖ < r → DifferentiableAt ℂ F x) → ∃ λ (G : ℂ → ℂ). (x : ℂ) → ‖ x ‖ < r → HasDerivAt G (F x) x
+primitive F r d =
+    let into : (x : ℂ) → x ∈ ball 𝟘 r → ‖ x ‖ < r = λ x m. by_real （ Metric.mem-ball.0 m ， dist-eq-norm x 𝟘 ， ap (λ (z : ℂ). ‖ z ‖) (let q : x - 𝟘 ≡ x = by_ring (reify terms) tt in q) ） (reify reals) tt in
+    obtain (IsExactOn.unfold (DifferentiableOn.IsExactOn-ball {c = 𝟘} {r = r} (DifferentiableOn.fold λ x m. DifferentiableAt.differentiable_within_at (d x (into x m))))) λ G h.
+      ∣ (G, λ x l. h x (Metric.mem-ball.1 (by_real （ l ， dist-eq-norm x 𝟘 ， ap (λ (z : ℂ). ‖ z ‖) (let q : x - 𝟘 ≡ x = by_ring (reify terms) tt in q) ） (reify reals) tt))) ∣₁
+
+-- The equation b w = a u is solved for w near a solution at which b has a derivative different from 0.
+pub solve : (a a' b b' : ℂ → ℂ) → ((u : ℂ) → HasDerivAt a (a' u) u) → ((w : ℂ) → HasDerivAt b (b' w) w) → (u₀ w₀ : ℂ) → b w₀ ≡ a u₀ → b' w₀ ≢ 𝟘 → (η : ℝ) → 𝟘 < η
+    → ∃₂ λ (r : ℝ) (ω : ℂ → ℂ). 𝟘 < r × ω u₀ ≡ w₀
+        × ((u : ℂ) → ‖ u - u₀ ‖ < r → ‖ ω u - w₀ ‖ < η × b (ω u) ≡ a u × b' (ω u) ≢ 𝟘 × HasDerivAt ω (b' (ω u) ⁻¹ * a' u) u)
+        × ∃ λ (δ : ℝ). 𝟘 < δ × ((u w : ℂ) → ‖ u - u₀ ‖ < δ → ‖ w - w₀ ‖ < δ → b w ≡ a u → ω u ≡ w)
+solve a a' b b' da db u₀ w₀ e₀ nz η e0 =
+    obtain₂ (invert b b' w₀ 𝟙 (by_real tt (reify reals) tt) (λ w _. db w) nz η e0) λ ε g k. obtain (near_deriv (da u₀) ε k.0) λ r hr.
+      let s : (u : ℂ) → b w₀ + (a u - a u₀) ≡ a u = λ u. ap (λ (z : ℂ). z + (a u - a u₀)) e₀ ∙ (let x = a u in let y = a u₀ in let q : y + (x - y) ≡ x = by_ring (reify terms) tt in q) in
+      ∣ (r, ∣ ((λ u. g (a u - a u₀)), (hr.0, ap g (let y = a u₀ in let q : y - y ≡ 𝟘 = by_ring (reify terms) tt in q) ∙ k.1,
+          (λ u l.
+            let v = k.2 (a u - a u₀) (hr.1 u l) in
+            (v.0, v.2 ∙ s u, v.3, HasDerivAt.comp u v.4 (HasDerivAt.sub-const (a u₀) (da u)))),
+          (obtain (k.3 ε k.0) λ δ hδ.
+            ∣ (δ, (hδ.0, λ u w _ lw e. obtain (hδ.1 w lw) λ h hh.
+                let eh : a u - a u₀ ≡ h =
+                      ap₂ (λ (x y : ℂ). x - y) (sym e ∙ ap b (sym hh.2) ∙ (k.2 h hh.1).2) (sym e₀) ∙ (let y = b w₀ in let q : y + h - y ≡ h = by_ring (reify terms) tt in q) in
+                ap g eh ∙ hh.2)) ∣₁))) ∣₁) ∣₁

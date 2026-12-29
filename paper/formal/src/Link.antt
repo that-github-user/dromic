@@ -1,0 +1,133 @@
+-- The curve of Proposition 1 satisfies the differential equations of a geodesic that Theorem 14 uses.
+from crossings.Coordinates use has_deriv_latitude, latitude
+from crossings.Crossing use d_lon, factor
+from crossings.Curves use cos_sq, lon, speed, speed_pos
+from crossings.Ellipsoid use meridional, parallel, under, under_pos
+from crossings.Motion use Geodesic
+from crossings.Safe use B0, BB, Q0, WW, azimuth, cos_azimuth, root_latitude, sin_azimuth, sin_latitude
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos, mul-pos
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, max, min, refl, subst, sym, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use const-sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Inv.HasDerivAt use div
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul
+  pub from mathlib.Analysis.Calculus.Deriv.Pow.HasDerivAt use pow
+  pub from mathlib.Analysis.SpecialFunctions.Sqrt.HasDerivAt use sqrt
+mod Real where
+  pub from mathlib.Analysis.Real.Sqrt.Real use mul_self_sqrt, sqrt-pos, sqrt-sq
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Arctan.Real use cos-arctan
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv.Real use HasDerivAt-cos, HasDerivAt-sin
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse.Real use sin-arccos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.InverseDeriv.Real use HasDerivAt-arccos
+  unfoldable pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin
+
+-- body
+via : {x z : ℝ} (y : ℝ) → x ≡ y → y ≡ z → x ≡ z
+via y a b = a ∙ b
+
+mod _ {e2 α₀ : ℝ} (he : e2 < 𝟙) (hs : 𝟘 < Real.sin α₀) (hc : 𝟘 < Real.cos α₀) where
+  g0 : 𝟘 < √ (𝟙 - e2)
+  g0 = Real.sqrt-pos.1 (by_real he (reify reals) tt)
+
+  gg : √ (𝟙 - e2) * √ (𝟙 - e2) ≡ 𝟙 - e2
+  gg = Real.mul_self_sqrt (by_real he (reify reals) tt)
+
+  mod _ (σ : ℝ) where
+    w0 : 𝟘 < speed e2 α₀ σ
+    w0 = speed_pos he (ne_of_gt hs) σ
+
+    square_B : √ (cos_sq α₀ σ) * √ (cos_sq α₀ σ) ≡ 𝟙 - (Real.cos α₀ * Real.sin σ) ^ₙ 2
+    square_B = Real.mul_self_sqrt (le_of_lt (Q0 he hs hc σ)) ∙ unfold cos_sq in refl
+
+    -- cos φ = √(1 - e²) cos β / w, and √(1 - e² sin² φ) = √(1 - e²)/w.
+    cos_latitude : Real.cos (latitude e2 α₀ σ) ≡ √ (𝟙 - e2) * √ (cos_sq α₀ σ) / speed e2 α₀ σ
+    unfolding latitude
+    cos_latitude = Real.cos-arctan (Real.cos α₀ * Real.sin σ / √ (cos_sq α₀ σ) / √ (𝟙 - e2))
+        ∙ ap (λ (x : ℝ). 𝟙 / x) (root_latitude he hs hc σ) ∙ field_simp (in_field ℝ ⨾ ne_of_gt (B0 he hs hc σ) ⨾ ne_of_gt g0 ⨾ ne_of_gt w0) (reify terms) found tt
+
+    root_under : √ (under e2 (latitude e2 α₀ σ)) ≡ √ (𝟙 - e2) / speed e2 α₀ σ
+    unfolding under
+    root_under =
+        let S = Real.cos α₀ * Real.sin σ in let w = speed e2 α₀ σ in let g = √ (𝟙 - e2) in
+        let nw = ne_of_gt w0 in
+        let q : cos_sq α₀ σ ≡ 𝟙 - S ^ₙ 2 = unfold cos_sq in refl in
+        let m : w * w - e2 * S ^ₙ 2 ≡ g * g = by_real （ WW he hs hc σ ， gg ， ap (λ (x : ℝ). e2 * x) q ） (reify reals) tt in
+        ap √◌
+          (ap (λ (x : ℝ). 𝟙 - e2 * x ^ₙ 2) (sin_latitude he hs hc σ)
+            ∙ via ((w * w - e2 * S ^ₙ 2) / w ^ₙ 2) (field_simp (in_field ℝ ⨾ nw) (reify terms) found tt)
+              (ap (λ (x : ℝ). x / w ^ₙ 2) m ∙ field_simp (in_field ℝ ⨾ nw) (reify terms) found tt))
+        ∙ Real.sqrt-sq (le_of_lt (div-pos g0 w0))
+
+    -- The radius of the parallel is a cos β, and the length of the meridian per radian is a w³ / √(1 - e²).
+    parallel_at : {a : ℝ} → parallel a e2 (latitude e2 α₀ σ) ≡ a * √ (cos_sq α₀ σ)
+    unfolding parallel
+    parallel_at {a} =
+        ap₂ (λ (x y : ℝ). a * x / y) cos_latitude root_under ∙ field_simp (in_field ℝ ⨾ ne_of_gt g0 ⨾ ne_of_gt w0) (reify terms) found tt
+
+    meridional_at : {a : ℝ} → meridional a e2 (latitude e2 α₀ σ) ≡ a * speed e2 α₀ σ ^ₙ 3 / √ (𝟙 - e2)
+    unfolding meridional
+    meridional_at {a} =
+        let g = √ (𝟙 - e2) in let w = speed e2 α₀ σ in
+        let r : under e2 (latitude e2 α₀ σ) ≡ g / w * (g / w) =
+              sym (Real.mul_self_sqrt (le_of_lt (under_pos he (latitude e2 α₀ σ)))) ∙ ap₂ (λ (x y : ℝ). x * y) root_under root_under in
+        ap₂ (λ (x y : ℝ). a * (𝟙 - e2) / (x * y)) r root_under ∙ ap (λ (x : ℝ). a * x / (g / w * (g / w) * (g / w))) (sym gg)
+          ∙ field_simp (in_field ℝ ⨾ ne_of_gt g0 ⨾ ne_of_gt w0) (reify terms) found tt
+
+    -- The azimuth of the geodesic changes at the rate tan β sin γ on the auxiliary sphere.
+    d_azimuth : HasDerivAt (azimuth α₀) (Real.cos α₀ * Real.sin σ * Real.sin α₀ / (√ (cos_sq α₀ σ) * √ (cos_sq α₀ σ))) σ
+    unfolding azimuth cos_sq
+    d_azimuth =
+        let s = Real.sin α₀ in let c = Real.cos α₀ in let S = Real.sin σ in let C = Real.cos σ in
+        let B = √ (𝟙 - (c * S) ^ₙ 2) in
+        let B0' : 𝟘 < B = unfold cos_sq in B0 he hs hc σ in
+        let nB = ne_of_gt B0' in
+        let bb : B * B ≡ s ^ₙ 2 + (c * C) ^ₙ 2 = unfold cos_sq in BB he hs hc σ in
+        let nQ : 𝟙 - (c * S) ^ₙ 2 ≢ 𝟘 = unfold cos_sq in ne_of_gt (Q0 he hs hc σ) in
+        let x = c * C / B in
+        let sin_x : √ (𝟙 - x ^ₙ 2) ≡ s / B = sym (Real.sin-arccos x) ∙ unfold azimuth cos_sq in sin_azimuth he hs hc σ in
+        let inside : 𝟘 < 𝟙 - x ^ₙ 2 = Real.sqrt-pos.0 (subst (λ (y : ℝ). 𝟘 < y) (sym sin_x) (div-pos hs B0')) in
+        let n1 : x ≢ - 𝟙 = λ e. by_real （ inside ， ap (λ (y : ℝ). y ^ₙ 2) e ） (reify reals) tt in
+        let n2 : x ≢ 𝟙 = λ e. by_real （ inside ， ap (λ (y : ℝ). y ^ₙ 2) e ） (reify reals) tt in
+        let dQ : HasDerivAt (λ (t : ℝ). 𝟙 - (c * Real.sin t) ^ₙ 2) (- (# 2 * (c * S) * (c * C))) σ =
+              HasDerivAt.congr_deriv (HasDerivAt.const-sub 𝟙 (HasDerivAt.pow (HasDerivAt.const-mul c (Real.HasDerivAt-sin σ)) 2)) (by_real tt (reify reals) tt) in
+        let dx : HasDerivAt (λ (t : ℝ). c * Real.cos t / √ (𝟙 - (c * Real.sin t) ^ₙ 2)) (- (c * S * s ^ₙ 2) / (B * B * B)) σ =
+              HasDerivAt.congr_deriv (HasDerivAt.div (HasDerivAt.const-mul c (Real.HasDerivAt-cos σ)) (HasDerivAt.sqrt dQ nQ) nB)
+                (via ((- (c * S) * (B * B) + c * C * (c * S * (c * C))) / (B * B * B)) (field_simp (in_field ℝ ⨾ nB) (reify terms) found tt)
+                  (ap (λ (y : ℝ). y / (B * B * B)) (by_real (ap (λ (y : ℝ). c * S * y) bb) (reify reals) tt))) in
+        HasDerivAt.congr_deriv (HasDerivAt.comp σ (Real.HasDerivAt-arccos n1 n2) dx)
+          (ap (λ (y : ℝ). - (𝟙 / y) * (- (c * S * s ^ₙ 2) / (B * B * B))) sin_x ∙ field_simp (in_field ℝ ⨾ nB ⨾ ne_of_gt hs) (reify terms) found tt)
+
+  -- By its length s, the curve of Proposition 1 is a geodesic of Theorem 14. The arc σ has the rate 1/(a w) in s.
+  pub is_geodesic : {a : ℝ} → 𝟘 < a → (l r : ℝ) (arc : ℝ → ℝ) → ((s : ℝ) → l < s → s < r → HasDerivAt arc (𝟙 / (a * speed e2 α₀ (arc s))) s)
+      → Geodesic a e2 l r (λ s. latitude e2 α₀ (arc s)) (λ s. lon e2 α₀ (arc s)) (λ s. azimuth α₀ (arc s))
+  unfolding Geodesic
+  is_geodesic {a} ha l r arc d s u v =
+      let σ = arc s in
+      let B = √ (cos_sq α₀ σ) in let w = speed e2 α₀ σ in let g = √ (𝟙 - e2) in
+      let nB = ne_of_gt (B0 he hs hc σ) in let nw = ne_of_gt (w0 σ) in let ng = ne_of_gt g0 in let na = ne_of_gt ha in
+      let bb : B * B ≡ cos_sq α₀ σ = Real.mul_self_sqrt (le_of_lt (Q0 he hs hc σ)) in
+      ( subst (λ (y : ℝ). 𝟘 < y) (sym (cos_latitude σ)) (div-pos (mul-pos g0 (B0 he hs hc σ)) (w0 σ))
+      , HasDerivAt.congr_deriv (HasDerivAt.comp s (has_deriv_latitude hs he σ) (d s u v))
+          (via (Real.cos α₀ * Real.cos σ / B / (a * w ^ₙ 3 / g)) (field_simp (in_field ℝ ⨾ nB ⨾ nw ⨾ ng ⨾ na) (reify terms) found tt)
+            (ap₂ (λ (x y : ℝ). x / y) (sym (cos_azimuth he hs hc σ)) (sym (meridional_at σ {a = a}))))
+      , HasDerivAt.congr_deriv (HasDerivAt.comp s (d_lon he hs hc σ) (d s u v))
+          (unfold factor in via (Real.sin α₀ / B / (a * B)) (ap (λ (y : ℝ). w / y * Real.sin α₀ * (𝟙 / (a * w))) (sym bb) ∙ field_simp (in_field ℝ ⨾ nB ⨾ nw ⨾ na) (reify terms) found tt)
+            (ap₂ (λ (x y : ℝ). x / y) (sym (sin_azimuth he hs hc σ)) (sym (parallel_at σ {a = a}))))
+      , HasDerivAt.congr_deriv (HasDerivAt.comp s (d_azimuth σ) (d s u v))
+          (via (Real.cos α₀ * Real.sin σ / w * (Real.sin α₀ / B) / (a * B)) (field_simp (in_field ℝ ⨾ nB ⨾ nw ⨾ na) (reify terms) found tt)
+            (ap₂ (λ (x y : ℝ). x / y) (ap₂ (λ (x y : ℝ). x * y) (sym (sin_latitude he hs hc σ)) (sym (sin_azimuth he hs hc σ))) (sym (parallel_at σ {a = a})))))

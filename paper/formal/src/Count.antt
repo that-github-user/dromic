@@ -1,0 +1,545 @@
+-- How often a function that falls and rises in turns takes a value. G falls on the closed intervals from
+-- 2πm - c to 2πm + c, it rises on the intervals between them, and it gains D per revolution.
+from crossings.Rule use Down, Up
+from crossings.Signs use falls_through, rises_through
+from mathlib.Algebra.Arithmetic.Int use ℤ↑, ↑ℤ◌
+from mathlib.Algebra.Arithmetic.NatCast use #◌, ℕ↑
+from mathlib.Algebra.GroupWithZero.Defs use mul_right_cancel₀
+from mathlib.Algebra.Order.Floor.Defs use ⌈◌⌉, ⌊◌⌋
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Ring.Periodic use Periodic
+from mathlib.Analysis.SpecialFunctions.Integrals.Basic use integral-id
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Finset.Card use ♯◌
+from mathlib.Data.Finset.Defs use Finset
+from mathlib.Data.Set.Defs use Set
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use IntervalIntegrable, interval_integral-integral-add, interval_integral-integral-comp-div-add, interval_integral-integral-comp-div-sub, interval_integral-integral-const, interval_integral-integral-const-mul, interval_integral-integral-sub, ∫⟨◌⋯◌⟩
+from mathlib.MeasureTheory.Measure.MeasureSpaceDef use volume
+from mathlib.Order.Defs.LinearOrder use lt-or-gt_of_ne
+from mathlib.Order.Defs.PartialOrder use le_of_lt, le_rfl, le_trans, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, by_em, funext, obtain, or_elim, or_inl, or_inr, subst, suppose_not, sym, ℤ, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌↔◌, ◌∈◌, ◌∖◌, ◌∙◌, ◌∨₁◌, ◌∪◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Search.Analysis use continuity
+from mathlib.SolverAdapter.Steps.Omega use all_arith
+from mathlib.Topology.Defs.Basic use Continuous
+mod Continuous where
+  pub from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.Continuous use interval_integrable
+mod Finset where
+  pub from mathlib.Data.Finset.Card.Finset use card-eq-zero, card-image_of_InjOn, card-insert_of_not_mem, card-sdiff-add-card-eq-card, card-union_of_Disjoint
+  pub from mathlib.Data.Finset.Defs.Finset use mem-coe, subset_iff
+  pub from mathlib.Data.Finset.Disjoint.Finset use Disjoint-iff_ne
+  pub from mathlib.Data.Finset.Empty.Finset use eq-empty_of_forall_not_mem
+  pub from mathlib.Data.Finset.Image.Finset use image, mem-image
+  pub from mathlib.Data.Finset.Lattice.Basic.Finset use mem-union
+  pub from mathlib.Data.Finset.SDiff.Finset use mem-sdiff
+  pub from mathlib.Order.Interval.Finset.Basic.Finset use Ioo-insert_left
+  pub from mathlib.Order.Interval.Finset.Defs.Finset use Icc, Ico, Ioo, mem-Icc, mem-Ico, mem-Ioo
+mod Function where
+  pub from mathlib.Data.Set.Function.Function use inv_fun_on, inv_fun_on-pos
+mod InjOn where
+  pub from mathlib.Data.Set.Operations.InjOn use fold
+mod Int where
+  pub from mathlib.Algebra.Order.Floor.Defs.Int use ceil-le, floor-le, floor-lt, le-ceil, le-floor, lt-ceil
+  pub from mathlib.Algebra.Order.Floor.Ring.Int use ceil-add-one, ceil-le-floor-add-one, ceil-lt-add-one, floor-add-one, lt-floor-add-one
+  pub from mathlib.Algebra.Order.Ring.Cast.Int use cast-le, cast-lt
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-add, cast-nat_cast, cast-of_nat, cast-one, cast-sub
+  pub from mathlib.Data.Int.Interval.Int use card-Icc_of_le, card-Ico_of_le, card-Ioo_of_lt
+mod IntervalIntegrable where
+  pub from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.IntervalIntegrable use sub
+mod Monotone where
+  pub from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.Monotone use interval_integrable
+  pub from mathlib.Order.Monotone.Defs.Monotone use fold
+mod Periodic where
+  pub from mathlib.Algebra.Ring.Periodic.Periodic use fold
+  pub from mathlib.MeasureTheory.Integral.IntervalIntegral.Periodic.Periodic use interval_integral-add-eq
+mod Real where
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use pi-pos
+mod Set where
+  pub from mathlib.Order.Interval.Set.Defs.Set use Icc, Ioo, mem-Icc, mem-Ioo
+
+-- body
+-- The sum of the two roundings of x. Its integral over an interval of length 1 grows by twice the shift.
+step : ℝ → ℝ
+step x = ℤ↑ ⌊ x ⌋ + ℤ↑ ⌈ x ⌉
+
+step_up : (x y : ℝ) → x ≤ y → step x ≤ step y
+unfolding step
+step_up x y h =
+    let a : ⌊ x ⌋ ≤ ⌊ y ⌋ = Int.le-floor.1 (le_trans (Int.floor-le x) h) in
+    let b : ⌈ x ⌉ ≤ ⌈ y ⌉ = Int.ceil-le.1 (le_trans h (Int.le-ceil y)) in
+    by_real （ (Int.cast-le {R = ℝ}).1 a ， (Int.cast-le {R = ℝ}).1 b ） (reify reals) tt
+
+step_next : (x : ℝ) → step (x + 𝟙) ≡ step x + # 2
+unfolding step
+step_next x =
+    let o : (n : ℤ) → ℤ↑ {R = ℝ} (n + 𝟙) ≡ ℤ↑ n + 𝟙 = λ n. Int.cast-add n 𝟙 ∙ ap (λ (y : ℝ). ℤ↑ n + y) Int.cast-one in
+    by_real （ ap (ℤ↑ {R = ℝ}) (Int.floor-add-one x) ， o ⌊ x ⌋ ， ap (ℤ↑ {R = ℝ}) (Int.ceil-add-one x) ， o ⌈ x ⌉ ） (reify reals) tt
+
+step_integrable : (a b : ℝ) → IntervalIntegrable step volume a b
+step_integrable a b = Monotone.interval_integrable (Monotone.fold step_up)
+
+step_area : (y : ℝ) → ∫⟨ y ⋯ y + 𝟙 ⟩ step ≡ ∫⟨ 𝟘 ⋯ 𝟘 + 𝟙 ⟩ step + # 2 * y
+step_area y =
+    let f : ℝ → ℝ = λ x. step x - # 2 * x in
+    let per : Periodic f 𝟙 = Periodic.fold λ x. by_real (step_next x) (reify reals) tt in
+    let twice : Continuous (λ (x : ℝ). # 2 * x) = search continuity in
+    let e : (z : ℝ) → ∫⟨ z ⋯ z + 𝟙 ⟩ f ≡ ∫⟨ z ⋯ z + 𝟙 ⟩ step - (# 2 * z + 𝟙) = λ z.
+          interval_integral-integral-sub (step_integrable z (z + 𝟙)) (Continuous.interval_integrable twice z (z + 𝟙))
+            ∙ ap (λ (w : ℝ). ∫⟨ z ⋯ z + 𝟙 ⟩ step - w)
+                (interval_integral-integral-const-mul (# 2) (λ (x : ℝ). x) ∙ ap (λ (w : ℝ). # 2 * w) integral-id ∙ by_real tt (reify reals) tt) in
+    by_real （ Periodic.interval_integral-add-eq per y 𝟘 ， e y ， e 𝟘 ） (reify reals) tt
+
+mod _ (G : ℝ → ℝ) (c D X : ℝ) (cont : Continuous G) (c0 : 𝟘 < c) (c1 : c < π) (D0 : 𝟘 < D) (X0 : 𝟘 < X)
+    (shift : (m : ℤ) (x : ℝ) → G (x + # 2 * π * ℤ↑ m) ≡ G x + ℤ↑ m * D)
+    (low : G c ≡ - X) (high : G (- c) ≡ X)
+    (falls : Down G (- c) c) (rises : Up G c (# 2 * π - c)) where
+
+  level : (m : ℤ) (x : ℝ) → G x ≡ G (x - # 2 * π * ℤ↑ m) + ℤ↑ m * D
+  level m x = ap G {x = x} {y = x - # 2 * π * ℤ↑ m + # 2 * π * ℤ↑ m} (by_real tt (reify reals) tt) ∙ shift m (x - # 2 * π * ℤ↑ m)
+
+  -- The value at the right end of the rising piece number 0.
+  top : G (# 2 * π - c) ≡ D + X
+  top =
+      let o : ℤ↑ {R = ℝ} (# 1) ≡ 𝟙 = Int.cast-one in
+      ap G {x = # 2 * π - c} {y = - c + # 2 * π * ℤ↑ (# 1)} (by_real (ap (λ (y : ℝ). # 2 * π * y) o) (reify reals) tt)
+        ∙ by_real （ shift (# 1) (- c) ， ap (λ (y : ℝ). y * D) o ， high ） (reify reals) tt
+
+  on_fall : (x : ℝ) → - c ≤ x → x ≤ c → - X ≤ G x × G x ≤ X
+  on_fall x a b =
+      (by_em (x ≡ c) (λ e. by_real (ap G e ∙ low) (reify reals) tt)
+          λ n. by_real （ falls x c a (by_real （ b ， n ） (reify reals) tt) le_rfl ， low ） (reify reals) tt,
+        by_em (- c ≡ x) (λ e. by_real (ap G (sym e) ∙ high) (reify reals) tt)
+          λ n. by_real （ falls (- c) x le_rfl (by_real （ a ， n ） (reify reals) tt) b ， high ） (reify reals) tt)
+
+  on_rise : (x : ℝ) → c < x → x < # 2 * π - c → - X < G x × G x < D + X
+  on_rise x a b =
+      (by_real （ rises c x le_rfl a (le_of_lt b) ， low ） (reify reals) tt,
+        by_real （ rises x (# 2 * π - c) (le_of_lt a) b le_rfl ， top ） (reify reals) tt)
+
+  -- The falling piece number m, with its ends, and the rising piece number m, without its ends.
+  A : ℤ → Set ℝ
+  A m = Set.Icc (# 2 * π * ℤ↑ m - c) (# 2 * π * ℤ↑ m + c)
+
+  B : ℤ → Set ℝ
+  B m = Set.Ioo (# 2 * π * ℤ↑ m + c) (# 2 * π * ℤ↑ m + # 2 * π - c)
+
+  in_A : (m : ℤ) (x ξ : ℝ) → x ∈ A m → G x ≡ ξ → - X ≤ ξ - ℤ↑ m * D × ξ - ℤ↑ m * D ≤ X
+  unfolding A
+  in_A m x ξ h e =
+      let i = Set.mem-Icc.0 h in
+      let v = on_fall (x - # 2 * π * ℤ↑ m) (by_real i.0 (reify reals) tt) (by_real i.1 (reify reals) tt) in
+      (by_real （ v.0 ， level m x ， e ） (reify reals) tt, by_real （ v.1 ， level m x ， e ） (reify reals) tt)
+
+  in_B : (m : ℤ) (x ξ : ℝ) → x ∈ B m → G x ≡ ξ → - X < ξ - ℤ↑ m * D × ξ - ℤ↑ m * D < D + X
+  unfolding B
+  in_B m x ξ h e =
+      let i = Set.mem-Ioo.0 h in
+      let v = on_rise (x - # 2 * π * ℤ↑ m) (by_real i.0 (reify reals) tt) (by_real i.1 (reify reals) tt) in
+      (by_real （ v.0 ， level m x ， e ） (reify reals) tt, by_real （ v.1 ， level m x ， e ） (reify reals) tt)
+
+  has_A : (m : ℤ) (ξ : ℝ) → - X ≤ ξ - ℤ↑ m * D → ξ - ℤ↑ m * D ≤ X → ∃ λ (x : ℝ). x ∈ A m × G x ≡ ξ
+  unfolding A
+  has_A m ξ a b =
+      obtain (falls_through G (- c) c (ξ - ℤ↑ m * D) cont (by_real c0 (reify reals) tt) (by_real （ a ， low ） (reify reals) tt) (by_real （ b ， high ） (reify reals) tt)) λ z hz.
+        ∣ (z + # 2 * π * ℤ↑ m,
+          (Set.mem-Icc.1 (by_real hz.0 (reify reals) tt, by_real hz.1 (reify reals) tt), by_real （ shift m z ， hz.2 ） (reify reals) tt)) ∣₁
+
+  has_B : (m : ℤ) (ξ : ℝ) → - X < ξ - ℤ↑ m * D → ξ - ℤ↑ m * D < D + X → ∃ λ (x : ℝ). x ∈ B m × G x ≡ ξ
+  unfolding B
+  has_B m ξ a b =
+      obtain (rises_through G c (# 2 * π - c) (ξ - ℤ↑ m * D) cont (by_real c1 (reify reals) tt) (by_real （ a ， low ） (reify reals) tt) (by_real （ b ， top ） (reify reals) tt)) λ z hz.
+        let l : z ≢ c = λ e. by_real （ ap G e ∙ low ， hz.2 ， a ） (reify reals) tt in
+        let r : z ≢ # 2 * π - c = λ e. by_real （ ap G e ∙ top ， hz.2 ， b ） (reify reals) tt in
+        ∣ (z + # 2 * π * ℤ↑ m,
+          (Set.mem-Ioo.1 (by_real （ hz.0 ， l ） (reify reals) tt, by_real （ hz.1 ， r ） (reify reals) tt), by_real （ shift m z ， hz.2 ） (reify reals) tt)) ∣₁
+
+  one_A : (m : ℤ) (x y : ℝ) → x ∈ A m → y ∈ A m → G x ≡ G y → x ≡ y
+  unfolding A
+  one_A m x y h k e =
+      let i = Set.mem-Icc.0 h in
+      let j = Set.mem-Icc.0 k in
+      suppose_not λ n.
+        or_elim (lt-or-gt_of_ne n)
+          (λ l. by_real （ falls (x - # 2 * π * ℤ↑ m) (y - # 2 * π * ℤ↑ m) (by_real i.0 (reify reals) tt) (by_real l (reify reals) tt) (by_real j.1 (reify reals) tt) ，
+            level m x ， level m y ， e ） (reify reals) tt)
+          λ l. by_real （ falls (y - # 2 * π * ℤ↑ m) (x - # 2 * π * ℤ↑ m) (by_real j.0 (reify reals) tt) (by_real l (reify reals) tt) (by_real i.1 (reify reals) tt) ，
+            level m x ， level m y ， e ） (reify reals) tt
+
+  one_B : (m : ℤ) (x y : ℝ) → x ∈ B m → y ∈ B m → G x ≡ G y → x ≡ y
+  unfolding B
+  one_B m x y h k e =
+      let i = Set.mem-Ioo.0 h in
+      let j = Set.mem-Ioo.0 k in
+      suppose_not λ n.
+        or_elim (lt-or-gt_of_ne n)
+          (λ l. by_real （ rises (x - # 2 * π * ℤ↑ m) (y - # 2 * π * ℤ↑ m) (by_real i.0 (reify reals) tt) (by_real l (reify reals) tt) (by_real j.1 (reify reals) tt) ，
+            level m x ， level m y ， e ） (reify reals) tt)
+          λ l. by_real （ rises (y - # 2 * π * ℤ↑ m) (x - # 2 * π * ℤ↑ m) (by_real j.0 (reify reals) tt) (by_real l (reify reals) tt) (by_real i.1 (reify reals) tt) ，
+            level m x ， level m y ， e ） (reify reals) tt
+
+  -- The pieces are disjoint and cover the real line.
+  within : ℤ → ℝ → Type 0
+  within m x = # 2 * π * ℤ↑ m - c ≤ x × x < # 2 * π * ℤ↑ m + # 2 * π - c
+
+  within_A : (m : ℤ) (x : ℝ) → x ∈ A m → within m x
+  unfolding A within
+  within_A m x h = let i = Set.mem-Icc.0 h in (i.0, by_real （ i.1 ， c1 ） (reify reals) tt)
+
+  within_B : (m : ℤ) (x : ℝ) → x ∈ B m → within m x
+  unfolding B within
+  within_B m x h = let i = Set.mem-Ioo.0 h in (by_real （ i.0 ， c0 ） (reify reals) tt, i.1)
+
+  apart : (m n : ℤ) → m < n → 𝟙 ≤ ℤ↑ {R = ℝ} n - ℤ↑ m
+  apart m n h =
+      let k : m + # 1 ≤ n = omega (all_arith, h) in
+      let l : ℤ↑ {R = ℝ} (m + # 1) ≤ ℤ↑ n = Int.cast-le.1 k in
+      let e : ℤ↑ {R = ℝ} (m + # 1) ≡ ℤ↑ m + 𝟙 = Int.cast-add m (# 1) ∙ ap (λ (y : ℝ). ℤ↑ m + y) Int.cast-one in
+      by_real （ l ， e ） (reify reals) tt
+
+  same_piece : (m n : ℤ) (x : ℝ) → within m x → within n x → m ≡ n
+  unfolding within
+  same_piece m n x h k = suppose_not λ ne.
+      or_elim (lt-or-gt_of_ne ne)
+        (λ l. by_real （ (let t : 𝟘 ≤ ℤ↑ n - ℤ↑ {R = ℝ} m - 𝟙 = by_real (apart m n l) (reify reals) tt in t) ✕ Real.pi-pos ， h ， k ） (reify reals) tt)
+        λ l. by_real （ (let t : 𝟘 ≤ ℤ↑ m - ℤ↑ {R = ℝ} n - 𝟙 = by_real (apart n m l) (reify reals) tt in t) ✕ Real.pi-pos ， h ， k ） (reify reals) tt
+
+  some_piece : (x : ℝ) → ∃ λ (m : ℤ). x ∈ A m ∨₁ x ∈ B m
+  unfolding A B
+  some_piece x =
+      let p : 𝟘 < # 2 * π = by_real Real.pi-pos (reify reals) tt in
+      let q = (x + c) / (# 2 * π) in
+      let e : q * (# 2 * π) ≡ x + c = field_simp (in_field ℝ ⨾ ne_of_gt p) (reify terms) found tt in
+      let a : 𝟘 ≤ q - ℤ↑ ⌊ q ⌋ = by_real (Int.floor-le q) (reify reals) tt in
+      let b : 𝟘 < ℤ↑ ⌊ q ⌋ + 𝟙 - q = by_real (Int.lt-floor-add-one q) (reify reals) tt in
+      ∣ (⌊ q ⌋,
+        by_em (x ≤ # 2 * π * ℤ↑ ⌊ q ⌋ + c)
+          (λ h. or_inl (Set.mem-Icc.1 (by_real （ a ✕ p ， e ） (reify reals) tt, h)))
+          λ h. or_inr (Set.mem-Ioo.1 (by_real h (reify reals) tt, by_real （ b ✕ p ， e ） (reify reals) tt))) ∣₁
+
+  -- The solutions of G(x) = ξ on the pieces.
+  a_of : ℝ → ℤ → ℝ
+  a_of ξ m = Function.inv_fun_on G (A m) ξ
+
+  b_of : ℝ → ℤ → ℝ
+  b_of ξ m = Function.inv_fun_on G (B m) ξ
+
+  x₁ : ℝ → ℝ
+  x₁ ξ = (ξ - X) / D
+
+  x₂ : ℝ → ℝ
+  x₂ ξ = (ξ + X) / D
+
+  e₁ : (ξ : ℝ) → x₁ ξ * D ≡ ξ - X
+  unfolding x₁
+  e₁ ξ = field_simp (in_field ℝ ⨾ ne_of_gt D0) (reify terms) found tt
+
+  e₂ : (ξ : ℝ) → x₂ ξ * D ≡ ξ + X
+  unfolding x₂
+  e₂ ξ = field_simp (in_field ℝ ⨾ ne_of_gt D0) (reify terms) found tt
+
+  up_le : (x y : ℝ) → x ≤ y → x * D ≤ y * D
+  up_le x y h = by_real ((let t : 𝟘 ≤ y - x = by_real h (reify reals) tt in t) ✕ D0) (reify reals) tt
+
+  up_lt : (x y : ℝ) → x < y → x * D < y * D
+  up_lt x y h = by_real ((let t : 𝟘 < y - x = by_real h (reify reals) tt in t) ✕ D0) (reify reals) tt
+
+  down_le : (x y : ℝ) → x * D ≤ y * D → x ≤ y
+  down_le x y h = suppose_not λ n. by_real （ (let t : 𝟘 < x - y = by_real n (reify reals) tt in t) ✕ D0 ， h ） (reify reals) tt
+
+  down_lt : (x y : ℝ) → x * D < y * D → x < y
+  down_lt x y h = suppose_not λ n. by_real （ (let t : 𝟘 ≤ x - y = by_real n (reify reals) tt in t) ✕ D0 ， h ） (reify reals) tt
+
+  -- The integers m with |ξ - mD| ≤ X, those with |ξ - mD| < X, and the numbers of the rising pieces that reach ξ.
+  near : ℝ → Finset ℤ
+  near ξ = Finset.Icc ⌈ x₁ ξ ⌉ ⌊ x₂ ξ ⌋
+
+  inner : ℝ → Finset ℤ
+  inner ξ = Finset.Ioo ⌊ x₁ ξ ⌋ ⌈ x₂ ξ ⌉
+
+  rising : ℝ → Finset ℤ
+  rising ξ = Finset.Ico ⌊ x₁ ξ ⌋ ⌈ x₂ ξ ⌉
+
+  near_iff : (ξ : ℝ) (m : ℤ) → m ∈ near ξ ↔ (- X ≤ ξ - ℤ↑ m * D × ξ - ℤ↑ m * D ≤ X)
+  unfolding near
+  near_iff ξ m =
+      (λ h.
+        let i = Finset.mem-Icc.0 h in
+        (by_real （ up_le (ℤ↑ m) (x₂ ξ) (Int.le-floor.0 i.1) ， e₂ ξ ） (reify reals) tt,
+          by_real （ up_le (x₁ ξ) (ℤ↑ m) (Int.ceil-le.0 i.0) ， e₁ ξ ） (reify reals) tt),
+        λ h. Finset.mem-Icc.1
+          (Int.ceil-le.1 (down_le (x₁ ξ) (ℤ↑ m) (by_real （ h.1 ， e₁ ξ ） (reify reals) tt)),
+            Int.le-floor.1 (down_le (ℤ↑ m) (x₂ ξ) (by_real （ h.0 ， e₂ ξ ） (reify reals) tt))))
+
+  inner_iff : (ξ : ℝ) (m : ℤ) → m ∈ inner ξ ↔ (- X < ξ - ℤ↑ m * D × ξ - ℤ↑ m * D < X)
+  unfolding inner
+  inner_iff ξ m =
+      (λ h.
+        let i = Finset.mem-Ioo.0 h in
+        (by_real （ up_lt (ℤ↑ m) (x₂ ξ) (Int.lt-ceil.0 i.1) ， e₂ ξ ） (reify reals) tt,
+          by_real （ up_lt (x₁ ξ) (ℤ↑ m) (Int.floor-lt.0 i.0) ， e₁ ξ ） (reify reals) tt),
+        λ h. Finset.mem-Ioo.1
+          (Int.floor-lt.1 (down_lt (x₁ ξ) (ℤ↑ m) (by_real （ h.1 ， e₁ ξ ） (reify reals) tt)),
+            Int.lt-ceil.1 (down_lt (ℤ↑ m) (x₂ ξ) (by_real （ h.0 ， e₂ ξ ） (reify reals) tt))))
+
+  rising_iff : (ξ : ℝ) (m : ℤ) → m ∈ rising ξ ↔ (- X < ξ - ℤ↑ m * D × ξ - ℤ↑ m * D < D + X)
+  unfolding rising
+  rising_iff ξ m =
+      let c : ℤ↑ {R = ℝ} (m + # 1) ≡ ℤ↑ m + 𝟙 = Int.cast-add m (# 1) ∙ ap (λ (y : ℝ). ℤ↑ m + y) Int.cast-one in
+      (λ h.
+        let i = Finset.mem-Ico.0 h in
+        let l : ⌊ x₁ ξ ⌋ < m + # 1 = omega (all_arith, i.0) in
+        (by_real （ up_lt (ℤ↑ m) (x₂ ξ) (Int.lt-ceil.0 i.1) ， e₂ ξ ） (reify reals) tt,
+          by_real （ up_lt (x₁ ξ) (ℤ↑ (m + # 1)) (Int.floor-lt.0 l) ， ap (λ (y : ℝ). y * D) c ， e₁ ξ ） (reify reals) tt),
+        λ h.
+          let l : ⌊ x₁ ξ ⌋ < m + # 1 = Int.floor-lt.1 (down_lt (x₁ ξ) (ℤ↑ (m + # 1)) (by_real （ h.1 ， ap (λ (y : ℝ). y * D) c ， e₁ ξ ） (reify reals) tt)) in
+          Finset.mem-Ico.1 (omega (all_arith, l), Int.lt-ceil.1 (down_lt (ℤ↑ m) (x₂ ξ) (by_real （ h.0 ， e₂ ξ ） (reify reals) tt))))
+
+  -- One more rising piece than inner integers.
+  between : (ξ : ℝ) → ⌊ x₁ ξ ⌋ < ⌈ x₂ ξ ⌉
+  between ξ =
+      let h : x₁ ξ < x₂ ξ = down_lt (x₁ ξ) (x₂ ξ) (by_real （ X0 ， e₁ ξ ， e₂ ξ ） (reify reals) tt) in
+      (Int.cast-lt {R = ℝ}).0 (by_real （ h ， Int.floor-le (x₁ ξ) ， Int.le-ceil (x₂ ξ) ） (reify reals) tt)
+
+  one_more : (ξ : ℝ) → ♯ (rising ξ) ≡ ♯ (inner ξ) + 1
+  unfolding rising inner
+  one_more ξ =
+      ap ♯◌ (sym (Finset.Ioo-insert_left (between ξ)))
+        ∙ Finset.card-insert_of_not_mem λ h. omega (all_arith, (Finset.mem-Ioo.0 h).0)
+
+  solutions : ℝ → Finset ℝ
+  solutions ξ = Finset.image (a_of ξ) (near ξ) ∪ Finset.image (b_of ξ) (rising ξ)
+
+  a_spec : (ξ : ℝ) (m : ℤ) → m ∈ near ξ → a_of ξ m ∈ A m × G (a_of ξ m) ≡ ξ
+  unfolding a_of
+  a_spec ξ m h = let i = (near_iff ξ m).0 h in Function.inv_fun_on-pos (has_A m ξ i.0 i.1)
+
+  b_spec : (ξ : ℝ) (m : ℤ) → m ∈ rising ξ → b_of ξ m ∈ B m × G (b_of ξ m) ≡ ξ
+  unfolding b_of
+  b_spec ξ m h = let i = (rising_iff ξ m).0 h in Function.inv_fun_on-pos (has_B m ξ i.0 i.1)
+
+  solutions_iff : (ξ x : ℝ) → x ∈ solutions ξ ↔ G x ≡ ξ
+  unfolding solutions
+  solutions_iff ξ x =
+      (λ h. or_elim (Finset.mem-union.0 h)
+          (λ k. obtain (Finset.mem-image.0 k) λ m hm. ap G (sym hm.1) ∙ (a_spec ξ m hm.0).1)
+          λ k. obtain (Finset.mem-image.0 k) λ m hm. ap G (sym hm.1) ∙ (b_spec ξ m hm.0).1,
+        λ e. obtain (some_piece x) λ m hm.
+          or_elim hm
+            (λ k.
+              let n : m ∈ near ξ = (near_iff ξ m).1 (in_A m x ξ k e) in
+              let s = a_spec ξ m n in
+              Finset.mem-union.1 (or_inl (Finset.mem-image.1 ∣ (m, (n, one_A m _ x s.0 k (s.1 ∙ sym e))) ∣₁)))
+            λ k.
+              let n : m ∈ rising ξ = (rising_iff ξ m).1 (in_B m x ξ k e) in
+              let s = b_spec ξ m n in
+              Finset.mem-union.1 (or_inr (Finset.mem-image.1 ∣ (m, (n, one_B m _ x s.0 k (s.1 ∙ sym e))) ∣₁)))
+
+  not_both : (m n : ℤ) (x y : ℝ) → x ∈ A m → y ∈ B n → x ≢ y
+  unfolding A B
+  not_both m n x y h k e =
+      let k' : x ∈ B n = subst (λ (z : ℝ). z ∈ B n) (sym e) k in
+      let s = ap (λ (l : ℤ). # 2 * π * ℤ↑ l) (same_piece m n x (within_A m x h) (within_B n x k')) in
+      by_real （ (Set.mem-Icc.0 h).1 ， (Set.mem-Ioo.0 k').0 ， s ） (reify reals) tt
+
+  same_count : (ξ : ℝ) → ♯ (solutions ξ) ≡ ♯ (near ξ) + ♯ (rising ξ)
+  unfolding solutions
+  same_count ξ =
+      let ia : ♯ (Finset.image (a_of ξ) (near ξ)) ≡ ♯ (near ξ) =
+            Finset.card-image_of_InjOn (InjOn.fold λ m hm n hn e.
+              let p = (a_spec ξ m (Finset.mem-coe.0 hm)).0 in
+              let q = subst (λ (z : ℝ). z ∈ A n) (sym e) (a_spec ξ n (Finset.mem-coe.0 hn)).0 in
+              same_piece m n _ (within_A m _ p) (within_A n _ q)) in
+      let ib : ♯ (Finset.image (b_of ξ) (rising ξ)) ≡ ♯ (rising ξ) =
+            Finset.card-image_of_InjOn (InjOn.fold λ m hm n hn e.
+              let p = (b_spec ξ m (Finset.mem-coe.0 hm)).0 in
+              let q = subst (λ (z : ℝ). z ∈ B n) (sym e) (b_spec ξ n (Finset.mem-coe.0 hn)).0 in
+              same_piece m n _ (within_B m _ p) (within_B n _ q)) in
+      let d = Finset.Disjoint-iff_ne.1 λ x hx y hy.
+            obtain (Finset.mem-image.0 hx) λ m hm. obtain (Finset.mem-image.0 hy) λ n hn.
+              not_both m n x y (subst (λ (z : ℝ). z ∈ A m) hm.1 (a_spec ξ m hm.0).0) (subst (λ (z : ℝ). z ∈ B n) hn.1 (b_spec ξ n hn.0).0) in
+      Finset.card-union_of_Disjoint d ∙ omega (all_arith, ia, ib)
+
+  -- The integers m with |ξ - mD| = X.
+  ties : ℝ → Finset ℤ
+  ties ξ = near ξ ∖ inner ξ
+
+  ties_iff : (ξ : ℝ) (m : ℤ) → m ∈ ties ξ ↔ ∣ ξ - ℤ↑ m * D ∣ ≡ X
+  unfolding ties
+  ties_iff ξ m =
+      (λ h.
+        let i = Finset.mem-sdiff.0 h in
+        let a = (near_iff ξ m).0 i.0 in
+        suppose_not λ n. i.1 ((inner_iff ξ m).1 (by_real （ a ， n ， X0 ） (reify reals) tt, by_real （ a ， n ， X0 ） (reify reals) tt)),
+        λ e. Finset.mem-sdiff.1
+          ((near_iff ξ m).1 (by_real e (reify reals) tt, by_real e (reify reals) tt),
+            λ h. let i = (inner_iff ξ m).0 h in by_real （ i ， e ） (reify reals) tt))
+
+  inner_abs : (ξ : ℝ) (m : ℤ) → m ∈ inner ξ ↔ ∣ ξ - ℤ↑ m * D ∣ < X
+  inner_abs ξ m =
+      (λ h. let i = (inner_iff ξ m).0 h in by_real i (reify reals) tt,
+        λ h. (inner_iff ξ m).1 (by_real h (reify reals) tt, by_real h (reify reals) tt))
+
+  near_count : (ξ : ℝ) → ♯ (ties ξ) + ♯ (inner ξ) ≡ ♯ (near ξ)
+  unfolding ties
+  near_count ξ = Finset.card-sdiff-add-card-eq-card (Finset.subset_iff.1 λ m h.
+      let i = (inner_iff ξ m).0 h in (near_iff ξ m).1 (le_of_lt i.0, le_of_lt i.1))
+
+  -- Away from tangency the number of inner integers takes two values.
+  two_values : (ξ : ℝ) → ((m : ℤ) → ∣ ξ - ℤ↑ m * D ∣ ≢ X)
+      → ↑ℤ ♯ (inner ξ) ≡ ⌊ # 2 * X / D ⌋ ∨₁ ↑ℤ ♯ (inner ξ) ≡ ⌊ # 2 * X / D ⌋ + # 1
+  unfolding inner
+  two_values ξ ne =
+      let L = # 2 * X / D in
+      let eL : L * D ≡ # 2 * X = field_simp (in_field ℝ ⨾ ne_of_gt D0) (reify terms) found tt in
+      let long : x₂ ξ - x₁ ξ ≡ L = mul_right_cancel₀ (ne_of_gt D0) (by_real （ e₁ ξ ， e₂ ξ ， eL ） (reify reals) tt) in
+      let l : ℤ↑ ⌊ x₁ ξ ⌋ ≢ x₁ ξ = λ e. ne ⌊ x₁ ξ ⌋ (by_real （ ap (λ (y : ℝ). y * D) e ， e₁ ξ ， X0 ） (reify reals) tt) in
+      let r : ℤ↑ ⌈ x₂ ξ ⌉ ≢ x₂ ξ = λ e. ne ⌈ x₂ ξ ⌉ (by_real （ ap (λ (y : ℝ). y * D) e ， e₂ ξ ， X0 ） (reify reals) tt) in
+      let n = ⌈ x₂ ξ ⌉ - ⌊ x₁ ξ ⌋ - # 1 in
+      let o : ℤ↑ {R = ℝ} (# 1) ≡ 𝟙 = Int.cast-one in
+      let c : ℤ↑ {R = ℝ} n ≡ ℤ↑ ⌈ x₂ ξ ⌉ - ℤ↑ ⌊ x₁ ξ ⌋ - 𝟙 =
+            Int.cast-sub (⌈ x₂ ξ ⌉ - ⌊ x₁ ξ ⌋) (# 1) ∙ by_real （ Int.cast-sub {R = ℝ} ⌈ x₂ ξ ⌉ ⌊ x₁ ξ ⌋ ， o ） (reify reals) tt in
+      let p : (k j : ℤ) → ℤ↑ {R = ℝ} (k + j) ≡ ℤ↑ k + ℤ↑ j = Int.cast-add in
+      let a : ⌊ L ⌋ < n + # 1 =
+            (Int.cast-lt {R = ℝ}).0 (by_real （ p n (# 1) ， o ， c ， long ， Int.floor-le L ， （ Int.floor-le (x₁ ξ) ， Int.le-ceil (x₂ ξ) ， l ） ） (reify reals) tt) in
+      let b : n < ⌊ L ⌋ + # 2 =
+            (Int.cast-lt {R = ℝ}).0 (by_real （ p ⌊ L ⌋ (# 2) ， Int.cast-of_nat {R = ℝ} 2 ， c ， long ， Int.lt-floor-add-one L ， （ Int.lt-floor-add-one (x₁ ξ) ， Int.ceil-lt-add-one (x₂ ξ) ） ） (reify reals) tt) in
+      let s = Int.card-Ioo_of_lt ⌊ x₁ ξ ⌋ ⌈ x₂ ξ ⌉ (between ξ) in
+      by_em (n ≡ ⌊ L ⌋) (λ e. or_inl (s ∙ e)) λ d. or_inr (s ∙ omega (all_arith, a, b, d))
+
+  -- The number of solutions as a sum of roundings, for every ξ.
+  number : (ξ : ℝ) → ℕ↑ {R = ℝ} (♯ (solutions ξ)) ≡ 𝟙 + (step (x₂ ξ) - step (x₁ ξ))
+  unfolding step near rising
+  number ξ =
+      let u = x₁ ξ in
+      let v = x₂ ξ in
+      let h : u ≤ v = down_le u v (by_real （ X0 ， e₁ ξ ， e₂ ξ ） (reify reals) tt) in
+      let i : ⌈ u ⌉ ≤ ⌊ v ⌋ + # 1 = le_trans (Int.ceil-le.1 (le_trans h (Int.le-ceil v))) (Int.ceil-le-floor-add-one v) in
+      let s : ↑ℤ ♯ (solutions ξ) + ⌊ u ⌋ + ⌈ u ⌉ ≡ # 1 + ⌊ v ⌋ + ⌈ v ⌉ =
+            omega (all_arith, same_count ξ, Int.card-Icc_of_le ⌈ u ⌉ ⌊ v ⌋ i, Int.card-Ico_of_le ⌊ u ⌋ ⌈ v ⌉ (le_of_lt (between ξ))) in
+      let p : (k j : ℤ) → ℤ↑ {R = ℝ} (k + j) ≡ ℤ↑ k + ℤ↑ j = Int.cast-add in
+      by_real （ ap (ℤ↑ {R = ℝ}) s ， Int.cast-nat_cast {R = ℝ} (♯ (solutions ξ)) ， Int.cast-one {R = ℝ} ，
+        （ p (↑ℤ ♯ (solutions ξ) + ⌊ u ⌋) ⌈ u ⌉ ， p (↑ℤ ♯ (solutions ξ)) ⌊ u ⌋ ） ， （ p (# 1 + ⌊ v ⌋) ⌈ v ⌉ ， p (# 1) ⌊ v ⌋ ） ） (reify reals) tt
+
+  split₂ : (ξ : ℝ) → x₂ ξ ≡ ξ / D + X / D
+  unfolding x₂
+  split₂ ξ = by_field (reify terms) tt
+
+  split₁ : (ξ : ℝ) → x₁ ξ ≡ ξ / D - X / D
+  unfolding x₁
+  split₁ ξ = by_field (reify terms) tt
+
+  shrink : (w x y : ℝ) → x ≤ y → x / D + w ≤ y / D + w
+  shrink w x y h =
+      let n : D ≢ 𝟘 = ne_of_gt D0 in
+      let ex : x / D * D ≡ x = field_simp (in_field ℝ ⨾ n) (reify terms) found tt in
+      let ey : y / D * D ≡ y = field_simp (in_field ℝ ⨾ n) (reify terms) found tt in
+      by_real (down_le (x / D) (y / D) (by_real （ ex ， ey ， h ） (reify reals) tt)) (reify reals) tt
+
+  -- The mean number of solutions over an interval of length D is 1 + 4X/D.
+  mean : (a : ℝ) → ∫⟨ a ⋯ a + D ⟩ (λ (ξ : ℝ). ℕ↑ (♯ (solutions ξ))) ≡ D + # 4 * X
+  mean a =
+      let n : D ≢ 𝟘 = ne_of_gt D0 in
+      let z = X / D in
+      let ez : z * D ≡ X = field_simp (in_field ℝ ⨾ n) (reify terms) found tt in
+      let sum : (ξ : ℝ) → ℕ↑ {R = ℝ} (♯ (solutions ξ)) ≡ 𝟙 + (step (ξ / D + z) - step (ξ / D - z)) = λ ξ.
+            number ξ ∙ ap₂ (λ (u v : ℝ). 𝟙 + (step u - step v)) (split₂ ξ) (split₁ ξ) in
+      let up : (w : ℝ) → IntervalIntegrable (λ (ξ : ℝ). step (ξ / D + w)) volume a (a + D) = λ w.
+            Monotone.interval_integrable (Monotone.fold λ x y h. step_up _ _ (shrink w x y h)) in
+      let down : IntervalIntegrable (λ (ξ : ℝ). step (ξ / D - z)) volume a (a + D) =
+            Monotone.interval_integrable (Monotone.fold λ x y h. step_up _ _ (by_real (shrink z x y h) (reify reals) tt)) in
+      let one : IntervalIntegrable (λ (ξ : ℝ). 𝟙) volume a (a + D) = Continuous.interval_integrable (search continuity) a (a + D) in
+      let e : (a + D) / D ≡ a / D + 𝟙 = field_simp (in_field ℝ ⨾ n) (reify terms) found tt in
+      let i₂ : ∫⟨ a ⋯ a + D ⟩ (λ (ξ : ℝ). step (ξ / D + z)) ≡ D * (∫⟨ 𝟘 ⋯ 𝟘 + 𝟙 ⟩ step + # 2 * (a / D + z)) =
+            interval_integral-integral-comp-div-add step n z
+              ∙ ap (λ (y : ℝ). D * ∫⟨ a / D + z ⋯ y ⟩ step) (by_real e (reify reals) tt) ∙ ap (λ (y : ℝ). D * y) (step_area (a / D + z)) in
+      let i₁ : ∫⟨ a ⋯ a + D ⟩ (λ (ξ : ℝ). step (ξ / D - z)) ≡ D * (∫⟨ 𝟘 ⋯ 𝟘 + 𝟙 ⟩ step + # 2 * (a / D - z)) =
+            interval_integral-integral-comp-div-sub step n z
+              ∙ ap (λ (y : ℝ). D * ∫⟨ a / D - z ⋯ y ⟩ step) (by_real e (reify reals) tt) ∙ ap (λ (y : ℝ). D * y) (step_area (a / D - z)) in
+      ap (λ (f : ℝ → ℝ). ∫⟨ a ⋯ a + D ⟩ f) (funext sum)
+        ∙ interval_integral-integral-add one (IntervalIntegrable.sub (up z) down)
+        ∙ ap₂ (λ (u v : ℝ). u + v) (interval_integral-integral-const (𝟙 {α = ℝ})) (interval_integral-integral-sub (up z) down)
+        ∙ by_real （ i₁ ， i₂ ， ez ） (reify reals) tt
+
+  -- The ends of the falling pieces.
+  abbrev AtEnd : ℝ → Type 0
+  AtEnd x = ∃ λ (m : ℤ). x ≡ # 2 * π * ℤ↑ m - c ∨₁ x ≡ # 2 * π * ℤ↑ m + c
+
+  tangent : ℝ → Finset ℝ
+  tangent ξ = Finset.image (a_of ξ) (ties ξ)
+
+  tie_near : (ξ : ℝ) (m : ℤ) → m ∈ ties ξ → m ∈ near ξ
+  unfolding ties
+  tie_near ξ m h = (Finset.mem-sdiff.0 h).0
+
+  tie_end : (ξ : ℝ) (m : ℤ) → m ∈ ties ξ → AtEnd (a_of ξ m)
+  unfolding A
+  tie_end ξ m h =
+      let s = a_spec ξ m (tie_near ξ m h) in
+      let i = Set.mem-Icc.0 s.0 in
+      let e = (ties_iff ξ m).0 h in
+      let y = a_of ξ m - # 2 * π * ℤ↑ m in
+      let v = level m (a_of ξ m) in
+      ∣ (m,
+        by_em (a_of ξ m ≡ # 2 * π * ℤ↑ m - c) (λ l. or_inl l) λ l. or_inr (suppose_not λ r.
+          let p = falls (- c) y le_rfl (by_real （ i.0 ， l ） (reify reals) tt) (by_real i.1 (reify reals) tt) in
+          let q = falls y c (by_real i.0 (reify reals) tt) (by_real （ i.1 ， r ） (reify reals) tt) le_rfl in
+          by_real （ p ， q ， high ， low ， （ v ， s.1 ， e ） ） (reify reals) tt)) ∣₁
+
+  end_tie : (ξ x : ℝ) → AtEnd x → G x ≡ ξ → ∃ λ (m : ℤ). m ∈ ties ξ × a_of ξ m ≡ x
+  unfolding A
+  end_tie ξ x h e =
+      obtain h λ m hm.
+        let i : x ∈ A m = or_elim hm
+              (λ l. Set.mem-Icc.1 (by_real （ l ， c0 ） (reify reals) tt, by_real （ l ， c0 ） (reify reals) tt))
+              λ r. Set.mem-Icc.1 (by_real （ r ， c0 ） (reify reals) tt, by_real （ r ， c0 ） (reify reals) tt) in
+        let t : ∣ ξ - ℤ↑ m * D ∣ ≡ X = or_elim hm
+              (λ l. by_real （ level m x ， ap G {x = x - # 2 * π * ℤ↑ m} {y = - c} (by_real l (reify reals) tt) ， high ， e ， X0 ） (reify reals) tt)
+              λ r. by_real （ level m x ， ap G {x = x - # 2 * π * ℤ↑ m} {y = c} (by_real r (reify reals) tt) ， low ， e ， X0 ） (reify reals) tt in
+        let n = (ties_iff ξ m).1 t in
+        let s = a_spec ξ m (tie_near ξ m n) in
+        ∣ (m, (n, one_A m _ x s.0 i (s.1 ∙ sym e))) ∣₁
+
+  tangent_iff : (ξ x : ℝ) → x ∈ tangent ξ ↔ (G x ≡ ξ × AtEnd x)
+  unfolding tangent
+  tangent_iff ξ x =
+      (λ h. obtain (Finset.mem-image.0 h) λ m hm.
+          (ap G (sym hm.1) ∙ (a_spec ξ m (tie_near ξ m hm.0)).1, subst AtEnd hm.1 (tie_end ξ m hm.0)),
+        λ h. obtain (end_tie ξ x h.1 h.0) λ m hm. Finset.mem-image.1 ∣ (m, hm) ∣₁)
+
+  tangent_count : (ξ : ℝ) → ♯ (tangent ξ) ≡ ♯ (ties ξ)
+  unfolding tangent
+  tangent_count ξ =
+      Finset.card-image_of_InjOn (InjOn.fold λ m hm n hn e.
+        let p = (a_spec ξ m (tie_near ξ m (Finset.mem-coe.0 hm))).0 in
+        let q = subst (λ (z : ℝ). z ∈ A n) (sym e) (a_spec ξ n (tie_near ξ n (Finset.mem-coe.0 hn))).0 in
+        same_piece m n _ (within_A m _ p) (within_A n _ q))
+
+  -- S(ξ) is the set of solutions of G(x) = ξ. Its number of elements is 1 + 2 #M + #E, where M contains the
+  -- integers m with |ξ - mD| < X and E those with |ξ - mD| = X, and #E solutions are ends of the falling pieces.
+  -- If E is empty, the number takes one of two values. Its mean over an interval of length D is 1 + 4X/D.
+  pub counts : ∃ λ (S : ℝ → Finset ℝ).
+      ((ξ x : ℝ) → x ∈ S ξ ↔ G x ≡ ξ)
+        × ((ξ : ℝ) → ∃ λ (M : Finset ℤ). ∃ λ (E : Finset ℤ). ∃ λ (Q : Finset ℝ).
+            (((m : ℤ) → m ∈ M ↔ ∣ ξ - ℤ↑ m * D ∣ < X) × ((m : ℤ) → m ∈ E ↔ ∣ ξ - ℤ↑ m * D ∣ ≡ X))
+              × ♯ (S ξ) ≡ 1 + 2 * ♯ M + ♯ E
+              × (((x : ℝ) → x ∈ Q ↔ (G x ≡ ξ × ∃ λ (m : ℤ). x ≡ # 2 * π * ℤ↑ m - c ∨₁ x ≡ # 2 * π * ℤ↑ m + c)) × ♯ Q ≡ ♯ E))
+        × ((ξ : ℝ) → ((m : ℤ) → ∣ ξ - ℤ↑ m * D ∣ ≢ X)
+            → ↑ℤ ♯ (S ξ) ≡ # 2 * ⌊ # 2 * X / D ⌋ + # 1 ∨₁ ↑ℤ ♯ (S ξ) ≡ # 2 * ⌊ # 2 * X / D ⌋ + # 3)
+        × ((a : ℝ) → ∫⟨ a ⋯ a + D ⟩ (λ (ξ : ℝ). ℕ↑ (♯ (S ξ))) ≡ D + # 4 * X)
+  counts =
+      let total : (ξ : ℝ) → ♯ (solutions ξ) ≡ 1 + 2 * ♯ (inner ξ) + ♯ (ties ξ) = λ ξ.
+            omega (all_arith, same_count ξ, one_more ξ, near_count ξ) in
+      ∣ (solutions, (solutions_iff,
+        (λ ξ. ∣ (inner ξ, ∣ (ties ξ, ∣ (tangent ξ,
+          ((inner_abs ξ, ties_iff ξ), total ξ, (tangent_iff ξ, tangent_count ξ))) ∣₁) ∣₁) ∣₁),
+        (λ ξ ne.
+          let z : ♯ (ties ξ) ≡ 0 = Finset.card-eq-zero.1 (Finset.eq-empty_of_forall_not_mem λ m hm. ne m ((ties_iff ξ m).0 hm)) in
+          or_elim (two_values ξ ne) (λ e. or_inl (omega (all_arith, total ξ, z, e))) λ e. or_inr (omega (all_arith, total ξ, z, e))),
+        mean)) ∣₁

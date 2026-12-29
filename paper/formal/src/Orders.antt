@@ -1,0 +1,398 @@
+-- Corollary 33 of the theory paper: the derivatives of all orders of a crossing have the denominators ν, ν³, ν⁵, …, and no smaller power is sufficient.
+from crossings.Ellipsoid use d_isometric, isometric, meridional, meridional_pos, parallel, parallel_pos, rate_of_isometric
+unfoldable from crossings.Geodesicpair use g
+from crossings.Loxodromefoot use bound
+from crossings.Meridian use U
+from crossings.Merisum use D, φ
+from crossings.Motion use Geodesic
+from crossings.Nearcross use F
+unfoldable from crossings.Twopoints use w
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Group.Action.Defs use one-smul
+from mathlib.Algebra.Group.Basic use mul-pow, sub-zero
+from mathlib.Algebra.Group.Hom.Defs use map-add
+from mathlib.Algebra.Group.Monoid use add-zero, pow-one, pow-succ, pow-zero, zero-add
+from mathlib.Algebra.GroupWithZero.Action.Defs use smul-zero, zero-smul
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero, pow-ne-zero
+from mathlib.Algebra.NeZero use one-ne-zero
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs-pos, abs_nonneg, le-abs_self, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos
+from mathlib.Algebra.Order.Ring.Abs use abs-mul, abs-pow
+from mathlib.Analysis.Analytic.Basic use AnalyticAt
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt, deriv
+from mathlib.Analysis.Calculus.FDeriv.Defs use fderiv
+from mathlib.Analysis.Normed.Group.Defs use NormedAddCommGroup
+from mathlib.Analysis.Normed.Module.Basic use NormedSpace
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.GroupTheory.GroupAction.Hom use map-smul
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use ne_of_gt
+from mathlib.Order.Filter.Defs use ◌=ᶠ⟨◌⟩◌
+unfoldable from mathlib.Order.Filter.Defs use EventuallyEqᵖ, Eventuallyᵖ
+from mathlib.Prelude.Base use -◌, Coded, ap, by_em, fun_ext, in_eq, min, obtain, refl, subst, suc, sym, zero, ℕ, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌•◌, ◌⁻¹, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ⟦◌⟧, ⟨◌⟩, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, field_simp, found, in_field, terms, ◌⨾◌
+from mathlib.SolverAdapter.Steps.Omega use all_arith
+from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic use ◌→L⟨◌⟩◌
+from mathlib.Topology.Defs.Filter use ContinuousAt, 𝓝◌
+from mathlib.Topology.MetricSpace.Pseudo.Defs use dist
+from std.List use List, [], ◌∷◌
+mod AnalyticAt where
+  pub from mathlib.Analysis.Analytic.Composition.AnalyticAt use fun-comp
+  pub from mathlib.Analysis.Analytic.Constructions.AnalyticAt use const, fun-mul, fun-pow, fun-sub
+  pub from mathlib.Analysis.Calculus.FDeriv.Analytic.AnalyticAt use deriv, differentiable_at, fderiv, has_strict_fderiv_at
+mod ContinuousLinearMap where
+  pub from mathlib.Analysis.Analytic.Linear.ContinuousLinearMap use analytic_at
+  pub from mathlib.Analysis.Normed.Operator.Bilinear.ContinuousLinearMap use apply_apply
+  unfoldable pub from mathlib.Analysis.Normed.Operator.Bilinear.ContinuousLinearMap use apply
+mod DifferentiableAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.DifferentiableAt use has_deriv_at
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableAt use continuous_at
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add, sub, sub-const
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, congr_of_EventuallyEq, const, id, unique
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Inv.HasDerivAt use div
+  pub from mathlib.Analysis.Calculus.Deriv.Inverse.HasDerivAt use of_local_LeftInverse
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use mul, mul-const, smul-const
+  pub from mathlib.Analysis.Calculus.Deriv.Prod.HasDerivAt use prod_mk
+mod HasFDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasFDerivAt use comp-HasDerivAt_of_eq
+mod HasStrictFDerivAt where
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.HasStrictFDerivAt use has_fderiv_at
+mod Metric where
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use ContinuousAt-iff, Eventually-nhds_iff
+mod Prod where
+  pub from mathlib.Core.Ext.Prod use ext_iff
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin, sin-sub
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Real use dist-eq
+
+-- body
+-- Near a point, a function agrees with 0.
+near_zero : {x₀ r : ℝ} {g : ℝ → ℝ} → 𝟘 < r → ((x : ℝ) → ∣ x - x₀ ∣ < r → g x ≡ 𝟘) → g =ᶠ⟨ 𝓝 x₀ ⟩ (λ _. 𝟘)
+unfolding mathlib.Order.Filter.Defs.EventuallyEqᵖ mathlib.Order.Filter.Defs.Eventuallyᵖ
+near_zero {x₀} {r} {g} r0 h =
+    (Metric.Eventually-nhds_iff {p = λ x. g x ≡ᵖ 𝟘}).1
+      ∣ (r, (r0, λ x l. in_eq (h x (subst (λ (y : ℝ). y < r) (Real.dist-eq x x₀) l)))) ∣₁
+
+-- The coefficient in the derivative of the power k.
+unfoldable pub count : ℕ → ℝ
+count zero = 𝟘
+count (suc k) = count k + 𝟙
+
+-- The rate of the power k of a function without zeros.
+power : {q : ℝ → ℝ} {q' x : ℝ} → q x ≢ 𝟘 → HasDerivAt q q' x → (k : ℕ) → HasDerivAt (λ t. q t ^ₙ k) (count k * q x ^ₙ k * q' / q x) x
+unfolding count
+power {q} {q'} {x} n d zero =
+    subst (λ (f : ℝ → ℝ). HasDerivAt f (𝟘 * q x ^ₙ 0 * q' / q x) x) (fun_ext λ t. sym (pow-zero (q t)))
+      (HasDerivAt.congr_deriv (HasDerivAt.const x 𝟙) (field_simp (in_field ℝ ⨾ n) (reify terms) found tt))
+power {q} {q'} {x} n d (suc k) =
+    subst (λ (f : ℝ → ℝ). HasDerivAt f ((count k + 𝟙) * q x ^ₙ (suc k) * q' / q x) x) (fun_ext λ t. sym (pow-succ (q t) k))
+      (HasDerivAt.congr_deriv (HasDerivAt.mul (power n d k) d)
+        ((let g : count k * q x ^ₙ k * q' / q x * q x + q x ^ₙ k * q' ≡ (count k + 𝟙) * (q x ^ₙ k * q x) * q' / q x = field_simp (in_field ℝ ⨾ n) (reify terms) found tt in g)
+          ∙ ap (λ (y : ℝ). (count k + 𝟙) * y * q' / q x) (sym (pow-succ (q x) k))))
+
+-- The rate of a quotient with the power k of a function in the denominator.
+quotient_rate : {f q : ℝ → ℝ} {f' q' : ℝ} → q 𝟘 ≢ 𝟘 → HasDerivAt f f' 𝟘 → HasDerivAt q q' 𝟘 → (k : ℕ)
+    → HasDerivAt (λ t. f t / q t ^ₙ k) ((f' * q 𝟘 - count k * f 𝟘 * q') / (q 𝟘 ^ₙ k * q 𝟘)) 𝟘
+quotient_rate {f} {q} {f'} {q'} n df dq k =
+    let m : q 𝟘 ^ₙ k ≢ 𝟘 = pow-ne-zero k n in
+    HasDerivAt.congr_deriv (HasDerivAt.div df (power n dq k) m) (field_simp (in_field ℝ ⨾ n ⨾ m) (reify terms) found tt)
+
+mod _ {E : Type 0} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ where
+  -- A function that is real analytic at the points of the set D.
+  unfoldable pub Analytic : (D : ℝ × E → Type 0) → (ℝ × E → ℝ) → Type 0
+  Analytic D F = (z : ℝ × E) → D z → AnalyticAt ℝ F z
+
+  -- The rate of a function in the direction w.
+  unfoldable pub rate : (ℝ × E → ℝ) → ℝ × E → ℝ × E → ℝ
+  rate F w z = ⟦ fderiv ℝ F z ⟧ w
+
+  rate_analytic : {D : ℝ × E → Type 0} {F : ℝ × E → ℝ} (w : ℝ × E) → Analytic D F → Analytic D (rate F w)
+  unfolding Analytic rate
+  rate_analytic {D} {F} w h z m =
+      let at_w : (ℝ × E →L⟨ ℝ ⟩ ℝ) →L⟨ ℝ ⟩ ℝ = ⟦ ContinuousLinearMap.apply ℝ {E' = ℝ × E} ℝ ⟧ w in
+      subst (λ (f : ℝ × E → ℝ). AnalyticAt ℝ f z) (fun_ext λ y. ContinuousLinearMap.apply_apply w (fderiv ℝ F y))
+        (AnalyticAt.fun-comp (ContinuousLinearMap.analytic_at at_w (fderiv ℝ F z)) (AnalyticAt.fderiv (h z m)))
+
+  -- On the set U, h is the derivative of g along the directions vs, one after the other. Unit vectors give the mixed partial derivatives.
+  unfoldable pub Along : (U : E → Type 0) → List E → (g h : E → ℝ) → Type 0
+  Along U [] g h = (x : E) → U x → g x ≡ h x
+  Along U (v ∷ vs) g h = ∃ λ (g' : E → ℝ). ((x : E) → U x → HasDerivAt (λ (t : ℝ). g (x + t • v)) (g' x) 𝟘) × Along U vs g' h
+
+  -- The number of directions.
+  unfoldable pub members : List E → ℕ
+  members [] = 0
+  members (v ∷ vs) = suc (members vs)
+
+  same_end : {U : E → Type 0} (vs : List E) {g h h' : E → ℝ} → Along U vs g h → ((x : E) → U x → h x ≡ h' x) → Along U vs g h'
+  unfolding Along
+  same_end [] d e = λ x m. d x m ∙ e x m
+  same_end (v ∷ vs) d e = obtain d λ g' k. ∣ (g', (k.0, same_end vs k.1 e)) ∣₁
+
+  -- Every point of U has room in each direction v. The function σ takes values in D together with its argument.
+  mod _ {U : E → Type 0} {D : ℝ × E → Type 0} {p : ℝ × E → ℝ} {σ : E → ℝ}
+      (wide : (x : E) → U x → (v : E) → ∃ λ (ε : ℝ). 𝟘 < ε × ((t : ℝ) → ∣ t ∣ < ε → U (x + t • v)))
+      (inside : (x : E) → U x → D (σ x, x)) (hp : Analytic D p) (crossing : (x : E) → U x → p (σ x, x) ≡ 𝟘)
+      (moves : (x : E) → U x → (v : E) → ∃ λ (r : ℝ). HasDerivAt (λ (t : ℝ). σ (x + t • v)) r 𝟘)
+      (steep : (x : E) → U x → rate p (𝟙, 𝟘) (σ x, x) ≢ 𝟘) where
+    path : (x v : E) → ℝ → ℝ × E
+    path x v t = (σ (x + t • v), x + t • v)
+
+    here : (x v : E) → x + (𝟘 {α = ℝ}) • v ≡ x
+    here x v = ap (λ (y : E). x + y) (zero-smul ℝ v) ∙ add-zero x
+
+    -- The rate of a function along the path of the crossing.
+    follow : {F : ℝ × E → ℝ} {x : E} → Analytic D F → U x → (v : E) → {r : ℝ} → HasDerivAt (λ (t : ℝ). σ (x + t • v)) r 𝟘
+        → HasDerivAt (λ (t : ℝ). F (path x v t)) (rate F (𝟙, 𝟘) (σ x, x) * r + rate F (𝟘, v) (σ x, x)) 𝟘
+    unfolding Analytic rate path
+    follow {F} {x} hF m v {r} d =
+        let L = fderiv ℝ F (σ x, x) in
+        let line : HasDerivAt (λ (t : ℝ). x + t • v) v 𝟘 =
+              HasDerivAt.congr_deriv (HasDerivAt.add (HasDerivAt.const 𝟘 x) (HasDerivAt.smul-const (HasDerivAt.id 𝟘) v)) (zero-add _ ∙ one-smul ℝ v) in
+        let both : HasDerivAt (path x v) (r, v) 𝟘 = HasDerivAt.prod_mk d line in
+        let split : (r, v) ≡ r • (𝟙, 𝟘) + (𝟘, v) = Prod.ext_iff.1 (by_ring (reify terms) tt, sym (ap (λ (y : E). y + v) (smul-zero r) ∙ zero-add v)) in
+        HasDerivAt.congr_deriv
+          (HasFDerivAt.comp-HasDerivAt_of_eq 𝟘 (HasStrictFDerivAt.has_fderiv_at (AnalyticAt.has_strict_fderiv_at (hF (σ x, x) (inside x m)))) both
+            (Prod.ext_iff.1 (ap σ (sym (here x v)), sym (here x v))))
+          (ap (λ (z : ℝ × E). ⟦ L ⟧ z) split ∙ map-add L (r • (𝟙, 𝟘)) (𝟘, v) ∙ ap (λ (y : ℝ). y + ⟦ L ⟧ (𝟘, v)) (map-smul L r (𝟙, 𝟘)) ∙ by_ring (reify terms) tt)
+
+    -- The crossing moves at the rate - p_v / p_σ, since p vanishes along the path.
+    implied : {x : E} → U x → (v : E) → {r : ℝ} → HasDerivAt (λ (t : ℝ). σ (x + t • v)) r 𝟘 → rate p (𝟙, 𝟘) (σ x, x) * r + rate p (𝟘, v) (σ x, x) ≡ 𝟘
+    unfolding path
+    implied {x} m v {r} d = obtain (wide x m v) λ ε hε.
+        let stays : HasDerivAt (λ (t : ℝ). p (path x v t)) 𝟘 𝟘 =
+              HasDerivAt.congr_of_EventuallyEq (HasDerivAt.const 𝟘 𝟘)
+                (near_zero hε.0 λ t l. crossing (x + t • v) (hε.1 t (subst (λ (y : ℝ). ∣ y ∣ < ε) (sub-zero t) l))) in
+        HasDerivAt.unique (follow hp m v d) stays
+
+    -- The rate of p in σ, and the numerator of the next rate of F / (p_σ)^k.
+    slope : ℝ × E → ℝ
+    slope = rate p (𝟙, 𝟘)
+
+    next : (F : ℝ × E → ℝ) (k : ℕ) (v : E) → ℝ × E → ℝ
+    next F k v z =
+        (rate F (𝟘, v) z * slope z - rate F (𝟙, 𝟘) z * rate p (𝟘, v) z) * slope z
+        - count k * F z * (rate slope (𝟘, v) z * slope z - rate slope (𝟙, 𝟘) z * rate p (𝟘, v) z)
+
+    slope_analytic : Analytic D slope
+    unfolding slope
+    slope_analytic = rate_analytic (𝟙, 𝟘) hp
+
+    next_analytic : {F : ℝ × E → ℝ} → Analytic D F → (k : ℕ) (v : E) → Analytic D (next F k v)
+    unfolding Analytic next
+    next_analytic hF k v z m =
+        let s = slope_analytic z m in
+        let q = rate_analytic (𝟘, v) hp z m in
+        AnalyticAt.fun-sub
+          (AnalyticAt.fun-mul (AnalyticAt.fun-sub (AnalyticAt.fun-mul (rate_analytic (𝟘, v) hF z m) s) (AnalyticAt.fun-mul (rate_analytic (𝟙, 𝟘) hF z m) q)) s)
+          (AnalyticAt.fun-mul (AnalyticAt.fun-mul AnalyticAt.const (hF z m))
+            (AnalyticAt.fun-sub (AnalyticAt.fun-mul (rate_analytic (𝟘, v) slope_analytic z m) s) (AnalyticAt.fun-mul (rate_analytic (𝟙, 𝟘) slope_analytic z m) q)))
+
+    -- The rate of F along the path, with p_σ in the denominator.
+    first_rate : {F : ℝ × E → ℝ} → Analytic D F → {x : E} → U x → (v : E)
+        → HasDerivAt (λ (t : ℝ). F (path x v t)) ((rate F (𝟘, v) (σ x, x) * slope (σ x, x) - rate F (𝟙, 𝟘) (σ x, x) * rate p (𝟘, v) (σ x, x)) / slope (σ x, x)) 𝟘
+    unfolding slope
+    first_rate {F} hF {x} m v = obtain (moves x m v) λ r d.
+        let z : ℝ × E = (σ x, x) in
+        let b = rate p (𝟙, 𝟘) z in
+        let n : b ≢ 𝟘 = steep x m in
+        let e : r ≡ - rate p (𝟘, v) z / b =
+              (let q : r ≡ (b * r + rate p (𝟘, v) z) / b - rate p (𝟘, v) z / b = field_simp (in_field ℝ ⨾ n) (reify terms) found tt in q)
+              ∙ ap (λ (y : ℝ). y / b - rate p (𝟘, v) z / b) (implied m v d) ∙ (let q : 𝟘 / b - rate p (𝟘, v) z / b ≡ - rate p (𝟘, v) z / b = field_simp (in_field ℝ ⨾ n) (reify terms) found tt in q) in
+        HasDerivAt.congr_deriv (follow hF m v d)
+          (ap (λ (y : ℝ). rate F (𝟙, 𝟘) z * y + rate F (𝟘, v) z) e ∙ field_simp (in_field ℝ ⨾ n) (reify terms) found tt)
+
+    step : {F : ℝ × E → ℝ} → Analytic D F → (k : ℕ) {x : E} → U x → (v : E)
+        → HasDerivAt (λ (t : ℝ). F (path x v t) / slope (path x v t) ^ₙ k) (next F k v (σ x, x) / slope (σ x, x) ^ₙ (suc (suc k))) 𝟘
+    unfolding slope next path
+    step {F} hF k {x} m v =
+        let z : ℝ × E = (σ x, x) in
+        let b = slope z in
+        let n : b ≢ 𝟘 = steep x m in
+        let l : b ^ₙ k ≢ 𝟘 = pow-ne-zero k n in
+        let at_start : path x v 𝟘 ≡ z = Prod.ext_iff.1 (ap σ (here x v), here x v) in
+        let n₀ : slope (path x v 𝟘) ≢ 𝟘 = subst (λ (y : ℝ × E). slope y ≢ 𝟘) (sym at_start) n in
+        HasDerivAt.congr_deriv (quotient_rate n₀ (first_rate hF m v) (first_rate slope_analytic m v) k)
+          (ap (λ (y : ℝ × E).
+                ((rate F (𝟘, v) z * b - rate F (𝟙, 𝟘) z * rate p (𝟘, v) z) / b * slope y
+                  - count k * F y * ((rate slope (𝟘, v) z * b - rate slope (𝟙, 𝟘) z * rate p (𝟘, v) z) / b)) / (slope y ^ₙ k * slope y)) at_start
+            ∙ (let q : ((rate F (𝟘, v) z * b - rate F (𝟙, 𝟘) z * rate p (𝟘, v) z) / b * b
+                    - count k * F z * ((rate slope (𝟘, v) z * b - rate slope (𝟙, 𝟘) z * rate p (𝟘, v) z) / b)) / (b ^ₙ k * b)
+                  ≡ next F k v z / (b ^ₙ k * b * b) = field_simp (in_field ℝ ⨾ n ⨾ l) (reify terms) found tt in q)
+            ∙ ap (λ (y : ℝ). next F k v z / y) (sym (pow-succ b (suc k) ∙ ap (λ (y : ℝ). y * b) (pow-succ b k))))
+
+    -- Each derivative raises the exponent by two.
+    raised : List E → ℕ → ℕ
+    raised [] k = k
+    raised (v ∷ vs) k = raised vs (suc (suc k))
+
+    raised_by : (vs : List E) (k : ℕ) → raised vs k ≡ 2 * members vs + k
+    unfolding raised members
+    raised_by [] k = omega all_arith
+    raised_by (v ∷ vs) k = raised_by vs (suc (suc k)) ∙ omega all_arith
+
+    onward : {F : ℝ × E → ℝ} → Analytic D F → (k : ℕ) (vs : List E)
+        → ∃ λ (G : ℝ × E → ℝ). Analytic D G × Along U vs (λ x. F (σ x, x) / slope (σ x, x) ^ₙ k) (λ x. G (σ x, x) / slope (σ x, x) ^ₙ raised vs k)
+    unfolding raised Along path
+    onward {F} hF k [] = ∣ (F, (hF, λ x m. refl)) ∣₁
+    onward {F} hF k (v ∷ vs) = obtain (onward {F = next F k v} (next_analytic hF k v) (suc (suc k)) vs) λ G hG.
+        ∣ (G, (hG.0, ∣ ((λ x. next F k v (σ x, x) / slope (σ x, x) ^ₙ (suc (suc k))), ((λ x m. step hF k m v), hG.1)) ∣₁)) ∣₁
+
+    -- Every derivative of order n ≥ 1 of F at the crossing has the form G / (p_σ)^(2n - 1).
+    all_orders : {F : ℝ × E → ℝ} → Analytic D F → (v : E) (vs : List E)
+        → ∃ λ (G : ℝ × E → ℝ). Analytic D G × Along U (v ∷ vs) (λ x. F (σ x, x)) (λ x. G (σ x, x) / slope (σ x, x) ^ₙ (2 * members vs + 1))
+    unfolding Along Analytic path
+    all_orders {F} hF v vs =
+        let G₁ : ℝ × E → ℝ = λ z. rate F (𝟘, v) z * slope z - rate F (𝟙, 𝟘) z * rate p (𝟘, v) z in
+        let h₁ : Analytic D G₁ = λ z m.
+              AnalyticAt.fun-sub (AnalyticAt.fun-mul (rate_analytic (𝟘, v) hF z m) (slope_analytic z m)) (AnalyticAt.fun-mul (rate_analytic (𝟙, 𝟘) hF z m) (rate_analytic (𝟘, v) hp z m)) in
+        obtain (onward h₁ 1 vs) λ G hG.
+          ∣ (G, (hG.0, ∣ ((λ x. G₁ (σ x, x) / slope (σ x, x) ^ₙ 1),
+              ((λ x m. HasDerivAt.congr_deriv (first_rate hF m v) (ap (λ (y : ℝ). G₁ (σ x, x) / y) (sym (pow-one (slope (σ x, x)))))),
+                subst (λ (k : ℕ). Along U vs (λ x. G₁ (σ x, x) / slope (σ x, x) ^ₙ 1) (λ x. G (σ x, x) / slope (σ x, x) ^ₙ k)) (raised_by vs 1) hG.1)) ∣₁)) ∣₁
+
+    -- The same with a denominator ν that differs from p_σ by a factor without zeros.
+    pub orders : {ν u : ℝ × E → ℝ} → Analytic D u → ((x : E) → U x → u (σ x, x) ≢ 𝟘 × rate p (𝟙, 𝟘) (σ x, x) * u (σ x, x) ≡ ν (σ x, x))
+        → {F : ℝ × E → ℝ} → Analytic D F → (v : E) (vs : List E)
+        → ∃ λ (G : ℝ × E → ℝ). Analytic D G × Along U (v ∷ vs) (λ x. F (σ x, x)) (λ x. G (σ x, x) / ν (σ x, x) ^ₙ (2 * members vs + 1))
+    unfolding Analytic slope
+    orders {ν} {u} hu link {F} hF v vs = obtain (all_orders hF v vs) λ G hG.
+        let m = 2 * members vs + 1 in
+        ∣ ((λ z. G z * u z ^ₙ m), ((λ z k. AnalyticAt.fun-mul (hG.0 z k) (AnalyticAt.fun-pow (hu z k) m)),
+          same_end (v ∷ vs) hG.1 λ x k.
+            let z : ℝ × E = (σ x, x) in
+            let a : u z ^ₙ m ≢ 𝟘 = pow-ne-zero m (link x k).0 in
+            let b : rate p (𝟙, 𝟘) z ^ₙ m ≢ 𝟘 = pow-ne-zero m (steep x k) in
+            (let q : G z / rate p (𝟙, 𝟘) z ^ₙ m ≡ G z * u z ^ₙ m / (rate p (𝟙, 𝟘) z ^ₙ m * u z ^ₙ m) = field_simp (in_field ℝ ⨾ a ⨾ b) (reify terms) found tt in q)
+            ∙ ap (λ (y : ℝ). G z * u z ^ₙ m / y) (sym (mul-pow (rate p (𝟙, 𝟘) z) (u z) m) ∙ ap (λ (y : ℝ). y ^ₙ m) (link x k).1))) ∣₁
+
+-- One datum, the offset ξ. On the open set J of offsets, h is the derivative of order n of g.
+unfoldable pub Nth : (J : ℝ → Type 0) → ℕ → (g h : ℝ → ℝ) → Type 0
+Nth J zero g h = (x : ℝ) → J x → g x ≡ h x
+Nth J (suc n) g h = ∃ λ (g' : ℝ → ℝ). ((x : ℝ) → J x → HasDerivAt g (g' x) x) × Nth J n g' h
+
+unfoldable pub Openset : (ℝ → Type 0) → Type 0
+Openset J = (x : ℝ) → J x → ∃ λ (ε : ℝ). 𝟘 < ε × ((y : ℝ) → ∣ y - x ∣ < ε → J y)
+
+-- One more derivative.
+once_more : {J : ℝ → Type 0} → Openset J → (n : ℕ) {g h h' : ℝ → ℝ} → Nth J n g h → ((x : ℝ) → J x → HasDerivAt h (h' x) x) → Nth J (suc n) g h'
+unfolding Nth Openset mathlib.Order.Filter.Defs.EventuallyEqᵖ mathlib.Order.Filter.Defs.Eventuallyᵖ
+once_more {J} o zero {g} {h} {h'} e d =
+    ∣ (h', ((λ x m. obtain (o x m) λ ε hε.
+        HasDerivAt.congr_of_EventuallyEq (d x m) (Metric.Eventually-nhds_iff.1 ∣ (ε, (hε.0, λ y l. in_eq (e y (hε.1 y (subst (λ (r : ℝ). r < ε) (Real.dist-eq y x) l))))) ∣₁)), λ x m. refl)) ∣₁
+once_more {J} o (suc n) e d = obtain e λ g' k. ∣ (g', (k.0, once_more o n k.1 d)) ∣₁
+
+-- The numerators of the derivatives of the crossing σ, where G σ = ξ.
+unfoldable pub numerator : (G : ℝ → ℝ) → ℕ → ℝ → ℝ
+numerator G zero = λ _. 𝟙
+numerator G (suc n) = λ s. deriv (numerator G n) s * deriv G s - count (2 * n + 1) * numerator G n s * deriv (deriv G) s
+
+count_positive : (k : ℕ) → 𝟘 < count (suc k)
+unfolding count
+count_positive zero = by_real tt (reify reals) tt
+count_positive (suc k) = by_real (count_positive k) (reify reals) tt
+
+mod _ {G : ℝ → ℝ} {S : ℝ → Type 0} (hG : (s : ℝ) → S s → AnalyticAt ℝ G s) where
+  pub numerator_analytic : (n : ℕ) (s : ℝ) → S s → AnalyticAt ℝ (numerator G n) s
+  unfolding numerator
+  numerator_analytic zero s m = AnalyticAt.const
+  numerator_analytic (suc n) s m =
+      let a = AnalyticAt.deriv (hG s m) in
+      let b = numerator_analytic n s m in
+      AnalyticAt.fun-sub (AnalyticAt.fun-mul (AnalyticAt.deriv b) a) (AnalyticAt.fun-mul (AnalyticAt.fun-mul AnalyticAt.const b) (AnalyticAt.deriv a))
+
+  -- At a point of contact, where G' = 0 and G'' ≠ 0, no numerator is zero.
+  pub numerator_contact : {c : ℝ} → deriv G c ≡ 𝟘 → deriv (deriv G) c ≢ 𝟘 → (n : ℕ) → numerator G n c ≢ 𝟘
+  unfolding numerator
+  numerator_contact e d zero = one-ne-zero
+  numerator_contact {c} e d (suc n) =
+      let q = numerator_contact e d n in
+      let a : count (2 * n + 1) ≢ 𝟘 = ne_of_gt (count_positive (2 * n)) in
+      λ h. mul-ne-zero (mul-ne-zero a q) d (by_real （ h ， ap (λ (y : ℝ). deriv (numerator G n) c * y) e ） (reify reals) tt)
+
+  mod _ {J : ℝ → Type 0} {σ : ℝ → ℝ} (o : Openset J)
+      (cross : (ξ : ℝ) → J ξ → S (σ ξ) × G (σ ξ) ≡ ξ × deriv G (σ ξ) ≢ 𝟘 × ContinuousAt σ ξ) where
+    first_order : (ξ : ℝ) → J ξ → HasDerivAt σ ((deriv G (σ ξ)) ⁻¹) ξ
+    unfolding Openset mathlib.Order.Filter.Defs.Eventuallyᵖ
+    first_order ξ m = obtain (o ξ m) λ ε hε.
+        let k = cross ξ m in
+        HasDerivAt.of_local_LeftInverse k.3 (DifferentiableAt.has_deriv_at (AnalyticAt.differentiable_at (hG (σ ξ) k.0))) k.2
+          (Metric.Eventually-nhds_iff.1 ∣ (ε, (hε.0, λ y l. in_eq (cross y (hε.1 y (subst (λ (r : ℝ). r < ε) (Real.dist-eq y ξ) l))).1)) ∣₁)
+
+    -- The derivative of order n + 1 of the crossing in ξ.
+    pub nth_order : (n : ℕ) → Nth J (suc n) σ (λ ξ. numerator G n (σ ξ) / deriv G (σ ξ) ^ₙ (2 * n + 1))
+    unfolding Nth numerator
+    nth_order zero =
+        ∣ ((λ ξ. (deriv G (σ ξ)) ⁻¹), (first_order, λ ξ m.
+            let b = deriv G (σ ξ) in let q : b ≢ 𝟘 = (cross ξ m).2 in
+            (let e : b ⁻¹ ≡ 𝟙 / b = field_simp (in_field ℝ ⨾ q) (reify terms) found tt in e) ∙ ap (λ (y : ℝ). 𝟙 / y) (sym (pow-one b)))) ∣₁
+    nth_order (suc n) =
+        once_more o (suc n) (nth_order n) λ ξ m.
+          let k = cross ξ m in let s = σ ξ in let b = deriv G s in let j = 2 * n + 1 in
+          let q : b ≢ 𝟘 = k.2 in let l : b ^ₙ j ≢ 𝟘 = pow-ne-zero j q in
+          let dN = HasDerivAt.comp ξ (DifferentiableAt.has_deriv_at (AnalyticAt.differentiable_at (numerator_analytic n s k.0))) (first_order ξ m) in
+          let db = HasDerivAt.comp ξ (DifferentiableAt.has_deriv_at (AnalyticAt.differentiable_at (AnalyticAt.deriv (hG s k.0)))) (first_order ξ m) in
+          let up : 2 * suc n + 1 ≡ suc (suc j) = omega all_arith in
+          HasDerivAt.congr_deriv (HasDerivAt.div dN (power {q = λ t. deriv G (σ t)} q db j) l)
+            ((let e : (deriv (numerator G n) s * b ⁻¹ * b ^ₙ j - numerator G n s * (count j * b ^ₙ j * (deriv (deriv G) s * b ⁻¹) / b)) / (b ^ₙ j) ^ₙ 2
+                    ≡ (deriv (numerator G n) s * b - count j * numerator G n s * deriv (deriv G) s) / (b ^ₙ j * b * b) = field_simp (in_field ℝ ⨾ q ⨾ l) (reify terms) found tt in e)
+              ∙ ap (λ (y : ℝ). (deriv (numerator G n) s * b - count j * numerator G n s * deriv (deriv G) s) / y)
+                  (sym (ap (λ (i : ℕ). b ^ₙ i) up ∙ pow-succ b (suc j) ∙ ap (λ (y : ℝ). y * b) (pow-succ b j))))
+
+  -- The exponent cannot be reduced: next to a contact, the derivative of order n + 1 times |G'|^(2 n) has no bound.
+  pub no_smaller : {c : ℝ} → S c → deriv G c ≡ 𝟘 → deriv (deriv G) c ≢ 𝟘 → (n : ℕ) {M ε : ℝ} → 𝟘 < ε
+      → ¬ ((s : ℝ) → ∣ s - c ∣ < ε → deriv G s ≢ 𝟘 → ∣ numerator G n s / deriv G s ^ₙ (2 * n + 1) ∣ * ∣ deriv G s ∣ ^ₙ (2 * n) ≤ M)
+  no_smaller {c} hc e d n {M} {ε} h bound =
+      let N = numerator G n in
+      let a : 𝟘 < ∣ N c ∣ = abs-pos.1 (numerator_contact e d n) in
+      let K = ∣ M ∣ + 𝟙 in
+      let K0 : 𝟘 < K = by_real tt (reify reals) tt in
+      let r = ∣ N c ∣ / (# 2 * K) in
+      let r0 : 𝟘 < r = div-pos a (by_real K0 (reify reals) tt) in
+      let rk : r * K ≡ ∣ N c ∣ / # 2 = (let q : K ≢ 𝟘 = ne_of_gt K0 in field_simp (in_field ℝ ⨾ q) (reify terms) found tt) in
+      obtain (Metric.ContinuousAt-iff.0 (DifferentiableAt.continuous_at (AnalyticAt.differentiable_at (numerator_analytic n c hc))) (∣ N c ∣ / # 2) (by_real a (reify reals) tt)) λ δ₁ k₁.
+        obtain (Metric.ContinuousAt-iff.0 (DifferentiableAt.continuous_at (AnalyticAt.differentiable_at (AnalyticAt.deriv (hG c hc)))) r r0) λ δ₂ k₂.
+          let η = min ε (min δ₁ δ₂) in
+          let η0 : 𝟘 < η = by_real （ h ， k₁.0 ， k₂.0 ） (reify reals) tt in
+          let flat : (s : ℝ) → ∣ s - c ∣ < η → deriv G s ≡ 𝟘 = λ s l. by_em (deriv G s ≡ 𝟘) (λ q. q) λ q.
+                let b = deriv G s in
+                let l₀ : ∣ s - c ∣ < ε = by_real l (reify reals) tt in
+                let l₁ : dist s c < δ₁ = subst (λ (y : ℝ). y < δ₁) (sym (Real.dist-eq s c)) (by_real l (reify reals) tt) in
+                let l₂ : dist s c < δ₂ = subst (λ (y : ℝ). y < δ₂) (sym (Real.dist-eq s c)) (by_real l (reify reals) tt) in
+                let n₁ : ∣ N s - N c ∣ < ∣ N c ∣ / # 2 = subst (λ (y : ℝ). y < ∣ N c ∣ / # 2) (Real.dist-eq (N s) (N c)) (k₁.1 s l₁) in
+                let n₂ : ∣ b ∣ < r = subst (λ (y : ℝ). y < r) (Real.dist-eq b (deriv G c) ∙ ap (λ (y : ℝ). ∣ y ∣) (ap (λ (y : ℝ). b - y) e ∙ sub-zero b)) (k₂.1 s l₂) in
+                let j = 2 * n + 1 in
+                let m : b ^ₙ j ≢ 𝟘 = pow-ne-zero j q in
+                let P = ∣ N s / b ^ₙ j ∣ in
+                let whole : P * ∣ b ∣ ^ₙ (2 * n) * ∣ b ∣ ≡ ∣ N s ∣ =
+                      (let f : P * ∣ b ∣ ^ₙ (2 * n) * ∣ b ∣ ≡ P * (∣ b ∣ ^ₙ (2 * n) * ∣ b ∣) = by_ring (reify terms) tt in f) ∙ ap (λ (y : ℝ). P * y) (sym (pow-succ ∣ b ∣ (2 * n)) ∙ sym (abs-pow b j)) ∙ sym (abs-mul (N s / b ^ₙ j) (b ^ₙ j))
+                      ∙ ap (λ (y : ℝ). ∣ y ∣) (let f : N s / b ^ₙ j * b ^ₙ j ≡ N s = field_simp (in_field ℝ ⨾ m) (reify terms) found tt in f) in
+                let low : ∣ N s ∣ ≤ M * ∣ b ∣ = subst (λ (y : ℝ). y ≤ M * ∣ b ∣) whole (by_real （ bound s l₀ q ， abs_nonneg b ） (reify reals) tt) in
+                let high : ∣ b ∣ * K ≤ r * K = by_real （ n₂ ， K0 ） (reify reals) tt in
+                let cap : M * ∣ b ∣ ≤ ∣ b ∣ * K = by_real （ abs_nonneg b ， (let f : M ≤ ∣ M ∣ = le-abs_self M in f) ） (reify reals) tt in
+                absurd (by_real （ low ， high ， cap ， rk ， n₁ ） (reify reals) tt) in
+          d (HasDerivAt.unique (DifferentiableAt.has_deriv_at (AnalyticAt.differentiable_at (AnalyticAt.deriv (hG c hc)))) (HasDerivAt.congr_of_EventuallyEq (HasDerivAt.const c 𝟘) (near_zero η0 flat)))
+
+-- The denominator for the two curves: along a geodesic, the distance from the loxodrome in the Mercator plane has the rate sin(γ - α) / R,
+-- where R is the radius of the parallel of the point.
+pub distance_slope : {a e2 l r : ℝ} {φ lo γ : ℝ → ℝ} → 𝟘 < a → e2 < 𝟙 → Geodesic a e2 l r φ lo γ → ((s : ℝ) → l < s → s < r → - (π / # 2) < φ s × φ s < π / # 2)
+    → (α lo₀ ψ₀ : ℝ) {s : ℝ} → l < s → s < r
+    → HasDerivAt (λ (t : ℝ). (lo t - lo₀) * Real.cos α - (isometric e2 (φ t) - ψ₀) * Real.sin α) (Real.sin (γ s - α) / parallel a e2 (φ s)) s
+unfolding Geodesic
+distance_slope {a} {e2} {φ = φ} {γ = γ} ha he geo range α lo₀ ψ₀ {s} u v =
+    let k = geo s u v in
+    let c : 𝟘 < Real.cos (φ s) = k.0 in
+    let R = parallel a e2 (φ s) in let μ = meridional a e2 (φ s) in
+    let nR : R ≢ 𝟘 = ne_of_gt (parallel_pos he (φ s) ha c) in let nμ : μ ≢ 𝟘 = ne_of_gt (meridional_pos he (φ s) ha) in
+    let dψ = HasDerivAt.comp s {h₂ = isometric e2} (HasDerivAt.congr_deriv (d_isometric he (range s u v).0 (range s u v).1) (sym (rate_of_isometric he ha c))) k.1 in
+    HasDerivAt.congr_deriv
+      (HasDerivAt.sub (HasDerivAt.mul-const (HasDerivAt.sub-const lo₀ k.2) (Real.cos α)) (HasDerivAt.mul-const (HasDerivAt.sub-const ψ₀ dψ) (Real.sin α)))
+      ((let q : Real.sin (γ s) / R * Real.cos α - μ / R * (Real.cos (γ s) / μ) * Real.sin α ≡ (Real.sin (γ s) * Real.cos α - Real.cos (γ s) * Real.sin α) / R
+            = field_simp (in_field ℝ ⨾ nR ⨾ nμ) (reify terms) found tt in q)
+        ∙ ap (λ (y : ℝ). y / R) (sym (Real.sin-sub (γ s) α)))

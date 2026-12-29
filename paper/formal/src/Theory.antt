@@ -1,0 +1,228 @@
+-- Theorem 7 of the theory paper, and the words in which it is stated.
+-- The curves are defined in Curves.antt: e2 is the squared eccentricity e², α₀ is the azimuth of the geodesic at
+-- its node, σ is the arc from the node, and lon and iso are the longitude and the isometric latitude there.
+from crossings.Cubic use Q, Same, same_zero, same_pos
+from crossings.Curves use lon, iso
+from crossings.Revolution use cot, cot_sin
+from crossings.Tangency use dive, wave, deep
+from crossings.RealValues use RealOnly, Δ, delta_open, delta_connected, delta_real, continued, continued_analytic, continued_real, steep, gentle
+from crossings.Coordinate use strip
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Defs use mul_left_cancel₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos
+from mathlib.Analysis.Analytic.Basic use AnalyticAt
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use Set
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use ∫⟨◌⋯◌⟩
+from mathlib.Order.Defs.PartialOrder use ne_of_gt
+from mathlib.Prelude.Base use -◌, H, ap, by_em, funext, obtain, refl, subst, suppose_not, sym, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.Topology.Connected.Basic use IsConnected
+from mathlib.Topology.Defs.Basic use IsOpen
+mod Complex where
+  pub from mathlib.Analysis.Complex.Trigonometric.Complex use sinh, tan
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cosh, sin, tan-eq-sin-div-cos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use cos-pos_of_mem-Ioo, pi-pos, sin-pos_of_pos_of_lt-pi
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse.Real use arccos, arccos-lt-pi-div-two, arccos_nonneg, cos-arccos
+  unfoldable pub from mathlib.Analysis.Complex.Trigonometric.Real use tan
+mod Set where
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Ioo
+
+-- body
+-- The crossing function G of a loxodrome with the slope T = tan αr.
+unfoldable pub crossing : (e2 α₀ T σ : ℝ) → ℝ
+crossing e2 α₀ T σ = lon e2 α₀ σ - T * iso e2 α₀ σ
+
+-- The integrand of η_c in the paper, with ρ = T / tan α₀.
+unfoldable pub integrand : (e2 α₀ T y : ℝ) → ℝ
+integrand e2 α₀ T y =
+    √ (𝟙 - e2 * (Real.sin α₀ ^ₙ 2 + (Real.cos α₀ * Real.cosh y) ^ₙ 2)) * (Real.sin α₀ * (𝟙 - T / Real.tan α₀ * Real.cosh y))
+      / (Real.sin α₀ ^ₙ 2 + (Real.cos α₀ * Real.cosh y) ^ₙ 2)
+
+-- The number ζ of the paper. For ρ ≥ 1, which is T ≥ tan α₀, it is (3 ξ_c/2)^(2/3) with ξ_c = -G(σ_c), where σ_c is the
+-- critical point of G with T cos α₀ cos σ_c = sin α₀. For ρ < 1 it is -(3 η_c/2)^(2/3), where η_c is the integral
+-- from 0 to the first zero y_c of the integrand. Here p denotes the cube root.
+abbrev pub IsZeta : (e2 α₀ T ζ : ℝ) → Type 0
+IsZeta e2 α₀ T ζ =
+    (Real.tan α₀ ≤ T → ∃ λ (σc : ℝ). ∃ λ (p : ℝ).
+        (𝟘 ≤ σc × σc < π / # 2 × T * Real.cos α₀ * Real.cos σc ≡ Real.sin α₀)
+          × (𝟘 ≤ p × p ^ₙ 3 ≡ # 3 / # 2 * - crossing e2 α₀ T σc × ζ ≡ p ^ₙ 2))
+      × (T < Real.tan α₀ → ∃ λ (yc : ℝ). ∃ λ (p : ℝ).
+        (𝟘 < yc × ((y : ℝ) → 𝟘 ≤ y → y < yc → 𝟘 < integrand e2 α₀ T y) × integrand e2 α₀ T yc ≡ 𝟘)
+          × (𝟘 ≤ p × p ^ₙ 3 ≡ # 3 / # 2 * ∫⟨ 𝟘 ⋯ yc ⟩ (integrand e2 α₀ T) × ζ ≡ - p ^ₙ 2))
+
+abbrev pub SameSign : ℝ → ℝ → Type 0
+SameSign a b = (𝟘 < a ↔ 𝟘 < b) × (a < 𝟘 ↔ b < 𝟘)
+
+-- The property in Theorem 7, with the remark below it: Y is analytic in D, its imaginary part has the sign of
+-- Im σ, and it increases strictly on the interval -π/2 < σ < 3π/2. It is real there, because Im σ = 0.
+abbrev pub RealOnlyAtReal : Set ℂ → (ℂ → ℂ) → Type 0
+RealOnlyAtReal D Y =
+    ((σ : ℂ) → σ ∈ D → AnalyticAt ℂ Y σ)
+      × ((σ : ℂ) → σ ∈ D → SameSign (Y σ).im σ.im)
+      × ((x y : ℝ) → - (π / # 2) < x → x < y → y < # 3 / # 2 * π → (Y (↑ℂ x)).re < (Y (↑ℂ y)).re)
+
+-- H is analytic in D and equal to g on the interval.
+abbrev pub Continues : Set ℂ → (ℂ → ℂ) → (ℝ → ℝ) → Type 0
+Continues D H g =
+    ((σ : ℂ) → σ ∈ D → AnalyticAt ℂ H σ) × ((x : ℝ) → - (π / # 2) < x → x < # 3 / # 2 * π → H (↑ℂ x) ≡ ↑ℂ (g x))
+
+-- The coordinate u of the paper, tan((π/2 - σ)/2) = tan(α₀/2) sinh u.
+abbrev pub HasCoordinate : ℝ → ℂ → ℂ → Type 0
+HasCoordinate α₀ σ u = Complex.tan ((↑ℂ (π / # 2) - σ) / # 2) ≡ ↑ℂ (Real.tan (α₀ / # 2)) * Complex.sinh u
+
+pub same_sign : {a b : ℝ} → Same b a → SameSign a b
+same_sign {a} {b} h =
+    let p : b ≢ 𝟘 → 𝟘 < b * a = same_pos h in
+    ((λ u. suppose_not λ n.
+        let b' : 𝟘 ≤ - b = by_real n (reify reals) tt in
+        by_em (b ≡ 𝟘) (λ e. by_real （ u ， same_zero h e ） (reify reals) tt) λ m. by_real （ p m ， b' ✕ u ） (reify reals) tt,
+      λ u. suppose_not λ n.
+        let a' : 𝟘 ≤ - a = by_real n (reify reals) tt in
+        by_real （ p (ne_of_gt u) ， a' ✕ u ） (reify reals) tt),
+    (λ u. suppose_not λ n.
+        let b' : 𝟘 ≤ b = by_real n (reify reals) tt in
+        by_em (b ≡ 𝟘) (λ e. by_real （ u ， same_zero h e ） (reify reals) tt) λ m. by_real （ p m ， b' ✕ u ） (reify reals) tt,
+      λ u. suppose_not λ n.
+        let a' : 𝟘 ≤ a = by_real n (reify reals) tt in
+        by_real （ p (λ e. by_real （ u ， e ） (reify reals) tt) ， a' ✕ u ） (reify reals) tt))
+
+mod _ {e2 α₀ : ℝ} (he : e2 < 𝟙) (a0 : 𝟘 < α₀) (a1 : α₀ < π / # 2) where
+  pub hs : 𝟘 < Real.sin α₀
+  hs = Real.sin-pos_of_pos_of_lt-pi a0 (by_real （ a1 ， Real.pi-pos ） (reify reals) tt)
+
+  pub hc : 𝟘 < Real.cos α₀
+  hc = Real.cos-pos_of_mem-Ioo (Set.mem-Ioo.1 (by_real （ a0 ， Real.pi-pos ） (reify reals) tt, a1))
+
+  tangent : Real.tan α₀ * Real.cos α₀ ≡ Real.sin α₀
+  tangent = ap (λ (y : ℝ). y * Real.cos α₀) (Real.tan-eq-sin-div-cos α₀) ∙ field_simp (in_field ℝ ⨾ ne_of_gt hc) (reify terms) found tt
+
+  tan_pos : 𝟘 < Real.tan α₀
+  tan_pos = subst (λ (y : ℝ). 𝟘 < y) (sym (Real.tan-eq-sin-div-cos α₀)) (div-pos hs hc)
+
+  abbrev pub D : Set ℂ
+  D = Δ hs hc he
+
+  mod _ (T : ℝ) (T0 : 𝟘 < T) where
+    ratio : Real.sin α₀ * (T / Real.tan α₀) ≡ T * Real.cos α₀
+    ratio = ap (λ (s : ℝ). s * (T / Real.tan α₀)) (sym tangent) ∙ field_simp (in_field ℝ ⨾ ne_of_gt tan_pos) (reify terms) found tt
+
+    -- The integrand is the function of Tangency.antt.
+    same_integrand : (y : ℝ) → integrand e2 α₀ T y ≡ dive e2 α₀ T y
+    unfolding integrand dive wave deep
+    same_integrand y =
+        let r : Real.sin α₀ * (𝟙 - T / Real.tan α₀ * Real.cosh y) ≡ Real.sin α₀ - T * Real.cos α₀ * Real.cosh y =
+              by_ring (reify terms) tt ∙ ap (λ (x : ℝ). Real.sin α₀ - x * Real.cosh y) ratio in
+        ap (λ (x : ℝ). √ (𝟙 - e2 * (Real.sin α₀ ^ₙ 2 + (Real.cos α₀ * Real.cosh y) ^ₙ 2)) * x
+              / (Real.sin α₀ ^ₙ 2 + (Real.cos α₀ * Real.cosh y) ^ₙ 2)) r
+
+    -- The value of cos σ_c.
+    level : ℝ
+    level = Real.sin α₀ / (T * Real.cos α₀)
+
+    Tc : 𝟘 < T * Real.cos α₀
+    Tc = by_real (T0 ✕ hc) (reify reals) tt
+
+    level_eq : T * Real.cos α₀ * level ≡ Real.sin α₀
+    unfolding level
+    level_eq = field_simp (in_field ℝ ⨾ ne_of_gt Tc) (reify terms) found tt
+
+    level_pos : 𝟘 < level
+    unfolding level
+    level_pos = div-pos hs Tc
+
+    level_low : Real.tan α₀ ≤ T → level ≤ 𝟙
+    level_low h = suppose_not λ n.
+        let a : 𝟘 < level - 𝟙 = by_real n (reify reals) tt in
+        let b : 𝟘 ≤ T - Real.tan α₀ = by_real h (reify reals) tt in
+        by_real （ level_eq ， tangent ， a ✕ Tc ， b ✕ hc ） (reify reals) tt
+
+    critical : (y : ℝ) → T * Real.cos α₀ * y ≡ Real.sin α₀ → T * cot α₀ * y ≡ 𝟙
+    critical y e =
+        mul_left_cancel₀ (ne_of_gt hs) (by_real （ ap (λ (z : ℝ). T * z * y) (cot_sin hs hc) ， e ） (reify reals) tt)
+
+    slope_low : T < Real.tan α₀ → T * cot α₀ < 𝟙
+    slope_low h = suppose_not λ n.
+        let a : 𝟘 ≤ T * cot α₀ - 𝟙 = by_real n (reify reals) tt in
+        let b : 𝟘 < Real.tan α₀ - T = by_real h (reify reals) tt in
+        by_real （ ap (λ (z : ℝ). T * z) (cot_sin hs hc) ， tangent ， a ✕ hs ， b ✕ hc ） (reify reals) tt
+
+    -- The property in the form of the paper.
+    paper_form : (Y : ℂ → ℂ) → RealOnly hs hc he Y → RealOnlyAtReal D Y
+    paper_form Y h =
+        (h.0, λ σ m. same_sign (h.1 σ m),
+          λ x y x0 xy y0. h.2 x y (by_real （ x0 ， Real.pi-pos ） (reify reals) tt) xy y0)
+
+    -- The solution τ of the cubic equation Q(τ) = H in the whole domain, with the number ζ of the paper.
+    pub every_solution : ∃ λ (ζ : ℝ). ∃ λ (τ : ℂ → ℂ).
+        IsZeta e2 α₀ T ζ × RealOnly hs hc he τ
+          × ((σ : ℂ) → σ ∈ D → τ σ ^ₙ 3 / # 3 - ↑ℂ ζ * τ σ ≡ continued hs hc he T σ)
+    unfolding crossing Q
+    every_solution =
+        by_em (Real.tan α₀ ≤ T)
+          (λ l.
+            let e : Real.cos (Real.arccos level) ≡ level = Real.cos-arccos (by_real level_pos (reify reals) tt) (level_low l) in
+            let f = ap (λ (y : ℝ). T * Real.cos α₀ * y) e ∙ level_eq in
+            let x0 = Real.arccos_nonneg level in
+            let x1 = Real.arccos-lt-pi-div-two.1 level_pos in
+            obtain (steep hs hc he T T0 (Real.arccos level) x0 x1 (critical _ f)) λ p hp. obtain hp λ τ hτ.
+              ∣ (p ^ₙ 2, ∣ (τ, (
+                (λ _. ∣ (Real.arccos level, ∣ (p, ((x0, x1, f), (hτ.0.0, by_real hτ.0.1 (reify reals) tt, refl))) ∣₁) ∣₁,
+                  λ g. absurd (by_real （ l ， g ） (reify reals) tt)),
+                hτ.1, hτ.2)) ∣₁) ∣₁)
+          λ n.
+            let g : T < Real.tan α₀ = by_real n (reify reals) tt in
+            obtain (gentle hs hc he T T0 (slope_low g)) λ yc hy. obtain hy λ p hp. obtain hp λ τ hτ.
+              let same : dive e2 α₀ T ≡ integrand e2 α₀ T = funext λ y. sym (same_integrand y) in
+              let F = hτ.0 in
+              ∣ (- p ^ₙ 2, ∣ (τ, (
+                (λ l. absurd (by_real （ l ， g ） (reify reals) tt),
+                  λ _. ∣ (yc, ∣ (p,
+                    ((F.0, λ y a b. subst (λ (x : ℝ). 𝟘 < x) (sym (same_integrand y)) (F.1 y a b), same_integrand yc ∙ F.2),
+                    (hτ.1.0, by_real (hτ.1.1 ∙ ap (λ (j : ℝ → ℝ). ∫⟨ 𝟘 ⋯ yc ⟩ j) same) (reify reals) tt, refl))) ∣₁) ∣₁),
+                hτ.2, hτ.3)) ∣₁) ∣₁
+
+    -- The continuation takes the values of G on the real line.
+    pub on_line : (x : ℝ) → continued hs hc he T (↑ℂ x) ≡ ↑ℂ (crossing e2 α₀ T x)
+    unfolding crossing
+    on_line = continued_real hs hc he T
+
+    every_slope : ∃ λ (H : ℂ → ℂ). ∃ λ (ζ : ℝ). ∃ λ (τ : ℂ → ℂ).
+        Continues D H (crossing e2 α₀ T) × IsZeta e2 α₀ T ζ
+          × ((σ : ℂ) → σ ∈ D → τ σ ^ₙ 3 / # 3 - ↑ℂ ζ * τ σ ≡ H σ) × RealOnlyAtReal D τ
+    every_slope =
+        obtain every_solution λ ζ hζ. obtain hζ λ τ hτ.
+          ∣ (continued hs hc he T, ∣ (ζ, ∣ (τ,
+            ((continued_analytic hs hc he T, λ x _ _. on_line x), hτ.0, hτ.2, paper_form τ hτ.1)) ∣₁) ∣₁) ∣₁
+
+-- Theorem 7, Real Values Only at Real Points. The domain D, which is Δ in the paper, does not depend on the
+-- loxodrome, which enters through its slope T = tan αr > 0. H is the analytic continuation of G to D. The
+-- function τ solves τ³/3 - ζ τ = H in D and increases on the interval.
+-- D contains the image of the strip |Im u| < arccos e for f > 0 and of the strip |Im u| < π/2 for f ≤ 0, where u is the coordinate
+-- of the paper. Both conditions are written as |Im u| < π/2 and e² < cos²(Im u). For f ≤ 0 the second one is empty.
+pub theorem_7 : {e2 α₀ : ℝ} → e2 < 𝟙 → 𝟘 < α₀ → α₀ < π / # 2
+    → ∃ λ (D : Set ℂ).
+        (IsOpen D × IsConnected D × ((x : ℝ) → - (π / # 2) < x → x < # 3 / # 2 * π → ↑ℂ x ∈ D))
+          × ((σ u : ℂ) → - (π / # 2) < σ.re → σ.re < # 3 / # 2 * π → HasCoordinate α₀ σ u
+              → ∣ u.im ∣ < π / # 2 → e2 < Real.cos u.im ^ₙ 2 → σ ∈ D)
+          × ((T : ℝ) → 𝟘 < T → ∃ λ (H : ℂ → ℂ). ∃ λ (ζ : ℝ). ∃ λ (τ : ℂ → ℂ).
+              Continues D H (crossing e2 α₀ T) × IsZeta e2 α₀ T ζ
+                × ((σ : ℂ) → σ ∈ D → τ σ ^ₙ 3 / # 3 - ↑ℂ ζ * τ σ ≡ H σ) × RealOnlyAtReal D τ)
+theorem_7 he a0 a1 =
+    let s = hs he a0 a1 in
+    let c = hc he a0 a1 in
+    let pp = Real.pi-pos in
+    ∣ (Δ s c he,
+      ((delta_open s c he, delta_connected s c he, λ x x0 x1. delta_real s c he x (by_real （ x0 ， x1 ， pp ） (reify reals) tt)),
+        strip s c he, every_slope he a0 a1)) ∣₁

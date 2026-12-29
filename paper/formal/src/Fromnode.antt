@@ -1,0 +1,243 @@
+-- Theorem 37 (c), first case: two geodesics whose azimuths at the equator differ. The crossing turns back until both points of the equator meet.
+from crossings.Chord use root_le
+from crossings.Crosspair use Equator
+unfoldable from crossings.Crosspair use angle, gap, kappa, qual
+from crossings.Halfway2 use half_turn, only_ends
+from crossings.Meeting use C₁, C₂, Meeting, S₁, S₂, c₀, q₀, round, unit, unit₁, unit₂
+unfoldable from crossings.Meeting use ν₀
+from crossings.Moving use Moving, d₁, d₂
+unfoldable from crossings.Moving use moving
+from crossings.Paths use NN, PP, QQ, arc₁, arc₂, cc, height₁, height₂, ν_ne, νν
+from crossings.Region use qu0, qu_sq
+unfoldable from crossings.Region use qu
+from crossings.Remainder use change
+unfoldable from crossings.Rotor use N, P, Q, c
+from crossings.Swing use start₁, start₂
+unfoldable from crossings.Twopoints use b
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Group.DivInvMonoid use div-eq-mul-inv
+from mathlib.Algebra.GroupWithZero.Defs use mul-inv_cancel₀, mul_left_cancel₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_nonneg, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use inv-pos
+from mathlib.Algebra.Order.Ring.Abs use abs-mul-abs_self
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Normed.Group.Basic use norm_nonneg
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Basic.Complex.Basic use ℂ
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_antisymm, le_of_lt, le_refl, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, by_em, refl, subst, sym, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌⁻¹, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use ◌✕◌
+from mathlib.Topology.Defs.Filter use ContinuousAt
+from std.Path use subst₂
+mod Complex where
+  pub from mathlib.Analysis.SpecialFunctions.Complex.Arg.Complex use abs-arg-le-pi, arg, norm-mul-cos-arg, norm-mul-sin-arg
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use const-add, sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use continuous_at, id
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use mul-const
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cos-abs, cos-add, cos-le-one, cos-two-mul, sin, sin-add, sin-sq-add-cos-sq, sin-zero
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use cos-le-cos_of_nonneg_of_le-pi, pi-pos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds.Real use mul-abs-le-abs-sin
+
+-- body
+-- Every point of a circle belongs to an angle between -π and π.
+pub angle_of : (x y K : ℝ) → 𝟘 < K → x * x + y * y ≡ K * K → ∃ λ (τ : ℝ). ∣ τ ∣ ≤ π × K * Real.cos τ ≡ x × K * Real.sin τ ≡ y
+angle_of x y K k0 e =
+    let z : ℂ = record { re = x; im = y } in
+    let τ = Complex.arg z in let n = ‖ z ‖ in let n0 : 𝟘 ≤ n = norm_nonneg z in
+    let a : n * Real.cos τ ≡ x = Complex.norm-mul-cos-arg z in
+    let b : n * Real.sin τ ≡ y = Complex.norm-mul-sin-arg z in
+    let s : n * n ≡ K * K = by_real （ e ， ap₂ (λ (u v : ℝ). u * v) a a ， ap₂ (λ (u v : ℝ). u * v) b b ， ap (λ (u : ℝ). n * n * u) (Real.sin-sq-add-cos-sq τ) ） (reify reals) tt in
+    let k : n ≡ K = le_antisymm (root_le n K (le_of_lt k0) (by_real s (reify reals) tt)) (root_le K n n0 (by_real s (reify reals) tt)) in
+    ∣ (τ, (Complex.abs-arg-le-pi z, ap (λ (u : ℝ). u * Real.cos τ) (sym k) ∙ a, ap (λ (u : ℝ). u * Real.sin τ) (sym k) ∙ b)) ∣₁
+
+mod _ (M : Meeting) (C1 : 𝟘 < C₁ M) (C2 : 𝟘 < C₂ M) where
+  abbrev K : ℝ
+  K = C₁ M * C₂ M
+
+  K0 : 𝟘 < K
+  K0 = by_real (C1 ✕ C2) (reify reals) tt
+
+  pub nodes_angle : ∃ λ (τ : ℝ). ∣ τ ∣ ≤ π × C₁ M * C₂ M * Real.cos τ ≡ c₀ M - S₁ M * S₂ M × C₁ M * C₂ M * Real.sin τ ≡ q₀ M
+  nodes_angle = angle_of (c₀ M - S₁ M * S₂ M) (q₀ M) K K0 (by_real (round M) (reify reals) tt)
+
+  mod _ {τ : ℝ} (h₁ : C₁ M * C₂ M * Real.cos τ ≡ c₀ M - S₁ M * S₂ M) (h₂ : C₁ M * C₂ M * Real.sin τ ≡ q₀ M) where
+    P_is : (t : ℝ) → PP M t ≡ K * Real.cos (τ + t)
+    P_is t = unfold P in (by_real （ ap (λ (x : ℝ). x * Real.cos t) h₁ ， ap (λ (x : ℝ). x * Real.sin t) h₂ ， ap (λ (x : ℝ). K * x) (Real.cos-add τ t) ） (reify reals) tt)
+
+    Q_is : (t : ℝ) → QQ M t ≡ K * Real.sin (τ + t)
+    Q_is t = unfold Q in (by_real （ ap (λ (x : ℝ). x * Real.sin t) h₁ ， ap (λ (x : ℝ). x * Real.cos t) h₂ ， ap (λ (x : ℝ). K * x) (Real.sin-add τ t) ） (reify reals) tt)
+
+    -- half the square of the distance between the points (S₁, C₁) and (S₂, C₂)
+    abbrev pub far : ℝ
+    far = ((S₁ M - S₂ M) * (S₁ M - S₂ M) + (C₁ M - C₂ M) * (C₁ M - C₂ M)) / # 2
+
+    far_is : far ≡ 𝟙 - S₁ M * S₂ M - K
+    far_is = by_real （ unit₁ M ， unit₂ M ） (reify reals) tt
+
+    -- c ≤ 1 - far, and c ≥ c₀ if |τ + t| ≤ |τ|
+    c_is : (t : ℝ) → cc M t ≡ S₁ M * S₂ M + K * Real.cos (τ + t)
+    c_is t = unfold c in (ap (λ (x : ℝ). S₁ M * S₂ M + x) (P_is t))
+
+    c_top : (t : ℝ) → cc M t ≤ 𝟙 - far
+    c_top t = by_real （ c_is t ， far_is ， K0 ✕ (let u : 𝟘 ≤ 𝟙 - Real.cos (τ + t) = by_real (Real.cos-le-one (τ + t)) (reify reals) tt in u) ） (reify reals) tt
+
+    c_low : (t : ℝ) → ∣ τ ∣ ≤ π → ∣ τ + t ∣ ≤ ∣ τ ∣ → c₀ M ≤ cc M t
+    c_low t b l =
+        let g : Real.cos τ ≤ Real.cos (τ + t) =
+              subst₂ (λ (x y : ℝ). x ≤ y) (Real.cos-abs τ) (Real.cos-abs (τ + t)) (Real.cos-le-cos_of_nonneg_of_le-pi (abs_nonneg (τ + t)) b l) in
+        by_real （ c_is t ， h₁ ， K0 ✕ (let u : 𝟘 ≤ Real.cos (τ + t) - Real.cos τ = by_real g (reify reals) tt in u) ） (reify reals) tt
+
+    -- The angle does not vanish on the way back.
+    pub far_from : 𝟘 ≤ c₀ M → ∣ τ ∣ ≤ π → (t : ℝ) → ∣ τ + t ∣ ≤ ∣ τ ∣ → far ≤ NN M t
+    far_from c0 b t l =
+        let e : NN M t ≡ 𝟙 - cc M t * cc M t = unfold N in refl in
+        let u = c_top t in let v = c_low t b l in
+        by_real （ e ， (let w : 𝟘 ≤ 𝟙 - far - cc M t = by_real u (reify reals) tt in w) ✕ (let w : 𝟘 ≤ cc M t = by_real （ c0 ， v ） (reify reals) tt in w) ， (let w : 𝟘 ≤ (S₁ M - S₂ M) * (S₁ M - S₂ M) = by_real tt (reify reals) tt in w) ， (let w : 𝟘 ≤ (C₁ M - C₂ M) * (C₁ M - C₂ M) = by_real tt (reify reals) tt in w) ， u ， v ） (reify reals) tt
+
+    -- |τ| ≤ π κ
+    pub angle_small : 𝟘 ≤ c₀ M → ∣ τ ∣ ≤ π → qu M * ∣ τ ∣ ≤ π * ∣ ν₀ M ∣
+    angle_small c0 b =
+        let u = τ / # 2 in let s = Real.sin u in let q = qu M in let pos = Real.pi-pos in
+        let ha : ∣ u ∣ ≡ ∣ τ ∣ / # 2 = by_real tt (reify reals) tt in
+        let j : # 2 / π * ∣ u ∣ ≤ ∣ s ∣ = Real.mul-abs-le-abs-sin (by_real （ ha ， b ） (reify reals) tt) in
+        -- |τ| ≤ π |sin(τ / 2)|
+        let k : ∣ τ ∣ ≤ π * ∣ s ∣ =
+              let i : π * π ⁻¹ ≡ 𝟙 = mul-inv_cancel₀ (ne_of_gt pos) in
+              by_real （ (let v : 𝟘 ≤ ∣ s ∣ - # 2 / π * ∣ u ∣ = by_real j (reify reals) tt in v) ✕ le_of_lt pos ， ap (λ (x : ℝ). x * ∣ τ ∣) i ， ap (λ (x : ℝ). # 2 * x) ha ） (reify reals) tt in
+        let half : Real.cos τ ≡ 𝟙 - # 2 * (s * s) =
+              ap Real.cos (let v : τ ≡ # 2 * u = by_real tt (reify reals) tt in v) ∙ by_real （ Real.cos-two-mul u ， Real.sin-sq-add-cos-sq u ） (reify reals) tt in
+        let s1 : s * s ≤ 𝟙 = by_real （ Real.sin-sq-add-cos-sq u ， (let v : 𝟘 ≤ Real.cos u * Real.cos u = by_real tt (reify reals) tt in v) ） (reify reals) tt in
+        let ss : 𝟘 ≤ s * s = by_real tt (reify reals) tt in
+        let c1 : c₀ M ≤ 𝟙 =
+              by_real （ (let v : 𝟘 ≤ ν₀ M * ν₀ M = by_real tt (reify reals) tt in v) ， unit M ， (let v : 𝟘 ≤ (c₀ M - 𝟙) * (c₀ M - 𝟙) = by_real tt (reify reals) tt in v) ） (reify reals) tt in
+        -- q² sin²(τ / 2) ≤ 1 - c₀ ≤ ν₀²
+        let d : q * ∣ s ∣ * (q * ∣ s ∣) ≤ ∣ ν₀ M ∣ * ∣ ν₀ M ∣ =
+              let D = (C₁ M - C₂ M) * (C₁ M - C₂ M) in let D0 : 𝟘 ≤ D = by_real tt (reify reals) tt in let E0 : 𝟘 ≤ (S₁ M - S₂ M) * (S₁ M - S₂ M) = by_real tt (reify reals) tt in
+              let a₁ : q * q ≡ D / # 2 + K = by_real （ qu_sq M ， unit₁ M ， unit₂ M ） (reify reals) tt in
+              let a₂ : 𝟙 - c₀ M ≡ ((S₁ M - S₂ M) * (S₁ M - S₂ M) + D) / # 2 + # 2 * K * (s * s) = by_real （ h₁ ， ap (λ (x : ℝ). K * x) half ， unit₁ M ， unit₂ M ） (reify reals) tt in
+              let a₃ : 𝟙 - c₀ M ≤ ν₀ M * ν₀ M = by_real （ unit M ， c0 ✕ (let v : 𝟘 ≤ 𝟙 - c₀ M = by_real c1 (reify reals) tt in v) ） (reify reals) tt in
+              let a₄ : q * q * (s * s) ≤ 𝟙 - c₀ M = by_real （ ap (λ (x : ℝ). x * (s * s)) a₁ ， a₂ ， D0 ✕ (let v : 𝟘 ≤ 𝟙 - s * s = by_real s1 (reify reals) tt in v) ， E0 ， le_of_lt K0 ✕ ss ） (reify reals) tt in
+              by_real （ a₄ ， a₃ ， ap (λ (x : ℝ). q * q * x) (abs-mul-abs_self s) ， abs-mul-abs_self (ν₀ M) ） (reify reals) tt in
+        let e : q * ∣ s ∣ ≤ ∣ ν₀ M ∣ = root_le _ _ (abs_nonneg (ν₀ M)) d in
+        by_real （ le_of_lt (qu0 M) ✕ (let v : 𝟘 ≤ π * ∣ s ∣ - ∣ τ ∣ = by_real k (reify reals) tt in v) ， le_of_lt pos ✕ (let v : 𝟘 ≤ ∣ ν₀ M ∣ - q * ∣ s ∣ = by_real e (reify reals) tt in v) ） (reify reals) tt
+
+    mod _ (c0 : 𝟘 ≤ c₀ M) (b : ∣ τ ∣ ≤ π) (far0 : 𝟘 < far) {A B : ℝ} (A0 : A ≤ 𝟘) (B0 : 𝟘 ≤ B) (inside : (t : ℝ) → A ≤ t → t ≤ B → ∣ τ + t ∣ ≤ ∣ τ ∣) (A1 : A ≤ - τ) (B1 : - τ ≤ B) where
+      good : (t : ℝ) → A ≤ t → t ≤ B → far ≤ NN M t
+      good t p r = far_from c0 b t (inside t p r)
+
+      abbrev y₁ : ℝ → ℝ
+      y₁ = arc₁ M far0
+
+      abbrev y₂ : ℝ → ℝ
+      y₂ = arc₂ M far0
+
+      within : (s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → A ≤ - τ + s * τ × - τ + s * τ ≤ B
+      within s p r =
+          let z : 𝟘 ≤ 𝟙 - s = by_real r (reify reals) tt in
+          (by_real （ z ✕ (let u : 𝟘 ≤ - τ - A = by_real A1 (reify reals) tt in u) ， p ✕ (let u : 𝟘 ≤ - A = by_real A0 (reify reals) tt in u) ） (reify reals) tt,
+           by_real （ z ✕ (let u : 𝟘 ≤ B + τ = by_real B1 (reify reals) tt in u) ， p ✕ B0 ） (reify reals) tt)
+
+      -- the crossing lies on the equator only at the end of the way
+      sine_zero : {t : ℝ} → A ≤ t → t ≤ B → (C x : ℝ) → 𝟘 < C → QQ M t ≡ νν M far0 t * (C * Real.sin x) → Real.sin x ≡ 𝟘 → Real.sin (τ + t) ≡ 𝟘
+      sine_zero {t} p r C x Cp h z =
+          mul_left_cancel₀ (ne_of_gt K0) (sym (Q_is t) ∙ h ∙ by_real (ap (λ (v : ℝ). νν M far0 t * C * v) z) (reify reals) tt)
+
+      zero_sine : {t : ℝ} → A ≤ t → t ≤ B → (C x : ℝ) → 𝟘 < C → QQ M t ≡ νν M far0 t * (C * Real.sin x) → Real.sin (τ + t) ≡ 𝟘 → Real.sin x ≡ 𝟘
+      zero_sine {t} p r C x Cp h z =
+          mul_left_cancel₀ (ne_of_gt Cp) (mul_left_cancel₀ (ν_ne M far0 A0 B0 good p r) (sym h ∙ Q_is t ∙ by_real (ap (λ (v : ℝ). K * v) z) (reify reals) tt))
+
+      at_end : Real.sin (τ + - τ) ≡ 𝟘
+      at_end = ap Real.sin (let u : τ + - τ ≡ 𝟘 = by_real tt (reify reals) tt in u) ∙ Real.sin-zero
+
+      sin₁ : Real.sin (y₁ (- τ)) ≡ 𝟘
+      sin₁ = zero_sine A1 B1 (C₁ M) (y₁ (- τ)) C1 (height₁ M far0 A0 B0 good A1 B1) at_end
+
+      sin₂ : Real.sin (y₂ (- τ)) ≡ 𝟘
+      sin₂ = zero_sine A1 B1 (C₂ M) (y₂ (- τ)) C2 (height₂ M far0 A0 B0 good A1 B1) at_end
+
+      mod _ {f : ℝ} (f0 : 𝟘 ≤ f) (f1 : f ≤ 𝟙 / # 290) where
+        abbrev e2 : ℝ
+        e2 = f * (# 2 - f)
+
+        small : e2 < 𝟙
+        small = by_real （ f0 ， f1 ， f0 ✕ f0 ） (reify reals) tt
+
+        abbrev G : Moving e2 𝟙 A B
+        G = moving M far0 A0 B0 good small 𝟙
+
+        -- 1 - f ≤ w ≤ 1
+        w_low : {t : ℝ} → A ≤ t → t ≤ B → 𝟙 - f ≤ G.w t × G.w t ≤ 𝟙
+        w_low {t} p r =
+            let k = G.ww p r in let k0 = G.w0 p r in let s = G.s t in
+            let d : 𝟘 ≤ 𝟙 - s * s = by_real （ G.rim₁ p r ， (let u : 𝟘 ≤ G.σ₁ * G.σ₁ = by_real tt (reify reals) tt in u) ， (let u : 𝟘 ≤ G.g₁ t * G.g₁ t = by_real tt (reify reals) tt in u) ） (reify reals) tt in
+            let e0 : 𝟘 ≤ e2 = by_real (f0 ✕ (let u : 𝟘 ≤ # 2 - f = by_real f1 (reify reals) tt in u)) (reify reals) tt in
+            (root_le _ _ (le_of_lt k0) (by_real （ k ， e0 ✕ (let u : 𝟘 ≤ s * s = by_real tt (reify reals) tt in u) ） (reify reals) tt),
+             root_le _ _ (by_real tt (reify reals) tt) (by_real （ k ， e0 ✕ d ） (reify reals) tt))
+
+        -- the way back changes ω - λ(ω) at most by f |τ|
+        lagging : ∣ τ - (G.Λ 𝟘 - G.Λ (- τ)) ∣ ≤ f * ∣ τ ∣
+        lagging =
+            let c = change (λ t. t - G.Λ t) (λ t. 𝟙 - G.w t) (- τ) τ f
+                  (λ s p r. let i = within s p r in HasDerivAt.sub (HasDerivAt.id (- τ + s * τ)) (G.dΛ i.0 i.1))
+                  (λ s p r. let i = within s p r in let k = w_low i.0 i.1 in by_real （ k.0 ， k.1 ） (reify reals) tt) in
+            let e : - τ + τ ≡ 𝟘 = by_real tt (reify reals) tt in
+            subst (λ (x : ℝ). ∣ x ∣ ≤ f * ∣ τ ∣) (by_real （ e ， ap G.Λ e ） (reify reals) tt) c
+
+        is_Λ : (t : ℝ) → G.Λ t ≡ gap M.α₁ M.α₂ e2 (y₁ t) (y₂ t)
+        unfolding moving gap
+        is_Λ t = refl
+
+      z₁ : y₁ 𝟘 ≡ M.x₁
+      z₁ = start₁ (S₁ M) (C₁ M) (S₂ M) (C₂ M) (c₀ M) (q₀ M) far M.x₁ M.x₂ far0
+
+      z₂ : y₂ 𝟘 ≡ M.x₂
+      z₂ = start₂ (S₁ M) (C₁ M) (S₂ M) (C₂ M) (c₀ M) (q₀ M) far M.x₁ M.x₂ far0
+
+      -- Neither arc is longer than half a revolution.
+      half : (y y' : ℝ → ℝ) (C : ℝ) → 𝟘 < C → ((t : ℝ) → A ≤ t → t ≤ B → HasDerivAt y (y' t) t) → ((t : ℝ) → A ≤ t → t ≤ B → QQ M t ≡ νν M far0 t * (C * Real.sin (y t))) → ∣ y 𝟘 - y (- τ) ∣ ≤ π
+      half y y' C Cp d h =
+          let e₀ : - τ + 𝟘 * τ ≡ - τ = by_real tt (reify reals) tt in let e₁ : - τ + 𝟙 * τ ≡ 𝟘 = by_real tt (reify reals) tt in
+          by_em (τ ≡ 𝟘)
+            (λ k. let u : y 𝟘 - y (- τ) ≡ 𝟘 = by_real (ap y (let v : - τ ≡ 𝟘 = by_real k (reify reals) tt in v)) (reify reals) tt in by_real （ ap ∣◌∣ u ， Real.pi-pos ） (reify reals) tt)
+            (λ k.
+              let φ : ℝ → ℝ = λ s. y (- τ + s * τ) in
+              let c : (s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → ContinuousAt φ s = λ s p r. let i = within s p r in
+                    HasDerivAt.continuous_at (HasDerivAt.comp s {h₂ = y} (d _ i.0 i.1) (HasDerivAt.const-add (- τ) (HasDerivAt.mul-const (HasDerivAt.id s) τ))) in
+              let z : Real.sin (φ 𝟘) ≡ 𝟘 = ap (λ (x : ℝ). Real.sin (y x)) e₀ ∙ zero_sine A1 B1 C (y (- τ)) Cp (h _ A1 B1) at_end in
+              let o : (s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → Real.sin (φ s) ≡ 𝟘 → s ≡ 𝟘 ∨₁ s ≡ 𝟙 = λ s p r q. let i = within s p r in
+                    only_ends τ k b s p r (ap Real.sin (let u : s * τ ≡ τ + (- τ + s * τ) = by_real tt (reify reals) tt in u) ∙ sine_zero i.0 i.1 C (φ s) Cp (h _ i.0 i.1) q) in
+              by_real （ half_turn φ c z o ， ap y e₀ ， ap y e₁ ） (reify reals) tt)
+
+      pub ends : {f : ℝ} → 𝟘 ≤ f → f ≤ 𝟙 / # 290 → Equator M.α₁ M.α₂ f M.x₁ M.x₂ (y₁ (- τ)) (y₂ (- τ))
+      ends {f} f0 f1 =
+          let e2 = f * (# 2 - f) in
+          let h₁ = half y₁ _ (C₁ M) C1 (λ t p r. d₁ M far0 A0 B0 good p r) (λ t p r. height₁ M far0 A0 B0 good p r) in
+          let h₂ = half y₂ _ (C₂ M) C2 (λ t p r. d₂ M far0 A0 B0 good p r) (λ t p r. height₂ M far0 A0 B0 good p r) in
+          let g : ℝ → ℝ → ℝ → ℝ = λ e x y. gap M.α₁ M.α₂ e x y in
+          let ends : (e : ℝ) → g e (y₁ 𝟘) (y₂ 𝟘) ≡ g e M.x₁ M.x₂ = λ e. ap₂ (g e) z₁ z₂ in
+          let l = lagging f0 f1 in
+          let o0 : 𝟘 {α = ℝ} ≤ 𝟘 = le_refl 𝟘 in let o1 : 𝟘 ≤ 𝟙 / # 290 = by_real tt (reify reals) tt in
+          let l₀ = lagging o0 o1 in
+          let ee : 𝟘 * (# 2 - 𝟘) ≡ 𝟘 = by_real tt (reify reals) tt in
+          -- τ is the longitude between the nodes on the sphere.
+          let t₀ : τ ≡ g 𝟘 M.x₁ M.x₂ - g 𝟘 (y₁ (- τ)) (y₂ (- τ)) =
+                by_real （ l₀ ， is_Λ o0 o1 𝟘 ， is_Λ o0 o1 (- τ) ， ap (λ (e : ℝ). g e (y₁ 𝟘) (y₂ 𝟘)) ee ， ap (λ (e : ℝ). g e (y₁ (- τ)) (y₂ (- τ))) ee ， ends 𝟘 ） (reify reals) tt in
+          let κ = kappa M.α₁ M.α₂ M.x₁ M.x₂ in
+          let k₀ : κ ≡ ∣ ν₀ M ∣ / qu M =
+                let a : angle M.α₁ M.α₂ M.x₁ M.x₂ ≡ ν₀ M = unfold angle ν₀ in (div-eq-mul-inv _ _) in
+                let b : qual M.α₁ M.α₂ ≡ qu M = unfold qual qu in refl in
+                unfold kappa in (ap₂ (λ (x y : ℝ). ∣ x ∣ / y) a b) in
+          let small : ∣ τ ∣ ≤ π * κ =
+                by_real （ (let u : 𝟘 ≤ π * ∣ ν₀ M ∣ - qu M * ∣ τ ∣ = by_real (angle_small c0 b) (reify reals) tt in u) ✕ le_of_lt (inv-pos.1 (qu0 M)) ， ap (λ (x : ℝ). x * ∣ τ ∣) (mul-inv_cancel₀ (ne_of_gt (qu0 M))) ， ap (λ (x : ℝ). π * x) k₀ ） (reify reals) tt in
+          let l' : ∣ g 𝟘 M.x₁ M.x₂ - g 𝟘 (y₁ (- τ)) (y₂ (- τ)) - (g e2 M.x₁ M.x₂ - g e2 (y₁ (- τ)) (y₂ (- τ))) ∣ ≤ f * ∣ τ ∣ =
+                subst (λ (x : ℝ). ∣ x ∣ ≤ f * ∣ τ ∣) (by_real （ t₀ ， is_Λ f0 f1 𝟘 ， is_Λ f0 f1 (- τ) ， ends e2 ） (reify reals) tt) l in
+          (sin₁, sin₂, (by_real （ h₁ ， z₁ ） (reify reals) tt, by_real （ h₂ ， z₂ ） (reify reals) tt), by_real （ l' ， f0 ✕ (let u : 𝟘 ≤ π * κ - ∣ τ ∣ = by_real small (reify reals) tt in u) ） (reify reals) tt)

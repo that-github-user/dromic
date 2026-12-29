@@ -1,0 +1,93 @@
+-- Polynomials in one variable with whole coefficients, as lists of pairs (p, n) that stand for p - n. The checker carries out their arithmetic.
+use Prim.Native.Nat as Native
+unfoldable from crossings.Rotor use P, Q, c
+unfoldable from crossings.Twopoints use b
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Group.Monoid use one-mul
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs-add-le, abs_nonneg, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Defs use mul-le-mul
+from mathlib.Algebra.Order.Ring.Abs use abs-mul
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_eq, le_trans
+from mathlib.Prelude.Base use -◌, ap, ap₂, refl, subst, sym, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from std.List use List, [], ◌∷◌
+
+-- body
+abbrev pub Poly : Type 0
+Poly = List (ℕ × ℕ)
+
+unfoldable pub ev : Poly → ℝ → ℝ
+ev [] x = 𝟘
+ev (c ∷ P) x = #◌ c.0 - #◌ c.1 + x * ev P x
+
+unfoldable pub plus : Poly → Poly → Poly
+plus [] Q = Q
+plus (c ∷ P) [] = c ∷ P
+plus (c ∷ P) (d ∷ Q) = (c.0 Native.+ d.0, c.1 Native.+ d.1) ∷ plus P Q
+
+unfoldable pub by : ℕ × ℕ → Poly → Poly
+by k [] = []
+by k (c ∷ P) = (k.0 Native.* c.0 Native.+ k.1 Native.* c.1, k.0 Native.* c.1 Native.+ k.1 Native.* c.0) ∷ by k P
+
+unfoldable pub times : Poly → Poly → Poly
+times [] Q = []
+times (c ∷ P) Q = plus (by c Q) ((0, 0) ∷ times P Q)
+
+-- the sum of the absolute values of the coefficients
+unfoldable pub size : Poly → ℕ
+size [] = 0
+size (c ∷ P) = c.0 Native.- c.1 Native.+ (c.1 Native.- c.0) Native.+ size P
+
+rearrange : (a b p n x y : ℝ) → a * p + b * n - (a * n + b * p) + x * ((a - b) * y) ≡ (a - b) * (p - n + x * y)
+rearrange a b p n x y = by_real tt (reify reals) tt
+
+spread : (c x y z : ℝ) → c * z + x * (y * z) ≡ (c + x * y) * z
+spread c x y z = by_real tt (reify reals) tt
+
+add_is : (m n : ℕ) → #◌ {R = ℝ} (m Native.+ n) ≡ #◌ m + #◌ n
+add_is m n = by_real tt (reify reals) tt
+
+mul_is : (m n : ℕ) → #◌ {R = ℝ} (m Native.* n) ≡ #◌ m * #◌ n
+mul_is m n = by_real tt (reify reals) tt
+
+pub ev_plus : (P Q : Poly) (x : ℝ) → ev (plus P Q) x ≡ ev P x + ev Q x
+unfolding ev plus
+ev_plus [] Q x = by_real tt (reify reals) tt
+ev_plus (c ∷ P) [] x = by_real tt (reify reals) tt
+ev_plus (c ∷ P) (d ∷ Q) x = by_real （ ap (λ (y : ℝ). x * y) (ev_plus P Q x) ， add_is c.0 d.0 ， add_is c.1 d.1 ） (reify reals) tt
+
+pub ev_by : (k : ℕ × ℕ) (P : Poly) (x : ℝ) → ev (by k P) x ≡ (#◌ k.0 - #◌ k.1) * ev P x
+unfolding ev by
+ev_by k [] x = by_real tt (reify reals) tt
+ev_by k (c ∷ P) x =
+    let a = k.0 in let b = k.1 in let p = c.0 in let n = c.1 in
+    let u : #◌ {R = ℝ} (a Native.* p Native.+ b Native.* n) ≡ #◌ a * #◌ p + #◌ b * #◌ n = add_is (a Native.* p) (b Native.* n) ∙ ap₂ (λ (y z : ℝ). y + z) (mul_is a p) (mul_is b n) in
+    let v : #◌ {R = ℝ} (a Native.* n Native.+ b Native.* p) ≡ #◌ a * #◌ n + #◌ b * #◌ p = add_is (a Native.* n) (b Native.* p) ∙ ap₂ (λ (y z : ℝ). y + z) (mul_is a n) (mul_is b p) in
+    ap₂ (λ (y z : ℝ). y - z + x * ev (by k P) x) u v ∙ ap (λ (y : ℝ). #◌ a * #◌ p + #◌ b * #◌ n - (#◌ a * #◌ n + #◌ b * #◌ p) + x * y) (ev_by k P x) ∙ rearrange (#◌ a) (#◌ b) (#◌ p) (#◌ n) x (ev P x)
+
+pub ev_times : (P Q : Poly) (x : ℝ) → ev (times P Q) x ≡ ev P x * ev Q x
+unfolding times
+ev_times [] Q x = unfold ev in (by_real tt (reify reals) tt)
+ev_times (c ∷ P) Q x =
+    let R = times P Q in
+    let a = ev_plus (by c Q) ((0, 0) ∷ R) x in
+    let b = ev_by c Q x in
+    let d : ev ((0, 0) ∷ R) x ≡ x * ev R x = unfold ev in (by_real tt (reify reals) tt) in
+    let e : ev (c ∷ P) x ≡ #◌ c.0 - #◌ c.1 + x * ev P x = unfold ev in refl in
+    a ∙ ap₂ (λ (y z : ℝ). y + z) b (d ∙ ap (λ (y : ℝ). x * y) (ev_times P Q x)) ∙ spread (#◌ c.0 - #◌ c.1) x (ev P x) (ev Q x) ∙ ap (λ (y : ℝ). y * ev Q x) (sym e)
+
+-- |P(x)| ≤ size P for |x| ≤ 1
+pub ev_size : (P : Poly) (x : ℝ) → ∣ x ∣ ≤ 𝟙 → ∣ ev P x ∣ ≤ #◌ (size P)
+unfolding ev size
+ev_size [] x h = by_real tt (reify reals) tt
+ev_size (c ∷ P) x h =
+    let p = c.0 in let n = c.1 in let m = size P in let y = ev P x in
+    let i : ∣ y ∣ ≤ #◌ m = ev_size P x h in
+    let a : ∣ x * y ∣ ≤ #◌ m = le_trans (le_of_eq (abs-mul x y)) (le_trans (mul-le-mul h i (abs_nonneg y) (by_real tt (reify reals) tt)) (le_of_eq (one-mul _))) in
+    let s : #◌ {R = ℝ} (p Native.- n Native.+ (n Native.- p) Native.+ m) ≡ #◌ (p Native.- n) + #◌ (n Native.- p) + #◌ m = add_is (p Native.- n Native.+ (n Native.- p)) m ∙ ap (λ (z : ℝ). z + #◌ m) (add_is (p Native.- n) (n Native.- p)) in
+    let b : ∣ #◌ {R = ℝ} p - #◌ n ∣ ≤ #◌ (p Native.- n) + #◌ (n Native.- p) = by_real tt (reify reals) tt in
+    (subst (λ (z : ℝ). ∣ #◌ p - #◌ n + x * y ∣ ≤ z) (sym s) (let t : ∣ #◌ {R = ℝ} p - #◌ n + x * y ∣ ≤ #◌ (p Native.- n) + #◌ (n Native.- p) + #◌ m = by_real （ abs-add-le (#◌ p - #◌ n) (x * y) ， a ， b ） (reify reals) tt in t))

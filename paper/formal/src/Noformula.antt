@@ -1,0 +1,334 @@
+-- No closed form for the crossings of a loxodrome and a geodesic.
+from crossings.Ratio use Good
+from crossings.Shape use p, p', q1, q2, good, sin0, cos0, sin1, tan0, circle, tan_cos, ratio_tan, ratio0
+from crossings.Places use rel
+from crossings.Coincide use Solution
+from crossings.Transfer use transfer_in
+from crossings.Stage use Stage, grow_solution
+from crossings.Explicit use Explicit, explicit_constant, Over
+from crossings.Vanish use vanish
+from crossings.Change use u, v, w, w', rate, wu, a4, changed
+from mathlib.Algebra.Algebra.Defs use Algebra, algebra_map
+from mathlib.Algebra.Arithmetic.NatCast use #◌, ℕ↑
+from mathlib.Algebra.CharZero.Defs use CharZero
+from mathlib.Algebra.Field.Defs use Field
+from mathlib.Algebra.Group.Action.Defs use smul-eq-mul
+from mathlib.Algebra.Group.Basic use sub-eq-zero
+from mathlib.Algebra.Group.Hom.Defs use map-add, map-mul, map-neg, map-one, map-sub, map-zero
+from mathlib.Algebra.Group.Monoid use add-zero, mul-one
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero
+from mathlib.Algebra.GroupWithZero.Defs use mul-eq-zero, mul-zero, zero-mul
+from mathlib.Algebra.GroupWithZero.NeZero use inv-ne-zero
+from mathlib.Algebra.Ring.Hom.Defs use ◌→+*◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Nat.Cast.Basic use map-of_nat
+from mathlib.Data.Nat.Init use AtLeastTwo
+from mathlib.Data.Set.Defs use ｛◌｝ˢ
+from mathlib.FieldTheory.AlgebraicClosure use algebraic_closure, mem-algebraic_closure_iff
+from mathlib.FieldTheory.IntermediateField.Basic use IntermediateField
+from mathlib.Instances.Ring use all_rings
+from mathlib.Order.Defs.PartialOrder use ne_of_gt
+from mathlib.Order.Notation use ⊥ₒ
+from mathlib.Prelude.Base use -◌, Coded, ap, ap₂, by_em, obtain, or_elim, refl, subst, sym, ℕ, ↥◌, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≤◌, ⟦◌⟧, 𝟘, 𝟙
+from mathlib.RingTheory.Algebraic.Basic use is_algebraic-algebra_map
+from mathlib.RingTheory.Algebraic.Defs use IsAlgebraic
+from mathlib.RingTheory.Derivation.Basic use Derivation
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌⨾◌
+mod CharZero where
+  pub from mathlib.Algebra.CharP.Algebra.CharZero use of_Injective-algebra_map
+mod Complex where
+  pub from mathlib.Basic.Complex.Basic.Complex use I-mul-I, of_real-add, of_real-eq-zero, of_real-mul, of_real-one
+  unfoldable pub from mathlib.Basic.Complex.Basic.Complex use I
+mod Derivation where
+  pub from mathlib.RingTheory.Derivation.Basic.Derivation use leibniz, map-algebra_map
+mod Injective where
+  pub from mathlib.Core.Data.Function.Injective use «unfold»
+mod IntermediateField where
+  pub from mathlib.FieldTheory.IntermediateField.Adjoin.Defs.IntermediateField use adjoin, adjoin-le_iff, mem-adjoin_of_mem, mem-bot
+  pub from mathlib.FieldTheory.IntermediateField.Basic.IntermediateField use add-mem, algebra_map-mem, algebra_map_apply, inv-mem, mem-restrict_scalars, mul-mem, one-mem, restrict_scalars, sub-mem, zero-mem
+mod IsConcreteLe where
+  pub from mathlib.Basic.SetLike.Basic.IsConcreteLe use le_iff
+mod OfNat where
+  pub from mathlib.Algebra.CharZero.Defs.OfNat use of_nat-ne-zero
+mod Real where
+  unfoldable pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin, tan
+mod RingHom where
+  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use id, id_apply
+  pub from mathlib.RingTheory.SimpleRing.Basic.RingHom use injective
+mod Set where
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff, singleton-subset_iff
+  pub from mathlib.Data.Set.Operations.Set use mem-range
+mod SetLike where
+  pub from mathlib.Basic.SetLike.Basic.SetLike use mem-coe
+
+-- body
+mod _ {L : Type 0} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃aL : Algebra ℂ L⦄ where
+  -- A real number as an element of L.
+  unfoldable pub real : ℝ → L
+  real a = ⟦ algebra_map ℂ L ⟧ (↑ℂ a)
+
+  -- The differential equation of x = cos σ, where σ is a crossing as a function of the offset ξ, D is d/dξ, e2 = e², and T = tan αr.
+  abbrev pub Crossing : (D : Derivation ℂ L L) (e2 α₀ T : ℝ) → L → Type 0
+  Crossing D e2 α₀ T x =
+      let s = real (Real.sin α₀) in let k = real (Real.cos α₀) in let e = real e2 in let ρ = real (T / Real.tan α₀) in
+      ⟦ D ⟧ x ≢ 𝟘
+        × ⟦ D ⟧ x * ⟦ D ⟧ x * (𝟙 - e * (s * s) - e * (k * k) * (x * x)) * (s * s) * ((𝟙 - ρ * x) * (𝟙 - ρ * x))
+            ≡ (𝟙 - x * x) * ((s * s + k * k * (x * x)) * (s * s + k * k * (x * x)))
+
+  mod _ ⦃zL : CharZero L⦄ (e2 α₀ T : ℝ) (l : 𝟘 < α₀) (r : α₀ < π / # 2) (t0 : 𝟘 < T) (D : Derivation ℂ L L) where
+    m : ℂ →+* L
+    m = algebra_map ℂ L
+
+    s : L
+    s = real (Real.sin α₀)
+
+    k : L
+    k = real (Real.cos α₀)
+
+    e : L
+    e = real e2
+
+    ρ : L
+    ρ = real (T / Real.tan α₀)
+
+    t : L
+    t = real (Real.tan α₀)
+
+    i : L
+    i = ⟦ m ⟧ Complex.I
+
+    hi : i * i ≡ - 𝟙
+    unfolding i
+    hi = sym (map-mul m Complex.I Complex.I) ∙ ap ⟦ m ⟧ Complex.I-mul-I ∙ map-neg m 𝟙 ∙ ap (λ (x : L). - x) (map-one m)
+
+    real_mul : (a b : ℝ) → real (a * b) ≡ real a * real b
+    unfolding real m
+    real_mul a b = ap ⟦ m ⟧ (Complex.of_real-mul a b) ∙ map-mul m (↑ℂ a) (↑ℂ b)
+
+    real_add : (a b : ℝ) → real (a + b) ≡ real a + real b
+    unfolding real m
+    real_add a b = ap ⟦ m ⟧ (Complex.of_real-add a b) ∙ map-add m (↑ℂ a) (↑ℂ b)
+
+    real_one : real 𝟙 ≡ 𝟙
+    unfolding real m
+    real_one = ap ⟦ m ⟧ Complex.of_real-one ∙ map-one m
+
+    real_ne : {a : ℝ} → a ≢ 𝟘 → real a ≢ 𝟘
+    unfolding real m
+    real_ne {a} n h = n (Complex.of_real-eq-zero.0 (Injective.unfold (RingHom.injective m) _ _ (h ∙ sym (map-zero m))))
+
+    hs : t * k ≡ s
+    unfolding t k s
+    hs = sym (real_mul (Real.tan α₀) (Real.cos α₀)) ∙ ap (λ (x : ℝ). real x) (tan_cos α₀ T l r t0)
+
+    h1 : s * s + k * k ≡ 𝟙
+    unfolding k s
+    h1 =
+        let a = Real.sin α₀ in let b = Real.cos α₀ in
+        ap₂ (λ (x y : L). x + y) (sym (real_mul a a)) (sym (real_mul b b)) ∙ sym (real_add (a * a) (b * b)) ∙ ap (λ (x : ℝ). real x) (circle α₀ T l r t0) ∙ real_one
+
+    nk : k ≢ 𝟘
+    unfolding k
+    nk = real_ne (ne_of_gt (cos0 α₀ T l r t0))
+
+    nt : t ≢ 𝟘
+    unfolding t
+    nt = real_ne (ne_of_gt (tan0 α₀ T l r t0))
+
+    ni : i ≢ 𝟘
+    ni h = one_ne (let a = i in let g : a * a ≡ - 𝟙 = hi in let h' : a ≡ 𝟘 = h in let q : 𝟙 {α = L} ≡ 𝟘 = ring_using (in_ring L ⨾ g ⨾ h') (reify terms) found tt in q)
+      where
+        one_ne : 𝟙 {α = L} ≢ 𝟘
+        one_ne z = nk (sym (mul-one k) ∙ ap (λ (x : L). k * x) z ∙ mul-zero k)
+
+    it_is : ⟦ m ⟧ (Complex.I * ↑ℂ (Real.tan α₀)) ≡ i * t
+    unfolding i t real m
+    it_is = map-mul m Complex.I (↑ℂ (Real.tan α₀))
+
+    D_it : ⟦ D ⟧ (i * t) ≡ 𝟘
+    unfolding m
+    D_it = ap ⟦ D ⟧ (sym it_is) ∙ Derivation.map-algebra_map D (Complex.I * ↑ℂ (Real.tan α₀))
+
+    product : (x y : L) → ⟦ D ⟧ (x * y) ≡ x * ⟦ D ⟧ y + y * ⟦ D ⟧ x
+    product x y = Derivation.leibniz D x y ∙ ap₂ (λ (m n : L). m + n) (smul-eq-mul x (⟦ D ⟧ y)) (smul-eq-mul y (⟦ D ⟧ x))
+
+    -- The variable w that belongs to a nonconstant element x.
+    mod _ (x : L) (nx : ⟦ D ⟧ x ≢ 𝟘) where
+      plus : ⟦ D ⟧ (x + i * t) ≡ ⟦ D ⟧ x
+      plus = map-add D x (i * t) ∙ ap (λ (z : L). ⟦ D ⟧ x + z) D_it ∙ add-zero (⟦ D ⟧ x)
+
+      minus : ⟦ D ⟧ (x - i * t) ≡ ⟦ D ⟧ x
+      minus = map-sub D x (i * t) ∙ ap (λ (z : L). ⟦ D ⟧ x - z) D_it ∙ (let a = ⟦ D ⟧ x in let q : a - 𝟘 ≡ a = by_ring (reify terms) tt in q)
+
+      nu : x + i * t ≢ 𝟘
+      nu h = nx (sym plus ∙ ap ⟦ D ⟧ h ∙ map-zero D)
+
+      nv : x - i * t ≢ 𝟘
+      nv h = nx (sym minus ∙ ap ⟦ D ⟧ h ∙ map-zero D)
+
+      W : L
+      W = w x (⟦ D ⟧ x) i t s k e ρ hi hs h1 nk nu nv
+
+      W_times : W * (x + i * t) ≡ x - i * t
+      unfolding W u v
+      W_times = wu x (⟦ D ⟧ x) i t s k e ρ hi hs h1 nk nu nv
+
+      W_rest : (𝟙 - W) * (x + i * t) ≡ # 2 * i * t
+      unfolding W u
+      W_rest = a4 x (⟦ D ⟧ x) i t s k e ρ hi hs h1 nk nu nv
+
+      D_W : ⟦ D ⟧ W ≡ # 2 * i * t * ⟦ D ⟧ x * ((x + i * t) * (x + i * t)) ⁻¹
+      D_W =
+          let U = x + i * t in let a = ⟦ D ⟧ x in let b = ⟦ D ⟧ W in let y = W in let n = # 2 * i * t in
+          let nU : U ≢ 𝟘 = nu in
+          let h : y * a + U * b ≡ a = ap (λ (z : L). y * z + U * b) (sym plus) ∙ sym (product W (x + i * t)) ∙ ap ⟦ D ⟧ W_times ∙ minus in
+          let g : (𝟙 - y) * U ≡ n = W_rest in
+          let f : U * U * b ≡ n * a = (let q : U * U * b ≡ U * (y * a + U * b) - y * a * U = by_ring (reify terms) tt in q) ∙ ap (λ (z : L). U * z - y * a * U) h ∙ (let q : U * a - y * a * U ≡ (𝟙 - y) * U * a = by_ring (reify terms) tt in q) ∙ ap (λ (z : L). z * a) g in
+          (let q : b ≡ U * U * b * (U * U) ⁻¹ = field_simp (in_field L ⨾ nU) (reify terms) found tt in q) ∙ ap (λ (z : L). z * (U * U) ⁻¹) f
+
+      nW : ⟦ D ⟧ W ≢ 𝟘
+      nW h =
+          let U = x + i * t in let a = ⟦ D ⟧ x in let n = # 2 * i * t in
+          let nU : U ≢ 𝟘 = nu in
+          let z : n * a * (U * U) ⁻¹ ≡ 𝟘 = sym D_W ∙ h in
+          mul-ne-zero (mul-ne-zero (mul-ne-zero (mul-ne-zero (OfNat.of_nat-ne-zero 2) ni) nt) nx) (inv-ne-zero (mul-ne-zero nU nU)) z
+
+      -- x is a rational function of w.
+      back : i * t * (𝟙 + W) ≡ x * (𝟙 - W)
+      back =
+          let U = x + i * t in let y = W in let nU : U ≢ 𝟘 = nu in
+          let h : y * U ≡ x - i * t = W_times in
+          let q : (i * t * (𝟙 + y) - x * (𝟙 - y)) * U ≡ 𝟘 =
+                (let a = i * t in let q : (a * (𝟙 + y) - x * (𝟙 - y)) * (x + a) ≡ a * (x + a) - x * (x + a) + (a + x) * (y * (x + a)) = by_ring (reify terms) tt in q)
+                ∙ ap (λ (z : L). i * t * (x + i * t) - x * (x + i * t) + (i * t + x) * z) h
+                ∙ (let a = i * t in let q : a * (x + a) - x * (x + a) + (a + x) * (x - a) ≡ 𝟘 = by_ring (reify terms) tt in q) in
+          sub-eq-zero.0 (or_elim (mul-eq-zero.0 q) (λ z. z) (λ z. absurd (nU z)))
+
+      rest_ne : 𝟙 - W ≢ 𝟘
+      rest_ne h = mul-ne-zero (mul-ne-zero (OfNat.of_nat-ne-zero 2) ni) nt (sym W_rest ∙ ap (λ (z : L). z * (x + i * t)) h ∙ zero-mul (x + i * t))
+
+      from_W : x ≡ i * t * (𝟙 + W) * (𝟙 - W) ⁻¹
+      from_W =
+          let y = W in let a = i * t in let n : 𝟙 - y ≢ 𝟘 = rest_ne in
+          (let q : x ≡ x * (𝟙 - y) * (𝟙 - y) ⁻¹ = field_simp (in_field L ⨾ n) (reify terms) found tt in q) ∙ ap (λ (z : L). z * (𝟙 - W) ⁻¹) (sym back)
+
+      -- A subfield that contains w contains x.
+      contains : (H : IntermediateField ℂ L) → W ∈ H → x ∈ H
+      unfolding m
+      contains H h =
+          let a : i * t ∈ H = subst (λ (z : L). z ∈ H) it_is (IntermediateField.algebra_map-mem H (Complex.I * ↑ℂ (Real.tan α₀))) in
+          subst (λ (z : L). z ∈ H) (sym from_W)
+            (IntermediateField.mul-mem H (IntermediateField.mul-mem H a (IntermediateField.add-mem H (IntermediateField.one-mem H) h)) (IntermediateField.inv-mem H (IntermediateField.sub-mem H (IntermediateField.one-mem H) h)))
+
+    -- The constants of the equation for w.
+    Q1 : ℂ
+    Q1 = q1 e2 (Real.sin α₀) T (sin0 α₀ T l r t0) (sin1 α₀ T l r t0) t0
+
+    Q2 : ℂ
+    Q2 = q2 e2 (Real.sin α₀) T (sin0 α₀ T l r t0) (sin1 α₀ T l r t0) t0
+
+    P : ℂ
+    P = p e2 (Real.sin α₀) T (sin0 α₀ T l r t0) (sin1 α₀ T l r t0) t0
+
+    P' : ℂ
+    P' = p' e2 (Real.sin α₀) T (sin0 α₀ T l r t0) (sin1 α₀ T l r t0) t0
+
+    conditions : Good Q1 Q2 P P'
+    unfolding Q1 Q2 P P'
+    conditions = good e2 (Real.sin α₀) T (sin0 α₀ T l r t0) (sin1 α₀ T l r t0) t0
+
+    two : (n : ℕ) ⦃a : AtLeastTwo n⦄ → ⟦ m ⟧ (ℕ↑ n) ≡ ℕ↑ n
+    two n = map-of_nat m n
+
+    is_Q1 : ⟦ m ⟧ Q1 ≡ # 2 - # 4 * (s * s)
+    unfolding Q1 s real m q1 mathlib.Basic.Complex.Basic.Complex.sub
+    is_Q1 =
+        let S = ↑ℂ (Real.sin α₀) in
+        map-sub m (# 2) (# 4 * (S * S)) ∙ ap₂ (λ (x y : L). x - y) (two 2) (map-mul m (# 4) (S * S) ∙ ap₂ (λ (x y : L). x * y) (two 4) (map-mul m S S))
+
+    is_Q2 : ⟦ m ⟧ Q2 ≡ # 2 - # 4 * (e * (s * s))
+    unfolding Q2 s e real m q2 mathlib.Basic.Complex.Basic.Complex.sub
+    is_Q2 =
+        let S = ↑ℂ (Real.sin α₀) in let E = ↑ℂ e2 in
+        map-sub m (# 2) (# 4 * (E * (S * S)))
+        ∙ ap₂ (λ (x y : L). x - y) (two 2) (map-mul m (# 4) (E * (S * S)) ∙ ap₂ (λ (x y : L). x * y) (two 4) (map-mul m E (S * S) ∙ ap (λ (x : L). ⟦ m ⟧ E * x) (map-mul m S S)))
+
+    slope : real T ≡ ρ * t
+    unfolding ρ t
+    slope = ap (λ (x : ℝ). real x) (sym (ratio_tan α₀ T l r t0)) ∙ real_mul (T / Real.tan α₀) (Real.tan α₀)
+
+    is_P : ⟦ m ⟧ P ≡ 𝟙 - i * (ρ * t)
+    unfolding P i real m p mathlib.Basic.Complex.Basic.Complex.sub
+    is_P = map-sub m 𝟙 (Complex.I * ↑ℂ T) ∙ ap₂ (λ (x y : L). x - y) (map-one m) (map-mul m Complex.I (↑ℂ T) ∙ ap (λ (x : L). ⟦ m ⟧ Complex.I * x) slope)
+
+    is_P' : ⟦ m ⟧ P' ≡ 𝟙 + i * (ρ * t)
+    unfolding P' i real m p' mathlib.Basic.Complex.Basic.Complex.add
+    is_P' = map-add m 𝟙 (Complex.I * ↑ℂ T) ∙ ap₂ (λ (x y : L). x + y) (map-one m) (map-mul m Complex.I (↑ℂ T) ∙ ap (λ (x : L). ⟦ m ⟧ Complex.I * x) slope)
+
+    -- The equation of a crossing becomes the equation for w.
+    solution : (x : L) (h : Crossing D e2 α₀ T x) → Solution D Q1 Q2 P P' (W x h.0)
+    unfolding Solution rel W rate s k e ρ w w' u m
+    solution x h =
+        let y = W x h.0 in
+        let f : L = y ⁻¹ * ⟦ D ⟧ y in
+        let F : L → L → L → L → L → L → L = λ a b c c' d f. f * f * (𝟙 - a * y + y * y) * ((c - c' * y) * (c - c' * y)) + d * ((𝟙 - y) * (𝟙 - y)) * (𝟙 - b * y + y * y) in
+        ap₂ (λ (a b : L). F a b (⟦ m ⟧ P) (⟦ m ⟧ P') (⟦ m ⟧ (# 4)) f) is_Q2 is_Q1
+        ∙ ap₂ (λ (a b : L). F (# 2 - # 4 * (e * (s * s))) (# 2 - # 4 * (s * s)) a b (⟦ m ⟧ (# 4)) f) is_P is_P'
+        ∙ ap₂ (λ (a b : L). F (# 2 - # 4 * (e * (s * s))) (# 2 - # 4 * (s * s)) (𝟙 - i * (ρ * t)) (𝟙 + i * (ρ * t)) a (y ⁻¹ * b)) (two 4) (D_W x h.0)
+        ∙ changed x (⟦ D ⟧ x) i t s k e ρ hi hs h1 nk (nu x h.0) (nv x h.0) h.1
+
+    -- Different crossings have different variables w.
+    different : (x y : L) (nx : ⟦ D ⟧ x ≢ 𝟘) (ny : ⟦ D ⟧ y ≢ 𝟘) → W x nx ≡ W y ny → x ≡ y
+    different x y nx ny h = from_W x nx ∙ ap (λ (z : L). i * t * (𝟙 + z) * (𝟙 - z) ⁻¹) h ∙ sym (from_W y ny)
+
+    theorem : ((x : L) → ⟦ D ⟧ x ≡ 𝟘 → ∃ λ (a : ℂ). ⟦ algebra_map ℂ L ⟧ a ≡ x) → (F : IntermediateField ℂ L) → ((x : L) → x ∈ F → ⟦ D ⟧ x ∈ F)
+        → (c : L) → Crossing D e2 α₀ T c → (IsAlgebraic (↥ F) c → ⊥)
+        → (y : L) → IsAlgebraic (↥ (IntermediateField.adjoin ℂ ｛ c ｝ˢ)) y → Explicit D (λ x. x ∈ F ∨₁ (Crossing D e2 α₀ T x × c ≢ x)) y → ⟦ D ⟧ y ≡ 𝟘
+    theorem only F stable c h free y al ex =
+        let z = W c h.0 in
+        let G₀ = IntermediateField.restrict_scalars ℂ (algebraic_closure (↥ F) L) in
+        let free' : IsAlgebraic (↥ F) z → ⊥ = λ az.
+              free (mem-algebraic_closure_iff.0 ((IntermediateField.mem-restrict_scalars ℂ).0 (contains c h.0 G₀ ((IntermediateField.mem-restrict_scalars ℂ).1 (mem-algebraic_closure_iff.1 az))))) in
+        explicit_constant D z conditions (nW c h.0) (solution c h) F stable free' (λ x. x ∈ F ∨₁ (Crossing D e2 α₀ T x × c ≢ x))
+          (λ x kx G st.
+            or_elim kx
+              (λ hx. ∣ (G, (st, (λ y hy. hy), st.1 x hx)) ∣₁)
+              (λ kx.
+                obtain (grow_solution D z conditions (nW c h.0) (solution c h) only G st.0 (W x kx.0.0) (nW x kx.0.0) (solution x kx.0) (λ q. kx.1 (different c x h.0 kx.0.0 q))) λ H hH.
+                  ∣ (H, ((hH.0, λ y hy. hH.1 y (st.1 y hy)), hH.1, contains x kx.0.0 H hH.2)) ∣₁))
+          y
+          (let N = IntermediateField.adjoin ℂ ｛ c ｝ˢ in
+            let M = IntermediateField.adjoin ℂ ｛ z ｝ˢ in
+            let one : c ∈ M = contains c h.0 M (IntermediateField.mem-adjoin_of_mem ℂ (Set.mem-singleton_iff.1 refl)) in
+            let sub : N ≤ M = IntermediateField.adjoin-le_iff.1 (Set.singleton-subset_iff.1 (SetLike.mem-coe.1 one)) in
+            transfer_in {R = ↥ M} {N = ↥ N} (λ a b q. Injective.unfold (RingHom.injective (algebra_map (↥ N) L)) a b q)
+              (λ n. let mm : ↥ M = (n.0, IsConcreteLe.le_iff.0 sub n.0 n.1) in subst (λ (y : L). IsAlgebraic (↥ M) y) (IntermediateField.algebra_map_apply M mm ∙ sym (IntermediateField.algebra_map_apply N n)) (is_algebraic-algebra_map mm)) y al)
+          ex
+
+  -- Let L be a field of functions with the derivation D, and let ℂ be its field of constants. Let F be a subfield that is closed under D, and let c be
+  -- a crossing, or rather its value of cos σ, that is not algebraic over F. An element y of L that is algebraic over ℂ(c), and that is explicit in terms
+  -- of the elements of F and of all other crossings, is a constant.
+  pub no_closed_form : (e2 α₀ T : ℝ) → 𝟘 < α₀ → α₀ < π / # 2 → 𝟘 < T → (D : Derivation ℂ L L) → ((x : L) → ⟦ D ⟧ x ≡ 𝟘 → ∃ λ (a : ℂ). ⟦ algebra_map ℂ L ⟧ a ≡ x)
+      → (F : IntermediateField ℂ L) → ((x : L) → x ∈ F → ⟦ D ⟧ x ∈ F) → (c : L) → Crossing D e2 α₀ T c → (IsAlgebraic (↥ F) c → ⊥)
+      → (y : L) → IsAlgebraic (↥ (IntermediateField.adjoin ℂ ｛ c ｝ˢ)) y → Explicit D (λ x. x ∈ F ∨₁ (Crossing D e2 α₀ T x × c ≢ x)) y → ⟦ D ⟧ y ≡ 𝟘
+  no_closed_form e2 α₀ T l r t0 D only F stable c h free y al ex =
+      let instance z : CharZero L = CharZero.of_Injective-algebra_map (RingHom.injective (algebra_map ℂ L)) in
+      theorem e2 α₀ T l r t0 D only F stable c h free y al ex
+
+  -- The constants are such a subfield F.
+  pub constants_admitted : (D : Derivation ℂ L L) (c : L) → ⟦ D ⟧ c ≢ 𝟘
+      → ((x : L) → x ∈ ⊥ₒ {α = IntermediateField ℂ L} → ⟦ D ⟧ x ∈ ⊥ₒ {α = IntermediateField ℂ L}) × (IsAlgebraic (↥ (⊥ₒ {α = IntermediateField ℂ L})) c → ⊥)
+  constants_admitted D c nc =
+      let F = ⊥ₒ {α = IntermediateField ℂ L} in
+      let instance z : CharZero L = CharZero.of_Injective-algebra_map (RingHom.injective (algebra_map ℂ L)) in
+      let instance zF : CharZero (↥ F) = CharZero.of_Injective-algebra_map (RingHom.injective (algebra_map ℂ (↥ F))) in
+      let kill : (x : L) → x ∈ F → ⟦ D ⟧ x ≡ 𝟘 = λ x hx. obtain (Set.mem-range.0 (IntermediateField.mem-bot.0 hx)) λ a e. ap ⟦ D ⟧ (sym e) ∙ Derivation.map-algebra_map D a in
+      let i : (x : L) → ⟦ RingHom.id L ⟧ x ≡ x = RingHom.id_apply in
+      ((λ x hx. subst (λ (y : L). y ∈ F) (sym (kill x hx)) (IntermediateField.zero-mem F)),
+        λ al. nc (vanish {N = ↥ F} (RingHom.id L) (λ y. ⟦ D ⟧ y) (map-add D)
+          (λ x y. Derivation.leibniz D x y ∙ ap₂ (λ (m n : L). m + n) (smul-eq-mul x (⟦ D ⟧ y) ∙ ap (λ (m : L). m * ⟦ D ⟧ y) (sym (i x))) (smul-eq-mul y (⟦ D ⟧ x) ∙ ap (λ (m : L). m * ⟦ D ⟧ x) (sym (i y))))
+          (λ n. ap ⟦ D ⟧ (IntermediateField.algebra_map_apply F n) ∙ kill n.0 n.1) c al))

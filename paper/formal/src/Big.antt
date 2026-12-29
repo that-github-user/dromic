@@ -1,0 +1,101 @@
+-- An algebraically closed field that contains the power series over L, with a derivation that acts on their coefficients.
+from crossings.Derive use derivation, derivation_apply
+from crossings.Extend use extend, extend_apply, through, through_apply
+from crossings.Flow use act, act_add, act_mul, act_C
+from mathlib.Algebra.Algebra.Defs use Algebra, algebra_map
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.CharZero.Defs use CharZero
+from mathlib.Algebra.Field.Defs use Field
+from mathlib.Algebra.Group.Action.Defs use IsScalarTower
+from mathlib.Algebra.Group.Hom.Defs use map-zero
+from mathlib.Algebra.GroupWithZero.NonZeroDivisors use non_zero_divisors
+from mathlib.Algebra.Ring.Hom.Defs use ◌→+*◌
+from mathlib.Core.Data.Function use Injective
+from mathlib.Core.Prelude use infer_instance, （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure use AlgebraicClosure
+from mathlib.Instances.Ring use all_rings
+from mathlib.Prelude.Base use Coded, ap, by_em, in_eq, out_eq, refl, sym, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ⟦◌⟧, 𝟘
+from mathlib.RingTheory.Derivation.Basic use Derivation
+from mathlib.RingTheory.Localization.FractionRing use IsFractionRing
+from mathlib.RingTheory.PowerSeries.Basic use ◌⟦X⟧
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌⨾◌
+mod Algebra where
+  pub from mathlib.FieldTheory.Separable.Algebra use IsSeparable
+  pub from mathlib.RingTheory.Etale.Basic.Algebra use FormallyEtale
+  pub mod FormallyEtale where
+    pub from mathlib.RingTheory.Etale.Basic.Algebra.FormallyEtale use comp, of_IsLocalization
+    pub from mathlib.RingTheory.Etale.Field.Algebra.FormallyEtale use of_IsSeparable
+  pub mod IsAlgebraic where
+    pub from mathlib.FieldTheory.Perfect.Algebra.IsAlgebraic use is_separable_of_perfect_field
+mod CharZero where
+  pub from mathlib.Algebra.CharP.Algebra.CharZero use of_Injective-algebra_map
+mod Derivation where
+  pub from mathlib.RingTheory.Derivation.Basic.Derivation use map-algebra_map
+mod Injective where
+  pub from mathlib.Core.Data.Function.Injective use fold, «unfold»
+mod IsFractionRing where
+  pub from mathlib.RingTheory.Localization.FractionRing.IsFractionRing use injective
+mod IsScalarTower where
+  pub from mathlib.Algebra.Algebra.Tower.IsScalarTower use algebra_map_apply
+mod PowerSeries where
+  pub from mathlib.RingTheory.PowerSeries.Basic.PowerSeries use C, C·, algebra_map_apply
+mod RingHom where
+  pub from mathlib.RingTheory.SimpleRing.Basic.RingHom use injective
+
+-- body
+mod _ {ℓ} {C L : Type ℓ} ⦃cC : Coded C⦄ ⦃cL : Coded L⦄ ⦃fC : Field C⦄ ⦃fL : Field L⦄ ⦃aL : Algebra C L⦄ ⦃zL : CharZero L⦄ (d : Derivation C L L) where
+  act_const : (c : C) → act d (⟦ algebra_map C (L ⟦X⟧) ⟧ c) ≡ 𝟘
+  act_const c =
+      ap (act d) (PowerSeries.algebra_map_apply {r = c}) ∙ act_C d (⟦ algebra_map C L ⟧ c) ∙ ap (λ (x : L). PowerSeries.C· x) (Derivation.map-algebra_map d c) ∙ map-zero (PowerSeries.C {R = L})
+
+  series_derivation : Derivation C (L ⟦X⟧) (L ⟦X⟧)
+  series_derivation = derivation (act d) (act_add d) (act_mul d) act_const
+
+  mod _ {Q : Type ℓ} ⦃cQ : Coded Q⦄ ⦃fQ : Field Q⦄ ⦃aQ : Algebra (L ⟦X⟧) Q⦄ ⦃fr : IsFractionRing (L ⟦X⟧) Q⦄ ⦃a1 : Algebra C Q⦄ ⦃t1 : IsScalarTower C (L ⟦X⟧) Q⦄ where
+    abbrev pub K : Type ℓ
+    K = AlgebraicClosure Q
+
+    pub charQ : CharZero Q
+    charQ =
+        let instance z0 : CharZero (L ⟦X⟧) = CharZero.of_Injective-algebra_map (RingHom.injective (algebra_map L (L ⟦X⟧))) in
+        CharZero.of_Injective-algebra_map (IsFractionRing.injective (L ⟦X⟧) Q)
+
+    t2 : IsScalarTower (L ⟦X⟧) Q K
+    t2 = infer_instance
+
+    etale : Algebra.FormallyEtale (L ⟦X⟧) K
+    etale =
+        let instance z = charQ in
+        let instance t = t2 in
+        let instance s : Algebra.IsSeparable Q K = Algebra.IsAlgebraic.is_separable_of_perfect_field in
+        let instance e1 : Algebra.FormallyEtale (L ⟦X⟧) Q = Algebra.FormallyEtale.of_IsLocalization (non_zero_divisors (L ⟦X⟧)) in
+        let instance e2 : Algebra.FormallyEtale Q K = Algebra.FormallyEtale.of_IsSeparable Q K in
+        Algebra.FormallyEtale.comp (L ⟦X⟧) Q K
+
+    t3 : IsScalarTower C (L ⟦X⟧) K
+    t3 = infer_instance
+
+    pub into : L ⟦X⟧ →+* K
+    into = algebra_map (L ⟦X⟧) K
+
+    pub into_injective : Injective ⟦ into ⟧
+    unfolding into
+    into_injective =
+        let instance t = t2 in
+        Injective.fold λ x y e.
+          Injective.unfold (IsFractionRing.injective (L ⟦X⟧) Q) x y
+            (Injective.unfold (RingHom.injective (algebra_map Q K)) _ _ (sym (IsScalarTower.algebra_map_apply (L ⟦X⟧) Q K x) ∙ e ∙ IsScalarTower.algebra_map_apply (L ⟦X⟧) Q K y))
+
+    δ : Derivation C (L ⟦X⟧) K
+    δ = let instance t = t3 in through series_derivation
+
+    δ_apply : (f : L ⟦X⟧) → ⟦ δ ⟧ f ≡ ⟦ into ⟧ (act d f)
+    unfolding δ into series_derivation
+    δ_apply f = let instance t = t3 in through_apply series_derivation f ∙ ap ⟦ algebra_map (L ⟦X⟧) K ⟧ (derivation_apply (act d) (act_add d) (act_mul d) act_const f)
+
+    pub whole : Derivation C K K
+    whole = let instance t = t3 in let instance e = etale in extend δ
+
+    pub whole_apply : (f : L ⟦X⟧) → ⟦ whole ⟧ (⟦ into ⟧ f) ≡ ⟦ into ⟧ (act d f)
+    unfolding whole into
+    whole_apply f = let instance t = t3 in let instance e = etale in extend_apply δ f ∙ δ_apply f

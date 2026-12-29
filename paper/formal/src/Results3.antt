@@ -1,0 +1,18 @@
+-- Theorem 34 (a) and Theorem 35 of the theory paper, the geodesic between two points. The lines below name them. Their statements are in
+-- Geodesicpair.antt, and `antt type src/Results3.antt theorem_35b` prints one of them.
+
+
+-- body
+-- The formulas are written out in Twopoints.antt: `b` = cos β₁ cos β₂, `sigma` = σ₁₂, `S` = sin α₀, `sine_beta` and `w` along the great circle, `lambda` = λ(ω),
+-- `len` = the length for a = 1, `reduced` = the integral of the last step, and `q` = S σ₁₂. The points are given by s₁ = sin β₁ and s₂ = sin β₂ with
+-- s₁ + s₂ ≠ 0, and 0 < f ≤ 1/290.
+-- geodesic_34: λ(ω) is the longitude difference and `len` is the length of the real geodesic that Curves.antt and Lengths.antt describe, and S = sin α₀.
+-- theorem_34a: λ(ω) increases from 0 to π for 0 ≤ ω ≤ π and takes every value between them.
+pub from crossings.Geodesicpair use real_geodesic as geodesic_34, longitude_increases as theorem_34a
+
+-- `Centered` (Geodesicpair.antt) are the two cases of the center c and the scale W. `Laststep` is the last step from a place x.
+-- theorem_35_center, theorem_35_step: such numbers exist for all longitude differences between 0 and π and for all places x between 0 and 2π.
+-- theorem_35a: the place from four samples misses the solution by less than 3.1 · 10⁻¹⁰ W, and the denominator of the quotient is not 0.
+-- theorem_35b: the last step from any place x with |x - ω*| ≤ 3.2 · 10⁻¹⁰ W.
+-- theorem_35c: the last step from the center, and once more from the place that it gives.
+pub from crossings.Geodesicpair use center_exists as theorem_35_center, step_exists as theorem_35_step, four_places as theorem_35a, one_geodesic as theorem_35b, two_geodesics as theorem_35c

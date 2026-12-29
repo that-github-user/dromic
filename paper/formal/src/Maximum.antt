@@ -1,0 +1,137 @@
+-- On a closed relation between points of the surface a product of two weights attains its maximum, away from the poles.
+from crossings.Fourpoints use height
+from crossings.Geom use Pt
+unfoldable from crossings.Geom use Close
+from crossings.Inner use pair_bound
+from crossings.Invert use near_deriv
+from crossings.Model use Shape, dd, dd_deriv
+from crossings.Solutions use out_of
+unfoldable from crossings.Solutions use Surface
+from crossings.Weights use capped, decay, size_near, size_nonneg, size_pos
+unfoldable from crossings.Weights use size
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use le-abs_self, neg-abs-le, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos, mul-pos
+from mathlib.Analysis.Normed.Group.Basic use norm-add-le
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use Set, set_of
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Bounds.Basic use mem-upper_bounds
+from mathlib.Order.Bounds.Defs use upper_bounds
+from mathlib.Order.Defs.PartialOrder use le_of_lt, le_refl, ne_of_gt
+from mathlib.Prelude.Base use -◌, Coded, El, Mere, ap, by_em, max, min, obtain, obtain₂, prf, refl, subst, suppose_not, sym, unbox, ℕ, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, ⟪◌⟫, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, field_simp, found, in_field, terms, ◌✕◌, ◌⨾◌
+mod BddAbove where
+  pub from mathlib.Order.Bounds.Defs.BddAbove use fold
+mod IsLub where
+  pub from mathlib.Order.Bounds.Basic.IsLub use le_iff
+mod Real where
+  pub from mathlib.Algebra.Order.Archimedean.Real.Basic.Real use exists_IsLub
+  pub from mathlib.Analysis.Complex.Exponential.Real use exp, exp-le-exp, exp-pos
+  pub from mathlib.Analysis.SpecialFunctions.Log.Basic.Real use exp-log, log
+mod Set where
+  pub from mathlib.Data.Set.Operations.Set use mem-of_pred-eq
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Basic.Set.Nonempty use of_mem
+
+-- body
+pub supremum : {A : Type 0} ⦃cA : Coded A⦄ (V : A → Type 0) ⦃mV : (a : A) → Mere (V a)⦄ (f : A → ℝ) (a₀ : A) (C : ℝ) → V a₀ → ((a : A) → V a → f a ≤ C)
+    → ∃ λ (m : ℝ). ((a : A) → V a → f a ≤ m) × ((m' : ℝ) → ((a : A) → V a → f a ≤ m') → m ≤ m')
+supremum {A} V f a₀ C v₀ h =
+    let S : Set ℝ = set_of λ (x : ℝ). ⟪ (∃ λ (a : A). V a × f a ≡ x) ⟫ in
+    let into : (a : A) → V a → f a ∈ S = λ a v. subst El (sym (Set.mem-of_pred-eq {x = f a} {p = λ (x : ℝ). ⟪ (∃ λ (a : A). V a × f a ≡ x) ⟫})) (prf ∣ (a, (v, refl)) ∣₁) in
+    let from : (x : ℝ) → x ∈ S → ∃ λ (a : A). V a × f a ≡ x = λ x m. unbox (subst El (Set.mem-of_pred-eq {x = x} {p = λ (x : ℝ). ⟪ (∃ λ (a : A). V a × f a ≡ x) ⟫}) m) in
+    let above : (b : ℝ) → ((a : A) → V a → f a ≤ b) → b ∈ upper_bounds S = λ b k. mem-upper_bounds.1 (λ x m. obtain (from x m) λ a u. subst (λ (o : ℝ). o ≤ b) u.1 (k a u.0)) in
+    obtain (Real.exists_IsLub {s = S} (Set.Nonempty.of_mem (into a₀ v₀)) (BddAbove.fold ∣ (C, above C h) ∣₁)) λ m l.
+      ∣ (m, ((λ a v. mem-upper_bounds.0 ((IsLub.le_iff l).0 (le_refl m)) (f a) (into a v)), λ m' k. (IsLub.le_iff l).1 (above m' k))) ∣₁
+
+product_near : (a b a₀ b₀ g : ℝ) → 𝟘 ≤ a₀ → 𝟘 ≤ b₀ → 𝟘 < g → ∣ a - a₀ ∣ < min 𝟙 (g / (𝟙 + a₀ + b₀)) → ∣ b - b₀ ∣ < min 𝟙 (g / (𝟙 + a₀ + b₀)) → a * b ≤ a₀ * b₀ + g
+product_near a b a₀ b₀ g p q g0 la lb =
+    let N = 𝟙 + a₀ + b₀ in
+    let N0 : 𝟘 < N = by_real （ p ， q ） (reify reals) tt in
+    let e = min 𝟙 (g / N) in
+    let e0 : 𝟘 < e = by_real (div-pos g0 N0) (reify reals) tt in
+    let f : g / N * N ≡ g = field_simp (in_field ℝ ⨾ ne_of_gt N0) (reify terms) found tt in
+    let k : e * N ≤ g = by_real （ f ， (let j : 𝟘 ≤ g / N - e = by_real tt (reify reals) tt in j) ✕ N0 ） (reify reals) tt in
+    let u1 : a - a₀ ≤ e = by_real （ la ， le-abs_self (a - a₀) ） (reify reals) tt in let u2 : - e ≤ a - a₀ = by_real （ la ， neg-abs-le (a - a₀) ） (reify reals) tt in
+    let v1 : b - b₀ ≤ e = by_real （ lb ， le-abs_self (b - b₀) ） (reify reals) tt in let v2 : - e ≤ b - b₀ = by_real （ lb ， neg-abs-le (b - b₀) ） (reify reals) tt in
+    let s : (a - a₀) * (b - b₀) ≤ e =
+          by_real （ (let j : 𝟘 ≤ e - (a - a₀) = by_real u1 (reify reals) tt in j) ✕ (let j : 𝟘 ≤ e + (b - b₀) = by_real v2 (reify reals) tt in j) ， (let j : 𝟘 ≤ e + (a - a₀) = by_real u2 (reify reals) tt in j) ✕ (let j : 𝟘 ≤ e - (b - b₀) = by_real v1 (reify reals) tt in j)
+            ， e0 ✕ (let j : 𝟘 ≤ 𝟙 - e = by_real tt (reify reals) tt in j) ） (reify reals) tt in
+    by_real （ s ， k ， p ✕ (let j : 𝟘 ≤ e - (b - b₀) = by_real v1 (reify reals) tt in j) ， q ✕ (let j : 𝟘 ≤ e - (a - a₀) = by_real u1 (reify reals) tt in j) ） (reify reals) tt
+
+mod _ (M : Shape) (j : ℂ) (hj : j * j ≡ ↑ℂ (- (height M * height M))) (hj' : - j * - j ≡ ↑ℂ (- (height M * height M))) (n : ℕ) (δ : ℝ) (δ0 : 𝟘 < δ)
+    (R : Pt → Pt → Type 0) ⦃mR : (p p' : Pt) → Mere (R p p')⦄
+    (shut : (y y' : Pt) → y ∈ Surface M → y' ∈ Surface M → (R y y' → ⊥) → ∃ λ (δ : ℝ). 𝟘 < δ × ((z z' : Pt) → z ∈ Surface M → z' ∈ Surface M → Close δ y z → Close δ y' z' → R z z' → ⊥)) where
+  abbrev pub low : ℂ → ℝ
+  low = size M (- j) hj' n
+
+  abbrev pub high : ℂ → ℝ
+  high = size M j hj n
+
+  abbrev pub Related : Pt × Pt → Type 0
+  Related t = (t.0 ∈ Surface M × t.1 ∈ Surface M) × (δ ≤ ‖ dd M t.0.0 ‖ × δ ≤ ‖ dd M t.1.0 ‖) × R t.0 t.1
+
+  abbrev pub value : Pt × Pt → ℝ
+  value t = low t.0.0 * high t.1.0
+
+  still_low : (c₀ : ℂ) → (δ ≤ ‖ dd M c₀ ‖ → ⊥) → ∃ λ (δ' : ℝ). 𝟘 < δ' × ((c : ℂ) → ‖ c - c₀ ‖ < δ' → δ ≤ ‖ dd M c ‖ → ⊥)
+  still_low c₀ n =
+      obtain (near_deriv (dd_deriv M c₀) (δ - ‖ dd M c₀ ‖) (by_real n (reify reals) tt)) λ δ' h. ∣ (δ', (h.0, λ c l g.
+        by_real （ h.1 c l ， g ， norm-add-le (dd M c - dd M c₀) (dd M c₀) ， ap (λ (o : ℂ). ‖ o ‖) (let a = dd M c in let b = dd M c₀ in let q : a - b + b ≡ a = by_ring (reify terms) tt in q) ） (reify reals) tt)) ∣₁
+
+  pub attained : (t₀ : Pt × Pt) → Related t₀ → ∃ λ (t : Pt × Pt). Related t × ((t' : Pt × Pt) → Related t' → value t' ≤ value t)
+  unfolding Close
+  attained t₀ r₀ =
+      obtain (capped M (- j) hj' n δ δ0) λ C₁ c₁. obtain (capped M j hj n δ δ0) λ C₂ c₂.
+        let ln = size_nonneg M (- j) hj' n in let hn = size_nonneg M j hj n in
+        let cap : (t : Pt × Pt) → Related t → value t ≤ C₁ * C₂ = λ t r.
+              by_real （ (let j : 𝟘 ≤ C₁ - low t.0.0 = by_real (c₁.1 t.0.0 r.1.0) (reify reals) tt in j) ✕ (hn t.1.0) ， (le_of_lt c₁.0) ✕ (let j : 𝟘 ≤ C₂ - high t.1.0 = by_real (c₂.1 t.1.0 r.1.1) (reify reals) tt in j) ） (reify reals) tt in
+        obtain (supremum Related value t₀ (C₁ * C₂) r₀ cap) λ m sup.
+          let o₀ = out_of M r₀.0.0 in let o₁ = out_of M r₀.0.1 in
+          let m0 : 𝟘 < m = by_real （ sup.0 t₀ r₀ ， mul-pos (size_pos M (- j) hj' n t₀.0.0 o₀.1 o₀.2 o₀.3) (size_pos M j hj n t₀.1.0 o₁.1 o₁.2 o₁.3) ） (reify reals) tt in
+          suppose_not λ none.
+            let below : (t : Pt × Pt) → Related t → value t < m = λ t r. suppose_not λ g. none ∣ (t, (r, λ t' r'. by_real （ sup.0 t' r' ， g ） (reify reals) tt)) ∣₁ in
+            obtain₂ (decay M (- j) hj' n δ (m / (# 2 * C₂)) δ0 (div-pos m0 (by_real c₂.0 (reify reals) tt))) λ η₁ L₁ d₁.
+            obtain₂ (decay M j hj n δ (m / (# 2 * C₁)) δ0 (div-pos m0 (by_real c₁.0 (reify reals) tt))) λ η₂ L₂ d₂.
+              let η = min η₁ η₂ in let L = max L₁ L₂ in
+              let η0 : 𝟘 < η = by_real （ d₁.0 ， d₂.0 ） (reify reals) tt in
+              obtain (pair_bound M δ η L δ0 η0 (λ K y y'. δ ≤ ‖ dd M y.0 ‖ → δ ≤ ‖ dd M y'.0 ‖ → R y y' → value (y, y') ≤ m - Real.exp (- K))
+                  (λ K K' p p' l h a b r. by_real （ h a b r ， Real.exp-le-exp.1 (let q : - K' ≤ - K = by_real l (reify reals) tt in q) ） (reify reals) tt)
+                  (λ y y' my my'.
+                    by_em (δ ≤ ‖ dd M y.0 ‖)
+                      (λ d. by_em (δ ≤ ‖ dd M y'.0 ‖)
+                        (λ d'. by_em (R y y')
+                          (λ r.
+                            let g = (m - value (y, y')) / # 2 in
+                            let g0 : 𝟘 < g = by_real (below (y, y') ((my, my'), (d, d'), r)) (reify reals) tt in
+                            let e = min 𝟙 (g / (𝟙 + low y.0 + high y'.0)) in
+                            let N0 : 𝟘 < 𝟙 + low y.0 + high y'.0 = by_real （ ln y.0 ， hn y'.0 ） (reify reals) tt in
+                            let e0 : 𝟘 < e = by_real (div-pos g0 N0) (reify reals) tt in
+                            obtain (size_near M (- j) hj' n y.0 (out_of M my).3 e e0) λ δ₁ h₁. obtain (size_near M j hj n y'.0 (out_of M my').3 e e0) λ δ₂ h₂.
+                              ∣ (- Real.log g, ∣ (min δ₁ δ₂, (by_real （ h₁.0 ， h₂.0 ） (reify reals) tt, λ z z' mz mz' c c' _ _ _.
+                                by_real （ product_near (low z.0) (high z'.0) (low y.0) (high y'.0) g (ln y.0) (hn y'.0) g0 (h₁.1 z.0 (by_real c.0 (reify reals) tt)) (h₂.1 z'.0 (by_real c'.0 (reify reals) tt))
+                                  ， ap Real.exp (let a = Real.log g in let q : - - a ≡ a = by_ring (reify terms) tt in q) ∙ Real.exp-log g0 ） (reify reals) tt)) ∣₁) ∣₁)
+                          (λ nr. obtain (shut y y' my my' nr) λ δ' h. ∣ (𝟘, ∣ (δ', (h.0, λ z z' mz mz' c c' _ _ r. absurd (h.1 z z' mz mz' c c' r))) ∣₁) ∣₁))
+                        (λ nd'. obtain (still_low y'.0 nd') λ δ' h. ∣ (𝟘, ∣ (δ', (h.0, λ z z' _ _ c c' _ k _. absurd (h.1 z'.0 c'.0 k))) ∣₁) ∣₁))
+                      (λ nd. obtain (still_low y.0 nd) λ δ' h. ∣ (𝟘, ∣ (δ', (h.0, λ z z' _ _ c c' k _ _. absurd (h.1 z.0 c.0 k))) ∣₁) ∣₁))) λ K hK.
+                let e = min (Real.exp (- K)) (m / # 2) in
+                let e0 : 𝟘 < e = by_real （ Real.exp-pos (- K) ， m0 ） (reify reals) tt in
+                let half : (a b C : ℝ) → 𝟘 < C → 𝟘 ≤ a → 𝟘 ≤ b → a ≤ C → (m / (# 2 * C) ≤ b → ⊥) → a * b ≤ m / # 2 = λ a b C C0 a0 b0 l u.
+                      let f : m / (# 2 * C) * C ≡ m / # 2 = (let nc : C ≢ 𝟘 = ne_of_gt C0 in field_simp (in_field ℝ ⨾ nc) (reify terms) found tt) in
+                      by_real （ f ， b0 ✕ (let j : 𝟘 ≤ C - a = by_real l (reify reals) tt in j) ， C0 ✕ (let j : 𝟘 ≤ m / (# 2 * C) - b = by_real u (reify reals) tt in j) ） (reify reals) tt in
+                let g = sup.1 (m - e) (λ t r.
+                      by_em (m / (# 2 * C₂) ≤ low t.0.0)
+                        (λ a. by_em (m / (# 2 * C₁) ≤ high t.1.0)
+                          (λ b.
+                            let i = d₁.1 t.0.0 r.1.0 a in let i' = d₂.1 t.1.0 r.1.1 b in
+                            by_real (hK t.0 t.1 r.0.0 r.0.1 (r.1.0, by_real i.0 (reify reals) tt, by_real i.1 (reify reals) tt) (r.1.1, by_real i'.0 (reify reals) tt, by_real i'.1 (reify reals) tt) r.1.0 r.1.1 r.2) (reify reals) tt)
+                          (λ b. by_real (half (low t.0.0) (high t.1.0) C₁ c₁.0 (ln t.0.0) (hn t.1.0) (c₁.1 t.0.0 r.1.0) b) (reify reals) tt))
+                        (λ a. by_real （ half (high t.1.0) (low t.0.0) C₂ c₂.0 (hn t.1.0) (ln t.0.0) (c₂.1 t.1.0 r.1.1) a ， (let x = low t.0.0 in let y = high t.1.0 in let q : x * y ≡ y * x = by_ring (reify terms) tt in q) ） (reify reals) tt)) in
+                by_real （ g ， e0 ） (reify reals) tt

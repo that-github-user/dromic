@@ -1,0 +1,316 @@
+-- The cubic polynomial Q(t) = t³/3 - z t of the theory paper, with a real number z.
+-- The new proof of its Theorem 7 rests on one fact: a value g that Q does not take on the two closed positive
+-- half-axes, and that does not lie in the open fourth quadrant, has exactly one root in the open first quadrant.
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.CubicDiscriminant use Cubic
+from mathlib.Algebra.Group.Basic use sub-eq-zero
+from mathlib.Algebra.Group.Monoid use pow-three', sq
+from mathlib.Algebra.GroupWithZero.Defs use mul_left_cancel₀
+from mathlib.Algebra.NeZero use one-ne-zero
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Complex.Basic.Complex use ext as Complex-ext
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use le_total
+from mathlib.Prelude.Base use -◌, ap, by_em, obtain, or_elim, or_inl, or_inr, refl, subst, suppose_not, sym, ∃, ∃₃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+mod Complex where
+  pub from mathlib.Analysis.Complex.Polynomial.Basic.Complex use is_alg_closed
+  pub from mathlib.Basic.Complex.Basic.Complex use I
+mod Cubic where
+  pub from mathlib.Algebra.CubicDiscriminant.Cubic use Splits-iff_roots-eq-three, b-eq-three-roots, c-eq-three-roots, d-eq-three-roots
+mod IsAlgClosed where
+  pub from mathlib.FieldTheory.IsAlgClosed.Basic.IsAlgClosed use splits
+mod RingHom where
+  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use id
+
+-- body
+unfoldable pub Q : ℝ → ℂ → ℂ
+Q z t = t ^ₙ 3 / # 3 - ↑ℂ z * t
+
+unfoldable pub Q' : ℝ → ℂ → ℂ
+Q' z t = t ^ₙ 2 - ↑ℂ z
+
+pub Q_re : (z : ℝ) (t : ℂ) → (Q z t).re ≡ t.re ^ₙ 3 / # 3 - t.re * t.im ^ₙ 2 - z * t.re
+unfolding Q
+Q_re z t = simp (pow-three', complex_simps) (by_real tt (reify reals) tt)
+
+pub Q_im : (z : ℝ) (t : ℂ) → (Q z t).im ≡ t.re ^ₙ 2 * t.im - t.im ^ₙ 3 / # 3 - z * t.im
+unfolding Q
+Q_im z t = simp (pow-three', complex_simps) (by_real tt (reify reals) tt)
+
+pub Q'_re : (z : ℝ) (t : ℂ) → (Q' z t).re ≡ t.re ^ₙ 2 - t.im ^ₙ 2 - z
+unfolding Q'
+Q'_re z t = simp (sq, complex_simps) (by_real tt (reify reals) tt)
+
+pub Q'_im : (z : ℝ) (t : ℂ) → (Q' z t).im ≡ # 2 * t.re * t.im
+unfolding Q'
+Q'_im z t = simp (sq, complex_simps) (by_real tt (reify reals) tt)
+
+-- Three points with the sum 0 and a real sum of squares, none of them in the closed first quadrant:
+-- their product lies in the open fourth quadrant.
+pattern : (x₁ y₁ x₂ y₂ x₃ y₃ : ℝ)
+    → x₁ + x₂ + x₃ ≡ 𝟘 → y₁ + y₂ + y₃ ≡ 𝟘 → x₁ * y₁ + x₂ * y₂ + x₃ * y₃ ≡ 𝟘
+    → x₁ < 𝟘 ∨₁ y₁ < 𝟘 → x₂ < 𝟘 ∨₁ y₂ < 𝟘 → x₃ < 𝟘 ∨₁ y₃ < 𝟘
+    → x₂ ≤ x₁ → x₃ ≤ x₁ → y₃ ≤ y₂
+    → 𝟘 < x₁ * x₂ * x₃ - x₁ * y₂ * y₃ - x₂ * y₁ * y₃ - x₃ * y₁ * y₂
+      × x₁ * x₂ * y₃ + x₁ * x₃ * y₂ + x₂ * x₃ * y₁ - y₁ * y₂ * y₃ < 𝟘
+pattern x₁ y₁ x₂ y₂ x₃ y₃ sx sy sxy s₁ s₂ s₃ o₁ o₂ o₃ =
+    let p₁ : 𝟘 < x₁ = by_real （ sx ， sy ， s₁ ， s₂ ， s₃ ， （ o₁ ， o₂ ） ） (reify reals) tt in
+    let n₁ : y₁ < 𝟘 = by_real （ p₁ ， s₁ ） (reify reals) tt in
+    let p₂ : 𝟘 < y₂ = by_real （ sy ， n₁ ， o₃ ） (reify reals) tt in
+    let n₂ : x₂ < 𝟘 = by_real （ p₂ ， s₂ ） (reify reals) tt in
+    let n₃ : x₃ < 𝟘 = suppose_not λ n.
+          let y3 : y₃ < 𝟘 = by_real （ n ， s₃ ） (reify reals) tt in
+          let x3 : 𝟘 ≤ x₃ = by_real n (reify reals) tt in
+          by_real （ sxy ， p₁ ✕ n₁ ， n₂ ✕ p₂ ， x3 ✕ y3 ） (reify reals) tt in
+    let m₃ : y₃ < 𝟘 = suppose_not λ n.
+          let y3 : 𝟘 ≤ y₃ = by_real n (reify reals) tt in
+          by_real （ sxy ， p₁ ✕ n₁ ， n₂ ✕ p₂ ， n₃ ✕ y3 ） (reify reals) tt in
+    let db : y₃ < y₁ = suppose_not λ n.
+          let h : y₁ ≤ y₃ = by_real n (reify reals) tt in
+          by_real （ sx ， sy ， sxy ， n₃ ✕ h ， n₂ ✕ n₁ ， n₂ ✕ m₃ ） (reify reals) tt in
+    let ca : x₃ < x₂ = suppose_not λ n.
+          let h : x₂ ≤ x₃ = by_real n (reify reals) tt in
+          by_real （ sx ， sy ， sxy ， h ✕ db ， n₂ ✕ n₁ ， n₂ ✕ m₃ ） (reify reals) tt in
+    (by_real （ p₁ ✕ (n₂ ✕ n₃) ， n₂ ✕ (p₂ ✕ m₃) ， n₃ ✕ (p₂ ✕ db) ， n₂ ✕ (n₁ ✕ m₃) ， sx ✕ (p₂ ✕ m₃) ） (reify reals) tt,
+      by_real （ n₂ ✕ (n₃ ✕ n₁) ， n₁ ✕ (p₂ ✕ m₃) ， ca ✕ (p₁ ✕ m₃) ， n₃ ✕ (p₁ ✕ n₁) ， sy ✕ (p₁ ✕ n₃) ） (reify reals) tt)
+
+Off : (x₁ y₁ x₂ y₂ x₃ y₃ : ℝ) → Type 0
+Off x₁ y₁ x₂ y₂ x₃ y₃ =
+    𝟘 < x₁ * x₂ * x₃ - x₁ * y₂ * y₃ - x₂ * y₁ * y₃ - x₃ * y₁ * y₂
+      × x₁ * x₂ * y₃ + x₁ * x₃ * y₂ + x₂ * x₃ * y₁ - y₁ * y₂ * y₃ < 𝟘
+
+largest_first : (x₁ y₁ x₂ y₂ x₃ y₃ : ℝ)
+    → x₁ + x₂ + x₃ ≡ 𝟘 → y₁ + y₂ + y₃ ≡ 𝟘 → x₁ * y₁ + x₂ * y₂ + x₃ * y₃ ≡ 𝟘
+    → x₁ < 𝟘 ∨₁ y₁ < 𝟘 → x₂ < 𝟘 ∨₁ y₂ < 𝟘 → x₃ < 𝟘 ∨₁ y₃ < 𝟘
+    → x₂ ≤ x₁ → x₃ ≤ x₁ → Off x₁ y₁ x₂ y₂ x₃ y₃
+unfolding Off
+largest_first x₁ y₁ x₂ y₂ x₃ y₃ sx sy sxy s₁ s₂ s₃ o₁ o₂ =
+    or_elim (le_total y₃ y₂) (pattern x₁ y₁ x₂ y₂ x₃ y₃ sx sy sxy s₁ s₂ s₃ o₁ o₂) λ o.
+      let r = pattern x₁ y₁ x₃ y₃ x₂ y₂ (by_real sx (reify reals) tt) (by_real sy (reify reals) tt)
+            (by_real sxy (reify reals) tt) s₁ s₃ s₂ o₂ o₁ o in
+      (by_real r.0 (reify reals) tt, by_real r.1 (reify reals) tt)
+
+off_first_quadrant : (x₁ y₁ x₂ y₂ x₃ y₃ : ℝ)
+    → x₁ + x₂ + x₃ ≡ 𝟘 → y₁ + y₂ + y₃ ≡ 𝟘 → x₁ * y₁ + x₂ * y₂ + x₃ * y₃ ≡ 𝟘
+    → x₁ < 𝟘 ∨₁ y₁ < 𝟘 → x₂ < 𝟘 ∨₁ y₂ < 𝟘 → x₃ < 𝟘 ∨₁ y₃ < 𝟘
+    → Off x₁ y₁ x₂ y₂ x₃ y₃
+unfolding Off
+off_first_quadrant x₁ y₁ x₂ y₂ x₃ y₃ sx sy sxy s₁ s₂ s₃ =
+    let two : x₁ ≤ x₂ → x₃ ≤ x₂ → Off x₁ y₁ x₂ y₂ x₃ y₃ = λ o o'.
+          let r = largest_first x₂ y₂ x₁ y₁ x₃ y₃ (by_real sx (reify reals) tt) (by_real sy (reify reals) tt)
+                (by_real sxy (reify reals) tt) s₂ s₁ s₃ o o' in
+          (by_real r.0 (reify reals) tt, by_real r.1 (reify reals) tt) in
+    let three : x₁ ≤ x₃ → x₂ ≤ x₃ → Off x₁ y₁ x₂ y₂ x₃ y₃ = λ o o'.
+          let r = largest_first x₃ y₃ x₁ y₁ x₂ y₂ (by_real sx (reify reals) tt) (by_real sy (reify reals) tt)
+                (by_real sxy (reify reals) tt) s₃ s₁ s₂ o o' in
+          (by_real r.0 (reify reals) tt, by_real r.1 (reify reals) tt) in
+    or_elim (le_total x₂ x₁)
+      (λ o. or_elim (le_total x₃ x₁) (largest_first x₁ y₁ x₂ y₂ x₃ y₃ sx sy sxy s₁ s₂ s₃ o)
+        λ o'. three o' (by_real （ o ， o' ） (reify reals) tt))
+      λ o. or_elim (le_total x₃ x₂) (two o) λ o'. three (by_real （ o ， o' ） (reify reals) tt) o'
+
+-- The three roots of Q(t) = g.
+three_roots : (z : ℝ) (g : ℂ)
+    → ∃₃ λ (a b c : ℂ). a + b + c ≡ 𝟘 × a * b + a * c + b * c ≡ - (# 3 * ↑ℂ z) × a * b * c ≡ # 3 * g
+unfolding mathlib.Basic.FunLike.Basic.DFunLike.coe
+three_roots z g =
+    let P : Cubic ℂ = record {a = 𝟙; b = 𝟘; c = - (# 3 * ↑ℂ z); d = - (# 3 * g)} in
+    let ha : Cubic.a P ≢ 𝟘 = one-ne-zero in
+    obtain ((Cubic.Splits-iff_roots-eq-three {P = P} {φ = RingHom.id ℂ} ha).0 (IsAlgClosed.splits ⦃i = Complex.is_alg_closed⦄ _)) λ a hb. obtain hb λ b hc. obtain hc λ c h.
+      let v₁ : 𝟘 {α = ℂ} ≡ 𝟙 * - (a + b + c) = Cubic.b-eq-three-roots {P = P} {φ = RingHom.id ℂ} ha h in
+      let v₂ : - (# 3 * ↑ℂ z) ≡ 𝟙 * (a * b + a * c + b * c) = Cubic.c-eq-three-roots {P = P} {φ = RingHom.id ℂ} ha h in
+      let v₃ : - (# 3 * g) ≡ 𝟙 * - (a * b * c) = Cubic.d-eq-three-roots {P = P} {φ = RingHom.id ℂ} ha h in
+      ∣ (a, ∣ (b, ∣ (c, (
+          ring_using (in_ring ℂ ⨾ v₁) (reify terms) found tt,
+          ring_using (in_ring ℂ ⨾ v₂) (reify terms) found tt,
+          ring_using (in_ring ℂ ⨾ v₃) (reify terms) found tt)) ∣₁) ∣₁) ∣₁
+
+root_of : (z : ℝ) (g a b c : ℂ) → a + b + c ≡ 𝟘 → a * b + a * c + b * c ≡ - (# 3 * ↑ℂ z) → a * b * c ≡ # 3 * g
+    → Q z a ≡ g
+unfolding Q
+root_of z g a b c e₁ e₂ e₃ =
+    let e : a ^ₙ 3 ≡ a ^ₙ 2 * (a + b + c) - a * (a * b + a * c + b * c) + a * b * c = by_ring (reify terms) tt in
+    let e' : a ^ₙ 3 ≡ a ^ₙ 2 * 𝟘 - a * - (# 3 * ↑ℂ z) + # 3 * g = e ∙ rw (e₁, e₂, e₃) refl in
+    ap (λ (v : ℂ). v / # 3 - ↑ℂ z * a) e' ∙ by_field (reify terms) tt
+
+-- A root on a closed positive half-axis is excluded; the other roots off the open first quadrant lie off its closure.
+side : (z : ℝ) (g t : ℂ) → Q z t ≡ g
+    → ((x : ℝ) → 𝟘 ≤ x → Q z (↑ℂ x) ≢ g)
+    → ((y : ℝ) → 𝟘 ≤ y → Q z (↑ℂ y * Complex.I) ≢ g)
+    → ¬ (𝟘 < t.re × 𝟘 < t.im)
+    → t.re < 𝟘 ∨₁ t.im < 𝟘
+side z g t e hA hB none = suppose_not λ n.
+    let x0 : 𝟘 ≤ t.re = suppose_not λ m. n (or_inl (by_real m (reify reals) tt)) in
+    let y0 : 𝟘 ≤ t.im = suppose_not λ m. n (or_inr (by_real m (reify reals) tt)) in
+    by_em (t.im ≡ 𝟘)
+      (λ h. hA t.re x0 (ap (Q z) (Complex-ext refl (sym h)) ∙ e))
+      λ h. by_em (t.re ≡ 𝟘)
+        (λ k. hB t.im y0 (ap (Q z) (Complex-ext (simp complex_simps (sym k)) (simp complex_simps refl)) ∙ e))
+        λ k. none (by_real （ x0 ， k ） (reify reals) tt, by_real （ y0 ， h ） (reify reals) tt)
+
+sum_re : (a b c : ℂ) → (a + b + c).re ≡ a.re + b.re + c.re
+sum_re a b c = simp complex_simps refl
+
+sum_im : (a b c : ℂ) → (a + b + c).im ≡ a.im + b.im + c.im
+sum_im a b c = simp complex_simps refl
+
+pairs_im : (a b c : ℂ) → (a * b + a * c + b * c).im
+    ≡ a.re * b.im + a.im * b.re + (a.re * c.im + a.im * c.re) + (b.re * c.im + b.im * c.re)
+pairs_im a b c = simp complex_simps (by_real tt (reify reals) tt)
+
+pub product_re : (a b c : ℂ) → (a * b * c).re
+    ≡ a.re * b.re * c.re - a.re * b.im * c.im - b.re * a.im * c.im - c.re * a.im * b.im
+product_re a b c = simp complex_simps (by_real tt (reify reals) tt)
+
+pub product_im : (a b c : ℂ) → (a * b * c).im
+    ≡ a.re * b.re * c.im + a.re * c.re * b.im + b.re * c.re * a.im - a.im * b.im * c.im
+product_im a b c = simp complex_simps (by_real tt (reify reals) tt)
+
+minus_real_im : (z : ℝ) → (- (# 3 * ↑ℂ z)).im ≡ 𝟘
+minus_real_im z = simp complex_simps (by_real tt (reify reals) tt)
+
+three_re : (g : ℂ) → (# 3 * g).re ≡ # 3 * g.re
+three_re g = simp complex_simps (by_real tt (reify reals) tt)
+
+three_im : (g : ℂ) → (# 3 * g).im ≡ # 3 * g.im
+three_im g = simp complex_simps (by_real tt (reify reals) tt)
+
+-- Existence.
+pub exists_quadrant : (z : ℝ) (g : ℂ)
+    → ((x : ℝ) → 𝟘 ≤ x → Q z (↑ℂ x) ≢ g)
+    → ((y : ℝ) → 𝟘 ≤ y → Q z (↑ℂ y * Complex.I) ≢ g)
+    → ¬ (𝟘 < g.re × g.im < 𝟘)
+    → ∃ λ (t : ℂ). 𝟘 < t.re × 𝟘 < t.im × Q z t ≡ g
+unfolding Off
+exists_quadrant z g hA hB hC = suppose_not λ none.
+    obtain (three_roots z g) λ a ha. obtain ha λ b hb. obtain hb λ c h.
+      let qa = root_of z g a b c h.0 h.1 h.2 in
+      let qb = root_of z g b a c (by_ring (reify terms) tt ∙ h.0) (by_ring (reify terms) tt ∙ h.1) (by_ring (reify terms) tt ∙ h.2) in
+      let qc = root_of z g c a b (by_ring (reify terms) tt ∙ h.0) (by_ring (reify terms) tt ∙ h.1) (by_ring (reify terms) tt ∙ h.2) in
+      let sa = side z g a qa hA hB λ k. none ∣ (a, (k.0, k.1, qa)) ∣₁ in
+      let sb = side z g b qb hA hB λ k. none ∣ (b, (k.0, k.1, qb)) ∣₁ in
+      let sc = side z g c qc hA hB λ k. none ∣ (c, (k.0, k.1, qc)) ∣₁ in
+      let sx : a.re + b.re + c.re ≡ 𝟘 = sym (sum_re a b c) ∙ ap (λ (v : ℂ). v.re) h.0 in
+      let sy : a.im + b.im + c.im ≡ 𝟘 = sym (sum_im a b c) ∙ ap (λ (v : ℂ). v.im) h.0 in
+      let sq2 = sym (pairs_im a b c) ∙ ap (λ (v : ℂ). v.im) h.1 ∙ minus_real_im z in
+      let sxy : a.re * a.im + b.re * b.im + c.re * c.im ≡ 𝟘 = by_real （ sx ✕ sy ， sq2 ） (reify reals) tt in
+      let ur : a.re * b.re * c.re - a.re * b.im * c.im - b.re * a.im * c.im - c.re * a.im * b.im ≡ # 3 * g.re =
+            sym (product_re a b c) ∙ ap (λ (v : ℂ). v.re) h.2 ∙ three_re g in
+      let ui : a.re * b.re * c.im + a.re * c.re * b.im + b.re * c.re * a.im - a.im * b.im * c.im ≡ # 3 * g.im =
+            sym (product_im a b c) ∙ ap (λ (v : ℂ). v.im) h.2 ∙ three_im g in
+      let r = off_first_quadrant _ _ _ _ _ _ sx sy sxy sa sb sc in
+      hC (by_real （ r.0 ， ur ） (reify reals) tt, by_real （ r.1 ， ui ） (reify reals) tt)
+
+-- Two real numbers with the same sign, or both 0.
+abbrev pub Same : ℝ → ℝ → Type 0
+Same a b = 𝟘 < a * b ∨₁ (a ≡ 𝟘 × b ≡ 𝟘)
+
+same_product : (g a b : ℝ) → Same g a → Same g b → 𝟘 ≤ a * b
+same_product g a b h k =
+    or_elim h
+      (λ p. or_elim k
+        (λ q. suppose_not λ n.
+          let m : a * b < 𝟘 = by_real n (reify reals) tt in
+          let g2 : 𝟘 < g ^ₙ 2 = by_real p (reify reals) tt in
+          by_real （ p ✕ q ， m ✕ g2 ） (reify reals) tt)
+        λ q. by_real （ q.1 ， p ） (reify reals) tt)
+      λ p. by_real p.1 (reify reals) tt
+
+-- Uniqueness on an axis.
+real_unique : (z a c g : ℝ) → a ^ₙ 3 / # 3 - z * a ≡ c ^ₙ 3 / # 3 - z * c → 𝟘 < a * c
+    → Same g (a ^ₙ 2 - z) → Same g (c ^ₙ 2 - z) → a ≡ c
+real_unique z a c g e ac h k = suppose_not λ n.
+    let ne : a - c ≢ 𝟘 = λ m. n (by_real m (reify reals) tt) in
+    let f : (a - c) * (a ^ₙ 2 + a * c + c ^ₙ 2 - # 3 * z) ≡ (a - c) * 𝟘 = by_real e (reify reals) tt in
+    let f' : a ^ₙ 2 + a * c + c ^ₙ 2 - # 3 * z ≡ 𝟘 = mul_left_cancel₀ ne f in
+    let zz : z ≡ (a ^ₙ 2 + a * c + c ^ₙ 2) / # 3 = by_real f' (reify reals) tt in
+    let d2 : 𝟘 < (a - c) ^ₙ 2 = by_real ne (reify reals) tt in
+    let r : 𝟘 ≤ (a ^ₙ 2 - (a ^ₙ 2 + a * c + c ^ₙ 2) / # 3) * (c ^ₙ 2 - (a ^ₙ 2 + a * c + c ^ₙ 2) / # 3) =
+          subst (λ (v : ℝ). 𝟘 ≤ (a ^ₙ 2 - v) * (c ^ₙ 2 - v)) zz (same_product _ _ _ h k) in
+    by_real （ r ， d2 ✕ ac ， d2 ✕ square (a + c) ） (reify reals) tt
+
+pub same_zero : {a b : ℝ} → Same a b → a ≡ 𝟘 → b ≡ 𝟘
+same_zero {b = b} h z =
+    or_elim h (λ p. absurd (by_real （ p ， z ） (reify reals) tt)) λ p. p.1
+
+pub same_pos : {a b : ℝ} → Same a b → a ≢ 𝟘 → 𝟘 < a * b
+same_pos h n = or_elim h (λ p. p) λ p. absurd (n p.0)
+
+same_negated : (g x y : ℝ) → x ≡ - y → Same g x → Same (- g) y
+same_negated g x y e h =
+    or_elim h (λ p. or_inl (by_real （ p ， e ） (reify reals) tt))
+      λ p. or_inr (by_real p.0 (reify reals) tt, by_real （ p.1 ， e ） (reify reals) tt)
+
+factored : (z : ℝ) (s t : ℂ) → Q z s ≡ Q z t → s ≢ t → s * s + s * t + t * t ≡ # 3 * ↑ℂ z
+unfolding Q
+factored z s t e n =
+    let ne : s - t ≢ 𝟘 = λ m. n (sub-eq-zero.0 m) in
+    let f : (s - t) * (s * s + s * t + t * t) ≡ (s - t) * (# 3 * ↑ℂ z) =
+          by_field (reify terms) tt
+            ∙ ap (λ (v : ℂ). # 3 * (v - (t ^ₙ 3 / # 3 - ↑ℂ z * t)) + (s - t) * (# 3 * ↑ℂ z)) e
+            ∙ by_field (reify terms) tt in
+    mul_left_cancel₀ ne f
+
+squares_im : (s t : ℂ) → (s * s + s * t + t * t).im
+    ≡ # 2 * s.re * s.im + (s.re * t.im + s.im * t.re) + # 2 * t.re * t.im
+squares_im s t = simp complex_simps (by_real tt (reify reals) tt)
+
+triple_im : (z : ℝ) → (# 3 * ↑ℂ z).im ≡ 𝟘
+triple_im z = simp complex_simps (by_real tt (reify reals) tt)
+
+-- Uniqueness of the selected root.
+pub unique : (z p q g : ℝ) (s t : ℂ) → Q z s ≡ Q z t
+    → Same p s.re → Same q s.im → Same p t.re → Same q t.im
+    → (p * q ≡ 𝟘 → Same g (Q' z s).re) → (p * q ≡ 𝟘 → Same g (Q' z t).re)
+    → s ≡ t
+unique z p q g s t e a b c d h k =
+    let er = sym (Q_re z s) ∙ ap (λ (v : ℂ). v.re) e ∙ Q_re z t in
+    let ei = sym (Q_im z s) ∙ ap (λ (v : ℂ). v.im) e ∙ Q_im z t in
+    by_em (q ≡ 𝟘)
+      (λ q0.
+        let s0 = same_zero b q0 in
+        let t0 = same_zero d q0 in
+        let pq : p * q ≡ 𝟘 = by_real q0 (reify reals) tt in
+        by_em (p ≡ 𝟘)
+          (λ p0. Complex-ext (same_zero a p0 ∙ sym (same_zero c p0)) (s0 ∙ sym t0))
+          λ p1. Complex-ext
+            (real_unique z s.re t.re g (by_real （ er ， s0 ， t0 ） (reify reals) tt)
+              (by_real （ same_pos a p1 ✕ same_pos c p1 ， p1 ） (reify reals) tt)
+              (subst (Same g) (Q'_re z s ∙ by_real s0 (reify reals) tt) (h pq))
+              (subst (Same g) (Q'_re z t ∙ by_real t0 (reify reals) tt) (k pq)))
+            (s0 ∙ sym t0))
+      λ q1. by_em (p ≡ 𝟘)
+        (λ p0.
+          let s0 = same_zero a p0 in
+          let t0 = same_zero c p0 in
+          let pq : p * q ≡ 𝟘 = by_real p0 (reify reals) tt in
+          Complex-ext (s0 ∙ sym t0)
+            (real_unique (- z) s.im t.im (- g) (by_real （ ei ， s0 ， t0 ） (reify reals) tt)
+              (by_real （ same_pos b q1 ✕ same_pos d q1 ， q1 ） (reify reals) tt)
+              (same_negated g _ _ (Q'_re z s ∙ by_real s0 (reify reals) tt) (h pq))
+              (same_negated g _ _ (Q'_re z t ∙ by_real t0 (reify reals) tt) (k pq))))
+        λ p1. suppose_not λ n.
+          let f = sym (squares_im s t) ∙ ap (λ (v : ℂ). v.im) (factored z s t e n) ∙ triple_im z in
+          let a' = same_pos a p1 in
+          let b' = same_pos b q1 in
+          let c' = same_pos c p1 in
+          let d' = same_pos d q1 in
+          let f' : (p * q) * (# 2 * s.re * s.im + (s.re * t.im + s.im * t.re) + # 2 * t.re * t.im) ≡ 𝟘 =
+                ap (λ (v : ℝ). p * q * v) f ∙ by_real tt (reify reals) tt in
+          by_real （ a' ✕ b' ， a' ✕ d' ， c' ✕ b' ， c' ✕ d' ， f' ） (reify reals) tt
+
+-- The selected root is simple off the axes.
+pub simple_off_axes : (z p q : ℝ) (t : ℂ) → Same p t.re → Same q t.im → p * q ≢ 𝟘 → Q' z t ≢ 𝟘
+simple_off_axes z p q t a b n e =
+    let p1 : p ≢ 𝟘 = λ m. n (by_real m (reify reals) tt) in
+    let q1 : q ≢ 𝟘 = λ m. n (by_real m (reify reals) tt) in
+    let f : # 2 * t.re * t.im ≡ 𝟘 = sym (Q'_im z t) ∙ ap (λ (v : ℂ). v.im) e in
+    let f' : (p * q) * (# 2 * t.re * t.im) ≡ 𝟘 = ap (λ (v : ℝ). p * q * v) f ∙ by_real tt (reify reals) tt in
+    by_real （ same_pos a p1 ✕ same_pos b q1 ， f' ） (reify reals) tt

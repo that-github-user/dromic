@@ -1,0 +1,329 @@
+-- A step to a crossing that certifies itself: the last approximation of the program, from the Taylor coefficients at one point of the geodesic.
+from crossings.Cubic use Q, Q', Same, same_zero
+from crossings.Select use deriv_Q
+from crossings.Curves use lon, iso
+from crossings.Formula use Selected, real_arc
+from crossings.Theory use HasCoordinate, IsZeta, crossing, theorem_7
+from crossings.Kernel use lower_bounds, real_rate
+from crossings.Samples use OnlyReal, arc_range, selected
+from crossings.Bound use flat_up
+from crossings.Taylor use taylor
+from crossings.Certificate use five, crossing_near, scaled_taylor
+from crossings.Local use reach_of_disc, local_arc, local_facts, local_real, local_right, arc_distance
+from mathlib.Algebra.Arithmetic.NatCast use #◌, ℕ↑
+from mathlib.Algebra.Group.Basic use sub-eq-zero
+from mathlib.Algebra.Group.DivInvMonoid use neg-neg
+from mathlib.Algebra.GroupWithZero.Units.Basic use mul-div-mul_left
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs-neg, ∣◌∣
+from mathlib.Algebra.Order.ZeroLeOne use zero-lt-one
+from mathlib.Algebra.Ring.Basic use div-neg
+from mathlib.Analysis.Analytic.Basic use AnalyticAt
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt, deriv
+from mathlib.Analysis.Calculus.FDeriv.Const.DifferentiableAt use const as DifferentiableAt-const
+from mathlib.Analysis.Calculus.FDeriv.Defs use DifferentiableAt, DifferentiableOn
+from mathlib.Analysis.Calculus.IteratedDeriv.Defs use iterated_deriv, iterated_deriv-eq-iterate, iterated_deriv-succ, iterated_deriv-zero
+from mathlib.Analysis.Calculus.IteratedDeriv.Lemmas use iterated_deriv-const-mul-field
+from mathlib.Analysis.Normed.Group.Basic use dist-eq-norm, mem-ball-zero_iff, norm-neg, norm-pos_iff
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Complex.Basic.Complex use ext as Complex-ext
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Nat.Factorial.Basic use ◌!
+from mathlib.Data.Set.Defs use Set
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use lt-min, min-le_left, min-le_right
+from mathlib.Order.Filter.Defs use ◌=ᶠ⟨◌⟩◌
+from mathlib.Prelude.Base use -◌, ap, ap₂, fun_ext, in_eq, min, obtain, refl, subst, suc, sym, zero, ℕ, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Casts use push_cast
+from mathlib.SolverAdapter.Shut use marked
+from mathlib.Topology.Defs.Filter use ContinuousAt, 𝓝◌
+from mathlib.Topology.MetricSpace.Pseudo.Defs use ball, dist
+mod AnalyticAt where
+  pub from mathlib.Analysis.Calculus.FDeriv.Analytic.AnalyticAt use differentiable_at, iterated_deriv
+mod Complex where
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm_real
+  pub from mathlib.Basic.Complex.Basic.Complex use neg-re, of_real-div, of_real-im, of_real-neg, of_real-re, of_real-sub, of_real_inj
+mod DifferentiableAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.DifferentiableAt use has_deriv_at
+  pub from mathlib.Analysis.Calculus.Deriv.Inv.DifferentiableAt use div
+  pub from mathlib.Analysis.Calculus.FDeriv.Add.DifferentiableAt use sub-const
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableAt use continuous_at, differentiable_within_at
+  pub from mathlib.Analysis.Calculus.FDeriv.Comp.DifferentiableAt use comp
+mod DifferentiableOn where
+  pub from mathlib.Analysis.Calculus.FDeriv.Defs.DifferentiableOn use fold
+  pub from mathlib.Analysis.Complex.CauchyIntegral.DifferentiableOn use analytic_at
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use neg
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, congr_of_EventuallyEq, deriv, differentiable_at
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Complex.RealDeriv.HasDerivAt use Real-of_Complex
+mod IsOpen where
+  pub from mathlib.Topology.Neighborhoods.IsOpen use mem-nhds
+mod Metric where
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use ContinuousAt-iff, Eventually-nhds_iff, IsOpen-ball
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Real use dist-eq
+
+-- body
+-- The Taylor coefficient of order n at 0 of a real function.
+unfoldable pub coefficient : (ℝ → ℝ) → ℕ → ℝ
+coefficient f n = iterated_deriv n f 𝟘 / ℕ↑ (n !)
+
+real_norm : (x : ℝ) → ‖ ↑ℂ x ‖ ≡ ∣ x ∣
+real_norm x = Complex.norm_real x ∙ Real.norm-eq-abs x
+
+pub near_same : {x₀ r : ℝ} {g k : ℝ → ℝ} → 𝟘 < r → ((x : ℝ) → ∣ x - x₀ ∣ < r → g x ≡ k x) → g =ᶠ⟨ 𝓝 x₀ ⟩ k
+unfolding mathlib.Order.Filter.Defs.EventuallyEqᵖ mathlib.Order.Filter.Defs.Eventuallyᵖ
+near_same {x₀} {r} {g} {k} r0 h =
+    (Metric.Eventually-nhds_iff {p = λ x. g x ≡ᵖ k x}).1
+      ∣ (r, (r0, λ x l. in_eq (h x (subst (λ (y : ℝ). y < r) (Real.dist-eq x x₀) l)))) ∣₁
+
+-- A continuous function that is not 0 at 0 is not 0 next to it.
+avoid : (Ψ : ℂ → ℂ) → ContinuousAt Ψ (↑ℂ 𝟘) → Ψ (↑ℂ 𝟘) ≢ 𝟘 → ∃ λ (ε : ℝ). 𝟘 < ε × ((w : ℂ) → ‖ w ‖ < ε → Ψ w ≢ 𝟘)
+avoid Ψ c n =
+    let N = ‖ Ψ (↑ℂ 𝟘) ‖ in
+    let N0 : 𝟘 < N = norm-pos_iff.1 n in
+    obtain (Metric.ContinuousAt-iff.0 c N N0) λ ε h.
+      ∣ (ε, (h.0, λ w l z.
+        let e : dist w (↑ℂ 𝟘) ≡ ‖ w ‖ = dist-eq-norm w (↑ℂ 𝟘) ∙ ap (λ (v : ℂ). ‖ v ‖) {x = w - ↑ℂ 𝟘} {y = w} (marked (simp push_cast (by_ring (reify terms) tt))) in
+        let k = h.1 w (subst (λ (v : ℝ). v < ε) (sym e) l) in
+        let f : dist (Ψ w) (Ψ (↑ℂ 𝟘)) ≡ N = dist-eq-norm _ _ ∙ ap (λ (v : ℂ). ‖ v - Ψ (↑ℂ 𝟘) ‖) z ∙ ap (λ (v : ℂ). ‖ v ‖) {x = 𝟘 - Ψ (↑ℂ 𝟘)} {y = - Ψ (↑ℂ 𝟘)} (by_ring (reify terms) tt) ∙ norm-neg _ in
+        by_real （ k ， f ） (reify reals) tt)) ∣₁
+
+-- An analytic function with the values φ at the real points next to 0 has the coefficients of φ.
+mod _ {ε : ℝ} (Φ : ℂ → ℂ) (dΦ : (w : ℂ) → ‖ w ‖ < ε → DifferentiableAt ℂ Φ w) (φ : ℝ → ℝ) (e : (x : ℝ) → ∣ x ∣ < ε → Φ (↑ℂ x) ≡ ↑ℂ (φ x)) where
+  derivative_at : (n : ℕ) (w : ℂ) → ‖ w ‖ < ε → DifferentiableAt ℂ (iterated_deriv n Φ) w
+  derivative_at n w h =
+      let on : DifferentiableOn ℂ Φ (ball 𝟘 ε) = DifferentiableOn.fold λ v m. DifferentiableAt.differentiable_within_at (dΦ v (mem-ball-zero_iff.0 m)) in
+      let an : AnalyticAt ℂ Φ w = DifferentiableOn.analytic_at on (IsOpen.mem-nhds Metric.IsOpen-ball (mem-ball-zero_iff.1 h)) in
+      subst (λ (F : ℂ → ℂ). DifferentiableAt ℂ F w) (sym iterated_deriv-eq-iterate) (AnalyticAt.differentiable_at (AnalyticAt.iterated_deriv an n))
+
+  same_derivatives : (n : ℕ) (x : ℝ) → ∣ x ∣ < ε → iterated_deriv n Φ (↑ℂ x) ≡ ↑ℂ (iterated_deriv n φ x)
+  same_derivatives zero x h = ap (λ (F : ℂ → ℂ). F (↑ℂ x)) iterated_deriv-zero ∙ e x h ∙ ap (λ (F : ℝ → ℝ). ↑ℂ (F x)) (sym iterated_deriv-zero)
+  same_derivatives (suc n) x h =
+      let Ψ = iterated_deriv n Φ in
+      let ψ = iterated_deriv n φ in
+      let r = ε - ∣ x ∣ in
+      let r0 : 𝟘 < r = by_real h (reify reals) tt in
+      let near : (y : ℝ) → ∣ y - x ∣ < r → Ψ (↑ℂ y) ≡ ↑ℂ (ψ y) = λ y k. same_derivatives n y (by_real k (reify reals) tt) in
+      let d = derivative_at n (↑ℂ x) (by_real （ real_norm x ， h ） (reify reals) tt) in
+      let D = deriv Ψ (↑ℂ x) in
+      let i : D.im ≡ 𝟘 = real_rate Ψ x r r0 d λ y k. ap (λ (v : ℂ). v.im) (near y k) ∙ Complex.of_real-im (ψ y) in
+      let a : HasDerivAt (λ (y : ℝ). (Ψ (↑ℂ y)).re) D.re x = HasDerivAt.Real-of_Complex (DifferentiableAt.has_deriv_at d) in
+      let g : ψ =ᶠ⟨ 𝓝 x ⟩ (λ (y : ℝ). (Ψ (↑ℂ y)).re) =
+            near_same r0 (λ y k. sym (ap (λ (v : ℂ). v.re) (near y k) ∙ Complex.of_real-re (ψ y))) in
+      let b : deriv ψ x ≡ D.re = HasDerivAt.deriv (HasDerivAt.congr_of_EventuallyEq a g) in
+      ap (λ (F : ℂ → ℂ). F (↑ℂ x)) iterated_deriv-succ
+        ∙ Complex-ext (sym b ∙ sym (Complex.of_real-re (deriv ψ x))) (i ∙ sym (Complex.of_real-im (deriv ψ x)))
+        ∙ ap (λ (F : ℝ → ℝ). ↑ℂ (F x)) (sym iterated_deriv-succ)
+
+  real_coefficients : 𝟘 < ε → (n : ℕ) → taylor Φ n ≡ ↑ℂ (coefficient φ n)
+  unfolding taylor coefficient
+  real_coefficients ε0 n =
+      ap (λ (v : ℂ). v / ℕ↑ (n !)) (same_derivatives n 𝟘 (by_real ε0 (reify reals) tt)) ∙ marked (simp push_cast refl)
+
+Q_minus : (z : ℝ) (t : ℂ) → Q z (- t) ≡ - (t ^ₙ 3 / # 3 - ↑ℂ z * t)
+unfolding Q
+Q_minus z t = by_field (reify terms) tt
+
+coefficient_times : (a : ℝ) (f : ℝ → ℝ) (n : ℕ) → coefficient (λ x. a * f x) n ≡ a * coefficient f n
+unfolding coefficient
+coefficient_times a f n = ap (λ (v : ℝ). v / ℕ↑ (n !)) (iterated_deriv-const-mul-field a f) ∙ by_field (reify terms) tt
+
+cast_inverse : (a b : ℝ) → 𝟙 / (↑ℂ (- a) - ↑ℂ (- b)) ≡ ↑ℂ (- 𝟙 * (𝟙 / (a - b)))
+cast_inverse a b =
+    let e : ↑ℂ (- a) - ↑ℂ (- b) ≡ - ↑ℂ (a - b) = marked (simp push_cast (by_ring (reify terms) tt)) in
+    let f : ↑ℂ (- 𝟙 * (𝟙 / (a - b))) ≡ - (𝟙 / ↑ℂ (a - b)) = ap (λ (v : ℝ). ↑ℂ v) {x = - 𝟙 * (𝟙 / (a - b))} {y = - (𝟙 / (a - b))} (by_field (reify terms) tt) ∙ marked (simp push_cast refl) in
+    ap (λ (v : ℂ). 𝟙 / v) e ∙ div-neg _ ∙ sym f
+
+Q_cast : (z v : ℝ) → Q z (↑ℂ v) ≡ ↑ℂ (v ^ₙ 3 / # 3 - z * v)
+unfolding Q
+Q_cast z v = marked (simp push_cast refl)
+
+Q'_cast : (z v a : ℝ) → Q' z (↑ℂ v) * ↑ℂ a ≡ ↑ℂ ((v ^ₙ 2 - z) * a)
+unfolding Q'
+Q'_cast z v a = marked (simp push_cast refl)
+
+-- The crossing function as a function of the distance x = u - u₀ from the point with the coordinate u₀.
+unfoldable pub near_point : (e2 α₀ T u₀ : ℝ) → ℝ → ℝ
+near_point e2 α₀ T u₀ x = crossing e2 α₀ T (real_arc α₀ (u₀ + x))
+
+-- From a function F with the values -g at the real points to the coefficients of 1/(g - ξ) and to the arc.
+mod _ {α₀ : ℝ} (a0 : 𝟘 < α₀) (a1 : α₀ < π / # 2) (u₀ ξ ρ₀ : ℝ) (hρ : 𝟙 / # 2 ≤ ρ₀) (F : ℂ → ℂ) (dF : (w : ℂ) → ‖ w ‖ < ρ₀ → DifferentiableAt ℂ F w) (g : ℝ → ℝ)
+    (line : (x : ℝ) → ∣ x ∣ < ρ₀ → F (↑ℂ x) ≡ ↑ℂ (- g x)) (ne : ξ ≢ g 𝟘) where
+  abbrev pub Φ : ℂ → ℂ
+  Φ w = 𝟙 / (F w - ↑ℂ (- ξ))
+
+  below_at : (w : ℂ) → ‖ w ‖ < ρ₀ → DifferentiableAt ℂ (λ v. F v - ↑ℂ (- ξ)) w
+  below_at w h = DifferentiableAt.sub-const (dF w h) (↑ℂ (- ξ))
+
+  -- The coefficients of 1/(g - ξ) by those of the complex function.
+  translated : (n : ℕ) → taylor Φ n ≡ ↑ℂ (- 𝟙 * coefficient (λ x. 𝟙 / (g x - ξ)) n)
+  translated n =
+      let n0 : F (↑ℂ 𝟘) - ↑ℂ (- ξ) ≢ 𝟘 = λ z.
+            ne (by_real (Complex.of_real_inj.0 (sym (line 𝟘 (by_real hρ (reify reals) tt)) ∙ sub-eq-zero.0 z)) (reify reals) tt) in
+      obtain (avoid (λ v. F v - ↑ℂ (- ξ)) (DifferentiableAt.continuous_at (below_at (↑ℂ 𝟘) (by_real （ real_norm 𝟘 ， hρ ） (reify reals) tt))) n0) λ ε h.
+        let ε' = min ε (𝟙 / # 2) in
+        let l1 : ε' ≤ ε = min-le_left ε (𝟙 / # 2) in
+        let l2 : ε' ≤ 𝟙 / # 2 = min-le_right ε (𝟙 / # 2) in
+        let e0 : 𝟘 < ε' = lt-min h.0 (by_real tt (reify reals) tt) in
+        real_coefficients {ε = ε'} Φ
+            (λ w k. DifferentiableAt.div (DifferentiableAt-const 𝟙) (below_at w (by_real （ k ， l2 ， hρ ） (reify reals) tt)) (h.1 w (by_real （ k ， l1 ） (reify reals) tt)))
+            (λ x. - 𝟙 * (𝟙 / (g x - ξ)))
+            (λ x k. ap (λ (v : ℂ). 𝟙 / (v - ↑ℂ (- ξ))) (line x (by_real （ k ， l2 ， hρ ） (reify reals) tt)) ∙ cast_inverse (g x) ξ) e0 n
+          ∙ ap (λ (v : ℝ). ↑ℂ v) (coefficient_times (- 𝟙) (λ x. 𝟙 / (g x - ξ)) n)
+
+  pub finish : (∃ λ (x₀ : ℝ). (F (↑ℂ x₀) ≡ ↑ℂ (- ξ) × ∣ x₀ ∣ < 𝟙 / # 600) × ‖ taylor Φ five / taylor Φ (five + 1) - ↑ℂ x₀ ‖ ≤ # 436 / (# 10) ^ₙ 20)
+      → ∃ λ (x₀ : ℝ). (g x₀ ≡ ξ × ∣ x₀ ∣ < 𝟙 / # 600)
+          × ∣ real_arc α₀ (u₀ + coefficient (λ x. 𝟙 / (g x - ξ)) five / coefficient (λ x. 𝟙 / (g x - ξ)) (five + 1)) - real_arc α₀ (u₀ + x₀) ∣ < # 9 / (# 10) ^ₙ 18
+  finish c =
+      let K : ℝ → ℝ = λ x. 𝟙 / (g x - ξ) in
+      obtain c λ x₀ h.
+        let x1 : ∣ x₀ ∣ < ρ₀ = by_real （ h.0.1 ， hρ ） (reify reals) tt in
+        let gx : g x₀ ≡ ξ = by_real (Complex.of_real_inj.0 (sym (line x₀ x1) ∙ h.0.0)) (reify reals) tt in
+        let q = coefficient K five / coefficient K (five + 1) in
+        let r : taylor Φ five / taylor Φ (five + 1) ≡ ↑ℂ q =
+              ap₂ (λ (u v : ℂ). u / v) (translated five) (translated (five + 1)) ∙ sym (Complex.of_real-div _ _)
+                ∙ ap (λ (v : ℝ). ↑ℂ v) (mul-div-mul_left (coefficient K five) (coefficient K (five + 1)) (by_real tt (reify reals) tt)) in
+        let b : ∣ q - x₀ ∣ ≤ # 436 / (# 10) ^ₙ 20 =
+              subst (λ (v : ℝ). v ≤ # 436 / (# 10) ^ₙ 20) (ap (λ (v : ℂ). ‖ v - ↑ℂ x₀ ‖) r ∙ ap (λ (v : ℂ). ‖ v ‖) (sym (Complex.of_real-sub q x₀)) ∙ real_norm _) h.1 in
+        let d = arc_distance a0 a1 (u₀ + q) (u₀ + x₀) in
+        let s : ∣ u₀ + q - (u₀ + x₀) ∣ ≡ ∣ q - x₀ ∣ = ap (λ (v : ℝ). ∣ v ∣) (by_real tt (reify reals) tt) in
+        ∣ (x₀, ((gx, h.0.1), by_real （ d ， s ， b ） (reify reals) tt)) ∣₁
+
+-- The distance of the levels does not change with the signs.
+pub turned : (a b : ℝ) → ∣ - a - - b ∣ ≡ ∣ a - b ∣
+turned a b = ap (λ (v : ℝ). ∣ v ∣) {x = - a - - b} {y = - (a - b)} (by_real tt (reify reals) tt) ∙ abs-neg _
+
+mod _ {f α₀ : ℝ} (hf : f ≤ 𝟙 / # 100) (a0 : 𝟘 < α₀) (a1 : α₀ < π / # 2) where
+  e2 : ℝ
+  e2 = f * (# 2 - f)
+
+  e2_low : e2 ≤ # 199 / # 10000 × e2 < 𝟙
+  unfolding e2
+  e2_low =
+      let a = flat_up f (𝟙 / # 100) (by_real tt (reify reals) tt) hf in
+      (by_real a (reify reals) tt, by_real a (reify reals) tt)
+
+  mod _ (T u₀ ξ : ℝ) (D : Set ℂ) (H : ℂ → ℂ) (ζ : ℝ) (τ : ℂ → ℂ)
+      (inside : (σ u : ℂ) → - (π / # 2) < σ.re → σ.re < # 3 / # 2 * π → HasCoordinate α₀ σ u → ∣ u.im ∣ < π / # 2 → e2 < Real.cos u.im ^ₙ 2 → σ ∈ D)
+      (HH : (x : ℝ) → - (π / # 2) < x → x < # 3 / # 2 * π → H (↑ℂ x) ≡ ↑ℂ (crossing e2 α₀ T x))
+      (cub : (σ : ℂ) → σ ∈ D → τ σ ^ₙ 3 / # 3 - ↑ℂ ζ * τ σ ≡ H σ) (P : OnlyReal D τ) where
+    g : ℝ → ℝ
+    g = near_point e2 α₀ T u₀
+
+    Y : ℂ → ℂ
+    Y t = - τ (local_arc α₀ u₀ t)
+
+    in_D : (t : ℂ) → ‖ t ‖ < reach_of_disc → local_arc α₀ u₀ t ∈ D
+    in_D t h = let l = local_facts a0 a1 u₀ t h in inside _ (↑ℂ u₀ + t) l.1.0 l.1.1 l.2 l.3 (l.4 e2 e2_low.0)
+
+    Y_facts : (t : ℂ) → ‖ t ‖ < reach_of_disc → DifferentiableAt ℂ Y t × Same t.im (Y t).im
+    unfolding Y
+    Y_facts = local_right a0 a1 u₀ D τ P in_D
+
+    disc : {x : ℝ} → ∣ x ∣ < reach_of_disc → ‖ ↑ℂ x ‖ < reach_of_disc
+    disc {x} h = by_real （ real_norm x ， h ） (reify reals) tt
+
+    -- Q(Y) = -G at real points.
+    on_line : (x : ℝ) → ∣ x ∣ < reach_of_disc → Q ζ (Y (↑ℂ x)) ≡ ↑ℂ (- g x)
+    unfolding Y g near_point
+    on_line x h =
+        let σ = local_arc α₀ u₀ (↑ℂ x) in
+        let r = arc_range α₀ (u₀ + x) in
+        let a : τ σ ^ₙ 3 / # 3 - ↑ℂ ζ * τ σ ≡ ↑ℂ (crossing e2 α₀ T (real_arc α₀ (u₀ + x))) = cub σ (in_D (↑ℂ x) (disc h)) ∙ ap H (local_real u₀ x h) ∙ HH _ r.0 r.1 in
+        Q_minus ζ (τ σ) ∙ ap (λ (v : ℂ). - v) a ∙ sym (Complex.of_real-neg _)
+
+    zero_in : ‖ ↑ℂ 𝟘 ‖ < reach_of_disc
+    zero_in = by_real (real_norm 𝟘) (reify reals) tt
+
+    y : ℝ
+    y = (Y (↑ℂ 𝟘)).re
+
+    A : ℝ
+    A = (deriv Y (↑ℂ 𝟘)).re
+
+    Y_zero : Y (↑ℂ 𝟘) ≡ ↑ℂ y
+    unfolding y
+    Y_zero = Complex-ext (sym (Complex.of_real-re (Y (↑ℂ 𝟘)).re)) (same_zero (Y_facts (↑ℂ 𝟘) zero_in).1 (Complex.of_real-im 𝟘) ∙ sym (Complex.of_real-im (Y (↑ℂ 𝟘)).re))
+
+    Y_slope : deriv Y (↑ℂ 𝟘) ≡ ↑ℂ A
+    unfolding A
+    Y_slope =
+        (lower_bounds {R₁ = reach_of_disc} {R = # 7 / # 5} (by_real tt (reify reals) tt) (by_real tt (reify reals) tt) Y (λ t h. (Y_facts t h).0) (λ t h. (Y_facts t h).1) 𝟘
+          (by_real tt (reify reals) tt)).0.1
+
+    value_zero : y ^ₙ 3 / # 3 - ζ * y ≡ - g 𝟘
+    value_zero =
+        Complex.of_real_inj.0 (sym (Q_cast ζ y) ∙ ap (Q ζ) (sym Y_zero) ∙ on_line 𝟘 (by_real tt (reify reals) tt))
+
+    slope_zero : (y ^ₙ 2 - ζ) * A ≡ - deriv g 𝟘
+    slope_zero =
+        let c : HasDerivAt (λ (w : ℂ). Q ζ (Y w)) (Q' ζ (Y (↑ℂ 𝟘)) * deriv Y (↑ℂ 𝟘)) (↑ℂ 𝟘) =
+              HasDerivAt.comp (↑ℂ 𝟘) {h₂ = Q ζ} (deriv_Q ζ (Y (↑ℂ 𝟘))) (DifferentiableAt.has_deriv_at (Y_facts (↑ℂ 𝟘) zero_in).0) in
+        let e : Q' ζ (Y (↑ℂ 𝟘)) * deriv Y (↑ℂ 𝟘) ≡ ↑ℂ ((y ^ₙ 2 - ζ) * A) = ap₂ (λ (u v : ℂ). Q' ζ u * v) Y_zero Y_slope ∙ Q'_cast ζ y A in
+        let r : HasDerivAt (λ (x : ℝ). (Q ζ (Y (↑ℂ x))).re) ((y ^ₙ 2 - ζ) * A) 𝟘 =
+              HasDerivAt.congr_deriv (HasDerivAt.Real-of_Complex c) (ap (λ (v : ℂ). v.re) e ∙ Complex.of_real-re _) in
+        let m : HasDerivAt (λ (x : ℝ). - g x) ((y ^ₙ 2 - ζ) * A) 𝟘 =
+              HasDerivAt.congr_of_EventuallyEq r (near_same {r = 𝟙} zero-lt-one λ x l.
+                sym (ap (λ (v : ℂ). v.re) (on_line x (by_real l (reify reals) tt)) ∙ Complex.of_real-re (- g x))) in
+        let n : HasDerivAt g (- ((y ^ₙ 2 - ζ) * A)) 𝟘 = subst (λ (F : ℝ → ℝ). HasDerivAt F (- ((y ^ₙ 2 - ζ) * A)) 𝟘) (fun_ext λ x. neg-neg (g x)) (HasDerivAt.neg m) in
+        by_real (HasDerivAt.deriv n) (reify reals) tt
+
+    -- Y(0) and τ have different signs.
+    side : y ≡ - (τ (↑ℂ (real_arc α₀ u₀))).re
+    unfolding y Y
+    side =
+        let e : local_arc α₀ u₀ (↑ℂ 𝟘) ≡ ↑ℂ (real_arc α₀ u₀) =
+              local_real u₀ 𝟘 (by_real tt (reify reals) tt) ∙ ap (λ (v : ℝ). ↑ℂ (real_arc α₀ v)) {x = u₀ + 𝟘} {y = u₀} (by_real tt (reify reals) tt) in
+        Complex.neg-re _ ∙ ap (λ (v : ℂ). - (τ v).re) e
+
+    -- The two checks.
+    certain : ξ ≢ g 𝟘 → # 5000 * ∣ ξ - g 𝟘 ∣ ≤ # 7 * ∣ deriv g 𝟘 ∣
+        → ((c : ℂ) → c * c ≡ ↑ℂ (# 4 / # 9 * ζ ^ₙ 3) → c.re * (τ (↑ℂ (real_arc α₀ u₀))).re ≤ 𝟘 → # 512 * ∣ ξ - g 𝟘 ∣ ≤ ‖ ↑ℂ (g 𝟘) - c ‖)
+        → ∃ λ (x₀ : ℝ). (g x₀ ≡ ξ × ∣ x₀ ∣ < 𝟙 / # 600)
+          × ∣ real_arc α₀ (u₀ + coefficient (λ x. 𝟙 / (g x - ξ)) five / coefficient (λ x. 𝟙 / (g x - ξ)) (five + 1)) - real_arc α₀ (u₀ + x₀) ∣ < # 9 / (# 10) ^ₙ 18
+    certain ne h1 h2 =
+        let k1 : # 5000 * ∣ - ξ - - g 𝟘 ∣ ≤ # 7 * ∣ - deriv g 𝟘 ∣ = by_real （ h1 ， turned ξ (g 𝟘) ， abs-neg (deriv g 𝟘) ） (reify reals) tt in
+        let k2 : (c : ℂ) → c * c ≡ ↑ℂ (# 4 / # 9 * ζ ^ₙ 3) → c.re * y ≤ 𝟘 → # 512 * ∣ - ξ - - g 𝟘 ∣ ≤ ‖ ↑ℂ (- g 𝟘) - c ‖ = λ c e hs.
+              let n : ‖ ↑ℂ (g 𝟘) - - c ‖ ≡ ‖ ↑ℂ (- g 𝟘) - c ‖ =
+                    sym (norm-neg _) ∙ ap (λ (v : ℂ). ‖ v ‖) {x = - (↑ℂ (g 𝟘) - - c)} {y = ↑ℂ (- g 𝟘) - c} (by_ring (reify terms) tt ∙ ap (λ (v : ℂ). v - c) {x = - ↑ℂ (g 𝟘)} (sym (Complex.of_real-neg (g 𝟘)))) in
+              let t : (- c).re * (τ (↑ℂ (real_arc α₀ u₀))).re ≤ 𝟘 =
+                    by_real （ hs ， ap (λ (v : ℝ). c.re * v) side ， ap (λ (v : ℝ). v * (τ (↑ℂ (real_arc α₀ u₀))).re) (Complex.neg-re c) ） (reify reals) tt in
+              by_real （ h2 (- c) (by_ring (reify terms) tt ∙ e) t ， turned ξ (g 𝟘) ， n ） (reify reals) tt in
+        finish a0 a1 u₀ ξ reach_of_disc (by_real tt (reify reals) tt) (λ w. Q ζ (Y w))
+          (λ w h. DifferentiableAt.comp w {g = Q ζ} (HasDerivAt.differentiable_at (deriv_Q ζ (Y w))) (Y_facts w h).0) g on_line ne
+          (crossing_near {R₁ = reach_of_disc} (by_real tt (reify reals) tt) Y (λ t h. (Y_facts t h).0) (λ t h. (Y_facts t h).1) ζ y A Y_zero Y_slope
+            (- g 𝟘) (- deriv g 𝟘) (sym value_zero) (sym slope_zero) (- ξ) (λ z. ne (by_real z (reify reals) tt)) k1 k2)
+
+-- The step of the program: the quotient of two sums with seven samples that merge at the start.
+unfoldable pub merged_step : (g : ℝ → ℝ) (ξ : ℝ) → ℝ
+merged_step g ξ = coefficient (λ x. 𝟙 / (g x - ξ)) five / coefficient (λ x. 𝟙 / (g x - ξ)) (five + 1)
+
+-- G is the crossing function in the coordinate u, from the start u₀, and τ is the function of Theorem 7. The numbers c with c² = 4 ζ³/9 are the values of
+-- the cubic polynomial at its critical points: ±ξ_c for T ≥ tan α₀, where G takes them at its critical points, and ±i η_c for T < tan α₀. For
+-- ζ > 0 only the critical point on the side of the start counts. Its value c has the other sign than τ there. If two checks at the start hold,
+-- there is a crossing next to it, and the step leads to this crossing with an error of less than 9 × 10⁻¹⁸ rad.
+pub certified_step : (f α₀ : ℝ) → f ≤ 𝟙 / # 100 → 𝟘 < α₀ → α₀ < π / # 2 → (T : ℝ) → 𝟘 < T
+    → ∃ λ (ζ : ℝ). ∃ λ (τ : ℝ → ℝ). Selected (f * (# 2 - f)) α₀ T ζ τ
+        × ((u₀ ξ : ℝ) → ξ ≢ near_point (f * (# 2 - f)) α₀ T u₀ 𝟘
+          → # 5000 * ∣ ξ - near_point (f * (# 2 - f)) α₀ T u₀ 𝟘 ∣ ≤ # 7 * ∣ deriv (near_point (f * (# 2 - f)) α₀ T u₀) 𝟘 ∣
+          → ((c : ℂ) → c * c ≡ ↑ℂ (# 4 / # 9 * ζ ^ₙ 3) → c.re * τ (real_arc α₀ u₀) ≤ 𝟘
+              → # 512 * ∣ ξ - near_point (f * (# 2 - f)) α₀ T u₀ 𝟘 ∣ ≤ ‖ ↑ℂ (near_point (f * (# 2 - f)) α₀ T u₀ 𝟘) - c ‖)
+          → ∃ λ (x₀ : ℝ). (near_point (f * (# 2 - f)) α₀ T u₀ x₀ ≡ ξ × ∣ x₀ ∣ < 𝟙 / # 600)
+              × ∣ real_arc α₀ (u₀ + merged_step (near_point (f * (# 2 - f)) α₀ T u₀) ξ) - real_arc α₀ (u₀ + x₀) ∣ < # 9 / (# 10) ^ₙ 18)
+unfolding merged_step g e2
+certified_step f α₀ hf a0 a1 T T0 =
+    let e1 = (e2_low hf a0 a1).1 in
+    obtain (theorem_7 e1 a0 a1) λ D hD. obtain (hD.2 T T0) λ H hH. obtain hH λ ζ hζ. obtain hζ λ τ hτ.
+      ∣ (ζ, ∣ ((λ σ. (τ (↑ℂ σ)).re), (selected D T H ζ τ hD.0.2 hτ,
+          λ u₀ ξ ne h1 h2. certain hf a0 a1 T u₀ ξ D H ζ τ hD.1 hτ.0.1 hτ.2 (hτ.3.0, hτ.3.1) ne h1 h2)) ∣₁) ∣₁

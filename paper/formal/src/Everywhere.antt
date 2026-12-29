@@ -1,0 +1,90 @@
+-- The runner reaches an open target from every point of the surface, with one bound for the depth of the other points.
+from crossings.Geom use Disc, Geom, Pt
+unfoldable from crossings.Geom use Close
+from crossings.Runner use can_step
+unfoldable from crossings.Runner use Can, Way
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Analysis.Normed.Group.Basic use norm-add-le, norm-sub-le, norm_nonneg
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.Normed.Ring.Basic use norm-mul
+from mathlib.Basic.Complex.Basic use ℂ
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Prelude.Base use -◌, ap, min, obtain, obtain₂, subst, Ω, ∃, ∃₂, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∈◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, terms, ◌✕◌
+mod Complex where
+  pub from mathlib.Analysis.Complex.Exponential.Complex use exp
+  pub from mathlib.Analysis.Complex.Norm.Complex use re-le-norm
+
+-- body
+pub close_less : {δ δ' : ℝ} {a b : Pt} → δ ≤ δ' → Close δ a b → Close δ' a b
+unfolding Close
+close_less l c = (by_real （ c.0 ， l ） (reify reals) tt, by_real （ c.1 ， l ） (reify reals) tt)
+
+pub close_room : {δ : ℝ} {y z : Pt} → Close δ y z → ∃ λ (δ' : ℝ). 𝟘 < δ' × ((u : Pt) → Close δ' z u → Close δ y u)
+unfolding Close
+close_room {δ} {y} {z} c =
+    let r : (a b o : ℂ) (d : ℝ) → ‖ b - a ‖ < δ → d ≤ δ - ‖ b - a ‖ → ‖ o - b ‖ < d → ‖ o - a ‖ < δ = λ a b o d l i j.
+          by_real （ norm-add-le (o - b) (b - a) ， ap (λ (z : ℂ). ‖ z ‖) (let q : o - b + (b - a) ≡ o - a = by_ring (reify terms) tt in q) ， i ， j ） (reify reals) tt in
+    let d = min (δ - ‖ z.0 - y.0 ‖) (δ - ‖ z.1 - y.1 ‖) in
+    ∣ (d, (by_real c (reify reals) tt, λ u k.
+        (r y.0 z.0 u.0 d c.0 (by_real tt (reify reals) tt) k.0, r y.1 z.1 u.1 d c.1 (by_real tt (reify reals) tt) k.1))) ∣₁
+
+mod _ (S : Geom) where
+  pub way_box : {c η ε : ℝ} {f : ℂ → Pt} {e : Pt} {h : ℂ} → S.Sec f ε e → ‖ h ‖ + η ≤ ε → Way S c η e h (f h)
+  unfolding Way
+  way_box {ε = ε} {f} {e} F l hs B D = B f ε e F l
+
+  pub way_disc : {c η : ℝ} {Ω : ℂ → Pt} {s x h : ℂ} → Disc S.Y S.Sec Ω s → ‖ s ‖ ≤ c → 𝟘 < ‖ x ‖ → ‖ x ‖ < 𝟙 → ‖ x * Complex.exp (h * s) ‖ < 𝟙 → Way S c η (Ω x) h (Ω (x * Complex.exp (h * s)))
+  unfolding Way
+  way_disc {Ω = Ω} {s} {x} D sc x0 x1 y1 hs B D' = D' Ω s x D sc x0 x1 y1
+
+pub re_bound : (h s : ℂ) (c : ℝ) → ‖ s ‖ ≤ c → (h * s).re ≤ ‖ h ‖ * c
+re_bound h s c l = by_real （ Complex.re-le-norm (h * s) ， norm-mul h s ， (norm_nonneg h) ✕ (let i : 𝟘 ≤ c - ‖ s ‖ = by_real l (reify reals) tt in i) ） (reify reals) tt
+
+mod _ (S : Geom) (An : S.Pole.carrier → Type 0) (T : Pt → Type 0) (K₁ c : ℝ) (c0 : 𝟘 < c) (hc : (A : S.Pole.carrier) → An A → ‖ S.s A ‖ ≤ c) where
+  -- The runner reaches the target from all points near e, with one bound K.
+  abbrev pub Good : Pt → Type 0
+  Good e = ∃₂ λ (K δ : ℝ). 𝟘 < δ × 𝟘 ≤ K × ((z : Pt) → z ∈ S.Y → Close δ e z → Can S An T K₁ K 𝟘 z)
+
+  pub good_near : (y : Pt) → y ∈ S.Y → ∃ λ (δ : ℝ). 𝟘 < δ × ((z z' : Pt) → z ∈ S.Y → z' ∈ S.Y → Close δ y z → Close δ y z' → Good z → Good z')
+  unfolding Can
+  good_near y my =
+      obtain₂ (S.box y my) λ ε f h. obtain (h.2 (ε / # 8) (by_real h.0 (reify reals) tt)) λ δ hδ.
+        let ε0 = h.0 in
+        ∣ (δ, (hδ.0, λ z z' mz mz' cz cz' g.
+            obtain (hδ.1 z mz cz) λ a ha. obtain₂ g λ K δ₀ gz.
+              let na = norm_nonneg a in
+              obtain (S.close h.1 ha.1 δ₀ gz.0) λ η₀ hη. obtain (close_room cz') λ δ' r.
+                ∣ (K + ε * c, ∣ (δ', (r.0, by_real （ gz.1 ， ε0 ✕ c0 ） (reify reals) tt, λ u mu cu.
+                    obtain (hδ.1 u mu (r.1 u cu)) λ b hb.
+                      let nb = norm_nonneg b in
+                      subst (Can S An T K₁ (K + ε * c) 𝟘) hb.2
+                        (can_step S An c (min η₀ (ε / # 8)) c0 hc (by_real （ hη.0 ， ε0 ） (reify reals) tt)
+                          (λ A _. by_real （ (let s = S.s A in let q : (𝟘 * s).re ≡ 𝟘 = simp complex_simps (by_real tt (reify reals) tt) in q) ， gz.1 ， ε0 ✕ c0 ） (reify reals) tt)
+                          (a - b) λ w hw.
+                            let n1 : ‖ a - b + w ‖ < # 3 * ε / # 8 = by_real （ norm-add-le (a - b) w ， norm-sub-le a b ， ha.0 ， hb.0 ， hw ） (reify reals) tt in
+                            let law : ‖ a + w ‖ < ε = by_real （ norm-add-le a w ， ha.0 ， hw ， ε0 ） (reify reals) tt in
+                            let e1 : f (b + (a - b + w)) ≡ f (a + w) = ap f (let q : b + (a - b + w) ≡ a + w = by_ring (reify terms) tt in q) in
+                            ∣ (𝟘, ∣ (K, ∣ (f (a + w), ∣ (ε / # 8, (by_real ε0 (reify reals) tt,
+                              subst (Way S c (ε / # 8) (f b) (a - b + w)) e1 (way_box S (S.shift b h.1 hb.1) (by_real （ n1 ， hb.0 ， ε0 ） (reify reals) tt)),
+                              (λ A m.
+                                let s = S.s A in
+                                (by_real （ (let q : (𝟘 * s).re ≡ 𝟘 = simp complex_simps (by_real tt (reify reals) tt) in q) ， gz.1 ） (reify reals) tt,
+                                by_real （ ap (λ (v : ℂ). (v * s).re) (let q : a - b + w + 𝟘 - 𝟘 ≡ a - b + w = by_ring (reify terms) tt in q) ， re_bound (a - b + w) s c (hc A m)
+                                  ， (let i : 𝟘 < # 3 * ε / # 8 - ‖ a - b + w ‖ = by_real n1 (reify reals) tt in i) ✕ c0 ， ε0 ✕ c0 ） (reify reals) tt)),
+                              gz.2 (f (a + w)) (S.inside h.1 law) (subst (λ (p : Pt). Close δ₀ p (f (a + w))) ha.2 (hη.1 w (by_real hw (reify reals) tt))))) ∣₁) ∣₁) ∣₁) ∣₁))) ∣₁) ∣₁)) ∣₁
+
+  pub good_all : (t₀ : Pt) → t₀ ∈ S.Y → Good t₀ → (y : Pt) → y ∈ S.Y → Good y
+  unfolding Can
+  good_all t₀ m g y my =
+      let back₁ : (z : Pt) → z ∈ S.Y → Good z → Good S.base =
+            S.joined (λ z. Good z → Good S.base) (λ x. x) (λ z mz. obtain (good_near z mz) λ δ h. ∣ (δ, (h.0, λ u u' mu mu' cu cu' k x. k (h.1 u' u mu' mu cu' cu x))) ∣₁) in
+      let forth : (z : Pt) → z ∈ S.Y → Good S.base → Good z =
+            S.joined (λ z. Good S.base → Good z) (λ x. x) (λ z mz. obtain (good_near z mz) λ δ h. ∣ (δ, (h.0, λ u u' mu mu' cu cu' k x. h.1 u u' mu mu' cu cu' (k x))) ∣₁) in
+      forth y my (back₁ t₀ m g)

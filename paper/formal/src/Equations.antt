@@ -1,0 +1,198 @@
+-- The differential equations of a crossing and of its coordinates, with the offset ξ as the variable.
+from crossings.Curves use cos_sq, speed, lon, iso, cos_sq_pos, speed_pos
+from crossings.Lengths use arc_length, meridian, has_deriv_arc, has_deriv_meridian
+from crossings.Coordinates use latitude, has_deriv_latitude
+from crossings.Theory use crossing
+from crossings.Crossing use factor, d_lon, d_iso
+from crossings.Shape use sin0, cos0, tan0, ratio_tan, tan_cos
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Group.Monoid use mul-one
+from mathlib.Algebra.GroupWithZero.Defs use zero-mul
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, subst, sym, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use unique
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin, sin-sq-add-cos-sq, tan
+  pub from mathlib.Analysis.Real.Sqrt.Real use mul_self_sqrt, sqrt-pos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv.Real use HasDerivAt-cos
+
+-- body
+mod _ (e2 α₀ T : ℝ) (he : e2 < 𝟙) (a0 : 𝟘 < α₀) (a1 : α₀ < π / # 2) (t0 : 𝟘 < T) (σ : ℝ → ℝ) (σ' ξ : ℝ) (dσ : HasDerivAt σ σ' ξ)
+    (dG : HasDerivAt (λ (x : ℝ). crossing e2 α₀ T (σ x)) 𝟙 ξ) where
+  s : ℝ
+  s = Real.sin α₀
+
+  k : ℝ
+  k = Real.cos α₀
+
+  ρ : ℝ
+  ρ = T / Real.tan α₀
+
+  c : ℝ
+  c = Real.cos (σ ξ)
+
+  hs : 𝟘 < Real.sin α₀
+  hs = sin0 α₀ T a0 a1 t0
+
+  hc : 𝟘 < Real.cos α₀
+  hc = cos0 α₀ T a0 a1 t0
+
+  slope : T * k ≡ ρ * s
+  unfolding ρ k s
+  slope =
+      let t = Real.tan α₀ in let R = T / Real.tan α₀ in
+      let e : R * t ≡ T = ratio_tan α₀ T a0 a1 t0 in let f : t * Real.cos α₀ ≡ Real.sin α₀ = tan_cos α₀ T a0 a1 t0 in
+      ap (λ (x : ℝ). x * Real.cos α₀) (sym e) ∙ (let q : R * t * Real.cos α₀ ≡ R * (t * Real.cos α₀) = by_real tt (reify reals) tt in q) ∙ ap (λ (x : ℝ). R * x) f
+
+  -- cos² β in terms of c.
+  square_is : cos_sq α₀ (σ ξ) ≡ s * s + k * k * (c * c)
+  unfolding cos_sq s k c
+  square_is = by_real （ Real.sin-sq-add-cos-sq α₀ ， ap (λ (x : ℝ). Real.cos α₀ ^ₙ 2 * x) (Real.sin-sq-add-cos-sq (σ ξ)) ） (reify reals) tt
+
+  rate_G : HasDerivAt (λ (x : ℝ). crossing e2 α₀ T (σ x)) ((factor he hs hc (σ ξ) * s - T * (factor he hs hc (σ ξ) * (k * c))) * σ') ξ
+  unfolding crossing s k c
+  rate_G =
+      HasDerivAt.comp ξ {h₂ = λ (y : ℝ). lon e2 α₀ y - T * iso e2 α₀ y} (HasDerivAt.sub (d_lon he hs hc (σ ξ)) (HasDerivAt.const-mul T (d_iso he hs hc (σ ξ)))) dσ
+
+  K : ℝ
+  K = s * s + k * k * (c * c)
+
+  V : ℝ
+  V = speed e2 α₀ (σ ξ)
+
+  K0 : 𝟘 < K
+  unfolding K
+  K0 = subst (λ (x : ℝ). 𝟘 < x) square_is (cos_sq_pos he (ne_of_gt hs) (σ ξ))
+
+  V0 : 𝟘 < V
+  unfolding V
+  V0 = speed_pos he (ne_of_gt hs) (σ ξ)
+
+  VV : V * V ≡ 𝟙 - e2 * K
+  unfolding V speed K
+  VV = Real.mul_self_sqrt (le_of_lt (Real.sqrt-pos.0 V0)) ∙ ap (λ (x : ℝ). 𝟙 - e2 * x) square_is
+
+  factor_is : factor he hs hc (σ ξ) ≡ V / K
+  unfolding factor V K
+  factor_is = ap (λ (x : ℝ). speed e2 α₀ (σ ξ) / x) square_is
+
+  -- The rate of the crossing.
+  main : σ' * (V * (s * (𝟙 - ρ * c))) ≡ K
+  main =
+      let e : (factor he hs hc (σ ξ) * s - T * (factor he hs hc (σ ξ) * (k * c))) * σ' ≡ 𝟙 = HasDerivAt.unique rate_G dG in
+      let nK : K ≢ 𝟘 = ne_of_gt K0 in
+      let F = V / K in
+      let f : (F * s - T * (F * (k * c))) * σ' ≡ 𝟙 = ap (λ (x : ℝ). (x * s - T * (x * (k * c))) * σ') (sym factor_is) ∙ e in
+      let g : F * K ≡ V = (let v = V in let d = K in let nd : d ≢ 𝟘 = nK in let q : v / d * d ≡ v = field_simp (in_field ℝ ⨾ nd) (reify terms) found tt in q) in
+      let S = s in let R = ρ in let C = c in let D = K in let k' = k in
+      let h : T * k' ≡ R * S = slope in
+      ap (λ (x : ℝ). σ' * (x * (S * (𝟙 - R * C)))) (sym g)
+      ∙ (let q : σ' * (F * D * (S * (𝟙 - R * C))) ≡ D * ((F * S - R * S * (F * C)) * σ') = by_ring (reify terms) tt in q)
+      ∙ ap (λ (x : ℝ). D * ((F * S - x * (F * C)) * σ')) (sym h)
+      ∙ (let q : D * ((F * S - T * k' * (F * C)) * σ') ≡ D * ((F * S - T * (F * (k' * C))) * σ') = by_ring (reify terms) tt in q)
+      ∙ ap (λ (x : ℝ). D * x) f ∙ mul-one D
+
+  pub rate_cos : HasDerivAt (λ (x : ℝ). Real.cos (σ x)) (- Real.sin (σ ξ) * σ') ξ
+  rate_cos = HasDerivAt.comp ξ {h₂ = Real.cos} (Real.HasDerivAt-cos (σ ξ)) dσ
+
+  -- The equation of a crossing.
+  equation : (- Real.sin (σ ξ) * σ') * (- Real.sin (σ ξ) * σ') * (𝟙 - e2 * (s * s) - e2 * (k * k) * (c * c)) * (s * s) * ((𝟙 - ρ * c) * (𝟙 - ρ * c)) ≡ (𝟙 - c * c) * (K * K)
+  unfolding c K mathlib.Base.Real.Cut.Cut.add
+  equation =
+      let S = s in let R = ρ in let C = Real.cos (σ ξ) in let D = K in let k' = k in let v = V in let b = Real.sin (σ ξ) in
+      let h : σ' * (v * (S * (𝟙 - R * C))) ≡ D = main in
+      let g : v * v ≡ 𝟙 - e2 * (S * S) - e2 * (k' * k') * (C * C) = VV ∙ (let q : 𝟙 - e2 * (S * S + k' * k' * (C * C)) ≡ 𝟙 - e2 * (S * S) - e2 * (k' * k') * (C * C) = by_ring (reify terms) tt in q) in
+      let o : b * b ≡ 𝟙 - C * C = by_real (Real.sin-sq-add-cos-sq (σ ξ)) (reify reals) tt in
+      ap (λ (x : ℝ). (- b * σ') * (- b * σ') * x * (S * S) * ((𝟙 - R * C) * (𝟙 - R * C))) (sym g)
+      ∙ (let q : (- b * σ') * (- b * σ') * (v * v) * (S * S) * ((𝟙 - R * C) * (𝟙 - R * C)) ≡ b * b * (σ' * (v * (S * (𝟙 - R * C))) * (σ' * (v * (S * (𝟙 - R * C))))) = by_ring (reify terms) tt in q)
+      ∙ ap₂ (λ (x y : ℝ). x * (y * y)) o h
+
+  -- The longitude, the length of the geodesic, the length of the meridian up to the latitude of the crossing, and this latitude.
+  longitude : ∃ λ (y : ℝ). HasDerivAt (λ (x : ℝ). lon e2 α₀ (σ x)) y ξ × y * (𝟙 - ρ * c) ≡ 𝟙
+  unfolding s
+  longitude =
+      let F = factor he hs hc (σ ξ) in let S = Real.sin α₀ in let R = ρ in let C = c in let D = K in let v = V in
+      let nK : D ≢ 𝟘 = ne_of_gt K0 in
+      let h : σ' * (v * (S * (𝟙 - R * C))) ≡ D = main in
+      let d : HasDerivAt (λ (x : ℝ). lon e2 α₀ (σ x)) (F * S * σ') ξ = HasDerivAt.comp ξ {h₂ = lon e2 α₀} (d_lon he hs hc (σ ξ)) dσ in
+      ∣ (_, (d, ap (λ (x : ℝ). x * S * σ' * (𝟙 - R * C)) factor_is
+        ∙ (let q : v / D * S * σ' * (𝟙 - R * C) ≡ σ' * (v * (S * (𝟙 - R * C))) / D = by_field (reify terms) tt in q) ∙ ap (λ (x : ℝ). x / D) h
+        ∙ (let q : D / D ≡ 𝟙 = field_simp (in_field ℝ ⨾ nK) (reify terms) found tt in q))) ∣₁
+
+  arc : (a : ℝ) → ∃ λ (y : ℝ). HasDerivAt (λ (x : ℝ). arc_length a e2 α₀ 𝟘 (σ x)) y ξ × y * (s * (𝟙 - ρ * c)) ≡ a * K
+  unfolding V
+  arc a =
+      let v = V in let r = s * (𝟙 - ρ * c) in let D = K in
+      let h : σ' * (v * r) ≡ D = main in
+      let d : HasDerivAt (λ (x : ℝ). arc_length a e2 α₀ 𝟘 (σ x)) (a * v * σ') ξ = HasDerivAt.comp ξ {h₂ = arc_length a e2 α₀ 𝟘} (has_deriv_arc he (ne_of_gt hs) 𝟘 (σ ξ)) dσ in
+      ∣ (_, (d, (let q : a * v * σ' * r ≡ a * (σ' * (v * r)) = by_ring (reify terms) tt in q) ∙ ap (λ (x : ℝ). a * x) h)) ∣₁
+
+  root : √ (cos_sq α₀ (σ ξ)) * √ (cos_sq α₀ (σ ξ)) ≡ K
+  unfolding mathlib.Base.Real.Cut.Cut.add K
+  root = Real.mul_self_sqrt (le_of_lt (subst (λ (x : ℝ). 𝟘 < x) (sym square_is) K0)) ∙ square_is
+
+  root0 : √ (cos_sq α₀ (σ ξ)) ≢ 𝟘
+  root0 h = ne_of_gt K0 (sym root ∙ ap (λ (x : ℝ). x * √ (cos_sq α₀ (σ ξ))) h ∙ zero-mul (√ (cos_sq α₀ (σ ξ))))
+
+  meridian_arc : (a : ℝ) → ∃ λ (y : ℝ). HasDerivAt (λ (x : ℝ). meridian a e2 α₀ (σ x)) y ξ
+      × y * y * ((s * (𝟙 - ρ * c)) * (s * (𝟙 - ρ * c))) ≡ a * a * (k * k * (c * c) * K)
+  unfolding V k c
+  meridian_arc a =
+      let v = V in let r = s * (𝟙 - ρ * c) in let D = K in let w = √ (cos_sq α₀ (σ ξ)) in let nw : w ≢ 𝟘 = root0 in let l = Real.cos α₀ in let C = Real.cos (σ ξ) in
+      let h : σ' * (v * r) ≡ D = main in
+      let g : w * w ≡ D = root in
+      let d : HasDerivAt (λ (x : ℝ). meridian a e2 α₀ (σ x)) (a * (v * (l * C / w)) * σ') ξ = HasDerivAt.comp ξ {h₂ = meridian a e2 α₀} (has_deriv_meridian he (ne_of_gt hs) (σ ξ)) dσ in
+      ∣ (_, (d,
+        (let q : a * (v * (l * C / w)) * σ' * (a * (v * (l * C / w)) * σ') * (r * r) ≡ a * a * (l * l * (C * C) * (σ' * (v * r) * (σ' * (v * r)) / (w * w))) = by_field (reify terms) tt in q)
+        ∙ ap₂ (λ (x y : ℝ). a * a * (l * l * (C * C) * (x * x / y))) h g
+        ∙ (let nD : D ≢ 𝟘 = ne_of_gt K0 in let q : a * a * (l * l * (C * C) * (D * D / D)) ≡ a * a * (l * l * (C * C) * D) = field_simp (in_field ℝ ⨾ nD) (reify terms) found tt in q))) ∣₁
+
+  latitude_arc : ∃ λ (y : ℝ). HasDerivAt (λ (x : ℝ). latitude e2 α₀ (σ x)) y ξ
+      × y * y * ((s * (𝟙 - ρ * c)) * (s * (𝟙 - ρ * c))) * ((𝟙 - e2 * K) * (𝟙 - e2 * K) * (𝟙 - e2 * K)) ≡ (𝟙 - e2) * (k * k * (c * c) * K)
+  unfolding V k c
+  latitude_arc =
+      let v = V in let r = s * (𝟙 - ρ * c) in let D = K in let w = √ (cos_sq α₀ (σ ξ)) in let nw : w ≢ 𝟘 = root0 in let l = Real.cos α₀ in let C = Real.cos (σ ξ) in
+      let b = √ (𝟙 - e2) in
+      let nv : v ≢ 𝟘 = ne_of_gt V0 in
+      let bb : b * b ≡ 𝟙 - e2 = Real.mul_self_sqrt (by_real he (reify reals) tt) in
+      let h : σ' * (v * r) ≡ D = main in
+      let g : w * w ≡ D = root in
+      let d : HasDerivAt (λ (x : ℝ). latitude e2 α₀ (σ x)) (b * (l * C) / (w * (v * v)) * σ') ξ = HasDerivAt.comp ξ {h₂ = latitude e2 α₀} (has_deriv_latitude hs he (σ ξ)) dσ in
+      let y = b * (l * C) / (w * (v * v)) * σ' in
+      ∣ (_, (d,
+        ap (λ (x : ℝ). y * y * (r * r) * (x * x * x)) (sym VV)
+        ∙ (let q : b * (l * C) / (w * (v * v)) * σ' * (b * (l * C) / (w * (v * v)) * σ') * (r * r) * (v * v * (v * v) * (v * v)) ≡ b * b * (l * l * (C * C) * (σ' * (v * r) * (σ' * (v * r)) / (w * w)))
+              = field_simp (in_field ℝ ⨾ nw ⨾ nv) (reify terms) found tt in q)
+        ∙ ap₂ (λ (x y : ℝ). b * b * (l * l * (C * C) * (x * x / y))) h g
+        ∙ ap (λ (x : ℝ). x * (l * l * (C * C) * (D * D / D))) bb
+        ∙ (let nD : D ≢ 𝟘 = ne_of_gt K0 in let q : (𝟙 - e2) * (l * l * (C * C) * (D * D / D)) ≡ (𝟙 - e2) * (l * l * (C * C) * D) = field_simp (in_field ℝ ⨾ nD) (reify terms) found tt in q))) ∣₁
+
+-- Let σ(x) be a crossing of the geodesic and the loxodrome with the offset x, that is, G(σ(x)) = x. At every ξ where σ has a derivative,
+-- cos σ and the coordinates satisfy the following differential equations. Here e2 = e², T = tan αr, and a is the equatorial radius.
+pub crossing_equations : (a e2 α₀ T : ℝ) → e2 < 𝟙 → 𝟘 < α₀ → α₀ < π / # 2 → 𝟘 < T → (σ : ℝ → ℝ) (σ' ξ : ℝ) → HasDerivAt σ σ' ξ → HasDerivAt (λ (x : ℝ). crossing e2 α₀ T (σ x)) 𝟙 ξ
+    → (let s = Real.sin α₀ in let k = Real.cos α₀ in let ρ = T / Real.tan α₀ in let c = Real.cos (σ ξ) in let K = s * s + k * k * (c * c) in
+      (∃ λ (y : ℝ). HasDerivAt (λ (x : ℝ). Real.cos (σ x)) y ξ × y * y * (𝟙 - e2 * (s * s) - e2 * (k * k) * (c * c)) * (s * s) * ((𝟙 - ρ * c) * (𝟙 - ρ * c)) ≡ (𝟙 - c * c) * (K * K))
+        × (∃ λ (y : ℝ). HasDerivAt (λ (x : ℝ). lon e2 α₀ (σ x)) y ξ × y * (𝟙 - ρ * c) ≡ 𝟙)
+        × (∃ λ (y : ℝ). HasDerivAt (λ (x : ℝ). arc_length a e2 α₀ 𝟘 (σ x)) y ξ × y * (s * (𝟙 - ρ * c)) ≡ a * K)
+        × (∃ λ (y : ℝ). HasDerivAt (λ (x : ℝ). meridian a e2 α₀ (σ x)) y ξ × y * y * ((s * (𝟙 - ρ * c)) * (s * (𝟙 - ρ * c))) ≡ a * a * (k * k * (c * c) * K))
+        × (∃ λ (y : ℝ). HasDerivAt (λ (x : ℝ). latitude e2 α₀ (σ x)) y ξ
+            × y * y * ((s * (𝟙 - ρ * c)) * (s * (𝟙 - ρ * c))) * ((𝟙 - e2 * K) * (𝟙 - e2 * K) * (𝟙 - e2 * K)) ≡ (𝟙 - e2) * (k * k * (c * c) * K)))
+unfolding s k ρ c K
+crossing_equations a e2 α₀ T he a0 a1 t0 σ σ' ξ dσ dG =
+    (∣ (_, (rate_cos e2 α₀ T he a0 a1 t0 σ σ' ξ dσ dG, equation e2 α₀ T he a0 a1 t0 σ σ' ξ dσ dG)) ∣₁,
+      longitude e2 α₀ T he a0 a1 t0 σ σ' ξ dσ dG, arc e2 α₀ T he a0 a1 t0 σ σ' ξ dσ dG a, meridian_arc e2 α₀ T he a0 a1 t0 σ σ' ξ dσ dG a, latitude_arc e2 α₀ T he a0 a1 t0 σ σ' ξ dσ dG)

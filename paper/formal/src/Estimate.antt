@@ -1,0 +1,248 @@
+-- The lower bounds of Kernel.antt on the ellipse of Proposition 7, with rational constants.
+from crossings.Kernel use norm_parts, pick
+from crossings.Main use boundary
+from crossings.Size use boundary_parts, long, short
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.NeZero use inv-mul_cancel₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_nonneg, abs_of_nonneg, abs_of_pos, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div_nonneg, mul-pos, mul_nonneg
+from mathlib.Algebra.Order.Ring.Abs use abs-mul, sq-abs
+from mathlib.Analysis.Normed.Group.Basic use norm-sub-norm-le, norm_nonneg
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.Normed.Ring.Basic use norm-mul
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, by_em, or_elim, or_inl, or_inr, subst, suppose_not, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+mod Complex where
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm_real
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use abs-sin-le-one, cos, sin, sin-sq-add-cos-sq
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+
+-- body
+-- |R² - t²|² = (R² - |t|²)² + 4 R² (Im t)²
+square_norm : (R : ℝ) (t : ℂ) → ‖ ↑ℂ (R ^ₙ 2) - t * t ‖ ^ₙ 2 ≡ (R ^ₙ 2 - ‖ t ‖ ^ₙ 2) ^ₙ 2 + (# 2 * R * t.im) ^ₙ 2
+square_norm R t =
+    let e : (q : ℝ) → (↑ℂ q - t * t).re ≡ q - (t.re ^ₙ 2 - t.im ^ₙ 2) × (↑ℂ q - t * t).im ≡ - (# 2 * (t.re * t.im)) =
+          λ q. (simp complex_simps (by_real tt (reify reals) tt), simp complex_simps (by_real tt (reify reals) tt)) in
+    let k = e (R ^ₙ 2) in
+    let T = norm_parts t in
+    norm_parts _ ∙ rw (k.0, k.1) (by_real （ ap (λ (x : ℝ). # 2 * R ^ₙ 2 * x) T ， ap (λ (x : ℝ). x ^ₙ 2) T ） (reify reals) tt)
+
+-- Two numbers m ≤ n whose squares differ by at most 18 % of n².
+close_pair : (n m K : ℝ) → 𝟘 < n → 𝟘 ≤ m → n ^ₙ 2 - m ^ₙ 2 ≤ K → K ≤ # 9 / # 50 * n ^ₙ 2 → m ≤ n → (n + m) ^ₙ 2 ≤ # 401 / # 100 * (n * m)
+close_pair n m K n0 m0 h k mn =
+    let d : # 181 / # 200 * n ≤ m = suppose_not λ w.
+          let p : 𝟘 < # 181 / # 200 * n - m = by_real w (reify reals) tt in
+          by_real （ h ， k ， p ✕ n0 ， p ✕ m0 ， n0 ✕ n0 ） (reify reals) tt in
+    let a : 𝟘 ≤ m - # 181 / # 200 * n = by_real d (reify reals) tt in
+    let b : 𝟘 ≤ n - m = by_real mn (reify reals) tt in
+    by_real （ a ✕ b ， a ✕ n0 ， n0 ✕ n0 ） (reify reals) tt
+
+-- The two lower bounds, combined. With v = q/E the kernel is at most 2 R (A + B x) y.
+combine : (D G y n w r E b x R A B : ℝ) → 𝟘 < R → 𝟘 < b → 𝟘 < E → 𝟘 ≤ x → 𝟘 ≤ y → 𝟘 < n → 𝟘 < w → 𝟘 ≤ r → 𝟘 ≤ A + B * x
+    → D * (G * E) * (b * x) ≤ y * r ^ₙ 2 → D * (G * E) * (n * w) ≤ y * r * (n + R * w) ^ₙ 2
+    → r ^ₙ 2 ≡ E ^ₙ 2 + (# 2 * R * (b * x)) ^ₙ 2
+    → (n + R * w) ^ₙ 2 ≤ # 401 / # 100 * (n * (R * w))
+    → (𝟘 < # 2 * R * (b * x) × E ^ₙ 2 + (# 2 * R * (b * x)) ^ₙ 2 ≤ (A + B * x) * (# 2 * R * (b * x) * E))
+      ∨₁ # 401 / # 200 * (E ^ₙ 2 + (# 2 * R * (b * x)) ^ₙ 2 / # 2) ≤ (A + B * x) * E ^ₙ 2
+    → D * G ≤ # 2 * R * (A + B * x) * y
+combine D G y n w r E b x R A B R0 b0 E0 x0 y0 n0 w0 r0 C0 h₁ h₂ hr hn split =
+    let q = # 2 * R * (b * x) in
+    or_elim split
+      (λ s. suppose_not λ m.
+        let bx : 𝟘 < b * x = suppose_not λ k. let k' : 𝟘 ≤ - (b * x) = by_real k (reify reals) tt in by_real （ s.0 ， k' ✕ R0 ） (reify reals) tt in
+        let p : 𝟘 < D * G - # 2 * R * (A + B * x) * y = by_real m (reify reals) tt in
+        let k : 𝟘 ≤ (A + B * x) * (q * E) - (E ^ₙ 2 + q ^ₙ 2) = by_real s.1 (reify reals) tt in
+        by_real （ h₁ ， ap (λ (z : ℝ). y * z) hr ， k ✕ y0 ， p ✕ (E0 ✕ bx) ） (reify reals) tt)
+      λ s. suppose_not λ m.
+        let p : 𝟘 < D * G - # 2 * R * (A + B * x) * y = by_real m (reify reals) tt in
+        let k : 𝟘 ≤ (A + B * x) * E ^ₙ 2 - # 401 / # 200 * (E ^ₙ 2 + q ^ₙ 2 / # 2) = by_real s (reify reals) tt in
+        let rE : r * E ≤ E ^ₙ 2 + q ^ₙ 2 / # 2 = suppose_not λ j.
+              let u : 𝟘 < r * E - (E ^ₙ 2 + q ^ₙ 2 / # 2) = by_real j (reify reals) tt in
+              let v : 𝟘 < r * E + (E ^ₙ 2 + q ^ₙ 2 / # 2) = by_real （ u ， square E ， square q ） (reify reals) tt in
+              by_real （ u ✕ v ， ap (λ (z : ℝ). E ^ₙ 2 * z) hr ， square (q ^ₙ 2) ） (reify reals) tt in
+        let nw : 𝟘 < n * w = mul-pos n0 w0 in
+        let yr : 𝟘 ≤ y * r = mul_nonneg y0 r0 in
+        let j : 𝟘 ≤ # 401 / # 100 * (n * (R * w)) - (n + R * w) ^ₙ 2 = by_real hn (reify reals) tt in
+        let s₂ : D * (G * E) ≤ # 401 / # 100 * (R * (y * r)) = suppose_not λ i.
+              let u : 𝟘 < D * (G * E) - # 401 / # 100 * (R * (y * r)) = by_real i (reify reals) tt in
+              by_real （ h₂ ， yr ✕ j ， u ✕ nw ） (reify reals) tt in
+        let s₃ : 𝟘 ≤ # 401 / # 100 * (R * (y * r)) - D * (G * E) = by_real s₂ (reify reals) tt in
+        let v : 𝟘 ≤ E ^ₙ 2 + q ^ₙ 2 / # 2 - r * E = by_real rE (reify reals) tt in
+        let Ry : 𝟘 ≤ R * y = mul_nonneg (le_of_lt R0) y0 in
+        by_real （ s₃ ✕ E0 ， Ry ✕ v ， Ry ✕ k ， p ✕ (E0 ✕ E0) ） (reify reals) tt
+
+-- What the kernel estimate needs of the number v = q/E.
+abbrev pub Split : (R b H A B : ℝ) → Type 0
+Split R b H A B = (x v : ℝ) → 𝟘 ≤ x → x ≤ 𝟙 → 𝟘 ≤ v → v * (R ^ₙ 2 - b ^ₙ 2 - H ^ₙ 2 * (𝟙 - x ^ₙ 2)) ≤ # 2 * R * (b * x)
+    → (𝟘 < v × 𝟙 + v ^ₙ 2 ≤ (A + B * x) * v) ∨₁ # 401 / # 200 * (𝟙 + v ^ₙ 2 / # 2) ≤ A + B * x
+
+-- It holds with A = 2.01 and B = 12.5 for an ellipse in a disc of any radius R, if its smaller semi-axis is 0.93 R and H ≤ 0.1303 R.
+pub split_scaled : (R H : ℝ) → 𝟘 < R → 𝟘 < H → H ≤ # 1303 / # 10000 * R → Split R (# 93 / # 100 * R) H (# 201 / # 100) (# 25 / # 2)
+split_scaled R H R0 H0 hH x v x0 x1 v0 h' =
+    let X : 𝟘 ≤ 𝟙 - x = by_real x1 (reify reals) tt in
+    let j : 𝟘 ≤ # 1303 / # 10000 * R - H = by_real hH (reify reals) tt in
+    let H2 : 𝟘 ≤ (# 1303 / # 10000 * R) ^ₙ 2 - H ^ₙ 2 = by_real （ j ✕ H0 ， j ✕ R0 ） (reify reals) tt in
+    let x2 : 𝟘 ≤ 𝟙 - x ^ₙ 2 = by_real （ X ， X ✕ x0 ） (reify reals) tt in
+    let R2 : 𝟘 < R ^ₙ 2 = by_real (R0 ✕ R0) (reify reals) tt in
+    let h : v * (𝟙 - (# 93 / # 100) ^ₙ 2 - (# 1303 / # 10000) ^ₙ 2 * (𝟙 - x ^ₙ 2)) ≤ # 93 / # 50 * x = suppose_not λ n.
+          let d : 𝟘 < v * (𝟙 - (# 93 / # 100) ^ₙ 2 - (# 1303 / # 10000) ^ₙ 2 * (𝟙 - x ^ₙ 2)) - # 93 / # 50 * x = by_real n (reify reals) tt in
+          by_real （ h' ， d ✕ R2 ， (H2 ✕ x2) ✕ v0 ） (reify reals) tt in
+    let low : # 63 / # 1000 * v ≤ x = by_real （ h ， v0 ✕ square x ） (reify reals) tt in
+    by_em (v ≤ # 3 / # 5)
+      (λ s.
+        let k : 𝟘 ≤ # 3 / # 5 - v = by_real s (reify reals) tt in
+        or_inr (by_real （ low ， k ✕ v0 ） (reify reals) tt))
+      λ s. or_inl
+        (let p : 𝟘 < v - # 3 / # 5 = by_real s (reify reals) tt in
+          (by_real p (reify reals) tt,
+            by_em (v ≤ # 4)
+              (λ t.
+                let k : 𝟘 ≤ # 4 - v = by_real t (reify reals) tt in
+                let l : 𝟘 ≤ x - # 63 / # 1000 * v = by_real low (reify reals) tt in
+                by_real （ l ✕ v0 ， k ✕ p ， p ） (reify reals) tt)
+              λ t.
+                let k : 𝟘 < v - # 4 = by_real t (reify reals) tt in
+                let line : v ≤ # 44 / # 25 + # 25 / # 2 * x = suppose_not λ n.
+                      let u : 𝟘 < v - (# 44 / # 25 + # 25 / # 2 * x) = by_real n (reify reals) tt in
+                      by_real （ h ， u ， u ✕ square x ， x0 ✕ square (x - # 7306 / # 10000) ， square (x - # 7306 / # 10000) ， x0 ） (reify reals) tt in
+                let l : 𝟘 ≤ # 44 / # 25 + # 25 / # 2 * x - v = by_real line (reify reals) tt in
+                by_real （ l ✕ k ， l ， k ） (reify reals) tt))
+
+mod _ (R b H a₀ A B : ℝ) (R0 : 𝟘 < R) (b0 : 𝟘 < b) (H0 : 𝟘 < H) (Hb : H < b) (aR : a₀ < R) (aa : b ^ₙ 2 + H ^ₙ 2 ≤ a₀ ^ₙ 2) (a0 : 𝟘 < a₀)
+    (thin : R ^ₙ 2 * (R ^ₙ 2 - b ^ₙ 2) ≤ # 9 / # 50 * (R ^ₙ 2 - H * a₀) ^ₙ 2) (split : Split R b H A B) (A0 : 𝟘 ≤ A) (B0 : 𝟘 ≤ B)
+    (h r : ℝ) (h0 : 𝟘 < h) (r0 : 𝟘 < r) (hH : h ≤ H) (hb : short h r h0 r0 ≡ b) where
+  h2 : 𝟘 ≤ H ^ₙ 2 - h ^ₙ 2
+  h2 =
+      let k : 𝟘 ≤ H - h = by_real hH (reify reals) tt in
+      by_real （ k ✕ h0 ， k ✕ H0 ） (reify reals) tt
+
+  pub axes : long h r h0 r0 ^ₙ 2 ≡ b ^ₙ 2 + h ^ₙ 2
+  axes =
+      let e : r ⁻¹ * r ≡ 𝟙 = inv-mul_cancel₀ (ne_of_gt r0) in
+      by_real （ ap (λ (x : ℝ). x ^ₙ 2) hb ， ap (λ (x : ℝ). h ^ₙ 2 * x) e ） (reify reals) tt
+
+  mod _ (θ : ℝ) where
+    abbrev t : ℂ
+    t = boundary h r θ
+
+    abbrev x : ℝ
+    x = ∣ Real.sin θ ∣
+
+    x_sq : x ^ₙ 2 ≡ Real.sin θ ^ₙ 2
+    x_sq = sq-abs (Real.sin θ)
+
+    pub x_range : 𝟘 ≤ ∣ Real.sin θ ∣ × ∣ Real.sin θ ∣ ≤ 𝟙
+    x_range = (abs_nonneg _, Real.abs-sin-le-one θ)
+
+    pub size_sq : ‖ boundary h r θ ‖ ^ₙ 2 ≡ b ^ₙ 2 + h ^ₙ 2 * (𝟙 - ∣ Real.sin θ ∣ ^ₙ 2)
+    size_sq =
+        let p = boundary_parts h r h0 r0 θ in
+        let o = Real.sin-sq-add-cos-sq θ in
+        let L = long h r h0 r0 in
+        let e : ‖ t ‖ ^ₙ 2 ≡ L ^ₙ 2 * Real.cos θ ^ₙ 2 + b ^ₙ 2 * Real.sin θ ^ₙ 2 =
+              norm_parts t ∙ rw (p.0, p.1) (by_real (ap (λ (y : ℝ). y ^ₙ 2 * Real.sin θ ^ₙ 2) hb) (reify reals) tt) in
+        by_real （ e ， ap (λ (y : ℝ). y * Real.cos θ ^ₙ 2) axes ， ap (λ (y : ℝ). (b ^ₙ 2 + h ^ₙ 2) * y) o ， ap (λ (y : ℝ). h ^ₙ 2 * y) x_sq ） (reify reals) tt
+
+    pub im_is : ∣ (boundary h r θ).im ∣ ≡ b * ∣ Real.sin θ ∣
+    im_is =
+        ap (λ (y : ℝ). ∣ y ∣) ((boundary_parts h r h0 r0 θ).1 ∙ ap (λ (y : ℝ). y * Real.sin θ) hb) ∙ abs-mul b (Real.sin θ)
+          ∙ ap (λ (y : ℝ). y * x) (abs_of_pos b0)
+
+    abbrev E : ℝ
+    E = R ^ₙ 2 - ‖ t ‖ ^ₙ 2
+
+    x2 : 𝟘 ≤ 𝟙 - x ^ₙ 2
+    x2 = by_real （ x_sq ， Real.sin-sq-add-cos-sq θ ， square (Real.cos θ) ） (reify reals) tt
+
+    E_low : R ^ₙ 2 - b ^ₙ 2 - H ^ₙ 2 * (𝟙 - x ^ₙ 2) ≤ E × E ≤ R ^ₙ 2 - b ^ₙ 2
+    E_low = (by_real （ size_sq ， h2 ✕ x2 ） (reify reals) tt, by_real （ size_sq ， square h ✕ x2 ） (reify reals) tt)
+
+    E_pos : 𝟘 < E
+    E_pos =
+        let k : 𝟘 < R - a₀ = by_real aR (reify reals) tt in
+        by_real （ E_low.0 ， aa ， k ✕ a0 ， k ✕ R0 ， square H ✕ square x ） (reify reals) tt
+
+    pub size_range : b ≤ ‖ boundary h r θ ‖ × ‖ boundary h r θ ‖ ≤ a₀
+    size_range =
+        let n0 = norm_nonneg t in
+        (suppose_not λ n.
+          let k : 𝟘 < b - ‖ t ‖ = by_real n (reify reals) tt in
+          by_real （ size_sq ， k ✕ n0 ， k ✕ b0 ， square h ✕ x2 ） (reify reals) tt,
+        suppose_not λ n.
+          let k : 𝟘 < ‖ t ‖ - a₀ = by_real n (reify reals) tt in
+          by_real （ size_sq ， aa ， h2 ， k ✕ n0 ， k ✕ a0 ， square h ✕ square x ） (reify reals) tt)
+
+    -- The bound at a point of the ellipse, for a number x₀ in the window.
+    pub rim : (x₀ D y : ℝ) → ∣ x₀ ∣ ≤ h → 𝟘 ≤ y
+        → D * ((R ^ₙ 2 - x₀ ^ₙ 2) * (R ^ₙ 2 - ‖ boundary h r θ ‖ ^ₙ 2)) * ∣ (boundary h r θ).im ∣
+          ≤ y * ‖ ↑ℂ (R ^ₙ 2) - boundary h r θ * boundary h r θ ‖ ^ₙ 2
+        → D * ((R ^ₙ 2 - x₀ ^ₙ 2) * (R ^ₙ 2 - ‖ boundary h r θ ‖ ^ₙ 2)) * (‖ ↑ℂ (R ^ₙ 2) - ↑ℂ x₀ * boundary h r θ ‖ * ‖ boundary h r θ - ↑ℂ x₀ ‖)
+          ≤ y * ‖ ↑ℂ (R ^ₙ 2) - boundary h r θ * boundary h r θ ‖ * (‖ ↑ℂ (R ^ₙ 2) - ↑ℂ x₀ * boundary h r θ ‖ + R * ‖ boundary h r θ - ↑ℂ x₀ ‖) ^ₙ 2
+        → D * (R ^ₙ 2 - x₀ ^ₙ 2) ≤ # 2 * R * (A + B * ∣ Real.sin θ ∣) * y
+    rim x₀ D y hx y0 h₁ h₂ =
+        let G = R ^ₙ 2 - x₀ ^ₙ 2 in
+        let n = ‖ ↑ℂ (R ^ₙ 2) - ↑ℂ x₀ * t ‖ in
+        let w = ‖ t - ↑ℂ x₀ ‖ in
+        let ρ = ‖ ↑ℂ (R ^ₙ 2) - t * t ‖ in
+        let ax = abs_nonneg x₀ in
+        let nx : ‖ ↑ℂ x₀ ‖ ≡ ∣ x₀ ∣ = Complex.norm_real x₀ ∙ Real.norm-eq-abs x₀ in
+        let S = size_range in
+        let hk : 𝟘 ≤ H - ∣ x₀ ∣ = by_real （ hx ， hH ） (reify reals) tt in
+        let w0 : 𝟘 < w = by_real （ norm-sub-norm-le t (↑ℂ x₀) ， nx ， S.0 ， hk ， Hb ） (reify reals) tt in
+        let k₁ : 𝟘 ≤ a₀ - ‖ t ‖ = by_real S.1 (reify reals) tt in
+        let nR : ‖ ↑ℂ (R ^ₙ 2) ‖ ≡ R ^ₙ 2 = Complex.norm_real (R ^ₙ 2) ∙ Real.norm-eq-abs (R ^ₙ 2) ∙ abs_of_nonneg (by_real tt (reify reals) tt) in
+        let n1 : R ^ₙ 2 - H * a₀ ≤ n =
+              by_real （ norm-sub-norm-le (↑ℂ (R ^ₙ 2)) (↑ℂ x₀ * t) ， nR ， norm-mul (↑ℂ x₀) t ∙ ap (λ (z : ℝ). z * ‖ t ‖) nx ， hk ✕ norm_nonneg t ， k₁ ✕ H0 ） (reify reals) tt in
+        let base : 𝟘 < R ^ₙ 2 - H * a₀ =
+              let k : 𝟘 < R - a₀ = by_real aR (reify reals) tt in
+              let j : 𝟘 < a₀ - H = suppose_not λ m.
+                    let m' : 𝟘 ≤ H - a₀ = by_real m (reify reals) tt in
+                    let q : 𝟘 < b - H = by_real Hb (reify reals) tt in
+                    by_real （ aa ， m' ✕ a0 ， m' ✕ H0 ， q ✕ b0 ， b0 ✕ b0 ） (reify reals) tt in
+              by_real （ k ✕ R0 ， k ✕ a0 ， j ✕ a0 ） (reify reals) tt in
+        let n0 : 𝟘 < n = by_real （ n1 ， base ） (reify reals) tt in
+        let g : n ^ₙ 2 - (R * w) ^ₙ 2 ≡ G * E = pick R x₀ t in
+        let G1 : 𝟘 < G =
+              let j : 𝟘 < R - ∣ x₀ ∣ = by_real （ hk ， Hb ， aa ， S.0 ， S.1 ， aR ） (reify reals) tt in
+              by_real （ j ✕ R0 ， j ✕ ax ， sq-abs x₀ ） (reify reals) tt in
+        let Rw : 𝟘 < R * w = mul-pos R0 w0 in
+        let mn : R * w ≤ n = suppose_not λ m.
+              let j : 𝟘 < R * w - n = by_real m (reify reals) tt in
+              by_real （ g ， G1 ✕ E_pos ， j ✕ n0 ， j ✕ Rw ） (reify reals) tt in
+        let K₁ : n ^ₙ 2 - (R * w) ^ₙ 2 ≤ R ^ₙ 2 * (R ^ₙ 2 - b ^ₙ 2) =
+              let j : 𝟘 ≤ R ^ₙ 2 - b ^ₙ 2 - E = by_real E_low.1 (reify reals) tt in
+              by_real （ g ， square R ✕ j ， square x₀ ✕ E_pos ） (reify reals) tt in
+        let K₂ : R ^ₙ 2 * (R ^ₙ 2 - b ^ₙ 2) ≤ # 9 / # 50 * n ^ₙ 2 =
+              let j : 𝟘 ≤ n - (R ^ₙ 2 - H * a₀) = by_real n1 (reify reals) tt in
+              by_real （ thin ， j ✕ n0 ， j ✕ base ） (reify reals) tt in
+        let q = # 2 * R * (b * x) in
+        let v = q / E in
+        let ve : v * E ≡ q = field_simp (in_field ℝ ⨾ ne_of_gt E_pos) (reify terms) found tt in
+        let bx : 𝟘 ≤ b * x = mul_nonneg (le_of_lt b0) x_range.0 in
+        let q0 : 𝟘 ≤ q = mul_nonneg (by_real R0 (reify reals) tt) bx in
+        let v0 : 𝟘 ≤ v = div_nonneg q0 (le_of_lt E_pos) in
+        let vs : v * (R ^ₙ 2 - b ^ₙ 2 - H ^ₙ 2 * (𝟙 - x ^ₙ 2)) ≤ q =
+              let j : 𝟘 ≤ E - (R ^ₙ 2 - b ^ₙ 2 - H ^ₙ 2 * (𝟙 - x ^ₙ 2)) = by_real E_low.0 (reify reals) tt in
+              by_real （ ve ， v0 ✕ j ） (reify reals) tt in
+        let ve2 : v ^ₙ 2 * E ^ₙ 2 ≡ q ^ₙ 2 = by_real (ap (λ (z : ℝ). z ^ₙ 2) ve) (reify reals) tt in
+        combine D G y n w ρ E b x R A B R0 b0 E_pos x_range.0 y0 n0 w0 (norm_nonneg _) (by_real （ A0 ， B0 ✕ x_range.0 ） (reify reals) tt)
+          (subst (λ (z : ℝ). D * (G * E) * z ≤ y * ρ ^ₙ 2) im_is h₁) h₂
+          (square_norm R t ∙ by_real （ ap (λ (z : ℝ). (# 2 * R * z) ^ₙ 2) im_is ， ap (λ (z : ℝ). # 4 * R ^ₙ 2 * z) (sq-abs t.im) ） (reify reals) tt)
+          (close_pair n (R * w) _ n0 (le_of_lt Rw) K₁ K₂ mn)
+          (or_elim (split x v x_range.0 x_range.1 v0 vs)
+            (λ s. or_inl
+              (by_real （ ve ， s.0 ✕ E_pos ） (reify reals) tt,
+                let j : 𝟘 ≤ (A + B * x) * v - (𝟙 + v ^ₙ 2) = by_real s.1 (reify reals) tt in
+                by_real （ j ✕ (E_pos ✕ E_pos) ， ve2 ， ap (λ (z : ℝ). (A + B * x) * E * z) ve ） (reify reals) tt))
+            λ s. or_inr
+              (let j : 𝟘 ≤ A + B * x - # 401 / # 200 * (𝟙 + v ^ₙ 2 / # 2) = by_real s (reify reals) tt in
+                by_real （ j ✕ (E_pos ✕ E_pos) ， ve2 ） (reify reals) tt))

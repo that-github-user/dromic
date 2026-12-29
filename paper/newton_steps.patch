@@ -1,0 +1,2996 @@
+--- a/rust/crates/dromic-core/src/geometry/lockstep.rs
++++ b/rust/crates/dromic-core/src/geometry/lockstep.rs
+@@ -1,8 +1,8 @@
+ //! Crossings of many geodesics and loxodromes in lockstep.
+ //!
+-//! Every crossing requires the same operations: there is no iteration whose length depends on the
+-//! data. This module therefore assigns one pair of lines to each lane of the vector registers. A
+-//! block of pairs passes through three stages.
++//! With fixed samples (see [`super::crossing_samples`]) every crossing requires the same operations:
++//! there is no iteration whose length depends on the data. This module therefore assigns one pair of
++//! lines to each lane of the vector registers. A block of pairs passes through three stages.
+ //!
+ //! 1. *Setup*: the special arcs of the geodesic (node, vertex, critical arc, start latitude of the
+ //!    loxodrome) with their sheet coordinates `K` and costs `|s_geod| + |s_rhumb|`.
+@@ -14,27 +14,21 @@
+ //!      whose bound is below the best cost.
+ //!    - Next crossing: the first integer ahead of the given arc.
+ //!    - Segments: the longitudes of the loxodrome segment leave at most one integer per piece.
+-//! 3. *Crossings*: two uses of the quotient of two sums whose samples merge (see [`solve`]).
++//! 3. *Crossings*: each one is a quotient of two sums over sixteen samples of its window.
+ //!
+-//! The quotient `sum_j w_j x_j / (Y_j - Y*) / sum_j w_j / (Y_j - Y*)` gives the crossing from samples
+-//! of a function `Y` of the arc (see [`super::crossing_samples`]). If samples merge, the sums turn into
+-//! residues, and they depend on Taylor coefficients of `Y` instead of further samples. In the
+-//! coordinate `z` with `tan(chi / 2) = tan(alpha_0 / 2) sinh(z)`, `chi` the arc from the vertex, the
+-//! rates of longitude and isometric latitude are quotients of short sums of hyperbolic functions, and
+-//! their Taylor coefficients follow without elementary functions.
++//! In a window around `z_0`, with `exp(z - z_0) = (1 + x) / (1 - x)`, the spherical part of the
++//! crossing function and the arc have power series in `x`, whose coefficients follow from linear
++//! recurrences. Their singular points lie on the circle `|x| = 1`, and a window reaches only to
++//! `|x| = 0.112`, so sixteen terms are sufficient. All sixteen samples of a window therefore follow
++//! from a few vector operations, without elementary functions.
+ //!
+-//! - *First use*: the piece ends at two of the special arcs, where the curves are known. Five samples
+-//!   merge at each end. This gives the crossing to `1e-3` rad or better, usually to `1e-9` rad.
+-//! - The curves are evaluated once at this place, from differences to the starts of both lines, so that
+-//!   the rounding errors are proportional to the distances.
+-//! - *Second use*: seven samples merge at this place. The result certifies itself: the bound for
+-//!   functions that are real only at real points contains nothing but the distance in `F` to the
+-//!   crossing, its rate, and its distance to the critical values. If the checks at the end of
+-//!   [`solve`] hold, the error on WGS84 is below `2e-17` rad before rounding.
++//! The samples are measured from the middle of the window. The crossing function in the middle, and
++//! the position and the lengths of the crossing, are computed from differences to the starts of both
++//! lines, so that their rounding errors are proportional to the distances.
+ //!
+ //! Pairs outside of the general case (meridians, parallels, the equator, near contacts, distant
+-//! crossings) and results that fail these checks are reported in a bit mask and left to the scalar
+-//! solver. A single pair uses one lane. The operations and their order are the same, and so are the
++//! crossings) are reported in a bit mask and left to the scalar solver. A single pair uses one lane,
++//! and its samples take all lanes. The operations and their order are the same, and so are the
+ //! results.
+ //!
+ //! The large stages are inlined only in optimized builds. Without optimization every intermediate
+@@ -42,10 +36,8 @@
+ //! vector code contains no closures, because these are compiled without the vector instructions
+ //! unless the compiler inlines them.
+ 
+-use core::f64::consts::{FRAC_2_PI, FRAC_PI_2, FRAC_PI_4, LN_2, PI, TAU};
++use core::f64::consts::{FRAC_2_PI, FRAC_PI_2, PI, TAU};
+ 
+-use super::crossing_samples::{atanh_ratio, two_sum};
+-use super::rhumb_geodesic::{GeodRhumbHit, SegmentIntersections};
+ use crate::constants::{DEG2RAD, RAD2DEG};
+ use crate::ellipsoid::EllipsoidParams;
+ use crate::geodesic::inverse_samples::{InverseSeries, inverse_samples_simd};
+@@ -54,14 +46,20 @@
+     ELL_CUSTOM, GeodSimdParams, MODE_START, a1m1_a2m1_simd, a3f_simd, ang_diff_wrapped_simd,
+     c1f_simd, c1pf_simd, c3f_simd, inverse_lanes_simd, wrap180_fast_simd,
+ };
+-use crate::rhumb::batch::{convert_aux_simd, dclenshaw_eval6_simd, dsinc_from_cs_simd};
++use crate::rhumb::batch::{
++    add_lon_wrap180_simd, convert_aux_simd, dclenshaw_eval6_simd, dsinc_from_cs_simd,
++};
+ use crate::simd::math::{
+-    CBRT_ROUGH_EVEN_COEFFS, CBRT_ROUGH_ODD_COEFFS, RAD2DEG_LO, asinh_fast, atan2_rad_pair_simd,
+-    atan2_rad_simd, atan2d_lat_turned_simd, clenshaw_sin2_simd, estrin8, half_ln_ratio,
++    ATAN_CRUDE_COEFFS, ATAN_LIGHT_COEFFS, ATANH_LIGHT_COEFFS, CBRT_WIDE_EVEN_COEFFS,
++    CBRT_WIDE_ODD_COEFFS, CHEB16_NODES, CHEB16_WEIGHTS, asinh_fast, atan2_rad_pair_simd,
++    atan2_rad_simd, atan2d_lat_simd, clenshaw_sin2_simd, estrin8, half_ln_ratio, ln_pos,
+     norm2_pair_simd, norm2_simd, sincos_rad_simd, sincosd_lat_simd, sincosd_simd,
+ };
+ use crate::simd::{SimdF64, SimdKernel, dispatch, dispatch_single};
+ 
++use super::crossing_samples::{atanh_ratio, two_sum};
++use super::rhumb_geodesic::{GeodRhumbHit, SegmentIntersections};
++
+ /// Pairs per block.
+ pub(super) const BLOCK: usize = 64;
+ /// Half revolutions of the geodesic that are searched, counted from the one with its start.
+@@ -81,18 +79,30 @@
+ const SEGMENT_PIECES: usize = 4 * SEGMENT_TURNS;
+ /// Half revolutions up to which the start of a forward query may be away.
+ const FAR_TURNS: f64 = 1000.0;
+-/// Scale of the cubic equation below which a pair is left to the scalar solver. Close to triple
+-/// contact it is the difference of nearly equal numbers.
+-const TRIPLE: f64 = 1e-12;
+-/// Longest piece of a geodesic, in the coordinate `z`, whose crossing follows from its two ends.
+-const PIECE_MAX: f64 = 3.0;
+-/// Distance from the vertex, in `z`, below which a critical arc ends the pieces on both of its sides.
+-const NEXT_TO_VERTEX: f64 = 0.5;
+-/// Largest distance in `F` from the first result to the crossing, divided by the rate of `F` there.
+-const STEP_MAX: f64 = 1.4e-3;
+-/// Smallest ratio of the distances in `F` from the first result to the critical values at the ends of
+-/// its piece and to the crossing.
+-const CLEARANCE: f64 = 512.0;
++/// Scale of the cubic equation for flat loxodromes below which the samples are computed one by one
++/// from the nearest reference point. Close to triple contact they are differences of nearly equal
++/// numbers.
++const DELICATE: f64 = 5e-3;
++/// Terms of the power series.
++const TERMS: usize = 16;
++/// Experiment of Appendix D.8: this many steps of Newton's method instead of the samples.
++/// `NEWTON_STEPS=0` keeps the samples.
++const NEWTON: usize = match option_env!("NEWTON_STEPS") {
++    Some(s) => (s.as_bytes()[0] - b'0') as usize,
++    None => 0,
++};
++/// Start of the steps: the chord between the ends of the window, or the parabola through its ends
++/// and its middle (`NEWTON_START=2`).
++const PARABOLA: bool = match option_env!("NEWTON_START") {
++    Some(s) => s.as_bytes()[0] == b'2',
++    None => false,
++};
++/// Longest window in the coordinate `z`. Two of them cover a quarter turn of a geodesic that runs
++/// close to the equator.
++const WINDOW_MAX: f64 = 0.4408;
++/// Shift of a window with samples close to the critical arc. The shifted window is longer by twice
++/// this amount, and at most 0.45.
++const SHIFT: f64 = 0.0046;
+ /// Low part of `pi`.
+ const PI_LO: f64 = 1.224_646_799_147_353_2e-16;
+ /// Low part of `pi / 180`.
+@@ -106,7 +116,7 @@
+ type Columns<const W: usize, const N: usize> = [[f64; N]; W];
+ 
+ /// Fields of [`Pair`].
+-const FIELDS: usize = 52;
++const FIELDS: usize = 71;
+ 
+ /// A structure of vectors that can be stored in columns, one column per field.
+ macro_rules! lanes {
+@@ -194,29 +204,54 @@
+         psi_v,
+         lam_c,
+         psi_c,
+-        /// Ellipsoidal part of the isometric latitude at the vertex.
+-        vertex_psi,
+-        /// `2 tan(alpha_0 / 2)` and `k = tan(alpha_0 / 2)^2`.
++        /// `2 tan(alpha_0 / 2)`, `k = tan(alpha_0 / 2)^2`, `1 + k`, `1 - k^2`.
+         t2,
+         k,
++        one_plus_k,
++        one_minus_k2,
++        /// `|T|`.
++        slope,
+         /// Function `Y`: 0 for `F` itself, 1 and 2 for the cubic root below and above triple contact.
+         variable,
+-        /// Scale of the cubic equation, and its reciprocal.
+-        scale,
++        /// `1 / scale` for the cubic root below, `1 / (2 scale)` above triple contact, and `scale`.
+         inv_scale,
+-        /// Critical arc: `z`, `exp(z)`, `sinh(z)`, and `cos(beta)^2`.
+-        z_c,
++        scale,
++        /// Critical arc: `p = tan(chi / 2) / tan(alpha_0 / 2)` and `exp(z)`.
++        pc,
+         exp_c,
+-        critical_s,
+-        critical_b,
+-        /// Node: `z`, `exp(z)`, `exp(-z)`, and `sinh(z)`.
+-        z_n,
++        /// `exp(z)` at the node.
+         exp_n,
+-        exp_v,
+-        node_s,
+-        /// `F` from the origin of the cubic equation, at the vertex and at the node beyond it.
++        /// Reference points of the addition theorems.
++        vertex_psi,
++        node_p,
++        node_c,
++        critical_a,
++        critical_b,
++        critical_c,
++        critical_lam,
++        critical_psi,
++        /// `Y`-origin minus reference, for the vertex and for the node of either side.
+         offset_vertex,
+-        offset_node,
++        offset_node_folded,
++        offset_node_plain,
++        /// Number of windows, half width of a window in `x`, and `exp(length / 2)`.
++        windows,
++        half,
++        growth,
++        /// Reciprocal positions `exp(-z)` of the singular points.
++        inv_r,
++        inv_rt,
++        /// Factor of the derivative of the isometric latitude.
++        psi_rate,
++        /// Series of the ellipsoidal longitude, by powers of `cos(2 chi)`.
++        j0,
++        j1,
++        j2,
++        j3,
++        j4,
++        /// `c0^2`, and `|T| c0`.
++        c02,
++        slope_c0,
+     }
+ }
+ 
+@@ -259,6 +294,8 @@
+     m_per_mu: S,
+     /// Distance between neighboring sheets at the critical arc (m).
+     sheet_width: S,
++    /// The pair is close to triple contact.
++    delicate: S::Mask,
+     /// Expansion parameter of the series of the geodesic.
+     eps: S,
+ }
+@@ -287,6 +324,42 @@
+ // Elementary functions
+ // ---------------------------------------------------------------------------
+ 
++/// `exp(x)` for `0 <= x <= 0.25`.
++#[inline(always)]
++fn exp_small<S: SimdF64>(x: S) -> S {
++    const LOW: [f64; 8] = [
++        1.0 / 2.0,
++        1.0 / 6.0,
++        1.0 / 24.0,
++        1.0 / 120.0,
++        1.0 / 720.0,
++        1.0 / 5_040.0,
++        1.0 / 40_320.0,
++        1.0 / 362_880.0,
++    ];
++    let x2 = x.mul(x);
++    let x4 = x2.mul(x2);
++    let high = x.fma(
++        x.fma(S::splat(1.0 / 479_001_600.0), S::splat(1.0 / 39_916_800.0)),
++        S::splat(1.0 / 3_628_800.0),
++    );
++    let sum = x4.mul(x4).fma(high, estrin8(x, x2, x4, &LOW));
++    S::splat(1.0).add(x2.fma(sum, x))
++}
++
++/// Estrin evaluation of a polynomial of degree 11 from the powers of `x`.
++#[inline(always)]
++fn estrin12<S: SimdF64>(x: S, x2: S, x4: S, x8: S, c: &[f64; 12]) -> S {
++    let c01 = x.fma(S::splat(c[1]), S::splat(c[0]));
++    let c23 = x.fma(S::splat(c[3]), S::splat(c[2]));
++    let c45 = x.fma(S::splat(c[5]), S::splat(c[4]));
++    let c67 = x.fma(S::splat(c[7]), S::splat(c[6]));
++    let c89 = x.fma(S::splat(c[9]), S::splat(c[8]));
++    let cab = x.fma(S::splat(c[11]), S::splat(c[10]));
++    let low = x4.fma(x2.fma(c67, c45), x2.fma(c23, c01));
++    x8.fma(x2.fma(cab, c89), low)
++}
++
+ /// Integral of the isometric latitude's ellipsoidal part, `x` = sine of the reduced latitude.
+ #[inline(always)]
+ fn iso_series<S: SimdF64>(iso: &[f64; 8], x: S) -> S {
+@@ -301,15 +374,6 @@
+     convert_aux_simd(c_mu_phi, y, x, x.sub(y).mul(x.add(y)), x.mul(y))
+ }
+ 
+-/// Natural logarithm of `2^k (1 + s) / (1 - s)`, `|s| <= 0.172`, with an error of `3e-8`.
+-#[inline(always)]
+-fn ln_rough<S: SimdF64>(k: S, s: S) -> S {
+-    let w = s.mul(s);
+-    let high = w.fma(S::splat(1.0 / 7.0), S::splat(0.2));
+-    let sum = w.fma(w.fma(high, S::splat(1.0 / 3.0)), S::splat(1.0));
+-    k.fma(S::splat(LN_2), s.add(s).mul(sum))
+-}
+-
+ /// Largest integer that is not larger than `x`, and smallest one that is not smaller.
+ #[inline(always)]
+ fn floor<S: SimdF64>(x: S) -> S {
+@@ -363,6 +427,7 @@
+ fn setup<S: SimdF64>(lines: &Lines<S>, shape: &Shape) -> (Pair<S>, Search<S>, S::Mask) {
+     let (ell, geod) = (shape.ell, shape.geod);
+     let (zero, one, two) = (S::splat(0.0), S::splat(1.0), S::splat(2.0));
++    let half = S::splat(0.5);
+     let (lat_g, lon_g, sa1, ca1) = (lines.lat_g, lines.lon_g, lines.sa_g, lines.ca_g);
+     let (lat_r, lon_r, s_r, c_r) = (lines.lat_r, lines.lon_r, lines.sa_r, lines.ca_r);
+ 
+@@ -436,7 +501,7 @@
+     let (start_s, start_c) = (north.mul(ss1), cs1.abs());
+     let (start_x, start_lam, start_series, start_b1) =
+         along_geodesic(start_s, start_c, s0, a3, &c1, &c3);
+-    let (x_c, lam_c, _, b1_c) = along_geodesic(ss_c, cs_c, s0, a3, &c1, &c3);
++    let (x_c, lam_c, series_c, b1_c) = along_geodesic(ss_c, cs_c, s0, a3, &c1, &c3);
+     let (x_l, lam_l, _, b1_l) = along_geodesic(ss_l, cs_l, s0, a3, &c1, &c3);
+     let quarter = S::splat(FRAC_PI_2);
+     let lam_v = a3.fma(quarter, quarter);
+@@ -472,12 +537,23 @@
+     let k_start = tan.mul(north).fma(psi12, lam0).neg().mul(inv_tau);
+     let cost_start = m_per_mu.mul(mu_g.sub(mu_r).abs());
+ 
+-    // The two standard quarter turns, tan(chi / 2) = sqrt(k) sinh(z)
+-    let t = s0.div(one.add(c0));
++    // The two standard quarter turns
++    let opc = one.add(c0);
++    let t = s0.div(opc);
+     let k = t.mul(t);
+-    let node_s = one.add(c0).mul(inv_s0);
+-    let root = one.add(one.add(k).sqrt());
+-    let exp_n = root.mul(node_s);
++    let one_plus_k = one.add(k);
++    let inv_opc = one.div(opc);
++    let one_minus_k = two.mul(c0).mul(inv_opc);
++    let one_minus_k2 = one_minus_k.mul(two.mul(inv_opc));
++    let inv_t = opc.mul(inv_s0);
++    let kr = one.add(one_minus_k2.sqrt());
++    let inv_r = k.div(kr);
++    let inv_rt = t.div(one.add(one_minus_k.sqrt()));
++    let exp_n = one.add(one_plus_k.sqrt()).mul(inv_t);
++    let length = ln_pos(exp_n);
++    let windows = ceil(length.mul(S::splat(1.0 / WINDOW_MAX))).max(one);
++    let growth = exp_small(half.mul(length).div(windows));
++    let half_width = growth.sub(one).div(growth.add(one));
+ 
+     // The function Y
+     let limit = S::splat(FRAC_2_PI).mul(asinh_fast(s0.mul(inv_c0)));
+@@ -493,20 +569,22 @@
+     )
+     .max(S::splat(1e-60));
+     let variable = S::select(has_critical, two, S::select(monotone, one, zero));
++    let inv_scale = S::select(has_critical, half, one).div(scale);
+ 
+     // Critical arc: tan(chi_c / 2) = sin(chi_c) / (1 + cos(chi_c)), chi_c = pi / 2 - sigma_c
+-    let critical_s = cs_c.div(one.add(ss_c)).mul(node_s);
+-    let exp_c = critical_s.add(critical_s.fma(critical_s, one).sqrt());
+-
+-    // Reciprocals and logarithms, which need no high accuracy
+-    let ((k_n, m_n), (k_c, m_c)) = (exp_n.ln_pos_split(), exp_c.ln_pos_split());
+-    let (den_n, den_c) = (m_n.add(one), m_c.add(one));
+-    let (d12, d34) = (den_n.mul(den_c), root.mul(scale));
+-    let inv = one.div(d12.mul(d34));
+-    let (i12, i34) = (d34.mul(inv), d12.mul(inv));
+-    let z_n = ln_rough(k_n, m_n.sub(one).mul(den_c.mul(i12)));
+-    let z_c = ln_rough(k_c, m_c.sub(one).mul(den_n.mul(i12)));
++    let half_tan = cs_c.div(one.add(ss_c));
++    let pc = half_tan.mul(inv_t);
++    let critical_c = pc.fma(pc, one);
++    let exp_c = pc.add(critical_c.sqrt());
++    // Both critical arcs next to the node are too close for windows around one of them
++    let close = exp_c.mul(growth).mul(S::splat(1.16)).cmp_gt(exp_n);
++    let delicate = S::mask_or(
++        S::mask_and(has_critical, close),
++        S::mask_and(monotone, scale.cmp_lt(S::splat(DELICATE))),
++    );
+ 
++    let twice_a3 = two.mul(a3);
++    let four = S::splat(4.0);
+     let pair = Pair {
+         east,
+         north,
+@@ -544,23 +622,42 @@
+         psi_v,
+         lam_c,
+         psi_c,
+-        vertex_psi,
+         t2: two.mul(t),
+         k,
++        one_plus_k,
++        one_minus_k2,
++        slope,
+         variable,
++        inv_scale,
+         scale,
+-        inv_scale: root.mul(i34),
+-        z_c,
++        pc,
+         exp_c,
+-        critical_s,
+-        critical_b: cb_c.mul(cb_c),
+-        z_n,
+         exp_n,
+-        // 1 / exp(z) = sqrt(k) / (1 + sqrt(1 + k))
+-        exp_v: t.mul(scale.mul(i34)),
+-        node_s,
++        vertex_psi,
++        node_p: inv_t,
++        node_c: inv_t.fma(inv_t, one),
++        critical_a: one.sub(half_tan).mul(one.add(half_tan)),
++        critical_b: k.mul(half_tan).fma(half_tan, one),
++        critical_c,
++        critical_lam: quarter.sub(series_c),
++        critical_psi,
+         offset_vertex: slope.fnmadd(psi_v.sub(psi_c), lam_v.sub(lam_c)),
+-        offset_node: slope.fma(psi_c, two.fmsub(lam_v, lam_c)),
++        offset_node_folded: slope.fmsub(psi_c, lam_c),
++        offset_node_plain: slope.fma(psi_c, two.fmsub(lam_v, lam_c)),
++        windows,
++        half: half_width,
++        growth,
++        inv_r,
++        inv_rt,
++        psi_rate: slope.mul(one_minus_k2).mul(S::splat(8.0)).div(kr.mul(kr)),
++        // sum_l (-1)^l C3_l sin(2 l chi) = 2 sin(chi) cos(chi) sum_i j_i cos(2 chi)^i / (2 a3)
++        j0: twice_a3.mul(c3[2].sub(c3[0].add(c3[4]))),
++        j1: twice_a3.mul(two.fmsub(c3[1], four.mul(c3[3]))),
++        j2: twice_a3.mul(S::splat(12.0).fmsub(c3[4], four.mul(c3[2]))),
++        j3: twice_a3.mul(S::splat(8.0)).mul(c3[3]),
++        j4: twice_a3.mul(S::splat(-16.0)).mul(c3[4]),
++        c02: c0.mul(c0),
++        slope_c0: slope.mul(c0),
+     };
+     let search = Search {
+         has_critical,
+@@ -581,6 +678,7 @@
+         mu0,
+         m_per_mu,
+         sheet_width: S::splat(TAU * ell.a).mul(c_abs).mul(cb_c),
++        delicate,
+         eps,
+     };
+ 
+@@ -595,10 +693,7 @@
+     general = S::mask_and(general, lon_r.abs().cmp_lt(far));
+     let coincident = S::mask_and(lat_g.cmp_eq(lat_r), dl.cmp_eq(zero));
+     general = S::mask_andnot(general, coincident);
+-    general = S::mask_andnot(
+-        general,
+-        S::mask_and(variable.cmp_ne(zero), scale.cmp_lt(S::splat(TRIPLE))),
+-    );
++    general = S::mask_and(general, windows.cmp_le(S::splat(127.0)));
+     (pair, search, general)
+ }
+ 
+@@ -917,7 +1012,7 @@
+     let inv_cb = S::splat(1.0).div(cb);
+     let psi = asinh_fast(sb.mul(inv_cb)).sub(iso_series(iso, sb));
+     // The rate of K along the arc is at most (s0 + |T| c0 cos(sigma)) / cos(beta)^2
+-    let rate = p.tan.abs().fma(cc, p.s0).mul(inv_cb.mul(inv_cb));
++    let rate = p.slope.fma(cc, p.s0).mul(inv_cb.mul(inv_cb));
+     (lam, psi, rate, cb)
+ }
+ 
+@@ -976,7 +1071,7 @@
+     );
+     // Rounding errors of `K` and of the arc
+     let guard = S::splat(4e-16)
+-        .fma(p.tan.abs(), S::splat(2e-15).fma(rate, S::splat(1e-12)))
++        .fma(p.slope, S::splat(2e-15).fma(rate, S::splat(1e-12)))
+         .mul(m0.abs().fma(S::splat(4.0), S::splat(4.0)));
+     let n_x = k_x.round_ties_even();
+     let near = k_x.sub(n_x).abs().cmp_le(guard);
+@@ -1195,26 +1290,48 @@
+ // Crossings
+ // ---------------------------------------------------------------------------
+ 
+-/// `F` of the crossing on the sheet `n`, from a special arc of the half revolution `m` that is given
+-/// by its longitude from the node and by its isometric latitude. Only the two largest terms need an
+-/// exact sum.
++/// Reference point `p = tan(chi / 2) / tan(alpha_0 / 2)` of the addition theorems, and the
++/// `Y`-origin minus the reference.
++struct Reference<S> {
++    p: S,
++    a: S,
++    b: S,
++    c: S,
++    lam: S,
++    psi: S,
++}
++
++/// `F` at a special arc of the half revolution `m`, given by its longitude from the node and its
++/// isometric latitude. Whole turns are removed before anything is rounded.
+ #[inline(always)]
+-fn from_special_arc<S: SimdF64>(p: &Pair<S>, m: S, lam: S, psi: S, n: S) -> S {
++fn residual<S: SimdF64>(p: &Pair<S>, m: S, lam: S, psi: S, n: S) -> S {
+     let pi = S::splat(PI);
+     let half_turns = n.fnmadd(S::splat(2.0), m);
+-    let (turns, climb) = (half_turns.mul(pi), p.tan.mul(psi.sub(p.psi0)));
+-    let low = half_turns.fma(S::splat(PI_LO), half_turns.fmsub(pi, turns));
+-    let (sum, error) = two_sum(turns, climb.neg());
+-    let rest = lam
+-        .sub(p.start_lam)
+-        .add(m.fma(p.a3.mul(pi), low.sub(p.lam0_lo)));
+-    sum.sub(p.lam0).add(rest.add(error))
++    let mut sum = half_turns.mul(pi);
++    let mut low = half_turns
++        .fma(S::splat(PI_LO), half_turns.fmsub(pi, sum))
++        .sub(p.lam0_lo);
++    let terms = [
++        lam,
++        p.start_lam.neg(),
++        p.lam0.neg(),
++        p.tan.mul(psi.sub(p.psi0)).neg(),
++        m.mul(p.a3.mul(pi)),
++    ];
++    let mut i = 0;
++    while i < 5 {
++        let (next, error) = two_sum(sum, terms[i]);
++        low = low.add(error);
++        sum = next;
++        i += 1;
++    }
++    sum.add(low)
+ }
+ 
+ /// `F` at a point of the half revolution `m`, given by its differences from the starts of both lines:
+ /// longitude on the auxiliary sphere, ellipsoidal part of the longitude, and isometric latitude.
+ #[inline(always)]
+-fn from_both_starts<S: SimdF64>(p: &Pair<S>, m: S, omg: S, lam_ell: S, psi: S, n: S) -> S {
++fn residual_from_start<S: SimdF64>(p: &Pair<S>, m: S, omg: S, lam_ell: S, psi: S, n: S) -> S {
+     let pi = S::splat(PI);
+     let half_turns = n.fnmadd(S::splat(2.0), m);
+     let mut sum = half_turns.mul(pi);
+@@ -1235,258 +1352,195 @@
+     sum.add(low)
+ }
+ 
+-/// A place on a quarter turn: `z`, `exp(z)`, `sinh(z)`, `cosh(z)`, the value of `F` from the origin of
+-/// the cubic equation, and `cos(beta)^2`.
+-#[derive(Copy, Clone)]
+-struct Place<S> {
+-    z: S,
+-    e: S,
+-    s: S,
+-    c: S,
+-    u: S,
+-    b: S,
+-}
+-
+-impl<S: SimdF64> Place<S> {
+-    #[inline(always)]
+-    fn either(mask: S::Mask, a: &Self, b: &Self) -> Self {
+-        Self {
+-            z: S::select(mask, a.z, b.z),
+-            e: S::select(mask, a.e, b.e),
+-            s: S::select(mask, a.s, b.s),
+-            c: S::select(mask, a.c, b.c),
+-            u: S::select(mask, a.u, b.u),
+-            b: S::select(mask, a.b, b.b),
+-        }
+-    }
+-
+-    /// The place in the middle between two others. It is at least 1 away from the vertex, where a few
+-    /// terms of the series in `exp(-|z|)` suffice for an error below `3e-5`.
+-    #[inline(always)]
+-    fn between(q: &Pair<S>, a: &Self, b: &Self, iso: &[f64; 8]) -> Self {
+-        let (one, half, two) = (S::splat(1.0), S::splat(0.5), S::splat(2.0));
+-        let third = S::splat(1.0 / 3.0);
+-        let z = half.mul(a.z.add(b.z));
+-        let e = a.e.mul(b.e).sqrt();
+-        let inv = one.div(e);
+-        let (s, c) = (half.mul(e.sub(inv)), half.mul(e.add(inv)));
+-
+-        // Isometric latitude on the sphere: ln(cosh(z)) - ln(1 + k^2 sinh(z)^2) / 2
+-        let small = e.min(inv);
+-        let x = small.mul(small);
+-        let log = x.mul(x.fma(x.fma(x.fma(S::splat(-0.25), third), half.neg()), one));
+-        let ks = q.k.mul(s);
+-        let y = ks.mul(ks);
+-        let near = z.abs().sub(S::splat(LN_2)).add(log);
+-        let psi = near.sub(half.mul(y).mul(half.fnmadd(y, one)));
+-
+-        // Longitude on the sphere: atan(sinh(z)) + atan(k sinh(z))
+-        let seventh = S::splat(-1.0 / 7.0);
+-        let far = small.mul(x.fma(x.fma(x.fma(seventh, S::splat(0.2)), third.neg()), one));
+-        let slow = ks.mul(y.fma(S::splat(0.2).fmsub(y, third), one));
+-        let lam = two.fnmadd(far, S::splat(FRAC_PI_2)).copysign(z).add(slow);
+-
+-        // Leading terms of the ellipsoid
+-        let ks2 = ks.mul(s);
+-        let sb = q.c0.mul(one.sub(ks2).div(one.add(ks2)));
+-        let sb2 = sb.mul(sb);
+-        let series = sb.mul(sb2.fma(S::splat(iso[1]), S::splat(iso[0])));
+-        let t = half.mul(q.t2).mul(s);
+-        let t2 = t.mul(t);
+-        let chi = two.mul(t).mul(t2.fma(
+-            t2.fma(S::splat(0.0796), S::splat(-0.2886)),
+-            S::splat(0.9952),
+-        ));
+-        let climb = q.tan.abs().mul(psi.sub(q.vertex_psi.sub(series)));
+-        Self {
+-            z,
+-            e,
+-            s,
+-            c,
+-            u: climb.sub(q.a3.fma(chi, lam)).add(q.offset_vertex),
+-            b: one.sub(sb2),
+-        }
+-    }
+-}
++/// `|T| (psi_v - psi) -+ (Lambda_v - Lambda)` at `p = n / d` minus its value at the reference, and
++/// `chi` with its sine and cosine, and `chi + sum_l (-1)^l C3_l sin(2 l chi)`.
++#[cfg_attr(not(debug_assertions), inline(always))]
++fn crossing_function<S: SimdF64>(
++    q: &Pair<S>,
++    r: &Reference<S>,
++    n: S,
++    d: S,
++    iso: &[f64; 8],
++) -> (S, [S; 4]) {
++    let (n2, d2, nd) = (n.mul(n), d.mul(d), n.mul(d));
++    let dp = r.p.fnmadd(d, n);
++    let e = q.k.fnmadd(n2, d2);
++    let g = q.k.fma(n2, d2);
++
++    // Longitude on the sphere: atan(p) + atan(k p) minus its value at the reference
++    let y = q.one_plus_k.mul(dp).mul(q.k.mul(r.p).fma(n, d));
++    let x = e.fma(r.a, q.one_plus_k.mul(q.one_plus_k).mul(r.p).mul(nd));
++    let sx_g = q.t2.mul(nd);
++    let (dom, chi) = atan2_rad_pair_simd(y, x, sx_g, e);
++
++    // Isometric latitude on the sphere: (1/2) ln((1 + p^2) / (1 + k^2 p^2)) minus its value at the
++    // reference
++    let dpsi = half_ln_ratio(
++        d2.add(n2).mul(r.b),
++        q.k.mul(q.k).fma(n2, d2).mul(r.c),
++        q.one_minus_k2.mul(dp).mul(r.p.fma(d, n)),
++    );
+ 
+-/// A piece of the geodesic without another crossing of the same sheet.
+-struct Piece<S: SimdF64> {
+-    /// Both ends. `special` marks a critical arc at the second one.
+-    first: Place<S>,
+-    second: Place<S>,
+-    special: S::Mask,
+-    /// `z` of the second end minus `z` of the first one.
+-    length: S,
+-    /// `F` of the crossing from the origin of the cubic equation.
+-    target: S,
+-}
+-
+-/// Direction of a quarter turn in the reflected picture.
+-struct Quarter<S: SimdF64> {
+-    /// `1` if the quarter turn begins at its node, and `-1` if it ends there.
+-    dir: S,
+-    /// `1` on the quarter turns with a critical arc, or where it would be for steeper loxodromes.
+-    plus: S,
+-    /// Parity of the half revolution.
+-    parity: S,
+-    /// Between the node and the critical arc.
+-    inner: S::Mask,
++    // Ellipsoidal terms
++    let inv = S::splat(1.0).div(g);
++    let (sx, cx) = (sx_g.mul(inv), e.mul(inv));
++    let two = S::splat(2.0);
++    let ar = two.mul(cx.sub(sx)).mul(cx.add(sx));
++    let c3 = [q.c3_1.neg(), q.c3_2, q.c3_3.neg(), q.c3_4, q.c3_5.neg()];
++    let lam = chi.add(clenshaw_sin2_simd(two.mul(sx).mul(cx), ar, &c3));
++    let psi = iso_series(iso, q.c0.mul(cx));
++    let dpsi = dpsi.add(psi.sub(r.psi));
++    let dlam = q.a3.fma(lam.sub(r.lam), dom);
++    (q.slope.fmsub(dpsi, dlam), [chi, sx, cx, lam])
+ }
+ 
+-/// The piece with the crossing on the sheet `n`.
+-///
+-/// A crossing lies between two of the special arcs of its quarter turn: vertex, critical arc, and
+-/// node. If the critical arc is close to the vertex, it ends the pieces on both of its sides, and the
+-/// other one reaches to the node beyond the vertex. Pieces longer than [`PIECE_MAX`] are halved.
+-#[inline(always)]
+-fn piece<S: SimdF64>(q: &Pair<S>, m: S, side: S, n: S, iso: &[f64; 8]) -> (Quarter<S>, Piece<S>) {
+-    let (zero, one, two) = (S::splat(0.0), S::splat(1.0), S::splat(2.0));
+-    let ahead = side.cmp_gt(zero);
+-    let dir = S::select(ahead, one, one.neg());
+-    let vertex = S::select(ahead, m, m.sub(one));
+-    let (parity, parity_v) = (sign_of_parity(m), sign_of_parity(vertex));
+-    let upward = one.copysign(q.tan);
+-    let plus = parity.mul(upward);
+-    let folded = plus.cmp_gt(zero);
+-    let double = q.variable.cmp_eq(two);
+-    let critical = S::mask_and(folded, double);
+-    let inner = S::mask_and(side.abs().cmp_lt(S::splat(1.5)), critical);
+-
+-    let sign = parity_v.mul(upward).neg();
+-    let seen = sign.mul(from_special_arc(
+-        q,
+-        S::select(critical, m, vertex),
+-        S::select(critical, dir.mul(q.lam_c), q.lam_v),
+-        S::select(
+-            critical,
+-            dir.mul(parity).mul(q.psi_c),
+-            parity_v.mul(q.psi_v),
++/// [`crossing_function`] with a relative error of about `1e-8`, which suffices to find the window.
++#[inline(always)]
++fn crossing_function_light<S: SimdF64>(
++    q: &Pair<S>,
++    r: &Reference<S>,
++    n: S,
++    d: S,
++    iso: &[f64; 8],
++) -> S {
++    let one = S::splat(1.0);
++    let half = S::splat(0.5);
++    let (n2, d2, nd) = (n.mul(n), d.mul(d), n.mul(d));
++    let dp = r.p.fnmadd(d, n);
++    let e = q.k.fnmadd(n2, d2);
++    let g = q.k.fma(n2, d2);
++
++    // Longitude, |angle| <= pi / 2
++    let y = q.one_plus_k.mul(dp).mul(q.k.mul(r.p).fma(n, d));
++    let x = e.fma(r.a, q.one_plus_k.mul(q.one_plus_k).mul(r.p).mul(nd));
++    let ay = y.abs();
++    let swap = ay.cmp_gt(x);
++    let (small, large) = (S::select(swap, x, ay), S::select(swap, ay, x));
++    let upper = small.cmp_gt(large.mul(S::splat(0.414_213_562)));
++    let y1 = S::select(upper, small.sub(large), small);
++    let x1 = S::select(upper, small.add(large), large);
++
++    // Arc, |chi| <= pi / 2, for the ellipsoidal terms only
++    let as_g = q.t2.mul(nd);
++    let ac = as_g.abs();
++    let swap2 = ac.cmp_gt(e);
++    let (small2, large2) = (S::select(swap2, e, ac), S::select(swap2, ac, e));
++    let upper2 = small2.cmp_gt(large2.mul(S::splat(0.414_213_562)));
++    let y2 = S::select(upper2, small2.sub(large2), small2);
++    let x2 = S::select(upper2, small2.add(large2), large2);
++
++    // Isometric latitude
++    let a = d2.add(n2).mul(r.b);
++    let b = q.k.mul(q.k).fma(n2, d2).mul(r.c);
++    let (ka, ma) = a.ln_pos_split();
++    let (kb, mb) = b.ln_pos_split();
++    let kk = ka.sub(kb);
++    let same = kk.cmp_eq(S::splat(0.0));
++    let diff = q.one_minus_k2.mul(dp).mul(r.p.fma(d, n));
++    let y3 = S::select(same, diff, ma.sub(mb));
++    let x3 = S::select(same, a.add(b), ma.add(mb));
++
++    // Four quotients from one division
++    let (x12, x3g) = (x1.mul(x2), x3.mul(g));
++    let inv = one.div(x12.mul(x3g));
++    let (i12, i3g) = (x3g.mul(inv), x12.mul(inv));
++    let u1 = y1.mul(x2).mul(i12);
++    let u2 = y2.mul(x1).mul(i12);
++    let u3 = y3.mul(g).mul(i3g);
++    let cx = e.mul(x3).mul(i3g);
++
++    let quarter = S::splat(core::f64::consts::FRAC_PI_4);
++    let w1 = u1.mul(u1);
++    let v1 = w1.mul(w1);
++    let a = &ATAN_LIGHT_COEFFS;
++    let p1 = v1.fma(
++        v1.fma(
++            w1.fma(S::splat(a[5]), S::splat(a[4])),
++            w1.fma(S::splat(a[3]), S::splat(a[2])),
+         ),
+-        n,
+-    ));
+-    let target = S::select(critical, seen.abs(), seen.add(q.offset_vertex));
+-
+-    let close = S::mask_and(double, q.z_c.cmp_lt(S::splat(NEXT_TO_VERTEX)));
+-    let close = S::mask_andnot(close, inner);
+-    let beyond = S::mask_or(close, S::mask_not(folded));
+-    let there = S::select(beyond, one.neg(), one);
+-    let node = Place {
+-        z: there.mul(q.z_n),
+-        e: S::select(beyond, q.exp_v, q.exp_n),
+-        s: there.mul(q.node_s),
+-        c: q.exp_n.sub(q.node_s),
+-        u: S::select(beyond, q.offset_node, S::select(double, q.scale, zero)),
+-        b: one,
+-    };
+-    let start = Place {
+-        z: zero,
+-        e: one,
+-        s: zero,
+-        c: one,
+-        u: q.offset_vertex,
+-        b: q.s0.mul(q.s0),
+-    };
+-    let contact = Place {
+-        z: q.z_c,
+-        e: q.exp_c,
+-        s: q.critical_s,
+-        c: q.exp_c.sub(q.critical_s),
+-        u: zero,
+-        b: q.critical_b,
+-    };
+-    let mut special = S::mask_or(critical, close);
+-    let mut first = Place::either(S::mask_or(inner, close), &node, &start);
+-    let mut second = Place::either(special, &contact, &node);
+-    let mut length = second.z.sub(first.z);
+-    loop {
+-        let long = length.abs().cmp_gt(S::splat(PIECE_MAX));
+-        if !S::any_true(long) {
+-            break;
+-        }
+-        let middle = Place::between(q, &first, &second, iso);
+-        let past = target
+-            .sub(middle.u)
+-            .mul(second.u.sub(middle.u))
+-            .cmp_gt(zero);
+-        first = Place::either(S::mask_and(long, past), &middle, &first);
+-        let before = S::mask_andnot(long, past);
+-        second = Place::either(before, &middle, &second);
+-        special = S::mask_andnot(special, before);
+-        length = second.z.sub(first.z);
+-    }
+-    let quarter = Quarter {
+-        dir,
+-        plus,
+-        parity,
+-        inner,
+-    };
+-    let piece = Piece {
+-        first,
+-        second,
+-        special,
+-        length,
+-        target,
+-    };
+-    (quarter, piece)
++        w1.fma(S::splat(a[1]), S::splat(a[0])),
++    );
++    let z = S::splat(0.0);
++    let angle = u1.fma(p1, S::select(upper, quarter, z));
++    let angle = S::select(swap, S::splat(FRAC_PI_2).sub(angle), angle);
++    let dom = angle.copysign(y);
++
++    let w2 = u2.mul(u2);
++    let a = &ATAN_CRUDE_COEFFS;
++    let p2 = w2.mul(w2).fma(
++        w2.fma(S::splat(a[3]), S::splat(a[2])),
++        w2.fma(S::splat(a[1]), S::splat(a[0])),
++    );
++    let arc = u2.fma(p2, S::select(upper2, quarter, z));
++    let arc = S::select(swap2, S::splat(FRAC_PI_2).sub(arc), arc);
++    let chi = arc.copysign(as_g);
++
++    let w3 = u3.mul(u3);
++    let v3 = w3.mul(w3);
++    let a = &ATANH_LIGHT_COEFFS;
++    let p3 = v3.fma(
++        v3.fma(
++            w3.fma(S::splat(a[5]), S::splat(a[4])),
++            w3.fma(S::splat(a[3]), S::splat(a[2])),
++        ),
++        w3.fma(S::splat(a[1]), S::splat(a[0])),
++    );
++    let sphere = kk
++        .mul(half)
++        .fma(S::splat(core::f64::consts::LN_2), u3.mul(p3));
++
++    // Leading ellipsoidal terms
++    let sb = q.c0.mul(cx);
++    let psi = sb.mul(sb.mul(sb).fma(S::splat(iso[1]), S::splat(iso[0])));
++    let dpsi = sphere.add(psi.sub(r.psi));
++    let dlam = q.a3.fma(chi.sub(r.lam), dom);
++    q.slope.fmsub(dpsi, dlam)
+ }
+ 
+-/// The function `Y`, a root `t` of `t^3 / 3 - t = 2 g / 3` above and of `t^3 / 3 + t = 2 g / 3` below
+-/// triple contact. `g` is `F` divided by its value at the critical arc, both from the node.
++/// Which cubic equation a lane has.
++#[derive(Copy, Clone)]
+ struct Cubic<S: SimdF64> {
+-    monotone: S::Mask,
+-    with_root: S::Mask,
+-    /// `g = inv_scale F - origin`.
++    /// `1 / scale` below, `1 / (2 scale)` above triple contact.
+     inv_scale: S,
+-    origin: S,
+-    /// `F = factor (t^3 / 3 + shift t)`, plus `t` if `Y` is `F` itself.
+-    factor: S,
+-    shift: S,
+-    plain: S,
++    /// One real root for every value (below triple contact).
++    monotone: S::Mask,
+ }
+ 
+-/// The number `(1 + s) / (1 - s) 2^e`, `s = num / den`, whose cube root gives the root of a cubic
+-/// equation. If there are three real roots, it is a power of `exp(3 i theta)`, `cos(3 theta) = g`.
++/// The number `(1 + s) / (1 - s) 2^e`, `s = num / den`, whose cube root gives the cubic variable.
+ struct CubeArgument<S: SimdF64> {
+     num: S,
+     den: S,
+     exponent: S,
++    /// Three real roots: the number is `exp(6 i theta)`, turned by multiples of a right angle.
+     three: S::Mask,
+     first: S::Mask,
+     second: S::Mask,
+ }
+ 
+ impl<S: SimdF64> Cubic<S> {
+-    #[inline(always)]
+-    fn of(q: &Pair<S>) -> Self {
+-        let (zero, one) = (S::splat(0.0), S::splat(1.0));
+-        let monotone = q.variable.cmp_eq(one);
+-        let double = q.variable.cmp_eq(S::splat(2.0));
+-        let with_root = S::mask_or(double, monotone);
+-        Self {
+-            monotone,
+-            with_root,
+-            inv_scale: q.inv_scale,
+-            origin: S::select(double, one, zero),
+-            factor: S::select(with_root, S::splat(1.5).mul(q.scale), zero),
+-            shift: S::select(double, one.neg(), one),
+-            plain: S::select(with_root, zero, one),
+-        }
+-    }
+-
++    /// With `g = u / scale`, the variable is the root of `r^3 + 3 r = 2 g` for `monotone` lanes,
++    /// which is `c - 1 / c`, `c^3 = g + sqrt(g^2 + 1)`.
++    ///
++    /// In all other lanes it is the root `d` of `d^2 (d + 3) = 4 v`, `v = u / (2 scale)`. For
++    /// `v > 1` this is `c + 1 / c - 1`, `c^3 = h + sqrt(h^2 - 1)`, `h = 2 v - 1`, and for `v <= 1` it
++    /// is `2 cos(2 theta -+ pi / 3) - 1`, `cos(6 theta) = 1 - 2 v`.
+     #[inline(always)]
+     fn argument(&self, u: S) -> CubeArgument<S> {
+         let one = S::splat(1.0);
+-        let g = u.fmsub(self.inv_scale, self.origin);
+-        let g2 = g.mul(g);
+-        let root = S::select(self.monotone, g2.add(one), g2.sub(one).abs()).sqrt();
+-        let three = S::mask_andnot(g.cmp_le(one), self.monotone);
+-        let (exponent, m) = S::select(three, one, g.add(root)).ln_pos_split();
+-        // Turn the angle to one of at most pi / 4
+-        let size = g.abs();
+-        let first = root.cmp_gt(size);
++        let g = u.mul(self.inv_scale);
++        let v = g.max(S::splat(0.0));
++        let root = S::select(self.monotone, g.fma(g, one), v.fnmadd(v, v).abs()).sqrt();
++        let three = S::mask_andnot(v.cmp_le(one), self.monotone);
++        let sin = root.add(root);
++        let cos = v.fnmadd(S::splat(2.0), one);
++        let cube = S::select(self.monotone, g.add(root), sin.sub(cos));
++        let (exponent, m) = S::select(three, one, cube).ln_pos_split();
++        // Turn exp(6 i theta) to an angle of at most pi / 4
++        let size = cos.abs();
++        let first = sin.cmp_gt(size);
+         let (x, y) = (
+-            S::select(first, root, size),
+-            S::select(first, g, root.copysign(g.neg())),
++            S::select(first, sin, size),
++            S::select(first, cos.neg(), sin.copysign(cos)),
+         );
+         CubeArgument {
+             num: S::select(three, y, m.sub(one)),
+@@ -1494,23 +1548,25 @@
+             exponent,
+             three,
+             first,
+-            second: S::mask_andnot(g.cmp_gt(S::splat(0.0)), first),
++            second: S::mask_andnot(cos.cmp_lt(S::splat(0.0)), first),
+         }
+     }
+ 
+-    /// `Y` at the value `u` of `F` from the reciprocal of `den`, with a relative error of `1e-8`.
+-    /// `inner` selects the root between `-1` and `1`.
++    /// The variable from the reciprocal of `den`. `inner` selects the root `-2 <= d <= 0`.
+     #[inline(always)]
+-    fn root(&self, a: &CubeArgument<S>, inv_den: S, u: S, inner: S::Mask) -> S {
+-        let (zero, one) = (S::splat(0.0), S::splat(1.0));
++    fn root(&self, a: &CubeArgument<S>, inv_den: S, inner: S::Mask) -> S {
++        let one = S::splat(1.0);
++        let zero = S::splat(0.0);
+         let s = a.num.mul(inv_den);
+         let square = s.mul(s);
+         let q = S::select(a.three, square.neg(), square);
+         let q2 = q.mul(q);
+-        let even = one.add(q.mul(estrin6(q, q2, &CBRT_ROUGH_EVEN_COEFFS)));
+-        let odd = s.mul(estrin6(q, q2, &CBRT_ROUGH_ODD_COEFFS));
++        let q4 = q2.mul(q2);
++        let q8 = q4.mul(q4);
++        let even = q.mul(estrin12(q, q2, q4, q8, &CBRT_WIDE_EVEN_COEFFS));
++        let odd = s.mul(estrin12(q, q2, q4, q8, &CBRT_WIDE_ODD_COEFFS));
+ 
+-        // c - 1 / c or c + 1 / c, with the cube root c of the number
++        // c and 1 / c
+         let j = a.exponent.mul(S::splat(1.0 / 3.0)).round_ties_even();
+         let i = j.fnmadd(S::splat(3.0), a.exponent);
+         let (up, down) = (i.cmp_gt(S::splat(0.5)), i.cmp_lt(S::splat(-0.5)));
+@@ -1520,13 +1576,14 @@
+         );
+         let scale = S::select(up, c, S::select(down, ic, one)).mul(j.pow2i());
+         let inv_scale = S::select(up, ic, S::select(down, c, one)).mul(j.neg().pow2i());
+-        let c = even.add(odd).mul(scale);
+-        let ic = even.sub(odd).mul(inv_scale);
+-        let single = S::select(self.monotone, c.sub(ic), c.add(ic));
++        let c = one.add(odd.add(even)).mul(scale);
++        let ic = one.add(even.sub(odd)).mul(inv_scale);
++        let single = S::select(self.monotone, c.sub(ic), c.add(ic).sub(one));
+ 
+-        // 2 cos(theta) for the angle in the range of the piece
++        // 2 cos(2 theta - pi / 3) - 1, where the inner root has a negative angle
+         const R3: f64 = 1.732_050_807_568_877_2;
+-        let side = S::select(inner, S::splat(-R3), S::splat(R3));
++        let sign = S::select(inner, one.neg(), one);
++        let outer_second = S::mask_andnot(a.second, inner);
+         let x = S::select(
+             a.first,
+             S::select(inner, zero, S::splat(R3)),
+@@ -1535,458 +1592,844 @@
+         let y = S::select(
+             a.first,
+             S::select(inner, S::splat(-2.0), one),
+-            S::select(S::mask_andnot(a.second, inner), zero, side),
++            S::select(outer_second, zero, S::splat(R3).mul(sign)),
+         );
+-        let root = S::select(a.three, x.fma(even, y.mul(odd)), single);
+-        S::select(self.with_root, root, u)
+-    }
+-}
+-
+-/// Polynomial of degree 5.
+-#[inline(always)]
+-fn estrin6<S: SimdF64>(x: S, x2: S, c: &[f64; 6]) -> S {
+-    let c01 = x.fma(S::splat(c[1]), S::splat(c[0]));
+-    let c23 = x.fma(S::splat(c[3]), S::splat(c[2]));
+-    let c45 = x.fma(S::splat(c[5]), S::splat(c[4]));
+-    x2.fma(x2.fma(c45, c23), c01)
+-}
+-
+-/// Rates of longitude and isometric latitude in `z` on the auxiliary sphere: Taylor coefficients of
+-/// the numerators and of the denominator at one place, without the factors `1 + k` and `1 - k^2`.
+-struct Rates<S> {
+-    /// `1 + k sinh(z)^2`
+-    longitude: [S; 5],
+-    /// `sinh(z)`
+-    latitude: [S; 5],
+-    /// `cosh(z) (1 + k^2 sinh(z)^2) = (1 - k^2 / 4) cosh(z) + k^2 / 4 cosh(3 z)`
+-    denominator: [S; 5],
+-}
+-
+-impl<S: SimdF64> Rates<S> {
+-    #[inline(always)]
+-    fn at(k: S, s: S, c: S) -> Self {
+-        let (one, half, three) = (S::splat(1.0), S::splat(0.5), S::splat(3.0));
+-        let (sixth, last) = (S::splat(1.0 / 6.0), S::splat(1.0 / 24.0));
+-        let k2 = S::splat(0.25).mul(k).mul(k);
+-        let s2 = s.mul(s);
+-        let four = S::splat(4.0).mul(s2);
+-        let (ks, kc) = (k.add(k).mul(s).mul(c), k.mul(S::splat(2.0).fma(s2, one)));
+-        let (c3, s3) = (k2.mul(c).mul(four.add(one)), k2.mul(s).mul(four.add(three)));
+-        let (c1, s1) = (k2.fnmadd(c, c), k2.fnmadd(s, s));
+-        Self {
+-            longitude: [
+-                k.fma(s2, one),
+-                ks,
+-                kc,
+-                S::splat(2.0 / 3.0).mul(ks),
+-                S::splat(1.0 / 3.0).mul(kc),
+-            ],
+-            latitude: [s, c, half.mul(s), sixth.mul(c), last.mul(s)],
+-            denominator: [
+-                c1.add(c3),
+-                three.fma(s3, s1),
+-                half.mul(S::splat(9.0).fma(c3, c1)),
+-                sixth.mul(S::splat(27.0).fma(s3, s1)),
+-                last.mul(S::splat(81.0).fma(c3, c1)),
+-            ],
+-        }
++        let z = S::select(
++            a.first,
++            S::select(inner, one.neg(), S::splat(R3 - 1.0)),
++            S::select(a.second, S::select(inner, S::splat(-2.0), one), zero),
++        );
++        let three = x.fma(even, y.fma(odd, z));
++        S::select(a.three, three, single)
+     }
+ 
+-    /// Quotient of a numerator and the denominator, whose first coefficient has the reciprocal `inv`.
++    /// The variable at the distance `u` from its origin.
+     #[inline(always)]
+-    fn quotient(&self, n: &[S; 5], inv: S) -> [S; 5] {
+-        let d = &self.denominator;
+-        let g0 = n[0].mul(inv);
+-        let g1 = g0.fnmadd(d[1], n[1]).mul(inv);
+-        let g2 = g1.fnmadd(d[1], g0.fnmadd(d[2], n[2])).mul(inv);
+-        let g3 = g2.fnmadd(d[1], g1.fnmadd(d[2], g0.fnmadd(d[3], n[3])));
+-        let g3 = g3.mul(inv);
+-        let g4 = g2.fnmadd(d[2], g1.fnmadd(d[3], g0.fnmadd(d[4], n[4])));
+-        let g4 = g3.fnmadd(d[1], g4).mul(inv);
+-        [g0, g1, g2, g3, g4]
++    fn at(&self, u: S, inner: S::Mask) -> S {
++        let a = self.argument(u);
++        self.root(&a, S::splat(1.0).div(a.den), inner)
+     }
+ 
+-    /// The same with one more coefficient, where `next` is the one of the numerator.
++    /// The variables at two distances, from one division.
+     #[inline(always)]
+-    fn long_quotient(&self, n: &[S; 5], next: S, inv: S) -> [S; 6] {
+-        let d = &self.denominator;
+-        let [g0, g1, g2, g3, g4] = self.quotient(n, inv);
+-        let d5 = S::splat(0.075).fnmadd(d[1], S::splat(0.5).mul(d[3]));
+-        let g5 = g2.fnmadd(d[3], g1.fnmadd(d[4], g0.fnmadd(d5, next)));
+-        let g5 = g4.fnmadd(d[1], g3.fnmadd(d[2], g5)).mul(inv);
+-        [g0, g1, g2, g3, g4, g5]
++    fn pair(&self, u: [S; 2], inner: [S::Mask; 2]) -> [S; 2] {
++        let [a, b] = [self.argument(u[0]), self.argument(u[1])];
++        let inv = S::splat(1.0).div(a.den.mul(b.den));
++        [
++            self.root(&a, b.den.mul(inv), inner[0]),
++            self.root(&b, a.den.mul(inv), inner[1]),
++        ]
+     }
+ }
+ 
+-/// `sqrt(1 - x)` for small `x`, with an error of `x^4 / 25`.
++/// `cos(chi) (|T| I(cos^2 chi) - sin(chi) J(cos 2 chi))`, the ellipsoidal part of `F` without the
++/// term proportional to `chi`, from `s = sin(chi)` and `c = cos(chi)`.
+ #[inline(always)]
+-fn root_rough<S: SimdF64>(x: S) -> S {
+-    let high = x.fma(S::splat(1.0 / 16.0), S::splat(0.125));
+-    x.fnmadd(x.fma(high, S::splat(0.5)), S::splat(1.0))
++fn ellipsoidal<S: SimdF64>(q: &Window<S>, co: &[S; 8], s: S, c: S) -> S {
++    let w = c.mul(c);
++    let x = S::splat(2.0).fmsub(w, S::splat(1.0));
++    let (w2, x2) = (w.mul(w), x.mul(x));
++    let low = w2.fma(w.fma(co[3], co[2]), w.fma(co[1], co[0]));
++    let high = w2.fma(w.fma(co[7], co[6]), w.fma(co[5], co[4]));
++    let i = w2.mul(w2).fma(high, low);
++    let j = x2.fma(x2.fma(q.j4, x.fma(q.j3, q.j2)), x.fma(q.j1, q.j0));
++    c.mul(s.fnmadd(j, i))
+ }
+ 
+-/// Five merged samples at one end of the unit interval, as seen from there: with `d = Y_0 - Y*` and
+-/// the Taylor coefficients `v` of `Y`, the coefficients of `x^4` and `x^3` in
+-/// `d^5 (1 - x)^(-5) / (Y(x) - Y*)`, and `d^5`.
++/// [`ellipsoidal`] and its derivative with respect to `chi`.
+ #[inline(always)]
+-fn merged<S: SimdF64>(d: S, v: [S; 4]) -> (S, S, S) {
+-    let d2 = d.mul(d);
+-    let (b2, b3, b4) = (v[1].mul(d), v[2].mul(d2), v[3].mul(d2).mul(d));
+-    let c1 = v[0].neg();
+-    let c2 = v[0].fma(c1, b2).neg();
+-    let c3 = v[0].fma(c2, b2.fma(c1, b3)).neg();
+-    let c4 = v[0].fma(c3, b2.fma(c2, b3.fma(c1, b4))).neg();
+-    let (five, fifteen) = (S::splat(5.0), S::splat(15.0));
+-    let (many, most) = (S::splat(35.0), S::splat(70.0));
+-    let high = d.fma(d.fma(most, many.mul(c1)), fifteen.mul(c2));
+-    let high = d.fma(d.fma(high, five.mul(c3)), c4);
+-    let low = d.fma(d.fma(d.fma(many, fifteen.mul(c1)), five.mul(c2)), c3);
+-    (high, d.mul(low), d2.mul(d2).mul(d))
++fn ellipsoidal_with_slope<S: SimdF64>(q: &Pair<S>, co: &[S; 8], s: S, c: S) -> (S, S) {
++    let two = S::splat(2.0);
++    let w = c.mul(c);
++    let x = two.fmsub(w, S::splat(1.0));
++    // Values and derivatives of both polynomials by Horner's scheme
++    let (mut i, mut di) = (co[7], S::splat(0.0));
++    let mut l = 7;
++    while l > 0 {
++        l -= 1;
++        di = di.fma(w, i);
++        i = i.fma(w, co[l]);
++    }
++    let (mut j, mut dj) = (q.j4, S::splat(0.0));
++    let lower = [q.j3, q.j2, q.j1, q.j0];
++    let mut l = 0;
++    while l < 4 {
++        dj = dj.fma(x, j);
++        j = j.fma(x, lower[l]);
++        l += 1;
++    }
++    // d(cos^2 chi) = -2 sin(chi) cos(chi), d(cos(2 chi)) = -4 sin(chi) cos(chi)
++    let inner = s.fnmadd(j, i);
++    let sc = two.mul(s).mul(c);
++    let turn = sc.mul(two.mul(s).fmsub(dj, di)).sub(c.mul(j));
++    (c.mul(inner), c.fmsub(turn, s.mul(inner)))
+ }
+ 
+-/// First use of the quotient of two sums, with five merged samples at each end of the piece. Returns
+-/// `exp(z)` for a place next to the crossing.
++/// One crossing in every lane.
++struct Hits<S: SimdF64> {
++    lat: S,
++    lon: S,
++    s_g: S,
++    s_r: S,
++    valid: S::Mask,
++}
++
++/// Numerator and denominator of `1 / (Y_j - Y*)`, up to a common factor of all samples: by the
++/// divided difference of the cubic polynomial on the same side of the critical arc, and directly
++/// otherwise.
+ #[inline(always)]
+-fn from_ends<S: SimdF64>(q: &Pair<S>, p: &Piece<S>, inner: S::Mask, e2: f64) -> S {
+-    let (zero, one, two) = (S::splat(0.0), S::splat(1.0), S::splat(2.0));
+-    let half = S::splat(0.5);
+-    let (a, b, special, length) = (&p.first, &p.second, p.special, p.length);
+-    let cubic = Cubic::of(q);
+-    let (ta, tb, t) = (
+-        cubic.argument(a.u),
+-        cubic.argument(b.u),
+-        cubic.argument(p.target),
+-    );
+-    let (ra, rb) = (Rates::at(q.k, a.s, a.c), Rates::at(q.k, b.s, b.c));
+-
+-    // One division for the roots and the rates
+-    let (d01, d23) = (ta.den.mul(tb.den), t.den.mul(ra.denominator[0]));
+-    let inv = one.div(d01.mul(d23).mul(rb.denominator[0]));
+-    let ib = d01.mul(d23).mul(inv);
+-    let rest = rb.denominator[0].mul(inv);
+-    let (i01, i23) = (rest.mul(d23), rest.mul(d01));
+-    let ya = cubic.root(&ta, i01.mul(tb.den), a.u, inner);
+-    let yb = cubic.root(&tb, i01.mul(ta.den), b.u, inner);
+-    let y = cubic.root(&t, i23.mul(ra.denominator[0]), p.target, inner);
+-    let ia = i23.mul(t.den);
+-
+-    // Taylor coefficients of F, in units of the length of the piece. The factor w changes slowly
+-    let steep = q.tan.abs().mul(one.sub(q.k));
+-    let mut na = [zero; 5];
+-    let mut nb = [zero; 5];
+-    let mut i = 0;
+-    while i < 5 {
+-        na[i] = steep.fmsub(ra.latitude[i], ra.longitude[i]);
+-        nb[i] = steep.fmsub(rb.latitude[i], rb.longitude[i]);
+-        i += 1;
+-    }
+-    nb[0] = S::select(special, zero, nb[0]);
+-    let (ga, gb) = (ra.quotient(&na, ia), rb.quotient(&nb, ib));
+-    let e2 = S::splat(e2);
+-    let base = one.add(q.k).mul(length);
+-    let (wa, wb) = (
+-        base.mul(root_rough(e2.mul(a.b))),
+-        base.mul(root_rough(e2.mul(b.b))),
+-    );
+-    let square = length.mul(length);
+-    let (l1, l2) = (half.mul(length), S::splat(1.0 / 3.0).mul(square));
+-    let l3 = half.mul(l1).mul(square);
+-    let l4 = S::splat(0.2).mul(square).mul(square);
+-    let (fa1, fa2) = (wa.mul(ga[0]), wa.mul(l1).mul(ga[1]));
+-    let (fa3, fa4) = (wa.mul(l2).mul(ga[2]), wa.mul(l3).mul(ga[3]));
+-    let (fb1, fb2) = (wb.mul(gb[0]), wb.mul(l1).mul(gb[1]));
+-    let (fb3, fb4) = (wb.mul(l2).mul(gb[2]), wb.mul(l3).mul(gb[3]));
+-    let fb5 = wb.mul(l4).mul(gb[4]);
+-
+-    // Taylor coefficients of Y, from those of the cubic polynomial. Its first one vanishes at a
+-    // critical arc, where the first one of Y is a square root
+-    let h = cubic.factor;
+-    let p3 = h.mul(S::splat(1.0 / 3.0));
+-    let (pa1, pa2) = (h.fma(ya.fma(ya, cubic.shift), cubic.plain), h.mul(ya));
+-    let (pb1, pb2) = (
+-        h.fma(yb.fma(yb, cubic.shift), cubic.plain),
+-        S::select(special, h, h.mul(yb)),
+-    );
+-    let contact = fb2
+-        .mul(cubic.inv_scale)
+-        .mul(S::splat(2.0 / 3.0))
+-        .max(zero)
+-        .sqrt();
+-    let contact = S::select(inner, contact, contact.neg());
+-    let db = S::select(special, two.mul(h).mul(contact), pb1);
+-    let inv = one.div(pa1.mul(db));
+-    let (ia, ib) = (db.mul(inv), pa1.mul(inv));
+-
+-    let a1 = fa1.mul(ia);
+-    let a11 = a1.mul(a1);
+-    let a2 = pa2.fnmadd(a11, fa2).mul(ia);
+-    let a12 = a1.mul(a2);
+-    let a3 = two.mul(pa2).fnmadd(a12, fa3);
+-    let a3 = p3.mul(a1).fnmadd(a11, a3).mul(ia);
+-    let a4 = pa2.fnmadd(two.mul(a1).fma(a3, a2.mul(a2)), fa4);
+-    let a4 = h.mul(a1).fnmadd(a12, a4).mul(ia);
+-
+-    let b1 = S::select(special, contact, fb1.mul(ib));
+-    let b11 = b1.mul(b1);
+-    let b2 = S::select(special, p3.mul(b1).fnmadd(b11, fb3), pb2.fnmadd(b11, fb2));
+-    let b2 = b2.mul(ib);
+-    let (b12, b22) = (b1.mul(b2), b2.mul(b2));
+-    let b3 = S::select(
+-        special,
+-        h.mul(b1).fnmadd(b12, pb2.fnmadd(b22, fb4)),
+-        p3.mul(b1).fnmadd(b11, two.mul(pb2).fnmadd(b12, fb3)),
+-    );
+-    let b3 = b3.mul(ib);
+-    let b13 = b1.mul(b3);
+-    let b4 = S::select(
+-        special,
+-        h.mul(b1)
+-            .fnmadd(b13.add(b22), two.mul(pb2).fnmadd(b2.mul(b3), fb5)),
+-        h.mul(b1).fnmadd(b12, pb2.fnmadd(two.fma(b13, b22), fb4)),
+-    );
+-    let b4 = b4.mul(ib);
+-
+-    // Distances of the crossing from both ends
+-    let (da, na, wa) = merged(ya.sub(y), [a1, a2, a3, a4]);
+-    let (db, nb, wb) = merged(yb.sub(y), [b1.neg(), b2, b3.neg(), b4]);
+-    let inv = one.div(db.fmsub(wa, da.mul(wb)));
+-    let x = db.sub(nb).fmsub(wa, na.mul(wb)).mul(inv);
+-    let x1 = nb.fmsub(wa, da.sub(na).mul(wb)).mul(inv);
+-
+-    // exp(z) from the closer end, as the fourth power of a polynomial
+-    let early = x.abs().cmp_lt(x1.abs());
+-    let v = S::select(early, x, x1.neg())
+-        .mul(length)
+-        .mul(S::splat(0.25));
+-    let high = v.fma(S::splat(1.0 / 120.0), S::splat(1.0 / 24.0));
+-    let high = v.fma(v.fma(high, S::splat(1.0 / 6.0)), half);
+-    let e = v.fma(v.fma(high, one), one);
+-    let e = e.mul(e);
+-    let e = S::select(early, a.e, b.e).mul(e.mul(e));
+-    S::select(e.is_finite(), e, b.e)
+-}
+-
+-/// Sine and cosine of an angle, scaled to `ss^2 + cs^2 = 1`.
+-#[inline(always)]
+-fn normalized<S: SimdF64>([ss, cs]: [S; 2]) -> [S; 2] {
+-    let excess = S::splat(0.5).mul(cs.fma(cs, ss.fmsub(ss, S::splat(1.0))));
+-    [excess.fnmadd(ss, ss), excess.fnmadd(cs, cs)]
+-}
+-
+-/// Latitude of a point of the geodesic, and its differences from the start of the loxodrome.
+-struct Latitude<S> {
+-    /// `cos(beta)`, `w = sqrt(1 - e^2 cos(beta)^2)`, and `1 / w`.
+-    cbet: S,
+-    w: S,
+-    inv_w: S,
+-    /// `w` times sine and cosine of the latitude, and of its difference from the start latitude.
+-    y: S,
+-    x: S,
+-    sine: S,
+-    cosine: S,
+-    /// Difference of the isometric latitudes.
+-    psi12: S,
++fn quotient<S: SimdF64>(y_j: S, y: S, dv: S, double: S::Mask, coefficients: [S; 3]) -> (S, S) {
++    let [constant, linear, factor] = coefficients;
++    let zero = S::splat(0.0);
++    let total = y_j.add(y);
++    let quadratic = S::splat(1.0 / 3.0).fma(y_j.fma(total, y.mul(y)), constant);
++    let value = linear.fma(total, quadratic).mul(factor);
++    let apart = S::mask_and(double, y_j.mul(y).cmp_le(zero));
++    let den = S::select(apart, y_j.sub(y), dv);
++    (
++        S::select(apart, S::splat(1.0), value),
++        S::select(den.cmp_eq(zero), S::splat(1e-100), den),
++    )
+ }
+ 
+-impl<S: SimdF64> Latitude<S> {
+-    /// At the arc `(ss, cs)` from a node. `north` is `-1` on southward half revolutions.
+-    #[inline(always)]
+-    fn at(p: &Pair<S>, north: S, [ss, cs]: [S; 2], shape: &Shape) -> Self {
+-        let one = S::splat(1.0);
+-        let e2 = S::splat(shape.ell.e2);
+-        let (sbet, c0c) = (north.mul(p.c0).mul(ss), p.c0.mul(cs));
+-        let cb2 = c0c.fma(c0c, p.s0.mul(p.s0));
+-        let cbet = cb2.sqrt();
+-        let w = e2.fnmadd(cb2, one).sqrt();
+-        let (y, x) = (sbet, S::splat(shape.geod.f1).mul(cbet));
+-        // Difference of two products with a small relative error, and the rounding error of `y`
+-        let product = x.mul(p.y_r);
+-        let rest = north.mul(p.c0.fmsub(ss, north.mul(y)));
+-        let rest = rest.fma(p.x_r, x.fnmadd(p.y_r, product));
+-        let sine = y.fmsub(p.x_r, product).add(rest);
+-        let cosine = y.fma(p.y_r, x.mul(p.x_r));
+-        // See `isometric_difference`
+-        let sum = w.fma(p.x_r, x);
+-        let (d1, d2) = (p.x_r.mul(x), e2.mul(p.y_r).fnmadd(y, w));
+-        let sphere = sine.mul(sum).div(w.add(cosine).mul(d1));
+-        let inv = one.div(w.mul(d2));
+-        let v = sphere.mul(d1).mul(w.mul(inv));
+-        let ev = e2.mul(v);
+-        Self {
+-            cbet,
+-            w,
+-            inv_w: d2.mul(inv),
+-            y,
+-            x,
+-            sine,
+-            cosine,
+-            psi12: asinh_fast(sphere).sub(ev.mul(atanh_ratio(ev.mul(v)))),
+-        }
++/// Fields of [`Window`].
++const WINDOW_FIELDS: usize = 22;
++
++lanes! {
++    /// What the terms of the two sums need of the pair, of its window, and of the crossing.
++    Window[WINDOW_FIELDS] {
++        /// `k = tan(alpha_0 / 2)^2` and `2 tan(alpha_0 / 2)`.
++        k,
++        t2,
++        /// Series of the longitude, by powers of `cos(2 chi)`.
++        a3,
++        j0,
++        j1,
++        j2,
++        j3,
++        j4,
++        /// Half width in `x`. `2 w` and `w^2` for the middle `w = exp(+-z)`.
++        half,
++        twice,
++        square,
++        /// Critical arc.
++        pc,
++        /// Ellipsoidal part of `F` in the middle.
++        origin,
++        /// `F` of the crossing and origin of the cubic equation, both from the middle.
++        target,
++        shift,
++        /// `1 / scale` or `1 / (2 scale)`, and `Y` of the crossing.
++        inv_scale,
++        y,
++        /// Coefficients of the divided difference of the cubic polynomial.
++        constant,
++        linear,
++        factor,
++        /// 1 below and above triple contact, where `Y` is a cubic root.
++        monotone,
++        double,
+     }
+ }
+ 
+-/// Taylor coefficients `1, ..., 6` of longitude or isometric latitude from its rate `factor g w`.
+-#[inline(always)]
+-fn integrated<S: SimdF64>(g: &[S; 6], w: &[S; 4], factor: S) -> [S; 6] {
+-    let c1 = w[0].mul(g[0]);
+-    let c2 = w[0].fma(g[1], w[1].mul(g[0]));
+-    let c3 = w[0].fma(g[2], w[1].fma(g[1], w[2].mul(g[0])));
+-    let c4 = w[2].fma(g[1], w[3].mul(g[0]));
+-    let c4 = w[0].fma(g[3], w[1].fma(g[2], c4));
+-    let c5 = w[2].fma(g[2], w[3].mul(g[1]));
+-    let c5 = w[0].fma(g[4], w[1].fma(g[3], c5));
+-    let c6 = w[0].fma(g[5], w[1].fma(g[4], w[2].mul(g[3])));
+-    [
+-        factor.mul(c1),
+-        factor.mul(S::splat(0.5)).mul(c2),
+-        factor.mul(S::splat(1.0 / 3.0)).mul(c3),
+-        factor.mul(S::splat(0.25)).mul(c4),
+-        factor.mul(S::splat(0.2)).mul(c5),
+-        factor.mul(S::splat(1.0 / 6.0)).mul(c6),
+-    ]
+-}
+-
+-/// Second use of the quotient, with seven merged samples at one place: the step to the crossing from
+-/// the Taylor coefficients `f` of `F` and from the value `d` of `F` at the crossing, both from this
+-/// place.
++/// Power series of `F` and `chi` in a window, and coefficients of the isometric latitude.
++#[derive(Copy, Clone)]
++struct WindowSeries<S> {
++    value: [S; TERMS + 1],
++    arc: [S; TERMS + 1],
++    latitude: [S; 8],
++}
++
++/// What a sample needs in addition if it comes from the addition theorems.
++#[derive(Copy, Clone)]
++struct Exact<'a, S: SimdF64> {
++    pair: &'a Pair<S>,
++    reference: &'a Reference<S>,
++    /// `F` in the middle of the window, and origin of the cubic equation, both from the reference.
++    middle: S,
++    offset: S,
++    iso: &'a [f64; 8],
++}
++
++/// The terms of the two sums that belong to the samples at `-node` and `node`. They come from the
++/// power series of the window, or, if `exact` is given, from the addition theorems.
++#[inline(always)]
++fn opposite_samples<S: SimdF64>(
++    window: &Window<S>,
++    series: &WindowSeries<S>,
++    [node, weight]: [S; 2],
++    [monotone, double]: [S::Mask; 2],
++    exact: Option<Exact<S>>,
++) -> (S, S) {
++    let (zero, one) = (S::splat(0.0), S::splat(1.0));
++    let node2 = node.mul(node);
++    let (mut fe, mut fo) = (series.value[TERMS], series.value[TERMS - 1]);
++    let (mut ce, mut co) = (series.arc[TERMS], series.arc[TERMS - 1]);
++    let mut i = TERMS - 2;
++    while i >= 2 {
++        fe = fe.fma(node2, series.value[i]);
++        fo = fo.fma(node2, series.value[i - 1]);
++        ce = ce.fma(node2, series.arc[i]);
++        co = co.fma(node2, series.arc[i - 1]);
++        i -= 2;
++    }
++    (fe, fo) = (fe.mul(node2), fo.mul(node));
++    (ce, co) = (ce.mul(node2), co.mul(node));
++    let (chi_p, chi_m) = (ce.add(co), ce.sub(co));
++
++    // Sine and cosine of both arcs from p = n / d
++    let x = window.half.mul(node);
++    let (up, down) = (one.add(x), one.sub(x));
++    let (up2, down2) = (up.mul(up), down.mul(down));
++    let d = window.twice.mul(up).mul(down);
++    let (n_p, n_m) = (
++        window.square.fmsub(up2, down2),
++        window.square.fmsub(down2, up2),
++    );
++    let d2 = d.mul(d);
++    let (k_p, k_m) = (window.k.mul(n_p.mul(n_p)), window.k.mul(n_m.mul(n_m)));
++    let (g_p, g_m) = (d2.add(k_p), d2.add(k_m));
++    let inv = one.div(g_p.mul(g_m));
++    let (i_p, i_m) = (g_m.mul(inv), g_p.mul(inv));
++    let td = window.t2.mul(d);
++    let co = &series.latitude;
++    let e_p = ellipsoidal(window, co, td.mul(n_p).mul(i_p), d2.sub(k_p).mul(i_p));
++    let e_m = ellipsoidal(window, co, td.mul(n_m).mul(i_m), d2.sub(k_m).mul(i_m));
++
++    // F from the middle of the window, from the crossing, and from the origin of the cubic equation
++    let (origin, target, shift) = (window.origin, window.target, window.shift);
++    let f_p = fe.add(fo).add(window.a3.fnmadd(chi_p, e_p.sub(origin)));
++    let f_m = fe.sub(fo).add(window.a3.fnmadd(chi_m, e_m.sub(origin)));
++    let (mut dv_p, mut dv_m) = (f_p.sub(target), f_m.sub(target));
++    let (mut u_p, mut u_m) = (f_p.add(shift), f_m.add(shift));
++    if let Some(e) = exact {
++        let v_p = crossing_function(e.pair, e.reference, n_p, d, e.iso).0;
++        let v_m = crossing_function(e.pair, e.reference, n_m, d, e.iso).0;
++        let known = target.add(e.middle);
++        (dv_p, dv_m) = (v_p.sub(known), v_m.sub(known));
++        (u_p, u_m) = (v_p.add(e.offset), v_m.add(e.offset));
++    }
++    let cubic = Cubic {
++        inv_scale: window.inv_scale,
++        monotone,
++    };
++    let with_root = S::mask_or(double, monotone);
++    let border = window.pc.mul(d);
++    let [y_p, y_m] = cubic.pair([u_p, u_m], [n_p.cmp_gt(border), n_m.cmp_gt(border)]);
++    let y_p = S::select(with_root, y_p, zero);
++    let y_m = S::select(with_root, y_m, zero);
++
++    // Numerators and denominators of w_j / (Y_j - Y*), by the divided difference on the same side of
++    // the critical arc
++    let coefficients = [window.constant, window.linear, window.factor];
++    let (a_p, b_p) = quotient(y_p, window.y, dv_p, double, coefficients);
++    let (a_m, b_m) = quotient(y_m, window.y, dv_m, double, coefficients);
++    let inv = weight.div(b_p.mul(b_m));
++    let h_p = a_p.mul(b_m).mul(inv);
++    let h_m = a_m.mul(b_p).mul(inv).neg();
++    (h_p.add(h_m), h_p.fma(chi_p, h_m.mul(chi_m)))
++}
++
++/// `n / d = tan(chi / 2) / tan(alpha_0 / 2)` at the place `t` of the window.
++#[inline(always)]
++fn place<S: SimdF64>(window: &Window<S>, t: S) -> (S, S, S, S) {
++    let one = S::splat(1.0);
++    let x = window.half.mul(t);
++    let (up, down) = (one.add(x), one.sub(x));
++    let (up2, down2) = (window.square.mul(up.mul(up)), down.mul(down));
++    let d = window.twice.mul(up).mul(down);
++    (up2.sub(down2), d, up2.add(down2), up.mul(down))
++}
++
++/// Power series `c_1 t + ... + c_16 t^16`.
+ #[inline(always)]
+-fn from_place<S: SimdF64>(f: [S; 6], d: S) -> S {
++fn power_series<S: SimdF64>(c: &[S; TERMS + 1], t: S) -> S {
++    let t2 = t.mul(t);
++    let (mut e, mut o) = (c[TERMS], c[TERMS - 1]);
++    let mut i = TERMS - 2;
++    while i >= 2 {
++        e = e.fma(t2, c[i]);
++        o = o.fma(t2, c[i - 1]);
++        i -= 2;
++    }
++    t.mul(e.fma(t, o))
++}
++
++/// Steps of Newton's method for `Y = Y*`, from the chord between the ends of the window or from the
++/// inverse parabola through its ends and its middle. The result is the arc of the crossing from the
++/// middle of the window.
++#[inline(always)]
++fn newton<S: SimdF64>(
++    q: &Pair<S>,
++    window: &Window<S>,
++    series: &WindowSeries<S>,
++    [monotone, double]: [S::Mask; 2],
++) -> S {
++    let (zero, one, two) = (S::splat(0.0), S::splat(1.0), S::splat(2.0));
++    let cubic = Cubic {
++        inv_scale: window.inv_scale,
++        monotone,
++    };
++    let with_root = S::mask_or(double, monotone);
++    let coefficients = [window.constant, window.linear, window.factor];
++    // Y at both ends, and the chord
++    let (mut fe, mut fo) = (series.value[TERMS], series.value[TERMS - 1]);
++    let (mut ce, mut co) = (series.arc[TERMS], series.arc[TERMS - 1]);
++    let mut i = TERMS - 2;
++    while i >= 2 {
++        fe = fe.add(series.value[i]);
++        fo = fo.add(series.value[i - 1]);
++        ce = ce.add(series.arc[i]);
++        co = co.add(series.arc[i - 1]);
++        i -= 2;
++    }
++    let (n_p, d, _, _) = place(window, one);
++    let (n_m, _, _, _) = place(window, one.neg());
++    let (k_p, k_m) = (window.k.mul(n_p.mul(n_p)), window.k.mul(n_m.mul(n_m)));
+     let d2 = d.mul(d);
+-    let (d3, d4) = (d2.mul(d), d2.mul(d2));
+-    let (b2, b3, b4) = (f[1].mul(d), f[2].mul(d2), f[3].mul(d3));
+-    let (b5, b6) = (f[4].mul(d4), f[5].mul(d4.mul(d)));
+-    let a1 = f[0];
+-    let a2 = f[0].fma(a1, b2);
+-    let a3 = f[0].fma(a2, b2.fma(a1, b3));
+-    let a4 = f[0].fma(a3, b2.fma(a2, b3.fma(a1, b4)));
+-    let a5 = f[0].fma(a4, b2.fma(a3, b3.fma(a2, b4.fma(a1, b5))));
+-    let a6 = b3.fma(a3, b4.fma(a2, b5.fma(a1, b6)));
+-    let a6 = f[0].fma(a5, b2.fma(a4, a6));
+-    d.mul(a5).div(a6)
++    let (g_p, g_m) = (d2.add(k_p), d2.add(k_m));
++    let inv = one.div(g_p.mul(g_m));
++    let (i_p, i_m) = (g_m.mul(inv), g_p.mul(inv));
++    let td = window.t2.mul(d);
++    let l = &series.latitude;
++    let e_p = ellipsoidal(window, l, td.mul(n_p).mul(i_p), d2.sub(k_p).mul(i_p));
++    let e_m = ellipsoidal(window, l, td.mul(n_m).mul(i_m), d2.sub(k_m).mul(i_m));
++    let f_p = fe
++        .add(fo)
++        .add(window.a3.fnmadd(ce.add(co), e_p.sub(window.origin)));
++    let f_m = fe
++        .sub(fo)
++        .add(window.a3.fnmadd(ce.sub(co), e_m.sub(window.origin)));
++    let border = window.pc.mul(d);
++    let [y_p, y_m] = cubic.pair(
++        [f_p.add(window.shift), f_m.add(window.shift)],
++        [n_p.cmp_gt(border), n_m.cmp_gt(border)],
++    );
++    let y_p = S::select(with_root, y_p, f_p);
++    let y_m = S::select(with_root, y_m, f_m);
++    let y = S::select(with_root, window.y, window.target);
++    let mut t = if PARABOLA {
++        let (n_0, d_0, _, _) = place(window, zero);
++        let y_0 = cubic.at(window.shift, n_0.cmp_gt(window.pc.mul(d_0)));
++        let y_0 = S::select(with_root, y_0, zero);
++        let (up, down) = (y_p.sub(y_0), y_m.sub(y_0));
++        let num = y.sub(y_m).mul(down).add(y.sub(y_p).mul(up));
++        y.sub(y_0)
++            .mul(num)
++            .div(y_p.sub(y_m).mul(up).mul(down))
++    } else {
++        two.mul(y).sub(y_p.add(y_m)).div(y_p.sub(y_m))
++    };
++    t = t.max(one.neg()).min(one);
++    // sin(alpha_0) = 2 tan(alpha_0 / 2) (1 + cos(alpha_0)) / 2
++    let salp0 = q.t2.mul(one.add(q.c0)).mul(S::splat(0.5));
++    let (sa2, ca2) = (salp0.mul(salp0), q.c02);
++    let mut step = 0;
++    while step < NEWTON {
++        let chi = power_series(&series.arc, t);
++        let f = power_series(&series.value, t);
++        let (n, d, m, den) = place(window, t);
++        let k = window.k.mul(n.mul(n));
++        let g = d.fma(d, k);
++        let td = window.t2.mul(d).mul(n);
++        // One division for g and for g^2 cos(beta)^2
++        let cb = sa2.fma(g.mul(g), ca2.mul(td.mul(td)));
++        let inv = one.div(g.mul(cb));
++        let ig = inv.mul(cb);
++        let (s, c) = (td.mul(ig), d.fmsub(d, k).mul(ig));
++        let e = ellipsoidal(window, &series.latitude, s, c);
++        let f = f.add(window.a3.fnmadd(chi, e.sub(window.origin)));
++        // dF / d chi = w (|T| cos(alpha_0) sin(chi) - sin(alpha_0)) / cos(beta)^2
++        let i_cb = inv.mul(g).mul(g).mul(g);
++        let w = S::splat(NEWTON_E2 * -0.5).fma(cb.mul(ig.mul(ig)), one);
++        let slope_f = q.slope_c0.fmsub(s, salp0).mul(i_cb).mul(w);
++        // d chi / dt from tan(chi / 2) = tan(alpha_0 / 2) sinh(z), dz / dt = 2 half / (1 - x^2)
++        let slope_chi = window.t2.mul(m).mul(d).mul(ig).mul(two).mul(window.half);
++        // Y - Y* = (F - F*) / Q[Y, Y*], dY / dF = 1 / Q[Y, Y]
++        let y_t = S::select(
++            with_root,
++            cubic.at(f.add(window.shift), n.cmp_gt(window.pc.mul(d))),
++            zero,
++        );
++        let (a, b) = quotient(y_t, window.y, f.sub(window.target), double, coefficients);
++        let total = y_t.add(y_t);
++        let quadratic = S::splat(1.0 / 3.0).fma(y_t.fma(total, y_t.mul(y_t)), window.constant);
++        let own = window.linear.fma(total, quadratic).mul(window.factor);
++        let num = b.mul(own).mul(den);
++        let low = a.mul(slope_f).mul(slope_chi);
++        let change = S::select(low.cmp_eq(zero), zero, num.div(low));
++        t = t.sub(change).max(one.neg()).min(one);
++        step += 1;
++    }
++    power_series(&series.arc, t)
++}
++
++/// Square of the eccentricity in the slope of the experiment.
++const NEWTON_E2: f64 = 0.006_694_379_990_141_316_5;
++
++/// The terms of the two sums for one pair, with one pair of opposite samples in every lane.
++struct SampleKernel<'a> {
++    window: &'a Columns<WINDOW_FIELDS, 8>,
++    series: &'a WindowSeries<f64>,
++    terms: &'a mut Columns<2, 8>,
+ }
+ 
+-/// Position and both lengths of a crossing. `valid` marks the points that lie on both curves.
+-struct Hits<S: SimdF64> {
+-    lat: S,
+-    lon: S,
+-    s_g: S,
+-    s_r: S,
+-    valid: S::Mask,
++impl SimdKernel for SampleKernel<'_> {
++    type Output = ();
++
++    #[inline(always)]
++    fn run<S: SimdF64>(self) {
++        let window = Window::<S>::load(self.window, 0);
++        let zero = S::splat(0.0);
++        let mut series = WindowSeries {
++            value: [zero; TERMS + 1],
++            arc: [zero; TERMS + 1],
++            latitude: [zero; 8],
++        };
++        let mut i = 0;
++        while i <= TERMS {
++            series.value[i] = S::splat(self.series.value[i]);
++            series.arc[i] = S::splat(self.series.arc[i]);
++            i += 1;
++        }
++        let mut i = 0;
++        while i < 8 {
++            series.latitude[i] = S::splat(self.series.latitude[i]);
++            i += 1;
++        }
++        let masks = [window.monotone.cmp_gt(zero), window.double.cmp_gt(zero)];
++        let mut at = 0;
++        while at < 8 {
++            let nodes = [
++                S::load_unaligned(&CHEB16_NODES[8 + at..]),
++                S::load_unaligned(&CHEB16_WEIGHTS[8 + at..]),
++            ];
++            let (term0, term1) = opposite_samples(&window, &series, nodes, masks, None);
++            term0.store_unaligned(&mut self.terms[0][at..]);
++            term1.store_unaligned(&mut self.terms[1][at..]);
++            at += S::LANES;
++        }
++    }
+ }
+ 
+ /// The crossings on the sheets `n`, on the quarter turns that begin at the nodes of the half
+-/// revolutions `m` in the direction of `side`, and a mask of those whose accuracy is certain.
++/// revolutions `m` in the direction of `side`.
+ ///
+-/// The quotient of two sums serves twice: first with samples that merge in the two ends of the
+-/// piece, where the curves are known in closed form, and then with samples that merge in the first
+-/// result. The curves are evaluated there once.
++/// The samples come from the power series of the window, or, if `ONE_BY_ONE`, each from the addition
++/// theorems.
+ #[cfg_attr(not(debug_assertions), inline(always))]
+-fn solve<S: SimdF64>(q: &Pair<S>, m: S, side: S, n: S, shape: &Shape) -> (Hits<S>, S::Mask) {
++fn solve<S: SimdF64, const ONE_BY_ONE: bool>(
++    q: &Pair<S>,
++    m: S,
++    side: S,
++    n: S,
++    shape: &Shape,
++) -> Hits<S> {
+     let (zero, one, two) = (S::splat(0.0), S::splat(1.0), S::splat(2.0));
+-    let half = S::splat(0.5);
+-    let (quarter, piece) = piece(q, m, side, n, shape.iso);
+-    let e = from_ends(q, &piece, quarter.inner, shape.ell.e2);
+-    let inv = one.div(e);
+-    let (s0, c0) = (half.mul(e.sub(inv)), half.mul(e.add(inv)));
+-
+-    // Sine and cosine of the arcs from the vertex, `tan(chi / 2) = sqrt(k) sinh(z)`, and from the node
+-    let (dir, plus) = (quarter.dir, quarter.plus);
+-    let rates = Rates::at(q.k, s0, c0);
+-    let [u, d] = [rates.longitude[0], rates.denominator[0]];
+-    let inv = one.div(u.mul(d));
+-    let (iu, id) = (d.mul(inv), u.mul(inv));
+-    let (sx, cx) = (q.t2.mul(s0).mul(iu), two.sub(u).mul(iu));
+-    let [ss, cs] = normalized([dir.mul(cx), plus.mul(sx)]);
+-
+-    // F of the crossing from this place. Longitude and latitude are taken as differences from the
+-    // starts of both lines, so that the rounding errors are proportional to the distances
+-    let ([sine, cosine], [sine_l, cosine_l]) = from_start(q, ss, cs);
+-    let (arc, omg) = atan2_rad_pair_simd(sine, cosine, sine_l, cosine_l);
+-    let arc = unwrap(arc, dir.mul(S::splat(FRAC_PI_4)).sub(q.start_x));
+-    let omg = unwrap(omg, arc);
+-    let c3 = [q.c3_1, q.c3_2, q.c3_3, q.c3_4, q.c3_5];
+-    let doubled = [two.mul(ss).mul(cs), two.mul(cs.sub(ss)).mul(cs.add(ss))];
+-    let b3 = clenshaw_sin2_simd(doubled[0], doubled[1], &c3);
+-    let lam_ell = q.a3.fmsub(q.start_x.add(arc).add(b3), q.start_ell);
+-    let north = q.north.mul(quarter.parity);
+-    let latitude = Latitude::at(q, north, [ss, cs], shape);
+-    let psi = q.north.mul(latitude.psi12);
+-    let sign = dir.mul(plus).neg();
+-    let change = sign.mul(from_both_starts(q, m, omg, lam_ell, psi, n));
+-
+-    // Taylor coefficients in z of the factor w of the rates: w^2 = 1 - e^2 + (e c0 cos(chi))^2, and
+-    // chi' = 2 sqrt(k) cosh(z) / (1 + k sinh(z)^2)
+-    let rate = q.t2.mul(c0).mul(iu);
+-    let ic = id.mul(q.k.mul(q.k).fma(s0.mul(s0), one));
+-    let turn = rates.longitude[1].mul(iu);
+-    let bend = s0.fmsub(ic, turn);
+-    let twist = turn.fmsub(turn, two.mul(rates.longitude[2]).mul(iu));
+-    let twist = bend.fma(bend, ic.fma(ic, twist));
+-    let (s2, c2) = (two.mul(sx).mul(cx), cx.fmsub(cx, sx.mul(sx)));
+-    let small = S::splat(-shape.ell.e2).mul(q.c0).mul(q.c0).mul(rate);
+-    let part = half.mul(latitude.inv_w).mul(small);
+-    let w1 = part.mul(s2);
+-    let w2 = c2.fma(rate, half.mul(s2).mul(bend));
+-    let w2 = part.mul(w2).sub(half.mul(latitude.inv_w).mul(w1).mul(w1));
+-    let w3 = S::splat(2.0 / 3.0).mul(s2).mul(rate).mul(rate);
+-    let w3 = c2
+-        .mul(rate)
+-        .mul(bend)
+-        .add(S::splat(1.0 / 6.0).mul(s2).mul(twist))
+-        .sub(w3);
+-    let w = [latitude.w, w1, w2, part.mul(w3)];
+-
+-    // Taylor coefficients of both coordinates, of F, and the step to the crossing
+-    let opk = one.add(q.k);
+-    let next_lon = S::splat(2.0 / 15.0).mul(rates.longitude[1]);
+-    let next_lat = S::splat(1.0 / 120.0).mul(c0);
+-    let g_lon = rates.long_quotient(&rates.longitude, next_lon, id);
+-    let g_lat = rates.long_quotient(&rates.latitude, next_lat, id);
+-    let lon = integrated(&g_lon, &w, opk);
+-    let lat = integrated(&g_lat, &w, opk.mul(one.sub(q.k)));
+-    let slope = q.tan.abs();
+-    let mut f = [zero; 6];
++    let iso = shape.iso;
++    let ahead = side.cmp_gt(zero);
++    let dir = S::select(ahead, one, one.neg());
++    let inner = side.abs().cmp_lt(S::splat(1.5));
++    let vertex = S::select(ahead, m, m.sub(one));
++    let (parity, parity_v) = (sign_of_parity(m), sign_of_parity(vertex));
++    let upward = S::select(q.tan.cmp_ge(zero), one, one.neg());
++    let folded = parity.mul(upward).cmp_gt(zero);
++    let sign = parity_v.mul(upward).neg();
++    let monotone = q.variable.cmp_eq(one);
++    let double = q.variable.cmp_eq(two);
++    let critical = S::mask_and(folded, double);
++    let inner = S::mask_and(inner, critical);
++
++    // F at the critical arc or at the vertex, and a function of F that grows with the distance
++    // from the vertex
++    let lam_c = dir.mul(q.lam_c);
++    let psi_c = dir.mul(parity).mul(q.psi_c);
++    let psi_v = parity_v.mul(q.psi_v);
++    let seen = sign.mul(residual(
++        q,
++        S::select(critical, m, vertex),
++        S::select(critical, lam_c, q.lam_v),
++        S::select(critical, psi_c, psi_v),
++        n,
++    ));
++    let size = seen.abs();
++    let key = S::select(
++        critical,
++        S::select(inner, size, size.neg()),
++        S::select(folded, seen.neg(), seen),
++    );
++    let plus = S::select(folded, one, one.neg());
++    let mut r = Reference {
++        p: S::select(critical, q.pc, zero),
++        a: S::select(critical, q.critical_a, one),
++        b: S::select(critical, q.critical_b, one),
++        c: S::select(critical, q.critical_c, one),
++        lam: S::select(critical, q.critical_lam, zero),
++        psi: S::select(critical, q.critical_psi, q.vertex_psi),
++    };
++
++    // Search of the window that contains the crossing. On the side of the critical arc one window is
++    // centered there, so that no sample is close to it, and the search begins at this arc.
++    // Otherwise, and close to triple contact, the first window begins at the vertex.
++    let anchored = if ONE_BY_ONE {
++        zero.cmp_lt(zero)
++    } else {
++        critical
++    };
++    let ratio = q.growth.mul(q.growth);
++    let inv_growth = one.div(q.growth);
++    let mut powers = [ratio; 7];
++    let mut inverse = [inv_growth.mul(inv_growth); 7];
++    let mut i = 1;
++    while i < 7 {
++        powers[i] = powers[i - 1].mul(powers[i - 1]);
++        inverse[i] = inverse[i - 1].mul(inverse[i - 1]);
++        i += 1;
++    }
++    let (above, below) = (q.exp_c.mul(q.growth), q.exp_c.mul(inv_growth));
++    let (mut index, mut up, mut down) = (zero, one, one);
++    while i > 0 {
++        i -= 1;
++        let step = S::splat((1_u32 << i) as f64);
++        if !S::any_true(q.windows.cmp_ge(step)) {
++            continue;
++        }
++        let at = index.add(step);
++        let (u, d) = (up.mul(powers[i]), down.mul(inverse[i]));
++        // exp(z) at the end of the window in front of number `at`
++        let e = S::select(
++            anchored,
++            S::select(
++                inner,
++                above.mul(u).mul(inverse[0]),
++                below.mul(d).mul(powers[0]),
++            ),
++            u,
++        );
++        let inside = S::select(
++            anchored,
++            S::select(inner, q.exp_n.sub(e), e.sub(one)),
++            q.windows.sub(at),
++        )
++        .cmp_gt(zero);
++        if !S::any_true(inside) {
++            continue;
++        }
++        let e = S::select(inside, e, one);
++        // p = sinh(z) = (e^2 - 1) / (2 e)
++        let (num, den) = (e.fmsub(e, one).mul(plus), e.add(e));
++        let v = crossing_function_light(q, &r, num, den, iso);
++        let here = S::select(
++            critical,
++            S::select(num.cmp_gt(q.pc.mul(den)), v, v.neg()),
++            S::select(folded, v.neg(), v),
++        );
++        let ahead = S::select(anchored, v.abs().sub(size), here.sub(key)).cmp_lt(zero);
++        let go = S::mask_and(inside, ahead);
++        index = S::select(go, at, index);
++        up = S::select(go, u, up);
++        down = S::select(go, d, down);
++    }
++
++    // Middle of the window
++    let mut middle = S::select(
++        anchored,
++        q.exp_c.mul(S::select(inner, up, down)),
++        up.mul(q.growth),
++    );
++    let mut half = q.half;
++    if ONE_BY_ONE {
++        // Keep the samples clear of the critical arc
++        let x_c = q.exp_c.sub(middle).div(q.exp_c.add(middle)).abs();
++        let mut gap = one;
++        let mut j = 8;
++        while j < 16 {
++            gap = gap.min(x_c.sub(half.mul(S::splat(CHEB16_NODES[j]))).abs());
++            j += 1;
++        }
++        let shift = S::mask_and(critical, gap.cmp_lt(half.mul(S::splat(0.01))));
++        let t = S::splat(0.5 * SHIFT);
++        half = S::select(shift, half.add(t).div(half.fma(t, one)), half);
++        middle = S::select(shift, middle.mul(S::splat(1.0 - SHIFT)), middle);
++    }
++
++    // Reference point: the critical arc for the windows next to it, otherwise the vertex or the
++    // node
++    let at_critical = if ONE_BY_ONE {
++        critical
++    } else {
++        S::mask_and(critical, index.cmp_le(one))
++    };
++    let first_half = S::select(
++        anchored,
++        S::select(inner, zero.sub(one), one),
++        q.windows.sub(two.mul(index)),
++    )
++    .cmp_gt(zero);
++    let at_vertex = S::mask_andnot(first_half, at_critical);
++    let at_node = S::mask_not(S::mask_or(at_critical, at_vertex));
++    let node_p = plus.mul(q.node_p);
++    let node_lam = plus.mul(S::splat(FRAC_PI_2));
++    r = Reference {
++        p: S::select(at_node, node_p, S::select(at_critical, q.pc, zero)),
++        a: S::select(at_node, zero, S::select(at_critical, q.critical_a, one)),
++        b: S::select(
++            at_node,
++            q.one_plus_k,
++            S::select(at_critical, q.critical_b, one),
++        ),
++        c: S::select(at_node, q.node_c, S::select(at_critical, q.critical_c, one)),
++        lam: S::select(
++            at_node,
++            node_lam,
++            S::select(at_critical, q.critical_lam, zero),
++        ),
++        psi: S::select(
++            at_node,
++            zero,
++            S::select(at_critical, q.critical_psi, q.vertex_psi),
++        ),
++    };
++    let offset = S::select(
++        at_node,
++        S::select(folded, q.offset_node_folded, q.offset_node_plain),
++        S::select(at_critical, zero, q.offset_vertex),
++    );
++
++    // The middle of the window: F from the reference, chi, sin(chi) and cos(chi)
++    let (num, den) = (middle.fmsub(middle, one).mul(plus), middle.add(middle));
++    let (v0, [chi0, sin0, cos0, lam0]) = crossing_function(q, &r, num, den, iso);
++    let centered = S::mask_and(anchored, index.cmp_eq(zero));
++    let v0 = S::select(centered, zero, v0);
++    // F of the crossing from there. Longitude and latitude of the middle are taken as differences
++    // from the starts of both lines, so that the rounding errors are proportional to the distances.
++    let quarter = S::splat(FRAC_PI_2);
++    let (ss0, cs0) = (dir.mul(cos0), plus.mul(sin0));
++    let x0 = dir.mul(plus.fnmadd(chi0, quarter));
++    let ([sine, cosine], [sine_l, cosine_l]) = from_start(q, ss0, cs0);
++    let (arc0, omg0) = atan2_rad_pair_simd(sine, cosine, sine_l, cosine_l);
++    let about = x0.sub(q.start_x);
++    let (arc0, omg0) = (unwrap(arc0, about), unwrap(omg0, about));
++    let lam_ell =
++        q.a3.mul(dir.mul(plus.fnmadd(lam0, quarter)))
++            .sub(q.start_ell);
++    let north = q.north.mul(parity);
++    let (to, difference, _) = latitude_at(q, north, ss0, cs0, shape.geod.f1);
++    let psi12 = isometric_difference(shape.ell, [q.y_r, q.x_r], to, difference);
++    let mut target = sign.mul(residual_from_start(
++        q,
++        m,
++        omg0,
++        lam_ell,
++        q.north.mul(psi12),
++        n,
++    ));
++    if ONE_BY_ONE {
++        // Next to triple contact the reference is close to the node, where both latitudes and the
++        // longitude are exact
++        let known = residual(
++            q,
++            S::select(at_vertex, vertex, m),
++            S::select(at_node, zero, S::select(at_critical, lam_c, q.lam_v)),
++            S::select(at_node, zero, S::select(at_critical, psi_c, psi_v)),
++            n,
++        );
++        target = sign.mul(known).sub(v0);
++    }
++    let shift = v0.add(offset);
++    let with_root = S::mask_or(double, monotone);
++    let cubic = Cubic {
++        inv_scale: q.inv_scale,
++        monotone,
++    };
++    let y = S::select(with_root, cubic.at(target.add(shift), inner), zero);
++
++    // Singular points of the power series, as points of the unit circle
++    let inv_middle = one.div(middle);
++    let w = S::select(folded, middle, inv_middle);
++    let inv_w = S::select(folded, inv_middle, middle);
++    let (w1, w2, w3) = (w, w.mul(q.inv_r), inv_w.mul(q.inv_r));
++    let (w4, w5) = (w.mul(q.inv_rt), inv_w.mul(q.inv_rt));
++    let (s1, s2, s3) = (w1.mul(w1), w2.mul(w2), w3.mul(w3));
++    let (s4, s5) = (w4.mul(w4), w5.mul(w5));
++    let (q1, q2, q3) = (one.add(s1), one.add(s2), one.add(s3));
++    let (q4, q5) = (one.add(s4), one.add(s5));
++    let (p2, p4) = (q1.mul(q2), q3.mul(q4));
++    let p5 = p2.mul(p4);
++    let inv = one.div(p5.mul(q5));
++    let i5 = p5.mul(inv);
++    let rest = q5.mul(inv);
++    let (r2, r4) = (rest.mul(p4), rest.mul(p2));
++    let (i1, i2) = (r2.mul(q2), r2.mul(q1));
++    let (i3, i4) = (r4.mul(q4), r4.mul(q3));
++    // Doubled cosines and sines of their arguments
++    let c1 = two.mul(one.sub(s1)).mul(i1);
++    let c2 = two.mul(one.sub(s2)).mul(i2);
++    let c3 = two.mul(s3.sub(one)).mul(i3);
++    let c4 = two.mul(one.sub(s4)).mul(i4);
++    let c5 = two.mul(s5.sub(one)).mul(i5);
++    let mut sine = [
++        two.mul(w1).mul(i1),
++        two.mul(w2).mul(i2),
++        two.mul(w3).mul(i3),
++        two.mul(w4).mul(i4),
++        two.mul(w5).mul(i5),
++    ];
++    let mut old = [zero; 5];
++    let cosine = [c1, c2, c3, c4, c5];
++
++    // Power series of F and chi, scaled to the half width of the window
++    let rate = q.psi_rate.mul(i2).mul(i3);
++    let tau0 = c1.mul(S::splat(-0.5));
++    let numerator = [tau0, two, zero, S::splat(-2.0), tau0.neg()];
++    let (mut a1, mut a2, mut b1, mut b2, mut d1, mut d2) = (zero, zero, zero, zero, zero, zero);
++    let mut series = WindowSeries {
++        value: [zero; TERMS + 1],
++        arc: [zero; TERMS + 1],
++        latitude: [zero; 8],
++    };
++    let mut power = one;
++    let mut j = 1;
++    while j <= TERMS {
++        let mut a = c1.fmsub(a1, a2);
++        if j <= 5 {
++            a = a.add(numerator[j - 1]);
++        }
++        let b = c2.fma(b1, a.sub(b2));
++        let d = c3.fma(d1, b.sub(d2));
++        (a2, a1, b2, b1, d2, d1) = (a1, a, b1, b, d1, d);
++        power = power.mul(half);
++        let scale = power.mul(S::splat(1.0 / j as f64));
++        let lam = two.fma(sine[0], sine[1].add(sine[2]));
++        series.value[j] = rate.fmsub(d, lam).mul(scale);
++        series.arc[j] = two.mul(sine[3].add(sine[4])).mul(scale);
++        let mut i = 0;
++        while i < 5 {
++            let next = cosine[i].fmsub(sine[i], old[i]);
++            old[i] = sine[i];
++            sine[i] = next;
++            i += 1;
++        }
++        j += 1;
++    }
++
++    // Ellipsoidal terms: cos(chi) (|T| I(cos^2 chi) - sin(chi) J(cos 2 chi)) - a3 chi
++    let mut scale = q.slope_c0;
+     let mut i = 0;
+-    while i < 6 {
+-        f[i] = slope.fmsub(lat[i], lon[i]);
++    while i < 8 {
++        series.latitude[i] = scale.mul(S::splat(iso[i]));
++        scale = scale.mul(q.c02);
+         i += 1;
+     }
+-    let step = from_place(f, change);
+-    // The step is certain if F changes little up to the crossing, compared with its rate, which must
+-    // have the sign of the piece, and with the distance to the critical values at the ends of the
+-    // piece. Without a critical arc these values are imaginary, and flat loxodromes have none
+-    let gap = change.abs();
+-    let rate = S::select(quarter.inner, f[0], f[0].neg());
+-    let here = piece.target.sub(change);
+-    let other = two.fmsub(q.scale, here);
+-    let here = here.abs();
+-    let here = S::select(quarter.inner, here.min(other), here);
+-    let here = S::select(q.variable.cmp_eq(one), here.max(q.scale), here);
+-    let clear = S::splat(CLEARANCE).mul(gap).cmp_le(here);
+-    let clear = S::mask_or(clear, q.variable.cmp_eq(zero));
+-    let sure = S::mask_and(gap.cmp_le(S::splat(STEP_MAX).mul(rate)), clear);
+-
+-    // The crossing: the arc by its difference, sine and cosine by a rotation
+-    let sixth = S::splat(1.0 / 6.0);
+-    let high = step.fma(c0.mul(S::splat(1.0 / 120.0)), s0.mul(S::splat(1.0 / 24.0)));
+-    let high = step.fma(step.fma(high, c0.mul(sixth)), s0.mul(half));
+-    let ds = step.mul(step.fma(high, c0));
+-    let between = q.k.fma(s0.mul(s0.add(ds)), one);
+-    let t = sign.mul(half).mul(q.t2).mul(ds).div(between);
+-    let t2 = t.mul(t);
+-    let sine = two.mul(t).mul(t2.fma(t2.sub(one), one));
+-    let [ss, cs] = normalized([
+-        t.fnmadd(ss, cs).fma(sine, ss),
+-        t.fma(cs, ss).fnmadd(sine, cs),
+-    ]);
+-    let series = t2.fma(S::splat(0.2), S::splat(-1.0 / 3.0));
+-    let arc = two.mul(t).fma(t2.fma(series, one), arc);
+-    let high = step.fma(step.fma(lon[4], lon[3]), lon[2]);
+-    let dlon = step.mul(step.fma(step.fma(high, lon[1]), lon[0]));
+-    let rest = m.fma(q.a3.mul(S::splat(PI)), lam_ell).add(sign.mul(dlon));
+-    let dlam_g = two_sum(omg, rest);
+-    let hits = position(q, m, n, north, [ss, cs], arc, dlam_g, shape);
+-    (hits, sure)
++    let (origin, slope) = ellipsoidal_with_slope(q, &series.latitude, sin0, cos0);
++    // F' vanishes at the critical arc
++    series.value[1] = S::select(
++        centered,
++        slope.sub(q.a3).mul(series.arc[1]).neg(),
++        series.value[1],
++    );
++
++    // The two sums, over pairs of opposite samples
++    let window = Window {
++        k: q.k,
++        t2: q.t2,
++        a3: q.a3,
++        j0: q.j0,
++        j1: q.j1,
++        j2: q.j2,
++        j3: q.j3,
++        j4: q.j4,
++        half,
++        twice: w.add(w),
++        square: w.mul(w),
++        pc: q.pc,
++        origin,
++        target,
++        shift,
++        inv_scale: q.inv_scale,
++        y,
++        constant: S::select(double, zero, one),
++        linear: S::select(double, one, zero),
++        factor: S::select(double, S::splat(1.5).mul(q.scale), one),
++        monotone: S::select(monotone, one, zero),
++        double: S::select(double, one, zero),
++    };
++    let (mut sum0, mut sum1) = (zero, zero);
++    let by_newton = NEWTON > 0 && !ONE_BY_ONE;
++    if by_newton {
++        sum0 = one;
++        sum1 = newton(q, &window, &series, [monotone, double]);
++    } else if S::LANES == 1 && !ONE_BY_ONE {
++        // The samples of a single pair take the lanes. The order of the additions stays the same
++        let mut columns = [[0.0; 8]; WINDOW_FIELDS];
++        window.store(&mut columns, 0);
++        let mut i = 0;
++        while i < WINDOW_FIELDS {
++            columns[i] = [columns[i][0]; 8];
++            i += 1;
++        }
++        let mut lanes = WindowSeries {
++            value: [0.0; TERMS + 1],
++            arc: [0.0; TERMS + 1],
++            latitude: [0.0; 8],
++        };
++        let mut i = 0;
++        while i <= TERMS {
++            series.value[i].store_unaligned(&mut lanes.value[i..]);
++            series.arc[i].store_unaligned(&mut lanes.arc[i..]);
++            i += 1;
++        }
++        let mut i = 0;
++        while i < 8 {
++            series.latitude[i].store_unaligned(&mut lanes.latitude[i..]);
++            i += 1;
++        }
++        let mut terms = [[0.0; 8]; 2];
++        dispatch(SampleKernel {
++            window: &columns,
++            series: &lanes,
++            terms: &mut terms,
++        });
++        let mut j = 0;
++        while j < 8 {
++            sum0 = sum0.add(S::splat(terms[0][j]));
++            sum1 = sum1.add(S::splat(terms[1][j]));
++            j += 1;
++        }
++    } else {
++        let mut j = 0;
++        while j < 8 {
++            let nodes = [
++                S::splat(CHEB16_NODES[8 + j]),
++                S::splat(CHEB16_WEIGHTS[8 + j]),
++            ];
++            let exact = if ONE_BY_ONE {
++                Some(Exact {
++                    pair: q,
++                    reference: &r,
++                    middle: v0,
++                    offset,
++                    iso,
++                })
++            } else {
++                None
++            };
++            let (term0, term1) =
++                opposite_samples(&window, &series, nodes, [monotone, double], exact);
++            sum0 = sum0.add(term0);
++            sum1 = sum1.add(term1);
++            j += 1;
++        }
++    }
++    // The crossing, by a rotation from the middle of the window
++    let step = sum1.div(sum0);
++    let (sn, cn) = sincos_rad_simd(step);
++    let (sin, cos) = (sin0.fma(cn, cos0.mul(sn)), cos0.fma(cn, sin0.mul(sn).neg()));
++    let length = S::splat(0.5).fnmadd(sin.fma(sin, cos.mul(cos)), S::splat(1.5));
++    let ss = dir.mul(cos).mul(length);
++    let cs = plus.mul(sin).mul(length);
++    let arc = dir.mul(plus).fnmadd(step, arc0);
++    position(q, m, n, north, [ss, cs], arc, shape)
+ }
+ 
+ /// Differences of the rectifying and of the isometric latitude between two latitudes, without
+@@ -1999,23 +2442,6 @@
+     [y2, x2]: [S; 2],
+     [sd, cd, phi12]: [S; 3],
+ ) -> (S, S) {
+-    let one = S::splat(1.0);
+-    let e2 = S::splat(ell.e2);
+-    let dy = sd.div(one.add(cd)).mul(x1.add(x2));
+-    let v = dy.div(e2.mul(y1).fnmadd(y2, one));
+-    let ev = e2.mul(v);
+-    let psi12 = asinh_fast(dy.div(x1.mul(x2))).sub(ev.mul(atanh_ratio(ev.mul(v))));
+-    (rectifying_difference(ell, [y1, x1], [y2, x2], phi12), psi12)
+-}
+-
+-/// Difference of the rectifying latitudes alone (see [`latitude_differences`]).
+-#[inline(always)]
+-fn rectifying_difference<S: SimdF64>(
+-    ell: &EllipsoidParams,
+-    [y1, x1]: [S; 2],
+-    [y2, x2]: [S; 2],
+-    phi12: S,
+-) -> S {
+     let two = S::splat(2.0);
+     let d2 = phi12.mul(phi12);
+     let dsinc = dsinc_from_cs_simd(y1, x1, y2, x2, phi12, d2);
+@@ -2024,10 +2450,42 @@
+     let dz = two.mul(x1.fmsub(x2, y1.mul(y2))).mul(dsinc);
+     let z_bar = x1.mul(y1).add(x2.mul(y2));
+     let d2q_dx = S::splat(0.25).mul(d2).mul(dx);
+-    phi12.fma(
++    let mu12 = phi12.fma(
+         dclenshaw_eval6_simd(ell.c_mu_phi, x_bar, dx, d2q_dx, z_bar, dz),
+         phi12,
+-    )
++    );
++    let psi12 = isometric_difference(ell, [y1, x1], [y2, x2], [sd, cd]);
++    (mu12, psi12)
++}
++
++/// Difference of the isometric latitudes alone (see [`latitude_differences`]).
++#[inline(always)]
++fn isometric_difference<S: SimdF64>(
++    ell: &EllipsoidParams,
++    [y1, x1]: [S; 2],
++    [y2, x2]: [S; 2],
++    [sd, cd]: [S; 2],
++) -> S {
++    let one = S::splat(1.0);
++    let e2 = S::splat(ell.e2);
++    let dy = sd.div(one.add(cd)).mul(x1.add(x2));
++    let v = dy.div(e2.mul(y1).fnmadd(y2, one));
++    let ev = e2.mul(v);
++    asinh_fast(dy.div(x1.mul(x2))).sub(ev.mul(atanh_ratio(ev.mul(v))))
++}
++
++/// Sine and cosine of the latitude at the arc from the node with the sine `ss` and the cosine `cs`,
++/// and sine and cosine of its difference from the start latitude of the loxodrome. `sign` is `-1` on
++/// southward half revolutions.
++#[inline(always)]
++fn latitude_at<S: SimdF64>(p: &Pair<S>, sign: S, ss: S, cs: S, f1: f64) -> ([S; 2], [S; 2], S) {
++    let sbet = sign.mul(p.c0).mul(ss);
++    let c0c = p.c0.mul(cs);
++    let cbet = c0c.fma(c0c, p.s0.mul(p.s0)).sqrt();
++    let (y, x) = norm2_simd(sbet, S::splat(f1).mul(cbet));
++    let sd = y.fmsub(p.x_r, x.mul(p.y_r));
++    let cd = y.fma(p.y_r, x.mul(p.x_r));
++    ([y, x], [sd, cd], cbet)
+ }
+ 
+ /// Sine and cosine of the arc from the start of the geodesic to the arc `(ss, cs)` from its node,
+@@ -2055,131 +2513,81 @@
+ 
+ /// Position and both lengths of the crossings.
+ ///
+-/// `(ss, cs)` are sine and cosine of the arc from the node of the half revolution `m`, and `north` is
+-/// `-1` on southward half revolutions. `arc` and `dlam_g` are arc and longitude from the start of the
+-/// geodesic without the half revolutions, and `dlam_lo` is the part of the longitude below its last
+-/// digit.
+-///
+-/// The latitude is computed anew here, so the distance of the point from the loxodrome shows the
+-/// rounding errors of two independent evaluations. Half of this distance is taken off, which leaves
+-/// the mean of both.
++/// `(ss, cs)` are sine and cosine of the arc from the node of the half revolution `m`, and `arc` is
++/// the arc from the start of the geodesic without the half revolutions.
+ #[cfg_attr(not(debug_assertions), inline(always))]
+-#[allow(clippy::too_many_arguments)]
+ fn position<S: SimdF64>(
+     p: &Pair<S>,
+     m: S,
+     n: S,
+-    north: S,
++    sign: S,
+     [ssig, csig]: [S; 2],
+     arc: S,
+-    (dlam_g, dlam_lo): (S, S),
+     shape: &Shape,
+ ) -> Hits<S> {
+     let ell = shape.ell;
+     let (zero, one, two) = (S::splat(0.0), S::splat(1.0), S::splat(2.0));
+     let (pi, pi_lo) = (S::splat(PI), S::splat(PI_LO));
+     let c1 = [p.c1_1, p.c1_2, p.c1_3, p.c1_4, p.c1_5, p.c1_6];
++    let c3 = [p.c3_1, p.c3_2, p.c3_3, p.c3_4, p.c3_5];
+     let (s_r, c_r) = (p.s_r, p.c_r);
+-
+-    // Longitude and latitude, as differences from the start of the loxodrome
+-    let half_turns = two.fnmadd(n, m);
+-    let turn = half_turns.mul(pi);
+-    let turn_lo = half_turns.fma(pi_lo, half_turns.fmsub(pi, turn));
+-    let (near, error) = two_sum(dlam_g, p.lam0.neg());
+-    let (sum, low) = two_sum(turn, near);
+-    let low = low.add(error).add(turn_lo.sub(p.lam0_lo).add(dlam_lo));
+-    let to = Latitude::at(p, north, [ssig, csig], shape);
+-    let psi12 = to.psi12;
+-
+-    // Distance from the loxodrome on the Mercator map, and its rate along the geodesic
+-    let east = p.east.mul(c_r);
+-    let climb = s_r.mul(psi12);
+-    let miss = east
+-        .fmsub(sum, climb)
+-        .add(east.fmsub(low, s_r.fmsub(psi12, climb)));
+-    let along = north.mul(p.c0).mul(csig);
+-    let rate = east.fmsub(p.s0, s_r.mul(along));
+-    // The part of it that the correction takes off, unless the curves are almost tangent
+-    let part = S::select(
+-        S::splat(4.0).mul(miss.abs()).cmp_lt(rate.mul(rate)),
+-        S::splat(-0.5).mul(miss).div(rate),
+-        zero,
+-    );
++    let (a, rq) = (S::splat(ell.a), S::splat(ell.rq));
+ 
+     // Length of the geodesic
+     let s2 = two.mul(ssig).mul(csig);
+     let ar = two.mul(csig.sub(ssig)).mul(csig.add(ssig));
+     let b1 = clenshaw_sin2_simd(s2, ar, &c1);
++    let b3 = clenshaw_sin2_simd(s2, ar, &c3);
+     let turns = m.mul(pi);
+-    let r_par = S::splat(ell.a).mul(to.cbet);
+-    let (length, rest) = two_sum(turns, arc);
+-    let rest = rest.add(m.fma(pi_lo, m.fmsub(pi, turns)));
+-    let rest = p.a1.mul(rest.add(b1.sub(p.b11)));
+-    let s_g = p.a1.fma(length, r_par.fma(to.cbet.mul(part), rest));
+-
+-    // Length of the loxodrome, by the better conditioned of two expressions: from the latitudes, or
+-    // from the longitudes and the mean radius `rq mu12 / psi12` of the parallels between them
+-    let phi12 = atan2_rad_simd(to.sine, to.cosine);
+-    let there = [to.y.mul(to.inv_w), to.x.mul(to.inv_w)];
+-    let mu12 = rectifying_difference(ell, [p.y_r, p.x_r], there, phi12);
+-    let radius = S::splat(ell.rq);
+-    let meridian = radius.mul(mu12);
++    let (sum, low) = two_sum(turns, arc);
++    let low = low.add(m.fma(pi_lo, m.fmsub(pi, turns)));
++    let s_g = p.a1.fma(sum, p.a1.mul(low.add(b1.sub(p.b11))));
++
++    // Longitude and latitude, as differences from both starts
++    let (to, [sd, cd], cbet) = latitude_at(p, sign, ssig, csig, shape.geod.f1);
++    let (_, [sine_l, cosine_l]) = from_start(p, ssig, csig);
++    let (omg, phi12) = atan2_rad_pair_simd(sine_l, cosine_l, sd, cd);
++    let lam_ell = p.a3.fmsub(p.start_x.add(arc).add(b3), p.start_ell);
++    let dlam_g = unwrap(omg, arc).add(m.fma(p.a3.mul(pi), lam_ell));
++    let half_turns = two.fnmadd(n, m);
++    let turn = half_turns.mul(pi);
++    let turn_lo = half_turns.fma(pi_lo, half_turns.fmsub(pi, turn));
++    let dlam = p
++        .east
++        .mul(turn.add(dlam_g.sub(p.lam0)).add(turn_lo.sub(p.lam0_lo)));
++
++    let from = [p.y_r, p.x_r];
++    let (mu12, psi12) = latitude_differences(ell, from, to, [sd, cd, phi12]);
++    let by_latitude = rq.mul(mu12).div(c_r);
++    // Radius of the parallel, and mean radius between the two latitudes
++    let r_par = a.mul(cbet);
+     let close = S::mask_or(phi12.abs().cmp_lt(S::splat(1e-12)), psi12.cmp_eq(zero));
+-    let limit = two.mul(r_par).mul(s_r.mul(s_r));
++    let r_bar = S::select(close, r_par, rq.mul(mu12.div(S::select(close, one, psi12))));
++    let by_longitude = r_bar.mul(dlam.div(s_r));
++    // The better conditioned of the two expressions for the length
+     let latitude = S::select(
+         close,
+         c_r.abs().sub(s_r.abs()),
+-        limit.fnmadd(psi12.abs(), meridian.abs()),
+-    );
+-    let latitude = S::mask_or(latitude.cmp_ge(zero), s_r.cmp_eq(zero));
+-
+-    // Numerator and denominator with their rounding errors, so that the quotient has only one
+-    let meridian_lo = radius.fmsub(mu12, meridian);
+-    let factor = S::select(close, r_par, meridian);
+-    let factor_lo = S::select(close, zero, meridian_lo);
+-    let (gain, gain_lo) = (p.east.mul(sum), p.east.mul(low));
+-    let above = factor.mul(gain);
+-    let above_lo = factor
+-        .fmsub(gain, above)
+-        .add(factor.fma(gain_lo, factor_lo.mul(gain)));
+-    let den = S::select(close, one, psi12);
+-    let below = den.mul(s_r);
+-    let below_lo = S::select(latitude, zero, den.fmsub(s_r, below));
+-    let below = S::select(latitude, c_r, below);
+-    let above = S::select(latitude, meridian, above);
+-    let above_lo = S::select(latitude, meridian_lo, above_lo);
+-    let change = p.east.mul(p.s0).mul(den);
+-    let change = r_par.mul(part).mul(S::select(latitude, along, change));
+-    let inv = one.div(below);
+-    let quotient = above.mul(inv);
+-    let rest = quotient
+-        .fnmadd(below, above)
+-        .add(quotient.fnmadd(below_lo, above_lo.add(change)));
+-    let s_rhumb = rest.fma(inv, quotient);
++        two.mul(r_par).mul(s_r.mul(s_r)).fnmadd(one, r_bar.abs()),
++    )
++    .cmp_ge(zero);
++    let latitude = S::mask_or(latitude, s_r.cmp_eq(zero));
++    let s_rhumb = S::select(latitude, by_latitude, by_longitude);
++    let miss = c_r.fmsub(dlam, s_r.mul(psi12)).abs().mul(r_par);
+ 
+-    // Longitude in degrees, with one rounding
+-    let per_radian = S::splat(RAD2DEG);
++    // Degrees
+     let odd = m.sub(two.mul(m.mul(S::splat(0.5)).round_ties_even())).abs();
+-    let degrees = dlam_g.mul(per_radian);
+-    let rest = p.s0.fma(part, dlam_lo).mul(per_radian);
+-    let rest = dlam_g
+-        .fma(S::splat(RAD2DEG_LO), dlam_g.fmsub(per_radian, degrees))
+-        .add(rest);
+-    let lon = longitude_from(
++    let lon = add_lon_wrap180_simd(
+         p.lon1,
+-        [p.east.mul(degrees), p.east.mul(rest)],
+-        S::splat(180.0).mul(odd),
++        p.east
++            .mul(dlam_g.fma(S::splat(RAD2DEG), S::splat(180.0).mul(odd))),
+     );
+-    // Latitude: `d phi = (1 - f) cos(beta) / w^3 d psi`
+-    let turned = along.mul(part).mul(to.x);
+-    let turned = turned.mul(to.inv_w).mul(to.inv_w.mul(to.inv_w));
+-    let lat = atan2d_lat_turned_simd(to.y, to.x, turned);
+-
+     let (s_g, s_r) = (s_g.add(zero), s_rhumb.add(zero));
+     let limit = S::splat(super::rhumb_geodesic::INTERSECT_RESIDUAL_MAX_M)
+         .max(S::splat(super::rhumb_geodesic::SCALE_RESIDUAL_FACTOR).mul(s_g.abs().add(s_r.abs())));
++    let lat = atan2d_lat_simd(to[0], to[1]);
+     let valid = S::mask_and(
+-        miss.abs().mul(r_par).cmp_le(limit),
++        miss.cmp_le(limit),
+         S::mask_and(lat.is_finite(), lon.is_finite()),
+     );
+     Hits {
+@@ -2191,24 +2599,6 @@
+     }
+ }
+ 
+-/// `lon1 + turn + (angle + low)` from -180 to 180, with one rounding. `turn` is 0 or 180.
+-#[inline(always)]
+-fn longitude_from<S: SimdF64>(lon1: S, [angle, low]: [S; 2], turn: S) -> S {
+-    let full = S::splat(360.0);
+-    let part = |x: S| {
+-        x.mul(S::splat(1.0 / 360.0))
+-            .round_ties_even()
+-            .fnmadd(full, x)
+-    };
+-    let (sum, error) = two_sum(part(lon1), part(angle));
+-    let (sum, error2) = two_sum(sum, turn);
+-    let lon = part(sum).add(error.add(error2).add(low));
+-    let half = S::splat(180.0);
+-    let lon = S::select(lon.cmp_ge(half), lon.sub(full), lon);
+-    let lon = S::select(lon.cmp_lt(half.neg()), lon.add(full), lon);
+-    S::select(lon.cmp_ge(half), half.neg(), lon).add(S::splat(0.0))
+-}
+-
+ // ---------------------------------------------------------------------------
+ // Blocks of pairs
+ // ---------------------------------------------------------------------------
+@@ -2252,8 +2642,6 @@
+     all: SegmentIntersections,
+     /// `lat`, `lon`, `s_geod`, `s_rhumb`
+     out: Columns<4, N>,
+-    /// Pairs with a crossing whose accuracy is not certain.
+-    doubtful: u64,
+ }
+ 
+ /// Lanes of the active instruction set.
+@@ -2276,11 +2664,12 @@
+ }
+ 
+ impl<const N: usize> SimdKernel for SetupKernel<'_, N> {
+-    /// Pairs that are left to the scalar solver, and pairs without a first crossing.
+-    type Output = [u32; 2];
++    /// Pairs that are left to the scalar solver, pairs without a first crossing, and pairs next to
++    /// triple contact.
++    type Output = [u32; 3];
+ 
+     #[inline(always)]
+-    fn run<S: SimdF64>(self) -> [u32; 2] {
++    fn run<S: SimdF64>(self) -> [u32; 3] {
+         let (block, at) = (self.block, self.at);
+         let infinity = S::splat(f64::INFINITY);
+         let mut input = [S::splat(0.0); 6];
+@@ -2318,17 +2707,19 @@
+         m.store_unaligned(&mut block.first[0][at..]);
+         side.store_unaligned(&mut block.first[1][at..]);
+         n.store_unaligned(&mut block.first[2][at..]);
+-        // It is done after the first step
++        let near_triple = search.delicate;
++        // It is done after the first step, except next to triple contact
+         let mut i = INNER.start;
+         while i < INNER.end {
+             let b = S::load_unaligned(&table.bound[i][at..]);
+-            let done = chosen.cmp_eq(S::splat(i as f64));
++            let done = S::mask_andnot(chosen.cmp_eq(S::splat(i as f64)), near_triple);
+             S::select(done, infinity, b).store_unaligned(&mut table.bound[i][at..]);
+             i += 1;
+         }
+         [
+             S::bitmask(S::mask_or(S::mask_not(general), contact)),
+-            S::bitmask(bound.cmp_eq(infinity)),
++            S::bitmask(S::mask_or(near_triple, bound.cmp_eq(infinity))),
++            S::bitmask(near_triple),
+         ]
+     }
+ }
+@@ -2345,11 +2736,12 @@
+ }
+ 
+ impl<const N: usize> SimdKernel for ForwardKernel<'_, N> {
+-    /// Pairs that are left to the scalar solver, and pairs with a crossing next to `s_geod_min`.
+-    type Output = [u32; 2];
++    /// Pairs that are left to the scalar solver, pairs with a crossing next to `s_geod_min`, and pairs
++    /// next to triple contact.
++    type Output = [u32; 3];
+ 
+     #[inline(always)]
+-    fn run<S: SimdF64>(self) -> [u32; 2] {
++    fn run<S: SimdF64>(self) -> [u32; 3] {
+         let (block, at) = (self.block, self.at);
+         let mut input = [S::splat(0.0); 6];
+         let mut i = 0;
+@@ -2375,6 +2767,7 @@
+         [
+             S::bitmask(S::mask_not(S::mask_and(general, ahead.sure))),
+             S::bitmask(ahead.near),
++            S::bitmask(search.delicate),
+         ]
+     }
+ }
+@@ -2517,11 +2910,11 @@
+ }
+ 
+ impl<const N: usize> SimdKernel for SegmentKernel<'_, N> {
+-    /// Pairs that are left to the scalar solver.
+-    type Output = u32;
++    /// Pairs that are left to the scalar solver, and pairs next to triple contact.
++    type Output = [u32; 2];
+ 
+     #[inline(always)]
+-    fn run<S: SimdF64>(self) -> u32 {
++    fn run<S: SimdF64>(self) -> [u32; 2] {
+         let (block, at) = (self.block, self.at);
+         let (input, ends) = (&block.input, &block.ends);
+         let lines = Lines {
+@@ -2550,12 +2943,13 @@
+         m_lo.store_unaligned(&mut block.first[0][at..]);
+         pair.store(&mut block.pairs, at);
+         S::splat(f64::INFINITY).store_unaligned(&mut block.best[at..]);
+-        S::bitmask(S::mask_or(undecided, S::mask_not(general)))
++        let left = S::mask_or(undecided, S::mask_not(general));
++        [S::bitmask(left), S::bitmask(search.delicate)]
+     }
+ }
+ 
+ /// Crossings of the pairs from `at` on, given by half revolution, side, and sheet.
+-struct SolveKernel<'a, const N: usize> {
++struct SolveKernel<'a, const N: usize, const ONE_BY_ONE: bool> {
+     pairs: &'a Columns<FIELDS, N>,
+     request: &'a Columns<3, N>,
+     at: usize,
+@@ -2564,13 +2958,13 @@
+     out: &'a mut Columns<4, 8>,
+ }
+ 
+-impl<const N: usize> SimdKernel for SolveKernel<'_, N> {
+-    /// Lanes with a valid crossing, and lanes whose accuracy is certain.
+-    type Output = [u32; 2];
++impl<const N: usize, const ONE_BY_ONE: bool> SimdKernel for SolveKernel<'_, N, ONE_BY_ONE> {
++    /// Lanes with a valid crossing.
++    type Output = u32;
+ 
+     #[inline(always)]
+-    fn run<S: SimdF64>(self) -> [u32; 2] {
+-        let (hits, sure) = solve(
++    fn run<S: SimdF64>(self) -> u32 {
++        let hits = solve::<S, ONE_BY_ONE>(
+             &Pair::load(self.pairs, self.at),
+             S::load_unaligned(&self.request[0][self.at..]),
+             S::load_unaligned(&self.request[1][self.at..]),
+@@ -2581,7 +2975,7 @@
+         hits.lon.store_unaligned(&mut self.out[1]);
+         hits.s_g.store_unaligned(&mut self.out[2]);
+         hits.s_r.store_unaligned(&mut self.out[3]);
+-        [S::bitmask(hits.valid), S::bitmask(sure)]
++        S::bitmask(hits.valid)
+     }
+ }
+ 
+@@ -2659,7 +3053,6 @@
+             unsure: [f64::INFINITY; N],
+             all: SegmentIntersections::EMPTY,
+             out: [[0.0; N]; 4],
+-            doubtful: 0,
+         }
+     }
+ 
+@@ -2681,22 +3074,18 @@
+             // Lanes beyond the end repeat the last pair
+             column[len..].fill(values[len - 1]);
+         }
+-        self.doubtful = 0;
+         u64::MAX >> (64 - len)
+     }
+ 
+-    /// Computes the crossings of the pairs from `at` on that are given by `first`, and keeps those of
+-    /// the lanes `wanted`.
+-    fn solve_first(&mut self, at: usize, shape: Shape, wanted: u32) {
+-        let mut values = [[0.0; 8]; 4];
+-        let state = Self::dispatch(SolveKernel {
++    /// Crossings of the pairs from `at` on that are given by `first`.
++    fn solve_first(&self, at: usize, shape: Shape, values: &mut Columns<4, 8>) -> u32 {
++        Self::dispatch(SolveKernel::<N, false> {
+             pairs: &self.pairs,
+             request: &self.first,
+             at,
+             shape,
+-            out: &mut values,
+-        });
+-        self.keep(&values, state, wanted, at..at + self.lanes);
++            out: values,
++        })
+     }
+ 
+     /// Computes the closest crossings of up to `N` pairs `lat_g, lon_g, azi_g, lat_r, lon_r, azi_r`.
+@@ -2707,19 +3096,22 @@
+         self.goal = Goal::Closest;
+ 
+         // First crossing of every pair
+-        let mut rest = 0_u64;
++        let (mut rest, mut delicate) = (0_u64, 0_u64);
++        let mut values = [[0.0; 8]; 4];
+         for at in (0..len).step_by(self.lanes) {
+-            let [left, without] = Self::dispatch(SetupKernel {
++            let [left, without, near_triple] = Self::dispatch(SetupKernel {
+                 block: self,
+                 at,
+                 shape,
+             });
+             rest |= u64::from(left) << at;
+-            self.solve_first(at, shape, !(left | without));
++            delicate |= u64::from(near_triple) << at;
++            let valid = self.solve_first(at, shape, &mut values);
++            self.keep(&values, valid & !without, at..at + self.lanes);
+         }
+ 
+         // All other candidates that can be cheaper
+-        let mut queue = Queue::EMPTY;
++        let (mut queue, mut slow_queue) = (Queue::EMPTY, Queue::EMPTY);
+         let open = used & !rest;
+         let mut cheaper = [0; PIECES];
+         for at in (0..len).step_by(self.lanes) {
+@@ -2735,11 +3127,16 @@
+                         self.table.side[piece][i],
+                         self.table.sheet[piece][i],
+                     ];
+-                    self.push(&mut queue, i, request, shape);
++                    if delicate >> i & 1 == 1 {
++                        self.push::<true>(&mut slow_queue, i, request, shape);
++                    } else {
++                        self.push::<false>(&mut queue, i, request, shape);
++                    }
+                 }
+             }
+         }
+-        self.flush(&mut queue, shape);
++        self.flush::<false>(&mut queue, shape);
++        self.flush::<true>(&mut slow_queue, shape);
+ 
+         // Pairs whose search has not reached far enough
+         for i in 0..len {
+@@ -2747,7 +3144,7 @@
+                 rest |= 1 << i;
+             }
+         }
+-        (rest | self.doubtful) & used
++        rest & used
+     }
+ 
+     /// Computes the first crossings at or beyond `s_geod_min` of up to `N` pairs `lat_g, lon_g,
+@@ -2759,10 +3156,11 @@
+         self.goal = Goal::Ahead;
+         self.unsure = [f64::INFINITY; N];
+         let mut rest = 0;
+-        let mut queue = Queue::EMPTY;
++        let (mut queue, mut slow_queue) = (Queue::EMPTY, Queue::EMPTY);
++        let mut values = [[0.0; 8]; 4];
+         let (mut start, mut close) = ([[0.0; 8]; 3], [0; 3]);
+         for at in (0..len).step_by(self.lanes) {
+-            let [left, near] = Self::dispatch(ForwardKernel {
++            let [left, near, near_triple] = Self::dispatch(ForwardKernel {
+                 block: self,
+                 at,
+                 shape,
+@@ -2770,7 +3168,12 @@
+                 close: &mut close,
+             });
+             rest |= u64::from(left) << at;
+-            self.solve_first(at, shape, !left);
++            let valid = self.solve_first(at, shape, &mut values);
++            self.keep(&values, valid & !near_triple, at..at + self.lanes);
++            for i in ones(u64::from(near_triple & !left) << at & used) {
++                let request = self.first.map(|column| column[i]);
++                self.push::<true>(&mut slow_queue, i, request, shape);
++            }
+             // The crossing next to `s_geod_min` counts if its length reaches this value. Next to the
+             // end of a piece it is computed from both sides, as in the query that may have found it
+             for i in ones(u64::from(near & !left) << at & used) {
+@@ -2784,11 +3187,16 @@
+                     (close[2] >> lane & 1 == 1, [m, -side, n]),
+                 ];
+                 for (_, request) in sides.into_iter().filter(|side| side.0) {
+-                    self.push(&mut queue, i, request, shape);
++                    if near_triple >> lane & 1 == 1 {
++                        self.push::<true>(&mut slow_queue, i, request, shape);
++                    } else {
++                        self.push::<false>(&mut queue, i, request, shape);
++                    }
+                 }
+             }
+         }
+-        self.flush(&mut queue, shape);
++        self.flush::<false>(&mut queue, shape);
++        self.flush::<true>(&mut slow_queue, shape);
+         for i in 0..len {
+             // Without a crossing, or with one in front of `s_geod_min` and none next to it
+             let best = self.best[i];
+@@ -2796,7 +3204,7 @@
+                 rest |= 1 << i;
+             }
+         }
+-        (rest | self.doubtful) & used
++        rest & used
+     }
+ 
+     /// Computes the first common points of up to `N` pairs of segments `lat_g1, lon_g1, lat_g2,
+@@ -2834,7 +3242,7 @@
+         self.goal = Goal::OnSegments;
+         self.all = SegmentIntersections::EMPTY;
+         let mut rest = 0;
+-        let mut queue = Queue::EMPTY;
++        let (mut queue, mut slow_queue) = (Queue::EMPTY, Queue::EMPTY);
+         let mut crossed = [0; SEGMENT_PIECES];
+         for at in (0..count).step_by(self.lanes) {
+             let special = Self::dispatch(EndsKernel {
+@@ -2842,7 +3250,7 @@
+                 at,
+                 shape,
+             });
+-            let left = Self::dispatch(SegmentKernel {
++            let [left, near_triple] = Self::dispatch(SegmentKernel {
+                 block: self,
+                 at,
+                 shape,
+@@ -2861,12 +3269,16 @@
+                         [-2.0, -1.0, 1.0, 2.0][piece % 4],
+                         self.table.sheet[piece][i],
+                     ];
+-                    self.push(&mut queue, i, request, shape);
++                    if near_triple >> lane & 1 == 1 {
++                        self.push::<true>(&mut slow_queue, i, request, shape);
++                    } else {
++                        self.push::<false>(&mut queue, i, request, shape);
++                    }
+                 }
+             }
+         }
+-        self.flush(&mut queue, shape);
+-        rest |= self.doubtful;
++        self.flush::<false>(&mut queue, shape);
++        self.flush::<true>(&mut slow_queue, shape);
+ 
+         // Back to the places of the pairs
+         let mut left = 0;
+@@ -2892,25 +3304,12 @@
+         self.all
+     }
+ 
+-    /// Keeps the valid crossings of the lanes `wanted` that are cheaper than the best ones so far.
+-    /// Among crossings of equal cost, the one further ahead counts.
++    /// Keeps the valid crossings that are cheaper than the best ones so far. Among crossings of
++    /// equal cost, the one further ahead counts.
+     #[inline]
+-    fn keep(
+-        &mut self,
+-        values: &Columns<4, 8>,
+-        [valid, sure]: [u32; 2],
+-        wanted: u32,
+-        pairs: impl Iterator<Item = usize>,
+-    ) {
++    fn keep(&mut self, values: &Columns<4, 8>, valid: u32, pairs: impl Iterator<Item = usize>) {
+         const TOL: f64 = super::rhumb_geodesic::SEG_TOL_M;
+         for (lane, i) in pairs.enumerate() {
+-            if wanted >> lane & 1 == 0 {
+-                continue;
+-            }
+-            if sure >> lane & 1 == 0 {
+-                self.doubtful |= 1 << i;
+-                continue;
+-            }
+             if valid >> lane & 1 == 0 {
+                 continue;
+             }
+@@ -2958,30 +3357,36 @@
+     }
+ 
+     #[inline]
+-    fn push(&mut self, queue: &mut Queue, pair: usize, request: [f64; 3], shape: Shape) {
++    fn push<const ONE_BY_ONE: bool>(
++        &mut self,
++        queue: &mut Queue,
++        pair: usize,
++        request: [f64; 3],
++        shape: Shape,
++    ) {
+         queue.list[queue.len] = (pair, request);
+         queue.len += 1;
+         if queue.len == self.lanes {
+-            self.flush(queue, shape);
++            self.flush::<ONE_BY_ONE>(queue, shape);
+         }
+     }
+ 
+     /// Computes the crossings in a queue.
+-    fn flush(&mut self, queue: &mut Queue, shape: Shape) {
++    fn flush<const ONE_BY_ONE: bool>(&mut self, queue: &mut Queue, shape: Shape) {
+         if queue.len == 0 {
+             return;
+         }
+         if N == 1 {
+             let request = queue.list[0].1.map(|value| [value; N]);
+             let mut values = [[0.0; 8]; 4];
+-            let state = Self::dispatch(SolveKernel {
++            let valid = Self::dispatch(SolveKernel::<N, ONE_BY_ONE> {
+                 pairs: &self.pairs,
+                 request: &request,
+                 at: 0,
+                 shape,
+                 out: &mut values,
+             });
+-            self.keep(&values, state, 1, 0..1);
++            self.keep(&values, valid, 0..1);
+             queue.len = 0;
+             return;
+         }
+@@ -2998,7 +3403,7 @@
+             }
+         }
+         let mut values = [[0.0; 8]; 4];
+-        let state = Self::dispatch(SolveKernel {
++        let valid = Self::dispatch(SolveKernel::<8, ONE_BY_ONE> {
+             pairs: &pairs,
+             request: &request,
+             at: 0,
+@@ -3006,8 +3411,7 @@
+             out: &mut values,
+         });
+         let list = queue.list;
+-        let pairs = list[..queue.len].iter().map(|&(i, _)| i);
+-        self.keep(&values, state, u32::MAX, pairs);
++        self.keep(&values, valid, list[..queue.len].iter().map(|&(i, _)| i));
+         queue.len = 0;
+     }
+ 
+--- a/rust/crates/dromic-core/src/simd/math.rs
++++ b/rust/crates/dromic-core/src/simd/math.rs
+@@ -168,6 +168,67 @@
+     0.072_292_794_971_861_03,
+ ];
+ 
++/// The same function in the powers of `s^2`, `1 + s^2 E(s^2) + s O(s^2)`, for real `|s| <= 3 - 2 sqrt(2)`
++/// and for imaginary `|s| <= tan(pi / 8)`, where the argument and its cube root have the absolute
++/// value 1. Relative errors below `2.1e-17`.
++pub(crate) const CBRT_WIDE_EVEN_COEFFS: [f64; 12] = [
++    0.22222222222222224,  // 0x3fcc71c71c71c71d
++    0.1563786008230453,   // 0x3fc40436c82a23d3
++    0.12467611644549008,  // 0x3fbfeac622b9c55b
++    0.105437856692551,    // 0x3fbafdf9b2413d47
++    0.09229455630919306,  // 0x3fb7a09db4f26272
++    0.08263944496559064,  // 0x3fb527dbd17c9f2a
++    0.07518940354533285,  // 0x3fb33f9cdd3ba2ae
++    0.06922533365379548,  // 0x3fb1b8c060190579
++    0.06418956848425182,  // 0x3fb06eba41625bd7
++    0.05873010028054376,  // 0x3fae11df27fdd118
++    0.04809401461196415,  // 0x3fa89fc757c8911e
++    0.025161083676042233, // 0x3f99c3d3be15036b
++];
++
++pub(crate) const CBRT_WIDE_ODD_COEFFS: [f64; 12] = [
++    0.6666666666666666,   // 0x3fe5555555555555
++    0.27160493827160503,  // 0x3fd161f9add3c0cc
++    0.1838134430725085,   // 0x3fc78732eb47e1e9
++    0.1431692323292495,   // 0x3fc2535e9152e300
++    0.11916405937077393,  // 0x3fbe818929db27d2
++    0.10309148809146754,  // 0x3fba643429d94cb2
++    0.09146909186187747,  // 0x3fb76a84b6243ed1
++    0.08260636431685917,  // 0x3fb525b0d12eafe6
++    0.07544033103021319,  // 0x3fb3500eba92fd70
++    0.06820813897759657,  // 0x3fb17616ae3ad42f
++    0.055391704047260445, // 0x3fac5c4d2ab4945e
++    0.02884330792086644,  // 0x3f9d8919a0ea10a5
++];
++
++/// `atan(u) / u` in powers of `u^2` for `|u| <= tan(pi / 8)`, relative error `6.1e-10`.
++pub(crate) const ATAN_LIGHT_COEFFS: [f64; 6] = [
++    0.9999999993966707,   // 0x3fefffffffad143d
++    -0.33333307625846753, // 0xbfd55554414d21de
++    0.19998216947864877,  // 0x3fc9990406d8d290
++    -0.1424008301250887,  // 0xbfc23a30be27beb6
++    0.10573479833281593,  // 0x3fbb116f8ce37b46
++    -0.06034790418901461, // 0xbfaee5eba5bf7793
++];
++
++/// `atan(u) / u` in powers of `u^2` for `|u| <= tan(pi / 8)`, relative error `5.6e-7`.
++pub(crate) const ATAN_CRUDE_COEFFS: [f64; 4] = [
++    0.9999994444543666,   // 0x3feffffed5be63b9
++    -0.333227475120796,   // 0xbfd5539954f17030
++    0.19681094149340414,  // 0x3fc93119d69ac51b
++    -0.11113443505264618, // 0xbfbc734e6c02b37f
++];
++
++/// `atanh(u) / u` in powers of `u^2` for `|u| <= 1 / 3`, relative error `9.9e-11`.
++pub(crate) const ATANH_LIGHT_COEFFS: [f64; 6] = [
++    0.9999999999014061,  // 0x3feffffffff27309
++    0.3333333965372146,  // 0x3fd555559932af16
++    0.19999345451258102, // 0x3fc99962b145d631
++    0.14310361060150498, // 0x3fc2513817bc8ab3
++    0.1069662525503414,  // 0x3fbb6223ec7ab97e
++    0.12206534305502698, // 0x3fbf3faca06577f4
++];
++
+ /// Chebyshev points `cos((2j - 1) pi / 32)`, ascending (samples of `geometry::crossing_samples`).
+ pub(crate) const CHEB16_NODES: [f64; 16] = [
+     -0.9951847266721969,  // 0xbfefd88da3d12526

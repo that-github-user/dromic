@@ -1,0 +1,204 @@
+-- A function Y that is real only at real points takes every real value next to Y(0) at a point next to 0.
+from crossings.Cubic use Same, same_zero
+from crossings.Kernel use lower_bounds, pick
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Group.Basic use sub-eq-zero
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_nonneg, abs_of_pos, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use mul-pos
+from mathlib.Algebra.Order.GroupWithZero.Defs use mul-le-mul_of_nonneg_left, mul-le-mul_of_nonneg_right
+from mathlib.Algebra.Order.Ring.Abs use sq-abs
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt, deriv
+from mathlib.Analysis.Calculus.Deriv.MeanValue use exists_HasDerivAt-eq-slope
+from mathlib.Analysis.Calculus.FDeriv.Defs use DifferentiableAt
+from mathlib.Analysis.Normed.Group.Basic use norm-pos_iff, norm-zero, norm_nonneg
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Complex.Basic.Complex use ext as Complex-ext
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, by_em, obtain, refl, subst, suppose_not, sym, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Casts use push_cast
+from mathlib.SolverAdapter.Shut use marked
+from mathlib.SolverAdapter.Steps.Sets use out_subset
+from mathlib.Topology.Defs.Filter use ContinuousOn
+from mathlib.Topology.Order.IntermediateValue use intermediate_value-Icc
+mod Complex where
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm_real
+  pub from mathlib.Basic.Complex.Basic.Complex use of_real-im, of_real-re, of_real-sub
+mod ContinuousAt where
+  pub from mathlib.Topology.ContinuousOn.ContinuousAt use continuous_within_at
+mod ContinuousOn where
+  pub from mathlib.Topology.Defs.Filter.ContinuousOn use fold
+mod DifferentiableAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.DifferentiableAt use has_deriv_at
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use continuous_at
+  pub from mathlib.Analysis.Complex.RealDeriv.HasDerivAt use Real-of_Complex
+mod Real where
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+mod Set where
+  pub from mathlib.Data.Set.Operations.Set use mem-image
+  pub from mathlib.Order.Interval.Set.Defs.Set use Icc, mem-Icc, mem-Ioo
+
+-- body
+real_norm : (x : ℝ) → ‖ ↑ℂ x ‖ ≡ ∣ x ∣
+real_norm x = Complex.norm_real x ∙ Real.norm-eq-abs x
+
+-- The bound for the radius R gives the one for a smaller radius r.
+shrink : (δ X D R r : ℝ) → 𝟘 ≤ δ → 𝟘 ≤ X → 𝟘 ≤ D → 𝟘 < r → r < R → δ * X * R ^ₙ 2 ≤ D * (R + X) ^ₙ 2 → δ * X * r ^ₙ 2 ≤ D * (r + X) ^ₙ 2
+shrink δ X D R r d0 X0 D0 r0 rR h =
+    let R0 : 𝟘 < R = by_real （ r0 ， rR ） (reify reals) tt in
+    let k : 𝟘 < R - r = by_real rR (reify reals) tt in
+    let a : δ * X * R ^ₙ 2 * r ^ₙ 2 ≤ D * (R + X) ^ₙ 2 * r ^ₙ 2 = mul-le-mul_of_nonneg_right h (by_real (r0 ✕ r0) (reify reals) tt) in
+    -- r (R + X) ≤ R (r + X)
+    let b : (R + X) ^ₙ 2 * r ^ₙ 2 ≤ (r + X) ^ₙ 2 * R ^ₙ 2 =
+          let u : 𝟘 ≤ R * (r + X) - r * (R + X) = by_real (k ✕ X0) (reify reals) tt in
+          let v : 𝟘 ≤ R * (r + X) + r * (R + X) = by_real （ R0 ✕ r0 ， R0 ✕ X0 ， r0 ✕ X0 ） (reify reals) tt in
+          by_real (u ✕ v) (reify reals) tt in
+    let c : D * ((R + X) ^ₙ 2 * r ^ₙ 2) ≤ D * ((r + X) ^ₙ 2 * R ^ₙ 2) = mul-le-mul_of_nonneg_left b D0 in
+    suppose_not λ n.
+      let g : 𝟘 < δ * X * r ^ₙ 2 - D * (r + X) ^ₙ 2 = by_real n (reify reals) tt in
+      let e : 𝟘 < (δ * X * r ^ₙ 2 - D * (r + X) ^ₙ 2) * R ^ₙ 2 = mul-pos g (by_real (R0 ✕ R0) (reify reals) tt) in
+      by_real （ a ， c ， e ） (reify reals) tt
+
+mod _ {R₁ r : ℝ} (r0 : 𝟘 < r) (rR : r < R₁) (Y : ℂ → ℂ)
+    (d : (t : ℂ) → ‖ t ‖ < R₁ → DifferentiableAt ℂ Y t) (s : (t : ℂ) → ‖ t ‖ < R₁ → Same t.im (Y t).im) where
+  f : ℝ → ℝ
+  f x = (Y (↑ℂ x)).re
+
+  δ : ℝ
+  δ = (deriv Y (↑ℂ 𝟘)).re
+
+  small : {x : ℝ} → ∣ x ∣ ≤ r → ‖ ↑ℂ x ‖ < R₁
+  small {x} h = by_real （ real_norm x ， h ， rR ） (reify reals) tt
+
+  value : (x : ℝ) → ∣ x ∣ ≤ r → Y (↑ℂ x) ≡ ↑ℂ (f x)
+  unfolding f
+  value x h =
+      let i : (Y (↑ℂ x)).im ≡ 𝟘 = same_zero (s (↑ℂ x) (small h)) (Complex.of_real-im x) in
+      Complex-ext (sym (Complex.of_real-re (Y (↑ℂ x)).re)) (i ∙ sym (Complex.of_real-im (Y (↑ℂ x)).re))
+
+  -- The rate is positive at all real points.
+  rate : (x : ℝ) → ∣ x ∣ ≤ r → 𝟘 < (deriv Y (↑ℂ x)).re × HasDerivAt f (deriv Y (↑ℂ x)).re x
+  unfolding f
+  rate x h =
+      let R = (r + R₁) / # 2 in
+      ((lower_bounds {R₁ = R₁} {R = R} (by_real （ r0 ， rR ） (reify reals) tt) (by_real rR (reify reals) tt) Y d s x (by_real （ h ， rR ） (reify reals) tt)).0.0,
+        HasDerivAt.Real-of_Complex (DifferentiableAt.has_deriv_at (d (↑ℂ x) (small h))))
+
+  f_on : (a b : ℝ) → - r ≤ a → b ≤ r → ContinuousOn f (Set.Icc a b)
+  f_on a b ha hb = ContinuousOn.fold λ x m.
+      let i = Set.mem-Icc.0 m in
+      ContinuousAt.continuous_within_at (HasDerivAt.continuous_at (rate x (by_real （ i.0 ， i.1 ， ha ， hb ） (reify reals) tt)).1)
+
+  rises : (a b : ℝ) → - r ≤ a → a < b → b ≤ r → f a < f b
+  rises a b ha ab hb =
+      obtain (exists_HasDerivAt-eq-slope f (λ x. (deriv Y (↑ℂ x)).re) ab (f_on a b ha hb) (λ x m.
+          let i = Set.mem-Ioo.0 m in (rate x (by_real （ i.0 ， i.1 ， ha ， hb ） (reify reals) tt)).1)) λ x h.
+        let i = Set.mem-Ioo.0 h.0 in
+        let p = (rate x (by_real （ i.0 ， i.1 ， ha ， hb ） (reify reals) tt)).0 in
+        let l : 𝟘 < b - a = by_real ab (reify reals) tt in
+        let e : (deriv Y (↑ℂ x)).re * (b - a) ≡ f b - f a = ap (λ (y : ℝ). y * (b - a)) h.1 ∙ field_simp (in_field ℝ ⨾ ne_of_gt l) (reify terms) found tt in
+        by_real （ e ， p ✕ l ） (reify reals) tt
+
+  -- Y moves away from Y(0) at least as fast as the function x/(1 + x/r)².
+  low : (x : ℝ) → ∣ x ∣ ≤ r → δ * ∣ x ∣ * r ^ₙ 2 ≤ ∣ f x - f 𝟘 ∣ * (r + ∣ x ∣) ^ₙ 2
+  unfolding δ
+  low x h =
+      let R = (r + R₁) / # 2 in
+      let R0 : 𝟘 < R = by_real （ r0 ， rR ） (reify reals) tt in
+      let rR' : r < R = by_real rR (reify reals) tt in
+      let z : ∣ 𝟘 {α = ℝ} ∣ ≤ r = by_real r0 (reify reals) tt in
+      let L = lower_bounds {R₁ = R₁} {R = R} R0 (by_real rR (reify reals) tt) Y d s 𝟘 (by_real R0 (reify reals) tt) in
+      let X = ∣ x ∣ in
+      let X0 : 𝟘 ≤ X = abs_nonneg x in
+      let t = ↑ℂ x in
+      let b = L.2 t (by_real （ real_norm x ， h ， rR' ） (reify reals) tt) in
+      let e₁ : ‖ t ‖ ≡ X = real_norm x in
+      let e₂ : ‖ t - ↑ℂ 𝟘 ‖ ≡ X = ap (λ (v : ℂ). ‖ v ‖) {x = t - ↑ℂ 𝟘} {y = t} (marked (simp push_cast (by_ring (reify terms) tt))) ∙ e₁ in
+      let e₃ : ‖ ↑ℂ (R ^ₙ 2) - ↑ℂ 𝟘 * t ‖ ≡ R ^ₙ 2 =
+            ap (λ (v : ℂ). ‖ v ‖) {x = ↑ℂ (R ^ₙ 2) - ↑ℂ 𝟘 * t} {y = ↑ℂ (R ^ₙ 2)} (marked (simp push_cast (by_ring (reify terms) tt))) ∙ real_norm _ ∙ abs_of_pos (by_real (R0 ✕ R0) (reify reals) tt) in
+      let X2 : 𝟘 < R ^ₙ 2 - X ^ₙ 2 = let k : 𝟘 < R - X = by_real （ h ， rR' ） (reify reals) tt in by_real （ k ✕ R0 ， k ✕ X0 ） (reify reals) tt in
+      let e₄ : ‖ ↑ℂ (R ^ₙ 2) - t * t ‖ ≡ R ^ₙ 2 - X ^ₙ 2 =
+            ap (λ (v : ℂ). ‖ v ‖) {x = ↑ℂ (R ^ₙ 2) - t * t} {y = ↑ℂ (R ^ₙ 2 - x ^ₙ 2)} (marked (simp push_cast (by_ring (reify terms) tt))) ∙ real_norm _
+              ∙ ap (λ (y : ℝ). ∣ y ∣) (by_real (sq-abs x) (reify reals) tt) ∙ abs_of_pos X2 in
+      let e₅ : ‖ Y t - Y (↑ℂ 𝟘) ‖ ≡ ∣ f x - f 𝟘 ∣ =
+            ap (λ (v : ℂ). ‖ v ‖) (ap₂ (λ (u v : ℂ). u - v) (value x h) (value 𝟘 z) ∙ sym (Complex.of_real-sub _ _)) ∙ real_norm _ in
+      let D = ∣ f x - f 𝟘 ∣ in
+      let b' : (deriv Y (↑ℂ 𝟘)).re * ((R ^ₙ 2 - 𝟘 ^ₙ 2) * (R ^ₙ 2 - X ^ₙ 2)) * (R ^ₙ 2 * X) ≤ D * (R ^ₙ 2 - X ^ₙ 2) * (R ^ₙ 2 + R * X) ^ₙ 2 =
+            rw (e₁, e₂, e₃, e₄, e₅) at b in
+      let P : 𝟘 < R ^ₙ 2 * (R ^ₙ 2 - X ^ₙ 2) = mul-pos (by_real (R0 ✕ R0) (reify reals) tt) X2 in
+      let c : (deriv Y (↑ℂ 𝟘)).re * X * R ^ₙ 2 ≤ D * (R + X) ^ₙ 2 = suppose_not λ n.
+            let g : 𝟘 < (deriv Y (↑ℂ 𝟘)).re * X * R ^ₙ 2 - D * (R + X) ^ₙ 2 = by_real n (reify reals) tt in
+            by_real （ b' ， mul-pos g P ） (reify reals) tt in
+      shrink _ X D R r (le_of_lt L.0.0) X0 (abs_nonneg _) r0 rR' c
+
+  reach_here : (y : ℝ) → # 4 * ∣ y - f 𝟘 ∣ < r * δ → ∃ λ (x : ℝ). ∣ x ∣ < r × Y (↑ℂ x) ≡ ↑ℂ y × δ * ∣ x ∣ * r ^ₙ 2 ≤ ∣ y - f 𝟘 ∣ * (r + ∣ x ∣) ^ₙ 2
+  reach_here y h =
+      let rr : ∣ r ∣ ≤ r = by_real r0 (reify reals) tt in
+      let mr : ∣ - r ∣ ≤ r = by_real r0 (reify reals) tt in
+      let z : - r ≤ 𝟘 × 𝟘 ≤ r = (by_real r0 (reify reals) tt, by_real r0 (reify reals) tt) in
+      let r2 : 𝟘 < r ^ₙ 2 = by_real (r0 ✕ r0) (reify reals) tt in
+      -- at the ends the distance is at least r δ/4
+      let far : (x : ℝ) → ∣ x ∣ ≡ r → r * δ ≤ # 4 * ∣ f x - f 𝟘 ∣ = λ x e.
+            let l = subst (λ (X : ℝ). δ * X * r ^ₙ 2 ≤ ∣ f x - f 𝟘 ∣ * (r + X) ^ₙ 2) e (low x (by_real e (reify reals) tt)) in
+            suppose_not λ n.
+              let g : 𝟘 < r * δ - # 4 * ∣ f x - f 𝟘 ∣ = by_real n (reify reals) tt in
+              by_real （ l ， g ✕ r2 ） (reify reals) tt in
+      let done : (x : ℝ) → - r ≤ x → x ≤ r → f x ≡ y → ∃ λ (x : ℝ). ∣ x ∣ < r × Y (↑ℂ x) ≡ ↑ℂ y × δ * ∣ x ∣ * r ^ₙ 2 ≤ ∣ y - f 𝟘 ∣ * (r + ∣ x ∣) ^ₙ 2 = λ x l u e.
+            let i : ∣ x ∣ ≤ r = by_real （ l ， u ） (reify reals) tt in
+            let i' : ∣ x ∣ < r = suppose_not λ n.
+                  let q : ∣ x ∣ ≡ r = by_real （ i ， n ） (reify reals) tt in
+                  by_real （ far x q ， ap (λ (v : ℝ). ∣ v - f 𝟘 ∣) e ， h ） (reify reals) tt in
+            ∣ (x, (i', value x i ∙ ap (λ (v : ℝ). ↑ℂ v) e, subst (λ (v : ℝ). δ * ∣ x ∣ * r ^ₙ 2 ≤ ∣ v - f 𝟘 ∣ * (r + ∣ x ∣) ^ₙ 2) e (low x i))) ∣₁ in
+      by_em (f 𝟘 ≤ y)
+        (λ p.
+          let q : y ≤ f r =
+                let a = rises 𝟘 r z.0 r0 (by_real tt (reify reals) tt) in
+                by_real （ far r (abs_of_pos r0) ， h ， a ， p ） (reify reals) tt in
+          obtain ((Set.mem-image _ _ _).0 (out_subset (intermediate_value-Icc z.1 (f_on 𝟘 r z.0 (by_real tt (reify reals) tt))) y (Set.mem-Icc.1 (p, q)))) λ x m.
+            let i = Set.mem-Icc.0 m.0 in done x (by_real （ i.0 ， r0 ） (reify reals) tt) i.1 m.1)
+        λ n.
+          let q : f (- r) ≤ y =
+                let a = rises (- r) 𝟘 (by_real tt (reify reals) tt) (by_real r0 (reify reals) tt) z.1 in
+                by_real （ far (- r) (by_real r0 (reify reals) tt) ， h ， a ， n ） (reify reals) tt in
+          obtain ((Set.mem-image _ _ _).0 (out_subset (intermediate_value-Icc z.0 (f_on (- r) 𝟘 (by_real tt (reify reals) tt) z.1)) y (Set.mem-Icc.1 (q, by_real n (reify reals) tt)))) λ x m.
+            let i = Set.mem-Icc.0 m.0 in done x i.0 (by_real （ i.1 ， r0 ） (reify reals) tt) m.1
+
+-- Y is analytic in |t| < R₁ and real only at real points, and 0 < r < R₁. If the distance of y from Y(0) is less than r Y'(0)/4, then Y takes
+-- the value y at a real point x with |x| < r, and |x|/(1 + |x|/r)² is at most this distance divided by Y'(0).
+pub reach : {R₁ r : ℝ} → 𝟘 < r → r < R₁ → (Y : ℂ → ℂ) → ((t : ℂ) → ‖ t ‖ < R₁ → DifferentiableAt ℂ Y t) → ((t : ℂ) → ‖ t ‖ < R₁ → Same t.im (Y t).im)
+    → 𝟘 < (deriv Y (↑ℂ 𝟘)).re × ((y : ℝ) → # 4 * ∣ y - (Y (↑ℂ 𝟘)).re ∣ < r * (deriv Y (↑ℂ 𝟘)).re
+      → ∃ λ (x : ℝ). ∣ x ∣ < r × Y (↑ℂ x) ≡ ↑ℂ y × (deriv Y (↑ℂ 𝟘)).re * ∣ x ∣ * r ^ₙ 2 ≤ ∣ y - (Y (↑ℂ 𝟘)).re ∣ * (r + ∣ x ∣) ^ₙ 2)
+unfolding f δ
+reach r0 rR Y d s = ((rate r0 rR Y d s 𝟘 (by_real r0 (reify reals) tt)).0, reach_here r0 rR Y d s)
+
+-- Y takes each of its real values only at one point of the disc.
+pub only_point : {R₁ r : ℝ} → 𝟘 < r → r < R₁ → (Y : ℂ → ℂ) → ((t : ℂ) → ‖ t ‖ < R₁ → DifferentiableAt ℂ Y t) → ((t : ℂ) → ‖ t ‖ < R₁ → Same t.im (Y t).im)
+    → (x : ℝ) → ∣ x ∣ < r → (t : ℂ) → ‖ t ‖ < r → Y t ≡ Y (↑ℂ x) → t ≡ ↑ℂ x
+only_point {R₁} {r} r0 rR Y d s x hx t h e = suppose_not λ n.
+    let L = lower_bounds {R₁ = R₁} {R = r} r0 rR Y d s x hx in
+    let n0 = norm_nonneg t in
+    let E1 : 𝟘 < r ^ₙ 2 - ‖ t ‖ ^ₙ 2 = let j : 𝟘 < r - ‖ t ‖ = by_real h (reify reals) tt in by_real （ j ✕ r0 ， j ✕ n0 ） (reify reals) tt in
+    let G0 : 𝟘 < r ^ₙ 2 - x ^ₙ 2 = let j : 𝟘 < r - ∣ x ∣ = by_real hx (reify reals) tt in by_real （ j ✕ r0 ， j ✕ abs_nonneg x ， sq-abs x ） (reify reals) tt in
+    let w0 : 𝟘 < ‖ t - ↑ℂ x ‖ = norm-pos_iff.1 (λ z. n (sub-eq-zero.0 z)) in
+    let N0 : 𝟘 < ‖ ↑ℂ (r ^ₙ 2) - ↑ℂ x * t ‖ = suppose_not λ m.
+          let z : ‖ ↑ℂ (r ^ₙ 2) - ↑ℂ x * t ‖ ≡ 𝟘 = by_real （ m ， norm_nonneg (↑ℂ (r ^ₙ 2) - ↑ℂ x * t) ） (reify reals) tt in
+          by_real （ pick r x t ， ap (λ (y : ℝ). y ^ₙ 2) z ， G0 ✕ E1 ， square (r * ‖ t - ↑ℂ x ‖) ） (reify reals) tt in
+    let y : ‖ Y t - Y (↑ℂ x) ‖ ≡ 𝟘 = ap (λ (v : ℂ). ‖ v ‖) (sub-eq-zero.1 e) ∙ norm-zero in
+    let b = subst (λ (z : ℝ). (deriv Y (↑ℂ x)).re * ((r ^ₙ 2 - x ^ₙ 2) * (r ^ₙ 2 - ‖ t ‖ ^ₙ 2)) * (‖ ↑ℂ (r ^ₙ 2) - ↑ℂ x * t ‖ * ‖ t - ↑ℂ x ‖)
+              ≤ z * ‖ ↑ℂ (r ^ₙ 2) - t * t ‖ * (‖ ↑ℂ (r ^ₙ 2) - ↑ℂ x * t ‖ + r * ‖ t - ↑ℂ x ‖) ^ₙ 2) y (L.2 t h) in
+    let pos : 𝟘 < (deriv Y (↑ℂ x)).re * ((r ^ₙ 2 - x ^ₙ 2) * (r ^ₙ 2 - ‖ t ‖ ^ₙ 2)) * (‖ ↑ℂ (r ^ₙ 2) - ↑ℂ x * t ‖ * ‖ t - ↑ℂ x ‖) =
+          mul-pos (mul-pos L.0.0 (mul-pos G0 E1)) (mul-pos N0 w0) in
+    by_real （ b ， pos ） (reify reals) tt
+
+-- Y increases along the real points of the disc.
+pub rising : {R₁ r : ℝ} → 𝟘 < r → r < R₁ → (Y : ℂ → ℂ) → ((t : ℂ) → ‖ t ‖ < R₁ → DifferentiableAt ℂ Y t) → ((t : ℂ) → ‖ t ‖ < R₁ → Same t.im (Y t).im)
+    → (x : ℝ) → ∣ x ∣ < r → 𝟘 < (deriv Y (↑ℂ x)).re × deriv Y (↑ℂ x) ≡ ↑ℂ (deriv Y (↑ℂ x)).re
+rising {R₁} {r} r0 rR Y d s x hx = (lower_bounds {R₁ = R₁} {R = r} r0 rR Y d s x hx).0

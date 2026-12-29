@@ -1,0 +1,144 @@
+-- Two nonconstant solutions of the equation in a field of transcendence degree one are equal.
+from crossings.Places use rel, product, rel_mul
+from crossings.Residues use Near, near_const, near_add, near_sub, near_mul, near_zero, near_unique
+from crossings.Coincide use Solution
+from crossings.Valued use ring, mem_ring, of_mem, in_ring_π, nπ, deep_π, residue_π, order_π, below
+from crossings.Curve use place_at
+from crossings.Ratio use Good, ratio, transcendental
+from mathlib.Algebra.Algebra.Defs use Algebra, algebra_map
+from mathlib.Algebra.Algebra.Subalgebra.Basic use Subalgebra
+from mathlib.Algebra.Arithmetic.Int use ↑ℤ◌
+from mathlib.Algebra.Arithmetic.NatCast use #◌, -#◌
+from mathlib.Algebra.CharZero.Defs use CharZero
+from mathlib.Algebra.Field.Defs use Field
+from mathlib.Algebra.Group.Basic use sub-eq-zero
+from mathlib.Algebra.Group.Hom.Defs use map-one, map-zero
+from mathlib.Algebra.Group.Monoid use one-mul, zero-add
+from mathlib.Algebra.Group.WithOne.Defs use ◌ᵐ⁰
+from mathlib.Algebra.GroupWithZero.Defs use mul-eq-zero, mul-zero, zero-mul
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Nat.Cast.Basic use map-nat_cast
+from mathlib.Data.Set.Defs use ｛◌｝ˢ
+from mathlib.FieldTheory.IsAlgClosed.Basic use IsAlgClosed
+from mathlib.Instances.Ring use all_rings
+from mathlib.Prelude.Base use -◌, Coded, ap, ap₂, by_em, obtain, or_elim, refl, subst, suppose_not, sym, ↥◌, ∃, ◌*◌, ◌+◌, ◌-◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ⟦◌⟧, 𝟘, 𝟙
+from mathlib.RingTheory.Derivation.Basic use Derivation
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌⨾◌
+mod Algebra where
+  pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra use adjoin
+  pub from mathlib.RingTheory.Algebraic.Defs.Algebra use IsAlgebraic
+  pub from mathlib.RingTheory.EssentialFiniteness.Algebra use EssFiniteType
+mod Derivation where
+  pub from mathlib.RingTheory.Derivation.Basic.Derivation use map-algebra_map
+mod OfNat where
+  pub from mathlib.Algebra.CharZero.Defs.OfNat use of_nat-ne-zero
+
+-- body
+-- The two quartics of the equation are u² + x first(x) and f + x second(x).
+mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ where
+  abbrev first : (r u u' x : F) → F
+  first r u u' x = - (r * (u * u) + # 2 * (u * u')) + x * (u * u + # 2 * (r * (u * u')) + u' * u' + x * (- (# 2 * (u * u') + r * (u' * u')) + x * (u' * u')))
+
+  abbrev second : (f s x : F) → F
+  second f s x = f * (- (# 2 + s) + x * (# 2 + # 2 * s + x * (- (# 2 + s) + x)))
+
+mod _ {ℓ} {k K : Type ℓ} ⦃ck : Coded k⦄ ⦃cK : Coded K⦄ ⦃fk : Field k⦄ ⦃fK : Field K⦄ ⦃aK : Algebra k K⦄ ⦃zK : CharZero K⦄ ⦃zk : CharZero k⦄ where
+  quartics : (f r s u u' l w : K) →
+      let y = l * w in
+      w * (u * u * l * second f s y + f * first r u u' w - f * l * first r u u' y - u * u * second f s w + w * l * (first r u u' w * second f s y - first r u u' y * second f s w))
+      ≡ (𝟙 - r * w + w * w) * ((u - u' * w) * (u - u' * w)) * (f * ((𝟙 - y) * (𝟙 - y)) * (𝟙 - s * y + y * y))
+        - (𝟙 - r * y + y * y) * ((u - u' * y) * (u - u' * y)) * (f * ((𝟙 - w) * (𝟙 - w)) * (𝟙 - s * w + w * w))
+  quartics f r s u u' l w = by_ring (reify terms) tt
+
+  mod _ (O : Subalgebra k K) (τ : K) (hτ : τ ∈ O) (nτ : τ ≢ 𝟘) (deep : τ ⁻¹ ∈ O → ⊥)
+      (residue : (x : K) → x ∈ O → ∃ λ (a : k). τ ⁻¹ * (x - ⟦ algebra_map k K ⟧ a) ∈ O) where
+    abbrev N : K → k → Type 0
+    N = Near O τ hτ nτ deep residue
+
+    two : N (# 2) (# 2)
+    two = subst (λ (y : K). N y (# 2)) (map-nat_cast (algebra_map k K) 2) (near_const O τ hτ nτ deep residue (# 2))
+
+    pl : {x y : K} {a b : k} → N x a → N y b → N (x + y) (a + b)
+    pl = near_add O τ hτ nτ deep residue
+
+    ti : {x y : K} {a b : k} → N x a → N y b → N (x * y) (a * b)
+    ti = near_mul O τ hτ nτ deep residue
+
+    mi : {x y : K} {a b : k} → N x a → N y b → N (x - y) (a - b)
+    mi = near_sub O τ hτ nτ deep residue
+
+    nought : N 𝟘 𝟘
+    nought = subst (λ (y : K). N y 𝟘) (map-zero (algebra_map k K)) (near_const O τ hτ nτ deep residue 𝟘)
+
+    ne : {x : K} {a : k} → N x a → N (- x) (- a)
+    ne {x} {a} h =
+        subst (λ (y : K). N y (- a)) (let q : 𝟘 - x ≡ - x = by_ring (reify terms) tt in q)
+          (subst (λ (b : k). N (𝟘 - x) b) (let q : 𝟘 - a ≡ - a = by_ring (reify terms) tt in q)
+            (mi nought h))
+
+    near_first : {r u u' x : K} {r0 p p' t : k} → N r r0 → N u p → N u' p' → N x t → N (first r u u' x) (first r0 p p' t)
+    near_first r u u' x =
+        let m = ti two (ti u u') in
+        pl (ne (pl (ti r (ti u u)) m)) (ti x (pl (pl (pl (ti u u) (ti two (ti r (ti u u')))) (ti u' u')) (ti x (pl (ne (pl m (ti r (ti u' u')))) (ti x (ti u' u'))))))
+
+    near_second : {f s x : K} {f0 s0 t : k} → N f f0 → N s s0 → N x t → N (second f s x) (second f0 s0 t)
+    near_second f s x = let m = pl two s in ti f (pl (ne m) (ti x (pl (pl two (ti two s)) (ti x (pl (ne m) x)))))
+
+    -- If w vanishes at the place, and w and κ w both solve the equation, then κ = 1.
+    scale : (w : K) → N w 𝟘 → w ≢ 𝟘 → (q1 q2 p p' κ : k)
+        → (let c = λ (a : k). ⟦ algebra_map k K ⟧ a in let y = c κ * w in
+            (𝟙 - c q2 * w + w * w) * ((c p - c p' * w) * (c p - c p' * w)) * (c (# 4) * ((𝟙 - y) * (𝟙 - y)) * (𝟙 - c q1 * y + y * y))
+            - (𝟙 - c q2 * y + y * y) * ((c p - c p' * y) * (c p - c p' * y)) * (c (# 4) * ((𝟙 - w) * (𝟙 - w)) * (𝟙 - c q1 * w + w * w)) ≡ 𝟘)
+        → (κ - 𝟙) * (p * (p * (q2 - q1 - # 2) + # 2 * p')) ≡ 𝟘
+    scale w hw nw q1 q2 p p' κ e =
+        let c = λ (a : k). ⟦ algebra_map k K ⟧ a in
+        let f = c (# 4) in let r = c q2 in let s = c q1 in let u = c p in let u' = c p' in let l = c κ in let y = l * w in
+        let at : (a : k) → N (c a) a = near_const O τ hτ nτ deep residue in
+        let hy : N y (κ * 𝟘) = ti (at κ) hw in
+        let G = u * u * l * second f s y + f * first r u u' w - f * l * first r u u' y - u * u * second f s w + w * l * (first r u u' w * second f s y - first r u u' y * second f s w) in
+        let zero : G ≡ 𝟘 = or_elim (mul-eq-zero.0 (quartics f r s u u' l w ∙ e)) (λ z. absurd (nw z)) (λ z. z) in
+        let fw = near_first (at q2) (at p) (at p') hw in
+        let fy = near_first (at q2) (at p) (at p') hy in
+        let sw = near_second (at (# 4)) (at q1) hw in
+        let sy = near_second (at (# 4)) (at q1) hy in
+        let g = pl (mi (mi (pl (ti (ti (ti (at p) (at p)) (at κ)) sy) (ti (at (# 4)) fw)) (ti (ti (at (# 4)) (at κ)) fy)) (ti (ti (at p) (at p)) sw)) (ti (ti hw (at κ)) (mi (ti fw sy) (ti fy sw))) in
+        let v = near_unique O τ hτ nτ deep residue g (subst (λ (y : K). N y 𝟘) (sym zero) nought) in
+        let v' : # 4 * ((κ - 𝟙) * (p * (p * (q2 - q1 - # 2) + # 2 * p'))) ≡ 𝟘 =
+              sym (let a0 = first q2 p p' 𝟘 in let a1 = first q2 p p' (κ * 𝟘) in let b0 = second (# 4) q1 𝟘 in let b1 = second (# 4) q1 (κ * 𝟘) in
+                let q : p * p * κ * b1 + # 4 * a0 - # 4 * κ * a1 - p * p * b0 + 𝟘 * κ * (a0 * b1 - a1 * b0) ≡ # 4 * ((κ - 𝟙) * (p * (p * (q2 - q1 - # 2) + # 2 * p'))) = by_ring (reify terms) tt in q) ∙ v in
+        or_elim (mul-eq-zero.0 v') (λ z. absurd (OfNat.of_nat-ne-zero 4 z)) (λ z. z)
+
+  pub same : ⦃ac : IsAlgClosed k⦄ ⦃ef : Algebra.EssFiniteType k K⦄ (W : Derivation k K K) {q1 q2 p p' : k} → Good q1 q2 p p' → (w w' : K) → ⟦ W ⟧ w ≢ 𝟘 → ⟦ W ⟧ w' ≢ 𝟘
+      → Solution W q1 q2 p p' w → Solution W q1 q2 p p' w' → Algebra.IsAlgebraic (↥ (Algebra.adjoin k ｛ w ｝ˢ)) K → w ≡ w'
+  unfolding Solution rel
+  same W {q1} {q2} {p} {p'} good w w' dw dw' s s' al =
+      let c = λ (a : k). ⟦ algebra_map k K ⟧ a in
+      let nw : w ≢ 𝟘 = λ e. dw (ap ⟦ W ⟧ e ∙ map-zero W) in
+      let nw' : w' ≢ 𝟘 = λ e. dw' (ap ⟦ W ⟧ e ∙ map-zero W) in
+      obtain (ratio W good w w' dw dw' s s' al) λ κ e.
+        let y = c κ * w in
+        let nc : c κ ≢ 𝟘 = λ z. nw' (e ∙ ap (λ (x : K). x * w) z ∙ zero-mul w) in
+        let r : rel W y ≡ rel W w =
+              rel_mul W (c κ) w nc nw ∙ ap (λ (x : K). x + rel W w) (ap (λ (x : K). (c κ) ⁻¹ * x) (Derivation.map-algebra_map W κ) ∙ mul-zero ((c κ) ⁻¹)) ∙ zero-add (rel W w) in
+        let l = rel W w in
+        let A = λ (x : K). (𝟙 - c q2 * x + x * x) * ((c p - c p' * x) * (c p - c p' * x)) in
+        let B = λ (x : K). c (# 4) * ((𝟙 - x) * (𝟙 - x)) * (𝟙 - c q1 * x + x * x) in
+        let s0 : l * l * (𝟙 - c q2 * w + w * w) * ((c p - c p' * w) * (c p - c p' * w)) + B w ≡ 𝟘 = s in
+        let s1 : l * l * (𝟙 - c q2 * y + y * y) * ((c p - c p' * y) * (c p - c p' * y)) + B y ≡ 𝟘 =
+              ap (λ (m : K). m * m * (𝟙 - c q2 * y + y * y) * ((c p - c p' * y) * (c p - c p' * y)) + B y) (sym r)
+              ∙ ap (λ (x : K). rel W x * rel W x * (𝟙 - c q2 * x + x * x) * ((c p - c p' * x) * (c p - c p' * x)) + B x) (sym e) ∙ s' in
+        let cross : A w * B y - A y * B w ≡ 𝟘 =
+              (let a = c q2 in let u = c p in let u' = c p' in let bw = B w in let bz = B y in
+                let q : (𝟙 - a * w + w * w) * ((u - u' * w) * (u - u' * w)) * bz - (𝟙 - a * y + y * y) * ((u - u' * y) * (u - u' * y)) * bw
+                    ≡ (𝟙 - a * w + w * w) * ((u - u' * w) * (u - u' * w)) * (l * l * (𝟙 - a * y + y * y) * ((u - u' * y) * (u - u' * y)) + bz)
+                      - (𝟙 - a * y + y * y) * ((u - u' * y) * (u - u' * y)) * (l * l * (𝟙 - a * w + w * w) * ((u - u' * w) * (u - u' * w)) + bw) = by_ring (reify terms) tt in q)
+              ∙ ap₂ (λ (m n : K). A w * m - A y * n) s1 s0 ∙ (let m = A w in let n = A y in let q : m * 𝟘 - n * 𝟘 ≡ 𝟘 = by_ring (reify terms) tt in q) in
+        let one : κ ≡ 𝟙 =
+              suppose_not λ n1. place_at w w al (transcendental W w dw) λ v cst uni res small der.
+                obtain uni λ π hπ.
+                  let O = ring v cst π hπ in
+                  let hτ = in_ring_π v cst π hπ res in let nτ = nπ v cst π hπ res in let deep = deep_π v cst π hπ res in let rs = residue_π v cst π hπ res in
+                  let z = scale O π hτ nτ deep rs w (near_zero O π hτ nτ deep rs (below v cst π hπ res w small)) nw q1 q2 p p' κ cross in
+                  or_elim (mul-eq-zero.0 z) (λ z. n1 (sub-eq-zero.0 z)) (λ z. or_elim (mul-eq-zero.0 z) good.np good.H4) in
+        sym (e ∙ ap (λ (a : k). c a * w) one ∙ ap (λ (x : K). x * w) (map-one (algebra_map k K)) ∙ one-mul w)

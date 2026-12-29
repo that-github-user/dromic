@@ -1,0 +1,54 @@
+-- If a morphism sends a ring N into the elements that are algebraic over R, then it sends everything algebraic over N there.
+from mathlib.Algebra.Algebra.Defs use Algebra, algebra_map
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Field.Defs use Field
+from mathlib.Algebra.Ring.Defs use CommRing, IsDomain
+from mathlib.Algebra.Ring.Hom.Defs use ◌→+*◌
+from mathlib.Core.Prelude use infer_instance, （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.Ring use all_rings
+from mathlib.Prelude.Base use Coded, ap, by_em, refl, subst, sym, ↥◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ⟦◌⟧
+from mathlib.RingTheory.Algebraic.Defs use IsAlgebraic
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌⨾◌
+mod Algebra where
+  pub from mathlib.RingTheory.Algebraic.Defs.Algebra use IsAlgebraic
+mod Injective where
+  pub from mathlib.Core.Data.Function.Injective use fold
+mod IsAlgebraic where
+  pub from mathlib.RingTheory.Algebraic.Basic.IsAlgebraic use RingHom-of_comp-eq
+  pub from mathlib.RingTheory.Algebraic.Integral.IsAlgebraic use restrict_scalars
+mod RingHom where
+  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use coe-coe, comp, comp_apply, ext, id, id_apply
+  pub from mathlib.Algebra.Ring.Subsemiring.Basic.RingHom use cod_restrict, cod_restrict_apply
+mod RingHomClass where
+  pub from mathlib.Algebra.Ring.Hom.Defs.RingHomClass use to_ring_hom
+mod Subalgebra where
+  pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra use algebra_map_apply
+  pub from mathlib.RingTheory.Algebraic.Integral.Subalgebra use algebraic_closure, mem-algebraic_closure
+
+-- body
+mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {R : Type ℓ₁} {N : Type ℓ₂} {L : Type ℓ₃} {K : Type ℓ₄} ⦃cR : Coded R⦄ ⦃cN : Coded N⦄ ⦃cL : Coded L⦄ ⦃cK : Coded K⦄
+    ⦃rR : CommRing R⦄ ⦃dR : IsDomain R⦄ ⦃rN : CommRing N⦄ ⦃rL : CommRing L⦄ ⦃fK : Field K⦄ ⦃aRK : Algebra R K⦄ ⦃aNL : Algebra N L⦄ where
+  pub transfer : (g : L →+* K) → ((x y : N) → ⟦ g ⟧ (⟦ algebra_map N L ⟧ x) ≡ ⟦ g ⟧ (⟦ algebra_map N L ⟧ y) → x ≡ y)
+      → ((n : N) → IsAlgebraic R (⟦ g ⟧ (⟦ algebra_map N L ⟧ n))) → (a : L) → IsAlgebraic N a → IsAlgebraic R (⟦ g ⟧ a)
+  transfer g inj h a ha =
+      let M = Subalgebra.algebraic_closure R K in
+      let f : N →+* K = RingHom.comp g (algebra_map N L) in
+      let e : (n : N) → ⟦ f ⟧ n ≡ ⟦ g ⟧ (⟦ algebra_map N L ⟧ n) = λ n. RingHom.comp_apply g (algebra_map N L) n in
+      let m : (n : N) → ⟦ f ⟧ n ∈ M = λ n. (Subalgebra.mem-algebraic_closure R K).1 (subst (λ (y : K). IsAlgebraic R y) (sym (e n)) (h n)) in
+      let φ : N →+* ↥ M = RingHom.cod_restrict f M m in
+      let v : (n : N) → (⟦ φ ⟧ n).0 ≡ ⟦ f ⟧ n = λ n. RingHom.cod_restrict_apply f M m n in
+      let instance am : Algebra.IsAlgebraic R (↥ M) = infer_instance in
+      IsAlgebraic.restrict_scalars R
+        (IsAlgebraic.RingHom-of_comp-eq {S = ↥ M} φ g ha (Injective.fold λ x y z. inj x y (sym (e x) ∙ sym (v x) ∙ ap (λ (t : ↥ M). t.0) z ∙ v y ∙ e y)) (RingHom.ext λ n.
+          RingHom.comp_apply (algebra_map (↥ M) K) (RingHomClass.to_ring_hom φ) n ∙ ap ⟦ algebra_map (↥ M) K ⟧ (ap (λ (t : N → ↥ M). t n) (RingHom.coe-coe φ))
+          ∙ Subalgebra.algebra_map_apply M (⟦ φ ⟧ n) ∙ v n ∙ e n
+          ∙ sym (RingHom.comp_apply (RingHomClass.to_ring_hom g) (algebra_map N L) n ∙ ap (λ (t : L → K). t (⟦ algebra_map N L ⟧ n)) (RingHom.coe-coe g))))
+
+mod _ {ℓ₁ ℓ₂ ℓ₃} {R : Type ℓ₁} {N : Type ℓ₂} {L : Type ℓ₃} ⦃cR : Coded R⦄ ⦃cN : Coded N⦄ ⦃cL : Coded L⦄
+    ⦃rR : CommRing R⦄ ⦃dR : IsDomain R⦄ ⦃rN : CommRing N⦄ ⦃fL : Field L⦄ ⦃aRL : Algebra R L⦄ ⦃aNL : Algebra N L⦄ where
+  -- The case of a ring N inside the same field.
+  pub transfer_in : ((x y : N) → ⟦ algebra_map N L ⟧ x ≡ ⟦ algebra_map N L ⟧ y → x ≡ y) → ((n : N) → IsAlgebraic R (⟦ algebra_map N L ⟧ n)) → (a : L) → IsAlgebraic N a → IsAlgebraic R a
+  transfer_in inj h a ha =
+      let e : (x : L) → ⟦ RingHom.id L ⟧ x ≡ x = RingHom.id_apply in
+      subst (λ (y : L). IsAlgebraic R y) (e a)
+        (transfer (RingHom.id L) (λ x y z. inj x y (sym (e (⟦ algebra_map N L ⟧ x)) ∙ z ∙ e (⟦ algebra_map N L ⟧ y))) (λ n. subst (λ (y : L). IsAlgebraic R y) (sym (e (⟦ algebra_map N L ⟧ n))) (h n)) a ha)

@@ -1,0 +1,25 @@
+% Written by paper/generate_tables.py from the archived results. Do not edit.
+\begin{table}[htbp]
+\centering
+\caption{Further cases on six ellipsoids, verified against 84-digit numerical integration of the differential equations. Columns report the maximum gap (Appendix~\ref{app:oracles}) and the maximum surface position error in nanometers. Segment geometries intersect at angles of $6^\circ$ and above.}
+\label{tab:exp1c}
+\footnotesize
+\setlength{\tabcolsep}{6pt}
+\begin{tabular}{@{}llrrrrr@{}}
+\toprule
+ & & & \multicolumn{2}{c}{Segments} & \multicolumn{2}{c}{Lines} \\
+\cmidrule(lr){4-5}\cmidrule(l){6-7}
+Ellipsoid & Version & Cases & gap & position & gap & position$^\dagger$ \\
+\midrule
+WGS84 ($1/298.26$) & compiled & 14 & 4.34 & 19.66 & 3.97 & 6.63 \\
+WGS84 ($1/298.26$) & interpreted & 14 & 5.02 & 13.12 & 2.78 & 66.28 \\
+GRS80 ($1/298.26$) & interpreted & 14 & 4.40 & 21.13 & 1.19 & 42.96 \\
+Mars ($1/169.89$) & interpreted & 14 & 1.30 & 3.27 & 1.37 & 7.44 \\
+Sphere ($f = 0$) & interpreted & 14 & 2.06 & 8.50 & 3.15 & 1.59 \\
+Oblate ($+0.01$) & interpreted & 14 & 3.31 & 14.43 & 4.94 & 16.96 \\
+Prolate ($-0.01$) & interpreted & 14 & 3.78 & 17.53 & 4.50 & 32.37 \\
+\bottomrule
+\end{tabular}
+\vspace{3pt}
+\parbox{0.98\linewidth}{\footnotesize $^\dagger$On non-spherical ellipsoids, the largest position errors belong to two pairs of lines that cross about half a revolution from the origin of the geodesic, at angles between $0.5^\circ$ and $2.5^\circ$, which amplify transverse errors by up to $1/\sin 0.5^\circ \approx 115$. Across all other lines, position errors remain within \ensuremath{0.3\text{--}3.3}~nanometers.}
+\end{table}

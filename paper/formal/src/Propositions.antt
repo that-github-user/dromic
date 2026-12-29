@@ -1,0 +1,65 @@
+-- The records about discs and holes state propositions, so their existence can be used to choose.
+from crossings.Crithole use Fits
+from crossings.Geom use Disc, Hole, Pt
+unfoldable from crossings.Geom use Close
+from crossings.Model use Shape
+unfoldable from crossings.Solutions use Solution, Surface
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Base.Mere use Mere-prop, mere
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use infer_instance
+from mathlib.Data.Set.Defs use Set
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Prelude.Base use -◌, Mere, ap, refl, sym, Ω, ∃, ∃₂, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+mod Complex where
+  pub from mathlib.Analysis.Complex.Exponential.Complex use exp
+mod Real where
+  pub from mathlib.Analysis.Complex.Exponential.Real use exp
+
+-- body
+pub mere_of {ℓ κ} : {A : Type ℓ} {B : Type κ} ⦃m : Mere B⦄ (f : A → B) (g : B → A) → ((a : A) → g (f a) ≡ a) → Mere A
+mere_of f g e = mere λ a b. sym (e a) ∙ ap g (Mere-prop (f a) (f b)) ∙ e b
+
+mod _ (Y : Set Pt) (Sec : (ℂ → Pt) → ℝ → Pt → Type 0) where
+  HoleParts : (ℂ → Pt) → (ℂ → ℂ) → Type 0
+  HoleParts χ E = ((x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < 𝟙 → χ x ∈ Y)
+      × ((x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < 𝟙 → (η : ℝ) → 𝟘 < η → ∃ λ (δ : ℝ). 𝟘 < δ × ((x' : ℂ) → ‖ x' - x ‖ < δ → Close η (χ x) (χ x')))
+      × ((x : ℂ) → ‖ x ‖ < 𝟙 → ‖ E x ‖ ≤ ‖ x ‖)
+      × ((x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < 𝟙 → ∃₂ λ (ε : ℝ) (g : ℂ → ℂ). 𝟘 < ε × Sec (λ h. χ (g h)) ε (χ x) × g 𝟘 ≡ x
+          × ((h : ℂ) → ‖ h ‖ < ε → 𝟘 < ‖ g h ‖ × ‖ g h ‖ < 𝟙 × E (g h) ≡ E x + h))
+
+  DiscParts : (ℂ → Pt) → ℂ → Type 0
+  DiscParts Ω s = ((x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < # 2 → Ω x ∈ Y)
+      × ((x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < # 2 → (η : ℝ) → 𝟘 < η → ∃ λ (δ : ℝ). 𝟘 < δ × ((x' : ℂ) → ‖ x' - x ‖ < δ → Close η (Ω x) (Ω x')))
+      × ((x : ℂ) (ε : ℝ) → 𝟘 < ‖ x ‖ → ‖ x ‖ * Real.exp (ε * ‖ s ‖) ≤ # 2 → Sec (λ h. Ω (x * Complex.exp (h * s))) ε (Ω x))
+      × s ≢ 𝟘
+
+  pub hole_mere : ⦃mS : (f : ℂ → Pt) (ε : ℝ) (p : Pt) → Mere (Sec f ε p)⦄ {χ : ℂ → Pt} {E : ℂ → ℂ} → Mere (Hole Y Sec χ E)
+  unfolding HoleParts Close
+  hole_mere {χ} {E} = mere_of {B = HoleParts χ E} ⦃m = infer_instance⦄ (λ h. (h.ins, h.near, h.small, h.flow)) (λ t. record { ins = t.0; near = t.1; small = t.2; flow = t.3 }) (λ h. refl)
+
+  pub disc_mere : ⦃mS : (f : ℂ → Pt) (ε : ℝ) (p : Pt) → Mere (Sec f ε p)⦄ {Ω : ℂ → Pt} {s : ℂ} → Mere (Disc Y Sec Ω s)
+  unfolding DiscParts Close
+  disc_mere {Ω} {s} = mere_of {B = DiscParts Ω s} ⦃m = infer_instance⦄ (λ h. (h.ins, h.near, h.flow, h.fast)) (λ t. record { ins = t.0; near = t.1; flow = t.2; fast = t.3 }) (λ h. refl)
+
+mod _ {M : Shape} where
+  instance pub solution_mere : {f : ℂ → Pt} {ε : ℝ} {p : Pt} → Mere (Solution M f ε p)
+  unfolding Solution
+  solution_mere = infer_instance
+
+  instance pub hole_prop : {χ : ℂ → Pt} {E : ℂ → ℂ} → Mere (Hole (Surface M) (Solution M) χ E)
+  hole_prop = hole_mere (Surface M) (Solution M)
+
+  instance pub disc_prop : {Ω : ℂ → Pt} {s : ℂ} → Mere (Disc (Surface M) (Solution M) Ω s)
+  disc_prop = disc_mere (Surface M) (Solution M)
+
+  FitsParts : Pt → ℝ → (ℂ → Pt) → Type 0
+  FitsParts p d χ = ((x : ℂ) → ‖ x ‖ < # 2 → Close d p (χ x)) × ((x x' : ℂ) → ‖ x ‖ < # 2 → ‖ x' ‖ < # 2 → χ x ≡ χ x' → x ≡ x')
+      × ((η : ℝ) → 𝟘 < η → ∃ λ (δ : ℝ). 𝟘 < δ × ((z : Pt) → z ∈ Surface M → Close δ p z → ∃ λ (x : ℂ). 𝟘 < ‖ x ‖ × ‖ x ‖ < η × χ x ≡ z))
+
+  instance pub fits_prop : {p : Pt} {d : ℝ} {χ : ℂ → Pt} → Mere (Fits M p d χ)
+  unfolding FitsParts Close
+  fits_prop {p} {d} {χ} = mere_of {B = FitsParts p d χ} ⦃m = infer_instance⦄ (λ h. (h.nearby, h.inject, h.takes)) (λ t. record { nearby = t.0; inject = t.1; takes = t.2 }) (λ h. refl)

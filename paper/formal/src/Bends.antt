@@ -1,0 +1,97 @@
+-- Bounds for S = sin α₀ and its two derivatives that hold for all ω, with k = 1 / sin σ, κ = cos (σ/2), and i = 1 / κ.
+from crossings.Azimuth use S_sq, cosec_is, cosec_pos, cosec_sq, sine_pos
+unfoldable from crossings.Azimuth use S₀, S₁, S₂, arc, cosec, cotan
+from crossings.Chord use root_le
+from crossings.Latitudes use Inside, Latitudes, cosine_low, cosine_top, product_top
+from crossings.Leading use arc_is
+unfoldable from crossings.Moments use chord
+from crossings.Scale use half_inv, half_pos, half_sq
+unfoldable from crossings.Scale use half
+from crossings.Sizes use abs_prod, chord_low, chord_top
+unfoldable from crossings.Turn use cosine, ey
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_nonneg, abs_of_nonneg, abs_of_pos, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use mul_nonneg
+from mathlib.Algebra.Order.Ring.Abs use abs-mul, abs-mul-abs_self
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_lt
+from mathlib.Prelude.Base use -◌, ap, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌⁻¹, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use ◌✕◌
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use abs-cos-le-one, cos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse.Real use arccos-lt-pi
+
+-- body
+mod _ (P : Latitudes) {ω : ℝ} (o : Inside P (cosine P ω)) where
+  abbrev k : ℝ
+  k = cosec P ω
+
+  pub k1 : 𝟙 ≤ cosec P ω
+  k1 = root_le 𝟙 k (le_of_lt (cosec_pos P o)) (by_real （ cosec_sq P o ， (let q : 𝟘 ≤ cotan P ω * cotan P ω = by_real tt (reify reals) tt in q) ） (reify reals) tt)
+
+  pub cot_abs : ∣ cotan P ω ∣ ≤ cosec P ω
+  cot_abs = root_le ∣ cotan P ω ∣ k (le_of_lt (cosec_pos P o)) (by_real （ cosec_sq P o ， abs-mul-abs_self (cotan P ω) ） (reify reals) tt)
+
+  pub β1 : P.β ≤ 𝟙
+  β1 = root_le P.β 𝟙 (by_real tt (reify reals) tt) (by_real （ product_top P ， abs_nonneg (P.s * P.t) ） (reify reals) tt)
+
+  pub S_abs : ∣ S₀ P ω ∣ ≤ P.β
+  S_abs = root_le ∣ S₀ P ω ∣ P.β (le_of_lt P.β0) (by_real （ S_sq P o ， abs-mul-abs_self (S₀ P ω) ） (reify reals) tt)
+
+  pub ey_top : ∣ ey P ω ∣ ≤ P.β * P.β
+  unfolding ey
+  ey_top =
+      let w0 : 𝟘 ≤ P.β * P.β = by_real tt (reify reals) tt in
+      by_real （ abs-mul (P.β * P.β) (Real.cos ω) ， ap (λ (r : ℝ). r * ∣ Real.cos ω ∣) (abs_of_nonneg w0) ， (let j : 𝟘 ≤ 𝟙 - ∣ Real.cos ω ∣ = by_real (Real.abs-cos-le-one ω) (reify reals) tt in j) ✕ w0 ） (reify reals) tt
+
+  pub S₁_all : ∣ S₁ P ω ∣ ≤ # 2 * (P.β * P.β * cosec P ω)
+  unfolding S₁
+  S₁_all =
+      let S = S₀ P ω in
+      let kk : ∣ k ∣ ≤ k = by_real (abs_of_pos (cosec_pos P o)) (reify reals) tt in
+      let u1 = abs_prod (ey P ω) k (P.β * P.β) k ey_top kk in
+      let u2 = abs_prod (S * S) (cotan P ω) (P.β * P.β) k (abs_prod S S P.β P.β S_abs S_abs) cot_abs in
+      by_real （ u1 ， u2 ） (reify reals) tt
+
+  pub S₂_all : ∣ S₂ P ω ∣ ≤ # 7 * (P.β * (cosec P ω * cosec P ω))
+  unfolding S₂
+  S₂_all =
+      let S = S₀ P ω in let β = P.β in let β0 = le_of_lt P.β0 in
+      let ss : 𝟘 ≤ S * S = by_real tt (reify reals) tt in
+      let bb : β * β ≤ 𝟙 = by_real （ product_top P ， abs_nonneg (P.s * P.t) ） (reify reals) tt in
+      let one : ∣ 𝟙 - S * S ∣ ≤ 𝟙 = by_real （ ss ， S_sq P o ， bb ） (reify reals) tt in
+      let u1 = abs_prod S (𝟙 - S * S) β 𝟙 S_abs one in
+      let u2 = abs_prod (S * S₁ P ω) (cotan P ω) (β * (# 2 * (β * β * k))) k (abs_prod S (S₁ P ω) β _ S_abs S₁_all) cot_abs in
+      let k0 = le_of_lt (cosec_pos P o) in
+      let kk1 : 𝟙 ≤ k * k = by_real （ k1 ， (let q : 𝟘 ≤ k - 𝟙 = by_real k1 (reify reals) tt in q) ✕ k0 ） (reify reals) tt in
+      by_real （ u1 ， u2 ， β0 ✕ (let q : 𝟘 ≤ k * k - 𝟙 = by_real kk1 (reify reals) tt in q) ， (mul_nonneg β0 (mul_nonneg k0 k0)) ✕ (let q : 𝟘 ≤ 𝟙 - β * β = by_real bb (reify reals) tt in q) ） (reify reals) tt
+
+  -- σ / sin σ ≤ (π/2) / κ
+  pub arc_k : arc P ω * cosec P ω ≤ π / # 2 * (half P ω) ⁻¹
+  arc_k =
+      let c = chord (cosine P ω) in
+      by_real （ chord_top (cosine_low P o) (cosine_top P o) (half_pos P o) (half_sq P o) (half_inv P o) ， ap (λ (r : ℝ). r * k) (arc_is P o) ， ap (λ (r : ℝ). r * c) (cosec_is P o) ） (reify reals) tt
+
+  pub arc_pos : 𝟘 < arc P ω
+  arc_pos = by_real （ arc_is P o ， sine_pos P o ✕ (let q : 𝟘 < chord (cosine P ω) = by_real (chord_low (cosine_low P o) (cosine_top P o)) (reify reals) tt in q) ） (reify reals) tt
+
+  pub arc_top : arc P ω ≤ π
+  unfolding arc
+  arc_top = le_of_lt (Real.arccos-lt-pi.1 (cosine_low P o))
+
+  -- a finer form
+  pub S₂_fine : ∣ S₂ P ω ∣ ≤ P.β * (𝟙 + # 6 * (P.β * cosec P ω * (P.β * cosec P ω)))
+  unfolding S₂
+  S₂_fine =
+      let S = S₀ P ω in let β = P.β in
+      let ss : 𝟘 ≤ S * S = by_real tt (reify reals) tt in
+      let bb : β * β ≤ 𝟙 = by_real （ product_top P ， abs_nonneg (P.s * P.t) ） (reify reals) tt in
+      let one : ∣ 𝟙 - S * S ∣ ≤ 𝟙 = by_real （ ss ， S_sq P o ， bb ） (reify reals) tt in
+      let u1 = abs_prod S (𝟙 - S * S) β 𝟙 S_abs one in
+      let u2 = abs_prod (S * S₁ P ω) (cotan P ω) (β * (# 2 * (β * β * k))) k (abs_prod S (S₁ P ω) β _ S_abs S₁_all) cot_abs in
+      by_real （ u1 ， u2 ） (reify reals) tt

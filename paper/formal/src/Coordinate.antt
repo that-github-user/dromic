@@ -1,0 +1,274 @@
+-- The coordinate u of the theory paper, tan((π/2 - σ)/2) = tan(α₀/2) sinh u. The domain Δ contains every point σ whose coordinate lies in the
+-- strip |Im u| < arccos e for 0 ≤ e² < 1, and in the strip |Im u| < π/2 for e² < 0.
+from crossings.Strip use sin_re, sin_im, cos_re, cos_im
+from crossings.RealValues use Δ
+from crossings.Prolate use sinh_parts
+from crossings.Reach use Clear, reach
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero
+from mathlib.Algebra.GroupWithZero.Defs use mul_left_cancel₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Order.Ring.Basic use sq-pos_of_ne-zero
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, refl, suppose_not, sym, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Casts use push_cast
+from mathlib.SolverAdapter.Shut use marked
+mod Complex where
+  pub from mathlib.Analysis.Complex.Trigonometric.Complex use cos, cos-two-mul, sin, sin-two-mul, sinh, tan, tan-eq-sin-div-cos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Complex use cos-pi-div-two-sub, sin-pi-div-two-sub
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cos-le-one, cos-two-mul, cosh, cosh-pos, cosh-sq, sin, sin-le-one, sin-sq-add-cos-sq, sin-two-mul, sinh, tan, tan-eq-sin-div-cos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use cos-add-pi-div-two, cos-eq-one_iff_of_lt_of_lt, cos-pos_of_mem-Ioo, pi-pos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp.Real use one-le-cosh
+mod Set where
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Ioo
+
+-- body
+scaled_parts : (c : ℝ) (q : ℂ) → (↑ℂ c * q).re ≡ c * q.re × (↑ℂ c * q).im ≡ c * q.im
+scaled_parts c q = (simp complex_simps (by_real tt (reify reals) tt), simp complex_simps (by_real tt (reify reals) tt))
+
+-- The coordinate in rational form.
+half_angle : (σ z : ℂ) → Complex.cos ((↑ℂ (π / # 2) - σ) / # 2) ≢ 𝟘 → Complex.tan ((↑ℂ (π / # 2) - σ) / # 2) ≡ z
+    → Complex.cos σ ≡ z * (𝟙 + Complex.sin σ)
+half_angle σ z n h =
+    let θ = (↑ℂ (π / # 2) - σ) / # 2 in
+    let d : # 2 * θ ≡ ↑ℂ π / # 2 - σ = marked (simp push_cast (by_field (reify terms) tt)) in
+    let a : Complex.cos σ ≡ # 2 * Complex.sin θ * Complex.cos θ =
+          sym (Complex.sin-pi-div-two-sub σ) ∙ ap Complex.sin (sym d) ∙ Complex.sin-two-mul θ in
+    let b : Complex.sin σ ≡ # 2 * Complex.cos θ ^ₙ 2 - 𝟙 =
+          sym (Complex.cos-pi-div-two-sub σ) ∙ ap Complex.cos (sym d) ∙ Complex.cos-two-mul θ in
+    let c : Complex.sin θ ≡ z * Complex.cos θ =
+          let e : Complex.sin θ / Complex.cos θ * Complex.cos θ ≡ Complex.sin θ = field_simp (in_field ℂ ⨾ n) (reify terms) found tt in
+          sym e ∙ ap (λ (x : ℂ). x * Complex.cos θ) (sym (Complex.tan-eq-sin-div-cos θ) ∙ h) in
+    ring_using (in_ring ℂ ⨾ a ⨾ b ⨾ c) (reify terms) found tt
+
+-- The same in real terms: with Z = sin x + cosh y we have cos x = Z Re z and - sinh y = Z Im z.
+real_parts : (a d V S p q : ℝ) → a ^ₙ 2 + d ^ₙ 2 ≡ 𝟙 → V ^ₙ 2 ≡ S ^ₙ 2 + 𝟙 → a + V ≢ 𝟘
+    → d * V ≡ p * (𝟙 + a * V) - q * (d * S) → - (a * S) ≡ p * (d * S) + q * (𝟙 + a * V)
+    → d ≡ (a + V) * p × - S ≡ (a + V) * q
+real_parts a d V S p q o h n e f =
+    let g : (a + V) * d ≡ (a + V) * ((a + V) * p) = ring_using (in_ring ℝ ⨾ o ⨾ h ⨾ e ⨾ f) (reify terms) found tt in
+    let k : (a + V) * - S ≡ (a + V) * ((a + V) * q) = ring_using (in_ring ℝ ⨾ o ⨾ h ⨾ e ⨾ f) (reify terms) found tt in
+    (mul_left_cancel₀ n g, mul_left_cancel₀ n k)
+
+-- In what follows a, d = sin x, cos x, V = cosh y, Y = sinh² y and C = cos² Im u. The number κ = tan(α₀/2) gives s = sin α₀
+-- and c = cos α₀.
+gap_form : (κ s c a d Z Y C : ℝ) → s * (𝟙 + κ * κ) ≡ # 2 * κ → c * (𝟙 + κ * κ) ≡ 𝟙 - κ * κ
+    → C * Y ≡ (𝟙 - C) * (d ^ₙ 2 + C * (κ * Z) ^ₙ 2)
+    → (𝟙 + κ * κ) ^ₙ 2 * (C * (c ^ₙ 2 * Y) - (𝟙 - C) * (d ^ₙ 2 + C * (s * a) ^ₙ 2))
+        ≡ (𝟙 - C) * (κ * κ) * (C * ((𝟙 - κ * κ) * Z) ^ₙ 2 - # 4 * (d ^ₙ 2 + C * a ^ₙ 2))
+gap_form κ s c a d Z Y C e f g = ring_using (in_ring ℝ ⨾ e ⨾ f ⨾ g) (reify terms) found tt
+
+-- With ζ = (1 - κ²) Z the difference above cannot be positive.
+too_far : (κ a d Z C ζ : ℝ) → 𝟘 < C → C ≤ 𝟙 → a ^ₙ 2 + d ^ₙ 2 ≡ 𝟙 → a ≤ 𝟙 → 𝟘 < Z → 𝟘 < ζ → ζ ≡ (𝟙 - κ * κ) * Z
+    → C * ((Z - a) ^ₙ 2 - 𝟙) ≡ (𝟙 - C) * (d ^ₙ 2 + C * (κ * Z) ^ₙ 2)
+    → # 4 * (d ^ₙ 2 + C * a ^ₙ 2) < C * ζ ^ₙ 2 → ⊥
+too_far κ a d Z C ζ C0 C1 o a1 Z0 ζ0 z e h =
+    let r : 𝟘 ≤ 𝟙 - C = by_real C1 (reify reals) tt in
+    let one : 𝟘 < C * (ζ ^ₙ 2 - # 4) = by_real （ h ， r ✕ square d ， ap (λ (x : ℝ). C * x) o ） (reify reals) tt in
+    let two : # 2 < ζ = suppose_not λ n.
+          let m : 𝟘 ≤ # 2 - ζ = by_real n (reify reals) tt in
+          by_real （ one ， C0 ✕ (m ✕ ζ0) ， C0 ✕ m ） (reify reals) tt in
+    let t : 𝟘 < ζ - # 2 * a = by_real （ two ， a1 ） (reify reals) tt in
+    let far : 𝟘 ≤ Z - ζ = by_real （ z ， Z0 ✕ square κ ） (reify reals) tt in
+    let up : C * (Z * (ζ - # 2 * a)) ≤ d ^ₙ 2 =
+          by_real （ e ， ap (λ (x : ℝ). C * (Z * x)) z ， ap (λ (x : ℝ). C * x) o ， (r ✕ C0) ✕ (C0 ✕ square (κ * Z)) ， C0 ✕ (C0 ✕ square (κ * Z)) ， C0 ✕ square (κ * Z) ） (reify reals) tt in
+    let low : 𝟘 ≤ C * ((Z - ζ) * (ζ - # 2 * a)) = by_real (C0 ✕ (far ✕ t)) (reify reals) tt in
+    let sq : 𝟘 < C * (ζ ^ₙ 2 - (# 2 * (ζ - a)) ^ₙ 2) = by_real （ h ， up ， low ） (reify reals) tt in
+    let p : 𝟘 < # 2 * (ζ - a) - ζ = by_real （ two ， a1 ） (reify reals) tt in
+    let q : 𝟘 < # 2 * (ζ - a) + ζ = by_real （ two ， a1 ） (reify reals) tt in
+    by_real （ sq ， C0 ✕ (p ✕ q) ） (reify reals) tt
+
+at_edge : (κ s c a d Z Y C : ℝ) → 𝟘 < κ → 𝟘 < c → s * (𝟙 + κ * κ) ≡ # 2 * κ → c * (𝟙 + κ * κ) ≡ 𝟙 - κ * κ
+    → a ^ₙ 2 + d ^ₙ 2 ≡ 𝟙 → a ≤ 𝟙 → 𝟘 < Z → 𝟘 < C → C ≤ 𝟙 → Y ≡ (Z - a) ^ₙ 2 - 𝟙
+    → C * Y ≡ (𝟙 - C) * (d ^ₙ 2 + C * (κ * Z) ^ₙ 2) → C * (c ^ₙ 2 * Y) ≤ (𝟙 - C) * (d ^ₙ 2 + C * (s * a) ^ₙ 2)
+at_edge κ s c a d Z Y C κ0 c0 e f o a1 Z0 C0 C1 y g = suppose_not λ n.
+    let D = C * (c ^ₙ 2 * Y) - (𝟙 - C) * (d ^ₙ 2 + C * (s * a) ^ₙ 2) in
+    let B = C * ((𝟙 - κ * κ) * Z) ^ₙ 2 - # 4 * (d ^ₙ 2 + C * a ^ₙ 2) in
+    let D0 : 𝟘 < D = by_real n (reify reals) tt in
+    let W0 : 𝟘 < 𝟙 + κ * κ = by_real (κ0 ✕ κ0) (reify reals) tt in
+    let r : 𝟘 ≤ 𝟙 - C = by_real C1 (reify reals) tt in
+    let i = gap_form κ s c a d Z Y C e f g in
+    let B0 : 𝟘 < B = suppose_not λ m.
+          let b : 𝟘 ≤ - B = by_real m (reify reals) tt in
+          by_real （ i ， (W0 ✕ W0) ✕ D0 ， (r ✕ (κ0 ✕ κ0)) ✕ b ） (reify reals) tt in
+    let w : 𝟘 < 𝟙 - κ * κ = by_real （ f ， c0 ✕ W0 ） (reify reals) tt in
+    too_far κ a d Z C ((𝟙 - κ * κ) * Z) C0 C1 o a1 Z0 (by_real (w ✕ Z0) (reify reals) tt) refl
+      (ap (λ (x : ℝ). C * x) (sym y) ∙ g) (by_real B0 (reify reals) tt)
+
+-- The condition gets weaker when C is replaced by a smaller number e.
+weaker : (e C d s a c Y : ℝ) → 𝟘 ≤ e → e < C → d ≢ 𝟘
+    → C * (c ^ₙ 2 * Y) ≤ (𝟙 - C) * (d ^ₙ 2 + C * (s * a) ^ₙ 2) → e * (c ^ₙ 2 * Y) < (𝟙 - e) * (d ^ₙ 2 + e * (s * a) ^ₙ 2)
+weaker e C d s a c Y e0 l d0 h =
+    let C0 : 𝟘 < C = by_real （ e0 ， l ） (reify reals) tt in
+    let g : 𝟘 < C - e = by_real l (reify reals) tt in
+    let q : 𝟘 < d ^ₙ 2 = sq-pos_of_ne-zero d0 in
+    let m : 𝟘 ≤ (𝟙 - C) * (d ^ₙ 2 + C * (s * a) ^ₙ 2) - C * (c ^ₙ 2 * Y) = by_real h (reify reals) tt in
+    suppose_not λ n.
+      let k : 𝟘 ≤ e * (c ^ₙ 2 * Y) - (𝟙 - e) * (d ^ₙ 2 + e * (s * a) ^ₙ 2) = by_real n (reify reals) tt in
+      by_real （ e0 ✕ m ， C0 ✕ k ， g ✕ q ， ((C0 ✕ e0) ✕ square (s * a)) ✕ g ） (reify reals) tt
+
+-- Above and below the northernmost point the strip ends below the pole.
+below_top : (κ c a V S : ℝ) → 𝟘 < c → c * (𝟙 + κ * κ) ≡ 𝟙 - κ * κ → a ≤ 𝟙 → 𝟘 < a + V → 𝟘 < 𝟙 + V → V ^ₙ 2 ≡ S ^ₙ 2 + 𝟙
+    → S ^ₙ 2 < (κ * (a + V)) ^ₙ 2 → c * V < 𝟙
+below_top κ c a V S c0 f a1 Z0 V0 h l =
+    let W0 : 𝟘 < 𝟙 + κ * κ = by_real (square κ) (reify reals) tt in
+    let u : 𝟘 ≤ (𝟙 + V) - (a + V) = by_real a1 (reify reals) tt in
+    let m : S ^ₙ 2 < κ * κ * (𝟙 + V) ^ₙ 2 = by_real （ l ， square κ ✕ (u ✕ Z0) ， square κ ✕ (u ✕ V0) ） (reify reals) tt in
+    let g : 𝟘 < (𝟙 + V) * (κ * κ * (𝟙 + V) - (V - 𝟙)) = by_real （ m ， h ） (reify reals) tt in
+    suppose_not λ n.
+      let b : 𝟘 ≤ c * V - 𝟙 = by_real n (reify reals) tt in
+      by_real （ g ， V0 ✕ (b ✕ W0) ， ap (λ (x : ℝ). (𝟙 + V) * (V * x)) f ） (reify reals) tt
+
+-- With P, A = sinh, cosh Re u and p, q = cos, sin Im u the two relations are d = Z κ P p and - S = Z κ A q.
+edge_form : (κ Z P A p q S d : ℝ) → d ≡ Z * (κ * (P * p)) → - S ≡ Z * (κ * (A * q)) → A ^ₙ 2 ≡ P ^ₙ 2 + 𝟙 → q ^ₙ 2 + p ^ₙ 2 ≡ 𝟙
+    → p ^ₙ 2 * S ^ₙ 2 ≡ (𝟙 - p ^ₙ 2) * (d ^ₙ 2 + p ^ₙ 2 * (κ * Z) ^ₙ 2)
+edge_form κ Z P A p q S d a b c e = ring_using (in_ring ℝ ⨾ a ⨾ b ⨾ c ⨾ e) (reify terms) found tt
+
+top_form : (κ Z P A p q S d : ℝ) → 𝟘 < κ → 𝟘 < Z → 𝟘 < p → d ≡ 𝟘
+    → d ≡ Z * (κ * (P * p)) → - S ≡ Z * (κ * (A * q)) → A ^ₙ 2 ≡ P ^ₙ 2 + 𝟙 → q ^ₙ 2 + p ^ₙ 2 ≡ 𝟙 → S ^ₙ 2 < (κ * Z) ^ₙ 2
+top_form κ Z P A p q S d κ0 Z0 p0 z a b c e =
+    let N : 𝟘 < Z * κ * p = by_real ((Z0 ✕ κ0) ✕ p0) (reify reals) tt in
+    let P0 : P ≡ 𝟘 = mul_left_cancel₀ (ne_of_gt N) (by_real （ a ， z ） (reify reals) tt) in
+    let f : (κ * Z) ^ₙ 2 - S ^ₙ 2 ≡ (Z * κ * p) * (Z * κ * p) = ring_using (in_ring ℝ ⨾ b ⨾ c ⨾ e ⨾ P0) (reify terms) found tt in
+    by_real （ f ， N ✕ N ） (reify reals) tt
+
+-- sin x > -1 between -π/2 and 3π/2.
+sin_above : (x : ℝ) → - (π / # 2) < x → x < # 3 / # 2 * π → - 𝟙 < Real.sin x
+sin_above x x0 x1 = suppose_not λ n.
+    let pp = Real.pi-pos in
+    let e = Real.cos-add-pi-div-two x in
+    let l : Real.cos (x + π / # 2) ≡ 𝟙 = by_real （ e ， n ， Real.cos-le-one (x + π / # 2) ） (reify reals) tt in
+    let z = (Real.cos-eq-one_iff_of_lt_of_lt (by_real （ x0 ， pp ） (reify reals) tt) (by_real （ x1 ， pp ） (reify reals) tt)).0 l in
+    by_real （ z ， x0 ） (reify reals) tt
+
+mod _ {α₀ : ℝ} (hs : 𝟘 < Real.sin α₀) (hc : 𝟘 < Real.cos α₀) where
+  -- The number tan(α₀/2) and its relations to sin α₀ and cos α₀.
+  pub κ : ℝ
+  κ = Real.tan (α₀ / # 2)
+
+  double_angle : Real.sin α₀ ≡ # 2 * Real.sin (α₀ / # 2) * Real.cos (α₀ / # 2) × Real.cos α₀ ≡ # 2 * Real.cos (α₀ / # 2) ^ₙ 2 - 𝟙
+  double_angle =
+      let d : α₀ ≡ # 2 * (α₀ / # 2) = by_field (reify terms) tt in
+      (ap Real.sin d ∙ Real.sin-two-mul (α₀ / # 2), ap Real.cos d ∙ Real.cos-two-mul (α₀ / # 2))
+
+  half_cos : Real.cos (α₀ / # 2) ≢ 𝟘
+  half_cos z = by_real （ hs ， double_angle.0 ， ap (λ (x : ℝ). # 2 * Real.sin (α₀ / # 2) * x) z ） (reify reals) tt
+
+  κ_times : κ * Real.cos (α₀ / # 2) ≡ Real.sin (α₀ / # 2)
+  unfolding κ
+  κ_times = ap (λ (x : ℝ). x * Real.cos (α₀ / # 2)) (Real.tan-eq-sin-div-cos (α₀ / # 2)) ∙ field_simp (in_field ℝ ⨾ half_cos) (reify terms) found tt
+
+  κ_sin : Real.sin α₀ * (𝟙 + κ * κ) ≡ # 2 * κ
+  κ_sin =
+      let q = Real.cos (α₀ / # 2) in
+      let o = Real.sin-sq-add-cos-sq (α₀ / # 2) in
+      mul_left_cancel₀ (mul-ne-zero half_cos half_cos)
+        (ring_using (in_ring ℝ ⨾ double_angle.0 ⨾ κ_times ⨾ o) (reify terms) found tt)
+
+  pub κ_cos : Real.cos α₀ * (𝟙 + κ * κ) ≡ 𝟙 - κ * κ
+  κ_cos =
+      let q = Real.cos (α₀ / # 2) in
+      let o = Real.sin-sq-add-cos-sq (α₀ / # 2) in
+      let a : q * q * (𝟙 + κ * κ) ≡ 𝟙 = ring_using (in_ring ℝ ⨾ κ_times ⨾ o) (reify terms) found tt in
+      let b : q * q * (𝟙 - κ * κ) ≡ # 2 * q ^ₙ 2 - 𝟙 = ring_using (in_ring ℝ ⨾ κ_times ⨾ o) (reify terms) found tt in
+      mul_left_cancel₀ (mul-ne-zero half_cos half_cos)
+        (ring_using (in_ring ℝ ⨾ double_angle.1 ⨾ a ⨾ b) (reify terms) found tt)
+
+  pub κ_pos : 𝟘 < κ
+  κ_pos = by_real （ κ_sin ， hs ， hs ✕ square κ ） (reify reals) tt
+
+  -- The relations between σ and its coordinate u in real terms, with Z = sin Re σ + cosh Im σ > 0:
+  -- cos Re σ = Z κ sinh Re u cos Im u and - sinh Im σ = Z κ cosh Re u sin Im u.
+  abbrev pub Placed : ℂ → ℂ → Type 0
+  Placed σ u =
+      (𝟘 < Real.sin σ.re + Real.cosh σ.im × 𝟘 < Real.cos u.im)
+        × Real.cos σ.re ≡ (Real.sin σ.re + Real.cosh σ.im) * (κ * (Real.sinh u.re * Real.cos u.im))
+        × - Real.sinh σ.im ≡ (Real.sin σ.re + Real.cosh σ.im) * (κ * (Real.cosh u.re * Real.sin u.im))
+
+  pub placed : (σ u : ℂ) → - (π / # 2) < σ.re → σ.re < # 3 / # 2 * π
+      → Complex.tan ((↑ℂ (π / # 2) - σ) / # 2) ≡ ↑ℂ (Real.tan (α₀ / # 2)) * Complex.sinh u
+      → ∣ u.im ∣ < π / # 2 → Placed σ u
+  unfolding κ
+  placed σ u x0 x1 h b0 =
+      let pp = Real.pi-pos in
+      let θ = (↑ℂ (π / # 2) - σ) / # 2 in
+      let d2 : # 2 * θ ≡ ↑ℂ (π / # 2) - σ = by_field (reify terms) tt in
+      let t2 : (# 2 * θ).re ≡ # 2 * θ.re = simp complex_simps (by_real tt (reify reals) tt) in
+      let t3 : (↑ℂ (π / # 2) - σ).re ≡ π / # 2 - σ.re = simp complex_simps refl in
+      let tr : # 2 * θ.re ≡ π / # 2 - σ.re = sym t2 ∙ ap (λ (x : ℂ). x.re) d2 ∙ t3 in
+      let ct = Real.cos-pos_of_mem-Ioo {x = θ.re} (Set.mem-Ioo.1 (by_real （ tr ， x1 ） (reify reals) tt, by_real （ tr ， x0 ） (reify reals) tt)) in
+      let n : Complex.cos θ ≢ 𝟘 = λ q. by_real （ sym (cos_re θ) ∙ ap (λ (x : ℂ). x.re) q ， ct ✕ Real.cosh-pos θ.im ） (reify reals) tt in
+      let z = ↑ℂ κ * Complex.sinh u in
+      let g = half_angle σ z n h in
+      let sp = sinh_parts u in
+      let p = Real.cos u.im in
+      let q = Real.sin u.im in
+      let P = Real.sinh u.re in
+      let A = Real.cosh u.re in
+      let zp = scaled_parts κ (Complex.sinh u) in
+      let zr : z.re ≡ κ * (P * p) = zp.0 ∙ ap (λ (x : ℝ). κ * x) sp.0 in
+      let zi : z.im ≡ κ * (A * q) = zp.1 ∙ ap (λ (x : ℝ). κ * x) sp.1 in
+      let a = Real.sin σ.re in
+      let d = Real.cos σ.re in
+      let V = Real.cosh σ.im in
+      let S = Real.sinh σ.im in
+      let s = Complex.sin σ in
+      let f₁ : (z * (𝟙 + s)).re ≡ z.re * (𝟙 + s.re) - z.im * s.im = simp complex_simps (by_real tt (reify reals) tt) in
+      let f₂ : (z * (𝟙 + s)).im ≡ z.re * s.im + z.im * (𝟙 + s.re) = simp complex_simps (by_real tt (reify reals) tt) in
+      let e₁ : d * V ≡ z.re * (𝟙 + a * V) - z.im * (d * S) =
+            sym (cos_re σ) ∙ ap (λ (x : ℂ). x.re) g ∙ f₁ ∙ ap₂ (λ (x y : ℝ). z.re * (𝟙 + x) - z.im * y) (sin_re σ) (sin_im σ) in
+      let e₂ : - (a * S) ≡ z.re * (d * S) + z.im * (𝟙 + a * V) =
+            sym (cos_im σ) ∙ ap (λ (x : ℂ). x.im) g ∙ f₂ ∙ ap₂ (λ (x y : ℝ). z.re * y + z.im * (𝟙 + x)) (sin_re σ) (sin_im σ) in
+      let V1 = Real.one-le-cosh σ.im in
+      let Z0 : 𝟘 < a + V = by_real （ sin_above σ.re x0 x1 ， V1 ） (reify reals) tt in
+      let o = Real.sin-sq-add-cos-sq σ.re in
+      let ch = Real.cosh-sq σ.im in
+      let r = real_parts a d V S z.re z.im o ch (ne_of_gt Z0) e₁ e₂ in
+      let p0 : 𝟘 < p = Real.cos-pos_of_mem-Ioo (Set.mem-Ioo.1 (by_real b0 (reify reals) tt, by_real b0 (reify reals) tt)) in
+      ((Z0, p0), r.0 ∙ ap (λ (x : ℝ). (a + V) * x) zr, r.1 ∙ ap (λ (x : ℝ). (a + V) * x) zi)
+
+  mod _ {e2 : ℝ} (he : e2 < 𝟙) where
+    -- The condition of Reach.antt holds in the strip |Im u| < arccos e, and for e² < 0 in the strip |Im u| < π/2.
+    pub strip_conditions : (σ u : ℂ) → Placed σ u → e2 < Real.cos u.im ^ₙ 2 → Clear hs hc he σ
+    strip_conditions σ u h b1 =
+        let p = Real.cos u.im in
+        let q = Real.sin u.im in
+        let P = Real.sinh u.re in
+        let A = Real.cosh u.re in
+        let a = Real.sin σ.re in
+        let d = Real.cos σ.re in
+        let V = Real.cosh σ.im in
+        let S = Real.sinh σ.im in
+        let V1 = Real.one-le-cosh σ.im in
+        let o = Real.sin-sq-add-cos-sq σ.re in
+        let ch = Real.cosh-sq σ.im in
+        let hu = Real.cosh-sq u.re in
+        let ou = Real.sin-sq-add-cos-sq u.im in
+        let a1 = Real.sin-le-one σ.re in
+        let Z0 = h.0.0 in
+        let p0 = h.0.1 in
+        (λ z0. below_top κ (Real.cos α₀) a V S hc κ_cos a1 Z0 (by_real V1 (reify reals) tt) ch
+            (top_form κ (a + V) P A p q S d κ_pos Z0 p0 z0 h.1 h.2 hu ou),
+          λ h0 n0.
+            let edge = at_edge κ (Real.sin α₀) (Real.cos α₀) a d (a + V) (S ^ₙ 2) (p ^ₙ 2) κ_pos hc κ_sin κ_cos o a1 Z0
+                  (by_real (p0 ✕ p0) (reify reals) tt) (by_real （ ou ， square q ） (reify reals) tt) (by_real ch (reify reals) tt)
+                  (edge_form κ (a + V) P A p q S d h.1 h.2 hu ou) in
+            by_real (weaker e2 (p ^ₙ 2) d (Real.sin α₀) a (Real.cos α₀) (S ^ₙ 2) h0 b1 n0 edge) (reify reals) tt)
+
+    -- The strip belongs to the domain.
+    pub strip : (σ u : ℂ) → - (π / # 2) < σ.re → σ.re < # 3 / # 2 * π
+        → Complex.tan ((↑ℂ (π / # 2) - σ) / # 2) ≡ ↑ℂ (Real.tan (α₀ / # 2)) * Complex.sinh u
+        → ∣ u.im ∣ < π / # 2 → e2 < Real.cos u.im ^ₙ 2 → σ ∈ Δ hs hc he
+    strip σ u x0 x1 h b0 b1 =
+        reach hs hc he σ (by_real （ x0 ， x1 ， Real.pi-pos ） (reify reals) tt) (strip_conditions σ u (placed σ u x0 x1 h b0) b1)

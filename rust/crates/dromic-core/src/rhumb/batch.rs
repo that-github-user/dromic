@@ -20,9 +20,10 @@ use crate::rhumb::scalar::{
     rhumb_distance_ellipsoid_scalar, rhumb_distance_scalar, rhumb_inverse_ellipsoid_scalar,
     rhumb_inverse_scalar,
 };
+use crate::rhumb::slopes::Band;
 use crate::simd::math::{
-    asinh_fast, atan2d_lat_simd, atan2d_wrap360_simd, sincos_rad_r45, sincosd_lat_simd,
-    sincosd_simd, tan_half_chi_num_den,
+    asinh_fast, atan2d_lat_simd, atan2d_wrap360_simd, sincos_rad_r45, sincos_rad_simd,
+    sincosd_lat_simd, sincosd_simd, tan_half_chi_num_den,
 };
 use crate::simd::{SimdF64, SimdKernel, dispatch};
 use crate::table::{pack_rhumb_line, rhumb_line_pos_batch, rhumb_line_pos_batch_f32};
@@ -189,16 +190,30 @@ fn fused_ratio<S: SimdF64>(a1: S, a2: S, b1: S, b2: S) -> S {
 /// and `dlon == 0` meridional legs).
 #[inline(always)]
 pub(crate) fn inv_fast_mask<S: SimdF64>(la1: S, lo1: S, la2: S, lo2: S) -> (S::Mask, S) {
+    let (known, dlon) = lon_apart_simd(lo1, lo2);
+    (S::mask_and(known, fast_band_mask(la1, la2, dlon)), dlon)
+}
+
+/// The lanes of [`inv_fast_mask`] as far as latitudes and a difference of longitudes tell.
+#[inline(always)]
+pub(crate) fn fast_band_mask<S: SimdF64>(la1: S, la2: S, dlon: S) -> S::Mask {
     let max_lat = S::splat(89.9);
+    S::mask_and(
+        S::mask_and(
+            S::mask_and(la1.abs().cmp_le(max_lat), la2.abs().cmp_le(max_lat)),
+            la2.sub(la1).abs().cmp_ge(S::splat(1e-98)),
+        ),
+        dlon.abs().cmp_gt(S::splat(0.0)),
+    )
+}
+
+/// The difference of two longitudes in degrees, and the lanes where `|lon1|, |lon2| <= 360.0` and
+/// where the difference is not exactly 180°.
+#[inline(always)]
+pub(crate) fn lon_apart_simd<S: SimdF64>(lo1: S, lo2: S) -> (S::Mask, S) {
     let c180 = S::splat(180.0);
     let neg180 = S::splat(-180.0);
     let c360 = S::splat(360.0);
-    let zero = S::splat(0.0);
-
-    let m_la = S::mask_and(
-        S::mask_and(la1.abs().cmp_le(max_lat), la2.abs().cmp_le(max_lat)),
-        la2.sub(la1).abs().cmp_ge(S::splat(1e-98)),
-    );
 
     // Fast path for standard [-180, 180] longitude arrays: skip 360-prewrap and range check
     let in180 = S::mask_and(lo1.abs().cmp_le(c180), lo2.abs().cmp_le(c180));
@@ -232,13 +247,8 @@ pub(crate) fn inv_fast_mask<S: SimdF64>(la1: S, lo1: S, la2: S, lo2: S) -> (S::M
         S::select(d.cmp_lt(neg180), d.add(c360), d),
     );
     let dlon = d_shift.add(err);
-    let adlon = dlon.abs();
-    let m_dlon = S::mask_and(
-        S::mask_and(d.abs().cmp_ne(c180), adlon.cmp_gt(zero)),
-        adlon.cmp_lt(c180),
-    );
-    let mask = S::mask_and(S::mask_and(m_la, m_lo), m_dlon);
-    (mask, dlon)
+    let m_dlon = S::mask_and(d.abs().cmp_ne(c180), dlon.abs().cmp_lt(c180));
+    (S::mask_and(m_lo, m_dlon), dlon)
 }
 
 #[inline(always)]
@@ -278,13 +288,13 @@ pub(crate) fn add_lon_wrap180_simd<S: SimdF64>(lo1: S, dlon_deg: S) -> S {
 // Core SIMD chunk evaluators (parameterized over EllipsoidParams / WGS84)
 // ---------------------------------------------------------------------------
 
-const MODE_BOTH: u8 = 0;
-const MODE_DIST: u8 = 1;
-const MODE_AZI: u8 = 2;
+pub(crate) const MODE_BOTH: u8 = 0;
+pub(crate) const MODE_DIST: u8 = 1;
+pub(crate) const MODE_AZI: u8 = 2;
 
-const ELL_WGS84: u8 = 0;
-const ELL_SPHERE: u8 = 1;
-const ELL_CUSTOM: u8 = 2;
+pub(crate) const ELL_WGS84: u8 = 0;
+pub(crate) const ELL_SPHERE: u8 = 1;
+pub(crate) const ELL_CUSTOM: u8 = 2;
 
 #[derive(Copy, Clone, Eq, PartialEq)]
 enum InvMode {
@@ -294,7 +304,7 @@ enum InvMode {
 }
 
 #[inline(always)]
-fn inv_scalar_fallback_rhumb<const MODE: u8, const ELL_KIND: u8>(
+pub(crate) fn inv_scalar_fallback_rhumb<const MODE: u8, const ELL_KIND: u8>(
     a1: f64,
     o1: f64,
     a2: f64,
@@ -325,6 +335,21 @@ fn inv_scalar_fallback_rhumb<const MODE: u8, const ELL_KIND: u8>(
 }
 
 #[inline(always)]
+pub(crate) fn dir_scalar_fallback_rhumb<const ELL_KIND: u8>(
+    lat1: f64,
+    lon1: f64,
+    azi: f64,
+    s12: f64,
+    ell: &EllipsoidParams,
+) -> (f64, f64) {
+    if ELL_KIND == ELL_WGS84 {
+        rhumb_direct_scalar(lat1, lon1, azi, s12)
+    } else {
+        rhumb_direct_ellipsoid_scalar(lat1, lon1, azi, s12, ell)
+    }
+}
+
+#[inline(always)]
 fn inv_lanes_simd<const MODE: u8, const ELL_KIND: u8, S: SimdF64>(
     la1: S,
     lo1: S,
@@ -332,9 +357,38 @@ fn inv_lanes_simd<const MODE: u8, const ELL_KIND: u8, S: SimdF64>(
     lo2: S,
     ell: &EllipsoidParams,
 ) -> (S, S, S::Mask) {
+    let zero = S::splat(0.0);
+
+    let (fast, dlon) = inv_fast_mask(la1, lo1, la2, lo2);
+    if !S::any_true(fast) {
+        return (zero, zero, fast);
+    }
+    let (la1_s, la2_s, dlon_s) = if S::all_true(fast) {
+        (la1, la2, dlon)
+    } else {
+        (
+            S::select(fast, la1, zero),
+            S::select(fast, la2, S::splat(10.0)),
+            S::select(fast, dlon, S::splat(10.0)),
+        )
+    };
+    let (azi, s12, _) = between_simd::<MODE, false, ELL_KIND, S>(la1_s, la2_s, dlon_s, ell);
+    (azi, s12, fast)
+}
+
+/// Azimuths and lengths of the rhumb lines between two latitudes whose ends lie `dlon` degrees of
+/// longitude apart, and with `SLOPES` what their slopes come from.
+#[inline(always)]
+pub(crate) fn between_simd<const MODE: u8, const SLOPES: bool, const ELL_KIND: u8, S: SimdF64>(
+    la1: S,
+    la2: S,
+    dlon: S,
+    ell: &EllipsoidParams,
+) -> (S, S, Band<S>) {
     let d2r = S::splat(DEG2RAD);
     let half = S::splat(0.5);
     let zero = S::splat(0.0);
+    let one = S::splat(1.0);
     let rq_v = if ELL_KIND == ELL_WGS84 {
         S::splat(WGS84_RQ)
     } else {
@@ -351,33 +405,27 @@ fn inv_lanes_simd<const MODE: u8, const ELL_KIND: u8, S: SimdF64>(
         ell.c_chi_phi
     };
 
-    let (fast, dlon) = inv_fast_mask(la1, lo1, la2, lo2);
-    if !S::any_true(fast) {
-        return (zero, zero, fast);
-    }
-    let (la1_s, la2_s, dlon_s) = if S::all_true(fast) {
-        (la1, la2, dlon)
-    } else {
-        (
-            S::select(fast, la1, zero),
-            S::select(fast, la2, S::splat(10.0)),
-            S::select(fast, dlon, S::splat(10.0)),
-        )
-    };
+    let lam12 = dlon.mul(d2r);
+    let phi12 = la2.sub(la1).mul(d2r);
+    let (y1, x1) = sincosd_lat_simd(la1);
+    let (y2, x2) = sincosd_lat_simd(la2);
+    let half_phi12 = half.mul(phi12);
 
-    let lam12 = dlon_s.mul(d2r);
-    let phi12 = la2_s.sub(la1_s).mul(d2r);
-    let (y1, x1) = sincosd_lat_simd(la1_s);
-    let (y2, x2) = sincosd_lat_simd(la2_s);
-
-    let (mu12, psi12) = if ELL_KIND == ELL_SPHERE {
-        let (t_num, t_den) = tan_half_chi_num_den(half.mul(phi12));
-        let psi = asinh_fast(x1.add(x2).mul(t_num).div(x1.mul(x2).mul(t_den)));
-        (phi12, psi)
+    let (mu12, band) = if ELL_KIND == ELL_SPHERE {
+        let (t_num, t_den) = tan_half_chi_num_den(half_phi12);
+        let sinh_psi12 = x1.add(x2).mul(t_num).div(x1.mul(x2).mul(t_den));
+        let band = Band {
+            phi: [[y1, x1], [y2, x2]],
+            chi: [[y1, x1], [y2, x2]],
+            half_chi12: half_phi12,
+            psi12: asinh_fast(sinh_psi12),
+            sinh_psi12,
+            excess: [zero, one],
+        };
+        (phi12, band)
     } else {
         // Launch dsinc division BEFORE convert_aux_cos_simd so its 14-cycle latency hides
         // behind both Clenshaw chains, then fuse (1/xc1 + 1/xc2) * (t_num / t_den) into 1 div.
-        let half_phi12 = half.mul(phi12);
         let d2q = half_phi12.mul(half_phi12);
         let dsinc = dsinc_from_cs_simd(y1, x1, y2, x2, phi12, d2q.mul(S::splat(4.0)));
 
@@ -385,8 +433,17 @@ fn inv_lanes_simd<const MODE: u8, const ELL_KIND: u8, S: SimdF64>(
         let c2_2 = x2.sub(y2).mul(x2.add(y2));
         let xy1 = x1.mul(y1);
         let xy2 = x2.mul(y2);
-        let xc1 = convert_aux_cos_simd(c_cp, y1, x1, c2_1, xy1);
-        let xc2 = convert_aux_cos_simd(c_cp, y2, x2, c2_2, xy2);
+        let ((yc1, xc1), (yc2, xc2)) = if SLOPES {
+            (
+                convert_aux_simd(c_cp, y1, x1, c2_1, xy1),
+                convert_aux_simd(c_cp, y2, x2, c2_2, xy2),
+            )
+        } else {
+            (
+                (zero, convert_aux_cos_simd(c_cp, y1, x1, c2_1, xy1)),
+                (zero, convert_aux_cos_simd(c_cp, y2, x2, c2_2, xy2)),
+            )
+        };
         let xc_sum = xc1.add(xc2);
         let xc_prod = xc1.mul(xc2);
 
@@ -399,19 +456,28 @@ fn inv_lanes_simd<const MODE: u8, const ELL_KIND: u8, S: SimdF64>(
         let dz = S::splat(2.0).mul(cos_sum).mul(dsinc);
 
         // Keep only half_phi12 live across Clenshaw (<= 12 YMM regs peak -> zero spills on AVX2)
-        let mu = if MODE != MODE_AZI {
+        let (mu, d_mu) = if MODE != MODE_AZI {
             let d_mu = dclenshaw_eval6_simd(c_mp, x_bar, dx, d2q_dx, z_bar, dz);
             let half_mu = half_phi12.fma(d_mu, half_phi12);
-            half_mu.add(half_mu)
+            (half_mu.add(half_mu), d_mu)
         } else {
-            half_phi12
+            (half_phi12, zero)
         };
         let d_chi = dclenshaw_eval6_simd(c_cp, x_bar, dx, d2q_dx, z_bar, dz);
         let half_chi12 = half_phi12.fma(d_chi, half_phi12);
         let (t_num, t_den) = tan_half_chi_num_den(half_chi12);
-        let psi = asinh_fast(xc_sum.mul(t_num).div(xc_prod.mul(t_den)));
-        (mu, psi)
+        let sinh_psi12 = xc_sum.mul(t_num).div(xc_prod.mul(t_den));
+        let band = Band {
+            phi: [[y1, x1], [y2, x2]],
+            chi: [[yc1, xc1], [yc2, xc2]],
+            half_chi12,
+            psi12: asinh_fast(sinh_psi12),
+            sinh_psi12,
+            excess: [d_mu.sub(d_chi), one.add(d_chi)],
+        };
+        (mu, band)
     };
+    let psi12 = band.psi12;
 
     let azi_v = if MODE == MODE_BOTH || MODE == MODE_AZI {
         atan2d_wrap360_simd(lam12, psi12)
@@ -425,7 +491,7 @@ fn inv_lanes_simd<const MODE: u8, const ELL_KIND: u8, S: SimdF64>(
     } else {
         zero
     };
-    (azi_v, s12_v, fast)
+    (azi_v, s12_v, band)
 }
 
 #[inline(always)]
@@ -559,40 +625,55 @@ fn eval_inv_chunk_simd<const MODE: u8, const ELL_KIND: u8, S: SimdF64, T: FloatS
     }
 }
 
+/// End points of rhumb lines in all lanes.
+#[derive(Copy, Clone)]
+pub(crate) struct Along<S: SimdF64> {
+    pub(crate) lat2: S,
+    pub(crate) lon2: S,
+    /// The lanes with right end points
+    pub(crate) fast: S::Mask,
+    /// Sine and cosine of the azimuth
+    pub(crate) course: [S; 2],
+    /// Length in units of the radius of the rectifying sphere
+    pub(crate) way: S,
+    pub(crate) band: Band<S>,
+    /// The lanes with the right `band`
+    pub(crate) regular: S::Mask,
+}
+
+impl<S: SimdF64> Along<S> {
+    /// For lanes of which none can be solved.
+    #[inline(always)]
+    fn unsolved(none: S::Mask) -> Self {
+        let zero = S::splat(0.0);
+        Self {
+            lat2: zero,
+            lon2: zero,
+            fast: none,
+            course: [zero; 2],
+            way: zero,
+            band: Band::splat(0.0),
+            regular: none,
+        }
+    }
+}
+
+/// End points of rhumb lines, and with `SLOPES` what their slopes come from.
+///
+/// Slopes leave out fewer lanes than the end points do, only those with an end at a pole and those
+/// with an azimuth of more than one turn.
 #[inline(always)]
-fn dir_lanes_simd<const ELL_KIND: u8, S: SimdF64>(
+pub(crate) fn dir_lanes_simd<const SLOPES: bool, const ELL_KIND: u8, S: SimdF64>(
     la1: S,
     lo1: S,
     az: S,
     dist: S,
     ell: &EllipsoidParams,
-) -> (S, S, S::Mask) {
+) -> Along<S> {
     let zero = S::splat(0.0);
     let one = S::splat(1.0);
-    let half = S::splat(0.5);
-    let one_five = S::splat(1.5);
     let r2d = S::splat(RAD2DEG);
-    let inv_rq = if ELL_KIND == ELL_WGS84 {
-        S::splat(1.0 / WGS84_RQ)
-    } else {
-        S::splat(1.0 / ell.rq)
-    };
     let eps_pole = S::splat(1e-9);
-    let c_mp = if ELL_KIND == ELL_WGS84 {
-        C_MU_PHI
-    } else {
-        ell.c_mu_phi
-    };
-    let c_pm = if ELL_KIND == ELL_WGS84 {
-        C_PHI_MU
-    } else {
-        ell.c_phi_mu
-    };
-    let c_cm = if ELL_KIND == ELL_WGS84 {
-        C_CHI_MU
-    } else {
-        ell.c_chi_mu
-    };
 
     let m_in = S::mask_and(
         S::mask_and(
@@ -604,21 +685,138 @@ fn dir_lanes_simd<const ELL_KIND: u8, S: SimdF64>(
             S::mask_and(dist.is_finite(), dist.cmp_ne(zero)),
         ),
     );
-    if !S::any_true(m_in) {
-        return (zero, zero, m_in);
+    let usable = if SLOPES {
+        S::mask_and(
+            S::mask_and(la1.abs().cmp_lt(S::splat(90.0)), lo1.is_finite()),
+            S::mask_and(az.abs().cmp_le(S::splat(360.0)), dist.is_finite()),
+        )
+    } else {
+        m_in
+    };
+    if !S::any_true(usable) {
+        return Along::unsolved(usable);
     }
-    let (la1_s, az_s, dist_s) = if S::all_true(m_in) {
+    let (la1_s, az_s, dist_s) = if S::all_true(usable) {
         (la1, az, dist)
     } else {
         (
-            S::select(m_in, la1, zero),
-            S::select(m_in, az, S::splat(45.0)),
-            S::select(m_in, dist, S::splat(1_000.0)),
+            S::select(usable, la1, zero),
+            S::select(usable, az, S::splat(45.0)),
+            S::select(usable, dist, S::splat(1_000.0)),
         )
     };
 
-    let (s_azi, c_azi) = sincosd_simd(az_s);
-    let (y_phi1, x_phi1) = sincosd_lat_simd(la1_s);
+    let start = start_simd::<ELL_KIND, S>(la1_s, az_s, dist_s, ell);
+    let ([y_mu1, x_mu1], [s_azi, c_azi], mu12) = (start.mu, start.course, start.mu12);
+    let abs_mu12 = mu12.abs();
+    let near = abs_mu12.cmp_lt(S::splat(MAX_MU12));
+    // Neither along a parallel nor along a meridian
+    let fast = S::mask_and(
+        S::mask_and(m_in, near),
+        S::mask_and(
+            abs_mu12.cmp_ge(S::splat(1e-100)),
+            S::mask_and(s_azi.cmp_ne(zero), c_azi.cmp_ne(zero)),
+        ),
+    );
+    let solved = if SLOPES {
+        S::mask_and(usable, near)
+    } else {
+        fast
+    };
+    if !S::any_true(solved) {
+        return Along::unsolved(solved);
+    }
+    let (start, lo1_s) = if S::all_true(solved) {
+        (start, lo1)
+    } else {
+        let diagonal = S::splat(core::f64::consts::FRAC_1_SQRT_2);
+        let start = Start {
+            mu12: S::select(solved, mu12, S::splat(0.01)),
+            mu: [
+                S::select(solved, y_mu1, zero),
+                S::select(solved, x_mu1, one),
+            ],
+            course: [
+                S::select(solved, s_azi, diagonal),
+                S::select(solved, c_azi, diagonal),
+            ],
+            ..start
+        };
+        (start, S::select(solved, lo1, zero))
+    };
+
+    // Collapse (s_azi, c_azi) -> t_azi early to hide its division and free 1 YMM reg
+    // while keeping `(psi12 * t_azi) * RAD2DEG` rounding order identical to scalar.
+    let t_azi = start.course[0].div(start.course[1]);
+    let (lat2_v, x_mu2, band) = along_simd::<SLOPES, ELL_KIND, S>(&start, ell);
+    let dlon_deg = band.psi12.mul(t_azi).mul(r2d);
+    // The lines that end before the pole
+    let regular = S::mask_and(solved, x_mu2.cmp_gt(eps_pole));
+    let final_mask = S::mask_and(
+        S::mask_and(fast, regular),
+        dlon_deg.abs().cmp_lt(S::splat(1e12)),
+    );
+    let lon2_v = add_lon_wrap180_simd(lo1_s, dlon_deg);
+    Along {
+        lat2: lat2_v,
+        lon2: lon2_v,
+        fast: final_mask,
+        course: start.course,
+        way: start.way,
+        band,
+        regular,
+    }
+}
+
+/// Largest difference of two rectifying latitudes for which the cosine of the second one tells
+/// whether a line ends before the pole. It has to be less than half a turn.
+const MAX_MU12: f64 = 3.0;
+
+/// `sin(x)` and `cos(x)` for the difference of two rectifying latitudes.
+#[inline(always)]
+fn sincos_mu12<S: SimdF64>(x: S) -> (S, S) {
+    let (s, c) = sincos_rad_lt_pi2(x);
+    let long = x.abs().cmp_ge(S::splat(1.5));
+    if !S::any_true(long) {
+        return (s, c);
+    }
+    let (s_long, c_long) = sincos_rad_simd(x);
+    (S::select(long, s_long, s), S::select(long, c_long, c))
+}
+
+/// Where a rhumb line starts, and where it goes.
+#[derive(Copy, Clone)]
+pub(crate) struct Start<S> {
+    /// Sine and cosine of the latitude, and those of the rectifying latitude
+    pub(crate) phi: [S; 2],
+    pub(crate) mu: [S; 2],
+    /// Sine and cosine of the azimuth
+    pub(crate) course: [S; 2],
+    /// Length in units of the radius of the rectifying sphere
+    pub(crate) way: S,
+    /// Difference of the rectifying latitudes
+    pub(crate) mu12: S,
+}
+
+#[inline(always)]
+pub(crate) fn start_simd<const ELL_KIND: u8, S: SimdF64>(
+    la1: S,
+    az: S,
+    dist: S,
+    ell: &EllipsoidParams,
+) -> Start<S> {
+    let inv_rq = if ELL_KIND == ELL_WGS84 {
+        S::splat(1.0 / WGS84_RQ)
+    } else {
+        S::splat(1.0 / ell.rq)
+    };
+    let c_mp = if ELL_KIND == ELL_WGS84 {
+        C_MU_PHI
+    } else {
+        ell.c_mu_phi
+    };
+    let (s_azi, c_azi) = sincosd_simd(az);
+    let (y_phi1, x_phi1) = sincosd_lat_simd(la1);
     let (y_mu1, x_mu1) = if ELL_KIND == ELL_SPHERE {
         (y_phi1, x_phi1)
     } else {
@@ -626,75 +824,87 @@ fn dir_lanes_simd<const ELL_KIND: u8, S: SimdF64>(
         let xy_p1 = x_phi1.mul(y_phi1);
         convert_aux_simd(c_mp, y_phi1, x_phi1, c2_p1, xy_p1)
     };
-
-    let mu12 = dist_s.mul(c_azi).mul(inv_rq);
-    let abs_mu12 = mu12.abs();
-    let fast = S::mask_and(
-        m_in,
-        S::mask_and(
-            S::mask_and(
-                abs_mu12.cmp_lt(x_mu1.sub(eps_pole)),
-                abs_mu12.cmp_ge(S::splat(1e-100)),
-            ),
-            S::mask_and(s_azi.cmp_ne(zero), c_azi.cmp_ne(zero)),
-        ),
-    );
-    if !S::any_true(fast) {
-        return (zero, zero, fast);
+    Start {
+        phi: [y_phi1, x_phi1],
+        mu: [y_mu1, x_mu1],
+        course: [s_azi, c_azi],
+        way: dist.mul(inv_rq),
+        mu12: dist.mul(c_azi).mul(inv_rq),
     }
-    let (mu12_s, ym1_s, xm1_s, c_azi_s, s_azi_s, lo1_s) = if S::all_true(fast) {
-        (mu12, y_mu1, x_mu1, c_azi, s_azi, lo1)
+}
+
+/// The latitude at the end of a rhumb line, the cosine of its rectifying latitude, and what lies
+/// between both latitudes.
+#[inline(always)]
+pub(crate) fn along_simd<const SLOPES: bool, const ELL_KIND: u8, S: SimdF64>(
+    start: &Start<S>,
+    ell: &EllipsoidParams,
+) -> (S, S, Band<S>) {
+    let (phi1, [y_mu1, x_mu1], mu12) = (start.phi, start.mu, start.mu12);
+    let zero = S::splat(0.0);
+    let one = S::splat(1.0);
+    let half = S::splat(0.5);
+    let one_five = S::splat(1.5);
+    let c_pm = if ELL_KIND == ELL_WGS84 {
+        C_PHI_MU
     } else {
-        (
-            S::select(fast, mu12, S::splat(0.01)),
-            S::select(fast, y_mu1, zero),
-            S::select(fast, x_mu1, one),
-            S::select(fast, c_azi, S::splat(core::f64::consts::FRAC_1_SQRT_2)),
-            S::select(fast, s_azi, S::splat(core::f64::consts::FRAC_1_SQRT_2)),
-            S::select(fast, lo1, zero),
-        )
+        ell.c_phi_mu
+    };
+    let c_cm = if ELL_KIND == ELL_WGS84 {
+        C_CHI_MU
+    } else {
+        ell.c_chi_mu
     };
 
-    // Collapse (s_azi, c_azi) -> t_azi early to hide its division and free 1 YMM reg
-    // while keeping `(psi12 * t_azi) * RAD2DEG` rounding order identical to scalar.
-    let t_azi = s_azi_s.div(c_azi_s);
-    let (s_m, c_m) = sincos_rad_lt_pi2(mu12_s);
-    let mut y_mu2 = xm1_s.fma(s_m, ym1_s.mul(c_m));
-    let mut x_mu2 = ym1_s.fnmadd(s_m, xm1_s.mul(c_m)).max(zero);
+    let (s_m, c_m) = sincos_mu12(mu12);
+    let mut y_mu2 = x_mu1.fma(s_m, y_mu1.mul(c_m));
+    let mut x_mu2 = y_mu1.fnmadd(s_m, x_mu1.mul(c_m)).max(zero);
     let norm2 = x_mu2.fma(x_mu2, y_mu2.mul(y_mu2));
     let inv_r = half.fnmadd(norm2, one_five);
     y_mu2 = y_mu2.mul(inv_r);
     x_mu2 = x_mu2.mul(inv_r);
+    let half_mu12 = half.mul(mu12);
 
-    let (lat2_v, psi12) = if ELL_KIND == ELL_SPHERE {
+    let (lat2, band) = if ELL_KIND == ELL_SPHERE {
         let la2 = atan2d_lat_simd(y_mu2, x_mu2);
-        let (t_num, t_den) = tan_half_chi_num_den(half.mul(mu12_s));
-        let psi = asinh_fast(fused_ratio(
-            xm1_s.add(x_mu2),
-            t_num,
-            xm1_s.mul(x_mu2),
-            t_den,
-        ));
-        (la2, psi)
+        let (t_num, t_den) = tan_half_chi_num_den(half_mu12);
+        let sinh_psi12 = fused_ratio(x_mu1.add(x_mu2), t_num, x_mu1.mul(x_mu2), t_den);
+        let band = Band {
+            phi: [phi1, [y_mu2, x_mu2]],
+            chi: [phi1, [y_mu2, x_mu2]],
+            half_chi12: half_mu12,
+            psi12: asinh_fast(sinh_psi12),
+            sinh_psi12,
+            excess: [zero, one],
+        };
+        (la2, band)
     } else {
-        let half_mu12 = half.mul(mu12_s);
         let d2q = half_mu12.mul(half_mu12);
-        let dsinc = dsinc_from_cs_simd(ym1_s, xm1_s, y_mu2, x_mu2, mu12_s, d2q.mul(S::splat(4.0)));
+        let dsinc = dsinc_from_cs_simd(y_mu1, x_mu1, y_mu2, x_mu2, mu12, d2q.mul(S::splat(4.0)));
 
         let c2_m2 = x_mu2.sub(y_mu2).mul(x_mu2.add(y_mu2));
         let xy_m2 = x_mu2.mul(y_mu2);
         let (y_phi2, x_phi2) = convert_aux_simd(c_pm, y_mu2, x_mu2, c2_m2, xy_m2);
         let la2 = atan2d_lat_simd(y_phi2, x_phi2);
 
-        let c2_m1 = xm1_s.sub(ym1_s).mul(xm1_s.add(ym1_s));
-        let xy_m1 = xm1_s.mul(ym1_s);
-        let xc1 = convert_aux_cos_simd(c_cm, ym1_s, xm1_s, c2_m1, xy_m1);
-        let xc2 = convert_aux_cos_simd(c_cm, y_mu2, x_mu2, c2_m2, xy_m2);
+        let c2_m1 = x_mu1.sub(y_mu1).mul(x_mu1.add(y_mu1));
+        let xy_m1 = x_mu1.mul(y_mu1);
+        let ((yc1, xc1), (yc2, xc2)) = if SLOPES {
+            (
+                convert_aux_simd(c_cm, y_mu1, x_mu1, c2_m1, xy_m1),
+                convert_aux_simd(c_cm, y_mu2, x_mu2, c2_m2, xy_m2),
+            )
+        } else {
+            (
+                (zero, convert_aux_cos_simd(c_cm, y_mu1, x_mu1, c2_m1, xy_m1)),
+                (zero, convert_aux_cos_simd(c_cm, y_mu2, x_mu2, c2_m2, xy_m2)),
+            )
+        };
         let xc_sum = xc1.add(xc2);
         let xc_prod = xc1.mul(xc2);
 
-        let sin_sum = ym1_s.fma(x_mu2, xm1_s.mul(y_mu2));
-        let cos_sum = ym1_s.fnmadd(y_mu2, xm1_s.mul(x_mu2));
+        let sin_sum = y_mu1.fma(x_mu2, x_mu1.mul(y_mu2));
+        let cos_sum = y_mu1.fnmadd(y_mu2, x_mu1.mul(x_mu2));
         let x_bar = c2_m1.add(c2_m2);
         let dx = S::splat(-4.0).mul(sin_sum).mul(dsinc);
         let d2q_dx = d2q.mul(dx);
@@ -704,14 +914,18 @@ fn dir_lanes_simd<const ELL_KIND: u8, S: SimdF64>(
         let d_mc = dclenshaw_eval6_simd(c_cm, x_bar, dx, d2q_dx, z_bar, dz);
         let half_chi12 = half_mu12.fma(d_mc, half_mu12);
         let (t_num, t_den) = tan_half_chi_num_den(half_chi12);
-        let psi = asinh_fast(fused_ratio(xc_sum, t_num, xc_prod, t_den));
-        (la2, psi)
+        let sinh_psi12 = fused_ratio(xc_sum, t_num, xc_prod, t_den);
+        let band = Band {
+            phi: [phi1, [y_phi2, x_phi2]],
+            chi: [[yc1, xc1], [yc2, xc2]],
+            half_chi12,
+            psi12: asinh_fast(sinh_psi12),
+            sinh_psi12,
+            excess: [d_mc.neg(), one.add(d_mc)],
+        };
+        (la2, band)
     };
-
-    let dlon_deg = psi12.mul(t_azi).mul(r2d);
-    let final_mask = S::mask_and(fast, dlon_deg.abs().cmp_lt(S::splat(1e12)));
-    let lon2_v = add_lon_wrap180_simd(lo1_s, dlon_deg);
-    (lat2_v, lon2_v, final_mask)
+    (lat2, x_mu2, band)
 }
 
 #[inline(always)]
@@ -741,8 +955,9 @@ fn eval_dir_chunk_simd<const ELL_KIND: u8, S: SimdF64, T: FloatSlice + ?Sized>(
         let az = azi.load_simd::<S>(base);
         let dist = s12.load_simd::<S>(base);
 
-        let (lat2_v, lon2_v, final_mask) = dir_lanes_simd::<ELL_KIND, S>(la1, lo1, az, dist, ell);
-        let final_bits = S::bitmask(final_mask);
+        let end = dir_lanes_simd::<false, ELL_KIND, S>(la1, lo1, az, dist, ell);
+        let (lat2_v, lon2_v) = (end.lat2, end.lon2);
+        let final_bits = S::bitmask(end.fast);
 
         if final_bits != 0 {
             lat2_v.store_unaligned(&mut out_lat2[off..]);
@@ -753,22 +968,13 @@ fn eval_dir_chunk_simd<const ELL_KIND: u8, S: SimdF64, T: FloatSlice + ?Sized>(
             while bad != 0 {
                 let k = bad.trailing_zeros() as usize;
                 let idx = base + k;
-                let (la2, lo2) = if ELL_KIND == ELL_WGS84 {
-                    rhumb_direct_scalar(
-                        lat1.get_f64(idx),
-                        lon1.get_f64(idx),
-                        azi.get_f64(idx),
-                        s12.get_f64(idx),
-                    )
-                } else {
-                    rhumb_direct_ellipsoid_scalar(
-                        lat1.get_f64(idx),
-                        lon1.get_f64(idx),
-                        azi.get_f64(idx),
-                        s12.get_f64(idx),
-                        ell,
-                    )
-                };
+                let (la2, lo2) = dir_scalar_fallback_rhumb::<ELL_KIND>(
+                    lat1.get_f64(idx),
+                    lon1.get_f64(idx),
+                    azi.get_f64(idx),
+                    s12.get_f64(idx),
+                    ell,
+                );
                 out_lat2[off + k] = la2;
                 out_lon2[off + k] = lo2;
                 bad &= bad - 1;
@@ -798,9 +1004,9 @@ fn eval_dir_chunk_simd<const ELL_KIND: u8, S: SimdF64, T: FloatSlice + ?Sized>(
         let az_v = S::load_unaligned(&b_az);
         let s12_v = S::load_unaligned(&b_s12);
 
-        let (lat2_v, lon2_v, final_mask) =
-            dir_lanes_simd::<ELL_KIND, S>(la1_v, lo1_v, az_v, s12_v, ell);
-        let final_bits = S::bitmask(final_mask) & rem_mask;
+        let end = dir_lanes_simd::<false, ELL_KIND, S>(la1_v, lo1_v, az_v, s12_v, ell);
+        let (lat2_v, lon2_v) = (end.lat2, end.lon2);
+        let final_bits = S::bitmask(end.fast) & rem_mask;
         if final_bits != 0 {
             let mut tmp = [0.0_f64; 8];
             lat2_v.store_unaligned(&mut tmp);
@@ -811,11 +1017,8 @@ fn eval_dir_chunk_simd<const ELL_KIND: u8, S: SimdF64, T: FloatSlice + ?Sized>(
         let mut bad = (!final_bits) & rem_mask;
         while bad != 0 {
             let k = bad.trailing_zeros() as usize;
-            let (la2, lo2) = if ELL_KIND == ELL_WGS84 {
-                rhumb_direct_scalar(b_la1[k], b_lo1[k], b_az[k], b_s12[k])
-            } else {
-                rhumb_direct_ellipsoid_scalar(b_la1[k], b_lo1[k], b_az[k], b_s12[k], ell)
-            };
+            let (la2, lo2) =
+                dir_scalar_fallback_rhumb::<ELL_KIND>(b_la1[k], b_lo1[k], b_az[k], b_s12[k], ell);
             out_lat2[off + k] = la2;
             out_lon2[off + k] = lo2;
             bad &= bad - 1;
@@ -2272,7 +2475,6 @@ fn dir_1tok_lanes_simd<S: SimdF64>(
     let xy_m1_v = S::splat(start.xy_mu1);
     let inv_xc1_v = S::splat(start.inv_xc1);
     let lo1_v = S::splat(start.lon1_w);
-    let pole_bound = S::splat(start.x_mu1 - 1e-9);
 
     let m_in = S::mask_and(
         az.abs().cmp_le(S::splat(360.0)),
@@ -2296,7 +2498,7 @@ fn dir_1tok_lanes_simd<S: SimdF64>(
         m_in,
         S::mask_and(
             S::mask_and(
-                abs_mu12.cmp_lt(pole_bound),
+                abs_mu12.cmp_lt(S::splat(MAX_MU12)),
                 abs_mu12.cmp_ge(S::splat(1e-100)),
             ),
             S::mask_and(s_azi.cmp_ne(zero), c_azi.cmp_ne(zero)),
@@ -2316,7 +2518,7 @@ fn dir_1tok_lanes_simd<S: SimdF64>(
     };
 
     let t_azi = s_azi_s.div(c_azi_s);
-    let (s_m, c_m) = sincos_rad_lt_pi2(mu12_s);
+    let (s_m, c_m) = sincos_mu12(mu12_s);
     let mut y_mu2 = xm1_v.fma(s_m, ym1_v.mul(c_m));
     let mut x_mu2 = ym1_v.fnmadd(s_m, xm1_v.mul(c_m)).max(zero);
     let inv_r = half.fnmadd(x_mu2.fma(x_mu2, y_mu2.mul(y_mu2)), one_five);
@@ -2346,7 +2548,11 @@ fn dir_1tok_lanes_simd<S: SimdF64>(
     let (t_num, t_den) = tan_half_chi_num_den(half_chi12);
     let psi12 = asinh_fast(fused_ratio(inv_xc1_v.fma(xc2, one), t_num, xc2, t_den));
     let dlon_deg = psi12.mul(t_azi).mul(r2d);
-    let final_mask = S::mask_and(fast, dlon_deg.abs().cmp_lt(S::splat(1e12)));
+    // The lines that end before the pole
+    let final_mask = S::mask_and(
+        S::mask_and(fast, x_mu2.cmp_gt(S::splat(1e-9))),
+        dlon_deg.abs().cmp_lt(S::splat(1e12)),
+    );
     let lon2_v = add_lon_wrap180_simd(lo1_v, dlon_deg);
     (lat2_v, lon2_v, final_mask)
 }

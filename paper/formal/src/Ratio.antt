@@ -1,0 +1,118 @@
+-- Two nonconstant solutions of the equation in a field of transcendence degree one have a constant ratio.
+from crossings.Places use rel
+from crossings.Coincide use Solution, same_order
+from crossings.Valued use ring, mem_ring, of_mem, in_ring_π, nπ, deep_π, residue_π, order_π, below
+from crossings.Curve use place_at
+from mathlib.Algebra.Algebra.Defs use Algebra, algebra_map
+from mathlib.Algebra.Arithmetic.Int use ℤ↑, ↑ℤ◌
+from mathlib.Algebra.Arithmetic.NatCast use #◌, -#◌, ℕ↑
+from mathlib.Algebra.CharZero.Defs use CharZero
+from mathlib.Algebra.Field.Defs use Field
+from mathlib.Algebra.Group.Hom.Defs use map-pow, map-zero
+from mathlib.Algebra.Group.Semigroup use mul_comm
+from mathlib.Algebra.Group.WithOne.Defs use ◌ᵐ⁰
+from mathlib.Algebra.GroupWithZero.Basic use inv-mul_cancel_right₀
+from mathlib.Algebra.GroupWithZero.Units.Basic use zpow-ne-zero
+from mathlib.Algebra.Order.IsBotOne use zero-le
+from mathlib.Algebra.Order.Monoid.Unbundled.Basic use mul-le-mul_left
+from mathlib.Algebra.Ring.Defs use nsmul-eq-mul
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use ｛◌｝ˢ
+from mathlib.FieldTheory.IsAlgClosed.Basic use IsAlgClosed
+from mathlib.FieldTheory.Minpoly.Basic use minpoly-irreducible, minpoly-mem-range_of_degree-eq-one
+from mathlib.Instances.Ring use all_rings
+from mathlib.Order.Defs.PartialOrder use le_trans
+from mathlib.Prelude.Base use -◌, Coded, ap, ap₂, by_em, obtain, obtain₂, refl, subst, suc, sym, ℕ, ℤ, ↥◌, ∃, ◌*◌, ◌+◌, ◌-◌, ◌^◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, ⟦◌⟧, 𝟘, 𝟙
+from mathlib.RingTheory.Algebraic.Defs use IsAlgebraic, Transcendental
+from mathlib.RingTheory.Derivation.Basic use Derivation
+from mathlib.RingTheory.Valuation.Basic use Valuation
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌⨾◌
+mod Algebra where
+  pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra use adjoin
+  pub from mathlib.RingTheory.Algebraic.Defs.Algebra use IsAlgebraic
+  pub from mathlib.RingTheory.EssentialFiniteness.Algebra use EssFiniteType
+mod Derivation where
+  pub from mathlib.RingTheory.Derivation.Basic.Derivation use map-algebra_map
+mod Int where
+  pub from mathlib.Algebra.Arithmetic.IntOrder use le-nat_abs
+  pub from mathlib.Base.Int.Int use nat_abs
+mod IsAlgClosed where
+  pub from mathlib.FieldTheory.IsAlgClosed.Basic.IsAlgClosed use degree-eq-one_of_Irreducible
+mod IsAlgebraic where
+  pub from mathlib.RingTheory.Algebraic.Integral.IsAlgebraic use is_integral
+mod RingHom where
+  pub from mathlib.Algebra.Ring.Subring.Basic.RingHom use mem-range
+mod Subalgebra where
+  pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra use mul-mem
+mod Transcendental where
+  pub from mathlib.RingTheory.Algebraic.Defs.Transcendental use fold
+mod Valuation where
+  pub from mathlib.RingTheory.Valuation.Basic.Valuation use map-mul
+mod WithZero where
+  pub from mathlib.Algebra.GroupWithZero.WithZero.WithZero use exp, exp-add, exp-log, exp-nsmul, exp-zero, log
+  pub from mathlib.Algebra.Order.GroupWithZero.Canonical.WithZero use exp-le-exp
+
+-- body
+mod _ {ℓ} {k : Type ℓ} ⦃ck : Coded k⦄ ⦃fk : Field k⦄ where
+  -- What the constants of the equation must satisfy.
+  pub record Good (q1 q2 p p' : k) : Type ℓ where
+    pub np : p ≢ 𝟘
+    pub np' : p' ≢ 𝟘
+    pub n1 : q1 ≢ # 2
+    pub n2 : q1 ≢ - # 2
+    pub H1 : (m n : ℕ) → (let c : k = ℤ↑ (↑ℤ (suc m)) in let d : k = ℤ↑ (↑ℤ (suc n)) in c * c * (p * p) ≡ d * d * (p' * p')) → ⊥
+    pub H2 : (n : ℕ) (r : ℤ) → (let c : k = ℤ↑ r in let d : k = ℤ↑ (↑ℤ (suc n)) in c * c * ((# 2 - q2) * ((p - p') * (p - p'))) ≡ d * d * ((# 2 - q1) * (p * p))) → ⊥
+    pub H3 : (n : ℕ) (r : ℤ) → (let c : k = ℤ↑ r in let d : k = ℤ↑ (↑ℤ (suc n)) in c * c * ((# 2 - q2) * ((p - p') * (p - p'))) ≡ d * d * ((# 2 - q1) * (p' * p'))) → ⊥
+    pub H4 : p * (q2 - q1 - # 2) + # 2 * p' ≢ 𝟘
+
+mod _ {ℓ} {k K : Type ℓ} ⦃ck : Coded k⦄ ⦃cK : Coded K⦄ ⦃fk : Field k⦄ ⦃ac : IsAlgClosed k⦄ ⦃zk : CharZero k⦄ ⦃fK : Field K⦄ ⦃a0 : Algebra k K⦄ ⦃zK : CharZero K⦄ where
+  -- An element that is algebraic over an algebraically closed field lies in it.
+  pub constant_of_algebraic : (x : K) → IsAlgebraic k x → ∃ λ (a : k). x ≡ ⟦ algebra_map k K ⟧ a
+  constant_of_algebraic x h =
+      obtain (RingHom.mem-range.0 (minpoly-mem-range_of_degree-eq-one k x (IsAlgClosed.degree-eq-one_of_Irreducible k (minpoly-irreducible (IsAlgebraic.is_integral h))))) λ a e. ∣ (a, sym e) ∣₁
+
+  pub transcendental : (W : Derivation k K K) (x : K) → ⟦ W ⟧ x ≢ 𝟘 → Transcendental k x
+  transcendental W x h = Transcendental.fold λ t. obtain (constant_of_algebraic x t) λ a e. h (ap ⟦ W ⟧ e ∙ Derivation.map-algebra_map W a)
+
+  -- A power of π turns every element with a value of at most g into an element of the ring.
+  bounded_power : (v : Valuation K (ℤ ᵐ⁰)) (cst : (a : k) → ⟦ v ⟧ (⟦ algebra_map k K ⟧ a) ≤ 𝟙) (π : K) (hπ : ⟦ v ⟧ π ≡ WithZero.exp (-# 1)) (g : ℤ ᵐ⁰)
+      → ∃ λ (N : ℕ). (y : K) → ⟦ v ⟧ y ≤ g → π ^ N * y ∈ ring v cst π hπ
+  bounded_power v cst π hπ g =
+      let N = Int.nat_abs (WithZero.log g) in
+      let E = WithZero.exp (N • (-# 1)) in
+      let e : E ≡ ⟦ v ⟧ (π ^ N) = WithZero.exp-nsmul N (-# 1) ∙ ap (λ g. g ^ N) (sym hπ) ∙ sym (map-pow v π N) in
+      let G : ℤ ᵐ⁰ = WithZero.exp (↑ℤ N) in
+      let gG : g ≤ G = by_em (g ≡ 𝟘) (λ z. subst (λ (x : ℤ ᵐ⁰). x ≤ G) (sym z) zero-le) λ nz. subst (λ (x : ℤ ᵐ⁰). x ≤ G) (WithZero.exp-log nz) (WithZero.exp-le-exp.1 Int.le-nat_abs) in
+      let GE : G * E ≡ 𝟙 = sym (WithZero.exp-add (↑ℤ N) (N • (-# 1))) ∙ ap WithZero.exp (ap (λ (x : ℤ). ↑ℤ N + x) (nsmul-eq-mul N (-# 1)) ∙ (let q : ↑ℤ N + ℕ↑ N * (-# 1) ≡ 𝟘 = by_ring (reify terms) tt in q)) ∙ WithZero.exp-zero in
+      ∣ (N, λ y hy. mem_ring v cst π hπ
+          (subst (λ (x : ℤ ᵐ⁰). x ≤ 𝟙) (mul_comm (⟦ v ⟧ y) E ∙ ap (λ (x : ℤ ᵐ⁰). x * ⟦ v ⟧ y) e ∙ sym (Valuation.map-mul v (π ^ N) y))
+            (subst (λ (x : ℤ ᵐ⁰). ⟦ v ⟧ y * E ≤ x) GE (mul-le-mul_left (le_trans hy gG) E)))) ∣₁
+
+  pub ratio : ⦃ef : Algebra.EssFiniteType k K⦄ (W : Derivation k K K) {q1 q2 p p' : k} → Good q1 q2 p p' → (w w' : K) → ⟦ W ⟧ w ≢ 𝟘 → ⟦ W ⟧ w' ≢ 𝟘
+      → Solution W q1 q2 p p' w → Solution W q1 q2 p p' w' → Algebra.IsAlgebraic (↥ (Algebra.adjoin k ｛ w ｝ˢ)) K
+      → ∃ λ (κ : k). w' ≡ ⟦ algebra_map k K ⟧ κ * w
+  ratio W good w w' dw dw' s s' al =
+      let ι = λ (a : k). ⟦ algebra_map k K ⟧ a in
+      let nonzero : (x : K) → ⟦ W ⟧ x ≢ 𝟘 → x ≢ 𝟘 = λ x h e. h (ap ⟦ W ⟧ e ∙ map-zero W) in
+      let moving : (x : K) → ⟦ W ⟧ x ≢ 𝟘 → (a : k) → x ≢ ι a = λ x h a e. h (ap ⟦ W ⟧ e ∙ Derivation.map-algebra_map W a) in
+      let nw = nonzero w dw in
+      let nw' = nonzero w' dw' in
+      let R = w' * w ⁻¹ in
+      by_em (IsAlgebraic k R)
+        (λ h. obtain (constant_of_algebraic R h) λ κ e. ∣ (κ, sym (inv-mul_cancel_right₀ nw w') ∙ ap (λ (y : K). y * w) e) ∣₁)
+        λ h. absurd (place_at w R al (Transcendental.fold h) λ v cst uni res small der.
+          obtain uni λ π hπ. obtain (der W) λ g hg. obtain (bounded_power v cst π hπ g) λ N hN.
+            obtain₂ (order_π v cst π hπ res w nw) λ n e u. obtain₂ (order_π v cst π hπ res w' nw') λ n' e' u'.
+              let O = ring v cst π hπ in
+              let same : n ≡ n' =
+                    same_order O π (in_ring_π v cst π hπ res) (nπ v cst π hπ res) (deep_π v cst π hπ res) (residue_π v cst π hπ res) (order_π v cst π hπ res)
+                      W good.np good.np' good.n1 good.n2 good.H1 good.H2 good.H3 N (λ x hx. hN (⟦ W ⟧ x) (hg x (of_mem v cst π hπ hx)))
+                      w w' nw nw' (moving w dw) (moving w' dw') s s' n n' e e' u.0 u'.0 u.1 u'.1 in
+              let P = π ^ n in
+              let nP : P ≢ 𝟘 = zpow-ne-zero n (nπ v cst π hπ res) in
+              let ne = u.0.0 in let ne' = u'.0.0 in
+              let q : π ⁻¹ * R * (e * e' ⁻¹) ≡ π ⁻¹ =
+                    ap₂ (λ (y z : K). π ⁻¹ * (y * z ⁻¹) * (e * e' ⁻¹)) (u'.1 ∙ ap (λ (j : ℤ). π ^ j * e') (sym same)) u.1
+                    ∙ (let nv = nπ v cst π hπ res in let r : π ⁻¹ * (P * e' * (P * e) ⁻¹) * (e * e' ⁻¹) ≡ π ⁻¹ = field_simp (in_field K ⨾ nP ⨾ ne ⨾ ne' ⨾ nv) (reify terms) found tt in r) in
+              deep_π v cst π hπ res (subst (λ (y : K). y ∈ O) q (Subalgebra.mul-mem O (below v cst π hπ res R small) (Subalgebra.mul-mem O u.0.1 u'.0.2))))

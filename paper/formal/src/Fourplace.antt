@@ -1,0 +1,76 @@
+-- Theorem 35 (a): four samples around the explicit center give the place of the solution with an error of less than 1.81 · 10⁻¹⁰ W.
+from crossings.Chord use root_le
+from crossings.Farcenter use center_far, far_scale, shift_top
+from crossings.Latitudes use Latitudes
+unfoldable from crossings.Latitudes use opposite
+from crossings.Nearstep use near_flat, near_mm, near_one, near_pos, near_scale
+from crossings.Sampling use above, below, place_samples
+from crossings.Saucer use ρ_pos, ρ_small, ρ_sq
+unfoldable from crossings.Saucer use rho
+from crossings.Scale use half_pos
+unfoldable from crossings.Scale use half
+unfoldable from crossings.Surround use lam
+from crossings.Together use Center, bracketed
+from crossings.Turn use inside
+from crossings.Wide use beta_small
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Defs use mul-inv_cancel₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use inv-pos, mul-pos
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, obtain, or_elim, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌⁻¹, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use ◌✕◌
+mod Real where
+  pub from mathlib.Analysis.Real.Pi.Bounds.Real use pi-gt-three
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use pi-pos
+
+-- body
+mod _ {f : ℝ} (f0 : 𝟘 < f) (f1 : f ≤ 𝟙 / # 290) (P : Latitudes) (ne : P.s + P.t ≢ 𝟘) {T y : ℝ} (T0 : 𝟘 < T) (T1 : T < π) (yT : T < y) (yπ : y < π) (sol : lam f0 f1 P y ≡ T) {c W : ℝ} (C : Center f0 f1 P T c W)
+    {k s : ℝ} (s0 : 𝟘 < s) (sk : s < k) (one : k * k + s * s ≡ 𝟙) (half' : # 8 * (k * s * (k * s)) ≡ 𝟙) where
+  abbrev F : ℝ → ℝ
+  F t = T - lam f0 f1 P (c + W * t)
+
+  mod _ (n₁ : F (k / # 128) ≢ 𝟘) (n₂ : F (s / # 128) ≢ 𝟘) (n₃ : F (- (s / # 128)) ≢ 𝟘) (n₄ : F (- (k / # 128)) ≢ 𝟘) where
+    abbrev Goal : Type 0
+    Goal = ∣ c + W * (above k s (λ t. T - lam f0 f1 P (c + W * t)) * (below k s (λ t. T - lam f0 f1 P (c + W * t))) ⁻¹) - y ∣ ≤ # 181 / # 1000000000000 * W × below k s (λ t. T - lam f0 f1 P (c + W * t)) ≢ 𝟘
+
+    y0 : 𝟘 < y
+    y0 = by_real （ T0 ， yT ） (reify reals) tt
+
+    y1 : y < # 2 * π
+    y1 = by_real （ yπ ， Real.pi-pos ） (reify reals) tt
+
+    pub from_four : ∣ c + W * (above k s (λ t. T - lam f0 f1 P (c + W * t)) * (below k s (λ t. T - lam f0 f1 P (c + W * t))) ⁻¹) - y ∣ ≤ # 181 / # 1000000000000 * W × below k s (λ t. T - lam f0 f1 P (c + W * t)) ≢ 𝟘
+    from_four =
+        or_elim C
+          (λ q.
+            let ce = center_far f0 f1 P ne T0 T1 q.0 yT yπ sol in let gt = shift_top f0 f1 P ne T0 T1 q.0 yT yπ sol in
+            let S = far_scale f0 f1 P ne T0 T1 q.0 yT yπ sol in
+            let v0 : 𝟘 < y - T = by_real yT (reify reals) tt in
+            let W0 : 𝟘 < W = by_real （ q.2 ， ce ， v0 ） (reify reals) tt in
+            let jj : P.β * P.β ⁻¹ ≡ 𝟙 = mul-inv_cancel₀ (ne_of_gt P.β0) in let j0 : 𝟘 < P.β ⁻¹ = inv-pos.1 P.β0 in
+            let β1 : P.β < 𝟙 = beta_small P ne in
+            let W1 : W ≤ # 22 / # 1000 * P.β = by_real （ q.2 ， ce ， gt ， P.β0 ） (reify reals) tt in
+            let Wρ : # 100 / # 17 * P.β ⁻¹ * W ≤ # 509 / # 1000 = by_real （ le_of_lt j0 ✕ (let r : 𝟘 ≤ # 22 / # 1000 * P.β - W = by_real W1 (reify reals) tt in r) ， jj ） (reify reals) tt in
+            place_samples f0 f1 P ne y0 y1 S.0.0 S.0.1 S.1.0 S.1.1 sol W0 Wρ (by_real （ q.1 ， q.2 ， ce ， v0 ） (reify reals) tt) (by_real （ q.1 ， q.2 ， T0 ， W0 ） (reify reals) tt) (by_real （ q.1 ， q.2 ， T1 ， W1 ， β1 ， Real.pi-gt-three ） (reify reals) tt) s0 sk one half' n₁ n₂ n₃ n₄)
+          (λ q. obtain q.1 λ z r.
+            let b = bracketed f0 f1 P ne T0 T1 yT yπ sol q.0 r.0 r.1 in
+            let S = near_scale f0 f1 P ne T1 q.0 yT yπ in
+            let ρ = rho (opposite P) (π - y) in let κ = half P y in let M = P.β * κ ⁻¹ in
+            let κ0 : 𝟘 < κ = half_pos P (inside P y0 yπ) in
+            let M0 : 𝟘 < M = mul-pos P.β0 (inv-pos.1 κ0) in
+            let ρ0' : 𝟘 < ρ = ρ_pos (opposite P) (near_pos f0 f1 P ne T1 q.0 yT yπ) (near_one f0 f1 P ne T1 q.0 yT yπ) κ0 (near_mm f0 f1 P ne T1 q.0 yT yπ) (near_flat f0 f1 P ne T1 q.0 yT yπ) in
+            let W0 : 𝟘 < W = by_real （ r.3 ， b.2 ， ρ0' ） (reify reals) tt in
+            let Wt : W ≤ # 10013 / # 40000 * ρ = by_real （ r.3 ， b.1 ） (reify reals) tt in
+            let Wρ : M * W ≤ # 509 / # 1000 = by_real （ le_of_lt M0 ✕ (let e : 𝟘 ≤ # 10013 / # 40000 * ρ - W = by_real Wt (reify reals) tt in e) ， S.2 ） (reify reals) tt in
+            let h1' = near_one f0 f1 P ne T1 q.0 yT yπ in
+            let ρ1 : ρ ≤ 𝟙 = root_le ρ 𝟙 (by_real tt (reify reals) tt) (by_real （ ρ_sq (opposite P) (near_pos f0 f1 P ne T1 q.0 yT yπ) h1' κ0 (near_mm f0 f1 P ne T1 q.0 yT yπ) (near_flat f0 f1 P ne T1 q.0 yT yπ) ， ρ_small (opposite P) (near_pos f0 f1 P ne T1 q.0 yT yπ) h1' κ0 (near_mm f0 f1 P ne T1 q.0 yT yπ) (near_flat f0 f1 P ne T1 q.0 yT yπ) ） (reify reals) tt) in
+            let c1 : - (# 13 / # 10000 * ρ) ≤ c - y × c - y ≤ # 13 / # 10000 * ρ = (by_real （ r.2 ， b.0 ） (reify reals) tt, by_real （ r.2 ， b.0 ） (reify reals) tt) in
+            place_samples f0 f1 P ne y0 y1 S.0.0 S.0.1 S.1.0 S.1.1 sol W0 Wρ (by_real （ c1 ， r.3 ， b.2 ） (reify reals) tt) (by_real （ c1 ， Wt ， ρ1 ， yT ， q.0.0 ， Real.pi-gt-three ） (reify reals) tt) (by_real （ c1 ， Wt ， ρ1 ， yπ ， Real.pi-gt-three ） (reify reals) tt) s0 sk one half' n₁ n₂ n₃ n₄)

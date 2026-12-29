@@ -1,0 +1,203 @@
+-- Groups of permutations that take any n different points to any n different points, for every n. Such a group of an infinite set is far from solvable:
+-- a normal subgroup with an abelian or a finite quotient has the same property, so no finite chain of such subgroups ends in a group that fixes a point.
+from mathlib.Algebra.Group.End use Equiv-Perm-perm_group
+from mathlib.Algebra.Group.Subgroup.Defs use Subgroup, Subgroup-coded, Subgroup-set_like
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Core.Prelude use infer_instance
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Prelude.Base use -◌, Coded, H, Mere, ap, by_em, obtain, obtain₂, or_elim, refl, subst, suc, sym, zero, ℕ, ∃, ∃₂, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌⁻¹, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≤◌, ⟦◌⟧
+from mathlib.SolverAdapter.Steps.Omega use all_arith
+mod Classical where
+  pub from mathlib.Basic.Logic.Basic.Classical use axiom_of_choice
+mod Equiv where
+  pub from mathlib.Logic.Equiv.Defs.Equiv use Perm
+  pub mod Perm where
+    pub from mathlib.Algebra.Group.End.Equiv.Perm use eq-inv_iff_eq, mul_apply
+mod Nat where
+  pub from mathlib.Data.Nat.Pairing.Nat use pair-eq-pair
+  unfoldable pub from mathlib.Data.Nat.Pairing.Nat use pair
+mod Subgroup where
+  pub from mathlib.Algebra.Group.Subgroup.Defs.Subgroup use inv-mem, mul-mem
+
+-- body
+-- Two of the numbers k 0, k 1, … agree if all of them are less than m.
+pigeon : (m : ℕ) (k : ℕ → ℕ) → ((j : ℕ) → k j < m) → ∃₂ λ (i j : ℕ). (i ≡ j → ⊥) × k i ≡ k j
+pigeon zero k l = absurd (let q : ⊥ = omega (all_arith, l 0) in q)
+pigeon (suc m) k l =
+    by_em (∃ λ (i : ℕ). k i ≡ m)
+      (λ e. obtain e λ i₀ e₀.
+        by_em (∃ λ (j : ℕ). k (i₀ + 1 + j) ≡ m)
+          (λ f. obtain f λ j e₁. ∣ (i₀, ∣ (i₀ + 1 + j, ((λ q. omega (all_arith, q)), e₀ ∙ sym e₁)) ∣₁) ∣₁)
+          (λ n. obtain₂ (pigeon m (λ j. k (i₀ + 1 + j)) (λ j. let a = l (i₀ + 1 + j) in let b : k (i₀ + 1 + j) ≡ m → ⊥ = λ q. n ∣ (j, q) ∣₁ in omega (all_arith, a, b))) λ i j h.
+            ∣ (i₀ + 1 + i, ∣ (i₀ + 1 + j, ((λ q. h.0 (omega (all_arith, q))), h.1)) ∣₁) ∣₁))
+      (λ n. pigeon m k (λ j. let a = l j in let b : k j ≡ m → ⊥ = λ q. n ∣ (j, q) ∣₁ in omega (all_arith, a, b)))
+
+mod _ {X : Type 0} ⦃cX : Coded X⦄ where
+  abbrev pub Distinct : ℕ → (ℕ → X) → Type 0
+  Distinct n y = (i j : ℕ) → i < n → j < n → y i ≡ y j → i ≡ j
+
+  abbrev Apart : ℕ → (ℕ → X) → (ℕ → X) → Type 0
+  Apart n y z = (i j : ℕ) → i < n → j < n → y i ≡ z j → ⊥
+
+  -- The list u followed by the list y, where u has the length n.
+  join : ℕ → (ℕ → X) → (ℕ → X) → ℕ → X
+  join zero u y j = y j
+  join (suc n) u y zero = u 0
+  join (suc n) u y (suc j) = join n (λ i. u (suc i)) y j
+
+  join_left : (n : ℕ) (u y : ℕ → X) (j : ℕ) → j < n → join n u y j ≡ u j
+  unfolding join
+  join_left zero u y j l = absurd (let q : ⊥ = omega (all_arith, l) in q)
+  join_left (suc n) u y zero l = refl
+  join_left (suc n) u y (suc j) l = join_left n (λ i. u (suc i)) y j (omega (all_arith, l))
+
+  join_right : (n : ℕ) (u y : ℕ → X) (j : ℕ) → join n u y (n + j) ≡ y j
+  unfolding join
+  join_right zero u y j = ap y (omega all_arith)
+  join_right (suc n) u y j = ap (join (suc n) u y) (let q : suc n + j ≡ suc (n + j) = omega all_arith in q) ∙ join_right n (λ i. u (suc i)) y j
+
+  join_distinct : (n : ℕ) (u y : ℕ → X) → Distinct n u → Distinct n y → Apart n u y → Distinct (n + n) (join n u y)
+  join_distinct n u y du dy a i j li lj e =
+      let right : (k : ℕ) → (k < n → ⊥) → k ≡ n + (k - n) = λ k m. omega (all_arith, m) in
+      let low : (k : ℕ) → k < n + n → (k < n → ⊥) → k - n < n = λ k l m. omega (all_arith, l, m) in
+      let at_left : (k : ℕ) → k < n → join n u y k ≡ u k = join_left n u y in
+      let at_right : (k : ℕ) → (k < n → ⊥) → join n u y k ≡ y (k - n) = λ k m. ap (join n u y) (right k m) ∙ join_right n u y (k - n) in
+      by_em (i < n)
+        (λ a₁. by_em (j < n)
+          (λ b₁. du i j a₁ b₁ (sym (at_left i a₁) ∙ e ∙ at_left j b₁))
+          (λ b₂. absurd (a i (j - n) a₁ (low j lj b₂) (sym (at_left i a₁) ∙ e ∙ at_right j b₂))))
+        (λ a₂. by_em (j < n)
+          (λ b₁. absurd (a j (i - n) b₁ (low i li a₂) (sym (at_left j b₁) ∙ sym e ∙ at_right i a₂)))
+          (λ b₂.
+            let q : i - n ≡ j - n = dy (i - n) (j - n) (low i li a₂) (low j lj b₂) (sym (at_right i a₂) ∙ e ∙ at_right j b₂) in
+            right i a₂ ∙ ap (λ (k : ℕ). n + k) q ∙ sym (right j b₂)))
+
+  -- H takes every list of n different points to every other one, for every n.
+  unfoldable pub Highly : Subgroup (Equiv.Perm X) → Type 0
+  Highly H = (n : ℕ) (y z : ℕ → X) → Distinct n y → Distinct n z → ∃ λ (g : Equiv.Perm X). g ∈ H × ((j : ℕ) → j < n → ⟦ g ⟧ (y j) ≡ z j)
+
+  -- It takes two lists at once to two lists.
+  pairs : {H : Subgroup (Equiv.Perm X)} → Highly H → (n : ℕ) (u y a b : ℕ → X) → Distinct n u → Distinct n y → Apart n u y → Distinct n a → Distinct n b → Apart n a b
+      → ∃ λ (g : Equiv.Perm X). g ∈ H × ((j : ℕ) → j < n → ⟦ g ⟧ (u j) ≡ a j × ⟦ g ⟧ (y j) ≡ b j)
+  unfolding Highly
+  pairs h n u y a b du dy uy da db ab =
+      obtain (h (n + n) (join n u y) (join n a b) (join_distinct n u y du dy uy) (join_distinct n a b da db ab)) λ g k.
+        ∣ (g, (k.0, λ j l.
+            ( ap ⟦ g ⟧ (sym (join_left n u y j l)) ∙ k.1 j (omega (all_arith, l)) ∙ join_left n a b j l
+            , ap ⟦ g ⟧ (sym (join_right n u y j)) ∙ k.1 (n + j) (omega (all_arith, l)) ∙ join_right n a b j))) ∣₁
+
+  inverse_at : (g : Equiv.Perm X) {x y : X} → ⟦ g ⟧ x ≡ y → ⟦ g ⁻¹ ⟧ y ≡ x
+  inverse_at g e = sym (Equiv.Perm.eq-inv_iff_eq.1 e)
+
+  injective_at : (g : Equiv.Perm X) {x y : X} → ⟦ g ⟧ x ≡ ⟦ g ⟧ y → x ≡ y
+  injective_at g e = sym (inverse_at g refl) ∙ inverse_at g (sym e)
+
+  -- An infinite supply of points, without those of a finite list from some index on.
+  fresh : (w : ℕ → X) → ((i j : ℕ) → w i ≡ w j → i ≡ j) → (n : ℕ) (y : ℕ → X) → ∃ λ (B : ℕ). (i j : ℕ) → B ≤ i → j < n → w i ≡ y j → ⊥
+  fresh w dw zero y = ∣ (0, λ i j _ l _. omega (all_arith, l)) ∣₁
+  fresh w dw (suc n) y =
+      obtain (fresh w dw n y) λ B h.
+        by_em (∃ λ (i : ℕ). w i ≡ y n)
+          (λ e. obtain e λ i₀ e₀. ∣ (B + i₀ + 1, λ i j b l q.
+              by_em (j ≡ n)
+                (λ z. let r : i ≡ i₀ = dw i i₀ (q ∙ ap y z ∙ sym e₀) in omega (all_arith, r, b))
+                (λ z. h i j (omega (all_arith, b)) (omega (all_arith, l, z)) q)) ∣₁)
+          (λ m. ∣ (B, λ i j b l q.
+              by_em (j ≡ n)
+                (λ z. m ∣ (i, q ∙ ap y z) ∣₁)
+                (λ z. h i j b (omega (all_arith, l, z)) q)) ∣₁)
+
+  mod _ (w : ℕ → X) (dw : (i j : ℕ) → w i ≡ w j → i ≡ j) where
+    -- A list of n points outside two given lists.
+    outside : (n : ℕ) (y z : ℕ → X) → ∃ λ (u : ℕ → X). Distinct n u × Apart n u y × Apart n u z
+    outside n y z =
+        obtain (fresh w dw n y) λ B h. obtain (fresh w dw n z) λ C k.
+          ∣ ((λ j. w (B + C + j)), ((λ i j _ _ e. let q = dw (B + C + i) (B + C + j) e in omega (all_arith, q)), (λ i j _ l e. h (B + C + i) j (omega all_arith) l e), (λ i j _ l e. k (B + C + i) j (omega all_arith) l e))) ∣₁
+
+    -- If N contains all commutators of a highly transitive group H, then N is highly transitive.
+    abelian : {H N : Subgroup (Equiv.Perm X)} → Highly H → ((a b : Equiv.Perm X) → a ∈ H → b ∈ H → a * b * a ⁻¹ * b ⁻¹ ∈ N) → Highly N
+    unfolding Highly
+    abelian {H} {N} h c n y z dy dz =
+        obtain (outside n y z) λ u hu.
+          -- b exchanges the lists u and y, and a takes y to u and u to z. The commutator takes y to z.
+          let yu : Apart n y u = λ i j li lj e. hu.1 j i lj li (sym e) in
+          obtain (pairs h n u y y u hu.0 dy hu.1 dy hu.0 yu) λ b hb. obtain (pairs h n y u u z dy hu.0 yu hu.0 dz hu.2) λ a ha.
+            ∣ (a * b * a ⁻¹ * b ⁻¹, (c a b ha.0 hb.0, λ j l.
+                let e₁ : ⟦ b ⁻¹ ⟧ (y j) ≡ u j = inverse_at b (hb.1 j l).0 in
+                let e₂ : ⟦ a ⁻¹ ⟧ (u j) ≡ y j = inverse_at a (ha.1 j l).0 in
+                Equiv.Perm.mul_apply (a * b * a ⁻¹) (b ⁻¹) (y j) ∙ ap ⟦ a * b * a ⁻¹ ⟧ e₁
+                ∙ Equiv.Perm.mul_apply (a * b) (a ⁻¹) (u j) ∙ ap ⟦ a * b ⟧ e₂
+                ∙ Equiv.Perm.mul_apply a b (y j) ∙ ap ⟦ a ⟧ (hb.1 j l).1 ∙ (ha.1 j l).1)) ∣₁
+
+    -- If N is normal in H and finitely many cosets t k N cover H, then N is highly transitive.
+    finite : {H N : Subgroup (Equiv.Perm X)} → Highly H → ((g n : Equiv.Perm X) → g ∈ H → n ∈ N → g * n * g ⁻¹ ∈ N)
+        → (m : ℕ) (t : ℕ → Equiv.Perm X) → ((g : Equiv.Perm X) → g ∈ H → ∃ λ (k : ℕ). k < m × (t k) ⁻¹ * g ∈ N) → Highly N
+    unfolding Highly
+    finite {H} {N} h nor m t cov n y z dy dz =
+        -- The lists P 0, P 1, … are pairwise disjoint.
+        let P : ℕ → ℕ → X = λ i j. w (Nat.pair i j) in
+        let dP : (i j i' j' : ℕ) → P i j ≡ P i' j' → i ≡ i' × j ≡ j' = λ i j i' j' e. Nat.pair-eq-pair.0 (dw (Nat.pair i j) (Nat.pair i' j') e) in
+        let one : (i : ℕ) → Distinct n (P i) = λ i j j' _ _ e. (dP i j i j' e).1 in
+        let coset : (i : ℕ) → ∃ λ (k : ℕ). k < m × ∃ λ (g : Equiv.Perm X). (t k) ⁻¹ * g ∈ N × ((j : ℕ) → j < n → ⟦ g ⟧ (P 0 j) ≡ P i j) = λ i.
+              obtain (h n (P 0) (P i) (one 0) (one i)) λ g hg. obtain (cov g hg.0) λ k hk. ∣ (k, (hk.0, ∣ (g, (hk.1, hg.1)) ∣₁)) ∣₁ in
+        obtain (Classical.axiom_of_choice {r = λ (i k : ℕ). k < m × ∃ λ (g : Equiv.Perm X). (t k) ⁻¹ * g ∈ N × ((j : ℕ) → j < n → ⟦ g ⟧ (P 0 j) ≡ P i j)} coset) λ κ hκ.
+          -- Two of them, P i and P i', belong to the same coset.
+          obtain₂ (pigeon m κ (λ i. (hκ i).0)) λ i i' hi. obtain (hκ i).1 λ g hg. obtain (hκ i').1 λ g' hg'.
+            let s = (t (κ i)) ⁻¹ in
+            let r = s * g in let r' = s * g' in
+            let r'N : r' ∈ N = subst (λ (k : ℕ). (t k) ⁻¹ * g' ∈ N) (sym hi.1) hg'.0 in
+            let q = r ⁻¹ * r' in
+            let qN : q ∈ N = Subgroup.mul-mem N (Subgroup.inv-mem N hg.0) r'N in
+            -- q belongs to N and takes P 0 to a list b without common points.
+            let b : ℕ → X = λ j. ⟦ q ⟧ (P 0 j) in
+            let back : (j : ℕ) → j < n → ⟦ g ⟧ (b j) ≡ P i' j = λ j l.
+                  let x = P 0 j in
+                  let e₁ : b j ≡ ⟦ r ⁻¹ ⟧ (⟦ r' ⟧ x) = Equiv.Perm.mul_apply (r ⁻¹) r' x in
+                  let e₂ : ⟦ r ⟧ (b j) ≡ ⟦ r' ⟧ x = Equiv.Perm.eq-inv_iff_eq.0 e₁ in
+                  injective_at s (sym (Equiv.Perm.mul_apply s g (b j)) ∙ e₂ ∙ Equiv.Perm.mul_apply s g' x) ∙ hg'.1 j l in
+            let db : Distinct n b = λ j j' l l' e. one 0 j j' l l' (injective_at q e) in
+            let ab : Apart n (P 0) b = λ j j' l l' e. hi.0 (dP i j i' j' (sym (hg.1 j l) ∙ ap ⟦ g ⟧ e ∙ back j' l')).0 in
+            let between : (y z : ℕ → X) → Distinct n y → Distinct n z → Apart n y z → ∃ λ (c : Equiv.Perm X). c ∈ N × ((j : ℕ) → j < n → ⟦ c ⟧ (y j) ≡ z j) = λ y z dy dz yz.
+                  obtain (pairs h n (P 0) b y z (one 0) db ab dy dz yz) λ c hc.
+                    ∣ (c * q * c ⁻¹, (nor c q hc.0 qN, λ j l.
+                        Equiv.Perm.mul_apply (c * q) (c ⁻¹) (y j) ∙ ap ⟦ c * q ⟧ (inverse_at c (hc.1 j l).0) ∙ Equiv.Perm.mul_apply c q (P 0 j) ∙ (hc.1 j l).1)) ∣₁ in
+            obtain (outside n y z) λ u hu.
+              obtain (between y u dy hu.0 (λ i j li lj e. hu.1 j i lj li (sym e))) λ g₁ h₁. obtain (between u z hu.0 dz hu.2) λ g₂ h₂.
+                ∣ (g₂ * g₁, (Subgroup.mul-mem N h₂.0 h₁.0, λ j l. Equiv.Perm.mul_apply g₂ g₁ (y j) ∙ ap ⟦ g₂ ⟧ (h₁.1 j l) ∙ h₂.1 j l)) ∣₁
+
+  -- N is a normal subgroup of H, and the quotient is abelian, so that N contains all commutators, or finite, so that finitely many cosets t k N cover H.
+  unfoldable pub Step : Subgroup (Equiv.Perm X) → Subgroup (Equiv.Perm X) → Type 0
+  Step H N = ((n : Equiv.Perm X) → n ∈ N → n ∈ H) × ((g n : Equiv.Perm X) → g ∈ H → n ∈ N → g * n * g ⁻¹ ∈ N)
+      × (((a b : Equiv.Perm X) → a ∈ H → b ∈ H → a * b * a ⁻¹ * b ⁻¹ ∈ N)
+        ∨₁ ∃₂ λ (m : ℕ) (t : ℕ → Equiv.Perm X). (g : Equiv.Perm X) → g ∈ H → ∃ λ (k : ℕ). k < m × (t k) ⁻¹ * g ∈ N)
+
+  -- Γ is almost solvable relative to x: a finite chain of such subgroups leads from Γ to a group that fixes x.
+  unfoldable pub AlmostSolvable : Subgroup (Equiv.Perm X) → X → Type 0
+  AlmostSolvable Γ x = ∃₂ λ (m : ℕ) (H : ℕ → Subgroup (Equiv.Perm X)). H 0 ≡ Γ × ((i : ℕ) → i < m → Step (H i) (H (i + 1))) × ((g : Equiv.Perm X) → g ∈ H m → ⟦ g ⟧ x ≡ x)
+
+  highly_mere : (H : Subgroup (Equiv.Perm X)) → Mere (Highly H)
+  unfolding Highly
+  highly_mere H = infer_instance
+
+  single : {H : Subgroup (Equiv.Perm X)} → Highly H → (z x : X) → ∃ λ (g : Equiv.Perm X). g ∈ H × ⟦ g ⟧ x ≡ z
+  unfolding Highly
+  single h z x = obtain (h 1 (λ _. x) (λ _. z) (λ i j li lj _. omega (all_arith, li, lj)) (λ i j li lj _. omega (all_arith, li, lj))) λ g k. ∣ (g, (k.0, k.1 0 (omega all_arith))) ∣₁
+
+  mod _ (w : ℕ → X) (dw : (i j : ℕ) → w i ≡ w j → i ≡ j) where
+    chain : (m : ℕ) (H : ℕ → Subgroup (Equiv.Perm X)) → Highly (H 0) → ((i : ℕ) → i < m → Step (H i) (H (i + 1))) → Highly (H m)
+    unfolding Step
+    chain zero H h s = h
+    chain (suc m) H h s =
+        let k = chain m H h (λ i l. s i (omega (all_arith, l))) in
+        let u = s m (omega all_arith) in
+        subst (λ (j : ℕ). Highly (H j)) (let q : m + 1 ≡ suc m = omega all_arith in q)
+          (or_elim ⦃m = highly_mere (H (m + 1))⦄ u.2 (abelian w dw k) (λ f. obtain₂ ⦃m = highly_mere (H (m + 1))⦄ f λ n t c. finite w dw k u.1 n t c))
+
+    -- A highly transitive group of an infinite set is not almost solvable relative to any point.
+    pub not_almost_solvable : {Γ : Subgroup (Equiv.Perm X)} → Highly Γ → (x : X) → AlmostSolvable Γ x → ⊥
+    unfolding AlmostSolvable
+    not_almost_solvable {Γ} h x a =
+        obtain₂ a λ m H k.
+          let last = chain m H (subst Highly (sym k.0) h) k.1 in
+          let move : (z : X) → z ≡ x = λ z. obtain (single last z x) λ g e. sym e.1 ∙ k.2 g e.0 in
+          let q : 0 ≡ 1 = dw 0 1 (move (w 0) ∙ sym (move (w 1))) in omega (all_arith, q)

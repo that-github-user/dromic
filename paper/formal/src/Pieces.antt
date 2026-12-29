@@ -1,0 +1,400 @@
+-- Crossings on finite arcs, the whole count (Corollary 3 of the theory paper). The arc is divided at finitely many points, and the crossings on
+-- the open pieces are added to those at the division points.
+from crossings.Arcs use division_points, on_piece
+from crossings.Crossing use continuous
+from crossings.Rule use Down, Up
+from crossings.Signs use falls_through, rises_through
+from crossings.Theory use crossing
+from mathlib.Algebra.Arithmetic.Int use ℤ↑
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∑∈
+from mathlib.Algebra.GroupWithZero.Defs use mul_left_cancel₀
+from mathlib.Algebra.Order.Floor.Defs use ⌈◌⌉, ⌊◌⌋
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Finset.Card use ♯◌
+from mathlib.Data.Finset.Defs use Finset
+from mathlib.Data.Finset.Insert use ｛◌｝ᶠ
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use lt-or-gt_of_ne
+from mathlib.Order.Defs.PartialOrder use le_of_lt, le_rfl, ne_of_gt
+from mathlib.Prelude.Base use Mere, ap, by_em, in_and, in_eq, in_or, max, min, obtain, or_elim, or_inl, or_inr, out_and, out_eq, out_or, refl, subst, suc, suppose_not, sym, zero, Ω, ℕ, ℤ, ∃, ∅, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌∨₁◌, ◌∪◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, nat_arith, ring_using, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.Topology.Defs.Basic use Continuous
+mod Classical where
+  pub from mathlib.Basic.Logic.Basic.Classical use axiom_of_choice
+  pub from mathlib.Core.Classical.Classical use prop_decidable
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-range-succ
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-range-zero
+  pub from mathlib.Data.Finset.Card.Finset use card-empty, card-eq-zero, card-erase-lt_of_mem, card-image_of_InjOn, card-le-card, card-union_of_Disjoint
+  pub from mathlib.Data.Finset.Defs.Finset use mem-coe, subset_iff
+  pub from mathlib.Data.Finset.Disjoint.Finset use Disjoint-iff_ne
+  pub from mathlib.Data.Finset.Empty.Finset use eq-empty_of_forall_not_mem, not_mem-empty
+  pub from mathlib.Data.Finset.Erase.Finset use erase, mem-erase
+  pub from mathlib.Data.Finset.Filter.Finset use filter, mem-filter
+  pub from mathlib.Data.Finset.Image.Finset use image, mem-image
+  pub from mathlib.Data.Finset.Insert.Finset use mem-singleton
+  pub from mathlib.Data.Finset.Lattice.Basic.Finset use mem-union
+  pub from mathlib.Data.Finset.Max.Finset use exists_min-image
+  pub from mathlib.Data.Finset.Range.Finset use range
+  pub from mathlib.Order.Interval.Finset.Defs.Finset use Ioo, mem-Ioo
+  pub mod Nonempty where
+    pub from mathlib.Data.Finset.Empty.Finset.Nonempty use fold
+mod Function where
+  pub from mathlib.Data.Set.Function.Function use inv_fun_on, inv_fun_on-pos
+mod InjOn where
+  pub from mathlib.Data.Set.Operations.InjOn use fold
+mod Int where
+  pub from mathlib.Algebra.Order.Floor.Defs.Int use floor-lt, lt-ceil
+  pub from mathlib.Data.Int.Cast.Lemmas.Int use cast_inj
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use not-lt-zero
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use pi-pos
+mod Set where
+  pub from mathlib.Order.Interval.Set.Defs.Set use Ioo, mem-Ioo
+
+-- body
+-- The elements of a finite set strictly between a and b.
+inner : Finset ℝ → ℝ → ℝ → Finset ℝ
+inner D a b = Finset.filter (λ σ. (a <ᵖ σ) ∧ᵖ (σ <ᵖ b)) ⦃dp = λ σ. Classical.prop_decidable _⦄ D
+
+inner_iff : (D : Finset ℝ) (a b σ : ℝ) → σ ∈ inner D a b ↔ (σ ∈ D × a < σ × σ < b)
+unfolding inner
+inner_iff D a b σ =
+    (λ h. let i = (Finset.mem-filter ⦃dp = λ σ. Classical.prop_decidable _⦄).0 h in let j = out_and i.1 in (i.0, j.0, j.1),
+      λ h. (Finset.mem-filter ⦃dp = λ σ. Classical.prop_decidable _⦄).1 (h.0, in_and h.1 h.2))
+
+-- A sequence with a new first member.
+before : ℝ → (ℕ → ℝ) → ℕ → ℝ
+before a q zero = a
+before a q (suc i) = q i
+
+neighbors : (R : ℝ → ℝ → Type 0) (a : ℝ) (q : ℕ → ℝ) (n : ℕ) → R a (q 0) → ((i : ℕ) → i < n → R (q i) (q (suc i)))
+    → (i : ℕ) → i < suc n → R (before a q i) (before a q (suc i))
+unfolding before
+neighbors R a q n h s zero l = h
+neighbors R a q n h s (suc i) l = s i (omega (nat_arith, l))
+
+members : (P : ℝ → Type 0) (a : ℝ) (q : ℕ → ℝ) (n : ℕ) → P a → ((i : ℕ) → i ≤ n → P (q i)) → (i : ℕ) → i ≤ suc n → P (before a q i)
+unfolding before
+members P a q n h s zero l = h
+members P a q n h s (suc i) l = s i (omega (nat_arith, l))
+
+last : (a : ℝ) (q : ℕ → ℝ) (n : ℕ) → before a q (suc n) ≡ q n
+unfolding before
+last a q n = refl
+
+first : (a : ℝ) (q : ℕ → ℝ) → before a q 0 ≡ a
+unfolding before
+first a q = refl
+
+-- The points of a finite set D between a and b in their order, with a as the first and b as the last one.
+abbrev Division : (D : Finset ℝ) (a b : ℝ) (n : ℕ) (q : ℕ → ℝ) → Type 0
+Division D a b n q =
+    (q 0 ≡ a × q n ≡ b) × ((i : ℕ) → i < n → q i < q (suc i))
+      × ((i : ℕ) → i < n → (σ : ℝ) → q i < σ → σ < q (suc i) → ¬ (σ ∈ D))
+      × ((i : ℕ) → i ≤ n → q i ≡ a ∨₁ (q i ≡ b ∨₁ q i ∈ D))
+
+short : (D : Finset ℝ) (a b : ℝ) → a ≤ b → ((σ : ℝ) → ¬ (σ ∈ inner D a b)) → ∃ λ (n : ℕ). ∃ λ (q : ℕ → ℝ). Division D a b n q
+short D a b h free =
+    by_em (a ≡ b)
+      (λ e. ∣ (0, ∣ (λ _. a, ((refl, e), (λ i l. absurd (Nat.not-lt-zero i l)), (λ i l. absurd (Nat.not-lt-zero i l)), λ i l. or_inl refl)) ∣₁) ∣₁)
+      λ ne.
+        let ab : a < b = by_real （ h ， ne ） (reify reals) tt in
+        let q : ℕ → ℝ = λ _. b in
+        ∣ (1, ∣ (before a q, ((first a q, last a q 0),
+          neighbors (λ x y. x < y) a q 0 ab (λ i l. absurd (Nat.not-lt-zero i l)),
+          neighbors (λ x y. (σ : ℝ) → x < σ → σ < y → ¬ (σ ∈ D)) a q 0 (λ σ u v m. free σ ((inner_iff D a b σ).1 (m, u, v))) (λ i l. absurd (Nat.not-lt-zero i l)),
+          members (λ x. x ≡ a ∨₁ (x ≡ b ∨₁ x ∈ D)) a q 0 (or_inl refl) (λ i l. or_inr (or_inl refl)))) ∣₁) ∣₁
+
+in_order : (D : Finset ℝ) (b : ℝ) (N : ℕ) (a : ℝ) → a ≤ b → ♯ (inner D a b) ≤ N → ∃ λ (n : ℕ). ∃ λ (q : ℕ → ℝ). Division D a b n q
+in_order D b zero a h hN = short D a b h λ σ m. Finset.not_mem-empty σ (subst (λ (s : Finset ℝ). σ ∈ s) (Finset.card-eq-zero.0 (omega (nat_arith, hN))) m)
+in_order D b (suc N) a h hN =
+    by_em (∃ λ (σ : ℝ). σ ∈ inner D a b)
+      (λ some.
+        obtain (Finset.exists_min-image (inner D a b) (λ (x : ℝ). x) (Finset.Nonempty.fold some)) λ d hd.
+          let md = (inner_iff D a b d).0 hd.0 in
+          let c1 : ♯ (inner D d b) ≤ ♯ (Finset.erase (inner D a b) d) =
+                Finset.card-le-card (Finset.subset_iff.1 λ σ m.
+                  let i = (inner_iff D d b σ).0 m in
+                  Finset.mem-erase.1 (ne_of_gt i.1, (inner_iff D a b σ).1 (i.0, by_real （ i.1 ， md.1 ） (reify reals) tt, i.2))) in
+          let c2 : ♯ (Finset.erase (inner D a b) d) < ♯ (inner D a b) = Finset.card-erase-lt_of_mem hd.0 in
+          obtain (in_order D b N d (le_of_lt md.2) (omega (nat_arith, c1, c2, hN))) λ n hn. obtain hn λ q hq.
+            let down : (P : ℝ → Type 0) → P d → P (q 0) = λ P x. subst P (sym hq.0.0) x in
+            ∣ (suc n, ∣ (before a q, ((first a q, last a q n ∙ hq.0.1),
+              neighbors (λ x y. x < y) a q n (down (λ y. a < y) md.1) hq.1,
+              neighbors (λ x y. (σ : ℝ) → x < σ → σ < y → ¬ (σ ∈ D)) a q n
+                (down (λ y. (σ : ℝ) → a < σ → σ < y → ¬ (σ ∈ D)) λ σ u v m.
+                  let l = hd.1 σ ((inner_iff D a b σ).1 (m, u, by_real （ v ， md.2 ） (reify reals) tt)) in by_real （ l ， v ） (reify reals) tt)
+                hq.2,
+              members (λ x. x ≡ a ∨₁ (x ≡ b ∨₁ x ∈ D)) a q n (or_inl refl)
+                (λ i l. or_elim (hq.3 i l) (λ e. or_inr (or_inr (subst (λ (x : ℝ). x ∈ D) (sym e) md.0))) (λ r. or_inr r)))) ∣₁) ∣₁)
+      λ no. short D a b h λ σ m. no ∣ (σ, m) ∣₁
+
+-- The points of an open interval at which F takes one of the values ξ + 2πk between lo and hi, matched with the integers k.
+matched : (F : ℝ → ℝ) (p r ξ lo hi : ℝ) (K : Finset ℤ)
+    → ((x y : ℝ) → p < x → x < r → p < y → y < r → F x ≡ F y → x ≡ y)
+    → ((x : ℝ) → p < x → x < r → lo < F x × F x < hi)
+    → ((y : ℝ) → lo < y → y < hi → ∃ λ (x : ℝ). (p < x × x < r) × F x ≡ y)
+    → ((k : ℤ) → k ∈ K ↔ (lo < ξ + # 2 * π * ℤ↑ k × ξ + # 2 * π * ℤ↑ k < hi))
+    → ∃ λ (O : Finset ℝ). ((σ : ℝ) → σ ∈ O ↔ ((p < σ × σ < r) × ∃ λ (k : ℤ). F σ ≡ ξ + # 2 * π * ℤ↑ k)) × ♯ O ≡ ♯ K
+matched F p r ξ lo hi K inj range onto mem =
+    let pick : ℤ → ℝ = λ k. Function.inv_fun_on F (Set.Ioo p r) (ξ + # 2 * π * ℤ↑ k) in
+    let spec : (k : ℤ) → k ∈ K → (p < pick k × pick k < r) × F (pick k) ≡ ξ + # 2 * π * ℤ↑ k = λ k h.
+          let m = (mem k).0 h in
+          let s = Function.inv_fun_on-pos {s = Set.Ioo p r} {f = F} {b = ξ + # 2 * π * ℤ↑ k}
+                (obtain (onto (ξ + # 2 * π * ℤ↑ k) m.0 m.1) λ x hx. ∣ (x, (Set.mem-Ioo.1 hx.0, hx.1)) ∣₁) in
+          (Set.mem-Ioo.0 s.0, s.1) in
+    let full : 𝟘 < # 2 * π = by_real Real.pi-pos (reify reals) tt in
+    ∣ (Finset.image pick K, ((λ σ.
+        (λ h. obtain (Finset.mem-image.0 h) λ k hk.
+            let s = spec k hk.0 in
+            subst (λ (z : ℝ). (p < z × z < r) × ∃ λ (k : ℤ). F z ≡ ξ + # 2 * π * ℤ↑ k) hk.1 (s.0, ∣ (k, s.1) ∣₁),
+          λ h. obtain h.1 λ k hk.
+            let i = range σ h.0.0 h.0.1 in
+            let m = (mem k).1 (by_real （ i.0 ， hk ） (reify reals) tt, by_real （ i.1 ， hk ） (reify reals) tt) in
+            let s = spec k m in
+            Finset.mem-image.1 ∣ (k, (m, inj _ σ s.0.0 s.0.1 h.0.0 h.0.1 (s.1 ∙ sym hk))) ∣₁)),
+      Finset.card-image_of_InjOn (InjOn.fold λ k hk l hl e.
+        let i = (spec k (Finset.mem-coe.0 hk)).1 in
+        let j = (spec l (Finset.mem-coe.0 hl)).1 in
+        (Int.cast_inj {α = ℝ}).0 (mul_left_cancel₀ (ne_of_gt full) (by_real （ i ， j ， ap F e ） (reify reals) tt))))) ∣₁
+
+-- The same for a continuous function that is strictly monotone on [p, r].
+open_piece : (F : ℝ → ℝ) (p r ξ : ℝ) → Continuous F → p < r → Up F p r ∨₁ Down F p r → (K : Finset ℤ)
+    → ((k : ℤ) → k ∈ K ↔ (min (F p) (F r) < ξ + # 2 * π * ℤ↑ k × ξ + # 2 * π * ℤ↑ k < max (F p) (F r)))
+    → ∃ λ (O : Finset ℝ). ((σ : ℝ) → σ ∈ O ↔ ((p < σ × σ < r) × ∃ λ (k : ℤ). F σ ≡ ξ + # 2 * π * ℤ↑ k)) × ♯ O ≡ ♯ K
+open_piece F p r ξ cont pr mono K mem =
+    or_elim mono
+      (λ up.
+        let all = up p r le_rfl pr le_rfl in
+        matched F p r ξ (min (F p) (F r)) (max (F p) (F r)) K
+          (λ x y xa xb ya yb e. suppose_not λ n. or_elim (lt-or-gt_of_ne n) (λ l. by_real （ up x y (le_of_lt xa) l (le_of_lt yb) ， e ） (reify reals) tt) λ l. by_real （ up y x (le_of_lt ya) l (le_of_lt xb) ， e ） (reify reals) tt)
+          (λ x a b. (by_real （ up p x le_rfl a (le_of_lt b) ， up x r (le_of_lt a) b le_rfl ） (reify reals) tt, by_real （ up p x le_rfl a (le_of_lt b) ， up x r (le_of_lt a) b le_rfl ） (reify reals) tt))
+          (λ y a b.
+            let a' : F p < y = by_real （ a ， all ） (reify reals) tt in
+            let b' : y < F r = by_real （ b ， all ） (reify reals) tt in
+            obtain (rises_through F p r y cont (le_of_lt pr) (le_of_lt a') (le_of_lt b')) λ z hz.
+              let np : p ≢ z = λ e. by_real （ ap F e ， hz.2 ， a' ） (reify reals) tt in
+              let nr : z ≢ r = λ e. by_real （ ap F e ， hz.2 ， b' ） (reify reals) tt in
+              ∣ (z, ((by_real （ hz.0 ， np ） (reify reals) tt, by_real （ hz.1 ， nr ） (reify reals) tt), hz.2)) ∣₁)
+          mem)
+      λ down.
+        let all = down p r le_rfl pr le_rfl in
+        matched F p r ξ (min (F p) (F r)) (max (F p) (F r)) K
+          (λ x y xa xb ya yb e. suppose_not λ n. or_elim (lt-or-gt_of_ne n) (λ l. by_real （ down x y (le_of_lt xa) l (le_of_lt yb) ， e ） (reify reals) tt) λ l. by_real （ down y x (le_of_lt ya) l (le_of_lt xb) ， e ） (reify reals) tt)
+          (λ x a b. (by_real （ down p x le_rfl a (le_of_lt b) ， down x r (le_of_lt a) b le_rfl ） (reify reals) tt, by_real （ down p x le_rfl a (le_of_lt b) ， down x r (le_of_lt a) b le_rfl ） (reify reals) tt))
+          (λ y a b.
+            let a' : F r < y = by_real （ a ， all ） (reify reals) tt in
+            let b' : y < F p = by_real （ b ， all ） (reify reals) tt in
+            obtain (falls_through F p r y cont (le_of_lt pr) (le_of_lt a') (le_of_lt b')) λ z hz.
+              let np : p ≢ z = λ e. by_real （ ap F e ， hz.2 ， b' ） (reify reals) tt in
+              let nr : z ≢ r = λ e. by_real （ ap F e ， hz.2 ， a' ） (reify reals) tt in
+              ∣ (z, ((by_real （ hz.0 ， np ） (reify reals) tt, by_real （ hz.1 ， nr ） (reify reals) tt), hz.2)) ∣₁)
+          mem
+
+-- The integers k for which ξ + 2πk lies strictly between two numbers, if a condition Q holds, and none otherwise.
+strictly_between : (lo hi ξ : ℝ) (Q : Type 0) ⦃m : Mere Q⦄ → ∃ λ (K : Finset ℤ). (k : ℤ) → k ∈ K ↔ ((lo < ξ + # 2 * π * ℤ↑ k × ξ + # 2 * π * ℤ↑ k < hi) × Q)
+strictly_between lo hi ξ Q =
+    let full : 𝟘 < # 2 * π = by_real Real.pi-pos (reify reals) tt in
+    let scaled : (y : ℝ) → (y - ξ) / (# 2 * π) * (# 2 * π) ≡ y - ξ = λ y. field_simp (in_field ℝ ⨾ ne_of_gt full) (reify terms) found tt in
+    by_em Q
+      (λ q. ∣ (Finset.Ioo ⌊ (lo - ξ) / (# 2 * π) ⌋ ⌈ (hi - ξ) / (# 2 * π) ⌉, λ k.
+        (λ h. let i = Finset.mem-Ioo.0 h in
+            let a : 𝟘 < ℤ↑ k - (lo - ξ) / (# 2 * π) = by_real (Int.floor-lt.0 i.0) (reify reals) tt in
+            let b : 𝟘 < (hi - ξ) / (# 2 * π) - ℤ↑ k = by_real (Int.lt-ceil.0 i.1) (reify reals) tt in
+            ((by_real （ a ✕ full ， scaled lo ） (reify reals) tt, by_real （ b ✕ full ， scaled hi ） (reify reals) tt), q),
+          λ h. Finset.mem-Ioo.1
+            (Int.floor-lt.1 (suppose_not λ n.
+                let c : 𝟘 ≤ (lo - ξ) / (# 2 * π) - ℤ↑ k = by_real n (reify reals) tt in by_real （ c ✕ full ， scaled lo ， h.0.0 ） (reify reals) tt),
+              Int.lt-ceil.1 (suppose_not λ n.
+                let c : 𝟘 ≤ ℤ↑ k - (hi - ξ) / (# 2 * π) = by_real n (reify reals) tt in by_real （ c ✕ full ， scaled hi ， h.0.1 ） (reify reals) tt)))) ∣₁)
+      λ n. ∣ (∅, λ k. (λ h. absurd (Finset.not_mem-empty k h), λ h. absurd (n h.1))) ∣₁
+
+-- The two arcs meet at the point σ. Here F is the crossing function, g gives sin β at the points of the geodesic, and the loxodrome covers the
+-- latitudes with b₁ ≤ sin β ≤ b₂. One value of k belongs to each sheet of the loxodrome.
+abbrev pub OnBoth : (F g : ℝ → ℝ) (b₁ b₂ ξ σ : ℝ) → Type 0
+OnBoth F g b₁ b₂ ξ σ = (b₁ ≤ g σ × g σ ≤ b₂) × ∃ λ (k : ℤ). F σ ≡ ξ + # 2 * π * ℤ↑ k
+
+-- The open piece p < σ < r belongs to these latitudes.
+abbrev pub Inside : (g : ℝ → ℝ) (b₁ b₂ p r : ℝ) → Type 0
+Inside g b₁ b₂ p r = (σ : ℝ) → p < σ → σ < r → b₁ ≤ g σ × g σ ≤ b₂
+
+-- A piece of the arc: F is strictly monotone on it, and its inner points have one of these latitudes everywhere or nowhere.
+abbrev pub ArcPiece : (F g : ℝ → ℝ) (b₁ b₂ p r : ℝ) → Type 0
+ArcPiece F g b₁ b₂ p r =
+    p < r × (Up F p r ∨₁ Down F p r) × (Inside g b₁ b₂ p r ∨₁ ((σ : ℝ) → p < σ → σ < r → ¬ (b₁ ≤ g σ × g σ ≤ b₂)))
+
+-- K contains the integers k with ξ + 2πk strictly between F(p) and F(r), if the piece belongs to the latitudes, and it is empty otherwise.
+abbrev pub Sheets : (F g : ℝ → ℝ) (b₁ b₂ ξ p r : ℝ) (K : Finset ℤ) → Type 0
+Sheets F g b₁ b₂ ξ p r K =
+    (k : ℤ) → k ∈ K ↔ ((min (F p) (F r) < ξ + # 2 * π * ℤ↑ k × ξ + # 2 * π * ℤ↑ k < max (F p) (F r)) × Inside g b₁ b₂ p r)
+
+-- The number of the points between q 0 and q n at which the arcs meet. S contains these points, and E those of them that are members of the
+-- sequence q. The number is the sum of the numbers of integers over all open pieces and of the number of elements of E.
+abbrev pub ArcCount : (F g : ℝ → ℝ) (b₁ b₂ ξ : ℝ) (n : ℕ) (q : ℕ → ℝ) → Type 0
+ArcCount F g b₁ b₂ ξ n q =
+    ∃ λ (K : ℕ → Finset ℤ). ∃ λ (E : Finset ℝ). ∃ λ (S : Finset ℝ).
+      ((i : ℕ) → Sheets F g b₁ b₂ ξ (q i) (q (suc i)) (K i))
+        × ((σ : ℝ) → σ ∈ E ↔ ((∃ λ (i : ℕ). i ≤ n × σ ≡ q i) × OnBoth F g b₁ b₂ ξ σ))
+        × ((σ : ℝ) → σ ∈ S ↔ ((q 0 ≤ σ × σ ≤ q n) × OnBoth F g b₁ b₂ ξ σ))
+        × ♯ S ≡ ∑∈ (Finset.range n) (λ i. ♯ (K i)) + ♯ E
+
+-- The count for a sequence q of points.
+mod _ (F : ℝ → ℝ) (cont : Continuous F) (ξ : ℝ) (g : ℝ → ℝ) (b₁ b₂ : ℝ) (q : ℕ → ℝ) where
+  abbrev Hit : ℝ → Type 0
+  Hit σ = OnBoth F g b₁ b₂ ξ σ
+
+  abbrev Piece : ℕ → Type 0
+  Piece i = ArcPiece F g b₁ b₂ (q i) (q (suc i))
+
+  abbrev Values : ℕ → Finset ℤ → Type 0
+  Values i K = Sheets F g b₁ b₂ ξ (q i) (q (suc i)) K
+
+  on_open : (i : ℕ) (K : Finset ℤ) → Piece i → Values i K → ∃ λ (O : Finset ℝ). ((σ : ℝ) → σ ∈ O ↔ ((q i < σ × σ < q (suc i)) × Hit σ)) × ♯ O ≡ ♯ K
+  on_open i K h v =
+      or_elim h.2
+        (λ inside.
+          obtain (open_piece F (q i) (q (suc i)) ξ cont h.0 h.1 K λ k. (λ m. ((v k).0 m).0, λ m. (v k).1 (m, inside))) λ O hO.
+            ∣ (O, ((λ σ. (λ m. let j = (hO.0 σ).0 m in (j.0, (inside σ j.0.0 j.0.1, j.1)), λ m. (hO.0 σ).1 (m.0, m.1.1))), hO.1)) ∣₁)
+        λ outside.
+          let mid = (q i + q (suc i)) / # 2 in
+          let l : q i < mid = by_real h.0 (reify reals) tt in
+          let r : mid < q (suc i) = by_real h.0 (reify reals) tt in
+          let e : K ≡ ∅ = Finset.eq-empty_of_forall_not_mem λ k m. outside mid l r (((v k).0 m).1 mid l r) in
+          ∣ (∅, ((λ σ. (λ m. absurd (Finset.not_mem-empty σ m), λ m. absurd (outside σ m.0.0 m.0.1 m.1.0))),
+            Finset.card-empty ∙ sym (ap (λ (s : Finset ℤ). ♯ s) e ∙ Finset.card-empty))) ∣₁
+
+  at_point : (x : ℝ) → ∃ λ (X : Finset ℝ). (σ : ℝ) → σ ∈ X ↔ (σ ≡ x × Hit σ)
+  at_point x =
+      by_em (Hit x)
+        (λ h. ∣ (｛ x ｝ᶠ, λ σ. (λ m. let e = Finset.mem-singleton.0 m in (e, subst Hit (sym e) h), λ m. Finset.mem-singleton.1 m.0)) ∣₁)
+        λ n. ∣ (∅, λ σ. (λ m. absurd (Finset.not_mem-empty σ m), λ m. absurd (n (subst Hit m.0 m.1)))) ∣₁
+
+  start_first : (n : ℕ) → ((i : ℕ) → i < n → q i < q (suc i)) → q 0 ≤ q n
+  start_first zero h = le_rfl
+  start_first (suc n) h = by_real （ start_first n (λ i l. h i (omega (nat_arith, l))) ， h n (omega nat_arith) ） (reify reals) tt
+
+  ordered : (n : ℕ) → ((i : ℕ) → i < n → q i < q (suc i)) → (i : ℕ) → i ≤ n → q i ≤ q n
+  ordered zero h i l = by_real (ap q (let e : i ≡ 0 = omega (nat_arith, l) in e)) (reify reals) tt
+  ordered (suc n) h i l =
+      by_em (i ≤ n)
+        (λ l'. by_real （ ordered n (λ i l. h i (omega (nat_arith, l))) i l' ， h n (omega nat_arith) ） (reify reals) tt)
+        λ n'. by_real (ap q (let e : i ≡ suc n = omega (nat_arith, l, n') in e)) (reify reals) tt
+
+  -- E contains the points of the sequence at which the curves meet, and S all such points of the arc.
+  all_pieces : (K : ℕ → Finset ℤ) → ((i : ℕ) → Values i (K i)) → (n : ℕ) → ((i : ℕ) → i < n → Piece i)
+      → ∃ λ (E : Finset ℝ). ∃ λ (S : Finset ℝ).
+        ((σ : ℝ) → σ ∈ E ↔ ((∃ λ (i : ℕ). i ≤ n × σ ≡ q i) × Hit σ)) × ((σ : ℝ) → σ ∈ S ↔ ((q 0 ≤ σ × σ ≤ q n) × Hit σ))
+          × ♯ S ≡ ∑∈ (Finset.range n) (λ i. ♯ (K i)) + ♯ E
+  all_pieces K v zero h =
+      obtain (at_point (q 0)) λ X hX.
+        ∣ (X, ∣ (X, ((λ σ. (λ m. let j = (hX σ).0 m in (∣ (0, (le_rfl, j.0)) ∣₁, j.1),
+              λ m. obtain m.0 λ i hi. (hX σ).1 (hi.1 ∙ ap q (omega (nat_arith, hi.0)), m.1))),
+            (λ σ. (λ m. let j = (hX σ).0 m in ((by_real j.0 (reify reals) tt, by_real j.0 (reify reals) tt), j.1),
+              λ m. (hX σ).1 (by_real （ m.0.0 ， m.0.1 ） (reify reals) tt, m.1))),
+            sym (ap (λ (x : ℕ). x + ♯ X) (Finset.sum-range-zero (λ i. ♯ (K i))) ∙ omega nat_arith))) ∣₁) ∣₁
+  all_pieces K v (suc n) h =
+      let new = h n (omega nat_arith) in
+      let begin_le : q 0 ≤ q n = start_first n λ i l. (h i (omega (nat_arith, l))).0 in
+      obtain (all_pieces K v n λ i l. h i (omega (nat_arith, l))) λ E hE. obtain hE λ S hS.
+      obtain (on_open n (K n) new (v n)) λ O hO. obtain (at_point (q (suc n))) λ X hX.
+        let d1 = Finset.Disjoint-iff_ne.1 λ s hs r hr e.
+              by_real （ ((hS.1 s).0 hs).0.1 ， ((hO.0 r).0 hr).0.0 ， e ） (reify reals) tt in
+        let d2 = Finset.Disjoint-iff_ne.1 λ s hs r hr e.
+              by_real （ (or_elim (Finset.mem-union.0 hs)
+                  (λ m. let j = ((hS.1 s).0 m).0.1 in (let t : s < q (suc n) = by_real （ j ， new.0 ） (reify reals) tt in t))
+                  λ m. ((hO.0 s).0 m).0.1) ， ((hX r).0 hr).0 ， e ） (reify reals) tt in
+        let d3 = Finset.Disjoint-iff_ne.1 λ s hs r hr e.
+              obtain ((hS.0 s).0 hs).0 λ i hi. by_real （ ordered n (λ i l. (h i (omega (nat_arith, l))).0) i hi.0 ， hi.1 ， new.0 ， ((hX r).0 hr).0 ， e ） (reify reals) tt in
+        ∣ (E ∪ X, ∣ ((S ∪ O) ∪ X, ((λ σ.
+            (λ m. or_elim (Finset.mem-union.0 m)
+                (λ m. let j = (hS.0 σ).0 m in obtain j.0 λ i hi. (∣ (i, (omega (nat_arith, hi.0), hi.1)) ∣₁, j.1))
+                λ m. let j = (hX σ).0 m in (∣ (suc n, (le_rfl, j.0)) ∣₁, j.1),
+              λ m. obtain m.0 λ i hi. by_em (i ≤ n)
+                (λ l. Finset.mem-union.1 (or_inl ((hS.0 σ).1 (∣ (i, (l, hi.1)) ∣₁, m.1))))
+                λ l. Finset.mem-union.1 (or_inr ((hX σ).1 (hi.1 ∙ ap q (omega (nat_arith, hi.0, l)), m.1))))),
+          (λ σ.
+            (λ m. or_elim (Finset.mem-union.0 m)
+                (λ m. or_elim (Finset.mem-union.0 m)
+                  (λ m. let j = (hS.1 σ).0 m in ((j.0.0, by_real （ j.0.1 ， new.0 ） (reify reals) tt), j.1))
+                  λ m. let j = (hO.0 σ).0 m in ((by_real （ begin_le ， j.0.0 ） (reify reals) tt, le_of_lt j.0.1), j.1))
+                λ m. let j = (hX σ).0 m in ((by_real （ begin_le ， new.0 ， j.0 ） (reify reals) tt, by_real j.0 (reify reals) tt), j.1),
+              λ m. by_em (σ ≤ q n)
+                (λ l. Finset.mem-union.1 (or_inl (Finset.mem-union.1 (or_inl ((hS.1 σ).1 ((m.0.0, l), m.1))))))
+                λ l. by_em (σ ≡ q (suc n))
+                  (λ e. Finset.mem-union.1 (or_inr ((hX σ).1 (e, m.1))))
+                  λ ne. Finset.mem-union.1 (or_inl (Finset.mem-union.1 (or_inr ((hO.0 σ).1 ((by_real l (reify reals) tt, by_real （ m.0.1 ， ne ） (reify reals) tt), m.1))))))),
+          (let c1 = Finset.card-union_of_Disjoint d1 in
+            let c2 = Finset.card-union_of_Disjoint d2 in
+            let c3 = Finset.card-union_of_Disjoint d3 in
+            let c4 = Finset.sum-range-succ (λ i. ♯ (K i)) n in
+            omega (nat_arith, c1, c2, c3, c4, hS.2, hO.1)))) ∣₁) ∣₁
+
+-- The division points: the curves have the same direction, or the latitude is one of those at the ends of the loxodrome.
+abbrev pub DivisionPoint : (α₀ T b₁ b₂ σ : ℝ) → Type 0
+DivisionPoint α₀ T b₁ b₂ σ =
+    (T * Real.cos α₀ * Real.cos σ ≡ Real.sin α₀) ∨₁ ((Real.cos α₀ * Real.sin σ ≡ b₁) ∨₁ (Real.cos α₀ * Real.sin σ ≡ b₂))
+
+-- The finite set of the division points on an arc, and nothing else.
+exact_points : (α₀ T b₁ b₂ a b : ℝ) → 𝟘 < Real.cos α₀ → 𝟘 < T → a ≤ b
+    → ∃ λ (D : Finset ℝ). ((σ : ℝ) → σ ∈ D → DivisionPoint α₀ T b₁ b₂ σ) × ((σ : ℝ) → a ≤ σ → σ ≤ b → DivisionPoint α₀ T b₁ b₂ σ → σ ∈ D)
+exact_points α₀ T b₁ b₂ a b c T0 h =
+    let P : ℝ → Ω = λ σ. (T * Real.cos α₀ * Real.cos σ ≡ᵖ Real.sin α₀) ∨ᵖ ((Real.cos α₀ * Real.sin σ ≡ᵖ b₁) ∨ᵖ (Real.cos α₀ * Real.sin σ ≡ᵖ b₂)) in
+    obtain (division_points α₀ T b₁ b₂ a b c T0 h) λ D hD.
+      ∣ (Finset.filter P ⦃dp = λ σ. Classical.prop_decidable _⦄ D,
+        ((λ σ m. or_elim (out_or ((Finset.mem-filter ⦃dp = λ σ. Classical.prop_decidable _⦄).0 m).1) (λ e. or_inl (out_eq e))
+            λ r. or_elim (out_or r) (λ e. or_inr (or_inl (out_eq e))) λ e. or_inr (or_inr (out_eq e))),
+          λ σ u v p. (Finset.mem-filter ⦃dp = λ σ. Classical.prop_decidable _⦄).1 (hD.1 σ u v p,
+            or_elim p (λ e. in_or (or_inl (in_eq e))) λ r. in_or (or_inr (or_elim r (λ e. in_or (or_inl (in_eq e))) λ e. in_or (or_inr (in_eq e))))))) ∣₁
+
+-- A point between q 0 and q n is a member of the sequence or lies strictly between two neighbors.
+located : (q : ℕ → ℝ) (n : ℕ) (σ : ℝ) → q 0 ≤ σ → σ ≤ q n
+    → (∃ λ (i : ℕ). i ≤ n × σ ≡ q i) ∨₁ (∃ λ (i : ℕ). i < n × (q i < σ × σ < q (suc i)))
+located q zero σ u v = or_inl ∣ (0, (le_rfl, by_real （ u ， v ） (reify reals) tt)) ∣₁
+located q (suc n) σ u v =
+    by_em (σ ≤ q n)
+      (λ l. or_elim (located q n σ u l)
+        (λ h. obtain h λ i hi. or_inl ∣ (i, (omega (nat_arith, hi.0), hi.1)) ∣₁)
+        λ h. obtain h λ i hi. or_inr ∣ (i, (omega (nat_arith, hi.0), hi.1)) ∣₁)
+      λ l. by_em (σ ≡ q (suc n))
+        (λ e. or_inl ∣ (suc n, (le_rfl, e)) ∣₁)
+        λ ne. or_inr ∣ (n, (omega nat_arith, (by_real l (reify reals) tt, by_real （ v ， ne ） (reify reals) tt))) ∣₁
+
+-- Corollary 3. The arc a ≤ σ ≤ b is divided at all division points between a and b. One division serves every offset ξ.
+pub whole_arc : {e2 α₀ : ℝ} (he : e2 < 𝟙) (hs : 𝟘 < Real.sin α₀) (hc : 𝟘 < Real.cos α₀) (T : ℝ) → 𝟘 < T → (b₁ b₂ a b : ℝ) → a ≤ b
+    → ∃ λ (n : ℕ). ∃ λ (q : ℕ → ℝ).
+      ((q 0 ≡ a × q n ≡ b × ((i : ℕ) → i ≤ n → q i ≡ a ∨₁ (q i ≡ b ∨₁ DivisionPoint α₀ T b₁ b₂ (q i))))
+          × ((σ : ℝ) → a ≤ σ → σ ≤ b → DivisionPoint α₀ T b₁ b₂ σ → ∃ λ (i : ℕ). i ≤ n × σ ≡ q i))
+        × ((i : ℕ) → i < n → ArcPiece (crossing e2 α₀ T) (λ σ. Real.cos α₀ * Real.sin σ) b₁ b₂ (q i) (q (suc i)))
+        × ((ξ : ℝ) → ArcCount (crossing e2 α₀ T) (λ σ. Real.cos α₀ * Real.sin σ) b₁ b₂ ξ n q)
+whole_arc {e2} {α₀} he hs hc T T0 b₁ b₂ a b h =
+    let F = crossing e2 α₀ T in
+    let g : ℝ → ℝ = λ σ. Real.cos α₀ * Real.sin σ in
+    let cont = continuous he hs hc T in
+    obtain (exact_points α₀ T b₁ b₂ a b hc T0 h) λ D hD.
+    obtain (in_order D b (♯ (inner D a b)) a h le_rfl) λ n hn. obtain hn λ q hq.
+      let pieces : (i : ℕ) → i < n → ArcPiece F g b₁ b₂ (q i) (q (suc i)) = λ i l.
+            let low : a ≤ q i = by_real （ start_first F cont 𝟘 g b₁ b₂ q i (λ j m. hq.1 j (omega (nat_arith, l, m))) ， hq.0.0 ） (reify reals) tt in
+            let high : q (suc i) ≤ b = by_real （ ordered F cont 𝟘 g b₁ b₂ q n hq.1 (suc i) (omega (nat_arith, l)) ， hq.0.1 ） (reify reals) tt in
+            let free : (σ : ℝ) → q i < σ → σ < q (suc i) → ¬ DivisionPoint α₀ T b₁ b₂ σ = λ σ u v p.
+                  hq.2 i l σ u v (hD.1 σ (by_real （ low ， u ） (reify reals) tt) (by_real （ high ， v ） (reify reals) tt) p) in
+            let w = on_piece he hs hc T b₁ b₂ (q i) (q (suc i)) (hq.1 i l)
+                  (λ σ u v e. free σ u v (or_inl e)) (λ σ u v. (λ e. free σ u v (or_inr (or_inl e)), λ e. free σ u v (or_inr (or_inr e)))) in
+            (hq.1 i l, w.0, or_elim w.1 (λ x. or_inl λ σ u v. x σ (le_of_lt u) (le_of_lt v)) λ x. or_inr x) in
+      ∣ (n, ∣ (q, (((hq.0.0, hq.0.1, λ i l. or_elim (hq.3 i l) (λ e. or_inl e) λ r. or_elim r (λ e. or_inr (or_inl e)) λ m. or_inr (or_inr (hD.0 _ m))),
+            λ σ u v p. or_elim (located q n σ (by_real （ u ， hq.0.0 ） (reify reals) tt) (by_real （ v ， hq.0.1 ） (reify reals) tt))
+              (λ m. m) λ k. obtain k λ i hi. absurd (hq.2 i hi.0 σ hi.1.0 hi.1.1 (hD.1 σ u v p))),
+          pieces, λ ξ.
+          obtain (Classical.axiom_of_choice {r = λ (i : ℕ) (K : Finset ℤ). Sheets F g b₁ b₂ ξ (q i) (q (suc i)) K} λ i.
+              strictly_between (min (F (q i)) (F (q (suc i)))) (max (F (q i)) (F (q (suc i)))) ξ (Inside g b₁ b₂ (q i) (q (suc i)))) λ K hK.
+          obtain (all_pieces F cont ξ g b₁ b₂ q K hK n pieces) λ E hE. obtain hE λ S hS.
+            ∣ (K, ∣ (E, ∣ (S, (hK, hS.0, hS.1, hS.2)) ∣₁) ∣₁) ∣₁)) ∣₁) ∣₁

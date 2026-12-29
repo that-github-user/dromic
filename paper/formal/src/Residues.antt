@@ -1,0 +1,92 @@
+-- Residues at a place, as a calculus: Near x a says that x lies in the ring O and has the residue a.
+from crossings.Places use no_unit
+from mathlib.Algebra.Algebra.Defs use Algebra, algebra_map
+from mathlib.Algebra.Algebra.Subalgebra.Basic use Subalgebra
+from mathlib.Algebra.CharZero.Defs use CharZero
+from mathlib.Algebra.Field.Defs use Field
+from mathlib.Algebra.Group.Basic use sub-eq-zero
+from mathlib.Algebra.Group.Hom.Defs use map-add, map-mul, map-sub, map-zero
+from mathlib.Algebra.GroupWithZero.Units.Lemmas use map-inv₀
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.Ring use all_rings
+from mathlib.Prelude.Base use Coded, ap, by_em, obtain, subst, sym, ∃, ◌*◌, ◌+◌, ◌-◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ⟦◌⟧, 𝟘
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌⨾◌
+mod FaithfulSMul where
+  pub from mathlib.Algebra.Algebra.Basic.FaithfulSMul use algebra_map-Injective
+mod Injective where
+  pub from mathlib.Core.Data.Function.Injective use «unfold»
+mod Subalgebra where
+  pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra use add-mem, algebra_map-mem, mul-mem, sub-mem, zero-mem
+
+-- body
+mod _ {ℓ} {k K : Type ℓ} ⦃ck : Coded k⦄ ⦃cK : Coded K⦄ ⦃fk : Field k⦄ ⦃fK : Field K⦄ ⦃aK : Algebra k K⦄ ⦃zK : CharZero K⦄
+    (O : Subalgebra k K) (τ : K) (hτ : τ ∈ O) (nτ : τ ≢ 𝟘) (deep : τ ⁻¹ ∈ O → ⊥)
+    (residue : (x : K) → x ∈ O → ∃ λ (a : k). τ ⁻¹ * (x - ⟦ algebra_map k K ⟧ a) ∈ O) where
+  unfoldable pub Near : K → k → Type 0
+  Near x a = (x ∈ O) × (τ ⁻¹ * (x - ⟦ algebra_map k K ⟧ a) ∈ O)
+
+  pub near : (x : K) → x ∈ O → ∃ λ (a : k). Near x a
+  unfolding Near
+  near x h = obtain (residue x h) λ a ha. ∣ (a, (h, ha)) ∣₁
+
+  pub near_const : (a : k) → Near (⟦ algebra_map k K ⟧ a) a
+  unfolding Near
+  near_const a =
+      (Subalgebra.algebra_map-mem O a, subst (λ (x : K). x ∈ O) (let b = ⟦ algebra_map k K ⟧ a in let q : 𝟘 ≡ τ ⁻¹ * (b - b) = by_ring (reify terms) tt in q) (Subalgebra.zero-mem O))
+
+  pub near_add : {x y : K} {a b : k} → Near x a → Near y b → Near (x + y) (a + b)
+  unfolding Near
+  near_add {x} {y} {a} {b} h k' =
+      (Subalgebra.add-mem O h.0 k'.0,
+        subst (λ (z : K). z ∈ O)
+          ((let u = ⟦ algebra_map k K ⟧ a in let v = ⟦ algebra_map k K ⟧ b in let q : τ ⁻¹ * (x - u) + τ ⁻¹ * (y - v) ≡ τ ⁻¹ * (x + y - (u + v)) = by_ring (reify terms) tt in q)
+            ∙ ap (λ (z : K). τ ⁻¹ * (x + y - z)) (sym (map-add (algebra_map k K) a b)))
+          (Subalgebra.add-mem O h.1 k'.1))
+
+  pub near_sub : {x y : K} {a b : k} → Near x a → Near y b → Near (x - y) (a - b)
+  unfolding Near
+  near_sub {x} {y} {a} {b} h k' =
+      (Subalgebra.sub-mem O h.0 k'.0,
+        subst (λ (z : K). z ∈ O)
+          ((let u = ⟦ algebra_map k K ⟧ a in let v = ⟦ algebra_map k K ⟧ b in let q : τ ⁻¹ * (x - u) - τ ⁻¹ * (y - v) ≡ τ ⁻¹ * (x - y - (u - v)) = by_ring (reify terms) tt in q)
+            ∙ ap (λ (z : K). τ ⁻¹ * (x - y - z)) (sym (map-sub (algebra_map k K) a b)))
+          (Subalgebra.sub-mem O h.1 k'.1))
+
+  pub near_mul : {x y : K} {a b : k} → Near x a → Near y b → Near (x * y) (a * b)
+  unfolding Near
+  near_mul {x} {y} {a} {b} h k' =
+      (Subalgebra.mul-mem O h.0 k'.0,
+        subst (λ (z : K). z ∈ O)
+          ((let u = ⟦ algebra_map k K ⟧ a in let v = ⟦ algebra_map k K ⟧ b in let q : x * (τ ⁻¹ * (y - v)) + v * (τ ⁻¹ * (x - u)) ≡ τ ⁻¹ * (x * y - u * v) = by_ring (reify terms) tt in q)
+            ∙ ap (λ (z : K). τ ⁻¹ * (x * y - z)) (sym (map-mul (algebra_map k K) a b)))
+          (Subalgebra.add-mem O (Subalgebra.mul-mem O h.0 k'.1) (Subalgebra.mul-mem O (Subalgebra.algebra_map-mem O b) h.1)))
+
+  -- Elements of the maximal ideal are those with residue 0.
+  pub near_zero : {x : K} → τ ⁻¹ * x ∈ O → Near x 𝟘
+  unfolding Near
+  near_zero {x} h =
+      (subst (λ (z : K). z ∈ O) (let q : τ * (τ ⁻¹ * x) ≡ x = field_simp (in_field K ⨾ nτ) (reify terms) found tt in q) (Subalgebra.mul-mem O hτ h),
+        subst (λ (z : K). z ∈ O) (ap (λ (z : K). τ ⁻¹ * z) ((let q : x ≡ x - 𝟘 = by_ring (reify terms) tt in q) ∙ ap (λ (z : K). x - z) (sym (map-zero (algebra_map k K))))) h)
+
+  pub zero_near : {x : K} → Near x 𝟘 → τ ⁻¹ * x ∈ O
+  unfolding Near
+  zero_near {x} h =
+      subst (λ (z : K). z ∈ O) (ap (λ (z : K). τ ⁻¹ * z) (ap (λ (z : K). x - z) (map-zero (algebra_map k K)) ∙ (let q : x - 𝟘 ≡ x = by_ring (reify terms) tt in q))) h.1
+
+  -- A constant in the maximal ideal is zero, so residues are unique.
+  pub constant : (a : k) → τ ⁻¹ * ⟦ algebra_map k K ⟧ a ∈ O → a ≡ 𝟘
+  constant a h =
+      by_em (a ≡ 𝟘) (λ e. e) λ n.
+        absurd (
+          no_unit O τ hτ nτ deep residue (⟦ algebra_map k K ⟧ a) (λ e. n (Injective.unfold (FaithfulSMul.algebra_map-Injective k K) _ _ (e ∙ sym (map-zero (algebra_map k K)))))
+            (subst (λ (z : K). z ∈ O) (map-inv₀ (algebra_map k K) a) (Subalgebra.algebra_map-mem O (a ⁻¹))) h)
+
+  pub near_unique : {x : K} {a b : k} → Near x a → Near x b → a ≡ b
+  unfolding Near
+  near_unique {x} {a} {b} h k' =
+      sub-eq-zero.0 (constant (a - b) (
+        subst (λ (z : K). z ∈ O)
+          ((let u = ⟦ algebra_map k K ⟧ a in let v = ⟦ algebra_map k K ⟧ b in let q : τ ⁻¹ * (x - v) - τ ⁻¹ * (x - u) ≡ τ ⁻¹ * (u - v) = by_ring (reify terms) tt in q)
+            ∙ ap (λ (z : K). τ ⁻¹ * z) (sym (map-sub (algebra_map k K) a b)))
+          (Subalgebra.sub-mem O k'.1 h.1)))

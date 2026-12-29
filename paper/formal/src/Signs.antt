@@ -1,0 +1,141 @@
+-- Facts on real functions that the first-integer rule uses.
+from crossings.Cosine use same_cosine
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Defs use mul_left_cancel₀
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use interval_integral-integral-pos
+from mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus use interval_integral-integral-eq-sub_of_HasDerivAt
+from mathlib.Order.Defs.LinearOrder use le_total
+from mathlib.Prelude.Base use ap, by_em, min, obtain, or_elim, or_inl, or_inr, suppose_not, sym, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default
+from mathlib.SolverAdapter.Steps.Sets use out_subset
+from mathlib.Topology.Defs.Basic use Continuous
+from mathlib.Topology.Order.IntermediateValue use intermediate_value-Icc, intermediate_value-Icc'
+mod Continuous where
+  pub from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.Continuous use interval_integrable
+  pub from mathlib.Topology.ContinuousOn.Continuous use continuous_on
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cos-two-mul
+  pub from mathlib.Analysis.Real.Pi.Bounds.Real use pi-gt-three
+mod Set where
+  pub from mathlib.Data.Set.Operations.Set use mem-image
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Icc, mem-Ioc
+
+-- body
+-- The intermediate value theorem in the two directions.
+pub rises_through : (g : ℝ → ℝ) (x y c : ℝ) → Continuous g → x ≤ y → g x ≤ c → c ≤ g y
+    → ∃ λ (z : ℝ). x ≤ z × z ≤ y × g z ≡ c
+rises_through g x y c cont h k l =
+    obtain ((Set.mem-image _ _ _).0
+        (out_subset (intermediate_value-Icc h (Continuous.continuous_on cont)) _ (Set.mem-Icc.1 (k, l))))
+      λ z hz. let i = Set.mem-Icc.0 hz.0 in ∣ (z, (i.0, i.1, hz.1)) ∣₁
+
+pub falls_through : (g : ℝ → ℝ) (x y c : ℝ) → Continuous g → x ≤ y → g y ≤ c → c ≤ g x
+    → ∃ λ (z : ℝ). x ≤ z × z ≤ y × g z ≡ c
+falls_through g x y c cont h k l =
+    obtain ((Set.mem-image _ _ _).0
+        (out_subset (intermediate_value-Icc' h (Continuous.continuous_on cont)) _ (Set.mem-Icc.1 (k, l))))
+      λ z hz. let i = Set.mem-Icc.0 hz.0 in ∣ (z, (i.0, i.1, hz.1)) ∣₁
+
+-- A continuous function without a zero inside of an interval has one sign there.
+pub constant_sign : (g : ℝ → ℝ) (p r : ℝ) → Continuous g
+    → ((σ : ℝ) → p < σ → σ < r → g σ ≢ 𝟘)
+    → ((σ : ℝ) → p < σ → σ < r → 𝟘 < g σ) ∨₁ ((σ : ℝ) → p < σ → σ < r → g σ < 𝟘)
+constant_sign g p r cont nz =
+    by_em (∃ λ (x : ℝ). p < x × x < r × g x < 𝟘)
+      (λ neg. obtain neg λ x hx. or_inr λ y py yr. suppose_not λ n.
+        let up : 𝟘 ≤ g y = by_real n (reify reals) tt in
+        or_elim (le_total x y)
+          (λ xy. obtain (rises_through g x y 𝟘 cont xy (by_real hx.2 (reify reals) tt) up) λ z hz.
+            nz z (by_real （ hx.0 ， hz.0 ） (reify reals) tt) (by_real （ hz.1 ， yr ） (reify reals) tt) hz.2)
+          λ yx. obtain (falls_through g y x 𝟘 cont yx (by_real hx.2 (reify reals) tt) up) λ z hz.
+            nz z (by_real （ py ， hz.0 ） (reify reals) tt) (by_real （ hz.1 ， hx.1 ） (reify reals) tt) hz.2)
+      λ none. or_inl λ y py yr. suppose_not λ n.
+        none ∣ (y, (py, yr, by_real （ n ， nz y py yr ） (reify reals) tt)) ∣₁
+
+-- A derivative that is nowhere negative inside, and not zero somewhere inside, makes f increase.
+pub strictly_up : (f f' : ℝ → ℝ) (x y : ℝ) → Continuous f'
+    → ((σ : ℝ) → HasDerivAt f (f' σ) σ)
+    → x < y
+    → ((σ : ℝ) → x < σ → σ < y → 𝟘 ≤ f' σ)
+    → (∃ λ (c : ℝ). x < c × c < y × f' c ≢ 𝟘)
+    → f x < f y
+strictly_up f f' x y cont d xy pos ex =
+    obtain ex λ c hc.
+      let above : 𝟘 < f' c = by_real （ pos c hc.0 hc.1 ， hc.2 ） (reify reals) tt in
+      let last : 𝟘 ≤ f' y = suppose_not λ n.
+            obtain
+              (falls_through f' c y (f' y / # 2) cont (by_real hc.1 (reify reals) tt)
+                (by_real n (reify reals) tt) (by_real （ n ， above ） (reify reals) tt))
+              λ z hz.
+                let zy : z ≢ y = λ e. by_real （ n ， sym (ap f' e) ∙ hz.2 ） (reify reals) tt in
+                by_real （ pos z (by_real （ hc.0 ， hz.0 ） (reify reals) tt)
+                    (by_real （ hz.1 ， zy ） (reify reals) tt) ， n ， hz.2 ）
+                  (reify reals) tt in
+      let area = interval_integral-integral-pos {f = f'} xy (Continuous.continuous_on cont)
+            (λ σ hσ. let i = Set.mem-Ioc.0 hσ in
+              by_em (σ ≡ y) (λ e. rw e last) λ ne. pos σ i.0 (by_real （ i.1 ， ne ） (reify reals) tt))
+            ∣ (c, (Set.mem-Icc.1 (by_real hc.0 (reify reals) tt, by_real hc.1 (reify reals) tt), above)) ∣₁ in
+      let ftc = interval_integral-integral-eq-sub_of_HasDerivAt {f = f} (λ σ _. d σ)
+            (Continuous.interval_integrable cont x y) in
+      by_real （ area ， ftc ） (reify reals) tt
+
+-- A weak sign inside of an interval holds at its ends, too.
+pub closed_sign : (g : ℝ → ℝ) (p r : ℝ) → Continuous g → p < r
+    → ((σ : ℝ) → p < σ → σ < r → 𝟘 ≤ g σ)
+    → (σ : ℝ) → p ≤ σ → σ ≤ r → 𝟘 ≤ g σ
+closed_sign g p r cont pr pos σ ps sr = suppose_not λ n.
+    let neg : g σ < 𝟘 = by_real n (reify reals) tt in
+    let m = (p + r) / # 2 in
+    let gm : 𝟘 ≤ g m = pos m (by_real pr (reify reals) tt) (by_real pr (reify reals) tt) in
+    or_elim (le_total σ m)
+      (λ h. obtain
+        (rises_through g σ m (g σ / # 2) cont h (by_real neg (reify reals) tt) (by_real （ neg ， gm ） (reify reals) tt))
+        λ z hz.
+          let ne : z ≢ σ = λ e. by_real （ neg ， sym (ap g e) ∙ hz.2 ） (reify reals) tt in
+          by_real （ pos z (by_real （ ps ， hz.0 ， ne ） (reify reals) tt) (by_real （ hz.1 ， pr ） (reify reals) tt) ， neg ， hz.2 ）
+            (reify reals) tt)
+      λ h. obtain
+        (falls_through g m σ (g σ / # 2) cont h (by_real neg (reify reals) tt) (by_real （ neg ， gm ） (reify reals) tt))
+        λ z hz.
+          let ne : z ≢ σ = λ e. by_real （ neg ， sym (ap g e) ∙ hz.2 ） (reify reals) tt in
+          by_real （ pos z (by_real （ hz.0 ， pr ） (reify reals) tt) (by_real （ hz.1 ， sr ， ne ） (reify reals) tt) ， neg ， hz.2 ）
+            (reify reals) tt
+
+same_double : (A B s t : ℝ) → A ≢ 𝟘
+    → (B * Real.cos s) ^ₙ 2 ≡ A ^ₙ 2
+    → (B * Real.cos t) ^ₙ 2 ≡ A ^ₙ 2
+    → Real.cos (# 2 * s) ≡ Real.cos (# 2 * t)
+same_double A B s t hA p q =
+    let b : B ≢ 𝟘 = λ z. hA (by_real （ p ， z ） (reify reals) tt) in
+    let b2 : B ^ₙ 2 ≢ 𝟘 = by_real b (reify reals) tt in
+    let e : Real.cos s ^ₙ 2 ≡ Real.cos t ^ₙ 2 =
+          mul_left_cancel₀ b2 (by_real （ p ， q ） (reify reals) tt) in
+    by_real （ Real.cos-two-mul s ， Real.cos-two-mul t ， e ） (reify reals) tt
+
+-- The points with (B cos σ)² = A² are isolated.
+pub isolated : (A B x y : ℝ) → A ≢ 𝟘 → x < y
+    → ∃ λ (c : ℝ). x < c × c < y × (B * Real.cos c) ^ₙ 2 ≢ A ^ₙ 2
+isolated A B x y hA xy = suppose_not λ none.
+    let all : (c : ℝ) → x < c → c < y → (B * Real.cos c) ^ₙ 2 ≡ A ^ₙ 2 =
+          λ c h k. suppose_not λ n. none ∣ (c, (h, k, n)) ∣₁ in
+    let t = min (y - x) 𝟙 / # 4 in
+    let t0 : 𝟘 < t = by_real xy (reify reals) tt in
+    let t1 : # 4 * t ≤ y - x = by_real xy (reify reals) tt in
+    let t2 : # 4 * t ≤ 𝟙 = by_real xy (reify reals) tt in
+    let u : (B * Real.cos (x + t)) ^ₙ 2 ≡ A ^ₙ 2 =
+          all (x + t) (by_real t0 (reify reals) tt) (by_real （ t0 ， t1 ） (reify reals) tt) in
+    let v : (B * Real.cos (x + # 2 * t)) ^ₙ 2 ≡ A ^ₙ 2 =
+          all (x + # 2 * t) (by_real t0 (reify reals) tt) (by_real （ t0 ， t1 ） (reify reals) tt) in
+    let w : (B * Real.cos (x + # 3 * t)) ^ₙ 2 ≡ A ^ₙ 2 =
+          all (x + # 3 * t) (by_real t0 (reify reals) tt) (by_real （ t0 ， t1 ） (reify reals) tt) in
+    let far = same_cosine (# 2 * (x + t)) (# 2 * (x + # 2 * t)) (# 2 * (x + # 3 * t))
+          (by_real t0 (reify reals) tt) (by_real t0 (reify reals) tt)
+          (same_double A B _ _ hA u v) (same_double A B _ _ hA u w) in
+    by_real （ far ， t2 ， Real.pi-gt-three ） (reify reals) tt

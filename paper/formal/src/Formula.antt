@@ -1,0 +1,83 @@
+-- The terms in Theorems 8 and 9 of the theory paper. A window of length ℓ around u₀ is the part of the geodesic on which the
+-- coordinate u satisfies |u - u₀| ≤ ℓ/2.
+from crossings.Nodes use angle, weight
+from crossings.Theory use HasCoordinate, IsZeta, crossing
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∑∈
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Analysis.Analytic.Basic use AnalyticAt
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Prelude.Base use -◌, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌≡◌, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+mod Finset where
+  pub from mathlib.Data.Finset.Range.Finset use range
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin, sinh, tan, tanh
+  pub from mathlib.Analysis.SpecialFunctions.Artanh.Real use artanh
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Arctan.Real use arctan
+
+-- body
+-- The arc σ with the coordinate u, tan((π/2 - σ)/2) = tan(α₀/2) sinh u.
+unfoldable pub real_arc : (α₀ u : ℝ) → ℝ
+real_arc α₀ u = π / # 2 - # 2 * Real.arctan (Real.tan (α₀ / # 2) * Real.sinh u)
+
+-- The coordinate u of the j-th sample, u = u₀ + 2 artanh t_j, in a window of length ℓ around u₀: t_j = h cos χ_j with
+-- h = tanh(ℓ/4) and χ_j = (2 j + 1) π / (2 J) for j = 0, …, J - 1.
+unfoldable pub sample_place : (u₀ ℓ : ℝ) (J j : ℕ) → ℝ
+sample_place u₀ ℓ J j = u₀ + # 2 * Real.artanh (Real.tanh (ℓ / # 4) * Real.cos (angle J j))
+
+-- The quotient of two sums, with the weights (-1)^j sin χ_j.
+unfoldable pub quotient : (J : ℕ) (y z : ℕ → ℝ) (y₀ : ℝ) → ℝ
+quotient J y z y₀ =
+    ∑∈ (Finset.range J) (λ j. weight J j / (y j - y₀) * z j) / ∑∈ (Finset.range J) (λ j. weight J j / (y j - y₀))
+
+-- ζ is the parameter of the cubic polynomial, and τ is the increasing solution of τ³/3 - ζ τ = G on -π/2 < σ < 3π/2.
+abbrev pub Selected : (e2 α₀ T ζ : ℝ) (τ : ℝ → ℝ) → Type 0
+Selected e2 α₀ T ζ τ =
+    IsZeta e2 α₀ T ζ
+      × ((σ : ℝ) → - (π / # 2) < σ → σ < # 3 / # 2 * π → τ σ ^ₙ 3 / # 3 - ζ * τ σ ≡ crossing e2 α₀ T σ)
+      × ((x y : ℝ) → - (π / # 2) < x → x < y → y < # 3 / # 2 * π → τ x < τ y)
+
+-- The value q of the quotient for a given y₀. If a sample has the value y₀, both sums are infinite, and the paper takes the limit of
+-- the quotient, which is the value z of that sample. (Results.antt proves that this is the limit.)
+abbrev pub IsQuotient : (J : ℕ) (y z : ℕ → ℝ) (y₀ q : ℝ) → Type 0
+IsQuotient J y z y₀ q =
+    (((j : ℕ) → j < J → y j ≢ y₀) → q ≡ quotient J y z y₀) × ((j : ℕ) → j < J → y j ≡ y₀ → q ≡ z j)
+
+-- q is the quotient of the two sums over J samples for the crossing with the coordinate u, in the window of length ℓ around u₀.
+abbrev pub FromSamples : (α₀ u₀ ℓ : ℝ) (J : ℕ) (Y Z : ℝ → ℝ) (u q : ℝ) → Type 0
+FromSamples α₀ u₀ ℓ J Y Z u q =
+    IsQuotient J (λ j. Y (real_arc α₀ (sample_place u₀ ℓ J j))) (λ j. Z (real_arc α₀ (sample_place u₀ ℓ J j))) (Y (real_arc α₀ u)) q
+
+-- The point σ has the coordinate u and belongs to the domain of the paper, which is the image of the strip |Im u| < arccos e for f > 0
+-- and of the strip |Im u| < π/2 for f ≤ 0.
+abbrev pub InStrip : (e2 α₀ : ℝ) (σ u : ℂ) → Type 0
+InStrip e2 α₀ σ u =
+    (- (π / # 2) < σ.re × σ.re < # 3 / # 2 * π) × HasCoordinate α₀ σ u × ∣ u.im ∣ < π / # 2 × e2 < Real.cos u.im ^ₙ 2
+
+-- F is analytic in this domain and equal to Z on the interval.
+abbrev pub ContinuesInStrip : (e2 α₀ : ℝ) → (ℂ → ℂ) → (ℝ → ℝ) → Type 0
+ContinuesInStrip e2 α₀ F Z =
+    ((σ u : ℂ) → InStrip e2 α₀ σ u → AnalyticAt ℂ F σ) × ((x : ℝ) → - (π / # 2) < x → x < # 3 / # 2 * π → F (↑ℂ x) ≡ ↑ℂ (Z x))
+
+-- The radius R of Theorem 8, √((1 - e)/(1 + e)) for f > 0 and 1 for f ≤ 0. One formula serves both cases, because the library sets the
+-- square root of a negative number to 0 (see radius_prolate in Results.antt).
+unfoldable pub disc_radius : ℝ → ℝ
+disc_radius e2 = √ ((𝟙 - √ e2) / (𝟙 + √ e2))
+
+-- The condition of Theorem 8: the larger semi-axis (h/2)(r + 1/r) of the ellipse, with h = tanh(ℓ/4), is less than R.
+abbrev pub Fits : (e2 ℓ r : ℝ) → Type 0
+Fits e2 ℓ r = Real.tanh (ℓ / # 4) / # 2 * (r ⁻¹ + r) < disc_radius e2
+
+-- The largest slope for which G itself can take the place of τ.
+abbrev pub steepest : (α₀ : ℝ) → ℝ
+steepest α₀ = # 2 / π * Real.artanh (Real.sin α₀)

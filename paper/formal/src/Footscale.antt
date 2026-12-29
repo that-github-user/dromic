@@ -1,0 +1,186 @@
+-- Proposition 39 of the theory paper, first formula: the rate at which the foot of the perpendicular moves along a geodesic if the other end P₃ of the perpendicular moves along a parallel.
+from crossings.Ellipsoid use curvature_eq, d_parallel, meridional, meridional_pos, parallel_pos
+unfoldable from crossings.Ellipsoid use curvature, parallel, under
+from crossings.Endcross use t0, t1
+from crossings.Fromnode use ends
+from crossings.Implicit use along, rate_first, total, two_not_zero
+from crossings.Motion use by_start, motion_of_geodesic
+unfoldable from crossings.Motion use Geodesic, Jacobi
+from crossings.Under use congr_open
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero
+from mathlib.Algebra.GroupWithZero.Defs use mul_left_cancel₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Analysis.Calculus.ContDiff.Defs use ContDiffAt
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use const as HasDerivAt-const
+from mathlib.Analysis.Calculus.FDeriv.Defs use fderiv
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, refl, sym, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌∙◌, ◌≡◌, ⟦◌⟧, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, field_simp, found, in_field, terms, ◌⨾◌
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add-const, neg
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, unique
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use mul
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv.HasDerivAt use cos, sin
+mod HasStrictFDerivAt where
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.HasStrictFDerivAt use has_fderiv_at
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cos-zero, sin, sin-sq-add-cos-sq, sin-zero
+  pub from mathlib.Analysis.Real.Sqrt.Real use sqrt-one
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use cos-add-pi-div-two, sin-add-pi-div-two
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv.Real use HasDerivAt-cos, HasDerivAt-sin
+
+-- body
+-- The geodesic C has the latitude Φ, the longitude Λ and the azimuth Γ as functions of its length. The foot with the number x is the point of C after the length T x.
+-- The geodesic with the number x leaves C there at a right angle, with the azimuth Γ + π/2, and φ, lo and γ are its latitude, longitude and azimuth as functions of x and of the length s.
+-- It ends in P₃ after the length D x. The latitude φ₃ of P₃ is the same for all x, and the longitude is L x. The function M is the geodesic scale of the geodesic x₀.
+mod _ {a e2 l r x₀ ε : ℝ} (ha : 𝟘 < a) (he : e2 < 𝟙) (e : 𝟘 < ε) {φ lo γ : ℝ × ℝ → ℝ}
+    (smooth : (s : ℝ) → l < s → s < r → ContDiffAt ℝ (# 2) φ (x₀, s) × ContDiffAt ℝ (# 2) lo (x₀, s) × ContDiffAt ℝ (# 2) γ (x₀, s))
+    (geo : (x : ℝ) → ∣ x - x₀ ∣ < ε → Geodesic a e2 l r (λ s. φ (x, s)) (λ s. lo (x, s)) (λ s. γ (x, s)))
+    (l0 : l < 𝟘) (r0 : 𝟘 < r) {m m' M M' : ℝ → ℝ}
+    (dm : Jacobi (λ s. curvature a e2 (φ (x₀, s))) l r m m') (m0 : m 𝟘 ≡ 𝟘) (m1 : m' 𝟘 ≡ 𝟙)
+    (dM : Jacobi (λ s. curvature a e2 (φ (x₀, s))) l r M M') (M0 : M 𝟘 ≡ 𝟙) (M1 : M' 𝟘 ≡ 𝟘)
+    {l₁ r₁ φ₃ T' D' L' : ℝ} {Φ Λ Γ T D L : ℝ → ℝ} (base : Geodesic a e2 l₁ r₁ Φ Λ Γ) (t0 : l₁ < T x₀) (t1 : T x₀ < r₁)
+    (foot : (x : ℝ) → ∣ x - x₀ ∣ < ε → φ (x, 𝟘) ≡ Φ (T x) × lo (x, 𝟘) ≡ Λ (T x) × γ (x, 𝟘) ≡ Γ (T x) + π / # 2)
+    (dT : HasDerivAt T T' x₀) (dD : HasDerivAt D D' x₀) (dL : HasDerivAt L L' x₀) (u : l < D x₀) (v : D x₀ < r)
+    (ends : (x : ℝ) → ∣ x - x₀ ∣ < ε → φ (x, D x) ≡ φ₃ × lo (x, D x) ≡ L x) where
+  here : ∣ x₀ - x₀ ∣ < ε
+  here = by_real e (reify reals) tt
+
+  near : (x : ℝ) → x₀ - ε < x → x < x₀ + ε → ∣ x - x₀ ∣ < ε
+  near x i j = by_real （ i ， j ） (reify reals) tt
+
+  before : x₀ - ε < x₀
+  before = by_real e (reify reals) tt
+
+  after : x₀ < x₀ + ε
+  after = by_real e (reify reals) tt
+
+  -- the radius of the parallel times the cosine of the azimuth solves the equation of Jacobi
+  mod _ {s : ℝ} (i : l < s) (j : s < r) where
+    turn_rate : HasDerivAt (λ s. parallel a e2 (φ (x₀, s)) * Real.cos (γ (x₀, s))) (- Real.sin (φ (x₀, s))) s
+    unfolding Geodesic
+    turn_rate =
+        let g = geo x₀ here s i j in
+        let S = Real.sin (φ (x₀, s)) in let σ = Real.sin (γ (x₀, s)) in let κ = Real.cos (γ (x₀, s)) in
+        let N = meridional a e2 (φ (x₀, s)) in let R = parallel a e2 (φ (x₀, s)) in
+        let nN : N ≢ 𝟘 = ne_of_gt (meridional_pos he (φ (x₀, s)) ha) in
+        let nR : R ≢ 𝟘 = ne_of_gt (parallel_pos he (φ (x₀, s)) ha g.0) in
+        let z : - (N * S) * (κ / N) * κ + R * - (σ * (S * σ / R)) ≡ - (S * (σ ^ₙ 2 + κ ^ₙ 2)) = field_simp (in_field ℝ ⨾ nN ⨾ nR) (reify terms) found tt in
+        HasDerivAt.congr_deriv (HasDerivAt.mul (HasDerivAt.comp s (d_parallel he (φ (x₀, s)) a) g.1) (HasDerivAt.cos g.3))
+          (by_real （ z ， ap (λ (x : ℝ). S * x) (Real.sin-sq-add-cos-sq (γ (x₀, s))) ） (reify reals) tt)
+
+    turn_rate' : HasDerivAt (λ s. - Real.sin (φ (x₀, s))) (- (curvature a e2 (φ (x₀, s)) * (parallel a e2 (φ (x₀, s)) * Real.cos (γ (x₀, s))))) s
+    unfolding Geodesic
+    turn_rate' =
+        let g = geo x₀ here s i j in
+        let C = Real.cos (φ (x₀, s)) in let κ = Real.cos (γ (x₀, s)) in
+        let N = meridional a e2 (φ (x₀, s)) in let R = parallel a e2 (φ (x₀, s)) in
+        let nN : N ≢ 𝟘 = ne_of_gt (meridional_pos he (φ (x₀, s)) ha) in
+        let nR : R ≢ 𝟘 = ne_of_gt (parallel_pos he (φ (x₀, s)) ha g.0) in
+        let z : - (C * (κ / N)) ≡ - (C / (N * R) * (R * κ)) = field_simp (in_field ℝ ⨾ nN ⨾ nR) (reify terms) found tt in
+        HasDerivAt.congr_deriv (HasDerivAt.neg (HasDerivAt.sin g.1)) (z ∙ ap (λ (x : ℝ). - (x * (R * κ))) (sym (curvature_eq he (φ (x₀, s)) ha g.0)))
+
+  abbrev s : ℝ
+  s = D x₀
+
+  -- P₃ moves across the perpendicular by M times the way of the foot.
+  pub scale_of_foot : parallel a e2 (φ (x₀, s)) * Real.cos (γ (x₀, s)) * L' ≡ - (M s * T')
+  unfolding Geodesic Jacobi
+  scale_of_foot =
+      let g = geo x₀ here s u v in let b = base (T x₀) t0 t1 in let h = foot x₀ here in
+      let N = meridional a e2 (φ (x₀, s)) in let R = parallel a e2 (φ (x₀, s)) in let σ = Real.sin (γ (x₀, s)) in let κ = Real.cos (γ (x₀, s)) in
+      let nN : N ≢ 𝟘 = ne_of_gt (meridional_pos he (φ (x₀, s)) ha) in
+      let nR : R ≢ 𝟘 = ne_of_gt (parallel_pos he (φ (x₀, s)) ha g.0) in
+      let P = Φ (T x₀) in let A = Γ (T x₀) in let S = Real.sin P in let n = Real.sin A in let k = Real.cos A in
+      let N₁ = meridional a e2 P in let R₁ = parallel a e2 P in
+      let nN₁ : N₁ ≢ 𝟘 = ne_of_gt (meridional_pos he P ha) in
+      let nR₁ : R₁ ≢ 𝟘 = ne_of_gt (parallel_pos he P ha b.0) in
+      -- the foot moves along C
+      let dP : HasDerivAt (λ x. φ (x, 𝟘)) (k / N₁ * T') x₀ =
+            congr_open {p = x₀ - ε} {q = x₀ + ε} before after (HasDerivAt.comp x₀ {h₂ = Φ} b.1 dT) (λ x i j. (foot x (near x i j)).0) in
+      let dO : HasDerivAt (λ x. lo (x, 𝟘)) (n / R₁ * T') x₀ =
+            congr_open {p = x₀ - ε} {q = x₀ + ε} before after (HasDerivAt.comp x₀ {h₂ = Λ} b.2 dT) (λ x i j. (foot x (near x i j)).1) in
+      let dA : HasDerivAt (λ x. γ (x, 𝟘)) (S * n / R₁ * T') x₀ =
+            congr_open {p = x₀ - ε} {q = x₀ + ε} before after (HasDerivAt.add-const (π / # 2) (HasDerivAt.comp x₀ {h₂ = Γ} b.3 dT)) (λ x i j. (foot x (near x i j)).2) in
+      -- P₃ moves along its parallel
+      let cs = smooth s u v in
+      let dφ = rate_first two_not_zero cs.0 in let dlo = rate_first two_not_zero cs.1 in
+      let φ' = ⟦ fderiv ℝ φ (x₀, s) ⟧ (𝟙, 𝟘) in let lo' = ⟦ fderiv ℝ lo (x₀, s) ⟧ (𝟙, 𝟘) in
+      let z₁ : φ' + κ / N * D' ≡ 𝟘 =
+            HasDerivAt.unique (along (HasStrictFDerivAt.has_fderiv_at (total two_not_zero cs.0 dφ g.1)) refl dD)
+              (congr_open {p = x₀ - ε} {q = x₀ + ε} before after (HasDerivAt-const x₀ φ₃) (λ x i j. (ends x (near x i j)).0)) in
+      let z₂ : lo' + σ / R * D' ≡ L' =
+            HasDerivAt.unique (along (HasStrictFDerivAt.has_fderiv_at (total two_not_zero cs.1 dlo g.2)) refl dD)
+              (congr_open {p = x₀ - ε} {q = x₀ + ε} before after dL (λ x i j. (ends x (near x i j)).1)) in
+      let w₁ : N * (φ' + κ / N * D') ≡ N * φ' + κ * D' = field_simp (in_field ℝ ⨾ nN) (reify terms) found tt in
+      let w₂ : R * (lo' + σ / R * D') ≡ R * lo' + σ * D' = field_simp (in_field ℝ ⨾ nR) (reify terms) found tt in
+      let y₁ : N * φ' + κ * D' ≡ 𝟘 = by_real （ w₁ ， ap (λ (y : ℝ). N * y) z₁ ） (reify reals) tt in
+      let y₂ : R * lo' + σ * D' ≡ R * L' = by_real （ w₂ ， ap (λ (y : ℝ). R * y) z₂ ） (reify reals) tt in
+      -- both ends of the perpendicular are linked by m and M
+      let move = motion_of_geodesic ha he e smooth geo l0 r0 dm m0 m1 dM M0 M1 (k / N₁ * T') (n / R₁ * T') (S * n / R₁ * T') dP dO dA s φ' lo' u v dφ dlo in
+      let turned = by_start l0 r0 {y = λ t. parallel a e2 (φ (x₀, t)) * Real.cos (γ (x₀, t))} {y' = λ t. - Real.sin (φ (x₀, t))} dm m0 m1 dM M0 M1
+            (λ t i j. (turn_rate i j, turn_rate' i j)) s u v in
+      let mP : meridional a e2 (φ (x₀, 𝟘)) ≡ N₁ = ap (meridional a e2) h.0 in
+      let cA : Real.cos (γ (x₀, 𝟘)) ≡ - n = ap Real.cos h.2 ∙ Real.cos-add-pi-div-two A in
+      let sA : Real.sin (γ (x₀, 𝟘)) ≡ k = ap Real.sin h.2 ∙ Real.sin-add-pi-div-two A in
+      let t₁ : R * κ ≡ - (R₁ * n * M s) - S * m s =
+            turned ∙ ap₂ (λ (x y : ℝ). parallel a e2 x * y * M s + - Real.sin x * m s) h.0 cA ∙ by_real tt (reify reals) tt in
+      let t₂ : R * κ * lo' - N * σ * φ' ≡ R * κ * (n / R₁ * T') - M s * N₁ * k * (k / N₁ * T') + m s * (S * n / R₁ * T') =
+            move ∙ ap₂ (λ (x y : ℝ). R * κ * (n / R₁ * T') - M s * x * y * (k / N₁ * T') + m s * (S * n / R₁ * T')) mP sA in
+      let f₁ : R₁ * (n / R₁ * T') ≡ n * T' = field_simp (in_field ℝ ⨾ nR₁) (reify terms) found tt in
+      let f₂ : N₁ * (k / N₁ * T') ≡ k * T' = field_simp (in_field ℝ ⨾ nN₁) (reify terms) found tt in
+      let f₃ : S * (n / R₁ * T') ≡ S * n / R₁ * T' = field_simp (in_field ℝ ⨾ nR₁) (reify terms) found tt in
+      let kn : n * n + k * k ≡ 𝟙 = by_real (Real.sin-sq-add-cos-sq A) (reify reals) tt in
+      let q₁ : R * κ * L' ≡ R * κ * lo' - N * σ * φ' = by_real （ ap (λ (y : ℝ). κ * y) y₂ ， ap (λ (y : ℝ). σ * y) y₁ ） (reify reals) tt in
+      let q₂ : R * κ * (n / R₁ * T') ≡ - (n * M s * (n * T')) - S * m s * (n / R₁ * T') =
+            by_real （ ap (λ (y : ℝ). y * (n / R₁ * T')) t₁ ， ap (λ (y : ℝ). n * M s * y) f₁ ） (reify reals) tt in
+      by_real （ q₁ ， t₂ ， q₂ ， ap (λ (y : ℝ). M s * k * y) f₂ ， ap (λ (y : ℝ). m s * y) f₃ ， ap (λ (y : ℝ). y * (M s * T')) kn ） (reify reals) tt
+
+-- On the unit sphere the radius of a parallel is cos β, the curvature is 1, and the geodesic scale is the cosine of the arc.
+parallel_one : (β : ℝ) → parallel 𝟙 𝟘 β ≡ Real.cos β
+unfolding parallel under
+parallel_one β =
+    let h : √ (𝟙 - 𝟘 * Real.sin β ^ₙ 2) ≡ 𝟙 = ap √◌ {x = 𝟙 - 𝟘 * Real.sin β ^ₙ 2} {y = 𝟙} (by_real tt (reify reals) tt) ∙ Real.sqrt-one in
+    ap (λ (x : ℝ). 𝟙 * Real.cos β / x) h ∙ by_real tt (reify reals) tt
+
+curvature_one : (β : ℝ) → curvature 𝟙 𝟘 β ≡ 𝟙
+unfolding curvature under
+curvature_one β = field_simp (in_field ℝ) (reify terms) found tt
+
+pub scale_on_sphere : {l r x₀ ε : ℝ} → 𝟘 < ε → {β ω γ : ℝ × ℝ → ℝ}
+    → ((s : ℝ) → l < s → s < r → ContDiffAt ℝ (# 2) β (x₀, s) × ContDiffAt ℝ (# 2) ω (x₀, s) × ContDiffAt ℝ (# 2) γ (x₀, s))
+    → ((x : ℝ) → ∣ x - x₀ ∣ < ε → Geodesic 𝟙 𝟘 l r (λ s. β (x, s)) (λ s. ω (x, s)) (λ s. γ (x, s))) → l < 𝟘 → 𝟘 < r
+    → {l₁ r₁ β₃ σ' χ' W' : ℝ} {Β Ω₁ Γ σ χ W : ℝ → ℝ} → Geodesic 𝟙 𝟘 l₁ r₁ Β Ω₁ Γ → l₁ < σ x₀ → σ x₀ < r₁
+    → ((x : ℝ) → ∣ x - x₀ ∣ < ε → β (x, 𝟘) ≡ Β (σ x) × ω (x, 𝟘) ≡ Ω₁ (σ x) × γ (x, 𝟘) ≡ Γ (σ x) + π / # 2)
+    → HasDerivAt σ σ' x₀ → HasDerivAt χ χ' x₀ → HasDerivAt W W' x₀ → l < χ x₀ → χ x₀ < r
+    → ((x : ℝ) → ∣ x - x₀ ∣ < ε → β (x, χ x) ≡ β₃ × ω (x, χ x) ≡ W x)
+    → Real.cos (β (x₀, χ x₀)) * Real.cos (γ (x₀, χ x₀)) * W' ≡ - (Real.cos (χ x₀) * σ')
+unfolding Jacobi
+scale_on_sphere {l} {r} {x₀} {ε} e {β} {ω} {γ} smooth geo l0 r0 {l₁} {r₁} {β₃} {σ'} {χ'} {W'} {Β} {Ω₁} {Γ} {σ} {χ} {W} base t0 t1 foot dσ dχ dW u v ends =
+    let js : (s : ℝ) → l < s → s < r → HasDerivAt Real.sin (Real.cos s) s × HasDerivAt Real.cos (- (curvature 𝟙 𝟘 (β (x₀, s)) * Real.sin s)) s = λ s i j.
+          (Real.HasDerivAt-sin s, HasDerivAt.congr_deriv (Real.HasDerivAt-cos s) (by_real (ap (λ (x : ℝ). x * Real.sin s) (curvature_one (β (x₀, s)))) (reify reals) tt)) in
+    let jc : (s : ℝ) → l < s → s < r → HasDerivAt Real.cos (- Real.sin s) s × HasDerivAt (λ (s : ℝ). - Real.sin s) (- (curvature 𝟙 𝟘 (β (x₀, s)) * Real.cos s)) s = λ s i j.
+          (Real.HasDerivAt-cos s, HasDerivAt.congr_deriv (HasDerivAt.neg (Real.HasDerivAt-sin s)) (by_real (ap (λ (x : ℝ). x * Real.cos s) (curvature_one (β (x₀, s)))) (reify reals) tt)) in
+    let z = scale_of_foot (by_real tt (reify reals) tt) (by_real tt (reify reals) tt) e smooth geo l0 r0 {m = Real.sin} {m' = Real.cos} {M = Real.cos} {M' = λ (s : ℝ). - Real.sin s}
+          js Real.sin-zero Real.cos-zero jc Real.cos-zero (by_real Real.sin-zero (reify reals) tt) base t0 t1 foot dσ dχ dW u v ends in
+    ap (λ (x : ℝ). x * Real.cos (γ (x₀, χ x₀)) * W') (sym (parallel_one (β (x₀, χ x₀)))) ∙ z
+
+-- The quotient of both equations. The geodesic on the ellipsoid and its great circle have the same reduced latitude and the same azimuth at P₃, and the foot moves by a w σ' on the ellipsoid if
+-- it moves by σ' on the sphere. Hence dλ/dω = M w / cos χ.
+pub slope_of_longitudes : {a w R c κ M cχ T' σ' λ' ω' : ℝ} → 𝟘 < a → R ≡ a * c → T' ≡ a * w * σ' → c * κ ≢ 𝟘
+    → R * κ * λ' ≡ - (M * T') → c * κ * ω' ≡ - (cχ * σ') → λ' * cχ ≡ M * w * ω'
+slope_of_longitudes {a} {w} {R} {c} {κ} {M} {cχ} {T'} {σ'} {λ'} {ω'} ha r t n x y =
+    let na : a * (c * κ) ≢ 𝟘 = mul-ne-zero (ne_of_gt ha) n in
+    mul_left_cancel₀ na
+      (by_real （ ap (λ (z : ℝ). z * cχ) x ， ap (λ (z : ℝ). a * w * M * z) y ， ap (λ (z : ℝ). z * κ * λ' * cχ) r ， ap (λ (z : ℝ). M * cχ * z) t ） (reify reals) tt)

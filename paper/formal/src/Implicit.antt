@@ -1,0 +1,299 @@
+-- Functions of a parameter x and of a place s: total derivatives, mixed derivatives, and the motion of a common point of two curves.
+from mathlib.Algebra.Arithmetic.NatCast use #◌, #⟨◌⟩
+from mathlib.Algebra.Group.Defs use sub_self
+from mathlib.Algebra.Group.Hom.Defs use map-add, map-zero
+from mathlib.Algebra.Group.IsApply use sub_apply
+from mathlib.Algebra.Group.Monoid use add-zero
+from mathlib.Algebra.GroupWithZero.Defs use mul-div_cancel_right₀
+from mathlib.Algebra.NeZero use one-ne-zero
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs-zero, ∣◌∣
+from mathlib.Analysis.Calculus.ContDiff.Defs use ContDiffAt
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Calculus.FDeriv.Defs use HasFDerivAt, HasStrictFDerivAt, fderiv
+from mathlib.Analysis.Calculus.FDeriv.Prod use has_strict_fderiv_at-fst, has_strict_fderiv_at-snd
+from mathlib.Analysis.Calculus.FDeriv.Symmetric use min_smoothness_of_IsRcLikeNormedField
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.ENat.Defs use ℕ∞
+from mathlib.Data.Nat.Cast.Defs use one-add-one-eq-two
+from mathlib.GroupTheory.GroupAction.Hom use map-smul
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use max-lt
+from mathlib.Order.Defs.PartialOrder use le_of_eq
+from mathlib.Order.Filter.Defs use ◌=ᶠ⟨◌⟩◌
+from mathlib.Order.TypeTags use WithTop
+from mathlib.Prelude.Base use -◌, ap, ap₂, in_eq, in_refl, max, min, obtain, out_eq, out_iff, refl, subst, sym, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌•◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ⟦◌⟧, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic use ◌→L⟨◌⟩◌, ◌∘L◌
+from mathlib.Topology.Defs.Filter use 𝓝◌
+from mathlib.Topology.MetricSpace.Pseudo.Defs use dist
+mod ContDiffAt where
+  pub from mathlib.Analysis.Calculus.ContDiff.Comp.ContDiffAt use fderiv_right
+  pub from mathlib.Analysis.Calculus.ContDiff.Defs.ContDiffAt use differentiable_at, eventually
+  pub from mathlib.Analysis.Calculus.ContDiff.RcLike.ContDiffAt use has_strict_fderiv_at
+  pub from mathlib.Analysis.Calculus.FDeriv.Symmetric.ContDiffAt use is_symm_snd_fderiv_at
+mod ContinuousLinearMap where
+  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use comp_apply, ext
+  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Invertible.ContinuousLinearMap use IsInvertible
+  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.PiProd.ContinuousLinearMap use fst, inr, inr_apply, prod, prod_apply, snd
+  pub mod IsInvertible where
+    pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Invertible.ContinuousLinearMap.IsInvertible use of_inverse
+mod DifferentiableAt where
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableAt use has_fderiv_at
+mod ENat where
+  pub from mathlib.Data.ENat.Basic.ENat use nat_cast-ne-top, nat_cast_inj
+mod Eventually where
+  pub from mathlib.Topology.Neighborhoods.Eventually use self_of_nhds
+mod EventuallyEq where
+  pub from mathlib.Order.Filter.Basic.EventuallyEq use symm
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, congr_of_EventuallyEq, const, id, unique
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use clm_apply
+  pub from mathlib.Analysis.Calculus.Deriv.Prod.HasDerivAt use prod_mk
+mod HasFDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasFDerivAt use has_deriv_at
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasFDerivAt use comp-HasDerivAt
+  pub from mathlib.Analysis.Calculus.FDeriv.Prod.HasFDerivAt use fst, snd
+mod HasStrictFDerivAt where
+  pub from mathlib.Analysis.Calculus.FDeriv.Add.HasStrictFDerivAt use sub
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.HasStrictFDerivAt use has_fderiv_at
+  pub from mathlib.Analysis.Calculus.FDeriv.Comp.HasStrictFDerivAt use comp
+  pub from mathlib.Analysis.Calculus.FDeriv.Prod.HasStrictFDerivAt use prod_mk
+  pub from mathlib.Analysis.Calculus.ImplicitFunction.ProdDomain.HasStrictFDerivAt use Eventually-apply_eq_iff_implicit_function_of_prod_domain, Eventually-apply_implicit_function_of_prod_domain, HasStrictFDerivAt-implicit_function_of_prod_domain, implicit_function_of_prod_domain
+mod IsSymmSndFDerivAt where
+  pub from mathlib.Analysis.Calculus.FDeriv.Symmetric.IsSymmSndFDerivAt use eq
+mod Metric where
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use Eventually-nhds_iff
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat use succ-ne-zero
+mod Prod where
+  pub from mathlib.Core.Ext.Prod use ext_iff
+  pub from mathlib.Topology.MetricSpace.Pseudo.Constructions.Prod use dist-eq
+mod Real where
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Real use dist-eq
+mod WithTop where
+  pub from mathlib.Order.WithBot.WithTop use coe_inj
+
+-- body
+-- The linear map (u, v) ↦ p u + q v.
+unfoldable pub row : (p q : ℝ) → (ℝ × ℝ) →L⟨ ℝ ⟩ ℝ
+row p q = p • ContinuousLinearMap.fst ℝ ℝ ℝ + q • ContinuousLinearMap.snd ℝ ℝ ℝ
+
+pub row_at : (p q u v : ℝ) → ⟦ row p q ⟧ (u, v) ≡ p * u + q * v
+unfolding row mathlib.Base.Real.Cut.Cut.add mathlib.Basic.FunLike.Basic.DFunLike.coe mathlib.Topology.Algebra.Module.ContinuousLinearMap.PiProd.ContinuousLinearMap.fst mathlib.Topology.Algebra.Module.ContinuousLinearMap.PiProd.ContinuousLinearMap.snd
+row_at p q u v = refl
+
+-- A linear map on the plane is known from its values at (1, 0) and (0, 1).
+pub plane_map : (L : (ℝ × ℝ) →L⟨ ℝ ⟩ ℝ) (u v : ℝ) → ⟦ L ⟧ (u, v) ≡ ⟦ L ⟧ (𝟙, 𝟘) * u + ⟦ L ⟧ (𝟘, 𝟙) * v
+plane_map L u v =
+    let e : (u, v) ≡ u • (𝟙, 𝟘) + v • (𝟘, 𝟙) = Prod.ext_iff.1 (by_ring (reify terms) tt, by_ring (reify terms) tt) in
+    ap (λ (z : ℝ × ℝ). ⟦ L ⟧ z) e ∙ map-add L (u • (𝟙, 𝟘)) (v • (𝟘, 𝟙)) ∙ ap₂ (λ (x y : ℝ). x + y) (map-smul L u (𝟙, 𝟘)) (map-smul L v (𝟘, 𝟙)) ∙ by_ring (reify terms) tt
+
+pub row_of : (L : (ℝ × ℝ) →L⟨ ℝ ⟩ ℝ) {p q : ℝ} → ⟦ L ⟧ (𝟙, 𝟘) ≡ p → ⟦ L ⟧ (𝟘, 𝟙) ≡ q → L ≡ row p q
+row_of L {p} {q} e f = ContinuousLinearMap.ext λ (u, v). plane_map L u v ∙ ap₂ (λ (x y : ℝ). x * u + y * v) e f ∙ sym (row_at p q u v)
+
+-- A continuously differentiable function has a total derivative, which its two partial rates give.
+pub total : {f : ℝ × ℝ → ℝ} {x₀ s₀ p q : ℝ} {n : WithTop ℕ∞} → n ≢ 𝟘 → ContDiffAt ℝ n f (x₀, s₀)
+    → HasDerivAt (λ x. f (x, s₀)) p x₀ → HasDerivAt (λ s. f (x₀, s)) q s₀ → HasStrictFDerivAt f (row p q) (x₀, s₀)
+total {f} {x₀} {s₀} {p} {q} n c dx ds =
+    let L = fderiv ℝ f (x₀, s₀) in
+    let h : HasStrictFDerivAt f L (x₀, s₀) = ContDiffAt.has_strict_fderiv_at c n in
+    let k = HasStrictFDerivAt.has_fderiv_at h in
+    let e : ⟦ L ⟧ (𝟙, 𝟘) ≡ p =
+          HasDerivAt.unique (HasFDerivAt.comp-HasDerivAt {f = λ (x : ℝ). (x, s₀)} x₀ k (HasDerivAt.prod_mk (HasDerivAt.id x₀) (HasDerivAt.const x₀ s₀))) dx in
+    let g : ⟦ L ⟧ (𝟘, 𝟙) ≡ q =
+          HasDerivAt.unique (HasFDerivAt.comp-HasDerivAt {f = λ (s : ℝ). (x₀, s)} s₀ k (HasDerivAt.prod_mk (HasDerivAt.const s₀ x₀) (HasDerivAt.id s₀))) ds in
+    subst (λ (M : (ℝ × ℝ) →L⟨ ℝ ⟩ ℝ). HasStrictFDerivAt f M (x₀, s₀)) (row_of L e g) h
+
+-- The rate of a function along a path (x, σ x).
+pub along : {f : ℝ × ℝ → ℝ} {σ : ℝ → ℝ} {x₀ s₀ p q v : ℝ} → HasFDerivAt f (row p q) (x₀, s₀) → σ x₀ ≡ s₀ → HasDerivAt σ v x₀
+    → HasDerivAt (λ x. f (x, σ x)) (p + q * v) x₀
+along {f} {σ} {x₀} {s₀} {p} {q} {v} h e d =
+    HasDerivAt.congr_deriv
+      (HasFDerivAt.comp-HasDerivAt {f = λ (x : ℝ). (x, σ x)} x₀ (subst (λ (s : ℝ). HasFDerivAt f (row p q) (x₀, s)) (sym e) h)
+        (HasDerivAt.prod_mk (HasDerivAt.id x₀) d))
+      (row_at p q 𝟙 v ∙ by_ring (reify terms) tt)
+
+-- Two curves (f₁, g₁) and (f₂, g₂) in a plane, which depend on a parameter x, have a common point for x₀.
+-- If they are not tangent there, there is exactly one common point near it for each x near x₀, and its places σ₁ x and σ₂ x on the curves have rates.
+unfoldable pub Meets : (f₁ g₁ f₂ g₂ : ℝ × ℝ → ℝ) (x₀ s₁ s₂ : ℝ) (σ₁ σ₂ : ℝ → ℝ) → Type 0
+Meets f₁ g₁ f₂ g₂ x₀ s₁ s₂ σ₁ σ₂ =
+    σ₁ x₀ ≡ s₁ × σ₂ x₀ ≡ s₂ × ∃ λ (ε : ℝ). 𝟘 < ε
+      × ((x : ℝ) → ∣ x - x₀ ∣ < ε → f₁ (x, σ₁ x) ≡ f₂ (x, σ₂ x) × g₁ (x, σ₁ x) ≡ g₂ (x, σ₂ x))
+      × ((x s t : ℝ) → ∣ x - x₀ ∣ < ε → ∣ s - s₁ ∣ < ε → ∣ t - s₂ ∣ < ε → f₁ (x, s) ≡ f₂ (x, t) → g₁ (x, s) ≡ g₂ (x, t) → s ≡ σ₁ x × t ≡ σ₂ x)
+
+mod _ {f₁ g₁ f₂ g₂ : ℝ × ℝ → ℝ} {x₀ s₁ s₂ p₁ q₁ p₁' q₁' p₂ q₂ p₂' q₂' : ℝ}
+    (h₁ : HasStrictFDerivAt f₁ (row p₁ q₁) (x₀, s₁)) (k₁ : HasStrictFDerivAt g₁ (row p₁' q₁') (x₀, s₁))
+    (h₂ : HasStrictFDerivAt f₂ (row p₂ q₂) (x₀, s₂)) (k₂ : HasStrictFDerivAt g₂ (row p₂' q₂') (x₀, s₂)) where
+  -- The difference of the two curves and its derivative.
+  gap : ℝ × (ℝ × ℝ) → ℝ × ℝ
+  gap z = (f₁ (z.0, z.1.0) - f₂ (z.0, z.1.1), g₁ (z.0, z.1.0) - g₂ (z.0, z.1.1))
+
+  first : (ℝ × (ℝ × ℝ)) →L⟨ ℝ ⟩ (ℝ × ℝ)
+  first = ContinuousLinearMap.prod (ContinuousLinearMap.fst ℝ ℝ (ℝ × ℝ)) (ContinuousLinearMap.fst ℝ ℝ ℝ ∘L ContinuousLinearMap.snd ℝ ℝ (ℝ × ℝ))
+
+  second : (ℝ × (ℝ × ℝ)) →L⟨ ℝ ⟩ (ℝ × ℝ)
+  second = ContinuousLinearMap.prod (ContinuousLinearMap.fst ℝ ℝ (ℝ × ℝ)) (ContinuousLinearMap.snd ℝ ℝ ℝ ∘L ContinuousLinearMap.snd ℝ ℝ (ℝ × ℝ))
+
+  gap' : (ℝ × (ℝ × ℝ)) →L⟨ ℝ ⟩ (ℝ × ℝ)
+  gap' = ContinuousLinearMap.prod (row p₁ q₁ ∘L first - row p₂ q₂ ∘L second) (row p₁' q₁' ∘L first - row p₂' q₂' ∘L second)
+
+  d_first : HasStrictFDerivAt (λ (z : ℝ × (ℝ × ℝ)). (z.0, z.1.0)) first (x₀, (s₁, s₂))
+  unfolding first
+  d_first = HasStrictFDerivAt.prod_mk has_strict_fderiv_at-fst (HasStrictFDerivAt.comp (x₀, (s₁, s₂)) has_strict_fderiv_at-fst has_strict_fderiv_at-snd)
+
+  d_second : HasStrictFDerivAt (λ (z : ℝ × (ℝ × ℝ)). (z.0, z.1.1)) second (x₀, (s₁, s₂))
+  unfolding second
+  d_second = HasStrictFDerivAt.prod_mk has_strict_fderiv_at-fst (HasStrictFDerivAt.comp (x₀, (s₁, s₂)) has_strict_fderiv_at-snd has_strict_fderiv_at-snd)
+
+  d_gap : HasStrictFDerivAt gap gap' (x₀, (s₁, s₂))
+  unfolding gap gap'
+  d_gap =
+      let u : ℝ × (ℝ × ℝ) = (x₀, (s₁, s₂)) in
+      HasStrictFDerivAt.prod_mk
+        (HasStrictFDerivAt.sub (HasStrictFDerivAt.comp u h₁ d_first) (HasStrictFDerivAt.comp u h₂ d_second))
+        (HasStrictFDerivAt.sub (HasStrictFDerivAt.comp u k₁ d_first) (HasStrictFDerivAt.comp u k₂ d_second))
+
+  first_at : (x s t : ℝ) → ⟦ first ⟧ (x, (s, t)) ≡ (x, s)
+  unfolding first mathlib.Basic.FunLike.Basic.DFunLike.coe mathlib.Topology.Algebra.Module.ContinuousLinearMap.PiProd.ContinuousLinearMap.prod mathlib.LinearAlgebra.Prod.LinearMap.prod mathlib.Logic.Function.Defs.Function.prod mathlib.Topology.Algebra.Module.ContinuousLinearMap.PiProd.ContinuousLinearMap.fst mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap.comp mathlib.Topology.Algebra.Module.ContinuousLinearMap.PiProd.ContinuousLinearMap.snd
+  first_at x s t = refl
+
+  second_at : (x s t : ℝ) → ⟦ second ⟧ (x, (s, t)) ≡ (x, t)
+  unfolding second mathlib.Basic.FunLike.Basic.DFunLike.coe mathlib.Topology.Algebra.Module.ContinuousLinearMap.PiProd.ContinuousLinearMap.prod mathlib.LinearAlgebra.Prod.LinearMap.prod mathlib.Logic.Function.Defs.Function.prod mathlib.Topology.Algebra.Module.ContinuousLinearMap.PiProd.ContinuousLinearMap.fst mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap.comp mathlib.Topology.Algebra.Module.ContinuousLinearMap.PiProd.ContinuousLinearMap.snd
+  second_at x s t = refl
+
+  part : (p q p' q' x s t : ℝ) → ⟦ row p q ∘L first - row p' q' ∘L second ⟧ (x, (s, t)) ≡ p * x + q * s - (p' * x + q' * t)
+  part p q p' q' x s t =
+      sub_apply (row p q ∘L first) (row p' q' ∘L second) (x, (s, t))
+      ∙ ap₂ (λ (u v : ℝ). u - v)
+          (ContinuousLinearMap.comp_apply (row p q) first (x, (s, t)) ∙ ap (λ (z : ℝ × ℝ). ⟦ row p q ⟧ z) (first_at x s t) ∙ row_at p q x s)
+          (ContinuousLinearMap.comp_apply (row p' q') second (x, (s, t)) ∙ ap (λ (z : ℝ × ℝ). ⟦ row p' q' ⟧ z) (second_at x s t) ∙ row_at p' q' x t)
+
+  -- The derivative with respect to the two places, and its inverse.
+  slope : (s t : ℝ) → ⟦ gap' ∘L ContinuousLinearMap.inr ℝ ℝ (ℝ × ℝ) ⟧ (s, t) ≡ (q₁ * s - q₂ * t, q₁' * s - q₂' * t)
+  unfolding gap'
+  slope s t =
+      ContinuousLinearMap.comp_apply gap' (ContinuousLinearMap.inr ℝ ℝ (ℝ × ℝ)) (s, t)
+      ∙ ap (λ (z : ℝ × (ℝ × ℝ)). ⟦ gap' ⟧ z) (ContinuousLinearMap.inr_apply (s, t))
+      ∙ ContinuousLinearMap.prod_apply (row p₁ q₁ ∘L first - row p₂ q₂ ∘L second) (row p₁' q₁' ∘L first - row p₂' q₂' ∘L second) (𝟘, (s, t))
+      ∙ Prod.ext_iff.1 (part p₁ q₁ p₂ q₂ 𝟘 s t ∙ by_ring (reify terms) tt, part p₁' q₁' p₂' q₂' 𝟘 s t ∙ by_ring (reify terms) tt)
+
+  mod _ (ne : q₂ * q₁' - q₁ * q₂' ≢ 𝟘) where
+    back : (ℝ × ℝ) →L⟨ ℝ ⟩ (ℝ × ℝ)
+    back = let D = q₂ * q₁' - q₁ * q₂' in ContinuousLinearMap.prod (row (- q₂' / D) (q₂ / D)) (row (- q₁' / D) (q₁ / D))
+
+    back_at : (a b : ℝ) → ⟦ back ⟧ (a, b) ≡ ((q₂ * b - q₂' * a) / (q₂ * q₁' - q₁ * q₂'), (q₁ * b - q₁' * a) / (q₂ * q₁' - q₁ * q₂'))
+    unfolding back
+    back_at a b =
+        let D = q₂ * q₁' - q₁ * q₂' in
+        ContinuousLinearMap.prod_apply (row (- q₂' / D) (q₂ / D)) (row (- q₁' / D) (q₁ / D)) (a, b)
+        ∙ Prod.ext_iff.1
+            (row_at (- q₂' / D) (q₂ / D) a b ∙ field_simp (in_field ℝ ⨾ ne) (reify terms) found tt
+            , row_at (- q₁' / D) (q₁ / D) a b ∙ field_simp (in_field ℝ ⨾ ne) (reify terms) found tt)
+
+    invertible : ContinuousLinearMap.IsInvertible (gap' ∘L ContinuousLinearMap.inr ℝ ℝ (ℝ × ℝ))
+    unfolding mathlib.Basic.FunLike.Basic.DFunLike.coe mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap.id
+    invertible =
+        let A = gap' ∘L ContinuousLinearMap.inr ℝ ℝ (ℝ × ℝ) in
+        let D = q₂ * q₁' - q₁ * q₂' in
+        let over : (x : ℝ) → x * D / D ≡ x = λ x. mul-div_cancel_right₀ x ne in
+        let pull : (x u y v : ℝ) → x * (u / D) - y * (v / D) ≡ (x * u - y * v) / D = λ x u y v. field_simp (in_field ℝ ⨾ ne) (reify terms) found tt in
+        ContinuousLinearMap.IsInvertible.of_inverse {f = A} {g = back}
+          (ContinuousLinearMap.ext λ (a, b).
+            ContinuousLinearMap.comp_apply A back (a, b)
+            ∙ ap (λ (z : ℝ × ℝ). ⟦ A ⟧ z) (back_at a b)
+            ∙ slope ((q₂ * b - q₂' * a) / D) ((q₁ * b - q₁' * a) / D)
+            ∙ Prod.ext_iff.1
+                (pull q₁ (q₂ * b - q₂' * a) q₂ (q₁ * b - q₁' * a)
+                  ∙ ap (λ (x : ℝ). x / D) {x = q₁ * (q₂ * b - q₂' * a) - q₂ * (q₁ * b - q₁' * a)} {y = a * D} (by_ring (reify terms) tt) ∙ over a
+                , pull q₁' (q₂ * b - q₂' * a) q₂' (q₁ * b - q₁' * a)
+                  ∙ ap (λ (x : ℝ). x / D) {x = q₁' * (q₂ * b - q₂' * a) - q₂' * (q₁ * b - q₁' * a)} {y = b * D} (by_ring (reify terms) tt) ∙ over b))
+          (ContinuousLinearMap.ext λ (s, t).
+            ContinuousLinearMap.comp_apply back A (s, t)
+            ∙ ap (λ (z : ℝ × ℝ). ⟦ back ⟧ z) (slope s t)
+            ∙ back_at (q₁ * s - q₂ * t) (q₁' * s - q₂' * t)
+            ∙ Prod.ext_iff.1
+                (ap (λ (x : ℝ). x / D) {x = q₂ * (q₁' * s - q₂' * t) - q₂' * (q₁ * s - q₂ * t)} {y = s * D} (by_ring (reify terms) tt) ∙ over s
+                , ap (λ (x : ℝ). x / D) {x = q₁ * (q₁' * s - q₂' * t) - q₁' * (q₁ * s - q₂ * t)} {y = t * D} (by_ring (reify terms) tt) ∙ over t))
+
+    -- Near x₀ the two curves have exactly one common point near the given one, and its places on the curves have rates.
+    pub meet : f₁ (x₀, s₁) ≡ f₂ (x₀, s₂) → g₁ (x₀, s₁) ≡ g₂ (x₀, s₂)
+        → ∃ λ (σ₁ : ℝ → ℝ). ∃ λ (σ₂ : ℝ → ℝ). Meets f₁ g₁ f₂ g₂ x₀ s₁ s₂ σ₁ σ₂ × ∃ λ (v₁ : ℝ). ∃ λ (v₂ : ℝ). HasDerivAt σ₁ v₁ x₀ × HasDerivAt σ₂ v₂ x₀
+    unfolding Meets gap
+    meet e₁ e₂ =
+        let u : ℝ × (ℝ × ℝ) = (x₀, (s₁, s₂)) in
+        let ψ = HasStrictFDerivAt.implicit_function_of_prod_domain d_gap invertible in
+        let dψ = HasStrictFDerivAt.has_fderiv_at (HasStrictFDerivAt.HasStrictFDerivAt-implicit_function_of_prod_domain d_gap invertible) in
+        let both = HasStrictFDerivAt.Eventually-apply_eq_iff_implicit_function_of_prod_domain d_gap invertible in
+        let on = HasStrictFDerivAt.Eventually-apply_implicit_function_of_prod_domain d_gap invertible in
+        let here : ψ x₀ ≡ (s₁, s₂) = out_eq ((out_iff (Eventually.self_of_nhds both)).0 in_refl) in
+        let zero₁ : f₁ (x₀, s₁) - f₂ (x₀, s₂) ≡ 𝟘 = by_real e₁ (reify reals) tt in
+        let zero₂ : g₁ (x₀, s₁) - g₂ (x₀, s₂) ≡ 𝟘 = by_real e₂ (reify reals) tt in
+        obtain (Metric.Eventually-nhds_iff.0 on) λ ε hε.
+          obtain (Metric.Eventually-nhds_iff.0 both) λ δ hδ.
+            ∣ ((λ x. (ψ x).0), ∣ ((λ x. (ψ x).1),
+              ((ap (λ (z : ℝ × ℝ). z.0) here, ap (λ (z : ℝ × ℝ). z.1) here,
+                ∣ (min ε δ, (by_real （ hε.0 ， hδ.0 ） (reify reals) tt,
+                    (λ x h.
+                      let k : gap (x, ψ x) ≡ gap u = out_eq (hε.1 x (rw (Real.dist-eq x x₀) (by_real h (reify reals) tt))) in
+                      let k₁ = ap (λ (z : ℝ × ℝ). z.0) k in let k₂ = ap (λ (z : ℝ × ℝ). z.1) k in
+                      (by_real （ k₁ ， zero₁ ） (reify reals) tt, by_real （ k₂ ， zero₂ ） (reify reals) tt)),
+                    λ x s t h i j a b.
+                      let v : ℝ × (ℝ × ℝ) = (x, (s, t)) in
+                      let far : dist v u ≡ max ∣ x - x₀ ∣ (max ∣ s - s₁ ∣ ∣ t - s₂ ∣) =
+                            Prod.dist-eq ∙ ap₂ (λ (y z : ℝ). max y z) (Real.dist-eq x x₀) (Prod.dist-eq ∙ ap₂ (λ (y z : ℝ). max y z) (Real.dist-eq s s₁) (Real.dist-eq t s₂)) in
+                      let close : dist v u < δ =
+                            subst (λ (y : ℝ). y < δ) (sym far)
+                              (max-lt (by_real h (reify reals) tt) (max-lt (by_real i (reify reals) tt) (by_real j (reify reals) tt))) in
+                      let k : ψ x ≡ (s, t) =
+                            out_eq ((out_iff (hδ.1 v close)).0 (in_eq (Prod.ext_iff.1 (by_real （ a ， zero₁ ） (reify reals) tt, by_real （ b ， zero₂ ） (reify reals) tt)))) in
+                      (sym (ap (λ (z : ℝ × ℝ). z.0) k), sym (ap (λ (z : ℝ × ℝ). z.1) k)))) ∣₁),
+               ∣ (_, ∣ (_, (HasFDerivAt.has_deriv_at (HasFDerivAt.fst dψ), HasFDerivAt.has_deriv_at (HasFDerivAt.snd dψ))) ∣₁) ∣₁)) ∣₁) ∣₁
+
+-- The rate in x, by the total derivative.
+pub rate_first : {f : ℝ × ℝ → ℝ} {x₀ s₀ : ℝ} {n : WithTop ℕ∞} → n ≢ 𝟘 → ContDiffAt ℝ n f (x₀, s₀)
+    → HasDerivAt (λ x. f (x, s₀)) (⟦ fderiv ℝ f (x₀, s₀) ⟧ (𝟙, 𝟘)) x₀
+rate_first {f} {x₀} {s₀} n c =
+    HasFDerivAt.comp-HasDerivAt {f = λ (x : ℝ). (x, s₀)} x₀ (DifferentiableAt.has_fderiv_at (ContDiffAt.differentiable_at c n))
+      (HasDerivAt.prod_mk (HasDerivAt.id x₀) (HasDerivAt.const x₀ s₀))
+
+pub two_not_zero : #⟨ WithTop ℕ∞ ⟩ 2 ≢ 𝟘
+two_not_zero e = Nat.succ-ne-zero 1 (ENat.nat_cast_inj.0 (WithTop.coe_inj.0 e))
+
+-- The mixed derivatives agree: if the rate of f in s is the function h, then the rate of f in x has the rate in s that h has in x.
+pub mixed : {f h : ℝ × ℝ → ℝ} {x₀ s₀ ε h' : ℝ} → ContDiffAt ℝ (# 2) f (x₀, s₀) → 𝟘 < ε
+    → ((x s : ℝ) → ∣ x - x₀ ∣ < ε → ∣ s - s₀ ∣ < ε → HasDerivAt (λ t. f (x, t)) (h (x, s)) s)
+    → HasDerivAt (λ x. h (x, s₀)) h' x₀ → HasDerivAt (λ s. ⟦ fderiv ℝ f (x₀, s) ⟧ (𝟙, 𝟘)) h' s₀
+unfolding mathlib.Order.Filter.Defs.EventuallyEqᵖ mathlib.Order.Filter.Defs.Eventuallyᵖ
+mixed {f} {h} {x₀} {s₀} {ε} {h'} c e d dh =
+    let D = fderiv ℝ f in
+    let u : ℝ × ℝ = (x₀, s₀) in
+    let one : ℝ × ℝ = (𝟙, 𝟘) in
+    let two : ℝ × ℝ = (𝟘, 𝟙) in
+    let sym2 = IsSymmSndFDerivAt.eq (ContDiffAt.is_symm_snd_fderiv_at {𝕜 = ℝ} {f = f} {x = u} c (le_of_eq min_smoothness_of_IsRcLikeNormedField)) in
+    let D' = fderiv ℝ D u in
+    let dD : HasFDerivAt D D' u = DifferentiableAt.has_fderiv_at (ContDiffAt.differentiable_at {n = 𝟙} (ContDiffAt.fderiv_right {m = 𝟙} c (le_of_eq one-add-one-eq-two)) one-ne-zero) in
+    let ds : HasDerivAt (λ s. ⟦ D (x₀, s) ⟧ one) (⟦ ⟦ D' ⟧ two ⟧ one) s₀ =
+          HasDerivAt.congr_deriv
+            (HasDerivAt.clm_apply (HasFDerivAt.comp-HasDerivAt {f = λ (s : ℝ). (x₀, s)} s₀ dD (HasDerivAt.prod_mk (HasDerivAt.const s₀ x₀) (HasDerivAt.id s₀))) (HasDerivAt.const s₀ one)) (ap (λ (y : ℝ). ⟦ ⟦ D' ⟧ two ⟧ one + y) (map-zero (D (x₀, s₀))) ∙ add-zero (⟦ ⟦ D' ⟧ two ⟧ one)) in
+    let dx : HasDerivAt (λ x. ⟦ D (x, s₀) ⟧ two) (⟦ ⟦ D' ⟧ one ⟧ two) x₀ =
+          HasDerivAt.congr_deriv
+            (HasDerivAt.clm_apply (HasFDerivAt.comp-HasDerivAt {f = λ (x : ℝ). (x, s₀)} x₀ dD (HasDerivAt.prod_mk (HasDerivAt.id x₀) (HasDerivAt.const x₀ s₀))) (HasDerivAt.const x₀ two)) (ap (λ (y : ℝ). ⟦ ⟦ D' ⟧ one ⟧ two + y) (map-zero (D (x₀, s₀))) ∙ add-zero (⟦ ⟦ D' ⟧ one ⟧ two)) in
+    obtain (Metric.Eventually-nhds_iff.0 (ContDiffAt.eventually c (λ e. ENat.nat_cast-ne-top 2 (WithTop.coe_inj.0 e)))) λ r hr.
+      let same : (λ x. h (x, s₀)) =ᶠ⟨ 𝓝 x₀ ⟩ λ x. ⟦ D (x, s₀) ⟧ two =
+            Metric.Eventually-nhds_iff.1 ∣ (min r ε, (by_real （ hr.0 ， e ） (reify reals) tt, λ x l.
+              let l' : ∣ x - x₀ ∣ < min r ε = rw (← Real.dist-eq x x₀) l in
+              let near : ∣ x - x₀ ∣ < r = by_real l' (reify reals) tt in
+              let near' : ∣ x - x₀ ∣ < ε = by_real l' (reify reals) tt in
+              let zero : ∣ s₀ - s₀ ∣ ≡ 𝟘 = ap (λ (y : ℝ). ∣ y ∣) (sub_self s₀) ∙ abs-zero in
+              let far : dist (x, s₀) u ≡ max ∣ x - x₀ ∣ ∣ s₀ - s₀ ∣ = Prod.dist-eq ∙ ap₂ (λ (y z : ℝ). max y z) (Real.dist-eq x x₀) (Real.dist-eq s₀ s₀) in
+              let close : dist (x, s₀) u < r = subst (λ (y : ℝ). y < r) (sym far) (max-lt near (subst (λ (y : ℝ). y < r) (sym zero) hr.0)) in
+              let c' : ContDiffAt ℝ (# 2) f (x, s₀) = hr.1 (x, s₀) close in
+              let k = DifferentiableAt.has_fderiv_at (ContDiffAt.differentiable_at c' two_not_zero) in
+              in_eq (HasDerivAt.unique (d x s₀ near' (subst (λ (y : ℝ). y < ε) (sym zero) e))
+                (HasFDerivAt.comp-HasDerivAt {f = λ (s : ℝ). (x, s)} s₀ k (HasDerivAt.prod_mk (HasDerivAt.const s₀ x) (HasDerivAt.id s₀)))))) ∣₁ in
+      HasDerivAt.congr_deriv ds (sym2 two one ∙ HasDerivAt.unique dx (HasDerivAt.congr_of_EventuallyEq dh (EventuallyEq.symm same)))

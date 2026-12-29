@@ -1,0 +1,92 @@
+-- One of the two lengths up to the crossing, as a function of the longitude: its slope, its curvature, and a bound of its third derivative.
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Defs use mul-inv_cancel₀
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌⁻¹, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, field_simp, found, in_field, terms, ◌⨾◌
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add, neg
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv
+  pub from mathlib.Analysis.Calculus.Deriv.Inv.HasDerivAt use inv
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use mul
+
+-- body
+-- What the two lengths have in common. g belongs to the geodesic itself, and h to the other one.
+pub record Side (e2 a A B Q : ℝ) : Type 0 where
+  pub s : ℝ → ℝ
+  pub g : ℝ → ℝ
+  pub h : ℝ → ℝ
+  pub μ : ℝ → ℝ
+  pub c : ℝ → ℝ
+  pub w : ℝ → ℝ
+  pub Λ : ℝ → ℝ
+  pub L : ℝ → ℝ
+  pub ne : {t : ℝ} → A ≤ t → t ≤ B → μ t ≢ 𝟘
+  pub unit : {t : ℝ} → A ≤ t → t ≤ B → μ t * μ t + c t * c t ≡ 𝟙
+  pub sum : {t : ℝ} → A ≤ t → t ≤ B → s t * s t + (g t * g t + h t * h t) / # 2 ≡ Q
+  pub w0 : {t : ℝ} → A ≤ t → t ≤ B → 𝟘 < w t
+  pub ww : {t : ℝ} → A ≤ t → t ≤ B → w t * w t ≡ 𝟙 - e2 * (𝟙 - s t * s t)
+  pub ds : {t : ℝ} → A ≤ t → t ≤ B → HasDerivAt s (g t * h t * (μ t) ⁻¹) t
+  pub dg : {t : ℝ} → A ≤ t → t ≤ B → HasDerivAt g (- (s t * h t * (μ t) ⁻¹)) t
+  pub dh : {t : ℝ} → A ≤ t → t ≤ B → HasDerivAt h (- (s t * g t * (μ t) ⁻¹)) t
+  pub dμ : {t : ℝ} → A ≤ t → t ≤ B → HasDerivAt μ (c t * s t) t
+  pub dc : {t : ℝ} → A ≤ t → t ≤ B → HasDerivAt c (- (μ t * s t)) t
+  pub dw : {t : ℝ} → A ≤ t → t ≤ B → HasDerivAt w (e2 * s t * (g t * h t * (μ t) ⁻¹) * (w t) ⁻¹) t
+  pub dΛ : {t : ℝ} → A ≤ t → t ≤ B → HasDerivAt Λ (w t) t
+  pub dL : {t : ℝ} → A ≤ t → t ≤ B → HasDerivAt L (a * (w t * (h t * (μ t) ⁻¹))) t
+
+mod _ {e2 a A B Q : ℝ} (F : Side e2 a A B Q) where
+  -- dL/dλ and d²L/dλ², divided by a
+  unfoldable pub slope : ℝ → ℝ
+  slope x = F.h x * (F.μ x) ⁻¹
+
+  unfoldable pub bend : ℝ → ℝ
+  bend x = - (F.s x * (F.g x + F.c x * F.h x) * ((F.μ x) ⁻¹ * (F.μ x) ⁻¹ * (F.w x) ⁻¹))
+
+  -- the numerator of the third derivative
+  unfoldable pub num : ℝ → ℝ
+  num x = F.g x * F.h x * (F.g x + F.c x * F.h x) * (𝟙 - e2 * (F.s x * F.s x) * ((F.w x) ⁻¹ * (F.w x) ⁻¹)) - F.s x * F.s x * ((# 3 - F.μ x * F.μ x) * F.h x + # 3 * (F.c x * F.g x))
+
+  mod _ {t : ℝ} (p : A ≤ t) (q : t ≤ B) where
+    abbrev i : ℝ
+    i = (F.μ t) ⁻¹
+
+    abbrev j : ℝ
+    j = (F.w t) ⁻¹
+
+    μi : F.μ t * i ≡ 𝟙
+    μi = mul-inv_cancel₀ (F.ne p q)
+
+    wj : F.w t * j ≡ 𝟙
+    wj = mul-inv_cancel₀ (ne_of_gt (F.w0 p q))
+
+    d_i : HasDerivAt (λ (x : ℝ). (F.μ x) ⁻¹) (- (F.c t * F.s t * (i * i))) t
+    d_i =
+        let m = F.c t * F.s t in let n = F.μ t in let l : n ≢ 𝟘 = F.ne p q in
+        HasDerivAt.congr_deriv (HasDerivAt.inv (F.dμ p q) l) (let e : - m / n ^ₙ 2 ≡ - (m * (n ⁻¹ * n ⁻¹)) = field_simp (in_field ℝ ⨾ l) (reify terms) found tt in e)
+
+    d_j : HasDerivAt (λ (x : ℝ). (F.w x) ⁻¹) (- (e2 * F.s t * (F.g t * F.h t * i) * j * (j * j))) t
+    d_j =
+        let m = e2 * F.s t * (F.g t * F.h t * i) * j in let n = F.w t in let l : n ≢ 𝟘 = ne_of_gt (F.w0 p q) in
+        HasDerivAt.congr_deriv (HasDerivAt.inv (F.dw p q) l) (let e : - m / n ^ₙ 2 ≡ - (m * (n ⁻¹ * n ⁻¹)) = field_simp (in_field ℝ ⨾ l) (reify terms) found tt in e)
+
+    pub d_slope : HasDerivAt slope (F.w t * bend t) t
+    unfolding slope bend
+    d_slope =
+        let u = F.s t * (F.g t + F.c t * F.h t) * (i * i) in
+        HasDerivAt.congr_deriv (HasDerivAt.mul (F.dh p q) d_i) (by_real (ap (λ (x : ℝ). x * u) wj) (reify reals) tt)
+
+    pub d_bend : HasDerivAt bend (- (num t * (i * i * i) * j)) t
+    unfolding bend num
+    d_bend =
+        let s = F.s t in let g = F.g t in let h = F.h t in let c = F.c t in let m = F.μ t in
+        HasDerivAt.congr_deriv
+          (HasDerivAt.neg (HasDerivAt.mul (HasDerivAt.mul (F.ds p q) (HasDerivAt.add (F.dg p q) (HasDerivAt.mul (F.dc p q) (F.dh p q)))) (HasDerivAt.mul (HasDerivAt.mul d_i d_i) d_j)))
+          (by_real （ ap (λ (x : ℝ). x * (s * s * h * m * i * i * j)) μi ， ap (λ (x : ℝ). x * (s * s * h * i * i * i * j)) (F.unit p q) ） (reify reals) tt)

@@ -1,0 +1,105 @@
+-- The first variation of an arc on the sphere: how the arc χ of a great circle between two moving points changes with the latitudes of the points and with the difference ω of their longitudes.
+from crossings.Arcrate use circle_one
+from crossings.Meridian use p
+from crossings.Moving use d₁
+unfoldable from crossings.Twopoints use q
+from crossings.Under use congr_open
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero
+from mathlib.Algebra.GroupWithZero.Defs use mul_left_cancel₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Prelude.Base use -◌, ap, ap₂, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌∙◌, ◌≡◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add, sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use unique
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use mul
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv.Real use HasDerivAt-cos, HasDerivAt-sin
+
+-- body
+-- A geodesic starts at the reduced latitude β₁ with the azimuth α₁. After the arc χ on the auxiliary sphere it has the reduced latitude β₂ and the azimuth α₂,
+-- and ω is the difference of the longitudes on the sphere.
+pub record Reaches (β₁ α₁ χ β₂ α₂ ω : ℝ) : Type 0 where
+  pub latitude : Real.sin β₂ ≡ Real.sin β₁ * Real.cos χ + Real.cos β₁ * Real.cos α₁ * Real.sin χ
+  pub north : Real.cos β₂ * Real.cos α₂ ≡ Real.cos β₁ * Real.cos α₁ * Real.cos χ - Real.sin β₁ * Real.sin χ
+  pub east : Real.cos β₂ * Real.sin α₂ ≡ Real.cos β₁ * Real.sin α₁
+  pub across : Real.cos β₂ * Real.cos ω ≡ Real.cos β₁ * Real.cos χ - Real.sin β₁ * Real.cos α₁ * Real.sin χ
+  pub aside : Real.cos β₂ * Real.sin ω ≡ Real.sin α₁ * Real.sin χ
+
+mod _ (c s m n k z : ℝ) (cs : s * s + c * c ≡ 𝟙) (mn : n * n + m * m ≡ 𝟙) (kz : z * z + k * k ≡ 𝟙) where
+  part_arc : (c * m * k - s * z) * (c * m * k - s * z) + c * n * ((c * k - s * m * z) * (n * k) + n * z * (c * z + s * m * k)) ≡ 𝟙 - (s * k + c * m * z) * (s * k + c * m * z)
+  part_arc = by_real （ （ ap (λ (a : ℝ). a * (s * s + c * c * (m * m))) kz ， ap (λ (a : ℝ). a * (c * c * (n * n))) kz ） ， ap (λ (a : ℝ). a * (c * c)) mn ， cs ） (reify reals) tt
+
+  part_azimuth : (c * m * k - s * z) * - (c * n * z) + c * n * ((c * k - s * m * z) * (m * z) - n * z * (s * n * z)) ≡ 𝟘
+  part_azimuth = by_real (ap (λ (a : ℝ). a * (c * n * z * (s * z))) mn) (reify reals) tt
+
+  part_latitude : (c * m * k - s * z) * (c * k - s * m * z) + c * n * (n * z * (s * k + c * m * z)) ≡ m * (𝟙 - (s * k + c * m * z) * (s * k + c * m * z))
+  part_latitude = by_real （ （ ap (λ (a : ℝ). a * (s * c * (z * k))) mn ， ap (λ (a : ℝ). a * (c * c * (m * (z * z)))) mn ） ， ap (λ (a : ℝ). a * (m * (s * s + c * c))) kz ， ap (λ (a : ℝ). a * m) cs ） (reify reals) tt
+
+  -- p, q and u are the rates of the arc, of the latitude and of the azimuth at the first point
+  pub together : (p q u : ℝ)
+      → (c * m * k - s * z) * (c * q * k - s * z * p - s * q * m * z - c * n * u * z + c * m * k * p)
+          + c * n * ((c * k - s * m * z) * (m * u * z + n * k * p) - n * z * (- (s * q * k) - c * z * p - c * q * m * z + s * n * u * z - s * m * k * p))
+        ≡ (p + m * q) * (𝟙 - (s * k + c * m * z) * (s * k + c * m * z))
+  together p q u = by_real （ ap (λ (a : ℝ). a * p) part_arc ， ap (λ (a : ℝ). a * u) part_azimuth ， ap (λ (a : ℝ). a * q) part_latitude ） (reify reals) tt
+
+mod _ (β₁ α₁ χ β₂ α₂ ω : ℝ → ℝ) {q u p b o t₀ δ : ℝ} (δ0 : 𝟘 < δ) (r : (t : ℝ) → ∣ t - t₀ ∣ < δ → Reaches (β₁ t) (α₁ t) (χ t) (β₂ t) (α₂ t) (ω t)) (off : Real.cos (β₂ t₀) ≢ 𝟘)
+    (dβ₁ : HasDerivAt β₁ q t₀) (dα₁ : HasDerivAt α₁ u t₀) (dχ : HasDerivAt χ p t₀) (dβ₂ : HasDerivAt β₂ b t₀) (dω : HasDerivAt ω o t₀) where
+  d_sin : {f : ℝ → ℝ} {f' : ℝ} → HasDerivAt f f' t₀ → HasDerivAt (λ (t : ℝ). Real.sin (f t)) (Real.cos (f t₀) * f') t₀
+  d_sin {f} d = HasDerivAt.comp t₀ {h₂ = Real.sin} (Real.HasDerivAt-sin (f t₀)) d
+
+  d_cos : {f : ℝ → ℝ} {f' : ℝ} → HasDerivAt f f' t₀ → HasDerivAt (λ (t : ℝ). Real.cos (f t)) (- Real.sin (f t₀) * f') t₀
+  d_cos {f} d = HasDerivAt.comp t₀ {h₂ = Real.cos} (Real.HasDerivAt-cos (f t₀)) d
+
+  same_rate : {f f₁ : ℝ → ℝ} {f' f₁' : ℝ} → HasDerivAt f₁ f₁' t₀ → HasDerivAt f f' t₀ → ((t : ℝ) → ∣ t - t₀ ∣ < δ → f₁ t ≡ f t) → f₁' ≡ f'
+  same_rate d₁ d e = HasDerivAt.unique d₁ (congr_open {p = t₀ - δ} {q = t₀ + δ} (by_real δ0 (reify reals) tt) (by_real δ0 (reify reals) tt) d (λ z x y. e z (by_real （ x ， y ） (reify reals) tt)))
+
+  abbrev c : ℝ
+  c = Real.cos (β₁ t₀)
+  abbrev s : ℝ
+  s = Real.sin (β₁ t₀)
+  abbrev m : ℝ
+  m = Real.cos (α₁ t₀)
+  abbrev n : ℝ
+  n = Real.sin (α₁ t₀)
+  abbrev k : ℝ
+  k = Real.cos (χ t₀)
+  abbrev z : ℝ
+  z = Real.sin (χ t₀)
+
+  pub rate_latitude : Real.cos (β₂ t₀) * b ≡ c * q * k - s * z * p - s * q * m * z - c * n * u * z + c * m * k * p
+  rate_latitude =
+      same_rate (d_sin dβ₂) (HasDerivAt.add (HasDerivAt.mul (d_sin dβ₁) (d_cos dχ)) (HasDerivAt.mul (HasDerivAt.mul (d_cos dβ₁) (d_cos dα₁)) (d_sin dχ))) (λ t x. (r t x).latitude)
+        ∙ by_real tt (reify reals) tt
+
+  pub rate_across : - Real.sin (β₂ t₀) * b * Real.cos (ω t₀) + Real.cos (β₂ t₀) * (- Real.sin (ω t₀) * o) ≡ - (s * q * k) - c * z * p - c * q * m * z + s * n * u * z - s * m * k * p
+  rate_across =
+      same_rate (HasDerivAt.mul (d_cos dβ₂) (d_cos dω)) (HasDerivAt.sub (HasDerivAt.mul (d_cos dβ₁) (d_cos dχ)) (HasDerivAt.mul (HasDerivAt.mul (d_sin dβ₁) (d_cos dα₁)) (d_sin dχ))) (λ t x. (r t x).across)
+        ∙ by_real tt (reify reals) tt
+
+  pub rate_aside : - Real.sin (β₂ t₀) * b * Real.sin (ω t₀) + Real.cos (β₂ t₀) * (Real.cos (ω t₀) * o) ≡ m * u * z + n * k * p
+  rate_aside =
+      same_rate (HasDerivAt.mul (d_cos dβ₂) (d_sin dω)) (HasDerivAt.mul (d_sin dα₁) (d_sin dχ)) (λ t x. (r t x).aside) ∙ by_real tt (reify reals) tt
+
+  -- dχ = cos β sin α dω + cos α₂ dβ₂ - cos α₁ dβ₁
+  pub arc_rate : p ≡ Real.cos (β₁ t₀) * Real.sin (α₁ t₀) * o + Real.cos (α₂ t₀) * b - Real.cos (α₁ t₀) * q
+  arc_rate =
+      let h = r t₀ (by_real δ0 (reify reals) tt) in
+      let C = Real.cos (β₂ t₀) in let S = Real.sin (β₂ t₀) in let co = Real.cos (ω t₀) in let so = Real.sin (ω t₀) in let ca = Real.cos (α₂ t₀) in let g = c * n in
+      let T = together c s m n k z (circle_one (β₁ t₀)) (circle_one (α₁ t₀)) (circle_one (χ t₀)) p q u in
+      let C' = - (s * q * k) - c * z * p - c * q * m * z + s * n * u * z - s * m * k * p in let Q' = m * u * z + n * k * p in let S' = c * q * k - s * z * p - s * q * m * z - c * n * u * z + c * m * k * p in
+      let e₁ : C * ca * (C * b) ≡ (c * m * k - s * z) * S' = ap₂ (λ (x y : ℝ). x * y) h.north rate_latitude in
+      let e₂ : C * co * (- S * b * so + C * (co * o)) ≡ (c * k - s * m * z) * Q' = ap₂ (λ (x y : ℝ). x * y) h.across rate_aside in
+      let e₃ : C * so * (- S * b * co + C * (- so * o)) ≡ n * z * C' = ap₂ (λ (x y : ℝ). x * y) h.aside rate_across in
+      let e₄ : S * S ≡ (s * k + c * m * z) * (s * k + c * m * z) = ap₂ (λ (x y : ℝ). x * y) h.latitude h.latitude in
+      let zero : C * C * p ≡ C * C * (g * o + ca * b - m * q) =
+            by_real （ （ T ， e₁ ） ， （ ap (λ (x : ℝ). g * x) e₂ ， ap (λ (x : ℝ). g * x) e₃ ） ， ap (λ (x : ℝ). x * (p + m * q)) e₄ ， ap (λ (x : ℝ). x * (p + m * q)) (circle_one (β₂ t₀)) ， ap (λ (x : ℝ). x * (C * C * o * g)) (circle_one (ω t₀)) ） (reify reals) tt in
+      mul_left_cancel₀ (mul-ne-zero off off) zero

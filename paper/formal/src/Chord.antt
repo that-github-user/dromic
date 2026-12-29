@@ -1,0 +1,121 @@
+-- The chord between two points p₁ and p₂ of the unit sphere with p₁ · p₂ = C. The point (1 - τ) p₁ + τ p₂ has the squared length `size C τ`.
+-- The kernels are the functions J, g J², 2 g² J³ / 2, … with J = 1 / size and g = `gap`; differentiation in C turns each one into a multiple of the next.
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Defs use mul-inv_cancel₀
+from mathlib.Algebra.Order.GroupWithZero.Basic use inv-pos, mul_nonneg
+from mathlib.Algebra.Order.GroupWithZero.Defs use le_of_mul-le-mul_left
+from mathlib.Algebra.Order.Ring.Abs use abs-le_of_sq-le-sq'
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_lt, le_trans, ne_of_gt
+from mathlib.Prelude.Base use -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌⁻¹, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, field_simp, found, in_field, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Search.Analysis use continuity
+from mathlib.Topology.Defs.Basic use Continuous
+mod Continuous where
+  pub from mathlib.Topology.Algebra.GroupWithZero.Continuous use inv₀
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use mul
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use const-sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, id
+  pub from mathlib.Analysis.Calculus.Deriv.Inv.HasDerivAt use inv
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, mul, mul-const
+
+-- body
+pub root_le : (a b : ℝ) → 𝟘 ≤ b → a * a ≤ b * b → a ≤ b
+root_le a b b0 h = (abs-le_of_sq-le-sq' {a = a} {b = b} (by_real h (reify reals) tt) b0).1
+
+abbrev pub gap : ℝ → ℝ
+gap τ = # 2 * (τ * (𝟙 - τ))
+
+unfoldable pub size : ℝ → ℝ → ℝ
+size C τ = 𝟙 - (𝟙 - C) * gap τ
+
+pub gap_low : {τ : ℝ} → 𝟘 ≤ τ → τ ≤ 𝟙 → 𝟘 ≤ gap τ
+gap_low {τ} a b = by_real (a ✕ (let j : 𝟘 ≤ 𝟙 - τ = by_real b (reify reals) tt in j)) (reify reals) tt
+
+pub gap_top : (τ : ℝ) → gap τ ≤ 𝟙 / # 2
+gap_top τ = by_real (let j : 𝟘 ≤ (𝟙 - # 2 * τ) * (𝟙 - # 2 * τ) = by_real tt (reify reals) tt in j) (reify reals) tt
+
+mod _ {C : ℝ} (low : - 𝟙 < C) (top : C ≤ 𝟙) where
+  pub size_low : (τ : ℝ) → (𝟙 + C) / # 2 ≤ size C τ
+  unfolding size
+  size_low τ = by_real ((let j : 𝟘 ≤ 𝟙 - C = by_real top (reify reals) tt in j) ✕ (let j : 𝟘 ≤ (𝟙 - # 2 * τ) * (𝟙 - # 2 * τ) = by_real tt (reify reals) tt in j)) (reify reals) tt
+
+  pub size_pos : (τ : ℝ) → 𝟘 < size C τ
+  size_pos τ = by_real （ size_low τ ， low ） (reify reals) tt
+
+  pub inverse_pos : (τ : ℝ) → 𝟘 < (size C τ) ⁻¹
+  inverse_pos τ = inv-pos.1 (size_pos τ)
+
+  pub inverse_is : (τ : ℝ) → size C τ * (size C τ) ⁻¹ ≡ 𝟙
+  inverse_is τ = mul-inv_cancel₀ (ne_of_gt (size_pos τ))
+
+  -- J ≤ K if K (1 + C) ≥ 2.
+  pub inverse_top : (K τ : ℝ) → # 2 ≤ K * (𝟙 + C) → (size C τ) ⁻¹ ≤ K
+  inverse_top K τ h =
+      let c0 : 𝟘 < 𝟙 + C = by_real low (reify reals) tt in
+      let J0 = inverse_pos τ in
+      let k0 : 𝟘 ≤ K = le_of_mul-le-mul_left (by_real h (reify reals) tt) c0 in
+      let a : 𝟙 ≤ K * size C τ = by_real （ h ， k0 ✕ (let j : 𝟘 ≤ size C τ - (𝟙 + C) / # 2 = by_real (size_low τ) (reify reals) tt in j) ） (reify reals) tt in
+      by_real （ (let j : 𝟘 ≤ K * size C τ - 𝟙 = by_real a (reify reals) tt in j) ✕ le_of_lt J0 ， inverse_is τ ） (reify reals) tt
+
+  pub cont_size : Continuous (size C)
+  unfolding size
+  cont_size = search continuity
+
+  pub cont_inverse : Continuous λ (τ : ℝ). (size C τ) ⁻¹
+  cont_inverse = Continuous.inv₀ cont_size λ τ. ne_of_gt (size_pos τ)
+
+  pub d_size : (τ : ℝ) → HasDerivAt (λ (y : ℝ). size y τ) (gap τ) C
+  unfolding size
+  d_size τ = HasDerivAt.congr_deriv (HasDerivAt.const-sub 𝟙 (HasDerivAt.mul-const (HasDerivAt.const-sub 𝟙 (HasDerivAt.id C)) (gap τ))) (by_real tt (reify reals) tt)
+
+  pub d_inverse : (τ : ℝ) → HasDerivAt (λ (y : ℝ). (size y τ) ⁻¹) (- (gap τ * (size C τ) ⁻¹ * (size C τ) ⁻¹)) C
+  d_inverse τ = HasDerivAt.congr_deriv (HasDerivAt.inv (d_size τ) (ne_of_gt (size_pos τ)))
+      (let n = size C τ in let nn : n ≢ 𝟘 = ne_of_gt (size_pos τ) in let g = gap τ in let q : - g / n ^ₙ 2 ≡ - (g * n ⁻¹ * n ⁻¹) = field_simp (in_field ℝ ⨾ nn) (reify terms) found tt in q)
+
+pub record Core : Type 0 where
+  pub c : ℝ → ℝ → ℝ
+  pub ρ : ℝ
+  pub ρ0 : 𝟘 < ρ
+  pub cap : ℝ → ℝ
+  pub cap0 : (K : ℝ) → 𝟘 ≤ K → 𝟘 ≤ cap K
+  pub cont : (C : ℝ) → - 𝟙 < C → C ≤ 𝟙 → Continuous (c C)
+  pub low : (C τ : ℝ) → - 𝟙 < C → C ≤ 𝟙 → 𝟘 ≤ τ → τ ≤ 𝟙 → 𝟘 ≤ c C τ
+  pub top : (C τ K : ℝ) → - 𝟙 < C → C ≤ 𝟙 → 𝟘 ≤ τ → τ ≤ 𝟙 → (size C τ) ⁻¹ ≤ K → c C τ ≤ cap K * (size C τ) ⁻¹
+  pub rate : (C τ : ℝ) → - 𝟙 < C → C ≤ 𝟙 → HasDerivAt (λ (y : ℝ). c y τ) (- (ρ * (gap τ * (size C τ) ⁻¹ * c C τ))) C
+
+unfoldable pub first : Core
+first = record {
+  c = λ C τ. (size C τ) ⁻¹;
+  ρ = 𝟙;
+  ρ0 = by_real tt (reify reals) tt;
+  cap = λ K. 𝟙;
+  cap0 = λ K k0. by_real tt (reify reals) tt;
+  cont = λ C a b. cont_inverse a b;
+  low = λ C τ a b x y. le_of_lt (inverse_pos a b τ);
+  top = λ C τ K a b x y k. by_real tt (reify reals) tt;
+  rate = λ C τ a b. HasDerivAt.congr_deriv (d_inverse a b τ) (by_real tt (reify reals) tt) }
+
+unfoldable pub next : Core → Core
+next M = record {
+  c = λ C τ. gap τ * (size C τ) ⁻¹ * M.c C τ;
+  ρ = M.ρ + 𝟙;
+  ρ0 = by_real M.ρ0 (reify reals) tt;
+  cap = λ K. K / # 2 * M.cap K;
+  cap0 = λ K k0. by_real (k0 ✕ M.cap0 K k0) (reify reals) tt;
+  cont = λ C a b. Continuous.mul (Continuous.mul (search continuity) (cont_inverse a b)) (M.cont C a b);
+  low = λ C τ a b x y. mul_nonneg (mul_nonneg (gap_low x y) (le_of_lt (inverse_pos a b τ))) (M.low C τ a b x y);
+  top = λ C τ K a b x y k.
+        let J = (size C τ) ⁻¹ in let J0 : 𝟘 ≤ J = le_of_lt (inverse_pos a b τ) in let g0 = gap_low x y in
+        let u : 𝟘 ≤ M.cap K * J - M.c C τ = by_real (M.top C τ K a b x y k) (reify reals) tt in
+        let k0 : 𝟘 ≤ K = le_trans J0 k in
+        let v : 𝟘 ≤ K / # 2 - gap τ * J = by_real （ (let j : 𝟘 ≤ 𝟙 / # 2 - gap τ = by_real (gap_top τ) (reify reals) tt in j) ✕ J0 ， k ） (reify reals) tt in
+        by_real （ (mul_nonneg g0 J0) ✕ u ， v ✕ (mul_nonneg (M.cap0 K k0) J0) ） (reify reals) tt;
+  rate = λ C τ a b. HasDerivAt.congr_deriv (HasDerivAt.mul (HasDerivAt.const-mul (gap τ) (d_inverse a b τ)) (M.rate C τ a b)) (by_real tt (reify reals) tt) }

@@ -16,6 +16,8 @@ from typing import Any, Literal, NamedTuple, Protocol, overload
 import numpy as np
 from numpy.typing import NDArray
 
+from dromic._arrays import check_scalars as _check_scalars
+from dromic._arrays import is_foreign as _is_foreign
 from dromic._ellipsoid import (
     _EMPTY_ELLIPSOID_BUNDLE,
     CLARKE1866,
@@ -154,12 +156,13 @@ from dromic._rhumb_scalar import (
     rhumb_inverse_tiny_k_to_1,
     rhumb_leg_lengths_scalar,
 )
+from dromic._torch import run as _run
 from dromic._types import ArrayInput, ArrayLike, FloatArray, ScalarInput
 
-__version__ = "0.9.0"
+__version__ = "1.0.0"
 
 RhumbBackend = Literal["numpy", "numba", "rust"]
-_EXPECTED_RUST_ABI: int = 5
+_EXPECTED_RUST_ABI: int = 6
 _RhumbScalarKernel = Callable[[float, float, float, float], tuple[float, float]]
 _RhumbScalarReduceKernel = Callable[[float, float, float, float], float]
 _RhumbNumbaPathKernel = Callable[[NDArray[Any], NDArray[Any]], float]
@@ -285,6 +288,8 @@ class _NumbaKernels(NamedTuple):
     rhumb_seg_intersections_scalar: Any = None
     ell_rhumb_seg_intersections_scalar: Any = None
     table_build_ecef_index: Any = None
+    slopes: Any = None
+    direct_slopes: Any = None
 
 
 class _BackendBundle(NamedTuple):
@@ -451,6 +456,8 @@ def _make_bundle(
         parallel_threshold=parallel_threshold,
         accepts_threads=kern.accepts_threads,
         rhumb_polygon=kern.ell_rhumb_polygon,
+        slopes=kern.slopes,
+        direct_slopes=kern.direct_slopes,
     )
     rib = _RhumbIntersectBundle(
         intersect_scalar=kern.rhumb_intersect_scalar,
@@ -660,6 +667,9 @@ def _rust_geodesic_template() -> _GeodesicBundle:
         azi_batch=mod.geodesic_azimuth_batch,
         inv_full_scalar=mod.geodesic_inverse_full_scalar,
         inv_full_batch=mod.geodesic_inverse_full_batch,
+        slopes=getattr(mod, "geodesic_slopes_batch", None),
+        direct_slopes=getattr(mod, "geodesic_direct_slopes_batch", None),
+        geod_rhumb_slopes=getattr(mod, "geodesic_rhumb_slopes_batch", None),
         cdist=mod.geodesic_cdist,
         pdist=mod.geodesic_pdist,
         leg_lengths=mod.geodesic_leg_lengths,
@@ -814,6 +824,8 @@ def _rust_kernels() -> _NumbaKernels:
             mod, "rhumb_segment_intersections_ellipsoid_scalar", None
         ),
         table_build_ecef_index=getattr(mod, "table_build_ecef_index", None),
+        slopes=getattr(mod, "rhumb_slopes_batch", None),
+        direct_slopes=getattr(mod, "rhumb_direct_slopes_batch", None),
     )
     _RUST_MOD_CACHE = mod
     _RUST_KERNELS_CACHE = kern
@@ -1464,15 +1476,6 @@ def backend(
     return _unified_backend_scope(r_bundle, g_bundle)
 
 
-def _is_foreign_xp(x: Any) -> bool:
-    """True for non-NumPy Array API tensors (JAX, PyTorch, CuPy, Dask, array-api-strict)."""
-    return (
-        not isinstance(x, (_NDARRAY, _SCALAR_TYPES, list, tuple))
-        and hasattr(x, "__array_namespace__")
-        and not isinstance(x, np.ma.MaskedArray)
-    )
-
-
 def _promote(x: Any) -> NDArray[Any]:
     """float64/float32 ndarrays pass through zero-copy; MaskedArray & Arrow nulls fill with NaN."""
     if type(x) is _NDARRAY and (x.dtype == _F64_DTYPE or x.dtype == _F32_DTYPE):
@@ -1667,8 +1670,8 @@ def rhumb_inverse(
     Parameters
     ----------
     lat1, lon1 : float or array_like
-        Start point latitude and longitude in degrees (supports NumPy arrays and
-        Python Array API tensors such as JAX, PyTorch, CuPy, and Dask).
+        Start point latitude and longitude in degrees (NumPy arrays, PyTorch
+        tensors, and arrays with `__array_namespace__` such as those of JAX).
     lat2, lon2 : float or array_like
         End point latitude and longitude in degrees.
     out : tuple of 2 ndarray of float64, optional
@@ -1811,13 +1814,13 @@ def rhumb_inverse(
             raise ValueError(_SCALAR_OUT_MSG)
         return _RHUMB_DISPATCH.inv_scalar(float(lat1), float(lon1), float(lat2), float(lon2))
 
-    # Zero-dependency Python Array API dispatch (JAX, PyTorch, CuPy, Dask, array-api-strict)
-    if _is_foreign_xp(lat1) or _is_foreign_xp(lon1) or _is_foreign_xp(lat2) or _is_foreign_xp(lon2):
+    # Arrays of other libraries (PyTorch, JAX, array-api-strict)
+    if _is_foreign(lat1) or _is_foreign(lon1) or _is_foreign(lat2) or _is_foreign(lon2):
         if out is not None:
             raise ValueError("out= is only supported for NumPy ndarray inputs.")
         if threads is not None:
             raise ValueError("threads= is only supported for NumPy ndarray inputs.")
-        return rhumb_inverse_array_api(lat1, lon1, lat2, lon2)
+        return _run(rhumb_inverse, rhumb_inverse_array_api, lat1, lon1, lat2, lon2)
 
     # Promote without pre-broadcasting (and keep float32 zero-copy) so shapes remain hoistable
     la1 = _promote(lat1)
@@ -1953,8 +1956,8 @@ def rhumb_direct(
     Parameters
     ----------
     lat1, lon1 : float or array_like
-        Start point latitude and longitude in degrees (supports NumPy arrays and
-        Python Array API tensors such as JAX, PyTorch, CuPy, and Dask).
+        Start point latitude and longitude in degrees (NumPy arrays, PyTorch
+        tensors, and arrays with `__array_namespace__` such as those of JAX).
     azi : float or array_like
         Constant rhumb azimuth in degrees clockwise from true North.
     s12 : float or array_like
@@ -2098,12 +2101,12 @@ def rhumb_direct(
         return _RHUMB_DISPATCH.dir_scalar(float(lat1), float(lon1), float(azi), float(s12))
 
     # Zero-dependency Python Array API dispatch
-    if _is_foreign_xp(lat1) or _is_foreign_xp(lon1) or _is_foreign_xp(azi) or _is_foreign_xp(s12):
+    if _is_foreign(lat1) or _is_foreign(lon1) or _is_foreign(azi) or _is_foreign(s12):
         if out is not None:
             raise ValueError("out= is only supported for NumPy ndarray inputs.")
         if threads is not None:
             raise ValueError("threads= is only supported for NumPy ndarray inputs.")
-        return rhumb_direct_array_api(lat1, lon1, azi, s12)
+        return _run(rhumb_direct, rhumb_direct_array_api, lat1, lon1, azi, s12)
 
     # Promote without pre-broadcasting (and keep float32 zero-copy) so shapes remain hoistable
     la1 = _promote(lat1)
@@ -2366,12 +2369,12 @@ def rhumb_distance(
             raise ValueError(_SCALAR_OUT_MSG)
         return _RHUMB_DISPATCH.dist_scalar(float(lat1), float(lon1), float(lat2), float(lon2))
 
-    if _is_foreign_xp(lat1) or _is_foreign_xp(lon1) or _is_foreign_xp(lat2) or _is_foreign_xp(lon2):
+    if _is_foreign(lat1) or _is_foreign(lon1) or _is_foreign(lat2) or _is_foreign(lon2):
         if out is not None:
             raise ValueError("out= is only supported for NumPy ndarray inputs.")
         if threads is not None:
             raise ValueError("threads= is only supported for NumPy ndarray inputs.")
-        return rhumb_distance_array_api(lat1, lon1, lat2, lon2)
+        return _run(rhumb_distance, rhumb_distance_array_api, lat1, lon1, lat2, lon2)
 
     la1 = _promote(lat1)
     lo1 = _promote(lon1)
@@ -2607,12 +2610,12 @@ def rhumb_azimuth(
             raise ValueError(_SCALAR_OUT_MSG)
         return _RHUMB_DISPATCH.azi_scalar(float(lat1), float(lon1), float(lat2), float(lon2))
 
-    if _is_foreign_xp(lat1) or _is_foreign_xp(lon1) or _is_foreign_xp(lat2) or _is_foreign_xp(lon2):
+    if _is_foreign(lat1) or _is_foreign(lon1) or _is_foreign(lat2) or _is_foreign(lon2):
         if out is not None:
             raise ValueError("out= is only supported for NumPy ndarray inputs.")
         if threads is not None:
             raise ValueError("threads= is only supported for NumPy ndarray inputs.")
-        return rhumb_azimuth_array_api(lat1, lon1, lat2, lon2)
+        return _run(rhumb_azimuth, rhumb_azimuth_array_api, lat1, lon1, lat2, lon2)
 
     la1 = _promote(lat1)
     lo1 = _promote(lon1)
@@ -2710,7 +2713,7 @@ def rhumb_cdist(
     [111319.49, 222638.98]
     """
     ord_v = _validate_coord_order(order)
-    if _is_foreign_xp(pts1) or _is_foreign_xp(pts2):
+    if _is_foreign(pts1) or _is_foreign(pts2):
         if out is not None:
             raise ValueError("out= is only supported for NumPy ndarray inputs.")
         if threads is not None:
@@ -2718,7 +2721,7 @@ def rhumb_cdist(
         if ord_v == "lonlat":
             pts1 = _swap_xp_2d(pts1, "pts1")
             pts2 = _swap_xp_2d(pts2, "pts2")
-        return rhumb_cdist_array_api(pts1, pts2)
+        return _run(rhumb_cdist, rhumb_cdist_array_api, pts1, pts2)
     _check_rhumb_threads(threads)
     p1 = _as_rhumb_coords_2d(pts1, "pts1")
     p2 = _as_rhumb_coords_2d(pts2, "pts2")
@@ -2791,14 +2794,14 @@ def rhumb_pdist(
     [111319.49, 222638.98, 111319.49]
     """
     ord_v = _validate_coord_order(order)
-    if _is_foreign_xp(pts):
+    if _is_foreign(pts):
         if out is not None:
             raise ValueError("out= is only supported for NumPy ndarray inputs.")
         if threads is not None:
             raise ValueError("threads= is only supported for NumPy ndarray inputs.")
         if ord_v == "lonlat":
             pts = _swap_xp_2d(pts, "pts")
-        return rhumb_pdist_array_api(pts, condensed=condensed)
+        return _run(rhumb_pdist, rhumb_pdist_array_api, pts, condensed=condensed)
     _check_rhumb_threads(threads)
     p = _as_rhumb_coords_2d(pts, "pts")
     if ord_v == "lonlat":
@@ -2880,10 +2883,10 @@ def rhumb_leg_lengths(
     [111319.49, 111319.49]
     """
     lats, lons = _unpack_polyline_coords(lats, lons, order=order)
-    if _is_foreign_xp(lats) or _is_foreign_xp(lons):
+    if _is_foreign(lats) or _is_foreign(lons):
         if threads is not None:
             raise ValueError("threads= is only supported for NumPy ndarray inputs.")
-        return rhumb_leg_lengths_array_api(lats, lons)
+        return _run(rhumb_leg_lengths, rhumb_leg_lengths_array_api, lats, lons)
     _check_rhumb_threads(threads)
     threads_i = None if threads is None else int(threads)
     la, lo = _as_rhumb_vertices(lats, lons)
@@ -2949,10 +2952,10 @@ def rhumb_path_length(
     222638.98
     """
     lats, lons = _unpack_polyline_coords(lats, lons, order=order)
-    if _is_foreign_xp(lats) or _is_foreign_xp(lons):
+    if _is_foreign(lats) or _is_foreign(lons):
         if threads is not None:
             raise ValueError("threads= is only supported for NumPy ndarray inputs.")
-        return rhumb_path_length_array_api(lats, lons)
+        return _run(rhumb_path_length, rhumb_path_length_array_api, lats, lons)
     _check_rhumb_threads(threads)
     threads_i = None if threads is None else int(threads)
     la, lo = _as_rhumb_vertices(lats, lons)
@@ -3047,7 +3050,7 @@ def rhumb_intermediate(
     >>> ([round(float(x), 6) for x in lats], [round(float(x), 6) for x in lons])
     ([0.0, 0.0, 0.0], [0.0, 1.0, 2.0])
     """
-    if _is_foreign_xp(lat1) or _is_foreign_xp(lon1) or _is_foreign_xp(lat2) or _is_foreign_xp(lon2):
+    if _is_foreign(lat1) or _is_foreign(lon1) or _is_foreign(lat2) or _is_foreign(lon2):
         if max_del_s is not None:
             raise TypeError(
                 "max_del_s= is not supported for Array API tensor inputs; pass n_points=."
@@ -3057,7 +3060,10 @@ def rhumb_intermediate(
             raise ValueError("n_points must be specified for Array API tensor inputs.")
         _check_intermediate_args(n_points, None)
         _check_intermediate_endpoints(n_points, include_start, include_end)
-        return rhumb_intermediate_array_api(
+        _check_scalars("rhumb_intermediate", lat1, lon1, lat2, lon2)
+        points: tuple[Any, Any] = _run(
+            rhumb_intermediate,
+            rhumb_intermediate_array_api,
             lat1,
             lon1,
             lat2,
@@ -3066,6 +3072,7 @@ def rhumb_intermediate(
             include_start=include_start,
             include_end=include_end,
         )
+        return points
 
     _check_intermediate_args(n_points, max_del_s)
     _check_intermediate_endpoints(n_points, include_start, include_end)

@@ -1,0 +1,135 @@
+-- The surface of Theorem 11. With the arc σ from the node, the points are c = cos σ and v = w sin σ with w² = 1 - E (s² + k² c²), where s and k are the
+-- sine and cosine of the azimuth α₀ of the geodesic, ρ = tan α_r / tan α₀ belongs to the loxodrome, and E = e² to the ellipsoid. The offset ξ changes
+-- along the surface as dξ = - s (1 - ρ c) w² / ((s² + k² c²) v) dc.
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero
+from mathlib.Algebra.GroupWithZero.Defs use mul-eq-zero
+from mathlib.Algebra.NeZero use one-ne-zero
+from mathlib.Algebra.Order.GroupWithZero.Basic use mul-pos
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use le_total
+from mathlib.Order.Defs.PartialOrder use ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, or_elim, refl, sym, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, terms, ◌✕◌
+from mathlib.SolverAdapter.Casts use push_cast
+from mathlib.SolverAdapter.Shut use marked
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use const-add, const-sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, id
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, mul
+
+-- body
+pub record Shape : Type 0 where
+  pub s : ℝ
+  pub k : ℝ
+  pub ρ : ℝ
+  pub E : ℝ
+  pub s0 : 𝟘 < s
+  pub k0 : 𝟘 < k
+  pub one : s * s + k * k ≡ 𝟙
+  pub ρ0 : 𝟘 < ρ
+  pub E1 : E < 𝟙
+
+mod _ (M : Shape) where
+  abbrev pub dd : ℂ → ℂ
+  dd c = ↑ℂ M.s * ↑ℂ M.s + ↑ℂ M.k * ↑ℂ M.k * (c * c)
+
+  abbrev pub ww : ℂ → ℂ
+  ww c = 𝟙 - ↑ℂ M.E * dd c
+
+  abbrev pub bb : ℂ → ℂ
+  bb c = 𝟙 - ↑ℂ M.ρ * c
+
+  abbrev pub qq : ℂ → ℂ
+  qq c = (𝟙 - c * c) * ww c
+
+  abbrev pub qq' : ℂ → ℂ
+  qq' c = - (# 2 * c) * ww c - (𝟙 - c * c) * (↑ℂ M.E * (↑ℂ M.k * ↑ℂ M.k * (# 2 * c)))
+
+  pub sum_one : ↑ℂ M.s * ↑ℂ M.s + ↑ℂ M.k * ↑ℂ M.k ≡ 𝟙
+  sum_one = marked (simp push_cast refl) ∙ ap (λ (r : ℝ). ↑ℂ r) M.one ∙ marked (simp push_cast refl)
+
+  square_deriv : (c : ℂ) → HasDerivAt (λ (z : ℂ). z * z) (# 2 * c) c
+  square_deriv c = HasDerivAt.congr_deriv (HasDerivAt.mul (HasDerivAt.id c) (HasDerivAt.id c)) (let q : 𝟙 * c + c * 𝟙 ≡ # 2 * c = by_ring (reify terms) tt in q)
+
+  pub dd_deriv : (c : ℂ) → HasDerivAt dd (↑ℂ M.k * ↑ℂ M.k * (# 2 * c)) c
+  dd_deriv c = HasDerivAt.const-add _ (HasDerivAt.const-mul _ (square_deriv c))
+
+  pub ww_deriv : (c : ℂ) → HasDerivAt ww (- (↑ℂ M.E * (↑ℂ M.k * ↑ℂ M.k * (# 2 * c)))) c
+  ww_deriv c = HasDerivAt.const-sub 𝟙 (HasDerivAt.const-mul _ (dd_deriv c))
+
+  pub bb_deriv : (c : ℂ) → HasDerivAt bb (- ↑ℂ M.ρ) c
+  bb_deriv c = HasDerivAt.congr_deriv (HasDerivAt.const-sub 𝟙 (HasDerivAt.const-mul (↑ℂ M.ρ) (HasDerivAt.id c))) (let r = ↑ℂ M.ρ in let q : - (r * 𝟙) ≡ - r = by_ring (reify terms) tt in q)
+
+  pub qq_deriv : (c : ℂ) → HasDerivAt qq (qq' c) c
+  qq_deriv c =
+      HasDerivAt.congr_deriv (HasDerivAt.mul (HasDerivAt.const-sub 𝟙 (square_deriv c)) (ww_deriv c))
+        (let w = ww c in let o = ↑ℂ M.E * (↑ℂ M.k * ↑ℂ M.k * (# 2 * c)) in let q : - (# 2 * c) * w + (𝟙 - c * c) * - o ≡ - (# 2 * c) * w - (𝟙 - c * c) * o = by_ring (reify terms) tt in q)
+
+  real_nonzero : (r : ℝ) → 𝟘 < r → ↑ℂ r ≢ 𝟘
+  real_nonzero r r0 e = ne_of_gt r0 (ap (λ (z : ℂ). z.re) e)
+
+  pub e_small : M.E * (M.s * M.s) < 𝟙
+  e_small =
+      let s2 : 𝟘 < M.s * M.s = mul-pos M.s0 M.s0 in let k2 : 𝟘 < M.k * M.k = mul-pos M.k0 M.k0 in
+      or_elim (le_total M.E 𝟘)
+        (λ h. by_real ((let j : 𝟘 ≤ - M.E = by_real h (reify reals) tt in j) ✕ s2) (reify reals) tt)
+        (λ h. by_real （ (let j : 𝟘 < 𝟙 - M.E = by_real M.E1 (reify reals) tt in j) ✕ s2 ， M.one ， k2 ） (reify reals) tt)
+
+  pub ww_at_zero : ww 𝟘 ≡ ↑ℂ (𝟙 - M.E * (M.s * M.s))
+  ww_at_zero = marked (simp push_cast (let a = ↑ℂ M.E in let b = ↑ℂ M.s in let d = ↑ℂ M.k in let q : 𝟙 - a * (b * b + d * d * (𝟘 * 𝟘)) ≡ 𝟙 - a * (b * b) = by_ring (reify terms) tt in q))
+
+  pub ww_zero_ne : ww 𝟘 ≢ 𝟘
+  ww_zero_ne e = real_nonzero (𝟙 - M.E * (M.s * M.s)) (by_real e_small (reify reals) tt) (sym ww_at_zero ∙ e)
+
+  pub ww_at_one : (c : ℂ) → c * c ≡ 𝟙 → ww c ≡ ↑ℂ (𝟙 - M.E)
+  ww_at_one c h =
+      ap (λ (z : ℂ). 𝟙 - ↑ℂ M.E * (↑ℂ M.s * ↑ℂ M.s + ↑ℂ M.k * ↑ℂ M.k * z)) h
+      ∙ (let a = ↑ℂ M.E in let b = ↑ℂ M.s in let d = ↑ℂ M.k in let q : 𝟙 - a * (b * b + d * d * 𝟙) ≡ 𝟙 - a * (b * b + d * d) = by_ring (reify terms) tt in q)
+      ∙ ap (λ (z : ℂ). 𝟙 - ↑ℂ M.E * z) sum_one ∙ marked (simp push_cast (let a = ↑ℂ M.E in let q : 𝟙 - a * 𝟙 ≡ 𝟙 - a = by_ring (reify terms) tt in q))
+
+  pub ww_one_ne : (c : ℂ) → c * c ≡ 𝟙 → ww c ≢ 𝟘
+  ww_one_ne c h e = real_nonzero (𝟙 - M.E) (by_real M.E1 (reify reals) tt) (sym (ww_at_one c h) ∙ e)
+
+  nonzero_factor : (a b : ℂ) → a * b ≢ 𝟘 → b ≢ 𝟘
+  nonzero_factor a b n e = n (ap (λ (z : ℂ). a * z) e ∙ (let q : a * 𝟘 ≡ 𝟘 = by_ring (reify terms) tt in q))
+
+  pub one_ne : 𝟙 {α = ℂ} ≢ 𝟘
+  one_ne = one-ne-zero
+
+  pub two_ne : ◌≢◌ {A = ℂ} (# 2) 𝟘
+  two_ne e = ne_of_gt (let q : 𝟘 {α = ℝ} < # 2 = by_real tt (reify reals) tt in q) (ap (λ (z : ℂ). z.re) e)
+
+  pub k_ne : ↑ℂ M.k ≢ 𝟘
+  k_ne = real_nonzero M.k M.k0
+
+  pub s_ne : ↑ℂ M.s ≢ 𝟘
+  s_ne = real_nonzero M.s M.s0
+
+  pub ρ_ne : ↑ℂ M.ρ ≢ 𝟘
+  ρ_ne = real_nonzero M.ρ M.ρ0
+
+  -- The roots of q are simple.
+  pub simple_root : (c : ℂ) → qq c ≡ 𝟘 → qq' c ≢ 𝟘
+  simple_root c h d =
+      or_elim (mul-eq-zero.0 h)
+        (λ a.
+          let c1 : c * c ≡ 𝟙 = (let q : c * c ≡ 𝟙 - (𝟙 - c * c) = by_ring (reify terms) tt in q) ∙ ap (λ (z : ℂ). 𝟙 - z) a ∙ (let q : 𝟙 - 𝟘 ≡ 𝟙 {α = ℂ} = by_ring (reify terms) tt in q) in
+          let nc : c ≢ 𝟘 = λ e. one_ne (sym c1 ∙ ap (λ (z : ℂ). z * z) e ∙ (let q : 𝟘 * 𝟘 ≡ 𝟘 {α = ℂ} = by_ring (reify terms) tt in q)) in
+          mul-ne-zero (mul-ne-zero two_ne nc) (ww_one_ne c c1)
+            ((let w = ww c in let o = ↑ℂ M.E * (↑ℂ M.k * ↑ℂ M.k * (# 2 * c)) in let q : # 2 * c * w ≡ - (- (# 2 * c) * w - (𝟙 - c * c) * o) - (𝟙 - c * c) * o = by_ring (reify terms) tt in q)
+              ∙ ap₂ (λ (x y : ℂ). - x - y * (↑ℂ M.E * (↑ℂ M.k * ↑ℂ M.k * (# 2 * c)))) d a ∙ (let o = ↑ℂ M.E * (↑ℂ M.k * ↑ℂ M.k * (# 2 * c)) in let q : - 𝟘 - 𝟘 * o ≡ 𝟘 = by_ring (reify terms) tt in q)))
+        (λ w.
+          let nE : ↑ℂ M.E ≢ 𝟘 = λ e. one_ne (sym (ap (λ (z : ℂ). 𝟙 - z * dd c) e ∙ (let o = dd c in let q : 𝟙 - 𝟘 * o ≡ 𝟙 = by_ring (reify terms) tt in q)) ∙ w) in
+          let nc : c ≢ 𝟘 = λ e. ww_zero_ne (ap ww (sym e) ∙ w) in
+          let n1 : 𝟙 - c * c ≢ 𝟘 = λ e. ww_one_ne c ((let q : c * c ≡ 𝟙 - (𝟙 - c * c) = by_ring (reify terms) tt in q) ∙ ap (λ (z : ℂ). 𝟙 - z) e ∙ (let q : 𝟙 - 𝟘 ≡ 𝟙 {α = ℂ} = by_ring (reify terms) tt in q)) w in
+          mul-ne-zero n1 (mul-ne-zero nE (mul-ne-zero (mul-ne-zero k_ne k_ne) (mul-ne-zero two_ne nc)))
+            ((let w = ww c in let o = ↑ℂ M.E * (↑ℂ M.k * ↑ℂ M.k * (# 2 * c)) in let q : (𝟙 - c * c) * o ≡ - (- (# 2 * c) * w - (𝟙 - c * c) * o) - # 2 * c * w = by_ring (reify terms) tt in q)
+              ∙ ap₂ (λ (x y : ℂ). - x - # 2 * c * y) d w ∙ (let q : - 𝟘 - # 2 * c * 𝟘 ≡ 𝟘 = by_ring (reify terms) tt in q)))

@@ -1,0 +1,90 @@
+-- If a vector (E, Q) turns with the angle y, then its direction stays (cos y, sin y), and its length stays proportional to √N.
+from crossings.Remainder use change
+unfoldable from crossings.Twopoints use b, q
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Defs use mul-inv_cancel₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_nonneg
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, subst, sym, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌⁻¹, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, field_simp, found, in_field, terms, ◌⨾◌
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add, sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Inv.HasDerivAt use inv
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use mul
+  pub from mathlib.Analysis.SpecialFunctions.Sqrt.HasDerivAt use sqrt
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin, sin-sq-add-cos-sq
+  pub from mathlib.Analysis.Real.Sqrt.Real use mul_self_sqrt, sqrt-pos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv.Real use HasDerivAt-cos, HasDerivAt-sin
+
+-- body
+mod _ (E F y c P Q N : ℝ → ℝ) (σ : ℝ) {t : ℝ} (pos : 𝟘 < N t) (dE : HasDerivAt E (- (σ * Q t)) t) (dQ : HasDerivAt Q (P t) t) (dN : HasDerivAt N (# 2 * (c t * Q t)) t) (dy : HasDerivAt y (F t * (N t) ⁻¹) t)
+    (k₁ : E t * c t ≡ F t - σ * N t) (k₂ : E t * F t + c t * (Q t * Q t) ≡ P t * N t) where
+  abbrev i : ℝ
+  i = (√ (N t)) ⁻¹
+
+  r0 : 𝟘 < √ (N t)
+  r0 = Real.sqrt-pos.1 pos
+
+  Ni : (N t) ⁻¹ ≡ i * i
+  Ni = ap (λ (x : ℝ). x ⁻¹) (sym (Real.mul_self_sqrt (le_of_lt pos))) ∙ (let n = ne_of_gt r0 in let q = √ (N t) in (let e : (q * q) ⁻¹ ≡ q ⁻¹ * q ⁻¹ = field_simp (in_field ℝ ⨾ n) (reify terms) found tt in e))
+
+  one : N t * (i * i) ≡ 𝟙
+  one = ap (λ (x : ℝ). N t * x) (sym Ni) ∙ mul-inv_cancel₀ (ne_of_gt pos)
+
+  pub d_i : HasDerivAt (λ (x : ℝ). (√ (N x)) ⁻¹) (- (c t * Q t * (i * i * i))) t
+  d_i =
+      let n = ne_of_gt r0 in let q = √ (N t) in let m = c t * Q t in
+      HasDerivAt.congr_deriv (HasDerivAt.inv (HasDerivAt.sqrt dN (ne_of_gt pos)) n)
+        (let e : - (# 2 * m / (# 2 * q)) / q ^ₙ 2 ≡ - (m * (q ⁻¹ * q ⁻¹ * q ⁻¹)) = field_simp (in_field ℝ ⨾ n) (reify terms) found tt in e)
+
+  dy' : HasDerivAt y (F t * (i * i)) t
+  dy' = HasDerivAt.congr_deriv dy (ap (λ (x : ℝ). F t * x) Ni)
+
+  dcos : HasDerivAt (λ (x : ℝ). Real.cos (y x)) (- Real.sin (y t) * (F t * (i * i))) t
+  dcos = HasDerivAt.comp t {h₂ = Real.cos} (Real.HasDerivAt-cos (y t)) dy'
+
+  dsin : HasDerivAt (λ (x : ℝ). Real.sin (y x)) (Real.cos (y t) * (F t * (i * i))) t
+  dsin = HasDerivAt.comp t {h₂ = Real.sin} (Real.HasDerivAt-sin (y t)) dy'
+
+  e₁ : F t * (i * i) - c t * E t * (i * i) ≡ σ
+  e₁ = by_real （ ap (λ (x : ℝ). x * (i * i)) k₁ ， ap (λ (x : ℝ). σ * x) one ） (reify reals) tt
+
+  e₂ : E t * F t * (i * i) + c t * (Q t * Q t) * (i * i) ≡ P t
+  e₂ = by_real （ ap (λ (x : ℝ). x * (i * i)) k₂ ， ap (λ (x : ℝ). P t * x) one ） (reify reals) tt
+
+  pub d_along : HasDerivAt (λ (x : ℝ). (E x * Real.cos (y x) + Q x * Real.sin (y x)) * (√ (N x)) ⁻¹) 𝟘 t
+  d_along =
+      HasDerivAt.congr_deriv (HasDerivAt.mul (HasDerivAt.add (HasDerivAt.mul dE dcos) (HasDerivAt.mul dQ dsin)) d_i)
+        (by_real （ ap (λ (x : ℝ). x * (Q t * Real.cos (y t) * i)) e₁ ， ap (λ (x : ℝ). x * (Real.sin (y t) * i)) e₂ ） (reify reals) tt)
+
+  pub d_aside : HasDerivAt (λ (x : ℝ). (Q x * Real.cos (y x) - E x * Real.sin (y x)) * (√ (N x)) ⁻¹) 𝟘 t
+  d_aside =
+      HasDerivAt.congr_deriv (HasDerivAt.mul (HasDerivAt.sub (HasDerivAt.mul dQ dcos) (HasDerivAt.mul dE dsin)) d_i)
+        (by_real （ ap (λ (x : ℝ). x * (Q t * Real.sin (y t) * i)) e₁ ， ap (λ (x : ℝ). x * (Real.cos (y t) * i)) e₂ ） (reify reals) tt)
+
+-- A function whose derivative is zero between 0 and T.
+pub still : (F : ℝ → ℝ) (T : ℝ) → ((s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → HasDerivAt F 𝟘 (s * T)) → F T ≡ F 𝟘
+still F T d =
+    let at : (s : ℝ) → 𝟘 + s * T ≡ s * T = λ s. by_real tt (reify reals) tt in
+    let c = change F (λ x. 𝟘) 𝟘 T 𝟘 (λ s a b. subst (λ (x : ℝ). HasDerivAt F 𝟘 x) (sym (at s)) (d s a b)) (λ s a b. by_real tt (reify reals) tt) in
+    by_real （ c ， ap F (let q : 𝟘 + T ≡ T = by_real tt (reify reals) tt in q) ， abs_nonneg T ） (reify reals) tt
+
+-- The two equations for (E, Q) at the end, from those at the start.
+pub direction : (e q x y k i r m : ℝ) → i * r ≡ 𝟙 → (e * Real.cos y + q * Real.sin y) * i ≡ k → (q * Real.cos y - e * Real.sin y) * i ≡ 𝟘
+    → e ≡ k * r * Real.cos y × q ≡ k * r * Real.sin y
+direction e q x y k i r m ir a b =
+    let u : Real.sin y * Real.sin y + Real.cos y * Real.cos y ≡ 𝟙 = by_real (Real.sin-sq-add-cos-sq y) (reify reals) tt in
+    let a' : e * Real.cos y + q * Real.sin y ≡ k * r = by_real （ ap (λ (v : ℝ). v * r) a ， ap (λ (v : ℝ). (e * Real.cos y + q * Real.sin y) * v) ir ） (reify reals) tt in
+    let b' : q * Real.cos y - e * Real.sin y ≡ 𝟘 = by_real （ ap (λ (v : ℝ). v * r) b ， ap (λ (v : ℝ). (q * Real.cos y - e * Real.sin y) * v) ir ） (reify reals) tt in
+    (by_real （ ap (λ (v : ℝ). v * Real.cos y) a' ， ap (λ (v : ℝ). v * Real.sin y) b' ， ap (λ (v : ℝ). e * v) u ） (reify reals) tt,
+     by_real （ ap (λ (v : ℝ). v * Real.sin y) a' ， ap (λ (v : ℝ). v * Real.cos y) b' ， ap (λ (v : ℝ). q * v) u ） (reify reals) tt)

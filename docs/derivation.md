@@ -15,13 +15,15 @@ Sections 1–5.1, 6.3, and 6.4 build explicitly upon established classical and m
 
 ### Original Contributions in `dromic`
 
-Within that foundation, `dromic` contributes five original applied-mathematical and algorithmic developments documented in Sections 5.1–5.3, 6, and 7:
+Within that foundation, `dromic` contributes seven original applied-mathematical and algorithmic developments documented in Sections 5.1–5.6, 6, and 7:
 
-1. **Ellipsoidal Loxodrome–Orthodrome Intersection Theory and Unified Four-Mode Solver (Section 6.3, [13]):** Six analytical results—flattening- and sheet-independent Clairaut critical-point partitioning (Theorem 1 and Remark 1), the sharp $\le 3$ crossing bound for shortest segments and its local cubic equatorial-inflection sharpness proof for all $\lvert f \rvert < 1$ (Theorem 2(b)–(c)), local quadratic tangency-splitting and cubic equatorial-inflection conditioning laws paired with $20\ \mathrm{nanometers}$ backward-error snap-band semantics (Proposition 3), the polar dichotomy between exact-meridian accumulation and near-polar uniform finiteness (Theorem 4), certified expanding-shell global optimality for $\lvert s_g \rvert + \lvert s_r \rvert$ across moderate flattenings $\lvert f \rvert \le 0.01$ with explicit meridian, equatorial, and parallel exclusions (Theorem 5), and non-asymptotic four-anchor $O(1)$ optimal sheet selection ($\lvert K(\sigma_{\mathrm{opt}}) - K(\sigma_a)\rvert \le 0.505025$, unconditional $\pm 2$ integer bracket) combined with sequential 106-bit Dekker compensated sheet arithmetic certified to $8.46 \times 10^6$ wraps (Theorem 6 and Remark 2)—unified across finite segments, unbounded closest crossings, forward next-crossing queries, and bounded arc-length enumeration with exact $\ell_2$-optimal near-polar arc-length switching.
-2. **Lockstep Cross-ISA SIMD and Horner/Clenshaw Fusion for Karney (2013) Geodesics (Section 5.2):** Combining a fused reduced-length Clenshaw series $D_l(\varepsilon) = A_1 C_{1l}(\varepsilon) - A_2 C_{2l}(\varepsilon)$, trigonometric-free homogeneous unit-vector Newton rotations, paired Montgomery batch inversion, and 80-digit-verified minimax transcendentals ($\le 0.583\ \mathrm{ULP}$) yields $0\ \mathrm{ULP}$ bit-identity across `Scalar`, `NEON`, `AVX2+FMA`, and `AVX-512` at `float64` precision.
-3. **Pure-Functional Differentiable Array API Karney (2013) Geodesic and Rhumb Solvers (Sections 5.3 and 7):** Strictly functional Python Array API 2023.12 engines featuring a branchless closed-form Cardano/trigonometric `Astroid` cubic resolvent, fixed-count 12-iteration masked Karney Newton with division-free bisection safeguards, and double-`where` singular and state-sanitization VJP guards that guarantee zero `NaN` reverse-mode automatic-differentiation gradients across all coordinate singularities.
-4. **Zero-False-Pruning Ellipsoidal Polyline Bounds (Section 6.4):** Synthesizing the exact 3-D prolate-spheroid locus of a rectifiable curve of length $L$ with Schur's Bow Lemma ($R_{\min} = b^2 / a$) yields a closed-form ECEF sagitta lower bound for geodesic polylines (without invoking geodesic inverse solvers on pruned legs) and an exact leg-length sagitta bound for spiraling polar rhumb polylines.
-5. **Edge-Case Safeguards for Ellipsoidal Geodesics and Derived Geometry (Sections 5.1, 6.1–6.2):** Prolate ($f < 0$) inverse radicand clamping in $\Lambda_{12}$ (eliminating 1-ULP domain `NaN`s) and exact Clenshaw-free spherical ($f = 0$) fast paths; Gauss-Lemma cross-track stationarity with an explicit nearer-endpoint trans-oceanic clamping rule and a $10^{-12}\ \mathrm{rad}$ oblique-spiral polar pullback; and 3-D ECEF great-circle collinearity rejection (invariant to polar longitude degeneracy) paired with a roundoff-scaled tangent-plane Newton gate for geodesic intersections.
+1. **Ellipsoidal Loxodrome–Orthodrome Intersection Theory and a Unified Four-Mode Solver without Newton Steps (Section 6.3, [13]):** Eight analytical results. These are flattening- and sheet-independent Clairaut critical-point partitioning (Theorem 1 and Remark 1), the sharp $\le 3$ crossing bound for shortest segments and its local cubic equatorial-inflection sharpness proof for all $f < 1$ (Theorem 2(b)–(c)), local quadratic tangency-splitting and cubic equatorial-inflection conditioning laws paired with $20\ \mathrm{nanometers}$ backward-error snap-band semantics (Proposition 3), the polar dichotomy between exact-meridian accumulation and near-polar uniform finiteness (Theorem 4), global existence with a stopping bound that certifies the closest crossing for $\lvert f \rvert \le 0.01$ with explicit meridian, equatorial, and parallel exclusions (Theorem 5), the first-integer rule that leaves one candidate sheet on each piece of the geodesic and at most $44$ pieces for every loxodrome (Theorem 6), and crossings as quotients of two finite sums over $16$ points of the geodesic with an error below $10^{-16}$ rad for all geodesics and all loxodromes (Proposition 7 and Theorem 8), and a single step from one point of the geodesic whose error two checks prove to be below $9 \times 10^{-18}$ rad before the step is taken (Theorem 9). Together with compensated sheet arithmetic (Remark 2) and exact $\ell_2$-optimal near-polar arc-length switching they cover finite segments, unbounded closest crossings, forward next-crossing queries, and bounded arc-length enumeration. The derivatives of every crossing with respect to all given numbers are closed formulas of the crossing (Theorem 10). On ellipsoids like the Earth the search for the closest crossing ends after half a revolution, with two exceptions (Theorem 12), and a single evaluation of both curves turns a place with five correct digits into the crossing (Theorem 11). These two theorems were added after [13].
+2. **Geodesic between Two Points without Iteration (Section 5.4):** For all flattenings $0 < f \le 1/290$, WGS84 included, one geodesic at an explicit place next to the solution gives the length and both azimuths. Pairs next to the antipode need a second geodesic. In exact arithmetic the errors of the longitude and of the length are below $3 \times 10^{-18}$ rad and $3 \times 10^{-18}$ (relative) for one geodesic, and below $10^{-18}$ rad and $10^{-21}$ for two geodesics, which serve all pairs of points.
+3. **Crossings of Two Curves of the Same Kind and Distances from Curves (Sections 6.1 and 6.2):** For two geodesics, and for the distance from a geodesic or a loxodrome, there is one equation in one unknown whose slope has a closed form. For two geodesics two samples are enough, and for $0 < f \le 1/290$ the errors of both lengths are below $4 \times 10^{-23}\,a$ in exact arithmetic, however small the angle is. Two or three geodesics give the nearest point of a geodesic, and two give that of a loxodrome, except next to the poles of these curves. Two loxodromes cross at a point with a closed form in the Mercator plane. A rule selects the nearest crossing among any number of revolutions, and two sums of six terms lead back to WGS84 with an error below $2.2 \times 10^{-18}$ rad. In lists of segments, great circles close to the geodesics show which pairs are apart before any geodesic is computed.
+4. **Lockstep Cross-ISA SIMD and Horner/Clenshaw Fusion for Karney (2013) Geodesics (Section 5.2):** Combining a fused reduced-length Clenshaw series $D_l(\varepsilon) = A_1 C_{1l}(\varepsilon) - A_2 C_{2l}(\varepsilon)$, trigonometric-free homogeneous unit-vector Newton rotations, paired Montgomery batch inversion, and 80-digit-verified minimax transcendentals ($\le 0.583\ \mathrm{ULP}$) yields $0\ \mathrm{ULP}$ bit-identity across `Scalar`, `NEON`, `AVX2+FMA`, and `AVX-512` at `float64` precision.
+5. **Pure-Functional Differentiable Array API Geodesic and Rhumb Solvers (Sections 5.3, 5.5, 5.6, and 7):** Strictly functional Python Array API 2023.12 engines, which serve JAX and, through an adapter, PyTorch. For $0 < f \le 1/290$, WGS84 included, one formula with two geodesics serves all pairs of points without iteration, and its derivatives come from the last geodesic alone. In exact arithmetic the error of the longitude is below $10^{-18}$ rad and the relative error of the length is below $10^{-21}$. On spheres the same geodesic follows in closed form. Flattenings below $0$ and above $1/290$ use Karney (2013) with a branchless closed-form Cardano/trigonometric `Astroid` cubic resolvent and a fixed-count 12-iteration masked Newton with division-free bisection safeguards. Double-`where` singular and state-sanitization VJP guards prevent `NaN` in reverse-mode automatic differentiation there. The formulas for rhumb lines and for the direct problems need no special cases, so that their derivatives are exact for parallels, meridians, and the equator, too. For PyTorch tensors in main memory the NumPy and Rust engines supply all results together with exact slopes in closed form.
+6. **Zero-False-Pruning Ellipsoidal Polyline Bounds (Section 6.4):** Synthesizing the exact 3-D prolate-spheroid locus of a rectifiable curve of length $L$ with Schur's Bow Lemma ($R_{\min} = b^2 / a$) yields a closed-form ECEF sagitta lower bound for geodesic polylines (without invoking geodesic inverse solvers on pruned legs) and an exact leg-length sagitta bound for spiraling polar rhumb polylines.
+7. **Edge-Case Safeguards for Ellipsoidal Geodesics and Derived Geometry (Sections 5.1, 6.1–6.2):** Prolate ($f < 0$) inverse radicand clamping in $\Lambda_{12}$ (eliminating 1-ULP domain `NaN`s) and exact Clenshaw-free spherical ($f = 0$) fast paths; an explicit nearest-point rule for cross-track distances from long segments and a $10^{-12}\ \mathrm{rad}$ oblique-spiral polar pullback; and great-circle collinearity rejection (invariant to polar longitude degeneracy) for geodesic intersections.
 
 ---
 
@@ -31,13 +33,13 @@ All symbols below are unified across this document, [Conventions & Recipes](conv
 
 | Symbol | Definition | WGS84 Value / Domain |
 | :--- | :--- | :--- |
-| $\mathcal{E}(a, f)$ | Ellipsoid of revolution with equatorial semi-major axis $a > 0$ and flattening $f$ | $a = 6\,378\,137.0\ \mathrm{m}$, $1/f = 298.257223563$; $\lvert f \rvert < 1$ (theorems), $\lvert f \rvert \le 0.01$ (order-6 solvers) |
+| $\mathcal{E}(a, f)$ | Ellipsoid of revolution with equatorial semi-major axis $a > 0$ and flattening $f$ | $a = 6\,378\,137.0\ \mathrm{m}$, $1/f = 298.257223563$; $f < 1$ (theorems), $\lvert f \rvert \le 0.01$ (order-6 solvers) |
 | $b$ | Polar semi-minor axis, $b = a(1 - f)$ | $b \approx 6\,356\,752.314245\ \mathrm{m}$ |
 | $e,\; e',\; \tilde{e}$ | First eccentricity ($e^2 = f(2 - f)$), second eccentricity ($e'^2 = e^2 / (1 - e^2)$), and prolate parameter $\tilde{e} = \sqrt{-e^2}$ ($f < 0$) | $e^2 \approx 6.69437999014 \times 10^{-3}$ |
 | $n$ | Third flattening, $n = f / (2 - f)$ | $n \approx 1.67922038638 \times 10^{-3}$ |
 | $R_q$ | Rectifying radius of the meridian ellipse | $R_q \approx 6\,367\,449.145823415\ \mathrm{m}$ |
 | $M(\phi),\; N(\phi),\; R_\parallel(\phi)$ | Meridional radius of curvature, prime-vertical radius of curvature, and parallel circle radius $N(\phi)\cos\phi = a\cos\beta$ | meters ($\mathrm{m}$) |
-| $m(\phi),\; \Delta m_{12},\; \bar{R}$ | Meridional arc length from the equator ($R_q\mu(\phi)$), meridional arc increment $m(\phi_2) - m(\phi_1) = R_q\mu_{12}$ (Sec. 6.3.8; written $m_{12}$ in [13]), and divided-difference mean parallel radius $R_q\lvert\mu_{12}/\psi_{12}\rvert = \Delta m_{12}/\psi_{12}$ | meters ($\mathrm{m}$) |
+| $m(\phi),\; \Delta m_{12},\; \bar{R}$ | Meridional arc length from the equator ($R_q\mu(\phi)$), meridional arc increment $m(\phi_2) - m(\phi_1) = R_q\mu_{12}$ (Sec. 6.3.9; written $m_{12}$ in [13]), and divided-difference mean parallel radius $R_q\lvert\mu_{12}/\psi_{12}\rvert = \Delta m_{12}/\psi_{12}$ | meters ($\mathrm{m}$) |
 | $c^2,\; A_0$ | Authalic radius squared and total ellipsoid surface area $4\pi c^2$ | $c^2 \approx 4.0589732499 \times 10^{13}\ \mathrm{m}^2$, $A_0 \approx 5.1006562172 \times 10^{14}\ \mathrm{m}^2$ |
 | $R_1,\; R_{\min}$ | IUGG mean radius $(2a + b)/3$ and polar radius of curvature $b^2/a$ | $R_1 \approx 6\,371\,008.7714\ \mathrm{m}$, $R_{\min} \approx 6\,335\,439.327\ \mathrm{m}$ |
 | $\phi,\; \beta,\; \chi,\; \mu,\; \xi$ | Geodetic, parametric (reduced), conformal, rectifying, and authalic latitudes | $[-\pi/2,\; +\pi/2]\ \mathrm{rad}$ |
@@ -49,7 +51,7 @@ All symbols below are unified across this document, [Conventions & Recipes](conv
 | $\sigma,\; \sigma_1,\; \sigma_{12},\; \omega$ | Auxiliary-sphere arc length from northward equatorial crossing, initial arc, arc increment, and spherical longitude | $\sigma, \sigma_{12} \in \mathbb{R}$ |
 | $k,\; k_{\mathrm{geod}}^2,\; \varepsilon$ | Unwrapped Mercator sheet wrap index ($k \in \mathbb{Z}$), Karney's auxiliary parameter $e'^2\cos^2\alpha_0$, and Karney expansion parameter | $k \in \mathbb{Z}$, $\lvert \varepsilon \rvert \ll 1$ |
 | $F_k(\sigma_{12}),\; K(\sigma)$ | Mercator sheet residual on sheet $k$ and continuous sheet coordinate $F_0(\sigma) / (2\pi\cos\alpha_r)$ | $\mathbb{R}$ |
-| $q,\; \theta_c,\; \mathcal{C}$ | Clairaut ratio $\tan\alpha_0\cot\alpha_r$, critical angle $\arccos(q) \in (0, \pi)$, and set of interior critical knots | $q \in \mathbb{R}$, $\mathcal{C} \subset (\sigma_{\mathrm{lo}}, \sigma_{\mathrm{hi}})$ |
+| $q,\; \theta_c,\; \mathcal{C}$ | Clairaut ratio $\tan\alpha_0\cot\alpha_r$, critical angle $\arccos(q) \in (0, \pi)$, and set of interior critical points | $q \in \mathbb{R}$, $\mathcal{C} \subset (\sigma_{\mathrm{lo}}, \sigma_{\mathrm{hi}})$ |
 | $s,\; s_{12},\; s_g,\; s_r,\; m_{12},\; L,\; J$ | Arc length, leg length, signed geodesic/loxodrome arc lengths, geodesic reduced length $m_{12}$ (Sec. 5, e.g., Eq. (25b); distinct from meridional arc increment $\Delta m_{12}$), segment length, and proximity objective $J = \lvert s_g \rvert + \lvert s_r \rvert$ | meters ($\mathrm{m}$) |
 | $S_{12}$ | Signed ellipsoidal area under a geodesic or rhumb segment | square meters ($\mathrm{m}^2$) |
 | $\epsilon$ | Loxodrome bearing clearance from due East/West, $\epsilon = \lvert\pi/2 - \lvert\alpha_r\rvert\rvert = \arcsin\lvert\cos\alpha_r\rvert$ | $(0,\; \pi/2]\ \mathrm{rad}$ |
@@ -61,7 +63,7 @@ All symbols below are unified across this document, [Conventions & Recipes](conv
 
 ## 1. Reference Ellipsoid Geometry and Sixth-Order Series
 
-An ellipsoid of revolution $\mathcal{E}(a, f)$ is parameterized by its equatorial semi-major axis $a > 0$ and flattening $f$ ($\lvert f \rvert < 1$ for all geometric theorems in Section 6.3, and $\lvert f \rvert \le 0.01$ in the order-6 numerical solvers, encompassing oblate $f > 0$, spherical $f = 0$, and prolate $f < 0$ bodies). Following Karney [1], the derived ellipsoid parameters and principal curvature radii are:
+An ellipsoid of revolution $\mathcal{E}(a, f)$ is parameterized by its equatorial semi-major axis $a > 0$ and flattening $f$ ($f < 1$ for all geometric theorems in Section 6.3, and $\lvert f \rvert \le 0.01$ in the order-6 numerical solvers, encompassing oblate $f > 0$, spherical $f = 0$, and prolate $f < 0$ bodies). Following Karney [1], the derived ellipsoid parameters and principal curvature radii are:
 
 $$
 n = \frac{f}{2 - f}
@@ -121,7 +123,7 @@ $$
 
 where the six rational coefficient triangles $c_{\zeta\eta,\,l,j} \in \mathbb{Q}$ correspond to the six ordered pairs $(\chi,\phi)$, $(\phi,\chi)$, $(\mu,\phi)$, $(\phi,\mu)$, $(\mu,\chi)$, and $(\chi,\mu)$.
 
-**Truncation Error and Spherical Limit.** On WGS84, $a n^7 \approx 0.24\ \mathrm{picometers} \ll 1\ \mathrm{nanometer}$ ($10^{-9}\ \mathrm{m}$), so sixth-order truncation lies more than four orders of magnitude below a single IEEE 754 `float64` unit in the last place (ULP) at planetary distances ($1\ \mathrm{ULP} \approx 3.73\ \mathrm{nanometers}$ at $20\,000\ \mathrm{km}$), eliminating elliptic integrals and iterative inversions entirely. Across arbitrary ellipsoids with $\lvert f \rvert \le 0.01$, $O(n^6)$ truncation remains bounded within $68.9\ \mathrm{nanometers}$ for standard rhumb/geodesic conversions (and for loxodrome–orthodrome intersections, the closed-form isometric latitude in Section 6.3.1 removes the $11.3\ \mathrm{nanometers}$ $C_{\chi\phi}$ truncation floor completely). In the exact spherical limit ($f = 0$), all coefficients vanish identically ($\beta = \chi = \mu = \xi = \phi$ and $R_q = c = a$), and both rhumb and geodesic solvers dispatch to exact Clenshaw-free spherical paths.
+**Truncation Error and Spherical Limit.** On WGS84, $a n^7 \approx 0.24\ \mathrm{picometers} \ll 1\ \mathrm{nanometer}$ ($10^{-9}\ \mathrm{m}$), so sixth-order truncation lies more than four orders of magnitude below a single IEEE 754 `float64` unit in the last place (ULP) at planetary distances ($1\ \mathrm{ULP} \approx 3.73\ \mathrm{nanometers}$ at $20\,000\ \mathrm{km}$), eliminating elliptic integrals and iterative inversions entirely. Across arbitrary ellipsoids with $\lvert f \rvert \le 0.01$, $O(n^6)$ truncation remains bounded within $68.9\ \mathrm{nanometers}$ for standard rhumb/geodesic conversions (and for loxodrome–orthodrome intersections, the closed-form isometric latitude in Section 6.3.1 removes the $9.5\ \mathrm{nanometers}$ $C_{\chi\phi}$ truncation floor completely). In the exact spherical limit ($f = 0$), all coefficients vanish identically ($\beta = \chi = \mu = \xi = \phi$ and $R_q = c = a$), and both rhumb and geodesic solvers dispatch to exact Clenshaw-free spherical paths.
 
 ---
 
@@ -413,7 +415,9 @@ and is evaluated by the even-cosine $2 \times 2$ divided-difference Clenshaw rec
 1. **Pure-Python / NumPy (`get_geodesic_backend() == "numpy"`):** Zero-`pyproj` exact scalar `math` and L2-tiled (`TILE = 16_384`) vectorized NumPy implementation (`src/dromic/_geodesic_numpy.py`), active by default whenever neither `dromic-rs` nor optional `pyproj` is installed (or explicitly via `set_backend("numpy")` / `set_geodesic_backend("numpy")`).
 2. **Optional `pyproj.Geod` (`"pyproj"`):** Strictly optional backend/reference delegating to public `pyproj.Geod` methods (PROJ's C port of GeographicLib, lazily imported on first geodesic call when selected or auto-selected as fallback without `dromic-rs`), with automatic native fallback on prolate ($f < 0$) edge cases where upstream PROJ can emit `NaN` on non-FMA x86-64 hosts.
 3. **Optional Native Rust Multi-ISA SIMD (`"rust"`):** Automatically active on import whenever `dromic-rs` is installed, executing all geodesic, polygon, matrix, and spatial queries natively in pure Rust SIMD with zero `pyproj` import.
-4. **Python Array API (`src/dromic/_geodesic_array_api.py`):** Automatic pure-functional dispatch for JAX, PyTorch, CuPy, Dask, and `array-api-strict` tensors (Section 5.3).
+4. **Python Array API (`src/dromic/_geodesic_array_api.py`):** Pure functions for arrays of JAX, `array-api-strict`, and other libraries with `__array_namespace__`, and for PyTorch tensors on other devices or with derivatives (Sections 5.3, 5.5, and 5.6).
+
+For $0 < f \le 1/290$, which includes WGS84, the geodesic between two points follows without iteration, by Section 5.4 in the NumPy and Rust engines and by Section 5.5 in the Array API engine. On WGS84 the Rust engine also has a formula of its own for the direct problem (Section 5.4). Sections 5.1 and 5.2 describe Karney's series, which serve the direct problem in all other cases, and his Newton iteration for the inverse problem, which serves all other flattenings.
 
 ### 5.1 Auxiliary-Sphere Mapping, Order-6 Integral Series, and Prolate/Spherical Safeguards
 
@@ -505,7 +509,7 @@ The native Rust engine compiles portable vector kernels for `AVX-512` (8-lane), 
 
 **Bounded-Domain Remez/Estrin Transcendentals.** `sincos`, `tan`, `ln`, `asinh`, and `atan2` operate on folded bounded domains using 80-digit-verified minimax polynomials (`scripts/derive_simd_coeffs.py --check`), achieving $\le 0.583\ \mathrm{ULP}$ max error across $1\,048\,576$-point sweeps against a 106-bit double-double oracle.
 
-**Branchless SIMD Geodesic Direct.** Evaluates FMA Clenshaw recurrences on $C_1, C'_1, C_2, C_3$ without lane branching, falling back per-lane to the exact scalar kernel only when $\lvert \phi_{1,\mathrm{deg}} \rvert > 89.9^\circ$, $\lvert \lambda_{1,\mathrm{deg}} \rvert > 360^\circ$, $\lvert \alpha_{1,\mathrm{deg}} \rvert > 360^\circ$, $s_{12} = 0$, $\lvert s_{12} \rvert > 4b$, or inputs are non-finite.
+**Branchless SIMD Geodesic Direct.** On WGS84 the end point follows from a single place of the geodesic (Section 5.4, Eq. (27kb)). For other ellipsoids the kernel evaluates FMA Clenshaw recurrences on $C_1, C'_1, C_2, C_3$ without lane branching. Both versions fall back per lane to the exact scalar kernel only when $\lvert \lambda_{1,\mathrm{deg}} \rvert > 360^\circ$, $\lvert \alpha_{1,\mathrm{deg}} \rvert > 360^\circ$, $s_{12} = 0$, $\lvert s_{12} \rvert > 4b$, the end lies next to a pole, or inputs are non-finite. The version for other ellipsoids also does so for $\lvert \phi_{1,\mathrm{deg}} \rvert > 89.9^\circ$.
 
 **Lockstep Masked-Newton SIMD Geodesic Inverse.** Fast-path lanes ($\sin\sigma_{12} \ge 10^{-4}$, non-antipodal, non-polar, non-equatorial) execute a lockstep masked Newton loop on the longitude residual $v = \lambda_{12}(\alpha_1) - \lambda_{12}^{\mathrm{target}}$ (with seamless masked scalar `Astroid` fallback on excluded lanes). Two algebraic reductions eliminate redundant Clenshaw work and transcendental calls inside the iteration:
 
@@ -539,7 +543,9 @@ Active lanes retire as soon as $\lvert v \rvert \le 10^{-13}$ and $\lvert p \rve
 
 ### 5.3 Pure-Functional Differentiable Array API Geodesic Formulation
 
-To support JIT-compiled accelerators (JAX, PyTorch, CuPy, Dask) and exact reverse-mode automatic differentiation without host synchronization (`.item()`), in-place mutation, or data-dependent control flow, `src/dromic/_geodesic_array_api.py` reformulates Karney (2013) [3] strictly within Python Array API 2023.12 primitives.
+To support JIT-compiled accelerators (JAX, PyTorch) and exact reverse-mode automatic differentiation without host synchronization (`.item()`), in-place mutation, or data-dependent control flow, `src/dromic/_geodesic_array_api.py` reformulates Karney (2013) [3] strictly within Python Array API 2023.12 primitives.
+
+The direct problem is solved this way for all ellipsoids. For $0 < f \le 1/290$, WGS84 included, the geodesic between two points comes from the two geodesics of Section 5.5 instead. On spheres the place of the last geodesic is known, so one is enough. The start and the Newton steps below serve only the flattenings below $0$ and above $1/290$.
 
 **Branchless Closed-Form Astroid Cubic Resolvent.** For near-antipodal lanes ($\cos\sigma_{12}^{(0)} < 0$ and $\sin\sigma_{12}^{(0)} < 6\lvert n \rvert\pi\cos^2\beta_1$), Karney's depressed quartic in astroid coordinates $(x_a, y_a)$ is solved across all lanes simultaneously via its cubic resolvent parameters:
 
@@ -597,6 +603,310 @@ $$
 
 where $z \equiv (y = 0 \land x = 0)$, with analogous double-`where` guards on `hypot`, vector normalization, and `cbrt`. In addition, non-antipodal lanes are sanitized to $O(1)$ dummy coordinates before entering the `Astroid` block (preventing $1/\cos^2\beta_1$ polar overflow), and non-oblique lanes (coincident, polar, meridian, equatorial, and short-line) are substituted with a well-conditioned oblique dummy pair before entering the 12-iteration Newton loop. Across WGS84, spherical, oblate, and prolate ellipsoids ($\lvert f \rvert \le 0.01$), the Array API engine achieves $\le 15\ \mathrm{nanometers}$ distance accuracy in `float64` with zero `NaN` or `Inf` gradients across all singular regimes in both `float64` and `float32`.
 
+### 5.4 Geodesic between Two Points without Iteration (Original)
+
+For all flattenings $0 < f \le 1/290$, which include WGS84, GRS80, and all other reference ellipsoids in current use for the Earth, the Rust and NumPy engines solve the inverse problem without iteration (`dromic-core/src/geodesic/inverse_samples.rs`, `src/dromic/_inverse_samples.py`). The Array API engine uses the related formula of Section 5.5, and Karney's method serves all other flattenings. The companion theory paper contains the proofs of this section, and `paper/inverse_bound.py` proves their inequalities in ball arithmetic.
+
+**One unknown angle.** Let $\beta_1, \beta_2$ be the reduced latitudes of the points, $\lambda_{12} \in [0, \pi]$ the difference of their longitudes, and $\omega \in [0, \pi]$ the difference of the longitudes on the auxiliary sphere. All other quantities are elementary functions of $\omega$, among them
+
+$$
+\cos\sigma_{12} = \sin\beta_1\sin\beta_2 + b\cos\omega, \qquad
+S = \sin\alpha_0 = \frac{b\sin\omega}{\sin\sigma_{12}}, \qquad
+b = \cos\beta_1\cos\beta_2
+\tag{27d}
+$$
+
+With $w = \sqrt{1 - e^2\cos^2\beta}$ and integrals over the arc between the points, the difference of the longitudes on the ellipsoid and the length are
+
+$$
+\lambda(\omega) = \omega - \Gamma(\omega), \qquad
+\Gamma(\omega) = e^2 S\int\frac{d\sigma}{1 + w}, \qquad
+s(\omega) = a\int w\,d\sigma
+\tag{27e}
+$$
+
+and the inverse problem is the equation $\lambda(\omega) = \lambda_{12}$.
+
+**One geodesic for the length.** Let $\varepsilon = e^2/2$, $q = S\sigma_{12}$, and $K = S\int\cos^2\beta\,d\sigma$ as functions of $\omega$, with primes for derivatives by $\omega$. The first terms of the expansion of $\omega - \lambda_{12}$ in powers of $e^2$ have a closed form at $\omega = \lambda_{12}$,
+
+$$
+v_0 = \varepsilon\left(q + \tfrac12\varepsilon K\right)\left(1 + \varepsilon q' + \varepsilon^2\left(q'^2 + \tfrac12 q q''\right)\right)
+\tag{27f}
+$$
+
+The arc for $\omega_0 = \lambda_{12} + v_0$ misses the given longitude only by $\delta = \lambda_{12} - \lambda(\omega_0) = \Gamma(\omega_0) - v_0 = O(e^6)$. If the second point moves along its parallel, the length changes at the rate $ds/d\lambda = aS$, by the first variation of the arc length and Clairaut's relation. Hence
+
+$$
+s_{12} \approx a\left(\int\left(w + \frac{e^2S^2}{1 + w}\right)d\sigma - Sv_0 + \tfrac12 S'\left(1 + \varepsilon q'\right)\delta^2\right)
+\tag{27g}
+$$
+
+where all quantities except for $q'$ belong to $\omega_0$. The equation $\lambda(\omega) = \lambda_{12}$ is not solved for the length.
+
+**The same geodesic for the azimuths.** The azimuths depend on $\omega$ itself, and here the slope of $\lambda(\omega)$ is needed. If the geodesic turns about the first point, its end moves by the reduced length $m_{12}$ per unit of the angle on the ellipsoid and by $\sin\sigma_{12}$ on the auxiliary sphere. Both displacements are divided by the same factor if the end point returns to its parallel. The slope is therefore
+
+$$
+\lambda'(\omega) = \frac{m_{12}}{a\sin\sigma_{12}}
+\tag{27h}
+$$
+
+and Taylor's formula at $\omega_0$ gives the solution
+
+$$
+\omega \approx \omega_0 + \tau + \frac{\varepsilon q''}{2\lambda'}\,\tau^2, \qquad
+\tau = \frac{\delta}{\lambda'}
+\tag{27i}
+$$
+
+where $\varepsilon q''$ is the leading term of the second derivative of $\Gamma$. One geodesic thus gives the length and both azimuths.
+
+**Two geodesics next to the antipode.** Pairs with $16\,(1 + \cos\sigma_{12}) < b$ at $\omega = \lambda_{12}$, whose arcs are longer than $159^\circ$, start at the center of Eq. (27m), which solves the astroid's equation of degree four [3]. The step of Eq. (27n) leads from there to the place of a second geodesic, and the same step gives the results. If the latitudes are opposite and the points lie almost at two consecutive vertices of a geodesic, $\lambda(\omega)$ is stationary at the solution, and rounding errors could make a step arbitrarily large. A step of more than $1/512$ of the distance from the antipode is therefore left out. The place is then as accurate as the input allows.
+
+**Error bound.** For all pairs of points and all $0 < f \le 1/290$ the results satisfy
+
+$$
+\lvert\lambda(\omega) - \lambda_{12}\rvert < 3 \times 10^{-18}, \qquad
+\lvert\Delta s_{12}\rvert < 3 \times 10^{-18}\,s_{12}
+\tag{27j}
+$$
+
+in exact arithmetic. On the Earth the geodesic thus passes the second point at less than `0.02 nanometers`, and the error of the length is less than `0.07 nanometers`.
+
+**Evaluation in binary64.** The integrands of Eq. (27e) depend on $\sin^2\beta$ alone. Polynomials in $\sin^2\beta$ of degree five replace them, degree two suffices for the slope, and a recurrence gives the integrals of the powers. With these polynomials both errors stay below $10^{-17}$ for all pairs, as the same script proves. All small differences are formed without cancellation, for example
+
+$$
+\sin(\beta_2 - \beta_1) = \frac{(1 - f)\sin(\phi_2 - \phi_1)}{\sqrt{(1 - e^2\sin^2\phi_1)(1 - e^2\sin^2\phi_2)}}
+\tag{27k}
+$$
+
+so that short geodesics have small relative errors, too. If $\lambda_{12} > 90^\circ$, the antipode of the second point takes its place in these formulas. For points farther apart, with $\lvert\cos\omega\rvert < 1/2$, the Rust engine computes the azimuths from the cosine of $\lambda_{12}$ itself, whose rounding error is smaller there. The formulas are symmetric in the two points, which makes distance matrices exactly symmetric. Every pair needs the same operations, except for those next to the antipode, so that all lanes of a vector register finish at the same time. Reduced length, geodesic scales, and the area under the geodesic follow from the computed arc.
+
+**Proved bound with all rounding errors.** The bounds above hold in exact arithmetic. For the distance of the Rust engine on WGS84 the rounding errors are bounded, too. If the latitudes are at most $90^\circ$ and the longitudes at most $360^\circ$ in absolute value, every computed distance $\bar s_{12}$ satisfies
+
+$$
+\lvert\bar s_{12} - s_{12}\rvert < 8.5\ \text{nanometers} \quad\text{and}\quad \lvert\bar s_{12} - s_{12}\rvert < 2.5 \times 10^{-15}\,s_{12}
+\tag{27ka}
+$$
+
+Only distances below $10^{-35}$ m are left out, for which the engine returns zero. The proof is about the program itself (`paper/rounding_bound.py`). The error of the result is a weighted sum of the rounding errors of all operations, and the weights are derivatives of the result. The Rust program in `paper/rounding_bound/` compiles the source code of the solver with a number type that stands for a whole interval, so one run bounds all weights for a box of pairs of points at once. The boxes are divided until each of them satisfies Eq. (27ka). About 8.3 million boxes cover all pairs, which takes about 20 minutes on two processor cores. The same script compares the declared errors of the elementary functions, one million audited pairs, and 5,000 exact lengths with the assumptions of the proof. The bound belongs to these operations in this order, so the script has to run again after every change of them.
+
+**The end point of a geodesic from one place.** The direct problem asks for the arc $\sigma$ with $s = a\,I(\sigma)$, where $I$ is the integral of $w$ over the arc. Eq. (22) solves this equation by a series for the inverse function. On WGS84 the Rust engine needs a single place instead (`dromic-core/src/geodesic/direct_sample.rs`). Let $u$ be the arc for which a circle with the mean value of $w$ has the length $s$. It differs from $\sigma$ by less than 0.0017. All derivatives of the inverse function at $I(u)$ have closed forms, because $w^2$ is a linear function of $\sin^2\beta$. With $p_1 = w'/w$ and $p_2 = w''/w$ at $u$, Taylor's formula gives
+
+$$
+\sigma = u + q - \frac{p_1}{2}\,q^2 + \left(\frac{p_1^2}{2} - \frac{p_2}{6}\right)q^3 + p_1\left(\frac16 + \frac{13}{24}\,p_2\right)q^4, \qquad
+q = \frac{s/a - I(u)}{w(u)}
+\tag{27kb}
+$$
+
+with an error below $10^{-17}$ for all lengths up to $4b$ (`paper/inverse_bound.py`), which is less than `0.07 nanometers` on the Earth. The longitude follows from Eq. (27e). The defect $s/a - I(u)$ contains only small terms, so the arc has hardly any rounding error of its own. The latitude, the longitude, and the azimuth of the end point are arctangents that share one division, and each of them is rounded only once at the end. The same formula gives the points of a prepared line (`GeodesicLine`, `geodesic_intermediate`), for which everything that belongs to the start is computed once.
+
+### 5.5 One Formula for All Pairs of Points (Original)
+
+GPUs and compilers such as XLA treat all elements of an array alike, so they would have to evaluate both cases of Section 5.4 for every pair. The Array API version (`src/dromic/_inverse_array_api.py`) therefore uses one formula with the same operations for all pairs of points and all $0 < f \le 1/290$. It consists of two geodesics. The companion theory paper contains the proof, the proof assistant AnTT has verified it, and `paper/inverse_bound.py` computes its numbers in ball arithmetic.
+
+**The first place.** Let $\omega_*$ be the solution of $\lambda(\omega) = \lambda_{12}$. An explicit center $\omega_{\mathrm{c}}$ approximates it, and a scale $W$ measures its distance from $\omega_*$, which is less than $0.0053\,W$. For most pairs the first terms of Eq. (27f) are sufficient,
+
+$$
+\omega_{\mathrm{c}} = \lambda_{12} + v_1, \qquad
+v_1 = \varepsilon q\,(1 + \varepsilon q'), \qquad
+W = 2v_1
+\tag{27l}
+$$
+
+If $\lambda_{12} > 90^\circ$ and $8\sin^2\sigma_{12} < b^2$ at $\omega = \lambda_{12}$, the second point lies next to the antipode of the first one. Let $\hat\lambda = \pi - \lambda_{12}$ and $g = \lvert\sin\beta_1 + \sin\beta_2\rvert / b$, let $\varpi$ be the longitude that is missing after half a revolution for $\sin\alpha_0 = \sqrt b$, and let $z$ be the positive root of the astroid's equation [3] $z^4 + 2z^3 + (1 - x^2 - y^2)z^2 - 2y^2z - y^2 = 0$ with $x = \hat\lambda/\varpi$ and $y = (1 - \varepsilon b)\,g/\varpi$. Then
+
+$$
+\omega_{\mathrm{c}} = \pi - \hat\omega_{\mathrm{c}}, \qquad
+\hat\omega_{\mathrm{c}} = \frac{\hat\lambda\,z}{(1 - \varepsilon b)(1 + z)}, \qquad
+W = \tfrac14\sqrt{\hat\omega_{\mathrm{c}}^2 + g^2}
+\tag{27m}
+$$
+
+**One step.** The geodesic that belongs to a place $\bar\omega$ misses the longitude $\delta = \lambda_{12} - \lambda(\bar\omega)$. With the slope (27h), Taylor's formula at $\bar\omega$ gives the results,
+
+$$
+s_{12} \approx a\left(\int\left(w + \frac{e^2S^2}{1 + w}\right)d\sigma + S\,(\lambda_{12} - \bar\omega) + \frac{S'}{2\lambda'}\,\delta^2\right), \qquad
+\omega \approx \bar\omega + \theta + \frac{\varepsilon q''}{2\lambda'}\,\theta^2, \quad \theta = \frac{\delta}{\lambda'}
+\tag{27n}
+$$
+
+**Two geodesics.** The step (27n) from $\bar\omega = \omega_{\mathrm{c}}$ gives a better place. A second step from there gives the results. This resembles Newton's method, but the start is explicit, there are two steps for every pair of points, and the error is known in advance. A small error of the first geodesic only changes the place of the second one, so a polynomial with a relative error of $2 \times 10^{-12}$ gives its arc. In the second step the code uses the second derivative of $\Gamma$ with nine digits in place of its leading term $\varepsilon q''$.
+
+**Error bound.** For all pairs of points the second step meets the given longitude to within $10^{-18}$ rad in exact arithmetic, and the relative error of the length is below $10^{-21}$. The place of the last geodesic may be rounded, because its error enters only in the third order.
+
+**Four samples instead of the first geodesic.** The first version of this formula took the place from four Chebyshev points $\omega_{\mathrm{c}} + Wt_j$ as the quotient of two sums of Proposition 7,
+
+$$
+\bar\omega = \omega_{\mathrm{c}} + W\,\frac{\sum_j w_j t_j / F(\omega_{\mathrm{c}} + W t_j)}{\sum_j w_j / F(\omega_{\mathrm{c}} + W t_j)}, \qquad
+t_j = \frac{\cos\chi_j}{128}, \quad w_j = (-1)^j\sin\chi_j, \quad \chi_j = \frac{(2j - 1)\pi}{8}, \quad 1 \le j \le 4
+\tag{27o}
+$$
+
+with $F(\omega) = \lambda_{12} - \lambda(\omega)$. This place satisfies $\lvert\bar\omega - \omega_*\rvert < 3.1 \times 10^{-10}\,W$, and one step from it has errors below $10^{-24}$ rad and $10^{-30}$. One geodesic with its slope takes less time than four samples, and its accuracy is sufficient for double precision.
+
+**Points at two vertices.** For opposite latitudes and the longitudes of two consecutive vertices, $m_{12}$ and $\lambda'$ are zero at the solution. Rounding errors could then make $\theta$ arbitrarily large. A step of more than $1/512$ of the distance from the antipode is left out. The results are those for a latitude that differs from the given one by less than half a unit in the last place.
+
+**Derivatives.** The error of the length in Eq. (27n) is of the third order in $\bar\omega - \omega_*$. For a fixed place, Eq. (27n) therefore has the derivatives of the exact solution, except for terms of the second order. Automatic differentiation treats $\bar\omega$ as a constant, so that only the last geodesic takes part. The code makes the place constant by rounding it through integers, which needs no function outside of the standard. The factors of $\delta^2$ and $\theta^2$ are constants for the same reason. First derivatives are exact to rounding errors, and so are the second derivatives of the length for most pairs of points. Those of the azimuths have about as many correct digits as the curvature. Section 4 of [Accuracy & Benchmarks](accuracy.md) contains the measured errors.
+
+### 5.6 Derivatives
+
+Methods that improve a path or a model in small steps need the derivatives of lengths, azimuths, and end points with respect to the coordinates. Automatic differentiation of the Array API versions supplies them. For PyTorch tensors in main memory, the NumPy and Rust engines supply them in closed form, together with the results.
+
+**Slopes of a geodesic between two points.** Let $M(\phi) = a(1 - e^2)(1 - e^2\sin^2\phi)^{-3/2}$ be the radius of curvature of the meridian. Let $m_{12}$ be the reduced length of the geodesic, and let $M_{12}$ and $M_{21}$ be its scales [3]. The radius of the parallel through point $i$ is $a\cos\beta_i$. Closed forms for all slopes then follow from classical results. The first variation of the length and Clairaut's relation give
+
+$$
+\frac{\partial s_{12}}{\partial\phi_1} = -M(\phi_1)\cos\alpha_1, \qquad
+\frac{\partial s_{12}}{\partial\phi_2} = M(\phi_2)\cos\alpha_2, \qquad
+\frac{\partial s_{12}}{\partial\lambda_2} = a\cos\beta_1\sin\alpha_1
+\tag{27p}
+$$
+
+If one end of the geodesic moves by a small distance $d$ across it, the azimuth at the other end turns by $d/m_{12}$. The azimuth at the moved end turns by this times the scale $M_{12}$ (first point) or $M_{21}$ (second point), if the end moves along a meridian, where north keeps its direction. For shifts along parallels the first statement is sufficient, because all results depend on the difference of the longitudes alone. Hence
+
+$$
+\begin{aligned}
+\frac{\partial\alpha_1}{\partial\phi_1} &= \frac{M_{12}M(\phi_1)\sin\alpha_1}{m_{12}}, &
+\frac{\partial\alpha_1}{\partial\phi_2} &= -\frac{M(\phi_2)\sin\alpha_2}{m_{12}}, &
+\frac{\partial\alpha_1}{\partial\lambda_2} &= \frac{a\cos\beta_2\cos\alpha_2}{m_{12}}, \\
+\frac{\partial\alpha_2}{\partial\phi_1} &= \frac{M(\phi_1)\sin\alpha_1}{m_{12}}, &
+\frac{\partial\alpha_2}{\partial\phi_2} &= -\frac{M_{21}M(\phi_2)\sin\alpha_2}{m_{12}}, &
+\frac{\partial\alpha_2}{\partial\lambda_2} &= \frac{a\cos\beta_1\cos\alpha_1}{m_{12}}
+\end{aligned}
+\tag{27q}
+$$
+
+The derivatives with respect to $\lambda_1$ are the opposite of those with respect to $\lambda_2$. All terms on the right belong to the solution of Section 5.4, and none of them is a small difference of large terms. The formulas hold for all ellipsoids. On spheres and for $f < 0$ or $f > 1/290$ the engines take the same quantities from their other solutions of the inverse problem.
+
+**Slopes of the end of a geodesic.** The same quantities give the slopes of the direct problem. If the start moves to the north by a small distance $d$, the direction of north does not turn. The end moves by $d\cos\alpha_1$ along the geodesic, and by $d\,M_{12}\sin\alpha_1$ to its left. If the azimuth $\alpha_1$ grows by a small angle $\delta$, the end moves by $m_{12}\,\delta$ to the right. The components of these motions to the north and to the east are the slopes of the latitude and of the longitude,
+
+$$
+\begin{aligned}
+\frac{\partial\phi_2}{\partial\phi_1} &= \frac{M(\phi_1)}{M(\phi_2)}\bigl(\cos\alpha_1\cos\alpha_2 + M_{12}\sin\alpha_1\sin\alpha_2\bigr), &
+\frac{\partial\phi_2}{\partial\alpha_1} &= -\frac{m_{12}\sin\alpha_2}{M(\phi_2)}, &
+\frac{\partial\phi_2}{\partial s_{12}} &= \frac{\cos\alpha_2}{M(\phi_2)}, \\
+\frac{\partial\lambda_2}{\partial\phi_1} &= \frac{M(\phi_1)}{a\cos\beta_2}\bigl(\cos\alpha_1\sin\alpha_2 - M_{12}\sin\alpha_1\cos\alpha_2\bigr), &
+\frac{\partial\lambda_2}{\partial\alpha_1} &= \frac{m_{12}\cos\alpha_2}{a\cos\beta_2}, &
+\frac{\partial\lambda_2}{\partial s_{12}} &= \frac{\sin\alpha_2}{a\cos\beta_2}
+\end{aligned}
+\tag{27r}
+$$
+
+The azimuth at the end turns with the geodesic, and with the direction of north, which turns by $\sin\phi_2$ times the change of the longitude:
+
+$$
+\frac{\partial\alpha_2}{\partial\phi_1} = -M(\phi_1)\sin\alpha_1\frac{\partial M_{12}}{\partial s_{12}} + \sin\phi_2\frac{\partial\lambda_2}{\partial\phi_1}, \qquad
+\frac{\partial\alpha_2}{\partial\alpha_1} = M_{21} + \sin\phi_2\frac{\partial\lambda_2}{\partial\alpha_1}, \qquad
+\frac{\partial\alpha_2}{\partial s_{12}} = \sin\phi_2\frac{\partial\lambda_2}{\partial s_{12}}
+\tag{27s}
+$$
+
+With $w_i = \sqrt{1 + k^2\sin^2\sigma_i}$ and Karney's integral $J_{12} = \int_{\sigma_1}^{\sigma_2} k^2\sin^2\sigma\,(1 + k^2\sin^2\sigma)^{-1/2}\,d\sigma$ [3], the derivative of the scale is
+
+$$
+\frac{\partial M_{12}}{\partial s_{12}} = -\frac{w_1\cos\sigma_1\sin\sigma_2 - w_2\sin\sigma_1\cos\sigma_2 - J_{12}\sin\sigma_1\sin\sigma_2}{b\,w_1 w_2}
+$$
+
+The direct problem computes the arcs $\sigma_1$ and $\sigma_2$ anyway, so the slopes cost only a few operations more. They hold for all ellipsoids and for all lengths.
+
+**Formulas without special cases.** Automatic differentiation follows the operations that a program carries out. If a program replaces the azimuth between two points of the same latitude by the constant $90^\circ$, the value is right, but its derivative becomes zero. The Array API versions of the rhumb lines and of the direct problems therefore use formulas that need no such replacement.
+
+For a rhumb line let $q = \chi_{12}/\psi_{12}$. This is the mean of $\cos\chi$ along the line with respect to the isometric latitude. With the harmonic mean $h$ of $\cos\chi_1$ and $\cos\chi_2$, Eq. (12) gives
+
+$$
+\sinh\psi_{12} = \frac{2}{h}\tan\frac{\chi_{12}}{2}, \qquad
+q = h\,\frac{\chi_{12}/2}{\tan(\chi_{12}/2)}\,\frac{\sinh\psi_{12}}{\psi_{12}}
+\tag{27t}
+$$
+
+Both fractions are smooth, and short power series give them for small differences. The azimuth and the length are
+
+$$
+\alpha_{12} = \operatorname{atan2}(q\,\lambda_{12},\; \chi_{12}), \qquad
+s_{12} = R_q\,\frac{\mu_{12}}{\chi_{12}}\sqrt{\chi_{12}^2 + (q\,\lambda_{12})^2}
+\tag{27u}
+$$
+
+and the direct problem has the solution
+
+$$
+\mu_{12} = \frac{s_{12}\cos\alpha_{12}}{R_q}, \qquad
+\phi_2 = \phi_1 + \mu_{12}\,\frac{\phi_{12}}{\mu_{12}}, \qquad
+\lambda_{12} = \frac{s_{12}\sin\alpha_{12}}{R_q}\,\frac{\chi_{12}}{\mu_{12}}\,\frac{1}{q}
+\tag{27v}
+$$
+
+The quotients of the differences $\phi_{12}$, $\chi_{12}$, and $\mu_{12}$ follow from divided differences (Eq. (8)), which are smooth for equal latitudes, too. Parallels, meridians, and the equator are therefore ordinary cases of these formulas.
+
+For the direct problem of geodesics let $(y, x) = (\sin\beta, \cos\beta\cos\alpha) = \cos\alpha_0\,(\sin\sigma, \cos\sigma)$. The parameter $\epsilon$ of the series in Section 5.1 contains the factor $\cos^2\alpha_0$, so each term $\epsilon^l\sin 2l\sigma$ is a polynomial in $x$ and $y$. The arcs $\sigma_1$ and $\sigma_2$ from the node have no meaning for the equator, and the solution does not need them. The longitude on the auxiliary sphere follows from the arc $\sigma_{12}$ between the points,
+
+$$
+\omega_{12} = \operatorname{atan2}\bigl(\sin\alpha_1\sin\sigma_{12},\; \cos\beta_1\cos\sigma_{12} - \sin\beta_1\cos\alpha_1\sin\sigma_{12}\bigr)
+\tag{27w}
+$$
+
+**Slopes of rhumb lines.** The azimuth and the length of a rhumb line depend on the latitudes through $\psi_{12}$ and $\mu_{12}$. In Mercator's map of a sphere with radius $1$, the line is straight and has the length $L_{12} = \sqrt{\psi_{12}^2 + \lambda_{12}^2}$. On the ellipsoid it is $R_{12}$ times as long, with the mean radius
+
+$$
+R_{12} = R_q\,\frac{\mu_{12}}{\psi_{12}} = R_q\,\frac{\mu_{12}}{\chi_{12}}\,q
+$$
+
+Because of $R_q\,d\mu = R_\parallel\,d\psi$, this is the mean of the radius $R_\parallel$ of the parallels along the line with respect to the isometric latitude. It lies between the radii $r_i = R_\parallel(\phi_i)$ at both ends. The quotient rule gives its slopes for $\psi_1$ and $\psi_2$,
+
+$$
+D_1 = \frac{\partial R_{12}}{\partial\psi_1} = \frac{R_{12} - r_1}{\psi_{12}}, \qquad
+D_2 = \frac{\partial R_{12}}{\partial\psi_2} = \frac{r_2 - R_{12}}{\psi_{12}}
+\tag{27x}
+$$
+
+All slopes of the inverse problem follow from $s_{12} = R_{12}L_{12}$ and $\tan\alpha_{12} = \lambda_{12}/\psi_{12}$,
+
+$$
+\begin{aligned}
+\frac{\partial s_{12}}{\partial\psi_1} &= \frac{D_1\lambda_{12}^2 - r_1\psi_{12}}{L_{12}}, &
+\frac{\partial s_{12}}{\partial\psi_2} &= \frac{D_2\lambda_{12}^2 + r_2\psi_{12}}{L_{12}}, &
+\frac{\partial s_{12}}{\partial\lambda_2} &= \frac{R_{12}\lambda_{12}}{L_{12}}, \\
+\frac{\partial\alpha_{12}}{\partial\psi_1} &= \frac{\lambda_{12}}{L_{12}^2}, &
+\frac{\partial\alpha_{12}}{\partial\psi_2} &= -\frac{\lambda_{12}}{L_{12}^2}, &
+\frac{\partial\alpha_{12}}{\partial\lambda_2} &= \frac{\psi_{12}}{L_{12}^2}
+\end{aligned}
+\tag{27y}
+$$
+
+In the direct problem, the length and the azimuth give $R_q\,\mu_{12} = s_{12}\cos\alpha_{12}$ and $\lambda_{12} = \psi_{12}\tan\alpha_{12}$. The first relation leads to the slopes of the latitude, and the second one to those of the longitude,
+
+$$
+\begin{aligned}
+\frac{\partial\phi_2}{\partial\phi_1} &= \frac{M(\phi_1)}{M(\phi_2)}, &
+\frac{\partial\phi_2}{\partial\alpha_{12}} &= -\frac{s_{12}\sin\alpha_{12}}{M(\phi_2)}, &
+\frac{\partial\phi_2}{\partial s_{12}} &= \frac{\cos\alpha_{12}}{M(\phi_2)}, \\
+\frac{\partial\lambda_2}{\partial\psi_1} &= -\frac{\lambda_{12}(D_1 + D_2)}{r_2}, &
+\frac{\partial\lambda_2}{\partial\alpha_{12}} &= \psi_{12} + \frac{\lambda_{12}^2 D_2}{r_2}, &
+\frac{\partial\lambda_2}{\partial s_{12}} &= \frac{\sin\alpha_{12}}{r_2}
+\end{aligned}
+\tag{27z}
+$$
+
+The slopes for the latitudes themselves are $\partial/\partial\phi_i = \bigl(M(\phi_i)/r_i\bigr)\,\partial/\partial\psi_i$. For equal latitudes, $D_1$ and $D_2$ have the limit $-\tfrac{1}{2}\,r_1\sin\phi_1$. No other term contains a division by $\psi_{12}$ or $\lambda_{12}$ alone, so the formulas hold for parallels, meridians, and the equator, too.
+
+For nearly equal latitudes, Eq. (27x) divides a small difference by a small number, which costs digits. The engines therefore split the quotients. Let $p(\chi) = \sum_{l=1}^{6} 2l\,C_{\mu\chi,\,l}\cos 2l\chi$, so that $R_\parallel = R_q\,(1 + p)\cos\chi$, and let $P = \mu_{12}/\chi_{12} - 1$. Then
+
+$$
+\frac{D_1}{R_q} = \bigl(1 + p(\chi_1)\bigr)\frac{q - \cos\chi_1}{\psi_{12}} + q^2\,\frac{P - p(\chi_1)}{\chi_{12}}, \qquad
+\frac{D_2}{R_q} = \bigl(1 + p(\chi_2)\bigr)\frac{\cos\chi_2 - q}{\psi_{12}} + q^2\,\frac{p(\chi_2) - P}{\chi_{12}}
+$$
+
+The first quotients are those of the sphere. Let $A$ and $B$ be the two fractions in Eq. (27t), so that $q = hAB$. The definition of $h$ and the first part of Eq. (27t) give
+
+$$
+\frac{h - \cos\chi_1}{\psi_{12}} = -E\cos\chi_1, \qquad
+\frac{\cos\chi_2 - h}{\psi_{12}} = -E\cos\chi_2, \qquad
+E = \frac{hB}{2}\,\frac{\sin\chi_1 + \sin\chi_2}{\cos\chi_1 + \cos\chi_2}
+$$
+
+The rest, $(q - h)/\psi_{12} = h\,(AB - 1)/\psi_{12}$, and the last quotients are smooth functions of $\psi_{12}$ and $\chi_{12}$. For small differences, power series give them without any loss of digits.
+
+Some slopes do not exist. The engines return zero for coincident points, for the longitude at the end of a rhumb line that starts at a pole, and for lines of the direct problems that end exactly at a pole. Section 4 of [Accuracy & Benchmarks](accuracy.md) contains the measured errors of all these derivatives. Section 6.3.10 combines them into the derivatives of a crossing.
+
 ---
 
 ## 6. Derived Geometric and Spatial Algorithms
@@ -610,59 +920,169 @@ f(s) = \cos\!\bigl(\alpha_{\mathrm{geod}}(P(s) \to P_3) - \alpha_{\mathrm{track}
 \tag{28}
 $$
 
-**Geodesic Cross-Track (`geodesic_cross_track`).** For near queries ($s_{13} < 5\,000\ \mathrm{km}$), iteration starts from the spherical projection using the IUGG mean radius $R_1 = (2a + b)/3$:
+The nearest point of the track, the *foot*, comes from a fixed number of geodesics in the Rust and NumPy engines, without iteration (`dromic-core/src/geometry/{geodesic_foot,rhumb_foot}.rs`, `src/dromic/{_geodesic_foot,_rhumb_foot}.py`). The companion theory paper contains the proofs of the slopes below.
+
+**Geodesic Cross-Track (`geodesic_cross_track`).** On the auxiliary sphere the track is a great circle, and the path to $P_3$ is the perpendicular from a point to this circle. Let $\omega$ be the difference of the longitudes of $P_3$ and $P_1$ on the sphere, $\sigma$ the arc from $P_1$ to the foot, and $\chi$ the arc from the foot to $P_3$, positive to the right. Let $\beta$ be the reduced latitude of the foot and $\alpha$ the azimuth of the track there. With $S = \cos\beta\sin\alpha$ and $g = \cos\beta\cos\alpha$, all these quantities are elementary functions of $\omega$. The longitudes on the ellipsoid differ by
 
 $$
-s_0 = R_1\,\operatorname{atan2}\!\Bigl(\sin(s_{13}/R_1)\cos(\alpha_{13} - \alpha_{12}),\; \cos(s_{13}/R_1)\Bigr)
-\tag{29}
+\lambda(\omega) = \omega - \Gamma(\omega), \qquad
+\Gamma(\omega) = e^2\left(S\int_0^\sigma\frac{d\sigma}{1 + w} + g\int_0^\chi\frac{d\chi}{1 + w}\right), \qquad
+w = \sqrt{1 - e^2\cos^2\beta}
+\tag{29a}
 $$
 
-augmented by an 8-point global scan over $[-20\,000\ \mathrm{km},\; +20\,000\ \mathrm{km}]$ whenever $s_{13} \ge 5\,000\ \mathrm{km}$ or distance fails to decrease, then refined via safeguarded spherical-Newton and secant-bisection until $\lvert \Delta s \rvert \le 10^{-10}\ \mathrm{m}$.
+and the foot is the solution of $\lambda(\omega) = \lambda_{13}$. The slopes have closed forms,
 
-**Rhumb Cross-Track (`rhumb_cross_track`).** Exact parallels ($\cos\alpha_{12} = 0$) admit the closed-form intercept $\lambda = \lambda_3$. Oblique and meridional loxodromes minimize $d_{\mathrm{geod}}(P(s), P_3)$ along `RhumbLine` bounded to the primary spiral arm ($\lvert \Delta\lambda_{\mathrm{deg}} \rvert \le 180^\circ$) and polar termination interval, applying a $10^{-12}\ \mathrm{rad}$ rectifying-latitude pullback at oblique spiral poles so endpoint longitudes remain finite.
+$$
+\frac{d\lambda}{d\omega} = \frac{M\,w}{\cos\chi}, \qquad
+\frac{d\,d_{\mathrm{xt}}}{d\lambda} = a\,g
+\tag{29b}
+$$
 
-**Trans-Oceanic Segment Clamping (`clamp=True`).** Whenever $s^* \notin [0, s_{12}]$, both endpoint geodesic distances are evaluated explicitly and the nearer endpoint $\min(d_{\mathrm{geod}}(P_1, P_3),\; d_{\mathrm{geod}}(P_2, P_3))$ is selected, preventing wraparound errors on segments exceeding $10\,000\ \mathrm{km}$.
+with the geodesic scale $M$ of the perpendicular at $P_3$ and with $w$ at the foot. The first sample belongs to $\omega = \lambda_{13}$. Its value, its slope, and the leading term of the curvature give the position $\omega_0$ of the second sample. The first and the second variation then close the gap $\delta = \Gamma(\omega_0) - (\omega_0 - \lambda_{13})$ that is left. If $P_3$ is close to a pole of the great circle, a quarter of a revolution away from the track, a third sample is taken. Next to the focal points of the track the nearest point jumps, and there the distance itself is sampled at a fixed number of points. In the tests with 40 digits the errors of the two and three samples are below `0.1 nanometers`. The foot lies within half a revolution of $P_1$ in both directions.
 
-### 6.2 Geodesic Line and Finite-Segment Intersection
+**Rhumb Cross-Track (`rhumb_cross_track`).** Exact parallels ($\cos\alpha_{12} = 0$) admit the closed-form intercept $\lambda = \lambda_3$. Every other loxodrome is a straight line in the Mercator plane, and the distance $p$ of $P_3$ from this line follows from the coordinates alone. Let $\alpha_r$ be its azimuth, and let $\chi$ be the arc of the perpendicular on the auxiliary sphere. The reduced latitude $\beta$ of the foot and the difference $\omega$ of the longitudes on the sphere are elementary functions of $\chi$, and therefore
 
-Given two geodesic rays $(P_1, \alpha_1)$ and $(P_2, \alpha_2)$, unit normal vectors $\mathbf{n}_1, \mathbf{n}_2 \in \mathbb{S}^2$ to their osculating great-circle planes are constructed in 3-D Earth-Centered Earth-Fixed (ECEF) coordinates. Collinear or coincident tracks are rejected uniformly (including polar tracks with distinct longitudes) whenever:
+$$
+p(\chi) = \cos\alpha_r\left(\omega - e^2\cos\beta\cos\alpha_r\int_0^\chi\frac{d\chi}{1 + w}\right) - \sin\alpha_r\,(\psi_3 - \psi), \qquad
+\frac{d\,d_{\mathrm{xt}}}{dp} = a\cos\beta
+\tag{29c}
+$$
+
+Two geodesics give the foot. The first one belongs to an arc $\chi_0$ that approximates the solution to a few digits. For $\lvert p\rvert \le 0.4$ it is a polynomial in $p$, and for larger distances the foot on the sphere gives it. This foot is a zero of an entire function along the line,
+
+$$
+\operatorname{Re}\bigl(e^{-i\alpha_r}\sinh(\psi + i(\lambda - \lambda_3))\bigr) = \cos\alpha_r\sinh\psi_3
+\tag{29d}
+$$
+
+and six samples of this function give it. The gap $\delta_0 = p - p(\chi_0)$, with the slope and the curvature of $p(\chi)$ up to small terms, leads to the arc $\chi_1$ of the second geodesic. The gap $\delta = p - p(\chi_1)$ that is left there is smaller than $6 \times 10^{-9}$. Eq. (29c) removes it from the distance. Along the loxodrome, the foot moves in the Mercator plane at the rate
+
+$$
+\frac{dt}{dp} = \frac{m\cos\alpha_r\sin\beta}{wM\cos\beta + m\sin\alpha_r\sin\beta}
+\tag{29e}
+$$
+
+where $am$ is the reduced length of the perpendicular and $M$ its geodesic scale. Since $\delta$ is known, every result has its own bound: the distance changes by at most $\tfrac14a\sqrt{1 + (dt/dp)^2}\,\delta^2/\sqrt{1 - e^2}$ beyond the first order, which is less than `0.06 nanometers`. Points with a larger gap, next to the places where two feet merge, are treated by a fixed number of samples of the distance itself. An oblique loxodrome passes $P_3$ once per revolution. The turns next to the segment count, which means that the longitude of $P_3$ lies at most half a revolution before $P_1$ or behind $P_2$. Only if a pole is nearer than the feet on these turns, all turns count. Oblique loxodromes end $10^{-12}\ \mathrm{rad}$ (6 micrometers) before the poles, so that the longitudes of their end points remain finite.
+
+**Segment Clamping (`clamp=True`).** The result belongs to the nearest point of the segment itself. If the foot lies outside $[0, s_{12}]$, this is the nearer end point, $\min(d_{\mathrm{geod}}(P_1, P_3),\; d_{\mathrm{geod}}(P_2, P_3))$, which avoids errors on segments longer than $10\,000\ \mathrm{km}$. On long loxodromes an end point can also be nearer than a foot between the end points, so all three distances are compared.
+
+### 6.2 Intersection of Two Geodesics and of Two Rhumb Lines
+
+Let two geodesics pass through $P_1$ and $P_2$ with the azimuths $\alpha_1$ and $\alpha_2$. Their great circles on the auxiliary sphere have unit normal vectors $\mathbf{n}_1$ and $\mathbf{n}_2$. Collinear or coincident tracks are rejected uniformly (including polar tracks with distinct longitudes) whenever:
 
 $$
 \lVert \mathbf{n}_1 \times \mathbf{n}_2 \rVert_2 \le 10^{-12}
 \tag{30}
 $$
 
-Both antipodal spherical seeds $\pm(\mathbf{n}_1 \times \mathbf{n}_2)$ are evaluated and the primary branch minimizing $\lvert s_1 \rvert + \lvert s_2 \rvert$ is refined by step-clamped 2-D tangent-plane Newton iteration. Letting $Q_i(s_i)$ denote the point at signed arc length $s_i$ along geodesic $i$ with local forward azimuth $\alpha_i(s_i)$, the local East-North displacement vector $\mathbf{r} = (r_E, r_N)^{\top}$ between $Q_1(s_1)$ and $Q_2(s_2)$ satisfies:
+**One equation for one angle.** Let $\omega$ be the difference of the longitudes of $P_2$ and $P_1$ on the auxiliary sphere. The crossing of the great circles is an elementary function of $\omega$. Let $\beta$ be its reduced latitude, let $\gamma_1$ and $\gamma_2$ be the azimuths of the two geodesics there, and let $\sigma_1$ and $\sigma_2$ be the arcs from $P_1$ and $P_2$. We write $S_i = \cos\beta_i\sin\alpha_i$, $g_i = \cos\beta\cos\gamma_i$, and $\nu = \sin(\gamma_1 - \gamma_2)$. Both geodesics reach the crossing at the same longitude if $\lambda(\omega) = \lambda_{12}$ with
 
 $$
-\begin{pmatrix}
-\sin\alpha_1(s_1) & -\sin\alpha_2(s_2) \\
-\cos\alpha_1(s_1) & -\cos\alpha_2(s_2)
-\end{pmatrix}
-\begin{pmatrix}
-\Delta s_1 \\
-\Delta s_2
-\end{pmatrix}
-=
--\begin{pmatrix}
-r_E \\
-r_N
-\end{pmatrix}
-\tag{31}
+\lambda(\omega) = \omega - \Gamma(\omega), \qquad
+\Gamma(\omega) = e^2\left(S_1\int_0^{\sigma_1}\frac{d\sigma}{1 + w} - S_2\int_0^{\sigma_2}\frac{d\sigma}{1 + w}\right), \qquad
+s_i = a\int_0^{\sigma_i} w\,d\sigma
+\tag{31a}
 $$
 
-Iteration terminates under the scale-aware convergence gate:
+If the second geodesic turns about the axis, the sphere and the ellipsoid have the same angles at the crossing, lengths differ there by the factor $w$, and the parallel has the radius $a\cos\beta$ on both. This gives the slopes
 
 $$
-\lVert \mathbf{r} \rVert_2 \le \max\!\bigl(10^{-9}\ \mathrm{m},\; 2 \times 10^{-15}(\lvert s_1 \rvert + \lvert s_2 \rvert)\bigr)
+\frac{d\lambda}{d\omega} = w, \qquad
+\frac{ds_1}{d\lambda} = \frac{a\,g_2}{\nu}, \qquad
+\frac{ds_2}{d\lambda} = \frac{a\,g_1}{\nu}
+\tag{31b}
+$$
+
+with $w$ at the crossing. The first of them lies between $1 - f$ and $1$ for every angle between the geodesics.
+
+**Two samples.** The sample at $\omega = \lambda_{12}$ gives the position $\omega_0 = \lambda_{12} + v_0$ of the second one with $v_0 = \Gamma/w - w'\Gamma^2/(2w^3)$ and $w' = e^2\sin\beta\,g_1g_2/(w\nu)$. There the gap $\delta = \Gamma(\omega_0) - v_0$ is left, and the lengths are
+
+$$
+s_1 + \frac{a\,g_2}{\nu}\,\delta - \frac{a\sin\beta\,(2g_1 + S_2\nu)}{2w\nu^2}\,\delta^2, \qquad
+s_2 + \frac{a\,g_1}{\nu}\,\delta - \frac{a\sin\beta\,(2g_2 - S_1\nu)}{2w\nu^2}\,\delta^2
+\tag{31c}
+$$
+
+where all quantities belong to $\omega_0$. Let $\kappa = \lvert\nu\rvert / \sqrt{1 - \tfrac12(S_1^2 + S_2^2)}$. If $\lvert\Gamma\rvert \le \kappa/32$ at the first sample, the errors of both lengths are below $4 \times 10^{-23}\,a$ in exact arithmetic for all $0 < f \le 1/290$. If this condition fails, the computation starts from the points where the geodesics cross the equator. There it holds for every pair of geodesics, however small the angle is, and the software takes a third sample as a reserve.
+
+**Nearest crossing.** Two geodesics cross again and again. A crossing with
+
+$$
+\lvert s_1 \rvert + \lvert s_2 \rvert < \pi b
 \tag{32}
 $$
 
-with stagnation exit at the `float64` geodesic roundoff floor (approximately $2$ to $6\ \mathrm{nanometers}$ at $10\ \mathrm{Mm}$) and a post-loop gate rejecting residuals $> 10^{-6}\ \mathrm{m}$. For finite segments (`geodesic_segment_intersect`), each segment $P_1 \to P_2$ and $P_3 \to P_4$ is seeded at its geodesic midpoint to halve tangent displacement, applies a 2-seed fallback for near-antipodal ambiguity, accepts crossings within $[-10^{-6}\ \mathrm{m},\; L + 10^{-6}\ \mathrm{m}]$ of both segments (clamping exact endpoints into $[0, L]$), and returns $\mathrm{NaN}$ for missed, degenerate, or overlapping segments.
+is the nearest one [10]. If neither of the two opposite crossings of the great circles satisfies this, the crossings on the neighboring half revolutions are compared as well.
+
+**Small angles.** A small angle makes the place of the crossing uncertain, but both lengths have to lead to the same point. If the sine of the angle is smaller than the distance of the given points on the sphere, the second length is therefore adapted to the first one.
+
+**Finite segments (`geodesic_segment_intersect`).** The geodesics through the end points follow from Section 5.4. Crossings within $[-10^{-6}\ \mathrm{m},\; L + 10^{-6}\ \mathrm{m}]$ of both segments are accepted, and lengths are clamped into $[0, L]$. Segments that meet only after the longer way around the Earth are covered as well. Missed, degenerate, or overlapping segments return $\mathrm{NaN}$.
+
+**Lists of segments (Original).** Most pairs of a long list do not cross. The Rust engine excludes nearly all of these pairs in binary32 before it computes a geodesic, and the results do not change. The test draws both geodesics on the unit sphere with the same geodetic latitudes and longitudes.
+
+**Theorem (Geodesics Next to Great Circles).** *(a) The image of a geodesic with $0 < f < 1$ has the geodesic curvature*
+
+$$
+\kappa = \frac{e^2 (1 - e^2)(1 - e^2\sin^2\alpha_0)\,\sin\alpha_0\sin\phi}{\bigl(1 - e^2\bigl[(1 - e^2\sin^2\alpha_0)\sin^2\phi + (2 - e^2)\sin^2\alpha_0\bigr]\bigr)^{3/2}}, \qquad
+\lvert\kappa\rvert \le \kappa_0 = \frac{e^2}{2(1 - e^2)^2}
+\tag{31d}
+$$
+
+*(b) An image of the length $\ell < \pi$ stays within $\delta = \kappa_0\,(1/\cos\frac{\ell}{2} - 1)$ of the great circle through its ends. (c) Two segments with the values $\delta_1$ and $\delta_2$ do not meet if both ends of one of them lie on the same side of the great circle of the other one, farther than $\delta_1 + \delta_2$ from it. All distances are measured perpendicular to the plane of the great circle.*
+
+*Proof.* A curve on the unit sphere with the azimuth $\alpha''$ and the curvature $\kappa$ satisfies $d(\cos\phi\sin\alpha'')/d\phi = \kappa\cos\phi$. For the image $\tan\alpha'' = (M/N)\tan\alpha$, and Clairaut's equation is $\cos\phi\sin\alpha = W\sin\alpha_0$ with $W^2 = 1 - e^2\sin^2\phi$. Hence $\cos\phi\sin\alpha'' = (1 - e^2)\sin\alpha_0/\sqrt{Q}$, where $Q$ is the expression in the outer parentheses of Eq. (31d), and the derivative gives $\kappa$. At the vertex $\sin^2\phi$ reaches its largest value $(1 - \sin^2\alpha_0)/(1 - e^2\sin^2\alpha_0)$. This leads to $Q \ge (1 - e^2)^2$ and to $(1 - e^2\sin^2\alpha_0)\sin\alpha_0\lvert\sin\phi\rvert \le \sin\alpha_0\cos\alpha_0 \le \frac12$, which proves the bound.
+
+For (b), let $\mathbf{n}$ be the normal vector of the plane through the center and the two ends, and let $y = \mathbf{n}\cdot\mathbf{x}$ along the image $\mathbf{x}(t)$ with the arc length $t$. A curve on the unit sphere satisfies $\mathbf{x}'' = -\mathbf{x} + \kappa\,\mathbf{x}\times\mathbf{x}'$, so $\lvert y'' + y\rvert \le \kappa_0$, and $y = 0$ at both ends. The function $\eta = \kappa_0\,(\cos(t - \frac{\ell}{2})/\cos\frac{\ell}{2} - 1)$ satisfies $\eta'' + \eta = -\kappa_0$ and has the same zeros. Then $\eta \pm y$ is concave in the sense of $u'' + u \le 0$ and vanishes at both ends, so it is not negative for $\ell < \pi$.
+
+For (c), let $\mathbf{n}$ now belong to the great circle of the one segment, and let $z = \mathbf{n}\cdot\mathbf{x}$ along the image of the other one, whose length is $\ell$. For a suitable sign of $\mathbf{n}$ both end values of $z$ are at least some $c > \delta_1 + \delta_2$. Let $\zeta$ be the solution of $\zeta'' + \zeta = 0$ with the same end values. Its values satisfy $\zeta \ge c\cos(t - \frac{\ell}{2})/\cos\frac{\ell}{2} \ge c$. The argument for (b) applies to $z - \zeta$ and shows that $z$ is at least $c$ minus the $\delta$ of the other segment. This is more than the $\delta$ of the one segment, whose image stays within $\lvert\mathbf{n}\cdot\mathbf{x}\rvert \le \delta$. $\blacksquare$
+
+On WGS84 $\kappa_0 = 0.0034$, and $\delta$ is only 65 m for a segment of 1,000 km. The software uses $\kappa_0 = 0.0035$ together with the arc between the ends in place of $\ell$, which is shorter by less than 0.04 % for all segments that it treats in this way (up to 148 degrees). For two rhumb segments the same test is exact on the Mercator map, where both are straight, and only rounding errors matter. Pairs that the test does not exclude go to the full solver (`dromic-core/src/geometry/segment_filter.rs`).
+
+**Two rhumb lines (`rhumb_intersect`).** In the Mercator plane with the coordinates $(\lambda, \psi)$ rhumb lines are straight, so their crossings need no equation there. Let the rhumb lines pass through $P_1$ and $P_2$ with the azimuths $\alpha_1$ and $\alpha_2$, let $\Psi = \psi_2 - \psi_1$, and let $\Lambda = \lambda_2 - \lambda_1 + 2\pi k$ with $k \in \mathbb{Z}$. Each number $k$ of additional revolutions belongs to one crossing. The ways from $P_1$ and $P_2$ to it have the lengths
+
+$$
+t_1 = \frac{\Lambda\cos\alpha_2 - \Psi\sin\alpha_2}{\sin(\alpha_1 - \alpha_2)}, \qquad
+t_2 = \frac{\Lambda\cos\alpha_1 - \Psi\sin\alpha_1}{\sin(\alpha_1 - \alpha_2)}
+\tag{32a}
+$$
+
+in this plane. Rhumb lines with $\lvert\sin(\alpha_1 - \alpha_2)\rvert \le 10^{-12}$ do not cross, apart from two meridians, which meet at the poles.
+
+**Back to the ellipsoid.** On the way from $P_1$ the isometric latitude changes by $x = t_1\cos\alpha_1$. For $x \ge 0$ the conformal latitude $\chi$ changes by
+
+$$
+2\arctan\frac{c\,E}{u\,E + u + v}, \qquad
+E = e^{x} - 1, \quad c = \cos\phi_1, \quad u = c\,e^{\psi_1}, \quad v = c\,e^{-\psi_1}
+\tag{32b}
+$$
+
+For $x < 0$ the numbers $u$ and $v$ change places, and $E$ belongs to $\lvert x\rvert$. All terms are positive, so nothing cancels. The geodetic latitude and the length of the meridian follow from the series of Section 1 in $\sin 2k\chi$,
+
+$$
+\phi = \chi + \sum_{k=1}^{6} C_{\phi\chi,\,k}\sin 2k\chi, \qquad
+s_1 = \frac{R_q}{\cos\alpha_1}\left[\chi + \sum_{k=1}^{6} C_{\mu\chi,\,k}\sin 2k\chi\right]_{P_1}^{X}
+\tag{32c}
+$$
+
+where $X$ is the crossing. The differences of the sines are products, $\sin 2k\chi - \sin 2k\chi_1 = 2\cos k(\chi + \chi_1)\sin k(\chi - \chi_1)$, so both sums are accurate for points close to each other. On WGS84 the six terms have an error below $2.2 \times 10^{-18}$ rad (`0.02 nanometers`) for the latitude, and the relative error of the lengths is below $6 \times 10^{-19}$ in exact arithmetic for all pairs of rhumb lines (companion theory paper, Proposition 38, with a proof in ball arithmetic by `paper/inverse_bound.py`). Other ellipsoids with $\lvert f\rvert \le 0.01$ take eight terms. For a parallel the software replaces $\cos\alpha = 0$ by $10^{-25}$, which does not change any digit. There is no iteration and no test of convergence.
+
+**Nearest crossing.** Let $\lvert\cos\alpha_1\rvert \le \lvert\cos\alpha_2\rvert$. As a function of the length of the meridian, $\lvert s_1\rvert + \lvert s_2\rvert$ is convex, and it is smallest at $P_1$. The crossing would be $P_1$ for the real number of revolutions
+
+$$
+k_0 = \frac{\Psi\tan\alpha_2 - (\lambda_2 - \lambda_1)}{2\pi}
+\tag{32d}
+$$
+
+so only $\lfloor k_0\rfloor$ and $\lceil k_0\rceil$ are compared. The time does not depend on the number of revolutions. If $\lvert\cos\alpha_1\rvert = \lvert\cos\alpha_2\rvert$, all crossings between the parallels of $P_1$ and $P_2$ have the same sum, and the one in the middle is returned.
+
+**Small angles.** If $\lvert\sin(\alpha_1 - \alpha_2)\rvert < 1/8$, the longer way follows from the shorter one, for example $t_2 = t_1\cos(\alpha_1 - \alpha_2) - (\Lambda\sin\alpha_2 + \Psi\cos\alpha_2)$, so both lengths lead to the same point.
+
+**Rhumb segments (`rhumb_segment_intersect`, `rhumb_segment_intersections`).** The differences of the coordinates in the Mercator plane give the azimuths of both segments. A segment covers at most half a revolution, so only two numbers $k$ are possible, or a third one for two half revolutions that touch each other. The ways (32a) show whether a crossing lies on both segments before anything is computed on the ellipsoid. Crossings are accepted up to $10^{-6}\ \mathrm{m}$ beyond the ends, and lengths are clamped. A common end of two segments is a crossing for every angle above the limit.
 
 ### 6.3 Ellipsoidal Loxodrome–Orthodrome Intersection Theory and Unified Solver
 
-Unlike two shortest geodesic segments (which cross at most once in their interior), an ellipsoidal geodesic (orthodrome) $\gamma_g$ and a loxodrome (rhumb line) $\gamma_r$ can intersect **0, 1, 2, or 3 times** across an equatorial inflection, graze with quadratic or cubic degeneracy, accumulate infinitely near a pole on an exact meridian, or wind across millions of helical sheets as $\alpha_r \to \pm 90^\circ$. `dromic` unifies all four query regimes—finite segments (`geodesic_rhumb_segment_intersect`, `geodesic_rhumb_segment_intersections`), unbounded closest crossings (`geodesic_rhumb_intersect`), forward next-crossing queries (`geodesic_rhumb_intersect_next`), and bounded arc-length enumeration (`geodesic_rhumb_intersections_within`)—via the theory developed in full in [Loxodrome–Orthodrome Intersections](loxodrome-orthodrome.md) and the companion manuscript ([PDF](https://that-github-user.github.io/dromic/paper/loxodrome_orthodrome_intersection.pdf)) [13]. All geometric theorems (Theorems 1, 2, 4 and Proposition 3) hold for arbitrary oblate, spherical, and prolate ellipsoids with $\lvert f \rvert < 1$; quantitative constants for finite-shell termination and constant-time spiral bounds (Theorems 5 and 6) specialize explicitly to $\lvert f \rvert \le 0.01$.
+Unlike two shortest geodesic segments (which cross at most once in their interior), an ellipsoidal geodesic (orthodrome) $\gamma_g$ and a loxodrome (rhumb line) $\gamma_r$ can intersect **0, 1, 2, or 3 times** across an equatorial inflection, graze with quadratic or cubic degeneracy, accumulate infinitely near a pole on an exact meridian, or wind across millions of helical sheets as $\alpha_r \to \pm 90^\circ$. `dromic` unifies all four query regimes—finite segments (`geodesic_rhumb_segment_intersect`, `geodesic_rhumb_segment_intersections`), unbounded closest crossings (`geodesic_rhumb_intersect`), forward next-crossing queries (`geodesic_rhumb_intersect_next`), and bounded arc-length enumeration (`geodesic_rhumb_intersections_within`)—via the theory developed in full in [Loxodrome–Orthodrome Intersections](loxodrome-orthodrome.md) and the companion manuscript ([PDF](https://that-github-user.github.io/dromic/paper/loxodrome_orthodrome_intersection.pdf)) [13]. All geometric theorems (Theorems 1, 2, 4 and Proposition 3) hold for arbitrary oblate, spherical, and prolate ellipsoids with $f < 1$; the constants of Theorem 5, Theorem 6(c), and Theorem 8 are stated for $\lvert f \rvert \le 0.01$.
 
 #### 6.3.1 Conformal Mercator Geometry, Pole-Safe Closed-Form Isometric Latitude, and Unwrapped Sheet Residual
 
@@ -685,7 +1105,7 @@ $$
 \tag{33c}
 $$
 
-Although Karney's order-6 conformal series $C_{\chi\phi}$ [1] achieves sub-nanometer accuracy on WGS84, its $O(n^7)$ remainder reaches $\approx 11.3\ \mathrm{nanometers}$ at $\lvert f \rvert = 0.01$, amplifying to $33\text{--}36\ \mathrm{nanometers}$ along shallow $7^\circ$ crossings. The loxodrome–orthodrome solver therefore evaluates $\psi(\phi)$ in exact closed form from quadrant-exact $(\sin\phi, \cos\phi)$ (Eq. (4)):
+Although Karney's order-6 conformal series $C_{\chi\phi}$ [1] achieves sub-nanometer accuracy on WGS84, its $O(n^7)$ remainder reaches $\approx 9.5\ \mathrm{nanometers}$ at $\lvert f \rvert = 0.01$, amplifying to $33\text{--}36\ \mathrm{nanometers}$ along shallow $7^\circ$ crossings. The loxodrome–orthodrome solver therefore evaluates $\psi(\phi)$ in exact closed form from quadrant-exact $(\sin\phi, \cos\phi)$ (Eq. (4)):
 
 $$
 \psi(\phi) = \operatorname{asinh}\!\left(\frac{\sin\phi}{\cos\phi}\right) +
@@ -732,7 +1152,7 @@ where $\psi_{r,0} = \psi(\phi_{r,0})$ and $\psi_g(\sigma_{12}) = \psi(\phi_g(\si
 
 #### 6.3.2 Theorem 1: Clairaut Critical-Point Partitioning and Remark 1 (Original)
 
-**Theorem 1 (Flattening- and Sheet-Independent Clairaut Critical-Point Partitioning [13]).** *Let $\gamma_g$ be any non-meridian, non-equatorial geodesic ($\sin\alpha_0 \neq 0$, $\cos\alpha_0 > 0$) on $\mathcal{E}(a, f)$ with $\lvert f \rvert < 1$, and let $\gamma_r$ be any loxodrome with azimuth $\alpha_r$ on sheet $k \in \mathbb{Z}$. Differentiating Eq. (36) via Eqs. (1g), (33b)–(33c), and (35a)–(35d) yields:*
+**Theorem 1 (Flattening- and Sheet-Independent Clairaut Critical-Point Partitioning [13]).** *Let $\gamma_g$ be any non-meridian, non-equatorial geodesic ($\sin\alpha_0 \neq 0$, $\cos\alpha_0 > 0$) on $\mathcal{E}(a, f)$ with $f < 1$, and let $\gamma_r$ be any loxodrome with azimuth $\alpha_r$ on sheet $k \in \mathbb{Z}$. Differentiating Eq. (36) via Eqs. (1g), (33b)–(33c), and (35a)–(35d) yields:*
 
 $$
 \frac{dF_k}{ds_g} = \frac{\sin(\alpha_g - \alpha_r)}{R_\parallel(\phi_g)} = \frac{\sin\alpha_0\cos\alpha_r - \cos\alpha_0\sin\alpha_r\cos\sigma}{a\cos^2\beta}
@@ -744,7 +1164,7 @@ $$
 \tag{37b}
 $$
 
-*Because $\cos\beta \ge \lvert\sin\alpha_0\rvert > 0$ and $1 - e^2\cos^2\beta > 0$ everywhere for $\lvert f \rvert < 1$, the prefactor in Eq. (37b) is strictly positive. Geometrically, $dF_k/d\sigma = 0 \iff \sin(\alpha_g(\sigma) - \alpha_r) = 0$ (local tangent alignment $\alpha_g \equiv \alpha_r \pmod{\pi}$, where Clairaut's relation Eq. (35a) yields $\cos\beta = \lvert\sin\alpha_0 / \sin\alpha_r\rvert$). Algebraically, for $\sin\alpha_r \neq 0$, the stationary points of $F_k$ are independent of both flattening $f$ and sheet index $k$:*
+*Because $\cos\beta \ge \lvert\sin\alpha_0\rvert > 0$ and $1 - e^2\cos^2\beta > 0$ everywhere for $f < 1$, the prefactor in Eq. (37b) is strictly positive. Geometrically, $dF_k/d\sigma = 0 \iff \sin(\alpha_g(\sigma) - \alpha_r) = 0$ (local tangent alignment $\alpha_g \equiv \alpha_r \pmod{\pi}$, where Clairaut's relation Eq. (35a) yields $\cos\beta = \lvert\sin\alpha_0 / \sin\alpha_r\rvert$). Algebraically, for $\sin\alpha_r \neq 0$, the stationary points of $F_k$ are independent of both flattening $f$ and sheet index $k$:*
 
 $$
 \frac{dF_k}{d\sigma} = 0 \iff \cos\sigma = q \equiv \tan\alpha_0\cot\alpha_r
@@ -753,14 +1173,14 @@ $$
 
 **(a) Monotone regime.** *If $\lvert q \rvert \ge 1$ (or $\sin\alpha_r = 0$), $dF_k/d\sigma$ never changes sign; $F_k$ is monotone on $\mathbb{R}$ and admits at most one root per sheet $k$.*
 
-**(b) Partitioned regime.** *If $\lvert q \rvert < 1$, let $\theta_c = \arccos(q) \in (0, \pi)$. Partitioning any compact interval $[\sigma_{\mathrm{lo}}, \sigma_{\mathrm{hi}}]$ at the finite set of interior critical knots:*
+**(b) Partitioned regime.** *If $\lvert q \rvert < 1$, let $\theta_c = \arccos(q) \in (0, \pi)$. Partitioning any compact interval $[\sigma_{\mathrm{lo}}, \sigma_{\mathrm{hi}}]$ at the finite set of interior critical points:*
 
 $$
 \mathcal{C} = \bigl\{\, 2\pi m \pm \theta_c - \sigma_1 \;:\; m \in \mathbb{Z} \,\bigr\} \cap (\sigma_{\mathrm{lo}}, \sigma_{\mathrm{hi}})
 \tag{38b}
 $$
 
-*produces subintervals on each of which $F_k$ is strictly monotone. Every simple zero of $F_k$ on $[\sigma_{\mathrm{lo}}, \sigma_{\mathrm{hi}}]$ is uniquely bracketed by an opposite-sign subinterval, and every multiplicity-2 tangency zero occurs at a knot in $\mathcal{C}$ (or at a domain boundary).* $\square$
+*produces subintervals on each of which $F_k$ is strictly monotone. Every simple zero of $F_k$ on $[\sigma_{\mathrm{lo}}, \sigma_{\mathrm{hi}}]$ is uniquely bracketed by an opposite-sign subinterval, and every multiplicity-2 tangency zero occurs at a point of $\mathcal{C}$ (or at a domain boundary).* $\square$
 
 **Remark 1 (Sheet Independence and Cancellation-Free Critical Angle [13]).** Because the sheet offset $-2\pi k\cos\alpha_r$ is independent of $\sigma_{12}$, the partition $\mathcal{C}$ and sheet-0 values $F_0(\sigma_j)$ are evaluated once and shifted across arbitrary sheets via $F_k(\sigma_j) = F_0(\sigma_j) - 2\pi k\cos\alpha_r$. As $\lvert q \rvert \to 1$, direct $\arccos(q)$ loses up to half its significant bits in $1 - q^2$; evaluating the complements using Dekker's error-free product transformation [12] and extracting $\theta_c$ via $\operatorname{atan2}$ preserves full binary64 precision down to $1 - \lvert q \rvert \sim 10^{-15}$:
 
@@ -776,7 +1196,7 @@ $$
 
 #### 6.3.3 Theorem 2: Ellipsoidal Mercator Curvature and Sharp Three-Crossing Bound (Classical Part (a) [5]; Original Parts (b)–(c))
 
-**Theorem 2 (Sharp Three-Crossing Bound for Shortest Segments [13]).** *Let $\mathcal{E}(a, f)$ be any ellipsoid of revolution with $\lvert f \rvert < 1$.*
+**Theorem 2 (Sharp Three-Crossing Bound for Shortest Segments [13]).** *Let $\mathcal{E}(a, f)$ be any ellipsoid of revolution with $f < 1$.*
 
 **(a) Flattening-independent Mercator concavity.** Differentiating $R_\parallel(\phi) = a\cos\phi\,(1 - e^2\sin^2\phi)^{-1/2}$ gives $dR_\parallel / d\phi = -M(\phi)\sin\phi$. Differentiating Clairaut's identity $R_\parallel(\phi)\sin\alpha_g = a\sin\alpha_0$ yields the classical ellipsoidal azimuth rates (Sjöberg [5, Eq. (18c)]):
 
@@ -799,9 +1219,9 @@ $$
 
 Hence $\psi_g(\Lambda_g)$ is strictly concave for $\phi > 0$, strictly convex for $\phi < 0$, and inflects solely at the equator ($\phi = 0$), regardless of flattening or eastward/westward orientation.
 
-**(b) Sharp upper bound.** Let $\Gamma_g$ be a non-degenerate shortest geodesic segment ($\sigma_{12} \le \pi$, $\lvert\Delta\Lambda_g\rvert \le \pi$) and $\Gamma_r$ a non-degenerate shortest loxodrome segment ($\lvert\Delta\Lambda_r\rvert \le \pi$) that are not collinear. Then $\Gamma_g$ and $\Gamma_r$ intersect in **at most $3$ distinct points** (and **at most $2$** if $\Gamma_g$ contains no interior equatorial crossing). *Proof sketch:* Degenerate meridian/equatorial segments cross a non-collinear shortest segment at most once (or twice at shared antipodal endpoints). For general segments, let $A = \pi_\Lambda(\Gamma_g)$ and $B = \pi_\Lambda(\Gamma_r)$ be their closed longitude arcs on $\mathbb{S}^1$ ($\lvert A \rvert, \lvert B \rvert \le \pi$). If $A \cup B \neq \mathbb{S}^1$, cutting $\mathbb{S}^1$ at any omitted meridian embeds $I = A \cap B$ as a single compact interval on one Mercator sheet where $h(\Lambda) = \psi_g(\Lambda) - \psi_r(\Lambda)$ satisfies $h''(\Lambda) = -\sin\phi / \sin^2\alpha_g$; since $\sigma_{12} \le \pi$, $\sin\beta = \cos\alpha_0\sin\sigma$ vanishes at most once in $\operatorname{int}(I)$, so Rolle's theorem forbids $\ge 4$ roots ($\ge 3$ without an interior equatorial crossing). If $A \cup B = \mathbb{S}^1$, then $\lvert A \rvert = \lvert B \rvert = \pi$ with disjoint interiors, so $A$ and $B$ meet only on their two boundary meridians ($\le 2$ roots). In `#![no_std]` Rust (`dromic-core`), `SegmentIntersections` allocates stack capacity `MAX_SEGMENT_HITS = 6` ($2\times$ the sharp bound).
+**(b) Sharp upper bound.** Let $\Gamma_g$ be a non-degenerate shortest geodesic segment ($\sigma_{12} \le \pi$, $\lvert\Delta\Lambda_g\rvert \le \pi$) and $\Gamma_r$ a non-degenerate shortest loxodrome segment ($\lvert\Delta\Lambda_r\rvert \le \pi$) that are not collinear. Then $\Gamma_g$ and $\Gamma_r$ intersect in **at most $3$ distinct points** (and **at most $2$** if $\Gamma_g$ contains no interior equatorial crossing). *Proof sketch:* The bounds $\sigma_{12} \le \pi$ and $\lvert\Delta\Lambda_g\rvert \le \pi$ hold for every $f < 1$, because the geodesics that leave the same point with the azimuths $\pi - \alpha$ and $-\alpha$ meet the first one there after the same length. Degenerate meridian/equatorial segments cross a non-collinear shortest segment at most once (or twice at shared antipodal endpoints). For general segments, let $A = \pi_\Lambda(\Gamma_g)$ and $B = \pi_\Lambda(\Gamma_r)$ be their closed longitude arcs on $\mathbb{S}^1$ ($\lvert A \rvert, \lvert B \rvert \le \pi$). If $A \cup B \neq \mathbb{S}^1$, cutting $\mathbb{S}^1$ at any omitted meridian embeds $I = A \cap B$ as a single compact interval on one Mercator sheet where $h(\Lambda) = \psi_g(\Lambda) - \psi_r(\Lambda)$ satisfies $h''(\Lambda) = -\sin\phi / \sin^2\alpha_g$; since $\sigma_{12} \le \pi$, $\sin\beta = \cos\alpha_0\sin\sigma$ vanishes at most once in $\operatorname{int}(I)$, so Rolle's theorem forbids $\ge 4$ roots ($\ge 3$ without an interior equatorial crossing). If $A \cup B = \mathbb{S}^1$, then $\lvert A \rvert = \lvert B \rvert = \pi$ with disjoint interiors, so $A$ and $B$ meet only on their two boundary meridians ($\le 2$ roots). In `#![no_std]` Rust (`dromic-core`), `SegmentIntersections` allocates stack capacity `MAX_SEGMENT_HITS = 6` ($2\times$ the sharp bound).
 
-**(c) Sharpness for every $\lvert f \rvert < 1$.** Choose a geodesic crossing the equator at $(0, \Lambda_0)$ with $\alpha_0 \in (0, \pi/2)$ and write $g(\Lambda) \equiv \psi_g(\Lambda)$. Then $g(\Lambda_0) = 0$, $g'(\Lambda_0) = \cot\alpha_0$, $g''(\Lambda_0) = 0$ by Eq. (40c), and using $d\phi / d\psi\rvert_{\phi=0} = R_\parallel(0)/M(0) = (1 - e^2)^{-1}$:
+**(c) Sharpness for every $f < 1$.** Choose a geodesic crossing the equator at $(0, \Lambda_0)$ with $\alpha_0 \in (0, \pi/2)$ and write $g(\Lambda) \equiv \psi_g(\Lambda)$. Then $g(\Lambda_0) = 0$, $g'(\Lambda_0) = \cot\alpha_0$, $g''(\Lambda_0) = 0$ by Eq. (40c), and using $d\phi / d\psi\rvert_{\phi=0} = R_\parallel(0)/M(0) = (1 - e^2)^{-1}$:
 
 $$
 g'''(\Lambda_0) = \left.\frac{d}{d\Lambda}\!\left(-\frac{\sin\phi}{\sin^2\alpha_g}\right)\right|_{\phi=0} = -\frac{\cos\alpha_0}{(1 - e^2)\sin^3\alpha_0} < 0
@@ -812,7 +1232,7 @@ Pairing $\gamma_g$ with a loxodrome through $(0, \Lambda_0)$ of Mercator slope $
 
 #### 6.3.4 Proposition 3: Local Tangency-Splitting and Inflection Conditioning, and `20 nanometers` Snap Band (Classical Curvature [5, 8]; Original Conditioning Analysis)
 
-**Proposition 3 (Local Multiplicity-2 and Multiplicity-3 Conditioning [13]).** *Let $\gamma_g$ and $\gamma_r$ meet tangentially ($\alpha_g = \alpha_r$, $\sin\alpha_r \neq 0$) at $p^* = (\phi^*, \lambda^*)$ on $\mathcal{E}(a, f)$ with $\lvert f \rvert < 1$, and let $y_\perp(s)$ denote the signed orthogonal surface distance from $\gamma_g(s)$ to $\gamma_r$ near $s = s^*$ (so $y_\perp'(s) = \sin(\alpha_g(s) - \alpha_r)$).*
+**Proposition 3 (Local Multiplicity-2 and Multiplicity-3 Conditioning [13]).** *Let $\gamma_g$ and $\gamma_r$ meet tangentially ($\alpha_g = \alpha_r$, $\sin\alpha_r \neq 0$) at $p^* = (\phi^*, \lambda^*)$ on $\mathcal{E}(a, f)$ with $f < 1$, and let $y_\perp(s)$ denote the signed orthogonal surface distance from $\gamma_g(s)$ to $\gamma_r$ near $s = s^*$ (so $y_\perp'(s) = \sin(\alpha_g(s) - \alpha_r) + O(y_\perp)$, where the last term does not contribute to the derivatives below).*
 
 **(a) Multiplicity-2 tangency ($\phi^* \neq 0$, $\lvert q \rvert < 1$).** Because a geodesic has zero geodesic curvature while the loxodrome has classical geodesic curvature $\kappa_g(\gamma_r) = -\sin\phi^*\sin\alpha_r / R_\parallel(\phi^*)$ [5, 8], their relative surface curvature is:
 
@@ -849,7 +1269,7 @@ y_\perp'''(s^*) = \left.\frac{d}{ds}\!\left(\frac{\sin\phi\sin\alpha_g}{R_\paral
 \tag{43a}
 $$
 
-Rotating $\alpha_r = \alpha_0 + \eta$ for small $\eta > 0$ yields three simple crossings at $s^* = 0$ and $s_\pm$, with local cubic S-wave extrema at the Clairaut knots $s_c = \pm s_+ / \sqrt{3}$:
+Rotating $\alpha_r = \alpha_0 + \eta$ for small $\eta > 0$ yields three simple crossings at $s^* = 0$ and $s_\pm$, with local cubic S-wave extrema at the Clairaut critical points $s_c = \pm s_+ / \sqrt{3}$:
 
 $$
 s_\pm = \pm\,a\sqrt{\frac{6(1 - e^2)\,\eta}{\sin\alpha_0\cos\alpha_0}} + O(\eta^{3/2})
@@ -870,7 +1290,7 @@ $$
 
 On Earth at $\alpha_0 = 45^\circ$, Eq. (43d) evaluates to $36\text{--}79\ \mathrm{m}$ under Earth-scale binary64 noise $\delta_{\mathrm{eval}} \in [0.1, 1]\ \mathrm{nanometers}$ (dropping to $1.7\text{--}2.9\ \mathrm{m}$ for near-origin segments where $\delta_{\mathrm{eval}} \sim 10^{-14}\ \mathrm{m}$).
 
-**(c) Backward-Error Tangency Snap Band ($\tau_{\mathrm{snap}} = 20\ \mathrm{nanometers}$).** Because root cardinality at $\delta = 0$ is ill-posed under finite-precision input rounding, `dromic` enforces a strict backward-error criterion at every same-sign critical knot $\sigma_c \in \mathcal{C}$, accepting a tangent hit if and only if:
+**(c) Backward-Error Tangency Snap Band ($\tau_{\mathrm{snap}} = 20\ \mathrm{nanometers}$).** Because root cardinality at $\delta = 0$ is ill-posed under finite-precision input rounding, `dromic` enforces a strict backward-error criterion at every critical point $\sigma_c \in \mathcal{C}$ where $K$ does not reach the nearest integer $k$, accepting a tangent hit if and only if:
 
 $$
 d_\perp(\sigma_c) = \lvert F_k(\sigma_c)\rvert\,R_\parallel\bigl(\phi_g(\sigma_c)\bigr) \le \tau_{\mathrm{snap}} = 20\ \mathrm{nanometers}
@@ -881,7 +1301,7 @@ Every accepted tangency therefore constitutes an exact intersection under a surf
 
 #### 6.3.5 Theorem 4: Polar Dichotomy (Classical Finite-Length Loxodrome [8, 9]; Original Dichotomy & Cutoff Formulation)
 
-**Theorem 4 (Polar Dichotomy [13]).** *Let $\gamma_r$ be an oblique loxodrome ($\sin\alpha_r \neq 0$, $\cos\alpha_r \neq 0$) on $\mathcal{E}(a, f)$ with $\lvert f \rvert < 1$, let $\gamma_g$ be a geodesic with equatorial azimuth $\alpha_0$, and define the meridional arc length from the equator by:*
+**Theorem 4 (Polar Dichotomy [13]).** *Let $\gamma_r$ be an oblique loxodrome ($\sin\alpha_r \neq 0$, $\cos\alpha_r \neq 0$) on $\mathcal{E}(a, f)$ with $f < 1$, let $\gamma_g$ be a geodesic with equatorial azimuth $\alpha_0$, and define the meridional arc length from the equator by:*
 
 $$
 m(\phi) = \int_0^\phi M(u)\,du = R_q\,\mu(\phi)
@@ -906,11 +1326,11 @@ $$
 
 Hence $\lvert\psi_g(\sigma)\rvert \le \psi(\phi_{\max}) < \infty$ uniformly for all $\sigma \in \mathbb{R}$, guaranteeing finitely many intersections across all sheets $k \in \mathbb{Z}$ over every compact interval $[\sigma_{\mathrm{lo}}, \sigma_{\mathrm{hi}}]$ and uniform numerical conditioning via Eq. (34). $\square$
 
-#### 6.3.6 Theorem 5: Global Existence and Certified Expanding-Shell Optimality (Original)
+#### 6.3.6 Theorem 5: Global Existence and a Stopping Bound (Original)
 
 Restricting unbounded intersection search under Karney's proximity objective $J(s_g, s_r) = \lvert s_g \rvert + \lvert s_r \rvert$ [10] to a fixed single-revolution window (such as $[-\pi - 0.15, \pi + 0.15]$) can miss the global minimizer or return empty whenever the loxodrome origin lies slightly past the window at a shallow crossing angle.
 
-**Theorem 5 (Global Existence and Certified Expanding-Shell Optimality [13]).** *Let $\gamma_g$ be any **non-meridian, non-equatorial** geodesic ($\sin\alpha_0 \neq 0$, $\cos\alpha_0 > 0$) and $\gamma_r$ any **non-parallel** loxodrome ($\cos\alpha_r \neq 0$) on $\mathcal{E}(a, f)$ with $\lvert f \rvert \le 0.01$. (Meridian, equatorial, and parallel degeneracies are explicitly excluded here and routed to closed-form analytical handlers, since e.g. a parallel outside $[-\phi_{\max}, \phi_{\max}]$ is disjoint and collinear meridians or equatorial tracks overlap identically.) Define the minimum loxodrome arc length to the geodesic latitude band $[-\phi_{\max}, \phi_{\max}]$:*
+**Theorem 5 (Global Existence and Stopping Bound [13]).** *Let $\gamma_g$ be any **non-meridian, non-equatorial** geodesic ($\sin\alpha_0 \neq 0$, $\cos\alpha_0 > 0$) and $\gamma_r$ any **non-parallel** loxodrome ($\cos\alpha_r \neq 0$) on $\mathcal{E}(a, f)$ with $\lvert f \rvert \le 0.01$. (Geodesics along a meridian or the equator, and parallels, are excluded here and have analytical handlers of their own, since e.g. a parallel outside $[-\phi_{\max}, \phi_{\max}]$ is disjoint and collinear meridians or equatorial tracks overlap identically.) Define the minimum loxodrome arc length to the geodesic latitude band $[-\phi_{\max}, \phi_{\max}]$:*
 
 $$
 s_{r,\min} = \max\!\left(0,\; \frac{m(\lvert\phi_{r,0}\rvert) - m(\phi_{\max})}{\lvert\cos\alpha_r\rvert}\right)
@@ -933,9 +1353,9 @@ $$
 \tag{46c}
 $$
 
-Starting from $[-\pi, \pi]$ and expanding $[\sigma_{\mathrm{lo}}, \sigma_{\mathrm{hi}}]$ by $\pi$ on any uncertified side until at least one crossing exists and both $s_g(\sigma_{\mathrm{lo}}) \le -(J_{\mathrm{best}} - s_{r,\min})$ and $s_g(\sigma_{\mathrm{hi}}) \ge +(J_{\mathrm{best}} - s_{r,\min})$ terminates in finitely many shells (since $ds_g / d\sigma \ge b\min(1, (1 + \lvert e'^2\rvert)^{-1/2}) > 0$ by Eq. (35d)) and certifies the global minimizer of $J$ over all $\mathbb{R} \times \mathbb{Z}$. $\square$
+A search that proceeds from $\sigma_{12} = 0$ in both directions may therefore stop on each side as soon as $\lvert s_g(\sigma) \rvert \ge J_{\mathrm{best}} - s_{r,\min}$. By part (a) it has a finite $J_{\mathrm{best}}$ within two revolutions, and since $ds_g / d\sigma \ge b\min(1, (1 + \lvert e'^2\rvert)^{-1/2}) > 0$ by Eq. (35d), it ends after finitely many revolutions with the global minimizer of $J$ over all $\mathbb{R} \times \mathbb{Z}$. $\square$
 
-#### 6.3.7 Theorem 6 and Remark 2: Non-Asymptotic $O(1)$ Four-Anchor Optimal Sheet Selection and 106-Bit Compensated Sheet Wrapping (Original)
+#### 6.3.7 Theorem 6 and Remark 2: The First-Integer Rule and Compensated Sheet Arithmetic (Original)
 
 When the bearing clearance $\epsilon = \lvert\pi/2 - \lvert\alpha_r\rvert\rvert = \arcsin\lvert\cos\alpha_r\rvert$ is small, an unbounded loxodrome winds tightly around the ellipsoid. If $\lvert\phi_{r,0}\rvert > \phi_{\max}$, both the entry wrap index and the width of the geodesic latitude band scale as $\Theta(\cot\epsilon)$:
 
@@ -944,65 +1364,148 @@ $$
 \tag{47a}
 $$
 
-(for example, $645\,780$ consecutive sheets span $[-20^\circ, 20^\circ]$ at $\epsilon_{\mathrm{deg}} = 10^{-5\,\circ}$, so even jumping directly to the entry sheet and scanning across the band costs $\Theta(\cot\epsilon)$).
-
-**Theorem 6 (Non-Asymptotic $O(1)$ Four-Anchor Optimal Sheet Selection [13]).** *Let $\gamma_g$ be a non-meridian, non-equatorial geodesic ($\sin\alpha_0 \neq 0$, $\cos\alpha_0 > 0$) and $\gamma_r$ an oblique loxodrome ($\sin\alpha_r \neq 0$, $\cos\alpha_r \neq 0$) on $\mathcal{E}(a, f)$ with $\lvert f \rvert \le 0.01$. On any Clairaut-monotone subinterval $[\mathrm{lo}, \mathrm{hi}]$, the continuous sheet coordinate $K(\sigma) = F_0(\sigma)/(2\pi\cos\alpha_r)$ is strictly monotone. Smooth interior stationary points $\sigma_{\mathrm{opt}} \in (\mathrm{lo}, \mathrm{hi})$ of $J(\sigma)$ satisfy:*
+(for example, $645\,780$ consecutive sheets span $[-20^\circ, 20^\circ]$ at $\epsilon_{\mathrm{deg}} = 10^{-5\,\circ}$, so even jumping directly to the entry sheet and scanning across the band costs $\Theta(\cot\epsilon)$). No such scan is necessary. The signed loxodrome arc length
 
 $$
-\left\lvert\frac{ds_r}{ds_g}\right\rvert = \frac{\lvert\cos\alpha_g(\sigma_{\mathrm{opt}})\rvert}{\lvert\cos\alpha_r\rvert} = 1 \iff \lvert\cos\sigma_{\mathrm{opt}}\rvert = \lvert\tan\alpha_0\rvert\tan\epsilon
+s_r = \frac{m(\phi_g(\sigma)) - m(\phi_{r,0})}{\cos\alpha_r}
 \tag{47b}
 $$
 
-*Every such $\sigma_{\mathrm{opt}}$ either coincides with a Clairaut knot or lies within arc separation $<\pi/2$ of a geodesic vertex $\sigma_v = \pm\pi/2 + 2\pi m$ (with $\sigma_a = \sigma_v$ if $\sigma_v \in [\mathrm{lo}, \mathrm{hi}]$, else the separating subinterval endpoint). Along the closed arc between $\sigma_a$ and $\sigma_{\mathrm{opt}}$, $\lvert\cot\alpha_g(\sigma)\rvert \le \tan\epsilon = 1/\lvert\tan\alpha_r\rvert$ monotonically, canceling $\lvert\tan\alpha_r\rvert$ identically when integrating $d\psi_g / d\Lambda_g = \cot\alpha_g$ and combining the auxiliary-sphere excursion ($\lvert\omega_{\mathrm{opt}} - \omega_a\rvert < \pi/2$) with the ellipsoidal longitude correction ($\lvert\delta\Lambda_{\mathrm{ell}}\rvert \le (\pi/2)\lvert f \rvert(1 + \lvert f \rvert/2)$ uniformly for oblate, spherical, and prolate bodies):*
+is the same on every sheet, so $J$ is a function of the position $\sigma$ on the geodesic alone, and the crossings are the points at which the sheet coordinate $K(\sigma) = F_0(\sigma)/(2\pi\cos\alpha_r)$ is an integer.
+
+**Theorem 6 (First-Integer Rule [13]).** *Let $\gamma_g$ be a non-meridian, non-equatorial geodesic ($\sin\alpha_0 \neq 0$, $\cos\alpha_0 > 0$) and $\gamma_r$ a non-parallel loxodrome ($\cos\alpha_r \neq 0$) with $\lvert\phi_{r,0}\rvert < \pi/2$ on $\mathcal{E}(a, f)$ with $f < 1$. Let $\mathcal{D}$ be the set of all arcs at which $\sigma_{12} = 0$, or $\phi_g(\sigma) = \phi_{r,0}$, or $\lvert\cos\sigma\rvert = \lvert q \rvert$ in the case $\sin\alpha_r \neq 0$, $\lvert q \rvert < 1$. These arcs divide the geodesic into pieces.*
+
+**(a) Monotone pieces.** *Between two consecutive points of $\mathcal{D}$, both $K(\sigma)$ and $J(\sigma)$ are strictly monotone.* For $K$ this is Theorem 1. For $J$, Eq. (47b) with $dm(\phi_g)/ds_g = \cos\alpha_g$ gives
 
 $$
-\bigl\lvert K(\sigma_{\mathrm{opt}}) - K(\sigma_a)\bigr\rvert \le \frac{\lvert\Lambda_{\mathrm{opt}} - \Lambda_a\rvert}{\pi} < \frac{1 + \lvert f \rvert(1 + \lvert f \rvert/2)}{2} \le 0.505025 \qquad (\lvert f \rvert \le 0.01)
+\frac{dJ}{ds_g} = \operatorname{sgn}(s_g) + \operatorname{sgn}(s_r)\,\frac{\cos\alpha_g}{\cos\alpha_r}
 \tag{47c}
 $$
 
-*Partitioning $[K_{\min}, K_{\max}]$ at all kinks ($s_r = 0$ and $s_g = 0$) and stationary points makes $\tilde{J}(x) = J(K^{-1}(x))$ monotone on each sub-piece, so every integer minimizer $k^* \in \mathbb{Z}$ lies adjacent to an endpoint, kink, or stationary point. Combining Eq. (47c) with $\lvert K(\sigma_a) - \operatorname{round}(K(\sigma_a))\rvert \le 1/2$ gives $\lvert K(\sigma_{\mathrm{opt}}) - \operatorname{round}(K(\sigma_a))\rvert < 1.005025 < 2$, proving that for **every** $\epsilon \in (0, \pi/2)$ (non-asymptotically):*
+The signs change only at points of $\mathcal{D}$. Between them $dJ/ds_g = 0$ requires $\lvert\cot\alpha_g\rvert = \lvert\cot\alpha_r\rvert$. With $\cot\alpha_g = \cot\alpha_0\cos\sigma$ from Eq. (35a)–(35c), this reads $\lvert\cos\sigma\rvert = \lvert q \rvert$.
+
+**(b) One candidate per piece.** *Let $\sigma_a$ and $\sigma_b$ be the ends of a piece, named so that $J(\sigma_a) \le J(\sigma_b)$. The best crossing on the piece lies on the sheet*
 
 $$
-\bigl\lvert k^* - \operatorname{round}\bigl(K(\sigma_a)\bigr)\bigr\rvert \le 2
+k_{\mathrm{first}} =
+\begin{cases}
+\lceil K(\sigma_a) \rceil, & K(\sigma_b) > K(\sigma_a) \\[6pt]
+\lfloor K(\sigma_a) \rfloor, & K(\sigma_b) < K(\sigma_a)
+\end{cases}
 \tag{47d}
 $$
 
-*unconditionally around the $O(1)$-cardinality **four-anchor set** on $[\mathrm{lo}, \mathrm{hi}]$: (1) same-latitude crossings $\phi_g(\sigma) = \phi_{r,0}$ (where $K(\sigma) = (\Lambda_g(\sigma) - \lambda_{r,0})/(2\pi)$), (2) geodesic vertices $\sigma_v = \pm\pi/2 + 2\pi m$, (3) geodesic origin $\sigma_{12} = 0$, and (4) subinterval endpoints $\mathrm{lo}, \mathrm{hi}$ (including all Clairaut knots $\mathcal{C}$).* $\square$
+*provided that this integer lies between $K(\sigma_a)$ and $K(\sigma_b)$. Otherwise the piece contains no crossing.* The crossings on a piece follow each other in the order of the integers, and $J$ increases from $\sigma_a$ to $\sigma_b$, so the first one is the best one.
 
-In implementation, `dromic` scans sheets directly whenever the subinterval sheet span is $\le 24$ (purely a runtime crossover heuristic) and otherwise evaluates the four-anchor set with a conservative $\pm 4$ integer margin ($2\times$ the proven $\pm 2$ bracket of Eq. (47d)).
-
-**Remark 2 (Sequential 106-Bit Compensated Sheet Arithmetic [13]).** At large $\lvert k \rvert$, splitting $2\pi = \tau_{\mathrm{hi}} + \tau_{\mathrm{lo}}$ ($\tau_{\mathrm{hi}} = \mathrm{fl}(2\pi)$, $\tau_{\mathrm{lo}} \approx 2.4492935982947064 \times 10^{-16}$) prevents precision loss only when the high and low components are subtracted *sequentially* after leading cancellation. Applying Dekker's error-free product transformation [12]:
+**(c) Bounded number of pieces.** *If $\lvert f \rvert \le 0.01$, the closest crossing satisfies*
 
 $$
-(p_{\mathrm{hi}},\; p_{\mathrm{lo}}) = \operatorname{ErrorFreeProd}(\tau_{\mathrm{hi}},\; \cos\alpha_r)
+J \le s_{r,\min} + 6.3\,\pi a
+\tag{47e}
+$$
+
+*and at most $44$ pieces can contain it. This bound is the same for all loxodromes.* The proof [13] considers the half revolutions on which longitude and isometric latitude contribute to $K$ with the same sign. There $K$ changes by at least $1/(2\pi a)$ per unit length, so an integer is reached soon after the point where the loxodrome is closest to the band. $\square$
+
+**Remark 2 (Compensated Sheet Arithmetic [13]).** The wrap index $k$ enters the computation through $G_* = 2\pi(k - K_{\mathrm{node}})$ (Section 6.3.8) and through the longitude difference $\Delta\Lambda_k = \Lambda_g - \lambda_{r,0} - 2\pi k$ of the crossing. For large $\lvert k \rvert$ both are small differences of large numbers. Let $m_h \in \mathbb{Z}$ count the half revolutions of the geodesic, so that $\Lambda_g = m_h\pi + \Lambda_g'$ with a bounded remainder $\Lambda_g'$, and split $\pi = \pi_{\mathrm{hi}} + \pi_{\mathrm{lo}}$ with $\pi_{\mathrm{hi}} = \mathrm{fl}(\pi)$. Whole turns are removed with Dekker's error-free product transformation [12] before any other term is added:
+
+$$
+(p_{\mathrm{hi}},\; p_{\mathrm{lo}}) = \operatorname{ErrorFreeProd}(m_h - 2k,\; \pi_{\mathrm{hi}})
 \tag{48a}
 $$
 
 $$
-(s_{\mathrm{hi}},\; s_1) = \operatorname{ErrorFreeProd}(p_{\mathrm{hi}},\; k)
+\Delta\Lambda_k = \bigl[p_{\mathrm{hi}} + (\Lambda_g' - \lambda_{r,0})\bigr] + \bigl[p_{\mathrm{lo}} + (m_h - 2k)\,\pi_{\mathrm{lo}}\bigr]
 \tag{48b}
 $$
 
+The low-order part is added last, because a sum such as $\mathrm{fl}(p_{\mathrm{hi}} + p_{\mathrm{lo}})$ would discard it. Whereas $\cos\alpha_r = O(1/k)$ cancels the growth of $k$ in the perpendicular residual $F_k$, uncompensated binary64 $2\pi k$ incurs `1.24 mm` of longitudinal drift at $k^* = -846\,355$ and `12.42 mm` at $k^* = -8\,463\,548$ wraps. Eq. (48b) eliminates this drift, retaining `0.13–1.62 ULP` signed arc-length accuracy and $\le 1.04\ \mathrm{nanometers}$ perpendicular error through $8.46 \times 10^6$ wraps.
+
+#### 6.3.8 Proposition 7, Theorem 8, and Theorem 9: Crossings from Fixed Samples (Original)
+
+Theorem 6 leaves equations $K(\sigma) = k$ with known integers $k$, each on a piece where $K$ is strictly monotone. `dromic` does not iterate on these brackets. It evaluates the geodesic at 16 points that are known in advance and writes the crossing as a quotient of two sums over these points.
+
+**Proposition 7 (Quotient of Two Sums [13]).** *Let $0 < c < 1$, $x_j = c\cos\theta_j$, $w_j = (-1)^j\sin\theta_j$, and $\theta_j = (2j - 1)\pi/(2S)$ for $j = 1, \dots, S$. Let $Y$ and $Z$ be analytic on and inside the ellipse with foci $\pm c$ whose semi-axes add up to $c/r$ ($0 < r < 1$), and suppose that $Y$ takes the value $Y_*$ there only once, at a point $x_* \in [-c, c]$ with $Y'(x_*) \neq 0$. Then*
+
 $$
-s_{\mathrm{lo}} = s_1 + (p_{\mathrm{lo}} + \tau_{\mathrm{lo}}\cos\alpha_r)\,k
+\frac{\sum_j w_j\,Z(x_j)/(Y(x_j) - Y_*)}{\sum_j w_j/(Y(x_j) - Y_*)} = Z(x_*) + O(r^S)
 \tag{48c}
 $$
 
+*with an explicit constant.* The proof applies the residue theorem to $H(x)/[(Y(x) - Y_*)P(x)]$, where $P$ is the Chebyshev polynomial of degree $S$ on $[-c, c]$. For $Z(x) = x$ the quotient is one step of the root finder of Opitz (1958) and Larkin (1981), who iterate with better and better points. Here the points stay where they are, and the accuracy comes from their number.
+
+**Coordinate.** Let $v \in [0, \pi/2]$ be the arc from the nearest vertex. All quarter turns of a geodesic are mirror images or translates of each other, so one set of points serves all of them. The coordinate $z$ with
+
 $$
-F_k(\sigma) = \bigl(F_0(\sigma) - s_{\mathrm{hi}}\bigr) - s_{\mathrm{lo}}
+\tan\frac{v}{2} = \tan\frac{\lvert\alpha_0\rvert}{2}\,\sinh z, \qquad 0 \le z \le \ell_0 = \ln\cot\frac{\lvert\alpha_0\rvert}{4}
 \tag{48d}
 $$
 
+keeps the singular points of $\Lambda_g$ and $\psi_g$ at the distance $\pi/2$ from the real axis for every $\alpha_0$, also for geodesics that almost meet a pole. A window is an interval of length $\ell \le 0.45$ in $z$, and $x = \tanh\frac{z - z_0}{2}$ maps the window with the center $z_0$ to $[-c, c]$. For every query, the solver divides the quarter turn into $\lceil \ell_0/0.45 \rceil$ equal windows, whose samples serve all crossings on that quarter turn.
+
+**Separating function.** Let $G(\sigma) = 2\pi(K(\sigma) - K_{\mathrm{node}})$ be the sheet coordinate relative to the node of the current revolution (with $\sin\alpha_0 > 0$ and $T = \tan\alpha_r \ge 0$ after a reflection, where $T = 0$ is a loxodrome along a meridian), and let $G_c = \lvert G \rvert$ at the critical points $\cos\sigma_c = q$, which are imaginary for $q > 1$. There the solver evaluates the same closed forms and series with hyperbolic functions. It uses
+
 $$
-\Delta\Lambda_k = \bigl((\Lambda_g - \lambda_{r,0}) - \tau_{\mathrm{lo}} k\bigr) - \tau_{\mathrm{hi}} k
+Y = \begin{cases} G, & T \le T_0 = \frac{2}{\pi}\operatorname{atanh}(\sin\alpha_0) \\[4pt] \xi, & T > T_0 \end{cases}
+\qquad \text{with} \qquad \frac{\xi^3}{3} - \zeta\,\xi = G, \quad \zeta = \pm\left(\frac{3G_c}{2}\right)^{2/3}
 \tag{48e}
 $$
 
-Whereas $\cos\alpha_r = O(1/k)$ cancels $k$-growth in the perpendicular residual $F_k$, uncompensated binary64 $2\pi k$ incurs $0.12\text{--}0.29\ \mathrm{mm}$ longitudinal drift at $k^* = -84\,636$, $1.24\ \mathrm{mm}$ at $k^* = -846\,355$, and $12.42\ \mathrm{mm}$ at $k^* = -8\,463\,548$ wraps; Eqs. (48a)–(48e) eliminate this drift completely, retaining $0.21\text{--}1.69\ \mathrm{ULP}$ signed arc-length accuracy and $\le 0.70\ \mathrm{nanometers}$ perpendicular error through $8.46 \times 10^6$ wraps.
+with the positive sign for $q \le 1$ and the negative sign for $q > 1$. The cubic polynomial has the same critical values as $G$. Its root $\xi(\sigma)$ is explicit (a sine, a hyperbolic cosine, or a hyperbolic sine of one third of an arc), increases along the whole revolution, and thus separates the up to three crossings of a sheet. At a triple contact $\zeta = 0$ and $\xi = (3G)^{1/3}$.
 
-#### 6.3.8 Condition-Number-Optimal Signed Rhumb Arc Length, Ordered Query Modes, and Numerical Safeguards
+**Crossing.** On sheet $k$ the value $G_* = 2\pi(k - K_{\mathrm{node}})$ is known, and with it $Y_*$ and the window. With $S = 16$ and $Z = v$, the arc of the crossing is
 
-**Exact $\ell_2$-Optimal Loxodrome Arc-Length Switch and Polar Gate.** At a crossing latitude $\phi_2$ with `DClenshaw` meridional arc increment $\Delta m_{12} = m(\phi_2) - m(\phi_{r,0}) = R_q\mu_{12}$ (denoted $m_{12}$ in [13], distinct from Karney's geodesic reduced length $m_{12}$ in Section 5), exact isometric difference $\psi_{12}$, and 106-bit unwrapped longitude offset $\Delta\Lambda_k$ (Eq. (48e)), two algebraically exact branches evaluate $s_r$ [2]:
+$$
+v_* \approx \left.\sum_{j=1}^{16} \frac{w_j\,v_j}{Y_j - Y_*} \right/ \sum_{j=1}^{16} \frac{w_j}{Y_j - Y_*}
+\tag{48f}
+$$
+
+**Theorem 8 (Crossings from Fixed Samples [13]).** *Let $\lvert f \rvert \le 0.01$. For every geodesic with $0 < \lvert\alpha_0\rvert < \pi/2$, every loxodrome that is not a parallel, each of their crossings, tangencies included, and every window of length $\ell \le 0.45$ that contains the crossing, the error of Eq. (48f) is less than $10^{-16}$ rad.* The proof uses that $Y$ takes real values only at real points of a disc $\lvert x \rvert < R$, with $R = 0.86$ for $\lvert f \rvert \le 0.01$ and $R = 0.915$ for $\lvert f \rvert \le 1/290$. By the maximum principle and Schwarz's lemma, such a function comes close to $Y_*$ only in the vicinity of the crossing, and this bounds the constant in Eq. (48c) for all geodesics and all loxodromes at once. The resulting bounds are `5.9e-17 rad` for $\lvert f \rvert \le 0.01$ and `2.5e-17 rad` (`0.16 nanometers`) for $\lvert f \rvert \le 1/290$, which includes all reference ellipsoids in current use for the Earth. A proof assistant has verified both bounds (`paper/formal`). $\square$
+
+The largest error in `165,600` tests in 40-digit arithmetic was `1.8e-19 rad` (`paper/sample_error.py`).
+
+In binary64, the differences of the roots near a tangency come from the divided difference of the cubic polynomial,
+
+$$
+\frac{1}{\xi_j - \xi_*} = \frac{\tfrac13\bigl(\xi_j^2 + \xi_j\xi_* + \xi_*^2\bigr) - \zeta}{G_j - G_*}
+\tag{48g}
+$$
+
+and $G_j$ and $G_*$ are measured from the same nearby reference point (vertex, node, or critical point), so that their common part cancels before anything is rounded.
+
+**Samples that merge.** The samples of Eq. (48c) need not be different. If $S$ of them move to one place $z_0$, the two sums become residues, and the quotient contains only the Taylor series at this place:
+
+$$
+z_* \approx z_0 + \frac{h_{S-2}}{h_{S-1}}, \qquad \frac{1}{Y(z) - Y_*} = \sum_{n=0}^{\infty} h_n (z - z_0)^n
+\tag{48h}
+$$
+
+Such quotients go back to König (1884). For $S = 2$ the formula is Newton's step and for $S = 3$ Halley's. An iteration repeats a step until the result no longer changes. `dromic` takes one step with $S = 7$, whose error is known before the step is taken.
+
+**Theorem 9 (A Step That Certifies Itself [13]).** *(a) Let $F$ be analytic for $\lvert z - z_0\rvert < r_1$ with a real $z_0$, let $\operatorname{Im} F(z)$ have the sign of $\operatorname{Im} z$, and let $0 < r < r_1$. If $4\lvert F_* - F(z_0)\rvert < r F'(z_0)$, then $F$ takes the real value $F_*$ at exactly one point $z_*$ with $\lvert z_* - z_0\rvert < r$. This point is real, and $\nu = \lvert z_* - z_0\rvert / r$ satisfies $\nu/(1 + \nu)^2 \le \lvert F_* - F(z_0)\rvert/(r F'(z_0))$. (b) If $\nu < 1/6$, the error of Eq. (48h) for $Y = F$ is at most $4 r \nu^S/(1 - 6\nu)$. (c) Let $f \le 0.01$ and $T > 0$, and regard $G$ as a function of the coordinate $z$ of Eq. (48d). If a place $z_0$ satisfies*
+
+$$
+\lvert G_* - G(z_0)\rvert \le 0.0014\,\lvert G'(z_0)\rvert \quad\text{and}\quad 512\,\lvert G_* - G(z_0)\rvert \le \lvert G(z_0) - G_{\mathrm{end}}\rvert
+\tag{48i}
+$$
+
+*for the values $G_{\mathrm{end}}$ of $G$ at the critical points that bound the monotone piece with $z_0$ (for $\pm i G_c$ if $q \ge 1$), then there is a crossing next to $z_0$, and seven samples that merge at $z_0$ give its arc with an error of less than `9e-18 rad`. For $0 \le T \le T_0$ and $\lvert f\rvert \le 0.01$ the first condition is sufficient.* The proof applies Carathéodory's inequality to a function with a positive real part, and a proof assistant has verified the whole theorem (`paper/formal`). $\square$
+
+**How the Rust solver uses it.** A crossing lies between two arcs at which the curves are known in closed form, namely a node, a vertex, or a critical point. Five samples merge at each of them, which gives the place $z_0$. The solver evaluates the geodesic there, tests Eq. (48i) and the sign of $G'(z_0)$, and takes the step with $S = 7$. The Taylor coefficients follow from the rate
+
+$$
+\frac{dG}{dz} = -(1 + \gamma)\,w\,\frac{1 + \gamma\sinh^2 z - (1 - \gamma)\,T\sinh z}{\cosh z\,(1 + \gamma^2\sinh^2 z)}, \qquad \gamma = \tan^2\frac{\alpha_0}{2}, \quad w = \sqrt{1 - e^2\cos^2\beta}
+\tag{48j}
+$$
+
+by divisions of power series, without elementary functions. Terms of $w$ beyond the third order are left out, which changes the arc by at most `2.5e-18 rad` on WGS84 (`paper/merged_error.py`). If a check fails, Eq. (48f) takes over. The NumPy engine and the Array API engine use Eq. (48f) throughout.
+
+**Geodesics given by their end points.** A finite segment needs the azimuth and the length of the geodesic between two points first. For $0 < f \le 1/290$, which includes WGS84, Section 5.4 computes them from one geodesic, or from two next to the antipode, so that segment queries contain no iteration at all. For all other flattenings the solver uses Karney's method.
+
+**Execution in vector units.** (Section 6.3.11 describes a faster method that comes first on ellipsoids like the Earth.) Theorems 6 and 9 need the same operations for every pair of curves, whereas an iterative solver with a stopping test has to wait for the slowest pair in a register. `dromic-core::geometry::lockstep` therefore assigns one pair to each lane, eight with AVX-512 and four with AVX2, and carries out three stages for all of them together: constants and arcs of the geodesic, first integers with lower bounds of $J$ on all pieces, and the step of Theorem 9 for the candidate with the smallest bound and for all others whose bound is below the best $J$. Pairs that need a special treatment (meridians, parallels, contacts, shared end points) and crossings that fail a check of Eq. (48i) go to the scalar solver, which uses Eq. (48f). Next to a triple crossing its result can miss the loxodrome by some micrometers. The quotient of two Taylor coefficients of $1/F$ at this place then corrects it. A single query runs through the same operations in one lane, so its result agrees with that of a batch to the last bit.
+
+#### 6.3.9 Condition-Number-Optimal Signed Rhumb Arc Length, Ordered Query Modes, and Numerical Safeguards
+
+**Exact $\ell_2$-Optimal Loxodrome Arc-Length Switch and Polar Gate.** At a crossing latitude $\phi_2$ with `DClenshaw` meridional arc increment $\Delta m_{12} = m(\phi_2) - m(\phi_{r,0}) = R_q\mu_{12}$ (denoted $m_{12}$ in [13], distinct from Karney's geodesic reduced length $m_{12}$ in Section 5), exact isometric difference $\psi_{12}$, and compensated unwrapped longitude offset $\Delta\Lambda_k$ (Eq. (48b)), two algebraically exact branches evaluate $s_r$ [2]:
 
 $$
 s_{r,\phi} = \frac{R_q\,\mu_{12}}{\cos\alpha_r}
@@ -1033,23 +1536,13 @@ $$
 \tag{49e}
 $$
 
-(or whenever $\psi_{12}$ is non-finite). At mid-latitudes ($\bar{R} \approx R_\parallel(\phi_2)$), Eq. (49e) reduces to $\lvert\cos\alpha_r\rvert \ge \lvert\sin\alpha_r\rvert$; near a pole ($R_\parallel(\phi_2) \ll \bar{R}$), it prevents both longitude-noise amplification ($\bar{R}/R_\parallel$) and latitude-through-$\psi_{12}$ amplification ($\lvert\bar{R}/R_\parallel - 1\rvert/\lvert\cos\alpha_r\rvert$), even on nearly parallel loxodromes. If forward loxodrome evaluation still exceeds the point-consistency threshold on extreme near-parallel polar crossings, candidate verification falls back to the exact 106-bit perpendicular Mercator clearance and meridional-arc consistency gate:
+(or whenever $\psi_{12}$ is non-finite). At mid-latitudes ($\bar{R} \approx R_\parallel(\phi_2)$), Eq. (49e) reduces to $\lvert\cos\alpha_r\rvert \ge \lvert\sin\alpha_r\rvert$; near a pole ($R_\parallel(\phi_2) \ll \bar{R}$), it prevents both longitude-noise amplification ($\bar{R}/R_\parallel$) and latitude-through-$\psi_{12}$ amplification ($\lvert\bar{R}/R_\parallel - 1\rvert/\lvert\cos\alpha_r\rvert$), even on nearly parallel loxodromes.
 
-$$
-d_\perp \le 10^{-6}\ \mathrm{m}
-\tag{50a}
-$$
-
-$$
-\lvert s_r\cos\alpha_r - \Delta m_{12}\rvert \le 10^{-6}\ \mathrm{m}
-\tag{50b}
-$$
-
-**Root Refinement, Multi-Wrap Polish Guard, and Degenerate Handlers.** Opposite-sign brackets refine via secant-warm-started safeguarded Newton–bisection using Eq. (37b) until $\Delta\sigma \le 10^{-15}(1 + \lvert\sigma\rvert)$, with critical knots merged within $10^{-13}\ \mathrm{rad}$ ($\approx 0.64\ \mu\mathrm{m}$). Transverse crossings ($\lvert\sin(\alpha_g - \alpha_r)\rvert > 10^{-6}$) within half an equatorial circumference ($\lvert s_r \rvert \le 2 \times 10^7\ \mathrm{m}$) undergo 1–2 local East–North 2-D tangent-plane Newton steps; bypassing the 2-D polish beyond $2 \times 10^7\ \mathrm{m}$ prevents multi-wrap forward loxodrome quantization $\operatorname{ulp}(s_r)\lvert\tan\alpha_r\rvert$ from degrading sub-nanometer 106-bit Mercator roots. Segment bounds enforce $[-\tau_{\mathrm{seg}}, L + \tau_{\mathrm{seg}}]$ ($\tau_{\mathrm{seg}} = 10^{-6}\ \mathrm{m}$, clamped to $[0, L]$) with deduplication radius $\tau_{\mathrm{dedup}} = 10^{-5}\ \mathrm{m}$. Geodesics with $\cos\alpha_0 \le 10^{-15}$ (equatorial) or $\lvert\sin\alpha_0\rvert \le 10^{-15}$ (meridional) dispatch to closed-form analytical handlers, returning `NaN` (single-crossing) or empty results (multi-crossing) on collinear overlaps.
+**Residual Test, Shared End Points, and Degenerate Handlers.** Every crossing is checked once against the closed-form equation of the loxodrome and accepted if $\lvert\cos\alpha_r\,\Delta\Lambda_k - \sin\alpha_r\,\psi_{12}\rvert\,R_\parallel(\phi_2) \le \max(10^{-6}\ \mathrm{m},\; 10^{-13}(\lvert s_g\rvert + \lvert s_r\rvert))$. This test does not evaluate the loxodrome at $s_r$, where on multi-wrap spirals the quantization $\operatorname{ulp}(s_r)\lvert\tan\alpha_r\rvert$ would exceed the residual by many orders of magnitude. Segments with disjoint longitude ranges, or with disjoint latitude ranges and no vertex in between, are rejected before anything else, because both coordinates are then monotone along both curves. Segment bounds enforce $[-\tau_{\mathrm{seg}}, L + \tau_{\mathrm{seg}}]$ ($\tau_{\mathrm{seg}} = 10^{-6}\ \mathrm{m}$, clamped to $[0, L]$). End points that both segments share exactly are recorded first, and their computed copies are recognized by their sheet and by the piece between two critical points on which they lie. Remaining duplicates within $\tau_{\mathrm{dedup}} = 10^{-5}\ \mathrm{m}$, which arise next to the poles on exact meridians, are merged. Geodesics with $\cos\alpha_0 \le 10^{-15}$ (equatorial) or $\lvert\sin\alpha_0\rvert \le 10^{-15}$ (meridional) and parallels dispatch to closed-form analytical handlers, returning `NaN` (single-crossing) or empty results (multi-crossing) on collinear overlaps. The crossings with a parallel satisfy $\sin\sigma = \sin\beta_{r,0}/\cos\alpha_0$. For them $\cos\sigma$ comes from $\cos^2\alpha_0 - \sin^2\beta_{r,0} = \cos^2\beta_{r,0} - \sin^2\alpha_0$ with the smaller terms, so that the gap keeps its digits for geodesics close to the equator, too. The geodesic between the end points of a segment needs no iteration, either (Section 5.4). Only for flattenings outside of $0 \le f \le 1/290$ the solver uses Karney's algorithm (Section 5.1), whose Newton steps are then the only iteration in a segment query.
 
 **Ordered Forward Next-Crossing and Bounded Arc-Length Queries.** The Clairaut partition of Theorem 1 directly powers two ordered trajectory query modes without pre-window sheet blowup:
 
-**Forward Next-Crossing Query (`geodesic_rhumb_intersect_next`, $s_g \ge s_{\min}$, $\tau_{\mathrm{next}} = 10^{-9}\ \mathrm{m}$).** Marches forward in $\pi$-radian shells and anchors sheet selection at the effective lower boundary rather than the outer knot-discovery margin ($\sigma_{\mathrm{pad}} = 10^{-11}\ \mathrm{rad}$):
+**Forward Next-Crossing Query (`geodesic_rhumb_intersect_next`, $s_g \ge s_{\min}$, $\tau_{\mathrm{next}} = 10^{-9}\ \mathrm{m}$).** Follows the pieces between consecutive nodes, vertices, and critical points in the direction of travel. The order along the geodesic takes the place of $J$ in Theorem 6, and the first integer after the effective lower boundary names the only candidate:
 
 $$
 \sigma_{\mathrm{eff}} = \max\!\bigl(\mathrm{lo},\; \sigma(s_{\min} - \tau_{\mathrm{next}})\bigr)
@@ -1065,7 +1558,7 @@ k_{\mathrm{first}} =
 \tag{51b}
 $$
 
-Operating across $\lvert K \rvert \le 4.5 \times 10^{15}$ (down to $\epsilon_{\mathrm{deg}} = 10^{-13\,\circ}$, $1.27 \times 10^7$ crossings/m) with a $1\ \mathrm{nanometer}$ tie-break and $O(\log\lvert\Delta k\rvert)$ integer-sheet safeguard yields flat $O(1)$ latency ($2.6\text{--}6.9\ \mu\mathrm{s}$ compiled; $109\text{--}340\ \mu\mathrm{s}$ Python).
+Both $\sigma_{\mathrm{eff}}$ and $K(\sigma_{\mathrm{eff}})$ are moved by a bound of their rounding errors, so that no crossing at the boundary is lost. At most a few additional sheets result. Operating across $\lvert K \rvert \le 4.5 \times 10^{15}$ (down to $\epsilon_{\mathrm{deg}} = 10^{-13\,\circ}$, $1.27 \times 10^7$ crossings/m) with a $1\ \mathrm{nanometer}$ tie-break, the query takes the same time for all bearings (`0.8–2.1 µs` compiled, `110–132 µs` Python).
 
 **Bounded Arc-Length Enumeration (`geodesic_rhumb_intersections_within`, window $[s_{g,\min}, s_{g,\max}]$, optional $\lvert s_r \rvert \le s_{r,\max}$, $N_{\max} = 1\,024$).** Steps monotonically in ascending $s_g$ between window-clamped sheet coordinates:
 
@@ -1081,7 +1574,153 @@ $$
 
 intersected with any $s_{r,\max}$ longitude bounds (and chronologically split at pole passages on over-pole meridians per Theorem 4(a)).
 
-**Independent Verification Summary (`paper/results.json`).** Cross-checked across six ellipsoids against both PROJ's C port of GeographicLib (with an unconditional 512-bin partition-free enumerator) and an 84-digit composite 32-point Gauss–Legendre ODE oracle (`paper/high_precision_oracle.py`), both Rust and pure-Python/NumPy implementations record **zero failures across $264\,713$ (over $264\,000$) test cases** (including $100\,000$ WGS84 unbounded pairs within $12.66\ \mathrm{nanometers}$ geodesic / $12.84\ \mathrm{nanometers}$ rhumb gap, $0/7\,000$ partition-free segment count mismatches, $0/11\,180$ suboptimal unbounded returns, $98/98$ held-out 84-digit ODE counts, $168/168$ Earth-scale near-polar tests down to $110\text{--}135\ \mu\mathrm{m}$ from the North Pole with $\le 4.87\ \mathrm{nanometers}$ gap and $0.54\ \mathrm{nanometers}$ WGS84 envelope at $\delta_{\mathrm{deg}} = 10^{-9\,\circ}$, and $14/14$ globally optimal tight spirals through $k^* = -8\,463\,548$ wraps with $\le 0.70\ \mathrm{nanometers}$ perpendicular error, $252\times\text{--}1\,873\times$ directly timed speedups at $84\,636$ wraps, and $3.09 / 11.04 / 15.69\ \mathrm{M\ pairs/s}$ 32-core batch throughput). Full experimental tables and figures appear in [Loxodrome–Orthodrome Intersections](loxodrome-orthodrome.md) and [Accuracy & Benchmarks](accuracy.md).
+**Independent Verification Summary (`paper/results.json`).** Cross-checked across six ellipsoids against both PROJ's C port of GeographicLib (with an unconditional 512-bin partition-free enumerator) and an 84-digit composite 32-point Gauss–Legendre ODE oracle (`paper/high_precision_oracle.py`), both Rust and pure-Python/NumPy implementations record **zero failures across `264,760` test cases**. An enumeration that uses none of the theorems (`paper/enumeration_test.py`) confirms all crossings in **`1,216,218` further random pairs**. (The test cases include $100\,000$ WGS84 unbounded pairs within `12.08 nanometers` geodesic / `12.84 nanometers` rhumb gap, $0/7\,000$ partition-free segment count mismatches, `0/11,180` suboptimal unbounded returns, $98/98$ held-out 84-digit ODE counts, $168/168$ Earth-scale near-polar tests down to $110\text{--}135\ \mu\mathrm{m}$ from the North Pole with $\le 4.80\ \mathrm{nanometers}$ gap and $\le 0.83\ \mathrm{nanometers}$ position error, and $14/14$ globally optimal tight spirals through $k^* = -8\,463\,548$ wraps with $\le 1.04\ \mathrm{nanometers}$ perpendicular error in `0.3–0.5 µs` per pair). Full experimental tables and figures appear in [Loxodrome–Orthodrome Intersections](loxodrome-orthodrome.md) and [Accuracy & Benchmarks](accuracy.md).
+
+#### 6.3.10 Theorem 10: How a Crossing Moves (Original)
+
+Theorem 8 computes a crossing from the numbers that describe both curves. Fitting a route or propagating measurement errors also requires the derivatives, which tell how the crossing moves if these numbers change a little. The crossing itself has no closed form, but its derivatives have one in terms of the crossing.
+
+Let $X$ be a crossing that is not a pole, and let $\theta = \alpha_r - \alpha_g$ be the angle there from the geodesic to the loxodrome. The unit vectors $\mathbf{t}_g$ and $\mathbf{t}_r$ point along the two curves at $X$. We denote the start of the geodesic by $P$ and that of the loxodrome by $Q$. The signed lengths up to $X$ are $s_g$ and $s_r$. In Mercator's map of a sphere with radius $1$ the loxodrome is straight and has the signed length $L = s_r/R_{12}$ up to $X$, with the mean radius $R_{12}$ of Section 5.6. As there, $M(\phi)$ is the radius of curvature of the meridian, $m_{PX}$ is the reduced length of the geodesic from $P$ to $X$, and $M_{PX}$ is its scale.
+
+**Theorem 10 (Motion of a Crossing).** *Let $\sin\theta \neq 0$, and let the given numbers change by small amounts. Let $w_g$ and $w_r$ be the distances by which the two curves move across themselves at $X$, positive to the right. To first order, the following statements hold.*
+
+**(a) Position.** *The crossing moves by*
+
+$$
+\delta X = \frac{w_g\,\mathbf{t}_r - w_r\,\mathbf{t}_g}{\sin\theta}
+\tag{51e}
+$$
+
+**(b) Curves given by a point and an azimuth.** *The two distances are*
+
+$$
+\begin{aligned}
+w_g &= R_\parallel(\phi_X)\cos\alpha_g\,\delta\lambda_{g,0} - M_{PX}\,M(\phi_{g,0})\sin\alpha_{g,0}\,\delta\phi_{g,0} + m_{PX}\,\delta\alpha_{g,0}, \\
+w_r &= R_\parallel(\phi_X)\bigl(\cos\alpha_r\,\delta\lambda_{r,0} - \sin\alpha_r\,\delta\psi_{r,0} + L\,\delta\alpha_r\bigr)
+\end{aligned}
+\tag{51f}
+$$
+
+**(c) Curves given by two points.** *Let $v_1$ and $v_2$ be the distances by which the two points move across the curve, positive to its right. The curve then behaves like a lever,*
+
+$$
+w_g = \frac{m_{X2}\,v_1 + m_{1X}\,v_2}{m_{12}}, \qquad
+\frac{w_r}{R_\parallel(\phi_X)} = \frac{L_{X2}}{L_{12}}\,\frac{v_1}{R_\parallel(\phi_1)} + \frac{L_{1X}}{L_{12}}\,\frac{v_2}{R_\parallel(\phi_2)}
+\tag{51g}
+$$
+
+**(d) Lengths.** *Let $\delta E_g$ and $\delta E_r$ be the motions of the ends of both curves for constant lengths $s_g$ and $s_r$, which Eqs. (27r) and (27z) contain. The lengths up to the crossing change by*
+
+$$
+\delta s_g = \mathbf{t}_g \cdot (\delta X - \delta E_g), \qquad
+\delta s_r = \mathbf{t}_r \cdot (\delta X - \delta E_r)
+\tag{51h}
+$$
+
+*Proof.* The crossing is the common end of both curves, so that $\delta X = \delta E_g + \mathbf{t}_g\,\delta s_g = \delta E_r + \mathbf{t}_r\,\delta s_r$. The components along the curves are Eq. (51h). Let $\mathbf{n}_g$ and $\mathbf{n}_r$ be the unit vectors to the right of the curves. The components across the curves are $\mathbf{n}_g \cdot \delta X = w_g$ and $\mathbf{n}_r \cdot \delta X = w_r$. These two numbers determine $\delta X$, and Eq. (51e) has the right components because $\mathbf{n}_g \cdot \mathbf{t}_r = \sin\theta$ and $\mathbf{n}_r \cdot \mathbf{t}_g = -\sin\theta$.
+
+For (b), Section 5.6 gives the two terms of $w_g$ for the latitude and the azimuth. A change of $\lambda_{g,0}$ turns the whole geodesic about the axis and moves $X$ by $R_\parallel(\phi_X)\,\delta\lambda_{g,0}$ to the east. Mercator's map enlarges all lengths at $X$ by the factor $1/R_\parallel(\phi_X)$ (Eqs. (33b) and (33c)). The loxodrome is a straight line there. If its start moves, the line moves across itself by $\cos\alpha_r\,\delta\lambda_{r,0} - \sin\alpha_r\,\delta\psi_{r,0}$. If its bearing grows by $\delta\alpha_r$, the point at the distance $L$ moves by $L\,\delta\alpha_r$ to the right.
+
+For (c), the distance $y$ between neighboring geodesics satisfies $y'' + \mathcal{K}y = 0$ along the geodesic, where $\mathcal{K}$ is the Gaussian curvature. As functions of $X$, both reduced lengths in Eq. (51g) solve this equation, so the right side solves it, too. It has the values $v_1$ and $v_2$ at the two points, as required. The distance between two neighboring straight lines is a linear function of the length, which gives the second formula. $\blacksquare$
+
+Part (a) is familiar from navigation, where an error of one position line moves the fix along the other one by the error divided by the sine of the angle between them. The reduced length and the scale of geodesics are classical, too [3]. We have not found the derivatives for a loxodrome and a geodesic in the literature. Eq. (51e) holds for any two curves, so that (b) and (c) also cover the crossings of two geodesics and of two loxodromes.
+
+**Consequences.** If both curves move across themselves by at most $\epsilon$, the crossing moves by at most $\epsilon/\sin(\theta'/2)$, where $\theta' \le \pi/2$ is the angle between the two lines at $X$. For independent random errors with the standard deviations $\varsigma_g$ and $\varsigma_r$ of $w_g$ and $w_r$, the position has the covariance matrix
+
+$$
+\operatorname{Cov}(\delta X) = \frac{\varsigma_g^2\,\mathbf{t}_r\mathbf{t}_r^{\mathsf{T}} + \varsigma_r^2\,\mathbf{t}_g\mathbf{t}_g^{\mathsf{T}}}{\sin^2\theta}
+\tag{51i}
+$$
+
+If $X$ is conjugate to $P$, so that $m_{PX} = 0$, the azimuth of the geodesic has no influence of first order on the crossing. Every further derivative of Eq. (51e) adds the factor $1/\sin^2\theta$ at most, because $\theta$ itself changes with $\delta X$. The derivatives of order $n$ are therefore smooth functions of the crossing divided by $\sin^{2n-1}\theta$, in agreement with the square roots in Proposition 3(a).
+
+**Corollary (A Safe Range).** *Let the loxodrome turn about the axis by the angle $\delta$, while the geodesic stays where it is. Then*
+
+$$
+\frac{d\cos\theta}{d\delta} = -\sin\phi_X\sin\alpha_g\cos\alpha_r
+\tag{51j}
+$$
+
+*and the crossing persists as long as $\lvert\delta\rvert < (1 - \lvert\cos\theta\rvert)/\lvert\cos\alpha_r\rvert$, where $\theta$ belongs to $\delta = 0$.*
+
+*Proof.* The crossing moves by $-R_\parallel(\phi_X)\cos\alpha_r\,\delta/\sin\theta$ along the geodesic. The azimuth of a geodesic changes at the rate $\sin\phi\sin\alpha_g/R_\parallel(\phi)$ per unit of length. Hence $\theta$ changes by $\sin\phi_X\sin\alpha_g\cos\alpha_r\,\delta/\sin\theta$, and this is Eq. (51j). Its right side has at most the absolute value $\lvert\cos\alpha_r\rvert$, so $\lvert\cos\theta\rvert$ stays below $1$ in the stated range. On a meridian the angle is constant. All other geodesics keep a distance from the poles, and the crossing then moves with a bounded speed as long as $\lvert\cos\theta\rvert$ stays below a number less than $1$. $\blacksquare$
+
+The angle $\theta$ changes infinitely fast at a contact, but its cosine does not. A method that shifts a loxodrome in steps can use the corollary to see how far a step may go before the crossing can disappear. A change $\delta\psi_{r,0}$ of the start has the same effect as $\delta = -\tan\alpha_r\,\delta\psi_{r,0}$.
+
+**Evaluation.** The engines evaluate Theorem 10 in closed form, with one direct problem for each curve (`src/dromic/_crossing_slopes.py`, `dromic-core/src/geometry/crossing_slopes.rs`). For Eq. (51h) they use the components of the motions along the curves,
+
+$$
+\begin{aligned}
+\mathbf{t}_g \cdot \delta E_g &= M(\phi_{g,0})\cos\alpha_{g,0}\,\delta\phi_{g,0} + R_\parallel(\phi_{g,0})\sin\alpha_{g,0}\,\delta\lambda_{g,0}, \\
+\mathbf{t}_r \cdot \delta E_r &= \bigl(R_\parallel(\phi_{r,0})\cos\alpha_r - (D_1 + D_2)\,L\sin^2\alpha_r\bigr)\,\delta\psi_{r,0} + R_\parallel(\phi_X)\sin\alpha_r\,\delta\lambda_{r,0} + D_2 L^2\sin\alpha_r\,\delta\alpha_r
+\end{aligned}
+\tag{51k}
+$$
+
+with $D_1$ and $D_2$ from Eq. (27x). Nothing is divided by $\cos\alpha_r$ or $\sin\alpha_r$ alone, so parallels and meridians are ordinary cases. The way in which a solver finds the crossing does not matter. If the curves are given by end points, the slopes of the azimuths between these points (Eqs. (27q) and (27y)) complete the chain rule.
+
+For derivatives of gradients, PyTorch needs the same result in its operations. Let the gradient of a function with respect to the position be the vector $\mathbf{c}$, and let $c_g$ and $c_r$ be its derivatives with respect to the lengths. The vector $\mathbf{p}$ with
+
+$$
+\mathbf{p} \cdot \mathbf{t}_g = -(\mathbf{c} \cdot \mathbf{t}_g + c_g), \qquad \mathbf{p} \cdot \mathbf{t}_r = c_r
+\tag{51l}
+$$
+
+turns the change of the function into $(\mathbf{c} + \mathbf{p}) \cdot \delta E_g - \mathbf{p} \cdot \delta E_r$. The gradients with respect to the given numbers are thus those of two direct problems, whose formulas PyTorch can differentiate again (`src/dromic/_torch_crossings.py`).
+
+The slopes do not exist at contacts, at poles, and for missing crossings. The engines return zero there. Section 4 of [Accuracy & Benchmarks](accuracy.md) contains the measured errors of all other slopes.
+
+#### 6.3.11 Theorems 11 and 12: One Evaluation per Crossing (Original)
+
+On ellipsoids like the Earth ($0 < f \le 1/290$ and an equatorial radius between 6,300 and 6,500 km) the Rust engine computes nearly all closest crossings and crossings of segments from a single evaluation of both curves in binary64. Everything that comes before, above all the choice of the piece and of the sheet, happens in binary32, where a register holds twice as many pairs. Two theorems make this possible. The first one says that a place with five correct digits is good enough. The second one limits the search.
+
+**Theorem 11 (One Evaluation).** *Let $E$ be analytic for $\lvert t\rvert \le \rho$ with $E'(0) \neq 0$, and suppose that*
+
+$$
+\lvert E''(t)\rvert \le \frac{\lvert E'(0)\rvert}{2\rho} \quad (\lvert t\rvert \le \rho), \qquad
+0 < \lvert E(0)\rvert \le \frac{\rho}{4}\,\lvert E'(0)\rvert
+\tag{51m}
+$$
+
+*Then $E$ has exactly one zero $\delta$ with $\lvert\delta\rvert \le \rho$. Let $c_j$ be the Taylor coefficients of $1/E$ at $0$. The quotient $\hat\delta = c_2/c_3$ satisfies*
+
+$$
+\lvert\hat\delta - \delta\rvert \le \frac{\delta^4}{\rho^3}
+\tag{51n}
+$$
+
+*Proof.* Taylor's formula gives $E(t) = E(0) + E'(0)\,t + R(t)$ with $\lvert R(t)\rvert \le \lvert E'(0)\rvert\,\lvert t\rvert^2/(4\rho)$. For $\lvert t\rvert = \rho$ we have $\lvert E(0)\rvert + \lvert R(t)\rvert \le \frac12\rho\,\lvert E'(0)\rvert < \lvert E'(0)\,t\rvert$, so there is exactly one zero by Rouché's theorem. From $E(\delta) = 0$ we get $\lvert\delta\rvert\,(1 - \lvert\delta\rvert/(4\rho)) \le \rho/4$, hence $\lvert\delta\rvert \le \rho/3$. Let $E(t) = (t - \delta)H(t)$ and $h = H(\delta) = E'(\delta)$. By Eq. (51m) $\lvert H\rvert \ge \frac12\lvert E'(0)\rvert$ and $\lvert H'\rvert \le \lvert E'(0)\rvert/(4\rho)$. The function $1/E(t) - 1/(h\,(t - \delta)) = (h - H(t))/((t - \delta)\,h\,H(t))$ is therefore analytic and at most $1/(2\rho\lvert h\rvert)$, and Cauchy's estimate bounds its coefficients by $1/(2\lvert h\rvert\rho^{j+1})$. The geometric series of $1/(h\,(t - \delta))$ then gives $c_j = -(1 - \varepsilon_j)/(h\,\delta^{j+1})$ with $\lvert\varepsilon_j\rvert \le \frac12 q^{j+1}$ and $q = \lvert\delta\rvert/\rho \le \frac13$. Hence $\lvert\hat\delta - \delta\rvert \le \lvert\delta\rvert\,(\lvert\varepsilon_2\rvert + \lvert\varepsilon_3\rvert)/(1 - \lvert\varepsilon_3\rvert) \le q^3\lvert\delta\rvert$. $\blacksquare$
+
+The quotient is the step (48h) with $S = 4$, known as Householder's step of third order. It is taken once. We apply it to the distance of the geodesic from the loxodrome on the Mercator map,
+
+$$
+E(\sigma) = \cos\alpha_r\,\bigl(\Lambda_g(\sigma) - \lambda_{r,0} - 2\pi k\bigr) - \sin\alpha_r\,\bigl(\psi_g(\sigma) - \psi_{r,0}\bigr), \qquad
+\frac{dE}{d\sigma} = \frac{w\,(\sin\alpha_0\cos\alpha_r - \cos\alpha_0\sin\alpha_r\cos\sigma)}{\cos^2\beta}
+\tag{51o}
+$$
+
+with $w = \sqrt{1 - e^2\cos^2\beta}$. All further derivatives are elementary functions of $\sin\sigma$ and $\cos\sigma$, which the value of $E$ needs anyway. A place from binary32 is about $10^{-6}$ rad away from the crossing. With $\rho = 0.1$ the bound (51n) is then $10^{-21}$ rad, or $10^{-5}$ nanometers on the Earth. Nothing that happened before the evaluation can reach the digits of the result. The latitude, the longitude, and both lengths follow from the same evaluation by Taylor's formula. What remains are the rounding errors of this evaluation. The engine keeps the digits that its sums lose, and it computes latitudes and longitudes as differences from the starts of both curves.
+
+**Theorem 12 (Half a Revolution).** *Let $0 \le f < 1$ and $\sin\alpha_0 > 0$, and let $L$ be the length of one revolution of the geodesic. (a) There is a constant $\gamma$ with $0 \le \gamma \le f$ and $K(s + L) = K(s) + 1 - \gamma$ for all $s$. (b) Let $s^* = L/2 + \tau$ with $\tau > 0$ be a crossing with $K(s^*) = k$. We start at $s^* - L$ and follow the geodesic in the direction in which $K$ decreases. If $K$ reaches $k - 1$ at a place $s'$ before it changes its direction, if $\lvert dJ/dK\rvert \le Q$ on the way, and if $2\min(\tau, L/2) > \gamma Q$, then $s'$ is a crossing with $J(s') < J(s^*)$.*
+
+*Proof.* Let $\omega$ be the longitude on the auxiliary sphere. In one revolution $\omega$ grows by $2\pi$ and $\psi_g$ returns to its value, so
+
+$$
+2\pi\gamma = \int (1 - w)\,d\omega = \sin\alpha_0\int_0^{2\pi}\frac{e^2}{1 + w}\,d\sigma
+\tag{51p}
+$$
+
+because $\cos^2\beta\,d\omega = \sin\alpha_0\,d\sigma$. The integrand is at most $f$, since $w \ge 1 - f$ and $e^2 = f(2 - f)$. This proves (a). For (b), the latitude at $s^\circ = s^* - L$ is the same as at $s^*$, and $K(s^\circ) = k - 1 + \gamma$. The way along the geodesic is shorter by $2\min(\tau, L/2)$, so $J(s^\circ) = J(s^*) - 2\min(\tau, L/2)$. On the way to $s'$ the sheet coordinate changes by $\gamma$ and $J$ by at most $\gamma Q$. $\blacksquare$
+
+The same holds behind the start. On the sphere $\gamma = 0$, and the closest crossing is never more than half a revolution away. On the Earth this needs one of two coincidences. Either $K$ changes its direction within $\gamma \le 1/298$ of the sheet, or the crossing lies within $\gamma Q/2$ of the place opposite to the start.
+
+**Search.** By Theorem 6, one revolution around the start of the geodesic has at most eight pieces, because its set $\mathcal{D}$ contains the start, at most two arcs on the parallel of the loxodrome's start, and at most four critical points. $K$ and $J$ at these places are closed formulas. The first integer of each piece names its candidate, and $J$ at its cheaper end is a lower bound. For random lines 1.4 candidates are left on average. The place of each follows from both ends of its piece, where the curves are known, and from one step as in Theorem 9 (`dromic-core/src/geometry/guess.rs`).
+
+**When a result counts.** The place from binary32 comes with a bound of its error, and this error has to be so small that the place is closer to its own sheet than to all others. Otherwise the evaluation could find another crossing. The engine accepts a crossing if this holds, if the step $\hat\delta$ is at most $2 \times 10^{-5}\cos\beta$, if $\lvert\hat\delta E''/(2E')\rvert \le 2 \times 10^{-5}$, if $\lvert E\rvert$ is less than 1/4096 of its distance from the value at the next critical point, if the values of $J$ in both precisions agree, if no other candidate comes within the margins of binary32, and if neither exception of Theorem 12 can apply. One pair of random lines in two hundred fails a condition, and the solver of Section 6.3.8 takes over. The same holds for meridians, parallels, the equator, and lines within about $10^{-4}$ degrees of them. The margins for the rounding errors of binary32 are measured and not proved (`dromic-core/src/geometry/one_evaluation.rs`).
+
+**Segments.** Four stages follow each other, and each of them passes on only the pairs that it cannot decide. (1) Segments with separate longitudes have no crossing. (2) In binary32, $E$ and its rate at both ends of the geodesic tell how often $E$ turns in between, which decides most of the pairs. (3) One evaluation in binary32 shows whether the crossing lies on both segments. It decides only if the terms left out of its series, which decrease like the powers of $\lvert\delta\rvert/\cos\beta$, cannot change the answer. (4) The geodesic through the two points comes from one evaluation in binary64 of Section 5.4, whose starting value is known from stage 2, and the crossing from Theorem 11. A crossing within the tolerance of an end, and an end that both segments share, go to the solver of Section 6.3.8 (`dromic-core/src/geometry/{segment_pairs,segment_guess,segment_lines,one_evaluation}.rs`).
+
+**Same bits everywhere.** All functions in binary32 consist of operations that IEEE 754 rounds correctly, so the choice of the crossing and its digits do not depend on the instruction set, on the division into blocks, and on the number of threads.
 
 ### 6.4 Prolate-Spheroid Sagitta Theorem and Schur's Bow Lemma
 
@@ -1130,20 +1769,21 @@ giving a closed-form sagitta bound $\delta_{\mathrm{sag}}(L, c)$ without invokin
 | Ellipsoid constants & $O(n^6)$ tables | `src/dromic/_constants.py`, `_ellipsoid.py`, `_rhumb_area.py` | `_rhumb_numba.py` (packed 29-`f64`) | `dromic-core/src/constants.rs`, `geodesic/constants.rs`, `rhumb/polygon.rs` | `scripts/derive_coeffs.py --check` |
 | Degree-exact trig & `AngDiff` | `src/dromic/_math.py` | `_rhumb_numba.py` | `dromic-core/src/math.rs`, `simd/math.rs` | `scripts/derive_simd_coeffs.py --check` |
 | `AuxAngle`, Clenshaw & `DClenshaw` | `src/dromic/_auxlat.py`, `_rhumb_area.py` | `_rhumb_numba.py` (`TILE=128` AVX2) | `dromic-core/src/rhumb/{scalar,batch,polygon}.rs` | `tests/test_auxlat.py` |
-| Rhumb inverse, direct, matrices, polygons | `src/dromic/_rhumb_numpy.py`, `_rhumb_scalar.py`, `_rhumb_array_api.py`, `_rhumb_area.py` | `_rhumb_numba.py`, `dromic/numba.py` | `dromic-core/src/rhumb/{scalar,batch,matrix,polygon}.rs` | `tests/test_oracle_scale.py` (1.2M pairs), `tests/test_rhumb_polygon.py` |
-| Geodesic inverse, direct, lines, polygons | `src/dromic/_geodesic_numpy.py`, `_geodesic_array_api.py`, `_geodesic.py`, `_lines.py` (optional `pyproj.Geod`) | Delegates to active geodesic backend | `dromic-core/src/geodesic/{scalar,simd,batch,line,polygon,matrix}.rs` | `tests/test_rust_geodesic.py` (1.2M pairs), `tests/test_geodesic_numpy_and_array_api.py` |
-| Ellipsoidal loxodrome–orthodrome intersections (all 4 modes) | `src/dromic/_rhumb_geodesic_intersect.py`, `_geodesic.py` | Delegates to active backend | `dromic-core/src/geometry/rhumb_geodesic.rs` | `tests/test_rhumb_geodesic_intersect.py`, `paper/differential_test.py`, `paper/run_experiments.py` ($264\,713$ cases) |
-| Cross-track, geodesic intersections & nearest-on-path | `src/dromic/_geodesic.py`, `_lines.py` | NumPy + active geodesic backend | `dromic-core/src/geometry/{intersect,cross_track,nearest_path}.rs`, `nearest_rhumb.rs` | `tests/test_v03_moat.py`, `tests/test_v04_moat.py` |
+| Rhumb inverse, direct, matrices, polygons | `src/dromic/_rhumb_numpy.py`, `_rhumb_scalar.py`, `_rhumb_array_api.py`, `_rhumb_slopes.py`, `_arrays.py`, `_torch.py`, `_rhumb_area.py` | `_rhumb_numba.py`, `dromic/numba.py` | `dromic-core/src/rhumb/{scalar,batch,slopes,matrix,polygon}.rs`, `dromic-core/src/with_slopes.rs` | `tests/test_oracle_scale.py` (1.2M pairs), `tests/test_rhumb_polygon.py`, `tests/test_line_slopes.py`, `tests/test_torch.py`, `paper/array_lines_accuracy.py` |
+| Geodesic inverse, direct, lines, polygons | `src/dromic/_geodesic_numpy.py`, `_inverse_samples.py`, `_geodesic_array_api.py`, `_inverse_array_api.py`, `_arrays.py`, `_torch.py`, `_geodesic.py`, `_lines.py` (optional `pyproj.Geod`) | Delegates to active geodesic backend | `dromic-core/src/geodesic/{inverse_samples,scalar,simd,batch,direct_slopes,line,polygon,matrix}.rs`, `dromic-core/src/with_slopes.rs` | `tests/test_rust_geodesic.py` (1.2M pairs), `tests/test_geodesic_numpy_and_array_api.py`, `tests/test_inverse_samples.py`, `tests/test_geodesic_slopes.py`, `tests/test_line_slopes.py`, `tests/test_torch.py`, `paper/inverse_accuracy.py`, `paper/array_accuracy.py`, `paper/array_lines_accuracy.py` |
+| Ellipsoidal loxodrome–orthodrome intersections (all 4 modes) | `src/dromic/_rhumb_geodesic_intersect.py`, `_crossing_samples.py`, `_crossing_slopes.py`, `_torch_crossings.py`, `_geodesic.py` | Delegates to active backend | `dromic-core/src/geometry/{rhumb_geodesic,crossing_samples,crossing_slopes,lockstep,one_evaluation,evaluation,guess,segment_pairs,segment_guess,segment_lines}.rs`, `simd/{single,math32}.rs` | `tests/test_rhumb_geodesic_intersect.py`, `tests/test_crossing_samples.py`, `tests/test_crossing_slopes.py`, `tests/test_torch_crossings.py`, `paper/crossing_slopes_accuracy.py`, `paper/differential_test.py`, `paper/run_experiments.py` (`264,760` cases) |
+| Cross-track, intersections of geodesics and of rhumb lines & nearest-on-path | `src/dromic/{_geodesic_lines,_rhumb_lines,_geodesic_foot,_rhumb_foot}.py`, `_geodesic.py`, `_rhumb_intersect.py`, `_lines.py` | NumPy + active geodesic backend | `dromic-core/src/geometry/{geodesic_lines,rhumb_lines,geodesic_foot,rhumb_foot,intersect,rhumb_rhumb,segment_filter,cross_track,nearest_path}.rs`, `nearest_rhumb.rs` | `tests/test_geometry_samples.py`, `tests/test_rhumb_lines.py`, `tests/test_rhumb_intersect.py`, `tests/test_v03_moat.py`, `tests/test_v04_moat.py`, `paper/geometry_accuracy.py` |
 | `RhumbPointTable` & ECEF prefiltering | `src/dromic/_lines.py` | `_rhumb_numba.py` | `dromic-core/src/table.rs` | `tests/test_routing_lines.py` |
 | Zero-dependency GeoArrow / Arrow C Data & Stream interop | `src/dromic/_interop.py` (`from_lonlat`, `to_lonlat`, `to_geoarrow`) | Shared Python interop | Zero-copy `float64` buffer extraction | `tests/test_geoarrow_interop.py`, `tests/test_v04_moat.py` |
 | Concurrency & free-threading (`3.14t`/`3.15t`) | `src/dromic/_pool.py` (shared TLS pool, fork-safe) | `numba.prange` (`threshold=2048`) | Rayon (`gil_used = false`, fork-safe under `threads=1`) | `tests/test_rust_backend.py` |
 
 ### Execution Notes
 
-- **Zero-Dependency Core & Standalone Rust Crate:** Core `dromic` (`v0.9.0`) requires only `numpy>=2.0` (all rhumb, Karney geodesic, polygon, loxodrome–orthodrome intersection, and GeoArrow/Arrow C Data & Stream operations execute with zero `pyproj` dependency), while `dromic-core` is a standalone `#![no_std]` + `libm`-compatible Rust crate (`#![deny(unsafe_code)]` outside minimal `simd::arch` intrinsic wrappers).
+- **Zero-Dependency Core & Standalone Rust Crate:** Core `dromic` (`v0.9.0`) requires only `numpy>=2.0` (all rhumb, geodesic, polygon, loxodrome–orthodrome intersection, and GeoArrow/Arrow C Data & Stream operations execute with zero `pyproj` dependency), while `dromic-core` is a standalone `#![no_std]` + `libm`-compatible Rust crate (`#![deny(unsafe_code)]` outside minimal `simd::arch` intrinsic wrappers).
 - **Scalar and Tiny-Batch Fast Paths:** Pure-Python stdlib `math` kernels (`_rhumb_scalar.py`, `_geodesic_numpy.py`, `_rhumb_geodesic_intersect.py`) handle $N = 1$, tiny 1-D batches ($N \le 50$ inverse / $N \le 60$ direct), tiny fan-outs ($K \le 48$), and tiny polylines ($M \le 48$) without NumPy dispatch overhead; `dromic.rust` exposes direct `METH_FASTCALL` scalar entrypoints directly into `dromic-core`.
 - **Cache-Tiled NumPy and Threading:** `_rhumb_numpy.py` and `_geodesic_numpy.py` process cache-friendly 16K tiles (with thread-local scratch buffers in `_rhumb_numpy.py`) and dispatch tile-aligned chunks over the shared lazy bounded `ThreadPoolExecutor` (`_pool.py`) with $0\ \mathrm{ULP}$ single- vs. multi-thread parity.
-- **Python Array API (2023.12) and Reverse-Mode Autodiff:** Both `_rhumb_array_api.py` and `_geodesic_array_api.py` are 100% functional (zero in-place operations, zero host syncs), using double-`where` safe singular primitives, branchless Cardano/trigonometric `Astroid` + 12-iteration masked Newton for geodesics, and pre-loop state sanitization so `jax.grad` and `torch.autograd` produce zero `NaN` gradients on all singular inputs.
+- **Python Array API (2023.12) and Reverse-Mode Autodiff:** Both `_rhumb_array_api.py` and `_geodesic_array_api.py` are 100% functional (zero in-place operations, zero host syncs), using one formula with two geodesics between two points on Earth-like ellipsoids (Section 5.5), and formulas without special cases for rhumb lines and for the direct problems (Section 5.6). Flattenings below $0$ and above $1/290$ use a branchless Cardano/trigonometric `Astroid` + 12-iteration masked Newton with double-`where` safe singular primitives and pre-loop state sanitization. `jax.grad` and `torch.autograd` produce zero `NaN` gradients on all singular inputs.
+- **PyTorch (`_torch.py`):** Tensors in main memory share their memory with NumPy arrays, so the active engine computes the results, together with their slopes in closed form if a tensor needs gradients (Section 5.6). Everything else runs through the two modules above, for which `_torch.py` offers the operations of PyTorch under the names of the Array API standard. `dromic` never imports PyTorch itself. Crossings always come from the active engine, and `_torch_crossings.py` adds their derivatives (Section 6.3.10).
 - **Atomic Lock-Free Backend Snapshots:** `_lines.py`, `_ellipsoid.py`, and `_geodesic.py` publish immutable `_BackendBundle`, `_LinesBundle`, `_EllipsoidBundle`, and `_GeodesicBundle` snapshots under `_BACKEND_LOCK`, keeping pure-NumPy, Numba, `pyproj`, and Rust hook dispatch thread-safe under free-threaded Python (`Py_GIL_DISABLED`).
 
 ---
@@ -1155,11 +1795,12 @@ giving a closed-form sagitta bound $\delta_{\mathrm{sag}}(L, c)$ without invokin
 3. C. F. F. Karney, *"Algorithms for geodesics,"* Journal of Geodesy **87**(1), 43–55 (2013), [`doi:10.1007/s00190-012-0578-z`](https://doi.org/10.1007/s00190-012-0578-z).
 4. A. Schur, *"Über die Schwarzsche Extremaleigenschaft des Kreises unter den Kurven konstanter Krümmung,"* Mathematische Annalen **83**, 143–148 (1921).
 5. L. E. Sjöberg, *"Intersections on the sphere and ellipsoid,"* Journal of Geodesy **76**(2), 115–120 (2002), [`doi:10.1007/s00190-001-0230-9`](https://doi.org/10.1007/s00190-001-0230-9).
-6. L. E. Sjöberg, *"Geodetic intersection on the ellipsoid,"* Journal of Geodesy **82**(9), 565–567 (2008), [`doi:10.1007/s00190-007-0205-3`](https://doi.org/10.1007/s00190-007-0205-3).
+6. L. E. Sjöberg, *"Geodetic intersection on the ellipsoid,"* Journal of Geodesy **82**(9), 565–567 (2008), [`doi:10.1007/s00190-007-0204-7`](https://doi.org/10.1007/s00190-007-0204-7).
 7. L. E. Sjöberg, *"Solutions to the ellipsoidal Clairaut constant and the inverse geodetic problem by numerical integration,"* Journal of Geodetic Science **2**(3), 162–171 (2012), [`doi:10.2478/v10156-011-0037-4`](https://doi.org/10.2478/v10156-011-0037-4).
 8. J. Alexander, *"Loxodromes: A rhumb way to go,"* Mathematics Magazine **77**(5), 349–356 (2004), [`doi:10.1080/0025570X.2004.11953279`](https://doi.org/10.1080/0025570X.2004.11953279).
 9. J. P. Snyder, *"Map Projections—A Working Manual,"* U.S. Geological Survey Professional Paper 1395, U.S. Government Printing Office, Washington, DC (1987).
 10. C. F. F. Karney, *"Geodesic intersections,"* Journal of Surveying Engineering **150**(3), 04024005 (2024), [`doi:10.1061/JSUED2.SUENG-1483`](https://doi.org/10.1061/JSUED2.SUENG-1483), [`arXiv:2308.00495`](https://arxiv.org/abs/2308.00495).
 11. C. F. F. Karney, *GeographicLib, Version 2.4* (2024), [`github.com/geographiclib/geographiclib`](https://github.com/geographiclib/geographiclib) (MIT License; `AuxAngle.hpp`, `AuxLatitude.cpp`, `DAuxLatitude.cpp`, `Math.hpp`, `Rhumb.cpp`, `Geodesic.cpp`, `geodesic.c`, `PolygonArea.cpp`).
 12. T. J. Dekker, *"A floating-point technique for extending the available precision,"* Numerische Mathematik **18**(3), 224–242 (1971), [`doi:10.1007/BF01397083`](https://doi.org/10.1007/BF01397083).
-13. that-github-user, *"Ellipsoidal Loxodrome–Orthodrome Intersections via Clairaut Critical-Point Partitioning and Unwrapped Mercator Coordinates,"* Zenodo (December 15, 2026), [`doi:10.5281/zenodo.25254504`](https://doi.org/10.5281/zenodo.25254504), [`paper/loxodrome_orthodrome_intersection.tex`](https://github.com/that-github-user/dromic/blob/main/paper/loxodrome_orthodrome_intersection.tex) / [PDF](https://that-github-user.github.io/dromic/paper/loxodrome_orthodrome_intersection.pdf).
+13. that-github-user, *"All Crossings of a Geodesic and a Loxodrome on the Ellipsoid, without Iteration,"* Zenodo (December 28, 2026), [`doi:10.5281/zenodo.25741545`](https://doi.org/10.5281/zenodo.25741545) (Concept DOI [`10.5281/zenodo.25254503`](https://doi.org/10.5281/zenodo.25254503); v1 archived at [`10.5281/zenodo.25254504`](https://doi.org/10.5281/zenodo.25254504)), [`paper/loxodrome_orthodrome_intersection.tex`](https://github.com/that-github-user/dromic/blob/main/paper/loxodrome_orthodrome_intersection.tex) / [PDF](https://that-github-user.github.io/dromic/paper/loxodrome_orthodrome_intersection.pdf).
+14. that-github-user, *"Crossings of a Loxodrome and a Geodesic: Exact Count, Uniform Approximation, and the Absence of a Closed Form,"* Zenodo (December 28, 2026), [`doi:10.5281/zenodo.25741087`](https://doi.org/10.5281/zenodo.25741087), [`paper/theory/loxodrome_geodesic_crossings.tex`](https://github.com/that-github-user/dromic/blob/main/paper/theory/loxodrome_geodesic_crossings.tex) / [PDF](https://that-github-user.github.io/dromic/paper/loxodrome_geodesic_crossings.pdf).

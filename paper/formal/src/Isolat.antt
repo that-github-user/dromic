@@ -1,0 +1,103 @@
+-- The isometric latitude and the length of the meridian as functions of the geodetic latitude.
+from crossings.Merisum use φ
+from crossings.Under use congr_open
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.GroupWithZero.Basic use mul-pos
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use ∫⟨◌⋯◌⟩
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌⁻¹, ◌∙◌, ◌≡◌, ◌≤◌, ⟨◌⟩, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, field_simp, found, in_field, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Search.Analysis use continuity
+from mathlib.Topology.Defs.Basic use Continuous
+mod Continuous where
+  pub from mathlib.Analysis.Real.Sqrt.Continuous use sqrt
+  pub from mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus.Continuous use integral-HasStrictDerivAt
+  pub from mathlib.Topology.Algebra.GroupWithZero.Continuous use div
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use mul
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use const-add, const-sub, sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, id
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, div-const
+  pub from mathlib.Analysis.SpecialFunctions.Log.Deriv.HasDerivAt use log
+mod HasStrictDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasStrictDerivAt use has_deriv_at
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin, sin-sq-add-cos-sq
+  pub from mathlib.Analysis.Real.Sqrt.Real use sqrt-pos
+  pub from mathlib.Analysis.SpecialFunctions.Artanh.Real use artanh, artanh-eq-half-log
+  pub from mathlib.Analysis.SpecialFunctions.Log.Basic.Real use log, log-div
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv.Real use HasDerivAt-sin
+mod Set where
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Icc
+
+-- body
+-- The derivative of artanh
+pub d_artanh : {x : ℝ} → - 𝟙 < x → x < 𝟙 → HasDerivAt Real.artanh ((𝟙 - x * x) ⁻¹) x
+d_artanh {x} l r =
+    let p : 𝟘 < 𝟙 + x = by_real l (reify reals) tt in let q : 𝟘 < 𝟙 - x = by_real r (reify reals) tt in
+    let d : HasDerivAt (λ (y : ℝ). (Real.log (𝟙 + y) - Real.log (𝟙 - y)) / # 2) ((𝟙 / (𝟙 + x) - - 𝟙 / (𝟙 - x)) / # 2) x =
+          HasDerivAt.div-const (HasDerivAt.sub (HasDerivAt.log (HasDerivAt.const-add 𝟙 (HasDerivAt.id x)) (ne_of_gt p)) (HasDerivAt.log (HasDerivAt.const-sub 𝟙 (HasDerivAt.id x)) (ne_of_gt q))) (# 2) in
+    let same : (y : ℝ) → - 𝟙 < y → y < 𝟙 → Real.artanh y ≡ (Real.log (𝟙 + y) - Real.log (𝟙 - y)) / # 2 = λ y a b.
+          let u : 𝟘 < 𝟙 + y = by_real a (reify reals) tt in let v : 𝟘 < 𝟙 - y = by_real b (reify reals) tt in
+          by_real （ Real.artanh-eq-half-log (Set.mem-Icc.1 (le_of_lt a, le_of_lt b)) ， Real.log-div (ne_of_gt u) (ne_of_gt v) ） (reify reals) tt in
+    let e : (𝟙 / (𝟙 + x) - - 𝟙 / (𝟙 - x)) / # 2 ≡ (𝟙 - x * x) ⁻¹ =
+          let k : 𝟙 - x * x ≢ 𝟘 = ne_of_gt (by_real (p ✕ q) (reify reals) tt) in
+          field_simp (in_field ℝ ⨾ ne_of_gt p ⨾ ne_of_gt q ⨾ k) (reify terms) found tt in
+    HasDerivAt.congr_deriv (congr_open l r d same) e
+
+-- ψ(φ) = artanh(sin φ) - e artanh(e sin φ)
+unfoldable pub isometric : ℝ → ℝ → ℝ
+isometric e φ = Real.artanh (Real.sin φ) - e * Real.artanh (e * Real.sin φ)
+
+-- the length of the meridian from the equator, for the semi-major axis 1
+unfoldable pub meridian_arc : ℝ → ℝ → ℝ
+meridian_arc e φ = ∫⟨ 𝟘 ⋯ φ ⟩ λ (t : ℝ). (𝟙 - e * e) / ((𝟙 - e * e * (Real.sin t * Real.sin t)) * √ (𝟙 - e * e * (Real.sin t * Real.sin t)))
+
+mod _ {e : ℝ} (e0 : 𝟘 ≤ e) (e1 : e < 𝟙) where
+  -- 1 - e² sin² φ
+  abbrev pub V : ℝ → ℝ
+  V φ = 𝟙 - e * e * (Real.sin φ * Real.sin φ)
+
+  pub V0 : (φ : ℝ) → 𝟘 < V φ
+  V0 φ =
+      let s = Real.sin φ in let s1 : s * s ≤ 𝟙 = by_real （ Real.sin-sq-add-cos-sq φ ， (let u : 𝟘 ≤ Real.cos φ * Real.cos φ = by_real tt (reify reals) tt in u) ） (reify reals) tt in
+      let ee : e * e < 𝟙 = by_real （ e1 ， e0 ✕ (let u : 𝟘 < 𝟙 - e = by_real e1 (reify reals) tt in u) ） (reify reals) tt in
+      by_real （ ee ， (let u : 𝟘 ≤ e * e = by_real tt (reify reals) tt in u) ✕ (let u : 𝟘 ≤ 𝟙 - s * s = by_real s1 (reify reals) tt in u) ） (reify reals) tt
+
+  pub d_iso : {φ : ℝ} → 𝟘 < Real.cos φ → HasDerivAt (isometric e) ((𝟙 - e * e) / (V φ * Real.cos φ)) φ
+  unfolding isometric
+  d_iso {φ} c0 =
+      let s = Real.sin φ in let c = Real.cos φ in
+      let sc : s * s + c * c ≡ 𝟙 = by_real (Real.sin-sq-add-cos-sq φ) (reify reals) tt in
+      let cc : 𝟘 < c * c = by_real (c0 ✕ c0) (reify reals) tt in
+      let s1 : s < 𝟙 = by_real （ sc ， cc ， (let u : 𝟘 ≤ (s - 𝟙) * (s - 𝟙) = by_real tt (reify reals) tt in u) ） (reify reals) tt in
+      let s0 : - 𝟙 < s = by_real （ sc ， cc ， (let u : 𝟘 ≤ (s + 𝟙) * (s + 𝟙) = by_real tt (reify reals) tt in u) ） (reify reals) tt in
+      let r1 : e * s < 𝟙 = by_real （ e1 ， e0 ✕ (let u : 𝟘 < 𝟙 - s = by_real s1 (reify reals) tt in u) ） (reify reals) tt in
+      let r0 : - 𝟙 < e * s = by_real （ e1 ， e0 ✕ (let u : 𝟘 < 𝟙 + s = by_real s0 (reify reals) tt in u) ） (reify reals) tt in
+      let a = HasDerivAt.comp φ {h₂ = Real.artanh} (d_artanh s0 s1) (Real.HasDerivAt-sin φ) in
+      let b = HasDerivAt.comp φ {h₂ = Real.artanh} (d_artanh r0 r1) (HasDerivAt.const-mul e (Real.HasDerivAt-sin φ)) in
+      let v = V φ in let n : c ≢ 𝟘 = ne_of_gt c0 in let m : v ≢ 𝟘 = ne_of_gt (V0 φ) in
+      let f₁ : 𝟙 - s * s ≡ c * c = by_real sc (reify reals) tt in
+      let f₂ : 𝟙 - e * s * (e * s) ≡ v = by_real tt (reify reals) tt in
+      let g : (c * c) ⁻¹ * c - e * (v ⁻¹ * (e * c)) ≡ (𝟙 - e * e) / (v * c) =
+            let h : (c * c) ⁻¹ * c - e * (v ⁻¹ * (e * c)) ≡ (v - e * e * (c * c)) / (v * c) = field_simp (in_field ℝ ⨾ n ⨾ m) (reify terms) found tt in
+            h ∙ ap (λ (y : ℝ). y / (v * c)) (by_real (ap (λ (y : ℝ). e * e * y) sc) (reify reals) tt) in
+      HasDerivAt.congr_deriv (HasDerivAt.sub a (HasDerivAt.const-mul e b)) (ap₂ (λ (y z : ℝ). y ⁻¹ * c - e * (z ⁻¹ * (e * c))) f₁ f₂ ∙ g)
+
+  pub d_mer : (φ : ℝ) → HasDerivAt (meridian_arc e) ((𝟙 - e * e) / (V φ * √ (V φ))) φ
+  unfolding meridian_arc
+  d_mer φ =
+      let c : Continuous (λ (t : ℝ). (𝟙 - e * e) / (V t * √ (V t))) =
+            let v : Continuous V = search continuity in
+            let r : Continuous (λ (t : ℝ). √ (V t)) = Continuous.sqrt v in
+            Continuous.div (search continuity) (Continuous.mul v r) (λ t. ne_of_gt (mul-pos (V0 t) (Real.sqrt-pos.1 (V0 t)))) in
+      HasStrictDerivAt.has_deriv_at (Continuous.integral-HasStrictDerivAt c 𝟘 φ)

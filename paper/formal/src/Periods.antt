@@ -1,0 +1,239 @@
+-- Going around the pole A changes ξ by a period. This leaves the points of the disc at A where they are, and moves the points of the disc at another
+-- pole P to larger or smaller coordinates.
+from crossings.Avoid use is_bad, of_bad
+unfoldable from crossings.Avoid use Bad
+from crossings.Bigstep use bigstep
+from crossings.Everywhere use re_bound
+from crossings.Few use bad_countable
+from crossings.Gaps use zero_times
+from crossings.Geom use Geom, Pt
+from crossings.Lift use nonzero_times, seg_disc
+unfoldable from crossings.Lift use Seg
+from crossings.Polygon use Car, avoids_append, avoids_less, car_append, car_next, car_none, total_append
+unfoldable from crossings.Polygon use Avoids, total
+from crossings.Reached use Value, shifted, value_seg, valued
+from crossings.Runner use push, times_one
+from mathlib.Algebra.Arithmetic.NatCast use #◌, ℕ↑
+from mathlib.Algebra.Group.DivInvMonoid use inv-one
+from mathlib.Algebra.Group.Monoid use mul-one, pow-succ, pow-zero
+from mathlib.Algebra.Order.Archimedean.Defs use exists_Nat-gt
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_of_nonneg, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use mul-pos, pow-le-one₀, pow-pos, pow_right_Injective₀
+from mathlib.Analysis.Normed.Group.Basic use norm-pos_iff, norm_nonneg
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.Normed.Ring.Basic use norm-mul, norm-pow
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Data.Function use Injective
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use lt-or-gt_of_ne
+from mathlib.Order.Defs.PartialOrder use le_of_lt, le_refl, ne_of_gt, ne_of_lt
+from mathlib.Prelude.Base use -◌, Nat-rec, ap, ap₂, max, obtain, obtain₂, or_elim, refl, subst, suc, suppose_not, sym, ℕ, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌⁻¹, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, field_simp, found, in_field, terms, ◌✕◌, ◌⨾◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use subst₂
+mod Complex where
+  pub from mathlib.Analysis.Complex.Exponential.Complex use exp, exp-add, exp-ne-zero, exp-neg, exp-zero
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm_real
+  pub from mathlib.Analysis.Complex.Trigonometric.Complex use norm-exp
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Complex use exp-two-pi-mul-I
+  pub from mathlib.Basic.Complex.Basic.Complex use I
+mod Injective where
+  pub from mathlib.Core.Data.Function.Injective use «unfold»
+mod Nat where
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-succ, cast-zero
+mod Real where
+  pub from mathlib.Analysis.Complex.Exponential.Real use exp, exp-le-exp, exp-le-one_iff, exp-lt-one_iff, exp-zero
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use pi-pos
+  unfoldable pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use pi
+
+-- body
+mod _ (S : Geom) where
+  -- Deep points stay in their discs along a given polygon.
+  pub deep_fixed : (g : List ℂ) → ∃ λ (K : ℝ). 𝟘 ≤ K × ((P : S.Pole.carrier) (x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < Real.exp (- K) → Car S g (S.Ψ P x) (S.Ψ P (x * Complex.exp (total g * S.s P))))
+  unfolding total
+  deep_fixed [] =
+      ∣ (𝟘, (le_refl 𝟘, λ P x _ _. subst (λ (y : ℂ). Car S [] (S.Ψ P x) (S.Ψ P y))
+          (sym (ap (λ (y : ℂ). x * Complex.exp y) (let s = S.s P in let q : 𝟘 * s ≡ 𝟘 = by_ring (reify terms) tt in q) ∙ times_one x)) (car_none S (S.Ψ P x)))) ∣₁
+  deep_fixed (h ∷ hs) =
+      obtain (deep_fixed hs) λ K k. obtain S.bound λ c hc.
+        let n0 = norm_nonneg h in
+        let hc0 : 𝟘 ≤ ‖ h ‖ * c = by_real (n0 ✕ hc.0) (reify reals) tt in
+        ∣ (K + ‖ h ‖ * c, (by_real （ k.0 ， hc0 ） (reify reals) tt, λ P x x0 xl.
+            let s = S.s P in
+            let y = x * Complex.exp (h * s) in
+            let e : ‖ x * Complex.exp 𝟘 ‖ < Real.exp (- (K + ‖ h ‖ * c)) = subst (λ (z : ℂ). ‖ z ‖ < Real.exp (- (K + ‖ h ‖ * c))) (sym (times_one x)) xl in
+            let r = re_bound h s c (hc.1 P) in
+            let z : (𝟘 {α = ℂ}).re ≡ 𝟘 = refl in
+            let y1 : ‖ y ‖ < Real.exp (- K) = push x 𝟘 (h * s) (K + ‖ h ‖ * c) K e (by_real （ r ， z ） (reify reals) tt) in
+            let one : (L : ℝ) → 𝟘 ≤ L → Real.exp (- L) ≤ 𝟙 = λ L l. Real.exp-le-one_iff.1 (by_real l (reify reals) tt) in
+            let x2 : ‖ x ‖ < # 2 = by_real （ xl ， one (K + ‖ h ‖ * c) (by_real （ k.0 ， hc0 ） (reify reals) tt) ） (reify reals) tt in
+            let y2 : ‖ y ‖ < # 2 = by_real （ y1 ， one K k.0 ） (reify reals) tt in
+            car_next S (seg_disc S (S.disc P) x h x0 x2 y2)
+              (subst (λ (v : ℂ). Car S hs (S.Ψ P y) (S.Ψ P v))
+                ((let a = Complex.exp (h * s) in let b = Complex.exp (total hs * s) in let q : x * a * b ≡ x * (a * b) = by_ring (reify terms) tt in q)
+                  ∙ ap (λ (v : ℂ). x * v) (sym (Complex.exp-add _ _) ∙ ap Complex.exp (let a = total hs in let q : h * s + a * s ≡ (h + a) * s = by_ring (reify terms) tt in q)))
+                (k.1 P y (nonzero_times S x (h * s) x0) y1)))) ∣₁
+
+  mod _ (P A : S.Pole.carrier) (tn : (Complex.I * S.s P / S.s A).re ≢ 𝟘) where
+    -- ω is a period that comes from going around A.
+    pub record Period (ω : ℂ) : Type 0 where
+      pub turns : Complex.exp (ω * S.s A) ≡ 𝟙
+      pub turns' : Complex.exp (- ω * S.s A) ≡ 𝟙
+      pub adds : {p : Pt} {ξ : ℂ} → Value S p ξ → Value S p (ξ + ω)
+      pub subs : {p : Pt} {ξ : ℂ} → Value S p ξ → Value S p (ξ - ω)
+
+    from_turn : (ω : ℂ) → Complex.exp (ω * S.s A) ≡ 𝟙 → {p : Pt} {ξ : ℂ} → Value S p ξ → Value S p (ξ + ω)
+    from_turn ω e v =
+        let x = ↑ℂ (𝟙 / # 2) in
+        let n : ‖ x ‖ ≡ 𝟙 / # 2 = Complex.norm_real (𝟙 / # 2) ∙ Real.norm-eq-abs (𝟙 / # 2) ∙ abs_of_nonneg (by_real tt (reify reals) tt) in
+        let x0 : 𝟘 < ‖ x ‖ = by_real n (reify reals) tt in let x2 : ‖ x ‖ < # 2 = by_real n (reify reals) tt in
+        let same : x * Complex.exp (ω * S.s A) ≡ x = ap (λ (z : ℂ). x * z) e ∙ mul-one x in
+        obtain (valued S (S.Ψ A x) ((S.disc A).ins x x0 x2)) λ v₀ w.
+          shifted S w (value_seg S w (subst (λ (z : ℂ). Seg S ω (S.Ψ A x) (S.Ψ A z)) same (seg_disc S (S.disc A) x ω x0 x2 (subst (λ (z : ℂ). ‖ z ‖ < # 2) (sym same) x2)))) v
+
+    make : (ω : ℂ) → Complex.exp (ω * S.s A) ≡ 𝟙 → Complex.exp (- ω * S.s A) ≡ 𝟙 → Period ω
+    make ω e e' = record { turns = e; turns' = e'; adds = λ v. from_turn ω e v; subs = λ {p} {ξ} v. subst (Value S p) (let q : ξ + - ω ≡ ξ - ω = by_ring (reify terms) tt in q) (from_turn (- ω) e' v) }
+
+    both : (ω ω' : ℂ) → Period ω → Period ω' → Period (ω + ω')
+    both ω ω' a b =
+        make (ω + ω')
+          (ap Complex.exp (let s = S.s A in let q : (ω + ω') * s ≡ ω * s + ω' * s = by_ring (reify terms) tt in q) ∙ Complex.exp-add _ _ ∙ ap₂ (λ (y z : ℂ). y * z) a.turns b.turns ∙ mul-one 𝟙)
+          (ap Complex.exp (let s = S.s A in let q : - (ω + ω') * s ≡ - ω * s + - ω' * s = by_ring (reify terms) tt in q) ∙ Complex.exp-add _ _ ∙ ap₂ (λ (y z : ℂ). y * z) a.turns' b.turns' ∙ mul-one 𝟙)
+
+    zero_period : Period 𝟘
+    zero_period =
+        make 𝟘 (ap Complex.exp (let s = S.s A in let q : 𝟘 * s ≡ 𝟘 = by_ring (reify terms) tt in q) ∙ Complex.exp-zero) (ap Complex.exp (let s = S.s A in let q : - 𝟘 * s ≡ 𝟘 = by_ring (reify terms) tt in q) ∙ Complex.exp-zero)
+
+    first : ∃ λ (ω : ℂ). Period ω × (ω * S.s P).re < 𝟘
+    first =
+        let s = S.s A in let ns = (S.disc A).fast in
+        let ω = # 2 * ↑ℂ Real.pi * Complex.I / s in
+        let e : ω * s ≡ # 2 * ↑ℂ Real.pi * Complex.I = (let v = # 2 * ↑ℂ Real.pi * Complex.I in let q : v / s * s ≡ v = field_simp (in_field ℂ ⨾ ns) (reify terms) found tt in q) in
+        let t : Complex.exp (ω * s) ≡ 𝟙 = ap Complex.exp e ∙ Complex.exp-two-pi-mul-I in
+        let t' : Complex.exp (- ω * s) ≡ 𝟙 = ap Complex.exp (let q : - ω * s ≡ - (ω * s) = by_ring (reify terms) tt in q) ∙ Complex.exp-neg _ ∙ ap (λ (z : ℂ). z ⁻¹) t ∙ inv-one in
+        let r : (ω * S.s P).re ≡ # 2 * Real.pi * (Complex.I * S.s P / s).re =
+              ap (λ (z : ℂ). z.re) (let p = ↑ℂ Real.pi in let i = Complex.I in let u = S.s P in let q : # 2 * p * i / s * u ≡ # 2 * p * (i * u / s) = field_simp (in_field ℂ ⨾ ns) (reify terms) found tt in q) ∙ out Real.pi (Complex.I * S.s P / s) in
+        let r' : (- ω * S.s P).re ≡ - (ω * S.s P).re = simp complex_simps (by_real tt (reify reals) tt) in
+        let p0 = Real.pi-pos in
+        or_elim (lt-or-gt_of_ne tn)
+          (λ l. ∣ (ω, (make ω t t', by_real （ r ， (let j : 𝟘 < - (Complex.I * S.s P / s).re = by_real l (reify reals) tt in j) ✕ p0 ） (reify reals) tt)) ∣₁)
+          (λ l. ∣ (- ω, (make (- ω) t' (ap Complex.exp (let q : - - ω * s ≡ ω * s = by_ring (reify terms) tt in q) ∙ t), by_real （ r ， r' ， (let j : 𝟘 < (Complex.I * S.s P / s).re = by_real l (reify reals) tt in j) ✕ p0 ） (reify reals) tt)) ∣₁)
+      where
+        out : (p : ℝ) (z : ℂ) → (# 2 * ↑ℂ p * z).re ≡ # 2 * p * z.re
+        out p z = simp complex_simps (by_real tt (reify reals) tt)
+
+    -- Periods that move the points of the disc at P as deep as wanted.
+    pub deep_period : (L : ℝ) → ∃ λ (ω : ℂ). Period ω × (ω * S.s P).re ≤ - L
+    deep_period L =
+        obtain first λ ω₁ h.
+          let a = - (ω₁ * S.s P).re in
+          let a0 : 𝟘 < a = by_real h.1 (reify reals) tt in
+          let many : (n : ℕ) → ∃ λ (ω : ℂ). Period ω × (ω * S.s P).re ≡ - (ℕ↑ n * a) = λ n.
+                Nat-rec {motive = λ (n : ℕ). ∃ λ (ω : ℂ). Period ω × (ω * S.s P).re ≡ - (ℕ↑ n * a)}
+                  ∣ (𝟘, (zero_period, zero_times (S.s P) ∙ (let q : 𝟘 {α = ℝ} ≡ - (𝟘 * a) = by_real tt (reify reals) tt in q) ∙ ap (λ (r : ℝ). - (r * a)) (sym Nat.cast-zero))) ∣₁
+                  (λ n i. obtain i λ ω k. ∣ (ω + ω₁, (both ω ω₁ k.0 h.0,
+                      add_re ω ω₁ (S.s P) ∙ ap (λ (r : ℝ). r + (ω₁ * S.s P).re) k.1 ∙ (let m = ℕ↑ {R = ℝ} n in let o = (ω₁ * S.s P).re in let q : - (m * - o) + o ≡ - ((m + 𝟙) * - o) = by_real tt (reify reals) tt in q) ∙ ap (λ (r : ℝ). - (r * a)) (sym (Nat.cast-succ n)))) ∣₁) n in
+          obtain (exists_Nat-gt (L / a)) λ n hn. obtain (many n) λ ω k.
+            ∣ (ω, (k.0, by_real （ k.1 ， (let q : L / a * a ≡ L = field_simp (in_field ℝ ⨾ ne_of_gt a0) (reify terms) found tt in q) ， (let j : 𝟘 < ℕ↑ n - L / a = by_real hn (reify reals) tt in j) ✕ a0 ） (reify reals) tt)) ∣₁
+      where
+        add_re : (u v s : ℂ) → ((u + v) * s).re ≡ (u * s).re + (v * s).re
+        add_re u v s = simp complex_simps (by_real tt (reify reals) tt)
+
+    good_adds : {ω ξ : ℂ} → Period ω → (ξ ∈ Bad S → ⊥) → ξ + ω ∈ Bad S → ⊥
+    good_adds {ω} {ξ} per n m =
+        n (obtain₂ (of_bad S m) λ i x h. is_bad S i x h.0 h.1
+            (subst (Value S (S.χ i x)) (let e = S.E i x in let q : ξ + ω + e - ω ≡ ξ + e = by_ring (reify terms) tt in q) (per.subs h.2)))
+
+    -- A closed polygon g is replaced by one that acts as g on the points of the disc at A which stay in this disc, and fixes all points of the disc at P.
+    pub one_side : {ξ : ℂ} (g : List ℂ) → (ξ ∈ Bad S → ⊥) → Avoids (Bad S) ξ g → total g ≡ 𝟘
+        → ∃ λ (g' : List ℂ). Avoids (Bad S) ξ g' × total g' ≡ 𝟘
+            × ((x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < 𝟙 → Car S g' (S.Ψ P x) (S.Ψ P x))
+            × ((u u' : ℂ) → 𝟘 < ‖ u ‖ → ‖ u ‖ < 𝟙 → 𝟘 < ‖ u' ‖ → ‖ u' ‖ < 𝟙 → Car S g (S.Ψ A u) (S.Ψ A u') → Car S g' (S.Ψ A u) (S.Ψ A u'))
+    one_side {ξ} g nξ av t =
+        obtain (deep_fixed g) λ K k. obtain (deep_period K) λ ω per. obtain S.bound λ c hc.
+          let n₁ : ξ + ω ∈ Bad S → ⊥ = good_adds per.0 nξ in
+          let e₀ : ξ + ω + - ω ≡ ξ = by_ring (reify terms) tt in
+          obtain (bigstep S (Bad S) (bad_countable S) ξ ω nξ n₁ c 𝟙 hc.0 (by_real tt (reify reals) tt)) λ as' H.
+            obtain (bigstep S (Bad S) (bad_countable S) (ξ + ω) (- ω) n₁ (λ m. nξ (subst (λ (z : ℂ). z ∈ Bad S) e₀ m)) c 𝟙 hc.0 (by_real tt (reify reals) tt)) λ bs H'.
+              let av' : Avoids (Bad S) (ξ + ω) g = avoids_less {W = Bad S} {V = Bad S} {k = ξ} {k' = ξ + ω} g
+                    (λ z m. suppose_not λ n. good_adds per.0 n (subst (λ (y : ℂ). y ∈ Bad S) (let q : ξ + ω + z ≡ ξ + z + ω = by_ring (reify terms) tt in q) m)) av in
+              ∣ (as' ++ (g ++ bs), (
+                avoids_append (Bad S) ξ as' (g ++ bs) H.0 (subst (λ (y : ℂ). Avoids (Bad S) y (g ++ bs)) (ap (λ (y : ℂ). ξ + y) (sym H.1))
+                  (avoids_append (Bad S) (ξ + ω) g bs av' (subst (λ (y : ℂ). Avoids (Bad S) y bs) (sym (ap (λ (y : ℂ). ξ + ω + y) t ∙ (let q : ξ + ω + 𝟘 ≡ ξ + ω = by_ring (reify terms) tt in q))) H'.0))),
+                total_append as' (g ++ bs) ∙ ap₂ (λ (x y : ℂ). x + y) H.1 (total_append g bs ∙ ap₂ (λ (x y : ℂ). x + y) t H'.1) ∙ (let q : ω + (𝟘 + - ω) ≡ 𝟘 = by_ring (reify terms) tt in q),
+                (λ x x0 x1.
+                  let s = S.s P in
+                  let y = x * Complex.exp (ω * s) in
+                  let z : (𝟘 {α = ℂ}).re ≡ 𝟘 = refl in
+                  let l : ‖ x * Complex.exp 𝟘 ‖ < Real.exp (- 𝟘) = subst₂ (λ (a : ℂ) (b : ℝ). ‖ a ‖ < b) (sym (times_one x)) (sym (ap Real.exp (let q : - 𝟘 {α = ℝ} ≡ 𝟘 = by_real tt (reify reals) tt in q) ∙ Real.exp-zero)) x1 in
+                  let yk : ‖ y ‖ < Real.exp (- K) = push x 𝟘 (ω * s) 𝟘 K l (by_real （ per.1 ， z ） (reify reals) tt) in
+                  let y1 : ‖ y ‖ < 𝟙 = by_real （ yk ， Real.exp-le-one_iff.1 (let q : - K ≤ 𝟘 = by_real k.0 (reify reals) tt in q) ） (reify reals) tt in
+                  let y0 = nonzero_times S x (ω * s) x0 in
+                  let eg : y * Complex.exp (total g * s) ≡ y = ap (λ (v : ℂ). y * Complex.exp (v * s)) t ∙ ap (λ (v : ℂ). y * Complex.exp v) (let q : 𝟘 * s ≡ 𝟘 = by_ring (reify terms) tt in q) ∙ times_one y in
+                  let eb : y * Complex.exp (- ω * s) ≡ x =
+                        (let a = Complex.exp (ω * s) in let b = Complex.exp (- ω * s) in let q : x * a * b ≡ x * (a * b) = by_ring (reify terms) tt in q)
+                        ∙ ap (λ (v : ℂ). x * v) (sym (Complex.exp-add _ _) ∙ ap Complex.exp (let q : ω * s + - ω * s ≡ 𝟘 = by_ring (reify terms) tt in q)) ∙ times_one x in
+                  car_append S as' (g ++ bs) (H.3 (S.Ψ P) s x (S.disc P) (hc.1 P) x0 x1 y1)
+                    (car_append S g bs (subst (λ (v : ℂ). Car S g (S.Ψ P y) (S.Ψ P v)) eg (k.1 P y y0 yk))
+                      (subst (λ (v : ℂ). Car S bs (S.Ψ P y) (S.Ψ P v)) eb (H'.3 (S.Ψ P) s y (S.disc P) (hc.1 P) y0 y1 (subst (λ (v : ℂ). ‖ v ‖ < 𝟙) (sym eb) x1))))),
+                (λ u u' u0 u1 u0' u1' ca.
+                  let s = S.s A in
+                  let ea : u * Complex.exp (ω * s) ≡ u = ap (λ (v : ℂ). u * v) per.0.turns ∙ mul-one u in
+                  let eb : u' * Complex.exp (- ω * s) ≡ u' = ap (λ (v : ℂ). u' * v) per.0.turns' ∙ mul-one u' in
+                  car_append S as' (g ++ bs) (subst (λ (v : ℂ). Car S as' (S.Ψ A u) (S.Ψ A v)) ea (H.3 (S.Ψ A) s u (S.disc A) (hc.1 A) u0 u1 (subst (λ (v : ℂ). ‖ v ‖ < 𝟙) (sym ea) u1)))
+                    (car_append S g bs ca (subst (λ (v : ℂ). Car S bs (S.Ψ A u') (S.Ψ A v)) eb (H'.3 (S.Ψ A) s u' (S.disc A) (hc.1 A) u0' u1' (subst (λ (v : ℂ). ‖ v ‖ < 𝟙) (sym eb) u1'))))))) ∣₁
+
+    -- Over every value ξ there are infinitely many points in the disc at P, as deep as wanted.
+    pub deep_points : (ξ : ℂ) (K : ℝ) → ∃ λ (u : ℕ → ℂ). ((j : ℕ) → 𝟘 < ‖ u j ‖ × ‖ u j ‖ < Real.exp (- K) × Value S (S.Ψ P (u j)) ξ) × ((i j : ℕ) → u i ≡ u j → i ≡ j)
+    deep_points ξ K =
+        let s = S.s P in let D = S.disc P in
+        let x₀ = ↑ℂ (𝟙 / # 2) in
+        let n : ‖ x₀ ‖ ≡ 𝟙 / # 2 = Complex.norm_real (𝟙 / # 2) ∙ Real.norm-eq-abs (𝟙 / # 2) ∙ abs_of_nonneg (by_real tt (reify reals) tt) in
+        let x0 : 𝟘 < ‖ x₀ ‖ = by_real n (reify reals) tt in let x2 : ‖ x₀ ‖ < # 2 = by_real n (reify reals) tt in
+        -- One step: the period ω multiplies the coordinate by exp (ω s) and keeps the value.
+        let step : (ω : ℂ) → Period ω → (x : ℂ) (v h : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < # 2 → ‖ x * Complex.exp ((h + ω) * s) ‖ < # 2 → Value S (S.Ψ P x) v → Value S (S.Ψ P (x * Complex.exp ((h + ω) * s))) (v + h) =
+              λ ω per x v h p0 p2 q2 V. subst (Value S (S.Ψ P (x * Complex.exp ((h + ω) * s)))) (let q : v + (h + ω) - ω ≡ v + h = by_ring (reify terms) tt in q)
+                (per.subs (value_seg S V (seg_disc S D x (h + ω) p0 p2 q2))) in
+        obtain (valued S (S.Ψ P x₀) (D.ins x₀ x0 x2)) λ v₀ V₀.
+          let h₀ = ξ - v₀ in
+          let L = max K 𝟘 + ∣ (h₀ * s).re ∣ + 𝟙 in
+          obtain (deep_period L) λ ω₁ per₁. obtain (deep_period 𝟙) λ ω₂ per₂.
+            let z : (𝟘 {α = ℂ}).re ≡ 𝟘 = refl in
+            let x₁ = x₀ * Complex.exp ((h₀ + ω₁) * s) in
+            let l₀ : ‖ x₀ * Complex.exp 𝟘 ‖ < Real.exp (- 𝟘) = subst₂ (λ (a : ℂ) (b : ℝ). ‖ a ‖ < b) (sym (times_one x₀)) (sym (ap Real.exp (let q : - 𝟘 {α = ℝ} ≡ 𝟘 = by_real tt (reify reals) tt in q) ∙ Real.exp-zero)) (by_real n (reify reals) tt) in
+            let x₁k : ‖ x₁ ‖ < Real.exp (- max K 𝟘) = push x₀ 𝟘 ((h₀ + ω₁) * s) 𝟘 (max K 𝟘) l₀ (by_real （ two_re h₀ ω₁ s ， per₁.1 ， z ） (reify reals) tt) in
+            let x₁K : ‖ x₁ ‖ < Real.exp (- K) = by_real （ x₁k ， Real.exp-le-exp.1 (let q : - max K 𝟘 ≤ - K = by_real tt (reify reals) tt in q) ） (reify reals) tt in
+            let x₁1 : ‖ x₁ ‖ < 𝟙 = by_real （ x₁k ， Real.exp-le-one_iff.1 (let q : - max K 𝟘 ≤ 𝟘 = by_real tt (reify reals) tt in q) ） (reify reals) tt in
+            let x₁0 = nonzero_times S x₀ ((h₀ + ω₁) * s) x0 in
+            let V₁ : Value S (S.Ψ P x₁) ξ = subst (Value S (S.Ψ P x₁)) (let q : v₀ + (ξ - v₀) ≡ ξ = by_ring (reify terms) tt in q) (step ω₁ per₁.0 x₀ v₀ h₀ x0 x2 (by_real x₁1 (reify reals) tt) V₀) in
+            let μ = Complex.exp (ω₂ * s) in
+            let μ0 : 𝟘 < ‖ μ ‖ = norm-pos_iff.1 (Complex.exp-ne-zero _) in
+            let μ1 : ‖ μ ‖ < 𝟙 = subst (λ (r : ℝ). r < 𝟙) (sym (Complex.norm-exp _)) (Real.exp-lt-one_iff.1 (by_real per₂.1 (reify reals) tt)) in
+            let size : (j : ℕ) → 𝟘 < ‖ μ ^ₙ j ‖ × ‖ μ ^ₙ j ‖ ≤ 𝟙 = λ j. subst (λ (r : ℝ). 𝟘 < r × r ≤ 𝟙) (sym (norm-pow μ j)) (pow-pos μ0 j, pow-le-one₀ (le_of_lt μ0) (le_of_lt μ1)) in
+            let u : ℕ → ℂ = λ j. x₁ * μ ^ₙ j in
+            let un : (j : ℕ) → ‖ u j ‖ ≡ ‖ x₁ ‖ * ‖ μ ^ₙ j ‖ = λ j. norm-mul x₁ (μ ^ₙ j) in
+            let u0 : (j : ℕ) → 𝟘 < ‖ u j ‖ = λ j. subst (λ (r : ℝ). 𝟘 < r) (sym (un j)) (mul-pos x₁0 (size j).0) in
+            let ule : (j : ℕ) → ‖ u j ‖ ≤ ‖ x₁ ‖ = λ j. by_real （ un j ， (norm_nonneg x₁) ✕ (let i : 𝟘 ≤ 𝟙 - ‖ μ ^ₙ j ‖ = by_real (size j).1 (reify reals) tt in i) ） (reify reals) tt in
+            let vals : (j : ℕ) → Value S (S.Ψ P (u j)) ξ = λ j.
+                  Nat-rec {motive = λ (j : ℕ). Value S (S.Ψ P (u j)) ξ}
+                    (subst (λ (w : ℂ). Value S (S.Ψ P w) ξ) (sym (ap (λ (w : ℂ). x₁ * w) (pow-zero μ) ∙ mul-one x₁)) V₁)
+                    (λ j V.
+                      let e : u j * Complex.exp ((𝟘 + ω₂) * s) ≡ u (suc j) =
+                            ap (λ (w : ℂ). u j * w) (ap Complex.exp (let q : (𝟘 + ω₂) * s ≡ ω₂ * s = by_ring (reify terms) tt in q)) ∙ (let a = μ ^ₙ j in let q : x₁ * a * μ ≡ x₁ * (a * μ) = by_ring (reify terms) tt in q) ∙ ap (λ (w : ℂ). x₁ * w) (sym (pow-succ μ j)) in
+                      subst₂ (λ (w v : ℂ). Value S (S.Ψ P w) v) e (let q : ξ + 𝟘 ≡ ξ = by_ring (reify terms) tt in q)
+                        (step ω₂ per₂.0 (u j) ξ 𝟘 (u0 j) (by_real （ ule j ， x₁1 ） (reify reals) tt) (subst (λ (w : ℂ). ‖ w ‖ < # 2) (sym e) (by_real （ ule (suc j) ， x₁1 ） (reify reals) tt)) V)) j in
+            ∣ (u, ( (λ j. (u0 j, by_real （ ule j ， x₁K ） (reify reals) tt, vals j))
+                , (λ i j e.
+                    let ne = norm-pos_iff.0 x₁0 in
+                    let e' : μ ^ₙ i ≡ μ ^ₙ j = (let a = μ ^ₙ i in let q : a ≡ x₁ * a / x₁ = field_simp (in_field ℂ ⨾ ne) (reify terms) found tt in q) ∙ ap (λ (w : ℂ). w / x₁) e ∙ (let a = μ ^ₙ j in let q : x₁ * a / x₁ ≡ a = field_simp (in_field ℂ ⨾ ne) (reify terms) found tt in q) in
+                    Injective.unfold (pow_right_Injective₀ μ0 (ne_of_lt μ1)) i j (sym (norm-pow μ i) ∙ ap (λ (w : ℂ). ‖ w ‖) e' ∙ norm-pow μ j)))) ∣₁
+      where
+        two_re : (a b s : ℂ) → ((a + b) * s).re ≡ (a * s).re + (b * s).re
+        two_re a b s = simp complex_simps (by_real tt (reify reals) tt)

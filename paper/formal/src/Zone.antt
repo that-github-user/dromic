@@ -1,0 +1,161 @@
+-- Points of the strip 0 < Re ω < π whose longitudes lie below the branch point have 0 < Re Λ < ℓ.
+from crossings.Slope use seg_start, seg_end, seg_continuous, cont_re, cont_im, diff_re, diff_im, seg, seg_re, seg_im, on_im_re, on_im_im
+from crossings.Strip use Dom, dom_real, dom_inside, dom_down
+from crossings.Longitude use Λ, ψ, Λ_zero, dΛ, Λ_conj, Λ_imag, separates, dom_vertical, rises_up
+from crossings.Inverse use ℓ, real_rises, Λ_reflect
+from crossings.Slant use Slants, Inside, four, four_is, up_weak
+from crossings.Axes use G
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Order.ZeroLeOne use zero-lt-one
+from mathlib.Algebra.Star.Basic use conj
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Complex.Basic.Complex use ext as Complex-ext
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use le_total
+from mathlib.Order.Defs.PartialOrder use le_of_eq, le_of_lt
+from mathlib.Prelude.Base use -◌, ap, by_em, max, min, obtain, or_elim, subst, suppose_not, sym, ∃, ◌*◌, ◌-◌, ◌<◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, ⟦◌⟧, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Search.Analysis use continuity
+from mathlib.SolverAdapter.Steps.Sets use out_subset
+from mathlib.Topology.Defs.Basic use Continuous
+from mathlib.Topology.Defs.Filter use ContinuousAt, ContinuousOn
+from mathlib.Topology.Order.IntermediateValue use intermediate_value-Icc, intermediate_value-Icc'
+mod Complex where
+  pub from mathlib.Basic.Complex.Basic.Complex use I, conj-im, conj-re, of_real-im, of_real-re
+mod Continuous where
+  pub from mathlib.Topology.Continuous.Continuous use continuous_at
+mod ContinuousAt where
+  pub from mathlib.Topology.Continuous.ContinuousAt use comp
+  pub from mathlib.Topology.ContinuousOn.ContinuousAt use continuous_within_at
+mod ContinuousOn where
+  pub from mathlib.Topology.Defs.Filter.ContinuousOn use fold
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use continuous_at
+mod Set where
+  pub from mathlib.Data.Set.Operations.Set use mem-image
+  pub from mathlib.Order.Interval.Set.Defs.Set use Icc, mem-Icc
+
+-- body
+mod _ (k E : ℝ) (k0 : 𝟘 < k) (E1 : E < 𝟙) where
+  -- A segment from a point of the imaginary axis into the strip.
+  pub from_axis : (b u : ℂ) → b ∈ Dom k E → b.re ≡ 𝟘 → 𝟘 < u.re → u.re < π
+      → (t : ℝ) → 𝟘 ≤ t → t ≤ 𝟙 → seg b u t ∈ Dom k E
+  from_axis b u mb br u0 u1 t t0 t1 =
+      by_em (t ≡ 𝟘)
+        (λ z. subst (λ (x : ℂ). x ∈ Dom k E)
+          (Complex-ext (sym (seg_re b u t ∙ by_real (ap (λ (s : ℝ). s * (u.re - b.re)) z) (reify reals) tt))
+            (sym (seg_im b u t ∙ by_real (ap (λ (s : ℝ). s * (u.im - b.im)) z) (reify reals) tt))) mb)
+        λ z.
+          let tp : 𝟘 < t = by_real （ t0 ， z ） (reify reals) tt in
+          let s : 𝟘 ≤ 𝟙 - t = by_real t1 (reify reals) tt in
+          let e : (seg b u t).re ≡ t * u.re = seg_re b u t ∙ by_real （ br ， ap (λ (x : ℝ). t * x) br ） (reify reals) tt in
+          dom_inside k E k0 E1 _ (rw e (by_real (tp ✕ u0) (reify reals) tt)) (rw e (by_real （ s ✕ u0 ， u1 ） (reify reals) tt))
+
+  along_im : (γ : ℝ → ℂ) (s : ℝ) → Continuous γ → γ s ∈ Dom k E → ContinuousAt (λ t. (Λ k E (γ t)).im) s
+  along_im γ s c m =
+      ContinuousAt.comp {g = λ v. (Λ k E v).im} (cont_im (Λ k E) (γ s) (HasDerivAt.continuous_at (dΛ k E k0 E1 (γ s) m)))
+        (Continuous.continuous_at c)
+
+  along_re : (γ : ℝ → ℂ) (s : ℝ) → Continuous γ → γ s ∈ Dom k E → ContinuousAt (λ t. (Λ k E (γ t)).re) s
+  along_re γ s c m =
+      ContinuousAt.comp {g = λ v. (Λ k E v).re} (cont_re (Λ k E) (γ s) (HasDerivAt.continuous_at (dΛ k E k0 E1 (γ s) m)))
+        (Continuous.continuous_at c)
+
+  -- Every height below that of i q is taken on the imaginary axis below i q.
+  pub height_on_axis : (q : ℝ) → 𝟘 ≤ q → ↑ℂ q * Complex.I ∈ Dom k E → (h : ℝ) → 𝟘 ≤ h → h ≤ (Λ k E (↑ℂ q * Complex.I)).im
+      → ∃ λ (s : ℝ). 𝟘 ≤ s × s ≤ q × ↑ℂ s * Complex.I ∈ Dom k E × (Λ k E (↑ℂ s * Complex.I)).im ≡ h
+  height_on_axis q q0 m h h0 h1 =
+      let f : ℝ → ℝ = λ s. (Λ k E (↑ℂ s * Complex.I)).im in
+      let mem : (s : ℝ) → 𝟘 ≤ s → s ≤ q → ↑ℂ s * Complex.I ∈ Dom k E = λ s s0 s1.
+            dom_down k E k0 E1 _ (↑ℂ q * Complex.I) (on_im_re s ∙ sym (on_im_re q))
+              (rw (on_im_im s, on_im_im q) (by_real （ s0 ， s1 ） (reify reals) tt)) m in
+      let cont : ContinuousOn f (Set.Icc 𝟘 q) = ContinuousOn.fold λ s hs.
+            let i = Set.mem-Icc.0 hs in
+            ContinuousAt.continuous_within_at (along_im (λ s. ↑ℂ s * Complex.I) s (search continuity) (mem s i.0 i.1)) in
+      let z : ↑ℂ 𝟘 * Complex.I ≡ 𝟘 = by_ring (reify terms) tt in
+      let f0 : f 𝟘 ≡ 𝟘 = ap (λ (v : ℂ). (Λ k E v).im) z ∙ ap (λ (v : ℂ). v.im) (Λ_zero k E k0 E1) in
+      obtain ((Set.mem-image _ _ _).0
+          (out_subset (intermediate_value-Icc q0 cont) h (Set.mem-Icc.1 (by_real （ f0 ， h0 ） (reify reals) tt, h1)))) λ s hs.
+        let i = Set.mem-Icc.0 hs.0 in ∣ (s, (i.0, i.1, mem s i.0 i.1, hs.1)) ∣₁
+
+  pub real_positive : (x : ℝ) → 𝟘 < x → 𝟘 < (Λ k E (↑ℂ x)).re
+  real_positive x h = subst (λ (z : ℂ). z.re < (Λ k E (↑ℂ x)).re) (Λ_zero k E k0 E1) (real_rises k E k0 E1 𝟘 x h)
+
+  -- Re Λ stays positive below the branch point.
+  zone_upper : (q : ℝ) → 𝟘 ≤ q → ↑ℂ q * Complex.I ∈ Dom k E → (v : ℂ) → 𝟘 < v.re → v.re < π → 𝟘 ≤ v.im
+      → (Λ k E v).im < (Λ k E (↑ℂ q * Complex.I)).im → 𝟘 < (Λ k E v).re
+  zone_upper q q0 m v v0 v1 vi h = suppose_not λ n.
+      let a = ↑ℂ v.re in
+      let mv = dom_inside k E k0 E1 v v0 v1 in
+      let ma = dom_real k E k0 E1 v.re in
+      let path = dom_vertical k E k0 E1 a v (Complex.of_real-re v.re) ma mv in
+      let φ : ℝ → ℝ = λ t. (Λ k E (seg a v t)).re in
+      let cγ = seg_continuous a v in
+      let cont : ContinuousOn φ (Set.Icc 𝟘 𝟙) = ContinuousOn.fold λ t ht.
+            let i = Set.mem-Icc.0 ht in ContinuousAt.continuous_within_at (along_re (seg a v) t cγ (path t i.0 i.1)) in
+      let φ0 : 𝟘 < φ 𝟘 = subst (λ (x : ℂ). 𝟘 < (Λ k E x).re) (sym (seg_start a v)) (real_positive v.re v0) in
+      let φ1 : φ 𝟙 ≤ 𝟘 = subst (λ (x : ℂ). (Λ k E x).re ≤ 𝟘) (sym (seg_end a v)) (by_real n (reify reals) tt) in
+      obtain ((Set.mem-image _ _ _).0
+          (out_subset (intermediate_value-Icc' (le_of_lt zero-lt-one) cont) 𝟘 (Set.mem-Icc.1 (φ1, le_of_lt φ0)))) λ t ht.
+        let i = Set.mem-Icc.0 ht.0 in
+        let u = seg a v t in
+        let mu = path t i.0 i.1 in
+        let ur : u.re ≡ v.re = seg_re a v t ∙ by_real tt (reify reals) tt in
+        let ui : u.im ≡ t * v.im = seg_im a v t ∙ by_real tt (reify reals) tt in
+        let ui0 : 𝟘 ≤ u.im = rw ui (by_real (i.0 ✕ vi) (reify reals) tt) in
+        let hu : (Λ k E u).im ≤ (Λ k E v).im =
+              by_em (u.im ≡ v.im)
+                (λ e. le_of_eq (ap (λ (x : ℂ). (Λ k E x).im) (Complex-ext ur e)))
+                λ ne. le_of_lt (rises_up k E k0 E1 u v ur
+                  (by_real （ ne ， ui ， (let s : 𝟘 ≤ 𝟙 - t = by_real i.1 (reify reals) tt in s) ✕ vi ） (reify reals) tt) mu mv) in
+        obtain (height_on_axis q q0 m (Λ k E u).im (up_weak k E k0 E1 u mu ui0) (by_real （ hu ， h ） (reify reals) tt)) λ s hs.
+          let b = ↑ℂ s * Complex.I in
+          let br = on_im_re s in
+          let e : Λ k E b ≡ Λ k E u = Complex-ext (Λ_imag k E k0 E1 b hs.2 br ∙ sym ht.1) hs.3 in
+          separates k E k0 E1 b u (λ f. by_real （ v0 ， ur ， br ， ap (λ (x : ℂ). x.re) f ） (reify reals) tt)
+            (from_axis b u hs.2 br (rw ur v0) (rw ur v1)) e
+
+  zone_left : (q : ℝ) → 𝟘 ≤ q → ↑ℂ q * Complex.I ∈ Dom k E → (v : ℂ) → 𝟘 < v.re → v.re < π
+      → ∣ (Λ k E v).im ∣ < (Λ k E (↑ℂ q * Complex.I)).im → 𝟘 < (Λ k E v).re
+  zone_left q q0 m v v0 v1 h =
+      or_elim (le_total 𝟘 v.im)
+        (λ vi. zone_upper q q0 m v v0 v1 vi (by_real h (reify reals) tt))
+        λ vi.
+          let e = Λ_conj k E k0 E1 v (dom_inside k E k0 E1 v v0 v1) in
+          let cr = Complex.conj-re v in
+          let z = zone_upper q q0 m (⟦ conj ℂ ⟧ v) (rw cr v0) (rw cr v1) (rw (Complex.conj-im v) (by_real vi (reify reals) tt))
+                (rw (e, Complex.conj-im (Λ k E v)) (by_real h (reify reals) tt)) in
+          subst (λ (x : ℝ). 𝟘 < x) (ap (λ (x : ℂ). x.re) e ∙ Complex.conj-re (Λ k E v)) z
+
+  pub zone : (q : ℝ) → 𝟘 ≤ q → ↑ℂ q * Complex.I ∈ Dom k E → (v : ℂ) → 𝟘 < v.re → v.re < π
+      → ∣ (Λ k E v).im ∣ < (Λ k E (↑ℂ q * Complex.I)).im → Inside k E k0 E1 (Λ k E (↑ℂ q * Complex.I)).im (Λ k E v)
+  zone q q0 m v v0 v1 h =
+      let u = ↑ℂ π - v in
+      let ur : u.re ≡ π - v.re = diff_re (↑ℂ π) v in
+      let eu = Λ_reflect k E k0 E1 v (dom_inside k E k0 E1 v v0 v1) in
+      let eur : (Λ k E u).re ≡ ℓ k E - (Λ k E v).re = ap (λ (x : ℂ). x.re) eu ∙ diff_re (↑ℂ (ℓ k E)) (Λ k E v) in
+      let eui : (Λ k E u).im ≡ - (Λ k E v).im =
+            ap (λ (x : ℂ). x.im) eu ∙ diff_im (↑ℂ (ℓ k E)) (Λ k E v) ∙ by_real (Complex.of_real-im (ℓ k E)) (reify reals) tt in
+      let r = zone_left q q0 m u (rw ur (by_real v1 (reify reals) tt)) (rw ur (by_real v0 (reify reals) tt))
+            (rw eui (by_real h (reify reals) tt)) in
+      (zone_left q q0 m v v0 v1 h, by_real （ r ， eur ） (reify reals) tt, h)
+
+  -- The inequality for the values of G.
+  pub tilt : (T : ℝ) → 𝟘 < T → (b v : ℂ) → Slants k E k0 E1 b v
+      → ((Λ k E v).im - (Λ k E b).im) * ((G k E T v).re - (G k E T b).re)
+        < ((Λ k E v).re - (Λ k E b).re) * ((G k E T v).im - (G k E T b).im)
+  unfolding G four
+  tilt T T0 b v h =
+      let f = four_is (Λ k E b) (Λ k E v) (ψ k E b) (ψ k E v) in
+      let re : (z y : ℂ) → (z - ↑ℂ T * y).re ≡ z.re - T * y.re = λ z y. simp complex_simps (by_real tt (reify reals) tt) in
+      let im : (z y : ℂ) → (z - ↑ℂ T * y).im ≡ z.im - T * y.im = λ z y. simp complex_simps (by_real tt (reify reals) tt) in
+      let n : (((Λ k E v).re - (Λ k E b).re) * ((ψ k E v).im - (ψ k E b).im)
+                - ((Λ k E v).im - (Λ k E b).im) * ((ψ k E v).re - (ψ k E b).re)) < 𝟘 = by_real （ f ， h ） (reify reals) tt in
+      rw (re (Λ k E v) (ψ k E v), re (Λ k E b) (ψ k E b), im (Λ k E v) (ψ k E v), im (Λ k E b) (ψ k E b))
+        (by_real (T0 ✕ n) (reify reals) tt)

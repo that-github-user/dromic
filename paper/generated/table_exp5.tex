@@ -1,0 +1,22 @@
+% Written by paper/generate_tables.py from the archived results. Do not edit.
+\begin{table}[htbp]
+\centering
+\caption{Time per pair in microseconds, the shortest of repeated runs, for the compiled solver and for the interpreted version on one core. For comparison, the scan with PROJ and Brent's method at $64$ intervals takes $168$~microseconds per pair of overlapping segments.}
+\label{tab:exp5}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}rrrrrrrrrr@{}}
+\toprule
+ & \multicolumn{3}{c}{Lines} & \multicolumn{3}{c}{Overlapping segments} & \multicolumn{3}{c}{Segments anywhere} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}\cmidrule(l){8-10}
+Pairs & 1 core & 32 threads & interp. & 1 core & 32 threads & interp. & 1 core & 32 threads & interp. \\
+\midrule
+$1$ & 1.1 & 1.1 & 127 & 0.80 & 0.80 & 34.5 & 0.40 & 0.40 & 1.60 \\
+$10$ & 0.68 & 0.66 & 173 & 0.50 & 0.48 & 59.0 & 0.36 & 0.35 & 12.1 \\
+$100$ & 0.37 & 0.37 & 165 & 0.22 & 0.22 & 78.8 & 0.055 & 0.054 & 6.87 \\
+$1{,}000$ & 0.32 & 0.32 & 162 & 0.20 & 0.20 & 91.7 & 0.027 & 0.027 & 5.94 \\
+$10{,}000$ & 0.33 & 0.055 & 162 & 0.21 & 0.041 & 92.7 & 0.026 & 0.013 & 5.94 \\
+$100{,}000$ & 0.33 & 0.032 & 163 & 0.21 & 0.023 & 93.9 & 0.029 & 0.0066 & 6.40 \\
+\bottomrule
+\end{tabular}
+\end{table}

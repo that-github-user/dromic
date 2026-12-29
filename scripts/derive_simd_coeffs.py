@@ -11,6 +11,14 @@ implementation that derives:
   - `ASINH_SMALL_COEFFS` (`u + u^3 * P(u^2)` on `|u| <= 0.125`, degree 13 odd)
   - `ATAN_DEG_COEFFS` (`(180/pi)*u + u^3 * P(u^2)` on `|u| <= sqrt(2) - 1`, degree 25 odd)
   - `ATAN_RAD_COEFFS` (`u + u^3 * P(u^2)` on `|u| <= sqrt(2) - 1`, degree 25 odd)
+  - `ASIN_COEFFS` (`x + x^3 * P(x^2)` on `|x| <= sin(pi/8)`, degree 21 odd)
+  - `CBRT_EVEN_COEFFS` and `CBRT_ODD_COEFFS` (`((1 + s) / (1 - s))^(1/3) = P(s^2) + s * Q(s^2)` on
+    `|s| <= 3 - 2*sqrt(2)`)
+- The 16 Chebyshev points `cos((2j - 1) pi / 32)` and the weights `(-1)^j sin((2j - 1) pi / 32)`
+  of the geodesic-loxodrome crossing sums (`CHEB16_NODES`, `CHEB16_WEIGHTS`).
+
+With `--check` it also confirms the error bound of the short tables `CBRT_ROUGH_EVEN_COEFFS` and
+`CBRT_ROUGH_ODD_COEFFS`, which give starting places and have no other purpose.
 
 Usage:
     python scripts/derive_simd_coeffs.py          # print derived Rust constants
@@ -83,7 +91,7 @@ def _dec_ln2() -> Decimal:
 
 
 def _dec_cos(x: Decimal) -> Decimal:
-    """Compute cos(x) for |x| <= 1 via Taylor series."""
+    """Compute cos(x) for |x| <= pi via Taylor series."""
     x2 = x * x
     term = Decimal(1)
     total = Decimal(1)
@@ -180,6 +188,63 @@ def _dec_g_atan_deg(w: Decimal, rad2deg: Decimal) -> Decimal:
     return rad2deg * total
 
 
+def _dec_g_asin(w: Decimal) -> Decimal:
+    """Compute (asin(sqrt(w)) - sqrt(w)) / w^(3/2) for w in [0, 0.15]."""
+    # c_k = (2k-1)!! / ((2k)!! * (2k+1))
+    a = Decimal(1) / Decimal(2)
+    total = a / Decimal(3)
+    k = 2
+    eps = Decimal(10) ** (-(WORK_PREC - 4))
+    while True:
+        a = a * w * Decimal(2 * k - 1) / Decimal(2 * k)
+        delta = a / Decimal(2 * k + 1)
+        total += delta
+        if abs(delta) < eps:
+            break
+        k += 1
+    return total
+
+
+def _dec_cbrt_part(q: Decimal, odd: bool) -> Decimal:
+    """Even part `(E - 1) / q` or odd part `O` of `((1+s)/(1-s))^(1/3) = E(q) + s * O(q)`.
+
+    Here `q = s^2`. The differential equation
+    `f' (1 - s^2) = (2/3) f` gives the coefficients
+    `(k+1) c[k+1] = (2/3) c[k] + (k-1) c[k-1]`.
+    """
+    c_prev, c_cur = Decimal(1), Decimal(2) / Decimal(3)
+    total = c_cur if odd else Decimal(0)
+    q_pow = Decimal(1)
+    k = 1
+    eps = Decimal(10) ** (-(WORK_PREC - 4))
+    while True:
+        c_next = (Decimal(2) / Decimal(3) * c_cur + Decimal(k - 1) * c_prev) / Decimal(k + 1)
+        c_prev, c_cur = c_cur, c_next
+        k += 1
+        if (k % 2 == 1) != odd:
+            continue
+        if odd:
+            q_pow *= q
+        delta = c_cur * q_pow
+        total += delta
+        if abs(delta) < eps:
+            break
+        if not odd:
+            q_pow *= q
+    return total
+
+
+def _dec_chebyshev16(pi: Decimal) -> tuple[list[Decimal], list[Decimal]]:
+    """Chebyshev points `cos((2j-1) pi/32)`, ascending, and weights `(-1)^j sin((2j-1) pi/32)`."""
+    nodes: list[Decimal] = []
+    weights: list[Decimal] = []
+    for j in range(16, 0, -1):
+        theta = Decimal(2 * j - 1) * pi / Decimal(32)
+        nodes.append(_dec_cos(theta))
+        weights.append(Decimal(-1) ** j * _dec_cos(theta - pi / Decimal(2)))
+    return nodes, weights
+
+
 def _eval_poly(coeffs: list[Decimal], x: Decimal) -> Decimal:
     acc = Decimal(0)
     for c in reversed(coeffs):
@@ -214,8 +279,12 @@ def _remez_exchange(
     degree: int,
     pi: Decimal,
     iterations: int = 8,
+    relative: bool = False,
 ) -> tuple[list[Decimal], Decimal]:
-    """Compute degree-`degree` minimax polynomial on `[lo, hi]` via Remez exchange."""
+    """Compute degree-`degree` minimax polynomial on `[lo, hi]` via Remez exchange.
+
+    The largest absolute error is minimal, or the largest relative error if `relative`.
+    """
     n_nodes = degree + 2
     half = (hi - lo) / Decimal(2)
     mid = (hi + lo) / Decimal(2)
@@ -238,9 +307,11 @@ def _remez_exchange(
             for _ in range(degree + 1):
                 row.append(xp)
                 xp *= x
-            row.append(Decimal(1) if i % 2 == 0 else Decimal(-1))
+            value = fn(x)
+            scale = value if relative else Decimal(1)
+            row.append(scale if i % 2 == 0 else -scale)
             mat.append(row)
-            rhs.append(fn(x))
+            rhs.append(value)
         sol = _solve_linear(mat, rhs)
         coeffs = sol[: degree + 1]
         ref_e = abs(sol[degree + 1])
@@ -248,7 +319,9 @@ def _remez_exchange(
         # Locate roots of residual r(x) = P(x) - fn(x) between adjacent nodes, then refine extrema
         # Use golden-section search in each sub-interval bounded by sign-change brackets
         def err_fn(x: Decimal, poly: list[Decimal] = coeffs) -> Decimal:
-            return _eval_poly(poly, x) - fn(x)
+            value = fn(x)
+            error = _eval_poly(poly, x) - value
+            return error / value if relative else error
 
         # Find bracket midpoints (approximate zeros of err_fn) via bisection
         zeros: list[Decimal] = [lo]
@@ -420,6 +493,18 @@ def derive_all_simd_constants() -> tuple[
             pi=pi,
         )
 
+        # sin(pi/8)^2, a little enlarged for rounding errors
+        asin_max = (Decimal(2) - sqrt2) / Decimal(4) * (Decimal(1) + Decimal(10) ** -6)
+        asin_c, asin_err = _remez_exchange(_dec_g_asin, Decimal(0), asin_max, degree=9, pi=pi)
+
+        cbrt_e, cbrt_e_err = _remez_exchange(
+            lambda q: _dec_cbrt_part(q, odd=False), Decimal(0), z_max * z_max, degree=7, pi=pi
+        )
+        cbrt_o, cbrt_o_err = _remez_exchange(
+            lambda q: _dec_cbrt_part(q, odd=True), Decimal(0), z_max * z_max, degree=7, pi=pi
+        )
+        nodes16, weights16 = _dec_chebyshev16(pi)
+
         # Low compensation words for the leading cubic Remez coefficients (gives <= 0.51 ULP)
         _, sin_c0_lo = _split_hi_lo(sin_c[0])
         _, atan_c0_lo = _split_hi_lo(atan_c[0])
@@ -435,6 +520,11 @@ def derive_all_simd_constants() -> tuple[
             "ASINH_SMALL_COEFFS": tuple(_dec_to_f64(c) for c in asinh_c),
             "ATAN_DEG_COEFFS": tuple(_dec_to_f64(c) for c in atan_c),
             "ATAN_RAD_COEFFS": tuple(_dec_to_f64(c) for c in atan_rad_c),
+            "ASIN_COEFFS": tuple(_dec_to_f64(c) for c in asin_c),
+            "CBRT_EVEN_COEFFS": tuple(_dec_to_f64(c) for c in cbrt_e),
+            "CBRT_ODD_COEFFS": tuple(_dec_to_f64(c) for c in cbrt_o),
+            "CHEB16_NODES": tuple(_dec_to_f64(c) for c in nodes16),
+            "CHEB16_WEIGHTS": tuple(_dec_to_f64(c) for c in weights16),
         }
 
         errors: dict[str, Decimal] = {
@@ -444,9 +534,23 @@ def derive_all_simd_constants() -> tuple[
             "ASINH_SMALL_COEFFS": asinh_err * (Decimal("0.125") ** 2),
             "ATAN_DEG_COEFFS": atan_err * (tan_pi_8**3),
             "ATAN_RAD_COEFFS": atan_rad_err * (tan_pi_8**3),
+            "ASIN_COEFFS": asin_err * asin_max,
+            "CBRT_EVEN_COEFFS": cbrt_e_err * (z_max**2),
+            "CBRT_ODD_COEFFS": cbrt_o_err * z_max,
+            "CHEB16_NODES": Decimal(0),
+            "CHEB16_WEIGHTS": Decimal(0),
         }
 
     return scalars, tables, errors
+
+
+def _rust_f64(expr: str) -> float:
+    """The value of a Rust literal, of a quotient of two literals, or of `f64::from_bits(...)`."""
+    expr = expr.strip()
+    if expr.startswith("f64::from_bits(") and expr.endswith(")"):
+        return _f64_from_bits(int(expr[len("f64::from_bits(") : -1], 0))
+    above, _, below = expr.replace("_", "").partition("/")
+    return float(above) / float(below) if below else float(above)
 
 
 def _parse_rust_simd_math(
@@ -455,13 +559,10 @@ def _parse_rust_simd_math(
     """Parse scalar `const NAME: f64` and array `const NAME: [f64; N]` from `simd/math.rs`."""
     scalars: dict[str, float] = {}
     for m in re.finditer(r"const\s+([A-Z0-9_]+)\s*:\s*f64\s*=\s*([^;]+);", src):
-        name = m.group(1)
-        expr = m.group(2).strip().replace("_", "")
-        if expr.startswith("f64::from_bits(") and expr.endswith(")"):
-            bits = int(expr[len("f64::from_bits(") : -1], 0)
-            scalars[name] = _f64_from_bits(bits)
-        else:
-            scalars[name] = float(expr)
+        try:
+            scalars[m.group(1)] = _rust_f64(m.group(2))
+        except ValueError:
+            continue
 
     tables: dict[str, tuple[float, ...]] = {}
     for m in re.finditer(
@@ -472,15 +573,10 @@ def _parse_rust_simd_math(
         name = m.group(1)
         expected_len = int(m.group(2))
         body = re.sub(r"//[^\n]*", "", m.group(3))
-        vals: list[float] = []
-        for raw_tok in body.split(","):
-            tok = raw_tok.strip().replace("_", "")
-            if not tok:
-                continue
-            if tok.startswith("f64::from_bits(") and tok.endswith(")"):
-                vals.append(_f64_from_bits(int(tok[len("f64::from_bits(") : -1], 0)))
-            else:
-                vals.append(float(tok))
+        try:
+            vals = [_rust_f64(tok) for tok in body.split(",") if tok.strip()]
+        except ValueError:
+            continue
         if len(vals) != expected_len:
             raise SystemExit(f"{name}: declared length {expected_len}, parsed {len(vals)} entries")
         tables[name] = tuple(vals)
@@ -496,11 +592,37 @@ def _format_f64_rust(val: float) -> str:
     return s
 
 
+ROUGH_ERROR = Decimal("2e-9")
+"""Bound of the relative error of a cube root from the short tables."""
+
+
+def check_rough_tables(tables: dict[str, tuple[float, ...]]) -> None:
+    """Confirm the error bound of `CBRT_ROUGH_{EVEN,ODD}_COEFFS` at 401 places of their domain."""
+    names = ("CBRT_ROUGH_EVEN_COEFFS", "CBRT_ROUGH_ODD_COEFFS")
+    if missing := [name for name in names if name not in tables]:
+        raise SystemExit(f"Missing coefficient table {missing[0]}")
+    with decimal.localcontext() as ctx:
+        ctx.prec = WORK_PREC
+        even, odd = ([Decimal(c) for c in tables[name]] for name in names)
+        lo, hi = -((Decimal(2).sqrt() - 1) ** 2), Decimal("0.0295")
+        for i in range(401):
+            q = lo + (hi - lo) * i / 400
+            size = abs(q).sqrt()
+            part = _dec_cbrt_part(q, odd=False), _dec_cbrt_part(q, odd=True)
+            error = abs(q * (_eval_poly(even, q) - part[0]))
+            error += size * abs(_eval_poly(odd, q) - part[1])
+            # The smaller root for a real argument. For an imaginary one its absolute value is 1
+            root = 1 + q * part[0] - size * part[1] if q > 0 else Decimal(1)
+            if error > ROUGH_ERROR * root:
+                raise SystemExit(f"{names[0]} and {names[1]}: error {error / root:.2e} at {q:.4f}")
+
+
 def check_rust_file(path: Path) -> None:
     """Verify every derived scalar constant and Remez table in `simd/math.rs` bit-for-bit."""
     if not path.is_file():
         raise SystemExit(f"Missing target file: {path}")
-    src = path.read_text(encoding="utf-8")
+    # The tests at the end of the file have constants of their own
+    src = path.read_text(encoding="utf-8").partition("#[cfg(test)]\nmod tests")[0]
     parsed_scalars, parsed_tables = _parse_rust_simd_math(src)
     expected_scalars, expected_tables, _ = derive_all_simd_constants()
 
@@ -529,6 +651,7 @@ def check_rust_file(path: Path) -> None:
                     f"!= expected {exp!r} (0x{_f64_bits(exp):016x})"
                 )
 
+    check_rough_tables(parsed_tables)
     total_coeffs = len(expected_scalars) + sum(len(t) for t in expected_tables.values())
     print(
         f"OK: All {len(expected_scalars)} compensated constants and {len(expected_tables)} "

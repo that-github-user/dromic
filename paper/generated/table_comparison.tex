@@ -1,0 +1,29 @@
+% Written by paper/generate_tables.py from the archived results. Do not edit.
+\begin{table}[htbp]
+\centering
+\caption{Errors in nanometers and per-problem runtime on WGS84 for our solver and GeographicLib~\resKarneyVersion{} compiled for the same processor. Each row evaluates $\resKarneyEach$ random problems against 45-digit reference arithmetic. The error of the \emph{path} is the distance between the computed and the exact geodesic at the endpoint. For geodesics longer than $10{,}000$~km, it is the larger of this distance and the one at $10{,}000$~km. Single-core times are reported for a batch of $\resKarneyList$ problems and for single-call invocation in compiled loops, on the Intel Xeon of Section~\ref{sec:experiments}. Appendix~\ref{app:comparison} tabulates all \resKarneyKinds{} problem categories.}
+\label{tab:comparison}
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+ & \multicolumn{2}{c}{Our errors} & \multicolumn{2}{c}{GeographicLib} & \multicolumn{3}{c}{Time (ns)} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(l){6-8}
+Problem & median & largest & median & largest & batch & single & library \\
+\midrule
+\multicolumn{8}{@{}l}{\emph{Explicit steps}} \\
+Distance, points anywhere & 0.43 & 3.0 & 0.81 & 6.9 & 24 & 154 & 1{,}012 \\
+\quad $1{,}000$~km apart & 0.090 & 0.49 & 0.26 & 2.2 & 23 & 137 & 791 \\
+\quad $10$~km apart & $8.5\times 10^{-4}$ & 0.0046 & 0.21 & 2.1 & 23 & 137 & 592 \\
+Path between nearly antipodal points & 1.1 & 3.3 & 5.2 & 542 & 89 & 296 & 1{,}033 \\
+Endpoint of a geodesic & 0.61 & 3.4 & 1.1 & 8.3 & 26 & 194 & 411 \\
+Crossing of two geodesics, anywhere & 0.85 & 24 & 1.3 & 234 & 49 & 239 & 4{,}798 \\
+\quad within $1{,}000$~km & 0.52 & 21 & 1.0 & 229 & 46 & 224 & 4{,}135 \\
+\quad within $10$~km & 0.45 & 65 & 0.95 & $2.9\times 10^{3}$ & 44 & 223 & 3{,}075 \\
+\midrule
+\multicolumn{8}{@{}l}{\emph{Karney's series in both libraries}} \\
+Length of a loxodrome & 0.88 & 10 & 1.1 & 13 & 25 & 161 & 408 \\
+Endpoint of a loxodrome & 0.80 & 8.2 & 0.89 & 16 & 26 & 219 & 569 \\
+\bottomrule
+\end{tabular}
+\end{table}

@@ -1,0 +1,288 @@
+-- The cubic normal form of the crossing function (Theorem 5 of the theory paper).
+from crossings.Cubic use Same, same_zero
+from crossings.Kernel use lower_bounds
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Defs use mul-eq-zero
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Analysis.Analytic.Basic use AnalyticAt
+from mathlib.Analysis.Calculus.Deriv.Basic use deriv
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use lt-or-gt_of_ne
+from mathlib.Order.Defs.PartialOrder use le_of_lt, le_rfl
+from mathlib.Prelude.Base use -◌, U, ap, by_em, in_eq, min, obtain, or_elim, or_inl, or_inr, out_eq, refl, subst, suppose_not, sym, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≤◌, 𝟘
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Steps.Sets use out_subset
+from mathlib.Topology.Defs.Filter use ContinuousAt, ContinuousOn
+from mathlib.Topology.MetricSpace.Pseudo.Defs use dist_self
+from mathlib.Topology.Order.IntermediateValue use intermediate_value-Icc
+mod AnalyticAt where
+  pub from mathlib.Analysis.Analytic.Basic.AnalyticAt use congr, continuous_at
+  pub from mathlib.Analysis.Calculus.FDeriv.Analytic.AnalyticAt use has_strict_deriv_at
+  pub from mathlib.Analysis.Calculus.InverseFunctionTheorem.Analytic.AnalyticAt use AnalyticAt-local_inverse
+mod ContinuousAt where
+  pub from mathlib.Topology.ContinuousOn.ContinuousAt use continuous_within_at
+mod ContinuousOn where
+  pub from mathlib.Topology.Defs.Filter.ContinuousOn use fold
+mod Function where
+  pub from mathlib.Data.Set.Function.Function use inv_fun_on, inv_fun_on-pos
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use continuous_at
+mod HasStrictDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasStrictDerivAt use has_deriv_at
+  pub from mathlib.Analysis.Calculus.InverseFunctionTheorem.Deriv.HasStrictDerivAt use Eventually-LeftInverse, Eventually-RightInverse, local_inverse, to_local_inverse
+mod Metric where
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use ContinuousAt-iff, Eventually-nhds_iff
+mod Real where
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use pi-pos
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Real use dist-eq
+mod Set where
+  pub from mathlib.Data.Set.Operations.Set use mem-image
+  pub from mathlib.Order.Interval.Set.Defs.Set use Icc, Ioo, mem-Icc, mem-Ioo
+
+-- body
+-- K increases on [a, b], maps this interval onto [-π, π], and G(K(τ)) = τ³/3 - ζ τ there.
+abbrev pub NormalForm : (G : ℝ → ℝ) (ζ a b : ℝ) (K : ℝ → ℝ) → Type 0
+NormalForm G ζ a b K =
+    ((x y : ℝ) → a ≤ x → x ≤ y → y ≤ b → K x ≤ K y)
+      × ((x : ℝ) → a ≤ x → x ≤ b → - π ≤ K x × K x ≤ π)
+      × ((σ : ℝ) → - π ≤ σ → σ ≤ π → ∃ λ (x : ℝ). (a ≤ x × x ≤ b) × K x ≡ σ)
+      × ((x : ℝ) → a ≤ x → x ≤ b → G (K x) ≡ x ^ₙ 3 / # 3 - ζ * x)
+
+-- What is needed of G and ζ: either ζ ≤ 0, or ζ = r² and ± 2r³/3 are the values of G at ∓ c.
+abbrev pub Fits : (G : ℝ → ℝ) (ζ : ℝ) → Type 0
+Fits G ζ =
+    ζ ≤ 𝟘 ∨₁ ∃ λ (r : ℝ). ∃ λ (c : ℝ). (𝟘 < r × r * r ≡ ζ × 𝟘 < c × c ≤ π)
+      × (G c ≡ - (# 2 / # 3 * (r * r * r)) × G (- c) ≡ # 2 / # 3 * (r * r * r))
+
+-- The cubic polynomial takes different values at different points of one monotone piece.
+apart_low : (ζ x y : ℝ) → ζ ≤ 𝟘 → x < y → x ^ₙ 3 / # 3 - ζ * x < y ^ₙ 3 / # 3 - ζ * y
+apart_low ζ x y z h =
+    let d : 𝟘 < y - x = by_real h (reify reals) tt in
+    let m : 𝟘 ≤ - ζ = by_real z (reify reals) tt in
+    by_real （ d ✕ m ， d ✕ square (x + y) ， d ✕ (d ✕ d) ） (reify reals) tt
+
+apart_right : (r x y : ℝ) → 𝟘 < r → r ≤ x → x < y → x ^ₙ 3 / # 3 - r * r * x < y ^ₙ 3 / # 3 - r * r * y
+apart_right r x y r0 a h =
+    let d : 𝟘 < y - x = by_real h (reify reals) tt in
+    let u : 𝟘 ≤ x - r = by_real a (reify reals) tt in
+    let v : 𝟘 < y - r = by_real （ a ， h ） (reify reals) tt in
+    by_real （ d ✕ (r0 ✕ v) ， d ✕ (r0 ✕ u) ， d ✕ (u ✕ v) ， d ✕ square (x - r) ， d ✕ square (y - r) ） (reify reals) tt
+
+apart_middle : (r x y : ℝ) → - r ≤ x → x < y → y ≤ r → y ^ₙ 3 / # 3 - r * r * y < x ^ₙ 3 / # 3 - r * r * x
+apart_middle r x y a h b =
+    let d : 𝟘 < y - x = by_real h (reify reals) tt in
+    let p : 𝟘 ≤ r - y = by_real b (reify reals) tt in
+    let q : 𝟘 ≤ x + r = by_real a (reify reals) tt in
+    by_real （ d ✕ (p ✕ q) ， d ✕ (d ✕ p) ， d ✕ (d ✕ q) ， d ✕ (d ✕ d) ） (reify reals) tt
+
+-- Its values ∓ 2r³/3 are taken at ± r and at ∓ 2r only.
+at_bottom : (r s : ℝ) → s ^ₙ 3 / # 3 - r * r * s ≡ - (# 2 / # 3 * (r * r * r)) → s ≡ r ∨₁ s ≡ - (# 2 * r)
+at_bottom r s h =
+    let e : (s - r) * ((s - r) * (s + # 2 * r)) ≡ 𝟘 = by_real h (reify reals) tt in
+    or_elim (mul-eq-zero.0 e) (λ z. or_inl (by_real z (reify reals) tt))
+      λ z. or_elim (mul-eq-zero.0 z) (λ w. or_inl (by_real w (reify reals) tt)) λ w. or_inr (by_real w (reify reals) tt)
+
+at_top : (r s : ℝ) → s ^ₙ 3 / # 3 - r * r * s ≡ # 2 / # 3 * (r * r * r) → s ≡ - r ∨₁ s ≡ # 2 * r
+at_top r s h =
+    or_elim (at_bottom r (- s) (by_real h (reify reals) tt)) (λ w. or_inl (by_real w (reify reals) tt)) λ w. or_inr (by_real w (reify reals) tt)
+
+mod _ (G : ℝ → ℝ) (ζ : ℝ) where
+  -- For ζ = r² > 0 every normal form takes the values ± c at ± r, and nowhere else.
+  mod _ (r c : ℝ) (r0 : 𝟘 < r) (e : r * r ≡ ζ) (c0 : 𝟘 < c) (c1 : c ≤ π)
+      (low : G c ≡ - (# 2 / # 3 * (r * r * r))) (high : G (- c) ≡ # 2 / # 3 * (r * r * r)) where
+    corners : (a b : ℝ) (K : ℝ → ℝ) → NormalForm G ζ a b K
+        → ((s : ℝ) → a ≤ s → s ≤ b → K s ≡ c → s ≡ r) × ((s : ℝ) → a ≤ s → s ≤ b → K s ≡ - c → s ≡ - r)
+    corners a b K N =
+        let q : (s : ℝ) → s ^ₙ 3 / # 3 - ζ * s ≡ s ^ₙ 3 / # 3 - r * r * s = λ s. ap (λ (z : ℝ). s ^ₙ 3 / # 3 - z * s) (sym e) in
+        let bottom : (s : ℝ) → a ≤ s → s ≤ b → K s ≡ c → s ≡ r ∨₁ s ≡ - (# 2 * r) = λ s u v k.
+              at_bottom r s (sym (q s) ∙ sym (N.3 s u v) ∙ ap G k ∙ low) in
+        let top : (s : ℝ) → a ≤ s → s ≤ b → K s ≡ - c → s ≡ - r ∨₁ s ≡ # 2 * r = λ s u v k.
+              at_top r s (sym (q s) ∙ sym (N.3 s u v) ∙ ap G k ∙ high) in
+        let never : (s s' : ℝ) → a ≤ s → s' ≤ b → K s ≡ c → K s' ≡ - c → ¬ (s ≤ s') = λ s s' u v k k' l.
+              by_real （ N.0 s s' u l v ， k ， k' ， c0 ） (reify reals) tt in
+        ((λ s u v k. or_elim (bottom s u v k) (λ w. w) λ w.
+            obtain (N.2 (- c) (by_real c1 (reify reals) tt) (by_real （ c0 ， c1 ） (reify reals) tt)) λ s' hs.
+              absurd (never s s' u hs.0.1 k hs.1
+                (or_elim (top s' hs.0.0 hs.0.1 hs.1) (λ x. by_real （ w ， x ， r0 ） (reify reals) tt) λ x. by_real （ w ， x ， r0 ） (reify reals) tt))),
+          λ s' u v k'. or_elim (top s' u v k') (λ w. w) λ w.
+            obtain (N.2 c (by_real （ c0 ， c1 ） (reify reals) tt) c1) λ s hs.
+              absurd (never s s' hs.0.0 v hs.1 k'
+                (or_elim (bottom s hs.0.0 hs.0.1 hs.1) (λ x. by_real （ w ， x ， r0 ） (reify reals) tt) λ x. by_real （ w ， x ， r0 ） (reify reals) tt)))
+
+    -- The points ± r belong to the interval, with the values ± c.
+    reached : (a b : ℝ) (K : ℝ → ℝ) → NormalForm G ζ a b K → (a ≤ - r × r ≤ b) × (K r ≡ c × K (- r) ≡ - c)
+    reached a b K N =
+        let C = corners a b K N in
+        obtain (N.2 c (by_real （ c0 ， c1 ） (reify reals) tt) c1) λ s hs.
+        obtain (N.2 (- c) (by_real c1 (reify reals) tt) (by_real （ c0 ， c1 ） (reify reals) tt)) λ s' hs'.
+          let x = C.0 s hs.0.0 hs.0.1 hs.1 in
+          let y = C.1 s' hs'.0.0 hs'.0.1 hs'.1 in
+          ((by_real （ hs'.0.0 ， y ） (reify reals) tt, by_real （ hs.0.1 ， x ） (reify reals) tt), (ap K (sym x) ∙ hs.1, ap K (sym y) ∙ hs'.1))
+
+    agree_folded : (a b a' b' : ℝ) (K H : ℝ → ℝ) → NormalForm G ζ a b K → NormalForm G ζ a' b' H
+        → (x y : ℝ) → a ≤ x → x ≤ b → a' ≤ y → y ≤ b' → K x ≡ H y → x ≡ y
+    agree_folded a b a' b' K H N M x y xa xb ya yb k =
+        let R = reached a b K N in
+        let S = reached a' b' H M in
+        let C = corners a b K N in
+        let B = corners a' b' H M in
+        let val : x ^ₙ 3 / # 3 - r * r * x ≡ y ^ₙ 3 / # 3 - r * r * y =
+              ap (λ (z : ℝ). x ^ₙ 3 / # 3 - z * x) e ∙ sym (N.3 x xa xb) ∙ ap G k ∙ M.3 y ya yb ∙ ap (λ (z : ℝ). y ^ₙ 3 / # 3 - z * y) (sym e) in
+        let both_c : K x ≡ c → x ≡ y = λ z. C.0 x xa xb z ∙ sym (B.0 y ya yb (sym k ∙ z)) in
+        let both_m : K x ≡ - c → x ≡ y = λ z. C.1 x xa xb z ∙ sym (B.1 y ya yb (sym k ∙ z)) in
+        suppose_not λ ne.
+          by_em (r ≤ x)
+            (λ p.
+              let u = N.0 r x (by_real （ R.0.0 ， r0 ） (reify reals) tt) p xb in
+              by_em (r ≤ y)
+                (λ q. or_elim (lt-or-gt_of_ne ne)
+                  (λ l. by_real （ apart_right r x y r0 p l ， val ） (reify reals) tt) λ l. by_real （ apart_right r y x r0 q l ， val ） (reify reals) tt)
+                λ q. ne (both_c (by_real （ u ， R.1.0 ， k ， M.0 y r ya (by_real q (reify reals) tt) S.0.1 ， S.1.0 ） (reify reals) tt)))
+            λ p. by_em (x ≤ - r)
+              (λ p'.
+                let u = N.0 x (- r) xa p' (by_real （ R.0.1 ， r0 ） (reify reals) tt) in
+                by_em (y ≤ - r)
+                  (λ q. or_elim (lt-or-gt_of_ne ne)
+                    (λ l. by_real （ apart_right r (- y) (- x) r0 (by_real q (reify reals) tt) (by_real l (reify reals) tt) ， val ） (reify reals) tt)
+                    λ l. by_real （ apart_right r (- x) (- y) r0 (by_real p' (reify reals) tt) (by_real l (reify reals) tt) ， val ） (reify reals) tt)
+                  λ q. ne (both_m (by_real （ u ， R.1.1 ， k ， M.0 (- r) y S.0.0 (by_real q (reify reals) tt) yb ， S.1.1 ） (reify reals) tt)))
+              λ p'.
+                let u = N.0 x r xa (by_real p (reify reals) tt) R.0.1 in
+                let v = N.0 (- r) x R.0.0 (by_real p' (reify reals) tt) xb in
+                by_em (r < y)
+                  (λ q. ne (both_c (by_real （ u ， R.1.0 ， k ， M.0 r y (by_real （ S.0.0 ， r0 ） (reify reals) tt) (by_real q (reify reals) tt) yb ， S.1.0 ） (reify reals) tt)))
+                  λ q. by_em (y < - r)
+                    (λ q'. ne (both_m (by_real （ v ， R.1.1 ， k ， M.0 y (- r) ya (by_real q' (reify reals) tt) (by_real （ S.0.1 ， r0 ） (reify reals) tt) ， S.1.1 ） (reify reals) tt)))
+                    λ q'. or_elim (lt-or-gt_of_ne ne)
+                      (λ l. by_real （ apart_middle r x y (by_real p' (reify reals) tt) l (by_real q (reify reals) tt) ， val ） (reify reals) tt)
+                      λ l. by_real （ apart_middle r y x (by_real q' (reify reals) tt) l (by_real p (reify reals) tt) ， val ） (reify reals) tt
+
+  -- Two normal forms take the same value only at the same point.
+  agree : Fits G ζ → (a b a' b' : ℝ) (K H : ℝ → ℝ) → NormalForm G ζ a b K → NormalForm G ζ a' b' H
+      → (x y : ℝ) → a ≤ x → x ≤ b → a' ≤ y → y ≤ b' → K x ≡ H y → x ≡ y
+  agree sh a b a' b' K H N M x y xa xb ya yb k =
+      or_elim sh
+        (λ z.
+          let val : x ^ₙ 3 / # 3 - ζ * x ≡ y ^ₙ 3 / # 3 - ζ * y = sym (N.3 x xa xb) ∙ ap G k ∙ M.3 y ya yb in
+          suppose_not λ ne. or_elim (lt-or-gt_of_ne ne)
+            (λ l. by_real （ apart_low ζ x y z l ， val ） (reify reals) tt) λ l. by_real （ apart_low ζ y x z l ， val ） (reify reals) tt)
+        λ h. obtain h λ r hr. obtain hr λ c g.
+          agree_folded r c g.0.0 g.0.1 g.0.2 g.0.3 g.1.0 g.1.1 a b a' b' K H N M x y xa xb ya yb k
+
+  -- The normal form is unique, together with its interval.
+  pub unique_form : Fits G ζ → (a b a' b' : ℝ) (K H : ℝ → ℝ) → a ≤ b → a' ≤ b' → NormalForm G ζ a b K → NormalForm G ζ a' b' H
+      → (a ≡ a' × b ≡ b') × ((x : ℝ) → a ≤ x → x ≤ b → K x ≡ H x)
+  unique_form sh a b a' b' K H ab ab' N M =
+      let one : (a b a' b' : ℝ) (K H : ℝ → ℝ) → NormalForm G ζ a b K → NormalForm G ζ a' b' H
+            → (x : ℝ) → a ≤ x → x ≤ b → (a' ≤ x × x ≤ b') × K x ≡ H x = λ a b a' b' K H N M x xa xb.
+              let i = N.1 x xa xb in
+              obtain (M.2 (K x) i.0 i.1) λ y hy.
+                let e = agree sh a b a' b' K H N M x y xa xb hy.0.0 hy.0.1 (sym hy.1) in
+                ((by_real （ hy.0.0 ， e ） (reify reals) tt, by_real （ hy.0.1 ， e ） (reify reals) tt), sym hy.1 ∙ ap H (sym e)) in
+      let l = one a b a' b' K H N M in
+      let r = one a' b' a b H K M N in
+      ((by_real （ (l a le_rfl ab).0.0 ， (r a' le_rfl ab').0.0 ） (reify reals) tt, by_real （ (l b ab le_rfl).0.1 ， (r b' ab' le_rfl).0.1 ） (reify reals) tt),
+        λ x xa xb. (l x xa xb).1)
+
+-- The inverse of a real-analytic function with a derivative ≠ 0 is real-analytic.
+analytic_inverse : (t H : ℝ → ℝ) (x₀ a b : ℝ) → a < x₀ → x₀ < b → AnalyticAt ℝ t x₀ → deriv t x₀ ≢ 𝟘
+    → ((x : ℝ) → a < x → x < b → H (t x) ≡ x) → AnalyticAt ℝ H (t x₀)
+unfolding mathlib.Order.Filter.Defs.EventuallyEqᵖ mathlib.Order.Filter.Defs.Eventuallyᵖ
+analytic_inverse t H x₀ a b xa xb an ne inv =
+    let s = AnalyticAt.has_strict_deriv_at an in
+    let q = HasStrictDerivAt.local_inverse t (deriv t x₀) x₀ s ne in
+    let c : ContinuousAt q (t x₀) = HasDerivAt.continuous_at (HasStrictDerivAt.has_deriv_at (HasStrictDerivAt.to_local_inverse s ne)) in
+    let e : q (t x₀) ≡ x₀ = obtain (Metric.Eventually-nhds_iff.0 (HasStrictDerivAt.Eventually-LeftInverse s ne)) λ r hr.
+          out_eq (hr.1 x₀ (subst (λ (d : ℝ). d < r) (sym (dist_self x₀)) hr.0)) in
+    let gap : 𝟘 < min (x₀ - a) (b - x₀) = by_real （ xa ， xb ） (reify reals) tt in
+    AnalyticAt.congr (AnalyticAt.AnalyticAt-local_inverse an ne)
+      (obtain (Metric.Eventually-nhds_iff.0 (HasStrictDerivAt.Eventually-RightInverse s ne)) λ r hr.
+       obtain (Metric.ContinuousAt-iff.0 c (min (x₀ - a) (b - x₀)) gap) λ δ hδ.
+         Metric.Eventually-nhds_iff.1 ∣ (min r δ, (by_real （ hr.0 ， hδ.0 ） (reify reals) tt,
+           λ y l.
+             let u : t (q y) ≡ y = out_eq (hr.1 y (by_real l (reify reals) tt)) in
+             let v : ∣ q y - x₀ ∣ < min (x₀ - a) (b - x₀) =
+                   subst (λ (z : ℝ). ∣ q y - z ∣ < min (x₀ - a) (b - x₀)) e
+                     (subst (λ (d : ℝ). d < min (x₀ - a) (b - x₀)) (Real.dist-eq (q y) (q (t x₀))) (hδ.1 y (by_real l (reify reals) tt))) in
+             in_eq (sym (inv (q y) (by_real v (reify reals) tt) (by_real v (reify reals) tt)) ∙ ap H u))) ∣₁)
+
+-- The existence of the normal form, from an increasing analytic solution t of Q(t(σ)) = G(σ).
+mod _ (G : ℝ → ℝ) (ζ w : ℝ) (t : ℝ → ℝ) (odd : (x : ℝ) → G (- x) ≡ - G x) (wide : π < w)
+    (up : (x y : ℝ) → - w < x → x < y → y < w → t x < t y)
+    (smooth : (x : ℝ) → - w < x → x < w → AnalyticAt ℝ t x × deriv t x ≢ 𝟘)
+    (solves : (x : ℝ) → - w < x → x < w → t x ^ₙ 3 / # 3 - ζ * t x ≡ G x) where
+  H : ℝ → ℝ
+  H = Function.inv_fun_on t (Set.Ioo (- w) w)
+
+  undo : (x : ℝ) → - w < x → x < w → H (t x) ≡ x
+  unfolding H
+  undo x a b =
+      let s = Function.inv_fun_on-pos {s = Set.Ioo (- w) w} {f = t} {b = t x} ∣ (x, (Set.mem-Ioo.1 (a, b), refl)) ∣₁ in
+      let i = Set.mem-Ioo.0 s.0 in
+      suppose_not λ ne. or_elim (lt-or-gt_of_ne ne) (λ l. by_real （ up _ x i.0 l b ， s.1 ） (reify reals) tt) λ l. by_real （ up x _ a l i.1 ， s.1 ） (reify reals) tt
+
+  weakly : (x y : ℝ) → - π ≤ x → x ≤ y → y ≤ π → t x ≤ t y
+  weakly x y a h b = by_em (x ≡ y) (λ e. by_real (ap t e) (reify reals) tt)
+      λ n. le_of_lt (up x y (by_real （ a ， wide ） (reify reals) tt) (by_real （ h ， n ） (reify reals) tt) (by_real （ b ， wide ） (reify reals) tt))
+
+  between : (y : ℝ) → t (- π) ≤ y → y ≤ t π → ∃ λ (x : ℝ). (- π ≤ x × x ≤ π) × t x ≡ y
+  between y a b =
+      let c : ContinuousOn t (Set.Icc (- π) π) = ContinuousOn.fold λ x m. let i = Set.mem-Icc.0 m in
+            ContinuousAt.continuous_within_at (AnalyticAt.continuous_at (smooth x (by_real （ i.0 ， wide ） (reify reals) tt) (by_real （ i.1 ， wide ） (reify reals) tt)).0) in
+      obtain ((Set.mem-image _ _ _).0 (out_subset (intermediate_value-Icc (by_real Real.pi-pos (reify reals) tt) c) _ (Set.mem-Icc.1 (a, b)))) λ z hz.
+        ∣ (z, (Set.mem-Icc.0 hz.0, hz.1)) ∣₁
+
+  back : (u : ℝ) → - π ≤ u → u ≤ π → H (t u) ≡ u
+  back u a b = undo u (by_real （ a ， wide ） (reify reals) tt) (by_real （ b ， wide ） (reify reals) tt)
+
+  ends : t (- π) < t π
+  ends = up (- π) π (by_real wide (reify reals) tt) (by_real Real.pi-pos (reify reals) tt) wide
+
+  rises : (x y : ℝ) → t (- π) ≤ x → x < y → y ≤ t π → H x < H y
+  rises x y a h b =
+      obtain (between x a (by_real （ h ， b ） (reify reals) tt)) λ u hu. obtain (between y (by_real （ a ， h ） (reify reals) tt) b) λ v hv.
+        let eu : H x ≡ u = ap H (sym hu.1) ∙ back u hu.0.0 hu.0.1 in
+        let ev : H y ≡ v = ap H (sym hv.1) ∙ back v hv.0.0 hv.0.1 in
+        suppose_not λ n. by_real （ weakly v u hv.0.0 (by_real （ n ， eu ， ev ） (reify reals) tt) hu.0.1 ， hu.1 ， hv.1 ， h ） (reify reals) tt
+
+  form : NormalForm G ζ (t (- π)) (t π) H
+  form =
+      ((λ x y a h b. by_em (x ≡ y) (λ e. by_real (ap H e) (reify reals) tt) λ n. le_of_lt (rises x y a (by_real （ h ， n ） (reify reals) tt) b)),
+        (λ x a b. obtain (between x a b) λ u hu.
+          let eu : H x ≡ u = ap H (sym hu.1) ∙ back u hu.0.0 hu.0.1 in (by_real （ hu.0.0 ， eu ） (reify reals) tt, by_real （ hu.0.1 ， eu ） (reify reals) tt)),
+        (λ σ a b. ∣ (t σ, ((weakly (- π) σ le_rfl a b, weakly σ π a b le_rfl), back σ a b)) ∣₁),
+        λ x a b. obtain (between x a b) λ u hu.
+          let eu : H x ≡ u = ap H (sym hu.1) ∙ back u hu.0.0 hu.0.1 in
+          ap G eu ∙ sym (solves u (by_real （ hu.0.0 ， wide ） (reify reals) tt) (by_real （ hu.0.1 ， wide ） (reify reals) tt)) ∙ ap (λ (z : ℝ). z ^ₙ 3 / # 3 - ζ * z) hu.1)
+
+  -- The reflection of a normal form is a normal form.
+  mirrored : (a b : ℝ) (K : ℝ → ℝ) → NormalForm G ζ a b K → NormalForm G ζ (- b) (- a) (λ x. - K (- x))
+  mirrored a b K N =
+      ((λ x y u h v. by_real (N.0 (- y) (- x) (by_real v (reify reals) tt) (by_real h (reify reals) tt) (by_real u (reify reals) tt)) (reify reals) tt),
+        (λ x u v. let i = N.1 (- x) (by_real v (reify reals) tt) (by_real u (reify reals) tt) in (by_real i.1 (reify reals) tt, by_real i.0 (reify reals) tt)),
+        (λ σ u v. obtain (N.2 (- σ) (by_real v (reify reals) tt) (by_real u (reify reals) tt)) λ x hx.
+          ∣ (- x, ((by_real hx.0.1 (reify reals) tt, by_real hx.0.0 (reify reals) tt),
+            by_real （ ap K {x = - - x} {y = x} (by_real tt (reify reals) tt) ， hx.1 ） (reify reals) tt)) ∣₁),
+        λ x u v. odd (K (- x)) ∙ by_real (N.3 (- x) (by_real v (reify reals) tt) (by_real u (reify reals) tt)) (reify reals) tt)
+
+  -- Theorem 5 for such a function G.
+  pub normal_form : Fits G ζ → ∃ λ (b : ℝ). ∃ λ (K : ℝ → ℝ). 𝟘 < b × NormalForm G ζ (- b) b K
+      × ((x y : ℝ) → - b ≤ x → x < y → y ≤ b → K x < K y) × ((x : ℝ) → - b ≤ x → x ≤ b → K (- x) ≡ - K x)
+      × ((x : ℝ) → - b ≤ x → x ≤ b → AnalyticAt ℝ K x)
+  normal_form sh =
+      let U = unique_form G ζ sh (- t π) (- t (- π)) (t (- π)) (t π) (λ x. - H (- x)) H (by_real ends (reify reals) tt) (le_of_lt ends) (mirrored _ _ H form) form in
+      let e : t (- π) ≡ - t π = sym U.0.0 in
+      ∣ (t π, ∣ (H, (by_real （ ends ， e ） (reify reals) tt, subst (λ (a : ℝ). NormalForm G ζ a (t π) H) e form,
+        (λ x y a h b. rises x y (by_real （ a ， e ） (reify reals) tt) h b),
+        (λ x a b. by_real (U.1 x (by_real a (reify reals) tt) (by_real （ b ， e ） (reify reals) tt)) (reify reals) tt),
+        λ x a b. obtain (between x (by_real （ a ， e ） (reify reals) tt) b) λ u hu.
+          let ua : - w < u = by_real （ hu.0.0 ， wide ） (reify reals) tt in
+          let ub : u < w = by_real （ hu.0.1 ， wide ） (reify reals) tt in
+          subst (λ (y : ℝ). AnalyticAt ℝ H y) hu.1 (analytic_inverse t H u (- w) w ua ub (smooth u ua ub).0 (smooth u ua ub).1 undo))) ∣₁) ∣₁

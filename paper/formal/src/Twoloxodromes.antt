@@ -1,0 +1,299 @@
+-- Proposition 38 of the theory paper: the crossings of two loxodromes. The points P₁ and P₂ have the latitudes φ₁ and φ₂, and the
+-- loxodromes have the bearings α₁ and α₂. In the Mercator plane they are straight lines, and t₁ and t₂ are the lengths along them.
+from crossings.Errors3 use falls
+from crossings.Isolat use V, V0, d_iso, d_mer, isometric, meridian_arc
+from crossings.Latsum use Half, a, cos_half, ecc₂
+from crossings.Meridian use p
+from crossings.Merierror use latitude_error, latitude_sum, length_error, length_sum
+from crossings.Merilength use artanh_conf, conf_half
+from crossings.Merisum use c
+unfoldable from crossings.Near use e₁
+from crossings.Nearcross use F
+from crossings.Remainder use mean_value
+from crossings.Steep use flat
+unfoldable from crossings.Twopoints use b, q
+from mathlib.Algebra.Arithmetic.Int use ℤ↑
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Group.DivInvMonoid use div-eq-mul-inv
+from mathlib.Algebra.Order.Field.Basic use abs-div
+from mathlib.Algebra.Order.Floor.Defs use ⌈◌⌉, ⌊◌⌋
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs-pos, abs-sub_comm, abs_nonneg, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos, div_nonneg, inv_anti₀, inv_nonneg, mul-pos, mul_nonneg
+from mathlib.Algebra.Order.GroupWithZero.Defs use mul-le-mul_of_nonneg_left
+from mathlib.Algebra.Order.Ring.Abs use abs-mul
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use le_of_not-gt, le_total, not-lt
+from mathlib.Order.Defs.PartialOrder use le_of_eq, le_of_lt, le_trans, lt_irrefl, lt_of_lt_of_le, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, inl, inr, obtain, or_elim, sym, ℤ, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌⁻¹, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, field_simp, found, in_field, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Steps.Sets use out_subset
+from mathlib.Topology.Defs.Filter use ContinuousOn
+from mathlib.Topology.Order.IntermediateValue use intermediate_value-Icc
+mod ContinuousAt where
+  pub from mathlib.Topology.ContinuousOn.ContinuousAt use continuous_within_at
+mod ContinuousOn where
+  pub from mathlib.Topology.Defs.Filter.ContinuousOn use fold
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use neg
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use continuous_at
+mod Int where
+  pub from mathlib.Algebra.Order.Floor.Defs.Int use ceil-le, floor-le, le-ceil, le-floor
+  pub from mathlib.Algebra.Order.Ring.Cast.Int use cast-le
+mod Real where
+  pub from mathlib.Analysis.Complex.Exponential.Real use exp, exp-add, exp-le-exp, exp-pos, exp-zero
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cos-sub, cosh, cosh-eq, sin, sin-sq-add-cos-sq, sin-sub, sinh, sinh-eq, tan, tan-eq-sin-div-cos, tan-mul-cos
+  pub from mathlib.Analysis.Real.Sqrt.Real use sqrt-pos
+  pub from mathlib.Analysis.SpecialFunctions.Artanh.Real use artanh, artanh-le-artanh, artanh-neg, artanh-pos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Arctan.Real use arctan, arctan-le-arctan_iff, cos-arctan-pos, tan-arctan
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use pi-pos
+mod Set where
+  pub from mathlib.Data.Set.Operations.Set use mem-image
+  pub from mathlib.Order.Interval.Set.Defs.Set use Icc, mem-Icc, mem-Ioo
+
+-- body
+mod _ (α₁ α₂ : ℝ) (Λ ψ₁₂ : ℝ) where
+  abbrev pub ν : ℝ
+  ν = Real.sin (α₁ - α₂)
+
+  abbrev pub t₁ : ℝ
+  t₁ = (Λ * Real.cos α₂ - ψ₁₂ * Real.sin α₂) / ν
+
+  abbrev pub t₂ : ℝ
+  t₂ = (Λ * Real.cos α₁ - ψ₁₂ * Real.sin α₁) / ν
+
+  -- Part (a): these are the only lengths for which the longitudes differ by Λ and the isometric latitudes by ψ₁₂.
+  pub both_meet : ν ≢ 𝟘 → t₁ * Real.sin α₁ - t₂ * Real.sin α₂ ≡ Λ × t₁ * Real.cos α₁ - t₂ * Real.cos α₂ ≡ ψ₁₂
+  both_meet n =
+      let s = Real.sin α₁ in let c = Real.cos α₁ in let s' = Real.sin α₂ in let c' = Real.cos α₂ in
+      let h : ν ≡ s * c' - c * s' = Real.sin-sub α₁ α₂ in let m = ν in
+      let a : (Λ * c' - ψ₁₂ * s') / m * s - (Λ * c - ψ₁₂ * s) / m * s' ≡ Λ * (s * c' - c * s') / m = field_simp (in_field ℝ ⨾ n) (reify terms) found tt in
+      let b : (Λ * c' - ψ₁₂ * s') / m * c - (Λ * c - ψ₁₂ * s) / m * c' ≡ ψ₁₂ * (s * c' - c * s') / m = field_simp (in_field ℝ ⨾ n) (reify terms) found tt in
+      let one : (x : ℝ) → x * m / m ≡ x = λ x. field_simp (in_field ℝ ⨾ n) (reify terms) found tt in
+      (a ∙ ap (λ (x : ℝ). Λ * x / m) (sym h) ∙ one Λ, b ∙ ap (λ (x : ℝ). ψ₁₂ * x / m) (sym h) ∙ one ψ₁₂)
+
+  pub no_other : ν ≢ 𝟘 → (x y : ℝ) → x * Real.sin α₁ - y * Real.sin α₂ ≡ Λ → x * Real.cos α₁ - y * Real.cos α₂ ≡ ψ₁₂ → x ≡ t₁ × y ≡ t₂
+  no_other n x y e e' =
+      let s = Real.sin α₁ in let c = Real.cos α₁ in let s' = Real.sin α₂ in let c' = Real.cos α₂ in
+      let h : ν ≡ s * c' - c * s' = Real.sin-sub α₁ α₂ in let m = ν in
+      let one : (z : ℝ) → z ≡ z * m / m = λ z. field_simp (in_field ℝ ⨾ n) (reify terms) found tt in
+      let a : x * m ≡ Λ * c' - ψ₁₂ * s' = by_real （ ap (λ (z : ℝ). x * z) h ， ap (λ (z : ℝ). z * c') e ， ap (λ (z : ℝ). z * s') e' ） (reify reals) tt in
+      let b : y * m ≡ Λ * c - ψ₁₂ * s = by_real （ ap (λ (z : ℝ). y * z) h ， ap (λ (z : ℝ). z * c) e ， ap (λ (z : ℝ). z * s) e' ） (reify reals) tt in
+      (one x ∙ ap (λ (z : ℝ). z / m) a, one y ∙ ap (λ (z : ℝ). z / m) b)
+
+-- tan((ϑ - ϑ₁)/2) = sinh(x/2) / cosh(ψ₁ + x/2) for the conformal latitudes ϑ₁ and ϑ that belong to ψ₁ and ψ₁ + x
+abbrev pub gd : ℝ → ℝ
+gd ψ = # 2 * Real.arctan (Real.exp ψ) - π / # 2
+
+pub conformal_way : (ψ x : ℝ) → Real.tan ((gd (ψ + x) - gd ψ) / # 2) ≡ Real.sinh (x / # 2) / Real.cosh (ψ + x / # 2)
+conformal_way ψ x =
+    let X = Real.exp (ψ + x) in let Y = Real.exp ψ in let A = Real.arctan X in let B = Real.arctan Y in
+    let p = Real.exp (ψ + x / # 2) in let q = Real.exp (- (ψ + x / # 2)) in let u = Real.exp (x / # 2) in let v = Real.exp (- (x / # 2)) in
+    let pq : p * q ≡ 𝟙 = sym (Real.exp-add _ _) ∙ ap Real.exp (let e : ψ + x / # 2 + - (ψ + x / # 2) ≡ 𝟘 = by_real tt (reify reals) tt in e) ∙ Real.exp-zero in
+    let X_is : X ≡ p * u = ap Real.exp (let e : ψ + x ≡ ψ + x / # 2 + x / # 2 = by_real tt (reify reals) tt in e) ∙ Real.exp-add _ _ in
+    let Y_is : Y ≡ p * v = ap Real.exp (let e : ψ ≡ ψ + x / # 2 + - (x / # 2) = by_real tt (reify reals) tt in e) ∙ Real.exp-add _ _ in
+    let uv : u * v ≡ 𝟙 = sym (Real.exp-add _ _) ∙ ap Real.exp (let e : x / # 2 + - (x / # 2) ≡ 𝟘 = by_real tt (reify reals) tt in e) ∙ Real.exp-zero in
+    let cA = Real.cos-arctan-pos X in let cB = Real.cos-arctan-pos Y in
+    let sA : Real.sin A ≡ X * Real.cos A = by_real （ ap (λ (y : ℝ). y * Real.cos A) (Real.tan-arctan X) ， Real.tan-mul-cos (ne_of_gt cA) ） (reify reals) tt in
+    let sB : Real.sin B ≡ Y * Real.cos B = by_real （ ap (λ (y : ℝ). y * Real.cos B) (Real.tan-arctan Y) ， Real.tan-mul-cos (ne_of_gt cB) ） (reify reals) tt in
+    let h : (gd (ψ + x) - gd ψ) / # 2 ≡ A - B = by_real tt (reify reals) tt in
+    let p0 = Real.exp-pos (ψ + x / # 2) in let q0 = Real.exp-pos (- (ψ + x / # 2)) in
+    let n : p + q ≢ 𝟘 = ne_of_gt (by_real （ p0 ， q0 ） (reify reals) tt) in
+    let g = Real.cos A * Real.cos B in let g0 : 𝟘 < g = mul-pos cA cB in
+    let s : Real.sin (A - B) ≡ g * p * (u - v) = Real.sin-sub A B ∙ by_real （ ap₂ (λ (y z : ℝ). y * Real.cos B - Real.cos A * z) sA sB ， ap₂ (λ (y z : ℝ). g * (y - z)) X_is Y_is ） (reify reals) tt in
+    let c : Real.cos (A - B) ≡ g * p * (p + q) =
+          let w : X * Y ≡ p * p = by_real （ ap₂ (λ (y z : ℝ). y * z) X_is Y_is ， ap (λ (y : ℝ). p * p * y) uv ） (reify reals) tt in
+          Real.cos-sub A B ∙ by_real （ ap₂ (λ (y z : ℝ). Real.cos A * Real.cos B + y * z) sA sB ， ap (λ (y : ℝ). g * y) w ， ap (λ (y : ℝ). g * y) pq ） (reify reals) tt in
+    let m : g ≢ 𝟘 = ne_of_gt g0 in let mp : p ≢ 𝟘 = ne_of_gt p0 in
+    let f : g * p * (u - v) / (g * p * (p + q)) ≡ (u - v) / # 2 / ((p + q) / # 2) = field_simp (in_field ℝ ⨾ m ⨾ mp ⨾ n) (reify terms) found tt in
+    ap Real.tan h ∙ Real.tan-eq-sin-div-cos (A - B) ∙ ap₂ (λ (y z : ℝ). y / z) s c ∙ f ∙ sym (ap₂ (λ (y z : ℝ). y / z) (Real.sinh-eq (x / # 2)) (Real.cosh-eq (ψ + x / # 2)))
+
+-- A strictly rising function
+rises : (F F' : ℝ → ℝ) (x y : ℝ) → x < y → ((t : ℝ) → x ≤ t → t ≤ y → HasDerivAt F (F' t) t) → ((t : ℝ) → x ≤ t → t ≤ y → 𝟘 < F' t) → F x < F y
+rises F F' x y l d h =
+    obtain (mean_value F F' x y l d) λ c k.
+      by_real （ k.1 ， h c (le_of_lt k.0.0) (le_of_lt k.0.1) ✕ (let u : 𝟘 < y - x = by_real l (reify reals) tt in u) ） (reify reals) tt
+
+mod _ {e : ℝ} (e0 : 𝟘 ≤ e) (e1 : e < 𝟙) where
+  up : 𝟘 < 𝟙 - e * e
+  up = by_real （ e1 ， e0 ✕ (let u : 𝟘 < 𝟙 - e = by_real e1 (reify reals) tt in u) ） (reify reals) tt
+
+  -- The isometric latitude and the length of the meridian rise together with the latitude.
+  together : {x y : ℝ} → Half x → Half y → isometric e x ≤ isometric e y → meridian_arc e x ≤ meridian_arc e y
+  together {x} {y} hx hy h =
+      let far : y < x → ⊥ = λ l.
+            let r = rises (isometric e) (λ t. (𝟙 - e * e) / (V e0 e1 t * Real.cos t)) y x l
+                  (λ t p r. d_iso e0 e1 (cos_half (by_real （ hy.0 ， p ） (reify reals) tt, by_real （ hx.1 ， r ） (reify reals) tt)))
+                  (λ t p r. div-pos up (mul-pos (V0 e0 e1 t) (cos_half (by_real （ hy.0 ， p ） (reify reals) tt, by_real （ hx.1 ， r ） (reify reals) tt)))) in
+            lt_irrefl _ (lt_of_lt_of_le r h) in
+      let l : x ≤ y = le_of_not-gt far in
+      let g = falls (λ t. - meridian_arc e t) (λ t. - ((𝟙 - e * e) / (V e0 e1 t * √ (V e0 e1 t)))) x y l (λ t p r. HasDerivAt.neg (d_mer e0 e1 t))
+            (λ t p r. by_real (div-pos up (mul-pos (V0 e0 e1 t) (Real.sqrt-pos.1 (V0 e0 e1 t)))) (reify reals) tt) in
+      by_real g (reify reals) tt
+
+-- If m' lies between A and m, the point m' is cheaper, because the first term is at least as steep as the second one.
+cheaper : (p q A B m m' : ℝ) → 𝟘 ≤ q → q ≤ p → m ≤ m' × m' ≤ A ∨₁ A ≤ m' × m' ≤ m → p * ∣ m' - A ∣ + q * ∣ m' - B ∣ ≤ p * ∣ m - A ∣ + q * ∣ m - B ∣
+cheaper p q A B m m' q0 qp h =
+    let t : ∣ m' - B ∣ ≤ ∣ m' - m ∣ + ∣ m - B ∣ = by_real tt (reify reals) tt in
+    let T : 𝟘 ≤ q * (∣ m' - m ∣ + ∣ m - B ∣ - ∣ m' - B ∣) = mul_nonneg q0 (by_real t (reify reals) tt) in
+    let s : ∣ m - A ∣ ≡ ∣ m - m' ∣ + ∣ m' - A ∣ = or_elim h (λ k. by_real k (reify reals) tt) (λ k. by_real k (reify reals) tt) in
+    let u : ∣ m - m' ∣ ≡ ∣ m' - m ∣ = abs-sub_comm m m' in
+    let S : 𝟘 ≤ (p - q) * ∣ m' - m ∣ = mul_nonneg (by_real qp (reify reals) tt) (abs_nonneg _) in
+    by_real （ T ， S ， ap (λ (x : ℝ). p * x) s ， ap (λ (x : ℝ). p * x) u ） (reify reals) tt
+
+flip : (a b : ℝ) → a * b ≡ b * a
+flip a b = by_real tt (reify reals) tt
+
+turn_over : (x c : ℝ) → ∣ x / c ∣ ≡ ∣ c ∣ ⁻¹ * ∣ x ∣
+turn_over x c = abs-div x c ∙ div-eq-mul-inv ∣ x ∣ ∣ c ∣ ∙ flip ∣ x ∣ (∣ c ∣ ⁻¹)
+
+-- Part (b): y k is the latitude of the crossing k, and the lengths are measured along both loxodromes.
+mod _ {e : ℝ} (e0 : 𝟘 ≤ e) (e1 : e < 𝟙) (α₁ α₂ λ₁₂ φ₁ φ₂ : ℝ) where
+  abbrev pub gap₁₂ : ℝ
+  gap₁₂ = isometric e φ₂ - isometric e φ₁
+
+  -- the crossing k has this isometric latitude
+  abbrev pub place : ℤ → ℝ
+  place k = isometric e φ₁ + t₁ α₁ α₂ (λ₁₂ + # 2 * π * ℤ↑ k) gap₁₂ * Real.cos α₁
+
+  -- the turns after which the crossing would be P₁ itself
+  abbrev pub k₀ : ℝ
+  k₀ = (gap₁₂ * Real.tan α₂ - λ₁₂) / (# 2 * π)
+
+  -- |L₁| + |L₂| for the semi-major axis 1
+  abbrev pub both : ℝ → ℝ
+  both y = ∣ (meridian_arc e y - meridian_arc e φ₁) / Real.cos α₁ ∣ + ∣ (meridian_arc e y - meridian_arc e φ₂) / Real.cos α₂ ∣
+
+  slope : ℝ
+  slope = # 2 * π * Real.cos α₁ * Real.cos α₂ / ν α₁ α₂ λ₁₂ gap₁₂
+
+  place_is : ν α₁ α₂ λ₁₂ gap₁₂ ≢ 𝟘 → Real.cos α₂ ≢ 𝟘 → (k : ℤ) → place k ≡ isometric e φ₁ + slope * (ℤ↑ k - k₀)
+  unfolding slope
+  place_is n n₂ k =
+      let c = Real.cos α₁ in let s' = Real.sin α₂ in let c' = Real.cos α₂ in let m = ν α₁ α₂ λ₁₂ gap₁₂ in let g = gap₁₂ in let w = π in
+      let n₃ : w ≢ 𝟘 = ne_of_gt Real.pi-pos in let z : ℝ = ℤ↑ k in
+      let f : # 2 * w * c * c' / m * (z - (g * (s' / c') - λ₁₂) / (# 2 * w)) ≡ ((λ₁₂ + # 2 * w * z) * c' - g * s') / m * c = field_simp (in_field ℝ ⨾ n ⨾ n₂ ⨾ n₃) (reify terms) found tt in
+      let t : slope * (z - k₀) ≡ # 2 * w * c * c' / m * (z - (g * (s' / c') - λ₁₂) / (# 2 * w)) = ap (λ (x : ℝ). # 2 * w * c * c' / m * (z - (g * x - λ₁₂) / (# 2 * w))) (Real.tan-eq-sin-div-cos α₂) in
+      ap (λ (x : ℝ). isometric e φ₁ + x) (sym f ∙ sym t)
+
+  mod _ (h₁ : Half φ₁) (y : ℤ → ℝ) (hy : (k : ℤ) → Half (y k)) (at : (k : ℤ) → isometric e (y k) ≡ place k)
+      (n : ν α₁ α₂ λ₁₂ gap₁₂ ≢ 𝟘) (n₁ : Real.cos α₁ ≢ 𝟘) (steep : ∣ Real.cos α₁ ∣ ≤ ∣ Real.cos α₂ ∣) where
+    c₁ : 𝟘 < ∣ Real.cos α₁ ∣
+    c₁ = abs-pos.1 n₁
+
+    c₂ : 𝟘 < ∣ Real.cos α₂ ∣
+    c₂ = lt_of_lt_of_le c₁ steep
+
+    n₂ : Real.cos α₂ ≢ 𝟘
+    n₂ = abs-pos.0 c₂
+
+    -- If k' lies between k and k₀, the crossing k' is not farther than the crossing k.
+    nearer : (k k' : ℤ) → (ℤ↑ k ≤ ℤ↑ {R = ℝ} k' × ℤ↑ k' ≤ k₀) ∨₁ (k₀ ≤ ℤ↑ k' × ℤ↑ {R = ℝ} k' ≤ ℤ↑ k) → both (y k') ≤ both (y k)
+    nearer k k' h =
+        let M = meridian_arc e in let I = isometric e in let s = slope in
+        let i = at k ∙ place_is n n₂ k in let i' = at k' ∙ place_is n n₂ k' in
+        let between : (M (y k) ≤ M (y k') × M (y k') ≤ M φ₁) ∨₁ (M φ₁ ≤ M (y k') × M (y k') ≤ M (y k)) =
+              or_elim h
+                (λ b. or_elim (le_total 𝟘 s)
+                  (λ s0. ∣ inl (together e0 e1 (hy k) (hy k') (by_real （ i ， i' ， s0 ✕ (let u : 𝟘 ≤ ℤ↑ {R = ℝ} k' - ℤ↑ {R = ℝ} k = by_real b.0 (reify reals) tt in u) ） (reify reals) tt),
+                        together e0 e1 (hy k') h₁ (by_real （ i' ， s0 ✕ (let u : 𝟘 ≤ k₀ - ℤ↑ {R = ℝ} k' = by_real b.1 (reify reals) tt in u) ） (reify reals) tt)) ∣₁)
+                  (λ s0. ∣ inr (together e0 e1 h₁ (hy k') (by_real （ i' ， (let u : 𝟘 ≤ - s = by_real s0 (reify reals) tt in u) ✕ (let u : 𝟘 ≤ k₀ - ℤ↑ {R = ℝ} k' = by_real b.1 (reify reals) tt in u) ） (reify reals) tt),
+                        together e0 e1 (hy k') (hy k) (by_real （ i ， i' ， (let u : 𝟘 ≤ - s = by_real s0 (reify reals) tt in u) ✕ (let u : 𝟘 ≤ ℤ↑ {R = ℝ} k' - ℤ↑ {R = ℝ} k = by_real b.0 (reify reals) tt in u) ） (reify reals) tt)) ∣₁))
+                (λ b. or_elim (le_total 𝟘 s)
+                  (λ s0. ∣ inr (together e0 e1 h₁ (hy k') (by_real （ i' ， s0 ✕ (let u : 𝟘 ≤ ℤ↑ {R = ℝ} k' - k₀ = by_real b.0 (reify reals) tt in u) ） (reify reals) tt),
+                        together e0 e1 (hy k') (hy k) (by_real （ i ， i' ， s0 ✕ (let u : 𝟘 ≤ ℤ↑ {R = ℝ} k - ℤ↑ {R = ℝ} k' = by_real b.1 (reify reals) tt in u) ） (reify reals) tt)) ∣₁)
+                  (λ s0. ∣ inl (together e0 e1 (hy k) (hy k') (by_real （ i ， i' ， (let u : 𝟘 ≤ - s = by_real s0 (reify reals) tt in u) ✕ (let u : 𝟘 ≤ ℤ↑ {R = ℝ} k - ℤ↑ {R = ℝ} k' = by_real b.1 (reify reals) tt in u) ） (reify reals) tt),
+                        together e0 e1 (hy k') h₁ (by_real （ i' ， (let u : 𝟘 ≤ - s = by_real s0 (reify reals) tt in u) ✕ (let u : 𝟘 ≤ ℤ↑ {R = ℝ} k' - k₀ = by_real b.0 (reify reals) tt in u) ） (reify reals) tt)) ∣₁)) in
+        let p = ∣ Real.cos α₁ ∣ ⁻¹ in let q = ∣ Real.cos α₂ ∣ ⁻¹ in
+        let q0 : 𝟘 ≤ q = inv_nonneg.1 (le_of_lt c₂) in let qp : q ≤ p = inv_anti₀ c₁ steep in
+        let g = cheaper p q (M φ₁) (M φ₂) (M (y k)) (M (y k')) q0 qp between in
+        let form : (m : ℝ) → ∣ (m - M φ₁) / Real.cos α₁ ∣ + ∣ (m - M φ₂) / Real.cos α₂ ∣ ≡ p * ∣ m - M φ₁ ∣ + q * ∣ m - M φ₂ ∣ = λ m.
+              ap₂ (λ (u v : ℝ). u + v) (turn_over (m - M φ₁) (Real.cos α₁)) (turn_over (m - M φ₂) (Real.cos α₂)) in
+        le_trans (le_of_eq (form (M (y k')))) (le_trans g (le_of_eq (sym (form (M (y k))))))
+
+    pub smallest_sum : (k : ℤ) → both (y ⌊ k₀ ⌋) ≤ both (y k) ∨₁ both (y ⌈ k₀ ⌉) ≤ both (y k)
+    smallest_sum k =
+        or_elim (le_total (ℤ↑ k) k₀)
+          (λ h. ∣ inl (nearer k ⌊ k₀ ⌋ ∣ inl (Int.cast-le.1 (Int.le-floor.1 h), Int.floor-le k₀) ∣₁) ∣₁)
+          (λ h. ∣ inr (nearer k ⌈ k₀ ⌉ ∣ inr (Int.le-ceil k₀, Int.cast-le.1 (Int.ceil-le.1 h)) ∣₁) ∣₁)
+
+  -- The first loxodrome is a parallel of the radius r. Then |L₂| is the same for all crossings, and |L₁| = r |t₁|.
+  pub smallest_on_parallel : (r : ℝ) → 𝟘 ≤ r → ν α₁ α₂ λ₁₂ gap₁₂ ≢ 𝟘 → Real.cos α₁ ≡ 𝟘 → Real.cos α₂ ≢ 𝟘 → (k : ℤ)
+      → r * ∣ t₁ α₁ α₂ (λ₁₂ + # 2 * π * ℤ↑ ⌊ k₀ ⌋) gap₁₂ ∣ ≤ r * ∣ t₁ α₁ α₂ (λ₁₂ + # 2 * π * ℤ↑ k) gap₁₂ ∣
+        ∨₁ r * ∣ t₁ α₁ α₂ (λ₁₂ + # 2 * π * ℤ↑ ⌈ k₀ ⌉) gap₁₂ ∣ ≤ r * ∣ t₁ α₁ α₂ (λ₁₂ + # 2 * π * ℤ↑ k) gap₁₂ ∣
+  smallest_on_parallel r r0 n flat n₂ k =
+      let c' = Real.cos α₂ in let s' = Real.sin α₂ in let m = ν α₁ α₂ λ₁₂ gap₁₂ in let g = gap₁₂ in let w = π in let n₃ : w ≢ 𝟘 = ne_of_gt Real.pi-pos in
+      let h = # 2 * w * c' / m in
+      let way : (z : ℝ) → ((λ₁₂ + # 2 * w * z) * c' - g * s') / m ≡ h * (z - k₀) = λ z.
+            let f : ((λ₁₂ + # 2 * w * z) * c' - g * s') / m ≡ # 2 * w * c' / m * (z - (g * (s' / c') - λ₁₂) / (# 2 * w)) = field_simp (in_field ℝ ⨾ n ⨾ n₂ ⨾ n₃) (reify terms) found tt in
+            f ∙ ap (λ (x : ℝ). h * (z - (g * x - λ₁₂) / (# 2 * w))) (sym (Real.tan-eq-sin-div-cos α₂)) in
+      let step : (z z' : ℝ) → ∣ z' - k₀ ∣ ≤ ∣ z - k₀ ∣ → r * ∣ ((λ₁₂ + # 2 * w * z') * c' - g * s') / m ∣ ≤ r * ∣ ((λ₁₂ + # 2 * w * z) * c' - g * s') / m ∣ = λ z z' l.
+            let a : (x : ℝ) → r * ∣ ((λ₁₂ + # 2 * w * x) * c' - g * s') / m ∣ ≡ r * ∣ h ∣ * ∣ x - k₀ ∣ = λ x. ap (λ (y : ℝ). r * ∣ y ∣) (way x) ∙ by_real (ap (λ (y : ℝ). r * y) (abs-mul h (x - k₀))) (reify reals) tt in
+            by_real （ a z ， a z' ， mul_nonneg r0 (abs_nonneg h) ✕ (let u : 𝟘 ≤ ∣ z - k₀ ∣ - ∣ z' - k₀ ∣ = by_real l (reify reals) tt in u) ） (reify reals) tt in
+      or_elim (le_total (ℤ↑ k) k₀)
+        (λ l. let b : ℤ↑ {R = ℝ} k ≤ ℤ↑ ⌊ k₀ ⌋ = Int.cast-le.1 (Int.le-floor.1 l) in ∣ inl (step (ℤ↑ k) (ℤ↑ ⌊ k₀ ⌋) (by_real （ b ， Int.floor-le k₀ ） (reify reals) tt)) ∣₁)
+        (λ l. let b : ℤ↑ {R = ℝ} ⌈ k₀ ⌉ ≤ ℤ↑ k = Int.cast-le.1 (Int.ceil-le.1 l) in ∣ inr (step (ℤ↑ k) (ℤ↑ ⌈ k₀ ⌉) (by_real （ b ， Int.le-ceil k₀ ） (reify reals) tt)) ∣₁)
+
+mod _ {e : ℝ} (e0 : 𝟘 ≤ e) (e1 : e < 𝟙) where
+  sin_in : {x : ℝ} → Half x → - 𝟙 < Real.sin x × Real.sin x < 𝟙
+  sin_in {x} h =
+      let c0 = cos_half h in let u = Real.sin x in let v = Real.cos x in let sc = Real.sin-sq-add-cos-sq x in let cc : 𝟘 < v * v = by_real (c0 ✕ c0) (reify reals) tt in
+      (by_real （ sc ， cc ， (let q : 𝟘 ≤ (u + 𝟙) * (u + 𝟙) = by_real tt (reify reals) tt in q) ） (reify reals) tt, by_real （ sc ， cc ， (let q : 𝟘 ≤ (u - 𝟙) * (u - 𝟙) = by_real tt (reify reals) tt in q) ） (reify reals) tt)
+
+  -- (1 - e) artanh(sin φ) is a bound for the isometric latitude on both sides of the equator.
+  north : {x : ℝ} → Half x → 𝟘 ≤ Real.sin x → (𝟙 - e) * Real.artanh (Real.sin x) ≤ isometric e x
+  unfolding isometric
+  north {x} h s0 =
+      let s = Real.sin x in let i = sin_in h in
+      let l : e * s ≤ s = by_real (s0 ✕ (let u : 𝟘 < 𝟙 - e = by_real e1 (reify reals) tt in u)) (reify reals) tt in
+      let a = Real.artanh-le-artanh (let u : - 𝟙 < e * s = by_real (e0 ✕ s0) (reify reals) tt in u) i.1 l in
+      by_real (e0 ✕ (let u : 𝟘 ≤ Real.artanh s - Real.artanh (e * s) = by_real a (reify reals) tt in u)) (reify reals) tt
+
+  south : {x : ℝ} → Half x → Real.sin x ≤ 𝟘 → isometric e x ≤ (𝟙 - e) * Real.artanh (Real.sin x)
+  unfolding isometric
+  south {x} h s0 =
+      let s = Real.sin x in let i = sin_in h in let m : 𝟘 ≤ - s = by_real s0 (reify reals) tt in
+      let l : s ≤ e * s = by_real (m ✕ (let u : 𝟘 < 𝟙 - e = by_real e1 (reify reals) tt in u)) (reify reals) tt in
+      let a = Real.artanh-le-artanh i.0 (let u : e * s < 𝟙 = by_real (e0 ✕ m) (reify reals) tt in u) l in
+      by_real (e0 ✕ (let u : 𝟘 ≤ Real.artanh (e * s) - Real.artanh s = by_real a (reify reals) tt in u)) (reify reals) tt
+
+  -- Every number is the isometric latitude of one point, so every crossing exists.
+  pub has_latitude : (x : ℝ) → ∃ λ (φ : ℝ). Half φ × isometric e φ ≡ x
+  has_latitude x =
+      let w : 𝟘 < 𝟙 - e = by_real e1 (reify reals) tt in let n : 𝟙 - e ≢ 𝟘 = ne_of_gt w in
+      let g = ∣ x ∣ / (𝟙 - e) in let g0 : 𝟘 ≤ g = div_nonneg (abs_nonneg x) (le_of_lt w) in
+      let back : (𝟙 - e) * g ≡ ∣ x ∣ = field_simp (in_field ℝ ⨾ n) (reify terms) found tt in
+      let hi = gd g in let lo = gd (- g) in let hH = conf_half g in let hL = conf_half (- g) in
+      let aH : Real.artanh (Real.sin hi) ≡ g = artanh_conf g in let aL : Real.artanh (Real.sin lo) ≡ - g = artanh_conf (- g) in
+      let sH : 𝟘 ≤ Real.sin hi = not-lt.0 λ q. lt_irrefl _ (lt_of_lt_of_le (Real.artanh-neg (Set.mem-Ioo.1 ((sin_in hH).0, q))) (by_real （ aH ， g0 ） (reify reals) tt)) in
+      let sL : Real.sin lo ≤ 𝟘 = not-lt.0 λ q. lt_irrefl _ (lt_of_lt_of_le (Real.artanh-pos (Set.mem-Ioo.1 (q, (sin_in hL).1))) (by_real （ aL ， g0 ） (reify reals) tt)) in
+      let up' : x ≤ isometric e hi = by_real （ north hH sH ， ap (λ (y : ℝ). (𝟙 - e) * y) aH ， back ） (reify reals) tt in
+      let down' : isometric e lo ≤ x = by_real （ south hL sL ， ap (λ (y : ℝ). (𝟙 - e) * y) aL ， back ） (reify reals) tt in
+      let l : lo ≤ hi = by_real (Real.arctan-le-arctan_iff.1 (Real.exp-le-exp.1 (let u : - g ≤ g = by_real g0 (reify reals) tt in u))) (reify reals) tt in
+      let cont : ContinuousOn (isometric e) (Set.Icc lo hi) =
+            ContinuousOn.fold λ t m. let i = Set.mem-Icc.0 m in
+              ContinuousAt.continuous_within_at (HasDerivAt.continuous_at (d_iso e0 e1 (cos_half (by_real （ hL.0 ， i.0 ） (reify reals) tt, by_real （ hH.1 ， i.1 ） (reify reals) tt)))) in
+      obtain ((Set.mem-image _ _ _).0 (out_subset (intermediate_value-Icc l cont) _ (Set.mem-Icc.1 (down', up')))) λ z hz.
+        let i = Set.mem-Icc.0 hz.0 in ∣ (z, ((by_real （ hL.0 ， i.0 ） (reify reals) tt, by_real （ hH.1 ， i.1 ） (reify reals) tt), hz.1)) ∣₁
+
+-- Part (c), on WGS84. The loxodrome starts at the latitude φ₁ with the bearing α and meets the other one at the latitude φ. The conformal latitudes θ₁
+-- and θ follow from the isometric ones by elementary formulas. The sums with six terms then give the latitude φ and the length of the loxodrome.
+pub six_terms : {α θ₁ θ φ₁ φ : ℝ} → Half θ₁ → Half θ → Half φ₁ → Half φ
+    → isometric ecc₂ φ₁ ≡ Real.artanh (Real.sin θ₁) → isometric ecc₂ φ ≡ Real.artanh (Real.sin θ) → Real.cos α ≢ 𝟘
+    → ∣ latitude_sum θ - φ ∣ < # 22 / # 10000000000000000000
+      × ∣ (length_sum θ - length_sum θ₁) / Real.cos α - (meridian_arc ecc₂ φ - meridian_arc ecc₂ φ₁) / Real.cos α ∣
+        ≤ # 6 / # 10000000000000000000 * ∣ (meridian_arc ecc₂ φ - meridian_arc ecc₂ φ₁) / Real.cos α ∣
+six_terms {α} {θ₁} {θ} {φ₁} {φ} h₁ h k₁ k e₁ e' n =
+    let c = Real.cos α in let u = length_sum θ - length_sum θ₁ in let v = meridian_arc ecc₂ φ - meridian_arc ecc₂ φ₁ in let w = # 6 / # 10000000000000000000 in
+    let g = length_error h₁ h k₁ k e₁ e' in
+    let p : ∣ u / c - v / c ∣ ≡ ∣ c ∣ ⁻¹ * ∣ u - v ∣ = ap ∣◌∣ (let q : u / c - v / c ≡ (u - v) / c = field_simp (in_field ℝ ⨾ n) (reify terms) found tt in q) ∙ turn_over (u - v) c in
+    let r : w * ∣ v / c ∣ ≡ ∣ c ∣ ⁻¹ * (w * ∣ v ∣) = ap (λ (x : ℝ). w * x) (turn_over v c) ∙ by_real tt (reify reals) tt in
+    let i0 : 𝟘 ≤ ∣ c ∣ ⁻¹ = inv_nonneg.1 (abs_nonneg c) in
+    (latitude_error h k e', le_trans (le_of_eq p) (le_trans (mul-le-mul_of_nonneg_left g i0) (le_of_eq (sym r))))

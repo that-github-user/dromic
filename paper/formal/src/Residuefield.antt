@@ -1,0 +1,74 @@
+-- The residue field of a place above X = 0 is the field k of constants, if k is algebraically closed.
+from mathlib.Algebra.Algebra.Defs use Algebra, algebra_map
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Field.Defs use Field
+from mathlib.Algebra.Group.Action.Defs use IsScalarTower
+from mathlib.Algebra.Group.Hom.Defs use map-zero
+from mathlib.Algebra.Polynomial.Basic use ◌[X], 𝐂◌, 𝐗
+from mathlib.Algebra.Quotient use ◌⧸◌
+from mathlib.Algebra.Ring.Defs use CommRing, IsDomain
+from mathlib.Algebra.Ring.Hom.Defs use ◌→+*◌
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.FieldTheory.IsAlgClosed.Basic use IsAlgClosed
+from mathlib.Instances.Ring use all_rings
+from mathlib.Logic.Function.Defs use Bijective
+from mathlib.Prelude.Base use Coded, ap, by_em, obtain, refl, subst, sym, ∃, ◌-◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ⟦◌⟧, 𝟘
+from mathlib.RingTheory.Ideal.Defs use Ideal
+from mathlib.RingTheory.IntegralClosure.IsIntegral.Defs use IsIntegral, IsIntegralᵖ
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌⨾◌
+mod Algebra where
+  pub from mathlib.RingTheory.IntegralClosure.Algebra.Defs.Algebra use IsIntegral
+  pub mod IsIntegral where
+    pub from mathlib.RingTheory.IntegralClosure.Algebra.Defs.Algebra.IsIntegral use is_integral, mk
+mod Bijective where
+  pub from mathlib.Logic.Function.Basic.Bijective use surjective
+mod Ideal where
+  pub from mathlib.RingTheory.Ideal.Prime.Ideal use IsPrime
+  pub mod Quotient where
+    pub from mathlib.RingTheory.Ideal.Quotient.Basic.Ideal.Quotient use is_domain
+    pub from mathlib.RingTheory.Ideal.Quotient.Defs.Ideal.Quotient use eq, eq-zero_iff_mem, mk, mk-Surjective
+    pub from mathlib.RingTheory.Ideal.Quotient.Operations.Ideal.Quotient use mk-algebra_map
+mod IsAlgClosed where
+  pub from mathlib.FieldTheory.IsAlgClosed.Basic.IsAlgClosed use algebra_map-Bijective_of_IsIntegral
+mod IsScalarTower where
+  pub from mathlib.Algebra.Algebra.Tower.IsScalarTower use algebra_map_apply
+mod Polynomial where
+  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use C-eq-algebra_map
+  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use coe-eval_ring_hom, eval-C, eval-X, eval_ring_hom
+  pub from mathlib.Algebra.Polynomial.Monomial.Polynomial use RingHom-ext
+mod RingHom where
+  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use comp, comp_apply
+  pub from mathlib.RingTheory.IntegralClosure.IsIntegral.Defs.RingHom use IsIntegralElem
+  pub mod IsIntegralElem where
+    pub from mathlib.RingTheory.IntegralClosure.IsIntegral.Basic.RingHom.IsIntegralElem use map, of_comp
+mod Surjective where
+  pub from mathlib.Core.Data.Function.Surjective use «unfold»
+
+-- body
+mod _ {ℓ} {k B : Type ℓ} ⦃ck : Coded k⦄ ⦃cB : Coded B⦄ ⦃fk : Field k⦄ ⦃ac : IsAlgClosed k⦄ ⦃rB : CommRing B⦄ ⦃aB : Algebra k B⦄
+    ⦃pB : Algebra (k [X]) B⦄ ⦃st : IsScalarTower k (k [X]) B⦄ ⦃int : Algebra.IsIntegral (k [X]) B⦄ where
+  pub residue_of : (Q : Ideal B) → Ideal.IsPrime Q → ⟦ algebra_map (k [X]) B ⟧ 𝐗 ∈ Q → (b : B) → ∃ λ (a : k). b - ⟦ algebra_map k B ⟧ a ∈ Q
+  unfolding IsIntegralᵖ
+  residue_of Q pQ hX b =
+      let instance pr = pQ in
+      let q : B →+* B ⧸ Q = Ideal.Quotient.mk Q in
+      let g : k →+* B ⧸ Q = algebra_map k (B ⧸ Q) in
+      let f : k [X] →+* B ⧸ Q = RingHom.comp q (algebra_map (k [X]) B) in
+      let hc : (a : k) → ⟦ f ⟧ (𝐂 a) ≡ ⟦ g ⟧ a = λ a. RingHom.comp_apply q (algebra_map (k [X]) B) (𝐂 a) ∙ ap (λ (z : k [X]). ⟦ q ⟧ (⟦ algebra_map (k [X]) B ⟧ z)) (Polynomial.C-eq-algebra_map a)
+                ∙ ap ⟦ q ⟧ (sym (IsScalarTower.algebra_map_apply k (k [X]) B a)) ∙ Ideal.Quotient.mk-algebra_map k Q a in
+      let hx : ⟦ q ⟧ (⟦ algebra_map (k [X]) B ⟧ 𝐗) ≡ 𝟘 = Ideal.Quotient.eq-zero_iff_mem.1 hX in
+      let hx' : ⟦ f ⟧ 𝐗 ≡ 𝟘 = RingHom.comp_apply q (algebra_map (k [X]) B) 𝐗 ∙ hx in
+      let ev : k [X] →+* k = Polynomial.eval_ring_hom 𝟘 in
+      let e0 : (a : k) → ⟦ ev ⟧ (𝐂 a) ≡ a = λ a. ap (λ (h : k [X] → k). h (𝐂 a)) (Polynomial.coe-eval_ring_hom 𝟘) ∙ Polynomial.eval-C in
+      let e1 : ⟦ ev ⟧ 𝐗 ≡ 𝟘 = ap (λ (h : k [X] → k). h 𝐗) (Polynomial.coe-eval_ring_hom 𝟘) ∙ Polynomial.eval-X in
+      let h : f ≡ RingHom.comp g ev =
+            Polynomial.RingHom-ext (λ a. hc a ∙ ap ⟦ g ⟧ (sym (e0 a)) ∙ sym (RingHom.comp_apply g ev (𝐂 a)))
+              (hx' ∙ sym (map-zero g) ∙ ap ⟦ g ⟧ (sym e1) ∙ sym (RingHom.comp_apply g ev 𝐗)) in
+      let all : (y : B) → IsIntegral k (⟦ q ⟧ y) = λ y.
+            RingHom.IsIntegralElem.of_comp {f = ev} {g = g}
+              (subst (λ (m : k [X] →+* B ⧸ Q). RingHom.IsIntegralElem m (⟦ q ⟧ y)) h (RingHom.IsIntegralElem.map {f = algebra_map (k [X]) B} (Algebra.IsIntegral.is_integral y) q)) in
+      let instance integral : Algebra.IsIntegral k (B ⧸ Q) = Algebra.IsIntegral.mk λ y. obtain (Surjective.unfold (Ideal.Quotient.mk-Surjective {I = Q}) y) λ z e. subst (λ (w : B ⧸ Q). IsIntegral k w) e (all z) in
+      let instance dom : IsDomain (B ⧸ Q) = Ideal.Quotient.is_domain Q in
+      let bij : Bijective ⟦ g ⟧ = IsAlgClosed.algebra_map-Bijective_of_IsIntegral in
+      obtain (Surjective.unfold (Bijective.surjective bij) (⟦ q ⟧ b)) λ a e.
+        ∣ (a, Ideal.Quotient.eq.0 (sym (Ideal.Quotient.mk-algebra_map k Q a ∙ e))) ∣₁

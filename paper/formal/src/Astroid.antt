@@ -1,0 +1,214 @@
+-- The approximate equation for points next to the antipode: with h = π - ω, π - λ(ω) is almost (1 - ε β²) h + ϖ h / ρ.
+from crossings.Azimuth use S_pos, S_sq, S_top
+unfoldable from crossings.Azimuth use S₀
+from crossings.Chord use root_le
+from crossings.Derivatives use Weight
+from crossings.Halfway use d_T₀, t_T₀, t_T₁
+unfoldable from crossings.Halfway use Q₀, T₀, T₁
+from crossings.Latitudes use Inside, Latitudes
+unfoldable from crossings.Leading use q₀
+unfoldable from crossings.Near use e₀
+from crossings.Powers use square_le
+from crossings.Reduction use eps, eps_pos, tiny
+unfoldable from crossings.Reduction use full
+from crossings.Remainder use mean_value
+from crossings.Saucer use saucer_low, saucer_top, short_low, short_top, ρ_pos, ρ_small, ρ_sq
+unfoldable from crossings.Saucer use gee, rho
+from crossings.Sizes use abs_prod
+from crossings.Steep use Leps, Lpos
+from crossings.Turn use inside
+unfoldable from crossings.Turn use cosine, g₀
+from crossings.Unique use gam_low, gam_top
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Defs use mul-inv_cancel₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_of_pos, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use inv-pos, mul-pos, mul_nonneg
+from mathlib.Algebra.Order.Ring.Abs use abs-mul
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use lt-or-ge
+from mathlib.Order.Defs.PartialOrder use le_antisymm, le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, obtain, or_elim, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌⁻¹, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use ◌✕◌
+mod Real where
+  pub from mathlib.Analysis.Real.Pi.Bounds.Real use pi-gt-three
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use pi-pos
+
+-- body
+mod _ {f : ℝ} (f0 : 𝟘 < f) (f1 : f ≤ 𝟙 / # 290) (R : Latitudes) where
+  -- the longitude that is missing after half a revolution with S = β
+  unfoldable pub varpi : ℝ
+  varpi = Q₀ (full f0 f1) R.β
+
+  -- π - λ(π - h) as a function of h, exact and approximate
+  unfoldable pub exact : ℝ → ℝ
+  exact h = h + e₀ R (full f0 f1) h
+
+  unfoldable pub approx : ℝ → ℝ
+  approx h = (𝟙 - eps f * (R.β * R.β)) * h + varpi * (h * (rho R h) ⁻¹)
+
+  mod _ (small : R.β < 𝟙) {h μ : ℝ} (a : 𝟘 < h) (b : h ≤ 𝟙) (m0 : 𝟘 < μ) (mm : # 2 * (μ * μ) ≡ 𝟙 - cosine R h) (flat : # 30 * (μ * μ * (R.β ⁻¹ * R.β ⁻¹)) ≤ 𝟙) where
+    abbrev S : ℝ
+    S = S₀ R h
+
+    abbrev ρ : ℝ
+    ρ = rho R h
+
+    abbrev u : ℝ
+    u = (rho R h) ⁻¹
+
+    abbrev gg : ℝ
+    gg = gee R * gee R
+
+    abbrev W : Weight (eps f) (tiny f)
+    W = full f0 f1
+
+    hπ : h < π
+    hπ = by_real （ b ， Real.pi-gt-three ） (reify reals) tt
+
+    o : Inside R (cosine R h)
+    o = inside R a hπ
+
+    ρ0 : 𝟘 < rho R h
+    ρ0 = ρ_pos R a b m0 mm flat
+
+    ρρ : rho R h * rho R h ≡ h * h + gee R * gee R
+    ρρ = ρ_sq R a b m0 mm flat
+
+    ρs : h * h + gee R * gee R ≤ # 1378 / # 10000
+    ρs = ρ_small R a b m0 mm flat
+
+    u0 : 𝟘 < (rho R h) ⁻¹
+    u0 = inv-pos.1 ρ0
+
+    ρu : rho R h * (rho R h) ⁻¹ ≡ 𝟙
+    ρu = mul-inv_cancel₀ (ne_of_gt ρ0)
+
+    gg0 : 𝟘 ≤ gee R * gee R
+    gg0 = by_real tt (reify reals) tt
+
+    hρ : h ≤ rho R h
+    hρ = root_le h (rho R h) (le_of_lt ρ0) (by_real （ ρρ ， gg0 ） (reify reals) tt)
+
+    ρ37 : rho R h ≤ # 3713 / # 10000
+    ρ37 = root_le (rho R h) (# 3713 / # 10000) (by_real tt (reify reals) tt) (by_real （ ρρ ， ρs ） (reify reals) tt)
+
+    S0 : 𝟘 < S₀ R h
+    S0 = S_pos R a hπ
+
+    Sβ : S₀ R h ≤ R.β
+    Sβ = S_top R o
+
+    e0 : 𝟘 < eps f
+    e0 = eps_pos f0 f1
+
+    β0 : 𝟘 ≤ R.β
+    β0 = le_of_lt R.β0
+
+    β2 : R.β * R.β ≤ 𝟙
+    β2 = by_real （ (let q : 𝟘 ≤ 𝟙 - R.β = by_real small (reify reals) tt in q) ✕ β0 ， small ） (reify reals) tt
+
+    -- |S - β h / ρ| ≤ 0.26 β h ρ
+    miss_S : ∣ S - R.β * (h * u) ∣ ≤ # 26 / # 100 * (R.β * (h * ρ))
+    miss_S =
+        let lo = saucer_low R a b m0 mm flat in let up = saucer_top R a b m0 mm flat in
+        let bh : 𝟘 ≤ R.β * h = mul_nonneg β0 (le_of_lt a) in
+        let k : ∣ S * ρ - R.β * h ∣ ≤ # 26 / # 100 * (R.β * h * (ρ * ρ)) = by_real （ lo ， up ， ap (λ (r : ℝ). R.β * h * r) ρρ ， bh ✕ gg0 ， bh ✕ (let q : 𝟘 ≤ h * h = by_real tt (reify reals) tt in q) ） (reify reals) tt in
+        let e : S - R.β * (h * u) ≡ (S * ρ - R.β * h) * u = by_real (ap (λ (r : ℝ). S * r) ρu) (reify reals) tt in
+        let au : ∣ u ∣ ≡ u = abs_of_pos u0 in
+        by_real （ ap ∣◌∣ e ， abs-mul (S * ρ - R.β * h) u ， ap (λ (r : ℝ). ∣ S * ρ - R.β * h ∣ * r) au ， (let q : 𝟘 ≤ # 26 / # 100 * (R.β * h * (ρ * ρ)) - ∣ S * ρ - R.β * h ∣ = by_real k (reify reals) tt in q) ✕ le_of_lt u0 ， ap (λ (r : ℝ). R.β * h * ρ * r) ρu ） (reify reals) tt
+
+    -- β² - S² ≤ β² (g² / ρ² + h² / 2)
+    drop : R.β * R.β - S * S ≤ R.β * R.β * (gg * (u * u) + h * h / # 2)
+    drop =
+        let lo = saucer_low R a b m0 mm flat in
+        let w = h * h in let w0 : 𝟘 ≤ w = by_real tt (reify reals) tt in
+        let w1 : w ≤ 𝟙 = by_real （ (let q : 𝟘 ≤ 𝟙 - h = by_real b (reify reals) tt in q) ✕ le_of_lt a ， b ） (reify reals) tt in
+        let z = h - h * h * h / # 4 in
+        let z0 : 𝟘 ≤ z = by_real （ le_of_lt a ✕ (let q : 𝟘 ≤ 𝟙 - w = by_real w1 (reify reals) tt in q) ， a ） (reify reals) tt in
+        let l1 : R.β * z * u ≤ S = by_real （ (let q : 𝟘 ≤ S * ρ - R.β * z = by_real lo (reify reals) tt in q) ✕ le_of_lt u0 ， ap (λ (r : ℝ). S * r) ρu ） (reify reals) tt in
+        let l2 : R.β * z * u * (R.β * z * u) ≤ S * S = square_le (mul_nonneg (mul_nonneg β0 z0) (le_of_lt u0)) l1 in
+        let zz : w - w * w / # 2 ≤ z * z = by_real (let q : 𝟘 ≤ h * h * h * (h * h * h) = by_real tt (reify reals) tt in q) (reify reals) tt in
+        let uu : ρ * ρ * (u * u) ≡ 𝟙 = by_real (ap₂ (λ (x y : ℝ). x * y) ρu ρu) (reify reals) tt in
+        let uu' : w * (u * u) + gg * (u * u) ≡ 𝟙 = by_real （ uu ， ap (λ (r : ℝ). r * (u * u)) ρρ ） (reify reals) tt in
+        let k0 : 𝟘 ≤ u * u = by_real tt (reify reals) tt in let bb0 : 𝟘 ≤ R.β * R.β = by_real tt (reify reals) tt in
+        let k1 : w * w * (u * u) ≤ w = by_real （ ap (λ (r : ℝ). w * r) uu' ， w0 ✕ gg0 ✕ k0 ） (reify reals) tt in
+        let k2 : 𝟙 - gg * (u * u) - w / # 2 ≤ z * z * (u * u) = by_real （ (let q : 𝟘 ≤ z * z - (w - w * w / # 2) = by_real zz (reify reals) tt in q) ✕ k0 ， k1 ， uu' ） (reify reals) tt in
+        by_real （ l2 ， bb0 ✕ (let q : 𝟘 ≤ z * z * (u * u) - (𝟙 - gg * (u * u) - w / # 2) = by_real k2 (reify reals) tt in q) ） (reify reals) tt
+
+    abbrev t : ℝ
+    t = tiny f
+
+    t0 : 𝟘 < tiny f
+    t0 = by_real e0 (reify reals) tt
+
+    -- π (ε + t) ≤ 0.010853 and π t ≤ 0.00001896
+    Lt : π * tiny f ≤ # 1896 / # 100000000
+    Lt = by_real (Leps f0 f1) (reify reals) tt
+
+    SS0 : 𝟘 < S * S
+    SS0 = mul-pos S0 S0
+
+    SSβ : S * S ≤ R.β * R.β
+    SSβ = S_sq R o
+
+    β21 : R.β * R.β < 𝟙
+    β21 = by_real （ (let q : 𝟘 < 𝟙 - R.β = by_real small (reify reals) tt in q) ✕ R.β0 ， small ） (reify reals) tt
+
+    turn_change : ∣ T₀ W (S * S) - T₀ W (R.β * R.β) ∣ ≤ π / # 2 * t * (R.β * R.β - S * S)
+    turn_change =
+        or_elim (lt-or-ge (S * S) (R.β * R.β))
+          (λ l. obtain (mean_value (T₀ W) (T₁ W) (S * S) (R.β * R.β) l (λ v p q. d_T₀ W (by_real （ SS0 ， p ） (reify reals) tt) (by_real （ β21 ， q ） (reify reals) tt))) λ c k.
+            let c0 : 𝟘 ≤ c = by_real （ SS0 ， k.0.0 ） (reify reals) tt in let c1 : c ≤ 𝟙 = by_real （ β21 ， k.0.1 ） (reify reals) tt in
+            let d : 𝟘 < R.β * R.β - S * S = by_real l (reify reals) tt in
+            by_real （ k.1 ， abs-mul (T₁ W c) (R.β * R.β - S * S) ， ap (λ (r : ℝ). ∣ T₁ W c ∣ * r) (abs_of_pos d) ， (let q : 𝟘 ≤ π / # 2 * t - ∣ T₁ W c ∣ = by_real (t_T₁ W c0 c1) (reify reals) tt in q) ✕ le_of_lt d ） (reify reals) tt)
+          (λ l. let e : S * S ≡ R.β * R.β = le_antisymm SSβ l in by_real （ ap (T₀ W) e ， ap (λ (r : ℝ). π * t * r) e ） (reify reals) tt)
+
+    -- the three parts of the difference
+    part_one : ∣ (S - R.β * (h * u)) * T₀ W (R.β * R.β) ∣ ≤ # 1048 / # 1000000 * ρ
+    part_one =
+        let T = T₀ W (R.β * R.β) in
+        let T1 : ∣ T ∣ ≤ # 10853 / # 1000000 = by_real （ t_T₀ W (by_real tt (reify reals) tt) β2 ， Leps f0 f1 ， Lt ， Lpos f0 f1 ） (reify reals) tt in
+        let hp : R.β * (h * ρ) ≤ # 3713 / # 10000 * ρ =
+              by_real （ (mul_nonneg (le_of_lt a) (le_of_lt ρ0)) ✕ (let q : 𝟘 ≤ 𝟙 - R.β = by_real small (reify reals) tt in q) ， le_of_lt ρ0 ✕ (let q : 𝟘 ≤ # 3713 / # 10000 - h = by_real （ hρ ， ρ37 ） (reify reals) tt in q) ） (reify reals) tt in
+        by_real （ abs_prod (S - R.β * (h * u)) T _ _ miss_S T1 ， hp ， ρ0 ） (reify reals) tt
+
+    part_two : ∣ S * (T₀ W (S * S) - T₀ W (R.β * R.β)) ∣ ≤ π / # 2 * t * (R.β * R.β * R.β) * (gg * (u * u)) + # 2 / # 1000000 * ρ
+    part_two =
+        let D = R.β * R.β - S * S in let pt : 𝟘 ≤ π / # 2 * t = by_real (mul-pos Real.pi-pos t0) (reify reals) tt in
+        let D0 : 𝟘 ≤ D = by_real SSβ (reify reals) tt in
+        let sa : ∣ S ∣ ≤ R.β = by_real （ abs_of_pos S0 ， Sβ ） (reify reals) tt in
+        let k = abs_prod S (T₀ W (S * S) - T₀ W (R.β * R.β)) _ _ sa turn_change in
+        let w = h * h in let w0 : 𝟘 ≤ w = by_real tt (reify reals) tt in
+        let b3 : R.β * R.β * R.β ≤ 𝟙 = by_real （ β2 ， β0 ✕ (let q : 𝟘 ≤ 𝟙 - R.β * R.β = by_real β2 (reify reals) tt in q) ， small ） (reify reals) tt in
+        let b30 : 𝟘 ≤ R.β * R.β * R.β = mul_nonneg (mul_nonneg β0 β0) β0 in
+        let wρ : w ≤ # 3713 / # 10000 * ρ = by_real （ le_of_lt a ✕ (let q : 𝟘 ≤ ρ - h = by_real hρ (reify reals) tt in q) ， le_of_lt ρ0 ✕ (let q : 𝟘 ≤ # 3713 / # 10000 - h = by_real （ hρ ， ρ37 ） (reify reals) tt in q) ） (reify reals) tt in
+        let k1 : R.β * (π / # 2 * t * D) ≤ π / # 2 * t * (R.β * R.β * R.β) * (gg * (u * u)) + π / # 2 * t * (R.β * R.β * R.β) * (w / # 2) =
+              by_real ((mul_nonneg β0 pt) ✕ (let q : 𝟘 ≤ R.β * R.β * (gg * (u * u) + w / # 2) - D = by_real drop (reify reals) tt in q)) (reify reals) tt in
+        let k2 : π / # 2 * t * (R.β * R.β * R.β) * (w / # 2) ≤ # 2 / # 1000000 * ρ =
+              by_real （ (mul_nonneg pt w0) ✕ (let q : 𝟘 ≤ 𝟙 - R.β * R.β * R.β = by_real b3 (reify reals) tt in q) ， w0 ✕ (let q : 𝟘 ≤ # 1896 / # 100000000 - π * t = by_real Lt (reify reals) tt in q) ， wρ ， ρ0 ） (reify reals) tt in
+        by_real （ k ， k1 ， k2 ） (reify reals) tt
+
+    part_three : ∣ g₀ R W h - eps f * (R.β * R.β) * h ∣ ≤ # 131 / # 1000000 * ρ
+    part_three =
+        let lo = gam_low f0 f1 R a hπ in let up = gam_top f0 f1 R a hπ in let q = q₀ R h in let b2 = R.β * R.β in let b20 : 𝟘 ≤ b2 = by_real tt (reify reals) tt in
+        let ql : b2 * h * (𝟙 - # 25 / # 100 * (ρ * ρ)) ≤ q =
+              by_real （ short_low R a b m0 mm flat ， ap (λ (r : ℝ). b2 * h * r) ρρ ， (mul_nonneg b20 (le_of_lt a)) ✕ gg0 ） (reify reals) tt in
+        let qt : q ≤ b2 * h * (𝟙 + # 26 / # 100 * (ρ * ρ)) = by_real （ short_top R a b m0 mm flat ， ap (λ (r : ℝ). b2 * h * r) ρρ ） (reify reals) tt in
+        let bh : 𝟘 ≤ b2 * h = mul_nonneg b20 (le_of_lt a) in
+        let r2 : ρ * ρ ≤ # 1378 / # 10000 = by_real （ ρρ ， ρs ） (reify reals) tt in
+        let d1 : ∣ q - b2 * h ∣ ≤ # 26 / # 100 * (# 1378 / # 10000) * (b2 * h) = by_real （ ql ， qt ， bh ✕ (let p : 𝟘 ≤ # 1378 / # 10000 - ρ * ρ = by_real r2 (reify reals) tt in p) ， bh ✕ (let p : 𝟘 ≤ ρ * ρ = by_real tt (reify reals) tt in p) ） (reify reals) tt in
+        let bh1 : b2 * h ≤ ρ = by_real （ le_of_lt a ✕ (let p : 𝟘 ≤ 𝟙 - b2 = by_real β2 (reify reals) tt in p) ， hρ ） (reify reals) tt in
+        let ε1 : eps f ≤ 𝟙 / # 290 = by_real （ f0 ， f1 ， le_of_lt f0 ✕ le_of_lt f0 ） (reify reals) tt in
+        let d2 : ∣ g₀ R W h - eps f * b2 * h ∣ ≤ eps f * (# 377 / # 10000 * (b2 * h)) =
+              by_real （ lo ， up ， le_of_lt e0 ✕ (let p : 𝟘 ≤ # 26 / # 100 * (# 1378 / # 10000) * (b2 * h) - ∣ q - b2 * h ∣ = by_real d1 (reify reals) tt in p) ， le_of_lt e0 ✕ bh ） (reify reals) tt in
+        by_real （ d2 ， (let p : 𝟘 ≤ 𝟙 / # 290 - eps f = by_real ε1 (reify reals) tt in p) ✕ bh ， bh1 ， bh ） (reify reals) tt
+
+    -- The error of the approximate equation
+    pub gap_near : ∣ exact h - approx h ∣ ≤ # 119 / # 100000 * rho R h + π / # 2 * tiny f * (R.β * R.β * R.β) * (gee R * gee R * ((rho R h) ⁻¹ * (rho R h) ⁻¹))
+    unfolding exact approx varpi e₀ Q₀
+    gap_near = by_real （ part_one ， part_two ， part_three ， ρ0 ） (reify reals) tt

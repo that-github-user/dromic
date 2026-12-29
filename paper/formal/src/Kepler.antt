@@ -1,0 +1,247 @@
+-- Kepler's equation as the limit of the crossing equation and as the first effect of the flattening (Proposition 1).
+from crossings.Crossing use d_G, factor, rate, start
+from crossings.Curves use cos_sq, cos_sq_le_one, cos_sq_pos, speed, speed_pos
+from crossings.Growth use grows
+from crossings.Theory use crossing
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_nonneg, abs_of_nonneg, abs_of_nonpos, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos, div_nonneg, mul-pos
+from mathlib.Algebra.Order.ZeroLeOne use zero-lt-one
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_lt, le_rfl, le_trans, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, by_em, min, subst, suppose_not, sym, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add, neg, sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use id
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cos-le-one, neg-one-le-cos, sin, sin-le-one, sin-sq-add-cos-sq, sin-zero, tan, tan-eq-sin-div-cos
+  pub from mathlib.Analysis.Real.Pi.Bounds.Real use pi-gt-three
+  pub from mathlib.Analysis.Real.Sqrt.Real use mul_self_sqrt, sqrt-one, sqrt-pos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use cos-pi-div-two-sub, cos-pos_of_mem-Ioo
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds.Real use one-sub-sq-div-two-le-cos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv.Real use HasDerivAt-sin
+mod Set where
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Ioo
+
+-- body
+-- A function with F(0) = 0 whose rate is at most M in absolute value.
+by_rate : (F F' : ℝ → ℝ) (M : ℝ) → ((t : ℝ) → HasDerivAt F (F' t) t) → F 𝟘 ≡ 𝟘 → ((t : ℝ) → ∣ F' t ∣ ≤ M) → (x : ℝ) → ∣ F x ∣ ≤ M * ∣ x ∣
+by_rate F F' M d z b x =
+    let line : (m t : ℝ) → HasDerivAt (λ (s : ℝ). m * s) (m * 𝟙) t = λ m t. HasDerivAt.const-mul m (HasDerivAt.id t) in
+    let right : (F F' : ℝ → ℝ) → ((t : ℝ) → HasDerivAt F (F' t) t) → F 𝟘 ≡ 𝟘 → ((t : ℝ) → ∣ F' t ∣ ≤ M) → (x : ℝ) → 𝟘 ≤ x → ∣ F x ∣ ≤ M * x = λ F F' d z b x x0.
+          let a = grows (λ t. M * t - F t) (λ t. M * 𝟙 - F' t) (λ t. HasDerivAt.sub (line M t) (d t)) (by_real z (reify reals) tt) x x0 (λ t _ _. by_real (b t) (reify reals) tt) in
+          let c = grows (λ t. M * t + F t) (λ t. M * 𝟙 + F' t) (λ t. HasDerivAt.add (line M t) (d t)) (by_real z (reify reals) tt) x x0 (λ t _ _. by_real (b t) (reify reals) tt) in
+          by_real （ a ， c ） (reify reals) tt in
+    by_em (𝟘 ≤ x) (λ h. subst (λ (y : ℝ). ∣ F x ∣ ≤ M * y) (sym (abs_of_nonneg h)) (right F F' d z b x h))
+      λ n.
+        let m : 𝟘 ≤ - x = by_real n (reify reals) tt in
+        let e : F x ≡ F (- - x) = ap F (by_real tt (reify reals) tt) in
+        let r = right (λ t. F (- t)) (λ t. F' (- t) * - 𝟙) (λ t. HasDerivAt.comp t {h₂ = F} (d (- t)) (HasDerivAt.neg (HasDerivAt.id t)))
+              (ap F {x = - 𝟘} {y = 𝟘} (by_real tt (reify reals) tt) ∙ z) (λ t. by_real (b (- t)) (reify reals) tt) (- x) m in
+        subst (λ (y : ℝ). ∣ F x ∣ ≤ M * y) (sym (abs_of_nonpos (by_real n (reify reals) tt)))
+          (subst (λ (y : ℝ). ∣ y ∣ ≤ M * - x) (sym e) r)
+
+-- The square root to the second order: |√(1 - x) - 1 + x/2| ≤ x²/2.
+root_part : (x w : ℝ) → 𝟘 ≤ w → w * w ≡ 𝟙 - x → ∣ w - 𝟙 + x / # 2 ∣ ≤ x * x / # 2
+root_part x w w0 e =
+    let a : w - 𝟙 + x / # 2 ≡ - ((𝟙 - w) * (𝟙 - w)) / # 2 = by_real e (reify reals) tt in
+    let b : x * x ≡ (𝟙 - w) * (𝟙 - w) * ((𝟙 + w) * (𝟙 + w)) = by_real （ e ， ap (λ (y : ℝ). y * x) e ， ap (λ (y : ℝ). y * (w * w)) e ） (reify reals) tt in
+    by_real （ a ， b ， square (𝟙 - w) ， square (𝟙 - w) ✕ w0 ， square (𝟙 - w) ✕ (w0 ✕ w0) ） (reify reals) tt
+
+-- The product of two bounded numbers.
+bound₂ : (u q U Q : ℝ) → ∣ u ∣ ≤ U → ∣ q ∣ ≤ Q → ∣ u * q ∣ ≤ U * Q
+bound₂ u q U Q h k =
+    let a : 𝟘 ≤ U - u = by_real h (reify reals) tt in
+    let b : 𝟘 ≤ U + u = by_real h (reify reals) tt in
+    let c : 𝟘 ≤ Q - q = by_real k (reify reals) tt in
+    let d : 𝟘 ≤ Q + q = by_real k (reify reals) tt in
+    by_real （ a ✕ c ， a ✕ d ， b ✕ c ， b ✕ d ） (reify reals) tt
+
+mod _ {e2 α₀ : ℝ} (he : e2 < 𝟙) (hs : 𝟘 < Real.sin α₀) (hc : 𝟘 < Real.cos α₀) where
+  hn : Real.sin α₀ ≢ 𝟘
+  hn = ne_of_gt hs
+
+  speed_sq : (e : ℝ) → e < 𝟙 → (σ : ℝ) → speed e α₀ σ * speed e α₀ σ ≡ 𝟙 - e * cos_sq α₀ σ
+  unfolding speed
+  speed_sq e h σ =
+      let p = cos_sq_pos h hn σ in
+      let q = cos_sq_le_one h hn σ in
+      Real.mul_self_sqrt (by_em (𝟘 ≤ e)
+        (λ k. let u : 𝟘 ≤ 𝟙 - cos_sq α₀ σ = by_real q (reify reals) tt in by_real （ k ✕ u ， h ） (reify reals) tt)
+        λ n. let u : 𝟘 ≤ - e = by_real n (reify reals) tt in by_real (u ✕ le_of_lt p) (reify reals) tt)
+
+  -- The rate of G for T cos α₀ = ρ sin α₀.
+  slope_is : (e : ℝ) (h : e < 𝟙) (ρ T : ℝ) → T * Real.cos α₀ ≡ ρ * Real.sin α₀ → (σ : ℝ)
+      → rate h hs hc T σ ≡ Real.sin α₀ * (speed e α₀ σ / cos_sq α₀ σ) * (𝟙 - ρ * Real.cos σ)
+  unfolding rate factor
+  slope_is e h ρ T hT σ =
+      ap (λ (y : ℝ). speed e α₀ σ / cos_sq α₀ σ * (Real.sin α₀ - y * Real.cos σ)) hT ∙ by_ring (reify terms) tt
+
+  no_flattening : (σ : ℝ) → speed 𝟘 α₀ σ ≡ 𝟙
+  unfolding speed
+  no_flattening σ = ap √◌ {x = 𝟙 - 𝟘 * cos_sq α₀ σ} {y = 𝟙} (by_real tt (reify reals) tt) ∙ Real.sqrt-one
+
+  curve : (ρ σ : ℝ) → HasDerivAt (λ (t : ℝ). t - ρ * Real.sin t) (𝟙 - ρ * Real.cos σ) σ
+  curve ρ σ = HasDerivAt.sub (HasDerivAt.id σ) (HasDerivAt.const-mul ρ (Real.HasDerivAt-sin σ))
+
+  -- Part (c), the first effect of the flattening.
+  pub first_effect : (ρ T : ℝ) → 𝟘 ≤ ρ → T * Real.cos α₀ ≡ ρ * Real.sin α₀ → (σ : ℝ)
+      → ∣ crossing e2 α₀ T σ - (crossing 𝟘 α₀ T σ - e2 / # 2 * Real.sin α₀ * (σ - ρ * Real.sin σ)) ∣
+          ≤ e2 ^ₙ 2 / # 2 * (𝟙 + ρ) * Real.sin α₀ * ∣ σ ∣
+  first_effect ρ T r0 hT σ =
+      let flat : 𝟘 {α = ℝ} < 𝟙 = zero-lt-one in
+      let F' : ℝ → ℝ = λ t. rate he hs hc T t - (rate flat hs hc T t - e2 / # 2 * Real.sin α₀ * (𝟙 - ρ * Real.cos t)) in
+      by_rate (λ t. crossing e2 α₀ T t - (crossing 𝟘 α₀ T t - e2 / # 2 * Real.sin α₀ * (t - ρ * Real.sin t))) F' (e2 ^ₙ 2 / # 2 * (𝟙 + ρ) * Real.sin α₀)
+        (λ t. HasDerivAt.sub (d_G he hs hc T t) (HasDerivAt.sub (d_G flat hs hc T t) (HasDerivAt.const-mul (e2 / # 2 * Real.sin α₀) (curve ρ t))))
+        (by_real （ start he hs hc T ， start flat hs hc T ， ap (λ (y : ℝ). e2 / # 2 * Real.sin α₀ * (𝟘 - ρ * y)) Real.sin-zero ） (reify reals) tt)
+        (λ t.
+          let c = cos_sq α₀ t in
+          let w = speed e2 α₀ t in
+          let c0 : 𝟘 < c = cos_sq_pos he hn t in
+          let c1 : c ≤ 𝟙 = cos_sq_le_one he hn t in
+          let q = (w - 𝟙) / c + e2 / # 2 in
+          let u = 𝟙 - ρ * Real.cos t in
+          let e : F' t ≡ Real.sin α₀ * (u * q) =
+                ap₂ (λ (x y : ℝ). x - (y - e2 / # 2 * Real.sin α₀ * u)) (slope_is e2 he ρ T hT t)
+                    (slope_is 𝟘 flat ρ T hT t ∙ ap (λ (y : ℝ). Real.sin α₀ * (y / c) * u) (no_flattening t))
+                  ∙ field_simp (in_field ℝ ⨾ ne_of_gt c0) (reify terms) found tt in
+          let qc : q * c ≡ w - 𝟙 + e2 * c / # 2 = field_simp (in_field ℝ ⨾ ne_of_gt c0) (reify terms) found tt in
+          let r = root_part (e2 * c) w (le_of_lt (speed_pos he hn t)) (speed_sq e2 he t) in
+          let Q = e2 ^ₙ 2 / # 2 in
+          let low : 𝟘 ≤ 𝟙 - c = by_real c1 (reify reals) tt in
+          let hq : ∣ q ∣ ≤ Q = suppose_not λ n.
+                by_em (𝟘 ≤ q)
+                  (λ p. let g : 𝟘 < q - Q = by_real （ n ， p ） (reify reals) tt in
+                    by_real （ qc ， r ， g ✕ c0 ， (square e2 ✕ le_of_lt c0) ✕ low ） (reify reals) tt)
+                  λ p. let g : 𝟘 < - q - Q = by_real （ n ， p ） (reify reals) tt in
+                    by_real （ qc ， r ， g ✕ c0 ， (square e2 ✕ le_of_lt c0) ✕ low ） (reify reals) tt in
+          let hu : ∣ u ∣ ≤ 𝟙 + ρ =
+                by_real （ r0 ✕ (let k : 𝟘 ≤ 𝟙 - Real.cos t = by_real (Real.cos-le-one t) (reify reals) tt in k) ，
+                  r0 ✕ (let k : 𝟘 ≤ 𝟙 + Real.cos t = by_real (Real.neg-one-le-cos t) (reify reals) tt in k) ） (reify reals) tt in
+          let b = bound₂ u q (𝟙 + ρ) Q hu hq in
+          let b1 : 𝟘 ≤ (𝟙 + ρ) * Q - u * q = by_real b (reify reals) tt in
+          let b2 : 𝟘 ≤ (𝟙 + ρ) * Q + u * q = by_real b (reify reals) tt in
+          by_real （ e ， b1 ✕ hs ， b2 ✕ hs ） (reify reals) tt) σ
+
+  above_sin : (t : ℝ) → 𝟘 ≤ cos_sq α₀ t - Real.sin α₀ * Real.sin α₀
+  unfolding cos_sq
+  above_sin t =
+      by_real （ square (Real.cos α₀ * Real.cos t) ， Real.sin-sq-add-cos-sq α₀ ，
+        ap (λ (x : ℝ). Real.cos α₀ * Real.cos α₀ * x) (Real.sin-sq-add-cos-sq t) ） (reify reals) tt
+
+  -- Next to the equator the rate w sin α₀ / cos² β is close to √(1 - e²).
+  near_flat : (k W : ℝ) → 𝟘 < k → k * k ≡ 𝟙 - e2 → 𝟙 + ∣ e2 ∣ ≤ W → 𝟙 / # 2 ≤ Real.sin α₀ → (σ : ℝ)
+      → ∣ Real.sin α₀ * (speed e2 α₀ σ / cos_sq α₀ σ) - k ∣ ≤ # 2 * (W + ∣ e2 ∣ / k) * (𝟙 - Real.sin α₀)
+  near_flat k W k0 kk hW s2 σ =
+      let s = Real.sin α₀ in
+      let c = cos_sq α₀ σ in
+      let w = speed e2 α₀ σ in
+      let c0 : 𝟘 < c = cos_sq_pos he hn σ in
+      let c1 : 𝟘 ≤ 𝟙 - c = by_real (cos_sq_le_one he hn σ) (reify reals) tt in
+      let w0 : 𝟘 < w = speed_pos he hn σ in
+      let ww = speed_sq e2 he σ in
+      let s1 : 𝟘 ≤ 𝟙 - s = by_real (Real.sin-le-one α₀) (reify reals) tt in
+      let above : 𝟘 ≤ c - s * s = above_sin σ in
+      let E = ∣ e2 ∣ in
+      let E0 : 𝟘 ≤ E = abs_nonneg e2 in
+      let E1 : 𝟘 ≤ E - e2 = by_real tt (reify reals) tt in
+      let E2 : 𝟘 ≤ E + e2 = by_real tt (reify reals) tt in
+      let wW : w ≤ W = suppose_not λ n.
+            let g : 𝟘 < w - 𝟙 - E = by_real （ n ， hW ） (reify reals) tt in
+            by_real （ ww ， g ✕ w0 ， g ✕ E0 ， E1 ✕ c0 ， E2 ✕ c0 ， （ E0 ✕ c1 ， E0 ✕ E0 ） ） (reify reals) tt in
+      let z = s / c in
+      let zc : z * c ≡ s = field_simp (in_field ℝ ⨾ ne_of_gt c0) (reify terms) found tt in
+      let z1 : z - 𝟙 ≤ # 2 * (𝟙 - s) = suppose_not λ n.
+            let g : 𝟘 < z - 𝟙 - # 2 * (𝟙 - s) = by_real n (reify reals) tt in
+            let v : 𝟘 ≤ s - 𝟙 / # 2 = by_real s2 (reify reals) tt in
+            by_real （ zc ， g ✕ c0 ， above ， above ✕ s1 ， （ v ✕ s1 ， (v ✕ s1) ✕ s1 ， (v ✕ v) ✕ s1 ） ） (reify reals) tt in
+      let z2 : - (# 2 * (𝟙 - s)) ≤ z - 𝟙 = suppose_not λ n.
+            let g : 𝟘 < 𝟙 - z - # 2 * (𝟙 - s) = by_real n (reify reals) tt in
+            let v : 𝟘 ≤ s - 𝟙 / # 2 = by_real s2 (reify reals) tt in
+            by_real （ zc ， g ✕ c0 ， v ✕ c1 ， s1 ） (reify reals) tt in
+      let a = bound₂ (z - 𝟙) w (# 2 * (𝟙 - s)) W (by_real （ z1 ， z2 ） (reify reals) tt) (by_real （ w0 ， wW ） (reify reals) tt) in
+      let y = E / k in
+      let yk : y * k ≡ E = field_simp (in_field ℝ ⨾ ne_of_gt k0) (reify terms) found tt in
+      let sq : 𝟙 - c ≤ # 2 * (𝟙 - s) = by_real （ above ， square (𝟙 - s) ） (reify reals) tt in
+      let sq' : 𝟘 ≤ # 2 * (𝟙 - s) - (𝟙 - c) = by_real sq (reify reals) tt in
+      let b1 : w - k ≤ y * (# 2 * (𝟙 - s)) = suppose_not λ n.
+            let g : 𝟘 < w - k - y * (# 2 * (𝟙 - s)) = by_real n (reify reals) tt in
+            let d : 𝟘 < w - k = suppose_not λ m. by_real （ n ， m ， yk ， (div_nonneg E0 (le_of_lt k0)) ✕ s1 ） (reify reals) tt in
+            by_real （ g ✕ k0 ， ap (λ (x : ℝ). x * (# 2 * (𝟙 - s))) yk ， d ✕ w0 ， ww ， （ kk ， E1 ✕ c1 ， E0 ✕ sq' ） ） (reify reals) tt in
+      let b2 : k - w ≤ y * (# 2 * (𝟙 - s)) = suppose_not λ n.
+            let g : 𝟘 < k - w - y * (# 2 * (𝟙 - s)) = by_real n (reify reals) tt in
+            let d : 𝟘 < k - w = suppose_not λ m. by_real （ n ， m ， yk ， (div_nonneg E0 (le_of_lt k0)) ✕ s1 ） (reify reals) tt in
+            by_real （ g ✕ k0 ， ap (λ (x : ℝ). x * (# 2 * (𝟙 - s))) yk ， d ✕ w0 ， ww ， （ kk ， E2 ✕ c1 ， E0 ✕ sq' ） ） (reify reals) tt in
+      let e : s * (w / c) ≡ z * w = field_simp (in_field ℝ ⨾ ne_of_gt c0) (reify terms) found tt in
+      by_real （ e ， a ， b1 ， b2 ） (reify reals) tt
+
+  -- The distance of G from Kepler's function.
+  near_kepler : (k W ρ T : ℝ) → 𝟘 < k → k * k ≡ 𝟙 - e2 → 𝟙 + ∣ e2 ∣ ≤ W → 𝟙 / # 2 ≤ Real.sin α₀ → T * Real.cos α₀ ≡ ρ * Real.sin α₀ → (σ : ℝ)
+      → ∣ crossing e2 α₀ T σ - k * (σ - ρ * Real.sin σ) ∣ ≤ # 2 * (W + ∣ e2 ∣ / k) * (𝟙 - Real.sin α₀) * (𝟙 + ∣ ρ ∣) * ∣ σ ∣
+  near_kepler k W ρ T k0 kk hW s2 hT σ =
+      by_rate (λ t. crossing e2 α₀ T t - k * (t - ρ * Real.sin t)) (λ t. rate he hs hc T t - k * (𝟙 - ρ * Real.cos t)) (# 2 * (W + ∣ e2 ∣ / k) * (𝟙 - Real.sin α₀) * (𝟙 + ∣ ρ ∣))
+        (λ t. HasDerivAt.sub (d_G he hs hc T t) (HasDerivAt.const-mul k (curve ρ t)))
+        (by_real （ start he hs hc T ， ap (λ (y : ℝ). k * (𝟘 - ρ * y)) Real.sin-zero ） (reify reals) tt)
+        (λ t.
+          let e : rate he hs hc T t - k * (𝟙 - ρ * Real.cos t) ≡ (Real.sin α₀ * (speed e2 α₀ t / cos_sq α₀ t) - k) * (𝟙 - ρ * Real.cos t) =
+                ap (λ (x : ℝ). x - k * (𝟙 - ρ * Real.cos t)) (slope_is e2 he ρ T hT t) ∙ by_ring (reify terms) tt in
+          let c = bound₂ ρ (Real.cos t) ∣ ρ ∣ 𝟙 le_rfl (by_real （ Real.cos-le-one t ， Real.neg-one-le-cos t ） (reify reals) tt) in
+          subst (λ (x : ℝ). ∣ x ∣ ≤ # 2 * (W + ∣ e2 ∣ / k) * (𝟙 - Real.sin α₀) * (𝟙 + ∣ ρ ∣)) (sym e)
+            (bound₂ _ _ _ _ (near_flat k W k0 kk hW s2 t) (by_real c (reify reals) tt))) σ
+
+small_enough : (N x u y b ε q : ℝ) → 𝟘 < N → 𝟘 < x → x ≤ q → q * (N * (b + 𝟙)) ≡ ε → u ≤ x / # 2 → 𝟘 ≤ y → y ≤ b → N * u * y ≤ ε
+small_enough N x u y b ε q N0 x0 xq e ux y0 yb =
+    let a : 𝟘 ≤ x / # 2 - u = by_real ux (reify reals) tt in
+    let c : 𝟘 ≤ b - y = by_real yb (reify reals) tt in
+    let d : 𝟘 ≤ q - x = by_real xq (reify reals) tt in
+    let g : 𝟘 ≤ b + 𝟙 = by_real （ yb ， y0 ） (reify reals) tt in
+    by_real （ (N0 ✕ a) ✕ y0 ， (N0 ✕ x0) ✕ c ， (N0 ✕ d) ✕ g ， (N0 ✕ x0) ✕ g ， N0 ✕ x0 ， e ） (reify reals) tt
+
+cancel : (a b : ℝ) → 𝟘 < b → a / b * b ≡ a
+cancel a b h = field_simp (in_field ℝ ⨾ ne_of_gt h) (reify terms) found tt
+
+-- Part (b): for geodesics next to the equator and a fixed ratio ρ = T / tan α₀, the function G tends to Kepler's function
+-- uniformly on every bounded interval. Here √(1 - e²) = 1 - f.
+pub kepler_limit : {e2 : ℝ} → e2 < 𝟙 → (ρ B ε : ℝ) → 𝟘 < ε
+    → ∃ λ (δ : ℝ). 𝟘 < δ × ((α₀ : ℝ) → π / # 2 - δ < α₀ → α₀ < π / # 2 → (σ : ℝ) → ∣ σ ∣ ≤ B
+        → ∣ crossing e2 α₀ (ρ * Real.tan α₀) σ - √ (𝟙 - e2) * (σ - ρ * Real.sin σ) ∣ ≤ ε)
+kepler_limit {e2} he ρ B ε ε0 =
+    let g : 𝟘 < 𝟙 - e2 = by_real he (reify reals) tt in
+    let k = √ (𝟙 - e2) in
+    let k0 : 𝟘 < k = Real.sqrt-pos.1 g in
+    let kk : k * k ≡ 𝟙 - e2 = Real.mul_self_sqrt (le_of_lt g) in
+    let W = 𝟙 + ∣ e2 ∣ in
+    let q0 : 𝟘 ≤ ∣ e2 ∣ / k = div_nonneg (abs_nonneg e2) (le_of_lt k0) in
+    let N = # 2 * (W + ∣ e2 ∣ / k) * (𝟙 + ∣ ρ ∣) in
+    let N0 : 𝟘 < N = mul-pos (by_real （ q0 ， abs_nonneg e2 ） (reify reals) tt) (by_real (abs_nonneg ρ) (reify reals) tt) in
+    let M = N * (∣ B ∣ + 𝟙) in
+    let M0 : 𝟘 < M = mul-pos N0 (by_real (abs_nonneg B) (reify reals) tt) in
+    let e : ε / M * M ≡ ε = cancel ε M M0 in
+    let r0 : 𝟘 < ε / M = div-pos ε0 M0 in
+    ∣ (min 𝟙 (ε / M), (by_real r0 (reify reals) tt, λ α₀ a b σ hσ.
+      let x = π / # 2 - α₀ in
+      let x0 : 𝟘 < x = by_real b (reify reals) tt in
+      let x1 : 𝟘 < 𝟙 - x = by_real a (reify reals) tt in
+      let x2 : 𝟘 < ε / M - x = by_real a (reify reals) tt in
+      let s : 𝟙 - x ^ₙ 2 / # 2 ≤ Real.sin α₀ = subst (λ (y : ℝ). 𝟙 - x ^ₙ 2 / # 2 ≤ y) (Real.cos-pi-div-two-sub α₀) (Real.one-sub-sq-div-two-le-cos {x = x}) in
+      let s' : 𝟙 - Real.sin α₀ ≤ x / # 2 = by_real （ s ， x0 ✕ x1 ） (reify reals) tt in
+      let low : 𝟙 / # 2 ≤ Real.sin α₀ = by_real （ s' ， x1 ） (reify reals) tt in
+      let hs : 𝟘 < Real.sin α₀ = by_real low (reify reals) tt in
+      let hc : 𝟘 < Real.cos α₀ = Real.cos-pos_of_mem-Ioo (Set.mem-Ioo.1 (by_real （ a ， Real.pi-gt-three ） (reify reals) tt, b)) in
+      let t : ρ * Real.tan α₀ * Real.cos α₀ ≡ ρ * Real.sin α₀ =
+            ap (λ (y : ℝ). ρ * y * Real.cos α₀) (Real.tan-eq-sin-div-cos α₀) ∙ field_simp (in_field ℝ ⨾ ne_of_gt hc) (reify terms) found tt in
+      let h = near_kepler he hs hc k W ρ (ρ * Real.tan α₀) k0 kk le_rfl low t σ in
+      let i = small_enough N x (𝟙 - Real.sin α₀) ∣ σ ∣ ∣ B ∣ ε (ε / M) N0 x0 (by_real x2 (reify reals) tt) e s' (abs_nonneg σ) (by_real hσ (reify reals) tt) in
+      le_trans h (subst (λ (y : ℝ). y ≤ ε) (by_ring (reify terms) tt) i))) ∣₁

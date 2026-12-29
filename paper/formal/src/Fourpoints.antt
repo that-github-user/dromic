@@ -1,0 +1,207 @@
+-- The four points of the curve at which dξ has a pole.
+from crossings.Chart use Curve
+from crossings.Compass use Four, dir, sg_sq
+unfoldable from crossings.Compass use gauge, sg
+from crossings.Geom use Pt
+from crossings.Infinity use rate, ratio_pos
+unfoldable from crossings.Infinity use ratio
+from crossings.Model use Shape, bb, dd, k_ne, one_ne, sum_one, ww
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero
+from mathlib.Algebra.GroupWithZero.Defs use mul-eq-zero
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos, mul-pos
+from mathlib.Algebra.Ring.Basic use neg-div
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use ne_of_gt
+from mathlib.Prelude.Base use -◌, Bool, ap, ap₂, obtain, or_elim, or_inl, or_inr, refl, sym, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌⁻¹, ◌∙◌, ◌∨₁◌, ◌≡◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, field_simp, found, in_field, terms, ◌⨾◌
+from mathlib.SolverAdapter.Casts use push_cast
+from mathlib.SolverAdapter.Shut use marked
+mod Complex where
+  pub from mathlib.Basic.Complex.Basic.Complex use I, I-mul-I
+
+-- body
+pub dir_mul : (a b c d : ℝ) → dir a b * dir c d ≡ dir (a * c - b * d) (a * d + b * c)
+dir_mul a b c d =
+    (let i = Complex.I in let x = ↑ℂ a in let y = ↑ℂ b in let z = ↑ℂ c in let w = ↑ℂ d in let q : (x + y * i) * (z + w * i) ≡ x * z + (x * w + y * z) * i + y * w * (i * i) = by_ring (reify terms) tt in q)
+    ∙ ap (λ (o : ℂ). ↑ℂ a * ↑ℂ c + (↑ℂ a * ↑ℂ d + ↑ℂ b * ↑ℂ c) * Complex.I + ↑ℂ b * ↑ℂ d * o) Complex.I-mul-I
+    ∙ marked (simp push_cast (let i = Complex.I in let x = ↑ℂ a in let y = ↑ℂ b in let z = ↑ℂ c in let w = ↑ℂ d in let q : x * z + (x * w + y * z) * i + y * w * - 𝟙 ≡ x * z - y * w + (x * w + y * z) * i = by_ring (reify terms) tt in q))
+
+pub real_dir : (r : ℝ) → ↑ℂ r ≡ dir r 𝟘
+real_dir r = marked (simp push_cast (let z = ↑ℂ r in let i = Complex.I in let q : z ≡ z + 𝟘 * i = by_ring (reify terms) tt in q))
+
+-- Two square roots of the same number agree up to the sign.
+pub two_roots : (a b : ℂ) → a * a ≡ b * b → a ≡ b ∨₁ a ≡ - b
+two_roots a b h =
+    or_elim (mul-eq-zero.0 ((let q : (a - b) * (a + b) ≡ a * a - b * b = by_ring (reify terms) tt in q) ∙ ap (λ (z : ℂ). z - b * b) h ∙ (let q : b * b - b * b ≡ 𝟘 = by_ring (reify terms) tt in q)))
+      (λ e. or_inl ((let q : a ≡ a - b + b = by_ring (reify terms) tt in q) ∙ ap (λ (z : ℂ). z + b) e ∙ (let q : 𝟘 + b ≡ b = by_ring (reify terms) tt in q)))
+      (λ e. or_inr ((let q : a ≡ a + b - b = by_ring (reify terms) tt in q) ∙ ap (λ (z : ℂ). z - b) e ∙ (let q : 𝟘 - b ≡ - b = by_ring (reify terms) tt in q)))
+
+dir_imag : (a b : ℝ) → (dir a b).im ≡ b
+dir_imag a b = simp complex_simps refl
+
+sg_inj : (a b : Bool) → sg a ≡ sg b → a ≡ b
+unfolding sg
+sg_inj Bool.true Bool.true e = refl
+sg_inj Bool.false Bool.false e = refl
+sg_inj Bool.true Bool.false e = absurd (by_real e (reify reals) tt)
+sg_inj Bool.false Bool.true e = absurd (by_real e (reify reals) tt)
+
+pub cancel_right : (a b c : ℝ) → 𝟘 < c → a * c ≡ b * c → a ≡ b
+cancel_right a b c c0 h =
+    let nc : c ≢ 𝟘 = ne_of_gt c0 in
+    (let q : a ≡ a * c * c ⁻¹ = field_simp (in_field ℝ ⨾ nc) (reify terms) found tt in q) ∙ ap (λ (x : ℝ). x * c ⁻¹) h ∙ (let q : b * c * c ⁻¹ ≡ b = field_simp (in_field ℝ ⨾ nc) (reify terms) found tt in q)
+
+pub flip_dir : (h : ℝ) → - dir 𝟘 (sg Bool.true * h) ≡ dir 𝟘 (sg Bool.false * h)
+unfolding sg
+flip_dir h = marked (simp push_cast (let z = ↑ℂ h in let i = Complex.I in let q : - (𝟘 + 𝟙 * z * i) ≡ 𝟘 + - 𝟙 * z * i = by_ring (reify terms) tt in q))
+
+pub flip_real : (k : ℝ) → - ↑ℂ (sg Bool.true / k) ≡ ↑ℂ (sg Bool.false / k)
+unfolding sg
+flip_real k = marked (simp push_cast refl) ∙ ap (λ (x : ℝ). ↑ℂ x) (sym (neg-div k 𝟙))
+
+scale_dir : (k b h : ℝ) → ↑ℂ k * dir 𝟘 (b * h) ≡ dir 𝟘 (b * (h * k))
+scale_dir k b h = marked (simp push_cast (let r = ↑ℂ k in let x = ↑ℂ b in let y = ↑ℂ h in let i = Complex.I in let q : r * (𝟘 + x * y * i) ≡ 𝟘 + x * (y * r) * i = by_ring (reify terms) tt in q))
+
+last_dir : (a b s : ℝ) → - (# 2 * ↑ℂ a * dir 𝟘 (b * s)) ≡ ↑ℂ s * dir 𝟘 (- (# 2 * (a * b)))
+last_dir a b s = marked (simp push_cast (let r = ↑ℂ s in let x = ↑ℂ b in let y = ↑ℂ a in let i = Complex.I in let q : - (# 2 * y * (𝟘 + x * r * i)) ≡ r * (𝟘 + - (# 2 * (y * x)) * i) = by_ring (reify terms) tt in q))
+
+bb_dir : (ρ b h : ℝ) → 𝟙 - ↑ℂ ρ * dir 𝟘 (b * h) ≡ dir 𝟙 (- (b * (ρ * h)))
+bb_dir ρ b h = marked (simp push_cast (let r = ↑ℂ ρ in let x = ↑ℂ b in let y = ↑ℂ h in let i = Complex.I in let q : 𝟙 - r * (𝟘 + x * y * i) ≡ 𝟙 + - (x * (r * y)) * i = by_ring (reify terms) tt in q))
+
+gauge_eq : (T : ℝ) (T0 : 𝟘 < T) → gauge T T0 * (𝟙 + T * T) ≡ # 2
+unfolding gauge
+gauge_eq T T0 = let d = 𝟙 + T * T in let nd : d ≢ 𝟘 = ne_of_gt (let q : 𝟘 < 𝟙 + T * T = by_real (mul-pos T0 T0) (reify reals) tt in q) in let q : # 2 / d * d ≡ # 2 = field_simp (in_field ℝ ⨾ nd) (reify terms) found tt in q
+
+mod _ (M : Shape) where
+  -- A zero of dξ is no pole.
+  pub zero_no_pole : (c : ℂ) → ww M c * bb M c ≡ 𝟘 → dd M c ≢ 𝟘
+  zero_no_pole c h e =
+      or_elim (mul-eq-zero.0 h)
+        (λ w. one_ne M ((let u = ↑ℂ M.E in let q : 𝟙 ≡ 𝟙 - u * 𝟘 = by_ring (reify terms) tt in q) ∙ ap (λ (z : ℂ). 𝟙 - ↑ℂ M.E * z) (sym e) ∙ w))
+        (λ b.
+          let r1 : ↑ℂ M.ρ * c ≡ 𝟙 = (let r = ↑ℂ M.ρ in let q : r * c ≡ 𝟙 - (𝟙 - r * c) = by_ring (reify terms) tt in q) ∙ ap (λ (z : ℂ). 𝟙 - z) b ∙ (let q : 𝟙 - 𝟘 ≡ 𝟙 {α = ℂ} = by_ring (reify terms) tt in q) in
+          let g : ↑ℂ (M.ρ * M.s * (M.ρ * M.s) + M.k * M.k) ≡ 𝟘 =
+                marked (simp push_cast (let r = ↑ℂ M.ρ in let s = ↑ℂ M.s in let k = ↑ℂ M.k in let q : r * s * (r * s) + k * k ≡ r * s * (r * s) + k * k * (𝟙 * 𝟙) = by_ring (reify terms) tt in q))
+                ∙ ap (λ (z : ℂ). ↑ℂ M.ρ * ↑ℂ M.s * (↑ℂ M.ρ * ↑ℂ M.s) + ↑ℂ M.k * ↑ℂ M.k * (z * z)) (sym r1)
+                ∙ (let r = ↑ℂ M.ρ in let s = ↑ℂ M.s in let k = ↑ℂ M.k in let q : r * s * (r * s) + k * k * (r * c * (r * c)) ≡ r * r * (s * s + k * k * (c * c)) = by_ring (reify terms) tt in q)
+                ∙ ap (λ (z : ℂ). ↑ℂ M.ρ * ↑ℂ M.ρ * z) e ∙ (let r = ↑ℂ M.ρ in let q : r * r * 𝟘 ≡ 𝟘 = by_ring (reify terms) tt in q) in
+          let t = mul-pos M.ρ0 M.s0 in
+          let h : M.ρ * M.s * (M.ρ * M.s) + M.k * M.k ≡ 𝟘 = ap (λ (z : ℂ). z.re) g in
+          by_real （ h ， mul-pos t t ， mul-pos M.k0 M.k0 ） (reify reals) tt)
+
+  pub height : ℝ
+  height = M.s / M.k
+
+  unfoldable pub pole : Four → Pt
+  pole P = (dir 𝟘 (sg P.1 * height), ↑ℂ (sg P.0 / M.k))
+
+  ratio_height : ratio M ≡ M.ρ * height
+  unfolding ratio height
+  ratio_height = let s = M.s in let k = M.k in let r = M.ρ in let nk : k ≢ 𝟘 = ne_of_gt M.k0 in let q : r * s / k ≡ r * (s / k) = field_simp (in_field ℝ ⨾ nk) (reify terms) found tt in q
+
+  height_eq : height * M.k ≡ M.s
+  unfolding height
+  height_eq = let s = M.s in let k = M.k in let nk : k ≢ 𝟘 = ne_of_gt M.k0 in let q : s / k * k ≡ s = field_simp (in_field ℝ ⨾ nk) (reify terms) found tt in q
+
+  pub height_eq' : ↑ℂ height * ↑ℂ M.k ≡ ↑ℂ M.s
+  height_eq' = marked (simp push_cast refl) ∙ ap (λ (x : ℝ). ↑ℂ x) height_eq
+
+  pub height_pos : 𝟘 < height
+  unfolding height
+  height_pos = div-pos M.s0 M.k0
+
+  pub pole_square : (P : Four) → (pole P).0 * (pole P).0 ≡ ↑ℂ (- (height * height))
+  unfolding pole
+  pole_square P =
+      dir_mul _ _ _ _
+      ∙ ap₂ dir ((let h = height in let a = sg P.1 in let q : 𝟘 * 𝟘 - a * h * (a * h) ≡ - (a * a * (h * h)) = by_ring (reify terms) tt in q) ∙ ap (λ (x : ℝ). - (x * (height * height))) (sg_sq P.1) ∙ (let h = height in let q : - (𝟙 * (h * h)) ≡ - (h * h) = by_ring (reify terms) tt in q))
+          (let x = sg P.1 * height in let q : 𝟘 * x + x * 𝟘 ≡ 𝟘 = by_ring (reify terms) tt in q)
+      ∙ sym (real_dir _)
+
+  pub pole_dd : (P : Four) → dd M (pole P).0 ≡ 𝟘
+  pole_dd P =
+      ap (λ (z : ℂ). ↑ℂ M.s * ↑ℂ M.s + ↑ℂ M.k * ↑ℂ M.k * z) (pole_square P)
+      ∙ ap (λ (x : ℝ). ↑ℂ x * ↑ℂ x + ↑ℂ M.k * ↑ℂ M.k * ↑ℂ (- (height * height))) (sym height_eq)
+      ∙ marked (simp push_cast (let h = ↑ℂ height in let k = ↑ℂ M.k in let q : h * k * (h * k) + k * k * - (h * h) ≡ 𝟘 = by_ring (reify terms) tt in q))
+
+  pub pole_ww : (P : Four) → ww M (pole P).0 ≡ 𝟙
+  pole_ww P = ap (λ (z : ℂ). 𝟙 - ↑ℂ M.E * z) (pole_dd P) ∙ (let e = ↑ℂ M.E in let q : 𝟙 - e * 𝟘 ≡ 𝟙 = by_ring (reify terms) tt in q)
+
+  -- v² = 1/k² at the poles.
+  pub pole_v : (P : Four) → (pole P).1 * (pole P).1 * (↑ℂ M.k * ↑ℂ M.k) ≡ 𝟙
+  unfolding pole
+  pole_v P =
+      marked (simp push_cast refl) ∙ ap (λ (x : ℝ). ↑ℂ x) ((let a = sg P.0 in let k = M.k in let nk : k ≢ 𝟘 = ne_of_gt M.k0 in let q : a / k * (a / k) * (k * k) ≡ a * a = field_simp (in_field ℝ ⨾ nk) (reify terms) found tt in q) ∙ sg_sq P.0)
+      ∙ marked (simp push_cast refl)
+
+  pub pole_on : (P : Four) → Curve M (pole P)
+  pole_on P =
+      let kk : ↑ℂ M.k * ↑ℂ M.k ≢ 𝟘 = mul-ne-zero (k_ne M) (k_ne M) in
+      let cancel : (a b : ℂ) → a * (↑ℂ M.k * ↑ℂ M.k) ≡ b * (↑ℂ M.k * ↑ℂ M.k) → a ≡ b = λ a b h.
+            (let n = ↑ℂ M.k * ↑ℂ M.k in let nn : n ≢ 𝟘 = kk in let q : a ≡ a * n * n ⁻¹ = field_simp (in_field ℂ ⨾ nn) (reify terms) found tt in q) ∙ ap (λ (z : ℂ). z * (↑ℂ M.k * ↑ℂ M.k) ⁻¹) h
+            ∙ (let n = ↑ℂ M.k * ↑ℂ M.k in let nn : n ≢ 𝟘 = kk in let q : b * n * n ⁻¹ ≡ b = field_simp (in_field ℂ ⨾ nn) (reify terms) found tt in q) in
+      cancel _ _ (pole_v P ∙ sym
+        (ap₂ (λ (a b : ℂ). (𝟙 - a) * b * (↑ℂ M.k * ↑ℂ M.k)) (pole_square P) (pole_ww P)
+          ∙ (let t : (𝟙 - ↑ℂ (- (height * height))) * 𝟙 * (↑ℂ M.k * ↑ℂ M.k) ≡ ↑ℂ height * ↑ℂ M.k * (↑ℂ height * ↑ℂ M.k) + ↑ℂ M.k * ↑ℂ M.k =
+                marked (simp push_cast (let h = ↑ℂ height in let k = ↑ℂ M.k in let q : (𝟙 - - (h * h)) * 𝟙 * (k * k) ≡ h * k * (h * k) + k * k = by_ring (reify terms) tt in q)) in t)
+          ∙ ap (λ (z : ℂ). z * z + ↑ℂ M.k * ↑ℂ M.k) height_eq' ∙ sum_one M))
+
+  pub pole_v_ne : (P : Four) → (pole P).1 ≢ 𝟘
+  pole_v_ne P e = one_ne M (sym (pole_v P) ∙ ap (λ (z : ℂ). z * z * (↑ℂ M.k * ↑ℂ M.k)) e ∙ (let k = ↑ℂ M.k in let q : 𝟘 * 𝟘 * (k * k) ≡ 𝟘 = by_ring (reify terms) tt in q))
+
+  pub pole_bb_ne : (P : Four) → bb M (pole P).0 ≢ 𝟘
+  pole_bb_ne P e = zero_no_pole (pole P).0 (ap (λ (z : ℂ). ww M (pole P).0 * z) e ∙ (let w = ww M (pole P).0 in let q : w * 𝟘 ≡ 𝟘 = by_ring (reify terms) tt in q)) (pole_dd P)
+
+  pub pole_inj : (P A : Four) → pole P ≡ pole A → P ≡ A
+  unfolding pole
+  pole_inj P A e =
+      let a : sg P.1 * height ≡ sg A.1 * height = sym (dir_imag 𝟘 _) ∙ ap (λ (o : Pt). o.0.im) e ∙ dir_imag 𝟘 _ in
+      let b : sg P.0 / M.k ≡ sg A.0 / M.k = ap (λ (o : Pt). o.1.re) e in
+      let nk : M.k ≢ 𝟘 = ne_of_gt M.k0 in
+      ap₂ (λ (x y : Bool). (x, y))
+        (sg_inj _ _ ((let u = sg P.0 in let k = M.k in let nk' : k ≢ 𝟘 = nk in let q : u ≡ u / k * k = field_simp (in_field ℝ ⨾ nk') (reify terms) found tt in q) ∙ ap (λ (x : ℝ). x * M.k) b ∙ (let u = sg A.0 in let k = M.k in let nk' : k ≢ 𝟘 = nk in let q : u / k * k ≡ u = field_simp (in_field ℝ ⨾ nk') (reify terms) found tt in q)))
+        (sg_inj _ _ (cancel_right _ _ height height_pos a))
+
+  pub pole_all : (p : Pt) → Curve M p → dd M p.0 ≡ 𝟘 → ∃ λ (P : Four). p ≡ pole P
+  unfolding pole
+  pole_all p cp d =
+      let O : Four = (Bool.true, Bool.true) in
+      let kk : ↑ℂ M.k * ↑ℂ M.k ≢ 𝟘 = mul-ne-zero (k_ne M) (k_ne M) in
+      let c2 : p.0 * p.0 ≡ (pole O).0 * (pole O).0 =
+            (let n = ↑ℂ M.k * ↑ℂ M.k in let nn : n ≢ 𝟘 = kk in let c = p.0 in let s = ↑ℂ M.s in let q : c * c ≡ (s * s + n * (c * c) - s * s) * n ⁻¹ = field_simp (in_field ℂ ⨾ nn) (reify terms) found tt in q)
+            ∙ ap (λ (z : ℂ). (z - ↑ℂ M.s * ↑ℂ M.s) * (↑ℂ M.k * ↑ℂ M.k) ⁻¹) (d ∙ sym (pole_dd O))
+            ∙ (let n = ↑ℂ M.k * ↑ℂ M.k in let nn : n ≢ 𝟘 = kk in let c = (pole O).0 in let s = ↑ℂ M.s in let q : (s * s + n * (c * c) - s * s) * n ⁻¹ ≡ c * c = field_simp (in_field ℂ ⨾ nn) (reify terms) found tt in q) in
+      let v2 : p.1 * p.1 ≡ (pole O).1 * (pole O).1 = cp ∙ ap (λ (z : ℂ). (𝟙 - z) * (𝟙 - ↑ℂ M.E * (↑ℂ M.s * ↑ℂ M.s + ↑ℂ M.k * ↑ℂ M.k * z))) c2 ∙ sym (pole_on O) in
+      let c : ∃ λ (b : Bool). p.0 ≡ dir 𝟘 (sg b * height) = or_elim (two_roots _ _ c2) (λ e. ∣ (Bool.true, e) ∣₁) (λ e. ∣ (Bool.false, e ∙ flip_dir height) ∣₁) in
+      let v : ∃ λ (b : Bool). p.1 ≡ ↑ℂ (sg b / M.k) = or_elim (two_roots _ _ v2) (λ e. ∣ (Bool.true, e) ∣₁) (λ e. ∣ (Bool.false, e ∙ flip_real M.k) ∣₁) in
+      obtain c λ b hb. obtain v λ a ha. ∣ ((a, b), ap₂ (λ (x y : ℂ). (x, y)) hb ha) ∣₁
+
+  pub pole_rate : (P : Four) → rate M P * (↑ℂ M.s * bb M (pole P).0) ≡ - ((pole P).1 * (↑ℂ M.k * ↑ℂ M.k * (# 2 * (pole P).0)))
+  unfolding pole
+  pole_rate P =
+      let T = ratio M in let g = gauge T (ratio_pos M) in
+      let a = sg P.0 in let b = sg P.1 in let h = height in
+      let Th : T ≡ M.ρ * h = ratio_height in
+      let g2 : g * (𝟙 + T * T) ≡ # 2 = gauge_eq T (ratio_pos M) in
+      let s1 : bb M (dir 𝟘 (b * h)) ≡ dir 𝟙 (- (b * T)) = bb_dir M.ρ b h ∙ ap (λ (x : ℝ). dir 𝟙 (- (b * x))) (sym Th) in
+      let s2 : rate M P * (↑ℂ M.s * dir 𝟙 (- (b * T))) ≡ ↑ℂ M.s * dir 𝟘 (- (# 2 * (a * b))) =
+            (let r = rate M P in let s = ↑ℂ M.s in let d = dir 𝟙 (- (b * T)) in let q : r * (s * d) ≡ s * (r * d) = by_ring (reify terms) tt in q)
+            ∙ ap (λ (z : ℂ). ↑ℂ M.s * z) (dir_mul _ _ _ _ ∙ ap₂ dir
+                ((let q : g * (a * T) * 𝟙 - - (g * (a * b)) * - (b * T) ≡ g * (a * T) * (𝟙 - b * b) = by_ring (reify terms) tt in q) ∙ ap (λ (x : ℝ). g * (a * T) * (𝟙 - x)) (sg_sq P.1) ∙ (let q : g * (a * T) * (𝟙 - 𝟙) ≡ 𝟘 = by_ring (reify terms) tt in q))
+                ((let q : g * (a * T) * - (b * T) + - (g * (a * b)) * 𝟙 ≡ - (g * (𝟙 + T * T) * (a * b)) = by_ring (reify terms) tt in q) ∙ ap (λ (x : ℝ). - (x * (a * b))) g2)) in
+      ap (λ (z : ℂ). rate M P * (↑ℂ M.s * z)) s1 ∙ s2 ∙ sym (right a b)
+    where
+      right : (a b : ℝ) → - (↑ℂ (a / M.k) * (↑ℂ M.k * ↑ℂ M.k * (# 2 * dir 𝟘 (b * height)))) ≡ ↑ℂ M.s * dir 𝟘 (- (# 2 * (a * b)))
+      right a b =
+          let e : ↑ℂ (a / M.k) * ↑ℂ M.k ≡ ↑ℂ a = marked (simp push_cast refl) ∙ ap (λ (x : ℝ). ↑ℂ x) (let k = M.k in let nk : k ≢ 𝟘 = ne_of_gt M.k0 in let q : a / k * k ≡ a = field_simp (in_field ℝ ⨾ nk) (reify terms) found tt in q) in
+          (let x = ↑ℂ (a / M.k) in let k = ↑ℂ M.k in let d = dir 𝟘 (b * height) in let q : - (x * (k * k * (# 2 * d))) ≡ - (# 2 * (x * k) * (k * d)) = by_ring (reify terms) tt in q)
+          ∙ ap₂ (λ (u v : ℂ). - (# 2 * u * v)) e (scale_dir M.k b height ∙ ap (λ (x : ℝ). dir 𝟘 (b * x)) height_eq) ∙ last_dir a b M.s

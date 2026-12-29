@@ -1,0 +1,107 @@
+-- The critical offset and the mean number of crossings per revolution, and Theorem 4(a) for the crossing function.
+from crossings.Crossing use always_up, continuous, odd, shift, start, turn, turn_pos
+from crossings.Curves use lon
+from crossings.Number use falls, offset_pos, rises
+from crossings.Secant use Meets, many_turns, steady_turns
+from crossings.Theory use crossing, hc, hs
+from mathlib.Algebra.Arithmetic.Int use ℤ↑
+from mathlib.Algebra.Arithmetic.NatCast use #◌, ℕ↑
+from mathlib.Algebra.Order.Archimedean.Defs use exists_Nat-gt
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos
+from mathlib.Algebra.Order.ZeroLeOne use zero-lt-one
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Finset.Card use ♯◌
+from mathlib.Data.Finset.Defs use Finset
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.NumberTheory.Real.Irrational use Irrational
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, by_em, obtain, subst, suppose_not, sym, ℕ, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+mod Nat where
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le
+  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use cast-pos
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cos-zero, sin, tan, tan-eq-sin-div-cos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use pi-pos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse.Real use arccos, arccos-lt-pi-div-two, arccos_nonneg, arccos_of_one-le, cos-arccos
+
+-- body
+-- The critical offset ξ_c = -G(σ_c) with cos σ_c = tan α₀ / T. For ρ ≤ 1, which is T ≤ tan α₀, the function arccos has the value 0, so
+-- that ξ_c = -G(0) = 0.
+unfoldable pub critical : (e2 α₀ T : ℝ) → ℝ
+critical e2 α₀ T = - crossing e2 α₀ T (Real.arccos (Real.tan α₀ / T))
+
+-- The number (D + 4ξ_c)/(2π) of the paper, where D = lon(2π).
+unfoldable pub mean_number : (e2 α₀ T : ℝ) → ℝ
+mean_number e2 α₀ T = (lon e2 α₀ (# 2 * π) + # 4 * critical e2 α₀ T) / (# 2 * π)
+
+mod _ {e2 α₀ : ℝ} (he : e2 < 𝟙) (a0 : 𝟘 < α₀) (a1 : α₀ < π / # 2) (T : ℝ) (T0 : 𝟘 < T) where
+  abbrev s : 𝟘 < Real.sin α₀
+  s = hs he a0 a1
+
+  abbrev k : 𝟘 < Real.cos α₀
+  k = hc he a0 a1
+
+  tangent : Real.tan α₀ * Real.cos α₀ ≡ Real.sin α₀
+  tangent = ap (λ (y : ℝ). y * Real.cos α₀) (Real.tan-eq-sin-div-cos α₀) ∙ field_simp (in_field ℝ ⨾ ne_of_gt k) (reify terms) found tt
+
+  ratio : T * (Real.tan α₀ / T) ≡ Real.tan α₀
+  ratio = field_simp (in_field ℝ ⨾ ne_of_gt T0) (reify terms) found tt
+
+  tan_pos : 𝟘 < Real.tan α₀
+  tan_pos = suppose_not λ n. by_real （ tangent ， s ， (let u : 𝟘 ≤ - Real.tan α₀ = by_real n (reify reals) tt in u) ✕ k ） (reify reals) tt
+
+  pub critical_zero : T ≤ Real.tan α₀ → critical e2 α₀ T ≡ 𝟘
+  unfolding critical
+  critical_zero l =
+      let q : 𝟙 ≤ Real.tan α₀ / T = suppose_not λ n. by_real （ ratio ， l ， (let u : 𝟘 < 𝟙 - Real.tan α₀ / T = by_real n (reify reals) tt in u) ✕ T0 ） (reify reals) tt in
+      by_real (ap (crossing e2 α₀ T) (Real.arccos_of_one-le q) ∙ start he s k T) (reify reals) tt
+
+  -- The critical point for ρ > 1.
+  pub critical_point : Real.tan α₀ < T → (𝟘 < Real.arccos (Real.tan α₀ / T) × Real.arccos (Real.tan α₀ / T) < π / # 2)
+      × T * Real.cos α₀ * Real.cos (Real.arccos (Real.tan α₀ / T)) ≡ Real.sin α₀
+  critical_point l =
+      let q = Real.tan α₀ / T in
+      let q0 : 𝟘 < q = div-pos tan_pos T0 in
+      let q1 : q < 𝟙 = suppose_not λ n. by_real （ ratio ， l ， (let u : 𝟘 ≤ q - 𝟙 = by_real n (reify reals) tt in u) ✕ T0 ） (reify reals) tt in
+      let v : Real.cos (Real.arccos q) ≡ q = Real.cos-arccos (by_real q0 (reify reals) tt) (le_of_lt q1) in
+      let nz : Real.arccos q ≢ 𝟘 = λ w. by_real （ sym v ∙ ap Real.cos w ∙ Real.cos-zero ， q1 ） (reify reals) tt in
+      ((by_real （ Real.arccos_nonneg q ， nz ） (reify reals) tt, Real.arccos-lt-pi-div-two.1 q0),
+        by_real （ ap (λ (x : ℝ). T * Real.cos α₀ * x) v ， ap (λ (x : ℝ). Real.cos α₀ * x) ratio ， tangent ） (reify reals) tt)
+
+  -- Theorem 4(a).
+  pub turns : Irrational (lon e2 α₀ (# 2 * π) / (# 2 * π)) → (ε : ℝ) → 𝟘 < ε → ∃ λ (n₀ : ℕ). (n : ℕ) → n₀ ≤ n → (ξ σ₀ : ℝ)
+      → ∃ λ (S : Finset ℝ). Meets (crossing e2 α₀ T) ξ σ₀ (σ₀ + # 2 * π * ℕ↑ n) S × ∣ ℕ↑ (♯ S) - ℕ↑ n * mean_number e2 α₀ T ∣ ≤ ℕ↑ n * ε
+  unfolding mean_number
+  turns irr ε ε0 =
+      by_em (T ≤ Real.tan α₀)
+        (λ l.
+          let z = critical_zero l in
+          let steady : T * Real.cos α₀ ≤ Real.sin α₀ = by_real （ tangent ， (let u : 𝟘 ≤ Real.tan α₀ - T = by_real l (reify reals) tt in u) ✕ k ） (reify reals) tt in
+          obtain (exists_Nat-gt (𝟙 / ε)) λ n₀ h₀.
+            ∣ (n₀, λ n hn ξ σ₀.
+              let big : 𝟙 / ε < ℕ↑ {R = ℝ} n = by_real （ h₀ ， (Nat.cast-le {α = ℝ}).1 hn ） (reify reals) tt in
+              let g : 𝟘 < ℕ↑ {R = ℝ} n - 𝟙 / ε = by_real big (reify reals) tt in
+              let e : 𝟙 / ε * ε ≡ 𝟙 = field_simp (in_field ℝ ⨾ ne_of_gt ε0) (reify terms) found tt in
+              let n0 : 0 < n = (Nat.cast-pos {α = ℝ}).0 (by_real （ big ， div-pos (zero-lt-one {α = ℝ}) ε0 ） (reify reals) tt) in
+              obtain (steady_turns (crossing e2 α₀ T) (lon e2 α₀ (# 2 * π)) ξ σ₀ n (continuous he s k T) (unfold turn in turn_pos he s k T)
+                  (always_up he s k T T0 steady) (unfold turn in shift he s k T) n0) λ S hS.
+                let m : (lon e2 α₀ (# 2 * π) + # 4 * critical e2 α₀ T) / (# 2 * π) ≡ lon e2 α₀ (# 2 * π) / (# 2 * π) =
+                      ap (λ (x : ℝ). x / (# 2 * π)) (by_real z (reify reals) tt) in
+                ∣ (S, (hS.0, by_real （ hS.1 ， ap (λ (x : ℝ). ℕ↑ n * x) m ， g ✕ ε0 ， e ） (reify reals) tt)) ∣₁) ∣₁)
+        λ n'.
+          let l : Real.tan α₀ < T = by_real n' (reify reals) tt in
+          let c = Real.arccos (Real.tan α₀ / T) in
+          let p = critical_point l in
+          let small : c < π = by_real （ p.0.1 ， Real.pi-pos ） (reify reals) tt in
+          many_turns (crossing e2 α₀ T) c (lon e2 α₀ (# 2 * π)) (critical e2 α₀ T) (continuous he s k T) p.0.0 small (unfold turn in turn_pos he s k T)
+            (unfold critical in offset_pos he s k T T0 c p.0.0 p.0.1 p.1) (unfold turn in shift he s k T)
+            (unfold critical in by_real tt (reify reals) tt) (unfold critical in odd he s k T c)
+            (falls he s k T T0 c p.0.0 p.0.1 p.1) (rises he s k T T0 c p.0.0 p.0.1 p.1) irr ε ε0

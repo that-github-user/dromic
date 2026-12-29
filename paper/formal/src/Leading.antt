@@ -1,0 +1,140 @@
+-- The leading part of the difference of the longitudes is ε q with q = S σ. The rest is smaller by the factor ε.
+from crossings.Azimuth use d_S₀, d_S₁, d_arc, ex_is
+unfoldable from crossings.Azimuth use S₀, S₁, S₂, arc, sine
+from crossings.Chain use smooth0, smooth1, smooth2
+unfoldable from crossings.Chain use A₀, A₁, A₂
+from crossings.Chord use Core
+unfoldable from crossings.Chord use first, size
+from crossings.Derivatives use Weight
+unfoldable from crossings.Derivatives use core₁, core₂
+from crossings.Latitudes use Inside, Latitudes, Smooth, cont_part, cosine_low, cosine_top
+unfoldable from crossings.Latitudes use moment, zone
+unfoldable from crossings.Moments use chord
+from crossings.Reduction use eps, tiny
+unfoldable from crossings.Reduction use full, rest, unit
+from crossings.Sizes use chord_is, half_arc
+from crossings.Turn use D_g₀, D_g₁, inside₂
+unfoldable from crossings.Turn use cosine, ex, ey, g₀, g₁, g₂
+from crossings.Under use congr_open
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use interval_integral-integral-add, interval_integral-integral-const-mul, ∫⟨◌⋯◌⟩
+from mathlib.Prelude.Base use -◌, ap, ap₂, fun_ext, sym, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌⁻¹, ◌∙◌, ◌≡◌, ◌≤◌, ⟨◌⟩, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, terms
+from mathlib.Topology.Defs.Basic use Continuous
+mod Continuous where
+  pub from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.Continuous use interval_integrable
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use const-mul
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, unique
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use mul
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use sin
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse.Real use arccos, sin-arccos
+
+-- body
+unfoldable pub q₀ : Latitudes → ℝ → ℝ
+q₀ P ω = S₀ P ω * arc P ω
+
+unfoldable pub q₁ : Latitudes → ℝ → ℝ
+q₁ P ω = S₁ P ω * arc P ω + S₀ P ω * S₀ P ω
+
+unfoldable pub q₂ : Latitudes → ℝ → ℝ
+q₂ P ω = S₂ P ω * arc P ω + # 3 * (S₀ P ω * S₁ P ω)
+
+mod _ (P : Latitudes) where
+  pub moment_split : (h k h₁ k₁ : ℝ → ℝ) (l : ℝ → ℝ) {B B' : ℝ} → Smooth h h₁ B → Smooth k k₁ B' → (c : ℝ) → ((z : ℝ) → l z ≡ c * h z + k z) → (M : Core) {C : ℝ} → Inside P C
+      → moment P l M C ≡ c * moment P h M C + moment P k M C
+  unfolding moment
+  moment_split h k h₁ k₁ l Sh Sk c is M {C} o =
+      let u : Continuous λ (τ : ℝ). h (zone P C τ) * M.c C τ = cont_part P Sh M o in
+      let v : Continuous λ (τ : ℝ). k (zone P C τ) * M.c C τ = cont_part P Sk M o in
+      ap (λ (f : ℝ → ℝ). ∫⟨ 𝟘 ⋯ 𝟙 ⟩ f) (fun_ext λ τ. ap (λ (r : ℝ). r * M.c C τ) (is (zone P C τ)) ∙ (let q : (c * h (zone P C τ) + k (zone P C τ)) * M.c C τ ≡ c * (h (zone P C τ) * M.c C τ) + k (zone P C τ) * M.c C τ = by_real tt (reify reals) tt in q))
+        ∙ interval_integral-integral-add (Continuous.interval_integrable (Continuous.const-mul u c) 𝟘 𝟙) (Continuous.interval_integrable v 𝟘 𝟙)
+        ∙ ap (λ (r : ℝ). r + ∫⟨ 𝟘 ⋯ 𝟙 ⟩ λ τ. k (zone P C τ) * M.c C τ) (interval_integral-integral-const-mul c (λ (τ : ℝ). h (zone P C τ) * M.c C τ))
+
+  mod _ {f : ℝ} (f0 : 𝟘 < f) (f1 : f ≤ 𝟙 / # 290) {ω : ℝ} (o : Inside P (cosine P ω)) where
+    abbrev F : Weight (eps f) (tiny f)
+    F = full f0 f1
+
+    abbrev R : Weight 𝟘 (tiny f)
+    R = rest f0 f1
+
+    pub s₀ : A₀ F P (cosine P ω) ≡ eps f * A₀ unit P (cosine P ω) + A₀ R P (cosine P ω)
+    unfolding A₀ F R full rest unit
+    s₀ = moment_split _ _ _ _ _ (smooth0 unit) (smooth0 R) (eps f) (λ z. by_real tt (reify reals) tt) first o
+
+    s₁ : A₁ F P (cosine P ω) ≡ eps f * A₁ unit P (cosine P ω) + A₁ R P (cosine P ω)
+    unfolding A₁ F R full rest unit
+    s₁ = moment_split _ _ _ _ _ (smooth1 unit) (smooth1 R) (eps f) (λ z. by_real tt (reify reals) tt) core₁ o
+
+    s₂ : A₂ F P (cosine P ω) ≡ eps f * A₂ unit P (cosine P ω) + A₂ R P (cosine P ω)
+    unfolding A₂ F R full rest unit
+    s₂ = moment_split _ _ _ _ _ (smooth2 unit) (smooth2 R) (eps f) (λ z. by_real tt (reify reals) tt) core₂ o
+
+  mod _ {ω : ℝ} (o : Inside P (cosine P ω)) where
+    pub d_q₀ : HasDerivAt (q₀ P) (q₁ P ω) ω
+    unfolding q₀ q₁
+    d_q₀ = HasDerivAt.mul (d_S₀ P o) (d_arc P o)
+
+    pub d_q₁ : HasDerivAt (q₁ P) (q₂ P ω) ω
+    unfolding q₁ q₂
+    d_q₁ = HasDerivAt.congr_deriv (HasDerivAt.add (HasDerivAt.mul (d_S₁ P o) (d_arc P o)) (HasDerivAt.mul (d_S₀ P o) (d_S₀ P o))) (by_real tt (reify reals) tt)
+
+  -- σ = sin σ · (σ / sin σ)
+  pub arc_is : {ω : ℝ} → Inside P (cosine P ω) → arc P ω ≡ sine P ω * chord (cosine P ω)
+  arc_is {ω} o =
+      let C = cosine P ω in
+      let low = cosine_low P o in let top = cosine_top P o in let h = half_arc C low top in
+      let e2 : # 2 * (Real.arccos C / # 2) ≡ Real.arccos C = by_real tt (reify reals) tt in
+      let e : Real.arccos C ≡ Real.sin (Real.arccos C) * chord C = sym e2 ∙ chord_is h.0 h.1 ∙ ap₂ (λ (x y : ℝ). Real.sin x * chord y) e2 h.2 in
+      let s : Real.sin (Real.arccos C) ≡ sine P ω = unfold sine in (Real.sin-arccos C ∙ ap (λ (r : ℝ). √ (𝟙 - r)) (let q : C ^ₙ 2 ≡ C * C = by_ring (reify terms) tt in q)) in
+      unfold arc in (e ∙ ap (λ (r : ℝ). r * chord C) s)
+
+  -- q = S σ = x σ / sin σ
+  pub q₀_is : {ω : ℝ} → Inside P (cosine P ω) → q₀ P ω ≡ ex P ω * chord (cosine P ω)
+  unfolding q₀
+  q₀_is {ω} o =
+      let C = cosine P ω in
+      ap (λ (r : ℝ). S₀ P ω * r) (arc_is o) ∙ (let q : S₀ P ω * (sine P ω * chord C) ≡ S₀ P ω * sine P ω * chord C = by_real tt (reify reals) tt in q) ∙ ap (λ (r : ℝ). r * chord C) (ex_is P o)
+
+  -- The weight 1 gives q = S σ.
+  pub unit₀ : {ω : ℝ} → Inside P (cosine P ω) → g₀ P unit ω ≡ q₀ P ω
+  unfolding g₀ A₀ moment first unit
+  unit₀ {ω} o =
+      let C = cosine P ω in
+      let one : ∫⟨ 𝟘 ⋯ 𝟙 ⟩ (λ (τ : ℝ). 𝟙 * (size C τ) ⁻¹) ≡ chord C = unfold chord in (ap (λ (f : ℝ → ℝ). ∫⟨ 𝟘 ⋯ 𝟙 ⟩ f) (fun_ext λ τ. by_real tt (reify reals) tt)) in
+      ap (λ (r : ℝ). ex P ω * r) one ∙ sym (q₀_is o)
+
+  pub unit₁ : P.s + P.t ≢ 𝟘 → {ω : ℝ} → 𝟘 < ω → ω < # 2 * π → g₁ P unit ω ≡ q₁ P ω
+  unit₁ ne {ω} a b = HasDerivAt.unique (D_g₀ P unit (inside₂ P ne a b)) (congr_open a b (d_q₀ (inside₂ P ne a b)) λ y l r. unit₀ (inside₂ P ne l r))
+
+  pub unit₂ : P.s + P.t ≢ 𝟘 → {ω : ℝ} → 𝟘 < ω → ω < # 2 * π → g₂ P unit ω ≡ q₂ P ω
+  unit₂ ne {ω} a b = HasDerivAt.unique (D_g₁ P unit (inside₂ P ne a b)) (congr_open a b (d_q₁ (inside₂ P ne a b)) λ y l r. unit₁ ne l r)
+
+  mod _ (ne : P.s + P.t ≢ 𝟘) {f : ℝ} (f0 : 𝟘 < f) (f1 : f ≤ 𝟙 / # 290) {ω : ℝ} (a : 𝟘 < ω) (b : ω < # 2 * π) where
+    pub part₀ : g₀ P (full f0 f1) ω ≡ eps f * q₀ P ω + g₀ P (rest f0 f1) ω
+    part₀ =
+        let e : g₀ P (full f0 f1) ω ≡ eps f * g₀ P unit ω + g₀ P (rest f0 f1) ω = unfold g₀ in (by_real (ap (λ (r : ℝ). ex P ω * r) (s₀ f0 f1 (inside₂ P ne a b))) (reify reals) tt) in
+        e ∙ ap (λ (r : ℝ). eps f * r + g₀ P (rest f0 f1) ω) (unit₀ (inside₂ P ne a b))
+
+    pub part₁ : g₁ P (full f0 f1) ω ≡ eps f * q₁ P ω + g₁ P (rest f0 f1) ω
+    part₁ =
+        let e : g₁ P (full f0 f1) ω ≡ eps f * g₁ P unit ω + g₁ P (rest f0 f1) ω = unfold g₁ in
+              (by_real （ ap (λ (r : ℝ). ey P ω * r) (s₀ f0 f1 (inside₂ P ne a b)) ， ap (λ (r : ℝ). ex P ω * ex P ω * r) (s₁ f0 f1 (inside₂ P ne a b)) ） (reify reals) tt) in
+        e ∙ ap (λ (r : ℝ). eps f * r + g₁ P (rest f0 f1) ω) (unit₁ ne a b)
+
+    pub part₂ : g₂ P (full f0 f1) ω ≡ eps f * q₂ P ω + g₂ P (rest f0 f1) ω
+    part₂ =
+        let e : g₂ P (full f0 f1) ω ≡ eps f * g₂ P unit ω + g₂ P (rest f0 f1) ω = unfold g₂ in
+              (by_real （ ap (λ (r : ℝ). ex P ω * r) (s₀ f0 f1 (inside₂ P ne a b)) ， ap (λ (r : ℝ). ex P ω * ey P ω * r) (s₁ f0 f1 (inside₂ P ne a b)) ， ap (λ (r : ℝ). ex P ω * ex P ω * ex P ω * r) (s₂ f0 f1 (inside₂ P ne a b)) ） (reify reals) tt) in
+        e ∙ ap (λ (r : ℝ). eps f * r + g₂ P (rest f0 f1) ω) (unit₂ ne a b)

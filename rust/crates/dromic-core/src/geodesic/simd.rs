@@ -5,6 +5,10 @@
 //! so LLVM fully inlines every operation into the `#[target_feature]` dispatch wrapper in
 //! [`crate::simd::dispatch`].
 //!
+//! `geodesic::batch`, `geodesic::matrix` and `geodesic::polygon` use the inverse kernels of this
+//! module for flattenings outside of `0 < f <= 1/290` only. For those in between, WGS84 included,
+//! `geodesic::inverse_samples` solves the inverse problem without iteration.
+//!
 //! Guarantees:
 //! - 100% safe Rust (`#![deny(unsafe_code)]`), `#![no_std]` compatible.
 //! - `< 15 nanometers` max error vs GeographicLib / `pyproj.Geod` (typically `< 1 nanometer`)
@@ -21,6 +25,8 @@
 use core::f64::consts::PI;
 
 use crate::constants::{DEG2RAD, RAD2DEG};
+use crate::geodesic::direct_sample::{DirectSeries, direct_sample};
+use crate::geodesic::inverse_samples::{InverseSeries, Point};
 use crate::geodesic::scalar::{GeodesicEllipsoid, WGS84_GEOD};
 use crate::simd::SimdF64;
 use crate::simd::math::{
@@ -35,6 +41,8 @@ pub const ELL_WGS84: u8 = 0;
 pub const ELL_SPHERE: u8 = 1;
 /// Specialization tag: general oblate or prolate ellipsoid (`|f| <= 0.01`).
 pub const ELL_CUSTOM: u8 = 2;
+/// Specialization tag: `0 < f <= 1/290`, solved without iteration by `geodesic::inverse_samples`.
+pub(crate) const ELL_EARTH: u8 = 3;
 
 /// Inverse mode tag: compute `(azi1, azi2, s12)`.
 pub const MODE_BOTH: u8 = 0;
@@ -44,6 +52,14 @@ pub const MODE_DIST: u8 = 1;
 pub const MODE_AZI: u8 = 2;
 /// Inverse mode tag: compute `(big_s12, 0.0, s12)` (distance and Karney signed area `S12`).
 pub const MODE_DIST_AREA: u8 = 3;
+/// Inverse mode tag: compute sine and cosine of `azi1`, and `s12`.
+pub(crate) const MODE_START: u8 = 4;
+/// Inverse mode tag: compute azimuths, distance, arc length, reduced length, scales, and `S12`.
+pub(crate) const MODE_ALL: u8 = 5;
+/// Inverse mode tag: compute distance and its slopes.
+pub(crate) const MODE_DIST_SLOPES: u8 = 6;
+/// Inverse mode tag: compute azimuths and distance, and the slopes of all three.
+pub(crate) const MODE_SLOPES: u8 = 7;
 
 /// Maximum lockstep Newton iterations in SIMD before falling back to scalar bisection.
 const MAX_SIMD_ITERS: usize = 6;
@@ -138,7 +154,8 @@ pub struct PrecompGeodVertex {
 pub struct PrecompGeodDirectStart {
     /// Whether `|lat1| <= 90` and `lon1` is finite.
     pub valid: bool,
-    /// Whether this start point qualifies for the SIMD fast path (`|lat1| <= 89.9 && |lon1| <= 360`).
+    /// Whether this start point qualifies for the SIMD fast path (`|lat1| <= 89.9 && |lon1| <= 360`,
+    /// on WGS84 at all latitudes).
     pub fast: bool,
     /// Original start latitude in degrees.
     pub lat1: f64,
@@ -171,8 +188,12 @@ pub(crate) fn wrap180_fast_simd<S: SimdF64>(deg: S) -> S {
 /// TwoSum longitude addition `lo1 + dlon_deg` wrapped to `[-180, 180)` with canonical `+0.0`.
 #[inline(always)]
 pub(crate) fn add_lon_wrap180_simd<S: SimdF64>(lo1: S, dlon_deg: S) -> S {
-    let b = wrap180_fast_simd(lo1);
-    let d = wrap180_fast_simd(dlon_deg);
+    sum_wrap180_simd(wrap180_fast_simd(lo1), wrap180_fast_simd(dlon_deg))
+}
+
+/// `b + d` with a single rounding, wrapped to `[-180, 180)`, for sums of at most a few turns.
+#[inline(always)]
+pub(crate) fn sum_wrap180_simd<S: SimdF64>(b: S, d: S) -> S {
     let s = b.add(d);
     let v = s.sub(b);
     let err = b.sub(s.sub(v)).add(d.sub(v));
@@ -248,7 +269,7 @@ fn one_minus_inv_a1_simd<S: SimdF64>(eps: S, eps2: S) -> S {
 /// Uses `1 / (1 +- eps) = (1 -+ eps) * (1 + eps^2) * (1 + eps^4) + O(eps^8)` (`eps^8 <= 4.5e-19`),
 /// exact to `< 0.5 ULP` across all oblate and prolate ellipsoids with `|f| <= 0.01`.
 #[inline(always)]
-fn a1m1_a2m1_simd<S: SimdF64>(eps: S, eps2: S, eps4: S) -> (S, S) {
+pub(crate) fn a1m1_a2m1_simd<S: SimdF64>(eps: S, eps2: S, eps4: S) -> (S, S) {
     let one = S::splat(1.0);
     let p_even = one.add(eps2).mul(one.add(eps4));
 
@@ -268,7 +289,7 @@ fn a1m1_a2m1_simd<S: SimdF64>(eps: S, eps2: S, eps4: S) -> (S, S) {
 
 /// Evaluates Karney `C1[1..=6]` in SIMD from precomputed powers `eps..=eps^6`.
 #[inline(always)]
-fn c1f_simd<S: SimdF64>(eps: S, eps2: S, eps3: S, eps4: S, eps5: S, eps6: S) -> [S; 6] {
+pub(crate) fn c1f_simd<S: SimdF64>(eps: S, eps2: S, eps3: S, eps4: S, eps5: S, eps6: S) -> [S; 6] {
     [
         eps.mul(eps2.fma(
             eps2.fma(S::splat(-1.0 / 32.0), S::splat(3.0 / 16.0)),
@@ -287,7 +308,7 @@ fn c1f_simd<S: SimdF64>(eps: S, eps2: S, eps3: S, eps4: S, eps5: S, eps6: S) -> 
 
 /// Evaluates Karney reverted distance series `C1p[1..=6]` in SIMD.
 #[inline(always)]
-fn c1pf_simd<S: SimdF64>(eps: S, eps2: S, eps3: S, eps4: S, eps5: S, eps6: S) -> [S; 6] {
+pub(crate) fn c1pf_simd<S: SimdF64>(eps: S, eps2: S, eps3: S, eps4: S, eps5: S, eps6: S) -> [S; 6] {
     [
         eps.mul(eps2.fma(
             eps2.fma(S::splat(205.0 / 1536.0), S::splat(-9.0 / 32.0)),
@@ -311,7 +332,7 @@ fn c1pf_simd<S: SimdF64>(eps: S, eps2: S, eps3: S, eps4: S, eps5: S, eps6: S) ->
 /// zero cancellation and eliminates an entire 6-term Clenshaw pair on every Newton iteration.
 #[inline(always)]
 #[allow(clippy::too_many_arguments)]
-fn d_series_simd<S: SimdF64>(
+pub(crate) fn d_series_simd<S: SimdF64>(
     a1: S,
     a2: S,
     eps: S,
@@ -407,8 +428,73 @@ fn clenshaw_cos_odd_simd<S: SimdF64>(cosx: S, ar: S, c: &[S; 6]) -> S {
     cosx.mul(y0.sub(y1))
 }
 
+/// Constants of the area between a geodesic and the equator.
+#[derive(Copy, Clone)]
+pub(crate) struct AreaSeries<'a> {
+    pub(crate) ep2: f64,
+    /// `a^2 e^2`
+    pub(crate) a2e2: f64,
+    pub(crate) c2: f64,
+    pub(crate) c4x: &'a [f64; 21],
+}
+
+impl<'a> AreaSeries<'a> {
+    #[inline(always)]
+    pub(crate) fn new(ell: &'a GeodesicEllipsoid) -> Self {
+        Self {
+            ep2: ell.ep2,
+            a2e2: ell.a * ell.a * ell.e2,
+            c2: ell.c2,
+            c4x: &ell.c4x,
+        }
+    }
+}
+
+/// Area between the equator and a geodesic to the east (Karney 2013, Eqs. (59) and (63)), positive
+/// in the north.
+///
+/// The arguments are sine and cosine of the azimuth at the equator, of the arcs from the equator to
+/// both end points, and of the arc between them.
 #[inline(always)]
-fn a3f_simd<S: SimdF64>(a3x: &[f64; 6], eps: S, eps2: S, eps4: S) -> S {
+pub(crate) fn area_simd<S: SimdF64>(
+    [salp0, calp0]: [S; 2],
+    [ssig1, csig1, ssig2, csig2]: [S; 4],
+    [ssig12, csig12]: [S; 2],
+    series: &AreaSeries<'_>,
+) -> S {
+    let (zero, one, two) = (S::splat(0.0), S::splat(1.0), S::splat(2.0));
+    let k2 = calp0.mul(calp0).mul(S::splat(series.ep2));
+    let d_eps = two.mul(one.add(one.add(k2).sqrt())).add(k2);
+    let le_zero = csig12.cmp_le(zero);
+    let one_p_cs = S::select(le_zero, one, one.add(csig12));
+    let inv_pair = one.div(d_eps.mul(one_p_cs));
+    let eps = k2.mul(one_p_cs.mul(inv_pair));
+    let inv_1p_cs = d_eps.mul(inv_pair);
+
+    let e2 = eps.mul(eps);
+    let e3 = e2.mul(eps);
+    let e4 = e2.mul(e2);
+    let e5 = e4.mul(eps);
+    let c4 = c4f_simd(series.c4x, eps, e2, e3, e4, e5);
+
+    let ar1_h = csig1.sub(ssig1).mul(csig1.add(ssig1));
+    let ar1 = ar1_h.add(ar1_h);
+    let ar2_h = csig2.sub(ssig2).mul(csig2.add(ssig2));
+    let ar2 = ar2_h.add(ar2_h);
+    let b41 = clenshaw_cos_odd_simd(csig1, ar1, &c4);
+    let b42 = clenshaw_cos_odd_simd(csig2, ar2, &c4);
+    let a4 = S::splat(series.a2e2).mul(calp0).mul(salp0);
+    let s12_series = a4.mul(b42.sub(b41));
+
+    let s_neg = csig1.mul(one.sub(csig12)).add(ssig12.mul(ssig1));
+    let s_pos = ssig12.mul(csig1.mul(ssig12).mul(inv_1p_cs).add(ssig1));
+    let salp12 = calp0.mul(salp0).mul(S::select(le_zero, s_neg, s_pos));
+    let calp12 = salp0.mul(salp0).add(calp0.mul(calp0).mul(csig1.mul(csig2)));
+    S::splat(series.c2).fma(atan2_rad_simd(salp12, calp12), s12_series)
+}
+
+#[inline(always)]
+pub(crate) fn a3f_simd<S: SimdF64>(a3x: &[f64; 6], eps: S, eps2: S, eps4: S) -> S {
     let p01 = eps.fma(S::splat(a3x[1]), S::splat(a3x[0]));
     let p23 = eps.fma(S::splat(a3x[3]), S::splat(a3x[2]));
     let p45 = eps.fma(S::splat(a3x[5]), S::splat(a3x[4]));
@@ -417,7 +503,14 @@ fn a3f_simd<S: SimdF64>(a3x: &[f64; 6], eps: S, eps2: S, eps4: S) -> S {
 
 /// Evaluates Karney `C3[1..=5]` via Estrin's scheme from precomputed `c3x`.
 #[inline(always)]
-fn c3f_simd<S: SimdF64>(c3x: &[f64; 15], eps: S, eps2: S, eps3: S, eps4: S, eps5: S) -> [S; 5] {
+pub(crate) fn c3f_simd<S: SimdF64>(
+    c3x: &[f64; 15],
+    eps: S,
+    eps2: S,
+    eps3: S,
+    eps4: S,
+    eps5: S,
+) -> [S; 5] {
     let r0_01 = eps.fma(S::splat(c3x[1]), S::splat(c3x[0]));
     let r0_23 = eps.fma(S::splat(c3x[3]), S::splat(c3x[2]));
     let r0 = eps4.fma(S::splat(c3x[4]), eps2.fma(r0_23, r0_01));
@@ -444,6 +537,59 @@ fn c3f_simd<S: SimdF64>(c3x: &[f64; 15], eps: S, eps2: S, eps3: S, eps4: S, eps5
 // Direct SIMD Lane Kernels (Sphere + Ellipsoid + Hoisted 1 -> K)
 // ---------------------------------------------------------------------------
 
+/// What a direct problem finds out about the geodesic, for the slopes of its results.
+#[derive(Copy, Clone)]
+pub(crate) struct Course<S> {
+    /// Sine and cosine of the azimuth at the start and at the equator
+    pub(crate) azi1: [S; 2],
+    pub(crate) azi0: [S; 2],
+    /// Sine and cosine of the reduced latitudes of both ends
+    pub(crate) beta: [[S; 2]; 2],
+    /// `k^2 = e'^2 cos(azi0)^2` and Karney's small parameter `eps` that belongs to it
+    pub(crate) k2: S,
+    pub(crate) eps: S,
+    /// Sine and cosine of the arcs from the equator to both ends
+    pub(crate) sigma: [[S; 2]; 2],
+    /// Arc between both ends, and its sine and cosine
+    pub(crate) sigma12: S,
+    pub(crate) turn12: [S; 2],
+}
+
+impl<S: SimdF64> Course<S> {
+    #[inline(always)]
+    fn splat(x: f64) -> Self {
+        let x = S::splat(x);
+        Self {
+            azi1: [x; 2],
+            azi0: [x; 2],
+            beta: [[x; 2]; 2],
+            k2: x,
+            eps: x,
+            sigma: [[x; 2]; 2],
+            sigma12: x,
+            turn12: [x; 2],
+        }
+    }
+}
+
+impl Course<f64> {
+    /// The same geodesic in all lanes.
+    #[inline(always)]
+    pub(crate) fn in_all_lanes<S: SimdF64>(&self) -> Course<S> {
+        let two = |x: [f64; 2]| [S::splat(x[0]), S::splat(x[1])];
+        Course {
+            azi1: two(self.azi1),
+            azi0: two(self.azi0),
+            beta: [two(self.beta[0]), two(self.beta[1])],
+            k2: S::splat(self.k2),
+            eps: S::splat(self.eps),
+            sigma: [two(self.sigma[0]), two(self.sigma[1])],
+            sigma12: S::splat(self.sigma12),
+            turn12: two(self.turn12),
+        }
+    }
+}
+
 /// Evaluates one SIMD vector of direct geodesic problems (`(lat2, lon2, azi2, ok_mask)`).
 ///
 /// Specializes at compile time over `ELL_KIND`:
@@ -458,26 +604,56 @@ pub fn direct_lanes_simd<S: SimdF64, const ELL_KIND: u8>(
     s12: S,
     params: &GeodSimdParams,
 ) -> (S, S, S, S::Mask) {
-    let zero = S::splat(0.0);
-    let one = S::splat(1.0);
+    let limit = longest_direct::<ELL_KIND>(params);
+    let ([lat2, lon2, azi2], ok, _) =
+        direct_course_simd::<S, ELL_KIND>(lat1, lon1, azi1, s12, limit, params);
+    (lat2, lon2, azi2, ok)
+}
 
-    let max_s12_val = if ELL_KIND == ELL_WGS84 {
+/// Largest latitude in degrees of a start that vectors of lanes can have in the direct problem. The
+/// formulas for WGS84 hold up to the poles.
+#[inline(always)]
+const fn highest_start(is_wgs84: bool) -> f64 {
+    if is_wgs84 { 90.0 } else { 89.9 }
+}
+
+/// Length in meters up to which vectors of lanes give the results of the direct problem.
+#[inline(always)]
+pub(crate) fn longest_direct<const ELL_KIND: u8>(params: &GeodSimdParams) -> f64 {
+    if ELL_KIND == ELL_WGS84 {
         GeodSimdParams::WGS84.max_direct_s12
     } else {
         params.max_direct_s12
-    };
+    }
+}
+
+/// The results of [`direct_lanes_simd`], and the course of the geodesics.
+///
+/// Lanes with lengths beyond `limit` are left out.
+#[inline(always)]
+pub(crate) fn direct_course_simd<S: SimdF64, const ELL_KIND: u8>(
+    lat1: S,
+    lon1: S,
+    azi1: S,
+    s12: S,
+    limit: f64,
+    params: &GeodSimdParams,
+) -> ([S; 3], S::Mask, Course<S>) {
+    let zero = S::splat(0.0);
+    let one = S::splat(1.0);
     let m_in = S::mask_and(
         S::mask_and(
-            lat1.abs().cmp_le(S::splat(89.9)),
+            lat1.abs()
+                .cmp_le(S::splat(highest_start(ELL_KIND == ELL_WGS84))),
             lon1.abs().cmp_le(S::splat(360.0)),
         ),
         S::mask_and(
             azi1.abs().cmp_le(S::splat(360.0)),
-            S::mask_and(s12.cmp_ne(zero), s12.abs().cmp_le(S::splat(max_s12_val))),
+            S::mask_and(s12.cmp_ne(zero), s12.abs().cmp_le(S::splat(limit))),
         ),
     );
     if !S::any_true(m_in) {
-        return (zero, zero, zero, m_in);
+        return ([zero; 3], m_in, Course::splat(0.0));
     }
 
     let (lat1_s, lon1_s, azi1_s, s12_s) = if S::all_true(m_in) {
@@ -492,6 +668,17 @@ pub fn direct_lanes_simd<S: SimdF64, const ELL_KIND: u8>(
     };
 
     let (salp1, calp1) = sincosd_simd(azi1_s);
+    if ELL_KIND == ELL_WGS84 {
+        let p = Point::new(lat1_s, lon1_s, &InverseSeries::WGS84);
+        return direct_sample(
+            [p.s, p.c],
+            lon1_s,
+            [salp1, calp1],
+            s12_s,
+            m_in,
+            &DirectSeries::WGS84,
+        );
+    }
     let (sphi1, cphi1) = sincosd_lat_simd(lat1_s);
 
     if ELL_KIND == ELL_SPHERE {
@@ -602,8 +789,19 @@ pub fn direct_1tok_lanes_simd<S: SimdF64, const ELL_KIND: u8>(
     let cbet1 = S::splat(start.cbet1);
     let lon1_w = S::splat(start.lon1_w);
 
+    if ELL_KIND == ELL_WGS84 {
+        let ([lat2, lon2, azi2], ok, _) = direct_sample(
+            [sbet1, cbet1],
+            lon1_w,
+            [salp1, calp1],
+            s12_s,
+            m_in,
+            &DirectSeries::WGS84,
+        );
+        return (lat2, lon2, azi2, ok);
+    }
     if ELL_KIND == ELL_SPHERE {
-        return direct_sphere_from_trig::<S>(
+        let ([lat2, lon2, azi2], ok, _) = direct_sphere_from_trig::<S>(
             sbet1,
             cbet1,
             lon1_w,
@@ -614,6 +812,7 @@ pub fn direct_1tok_lanes_simd<S: SimdF64, const ELL_KIND: u8>(
             params.a,
             params.inv_a,
         );
+        return (lat2, lon2, azi2, ok);
     }
 
     let csig1_raw_0 = calp1.mul(cbet1);
@@ -660,10 +859,11 @@ pub fn direct_1tok_lanes_simd<S: SimdF64, const ELL_KIND: u8>(
         &params.c3x
     };
 
-    direct_ellipsoid_core::<S>(
+    let ([lat2, lon2, azi2], ok, _) = direct_ellipsoid_core::<S>(
         sbet1, cbet1, ssig1, csig1, lon1_w, salp1, calp1, s12_s, m_r2, f_val, f1_val, b_val,
         inv_b_val, ep2_val, a3x, c3x,
-    )
+    );
+    (lat2, lon2, azi2, ok)
 }
 
 #[inline(always)]
@@ -678,7 +878,7 @@ fn direct_sphere_from_trig<S: SimdF64>(
     m_in: S::Mask,
     a_val: f64,
     inv_a: f64,
-) -> (S, S, S, S::Mask) {
+) -> ([S; 3], S::Mask, Course<S>) {
     let zero = S::splat(0.0);
     let one = S::splat(1.0);
 
@@ -718,7 +918,17 @@ fn direct_sphere_from_trig<S: SimdF64>(
     );
     let lon2 = add_lon_wrap180_simd(lon1, omg12.mul(S::splat(RAD2DEG)));
     let azi2 = atan2d_wrap360_simd(salp0, calp0.mul(csig2));
-    (lat2, lon2, azi2, ok)
+    let course = Course {
+        azi1: [salp1, calp1],
+        azi0: [salp0, calp0],
+        beta: [[sbet1, cbet1], [sbet2, cbet2]],
+        k2: zero,
+        eps: zero,
+        sigma: [[ssig1, csig1], [ssig2, csig2]],
+        sigma12: sig12,
+        turn12: [ssig12, csig12],
+    };
+    ([lat2, lon2, azi2], ok, course)
 }
 
 #[inline(always)]
@@ -740,7 +950,7 @@ fn direct_ellipsoid_core<S: SimdF64>(
     ep2_val: f64,
     a3x: &[f64; 6],
     c3x: &[f64; 15],
-) -> (S, S, S, S::Mask) {
+) -> ([S; 3], S::Mask, Course<S>) {
     let one = S::splat(1.0);
     let two = S::splat(2.0);
     let f1 = S::splat(f1_val);
@@ -826,7 +1036,17 @@ fn direct_ellipsoid_core<S: SimdF64>(
     let lat2 = atan2d_lat_simd(sbet2, f1.mul(cbet2));
     let lon2 = add_lon_wrap180_simd(lon1, lam12.mul(S::splat(RAD2DEG)));
     let azi2 = atan2d_wrap360_simd(salp0, calp0.mul(csig2));
-    (lat2, lon2, azi2, ok)
+    let course = Course {
+        azi1: [salp1, calp1],
+        azi0: [salp0, calp0],
+        beta: [[sbet1, cbet1], [sbet2, cbet2]],
+        k2,
+        eps,
+        sigma: [[ssig1, csig1], [ssig2, csig2]],
+        sigma12: sig12,
+        turn12: [ssig12, csig12],
+    };
+    ([lat2, lon2, azi2], ok, course)
 }
 
 // ---------------------------------------------------------------------------
@@ -1694,34 +1914,18 @@ fn inverse_ellipsoid_core<S: SimdF64, const ELL_KIND: u8, const MODE: u8>(
         let ssig12 = ssig1.fnmadd(csig2, csig1.mul(ssig2)).max(zero);
         let csig12 = csig1.fma(csig2, ssig1.mul(ssig2));
 
-        let k2 = calp0.mul(calp0).mul(ep2);
-        let d_eps = two.mul(one.add(one.add(k2).sqrt())).add(k2);
-        let le_zero = csig12.cmp_le(zero);
-        let one_p_cs = S::select(le_zero, one, one.add(csig12));
-        let inv_pair = one.div(d_eps.mul(one_p_cs));
-        let eps = k2.mul(one_p_cs.mul(inv_pair));
-        let inv_1p_cs = d_eps.mul(inv_pair);
-
-        let e2 = eps.mul(eps);
-        let e3 = e2.mul(eps);
-        let e4 = e2.mul(e2);
-        let e5 = e4.mul(eps);
-        let c4 = c4f_simd(c4x, eps, e2, e3, e4, e5);
-
-        let ar1_h = csig1.sub(ssig1).mul(csig1.add(ssig1));
-        let ar1 = ar1_h.add(ar1_h);
-        let ar2_h = csig2.sub(ssig2).mul(csig2.add(ssig2));
-        let ar2 = ar2_h.add(ar2_h);
-        let b41 = clenshaw_cos_odd_simd(csig1, ar1, &c4);
-        let b42 = clenshaw_cos_odd_simd(csig2, ar2, &c4);
-        let a4 = S::splat(a_val * a_val * e2_val).mul(calp0).mul(salp0);
-        let s12_series = a4.mul(b42.sub(b41));
-
-        let s_neg = csig1.mul(one.sub(csig12)).add(ssig12.mul(ssig1));
-        let s_pos = ssig12.mul(csig1.mul(ssig12).mul(inv_1p_cs).add(ssig1));
-        let salp12 = calp0.mul(salp0).mul(S::select(le_zero, s_neg, s_pos));
-        let calp12 = salp0.mul(salp0).add(calp0.mul(calp0).mul(csig1.mul(csig2)));
-        let total = S::splat(c2_val).fma(atan2_rad_simd(salp12, calp12), s12_series);
+        let area = AreaSeries {
+            ep2: ep2_val,
+            a2e2: a_val * a_val * e2_val,
+            c2: c2_val,
+            c4x,
+        };
+        let total = area_simd(
+            [salp0, calp0],
+            [ssig1, csig1, ssig2, csig2],
+            [ssig12, csig12],
+            &area,
+        );
         let neg_area = mask_xor::<S>(lonsign0_neg, latsign_neg);
         let big_s12 = S::select(neg_area, total.neg(), total).add(zero);
         return (big_s12, zero, s12, done);
@@ -1739,6 +1943,9 @@ fn inverse_ellipsoid_core<S: SimdF64, const ELL_KIND: u8, const MODE: u8>(
         let ca1_0 = S::select(swapp, f_calp2, f_calp1);
         let sa1 = S::select(lonsign0_neg, sa1_0.neg(), sa1_0);
         let ca1 = S::select(ca_neg, ca1_0.neg(), ca1_0);
+        if MODE == MODE_START {
+            return (sa1, ca1, s12, done);
+        }
         let a1 = atan2d_wrap360_simd(sa1, ca1);
 
         let a2 = if MODE == MODE_BOTH {
@@ -1832,6 +2039,7 @@ pub(crate) fn precompute_direct_start_simd<S: SimdF64>(
     lat1: f64,
     lon1: f64,
     ell: &GeodesicEllipsoid,
+    is_wgs84: bool,
 ) -> PrecompGeodDirectStart {
     let valid = lat1.abs() <= 90.0 && lon1.is_finite();
     if !valid {
@@ -1845,7 +2053,7 @@ pub(crate) fn precompute_direct_start_simd<S: SimdF64>(
             cbet1: f64::NAN,
         };
     }
-    let fast = lat1.abs() <= 89.9 && lon1.abs() <= 360.0;
+    let fast = lat1.abs() <= highest_start(is_wgs84) && lon1.abs() <= 360.0;
     if !fast {
         return PrecompGeodDirectStart {
             valid: true,
@@ -1857,11 +2065,16 @@ pub(crate) fn precompute_direct_start_simd<S: SimdF64>(
             cbet1: 1.0,
         };
     }
-    let (sp, cp) = sincosd_lat_simd(S::splat(lat1));
-    let (sb, cb) = if ell.is_sphere {
-        (sp, cp)
+    let (sb, cb) = if is_wgs84 {
+        let p = Point::new(S::splat(lat1), S::splat(lon1), &InverseSeries::WGS84);
+        (p.s, p.c)
     } else {
-        norm2_simd(sp.mul(S::splat(ell.f1)), cp)
+        let (sp, cp) = sincosd_lat_simd(S::splat(lat1));
+        if ell.is_sphere {
+            (sp, cp)
+        } else {
+            norm2_simd(sp.mul(S::splat(ell.f1)), cp)
+        }
     };
     let lw = wrap180_fast_simd(S::splat(lon1));
     let mut buf = [0.0_f64; 8];

@@ -1,0 +1,162 @@
+-- Near a hole the runner may have to go around it many times, but the sum of its increments stays bounded. This gives one bound for all starting points
+-- near the hole, and with compactness one bound for all points of the surface.
+from crossings.Everywhere use Good, close_room, re_bound, way_box
+from crossings.Geom use Geom, Pt
+unfoldable from crossings.Geom use Close
+from crossings.Runner use can_less, can_step
+unfoldable from crossings.Runner use Can, Way
+from crossings.Spread use spread
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_of_nonneg, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos
+from mathlib.Analysis.Normed.Group.Basic use norm-add-le, norm-neg, norm-pos_iff, norm-sub-le, norm-zero, norm_nonneg
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.Normed.Ring.Basic use norm-mul
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use le_total
+from mathlib.Order.Defs.PartialOrder use le_refl, le_trans, ne_of_gt
+from mathlib.Prelude.Base use -◌, Mere, ap, ap₂, min, obtain, obtain₂, or_elim, subst, sym, ∃, ∃₂, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, field_simp, found, in_field, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Casts use push_cast
+from mathlib.SolverAdapter.Shut use marked
+from std.Path use subst₂
+mod Complex where
+  pub from mathlib.Analysis.Complex.Exponential.Complex use exp, exp-add, exp-ne-zero, norm-exp-sub-one-le
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm_real
+  pub from mathlib.Analysis.Complex.Trigonometric.Complex use norm-exp
+  pub from mathlib.Analysis.SpecialFunctions.Complex.Log.Complex use exp-log, log
+mod Real where
+  pub from mathlib.Analysis.Complex.Exponential.Real use exp-lt-one_iff
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+
+-- body
+pub close_self : {δ : ℝ} (y : Pt) → 𝟘 < δ → Close δ y y
+unfolding Close
+close_self {δ} y d0 =
+    let r : (a : ℂ) → ‖ a - a ‖ < δ = λ a. by_real （ ap (λ (z : ℂ). ‖ z ‖) (let q : a - a ≡ 𝟘 = by_ring (reify terms) tt in q) ， norm-zero {E = ℂ} ， d0 ） (reify reals) tt in
+    (r y.0, r y.1)
+
+pub zero_times : (s : ℂ) → (𝟘 * s).re ≡ 𝟘
+zero_times s = simp complex_simps (by_real tt (reify reals) tt)
+
+pub minus_zero : (a s : ℂ) → ((a - 𝟘) * s).re ≡ (a * s).re
+minus_zero a s = simp complex_simps (by_real tt (reify reals) tt)
+
+zero_minus : (a s : ℂ) → ((𝟘 - a) * s).re ≡ (- a * s).re
+zero_minus a s = simp complex_simps (by_real tt (reify reals) tt)
+
+-- A property of the points of the punctured unit disc that does not change nearby holds for all of them if it holds for one.
+pub punctured : (R : ℂ → Type 0) ⦃mR : (x : ℂ) → Mere (R x)⦄
+    → ((x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < 𝟙 → ∃ λ (δ : ℝ). 𝟘 < δ × ((x' x'' : ℂ) → 𝟘 < ‖ x' ‖ → ‖ x' ‖ < 𝟙 → 𝟘 < ‖ x'' ‖ → ‖ x'' ‖ < 𝟙 → ‖ x' - x ‖ < δ → ‖ x'' - x ‖ < δ → R x' → R x''))
+    → (x₁ x₂ : ℂ) → 𝟘 < ‖ x₁ ‖ → ‖ x₁ ‖ < 𝟙 → 𝟘 < ‖ x₂ ‖ → ‖ x₂ ‖ < 𝟙 → R x₁ → R x₂
+punctured R loc x₁ x₂ p₁ l₁ p₂ l₂ r =
+    let a = Complex.log x₁ in let b = Complex.log x₂ in
+    let ea : Complex.exp a ≡ x₁ = Complex.exp-log (norm-pos_iff.0 p₁) in
+    let eb : Complex.exp b ≡ x₂ = Complex.exp-log (norm-pos_iff.0 p₂) in
+    let na : a.re < 𝟘 = Real.exp-lt-one_iff.0 (subst (λ (z : ℝ). z < 𝟙) (sym (ap (λ (z : ℂ). ‖ z ‖) ea) ∙ Complex.norm-exp a) l₁) in
+    let nb : b.re < 𝟘 = Real.exp-lt-one_iff.0 (subst (λ (z : ℝ). z < 𝟙) (sym (ap (λ (z : ℂ). ‖ z ‖) eb) ∙ Complex.norm-exp b) l₂) in
+    let w = b - a in
+    let p : ℝ → ℂ = λ t. Complex.exp (a + ↑ℂ t * w) in
+    let pre : (t : ℝ) → (a + ↑ℂ t * w).re ≡ (𝟙 - t) * a.re + t * b.re = λ t. path_re a b t in
+    let p0 : (t : ℝ) → 𝟘 < ‖ p t ‖ = λ t. norm-pos_iff.1 (Complex.exp-ne-zero _) in
+    let p1 : (t : ℝ) → 𝟘 ≤ t → t ≤ 𝟙 → ‖ p t ‖ < 𝟙 = λ t t0 t1.
+          subst (λ (z : ℝ). z < 𝟙) (sym (Complex.norm-exp _)) (Real.exp-lt-one_iff.1 (rw (pre t)
+            (or_elim (le_total (𝟙 / # 2) t)
+              (λ h. by_real （ (let j : 𝟘 ≤ 𝟙 - t = by_real t1 (reify reals) tt in j) ✕ (let j : 𝟘 < - a.re = by_real na (reify reals) tt in j) ， (let j : 𝟘 < t = by_real h (reify reals) tt in j) ✕ (let j : 𝟘 < - b.re = by_real nb (reify reals) tt in j) ） (reify reals) tt)
+              (λ h. by_real （ (let j : 𝟘 < 𝟙 - t = by_real h (reify reals) tt in j) ✕ (let j : 𝟘 < - a.re = by_real na (reify reals) tt in j) ， t0 ✕ (let j : 𝟘 < - b.re = by_real nb (reify reals) tt in j) ） (reify reals) tt)))) in
+    subst R ((ap Complex.exp (let q : a + ↑ℂ 𝟙 * (b - a) ≡ b = marked (simp push_cast (by_ring (reify terms) tt)) in q)) ∙ eb)
+      (spread 𝟙 (λ t. R (p t))
+        (subst R (sym (ap Complex.exp (let q : a + ↑ℂ 𝟘 * (b - a) ≡ a = marked (simp push_cast (by_ring (reify terms) tt)) in q) ∙ ea)) r)
+        (λ t t0 t1. obtain (loc (p t) (p0 t) (p1 t t0 t1)) λ δ h.
+          let n = ‖ w ‖ + 𝟙 in
+          let n0 : 𝟘 < n = by_real (norm_nonneg w) (reify reals) tt in
+          let m = min (δ / # 2) 𝟙 in
+          let m0 : 𝟘 < m = by_real h.0 (reify reals) tt in
+          let near : (u : ℝ) → ∣ u - t ∣ < m / n → ‖ p u - p t ‖ < δ = λ u k.
+                let z = ↑ℂ (u - t) * w in
+                let nz : ‖ z ‖ < m = by_real （ norm-mul (↑ℂ (u - t)) w ， ap (λ (y : ℝ). y * ‖ w ‖) (Complex.norm_real (u - t) ∙ Real.norm-eq-abs (u - t)) ， (let q : m / n * n ≡ m = field_simp (in_field ℝ ⨾ ne_of_gt n0) (reify terms) found tt in q)
+                      ， (let j : 𝟘 < m / n - ∣ u - t ∣ = by_real k (reify reals) tt in j) ✕ n0 ， (let j : 𝟘 ≤ ∣ u - t ∣ = by_real tt (reify reals) tt in j) ） (reify reals) tt in
+                let e : p u - p t ≡ p t * (Complex.exp z - 𝟙) =
+                      ap (λ (y : ℂ). y - p t) (ap Complex.exp (let q : a + ↑ℂ u * w ≡ a + ↑ℂ t * w + ↑ℂ (u - t) * w = marked (simp push_cast (by_ring (reify terms) tt)) in q) ∙ Complex.exp-add _ _)
+                      ∙ (let x = p t in let y = Complex.exp z in let q : x * y - x ≡ x * (y - 𝟙) = by_ring (reify terms) tt in q) in
+                let k' : ‖ Complex.exp z - 𝟙 ‖ ≤ # 2 * ‖ z ‖ = (let j : ‖ z ‖ ≤ 𝟙 = by_real nz (reify reals) tt in Complex.norm-exp-sub-one-le j) in
+                rw (e, norm-mul (p t) (Complex.exp z - 𝟙)) (by_real （ k' ， nz ， (let j : 𝟘 ≤ 𝟙 - ‖ p t ‖ = by_real (p1 t t0 t1) (reify reals) tt in j) ✕ (norm_nonneg (Complex.exp z - 𝟙)) ） (reify reals) tt) in
+          ∣ (m / n, (div-pos m0 n0, λ u v u0 u1 v0 v1 ku kv ru. h.1 (p u) (p v) (p0 u) (p1 u u0 u1) (p0 v) (p1 v v0 v1) (near u ku) (near v kv) ru)) ∣₁)
+        𝟙 (by_real tt (reify reals) tt) (le_refl 𝟙))
+  where
+    path_re : (a b : ℂ) (t : ℝ) → (a + ↑ℂ t * (b - a)).re ≡ (𝟙 - t) * a.re + t * b.re
+    path_re a b t = simp complex_simps (by_real tt (reify reals) tt)
+
+mod _ (S : Geom) (An : S.Pole.carrier → Type 0) (T : Pt → Type 0) (K₁ c : ℝ) (c0 : 𝟘 < c) (hc : (A : S.Pole.carrier) → An A → ‖ S.s A ‖ ≤ c) where
+  -- Near x in the hole i the runner reaches the target, with a bound for the depth relative to E.
+  abbrev Around : S.Gap.carrier → ℝ → ℂ → Type 0
+  Around i M x = ∃ λ (δ : ℝ). 𝟘 < δ × ((u : ℂ) → 𝟘 < ‖ u ‖ → ‖ u ‖ < 𝟙 → Close δ (S.χ i x) (S.χ i u) → Can S An T K₁ M (S.E i u) (S.χ i u))
+
+  e_bound : (i : S.Gap.carrier) (u : ℂ) → ‖ u ‖ < 𝟙 → (A : S.Pole.carrier) → An A → (S.E i u * S.s A).re ≤ c
+  e_bound i u l A m = by_real （ re_bound (S.E i u) (S.s A) c (hc A m) ， (S.hole i).small u l ， (let j : 𝟘 < 𝟙 - ‖ S.E i u ‖ = by_real （ (S.hole i).small u l ， l ） (reify reals) tt in j) ✕ c0 ） (reify reals) tt
+
+  around_moves : (i : S.Gap.carrier) (M : ℝ) → c ≤ M → (x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < 𝟙
+      → ∃ λ (δ : ℝ). 𝟘 < δ × ((x' x'' : ℂ) → 𝟘 < ‖ x' ‖ → ‖ x' ‖ < 𝟙 → 𝟘 < ‖ x'' ‖ → ‖ x'' ‖ < 𝟙 → ‖ x' - x ‖ < δ → ‖ x'' - x ‖ < δ → Around i M x' → Around i M x'')
+  unfolding Can
+  around_moves i M cM x x0 x1 =
+      let H = S.hole i in
+      obtain₂ (S.box (S.χ i x) (H.ins x x0 x1)) λ ε₀ f₀ h. obtain₂ (H.flow x x0 x1) λ ε g k.
+        let r = min ε₀ ε / # 8 in
+        let r0 : 𝟘 < r = by_real （ h.0 ， k.0 ） (reify reals) tt in
+        obtain (h.2 r r0) λ δ₁ hδ.
+          let inv : (u : ℂ) → 𝟘 < ‖ u ‖ → ‖ u ‖ < 𝟙 → Close δ₁ (S.χ i x) (S.χ i u) → ∃ λ (a : ℂ). ‖ a ‖ < r × g a ≡ u = λ u u0 u1 cu.
+                obtain (hδ.1 (S.χ i u) (H.ins u u0 u1) cu) λ a ha.
+                  let la : ‖ a ‖ < ε = by_real （ ha.0 ， r0 ） (reify reals) tt in
+                  let v = k.3 a la in
+                  ∣ (a, (ha.0, (S.alone i i (g a) u v.0 v.1 u0 u1 (S.agree k.1 h.1 la ha.1 ∙ ha.2)).1)) ∣₁ in
+          obtain (H.near x x0 x1 δ₁ hδ.0) λ δ hd.
+            ∣ (δ, (hd.0, λ x' x'' p' l' p'' l'' d' d'' ar.
+                obtain (inv x' p' l' (hd.1 x' d')) λ a ha. obtain ar λ δ₀ can.
+                  let la : ‖ a ‖ < ε = by_real （ ha.0 ， r0 ） (reify reals) tt in
+                  obtain (S.close k.1 la δ₀ can.0) λ η₀ hη. obtain (close_room (hd.1 x'' d'')) λ δ' rm.
+                    ∣ (δ', (rm.0, λ u u0 u1 cu.
+                        obtain (inv u u0 u1 (rm.1 (S.χ i u) cu)) λ b hb.
+                          let lb : ‖ b ‖ < ε = by_real （ hb.0 ， r0 ） (reify reals) tt in
+                          can_step S An c (min η₀ r) c0 hc (by_real （ hη.0 ， r0 ） (reify reals) tt)
+                            (λ A m. le_trans (e_bound i u u1 A m) cM)
+                            (a - b) λ w hw.
+                              let n1 : ‖ a - b + w ‖ < # 3 * r = by_real （ norm-add-le (a - b) w ， norm-sub-le a b ， ha.0 ， hb.0 ， hw ） (reify reals) tt in
+                              let law : ‖ a + w ‖ < ε = by_real （ norm-add-le a w ， ha.0 ， hw ， r0 ） (reify reals) tt in
+                              let e1 : S.χ i (g (b + (a - b + w))) ≡ S.χ i (g (a + w)) = ap (λ (z : ℂ). S.χ i (g z)) (let q : b + (a - b + w) ≡ a + w = by_ring (reify terms) tt in q) in
+                              let v = k.3 (a + w) law in
+                              let vb = k.3 b lb in
+                              let ez : a - b + w + S.E i u - S.E i (g (a + w)) ≡ 𝟘 =
+                                    ap₂ (λ (y z : ℂ). a - b + w + y - z) (ap (S.E i) (sym hb.1) ∙ vb.2) v.2 ∙ (let o = S.E i x in let q : a - b + w + (o + b) - (o + (a + w)) ≡ 𝟘 = by_ring (reify terms) tt in q) in
+                              ∣ (S.E i (g (a + w)), ∣ (M, ∣ (S.χ i (g (a + w)), ∣ (r, (r0,
+                                subst₂ (λ (o o' : Pt). Way S c r o (a - b + w) o') (ap (S.χ i) hb.1) e1 (way_box S (S.shift b k.1 lb) (by_real （ n1 ， hb.0 ， r0 ） (reify reals) tt)),
+                                (λ A m.
+                                  let s = S.s A in
+                                  (le_trans (e_bound i (g (a + w)) v.1 A m) cM,
+                                  by_real （ ap (λ (z : ℂ). (z * s).re) ez ， zero_times s ） (reify reals) tt)),
+                                can.1 (g (a + w)) v.0 v.1 (subst (λ (o : ℂ). Close δ₀ (S.χ i o) (S.χ i (g (a + w)))) ha.1 (hη.1 w (by_real hw (reify reals) tt))))) ∣₁) ∣₁) ∣₁) ∣₁)) ∣₁)) ∣₁
+
+  -- All points near the hole have a common bound.
+  pub gaps : ((y : Pt) → y ∈ S.Y → Good S An T K₁ c c0 hc y) → (i : S.Gap.carrier) → ∃₂ λ (K δ : ℝ). 𝟘 < δ × ((x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < δ → 𝟘 ≤ K × Can S An T K₁ K 𝟘 (S.χ i x))
+  unfolding Can
+  gaps good i =
+      let H = S.hole i in
+      let x₁ = ↑ℂ (𝟙 / # 2) in
+      let n1 : ‖ x₁ ‖ ≡ 𝟙 / # 2 = Complex.norm_real (𝟙 / # 2) ∙ Real.norm-eq-abs (𝟙 / # 2) ∙ abs_of_nonneg (by_real tt (reify reals) tt) in
+      let p1 : 𝟘 < ‖ x₁ ‖ = by_real n1 (reify reals) tt in
+      let l1 : ‖ x₁ ‖ < 𝟙 = by_real n1 (reify reals) tt in
+      obtain₂ (good (S.χ i x₁) (H.ins x₁ p1 l1)) λ K δ₂ g.
+        let M = K + c in
+        let cM : c ≤ M = by_real g.1 (reify reals) tt in
+        let first : Around i M x₁ = ∣ (δ₂, (g.0, λ u u0 u1 cu.
+              can_less S An (λ A m. by_real （ minus_zero (S.E i u) (S.s A) ， e_bound i u u1 A m ） (reify reals) tt) (g.2 (S.χ i u) (H.ins u u0 u1) cu))) ∣₁ in
+        ∣ (M + c, ∣ (𝟙, (by_real tt (reify reals) tt, λ x x0 x1.
+            (by_real （ g.1 ， c0 ） (reify reals) tt,
+              obtain (punctured (Around i M) (around_moves i M cM) x₁ x p1 l1 x0 x1 first) λ δ can.
+                can_less S An (λ A m. by_real （ zero_minus (S.E i x) (S.s A) ， re_bound (- S.E i x) (S.s A) c (hc A m) ， norm-neg (S.E i x) ， H.small x x1 ， (let j : 𝟘 < 𝟙 - ‖ - S.E i x ‖ = by_real （ norm-neg (S.E i x) ， H.small x x1 ， x1 ） (reify reals) tt in j) ✕ c0 ） (reify reals) tt)
+                  (can.1 x x0 x1 (close_self (S.χ i x) can.0))))) ∣₁) ∣₁

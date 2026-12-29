@@ -1,0 +1,150 @@
+-- Two points are moved together. If one lies deep in the disc at a pole and the other one lies outside of this disc, then they can be moved to the discs
+-- at two different poles.
+from crossings.Bigstep use Free, free_car, free_in
+from crossings.Bounded use cost
+from crossings.Everywhere use close_less, re_bound
+from crossings.Geom use Geom, Pt
+unfoldable from crossings.Geom use Close
+from crossings.Lift use nonzero_times
+from crossings.Polygon use Car, avoids_append, car_append, car_none, total_append
+unfoldable from crossings.Polygon use Avoids, total
+from crossings.Runner use nexp, times_one
+unfoldable from crossings.Runner use Can, Keeps
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_of_nonneg, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos
+from mathlib.Analysis.Normed.Group.Basic use norm-pos_iff
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use Set
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_refl, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, min, obtain, obtain₂, refl, subst, suppose_not, sym, ∃, ∃₂, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, field_simp, found, in_field, terms, ◌✕◌, ◌⨾◌
+from std.List use List, [], ◌++◌
+mod Complex where
+  pub from mathlib.Analysis.Complex.Exponential.Complex use exp
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm_real
+mod Real where
+  pub from mathlib.Analysis.Complex.Exponential.Real use exp, exp-le-one_iff, exp-lt-exp, exp-pos, exp-zero
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+  pub from mathlib.Analysis.SpecialFunctions.Log.Basic.Real use exp-log, log, log-pos
+mod Set where
+  pub from mathlib.Data.Set.Countable.Set use Countable
+
+-- body
+mod _ (S : Geom) where
+  -- z lies in the disc at P, with a coordinate of modulus less than ρ.
+  abbrev pub In : S.Pole.carrier → ℝ → Pt → Type 0
+  In P ρ z = ∃ λ (x : ℂ). 𝟘 < ‖ x ‖ × ‖ x ‖ < ρ × S.Ψ P x ≡ z
+
+  pub in_surface : {P : S.Pole.carrier} {ρ : ℝ} {z : Pt} → ρ ≤ # 2 → In P ρ z → z ∈ S.Y
+  in_surface {P} l i = obtain i λ x h. subst (λ (y : Pt). y ∈ S.Y) h.2 ((S.disc P).ins x h.0 (by_real （ h.1 ， l ） (reify reals) tt))
+
+  -- The points of the surface near a point of a disc lie in the disc.
+  pub open_disc : (P : S.Pole.carrier) (ρ : ℝ) (y : Pt) → ρ ≤ # 2 → In P ρ y → ∃ λ (δ : ℝ). 𝟘 < δ × ((z : Pt) → z ∈ S.Y → Close δ y z → In P ρ z)
+  open_disc P ρ y l i =
+      obtain i λ x h.
+        let D = S.disc P in
+        let x2 : ‖ x ‖ < # 2 = by_real （ h.1 ， l ） (reify reals) tt in
+        let ny = ne_of_gt h.0 in
+        let L = Real.log (ρ / ‖ x ‖) in
+        let e : ρ / ‖ x ‖ * ‖ x ‖ ≡ ρ = field_simp (in_field ℝ ⨾ ny) (reify terms) found tt in
+        let big : 𝟙 < ρ / ‖ x ‖ = suppose_not λ n. by_real （ e ， h.1 ， (let j : 𝟘 ≤ 𝟙 - ρ / ‖ x ‖ = by_real n (reify reals) tt in j) ✕ h.0 ） (reify reals) tt in
+        let b0 : 𝟘 < ‖ S.s P ‖ = norm-pos_iff.1 D.fast in
+        let ε' = L / ‖ S.s P ‖ in
+        let ε0 : 𝟘 < ε' = div-pos (Real.log-pos big) b0 in
+        let ee : Real.exp (ε' * ‖ S.s P ‖) ≡ ρ / ‖ x ‖ = ap Real.exp (let q : L / ‖ S.s P ‖ * ‖ S.s P ‖ ≡ L = field_simp (in_field ℝ ⨾ ne_of_gt b0) (reify terms) found tt in q) ∙ Real.exp-log (by_real big (reify reals) tt) in
+        let F = D.flow x ε' h.0 (rw ee (by_real （ e ， l ） (reify reals) tt)) in
+        obtain₂ (S.box (S.Ψ P x) (D.ins x h.0 x2)) λ ε f k. obtain (k.2 ε' ε0) λ δ hδ.
+          ∣ (δ, (hδ.0, λ z mz cz. obtain (hδ.1 z mz (subst (λ (o : Pt). Close δ o z) (sym h.2) cz)) λ a ha.
+              ∣ (x * Complex.exp (a * S.s P), (nonzero_times S x (a * S.s P) h.0,
+                  (let m : (a * S.s P).re < ε' * ‖ S.s P ‖ = by_real （ re_bound a (S.s P) ‖ S.s P ‖ (le_refl _) ， (let j : 𝟘 < ε' - ‖ a ‖ = by_real ha.0 (reify reals) tt in j) ✕ b0 ） (reify reals) tt in
+                   let v = Real.exp-lt-exp.1 m in
+                   by_real （ nexp x (a * S.s P) ， ap (λ (o : ℝ). o * ‖ x ‖) ee ， e ， (let j : 𝟘 < Real.exp (ε' * ‖ S.s P ‖) - Real.exp (a * S.s P).re = by_real v (reify reals) tt in j) ✕ h.0 ） (reify reals) tt),
+                  S.agree F k.1 ha.0 ha.1 ∙ ha.2)) ∣₁)) ∣₁
+
+  -- Both points are moved along one polygon that avoids W, and end in a pair with the property R.
+  abbrev pub Moved : Set ℂ → ℂ → Pt → Pt → (Pt → Pt → Type 0) → Type 0
+  Moved W k y y' R = ∃ λ (hs : List ℂ). Avoids W k hs × (k + total hs ∈ W → ⊥) × ∃₂ λ (z z' : Pt). R z z' × Car S hs y z × Car S hs y' z'
+
+  pub moved_none : {W : Set ℂ} {k : ℂ} {y y' : Pt} {R : Pt → Pt → Type 0} → (k ∈ W → ⊥) → R y y' → Moved W k y y' R
+  unfolding total Avoids
+  moved_none {W} {k} {y} {y'} nk r = ∣ ([], (tt, (λ m. nk (subst (λ (o : ℂ). o ∈ W) (let q : k + 𝟘 ≡ k = by_ring (reify terms) tt in q) m)), ∣ (y, ∣ (y', (r, car_none S y, car_none S y')) ∣₁) ∣₁)) ∣₁
+
+  pub moved_swap : {W : Set ℂ} {k : ℂ} {y y' : Pt} {R : Pt → Pt → Type 0} → Moved W k y y' R → Moved W k y' y (λ z z'. R z' z)
+  moved_swap m = obtain m λ hs h. obtain₂ h.2 λ z z' g. ∣ (hs, (h.0, h.1, ∣ (z', ∣ (z, (g.0, g.2, g.1)) ∣₁) ∣₁)) ∣₁
+
+  pub moved_then : {W : Set ℂ} {k : ℂ} {y y' : Pt} {R R' : Pt → Pt → Type 0} → Free S W k y → Free S W k y' → Moved W k y y' R
+      → ((k' : ℂ) (z z' : Pt) → (k' ∈ W → ⊥) → Free S W k' z → Free S W k' z' → R z z' → Moved W k' z z' R') → Moved W k y y' R'
+  moved_then {W} {k} f f' m step =
+      obtain m λ hs h. obtain₂ h.2 λ z z' g. obtain (step (k + total hs) z z' h.1 (free_car S hs f g.1) (free_car S hs f' g.2) g.0) λ hs' h'. obtain₂ h'.2 λ o o' g'.
+        ∣ (hs ++ hs', (avoids_append W k hs hs' h.0 h'.0,
+            (λ m. h'.1 (subst (λ (y : ℂ). y ∈ W) (ap (λ (z : ℂ). k + z) (total_append hs hs') ∙ (let x = total hs in let y = total hs' in let q : k + (x + y) ≡ k + x + y = by_ring (reify terms) tt in q)) m)),
+            ∣ (o, ∣ (o', (g'.0, car_append S hs hs' g.1 g'.1, car_append S hs hs' g.2 g'.2)) ∣₁) ∣₁)) ∣₁
+
+  -- The runner moves to its target while the other point stays in its disc.
+  runs : {T : Pt → Type 0} {A : S.Pole.carrier} {K : ℝ} {W : Set ℂ} {k : ℂ} {e o : Pt} → Can S (λ Q. Q ≡ A) T 𝟘 K 𝟘 e → Set.Countable W → (k ∈ W → ⊥) → Free S W k e → In A (Real.exp (- K)) o
+      → Moved W k e o (λ z z'. T z × In A 𝟙 z')
+  unfolding Can Keeps
+  runs {A = A} {K} {W} {k} {e} {o} can cW nk f i =
+      obtain (can W cW k nk f) λ hs h. obtain h.2 λ e' t. obtain i λ x g.
+        let s = S.s A in
+        let u = h.3 A refl x g.0 (subst (λ (y : ℂ). ‖ y ‖ < Real.exp (- K)) (sym (ap (λ (y : ℂ). x * Complex.exp y) (let q : - (𝟘 * s) ≡ 𝟘 = by_ring (reify terms) tt in q) ∙ times_one x)) g.1) in
+        let x' = x * Complex.exp (total hs * s) in
+        let l : ‖ x' ‖ < 𝟙 = subst (λ (y : ℝ). ‖ x' ‖ < y) (ap Real.exp (let q : - 𝟘 {α = ℝ} ≡ 𝟘 = by_real tt (reify reals) tt in q) ∙ Real.exp-zero) u.1 in
+        ∣ (hs, (h.0, h.1, ∣ (e', ∣ (S.Ψ A x', ((t.0, ∣ (x', (nonzero_times S x (total hs * s) g.0, l, refl)) ∣₁), t.1, subst (λ (y : Pt). Car S hs y (S.Ψ A x')) g.2 u.0)) ∣₁) ∣₁)) ∣₁
+
+  -- One marked pole A and the disc at P as the target: one bound for all starting points outside the disc at A.
+  one_anchor : (A P : S.Pole.carrier) (ρ : ℝ) → 𝟘 < ρ → ρ ≤ 𝟙
+      → ∃ λ (K : ℝ). 𝟘 ≤ K × ((e : Pt) → e ∈ S.Y → ((x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < 𝟙 / # 2 → S.Ψ A x ≡ e → ⊥) → Can S (λ Q. Q ≡ A) (In P ρ) 𝟘 K 𝟘 e)
+  unfolding Can
+  one_anchor A P ρ ρ0 ρ1 =
+      let instance cp = S.Pole.coded in
+      obtain S.bound λ c hc.
+        let x₀ = ↑ℂ (ρ / # 2) in
+        let n : ‖ x₀ ‖ ≡ ρ / # 2 = Complex.norm_real (ρ / # 2) ∙ Real.norm-eq-abs (ρ / # 2) ∙ abs_of_nonneg (by_real ρ0 (reify reals) tt) in
+        let i₀ : In P ρ (S.Ψ P x₀) = ∣ (x₀, (by_real （ n ， ρ0 ） (reify reals) tt, by_real （ n ， ρ0 ） (reify reals) tt, refl)) ∣₁ in
+        obtain (open_disc P ρ (S.Ψ P x₀) (by_real ρ1 (reify reals) tt) i₀) λ δ h.
+          obtain (cost S (λ Q. Q ≡ A) (In P ρ) 𝟘 c hc.0 (λ B _. hc.1 B)
+              (λ B nB. obtain (S.leave B A nB) λ d hd. ∣ (d, (hd.0, λ B' e. subst (λ (Q : S.Pole.carrier). (d * S.s Q).re ≤ 𝟘) (sym e) hd.1)) ∣₁)
+              (λ m. obtain (S.leave_end m A) λ d hd. ∣ (d, (hd.0, λ B' e. subst (λ (Q : S.Pole.carrier). (d * S.s Q).re ≤ 𝟘) (sym e) hd.1)) ∣₁)
+              (S.Ψ P x₀) (in_surface (by_real ρ1 (reify reals) tt) i₀) δ h.0 h.1 (le_refl 𝟘)) λ K g.
+            ∣ (K, (g.0, λ e me o. g.1 e me (λ B x eB x0 xl q. o x x0 xl (subst (λ (Q : S.Pole.carrier). S.Ψ Q x ≡ e) eB q)))) ∣₁
+
+  -- y and y' can be moved to the discs at q and r from all points nearby.
+  abbrev pub Split : S.Pole.carrier → S.Pole.carrier → Pt → Pt → Type 0
+  Split q r y y' = (W : Set ℂ) → Set.Countable W → (k : ℂ) → (k ∈ W → ⊥) → Free S W k y → Free S W k y' → Moved W k y y' (λ z z'. In q 𝟙 z × In r 𝟙 z')
+
+  abbrev pub Sep : S.Pole.carrier → S.Pole.carrier → Pt → Pt → Type 0
+  Sep q r y y' = ∃ λ (δ : ℝ). 𝟘 < δ × ((z z' : Pt) → z ∈ S.Y → z' ∈ S.Y → Close δ y z → Close δ y' z' → Split q r z z')
+
+  exp_small : (K : ℝ) → 𝟘 ≤ K → Real.exp (- K) ≤ 𝟙
+  exp_small K k = Real.exp-le-one_iff.1 (by_real k (reify reals) tt)
+
+  -- y lies deep in the disc at P, and y' lies outside.
+  pub parted : (q r : S.Pole.carrier) (P Q : S.Pole.carrier) → (Q ≡ P → ⊥) → (Q ≡ q → ⊥)
+      → ∃ λ (K : ℝ). 𝟘 ≤ K × ((y y' : Pt) → In P (Real.exp (- K)) y → y' ∈ S.Y → (In P 𝟙 y' → ⊥) → Sep q r y y')
+  parted q r P Q nP nq =
+      obtain (one_anchor q r 𝟙 (by_real tt (reify reals) tt) (le_refl 𝟙)) λ K₃ h₃.
+        obtain (one_anchor Q q (Real.exp (- K₃)) (Real.exp-pos _) (exp_small K₃ h₃.0)) λ K₂ h₂.
+          obtain (one_anchor P Q (Real.exp (- K₂)) (Real.exp-pos _) (exp_small K₂ h₂.0)) λ K₁ h₁.
+            ∣ (K₁, (h₁.0, λ y y' i my' o.
+                obtain (open_disc P (Real.exp (- K₁)) y (by_real (exp_small K₁ h₁.0) (reify reals) tt) i) λ δ hδ.
+                  obtain (S.away P y' my' (λ x x0 x1 e. o ∣ (x, (x0, x1, e)) ∣₁)) λ δ' hδ'.
+                    ∣ (min δ δ', (by_real （ hδ.0 ， hδ'.0 ） (reify reals) tt, λ z z' mz mz' cz cz' W cW k nk f f'.
+                        let iz = hδ.1 z mz (close_less (by_real tt (reify reals) tt) cz) in
+                        let oz : (x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < 𝟙 / # 2 → S.Ψ P x ≡ z' → ⊥ = λ x x0 xl e.
+                              hδ'.1 x x0 xl (subst (Close δ' y') (sym e) (close_less (by_real tt (reify reals) tt) cz')) in
+                        moved_then f f' (moved_swap (runs (h₁.1 z' mz' oz) cW nk f' iz)) (λ k₂ z₂ z₂' nk₂ f₂ f₂' i₂.
+                          let o₂ : (x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < 𝟙 / # 2 → S.Ψ Q x ≡ z₂ → ⊥ = λ x x0 xl e.
+                                obtain i₂.1 λ u g. nP (S.apart Q P x u x0 (by_real xl (reify reals) tt) g.0 (by_real g.1 (reify reals) tt) (e ∙ sym g.2)).0 in
+                          moved_then f₂ f₂' (runs (h₂.1 z₂ (free_in S f₂) o₂) cW nk₂ f₂ i₂.0) (λ k₃ z₃ z₃' nk₃ f₃ f₃' i₃.
+                            let o₃ : (x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < 𝟙 / # 2 → S.Ψ q x ≡ z₃' → ⊥ = λ x x0 xl e.
+                                  obtain i₃.1 λ u g. nq (sym (S.apart q Q x u x0 (by_real xl (reify reals) tt) g.0 (by_real g.1 (reify reals) tt) (e ∙ sym g.2)).0) in
+                            obtain (moved_swap (runs (h₃.1 z₃' (free_in S f₃') o₃) cW nk₃ f₃' i₃.0)) λ hs H. obtain₂ H.2 λ a b g.
+                              ∣ (hs, (H.0, H.1, ∣ (a, ∣ (b, ((g.0.1, g.0.0), g.1, g.2)) ∣₁) ∣₁)) ∣₁)))) ∣₁)) ∣₁

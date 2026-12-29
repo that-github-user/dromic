@@ -1,0 +1,49 @@
+-- Two tools: square roots of complex numbers, and bounds on discs that exist locally.
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Analysis.Normed.Group.Basic use mem-ball_iff_norm, mem-closed_ball-zero_iff
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Data.Set.Defs use Set
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use ne_of_gt
+from mathlib.Prelude.Base use -◌, Mere, ap, by_em, max, obtain, obtain₂, or_elim, sym, ∃, ∃₂, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, field_simp, found, in_field, terms, ◌⨾◌
+from mathlib.SolverAdapter.Steps.Sets use out_subset
+from mathlib.Topology.MetricSpace.Pseudo.Defs use ball
+from mathlib.Topology.NhdsWithin use mem-nhds_within_of_mem-nhds
+mod Complex where
+  pub from mathlib.Analysis.Complex.Exponential.Complex use exp, exp-add
+  pub from mathlib.Analysis.SpecialFunctions.Complex.Log.Complex use exp-log, log
+mod IsCompact where
+  pub from mathlib.Topology.Compactness.Compact.IsCompact use induction_on
+  pub from mathlib.Topology.MetricSpace.ProperSpace.IsCompact use closed_ball
+mod Metric where
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use ball-mem-nhds
+mod Set where
+  pub from mathlib.Data.Set.Basic.Set use mem-empty_iff_false, mem-union
+
+-- body
+two : ◌≢◌ {A = ℂ} (# 2) 𝟘
+two e = ne_of_gt (let q : 𝟘 {α = ℝ} < # 2 = by_real tt (reify reals) tt in q) (ap (λ (z : ℂ). z.re) e)
+
+pub square_root : (w : ℂ) → ∃ λ (r : ℂ). r * r ≡ w
+square_root w =
+    by_em (w ≡ 𝟘)
+      (λ e. ∣ (𝟘, (let q : 𝟘 * 𝟘 ≡ 𝟘 {α = ℂ} = by_ring (reify terms) tt in q) ∙ sym e) ∣₁)
+      (λ n. ∣ (Complex.exp (Complex.log w / # 2),
+        sym (Complex.exp-add (Complex.log w / # 2) (Complex.log w / # 2)) ∙ ap Complex.exp (let a = Complex.log w in let q : a / # 2 + a / # 2 ≡ a = field_simp (in_field ℂ ⨾ two) (reify terms) found tt in q) ∙ Complex.exp-log n) ∣₁)
+
+pub compact_bound : (R : ℝ) (Q : ℝ → ℂ → Type 0) ⦃mQ : (K : ℝ) (x : ℂ) → Mere (Q K x)⦄ → ((K K' : ℝ) (x : ℂ) → K ≤ K' → Q K x → Q K' x)
+    → ((x : ℂ) → ‖ x ‖ ≤ R → ∃₂ λ (K δ : ℝ). 𝟘 < δ × ((y : ℂ) → ‖ y - x ‖ < δ → Q K y)) → ∃ λ (K : ℝ). (x : ℂ) → ‖ x ‖ ≤ R → Q K x
+compact_bound R Q mono near =
+    let min₀ : (x : ℂ) → ‖ x - 𝟘 ‖ ≡ ‖ x ‖ = λ x. ap (λ (z : ℂ). ‖ z ‖) (let q : x - 𝟘 ≡ x = by_ring (reify terms) tt in q) in
+    obtain (IsCompact.induction_on (IsCompact.closed_ball {α = ℂ} 𝟘 R) {p = λ (S : Set ℂ). ∃ λ (K : ℝ). (x : ℂ) → x ∈ S → Q K x}
+        ∣ (𝟘, λ x m. absurd ((Set.mem-empty_iff_false x).0 m)) ∣₁
+        (λ S T st h. obtain h λ K k. ∣ (K, λ x m. k x (out_subset st x m)) ∣₁)
+        (λ S T h h'. obtain h λ K k. obtain h' λ K' k'. ∣ (max K K', λ x m. or_elim ((Set.mem-union x S T).0 m) (λ a. mono K (max K K') x (by_real tt (reify reals) tt) (k x a)) (λ a. mono K' (max K K') x (by_real tt (reify reals) tt) (k' x a))) ∣₁)
+        (λ x m. obtain₂ (near x (mem-closed_ball-zero_iff.0 m)) λ K δ h. ∣ (ball x δ, (mem-nhds_within_of_mem-nhds (Metric.ball-mem-nhds x h.0), ∣ (K, λ y m'. h.1 y (mem-ball_iff_norm.0 m')) ∣₁)) ∣₁)) λ K k. ∣ (K, λ x l. k x (mem-closed_ball-zero_iff.1 l)) ∣₁

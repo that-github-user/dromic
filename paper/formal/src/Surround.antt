@@ -1,0 +1,134 @@
+-- The longitude λ(ω) near a place y whose scale is r: 0 < r ≤ 1 and β r ≤ cos (σ/2) at y. All places x with |x - y| ≤ r/50 have the same bounds.
+from crossings.Latitudes use Latitudes
+unfoldable from crossings.Reduction use full, rest
+from crossings.Remainder use change, compare
+from crossings.Scale use d_half, half_inv, half_pos, half_rate, half_sq
+unfoldable from crossings.Scale use half
+from crossings.Turn use D_g₀, D_g₁, D_g₂, inside₂
+unfoldable from crossings.Turn use ex, g₀, g₁, g₂, g₃, g₄
+from crossings.Wide use four
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs-neg, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use inv-pos, mul_nonneg
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use lt-or-ge
+from mathlib.Order.Defs.PartialOrder use le_antisymm, le_of_lt
+from mathlib.Prelude.Base use -◌, ap, or_elim, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌⁻¹, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use ◌✕◌
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use const-sub, neg, sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use id
+
+-- body
+-- λ(ω) = ω - Γ(ω), and its slope
+unfoldable pub lam : {f : ℝ} → 𝟘 < f → f ≤ 𝟙 / # 290 → Latitudes → ℝ → ℝ
+lam f0 f1 P ω = ω - g₀ P (full f0 f1) ω
+
+unfoldable pub slo : {f : ℝ} → 𝟘 < f → f ≤ 𝟙 / # 290 → Latitudes → ℝ → ℝ
+slo f0 f1 P ω = 𝟙 - g₁ P (full f0 f1) ω
+
+mod _ {f : ℝ} (f0 : 𝟘 < f) (f1 : f ≤ 𝟙 / # 290) (P : Latitudes) (ne : P.s + P.t ≢ 𝟘) where
+  pub d_lam : {ω : ℝ} → 𝟘 < ω → ω < # 2 * π → HasDerivAt (lam f0 f1 P) (slo f0 f1 P ω) ω
+  unfolding lam slo
+  d_lam {ω} a b = HasDerivAt.sub (HasDerivAt.id ω) (D_g₀ P (full f0 f1) (inside₂ P ne a b))
+
+  pub d_slo : {ω : ℝ} → 𝟘 < ω → ω < # 2 * π → HasDerivAt (slo f0 f1 P) (- g₂ P (full f0 f1) ω) ω
+  unfolding slo
+  d_slo {ω} a b = HasDerivAt.const-sub 𝟙 (D_g₁ P (full f0 f1) (inside₂ P ne a b))
+
+  pub d_cur : {ω : ℝ} → 𝟘 < ω → ω < # 2 * π → HasDerivAt (λ (v : ℝ). - g₂ P (full f0 f1) v) (- g₃ P (full f0 f1) ω) ω
+  d_cur {ω} a b = HasDerivAt.neg (D_g₂ P (full f0 f1) (inside₂ P ne a b))
+
+  mod _ {y r ρ : ℝ} (y0 : 𝟘 < y) (y1 : y < # 2 * π) (r0 : 𝟘 < r) (r1 : r ≤ 𝟙) (rρ : r * ρ ≡ 𝟙) (ry : P.β * r ≤ half P y) where
+    pub ρ0 : 𝟘 < ρ
+    ρ0 = or_elim (lt-or-ge 𝟘 ρ) (λ l. l) λ g. by_real （ rρ ， le_of_lt r0 ✕ (let q : 𝟘 ≤ - ρ = by_real g (reify reals) tt in q) ） (reify reals) tt
+
+    pub ρ1 : 𝟙 ≤ ρ
+    ρ1 = by_real （ rρ ， (let q : 𝟘 ≤ 𝟙 - r = by_real r1 (reify reals) tt in q) ✕ le_of_lt ρ0 ） (reify reals) tt
+
+    -- A place in the surroundings of y.
+    abbrev pub Here : ℝ → Type 0
+    Here x = (𝟘 < x × x < # 2 * π) × ∣ x - y ∣ ≤ r / # 50
+
+    half_here : {x : ℝ} → Here x → # 99 / # 100 * (P.β * r) ≤ half P x
+    half_here {x} h =
+        let e : y + (x - y) ≡ x = by_real tt (reify reals) tt in
+        let c = change (half P) (λ ω. - (ex P ω * (half P ω) ⁻¹ / # 4)) y (x - y) (P.β / # 2)
+              (λ s s0 s1. let u : 𝟘 < y + s * (x - y) × y + s * (x - y) < # 2 * π = between s s0 s1 in d_half P (inside₂ P ne u.0 u.1))
+              (λ s s0 s1. let u : 𝟘 < y + s * (x - y) × y + s * (x - y) < # 2 * π = between s s0 s1 in half_rate P (inside₂ P ne u.0 u.1)) in
+        by_real （ c ， ap (half P) e ， ry ， le_of_lt P.β0 ✕ (let q : 𝟘 ≤ r / # 50 - ∣ x - y ∣ = by_real h.1 (reify reals) tt in q) ） (reify reals) tt
+      where
+        between : (s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → 𝟘 < y + s * (x - y) × y + s * (x - y) < # 2 * π
+        between s s0 s1 =
+            let t0 : 𝟘 ≤ 𝟙 - s = by_real s1 (reify reals) tt in
+            (or_elim (lt-or-ge 𝟘 s) (λ p. by_real （ p ✕ h.0.0 ， t0 ✕ le_of_lt y0 ） (reify reals) tt) (λ p. by_real （ ap (λ (v : ℝ). v * (x - y)) (le_antisymm p s0) ， y0 ） (reify reals) tt),
+             or_elim (lt-or-ge 𝟘 s) (λ p. by_real （ p ✕ (let q : 𝟘 < # 2 * π - x = by_real h.0.1 (reify reals) tt in q) ， t0 ✕ (let q : 𝟘 ≤ # 2 * π - y = by_real y1 (reify reals) tt in q) ） (reify reals) tt) (λ p. by_real （ ap (λ (v : ℝ). v * (x - y)) (le_antisymm p s0) ， y1 ） (reify reals) tt))
+
+    mod _ {x : ℝ} (h : Here x) where
+      hp : 𝟘 < half P x
+      hp = half_pos P (inside₂ P ne h.0.0 h.0.1)
+
+      M1 : 𝟙 ≤ # 100 / # 99 * ρ
+      M1 = by_real ρ1 (reify reals) tt
+
+      Mi : P.β * (half P x) ⁻¹ ≤ # 100 / # 99 * ρ
+      Mi =
+          let i = (half P x) ⁻¹ in let i0 : 𝟘 < i = inv-pos.1 hp in
+          by_real （ (let q : 𝟘 ≤ half P x - # 99 / # 100 * (P.β * r) = by_real (half_here h) (reify reals) tt in q) ✕ le_of_lt i0 ✕ le_of_lt ρ0 ， ap (λ (v : ℝ). v * ρ) (half_inv P (inside₂ P ne h.0.0 h.0.1)) ， ap (λ (v : ℝ). P.β * i * v) rρ ） (reify reals) tt
+
+      pub slo_low : # 9 / # 10 ≤ slo f0 f1 P x
+      unfolding slo
+      slo_low = (four f0 f1 P ne h.0.0 h.0.1 hp (half_sq P (inside₂ P ne h.0.0 h.0.1)) (half_inv P (inside₂ P ne h.0.0 h.0.1)) M1 Mi).0.0
+
+      slo_pos : 𝟘 ≤ slo f0 f1 P x
+      slo_pos = by_real slo_low (reify reals) tt
+
+      rs : 𝟘 ≤ ρ * slo f0 f1 P x
+      rs = mul_nonneg (le_of_lt ρ0) slo_pos
+
+      rrs : 𝟘 ≤ ρ * ρ * slo f0 f1 P x
+      rrs = mul_nonneg (mul_nonneg (le_of_lt ρ0) (le_of_lt ρ0)) slo_pos
+
+      rrrs : 𝟘 ≤ ρ * ρ * ρ * slo f0 f1 P x
+      rrrs = mul_nonneg (mul_nonneg (mul_nonneg (le_of_lt ρ0) (le_of_lt ρ0)) (le_of_lt ρ0)) slo_pos
+
+      pub cur₂ : ∣ g₂ P (full f0 f1) x ∣ ≤ # 5 / # 3 * (ρ * slo f0 f1 P x)
+      cur₂ = by_real （ (let q : ∣ g₂ P (full f0 f1) x ∣ ≤ # 163 / # 100 * (# 100 / # 99 * ρ) * slo f0 f1 P x = unfold slo in (four f0 f1 P ne h.0.0 h.0.1 hp (half_sq P (inside₂ P ne h.0.0 h.0.1)) (half_inv P (inside₂ P ne h.0.0 h.0.1)) M1 Mi).0.1 in q) ， rs ） (reify reals) tt
+
+      pub cur₃ : ∣ g₃ P (full f0 f1) x ∣ ≤ # 9 / # 2 * (ρ * ρ * slo f0 f1 P x)
+      cur₃ = by_real （ (let q : ∣ g₃ P (full f0 f1) x ∣ ≤ # 44 / # 10 * (# 100 / # 99 * ρ * (# 100 / # 99 * ρ)) * slo f0 f1 P x = unfold slo in (four f0 f1 P ne h.0.0 h.0.1 hp (half_sq P (inside₂ P ne h.0.0 h.0.1)) (half_inv P (inside₂ P ne h.0.0 h.0.1)) M1 Mi).0.2 in q) ， rrs ） (reify reals) tt
+
+      pub cur₄ : ∣ g₄ P (full f0 f1) x ∣ ≤ # 171 / # 10 * (ρ * ρ * ρ * slo f0 f1 P x)
+      cur₄ = by_real （ (let q : ∣ g₄ P (full f0 f1) x ∣ ≤ # 33 / # 2 * (# 100 / # 99 * ρ * (# 100 / # 99 * ρ) * (# 100 / # 99 * ρ)) * slo f0 f1 P x = unfold slo in (four f0 f1 P ne h.0.0 h.0.1 hp (half_sq P (inside₂ P ne h.0.0 h.0.1)) (half_inv P (inside₂ P ne h.0.0 h.0.1)) M1 Mi).0.3 in q) ， rrrs ） (reify reals) tt
+
+      pub cur_rest : ∣ g₂ P (rest f0 f1) x ∣ ≤ ρ * slo f0 f1 P x / # 89
+      cur_rest = by_real （ (let q : ∣ g₂ P (rest f0 f1) x ∣ ≤ # 100 / # 99 * ρ / # 90 * slo f0 f1 P x = unfold slo in (four f0 f1 P ne h.0.0 h.0.1 hp (half_sq P (inside₂ P ne h.0.0 h.0.1)) (half_inv P (inside₂ P ne h.0.0 h.0.1)) M1 Mi).1 in q) ， rs ） (reify reals) tt
+
+    -- The surroundings are convex.
+    pub convex : (x τ : ℝ) → Here x → Here (x + τ) → (s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → Here (x + s * τ)
+    convex x τ h k s s0 s1 =
+        let t0 : 𝟘 ≤ 𝟙 - s = by_real s1 (reify reals) tt in
+        ((or_elim (lt-or-ge 𝟘 s) (λ p. by_real （ p ✕ k.0.0 ， t0 ✕ le_of_lt h.0.0 ） (reify reals) tt) (λ p. by_real （ ap (λ (v : ℝ). v * τ) (le_antisymm p s0) ， h.0.0 ） (reify reals) tt),
+          or_elim (lt-or-ge 𝟘 s) (λ p. by_real （ p ✕ (let q : 𝟘 < # 2 * π - (x + τ) = by_real k.0.1 (reify reals) tt in q) ， t0 ✕ (let q : 𝟘 ≤ # 2 * π - x = by_real h.0.1 (reify reals) tt in q) ） (reify reals) tt) (λ p. by_real （ ap (λ (v : ℝ). v * τ) (le_antisymm p s0) ， h.0.1 ） (reify reals) tt)),
+         let u1 : - (r / # 50) ≤ x - y × x - y ≤ r / # 50 = (by_real h.1 (reify reals) tt, by_real h.1 (reify reals) tt) in
+         let u2 : - (r / # 50) ≤ x + τ - y × x + τ - y ≤ r / # 50 = (by_real k.1 (reify reals) tt, by_real k.1 (reify reals) tt) in
+         by_real （ t0 ✕ (let q : 𝟘 ≤ x - y + r / # 50 = by_real u1.0 (reify reals) tt in q) ， t0 ✕ (let q : 𝟘 ≤ r / # 50 - (x - y) = by_real u1.1 (reify reals) tt in q) ，
+           s0 ✕ (let q : 𝟘 ≤ x + τ - y + r / # 50 = by_real u2.0 (reify reals) tt in q) ， s0 ✕ (let q : 𝟘 ≤ r / # 50 - (x + τ - y) = by_real u2.1 (reify reals) tt in q) ） (reify reals) tt)
+
+    -- The slopes at two places x and x + τ in the surroundings differ at most by the factor 1 + (10/3) ρ |τ|.
+    pub ratio : (x τ : ℝ) → Here x → Here (x + τ) → slo f0 f1 P (x + τ) ≤ (𝟙 + # 10 / # 3 * (ρ * ∣ τ ∣)) * slo f0 f1 P x × slo f0 f1 P x ≤ (𝟙 + # 10 / # 3 * (ρ * ∣ τ ∣)) * slo f0 f1 P (x + τ)
+    ratio x τ h k =
+        let tb : ∣ τ ∣ ≤ r / # 25 = by_real （ h.1 ， k.1 ） (reify reals) tt in
+        let small' : # 5 / # 3 * ρ * ∣ τ ∣ ≤ 𝟙 = by_real （ (let q : 𝟘 ≤ r / # 25 - ∣ τ ∣ = by_real tb (reify reals) tt in q) ✕ le_of_lt ρ0 ， rρ ） (reify reals) tt in
+        let c = compare (slo f0 f1 P) (λ ω. - g₂ P (full f0 f1) ω) x τ (# 5 / # 3 * ρ) (by_real ρ0 (reify reals) tt) small'
+              (λ s a b. let m = convex x τ h k s a b in d_slo m.0.0 m.0.1)
+              (λ s a b. let m = convex x τ h k s a b in by_real （ abs-neg (g₂ P (full f0 f1) (x + s * τ)) ， cur₂ m ） (reify reals) tt)
+              (slo_pos h) (slo_pos k) in
+        (by_real c.0 (reify reals) tt, by_real c.1 (reify reals) tt)

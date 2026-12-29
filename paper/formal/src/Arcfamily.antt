@@ -1,0 +1,27 @@
+-- A family of geodesics that depends on a parameter t. On the auxiliary sphere each of them is an arc of the length a = χ(t), along which the sine of the reduced latitude is x = s cos τ + h sin τ.
+-- With g = sin α₀ and w = √(1 - e² (1 - x²)), this file finds the derivative of ∫ (w + e² g₀ g / (1 + w)) dτ by t at a place where g = g₀.
+unfoldable from crossings.Geodesicpair use g
+from crossings.Latsum use a
+unfoldable from crossings.Twopoints use w
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Prelude.Base use -◌, ap, ◌*◌, ◌+◌, ◌-◌, ◌≡◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+
+-- body
+pub exact : (a a' v e x y x' y' g g' w i r : ℝ) → w * i ≡ 𝟙 → (𝟙 + w) * r ≡ 𝟙 → w * w ≡ 𝟙 - e * (𝟙 - x * x) → x * x + y * y + g * g ≡ 𝟙 → x * x' + y * y' + g * g' ≡ 𝟘
+    → a' * (w + e * (g * g) * r) + a * (e * (x * (x' + a' * v * y)) * i + e * (g * (g' * r - g * (e * (x * (x' + a' * v * y)) * i * (r * r)))))
+      ≡ a' * (w + e * (g * g) * r) + v * a' * (e * (x * (a * y)) * i - e * (g * g) * (r * r) * (e * (x * (a * y)) * i)) - e * (- (a * x) * x' * r + y * (a * y') * r - y * x' * (r * r) * (e * (x * (a * y)) * i))
+exact a a' v e x y x' y' g g' w i r wi wr ww u u' =
+    let k = a * e * (x * x') in
+    by_real （ （ ap (λ (z : ℝ). z * (a * e * r)) u' ， ap (λ (z : ℝ). z * (k * e * (r * r) * i)) u ， ap (λ (z : ℝ). z * (k * (r * r) * i)) ww ） ，
+      （ ap (λ (z : ℝ). z * (k * (r * r) * w)) wi ， ap (λ (z : ℝ). z * (k * (r * r))) wi ， ap (λ (z : ℝ). z * (k * r)) wi ） ，
+      （ ap (λ (z : ℝ). z * (k * r)) wr ， ap (λ (z : ℝ). z * (k * r * i)) wr ， ap (λ (z : ℝ). z * (k * i)) wr ） ） (reify reals) tt
+
+-- the value of the first variation at the end of the arc, where the total derivative of x is x₁
+pub at_end : (a' e x y x' g w r x₁ : ℝ) → (𝟙 + w) * r ≡ 𝟙 → w * w ≡ 𝟙 - e * (𝟙 - x * x) → x * x + y * y + g * g ≡ 𝟙 → x₁ ≡ x' + a' * y
+    → a' * (w + e * (g * g) * r) - e * (y * x' * r) ≡ a' - e * (y * x₁ * r)
+at_end a' e x y x' g w r x₁ wr ww u h =
+    by_real （ （ ap (λ (z : ℝ). z * (e * y * r)) h ， ap (λ (z : ℝ). z * (a' * e * r)) u ， ap (λ (z : ℝ). z * (a' * r)) ww ） ， （ ap (λ (z : ℝ). z * (a' * w)) wr ， ap (λ (z : ℝ). z * a') wr ） ） (reify reals) tt

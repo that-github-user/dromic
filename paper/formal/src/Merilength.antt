@@ -1,0 +1,146 @@
+-- The conformal latitude as a function of the geodetic one, and the factor √(1 - e² sin² φ) / cos φ.
+from crossings.Errors3 use falls
+from crossings.Isolat use V, V0, d_iso, isometric
+from crossings.Latsum use Half
+unfoldable from crossings.Rotor use c
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Defs use mul_left_cancel₀
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos, mul-pos, mul_nonneg
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, refl, sym, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, field_simp, found, in_field, terms, ◌✕◌, ◌⨾◌
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use const-sub, neg, sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, const
+  pub from mathlib.Analysis.Calculus.Deriv.Inv.HasDerivAt use div
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, mul
+  pub from mathlib.Analysis.SpecialFunctions.ExpDeriv.HasDerivAt use exp
+  pub from mathlib.Analysis.SpecialFunctions.Sqrt.HasDerivAt use sqrt
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.ArctanDeriv.HasDerivAt use arctan
+mod Real where
+  pub from mathlib.Analysis.Complex.Exponential.Real use exp, exp-add, exp-pos, exp-zero
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cos-two-mul, neg-one-le-sin, sin, sin-le-one, sin-sq-add-cos-sq, sin-two-mul, tan-mul-cos, tanh, tanh-eq
+  pub from mathlib.Analysis.Real.Sqrt.Real use mul_self_sqrt, sqrt-pos
+  pub from mathlib.Analysis.SpecialFunctions.Artanh.Real use artanh, artanh-tanh
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Arctan.Real use arctan, arctan-lt-pi-div-two, arctan-pos, cos-arctan-pos, tan-arctan
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use cos-sub-pi-div-two, sin-sub-pi-div-two
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv.Real use HasDerivAt-cos, HasDerivAt-sin
+
+-- body
+-- θ = 2 arctan(exp ψ) - π / 2
+unfoldable pub conformal : ℝ → ℝ → ℝ
+conformal e y = # 2 * Real.arctan (Real.exp (isometric e y)) - π / # 2
+
+mod _ (x : ℝ) where
+  abbrev A : ℝ
+  A = Real.arctan (Real.exp x)
+
+  abbrev X : ℝ
+  X = Real.exp x
+
+  tA : Real.sin A ≡ X * Real.cos A
+  tA = by_real （ ap (λ (y : ℝ). y * Real.cos A) (Real.tan-arctan X) ， Real.tan-mul-cos (ne_of_gt (Real.cos-arctan-pos X)) ） (reify reals) tt
+
+  cA : Real.cos A * Real.cos A * (𝟙 + X * X) ≡ 𝟙
+  cA = by_real （ Real.sin-sq-add-cos-sq A ， ap₂ (λ (y z : ℝ). y * z) tA tA ） (reify reals) tt
+
+  -- cos θ = 2 X / (1 + X²) and sin θ = tanh x
+  pub cos_conf : Real.cos (# 2 * A - π / # 2) * (𝟙 + X * X) ≡ # 2 * X
+  cos_conf =
+      let e : Real.cos (# 2 * A - π / # 2) ≡ # 2 * Real.sin A * Real.cos A = Real.cos-sub-pi-div-two (# 2 * A) ∙ Real.sin-two-mul A in
+      by_real （ ap (λ (y : ℝ). y * (𝟙 + X * X)) e ， ap (λ (y : ℝ). # 2 * y * Real.cos A * (𝟙 + X * X)) tA ， ap (λ (y : ℝ). # 2 * X * y) cA ） (reify reals) tt
+
+  X0 : 𝟘 < X
+  X0 = Real.exp-pos x
+
+  pub artanh_conf : Real.artanh (Real.sin (# 2 * A - π / # 2)) ≡ x
+  artanh_conf =
+      let s = Real.sin (# 2 * A - π / # 2) in
+      let h : s * (𝟙 + X * X) ≡ X * X - 𝟙 =
+            let e : s ≡ - Real.cos (# 2 * A) = Real.sin-sub-pi-div-two (# 2 * A) in
+            by_real （ ap (λ (y : ℝ). y * (𝟙 + X * X)) e ， Real.cos-two-mul A ， ap (λ (y : ℝ). y * (𝟙 + X * X)) (Real.cos-two-mul A) ， cA ） (reify reals) tt in
+      let t : Real.tanh x ≡ s =
+            let j = Real.exp (- x) in let Xj : X * j ≡ 𝟙 = sym (Real.exp-add x (- x)) ∙ ap Real.exp (let q : x + - x ≡ 𝟘 = by_real tt (reify reals) tt in q) ∙ Real.exp-zero in
+            let j0 : 𝟘 < j = Real.exp-pos (- x) in let n : X + j ≢ 𝟘 = ne_of_gt (by_real （ X0 ， j0 ） (reify reals) tt) in
+            let u : s * (X + j) ≡ X - j =
+                  mul_left_cancel₀ (ne_of_gt X0) (by_real （ h ， ap (λ (y : ℝ). s * y) Xj ， Xj ） (reify reals) tt) in
+            Real.tanh-eq x ∙ ap (λ (y : ℝ). y / (X + j)) (sym u) ∙ (let w = X + j in (let q : s * w / w ≡ s = field_simp (in_field ℝ ⨾ n) (reify terms) found tt in q)) in
+      ap Real.artanh (sym t) ∙ Real.artanh-tanh x
+
+  pub conf_half : Half (# 2 * A - π / # 2)
+  conf_half =
+      let p : 𝟘 < A = Real.arctan-pos.1 X0 in let q = Real.arctan-lt-pi-div-two X in
+      (by_real p (reify reals) tt, by_real q (reify reals) tt)
+
+mod _ {e : ℝ} (e0 : 𝟘 ≤ e) (e1 : e < 𝟙) {y : ℝ} (c0 : 𝟘 < Real.cos y) where
+  abbrev Ψ : ℝ
+  Ψ = isometric e y
+
+  abbrev ϑ : ℝ
+  ϑ = conformal e y
+
+  pub d_conf : HasDerivAt (conformal e) (Real.cos ϑ * ((𝟙 - e * e) / (V e0 e1 y * Real.cos y))) y
+  unfolding conformal
+  d_conf =
+      let X = Real.exp Ψ in let m = (𝟙 - e * e) / (V e0 e1 y * Real.cos y) in
+      let n : 𝟘 < 𝟙 + X * X = by_real (let u : 𝟘 ≤ X * X = by_real tt (reify reals) tt in u) (reify reals) tt in
+      let c : Real.cos (# 2 * Real.arctan X - π / # 2) ≡ # 2 * X / (𝟙 + X * X) =
+            let k = cos_conf Ψ in let w = 𝟙 + X * X in let u = Real.cos (# 2 * Real.arctan X - π / # 2) in let nz : w ≢ 𝟘 = ne_of_gt n in
+            (let q : u ≡ u * w / w = field_simp (in_field ℝ ⨾ nz) (reify terms) found tt in q) ∙ ap (λ (v : ℝ). v / w) k in
+      let z : 𝟙 + X ^ₙ 2 ≢ 𝟘 = ne_of_gt (by_real n (reify reals) tt) in let nz : 𝟙 + X * X ≢ 𝟘 = ne_of_gt n in
+      let g : # 2 * (𝟙 / (𝟙 + X ^ₙ 2) * (X * m)) - 𝟘 ≡ # 2 * X / (𝟙 + X * X) * m = field_simp (in_field ℝ ⨾ z ⨾ nz) (reify terms) found tt in
+      HasDerivAt.congr_deriv (HasDerivAt.sub (HasDerivAt.const-mul (# 2) (HasDerivAt.arctan (HasDerivAt.exp (d_iso e0 e1 c0)))) (HasDerivAt.const y (π / # 2)))
+        (g ∙ ap (λ (v : ℝ). v * m) (sym c))
+
+z_form : (s c r k v : ℝ) → c ≢ 𝟘 → r ≢ 𝟘 → r * r ≡ v → s * s + c * c ≡ 𝟙 → v ≡ 𝟙 - k * (s * s)
+    → (- (k * (c * s + s * c)) / (# 2 * r) * c - r * - s) / c ^ₙ 2 ≡ s * (r / c) * ((𝟙 - k) / (v * c))
+z_form s c r k v nc nr rr sc hv =
+    let a : (- (k * (c * s + s * c)) / (# 2 * r) * c - r * - s) / c ^ₙ 2 ≡ s * (r * r - k * (c * c)) / (r * (c * c)) = field_simp (in_field ℝ ⨾ nc ⨾ nr) (reify terms) found tt in
+    let b : s * (r / c) * ((𝟙 - k) / (r * r * c)) ≡ s * (𝟙 - k) / (r * (c * c)) = field_simp (in_field ℝ ⨾ nc ⨾ nr) (reify terms) found tt in
+    let e : r * r - k * (c * c) ≡ 𝟙 - k = by_real （ rr ， hv ， ap (λ (x : ℝ). k * x) sc ） (reify reals) tt in
+    a ∙ ap (λ (x : ℝ). s * x / (r * (c * c))) e ∙ sym b ∙ ap (λ (x : ℝ). s * (r / c) * ((𝟙 - k) / (x * c))) rr
+
+mod _ {e : ℝ} (e0 : 𝟘 ≤ e) (e1 : e < 𝟙) where
+  -- Z = √(1 - e² sin² y) / cos y
+  abbrev pub Z : ℝ → ℝ
+  Z y = √ (V e0 e1 y) / Real.cos y
+
+  -- dψ/dy
+  abbrev pub Ψ' : ℝ → ℝ
+  Ψ' y = (𝟙 - e * e) / (V e0 e1 y * Real.cos y)
+
+  pub d_Z : {y : ℝ} → 𝟘 < Real.cos y → HasDerivAt Z (Real.sin y * Z y * Ψ' y) y
+  d_Z {y} c0 =
+      let v0 = V0 e0 e1 y in let r0 : 𝟘 < √ (V e0 e1 y) = Real.sqrt-pos.1 v0 in
+      let dV : HasDerivAt (V e0 e1) (- (e * e * (Real.cos y * Real.sin y + Real.sin y * Real.cos y))) y =
+            HasDerivAt.const-sub 𝟙 (HasDerivAt.const-mul (e * e) (HasDerivAt.mul (Real.HasDerivAt-sin y) (Real.HasDerivAt-sin y))) in
+      HasDerivAt.congr_deriv (HasDerivAt.div (HasDerivAt.sqrt dV (ne_of_gt v0)) (Real.HasDerivAt-cos y) (ne_of_gt c0))
+        (z_form (Real.sin y) (Real.cos y) (√ (V e0 e1 y)) (e * e) (V e0 e1 y) (ne_of_gt c0) (ne_of_gt r0) (Real.mul_self_sqrt (le_of_lt v0)) (by_real (Real.sin-sq-add-cos-sq y) (reify reals) tt) refl)
+
+  pub Z0 : {y : ℝ} → 𝟘 < Real.cos y → 𝟘 < Z y
+  Z0 {y} c0 = div-pos (Real.sqrt-pos.1 (V0 e0 e1 y)) c0
+
+  ψ0 : {y : ℝ} → 𝟘 < Real.cos y → 𝟘 < Ψ' y
+  ψ0 {y} c0 = div-pos (by_real （ e1 ， e0 ✕ (let u : 𝟘 < 𝟙 - e = by_real e1 (reify reals) tt in u) ） (reify reals) tt) (mul-pos (V0 e0 e1 y) c0)
+
+  -- Z exp(-ψ) falls and Z exp(ψ) rises.
+  pub squeeze : {x y : ℝ} → x ≤ y → ((t : ℝ) → x ≤ t → t ≤ y → 𝟘 < Real.cos t)
+      → Z y * Real.exp (- isometric e y) ≤ Z x * Real.exp (- isometric e x) × Z x * Real.exp (isometric e x) ≤ Z y * Real.exp (isometric e y)
+  squeeze {x} {y} l cp =
+      let ψ = isometric e in
+      let a = falls (λ t. Z t * Real.exp (- ψ t)) (λ t. Real.sin t * Z t * Ψ' t * Real.exp (- ψ t) + Z t * (Real.exp (- ψ t) * - Ψ' t)) x y l
+            (λ t p r. HasDerivAt.mul (d_Z (cp t p r)) (HasDerivAt.exp (HasDerivAt.neg (d_iso e0 e1 (cp t p r)))))
+            (λ t p r. let c = cp t p r in by_real (mul_nonneg (mul_nonneg (le_of_lt (Z0 c)) (le_of_lt (ψ0 c))) (le_of_lt (Real.exp-pos (- ψ t))) ✕ (let u : 𝟘 ≤ 𝟙 - Real.sin t = by_real (Real.sin-le-one t) (reify reals) tt in u)) (reify reals) tt) in
+      let b = falls (λ t. - (Z t * Real.exp (ψ t))) (λ t. - (Real.sin t * Z t * Ψ' t * Real.exp (ψ t) + Z t * (Real.exp (ψ t) * Ψ' t))) x y l
+            (λ t p r. HasDerivAt.neg (HasDerivAt.mul (d_Z (cp t p r)) (HasDerivAt.exp (d_iso e0 e1 (cp t p r)))))
+            (λ t p r. let c = cp t p r in by_real (mul_nonneg (mul_nonneg (le_of_lt (Z0 c)) (le_of_lt (ψ0 c))) (le_of_lt (Real.exp-pos (ψ t))) ✕ (let u : 𝟘 ≤ 𝟙 + Real.sin t = by_real (Real.neg-one-le-sin t) (reify reals) tt in u)) (reify reals) tt) in
+      (a, by_real b (reify reals) tt)

@@ -1,0 +1,42 @@
+-- One bound for all starting points outside the discs at the marked poles.
+from crossings.Everywhere use Good, good_all
+from crossings.Exits use exits
+from crossings.Gaps use gaps, minus_zero, zero_times
+from crossings.Geom use Geom, Pt
+unfoldable from crossings.Geom use Close
+from crossings.Runner use can_here, can_less
+unfoldable from crossings.Runner use Can
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Basic.Complex.Basic use ℂ
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_refl, le_trans
+from mathlib.Prelude.Base use Mere, by_em, obtain, obtain₂, refl, ∃, ◌*◌, ◌/◌, ◌<◌, ◌∈◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+
+-- body
+mod _ (S : Geom) (An : S.Pole.carrier → Type 0) ⦃mAn : (P : S.Pole.carrier) → Mere (An P)⦄ (T : Pt → Type 0) (K₁ c : ℝ) (c0 : 𝟘 < c) (hc : (A : S.Pole.carrier) → An A → ‖ S.s A ‖ ≤ c) where
+  -- e lies outside the discs at the marked poles.
+  abbrev pub Outside : Pt → Type 0
+  Outside e = (A : S.Pole.carrier) (x : ℂ) → An A → 𝟘 < ‖ x ‖ → ‖ x ‖ < 𝟙 / # 2 → S.Ψ A x ≡ e → ⊥
+
+  pub cost : ((P : S.Pole.carrier) → (An P → ⊥) → ∃ λ (d : ℂ). 𝟘 < (d * S.s P).re × ((A : S.Pole.carrier) → An A → (d * S.s A).re ≤ 𝟘))
+      → ((n : S.End) → ∃ λ (d : ℂ). 𝟘 < (d * S.e n).re × ((A : S.Pole.carrier) → An A → (d * S.s A).re ≤ 𝟘))
+      → (t₀ : Pt) → t₀ ∈ S.Y → (δ : ℝ) → 𝟘 < δ → ((z : Pt) → z ∈ S.Y → Close δ t₀ z → T z) → 𝟘 ≤ K₁
+      → ∃ λ (K : ℝ). 𝟘 ≤ K × ((e : Pt) → e ∈ S.Y → Outside e → Can S An T K₁ K 𝟘 e)
+  unfolding Can
+  cost out out' t₀ m δ δ0 t k1 =
+      let good : (y : Pt) → y ∈ S.Y → Good S An T K₁ c c0 hc y = good_all S An T K₁ c c0 hc t₀ m ∣ (K₁, ∣ (δ, (δ0, k1, λ z mz cz. can_here S An (t z mz cz))) ∣₁) ∣₁ in
+      obtain (S.cover (λ K e. 𝟘 ≤ K × (Outside e → Can S An T K₁ K 𝟘 e))
+          (λ K K' p l h. (le_trans h.0 l, λ o. can_less S An (λ A _. by_real （ minus_zero 𝟘 (S.s A) ， zero_times (S.s A) ， l ） (reify reals) tt) (h.1 o)))
+          (λ y my. obtain₂ (good y my) λ K δ g. ∣ (K, ∣ (δ, (g.0, λ z mz cz. (g.1, λ _. g.2 z mz cz))) ∣₁) ∣₁)
+          (λ i. obtain₂ (gaps S An T K₁ c c0 hc good i) λ K δ g. ∣ (K, ∣ (δ, (g.0, λ x x0 xl. ((g.1 x x0 xl).0, λ _. (g.1 x x0 xl).1))) ∣₁) ∣₁)
+          (λ P. by_em (An P)
+            (λ a. ∣ (𝟘, ∣ (𝟙 / # 2, (by_real tt (reify reals) tt, λ x x0 xl. (le_refl 𝟘, λ o. absurd (o P x a x0 xl refl)))) ∣₁) ∣₁)
+            (λ a. obtain (out P a) λ d hd. obtain₂ (exits S An T K₁ c c0 hc good (S.disc P) d hd.0 hd.1) λ K δ g. ∣ (K, ∣ (δ, (g.0, λ x x0 xl. ((g.1 x x0 xl).0, λ _. (g.1 x x0 xl).1))) ∣₁) ∣₁))
+          (λ n. obtain (out' n) λ d hd. obtain₂ (exits S An T K₁ c c0 hc good (S.end n) d hd.0 hd.1) λ K δ g. ∣ (K, ∣ (δ, (g.0, λ x x0 xl. ((g.1 x x0 xl).0, λ _. (g.1 x x0 xl).1))) ∣₁) ∣₁)) λ K h.
+        ∣ (K, ((h t₀ m).0, λ e me o. (h e me).1 o)) ∣₁

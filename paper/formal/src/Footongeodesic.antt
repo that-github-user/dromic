@@ -1,0 +1,150 @@
+-- Proposition 39 of the theory paper, second formula: the distance of a point P₃ from a geodesic changes at the rate cos β cos γ if P₃ moves along its parallel, per unit of longitude.
+-- Here β is the reduced latitude of the foot, and γ is the azimuth of the geodesic there. Lengths are in units of the equatorial radius.
+from crossings.Arcrate use circle_one, d_sine_at, keeps
+unfoldable from crossings.Arcrate use north_at, sine_at, width
+from crossings.Arcslope use d_rec
+from crossings.Firstvariation use first_variation, less
+unfoldable from crossings.Firstvariation use lag_of, length_of
+unfoldable from crossings.Rotor use c
+from crossings.Spherevariation use Reaches, rate_across, rate_aside, rate_latitude
+from crossings.Under use congr_open
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Defs use mul_left_cancel₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use const as HasDerivAt-const
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use ∫⟨◌⋯◌⟩
+from mathlib.Order.Defs.LinearOrder use lt-min, min-le_left, min-le_right
+from mathlib.Order.Defs.PartialOrder use ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, min, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌⁻¹, ◌∙◌, ◌≡◌, ◌≤◌, ⟨◌⟩, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.Topology.Defs.Basic use Continuous
+mod Continuous where
+  pub from mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus.Continuous use integral-HasStrictDerivAt
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use mul
+  pub from mathlib.Topology.Continuous.Continuous use const, iff_ContinuousAt
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add-const, sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, continuous_at, id
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul
+mod HasStrictDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasStrictDerivAt use has_deriv_at
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use cos-add-pi-div-two, cos-pos_of_mem-Ioo, sin-add-pi-div-two
+mod Set where
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Ioo
+
+-- body
+-- The geodesic starts at P₁ with the reduced latitude β₀ and the azimuth α₀. After the arc σ it reaches the foot F with the reduced latitude β and the azimuth γ. The geodesic that leaves F
+-- with the azimuth γ + π/2 reaches P₃ after the arc χ. The differences of the longitudes are Ω and ω on the sphere, and on the ellipsoid their sum is the longitude t of P₃ minus that of P₁.
+pub record Perpendicular (e2 β₀ α₀ β₃ t σ β γ Ω χ γ₃ ω : ℝ) : Type 0 where
+  pub low : - (π / # 2) < β
+  pub high : β < π / # 2
+  pub along : Reaches β₀ α₀ σ β γ Ω
+  pub across : Reaches β (γ + π / # 2) χ β₃ γ₃ ω
+  pub sum : Ω - lag_of e2 β₀ α₀ σ + (ω - lag_of e2 β (γ + π / # 2) χ) ≡ t
+
+mod _ {e2 : ℝ} (he : e2 < 𝟙) (β₀ α₀ : ℝ) {β₃ : ℝ} (b₃ : - (π / # 2) < β₃) (b₃' : β₃ < π / # 2) (σ β γ Ω χ γ₃ ω σ' β' γ' Ω' χ' ω' : ℝ → ℝ) {lo hi K : ℝ} (K0 : 𝟘 ≤ K)
+    (dσ : (t : ℝ) → lo < t → t < hi → HasDerivAt σ (σ' t) t) (dβ : (t : ℝ) → lo < t → t < hi → HasDerivAt β (β' t) t) (dγ : (t : ℝ) → lo < t → t < hi → HasDerivAt γ (γ' t) t)
+    (dΩ : (t : ℝ) → lo < t → t < hi → HasDerivAt Ω (Ω' t) t) (dχ : (t : ℝ) → lo < t → t < hi → HasDerivAt χ (χ' t) t) (dω : (t : ℝ) → lo < t → t < hi → HasDerivAt ω (ω' t) t)
+    (small : (t : ℝ) → lo < t → t < hi → (∣ β' t ∣ ≤ K × ∣ γ' t ∣ ≤ K) × (∣ χ' t ∣ ≤ K × ∣ χ t ∣ ≤ K))
+    (foot : (t : ℝ) → lo < t → t < hi → Perpendicular e2 β₀ α₀ β₃ t (σ t) (β t) (γ t) (Ω t) (χ t) (γ₃ t) (ω t)) where
+  abbrev m : ℝ
+  m = min 𝟙 (𝟙 - e2)
+
+  m0 : 𝟘 < m
+  m0 = lt-min (by_real tt (reify reals) tt) (by_real he (reify reals) tt)
+
+  m1 : m ≤ 𝟙
+  m1 = min-le_left 𝟙 (𝟙 - e2)
+
+  m2 : m ≤ 𝟙 - e2
+  m2 = min-le_right 𝟙 (𝟙 - e2)
+
+  abbrev V : ℝ → ℝ
+  V τ = e2 * (𝟙 + width e2 (sine_at (Real.sin β₀) (Real.cos β₀ * Real.cos α₀) τ)) ⁻¹
+
+  c_V : Continuous V
+  c_V =
+      let s = Real.sin β₀ in let h = Real.cos β₀ * Real.cos α₀ in let g = Real.cos β₀ * Real.sin α₀ in
+      let xx : (τ : ℝ) → sine_at s h τ * sine_at s h τ ≤ 𝟙 = λ τ.
+            by_real （ keeps s h τ ， ap (λ (x : ℝ). x * (Real.cos β₀ * Real.cos β₀)) (circle_one α₀) ， circle_one β₀ ，
+              (let j : 𝟘 ≤ north_at s h τ * north_at s h τ = by_real tt (reify reals) tt in j) ， (let j : 𝟘 ≤ g * g = by_real tt (reify reals) tt in j) ） (reify reals) tt in
+      Continuous.mul Continuous.const (Continuous.iff_ContinuousAt.1 λ τ. HasDerivAt.continuous_at (d_rec m0 m1 m2 (d_sine_at (HasDerivAt-const τ s) (HasDerivAt-const τ h) (HasDerivAt.id τ)) (xx τ)))
+
+  mod _ {t : ℝ} (l : lo < t) (u : t < hi) where
+    abbrev C : ℝ
+    C = Real.cos (β t)
+
+    c0 : 𝟘 < C
+    c0 = Real.cos-pos_of_mem-Ioo (Set.mem-Ioo.1 ((foot t l u).low, (foot t l u).high))
+
+    abbrev δ : ℝ
+    δ = min (t - lo) (hi - t)
+
+    δ0 : 𝟘 < δ
+    δ0 = lt-min (by_real l (reify reals) tt) (by_real u (reify reals) tt)
+
+    left : (x : ℝ) → ∣ x - t ∣ < δ → lo < x
+    left x n = by_real （ n ， min-le_left (t - lo) (hi - t) ） (reify reals) tt
+
+    right : (x : ℝ) → ∣ x - t ∣ < δ → x < hi
+    right x n = by_real （ n ， min-le_right (t - lo) (hi - t) ） (reify reals) tt
+
+    still : (c x : ℝ) → HasDerivAt (λ (y : ℝ). c) 𝟘 x
+    still c x = HasDerivAt-const x c
+
+    -- the foot moves along the geodesic: dβ = cos γ dσ and cos β dΩ = sin γ dσ
+    north_rate : β' t ≡ Real.cos (γ t) * σ' t
+    north_rate =
+        let H = (foot t l u).along in
+        let a = rate_latitude (λ (x : ℝ). β₀) (λ (x : ℝ). α₀) σ β γ Ω δ0 (λ x n. (foot x (left x n) (right x n)).along) (ne_of_gt c0) (still β₀ t) (still α₀ t) (dσ t l u) (dβ t l u) (dΩ t l u) in
+        mul_left_cancel₀ (ne_of_gt c0) (by_real （ a ， ap (λ (x : ℝ). x * σ' t) H.north ） (reify reals) tt)
+
+    east_rate : C * Ω' t ≡ Real.sin (γ t) * σ' t
+    east_rate =
+        let H = (foot t l u).along in let r = λ (x : ℝ) (n : ∣ x - t ∣ < δ). (foot x (left x n) (right x n)).along in
+        let a = rate_across (λ (x : ℝ). β₀) (λ (x : ℝ). α₀) σ β γ Ω δ0 r (ne_of_gt c0) (still β₀ t) (still α₀ t) (dσ t l u) (dβ t l u) (dΩ t l u) in
+        let b = rate_aside (λ (x : ℝ). β₀) (λ (x : ℝ). α₀) σ β γ Ω δ0 r (ne_of_gt c0) (still β₀ t) (still α₀ t) (dσ t l u) (dβ t l u) (dΩ t l u) in
+        let S = Real.sin (β t) in let co = Real.cos (Ω t) in let so = Real.sin (Ω t) in let c = Real.cos β₀ in let s = Real.sin β₀ in let k₀ = Real.cos α₀ in let n₀ = Real.sin α₀ in
+        let k = Real.cos (σ t) in let z = Real.sin (σ t) in let p = σ' t in let o = Ω' t in let q = β' t in
+        let e₁ : C * co * (- S * q * so + C * (co * o)) ≡ (c * k - s * k₀ * z) * (n₀ * k * p) =
+              ap₂ (λ (x y : ℝ). x * y) H.across (b ∙ by_real tt (reify reals) tt) in
+        let e₂ : C * so * (- S * q * co + C * (- so * o)) ≡ n₀ * z * (- (c * z * p) - s * k₀ * k * p) =
+              ap₂ (λ (x y : ℝ). x * y) H.aside (a ∙ by_real tt (reify reals) tt) in
+        mul_left_cancel₀ (ne_of_gt c0)
+          (by_real （ e₁ ， e₂ ， ap (λ (x : ℝ). x * (C * C * o)) (circle_one (Ω t)) ， ap (λ (x : ℝ). x * (n₀ * c * p)) (circle_one (σ t)) ， ap (λ (x : ℝ). x * p) H.east ） (reify reals) tt)
+
+    d_first : HasDerivAt (λ (x : ℝ). lag_of e2 β₀ α₀ (σ x)) (Real.cos β₀ * Real.sin α₀ * (V (σ t) * σ' t)) t
+    unfolding lag_of
+    d_first =
+        HasDerivAt.const-mul (Real.cos β₀ * Real.sin α₀)
+          (HasDerivAt.comp t {h₂ = λ (c : ℝ). ∫⟨ 𝟘 ⋯ c ⟩ V} (HasStrictDerivAt.has_deriv_at (Continuous.integral-HasStrictDerivAt c_V 𝟘 (σ t))) (dσ t l u))
+
+    -- the longitude of the foot on the ellipsoid: cos² β dλ = w sin γ cos β dσ
+    longitude_rate : C * (Ω' t - Real.cos β₀ * Real.sin α₀ * (V (σ t) * σ' t)) ≡ width e2 (Real.sin (β t)) * Real.sin (γ t) * σ' t
+    longitude_rate =
+        let H = (foot t l u).along in let W = width e2 (Real.sin (β t)) in let R : ℝ → ℝ = λ y. (𝟙 + width e2 y) ⁻¹ in let n = Real.sin (γ t) in let p = σ' t in
+        let X : Real.sin (β t) ≡ sine_at (Real.sin β₀) (Real.cos β₀ * Real.cos α₀) (σ t) = unfold sine_at in H.latitude in
+        by_real （ east_rate ， ap (λ (x : ℝ). x * (C * V (σ t) * p)) H.east ， ap (λ (x : ℝ). C * n * (C * (e2 * R x) * p)) X ， ap (λ (x : ℝ). x * (n * p)) (less m0 m1 m2 (β t)) ） (reify reals) tt
+
+    -- dD/dλ = cos β cos γ
+    pub slope : HasDerivAt (λ (x : ℝ). length_of e2 (β x) (γ x + π / # 2) (χ x)) (Real.cos (β t) * Real.cos (γ t)) t
+    slope =
+        let L₁ : ℝ → ℝ = λ x. lag_of e2 β₀ α₀ (σ x) in let L₂ : ℝ → ℝ = λ x. lag_of e2 (β x) (γ x + π / # 2) (χ x) in
+        let G = Real.cos β₀ * Real.sin α₀ * (V (σ t) * σ' t) in
+        let dΛ : HasDerivAt (λ (x : ℝ). ω x - L₂ x) (𝟙 - (Ω' t - G)) t =
+              congr_open l u (HasDerivAt.sub (HasDerivAt.id t) (HasDerivAt.sub (dΩ t l u) d_first)) (λ x a b. by_real (foot x a b).sum (reify reals) tt) in
+        let v = first_variation he β (λ (x : ℝ). γ x + π / # 2) χ (λ (x : ℝ). β₃) γ₃ ω β' γ' χ' {t₀ = t} {δ = δ} {K = K} {b = 𝟘} {o = ω' t} {V = 𝟙 - (Ω' t - G)} δ0 K0
+              (λ x n. dβ x (left x n) (right x n)) (λ x n. HasDerivAt.add-const (π / # 2) (dγ x (left x n) (right x n))) (λ x n. dχ x (left x n) (right x n))
+              (λ x n. small x (left x n) (right x n)) (λ x n. (foot x (left x n) (right x n)).across) (ne_of_gt (Real.cos-pos_of_mem-Ioo (Set.mem-Ioo.1 (b₃, b₃')))) (still β₃ t) (dω t l u) dΛ in
+        let W = width e2 (Real.sin (β t)) in let k = Real.cos (γ t) in
+        HasDerivAt.congr_deriv v (by_real （ ap (λ (x : ℝ). W * x * β' t) (Real.cos-add-pi-div-two (γ t)) ， ap (λ (x : ℝ). C * x * (𝟙 - (Ω' t - G))) (Real.sin-add-pi-div-two (γ t)) ，
+            ap (λ (x : ℝ). k * x) longitude_rate ， ap (λ (x : ℝ). W * Real.sin (γ t) * x) north_rate ） (reify reals) tt)

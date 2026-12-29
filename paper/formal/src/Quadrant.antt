@@ -1,0 +1,727 @@
+-- The hypotheses of the selection theorem for the crossing function.
+from crossings.Cubic use Q, Q', Q_re, Q_im, Q'_re, Same, exists_quadrant
+from crossings.Select use Sel, near_comp
+from crossings.Slope use Near, near_open, near_both, near_positive, cont_re, cont_im, local_inverse_at, mean_value, im_of, seg, seg_re, diff_re, diff_im, on_im_re, on_im_im
+from crossings.Strip use c_below, dom_open, w, c, Dom, cos_re, w_pos, dom_neg, dom_shift, dom_real, dom_inside
+from crossings.Longitude use dom_vertical, Λ, ψ, slope, Λ_zero, ψ_zero, dψ, Λ_real, ψ_real, Λ_imag, ψ_imag, Λ_shift, ψ_shift
+from crossings.Inverse use quarter, ℓ, half_turn_pos, up_sign, real_rises, Λ_pi
+from crossings.Slant use Slants, four, four_is
+from crossings.Axes use G, G', dG, gap, rate_sign, real_values, axis_root, step_real, step_imag, G_zero
+from crossings.Zone use tilt
+from crossings.Roots use root_low, root_high, root_plain, least
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Defs use mul_left_cancel₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Star.Basic use conj
+from mathlib.Analysis.Calculus.Deriv.Basic use HasStrictDerivAt
+from mathlib.Analysis.Normed.Group.Basic use norm-neg
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Complex.Basic.Complex use ext as Complex-ext
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use Set
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_eq, le_of_lt, le_rfl, ne_of_gt
+from mathlib.Prelude.Base use -◌, Mere, ap, ap₂, by_em, max, min, obtain, or_inl, or_inr, refl, subst, suppose_not, sym, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Casts use push_cast
+from mathlib.SolverAdapter.Shut use marked
+from mathlib.Topology.Defs.Basic use IsOpen
+from mathlib.Topology.Defs.Filter use ContinuousAt
+mod AnalyticAt where
+  pub from mathlib.Analysis.Calculus.FDeriv.Analytic.AnalyticAt use has_strict_deriv_at
+mod Complex where
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm-I, norm-mul, norm_real
+  pub from mathlib.Analysis.Complex.Trigonometric.Complex use cos
+  pub from mathlib.Basic.Complex.Basic.Complex use I, add-im, add-re, neg-im, neg-re, of_real-im
+mod ContinuousAt where
+  pub from mathlib.Topology.Algebra.Group.Defs.ContinuousAt use sub
+  pub from mathlib.Topology.Continuous.ContinuousAt use const, id
+mod DifferentiableAt where
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableAt use differentiable_within_at
+mod DifferentiableOn where
+  pub from mathlib.Analysis.Calculus.FDeriv.Defs.DifferentiableOn use fold
+  pub from mathlib.Analysis.Complex.CauchyIntegral.DifferentiableOn use analytic_at
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use continuous_at, deriv, differentiable_at
+mod IsOpen where
+  pub from mathlib.Topology.Neighborhoods.IsOpen use mem-nhds
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cos-le-one, cos-zero, cosh, cosh-pos, cosh-zero
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use cos-lt-cos_of_nonneg_of_le-pi, cos-pos_of_mem-Ioo, cos_nonpos_of_pi-div-two-le_of_le, pi-pos, sin-pos_of_pos_of_lt-pi
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp.Real use cosh-lt-cosh, one-lt-cosh
+mod Set where
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Ioo
+
+-- body
+-- What the inequality has to give at a point v of the upper half strip.
+abbrev pub Good : (k E : ℝ) (k0 : 𝟘 < k) (E1 : E < 𝟙) → ℂ → Type 0
+Good k E k0 E1 v =
+    (𝟘 < (Λ k E v).re × (Λ k E v).re < ℓ k E)
+      × ((b : ℂ) → b ∈ Dom k E → 𝟘 ≤ b.im → b.re ≡ 𝟘 ∨₁ (b.im ≡ 𝟘 × 𝟘 < b.re × b.re < π / # 2) → Slants k E k0 E1 b v)
+      × ((Λ k E v).re < ℓ k E / # 2 → 𝟘 < (ψ k E v).im)
+
+pub real_re : (z x : ℝ) → (Q z (↑ℂ x)).re ≡ x ^ₙ 3 / # 3 - z * x
+real_re z x = Q_re z (↑ℂ x) ∙ by_real tt (reify reals) tt
+
+pub real_im : (z x : ℝ) → (Q z (↑ℂ x)).im ≡ 𝟘
+real_im z x = Q_im z (↑ℂ x) ∙ by_real tt (reify reals) tt
+
+pub imag_re : (z y : ℝ) → (Q z (↑ℂ y * Complex.I)).re ≡ 𝟘
+imag_re z y = Q_re z (↑ℂ y * Complex.I) ∙ rw (on_im_re y, on_im_im y) (by_real tt (reify reals) tt)
+
+pub imag_im : (z y : ℝ) → (Q z (↑ℂ y * Complex.I)).im ≡ - (y ^ₙ 3 / # 3) - z * y
+imag_im z y = Q_im z (↑ℂ y * Complex.I) ∙ rw (on_im_re y, on_im_im y) (by_real tt (reify reals) tt)
+
+im_factor : (T k : ℝ) (y : ℂ) → (𝟙 - ↑ℂ T * ↑ℂ k * y).im ≡ - (T * k * y.im)
+im_factor T k y = simp complex_simps (by_real tt (reify reals) tt)
+
+three_reals : (k a b : ℝ) (u v : ℂ) → u ≡ ↑ℂ a → v ≡ ↑ℂ b → (↑ℂ k * u * v).re ≡ k * a * b
+three_reals k a b u v e f = rw (e, f) (simp complex_simps (by_real tt (reify reals) tt))
+
+mod _ (k E T : ℝ) (k0 : 𝟘 < k) (E1 : E < 𝟙) (T0 : 𝟘 < T) where
+  G_parts : (v : ℂ) → (G k E T v).re ≡ (Λ k E v).re - T * (ψ k E v).re × (G k E T v).im ≡ (Λ k E v).im - T * (ψ k E v).im
+  unfolding G
+  G_parts v = (simp complex_simps (by_real tt (reify reals) tt), simp complex_simps (by_real tt (reify reals) tt))
+
+  pub G_real : (x : ℝ) → (G k E T (↑ℂ x)).im ≡ 𝟘
+  G_real x = (G_parts (↑ℂ x)).1 ∙ rw (Λ_real k E k0 E1 x, ψ_real k E k0 E1 x) (by_real tt (reify reals) tt)
+
+  pub G_imag : (v : ℂ) → v ∈ Dom k E → v.re ≡ 𝟘 → (G k E T v).re ≡ 𝟘
+  G_imag v m e = (G_parts v).0 ∙ rw (Λ_imag k E k0 E1 v m e, ψ_imag k E k0 E1 v m e) (by_real tt (reify reals) tt)
+
+  -- The rate of G on the axes, by the value K of cos ω at which it vanishes.
+  pub rate_by : (K : ℝ) → 𝟘 < K → gap k E T k0 E1 T0 K ≡ 𝟘 → (v : ℂ) → v ∈ Dom k E → v.im ≡ 𝟘 ∨₁ v.re ≡ 𝟘
+      → ((Complex.cos v).re < K → 𝟘 < (G' k E T v).re)
+        × (K < (Complex.cos v).re → (G' k E T v).re < 𝟘)
+        × ((Complex.cos v).re ≡ K → (G' k E T v).re ≡ 𝟘)
+  unfolding gap
+  rate_by K K0 e v m h =
+      let s = rate_sign k E T k0 E1 T0 v m h in
+      let C = (Complex.cos v).re in
+      let M = (T * k) ^ₙ 2 + k * k in
+      let M0 : 𝟘 < M = by_real （ k0 ✕ k0 ， square (T * k) ） (reify reals) tt in
+      (λ l. by_em (C ≤ 𝟘) s.0.0 λ n.
+            let C0 : 𝟘 < C = by_real n (reify reals) tt in
+            let a : 𝟘 < K - C = by_real l (reify reals) tt in
+            let b : 𝟘 < K + C = by_real （ K0 ， C0 ） (reify reals) tt in
+            s.0.1 C0 (by_real （ e ， M0 ✕ (a ✕ b) ） (reify reals) tt),
+        λ l.
+          let a : 𝟘 < C - K = by_real l (reify reals) tt in
+          let C0 : 𝟘 < C = by_real （ K0 ， l ） (reify reals) tt in
+          let b : 𝟘 < C + K = by_real （ K0 ， C0 ） (reify reals) tt in
+          s.1.0 C0 (by_real （ e ， M0 ✕ (a ✕ b) ） (reify reals) tt),
+        λ f. s.1.1 (rw f K0) (rw f e))
+
+  mod _ (v : ℂ) (v0 : 𝟘 < v.re) (v1 : v.re < π) (vi : 𝟘 < v.im) (good : Good k E k0 E1 v) where
+    here : v ∈ Dom k E
+    here = dom_inside k E k0 E1 v v0 v1
+
+    height : 𝟘 < (Λ k E v).im
+    height = up_sign k E k0 E1 v here vi
+
+    -- Where G is real, it lies below its values on the real axis.
+    below_real : (G k E T v).im ≡ 𝟘 → (x : ℝ) → 𝟘 ≤ x → x < π / # 2 → (G k E T v).re < (G k E T (↑ℂ x)).re
+    below_real e x x0 x1 =
+        let b = ↑ℂ x in
+        let s = good.1 b (dom_real k E k0 E1 x) le_rfl
+              (by_em (x ≡ 𝟘) (λ z. or_inl z) λ n. or_inr (refl, by_real （ x0 ， n ） (reify reals) tt, x1)) in
+        let t₀ = tilt k E k0 E1 T T0 b v s in
+        let t = rw (Λ_real k E k0 E1 x, G_real x, e) at t₀ in
+        suppose_not λ n.
+          let a : 𝟘 ≤ (G k E T v).re - (G k E T b).re = by_real n (reify reals) tt in
+          by_real （ t ， height ✕ a ） (reify reals) tt
+
+    -- Where G is imaginary, it lies above its values on the imaginary axis.
+    above_imag : (G k E T v).re ≡ 𝟘 → (b : ℂ) → b ∈ Dom k E → b.re ≡ 𝟘 → 𝟘 ≤ b.im → (G k E T b).im < (G k E T v).im
+    above_imag e b m br bi =
+        let s = good.1 b m bi (or_inl br) in
+        let t₀ = tilt k E k0 E1 T T0 b v s in
+        let t = rw (Λ_imag k E k0 E1 b m br, G_imag b m br, e) at t₀ in
+        suppose_not λ n.
+          let a : 𝟘 ≤ (G k E T b).im - (G k E T v).im = by_real n (reify reals) tt in
+          by_real （ t ， good.0.0 ✕ a ） (reify reals) tt
+
+    -- G does not enter the closed fourth quadrant.
+    not_fourth : 𝟘 ≤ (G k E T v).re → (G k E T v).im ≤ 𝟘 → ⊥
+    not_fourth a b =
+        let m0 : 𝟘 ∈ Dom k E = dom_real k E k0 E1 𝟘 in
+        let s = good.1 𝟘 m0 le_rfl (or_inl refl) in
+        let t₀ = tilt k E k0 E1 T T0 𝟘 v s in
+        let t = rw (Λ_zero k E k0 E1, G_zero k E T k0 E1 T0) at t₀ in
+        let b' : 𝟘 ≤ - (G k E T v).im = by_real b (reify reals) tt in
+        by_real （ t ， height ✕ a ， good.0.0 ✕ b' ） (reify reals) tt
+
+    -- Half a turn later both parts of G are positive.
+    pub later : (Λ k E v).re < ℓ k E / # 2 → 𝟘 < (G k E T (v + ↑ℂ π)).re × 𝟘 < (G k E T (v + ↑ℂ π)).im
+    unfolding four
+    later h =
+        let p = good.2 h in
+        let s = good.1 𝟘 (dom_real k E k0 E1 𝟘) le_rfl (or_inl refl) in
+        let f = sym (four_is (Λ k E 𝟘) (Λ k E v) (ψ k E 𝟘) (ψ k E v)) in
+        let zl = Λ_zero k E k0 E1 in
+        let zp = ψ_zero k E k0 E1 in
+        let f' = rw (zl, zp) at f in
+        let s' = rw (zl, zp) at s in
+        let q : 𝟘 < (ψ k E v).re = suppose_not λ n.
+              let a : 𝟘 ≤ - (ψ k E v).re = by_real n (reify reals) tt in
+              by_real （ f' ， s' ， good.0.0 ✕ p ， height ✕ a ） (reify reals) tt in
+        let e = G_parts (v + ↑ℂ π) in
+        let l : Λ k E (v + ↑ℂ π) ≡ ↑ℂ (ℓ k E) + Λ k E v =
+              Λ_shift k E k0 E1 v here ∙ ap (λ (x : ℂ). x + Λ k E v) (Λ_pi k E k0 E1) in
+        let r = ψ_shift k E k0 E1 v here in
+        (rw (e.0, l, r) (by_real
+            （ Complex.add-re (↑ℂ (ℓ k E)) (Λ k E v) ， Complex.neg-re (ψ k E v) ， T0 ✕ q ， good.0.0 ， half_turn_pos k E k0 E1 ） (reify reals) tt),
+          rw (e.1, l, r) (by_real
+            （ Complex.add-im (↑ℂ (ℓ k E)) (Λ k E v) ， Complex.neg-im (ψ k E v) ， T0 ✕ p ， height ） (reify reals) tt))
+
+  -- Im ψ is positive on the upper half of the imaginary axis.
+  iso_up : (b : ℂ) → b ∈ Dom k E → b.re ≡ 𝟘 → 𝟘 < b.im → 𝟘 < (ψ k E b).im
+  unfolding slope
+  iso_up b m br bi =
+      let path = dom_vertical k E k0 E1 𝟘 b (sym br) (dom_real k E k0 E1 𝟘) m in
+      obtain (mean_value (ψ k E) (slope k E) (- Complex.I) 𝟘 b λ t t0 t1. dψ k E k0 E1 _ (path t t0 t1)) λ t ht.
+        let u = seg 𝟘 b t in
+        let mu = path t (le_of_lt ht.0) (le_of_lt ht.1) in
+        let ur : u.re ≡ 𝟘 = seg_re 𝟘 b t ∙ by_real (ap (λ (x : ℝ). t * x) br) (reify reals) tt in
+        let r = real_values k E T k0 E1 T0 u mu (or_inr ur) in
+        let W = w_pos k E k0 E1 u mu in
+        let C : 𝟘 < (c k u).re =
+              obtain (axis_root k E T k0 E1 T0 u mu (or_inr ur)) λ y hy.
+                let co : 𝟘 < (Complex.cos u).re =
+                      rw (cos_re u, ur, Real.cos-zero) (by_real (Real.cosh-pos u.im) (reify reals) tt) in
+                suppose_not λ n.
+                  let a : 𝟘 ≤ - (c k u).re = by_real n (reify reals) tt in
+                  by_real （ hy.1 ， co ， a ✕ hy.0 ） (reify reals) tt in
+        let sl = three_reals k (c k u).re (w k E u).re (c k u) (w k E u) (Complex-ext refl r.1) (Complex-ext refl r.0) in
+        let f = im_of _ _ _ _ ht.2 in
+        let z = ap (λ (x : ℂ). x.im) (ψ_zero k E k0 E1) in
+        let dr : (b - 𝟘).re ≡ 𝟘 = diff_re b 𝟘 ∙ by_real br (reify reals) tt in
+        by_real （ f ， z ， ap (λ (x : ℝ). (↑ℂ k * c k u * w k E u).im * x) dr ，
+            ap (λ (x : ℝ). x * (b - 𝟘).im) sl ， diff_im b 𝟘 ， ((k0 ✕ C) ✕ W) ✕ bi ） (reify reals) tt
+
+  -- The same above the point ω = π.
+  pub later_axis : (b : ℂ) → b ∈ Dom k E → b.re ≡ 𝟘 → 𝟘 < b.im
+      → 𝟘 < (G k E T (b + ↑ℂ π)).re × 𝟘 < (G k E T (b + ↑ℂ π)).im
+  later_axis b m br bi =
+      let e = G_parts (b + ↑ℂ π) in
+      let l : Λ k E (b + ↑ℂ π) ≡ ↑ℂ (ℓ k E) + Λ k E b =
+            Λ_shift k E k0 E1 b m ∙ ap (λ (x : ℂ). x + Λ k E b) (Λ_pi k E k0 E1) in
+      let r = ψ_shift k E k0 E1 b m in
+      let lr = Λ_imag k E k0 E1 b m br in
+      let pr = ψ_imag k E k0 E1 b m br in
+      let li = up_sign k E k0 E1 b m bi in
+      let p = iso_up b m br bi in
+      (rw (e.0, l, r) (by_real
+          （ Complex.add-re (↑ℂ (ℓ k E)) (Λ k E b) ， Complex.neg-re (ψ k E b) ， ap (λ (x : ℝ). T * x) pr ， lr ， half_turn_pos k E k0 E1 ） (reify reals) tt),
+        rw (e.1, l, r) (by_real
+          （ Complex.add-im (↑ℂ (ℓ k E)) (Λ k E b) ， Complex.neg-im (ψ k E b) ， T0 ✕ p ， li ） (reify reals) tt))
+
+  -- The selected root in the open first quadrant.
+  quadrant_sel : (z : ℝ) (v : ℂ) → 𝟘 < v.re → 𝟘 < v.im
+      → ((x : ℝ) → 𝟘 ≤ x → Q z (↑ℂ x) ≢ G k E T v)
+      → ((y : ℝ) → 𝟘 ≤ y → Q z (↑ℂ y * Complex.I) ≢ G k E T v)
+      → ¬ (𝟘 < (G k E T v).re × (G k E T v).im < 𝟘)
+      → ∃ λ (t : ℂ). Sel z (G k E T) (G' k E T) v t
+  quadrant_sel z v v0 vi hA hB hC =
+      obtain (exists_quadrant z (G k E T v) hA hB hC) λ t ht.
+        ∣ (t, (ht.2, or_inl (by_real (v0 ✕ ht.0) (reify reals) tt), or_inl (by_real (vi ✕ ht.1) (reify reals) tt),
+            λ e. absurd (by_real （ v0 ✕ vi ， e ） (reify reals) tt))) ∣₁
+
+  positive_sel : (z : ℝ) (v : ℂ) → 𝟘 < v.re → 𝟘 < v.im → 𝟘 < (G k E T v).re → 𝟘 < (G k E T v).im
+      → ∃ λ (t : ℂ). Sel z (G k E T) (G' k E T) v t
+  positive_sel z v v0 vi a b =
+      quadrant_sel z v v0 vi
+        (λ x x0 e. by_real （ b ， sym (real_im z x) ∙ ap (λ (w : ℂ). w.im) e ） (reify reals) tt)
+        (λ y y0 e. by_real （ a ， sym (imag_re z y) ∙ ap (λ (w : ℂ). w.re) e ） (reify reals) tt)
+        λ h. by_real （ b ， h.1 ） (reify reals) tt
+
+  -- The selected root on the axes.
+  real_sel : (z x s : ℝ) → 𝟘 < x → 𝟘 < s → s ^ₙ 3 / # 3 - z * s ≡ (G k E T (↑ℂ x)).re
+      → Same (G' k E T (↑ℂ x)).re (s ^ₙ 2 - z) → Sel z (G k E T) (G' k E T) (↑ℂ x) (↑ℂ s)
+  real_sel z x s x0 s0 e h =
+      let r : (Q' z (↑ℂ s)).re ≡ s ^ₙ 2 - z = Q'_re z (↑ℂ s) ∙ by_real tt (reify reals) tt in
+      (Complex-ext (real_re z s ∙ e) (real_im z s ∙ sym (G_real x)),
+      or_inl (by_real (x0 ✕ s0) (reify reals) tt), or_inr (refl, refl), λ _. subst (Same (G' k E T (↑ℂ x)).re) (sym r) h)
+
+  imag_sel : (z y s : ℝ) → ↑ℂ y * Complex.I ∈ Dom k E → 𝟘 < y → 𝟘 < s → - (s ^ₙ 3 / # 3) - z * s ≡ (G k E T (↑ℂ y * Complex.I)).im
+      → Same (G' k E T (↑ℂ y * Complex.I)).re (- s ^ₙ 2 - z)
+      → Sel z (G k E T) (G' k E T) (↑ℂ y * Complex.I) (↑ℂ s * Complex.I)
+  imag_sel z y s m y0 s0 e h =
+      let a = on_im_re s in let b = on_im_im s in let c = on_im_re y in let d = on_im_im y in
+      let r : (Q' z (↑ℂ s * Complex.I)).re ≡ - s ^ₙ 2 - z = Q'_re z (↑ℂ s * Complex.I) ∙ rw (a, b) (by_real tt (reify reals) tt) in
+      (Complex-ext (imag_re z s ∙ sym (G_imag _ m c)) (imag_im z s ∙ e),
+      or_inr (c, a), or_inl (rw (b, d) (by_real (y0 ✕ s0) (reify reals) tt)),
+      λ _. subst (Same (G' k E T (↑ℂ y * Complex.I)).re) (sym r) h)
+
+  zero_sel : (z : ℝ) → Same (G' k E T 𝟘).re (- z) → Sel z (G k E T) (G' k E T) 𝟘 𝟘
+  zero_sel z h =
+      let r : (Q' z 𝟘).re ≡ - z = Q'_re z 𝟘 ∙ by_real tt (reify reals) tt in
+      let e : Q z 𝟘 ≡ 𝟘 = Complex-ext (Q_re z 𝟘 ∙ by_real tt (reify reals) tt) (Q_im z 𝟘 ∙ by_real tt (reify reals) tt) in
+      (e ∙ sym (G_zero k E T k0 E1 T0), or_inr (refl, refl), or_inr (refl, refl), λ _. subst (Same (G' k E T 𝟘).re) (sym r) h)
+
+  pub cos_axis : (x : ℝ) → (Complex.cos (↑ℂ x)).re ≡ Real.cos x
+  cos_axis x = cos_re (↑ℂ x) ∙ ap (λ (y : ℝ). Real.cos x * y) Real.cosh-zero ∙ by_real tt (reify reals) tt
+
+  pub cosh_axis : (y : ℝ) → (Complex.cos (↑ℂ y * Complex.I)).re ≡ Real.cosh y
+  cosh_axis y = cos_re (↑ℂ y * Complex.I) ∙ rw (on_im_re y, on_im_im y, Real.cos-zero) (by_real tt (reify reals) tt)
+
+  three_quarters : (x : ℝ) → (Λ k E (↑ℂ x)).re < # 3 / # 2 * ℓ k E → x < # 3 / # 2 * π
+  three_quarters x h = suppose_not λ n.
+      let y = # 3 / # 2 * π in
+      let a = ↑ℂ (π / # 2) in
+      let e : a + ↑ℂ π ≡ ↑ℂ y = marked (simp push_cast (by_field (reify terms) tt)) in
+      let f = sym (ap (Λ k E) e) ∙ Λ_shift k E k0 E1 a (dom_real k E k0 E1 (π / # 2)) in
+      let g : (Λ k E (↑ℂ y)).re ≡ ℓ k E + ℓ k E / # 2 =
+            ap (λ (v : ℂ). v.re) f ∙ Complex.add-re (Λ k E (↑ℂ π)) (Λ k E a)
+              ∙ ap₂ (λ (u v : ℝ). u + v) (ap (λ (v : ℂ). v.re) (Λ_pi k E k0 E1)) (quarter k E k0 E1) in
+      by_em (x ≡ y)
+        (λ i. by_real （ g ， h ， ap (λ (t : ℝ). (Λ k E (↑ℂ t)).re) i ） (reify reals) tt)
+        λ i. by_real （ g ， h ， real_rises k E k0 E1 y x (by_real （ n ， i ） (reify reals) tt) ） (reify reals) tt
+
+  -- A point of the closed first quadrant is 0, or on one of the axes, or inside.
+  placed : (P : ℂ → Type 0) ⦃mP : (v : ℂ) → Mere (P v)⦄ → {S : Set ℂ} → (v : ℂ) → v ∈ S → 𝟘 ≤ v.re → 𝟘 ≤ v.im
+      → P 𝟘
+      → ((x : ℝ) → ↑ℂ x ∈ S → 𝟘 < x → P (↑ℂ x))
+      → ((y : ℝ) → ↑ℂ y * Complex.I ∈ S → 𝟘 < y → P (↑ℂ y * Complex.I))
+      → (𝟘 < v.re → 𝟘 < v.im → P v) → P v
+  placed P {S} v m vr vi a b c d =
+      by_em (v.im ≡ 𝟘)
+        (λ i.
+          let e : ↑ℂ v.re ≡ v = Complex-ext refl (sym i) in
+          by_em (v.re ≡ 𝟘)
+            (λ r. subst P (Complex-ext (sym r) (sym i)) a)
+            λ r. subst P e (b v.re (subst (λ (x : ℂ). x ∈ S) (sym e) m) (by_real （ vr ， r ） (reify reals) tt)))
+        λ i.
+          let i0 : 𝟘 < v.im = by_real （ vi ， i ） (reify reals) tt in
+          by_em (v.re ≡ 𝟘)
+            (λ r.
+              let e : ↑ℂ v.im * Complex.I ≡ v = Complex-ext (on_im_re v.im ∙ sym r) (on_im_im v.im) in
+              subst P e (c v.im (subst (λ (x : ℂ). x ∈ S) (sym e) m) i0))
+            λ r. d (by_real （ vr ， r ） (reify reals) tt) i0
+
+  mod _ {S : Set ℂ}
+      (inS : (v : ℂ) → v ∈ S → v ∈ Dom k E × v.re < # 2 * π × (Λ k E v).re < # 3 / # 2 * ℓ k E)
+      (good : (u : ℂ) → 𝟘 < u.re → u.re < π → 𝟘 < u.im → u ∈ S ∨₁ u + ↑ℂ π ∈ S → Good k E k0 E1 u) where
+    -- From ω with Re ω = π on, both parts of G are positive.
+    pub beyond_signs : (v : ℂ) → v ∈ S → π ≤ v.re → 𝟘 < v.im → 𝟘 < (G k E T v).re × 𝟘 < (G k E T v).im
+    beyond_signs v m vr vi =
+        let u = v - ↑ℂ π in
+        let e : u + ↑ℂ π ≡ v = by_ring (reify terms) tt in
+        let ur : u.re ≡ v.re - π = diff_re v (↑ℂ π) in
+        let ui : u.im ≡ v.im = diff_im v (↑ℂ π) ∙ by_real (Complex.of_real-im π) (reify reals) tt in
+        let h = inS v m in
+        let mu : u ∈ Dom k E =
+              subst (λ (x : ℂ). x ∈ Dom k E) {x = - (- v + ↑ℂ π)} (by_ring (reify terms) tt)
+                (dom_neg k E k0 E1 _ (dom_shift k E k0 E1 _ (dom_neg k E k0 E1 v h.0))) in
+        let p : 𝟘 < (G k E T (u + ↑ℂ π)).re × 𝟘 < (G k E T (u + ↑ℂ π)).im =
+              by_em (v.re ≡ π)
+                (λ i. later_axis u mu (by_real （ ur ， i ） (reify reals) tt) (rw ui vi))
+                λ i.
+                  let u0 : 𝟘 < u.re = by_real （ ur ， i ， vr ） (reify reals) tt in
+                  let u1 : u.re < π = by_real （ ur ， h.1 ） (reify reals) tt in
+                  let l : (Λ k E v).re ≡ ℓ k E + (Λ k E u).re =
+                        ap (λ (x : ℂ). x.re) (sym (ap (Λ k E) e) ∙ Λ_shift k E k0 E1 u mu)
+                          ∙ Complex.add-re (Λ k E (↑ℂ π)) (Λ k E u)
+                          ∙ ap (λ (x : ℂ). x.re + (Λ k E u).re) (Λ_pi k E k0 E1) in
+                  later u u0 u1 (rw ui vi) (good u u0 u1 (rw ui vi) (or_inr (subst (λ (x : ℂ). x ∈ S) (sym e) m)))
+                    (by_real （ l ， h.2 ） (reify reals) tt) in
+        subst (λ (x : ℂ). 𝟘 < (G k E T x).re × 𝟘 < (G k E T x).im) e p
+
+    beyond : (z : ℝ) (v : ℂ) → v ∈ S → π ≤ v.re → 𝟘 < v.im → ∃ λ (t : ℂ). Sel z (G k E T) (G' k E T) v t
+    beyond z v m vr vi =
+        let p = beyond_signs v m vr vi in
+        positive_sel z v (by_real （ vr ， Real.pi-pos ） (reify reals) tt) vi p.0 p.1
+
+    -- The case ρ ≥ 1: G has its minimum -2p³/3 on the positive real axis at ω_c, and ζ = p².
+    mod _ (ωc : ℝ) (c0 : 𝟘 ≤ ωc) (c1 : ωc < π / # 2) (flat : gap k E T k0 E1 T0 (Real.cos ωc) ≡ 𝟘) where
+      K0 : 𝟘 < Real.cos ωc
+      K0 = Real.cos-pos_of_mem-Ioo (Set.mem-Ioo.1 (by_real （ c0 ， Real.pi-pos ） (reify reals) tt, c1))
+
+      rate_real_axis : (x : ℝ) → 𝟘 ≤ x → x < # 3 / # 2 * π
+          → (x < ωc → (G' k E T (↑ℂ x)).re < 𝟘) × (ωc < x → 𝟘 < (G' k E T (↑ℂ x)).re) × (x ≡ ωc → (G' k E T (↑ℂ x)).re ≡ 𝟘)
+      rate_real_axis x x0 x1 =
+          let r = rate_by (Real.cos ωc) K0 flat (↑ℂ x) (dom_real k E k0 E1 x) (or_inl (Complex.of_real-im x)) in
+          let e = cos_axis x in
+          (λ l. r.1 (rw e (Real.cos-lt-cos_of_nonneg_of_le-pi x0 (by_real （ c1 ， Real.pi-pos ） (reify reals) tt) l)),
+          λ l. r.0 (rw e (by_em (x ≤ π) (λ xp. Real.cos-lt-cos_of_nonneg_of_le-pi c0 xp l) λ n.
+            by_real （ K0 ， Real.cos_nonpos_of_pi-div-two-le_of_le {x = x}
+                (by_real （ n ， Real.pi-pos ） (reify reals) tt) (by_real x1 (reify reals) tt) ） (reify reals) tt)),
+          λ i. r.2 (e ∙ ap Real.cos i))
+
+      falls_first : (x : ℝ) → 𝟘 ≤ x → x < ωc → (G k E T (↑ℂ ωc)).re < (G k E T (↑ℂ x)).re
+      falls_first x x0 l =
+          obtain (step_real k E T k0 E1 T0 x ωc l) λ s hs.
+            let n = (rate_real_axis s (by_real （ x0 ， hs.0 ） (reify reals) tt) (by_real （ hs.1 ， c1 ， Real.pi-pos ） (reify reals) tt)).0 hs.1 in
+            let l' : 𝟘 < ωc - x = by_real l (reify reals) tt in
+            by_real （ hs.2 ， n ✕ l' ） (reify reals) tt
+
+      falls_from_zero : (x : ℝ) → 𝟘 < x → x ≤ ωc → (G k E T (↑ℂ x)).re < 𝟘
+      falls_from_zero x x0 l =
+          obtain (step_real k E T k0 E1 T0 𝟘 x x0) λ s hs.
+            let n = (rate_real_axis s (le_of_lt hs.0) (by_real （ hs.1 ， l ， c1 ， Real.pi-pos ） (reify reals) tt)).0
+                  (by_real （ hs.1 ， l ） (reify reals) tt) in
+            by_real （ hs.2 ， n ✕ x0 ， ap (λ (v : ℂ). v.re) (G_zero k E T k0 E1 T0) ） (reify reals) tt
+
+      rises_then : (x : ℝ) → ωc < x → x < # 3 / # 2 * π → (G k E T (↑ℂ ωc)).re < (G k E T (↑ℂ x)).re
+      rises_then x l x1 =
+          obtain (step_real k E T k0 E1 T0 ωc x l) λ s hs.
+            let n = (rate_real_axis s (by_real （ c0 ， hs.0 ） (reify reals) tt) (by_real （ hs.1 ， x1 ） (reify reals) tt)).1 hs.0 in
+            let l' : 𝟘 < x - ωc = by_real l (reify reals) tt in
+            by_real （ hs.2 ， n ✕ l' ） (reify reals) tt
+
+      pub bottom_sign : (G k E T (↑ℂ ωc)).re ≤ 𝟘
+      bottom_sign =
+          by_em (ωc ≡ 𝟘)
+            (λ e. le_of_eq (ap (λ (x : ℝ). (G k E T (↑ℂ x)).re) e ∙ ap (λ (v : ℂ). v.re) (G_zero k E T k0 E1 T0)))
+            λ n. le_of_lt (falls_from_zero ωc (by_real （ c0 ， n ） (reify reals) tt) le_rfl)
+
+      mod _ (p : ℝ) (p0 : 𝟘 ≤ p) (bottom : # 2 / # 3 * p ^ₙ 3 ≡ - (G k E T (↑ℂ ωc)).re) where
+        p_pos : 𝟘 < ωc → 𝟘 < p
+        p_pos h = suppose_not λ n.
+            let z : p ≡ 𝟘 = by_real （ p0 ， n ） (reify reals) tt in
+            by_real （ bottom ， falls_from_zero ωc h le_rfl ， ap (λ (x : ℝ). # 2 / # 3 * x ^ₙ 3) z ） (reify reals) tt
+
+        p_zero : ωc ≡ 𝟘 → p ≡ 𝟘
+        p_zero h =
+            let e : p ^ₙ 3 ≡ 𝟘 =
+                  by_real （ bottom ， ap (λ (x : ℝ). (G k E T (↑ℂ x)).re) h ， ap (λ (v : ℂ). v.re) (G_zero k E T k0 E1 T0) ） (reify reals) tt in
+            suppose_not λ n.
+              let p1 : 𝟘 < p = by_real （ p0 ， n ） (reify reals) tt in
+              by_real （ e ， p1 ✕ (p1 ✕ p1) ） (reify reals) tt
+
+        -- On the imaginary axis G falls all the way.
+        falls_up : (y : ℝ) → ↑ℂ y * Complex.I ∈ Dom k E → 𝟘 < y
+            → (G k E T (↑ℂ y * Complex.I)).im < 𝟘 × (G' k E T (↑ℂ y * Complex.I)).re < 𝟘
+        falls_up y m y0 =
+            let neg : (s : ℝ) → ↑ℂ s * Complex.I ∈ Dom k E → 𝟘 < s → (G' k E T (↑ℂ s * Complex.I)).re < 𝟘 = λ s ms s0.
+                  (rate_by (Real.cos ωc) K0 flat _ ms (or_inr (on_im_re s))).1
+                    (rw (cosh_axis s) (by_real （ Real.cos-le-one ωc ， Real.one-lt-cosh.1 (ne_of_gt s0) ） (reify reals) tt)) in
+            let z : ↑ℂ 𝟘 * Complex.I ≡ 𝟘 = by_ring (reify terms) tt in
+            let m0 : ↑ℂ 𝟘 * Complex.I ∈ Dom k E = subst (λ (v : ℂ). v ∈ Dom k E) (sym z) (dom_real k E k0 E1 𝟘) in
+            (obtain (step_imag k E T k0 E1 T0 𝟘 y y0 m0 m) λ s hs.
+                by_real （ hs.3 ， neg s hs.2 hs.0 ✕ y0 ， ap (λ (v : ℂ). (G k E T v).im) z ， ap (λ (v : ℂ). v.im) (G_zero k E T k0 E1 T0) ）
+                  (reify reals) tt,
+            neg y m y0)
+
+        -- The selected roots.
+        inner_large : (v : ℂ) → v ∈ S → 𝟘 < v.re → v.re < π → 𝟘 < v.im → ∃ λ (t : ℂ). Sel (p ^ₙ 2) (G k E T) (G' k E T) v t
+        inner_large v m v0 v1 vi =
+            let g = good v v0 v1 vi (or_inl m) in
+            let z0 : 𝟘 ∈ Dom k E = dom_real k E k0 E1 𝟘 in
+            quadrant_sel (p ^ₙ 2) v v0 vi
+              (λ x x0 e.
+                let i = sym (ap (λ (w : ℂ). w.im) e) ∙ real_im (p ^ₙ 2) x in
+                let r = sym (real_re (p ^ₙ 2) x) ∙ ap (λ (w : ℂ). w.re) e in
+                by_real （ r ， below_real v v0 v1 vi g i ωc c0 c1 ， least p x p0 x0 ， bottom ）
+                  (reify reals) tt)
+              (λ y y0 e.
+                let r = sym (ap (λ (w : ℂ). w.re) e) ∙ imag_re (p ^ₙ 2) y in
+                let i = sym (imag_im (p ^ₙ 2) y) ∙ ap (λ (w : ℂ). w.im) e in
+                let a = above_imag v v0 v1 vi g r 𝟘 z0 refl le_rfl in
+                by_real （ i ， a ， ap (λ (w : ℂ). w.im) (G_zero k E T k0 E1 T0) ， y0 ✕ (y0 ✕ y0) ， y0 ✕ square p ） (reify reals) tt)
+              λ h. not_fourth v v0 v1 vi g (le_of_lt h.0) (le_of_lt h.1)
+
+        real_large : (x : ℝ) → ↑ℂ x ∈ S → 𝟘 < x → ∃ λ (t : ℂ). Sel (p ^ₙ 2) (G k E T) (G' k E T) (↑ℂ x) t
+        real_large x m x0 =
+            let x1 = three_quarters x (inS _ m).2 in
+            let r = rate_real_axis x (le_of_lt x0) x1 in
+            by_em (x ≡ ωc)
+              (λ e.
+                let pp = p_pos (by_real （ x0 ， e ） (reify reals) tt) in
+                ∣ (↑ℂ p, real_sel (p ^ₙ 2) x p x0 pp
+                    (by_real （ bottom ， ap (λ (y : ℝ). (G k E T (↑ℂ y)).re) e ） (reify reals) tt)
+                    (or_inr (r.2 e, by_real tt (reify reals) tt))) ∣₁)
+              λ ne. by_em (x < ωc)
+                (λ l. obtain (root_low p (G k E T (↑ℂ x)).re p0 (by_real （ bottom ， falls_first x (le_of_lt x0) l ） (reify reals) tt)
+                      (falls_from_zero x x0 (le_of_lt l))) λ t ht.
+                  let a : t ^ₙ 2 - p ^ₙ 2 < 𝟘 =
+                        let d : 𝟘 < p - t = by_real ht.1 (reify reals) tt in
+                        by_real （ d ✕ ht.0 ， d ✕ d ） (reify reals) tt in
+                  ∣ (↑ℂ t, real_sel (p ^ₙ 2) x t x0 ht.0 ht.2 (or_inl (by_real (r.0 l ✕ a) (reify reals) tt))) ∣₁)
+                λ n.
+                  let l : ωc < x = by_real （ n ， ne ） (reify reals) tt in
+                  obtain (root_high p (G k E T (↑ℂ x)).re p0 (by_real （ bottom ， rises_then x l x1 ） (reify reals) tt)) λ t ht.
+                    let t0 : 𝟘 < t = by_real （ p0 ， ht.0 ） (reify reals) tt in
+                    let a : 𝟘 < t ^ₙ 2 - p ^ₙ 2 =
+                          let d : 𝟘 < t - p = by_real ht.0 (reify reals) tt in
+                          by_real （ d ✕ t0 ， d ✕ d ， p0 ✕ d ） (reify reals) tt in
+                    ∣ (↑ℂ t, real_sel (p ^ₙ 2) x t x0 t0 ht.1 (or_inl (by_real (r.1 l ✕ a) (reify reals) tt))) ∣₁
+
+        imag_large : (y : ℝ) → ↑ℂ y * Complex.I ∈ Dom k E → 𝟘 < y
+            → ∃ λ (t : ℂ). Sel (p ^ₙ 2) (G k E T) (G' k E T) (↑ℂ y * Complex.I) t
+        imag_large y m y0 =
+            let f = falls_up y m y0 in
+            obtain (root_plain (p ^ₙ 2) (- (G k E T (↑ℂ y * Complex.I)).im) (by_real tt (reify reals) tt) (by_real f.0 (reify reals) tt)) λ t ht.
+              let a : - t ^ₙ 2 - p ^ₙ 2 < 𝟘 = by_real （ ht.0 ✕ ht.0 ， square p ） (reify reals) tt in
+              ∣ (↑ℂ t * Complex.I, imag_sel (p ^ₙ 2) y t m y0 ht.0 (by_real ht.1 (reify reals) tt) (or_inl (by_real (f.1 ✕ a) (reify reals) tt))) ∣₁
+
+        zero_large : ∃ λ (t : ℂ). Sel (p ^ₙ 2) (G k E T) (G' k E T) 𝟘 t
+        zero_large =
+            let r = rate_real_axis 𝟘 le_rfl (by_real Real.pi-pos (reify reals) tt) in
+            ∣ (𝟘, zero_sel (p ^ₙ 2) (by_em (ωc ≡ 𝟘)
+                (λ e. or_inr (r.2 (sym e), by_real (ap (λ (x : ℝ). x ^ₙ 2) (p_zero e)) (reify reals) tt))
+                λ n.
+                  let l : 𝟘 < ωc = by_real （ c0 ， n ） (reify reals) tt in
+                  let pp = p_pos l in
+                  let a : - p ^ₙ 2 < 𝟘 = by_real (pp ✕ pp) (reify reals) tt in
+                  or_inl (by_real (r.0 l ✕ a) (reify reals) tt))) ∣₁
+
+        pub first_large : (v : ℂ) → v ∈ S → 𝟘 ≤ v.re → 𝟘 ≤ v.im → ∃ λ (t : ℂ). Sel (p ^ₙ 2) (G k E T) (G' k E T) v t
+        first_large v m vr vi =
+            placed (λ v. ∃ λ (t : ℂ). Sel (p ^ₙ 2) (G k E T) (G' k E T) v t) v m vr vi zero_large real_large
+              (λ y m. imag_large y (inS _ m).0)
+              λ v0 i0. by_em (v.re < π) (λ l. inner_large v m v0 l i0)
+                λ n. beyond (p ^ₙ 2) v m (by_real n (reify reals) tt) i0
+
+    -- The case ρ < 1: on the imaginary axis Im G has its maximum 2p³/3 at q, and ζ = -p².
+    mod _ (q : ℝ) (q0 : 𝟘 < q) (mq : ↑ℂ q * Complex.I ∈ Dom k E) (flat : gap k E T k0 E1 T0 (Real.cosh q) ≡ 𝟘) where
+      above_one : 𝟙 < Real.cosh q
+      above_one = Real.one-lt-cosh.1 (ne_of_gt q0)
+
+      rate_real_small : (x : ℝ) → 𝟘 < (G' k E T (↑ℂ x)).re
+      rate_real_small x =
+          (rate_by (Real.cosh q) (Real.cosh-pos q) flat (↑ℂ x) (dom_real k E k0 E1 x) (or_inl (Complex.of_real-im x))).0
+            (rw (cos_axis x) (by_real （ Real.cos-le-one x ， above_one ） (reify reals) tt))
+
+      rate_imag_small : (y : ℝ) → ↑ℂ y * Complex.I ∈ Dom k E → 𝟘 ≤ y
+          → (y < q → 𝟘 < (G' k E T (↑ℂ y * Complex.I)).re) × (q < y → (G' k E T (↑ℂ y * Complex.I)).re < 𝟘)
+            × (y ≡ q → (G' k E T (↑ℂ y * Complex.I)).re ≡ 𝟘)
+      rate_imag_small y m y0 =
+          let r = rate_by (Real.cosh q) (Real.cosh-pos q) flat (↑ℂ y * Complex.I) m (or_inr (on_im_re y)) in
+          let e = cosh_axis y in
+          (λ l. r.0 (rw e (Real.cosh-lt-cosh.1 (by_real （ y0 ， l ） (reify reals) tt))),
+          λ l. r.1 (rw e (Real.cosh-lt-cosh.1 (by_real （ q0 ， l ） (reify reals) tt))),
+          λ i. r.2 (e ∙ ap Real.cosh i))
+
+      grows : (x : ℝ) → 𝟘 < x → 𝟘 < (G k E T (↑ℂ x)).re
+      grows x x0 =
+          obtain (step_real k E T k0 E1 T0 𝟘 x x0) λ s hs.
+            by_real （ hs.2 ， rate_real_small s ✕ x0 ， ap (λ (v : ℂ). v.re) (G_zero k E T k0 E1 T0) ） (reify reals) tt
+
+      axis_zero : (G k E T (↑ℂ 𝟘 * Complex.I)).im ≡ 𝟘 × ↑ℂ 𝟘 * Complex.I ∈ Dom k E
+      axis_zero =
+          let z : ↑ℂ 𝟘 * Complex.I ≡ 𝟘 = by_ring (reify terms) tt in
+          (ap (λ (v : ℂ). (G k E T v).im) z ∙ ap (λ (v : ℂ). v.im) (G_zero k E T k0 E1 T0),
+          subst (λ (v : ℂ). v ∈ Dom k E) (sym z) (dom_real k E k0 E1 𝟘))
+
+      climbs_first : (y : ℝ) → ↑ℂ y * Complex.I ∈ Dom k E → 𝟘 < y → y ≤ q → 𝟘 < (G k E T (↑ℂ y * Complex.I)).im
+      climbs_first y m y0 l =
+          obtain (step_imag k E T k0 E1 T0 𝟘 y y0 axis_zero.1 m) λ s hs.
+            by_real （ hs.3 ， (rate_imag_small s hs.2 (le_of_lt hs.0)).0 (by_real （ hs.1 ， l ） (reify reals) tt) ✕ y0 ， axis_zero.0 ）
+              (reify reals) tt
+
+      under_top : (y : ℝ) → ↑ℂ y * Complex.I ∈ Dom k E → 𝟘 < y → y ≢ q
+          → (G k E T (↑ℂ y * Complex.I)).im < (G k E T (↑ℂ q * Complex.I)).im
+      under_top y m y0 n =
+          by_em (y < q)
+            (λ l. obtain (step_imag k E T k0 E1 T0 y q l m mq) λ s hs.
+              let d : 𝟘 < q - y = by_real l (reify reals) tt in
+              by_real （ hs.3 ， (rate_imag_small s hs.2 (by_real （ y0 ， hs.0 ） (reify reals) tt)).0 hs.1 ✕ d ） (reify reals) tt)
+            λ g.
+              let l : q < y = by_real （ g ， n ） (reify reals) tt in
+              obtain (step_imag k E T k0 E1 T0 q y l mq m) λ s hs.
+                let d : 𝟘 < y - q = by_real l (reify reals) tt in
+                by_real （ hs.3 ， (rate_imag_small s hs.2 (by_real （ q0 ， hs.0 ） (reify reals) tt)).1 hs.0 ✕ d ） (reify reals) tt
+
+      pub top_sign : 𝟘 < (G k E T (↑ℂ q * Complex.I)).im
+      top_sign = climbs_first q mq q0 le_rfl
+
+      mod _ (p : ℝ) (p0 : 𝟘 ≤ p) (top : # 2 / # 3 * p ^ₙ 3 ≡ (G k E T (↑ℂ q * Complex.I)).im) where
+        p_positive : 𝟘 < p
+        p_positive = suppose_not λ n.
+            let z : p ≡ 𝟘 = by_real （ p0 ， n ） (reify reals) tt in
+            by_real （ top ， climbs_first q mq q0 le_rfl ， ap (λ (x : ℝ). # 2 / # 3 * x ^ₙ 3) z ） (reify reals) tt
+
+        inner_small : (v : ℂ) → v ∈ S → 𝟘 < v.re → v.re < π → 𝟘 < v.im → ∃ λ (t : ℂ). Sel (- p ^ₙ 2) (G k E T) (G' k E T) v t
+        inner_small v m v0 v1 vi =
+            let g = good v v0 v1 vi (or_inl m) in
+            quadrant_sel (- p ^ₙ 2) v v0 vi
+              (λ x x0 e.
+                let i = sym (ap (λ (w : ℂ). w.im) e) ∙ real_im (- p ^ₙ 2) x in
+                let r = sym (real_re (- p ^ₙ 2) x) ∙ ap (λ (w : ℂ). w.re) e in
+                by_real （ r ， below_real v v0 v1 vi g i 𝟘 le_rfl (by_real Real.pi-pos (reify reals) tt) ， ap (λ (w : ℂ). w.re) (G_zero k E T k0 E1 T0) ，
+                    x0 ✕ (x0 ✕ x0) ， x0 ✕ square p ） (reify reals) tt)
+              (λ y y0 e.
+                let r = sym (ap (λ (w : ℂ). w.re) e) ∙ imag_re (- p ^ₙ 2) y in
+                let i = sym (imag_im (- p ^ₙ 2) y) ∙ ap (λ (w : ℂ). w.im) e in
+                let a = above_imag v v0 v1 vi g r _ mq (on_im_re q) (rw (on_im_im q) (le_of_lt q0)) in
+                by_real （ i ， a ， top ， least p y p0 y0 ） (reify reals) tt)
+              λ h. not_fourth v v0 v1 vi g (le_of_lt h.0) (le_of_lt h.1)
+
+        real_small : (x : ℝ) → ↑ℂ x ∈ S → 𝟘 < x → ∃ λ (t : ℂ). Sel (- p ^ₙ 2) (G k E T) (G' k E T) (↑ℂ x) t
+        real_small x m x0 =
+            obtain (root_plain (p ^ₙ 2) (G k E T (↑ℂ x)).re (by_real tt (reify reals) tt) (grows x x0)) λ t ht.
+              let a : 𝟘 < t ^ₙ 2 - - p ^ₙ 2 = by_real （ ht.0 ✕ ht.0 ， square p ） (reify reals) tt in
+              ∣ (↑ℂ t, real_sel (- p ^ₙ 2) x t x0 ht.0 (by_real ht.1 (reify reals) tt) (or_inl (by_real (rate_real_small x ✕ a) (reify reals) tt))) ∣₁
+
+        imag_small : (y : ℝ) → ↑ℂ y * Complex.I ∈ Dom k E → 𝟘 < y
+            → ∃ λ (t : ℂ). Sel (- p ^ₙ 2) (G k E T) (G' k E T) (↑ℂ y * Complex.I) t
+        imag_small y m y0 =
+            let r = rate_imag_small y m (le_of_lt y0) in
+            let V = (G k E T (↑ℂ y * Complex.I)).im in
+            by_em (y ≡ q)
+              (λ e. ∣ (↑ℂ p * Complex.I, imag_sel (- p ^ₙ 2) y p m y0 p_positive
+                  (by_real （ top ， ap (λ (x : ℝ). (G k E T (↑ℂ x * Complex.I)).im) e ） (reify reals) tt)
+                  (or_inr (r.2 e, by_real tt (reify reals) tt))) ∣₁)
+              λ ne.
+                let u = under_top y m y0 ne in
+                by_em (y < q)
+                  (λ l. obtain (root_low p (- V) p0 (by_real （ top ， u ） (reify reals) tt)
+                        (by_real (climbs_first y m y0 (le_of_lt l)) (reify reals) tt)) λ t ht.
+                    let a : 𝟘 < - t ^ₙ 2 - - p ^ₙ 2 =
+                          let d : 𝟘 < p - t = by_real ht.1 (reify reals) tt in
+                          by_real （ d ✕ ht.0 ， d ✕ d ） (reify reals) tt in
+                    ∣ (↑ℂ t * Complex.I, imag_sel (- p ^ₙ 2) y t m y0 ht.0 (by_real ht.2 (reify reals) tt) (or_inl (by_real (r.0 l ✕ a) (reify reals) tt))) ∣₁)
+                  λ n.
+                    let l : q < y = by_real （ n ， ne ） (reify reals) tt in
+                    obtain (root_high p (- V) p0 (by_real （ top ， u ） (reify reals) tt)) λ t ht.
+                      let t0 : 𝟘 < t = by_real （ p0 ， ht.0 ） (reify reals) tt in
+                      let a : - t ^ₙ 2 - - p ^ₙ 2 < 𝟘 =
+                            let d : 𝟘 < t - p = by_real ht.0 (reify reals) tt in
+                            by_real （ d ✕ t0 ， d ✕ d ， p0 ✕ d ） (reify reals) tt in
+                      ∣ (↑ℂ t * Complex.I, imag_sel (- p ^ₙ 2) y t m y0 t0 (by_real ht.1 (reify reals) tt) (or_inl (by_real (r.1 l ✕ a) (reify reals) tt))) ∣₁
+
+        zero_small : ∃ λ (t : ℂ). Sel (- p ^ₙ 2) (G k E T) (G' k E T) 𝟘 t
+        zero_small =
+            let a : 𝟘 < - - p ^ₙ 2 = by_real (p_positive ✕ p_positive) (reify reals) tt in
+            ∣ (𝟘, zero_sel (- p ^ₙ 2) (or_inl (by_real (rate_real_small 𝟘 ✕ a) (reify reals) tt))) ∣₁
+
+        pub first_small : (v : ℂ) → v ∈ S → 𝟘 ≤ v.re → 𝟘 ≤ v.im → ∃ λ (t : ℂ). Sel (- p ^ₙ 2) (G k E T) (G' k E T) v t
+        first_small v m vr vi =
+            placed (λ v. ∃ λ (t : ℂ). Sel (- p ^ₙ 2) (G k E T) (G' k E T) v t) v m vr vi zero_small real_small
+              (λ y m. imag_small y (inS _ m).0)
+              λ v0 i0. by_em (v.re < π) (λ l. inner_small v m v0 l i0)
+                λ n. beyond (- p ^ₙ 2) v m (by_real n (reify reals) tt) i0
+
+    -- The remaining slopes: on the imaginary axis the rate of G stays positive up to the branch point, where Im G
+    -- tends to M. Here ζ = -p² with 2p³/3 = M.
+    mod _ (o : IsOpen S)
+        (rate_axis : (y : ℝ) → ↑ℂ y * Complex.I ∈ Dom k E → 𝟘 < (G' k E T (↑ℂ y * Complex.I)).re)
+        (rate_base : (x : ℝ) → 𝟘 < (G' k E T (↑ℂ x)).re)
+        (M : ℝ) (M0 : 𝟘 < M)
+        (under : (y : ℝ) → ↑ℂ y * Complex.I ∈ Dom k E → 𝟘 < y → (G k E T (↑ℂ y * Complex.I)).im < M)
+        (close : (x : ℝ) → x < M → ∃ λ (y : ℝ). 𝟘 ≤ y × ↑ℂ y * Complex.I ∈ Dom k E × x < (G k E T (↑ℂ y * Complex.I)).im)
+        (p : ℝ) (p0 : 𝟘 ≤ p) (limit : # 2 / # 3 * p ^ₙ 3 ≡ M) where
+      p_limit : 𝟘 < p
+      p_limit = suppose_not λ n.
+          let z : p ≡ 𝟘 = by_real （ p0 ， n ） (reify reals) tt in
+          by_real （ limit ， M0 ， ap (λ (x : ℝ). # 2 / # 3 * x ^ₙ 3) z ） (reify reals) tt
+
+      grows_low : (x : ℝ) → 𝟘 < x → 𝟘 < (G k E T (↑ℂ x)).re
+      grows_low x x0 =
+          obtain (step_real k E T k0 E1 T0 𝟘 x x0) λ s hs.
+            by_real （ hs.2 ， rate_base s ✕ x0 ， ap (λ (v : ℂ). v.re) (G_zero k E T k0 E1 T0) ） (reify reals) tt
+
+      climbs_low : (y : ℝ) → ↑ℂ y * Complex.I ∈ Dom k E → 𝟘 < y → 𝟘 < (G k E T (↑ℂ y * Complex.I)).im
+      climbs_low y m y0 =
+          let z : ↑ℂ 𝟘 * Complex.I ≡ 𝟘 = by_ring (reify terms) tt in
+          let m0 : ↑ℂ 𝟘 * Complex.I ∈ Dom k E = subst (λ (v : ℂ). v ∈ Dom k E) (sym z) (dom_real k E k0 E1 𝟘) in
+          obtain (step_imag k E T k0 E1 T0 𝟘 y y0 m0 m) λ s hs.
+            by_real
+              （ hs.3 ， rate_axis s hs.2 ✕ y0 ， ap (λ (v : ℂ). (G k E T v).im) z ， ap (λ (v : ℂ). v.im) (G_zero k E T k0 E1 T0) ） (reify reals) tt
+
+      -- In the open strip G' does not vanish.
+      rate_inner : (v : ℂ) → 𝟘 < v.re → v.re < π → 𝟘 < v.im → G' k E T v ≢ 𝟘
+      unfolding G' slope
+      rate_inner v v0 v1 vi z =
+          let m = dom_inside k E k0 E1 v v0 v1 in
+          let W : w k E v ≢ 𝟘 = λ e. by_real （ w_pos k E k0 E1 v m ， ap (λ (x : ℂ). x.re) e ） (reify reals) tt in
+          let f : w k E v * (𝟙 - ↑ℂ T * ↑ℂ k * c k v) ≡ w k E v * 𝟘 = by_ring (reify terms) tt ∙ z ∙ by_ring (reify terms) tt in
+          let g : 𝟙 - ↑ℂ T * ↑ℂ k * c k v ≡ 𝟘 = mul_left_cancel₀ W f in
+          let i : (𝟙 - ↑ℂ T * ↑ℂ k * c k v).im ≡ - (T * k * (c k v).im) = im_factor T k (c k v) in
+          let C = c_below k E k0 E1 v m (Real.sin-pos_of_pos_of_lt-pi v0 v1) vi in
+          by_real （ sym i ∙ ap (λ (x : ℂ). x.im) g ， (T0 ✕ k0) ✕ C ） (reify reals) tt
+
+      strict_G : (v : ℂ) → v ∈ Dom k E → HasStrictDerivAt (G k E T) (G' k E T v) v
+      strict_G v m =
+          subst (λ (d : ℂ). HasStrictDerivAt (G k E T) d v) (HasDerivAt.deriv (dG k E T k0 E1 T0 v m))
+            (AnalyticAt.has_strict_deriv_at
+              (DifferentiableOn.analytic_at
+                (DifferentiableOn.fold λ u h. DifferentiableAt.differentiable_within_at (HasDerivAt.differentiable_at (dG k E T k0 E1 T0 u h)))
+                (IsOpen.mem-nhds (dom_open k E k0 E1) m)))
+
+      -- Where G is imaginary in the strip, it lies above M.
+      weakly_over : (v : ℂ) → v ∈ S → 𝟘 < v.re → v.re < π → 𝟘 < v.im → (G k E T v).re ≡ 𝟘 → M ≤ (G k E T v).im
+      weakly_over v m v0 v1 vi e = suppose_not λ n.
+          obtain (close (G k E T v).im (by_real n (reify reals) tt)) λ y hy.
+            let a = above_imag v v0 v1 vi (good v v0 v1 vi (or_inl m)) e _ hy.1 (on_im_re y) (rw (on_im_im y) hy.0) in
+            by_real （ hy.2 ， a ） (reify reals) tt
+
+      over : (v : ℂ) → v ∈ S → 𝟘 < v.re → v.re < π → 𝟘 < v.im → (G k E T v).re ≡ 𝟘 → M < (G k E T v).im
+      over v m v0 v1 vi e =
+          obtain (local_inverse_at (G k E T) v (G' k E T v) (strict_G v (inS v m).0) (rate_inner v v0 v1 vi)) λ f hf.
+            let z = G k E T v in
+            let cf : ContinuousAt f z = HasDerivAt.continuous_at hf.0 in
+            let fz : f z ≡ v = hf.1 in
+            let id : ContinuousAt (λ (x : ℂ). x) v = ContinuousAt.id in
+            let a : Near v λ u. 𝟘 < u.re = near_positive (λ u. u.re) (cont_re (λ x. x) v id) v0 in
+            let b : Near v λ u. 𝟘 < π - u.re =
+                  near_positive (λ u. π - u.re) (ContinuousAt.sub ContinuousAt.const (cont_re (λ x. x) v id)) (by_real v1 (reify reals) tt) in
+            let c : Near v λ u. 𝟘 < u.im = near_positive (λ u. u.im) (cont_im (λ x. x) v id) vi in
+            let all : Near z λ y. (f y ∈ S × 𝟘 < (f y).re) × (𝟘 < π - (f y).re × 𝟘 < (f y).im) =
+                  near_comp {P = λ u. (u ∈ S × 𝟘 < u.re) × (𝟘 < π - u.re × 𝟘 < u.im)} f cf
+                    (subst (λ (x : ℂ). Near x λ u. (u ∈ S × 𝟘 < u.re) × (𝟘 < π - u.re × 𝟘 < u.im)) (sym fz)
+                      (near_both (near_both (near_open o m) a) (near_both b c))) in
+            obtain (near_both hf.2 all) λ r hr.
+              let y = z - ↑ℂ (r / # 2) * Complex.I in
+              let n : ‖ y - z ‖ < r =
+                    let i : y - z ≡ - (↑ℂ (r / # 2) * Complex.I) = by_ring (reify terms) tt in
+                    rw (i, norm-neg (↑ℂ (r / # 2) * Complex.I), Complex.norm-mul (↑ℂ (r / # 2)) Complex.I, Complex.norm_real (r / # 2),
+                        Real.norm-eq-abs (r / # 2), Complex.norm-I) (by_real hr.0 (reify reals) tt) in
+              let h = hr.1 y n in
+              let u = f y in
+              let yr : y.re ≡ z.re = diff_re z _ ∙ by_real (on_im_re (r / # 2)) (reify reals) tt in
+              let yi : y.im ≡ z.im - r / # 2 = diff_im z _ ∙ by_real (on_im_im (r / # 2)) (reify reals) tt in
+              let k = weakly_over u h.1.0.0 h.1.0.1 (by_real h.1.1.0 (reify reals) tt) h.1.1.1 (ap (λ (x : ℂ). x.re) h.0 ∙ yr ∙ e) in
+              by_real （ k ， ap (λ (x : ℂ). x.im) h.0 ， yi ， hr.0 ） (reify reals) tt
+
+      inner_limit : (v : ℂ) → v ∈ S → 𝟘 < v.re → v.re < π → 𝟘 < v.im → ∃ λ (t : ℂ). Sel (- p ^ₙ 2) (G k E T) (G' k E T) v t
+      inner_limit v m v0 v1 vi =
+          let g = good v v0 v1 vi (or_inl m) in
+          quadrant_sel (- p ^ₙ 2) v v0 vi
+            (λ x x0 e.
+              let i = sym (ap (λ (w : ℂ). w.im) e) ∙ real_im (- p ^ₙ 2) x in
+              let r = sym (real_re (- p ^ₙ 2) x) ∙ ap (λ (w : ℂ). w.re) e in
+              by_real （ r ， below_real v v0 v1 vi g i 𝟘 le_rfl (by_real Real.pi-pos (reify reals) tt) ， ap (λ (w : ℂ). w.re) (G_zero k E T k0 E1 T0) ，
+                  x0 ✕ (x0 ✕ x0) ， x0 ✕ square p ） (reify reals) tt)
+            (λ y y0 e.
+              let r = sym (ap (λ (w : ℂ). w.re) e) ∙ imag_re (- p ^ₙ 2) y in
+              let i = sym (imag_im (- p ^ₙ 2) y) ∙ ap (λ (w : ℂ). w.im) e in
+              by_real （ i ， over v m v0 v1 vi r ， limit ， least p y p0 y0 ） (reify reals) tt)
+            λ h. not_fourth v v0 v1 vi g (le_of_lt h.0) (le_of_lt h.1)
+
+      real_limit : (x : ℝ) → ↑ℂ x ∈ S → 𝟘 < x → ∃ λ (t : ℂ). Sel (- p ^ₙ 2) (G k E T) (G' k E T) (↑ℂ x) t
+      real_limit x m x0 =
+          obtain (root_plain (p ^ₙ 2) (G k E T (↑ℂ x)).re (by_real tt (reify reals) tt) (grows_low x x0)) λ t ht.
+            let a : 𝟘 < t ^ₙ 2 - - p ^ₙ 2 = by_real （ ht.0 ✕ ht.0 ， square p ） (reify reals) tt in
+            ∣ (↑ℂ t, real_sel (- p ^ₙ 2) x t x0 ht.0 (by_real ht.1 (reify reals) tt) (or_inl (by_real (rate_base x ✕ a) (reify reals) tt))) ∣₁
+
+      imag_limit : (y : ℝ) → ↑ℂ y * Complex.I ∈ Dom k E → 𝟘 < y
+          → ∃ λ (t : ℂ). Sel (- p ^ₙ 2) (G k E T) (G' k E T) (↑ℂ y * Complex.I) t
+      imag_limit y m y0 =
+          obtain (root_low p (- (G k E T (↑ℂ y * Complex.I)).im) p0 (by_real （ limit ， under y m y0 ） (reify reals) tt)
+              (by_real (climbs_low y m y0) (reify reals) tt)) λ t ht.
+            let a : 𝟘 < - t ^ₙ 2 - - p ^ₙ 2 =
+                  let d : 𝟘 < p - t = by_real ht.1 (reify reals) tt in
+                  by_real （ d ✕ ht.0 ， d ✕ d ） (reify reals) tt in
+            ∣ (↑ℂ t * Complex.I, imag_sel (- p ^ₙ 2) y t m y0 ht.0 (by_real ht.2 (reify reals) tt) (or_inl (by_real (rate_axis y m ✕ a) (reify reals) tt))) ∣₁
+
+      zero_limit : ∃ λ (t : ℂ). Sel (- p ^ₙ 2) (G k E T) (G' k E T) 𝟘 t
+      zero_limit =
+          let a : 𝟘 < - - p ^ₙ 2 = by_real (p_limit ✕ p_limit) (reify reals) tt in
+          ∣ (𝟘, zero_sel (- p ^ₙ 2) (or_inl (by_real (rate_base 𝟘 ✕ a) (reify reals) tt))) ∣₁
+
+      pub first_limit : (v : ℂ) → v ∈ S → 𝟘 ≤ v.re → 𝟘 ≤ v.im → ∃ λ (t : ℂ). Sel (- p ^ₙ 2) (G k E T) (G' k E T) v t
+      first_limit v m vr vi =
+          placed (λ v. ∃ λ (t : ℂ). Sel (- p ^ₙ 2) (G k E T) (G' k E T) v t) v m vr vi zero_limit real_limit
+            (λ y m. imag_limit y (inS _ m).0)
+            λ v0 i0. by_em (v.re < π) (λ l. inner_limit v m v0 l i0)
+              λ n. beyond (- p ^ₙ 2) v m (by_real n (reify reals) tt) i0

@@ -1,0 +1,52 @@
+-- Proposition 32 (b) of the theory paper and the second formula of part (c): a loxodrome that is given by two points, and the length of a loxodrome between two moving points.
+from crossings.Ellipsoid use isometric, meridional, parallel
+unfoldable from crossings.Geodesicpair use g
+from crossings.Merisum use c
+from crossings.Motion use motion_of_loxodrome
+unfoldable from crossings.Turn use g₁
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Prelude.Base use -◌, ap, sym, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∙◌, ◌≡◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, field_simp, found, in_field, terms, ◌⨾◌
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Inv.HasDerivAt use div
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv.HasDerivAt use cos
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin
+
+-- body
+-- In the Mercator plane a loxodrome with the bearing α is a straight line through Q. The point X at the distance t from Q has the latitude f x and the longitude g x, and the point Q' at the distance t₁
+-- has the latitude f₁ x and the longitude g₁ x. The velocities across the line in the Mercator plane are cos α · loQ' - sin α · ψQ' at Q and the same expression at X and Q', written with the radii of the ellipsoid.
+pub loxodrome_lever : {a e2 x₀ ε t t₁ : ℝ} → 𝟘 < a → e2 < 𝟙 → 𝟘 < ε → (φQ loQ α f g f₁ g₁ : ℝ → ℝ) → - (π / # 2) < f x₀ → f x₀ < π / # 2 → - (π / # 2) < f₁ x₀ → f₁ x₀ < π / # 2
+    → ((x : ℝ) → ∣ x - x₀ ∣ < ε → isometric e2 (f x) ≡ isometric e2 (φQ x) + Real.cos (α x) * t × g x ≡ loQ x + Real.sin (α x) * t)
+    → ((x : ℝ) → ∣ x - x₀ ∣ < ε → isometric e2 (f₁ x) ≡ isometric e2 (φQ x) + Real.cos (α x) * t₁ × g₁ x ≡ loQ x + Real.sin (α x) * t₁)
+    → {ψQ' loQ' α' f' g' f₁' g₁' : ℝ} → HasDerivAt (λ x. isometric e2 (φQ x)) ψQ' x₀ → HasDerivAt loQ loQ' x₀ → HasDerivAt α α' x₀
+    → HasDerivAt f f' x₀ → HasDerivAt g g' x₀ → HasDerivAt f₁ f₁' x₀ → HasDerivAt g₁ g₁' x₀
+    → t₁ * ((parallel a e2 (f x₀) * Real.cos (α x₀) * g' - meridional a e2 (f x₀) * Real.sin (α x₀) * f') / parallel a e2 (f x₀))
+      ≡ (t₁ - t) * (Real.cos (α x₀) * loQ' - Real.sin (α x₀) * ψQ')
+        + t * ((parallel a e2 (f₁ x₀) * Real.cos (α x₀) * g₁' - meridional a e2 (f₁ x₀) * Real.sin (α x₀) * f₁') / parallel a e2 (f₁ x₀))
+loxodrome_lever {a} {e2} {x₀} {ε} {t} {t₁} ha he e φQ loQ α f g f₁ g₁ b₁ b₂ b₃ b₄ line line₁ {ψQ'} {loQ'} {α'} {f'} {g'} {f₁'} {g₁'} dψ dlo dα df dg df₁ dg₁ =
+    let at_X = motion_of_loxodrome ha he e φQ loQ α f g b₁ b₂ line ψQ' loQ' α' f' g' dψ dlo dα df dg in
+    let at_Q = motion_of_loxodrome ha he e φQ loQ α f₁ g₁ b₃ b₄ line₁ ψQ' loQ' α' f₁' g₁' dψ dlo dα df₁ dg₁ in
+    ap (λ (y : ℝ). t₁ * y) at_X ∙ by_real tt (reify reals) tt ∙ ap (λ (y : ℝ). (t₁ - t) * (Real.cos (α x₀) * loQ' - Real.sin (α x₀) * ψQ') + t * y) (sym at_Q)
+
+-- The length of a loxodrome is the length of the meridian between the two latitudes, divided by the cosine of the bearing. The function μ is the length of the meridian from the equator.
+pub loxodrome_length : {a e2 x₀ : ℝ} {μ φ φQ α : ℝ → ℝ} → ((t : ℝ) → HasDerivAt μ (meridional a e2 t) t) → Real.cos (α x₀) ≢ 𝟘
+    → {φ' φQ' α' : ℝ} → HasDerivAt φ φ' x₀ → HasDerivAt φQ φQ' x₀ → HasDerivAt α α' x₀
+    → HasDerivAt (λ x. (μ (φ x) - μ (φQ x)) / Real.cos (α x))
+        ((meridional a e2 (φ x₀) * φ' - meridional a e2 (φQ x₀) * φQ') / Real.cos (α x₀)
+          + (μ (φ x₀) - μ (φQ x₀)) / Real.cos (α x₀) * (Real.sin (α x₀) / Real.cos (α x₀)) * α') x₀
+loxodrome_length {a} {e2} {x₀} {μ} {φ} {φQ} {α} dμ c {φ'} {φQ'} {α'} dφ dφQ dα =
+    HasDerivAt.congr_deriv
+      (HasDerivAt.div (HasDerivAt.sub (HasDerivAt.comp x₀ {h₂ = μ} (dμ (φ x₀)) dφ) (HasDerivAt.comp x₀ {h₂ = μ} (dμ (φQ x₀)) dφQ)) (HasDerivAt.cos dα) c)
+      (field_simp (in_field ℝ ⨾ c) (reify terms) found tt)

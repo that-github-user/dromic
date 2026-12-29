@@ -1,0 +1,443 @@
+-- The root of the cubic equation Q(t) = G(v) that lies in the same quadrant as v depends analytically on v.
+-- G is any odd analytic function that is real on the real axis; no geometry enters here.
+from crossings.Cubic use Q, Q', Q_re, Q_im, Q'_re, Q'_im, Same, same_zero, same_pos, unique, simple_off_axes
+from crossings.Slope use continuous_from, near_all, norm_le, near_equal, Near, near_both, near_weaken, near_self, near_of, of_near, near_open, near_positive, near_small, along_re, along_im
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Group.Basic use sub-eq-zero
+from mathlib.Algebra.Group.DivInvMonoid use neg-neg
+from mathlib.Algebra.GroupWithZero.Defs use mul_left_cancel₀
+from mathlib.Algebra.Order.ZeroLeOne use zero-lt-one
+from mathlib.Algebra.Star.Basic use conj
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt, HasStrictDerivAt
+from mathlib.Analysis.Calculus.FDeriv.Defs use DifferentiableAt, DifferentiableAtᵖ
+from mathlib.Analysis.Normed.Group.Basic use norm_nonneg
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Complex.Basic.Complex use ext as Complex-ext
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use Set, ｛◌｝ˢ
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Notation use ◌ᶜ
+from mathlib.Prelude.Base use -◌, ap, ap₂, by_em, in_all, obtain, or_elim, or_inl, or_inr, out_eq, refl, subst, suppose_not, sym, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌⁻¹, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, ⟦◌⟧, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Search.Analysis use continuity, derivatives
+from mathlib.SolverAdapter.Search.DerivativesWithin use has_deriv
+from mathlib.Topology.Defs.Basic use IsOpen
+from mathlib.Topology.Defs.Filter use ContinuousAt
+mod AnalyticAt where
+  pub from mathlib.Analysis.Calculus.FDeriv.Analytic.AnalyticAt use differentiable_at, has_strict_deriv_at
+mod Classical where
+  pub from mathlib.Basic.Logic.Basic.Classical use axiom_of_choice
+mod Complex where
+  pub from mathlib.Algebra.Star.Basic.Complex use conj-conj
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm-mul, norm-nat_cast
+  pub from mathlib.Analysis.Complex.RemovableSingularity.Complex use AnalyticAt-of_DifferentiableOn_punctured_nhds_of_ContinuousAt
+  pub from mathlib.Basic.Complex.Basic.Complex use conj-im, conj-re
+mod ContinuousAt where
+  pub from mathlib.Topology.Algebra.Group.Defs.ContinuousAt use sub
+  pub from mathlib.Topology.Algebra.Monoid.ContinuousAt use pow
+  pub from mathlib.Topology.Algebra.Monoid.Defs.ContinuousAt use mul
+  pub from mathlib.Topology.Continuous.ContinuousAt use const, id
+mod Differentiable where
+  pub from mathlib.Analysis.Calculus.FDeriv.Defs.Differentiable use fold
+  pub from mathlib.Analysis.Complex.CauchyIntegral.Differentiable use analytic_at
+mod Eventually where
+  pub from mathlib.Topology.NhdsWithin.Eventually use nhds_within_iff
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_of_EventuallyEq, continuous_at, deriv, differentiable_at
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+mod HasStrictDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasStrictDerivAt use has_deriv_at
+  pub from mathlib.Analysis.Calculus.InverseFunctionTheorem.Deriv.HasStrictDerivAt use Eventually-LeftInverse, Eventually-RightInverse, local_inverse, to_local_inverse
+mod Set where
+  pub from mathlib.Order.BooleanAlgebra.Set.Set use mem-compl-singleton_iff
+
+-- body
+-- t is the selected root at v: the signs of its two parts are those of v, and on the axes Q'(t) has the sign of G'(v).
+abbrev pub Sel : ℝ → (ℂ → ℂ) → (ℂ → ℂ) → ℂ → ℂ → Type 0
+Sel z G G' v t =
+    Q z t ≡ G v × Same v.re t.re × Same v.im t.im × (v.re * v.im ≡ 𝟘 → Same (G' v).re (Q' z t).re)
+
+neg_re : (v : ℂ) → (- v).re ≡ - v.re
+neg_re v = simp complex_simps refl
+
+neg_im : (v : ℂ) → (- v).im ≡ - v.im
+neg_im v = simp complex_simps refl
+
+Q_neg : (z : ℝ) (t : ℂ) → Q z (- t) ≡ - Q z t
+Q_neg z t =
+    Complex-ext
+      (rw (Q_re z (- t), neg_re (Q z t), Q_re z t, neg_re t, neg_im t) (by_real tt (reify reals) tt))
+      (rw (Q_im z (- t), neg_im (Q z t), Q_im z t, neg_re t, neg_im t) (by_real tt (reify reals) tt))
+
+Q'_neg : (z : ℝ) (t : ℂ) → (Q' z (- t)).re ≡ (Q' z t).re
+Q'_neg z t = rw (Q'_re z (- t), Q'_re z t, neg_re t, neg_im t) (by_real tt (reify reals) tt)
+
+Q_bar : (z : ℝ) (t : ℂ) → Q z (⟦ conj ℂ ⟧ t) ≡ ⟦ conj ℂ ⟧ (Q z t)
+Q_bar z t =
+    Complex-ext
+      (rw (Q_re z (⟦ conj ℂ ⟧ t), Complex.conj-re (Q z t), Q_re z t, Complex.conj-re t, Complex.conj-im t)
+        (by_real tt (reify reals) tt))
+      (rw (Q_im z (⟦ conj ℂ ⟧ t), Complex.conj-im (Q z t), Q_im z t, Complex.conj-re t, Complex.conj-im t)
+        (by_real tt (reify reals) tt))
+
+Q'_bar : (z : ℝ) (t : ℂ) → (Q' z (⟦ conj ℂ ⟧ t)).re ≡ (Q' z t).re
+Q'_bar z t =
+    rw (Q'_re z (⟦ conj ℂ ⟧ t), Q'_re z t, Complex.conj-re t, Complex.conj-im t) (by_real tt (reify reals) tt)
+
+same_minus : (a b a' b' : ℝ) → a' ≡ - a → b' ≡ - b → Same a' b → Same a b'
+same_minus a b a' b' e f h =
+    or_elim h (λ p. or_inl (by_real （ p ， e ， f ） (reify reals) tt))
+      λ p. or_inr (by_real （ p.0 ， e ） (reify reals) tt, by_real （ p.1 ， f ） (reify reals) tt)
+
+sel_neg : (z : ℝ) (G G' : ℂ → ℂ) (v t : ℂ) → G (- v) ≡ - G v → G' (- v) ≡ G' v
+    → Sel z G G' (- v) t → Sel z G G' v (- t)
+sel_neg z G G' v t e e' h =
+    (Q_neg z t ∙ ap (λ (x : ℂ). - x) (h.0 ∙ e) ∙ neg-neg (G v),
+    same_minus _ _ _ _ (neg_re v) (neg_re t) h.1,
+    same_minus _ _ _ _ (neg_im v) (neg_im t) h.2,
+    λ m.
+      subst (λ (x : ℝ). Same x (Q' z (- t)).re) (ap (λ (x : ℂ). x.re) e')
+        (subst (Same (G' (- v)).re) (sym (Q'_neg z t))
+          (h.3 (rw (neg_re v, neg_im v) (by_real m (reify reals) tt)))))
+
+same_bar : (a b a' b' : ℝ) → a' ≡ a → b' ≡ b → Same a' b → Same a b'
+same_bar a b a' b' e f h =
+    or_elim h (λ p. or_inl (by_real （ p ， e ， f ） (reify reals) tt))
+      λ p. or_inr (by_real （ p.0 ， e ） (reify reals) tt, by_real （ p.1 ， f ） (reify reals) tt)
+
+sel_bar : (z : ℝ) (G G' : ℂ → ℂ) (v t : ℂ) → G (⟦ conj ℂ ⟧ v) ≡ ⟦ conj ℂ ⟧ (G v) → (G' (⟦ conj ℂ ⟧ v)).re ≡ (G' v).re
+    → Sel z G G' (⟦ conj ℂ ⟧ v) t → Sel z G G' v (⟦ conj ℂ ⟧ t)
+sel_bar z G G' v t e e' h =
+    (Q_bar z t ∙ ap (λ (x : ℂ). ⟦ conj ℂ ⟧ x) (h.0 ∙ e) ∙ Complex.conj-conj (G v),
+    same_bar _ _ _ _ (Complex.conj-re v) (Complex.conj-re t) h.1,
+    same_minus _ _ _ _ (Complex.conj-im v) (Complex.conj-im t) h.2,
+    λ m.
+      subst (λ (x : ℝ). Same x (Q' z (⟦ conj ℂ ⟧ t)).re) e'
+        (subst (Same (G' (⟦ conj ℂ ⟧ v)).re) (sym (Q'_bar z t))
+          (h.3 (rw (Complex.conj-re v, Complex.conj-im v) (by_real m (reify reals) tt)))))
+
+-- y B = x A with A and B of one sign: x and y have the same sign.
+same_from : (x y A B g q : ℝ) → y * B ≡ x * A → 𝟘 < A * g → 𝟘 < B * q → 𝟘 < g * q → Same x y
+same_from x y A B g q e h k l =
+    let gq2 : 𝟘 < A * B = suppose_not λ n.
+          let m : A * B ≤ 𝟘 = by_real n (reify reals) tt in
+          by_real （ h ✕ k ， m ✕ l ） (reify reals) tt in
+    by_em (x ≡ 𝟘)
+      (λ x0.
+        let B0 : B ≢ 𝟘 = λ m. by_real （ k ， m ） (reify reals) tt in
+        or_inr (x0, mul_left_cancel₀ B0 (by_real （ e ， x0 ） (reify reals) tt)))
+      λ x1.
+        let x2 : 𝟘 < x ^ₙ 2 = by_real x1 (reify reals) tt in
+        let B2 : 𝟘 < B ^ₙ 2 = by_real k (reify reals) tt in
+        or_inl (suppose_not λ n.
+          let m : x * y ≤ 𝟘 = by_real n (reify reals) tt in
+          let f = ap (λ (v : ℝ). x * v * B) e in
+          by_real （ m ✕ B2 ， x2 ✕ gq2 ， f ） (reify reals) tt)
+
+poly : (f k : ℂ → ℝ) (a b z r : ℝ) (v₀ : ℂ) → ContinuousAt f v₀ → ContinuousAt k v₀
+    → ContinuousAt (λ v. (a * f v ^ₙ 2 - b * k v ^ₙ 2 - z) * r) v₀
+poly f k a b z r v₀ c c' =
+    ContinuousAt.mul
+      (ContinuousAt.sub
+        (ContinuousAt.sub (ContinuousAt.mul ContinuousAt.const (ContinuousAt.pow c 2))
+          (ContinuousAt.mul ContinuousAt.const (ContinuousAt.pow c' 2)))
+        ContinuousAt.const)
+      ContinuousAt.const
+
+part_re : (h : ℂ → ℂ) (v₀ : ℂ) → ContinuousAt h v₀ → ContinuousAt (λ v. (h v).re) v₀
+part_re h v₀ c = search (c, continuity)
+
+part_im : (h : ℂ → ℂ) (v₀ : ℂ) → ContinuousAt h v₀ → ContinuousAt (λ v. (h v).im) v₀
+part_im h v₀ c = search (c, continuity)
+
+cont_Q' : (z : ℝ) (h : ℂ → ℂ) (v₀ : ℂ) → ContinuousAt h v₀ → ContinuousAt (λ v. Q' z (h v)) v₀
+unfolding Q'
+cont_Q' z h v₀ c = ContinuousAt.sub (ContinuousAt.pow c 2) ContinuousAt.const
+
+three_squares : (b q : ℝ) {g : ℝ} → b ≡ # 3 * q → 𝟘 < g * q → 𝟘 < b * q
+three_squares b q e h =
+    let q0 : q ≢ 𝟘 = λ m. by_real （ h ， m ） (reify reals) tt in
+    rw e (by_real q0 (reify reals) tt)
+
+four_signs : (a b s t : ℝ) → 𝟘 < a * b → 𝟘 < a * s → 𝟘 < b * t → 𝟘 ≤ s * t
+four_signs a b s t h k l = suppose_not λ n.
+    let m : s * t < 𝟘 = by_real n (reify reals) tt in
+    by_real （ k ✕ l ， h ✕ m ） (reify reals) tt
+
+cube_root_less : (a b ε : ℝ) → 𝟘 ≤ a → 𝟘 < ε → a ^ₙ 3 ≤ # 3 * b → b < ε ^ₙ 3 / # 3 → a < ε
+cube_root_less a b ε a0 e h k = suppose_not λ n.
+    let l : ε ≤ a = by_real n (reify reals) tt in
+    let p : 𝟘 ≤ a ^ₙ 2 + a * ε + ε ^ₙ 2 = by_real (a0 ✕ e) (reify reals) tt in
+    by_real （ l ✕ p ， h ， k ） (reify reals) tt
+
+-- The increment of Q at a critical point.
+critical_step : (z : ℝ) (t t₀ : ℂ) → Q' z t₀ ≡ 𝟘
+    → (t - t₀) * (t - t₀) * (t + # 2 * t₀) ≡ # 3 * (Q z t - Q z t₀)
+unfolding Q Q'
+critical_step z t t₀ c =
+    let e : ↑ℂ z ≡ t₀ ^ₙ 2 = sym (sub-eq-zero.0 c) in
+    rw e (by_field (reify terms) tt)
+
+shifted_re : (t t₀ : ℂ) → (t + # 2 * t₀).re ≡ t.re + # 2 * t₀.re
+shifted_re t t₀ = simp complex_simps (by_real tt (reify reals) tt)
+
+shifted_im : (t t₀ : ℂ) → (t + # 2 * t₀).im ≡ t.im + # 2 * t₀.im
+shifted_im t t₀ = simp complex_simps (by_real tt (reify reals) tt)
+
+diff_re : (a b : ℂ) → (a - b).re ≡ a.re - b.re
+diff_re a b = simp complex_simps refl
+
+diff_im : (a b : ℂ) → (a - b).im ≡ a.im - b.im
+diff_im a b = simp complex_simps refl
+
+-- A local analytic inverse of Q at a point that is not critical.
+abbrev LocalRoot : ℝ → ℂ → Type 0
+LocalRoot z t₀ =
+    ∃ λ (q : ℂ → ℂ). HasDerivAt q ((Q' z t₀) ⁻¹) (Q z t₀) × q (Q z t₀) ≡ t₀ × Near (Q z t₀) λ y. Q z (q y) ≡ y
+
+pub deriv_Q : (z : ℝ) (t : ℂ) → HasDerivAt (Q z) (Q' z t) t
+unfolding Q Q'
+deriv_Q z t = has_deriv (search derivatives) (by_field (reify terms) tt)
+
+strict_Q : (z : ℝ) (t : ℂ) → HasStrictDerivAt (Q z) (Q' z t) t
+strict_Q z t =
+    subst (λ (d : ℂ). HasStrictDerivAt (Q z) d t) (HasDerivAt.deriv (deriv_Q z t))
+      (AnalyticAt.has_strict_deriv_at
+        (Differentiable.analytic_at (Differentiable.fold λ x. HasDerivAt.differentiable_at (deriv_Q z x)) t))
+
+local_root : (z : ℝ) (t₀ : ℂ) → Q' z t₀ ≢ 𝟘 → LocalRoot z t₀
+local_root z t₀ ne =
+    let s = strict_Q z t₀ in
+    let q = HasStrictDerivAt.local_inverse (Q z) (Q' z t₀) t₀ s ne in
+    ∣ (q, (HasStrictDerivAt.has_deriv_at (HasStrictDerivAt.to_local_inverse s ne),
+        out_eq (near_self (near_of (HasStrictDerivAt.Eventually-LeftInverse s ne))),
+        near_weaken (λ y e. out_eq e) (near_of (HasStrictDerivAt.Eventually-RightInverse s ne)))) ∣₁
+
+pub near_comp : {v₀ : ℂ} {P : ℂ → Type 0} (f : ℂ → ℂ) → ContinuousAt f v₀ → Near (f v₀) P → Near v₀ λ v. P (f v)
+near_comp {v₀} {P} f c h = obtain h λ r hr. near_weaken {R = λ v. P (f v)} (λ v l. hr.1 (f v) l) (near_small f r c hr.0)
+
+abbrev pub Mirrored : (S : Set ℂ) (G G' : ℂ → ℂ) → Type 0
+Mirrored S G G' = (v : ℂ) → v ∈ S →
+    (- v ∈ S × G (- v) ≡ - G v × G' (- v) ≡ G' v)
+      × (⟦ conj ℂ ⟧ v ∈ S × G (⟦ conj ℂ ⟧ v) ≡ ⟦ conj ℂ ⟧ (G v) × G' (⟦ conj ℂ ⟧ v) ≡ ⟦ conj ℂ ⟧ (G' v))
+
+mod _ {S : Set ℂ} {G G' : ℂ → ℂ} {z : ℝ} (o : IsOpen S)
+    (d : (v : ℂ) → v ∈ S → HasDerivAt G (G' v) v)
+    (c' : (v : ℂ) → v ∈ S → ContinuousAt G' v)
+    (sym' : Mirrored S G G') where
+  on_real : (v : ℂ) → v ∈ S → v.im ≡ 𝟘 → (G v).im ≡ 𝟘 × (G' v).im ≡ 𝟘
+  on_real v m h =
+      let e : ⟦ conj ℂ ⟧ v ≡ v = Complex-ext (Complex.conj-re v) (Complex.conj-im v ∙ by_real h (reify reals) tt) in
+      let k = (sym' v m).1 in
+      let a : (G v).im ≡ - (G v).im = ap (λ (x : ℂ). (G x).im) (sym e) ∙ ap (λ (x : ℂ). x.im) k.1 ∙ Complex.conj-im (G v) in
+      let b : (G' v).im ≡ - (G' v).im = ap (λ (x : ℂ). (G' x).im) (sym e) ∙ ap (λ (x : ℂ). x.im) k.2 ∙ Complex.conj-im (G' v) in
+      (by_real a (reify reals) tt, by_real b (reify reals) tt)
+
+  on_imag : (v : ℂ) → v ∈ S → v.re ≡ 𝟘 → (G v).re ≡ 𝟘 × (G' v).im ≡ 𝟘
+  on_imag v m h =
+      let e : ⟦ conj ℂ ⟧ v ≡ - v =
+            Complex-ext (Complex.conj-re v ∙ by_real h (reify reals) tt ∙ sym (neg_re v))
+              (Complex.conj-im v ∙ sym (neg_im v)) in
+      let k = sym' v m in
+      let a : (G v).re ≡ - (G v).re =
+            sym (Complex.conj-re (G v)) ∙ ap (λ (x : ℂ). x.re) (sym k.1.1 ∙ ap G e ∙ k.0.1) ∙ neg_re (G v) in
+      let b : - (G' v).im ≡ (G' v).im =
+            sym (Complex.conj-im (G' v)) ∙ ap (λ (x : ℂ). x.im) (sym k.1.2 ∙ ap G' e ∙ k.0.2) in
+      (by_real a (reify reals) tt, by_real b (reify reals) tt)
+
+  -- From the closed first quadrant to all four.
+  everywhere : ((v : ℂ) → v ∈ S → 𝟘 ≤ v.re → 𝟘 ≤ v.im → ∃ λ (t : ℂ). Sel z G G' v t)
+      → (v : ℂ) → v ∈ S → ∃ λ (t : ℂ). Sel z G G' v t
+  everywhere first v m =
+      let k = sym' v m in
+      let upper : (v : ℂ) → v ∈ S → 𝟘 ≤ v.re → ∃ λ (t : ℂ). Sel z G G' v t = λ v m p.
+            by_em (𝟘 ≤ v.im) (first v m p) λ n.
+              let k = (sym' v m).1 in
+              obtain (first (⟦ conj ℂ ⟧ v) k.0 (rw (Complex.conj-re v) p) (rw (Complex.conj-im v) (by_real n (reify reals) tt))) λ t h.
+                ∣ (⟦ conj ℂ ⟧ t, sel_bar z G G' v t k.1 (ap (λ (x : ℂ). x.re) k.2 ∙ Complex.conj-re (G' v)) h) ∣₁ in
+      by_em (𝟘 ≤ v.re) (upper v m) λ n.
+        obtain (upper (- v) k.0.0 (rw (neg_re v) (by_real n (reify reals) tt))) λ t h.
+          ∣ (- t, sel_neg z G G' v t k.0.1 k.0.2 h) ∣₁
+
+  -- The derivative of Q at a selected root over an axis is real.
+  axis_rate : (v t : ℂ) → Sel z G G' v t → v.re * v.im ≡ 𝟘 → t.re * t.im ≡ 𝟘
+  axis_rate v t h m =
+      by_em (v.re ≡ 𝟘) (λ e. by_real (same_zero h.1 e) (reify reals) tt) λ n.
+        let e : v.im ≡ 𝟘 = mul_left_cancel₀ n (by_real m (reify reals) tt) in
+        by_real (same_zero h.2 e) (reify reals) tt
+
+  axis_nonzero : (t : ℂ) → t.re * t.im ≡ 𝟘 → Q' z t ≢ 𝟘 → (Q' z t).re ≢ 𝟘
+  axis_nonzero t m n e = n (Complex-ext e (Q'_im z t ∙ by_real m (reify reals) tt))
+
+  mod _ (v₀ t₀ : ℂ) (m : v₀ ∈ S) (sel : Sel z G G' v₀ t₀) (ne : Q' z t₀ ≢ 𝟘)
+      (h : ℂ → ℂ) (e₀ : h v₀ ≡ t₀) (ch : ContinuousAt h v₀) (root : Near v₀ λ v. Q z (h v) ≡ G v) where
+    rates : v₀.re * v₀.im ≡ 𝟘 → 𝟘 < (G' v₀).re * (Q' z t₀).re
+    rates a = or_elim (sel.3 a) (λ p. p) λ p. absurd (axis_nonzero t₀ (axis_rate v₀ t₀ sel a) ne p.1)
+
+    signs_re : Near v₀ λ v. Same v.re (h v).re
+    signs_re =
+        by_em (v₀.re ≡ 𝟘)
+          (λ a.
+            let gr = rates (by_real a (reify reals) tt) in
+            let g0 : (G' v₀).re ≢ 𝟘 = λ e. by_real （ gr ， e ） (reify reals) tt in
+            let B : ℂ → ℝ = λ v. 𝟙 * (h v).re ^ₙ 2 - # 3 * (h v).im ^ₙ 2 - # 3 * z in
+            let Bq : Near v₀ λ v. 𝟘 < B v * (Q' z t₀).re =
+                  near_positive (λ v. B v * (Q' z t₀).re) (poly _ _ _ _ _ _ v₀ (part_re h v₀ ch) (part_im h v₀ ch))
+                    (rw e₀ (three_squares _ _ (by_real （ Q'_re z t₀ ， same_zero sel.1 a ） (reify reals) tt) gr)) in
+            near_weaken
+              (λ v k. obtain k.0.0 λ A hA.
+                same_from v.re (h v).re (# 3 * A) (B v) (G' v₀).re (Q' z t₀).re
+                  (by_real （ sym (Q_re z (h v)) ∙ ap (λ (x : ℂ). x.re) k.1 ， hA.0 ） (reify reals) tt)
+                  (by_real hA.1 (reify reals) tt) k.0.1 gr)
+              (near_both (near_both (along_re G G' v₀ o m d (c' v₀ m) g0 (λ v m e. (on_imag v m e).0) a) Bq) root))
+          λ a. near_weaken (λ v p. or_inl p) (near_positive (λ v. v.re * (h v).re) (search (ch, continuity)) (rw e₀ (same_pos sel.1 a)))
+
+    signs_im : Near v₀ λ v. Same v.im (h v).im
+    signs_im =
+        by_em (v₀.im ≡ 𝟘)
+          (λ a.
+            let gr = rates (by_real a (reify reals) tt) in
+            let g0 : (G' v₀).re ≢ 𝟘 = λ e. by_real （ gr ， e ） (reify reals) tt in
+            let B : ℂ → ℝ = λ v. # 3 * (h v).re ^ₙ 2 - 𝟙 * (h v).im ^ₙ 2 - # 3 * z in
+            let Bq : Near v₀ λ v. 𝟘 < B v * (Q' z t₀).re =
+                  near_positive (λ v. B v * (Q' z t₀).re) (poly _ _ _ _ _ _ v₀ (part_re h v₀ ch) (part_im h v₀ ch))
+                    (rw e₀ (three_squares _ _ (by_real （ Q'_re z t₀ ， same_zero sel.2 a ） (reify reals) tt) gr)) in
+            near_weaken
+              (λ v k. obtain k.0.0 λ A hA.
+                same_from v.im (h v).im (# 3 * A) (B v) (G' v₀).re (Q' z t₀).re
+                  (by_real （ sym (Q_im z (h v)) ∙ ap (λ (x : ℂ). x.im) k.1 ， hA.0 ） (reify reals) tt)
+                  (by_real hA.1 (reify reals) tt) k.0.1 gr)
+              (near_both (near_both (along_im G G' v₀ o m d (c' v₀ m) g0 (λ v m e. (on_real v m e).0) a) Bq) root))
+          λ a. near_weaken (λ v p. or_inl p) (near_positive (λ v. v.im * (h v).im) (search (ch, continuity)) (rw e₀ (same_pos sel.2 a)))
+
+    side_near : Near v₀ λ v. v.re * v.im ≡ 𝟘 → Same (G' v).re (Q' z (h v)).re
+    side_near =
+        by_em (v₀.re * v₀.im ≡ 𝟘)
+          (λ a. near_weaken (λ v p _. or_inl p)
+            (near_positive (λ v. (G' v).re * (Q' z (h v)).re)
+              (ContinuousAt.mul (part_re G' v₀ (c' v₀ m)) (part_re (λ v. Q' z (h v)) v₀ (cont_Q' z h v₀ ch)))
+              (rw e₀ (rates a))))
+          λ a. near_weaken (λ v p b. absurd (by_real （ p ， b ） (reify reals) tt))
+            (near_positive (λ v. (v.re * v.im) ^ₙ 2)
+              (ContinuousAt.pow
+                (ContinuousAt.mul (part_re (λ v. v) v₀ ContinuousAt.id) (part_im (λ v. v) v₀ ContinuousAt.id)) 2)
+              (by_real a (reify reals) tt))
+
+  -- Near a point with a simple selected root, the local inverse of Q follows the selected root.
+  follow : (v₀ t₀ : ℂ) → v₀ ∈ S → Sel z G G' v₀ t₀ → Q' z t₀ ≢ 𝟘
+      → ∃ λ (h : ℂ → ℂ). HasDerivAt h ((Q' z t₀) ⁻¹ * G' v₀) v₀ × Near v₀ λ v. Sel z G G' v (h v)
+  follow v₀ t₀ m sel ne =
+      obtain (local_root z t₀ ne) λ q hq.
+        let h : ℂ → ℂ = λ v. q (G v) in
+        let e₀ : h v₀ ≡ t₀ = ap q (sym sel.0) ∙ hq.1 in
+        let dh : HasDerivAt h ((Q' z t₀) ⁻¹ * G' v₀) v₀ =
+              HasDerivAt.comp v₀ {h₂ = q} (subst (HasDerivAt q ((Q' z t₀) ⁻¹)) sel.0 hq.0) (d v₀ m) in
+        let ch : ContinuousAt h v₀ = HasDerivAt.continuous_at dh in
+        let cg : ContinuousAt G v₀ = HasDerivAt.continuous_at (d v₀ m) in
+        let root : Near v₀ λ v. Q z (h v) ≡ G v =
+              near_comp {P = λ y. Q z (q y) ≡ y} G cg (subst (λ (y : ℂ). Near y λ y. Q z (q y) ≡ y) sel.0 hq.2) in
+        ∣ (h, (dh, near_weaken (λ v k. (k.0.0, k.1.0, k.1.1, k.0.1))
+            (near_both (near_both root (side_near v₀ t₀ m sel ne h e₀ ch root))
+              (near_both (signs_re v₀ t₀ m sel ne h e₀ ch root) (signs_im v₀ t₀ m sel ne h e₀ ch root))))) ∣₁
+
+  same_root : (v s t : ℂ) → Sel z G G' v s → Sel z G G' v t → s ≡ t
+  same_root v s t h k = unique z v.re v.im (G' v).re s t (h.0 ∙ sym k.0) h.1 h.2 k.1 k.2 h.3 k.3
+
+  mod _ (τ : ℂ → ℂ) (sel : (v : ℂ) → v ∈ S → Sel z G G' v (τ v)) where
+    -- The selected root is differentiable where it is simple.
+    at_simple : (v₀ : ℂ) → v₀ ∈ S → Q' z (τ v₀) ≢ 𝟘 → HasDerivAt τ ((Q' z (τ v₀)) ⁻¹ * G' v₀) v₀
+    at_simple v₀ m ne =
+        obtain (follow v₀ (τ v₀) m (sel v₀ m) ne) λ h hh.
+          HasDerivAt.congr_of_EventuallyEq hh.0
+            (near_equal (near_weaken (λ v k. same_root v _ _ (sel v k.0) k.1) (near_both (near_open o m) hh.1)))
+
+    rate_nonzero : (v : ℂ) → v ∈ S → G' v ≢ 𝟘 → Q' z (τ v) ≢ 𝟘
+    rate_nonzero v m n e =
+        by_em (v.re * v.im ≡ 𝟘)
+          (λ a.
+            let re0 : (G' v).re ≡ 𝟘 =
+                  or_elim ((sel v m).3 a) (λ p. absurd (by_real （ p ， ap (λ (x : ℂ). x.re) e ） (reify reals) tt)) λ p. p.0 in
+            let im0 : (G' v).im ≡ 𝟘 =
+                  by_em (v.re ≡ 𝟘) (λ b. (on_imag v m b).1)
+                    λ b. (on_real v m (mul_left_cancel₀ b (by_real a (reify reals) tt))).1 in
+            n (Complex-ext re0 im0))
+          λ a. simple_off_axes z v.re v.im (τ v) (sel v m).1 (sel v m).2 a e
+
+    -- At a critical point the root is continuous, and the points around it are not critical.
+    near_sign : (v₀ : ℂ) → v₀ ∈ S → Near v₀ λ v. 𝟘 ≤ (τ v).re * (τ v₀).re × 𝟘 ≤ (τ v).im * (τ v₀).im
+    near_sign v₀ m =
+        let one : Near v₀ λ v. 𝟘 ≤ (τ v).re * (τ v₀).re =
+              by_em (v₀.re ≡ 𝟘)
+                (λ a. near_all λ v. by_real (same_zero (sel v₀ m).1 a) (reify reals) tt)
+                λ a. near_weaken
+                  (λ v k.
+                    let v0 : v.re ≢ 𝟘 = λ e. by_real （ k.1 ， e ） (reify reals) tt in
+                    four_signs v.re v₀.re _ _ k.1 (same_pos (sel v k.0).1 v0) (same_pos (sel v₀ m).1 a))
+                  (near_both (near_open o m)
+                    (near_positive (λ v. v.re * v₀.re)
+                      (ContinuousAt.mul (part_re (λ v. v) v₀ ContinuousAt.id) ContinuousAt.const) (by_real a (reify reals) tt))) in
+        let two : Near v₀ λ v. 𝟘 ≤ (τ v).im * (τ v₀).im =
+              by_em (v₀.im ≡ 𝟘)
+                (λ a. near_all λ v. by_real (same_zero (sel v₀ m).2 a) (reify reals) tt)
+                λ a. near_weaken
+                  (λ v k.
+                    let v0 : v.im ≢ 𝟘 = λ e. by_real （ k.1 ， e ） (reify reals) tt in
+                    four_signs v.im v₀.im _ _ k.1 (same_pos (sel v k.0).2 v0) (same_pos (sel v₀ m).2 a))
+                  (near_both (near_open o m)
+                    (near_positive (λ v. v.im * v₀.im)
+                      (ContinuousAt.mul (part_im (λ v. v) v₀ ContinuousAt.id) ContinuousAt.const) (by_real a (reify reals) tt))) in
+        near_both one two
+
+    bound : (t t₀ g g₀ : ℂ) → Q z t ≡ g → Q z t₀ ≡ g₀ → Q' z t₀ ≡ 𝟘 → 𝟘 ≤ t.re * t₀.re → 𝟘 ≤ t.im * t₀.im
+        → ‖ t - t₀ ‖ ^ₙ 3 ≤ # 3 * ‖ g - g₀ ‖
+    bound t t₀ g g₀ e e₀ c h k =
+        let l : ‖ t - t₀ ‖ ≤ ‖ t + # 2 * t₀ ‖ = norm_le _ _
+              (rw (diff_re t t₀, shifted_re t t₀) (by_real （ h ， square t₀.re ） (reify reals) tt))
+              (rw (diff_im t t₀, shifted_im t t₀) (by_real （ k ， square t₀.im ） (reify reals) tt)) in
+        let f : ‖ t - t₀ ‖ * ‖ t - t₀ ‖ * ‖ t + # 2 * t₀ ‖ ≡ # 3 * ‖ g - g₀ ‖ =
+              ap (λ (x : ℝ). x * ‖ t + # 2 * t₀ ‖) (sym (Complex.norm-mul (t - t₀) (t - t₀)))
+                ∙ sym (Complex.norm-mul ((t - t₀) * (t - t₀)) (t + # 2 * t₀))
+                ∙ ap (λ (x : ℂ). ‖ x ‖) (critical_step z t t₀ c ∙ ap₂ (λ (x y : ℂ). # 3 * (x - y)) e e₀)
+                ∙ Complex.norm-mul (# 3) (g - g₀)
+                ∙ ap (λ (x : ℝ). x * ‖ g - g₀ ‖) (Complex.norm-nat_cast 3) in
+        by_real （ f ， l ✕ square ‖ t - t₀ ‖ ） (reify reals) tt
+
+    at_critical : (v₀ : ℂ) → v₀ ∈ S → Q' z (τ v₀) ≡ 𝟘 → (Near v₀ λ v. v ≢ v₀ → G' v ≢ 𝟘) → DifferentiableAt ℂ τ v₀
+    at_critical v₀ m c iso =
+        let t₀ = τ v₀ in
+        let near : Near v₀ λ v. ‖ τ v - t₀ ‖ ^ₙ 3 ≤ # 3 * ‖ G v - G v₀ ‖ =
+              near_weaken (λ v k. bound _ _ _ _ (sel v k.0).0 (sel v₀ m).0 c k.1.0 k.1.1)
+                (near_both (near_open o m) (near_sign v₀ m)) in
+        let cont : ContinuousAt τ v₀ = continuous_from τ λ ε e.
+              near_weaken (λ v k. cube_root_less _ _ _ (norm_nonneg (τ v - t₀)) e k.0 k.1)
+                (near_both near
+                  (near_small G (ε ^ₙ 3 / # 3) (HasDerivAt.continuous_at (d v₀ m)) (by_real e (reify reals) tt))) in
+        let around : Near v₀ λ v. v ≢ v₀ → DifferentiableAt ℂ τ v =
+              near_weaken
+                (λ v k n. HasDerivAt.differentiable_at (at_simple v k.0 (rate_nonzero v k.0 (k.1 n))))
+                (near_both (near_open o m) iso) in
+        AnalyticAt.differentiable_at
+          (Complex.AnalyticAt-of_DifferentiableOn_punctured_nhds_of_ContinuousAt
+            (Eventually.nhds_within_iff.1
+              (of_near {p = λ x. x ∈ᵖ (｛ v₀ ｝ˢ ᶜ) →ᵖ DifferentiableAtᵖ ℂ τ x}
+                (near_weaken (λ v k. in_all λ a. k (Set.mem-compl-singleton_iff.0 a)) around))) cont)
+
+  -- The selected root exists, is analytic in S, and has the rate G'/Q'(τ) where it is simple.
+  pub select : ((v : ℂ) → v ∈ S → 𝟘 ≤ v.re → 𝟘 ≤ v.im → ∃ λ (t : ℂ). Sel z G G' v t)
+      → ((v₀ : ℂ) → v₀ ∈ S → Near v₀ λ v. v ≢ v₀ → G' v ≢ 𝟘)
+      → ∃ λ (τ : ℂ → ℂ).
+          ((v : ℂ) → v ∈ S → Sel z G G' v (τ v)) × ((v : ℂ) → v ∈ S → DifferentiableAt ℂ τ v)
+  select first iso =
+      let all : (v : ℂ) → ∃ λ (t : ℂ). v ∈ S → Sel z G G' v t = λ v.
+            by_em (v ∈ S) (λ m. obtain (everywhere first v m) λ t h. ∣ (t, λ _. h) ∣₁)
+              λ n. ∣ (𝟘, λ m. absurd (n m)) ∣₁ in
+      obtain (Classical.axiom_of_choice all) λ τ sel.
+        ∣ (τ, (sel, λ v m.
+            by_em (Q' z (τ v) ≡ 𝟘) (λ c. at_critical τ sel v m c (iso v m))
+              λ n. HasDerivAt.differentiable_at (at_simple τ sel v m n))) ∣₁

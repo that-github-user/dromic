@@ -44,7 +44,7 @@
 \begin{document}
 \begin{tikzpicture}
 
-  % ---- Panel (a): Directly timed O(1) spiral latency ----
+  % ---- Panel (a): Time per pair on tightly wound spirals ----
   \begin{axis}[
     name=spiral_left,
     journal axis,
@@ -54,17 +54,17 @@
     xmode=log,
     ymode=log,
     x dir=reverse,
-    xmin=4.5e-6, xmax=2.2,
-    ymin=1.1, ymax=5.5e5,
-    xtick={1e0,1e-1,1e-2,1e-3,1e-4,1e-5},
-    ytick={1e1,1e2,1e3,1e4,1e5},
-    yticklabels={$10\,\mu\mathrm{s}$,$100\,\mu\mathrm{s}$,$1\,\mathrm{ms}$,$10\,\mathrm{ms}$,$100\,\mathrm{ms}$},
+    xmin=4e-8, xmax=2.5,
+    ymin=0.1, ymax=3e6,
+    xtick={1e0,1e-1,1e-2,1e-3,1e-4,1e-5,1e-6,1e-7},
+    ytick={1e-1,1e0,1e1,1e2,1e3,1e4,1e5,1e6},
+    yticklabels={$0.1\,\mu\mathrm{s}$,$1\,\mu\mathrm{s}$,$10\,\mu\mathrm{s}$,$100\,\mu\mathrm{s}$,$1\,\mathrm{ms}$,$10\,\mathrm{ms}$,$100\,\mathrm{ms}$,$1\,\mathrm{s}$},
     minor y tick num=1,
     xmajorgrids=true,
     ymajorgrids=true,
     axis x line*=bottom,
-    xlabel={Bearing clearance $\lvert 90^\circ - \alpha_{r,\mathrm{deg}}\rvert$ (deg)},
-    ylabel={Single-call latency},
+    xlabel={Deviation $\epsilon$ from a parallel (deg)},
+    ylabel={Time per pair},
     legend to name=fig4legendA,
     legend columns=1,
     legend style={
@@ -79,29 +79,22 @@
   ]
     \addplot[colVermilion, dashed, line width=0.95pt, mark=x, mark size=2.1pt,
              mark options={solid, line width=0.75pt}]
-      coordinates {(1.0e+00,2.600) (1.0e-01,17.100) (1.0e-02,173.900) (1.0e-03,1735.300) (1.0e-04,17534.800) (1.0e-05,168570.800)};
-    \addlegendentry{Entry-band scan}
-
-    \addplot[colAmber, densely dashed, line width=0.9pt, mark=triangle*, mark size=1.7pt,
-             mark options={solid, fill=colAmber}]
-      coordinates {(1.0e+00,2.000) (1.0e-01,3.600) (1.0e-02,23.600) (1.0e-03,228.100) (1.0e-04,2227.100) (1.0e-05,22675.200)};
-    \addlegendentry{Naive $k=0\dots k^*$ scan}
+      coordinates {(1.0e+00,4.800) (1.0e-01,25.700) (1.0e-02,196.600) (1.0e-03,2779.800) (1.0e-04,23013.700) (1.0e-05,260299.400)};
+    \addlegendentry{All crossings (compiled)}
 
     \addplot[colTeal, densely dotted, line width=0.95pt, mark=square*, mark size=1.45pt,
              mark options={solid, fill=colTeal, draw=white, line width=0.3pt}]
-      coordinates {(1.0e+00,526.850) (1.0e-01,2514.160) (1.0e-02,1980.985) (1.0e-03,3009.940) (1.0e-04,3301.220) (1.0e-05,3343.640)};
-    \addlegendentry{Proposed $O(1)$ (Python)}
+      coordinates {(1.0e+00,194.611) (1.0e-01,249.242) (1.0e-02,249.147) (1.0e-03,249.958) (1.0e-04,249.078) (1.0e-05,248.611)};
+    \addlegendentry{First integer (Python)}
 
     \addplot[colNavy, solid, line width=1.05pt, mark=*, mark size=1.55pt,
              mark options={fill=colNavy, draw=white, line width=0.3pt}]
-      coordinates {(1.0e+00,17.419) (1.0e-01,65.328) (1.0e-02,51.835) (1.0e-03,75.482) (1.0e-04,89.151) (1.0e-05,89.984)};
-    \addlegendentry{Proposed $O(1)$ (compiled)}
+      coordinates {(1.0e+00,0.351) (1.0e-01,0.529) (1.0e-02,0.528) (1.0e-03,0.529) (1.0e-04,0.528) (1.0e-05,0.529) (1.0e-06,0.340) (1.0e-07,0.340)};
+    \addlegendentry{First integer (compiled)}
 
-    % Minimalist unboxed end-of-curve speedup labels at eps = 1e-5
-    \node[anchor=east, font=\scriptsize, text=colVermilion, inner sep=2pt]
-      at (axis cs:2.0e-5, 2.0e5) {$1{,}873\times$};
-    \node[anchor=east, font=\scriptsize, text=colAmber, inner sep=2pt]
-      at (axis cs:5.2e-6, 6.2e3) {$252\times$};
+    % Number of crossings in the search range at the last enumerated bearing
+    \node[anchor=north west, font=\scriptsize, text=colVermilion, inner sep=2pt, align=left]
+      at (axis cs:6.5e-6, 1.6e6) {$2{,}412{,}717$\\crossings};
   \end{axis}
 
   % Top wrap-count axis for Panel (a) (transparent overlay!)
@@ -115,14 +108,14 @@
     scale only axis,
     xmode=log,
     x dir=reverse,
-    xmin=4.5e-6, xmax=2.2,
+    xmin=4e-8, xmax=2.5,
     ymin=0, ymax=1,
     axis x line*=top,
     axis y line=none,
-    xtick={1.0e+00,1.0e-01,1.0e-02,1.0e-03,1.0e-04,1.0e-05},
-    xticklabels={$1$,$9$,$85$,$847$,$8.5\mathrm{k}$,$84.6\mathrm{k}$},
+    xtick={1.0e+00,1.0e-01,1.0e-02,1.0e-03,1.0e-04,1.0e-05,1.0e-06,1.0e-07},
+    xticklabels={$1$,$9$,$85$,$847$,$8.5\mathrm{k}$,$84.6\mathrm{k}$,$846\mathrm{k}$,$8.5\mathrm{M}$},
     xticklabel style={font=\scriptsize, yshift=1pt},
-    xlabel={Optimal wrap count $\lvert k^*\rvert$ (directly timed)},
+    xlabel={Turns of the loxodrome before the closest crossing},
     xlabel style={font=\scriptsize, yshift=-2pt},
   ]
   \end{axis}
@@ -140,14 +133,14 @@
     xmode=log,
     ymode=log,
     xmin=0.55, xmax=2.0e5,
-    ymin=2.5e3, ymax=4.5e7,
+    ymin=1.0e3, ymax=1.97e+08,
     xtick={1e0,1e1,1e2,1e3,1e4,1e5},
-    ytick={1e4,1e5,1e6,1e7},
+    ytick={1e3,1e4,1e5,1e6,1e7,1e8},
     minor y tick num=1,
     xmajorgrids=true,
     ymajorgrids=true,
-    xlabel={Batch size $N$ (pairs)},
-    ylabel={Throughput (pairs/s)},
+    xlabel={Batch size $N$},
+    ylabel={Pairs per second},
     legend to name=fig4legendB,
     legend columns=2,
     legend style={
@@ -163,44 +156,44 @@
   ]
     \addplot[colTeal, solid, line width=1.0pt, mark=*, mark size=1.5pt,
              mark options={fill=colTeal, draw=white, line width=0.3pt}]
-      coordinates {(1.0e+00,9.9999e+05) (1.0e+01,1.1111e+06) (1.0e+02,1.3351e+06) (1.0e+03,9.6246e+06) (1.0e+04,6.4604e+06) (1.0e+05,1.5692e+07)};
-    \addlegendentry{Compiled MT, seg.\ ($0.55\%$)}
+      coordinates {(1.0e+00,2.5000e+06) (1.0e+01,2.8571e+06) (1.0e+02,1.8519e+07) (1.0e+03,3.6630e+07) (1.0e+04,7.9365e+07) (1.0e+05,1.5163e+08)};
+    \addlegendentry{Anywhere, 32 threads}
 
     \addplot[colSky, dashed, line width=0.85pt, mark=triangle, mark size=1.7pt,
              mark options={solid}]
-      coordinates {(1.0e+00,9.0908e+05) (1.0e+01,8.8496e+05) (1.0e+02,8.3472e+05) (1.0e+03,7.3411e+05) (1.0e+04,7.0684e+05) (1.0e+05,7.0148e+05)};
-    \addlegendentry{Compiled 1T, seg.\ ($50.25\%$)}
+      coordinates {(1.0e+00,1.2500e+06) (1.0e+01,2.0000e+06) (1.0e+02,4.4643e+06) (1.0e+03,4.9826e+06) (1.0e+04,4.8659e+06) (1.0e+05,4.8268e+06)};
+    \addlegendentry{Overlapping, one core}
 
     \addplot[colPurple, solid, line width=1.0pt, mark=triangle*, mark size=1.7pt,
              mark options={fill=colPurple}]
-      coordinates {(1.0e+00,9.0908e+05) (1.0e+01,9.0090e+05) (1.0e+02,8.3542e+05) (1.0e+03,6.6979e+06) (1.0e+04,5.3732e+06) (1.0e+05,1.1043e+07)};
-    \addlegendentry{Compiled MT, seg.\ ($50.25\%$)}
+      coordinates {(1.0e+00,1.2500e+06) (1.0e+01,2.0833e+06) (1.0e+02,4.5045e+06) (1.0e+03,4.9826e+06) (1.0e+04,2.4295e+07) (1.0e+05,4.2618e+07)};
+    \addlegendentry{Overlapping, 32 threads}
 
     \addplot[colSlate, dashed, line width=0.85pt, mark=square, mark size=1.4pt,
              mark options={solid}]
-      coordinates {(1.0e+00,4.5454e+05) (1.0e+01,1.2407e+05) (1.0e+02,1.7289e+05) (1.0e+03,1.7033e+05) (1.0e+04,1.7494e+05) (1.0e+05,1.7557e+05)};
-    \addlegendentry{Compiled 1T, unbounded}
+      coordinates {(1.0e+00,9.0909e+05) (1.0e+01,1.4706e+06) (1.0e+02,2.7174e+06) (1.0e+03,3.1037e+06) (1.0e+04,3.0154e+06) (1.0e+05,3.0102e+06)};
+    \addlegendentry{Lines, one core}
 
     \addplot[colNavy, solid, line width=1.0pt, mark=square*, mark size=1.45pt,
              mark options={fill=colNavy, draw=white, line width=0.3pt}]
-      coordinates {(1.0e+00,4.5454e+05) (1.0e+01,1.2484e+05) (1.0e+02,1.7355e+05) (1.0e+03,1.1693e+06) (1.0e+04,2.5739e+06) (1.0e+05,3.0904e+06)};
-    \addlegendentry{Compiled MT, unbounded}
+      coordinates {(1.0e+00,9.0909e+05) (1.0e+01,1.5152e+06) (1.0e+02,2.7248e+06) (1.0e+03,3.1017e+06) (1.0e+04,1.8195e+07) (1.0e+05,3.0886e+07)};
+    \addlegendentry{Lines, 32 threads}
 
     \addplot[colAmber, densely dotted, line width=0.95pt, mark=o, mark size=1.5pt,
              mark options={solid}]
-      coordinates {(1.0e+00,1.8904e+04) (1.0e+01,1.4986e+04) (1.0e+02,1.3585e+04) (1.0e+03,1.2305e+04) (1.0e+04,1.2245e+04) (1.0e+05,1.2249e+04)};
-    \addlegendentry{Python 1T, seg.\ ($50.25\%$)}
+      coordinates {(1.0e+00,2.8986e+04) (1.0e+01,1.6941e+04) (1.0e+02,1.2694e+04) (1.0e+03,1.0905e+04) (1.0e+04,1.0788e+04) (1.0e+05,1.0646e+04)};
+    \addlegendentry{Overlapping, Python}
 
     \addplot[colVermilion, densely dashed, line width=0.8pt]
-      coordinates {(0.55,5776.81) (2.0e5,5776.81)};
-    \addlegendentry{PROJ + 64-bin Brent}
+      coordinates {(0.55,5936.20) (2.0e5,5936.20)};
+    \addlegendentry{Overlapping, scan}
   \end{axis}
 
   % Mathematically baseline-aligned panel titles
   \node[font=\small, black, anchor=base] at ($(spiral_left.north) + (0, 1.12cm)$)
-    {(a) Tightly wound spiral latency};
+    {(a) Closest crossing on tightly wound spirals};
   \node[font=\small, black, anchor=base] at ($(spiral_right.north) + (0, 1.12cm)$)
-    {(b) Verified batch throughput};
+    {(b) Batch throughput scaling};
 
   % Independent, height-matched (4-row) per-panel legends with zero overlap
   \node[anchor=north west] at ($(spiral_left.south west) + (-0.98cm, -0.95cm)$)

@@ -1,14 +1,14 @@
 """Comprehensive 5-experiment empirical validation harness for the loxodrome-orthodrome paper.
 
-Compares ``dromic 0.7.0`` (native Rust ``dromic-core`` and pure-Python/NumPy) against:
+Compares ``dromic`` (native Rust ``dromic-core`` and pure-Python/NumPy) against:
 - An independent 84-digit Decimal Gauss-Legendre ODE oracle (``paper/high_precision_oracle.py``)
   using an independent expanding-horizon search (no fixed window),
 - An independent ``pyproj.Geod`` (PROJ's C port of GeographicLib) + Brent differential enumerator
   **partition-free** dense arc-length root counter (``paper/differential_test.py``),
 - Fair unpartitioned baselines (asymmetric 5-start damped Newton and 64-bin uniform-grid Brent,
   both matched to the 20-nanometer residual acceptance tolerance with proper deduplication),
-- Directly timed spiral sheet scans (both naive ``k = 0..k*`` and smart eq. (15) entry-sheet
-  full-band scan, with ZERO extrapolation).
+- Complete compiled enumerations of all crossings in the certified search window of tightly wound
+  spirals, which check the global optimum and show how the number of candidates grows.
 
 Experiments:
   - Exp 1: 100,000-pair differential testing (WGS84) + 30,000 non-WGS84 pairs + 5,800+
@@ -20,17 +20,20 @@ Experiments:
            45 deg N, s_g ~ 6,670 km, s_r ~ 5,000-15,000 km, vertex clearance delta = 1 deg
            down to 1e-9 deg = 111 um) + exact over-the-pole meridian segments.
   - Exp 4: Tightly wound spirals across 4 geometries (WGS84 out-of-band up to 1e-7 deg /
-           8.5M wraps, antimeridian in-band, Oblate +0.01, Prolate -0.01) vs 100% directly
-           timed naive and entry-sheet full-band scans.
+           8.5M wraps, antimeridian in-band, Oblate +0.01, Prolate -0.01): time per pair of the
+           First-Integer Rule vs complete enumeration of the certified search window.
   - Exp 5: Verified batch throughput scaling across N = 1 .. 100,000 (unbounded, global
            segments, and ~50%-hit intersecting segments; Rust 1T/MT vs Python scalar loop
            and independent pyproj.Geod + Brent reference).
 
-Outputs machine-readable ``paper/results.json``.
+Outputs machine-readable ``paper/results.json``. With ``--rounds N`` the timing experiments 4 and 5
+run ``N`` times, spread over the whole run, and the shortest time of every kind counts. This makes
+the times independent of other work on the machine, which can slow single rounds down.
 """
 
 from __future__ import annotations
 
+import argparse
 import decimal
 import json
 import math
@@ -39,9 +42,9 @@ import pathlib
 import platform
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from functools import partial
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 import pyproj
@@ -52,6 +55,8 @@ if str(_REPO_ROOT) not in sys.path:
 
 from paper import differential_test as dt  # noqa: E402
 from paper import high_precision_oracle as hpo  # noqa: E402
+from paper import this_machine  # noqa: E402
+from paper.point_pairs import point_pairs  # noqa: E402
 
 import dromic  # noqa: E402
 from dromic import _geodesic_numpy as geod_np  # noqa: E402
@@ -1021,61 +1026,155 @@ def run_exp3_near_polar() -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
-# Experiment 4: Tightly Wound Spirals — 4 Geometries + 100% Directly Timed Scans
+# Time Measurement
 # ---------------------------------------------------------------------------
 
 
-def _direct_sheet_scan_us(
-    n_sheets: int,
+def _bench_best_s(fn: Callable[[], Any], reps: int, *, warmup: bool = True) -> float:
+    """Shortest time of repeated calls, which other processes disturb the least."""
+    if warmup:
+        fn()
+    times: list[float] = []
+    for _ in range(reps):
+        t0 = time.perf_counter()
+        fn()
+        times.append(time.perf_counter() - t0)
+    return min(times)
+
+
+def _bench_in_turns_s(fns: Sequence[Callable[[], Any]], reps: int) -> list[float]:
+    """Shortest times of functions that take turns, after one call of each.
+
+    A change of the processor speed during the measurement then affects all of them alike.
+    """
+    for fn in fns:
+        fn()
+    best = [math.inf] * len(fns)
+    for _ in range(reps):
+        for i, fn in enumerate(fns):
+            t0 = time.perf_counter()
+            fn()
+            best[i] = min(best[i], time.perf_counter() - t0)
+    return best
+
+
+def _shortest(runs: Sequence[Any], key: str = "") -> Any:
+    """Merges the results of several rounds: the shortest times, and the rest from the first one."""
+    first = runs[0]
+    if isinstance(first, dict):
+        return {
+            k: min(r[k] for r in runs)
+            if first[k] is not None
+            and (key == "ns_per_pair" or k.endswith(("_ms", "_us", "us_per_pair")))
+            else _shortest([r[k] for r in runs], k)
+            for k in first
+        }
+    if isinstance(first, list):
+        return [_shortest(rows, key) for rows in zip(*runs, strict=True)]
+    return first
+
+
+def _add_rates(exp5: dict[str, Any]) -> None:
+    """Derives rates and quotients from the times of Experiment 5."""
+    for workload in ("unbounded", "segment_global_random", "segment_high_hit_50pct"):
+        for row in exp5[workload]:
+            row["rust_1t_m_per_s"] = (row["n"] / (row["rust_1t_ms"] * 1e-3)) / 1e6
+            row["rust_mt_m_per_s"] = (row["n"] / (row["rust_mt_ms"] * 1e-3)) / 1e6
+            row["mt_scaling"] = row["rust_1t_ms"] / row["rust_mt_ms"]
+            row["rust_1t_vs_python_1t"] = row["python_scalar_1t_ms"] / row["rust_1t_ms"]
+    exp5["pyproj_brent64_vs_rust_1t"] = (
+        exp5["pyproj_brent64_us_per_pair"] / exp5["compiled_beside_brent64_us_per_pair"]
+    )
+
+
+# ---------------------------------------------------------------------------
+# Experiment 4: Tightly Wound Spirals (First-Integer Rule vs Complete Enumeration)
+# ---------------------------------------------------------------------------
+
+_SPIRAL_BATCH = 2_000
+
+
+def _spiral_times_us(
+    be: Literal["rust", "numpy"], spirals: Sequence[tuple[float, ...]]
+) -> list[float]:
+    """Time per pair of single-threaded batches of each spiral at random longitudes."""
+    n, rounds = (_SPIRAL_BATCH, 101) if be == "rust" else (100, 9)
+    shift = np.random.default_rng(20261223).uniform(-180.0, 180.0, n)
+    ones = np.ones(n)
+    batches = [
+        partial(
+            dromic.geodesic_rhumb_intersect,
+            lat_g * ones,
+            lon_g + shift,
+            azi_g * ones,
+            lat_r * ones,
+            lon_r + shift,
+            azi_r * ones,
+            threads=1,
+        )
+        for lat_g, lon_g, azi_g, lat_r, lon_r, azi_r in spirals
+    ]
+    with dromic.geodesic_backend(be):
+        return [t * 1e6 / n for t in _bench_in_turns_s(batches, rounds)]
+
+
+def _enumerate_search_window(
     lat_g: float,
     lon_g: float,
     azi_g: float,
     lat_r: float,
     lon_r: float,
     azi_r: float,
-    k_start: int = 0,
-) -> float:
-    """100% DIRECTLY TIMED sheet scan over ``n_sheets`` sheets (ZERO extrapolation!)."""
-    with dromic.geodesic_backend("numpy"):
-        line = dromic.GeodesicLine(lat_g, lon_g, azi_g)
-    ar = math.radians(azi_r)
-    sin_ar, cos_ar = math.sin(ar), math.cos(ar)
-    psi_r = _psi_wgs84_f64(lat_r)
-    lon_r_rad = math.radians(lon_r)
-    pts = [line.position(s) for s in (-1.0e7, -5.0e6, 0.0, 5.0e6, 1.0e7)]
-    psi_pts = [_psi_wgs84_f64(p[0]) for p in pts]
-    lon_pts = [math.radians(p[1]) for p in pts]
+    j_best: float,
+    s_r_min: float,
+) -> dict[str, Any]:
+    """Compiled enumeration of all crossings with ``|s_g| <= J_best - s_r_min``.
 
-    # Precompute sheet-0 residuals once (giving the scan the SAME knot-reuse advantage!)
-    f0 = [cos_ar * (lon_pts[j] - lon_r_rad) - sin_ar * (psi_pts[j] - psi_r) for j in range(5)]
-    step = math.tau * cos_ar
-    n_eval = max(1, int(n_sheets))
+    Theorem 5(b) restricts the search for a better crossing to this window. The smallest cost of
+    all its crossings has to agree with the First-Integer Rule.
+    """
+    reach = j_best - s_r_min
 
-    t0 = time.perf_counter()
-    hits = 0
-    for k in range(k_start, k_start + n_eval):
-        sh = step * k
-        fp = f0[0] - sh
-        for j in range(1, 5):
-            fc = f0[j] - sh
-            if (fp <= 0.0 <= fc) or (fc <= 0.0 <= fp):
-                hits += 1
-            fp = fc
-    dt_us = (time.perf_counter() - t0) * 1e6
-    _ = hits
-    return dt_us
+    def enumerate_all(cap: int) -> tuple[Any, ...]:
+        return dromic.geodesic_rhumb_intersections_within(
+            lat_g, lon_g, azi_g, lat_r, lon_r, azi_r, reach, s_geod_min=-reach, max_hits=cap
+        )
+
+    cap = 8_000_000
+    with dromic.geodesic_backend("rust"):
+        _la, _lo, s_g, s_r = enumerate_all(cap)
+        n = len(s_g)
+        if not 0 < n < cap:
+            raise RuntimeError(f"incomplete enumeration: {n} crossings")
+        # Timed with room for one more crossing, so that unused memory does not count
+        dt_us = _bench_best_s(partial(enumerate_all, n + 1), 25 if n < 50_000 else 5) * 1e6
+    return {
+        "n_crossings_window": n,
+        "enumeration_us": dt_us,
+        "enumeration_best_j_m": float(np.min(np.abs(s_g) + np.abs(s_r))),
+    }
 
 
 def run_exp4_spirals() -> dict[str, Any]:
-    print("\n=== Exp 4: Tightly Wound Spirals (4 geometries, 100% directly timed) ===")
+    print("\n=== Exp 4: Tightly Wound Spirals (4 geometries) ===")
     ell_wgs = hpo.WGS84_DECIMAL
     eps_main = [1e0, 1e-1, 1e-2, 1e-3, 1e-4, 1e-5]
+    eps_tight = [1e-6, 1e-7]
     records: list[dict[str, Any]] = []
     anomalies: list[dict[str, Any]] = []
 
-    # 1. Primary WGS84 out-of-band sweep (1e0..1e-5, directly timed vs naive & entry scans)
+    # 1. Primary WGS84 out-of-band sweep (1e0..1e-5) with complete enumeration as a check
     lg, log, azg, lr, lor = 0.0, 0.0, 70.0, 25.0, 10.0
-    psi_band_span = 2.0 * abs(_psi_wgs84_f64(20.0))  # geodesic latitude band [-20, +20]
+    # Meridian distance from the start of the loxodrome to the latitude band of the geodesic
+    lat_vertex = math.degrees(math.atan(1.0 / ((1.0 - _WGS84_F) * math.tan(math.radians(azg)))))
+    band_gap_m = pyproj.Geod(a=_WGS84_A, f=_WGS84_F).inv(0.0, lat_vertex, 0.0, lr)[2]
+    spirals = [(lg, log, azg, lr, lor, 90.0 + eps) for eps in (*eps_main, *eps_tight)]
+    us_per_pair = {
+        "rust": dict(zip((*eps_main, *eps_tight), _spiral_times_us("rust", spirals), strict=True)),
+        "numpy": dict(
+            zip(eps_main, _spiral_times_us("numpy", spirals[: len(eps_main)]), strict=True)
+        ),
+    }
     for eps in eps_main:
         azr = 90.0 + eps
         oracle_h = hpo.oracle_geodesic_rhumb_unbounded_near(
@@ -1084,17 +1183,10 @@ def run_exp4_spirals() -> dict[str, Any]:
         if oracle_h is None:
             raise RuntimeError(f"Oracle returned None on spiral eps={eps}")
 
-        # Measure Rust & Python O(1)
         results_be: dict[str, dict[str, Any]] = {}
         line_d = hpo.DecimalGeodesicLine.from_start(ell_wgs, lg, log, azg)
         for be in ("rust", "numpy"):
             la, lo, sg, sr = _dromic_unbounded(be, lg, log, azg, lr, lor, azr)
-            reps = 200 if be == "rust" else 20
-            t0 = time.perf_counter()
-            for _ in range(reps):
-                la, lo, sg, sr = _dromic_unbounded(be, lg, log, azg, lr, lor, azr)
-            lat_us = (time.perf_counter() - t0) * 1e6 / reps
-
             err = _eval_hit_error_nm(ell_wgs, la, lo, sg, sr, oracle_h)
             oracle_cost = float(abs(oracle_h.s_geod) + abs(oracle_h.s_rhumb))
             solver_cost = abs(sg) + abs(sr)
@@ -1112,7 +1204,7 @@ def run_exp4_spirals() -> dict[str, Any]:
                 * 1e9
             )
             results_be[be] = {
-                "latency_us": lat_us,
+                "us_per_pair": us_per_pair[be][eps],
                 "s_geod_m": sg,
                 "s_rhumb_m": sr,
                 "cost_diff_m": cost_diff_m,
@@ -1126,13 +1218,14 @@ def run_exp4_spirals() -> dict[str, Any]:
                     {"regime": "out_of_band_wgs84", "eps": eps, "be": be, **results_be[be]}
                 )
 
-        # Direct timing of BOTH baselines (ZERO extrapolation!)
-        n_naive = abs(oracle_h.sheet_k) + 1
-        n_inband = max(1, math.ceil(psi_band_span / (math.tau * abs(math.tan(math.radians(eps))))))
-        bf_naive_us = _direct_sheet_scan_us(n_naive, lg, log, azg, lr, lor, azr, k_start=0)
-        bf_entry_us = _direct_sheet_scan_us(
-            n_inband, lg, log, azg, lr, lor, azr, k_start=oracle_h.sheet_k
-        )
+        # All crossings in the search window of Theorem 5(b), as a check and as a comparison
+        j_rust = abs(results_be["rust"]["s_geod_m"]) + abs(results_be["rust"]["s_rhumb_m"])
+        s_r_min = band_gap_m / math.sin(math.radians(azr - 90.0))
+        window = _enumerate_search_window(lg, log, azg, lr, lor, azr, j_rust, s_r_min)
+        j_tol = max(1e-6, 4.0 * math.ulp(j_rust))
+        window["agrees_with_rule"] = abs(window["enumeration_best_j_m"] - j_rust) <= j_tol
+        if not window["agrees_with_rule"]:
+            anomalies.append({"regime": "out_of_band_wgs84", "eps": eps, **window})
         rec = {
             "regime": "out_of_band_wgs84",
             "ellipsoid": "WGS84",
@@ -1140,26 +1233,24 @@ def run_exp4_spirals() -> dict[str, Any]:
             "azi_r_deg": azr,
             "oracle_sheet_k": oracle_h.sheet_k,
             "oracle_s_rhumb_km": float(oracle_h.s_rhumb) / 1e3,
-            "n_sheets_naive": n_naive,
-            "n_sheets_entry_band": n_inband,
-            "brute_force_naive_us": bf_naive_us,
-            "brute_force_entry_band_us": bf_entry_us,
-            "brute_force_direct_timed": True,
+            **window,
             "rust": results_be["rust"],
             "numpy": results_be["numpy"],
         }
         records.append(rec)
+        ratio = window["enumeration_us"] / results_be["rust"]["us_per_pair"]
         print(
             f"  WGS84 out-of-band eps={eps:<7g} k*={oracle_h.sheet_k:<8d} "
-            f"rust={results_be['rust']['latency_us']:5.1f}us "
+            f"rust={results_be['rust']['us_per_pair']:5.2f}us "
+            f"numpy={results_be['numpy']['us_per_pair']:6.1f}us "
             f"perp={results_be['rust']['perp_rhumb_err_nanometers']:4.2f}nm "
-            f"naive={bf_naive_us:8.1f}us ({bf_naive_us / results_be['rust']['latency_us']:5.1f}x) "
-            f"entry_band={bf_entry_us:9.1f}us "
-            f"({bf_entry_us / results_be['rust']['latency_us']:6.1f}x)"
+            f"enumeration of {window['n_crossings_window']:7d} crossings: "
+            f"{window['enumeration_us']:9.1f}us ({ratio:7.1f}x), "
+            f"agrees={window['agrees_with_rule']}"
         )
 
     # 2. Ultra-tight 1e-6 & 1e-7 deg spirals (k* up to -8.5M) testing 106-bit sheet_shift_hilo
-    for eps in (1e-6, 1e-7):
+    for eps in eps_tight:
         azr = 90.0 + eps
         oracle_h = hpo.oracle_geodesic_rhumb_unbounded_near(
             ell_wgs, lg, log, azg, lr, lor, azr, sheet_window=3
@@ -1197,6 +1288,7 @@ def run_exp4_spirals() -> dict[str, Any]:
             "azi_r_deg": azr,
             "oracle_sheet_k": oracle_h.sheet_k,
             "oracle_s_rhumb_km": float(oracle_h.s_rhumb) / 1e3,
+            "rust_us_per_pair": us_per_pair["rust"][eps],
             "rust_perp_rhumb_err_nanometers": perp_nm,
             "plain_f64_lon_err_mm": plain_lon_err_m * 1e3,
             "plain_f64_perp_err_nanometers": plain_perp_err_nm,
@@ -1210,6 +1302,7 @@ def run_exp4_spirals() -> dict[str, Any]:
             anomalies.append(ut_rec)
         print(
             f"  WGS84 ultra-tight eps={eps:<7g} k*={oracle_h.sheet_k:<10d} "
+            f"rust={ut_rec['rust_us_per_pair']:5.2f}us "
             f"106-bit perp={perp_nm:.2f}nm (plain f64 would be {plain_perp_err_nm:.2f}nm perp / "
             f"{plain_lon_err_m * 1e3:.2f}mm lon)"
         )
@@ -1341,18 +1434,6 @@ def run_exp4_spirals() -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
-def _bench_median_s(fn: Callable[[], Any], reps: int, *, warmup: bool = True) -> float:
-    if warmup:
-        fn()
-    times: list[float] = []
-    for _ in range(reps):
-        t0 = time.perf_counter()
-        fn()
-        times.append(time.perf_counter() - t0)
-    times.sort()
-    return times[len(times) // 2]
-
-
 def run_exp5_throughput() -> dict[str, Any]:
     print("\n=== Exp 5: Verified Batch Throughput Scaling (N = 1 .. 100,000) ===")
     rng = np.random.default_rng(20261213)
@@ -1399,7 +1480,7 @@ def run_exp5_throughput() -> dict[str, Any]:
     seg_highhit_rows: list[dict[str, Any]] = []
 
     for n in sizes:
-        reps_rust = 101 if n <= 10 else (25 if n <= 1000 else (7 if n <= 10_000 else 5))
+        reps_rust = 101 if n <= 10 else (25 if n <= 10_000 else 9)
         reps_py = 25 if n <= 10 else (9 if n <= 100 else (3 if n <= 10_000 else 1))
 
         # 1. Unbounded (100% hit rate)
@@ -1415,9 +1496,9 @@ def run_exp5_throughput() -> dict[str, Any]:
             )
             fn_u1 = partial(dromic.geodesic_rhumb_intersect_scalar, *args_u)
             with dromic.geodesic_backend("rust"):
-                t_r1 = _bench_median_s(fn_u1, reps_rust)
+                t_r1 = _bench_best_s(fn_u1, reps_rust)
             with dromic.geodesic_backend("numpy"):
-                t_p1 = _bench_median_s(fn_u1, reps_py)
+                t_p1 = _bench_best_s(fn_u1, reps_py)
             row_u.update(
                 {
                     "rust_1t_ms": t_r1 * 1e3,
@@ -1433,10 +1514,9 @@ def run_exp5_throughput() -> dict[str, Any]:
             )
             fn_u_mt = partial(dromic.geodesic_rhumb_intersect, la_g, ln_g, az_g, la_r, ln_r, az_r)
             with dromic.geodesic_backend("rust"):
-                t_r1 = _bench_median_s(fn_u_1t, reps_rust)
-                t_rmt = _bench_median_s(fn_u_mt, reps_rust)
+                t_r1, t_rmt = _bench_in_turns_s((fn_u_1t, fn_u_mt), reps_rust)
             with dromic.geodesic_backend("numpy"):
-                t_p1 = _bench_median_s(fn_u_1t, reps_py, warmup=(n <= 10_000))
+                t_p1 = _bench_best_s(fn_u_1t, reps_py, warmup=(n <= 10_000))
             row_u.update(
                 {
                     "rust_1t_ms": t_r1 * 1e3,
@@ -1444,10 +1524,6 @@ def run_exp5_throughput() -> dict[str, Any]:
                     "python_scalar_1t_ms": t_p1 * 1e3,
                 }
             )
-        row_u["rust_1t_m_per_s"] = (n / (row_u["rust_1t_ms"] * 1e-3)) / 1e6
-        row_u["rust_mt_m_per_s"] = (n / (row_u["rust_mt_ms"] * 1e-3)) / 1e6
-        row_u["mt_scaling"] = row_u["rust_1t_ms"] / row_u["rust_mt_ms"]
-        row_u["rust_1t_vs_python_1t"] = row_u["python_scalar_1t_ms"] / row_u["rust_1t_ms"]
         unb_rows.append(row_u)
 
         # 2. Global segments (~0.55% hit rate) & High-hit segments (~50% hit rate)
@@ -1464,9 +1540,9 @@ def run_exp5_throughput() -> dict[str, Any]:
                 args_s = tuple(float(a[0]) for a in arrays)
                 fn_s1 = partial(dromic.geodesic_rhumb_segment_intersect_scalar, *args_s)
                 with dromic.geodesic_backend("rust"):
-                    t_r1 = _bench_median_s(fn_s1, reps_rust)
+                    t_r1 = _bench_best_s(fn_s1, reps_rust)
                 with dromic.geodesic_backend("numpy"):
-                    t_p1 = _bench_median_s(fn_s1, reps_py)
+                    t_p1 = _bench_best_s(fn_s1, reps_py)
                 row_s.update(
                     {
                         "rust_1t_ms": t_r1 * 1e3,
@@ -1479,10 +1555,9 @@ def run_exp5_throughput() -> dict[str, Any]:
                 fn_s_1t = partial(dromic.geodesic_rhumb_segment_intersect, *s_args, threads=1)
                 fn_s_mt = partial(dromic.geodesic_rhumb_segment_intersect, *s_args)
                 with dromic.geodesic_backend("rust"):
-                    t_r1 = _bench_median_s(fn_s_1t, reps_rust)
-                    t_rmt = _bench_median_s(fn_s_mt, reps_rust)
+                    t_r1, t_rmt = _bench_in_turns_s((fn_s_1t, fn_s_mt), reps_rust)
                 with dromic.geodesic_backend("numpy"):
-                    t_p1 = _bench_median_s(fn_s_1t, reps_py, warmup=(n <= 10_000))
+                    t_p1 = _bench_best_s(fn_s_1t, reps_py, warmup=(n <= 10_000))
                 row_s.update(
                     {
                         "rust_1t_ms": t_r1 * 1e3,
@@ -1490,73 +1565,199 @@ def run_exp5_throughput() -> dict[str, Any]:
                         "python_scalar_1t_ms": t_p1 * 1e3,
                     }
                 )
-            row_s["rust_1t_m_per_s"] = (n / (row_s["rust_1t_ms"] * 1e-3)) / 1e6
-            row_s["rust_mt_m_per_s"] = (n / (row_s["rust_mt_ms"] * 1e-3)) / 1e6
-            row_s["mt_scaling"] = row_s["rust_1t_ms"] / row_s["rust_mt_ms"]
-            row_s["rust_1t_vs_python_1t"] = row_s["python_scalar_1t_ms"] / row_s["rust_1t_ms"]
             rows_out.append(row_s)
 
         print(
-            f"  N={n:7d} | unb: 1T={row_u['rust_1t_ms']:6.2f}ms MT={row_u['rust_mt_ms']:5.2f}ms "
-            f"({row_u['rust_mt_m_per_s']:5.2f} M/s) | "
+            f"  N={n:7d} | unb: 1T={row_u['rust_1t_ms']:6.2f}ms MT={row_u['rust_mt_ms']:5.2f}ms | "
             f"seg(50%): 1T={seg_highhit_rows[-1]['rust_1t_ms']:6.2f}ms "
-            f"MT={seg_highhit_rows[-1]['rust_mt_ms']:5.2f}ms "
-            f"({seg_highhit_rows[-1]['rust_mt_m_per_s']:5.2f} M/s) | "
-            f"seg(0.5%): MT={seg_global_rows[-1]['rust_mt_ms']:5.2f}ms "
-            f"({seg_global_rows[-1]['rust_mt_m_per_s']:5.2f} M/s)"
+            f"MT={seg_highhit_rows[-1]['rust_mt_ms']:5.2f}ms | "
+            f"seg(0.5%): MT={seg_global_rows[-1]['rust_mt_ms']:5.2f}ms | "
+            f"Python: {row_u['python_scalar_1t_ms']:.1f}, "
+            f"{seg_highhit_rows[-1]['python_scalar_1t_ms']:.1f}, "
+            f"{seg_global_rows[-1]['python_scalar_1t_ms']:.1f}ms",
+            flush=True,
+        )
+
+    # Overlapping segments of all lengths (the same pattern, made smaller around its center), and
+    # geodesics that end within 1.5 degrees of the antipode of their start
+    centers = (c_lat, c_lon) * 4
+    overlapping = (h_lg1, h_lo1, h_lg2, h_lo2, h_lr1, h_lor1, h_lr2, h_lor2)
+    workloads: list[tuple[str, tuple[Any, ...]]] = [
+        (
+            "overlapping",
+            tuple(c + scale * (end - c) for c, end in zip(centers, overlapping, strict=True)),
+        )
+        for scale in (1.0, 1e-2, 1e-4, 1e-6)
+    ]
+    end = rng_h.uniform(-1.5, 1.5, (4, n_max))
+    workloads.append(
+        (
+            "nearly antipodal",
+            (
+                c_lat,
+                c_lon,
+                -c_lat + end[0],
+                c_lon + 180.0 + end[1],
+                c_lat + 2.0 * end[2],
+                c_lon + rng_h.uniform(-20.0, -2.0, n_max),
+                c_lat + 2.0 * end[3],
+                c_lon + rng_h.uniform(30.0, 100.0, n_max),
+            ),
+        )
+    )
+    # Beyond the flattening 1/290 the solver computes the geodesic between two points by Karney's
+    # method, which compares both methods for the same queries
+    flattenings = {"samples": 1.0 / 291.0, "karney": 1.0 / 289.0}
+    length_rows: list[dict[str, Any]] = []
+    for kind, ends in workloads:
+        solvers = [
+            partial(dromic.geodesic_rhumb_segment_intersect, *ends, threads=1),
+            *(
+                partial(
+                    dromic.Ellipsoid(_WGS84_A, f).geodesic_rhumb_segment_intersect,
+                    *ends,
+                    threads=1,
+                )
+                for f in flattenings.values()
+            ),
+        ]
+        with dromic.geodesic_backend("rust"):
+            found = solvers[0]()[0]
+            times = _bench_in_turns_s(solvers, 9)
+            lengths = dromic.geodesic_distance(*ends[:4])
+        length_rows.append(
+            {
+                "kind": kind,
+                "median_length_m": float(np.median(lengths)),
+                "hit_fraction": float(np.mean(np.isfinite(found))),
+                "rust_1t_us_per_pair": times[0] / n_max * 1e6,
+                **{
+                    f"{name}_us_per_pair": t / n_max * 1e6
+                    for name, t in zip(flattenings, times[1:], strict=True)
+                },
+            }
+        )
+        row = length_rows[-1]
+        print(
+            f"  Segments, {kind:16s} (geodesic {row['median_length_m']:12.3f} m, "
+            f"{100 * row['hit_fraction']:.0f} % hits): {row['rust_1t_us_per_pair']:.3f} us per pair"
+            f" | f = 1/291, by samples: {row['samples_us_per_pair']:.3f}"
+            f" | f = 1/289, by Karney's method: {row['karney_us_per_pair']:.3f}"
         )
 
     # Also time independent pyproj.Geod + Brent reference on N=200 high-hit segments
-    geod_wgs = pyproj.Geod(a=_WGS84_A, f=_WGS84_F)
     n_ref = 200
-    t0 = time.perf_counter()
-    for i in range(n_ref):
-        dt.partition_free_segment_intersections(
-            _WGS84_A,
-            _WGS84_F,
-            float(h_lg1[i]),
-            float(h_lo1[i]),
-            float(h_lg2[i]),
-            float(h_lo2[i]),
-            float(h_lr1[i]),
-            float(h_lor1[i]),
-            float(h_lr2[i]),
-            float(h_lor2[i]),
-            n_samples=64,
-        )
-    pyproj_brent_us_per_pair = (time.perf_counter() - t0) * 1e6 / n_ref
-    _ = geod_wgs
+    pairs = [tuple(float(a[i]) for a in overlapping) for i in range(n_ref)]
+
+    def reference() -> None:
+        for pair in pairs:
+            dt.partition_free_segment_intersections(_WGS84_A, _WGS84_F, *pair, n_samples=64)
+
+    compiled = partial(dromic.geodesic_rhumb_segment_intersect, *overlapping, threads=1)
+    with dromic.geodesic_backend("rust"):
+        t_ref, t_compiled = _bench_in_turns_s((reference, compiled), 9)
+    pyproj_brent_us_per_pair = t_ref * 1e6 / n_ref
     print(
         f"  Independent pyproj.Geod + 64-bin Brent baseline: {pyproj_brent_us_per_pair:.1f} us/pair"
     )
 
-    return {
+    exp5 = {
         "unbounded": unb_rows,
         "segment_global_random": seg_global_rows,
         "segment_high_hit_50pct": seg_highhit_rows,
+        "segment_by_length": length_rows,
+        "inverse_times": _times_of_inverse(n_max),
         "pyproj_brent64_us_per_pair": pyproj_brent_us_per_pair,
+        "compiled_beside_brent64_us_per_pair": t_compiled * 1e6 / n_max,
     }
+    _add_rates(exp5)
+    return exp5
+
+
+def _times_of_inverse(n: int) -> list[dict[str, Any]]:
+    """Times in nanoseconds for the geodesic between two points, with one thread.
+
+    ``dromic`` uses one or two geodesics on WGS84. Beyond the flattening 1/290 it uses Karney's
+    method, also in vectorized form. This form passes geodesics of less than about 640 m, and most
+    of those next to the antipode, to scalar code, so its times belong to vector code only for the
+    other kinds. GeographicLib is the reference implementation of the method.
+    """
+    beyond = dromic.Ellipsoid(_WGS84_A, 1.0 / 289.0)
+    reference = pyproj.Geod(ellps="WGS84")
+    lengths_m = (1e2, 1e3, 1e4, 1e5, 1e6, 1e7)
+    rows: list[dict[str, Any]] = []
+    for kind in ("anywhere", *lengths_m, "nearly antipodal"):
+        rng = np.random.default_rng(20261223)
+        if isinstance(kind, str):
+            pair = point_pairs(rng, n, kind)
+        else:
+            start = np.degrees(np.arcsin(rng.uniform(-0.98, 0.98, n))), rng.uniform(-180, 180, n)
+            pair = (*start, *dromic.geodesic_direct(*start, rng.uniform(0, 360, n), kind)[:2])
+        lat1, lon1, lat2, lon2 = pair
+        solvers = {
+            "distance_samples": partial(dromic.geodesic_distance, *pair, threads=1),
+            "distance_karney": partial(beyond.geodesic_distance, *pair, threads=1),
+            "inverse_samples": partial(dromic.geodesic_inverse, *pair, threads=1),
+            "inverse_karney": partial(beyond.geodesic_inverse, *pair, threads=1),
+            "inverse_geographiclib": partial(reference.inv, lon1, lat1, lon2, lat2),
+        }
+        with dromic.geodesic_backend("rust"):
+            times = _bench_in_turns_s(tuple(solvers.values()), 9)
+        row = {name: t / n * 1e9 for name, t in zip(solvers, times, strict=True)}
+        length = {} if isinstance(kind, str) else {"length_m": kind}
+        points = kind if isinstance(kind, str) else "at one distance"
+        in_vectors = kind not in (1e2, "nearly antipodal")
+        rows.append(
+            {"points": points, **length, "pairs": n, "karney_in_vector_code": in_vectors}
+            | {"ns_per_pair": row}
+        )
+        print(
+            f"  Geodesic between two points, {kind!s:16s}: "
+            + " | ".join(f"{name.replace('_', ' ')} {t:.1f} ns" for name, t in row.items())
+        )
+    return rows
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--rounds", type=int, default=1, help="rounds of the timing experiments")
+    args = parser.parse_args()
     t_start = time.perf_counter()
     oracle_check = hpo.verify_oracle_self_consistency()
     print("Oracle self-consistency:", oracle_check)
 
+    def timed(rounds: int) -> list[tuple[Any, ...]]:
+        return [
+            (run_exp4_spirals(), run_exp5_throughput(), dt.ladder_times()) for _ in range(rounds)
+        ]
+
+    # Rounds of the timing experiments before, between, and after the other experiments
+    runs = timed(1)
     exp1 = run_exp1_completeness()
+    runs += timed((args.rounds - 1) // 2)
     exp2 = run_exp2_tangency()
     exp3 = run_exp3_near_polar()
-    exp4 = run_exp4_spirals()
-    exp5 = run_exp5_throughput()
+    runs += timed(args.rounds // 2)
+    exp4, exp5, ladder = (_shortest(each) for each in zip(*runs, strict=True))
+    _add_rates(exp5)
+    rungs = exp1["adversarial_suite"]["tight_spiral_next_within"]["ladder_rows"]
+    for row, spent in zip(rungs, ladder, strict=True):
+        row.update(spent)
 
     elapsed_s = time.perf_counter() - t_start
+    machine = this_machine.description()
     results: dict[str, Any] = {
         "metadata": {
             "dromic_version": dromic.__version__,
             "python_version": platform.python_version(),
             "platform": platform.platform(),
+            "processor": machine["processor"],
+            "vector_unit": machine["vector_unit"],
+            "rust": machine["rust"],
             "cpu_count": os.cpu_count(),
+            "physical_cores": machine["physical_cores"],
             "decimal_precision_digits": hpo._PREC,
+            "timing_rounds": args.rounds,
             "total_elapsed_s": elapsed_s,
         },
         "oracle_self_consistency": oracle_check,

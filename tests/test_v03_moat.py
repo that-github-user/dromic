@@ -302,7 +302,7 @@ def test_geodesic_cross_track_clamped_transoceanic_and_batch() -> None:
     # Standard before-start (atd < 0), interior, after-end (atd > s12), and on-extension r == 0
     la3 = np.array([0.0, 0.5, 0.0, 0.5, -0.5, 0.0, 0.0, 1.0, 95.0, 0.2], dtype=np.float64)
     lo3 = np.array([-170.0, -1.0, -2.0, 5.0, 5.0, 12.0, 15.0, 11.0, 5.0, 2.5], dtype=np.float64)
-    # Batch size 10 (>= 8) exercises _cross_track_batch_newton hoisted path
+    # Many points and one leg
     bx, ba = dromic.geodesic_cross_track(0.0, 0.0, 0.0, 10.0, la3, lo3, clamp=True)
     out_x = np.empty_like(la3)
     out_a = np.empty_like(la3)

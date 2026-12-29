@@ -1,0 +1,426 @@
+-- The domain of Theorem 7 in the ω-plane. `Area` consists of the points whose longitude Λ lies in a rectangle around the
+-- real interval |Re Λ| < 3ℓ/2 and below the branch points of the ellipsoid. `Wide` adds for E ≥ 0 the points at all
+-- heights between the vertical rays, as long as Re Λ stays between its values at the real points next to the rays.
+from crossings.Select use near_comp
+from crossings.Slope use Near, near_open, near_positive, near_both, near_weaken, open_of_near, cont_re, cont_im, diff_re, diff_im, on_im_re, on_im_im
+from crossings.Strip use Dom, dom_neg, dom_conj, dom_shift, dom_real, dom_inside, dom_open
+from crossings.Longitude use Λ, ψ, Λ_zero, dΛ, Λ_neg, Λ_conj, ψ_conj, Λ_real, Λ_imag, Λ_shift, rises_up
+from crossings.Elongated use good_middle, good_sides
+from crossings.Inverse use ℓ, half_turn_pos, quarter, up_sign, real_rises, Λ_pi, Λ_reflect, ψ_reflect
+from crossings.Slant use Covers, covers_low, covers_all, Inside, four, four_is, slant_inside, slant_axis, up_weak
+from crossings.Zone use zone, real_positive
+from crossings.Quadrant use Good
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Group.Hom.Defs use map-neg
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Star.Basic use conj
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Complex.Basic.Complex use ext as Complex-ext
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use Set
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use le_total
+from mathlib.Order.Defs.PartialOrder use le_of_eq, le_of_lt, le_rfl
+from mathlib.Prelude.Base use -◌, ap, ap₂, by_em, in_and, in_ex, in_or, obtain, or_elim, or_inl, or_inr, out_and, out_ex, out_or, refl, subst, suppose_not, sym, ∃, ∃ᵖ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌∨₁◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Casts use push_cast
+from mathlib.SolverAdapter.Shut use marked
+from mathlib.Topology.Defs.Basic use IsOpen
+from mathlib.Topology.Defs.Filter use ContinuousAt
+mod Complex where
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm-I, norm-mul, norm_real
+  pub from mathlib.Basic.Complex.Basic.Complex use I, add-im, add-re, conj-im, conj-re, neg-im, neg-re, of_real-neg
+mod ContinuousAt where
+  pub from mathlib.Topology.Algebra.Group.Defs.ContinuousAt use neg, sub
+  pub from mathlib.Topology.Algebra.Order.Group.ContinuousAt use abs
+  pub from mathlib.Topology.Continuous.ContinuousAt use const, id
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use continuous_at
+mod Real where
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use pi-pos
+mod Set where
+  pub from mathlib.Data.Set.Defs.Set use of_pred
+  pub from mathlib.Data.Set.Operations.Set use mem-of_pred
+
+-- body
+-- For a point and its mirror image in Re ω = π/2 the inequality gives the sign of Im ψ.
+twice : (a b p q : ℂ) (l : ℝ) → b.re ≡ l - a.re → b.im ≡ a.im → q.re ≡ p.re → q.im ≡ - p.im → a.re < l / # 2
+    → (⟦ conj ℂ ⟧ (b - a) * (q - p)).im < 𝟘 → 𝟘 < p.im
+unfolding four
+twice a b p q l e f g h half s =
+    let v : (b.re - a.re) * (q.im - p.im) - (b.im - a.im) * (q.re - p.re)
+              ≡ (l - a.re - a.re) * (- p.im - p.im) - (a.im - a.im) * (p.re - p.re) = rw (e, f, g, h) refl in
+    let d : 𝟘 < l - # 2 * a.re = by_real half (reify reals) tt in
+    suppose_not λ n.
+      let i : 𝟘 ≤ - p.im = by_real n (reify reals) tt in
+      by_real （ four_is a b p q ， v ， s ， d ✕ i ） (reify reals) tt
+
+mod _ (k E : ℝ) (k0 : 𝟘 < k) (E1 : E < 𝟙) where
+  -- A longitude below the branch points.
+  abbrev pub Low : ℂ → Type 0
+  Low z = ∃ λ (q : ℝ). 𝟘 ≤ q × ↑ℂ q * Complex.I ∈ Dom k E × ∣ z.im ∣ < (Λ k E (↑ℂ q * Complex.I)).im
+
+  pub Area : Set ℂ
+  Area = Set.of_pred λ (v : ℂ).
+      (v ∈ᵖ Dom k E ∧ᵖ ∣ v.re ∣ <ᵖ # 2 * π)
+        ∧ᵖ (∣ (Λ k E v).re ∣ <ᵖ # 3 / # 2 * ℓ k E
+          ∧ᵖ ∃ᵖ λ (q : ℝ). 𝟘 ≤ᵖ q ∧ᵖ (↑ℂ q * Complex.I ∈ᵖ Dom k E ∧ᵖ ∣ (Λ k E v).im ∣ <ᵖ (Λ k E (↑ℂ q * Complex.I)).im))
+
+  abbrev pub InArea : ℂ → Type 0
+  InArea v = (v ∈ Dom k E × ∣ v.re ∣ < # 2 * π) × (∣ (Λ k E v).re ∣ < # 3 / # 2 * ℓ k E × Low (Λ k E v))
+
+  pub in_area : (v : ℂ) → v ∈ Area ↔ InArea v
+  unfolding Area
+  in_area v =
+      (λ m.
+        let a = out_and (Set.mem-of_pred.0 m) in
+        let b = out_and a.0 in
+        let c = out_and a.1 in
+        ((b.0, b.1), (c.0, obtain (out_ex c.1) λ q hq.
+          let d = out_and hq in let e = out_and d.1 in ∣ (q, (d.0, e.0, e.1)) ∣₁)),
+      λ h. Set.mem-of_pred.1
+        (in_and (in_and h.0.0 h.0.1) (in_and h.1.0 (obtain h.1.1 λ q hq. in_ex q (in_and hq.0 (in_and hq.1 hq.2))))))
+
+  -- There are points of the domain on the imaginary axis above any given one.
+  pub higher : (b : ℂ) → b ∈ Dom k E → b.re ≡ 𝟘 → 𝟘 ≤ b.im
+      → ∃ λ (q : ℝ). 𝟘 < q × ↑ℂ q * Complex.I ∈ Dom k E × (Λ k E b).im < (Λ k E (↑ℂ q * Complex.I)).im
+  higher b m br bi =
+      obtain (near_open (dom_open k E k0 E1) m) λ r hr.
+        let q = b.im + r / # 2 in
+        let i = ↑ℂ q * Complex.I in
+        let ir = on_im_re q in
+        let ii = on_im_im q in
+        let e : i - b ≡ ↑ℂ (r / # 2) * Complex.I =
+              Complex-ext (diff_re i b ∙ by_real （ ir ， br ， on_im_re (r / # 2) ） (reify reals) tt)
+                (diff_im i b ∙ by_real （ ii ， on_im_im (r / # 2) ） (reify reals) tt) in
+        let near : ‖ i - b ‖ < r =
+              rw (e, Complex.norm-mul (↑ℂ (r / # 2)) Complex.I, Complex.norm_real (r / # 2), Real.norm-eq-abs (r / # 2), Complex.norm-I)
+                (by_real hr.0 (reify reals) tt) in
+        let mi : i ∈ Dom k E = hr.1 i near in
+        ∣ (q, (by_real （ bi ， hr.0 ） (reify reals) tt, mi,
+            rises_up k E k0 E1 b i (br ∙ sym ir) (rw ii (by_real hr.0 (reify reals) tt)) m mi)) ∣₁
+
+  pub area_open : IsOpen Area
+  area_open = open_of_near λ v m.
+      let h = (in_area v).0 m in
+      obtain h.1.1 λ q hq.
+        let M = (Λ k E (↑ℂ q * Complex.I)).im in
+        let l = HasDerivAt.continuous_at (dΛ k E k0 E1 v h.0.0) in
+        let gap_near : (f : ℂ → ℝ) (x : ℝ) → ContinuousAt f v → ∣ f v ∣ < x → Near v λ u. 𝟘 < x - ∣ f u ∣ = λ f x c n.
+              near_positive (λ u. x - ∣ f u ∣) (ContinuousAt.sub ContinuousAt.const (ContinuousAt.abs c)) (by_real n (reify reals) tt) in
+        near_weaken
+          (λ u n. (in_area u).1 ((n.0.0, by_real n.0.1 (reify reals) tt),
+            (by_real n.1.0 (reify reals) tt, ∣ (q, (hq.0, hq.1, by_real n.1.1 (reify reals) tt)) ∣₁)))
+          (near_both (near_both (near_open (dom_open k E k0 E1) h.0.0) (gap_near (λ u. u.re) _ (cont_re (λ u. u) v ContinuousAt.id) h.0.1))
+            (near_both (gap_near (λ u. (Λ k E u).re) _ (cont_re (Λ k E) v l) h.1.0) (gap_near (λ u. (Λ k E u).im) M (cont_im (Λ k E) v l) hq.2)))
+
+  pub area_neg : (v : ℂ) → v ∈ Area → - v ∈ Area
+  area_neg v m =
+      let h = (in_area v).0 m in
+      let e = Λ_neg k E k0 E1 v h.0.0 in
+      (in_area (- v)).1
+        ((dom_neg k E k0 E1 v h.0.0, rw (Complex.neg-re v) (by_real h.0.1 (reify reals) tt)),
+        (rw (e, Complex.neg-re (Λ k E v)) (by_real h.1.0 (reify reals) tt),
+          obtain h.1.1 λ q hq. ∣ (q, (hq.0, hq.1, rw (e, Complex.neg-im (Λ k E v)) (by_real hq.2 (reify reals) tt))) ∣₁))
+
+  pub area_conj : (v : ℂ) → v ∈ Area → ⟦ conj ℂ ⟧ v ∈ Area
+  area_conj v m =
+      let h = (in_area v).0 m in
+      let e = Λ_conj k E k0 E1 v h.0.0 in
+      (in_area (⟦ conj ℂ ⟧ v)).1
+        ((dom_conj k E k0 E1 v h.0.0, rw (Complex.conj-re v) h.0.1),
+        (rw (e, Complex.conj-re (Λ k E v)) h.1.0,
+          obtain h.1.1 λ q hq. ∣ (q, (hq.0, hq.1, rw (e, Complex.conj-im (Λ k E v)) (by_real hq.2 (reify reals) tt))) ∣₁))
+
+  -- The real points up to 3/4 of a turn from the node.
+  pub area_real : (x : ℝ) → ∣ x ∣ < # 3 / # 2 * π → ↑ℂ x ∈ Area
+  area_real x h =
+      let y = # 3 / # 2 * π in
+      let a = ↑ℂ (π / # 2) in
+      let e : a + ↑ℂ π ≡ ↑ℂ y = marked (simp push_cast (by_field (reify terms) tt)) in
+      let f = sym (ap (Λ k E) e) ∙ Λ_shift k E k0 E1 a (dom_real k E k0 E1 (π / # 2)) in
+      let g : (Λ k E (↑ℂ y)).re ≡ ℓ k E + ℓ k E / # 2 =
+            ap (λ (v : ℂ). v.re) f ∙ Complex.add-re (Λ k E (↑ℂ π)) (Λ k E a)
+              ∙ ap₂ (λ (u v : ℝ). u + v) (ap (λ (v : ℂ). v.re) (Λ_pi k E k0 E1)) (quarter k E k0 E1) in
+      let up : (x : ℝ) → x < y → (Λ k E (↑ℂ x)).re < # 3 / # 2 * ℓ k E = λ x l.
+            by_real （ real_rises k E k0 E1 x y l ， g ） (reify reals) tt in
+      let n : (Λ k E (↑ℂ (- x))).re ≡ - (Λ k E (↑ℂ x)).re =
+            ap (λ (v : ℂ). (Λ k E v).re) (Complex.of_real-neg x)
+              ∙ ap (λ (v : ℂ). v.re) (Λ_neg k E k0 E1 (↑ℂ x) (dom_real k E k0 E1 x)) ∙ Complex.neg-re (Λ k E (↑ℂ x)) in
+      let z = Λ_zero k E k0 E1 in
+      (in_area (↑ℂ x)).1
+        ((dom_real k E k0 E1 x, by_real （ h ， Real.pi-pos ） (reify reals) tt),
+        (by_real （ up x (by_real h (reify reals) tt) ， up (- x) (by_real h (reify reals) tt) ， n ） (reify reals) tt,
+          obtain (higher 𝟘 (dom_real k E k0 E1 𝟘) refl le_rfl) λ q hq.
+            ∣ (q, (le_of_lt hq.0, hq.1,
+                by_real （ hq.2 ， Λ_real k E k0 E1 x ， ap (λ (v : ℂ). v.im) z ） (reify reals) tt)) ∣₁))
+
+  -- The longitudes of u and of a point b on the imaginary axis lie below a covered height.
+  abbrev Room : ℂ → Type 0
+  Room u = (b : ℂ) → b ∈ Dom k E → b.re ≡ 𝟘 → 𝟘 ≤ b.im → ∃ λ (M : ℝ). Covers k E k0 E1 M × (Λ k E b).im < M × ∣ (Λ k E u).im ∣ < M
+
+  good_from : (u : ℂ) → 𝟘 < u.re → u.re < π → 𝟘 < u.im → 𝟘 < (Λ k E u).re → (Λ k E u).re < ℓ k E → Room u → Good k E k0 E1 u
+  good_from u u0 u1 ui r0 r1 room =
+      let mu = dom_inside k E k0 E1 u u0 u1 in
+      let iu = up_sign k E k0 E1 u mu ui in
+      obtain (room (↑ℂ 𝟘) (dom_real k E k0 E1 𝟘) refl le_rfl) λ M hM.
+        let cov = hM.0 in
+        let hu : Inside k E k0 E1 M (Λ k E u) = (r0, r1, hM.2) in
+        ((r0, r1),
+          (λ b mb bi h. or_elim h
+            (λ br. obtain (room b mb br bi) λ N hN.
+              slant_axis k E k0 E1 N hN.0 b u mb br bi hN.1 u0 u1 (r0, r1, hN.2) iu)
+            λ hb.
+              let e : ↑ℂ b.re ≡ b = Complex-ext refl (sym hb.0) in
+              let z : (Λ k E b).im ≡ 𝟘 = subst (λ (v : ℂ). (Λ k E v).im ≡ 𝟘) e (Λ_real k E k0 E1 b.re) in
+              let x0 : 𝟘 < (Λ k E b).re = subst (λ (v : ℂ). 𝟘 < (Λ k E v).re) e (real_positive k E k0 E1 b.re hb.1) in
+              let pb : b.re < π = by_real （ hb.2 ， Real.pi-pos ） (reify reals) tt in
+              let x1 : (Λ k E b).re < ℓ k E =
+                    by_real （ subst (λ (v : ℂ). (Λ k E v).re < (Λ k E (↑ℂ π)).re) e (real_rises k E k0 E1 b.re π pb) ，
+                        ap (λ (v : ℂ). v.re) (Λ_pi k E k0 E1) ） (reify reals) tt in
+              slant_inside k E k0 E1 M cov b u hb.1 pb u0 u1 (x0, x1, by_real （ z ， hM.2 ） (reify reals) tt) hu (le_of_eq (sym z)) iu
+                λ f. by_real （ z ， iu ， ap (λ (v : ℂ). v.im) f ） (reify reals) tt),
+          λ half.
+            let cu = ⟦ conj ℂ ⟧ u in
+            let mc = dom_conj k E k0 E1 u mu in
+            let m = ↑ℂ π - cu in
+            let mr : m.re ≡ π - u.re = diff_re (↑ℂ π) cu ∙ by_real (Complex.conj-re u) (reify reals) tt in
+            let el = Λ_reflect k E k0 E1 cu mc ∙ ap (λ (x : ℂ). ↑ℂ (ℓ k E) - x) (Λ_conj k E k0 E1 u mu) in
+            let ep = ψ_reflect k E k0 E1 cu mc ∙ ψ_conj k E k0 E1 u mu in
+            let lr : (Λ k E m).re ≡ ℓ k E - (Λ k E u).re =
+                  ap (λ (x : ℂ). x.re) el ∙ diff_re (↑ℂ (ℓ k E)) (⟦ conj ℂ ⟧ (Λ k E u)) ∙ by_real (Complex.conj-re (Λ k E u)) (reify reals) tt in
+            let li : (Λ k E m).im ≡ (Λ k E u).im =
+                  ap (λ (x : ℂ). x.im) el ∙ diff_im (↑ℂ (ℓ k E)) (⟦ conj ℂ ⟧ (Λ k E u)) ∙ by_real (Complex.conj-im (Λ k E u)) (reify reals) tt in
+            let pr : (ψ k E m).re ≡ (ψ k E u).re = ap (λ (x : ℂ). x.re) ep ∙ Complex.conj-re (ψ k E u) in
+            let pi' : (ψ k E m).im ≡ - (ψ k E u).im = ap (λ (x : ℂ). x.im) ep ∙ Complex.conj-im (ψ k E u) in
+            let s = slant_inside k E k0 E1 M cov u m u0 u1 (rw mr (by_real u1 (reify reals) tt)) (rw mr (by_real u0 (reify reals) tt)) hu
+                  (by_real （ lr ， r1 ） (reify reals) tt, by_real （ lr ， r0 ） (reify reals) tt, rw li hM.2) (le_of_lt iu) (rw li iu)
+                  (λ f. by_real （ half ， lr ， ap (λ (x : ℂ). x.re) f ） (reify reals) tt) in
+            twice (Λ k E u) (Λ k E m) (ψ k E u) (ψ k E m) (ℓ k E) lr li pr pi' half s)
+
+  -- The inequality at every point of the strip with a low longitude.
+  good_low : (u : ℂ) → 𝟘 < u.re → u.re < π → 𝟘 < u.im → Low (Λ k E u) → Good k E k0 E1 u
+  good_low u u0 u1 ui low =
+      obtain low λ q hq.
+        let M = (Λ k E (↑ℂ q * Complex.I)).im in
+        let hu = zone k E k0 E1 q hq.0 hq.1 u u0 u1 hq.2 in
+        good_from u u0 u1 ui hu.0 hu.1 λ b mb br bi. obtain (higher b mb br bi) λ r hr.
+          or_elim (le_total M (Λ k E (↑ℂ r * Complex.I)).im)
+            (λ l. ∣ (_, (covers_low k E k0 E1 r (le_of_lt hr.0) hr.1, hr.2, by_real （ hq.2 ， l ） (reify reals) tt)) ∣₁)
+            λ l. ∣ (M, (covers_low k E k0 E1 q hq.0 hq.1, by_real （ hr.2 ， l ） (reify reals) tt, hq.2)) ∣₁
+
+  -- For E ≤ 0 it holds at every point.
+  good_long : E ≤ 𝟘 → (u : ℂ) → 𝟘 < u.re → u.re < π → 𝟘 < u.im → Good k E k0 E1 u
+  good_long En u u0 u1 ui =
+      by_em (u.re ≡ π / # 2)
+        (λ h. by_em (Low (Λ k E u)) (good_low u u0 u1 ui) λ n.
+          good_middle k E k0 En E1 u h ui λ b mb br bi. suppose_not λ l.
+            let iu = up_sign k E k0 E1 u (dom_inside k E k0 E1 u u0 u1) ui in
+            obtain (higher b mb br bi) λ q hq.
+              n ∣ (q, (le_of_lt hq.0, hq.1, by_real （ l ， hq.2 ， iu ） (reify reals) tt)) ∣₁)
+        λ h. good_sides k E k0 En E1 u u0 u1 h ui
+
+  -- For E ≥ 0 the height does not matter.
+  good_tall : 𝟘 ≤ E → (u : ℂ) → 𝟘 < u.re → u.re < π → 𝟘 < u.im → 𝟘 < (Λ k E u).re → (Λ k E u).re < ℓ k E → Good k E k0 E1 u
+  good_tall Ep u u0 u1 ui r0 r1 =
+      good_from u u0 u1 ui r0 r1 λ b mb br bi.
+        let M = ∣ (Λ k E b).im ∣ + ∣ (Λ k E u).im ∣ + 𝟙 in
+        ∣ (M, (covers_all k E k0 E1 Ep M, by_real tt (reify reals) tt, by_real tt (reify reals) tt)) ∣₁
+
+  pub area_bounds : (v : ℂ) → v ∈ Area → v ∈ Dom k E × v.re < # 2 * π × (Λ k E v).re < # 3 / # 2 * ℓ k E
+  area_bounds v m =
+      let h = (in_area v).0 m in
+      (h.0.0, by_real h.0.1 (reify reals) tt, by_real h.1.0 (reify reals) tt)
+
+  pub area_good : (u : ℂ) → 𝟘 < u.re → u.re < π → 𝟘 < u.im → u ∈ Area ∨₁ u + ↑ℂ π ∈ Area → Good k E k0 E1 u
+  area_good u u0 u1 ui h =
+      good_low u u0 u1 ui
+        (or_elim h (λ m. ((in_area u).0 m).1.1) λ m.
+          let l : Λ k E (u + ↑ℂ π) ≡ ↑ℂ (ℓ k E) + Λ k E u =
+                Λ_shift k E k0 E1 u (dom_inside k E k0 E1 u u0 u1) ∙ ap (λ (x : ℂ). x + Λ k E u) (Λ_pi k E k0 E1) in
+          let i : (Λ k E (u + ↑ℂ π)).im ≡ (Λ k E u).im =
+                ap (λ (x : ℂ). x.im) l ∙ Complex.add-im (↑ℂ (ℓ k E)) (Λ k E u) ∙ by_real tt (reify reals) tt in
+          obtain ((in_area (u + ↑ℂ π)).0 m).1.1 λ q hq. ∣ (q, (hq.0, hq.1, subst (λ (y : ℝ). ∣ y ∣ < (Λ k E (↑ℂ q * Complex.I)).im) i hq.2)) ∣₁)
+
+  -- The domain also contains the points of the open strip 0 < Re ω < π with 0 < Re Λ < ℓ, those of
+  -- π < Re ω < 2π with ℓ < Re Λ < 3ℓ/2, and their opposites.
+  Tall : Set ℂ
+  Tall = Set.of_pred λ (v : ℂ).
+      ((𝟘 <ᵖ v.re ∧ᵖ v.re <ᵖ π) ∧ᵖ (𝟘 <ᵖ (Λ k E v).re ∧ᵖ (Λ k E v).re <ᵖ ℓ k E))
+        ∨ᵖ ((π <ᵖ v.re ∧ᵖ v.re <ᵖ # 2 * π) ∧ᵖ (ℓ k E <ᵖ (Λ k E v).re ∧ᵖ (Λ k E v).re <ᵖ # 3 / # 2 * ℓ k E))
+
+  abbrev InTall : ℂ → Type 0
+  InTall v =
+      ((𝟘 < v.re × v.re < π) × (𝟘 < (Λ k E v).re × (Λ k E v).re < ℓ k E))
+        ∨₁ ((π < v.re × v.re < # 2 * π) × (ℓ k E < (Λ k E v).re × (Λ k E v).re < # 3 / # 2 * ℓ k E))
+
+  in_tall : (v : ℂ) → v ∈ Tall ↔ InTall v
+  unfolding Tall
+  in_tall v =
+      (λ m. or_elim (out_or (Set.mem-of_pred.0 m))
+          (λ h. let a = out_and h in or_inl (out_and a.0, out_and a.1))
+          (λ h. let a = out_and h in or_inr (out_and a.0, out_and a.1)),
+      λ h. Set.mem-of_pred.1 (in_or (or_elim h
+          (λ a. or_inl (in_and (in_and a.0.0 a.0.1) (in_and a.1.0 a.1.1)))
+          (λ a. or_inr (in_and (in_and a.0.0 a.0.1) (in_and a.1.0 a.1.1))))))
+
+  tall_dom : (v : ℂ) → v ∈ Tall → v ∈ Dom k E
+  tall_dom v m = or_elim ((in_tall v).0 m) (λ h. dom_inside k E k0 E1 v h.0.0 h.0.1) λ h.
+      let u = v - ↑ℂ π in
+      let ur : u.re ≡ v.re - π = diff_re v (↑ℂ π) in
+      subst (λ (x : ℂ). x ∈ Dom k E) (by_ring (reify terms) tt)
+        (dom_shift k E k0 E1 u (dom_inside k E k0 E1 u (rw ur (by_real h.0.0 (reify reals) tt)) (rw ur (by_real h.0.1 (reify reals) tt))))
+
+  tall_open : IsOpen Tall
+  tall_open = open_of_near λ v m.
+      let l = HasDerivAt.continuous_at (dΛ k E k0 E1 v (tall_dom v m)) in
+      let cx : ContinuousAt (λ (u : ℂ). u.re) v = cont_re (λ u. u) v ContinuousAt.id in
+      let cl : ContinuousAt (λ (u : ℂ). (Λ k E u).re) v = cont_re (Λ k E) v l in
+      let over : (f : ℂ → ℝ) (x : ℝ) → ContinuousAt f v → x < f v → Near v λ u. 𝟘 < f u - x = λ f x c n.
+            near_positive (λ u. f u - x) (ContinuousAt.sub c ContinuousAt.const) (by_real n (reify reals) tt) in
+      let under : (f : ℂ → ℝ) (x : ℝ) → ContinuousAt f v → f v < x → Near v λ u. 𝟘 < x - f u = λ f x c n.
+            near_positive (λ u. x - f u) (ContinuousAt.sub ContinuousAt.const c) (by_real n (reify reals) tt) in
+      or_elim ((in_tall v).0 m)
+        (λ h. near_weaken
+          (λ u n. (in_tall u).1 (or_inl ((by_real n.0.0 (reify reals) tt, by_real n.0.1 (reify reals) tt),
+            (by_real n.1.0 (reify reals) tt, by_real n.1.1 (reify reals) tt))))
+          (near_both (near_both (over _ _ cx h.0.0) (under _ _ cx h.0.1)) (near_both (over _ _ cl h.1.0) (under _ _ cl h.1.1))))
+        λ h. near_weaken
+          (λ u n. (in_tall u).1 (or_inr ((by_real n.0.0 (reify reals) tt, by_real n.0.1 (reify reals) tt),
+            (by_real n.1.0 (reify reals) tt, by_real n.1.1 (reify reals) tt))))
+          (near_both (near_both (over _ _ cx h.0.0) (under _ _ cx h.0.1)) (near_both (over _ _ cl h.1.0) (under _ _ cl h.1.1)))
+
+  tall_conj : (v : ℂ) → v ∈ Tall → ⟦ conj ℂ ⟧ v ∈ Tall
+  tall_conj v m =
+      let r = Complex.conj-re v in
+      let e : (Λ k E (⟦ conj ℂ ⟧ v)).re ≡ (Λ k E v).re =
+            ap (λ (x : ℂ). x.re) (Λ_conj k E k0 E1 v (tall_dom v m)) ∙ Complex.conj-re (Λ k E v) in
+      (in_tall _).1 (or_elim ((in_tall v).0 m)
+        (λ a. or_inl ((by_real （ r ， a.0.0 ） (reify reals) tt, by_real （ r ， a.0.1 ） (reify reals) tt),
+          (by_real （ e ， a.1.0 ） (reify reals) tt, by_real （ e ， a.1.1 ） (reify reals) tt)))
+        λ a. or_inr ((by_real （ r ， a.0.0 ） (reify reals) tt, by_real （ r ， a.0.1 ） (reify reals) tt),
+          (by_real （ e ， a.1.0 ） (reify reals) tt, by_real （ e ， a.1.1 ） (reify reals) tt)))
+
+  -- The domain of the theorem in the ω-plane.
+  pub Wide : Set ℂ
+  Wide = Set.of_pred λ (v : ℂ). (v ∈ᵖ Area) ∨ᵖ ((v ∈ᵖ Tall) ∨ᵖ (- v ∈ᵖ Tall))
+
+  abbrev InWide : ℂ → Type 0
+  InWide v = v ∈ Area ∨₁ (v ∈ Tall ∨₁ - v ∈ Tall)
+
+  in_wide : (v : ℂ) → v ∈ Wide ↔ InWide v
+  unfolding Wide
+  in_wide v =
+      (λ m. or_elim (out_or (Set.mem-of_pred.0 m)) or_inl (λ h. or_inr (out_or h)),
+      λ h. Set.mem-of_pred.1 (in_or (or_elim h or_inl (λ a. or_inr (in_or a)))))
+
+  pub wide_open : IsOpen Wide
+  wide_open = open_of_near λ v m. or_elim ((in_wide v).0 m)
+      (λ h. near_weaken (λ u n. (in_wide u).1 (or_inl n)) (near_open area_open h))
+      λ h. or_elim h
+        (λ t. near_weaken (λ u n. (in_wide u).1 (or_inr (or_inl n))) (near_open tall_open t))
+        λ t. near_weaken (λ u n. (in_wide u).1 (or_inr (or_inr n)))
+          (near_comp {P = λ x. x ∈ Tall} (λ u. - u) (ContinuousAt.neg ContinuousAt.id) (near_open tall_open t))
+
+  pub wide_neg : (v : ℂ) → v ∈ Wide → - v ∈ Wide
+  wide_neg v m =
+      let n : - (- v) ≡ v = by_ring (reify terms) tt in
+      (in_wide (- v)).1 (or_elim ((in_wide v).0 m) (λ h. or_inl (area_neg v h)) λ h.
+        or_inr (or_elim h (λ t. or_inr (subst (λ (x : ℂ). x ∈ Tall) (sym n) t)) or_inl))
+
+  pub wide_conj : (v : ℂ) → v ∈ Wide → ⟦ conj ℂ ⟧ v ∈ Wide
+  wide_conj v m =
+      let n : ⟦ conj ℂ ⟧ (- v) ≡ - ⟦ conj ℂ ⟧ v = map-neg (conj ℂ) v in
+      (in_wide _).1 (or_elim ((in_wide v).0 m) (λ h. or_inl (area_conj v h)) λ h.
+        or_inr (or_elim h (λ t. or_inl (tall_conj v t)) λ t. or_inr (subst (λ (x : ℂ). x ∈ Tall) n (tall_conj (- v) t))))
+
+  pub wide_low : (v : ℂ) → v ∈ Area → v ∈ Wide
+  wide_low v m = (in_wide v).1 (or_inl m)
+
+  pub wide_bounds : (v : ℂ) → v ∈ Wide → v ∈ Dom k E × v.re < # 2 * π × (Λ k E v).re < # 3 / # 2 * ℓ k E
+  wide_bounds v m = or_elim ((in_wide v).0 m) (area_bounds v) λ h.
+      let l0 = half_turn_pos k E k0 E1 in
+      let pp = Real.pi-pos in
+      or_elim h
+        (λ t.
+          let b : v.re < # 2 * π × (Λ k E v).re < # 3 / # 2 * ℓ k E = or_elim ((in_tall v).0 t)
+                (λ a. (by_real （ a.0.1 ， pp ） (reify reals) tt, by_real （ a.1.1 ， l0 ） (reify reals) tt)) λ a. (a.0.1, a.1.1) in
+          (tall_dom v t, b.0, b.1))
+        λ t.
+          let n : - (- v) ≡ v = by_ring (reify terms) tt in
+          let mv = subst (λ (x : ℂ). x ∈ Dom k E) n (dom_neg k E k0 E1 (- v) (tall_dom (- v) t)) in
+          let r = Complex.neg-re v in
+          let e : (Λ k E (- v)).re ≡ - (Λ k E v).re = ap (λ (x : ℂ). x.re) (Λ_neg k E k0 E1 v mv) ∙ Complex.neg-re (Λ k E v) in
+          let b : v.re < # 2 * π × (Λ k E v).re < # 3 / # 2 * ℓ k E = or_elim ((in_tall (- v)).0 t)
+                (λ a. (by_real （ a.0.0 ， r ， pp ） (reify reals) tt, by_real （ a.1.0 ， e ， l0 ） (reify reals) tt))
+                λ a. (by_real （ a.0.0 ， r ， pp ） (reify reals) tt, by_real （ a.1.0 ， e ， l0 ） (reify reals) tt) in
+          (mv, b.0, b.1)
+
+  pub wide_good : (u : ℂ) → 𝟘 < u.re → u.re < π → 𝟘 < u.im → u ∈ Wide ∨₁ u + ↑ℂ π ∈ Wide → Good k E k0 E1 u
+  wide_good u u0 u1 ui h =
+      let pp = Real.pi-pos in
+      let good : 𝟘 < (Λ k E u).re → (Λ k E u).re < ℓ k E → Good k E k0 E1 u = λ r0 r1.
+            or_elim (le_total 𝟘 E) (λ Ep. good_tall Ep u u0 u1 ui r0 r1) λ En. good_long En u u0 u1 ui in
+      or_elim h
+        (λ m. or_elim ((in_wide u).0 m) (λ a. area_good u u0 u1 ui (or_inl a)) λ a. or_elim a
+          (λ t. or_elim ((in_tall u).0 t) (λ b. good b.1.0 b.1.1)
+            λ b. absurd (by_real （ b.0.0 ， u1 ） (reify reals) tt))
+          λ t. absurd (or_elim ((in_tall (- u)).0 t)
+            (λ b. by_real （ b.0.0 ， Complex.neg-re u ， u0 ） (reify reals) tt)
+            λ b. by_real （ b.0.0 ， Complex.neg-re u ， u0 ， pp ） (reify reals) tt))
+        λ m.
+          let p = u + ↑ℂ π in
+          let pr : p.re ≡ u.re + π = Complex.add-re u (↑ℂ π) in
+          or_elim ((in_wide p).0 m) (λ a. area_good u u0 u1 ui (or_inr a)) λ a. or_elim a
+            (λ t. or_elim ((in_tall p).0 t) (λ b. absurd (by_real （ b.0.1 ， pr ， u0 ） (reify reals) tt)) λ b.
+              let l : (Λ k E p).re ≡ ℓ k E + (Λ k E u).re =
+                    ap (λ (x : ℂ). x.re) (Λ_shift k E k0 E1 u (dom_inside k E k0 E1 u u0 u1))
+                      ∙ Complex.add-re (Λ k E (↑ℂ π)) (Λ k E u) ∙ ap (λ (x : ℂ). x.re + (Λ k E u).re) (Λ_pi k E k0 E1) in
+              good (by_real （ b.1.0 ， l ） (reify reals) tt)
+                (by_real （ b.1.1 ， l ， half_turn_pos k E k0 E1 ） (reify reals) tt))
+            λ t. absurd (or_elim ((in_tall (- p)).0 t)
+              (λ b. by_real （ b.0.0 ， Complex.neg-re p ， pr ， u0 ， pp ） (reify reals) tt)
+              λ b. by_real （ b.0.0 ， Complex.neg-re p ， pr ， u0 ， pp ） (reify reals) tt)
+
+  -- Points with given bounds for Re ω and Re Λ.
+  pub wide_first : (v : ℂ) → 𝟘 < v.re → v.re < π → 𝟘 < (Λ k E v).re → (Λ k E v).re < ℓ k E → v ∈ Wide
+  wide_first v a b c d = (in_wide v).1 (or_inr (or_inl ((in_tall v).1 (or_inl ((a, b), (c, d))))))
+
+  pub wide_second : (v : ℂ) → π < v.re → v.re < # 2 * π → ℓ k E < (Λ k E v).re → (Λ k E v).re < # 3 / # 2 * ℓ k E → v ∈ Wide
+  wide_second v a b c d = (in_wide v).1 (or_inr (or_inl ((in_tall v).1 (or_inr ((a, b), (c, d))))))
+
+  -- Points on the vertical lines through the nodes.
+  low_axis : (u : ℂ) → u ∈ Dom k E → u.re ≡ 𝟘 → Low (Λ k E u)
+  low_axis u m r =
+      let up : (u : ℂ) → u ∈ Dom k E → u.re ≡ 𝟘 → 𝟘 ≤ u.im → Low (Λ k E u) = λ u m r i.
+            obtain (higher u m r i) λ q hq.
+              let p : 𝟘 ≤ (Λ k E u).im = up_weak k E k0 E1 u m i in
+              ∣ (q, (le_of_lt hq.0, hq.1, by_real （ hq.2 ， p ） (reify reals) tt)) ∣₁ in
+      or_elim (le_total 𝟘 u.im) (up u m r) λ n.
+        let e = Λ_neg k E k0 E1 u m in
+        let r' = Complex.neg-re u in
+        let i' = Complex.neg-im u in
+        obtain (up (- u) (dom_neg k E k0 E1 u m) (by_real （ r' ， r ） (reify reals) tt) (by_real （ i' ， n ） (reify reals) tt)) λ q hq.
+          let f : (Λ k E (- u)).im ≡ - (Λ k E u).im = ap (λ (x : ℂ). x.im) e ∙ Complex.neg-im (Λ k E u) in
+          ∣ (q, (hq.0, hq.1, by_real （ hq.2 ， f ） (reify reals) tt)) ∣₁
+
+  pub wide_axis : (u : ℂ) → u ∈ Dom k E → u.re ≡ 𝟘 → u ∈ Wide × u + ↑ℂ π ∈ Wide
+  wide_axis u m r =
+      let pp = Real.pi-pos in
+      let l0 = half_turn_pos k E k0 E1 in
+      let z = Λ_imag k E k0 E1 u m r in
+      let low = low_axis u m r in
+      let e : Λ k E (u + ↑ℂ π) ≡ ↑ℂ (ℓ k E) + Λ k E u = Λ_shift k E k0 E1 u m ∙ ap (λ (x : ℂ). x + Λ k E u) (Λ_pi k E k0 E1) in
+      let er : (Λ k E (u + ↑ℂ π)).re ≡ ℓ k E = ap (λ (x : ℂ). x.re) e ∙ Complex.add-re (↑ℂ (ℓ k E)) (Λ k E u) ∙ by_real z (reify reals) tt in
+      let ei : (Λ k E (u + ↑ℂ π)).im ≡ (Λ k E u).im = ap (λ (x : ℂ). x.im) e ∙ Complex.add-im (↑ℂ (ℓ k E)) (Λ k E u) ∙ by_real tt (reify reals) tt in
+      let pr : (u + ↑ℂ π).re ≡ π = Complex.add-re u (↑ℂ π) ∙ by_real r (reify reals) tt in
+      (wide_low u ((in_area u).1 ((m, by_real （ r ， pp ） (reify reals) tt), (by_real （ z ， l0 ） (reify reals) tt, low))),
+        wide_low (u + ↑ℂ π) ((in_area (u + ↑ℂ π)).1 ((dom_shift k E k0 E1 u m, by_real （ pr ， pp ） (reify reals) tt),
+          (by_real （ er ， l0 ） (reify reals) tt, obtain low λ q hq. ∣ (q, (hq.0, hq.1, rw ei hq.2)) ∣₁))))

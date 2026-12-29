@@ -1,0 +1,261 @@
+-- The quotient of four samples. The function f has a zero t₀ in [-1/128, 1/128] and slopes near 1, and the samples lie at the four Chebyshev points ± c/128 and ± s/128.
+-- If u t - v agrees at the four points with f(t) times a quadratic polynomial, then |v - u t₀| ≤ 1.81 · 10⁻¹⁰ |u|.
+from crossings.Chord use root_le
+from crossings.Remainder use change
+from crossings.Rolle use Span, five_zeros, four_zeros
+from crossings.Sizes use abs_prod
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Defs use mul-inv_cancel₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs-pos, abs_nonneg, abs_of_nonneg, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Defs use le_of_mul-le-mul_left
+from mathlib.Algebra.Order.Ring.Abs use abs-mul
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use lt-or-ge
+from mathlib.Order.Defs.PartialOrder use le_antisymm, le_refl, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, obtain, or_elim, refl, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌⁻¹, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use ◌✕◌
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add, const-add, sub, sub-const
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, id
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, mul, mul-const
+
+-- body
+abbrev H : ℝ
+H = 𝟙 / # 128
+
+mod _ (f f₁ f₂ f₃ f₄ : ℝ → ℝ) (d : (t : ℝ) → Span (- H) H t → HasDerivAt f (f₁ t) t) (d₁ : (t : ℝ) → Span (- H) H t → HasDerivAt f₁ (f₂ t) t)
+    (d₂ : (t : ℝ) → Span (- H) H t → HasDerivAt f₂ (f₃ t) t) (d₃ : (t : ℝ) → Span (- H) H t → HasDerivAt f₃ (f₄ t) t)
+    (bound : (t : ℝ) → Span (- H) H t → (# 974 / # 1000 ≤ f₁ t × f₁ t ≤ # 1027 / # 1000) × ∣ f₂ t ∣ ≤ # 871 / # 1000 × ∣ f₃ t ∣ ≤ # 1197 / # 1000 × ∣ f₄ t ∣ ≤ # 2315 / # 1000)
+    {t₀ : ℝ} (in₀ : Span (- H) H t₀) (zero : f t₀ ≡ 𝟘)
+    {c s : ℝ} (s0 : 𝟘 < s) (sc : s < c) (one : c * c + s * s ≡ 𝟙) (half : # 8 * (c * s * (c * s)) ≡ 𝟙) where
+  c1 : c ≤ 𝟙
+  c1 = root_le c 𝟙 (by_real tt (reify reals) tt) (by_real （ one ， s0 ✕ s0 ） (reify reals) tt)
+
+  abbrev a : ℝ
+  a = c / # 128
+
+  abbrev b : ℝ
+  b = s / # 128
+
+  -- the product of the distances to the four points
+  abbrev Π₀ : ℝ → ℝ
+  Π₀ t = (t * t - a * a) * (t * t - b * b)
+
+  Π_top : {t : ℝ} → Span (- H) H t → ∣ Π₀ t ∣ ≤ 𝟙 / # 2147483648
+  Π_top {t} k =
+      let w = t * t in let w0 : 𝟘 ≤ w = by_real tt (reify reals) tt in
+      let w1 : w ≤ 𝟙 / # 16384 = by_real ((let q : 𝟘 ≤ H - t = by_real k.1 (reify reals) tt in q) ✕ (let q : 𝟘 ≤ H + t = by_real k.0 (reify reals) tt in q)) (reify reals) tt in
+      let e : Π₀ t ≡ w * w - w / # 16384 + 𝟙 / # 2147483648 = by_real （ ap (λ (r : ℝ). w * r) one ， half ） (reify reals) tt in
+      by_real （ e ， w0 ✕ (let q : 𝟘 ≤ 𝟙 / # 16384 - w = by_real w1 (reify reals) tt in q) ， (let q : 𝟘 ≤ (w - 𝟙 / # 32768) * (w - 𝟙 / # 32768) = by_real tt (reify reals) tt in q) ） (reify reals) tt
+
+  -- |f| ≤ 0.0161 on the interval
+  f_top : {t : ℝ} → Span (- H) H t → ∣ f t ∣ ≤ # 161 / # 10000
+  f_top {t} k =
+      let e : t₀ + (t - t₀) ≡ t = by_real tt (reify reals) tt in
+      let m = change f f₁ t₀ (t - t₀) (# 1027 / # 1000)
+            (λ x x0 x1. d _ (mid x x0 x1)) (λ x x0 x1. by_real (bound _ (mid x x0 x1)).0 (reify reals) tt) in
+      let dt : ∣ t - t₀ ∣ ≤ # 2 * H = by_real （ k ， in₀ ） (reify reals) tt in
+      by_real （ m ， ap f e ， zero ， dt ） (reify reals) tt
+    where
+      mid : (x : ℝ) → 𝟘 ≤ x → x ≤ 𝟙 → Span (- H) H (t₀ + x * (t - t₀))
+      mid x x0 x1 =
+          let y0 : 𝟘 ≤ 𝟙 - x = by_real x1 (reify reals) tt in
+          (by_real （ x0 ✕ (let q : 𝟘 ≤ t + H = by_real k.0 (reify reals) tt in q) ， y0 ✕ (let q : 𝟘 ≤ t₀ + H = by_real in₀.0 (reify reals) tt in q) ） (reify reals) tt,
+           by_real （ x0 ✕ (let q : 𝟘 ≤ H - t = by_real k.1 (reify reals) tt in q) ， y0 ✕ (let q : 𝟘 ≤ H - t₀ = by_real in₀.1 (reify reals) tt in q) ） (reify reals) tt)
+
+  mod _ (u v q₀ q₁ q₂ : ℝ) where
+    abbrev Q : ℝ → ℝ
+    Q t = q₀ + q₁ * t + q₂ * (t * t)
+
+    abbrev Q' : ℝ → ℝ
+    Q' t = q₁ + # 2 * q₂ * t
+
+    d_Q : (t : ℝ) → HasDerivAt Q (Q' t) t
+    d_Q t = let i = HasDerivAt.id t in HasDerivAt.congr_deriv (HasDerivAt.add (HasDerivAt.const-add q₀ (HasDerivAt.const-mul q₁ i)) (HasDerivAt.const-mul q₂ (HasDerivAt.mul i i))) (by_real tt (reify reals) tt)
+
+    d_Q' : (t : ℝ) → HasDerivAt Q' (# 2 * q₂) t
+    d_Q' t = HasDerivAt.congr_deriv (HasDerivAt.const-add q₁ (HasDerivAt.const-mul (# 2 * q₂) (HasDerivAt.id t))) (by_real tt (reify reals) tt)
+
+    -- G = Q f - (u t - v) and its derivatives
+    abbrev G : ℝ → ℝ
+    G t = Q t * f t - (u * t - v)
+
+    abbrev G₁ : ℝ → ℝ
+    G₁ t = Q' t * f t + Q t * f₁ t - u
+
+    abbrev G₂ : ℝ → ℝ
+    G₂ t = # 2 * q₂ * f t + # 2 * (Q' t * f₁ t) + Q t * f₂ t
+
+    abbrev G₃ : ℝ → ℝ
+    G₃ t = # 6 * q₂ * f₁ t + # 3 * (Q' t * f₂ t) + Q t * f₃ t
+
+    abbrev G₄ : ℝ → ℝ
+    G₄ t = # 12 * q₂ * f₂ t + # 4 * (Q' t * f₃ t) + Q t * f₄ t
+
+    d_G : (t : ℝ) → Span (- H) H t → HasDerivAt G (G₁ t) t
+    d_G t k = HasDerivAt.congr_deriv (HasDerivAt.sub (HasDerivAt.mul (d_Q t) (d t k)) (HasDerivAt.sub-const v (HasDerivAt.const-mul u (HasDerivAt.id t)))) (by_real tt (reify reals) tt)
+
+    d_G₁ : (t : ℝ) → Span (- H) H t → HasDerivAt G₁ (G₂ t) t
+    d_G₁ t k = HasDerivAt.congr_deriv (HasDerivAt.sub-const u (HasDerivAt.add (HasDerivAt.mul (d_Q' t) (d t k)) (HasDerivAt.mul (d_Q t) (d₁ t k)))) (by_real tt (reify reals) tt)
+
+    d_G₂ : (t : ℝ) → Span (- H) H t → HasDerivAt G₂ (G₃ t) t
+    d_G₂ t k = HasDerivAt.congr_deriv (HasDerivAt.add (HasDerivAt.add (HasDerivAt.const-mul (# 2 * q₂) (d t k)) (HasDerivAt.const-mul (# 2) (HasDerivAt.mul (d_Q' t) (d₁ t k)))) (HasDerivAt.mul (d_Q t) (d₂ t k))) (by_real tt (reify reals) tt)
+
+    d_G₃ : (t : ℝ) → Span (- H) H t → HasDerivAt G₃ (G₄ t) t
+    d_G₃ t k = HasDerivAt.congr_deriv (HasDerivAt.add (HasDerivAt.add (HasDerivAt.const-mul (# 6 * q₂) (d₁ t k)) (HasDerivAt.const-mul (# 3) (HasDerivAt.mul (d_Q' t) (d₂ t k)))) (HasDerivAt.mul (d_Q t) (d₃ t k))) (by_real tt (reify reals) tt)
+
+    b0 : 𝟘 < b
+    b0 = by_real s0 (reify reals) tt
+
+    ba : b < a
+    ba = by_real sc (reify reals) tt
+
+    aH : a ≤ H
+    aH = by_real c1 (reify reals) tt
+
+    mod _ (zeros : (G (- a) ≡ 𝟘 × G (- b) ≡ 𝟘) × (G b ≡ 𝟘 × G a ≡ 𝟘)) where
+      G₄_top : (t : ℝ) → Span (- H) H t → ∣ G₄ t ∣ ≤ # 93 / # 10 * ∣ u ∣
+      G₄_top t k =
+          let z = four_zeros G G₁ G₂ G₃ d_G d_G₁ d_G₂ (- a) (- b) b a (by_real aH (reify reals) tt) (by_real ba (reify reals) tt) (by_real b0 (reify reals) tt) ba aH zeros in
+          obtain z.0 λ x₁ k₁. obtain z.1 λ x₂ k₂. obtain z.2 λ x₃ k₃.
+          let p = ∣ Q x₁ ∣ in let q = ∣ Q' x₂ ∣ in let C = ∣ # 2 * q₂ ∣ in let U = ∣ u ∣ in
+          let p0 : 𝟘 ≤ p = abs_nonneg _ in let q0 : 𝟘 ≤ q = abs_nonneg _ in let C0 : 𝟘 ≤ C = abs_nonneg _ in
+          let B = q + C / # 64 in let A = p + B / # 64 in
+          let far : (x y : ℝ) → Span (- H) H x → Span (- H) H y → ∣ y - x ∣ ≤ 𝟙 / # 64 = λ x y m n. by_real （ m ， n ） (reify reals) tt in
+          let Bt : (y : ℝ) → Span (- H) H y → ∣ Q' y ∣ ≤ B = λ y m.
+                let e = abs_prod (# 2 * q₂) (y - x₂) C (𝟙 / # 64) (le_refl _) (far x₂ y k₂.0 m) in
+                by_real （ e ， (let r : Q' y ≡ Q' x₂ + # 2 * q₂ * (y - x₂) = by_real tt (reify reals) tt in r) ） (reify reals) tt in
+          let At : (y : ℝ) → Span (- H) H y → ∣ Q y ∣ ≤ A = λ y m.
+                let w = (y + x₁) / # 2 in let n : Span (- H) H w = (by_real （ m ， k₁.0 ） (reify reals) tt, by_real （ m ， k₁.0 ） (reify reals) tt) in
+                let e = abs_prod (Q' w) (y - x₁) B (𝟙 / # 64) (Bt w n) (far x₁ y k₁.0 m) in
+                by_real （ e ， (let r : Q y ≡ Q x₁ + Q' w * (y - x₁) = by_real tt (reify reals) tt in r) ） (reify reals) tt in
+          let A0 : 𝟘 ≤ A = by_real （ p0 ， q0 ， C0 ） (reify reals) tt in let B0 : 𝟘 ≤ B = by_real （ q0 ， C0 ） (reify reals) tt in
+          -- a lower bound for a product with a slope
+          let low : (g x : ℝ) → Span (- H) H x → # 974 / # 1000 * ∣ g ∣ ≤ ∣ g * f₁ x ∣ = λ g x m.
+                let l = (bound x m).0.0 in let f0 : 𝟘 ≤ f₁ x = by_real l (reify reals) tt in
+                by_real （ abs-mul g (f₁ x) ， ap (λ (r : ℝ). ∣ g ∣ * r) (abs_of_nonneg f0) ， abs_nonneg g ✕ (let r : 𝟘 ≤ f₁ x - # 974 / # 1000 = by_real l (reify reals) tt in r) ） (reify reals) tt in
+          let i₁ : # 974 / # 1000 * p ≤ U + B * (# 161 / # 10000) =
+                by_real （ low (Q x₁) x₁ k₁.0 ， k₁.1 ， abs_prod (Q' x₁) (f x₁) _ _ (Bt x₁ k₁.0) (f_top k₁.0) ） (reify reals) tt in
+          let i₂ : # 2 * (# 974 / # 1000 * q) ≤ C * (# 161 / # 10000) + A * (# 871 / # 1000) =
+                by_real （ low (Q' x₂) x₂ k₂.0 ， k₂.1 ， abs_prod (# 2 * q₂) (f x₂) C _ (le_refl _) (f_top k₂.0) ， abs_prod (Q x₂) (f₂ x₂) _ _ (At x₂ k₂.0) (bound x₂ k₂.0).1 ） (reify reals) tt in
+          let i₃ : # 3 * (# 974 / # 1000 * C) ≤ # 3 * (B * (# 871 / # 1000)) + A * (# 1197 / # 1000) =
+                by_real （ low (# 2 * q₂) x₃ k₃.0 ， k₃.1 ， abs_prod (Q' x₃) (f₂ x₃) _ _ (Bt x₃ k₃.0) (bound x₃ k₃.0).1 ， abs_prod (Q x₃) (f₃ x₃) _ _ (At x₃ k₃.0) (bound x₃ k₃.0).2 ） (reify reals) tt in
+          let j₁ = abs_prod (# 2 * q₂) (f₂ t) C _ (le_refl _) (bound t k).1 in
+          let j₂ = abs_prod (Q' t) (f₃ t) _ _ (Bt t k) (bound t k).2 in
+          let j₃ = abs_prod (Q t) (f₄ t) _ _ (At t k) (bound t k).3 in
+          let j : ∣ G₄ t ∣ ≤ # 6 * (C * (# 871 / # 1000)) + # 4 * (B * (# 1197 / # 1000)) + A * (# 2315 / # 1000) = by_real （ j₁ ， j₂ ， j₃ ） (reify reals) tt in
+          by_real （ j ， i₁ ， i₂ ， i₃ ， p0 ， (let r : 𝟘 ≤ q × 𝟘 ≤ C = (q0, C0) in r) ） (reify reals) tt
+
+      G_at : G t₀ ≡ v - u * t₀
+      G_at = by_real (ap (λ (r : ℝ). Q t₀ * r) zero) (reify reals) tt
+
+      -- K vanishes at the four points and at t₀.
+      abbrev K : ℝ → ℝ
+      K t = G t * Π₀ t₀ - G t₀ * Π₀ t
+
+      abbrev K₁ : ℝ → ℝ
+      K₁ t = G₁ t * Π₀ t₀ - G t₀ * (# 4 * (t * t * t) - # 2 * (a * a + b * b) * t)
+
+      abbrev K₂ : ℝ → ℝ
+      K₂ t = G₂ t * Π₀ t₀ - G t₀ * (# 12 * (t * t) - # 2 * (a * a + b * b))
+
+      abbrev K₃ : ℝ → ℝ
+      K₃ t = G₃ t * Π₀ t₀ - G t₀ * (# 24 * t)
+
+      abbrev K₄ : ℝ → ℝ
+      K₄ t = G₄ t * Π₀ t₀ - G t₀ * # 24
+
+      t2 : (t : ℝ) → HasDerivAt (λ (x : ℝ). x * x) (# 2 * t) t
+      t2 t = HasDerivAt.congr_deriv (HasDerivAt.mul (HasDerivAt.id t) (HasDerivAt.id t)) (by_real tt (reify reals) tt)
+
+      e₀ : (t : ℝ) → Span (- H) H t → HasDerivAt K (K₁ t) t
+      e₀ t k = HasDerivAt.congr_deriv (HasDerivAt.sub (HasDerivAt.mul-const (d_G t k) (Π₀ t₀)) (HasDerivAt.const-mul (G t₀) (HasDerivAt.mul (HasDerivAt.sub-const (a * a) (t2 t)) (HasDerivAt.sub-const (b * b) (t2 t))))) (by_real tt (reify reals) tt)
+
+      e₁ : (t : ℝ) → Span (- H) H t → HasDerivAt K₁ (K₂ t) t
+      e₁ t k = HasDerivAt.congr_deriv (HasDerivAt.sub (HasDerivAt.mul-const (d_G₁ t k) (Π₀ t₀)) (HasDerivAt.const-mul (G t₀) (HasDerivAt.sub (HasDerivAt.const-mul (# 4) (HasDerivAt.mul (t2 t) (HasDerivAt.id t))) (HasDerivAt.const-mul (# 2 * (a * a + b * b)) (HasDerivAt.id t))))) (by_real tt (reify reals) tt)
+
+      e₂ : (t : ℝ) → Span (- H) H t → HasDerivAt K₂ (K₃ t) t
+      e₂ t k = HasDerivAt.congr_deriv (HasDerivAt.sub (HasDerivAt.mul-const (d_G₂ t k) (Π₀ t₀)) (HasDerivAt.const-mul (G t₀) (HasDerivAt.sub-const (# 2 * (a * a + b * b)) (HasDerivAt.const-mul (# 12) (t2 t))))) (by_real tt (reify reals) tt)
+
+      e₃ : (t : ℝ) → Span (- H) H t → HasDerivAt K₃ (K₄ t) t
+      e₃ t k = HasDerivAt.congr_deriv (HasDerivAt.sub (HasDerivAt.mul-const (d_G₃ t k) (Π₀ t₀)) (HasDerivAt.const-mul (G t₀) (HasDerivAt.const-mul (# 24) (HasDerivAt.id t)))) (by_real tt (reify reals) tt)
+
+      Goal : Type 0
+      Goal = ∣ v - u * t₀ ∣ ≤ # 181 / # 1000000000000 * ∣ u ∣
+
+      from : (∃ λ (x : ℝ). Span (- H) H x × K₄ x ≡ 𝟘) → Goal
+      unfolding Goal
+      from w = obtain w λ x k.
+          let e = abs_prod (G₄ x) (Π₀ t₀) _ _ (G₄_top x k.0) (Π_top in₀) in
+          by_real （ e ， k.1 ， G_at ， abs_nonneg u ） (reify reals) tt
+
+      trivial : G t₀ ≡ 𝟘 → Goal
+      unfolding Goal
+      trivial e = by_real （ e ， G_at ， abs_nonneg u ） (reify reals) tt
+
+      at_point : {x : ℝ} → G x ≡ 𝟘 → Π₀ x ≡ 𝟘 → K x ≡ 𝟘
+      at_point {x} p q = by_real （ ap (λ (r : ℝ). r * Π₀ t₀) p ， ap (λ (r : ℝ). G t₀ * r) q ） (reify reals) tt
+
+      three : (x y : ℝ) → (x < y → Goal) → (x ≡ y → Goal) → (y < x → Goal) → Goal
+      unfolding Goal
+      three x y p q r = or_elim (lt-or-ge x y) p λ m. or_elim (lt-or-ge y x) r λ n. q (le_antisymm n m)
+
+      pub quotient_error : ∣ v - u * t₀ ∣ ≤ # 181 / # 1000000000000 * ∣ u ∣
+      quotient_error =
+          let F = five_zeros K K₁ K₂ K₃ K₄ e₀ e₁ e₂ e₃ in
+          let z₁ : K (- a) ≡ 𝟘 = at_point zeros.0.0 (by_real tt (reify reals) tt) in let z₂ : K (- b) ≡ 𝟘 = at_point zeros.0.1 (by_real tt (reify reals) tt) in
+          let z₃ : K b ≡ 𝟘 = at_point zeros.1.0 (by_real tt (reify reals) tt) in let z₄ : K a ≡ 𝟘 = at_point zeros.1.1 (by_real tt (reify reals) tt) in
+          let z₀ : K t₀ ≡ 𝟘 = by_real tt (reify reals) tt in
+          let lo : - H ≤ - a = by_real aH (reify reals) tt in let o₁ : - a < - b = by_real ba (reify reals) tt in let o₂ : - b < b = by_real b0 (reify reals) tt in
+          let r : Goal = three t₀ (- a) (λ l. from (F t₀ (- a) (- b) b a ((in₀.0, l), (o₁, o₂), (ba, aH)) ((z₀, z₁), (z₂, z₃), z₄))) (λ e. trivial (ap G e ∙ zeros.0.0)) λ l₁.
+              three t₀ (- b) (λ l. from (F (- a) t₀ (- b) b a ((lo, l₁), (l, o₂), (ba, aH)) ((z₁, z₀), (z₂, z₃), z₄))) (λ e. trivial (ap G e ∙ zeros.0.1)) λ l₂.
+              three t₀ b (λ l. from (F (- a) (- b) t₀ b a ((lo, o₁), (l₂, l), (ba, aH)) ((z₁, z₂), (z₀, z₃), z₄))) (λ e. trivial (ap G e ∙ zeros.1.0)) λ l₃.
+              three t₀ a (λ l. from (F (- a) (- b) b t₀ a ((lo, o₁), (o₂, l₃), (l, aH)) ((z₁, z₂), (z₃, z₀), z₄))) (λ e. trivial (ap G e ∙ zeros.1.1)) λ l₄.
+              from (F (- a) (- b) b a t₀ ((lo, o₁), (o₂, ba), (l₄, in₀.1)) ((z₁, z₂), (z₃, z₄), z₀)) in
+          unfold Goal in r
+
+  -- The four quotients at the points a, b, - b, - a, with the weights - s, c, - c, s
+  mod _ (fa : f a ≢ 𝟘) (fb : f b ≢ 𝟘) (fc : f (- b) ≢ 𝟘) (fd : f (- a) ≢ 𝟘) where
+    abbrev den : ℝ
+    den = - s * (f a) ⁻¹ + c * (f b) ⁻¹ - c * (f (- b)) ⁻¹ + s * (f (- a)) ⁻¹
+
+    abbrev num : ℝ
+    num = - s * (a * (f a) ⁻¹) + c * (b * (f b) ⁻¹) - c * (- b * (f (- b)) ⁻¹) + s * (- a * (f (- a)) ⁻¹)
+
+    -- If the condition holds, a quadratic polynomial takes the values (u t - v) / f(t) at all four points.
+    fit : (u v : ℝ) → u * num ≡ v * den → ∣ v - u * t₀ ∣ ≤ # 181 / # 1000000000000 * ∣ u ∣
+    fit u v h =
+        let p₁ = (u * a - v) * (f a) ⁻¹ in let p₂ = (u * b - v) * (f b) ⁻¹ in let p₃ = (u * - b - v) * (f (- b)) ⁻¹ in let p₄ = (u * - a - v) * (f (- a)) ⁻¹ in
+        let a0 : 𝟘 < a = by_real （ s0 ， sc ） (reify reals) tt in
+        let D = a * a - b * b in
+        let D0 : 𝟘 < D = by_real ((let q : 𝟘 < a - b = by_real sc (reify reals) tt in q) ✕ (let q : 𝟘 < a + b = by_real （ s0 ， sc ） (reify reals) tt in q)) (reify reals) tt in
+        let ai : a * a ⁻¹ ≡ 𝟙 = mul-inv_cancel₀ (ne_of_gt a0) in let Di : D * D ⁻¹ ≡ 𝟙 = mul-inv_cancel₀ (ne_of_gt D0) in
+        let cond : b * (p₁ - p₄) ≡ a * (p₂ - p₃) = by_real h (reify reals) tt in
+        let q₁ = (p₁ - p₄) * a ⁻¹ / # 2 in let q₂ = (p₁ + p₄ - (p₂ + p₃)) * D ⁻¹ / # 2 in let q₀ = (p₁ + p₄) / # 2 - q₂ * (a * a) in
+        let r₁ : q₁ * a ≡ (p₁ - p₄) / # 2 = by_real (ap (λ (r : ℝ). (p₁ - p₄) * r) ai) (reify reals) tt in
+        let r₂ : q₁ * b ≡ (p₂ - p₃) / # 2 = by_real （ ap (λ (r : ℝ). r * a ⁻¹) cond ， ap (λ (r : ℝ). (p₂ - p₃) * r) ai ） (reify reals) tt in
+        let r₃ : q₂ * (a * a - b * b) ≡ (p₁ + p₄ - (p₂ + p₃)) / # 2 = by_real (ap (λ (r : ℝ). (p₁ + p₄ - (p₂ + p₃)) * r) Di) (reify reals) tt in
+        let Q : ℝ → ℝ = λ t. q₀ + q₁ * t + q₂ * (t * t) in
+        let v₁ : Q a ≡ p₁ = by_real r₁ (reify reals) tt in let v₄ : Q (- a) ≡ p₄ = by_real r₁ (reify reals) tt in
+        let v₂ : Q b ≡ p₂ = by_real （ r₂ ， r₃ ） (reify reals) tt in let v₃ : Q (- b) ≡ p₃ = by_real （ r₂ ， r₃ ） (reify reals) tt in
+        let at : (t p : ℝ) → f t ≢ 𝟘 → Q t ≡ p → p ≡ (u * t - v) * (f t) ⁻¹ → Q t * f t - (u * t - v) ≡ 𝟘 = λ t p n e e'.
+              by_real （ ap (λ (r : ℝ). r * f t) (e ∙ e') ， ap (λ (r : ℝ). (u * t - v) * r) (mul-inv_cancel₀ n) ） (reify reals) tt in
+        quotient_error u v q₀ q₁ q₂ ((at (- a) p₄ fd v₄ refl, at (- b) p₃ fc v₃ refl), (at b p₂ fb v₂ refl, at a p₁ fa v₁ refl))
+
+    pub den_nonzero : den ≢ 𝟘
+    den_nonzero e = by_real (fit 𝟘 𝟙 (by_real e (reify reals) tt)) (reify reals) tt
+
+    -- The quotient of the two sums misses the zero t₀ by less than 1.81 · 10⁻¹⁰.
+    pub four_samples : ∣ num * den ⁻¹ - t₀ ∣ ≤ # 181 / # 1000000000000
+    four_samples =
+        let k = fit den num (by_real tt (reify reals) tt) in
+        let D0 : 𝟘 < ∣ den ∣ = abs-pos.1 den_nonzero in
+        let di : den * den ⁻¹ ≡ 𝟙 = mul-inv_cancel₀ den_nonzero in
+        let e : den * (num * den ⁻¹ - t₀) ≡ num - den * t₀ = by_real (ap (λ (r : ℝ). num * r) di) (reify reals) tt in
+        le_of_mul-le-mul_left {a = ∣ den ∣} (by_real （ k ， ap ∣◌∣ e ， abs-mul den (num * den ⁻¹ - t₀) ） (reify reals) tt) D0

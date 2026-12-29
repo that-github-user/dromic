@@ -1,0 +1,503 @@
+-- Λ maps the strip 0 < Re ω < π onto a set that contains the rectangle 0 < Re λ < ℓ, |Im λ| < Im Λ(i q).
+-- Here ℓ is the longitude of half a turn, and i q is any point of the domain on the imaginary axis.
+-- For E ≥ 0 the set contains the whole strip 0 < Re λ < ℓ.
+from crossings.Slope use cont_re, cont_im, Near, near_positive, diff_re, diff_im, seg, seg_re, seg_im, mean_value, re_of, im_of, on_im_re, on_im_im
+from crossings.Strip use w_im_nonneg, w, c, Dom, w_pos, w_large, w_differentiable, dom_neg, dom_conj, dom_real, dom_inside, dom_down, dom_open
+from crossings.Primitive use point_re, point_im
+from crossings.Longitude use Λ, ψ, Λ_zero, dΛ, Λ_neg, ψ_neg, Λ_conj, Λ_shift, ψ_shift, Λ_real, Λ_imag, dom_vertical, rises_up, rises_right
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Star.Basic use conj
+from mathlib.Analysis.Calculus.Deriv.Basic use HasStrictDerivAt
+from mathlib.Analysis.Normed.Group.Basic use mem-ball_iff_norm
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌, ◌×ℂ◌
+from mathlib.Basic.Complex.Basic.Complex use ext as Complex-ext
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use ◌⊆◌, （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use Set, ◌''◌
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use le_total
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Order.Filter.Defs use Filter
+from mathlib.Order.Notation use ◌ᶜ
+from mathlib.Prelude.Base use -◌, ap, ap₂, by_em, in_and, min, obtain, or_elim, out_and, refl, subst, suppose_not, sym, ∃, ∃₂, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∩◌, ◌≡◌, ◌≤◌, ⟦◌⟧, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Casts use push_cast
+from mathlib.SolverAdapter.Shut use marked
+from mathlib.SolverAdapter.Steps.Sets use in_subset, out_subset
+from mathlib.Topology.ClusterPt use mem-closure_iff_nhds
+from mathlib.Topology.Connected.Basic use IsPreconnected
+from mathlib.Topology.Defs.Basic use IsClosed, IsOpen, closure
+from mathlib.Topology.Defs.Filter use ContinuousOn, IsCompact, 𝓝◌
+from mathlib.Topology.MetricSpace.Pseudo.Defs use ball
+mod AnalyticAt where
+  pub from mathlib.Analysis.Calculus.FDeriv.Analytic.AnalyticAt use has_strict_deriv_at
+mod Complex where
+  pub from mathlib.Analysis.Complex.Basic.Complex use Continuous-re
+  pub from mathlib.Analysis.Complex.Norm.Complex use abs-im-le-norm, abs-re-le-norm, norm_real
+  pub from mathlib.Basic.Complex.Basic.Complex use I, conj-im, conj-re, mem-re_prod_im, of_real-im, of_real-re
+mod Continuous where
+  pub from mathlib.Topology.Continuous.Continuous use const
+mod ContinuousAt where
+  pub from mathlib.Topology.Algebra.Group.Defs.ContinuousAt use sub
+  pub from mathlib.Topology.Continuous.ContinuousAt use const
+  pub from mathlib.Topology.ContinuousOn.ContinuousAt use continuous_within_at
+mod ContinuousOn where
+  pub from mathlib.Topology.Defs.Filter.ContinuousOn use fold
+mod Convex where
+  pub from mathlib.Analysis.Complex.Convex.Convex use half_space-im-gt, half_space-im-lt, half_space-re-gt, half_space-re-lt
+  pub from mathlib.Analysis.Convex.Basic.Convex use inter
+  pub from mathlib.Analysis.Convex.PathConnected.Convex use is_preconnected
+mod DifferentiableAt where
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableAt use continuous_at, differentiable_within_at
+mod DifferentiableOn where
+  pub from mathlib.Analysis.Calculus.FDeriv.Defs.DifferentiableOn use fold
+  pub from mathlib.Analysis.Complex.CauchyIntegral.DifferentiableOn use analytic_at
+mod Filter where
+  pub from mathlib.Order.Filter.Defs.Filter use inter-mem
+  pub from mathlib.Order.Filter.Map.Filter use image-mem-map
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use continuous_at, deriv, differentiable_at
+mod HasStrictDerivAt where
+  pub from mathlib.Analysis.Calculus.InverseFunctionTheorem.Deriv.HasStrictDerivAt use map-nhds-eq
+mod IsCompact where
+  pub from mathlib.Analysis.Complex.Basic.IsCompact use re_prod_im
+  pub from mathlib.Analysis.Normed.Group.Bounded.IsCompact use exists_bound_of_ContinuousOn
+  pub from mathlib.Topology.Compactness.Compact.IsCompact use image_of_ContinuousOn
+  pub from mathlib.Topology.Order.Compact.IsCompact use icc
+  pub from mathlib.Topology.Separation.Hausdorff.IsCompact use is_closed
+mod IsOpen where
+  pub from mathlib.Topology.Basic.IsOpen use compl_iff
+  pub from mathlib.Topology.Defs.Basic.IsOpen use inter
+  pub from mathlib.Topology.Neighborhoods.IsOpen use iff_mem-nhds, mem-nhds
+  pub from mathlib.Topology.Order.OrderClosed.IsOpen use lt
+mod IsPreconnected where
+  pub from mathlib.Topology.Connected.Basic.IsPreconnected use subset_of_closure-inter-subset
+mod Metric where
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use ball-mem-nhds
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin, sinh
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+  pub from mathlib.Analysis.SpecialFunctions.Arsinh.Real use arsinh, sinh-arsinh
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use cos_nonneg_of_mem-Icc, pi-pos, sin-pos_of_pos_of_lt-pi
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp.Real use sinh-le-sinh, sinh-pos_iff
+mod Set where
+  pub from mathlib.Data.Set.Basic.Set use mem-inter_iff
+  pub from mathlib.Data.Set.Defs.Set use Nonempty, ext, of_pred
+  pub from mathlib.Data.Set.Operations.Set use mem-compl_iff, mem-image, mem-of_pred
+  pub from mathlib.Order.Interval.Set.Defs.Set use Icc, mem-Icc
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Basic.Set.Nonempty use def
+
+-- body
+-- The longitude of half a turn.
+unfoldable pub ℓ : ℝ → ℝ → ℝ
+ℓ k E = (Λ k E (↑ℂ π)).re
+
+mod _ (k E : ℝ) (k0 : 𝟘 < k) (E1 : E < 𝟙) where
+  pub Λ_pi : Λ k E (↑ℂ π) ≡ ↑ℂ (ℓ k E)
+  unfolding ℓ
+  Λ_pi = Complex-ext refl (Λ_real k E k0 E1 π)
+
+  pub Λ_reflect : (v : ℂ) → v ∈ Dom k E → Λ k E (↑ℂ π - v) ≡ ↑ℂ (ℓ k E) - Λ k E v
+  Λ_reflect v m =
+      let e : ↑ℂ π - v ≡ - v + ↑ℂ π = by_ring (reify terms) tt in
+      ap (Λ k E) e ∙ Λ_shift k E k0 E1 (- v) (dom_neg k E k0 E1 v m)
+        ∙ ap₂ (λ (x y : ℂ). x + y) Λ_pi (Λ_neg k E k0 E1 v m) ∙ by_ring (reify terms) tt
+
+  pub ψ_reflect : (v : ℂ) → v ∈ Dom k E → ψ k E (↑ℂ π - v) ≡ ψ k E v
+  ψ_reflect v m =
+      let e : ↑ℂ π - v ≡ - v + ↑ℂ π = by_ring (reify terms) tt in
+      ap (ψ k E) e ∙ ψ_shift k E k0 E1 (- v) (dom_neg k E k0 E1 v m)
+        ∙ ap (λ (x : ℂ). - x) (ψ_neg k E k0 E1 v m) ∙ by_ring (reify terms) tt
+
+  -- Λ increases on the real axis.
+  pub real_rises : (x y : ℝ) → x < y → (Λ k E (↑ℂ x)).re < (Λ k E (↑ℂ y)).re
+  real_rises x y l =
+      rises_right k E k0 E1 (↑ℂ x) (↑ℂ y) refl l λ t t0 t1.
+        subst (λ (v : ℂ). v ∈ Dom k E)
+          (Complex-ext (sym (seg_re (↑ℂ x) (↑ℂ y) t)) (sym (seg_im (↑ℂ x) (↑ℂ y) t ∙ by_real tt (reify reals) tt)))
+          (dom_real k E k0 E1 (x + t * (y - x)))
+
+  pub half_turn_pos : 𝟘 < ℓ k E
+  unfolding ℓ
+  half_turn_pos =
+      subst (λ (z : ℂ). z.re < (Λ k E (↑ℂ π)).re) (Λ_zero k E k0 E1) (real_rises 𝟘 π Real.pi-pos)
+
+  -- Im Λ has the sign of Im ω.
+  pub up_sign : (v : ℂ) → v ∈ Dom k E → 𝟘 < v.im → 𝟘 < (Λ k E v).im
+  up_sign v m h =
+      let r = rises_up k E k0 E1 (↑ℂ v.re) v (Complex.of_real-re v.re) (rw (Complex.of_real-im v.re) h) (dom_real k E k0 E1 v.re) m in
+      subst (λ (x : ℝ). x < (Λ k E v).im) (Λ_real k E k0 E1 v.re) r
+
+  -- Far from the real axis Im Λ grows at least half as fast as Im ω.
+  climbs : (a b : ℂ) → a.re ≡ b.re → a.im < b.im → a ∈ Dom k E → b ∈ Dom k E
+      → ((s : ℝ) → a.im ≤ s → # 2 * ∣ E ∣ + 𝟙 ≤ k * k * (Real.sinh s * Real.sinh s))
+      → (Λ k E a).im + (b.im - a.im) / # 2 ≤ (Λ k E b).im
+  climbs a b e l ma mb far =
+      let m = dom_vertical k E k0 E1 a b e ma mb in
+      obtain (mean_value (Λ k E) (w k E) (- Complex.I) a b λ t t0 t1. dΛ k E k0 E1 _ (m t t0 t1)) λ t ht.
+        let l' : 𝟘 ≤ b.im - a.im = by_real l (reify reals) tt in
+        let W = w_large k E k0 E1 _ (m t (le_of_lt ht.0) (le_of_lt ht.1))
+              (rw (seg_im a b t) (far _ (by_real (ht.0 ✕ l') (reify reals) tt))) in
+        let W' : 𝟘 ≤ (w k E (seg a b t)).re - 𝟙 / # 2 = by_real W (reify reals) tt in
+        let r : (b - a).re ≡ 𝟘 = diff_re b a ∙ by_real e (reify reals) tt in
+        let f = im_of _ _ _ _ ht.2 in
+        by_real （ rw (r, diff_im b a) at f ， W' ✕ l' ） (reify reals) tt
+
+  height_up : (M : ℝ) → ∃ λ (B : ℝ). (v : ℂ) → v ∈ Dom k E → (Λ k E v).im ≤ M → v.im ≤ B
+  height_up M =
+      let S = (# 2 * ∣ E ∣ + 𝟙) / k in
+      let Y = Real.arsinh S in
+      let kS : k * S ≡ # 2 * ∣ E ∣ + 𝟙 = field_simp (in_field ℝ ⨾ ne_of_gt k0) (reify terms) found tt in
+      let e0 : 𝟘 ≤ ∣ E ∣ = by_real tt (reify reals) tt in
+      let S0 : 𝟘 < S = suppose_not λ n.
+            let h : 𝟘 ≤ - S = by_real n (reify reals) tt in
+            by_real （ kS ， h ✕ k0 ， e0 ） (reify reals) tt in
+      let Y0 : 𝟘 < Y = Real.sinh-pos_iff.0 (rw (Real.sinh-arsinh S) S0) in
+      let far : (s : ℝ) → Y ≤ s → # 2 * ∣ E ∣ + 𝟙 ≤ k * k * (Real.sinh s * Real.sinh s) = λ s l.
+            let g : 𝟘 ≤ Real.sinh s - S = by_real （ Real.sinh-le-sinh.1 l ， Real.sinh-arsinh S ） (reify reals) tt in
+            let t : 𝟘 ≤ k * (Real.sinh s - S) = by_real (k0 ✕ g) (reify reals) tt in
+            let u : # 2 * ∣ E ∣ + 𝟙 ≤ k * Real.sinh s = by_real （ t ， kS ） (reify reals) tt in
+            let u' : 𝟘 ≤ k * Real.sinh s - (# 2 * ∣ E ∣ + 𝟙) = by_real u (reify reals) tt in
+            by_real （ u' ✕ u' ， u' ✕ e0 ， u' ， square ∣ E ∣ ， e0 ） (reify reals) tt in
+      ∣ (Y + # 2 * ∣ M ∣, λ v m h. suppose_not λ n.
+        let a = ↑ℂ v.re + ↑ℂ Y * Complex.I in
+        let l : Y < v.im = by_real n (reify reals) tt in
+        let ar = point_re v.re Y in
+        let ai = point_im v.re Y in
+        let ma : a ∈ Dom k E =
+              dom_down k E k0 E1 a v ar (rw ai (by_real （ l ， Y0 ） (reify reals) tt)) m in
+        let c = climbs a v ar (rw ai l) ma m λ s hs. far s (by_real （ hs ， ai ） (reify reals) tt) in
+        let p = up_sign a ma (rw ai Y0) in
+        by_real （ c ， p ， ai ， h ， n ） (reify reals) tt) ∣₁
+
+  pub height_bound : (M : ℝ) → ∃ λ (B : ℝ). (v : ℂ) → v ∈ Dom k E → ∣ (Λ k E v).im ∣ ≤ M → ∣ v.im ∣ ≤ B
+  height_bound M =
+      obtain (height_up M) λ B hB. ∣ (B, λ v m h.
+        let a = hB v m (by_real h (reify reals) tt) in
+        let b = hB (⟦ conj ℂ ⟧ v) (dom_conj k E k0 E1 v m)
+              (rw (Λ_conj k E k0 E1 v m, Complex.conj-im (Λ k E v)) (by_real h (reify reals) tt)) in
+        by_real （ a ， b ， Complex.conj-im v ） (reify reals) tt) ∣₁
+
+  -- The rectangle between the axis and the height q.
+  box : ℝ → Set ℂ
+  box q = Set.Icc 𝟘 (π / # 2) ×ℂ Set.Icc 𝟘 q
+
+  box_dom : (q : ℝ) → ↑ℂ q * Complex.I ∈ Dom k E → (v : ℂ) → v ∈ box q → v ∈ Dom k E
+  unfolding box
+  box_dom q m v h =
+      let b = Complex.mem-re_prod_im.0 h in
+      let x = Set.mem-Icc.0 b.0 in
+      let y = Set.mem-Icc.0 b.1 in
+      by_em (v.re ≡ 𝟘)
+        (λ e. dom_down k E k0 E1 v (↑ℂ q * Complex.I) (e ∙ sym (on_im_re q))
+          (rw (on_im_im q) (by_real （ y.0 ， y.1 ） (reify reals) tt)) m)
+        λ n. dom_inside k E k0 E1 v (by_real （ x.0 ， n ） (reify reals) tt) (by_real （ x.1 ， Real.pi-pos ） (reify reals) tt)
+
+  slow : (q : ℝ) → ↑ℂ q * Complex.I ∈ Dom k E → ∃ λ (W : ℝ). 𝟘 < W × ((v : ℂ) → v ∈ box q → (w k E v).re ≤ W)
+  unfolding box
+  slow q m =
+      let comp : IsCompact (box q) = IsCompact.re_prod_im IsCompact.icc IsCompact.icc in
+      let cont : ContinuousOn (w k E) (box q) =
+            ContinuousOn.fold λ v h. ContinuousAt.continuous_within_at
+              (DifferentiableAt.continuous_at (w_differentiable k E k0 E1 v (box_dom q m v h))) in
+      obtain (IsCompact.exists_bound_of_ContinuousOn comp cont) λ C hC.
+        ∣ (∣ C ∣ + 𝟙, (by_real tt (reify reals) tt, λ v h.
+            by_real （ hC v h ， Complex.abs-re-le-norm (w k E v) ） (reify reals) tt)) ∣₁
+
+  left_upper : (q M ε : ℝ) → 𝟘 ≤ q → ↑ℂ q * Complex.I ∈ Dom k E → M < (Λ k E (↑ℂ q * Complex.I)).im → 𝟘 < ε
+      → ∃ λ (δ : ℝ). 𝟘 < δ × ((v : ℂ) → 𝟘 < v.re → v.re ≤ π / # 2 → 𝟘 ≤ v.im → ε ≤ (Λ k E v).re → (Λ k E v).im ≤ M
+          → δ ≤ v.re)
+  unfolding box
+  left_upper q M ε q0 m l e0 =
+      let i = ↑ℂ q * Complex.I in
+      let N : Near i λ v. 𝟘 < (Λ k E v).im - M =
+            near_positive (λ v. (Λ k E v).im - M)
+              (ContinuousAt.sub (cont_im (Λ k E) i (HasDerivAt.continuous_at (dΛ k E k0 E1 i m))) ContinuousAt.const)
+              (by_real l (reify reals) tt) in
+      obtain (slow q m) λ W hW. obtain N λ r hr.
+        let eW : (ε / W) * W ≡ ε = field_simp (in_field ℝ ⨾ ne_of_gt hW.0) (reify terms) found tt in
+        let p : 𝟘 < ε / W = by_real （ e0 ， hW.0 ） (reify reals) tt in
+        ∣ (min (ε / W) r, (by_real （ p ， hr.0 ） (reify reals) tt, λ v x0 x1 y0 he hM.
+          let mv = dom_inside k E k0 E1 v x0 (by_real （ x1 ， Real.pi-pos ） (reify reals) tt) in
+          or_elim (le_total v.im q)
+            (λ yq.
+              let a = ↑ℂ v.im * Complex.I in
+              let inside : (t : ℝ) → 𝟘 ≤ t → t ≤ 𝟙 → seg a v t ∈ box q = λ t t0 t1.
+                    let s : 𝟘 ≤ 𝟙 - t = by_real t1 (reify reals) tt in
+                    Complex.mem-re_prod_im.1
+                      (rw (seg_re a v t, on_im_re v.im) (Set.mem-Icc.1
+                          (by_real (t0 ✕ x0) (reify reals) tt, by_real （ s ✕ x0 ， x1 ） (reify reals) tt)),
+                      rw (seg_im a v t, on_im_im v.im) (Set.mem-Icc.1
+                          (by_real y0 (reify reals) tt, by_real yq (reify reals) tt))) in
+              let ma = dom_down k E k0 E1 a i (on_im_re v.im ∙ sym (on_im_re q))
+                    (rw (on_im_im v.im, on_im_im q) (by_real （ y0 ， yq ） (reify reals) tt)) m in
+              let a0 = Λ_imag k E k0 E1 a ma (on_im_re v.im) in
+              obtain (mean_value (Λ k E) (w k E) 𝟙 a v λ t t0 t1. dΛ k E k0 E1 _ (box_dom q m _ (inside t t0 t1))) λ t ht.
+                let W' = hW.1 _ (inside t (le_of_lt ht.0) (le_of_lt ht.1)) in
+                let W'' : 𝟘 ≤ W - (w k E (seg a v t)).re = by_real W' (reify reals) tt in
+                let f = re_of _ _ _ _ ht.2 in
+                let g : (Λ k E v).re ≡ (w k E (seg a v t)).re * v.re =
+                      by_real （ f ， a0 ， diff_re v a ， diff_im v a ， on_im_re v.im ， on_im_im v.im ） (reify reals) tt in
+                suppose_not λ n.
+                  let n' : 𝟘 < ε / W - v.re = by_real n (reify reals) tt in
+                  by_real （ g ， he ， W'' ✕ x0 ， n' ✕ hW.0 ， eW ） (reify reals) tt)
+            λ yq. suppose_not λ n.
+              let b = ↑ℂ v.re + i in
+              let br : b.re ≡ v.re = point_re v.re q in
+              let bi : b.im ≡ q = point_im v.re q in
+              let mb = dom_down k E k0 E1 b v br (rw bi (by_real （ q0 ， yq ） (reify reals) tt)) mv in
+              let near : ‖ b - i ‖ < r =
+                    let e : b - i ≡ ↑ℂ v.re = by_ring (reify terms) tt in
+                    rw (e, Complex.norm_real v.re, Real.norm-eq-abs v.re) (by_real （ x0 ， n ） (reify reals) tt) in
+              let h = hr.1 b near in
+              by_em (v.im ≡ q)
+                (λ e. let bv : b ≡ v = Complex-ext br (bi ∙ sym e) in
+                  by_real （ h ， hM ， ap (λ (x : ℂ). (Λ k E x).im) bv ） (reify reals) tt)
+                λ ne. by_real （ h ， hM ， rises_up k E k0 E1 b v br (rw bi (by_real （ yq ， ne ） (reify reals) tt)) mb mv ）
+                  (reify reals) tt)) ∣₁
+
+  left_bound : (q M ε : ℝ) → 𝟘 ≤ q → ↑ℂ q * Complex.I ∈ Dom k E → M < (Λ k E (↑ℂ q * Complex.I)).im → 𝟘 < ε
+      → ∃ λ (δ : ℝ). 𝟘 < δ × ((v : ℂ) → 𝟘 < v.re → v.re ≤ π / # 2 → ε ≤ (Λ k E v).re → ∣ (Λ k E v).im ∣ ≤ M → δ ≤ v.re)
+  left_bound q M ε q0 m l e0 =
+      obtain (left_upper q M ε q0 m l e0) λ δ hδ.
+        ∣ (δ, (hδ.0, λ v x0 x1 he hM.
+          let mv = dom_inside k E k0 E1 v x0 (by_real （ x1 ， Real.pi-pos ） (reify reals) tt) in
+          or_elim (le_total 𝟘 v.im)
+            (λ y0. hδ.1 v x0 x1 y0 he (by_real hM (reify reals) tt))
+            λ y0.
+              let cr = Complex.conj-re v in
+              let e = Λ_conj k E k0 E1 v mv in
+              subst (λ (x : ℝ). δ ≤ x) cr
+                (hδ.1 (⟦ conj ℂ ⟧ v) (rw cr x0) (rw cr x1) (rw (Complex.conj-im v) (by_real y0 (reify reals) tt))
+                  (rw (e, Complex.conj-re (Λ k E v)) he)
+                  (rw (e, Complex.conj-im (Λ k E v)) (by_real hM (reify reals) tt))))) ∣₁
+
+  -- For E ≥ 0 the real part of Λ decreases on the way up in the left half of the strip.
+  pub leftward : 𝟘 ≤ E → (v : ℂ) → 𝟘 < v.re → v.re ≤ π / # 2 → 𝟘 ≤ v.im → (Λ k E v).re ≤ (Λ k E (↑ℂ v.re)).re
+  leftward Ep v x0 x1 y0 =
+      let a = ↑ℂ v.re in
+      let mv = dom_inside k E k0 E1 v x0 (by_real （ x1 ， Real.pi-pos ） (reify reals) tt) in
+      let path = dom_vertical k E k0 E1 a v refl (dom_real k E k0 E1 v.re) mv in
+      obtain (mean_value (Λ k E) (w k E) 𝟙 a v λ t t0 t1. dΛ k E k0 E1 _ (path t t0 t1)) λ t ht.
+        let u = seg a v t in
+        let mu = path t (le_of_lt ht.0) (le_of_lt ht.1) in
+        let ur : u.re ≡ v.re = seg_re a v t ∙ by_real tt (reify reals) tt in
+        let ui : u.im ≡ t * v.im = seg_im a v t ∙ by_real tt (reify reals) tt in
+        let sn : 𝟘 ≤ Real.sin u.re = rw ur (le_of_lt (Real.sin-pos_of_pos_of_lt-pi x0 (by_real （ x1 ， Real.pi-pos ） (reify reals) tt))) in
+        let cs : 𝟘 ≤ Real.cos u.re =
+              rw ur (Real.cos_nonneg_of_mem-Icc (Set.mem-Icc.1 (by_real （ x0 ， Real.pi-pos ） (reify reals) tt, x1))) in
+        let W = w_im_nonneg k E k0 E1 Ep u mu sn cs (rw ui (by_real (ht.0 ✕ y0) (reify reals) tt)) in
+        let f = re_of _ _ _ _ ht.2 in
+        by_real （ f ， diff_re v a ， diff_im v a ， ap (λ (x : ℝ). (w k E u).re * x) (diff_re v a) ， ap (λ (x : ℝ). (w k E u).im * x) (diff_im v a) ， W ✕ y0 ） (reify reals) tt
+
+  left_all : 𝟘 ≤ E → (ε : ℝ) → 𝟘 < ε
+      → ∃ λ (δ : ℝ). 𝟘 < δ × ((v : ℂ) → 𝟘 < v.re → v.re ≤ π / # 2 → ε ≤ (Λ k E v).re → δ ≤ v.re)
+  left_all Ep ε e0 =
+      let m = dom_real k E k0 E1 𝟘 in
+      let c = cont_re (Λ k E) (↑ℂ 𝟘) (HasDerivAt.continuous_at (dΛ k E k0 E1 (↑ℂ 𝟘) m)) in
+      let z : (Λ k E (↑ℂ 𝟘)).re ≡ 𝟘 = ap (λ (x : ℂ). x.re) (Λ_zero k E k0 E1) in
+      let N : Near (↑ℂ 𝟘) λ v. 𝟘 < ε - (Λ k E v).re =
+            near_positive (λ v. ε - (Λ k E v).re) (ContinuousAt.sub ContinuousAt.const c) (by_real （ z ， e0 ） (reify reals) tt) in
+      obtain N λ r hr.
+        let δ = r / # 2 in
+        let d0 : 𝟘 < δ = by_real hr.0 (reify reals) tt in
+        let near : ‖ ↑ℂ δ - ↑ℂ 𝟘 ‖ < r =
+              let e : ↑ℂ δ - ↑ℂ 𝟘 ≡ ↑ℂ δ = by_ring (reify terms) tt in
+              rw (e, Complex.norm_real δ, Real.norm-eq-abs δ) (by_real hr.0 (reify reals) tt) in
+        let h = hr.1 (↑ℂ δ) near in
+        ∣ (δ, (d0, λ v x0 x1 he.
+          let mv = dom_inside k E k0 E1 v x0 (by_real （ x1 ， Real.pi-pos ） (reify reals) tt) in
+          let l : (Λ k E v).re ≤ (Λ k E (↑ℂ v.re)).re =
+                or_elim (le_total 𝟘 v.im) (leftward Ep v x0 x1) λ y0.
+                  let cr = Complex.conj-re v in
+                  let g = leftward Ep (⟦ conj ℂ ⟧ v) (rw cr x0) (rw cr x1) (rw (Complex.conj-im v) (by_real y0 (reify reals) tt)) in
+                  by_real （ g ， ap (λ (x : ℂ). x.re) (Λ_conj k E k0 E1 v mv) ∙ Complex.conj-re (Λ k E v) ，
+                      ap (λ (x : ℝ). (Λ k E (↑ℂ x)).re) cr ） (reify reals) tt in
+          suppose_not λ n.
+            by_real （ real_rises v.re δ (by_real n (reify reals) tt) ， h ， l ， he ） (reify reals) tt)) ∣₁
+
+  -- Points of the strip whose longitudes stay inside of a rectangle of the height M₀ stay inside of a compact box.
+  abbrev Kept : ℝ → Type 0
+  Kept M₀ =
+      (M ε : ℝ) → M < M₀ → 𝟘 < ε
+        → ∃₂ λ (δ B : ℝ). 𝟘 < δ × ((v : ℂ) → 𝟘 < v.re → v.re < π → ε ≤ (Λ k E v).re → (Λ k E v).re ≤ ℓ k E - ε
+            → ∣ (Λ k E v).im ∣ ≤ M → δ ≤ v.re × v.re ≤ π - δ × ∣ v.im ∣ ≤ B)
+
+  trapped : (M ε : ℝ)
+      → (∃ λ (δ : ℝ). 𝟘 < δ × ((v : ℂ) → 𝟘 < v.re → v.re ≤ π / # 2 → ε ≤ (Λ k E v).re → ∣ (Λ k E v).im ∣ ≤ M → δ ≤ v.re))
+      → ∃₂ λ (δ B : ℝ). 𝟘 < δ × ((v : ℂ) → 𝟘 < v.re → v.re < π → ε ≤ (Λ k E v).re → (Λ k E v).re ≤ ℓ k E - ε
+          → ∣ (Λ k E v).im ∣ ≤ M → δ ≤ v.re × v.re ≤ π - δ × ∣ v.im ∣ ≤ B)
+  trapped M ε left =
+      obtain left λ δ hδ. obtain (height_bound M) λ B hB.
+        let d = min δ (π / # 2) in
+        ∣ (d, ∣ (B, (by_real （ hδ.0 ， Real.pi-pos ） (reify reals) tt, λ v x0 x1 e₁ e₂ hM.
+          let mv = dom_inside k E k0 E1 v x0 x1 in
+          let u = ↑ℂ π - v in
+          let ur : u.re ≡ π - v.re = diff_re (↑ℂ π) v in
+          let eu = Λ_reflect v mv in
+          let eur : (Λ k E u).re ≡ ℓ k E - (Λ k E v).re = ap (λ (x : ℂ). x.re) eu ∙ diff_re (↑ℂ (ℓ k E)) (Λ k E v) in
+          let eui : (Λ k E u).im ≡ - (Λ k E v).im =
+                ap (λ (x : ℂ). x.im) eu ∙ diff_im (↑ℂ (ℓ k E)) (Λ k E v) ∙ by_real (Complex.of_real-im (ℓ k E)) (reify reals) tt in
+          (or_elim (le_total v.re (π / # 2))
+              (λ h. by_real (hδ.1 v x0 h e₁ hM) (reify reals) tt) (λ h. by_real h (reify reals) tt),
+          or_elim (le_total v.re (π / # 2))
+              (λ h. by_real h (reify reals) tt)
+              (λ h.
+                let g = hδ.1 u (rw ur (by_real x1 (reify reals) tt)) (rw ur (by_real h (reify reals) tt))
+                      (rw eur (by_real e₂ (reify reals) tt)) (rw eui (by_real hM (reify reals) tt)) in
+                by_real （ g ， ur ） (reify reals) tt),
+          hB v mv hM))) ∣₁) ∣₁
+
+  kept_low : (q : ℝ) → 𝟘 ≤ q → ↑ℂ q * Complex.I ∈ Dom k E → Kept (Λ k E (↑ℂ q * Complex.I)).im
+  kept_low q q0 m M ε l e0 = trapped M ε (left_bound q M ε q0 m l e0)
+
+  kept_all : 𝟘 ≤ E → (M₀ : ℝ) → Kept M₀
+  kept_all Ep M₀ M ε l e0 = trapped M ε (obtain (left_all Ep ε e0) λ δ hδ. ∣ (δ, (hδ.0, λ v x0 x1 he _. hδ.1 v x0 x1 he)) ∣₁)
+
+  -- The open strip.
+  pub Band : Set ℂ
+  Band = Set.of_pred λ (v : ℂ). 𝟘 <ᵖ v.re ∧ᵖ v.re <ᵖ π
+
+  pub in_band : (v : ℂ) → v ∈ Band ↔ 𝟘 < v.re × v.re < π
+  unfolding Band
+  in_band v = (λ m. out_and (Set.mem-of_pred.0 m), λ h. Set.mem-of_pred.1 (in_and h.0 h.1))
+
+  band_open : IsOpen Band
+  band_open =
+      let A : Set ℂ = Set.of_pred λ (v : ℂ). 𝟘 <ᵖ v.re in
+      let B : Set ℂ = Set.of_pred λ (v : ℂ). v.re <ᵖ π in
+      let a : IsOpen A = IsOpen.lt Continuous.const Complex.Continuous-re in
+      let b : IsOpen B = IsOpen.lt Complex.Continuous-re Continuous.const in
+      subst IsOpen
+        (Set.ext λ v.
+          (λ m. let h = (Set.mem-inter_iff _ _ _).0 m in (in_band v).1 (Set.mem-of_pred.0 h.0, Set.mem-of_pred.0 h.1),
+          λ m. let h = (in_band v).0 m in (Set.mem-inter_iff _ _ _).1 (Set.mem-of_pred.1 h.0, Set.mem-of_pred.1 h.1)))
+        (IsOpen.inter a b)
+
+  pub strict : (v : ℂ) → v ∈ Dom k E → HasStrictDerivAt (Λ k E) (w k E v) v
+  strict v m =
+      subst (λ (d : ℂ). HasStrictDerivAt (Λ k E) d v) (HasDerivAt.deriv (dΛ k E k0 E1 v m))
+        (AnalyticAt.has_strict_deriv_at
+          (DifferentiableOn.analytic_at
+            (DifferentiableOn.fold λ u h. DifferentiableAt.differentiable_within_at (HasDerivAt.differentiable_at (dΛ k E k0 E1 u h)))
+            (IsOpen.mem-nhds (dom_open k E k0 E1) m)))
+
+  w_nonzero : (v : ℂ) → v ∈ Dom k E → w k E v ≢ 𝟘
+  w_nonzero v m e = by_real （ w_pos k E k0 E1 v m ， ap (λ (x : ℂ). x.re) e ） (reify reals) tt
+
+  image_open : IsOpen (Λ k E '' Band)
+  image_open =
+      IsOpen.iff_mem-nhds.1 λ y hy. obtain ((Set.mem-image _ _ _).0 hy) λ v hv.
+        let b = (in_band v).0 hv.0 in
+        let m = dom_inside k E k0 E1 v b.0 b.1 in
+        let e = HasStrictDerivAt.map-nhds-eq (strict v m) (w_nonzero v m) in
+        subst (λ (x : ℂ). Λ k E '' Band ∈ 𝓝 x) hv.1
+          (subst (λ (F : Filter ℂ). Λ k E '' Band ∈ F) e (Filter.image-mem-map (IsOpen.mem-nhds band_open hv.0)))
+
+  pub quarter : (Λ k E (↑ℂ (π / # 2))).re ≡ ℓ k E / # 2
+  quarter =
+      let h = ↑ℂ (π / # 2) in
+      let e : ↑ℂ π - h ≡ h = marked (simp push_cast (by_field (reify terms) tt)) in
+      let f = sym (ap (Λ k E) e) ∙ Λ_reflect h (dom_real k E k0 E1 (π / # 2)) in
+      by_real (ap (λ (x : ℂ). x.re) f ∙ diff_re (↑ℂ (ℓ k E)) (Λ k E h)) (reify reals) tt
+
+  -- The open rectangle of longitudes below the height of i q.
+  rectangle : ℝ → Set ℂ
+  rectangle M =
+      ((Set.of_pred λ (z : ℂ). 𝟘 <ᵖ z.re) ∩ (Set.of_pred λ (z : ℂ). z.re <ᵖ ℓ k E))
+        ∩ ((Set.of_pred λ (z : ℂ). - M <ᵖ z.im) ∩ (Set.of_pred λ (z : ℂ). z.im <ᵖ M))
+
+  in_rectangle : (M : ℝ) (z : ℂ) → z ∈ rectangle M ↔ (𝟘 < z.re × z.re < ℓ k E) × (- M < z.im × z.im < M)
+  unfolding rectangle
+  in_rectangle M z =
+      (λ m.
+        let h = (Set.mem-inter_iff _ _ _).0 m in
+        let a = (Set.mem-inter_iff _ _ _).0 h.0 in
+        let b = (Set.mem-inter_iff _ _ _).0 h.1 in
+        ((Set.mem-of_pred.0 a.0, Set.mem-of_pred.0 a.1), (Set.mem-of_pred.0 b.0, Set.mem-of_pred.0 b.1)),
+      λ h. (Set.mem-inter_iff _ _ _).1
+        ((Set.mem-inter_iff _ _ _).1 (Set.mem-of_pred.1 h.0.0, Set.mem-of_pred.1 h.0.1),
+        (Set.mem-inter_iff _ _ _).1 (Set.mem-of_pred.1 h.1.0, Set.mem-of_pred.1 h.1.1)))
+
+  rectangle_connected : (M : ℝ) → IsPreconnected (rectangle M)
+  unfolding rectangle
+  rectangle_connected M =
+      Convex.is_preconnected
+        (Convex.inter (Convex.inter (Convex.half_space-re-gt 𝟘) (Convex.half_space-re-lt (ℓ k E)))
+          (Convex.inter (Convex.half_space-im-gt (- M)) (Convex.half_space-im-lt M)))
+
+  closed_in : (M₀ : ℝ) → Kept M₀ → closure (Λ k E '' Band) ∩ rectangle M₀ ⊆ Λ k E '' Band
+  closed_in M₀ kept =
+      in_subset λ z hz.
+        let h = (Set.mem-inter_iff _ _ _).0 hz in
+        let r = (in_rectangle M₀ z).0 h.1 in
+        let ε = min z.re (ℓ k E - z.re) / # 2 in
+        let M = (∣ z.im ∣ + M₀) / # 2 in
+        let lM : ∣ z.im ∣ < M₀ = by_real （ r.1.0 ， r.1.1 ） (reify reals) tt in
+        let e0 : 𝟘 < ε = by_real （ r.0.0 ， r.0.1 ） (reify reals) tt in
+        obtain (kept M ε (by_real lM (reify reals) tt) e0) λ δ hδ. obtain hδ λ B hB.
+          let K : Set ℂ = Set.Icc δ (π - δ) ×ℂ Set.Icc (- B) B in
+          let inside : (v : ℂ) → v ∈ K → v ∈ Band = λ v hv.
+                let i = Set.mem-Icc.0 (Complex.mem-re_prod_im.0 hv).0 in
+                (in_band v).1 (by_real （ i.0 ， hB.0 ） (reify reals) tt, by_real （ i.1 ， hB.0 ） (reify reals) tt) in
+          let cont : ContinuousOn (Λ k E) K = ContinuousOn.fold λ v hv.
+                let i = (in_band v).0 (inside v hv) in
+                ContinuousAt.continuous_within_at
+                  (HasDerivAt.continuous_at (dΛ k E k0 E1 v (dom_inside k E k0 E1 v i.0 i.1))) in
+          let cl : IsClosed (Λ k E '' K) =
+                IsCompact.is_closed (IsCompact.image_of_ContinuousOn (IsCompact.re_prod_im IsCompact.icc IsCompact.icc) cont) in
+          let s = min ε (M - ∣ z.im ∣) in
+          let s0 : 𝟘 < s = by_real （ e0 ， lM ） (reify reals) tt in
+          let zA : z ∈ Λ k E '' K = suppose_not λ n.
+                let N : Set ℂ = (Λ k E '' K) ᶜ ∩ ball z s in
+                let nb : N ∈ 𝓝 z =
+                      Filter.inter-mem (IsOpen.mem-nhds (IsOpen.compl_iff.1 cl) ((Set.mem-compl_iff _ _).1 n)) (Metric.ball-mem-nhds z s0) in
+                obtain (Set.Nonempty.def.0 (mem-closure_iff_nhds.0 h.0 N nb)) λ y hy.
+                  let y₁ = (Set.mem-inter_iff _ _ _).0 hy in
+                  let y₂ = (Set.mem-inter_iff _ _ _).0 y₁.0 in
+                  let d = mem-ball_iff_norm.0 y₂.1 in
+                  obtain ((Set.mem-image _ _ _).0 y₁.1) λ v hv.
+                    let i = (in_band v).0 hv.0 in
+                    let ar = Complex.abs-re-le-norm (y - z) in
+                    let ai = Complex.abs-im-le-norm (y - z) in
+                    let er : (Λ k E v).re ≡ y.re = ap (λ (x : ℂ). x.re) hv.1 in
+                    let ei : (Λ k E v).im ≡ y.im = ap (λ (x : ℂ). x.im) hv.1 in
+                    let t = hB.1 v i.0 i.1
+                          (by_real （ er ， ar ， diff_re y z ， d ， r.0.0 ， r.0.1 ） (reify reals) tt)
+                          (by_real （ er ， ar ， diff_re y z ， d ， r.0.0 ， r.0.1 ） (reify reals) tt)
+                          (by_real （ ei ， ai ， diff_im y z ， d ） (reify reals) tt) in
+                    (Set.mem-compl_iff _ _).0 y₂.0
+                      ((Set.mem-image _ _ _).1 ∣ (v, (Complex.mem-re_prod_im.1
+                        (Set.mem-Icc.1 (t.0, t.1), Set.mem-Icc.1 (by_real t.2 (reify reals) tt, by_real t.2 (reify reals) tt)), hv.1)) ∣₁) in
+          obtain ((Set.mem-image _ _ _).0 zA) λ v hv. (Set.mem-image _ _ _).1 ∣ (v, (inside v hv.0, hv.1)) ∣₁
+
+  covers : (M₀ : ℝ) → Kept M₀ → (z : ℂ) → 𝟘 < z.re → z.re < ℓ k E → ∣ z.im ∣ < M₀ → ∃ λ (v : ℂ). 𝟘 < v.re × v.re < π × Λ k E v ≡ z
+  covers M₀ kept z h₀ h₁ h₂ =
+      let h = ↑ℂ (π / # 2) in
+      let half = quarter in
+      let base : Set.Nonempty (rectangle M₀ ∩ (Λ k E '' Band)) =
+            Set.Nonempty.def.1 ∣ (Λ k E h, (Set.mem-inter_iff _ _ _).1
+              ((in_rectangle M₀ (Λ k E h)).1
+                  ((by_real （ half ， half_turn_pos ） (reify reals) tt, by_real （ half ， half_turn_pos ） (reify reals) tt),
+                  (by_real （ Λ_real k E k0 E1 (π / # 2) ， h₂ ） (reify reals) tt, by_real （ Λ_real k E k0 E1 (π / # 2) ， h₂ ） (reify reals) tt)),
+              (Set.mem-image _ _ _).1 ∣ (h, ((in_band h).1 (by_real Real.pi-pos (reify reals) tt, by_real Real.pi-pos (reify reals) tt), refl)) ∣₁)) ∣₁ in
+      let s = IsPreconnected.subset_of_closure-inter-subset (rectangle_connected M₀) image_open base (closed_in M₀ kept) in
+      let y = out_subset s z ((in_rectangle M₀ z).1 ((h₀, h₁), (by_real h₂ (reify reals) tt, by_real h₂ (reify reals) tt))) in
+      obtain ((Set.mem-image _ _ _).0 y) λ v hv. let b = (in_band v).0 hv.0 in ∣ (v, (b.0, b.1, hv.1)) ∣₁
+
+  -- Λ takes every value below the branch point of the ellipsoid, and for E ≥ 0 every value over the interval (0, ℓ).
+  pub onto : (q : ℝ) → 𝟘 ≤ q → ↑ℂ q * Complex.I ∈ Dom k E
+      → (z : ℂ) → 𝟘 < z.re → z.re < ℓ k E → ∣ z.im ∣ < (Λ k E (↑ℂ q * Complex.I)).im
+      → ∃ λ (v : ℂ). 𝟘 < v.re × v.re < π × Λ k E v ≡ z
+  onto q q0 m = covers _ (kept_low q q0 m)
+
+  pub onto_all : 𝟘 ≤ E → (z : ℂ) → 𝟘 < z.re → z.re < ℓ k E → ∃ λ (v : ℂ). 𝟘 < v.re × v.re < π × Λ k E v ≡ z
+  onto_all Ep z h₀ h₁ = covers (∣ z.im ∣ + 𝟙) (kept_all Ep _) z h₀ h₁ (by_real tt (reify reals) tt)

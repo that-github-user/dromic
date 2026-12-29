@@ -1,0 +1,38 @@
+-- Derivations of a ring from maps that are additive, obey the product rule, and vanish on the constants.
+from mathlib.Algebra.Algebra.Defs use Algebra, algebra_map
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Module.LinearMap.Defs use IsLinearMap
+from mathlib.Algebra.Ring.Defs use CommRing
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.Ring use all_rings
+from mathlib.Prelude.Base use Coded, ap, ap₂, by_em, in_eq, refl, sym, ↥◌, ◌*◌, ◌+◌, ◌•◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡◌, ⟦◌⟧, 𝟘
+from mathlib.RingTheory.Derivation.Basic use Derivation
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌⨾◌
+mod Algebra where
+  pub from mathlib.Algebra.Algebra.Defs.Algebra use smul_def
+mod Derivation where
+  pub from mathlib.RingTheory.Derivation.Basic.Derivation use coe-mk', mk'
+mod IsLinearMap where
+  pub from mathlib.Algebra.Module.LinearMap.Defs.IsLinearMap use intro, mk', mk'_apply
+
+-- body
+mod _ {ℓ κ} {R : Type ℓ} {A : Type κ} ⦃cR : Coded R⦄ ⦃cA : Coded A⦄ ⦃sR : CommRing R⦄ ⦃sA : CommRing A⦄ ⦃aA : Algebra R A⦄
+    (f : A → A) (add : (x y : A) → f (x + y) ≡ f x + f y) (leib : (x y : A) → f (x * y) ≡ x * f y + y * f x) (kill : (a : R) → f (⟦ algebra_map R A ⟧ a) ≡ 𝟘) where
+  pub scaling : (a : R) (x : A) → f (a • x) ≡ a • f x
+  scaling a x =
+      ap f (Algebra.smul_def a x) ∙ leib (⟦ algebra_map R A ⟧ a) x ∙ ap (λ (y : A). ⟦ algebra_map R A ⟧ a * f x + x * y) (kill a)
+      ∙ (let c = ⟦ algebra_map R A ⟧ a in let u = f x in let q : c * u + x * 𝟘 ≡ c * u = by_ring (reify terms) tt in q) ∙ sym (Algebra.smul_def a (f x))
+
+  pub linear : IsLinearMap R f
+  linear = IsLinearMap.intro add scaling
+
+  pub rule : (x y : A) → ⟦ IsLinearMap.mk' f linear ⟧ (x * y) ≐ x • ⟦ IsLinearMap.mk' f linear ⟧ y + y • ⟦ IsLinearMap.mk' f linear ⟧ x
+  rule x y =
+      in_eq (IsLinearMap.mk'_apply linear (x * y) ∙ leib x y ∙ sym (ap₂ (λ (u v : A). x * u + y * v) (IsLinearMap.mk'_apply linear y) (IsLinearMap.mk'_apply linear x)))
+
+  unfoldable pub derivation : Derivation R A A
+  derivation = Derivation.mk' (IsLinearMap.mk' f linear) rule
+
+  pub derivation_apply : (x : A) → ⟦ derivation ⟧ x ≡ f x
+  unfolding derivation
+  derivation_apply x = ap (λ (g : A → A). g x) (Derivation.coe-mk' (IsLinearMap.mk' f linear) rule) ∙ IsLinearMap.mk'_apply linear x

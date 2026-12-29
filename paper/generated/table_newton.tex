@@ -1,0 +1,22 @@
+% Written by paper/generate_tables.py from the archived results. Do not edit.
+\begin{table}[htbp]
+\centering
+\caption{The confluent step, the faster Newton variant, and the sixteen-point formula within the same compiled solver on WGS84. Timings report the fastest of repeated single-core runs per pair in batches of $20{,}000$ to $100{,}000$ pairs, and in the fourth row for single-pair invocation. Errors, in nanometers, measure surface position displacement over the first $5{,}000$ crossings of each workload against 45-digit arithmetic. The factors in the text belong to unrounded times and are rounded down. Single pairs run in a compiled loop, whereas the times of Table~\ref{tab:exp5} include the call from Python.}
+\label{tab:newton}
+\footnotesize
+\setlength{\tabcolsep}{2.2pt}
+\begin{tabular}{@{}lrrrrrrrrr@{}}
+\toprule
+ & \multicolumn{3}{c}{Time ($\mu$s)} & \multicolumn{3}{c}{Median error} & \multicolumn{3}{c}{$99\%$ quantile} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}\cmidrule(l){8-10}
+Query & confluent & Newton & sixteen & confluent & Newton & sixteen & confluent & Newton & sixteen \\
+\midrule
+Closest crossing & 0.32 & 0.51 & 0.61 & 0.60 & 0.86 & 0.86 & 3.34 & 4.68 & 4.68 \\
+\quad geodesic near a pole & 0.47 & 0.79 & 0.95 & 0.45 & 0.56 & 0.56 & 1.49 & 2.46 & 2.45 \\
+\quad tightly wound loxodrome & 0.62 & 1.10 & 1.35 & 0.70 & 1.02 & 1.02 & $6.8\times 10^{3}$ & $7.4\times 10^{3}$ & $7.8\times 10^{3}$ \\
+\quad one pair at a time & 0.93 & 1.46 & 1.43 &  &  &  &  &  &  \\
+Next crossing & 0.18 & 0.31 & 0.36 & 0.64 & 0.91 & 0.91 & 3.87 & 5.01 & 5.01 \\
+Segments up to $1{,}000$~km & 0.13 & 0.20 & 0.20 & 0.47 & 0.59 & 0.60 & 1.85 & 2.60 & 2.73 \\
+\bottomrule
+\end{tabular}
+\end{table}

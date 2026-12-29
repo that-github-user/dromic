@@ -1,0 +1,230 @@
+-- What moves when the second geodesic turns: the sine s of the latitude, g₁ and g₂ (cos β times the cosines of the azimuths), the sine μ and the cosine c of the angle between the curves, w = √(1 - e² cos² β), the difference Λ of the longitudes on the ellipsoid, and both lengths.
+from crossings.Curves use cos_sq_pos, has_deriv_lon, lon, speed_pos
+unfoldable from crossings.Curves use cos_sq, speed
+from crossings.Lengths use arc_length, has_deriv_arc
+from crossings.Meeting use C₁, C₂, Meeting, S₁, S₂, c₀, q₀, round, unit₁, unit₂, ν₀
+from crossings.Paths use N0, NN, QQ, arc₁, arc₂, cc, height₁, level, north₁, north₂, ν_ne, ν_sq, νν
+from crossings.Rotor use cross, d_N, d_c, other₁, other₂
+unfoldable from crossings.Rotor use N
+from crossings.Swing use d_y₁, d_y₂
+unfoldable from crossings.Swing use ν
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Defs use mul-inv_cancel₀, mul_left_cancel₀
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, fun_ext, refl, subst, sym, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌⁻¹, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, field_simp, found, in_field, terms, ◌⨾◌
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use const-sub, sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, mul
+  pub from mathlib.Analysis.SpecialFunctions.Sqrt.HasDerivAt use sqrt
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin, sin-sq-add-cos-sq
+  pub from mathlib.Analysis.Real.Sqrt.Real use mul_self_sqrt, sqrt-pos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv.Real use HasDerivAt-cos, HasDerivAt-sin
+
+-- body
+pub record Moving (e2 a A B : ℝ) : Type 0 where
+  pub σ₁ : ℝ
+  pub σ₂ : ℝ
+  pub s : ℝ → ℝ
+  pub g₁ : ℝ → ℝ
+  pub g₂ : ℝ → ℝ
+  pub μ : ℝ → ℝ
+  pub c : ℝ → ℝ
+  pub w : ℝ → ℝ
+  pub Λ : ℝ → ℝ
+  pub L₁ : ℝ → ℝ
+  pub L₂ : ℝ → ℝ
+  pub ne : {t : ℝ} → A ≤ t → t ≤ B → μ t ≢ 𝟘
+  pub unit : {t : ℝ} → A ≤ t → t ≤ B → μ t * μ t + c t * c t ≡ 𝟙
+  pub rim₁ : {t : ℝ} → A ≤ t → t ≤ B → σ₁ * σ₁ + g₁ t * g₁ t + s t * s t ≡ 𝟙
+  pub rim₂ : {t : ℝ} → A ≤ t → t ≤ B → σ₂ * σ₂ + g₂ t * g₂ t + s t * s t ≡ 𝟙
+  pub rel₁ : {t : ℝ} → A ≤ t → t ≤ B → g₂ t * c t ≡ g₁ t + σ₂ * μ t
+  pub rel₂ : {t : ℝ} → A ≤ t → t ≤ B → g₁ t * c t ≡ g₂ t - σ₁ * μ t
+  pub w0 : {t : ℝ} → A ≤ t → t ≤ B → 𝟘 < w t
+  pub ww : {t : ℝ} → A ≤ t → t ≤ B → w t * w t ≡ 𝟙 - e2 * (𝟙 - s t * s t)
+  pub ds : {t : ℝ} → A ≤ t → t ≤ B → HasDerivAt s (g₁ t * g₂ t * (μ t) ⁻¹) t
+  pub dg₁ : {t : ℝ} → A ≤ t → t ≤ B → HasDerivAt g₁ (- (s t * g₂ t * (μ t) ⁻¹)) t
+  pub dg₂ : {t : ℝ} → A ≤ t → t ≤ B → HasDerivAt g₂ (- (s t * g₁ t * (μ t) ⁻¹)) t
+  pub dμ : {t : ℝ} → A ≤ t → t ≤ B → HasDerivAt μ (c t * s t) t
+  pub dc : {t : ℝ} → A ≤ t → t ≤ B → HasDerivAt c (- (μ t * s t)) t
+  pub dw : {t : ℝ} → A ≤ t → t ≤ B → HasDerivAt w (e2 * s t * (g₁ t * g₂ t * (μ t) ⁻¹) * (w t) ⁻¹) t
+  pub dΛ : {t : ℝ} → A ≤ t → t ≤ B → HasDerivAt Λ (w t) t
+  pub dL₁ : {t : ℝ} → A ≤ t → t ≤ B → HasDerivAt L₁ (a * (w t * (g₂ t * (μ t) ⁻¹))) t
+  pub dL₂ : {t : ℝ} → A ≤ t → t ≤ B → HasDerivAt L₂ (a * (w t * (g₁ t * (μ t) ⁻¹))) t
+
+mod _ (M : Meeting) {n₀ : ℝ} (n0 : 𝟘 < n₀) {A B : ℝ} (A0 : A ≤ 𝟘) (B0 : 𝟘 ≤ B) (good : (t : ℝ) → A ≤ t → t ≤ B → n₀ ≤ NN M t) where
+  abbrev z₁ : ℝ → ℝ
+  z₁ = arc₁ M n0
+
+  abbrev z₂ : ℝ → ℝ
+  z₂ = arc₂ M n0
+
+  abbrev n : ℝ → ℝ
+  n = νν M n0
+
+  mod _ {t : ℝ} (a : A ≤ t) (b : t ≤ B) where
+    abbrev k : ℝ
+    k = (n t) ⁻¹
+
+    nk : n t * k ≡ 𝟙
+    nk = mul-inv_cancel₀ (ν_ne M n0 A0 B0 good a b)
+
+    Ni : (NN M t) ⁻¹ ≡ k * k
+    Ni = ap (λ (x : ℝ). x ⁻¹) (sym (ν_sq M n0 A0 B0 good a b)) ∙ (let q = n t in let h : q ≢ 𝟘 = ν_ne M n0 A0 B0 good a b in (let e : (q * q) ⁻¹ ≡ q ⁻¹ * q ⁻¹ = field_simp (in_field ℝ ⨾ h) (reify terms) found tt in e))
+
+    pub d₁ : HasDerivAt z₁ (C₂ M * Real.cos (z₂ t) * k) t
+    d₁ =
+        HasDerivAt.congr_deriv (d_y₁ (S₁ M) (C₁ M) (S₂ M) (C₂ M) (c₀ M) (q₀ M) n₀ M.x₁ M.x₂ n0 (good t a b))
+          (ap₂ (λ (x y : ℝ). x * y) (north₂ M n0 A0 B0 good a b) Ni ∙ by_real (ap (λ (x : ℝ). x * (C₂ M * Real.cos (z₂ t) * k)) nk) (reify reals) tt)
+
+    pub d₂ : HasDerivAt z₂ (C₁ M * Real.cos (z₁ t) * k) t
+    d₂ =
+        HasDerivAt.congr_deriv (d_y₂ (S₁ M) (C₁ M) (S₂ M) (C₂ M) (c₀ M) (q₀ M) n₀ M.x₁ M.x₂ n0 (good t a b))
+          (ap₂ (λ (x y : ℝ). x * y) (north₁ M n0 A0 B0 good a b) Ni ∙ by_real (ap (λ (x : ℝ). x * (C₁ M * Real.cos (z₁ t) * k)) nk) (reify reals) tt)
+
+    -- Both points have the same latitude.
+    lev : C₁ M * Real.sin (z₁ t) ≡ C₂ M * Real.sin (z₂ t)
+    lev = level M n0 A0 B0 good a b
+
+    sq : (x : ℝ) → Real.sin x * Real.sin x + Real.cos x * Real.cos x ≡ 𝟙
+    sq x = by_real (Real.sin-sq-add-cos-sq x) (reify reals) tt
+
+    pub d_s : HasDerivAt (λ (x : ℝ). C₁ M * Real.sin (z₁ x)) (C₁ M * Real.cos (z₁ t) * (C₂ M * Real.cos (z₂ t)) * k) t
+    d_s = HasDerivAt.congr_deriv (HasDerivAt.const-mul (C₁ M) (HasDerivAt.comp t {h₂ = Real.sin} (Real.HasDerivAt-sin (z₁ t)) d₁)) (by_real tt (reify reals) tt)
+
+    pub d_g₁ : HasDerivAt (λ (x : ℝ). C₁ M * Real.cos (z₁ x)) (- (C₁ M * Real.sin (z₁ t) * (C₂ M * Real.cos (z₂ t)) * k)) t
+    d_g₁ = HasDerivAt.congr_deriv (HasDerivAt.const-mul (C₁ M) (HasDerivAt.comp t {h₂ = Real.cos} (Real.HasDerivAt-cos (z₁ t)) d₁)) (by_real tt (reify reals) tt)
+
+    pub d_g₂ : HasDerivAt (λ (x : ℝ). C₂ M * Real.cos (z₂ x)) (- (C₁ M * Real.sin (z₁ t) * (C₁ M * Real.cos (z₁ t)) * k)) t
+    d_g₂ =
+        HasDerivAt.congr_deriv (HasDerivAt.const-mul (C₂ M) (HasDerivAt.comp t {h₂ = Real.cos} (Real.HasDerivAt-cos (z₂ t)) d₂))
+          (by_real (ap (λ (x : ℝ). x * (C₁ M * Real.cos (z₁ t) * k)) lev) (reify reals) tt)
+
+    -- the sine of the angle
+    pub ang : n t * n t + cc M t * cc M t ≡ 𝟙
+    ang = let e : NN M t ≡ 𝟙 - cc M t * cc M t = unfold N in refl in by_real （ ν_sq M n0 A0 B0 good a b ， e ） (reify reals) tt
+
+    pub edge₁ : S₁ M * S₁ M + C₁ M * Real.cos (z₁ t) * (C₁ M * Real.cos (z₁ t)) + C₁ M * Real.sin (z₁ t) * (C₁ M * Real.sin (z₁ t)) ≡ 𝟙
+    edge₁ = by_real （ unit₁ M ， ap (λ (x : ℝ). C₁ M * C₁ M * x) (sq (z₁ t)) ） (reify reals) tt
+
+    pub edge₂ : S₂ M * S₂ M + C₂ M * Real.cos (z₂ t) * (C₂ M * Real.cos (z₂ t)) + C₁ M * Real.sin (z₁ t) * (C₁ M * Real.sin (z₁ t)) ≡ 𝟙
+    edge₂ = by_real （ unit₂ M ， ap (λ (x : ℝ). C₂ M * C₂ M * x) (sq (z₂ t)) ， ap₂ (λ (x y : ℝ). x * y) lev lev ） (reify reals) tt
+
+    pub r₁ : C₂ M * Real.cos (z₂ t) * cc M t ≡ C₁ M * Real.cos (z₁ t) + S₂ M * n t
+    r₁ =
+        let o = other₁ (S₁ M) (C₁ M) (S₂ M) (C₂ M) (c₀ M) (q₀ M) (unit₁ M) (unit₂ M) (round M) t in
+        mul_left_cancel₀ (ν_ne M n0 A0 B0 good a b)
+          (by_real （ o ， ap (λ (x : ℝ). x * cc M t) (north₂ M n0 A0 B0 good a b) ， north₁ M n0 A0 B0 good a b ， ap (λ (x : ℝ). S₂ M * x) (ν_sq M n0 A0 B0 good a b) ） (reify reals) tt)
+
+    pub r₂ : C₁ M * Real.cos (z₁ t) * cc M t ≡ C₂ M * Real.cos (z₂ t) - S₁ M * n t
+    r₂ =
+        let o = other₂ (S₁ M) (C₁ M) (S₂ M) (C₂ M) (c₀ M) (q₀ M) (unit₁ M) (unit₂ M) (round M) t in
+        mul_left_cancel₀ (ν_ne M n0 A0 B0 good a b)
+          (by_real （ o ， ap (λ (x : ℝ). x * cc M t) (north₁ M n0 A0 B0 good a b) ， north₂ M n0 A0 B0 good a b ， ap (λ (x : ℝ). S₁ M * x) (ν_sq M n0 A0 B0 good a b) ） (reify reals) tt)
+
+    pub d_c' : HasDerivAt (cc M) (- (n t * (C₁ M * Real.sin (z₁ t)))) t
+    d_c' = HasDerivAt.congr_deriv (d_c (S₁ M) (C₁ M) (S₂ M) (C₂ M) (c₀ M) (q₀ M) t) (ap (λ (x : ℝ). - x) (height₁ M n0 A0 B0 good a b))
+
+    pub d_ν' : HasDerivAt n (cc M t * (C₁ M * Real.sin (z₁ t))) t
+    d_ν' =
+        let pos = N0 M n0 A0 B0 good a b in let r = √ (NN M t) in let r0 : 𝟘 < r = Real.sqrt-pos.1 pos in
+        let m = ν₀ M * (√ (NN M 𝟘)) ⁻¹ in
+        let is : (x : ℝ) → n x ≡ m * √ (NN M x) = λ x. unfold ν in refl in
+        let dn : HasDerivAt (λ (x : ℝ). m * √ (NN M x)) (m * (# 2 * (cc M t * QQ M t) / (# 2 * r))) t =
+              HasDerivAt.const-mul m (HasDerivAt.sqrt (d_N (S₁ M) (C₁ M) (S₂ M) (C₂ M) (c₀ M) (q₀ M) t) (ne_of_gt pos)) in
+        let u = cc M t * (C₁ M * Real.sin (z₁ t)) in
+        -- m c Q / r = m² c s = c s, because Q = m r s and (m r)² = r²
+        let e : m * (# 2 * (cc M t * QQ M t) / (# 2 * r)) ≡ u =
+              let i = r ⁻¹ in let ri : r * i ≡ 𝟙 = mul-inv_cancel₀ (ne_of_gt r0) in let rr : r * r ≡ NN M t = Real.mul_self_sqrt (le_of_lt pos) in
+              let h : # 2 * (cc M t * QQ M t) / (# 2 * r) ≡ cc M t * QQ M t * i = (let l : r ≢ 𝟘 = ne_of_gt r0 in let z = cc M t * QQ M t in (let q : # 2 * z / (# 2 * r) ≡ z * r ⁻¹ = field_simp (in_field ℝ ⨾ l) (reify terms) found tt in q)) in
+              let q₁ : QQ M t ≡ m * r * (C₁ M * Real.sin (z₁ t)) = height₁ M n0 A0 B0 good a b ∙ ap (λ (x : ℝ). x * (C₁ M * Real.sin (z₁ t))) (is t) in
+              let mm : m * m * (r * r) ≡ r * r = by_real （ ap₂ (λ (x y : ℝ). x * y) (is t) (is t) ， ν_sq M n0 A0 B0 good a b ， rr ） (reify reals) tt in
+              let m1 : m * m ≡ 𝟙 = by_real （ ap (λ (x : ℝ). x * (i * i)) mm ， ap₂ (λ (x y : ℝ). x * y) ri ri ， ap (λ (x : ℝ). m * m * x) (ap₂ (λ (x y : ℝ). x * y) ri ri) ） (reify reals) tt in
+              by_real （ ap (λ (x : ℝ). m * x) h ， ap (λ (x : ℝ). m * cc M t * i * x) q₁ ， ap (λ (x : ℝ). m * m * u * x) ri ， ap (λ (x : ℝ). x * u) m1 ） (reify reals) tt in
+        subst (λ (F : ℝ → ℝ). HasDerivAt F u t) (sym (fun_ext is)) (HasDerivAt.congr_deriv dn e)
+
+    -- w and the longitudes and lengths on the ellipsoid
+    mod _ {e2 : ℝ} (small : e2 < 𝟙) where
+      abbrev D : ℝ
+      D = 𝟙 - C₁ M * Real.sin (z₁ t) * (C₁ M * Real.sin (z₁ t))
+
+      D₁ : cos_sq M.α₁ (z₁ t) ≡ D
+      D₁ = unfold cos_sq in (by_real tt (reify reals) tt)
+
+      D₂ : cos_sq M.α₂ (z₂ t) ≡ D
+      D₂ = unfold cos_sq in (by_real (ap₂ (λ (x y : ℝ). x * y) lev lev) (reify reals) tt)
+
+      abbrev W : ℝ
+      W = √ (𝟙 - e2 * D)
+
+      D0 : 𝟘 < D
+      D0 = subst (λ (x : ℝ). 𝟘 < x) D₁ (cos_sq_pos small M.n₁ (z₁ t))
+
+      jD : D * D ⁻¹ ≡ 𝟙
+      jD = mul-inv_cancel₀ (ne_of_gt D0)
+
+      -- S₁ g₂ - S₂ g₁ = ν cos² β
+      tilt : S₁ M * (C₂ M * Real.cos (z₂ t)) - S₂ M * (C₁ M * Real.cos (z₁ t)) ≡ n t * D
+      tilt =
+          let o = cross (S₁ M) (C₁ M) (S₂ M) (C₂ M) (c₀ M) (q₀ M) (unit₁ M) (unit₂ M) (round M) t in
+          let h = height₁ M n0 A0 B0 good a b in
+          mul_left_cancel₀ (ν_ne M n0 A0 B0 good a b)
+            (by_real （ o ， ap (λ (x : ℝ). S₁ M * x) (north₂ M n0 A0 B0 good a b) ， ap (λ (x : ℝ). S₂ M * x) (north₁ M n0 A0 B0 good a b) ， ap₂ (λ (x y : ℝ). x * y) h h ， ν_sq M n0 A0 B0 good a b ） (reify reals) tt)
+
+      pub d_Λ : HasDerivAt (λ (x : ℝ). lon e2 M.α₁ (z₁ x) - lon e2 M.α₂ (z₂ x)) W t
+      d_Λ =
+          let g = C₁ M * Real.cos (z₁ t) in let h = C₂ M * Real.cos (z₂ t) in
+          let e₁ : speed e2 M.α₁ (z₁ t) * S₁ M / cos_sq M.α₁ (z₁ t) ≡ W * S₁ M * D ⁻¹ = unfold speed in (ap (λ (x : ℝ). √ (𝟙 - e2 * x) * S₁ M / x) D₁ ∙ by_real tt (reify reals) tt) in
+          let e₂ : speed e2 M.α₂ (z₂ t) * S₂ M / cos_sq M.α₂ (z₂ t) ≡ W * S₂ M * D ⁻¹ = unfold speed in (ap (λ (x : ℝ). √ (𝟙 - e2 * x) * S₂ M / x) D₂ ∙ by_real tt (reify reals) tt) in
+          HasDerivAt.congr_deriv
+            (HasDerivAt.sub (HasDerivAt.comp t {h₂ = lon e2 M.α₁} (has_deriv_lon small M.n₁ (z₁ t)) d₁) (HasDerivAt.comp t {h₂ = lon e2 M.α₂} (has_deriv_lon small M.n₂ (z₂ t)) d₂))
+            (by_real （ ap (λ (x : ℝ). x * (h * k)) e₁ ， ap (λ (x : ℝ). x * (g * k)) e₂ ， ap (λ (x : ℝ). W * D ⁻¹ * k * x) tilt ， ap₂ (λ (x y : ℝ). W * x * y) nk jD ） (reify reals) tt)
+
+      pub d_L₁ : (r σ : ℝ) → HasDerivAt (λ (x : ℝ). arc_length r e2 M.α₁ σ (z₁ x)) (r * (W * (C₂ M * Real.cos (z₂ t) * k))) t
+      d_L₁ r σ =
+          let e : speed e2 M.α₁ (z₁ t) ≡ W = unfold speed in (ap (λ (x : ℝ). √ (𝟙 - e2 * x)) D₁) in
+          HasDerivAt.congr_deriv (HasDerivAt.comp t {h₂ = arc_length r e2 M.α₁ σ} (has_deriv_arc small M.n₁ σ (z₁ t)) d₁) (ap (λ (x : ℝ). r * x * (C₂ M * Real.cos (z₂ t) * k)) e ∙ by_real tt (reify reals) tt)
+
+      pub d_L₂ : (r σ : ℝ) → HasDerivAt (λ (x : ℝ). arc_length r e2 M.α₂ σ (z₂ x)) (r * (W * (C₁ M * Real.cos (z₁ t) * k))) t
+      d_L₂ r σ =
+          let e : speed e2 M.α₂ (z₂ t) ≡ W = unfold speed in (ap (λ (x : ℝ). √ (𝟙 - e2 * x)) D₂) in
+          HasDerivAt.congr_deriv (HasDerivAt.comp t {h₂ = arc_length r e2 M.α₂ σ} (has_deriv_arc small M.n₂ σ (z₂ t)) d₂) (ap (λ (x : ℝ). r * x * (C₁ M * Real.cos (z₁ t) * k)) e ∙ by_real tt (reify reals) tt)
+
+      pub W0 : 𝟘 < W
+      W0 = subst (λ (x : ℝ). 𝟘 < √ (𝟙 - e2 * x)) D₁ (unfold speed in speed_pos small M.n₁ (z₁ t))
+
+      pub WW : W * W ≡ 𝟙 - e2 * D
+      WW =
+          let p : 𝟘 < 𝟙 - e2 * D = Real.sqrt-pos.0 W0 in Real.mul_self_sqrt (le_of_lt p)
+
+      pub d_w : HasDerivAt (λ (x : ℝ). √ (𝟙 - e2 * (𝟙 - C₁ M * Real.sin (z₁ x) * (C₁ M * Real.sin (z₁ x))))) (e2 * (C₁ M * Real.sin (z₁ t)) * (C₁ M * Real.cos (z₁ t) * (C₂ M * Real.cos (z₂ t)) * k) * W ⁻¹) t
+      d_w =
+          let p : 𝟘 < 𝟙 - e2 * D = Real.sqrt-pos.0 W0 in
+          let m = e2 * (C₁ M * Real.sin (z₁ t)) * (C₁ M * Real.cos (z₁ t) * (C₂ M * Real.cos (z₂ t)) * k) in let r = W in let l : r ≢ 𝟘 = ne_of_gt W0 in
+          HasDerivAt.congr_deriv
+            (HasDerivAt.sqrt (HasDerivAt.congr_deriv (HasDerivAt.const-sub 𝟙 (HasDerivAt.const-mul e2 (HasDerivAt.const-sub 𝟙 (HasDerivAt.mul d_s d_s)))) (let q : - (e2 * - (C₁ M * Real.cos (z₁ t) * (C₂ M * Real.cos (z₂ t)) * k * (C₁ M * Real.sin (z₁ t)) + C₁ M * Real.sin (z₁ t) * (C₁ M * Real.cos (z₁ t) * (C₂ M * Real.cos (z₂ t)) * k))) ≡ # 2 * m = by_real tt (reify reals) tt in q)) (ne_of_gt p))
+            (let q : # 2 * m / (# 2 * r) ≡ m * r ⁻¹ = field_simp (in_field ℝ ⨾ l) (reify terms) found tt in q)
+
+  -- All of it.
+  unfoldable pub moving : {e2 : ℝ} (small : e2 < 𝟙) (r : ℝ) → Moving e2 r A B
+  moving {e2} small r = record {
+      σ₁ = S₁ M; σ₂ = S₂ M;
+      s = λ (x : ℝ). C₁ M * Real.sin (z₁ x); g₁ = λ (x : ℝ). C₁ M * Real.cos (z₁ x); g₂ = λ (x : ℝ). C₂ M * Real.cos (z₂ x);
+      μ = n; c = cc M; w = λ (x : ℝ). √ (𝟙 - e2 * (𝟙 - C₁ M * Real.sin (z₁ x) * (C₁ M * Real.sin (z₁ x))));
+      Λ = λ (x : ℝ). lon e2 M.α₁ (z₁ x) - lon e2 M.α₂ (z₂ x);
+      L₁ = λ (x : ℝ). arc_length r e2 M.α₁ M.x₁ (z₁ x); L₂ = λ (x : ℝ). arc_length r e2 M.α₂ M.x₂ (z₂ x);
+      ne = λ a b. ν_ne M n0 A0 B0 good a b; unit = λ a b. ang a b; rim₁ = λ a b. edge₁ a b; rim₂ = λ a b. edge₂ a b; rel₁ = λ a b. r₁ a b; rel₂ = λ a b. r₂ a b;
+      w0 = λ a b. W0 a b small; ww = λ a b. WW a b small;
+      ds = λ a b. d_s a b; dg₁ = λ a b. d_g₁ a b; dg₂ = λ a b. d_g₂ a b; dμ = λ a b. d_ν' a b; dc = λ a b. d_c' a b; dw = λ a b. d_w a b small;
+      dΛ = λ a b. d_Λ a b small; dL₁ = λ a b. d_L₁ a b small r M.x₁; dL₂ = λ a b. d_L₂ a b small r M.x₂ }

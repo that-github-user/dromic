@@ -1,0 +1,23 @@
+-- Squares and cubes keep the order of nonnegative numbers.
+from mathlib.Algebra.Order.GroupWithZero.Basic use mul_nonneg
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_trans
+from mathlib.Prelude.Base use -◌, ◌*◌, ◌-◌, ◌≤◌, 𝟘
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use ◌✕◌
+
+-- body
+pub square_le : {a b : ℝ} → 𝟘 ≤ a → a ≤ b → a * a ≤ b * b
+square_le {a} {b} a0 h = let d : 𝟘 ≤ b - a = by_real h (reify reals) tt in by_real （ d ✕ a0 ， d ✕ le_trans a0 h ） (reify reals) tt
+
+pub cube_le : {a b : ℝ} → 𝟘 ≤ a → a ≤ b → a * a * a ≤ b * b * b
+cube_le {a} {b} a0 h =
+    let d : 𝟘 ≤ b - a = by_real h (reify reals) tt in let b0 = le_trans a0 h in
+    by_real （ (let q : 𝟘 ≤ b * b - a * a = by_real (square_le a0 h) (reify reals) tt in q) ✕ a0 ， (mul_nonneg b0 b0) ✕ d ） (reify reals) tt
+
+-- The product of upper bounds of nonnegative numbers
+pub times_le : {a b A B : ℝ} → 𝟘 ≤ a → a ≤ A → 𝟘 ≤ b → b ≤ B → a * b ≤ A * B
+times_le {a} {b} {A} {B} a0 h b0 k = by_real （ (let q : 𝟘 ≤ A - a = by_real h (reify reals) tt in q) ✕ b0 ， le_trans a0 h ✕ (let q : 𝟘 ≤ B - b = by_real k (reify reals) tt in q) ） (reify reals) tt

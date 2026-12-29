@@ -1,0 +1,54 @@
+-- Theorems 10 to 15 and Proposition 32 of the theory paper, as far as they are proved in this project. The lines below name them. Their statements are in the
+-- files from which they come, and `antt type src/Results2.antt theorem_10b` prints one of them.
+
+-- Theorem 10, No Closed Form. L is a field of functions of the offset ξ with the derivation D = d/dξ, whose constants are the complex numbers.
+-- `Crossing` (Noformula.antt) is the differential equation of c = cos σ for a crossing σ. F is any subfield of L that is closed under D and over which
+-- c is not algebraic, for example the field of the constants (theorem_10_constants). `Explicit` (Explicit.antt) is the smallest set that contains
+-- F and all other crossings and is closed under +, ·, division, D, roots of polynomials, and solutions of linear systems of differential equations.
+-- theorem_10a: an element of this set that is algebraic over ℂ(c) is a constant.
+-- theorem_10_transcendental (Multivalued.antt): cos σ is not algebraic over the entire functions of the offset, nor over their quotients, which are the
+-- functions that are meromorphic in the whole plane.
+-- theorem_10b: longitude, latitude, and both arc lengths of the crossing do not belong to the set. `Coordinate` (Coordinatesfree.antt) are their
+-- differential equations. theorem_10_equations: the crossings of the two curves satisfy all these equations.
+pub from crossings.Noformula use no_closed_form as theorem_10a, constants_admitted as theorem_10_constants
+pub from crossings.Coordinatesfree use no_formula as theorem_10b
+pub from crossings.Equations use crossing_equations as theorem_10_equations
+pub from crossings.Multivalued use transcendental as theorem_10_transcendental
+
+-- Theorem 11, Permutations of the Crossings. A crossing σ is regarded as a multivalued function of the offset ξ, and it is represented by the point
+-- (cos σ, w sin σ) of the curve v² = (1 - c²) (1 - e² (sin² α₀ + cos² α₀ c²)). The arc σ is `Uncritical` if the curves do not touch there. `Of` are the
+-- branches of the solution of the differential equation that starts at an uncritical arc σ₀ (Multivalued.antt).
+-- theorem_11_inverse: near every uncritical arc the solution is the inverse function of G.
+-- theorem_11_real: all real crossings are branches of one function.
+-- theorem_11_cosine: solutions with the same first component cos σ are equal, so the branches of cos σ correspond to the points.
+-- theorem_11: part (a), the statement on lists in part (c), and the group for part (b). A group of permutations that contains all permutations along
+-- closed polygons outside the countable set V is not almost solvable relative to a branch. That functions which are built with the operations of the
+-- paper have almost solvable groups is Khovanskii's theorem. It is not included.
+-- theorem_11c_independence: different crossings are algebraically independent over every field F as above.
+pub from crossings.Multivalued use inverse as theorem_11_inverse, real_crossings as theorem_11_real, cosine_enough as theorem_11_cosine, monodromy as theorem_11
+pub from crossings.Independent use independent as theorem_11c_independence
+
+-- Theorem 12, Arithmetic of Contact, parts (a) and (b), and Corollary 13, Bearing between Two Places. They take the theorem of Baker as a
+-- hypothesis (Algebraic.antt). `Angle` are the angles α with an algebraic number exp(iα), and `RAlg` are the real algebraic numbers. A great circle is
+-- given by a normal vector. It is algebraic for the circle through two algebraic points, and for the one through an algebraic point with an
+-- algebraic azimuth.
+pub from crossings.Arithmetic use loxodrome_point as theorem_12a, contact as theorem_12b, transcendental_crossing as theorem_12b_transcendental,
+    circle_by_points as theorem_12b_points, circle_by_azimuth as theorem_12b_azimuth, bearing as corollary_13
+
+-- Theorem 14, Motion of a Crossing. Part (b) takes the reduced length m and the geodesic scale M as solutions of the equation of Jacobi. The geodesic of
+-- Section 2 is a geodesic in the sense of part (b).
+pub from crossings.Motion use motion_of_crossing as theorem_14a, motion_of_geodesic as theorem_14b, motion_of_loxodrome as theorem_14c
+pub from crossings.Link use is_geodesic as section_2_geodesic
+
+-- Proposition 32, Levers and Lengths. proposition_32a: a geodesic given by two points P and P', which move across it. In the formula, m is the reduced length from P, and k that from X.
+-- proposition_32b: a loxodrome given by two points. proposition_32c_geodesic and proposition_32c_loxodrome: how the lengths up to X change.
+pub from crossings.Motion use geodesic_lever as proposition_32a, motion_of_length as proposition_32c_geodesic
+pub from crossings.Levers use loxodrome_lever as proposition_32b, loxodrome_length as proposition_32c_loxodrome
+
+-- Corollary 33, Derivatives of All Orders. corollary_33: every derivative of order n ≥ 1 of F at the crossing has the form G / ν^(2 n - 1), where F and G are real analytic. The function p vanishes at the crossing.
+-- For the two curves it is the distance in the Mercator plane, and corollary_33_rate shows that its rate along the geodesic is ν up to a factor without zeros. corollary_33_offset: if only the offset changes,
+-- the derivatives have explicit numerators. corollary_33_contact: none of them vanishes at a contact. corollary_33_sharp: a smaller exponent is not sufficient.
+pub from crossings.Orders use orders as corollary_33, distance_slope as corollary_33_rate, nth_order as corollary_33_offset, numerator_contact as corollary_33_contact, no_smaller as corollary_33_sharp
+
+-- Corollary 15, A Safe Range.
+pub from crossings.Safe use safe_range as corollary_15

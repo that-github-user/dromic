@@ -1,0 +1,109 @@
+-- The rules for solutions: they are continuous, can be shifted and restricted, and two solutions through one point agree.
+from crossings.Geom use Pt
+unfoldable from crossings.Geom use Close
+from crossings.Invert use near_deriv
+from crossings.Model use Shape
+from crossings.Solutions use section_at
+unfoldable from crossings.Solutions use Solution, Surface
+from crossings.Spread use spread
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_of_nonneg, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos
+from mathlib.Analysis.Normed.Group.Basic use norm-add-le, norm-eq-zero, norm-sub-le, norm_nonneg
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.Normed.Ring.Basic use norm-mul
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_refl, lt_irrefl, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, by_em, min, obtain, obtain₂, subst, suppose_not, sym, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, field_simp, found, in_field, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Casts use push_cast
+from mathlib.SolverAdapter.Shut use marked
+mod Complex where
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm_real
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Shift.HasDerivAt use comp-const-add
+mod Real where
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+
+-- body
+mod _ (M : Shape) where
+  pub sol_start : {f : ℂ → Pt} {ε : ℝ} {p : Pt} → Solution M f ε p → f 𝟘 ≡ p
+  unfolding Solution
+  sol_start S = S.0
+
+  pub sol_inside : {f : ℂ → Pt} {ε : ℝ} {p : Pt} {h : ℂ} → Solution M f ε p → ‖ h ‖ < ε → f h ∈ Surface M
+  unfolding Solution
+  sol_inside {h = h} S l = (S.1 h l).0
+
+  pub sol_close : {f : ℂ → Pt} {ε : ℝ} {p : Pt} {h : ℂ} → Solution M f ε p → ‖ h ‖ < ε → (η : ℝ) → 𝟘 < η → ∃ λ (δ : ℝ). 𝟘 < δ × ((k : ℂ) → ‖ k ‖ < δ → Close η (f h) (f (h + k)))
+  unfolding Solution Close
+  sol_close {h = h} S l η e0 =
+      obtain (near_deriv (S.1 h l).1 η e0) λ a ha. obtain (near_deriv (S.1 h l).2 η e0) λ b hb.
+        let n : (k : ℂ) → ‖ h + k - h ‖ ≡ ‖ k ‖ = λ k. ap (λ (z : ℂ). ‖ z ‖) (let q : h + k - h ≡ k = by_ring (reify terms) tt in q) in
+        ∣ (min a b, (by_real （ ha.0 ， hb.0 ） (reify reals) tt, λ k lk. (ha.1 (h + k) (by_real （ n k ， lk ） (reify reals) tt), hb.1 (h + k) (by_real （ n k ， lk ） (reify reals) tt)))) ∣₁
+
+  pub sol_shift : {f : ℂ → Pt} {ε : ℝ} {p : Pt} (h : ℂ) → Solution M f ε p → ‖ h ‖ < ε → Solution M (λ k. f (h + k)) (ε - ‖ h ‖) (f h)
+  unfolding Solution
+  sol_shift {f} h S l =
+      (ap f (let q : h + 𝟘 ≡ h = by_ring (reify terms) tt in q), λ k lk.
+        let s = S.1 (h + k) (by_real （ lk ， norm-add-le h k ） (reify reals) tt) in
+        (s.0, HasDerivAt.comp-const-add h k s.1, HasDerivAt.comp-const-add h k s.2))
+
+  pub sol_less : {f : ℂ → Pt} {ε ε' : ℝ} {p : Pt} → Solution M f ε p → ε' ≤ ε → Solution M f ε' p
+  unfolding Solution
+  sol_less S l = (S.0, λ h k. S.1 h (by_real （ k ， l ） (reify reals) tt))
+
+  apart_points : {p p' : Pt} → (p ≡ p' → ⊥) → 𝟘 < ‖ p.0 - p'.0 ‖ + ‖ p.1 - p'.1 ‖
+  apart_points {p} {p'} n =
+      let zero : (a b : ℂ) → ‖ a - b ‖ ≤ 𝟘 → a ≡ b = λ a b l.
+            let z : a - b ≡ 𝟘 = norm-eq-zero.0 (by_real （ l ， norm_nonneg (a - b) ） (reify reals) tt) in
+            (let q : a ≡ a - b + b = by_ring (reify terms) tt in q) ∙ ap (λ (u : ℂ). u + b) z ∙ (let q : 𝟘 + b ≡ b = by_ring (reify terms) tt in q) in
+      suppose_not λ m.
+        let a0 = norm_nonneg (p.0 - p'.0) in let b0 = norm_nonneg (p.1 - p'.1) in
+        n (ap₂ (λ (x y : ℂ). (x, y)) (zero p.0 p'.0 (by_real （ m ， b0 ） (reify reals) tt)) (zero p.1 p'.1 (by_real （ m ， a0 ） (reify reals) tt)))
+
+  pub sol_agree : {f g : ℂ → Pt} {ε ε' : ℝ} {p : Pt} {h : ℂ} → Solution M f ε p → Solution M g ε' p → ‖ h ‖ < ε → ‖ h ‖ < ε' → f h ≡ g h
+  unfolding Close
+  sol_agree {f} {g} {ε} {ε'} {p} {h} F G l l' =
+      let n0 = norm_nonneg h in
+      let at : (t : ℝ) → 𝟘 ≤ t → t ≤ 𝟙 → ‖ ↑ℂ t * h ‖ ≤ ‖ h ‖ = λ t t0 t1.
+            by_real （ norm-mul (↑ℂ t) h ， ap (λ (y : ℝ). y * ‖ h ‖) (Complex.norm_real t ∙ Real.norm-eq-abs t ∙ abs_of_nonneg t0) ， (let j : 𝟘 ≤ 𝟙 - t = by_real t1 (reify reals) tt in j) ✕ n0 ） (reify reals) tt in
+      let H = ‖ h ‖ + 𝟙 in let H0 : 𝟘 < H = by_real n0 (reify reals) tt in
+      let step : (t u δ : ℝ) → ∣ u - t ∣ < δ / H → ‖ ↑ℂ (u - t) * h ‖ < δ = λ t u δ k.
+            by_real （ norm-mul (↑ℂ (u - t)) h ， ap (λ (y : ℝ). y * ‖ h ‖) (Complex.norm_real (u - t) ∙ Real.norm-eq-abs (u - t)) ， (let q : δ / H * H ≡ δ = field_simp (in_field ℝ ⨾ ne_of_gt H0) (reify terms) found tt in q)
+              ， (let j : 𝟘 < δ / H - ∣ u - t ∣ = by_real k (reify reals) tt in j) ✕ H0 ， (let j : 𝟘 ≤ ∣ u - t ∣ = by_real tt (reify reals) tt in j) ） (reify reals) tt in
+      let sum : (t u : ℝ) → ↑ℂ t * h + ↑ℂ (u - t) * h ≡ ↑ℂ u * h = λ t u. marked (simp push_cast (by_ring (reify terms) tt)) in
+      subst (λ (z : ℂ). f z ≡ g z) (let q : ↑ℂ 𝟙 * h ≡ h = marked (simp push_cast (by_ring (reify terms) tt)) in q)
+        (spread 𝟙 (λ t. f (↑ℂ t * h) ≡ g (↑ℂ t * h))
+          (subst (λ (z : ℂ). f z ≡ g z) (sym (let q : ↑ℂ 𝟘 * h ≡ 𝟘 = marked (simp push_cast (by_ring (reify terms) tt)) in q)) (sol_start F ∙ sym (sol_start G)))
+          (λ t t0 t1.
+            let a = ↑ℂ t * h in
+            let la : ‖ a ‖ < ε = by_real （ at t t0 t1 ， l ） (reify reals) tt in let la' : ‖ a ‖ < ε' = by_real （ at t t0 t1 ， l' ） (reify reals) tt in
+            by_em (f a ≡ g a)
+              (λ e.
+                obtain₂ (section_at M (f a) (sol_inside F la)) λ ε₀ f₀ k.
+                  obtain (k.3 _ _ (by_real la (reify reals) tt) (sol_shift a F la)) λ η₁ h₁.
+                    obtain (k.3 _ _ (by_real la' (reify reals) tt) (subst (Solution M (λ k. g (a + k)) (ε' - ‖ a ‖)) (sym e) (sol_shift a G la'))) λ η₂ h₂.
+                      let η = min η₁ η₂ in
+                      ∣ (η / H, (div-pos (by_real （ h₁.0 ， h₂.0 ） (reify reals) tt) H0, λ u v _ _ _ _ _ dv _.
+                          let s = step t v η dv in
+                          subst (λ (z : ℂ). f z ≡ g z) (sum t v) ((h₁.1 _ (by_real s (reify reals) tt)).1 ∙ sym (h₂.1 _ (by_real s (reify reals) tt)).1))) ∣₁)
+              (λ n.
+                let D = ‖ (f a).0 - (g a).0 ‖ + ‖ (f a).1 - (g a).1 ‖ in
+                let D0 : 𝟘 < D = apart_points n in
+                obtain (sol_close F la (D / # 4) (by_real D0 (reify reals) tt)) λ δ₁ h₁. obtain (sol_close G la' (D / # 4) (by_real D0 (reify reals) tt)) λ δ₂ h₂.
+                  let δ = min δ₁ δ₂ in
+                  ∣ (δ / H, (div-pos (by_real （ h₁.0 ， h₂.0 ） (reify reals) tt) H0, λ u v _ _ _ _ du _ e.
+                      let s = step t u δ du in
+                      let k = ↑ℂ (u - t) * h in
+                      let c₁ = h₁.1 k (by_real s (reify reals) tt) in let c₂ = h₂.1 k (by_real s (reify reals) tt) in
+                      let e' : f (a + k) ≡ g (a + k) = subst (λ (z : ℂ). f z ≡ g z) (sym (sum t u)) e in
+                      let half : (x y z z' : ℂ) → z ≡ z' → ‖ z - x ‖ < D / # 4 → ‖ z' - y ‖ < D / # 4 → ‖ x - y ‖ < D / # 2 = λ x y z z' q i j.
+                            by_real （ norm-sub-le (z - y) (z - x) ， ap (λ (o : ℂ). ‖ o ‖) (let q : z - y - (z - x) ≡ x - y = by_ring (reify terms) tt in q) ， i ， j ， ap (λ (o : ℂ). ‖ o - y ‖) q ） (reify reals) tt in
+                      absurd (lt_irrefl D (by_real （ half (f a).0 (g a).0 (f (a + k)).0 (g (a + k)).0 (ap (λ (p : Pt). p.0) e') c₁.0 c₂.0 ， half (f a).1 (g a).1 (f (a + k)).1 (g (a + k)).1 (ap (λ (p : Pt). p.1) e') c₁.1 c₂.1 ） (reify reals) tt)))) ∣₁))
+          𝟙 (by_real tt (reify reals) tt) (le_refl 𝟙))

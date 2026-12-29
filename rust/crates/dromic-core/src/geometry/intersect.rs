@@ -1,159 +1,29 @@
-//! Native Rust WGS84 geodesic intersection and finite geodesic segment intersection solvers.
+//! Crossings of two WGS84 geodesics and of two geodesic segments.
 //!
-//! Solves for the closest primary intersection minimizing `|s1| + |s2|` via analytic
-//! unit-sphere seeding and step-clamped 2-D tangent Newton iteration over precomputed
-//! `GeodLineState` trajectories, achieving `<= 8.7 nanometers` residual on well-conditioned
-//! crossings.
+//! The solution comes from two samples of one function of one variable, see the notes in
+//! `geodesic_lines.rs`. There is no iteration and no convergence criterion. In lists of segments a test in
+//! single precision excludes most of the pairs that do not cross, see `segment_filter.rs`.
 //!
-//! Preserved edge-case invariants:
-//! - B3 3-D collinearity check `||n1 x n2|| <= 1e-12` (including poles with distinct longitudes).
-//! - B4 scale-aware convergence `max(1e-9, 2e-15 * (|s1| + |s2|))` plus stagnation exit.
-//! - 2-seed near-antipodal ambiguity fallback (for both infinite geodesics and finite segments).
-//! - Finite segment endpoint tolerance `[-1e-6, leg_len + 1e-6]` clamped cleanly to `[0, leg_len]`.
-//! - Grazing non-convergence (`residual > 1e-6 m`), invalid domain inputs, or degenerate legs
-//!   return `(NaN, NaN, NaN, NaN)` without panicking.
+//! Conventions:
+//! - Two geodesics cross again and again. The result is the crossing with the smallest `|s1| + |s2|`,
+//!   for segments the one with the smallest sum of the distances from the middles of both segments.
+//! - Segments include their ends with a tolerance of `1e-6` meters. Lengths are clamped to the segments.
+//! - Geodesics that belong to the same great circle of the auxiliary sphere (sine of the angle between
+//!   them up to `1e-12`) have no crossing.
+//! - Without a crossing, for coordinates that are not valid, and for segments without length, all
+//!   results are `NaN`.
 
-use core::f64::consts::PI;
+use crate::geometry::geodesic_lines::{Nearest, Segments};
+use crate::geometry::lanes::{map, single};
+use crate::geometry::segment_filter::{Geodesics, segment_crossings};
+use crate::pool::ExecOpts;
 
-use crate::geodesic::scalar::{geodesic_distance_scalar, geodesic_inverse_scalar};
-use crate::geometry::{R_MEAN_WGS84, Wgs84GeodLine};
-use crate::math::{canon_zero, f_atan2, f_sqrt, rem360_ieee, sincosd, sincosd_lat, wrap_lon180};
-use crate::pool::{ExecOpts, run_with_opts};
-
-const MAX_STEP_M: f64 = 5_000_000.0;
-const INTERSECT_RESIDUAL_MAX_M: f64 = 1e-6;
-const PRIMARY_COST_EARLY_EXIT_M: f64 = 18_500_000.0;
-const SEG_TOL_M: f64 = 1e-6;
-const SEG_AMBIG_DIST_M: f64 = 0.45 * PI * R_MEAN_WGS84;
-const COLLINEAR_CROSS_TOL: f64 = 1e-12;
-
-/// Exact unit-sphere orthonormal frame `(v, t, n = v x t)` at `(lat_deg, lon_deg, az_deg)`.
+/// Finds the nearest crossing `(lat, lon, s1, s2)` of two WGS84 geodesics, each given by a point and
+/// an azimuth in degrees.
 ///
-/// Uses `sincosd_lat` and `sincosd` so poles (`cos(+-90) == 0`) and huge longitudes/azimuths
-/// (e.g. `3.6e18` deg) retain full precision.
-#[inline]
-fn sphere_frame_scalar(lat_deg: f64, lon_deg: f64, az_deg: f64) -> ([f64; 3], [f64; 3], [f64; 3]) {
-    let (sp, cp) = sincosd_lat(lat_deg);
-    let (sl, cl) = sincosd(lon_deg);
-    let (sa, ca) = sincosd(az_deg);
-
-    let v = [cp * cl, cp * sl, sp];
-    let enx = -sp * cl;
-    let eny = -sp * sl;
-    let enz = cp;
-    let eex = -sl;
-    let eey = cl;
-
-    let t = [ca * enx + sa * eex, ca * eny + sa * eey, ca * enz];
-    let n = [sa * enx - ca * eex, sa * eny - ca * eey, sa * enz];
-    (v, t, n)
-}
-
-#[inline]
-fn cross_norm(n1: [f64; 3], n2: [f64; 3]) -> ([f64; 3], f64) {
-    let c = [
-        n1[1] * n2[2] - n1[2] * n2[1],
-        n1[2] * n2[0] - n1[0] * n2[2],
-        n1[0] * n2[1] - n1[1] * n2[0],
-    ];
-    let norm = f_sqrt(c[0] * c[0] + c[1] * c[1] + c[2] * c[2]);
-    (c, norm)
-}
-
-#[inline]
-fn dot3(a: [f64; 3], b: [f64; 3]) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
-/// B3 3-D collinearity norm `||n1 x n2||` evaluated at two `(lat, lon, az)` states.
-#[inline]
-fn normals_cross_norm(la1: f64, lo1: f64, az1: f64, la2: f64, lo2: f64, az2: f64) -> f64 {
-    let (_, _, n1) = sphere_frame_scalar(la1, lo1, az1);
-    let (_, _, n2) = sphere_frame_scalar(la2, lo2, az2);
-    cross_norm(n1, n2).1
-}
-
-/// Step-clamped 2-D tangent Newton with B4 scale-aware convergence & stagnation exit.
-///
-/// Returns `(residual_m, lat, lon, s1, s2)` or all `NaN`s on failure/collinearity.
-#[inline]
-fn intersect_newton_lines(
-    line1: &Wgs84GeodLine,
-    offset1: f64,
-    line2: &Wgs84GeodLine,
-    offset2: f64,
-    mut u1: f64,
-    mut u2: f64,
-) -> (f64, f64, f64, f64, f64) {
-    let mut prev_d = f64::INFINITY;
-
-    for _ in 0..32 {
-        let s1 = offset1 + u1;
-        let s2 = offset2 + u2;
-        let (x1la, x1lo, b1) = line1.position_scalar(s1);
-        let (x2la, x2lo, b2) = line2.position_scalar(s2);
-        let (a12, a2f, d_last) = geodesic_inverse_scalar(x1la, x1lo, x2la, x2lo);
-        if !d_last.is_finite() {
-            return (f64::NAN, f64::NAN, f64::NAN, f64::NAN, f64::NAN);
-        }
-
-        // B4 scale-aware float64 noise floor + stagnation safeguard
-        let tol_d = (2e-15 * (s1.abs() + s2.abs())).max(1e-9);
-        if d_last <= tol_d || (d_last <= 1e-7 && d_last >= prev_d) {
-            if normals_cross_norm(x1la, x1lo, b1, x2la, x2lo, b2) <= COLLINEAR_CROSS_TOL {
-                return (f64::NAN, f64::NAN, f64::NAN, f64::NAN, f64::NAN);
-            }
-            return (d_last, x1la, x1lo, u1, u2);
-        }
-        prev_d = d_last;
-
-        // Parallel transport tangent u2 from x2 back to x1 along geodesic x1 -> x2
-        let (u1x, u1y) = sincosd(b1);
-        let (u2x, u2y) = sincosd(b2 - (a2f - a12));
-        let (sa12, ca12) = sincosd(a12);
-        let px = d_last * sa12;
-        let py = d_last * ca12;
-
-        let det = -u1x * u2y + u2x * u1y;
-        if det.abs() < 1e-14 {
-            break;
-        }
-        let mut t1 = (-px * u2y + u2x * py) / det;
-        let mut t2 = (u1x * py - u1y * px) / det;
-        if !(t1.is_finite() && t2.is_finite()) {
-            return (f64::NAN, f64::NAN, f64::NAN, f64::NAN, f64::NAN);
-        }
-
-        let max_t = t1.abs().max(t2.abs());
-        if max_t > MAX_STEP_M {
-            let sc = MAX_STEP_M / max_t;
-            t1 *= sc;
-            t2 *= sc;
-        }
-        u1 += t1;
-        u2 += t2;
-    }
-
-    if u1.is_finite() && u2.is_finite() {
-        let (x1la, x1lo, b1) = line1.position_scalar(offset1 + u1);
-        let (x2la, x2lo, b2) = line2.position_scalar(offset2 + u2);
-        let d_final = geodesic_distance_scalar(x1la, x1lo, x2la, x2lo);
-        if d_final.is_finite()
-            && d_final <= INTERSECT_RESIDUAL_MAX_M
-            && normals_cross_norm(x1la, x1lo, b1, x2la, x2lo, b2) <= COLLINEAR_CROSS_TOL
-        {
-            return (f64::NAN, f64::NAN, f64::NAN, f64::NAN, f64::NAN);
-        }
-        return (d_final, x1la, x1lo, u1, u2);
-    }
-    (f64::NAN, f64::NAN, f64::NAN, f64::NAN, f64::NAN)
-}
-
-/// Find the closest primary intersection `(lat, lon, s1, s2)` of two infinite WGS84 geodesics.
-///
-/// Minimizes `|s1| + |s2|`. Returns `(NaN, NaN, NaN, NaN)` on invalid domain inputs,
-/// collinear/coincident geodesics (`||n1 x n2|| <= 1e-12`), or grazing non-convergence
-/// (`residual > 1e-6 m`).
+/// `s1` and `s2` are the signed distances in meters from the two points, and `|s1| + |s2|` is as small
+/// as possible. All results are `NaN` for coordinates that are not valid and for geodesics that
+/// coincide.
 #[inline]
 pub fn geodesic_intersect_scalar(
     lat1: f64,
@@ -163,99 +33,14 @@ pub fn geodesic_intersect_scalar(
     lon2: f64,
     azi2: f64,
 ) -> (f64, f64, f64, f64) {
-    if !(lat1.abs() <= 90.0
-        && lat2.abs() <= 90.0
-        && lon1.is_finite()
-        && lon2.is_finite()
-        && azi1.is_finite()
-        && azi2.is_finite())
-    {
-        return (f64::NAN, f64::NAN, f64::NAN, f64::NAN);
-    }
-
-    let (v1, t1, n1) = sphere_frame_scalar(lat1, lon1, azi1);
-    let (v2, t2, n2) = sphere_frame_scalar(lat2, lon2, azi2);
-    let (c, nx) = cross_norm(n1, n2);
-
-    // B3 coincident-start check using 3-D `||n1 x n2||` so poles with distinct lons work cleanly.
-    let lo1_r = if (-180.0..=180.0).contains(&lon1) {
-        lon1
-    } else {
-        rem360_ieee(lon1)
-    };
-    let lo2_r = if (-180.0..=180.0).contains(&lon2) {
-        lon2
-    } else {
-        rem360_ieee(lon2)
-    };
-    if (lat1 - lat2).abs() < 1e-7
-        && (lat1.abs() >= 89.999_999_9 || rem360_ieee(lo2_r - lo1_r).abs() < 1e-7)
-    {
-        let d0 = geodesic_distance_scalar(lat1, lon1, lat2, lon2);
-        if d0 <= 1e-12 {
-            if nx <= COLLINEAR_CROSS_TOL {
-                return (f64::NAN, f64::NAN, f64::NAN, f64::NAN);
-            }
-            return (canon_zero(lat1), wrap_lon180(lon1), 0.0, 0.0);
-        }
-    }
-
-    let (n_seeds, seeds) = if nx >= 1e-14 {
-        let inv_nx = 1.0 / nx;
-        let u = [c[0] * inv_nx, c[1] * inv_nx, c[2] * inv_nx];
-        let d1t = dot3(u, t1);
-        let d1v = dot3(u, v1);
-        let d2t = dot3(u, t2);
-        let d2v = dot3(u, v2);
-
-        let s1_a = R_MEAN_WGS84 * f_atan2(d1t, d1v);
-        let s2_a = R_MEAN_WGS84 * f_atan2(d2t, d2v);
-        let s1_b = R_MEAN_WGS84 * f_atan2(-d1t, -d1v);
-        let s2_b = R_MEAN_WGS84 * f_atan2(-d2t, -d2v);
-
-        if s1_a.abs() + s2_a.abs() <= s1_b.abs() + s2_b.abs() {
-            (2usize, [(s1_a, s2_a), (s1_b, s2_b)])
-        } else {
-            (2usize, [(s1_b, s2_b), (s1_a, s2_a)])
-        }
-    } else {
-        (1usize, [(0.0, 0.0), (0.0, 0.0)])
-    };
-
-    let line1 = Wgs84GeodLine::new(lat1, lon1, azi1);
-    let line2 = Wgs84GeodLine::new(lat2, lon2, azi2);
-
-    let mut best: Option<(f64, f64, f64, f64, f64)> = None;
-    for (idx_s, &(s1_0, s2_0)) in seeds[..n_seeds].iter().enumerate() {
-        let (d_fin, x1la, x1lo, s1_r, s2_r) =
-            intersect_newton_lines(&line1, 0.0, &line2, 0.0, s1_0, s2_0);
-        if d_fin.is_finite() && d_fin <= INTERSECT_RESIDUAL_MAX_M {
-            let cost = s1_r.abs() + s2_r.abs();
-            if best.is_none_or(|b| cost < b.0) {
-                best = Some((cost, x1la, x1lo, s1_r, s2_r));
-            }
-            if idx_s == 0 && cost <= PRIMARY_COST_EARLY_EXIT_M {
-                break;
-            }
-        }
-    }
-
-    match best {
-        Some((_, lat_r, lon_r, s1_r, s2_r)) => (
-            canon_zero(lat_r),
-            wrap_lon180(lon_r),
-            canon_zero(s1_r),
-            canon_zero(s2_r),
-        ),
-        None => (f64::NAN, f64::NAN, f64::NAN, f64::NAN),
-    }
+    single(Nearest, [lat1, lon1, azi1, lat2, lon2, azi2]).into()
 }
 
-/// Find the intersection `(lat, lon, s1, s2)` of two finite WGS84 geodesic segments.
+/// Finds the crossing `(lat, lon, s1, s2)` of two WGS84 geodesic segments.
 ///
-/// Uses midpoint-centered 3-D spherical seeding with 2-seed near-antipodal fallback and
-/// endpoint tolerance `[-1e-6, leg_len + 1e-6]` clamped to `[0, leg_len]`.
-/// Returns `(NaN, NaN, NaN, NaN)` when disjoint, invalid, degenerate, or collinear.
+/// `s1` and `s2` are the distances in meters from the first points. The ends of a segment belong to it
+/// with a tolerance of `1e-6` meters. All results are `NaN` if the segments do not cross, for
+/// coordinates that are not valid, and for segments that coincide or have no length.
 #[inline]
 #[allow(clippy::too_many_arguments)]
 pub fn geodesic_segment_intersect_scalar(
@@ -268,134 +53,11 @@ pub fn geodesic_segment_intersect_scalar(
     lat4: f64,
     lon4: f64,
 ) -> (f64, f64, f64, f64) {
-    if !(lat1.abs() <= 90.0
-        && lat2.abs() <= 90.0
-        && lat3.abs() <= 90.0
-        && lat4.abs() <= 90.0
-        && lon1.is_finite()
-        && lon2.is_finite()
-        && lon3.is_finite()
-        && lon4.is_finite())
-    {
-        return (f64::NAN, f64::NAN, f64::NAN, f64::NAN);
-    }
-
-    let (az1, _, s12_a) = geodesic_inverse_scalar(lat1, lon1, lat2, lon2);
-    let (az2, _, s12_b) = geodesic_inverse_scalar(lat3, lon3, lat4, lon4);
-    if !(s12_a.is_finite()
-        && s12_b.is_finite()
-        && s12_a > 0.0
-        && s12_b > 0.0
-        && az1.is_finite()
-        && az2.is_finite())
-    {
-        return (f64::NAN, f64::NAN, f64::NAN, f64::NAN);
-    }
-
-    let half_a = 0.5 * s12_a;
-    let half_b = 0.5 * s12_b;
-    let seg1_full = Wgs84GeodLine::new(lat1, lon1, az1);
-    let seg2_full = Wgs84GeodLine::new(lat3, lon3, az2);
-    let (m1_la, m1_lo, m1_az) = seg1_full.position_scalar(half_a);
-    let (m2_la, m2_lo, m2_az) = seg2_full.position_scalar(half_b);
-
-    let (v1, t1, n1) = sphere_frame_scalar(m1_la, m1_lo, m1_az);
-    let (v2, t2, n2) = sphere_frame_scalar(m2_la, m2_lo, m2_az);
-    let (c, nx) = cross_norm(n1, n2);
-
-    let m1_lo_r = if (-180.0..=180.0).contains(&m1_lo) {
-        m1_lo
-    } else {
-        rem360_ieee(m1_lo)
-    };
-    let m2_lo_r = if (-180.0..=180.0).contains(&m2_lo) {
-        m2_lo
-    } else {
-        rem360_ieee(m2_lo)
-    };
-    if (m1_la - m2_la).abs() < 1e-7
-        && (m1_la.abs() >= 89.999_999_9 || rem360_ieee(m2_lo_r - m1_lo_r).abs() < 1e-7)
-    {
-        let d0 = geodesic_distance_scalar(m1_la, m1_lo, m2_la, m2_lo);
-        if d0 <= 1e-12 {
-            if nx <= COLLINEAR_CROSS_TOL {
-                return (f64::NAN, f64::NAN, f64::NAN, f64::NAN);
-            }
-            return (
-                canon_zero(m1_la),
-                wrap_lon180(m1_lo),
-                canon_zero(half_a),
-                canon_zero(half_b),
-            );
-        }
-    }
-
-    if nx < 1e-14 {
-        return (f64::NAN, f64::NAN, f64::NAN, f64::NAN);
-    }
-
-    let inv_nx = 1.0 / nx;
-    let u = [c[0] * inv_nx, c[1] * inv_nx, c[2] * inv_nx];
-    let d1t = dot3(u, t1);
-    let d1v = dot3(u, v1);
-    let d2t = dot3(u, t2);
-    let d2v = dot3(u, v2);
-
-    let u1_a = R_MEAN_WGS84 * f_atan2(d1t, d1v);
-    let u2_a = R_MEAN_WGS84 * f_atan2(d2t, d2v);
-    let u1_b = R_MEAN_WGS84 * f_atan2(-d1t, -d1v);
-    let u2_b = R_MEAN_WGS84 * f_atan2(-d2t, -d2v);
-
-    let seeds = if u1_a.abs() + u2_a.abs() <= u1_b.abs() + u2_b.abs() {
-        [(u1_a, u2_a), (u1_b, u2_b)]
-    } else {
-        [(u1_b, u2_b), (u1_a, u2_a)]
-    };
-
-    let mut best: Option<(f64, f64, f64, f64, f64)> = None;
-    for (idx_s, &(u1_0, u2_0)) in seeds.iter().enumerate() {
-        if idx_s == 1 && best.is_some() {
-            break;
-        }
-        if idx_s == 1 && (u1_0.abs() > half_a + 300_000.0 || u2_0.abs() > half_b + 300_000.0) {
-            continue;
-        }
-        let (d_fin, x1la, x1lo, u1_r, u2_r) =
-            intersect_newton_lines(&seg1_full, half_a, &seg2_full, half_b, u1_0, u2_0);
-        if d_fin.is_finite() && d_fin <= INTERSECT_RESIDUAL_MAX_M {
-            let s1_r = u1_r + half_a;
-            let s2_r = u2_r + half_b;
-            if (-SEG_TOL_M..=s12_a + SEG_TOL_M).contains(&s1_r)
-                && (-SEG_TOL_M..=s12_b + SEG_TOL_M).contains(&s2_r)
-            {
-                let s1_c = s1_r.clamp(0.0, s12_a);
-                let s2_c = s2_r.clamp(0.0, s12_b);
-                let cost = u1_r.abs() + u2_r.abs();
-                if best.is_none_or(|b| cost < b.0) {
-                    best = Some((cost, x1la, x1lo, s1_c, s2_c));
-                }
-                if idx_s == 0
-                    && u1_r.abs().max(u2_r.abs()) <= SEG_AMBIG_DIST_M
-                    && half_a.max(half_b) <= 8_500_000.0
-                {
-                    break;
-                }
-            }
-        }
-    }
-
-    match best {
-        Some((_, lat_r, lon_r, s1_c, s2_c)) => (
-            canon_zero(lat_r),
-            wrap_lon180(lon_r),
-            canon_zero(s1_c),
-            canon_zero(s2_c),
-        ),
-        None => (f64::NAN, f64::NAN, f64::NAN, f64::NAN),
-    }
+    single(Segments, [lat1, lon1, lat2, lon2, lat3, lon3, lat4, lon4]).into()
 }
 
-/// Batch WGS84 geodesic intersection (`0-ULP` `scalar == batch == 1T == MT`).
+/// [`geodesic_intersect_scalar`] for lists, with the same results bit for bit, for any number of
+/// threads.
 #[allow(clippy::too_many_arguments)]
 pub fn geodesic_intersect_batch(
     lat1: &[f64],
@@ -410,60 +72,16 @@ pub fn geodesic_intersect_batch(
     out_s2: &mut [f64],
     opts: ExecOpts,
 ) {
-    let n = lat1
-        .len()
-        .min(lon1.len())
-        .min(azi1.len())
-        .min(lat2.len())
-        .min(lon2.len())
-        .min(azi2.len())
-        .min(out_lat.len())
-        .min(out_lon.len())
-        .min(out_s1.len())
-        .min(out_s2.len());
-    if n == 0 {
-        return;
-    }
-
-    run_with_opts(n, opts, |is_par, nt| {
-        #[cfg(feature = "rayon")]
-        if is_par {
-            use rayon::prelude::*;
-            let tile = (n / (4 * nt.max(1))).clamp(16, 512).div_ceil(8) * 8;
-            out_lat[..n]
-                .par_chunks_mut(tile)
-                .zip(out_lon[..n].par_chunks_mut(tile))
-                .zip(out_s1[..n].par_chunks_mut(tile))
-                .zip(out_s2[..n].par_chunks_mut(tile))
-                .enumerate()
-                .for_each(|(c, (((la_blk, lo_blk), s1_blk), s2_blk))| {
-                    let base = c * tile;
-                    for j in 0..la_blk.len() {
-                        let i = base + j;
-                        let (la, lo, s1, s2) = geodesic_intersect_scalar(
-                            lat1[i], lon1[i], azi1[i], lat2[i], lon2[i], azi2[i],
-                        );
-                        la_blk[j] = la;
-                        lo_blk[j] = lo;
-                        s1_blk[j] = s1;
-                        s2_blk[j] = s2;
-                    }
-                });
-            return;
-        }
-        let _ = (is_par, nt);
-        for i in 0..n {
-            let (la, lo, s1, s2) =
-                geodesic_intersect_scalar(lat1[i], lon1[i], azi1[i], lat2[i], lon2[i], azi2[i]);
-            out_lat[i] = la;
-            out_lon[i] = lo;
-            out_s1[i] = s1;
-            out_s2[i] = s2;
-        }
-    });
+    map(
+        Nearest,
+        [lat1, lon1, azi1, lat2, lon2, azi2],
+        [out_lat, out_lon, out_s1, out_s2],
+        opts,
+    );
 }
 
-/// Batch finite WGS84 geodesic segment intersection (`0-ULP` `scalar == batch == 1T == MT`).
+/// [`geodesic_segment_intersect_scalar`] for lists, with the same results bit for bit, for any number
+/// of threads.
 #[allow(clippy::too_many_arguments)]
 pub fn geodesic_segment_intersect_batch(
     lat1: &[f64],
@@ -480,60 +98,12 @@ pub fn geodesic_segment_intersect_batch(
     out_s2: &mut [f64],
     opts: ExecOpts,
 ) {
-    let n = lat1
-        .len()
-        .min(lon1.len())
-        .min(lat2.len())
-        .min(lon2.len())
-        .min(lat3.len())
-        .min(lon3.len())
-        .min(lat4.len())
-        .min(lon4.len())
-        .min(out_lat.len())
-        .min(out_lon.len())
-        .min(out_s1.len())
-        .min(out_s2.len());
-    if n == 0 {
-        return;
-    }
-
-    run_with_opts(n, opts, |is_par, nt| {
-        #[cfg(feature = "rayon")]
-        if is_par {
-            use rayon::prelude::*;
-            let tile = (n / (4 * nt.max(1))).clamp(16, 512).div_ceil(8) * 8;
-            out_lat[..n]
-                .par_chunks_mut(tile)
-                .zip(out_lon[..n].par_chunks_mut(tile))
-                .zip(out_s1[..n].par_chunks_mut(tile))
-                .zip(out_s2[..n].par_chunks_mut(tile))
-                .enumerate()
-                .for_each(|(c, (((la_blk, lo_blk), s1_blk), s2_blk))| {
-                    let base = c * tile;
-                    for j in 0..la_blk.len() {
-                        let i = base + j;
-                        let (la, lo, s1, s2) = geodesic_segment_intersect_scalar(
-                            lat1[i], lon1[i], lat2[i], lon2[i], lat3[i], lon3[i], lat4[i], lon4[i],
-                        );
-                        la_blk[j] = la;
-                        lo_blk[j] = lo;
-                        s1_blk[j] = s1;
-                        s2_blk[j] = s2;
-                    }
-                });
-            return;
-        }
-        let _ = (is_par, nt);
-        for i in 0..n {
-            let (la, lo, s1, s2) = geodesic_segment_intersect_scalar(
-                lat1[i], lon1[i], lat2[i], lon2[i], lat3[i], lon3[i], lat4[i], lon4[i],
-            );
-            out_lat[i] = la;
-            out_lon[i] = lo;
-            out_s1[i] = s1;
-            out_s2[i] = s2;
-        }
-    });
+    segment_crossings(
+        Geodesics,
+        [lat1, lon1, lat2, lon2, lat3, lon3, lat4, lon4],
+        [out_lat, out_lon, out_s1, out_s2],
+        opts,
+    );
 }
 
 #[cfg(test)]
@@ -542,7 +112,9 @@ mod tests {
     use std::{vec, vec::Vec};
 
     use super::*;
-    use crate::geodesic::scalar::geodesic_direct_scalar;
+    use crate::geodesic::scalar::{
+        geodesic_direct_scalar, geodesic_distance_scalar, geodesic_inverse_scalar,
+    };
 
     struct SplitMix64(u64);
     impl SplitMix64 {

@@ -1,0 +1,76 @@
+-- The curve with the points over ∞ is compact: a bound that exists locally exists for all points of the surface.
+from crossings.Capture use near_root
+from crossings.Chart use Curve
+from crossings.Choices use PoleDiscs, ZeroDiscs, pole_fits
+from crossings.Compactness use compact_bound, square_root
+from crossings.Compass use Four
+from crossings.Crithole use Fits
+from crossings.Fourpoints use pole_all
+from crossings.Geom use Pt
+unfoldable from crossings.Geom use Close
+from crossings.Infinity use Infinity
+from crossings.Invert use near_deriv
+from crossings.Model use Shape, bb, dd, qq, qq_deriv, ww
+from crossings.Polediscs use close_of
+from crossings.Solutions use into, out_of
+unfoldable from crossings.Solutions use Surface
+from crossings.Zeros use ZeroPoint
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use mul-pos
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Basic.Complex.Basic use ℂ
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Prelude.Base use -◌, Mere, ap, ap₂, by_em, max, min, obtain, obtain₂, or_elim, prf, refl, subst, sym, ∃, ∃₂, ◌*◌, ◌-◌, ◌<◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, terms
+
+-- body
+mod _ (M : Shape) where
+  -- Local bounds at the two points over c₀ give a bound for all points over a neighbourhood of c₀.
+  pub over : (Q : ℝ → Pt → Type 0) ⦃mQ : (K : ℝ) (p : Pt) → Mere (Q K p)⦄ → ((K K' : ℝ) (p : Pt) → K ≤ K' → Q K p → Q K' p) → (c₀ v₀ : ℂ) → v₀ * v₀ ≡ qq M c₀
+      → (∃₂ λ (K δ : ℝ). 𝟘 < δ × ((z : Pt) → z ∈ Surface M → Close δ (c₀, v₀) z → Q K z))
+      → (∃₂ λ (K δ : ℝ). 𝟘 < δ × ((z : Pt) → z ∈ Surface M → Close δ (c₀, - v₀) z → Q K z))
+      → ∃₂ λ (K δ : ℝ). 𝟘 < δ × ((c : ℂ) → ‖ c - c₀ ‖ < δ → (z : Pt) → z ∈ Surface M → z.0 ≡ c → Q K z)
+  over Q mono c₀ v₀ r l₁ l₂ =
+      obtain₂ l₁ λ K₁ δ₁ h₁. obtain₂ l₂ λ K₂ δ₂ h₂.
+        let m = min δ₁ δ₂ in
+        let m0 : 𝟘 < m = by_real （ h₁.0 ， h₂.0 ） (reify reals) tt in
+        obtain (near_deriv (qq_deriv M c₀) (m * m) (mul-pos m0 m0)) λ δ h.
+          ∣ (max K₁ K₂, ∣ (min δ m, (by_real （ h.0 ， m0 ） (reify reals) tt, λ c l z mz e.
+              let g : ‖ z.1 * z.1 - v₀ * v₀ ‖ < m * m = by_real （ h.1 c (by_real l (reify reals) tt) ， ap₂ (λ (a b : ℂ). ‖ a - b ‖) ((out_of M mz).0 ∙ ap (qq M) e) r ） (reify reals) tt in
+              let l' : ‖ z.0 - c₀ ‖ < m = subst (λ (o : ℂ). ‖ o - c₀ ‖ < m) (sym e) (by_real l (reify reals) tt) in
+              or_elim (near_root z.1 v₀ m m0 g)
+                (λ a. mono K₁ (max K₁ K₂) z (by_real tt (reify reals) tt) (h₁.1 z mz (close_of (by_real l' (reify reals) tt) (by_real a (reify reals) tt))))
+                (λ a. mono K₂ (max K₁ K₂) z (by_real tt (reify reals) tt) (h₂.1 z mz (close_of (by_real l' (reify reals) tt) (by_real a (reify reals) tt)))))) ∣₁) ∣₁
+
+mod _ (M : Shape) (Z : ZeroDiscs M) (D : PoleDiscs M) (I : Infinity M) where
+  taken : (Q : ℝ → Pt → Type 0) ⦃mQ : (K : ℝ) (p : Pt) → Mere (Q K p)⦄ {p : Pt} {d : ℝ} {χ : ℂ → Pt} → Fits M p d χ → (∃₂ λ (K δ : ℝ). 𝟘 < δ × ((x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < δ → Q K (χ x)))
+      → ∃₂ λ (K δ : ℝ). 𝟘 < δ × ((z : Pt) → z ∈ Surface M → Close δ p z → Q K z)
+  taken Q F h =
+      obtain₂ h λ K δ k. obtain (F.takes δ k.0) λ δ' t. ∣ (K, ∣ (δ', (t.0, λ z m c. obtain (t.1 z m c) λ x u. subst (Q K) u.2 (k.1 x u.0 u.1))) ∣₁) ∣₁
+
+  pub cover : (Q : ℝ → Pt → Type 0) ⦃mQ : (K : ℝ) (p : Pt) → Mere (Q K p)⦄ → ((K K' : ℝ) (p : Pt) → K ≤ K' → Q K p → Q K' p)
+      → ((y : Pt) → y ∈ Surface M → ∃₂ λ (K δ : ℝ). 𝟘 < δ × ((z : Pt) → z ∈ Surface M → Close δ y z → Q K z))
+      → ((i : ZeroPoint M) → ∃₂ λ (K δ : ℝ). 𝟘 < δ × ((x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < δ → Q K (Z.χ i x)))
+      → ((i : I.Tip.carrier) → ∃₂ λ (K δ : ℝ). 𝟘 < δ × ((x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < δ → Q K (I.χ i x)))
+      → ((P : Four) → ∃₂ λ (K δ : ℝ). 𝟘 < δ × ((x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < δ → Q K (D.Ψ P x)))
+      → ((n : I.End) → ∃₂ λ (K δ : ℝ). 𝟘 < δ × ((x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < δ → Q K (I.Ω n x)))
+      → ∃ λ (K : ℝ). (y : Pt) → y ∈ Surface M → Q K y
+  cover Q mono hy hz ht hp he =
+      let local : (p : Pt) → Curve M p → ∃₂ λ (K δ : ℝ). 𝟘 < δ × ((z : Pt) → z ∈ Surface M → Close δ p z → Q K z) = λ p cp.
+            by_em (ww M p.0 * bb M p.0 ≡ 𝟘)
+              (λ z. let i : ZeroPoint M = (p, prf (cp, z)) in taken Q (Z.fits i) (hz i))
+              (λ n. by_em (dd M p.0 ≡ 𝟘)
+                (λ d. obtain (pole_all M p cp d) λ P e. subst (λ (o : Pt). ∃₂ λ (K δ : ℝ). 𝟘 < δ × ((z : Pt) → z ∈ Surface M → Close δ o z → Q K z)) (sym e) (taken Q (pole_fits M D P) (hp P)))
+                (λ nd. hy p (into M (cp, (λ w. n (ap (λ (z : ℂ). z * bb M p.0) w ∙ (let a = bb M p.0 in let q : 𝟘 * a ≡ 𝟘 = by_ring (reify terms) tt in q))),
+                  (λ b. n (ap (λ (z : ℂ). ww M p.0 * z) b ∙ (let a = ww M p.0 in let q : a * 𝟘 ≡ 𝟘 = by_ring (reify terms) tt in q))), nd)))) in
+      obtain₂ (I.outer Q mono ht he) λ K₀ B hB.
+        obtain (compact_bound B (λ K c. (z : Pt) → z ∈ Surface M → z.0 ≡ c → Q K z) (λ K K' c l h z m e. mono K K' z l (h z m e))
+            (λ c₀ _. obtain (square_root (qq M c₀)) λ v₀ r.
+              over M Q mono c₀ v₀ r (local (c₀, v₀) r) (local (c₀, - v₀) ((let q : - v₀ * - v₀ ≡ v₀ * v₀ = by_ring (reify terms) tt in q) ∙ r)))) λ K₁ h.
+          ∣ (max K₀ K₁, λ y my. by_em (B < ‖ y.0 ‖)
+              (λ l. mono K₀ (max K₀ K₁) y (by_real tt (reify reals) tt) (hB y my l))
+              (λ n. mono K₁ (max K₀ K₁) y (by_real tt (reify reals) tt) (h y.0 (by_real n (reify reals) tt) y my refl))) ∣₁

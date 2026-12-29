@@ -1,0 +1,121 @@
+-- Polygons between good values of ξ, which avoid the bad values, and their action on lists of points.
+unfoldable from crossings.Avoid use Bad
+from crossings.Bigstep use Free, bigstep, value_in
+from crossings.Few use bad_countable
+from crossings.Geom use Geom, Pt
+from crossings.Lift use follows, straight
+unfoldable from crossings.Lift use Lift, Seg
+from crossings.Polygon use Car, avoids_append, avoids_back, car_append, car_back, car_end, car_out, total_append, total_back
+unfoldable from crossings.Polygon use Avoids, back, total
+from crossings.Reached use Value
+from crossings.Runner use dodge
+from crossings.Spread use spread
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Analysis.Normed.Group.Basic use norm-add-le, norm-sub-le, norm-zero, norm_nonneg
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_refl, lt_of_lt_of_le
+from mathlib.Prelude.Base use -◌, ap, ap₂, min, obtain, obtain₂, subst, sym, ℕ, ∃, ∃₂, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, terms
+from mathlib.SolverAdapter.Casts use push_cast
+from mathlib.SolverAdapter.Shut use marked
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use subst₂
+
+-- body
+mod _ (S : Geom) where
+  -- One polygon from ξ to ξ' avoids the bad values and carries the first n points of y to those of z.
+  abbrev pub Goes : ℂ → ℂ → ℕ → (ℕ → Pt) → (ℕ → Pt) → Type 0
+  Goes ξ ξ' n y z = ∃ λ (hs : List ℂ). Avoids (Bad S) ξ hs × ξ + total hs ≡ ξ' × ((j : ℕ) → j < n → Car S hs (y j) (z j))
+
+  pub goes_then : {ξ ξ' ξ'' : ℂ} {n : ℕ} {y z u : ℕ → Pt} → Goes ξ ξ' n y z → Goes ξ' ξ'' n z u → Goes ξ ξ'' n y u
+  goes_then {ξ} g g' =
+      obtain g λ hs h. obtain g' λ hs' h'.
+        ∣ (hs ++ hs', (avoids_append (Bad S) ξ hs hs' h.0 (subst (λ (k : ℂ). Avoids (Bad S) k hs') (sym h.1) h'.0),
+            ap (λ (k : ℂ). ξ + k) (total_append hs hs') ∙ (let a = total hs in let b = total hs' in let q : ξ + (a + b) ≡ ξ + a + b = by_ring (reify terms) tt in q) ∙ ap (λ (k : ℂ). k + total hs') h.1 ∙ h'.1,
+            λ j l. car_append S hs hs' (h.2 j l) (h'.2 j l))) ∣₁
+
+  pub goes_back : {ξ ξ' : ℂ} {n : ℕ} {y z : ℕ → Pt} → Goes ξ ξ' n y z → Goes ξ' ξ n z y
+  goes_back {ξ} g =
+      obtain g λ hs h.
+        ∣ (back hs, (subst (λ (k : ℂ). Avoids (Bad S) k (back hs)) h.1 (avoids_back (Bad S) ξ hs h.0),
+            ap₂ (λ (a b : ℂ). a + b) (sym h.1) (total_back hs) ∙ (let a = total hs in let q : ξ + a + - a ≡ ξ = by_ring (reify terms) tt in q),
+            λ j l. car_back S hs (h.2 j l))) ∣₁
+
+  pub goes_less : {ξ ξ' : ℂ} {n m : ℕ} {y z : ℕ → Pt} → m ≤ n → Goes ξ ξ' n y z → Goes ξ ξ' m y z
+  goes_less l g = obtain g λ hs h. ∣ (hs, (h.0, h.1, λ j k. h.2 j (lt_of_lt_of_le k l))) ∣₁
+
+  pub free_value : {p : Pt} {ξ : ℂ} → Value S p ξ → Free S (Bad S) ξ p
+  free_value {p} {ξ} v =
+      ∣ (𝟘, (subst (Value S p) (let q : ξ ≡ 𝟘 + ξ = by_ring (reify terms) tt in q) v, λ b m. subst (λ (z : ℂ). z ∈ Bad S) (let q : b ≡ b - 𝟘 = by_ring (reify terms) tt in q) m)) ∣₁
+
+  -- From p₀ with the good value ξ₀ all points near p with good values are reached.
+  mod _ (p₀ : Pt) (ξ₀ : ℂ) (n₀ : ξ₀ ∈ Bad S → ⊥) where
+    abbrev Open : Pt → ℂ → Type 0
+    Open p ξ = ∃₂ λ (f : ℂ → Pt) (ε : ℝ). 𝟘 < ε × S.Sec f ε p × ((h : ℂ) → ‖ h ‖ < ε → (ξ + h ∈ Bad S → ⊥) → ∃ λ (hs : List ℂ). Avoids (Bad S) ξ₀ hs × ξ₀ + total hs ≡ ξ + h × Car S hs p₀ (f h))
+
+    open_moves : {f : ℂ → Pt} {ε : ℝ} {p : Pt} {ξ a b : ℂ} → S.Sec f ε p → # 8 * ‖ a ‖ < ε → # 8 * ‖ b ‖ < ε → Open (f a) (ξ + a) → Open (f b) (ξ + b)
+    open_moves {f} {ε} {p} {ξ} {a} {b} F la lb o =
+        let na = norm_nonneg a in let nb = norm_nonneg b in
+        let ε0 : 𝟘 < ε = by_real （ la ， na ） (reify reals) tt in
+        let aε : ‖ a ‖ < ε = by_real （ la ， na ） (reify reals) tt in let bε : ‖ b ‖ < ε = by_real （ lb ， nb ） (reify reals) tt in
+        obtain₂ o λ f₁ ε₁ h₁. obtain (dodge (Bad S) (bad_countable S) (ξ + a) (min ε₁ (ε / # 8)) (by_real （ h₁.0 ， ε0 ） (reify reals) tt)) λ u hu.
+          let lu : # 8 * ‖ u ‖ < ε = by_real hu.0 (reify reals) tt in
+          obtain (h₁.2 u (by_real hu.0 (reify reals) tt) hu.1) λ hs H.
+            let e₁ : f₁ u ≡ f (a + u) = S.agree h₁.1 (S.shift a F aε) (by_real hu.0 (reify reals) tt) (by_real （ lu ， la ， ε0 ） (reify reals) tt) in
+            ∣ ((λ k. f (b + k)), ∣ (ε / # 8, (by_real ε0 (reify reals) tt, S.less (S.shift b F bε) (by_real （ lb ， ε0 ） (reify reals) tt), λ h lh nh.
+                let k = ξ + a + u in let d = b + h - (a + u) in
+                let ekd : k + d ≡ ξ + b + h = by_ring (reify terms) tt in
+                let lau : ‖ a + u ‖ < # 2 * ε / # 8 = by_real （ norm-add-le a u ， la ， lu ） (reify reals) tt in
+                let ld : ‖ d ‖ < # 4 * ε / # 8 = by_real （ norm-sub-le (b + h) (a + u) ， norm-add-le b h ， lb ， lh ， lau ） (reify reals) tt in
+                obtain S.bound λ c hc. obtain (bigstep S (Bad S) (bad_countable S) k d hu.1 (λ m. nh (subst (λ (z : ℂ). z ∈ Bad S) ekd m)) c (ε / # 8) hc.0 (by_real ε0 (reify reals) tt)) λ hs' H'.
+                  ∣ (hs ++ hs', (avoids_append (Bad S) ξ₀ hs hs' H.0 (subst (λ (z : ℂ). Avoids (Bad S) z hs') (sym H.1) H'.0),
+                      ap (λ (z : ℂ). ξ₀ + z) (total_append hs hs') ∙ (let x = total hs in let y = total hs' in let q : ξ₀ + (x + y) ≡ ξ₀ + x + y = by_ring (reify terms) tt in q) ∙ ap₂ (λ (x y : ℂ). x + y) H.1 H'.1 ∙ ekd,
+                      car_append S hs hs' (subst (Car S hs p₀) e₁ H.2)
+                        (subst (λ (z : ℂ). Car S hs' (f (a + u)) (f z)) (let q : a + u + d ≡ b + h = by_ring (reify terms) tt in q)
+                          (H'.2 (λ y. f (a + u + y)) (ε - ‖ a + u ‖) (f (a + u)) (S.shift (a + u) F (by_real （ lau ， ε0 ） (reify reals) tt)) (by_real （ lau ， ld ， ε0 ） (reify reals) tt))))) ∣₁)) ∣₁) ∣₁
+
+    open_seg : {h : ℂ} {p p' : Pt} {ξ : ℂ} → Seg S h p p' → Open p ξ → Open p' (ξ + h)
+    unfolding Seg Lift
+    open_seg {h} {p} {p'} {ξ} s l =
+        obtain s λ P k.
+          subst₂ Open k.2 (let q : ξ + ↑ℂ 𝟙 * h ≡ ξ + h = marked (simp push_cast (by_ring (reify terms) tt)) in q)
+            (spread 𝟙 (λ t. Open (P t) (ξ + ↑ℂ t * h))
+              (subst₂ Open (sym k.1) (let q : ξ ≡ ξ + ↑ℂ 𝟘 * h = marked (simp push_cast (by_ring (reify terms) tt)) in q) l)
+              (λ t t0 t1. obtain₂ (k.0 t t0 t1) λ ε f F.
+                obtain (follows S (straight S h 𝟙) k.0 t t0 t1 F.0 F.1 (ε / # 8) (by_real F.0 (reify reals) tt)) λ δ hδ.
+                  ∣ (δ, (hδ.0, λ u v u0 u1 v0 v1 du dv lu.
+                      let x = hδ.1 u u0 u1 du in let y = hδ.1 v v0 v1 dv in
+                      let e : (w : ℂ) → ξ + ↑ℂ t * h + (w - ↑ℂ t * h) ≡ ξ + w = λ w. (let o = ↑ℂ t * h in let q : ξ + o + (w - o) ≡ ξ + w = by_ring (reify terms) tt in q) in
+                      subst₂ Open (sym y.1) (e (↑ℂ v * h))
+                        (open_moves F.1 (by_real x.0 (reify reals) tt) (by_real y.0 (reify reals) tt) (subst₂ Open x.1 (sym (e (↑ℂ u * h))) lu)))) ∣₁)
+              𝟙 (by_real tt (reify reals) tt) (le_refl 𝟙))
+
+    open_car : (hs : List ℂ) {p p' : Pt} {ξ : ℂ} → Car S hs p p' → Open p ξ → Open p' (ξ + total hs)
+    unfolding total
+    open_car [] {ξ = ξ} c l = subst₂ Open (car_end S c) (let q : ξ ≡ ξ + 𝟘 = by_ring (reify terms) tt in q) l
+    open_car (h ∷ hs) {p' = p'} {ξ} c l =
+        obtain (car_out S c) λ o k. subst (Open p') (let x = total hs in let q : ξ + h + x ≡ ξ + (h + x) = by_ring (reify terms) tt in q) (open_car hs k.1 (open_seg k.0 l))
+
+    open_start : p₀ ∈ S.Y → Open p₀ ξ₀
+    open_start m =
+        obtain₂ (S.box p₀ m) λ ε f k. obtain S.bound λ c hc.
+          ∣ (f, ∣ (ε / # 2, (by_real k.0 (reify reals) tt, S.less k.1 (by_real k.0 (reify reals) tt), λ h lh nh.
+              obtain (bigstep S (Bad S) (bad_countable S) ξ₀ h n₀ nh c (ε / # 2) hc.0 (by_real k.0 (reify reals) tt)) λ hs H.
+                ∣ (hs, (H.0, ap (λ (z : ℂ). ξ₀ + z) H.1, H.2 f ε p₀ k.1 (by_real lh (reify reals) tt))) ∣₁)) ∣₁) ∣₁
+
+  -- One point: every branch at ξ is carried to every branch at ξ'.
+  pub one_point : {p p' : Pt} {ξ ξ' : ℂ} → (ξ ∈ Bad S → ⊥) → (ξ' ∈ Bad S → ⊥) → Value S p ξ → Value S p' ξ' → ∃ λ (hs : List ℂ). Avoids (Bad S) ξ hs × ξ + total hs ≡ ξ' × Car S hs p p'
+  one_point {p} {p'} {ξ} {ξ'} n n' v v' =
+      obtain v λ ls a. obtain v' λ bs b.
+        let e : ξ + total (back ls ++ bs) ≡ ξ' = ap (λ (z : ℂ). ξ + z) (total_append (back ls) bs ∙ ap₂ (λ (x y : ℂ). x + y) (total_back ls ∙ ap (λ (x : ℂ). - x) a.1) b.1) ∙ (let q : ξ + (- ξ + ξ') ≡ ξ' = by_ring (reify terms) tt in q) in
+        obtain₂ (subst (Open p ξ n p') e (open_car p ξ n (back ls ++ bs) (car_append S (back ls) bs (car_back S ls a.0) b.0) (open_start p ξ n (value_in S v)))) λ f ε k.
+          let z : ξ' + 𝟘 ≡ ξ' = by_ring (reify terms) tt in
+          obtain (k.2 𝟘 (by_real （ k.0 ， norm-zero {E = ℂ} ） (reify reals) tt) (λ m. n' (subst (λ (y : ℂ). y ∈ Bad S) z m))) λ hs H.
+            ∣ (hs, (H.0, H.1 ∙ z, subst (Car S hs p) (S.starts k.1) H.2)) ∣₁

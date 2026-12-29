@@ -1,0 +1,134 @@
+-- The bounds for all pairs of points hold for 0 < ω < 2π, if the latitudes are not opposite to each other. The values for ω > π are reflections of those for
+-- ω < π, and the case ω = π is a limit.
+from crossings.Allpairs use lam_low, lam₂, lam₃, lam₄, rest_all
+from crossings.Chord use root_le
+from crossings.Derivatives use Weight
+from crossings.Latitudes use Latitudes, cosine_low, product_top
+from crossings.Reduction use eps, tiny
+unfoldable from crossings.Reduction use full, rest
+from crossings.Sizes use inverse_low
+from crossings.Turn use D_g₁, D_g₃, flip_cosine, flip₁, flip₂, flip₃, flip₄, inside, inside_pi
+unfoldable from crossings.Turn use cosine, g₁, g₂, g₃, g₄
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Defs use mul-inv_cancel₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs-eq-zero, abs-neg, abs_nonneg, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use inv-pos, mul-pos, mul_nonneg
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use Set
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use lt-or-ge
+from mathlib.Order.Defs.PartialOrder use le_antisymm, le_of_lt, le_refl, ne_of_gt, ne_of_lt
+from mathlib.Prelude.Base use -◌, ap, or_elim, subst, sym, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌⁻¹, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use ◌✕◌
+from mathlib.Topology.Defs.Filter use ContinuousAt
+from mathlib.Topology.Order.DenselyOrdered use closure-Ioo
+mod ContinuousAt where
+  pub from mathlib.Topology.Algebra.Group.Defs.ContinuousAt use sub
+  pub from mathlib.Topology.Algebra.Monoid.Defs.ContinuousAt use mul
+  pub from mathlib.Topology.Algebra.Order.Group.ContinuousAt use abs
+  pub from mathlib.Topology.Continuous.ContinuousAt use const
+  pub from mathlib.Topology.ContinuousOn.ContinuousAt use continuous_within_at
+mod ContinuousWithinAt where
+  pub from mathlib.Topology.Order.OrderClosed.ContinuousWithinAt use closure-le
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use continuous_at
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, neg-one-le-cos
+  pub from mathlib.Analysis.Real.Sqrt.Real use mul_self_sqrt, sqrt-pos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use cos-pi, pi-pos
+mod Set where
+  pub from mathlib.Order.Interval.Set.Defs.Set use Ioo, mem-Icc, mem-Ioo
+
+-- body
+pub at_end : (F G : ℝ → ℝ) (p q : ℝ) → p < q → ContinuousAt F q → ContinuousAt G q → ((y : ℝ) → p < y → y < q → F y ≤ G y) → F q ≤ G q
+at_end F G p q l cF cG h =
+    ContinuousWithinAt.closure-le {s = Set.Ioo p q}
+      (subst (λ (s : Set ℝ). q ∈ s) (sym (closure-Ioo (ne_of_lt l))) (Set.mem-Icc.1 (le_of_lt l, le_refl q)))
+      (ContinuousAt.continuous_within_at cF) (ContinuousAt.continuous_within_at cG) λ y m. let i = Set.mem-Ioo.0 m in h y i.0 i.1
+
+-- β < 1 unless both latitudes are 0.
+pub beta_small : (P : Latitudes) → P.s + P.t ≢ 𝟘 → P.β < 𝟙
+beta_small P ne =
+    let s = P.s in let t = P.t in let b = P.β * P.β in
+    or_elim (lt-or-ge P.β 𝟙) (λ l. l) λ g.
+      let b1 : 𝟙 ≤ b = by_real （ (let q : 𝟘 ≤ P.β - 𝟙 = by_real g (reify reals) tt in q) ✕ (let q : 𝟘 ≤ P.β - 𝟙 = by_real g (reify reals) tt in q) ， g ） (reify reals) tt in
+      let p0 : ∣ s * t ∣ ≤ 𝟘 = by_real （ product_top P ， b1 ） (reify reals) tt in
+      let st : s * t ≡ 𝟘 = abs-eq-zero.0 (le_antisymm p0 (abs_nonneg _)) in
+      let q0 : 𝟘 < (s + t) * (s + t) = or_elim (lt-or-ge 𝟘 (s + t)) (λ l. mul-pos l l)
+            (λ l. let m : 𝟘 < - (s + t) = by_real （ l ， ne ） (reify reals) tt in by_real (m ✕ m) (reify reals) tt) in
+      by_real （ P.is ， (let q : 𝟘 ≤ b - 𝟙 = by_real b1 (reify reals) tt in q) ✕ (let q : 𝟘 ≤ b - 𝟙 = by_real b1 (reify reals) tt in q) ， b1 ， ap (λ (r : ℝ). r * (s * t)) st ， st ， q0 ） (reify reals) tt
+
+mod _ {f : ℝ} (f0 : 𝟘 < f) (f1 : f ≤ 𝟙 / # 290) (P : Latitudes) (ne : P.s + P.t ≢ 𝟘) where
+  abbrev W : Weight (eps f) (tiny f)
+  W = full f0 f1
+
+  small : P.β < 𝟙
+  small = beta_small P ne
+
+  left : {ω κ i M : ℝ} → 𝟘 < ω → ω < π → 𝟘 < κ → # 2 * (κ * κ) ≡ 𝟙 + cosine P ω → κ * i ≡ 𝟙 → 𝟙 ≤ M → P.β * i ≤ M → ((# 9 / # 10 ≤ 𝟙 - g₁ P W ω × ∣ g₂ P W ω ∣ ≤ # 163 / # 100 * M * (𝟙 - g₁ P W ω) × ∣ g₃ P W ω ∣ ≤ # 44 / # 10 * (M * M) * (𝟙 - g₁ P W ω) × ∣ g₄ P W ω ∣ ≤ # 33 / # 2 * (M * M * M) * (𝟙 - g₁ P W ω))
+        × ∣ g₂ P (rest f0 f1) ω ∣ ≤ M / # 90 * (𝟙 - g₁ P W ω))
+  left a b k0 kk ki M1 Mi =
+      ((lam_low f0 f1 P small a b k0 kk ki M1 Mi, lam₂ f0 f1 P small a b k0 kk ki M1 Mi, lam₃ f0 f1 P small a b k0 kk ki M1 Mi, lam₄ f0 f1 P small a b k0 kk ki M1 Mi), rest_all f0 f1 P small a b k0 kk ki M1 Mi)
+
+  zero : {x y : ℝ} → x ≡ - x → 𝟘 ≤ y → ∣ x ∣ ≤ y
+  zero e y0 = by_real （ e ， y0 ） (reify reals) tt
+
+  half_turn : # 2 * π - π ≡ π
+  half_turn = by_real tt (reify reals) tt
+
+  middle : {κ i M : ℝ} → 𝟘 < κ → # 2 * (κ * κ) ≡ 𝟙 + cosine P π → κ * i ≡ 𝟙 → 𝟙 ≤ M → P.β * i ≤ M → ((# 9 / # 10 ≤ 𝟙 - g₁ P W π × ∣ g₂ P W π ∣ ≤ # 163 / # 100 * M * (𝟙 - g₁ P W π) × ∣ g₃ P W π ∣ ≤ # 44 / # 10 * (M * M) * (𝟙 - g₁ P W π) × ∣ g₄ P W π ∣ ≤ # 33 / # 2 * (M * M * M) * (𝟙 - g₁ P W π))
+        × ∣ g₂ P (rest f0 f1) π ∣ ≤ M / # 90 * (𝟙 - g₁ P W π))
+  middle {κ} {i} {M} k0 kk ki M1 Mi =
+      let o = inside_pi P ne in
+      let c₁ : ContinuousAt (g₁ P W) π = HasDerivAt.continuous_at (D_g₁ P W o) in
+      let c₃ : ContinuousAt (g₃ P W) π = HasDerivAt.continuous_at (D_g₃ P W o) in
+      let cl : ContinuousAt (λ (ω : ℝ). 𝟙 - g₁ P W ω) π = ContinuousAt.sub ContinuousAt.const c₁ in
+      -- the scale M serves for all smaller ω as well
+      let scale : (y : ℝ) → 𝟘 < y → y < π → ((# 9 / # 10 ≤ 𝟙 - g₁ P W y × ∣ g₂ P W y ∣ ≤ # 163 / # 100 * M * (𝟙 - g₁ P W y) × ∣ g₃ P W y ∣ ≤ # 44 / # 10 * (M * M) * (𝟙 - g₁ P W y) × ∣ g₄ P W y ∣ ≤ # 33 / # 2 * (M * M * M) * (𝟙 - g₁ P W y))
+        × ∣ g₂ P (rest f0 f1) y ∣ ≤ M / # 90 * (𝟙 - g₁ P W y)) = λ y a b.
+            let i0 = inverse_low o.0.0 o.0.1 k0 kk ki in
+            let κ' = √ ((𝟙 + cosine P y) / # 2) in
+            let lo : - 𝟙 < cosine P y = cosine_low P (inside P a b) in
+            let up : cosine P π ≤ cosine P y = unfold cosine in (by_real （ ap (λ (r : ℝ). P.β * P.β * r) Real.cos-pi ， (let q : 𝟘 ≤ 𝟙 + Real.cos y = by_real (Real.neg-one-le-cos y) (reify reals) tt in q) ✕ (let q : 𝟘 ≤ P.β * P.β = by_real tt (reify reals) tt in q) ） (reify reals) tt) in
+            let h0 : 𝟘 < (𝟙 + cosine P y) / # 2 = by_real lo (reify reals) tt in
+            let k0' : 𝟘 < κ' = Real.sqrt-pos.1 h0 in
+            let kk' : # 2 * (κ' * κ') ≡ 𝟙 + cosine P y = by_real (Real.mul_self_sqrt (le_of_lt h0)) (reify reals) tt in
+            let ki' : κ' * κ' ⁻¹ ≡ 𝟙 = mul-inv_cancel₀ (ne_of_gt k0') in
+            let i0' : 𝟘 < κ' ⁻¹ = inv-pos.1 k0' in
+            let le : κ ≤ κ' = root_le κ κ' (le_of_lt k0') (by_real （ kk ， kk' ， up ） (reify reals) tt) in
+            let ii : κ' ⁻¹ ≤ i = by_real （ (let q : 𝟘 ≤ κ' - κ = by_real le (reify reals) tt in q) ✕ le_of_lt i0 ✕ le_of_lt i0' ， ap (λ (r : ℝ). r * i) ki' ， ap (λ (r : ℝ). r * κ' ⁻¹) ki ） (reify reals) tt in
+            left a b k0' kk' ki' M1 (by_real （ Mi ， le_of_lt P.β0 ✕ (let q : 𝟘 ≤ i - κ' ⁻¹ = by_real ii (reify reals) tt in q) ） (reify reals) tt) in
+      let l9 : # 9 / # 10 ≤ 𝟙 - g₁ P W π = at_end (λ ω. # 9 / # 10) (λ ω. 𝟙 - g₁ P W ω) 𝟘 π Real.pi-pos ContinuousAt.const cl (λ y a b. (scale y a b).0.0) in
+      let l0 : 𝟘 ≤ 𝟙 - g₁ P W π = by_real l9 (reify reals) tt in let M0 : 𝟘 ≤ M = by_real M1 (reify reals) tt in
+      let z₂ : g₂ P W π ≡ - g₂ P W π = ap (g₂ P W) (sym half_turn) ∙ flip₂ P W π in
+      let z₄ : g₄ P W π ≡ - g₄ P W π = ap (g₄ P W) (sym half_turn) ∙ flip₄ P W π in
+      let zr : g₂ P (rest f0 f1) π ≡ - g₂ P (rest f0 f1) π = ap (g₂ P (rest f0 f1)) (sym half_turn) ∙ flip₂ P (rest f0 f1) π in
+      ((l9, zero z₂ (by_real (M0 ✕ l0) (reify reals) tt),
+       at_end (λ ω. ∣ g₃ P W ω ∣) (λ ω. # 44 / # 10 * (M * M) * (𝟙 - g₁ P W ω)) 𝟘 π Real.pi-pos (ContinuousAt.abs c₃) (ContinuousAt.mul ContinuousAt.const cl) (λ y a b. (scale y a b).0.2),
+       zero z₄ (by_real ((mul_nonneg (mul_nonneg M0 M0) M0) ✕ l0) (reify reals) tt)), zero zr (by_real (M0 ✕ l0) (reify reals) tt))
+
+  pub four : {ω κ i M : ℝ} → 𝟘 < ω → ω < # 2 * π → 𝟘 < κ → # 2 * (κ * κ) ≡ 𝟙 + cosine P ω → κ * i ≡ 𝟙 → 𝟙 ≤ M → P.β * i ≤ M
+      → ((# 9 / # 10 ≤ 𝟙 - g₁ P W ω × ∣ g₂ P W ω ∣ ≤ # 163 / # 100 * M * (𝟙 - g₁ P W ω) × ∣ g₃ P W ω ∣ ≤ # 44 / # 10 * (M * M) * (𝟙 - g₁ P W ω) × ∣ g₄ P W ω ∣ ≤ # 33 / # 2 * (M * M * M) * (𝟙 - g₁ P W ω))
+        × ∣ g₂ P (rest f0 f1) ω ∣ ≤ M / # 90 * (𝟙 - g₁ P W ω))
+  four {ω} {κ} {i} {M} a b k0 kk ki M1 Mi =
+      or_elim (lt-or-ge ω π) (λ l. left a l k0 kk ki M1 Mi) λ l.
+        or_elim (lt-or-ge π ω)
+          (λ m.
+            let v = # 2 * π - ω in
+            let u = left {ω = v} (by_real b (reify reals) tt) (by_real m (reify reals) tt) k0 (kk ∙ ap (λ (r : ℝ). 𝟙 + r) (sym (flip_cosine P ω))) ki M1 Mi in
+            let e₁ = flip₁ P W ω in
+            let s : (r : ℝ) → r * (𝟙 - g₁ P W v) ≡ r * (𝟙 - g₁ P W ω) = λ r. ap (λ (x : ℝ). r * (𝟙 - x)) e₁ in
+            ((by_real （ u.0.0 ， e₁ ） (reify reals) tt,
+             by_real （ u.0.1 ， s (# 163 / # 100 * M) ， ap ∣◌∣ (flip₂ P W ω) ， abs-neg (g₂ P W ω) ） (reify reals) tt,
+             by_real （ u.0.2 ， s (# 44 / # 10 * (M * M)) ， ap ∣◌∣ (flip₃ P W ω) ） (reify reals) tt,
+             by_real （ u.0.3 ， s (# 33 / # 2 * (M * M * M)) ， ap ∣◌∣ (flip₄ P W ω) ， abs-neg (g₄ P W ω) ） (reify reals) tt),
+             by_real （ u.1 ， s (M / # 90) ， ap ∣◌∣ (flip₂ P (rest f0 f1) ω) ， abs-neg (g₂ P (rest f0 f1) ω) ） (reify reals) tt))
+          (λ m. let e : π ≡ ω = le_antisymm l m in subst (λ (v : ℝ). ((# 9 / # 10 ≤ 𝟙 - g₁ P W v × ∣ g₂ P W v ∣ ≤ # 163 / # 100 * M * (𝟙 - g₁ P W v) × ∣ g₃ P W v ∣ ≤ # 44 / # 10 * (M * M) * (𝟙 - g₁ P W v) × ∣ g₄ P W v ∣ ≤ # 33 / # 2 * (M * M * M) * (𝟙 - g₁ P W v))
+        × ∣ g₂ P (rest f0 f1) v ∣ ≤ M / # 90 * (𝟙 - g₁ P W v))) e (middle k0 (kk ∙ ap (λ (v : ℝ). 𝟙 + cosine P v) (sym e)) ki M1 Mi))

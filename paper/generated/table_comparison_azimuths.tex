@@ -1,0 +1,43 @@
+% Written by paper/generate_tables.py from the archived results. Do not edit.
+\begin{table}[htbp]
+\centering
+\caption{Errors of the azimuths in degrees, for the problems of Table~\ref{tab:comparison-full}. For a geodesic between two points, the larger error of its two azimuths counts. The azimuths of both libraries lie between $-180^\circ$ and $180^\circ$. For western ones our solver treated the mirrored problem.}
+\label{tab:comparison-azimuths}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+ & \multicolumn{3}{c}{Our solver} & \multicolumn{3}{c}{GeographicLib} \\
+\cmidrule(lr){2-4}\cmidrule(l){5-7}
+Points & median & $99\%$ & largest & median & $99\%$ & largest \\
+\midrule
+\multicolumn{7}{@{}l}{\emph{Geodesic between two points}} \\
+anywhere & $6.4\times 10^{-15}$ & $1.9\times 10^{-14}$ & $2.6\times 10^{-14}$ & $7.2\times 10^{-15}$ & $2.7\times 10^{-14}$ & $1.6\times 10^{-13}$ \\
+$1{,}000$~km apart & $5.8\times 10^{-15}$ & $1.8\times 10^{-14}$ & $2.6\times 10^{-14}$ & $1.2\times 10^{-14}$ & $6.5\times 10^{-14}$ & $1.1\times 10^{-13}$ \\
+$100$~km apart & $5.7\times 10^{-15}$ & $1.8\times 10^{-14}$ & $2.6\times 10^{-14}$ & $7.4\times 10^{-14}$ & $6.6\times 10^{-13}$ & $1.1\times 10^{-12}$ \\
+$10$~km apart & $5.6\times 10^{-15}$ & $1.8\times 10^{-14}$ & $2.6\times 10^{-14}$ & $6.9\times 10^{-13}$ & $6.2\times 10^{-12}$ & $1.0\times 10^{-11}$ \\
+$100$~m apart & $5.7\times 10^{-15}$ & $1.8\times 10^{-14}$ & $2.6\times 10^{-14}$ & $6.3\times 10^{-11}$ & $5.8\times 10^{-10}$ & $1.1\times 10^{-9}$ \\
+$1$~m apart & $5.8\times 10^{-15}$ & $1.9\times 10^{-14}$ & $2.6\times 10^{-14}$ & $6.2\times 10^{-9}$ & $6.0\times 10^{-8}$ & $1.1\times 10^{-7}$ \\
+nearly antipodal & $7.3\times 10^{-15}$ & $1.9\times 10^{-14}$ & $3.4\times 10^{-14}$ & $4.9\times 10^{-14}$ & $1.1\times 10^{-12}$ & $4.9\times 10^{-12}$ \\
+one end near a pole & $6.1\times 10^{-15}$ & $1.7\times 10^{-14}$ & $2.5\times 10^{-14}$ & $6.3\times 10^{-15}$ & $1.9\times 10^{-14}$ & $2.9\times 10^{-14}$ \\
+ends near opposite poles & $3.9\times 10^{-15}$ & $1.8\times 10^{-14}$ & $3.0\times 10^{-14}$ & $4.2\times 10^{-15}$ & $2.0\times 10^{-14}$ & $1.2\times 10^{-13}$ \\
+nearly meridional & $6.0\times 10^{-15}$ & $1.4\times 10^{-14}$ & $1.9\times 10^{-14}$ & $6.3\times 10^{-15}$ & $2.6\times 10^{-14}$ & $2.6\times 10^{-12}$ \\
+nearly equatorial & $5.0\times 10^{-15}$ & $7.1\times 10^{-15}$ & $1.2\times 10^{-14}$ & $5.0\times 10^{-15}$ & $7.1\times 10^{-15}$ & $1.7\times 10^{-13}$ \\
+between vertices & $7.1\times 10^{-15}$ & $2.2\times 10^{-7}$ & $1.3\times 10^{-6}$ & $7.1\times 10^{-15}$ & $2.6\times 10^{-7}$ & $1.6\times 10^{-6}$ \\
+ending close to vertices & $2.3\times 10^{-14}$ & $3.6\times 10^{-12}$ & $1.0\times 10^{-11}$ & $7.8\times 10^{-12}$ & $6.8\times 10^{-8}$ & $5.5\times 10^{-7}$ \\
+\addlinespace
+\multicolumn{7}{@{}l}{\emph{Direct problem of geodesics}} \\
+anywhere & $3.6\times 10^{-15}$ & $1.8\times 10^{-14}$ & $1.1\times 10^{-13}$ & $5.2\times 10^{-15}$ & $5.6\times 10^{-14}$ & $8.4\times 10^{-13}$ \\
+$1{,}000$~km & $3.5\times 10^{-15}$ & $1.6\times 10^{-14}$ & $6.4\times 10^{-14}$ & $4.0\times 10^{-15}$ & $2.0\times 10^{-14}$ & $5.5\times 10^{-14}$ \\
+$10$~km & $3.4\times 10^{-15}$ & $1.6\times 10^{-14}$ & $2.6\times 10^{-14}$ & $3.8\times 10^{-15}$ & $1.8\times 10^{-14}$ & $2.6\times 10^{-14}$ \\
+$100$~m & $3.4\times 10^{-15}$ & $1.6\times 10^{-14}$ & $2.3\times 10^{-14}$ & $3.8\times 10^{-15}$ & $1.8\times 10^{-14}$ & $2.7\times 10^{-14}$ \\
+\addlinespace
+\multicolumn{7}{@{}l}{\emph{Loxodrome between two points}} \\
+anywhere & $3.6\times 10^{-15}$ & $1.6\times 10^{-14}$ & $2.4\times 10^{-14}$ & $4.0\times 10^{-15}$ & $2.0\times 10^{-14}$ & $1.0\times 10^{-13}$ \\
+$1{,}000$~km apart & $3.7\times 10^{-15}$ & $1.7\times 10^{-14}$ & $2.4\times 10^{-14}$ & $9.2\times 10^{-15}$ & $6.7\times 10^{-14}$ & $1.2\times 10^{-13}$ \\
+$10$~km apart & $3.6\times 10^{-15}$ & $1.7\times 10^{-14}$ & $2.7\times 10^{-14}$ & $7.1\times 10^{-13}$ & $6.5\times 10^{-12}$ & $1.4\times 10^{-11}$ \\
+$100$~m apart & $3.6\times 10^{-15}$ & $1.7\times 10^{-14}$ & $2.5\times 10^{-14}$ & $7.2\times 10^{-11}$ & $6.4\times 10^{-10}$ & $1.4\times 10^{-9}$ \\
+almost along a parallel & $3.5\times 10^{-15}$ & $7.0\times 10^{-15}$ & $7.1\times 10^{-15}$ & $5.5\times 10^{-15}$ & $1.8\times 10^{-13}$ & $9.4\times 10^{-13}$ \\
+\bottomrule
+\end{tabular}
+\end{table}

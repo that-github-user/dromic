@@ -1,0 +1,133 @@
+-- The four derivatives of G(ω) = β² sin ω · ∫ f(zone) J, for a function f that is given with its four derivatives.
+-- Here β² is the product of the cosines of the latitudes, and ω is the difference of the longitudes on the auxiliary sphere.
+from crossings.Chord use Core
+unfoldable from crossings.Chord use first, next
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Prelude.Base use -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.Topology.Defs.Filter use ContinuousAt
+mod ContinuousAt where
+  pub from mathlib.Topology.Algebra.Group.Defs.ContinuousAt use sub
+  pub from mathlib.Topology.Algebra.GroupWithZero.ContinuousAt use div-const
+  pub from mathlib.Topology.Algebra.Monoid.Defs.ContinuousAt use add, mul
+  pub from mathlib.Topology.Continuous.ContinuousAt use const
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add, const-sub, sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, continuous_at, id
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, div-const, mul
+
+-- body
+pub record Weight (e u : ℝ) : Type 0 where
+  pub f0 : ℝ → ℝ
+  pub f1 : ℝ → ℝ
+  pub f2 : ℝ → ℝ
+  pub f3 : ℝ → ℝ
+  pub f4 : ℝ → ℝ
+  pub e0 : 𝟘 ≤ e
+  pub u0 : 𝟘 ≤ u
+  pub d0 : (z : ℝ) → z ≤ 𝟙 → HasDerivAt f0 (f1 z) z
+  pub d1 : (z : ℝ) → z ≤ 𝟙 → HasDerivAt f1 (f2 z) z
+  pub d2 : (z : ℝ) → z ≤ 𝟙 → HasDerivAt f2 (f3 z) z
+  pub d3 : (z : ℝ) → z ≤ 𝟙 → HasDerivAt f3 (f4 z) z
+  pub c4 : (z : ℝ) → z ≤ 𝟙 → ContinuousAt f4 z
+  -- a common bound on [-1, 1], which serves only for the exchange of the derivative and the integral
+  pub k : ℝ
+  pub n0 : (z : ℝ) → - 𝟙 ≤ z → z ≤ 𝟙 → ∣ f0 z ∣ ≤ k
+  pub n1 : (z : ℝ) → - 𝟙 ≤ z → z ≤ 𝟙 → ∣ f1 z ∣ ≤ k
+  pub n2 : (z : ℝ) → - 𝟙 ≤ z → z ≤ 𝟙 → ∣ f2 z ∣ ≤ k
+  pub n3 : (z : ℝ) → - 𝟙 ≤ z → z ≤ 𝟙 → ∣ f3 z ∣ ≤ k
+  pub n4 : (z : ℝ) → - 𝟙 ≤ z → z ≤ 𝟙 → ∣ f4 z ∣ ≤ k
+  -- the bounds on [0, 1]
+  pub b0 : (z : ℝ) → 𝟘 ≤ z → z ≤ 𝟙 → ∣ f0 z - e ∣ ≤ u
+  pub b1 : (z : ℝ) → 𝟘 ≤ z → z ≤ 𝟙 → ∣ f1 z ∣ ≤ u
+  pub b2 : (z : ℝ) → 𝟘 ≤ z → z ≤ 𝟙 → ∣ f2 z ∣ ≤ u
+  pub b3 : (z : ℝ) → 𝟘 ≤ z → z ≤ 𝟙 → ∣ f3 z ∣ ≤ u
+  pub b4 : (z : ℝ) → 𝟘 ≤ z → z ≤ 𝟙 → ∣ f4 z ∣ ≤ u
+
+unfoldable pub core₁ : Core
+core₁ = next first
+
+unfoldable pub core₂ : Core
+core₂ = next core₁
+
+unfoldable pub core₃ : Core
+core₃ = next core₂
+
+unfoldable pub core₄ : Core
+core₄ = next core₃
+
+mod _ {e u : ℝ} (W : Weight e u) where
+  abbrev pub h1 : ℝ → ℝ
+  h1 z = W.f0 z - (𝟙 - z) * W.f1 z
+
+  abbrev pub h1' : ℝ → ℝ
+  h1' z = # 2 * W.f1 z - (𝟙 - z) * W.f2 z
+
+  abbrev pub h2 : ℝ → ℝ
+  h2 z = W.f0 z - # 2 * ((𝟙 - z) * W.f1 z) + (𝟙 - z) * (𝟙 - z) * W.f2 z / # 2
+
+  abbrev pub h2' : ℝ → ℝ
+  h2' z = # 3 * W.f1 z - # 3 * ((𝟙 - z) * W.f2 z) + (𝟙 - z) * (𝟙 - z) * W.f3 z / # 2
+
+  abbrev pub h3 : ℝ → ℝ
+  h3 z = W.f0 z - # 3 * ((𝟙 - z) * W.f1 z) + # 3 * ((𝟙 - z) * (𝟙 - z) * W.f2 z) / # 2 - (𝟙 - z) * (𝟙 - z) * (𝟙 - z) * W.f3 z / # 6
+
+  abbrev pub h3' : ℝ → ℝ
+  h3' z = # 4 * W.f1 z - # 6 * ((𝟙 - z) * W.f2 z) + # 2 * ((𝟙 - z) * (𝟙 - z) * W.f3 z) - (𝟙 - z) * (𝟙 - z) * (𝟙 - z) * W.f4 z / # 6
+
+  abbrev pub h4 : ℝ → ℝ
+  h4 z = W.f0 z - # 4 * ((𝟙 - z) * W.f1 z) + # 3 * ((𝟙 - z) * (𝟙 - z) * W.f2 z) - # 2 * ((𝟙 - z) * (𝟙 - z) * (𝟙 - z) * W.f3 z) / # 3 + (𝟙 - z) * (𝟙 - z) * (𝟙 - z) * (𝟙 - z) * W.f4 z / # 24
+
+  mod _ {z : ℝ} (z1 : z ≤ 𝟙) where
+    co : HasDerivAt (λ (y : ℝ). 𝟙 - y) (- 𝟙) z
+    co = HasDerivAt.const-sub 𝟙 (HasDerivAt.id z)
+
+    co2 : HasDerivAt (λ (y : ℝ). (𝟙 - y) * (𝟙 - y)) (- (# 2 * (𝟙 - z))) z
+    co2 = HasDerivAt.congr_deriv (HasDerivAt.mul co co) (by_real tt (reify reals) tt)
+
+    co3 : HasDerivAt (λ (y : ℝ). (𝟙 - y) * (𝟙 - y) * (𝟙 - y)) (- (# 3 * ((𝟙 - z) * (𝟙 - z)))) z
+    co3 = HasDerivAt.congr_deriv (HasDerivAt.mul co2 co) (by_real tt (reify reals) tt)
+
+    pub d_h1 : HasDerivAt h1 (h1' z) z
+    d_h1 = HasDerivAt.congr_deriv (HasDerivAt.sub (W.d0 z z1) (HasDerivAt.mul co (W.d1 z z1))) (by_real tt (reify reals) tt)
+
+    pub d_h2 : HasDerivAt h2 (h2' z) z
+    d_h2 = HasDerivAt.congr_deriv
+        (HasDerivAt.add (HasDerivAt.sub (W.d0 z z1) (HasDerivAt.const-mul (# 2) (HasDerivAt.mul co (W.d1 z z1)))) (HasDerivAt.div-const (HasDerivAt.mul co2 (W.d2 z z1)) (# 2)))
+        (by_real tt (reify reals) tt)
+
+    pub d_h3 : HasDerivAt h3 (h3' z) z
+    d_h3 = HasDerivAt.congr_deriv
+        (HasDerivAt.sub (HasDerivAt.add (HasDerivAt.sub (W.d0 z z1) (HasDerivAt.const-mul (# 3) (HasDerivAt.mul co (W.d1 z z1))))
+            (HasDerivAt.div-const (HasDerivAt.const-mul (# 3) (HasDerivAt.mul co2 (W.d2 z z1))) (# 2)))
+          (HasDerivAt.div-const (HasDerivAt.mul co3 (W.d3 z z1)) (# 6)))
+        (by_real tt (reify reals) tt)
+
+    cc : ContinuousAt (λ (y : ℝ). 𝟙 - y) z
+    cc = HasDerivAt.continuous_at co
+
+    c1 : ContinuousAt W.f1 z
+    c1 = HasDerivAt.continuous_at (W.d1 z z1)
+
+    c2 : ContinuousAt W.f2 z
+    c2 = HasDerivAt.continuous_at (W.d2 z z1)
+
+    c3 : ContinuousAt W.f3 z
+    c3 = HasDerivAt.continuous_at (W.d3 z z1)
+
+    pub c_h1' : ContinuousAt h1' z
+    c_h1' = ContinuousAt.sub (ContinuousAt.mul ContinuousAt.const c1) (ContinuousAt.mul cc c2)
+
+    pub c_h2' : ContinuousAt h2' z
+    c_h2' = ContinuousAt.add (ContinuousAt.sub (ContinuousAt.mul ContinuousAt.const c1) (ContinuousAt.mul ContinuousAt.const (ContinuousAt.mul cc c2)))
+        (ContinuousAt.div-const (ContinuousAt.mul (ContinuousAt.mul cc cc) c3) (# 2))
+
+    pub c_h3' : ContinuousAt h3' z
+    c_h3' = ContinuousAt.sub (ContinuousAt.add (ContinuousAt.sub (ContinuousAt.mul ContinuousAt.const c1) (ContinuousAt.mul ContinuousAt.const (ContinuousAt.mul cc c2)))
+          (ContinuousAt.mul ContinuousAt.const (ContinuousAt.mul (ContinuousAt.mul cc cc) c3)))
+        (ContinuousAt.div-const (ContinuousAt.mul (ContinuousAt.mul (ContinuousAt.mul cc cc) cc) (W.c4 z z1)) (# 6))

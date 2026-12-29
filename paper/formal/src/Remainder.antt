@@ -1,0 +1,137 @@
+-- Taylor's formula with a bound for the third derivative, and the comparison of values of a positive function whose logarithm has a bounded derivative.
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Units.Basic use div-mul_cancel₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_nonneg, abs_of_nonneg, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use mul_nonneg
+from mathlib.Algebra.Order.Ring.Abs use abs-mul
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Calculus.Deriv.MeanValue use exists_HasDerivAt-eq-slope
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use lt-or-ge
+from mathlib.Order.Defs.PartialOrder use le_antisymm, le_of_lt, le_refl, le_trans, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, obtain, or_elim, subst, sym, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use ◌✕◌
+from mathlib.Topology.Defs.Filter use ContinuousAt
+mod ContinuousAt where
+  pub from mathlib.Topology.ContinuousOn.ContinuousAt use continuous_within_at
+mod ContinuousOn where
+  pub from mathlib.Topology.Defs.Filter.ContinuousOn use fold
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add, const-add, const-sub, neg, sub, sub-const
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, continuous_at, id
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, div-const, mul, mul-const
+  pub from mathlib.Analysis.SpecialFunctions.ExpDeriv.HasDerivAt use exp
+mod Real where
+  pub from mathlib.Analysis.Complex.Exponential.Real use abs-exp-sub-one-le, exp, exp-add, exp-pos, exp-zero
+mod Set where
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Icc, mem-Ioo
+
+-- body
+-- The mean value theorem.
+pub mean_value : (F F' : ℝ → ℝ) (x y : ℝ) → x < y → ((t : ℝ) → x ≤ t → t ≤ y → HasDerivAt F (F' t) t) → ∃ λ (c : ℝ). (x < c × c < y) × F y - F x ≡ F' c * (y - x)
+mean_value F F' x y l d =
+    obtain (exists_HasDerivAt-eq-slope F F' l
+        (ContinuousOn.fold λ t m. let i = Set.mem-Icc.0 m in ContinuousAt.continuous_within_at (HasDerivAt.continuous_at (d t i.0 i.1)))
+        λ t m. let i = Set.mem-Ioo.0 m in d t (le_of_lt i.0) (le_of_lt i.1)) λ c h.
+      ∣ (c, (Set.mem-Ioo.0 h.0, let n : y - x ≢ 𝟘 = ne_of_gt (by_real l (reify reals) tt) in ap (λ (r : ℝ). r) (sym (ap (λ (r : ℝ). r * (y - x)) h.1 ∙ div-mul_cancel₀ (F y - F x) n)))) ∣₁
+
+-- If g(0) ≤ 0 and g' ≤ 0, then g ≤ 0.
+pub descend : (g g' : ℝ → ℝ) (τ : ℝ) → ((t : ℝ) → 𝟘 ≤ t → t ≤ τ → HasDerivAt g (g' t) t) → ((t : ℝ) → 𝟘 ≤ t → t ≤ τ → g' t ≤ 𝟘) → g 𝟘 ≤ 𝟘 → (t : ℝ) → 𝟘 ≤ t → t ≤ τ → g t ≤ 𝟘
+descend g g' τ d h z t t0 t1 =
+    or_elim (lt-or-ge 𝟘 t)
+      (λ p. obtain (mean_value g g' 𝟘 t p (λ s s0 s1. d s s0 (le_trans s1 t1))) λ c k.
+        by_real （ k.1 ， (let q : 𝟘 ≤ - g' c = by_real (h c (le_of_lt k.0.0) (le_trans (le_of_lt k.0.1) t1)) (reify reals) tt in q) ✕ t0 ， z ） (reify reals) tt)
+      (λ p. subst (λ (s : ℝ). g s ≤ 𝟘) (le_antisymm t0 p) z)
+
+-- |F(τ) - F(0) - F'(0) τ - F''(0) τ² / 2| ≤ B τ³ / 6 if |F'''| ≤ B on [0, τ].
+one_sided : (F F₁ F₂ F₃ : ℝ → ℝ) (τ B : ℝ) → 𝟘 ≤ τ
+    → ((t : ℝ) → 𝟘 ≤ t → t ≤ τ → HasDerivAt F (F₁ t) t) → ((t : ℝ) → 𝟘 ≤ t → t ≤ τ → HasDerivAt F₁ (F₂ t) t) → ((t : ℝ) → 𝟘 ≤ t → t ≤ τ → HasDerivAt F₂ (F₃ t) t)
+    → ((t : ℝ) → 𝟘 ≤ t → t ≤ τ → F₃ t ≤ B)
+    → F τ - F 𝟘 - F₁ 𝟘 * τ - F₂ 𝟘 * (τ * τ) / # 2 ≤ B * (τ * τ * τ) / # 6
+one_sided F F₁ F₂ F₃ τ B τ0 d d₁ d₂ h =
+    let i : (t : ℝ) → HasDerivAt (λ (y : ℝ). y) 𝟙 t = λ t. HasDerivAt.id t in
+    let u : (t : ℝ) → 𝟘 ≤ t → t ≤ τ → F₂ t - F₂ 𝟘 - B * t ≤ 𝟘 =
+          descend (λ t. F₂ t - F₂ 𝟘 - B * t) (λ t. F₃ t - B * 𝟙) τ (λ t a b. HasDerivAt.sub (HasDerivAt.sub-const (F₂ 𝟘) (d₂ t a b)) (HasDerivAt.const-mul B (i t))) (λ t a b. by_real (h t a b) (reify reals) tt) (by_real tt (reify reals) tt) in
+    let v : (t : ℝ) → 𝟘 ≤ t → t ≤ τ → F₁ t - F₁ 𝟘 - (F₂ 𝟘 * t + B * (t * t) / # 2) ≤ 𝟘 =
+          descend (λ t. F₁ t - F₁ 𝟘 - (F₂ 𝟘 * t + B * (t * t) / # 2)) (λ t. F₂ t - F₂ 𝟘 - B * t) τ
+            (λ t a b. HasDerivAt.congr_deriv (HasDerivAt.sub (HasDerivAt.sub-const (F₁ 𝟘) (d₁ t a b)) (HasDerivAt.add (HasDerivAt.const-mul (F₂ 𝟘) (i t)) (HasDerivAt.div-const (HasDerivAt.const-mul B (HasDerivAt.mul (i t) (i t))) (# 2)))) (by_real tt (reify reals) tt))
+            u (by_real tt (reify reals) tt) in
+    let w : (t : ℝ) → 𝟘 ≤ t → t ≤ τ → F t - F 𝟘 - (F₁ 𝟘 * t + F₂ 𝟘 * (t * t) / # 2 + B * (t * t * t) / # 6) ≤ 𝟘 =
+          descend (λ t. F t - F 𝟘 - (F₁ 𝟘 * t + F₂ 𝟘 * (t * t) / # 2 + B * (t * t * t) / # 6)) (λ t. F₁ t - F₁ 𝟘 - (F₂ 𝟘 * t + B * (t * t) / # 2)) τ
+            (λ t a b. HasDerivAt.congr_deriv (HasDerivAt.sub (HasDerivAt.sub-const (F 𝟘) (d t a b))
+                (HasDerivAt.add (HasDerivAt.add (HasDerivAt.const-mul (F₁ 𝟘) (i t)) (HasDerivAt.div-const (HasDerivAt.const-mul (F₂ 𝟘) (HasDerivAt.mul (i t) (i t))) (# 2))) (HasDerivAt.div-const (HasDerivAt.const-mul B (HasDerivAt.mul (HasDerivAt.mul (i t) (i t)) (i t))) (# 6))))
+              (by_real tt (reify reals) tt))
+            v (by_real tt (reify reals) tt) in
+    by_real (w τ τ0 (le_refl τ)) (reify reals) tt
+
+-- The functions along the segment from x to x + τ.
+along : (F F' : ℝ → ℝ) (x τ s : ℝ) → HasDerivAt F (F' (x + s * τ)) (x + s * τ) → HasDerivAt (λ (y : ℝ). F (x + y * τ)) (F' (x + s * τ) * τ) s
+along F F' x τ s d = HasDerivAt.comp s {h₂ = F} d (HasDerivAt.congr_deriv (HasDerivAt.const-add x (HasDerivAt.mul-const (HasDerivAt.id s) τ)) (by_real tt (reify reals) tt))
+
+pub taylor : (F F₁ F₂ F₃ : ℝ → ℝ) (x τ B : ℝ)
+    → ((s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → HasDerivAt F (F₁ (x + s * τ)) (x + s * τ)) → ((s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → HasDerivAt F₁ (F₂ (x + s * τ)) (x + s * τ))
+    → ((s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → HasDerivAt F₂ (F₃ (x + s * τ)) (x + s * τ)) → ((s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → ∣ F₃ (x + s * τ) ∣ ≤ B)
+    → ∣ F (x + τ) - F x - F₁ x * τ - F₂ x * (τ * τ) / # 2 ∣ ≤ B * (∣ τ ∣ * ∣ τ ∣ * ∣ τ ∣) / # 6
+taylor F F₁ F₂ F₃ x τ B d d₁ d₂ h =
+    let b3 = ∣ τ ∣ * ∣ τ ∣ * ∣ τ ∣ in
+    let e : (s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → ∣ F₃ (x + s * τ) * τ * τ * τ ∣ ≤ B * b3 = λ s a b.
+          let q = F₃ (x + s * τ) in let t0 = abs_nonneg τ in
+          by_real （ abs-mul (q * τ * τ) τ ， ap (λ (r : ℝ). r * ∣ τ ∣) (abs-mul (q * τ) τ) ， ap (λ (r : ℝ). r * ∣ τ ∣ * ∣ τ ∣) (abs-mul q τ) ， (let j : 𝟘 ≤ B - ∣ q ∣ = by_real (h s a b) (reify reals) tt in j) ✕ (mul_nonneg (mul_nonneg t0 t0) t0) ） (reify reals) tt in
+    let at0 : x + 𝟘 * τ ≡ x = by_real tt (reify reals) tt in let at1 : x + 𝟙 * τ ≡ x + τ = by_real tt (reify reals) tt in
+    let D₁ : (s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → HasDerivAt (λ (y : ℝ). F (x + y * τ)) (F₁ (x + s * τ) * τ) s = λ s a b. along F F₁ x τ s (d s a b) in
+    let D₂ : (s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → HasDerivAt (λ (y : ℝ). F₁ (x + y * τ) * τ) (F₂ (x + s * τ) * τ * τ) s = λ s a b. HasDerivAt.mul-const (along F₁ F₂ x τ s (d₁ s a b)) τ in
+    let D₃ : (s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → HasDerivAt (λ (y : ℝ). F₂ (x + y * τ) * τ * τ) (F₃ (x + s * τ) * τ * τ * τ) s = λ s a b. HasDerivAt.mul-const (HasDerivAt.mul-const (along F₂ F₃ x τ s (d₂ s a b)) τ) τ in
+    let up = one_sided (λ s. F (x + s * τ)) (λ s. F₁ (x + s * τ) * τ) (λ s. F₂ (x + s * τ) * τ * τ) (λ s. F₃ (x + s * τ) * τ * τ * τ) 𝟙 (B * b3) (by_real tt (reify reals) tt) D₁ D₂ D₃
+          (λ s a b. by_real (e s a b) (reify reals) tt) in
+    let down = one_sided (λ s. - F (x + s * τ)) (λ s. - (F₁ (x + s * τ) * τ)) (λ s. - (F₂ (x + s * τ) * τ * τ)) (λ s. - (F₃ (x + s * τ) * τ * τ * τ)) 𝟙 (B * b3) (by_real tt (reify reals) tt)
+          (λ s a b. HasDerivAt.neg (D₁ s a b)) (λ s a b. HasDerivAt.neg (D₂ s a b)) (λ s a b. HasDerivAt.neg (D₃ s a b)) (λ s a b. by_real (e s a b) (reify reals) tt) in
+    by_real （ up ， down ， ap F at0 ， ap F at1 ， ap (λ (r : ℝ). F₁ r * τ) at0 ， ap (λ (r : ℝ). F₂ r * τ * τ) at0 ） (reify reals) tt
+
+-- A function with a bounded derivative.
+pub change : (F F' : ℝ → ℝ) (x τ B : ℝ) → ((s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → HasDerivAt F (F' (x + s * τ)) (x + s * τ)) → ((s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → ∣ F' (x + s * τ) ∣ ≤ B)
+    → ∣ F (x + τ) - F x ∣ ≤ B * ∣ τ ∣
+change F F' x τ B d h =
+    let at0 : x + 𝟘 * τ ≡ x = by_real tt (reify reals) tt in let at1 : x + 𝟙 * τ ≡ x + τ = by_real tt (reify reals) tt in
+    obtain (mean_value (λ s. F (x + s * τ)) (λ s. F' (x + s * τ) * τ) 𝟘 𝟙 (by_real tt (reify reals) tt) (λ s a b. along F F' x τ s (d s a b))) λ c k.
+      let b = h c (le_of_lt k.0.0) (le_of_lt k.0.1) in
+      by_real （ k.1 ， ap F at0 ， ap F at1 ， abs-mul (F' (x + c * τ)) τ ， (let j : 𝟘 ≤ B - ∣ F' (x + c * τ) ∣ = by_real b (reify reals) tt in j) ✕ abs_nonneg τ ） (reify reals) tt
+
+-- If |l'| ≤ K l, then l(x) and l(x + τ) differ at most by the factor 1 + 2 K |τ|.
+pub compare : (l l' : ℝ → ℝ) (x τ K : ℝ) → 𝟘 ≤ K → K * ∣ τ ∣ ≤ 𝟙 → ((s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → HasDerivAt l (l' (x + s * τ)) (x + s * τ))
+    → ((s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → ∣ l' (x + s * τ) ∣ ≤ K * l (x + s * τ)) → 𝟘 ≤ l x → 𝟘 ≤ l (x + τ)
+    → l (x + τ) ≤ (𝟙 + # 2 * (K * ∣ τ ∣)) * l x × l x ≤ (𝟙 + # 2 * (K * ∣ τ ∣)) * l (x + τ)
+compare l l' x τ K K0 K1 d h lx ly =
+    let k = K * ∣ τ ∣ in let k0 : 𝟘 ≤ k = mul_nonneg K0 (abs_nonneg τ) in
+    let at0 : x + 𝟘 * τ ≡ x = by_real tt (reify reals) tt in let at1 : x + 𝟙 * τ ≡ x + τ = by_real tt (reify reals) tt in
+    let ek : Real.exp k ≤ 𝟙 + # 2 * k = by_real （ Real.abs-exp-sub-one-le (let q : ∣ k ∣ ≤ 𝟙 = by_real （ K1 ， k0 ） (reify reals) tt in q) ， abs_of_nonneg k0 ） (reify reals) tt in
+    let i : (s : ℝ) → HasDerivAt (λ (y : ℝ). y) 𝟙 s = λ s. HasDerivAt.id s in
+    let D : (s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → HasDerivAt (λ (y : ℝ). l (x + y * τ)) (l' (x + s * τ) * τ) s = λ s a b. along l l' x τ s (d s a b) in
+    let small : (s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → ∣ l' (x + s * τ) * τ ∣ ≤ k * l (x + s * τ) = λ s a b.
+          by_real （ abs-mul (l' (x + s * τ)) τ ， (let j : 𝟘 ≤ K * l (x + s * τ) - ∣ l' (x + s * τ) ∣ = by_real (h s a b) (reify reals) tt in j) ✕ abs_nonneg τ ） (reify reals) tt in
+    let E : ℝ → ℝ = λ s. Real.exp (- (k * s)) in let E' : ℝ → ℝ = λ s. Real.exp (k * s) in
+    let dE : (s : ℝ) → HasDerivAt E (E s * - k) s = λ s. HasDerivAt.congr_deriv (HasDerivAt.exp (HasDerivAt.neg (HasDerivAt.const-mul k (i s)))) (by_real tt (reify reals) tt) in
+    let dE' : (s : ℝ) → HasDerivAt E' (E' s * k) s = λ s. HasDerivAt.congr_deriv (HasDerivAt.exp (HasDerivAt.const-mul k (i s))) (by_real tt (reify reals) tt) in
+    let p = descend (λ s. l (x + s * τ) * E s - l (x + 𝟘 * τ) * E 𝟘) (λ s. l' (x + s * τ) * τ * E s + l (x + s * τ) * (E s * - k)) 𝟙
+          (λ s a b. HasDerivAt.sub-const (l (x + 𝟘 * τ) * E 𝟘) (HasDerivAt.mul (D s a b) (dE s)))
+          (λ s a b. by_real ((let j : 𝟘 ≤ k * l (x + s * τ) - l' (x + s * τ) * τ = by_real (small s a b) (reify reals) tt in j) ✕ le_of_lt (Real.exp-pos (- (k * s)))) (reify reals) tt)
+          (by_real tt (reify reals) tt) 𝟙 (by_real tt (reify reals) tt) (le_refl 𝟙) in
+    let q = descend (λ s. l (x + 𝟘 * τ) * E' 𝟘 - l (x + s * τ) * E' s) (λ s. - (l' (x + s * τ) * τ * E' s + l (x + s * τ) * (E' s * k))) 𝟙
+          (λ s a b. HasDerivAt.const-sub (l (x + 𝟘 * τ) * E' 𝟘) (HasDerivAt.mul (D s a b) (dE' s)))
+          (λ s a b. by_real ((let j : 𝟘 ≤ k * l (x + s * τ) + l' (x + s * τ) * τ = by_real (small s a b) (reify reals) tt in j) ✕ le_of_lt (Real.exp-pos (k * s))) (reify reals) tt)
+          (by_real tt (reify reals) tt) 𝟙 (by_real tt (reify reals) tt) (le_refl 𝟙) in
+    let z1 : Real.exp (- (k * 𝟘)) ≡ 𝟙 = ap Real.exp (let q : - (k * 𝟘) ≡ 𝟘 = by_real tt (reify reals) tt in q) ∙ Real.exp-zero in
+    let z2 : Real.exp (k * 𝟘) ≡ 𝟙 = ap Real.exp (let q : k * 𝟘 ≡ 𝟘 = by_real tt (reify reals) tt in q) ∙ Real.exp-zero in
+    let y1 : Real.exp (- (k * 𝟙)) * Real.exp k ≡ 𝟙 = sym (Real.exp-add (- (k * 𝟙)) k) ∙ ap Real.exp (let q : - (k * 𝟙) + k ≡ 𝟘 = by_real tt (reify reals) tt in q) ∙ Real.exp-zero in
+    let y2 : Real.exp (k * 𝟙) ≡ Real.exp k = ap Real.exp (let q : k * 𝟙 ≡ k = by_real tt (reify reals) tt in q) in
+    let a0 = ap l at0 in let a1 = ap l at1 in
+    let r1 : l (x + τ) * Real.exp (- (k * 𝟙)) ≤ l x = by_real （ p ， ap (λ (r : ℝ). r * Real.exp (- (k * 𝟙))) a1 ， ap (λ (r : ℝ). l (x + 𝟘 * τ) * r) z1 ， a0 ） (reify reals) tt in
+    let r2 : l x ≤ l (x + τ) * Real.exp k = by_real （ q ， ap₂ (λ (u v : ℝ). u * v) a1 y2 ， ap (λ (r : ℝ). l (x + 𝟘 * τ) * r) z2 ， a0 ） (reify reals) tt in
+    let e0 = Real.exp-pos k in let de : 𝟘 ≤ 𝟙 + # 2 * k - Real.exp k = by_real ek (reify reals) tt in
+    (by_real （ (let j : 𝟘 ≤ l x - l (x + τ) * Real.exp (- (k * 𝟙)) = by_real r1 (reify reals) tt in j) ✕ le_of_lt e0 ， ap (λ (r : ℝ). l (x + τ) * r) y1 ， lx ✕ de ） (reify reals) tt,
+     by_real （ r2 ， ly ✕ de ） (reify reals) tt)

@@ -1,0 +1,72 @@
+-- The scale. The number κ = cos (σ/2) changes by at most half of β times the change of ω. All ω within r/50 of a place c with β r ≤ κ(c) and r ≤ 1 therefore
+-- have almost the same bounds, and the slope λ' is almost constant there.
+from crossings.Chord use root_le
+from crossings.Latitudes use Inside, Latitudes, product_top
+from crossings.Turn use d_cosine
+unfoldable from crossings.Turn use cosine, ex
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Defs use mul-inv_cancel₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs-neg, abs_of_pos, neg-abs-le, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use inv-pos, mul-pos, mul_nonneg
+from mathlib.Algebra.Order.Ring.Abs use abs-mul, abs-mul-abs_self
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, refl, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌⁻¹, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, field_simp, found, in_field, terms, ◌✕◌, ◌⨾◌
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use const-add
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use div-const
+  pub from mathlib.Analysis.SpecialFunctions.Sqrt.HasDerivAt use sqrt
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, neg-one-le-cos, sin, sin-sq-add-cos-sq
+  pub from mathlib.Analysis.Real.Sqrt.Real use mul_self_sqrt, sqrt-pos
+
+-- body
+unfoldable pub half : Latitudes → ℝ → ℝ
+half P ω = √ ((𝟙 + cosine P ω) / # 2)
+
+mod _ (P : Latitudes) {ω : ℝ} (o : Inside P (cosine P ω)) where
+  inner : 𝟘 < (𝟙 + cosine P ω) / # 2
+  inner = by_real o.0.0 (reify reals) tt
+
+  pub half_pos : 𝟘 < half P ω
+  unfolding half
+  half_pos = Real.sqrt-pos.1 inner
+
+  pub half_sq : # 2 * (half P ω * half P ω) ≡ 𝟙 + cosine P ω
+  unfolding half
+  half_sq = by_real (Real.mul_self_sqrt (le_of_lt inner)) (reify reals) tt
+
+  pub half_inv : half P ω * (half P ω) ⁻¹ ≡ 𝟙
+  half_inv = mul-inv_cancel₀ (ne_of_gt half_pos)
+
+  pub d_half : HasDerivAt (half P) (- (ex P ω * (half P ω) ⁻¹ / # 4)) ω
+  unfolding half
+  d_half =
+      let w = √ ((𝟙 + cosine P ω) / # 2) in let wn : w ≢ 𝟘 = ne_of_gt half_pos in let x = ex P ω in
+      HasDerivAt.congr_deriv (HasDerivAt.sqrt (HasDerivAt.div-const (HasDerivAt.const-add 𝟙 (d_cosine P ω)) (# 2)) (ne_of_gt inner))
+        (let q : - x / # 2 / (# 2 * w) ≡ - (x * w ⁻¹ / # 4) = field_simp (in_field ℝ ⨾ wn) (reify terms) found tt in q)
+
+  -- |x| ≤ 2 β κ
+  ex_size : ∣ ex P ω ∣ ≤ # 2 * (P.β * half P ω)
+  ex_size =
+      let c = Real.cos ω in let s = Real.sin ω in let β = P.β in let κ = half P ω in
+      let w0 : 𝟘 < β * β = mul-pos P.β0 P.β0 in
+      let q : 𝟘 ≤ 𝟙 + c = by_real (Real.neg-one-le-cos ω) (reify reals) tt in
+      let m1 : β * β * (𝟙 + c) ≤ # 2 * (κ * κ) = by_real （ half_sq ， (let e : cosine P ω ≡ P.s * P.t + β * β * c = unfold cosine in refl in e) ， product_top P ， neg-abs-le (P.s * P.t) ） (reify reals) tt in
+      let x = ex P ω in let e : x ≡ β * β * s = unfold ex in refl in
+      root_le ∣ x ∣ (# 2 * (β * κ)) (by_real (P.β0 ✕ half_pos) (reify reals) tt)
+        (by_real （ abs-mul-abs_self x ， ap₂ (λ (u v : ℝ). u * v) e e ， Real.sin-sq-add-cos-sq ω ✕ (let q : 𝟘 ≤ β * β * (β * β) = by_real tt (reify reals) tt in q) ， (mul_nonneg q q) ✕ (let q : 𝟘 ≤ β * β * (β * β) = by_real tt (reify reals) tt in q) ， (let q : 𝟘 ≤ # 2 * (κ * κ) - β * β * (𝟙 + c) = by_real m1 (reify reals) tt in q) ✕ le_of_lt w0 ） (reify reals) tt)
+
+  pub half_rate : ∣ - (ex P ω * (half P ω) ⁻¹ / # 4) ∣ ≤ P.β / # 2
+  half_rate =
+      let i = (half P ω) ⁻¹ in let i0 : 𝟘 < i = inv-pos.1 half_pos in
+      by_real （ abs-mul (ex P ω) i ， ap (λ (r : ℝ). ∣ ex P ω ∣ * r) (abs_of_pos i0) ， (let q : 𝟘 ≤ # 2 * (P.β * half P ω) - ∣ ex P ω ∣ = by_real ex_size (reify reals) tt in q) ✕ le_of_lt i0 ， ap (λ (r : ℝ). P.β * r) half_inv ， abs-neg (ex P ω * i / # 4) ） (reify reals) tt

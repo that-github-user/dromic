@@ -1,0 +1,260 @@
+-- Taylor coefficients at 0 by averages over circles, and Carathéodory's bound for functions with a nonnegative real part.
+from mathlib.Algebra.Arithmetic.NatCast use #◌, ℕ↑
+from mathlib.Algebra.Group.Basic use div-one, inv-pow, mul-pow, sub-zero
+from mathlib.Algebra.Group.DivInvMonoid use one-div
+from mathlib.Algebra.Group.Hom.Defs use map-mul, map-pow
+from mathlib.Algebra.Group.Monoid use one-mul, one-pow, pow-succ, pow-zero
+from mathlib.Algebra.GroupWithZero.Defs use mul-inv_cancel₀, zero-mul
+from mathlib.Algebra.GroupWithZero.NeZero use inv-mul_cancel₀
+from mathlib.Algebra.GroupWithZero.Units.Lemmas use map-inv₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_of_pos, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos
+from mathlib.Algebra.Order.ZeroLeOne use zero-lt-one
+from mathlib.Algebra.Star.Basic use conj
+from mathlib.Analysis.Calculus.FDeriv.Defs use DifferentiableAt, DifferentiableOn
+from mathlib.Analysis.Calculus.IteratedDeriv.Defs use iterated_deriv, iterated_deriv-zero
+from mathlib.Analysis.Normed.Field.Basic use norm-inv
+from mathlib.Analysis.Normed.Group.Basic use mem-closed_ball-zero_iff, mem-sphere-zero_iff_norm, norm-pos_iff, norm-zero
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.Normed.Ring.Basic use norm-mul, norm-one, norm-pow
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Nat.Factorial.Basic use ◌!
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.CircleIntegral use CircleIntegrable, ∮
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, by_em, fun_ext, refl, subst, sym, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, ⟦◌⟧, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Casts use push_cast
+from mathlib.SolverAdapter.Shut use marked
+from mathlib.Topology.MetricSpace.Pseudo.Defs use closed_ball, sphere
+mod Complex where
+  pub from mathlib.Analysis.Complex.Basic.Complex use re_clm
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm-conj, norm_real, norm_sq-eq-norm-sq, re-le-norm
+  pub from mathlib.Analysis.SpecialFunctions.Complex.Log.Complex use two-pi-I-ne-zero
+  pub from mathlib.Basic.Complex.Basic.Complex use I, add-conj, conj-of_real, mul-conj, of_real-eq-zero, of_real-inv, of_real-mul, of_real-re
+mod ContinuousAt where
+  pub from mathlib.Topology.ContinuousOn.ContinuousAt use continuous_within_at
+mod ContinuousLinearMap where
+  pub from mathlib.MeasureTheory.Integral.CircleAverage.ContinuousLinearMap use circle_average-comp_comm
+mod ContinuousOn where
+  pub from mathlib.MeasureTheory.Integral.CircleIntegral.ContinuousOn use circle_integrable
+  pub from mathlib.Topology.Defs.Filter.ContinuousOn use fold
+mod DifferentiableAt where
+  pub from mathlib.Analysis.Calculus.FDeriv.Add.DifferentiableAt use add
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableAt use continuous_at, differentiable_within_at, id
+  pub from mathlib.Analysis.Calculus.FDeriv.Mul.DifferentiableAt use const-mul, inv, mul
+  pub from mathlib.Analysis.Calculus.FDeriv.Pow.DifferentiableAt use pow
+mod DifferentiableOn where
+  pub from mathlib.Analysis.Calculus.FDeriv.Defs.DifferentiableOn use fold
+  pub from mathlib.Analysis.Complex.CauchyIntegral.DifferentiableOn use circle_integral-one-div-sub-center-pow-smul
+mod EqOn where
+  pub from mathlib.Data.Set.Operations.EqOn use fold
+mod Nat where
+  pub from mathlib.Algebra.CharZero.Defs.Nat use cast_inj
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-one, cast-zero
+  pub from mathlib.Data.Nat.Factorial.Basic.Nat use factorial-ne-zero
+  unfoldable pub from mathlib.Data.Nat.Factorial.Basic.Nat use factorial
+mod Real where
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+  pub from mathlib.MeasureTheory.Integral.CircleAverage.Real use circle_average, circle_average-eq-circle_integral, circle_average-fun-add, circle_average-fun-smul, circle_average_congr_sphere, circle_average_nonneg_of_nonneg
+
+-- body
+-- The Taylor coefficient of order n at 0.
+unfoldable pub taylor : (ℂ → ℂ) → ℕ → ℂ
+taylor f n = iterated_deriv n f 𝟘 / ℕ↑ (n !)
+
+power_rule : (z y : ℂ) (n : ℕ) → (z - 𝟘) ⁻¹ • ((z ⁻¹) ^ n * y) ≡ (𝟙 / (z - 𝟘) ^ (n + 1)) • y
+power_rule z y n =
+    let a : (𝟙 / (z - 𝟘) ^ (n + 1)) ≡ z ⁻¹ ^ n * z ⁻¹ =
+          one-div _ ∙ ap (λ (v : ℂ). (v ^ (n + 1)) ⁻¹) (sub-zero z) ∙ sym (inv-pow z (n + 1)) ∙ pow-succ (z ⁻¹) n in
+    ap (λ (v : ℂ). v ⁻¹ * ((z ⁻¹) ^ n * y)) (sub-zero z) ∙ by_ring (reify terms) tt ∙ ap (λ (v : ℂ). v * y) (sym a)
+
+-- A coefficient is an average over a circle.
+pub by_average : {s : ℝ} → 𝟘 < s → (f : ℂ → ℂ) → DifferentiableOn ℂ f (closed_ball 𝟘 s) → (n : ℕ)
+    → Real.circle_average (λ w. (w ⁻¹) ^ n * f w) 𝟘 s ≡ taylor f n
+unfolding taylor
+by_average {s} s0 f d n =
+    let K : ℂ = # 2 * ↑ℂ π * Complex.I in
+    let K0 : K ≢ 𝟘 = Complex.two-pi-I-ne-zero in
+    let N0 : ℕ↑ {R = ℂ} (n !) ≢ 𝟘 = λ e. Nat.factorial-ne-zero n (Nat.cast_inj.0 (e ∙ sym Nat.cast-zero)) in
+    let e : ∮ 𝟘 s (λ z. (z - 𝟘) ⁻¹ • ((z ⁻¹) ^ n * f z)) ≡ (K / ℕ↑ (n !)) • iterated_deriv n f 𝟘 =
+          ap (∮ 𝟘 s) (fun_ext λ z. power_rule z (f z) n) ∙ DifferentiableOn.circle_integral-one-div-sub-center-pow-smul s0 n d in
+    Real.circle_average-eq-circle_integral (ne_of_gt s0) ∙ ap (λ (v : ℂ). K ⁻¹ • v) e
+      ∙ field_simp (in_field ℂ ⨾ K0 ⨾ N0) (reify terms) found tt
+
+-- Functions that are differentiable in the closed disc of radius s.
+abbrev pub Good : ℝ → (ℂ → ℂ) → Type 0
+Good s f = (w : ℂ) → ‖ w ‖ ≤ s → DifferentiableAt ℂ f w
+
+good_on : {s : ℝ} {f : ℂ → ℂ} → Good s f → DifferentiableOn ℂ f (closed_ball 𝟘 s)
+good_on h = DifferentiableOn.fold λ w m. DifferentiableAt.differentiable_within_at (h w (mem-closed_ball-zero_iff.0 m))
+
+pub average : {s : ℝ} → 𝟘 < s → (f : ℂ → ℂ) → Good s f → (n : ℕ) → Real.circle_average (λ w. (w ⁻¹) ^ n * f w) 𝟘 s ≡ taylor f n
+average s0 f h = by_average s0 f (good_on h)
+
+on_sphere : {s : ℝ} {w : ℂ} → 𝟘 < s → w ∈ sphere {α = ℂ} 𝟘 (∣ s ∣) → ‖ w ‖ ≡ s
+on_sphere s0 m = mem-sphere-zero_iff_norm.0 m ∙ abs_of_pos s0
+
+pub not_center : {s : ℝ} {w : ℂ} → 𝟘 < s → ‖ w ‖ ≡ s → w ≢ 𝟘
+not_center s0 h z = ne_of_gt s0 (sym h ∙ ap (λ (v : ℂ). ‖ v ‖) z ∙ norm-zero)
+
+pub integrable : {s : ℝ} → 𝟘 < s → (f : ℂ → ℂ) → ((w : ℂ) → ‖ w ‖ ≡ s → DifferentiableAt ℂ f w) → CircleIntegrable f 𝟘 s
+integrable s0 f h =
+    ContinuousOn.circle_integrable (le_of_lt s0)
+      (ContinuousOn.fold λ w m. ContinuousAt.continuous_within_at (DifferentiableAt.continuous_at (h w (mem-sphere-zero_iff_norm.0 m))))
+
+power_at : (w : ℂ) (n : ℕ) → w ≢ 𝟘 → DifferentiableAt ℂ (λ (v : ℂ). (v ⁻¹) ^ n) w
+power_at w n h = DifferentiableAt.pow (DifferentiableAt.inv DifferentiableAt.id h) n
+
+-- Multiplication by w shifts the coefficients.
+pub shift : {s : ℝ} → 𝟘 < s → (f : ℂ → ℂ) → Good s f → (n : ℕ) → taylor (λ w. w * f w) (n + 1) ≡ taylor f n
+shift {s} s0 f h n =
+    let g : Good s (λ w. w * f w) = λ w l. DifferentiableAt.mul DifferentiableAt.id (h w l) in
+    sym (average s0 _ g (n + 1))
+      ∙ Real.circle_average_congr_sphere (EqOn.fold λ w m.
+          let w0 = not_center s0 (on_sphere s0 m) in
+          let e : w ⁻¹ * w ≡ 𝟙 = inv-mul_cancel₀ w0 in
+          ap (λ (v : ℂ). v * (w * f w)) (pow-succ (w ⁻¹) n) ∙ ring_using (in_ring ℂ ⨾ e) (reify terms) found tt)
+      ∙ average s0 f h n
+
+pub at_zero : (f : ℂ → ℂ) → taylor f 0 ≡ f 𝟘
+unfolding taylor Nat.factorial
+at_zero f = ap (λ (g : ℂ → ℂ). g 𝟘 / ℕ↑ (0 !)) iterated_deriv-zero ∙ ap (λ (v : ℂ). f 𝟘 / v) Nat.cast-one ∙ div-one _
+
+pub shift_zero : (f : ℂ → ℂ) → taylor (λ w. w * f w) 0 ≡ 𝟘
+shift_zero f = at_zero (λ w. w * f w) ∙ zero-mul (f 𝟘)
+
+-- The coefficients are linear.
+pub combine : {s : ℝ} → 𝟘 < s → (f g : ℂ → ℂ) → Good s f → Good s g → (a b : ℂ) (n : ℕ)
+    → taylor (λ w. a * f w + b * g w) n ≡ a * taylor f n + b * taylor g n
+combine {s} s0 f g hf hg a b n =
+    let k : Good s (λ w. a * f w + b * g w) = λ w l. DifferentiableAt.add (DifferentiableAt.const-mul (hf w l) a) (DifferentiableAt.const-mul (hg w l) b) in
+    let part : (F : ℂ → ℂ) → Good s F → (c : ℂ) → CircleIntegrable (λ w. c • ((w ⁻¹) ^ n * F w)) 𝟘 s = λ F hF c.
+          integrable s0 _ λ w e. DifferentiableAt.const-mul (DifferentiableAt.mul (power_at w n (not_center s0 e)) (hF w (by_real e (reify reals) tt))) c in
+    sym (average s0 _ k n)
+      ∙ Real.circle_average_congr_sphere (EqOn.fold λ w _. by_ring (reify terms) tt)
+      ∙ Real.circle_average-fun-add (part f hf a) (part g hg b)
+      ∙ ap₂ (λ (u v : ℂ). u + v) (Real.circle_average-fun-smul {𝕜 = ℂ} ∙ ap (λ (v : ℂ). a • v) (average s0 f hf n))
+          (Real.circle_average-fun-smul {𝕜 = ℂ} ∙ ap (λ (v : ℂ). b • v) (average s0 g hg n))
+
+-- Functions that agree on a circle have the same coefficients.
+pub agree : {s : ℝ} → 𝟘 < s → (f g : ℂ → ℂ) → Good s f → Good s g → ((w : ℂ) → ‖ w ‖ ≡ s → f w ≡ g w) → (n : ℕ) → taylor f n ≡ taylor g n
+agree s0 f g hf hg e n =
+    sym (average s0 f hf n) ∙ Real.circle_average_congr_sphere (EqOn.fold λ w m. ap (λ (v : ℂ). (w ⁻¹) ^ n * v) (e w (on_sphere s0 m))) ∙ average s0 g hg n
+
+-- Averages of functions that are differentiable on the circle.
+abbrev OnCircle : ℝ → (ℂ → ℂ) → Type 0
+OnCircle r F = (w : ℂ) → ‖ w ‖ ≡ r → DifferentiableAt ℂ F w
+
+linear : {r : ℝ} → 𝟘 < r → (F G : ℂ → ℂ) → OnCircle r F → OnCircle r G → (a b : ℂ)
+    → Real.circle_average (λ w. a * F w + b * G w) 𝟘 r ≡ a * Real.circle_average F 𝟘 r + b * Real.circle_average G 𝟘 r
+linear {r} r0 F G hF hG a b =
+    Real.circle_average-fun-add {f₁ = λ w. a • F w} {f₂ = λ w. b • G w}
+        (integrable r0 _ λ w e. DifferentiableAt.const-mul (hF w e) a) (integrable r0 _ λ w e. DifferentiableAt.const-mul (hG w e) b)
+      ∙ ap₂ (λ (u v : ℂ). u + v) (Real.circle_average-fun-smul {𝕜 = ℂ}) (Real.circle_average-fun-smul {𝕜 = ℂ})
+
+mean : {r : ℝ} → 𝟘 < r → (p : ℂ → ℂ) → Good r p → Real.circle_average p 𝟘 r ≡ p 𝟘
+mean {r} r0 p h =
+    Real.circle_average_congr_sphere (EqOn.fold λ w _. sym (ap (λ (v : ℂ). v * p w) (pow-zero (w ⁻¹)) ∙ one-mul (p w)))
+      ∙ average r0 p h 0 ∙ at_zero p
+
+-- The real part of an average.
+real_average : {r : ℝ} → 𝟘 < r → (K : ℂ → ℂ) → OnCircle r K → ((w : ℂ) → ‖ w ‖ ≡ r → 𝟘 ≤ (K w).re) → 𝟘 ≤ (Real.circle_average K 𝟘 r).re
+unfolding mathlib.Basic.FunLike.Basic.DFunLike.coe mathlib.Analysis.Complex.Basic.Complex.re_clm mathlib.Analysis.Normed.Operator.ContinuousLinearMap.LinearMap.mk_continuous mathlib.LinearAlgebra.Complex.Module.Complex.re_lm
+real_average {r} r0 K d h =
+    subst (λ (x : ℝ). 𝟘 ≤ x) (ContinuousLinearMap.circle_average-comp_comm Complex.re_clm (integrable r0 K d))
+      (Real.circle_average_nonneg_of_nonneg λ w m. h w (on_sphere r0 m))
+
+-- A number is bounded if all its rotations have bounded real parts.
+direction : (c : ℂ) (M : ℝ) → ((e : ℂ) → ‖ e ‖ ≡ 𝟙 → (e * c).re ≤ M) → ‖ c ‖ ≤ M
+direction c M h = by_em (c ≡ 𝟘)
+    (λ z. let a : (𝟙 * c).re ≡ 𝟘 = ap (λ (v : ℂ). (𝟙 * v).re) z ∙ simp complex_simps refl in
+      by_real （ h 𝟙 norm-one ， a ， ap (λ (v : ℂ). ‖ v ‖) z ∙ norm-zero ） (reify reals) tt)
+    λ n.
+      let N = ‖ c ‖ in
+      let N0 : 𝟘 < N = norm-pos_iff.1 n in
+      let e = ↑ℂ (𝟙 / N) * ⟦ conj ℂ ⟧ c in
+      let en : ‖ e ‖ ≡ 𝟙 =
+            norm-mul _ _ ∙ ap₂ (λ (x y : ℝ). x * y) (Complex.norm_real (𝟙 / N) ∙ Real.norm-eq-abs (𝟙 / N) ∙ abs_of_pos (div-pos zero-lt-one N0)) (Complex.norm-conj c)
+              ∙ field_simp (in_field ℝ ⨾ ne_of_gt N0) (reify terms) found tt in
+      let r : (e * c).re ≡ N =
+            let i : e * c ≡ ↑ℂ (𝟙 / N * N ^ₙ 2) =
+                  let j : c * ⟦ conj ℂ ⟧ c ≡ ↑ℂ (N ^ₙ 2) = Complex.mul-conj c ∙ ap (λ (x : ℝ). ↑ℂ x) (Complex.norm_sq-eq-norm-sq c) in
+                  let k : e * c ≡ ↑ℂ (𝟙 / N) * (c * ⟦ conj ℂ ⟧ c) = by_ring (reify terms) tt in
+                  k ∙ ap (λ (v : ℂ). ↑ℂ (𝟙 / N) * v) j ∙ sym (Complex.of_real-mul _ _) in
+            ap (λ (v : ℂ). v.re) i ∙ Complex.of_real-re _ ∙ field_simp (in_field ℝ ⨾ ne_of_gt N0) (reify terms) found tt in
+      by_real （ h e en ， r ） (reify reals) tt
+
+mod _ {r : ℝ} (r0 : 𝟘 < r) where
+  -- A point of the circle turned by a power of w, and its conjugate.
+  turned : (w : ℂ) → ‖ w ‖ ≡ r → (e : ℂ) → ‖ e ‖ ≡ 𝟙 → (m : ℕ)
+      → ‖ e * (↑ℂ r * w ⁻¹) ^ m ‖ ≡ 𝟙 × ⟦ conj ℂ ⟧ (e * (↑ℂ r * w ⁻¹) ^ m) ≡ ⟦ conj ℂ ⟧ e * (↑ℂ (r ⁻¹) * w) ^ m
+  turned w h e he m =
+      let w0 = not_center r0 h in
+      let rr : ‖ ↑ℂ r ‖ ≡ r = Complex.norm_real r ∙ Real.norm-eq-abs r ∙ abs_of_pos r0 in
+      let one : ‖ ↑ℂ r * w ⁻¹ ‖ ≡ 𝟙 =
+            norm-mul _ _ ∙ ap₂ (λ (x y : ℝ). x * y) rr (norm-inv w ∙ ap (λ (x : ℝ). x ⁻¹) h) ∙ mul-inv_cancel₀ (ne_of_gt r0) in
+      let c = ⟦ conj ℂ ⟧ w in
+      let round : w * c ≡ ↑ℂ r * ↑ℂ r = Complex.mul-conj w ∙ ap (λ (x : ℝ). ↑ℂ x) (Complex.norm_sq-eq-norm-sq w ∙ ap (λ (x : ℝ). x ^ₙ 2) h ∙ by_real tt (reify reals) tt) ∙ Complex.of_real-mul r r in
+      let c0 : c ≢ 𝟘 = λ z. ne_of_gt r0 (sym h ∙ sym (Complex.norm-conj w) ∙ ap (λ (v : ℂ). ‖ v ‖) z ∙ norm-zero) in
+      let R0 : ↑ℂ r ≢ 𝟘 = λ z. ne_of_gt r0 (Complex.of_real-eq-zero.0 z) in
+      let flip : ⟦ conj ℂ ⟧ (↑ℂ r * w ⁻¹) ≡ ↑ℂ (r ⁻¹) * w =
+            map-mul (conj ℂ) (↑ℂ r) (w ⁻¹) ∙ ap₂ (λ (u v : ℂ). u * v) (Complex.conj-of_real r) (map-inv₀ (conj ℂ) w)
+              ∙ field_simp (in_field ℂ ⨾ c0 ⨾ R0 ⨾ round) (reify terms) found tt
+              ∙ ap (λ (v : ℂ). v * w) (sym (Complex.of_real-inv r)) in
+      (norm-mul _ _ ∙ ap₂ (λ (x y : ℝ). x * y) he (norm-pow _ m ∙ ap (λ (x : ℝ). x ^ m) one ∙ one-pow m) ∙ one-mul 𝟙,
+        map-mul (conj ℂ) e _ ∙ ap (λ (v : ℂ). ⟦ conj ℂ ⟧ e * v) (map-pow (conj ℂ) _ m ∙ ap (λ (v : ℂ). v ^ m) flip))
+
+  -- Carathéodory's bound.
+  pub coefficient_bound : (p : ℂ → ℂ) → Good r p → ((w : ℂ) → ‖ w ‖ ≡ r → 𝟘 ≤ (p w).re) → (n : ℕ)
+      → ‖ taylor p (n + 1) ‖ * r ^ (n + 1) ≤ # 2 * (p 𝟘).re
+  coefficient_bound p d h n =
+      let m = n + 1 in
+      let T = taylor p m in
+      let R = ↑ℂ r in
+      let F : ℂ → ℂ = λ w. (w ⁻¹) ^ m * p w in
+      let G : ℂ → ℂ = λ w. w ^ m * p w in
+      let on : (w : ℂ) → ‖ w ‖ ≡ r → DifferentiableAt ℂ p w = λ w e. d w (by_real e (reify reals) tt) in
+      let Fd : OnCircle r F = λ w e. DifferentiableAt.mul (power_at w m (not_center r0 e)) (on w e) in
+      let Gg : Good r G = λ w l. DifferentiableAt.mul (DifferentiableAt.pow DifferentiableAt.id m) (d w l) in
+      let Gd : OnCircle r G = λ w e. Gg w (by_real e (reify reals) tt) in
+      let G0 : G 𝟘 ≡ 𝟘 = ap (λ (v : ℂ). v * p 𝟘) (pow-succ (𝟘 {α = ℂ}) n) ∙ by_ring (reify terms) tt in
+      let bound : (e : ℂ) → ‖ e ‖ ≡ 𝟙 → (e * (R ^ m * T)).re ≤ # 2 * (p 𝟘).re = λ e he.
+            let α = e * R ^ m in
+            let β = ⟦ conj ℂ ⟧ e * ↑ℂ (r ⁻¹) ^ m in
+            let S : ℂ → ℂ = λ w. α * F w + β * G w in
+            let K : ℂ → ℂ = λ w. # 2 * p w + - 𝟙 * S w in
+            let Sd : OnCircle r S = λ w e. DifferentiableAt.add (DifferentiableAt.const-mul (Fd w e) α) (DifferentiableAt.const-mul (Gd w e) β) in
+            let Kd : OnCircle r K = λ w e. DifferentiableAt.add (DifferentiableAt.const-mul (on w e) (# 2)) (DifferentiableAt.const-mul (Sd w e) (- 𝟙)) in
+            let nonneg : (w : ℂ) → ‖ w ‖ ≡ r → 𝟘 ≤ (K w).re = λ w hw.
+                  let t = e * (R * w ⁻¹) ^ m in
+                  let u = turned w hw e he m in
+                  let a : α * F w ≡ t * p w = by_ring (reify terms) tt ∙ ap (λ (v : ℂ). e * v * p w) {x = R ^ m * (w ⁻¹) ^ m} {y = (R * w ⁻¹) ^ m} (sym (mul-pow R (w ⁻¹) m)) in
+                  let b : β * G w ≡ ⟦ conj ℂ ⟧ t * p w =
+                        by_ring (reify terms) tt ∙ ap (λ (v : ℂ). ⟦ conj ℂ ⟧ e * v * p w) {x = ↑ℂ (r ⁻¹) ^ m * w ^ m} {y = (↑ℂ (r ⁻¹) * w) ^ m} (sym (mul-pow (↑ℂ (r ⁻¹)) w m)) ∙ ap (λ (v : ℂ). v * p w) (sym u.1) in
+                  let c : K w ≡ p w * ↑ℂ (# 2 - # 2 * t.re) =
+                        ap₂ (λ (x y : ℂ). # 2 * p w + - 𝟙 * (x + y)) a b
+                          ∙ ring_using (in_ring ℂ ⨾ Complex.add-conj t) (reify terms) found tt
+                          ∙ ap (λ (v : ℂ). p w * v) {x = # 2 - ↑ℂ (# 2 * t.re)} {y = ↑ℂ (# 2 - # 2 * t.re)} (marked (simp push_cast refl)) in
+                  let l : t.re ≤ 𝟙 = by_real （ Complex.re-le-norm t ， u.0 ） (reify reals) tt in
+                  let k : 𝟘 ≤ # 2 - # 2 * t.re = by_real l (reify reals) tt in
+                  let v : (p w * ↑ℂ (# 2 - # 2 * t.re)).re ≡ (p w).re * (# 2 - # 2 * t.re) = simp complex_simps (by_real tt (reify reals) tt) in
+                  by_real （ ap (λ (x : ℂ). x.re) c ， v ， h w hw ✕ k ） (reify reals) tt in
+            let S1 : Real.circle_average S 𝟘 r ≡ α * T =
+                  linear r0 F G Fd Gd α β ∙ ap₂ (λ (x y : ℂ). α * x + β * y) (average r0 p d m) (mean r0 G Gg ∙ G0) ∙ by_ring (reify terms) tt in
+            let K1 : Real.circle_average K 𝟘 r ≡ # 2 * p 𝟘 - α * T =
+                  linear r0 p S on Sd (# 2) (- 𝟙) ∙ ap₂ (λ (x y : ℂ). # 2 * x + - 𝟙 * y) (mean r0 p d) S1 ∙ by_ring (reify terms) tt in
+            let g = real_average r0 K Kd nonneg in
+            let q : (# 2 * p 𝟘 - α * T).re ≡ # 2 * (p 𝟘).re - (α * T).re = simp complex_simps (by_real tt (reify reals) tt) in
+            let z : (e * (R ^ m * T)).re ≡ (α * T).re = ap (λ (v : ℂ). v.re) {x = e * (R ^ m * T)} {y = α * T} (by_ring (reify terms) tt) in
+            by_real （ g ， ap (λ (x : ℂ). x.re) K1 ， q ， z ） (reify reals) tt in
+      let N : ‖ R ^ m * T ‖ ≡ r ^ m * ‖ T ‖ =
+            norm-mul _ T ∙ ap (λ (x : ℝ). x * ‖ T ‖) (norm-pow R m ∙ ap (λ (x : ℝ). x ^ m) (Complex.norm_real r ∙ Real.norm-eq-abs r ∙ abs_of_pos r0)) in
+      by_real （ direction (R ^ m * T) (# 2 * (p 𝟘).re) bound ， N ） (reify reals) tt

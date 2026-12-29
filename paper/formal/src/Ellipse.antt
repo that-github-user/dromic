@@ -1,0 +1,309 @@
+-- Cauchy's formula on an ellipse with real foci, by the map J(ζ) = h (ζ + 1/ζ) / 2.
+-- This is the contour integral behind the quotient of two sums (Proposition 7 of the paper).
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Group.Basic use sub-eq-zero
+from mathlib.Algebra.Group.DivInvMonoid use inv-inv, one-div
+from mathlib.Algebra.Group.Monoid use one-mul
+from mathlib.Algebra.Group.Torsion use self_eq-neg
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero
+from mathlib.Algebra.GroupWithZero.Defs use zero-mul
+from mathlib.Algebra.GroupWithZero.NeZero use inv-ne-zero
+from mathlib.Algebra.GroupWithZero.Units.Basic use div-eq_iff
+from mathlib.Algebra.Order.ZeroLeOne use zero-lt-one
+from mathlib.Analysis.Calculus.DSlope use dslope, dslope_of_ne
+from mathlib.Analysis.Calculus.Deriv.Basic use deriv
+from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableAt use id as DifferentiableAt-id
+from mathlib.Analysis.Calculus.FDeriv.Const.DifferentiableAt use const as DifferentiableAt-const
+from mathlib.Analysis.Calculus.FDeriv.Defs use DifferentiableAt, DifferentiableOn
+from mathlib.Analysis.Normed.Field.Basic use norm-inv
+from mathlib.Analysis.Normed.Group.Basic use mem-ball-zero_iff, mem-closed_ball-zero_iff, mem-sphere-zero_iff_norm, norm-zero
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.SpecialFunctions.Complex.CircleMap use circle_map, circle_map-zero, norm-circle_map-zero
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）
+from mathlib.Data.Set.Defs use Set
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.LinearAlgebra.AffineSpace.Slope use slope_def_Field
+from mathlib.MeasureTheory.Integral.CircleIntegral use CircleIntegrable, circle_integral, circle_integral-integral-add, circle_integral-integral-const-mul, circle_integral-integral-sub, circle_integral-integral-sub-inv_of_mem-ball, circle_integral-integral_congr, deriv-circle_map, ∮
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use interval_integral-integral-comp-sub_left, interval_integral-integral-neg, ∫⟨◌⋯◌⟩
+from mathlib.Order.Defs.PartialOrder use le_of_lt, le_rfl, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, fun_ext, or_inr, refl, sym, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌•◌, ◌⁻¹, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Casts use push_cast
+from mathlib.SolverAdapter.Search.Analysis use differentiability
+from mathlib.SolverAdapter.Shut use marked
+from mathlib.Topology.Defs.Basic use IsOpen
+from mathlib.Topology.MetricSpace.Pseudo.Defs use sphere
+mod CircleIntegrable where
+  pub from mathlib.MeasureTheory.Integral.CircleIntegral.CircleIntegrable use add, sub-inv_iff
+mod Complex where
+  pub from mathlib.Analysis.Complex.CauchyIntegral.Complex use circle_integral-sub-center-inv-smul-eq_of_DifferentiableOn_annulus_off_Countable
+  pub from mathlib.Analysis.Complex.Exponential.Complex use exp, exp-sub
+  pub from mathlib.Analysis.Complex.RemovableSingularity.Complex use DifferentiableOn-dslope
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Complex use exp-two-pi-mul-I
+  pub from mathlib.Basic.Complex.Basic.Complex use I, of_real-eq-zero, of_real-one
+mod ContinuousAt where
+  pub from mathlib.Topology.ContinuousOn.ContinuousAt use continuous_within_at
+mod ContinuousOn where
+  pub from mathlib.MeasureTheory.Integral.CircleIntegral.ContinuousOn use circle_integrable
+  pub from mathlib.Topology.Defs.Filter.ContinuousOn use fold
+mod DifferentiableAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Inv.DifferentiableAt use div
+  pub from mathlib.Analysis.Calculus.FDeriv.Add.DifferentiableAt use sub-const
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableAt use continuous_at
+  pub from mathlib.Analysis.Calculus.FDeriv.Comp.DifferentiableAt use comp
+  pub from mathlib.Analysis.Calculus.FDeriv.Mul.DifferentiableAt use mul
+mod DifferentiableOn where
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableOn use differentiable_at
+mod EqOn where
+  pub from mathlib.Data.Set.Operations.EqOn use fold
+mod IsOpen where
+  pub from mathlib.Topology.Neighborhoods.IsOpen use mem-nhds
+mod Set where
+  pub from mathlib.Data.Set.Operations.Set use mem-sdiff
+  pub mod Countable where
+    pub from mathlib.Data.Set.Countable.Set.Countable use empty
+
+-- body
+-- J maps the annulus 1 ≤ |ζ| ≤ R onto the closed ellipse with the foci ±h whose semi-axes add up to h R.
+unfoldable pub joukowski : ℝ → ℂ → ℂ
+joukowski h ζ = ↑ℂ (h / # 2) * (ζ + ζ ⁻¹)
+
+unfoldable pub joukowski_rate : ℝ → ℂ → ℂ
+joukowski_rate h ζ = ↑ℂ (h / # 2) * (𝟙 - ζ ⁻¹ * ζ ⁻¹)
+
+-- (J(ζ) - J(a)) ζ = (h / 2) (ζ - a) (ζ - 1/a)
+factored : (h : ℝ) (a ζ : ℂ) → a ≢ 𝟘 → ζ ≢ 𝟘
+    → (joukowski h ζ - joukowski h a) * ζ ≡ ↑ℂ (h / # 2) * ((ζ - a) * (ζ - a ⁻¹))
+unfolding joukowski
+factored h a ζ ha hζ = field_simp (in_field ℂ ⨾ ha ⨾ hζ) (reify terms) found tt
+
+pub separated : (h : ℝ) (a ζ : ℂ) → h ≢ 𝟘 → a ≢ 𝟘 → ζ ≢ 𝟘 → ζ ≢ a → ζ ≢ a ⁻¹
+    → joukowski h ζ - joukowski h a ≢ 𝟘
+separated h a ζ hh ha hζ h1 h2 z =
+    let hd : ↑ℂ (h / # 2) ≢ 𝟘 = λ y. hh (by_real (Complex.of_real-eq-zero.0 y) (reify reals) tt) in
+    mul-ne-zero hd (mul-ne-zero (λ y. h1 (sub-eq-zero.0 y)) λ y. h2 (sub-eq-zero.0 y))
+      (sym (factored h a ζ ha hζ) ∙ rw z (zero-mul {M₀ = ℂ} ζ))
+
+-- The logarithmic derivative of J(ζ) - J(a).
+pub partial_fractions : (h : ℝ) (a ζ : ℂ) → h ≢ 𝟘 → a ≢ 𝟘 → ζ ≢ 𝟘 → ζ ≢ a → ζ ≢ a ⁻¹
+    → joukowski_rate h ζ / (joukowski h ζ - joukowski h a)
+      ≡ (ζ - a) ⁻¹ + (ζ - a ⁻¹) ⁻¹ - (ζ - 𝟘) ⁻¹
+unfolding joukowski_rate
+partial_fractions h a ζ hh ha hζ h1 h2 =
+    let hp : ζ - a ≢ 𝟘 = λ z. h1 (sub-eq-zero.0 z) in
+    let hq : ζ - a ⁻¹ ≢ 𝟘 = λ z. h2 (sub-eq-zero.0 z) in
+    let hd : ↑ℂ (h / # 2) ≢ 𝟘 = λ z. hh (by_real (Complex.of_real-eq-zero.0 z) (reify reals) tt) in
+    let e : joukowski h ζ - joukowski h a ≡ ↑ℂ (h / # 2) * ((ζ - a) * (ζ - a ⁻¹)) * ζ ⁻¹ =
+          field_simp (in_field ℂ ⨾ hζ ⨾ factored h a ζ ha hζ) (reify terms) found tt in
+    let ne : joukowski h ζ - joukowski h a ≢ 𝟘 =
+          λ z. mul-ne-zero (mul-ne-zero hd (mul-ne-zero hp hq)) (inv-ne-zero hζ) (sym e ∙ z) in
+    (div-eq_iff ne).1
+      (rw e (field_simp (in_field ℂ ⨾ ha ⨾ hζ ⨾ hp ⨾ hq) (reify terms) found tt))
+
+not_zero : (R : ℝ) (ζ : ℂ) → 𝟘 < R → ‖ ζ ‖ ≡ R → ζ ≢ 𝟘
+not_zero R ζ pos e z = ne_of_gt pos (sym e ∙ ap (λ (x : ℂ). ‖ x ‖) z ∙ norm-zero)
+
+mod _ {h R : ℝ} {a : ℂ} (hh : h ≢ 𝟘) (hR : 𝟙 < R) (ha : ‖ a ‖ ≡ 𝟙) where
+  pub a_ne : a ≢ 𝟘
+  a_ne = not_zero 𝟙 a zero-lt-one ha
+
+  inverse_norm : ‖ a ⁻¹ ‖ ≡ 𝟙
+  inverse_norm = norm-inv a ∙ by_real ha (reify reals) tt
+
+  R_pos : 𝟘 < R
+  R_pos = by_real hR (reify reals) tt
+
+  pub on_circle : (ζ : ℂ) → ‖ ζ ‖ ≡ R → ζ ≢ 𝟘 × ζ ≢ a × ζ ≢ a ⁻¹
+  on_circle ζ e =
+      (not_zero R ζ R_pos e,
+      (λ z. ne_of_gt hR (sym e ∙ ap (λ (x : ℂ). ‖ x ‖) z ∙ ha)),
+      λ z. ne_of_gt hR (sym e ∙ ap (λ (x : ℂ). ‖ x ‖) z ∙ inverse_norm))
+
+  simple_pole : (b : ℂ) → ‖ b ‖ < R → CircleIntegrable (λ z. (z - b) ⁻¹) 𝟘 R
+  simple_pole b hb =
+      CircleIntegrable.sub-inv_iff.1
+        (or_inr λ m. by_real （ mem-sphere-zero_iff_norm.0 m ， hb ， R_pos ） (reify reals) tt)
+
+  one_turn : (b : ℂ) → ‖ b ‖ < R → ∮ 𝟘 R (λ z. (z - b) ⁻¹) ≡ # 2 * ↑ℂ π * Complex.I
+  one_turn b hb = circle_integral-integral-sub-inv_of_mem-ball (mem-ball-zero_iff.1 hb)
+
+  a_inside : ‖ a ‖ < R
+  a_inside = by_real （ ha ， hR ） (reify reals) tt
+
+  b_inside : ‖ a ⁻¹ ‖ < R
+  b_inside = by_real （ inverse_norm ， hR ） (reify reals) tt
+
+  zero_inside : ‖ 𝟘 {α = ℂ} ‖ < R
+  zero_inside = rw (norm-zero {E = ℂ}) R_pos
+
+  -- The contour integral of dt / (t - J(a)) over the ellipse is 2 π i.
+  pub kernel_integral :
+      ∮ 𝟘 R (λ ζ. joukowski_rate h ζ / (joukowski h ζ - joukowski h a)) ≡ # 2 * ↑ℂ π * Complex.I
+  kernel_integral =
+      circle_integral-integral_congr (le_of_lt R_pos)
+          (EqOn.fold λ ζ hζ.
+            let o = on_circle ζ (mem-sphere-zero_iff_norm.0 hζ) in
+            partial_fractions h a ζ hh a_ne o.0 o.1 o.2)
+        ∙ circle_integral-integral-sub
+            (CircleIntegrable.add (simple_pole a a_inside) (simple_pole (a ⁻¹) b_inside))
+            (simple_pole 𝟘 zero_inside)
+        ∙ ap₂ (λ u v. u - v)
+            (circle_integral-integral-add (simple_pole a a_inside) (simple_pole (a ⁻¹) b_inside)
+              ∙ ap₂ (λ u v. u + v) (one_turn a a_inside) (one_turn (a ⁻¹) b_inside))
+            (one_turn 𝟘 zero_inside)
+        ∙ by_ring (reify terms) tt
+
+-- J(1/ζ) = J(ζ), and the rate changes its sign with dζ.
+symmetric : (h : ℝ) (ζ : ℂ) → joukowski h (ζ ⁻¹) ≡ joukowski h ζ
+unfolding joukowski
+symmetric h ζ = rw inv-inv (by_ring (reify terms) tt)
+
+odd_rate : (h : ℝ) (ζ : ℂ) → ζ ≢ 𝟘 → joukowski_rate h (ζ ⁻¹) * ζ ⁻¹ ≡ - (joukowski_rate h ζ * ζ)
+unfolding joukowski_rate
+odd_rate h ζ hζ = rw inv-inv (field_simp (in_field ℂ ⨾ hζ) (reify terms) found tt)
+
+turn : ℝ → ℂ
+turn θ = circle_map 𝟘 𝟙 θ
+
+turn_norm : (θ : ℝ) → ‖ turn θ ‖ ≡ 𝟙
+unfolding turn
+turn_norm θ = norm-circle_map-zero 𝟙 θ ∙ by_real tt (reify reals) tt
+
+turn_back : (θ : ℝ) → turn (# 2 * π - θ) ≡ turn θ ⁻¹
+unfolding turn
+turn_back θ =
+    let e : ↑ℂ (# 2 * π - θ) * Complex.I ≡ # 2 * ↑ℂ π * Complex.I - ↑ℂ θ * Complex.I =
+          marked (simp push_cast (by_ring (reify terms) tt)) in
+    let u : ↑ℂ 𝟙 * Complex.exp (↑ℂ (# 2 * π - θ) * Complex.I) ≡ (↑ℂ 𝟙 * Complex.exp (↑ℂ θ * Complex.I)) ⁻¹ =
+          rw (e, Complex.exp-sub, Complex.exp-two-pi-mul-I, Complex.of_real-one, one-mul {M = ℂ}, one-mul {M = ℂ})
+            (one-div _) in
+    circle_map-zero 𝟙 _ ∙ u ∙ ap (λ (x : ℂ). x ⁻¹) (sym (circle_map-zero 𝟙 θ))
+
+-- The integrand of the integral over the unit circle, by the angle θ.
+pulled : (h : ℝ) (D : ℂ → ℂ) → ℝ → ℂ
+pulled h D θ = turn θ * Complex.I * (joukowski_rate h (turn θ) * D (joukowski h (turn θ)))
+
+shape : (h : ℝ) (D : ℂ → ℂ) (θ : ℝ)
+    → deriv (circle_map 𝟘 𝟙) θ • (joukowski_rate h (circle_map 𝟘 𝟙 θ) * D (joukowski h (circle_map 𝟘 𝟙 θ)))
+      ≡ pulled h D θ
+unfolding pulled turn
+shape h D θ =
+    ap (λ (x : ℂ). x * (joukowski_rate h (circle_map 𝟘 𝟙 θ) * D (joukowski h (circle_map 𝟘 𝟙 θ))))
+      (deriv-circle_map 𝟘 𝟙 θ)
+
+odd : (h : ℝ) (D : ℂ → ℂ) (θ : ℝ) → pulled h D (# 2 * π - θ) ≡ - pulled h D θ
+unfolding pulled
+odd h D θ =
+    let ne : turn θ ≢ 𝟘 = not_zero 𝟙 (turn θ) zero-lt-one (turn_norm θ) in
+    rw (turn_back θ, symmetric h (turn θ))
+      (ring_using (in_ring ℂ ⨾ odd_rate h (turn θ) ne) (reify terms) found tt)
+
+-- On the unit circle the integral runs along the segment between the foci and back.
+unit_circle_zero : (h : ℝ) (D : ℂ → ℂ) → ∮ 𝟘 𝟙 (λ ζ. joukowski_rate h ζ * D (joukowski h ζ)) ≡ 𝟘
+unfolding circle_integral
+unit_circle_zero h D =
+    let F = pulled h D in
+    let A = ∫⟨ 𝟘 ⋯ # 2 * π ⟩ F in
+    let same : ∫⟨ 𝟘 ⋯ # 2 * π ⟩ (λ (θ : ℝ). deriv (circle_map 𝟘 𝟙) θ • (joukowski_rate h (circle_map 𝟘 𝟙 θ) * D (joukowski h (circle_map 𝟘 𝟙 θ)))) ≡ A =
+          ap (λ f. ∫⟨ 𝟘 ⋯ # 2 * π ⟩ f) (fun_ext λ θ. shape h D θ) in
+    let back : ∫⟨ 𝟘 ⋯ # 2 * π ⟩ (λ (θ : ℝ). F (# 2 * π - θ)) ≡ A =
+          interval_integral-integral-comp-sub_left F (# 2 * π)
+            ∙ ap₂ (λ (x y : ℝ). ∫⟨ x ⋯ y ⟩ F) (by_real tt (reify reals) tt) (by_real tt (reify reals) tt) in
+    let minus : ∫⟨ 𝟘 ⋯ # 2 * π ⟩ (λ (θ : ℝ). F (# 2 * π - θ)) ≡ - A =
+          ap (λ f. ∫⟨ 𝟘 ⋯ # 2 * π ⟩ f) (fun_ext λ θ. odd h D θ) ∙ interval_integral-integral-neg in
+    same ∙ self_eq-neg.0 (sym back ∙ minus)
+
+pub rate_differentiable : (h : ℝ) (ζ : ℂ) → ζ ≢ 𝟘 → DifferentiableAt ℂ (joukowski_rate h) ζ
+unfolding joukowski_rate
+rate_differentiable h ζ ne = search differentiability depth 8
+
+pub joukowski_differentiable : (h : ℝ) (ζ : ℂ) → ζ ≢ 𝟘 → DifferentiableAt ℂ (joukowski h) ζ
+unfolding joukowski
+joukowski_differentiable h ζ ne = search differentiability depth 8
+
+-- V is an open set that contains the closed ellipse.
+mod _ {h R : ℝ} {V : Set ℂ} (hh : h ≢ 𝟘) (hR : 𝟙 < R) (hV : IsOpen V)
+    (inside : (ζ : ℂ) → 𝟙 ≤ ‖ ζ ‖ → ‖ ζ ‖ ≤ R → joukowski h ζ ∈ V) where
+  pub away : (ζ : ℂ) → 𝟙 ≤ ‖ ζ ‖ → ζ ≢ 𝟘
+  away ζ low = not_zero (‖ ζ ‖) ζ (by_real low (reify reals) tt) refl
+
+  integrand : (D : ℂ → ℂ) → DifferentiableOn ℂ D V → (ζ : ℂ) → 𝟙 ≤ ‖ ζ ‖ → ‖ ζ ‖ ≤ R
+      → DifferentiableAt ℂ (λ (z : ℂ). joukowski_rate h z * D (joukowski h z)) ζ
+  integrand D hD ζ low high =
+      DifferentiableAt.mul (rate_differentiable h ζ (away ζ low))
+        (DifferentiableAt.comp ζ
+          (DifferentiableOn.differentiable_at hD (IsOpen.mem-nhds hV (inside ζ low high)))
+          (joukowski_differentiable h ζ (away ζ low)))
+
+  -- Cauchy's theorem on the ellipse.
+  pub analytic_zero : (D : ℂ → ℂ) → DifferentiableOn ℂ D V
+      → ∮ 𝟘 R (λ ζ. joukowski_rate h ζ * D (joukowski h ζ)) ≡ 𝟘
+  analytic_zero D hD =
+      let f : ℂ → ℂ = λ z. z * (joukowski_rate h z * D (joukowski h z)) in
+      let d : (z : ℂ) → 𝟙 ≤ ‖ z ‖ → ‖ z ‖ ≤ R → DifferentiableAt ℂ f z =
+            λ z l u. DifferentiableAt.mul DifferentiableAt-id (integrand D hD z l u) in
+      let ring : ∮ 𝟘 R (λ z. (z - 𝟘) ⁻¹ • f z) ≡ ∮ 𝟘 𝟙 (λ z. (z - 𝟘) ⁻¹ • f z) =
+            Complex.circle_integral-sub-center-inv-smul-eq_of_DifferentiableOn_annulus_off_Countable
+              zero-lt-one (le_of_lt hR) {f = f} Set.Countable.empty
+              (ContinuousOn.fold λ z hz.
+                let m = (Set.mem-sdiff z).0 hz in
+                ContinuousAt.continuous_within_at
+                  (DifferentiableAt.continuous_at
+                    (let out : ¬ (‖ z ‖ < 𝟙) = λ q. m.1 (mem-ball-zero_iff.1 q) in
+                      d z (by_real out (reify reals) tt) (mem-closed_ball-zero_iff.0 m.0))))
+              (λ z hz.
+                let m = (Set.mem-sdiff z).0 ((Set.mem-sdiff z).0 hz).0 in
+                let out : ¬ (‖ z ‖ ≤ 𝟙) = λ q. m.1 (mem-closed_ball-zero_iff.1 q) in
+                d z (by_real out (reify reals) tt) (le_of_lt (mem-ball-zero_iff.0 m.0))) in
+      let cancel : (ρ : ℝ) → 𝟙 ≤ ρ
+            → ∮ 𝟘 ρ (λ ζ. joukowski_rate h ζ * D (joukowski h ζ)) ≡ ∮ 𝟘 ρ (λ z. (z - 𝟘) ⁻¹ • f z) =
+            λ ρ low. circle_integral-integral_congr (by_real low (reify reals) tt)
+              (EqOn.fold λ ζ hζ.
+                let ne : ζ ≢ 𝟘 = not_zero ρ ζ (by_real low (reify reals) tt) (mem-sphere-zero_iff_norm.0 hζ) in
+                field_simp (in_field ℂ ⨾ ne) (reify terms) found tt) in
+      cancel R (le_of_lt hR) ∙ ring ∙ sym (cancel 𝟙 le_rfl) ∙ unit_circle_zero h D
+
+  -- Cauchy's formula on the ellipse, at each point J(a) of the segment between the foci.
+  pub cauchy : (g : ℂ → ℂ) (a : ℂ) → DifferentiableOn ℂ g V → ‖ a ‖ ≡ 𝟙
+      → ∮ 𝟘 R (λ ζ. joukowski_rate h ζ * (g (joukowski h ζ) / (joukowski h ζ - joukowski h a)))
+        ≡ # 2 * ↑ℂ π * Complex.I * g (joukowski h a)
+  cauchy g a hg ha =
+      let n = joukowski h a in
+      let hn : n ∈ V = inside a (by_real ha (reify reals) tt) (by_real （ ha ， hR ） (reify reals) tt) in
+      let hD : DifferentiableOn ℂ (dslope g n) V =
+            (Complex.DifferentiableOn-dslope (IsOpen.mem-nhds hV hn)).1 hg in
+      let ne : (ζ : ℂ) → ‖ ζ ‖ ≡ R → joukowski h ζ ≢ n = 
+            λ ζ e z. let o = on_circle hh hR ha ζ e in
+              separated h a ζ hh (a_ne hh hR ha) o.0 o.1 o.2 (sub-eq-zero.1 z) in
+      let near : (ζ : ℂ) → ζ ∈ sphere 𝟘 R → 𝟙 ≤ ‖ ζ ‖ × ‖ ζ ‖ ≤ R =
+            λ ζ hζ. (by_real （ mem-sphere-zero_iff_norm.0 hζ ， hR ） (reify reals) tt,
+              by_real (mem-sphere-zero_iff_norm.0 hζ) (reify reals) tt) in
+      let first : CircleIntegrable (λ ζ. joukowski_rate h ζ * dslope g n (joukowski h ζ)) 𝟘 R =
+            ContinuousOn.circle_integrable (by_real hR (reify reals) tt)
+              (ContinuousOn.fold λ ζ hζ. ContinuousAt.continuous_within_at
+                (DifferentiableAt.continuous_at (integrand _ hD ζ (near ζ hζ).0 (near ζ hζ).1))) in
+      let second : CircleIntegrable (λ ζ. g n * (joukowski_rate h ζ / (joukowski h ζ - n))) 𝟘 R =
+            ContinuousOn.circle_integrable (by_real hR (reify reals) tt)
+              (ContinuousOn.fold λ ζ hζ.
+                let o = away ζ (near ζ hζ).0 in
+                ContinuousAt.continuous_within_at
+                  (DifferentiableAt.continuous_at
+                    (DifferentiableAt.mul (DifferentiableAt-const (g n))
+                      (DifferentiableAt.div (rate_differentiable h ζ o)
+                        (DifferentiableAt.sub-const (joukowski_differentiable h ζ o) n)
+                        λ z. ne ζ (mem-sphere-zero_iff_norm.0 hζ) (sub-eq-zero.0 z))))) in
+      circle_integral-integral_congr (by_real hR (reify reals) tt)
+          (EqOn.fold λ ζ hζ.
+            rw (dslope_of_ne g (ne ζ (mem-sphere-zero_iff_norm.0 hζ)), slope_def_Field)
+              (by_field (reify terms) tt))
+        ∙ circle_integral-integral-add {f = λ ζ. joukowski_rate h ζ * dslope g n (joukowski h ζ)}
+            {g = λ ζ. g n * (joukowski_rate h ζ / (joukowski h ζ - n))} first second
+        ∙ ap₂ (λ u v. u + v) (analytic_zero _ hD)
+            (circle_integral-integral-const-mul (g n) _ 𝟘 R ∙ ap (λ (x : ℂ). g n * x) (kernel_integral hh hR ha))
+        ∙ by_ring (reify terms) tt

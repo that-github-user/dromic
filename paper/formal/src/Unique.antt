@@ -1,0 +1,171 @@
+-- The longitude λ(ω) increases for 0 < ω < 2π with a slope of at least 0.9, and the equation λ(ω) = T has exactly one solution between 0 and π.
+from crossings.Chain use t_A₀
+unfoldable from crossings.Chain use A₀
+from crossings.Chord use inverse_pos, root_le
+unfoldable from crossings.Chord use first
+from crossings.Latitudes use Inside, Latitudes, product_top, zone_low, zone_top
+unfoldable from crossings.Latitudes use moment
+from crossings.Leading use q₀_is, s₀, unit₀
+unfoldable from crossings.Leading use q₀
+unfoldable from crossings.Moments use chord
+from crossings.Reduction use eps, eps_pos, red_low, tiny
+unfoldable from crossings.Reduction use full, rest, unit
+from crossings.Remainder use mean_value
+from crossings.Scale use half_inv, half_pos, half_sq
+unfoldable from crossings.Scale use half
+from crossings.Sizes use chord_low, chord_top, ex_pos
+from crossings.Steep use Leps
+from crossings.Surround use d_lam
+unfoldable from crossings.Surround use lam, slo
+from crossings.Turn use inside, inside₂
+unfoldable from crossings.Turn use cosine, ex, g₀
+from crossings.Wide use four
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_nonneg, neg-abs-le, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use inv-pos, mul-pos, mul_nonneg
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use interval_integral-integral_nonneg
+from mathlib.Order.Defs.LinearOrder use le-max_left, le-max_right, lt-or-ge
+from mathlib.Order.Defs.PartialOrder use le_antisymm, le_of_lt
+from mathlib.Prelude.Base use -◌, ap, ap₂, max, obtain, or_elim, refl, sym, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌⁻¹, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use ◌✕◌
+from mathlib.SolverAdapter.Steps.Sets use out_subset
+from mathlib.Topology.Defs.Filter use ContinuousOn
+from mathlib.Topology.Order.IntermediateValue use intermediate_value-Icc
+mod ContinuousAt where
+  pub from mathlib.Topology.ContinuousOn.ContinuousAt use continuous_within_at
+mod ContinuousOn where
+  pub from mathlib.Topology.Defs.Filter.ContinuousOn use fold
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use continuous_at
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cos-two-mul, sin, sin-two-mul
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use cos-pos_of_mem-Ioo, pi-pos, sin-pi, sin-pos_of_pos_of_lt-pi
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds.Real use sin-le
+mod Set where
+  pub from mathlib.Data.Set.Operations.Set use mem-image
+  pub from mathlib.Order.Interval.Set.Defs.Set use Icc, mem-Icc, mem-Ioo
+
+-- body
+mod _ {f : ℝ} (f0 : 𝟘 < f) (f1 : f ≤ 𝟙 / # 290) (P : Latitudes) (ne : P.s + P.t ≢ 𝟘) where
+  pub slope_all : {ω : ℝ} → 𝟘 < ω → ω < # 2 * π → # 9 / # 10 ≤ slo f0 f1 P ω
+  unfolding slo
+  slope_all {ω} a b =
+      let o = inside₂ P ne a b in let i = (half P ω) ⁻¹ in
+      let M = max 𝟙 (P.β * i) in
+      (four f0 f1 P ne a b (half_pos P o) (half_sq P o) (half_inv P o) (le-max_left 𝟙 (P.β * i)) (le-max_right 𝟙 (P.β * i))).0.0
+
+  -- λ(z) - λ(x) ≥ 0.9 (z - x) for x < z
+  pub gain : (x z : ℝ) → 𝟘 < x → x < z → z < # 2 * π → # 9 / # 10 * (z - x) ≤ lam f0 f1 P z - lam f0 f1 P x
+  gain x z x0 l z1 =
+      obtain (mean_value (lam f0 f1 P) (slo f0 f1 P) x z l (λ t a b. d_lam f0 f1 P ne (by_real （ x0 ， a ） (reify reals) tt) (by_real （ z1 ， b ） (reify reals) tt))) λ c h.
+        let s = slope_all {ω = c} (by_real （ x0 ， h.0.0 ） (reify reals) tt) (by_real （ z1 ， h.0.1 ） (reify reals) tt) in
+        by_real （ h.1 ， (let q : 𝟘 ≤ slo f0 f1 P c - # 9 / # 10 = by_real s (reify reals) tt in q) ✕ (let q : 𝟘 < z - x = by_real l (reify reals) tt in q) ） (reify reals) tt
+
+  pub gain_abs : (x z : ℝ) → 𝟘 < x → x < # 2 * π → 𝟘 < z → z < # 2 * π → # 9 / # 10 * ∣ z - x ∣ ≤ ∣ lam f0 f1 P z - lam f0 f1 P x ∣
+  gain_abs x z x0 x1 z0 z1 =
+      or_elim (lt-or-ge x z)
+        (λ l. by_real （ gain x z x0 l z1 ， l ） (reify reals) tt)
+        (λ g. or_elim (lt-or-ge z x)
+          (λ l. by_real （ gain z x z0 l x1 ， l ） (reify reals) tt)
+          (λ g'. let e : z ≡ x = le_antisymm g g' in by_real （ ap (λ (v : ℝ). ∣ v - x ∣) e ， abs_nonneg (lam f0 f1 P z - lam f0 f1 P x) ） (reify reals) tt))
+
+  pub same_place : (x z : ℝ) → 𝟘 < x → x < # 2 * π → 𝟘 < z → z < # 2 * π → lam f0 f1 P z ≡ lam f0 f1 P x → z ≡ x
+  same_place x z x0 x1 z0 z1 e =
+      let h = gain_abs x z x0 x1 z0 z1 in
+      let a : ∣ z - x ∣ ≤ 𝟘 = by_real （ h ， ap (λ (v : ℝ). ∣ v - lam f0 f1 P x ∣) e ） (reify reals) tt in
+      by_real a (reify reals) tt
+
+  -- half a revolution: λ(π) = π
+  pub at_pi : lam f0 f1 P π ≡ π
+  unfolding lam g₀ ex
+  at_pi = by_real (ap (λ (r : ℝ). P.β * P.β * r * A₀ (full f0 f1) P (cosine P π)) Real.sin-pi) (reify reals) tt
+
+mod _ {f : ℝ} (f0 : 𝟘 < f) (f1 : f ≤ 𝟙 / # 290) (P : Latitudes) {ω : ℝ} (a : 𝟘 < ω) (b : ω < π) where
+  o : Inside P (cosine P ω)
+  o = inside P a b
+
+  x0 : 𝟘 < ex P ω
+  x0 = ex_pos P a b (half_pos P o) (half_sq P o) (half_inv P o)
+
+  -- Γ - ε q lies between 0 and 0.00175 ε q
+  pub rest_low : 𝟘 ≤ g₀ P (rest f0 f1) ω
+  unfolding g₀ A₀ moment first rest
+  rest_low = mul_nonneg (le_of_lt x0)
+      (interval_integral-integral_nonneg (by_real tt (reify reals) tt) λ τ m.
+        mul_nonneg (by_real (red_low f0 f1 (zone_low P o τ) (zone_top P o τ)) (reify reals) tt) (le_of_lt (inverse_pos o.0.0 (le_of_lt o.0.1) τ)))
+
+  pub rest_top : g₀ P (rest f0 f1) ω ≤ tiny f * q₀ P ω
+  rest_top =
+      let i = (half P ω) ⁻¹ in
+      let K2 : # 2 ≤ i * i * (𝟙 + cosine P ω) = by_real （ ap (λ (r : ℝ). i * i * r) (half_sq P o) ， ap₂ (λ (x y : ℝ). x * y) (half_inv P o) (half_inv P o) ） (reify reals) tt in
+      let u = t_A₀ (rest f0 f1) P o K2 (by_real tt (reify reals) tt) in
+      unfold g₀ in (by_real （ q₀_is P o ， (let q : 𝟘 ≤ (𝟘 + tiny f) * chord (cosine P ω) - A₀ (rest f0 f1) P (cosine P ω) = by_real u (reify reals) tt in q) ✕ le_of_lt x0 ） (reify reals) tt)
+
+  pub q_pos : 𝟘 < q₀ P ω
+  q_pos = by_real （ q₀_is P o ， x0 ✕ (let q : 𝟘 < chord (cosine P ω) = by_real (chord_low o.0.0 o.0.1) (reify reals) tt in q) ） (reify reals) tt
+
+  pub split_g : g₀ P (full f0 f1) ω ≡ eps f * q₀ P ω + g₀ P (rest f0 f1) ω
+  split_g =
+      let e : g₀ P (full f0 f1) ω ≡ eps f * g₀ P unit ω + g₀ P (rest f0 f1) ω = unfold g₀ in (by_real (ap (λ (r : ℝ). ex P ω * r) (s₀ P f0 f1 o)) (reify reals) tt) in
+      e ∙ ap (λ (r : ℝ). eps f * r + g₀ P (rest f0 f1) ω) (unit₀ P o)
+
+  pub gam_low : eps f * q₀ P ω ≤ g₀ P (full f0 f1) ω
+  gam_low = by_real （ split_g ， rest_low ） (reify reals) tt
+
+  pub gam_top : g₀ P (full f0 f1) ω ≤ (eps f + tiny f) * q₀ P ω
+  gam_top = by_real （ split_g ， rest_top ） (reify reals) tt
+
+  -- λ(ω) lies between 0.99 ω and ω.
+  pub lam_top : lam f0 f1 P ω ≤ ω
+  unfolding lam
+  lam_top = by_real （ gam_low ， eps_pos f0 f1 ✕ q_pos ） (reify reals) tt
+
+  -- S ≤ β and σ ≤ π give q ≤ π β, but here a multiple of ω is needed: x ≤ β κ ω.
+  pub lam_bottom : # 99 / # 100 * ω ≤ lam f0 f1 P ω
+  unfolding lam
+  lam_bottom =
+      let κ = half P ω in let i = κ ⁻¹ in let β = P.β in
+      let k0 = half_pos P o in let ki = half_inv P o in let i0 : 𝟘 < i = inv-pos.1 k0 in
+      let h = ω / # 2 in let sh = Real.sin h in let ch = Real.cos h in
+      let h0 : 𝟘 < h = by_real a (reify reals) tt in let h1 : h < π / # 2 = by_real b (reify reals) tt in
+      let ch0 : 𝟘 < ch = Real.cos-pos_of_mem-Ioo (Set.mem-Ioo.1 (by_real （ h0 ， Real.pi-pos ） (reify reals) tt, h1)) in
+      let sh1 : sh ≤ h = Real.sin-le (le_of_lt h0) in
+      let sh0 : 𝟘 < sh = Real.sin-pos_of_pos_of_lt-pi h0 (by_real （ h1 ， Real.pi-pos ） (reify reals) tt) in
+      let two : # 2 * h ≡ ω = by_real tt (reify reals) tt in
+      let s2 : Real.sin ω ≡ # 2 * sh * ch = ap Real.sin (sym two) ∙ Real.sin-two-mul h in
+      let c2 : Real.cos ω ≡ # 2 * (ch * ch) - 𝟙 = ap Real.cos (sym two) ∙ Real.cos-two-mul h ∙ by_real tt (reify reals) tt in
+      -- β cos (ω/2) ≤ κ
+      let bk : β * ch ≤ κ = root_le (β * ch) κ (le_of_lt k0) (by_real （ half_sq P o ， (let e : cosine P ω ≡ P.s * P.t + β * β * Real.cos ω = unfold cosine in refl in e) ， ap (λ (r : ℝ). β * β * r) c2 ， product_top P ， neg-abs-le (P.s * P.t) ） (reify reals) tt) in
+      let xk : ex P ω ≤ β * κ * ω = unfold ex in (by_real （ ap (λ (r : ℝ). β * β * r) s2 ， (mul-pos P.β0 sh0) ✕ (let q : 𝟘 ≤ κ - β * ch = by_real bk (reify reals) tt in q) ， (mul-pos P.β0 k0) ✕ (let q : 𝟘 ≤ h - sh = by_real sh1 (reify reals) tt in q) ） (reify reals) tt) in
+      let ct = chord_top o.0.0 o.0.1 k0 (half_sq P o) ki in
+      let c0 : 𝟘 ≤ chord (cosine P ω) = by_real (chord_low o.0.0 o.0.1) (reify reals) tt in
+      let qt : q₀ P ω ≤ π / # 2 * β * ω = by_real （ q₀_is P o ， (let q : 𝟘 ≤ β * κ * ω - ex P ω = by_real xk (reify reals) tt in q) ✕ c0 ， (mul-pos (mul-pos P.β0 k0) a) ✕ (let q : 𝟘 ≤ π / # 2 * i - chord (cosine P ω) = by_real ct (reify reals) tt in q) ， ap (λ (r : ℝ). π / # 2 * β * ω * r) ki ） (reify reals) tt in
+      let b1 : β ≤ 𝟙 = by_real (let bb : β * β ≤ 𝟙 = by_real （ product_top P ， abs_nonneg (P.s * P.t) ） (reify reals) tt in root_le β 𝟙 (by_real tt (reify reals) tt) (by_real bb (reify reals) tt)) (reify reals) tt in
+      let e0 = eps_pos f0 f1 in let E = eps f + tiny f in let E0 : 𝟘 ≤ E = by_real e0 (reify reals) tt in
+      let g : g₀ P (full f0 f1) ω ≤ E * (π / # 2 * ω) = by_real （ gam_top ， E0 ✕ (let q : 𝟘 ≤ π / # 2 * β * ω - q₀ P ω = by_real qt (reify reals) tt in q) ， (mul_nonneg E0 (mul_nonneg (le_of_lt Real.pi-pos) (le_of_lt a))) ✕ (let q : 𝟘 ≤ 𝟙 - β = by_real b1 (reify reals) tt in q) ） (reify reals) tt in
+      by_real （ g ， (let q : 𝟘 ≤ # 10834 / # 1000000 - π * eps f = by_real (Leps f0 f1) (reify reals) tt in q) ✕ le_of_lt a ， a ） (reify reals) tt
+
+mod _ {f : ℝ} (f0 : 𝟘 < f) (f1 : f ≤ 𝟙 / # 290) (P : Latitudes) (ne : P.s + P.t ≢ 𝟘) {T : ℝ} (T0 : 𝟘 < T) (T1 : T < π) where
+  -- The equation λ(ω) = T has a solution between T and π.
+  pub solution : ∃ λ (y : ℝ). (T < y × y < π) × lam f0 f1 P y ≡ T
+  solution =
+      let p2 : T < # 2 * π = by_real （ T1 ， Real.pi-pos ） (reify reals) tt in
+      let c : ContinuousOn (lam f0 f1 P) (Set.Icc T π) = ContinuousOn.fold λ s m. let i = Set.mem-Icc.0 m in
+            ContinuousAt.continuous_within_at (HasDerivAt.continuous_at (d_lam f0 f1 P ne (by_real （ T0 ， i.0 ） (reify reals) tt) (by_real （ i.1 ， Real.pi-pos ） (reify reals) tt))) in
+      let lo : lam f0 f1 P T ≤ T = lam_top f0 f1 P T0 T1 in
+      let hi : T ≤ lam f0 f1 P π = by_real （ at_pi f0 f1 P ne ， T1 ） (reify reals) tt in
+      obtain ((Set.mem-image _ _ _).0 (out_subset (intermediate_value-Icc (le_of_lt T1) c) T (Set.mem-Icc.1 (lo, hi)))) λ y hy.
+        let i = Set.mem-Icc.0 hy.0 in
+        let n1 : y ≢ π = λ e. by_real （ sym hy.1 ， ap (lam f0 f1 P) e ， at_pi f0 f1 P ne ， T1 ） (reify reals) tt in
+        let n0 : y ≢ T = λ e.
+              let g : lam f0 f1 P T < T = unfold lam in (by_real （ gam_low f0 f1 P T0 T1 ， eps_pos f0 f1 ✕ q_pos f0 f1 P T0 T1 ） (reify reals) tt) in
+              by_real （ sym hy.1 ， ap (lam f0 f1 P) e ， g ） (reify reals) tt in
+        ∣ (y, ((by_real （ i.0 ， n0 ） (reify reals) tt, by_real （ i.1 ， n1 ） (reify reals) tt), hy.1)) ∣₁

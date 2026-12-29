@@ -1,0 +1,161 @@
+-- Points next to the antipode. With h = π - ω the function g₀ of P₁ and P₂ is the difference of the part Q(S) of half a revolution and the function g₀ of
+-- P₂ and the antipode of P₁, which are close to each other.
+from crossings.Azimuth use S_pos, S_top, d_S₀, d_S₁, d_S₂, d_S₃, ex_is
+unfoldable from crossings.Azimuth use S₀, S₁, S₂, S₃, S₄, cosec, sine
+unfoldable from crossings.Chain use A₀
+unfoldable from crossings.Chord use first
+from crossings.Derivatives use Weight
+from crossings.Halfturn use split
+unfoldable from crossings.Halfturn use turn
+from crossings.Halfway use d_Q₀, d_Q₁, d_Q₂, d_Q₃
+unfoldable from crossings.Halfway use Q₀, Q₁, Q₂, Q₃, Q₄, T₀
+from crossings.Latitudes use Latitudes
+unfoldable from crossings.Latitudes use moment, opposite
+from crossings.Turn use d_g₀, d_g₁, d_g₂, d_g₃, inside
+unfoldable from crossings.Turn use cosine, ex, g₀, g₁, g₂, g₃, g₄
+unfoldable from crossings.Turns use turns
+from crossings.Under use congr_open
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use ∫⟨◌⋯◌⟩
+from mathlib.Order.Defs.PartialOrder use lt_of_le_of_lt
+from mathlib.Prelude.Base use -◌, ap, ap₂, fun_ext, subst, sym, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌⁻¹, ◌∙◌, ◌≡◌, ⟨◌⟩, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, terms
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add, const-sub, neg, sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, continuous_at, id, unique
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, mul
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use sin
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use cos-pi-sub, sin-pi-sub
+
+-- body
+mod _ (P : Latitudes) {e u : ℝ} (W : Weight e u) where
+  unfoldable pub e₀ : ℝ → ℝ
+  e₀ h = Q₀ W (S₀ P h) - g₀ P W h
+
+  unfoldable pub e₁ : ℝ → ℝ
+  e₁ h = Q₁ W (S₀ P h) * S₁ P h - g₁ P W h
+
+  unfoldable pub e₂ : ℝ → ℝ
+  e₂ h = Q₂ W (S₀ P h) * (S₁ P h * S₁ P h) + Q₁ W (S₀ P h) * S₂ P h - g₂ P W h
+
+  unfoldable pub e₃ : ℝ → ℝ
+  e₃ h = Q₃ W (S₀ P h) * (S₁ P h * S₁ P h * S₁ P h) + # 3 * (Q₂ W (S₀ P h) * (S₁ P h * S₂ P h)) + Q₁ W (S₀ P h) * S₃ P h - g₃ P W h
+
+  unfoldable pub e₄ : ℝ → ℝ
+  e₄ h = Q₄ W (S₀ P h) * (S₁ P h * S₁ P h * S₁ P h * S₁ P h) + # 6 * (Q₃ W (S₀ P h) * (S₁ P h * S₁ P h * S₂ P h)) + # 3 * (Q₂ W (S₀ P h) * (S₂ P h * S₂ P h))
+      + # 4 * (Q₂ W (S₀ P h) * (S₁ P h * S₃ P h)) + Q₁ W (S₀ P h) * S₄ P h - g₄ P W h
+
+  mod _ (small : P.β < 𝟙) {h : ℝ} (a : 𝟘 < h) (b : h < π) where
+    S0 : 𝟘 < S₀ P h
+    S0 = S_pos P a b
+
+    S1 : S₀ P h < 𝟙
+    S1 = lt_of_le_of_lt (S_top P (inside P a b)) small
+
+    k₀ : HasDerivAt (λ (v : ℝ). Q₀ W (S₀ P v)) (Q₁ W (S₀ P h) * S₁ P h) h
+    k₀ = HasDerivAt.comp h {h₂ = Q₀ W} (d_Q₀ W S0 S1) (d_S₀ P (inside P a b))
+
+    k₁ : HasDerivAt (λ (v : ℝ). Q₁ W (S₀ P v)) (Q₂ W (S₀ P h) * S₁ P h) h
+    k₁ = HasDerivAt.comp h {h₂ = Q₁ W} (d_Q₁ W S0 S1) (d_S₀ P (inside P a b))
+
+    k₂ : HasDerivAt (λ (v : ℝ). Q₂ W (S₀ P v)) (Q₃ W (S₀ P h) * S₁ P h) h
+    k₂ = HasDerivAt.comp h {h₂ = Q₂ W} (d_Q₂ W S0 S1) (d_S₀ P (inside P a b))
+
+    k₃ : HasDerivAt (λ (v : ℝ). Q₃ W (S₀ P v)) (Q₄ W (S₀ P h) * S₁ P h) h
+    k₃ = HasDerivAt.comp h {h₂ = Q₃ W} (d_Q₃ W S0 S1) (d_S₀ P (inside P a b))
+
+    s₁ : HasDerivAt (S₁ P) (S₂ P h) h
+    s₁ = d_S₁ P (inside P a b)
+
+    s₂ : HasDerivAt (S₂ P) (S₃ P h) h
+    s₂ = d_S₂ P (inside P a b)
+
+    s₃ : HasDerivAt (S₃ P) (S₄ P h) h
+    s₃ = d_S₃ P (inside P a b)
+
+    pub d_e₀ : HasDerivAt e₀ (e₁ h) h
+    unfolding e₀ e₁
+    d_e₀ = HasDerivAt.sub k₀ (d_g₀ P W a b)
+
+    pub d_e₁ : HasDerivAt e₁ (e₂ h) h
+    unfolding e₁ e₂
+    d_e₁ = HasDerivAt.congr_deriv (HasDerivAt.sub (HasDerivAt.mul k₁ s₁) (d_g₁ P W a b)) (by_real tt (reify reals) tt)
+
+    pub d_e₂ : HasDerivAt e₂ (e₃ h) h
+    unfolding e₂ e₃
+    d_e₂ = HasDerivAt.congr_deriv (HasDerivAt.sub (HasDerivAt.add (HasDerivAt.mul k₂ (HasDerivAt.mul s₁ s₁)) (HasDerivAt.mul k₁ s₂)) (d_g₂ P W a b)) (by_real tt (reify reals) tt)
+
+    pub d_e₃ : HasDerivAt e₃ (e₄ h) h
+    unfolding e₃ e₄
+    d_e₃ = HasDerivAt.congr_deriv
+        (HasDerivAt.sub (HasDerivAt.add (HasDerivAt.add (HasDerivAt.mul k₃ (HasDerivAt.mul (HasDerivAt.mul s₁ s₁) s₁)) (HasDerivAt.const-mul (# 3) (HasDerivAt.mul k₂ (HasDerivAt.mul s₁ s₂)))) (HasDerivAt.mul k₁ s₃)) (d_g₃ P W a b))
+        (by_real tt (reify reals) tt)
+
+mod _ (P : Latitudes) where
+  pub mirror_cosine : (h : ℝ) → cosine P (π - h) ≡ - cosine (opposite P) h
+  unfolding cosine opposite
+  mirror_cosine h = by_real (ap (λ (r : ℝ). P.β * P.β * r) (Real.cos-pi-sub h)) (reify reals) tt
+
+  pub mirror_ex : (h : ℝ) → ex P (π - h) ≡ ex (opposite P) h
+  unfolding ex opposite
+  mirror_ex h = ap (λ (r : ℝ). P.β * P.β * r) (Real.sin-pi-sub h)
+
+  pub mirror_sine : (h : ℝ) → sine P (π - h) ≡ sine (opposite P) h
+  unfolding sine
+  mirror_sine h = ap (λ (r : ℝ). √ (𝟙 - r)) (let c = cosine (opposite P) h in ap₂ (λ (x y : ℝ). x * y) (mirror_cosine h) (mirror_cosine h) ∙ (let q : - c * - c ≡ c * c = by_ring (reify terms) tt in q))
+
+  pub mirror_S₀ : (h : ℝ) → S₀ P (π - h) ≡ S₀ (opposite P) h
+  unfolding S₀ cosec
+  mirror_S₀ h = ap₂ (λ (x y : ℝ). x * y ⁻¹) (mirror_ex h) (mirror_sine h)
+
+  mod _ {e u : ℝ} (W : Weight e u) where
+    pub mirror₀ : {h : ℝ} → 𝟘 < h → h < π → g₀ P W (π - h) ≡ e₀ (opposite P) W h
+    unfolding e₀ g₀ Q₀ A₀ T₀ turns
+    mirror₀ {h} a b =
+        let R = opposite P in let ω = π - h in
+        let a' : 𝟘 < ω = by_real b (reify reals) tt in let b' : ω < π = by_real a (reify reals) tt in
+        let S = S₀ R h in let n = sine R h in
+        let M = moment P W.f0 first (cosine P ω) in let N = moment R W.f0 first (cosine R h) in
+        let c' : - cosine P ω ≡ cosine R h = by_real (mirror_cosine h) (reify reals) tt in
+        let k : n * M + n * N ≡ turn W.f0 (S * S) =
+              ap₂ (λ (x y : ℝ). x * M + x * moment R W.f0 first y) (sym (mirror_sine h)) (sym c') ∙ split W.f0 (λ z z1. HasDerivAt.continuous_at (W.d0 z z1)) P a' b' ∙ ap₂ (λ (x y : ℝ). turn W.f0 (x * y)) (mirror_S₀ h) (mirror_S₀ h) in
+        let xR : S * n ≡ ex R h = ex_is R (inside R a b) in
+        let t : turn W.f0 (S * S) ≡ ∫⟨ 𝟘 ⋯ π ⟩ λ u. W.f0 (𝟙 - (𝟙 - S * S) * (Real.sin u * Real.sin u)) * 𝟙 = unfold turn in (ap (λ (f : ℝ → ℝ). ∫⟨ 𝟘 ⋯ π ⟩ f) (fun_ext λ u. by_real tt (reify reals) tt)) in
+        by_real （ ap (λ (r : ℝ). r * M) (mirror_ex h) ， ap (λ (r : ℝ). S * r) (k ∙ t) ， ap (λ (r : ℝ). r * M) xR ， ap (λ (r : ℝ). r * N) xR ） (reify reals) tt
+
+    mod _ (small : P.β < 𝟙) where
+      small' : (opposite P).β < 𝟙
+      unfolding opposite
+      small' = small
+
+      -- If f ω = F (π - ω) on (0, π), then the derivatives at π - h and at h are opposite to each other.
+      turned : {f F : ℝ → ℝ} {f' F' h : ℝ} → 𝟘 < h → h < π → ((v : ℝ) → 𝟘 < v → v < π → f (π - v) ≡ F v) → HasDerivAt f f' (π - h) → HasDerivAt F F' h → f' ≡ - F'
+      turned {f} {F} {f'} {F'} {h} a b same df dF =
+          let back : π - (π - h) ≡ h = by_real tt (reify reals) tt in
+          let r : HasDerivAt (λ (y : ℝ). π - y) (- 𝟙) (π - h) = HasDerivAt.const-sub π (HasDerivAt.id (π - h)) in
+          let dF' : HasDerivAt (λ (y : ℝ). F (π - y)) (F' * - 𝟙) (π - h) = HasDerivAt.comp (π - h) {h₂ = F} (subst (λ (x : ℝ). HasDerivAt F F' x) (sym back) dF) r in
+          let e : f' ≡ F' * - 𝟙 = HasDerivAt.unique df (congr_open {p = 𝟘} {q = π} (by_real b (reify reals) tt) (by_real a (reify reals) tt) dF' λ y l m.
+                ap f (let q : y ≡ π - (π - y) = by_real tt (reify reals) tt in q) ∙ same (π - y) (by_real m (reify reals) tt) (by_real l (reify reals) tt)) in
+          by_real e (reify reals) tt
+
+      pub mirror₁ : {h : ℝ} → 𝟘 < h → h < π → g₁ P W (π - h) ≡ - e₁ (opposite P) W h
+      mirror₁ {h} a b = turned a b (λ v l m. mirror₀ l m) (d_g₀ P W (by_real b (reify reals) tt) (by_real a (reify reals) tt)) (d_e₀ (opposite P) W small' a b)
+
+      pub mirror₂ : {h : ℝ} → 𝟘 < h → h < π → g₂ P W (π - h) ≡ e₂ (opposite P) W h
+      mirror₂ {h} a b = by_real (turned a b (λ v l m. mirror₁ l m) (d_g₁ P W (by_real b (reify reals) tt) (by_real a (reify reals) tt)) (HasDerivAt.neg (d_e₁ (opposite P) W small' a b))) (reify reals) tt
+
+      pub mirror₃ : {h : ℝ} → 𝟘 < h → h < π → g₃ P W (π - h) ≡ - e₃ (opposite P) W h
+      mirror₃ {h} a b = turned a b (λ v l m. mirror₂ l m) (d_g₂ P W (by_real b (reify reals) tt) (by_real a (reify reals) tt)) (d_e₂ (opposite P) W small' a b)
+
+      pub mirror₄ : {h : ℝ} → 𝟘 < h → h < π → g₄ P W (π - h) ≡ e₄ (opposite P) W h
+      mirror₄ {h} a b = by_real (turned a b (λ v l m. mirror₃ l m) (d_g₃ P W (by_real b (reify reals) tt) (by_real a (reify reals) tt)) (HasDerivAt.neg (d_e₃ (opposite P) W small' a b))) (reify reals) tt

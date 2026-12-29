@@ -1,0 +1,343 @@
+-- A solution c that is algebraic over F(c₁), for another solution c₁, is algebraic over F.
+from crossings.Coincide use Solution
+from crossings.Ratio use Good
+from crossings.Places use rel
+from crossings.Constants use consts, in_consts, of_consts
+from crossings.Derive use derivation, derivation_apply
+from crossings.Partial use partial
+from crossings.Kill use kill_rate
+from crossings.Vanish use vanish
+from crossings.Transfer use transfer_in
+from crossings.Rise use rise, meet
+from mathlib.Algebra.Algebra.Defs use Algebra, algebra_map
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.CharZero.Defs use CharZero
+from mathlib.Algebra.Field.Defs use Field
+from mathlib.Algebra.Group.Action.Defs use smul-eq-mul
+from mathlib.Algebra.Group.Basic use sub-eq-zero
+from mathlib.Algebra.Group.Hom.Defs use map-add, map-mul, map-one, map-sub, map-zero
+from mathlib.Algebra.Group.Monoid use add-zero, mul-one, one-mul
+from mathlib.Algebra.GroupWithZero.Defs use mul-eq-zero, mul-zero
+from mathlib.Algebra.GroupWithZero.NeZero use inv-mul_cancel₀
+from mathlib.Algebra.Module.Submodule.Defs use Submodule
+from mathlib.Algebra.Polynomial.Basic use ◌[X], 𝐂◌, 𝐗
+from mathlib.Algebra.Ring.Defs use mul-add
+from mathlib.Algebra.Ring.Hom.Defs use ◌→+*◌
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Core.Prelude use infer_instance, （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use ｛◌｝ˢ
+from mathlib.FieldTheory.IntermediateField.Basic use IntermediateField
+from mathlib.Instances.Ring use all_rings
+from mathlib.LinearAlgebra.Span.Defs use ◌∙ₛ◌
+from mathlib.Prelude.Base use Coded, ap, ap₂, by_em, obtain, or_elim, refl, subst, sym, ↥◌, ∃, ◌*◌, ◌+◌, ◌-◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, ⟦◌⟧, 𝟘, 𝟙
+from mathlib.RingTheory.Algebraic.Basic use is_algebraic-algebra_map
+from mathlib.RingTheory.Algebraic.Defs use IsAlgebraic, Transcendental
+from mathlib.RingTheory.Derivation.Basic use Derivation
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌⨾◌
+mod Algebra where
+  pub from mathlib.Algebra.Algebra.Defs.Algebra use smul_def
+mod CharZero where
+  pub from mathlib.Algebra.CharP.Algebra.CharZero use of_Injective-algebra_map
+mod Derivation where
+  pub from mathlib.RingTheory.Derivation.Basic.Derivation use leibniz, map-algebra_map
+mod Injective where
+  pub from mathlib.Core.Data.Function.Injective use «unfold»
+mod IntermediateField where
+  pub from mathlib.FieldTheory.IntermediateField.Adjoin.Defs.IntermediateField use adjoin, adjoin-le_iff, adjoin_induction, mem-adjoin_of_mem
+  pub from mathlib.FieldTheory.IntermediateField.Basic.IntermediateField use algebra_map-mem, algebra_map_apply, mul-mem
+mod IsConcreteLe where
+  pub from mathlib.Basic.SetLike.Basic.IsConcreteLe use le_iff
+mod IsScalarTower where
+  pub from mathlib.Algebra.Algebra.Tower.IsScalarTower use algebra_map_apply
+mod Polynomial where
+  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use aeval
+mod RingHom where
+  pub from mathlib.Algebra.Algebra.Defs.RingHom use to_algebra
+  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use id, id_apply
+  pub from mathlib.RingTheory.SimpleRing.Basic.RingHom use injective
+mod RingHomClass where
+  pub from mathlib.Algebra.Ring.Hom.Defs.RingHomClass use to_ring_hom
+mod Set where
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff, singleton-subset_iff
+mod SetLike where
+  pub from mathlib.Basic.SetLike.Basic.SetLike use mem-coe
+mod Subfield where
+  pub from mathlib.Algebra.Field.Subfield.Defs.Subfield use add-mem, inv-mem, mul-mem
+mod Submodule where
+  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use mem-span-singleton, mem-span-singleton_self
+  pub mod Fg where
+    pub from mathlib.RingTheory.Finiteness.Basic.Submodule.Fg use span-singleton
+mod Transcendental where
+  pub from mathlib.RingTheory.Algebraic.Defs.Transcendental use fold
+
+-- body
+mod _ {ℓ} {C L : Type ℓ} ⦃cC : Coded C⦄ ⦃cL : Coded L⦄ ⦃fC : Field C⦄ ⦃fL : Field L⦄ ⦃aL : Algebra C L⦄ ⦃zL : CharZero L⦄ ⦃zC : CharZero C⦄ where
+  -- A derivation that vanishes on F and at y vanishes at everything algebraic over F(y).
+  kills : (Θ : L → L) → ((x y : L) → Θ (x + y) ≡ Θ x + Θ y) → ((x y : L) → Θ (x * y) ≡ x * Θ y + y * Θ x) → (F : IntermediateField C L) → ((x : L) → x ∈ F → Θ x ≡ 𝟘)
+      → (y : L) → Θ y ≡ 𝟘 → (x : L) → IsAlgebraic (↥ (IntermediateField.adjoin (↥ F) ｛ y ｝ˢ)) x → Θ x ≡ 𝟘
+  kills Θ add mul F hF y hy x al =
+      let N = IntermediateField.adjoin (↥ F) ｛ y ｝ˢ in
+      let K₀ = consts Θ add mul in
+      let mem : (x : L) → x ∈ N → x ∈ K₀ = λ x hx.
+            IntermediateField.adjoin_induction (↥ F) {motive = λ (x : L) _. x ∈ K₀}
+              (λ z h. in_consts Θ add mul (ap Θ (Set.mem-singleton_iff.0 h) ∙ hy))
+              (λ a. in_consts Θ add mul (ap Θ (IntermediateField.algebra_map_apply F a) ∙ hF a.0 a.1))
+              (λ x y _ _ h h'. Subfield.add-mem K₀ h h')
+              (λ x _ h. Subfield.inv-mem K₀ h)
+              (λ x y _ _ h h'. Subfield.mul-mem K₀ h h') hx in
+      let i : (x : L) → ⟦ RingHom.id L ⟧ x ≡ x = RingHom.id_apply in
+      let instance zF : CharZero (↥ F) = CharZero.of_Injective-algebra_map (RingHom.injective (algebra_map C (↥ F))) in
+      let instance zN : CharZero (↥ N) = CharZero.of_Injective-algebra_map (RingHom.injective (algebra_map (↥ F) (↥ N))) in
+      vanish {N = ↥ N} (RingHom.id L) Θ add (λ x y. mul x y ∙ ap₂ (λ (m n : L). m * Θ y + n * Θ x) (sym (i x)) (sym (i y))) (λ n. ap Θ (IntermediateField.algebra_map_apply N n) ∙ of_consts Θ add mul (mem n.0 n.1)) x al
+
+  mod _ (D : Derivation C L L) {q1 q2 p p' : C} (good : Good q1 q2 p p') (F : IntermediateField C L) (stable : (x : L) → x ∈ F → ⟦ D ⟧ x ∈ F)
+      (c c₁ : L) (nc : ⟦ D ⟧ c ≢ 𝟘) (nc₁ : ⟦ D ⟧ c₁ ≢ 𝟘) (s : Solution D q1 q2 p p' c) (s₁ : Solution D q1 q2 p p' c₁)
+      (al : IsAlgebraic (↥ (IntermediateField.adjoin (↥ F) ｛ c₁ ｝ˢ)) c)
+      (e : L → L) (add : (y z : L) → e (y + z) ≡ e y + e z) (mul : (y z : L) → e (y * z) ≡ y * e z + z * e y) (kill : (a : C) → e (⟦ algebra_map C L ⟧ a) ≡ 𝟘) (one : e c ≡ 𝟙)
+      (fixed : (x : L) → x ∈ F → e x ≡ 𝟘) where
+    ne_one : 𝟙 {α = L} ≢ 𝟘
+    ne_one h = nc (sym (mul-one (⟦ D ⟧ c)) ∙ ap (λ (x : L). ⟦ D ⟧ c * x) h ∙ mul-zero (⟦ D ⟧ c))
+
+    ne : e c₁ ≢ 𝟘
+    ne h = ne_one (sym one ∙ kills e add mul F fixed c₁ h c al)
+
+    -- The multiple d₁ of e with d₁ c₁ = D c₁.
+    μ₁ : L
+    μ₁ = ⟦ D ⟧ c₁ * (e c₁) ⁻¹
+
+    at_c₁ : μ₁ * e c₁ ≡ ⟦ D ⟧ c₁
+    unfolding μ₁
+    at_c₁ = let a = ⟦ D ⟧ c₁ in let b = e c₁ in let nb : b ≢ 𝟘 = ne in let q : a * b ⁻¹ * b ≡ a = field_simp (in_field L ⨾ nb) (reify terms) found tt in q
+
+    product : (x y : L) → ⟦ D ⟧ (x * y) ≡ x * ⟦ D ⟧ y + y * ⟦ D ⟧ x
+    product x y = Derivation.leibniz D x y ∙ ap₂ (λ (m n : L). m + n) (smul-eq-mul x (⟦ D ⟧ y)) (smul-eq-mul y (⟦ D ⟧ x))
+
+    e_zero : e 𝟘 ≡ 𝟘
+    e_zero = let z = e 𝟘 in let q : z ≡ z + z = ap e (sym (add-zero 𝟘)) ∙ add 𝟘 𝟘 in let r : z ≡ 𝟘 = ring_using (in_ring L ⨾ q) (reify terms) found tt in r
+
+    -- D - d₁ vanishes at c₁, hence at D c₁.
+    δ : L → L
+    δ x = ⟦ D ⟧ x - μ₁ * e x
+
+    δ_add : (x y : L) → δ (x + y) ≡ δ x + δ y
+    unfolding δ
+    δ_add x y =
+        ap₂ (λ (m n : L). m - μ₁ * n) (map-add D x y) (add x y)
+        ∙ (let a = ⟦ D ⟧ x in let b = ⟦ D ⟧ y in let m = e x in let n = e y in let l = μ₁ in let q : a + b - l * (m + n) ≡ a - l * m + (b - l * n) = by_ring (reify terms) tt in q)
+
+    δ_mul : (x y : L) → δ (x * y) ≡ x * δ y + y * δ x
+    unfolding δ
+    δ_mul x y =
+        ap₂ (λ (m n : L). m - μ₁ * n) (product x y) (mul x y)
+        ∙ (let a = ⟦ D ⟧ x in let b = ⟦ D ⟧ y in let m = e x in let n = e y in let l = μ₁ in let q : x * b + y * a - l * (x * n + y * m) ≡ x * (b - l * n) + y * (a - l * m) = by_ring (reify terms) tt in q)
+
+    δ_const : (a : C) → δ (⟦ algebra_map C L ⟧ a) ≡ 𝟘
+    unfolding δ
+    δ_const a = ap₂ (λ (m n : L). m - μ₁ * n) (Derivation.map-algebra_map D a) (kill a) ∙ (let l = μ₁ in let q : 𝟘 - l * 𝟘 ≡ 𝟘 = by_ring (reify terms) tt in q)
+
+    δ_rate : δ (⟦ D ⟧ c₁) ≡ 𝟘
+    unfolding δ
+    δ_rate = kill_rate δ δ_add δ_mul δ_const D good.np' c₁ nc₁ s₁ (ap (λ (x : L). ⟦ D ⟧ c₁ - x) at_c₁ ∙ (let x = ⟦ D ⟧ c₁ in let q : x - x ≡ 𝟘 = by_ring (reify terms) tt in q))
+
+    -- The commutator of d₁ and D vanishes on F and at c₁, hence at c.
+    Θ : L → L
+    Θ x = μ₁ * e (⟦ D ⟧ x) - ⟦ D ⟧ (μ₁ * e x)
+
+    Θ_add : (x y : L) → Θ (x + y) ≡ Θ x + Θ y
+    unfolding Θ
+    Θ_add x y =
+        ap₂ (λ (m n : L). μ₁ * m - n) (ap e (map-add D x y) ∙ add (⟦ D ⟧ x) (⟦ D ⟧ y)) (ap (λ (z : L). ⟦ D ⟧ (μ₁ * z)) (add x y) ∙ ap ⟦ D ⟧ (mul-add μ₁ (e x) (e y)) ∙ map-add D (μ₁ * e x) (μ₁ * e y))
+        ∙ (let a = e (⟦ D ⟧ x) in let b = e (⟦ D ⟧ y) in let m = ⟦ D ⟧ (μ₁ * e x) in let n = ⟦ D ⟧ (μ₁ * e y) in let l = μ₁ in let q : l * (a + b) - (m + n) ≡ l * a - m + (l * b - n) = by_ring (reify terms) tt in q)
+
+    Θ_mul : (x y : L) → Θ (x * y) ≡ x * Θ y + y * Θ x
+    unfolding Θ
+    Θ_mul x y =
+        let l = μ₁ in let x' = ⟦ D ⟧ x in let y' = ⟦ D ⟧ y in let u = e x in let v = e y in
+        let a = e x' in let b = e y' in let m = ⟦ D ⟧ (l * u) in let n = ⟦ D ⟧ (l * v) in
+        ap₂ (λ (m n : L). l * m - n)
+          (ap e (product x y) ∙ add (x * y') (y * x') ∙ ap₂ (λ (m n : L). m + n) (mul x y') (mul y x'))
+          (ap (λ (z : L). ⟦ D ⟧ (l * z)) (mul x y) ∙ ap ⟦ D ⟧ (let q : l * (x * v + y * u) ≡ x * (l * v) + y * (l * u) = by_ring (reify terms) tt in q)
+            ∙ map-add D (x * (l * v)) (y * (l * u)) ∙ ap₂ (λ (m n : L). m + n) (product x (l * v)) (product y (l * u)))
+        ∙ (let q : l * (x * b + y' * u + (y * a + x' * v)) - (x * n + l * v * x' + (y * m + l * u * y')) ≡ x * (l * b - n) + y * (l * a - m) = by_ring (reify terms) tt in q)
+
+    Θ_F : (x : L) → x ∈ F → Θ x ≡ 𝟘
+    unfolding Θ
+    Θ_F x h =
+        ap₂ (λ (m n : L). μ₁ * m - n) (fixed (⟦ D ⟧ x) (stable x h)) (ap (λ (z : L). ⟦ D ⟧ (μ₁ * z)) (fixed x h) ∙ ap ⟦ D ⟧ (mul-zero μ₁) ∙ map-zero D)
+        ∙ (let l = μ₁ in let q : l * 𝟘 - 𝟘 ≡ 𝟘 = by_ring (reify terms) tt in q)
+
+    Θ_c₁ : Θ c₁ ≡ 𝟘
+    unfolding Θ δ
+    Θ_c₁ =
+        let a = μ₁ * e (⟦ D ⟧ c₁) in let b = ⟦ D ⟧ (⟦ D ⟧ c₁) in
+        let h : b - a ≡ 𝟘 = δ_rate in
+        ap (λ (z : L). a - ⟦ D ⟧ z) at_c₁ ∙ (let q : a - b ≡ 𝟘 = ring_using (in_ring L ⨾ h) (reify terms) found tt in q)
+
+    -- Hence d₁ (D c) = D μ₁.
+    commute : μ₁ * e (⟦ D ⟧ c) ≡ ⟦ D ⟧ μ₁
+    unfolding Θ
+    commute =
+        let h : μ₁ * e (⟦ D ⟧ c) - ⟦ D ⟧ (μ₁ * e c) ≡ 𝟘 = kills Θ Θ_add Θ_mul F Θ_F c₁ Θ_c₁ c al in
+        sub-eq-zero.0 h ∙ ap (λ (z : L). ⟦ D ⟧ (μ₁ * z)) one ∙ ap ⟦ D ⟧ (mul-one μ₁)
+
+    -- Another combination of the two derivations vanishes at c, hence at D c.
+    ε : L → L
+    ε x = μ₁ * ⟦ D ⟧ x - ⟦ D ⟧ c * (μ₁ * e x)
+
+    ε_add : (x y : L) → ε (x + y) ≡ ε x + ε y
+    unfolding ε
+    ε_add x y =
+        let r = ⟦ D ⟧ c in let l = μ₁ in
+        ap₂ (λ (m n : L). l * m - r * (l * n)) (map-add D x y) (add x y)
+        ∙ (let a = ⟦ D ⟧ x in let b = ⟦ D ⟧ y in let m = e x in let n = e y in let q : l * (a + b) - r * (l * (m + n)) ≡ l * a - r * (l * m) + (l * b - r * (l * n)) = by_ring (reify terms) tt in q)
+
+    ε_mul : (x y : L) → ε (x * y) ≡ x * ε y + y * ε x
+    unfolding ε
+    ε_mul x y =
+        let r = ⟦ D ⟧ c in let l = μ₁ in
+        ap₂ (λ (m n : L). l * m - r * (l * n)) (product x y) (mul x y)
+        ∙ (let a = ⟦ D ⟧ x in let b = ⟦ D ⟧ y in let m = e x in let n = e y in
+          let q : l * (x * b + y * a) - r * (l * (x * n + y * m)) ≡ x * (l * b - r * (l * n)) + y * (l * a - r * (l * m)) = by_ring (reify terms) tt in q)
+
+    ε_const : (a : C) → ε (⟦ algebra_map C L ⟧ a) ≡ 𝟘
+    unfolding ε
+    ε_const a =
+        let r = ⟦ D ⟧ c in let l = μ₁ in
+        ap₂ (λ (m n : L). l * m - r * (l * n)) (Derivation.map-algebra_map D a) (kill a) ∙ (let q : l * 𝟘 - r * (l * 𝟘) ≡ 𝟘 = by_ring (reify terms) tt in q)
+
+    ε_rate : ε (⟦ D ⟧ c) ≡ 𝟘
+    unfolding ε
+    ε_rate =
+        kill_rate ε ε_add ε_mul ε_const D good.np' c nc s
+          (let r = ⟦ D ⟧ c in let l = μ₁ in ap (λ (x : L). l * r - r * (l * x)) one ∙ (let q : l * r - r * (l * 𝟙) ≡ 𝟘 = by_ring (reify terms) tt in q))
+
+    -- The ratio of d₁ c = μ₁ to D c is a constant.
+    ratio : L
+    ratio = μ₁ * (⟦ D ⟧ c) ⁻¹
+
+    ratio_times : ratio * ⟦ D ⟧ c ≡ μ₁
+    unfolding ratio
+    ratio_times = let l = μ₁ in let r = ⟦ D ⟧ c in let nr : r ≢ 𝟘 = nc in let q : l * r ⁻¹ * r ≡ l = field_simp (in_field L ⨾ nr) (reify terms) found tt in q
+
+    ratio_constant : ⟦ D ⟧ ratio ≡ 𝟘
+    unfolding ε
+    ratio_constant =
+        let x = ⟦ D ⟧ c in let x' = ⟦ D ⟧ x in let r = ratio in let r' = ⟦ D ⟧ ratio in let l = μ₁ in let l' = ⟦ D ⟧ μ₁ in let y = e x in
+        let h1 : r * x ≡ l = ratio_times in
+        let h2 : r * x' + x * r' ≡ l' = sym (product r x) ∙ ap ⟦ D ⟧ h1 in
+        let h3 : l * x' - x * (l * y) ≡ 𝟘 = ε_rate in
+        let h4 : l * y ≡ l' = commute in
+        let z : x * x * r' ≡ 𝟘 =
+              (let q : x * x * r' ≡ x * (r * x' + x * r') - r * x * x' = by_ring (reify terms) tt in q)
+              ∙ ap₂ (λ (a b : L). x * a - b * x') (h2 ∙ sym h4) h1
+              ∙ (let q : x * (l * y) - l * x' ≡ 𝟘 = ring_using (in_ring L ⨾ h3) (reify terms) found tt in q) in
+        or_elim (mul-eq-zero.0 z) (λ h. absurd (or_elim (mul-eq-zero.0 h) nc nc)) (λ h. h)
+
+    mod _ (alg : (a : L) → IsAlgebraic ((↥ (consts e add mul)) [X]) ⦃algRA = RingHom.to_algebra (RingHomClass.to_ring_hom (Polynomial.aeval {R = ↥ (consts e add mul)} c))⦄ a) where
+      -- If the ratio is 1, the two solutions are equal.
+      equal : ratio ≡ 𝟙 → c ≡ c₁
+      equal h =
+          let r = ⟦ D ⟧ c in
+          let e1 : r ≡ μ₁ = sym (one-mul r) ∙ ap (λ (x : L). x * r) (sym h) ∙ ratio_times in
+          meet D good c nc s e add mul kill one alg c₁ nc₁ s₁ (ap (λ (x : L). x * e c₁) e1 ∙ at_c₁)
+
+      -- If the ratio is not 1, then a multiple of D - d₁ has the solution c and vanishes at c₁.
+      mod _ (α : C) (eα : ⟦ algebra_map C L ⟧ α ≡ ratio) (nα : α ≢ 𝟙) where
+        b : L
+        b = ⟦ algebra_map C L ⟧ ((𝟙 - α) ⁻¹)
+
+        b_times : b * (𝟙 - ratio) ≡ 𝟙
+        unfolding b
+        b_times =
+            let t : 𝟙 - α ≢ 𝟘 = λ h. nα (sym (sub-eq-zero.0 h)) in
+            let k = algebra_map C L in
+            ap (λ (x : L). ⟦ k ⟧ ((𝟙 - α) ⁻¹) * x) (sym (map-sub k 𝟙 α ∙ ap₂ (λ (x y : L). x - y) (map-one k) eα)) ∙ sym (map-mul k ((𝟙 - α) ⁻¹) (𝟙 - α)) ∙ ap ⟦ k ⟧ (inv-mul_cancel₀ t) ∙ map-one k
+
+        f : L → L
+        f x = b * δ x
+
+        f_add : (x y : L) → f (x + y) ≡ f x + f y
+        unfolding f
+        f_add x y = ap (λ (z : L). b * z) (δ_add x y) ∙ mul-add b (δ x) (δ y)
+
+        f_mul : (x y : L) → f (x * y) ≡ x * f y + y * f x
+        unfolding f
+        f_mul x y = ap (λ (z : L). b * z) (δ_mul x y) ∙ (let b' = b in let m = δ x in let n = δ y in let q : b' * (x * n + y * m) ≡ x * (b' * n) + y * (b' * m) = by_ring (reify terms) tt in q)
+
+        f_const : (a : C) → f (⟦ algebra_map C L ⟧ a) ≡ 𝟘
+        unfolding f
+        f_const a = ap (λ (z : L). b * z) (δ_const a) ∙ mul-zero b
+
+        D' : Derivation C L L
+        D' = derivation f f_add f_mul f_const
+
+        D'_apply : (x : L) → ⟦ D' ⟧ x ≡ b * δ x
+        unfolding D' f
+        D'_apply x = derivation_apply f f_add f_mul f_const x
+
+        D'_c : ⟦ D' ⟧ c ≡ ⟦ D ⟧ c
+        unfolding δ
+        D'_c =
+            let r = ⟦ D ⟧ c in let a = ratio in let b' = b in
+            D'_apply c ∙ ap₂ (λ (m n : L). b' * (r - m * n)) (sym ratio_times) one ∙ (let q : b' * (r - a * r * 𝟙) ≡ b' * (𝟙 - a) * r = by_ring (reify terms) tt in q) ∙ ap (λ (x : L). x * r) b_times ∙ one-mul r
+
+        D'_c₁ : ⟦ D' ⟧ c₁ ≡ 𝟘
+        unfolding δ
+        D'_c₁ = D'_apply c₁ ∙ ap (λ (m : L). b * (⟦ D ⟧ c₁ - m)) at_c₁ ∙ (let r = ⟦ D ⟧ c₁ in let b' = b in let q : b' * (r - r) ≡ 𝟘 = by_ring (reify terms) tt in q)
+
+        D'_F : (x : L) → x ∈ F → ⟦ D' ⟧ x ∈ F
+        unfolding δ b
+        D'_F x h =
+            let i = (𝟙 - α) ⁻¹ in
+            subst (λ (z : L). z ∈ F)
+              (sym (D'_apply x ∙ ap (λ (m : L). b * (⟦ D ⟧ x - μ₁ * m)) (fixed x h) ∙ (let r = ⟦ D ⟧ x in let b' = b in let l = μ₁ in let q : b' * (r - l * 𝟘) ≡ b' * r = by_ring (reify terms) tt in q)))
+              (IntermediateField.mul-mem F (IntermediateField.algebra_map-mem F i) (stable x h))
+
+        s' : Solution D' q1 q2 p p' c
+        unfolding Solution rel
+        s' =
+            let k = λ (a : C). ⟦ algebra_map C L ⟧ a in
+            let i = c ⁻¹ in
+            ap (λ (r : L). i * r * (i * r) * (𝟙 - k q2 * c + c * c) * ((k p - k p' * c) * (k p - k p' * c)) + k (# 4) * ((𝟙 - c) * (𝟙 - c)) * (𝟙 - k q1 * c + c * c)) D'_c ∙ s
+
+        scale : (a : ↥ F) (y : L) → a • y ≡ a.0 * y
+        scale a y = Algebra.smul_def a y ∙ ap (λ (z : L). z * y) (IntermediateField.algebra_map_apply F a)
+
+        V : Submodule (↥ F) L
+        V = (↥ F) ∙ₛ c₁
+
+        D'_V : (x : L) → x ∈ V → ⟦ D' ⟧ x ∈ V
+        unfolding V
+        D'_V x h =
+            obtain (Submodule.mem-span-singleton.0 h) λ a ea.
+              let y : ↥ F = (⟦ D' ⟧ a.0, D'_F a.0 a.1) in
+              Submodule.mem-span-singleton.1 ∣ (y, scale y c₁
+                ∙ sym (ap ⟦ D' ⟧ (sym ea ∙ scale a c₁) ∙ (Derivation.leibniz D' a.0 c₁ ∙ ap₂ (λ (m n : L). m + n) (smul-eq-mul a.0 (⟦ D' ⟧ c₁)) (smul-eq-mul c₁ (⟦ D' ⟧ a.0)))
+                  ∙ ap (λ (z : L). a.0 * z + c₁ * ⟦ D' ⟧ a.0) D'_c₁ ∙ (let m = a.0 in let n = ⟦ D' ⟧ a.0 in let q : m * 𝟘 + c₁ * n ≡ n * c₁ = by_ring (reify terms) tt in q))) ∣₁
+
+        impossible : ⊥
+        unfolding V
+        impossible =
+            let N = IntermediateField.adjoin (↥ F) ｛ c₁ ｝ˢ in
+            let M = IntermediateField.adjoin (↥ F) ⟦ V ⟧ in
+            let one' : c₁ ∈ M = IntermediateField.mem-adjoin_of_mem (↥ F) (SetLike.mem-coe.1 (Submodule.mem-span-singleton_self c₁)) in
+            let sub : N ≤ M = IntermediateField.adjoin-le_iff.1 (Set.singleton-subset_iff.1 (SetLike.mem-coe.1 one')) in
+            rise D' good c (λ h. nc (sym D'_c ∙ h)) s' e add mul kill one alg F D'_F fixed V (Submodule.Fg.span-singleton c₁) D'_V
+              (transfer_in {R = ↥ M} {N = ↥ N} (λ x y z. Injective.unfold (RingHom.injective (algebra_map (↥ N) L)) x y z)
+                (λ n. let m : ↥ M = (n.0, IsConcreteLe.le_iff.0 sub n.0 n.1) in subst (λ (y : L). IsAlgebraic (↥ M) y) (IntermediateField.algebra_map_apply M m ∙ sym (IntermediateField.algebra_map_apply N n)) (is_algebraic-algebra_map m)) c al)
+
+  -- If the constants of D are C, then a solution c that is algebraic over F(c₁), for another solution c₁, is algebraic over F.
+  pub other : (D : Derivation C L L) → ((x : L) → ⟦ D ⟧ x ≡ 𝟘 → ∃ λ (a : C). ⟦ algebra_map C L ⟧ a ≡ x) → {q1 q2 p p' : C} → Good q1 q2 p p' → (F : IntermediateField C L) → ((x : L) → x ∈ F → ⟦ D ⟧ x ∈ F)
+      → (c c₁ : L) → ⟦ D ⟧ c ≢ 𝟘 → ⟦ D ⟧ c₁ ≢ 𝟘 → Solution D q1 q2 p p' c → Solution D q1 q2 p p' c₁ → c ≢ c₁
+      → IsAlgebraic (↥ (IntermediateField.adjoin (↥ F) ｛ c₁ ｝ˢ)) c → IsAlgebraic (↥ F) c
+  other D only good F stable c c₁ nc nc₁ s s₁ ne al =
+      by_em (IsAlgebraic (↥ F) c) (λ h. h) λ na.
+        let instance zF : CharZero (↥ F) = CharZero.of_Injective-algebra_map (RingHom.injective (algebra_map C (↥ F))) in
+        let t : Transcendental (↥ F) c = Transcendental.fold na in
+        absurd (partial c t λ e add mul killF one alg.
+          let kill : (a : C) → e (⟦ algebra_map C L ⟧ a) ≡ 𝟘 = λ a. ap e (IsScalarTower.algebra_map_apply C (↥ F) L a) ∙ killF (⟦ algebra_map C (↥ F) ⟧ a) in
+          let fixed : (x : L) → x ∈ F → e x ≡ 𝟘 = λ x hx. ap e (sym (IntermediateField.algebra_map_apply F (x, hx))) ∙ killF (x, hx) in
+          obtain (only (ratio D good F stable c c₁ nc nc₁ s s₁ al e add mul kill one fixed) (ratio_constant D good F stable c c₁ nc nc₁ s s₁ al e add mul kill one fixed)) λ α eα.
+            by_em (α ≡ 𝟙)
+              (λ h. ne (equal D good F stable c c₁ nc nc₁ s s₁ al e add mul kill one fixed alg (sym eα ∙ ap ⟦ algebra_map C L ⟧ h ∙ map-one (algebra_map C L))))
+              (λ h. impossible D good F stable c c₁ nc nc₁ s s₁ al e add mul kill one fixed alg α eα h))

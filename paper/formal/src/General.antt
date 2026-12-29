@@ -1,0 +1,515 @@
+-- Theorem 8 of the theory paper: the error decreases geometrically with the number of samples, with constants that do not
+-- depend on the loxodrome.
+from crossings.Coordinate use strip
+from crossings.Curves use iso, lon
+from crossings.Formula use ContinuesInStrip, Fits, FromSamples, Selected, disc_radius, real_arc
+from crossings.Kernel use norm_parts
+from crossings.Main use boundary, delta, weighted
+from crossings.Quotient use sample
+from crossings.RealValues use L, L_analytic, L_real, P, P_analytic, P_real
+from crossings.Samples use OnlyReal, arc_range, bounds, disc_in, error_of, half_tangent, in_window, real_values, sample_low, selected, single, slope, tanh_pos
+from crossings.Size use boundary_parts, long, short
+from crossings.Theory use Continues, HasCoordinate, IsZeta, RealOnlyAtReal, crossing, theorem_7
+from crossings.Window use angle_bound, arc, arc_facts, distance_low, place
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.NeZero use inv-mul_cancel₀
+from mathlib.Algebra.Order.Archimedean.Basic use exists_pow-lt_of_lt-one
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_nonneg, abs_of_nonneg, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-le-div_of_nonneg_left, div-le_iff₀, div-pos, div_nonneg, inv-pos, le-div_iff₀, mul-pos, mul_nonneg, one-lt-inv₀, pow-le-pow_left₀, pow-le-pow_of_le-one, pow-lt-pow_left₀, pow-pos
+from mathlib.Algebra.Order.GroupWithZero.Defs use mul-le-mul, mul-le-mul_of_nonneg_left, mul-le-mul_of_nonneg_right
+from mathlib.Algebra.Order.Ring.Abs use abs-mul, sq-abs
+from mathlib.Analysis.Calculus.FDeriv.Defs use DifferentiableAt
+from mathlib.Analysis.Normed.Group.Basic use mem-closed_ball-zero_iff, norm-sub-le, norm-sub-norm-le, norm_nonneg
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.Normed.Ring.Basic use norm-mul
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use ◌∘◌, （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use Set
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use le_total
+from mathlib.Order.Defs.PartialOrder use le_of_eq, le_of_lt, le_trans, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, le_of_le_of_eq, obtain, or_elim, refl, subst, suc, suppose_not, sym, ℕ, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, nat_arith, ring_using, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.Topology.Defs.Filter use ContinuousOn
+from mathlib.Topology.MetricSpace.Pseudo.Defs use closed_ball
+mod AnalyticAt where
+  pub from mathlib.Analysis.Analytic.Linear.AnalyticAt use id
+  pub from mathlib.Analysis.Calculus.FDeriv.Analytic.AnalyticAt use differentiable_at
+mod Complex where
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm_real
+mod ContinuousAt where
+  pub from mathlib.Topology.ContinuousOn.ContinuousAt use continuous_within_at
+mod ContinuousOn where
+  pub from mathlib.Topology.Defs.Filter.ContinuousOn use fold
+mod DifferentiableAt where
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableAt use continuous_at
+  pub from mathlib.Analysis.Calculus.FDeriv.Comp.DifferentiableAt use comp
+mod IsCompact where
+  pub from mathlib.Analysis.Normed.Group.Bounded.IsCompact use exists_bound_of_ContinuousOn
+  pub from mathlib.Topology.MetricSpace.ProperSpace.IsCompact use closed_ball
+mod Real where
+  pub from mathlib.Analysis.Complex.Exponential.Real use exp
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use abs-cos-le-one, cos, sin, sin-sq-add-cos-sq, tan, tanh
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+  pub from mathlib.Analysis.Real.Sqrt.Real use sq-sqrt, sqrt-eq-zero_of_nonpos, sqrt-pos, sqrt_nonneg
+  pub from mathlib.Analysis.SpecialFunctions.Log.Basic.Real use exp-log, log, log_nonneg
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use cos-pos_of_mem-Ioo, pi-pos, sin-pos_of_pos_of_lt-pi
+mod Set where
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Ioo
+
+-- body
+mod _ (h r : ℝ) (h0 : 𝟘 < h) (r0 : 𝟘 < r) (r1 : r < 𝟙) where
+  abbrev a : ℝ
+  a = long h r h0 r0
+
+  recip : r ⁻¹ * r ≡ 𝟙
+  recip = inv-mul_cancel₀ (ne_of_gt r0)
+
+  recip_big : 𝟙 < r ⁻¹
+  recip_big = (one-lt-inv₀ r0).1 r1
+
+  semi : short h r h0 r0 ^ₙ 2 ≡ a ^ₙ 2 - h ^ₙ 2
+  semi = by_real (ap (λ (x : ℝ). h ^ₙ 2 * x) recip) (reify reals) tt
+
+  wide : h < a
+  wide =
+      let p : 𝟘 < r ⁻¹ - 𝟙 = by_real recip_big (reify reals) tt in
+      let q : 𝟘 < 𝟙 - r = by_real r1 (reify reals) tt in
+      by_real （ recip ， h0 ✕ (p ✕ q) ） (reify reals) tt
+
+  mod _ (θ x₀ : ℝ) (hx : ∣ x₀ ∣ ≤ h) where
+    abbrev t : ℂ
+    t = boundary h r θ
+
+    on_ellipse : ‖ t ‖ ^ₙ 2 ≡ a ^ₙ 2 - h ^ₙ 2 * Real.sin θ ^ₙ 2
+    on_ellipse =
+        let p = boundary_parts h r h0 r0 θ in
+        norm_parts t ∙ rw (p.0, p.1)
+          (by_real （ ap (λ (x : ℝ). x * Real.sin θ ^ₙ 2) semi ， ap (λ (x : ℝ). a ^ₙ 2 * x) (Real.sin-sq-add-cos-sq θ) ） (reify reals) tt)
+
+    a_pos : 𝟘 < a
+    a_pos = by_real （ wide ， h0 ） (reify reals) tt
+
+    below : ‖ t ‖ ≤ a
+    below = suppose_not λ n.
+        let k : 𝟘 < ‖ t ‖ - a = by_real n (reify reals) tt in
+        by_real （ on_ellipse ， square (h * Real.sin θ) ， k ✕ a_pos ， k ✕ norm_nonneg t ） (reify reals) tt
+
+    -- The ellipse has the distance a - h from the segment between its foci.
+    distance : a - h ≤ ‖ t - ↑ℂ x₀ ‖
+    distance =
+        let p = boundary_parts h r h0 r0 θ in
+        let c = Real.cos θ in
+        let e₁ : (t - ↑ℂ x₀).re ≡ t.re - x₀ = simp complex_simps refl in
+        let e₂ : (t - ↑ℂ x₀).im ≡ t.im = simp complex_simps (by_real tt (reify reals) tt) in
+        let n : ‖ t - ↑ℂ x₀ ‖ ^ₙ 2 ≡ (a * c - x₀) ^ₙ 2 + (a ^ₙ 2 - h ^ₙ 2) * Real.sin θ ^ₙ 2 =
+              norm_parts (t - ↑ℂ x₀) ∙ rw (e₁, e₂, p.0, p.1) (by_real (ap (λ (x : ℝ). x * Real.sin θ ^ₙ 2) semi) (reify reals) tt) in
+        let d : 𝟘 < a - h = by_real wide (reify reals) tt in
+        let cx : c * x₀ ≤ h =
+              let u : 𝟘 ≤ 𝟙 - ∣ c ∣ = by_real (Real.abs-cos-le-one θ) (reify reals) tt in
+              let v : 𝟘 ≤ h - ∣ x₀ ∣ = by_real hx (reify reals) tt in
+              by_real （ abs-mul c x₀ ， u ✕ abs_nonneg x₀ ， v ） (reify reals) tt in
+        let w : 𝟘 ≤ h - c * x₀ = by_real cx (reify reals) tt in
+        let main : (a - h) ^ₙ 2 ≤ ‖ t - ↑ℂ x₀ ‖ ^ₙ 2 =
+              by_real （ n ， ap (λ (x : ℝ). (a ^ₙ 2 - h ^ₙ 2) * x) (Real.sin-sq-add-cos-sq θ) ， square (h * c - x₀) ， d ✕ w ） (reify reals) tt in
+        suppose_not λ m.
+          let k : 𝟘 < (a - h) - ‖ t - ↑ℂ x₀ ‖ = by_real m (reify reals) tt in
+          by_real （ main ， k ✕ d ， k ✕ norm_nonneg (t - ↑ℂ x₀) ） (reify reals) tt
+
+-- The constants for an ellipse with the semi-axis a = h (r + 1/r)/2 in the disc |t| < R.
+unfoldable level : (R h a : ℝ) → ℝ
+level R h a = (R ^ₙ 2 + a ^ₙ 2) * (R ^ₙ 2 + h * a + R * (a + h)) ^ₙ 2 / (# 2 * R * ((R ^ₙ 2 - a ^ₙ 2) * ((R ^ₙ 2 - h * a) * (a - h))))
+
+unfoldable total : (R h a : ℝ) → ℝ
+total R h a = a * (# 2 * R / (R ^ₙ 2 - h ^ₙ 2) * level R h a)
+
+product_low : (g E n w e m v : ℝ) → 𝟘 < g → 𝟘 < e → 𝟘 < m → 𝟘 < v → e ≤ E → m ≤ n → v ≤ w → g * (e * (m * v)) ≤ g * (E * (n * w))
+product_low g E n w e m v g0 e0 m0 v0 h₁ h₂ h₃ =
+    let a : m * v ≤ n * w = mul-le-mul h₂ h₃ (le_of_lt v0) (by_real （ m0 ， h₂ ） (reify reals) tt) in
+    let b : e * (m * v) ≤ E * (n * w) = mul-le-mul h₁ a (le_of_lt (mul-pos m0 v0)) (by_real （ e0 ， h₁ ） (reify reals) tt) in
+    mul-le-mul_of_nonneg_left b (le_of_lt g0)
+
+product_high : (y ρ p ρ₁ q : ℝ) → 𝟘 ≤ y → 𝟘 ≤ ρ → 𝟘 ≤ p → ρ ≤ ρ₁ → p ≤ q → y * ρ * p ^ₙ 2 ≤ y * (ρ₁ * q ^ₙ 2)
+product_high y ρ p ρ₁ q y0 ρ0 p0 h₁ h₂ =
+    let a : p ^ₙ 2 ≤ q ^ₙ 2 = pow-le-pow_left₀ p0 h₂ 2 in
+    let b : ρ * p ^ₙ 2 ≤ ρ₁ * q ^ₙ 2 = mul-le-mul h₁ a (by_real tt (reify reals) tt) (by_real （ ρ0 ， h₁ ） (reify reals) tt) in
+    by_real (mul-le-mul_of_nonneg_left b y0) (reify reals) tt
+
+-- From the second lower bound of Kernel.antt to a constant.
+constant : (s y n w ρ E G R h a : ℝ) → 𝟘 < R → 𝟘 < h → h < a → a < R → 𝟘 < s → 𝟘 ≤ y → 𝟘 < G
+    → R ^ₙ 2 - a ^ₙ 2 ≤ E → a - h ≤ w → w ≤ a + h → R ^ₙ 2 - h * a ≤ n → n ≤ R ^ₙ 2 + h * a → 𝟘 ≤ ρ → ρ ≤ R ^ₙ 2 + a ^ₙ 2
+    → s * (G * E) * (n * w) ≤ y * ρ * (n + R * w) ^ₙ 2 → s * G ≤ # 2 * R * level R h a * y
+unfolding level
+constant s y n w ρ E G R h a R0 h0 ha aR s0 y0 G0 hE w0 w1 n0 n1 ρ0 ρ1 b =
+    let a0 : 𝟘 < a = by_real （ h0 ， ha ） (reify reals) tt in
+    let u : 𝟘 < R - a = by_real aR (reify reals) tt in
+    let E₀ = R ^ₙ 2 - a ^ₙ 2 in
+    let n₀ = R ^ₙ 2 - h * a in
+    let w₀ = a - h in
+    let E0 : 𝟘 < E₀ = by_real （ u ✕ R0 ， u ✕ a0 ） (reify reals) tt in
+    let W0 : 𝟘 < w₀ = by_real ha (reify reals) tt in
+    let N0 : 𝟘 < n₀ = by_real （ E0 ， W0 ✕ a0 ） (reify reals) tt in
+    let D = E₀ * (n₀ * w₀) in
+    let D0 : 𝟘 < D = mul-pos E0 (mul-pos N0 W0) in
+    let ρ₁ = R ^ₙ 2 + a ^ₙ 2 in
+    let q = R ^ₙ 2 + h * a + R * (a + h) in
+    let low : s * G * (E₀ * (n₀ * w₀)) ≤ s * G * (E * (n * w)) = product_low (s * G) E n w E₀ n₀ w₀ (mul-pos s0 G0) E0 N0 W0 hE n0 w0 in
+    let j : 𝟘 ≤ a + h - w = by_real w1 (reify reals) tt in
+    let p0 : 𝟘 ≤ n + R * w = by_real （ n0 ， N0 ， R0 ✕ W0 ， (let i : 𝟘 ≤ w - w₀ = by_real w0 (reify reals) tt in i) ✕ R0 ） (reify reals) tt in
+    let high : y * ρ * (n + R * w) ^ₙ 2 ≤ y * (ρ₁ * q ^ₙ 2) = product_high y ρ (n + R * w) ρ₁ q y0 ρ0 p0 ρ1 (by_real （ n1 ， j ✕ R0 ） (reify reals) tt) in
+    let e : # 2 * R * (ρ₁ * q ^ₙ 2 / (# 2 * R * D)) * y ≡ y * (ρ₁ * q ^ₙ 2) / D = field_simp (in_field ℝ ⨾ ne_of_gt R0 ⨾ ne_of_gt D0) (reify terms) found tt in
+    le_of_le_of_eq ((le-div_iff₀ D0).1 (by_real （ low ， b ， high ） (reify reals) tt)) (sym e)
+
+level_pos : (R h a : ℝ) → 𝟘 < R → 𝟘 < h → h < a → a < R → 𝟘 < level R h a
+unfolding level
+level_pos R h a R0 h0 ha aR =
+    let a0 : 𝟘 < a = by_real （ h0 ， ha ） (reify reals) tt in
+    let u : 𝟘 < R - a = by_real aR (reify reals) tt in
+    let W0 : 𝟘 < a - h = by_real ha (reify reals) tt in
+    let E0 : 𝟘 < R ^ₙ 2 - a ^ₙ 2 = by_real （ u ✕ R0 ， u ✕ a0 ） (reify reals) tt in
+    let N0 : 𝟘 < R ^ₙ 2 - h * a = by_real （ E0 ， W0 ✕ a0 ） (reify reals) tt in
+    let q : 𝟘 < R ^ₙ 2 + h * a + R * (a + h) = by_real （ R0 ✕ R0 ， h0 ✕ a0 ， R0 ✕ a0 ， R0 ✕ h0 ） (reify reals) tt in
+    div-pos (mul-pos (by_real （ R0 ✕ R0 ， a0 ✕ a0 ） (reify reals) tt) (by_real (q ✕ q) (reify reals) tt)) (mul-pos (by_real R0 (reify reals) tt) (mul-pos E0 (mul-pos N0 W0)))
+
+total_low : (R h a G : ℝ) → 𝟘 < R → 𝟘 < h → h < a → a < R → R ^ₙ 2 - h ^ₙ 2 ≤ G
+    → a * (# 2 * R / G * (level R h a + # 2 * 𝟘 / π)) ≤ total R h a × 𝟘 ≤ total R h a
+unfolding total
+total_low R h a G R0 h0 ha aR hG =
+    let a0 : 𝟘 < a = by_real （ h0 ， ha ） (reify reals) tt in
+    let u : 𝟘 < R - h = by_real （ ha ， aR ） (reify reals) tt in
+    let H0 : 𝟘 < R ^ₙ 2 - h ^ₙ 2 = by_real （ u ✕ R0 ， u ✕ h0 ） (reify reals) tt in
+    let G0 : 𝟘 < G = by_real （ hG ， H0 ） (reify reals) tt in
+    let C0 = level_pos R h a R0 h0 ha aR in
+    let R2 : 𝟘 ≤ # 2 * R = by_real R0 (reify reals) tt in
+    let k : # 2 * R / G ≤ # 2 * R / (R ^ₙ 2 - h ^ₙ 2) = div-le-div_of_nonneg_left R2 H0 hG in
+    let z : level R h a + # 2 * 𝟘 / π ≡ level R h a = by_field (reify terms) tt in
+    (subst (λ (y : ℝ). a * (# 2 * R / G * y) ≤ a * (# 2 * R / (R ^ₙ 2 - h ^ₙ 2) * level R h a)) (sym z)
+      (mul-le-mul_of_nonneg_left (mul-le-mul_of_nonneg_right k (le_of_lt C0)) (le_of_lt a0)),
+      mul_nonneg (le_of_lt a0) (mul_nonneg (div_nonneg R2 (le_of_lt H0)) (le_of_lt C0)))
+
+pub delta_any : (r : ℝ) (S : ℕ) → 𝟘 < r → r < 𝟙 → 0 < S → delta r S ≤ # 2 * r ^ₙ S / (𝟙 - r ^ₙ 2) × 𝟘 ≤ delta r S
+unfolding delta
+delta_any r S r0 r1 S0 =
+    let p0 : 𝟘 < r ^ₙ S = pow-pos r0 S in
+    let c : r ^ₙ (2 * S) ≤ r ^ₙ 2 = pow-le-pow_of_le-one (le_of_lt r0) (le_of_lt r1) (omega (nat_arith, S0)) in
+    let q : 𝟘 < 𝟙 - r ^ₙ 2 = let k : 𝟘 < 𝟙 - r = by_real r1 (reify reals) tt in by_real （ k ， k ✕ r0 ） (reify reals) tt in
+    let q' : 𝟘 < 𝟙 - r ^ₙ (2 * S) = by_real （ c ， q ） (reify reals) tt in
+    (div-le-div_of_nonneg_left (by_real p0 (reify reals) tt) q (by_real c (reify reals) tt), div_nonneg (by_real p0 (reify reals) tt) (le_of_lt q'))
+
+half_enough : (d N M : ℝ) → d * N ≤ 𝟙 / # 2 → 𝟘 ≤ d → 𝟘 ≤ M → 𝟘 ≤ N → d * (M * N) / (𝟙 - d * N) ≤ # 2 * (d * (M * N))
+half_enough d N M h d0 M0 N0 =
+    let q : 𝟘 < 𝟙 - d * N = by_real h (reify reals) tt in
+    let z : 𝟘 ≤ d * (M * N) = mul_nonneg d0 (mul_nonneg M0 N0) in
+    let k : 𝟘 ≤ 𝟙 / # 2 - d * N = by_real h (reify reals) tt in
+    (div-le_iff₀ q).1 (by_real (z ✕ k) (reify reals) tt)
+
+mod _ {α₀ : ℝ} (a0 : 𝟘 < α₀) (a1 : α₀ < π / # 2) (D : Set ℂ) (τ : ℂ → ℂ) (P : OnlyReal D τ) (u₀ R₁ R h r : ℝ) (R1 : R₁ < 𝟙)
+    (inside : (t : ℂ) → ‖ t ‖ < R₁ → arc (Real.tan (α₀ / # 2)) u₀ t ∈ D) (R0 : 𝟘 < R) (RR : R < R₁)
+    (h0 : 𝟘 < h) (r0 : 𝟘 < r) (r1 : r < 𝟙) (inner : long h r h0 r0 < R) where
+  -- One bound for all numbers x₀ in the window. M is a bound of |F - F(x₀)| on the ellipse.
+  any_error : (F : ℂ → ℂ) → ((t : ℂ) → ‖ t ‖ < R₁ → DifferentiableAt ℂ F t) → (M : ℝ) → 𝟘 ≤ M
+      → (S : ℕ) → 0 < S → # 2 * r ^ₙ S / (𝟙 - r ^ₙ 2) * total R h (long h r h0 r0) ≤ 𝟙 / # 2
+      → (x₀ : ℝ) → ∣ x₀ ∣ ≤ h → ((θ : ℝ) → ‖ F (boundary h r θ) - F (↑ℂ x₀) ‖ ≤ M)
+      → ((j : ℕ) → j < S → τ (arc (Real.tan (α₀ / # 2)) u₀ (sample h S j)) ≢ τ (arc (Real.tan (α₀ / # 2)) u₀ (↑ℂ x₀)))
+      → ‖ weighted h S (τ ∘ arc (Real.tan (α₀ / # 2)) u₀) (↑ℂ x₀) F / weighted h S (τ ∘ arc (Real.tan (α₀ / # 2)) u₀) (↑ℂ x₀) (λ _. 𝟙) - F (↑ℂ x₀) ‖
+        ≤ # 2 * (# 2 * r ^ₙ S / (𝟙 - r ^ₙ 2) * (M * total R h (long h r h0 r0)))
+  any_error F hF M M0 S S0 half x₀ hx zone apart =
+      let L = long h r h0 r0 in
+      let hL = wide h r h0 r0 r1 in
+      let L0 : 𝟘 < L = by_real （ hL ， h0 ） (reify reals) tt in
+      let xR : ∣ x₀ ∣ < R = by_real （ hx ， hL ， inner ） (reify reals) tt in
+      let bd = bounds a0 a1 D τ P u₀ R₁ R1 inside R x₀ R0 RR xR in
+      let sl = slope a0 a1 D τ P u₀ R₁ R1 inside R x₀ R0 RR xR in
+      let κ = Real.tan (α₀ / # 2) in
+      let G = R ^ₙ 2 - x₀ ^ₙ 2 in
+      let ax = abs_nonneg x₀ in
+      let hG : R ^ₙ 2 - h ^ₙ 2 ≤ G = let j : 𝟘 ≤ h - ∣ x₀ ∣ = by_real hx (reify reals) tt in by_real （ j ✕ h0 ， j ✕ ax ， sq-abs x₀ ） (reify reals) tt in
+      let hR : 𝟘 < R - h = by_real （ hL ， inner ） (reify reals) tt in
+      let H0 : 𝟘 < R ^ₙ 2 - h ^ₙ 2 = by_real （ hR ✕ R0 ， hR ✕ h0 ） (reify reals) tt in
+      let G0 : 𝟘 < G = by_real （ hG ， H0 ） (reify reals) tt in
+      let C₀ = level R h L in
+      let kernel : (θ : ℝ) → sl * G ≤ # 2 * R * (C₀ + 𝟘 * ∣ Real.sin θ ∣) * ‖ τ (arc κ u₀ (boundary h r θ)) - τ (arc κ u₀ (↑ℂ x₀)) ‖ = λ θ.
+            let t = boundary h r θ in
+            let tL = below h r h0 r0 r1 θ x₀ hx in
+            let tn = norm_nonneg t in
+            let nx : ‖ ↑ℂ x₀ ‖ ≡ ∣ x₀ ∣ = Complex.norm_real x₀ ∙ Real.norm-eq-abs x₀ in
+            let k₁ : 𝟘 ≤ L - ‖ t ‖ = by_real tL (reify reals) tt in
+            let k₂ : 𝟘 ≤ h - ∣ x₀ ∣ = by_real hx (reify reals) tt in
+            let t2 : ‖ t ‖ ^ₙ 2 ≤ L ^ₙ 2 = by_real （ k₁ ✕ tn ， k₁ ✕ L0 ） (reify reals) tt in
+            let xt : ∣ x₀ ∣ * ‖ t ‖ ≤ h * L = by_real （ k₂ ✕ tn ， k₁ ✕ h0 ） (reify reals) tt in
+            let m : ‖ ↑ℂ x₀ * t ‖ ≡ ∣ x₀ ∣ * ‖ t ‖ = norm-mul (↑ℂ x₀) t ∙ ap (λ (z : ℝ). z * ‖ t ‖) nx in
+            let nR : ‖ ↑ℂ (R ^ₙ 2) ‖ ≡ R ^ₙ 2 = Complex.norm_real (R ^ₙ 2) ∙ Real.norm-eq-abs (R ^ₙ 2) ∙ abs_of_nonneg (by_real tt (reify reals) tt) in
+            let c = constant sl ‖ τ (arc κ u₀ t) - τ (arc κ u₀ (↑ℂ x₀)) ‖ ‖ ↑ℂ (R ^ₙ 2) - ↑ℂ x₀ * t ‖ ‖ t - ↑ℂ x₀ ‖ ‖ ↑ℂ (R ^ₙ 2) - t * t ‖ (R ^ₙ 2 - ‖ t ‖ ^ₙ 2) G R h L
+                  R0 h0 hL inner bd.0.0 (norm_nonneg _) G0 (by_real t2 (reify reals) tt) (distance h r h0 r0 r1 θ x₀ hx)
+                  (by_real （ norm-sub-le t (↑ℂ x₀) ， nx ， tL ， hx ） (reify reals) tt)
+                  (by_real （ norm-sub-norm-le (↑ℂ (R ^ₙ 2)) (↑ℂ x₀ * t) ， nR ， m ， xt ） (reify reals) tt)
+                  (by_real （ norm-sub-le (↑ℂ (R ^ₙ 2)) (↑ℂ x₀ * t) ， nR ， m ， xt ） (reify reals) tt)
+                  (norm_nonneg _) (by_real （ norm-sub-le (↑ℂ (R ^ₙ 2)) (t * t) ， nR ， norm-mul t t ， t2 ） (reify reals) tt)
+                  (bd.2 t (by_real （ tL ， inner ） (reify reals) tt)) in
+            subst (λ (y : ℝ). sl * G ≤ # 2 * R * y * ‖ τ (arc κ u₀ t) - τ (arc κ u₀ (↑ℂ x₀)) ‖) (by_real tt (reify reals) tt) c in
+      let N = total_low R h L G R0 h0 hL inner hG in
+      let d = # 2 * r ^ₙ S / (𝟙 - r ^ₙ 2) in
+      let dl : delta r S ≤ d × 𝟘 ≤ delta r S = delta_any r S r0 r1 S0 in
+      let main = error_of a0 a1 D τ P u₀ R₁ R1 inside R x₀ R0 RR xR h r C₀ 𝟘 h0 r0 r1 hx inner kernel F hF S M (total R h L) d S0 M0 N.1 zone N.0 dl.0
+            (by_real half (reify reals) tt) dl.1 apart in
+      le_trans main (half_enough d (total R h L) M half (le_trans dl.1 dl.0) M0 N.1)
+
+nat_zero : ◌≡◌ {A = ℕ} 2 0 → ⊥
+nat_zero = omega nat_arith
+
+-- The number e = √e2, which is 0 for e2 < 0.
+pub root_facts : (e2 : ℝ) → e2 < 𝟙 → 𝟘 ≤ √ e2 × √ e2 < 𝟙 × e2 ≤ √ e2 ^ₙ 2
+root_facts e2 e1 =
+    let p0 : 𝟘 ≤ √ e2 = Real.sqrt_nonneg e2 in
+    or_elim (le_total 𝟘 e2)
+      (λ e0.
+        let ee : √ e2 ^ₙ 2 ≡ e2 = Real.sq-sqrt e0 in
+        (p0, (suppose_not λ n. let k : 𝟘 ≤ √ e2 - 𝟙 = by_real n (reify reals) tt in by_real （ ee ， e1 ， k ✕ p0 ， k ） (reify reals) tt), by_real ee (reify reals) tt))
+      λ en.
+        let z : √ e2 ≡ 𝟘 = Real.sqrt-eq-zero_of_nonpos en in
+        (p0, by_real z (reify reals) tt, by_real （ en ， square (√ e2) ） (reify reals) tt)
+
+-- The radius of the paper is positive and at most 1.
+pub radius_range : (e2 : ℝ) → e2 < 𝟙 → 𝟘 < disc_radius e2 × disc_radius e2 ≤ 𝟙 × disc_radius e2 ^ₙ 2 * (𝟙 + √ e2) ≡ 𝟙 - √ e2
+unfolding disc_radius
+radius_range e2 e1 =
+    let e = √ e2 in
+    let f = root_facts e2 e1 in
+    let q0 : 𝟘 < 𝟙 + e = by_real f.0 (reify reals) tt in
+    let p : 𝟘 < (𝟙 - e) / (𝟙 + e) = div-pos (by_real f.1 (reify reals) tt) q0 in
+    let ρ = √ ((𝟙 - e) / (𝟙 + e)) in
+    let ρ2 : ρ ^ₙ 2 ≡ (𝟙 - e) / (𝟙 + e) = Real.sq-sqrt (le_of_lt p) in
+    let m : ρ ^ₙ 2 * (𝟙 + e) ≡ 𝟙 - e = ap (λ (x : ℝ). x * (𝟙 + e)) ρ2 ∙ field_simp (in_field ℝ ⨾ ne_of_gt q0) (reify terms) found tt in
+    let ρ0 : 𝟘 < ρ = Real.sqrt-pos.1 p in
+    (ρ0, (suppose_not λ n. let k : 𝟘 < ρ - 𝟙 = by_real n (reify reals) tt in by_real （ m ， k ✕ q0 ， (k ✕ ρ0) ✕ q0 ， f.0 ） (reify reals) tt), m)
+
+-- A radius that is less than that of the paper belongs to a disc in the strip of Theorem 7.
+pub inside_radius : (e2 R₁ : ℝ) → e2 < 𝟙 → 𝟘 < R₁ → R₁ < disc_radius e2 → e2 * (𝟙 + R₁ ^ₙ 2) ^ₙ 2 < (𝟙 - R₁ ^ₙ 2) ^ₙ 2
+inside_radius e2 R₁ e1 g0 h =
+    let e = √ e2 in
+    let ρ = disc_radius e2 in
+    let f = root_facts e2 e1 in
+    let c = radius_range e2 e1 in
+    let q0 : 𝟘 < 𝟙 + e = by_real f.0 (reify reals) tt in
+    let g : 𝟘 < ρ - R₁ = by_real h (reify reals) tt in
+    let u : R₁ ^ₙ 2 * (𝟙 + e) < 𝟙 - e = by_real （ c.2 ， (g ✕ c.0) ✕ q0 ， (g ✕ g0) ✕ q0 ） (reify reals) tt in
+    let v : 𝟘 < 𝟙 - R₁ ^ₙ 2 - e * (𝟙 + R₁ ^ₙ 2) = by_real u (reify reals) tt in
+    let w : 𝟘 ≤ e * (𝟙 + R₁ ^ₙ 2) = mul_nonneg f.0 (by_real tt (reify reals) tt) in
+    let sq : (e * (𝟙 + R₁ ^ₙ 2)) ^ₙ 2 < (𝟙 - R₁ ^ₙ 2) ^ₙ 2 = pow-lt-pow_left₀ (by_real v (reify reals) tt) w (λ z. absurd (nat_zero z)) in
+    let k : 𝟘 ≤ e ^ₙ 2 - e2 = by_real f.2 (reify reals) tt in
+    by_real （ sq ， k ✕ square (𝟙 + R₁ ^ₙ 2) ） (reify reals) tt
+
+-- Radii between a and the radius of the paper.
+pub radii : (e2 a : ℝ) → e2 < 𝟙 → 𝟘 < a → a < disc_radius e2
+    → ∃ λ (R : ℝ). ∃ λ (R₁ : ℝ). (a < R × R < R₁ × R₁ < 𝟙) × e2 * (𝟙 + R₁ ^ₙ 2) ^ₙ 2 < (𝟙 - R₁ ^ₙ 2) ^ₙ 2
+radii e2 a e1 a0 h =
+    let ρ = disc_radius e2 in
+    let c = radius_range e2 e1 in
+    let R₁ = (a + # 2 * ρ) / # 3 in
+    ∣ ((# 2 * a + ρ) / # 3, ∣ (R₁, ((by_real h (reify reals) tt, by_real h (reify reals) tt, by_real （ h ， c.1 ） (reify reals) tt),
+      inside_radius e2 R₁ e1 (by_real （ a0 ， c.0 ） (reify reals) tt) (by_real h (reify reals) tt))) ∣₁) ∣₁
+
+-- A number of samples from which on the quotient is well-behaved.
+enough : (r N : ℝ) → 𝟘 < r → r < 𝟙 → 𝟘 ≤ N
+    → ∃ λ (S₀ : ℕ). (S : ℕ) → S₀ ≤ S → 0 < S × # 2 * r ^ₙ S / (𝟙 - r ^ₙ 2) * N ≤ 𝟙 / # 2
+enough r N r0 r1 N0 =
+    let q : 𝟘 < 𝟙 - r ^ₙ 2 = let k : 𝟘 < 𝟙 - r = by_real r1 (reify reals) tt in by_real （ k ， k ✕ r0 ） (reify reals) tt in
+    let K = # 4 * N / (𝟙 - r ^ₙ 2) + 𝟙 in
+    let k0 : 𝟘 ≤ # 4 * N / (𝟙 - r ^ₙ 2) = div_nonneg (by_real N0 (reify reals) tt) (le_of_lt q) in
+    let K0 : 𝟘 < K = by_real k0 (reify reals) tt in
+    obtain (exists_pow-lt_of_lt-one (inv-pos.1 K0) r1) λ n hn.
+      ∣ (suc n, λ S hS.
+        (omega (nat_arith, hS),
+          let p0 : 𝟘 < r ^ₙ S = pow-pos r0 S in
+          let a : r ^ₙ S ≤ r ^ₙ n = pow-le-pow_of_le-one (le_of_lt r0) (le_of_lt r1) (omega (nat_arith, hS)) in
+          let i : K ⁻¹ * K ≡ 𝟙 = inv-mul_cancel₀ (ne_of_gt K0) in
+          let b : 𝟘 < K ⁻¹ - r ^ₙ S = by_real （ a ， hn ） (reify reals) tt in
+          let c : r ^ₙ S * K < 𝟙 = by_real （ i ， b ✕ K0 ） (reify reals) tt in
+          let e : # 2 * r ^ₙ S / (𝟙 - r ^ₙ 2) * N ≡ r ^ₙ S * (# 4 * N / (𝟙 - r ^ₙ 2)) / # 2 = by_field (reify terms) tt in
+          by_real （ e ， c ， p0 ） (reify reals) tt)) ∣₁
+
+pub in_ellipse : (y n A : ℝ) → y ≤ n → n ≤ A → 𝟘 ≤ n → 𝟘 < A → A < 𝟙 → y * (𝟙 - A ^ₙ 2) ≤ A * (𝟙 - n ^ₙ 2)
+in_ellipse y n A h₁ h₂ n0 A0 A1 =
+    let i : 𝟘 ≤ n - y = by_real h₁ (reify reals) tt in
+    let k : 𝟘 ≤ A - n = by_real h₂ (reify reals) tt in
+    let q : 𝟘 < 𝟙 - A = by_real A1 (reify reals) tt in
+    by_real （ i ✕ q ， (i ✕ q) ✕ A0 ， k ， (k ✕ n0) ✕ A0 ） (reify reals) tt
+
+mod _ {e2 ℓ r : ℝ} (l0 : 𝟘 < ℓ) (r0 : 𝟘 < r) (r1 : r < 𝟙) (R R₁ : ℝ) where
+  abbrev h : ℝ
+  h = Real.tanh (ℓ / # 4)
+
+  h0 : 𝟘 < h
+  h0 = tanh_pos _ (by_real l0 (reify reals) tt)
+
+  abbrev semi_axis : ℝ
+  semi_axis = long h r h0 r0
+
+  axis_pos : 𝟘 < semi_axis
+  axis_pos = a_pos h r h0 r0 r1 𝟘 𝟘 (by_real h0 (reify reals) tt)
+
+  mod _ (inner : semi_axis < R) (RR : R < R₁) (R1 : R₁ < 𝟙) (far : e2 * (𝟙 + R₁ ^ₙ 2) ^ₙ 2 < (𝟙 - R₁ ^ₙ 2) ^ₙ 2) where
+    abbrev N : ℝ
+    N = total R h semi_axis
+
+    -- The constant C for a bound M of |F - F(x₀)| on the ellipse.
+    abbrev C_of : ℝ → ℝ
+    C_of M = # 4 * (M * N) / (𝟙 - r ^ₙ 2) + 𝟙
+
+    points : (θ : ℝ) → ‖ boundary h r θ ‖ < R₁
+    points θ = by_real （ below h r h0 r0 r1 θ 𝟘 (by_real h0 (reify reals) tt) ， inner ， RR ） (reify reals) tt
+
+    -- One window, one crossing, and any function Z with a continuation F.
+    one_window : {α₀ : ℝ} (a0 : 𝟘 < α₀) (a1 : α₀ < π / # 2) (D : Set ℂ) (τ : ℂ → ℂ) → OnlyReal D τ
+        → ((x : ℝ) → - (π / # 2) < x → x < # 3 / # 2 * π → ↑ℂ x ∈ D)
+        → ((σ u : ℂ) → - (π / # 2) < σ.re → σ.re < # 3 / # 2 * π → HasCoordinate α₀ σ u → ∣ u.im ∣ < π / # 2 → e2 < Real.cos u.im ^ₙ 2 → σ ∈ D)
+        → (F : ℂ → ℂ) (Z : ℝ → ℝ) → ContinuesInStrip e2 α₀ F Z
+        → (u₀ M : ℝ) → 𝟘 ≤ M → ((θ x₀ : ℝ) → ∣ x₀ ∣ ≤ h → ‖ F (arc (Real.tan (α₀ / # 2)) u₀ (boundary h r θ)) - F (arc (Real.tan (α₀ / # 2)) u₀ (↑ℂ x₀)) ‖ ≤ M)
+        → (u : ℝ) (J : ℕ) → ∣ u - u₀ ∣ ≤ ℓ / # 2 → 0 < J → # 2 * r ^ₙ J / (𝟙 - r ^ₙ 2) * N ≤ 𝟙 / # 2 → 𝟘 ≤ N
+        → (q : ℝ) → FromSamples α₀ u₀ ℓ J (λ σ. (τ (↑ℂ σ)).re) Z u q → ∣ q - Z (real_arc α₀ u) ∣ < C_of M * r ^ₙ J
+    one_window {α₀} a0 a1 D τ P real into F Z hF u₀ M M0 zone u J hu J0 half N0 q hq =
+        let κ = Real.tan (α₀ / # 2) in
+        let κr = half_tangent a0 a1 in
+        let at : (t : ℂ) → ‖ t ‖ < R₁ → DifferentiableAt ℂ (F ∘ arc κ u₀) t = λ t ht.
+              let f = arc_facts κ u₀ κr.0 κr.1 t (by_real （ ht ， R1 ） (reify reals) tt) in
+              DifferentiableAt.comp t (AnalyticAt.differentiable_at (hF.0 (arc κ u₀ t) (place u₀ t) (f.1, f.2, f.3, angle_bound u₀ t e2 R₁ R1 (le_of_lt ht) far))) f.0 in
+        in_window α₀ τ F (λ σ. (τ (↑ℂ σ)).re) Z (λ y. let r = arc_range α₀ y in real_values D τ P real (real_arc α₀ y) r.0 r.1)
+          (λ y. let r = arc_range α₀ y in hF.1 (real_arc α₀ y) r.0 r.1) u₀ ℓ u (C_of M * r ^ₙ J) J l0 hu
+          (mul-pos
+            (let k : 𝟘 < 𝟙 - r ^ₙ 2 = let i : 𝟘 < 𝟙 - r = by_real r1 (reify reals) tt in by_real （ i ， i ✕ r0 ） (reify reals) tt in
+              by_real (div_nonneg {a = # 4 * (M * N)} (by_real (M0 ✕ N0) (reify reals) tt) (le_of_lt k)) (reify reals) tt) (pow-pos r0 J))
+          (λ x₀ hx. (λ j hj z.
+            let hL = wide h r h0 r0 r1 in
+            single a0 a1 D τ P u₀ R₁ R1 (disc_in a0 a1 D into u₀ R₁ R1 far) R x₀ (by_real （ axis_pos ， inner ） (reify reals) tt) RR (by_real （ hx ， hL ， inner ） (reify reals) tt)
+              (sample h J j) (by_real （ sample_low h J j (le_of_lt h0) ， hL ， inner ） (reify reals) tt) z,
+            λ away.
+            let b = any_error a0 a1 D τ P u₀ R₁ R h r R1 (disc_in a0 a1 D into u₀ R₁ R1 far) (by_real （ axis_pos ， inner ） (reify reals) tt) RR h0 r0 r1 inner (F ∘ arc κ u₀) at M M0 J J0 half x₀ hx (λ θ. zone θ x₀ hx) away in
+            let e : # 2 * (# 2 * r ^ₙ J / (𝟙 - r ^ₙ 2) * (M * N)) ≡ # 4 * (M * N) / (𝟙 - r ^ₙ 2) * r ^ₙ J = by_field (reify terms) tt in
+            by_real （ b ， e ， pow-pos r0 J ） (reify reals) tt)) q hq
+
+    -- For the arc itself the number M depends on the ellipse only.
+    height : ℝ
+    height = Real.log ((𝟙 + semi_axis) / (𝟙 - semi_axis))
+
+    axis_low : semi_axis < 𝟙
+    axis_low = by_real （ inner ， RR ， R1 ） (reify reals) tt
+
+    height_pos : 𝟘 ≤ height
+    unfolding height
+    height_pos =
+        let q : 𝟘 < 𝟙 - semi_axis = by_real axis_low (reify reals) tt in
+        Real.log_nonneg ((le-div_iff₀ {a = 𝟙} {b = 𝟙 + semi_axis} q).1 (by_real axis_pos (reify reals) tt))
+
+    height_exp : 𝟙 + semi_axis ≤ Real.exp height * (𝟙 - semi_axis)
+    unfolding height
+    height_exp =
+        let q : 𝟘 < 𝟙 - semi_axis = by_real axis_low (reify reals) tt in
+        let p : 𝟘 < 𝟙 + semi_axis = by_real axis_pos (reify reals) tt in
+        le_of_eq (sym (ap (λ (x : ℝ). x * (𝟙 - semi_axis)) (Real.exp-log (div-pos p q)) ∙ field_simp (in_field ℝ ⨾ ne_of_gt q) (reify terms) found tt))
+
+    M_arc : ℝ
+    M_arc = # 2 * height + # 2 * height
+
+    arc_bound_pos : 𝟘 ≤ M_arc
+    unfolding M_arc
+    arc_bound_pos = by_real height_pos (reify reals) tt
+
+    arc_zone : (κ u₀ : ℝ) → 𝟘 < κ → κ < 𝟙 → (θ x₀ : ℝ) → ∣ x₀ ∣ ≤ h → ‖ arc κ u₀ (boundary h r θ) - arc κ u₀ (↑ℂ x₀) ‖ ≤ M_arc
+    unfolding M_arc
+    arc_zone κ u₀ κ0 κ1 θ x₀ hx =
+        distance_low κ u₀ κ0 κ1 (boundary h r θ) x₀ semi_axis semi_axis height height (below h r h0 r0 r1 θ x₀ hx) axis_low
+          (by_real （ hx ， wide h r h0 r0 r1 ） (reify reals) tt) axis_low height_exp height_exp
+
+    -- For another function the number M is a bound on the closed disc |t| ≤ a, which is compact.
+    any_zone : {α₀ : ℝ} (a0 : 𝟘 < α₀) (a1 : α₀ < π / # 2) (F : ℂ → ℂ) (Z : ℝ → ℝ) → ContinuesInStrip e2 α₀ F Z → (u₀ : ℝ)
+        → ∃ λ (M : ℝ). 𝟘 ≤ M × ((θ x₀ : ℝ) → ∣ x₀ ∣ ≤ h → ‖ F (arc (Real.tan (α₀ / # 2)) u₀ (boundary h r θ)) - F (arc (Real.tan (α₀ / # 2)) u₀ (↑ℂ x₀)) ‖ ≤ M)
+    any_zone {α₀} a0 a1 F Z hF u₀ =
+        let κ = Real.tan (α₀ / # 2) in
+        let κr = half_tangent a0 a1 in
+        let E : ℂ → ℂ = F ∘ arc κ u₀ in
+        let at : (t : ℂ) → ‖ t ‖ < R₁ → DifferentiableAt ℂ E t = λ t ht.
+              let f = arc_facts κ u₀ κr.0 κr.1 t (by_real （ ht ， R1 ） (reify reals) tt) in
+              DifferentiableAt.comp t (AnalyticAt.differentiable_at (hF.0 (arc κ u₀ t) (place u₀ t) (f.1, f.2, f.3, angle_bound u₀ t e2 R₁ R1 (le_of_lt ht) far))) f.0 in
+        let c : ContinuousOn E (closed_ball {α = ℂ} 𝟘 semi_axis) = ContinuousOn.fold λ t m.
+              ContinuousAt.continuous_within_at (DifferentiableAt.continuous_at (at t (by_real （ mem-closed_ball-zero_iff.0 m ， inner ， RR ） (reify reals) tt))) in
+        obtain (IsCompact.exists_bound_of_ContinuousOn (IsCompact.closed_ball {α = ℂ} 𝟘 semi_axis) c) λ B hB.
+          let b : (t : ℂ) → ‖ t ‖ ≤ semi_axis → ‖ E t ‖ ≤ B = λ t ht. hB t (mem-closed_ball-zero_iff.1 ht) in
+          let B0 : 𝟘 ≤ B = le_trans (norm_nonneg (E (↑ℂ 𝟘))) (b (↑ℂ 𝟘) (by_real （ Complex.norm_real 𝟘 ∙ Real.norm-eq-abs 𝟘 ， axis_pos ） (reify reals) tt)) in
+          ∣ (# 2 * B, (by_real B0 (reify reals) tt, λ θ x₀ hx.
+              by_real （ norm-sub-le (E (boundary h r θ)) (E (↑ℂ x₀)) ， b _ (below h r h0 r0 r1 θ x₀ hx) ，
+                b (↑ℂ x₀) (by_real （ Complex.norm_real x₀ ∙ Real.norm-eq-abs x₀ ， hx ， wide h r h0 r0 r1 ） (reify reals) tt) ） (reify reals) tt)) ∣₁
+
+-- Theorem 8, part (a). The statement is explained in Results.antt.
+pub any_coordinate : (e2 ℓ r : ℝ) → e2 < 𝟙 → 𝟘 < ℓ → 𝟘 < r → r < 𝟙 → Fits e2 ℓ r
+    → (α₀ u₀ : ℝ) → 𝟘 < α₀ → α₀ < π / # 2 → (F : ℂ → ℂ) (Z : ℝ → ℝ) → ContinuesInStrip e2 α₀ F Z
+    → ∃ λ (C : ℝ). ∃ λ (J₀ : ℕ). (T : ℝ) → 𝟘 < T → ∃ λ (ζ : ℝ). ∃ λ (τ : ℝ → ℝ). Selected e2 α₀ T ζ τ
+        × ((u : ℝ) (J : ℕ) → ∣ u - u₀ ∣ ≤ ℓ / # 2 → J₀ ≤ J → (q : ℝ) → FromSamples α₀ u₀ ℓ J τ Z u q
+            → ∣ q - Z (real_arc α₀ u) ∣ < C * r ^ₙ J)
+any_coordinate e2 ℓ r e1 l0 r0 r1 fits α₀ u₀ a0 a1 F Z hF =
+    let A0 = axis_pos {e2 = e2} l0 r0 r1 𝟘 𝟘 in
+    let h' = h0 {e2 = e2} l0 r0 r1 𝟘 𝟘 in
+    obtain (radii e2 _ e1 A0 fits) λ R hR. obtain hR λ R₁ c.
+      let R0 : 𝟘 < R = by_real （ A0 ， c.0.0 ） (reify reals) tt in
+      let hL = wide _ r h' r0 r1 in
+      let n = total_low R _ _ _ R0 h' hL c.0.0 (le_of_eq refl) in
+      obtain (enough r _ r0 r1 n.1) λ J₀ hJ.
+      obtain (any_zone l0 r0 r1 R R₁ c.0.0 c.0.1 c.0.2 c.1 a0 a1 F Z hF u₀) λ M hM.
+      ∣ (C_of {e2 = e2} l0 r0 r1 R R₁ c.0.0 c.0.1 c.0.2 c.1 M, ∣ (J₀, λ T T0.
+        obtain (theorem_7 e1 a0 a1) λ D hD. obtain (hD.2 T T0) λ H hH. obtain hH λ ζ hζ. obtain hζ λ τ hτ.
+        ∣ (ζ, ∣ (λ σ. (τ (↑ℂ σ)).re, (selected D T H ζ τ hD.0.2 hτ, λ u J hu hJ₀ q hq.
+          let k = hJ J hJ₀ in
+          one_window l0 r0 r1 R R₁ c.0.0 c.0.1 c.0.2 c.1 a0 a1 D τ (hτ.3.0, hτ.3.1) hD.0.2 hD.1 F Z hF u₀ M hM.0 hM.1 u J hu k.0 k.1 n.1 q hq)) ∣₁) ∣₁) ∣₁) ∣₁
+
+-- Part (b). The constants belong to a radius R₀ and serve every ellipsoid whose radius is at least R₀.
+pub every_arc : (R₀ ℓ r : ℝ) → R₀ ≤ 𝟙 → 𝟘 < ℓ → 𝟘 < r → r < 𝟙 → Real.tanh (ℓ / # 4) / # 2 * (r ⁻¹ + r) < R₀
+    → ∃ λ (C : ℝ). ∃ λ (J₀ : ℕ). (e2 α₀ T : ℝ) → e2 < 𝟙 → R₀ ≤ disc_radius e2 → 𝟘 < α₀ → α₀ < π / # 2 → 𝟘 < T
+        → ∃ λ (ζ : ℝ). ∃ λ (τ : ℝ → ℝ). Selected e2 α₀ T ζ τ
+        × ((u₀ u : ℝ) (J : ℕ) → ∣ u - u₀ ∣ ≤ ℓ / # 2 → J₀ ≤ J → (q : ℝ) → FromSamples α₀ u₀ ℓ J τ (λ σ. σ) u q
+            → ∣ q - real_arc α₀ u ∣ < C * r ^ₙ J)
+unfolding M_arc height
+every_arc R₀ ℓ r RR l0 r0 r1 fits =
+    let A0 = axis_pos {e2 = 𝟘} l0 r0 r1 𝟘 𝟘 in
+    let h' = h0 {e2 = 𝟘} l0 r0 r1 𝟘 𝟘 in
+    let a = long (Real.tanh (ℓ / # 4)) r h' r0 in
+    let A : 𝟘 < a = A0 in
+    let F : a < R₀ = fits in
+    let R = (# 2 * a + R₀) / # 3 in
+    let R₁ = (a + # 2 * R₀) / # 3 in
+    let i : a < R = by_real F (reify reals) tt in
+    let j : R < R₁ = by_real F (reify reals) tt in
+    let k : R₁ < 𝟙 = by_real （ F ， RR ） (reify reals) tt in
+    let Rp : 𝟘 < R = by_real （ A ， F ） (reify reals) tt in
+    let Rq : 𝟘 < R₁ = by_real （ A ， F ） (reify reals) tt in
+    let hL = wide _ r h' r0 r1 in
+    let n = total_low R _ _ _ Rp h' hL i (le_of_eq refl) in
+    let H = Real.log ((𝟙 + a) / (𝟙 - a)) in
+    let M = # 2 * H + # 2 * H in
+      obtain (enough r _ r0 r1 n.1) λ J₀ hJ.
+      ∣ (# 4 * (M * total R (Real.tanh (ℓ / # 4)) a) / (𝟙 - r ^ₙ 2) + 𝟙, ∣ (J₀, λ e2 α₀ T e1 hR a0 a1 T0.
+        let far = inside_radius e2 R₁ e1 Rq (by_real （ F ， hR ） (reify reals) tt) in
+        let M0 = arc_bound_pos {e2 = e2} l0 r0 r1 R R₁ i j k far in
+        obtain (theorem_7 e1 a0 a1) λ D hD. obtain (hD.2 T T0) λ H' hH. obtain hH λ ζ hζ. obtain hζ λ τ hτ.
+        ∣ (ζ, ∣ (λ σ. (τ (↑ℂ σ)).re, (selected D T H' ζ τ hD.0.2 hτ, λ u₀ u J hu hJ₀ q hq.
+          let m = hJ J hJ₀ in
+          let κr = half_tangent a0 a1 in
+          one_window l0 r0 r1 R R₁ i j k far a0 a1 D τ (hτ.3.0, hτ.3.1) hD.0.2 hD.1 (λ σ. σ) (λ σ. σ) (λ _ _ _. AnalyticAt.id, λ _ _ _. refl) u₀ M M0
+            (arc_zone {e2 = e2} l0 r0 r1 R R₁ i j k far (Real.tan (α₀ / # 2)) u₀ κr.0 κr.1) u J hu m.0 m.1 n.1 q hq)) ∣₁) ∣₁) ∣₁) ∣₁
+
+-- The arc, the longitude, and the isometric latitude of the geodesic are such functions Z.
+pub continued_coordinates : (e2 α₀ : ℝ) → e2 < 𝟙 → 𝟘 < α₀ → α₀ < π / # 2
+    → ContinuesInStrip e2 α₀ (λ σ. σ) (λ σ. σ)
+      × (∃ λ (F : ℂ → ℂ). ContinuesInStrip e2 α₀ F (lon e2 α₀))
+      × (∃ λ (F : ℂ → ℂ). ContinuesInStrip e2 α₀ F (iso e2 α₀))
+continued_coordinates e2 α₀ e1 a0 a1 =
+    let s = Real.sin-pos_of_pos_of_lt-pi a0 (by_real （ a1 ， Real.pi-pos ） (reify reals) tt) in
+    let c = Real.cos-pos_of_mem-Ioo (Set.mem-Ioo.1 (by_real （ a0 ， Real.pi-pos ） (reify reals) tt, a1)) in
+    ((λ _ _ _. AnalyticAt.id, λ _ _ _. refl),
+      ∣ (L s c e1, (λ σ u m. L_analytic s c e1 σ (strip s c e1 σ u m.0.0 m.0.1 m.1 m.2 m.3), λ x _ _. L_real s c e1 x)) ∣₁,
+      ∣ (P s c e1, (λ σ u m. P_analytic s c e1 σ (strip s c e1 σ u m.0.0 m.0.1 m.1 m.2 m.3), λ x _ _. P_real s c e1 x)) ∣₁)

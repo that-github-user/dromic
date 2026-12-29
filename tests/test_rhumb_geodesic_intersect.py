@@ -398,8 +398,8 @@ def test_geodesic_rhumb_broadcast_masked_batch_and_direct_rust_callables() -> No
             assert len(hw[0]) == 2 and float(hw[2][0]) == hn[2]
 
 
-def test_expanding_shell_global_optimality_and_triple_root() -> None:
-    """Certified expanding-shell unbounded optimum + near-q=1 triple-root recovery."""
+def test_global_optimality_beyond_one_revolution_and_triple_root() -> None:
+    """Closest crossing beyond one revolution + near-q=1 triple-root recovery."""
     # Three WGS84 cases whose global J = |s_g| + |s_r| optimum lies outside [-pi-0.15, pi+0.15]
     window_cases = [
         (0.0, 0.0, 20.0, -9.422313, 183.233453, 160.2164, 21_200_000.0),
@@ -489,6 +489,65 @@ def test_next_and_within_modes_rust_numpy_parity() -> None:
     if "rust" in results_within and "numpy" in results_within:
         for a_r, a_n in zip(results_within["rust"], results_within["numpy"], strict=True):
             np.testing.assert_allclose(a_r, a_n, atol=1e-7, rtol=0.0)
+
+
+@pytest.mark.parametrize("backend", _available_backends())
+def test_next_from_right_behind_a_crossing_next_to_a_pole(backend: str) -> None:
+    """A query that starts right behind a crossing returns the following one.
+
+    Next to a pole the samples of a crossing lie close together, and the solver must not compute the
+    crossing behind the start a second time from the other side of the vertex.
+    """
+    n = 3_000 if backend == "rust" else 300
+    rng = np.random.default_rng(20261226)
+    # Geodesics that pass a pole at 1e-9 to 1 degree
+    lines = np.stack(
+        [
+            rng.uniform(-60.0, 60.0, n),
+            rng.uniform(-180.0, 180.0, n),
+            rng.choice([0.0, 180.0], n) + rng.choice([-1, 1], n) * 10.0 ** rng.uniform(-9, 0, n),
+            np.degrees(np.arcsin(rng.uniform(-1.0, 1.0, n))),
+            rng.uniform(-180.0, 180.0, n),
+            rng.uniform(0.0, 360.0, n),
+        ]
+    )
+    starts = rng.uniform(-4e7, 4e7, n)
+    with dromic.geodesic_backend(backend):  # type: ignore[arg-type]
+        for _ in range(3):
+            here = np.asarray(dromic.geodesic_rhumb_intersect_next(*lines, starts)[2])
+            for behind in (1e-7, 1e-6, 1e-5):
+                after = np.asarray(dromic.geodesic_rhumb_intersect_next(*lines, here + behind)[2])
+                # Two crossings can lie this close together only at a contact
+                close = np.flatnonzero(after < here + 1e-3)
+                for i in close.tolist():
+                    found = dromic.geodesic_rhumb_intersections_within(
+                        *lines[:, i].tolist(),
+                        float(here[i]) + 1e-3,
+                        s_geod_min=float(here[i]) - 1e-3,
+                    )[2]
+                    assert len(found) >= 2, (behind, lines[:, i].tolist(), here[i], after[i])
+            starts = here + 1.0
+
+
+@pytest.mark.parametrize("backend", _available_backends())
+def test_parallel_at_the_vertex_of_a_nearly_equatorial_geodesic(backend: str) -> None:
+    """The gap to the parallel keeps its digits where the geodesic stays close to the equator.
+
+    The curves overlap by 471 nm and by 1 um. The expected lengths come from 45-digit arithmetic.
+    """
+    # fmt: off
+    cases = (
+        ((-0.5277746890752554, -148.83969357826675, 263.9579325533071, -6.085085705571413,
+          118.94073825450016, 90.0), (9432299.590674333, 9432314.612281235), 0.02),
+        ((0.01, 10.0, 89.97, 0.03171853615779671, 0.0, 90.0),
+         (7946118.743117038, 7946422.33993439), 0.002),
+    )
+    # fmt: on
+    with dromic.geodesic_backend(backend):  # type: ignore[arg-type]
+        for line, expected, tolerance in cases:
+            s_geod = dromic.geodesic_rhumb_intersections_within(*line, 1.2e7)[2]
+            assert len(s_geod) == 2
+            np.testing.assert_allclose(s_geod, expected, rtol=0.0, atol=tolerance)
 
 
 def test_peer_review_regressions_polar_prolate_meridian() -> None:

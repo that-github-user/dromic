@@ -1,0 +1,141 @@
+-- The permutations of the values at one offset ξ along closed polygons outside a set V. If V is as in the theorem on permutations, then no group that
+-- contains them is almost solvable relative to a value.
+from crossings.Branches use Branch, leads_append, leads_back, leads_mere, leads_same
+unfoldable from crossings.Branches use Continues, Edge, Leads
+from crossings.Geom use Pt
+unfoldable from crossings.Lift use Path
+from crossings.Model use Shape
+from crossings.Polygon use avoids_back, total_append, total_back
+unfoldable from crossings.Polygon use Avoids, back, total
+from crossings.Propositions use disc_prop, fits_prop, hole_prop, solution_mere
+unfoldable from crossings.Solutions use Surface
+from crossings.Solvable use not_almost_solvable
+unfoldable from crossings.Solvable use AlmostSolvable, Highly
+from mathlib.Algebra.Group.End use Equiv-Perm-perm_group
+from mathlib.Algebra.Group.Subgroup.Defs use Subgroup, Subgroup-coded, Subgroup-set_like
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos
+from mathlib.Analysis.Normed.Group.Basic use norm_nonneg
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.Normed.Ring.Basic use norm-mul
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use Set
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_refl, ne_of_gt
+from mathlib.Prelude.Base use -◌, Subtype, ap, in_all, in_eq, obtain, obtain₂, prf, refl, subst, sym, unbox, ℕ, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, ⟦◌⟧, ⟪◌⟫, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, field_simp, found, in_field, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Casts use push_cast
+from mathlib.SolverAdapter.Shut use marked
+from std.List use List, [], ◌++◌, ◌∷◌
+mod Classical where
+  pub from mathlib.Basic.Logic.Basic.Classical use axiom_of_choice
+mod Complex where
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm_real
+mod Equiv where
+  pub from mathlib.Logic.Equiv.Defs.Equiv use Perm, coe-fn-mk, mk
+mod Real where
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+mod Subtype where
+  pub from mathlib.Core.Core.Subtype use ext
+
+-- body
+mod _ (M : Shape) (p₀ : Pt) (m₀ : p₀ ∈ Surface M) (ξ₀ : ℂ) where
+  -- The values of the branches at ξ.
+  abbrev pub Values : ℂ → Type 0
+  Values ξ = Subtype λ (p : Pt). ⟪ (Branch M p₀ ξ₀ p ξ) ⟫
+
+  abbrev value : {ξ : ℂ} (p : Pt) → Branch M p₀ ξ₀ p ξ → Values ξ
+  value p b = (p, prf b)
+
+  belongs : {ξ : ℂ} (y : Values ξ) → Branch M p₀ ξ₀ y.0 ξ
+  belongs y = unbox y.1
+
+  -- The permutation g of the values at ξ comes from continuation along a closed polygon outside V.
+  unfoldable pub Along : Set ℂ → (ξ : ℂ) → List ℂ → Equiv.Perm (Values ξ) → Type 0
+  Along V ξ hs g = Avoids V ξ hs × total hs ≡ 𝟘 × ((y : Values ξ) → Leads M hs y.0 (⟦ g ⟧ y).0)
+
+  branch_leads : (hs : List ℂ) {p q : Pt} {ξ : ℂ} → Branch M p₀ ξ₀ p ξ → Leads M hs p q → Branch M p₀ ξ₀ q (ξ + total hs)
+  branch_leads hs {ξ = ξ} b l =
+      obtain b λ gs k. ∣ (gs ++ hs, (leads_append M gs hs k.0 l,
+        ap (λ (z : ℂ). ξ₀ + z) (total_append gs hs) ∙ (let a = total gs in let b = total hs in let q : ξ₀ + (a + b) ≡ ξ₀ + a + b = by_ring (reify terms) tt in q) ∙ ap (λ (z : ℂ). z + total hs) k.1)) ∣₁
+
+  line_path : (ξ h : ℂ) → Path (λ t. ξ + ↑ℂ t * h) 𝟙
+  unfolding Path
+  line_path ξ h t _ _ η η0 =
+      let n = ‖ h ‖ + 𝟙 in
+      let n0 : 𝟘 < n = by_real (norm_nonneg h) (reify reals) tt in
+      ∣ (η / n, (div-pos η0 n0, λ u _ _ l.
+          let e : ξ + ↑ℂ u * h - (ξ + ↑ℂ t * h) ≡ ↑ℂ (u - t) * h = marked (simp push_cast (by_ring (reify terms) tt)) in
+          by_real （ ap (λ (z : ℂ). ‖ z ‖) e ， norm-mul (↑ℂ (u - t)) h ， ap (λ (y : ℝ). y * ‖ h ‖) (Complex.norm_real (u - t) ∙ Real.norm-eq-abs (u - t))
+            ， (let q : η / n * n ≡ η = field_simp (in_field ℝ ⨾ ne_of_gt n0) (reify terms) found tt in q) ， (let j : 𝟘 < η / n - ∣ u - t ∣ = by_real l (reify reals) tt in j) ✕ n0 ， (let j : 𝟘 ≤ ∣ u - t ∣ = by_real tt (reify reals) tt in j) ） (reify reals) tt)) ∣₁
+
+  -- A path and its translates have the same continuations.
+  unshift : (ξ h : ℂ) (P : ℝ → Pt) → Continues M (λ t. ξ + ↑ℂ t * h) 𝟙 P → Continues M (λ t. ↑ℂ t * h) 𝟙 P
+  unfolding Continues
+  unshift ξ h P c t t0 t1 =
+      obtain₂ (c t t0 t1) λ ε f k. obtain k.2 λ δ m.
+        let e : (u : ℝ) → ξ + ↑ℂ u * h - (ξ + ↑ℂ t * h) ≡ ↑ℂ u * h - ↑ℂ t * h = λ u. (let x = ↑ℂ u * h in let y = ↑ℂ t * h in let q : ξ + x - (ξ + y) ≡ x - y = by_ring (reify terms) tt in q) in
+        ∣ (ε, ∣ (f, (k.0, k.1, ∣ (δ, (m.0, λ u u0 u1 l. let r = m.1 u u0 u1 l in (by_real （ r.0 ， ap (λ (z : ℂ). ‖ z ‖) (e u) ） (reify reals) tt, r.1 ∙ ap f (e u)))) ∣₁)) ∣₁) ∣₁
+
+  mod _ (V : Set ℂ)
+      (go : (γ : ℝ → ℂ) (a : ℝ) → 𝟘 ≤ a → Path γ a → ((t : ℝ) → 𝟘 ≤ t → t ≤ a → γ t ∈ V → ⊥) → (p : Pt) → Branch M p₀ ξ₀ p (γ 𝟘)
+          → ∃ λ (P : ℝ → Pt). Continues M γ a P × P 𝟘 ≡ p × ((t : ℝ) → 𝟘 ≤ t → t ≤ a → Branch M p₀ ξ₀ (P t) (γ t))) where
+    -- Every value at ξ continues along every polygon that avoids V.
+    reach : (hs : List ℂ) (ξ : ℂ) (p : Pt) → Avoids V ξ hs → Branch M p₀ ξ₀ p ξ → ∃ λ (q : Pt). Leads M hs p q
+    unfolding Leads Avoids Edge
+    reach [] ξ p a b = ∣ (p, refl) ∣₁
+    reach (h ∷ hs) ξ p a b =
+        let e₀ : ξ ≡ ξ + ↑ℂ 𝟘 * h = marked (simp push_cast (by_ring (reify terms) tt)) in
+        let e₁ : ξ + ↑ℂ 𝟙 * h ≡ ξ + h = marked (simp push_cast (by_ring (reify terms) tt)) in
+        obtain (go (λ t. ξ + ↑ℂ t * h) 𝟙 (by_real tt (reify reals) tt) (line_path ξ h) a.0 p (subst (Branch M p₀ ξ₀ p) e₀ b)) λ P k.
+          obtain (reach hs (ξ + h) (P 𝟙) a.1 (subst (Branch M p₀ ξ₀ (P 𝟙)) e₁ (k.2 𝟙 (by_real tt (reify reals) tt) (le_refl 𝟙)))) λ q l.
+            ∣ (q, ∣ (P 𝟙, (∣ (P, (unshift ξ h P k.0, k.1, refl)) ∣₁, l)) ∣₁) ∣₁
+
+    -- Every closed polygon outside V permutes the values at ξ.
+    pub loop_permutes : (ξ : ℂ) (hs : List ℂ) → Avoids V ξ hs → total hs ≡ 𝟘 → ∃ λ (g : Equiv.Perm (Values ξ)). Along V ξ hs g
+    unfolding Along
+    loop_permutes ξ hs a z =
+        let closed : (gs : List ℂ) → total gs ≡ 𝟘 → ξ + total gs ≡ ξ = λ gs e. ap (λ (o : ℂ). ξ + o) e ∙ (let q : ξ + 𝟘 ≡ ξ = by_ring (reify terms) tt in q) in
+        let map_of : (gs : List ℂ) → Avoids V ξ gs → total gs ≡ 𝟘 → ∃ λ (f : Values ξ → Values ξ). (y : Values ξ) → Leads M gs y.0 (f y).0 = λ gs b e.
+              Classical.axiom_of_choice {r = λ (y x : Values ξ). Leads M gs y.0 x.0} ⦃mr = λ y x. leads_mere M gs y.0 x.0⦄ (λ y.
+                obtain (reach gs ξ y.0 b (belongs y)) λ q l. ∣ (value q (subst (Branch M p₀ ξ₀ q) (closed gs e) (branch_leads gs (belongs y) l)), l) ∣₁) in
+        let a' : Avoids V ξ (back hs) = subst (λ (o : ℂ). Avoids V o (back hs)) (closed hs z) (avoids_back V ξ hs a) in
+        let z' : total (back hs) ≡ 𝟘 = total_back hs ∙ ap (λ (o : ℂ). - o) z ∙ (let q : - 𝟘 ≡ 𝟘 {α = ℂ} = by_ring (reify terms) tt in q) in
+        obtain (map_of hs a z) λ f hf. obtain (map_of (back hs) a' z') λ f' hf'.
+          let left : (y : Values ξ) → f' (f y) ≡ y = λ y. Subtype.ext (leads_same M (back hs) (hf' (f y)) (leads_back M hs (hf y))) in
+          let right : (y : Values ξ) → f (f' y) ≡ y = λ y.
+                -- y and f (f' y) are carried to the same value by the reversed polygon.
+                Subtype.ext (leads_same M (back (back hs)) (leads_back M (back hs) (leads_back M hs (hf (f' y)))) (leads_back M (back hs) (hf' y))) in
+          let g : Equiv.Perm (Values ξ) = Equiv.mk f f' (in_all λ y. in_eq (left y)) (in_all λ y. in_eq (right y)) in
+          ∣ (g, (a, z, λ y. subst (λ (h : Values ξ → Values ξ). Leads M hs y.0 (h y).0) (sym (Equiv.coe-fn-mk f f' (in_all λ y. in_eq (left y)) (in_all λ y. in_eq (right y)))) (hf y))) ∣₁
+
+    zero_of : (ξ h : ℂ) → ξ + h ≡ ξ → h ≡ 𝟘
+    zero_of ξ h e = (let q : h ≡ ξ + h - ξ = by_ring (reify terms) tt in q) ∙ ap (λ (z : ℂ). z - ξ) e ∙ (let q : ξ - ξ ≡ 𝟘 = by_ring (reify terms) tt in q)
+
+    highly : (ξ : ℂ) → (ξ ∈ V → ⊥) → (Γ : Subgroup (Equiv.Perm (Values ξ))) → ((g : Equiv.Perm (Values ξ)) (hs : List ℂ) → Along V ξ hs g → g ∈ Γ)
+        → ((n : ℕ) (ξ ξ' : ℂ) → (ξ ∈ V → ⊥) → (ξ' ∈ V → ⊥) → (y z : ℕ → Pt) → ((j : ℕ) → j < n → Branch M p₀ ξ₀ (y j) ξ) → ((j : ℕ) → j < n → Branch M p₀ ξ₀ (z j) ξ')
+            → ((i j : ℕ) → i < n → j < n → y i ≡ y j → i ≡ j) → ((i j : ℕ) → i < n → j < n → z i ≡ z j → i ≡ j)
+            → ∃ λ (hs : List ℂ). Avoids V ξ hs × ξ + total hs ≡ ξ' × ((j : ℕ) → j < n → Leads M hs (y j) (z j)))
+        → Highly Γ
+    unfolding Highly Along
+    highly ξ nξ Γ all lists n y z dy dz =
+        obtain (lists n ξ ξ nξ nξ (λ j. (y j).0) (λ j. (z j).0) (λ j _. belongs (y j)) (λ j _. belongs (z j)) (λ i j li lj e. dy i j li lj (Subtype.ext e)) (λ i j li lj e. dz i j li lj (Subtype.ext e))) λ hs k.
+          obtain (loop_permutes ξ hs k.0 (zero_of ξ (total hs) k.1)) λ g h.
+            ∣ (g, (all g hs h, λ j l. Subtype.ext (leads_same M hs (h.2 (y j)) (k.2 j l)))) ∣₁
+
+    -- Suppose that infinitely many values belong to every offset, and that polygons outside V carry any n values to any n values. Then no group of
+    -- permutations that contains those along closed polygons outside V is almost solvable relative to a value.
+    pub values_not_solvable : ((ξ : ℂ) → ∃ λ (y : ℕ → Pt). ((j : ℕ) → Branch M p₀ ξ₀ (y j) ξ) × ((i j : ℕ) → y i ≡ y j → i ≡ j))
+        → ((n : ℕ) (ξ ξ' : ℂ) → (ξ ∈ V → ⊥) → (ξ' ∈ V → ⊥) → (y z : ℕ → Pt) → ((j : ℕ) → j < n → Branch M p₀ ξ₀ (y j) ξ) → ((j : ℕ) → j < n → Branch M p₀ ξ₀ (z j) ξ')
+            → ((i j : ℕ) → i < n → j < n → y i ≡ y j → i ≡ j) → ((i j : ℕ) → i < n → j < n → z i ≡ z j → i ≡ j)
+            → ∃ λ (hs : List ℂ). Avoids V ξ hs × ξ + total hs ≡ ξ' × ((j : ℕ) → j < n → Leads M hs (y j) (z j)))
+        → (ξ : ℂ) → (ξ ∈ V → ⊥) → (Γ : Subgroup (Equiv.Perm (Values ξ))) → ((g : Equiv.Perm (Values ξ)) (hs : List ℂ) → Along V ξ hs g → g ∈ Γ)
+        → (x : Values ξ) → AlmostSolvable Γ x → ⊥
+    unfolding Along
+    values_not_solvable many lists ξ nξ Γ all x =
+        obtain (many ξ) λ y k.
+          not_almost_solvable (λ j. value (y j) (k.0 j)) (λ i j e. k.1 i j (ap (λ (v : Values ξ). v.0) e)) (highly ξ nξ Γ all lists) x

@@ -1,0 +1,134 @@
+-- Around a crossing of two geodesics, the crossing moves without trouble while the turn is at most κ / 10.
+from crossings.Chord use root_le
+from crossings.Meeting use C₁, C₂, Meeting, S₁, S₂, c₀, q₀, round, unit₁, unit₂, ν0, ν₀
+from crossings.Paths use EE₁, EE₂, NN, QQ, at_N, cc, start_pos
+from crossings.Remainder use compare
+from crossings.Rotor use d_N, on₁, on₂
+unfoldable from crossings.Rotor use N
+unfoldable from crossings.Twopoints use b
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Defs use mul-inv_cancel₀
+from mathlib.Algebra.Order.Group.Abs use abs-le
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_nonneg, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use inv-pos, mul_nonneg
+from mathlib.Algebra.Order.Ring.Abs use abs-mul, abs-mul-abs_self
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use lt-or-ge
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, by_em, or_elim, refl, sym, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌⁻¹, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use ◌✕◌
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add-const
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos
+  pub from mathlib.Analysis.Real.Sqrt.Real use mul_self_sqrt, sqrt-pos
+
+-- body
+mod _ (M : Meeting) where
+  -- q² = 1 - (S₁² + S₂²) / 2
+  abbrev pub qq : ℝ
+  qq = 𝟙 - (S₁ M * S₁ M + S₂ M * S₂ M) / # 2
+
+  unfoldable pub qu : ℝ
+  qu = √ qq
+
+  some : 𝟘 < C₁ M * C₁ M + C₂ M * C₂ M
+  some =
+      by_em (C₁ M ≡ 𝟘)
+        (λ e.
+          let n : C₂ M ≢ 𝟘 = λ k. M.apart (by_real （ ap (λ (x : ℝ). x * (S₂ M * Real.cos M.x₁)) e ， ap (λ (x : ℝ). x * (S₁ M * Real.cos M.x₂)) k ） (reify reals) tt) in
+          let p : 𝟘 < C₂ M * C₂ M = by_real n (reify reals) tt in let r : 𝟘 ≤ C₁ M * C₁ M = by_real tt (reify reals) tt in by_real （ p ， r ） (reify reals) tt)
+        (λ n. let p : 𝟘 < C₁ M * C₁ M = by_real n (reify reals) tt in let r : 𝟘 ≤ C₂ M * C₂ M = by_real tt (reify reals) tt in by_real （ p ， r ） (reify reals) tt)
+
+  pub qq0 : 𝟘 < qq
+  qq0 = by_real （ some ， unit₁ M ， unit₂ M ） (reify reals) tt
+
+  pub qu0 : 𝟘 < qu
+  unfolding qu
+  qu0 = Real.sqrt-pos.1 qq0
+
+  pub qu_sq : qu * qu ≡ qq
+  unfolding qu
+  qu_sq = Real.mul_self_sqrt (le_of_lt qq0)
+
+  pub qu1 : qu ≤ 𝟙
+  qu1 = root_le qu 𝟙 (by_real tt (reify reals) tt) (by_real （ qu_sq ， (let r : 𝟘 ≤ S₁ M * S₁ M = by_real tt (reify reals) tt in r) ， (let r : 𝟘 ≤ S₂ M * S₂ M = by_real tt (reify reals) tt in r) ） (reify reals) tt)
+
+  -- Q² ≤ q² N
+  pub under : (t : ℝ) → QQ M t * QQ M t ≤ qq * NN M t
+  under t =
+      let a = on₁ (S₁ M) (C₁ M) (S₂ M) (C₂ M) (c₀ M) (q₀ M) (unit₁ M) (unit₂ M) (round M) t in
+      let b = on₂ (S₁ M) (C₁ M) (S₂ M) (C₂ M) (c₀ M) (q₀ M) (unit₁ M) (unit₂ M) (round M) t in
+      by_real （ a ， b ， ap (λ (x : ℝ). x * NN M t) (unit₁ M) ， ap (λ (x : ℝ). x * NN M t) (unit₂ M) ， (let r : 𝟘 ≤ EE₁ M t * EE₁ M t = by_real tt (reify reals) tt in r) ， (let r : 𝟘 ≤ EE₂ M t * EE₂ M t = by_real tt (reify reals) tt in r) ） (reify reals) tt
+
+  pub N_top : (t : ℝ) → 𝟘 ≤ NN M t
+  N_top t =
+      or_elim (lt-or-ge (NN M t) 𝟘)
+        (λ l. by_real （ under t ， qq0 ✕ (let r : 𝟘 < - NN M t = by_real l (reify reals) tt in r) ， (let r : 𝟘 ≤ QQ M t * QQ M t = by_real tt (reify reals) tt in r) ） (reify reals) tt)
+        (λ l. l)
+
+  pub c_one : (t : ℝ) → ∣ cc M t ∣ ≤ 𝟙
+  c_one t =
+      let e : NN M t ≡ 𝟙 - cc M t * cc M t = unfold N in refl in
+      root_le ∣ cc M t ∣ 𝟙 (by_real tt (reify reals) tt) (by_real （ abs-mul-abs_self (cc M t) ， e ， N_top t ） (reify reals) tt)
+
+  abbrev m : ℝ
+  m = ∣ ν₀ M ∣
+
+  m0 : 𝟘 < m
+  m0 = by_real (ν0 M) (reify reals) tt
+
+  mm : m * m ≡ NN M 𝟘
+  mm = abs-mul-abs_self (ν₀ M) ∙ sym (at_N M)
+
+  -- |(N + ν₀²)'| ≤ (q / |ν₀|) (N + ν₀²)
+  slow : (t : ℝ) → ∣ # 2 * (cc M t * QQ M t) ∣ ≤ qu * m ⁻¹ * (NN M t + NN M 𝟘)
+  slow t =
+      let u = ∣ QQ M t ∣ in let u0 : 𝟘 ≤ u = abs_nonneg _ in let i = m ⁻¹ in let i0 : 𝟘 < i = inv-pos.1 m0 in let mi : m * i ≡ 𝟙 = mul-inv_cancel₀ (ne_of_gt m0) in
+      let a : ∣ # 2 * (cc M t * QQ M t) ∣ ≤ # 2 * u =
+            by_real （ abs-mul (cc M t) (QQ M t) ， (let r : 𝟘 ≤ 𝟙 - ∣ cc M t ∣ = by_real (c_one t) (reify reals) tt in r) ✕ u0 ） (reify reals) tt in
+      let z = NN M t + NN M 𝟘 in
+      -- 2 u q m ≤ q² (N + m²)
+      let b : # 2 * u * (qu * m) ≤ qu * qu * z =
+            by_real （ abs-mul-abs_self (QQ M t) ， under t ， ap (λ (x : ℝ). x * NN M t) qu_sq ， ap (λ (x : ℝ). qu * qu * x) mm ， (let r : 𝟘 ≤ (u - qu * m) * (u - qu * m) = by_real tt (reify reals) tt in r) ） (reify reals) tt in
+      let c : # 2 * u * m ≤ qu * z =
+            or_elim (lt-or-ge (qu * z) (# 2 * u * m))
+              (λ l. by_real （ b ， qu0 ✕ (let r : 𝟘 < # 2 * u * m - qu * z = by_real l (reify reals) tt in r) ） (reify reals) tt) (λ l. l) in
+      by_real （ a ， (let r : 𝟘 ≤ qu * z - # 2 * u * m = by_real c (reify reals) tt in r) ✕ le_of_lt i0 ， ap (λ (x : ℝ). # 2 * u * x) mi ） (reify reals) tt
+
+  -- half the width of the region, κ / 10
+  unfoldable pub reach₀ : ℝ
+  reach₀ = ∣ ν₀ M ∣ * qu ⁻¹ / # 10
+
+  pub reach0 : 𝟘 < reach₀
+  unfolding reach₀
+  reach0 = by_real (m0 ✕ inv-pos.1 qu0) (reify reals) tt
+
+  pub reach_q : qu * reach₀ ≡ ∣ ν₀ M ∣ / # 10
+  unfolding reach₀
+  reach_q = by_real (ap (λ (x : ℝ). ∣ ν₀ M ∣ * x) (mul-inv_cancel₀ (ne_of_gt qu0))) (reify reals) tt
+
+  abbrev pub half : ℝ
+  half = NN M 𝟘 / # 2
+
+  pub half0 : 𝟘 < half
+  half0 = by_real (start_pos M) (reify reals) tt
+
+  pub good : (t : ℝ) → - reach₀ ≤ t → t ≤ reach₀ → half ≤ NN M t
+  good t a b =
+      let i = m ⁻¹ in let i0 : 𝟘 < i = inv-pos.1 m0 in let mi : m * i ≡ 𝟙 = mul-inv_cancel₀ (ne_of_gt m0) in
+      let T = ∣ t ∣ in let T1 : T ≤ reach₀ = abs-le.1 (a, b) in
+      let k : qu * i * T ≤ 𝟙 / # 10 = by_real （ (let r : 𝟘 ≤ reach₀ - T = by_real T1 (reify reals) tt in r) ✕ mul_nonneg (le_of_lt qu0) (le_of_lt i0) ， ap (λ (x : ℝ). x * i) reach_q ， mi ） (reify reals) tt in
+      let K0 : 𝟘 ≤ qu * i = mul_nonneg (le_of_lt qu0) (le_of_lt i0) in
+      let s = start_pos M in
+      let c = compare (λ x. NN M x + NN M 𝟘) (λ x. # 2 * (cc M x * QQ M x)) 𝟘 t (qu * i) K0 (by_real k (reify reals) tt)
+            (λ x a b. HasDerivAt.add-const (NN M 𝟘) (d_N (S₁ M) (C₁ M) (S₂ M) (C₂ M) (c₀ M) (q₀ M) (𝟘 + x * t)))
+            (λ x a b. slow (𝟘 + x * t)) (by_real s (reify reals) tt) (by_real （ N_top (𝟘 + t) ， s ） (reify reals) tt) in
+      let e : NN M (𝟘 + t) ≡ NN M t = ap (NN M) (by_real tt (reify reals) tt) in
+      by_real （ c.1 ， e ， (let r : 𝟘 ≤ 𝟙 / # 10 - qu * i * T = by_real k (reify reals) tt in r) ✕ (let r : 𝟘 ≤ NN M (𝟘 + t) + NN M 𝟘 = by_real （ N_top (𝟘 + t) ， s ） (reify reals) tt in r) ， s ） (reify reals) tt

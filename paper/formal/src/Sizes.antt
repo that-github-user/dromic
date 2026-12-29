@@ -1,0 +1,272 @@
+-- The sizes of g₀, …, g₄. With cos² (σ/2) = κ² and i = 1/κ the integral of J is at most (π/2) i, and |x^k A_k| ≤ (π/2) (e + 9u) i (β i)^k for x = β² sin ω.
+from crossings.Chain use t_A₀, t_A₁, t_A₂, t_A₃, t_A₄
+unfoldable from crossings.Chain use A₀, A₁, A₂, A₃, A₄
+from crossings.Chord use cont_inverse, gap_low, inverse_is, inverse_pos, root_le, size_pos
+unfoldable from crossings.Chord use size
+from crossings.Derivatives use Weight
+from crossings.Latitudes use Inside, Latitudes, cosine_low, cosine_top, product_top
+unfoldable from crossings.Moments use chord
+from crossings.Substitute use cos_pos, double_cos, double_sin, sin_pos, substitute
+from crossings.Turn use inside
+unfoldable from crossings.Turn use cosine, ex, ey, g₀, g₁, g₂, g₃, g₄
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Group.Action.Defs use smul-eq-mul
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_nonneg, abs_of_nonneg, abs_of_pos, neg-abs-le, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use mul_nonneg
+from mathlib.Algebra.Order.GroupWithZero.Defs use le_of_mul-le-mul_left
+from mathlib.Algebra.Order.Ring.Abs use abs-mul
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use interval_integral-integral-const, interval_integral-integral_mono_on, ∫⟨◌⋯◌⟩
+from mathlib.Order.Defs.LinearOrder use lt-or-ge
+from mathlib.Order.Defs.PartialOrder use le_antisymm, le_of_eq, le_of_lt, le_trans, ne_of_gt
+from mathlib.Prelude.Base use -◌, H, ap, ap₂, fun_ext, or_elim, subst, sym, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌⁻¹, ◌∙◌, ◌≡◌, ◌≤◌, ⟨◌⟩, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, field_simp, found, in_field, terms, ◌✕◌, ◌⨾◌
+mod Continuous where
+  pub from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.Continuous use interval_integrable
+  pub from mathlib.Topology.Continuous.Continuous use const
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use abs-cos-le-one, cos, neg-one-le-cos, sin, sin-sq-add-cos-sq
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use pi-pos, sin-pos_of_pos_of_lt-pi
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds.Real use mul-le-sin
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse.Real use arccos, arccos-lt-pi, arccos-pos, cos-arccos
+mod Set where
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Icc
+
+-- body
+pub half_arc : (C : ℝ) → - 𝟙 < C → C < 𝟙 → 𝟘 < Real.arccos C / # 2 × Real.arccos C / # 2 < π / # 2 × Real.cos (# 2 * (Real.arccos C / # 2)) ≡ C
+half_arc C low top =
+    let e : # 2 * (Real.arccos C / # 2) ≡ Real.arccos C = by_real tt (reify reals) tt in
+    (by_real (Real.arccos-pos.1 top) (reify reals) tt, by_real (Real.arccos-lt-pi.1 low) (reify reals) tt, ap Real.cos e ∙ Real.cos-arccos (le_of_lt low) (le_of_lt top))
+
+-- The integral of J is σ / sin σ.
+pub chord_is : {a : ℝ} → 𝟘 < a → a < π / # 2 → # 2 * a ≡ Real.sin (# 2 * a) * chord (Real.cos (# 2 * a))
+unfolding chord
+chord_is {a} a0 a1 =
+    let one : ∫⟨ 𝟘 ⋯ # 2 * a ⟩ (λ (u : ℝ). 𝟙) ≡ # 2 * a = interval_integral-integral-const 𝟙 ∙ smul-eq-mul _ _ ∙ by_real tt (reify reals) tt in
+    sym one ∙ substitute a0 a1 {g = λ u. 𝟙} Continuous.const ∙ ap (λ (h : ℝ → ℝ). Real.sin (# 2 * a) * ∫⟨ 𝟘 ⋯ 𝟙 ⟩ h) (fun_ext λ τ. by_real tt (reify reals) tt)
+
+pub jordan : {x : ℝ} → 𝟘 ≤ x → x ≤ π / # 2 → x ≤ π / # 2 * Real.sin x
+jordan {x} x0 x1 =
+    let p0 = Real.pi-pos in let pn : π ≢ 𝟘 = ne_of_gt p0 in
+    let e : π / # 2 * (# 2 / π * x) ≡ x = field_simp (in_field ℝ ⨾ pn) (reify terms) found tt in
+    by_real （ e ， (let j : 𝟘 ≤ Real.sin x - # 2 / π * x = by_real (Real.mul-le-sin x0 x1) (reify reals) tt in j) ✕ le_of_lt p0 ） (reify reals) tt
+
+mod _ {C κ i : ℝ} (low : - 𝟙 < C) (top : C < 𝟙) (k0 : 𝟘 < κ) (kk : # 2 * (κ * κ) ≡ 𝟙 + C) (ki : κ * i ≡ 𝟙) where
+  pub half_cos : Real.cos (Real.arccos C / # 2) ≡ κ
+  half_cos =
+      let h = half_arc C low top in let c = Real.cos (Real.arccos C / # 2) in
+      let c0 : 𝟘 < c = cos_pos h.0 h.1 in
+      let e : c * c ≡ κ * κ = by_real （ double_cos h.0 h.1 ， h.2 ， kk ） (reify reals) tt in
+      le_antisymm (root_le c κ (le_of_lt k0) (le_of_eq e)) (root_le κ c (le_of_lt c0) (le_of_eq (sym e)))
+
+  pub inverse_low : 𝟘 < i
+  inverse_low = or_elim (lt-or-ge 𝟘 i) (λ l. l) λ g. by_real （ ki ， le_of_lt k0 ✕ (let j : 𝟘 ≤ - i = by_real g (reify reals) tt in j) ） (reify reals) tt
+
+  pub chord_top : chord C ≤ π / # 2 * i
+  chord_top =
+      let h = half_arc C low top in let a = Real.arccos C / # 2 in let i0 = inverse_low in
+      let s0 = sin_pos h.0 h.1 in
+      let e1 : # 2 * a ≡ # 2 * (Real.sin a * κ) * chord C = chord_is h.0 h.1 ∙ ap₂ (λ (x y : ℝ). x * chord y) (double_sin h.0 h.1 ∙ ap (λ (r : ℝ). # 2 * (Real.sin a * r)) half_cos) h.2 in
+      let j1 = jordan (le_of_lt h.0) (le_of_lt h.1) in
+      let e2 : Real.sin a * (κ * chord C) ≤ Real.sin a * (π / # 2) = by_real （ e1 ， j1 ） (reify reals) tt in
+      let e3 : κ * chord C ≤ π / # 2 = le_of_mul-le-mul_left e2 s0 in
+      by_real （ (let j : 𝟘 ≤ π / # 2 - κ * chord C = by_real e3 (reify reals) tt in j) ✕ le_of_lt i0 ， ap (λ (r : ℝ). r * chord C) ki ） (reify reals) tt
+
+pub chord_low : {C : ℝ} → - 𝟙 < C → C < 𝟙 → 𝟙 ≤ chord C
+unfolding chord size
+chord_low {C} low top =
+    let one : ∫⟨ 𝟘 ⋯ 𝟙 ⟩ (λ (u : ℝ). 𝟙) ≡ 𝟙 {α = ℝ} = interval_integral-integral-const 𝟙 ∙ smul-eq-mul _ _ ∙ by_real tt (reify reals) tt in
+    subst (λ (r : ℝ). r ≤ ∫⟨ 𝟘 ⋯ 𝟙 ⟩ λ τ. (size C τ) ⁻¹) one
+      (interval_integral-integral_mono_on (by_real tt (reify reals) tt) (Continuous.interval_integrable Continuous.const 𝟘 𝟙) (Continuous.interval_integrable (cont_inverse low (le_of_lt top)) 𝟘 𝟙)
+        λ τ m. let t = Set.mem-Icc.0 m in
+          let n0 = size_pos low (le_of_lt top) τ in let J0 = inverse_pos low (le_of_lt top) τ in
+          by_real （ inverse_is low (le_of_lt top) τ ， (let j : 𝟘 ≤ 𝟙 - C = by_real top (reify reals) tt in j) ✕ gap_low t.0 t.1 ✕ le_of_lt J0 ） (reify reals) tt)
+
+pub abs_prod : (p q A B : ℝ) → ∣ p ∣ ≤ A → ∣ q ∣ ≤ B → ∣ p * q ∣ ≤ A * B
+abs_prod p q A B hp hq =
+    by_real （ abs-mul p q ， (let j : 𝟘 ≤ A - ∣ p ∣ = by_real hp (reify reals) tt in j) ✕ abs_nonneg q ， le_trans (abs_nonneg p) hp ✕ (let j : 𝟘 ≤ B - ∣ q ∣ = by_real hq (reify reals) tt in j) ） (reify reals) tt
+
+mod _ (P : Latitudes) {ω κ i : ℝ} (a : 𝟘 < ω) (b : ω < π) (k0 : 𝟘 < κ) (kk : # 2 * (κ * κ) ≡ 𝟙 + cosine P ω) (ki : κ * i ≡ 𝟙) where
+  o : Inside P (cosine P ω)
+  o = inside P a b
+
+  c0 : - 𝟙 < cosine P ω
+  c0 = cosine_low P o
+
+  c1 : cosine P ω < 𝟙
+  c1 = cosine_top P o
+
+  i0 : 𝟘 < i
+  i0 = inverse_low c0 c1 k0 kk ki
+
+  pub ex_pos : 𝟘 < ex P ω
+  unfolding ex
+  ex_pos = by_real (P.β0 ✕ P.β0 ✕ Real.sin-pos_of_pos_of_lt-pi a b) (reify reals) tt
+
+  -- 0 < β² sin ω ≤ 2 β κ.
+  pub ex_top : ex P ω ≤ # 2 * (P.β * κ)
+  unfolding ex cosine
+  ex_top =
+      let c = Real.cos ω in let s = Real.sin ω in let β = P.β in
+      let b0 = P.β0 in let w0 : 𝟘 < β * β = by_real (b0 ✕ b0) (reify reals) tt in
+      let l : - 𝟙 ≤ c = Real.neg-one-le-cos ω in
+      let q : 𝟘 ≤ 𝟙 + c = by_real l (reify reals) tt in
+      let m1 : β * β * (𝟙 + c) ≤ # 2 * (κ * κ) = by_real （ kk ， product_top P ， neg-abs-le (P.s * P.t) ） (reify reals) tt in
+      root_le (β * β * s) (# 2 * (β * κ)) (by_real (b0 ✕ k0) (reify reals) tt)
+        (by_real （ Real.sin-sq-add-cos-sq ω ✕ (let j : 𝟘 ≤ β * β * (β * β) = by_real tt (reify reals) tt in j) ， (mul_nonneg q q) ✕ (let j : 𝟘 ≤ β * β * (β * β) = by_real tt (reify reals) tt in j) ， (let j : 𝟘 ≤ # 2 * (κ * κ) - β * β * (𝟙 + c) = by_real m1 (reify reals) tt in j) ✕ le_of_lt w0 ） (reify reals) tt)
+
+  pub ex_abs : ∣ ex P ω ∣ ≤ # 2 * (P.β * κ)
+  ex_abs = by_real （ abs_of_pos ex_pos ， ex_top ） (reify reals) tt
+
+  pub ey_abs : ∣ ey P ω ∣ ≤ P.β * P.β
+  unfolding ey
+  ey_abs =
+      let w0 : 𝟘 ≤ P.β * P.β = by_real tt (reify reals) tt in
+      by_real （ abs-mul (P.β * P.β) (Real.cos ω) ， abs_of_nonneg w0 ✕ abs_nonneg (Real.cos ω) ， (let j : 𝟘 ≤ 𝟙 - ∣ Real.cos ω ∣ = by_real (Real.abs-cos-le-one ω) (reify reals) tt in j) ✕ w0 ） (reify reals) tt
+
+  -- One factor x cancels one factor (1 + C) / 2 of the denominator.
+  down : (B M : ℝ) → ∣ B ∣ ≤ M * (i * i / # 2) → ∣ ex P ω * B ∣ ≤ M * (P.β * i)
+  down B M h =
+      by_real （ abs_prod (ex P ω) B (# 2 * (P.β * κ)) (M * (i * i / # 2)) ex_abs h ， ap (λ (r : ℝ). r * (P.β * M * i)) ki ） (reify reals) tt
+
+  K2 : # 2 ≤ i * i * (𝟙 + cosine P ω)
+  K2 = by_real （ kk ， ap₂ (λ (x y : ℝ). x * y) ki ki ， ap (λ (r : ℝ). i * i * r) kk ） (reify reals) tt
+
+  ch : chord (cosine P ω) ≤ π / # 2 * i
+  ch = chord_top c0 c1 k0 kk ki
+
+  widen : (H Q : ℝ) → 𝟘 ≤ H → 𝟘 ≤ Q → H * Q * chord (cosine P ω) ≤ π / # 2 * i * H * Q
+  widen H Q h q = by_real ((mul_nonneg h q) ✕ (let j : 𝟘 ≤ π / # 2 * i - chord (cosine P ω) = by_real ch (reify reals) tt in j)) (reify reals) tt
+
+  mod _ {e u : ℝ} (W : Weight e u) where
+    abbrev A₀' : ℝ
+    A₀' = A₀ W P (cosine P ω)
+
+    abbrev A₁' : ℝ
+    A₁' = A₁ W P (cosine P ω)
+
+    abbrev A₂' : ℝ
+    A₂' = A₂ W P (cosine P ω)
+
+    abbrev A₃' : ℝ
+    A₃' = A₃ W P (cosine P ω)
+
+    abbrev A₄' : ℝ
+    A₄' = A₄ W P (cosine P ω)
+
+    half0 : 𝟘 ≤ i * i / # 2
+    half0 = by_real tt (reify reals) tt
+
+    ii0 : 𝟘 ≤ i * i
+    ii0 = by_real tt (reify reals) tt
+
+    pi0 : 𝟘 ≤ π / # 2 * i
+    pi0 = by_real (Real.pi-pos ✕ i0) (reify reals) tt
+
+    b₀ : (H : ℝ) → e + u ≤ H → ∣ A₀' ∣ ≤ π / # 2 * i * H
+    b₀ H h =
+        let E : 𝟘 ≤ e + u = by_real （ W.e0 ， W.u0 ） (reify reals) tt in
+        by_real （ t_A₀ W P o K2 ii0 ， widen (e + u) 𝟙 E (by_real tt (reify reals) tt) ， (let j : 𝟘 ≤ H - (e + u) = by_real h (reify reals) tt in j) ✕ pi0 ） (reify reals) tt
+
+    b₁ : (H : ℝ) → e + # 2 * u ≤ H → ∣ A₁' ∣ ≤ π / # 2 * i * H * (i * i / # 2)
+    b₁ H h =
+        let E : 𝟘 ≤ e + # 2 * u = by_real （ W.e0 ， W.u0 ） (reify reals) tt in
+        by_real （ t_A₁ W P o K2 ii0 ， widen (e + # 2 * u) (i * i / # 2) E half0 ， (let j : 𝟘 ≤ H - (e + # 2 * u) = by_real h (reify reals) tt in j) ✕ (mul_nonneg pi0 half0) ） (reify reals) tt
+
+    b₂ : (H : ℝ) → e + # 4 * u ≤ H → ∣ A₂' ∣ ≤ π / # 2 * i * H * (i * i / # 2) * (i * i / # 2)
+    b₂ H h =
+        let E : 𝟘 ≤ e + # 4 * u = by_real （ W.e0 ， W.u0 ） (reify reals) tt in let q2 = mul_nonneg half0 half0 in
+        by_real （ t_A₂ W P o K2 ii0 ， widen (e + # 4 * u) (i * i / # 2 * (i * i / # 2)) E q2 ， (let j : 𝟘 ≤ H - (e + # 4 * u) = by_real h (reify reals) tt in j) ✕ (mul_nonneg pi0 q2) ） (reify reals) tt
+
+    b₃ : (H : ℝ) → e + # 6 * u ≤ H → ∣ A₃' ∣ ≤ π / # 2 * i * H * (i * i / # 2) * (i * i / # 2) * (i * i / # 2)
+    b₃ H h =
+        let E : 𝟘 ≤ e + # 6 * u = by_real （ W.e0 ， W.u0 ） (reify reals) tt in let q3 = mul_nonneg (mul_nonneg half0 half0) half0 in
+        by_real （ t_A₃ W P o K2 ii0 ， widen (e + # 6 * u) (i * i / # 2 * (i * i / # 2) * (i * i / # 2)) E q3 ， (let j : 𝟘 ≤ H - (e + # 6 * u) = by_real h (reify reals) tt in j) ✕ (mul_nonneg pi0 q3) ） (reify reals) tt
+
+    b₄ : (H : ℝ) → e + # 9 * u ≤ H → ∣ A₄' ∣ ≤ π / # 2 * i * H * (i * i / # 2) * (i * i / # 2) * (i * i / # 2) * (i * i / # 2)
+    b₄ H h =
+        let E : 𝟘 ≤ e + # 9 * u = by_real （ W.e0 ， W.u0 ） (reify reals) tt in let q4 = mul_nonneg (mul_nonneg (mul_nonneg half0 half0) half0) half0 in
+        by_real （ t_A₄ W P o K2 ii0 ， widen (e + # 9 * u) (i * i / # 2 * (i * i / # 2) * (i * i / # 2) * (i * i / # 2)) E q4 ， (let j : 𝟘 ≤ H - (e + # 9 * u) = by_real h (reify reals) tt in j) ✕ (mul_nonneg pi0 q4) ） (reify reals) tt
+
+    pub size₀ : (H : ℝ) → e + u ≤ H → ∣ g₀ P W ω ∣ ≤ π * H * P.β
+    unfolding g₀
+    size₀ H h =
+        by_real （ abs_prod (ex P ω) A₀' (# 2 * (P.β * κ)) (π / # 2 * i * H) ex_abs (b₀ H h) ， ap (λ (r : ℝ). r * (π * H * P.β)) ki ） (reify reals) tt
+
+    pub size₁ : (H : ℝ) → e + # 2 * u ≤ H → ∣ g₁ P W ω ∣ ≤ # 3 / # 2 * (π * H * (P.β * P.β) * i)
+    unfolding g₁
+    size₁ H h =
+        let L = π / # 2 * i * H in
+        let u1 = abs_prod (ey P ω) A₀' (P.β * P.β) L ey_abs (b₀ H (by_real （ h ， W.u0 ） (reify reals) tt)) in
+        let u2 = abs_prod (ex P ω) (ex P ω * A₁') (# 2 * (P.β * κ)) (L * (P.β * i)) ex_abs (down A₁' L (b₁ H h)) in
+        by_real （ u1 ， u2 ， ap (λ (r : ℝ). r * (P.β * P.β * L)) ki ） (reify reals) tt
+
+    pub size₂ : (H : ℝ) → e + # 4 * u ≤ H → ∣ g₂ P W ω ∣ ≤ π * H * P.β * (𝟙 + # 7 / # 2 * (P.β * i * (P.β * i)))
+    unfolding g₂
+    size₂ H h =
+        let L = π / # 2 * i * H in let β = P.β in let n = β * i in
+        let h0 : e + u ≤ H = by_real （ h ， W.u0 ） (reify reals) tt in let h1 : e + # 2 * u ≤ H = by_real （ h ， W.u0 ） (reify reals) tt in
+        let u1 = abs_prod (ex P ω) A₀' (# 2 * (β * κ)) L ex_abs (b₀ H h0) in
+        let u2 = abs_prod (ey P ω) (ex P ω * A₁') (β * β) (L * n) ey_abs (down A₁' L (b₁ H h1)) in
+        let v1 = down A₂' (L * (i * i / # 2)) (b₂ H h) in
+        let v2 = down (ex P ω * A₂') (L * n) (by_real v1 (reify reals) tt) in
+        let u3 = abs_prod (ex P ω) (ex P ω * (ex P ω * A₂')) (# 2 * (β * κ)) (L * n * n) ex_abs v2 in
+        by_real （ u1 ， u2 ， u3 ， ap (λ (r : ℝ). r * (π * H * β)) ki ， ap (λ (r : ℝ). r * (# 2 * (β * β * L) * n)) ki ） (reify reals) tt
+
+    pub size₃ : (H : ℝ) → e + # 6 * u ≤ H → ∣ g₃ P W ω ∣ ≤ π * H * P.β * (P.β * i) * (# 9 / # 2 + # 51 / # 4 * (P.β * i * (P.β * i)))
+    unfolding g₃
+    size₃ H h =
+        let L = π / # 2 * i * H in let β = P.β in let n = β * i in
+        let h0 : e + u ≤ H = by_real （ h ， W.u0 ） (reify reals) tt in let h1 : e + # 2 * u ≤ H = by_real （ h ， W.u0 ） (reify reals) tt in
+        let h2 : e + # 4 * u ≤ H = by_real （ h ， W.u0 ） (reify reals) tt in
+        let u1 = abs_prod (ey P ω) A₀' (β * β) L ey_abs (b₀ H h0) in
+        let B1 = b₁ H h1 in
+        let u2 = abs_prod (ey P ω) (ey P ω * A₁') (β * β) (β * β * (L * (i * i / # 2))) ey_abs (abs_prod (ey P ω) A₁' (β * β) (L * (i * i / # 2)) ey_abs B1) in
+        let u3 = abs_prod (ex P ω) (ex P ω * A₁') (# 2 * (β * κ)) (L * n) ex_abs (down A₁' L B1) in
+        let v1 = down A₂' (L * (i * i / # 2)) (b₂ H h2) in
+        let v2 = down (ex P ω * A₂') (L * n) (by_real v1 (reify reals) tt) in
+        let u4 = abs_prod (ey P ω) (ex P ω * (ex P ω * A₂')) (β * β) (L * n * n) ey_abs v2 in
+        let w1 = down A₃' (L * (i * i / # 2) * (i * i / # 2)) (b₃ H h) in
+        let w2 = down (ex P ω * A₃') (L * (i * i / # 2) * n) (by_real w1 (reify reals) tt) in
+        let w3 = down (ex P ω * (ex P ω * A₃')) (L * n * n) (by_real w2 (reify reals) tt) in
+        let u5 = abs_prod (ex P ω) (ex P ω * (ex P ω * (ex P ω * A₃'))) (# 2 * (β * κ)) (L * n * n * n) ex_abs w3 in
+        let k1 = ap (λ (r : ℝ). r * (β * β * L)) ki in let k2 = ap (λ (r : ℝ). r * (β * β * L) * n * n) ki in
+        let e1 : ∣ (# 3 * (ey P ω * ey P ω) - # 4 * (ex P ω * ex P ω)) * A₁' ∣ ≤ β * β * L * (# 8 + # 3 / # 2 * (n * n)) = by_real （ u2 ， u3 ， k1 ） (reify reals) tt in
+        let e2 : ∣ ex P ω * ex P ω * ex P ω * ex P ω * A₃' ∣ ≤ # 2 * (β * β * L * (n * n)) = by_real （ u5 ， k2 ） (reify reals) tt in
+        let e3 : ∣ ex P ω * ex P ω * ey P ω * A₂' ∣ ≤ β * β * L * (n * n) = by_real u4 (reify reals) tt in
+        by_real （ u1 ， e1 ， e2 ， e3 ） (reify reals) tt
+
+    pub size₄ : (H : ℝ) → e + # 9 * u ≤ H → ∣ g₄ P W ω ∣ ≤ π * H * P.β * (𝟙 + # 55 / # 2 * (P.β * i * (P.β * i)) + # 123 / # 2 * (P.β * i * (P.β * i) * (P.β * i * (P.β * i))))
+    unfolding g₄
+    size₄ H h =
+        let L = π / # 2 * i * H in let β = P.β in let n = β * i in
+        let h0 : e + u ≤ H = by_real （ h ， W.u0 ） (reify reals) tt in let h1 : e + # 2 * u ≤ H = by_real （ h ， W.u0 ） (reify reals) tt in
+        let h2 : e + # 4 * u ≤ H = by_real （ h ， W.u0 ） (reify reals) tt in let h3 : e + # 6 * u ≤ H = by_real （ h ， W.u0 ） (reify reals) tt in
+        let q = i * i / # 2 in
+        let u1 = abs_prod (ex P ω) A₀' (# 2 * (β * κ)) L ex_abs (b₀ H h0) in
+        let u2 = abs_prod (ey P ω) (ex P ω * A₁') (β * β) (L * n) ey_abs (down A₁' L (b₁ H h1)) in
+        let v1 = down A₂' (L * q) (b₂ H h2) in
+        let v2 = down (ex P ω * A₂') (L * n) (by_real v1 (reify reals) tt) in
+        let u3 = abs_prod (ey P ω) (ey P ω * (ex P ω * A₂')) (β * β) (β * β * (L * q * n)) ey_abs (abs_prod (ey P ω) (ex P ω * A₂') (β * β) (L * q * n) ey_abs v1) in
+        let u4 = abs_prod (ex P ω) (ex P ω * (ex P ω * A₂')) (# 2 * (β * κ)) (L * n * n) ex_abs v2 in
+        let w1 = down A₃' (L * q * q) (b₃ H h3) in
+        let w2 = down (ex P ω * A₃') (L * q * n) (by_real w1 (reify reals) tt) in
+        let w3 = down (ex P ω * (ex P ω * A₃')) (L * n * n) (by_real w2 (reify reals) tt) in
+        let u5 = abs_prod (ey P ω) (ex P ω * (ex P ω * (ex P ω * A₃'))) (β * β) (L * n * n * n) ey_abs w3 in
+        let y1 = down A₄' (L * q * q * q) (b₄ H h) in
+        let y2 = down (ex P ω * A₄') (L * q * q * n) (by_real y1 (reify reals) tt) in
+        let y3 = down (ex P ω * (ex P ω * A₄')) (L * q * n * n) (by_real y2 (reify reals) tt) in
+        let y4 = down (ex P ω * (ex P ω * (ex P ω * A₄'))) (L * n * n * n) (by_real y3 (reify reals) tt) in
+        let u6 = abs_prod (ex P ω) (ex P ω * (ex P ω * (ex P ω * (ex P ω * A₄')))) (# 2 * (β * κ)) (L * n * n * n * n) ex_abs y4 in
+        let e1 : ∣ ex P ω * A₀' ∣ ≤ π * H * β = by_real （ u1 ， ap (λ (r : ℝ). r * (π * H * β)) ki ） (reify reals) tt in
+        let e2 : ∣ (# 30 * (ex P ω * ey P ω * ey P ω) - # 20 * (ex P ω * ex P ω * ex P ω)) * A₂' ∣ ≤ β * β * L * n * (# 40 + # 15 * (n * n)) = by_real （ u3 ， u4 ， ap (λ (r : ℝ). r * (β * β * L) * n) ki ） (reify reals) tt in
+        let e3 : ∣ ex P ω * ex P ω * ex P ω * ey P ω * A₃' ∣ ≤ β * β * L * n * (n * n) = by_real u5 (reify reals) tt in
+        let e4 : ∣ ex P ω * ex P ω * ex P ω * ex P ω * ex P ω * A₄' ∣ ≤ # 2 * (β * β * L * n * (n * n)) = by_real （ u6 ， ap (λ (r : ℝ). r * (β * β * L) * n * n * n) ki ） (reify reals) tt in
+        let e5 : ∣ ex P ω * ey P ω * A₁' ∣ ≤ β * β * L * n = by_real u2 (reify reals) tt in
+        by_real （ e1 ， e5 ， e2 ， e3 ， e4 ） (reify reals) tt

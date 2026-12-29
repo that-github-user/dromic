@@ -63,13 +63,13 @@
   minor y tick num=1,
   xmajorgrids=true,
   ymajorgrids=true,
-  xlabel={Transverse offset $\Delta\phi_{\mathrm{deg}}$ (deg)},
+  xlabel={Offset from the contact (deg)},
 ]
 
   % ---- Panel (a): Parallel vertex tangency ----
   \nextgroupplot[
-    title={(a) Parallel vertex tangency ($55^\circ\mathrm{N}$)},
-    ylabel={Error vs.\ 84-digit ODE oracle (m)},
+    title={(a) A parallel at a vertex, $55^\circ\mathrm{N}$},
+    ylabel={Gap or error (m)},
     legend to name=fig2legend,
     legend columns=2,
     legend style={
@@ -93,36 +93,35 @@
 
     \addplot[colTeal, solid, line width=1.0pt, mark=square*, mark size=1.45pt,
              mark options={fill=colTeal, draw=white, line width=0.3pt}]
-      coordinates {(1.0e-12,2.3372e-10) (1.0e-11,1.0048e-10) (1.0e-10,2.4009e-10) (1.0e-09,6.4009e-10) (1.0e-08,1.8919e-09) (1.0e-07,4.7424e-10) (1.0e-06,1.4139e-09) (1.0e-05,3.7621e-10) (1.0e-04,7.0006e-10) (1.0e-03,7.5056e-10) (1.0e-02,8.3432e-10) (1.0e-01,3.4918e-10) (1.0e+00,2.9218e-10)};
-    \addlegendentry{Proposed: orthogonal gap (m)}
+      coordinates {(1.0e-12,1.4637e-09) (1.0e-11,1.4127e-09) (1.0e-10,1.0174e-09) (1.0e-09,1.0820e-09) (1.0e-08,8.2307e-10) (1.0e-07,8.8037e-10) (1.0e-06,1.3802e-09) (1.0e-05,8.4356e-10) (1.0e-04,8.7152e-10) (1.0e-03,1.1577e-09) (1.0e-02,6.4436e-10) (1.0e-01,8.3038e-10) (1.0e+00,3.1590e-10)};
+    \addlegendentry{Our solver, gap to the curves}
 
     \addplot[colNavy, solid, line width=1.0pt, mark=*, mark size=1.55pt,
              mark options={fill=colNavy, draw=white, line width=0.3pt}]
-      coordinates {(1.0e-12,7.0701e-04) (1.0e-11,1.4079e-04) (1.0e-10,6.2252e-05) (1.0e-09,8.6231e-05) (1.0e-08,8.2386e-05) (1.0e-07,6.1484e-06) (1.0e-06,5.9589e-06) (1.0e-05,4.4084e-07) (1.0e-04,3.0432e-07) (1.0e-03,1.0327e-07) (1.0e-02,3.6381e-08) (1.0e-01,4.6552e-09) (1.0e+00,6.1614e-10)};
-    \addlegendentry{Proposed: position error ($2/2$ roots)}
+      coordinates {(1.0e-12,2.6782e-03) (1.0e-11,4.7704e-05) (1.0e-10,3.3719e-04) (1.0e-09,1.9598e-05) (1.0e-08,3.0881e-05) (1.0e-07,1.2450e-05) (1.0e-06,5.7978e-06) (1.0e-05,4.1805e-07) (1.0e-04,4.2185e-08) (1.0e-03,6.8941e-08) (1.0e-02,2.8640e-08) (1.0e-01,8.1309e-09) (1.0e+00,1.3059e-09)};
+    \addlegendentry{Our solver, position error}
 
     \addplot[colVermilion, dashed, line width=0.9pt, mark=x, mark size=2.1pt,
              mark options={solid, line width=0.75pt}]
-      coordinates {(1.0e-12,4.4775e-03) (1.0e-11,1.7356e-03) (1.0e-10,1.5450e-04) (1.0e-09,2.1544e-04) (1.0e-08,8.5728e-05) (1.0e-07,6.0538e-06) (1.0e-06,2.6535e-06) (1.0e-05,8.3716e-07) (1.0e-04,3.9229e-07) (1.0e-03,9.1680e-08) (1.0e-02,5.1444e-08) (1.0e-01,9.2135e-09) (1.0e+00,3.6356e-09)};
-    \addlegendentry{5-start Newton (root count if $\neq 2$)}
+      coordinates {(1.0e-12,4.1438e-03) (1.0e-11,1.1701e-03) (1.0e-10,2.5061e-04) (1.0e-09,7.6877e-05) (1.0e-08,1.4310e-05) (1.0e-07,2.4749e-05) (1.0e-06,1.5663e-06) (1.0e-05,3.5013e-07) (1.0e-04,5.3776e-07) (1.0e-03,1.1096e-07) (1.0e-02,3.5074e-08) (1.0e-01,9.8581e-10) (1.0e+00,3.9360e-09)};
+    \addlegendentry{Newton, error (number of points if not $2$)}
 
     \addplot[colAmber, densely dotted, line width=0.95pt, mark=triangle*, mark size=1.8pt,
              mark options={solid, fill=colAmber}]
       coordinates {(1.0e-12,2.4009e-03) (1.0e-11,2.2916e-03) (1.0e-10,1.4412e-04) (1.0e-09,1.3105e-04) (1.0e-08,8.0179e-05) (1.0e-07,1.6116e-06) (1.0e-06,8.3206e-06) (1.0e-05,2.3826e-07) (1.0e-04,1.3816e-07) (1.0e-03,1.7012e-07) (1.0e-02,4.8204e-08) (1.0e-01,7.8460e-09) (1.0e+00,1.2476e-09)};
-    \addlegendentry{64-bin Grid + Brent ($2/2$ roots)}
+    \addlegendentry{Scan, error}
 
-    \node[font=\tiny, text=colVermilion, inner sep=0.5pt, above right, xshift=1pt, yshift=1pt] at (axis cs:1.0e-12,4.4775e-03) {5};
-    \node[font=\tiny, text=colVermilion, inner sep=0.5pt, above right, xshift=1.5pt, yshift=1.5pt] at (axis cs:1.0e-11,1.7356e-03) {5};
-    \node[font=\tiny, text=colVermilion, inner sep=0.5pt, above right, xshift=0.5pt, yshift=2pt] at (axis cs:1.0e-10,1.5450e-04) {4};
-    \node[font=\tiny, text=colVermilion, inner sep=0.5pt, above right, xshift=1pt, yshift=1.5pt] at (axis cs:1.0e-09,2.1544e-04) {4};
+    \node[font=\tiny, text=colVermilion, inner sep=0.5pt, above right, xshift=1pt, yshift=1pt] at (axis cs:1.0e-12,4.1438e-03) {5};
+    \node[font=\tiny, text=colVermilion, inner sep=0.5pt, above right, xshift=1.5pt, yshift=1.5pt] at (axis cs:1.0e-11,1.1701e-03) {4};
+    \node[font=\tiny, text=colVermilion, inner sep=0.5pt, above right, xshift=0.5pt, yshift=2pt] at (axis cs:1.0e-10,2.5061e-04) {3};
     \node[anchor=south west, font=\scriptsize, text=black!72] at (axis cs:6e-13, 2.5e-8)
-      {$\tau_{\mathrm{snap}} = 2\times 10^{-8}\,\mathrm{m}$};
+      {tolerance for contacts};
     \node[anchor=south west, font=\scriptsize, text=colSlate] at (axis cs:2e-5, 1.8e-6)
-      {$\propto \Delta\phi^{-1/2}$};
+      {$\propto \mathrm{offset}^{-1/2}$};
 
   % ---- Panel (b): Oblique Clairaut tangency ----
   \nextgroupplot[
-    title={(b) Oblique Clairaut tangency ($\alpha_{r,\mathrm{deg}} = 45^\circ$)},
+    title={(b) An oblique loxodrome, bearing $45^\circ$},
   ]
     \addplot[black!55, densely dashed, line width=0.6pt, forget plot]
       coordinates {(3e-13,2e-8) (3.2,2e-8)};
@@ -132,28 +131,28 @@
 
     \addplot[colTeal, solid, line width=1.0pt, mark=square*, mark size=1.45pt,
              mark options={fill=colTeal, draw=white, line width=0.3pt}]
-      coordinates {(1.0e-12,5.0052e-10) (1.0e-11,2.6232e-10) (1.0e-10,1.9309e-09) (1.0e-09,7.0389e-10) (1.0e-08,7.7932e-10) (1.0e-07,1.2435e-09) (1.0e-06,2.0594e-09) (1.0e-05,6.3378e-10) (1.0e-04,6.5650e-10) (1.0e-03,1.0148e-09) (1.0e-02,9.3179e-10) (1.0e-01,5.5864e-10) (1.0e+00,9.9759e-10)};
+      coordinates {(1.0e-12,9.2202e-10) (1.0e-11,1.1625e-09) (1.0e-10,1.1395e-09) (1.0e-09,3.3306e-10) (1.0e-08,5.3221e-10) (1.0e-07,1.1648e-09) (1.0e-06,5.4649e-10) (1.0e-05,7.0853e-10) (1.0e-04,5.9635e-10) (1.0e-03,6.7229e-10) (1.0e-02,5.9726e-10) (1.0e-01,6.8655e-10) (1.0e+00,7.7548e-10)};
 
     \addplot[colNavy, solid, line width=1.0pt, mark=*, mark size=1.55pt,
              mark options={fill=colNavy, draw=white, line width=0.3pt}]
-      coordinates {(1.0e-12,1.8163e-03) (1.0e-11,8.0877e-04) (1.0e-10,1.3634e-03) (1.0e-09,1.3593e-04) (1.0e-08,4.0274e-05) (1.0e-07,2.8133e-05) (1.0e-06,1.1195e-05) (1.0e-05,5.7213e-07) (1.0e-04,4.1793e-07) (1.0e-03,1.3335e-07) (1.0e-02,6.2989e-08) (1.0e-01,1.4031e-08) (1.0e+00,5.1119e-09)};
+      coordinates {(1.0e-12,4.1916e-03) (1.0e-11,1.0035e-03) (1.0e-10,5.3488e-04) (1.0e-09,3.1940e-05) (1.0e-08,3.6995e-05) (1.0e-07,1.3537e-05) (1.0e-06,4.0041e-06) (1.0e-05,1.3627e-06) (1.0e-04,2.7112e-07) (1.0e-03,5.9640e-08) (1.0e-02,4.1871e-08) (1.0e-01,1.4526e-08) (1.0e+00,5.1119e-09)};
 
     \addplot[colVermilion, dashed, line width=0.9pt, mark=x, mark size=2.1pt,
              mark options={solid, line width=0.75pt}]
-      coordinates {(1.0e-12,7.5302e-03) (1.0e-11,2.3722e-03) (1.0e-10,6.8080e-04) (1.0e-09,3.3443e-04) (1.0e-08,6.8549e-05) (1.0e-07,3.8754e-05) (1.0e-06,7.2457e-06) (1.0e-05,1.7245e-06) (1.0e-04,7.5227e-07) (1.0e-03,3.9193e-07) (1.0e-02,4.5580e-08) (1.0e-01,3.4120e-08) (1.0e+00,8.6764e-09)};
+      coordinates {(1.0e-12,1.8493e-03) (1.0e-11,1.7774e-03) (1.0e-10,2.9435e-04) (1.0e-09,1.8350e-04) (1.0e-08,4.5937e-05) (1.0e-07,2.4230e-05) (1.0e-06,1.7071e-06) (1.0e-05,3.7224e-07) (1.0e-04,4.1017e-07) (1.0e-03,1.4609e-07) (1.0e-02,1.6087e-08) (1.0e-01,3.2846e-08) (1.0e+00,1.1126e-09)};
 
     \addplot[colAmber, densely dotted, line width=0.95pt, mark=triangle*, mark size=1.8pt,
              mark options={solid, fill=colAmber}]
       coordinates {(1.0e-12,3.9616e-03) (1.0e-11,8.6613e-04) (1.0e-10,3.8492e-04) (1.0e-09,2.7886e-04) (1.0e-08,5.8801e-05) (1.0e-07,2.8629e-05) (1.0e-06,8.1726e-06) (1.0e-05,1.0300e-06) (1.0e-04,5.5513e-07) (1.0e-03,3.0441e-07) (1.0e-02,2.5007e-08) (1.0e-01,1.6164e-08) (1.0e+00,9.1917e-09)};
 
-    \node[font=\tiny, text=colVermilion, inner sep=0.5pt, above right, xshift=1pt, yshift=0.5pt] at (axis cs:1.0e-12,7.5302e-03) {4};
-    \node[font=\tiny, text=colVermilion, inner sep=0.5pt, above right, xshift=1pt, yshift=1.5pt] at (axis cs:1.0e-11,2.3722e-03) {5};
-    \node[font=\tiny, text=colVermilion, inner sep=0.5pt, right, xshift=3.5pt, yshift=0.5pt] at (axis cs:1.0e-10,6.8080e-04) {4};
-    \node[font=\tiny, text=colVermilion, inner sep=0.5pt, above right, xshift=1pt, yshift=1.5pt] at (axis cs:1.0e-09,3.3443e-04) {3};
+    \node[font=\tiny, text=colVermilion, inner sep=0.5pt, above right, xshift=1pt, yshift=0.5pt] at (axis cs:1.0e-12,1.8493e-03) {5};
+    \node[font=\tiny, text=colVermilion, inner sep=0.5pt, above right, xshift=1pt, yshift=1.5pt] at (axis cs:1.0e-11,1.7774e-03) {5};
+    \node[font=\tiny, text=colVermilion, inner sep=0.5pt, right, xshift=3.5pt, yshift=0.5pt] at (axis cs:1.0e-10,2.9435e-04) {4};
+    \node[font=\tiny, text=colVermilion, inner sep=0.5pt, above right, xshift=1pt, yshift=1.5pt] at (axis cs:1.0e-09,1.8350e-04) {4};
     \node[anchor=south west, font=\scriptsize, text=black!72] at (axis cs:6e-13, 2.5e-8)
-      {$\tau_{\mathrm{snap}} = 2\times 10^{-8}\,\mathrm{m}$};
+      {tolerance for contacts};
     \node[anchor=south west, font=\scriptsize, text=colSlate] at (axis cs:2e-5, 4.5e-6)
-      {$\propto \Delta\phi^{-1/2}$};
+      {$\propto \mathrm{offset}^{-1/2}$};
 
 \end{groupplot}
 

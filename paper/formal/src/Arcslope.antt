@@ -1,0 +1,59 @@
+-- The derivative of an integral along an arc whose start, direction and length vary: the integral of w + e² g₀ g / (1 + w), at the place where g = g₀.
+from crossings.Arcrate use d_north_at, d_sine_at, inside_pos, width_pos
+unfoldable from crossings.Arcrate use north_at, sine_at, width
+from crossings.Latsum use a
+unfoldable from crossings.Twopoints use q
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use const as HasDerivAt-const
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use ne_of_gt
+from mathlib.Prelude.Base use -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌⁻¹, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, field_simp, found, in_field, terms, ◌⨾◌
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use const-add, const-sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, id
+  pub from mathlib.Analysis.Calculus.Deriv.Inv.HasDerivAt use inv
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, mul
+  pub from mathlib.Analysis.SpecialFunctions.Sqrt.HasDerivAt use sqrt
+
+-- body
+over_square : (d q : ℝ) → q ≢ 𝟘 → - d / q ^ₙ 2 ≡ - (d * (q ⁻¹ * q ⁻¹))
+over_square d q n = field_simp (in_field ℝ ⨾ n) (reify terms) found tt
+
+mod _ {e2 m : ℝ} (m0 : 𝟘 < m) (m1 : m ≤ 𝟙) (m2 : m ≤ 𝟙 - e2) {u : ℝ → ℝ} {u' y : ℝ} (du : HasDerivAt u u' y) (uu : u y * u y ≤ 𝟙) where
+  pub d_width : HasDerivAt (λ (z : ℝ). width e2 (u z)) (e2 * (u y * u') * (width e2 (u y)) ⁻¹) y
+  d_width =
+      let n : width e2 (u y) ≢ 𝟘 = ne_of_gt (width_pos m0 m1 m2 uu) in
+      let raw : HasDerivAt (λ (z : ℝ). width e2 (u z)) (- (e2 * - (u' * u y + u y * u')) / (# 2 * width e2 (u y))) y =
+            unfold width in HasDerivAt.sqrt (HasDerivAt.const-sub 𝟙 (HasDerivAt.const-mul e2 (HasDerivAt.const-sub 𝟙 (HasDerivAt.mul du du)))) (ne_of_gt (inside_pos m0 m1 m2 uu)) in
+      HasDerivAt.congr_deriv raw (let q = width e2 (u y) in let v = u y in let e : - (e2 * - (u' * v + v * u')) / (# 2 * q) ≡ e2 * (v * u') * q ⁻¹ = field_simp (in_field ℝ ⨾ n) (reify terms) found tt in e)
+
+  pub d_rec : HasDerivAt (λ (z : ℝ). (𝟙 + width e2 (u z)) ⁻¹) (- (e2 * (u y * u') * (width e2 (u y)) ⁻¹ * ((𝟙 + width e2 (u y)) ⁻¹ * (𝟙 + width e2 (u y)) ⁻¹))) y
+  d_rec =
+      let n : 𝟙 + width e2 (u y) ≢ 𝟘 = ne_of_gt (let j : 𝟘 < 𝟙 + width e2 (u y) = by_real (width_pos m0 m1 m2 uu) (reify reals) tt in j) in
+      HasDerivAt.congr_deriv (HasDerivAt.inv (HasDerivAt.const-add 𝟙 d_width) n)
+        (over_square (e2 * (u y * u') * (width e2 (u y)) ⁻¹) (𝟙 + width e2 (u y)) n)
+
+zero_sine : (τ : ℝ) → sine_at 𝟘 𝟘 τ ≡ 𝟘
+unfolding sine_at
+zero_sine τ = by_real tt (reify reals) tt
+
+zero_north : (τ : ℝ) → north_at 𝟘 𝟘 τ ≡ 𝟘
+unfolding north_at
+zero_north τ = by_real tt (reify reals) tt
+
+-- the derivatives along a fixed arc
+pub d_sine : (s h a v : ℝ) → HasDerivAt (λ (z : ℝ). sine_at s h (a * z)) (a * north_at s h (a * v)) v
+d_sine s h a v =
+    HasDerivAt.congr_deriv (d_sine_at (HasDerivAt-const v s) (HasDerivAt-const v h) (HasDerivAt.const-mul a (HasDerivAt.id v)))
+      (by_real (zero_sine (a * v)) (reify reals) tt)
+
+pub d_north : (s h a v : ℝ) → HasDerivAt (λ (z : ℝ). north_at s h (a * z)) (- (a * sine_at s h (a * v))) v
+d_north s h a v =
+    HasDerivAt.congr_deriv (d_north_at (HasDerivAt-const v s) (HasDerivAt-const v h) (HasDerivAt.const-mul a (HasDerivAt.id v)))
+      (by_real (zero_north (a * v)) (reify reals) tt)

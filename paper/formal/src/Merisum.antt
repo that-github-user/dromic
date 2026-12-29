@@ -1,0 +1,176 @@
+-- The latitude that the first meridian sum gives, and its residual in the differential equation.
+from crossings.Eights use cos_eight, sin_seven
+unfoldable from crossings.Geodesicpair use g
+unfoldable from crossings.Leading use q₁, q₂
+from crossings.Meridian use Cos₈, Kt, Sin₈, U, p, p_small, q, δ, ω
+from crossings.Moving use r₁, r₂
+unfoldable from crossings.Polylist use ev
+from crossings.Sineseries use cosines, cosines_poly, sines, sines_poly
+from crossings.Sizes use abs_prod
+from crossings.Spherical use θ
+unfoldable from crossings.Twopoints use S, b, w
+from crossings.Wgslists use T₁, T₂, double, pp, qq
+unfoldable from crossings.Wgslists use DD, PP, QQ
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_nonneg, abs_of_nonneg, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use mul_nonneg
+from mathlib.Algebra.Order.GroupWithZero.Defs use mul-le-mul
+from mathlib.Algebra.Order.Ring.Abs use abs-mul, abs-mul-abs_self
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_eq, le_trans
+from mathlib.Prelude.Base use -◌, ap, ap₂, refl, subst, sym, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^ₙ◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use ◌✕◌
+from std.List use [], ◌∷◌
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use abs-cos-le-one, abs-sin-le-one, cos, cos-add, cos-two-mul, sin, sin-sq-add-cos-sq, sin-two-mul
+
+-- body
+-- The remainders of the two Taylor polynomials for a small number x with x² = w
+cos_rest : (x w : ℝ) → x * x ≡ w → ∣ x ∣ ≤ # 337 / # 100000 → ∣ Real.cos x - Cos₈ w ∣ ≤ x ^ₙ 8 * (# 1 / # 100000000000)
+cos_rest x w e h =
+    let E = x ^ₙ 8 in let E0 : 𝟘 ≤ E = by_real tt (reify reals) tt in
+    let d : x * x ≤ # 12 / # 1000000 = by_real （ abs-mul-abs_self x ， mul-le-mul h h (abs_nonneg x) (let u : 𝟘 {α = ℝ} ≤ # 337 / # 100000 = by_real tt (reify reals) tt in u) ） (reify reals) tt in
+    let k : ∣ Real.cos x - Cos₈ (x * x) ∣ ≤ E * (# 1 / # 100000000000) = by_real （ cos_eight x ， E0 ✕ (let u : 𝟘 ≤ # 12 / # 1000000 - x * x = by_real d (reify reals) tt in u) ， E0 ） (reify reals) tt in
+    subst (λ (y : ℝ). ∣ Real.cos x - Cos₈ y ∣ ≤ E * (# 1 / # 100000000000)) e k
+
+sin_rest : (x w : ℝ) → x * x ≡ w → ∣ Real.sin x - x * Sin₈ w ∣ ≤ (𝟙 / # 362880) * (∣ x ∣ * x ^ₙ 8)
+sin_rest x w e =
+    let k : ∣ Real.sin x - x * Sin₈ (x * x) ∣ ≤ (𝟙 / # 362880) * (∣ x ∣ * x ^ₙ 8) = by_real (sin_seven x) (reify reals) tt in
+    subst (λ (y : ℝ). ∣ Real.sin x - x * Sin₈ y ∣ ≤ (𝟙 / # 362880) * (∣ x ∣ * x ^ₙ 8)) e k
+
+parts : (θ x w g : ℝ) → Real.sin θ * x ≡ Real.cos θ * g
+    → Real.cos (θ + x) - Real.cos θ * (Cos₈ w - g * Sin₈ w) ≡ Real.cos θ * (Real.cos x - Cos₈ w) - Real.sin θ * (Real.sin x - x * Sin₈ w)
+parts θ x w g h = by_real （ Real.cos-add θ x ， ap (λ (y : ℝ). y * Sin₈ w) h ） (reify reals) tt
+
+small_rests : (C s d E m a b r₁ r₂ S : ℝ) → 𝟘 ≤ C → 𝟘 ≤ a → 𝟘 ≤ b → b ≤ # 2 → 𝟘 ≤ E → 𝟘 ≤ s → 𝟘 ≤ m → ∣ S ∣ ≡ s → s * d ≡ C * (b * m) → m ≤ # 337 / # 100000 → E ≤ a * (# 34 / # 1000000000000000000000)
+    → ∣ r₁ ∣ ≤ E * (# 1 / # 100000000000) → ∣ r₂ ∣ ≤ (𝟙 / # 362880) * (d * E) → ∣ C * r₁ - S * r₂ ∣ ≤ C * (a * (# 1 / # 1000000000000000000000000000))
+small_rests C s d E m a b r₁ r₂ S C0 a0 b0 b2 E0 s0 m0 hs sd hm hE q₁ q₂ =
+    let CE : 𝟘 ≤ C * E = mul_nonneg C0 E0 in
+    let t₁ : ∣ C * r₁ ∣ ≤ C * (E * (# 1 / # 100000000000)) = by_real （ abs-mul C r₁ ， ap (λ (y : ℝ). y * ∣ r₁ ∣) (abs_of_nonneg C0) ， C0 ✕ (let u : 𝟘 ≤ E * (# 1 / # 100000000000) - ∣ r₁ ∣ = by_real q₁ (reify reals) tt in u) ） (reify reals) tt in
+    let p1 : b * m ≤ # 674 / # 100000 = by_real (mul-le-mul b2 hm m0 (let u : 𝟘 {α = ℝ} ≤ # 2 = by_real tt (reify reals) tt in u)) (reify reals) tt in
+    let t₂ : ∣ S * r₂ ∣ ≤ C * E * (# 2 / # 100000000) =
+          by_real （ abs-mul S r₂ ∙ ap (λ (y : ℝ). y * ∣ r₂ ∣) hs ， s0 ✕ (let u : 𝟘 ≤ (𝟙 / # 362880) * (d * E) - ∣ r₂ ∣ = by_real q₂ (reify reals) tt in u) ， ap (λ (y : ℝ). y * E) sd ， CE ✕ (let u : 𝟘 ≤ # 674 / # 100000 - b * m = by_real p1 (reify reals) tt in u) ， CE ） (reify reals) tt in
+    let t : ∣ C * r₁ - S * r₂ ∣ ≤ C * E * (# 21 / # 1000000000) = by_real （ t₁ ， t₂ ， CE ） (reify reals) tt in
+    by_real （ t ， C0 ✕ (let u : 𝟘 ≤ a * (# 34 / # 1000000000000000000000) - E = by_real hE (reify reals) tt in u) ， mul_nonneg C0 a0 ） (reify reals) tt
+
+rests : (C S x w b P a : ℝ) → 𝟘 ≤ C → 𝟘 ≤ a → 𝟘 ≤ b → b ≤ # 2 → x * x ≡ w → S * x ≡ C * (b * P) → ∣ x ∣ ≤ # 337 / # 100000 → ∣ P ∣ ≤ # 337 / # 100000
+    → x ^ₙ 8 ≤ a * (# 34 / # 1000000000000000000000)
+    → ∣ C * (Real.cos x - Cos₈ w) - S * (Real.sin x - x * Sin₈ w) ∣ ≤ C * (a * (# 1 / # 1000000000000000000000000000))
+rests C S x w b P a C0 a0 b0 b2 e sx hx hP hE =
+    let E = x ^ₙ 8 in let E0 : 𝟘 ≤ E = by_real tt (reify reals) tt in let CE : 𝟘 ≤ C * E = mul_nonneg C0 E0 in
+    let r₁ = Real.cos x - Cos₈ w in let r₂ = Real.sin x - x * Sin₈ w in
+    let q₁ : ∣ r₁ ∣ ≤ E * (# 1 / # 100000000000) = cos_rest x w e hx in let q₂ : ∣ r₂ ∣ ≤ (𝟙 / # 362880) * (∣ x ∣ * E) = sin_rest x w e in
+    let sd : ∣ S ∣ * ∣ x ∣ ≡ C * (b * ∣ P ∣) = sym (abs-mul S x) ∙ ap ∣◌∣ sx ∙ abs-mul C (b * P) ∙ ap₂ (λ (y z : ℝ). y * z) (abs_of_nonneg C0) (abs-mul b P ∙ ap (λ (y : ℝ). y * ∣ P ∣) (abs_of_nonneg b0)) in
+    small_rests C ∣ S ∣ ∣ x ∣ E ∣ P ∣ a b r₁ r₂ S C0 a0 b0 b2 E0 (abs_nonneg S) (abs_nonneg P) refl sd hP hE q₁ q₂
+
+mod _ (θ : ℝ) where
+  abbrev pub c : ℝ
+  c = Real.cos (# 2 * θ)
+
+  pub c1 : ∣ c ∣ ≤ 𝟙
+  c1 = Real.abs-cos-le-one (# 2 * θ)
+
+  abbrev pub s₂ : ℝ
+  s₂ = Real.sin (# 2 * θ)
+
+  -- D = p₁ sin 2θ + p₂ sin 4θ + …, and D'
+  abbrev pub D : ℝ
+  D = sines pp 1 θ / U
+
+  abbrev pub D' : ℝ
+  D' = cosines pp 1 θ / U
+
+  abbrev pub Q' : ℝ
+  Q' = cosines qq 1 θ / U
+
+  first : (k : ℕ) (u : ℝ → ℝ) → u (# 2 * #◌ 1 * θ) ≡ u (# 2 * θ)
+  first k u = ap u (by_real tt (reify reals) tt)
+
+  twice_sin : # 2 * c * s₂ ≡ Real.sin (# 2 * (#◌ 1 + 𝟙) * θ)
+  twice_sin = by_real （ Real.sin-two-mul (# 2 * θ) ， ap Real.sin (let e : # 2 * (#◌ 1 + 𝟙) * θ ≡ # 2 * (# 2 * θ) = by_real tt (reify reals) tt in e) ） (reify reals) tt
+
+  twice_cos : # 2 * c * c - 𝟙 ≡ Real.cos (# 2 * (#◌ 1 + 𝟙) * θ)
+  twice_cos = by_real （ Real.cos-two-mul (# 2 * θ) ， ap Real.cos (let e : # 2 * (#◌ 1 + 𝟙) * θ ≡ # 2 * (# 2 * θ) = by_real tt (reify reals) tt in e) ） (reify reals) tt
+
+  pub D_is : D ≡ s₂ * p c c1
+  D_is =
+      let u₀ : ev ((1, 0) ∷ []) c * s₂ ≡ Real.sin (# 2 * #◌ 1 * θ) = unfold ev in (by_real (first 1 Real.sin) (reify reals) tt) in
+      let u₁ : ev double c * s₂ ≡ Real.sin (# 2 * (#◌ 1 + 𝟙) * θ) = unfold ev in (by_real twice_sin (reify reals) tt) in
+      ap (λ (y : ℝ). y / U) (sines_poly pp 1 θ ((1, 0) ∷ []) double u₀ u₁) ∙ (unfold PP in (by_real tt (reify reals) tt))
+
+  t₁ : ev T₁ c ≡ Real.cos (# 2 * #◌ 1 * θ)
+  t₁ = unfold ev in (by_real (first 1 Real.cos) (reify reals) tt)
+
+  t₂ : ev T₂ c ≡ Real.cos (# 2 * (#◌ 1 + 𝟙) * θ)
+  t₂ = unfold ev in (by_real twice_cos (reify reals) tt)
+
+  pub D'_is : D' ≡ δ c c1
+  D'_is = ap (λ (y : ℝ). y / U) (cosines_poly pp 1 θ T₁ T₂ t₁ t₂) ∙ (unfold DD in refl)
+
+  pub Q'_is : Q' ≡ q c c1
+  Q'_is = ap (λ (y : ℝ). y / U) (cosines_poly qq 1 θ T₁ T₂ t₁ t₂) ∙ (unfold QQ in refl)
+
+  abbrev pub P : ℝ
+  P = p c c1
+
+  abbrev pub K₀ : ℝ
+  K₀ = Kt c c1
+
+  -- the latitude φ that the sum gives
+  abbrev pub φ : ℝ
+  φ = θ + D
+
+  sq₁ : Real.sin θ * Real.sin θ + Real.cos θ * Real.cos θ ≡ 𝟙
+  sq₁ = by_real (Real.sin-sq-add-cos-sq θ) (reify reals) tt
+
+  double_sin : s₂ ≡ # 2 * Real.sin θ * Real.cos θ
+  double_sin = Real.sin-two-mul θ
+
+  double_cos : # 2 * (Real.sin θ * Real.sin θ) ≡ 𝟙 - c
+  double_cos = by_real （ Real.cos-two-mul θ ， sq₁ ） (reify reals) tt
+
+  pub half_cos : # 2 * (Real.cos θ * Real.cos θ) ≡ 𝟙 + c
+  half_cos = by_real (Real.cos-two-mul θ) (reify reals) tt
+
+  -- D² = (1 - c²) P² and sin θ D = cos θ (1 - c) P
+  D_sq : D * D ≡ ω c c1
+  D_sq =
+      let e : s₂ * s₂ ≡ 𝟙 - c * c = by_real (Real.sin-sq-add-cos-sq (# 2 * θ)) (reify reals) tt in
+      ap₂ (λ (x y : ℝ). x * y) D_is D_is ∙ by_real (ap (λ (x : ℝ). x * (P * P)) e) (reify reals) tt
+
+  sin_D : Real.sin θ * D ≡ Real.cos θ * ((𝟙 - c) * P)
+  sin_D = ap (λ (x : ℝ). Real.sin θ * x) D_is ∙ by_real （ ap (λ (x : ℝ). Real.sin θ * x * P) double_sin ， ap (λ (x : ℝ). Real.cos θ * x * P) double_cos ） (reify reals) tt
+
+  pub D_small : ∣ D ∣ ≤ # 337 / # 100000
+  D_small =
+      let s1 : ∣ s₂ ∣ ≤ 𝟙 = Real.abs-sin-le-one (# 2 * θ) in
+      by_real （ ap ∣◌∣ D_is ， abs_prod s₂ P _ _ s1 (p_small c c1) ） (reify reals) tt
+
+  -- D⁸ ≤ (1 + c) 3.4 · 10⁻²⁰
+  D₈ : D ^ₙ 8 ≤ (𝟙 + c) * (# 34 / # 1000000000000000000000)
+  D₈ =
+      let a = 𝟙 + c in let b = 𝟙 - c in let y = P * P in let w = ω c c1 in
+      let a0 : 𝟘 ≤ a = by_real c1 (reify reals) tt in let b0 : 𝟘 ≤ b = by_real c1 (reify reals) tt in
+      let y0 : 𝟘 ≤ y = by_real tt (reify reals) tt in
+      let y1 : y ≤ # 113569 / # 10000000000 = by_real （ abs-mul-abs_self P ， mul-le-mul (p_small c c1) (p_small c c1) (abs_nonneg P) (let u : 𝟘 {α = ℝ} ≤ # 337 / # 100000 = by_real tt (reify reals) tt in u) ） (reify reals) tt in
+      let n0 : 𝟘 {α = ℝ} ≤ # 113569 / # 10000000000 = by_real tt (reify reals) tt in
+      let w0 : 𝟘 ≤ w = mul_nonneg (by_real (mul_nonneg a0 b0) (reify reals) tt) y0 in
+      let w1 : w ≤ y = by_real (y0 ✕ (let u : 𝟘 ≤ c * c = by_real tt (reify reals) tt in u)) (reify reals) tt in
+      let w1' : w ≤ # 113569 / # 10000000000 = le_trans w1 y1 in
+      let w2 : w ≤ a * (# 227138 / # 10000000000) = by_real （ mul_nonneg a0 y0 ✕ (let u : 𝟘 ≤ a = a0 in u) ， a0 ✕ (let u : 𝟘 ≤ # 113569 / # 10000000000 - y = by_real y1 (reify reals) tt in u) ） (reify reals) tt in
+      let v2 : w * w ≤ # 113569 / # 10000000000 * (# 113569 / # 10000000000) = mul-le-mul w1' w1' w0 n0 in
+      let v3 : w * w * w ≤ # 113569 / # 10000000000 * (# 113569 / # 10000000000) * (# 113569 / # 10000000000) = mul-le-mul v2 w1' w0 (mul_nonneg n0 n0) in
+      let v4 : w * w * w * w ≤ # 113569 / # 10000000000 * (# 113569 / # 10000000000) * (# 113569 / # 10000000000) * (a * (# 227138 / # 10000000000)) = mul-le-mul v3 w2 w0 (mul_nonneg (mul_nonneg n0 n0) n0) in
+      let e : D ^ₙ 8 ≡ w * w * w * w = by_real tt (reify reals) tt ∙ ap (λ (x : ℝ). x * x * x * x) D_sq in
+      le_trans (le_of_eq e) (le_trans v4 (by_real a0 (reify reals) tt))
+
+  -- cos φ = cos θ K up to (1 + c) 10⁻²⁷ cos θ
+  pub K_near : 𝟘 ≤ Real.cos θ → ∣ Real.cos φ - Real.cos θ * K₀ ∣ ≤ Real.cos θ * ((𝟙 + c) * (# 1 / # 1000000000000000000000000000))
+  K_near C0 =
+      let e : Real.cos φ - Real.cos θ * K₀ ≡ Real.cos θ * (Real.cos D - Cos₈ (ω c c1)) - Real.sin θ * (Real.sin D - D * Sin₈ (ω c c1)) = parts θ D (ω c c1) ((𝟙 - c) * P) sin_D in
+      let t = rests (Real.cos θ) (Real.sin θ) D (ω c c1) (𝟙 - c) P (𝟙 + c) C0 (by_real c1 (reify reals) tt) (by_real c1 (reify reals) tt) (by_real c1 (reify reals) tt) D_sq sin_D D_small (p_small c c1) D₈ in
+      subst (λ (x : ℝ). ∣ x ∣ ≤ Real.cos θ * ((𝟙 + c) * (# 1 / # 1000000000000000000000000000))) (sym e) t

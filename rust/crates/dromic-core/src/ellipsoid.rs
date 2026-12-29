@@ -657,7 +657,7 @@ impl Ellipsoid {
     // Geodesic Scalar & Batch
     // -----------------------------------------------------------------------
 
-    /// Scalar Karney geodesic inverse problem: returns `(azi1_deg, azi2_deg, distance_m)`.
+    /// Scalar geodesic inverse problem: returns `(azi1_deg, azi2_deg, distance_m)`.
     #[inline]
     pub fn geodesic_inverse(&self, lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> (f64, f64, f64) {
         if self.is_wgs84 {
@@ -683,7 +683,7 @@ impl Ellipsoid {
         }
     }
 
-    /// Low-level Karney general inverse solver controlled by `OUT_*` bitmask flags.
+    /// Low-level general inverse solver controlled by `OUT_*` bitmask flags.
     #[inline]
     pub fn gen_inverse(
         &self,

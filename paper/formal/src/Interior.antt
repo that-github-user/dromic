@@ -1,0 +1,171 @@
+-- A product of two weights along a common motion of two points has no interior maximum.
+from crossings.Compass use dir
+from crossings.Fourpoints use height
+from crossings.Geom use Pt
+from crossings.Invert use congr_disc, near_deriv
+from crossings.Model use Shape, dd, dd_deriv, qq, simple_root, two_ne
+from crossings.Solutions use factor_ne, out_of
+unfoldable from crossings.Solutions use Solution, Surface
+from crossings.Weights use weight_ne, weight_smooth
+unfoldable from crossings.Weights use size, weight
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use mul-pos, mul_nonneg
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Calculus.FDeriv.Defs use DifferentiableAt
+from mathlib.Analysis.Normed.Group.Basic use dist-eq-norm, norm-add-le, norm-pos_iff, norm-sub-le, norm-zero, norm_nonneg
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.Normed.Ring.Basic use norm-mul
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_lt
+from mathlib.Prelude.Base use -◌, H, ap, ap₂, min, obtain, out_eq, refl, suppose_not, sym, ℕ, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, terms, ◌✕◌
+from mathlib.Topology.MetricSpace.Pseudo.Defs use dist
+mod Complex where
+  pub from mathlib.Analysis.Complex.AbsMax.Complex use Eventually-eq_of_IsLocalMax-norm
+  pub from mathlib.Analysis.Complex.Norm.Complex use sq-norm
+  pub from mathlib.Basic.Complex.Basic.Complex use norm_sq_apply
+mod DifferentiableAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.DifferentiableAt use has_deriv_at
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use const-add
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use const, differentiable_at, unique
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, mul
+mod IsLocalMax where
+  pub from mathlib.Topology.Order.LocalExtr.IsLocalMax use fold
+mod Metric where
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use Eventually-nhds_iff
+
+-- body
+parts : (z : ℂ) → ‖ z ‖ * ‖ z ‖ ≡ z.re * z.re + z.im * z.im
+parts z = (let r = ‖ z ‖ in let q : r * r ≡ r ^ₙ 2 = by_ring (reify terms) tt in q) ∙ Complex.sq-norm z ∙ Complex.norm_sq_apply z
+
+bar : ℂ → ℂ
+bar a = dir a.re (- a.im)
+
+cauchy : (a b : ℂ) → ‖ 𝟙 + bar a * b ‖ * ‖ 𝟙 + bar a * b ‖ ≡ (𝟙 + ‖ a ‖ * ‖ a ‖) * (𝟙 + ‖ b ‖ * ‖ b ‖) - ‖ b - a ‖ * ‖ b - a ‖
+unfolding bar
+cauchy a b =
+    let e₁ : (𝟙 + bar a * b).re ≡ 𝟙 + (a.re * b.re + a.im * b.im) = simp complex_simps refl in
+    let e₂ : (𝟙 + bar a * b).im ≡ a.re * b.im - a.im * b.re = simp complex_simps refl in
+    let e₃ : (b - a).re * (b - a).re + (b - a).im * (b - a).im ≡ (b.re - a.re) * (b.re - a.re) + (b.im - a.im) * (b.im - a.im) = simp complex_simps refl in
+    parts (𝟙 + bar a * b) ∙ ap₂ (λ (x y : ℝ). x * x + y * y) e₁ e₂
+    ∙ (let x = a.re in let y = a.im in let u = b.re in let v = b.im in
+        let q : (𝟙 + (x * u + y * v)) * (𝟙 + (x * u + y * v)) + (x * v - y * u) * (x * v - y * u) ≡ (𝟙 + (x * x + y * y)) * (𝟙 + (u * u + v * v)) - ((u - x) * (u - x) + (v - y) * (v - y)) = by_ring (reify terms) tt in q)
+    ∙ sym (ap₂ (λ (p q : ℝ). (𝟙 + p) * (𝟙 + q) - ‖ b - a ‖ * ‖ b - a ‖) (parts a) (parts b) ∙ ap (λ (r : ℝ). (𝟙 + (a.re * a.re + a.im * a.im)) * (𝟙 + (b.re * b.re + b.im * b.im)) - r) (parts (b - a) ∙ e₃))
+
+pub constant_near : (H : ℂ → ℂ) (ρ : ℝ) → 𝟘 < ρ → ((h : ℂ) → ‖ h ‖ < ρ → DifferentiableAt ℂ H h) → ((h : ℂ) → ‖ h ‖ < ρ → ‖ H h ‖ ≤ ‖ H 𝟘 ‖)
+    → ∃ λ (r : ℝ). 𝟘 < r × ((h : ℂ) → ‖ h ‖ < r → H h ≡ H 𝟘)
+constant_near H ρ ρ0 d m =
+    let at : (h : ℂ) → dist h 𝟘 < ρ → ‖ h ‖ < ρ = λ h l. by_real （ l ， dist-eq-norm h 𝟘 ， ap (λ (z : ℂ). ‖ z ‖) (let q : h - 𝟘 ≡ h = by_ring (reify terms) tt in q) ） (reify reals) tt in
+    obtain (Metric.Eventually-nhds_iff.0 (Complex.Eventually-eq_of_IsLocalMax-norm {f = H} {c = 𝟘} (Metric.Eventually-nhds_iff.1 ∣ (ρ, (ρ0, λ h l. d h (at h l))) ∣₁) (IsLocalMax.fold (Metric.Eventually-nhds_iff.1 ∣ (ρ, (ρ0, λ h l. m h (at h l))) ∣₁)))) λ r k.
+      ∣ (r, (k.0, λ h l. out_eq (k.1 h (by_real （ l ， dist-eq-norm h 𝟘 ， ap (λ (z : ℂ). ‖ z ‖) (let q : h - 𝟘 ≡ h = by_ring (reify terms) tt in q) ） (reify reals) tt)))) ∣₁
+
+pub flat_deriv : (φ : ℂ → ℂ) (φ' k x : ℂ) (r : ℝ) → 𝟘 < r → ((y : ℂ) → ‖ y - x ‖ < r → φ y ≡ k) → HasDerivAt φ φ' x → φ' ≡ 𝟘
+flat_deriv φ φ' k x r r0 h d = HasDerivAt.unique d (congr_disc r r0 (HasDerivAt.const x k) (λ y l. h y l))
+
+squeeze : (P X X' Y Y' : ℝ) → 𝟘 ≤ P → 𝟘 ≤ X → 𝟘 ≤ X' → X ≤ Y → X' ≤ Y' → P * X * X' ≤ P * Y * Y'
+squeeze P X X' Y Y' p x x' h h' =
+    by_real （ (p ✕ x) ✕ (let j : 𝟘 ≤ Y' - X' = by_real h' (reify reals) tt in j) ， (p ✕ (let j : 𝟘 ≤ Y - X = by_real h (reify reals) tt in j)) ✕ (let j : 𝟘 ≤ Y' = by_real （ x' ， h' ） (reify reals) tt in j) ） (reify reals) tt
+
+core_le : (P X X' D D' A A' B B' V : ℝ) → 𝟘 ≤ P → X ≡ A * B - D → X' ≡ A' * B' - D' → 𝟘 ≤ X → 𝟘 ≤ X' → 𝟘 ≤ D → 𝟘 ≤ D' → 𝟙 ≤ A → 𝟙 ≤ A' → P * B * B' ≤ V → P * X * X' ≤ A * A' * V
+core_le P X X' D D' A A' B B' V p e e' x x' d d' a a' h =
+    by_real （ squeeze P X X' (A * B) (A' * B') p x x' (by_real （ e ， d ） (reify reals) tt) (by_real （ e' ， d' ） (reify reals) tt)
+      ， (let q : P * (A * B) * (A' * B') ≡ A * A' * (P * B * B') = by_ring (reify terms) tt in q)
+      ， mul_nonneg (mul_nonneg (let j : 𝟘 ≤ A = by_real a (reify reals) tt in j) (let j : 𝟘 ≤ A' = by_real a' (reify reals) tt in j)) (let j : 𝟘 ≤ V - P * B * B' = by_real h (reify reals) tt in j) ） (reify reals) tt
+
+core_eq : (P X X' D D' A A' B B' V : ℝ) → 𝟘 < P → X ≡ A * B - D → X' ≡ A' * B' - D' → 𝟘 ≤ X → 𝟘 ≤ X' → 𝟘 ≤ D → 𝟘 ≤ D' → 𝟙 ≤ A → 𝟙 ≤ A' → 𝟙 ≤ B' → P * B * B' ≤ V → A * A' * V ≤ P * X * X' → D ≤ 𝟘
+core_eq P X X' D D' A A' B B' V p e e' x x' d d' a a' b' h k =
+    let s : P * X * X' ≤ P * X * (A' * B') = by_real (mul_nonneg (mul_nonneg (le_of_lt p) x) (let j : 𝟘 ≤ A' * B' - X' = by_real （ e' ， d' ） (reify reals) tt in j)) (reify reals) tt in
+    let r : P * X * (A' * B') ≡ A * A' * (P * B * B') - P * D * (A' * B') = ap (λ (x : ℝ). P * x * (A' * B')) e ∙ (let q : P * (A * B - D) * (A' * B') ≡ A * A' * (P * B * B') - P * D * (A' * B') = by_ring (reify terms) tt in q) in
+    let u : 𝟘 ≤ A * A' * (V - P * B * B') = mul_nonneg (mul_nonneg (by_real a (reify reals) tt) (by_real a' (reify reals) tt)) (by_real h (reify reals) tt) in
+    suppose_not λ m.
+      let d0 : 𝟘 < D = by_real m (reify reals) tt in
+      let w : 𝟘 < P * D * (A' * B') = mul-pos (mul-pos p d0) (mul-pos (by_real a' (reify reals) tt) (by_real b' (reify reals) tt)) in
+      by_real （ s ， r ， u ， k ， w ） (reify reals) tt
+
+norm_four : (a b c d : ℂ) → ‖ a * b * c * d ‖ * ‖ a * b * c * d ‖ ≡ ‖ a ‖ * ‖ a ‖ * (‖ b ‖ * ‖ b ‖) * (‖ c ‖ * ‖ c ‖) * (‖ d ‖ * ‖ d ‖)
+norm_four a b c d =
+    ap (λ (x : ℝ). x * x) (norm-mul (a * b * c) d ∙ ap (λ (x : ℝ). x * ‖ d ‖) (norm-mul (a * b) c ∙ ap (λ (x : ℝ). x * ‖ c ‖) (norm-mul a b)))
+    ∙ (let x = ‖ a ‖ in let y = ‖ b ‖ in let z = ‖ c ‖ in let w = ‖ d ‖ in let q : x * y * z * w * (x * y * z * w) ≡ x * x * (y * y) * (z * z) * (w * w) = by_ring (reify terms) tt in q)
+
+cauchy_same : (a : ℂ) → ‖ 𝟙 + bar a * a ‖ * ‖ 𝟙 + bar a * a ‖ ≡ (𝟙 + ‖ a ‖ * ‖ a ‖) * (𝟙 + ‖ a ‖ * ‖ a ‖)
+cauchy_same a =
+    cauchy a a ∙ ap (λ (x : ℝ). (𝟙 + ‖ a ‖ * ‖ a ‖) * (𝟙 + ‖ a ‖ * ‖ a ‖) - x * x) (ap (λ (z : ℂ). ‖ z ‖) (let q : a - a ≡ 𝟘 = by_ring (reify terms) tt in q) ∙ norm-zero {E = ℂ})
+    ∙ (let n = 𝟙 + ‖ a ‖ * ‖ a ‖ in let q : n * n - 𝟘 * 𝟘 ≡ n * n = by_ring (reify terms) tt in q)
+
+mod _ (M : Shape) (j : ℂ) (hj : j * j ≡ ↑ℂ (- (height M * height M))) (hj' : - j * - j ≡ ↑ℂ (- (height M * height M))) (n : ℕ) (δ : ℝ)
+    (R : Pt → Pt → Type 0) where
+  still : (f : ℂ → Pt) (ε : ℝ) (p : Pt) → 𝟘 < ε → Solution M f ε p → δ < ‖ dd M p.0 ‖ → ∃ λ (ρ : ℝ). 𝟘 < ρ × # 16 * ρ ≤ ε × ((h : ℂ) → ‖ h ‖ < ρ → δ ≤ ‖ dd M (f h).0 ‖)
+  unfolding Solution
+  still f ε p e0 F l =
+      let z0 : ‖ 𝟘 {α = ℂ} ‖ < ε = by_real （ norm-zero {E = ℂ} ， e0 ） (reify reals) tt in
+      obtain (near_deriv (HasDerivAt.comp 𝟘 (dd_deriv M (f 𝟘).0) (F.1 𝟘 z0).1) (‖ dd M p.0 ‖ - δ) (by_real l (reify reals) tt)) λ ρ h.
+        ∣ (min ρ (ε / # 16), (by_real （ h.0 ， e0 ） (reify reals) tt, by_real tt (reify reals) tt, λ k kl.
+            let a = dd M (f k).0 in let b = dd M (f 𝟘).0 in
+            by_real （ h.1 k (by_real （ kl ， ap (λ (z : ℂ). ‖ z ‖) (let q : k - 𝟘 ≡ k = by_ring (reify terms) tt in q) ） (reify reals) tt) ， ap (λ (o : Pt). ‖ dd M o.0 ‖) F.0 ， norm-sub-le a (a - b) ， ap (λ (z : ℂ). ‖ z ‖) (let q : a - (a - b) ≡ b = by_ring (reify terms) tt in q) ） (reify reals) tt)) ∣₁
+
+  pub no_interior : (f g : ℂ → Pt) (ε : ℝ) (p p' : Pt) → 𝟘 < ε → Solution M f ε p → Solution M g ε p' → ((h : ℂ) → # 8 * ‖ h ‖ < ε → R (f h) (g h)) → δ < ‖ dd M p.0 ‖ → δ < ‖ dd M p'.0 ‖
+      → ((y y' : Pt) → y ∈ Surface M → y' ∈ Surface M → δ ≤ ‖ dd M y.0 ‖ → δ ≤ ‖ dd M y'.0 ‖ → R y y' → size M (- j) hj' n y.0 * size M j hj n y'.0 ≤ size M (- j) hj' n p.0 * size M j hj n p'.0) → ⊥
+  unfolding Solution size
+  no_interior f g ε p p' e0 F G r l l' top =
+      obtain (still f ε p e0 F l) λ ρ₁ s₁. obtain (still g ε p' e0 G l') λ ρ₂ s₂.
+        let ρ = min ρ₁ ρ₂ in
+        let ρ0 : 𝟘 < ρ = by_real （ s₁.0 ， s₂.0 ） (reify reals) tt in
+        let u = weight M (- j) hj' n in let v = weight M j hj n in
+        let H : ℂ → ℂ = λ h. u (f h).0 * v (g h).0 * (𝟙 + bar p.0 * (f h).0) * (𝟙 + bar p'.0 * (g h).0) in
+        let lε : (h : ℂ) → ‖ h ‖ < ρ → ‖ h ‖ < ε = λ h k. by_real （ k ， s₁.1 ， e0 ） (reify reals) tt in
+        let z0 : ‖ 𝟘 {α = ℂ} ‖ < ρ = by_real （ norm-zero {E = ℂ} ， ρ0 ） (reify reals) tt in
+        let sq : (z : ℂ) → 𝟘 ≤ ‖ z ‖ * ‖ z ‖ = λ z. mul_nonneg (norm_nonneg z) (norm_nonneg z) in
+        let P : ℂ → ℝ = λ h. ‖ u (f h).0 ‖ * ‖ u (f h).0 ‖ * (‖ v (g h).0 ‖ * ‖ v (g h).0 ‖) in
+        let A = 𝟙 + ‖ p.0 ‖ * ‖ p.0 ‖ in let A' = 𝟙 + ‖ p'.0 ‖ * ‖ p'.0 ‖ in
+        let V = size M (- j) hj' n p.0 * size M j hj n p'.0 in
+        let smooth : (h : ℂ) → ‖ h ‖ < ρ → DifferentiableAt ℂ H h = λ h k.
+              let Fh = F.1 h (lε h k) in let Gh = G.1 h (lε h k) in
+              let du = HasDerivAt.comp h (DifferentiableAt.has_deriv_at (weight_smooth M (- j) hj' n (f h).0 (out_of M Fh.0).3)) Fh.1 in
+              let dv = HasDerivAt.comp h (DifferentiableAt.has_deriv_at (weight_smooth M j hj n (g h).0 (out_of M Gh.0).3)) Gh.1 in
+              HasDerivAt.differentiable_at (HasDerivAt.mul (HasDerivAt.mul (HasDerivAt.mul du dv) (HasDerivAt.const-add 𝟙 (HasDerivAt.const-mul (bar p.0) Fh.1))) (HasDerivAt.const-add 𝟙 (HasDerivAt.const-mul (bar p'.0) Gh.1))) in
+        let bound : (h : ℂ) → ‖ h ‖ < ρ → P h * (𝟙 + ‖ (f h).0 ‖ * ‖ (f h).0 ‖) * (𝟙 + ‖ (g h).0 ‖ * ‖ (g h).0 ‖) ≤ V = λ h k.
+              let Fh = F.1 h (lε h k) in let Gh = G.1 h (lε h k) in
+              let t = top (f h) (g h) Fh.0 Gh.0 (s₁.2 h (by_real k (reify reals) tt)) (s₂.2 h (by_real k (reify reals) tt)) (r h (by_real （ k ， s₁.1 ， norm_nonneg h ） (reify reals) tt)) in
+              by_real （ t ， (let a = ‖ u (f h).0 ‖ in let b = ‖ v (g h).0 ‖ in let x = 𝟙 + ‖ (f h).0 ‖ * ‖ (f h).0 ‖ in let y = 𝟙 + ‖ (g h).0 ‖ * ‖ (g h).0 ‖ in let q : a * a * x * (b * b * y) ≡ a * a * (b * b) * x * y = by_ring (reify terms) tt in q) ） (reify reals) tt in
+        let N0 : ‖ H 𝟘 ‖ * ‖ H 𝟘 ‖ ≡ A * A' * V =
+              ap (λ (z : ℂ). ‖ z ‖ * ‖ z ‖) (ap₂ (λ (a b : Pt). u a.0 * v b.0 * (𝟙 + bar p.0 * a.0) * (𝟙 + bar p'.0 * b.0)) F.0 G.0) ∙ norm_four (u p.0) (v p'.0) (𝟙 + bar p.0 * p.0) (𝟙 + bar p'.0 * p'.0)
+              ∙ ap₂ (λ (x y : ℝ). ‖ u p.0 ‖ * ‖ u p.0 ‖ * (‖ v p'.0 ‖ * ‖ v p'.0 ‖) * x * y) (cauchy_same p.0) (cauchy_same p'.0)
+              ∙ (let a = ‖ u p.0 ‖ in let b = ‖ v p'.0 ‖ in let x = A in let y = A' in let q : a * a * (b * b) * (x * x) * (y * y) ≡ x * y * (a * a * x * (b * b * y)) = by_ring (reify terms) tt in q) in
+        let one_le : (z : ℂ) → 𝟙 ≤ 𝟙 + ‖ z ‖ * ‖ z ‖ = λ z. by_real (sq z) (reify reals) tt in
+        let X : ℂ → ℝ = λ h. ‖ 𝟙 + bar p.0 * (f h).0 ‖ * ‖ 𝟙 + bar p.0 * (f h).0 ‖ in let X' : ℂ → ℝ = λ h. ‖ 𝟙 + bar p'.0 * (g h).0 ‖ * ‖ 𝟙 + bar p'.0 * (g h).0 ‖ in
+        let N : (h : ℂ) → ‖ H h ‖ * ‖ H h ‖ ≡ P h * X h * X' h = λ h. norm_four (u (f h).0) (v (g h).0) (𝟙 + bar p.0 * (f h).0) (𝟙 + bar p'.0 * (g h).0) in
+        let small : (h : ℂ) → ‖ h ‖ < ρ → ‖ H h ‖ ≤ ‖ H 𝟘 ‖ = λ h k.
+              let c = core_le (P h) (X h) (X' h) _ _ A A' _ _ V (mul_nonneg (sq _) (sq _)) (cauchy p.0 (f h).0) (cauchy p'.0 (g h).0) (sq _) (sq _) (sq _) (sq _) (one_le p.0) (one_le p'.0) (bound h k) in
+              let x = ‖ H h ‖ in let y = ‖ H 𝟘 ‖ in
+              suppose_not λ m. by_real （ c ， N h ， N0 ， (let j : 𝟘 < x - y = by_real m (reify reals) tt in j) ✕ (let j : 𝟘 < x + y = by_real （ m ， norm_nonneg (H 𝟘) ） (reify reals) tt in j) ） (reify reals) tt in
+        obtain (constant_near H ρ ρ0 smooth small) λ r₁ c₁.
+          let fix : (h : ℂ) → ‖ h ‖ < min r₁ ρ → (f h).0 ≡ p.0 = λ h k.
+                let kρ : ‖ h ‖ < ρ = by_real k (reify reals) tt in
+                let Fh = F.1 h (lε h kρ) in let Gh = G.1 h (lε h kρ) in
+                let rf = out_of M Fh.0 in let rg = out_of M Gh.0 in
+                let a0 = norm-pos_iff.1 (weight_ne M (- j) hj' n (f h).0 rf.1 rf.2 rf.3) in let b0 = norm-pos_iff.1 (weight_ne M j hj n (g h).0 rg.1 rg.2 rg.3) in
+                let c = core_eq (P h) (X h) (X' h) _ _ A A' _ _ V (mul-pos (mul-pos a0 a0) (mul-pos b0 b0)) (cauchy p.0 (f h).0) (cauchy p'.0 (g h).0) (sq _) (sq _) (sq _) (sq _) (one_le p.0) (one_le p'.0) (one_le (g h).0) (bound h kρ)
+                      (by_real （ N h ， N0 ， ap (λ (z : ℂ). ‖ z ‖ * ‖ z ‖) (c₁.1 h (by_real k (reify reals) tt)) ） (reify reals) tt) in
+                let d = (f h).0 - p.0 in
+                let dz : d ≡ 𝟘 = suppose_not λ m. let e = norm-pos_iff.1 m in by_real （ c ， mul-pos e e ） (reify reals) tt in
+                (let a = (f h).0 in let b = p.0 in let q : a ≡ a - b + b = by_ring (reify terms) tt in q) ∙ ap (λ (z : ℂ). z + p.0) dz ∙ (let b = p.0 in let q : 𝟘 + b ≡ b = by_ring (reify terms) tt in q) in
+          let r0 : 𝟘 < min r₁ ρ = by_real （ c₁.0 ， ρ0 ） (reify reals) tt in
+          let level : (h : ℂ) → ‖ h ‖ < min r₁ ρ → (f h).1 ≡ 𝟘 = λ h k.
+                let Fh = F.1 h (lε h (by_real k (reify reals) tt)) in
+                let e = flat_deriv (λ z. (f z).0) _ p.0 h (min r₁ ρ - ‖ h ‖) (by_real k (reify reals) tt) (λ y l. fix y (by_real （ l ， norm-add-le (y - h) h ， ap (λ (z : ℂ). ‖ z ‖) (let q : y - h + h ≡ y = by_ring (reify terms) tt in q) ） (reify reals) tt)) Fh.1 in
+                suppose_not λ m. mul-ne-zero (factor_ne M (out_of M Fh.0)) (mul-ne-zero (two_ne M) m) e in
+          let F0 = F.1 𝟘 (lε 𝟘 z0) in
+          let e = flat_deriv (λ z. (f z).1) _ 𝟘 𝟘 (min r₁ ρ) r0 (λ y l. level y (by_real （ l ， ap (λ (z : ℂ). ‖ z ‖) (let q : y - 𝟘 ≡ y = by_ring (reify terms) tt in q) ） (reify reals) tt)) F0.2 in
+          let v0 = level 𝟘 (by_real （ norm-zero {E = ℂ} ， r0 ） (reify reals) tt) in
+          let q0 : qq M (f 𝟘).0 ≡ 𝟘 = sym (out_of M F0.0).0 ∙ ap (λ (z : ℂ). z * z) v0 ∙ (let q : 𝟘 * 𝟘 ≡ 𝟘 {α = ℂ} = by_ring (reify terms) tt in q) in
+          mul-ne-zero (factor_ne M (out_of M F0.0)) (simple_root M (f 𝟘).0 q0) e

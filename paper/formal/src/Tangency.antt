@@ -1,0 +1,436 @@
+-- The crossing function on the imaginary axis σ = i y, and the number η_c of the paper for ρ < 1.
+from crossings.Signs use rises_through, strictly_up
+from crossings.Root use root, root_unique
+from crossings.Strip use Dom, w, R, cos_re, cos_im, in_dom
+from crossings.Slope use on_im_re, on_im_im
+from crossings.Longitude use slope
+from crossings.Axes use G, G', dG, G_zero
+from crossings.Arc use r, ω, on_arc, dω, ω_zero, cos_at, R_at, r_sq', r_nonzero, s_nonzero, square_in_slit
+from crossings.Revolution use cot, cot_pos, cot_unit, cot_sin, cast_square, square_cast, rate_split, through_recip
+from crossings.Critical use up, up_point, up_from, axis_relations
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero
+from mathlib.Algebra.GroupWithZero.Defs use mul_left_cancel₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos, mul-pos
+from mathlib.Algebra.Star.Basic use conj
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Complex.Basic.Complex use ext as Complex-ext
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use ◌∘◌, （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use interval_integral-integral_same, ∫⟨◌⋯◌⟩
+from mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus use interval_integral-integral-eq-sub_of_HasDerivAt
+from mathlib.Order.Defs.LinearOrder use le_total
+from mathlib.Order.Defs.PartialOrder use le_of_eq, le_of_lt, le_rfl, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, by_em, funext, max, obtain, or_elim, or_inr, subst, suppose_not, sym, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Casts use push_cast
+from mathlib.SolverAdapter.Search.Analysis use continuity
+from mathlib.SolverAdapter.Shut use marked
+from mathlib.Topology.Defs.Basic use Continuous
+mod Complex where
+  pub from mathlib.Analysis.Complex.Basic.Complex use slit_plane
+  pub from mathlib.Analysis.Complex.Trigonometric.Complex use cos
+  pub from mathlib.Basic.Complex.Basic.Complex use I, I-mul-I
+mod Continuous where
+  pub from mathlib.Analysis.Real.Sqrt.Continuous use sqrt
+  pub from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.Continuous use interval_integrable
+  pub from mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus.Continuous use integral-HasStrictDerivAt
+  pub from mathlib.Topology.Algebra.GroupWithZero.Continuous use div
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use mul
+  pub from mathlib.Topology.Continuous.Continuous use iff_ContinuousAt
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, continuous_at, id
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, mul-const
+  pub from mathlib.Analysis.Complex.RealDeriv.HasDerivAt use Real-of_Complex
+mod HasStrictDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasStrictDerivAt use has_deriv_at
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cos-zero, cosh, cosh-pos, cosh-sq, cosh-zero, sin, sin-sq-add-cos-sq, sin-zero, sinh
+  pub from mathlib.Analysis.Real.Sqrt.Real use lt-sqrt, mul_self_sqrt, sq-sqrt, sqrt-pos, sqrt-zero
+  pub from mathlib.Analysis.SpecialFunctions.Arcosh.Real use arcosh, arcosh_nonneg, cosh-arcosh
+  pub from mathlib.Analysis.SpecialFunctions.Arsinh.Real use arsinh, sinh-arsinh
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp.Real use cosh-le-cosh, cosh-lt-cosh, sinh-pos_iff, sinh_inj, sinh_nonneg_iff
+mod Set where
+  pub from mathlib.Order.Interval.Set.UnorderedInterval.Set use mem-u_icc
+
+-- body
+-- cos² β at σ = i y.
+unfoldable pub deep : ℝ → ℝ → ℝ
+deep α₀ y = Real.sin α₀ ^ₙ 2 + (Real.cos α₀ * Real.cosh y) ^ₙ 2
+
+-- ŵ in Eq. (eta-c) of the paper. The root of a negative number is 0 here.
+unfoldable pub wave : ℝ → ℝ → ℝ → ℝ
+wave e2 α₀ y = √ (𝟙 - e2 * deep α₀ y)
+
+-- The integrand of η_c, with ρ sin α₀ = T cos α₀.
+unfoldable pub dive : (e2 α₀ T y : ℝ) → ℝ
+dive e2 α₀ T y = wave e2 α₀ y * (Real.sin α₀ - T * Real.cos α₀ * Real.cosh y) / deep α₀ y
+
+join_rates : (a T k b s d : ℝ) {C : ℝ} → k * s ≡ C → (↑ℂ a - ↑ℂ T * (↑ℂ k * ↑ℂ b * ↑ℂ a)) * (↑ℂ s / ↑ℂ d) ≡ ↑ℂ (a * (s - T * C * b) / d)
+join_rates a T k b s d e =
+    let f : (↑ℂ a - ↑ℂ T * (↑ℂ k * ↑ℂ b * ↑ℂ a)) * (↑ℂ s / ↑ℂ d) ≡ ↑ℂ (a * (s - T * (k * s) * b) / d) =
+          marked (simp push_cast (by_field (reify terms) tt)) in
+    f ∙ ap (λ (x : ℝ). ↑ℂ (a * (s - T * x * b) / d)) e
+
+link : (m k s C ρ V S ch : ℝ) → k * s ≡ C → s * s * (𝟙 + k * k) ≡ 𝟙 → ρ ^ₙ 2 ≡ 𝟙 + k * k * ch ^ₙ 2 → ρ * V ≡ S → ch ^ₙ 2 ≡ S ^ₙ 2 + 𝟙
+    → 𝟙 - m * (s ^ₙ 2 + (C * ch) ^ₙ 2) ≡ ρ ^ₙ 2 * s ^ₙ 2 * (𝟙 - m - k * k * (V * V))
+link m k s C ρ V S ch a b c d e = ring_using (in_ring ℝ ⨾ a ⨾ b ⨾ c ⨾ d ⨾ e) (reify terms) found tt
+
+same_sinh : (k a q X ρ V S ch : ℝ) → X * (𝟙 - k * k * (a * a)) ≡ 𝟙 + k * k → q ^ₙ 2 ≡ X → S ≡ a * q → ρ ^ₙ 2 ≡ 𝟙 + k * k * ch ^ₙ 2
+    → ρ * V ≡ S → ch ^ₙ 2 ≡ S ^ₙ 2 + 𝟙 → ρ ^ₙ 2 * ((V + a) * (V - a)) ≡ ρ ^ₙ 2 * 𝟘
+same_sinh k a q X ρ V S ch e f g h i j =
+    let h₁ : ρ ^ₙ 2 * V ^ₙ 2 ≡ S ^ₙ 2 = ring_using (in_ring ℝ ⨾ i) (reify terms) found tt in
+    let h₂ : ρ ^ₙ 2 ≡ 𝟙 + k * k * (S ^ₙ 2 + 𝟙) = h ∙ ap (λ (x : ℝ). 𝟙 + k * k * x) j in
+    let h₃ : S ^ₙ 2 * (𝟙 - k * k * (a * a)) ≡ a ^ₙ 2 * (𝟙 + k * k) = ring_using (in_ring ℝ ⨾ e ⨾ f ⨾ g) (reify terms) found tt in
+    ring_using (in_ring ℝ ⨾ h₁ ⨾ h₂ ⨾ h₃) (reify terms) found tt
+
+at_the_branch : (m s C ch X : ℝ) → ch ^ₙ 2 ≡ X → X * (m * C ^ₙ 2) ≡ 𝟙 - m * s ^ₙ 2 → m * (s ^ₙ 2 + (C * ch) ^ₙ 2) ≡ 𝟙
+at_the_branch m s C ch X e f = ring_using (in_ring ℝ ⨾ e ⨾ f) (reify terms) found tt
+
+steep_enough : (T k s C m X ch : ℝ) → 𝟘 < T → 𝟘 < s → 𝟘 < C → 𝟘 < k → 𝟘 < m → k * s ≡ C → s ^ₙ 2 + C ^ₙ 2 ≡ 𝟙
+    → ch ^ₙ 2 ≡ X → X * (m * C ^ₙ 2) ≡ 𝟙 - m * s ^ₙ 2
+    → (T * k) ^ₙ 2 * (k * k + 𝟙 - m) ≤ m * (k * k) → T * C * ch ≤ s
+steep_enough T k s C m X ch T0 s0 C0 k0 m0 ks sc sq XD low =
+    let i : s ^ₙ 2 * ((T * k) ^ₙ 2 * (k * k + 𝟙 - m) - m * (k * k)) ≡ (k ^ₙ 2 * m) * ((T * C * ch) ^ₙ 2 - s ^ₙ 2) =
+          ring_using (in_ring ℝ ⨾ ks ⨾ sc ⨾ sq ⨾ XD) (reify terms) found tt in
+    let a : 𝟘 ≤ m * (k * k) - (T * k) ^ₙ 2 * (k * k + 𝟙 - m) = by_real low (reify reals) tt in
+    suppose_not λ n.
+      let d : 𝟘 < T * C * ch - s = by_real n (reify reals) tt in
+      let e : 𝟘 < (T * C * ch) ^ₙ 2 - s ^ₙ 2 = by_real （ d ✕ d ， d ✕ s0 ） (reify reals) tt in
+      by_real （ i ， (s0 ✕ s0) ✕ a ， ((k0 ✕ k0) ✕ m0) ✕ e ） (reify reals) tt
+
+turned_rate : (F : ℂ) → - Complex.I * (F * (𝟙 * Complex.I)) ≡ F
+turned_rate F =
+    let e : - Complex.I * (F * (𝟙 * Complex.I)) ≡ - (Complex.I * Complex.I) * F = by_ring (reify terms) tt in
+    e ∙ ap (λ (x : ℂ). - x * F) Complex.I-mul-I ∙ by_ring (reify terms) tt
+
+turned_re : (F : ℂ) → (- Complex.I * F).re ≡ F.im
+turned_re F = simp complex_simps (by_real tt (reify reals) tt)
+
+mod _ {α₀ : ℝ} (hs : 𝟘 < Real.sin α₀) (hc : 𝟘 < Real.cos α₀) where
+  pub deep_pos : (y : ℝ) → 𝟘 < deep α₀ y
+  unfolding deep
+  deep_pos y = by_real （ hs ✕ hs ， square (Real.cos α₀ * Real.cosh y) ） (reify reals) tt
+
+  deep_continuous : Continuous (deep α₀)
+  unfolding deep
+  deep_continuous = search continuity
+
+  abbrev k0 : 𝟘 < cot α₀
+  k0 = cot_pos hs hc
+
+  abbrev un : Real.sin α₀ * Real.sin α₀ * (𝟙 + cot α₀ * cot α₀) ≡ 𝟙
+  un = cot_unit hs hc
+
+  abbrev o : ℂ → ℂ
+  o = ω (cot α₀) (Real.sin α₀)
+
+  cos_imag : (y : ℝ) → Complex.cos (↑ℂ y * Complex.I) ≡ ↑ℂ (Real.cosh y)
+  cos_imag y =
+      Complex-ext (cos_re _ ∙ rw (on_im_re y, on_im_im y, Real.cos-zero) (by_real tt (reify reals) tt))
+        (cos_im _ ∙ rw (on_im_re y, Real.sin-zero) (by_real tt (reify reals) tt))
+
+  sr_imag : (y : ℝ) → let q = ↑ℂ (Real.sin α₀) * r (cot α₀) (↑ℂ y * Complex.I) in q * q ≡ ↑ℂ (deep α₀ y)
+  unfolding deep
+  sr_imag y =
+      let m = on_arc (cot α₀) k0 (Real.sin α₀) hs un y in
+      let e = r_sq' (cot α₀) k0 _ m ∙ ap (λ (v : ℂ). 𝟙 + ↑ℂ (cot α₀ * cot α₀) * (v * v)) (cos_imag y) in
+      let f : Real.sin α₀ * Real.sin α₀ * (𝟙 + cot α₀ * cot α₀ * (Real.cosh y * Real.cosh y)) ≡ Real.sin α₀ ^ₙ 2 + (Real.cos α₀ * Real.cosh y) ^ₙ 2 =
+            by_real (ap (λ (x : ℝ). x ^ₙ 2 * Real.cosh y ^ₙ 2) (cot_sin hs hc)) (reify reals) tt in
+      cast_square (Real.sin α₀) (cot α₀) (Real.cosh y) (r (cot α₀) (↑ℂ y * Complex.I)) e ∙ ap ↑ℂ◌ f
+
+  -- i up(y) lies in Dom exactly if max(e², 0) cos² β < 1 at i y.
+  abbrev up' : ℝ → ℝ
+  up' = up (cot α₀) k0 (Real.sin α₀) hs un
+
+  mod _ {e2 : ℝ} (he : e2 < 𝟙) where
+    abbrev pub Below : ℝ → Type 0
+    Below y = 𝟘 < 𝟙 - max e2 𝟘 * deep α₀ y
+
+    pub below_dom : (y : ℝ) → Below y ↔ ↑ℂ (up' y) * Complex.I ∈ Dom (cot α₀) e2
+    unfolding deep
+    below_dom y =
+        let V = Real.sinh (up' y) in
+        let k = cot α₀ in
+        obtain (axis_relations k k0 (Real.sin α₀) hs un y) λ ρ hρ.
+          let e = link (max e2 𝟘) k (Real.sin α₀) (Real.cos α₀) ρ V (Real.sinh y) (Real.cosh y)
+                (cot_sin hs hc) un hρ.0.1 hρ.1 (Real.cosh-sq y) in
+          let N : 𝟘 < ρ ^ₙ 2 * Real.sin α₀ ^ₙ 2 = by_real ((hρ.0.0 ✕ hρ.0.0) ✕ (hs ✕ hs)) (reify reals) tt in
+          let i = on_im_im (up' y) in
+          (λ h. in_dom.1 (or_inr (rw i (suppose_not λ n.
+              let a : 𝟘 ≤ - (𝟙 - max e2 𝟘 - k * k * (V * V)) = by_real n (reify reals) tt in
+              by_real （ e ， h ， N ✕ a ） (reify reals) tt))),
+            λ m.
+              let l : k * k * (V * V) < 𝟙 - max e2 𝟘 = or_elim (in_dom.0 m)
+                    (λ n. absurd (n (ap Real.sin (on_im_re (up' y)) ∙ Real.sin-zero)))
+                    (subst (λ (x : ℝ). k * k * (Real.sinh x * Real.sinh x) < 𝟙 - max e2 𝟘) i) in
+              let a : 𝟘 < 𝟙 - max e2 𝟘 - k * k * (V * V) = by_real l (reify reals) tt in
+              by_real （ e ， N ✕ a ） (reify reals) tt)
+
+    -- Every point of the imaginary axis in Dom is some i up(y).
+    onto_axis : (v : ℝ) → 𝟘 < v → ↑ℂ v * Complex.I ∈ Dom (cot α₀) e2 → ∃ λ (y : ℝ). 𝟘 < y × up' y ≡ v
+    onto_axis v v0 m =
+        let k = cot α₀ in
+        let a = Real.sinh v in
+        let a0 : 𝟘 < a = Real.sinh-pos_iff.1 v0 in
+        let l : k * k * (a * a) < 𝟙 - max e2 𝟘 = or_elim (in_dom.0 m)
+              (λ n. absurd (n (ap Real.sin (on_im_re v) ∙ Real.sin-zero)))
+              (subst (λ (x : ℝ). k * k * (Real.sinh x * Real.sinh x) < 𝟙 - max e2 𝟘) (on_im_im v)) in
+        let D = 𝟙 - k * k * (a * a) in
+        let D0 : 𝟘 < D = by_real l (reify reals) tt in
+        let N0 : 𝟘 < 𝟙 + k * k = by_real (square k) (reify reals) tt in
+        let X = (𝟙 + k * k) / D in
+        let X0 : 𝟘 < X = div-pos N0 D0 in
+        let XD : X * D ≡ 𝟙 + k * k = field_simp (in_field ℝ ⨾ ne_of_gt D0) (reify terms) found tt in
+        let q = √ X in
+        let q0 : 𝟘 < q = Real.sqrt-pos.1 X0 in
+        let q2 : q ^ₙ 2 ≡ X = Real.sq-sqrt (le_of_lt X0) in
+        let y = Real.arsinh (a * q) in
+        let ys : Real.sinh y ≡ a * q = Real.sinh-arsinh (a * q) in
+        let y0 : 𝟘 < y = Real.sinh-pos_iff.0 (rw ys (by_real (a0 ✕ q0) (reify reals) tt)) in
+        obtain (axis_relations k k0 (Real.sin α₀) hs un y) λ ρ hρ.
+          let V = Real.sinh (up' y) in
+          let V0 : 𝟘 ≤ V = Real.sinh_nonneg_iff.1 (up_from k k0 (Real.sin α₀) hs un y (le_of_lt y0)) in
+          let e : ρ ^ₙ 2 * ((V + a) * (V - a)) ≡ ρ ^ₙ 2 * 𝟘 =
+                same_sinh k a q X ρ V (Real.sinh y) (Real.cosh y) XD q2 ys hρ.0.1 hρ.1 (Real.cosh-sq y) in
+          let f : (V + a) * (V - a) ≡ (V + a) * 𝟘 =
+                mul_left_cancel₀ (ne_of_gt (by_real (hρ.0.0 ✕ hρ.0.0) (reify reals) tt)) e ∙ by_real tt (reify reals) tt in
+          let g : V - a ≡ 𝟘 = mul_left_cancel₀ (ne_of_gt (by_real （ V0 ， a0 ） (reify reals) tt)) f in
+          ∣ (y, (y0, Real.sinh_inj.0 (by_real g (reify reals) tt))) ∣₁
+
+    below_down : (x y : ℝ) → 𝟘 ≤ x → x ≤ y → Below y → Below x
+    unfolding deep
+    below_down x y x0 xy h =
+        let c : Real.cosh x ≤ Real.cosh y = Real.cosh-le-cosh.1 (by_real （ x0 ， xy ） (reify reals) tt) in
+        let c0 = Real.cosh-pos x in
+        let m0 : 𝟘 ≤ max e2 𝟘 = by_real tt (reify reals) tt in
+        let d : 𝟘 ≤ Real.cosh y ^ₙ 2 - Real.cosh x ^ₙ 2 =
+              let a : 𝟘 ≤ Real.cosh y - Real.cosh x = by_real c (reify reals) tt in by_real （ a ✕ a ， a ✕ c0 ） (reify reals) tt in
+        by_real （ h ， m0 ✕ (square (Real.cos α₀) ✕ d) ） (reify reals) tt
+
+    wave_square : (y : ℝ) → Below y → 𝟘 < 𝟙 - e2 * deep α₀ y
+    wave_square y h =
+        let d = deep_pos y in
+        or_elim (le_total 𝟘 e2)
+          (λ p. let e : max e2 𝟘 ≡ e2 = by_real p (reify reals) tt in subst (λ (x : ℝ). 𝟘 < 𝟙 - x * deep α₀ y) e h)
+          λ n. let a : 𝟘 ≤ - e2 = by_real n (reify reals) tt in by_real (a ✕ d) (reify reals) tt
+
+    wave_sq : (y : ℝ) → Below y → wave e2 α₀ y * wave e2 α₀ y ≡ 𝟙 - e2 * deep α₀ y
+    unfolding wave
+    wave_sq y h = Real.mul_self_sqrt (le_of_lt (wave_square y h))
+
+    wave_pos : (y : ℝ) → Below y → 𝟘 < wave e2 α₀ y
+    unfolding wave
+    wave_pos y h = Real.sqrt-pos.1 (wave_square y h)
+
+    w_imag : (y : ℝ) → Below y → w (cot α₀) e2 (o (↑ℂ y * Complex.I)) ≡ ↑ℂ (wave e2 α₀ y)
+    unfolding w
+    w_imag y h =
+        let m = on_arc (cot α₀) k0 (Real.sin α₀) hs un y in
+        let sp = wave_pos y h in
+        let sq : wave e2 α₀ y * wave e2 α₀ y ≡ 𝟙 - e2 * deep α₀ y = wave_sq y h in
+        let q0 = mul-ne-zero (s_nonzero (cot α₀) k0 (Real.sin α₀) hs un) (r_nonzero (cot α₀) k0 _ m) in
+        let e : 𝟙 - ↑ℂ e2 / R (cot α₀) (o (↑ℂ y * Complex.I)) ≡ ↑ℂ (wave e2 α₀ y) * ↑ℂ (wave e2 α₀ y) =
+              ap (λ (v : ℂ). 𝟙 - ↑ℂ e2 / v) (R_at (cot α₀) k0 (Real.sin α₀) hs un _ m)
+                ∙ through_recip (↑ℂ e2) _ q0 ∙ ap (λ (v : ℂ). 𝟙 - ↑ℂ e2 * v) (sr_imag y)
+                ∙ square_cast (wave e2 α₀ y) e2 (deep α₀ y) sq in
+        root_unique _ _ (subst (λ (v : ℂ). v ∈ Complex.slit_plane) (sym e) (square_in_slit (↑ℂ (wave e2 α₀ y)) sp)) sp (sym e)
+
+    rate_imag : (y : ℝ)
+        → 𝟙 / (↑ℂ (Real.sin α₀) * (r (cot α₀) (↑ℂ y * Complex.I) * r (cot α₀) (↑ℂ y * Complex.I))) ≡ ↑ℂ (Real.sin α₀) / ↑ℂ (deep α₀ y)
+    rate_imag y =
+        rate_split (↑ℂ (Real.sin α₀)) (r (cot α₀) (↑ℂ y * Complex.I)) (s_nonzero (cot α₀) k0 (Real.sin α₀) hs un)
+            (r_nonzero (cot α₀) k0 _ (on_arc (cot α₀) k0 (Real.sin α₀) hs un y))
+          ∙ ap (λ (v : ℂ). ↑ℂ (Real.sin α₀) / v) (sr_imag y)
+
+    mod _ (T : ℝ) (T0 : 𝟘 < T) where
+      -- Im G at σ = i y.
+      unfoldable pub height : ℝ → ℝ
+      height y = (G (cot α₀) e2 T (o (↑ℂ y * Complex.I))).im
+
+      slope_imag : (y : ℝ) → Below y
+          → G' (cot α₀) e2 T (o (↑ℂ y * Complex.I)) ≡ ↑ℂ (wave e2 α₀ y) - ↑ℂ T * (↑ℂ (cot α₀) * ↑ℂ (Real.cosh y) * ↑ℂ (wave e2 α₀ y))
+      unfolding G' slope
+      slope_imag y h =
+          let m = on_arc (cot α₀) k0 (Real.sin α₀) hs un y in
+          ap₂ (λ (a b : ℂ). a - ↑ℂ T * (↑ℂ (cot α₀) * b * a)) (w_imag y h) (cos_at (cot α₀) k0 (Real.sin α₀) hs un _ m ∙ cos_imag y)
+
+      d_height : (y : ℝ) → Below y → HasDerivAt height (dive e2 α₀ T y) y
+      unfolding height dive
+      d_height y h =
+          let σ = ↑ℂ y * Complex.I in
+          let m = on_arc (cot α₀) k0 (Real.sin α₀) hs un y in
+          let mo : o σ ∈ Dom (cot α₀) e2 =
+                subst (λ (v : ℂ). v ∈ Dom (cot α₀) e2) (sym (up_point (cot α₀) k0 (Real.sin α₀) hs un y)) ((below_dom y).0 h) in
+          let d₁ = HasDerivAt.comp σ (dG (cot α₀) e2 T k0 he T0 (o σ) mo) (dω (cot α₀) k0 (Real.sin α₀) hs un σ m) in
+          let d₂ : HasDerivAt (λ (z : ℂ). z * Complex.I) (𝟙 * Complex.I) (↑ℂ y) = HasDerivAt.mul-const (HasDerivAt.id (↑ℂ y)) Complex.I in
+          let d₃ = HasDerivAt.const-mul (- Complex.I) (HasDerivAt.comp (↑ℂ y) {h₂ = G (cot α₀) e2 T ∘ o} d₁ d₂) in
+          let d₄ = HasDerivAt.Real-of_Complex {z = y} d₃ in
+          let e : (λ (x : ℝ). (- Complex.I * (G (cot α₀) e2 T (o (↑ℂ x * Complex.I)))).re) ≡ (λ (x : ℝ). (G (cot α₀) e2 T (o (↑ℂ x * Complex.I))).im) =
+                funext λ x. turned_re _ in
+          subst (λ (F : ℝ → ℝ). HasDerivAt F (wave e2 α₀ y * (Real.sin α₀ - T * Real.cos α₀ * Real.cosh y) / deep α₀ y) y) e
+            (HasDerivAt.congr_deriv d₄
+              (ap (λ (x : ℂ). x.re) (turned_rate _ ∙ ap₂ (λ (a b : ℂ). a * b) (slope_imag y h) (rate_imag y)
+                ∙ join_rates (wave e2 α₀ y) T (cot α₀) (Real.cosh y) (Real.sin α₀) (deep α₀ y) (cot_sin hs hc))))
+
+      dive_continuous : Continuous (dive e2 α₀ T)
+      unfolding dive wave
+      dive_continuous =
+          Continuous.div (Continuous.mul (Continuous.sqrt (search (deep_continuous, continuity))) (search continuity)) deep_continuous
+            λ y. ne_of_gt (deep_pos y)
+
+      pub height_is : (y : ℝ) → 𝟘 ≤ y → Below y → height y ≡ ∫⟨ 𝟘 ⋯ y ⟩ (dive e2 α₀ T)
+      unfolding height
+      height_is y y0 h =
+          let start : (G (cot α₀) e2 T (o (↑ℂ 𝟘 * Complex.I))).im ≡ 𝟘 =
+                let z : ↑ℂ 𝟘 * Complex.I ≡ 𝟘 = by_ring (reify terms) tt in
+                ap (λ (v : ℂ). (G (cot α₀) e2 T (o v)).im) z ∙ ap (λ (v : ℂ). (G (cot α₀) e2 T v).im) (ω_zero (cot α₀) k0 (Real.sin α₀) hs un)
+                  ∙ ap (λ (v : ℂ). v.im) (G_zero (cot α₀) e2 T k0 he T0) in
+          let f = interval_integral-integral-eq-sub_of_HasDerivAt {a = 𝟘} {b = y} {f = height} {f' = dive e2 α₀ T}
+                (λ x hx.
+                  let i : 𝟘 ≤ x × x ≤ y = or_elim (Set.mem-u_icc.0 hx) (λ a. a)
+                        λ a. (by_real （ a.0 ， a.1 ， y0 ） (reify reals) tt, by_real （ a.0 ， a.1 ， y0 ） (reify reals) tt) in
+                  d_height x (below_down x y i.0 i.1 h))
+                (Continuous.interval_integrable dive_continuous 𝟘 y) in
+          by_real （ f ， start ） (reify reals) tt
+
+      -- η as a function of the upper end of the integral.
+      unfoldable pub J : ℝ → ℝ
+      J y = ∫⟨ 𝟘 ⋯ y ⟩ (dive e2 α₀ T)
+
+      d_J : (y : ℝ) → HasDerivAt J (dive e2 α₀ T y) y
+      unfolding J
+      d_J y = HasStrictDerivAt.has_deriv_at (Continuous.integral-HasStrictDerivAt dive_continuous 𝟘 y)
+
+      J_zero : J 𝟘 ≡ 𝟘
+      unfolding J
+      J_zero = interval_integral-integral_same
+
+      -- y_c is the first zero of the integrand.
+      abbrev pub First : ℝ → Type 0
+      First yc = 𝟘 < yc × ((y : ℝ) → 𝟘 ≤ y → y < yc → 𝟘 < dive e2 α₀ T y) × dive e2 α₀ T yc ≡ 𝟘
+
+      positive : (y yc : ℝ) → 𝟘 ≤ y → y < yc → T * Real.cos α₀ * Real.cosh yc ≤ Real.sin α₀ → Below y → 𝟘 < dive e2 α₀ T y
+      unfolding dive
+      positive y yc y0 l a h =
+          let c : Real.cosh y < Real.cosh yc = Real.cosh-lt-cosh.1 (by_real （ y0 ， l ） (reify reals) tt) in
+          let d : 𝟘 < Real.cosh yc - Real.cosh y = by_real c (reify reals) tt in
+          let b : 𝟘 < Real.sin α₀ - T * Real.cos α₀ * Real.cosh y = by_real （ a ， (T0 ✕ hc) ✕ d ） (reify reals) tt in
+          div-pos (mul-pos (wave_pos y h) b) (deep_pos y)
+
+      -- Above the threshold it is the zero of 1 - ρ cosh y.
+      pub first_above : (yc : ℝ) → 𝟘 < yc → T * cot α₀ * Real.cosh yc ≡ 𝟙 → Below yc → First yc
+      unfolding dive
+      first_above yc y0 e h =
+          let a : T * Real.cos α₀ * Real.cosh yc ≡ Real.sin α₀ =
+                by_real （ ap (λ (x : ℝ). x * Real.sin α₀) e ， ap (λ (x : ℝ). T * x * Real.cosh yc) (cot_sin hs hc) ） (reify reals) tt in
+          (y0, λ y p l. positive y yc p l (le_of_eq a) (below_down y yc p (le_of_lt l) h),
+            ap (λ (x : ℝ). wave e2 α₀ yc * (Real.sin α₀ - x) / deep α₀ yc) a ∙ by_field (reify terms) tt)
+
+      deep_less : (x y : ℝ) → 𝟘 ≤ x → x < y → deep α₀ x < deep α₀ y
+      unfolding deep
+      deep_less x y x0 l =
+          let c : Real.cosh x < Real.cosh y = Real.cosh-lt-cosh.1 (by_real （ x0 ， l ） (reify reals) tt) in
+          let d : 𝟘 < Real.cosh y - Real.cosh x = by_real c (reify reals) tt in
+          let e : 𝟘 < Real.cosh y + Real.cosh x = by_real （ Real.cosh-pos x ， Real.cosh-pos y ） (reify reals) tt in
+          by_real ((hc ✕ hc) ✕ (d ✕ e)) (reify reals) tt
+
+      below_before : (yc : ℝ) → 𝟘 < max e2 𝟘 × max e2 𝟘 * deep α₀ yc ≡ 𝟙 → (y : ℝ) → 𝟘 ≤ y → y < yc → Below y
+      below_before yc b y y0 l =
+          let d : 𝟘 < deep α₀ yc - deep α₀ y = by_real (deep_less y yc y0 l) (reify reals) tt in
+          by_real （ b.1 ， b.0 ✕ d ） (reify reals) tt
+
+      before : (yc : ℝ) → 𝟘 < yc → 𝟘 < max e2 𝟘 × max e2 𝟘 * deep α₀ yc ≡ 𝟙 → (y : ℝ) → 𝟘 ≤ y → Below y → y < yc
+      before yc c0 b y y0 h = suppose_not λ n.
+          by_em (y ≡ yc)
+            (λ e. by_real （ b.1 ， h ， ap (λ (x : ℝ). max e2 𝟘 * deep α₀ x) e ） (reify reals) tt)
+            λ ne.
+              let d : 𝟘 < deep α₀ y - deep α₀ yc = by_real (deep_less yc y (le_of_lt c0) (by_real （ n ， ne ） (reify reals) tt)) (reify reals) tt in
+              by_real （ b.1 ， h ， b.0 ✕ d ） (reify reals) tt
+
+      branch_here : (yc X : ℝ) → Real.cosh yc ^ₙ 2 ≡ X → X * (max e2 𝟘 * Real.cos α₀ ^ₙ 2) ≡ 𝟙 - max e2 𝟘 * Real.sin α₀ ^ₙ 2
+          → max e2 𝟘 * deep α₀ yc ≡ 𝟙
+      unfolding deep
+      branch_here yc X e f = at_the_branch (max e2 𝟘) (Real.sin α₀) (Real.cos α₀) (Real.cosh yc) X e f
+
+      -- Below it is the zero of ŵ.
+      pub first_low : (T * cot α₀) ^ₙ 2 * (cot α₀ * cot α₀ + 𝟙 - max e2 𝟘) ≤ max e2 𝟘 * (cot α₀ * cot α₀)
+          → ∃ λ (yc : ℝ). First yc × (𝟘 < max e2 𝟘 × max e2 𝟘 * deep α₀ yc ≡ 𝟙)
+      unfolding dive wave
+      first_low low =
+          let s = Real.sin α₀ in let C = Real.cos α₀ in let k = cot α₀ in let m = max e2 𝟘 in
+          let sc = Real.sin-sq-add-cos-sq α₀ in
+          let ks = cot_sin hs hc in
+          let m2 : 𝟘 ≤ m = by_real tt (reify reals) tt in
+          let m1 : 𝟘 < 𝟙 - m = by_real he (reify reals) tt in
+          let t0 : 𝟘 < T * k = by_real (T0 ✕ k0) (reify reals) tt in
+          let m0 : 𝟘 < m = suppose_not λ n.
+                let z : m ≡ 𝟘 = by_real （ n ， m2 ） (reify reals) tt in
+                let low' = subst (λ (x : ℝ). (T * k) ^ₙ 2 * (k * k + 𝟙 - x) ≤ x * (k * k)) z low in
+                by_real （ low' ， t0 ✕ t0 ， (t0 ✕ t0) ✕ (k0 ✕ k0) ） (reify reals) tt in
+          let D0 : 𝟘 < m * C ^ₙ 2 = by_real (m0 ✕ (hc ✕ hc)) (reify reals) tt in
+          let X = (𝟙 - m * s ^ₙ 2) / (m * C ^ₙ 2) in
+          let XD : X * (m * C ^ₙ 2) ≡ 𝟙 - m * s ^ₙ 2 = field_simp (in_field ℝ ⨾ ne_of_gt D0) (reify terms) found tt in
+          let X1 : 𝟙 < X = suppose_not λ n.
+                let a : 𝟘 ≤ 𝟙 - X = by_real n (reify reals) tt in
+                by_real （ XD ， a ✕ D0 ， ap (λ (x : ℝ). m * x) sc ， m1 ） (reify reals) tt in
+          let q1 : 𝟙 < √ X = (Real.lt-sqrt (by_real tt (reify reals) tt)).1 (by_real X1 (reify reals) tt) in
+          let q2 : √ X ^ₙ 2 ≡ X = Real.sq-sqrt (by_real X1 (reify reals) tt) in
+          let yc = Real.arcosh (√ X) in
+          let ch : Real.cosh yc ≡ √ X = Real.cosh-arcosh (le_of_lt q1) in
+          let y0 : 𝟘 < yc = by_em (yc ≡ 𝟘)
+                (λ i. absurd (by_real （ q1 ， sym ch ∙ ap Real.cosh i ∙ Real.cosh-zero ） (reify reals) tt))
+                λ i. by_real （ Real.arcosh_nonneg (le_of_lt q1) ， i ） (reify reals) tt in
+          let sq : Real.cosh yc ^ₙ 2 ≡ X = ap (λ (x : ℝ). x ^ₙ 2) ch ∙ q2 in
+          let br : m * deep α₀ yc ≡ 𝟙 = branch_here yc X sq XD in
+          let a : T * C * Real.cosh yc ≤ s = steep_enough T k s C m X (Real.cosh yc) T0 hs hc k0 m0 ks sc sq XD low in
+          let same : e2 ≡ m = by_real m0 (reify reals) tt in
+          let wz : √ (𝟙 - e2 * deep α₀ yc) ≡ 𝟘 =
+                ap (λ (x : ℝ). √ x) (ap (λ (x : ℝ). 𝟙 - x * deep α₀ yc) same ∙ by_real br (reify reals) tt) ∙ Real.sqrt-zero in
+          ∣ (yc, ((y0, λ y p l. positive y yc p l a (below_before yc (m0, br) y p l),
+              ap (λ (x : ℝ). x * (s - T * C * Real.cosh yc) / deep α₀ yc) wz ∙ by_field (reify terms) tt), (m0, br))) ∣₁
+
+      mod _ (yc : ℝ) (first : First yc) (at_branch : 𝟘 < max e2 𝟘 × max e2 𝟘 * deep α₀ yc ≡ 𝟙) where
+        J_rises : (x y : ℝ) → 𝟘 ≤ x → x < y → y ≤ yc → J x < J y
+        J_rises x y x0 xy yb =
+            strictly_up J (dive e2 α₀ T) x y dive_continuous d_J xy
+              (λ σ a b. le_of_lt (first.1 σ (by_real （ x0 ， a ） (reify reals) tt) (by_real （ b ， yb ） (reify reals) tt)))
+              ∣ ((x + y) / # 2, (by_real xy (reify reals) tt, by_real xy (reify reals) tt,
+                  ne_of_gt (first.1 _ (by_real （ x0 ， xy ） (reify reals) tt) (by_real （ xy ， yb ） (reify reals) tt)))) ∣₁
+
+        at_up : (y : ℝ) → 𝟘 ≤ y → Below y → (G (cot α₀) e2 T (↑ℂ (up' y) * Complex.I)).im ≡ J y
+        unfolding height J
+        at_up y y0 h =
+            ap (λ (v : ℂ). (G (cot α₀) e2 T v).im) (sym (up_point (cot α₀) k0 (Real.sin α₀) hs un y)) ∙ height_is y y0 h
+
+        pub under : (v : ℝ) → ↑ℂ v * Complex.I ∈ Dom (cot α₀) e2 → 𝟘 < v → (G (cot α₀) e2 T (↑ℂ v * Complex.I)).im < J yc
+        under v m v0 =
+            obtain (onto_axis v v0 m) λ y hy.
+              let h = (below_dom y).1 (subst (λ (x : ℝ). ↑ℂ x * Complex.I ∈ Dom (cot α₀) e2) (sym hy.1) m) in
+              let y0 = le_of_lt hy.0 in
+              subst (λ (x : ℝ). (G (cot α₀) e2 T (↑ℂ x * Complex.I)).im < J yc) hy.1
+                (rw (at_up y y0 h) (J_rises y yc y0 (before yc first.0 at_branch y y0 h) le_rfl))
+
+        pub close : (x : ℝ) → x < J yc → ∃ λ (v : ℝ). 𝟘 ≤ v × ↑ℂ v * Complex.I ∈ Dom (cot α₀) e2 × x < (G (cot α₀) e2 T (↑ℂ v * Complex.I)).im
+        close x l =
+            let cont : Continuous J = Continuous.iff_ContinuousAt.1 λ y. HasDerivAt.continuous_at (d_J y) in
+            let M0 : 𝟘 < J yc = by_real （ J_rises 𝟘 yc le_rfl first.0 le_rfl ， J_zero ） (reify reals) tt in
+            let c = (max x 𝟘 + J yc) / # 2 in
+            let c0 : 𝟘 ≤ c = by_real M0 (reify reals) tt in
+            let c1 : c < J yc = by_real （ M0 ， l ） (reify reals) tt in
+            let c2 : x < c = by_real （ M0 ， l ） (reify reals) tt in
+            obtain (rises_through J 𝟘 yc c cont (le_of_lt first.0) (by_real （ J_zero ， c0 ） (reify reals) tt) (le_of_lt c1)) λ z hz.
+              let ne : z ≢ yc = λ e. by_real （ ap J e ， hz.2 ， c1 ） (reify reals) tt in
+              let h = below_before yc at_branch z hz.0 (by_real （ hz.1 ， ne ） (reify reals) tt) in
+              ∣ (up' z, (up_from (cot α₀) k0 (Real.sin α₀) hs un z hz.0, (below_dom z).0 h,
+                  by_real （ at_up z hz.0 h ， hz.2 ， c2 ） (reify reals) tt)) ∣₁

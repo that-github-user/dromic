@@ -1,0 +1,87 @@
+-- Points of the surface whose first coordinate is large lie in the discs over c = ∞.
+from crossings.Endholes use EndHole, ww_flat
+from crossings.Endpoles use EndPole, at_zero, far_small, top_deriv, ww_far
+unfoldable from crossings.Endpoles use wfar
+from crossings.Geom use Pt
+from crossings.Invert use flat, near_deriv
+from crossings.Model use Shape, qq
+from crossings.Solutions use out_of
+unfoldable from crossings.Solutions use Surface
+from crossings.Tail use sq_deriv'
+from mathlib.Algebra.Group.DivInvMonoid use inv-inv
+from mathlib.Algebra.GroupWithZero.NeZero use inv-ne-zero
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use mul-pos
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.Normed.Ring.Basic use norm-mul
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Prelude.Base use -◌, ap, ap₂, by_em, max, min, obtain, obtain₂, or_elim, or_inl, or_inr, suppose_not, sym, Ω, ∃, ◌*◌, ◌-◌, ◌/◌, ◌<◌, ◌⁻¹, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, field_simp, found, in_field, terms, ◌✕◌, ◌⨾◌
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use sub-const
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use mul
+
+-- body
+pub near_root : (u u₀ : ℂ) (δ : ℝ) → 𝟘 < δ → ‖ u * u - u₀ * u₀ ‖ < δ * δ → ‖ u - u₀ ‖ < δ ∨₁ ‖ u - - u₀ ‖ < δ
+near_root u u₀ δ d0 h =
+    by_em (‖ u - u₀ ‖ < δ) or_inl λ n. or_inr (suppose_not λ n'.
+      by_real （ h ， ap (λ (z : ℂ). ‖ z ‖) (let q : u * u - u₀ * u₀ ≡ (u - u₀) * (u - - u₀) = by_ring (reify terms) tt in q) ， norm-mul (u - u₀) (u - - u₀)
+        ， (let j : 𝟘 ≤ ‖ u - u₀ ‖ - δ = by_real n (reify reals) tt in j) ✕ (let j : 𝟘 ≤ ‖ u - - u₀ ‖ - δ = by_real n' (reify reals) tt in j)
+        ， d0 ✕ (let j : 𝟘 ≤ ‖ u - u₀ ‖ - δ = by_real n (reify reals) tt in j) ， d0 ✕ (let j : 𝟘 ≤ ‖ u - - u₀ ‖ - δ = by_real n' (reify reals) tt in j) ） (reify reals) tt)
+
+-- z = Ω x for a small x.
+abbrev pub Hit : (ℂ → Pt) → ℝ → Pt → Type 0
+Hit Ω η z = ∃ λ (x : ℂ). 𝟘 < ‖ x ‖ × ‖ x ‖ < η × Ω x ≡ z
+
+mod _ (M : Shape) where
+  -- N y is the square of a function of z = (c, v) that tends to ± u₀ for y = 1/c → 0.
+  either : (N : ℂ → ℂ) (N' u₀ : ℂ) → HasDerivAt N N' 𝟘 → u₀ * u₀ ≡ N 𝟘 → (δ : ℝ) → 𝟘 < δ → ∃ λ (B : ℝ). (c u : ℂ) → B < ‖ c ‖ → (c ≢ 𝟘 → u * u ≡ N (c ⁻¹)) → ‖ u - u₀ ‖ < δ ∨₁ ‖ u - - u₀ ‖ < δ
+  either N N' u₀ d h δ d0 =
+      obtain (near_deriv d (δ * δ) (mul-pos d0 d0)) λ r k.
+        ∣ (𝟙 / r, λ c u l e.
+          let f = far_small M r k.0 c l in
+          near_root u u₀ δ d0 (by_real （ k.1 (c ⁻¹) (by_real （ f.1 ， ap (λ (z : ℂ). ‖ z ‖) (let y = c ⁻¹ in let q : y - 𝟘 ≡ y = by_ring (reify terms) tt in q) ） (reify reals) tt)
+            ， ap₂ (λ (a b : ℂ). ‖ a - b ‖) (e f.0) h ） (reify reals) tt)) ∣₁
+
+  pub far_poles : {u₀ σ σ' : ℂ} {Ω Ω' : ℂ → Pt} → u₀ * u₀ ≡ ↑ℂ M.E * (↑ℂ M.k * ↑ℂ M.k) → EndPole M u₀ σ Ω → EndPole M (- u₀) σ' Ω' → (η : ℝ) → 𝟘 < η
+      → ∃ λ (B : ℝ). (z : Pt) → z ∈ Surface M → B < ‖ z.0 ‖ → Hit Ω η z ∨₁ Hit Ω' η z
+  far_poles {u₀} hu P P' η e0 =
+      obtain₂ (P.takes η e0) λ B₁ δ₁ t₁. obtain₂ (P'.takes η e0) λ B₂ δ₂ t₂.
+        let N : ℂ → ℂ = λ x. (x * x - 𝟙) * wfar M x in
+        obtain (either N _ u₀ (HasDerivAt.mul (HasDerivAt.sub-const 𝟙 (sq_deriv' M 𝟘)) (top_deriv M 𝟘)) (hu ∙ (let a = ↑ℂ M.E * (↑ℂ M.k * ↑ℂ M.k) in let q : a ≡ (𝟘 * 𝟘 - 𝟙) * - a = by_ring (reify terms) tt in q) ∙ ap (λ (z : ℂ). (𝟘 * 𝟘 - 𝟙) * z) (sym (at_zero M)))
+            (min δ₁ δ₂) (by_real （ t₁.0 ， t₂.0 ） (reify reals) tt)) λ B h.
+          ∣ (max B (max B₁ B₂), λ z mz l.
+              let y = z.0 ⁻¹ in
+              let yy : y ⁻¹ ≡ z.0 = inv-inv z.0 in
+              or_elim (h z.0 (z.1 * (y * y)) (by_real l (reify reals) tt) (λ nc.
+                    let ny : y ≢ 𝟘 = inv-ne-zero nc in
+                    (let v = z.1 in let q : v * (y * y) * (v * (y * y)) ≡ v * v * (y * y * (y * y)) = by_ring (reify terms) tt in q)
+                    ∙ ap (λ (o : ℂ). o * (y * y * (y * y))) ((out_of M mz).0 ∙ ap (qq M) (sym yy) ∙ ap (λ (o : ℂ). (𝟙 - y ⁻¹ * y ⁻¹) * o) (ww_far M y ny))
+                    ∙ (let w = wfar M y in let q : (𝟙 - y ⁻¹ * y ⁻¹) * (w * (y * y) ⁻¹) * (y * y * (y * y)) ≡ (y * y - 𝟙) * w = field_simp (in_field ℂ ⨾ ny) (reify terms) found tt in q)))
+                (λ a. or_inl (t₁.1 z mz (by_real l (reify reals) tt) (by_real a (reify reals) tt)))
+                (λ a. or_inr (t₂.1 z mz (by_real l (reify reals) tt) (by_real a (reify reals) tt)))) ∣₁
+
+  pub far_holes : ↑ℂ M.E ≡ 𝟘 → {u₀ : ℂ} {B B' : ℝ} {χ χ' : ℂ → Pt} {E E' : ℂ → ℂ} → u₀ * u₀ ≡ - 𝟙 → EndHole M u₀ B χ E → EndHole M (- u₀) B' χ' E' → (η : ℝ) → 𝟘 < η
+      → ∃ λ (B : ℝ). (z : Pt) → z ∈ Surface M → B < ‖ z.0 ‖ → Hit χ η z ∨₁ Hit χ' η z
+  far_holes flat {u₀} hu P P' η e0 =
+      obtain₂ (P.takes η e0) λ B₁ δ₁ t₁. obtain₂ (P'.takes η e0) λ B₂ δ₂ t₂.
+        let N : ℂ → ℂ = λ x. x * x - 𝟙 in
+        obtain (either N _ u₀ (HasDerivAt.sub-const 𝟙 (sq_deriv' M 𝟘)) (hu ∙ (let q : - 𝟙 ≡ 𝟘 * 𝟘 - 𝟙 {α = ℂ} = by_ring (reify terms) tt in q))
+            (min δ₁ δ₂) (by_real （ t₁.0 ， t₂.0 ） (reify reals) tt)) λ B h.
+          ∣ (max B (max B₁ B₂), λ z mz l.
+              let y = z.0 ⁻¹ in
+              let yy : y ⁻¹ ≡ z.0 = inv-inv z.0 in
+              or_elim (h z.0 (z.1 * y) (by_real l (reify reals) tt) (λ nc.
+                    let ny : y ≢ 𝟘 = inv-ne-zero nc in
+                    (let v = z.1 in let q : v * y * (v * y) ≡ v * v * (y * y) = by_ring (reify terms) tt in q)
+                    ∙ ap (λ (o : ℂ). o * (y * y)) ((out_of M mz).0 ∙ ap (qq M) (sym yy) ∙ ap (λ (o : ℂ). (𝟙 - y ⁻¹ * y ⁻¹) * o) (ww_flat M flat (y ⁻¹)))
+                    ∙ (let q : (𝟙 - y ⁻¹ * y ⁻¹) * 𝟙 * (y * y) ≡ y * y - 𝟙 = field_simp (in_field ℂ ⨾ ny) (reify terms) found tt in q)))
+                (λ a. or_inl (t₁.1 z mz (by_real l (reify reals) tt) (by_real a (reify reals) tt)))
+                (λ a. or_inr (t₂.1 z mz (by_real l (reify reals) tt) (by_real a (reify reals) tt)))) ∣₁

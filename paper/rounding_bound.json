@@ -1,0 +1,103 @@
+{
+ "approximations": {
+  "sine": {
+   "proved": 7.854349700132974e-18,
+   "declared": 1e-17
+  },
+  "cosine": {
+   "proved": 8.971184497104754e-18,
+   "declared": 1e-17
+  },
+  "sine_of_sum": {
+   "proved": 1.8837074752335638e-17,
+   "declared": 2e-17
+  },
+  "cosine_of_sum": {
+   "proved": 6.43315517671073e-17,
+   "declared": 7e-17
+  },
+  "arcsine": {
+   "proved": 2.7097059265241137e-17,
+   "declared": 3e-17
+  },
+  "excess": {
+   "proved": 1.9067099667321295e-17,
+   "declared": 2e-17
+  },
+  "inverse_root": {
+   "proved": 1.3269004654308942e-17,
+   "declared": 1.4e-17
+  },
+  "small_arcsine": {
+   "proved": 1.3065561440847483e-17,
+   "declared": 1.4e-17
+  },
+  "small_sine": {
+   "proved": 1.1860992e-21,
+   "declared": 1.2e-21
+  },
+  "small_versine": {
+   "proved": 1.482624e-16,
+   "declared": 1.5e-16
+  }
+ },
+ "constants": {
+  "count": 96,
+  "largest_relative_error": 3.405015246086714e-15
+ },
+ "audit": {
+  "pairs": 1000000,
+  "antipodal": 285427,
+  "cusps": 49372,
+  "outside": 0,
+  "lengths": {
+   "pairs": 5000,
+   "largest_error": 2.2641990183401325e-09,
+   "largest_share_of_bound": 0.9185109459801724
+  }
+ },
+ "start": {
+  "problems": 20000,
+  "largest_error": 0.8774837825639976
+ },
+ "cover": {
+  "limits": [
+   8.29e-09,
+   2.48e-15
+  ],
+  "first_boxes": 1370,
+  "regular": {
+   "boxes": 8135740,
+   "runs": 13618291,
+   "evaluations": 16273351,
+   "largest": 8.289999968969818e-09,
+   "relative": 2.4799997806110944e-15,
+   "open": 0,
+   "cpu_seconds": 836.7
+  },
+  "antipodal": {
+   "boxes": 31136,
+   "runs": 37288,
+   "evaluations": 62224,
+   "largest": 8.289999153793588e-09,
+   "relative": 4.747863694275949e-16,
+   "open": 0,
+   "cpu_seconds": 8.9
+  },
+  "cusps": {
+   "boxes": 135500,
+   "runs": 127381,
+   "evaluations": 270962,
+   "largest": 8.289715443095253e-09,
+   "relative": 4.154226302784942e-16,
+   "open": 0,
+   "cpu_seconds": 14.9
+  },
+  "threads": 32,
+  "seconds": 98.3
+ },
+ "processor": "Intel(R) Core(TM) i9-14900KF",
+ "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+ "bound": 8.49004e-09,
+ "relative_bound": 2.4900000000000002e-15
+}

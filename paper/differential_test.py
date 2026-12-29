@@ -1,4 +1,4 @@
-"""Independent differential, adversarial, and partition-free validation for dromic 0.7.0.
+"""Independent differential, adversarial, and partition-free validation.
 
 Zero code shared with ``dromic._rhumb_geodesic_intersect`` or ``dromic._geodesic_numpy``:
 - Geodesics come from ``pyproj.Geod`` (PROJ's C port of GeographicLib).
@@ -19,7 +19,8 @@ import random
 import sys
 import time
 from collections.abc import Callable
-from typing import Any
+from functools import partial
+from typing import Any, Literal
 
 import numpy as np
 import pyproj
@@ -1003,6 +1004,52 @@ def run_large_scale_differential(
 # ---------------------------------------------------------------------------
 
 
+# A geodesic and the start of loxodromes that wind more and more tightly, 10^-1 to 10^-13 degrees
+# from due West, and the arc length after which the next crossing is sought
+LADDER_GEODESIC = (-19.124257622960087, 73.15560724012218, 29.860449191054556)
+LADDER_LOXODROME = (25.882929273960553, -2.477167926174758)
+LADDER_FROM_M = 1_594_840.882976666
+LADDER_RUNGS = (1.0, 3.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 10.5, 11.0, 11.75, 12.0, 13.0)
+LADDER_WITHIN = 11.75
+"""The last rung with a list of crossings, whose first one is requested."""
+
+
+def ladder_times() -> list[dict[str, float | None]]:
+    """Shortest times in microseconds of single calls on every rung, for both versions."""
+    rows: list[dict[str, float | None]] = []
+    for rung in LADDER_RUNGS:
+        line = (*LADDER_GEODESIC, *LADDER_LOXODROME, -90.0 - 10.0 ** (-rung))
+        after = partial(dromic.geodesic_rhumb_intersect_next_scalar, *line, LADDER_FROM_M)
+        within = partial(
+            dromic.geodesic_rhumb_intersections_within,
+            *line,
+            LADDER_FROM_M + 1e5,
+            s_geod_min=LADDER_FROM_M,
+            max_hits=1,
+        )
+        row: dict[str, float | None] = {}
+        for name, call in (("next", after), ("within1", within)):
+            engines: tuple[tuple[Literal["rust", "numpy"], int], ...] = (
+                ("rust", 1000),
+                ("numpy", 25),
+            )
+            for engine, calls in engines:
+                key = f"{engine}_{name}_us"
+                row[key] = None
+                if name == "within1" and rung > LADDER_WITHIN:
+                    continue
+                with dromic.geodesic_backend(engine):
+                    call()
+                    spent = []
+                    for _ in range(calls):
+                        start = time.perf_counter()
+                        call()
+                        spent.append(time.perf_counter() - start)
+                row[key] = 1e6 * min(spent)
+        rows.append(row)
+    return rows
+
+
 def run_adversarial_suites(*, n_window_trials: int = 2_000) -> dict[str, Any]:
     """Run all adversarial edge-case suites against independent pyproj.Geod checks."""
     out: dict[str, Any] = {}
@@ -1016,8 +1063,9 @@ def run_adversarial_suites(*, n_window_trials: int = 2_000) -> dict[str, Any]:
     ]:
         geod_e = pyproj.Geod(a=a_e, f=f_e)
         rng = random.Random(1)
-        tried = missed_opt = empty = 0
+        tried = missed_opt = empty = beyond = 0
         max_j_diff_m = 0.0
+        e2 = f_e * (2.0 - f_e)
         for _ in range(n_window_trials):
             lat1 = rng.uniform(-85.0, 85.0)
             azi1 = rng.uniform(-180.0, 180.0)
@@ -1035,6 +1083,14 @@ def run_adversarial_suites(*, n_window_trials: int = 2_000) -> dict[str, Any]:
             if ref is None:
                 continue
             tried += 1
+            # A search within one revolution, from -pi to pi, does not contain this crossing
+            beta = math.atan((1.0 - f_e) * math.tan(math.radians(lat1)))
+            z = (math.sin(math.radians(azi1)) * math.cos(beta)) ** 2
+            speeds = [
+                math.sqrt(1.0 - e2 * (z + (1.0 - z) * math.cos(_PI * i / 32) ** 2))
+                for i in range(32)
+            ]
+            beyond += int(abs(ref["s_geod"]) > _PI * a_e * sum(speeds) / 32)
             if use_rust:
                 with dromic.geodesic_backend("rust"):
                     la, lo, sg, sr = dromic.geodesic_rhumb_intersect_scalar(
@@ -1057,6 +1113,7 @@ def run_adversarial_suites(*, n_window_trials: int = 2_000) -> dict[str, Any]:
             "tried": tried,
             "missed_optimum": missed_opt,
             "empty_returns": empty,
+            "beyond_one_revolution": beyond,
             "max_j_excess_m": max_j_diff_m,
         }
     out["window_edge_unbounded"] = window_results
@@ -1214,9 +1271,7 @@ def run_adversarial_suites(*, n_window_trials: int = 2_000) -> dict[str, Any]:
         for la_h in rs_la:
             if abs(float(la_h)) > 89.9:
                 pol_total_polar_hits += 1
-                _, _, pd = geod_wgs.inv(
-                    0.0, 90.0 if float(la_h) > 0.0 else -90.0, 0.0, float(la_h)
-                )
+                _, _, pd = geod_wgs.inv(0.0, 90.0 if float(la_h) > 0.0 else -90.0, 0.0, float(la_h))
                 pol_min_dist_m = min(pol_min_dist_m, float(pd))
 
         if i_p < pol_deep:
@@ -1704,11 +1759,7 @@ def run_adversarial_suites(*, n_window_trials: int = 2_000) -> dict[str, Any]:
                         f_t = math.asinh(ct / st) - e_wgs * math.atanh(e_wgs * ct) - abs_pk
                         df_t = -(1.0 - e2_wgs) / ((1.0 - e2_wgs * ct * ct) * st)
                         th -= f_t / df_t
-                    d_pole_k = (
-                        r_pole_wgs
-                        * th
-                        * (1.0 - 0.5 * (e2_wgs / (1.0 - e2_wgs)) * th * th)
-                    )
+                    d_pole_k = r_pole_wgs * th * (1.0 - 0.5 * (e2_wgs / (1.0 - e2_wgs)) * th * th)
                     if d_pole_k < pole_cutoff_m:
                         continue
                     uk_abs = quarter_m - d_pole_k
@@ -1758,9 +1809,7 @@ def run_adversarial_suites(*, n_window_trials: int = 2_000) -> dict[str, Any]:
     # 11. Tightly wound spiral `next` & `within(max_hits=1)` O(1) latency and accuracy suite:
     #     (a) Exact Case G/H extreme-azimuth ladder down to 10^-13 deg (12.7M crossings/m)
     #     (b) 1,000 randomized tight-spiral lines spanning eps in [10^-12, 10^-1] deg
-    g_gh = (-19.124257622960087, 73.15560724012218, 29.860449191054556)
-    r_gh = (25.882929273960553, -2.477167926174758)
-    s_min_gh = 1_594_840.882976666
+    g_gh, r_gh, s_min_gh = LADDER_GEODESIC, LADDER_LOXODROME, LADDER_FROM_M
     lo_gh0, _la_gh0, _ = geod_wgs.fwd(g_gh[1], g_gh[0], g_gh[2], s_min_gh)
     lam_gh0 = math.radians(float(lo_gh0))
     psi_r_gh = _psi_exact(math.radians(r_gh[0]), e2_wgs)
@@ -1786,21 +1835,11 @@ def run_adversarial_suites(*, n_window_trials: int = 2_000) -> dict[str, Any]:
             - sar_i * (_psi_exact(math.radians(float(la2_i)), e2_wgs) - psi_ri)
         ) / (_TAU * car_i)
 
-    def _median_us(fn: Any, reps: int = 25) -> float:
-        fn()
-        ts = []
-        for _ in range(reps):
-            t0_u = time.perf_counter()
-            fn()
-            ts.append((time.perf_counter() - t0_u) * 1e6)
-        ts.sort()
-        return ts[len(ts) // 2]
-
     ladder_rows: list[dict[str, Any]] = []
     ladder_skips = 0
     ladder_within_fail = 0
     ladder_parity_fail = 0
-    for x_exp in (1.0, 3.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 10.5, 11.0, 11.75, 12.0, 13.0):
+    for x_exp in LADDER_RUNGS:
         azr_gh = -90.0 - 10.0 ** (-x_exp)
         k0_l = _sheet_k_local(*g_gh, *r_gh, azr_gh, s_min_gh, s_min_gh, lam_gh0, psi_r_gh)
         ds_probe = 1e-2 if x_exp >= 9.0 else (10.0 if x_exp >= 6.0 else 5e5)
@@ -1824,51 +1863,29 @@ def run_adversarial_suites(*, n_window_trials: int = 2_000) -> dict[str, Any]:
         )
         with dromic.geodesic_backend("rust"):
             rs_nx = dromic.geodesic_rhumb_intersect_next_scalar(*g_gh, *r_gh, azr_gh, s_min_gh)
-            t_rs_nx = _median_us(
-                lambda _a=azr_gh: dromic.geodesic_rhumb_intersect_next_scalar(
-                    *g_gh, *r_gh, _a, s_min_gh
-                )
-            )
         with dromic.geodesic_backend("numpy"):
             py_nx = dromic.geodesic_rhumb_intersect_next_scalar(*g_gh, *r_gh, azr_gh, s_min_gh)
-            t_py_nx = _median_us(
-                lambda _a=azr_gh: dromic.geodesic_rhumb_intersect_next_scalar(
-                    *g_gh, *r_gh, _a, s_min_gh
-                ),
-                reps=11,
-            )
         err_rs_nm = abs(float(rs_nx[2]) - s_true_l) * 1e9
         err_py_nm = abs(float(py_nx[2]) - s_true_l) * 1e9
         skip_rs = round(
-            abs(_sheet_k_local(*g_gh, *r_gh, azr_gh, s_min_gh, float(rs_nx[2]), lam_gh0, psi_r_gh)
-                - kt_l)
+            abs(
+                _sheet_k_local(*g_gh, *r_gh, azr_gh, s_min_gh, float(rs_nx[2]), lam_gh0, psi_r_gh)
+                - kt_l
+            )
         )
         if skip_rs != 0 or err_rs_nm > 25.0 or err_py_nm > 25.0:
             ladder_skips += 1
         if abs(float(rs_nx[2]) - float(py_nx[2])) > 1e-6:
             ladder_parity_fail += 1
 
-        t_rs_w1: float | None = None
-        t_py_w1: float | None = None
-        if x_exp <= 11.75:
+        if x_exp <= LADDER_WITHIN:
             with dromic.geodesic_backend("rust"):
                 _, _, w_rs_sg, _ = dromic.geodesic_rhumb_intersections_within(
                     *g_gh, *r_gh, azr_gh, s_min_gh + 1e5, s_geod_min=s_min_gh, max_hits=1
                 )
-                t_rs_w1 = _median_us(
-                    lambda _a=azr_gh: dromic.geodesic_rhumb_intersections_within(
-                        *g_gh, *r_gh, _a, s_min_gh + 1e5, s_geod_min=s_min_gh, max_hits=1
-                    )
-                )
             with dromic.geodesic_backend("numpy"):
                 _, _, w_py_sg, _ = dromic.geodesic_rhumb_intersections_within(
                     *g_gh, *r_gh, azr_gh, s_min_gh + 1e5, s_geod_min=s_min_gh, max_hits=1
-                )
-                t_py_w1 = _median_us(
-                    lambda _a=azr_gh: dromic.geodesic_rhumb_intersections_within(
-                        *g_gh, *r_gh, _a, s_min_gh + 1e5, s_geod_min=s_min_gh, max_hits=1
-                    ),
-                    reps=11,
                 )
             if (
                 len(w_rs_sg) != 1
@@ -1885,12 +1902,10 @@ def run_adversarial_suites(*, n_window_trials: int = 2_000) -> dict[str, Any]:
                 "next_err_rust_nm": err_rs_nm,
                 "next_err_numpy_nm": err_py_nm,
                 "skipped_crossings": skip_rs,
-                "rust_next_us": t_rs_nx,
-                "numpy_next_us": t_py_nx,
-                "rust_within1_us": t_rs_w1,
-                "numpy_within1_us": t_py_w1,
             }
         )
+    for row, spent in zip(ladder_rows, ladder_times(), strict=True):
+        row.update(spent)
 
     rng_sp = random.Random(20261230)
     sp_n = 1_000
@@ -1938,9 +1953,10 @@ def run_adversarial_suites(*, n_window_trials: int = 2_000) -> dict[str, Any]:
                 s_geod_min=s_min_p,
                 max_hits=1,
             )
-        if not (math.isfinite(rs_p[2]) and math.isfinite(py_p[2])) or abs(
-            float(rs_p[2]) - float(py_p[2])
-        ) > 1e-4:
+        if (
+            not (math.isfinite(rs_p[2]) and math.isfinite(py_p[2]))
+            or abs(float(rs_p[2]) - float(py_p[2])) > 1e-4
+        ):
             sp_parity_fail += 1
         if len(wr_p) != len(wp_p) or (
             len(wr_p) == 1 and abs(float(wr_p[0]) - float(wp_p[0])) > 1e-4

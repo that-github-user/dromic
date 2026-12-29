@@ -1,0 +1,322 @@
+-- Theorem 37 (a) and (b) for a crossing that moves: from any place on its way, and from the first sample.
+from crossings.Bearing2 use still
+from crossings.Chord use root_le
+from crossings.Closing use close, hit
+from crossings.Crosspair use Level, arc_splits
+unfoldable from crossings.Crosspair use angle, gap, kappa, length₁, length₂, turn
+from crossings.Errors3 use reach
+unfoldable from crossings.Geodesicpair use g
+from crossings.Lengths use arc_length
+from crossings.Meeting use C₁, C₂, Meeting, S₁, S₂, c₀, q₀
+unfoldable from crossings.Meeting use ν₀
+from crossings.Moving use Moving, d₁, d₂
+unfoldable from crossings.Moving use moving
+from crossings.Nearcross use F, RA, RB, T₁, T₂, X₁, X₂, is_L₁, is_L₂, is_kappa, is_length₁, is_length₂, is_turn, is_Λ, is_μ, kappa0, over_kappa, qF, same_height, small
+from crossings.Paths use νν
+from crossings.Quality use quotient, steady
+from crossings.Region use good, half, half0, qu, qu0, qu1, reach_q, reach₀
+from crossings.Remainder use change, mean_value
+from crossings.Sides use sum₁
+from crossings.Swing use start₁, start₂
+unfoldable from crossings.Twopoints use b
+from crossings.Twosamples use remains, second_sample, step, step_small
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Group.DivInvMonoid use div-eq-mul-inv
+from mathlib.Algebra.GroupWithZero.Defs use mul-inv_cancel₀, mul_left_cancel₀
+from mathlib.Algebra.GroupWithZero.Units.Basic use div-mul_cancel₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_nonneg, abs_of_nonneg, abs_of_pos, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div_nonneg, mul_nonneg
+from mathlib.Algebra.Order.GroupWithZero.Defs use mul-le-mul
+from mathlib.Algebra.Order.Ring.Abs use abs-mul, abs-mul-abs_self
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use lt-or-ge, lt-or-gt_of_ne
+from mathlib.Order.Defs.PartialOrder use le_antisymm, le_of_lt, le_trans, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, obtain, or_elim, refl, subst, suppose_not, sym, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌⁻¹, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use ◌✕◌
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, id
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos
+
+-- body
+mod _ (M : Meeting) {e2 a : ℝ} (e0 : 𝟘 ≤ e2) (e1 : e2 ≤ # 6885 / # 1000000) (a0 : 𝟘 ≤ a) where
+  abbrev R : ℝ
+  R = reach₀ M
+
+  abbrev α : ℝ
+  α = M.α₁
+
+  abbrev β : ℝ
+  β = M.α₂
+
+  abbrev pub Y₁ : ℝ → ℝ
+  Y₁ = X₁ M e0 e1 a0
+
+  abbrev pub Y₂ : ℝ → ℝ
+  Y₂ = X₂ M e0 e1 a0
+
+  abbrev pub κ : ℝ → ℝ
+  κ t = kappa α β (Y₁ t) (Y₂ t)
+
+  -- the bound (a / 2) (|δ| / κ)³
+  abbrev pub cubed : ℝ → ℝ → ℝ
+  cubed δ k = a / # 2 * (∣ δ ∣ / k * (∣ δ ∣ / k) * (∣ δ ∣ / k))
+
+  -- A crossing whose longitude difference is larger by δ, and the errors of the two lengths
+  abbrev pub Found : ℝ → ℝ → ℝ → ℝ → Type 0
+  Found t δ E y =
+      Level α β (Y₁ y) (Y₂ y) × gap α β e2 (Y₁ y) (Y₂ y) ≡ gap α β e2 (Y₁ t) (Y₂ t) + δ
+        × ((p₁ : ℝ) → ∣ length₁ α β (Y₁ t) (Y₂ t) e2 a p₁ δ - arc_length a e2 α p₁ (Y₁ y) ∣ ≤ E)
+        × ((p₂ : ℝ) → ∣ length₂ α β (Y₁ t) (Y₂ t) e2 a p₂ δ - arc_length a e2 β p₂ (Y₂ y) ∣ ≤ E)
+
+  pub from_turn : (t δ : ℝ) → # 100 * ∣ δ ∣ ≤ κ t → - R ≤ t - # 10035 / # 10000 * ∣ δ ∣ → t + # 10035 / # 10000 * ∣ δ ∣ ≤ R
+      → ∃ λ (y : ℝ). ((- R ≤ y × y ≤ R) × ∣ y - t ∣ ≤ # 10035 / # 10000 * ∣ δ ∣) × Found t δ (cubed δ (κ t)) y
+  from_turn t δ s lA hB =
+      let H = # 10035 / # 10000 * ∣ δ ∣ in let H0 : 𝟘 ≤ H = by_real (abs_nonneg δ) (reify reals) tt in
+      let p : - R ≤ t = by_real （ lA ， H0 ） (reify reals) tt in let r : t ≤ R = by_real （ hB ， H0 ） (reify reals) tt in
+      let q = qu M in let q0 = qu0 M in let G = F M e0 e1 a0 in let S₁ = T₁ M e0 e1 a0 in let S₂ = T₂ M e0 e1 a0 in
+      let L = is_Λ M e0 e1 a0 in
+      -- 100 q |δ| ≤ |ν|
+      let s' : # 100 * (q * ∣ δ ∣) ≤ ∣ G.μ t ∣ =
+            let k : kappa α β (Y₁ t) (Y₂ t) * q ≡ ∣ G.μ t ∣ = ap (λ (x : ℝ). x * q) (is_kappa M e0 e1 a0 p r) ∙ div-mul_cancel₀ _ (ne_of_gt q0) in
+            by_real （ (let u : 𝟘 ≤ κ t - # 100 * ∣ δ ∣ = by_real s (reify reals) tt in u) ✕ le_of_lt q0 ， k ） (reify reals) tt in
+      obtain (hit S₁ e0 e1 q0 (qu1 M) a0 lA hB) λ y h.
+        let y0 : - R ≤ y = le_trans lA h.0.0 in let y1 : y ≤ R = le_trans h.0.1 hB in
+        let gapped : gap α β e2 (Y₁ y) (Y₂ y) ≡ gap α β e2 (Y₁ t) (Y₂ t) + δ = sym (L y) ∙ h.1 ∙ ap (λ (x : ℝ). x + δ) (L t) in
+        let bound : a / # 2 * (q * ∣ (G.μ t) ⁻¹ ∣ * ∣ δ ∣ * (q * ∣ (G.μ t) ⁻¹ ∣ * ∣ δ ∣) * (q * ∣ (G.μ t) ⁻¹ ∣ * ∣ δ ∣)) ≡ cubed δ (κ t) =
+              ap (λ (x : ℝ). a / # 2 * (x * x * x)) (sym (over_kappa M e0 e1 a0 p r δ)) in
+        let c₁ = close S₁ e0 e1 q0 (qu1 M) a0 lA hB s' y h.0.0 h.0.1 h.1 in
+        let c₂ = close S₂ e0 e1 q0 (qu1 M) a0 lA hB s' y h.0.0 h.0.1 h.1 in
+        let sm = small M e0 e1 a0 in
+        let l₁ : (p₁ : ℝ) → ∣ length₁ α β (Y₁ t) (Y₂ t) e2 a p₁ δ - arc_length a e2 α p₁ (Y₁ y) ∣ ≤ cubed δ (κ t) = λ p₁.
+              let e : length₁ α β (Y₁ t) (Y₂ t) e2 a p₁ δ - arc_length a e2 α p₁ (Y₁ y) ≡ reach S₁ (G.Λ t + δ) t - G.L₁ y =
+                    let u : length₁ α β (Y₁ t) (Y₂ t) e2 a p₁ δ - length₁ α β (Y₁ t) (Y₂ t) e2 a M.x₁ δ ≡ arc_length a e2 α p₁ (Y₁ t) - arc_length a e2 α M.x₁ (Y₁ t) = unfold length₁ in (by_real tt (reify reals) tt) in
+                    by_real （ u ， is_length₁ M e0 e1 a0 p r δ ， arc_splits sm M.n₁ a p₁ M.x₁ (Y₁ t) ， arc_splits sm M.n₁ a p₁ M.x₁ (Y₁ y) ， is_L₁ M e0 e1 a0 y ） (reify reals) tt in
+              subst (λ (x : ℝ). ∣ x ∣ ≤ cubed δ (κ t)) (sym e) (subst (λ (x : ℝ). ∣ reach S₁ (G.Λ t + δ) t - G.L₁ y ∣ ≤ x) bound c₁) in
+        let l₂ : (p₂ : ℝ) → ∣ length₂ α β (Y₁ t) (Y₂ t) e2 a p₂ δ - arc_length a e2 β p₂ (Y₂ y) ∣ ≤ cubed δ (κ t) = λ p₂.
+              let e : length₂ α β (Y₁ t) (Y₂ t) e2 a p₂ δ - arc_length a e2 β p₂ (Y₂ y) ≡ reach S₂ (G.Λ t + δ) t - G.L₂ y =
+                    let u : length₂ α β (Y₁ t) (Y₂ t) e2 a p₂ δ - length₂ α β (Y₁ t) (Y₂ t) e2 a M.x₂ δ ≡ arc_length a e2 β p₂ (Y₂ t) - arc_length a e2 β M.x₂ (Y₂ t) = unfold length₂ in (by_real tt (reify reals) tt) in
+                    by_real （ u ， is_length₂ M e0 e1 a0 p r δ ， arc_splits sm M.n₂ a p₂ M.x₂ (Y₂ t) ， arc_splits sm M.n₂ a p₂ M.x₂ (Y₂ y) ， is_L₂ M e0 e1 a0 y ） (reify reals) tt in
+              subst (λ (x : ℝ). ∣ x ∣ ≤ cubed δ (κ t)) (sym e) (subst (λ (x : ℝ). ∣ reach S₂ (G.Λ t + δ) t - G.L₂ y ∣ ≤ x) bound c₂) in
+        ∣ (y, (((y0, y1), by_real （ h.0.0 ， h.0.1 ） (reify reals) tt), (same_height M e0 e1 a0 y0 y1, gapped, l₁, l₂))) ∣₁
+
+  -- The longitude difference on the sphere grows by the turn.
+  pub on_sphere : {t : ℝ} → - R ≤ t → t ≤ R → gap α β 𝟘 (Y₁ t) (Y₂ t) ≡ gap α β 𝟘 M.x₁ M.x₂ + t
+  on_sphere {t} p r =
+      let RA' = RA M e0 e1 a0 in let RB' = RB M e0 e1 a0 in
+      let one : 𝟘 {α = ℝ} < 𝟙 = by_real tt (reify reals) tt in
+      let G = moving M (half0 M) RA' RB' (good M) one a in
+      let L : (x : ℝ) → G.Λ x ≡ gap α β 𝟘 (Y₁ x) (Y₂ x) = λ x. unfold moving gap in refl in
+      let d : (s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → HasDerivAt (λ (x : ℝ). G.Λ x - x) 𝟘 (s * t) = λ s s0 s1.
+            let i : - R ≤ s * t × s * t ≤ R =
+                  let z : 𝟘 ≤ 𝟙 - s = by_real s1 (reify reals) tt in
+                  (by_real （ s0 ✕ (let q : 𝟘 ≤ t + R = by_real p (reify reals) tt in q) ， z ✕ RB' ） (reify reals) tt, by_real （ s0 ✕ (let q : 𝟘 ≤ R - t = by_real r (reify reals) tt in q) ， z ✕ RB' ） (reify reals) tt) in
+            let w1 : G.w (s * t) ≡ 𝟙 =
+                  let k = G.ww i.0 i.1 in let k0 = G.w0 i.0 i.1 in
+                  le_antisymm (root_le _ _ (by_real tt (reify reals) tt) (by_real k (reify reals) tt)) (root_le _ _ (le_of_lt k0) (by_real k (reify reals) tt)) in
+            HasDerivAt.congr_deriv (HasDerivAt.sub (G.dΛ i.0 i.1) (HasDerivAt.id (s * t))) (by_real w1 (reify reals) tt) in
+      let e = still (λ x. G.Λ x - x) t d in
+      let e₁ : Y₁ 𝟘 ≡ M.x₁ = start₁ (S₁ M) (C₁ M) (S₂ M) (C₂ M) (c₀ M) (q₀ M) (half M) M.x₁ M.x₂ (half0 M) in
+      let e₂ : Y₂ 𝟘 ≡ M.x₂ = start₂ (S₁ M) (C₁ M) (S₂ M) (C₂ M) (c₀ M) (q₀ M) (half M) M.x₁ M.x₂ (half0 M) in
+      by_real （ e ， L t ， L 𝟘 ， ap₂ (λ (x y : ℝ). gap α β 𝟘 x y) e₁ e₂ ） (reify reals) tt
+
+  -- While the turn is at most κ / 30, both arcs change by less than 1/20.
+  mod _ {t v : ℝ} (pt : - R ≤ t) (rt : t ≤ R) (pv : - R ≤ t + v) (rv : t + v ≤ R) (sv : # 30 * ∣ v ∣ ≤ κ t) where
+    abbrev G : Moving e2 a (- R) R
+    G = F M e0 e1 a0
+
+    abbrev q : ℝ
+    q = qu M
+
+    within : (s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → - R ≤ t + s * v × t + s * v ≤ R
+    within s a b =
+        let z : 𝟘 ≤ 𝟙 - s = by_real b (reify reals) tt in
+        (by_real （ a ✕ (let u : 𝟘 ≤ t + v + R = by_real pv (reify reals) tt in u) ， z ✕ (let u : 𝟘 ≤ t + R = by_real pt (reify reals) tt in u) ） (reify reals) tt,
+         by_real （ a ✕ (let u : 𝟘 ≤ R - (t + v) = by_real rv (reify reals) tt in u) ， z ✕ (let u : 𝟘 ≤ R - t = by_real rt (reify reals) tt in u) ） (reify reals) tt)
+
+    qv : # 30 * (q * ∣ v ∣) ≤ ∣ G.μ t ∣
+    qv =
+        let k : κ t * q ≡ ∣ G.μ t ∣ = ap (λ (x : ℝ). x * q) (is_kappa M e0 e1 a0 pt rt) ∙ div-mul_cancel₀ _ (ne_of_gt (qu0 M)) in
+        by_real （ (let u : 𝟘 ≤ κ t - # 30 * ∣ v ∣ = by_real sv (reify reals) tt in u) ✕ le_of_lt (qu0 M) ， k ） (reify reals) tt
+
+    abbrev ρ : ℝ
+    ρ = q * ∣ (G.μ t) ⁻¹ ∣
+
+    ρ0 : 𝟘 ≤ ρ
+    ρ0 = mul_nonneg (le_of_lt (qu0 M)) (abs_nonneg _)
+
+    ρv : ρ * ∣ v ∣ ≤ 𝟙 / # 30
+    ρv =
+        let one : ∣ G.μ t ∣ * ∣ (G.μ t) ⁻¹ ∣ ≡ 𝟙 = sym (abs-mul _ _) ∙ ap ∣◌∣ (mul-inv_cancel₀ (G.ne pt rt)) ∙ abs_of_pos (by_real tt (reify reals) tt) in
+        by_real （ (let u : 𝟘 ≤ ∣ G.μ t ∣ - # 30 * (q * ∣ v ∣) = by_real qv (reify reals) tt in u) ✕ abs_nonneg ((G.μ t) ⁻¹) ， one ） (reify reals) tt
+
+    -- q / |ν| grows at most by the factor 30 / 29 on the way.
+    slowly : (s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → q * ∣ (G.μ (t + s * v)) ⁻¹ ∣ ≤ # 30 / # 29 * ρ
+    slowly s a b =
+        let i = within s a b in let n = ∣ G.μ (t + s * v) ∣ in let m = ∣ G.μ t ∣ in
+        let e : ∣ t + s * v - t ∣ ≤ ∣ v ∣ =
+              by_real （ ap ∣◌∣ (let u : t + s * v - t ≡ s * v = by_real tt (reify reals) tt in u) ， abs-mul s v ， ap (λ (z : ℝ). z * ∣ v ∣) (abs_of_nonneg a) ， (let u : 𝟘 ≤ 𝟙 - s = by_real b (reify reals) tt in u) ✕ abs_nonneg v ） (reify reals) tt in
+        let st = steady (T₁ M e0 e1 a0) e0 e1 (qu0 M) (qu1 M) a0 t (t + s * v) pt rt i.0 i.1 in
+        let low : # 29 / # 30 * m ≤ n = by_real （ st ， qv ， le_of_lt (qu0 M) ✕ (let u : 𝟘 ≤ ∣ v ∣ - ∣ t + s * v - t ∣ = by_real e (reify reals) tt in u) ） (reify reals) tt in
+        by_real (quotient (T₁ M e0 e1 a0) e0 e1 (qu0 M) (qu1 M) a0 (# 29 / # 30) t (t + s * v) (by_real tt (reify reals) tt) pt rt i.0 i.1 low) (reify reals) tt
+
+    -- g² ≤ 2 q²
+    sides : (s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → ∣ G.g₁ (t + s * v) ∣ ≤ # 14143 / # 10000 * q × ∣ G.g₂ (t + s * v) ∣ ≤ # 14143 / # 10000 * q
+    sides s a b =
+        let i = within s a b in let k = sum₁ G (qF M e0 e1 a0) i.0 i.1 in let x = G.g₁ (t + s * v) in let y = G.g₂ (t + s * v) in let z = G.s (t + s * v) in
+        let sq : (w : ℝ) → 𝟘 ≤ w * w = λ w. by_real tt (reify reals) tt in
+        let B0 : 𝟘 ≤ # 14143 / # 10000 * q = by_real (qu0 M) (reify reals) tt in
+        (root_le _ _ B0 (by_real （ abs-mul-abs_self x ， k ， sq y ， sq z ， sq q ） (reify reals) tt), root_le _ _ B0 (by_real （ abs-mul-abs_self y ， k ， sq x ， sq z ， sq q ） (reify reals) tt))
+
+    -- the speed g / ν of the arcs
+    speeds : (g : ℝ) (s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → ∣ g ∣ ≤ # 14143 / # 10000 * q → ∣ g * (G.μ (t + s * v)) ⁻¹ ∣ ≤ # 14632 / # 10000 * ρ
+    speeds g s a b h =
+        by_real （ abs-mul g ((G.μ (t + s * v)) ⁻¹) ， (let u : 𝟘 ≤ # 14143 / # 10000 * q - ∣ g ∣ = by_real h (reify reals) tt in u) ✕ abs_nonneg ((G.μ (t + s * v)) ⁻¹) ， slowly s a b ， ρ0 ） (reify reals) tt
+
+    end : {y y' : ℝ} → ∣ y' - y ∣ ≤ # 14632 / # 10000 * ρ * ∣ v ∣ → ∣ y' - y ∣ ≤ 𝟙 / # 20
+    end h = by_real （ h ， ρv ） (reify reals) tt
+
+    pub nearby₁ : ∣ Y₁ (t + v) - Y₁ t ∣ ≤ 𝟙 / # 20
+    nearby₁ =
+        end (change Y₁ (λ x. C₂ M * Real.cos (Y₂ x) * (νν M (half0 M) x) ⁻¹) t v (# 14632 / # 10000 * ρ)
+          (λ s a b. let i = within s a b in d₁ M (half0 M) (RA M e0 e1 a0) (RB M e0 e1 a0) (good M) i.0 i.1)
+          (λ s a b. unfold moving in (speeds (G.g₂ (t + s * v)) s a b (sides s a b).1)))
+
+    pub nearby₂ : ∣ Y₂ (t + v) - Y₂ t ∣ ≤ 𝟙 / # 20
+    nearby₂ =
+        end (change Y₂ (λ x. C₁ M * Real.cos (Y₁ x) * (νν M (half0 M) x) ⁻¹) t v (# 14632 / # 10000 * ρ)
+          (λ s a b. let i = within s a b in d₂ M (half0 M) (RA M e0 e1 a0) (RB M e0 e1 a0) (good M) i.0 i.1)
+          (λ s a b. unfold moving in (speeds (G.g₁ (t + s * v)) s a b (sides s a b).0)))
+
+  -- From a first sample at the turn t with |Γ| ≤ κ / 32 to the second one, and to the crossing.
+  abbrev pub δ₂ : ℝ → ℝ → ℝ
+  δ₂ t Γ = let v = turn α β (Y₁ t) (Y₂ t) e2 Γ in gap α β e2 (Y₁ t) (Y₂ t) + Γ - gap α β e2 (Y₁ (t + v)) (Y₂ (t + v))
+
+  mod _ {t Γ : ℝ} (s : # 32 * ∣ Γ ∣ ≤ κ t) (lA : - R ≤ t - # 11 / # 10 * ∣ Γ ∣) (hB : t + # 11 / # 10 * ∣ Γ ∣ ≤ R) where
+    abbrev G' : Moving e2 a (- R) R
+    G' = F M e0 e1 a0
+
+    abbrev V : ℝ
+    V = turn α β (Y₁ t) (Y₂ t) e2 Γ
+
+    pub t0 : - R ≤ t
+    t0 = by_real （ lA ， abs_nonneg Γ ） (reify reals) tt
+
+    pub t1 : t ≤ R
+    t1 = by_real （ hB ， abs_nonneg Γ ） (reify reals) tt
+
+    is_V : step (T₁ M e0 e1 a0) Γ t ≡ V
+    is_V = is_turn M e0 e1 a0 t0 t1 Γ
+
+    s' : # 32 * (qu M * ∣ Γ ∣) ≤ ∣ G'.μ t ∣
+    s' =
+        let k : κ t * qu M ≡ ∣ G'.μ t ∣ = ap (λ (x : ℝ). x * qu M) (is_kappa M e0 e1 a0 t0 t1) ∙ div-mul_cancel₀ _ (ne_of_gt (qu0 M)) in
+        by_real （ (let u : 𝟘 ≤ κ t - # 32 * ∣ Γ ∣ = by_real s (reify reals) tt in u) ✕ le_of_lt (qu0 M) ， k ） (reify reals) tt
+
+    pub V_small : ∣ V ∣ ≤ # 10036 / # 10000 * ∣ Γ ∣
+    V_small = subst (λ (x : ℝ). ∣ x ∣ ≤ # 10036 / # 10000 * ∣ Γ ∣) is_V (step_small (T₁ M e0 e1 a0) e0 e1 (qu0 M) (qu1 M) a0 t0 t1 Γ s')
+
+    pub V0 : - R ≤ t + V
+    V0 = by_real （ lA ， V_small ， abs_nonneg Γ ） (reify reals) tt
+
+    pub V1 : t + V ≤ R
+    V1 = by_real （ hB ， V_small ， abs_nonneg Γ ） (reify reals) tt
+
+    is_δ : G'.Λ t + Γ - G'.Λ (t + step (T₁ M e0 e1 a0) Γ t) ≡ δ₂ t Γ
+    is_δ = ap₂ (λ (x y : ℝ). x + Γ - y) (is_Λ M e0 e1 a0 t) (ap (λ (x : ℝ). G'.Λ (t + x)) is_V ∙ is_Λ M e0 e1 a0 (t + V))
+
+    in0 : - R ≤ t + step (T₁ M e0 e1 a0) Γ t
+    in0 = subst (λ (x : ℝ). - R ≤ t + x) (sym is_V) V0
+
+    in1 : t + step (T₁ M e0 e1 a0) Γ t ≤ R
+    in1 = subst (λ (x : ℝ). t + x ≤ R) (sym is_V) V1
+
+    pub δ_tiny : ∣ δ₂ t Γ ∣ ≤ # 121760 / # 100000000000 * ∣ Γ ∣
+    δ_tiny = subst (λ (x : ℝ). ∣ x ∣ ≤ # 121760 / # 100000000000 * ∣ Γ ∣) is_δ (remains (T₁ M e0 e1 a0) e0 e1 (qu0 M) (qu1 M) a0 t0 t1 Γ s' in0 in1)
+
+    -- |δ| ≤ 4e-8 κ at the second sample
+    pub δ_κ : # 25100000 * ∣ δ₂ t Γ ∣ ≤ κ (t + V)
+    δ_κ =
+        let b : # 25100000 * (qu M * ∣ δ₂ t Γ ∣) ≤ ∣ G'.μ (t + V) ∣ =
+              subst (λ (x : ℝ). # 25100000 * (qu M * ∣ δ₂ t Γ ∣) ≤ ∣ G'.μ (t + x) ∣) is_V
+                (subst (λ (x : ℝ). # 25100000 * (qu M * ∣ x ∣) ≤ ∣ G'.μ (t + step (T₁ M e0 e1 a0) Γ t) ∣) is_δ
+                  (second_sample (T₁ M e0 e1 a0) e0 e1 (qu0 M) (qu1 M) a0 t0 t1 Γ s' in0 in1)) in
+        let k : κ (t + V) * qu M ≡ ∣ G'.μ (t + V) ∣ = ap (λ (x : ℝ). x * qu M) (is_kappa M e0 e1 a0 V0 V1) ∙ div-mul_cancel₀ _ (ne_of_gt (qu0 M)) in
+        or_elim (lt-or-ge (κ (t + V)) (# 25100000 * ∣ δ₂ t Γ ∣))
+          (λ l. by_real （ b ， k ， (let u : 𝟘 < # 25100000 * ∣ δ₂ t Γ ∣ - κ (t + V) = by_real l (reify reals) tt in u) ✕ qu0 M ） (reify reals) tt) (λ l. l)
+
+    pub from_first : ∃ λ (y : ℝ). (- R ≤ y × y ≤ R) × Found (t + V) (δ₂ t Γ) (a * (# 32 / # 1000000000000000000000000)) y
+    from_first =
+        let d = δ₂ t Γ in let k = κ (t + V) in let k0 : 𝟘 < k = kappa0 M e0 e1 a0 V0 V1 in
+        let D0 = abs_nonneg d in
+        obtain (from_turn (t + V) d (by_real （ δ_κ ， D0 ） (reify reals) tt) (by_real （ lA ， V_small ， δ_tiny ， abs_nonneg Γ ） (reify reals) tt) (by_real （ hB ， V_small ， δ_tiny ， abs_nonneg Γ ） (reify reals) tt)) λ y h.
+          let z = ∣ d ∣ / k in
+          let zk : z * k ≡ ∣ d ∣ = div-mul_cancel₀ _ (ne_of_gt k0) in
+          let z0 : 𝟘 ≤ z = div_nonneg D0 (le_of_lt k0) in
+          let z1 : z ≤ 𝟙 / # 25000000 =
+                or_elim (lt-or-ge (𝟙 / # 25000000) z)
+                  (λ l. by_real （ zk ， δ_κ ， (let u : 𝟘 < z - 𝟙 / # 25000000 = by_real l (reify reals) tt in u) ✕ k0 ） (reify reals) tt) (λ l. l) in
+          let w : 𝟘 {α = ℝ} ≤ 𝟙 / # 25000000 = by_real tt (reify reals) tt in
+          let z3 : z * z * z ≤ 𝟙 / # 25000000 * (𝟙 / # 25000000) * (𝟙 / # 25000000) = mul-le-mul (mul-le-mul z1 z1 z0 w) z1 z0 (mul_nonneg w w) in
+          let c : cubed d k ≤ a * (# 32 / # 1000000000000000000000000) =
+                by_real (a0 ✕ (let u : 𝟘 ≤ 𝟙 / # 25000000 * (𝟙 / # 25000000) * (𝟙 / # 25000000) - z * z * z = by_real z3 (reify reals) tt in u)) (reify reals) tt in
+          ∣ (y, (h.0.0, (h.1.0, h.1.1, (λ p₁. le_trans (h.1.2 p₁) c), (λ p₂. le_trans (h.1.3 p₂) c)))) ∣₁
+
+  -- the start of the family
+  pub at0₁ : Y₁ 𝟘 ≡ M.x₁
+  at0₁ = start₁ (S₁ M) (C₁ M) (S₂ M) (C₂ M) (c₀ M) (q₀ M) (half M) M.x₁ M.x₂ (half0 M)
+
+  pub at0₂ : Y₂ 𝟘 ≡ M.x₂
+  at0₂ = start₂ (S₁ M) (C₁ M) (S₂ M) (C₂ M) (c₀ M) (q₀ M) (half M) M.x₁ M.x₂ (half0 M)
+
+  -- R = κ / 10
+  pub R_is : # 10 * R ≡ κ 𝟘
+  R_is =
+      let G = F M e0 e1 a0 in let q = qu M in let q0 : q ≢ 𝟘 = ne_of_gt (qu0 M) in
+      let m : ∣ G.μ 𝟘 ∣ ≡ ∣ ν₀ M ∣ = ap ∣◌∣ (is_μ M e0 e1 a0 (RA M e0 e1 a0) (RB M e0 e1 a0) ∙ ap₂ (λ (x y : ℝ). angle α β x y) at0₁ at0₂ ∙ unfold angle ν₀ in (div-eq-mul-inv _ _)) in
+      let k = is_kappa M e0 e1 a0 (RA M e0 e1 a0) (RB M e0 e1 a0) in
+      mul_left_cancel₀ q0 (by_real （ reach_q M ， m ， ap (λ (x : ℝ). q * x) k ， div-mul_cancel₀ ∣ G.μ 𝟘 ∣ q0 ） (reify reals) tt)
+
+  -- κ changes at most by the turn, and the longitude difference at most by the turn.
+  pub κ_steady : {t : ℝ} → - R ≤ t → t ≤ R → κ 𝟘 - ∣ t ∣ ≤ κ t
+  κ_steady {t} p r =
+      let G = F M e0 e1 a0 in let q = qu M in let q0 = qu0 M in let ra = RA M e0 e1 a0 in let rb = RB M e0 e1 a0 in
+      let st = steady (T₁ M e0 e1 a0) e0 e1 q0 (qu1 M) a0 𝟘 t ra rb p r in
+      let k₀ : κ 𝟘 * q ≡ ∣ G.μ 𝟘 ∣ = ap (λ (x : ℝ). x * q) (is_kappa M e0 e1 a0 ra rb) ∙ div-mul_cancel₀ _ (ne_of_gt q0) in
+      let k : κ t * q ≡ ∣ G.μ t ∣ = ap (λ (x : ℝ). x * q) (is_kappa M e0 e1 a0 p r) ∙ div-mul_cancel₀ _ (ne_of_gt q0) in
+      let e : ∣ t - 𝟘 ∣ ≡ ∣ t ∣ = by_real tt (reify reals) tt in
+      or_elim (lt-or-ge (κ t) (κ 𝟘 - ∣ t ∣))
+        (λ l. by_real （ st ， k₀ ， k ， ap (λ (x : ℝ). q * x) e ， (let u : 𝟘 < κ 𝟘 - ∣ t ∣ - κ t = by_real l (reify reals) tt in u) ✕ q0 ） (reify reals) tt) (λ l. l)
+
+  pub gap_steady : {t : ℝ} → - R ≤ t → t ≤ R → ∣ gap α β e2 (Y₁ t) (Y₂ t) - gap α β e2 (Y₁ 𝟘) (Y₂ 𝟘) ∣ ≤ ∣ t ∣
+  gap_steady {t} p r =
+      let G = F M e0 e1 a0 in let L = is_Λ M e0 e1 a0 in let rb = RB M e0 e1 a0 in
+      let i : (s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → - R ≤ 𝟘 + s * t × 𝟘 + s * t ≤ R = λ s s0 s1.
+            let z : 𝟘 ≤ 𝟙 - s = by_real s1 (reify reals) tt in
+            (by_real （ s0 ✕ (let q : 𝟘 ≤ t + R = by_real p (reify reals) tt in q) ， z ✕ rb ） (reify reals) tt, by_real （ s0 ✕ (let q : 𝟘 ≤ R - t = by_real r (reify reals) tt in q) ， z ✕ rb ） (reify reals) tt) in
+      let w : (s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → ∣ G.w (𝟘 + s * t) ∣ ≤ 𝟙 = λ s s0 s1.
+            let x = 𝟘 + s * t in let j = i s s0 s1 in let k = G.ww j.0 j.1 in let k0 = G.w0 j.0 j.1 in
+            let d : 𝟘 ≤ 𝟙 - G.s x * G.s x = by_real （ G.rim₁ j.0 j.1 ， (let u : 𝟘 ≤ G.σ₁ * G.σ₁ = by_real tt (reify reals) tt in u) ， (let u : 𝟘 ≤ G.g₁ x * G.g₁ x = by_real tt (reify reals) tt in u) ） (reify reals) tt in
+            by_real （ abs_of_pos k0 ， root_le (G.w x) 𝟙 (by_real tt (reify reals) tt) (by_real （ k ， e0 ✕ d ） (reify reals) tt) ） (reify reals) tt in
+      let c = change G.Λ G.w 𝟘 t 𝟙 (λ s s0 s1. let j = i s s0 s1 in G.dΛ j.0 j.1) w in
+      let e : 𝟘 + t ≡ t = by_real tt (reify reals) tt in
+      let v : G.Λ (𝟘 + t) - G.Λ 𝟘 ≡ gap α β e2 (Y₁ t) (Y₂ t) - gap α β e2 (Y₁ 𝟘) (Y₂ 𝟘) = by_real （ ap G.Λ e ， L t ， L 𝟘 ） (reify reals) tt in
+      let c' : ∣ gap α β e2 (Y₁ t) (Y₂ t) - gap α β e2 (Y₁ 𝟘) (Y₂ 𝟘) ∣ ≤ 𝟙 * ∣ t ∣ = subst (λ (x : ℝ). ∣ x ∣ ≤ 𝟙 * ∣ t ∣) v c in
+      by_real c' (reify reals) tt
+
+  -- The longitude difference takes each value only once.
+  pub once : {y : ℝ} → - R ≤ y → y ≤ R → gap α β e2 (Y₁ y) (Y₂ y) ≡ gap α β e2 (Y₁ 𝟘) (Y₂ 𝟘) → y ≡ 𝟘
+  once {y} p r e =
+      let G = F M e0 e1 a0 in let L = is_Λ M e0 e1 a0 in let e' : G.Λ y ≡ G.Λ 𝟘 = L y ∙ e ∙ sym (L 𝟘) in
+      suppose_not λ n. or_elim (lt-or-gt_of_ne n)
+        (λ l. obtain (mean_value G.Λ G.w y 𝟘 l (λ t u v. G.dΛ (le_trans p u) (le_trans v (RB M e0 e1 a0)))) λ c k.
+          by_real （ k.1 ， e' ， G.w0 (le_trans p (le_of_lt k.0.0)) (le_trans (le_of_lt k.0.1) (RB M e0 e1 a0)) ✕ (let u : 𝟘 < 𝟘 - y = by_real l (reify reals) tt in u) ） (reify reals) tt)
+        (λ l. obtain (mean_value G.Λ G.w 𝟘 y l (λ t u v. G.dΛ (le_trans (RA M e0 e1 a0) u) (le_trans v r))) λ c k.
+          by_real （ k.1 ， e' ， G.w0 (le_trans (RA M e0 e1 a0) (le_of_lt k.0.0)) (le_trans (le_of_lt k.0.1) r) ✕ (let u : 𝟘 < y - 𝟘 = by_real l (reify reals) tt in u) ） (reify reals) tt)

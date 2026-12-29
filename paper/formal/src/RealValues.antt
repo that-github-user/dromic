@@ -1,0 +1,339 @@
+-- Theorem 7 in the variable σ: the domain Δ and the function τ on it.
+from crossings.Cubic use Q, Same, same_zero
+from crossings.Slope use seg, seg_continuous, seg_start, seg_end, near_open, near_both, near_weaken, open_of_near
+from crossings.Select use near_comp
+from crossings.Rising use rising
+from crossings.Primitive use prim, prim_deriv
+from crossings.Strip use Dom, dom_open
+from crossings.Longitude use Λ, Λ_conj, ψ, ψ_conj, axis, down, dΛ, dψ
+from crossings.Axes use G, gap
+from crossings.Turning use turning_small
+from crossings.Area use Wide, wide_open, wide_bounds, wide_low, area_real
+from crossings.Uniform use Solves, uniform_large, uniform_small, uniform_limit
+from crossings.Curves use lon, iso
+from crossings.Arc use Arc, ω, ω_conj, arc_open, arc_real, dω, ω_sign
+from crossings.Revolution use at, on_axis, within, before_half, from_start, cot, cot_pos, cot_unit, lon_is, iso_is
+from crossings.Critical use turning_real, turning_imag, up, up_point, up_from
+from crossings.Tangency use dive, First, J, height, height_is, below_dom, first_above, first_low, under, close
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Star.Basic use conj
+from mathlib.Analysis.Analytic.Basic use AnalyticAt
+from mathlib.Analysis.Calculus.FDeriv.Defs use DifferentiableAt
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use ◌∘◌, （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use Set, ◌''◌
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use ∫⟨◌⋯◌⟩
+from mathlib.Order.Defs.PartialOrder use le_of_lt, le_rfl, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, by_em, in_and, max, obtain, or_elim, or_inl, or_inr, out_and, refl, subst, suppose_not, sym, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≡◌, ◌≤◌, ⟦◌⟧, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Casts use push_cast
+from mathlib.SolverAdapter.Shut use marked
+from mathlib.SolverAdapter.Steps.Sets use in_subset, out_subset
+from mathlib.Topology.Connected.Basic use IsConnected, IsPreconnected, connected_component_in, connected_component_in-eq, connected_component_in-subset
+from mathlib.Topology.Defs.Basic use Continuous, IsOpen
+mod AnalyticAt where
+  pub from mathlib.Analysis.Analytic.Constructions.AnalyticAt use const, mul, sub
+mod Complex where
+  pub from mathlib.Analysis.Complex.Basic.Complex use Continuous-of_real
+  pub from mathlib.Basic.Complex.Basic.Complex use I, conj-im
+mod Continuous where
+  pub from mathlib.Topology.ContinuousOn.Continuous use continuous_on
+mod DifferentiableAt where
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableAt use differentiable_within_at
+  pub from mathlib.Analysis.Calculus.FDeriv.Comp.DifferentiableAt use comp
+mod DifferentiableOn where
+  pub from mathlib.Analysis.Calculus.FDeriv.Defs.DifferentiableOn use fold
+  pub from mathlib.Analysis.Complex.CauchyIntegral.DifferentiableOn use analytic_at
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use continuous_at, differentiable_at
+mod IsConnected where
+  pub from mathlib.Topology.Connected.Basic.IsConnected use connected_component_in_iff
+mod IsOpen where
+  pub from mathlib.Topology.Connected.LocallyConnected.IsOpen use connected_component_in
+  pub from mathlib.Topology.Neighborhoods.IsOpen use mem-nhds
+mod IsPreconnected where
+  pub from mathlib.Topology.Connected.Basic.IsPreconnected use image, subset-connected_component_in
+  pub from mathlib.Topology.Order.IntermediateValue.IsPreconnected use icc, ioo
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cosh, cosh-pos, cosh-zero, sin
+  pub from mathlib.Analysis.SpecialFunctions.Arcosh.Real use arcosh, arcosh_nonneg, cosh-arcosh
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use pi-pos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp.Real use cosh-lt-cosh
+mod Set where
+  pub from mathlib.Data.Set.Defs.Set use of_pred
+  pub from mathlib.Data.Set.Operations.Set use mem-image, mem-image_of_mem, mem-of_pred
+  pub from mathlib.Order.Interval.Set.Defs.Set use Icc, Ioo, mem-Icc, mem-Ioo
+
+-- body
+same_trans : {a b c : ℝ} → Same a b → Same b c → Same a c
+same_trans {a} {b} {c} h l =
+    or_elim h
+      (λ p. or_elim l
+        (λ q.
+          let b0 : b ≢ 𝟘 = λ e. by_real （ p ， ap (λ (x : ℝ). a * x) e ） (reify reals) tt in
+          or_inl (suppose_not λ n.
+            let m : 𝟘 ≤ - (a * c) = by_real n (reify reals) tt in
+            by_real （ p ✕ q ， m ✕ square b ） (reify reals) tt))
+        λ z. absurd (by_real （ p ， ap (λ (x : ℝ). a * x) z.0 ） (reify reals) tt))
+      λ z. or_inr (z.0, same_zero l z.1)
+
+same_height : (M N a b : ℝ) → 𝟘 < M → 𝟘 ≤ a → 𝟘 ≤ b → N - M * Real.cosh a ^ₙ 2 ≡ 𝟘 → N - M * Real.cosh b ^ₙ 2 ≡ 𝟘 → a ≡ b
+same_height M N a b M0 a0 b0 e f =
+    let not_less : (a b : ℝ) → 𝟘 ≤ a → 𝟘 ≤ b → N - M * Real.cosh a ^ₙ 2 ≡ 𝟘 → N - M * Real.cosh b ^ₙ 2 ≡ 𝟘 → ¬ (a < b) = λ a b a0 b0 e f l.
+          let k : Real.cosh a < Real.cosh b = Real.cosh-lt-cosh.1 (by_real （ a0 ， l ） (reify reals) tt) in
+          let c : 𝟘 < Real.cosh b - Real.cosh a = by_real k (reify reals) tt in
+          let d : 𝟘 < Real.cosh b + Real.cosh a = by_real （ Real.cosh-pos a ， Real.cosh-pos b ） (reify reals) tt in
+          by_real （ e ， f ， M0 ✕ (c ✕ d) ） (reify reals) tt in
+    by_real （ not_less a b a0 b0 e f ， not_less b a b0 a0 f e ） (reify reals) tt
+
+mod _ {α₀ : ℝ} (hs : 𝟘 < Real.sin α₀) (hc : 𝟘 < Real.cos α₀) {e2 : ℝ} (he : e2 < 𝟙) where
+  abbrev k0 : 𝟘 < cot α₀
+  k0 = cot_pos hs hc
+
+  abbrev o : ℂ → ℂ
+  o = ω (cot α₀) (Real.sin α₀)
+
+  abbrev S : Set ℂ
+  S = Wide (cot α₀) e2 k0 he
+
+  Pre : Set ℂ
+  Pre = Set.of_pred λ (σ : ℂ). (σ ∈ᵖ Arc (cot α₀)) ∧ᵖ (o σ ∈ᵖ S)
+
+  in_pre : {σ : ℂ} → σ ∈ Pre ↔ σ ∈ Arc (cot α₀) × o σ ∈ S
+  unfolding Pre
+  in_pre = (λ m. out_and (Set.mem-of_pred.0 m), λ h. Set.mem-of_pred.1 (in_and h.0 h.1))
+
+  pre_open : IsOpen Pre
+  pre_open = open_of_near λ σ m.
+      let h = in_pre.0 m in
+      near_weaken (λ u n. in_pre.1 n)
+        (near_both (near_open (arc_open (cot α₀) k0) h.0)
+          (near_comp {P = λ v. v ∈ S} o (HasDerivAt.continuous_at (dω (cot α₀) k0 (Real.sin α₀) hs (cot_unit hs hc) σ h.0))
+            (near_open (wide_open (cot α₀) e2 k0 he) h.1)))
+
+  pre_real : (x : ℝ) → ∣ x ∣ < # 3 / # 2 * π → ↑ℂ x ∈ Pre
+  pre_real x h =
+      in_pre.1 (arc_real (cot α₀) k0 x,
+        subst (λ (v : ℂ). v ∈ S) (sym (on_axis (cot α₀) k0 (Real.sin α₀) hs (cot_unit hs hc) x))
+          (wide_low (cot α₀) e2 k0 he _ (area_real (cot α₀) e2 k0 he _ (within (cot α₀) k0 (Real.sin α₀) hs (cot_unit hs hc) x h))))
+
+  -- The domain of the theorem.
+  pub Δ : Set ℂ
+  Δ = connected_component_in Pre (↑ℂ 𝟘)
+
+  delta_in : {σ : ℂ} → σ ∈ Δ → σ ∈ Arc (cot α₀) × o σ ∈ S
+  unfolding Δ
+  delta_in m = in_pre.0 (out_subset (connected_component_in-subset Pre (↑ℂ 𝟘)) _ m)
+
+  pub delta_open : IsOpen Δ
+  unfolding Δ
+  delta_open = IsOpen.connected_component_in pre_open
+
+  zero_pre : ↑ℂ 𝟘 ∈ Pre
+  zero_pre = pre_real 𝟘 (by_real Real.pi-pos (reify reals) tt)
+
+  pub delta_connected : IsConnected Δ
+  unfolding Δ
+  delta_connected = IsConnected.connected_component_in_iff.1 zero_pre
+
+  -- A curve in Pre through 0 lies in Δ.
+  along_curve : (f : ℝ → ℂ) (I : Set ℝ) → Continuous f → IsPreconnected I → (t₀ : ℝ) → t₀ ∈ I → f t₀ ≡ ↑ℂ 𝟘
+      → ((t : ℝ) → t ∈ I → f t ∈ Pre) → (t : ℝ) → t ∈ I → f t ∈ Δ
+  unfolding Δ
+  along_curve f I c p t₀ m₀ e all t m =
+      out_subset
+        (IsPreconnected.subset-connected_component_in (IsPreconnected.image p f (Continuous.continuous_on c))
+          (subst (λ (v : ℂ). v ∈ f '' I) e (Set.mem-image_of_mem f m₀))
+          (in_subset λ v hv. obtain ((Set.mem-image _ _ _).0 hv) λ u hu. subst (λ (x : ℂ). x ∈ Pre) hu.1 (all u hu.0)))
+        _ (Set.mem-image_of_mem f m)
+
+  pub delta_real : (x : ℝ) → ∣ x ∣ < # 3 / # 2 * π → ↑ℂ x ∈ Δ
+  delta_real x h =
+      let pp = Real.pi-pos in
+      along_curve ↑ℂ◌ (Set.Ioo (- (# 3 / # 2 * π)) (# 3 / # 2 * π)) Complex.Continuous-of_real IsPreconnected.ioo 𝟘
+        (Set.mem-Ioo.1 (by_real pp (reify reals) tt, by_real pp (reify reals) tt)) refl
+        (λ t m. let i = Set.mem-Ioo.0 m in pre_real t (by_real （ i.0 ， i.1 ） (reify reals) tt))
+        x (Set.mem-Ioo.1 (by_real h (reify reals) tt, by_real h (reify reals) tt))
+
+  -- A point above or below a real point of Δ lies in Δ if the segment between them lies in Pre.
+  pub delta_vertical : (σ : ℂ) → ∣ σ.re ∣ < # 3 / # 2 * π
+      → ((t : ℝ) → 𝟘 ≤ t → t ≤ 𝟙 → seg (↑ℂ σ.re) σ t ∈ Arc (cot α₀) × o (seg (↑ℂ σ.re) σ t) ∈ S) → σ ∈ Δ
+  unfolding Δ
+  delta_vertical σ h all =
+      let a = ↑ℂ σ.re in
+      let c = connected_component_in-eq (delta_real σ.re h) in
+      let f : ℝ → ℂ = seg a σ in
+      let I = Set.Icc 𝟘 𝟙 in
+      let z : 𝟘 ∈ I = Set.mem-Icc.1 (le_rfl, by_real tt (reify reals) tt) in
+      let y : 𝟙 ∈ I = Set.mem-Icc.1 (by_real tt (reify reals) tt, le_rfl) in
+      let k = out_subset
+            (IsPreconnected.subset-connected_component_in
+              (IsPreconnected.image IsPreconnected.icc f (Continuous.continuous_on (seg_continuous a σ)))
+              (subst (λ (v : ℂ). v ∈ f '' I) (seg_start a σ) (Set.mem-image_of_mem f z))
+              (in_subset λ v hv. obtain ((Set.mem-image _ _ _).0 hv) λ u hu.
+                let i = Set.mem-Icc.0 hu.0 in subst (λ (x : ℂ). x ∈ Pre) hu.1 (in_pre.1 (all u i.0 i.1))))
+            _ (Set.mem-image_of_mem f y) in
+      subst (λ (v : ℂ). v ∈ connected_component_in Pre (↑ℂ 𝟘)) (seg_end a σ)
+        (subst (λ (K : Set ℂ). f 𝟙 ∈ K) (sym c) k)
+
+  -- What the theorem says about Y.
+  abbrev pub RealOnly : (ℂ → ℂ) → Type 0
+  RealOnly Y =
+      ((σ : ℂ) → σ ∈ Δ → AnalyticAt ℂ Y σ) × ((σ : ℂ) → σ ∈ Δ → Same σ.im (Y σ).im)
+        × ((x y : ℝ) → - (# 3 / # 2 * π) < x → x < y → y < # 3 / # 2 * π → (Y (↑ℂ x)).re < (Y (↑ℂ y)).re)
+
+  through_ω : (F : ℂ → ℂ) → ((v : ℂ) → v ∈ S → DifferentiableAt ℂ F v) → (σ : ℂ) → σ ∈ Δ → DifferentiableAt ℂ (F ∘ o) σ
+  through_ω F d σ m =
+      let h = delta_in m in
+      DifferentiableAt.comp σ (d _ h.1) (HasDerivAt.differentiable_at (dω (cot α₀) k0 (Real.sin α₀) hs (cot_unit hs hc) σ h.0))
+
+  analytic : (Y : ℂ → ℂ) → ((σ : ℂ) → σ ∈ Δ → DifferentiableAt ℂ Y σ) → (σ : ℂ) → σ ∈ Δ → AnalyticAt ℂ Y σ
+  analytic Y d σ m =
+      DifferentiableOn.analytic_at (DifferentiableOn.fold λ w k. DifferentiableAt.differentiable_within_at (d w k)) (IsOpen.mem-nhds delta_open m)
+
+  transport : (F : ℂ → ℂ) → ((v : ℂ) → v ∈ S → DifferentiableAt ℂ F v) → ((v : ℂ) → v ∈ S → Same v.im (F v).im) → RealOnly (F ∘ o)
+  transport F d s =
+      let d' = through_ω F d in
+      let s' : (σ : ℂ) → σ ∈ Δ → Same σ.im ((F ∘ o) σ).im = λ σ m.
+            let h = delta_in m in
+            same_trans (ω_sign (cot α₀) k0 (Real.sin α₀) hs (cot_unit hs hc) σ h.0) (s _ h.1) in
+      (analytic (F ∘ o) d', s', λ x y x0 xy y0. rising (F ∘ o) delta_open d' s' x y xy
+        λ t t0 t1. delta_real t (by_real （ t0 ， t1 ， x0 ， y0 ） (reify reals) tt))
+
+  -- The analytic continuations of the longitude and of the isometric latitude.
+  pub L : ℂ → ℂ
+  L σ = Λ (cot α₀) e2 (o σ)
+
+  pub P : ℂ → ℂ
+  P σ = ψ (cot α₀) e2 (o σ)
+
+  pub L_analytic : (σ : ℂ) → σ ∈ Δ → AnalyticAt ℂ L σ
+  unfolding L
+  L_analytic = analytic L (through_ω (Λ (cot α₀) e2) λ v m. HasDerivAt.differentiable_at (dΛ (cot α₀) e2 k0 he v (wide_bounds (cot α₀) e2 k0 he v m).0))
+
+  pub P_analytic : (σ : ℂ) → σ ∈ Δ → AnalyticAt ℂ P σ
+  unfolding P
+  P_analytic = analytic P (through_ω (ψ (cot α₀) e2) λ v m. HasDerivAt.differentiable_at (dψ (cot α₀) e2 k0 he v (wide_bounds (cot α₀) e2 k0 he v m).0))
+
+  -- The same for every primitive of a function on the domain of Λ and ψ.
+  pub primitive_analytic : (g : ℂ → ℂ) → ((v : ℂ) → v ∈ Dom (cot α₀) e2 → DifferentiableAt ℂ g v) → (σ : ℂ) → σ ∈ Δ → AnalyticAt ℂ (prim g ∘ o) σ
+  primitive_analytic g d = analytic (prim g ∘ o) (through_ω (prim g) λ v m.
+      HasDerivAt.differentiable_at (prim_deriv (dom_open (cot α₀) e2 k0 he) (axis (cot α₀) e2 k0 he) (down (cot α₀) e2 k0 he) d v
+        (wide_bounds (cot α₀) e2 k0 he v m).0))
+
+  pub L_real : (x : ℝ) → L (↑ℂ x) ≡ ↑ℂ (lon e2 α₀ x)
+  unfolding L
+  L_real = lon_is hs hc he
+
+  pub P_real : (x : ℝ) → P (↑ℂ x) ≡ ↑ℂ (iso e2 α₀ x)
+  unfolding P
+  P_real = iso_is hs hc he
+
+  mod _ (T : ℝ) where
+    -- The analytic continuation of the crossing function.
+    pub continued : ℂ → ℂ
+    continued σ = L σ - ↑ℂ T * P σ
+
+    is_G : (σ : ℂ) → G (cot α₀) e2 T (o σ) ≡ continued σ
+    unfolding G continued L P
+    is_G σ = refl
+
+    pub continued_analytic : (σ : ℂ) → σ ∈ Δ → AnalyticAt ℂ continued σ
+    unfolding continued
+    continued_analytic σ m = AnalyticAt.sub (L_analytic σ m) (AnalyticAt.mul AnalyticAt.const (P_analytic σ m))
+
+    -- Its imaginary part, and its values at conjugate points.
+    pub continued_im : (σ : ℂ) → (continued σ).im ≡ (Λ (cot α₀) e2 (o σ)).im - T * (ψ (cot α₀) e2 (o σ)).im
+    unfolding continued L P
+    continued_im σ = simp complex_simps (by_real tt (reify reals) tt)
+
+    pub conj_im : (σ : ℂ) → σ ∈ Δ → (Λ (cot α₀) e2 (o (⟦ conj ℂ ⟧ σ))).im - T * (ψ (cot α₀) e2 (o (⟦ conj ℂ ⟧ σ))).im ≡ - (continued σ).im
+    conj_im σ m =
+        let h = delta_in m in
+        let d = (wide_bounds (cot α₀) e2 k0 he _ h.1).0 in
+        let e = ω_conj (cot α₀) k0 (Real.sin α₀) hs (cot_unit hs hc) σ h.0 in
+        let a : (Λ (cot α₀) e2 (o (⟦ conj ℂ ⟧ σ))).im ≡ - (Λ (cot α₀) e2 (o σ)).im =
+              ap (λ (v : ℂ). (Λ (cot α₀) e2 v).im) e ∙ ap (λ (v : ℂ). v.im) (Λ_conj (cot α₀) e2 k0 he (o σ) d) ∙ Complex.conj-im _ in
+        let b : (ψ (cot α₀) e2 (o (⟦ conj ℂ ⟧ σ))).im ≡ - (ψ (cot α₀) e2 (o σ)).im =
+              ap (λ (v : ℂ). (ψ (cot α₀) e2 v).im) e ∙ ap (λ (v : ℂ). v.im) (ψ_conj (cot α₀) e2 k0 he (o σ) d) ∙ Complex.conj-im _ in
+        by_real （ a ， ap (λ (x : ℝ). T * x) b ， continued_im σ ） (reify reals) tt
+
+    pub continued_real : (x : ℝ) → continued (↑ℂ x) ≡ ↑ℂ (lon e2 α₀ x - T * iso e2 α₀ x)
+    unfolding continued
+    continued_real x =
+        ap₂ (λ (u v : ℂ). u - ↑ℂ T * v) (L_real x) (P_real x) ∙ marked (simp push_cast refl)
+
+    mod _ (T0 : 𝟘 < T) where
+      -- The solution of the cubic equation in the variable σ.
+      solution : (z : ℝ) (τ : ℂ → ℂ) → Solves (cot α₀) e2 T k0 he T0 z τ
+          → RealOnly (τ ∘ o) × ((σ : ℂ) → σ ∈ Δ → Q z ((τ ∘ o) σ) ≡ continued σ)
+      solution z τ h =
+          (transport τ h.1 (λ v m. (h.0 v m).2), λ σ m. (h.0 _ (delta_in m).1).0 ∙ is_G σ)
+
+      pub steep : (x : ℝ) → 𝟘 ≤ x → x < π / # 2 → T * cot α₀ * Real.cos x ≡ 𝟙
+          → ∃ λ (p : ℝ). ∃ λ (Y : ℂ → ℂ). (𝟘 ≤ p × # 2 / # 3 * p ^ₙ 3 ≡ - (lon e2 α₀ x - T * iso e2 α₀ x))
+              × RealOnly Y × ((σ : ℂ) → σ ∈ Δ → Q (p ^ₙ 2) (Y σ) ≡ continued σ)
+      unfolding gap
+      steep x x0 x1 h =
+          let u = cot_unit hs hc in
+          let a = at (cot α₀) k0 (Real.sin α₀) hs u x in
+          obtain (uniform_large (cot α₀) e2 T k0 he T0 a (from_start (cot α₀) k0 (Real.sin α₀) hs u x x0)
+              (before_half (cot α₀) k0 (Real.sin α₀) hs u x x0 x1) (turning_real (cot α₀) k0 (Real.sin α₀) hs u (T * cot α₀) x h)) λ p hp.
+            obtain hp λ τ hτ.
+              let e : (G (cot α₀) e2 T (↑ℂ a)).re ≡ lon e2 α₀ x - T * iso e2 α₀ x =
+                    ap (λ (v : ℂ). (G (cot α₀) e2 T v).re) (sym (on_axis (cot α₀) k0 (Real.sin α₀) hs u x))
+                      ∙ ap (λ (v : ℂ). v.re) (is_G (↑ℂ x) ∙ continued_real x) in
+              let k = solution (p ^ₙ 2) τ hτ.1 in
+              ∣ (p, ∣ (τ ∘ o, ((hτ.0.0, hτ.0.1 ∙ ap (λ (y : ℝ). - y) e), k.0, k.1)) ∣₁) ∣₁
+
+      -- For ρ < 1 the number η_c is the integral of the paper up to the first zero y_c of its integrand.
+      pub gentle : T * cot α₀ < 𝟙
+          → ∃ λ (yc : ℝ). ∃ λ (p : ℝ). ∃ λ (Y : ℂ → ℂ). First hs hc he T T0 yc
+              × (𝟘 ≤ p × # 2 / # 3 * p ^ₙ 3 ≡ ∫⟨ 𝟘 ⋯ yc ⟩ (dive e2 α₀ T))
+              × RealOnly Y × ((σ : ℂ) → σ ∈ Δ → Q (- p ^ₙ 2) (Y σ) ≡ continued σ)
+      unfolding gap height J
+      gentle t1 =
+          let u = cot_unit hs hc in
+          let k = cot α₀ in
+          let t0 : 𝟘 < T * k = by_real (T0 ✕ k0) (reify reals) tt in
+          by_em (max e2 𝟘 * (k * k) < (T * k) ^ₙ 2 * (k * k + 𝟙 - max e2 𝟘))
+            (λ l.
+              let level = 𝟙 / (T * k) in
+              let le : (T * k) * level ≡ 𝟙 = field_simp (in_field ℝ ⨾ ne_of_gt t0) (reify terms) found tt in
+              let l1 : 𝟙 < level = suppose_not λ n.
+                    let a : 𝟘 ≤ 𝟙 - level = by_real n (reify reals) tt in
+                    by_real （ le ， t1 ， a ✕ t0 ） (reify reals) tt in
+              let y = Real.arcosh level in
+              let ch : Real.cosh y ≡ level = Real.cosh-arcosh (le_of_lt l1) in
+              let y0 : 𝟘 < y = by_em (y ≡ 𝟘)
+                    (λ i. absurd (by_real （ l1 ， sym ch ∙ ap Real.cosh i ∙ Real.cosh-zero ） (reify reals) tt))
+                    λ i. by_real （ Real.arcosh_nonneg (le_of_lt l1) ， i ） (reify reals) tt in
+              let h : T * k * Real.cosh y ≡ 𝟙 = ap (λ (x : ℝ). T * k * x) ch ∙ le in
+              let v = up k k0 (Real.sin α₀) hs u y in
+              let flat = turning_imag k k0 (Real.sin α₀) hs u (T * k) y h in
+              let v0 = up_from k k0 (Real.sin α₀) hs u y (le_of_lt y0) in
+              obtain (turning_small k e2 T k0 he T0 t1 l) λ q hq.
+                let e : q ≡ v = same_height ((T * k) ^ₙ 2 + k * k) (𝟙 + k * k) q v (by_real （ k0 ✕ k0 ， square (T * k) ） (reify reals) tt) (le_of_lt hq.0) v0 hq.2 flat in
+                let vp : 𝟘 < v = subst (λ (x : ℝ). 𝟘 < x) e hq.0 in
+                let m : ↑ℂ v * Complex.I ∈ Dom k e2 = subst (λ (x : ℝ). ↑ℂ x * Complex.I ∈ Dom k e2) e hq.1 in
+                let below = (below_dom hs hc he y).1 m in
+                obtain (uniform_small k e2 T k0 he T0 v vp m flat) λ p hp.
+                  obtain hp λ τ hτ.
+                    let s = solution (- p ^ₙ 2) τ hτ.1 in
+                    let c = ap (λ (x : ℂ). (G k e2 T x).im) (sym (up_point k k0 (Real.sin α₀) hs u y)) ∙ height_is hs hc he T T0 y (le_of_lt y0) below in
+                    ∣ (y, ∣ (p, ∣ (τ ∘ o, (first_above hs hc he T T0 y y0 h below, (hτ.0.0, hτ.0.1 ∙ c), s.0, s.1)) ∣₁) ∣₁) ∣₁)
+            λ n.
+              let low : (T * k) ^ₙ 2 * (k * k + 𝟙 - max e2 𝟘) ≤ max e2 𝟘 * (k * k) = by_real n (reify reals) tt in
+              obtain (first_low hs hc he T T0 low) λ yc hy.
+                obtain (uniform_limit k e2 T k0 he T0 low _ (under hs hc he T T0 yc hy.0 hy.1) (close hs hc he T T0 yc hy.0 hy.1)) λ p hp.
+                  obtain hp λ τ hτ.
+                    let s = solution (- p ^ₙ 2) τ hτ.1 in
+                    ∣ (yc, ∣ (p, ∣ (τ ∘ o, (hy.0, hτ.0, s.0, s.1)) ∣₁) ∣₁) ∣₁

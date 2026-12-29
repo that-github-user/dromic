@@ -1,0 +1,208 @@
+-- The surface is connected. A property R of its points that does not change nearby is followed over the plane of the first coordinate c: along
+-- the segment from c = 0 to the branch point c = -1, where the two sheets meet, back again, and then along the ray from 0 to an arbitrary point.
+from crossings.Capture use near_root
+from crossings.Chart use Curve
+from crossings.Compactness use square_root
+from crossings.Compass use dir
+from crossings.Endholes use ww_flat
+from crossings.Fourpoints use two_roots
+from crossings.Geom use Pt
+unfoldable from crossings.Geom use Close
+from crossings.Invert use near_deriv
+from crossings.Model use Shape, bb, bb_deriv, dd, dd_deriv, one_ne, qq, qq_deriv, ww, ww_deriv
+from crossings.Polediscs use close_of
+from crossings.Runner use push
+from crossings.Solutions use into, nonzero_near, out_of
+unfoldable from crossings.Solutions use Surface
+from crossings.Spread use spread
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero
+from mathlib.Algebra.GroupWithZero.Defs use mul-eq-zero
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs-neg, abs_nonneg, abs_of_nonneg, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos, mul-pos
+from mathlib.Analysis.Normed.Group.Basic use norm-add-le, norm-neg, norm-zero, norm_nonneg
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.Normed.Ring.Basic use norm-mul
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_eq, le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, Mere, ap, ap₂, by_em, min, obtain, or_elim, refl, subst, sym, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, field_simp, found, in_field, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Casts use push_cast
+from mathlib.SolverAdapter.Shut use marked
+mod Complex where
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm-I, norm_real
+  pub from mathlib.Basic.Complex.Basic.Complex use I
+mod Real where
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+
+-- body
+there : (t : ℝ) → ↑ℂ (- t) ≡ 𝟘 + ↑ℂ t * (- 𝟙 - 𝟘)
+there t = marked (simp push_cast (let x = ↑ℂ t in let q : - x ≡ 𝟘 + x * (- 𝟙 - 𝟘) = by_ring (reify terms) tt in q))
+
+back : (t : ℝ) → ↑ℂ (- (𝟙 - t)) ≡ - 𝟙 + ↑ℂ t * (𝟘 - - 𝟙)
+back t = marked (simp push_cast (let x = ↑ℂ t in let q : - (𝟙 - x) ≡ - 𝟙 + x * (𝟘 - - 𝟙) = by_ring (reify terms) tt in q))
+
+diff : (a d : ℂ) (u t : ℝ) → a + ↑ℂ u * d - (a + ↑ℂ t * d) ≡ ↑ℂ (u - t) * d
+diff a d u t = marked (simp push_cast (let x = ↑ℂ u in let y = ↑ℂ t in let q : a + x * d - (a + y * d) ≡ (x - y) * d = by_ring (reify terms) tt in q))
+
+nudge : (x h : ℝ) → 𝟘 < h → ∃ λ (a : ℝ). ∣ a ∣ ≤ h × (x + a ≡ 𝟘 → ⊥)
+nudge x h h0 =
+    by_em (𝟘 ≤ x)
+      (λ l. ∣ (h, (le_of_eq (abs_of_nonneg (le_of_lt h0)), λ e. by_real （ e ， l ， h0 ） (reify reals) tt)) ∣₁)
+      (λ n. ∣ (- h, (le_of_eq (abs-neg h ∙ abs_of_nonneg (le_of_lt h0)), λ e. by_real （ e ， n ， h0 ） (reify reals) tt)) ∣₁)
+
+dir_norm : (a b h : ℝ) → ∣ a ∣ ≤ h → ∣ b ∣ ≤ h → ‖ dir a b ‖ ≤ h + h
+dir_norm a b h la lb =
+    by_real （ norm-add-le (↑ℂ a) (↑ℂ b * Complex.I) ， Complex.norm_real a ∙ Real.norm-eq-abs a ， norm-mul (↑ℂ b) Complex.I ∙ ap₂ (λ (x y : ℝ). x * y) (Complex.norm_real b ∙ Real.norm-eq-abs b) Complex.norm-I ∙ (let x = ∣ b ∣ in let q : x * 𝟙 ≡ x = by_ring (reify terms) tt in q) ， la ， lb ） (reify reals) tt
+
+zero_point : (c : ℂ) → ↑ℂ 𝟘 * c ≡ ↑ℂ (- 𝟘)
+zero_point c = marked (simp push_cast (let q : 𝟘 * c ≡ - 𝟘 = by_ring (reify terms) tt in q))
+
+mod _ (M : Shape) where
+  abbrev Good : ℂ → Type 0
+  Good c = ww M c ≢ 𝟘 × bb M c ≢ 𝟘 × dd M c ≢ 𝟘
+
+  real_ne : (r : ℝ) → 𝟘 < r → ↑ℂ r ≢ 𝟘
+  real_ne r r0 e = ne_of_gt r0 (ap (λ (z : ℂ). z.re) e)
+
+  -- The segment from 0 to -1.
+  real_good : (t : ℝ) → 𝟘 ≤ t → t ≤ 𝟙 → Good (↑ℂ (- t))
+  real_good t t0 t1 =
+      let D = M.s * M.s + M.k * M.k * (t * t) in
+      let s2 = mul-pos M.s0 M.s0 in let k2 = mul-pos M.k0 M.k0 in
+      let tt' : t * t ≤ 𝟙 = by_real （ t0 ✕ (let j : 𝟘 ≤ 𝟙 - t = by_real t1 (reify reals) tt in j) ， t1 ） (reify reals) tt in
+      let D0 : 𝟘 < D = by_real （ s2 ， (le_of_lt k2) ✕ (t0 ✕ t0) ） (reify reals) tt in
+      let D1 : D ≤ 𝟙 = by_real （ M.one ， k2 ✕ (let j : 𝟘 ≤ 𝟙 - t * t = by_real tt' (reify reals) tt in j) ） (reify reals) tt in
+      let W0 : 𝟘 < 𝟙 - M.E * D = by_real （ D1 ， D0 ✕ (let j : 𝟘 < 𝟙 - M.E = by_real M.E1 (reify reals) tt in j) ） (reify reals) tt in
+      let ed : dd M (↑ℂ (- t)) ≡ ↑ℂ D = marked (simp push_cast (let s = ↑ℂ M.s in let k = ↑ℂ M.k in let x = ↑ℂ t in let q : s * s + k * k * (- x * - x) ≡ s * s + k * k * (x * x) = by_ring (reify terms) tt in q)) in
+      let ew : ww M (↑ℂ (- t)) ≡ ↑ℂ (𝟙 - M.E * D) = ap (λ (z : ℂ). 𝟙 - ↑ℂ M.E * z) ed ∙ marked (simp push_cast refl) in
+      let eb : bb M (↑ℂ (- t)) ≡ ↑ℂ (𝟙 + M.ρ * t) = marked (simp push_cast (let r = ↑ℂ M.ρ in let x = ↑ℂ t in let q : 𝟙 - r * - x ≡ 𝟙 + r * x = by_ring (reify terms) tt in q)) in
+      (subst (λ (z : ℂ). z ≢ 𝟘) (sym ew) (real_ne _ W0), subst (λ (z : ℂ). z ≢ 𝟘) (sym eb) (real_ne _ (by_real ((le_of_lt M.ρ0) ✕ t0) (reify reals) tt)), subst (λ (z : ℂ). z ≢ 𝟘) (sym ed) (real_ne _ D0))
+
+  -- The ray to a point off the axes.
+  ray_good : (c : ℂ) → (c.re ≡ 𝟘 → ⊥) → (c.im ≡ 𝟘 → ⊥) → (t : ℝ) → 𝟘 ≤ t → t ≤ 𝟙 → Good (↑ℂ t * c)
+  ray_good c nx ny t t0 t1 =
+      by_em (t ≡ 𝟘)
+        (λ e. subst Good (sym (ap (λ (r : ℝ). ↑ℂ r * c) e ∙ zero_point c)) (real_good 𝟘 (by_real tt (reify reals) tt) (by_real tt (reify reals) tt)))
+        (λ nt.
+          let x = c.re in let y = c.im in
+          let im_bb : (bb M (↑ℂ t * c)).im ≡ - (M.ρ * (t * y)) = simp complex_simps refl in
+          let im_dd : (dd M (↑ℂ t * c)).im ≡ # 2 * (M.k * M.k * (t * t) * (x * y)) = simp complex_simps (let k = M.k in let q : k * k * (t * x * (t * y) + t * y * (t * x)) ≡ # 2 * (k * k * (t * t) * (x * y)) = by_ring (reify terms) tt in q) in
+          let im_ww : (ww M (↑ℂ t * c)).im ≡ - (M.E * (dd M (↑ℂ t * c)).im) = simp complex_simps refl in
+          let nk = ne_of_gt M.k0 in
+          let nd : # 2 * (M.k * M.k * (t * t) * (x * y)) ≢ 𝟘 = mul-ne-zero (ne_of_gt (by_real tt (reify reals) tt)) (mul-ne-zero (mul-ne-zero (mul-ne-zero nk nk) (mul-ne-zero nt nt)) (mul-ne-zero nx ny)) in
+          ((λ e. by_em (M.E ≡ 𝟘)
+              (λ z. one_ne M (sym (ww_flat M (ap (λ (r : ℝ). ↑ℂ r) z) (↑ℂ t * c)) ∙ e))
+              (λ nE. mul-ne-zero nE nd (ap (λ (r : ℝ). M.E * r) (sym im_dd) ∙ (let r = M.E * (dd M (↑ℂ t * c)).im in let q : r ≡ - - r = by_ring (reify terms) tt in q) ∙ ap (λ (r : ℝ). - r) (sym im_ww ∙ ap (λ (z : ℂ). z.im) e)
+                ∙ (let q : - 𝟘 ≡ 𝟘 {α = ℝ} = by_ring (reify terms) tt in q)))),
+            (λ e. mul-ne-zero (ne_of_gt M.ρ0) (mul-ne-zero nt ny) ((let r = M.ρ * (t * y) in let q : r ≡ - - r = by_ring (reify terms) tt in q) ∙ ap (λ (r : ℝ). - r) (sym im_bb ∙ ap (λ (z : ℂ). z.im) e) ∙ (let q : - 𝟘 ≡ 𝟘 {α = ℝ} = by_ring (reify terms) tt in q))),
+            (λ e. nd (sym im_dd ∙ ap (λ (z : ℂ). z.im) e))))
+
+  -- Near every regular c there is one off the axes.
+  aside : (c : ℂ) → Good c → (δ : ℝ) → 𝟘 < δ → ∃ λ (c' : ℂ). Good c' × ‖ c' - c ‖ < δ × (c'.re ≡ 𝟘 → ⊥) × (c'.im ≡ 𝟘 → ⊥)
+  aside c g δ d0 =
+      obtain (nonzero_near (ww_deriv M c) g.0) λ δ₁ h₁. obtain (nonzero_near (bb_deriv M c) g.1) λ δ₂ h₂. obtain (nonzero_near (dd_deriv M c) g.2) λ δ₃ h₃.
+        let h = min δ (min δ₁ (min δ₂ δ₃)) / # 4 in
+        let h0 : 𝟘 < h = by_real （ d0 ， h₁.0 ， h₂.0 ， h₃.0 ） (reify reals) tt in
+        obtain (nudge c.re h h0) λ a ha. obtain (nudge c.im h h0) λ b hb.
+          let c' = c + dir a b in
+          let near : ‖ c' - c ‖ ≤ h + h = by_real （ dir_norm a b h ha.0 hb.0 ， ap (λ (z : ℂ). ‖ z ‖) (let d = dir a b in let q : c + d - c ≡ d = by_ring (reify terms) tt in q) ） (reify reals) tt in
+          let re' : c'.re ≡ c.re + a = simp complex_simps refl in
+          let im' : c'.im ≡ c.im + b = simp complex_simps refl in
+          ∣ (c', ((h₁.1 c' (by_real （ near ， h0 ） (reify reals) tt), h₂.1 c' (by_real （ near ， h0 ） (reify reals) tt), h₃.1 c' (by_real （ near ， h0 ） (reify reals) tt)),
+            by_real （ near ， h0 ） (reify reals) tt, (λ e. ha.1 (sym re' ∙ e)), (λ e. hb.1 (sym im' ∙ e)))) ∣₁
+
+mod _ (M : Shape) (R : Pt → Type 0) ⦃mR : (p : Pt) → Mere (R p)⦄
+    (keep : (y : Pt) → y ∈ Surface M → ∃ λ (δ : ℝ). 𝟘 < δ × ((z z' : Pt) → z ∈ Surface M → z' ∈ Surface M → Close δ y z → Close δ y z' → R z → R z')) where
+  abbrev Reg : ℂ → Type 0
+  Reg c = ww M c ≢ 𝟘 × bb M c ≢ 𝟘 × dd M c ≢ 𝟘
+
+  -- Some point over c has the property R; all points over c have it.
+  abbrev Some : ℂ → Type 0
+  Some c = ∃ λ (v : ℂ). Curve M (c, v) × R (c, v)
+
+  abbrev All : ℂ → Type 0
+  All c = (v : ℂ) → Curve M (c, v) → R (c, v)
+
+  abbrev Linked : ℂ → ℂ → Type 0
+  Linked c₀ c = ((v : ℂ) → Curve M (c, v) → ∃ λ (v₁ : ℂ). Curve M (c₀, v₁) × (R (c₀, v₁) → R (c, v)) × (R (c, v) → R (c₀, v₁)))
+      × ((v₁ : ℂ) → Curve M (c₀, v₁) → ∃ λ (v : ℂ). Curve M (c, v) × (R (c₀, v₁) → R (c, v)) × (R (c, v) → R (c₀, v₁)))
+
+  link : (c₀ : ℂ) → Reg c₀ → ∃ λ (δ : ℝ). 𝟘 < δ × ((c : ℂ) → Reg c → ‖ c - c₀ ‖ < δ → Linked c₀ c)
+  link c₀ r₀ =
+      obtain (square_root (qq M c₀)) λ v₀ e₀.
+        let e₁ : - v₀ * - v₀ ≡ qq M c₀ = (let q : - v₀ * - v₀ ≡ v₀ * v₀ = by_ring (reify terms) tt in q) ∙ e₀ in
+        obtain (keep (c₀, v₀) (into M (e₀, r₀.0, r₀.1, r₀.2))) λ δ₁ h₁. obtain (keep (c₀, - v₀) (into M (e₁, r₀.0, r₀.1, r₀.2))) λ δ₂ h₂.
+          let m = min δ₁ δ₂ in
+          let m0 : 𝟘 < m = by_real （ h₁.0 ， h₂.0 ） (reify reals) tt in
+          obtain (near_deriv (qq_deriv M c₀) (m * m) (mul-pos m0 m0)) λ δ h.
+            ∣ (min δ m, (by_real （ h.0 ， m0 ） (reify reals) tt, λ c r l.
+                let lc : ‖ c - c₀ ‖ < m = by_real l (reify reals) tt in
+                let same : (v₁ v : ℂ) (δ' : ℝ) → m ≤ δ' → 𝟘 < δ' × ((z z' : Pt) → z ∈ Surface M → z' ∈ Surface M → Close δ' (c₀, v₁) z → Close δ' (c₀, v₁) z' → R z → R z')
+                        → Curve M (c₀, v₁) → Curve M (c, v) → ‖ v - v₁ ‖ < m → (R (c₀, v₁) → R (c, v)) × (R (c, v) → R (c₀, v₁)) = λ v₁ v δ' md k a b n.
+                      let z₀ = into M {p = (c₀, v₁)} (a, r₀.0, r₀.1, r₀.2) in let z₁ = into M {p = (c, v)} (b, r.0, r.1, r.2) in
+                      let zero : (x : ℂ) → ‖ x - x ‖ < δ' = λ x. by_real （ k.0 ， ap (λ (z : ℂ). ‖ z ‖) (let q : x - x ≡ 𝟘 = by_ring (reify terms) tt in q) ， norm-zero {E = ℂ} ） (reify reals) tt in
+                      let u₀ = close_of {η = δ'} {a = (c₀, v₁)} {b = (c₀, v₁)} (zero c₀) (zero v₁) in
+                      let u₁ = close_of {η = δ'} {a = (c₀, v₁)} {b = (c, v)} (by_real （ lc ， md ） (reify reals) tt) (by_real （ n ， md ） (reify reals) tt) in
+                      (k.1 _ _ z₀ z₁ u₀ u₁, k.1 _ _ z₁ z₀ u₁ u₀) in
+                let near : (v : ℂ) → Curve M (c, v) → ‖ v - v₀ ‖ < m ∨₁ ‖ v - - v₀ ‖ < m = λ v b.
+                      near_root v v₀ m m0 (by_real （ h.1 c (by_real l (reify reals) tt) ， ap₂ (λ (a b : ℂ). ‖ a - b ‖) b e₀ ） (reify reals) tt) in
+                let to₁ = λ (v : ℂ) (b : Curve M (c, v)) (n : ‖ v - v₀ ‖ < m). same v₀ v δ₁ (by_real tt (reify reals) tt) h₁ e₀ b n in
+                let to₂ = λ (v : ℂ) (b : Curve M (c, v)) (n : ‖ v - - v₀ ‖ < m). same (- v₀) v δ₂ (by_real tt (reify reals) tt) h₂ e₁ b n in
+                ((λ v b. or_elim (near v b) (λ n. let k = to₁ v b n in ∣ (v₀, (e₀, k.0, k.1)) ∣₁) (λ n. let k = to₂ v b n in ∣ (- v₀, (e₁, k.0, k.1)) ∣₁)),
+                 (λ v₁ a. obtain (square_root (qq M c)) λ v b.
+                    let b' : - v * - v ≡ qq M c = (let q : - v * - v ≡ v * v = by_ring (reify terms) tt in q) ∙ b in
+                    let Goal : ℂ → Type 0 = λ u. ∃ λ (v : ℂ). Curve M (c, v) × (R (c₀, u) → R (c, v)) × (R (c, v) → R (c₀, u)) in
+                    let g₁ : Goal v₀ = or_elim (near v b) (λ n. let k = to₁ v b n in ∣ (v, (b, k.0, k.1)) ∣₁)
+                          (λ n. let k = to₁ (- v) b' (by_real （ n ， norm-neg (v - - v₀) ， ap (λ (z : ℂ). ‖ z ‖) (let q : - (v - - v₀) ≡ - v - v₀ = by_ring (reify terms) tt in q) ） (reify reals) tt) in ∣ (- v, (b', k.0, k.1)) ∣₁) in
+                    let g₂ : Goal (- v₀) = or_elim (near v b)
+                          (λ n. let k = to₂ (- v) b' (by_real （ n ， norm-neg (v - v₀) ， ap (λ (z : ℂ). ‖ z ‖) (let q : - (v - v₀) ≡ - v - - v₀ = by_ring (reify terms) tt in q) ） (reify reals) tt) in ∣ (- v, (b', k.0, k.1)) ∣₁)
+                          (λ n. let k = to₂ v b n in ∣ (v, (b, k.0, k.1)) ∣₁) in
+                    or_elim (two_roots v₁ v₀ (a ∙ sym e₀)) (λ e. subst Goal (sym e) g₁) (λ e. subst Goal (sym e) g₂))))) ∣₁
+
+  -- A property that is kept in both directions along links is followed along a segment.
+  along : (S : ℂ → Type 0) ⦃mS : (c : ℂ) → Mere (S c)⦄ → ((c₀ c : ℂ) → Linked c₀ c → (S c₀ → S c) × (S c → S c₀)) → (a b : ℂ)
+      → ((t : ℝ) → 𝟘 ≤ t → t ≤ 𝟙 → Reg (a + ↑ℂ t * (b - a))) → S a → S b
+  along S push a b reg s =
+      let p : ℝ → ℂ = λ t. a + ↑ℂ t * (b - a) in
+      let N = ‖ b - a ‖ + 𝟙 in let N0 : 𝟘 < N = by_real (norm_nonneg (b - a)) (reify reals) tt in
+      let p0 : p 𝟘 ≡ a = marked (simp push_cast (let x = b - a in let q : a + 𝟘 * x ≡ a = by_ring (reify terms) tt in q)) in
+      let p1 : p 𝟙 ≡ b = marked (simp push_cast (let q : a + 𝟙 * (b - a) ≡ b = by_ring (reify terms) tt in q)) in
+      subst S p1 (spread 𝟙 (λ t. S (p t)) (subst S (sym p0) s)
+        (λ t t0 t1. obtain (link (p t) (reg t t0 t1)) λ δ h.
+          let step : (u : ℝ) → ∣ u - t ∣ < δ / N → ‖ p u - p t ‖ < δ = λ u l.
+                let e : ‖ p u - p t ‖ ≡ ∣ u - t ∣ * ‖ b - a ‖ = ap (λ (z : ℂ). ‖ z ‖) (diff a (b - a) u t) ∙ norm-mul (↑ℂ (u - t)) (b - a) ∙ ap (λ (x : ℝ). x * ‖ b - a ‖) (Complex.norm_real (u - t) ∙ Real.norm-eq-abs (u - t)) in
+                by_real （ e ， (let q : δ / N * N ≡ δ = field_simp (in_field ℝ ⨾ ne_of_gt N0) (reify terms) found tt in q) ， (let j : 𝟘 < δ / N - ∣ u - t ∣ = by_real l (reify reals) tt in j) ✕ N0 ， abs_nonneg (u - t) ） (reify reals) tt in
+          ∣ (δ / N, (div-pos h.0 N0, λ u v u0 u1 v0 v1 lu lv x.
+              (push _ _ (h.1 (p v) (reg v v0 v1) (step v lv))).0 ((push _ _ (h.1 (p u) (reg u u0 u1) (step u lu))).1 x))) ∣₁)
+        𝟙 (by_real tt (reify reals) tt) (by_real tt (reify reals) tt))
+
+  push_some : (c₀ c : ℂ) → Linked c₀ c → (Some c₀ → Some c) × (Some c → Some c₀)
+  push_some c₀ c l =
+      ((λ y. obtain y λ v₁ k. obtain (l.1 v₁ k.0) λ v h. ∣ (v, (h.0, h.1 k.1)) ∣₁), (λ y. obtain y λ v k. obtain (l.0 v k.0) λ v₁ h. ∣ (v₁, (h.0, h.2 k.1)) ∣₁))
+
+  push_all : (c₀ c : ℂ) → Linked c₀ c → (All c₀ → All c) × (All c → All c₀)
+  push_all c₀ c l = ((λ y v b. obtain (l.0 v b) λ v₁ h. h.1 (y v₁ h.0)), (λ y v₁ a. obtain (l.1 v₁ a) λ v h. h.2 (y v h.0)))
+
+  start_all : (w₀ : ℂ) → Curve M (𝟘, w₀) → R (𝟘, w₀) → All 𝟘
+  start_all w₀ cw r =
+      let s : Some (- 𝟙) = along Some push_some 𝟘 (- 𝟙) (λ t t0 t1. subst Reg (there t) (real_good M t t0 t1)) ∣ (w₀, (cw, r)) ∣₁ in
+      let z : qq M (- 𝟙) ≡ 𝟘 = (let w = ww M (- 𝟙) in let q : (𝟙 - - 𝟙 * - 𝟙) * w ≡ 𝟘 = by_ring (reify terms) tt in q) in
+      let only : (v : ℂ) → Curve M (- 𝟙, v) → v ≡ 𝟘 = λ v c. or_elim (mul-eq-zero.0 (c ∙ z)) (λ e. e) (λ e. e) in
+      let a : All (- 𝟙) = λ v c. obtain s λ v' k. subst (λ (o : ℂ). R (- 𝟙, o)) (only v' k.0 ∙ sym (only v c)) k.1 in
+      along All push_all (- 𝟙) 𝟘 (λ t t0 t1. subst Reg (back t) (real_good M (𝟙 - t) (by_real t1 (reify reals) tt) (by_real t0 (reify reals) tt))) a
+
+  pub joined : (w₀ : ℂ) → Curve M (𝟘, w₀) → R (𝟘, w₀) → (y : Pt) → y ∈ Surface M → R y
+  joined w₀ cw r y my =
+      let o = out_of M my in
+      let g : Reg y.0 = (o.1, o.2, o.3) in
+      obtain (link y.0 g) λ δ h. obtain (aside M y.0 g δ h.0) λ c' k.
+        let a : All c' = along All push_all 𝟘 c' (λ t t0 t1. subst Reg (let u = ↑ℂ t in let q : u * c' ≡ 𝟘 + u * (c' - 𝟘) = by_ring (reify terms) tt in q) (ray_good M c' k.2 k.3 t t0 t1)) (start_all w₀ cw r) in
+        (push_all y.0 c' (h.1 c' k.0 k.1)).1 a y.1 o.0

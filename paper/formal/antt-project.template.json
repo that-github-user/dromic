@@ -1,0 +1,20 @@
+{
+  "name": "crossings",
+  "mounts": {
+    "mathlib": "RATTLE/antt/mathlib",
+    "coded": "RATTLE/antt/mathlib/coded",
+    "std": "RATTLE/antt/lib",
+    "native": "RATTLE/antt/lib/native",
+    "reals": "RATTLE/antt/lib/reals",
+    "reals_classical": "RATTLE/antt/lib/reals-classical",
+    "solver": "RATTLE/antt/lib/solver"
+  },
+  "native-extensions": [
+    "nat"
+  ],
+  "axioms": [
+    "Prim.Axiom.ac",
+    "Prim.Axiom.lem",
+    "coded.Choice.eps"
+  ]
+}

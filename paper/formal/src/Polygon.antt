@@ -1,0 +1,198 @@
+-- Polygons in the plane of ξ, given by the list of their edges, and continuation along them. The last lemma goes from one point to another
+-- one on two edges close to the segment, such that a given countable set is avoided.
+from crossings.Geom use Geom, Pt
+from crossings.Lift use seg_back, seg_carried, seg_same
+unfoldable from crossings.Lift use Seg
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Countable.Defs use Countable
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Data.Set.Defs use Set, ◌''◌
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Prelude.Base use -◌, Mere, ap, ap₂, by_em, obtain, refl, subst, sym, ∃, ∃₂, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∈◌, ◌∙◌, ◌∪◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, terms, ◌⨾◌
+from mathlib.SolverAdapter.Casts use push_cast
+from mathlib.SolverAdapter.Shut use marked
+from std.List use List, [], ◌++◌, ◌∷◌
+mod Complex where
+  pub from mathlib.Basic.Complex.Basic.Complex use I
+mod Dense where
+  pub from mathlib.Topology.Order.OrderClosed.Dense use exists_between
+mod Set where
+  pub from mathlib.Data.Set.Basic.Set use mem-union_left, mem-union_right
+  pub from mathlib.Data.Set.Countable.Set use Countable
+  pub from mathlib.Data.Set.Operations.Set use mem-compl_iff, mem-image_of_mem
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Ioo
+  pub mod Countable where
+    pub from mathlib.Data.Set.Countable.Set.Countable use image, union
+    pub from mathlib.Topology.Algebra.Module.Cardinality.Set.Countable use Dense-compl
+
+-- body
+unfoldable pub total : List ℂ → ℂ
+total [] = 𝟘
+total (h ∷ hs) = h + total hs
+
+-- The polygon that starts at k avoids the set W (nothing is said if it has no edges).
+unfoldable pub Avoids : Set ℂ → ℂ → List ℂ → Type 0
+Avoids W k [] = Unit
+Avoids W k (h ∷ hs) = ((t : ℝ) → 𝟘 ≤ t → t ≤ 𝟙 → k + ↑ℂ t * h ∈ W → ⊥) × Avoids W (k + h) hs
+
+unfoldable pub back : List ℂ → List ℂ
+back [] = []
+back (h ∷ hs) = back hs ++ (- h ∷ [])
+
+pub total_append : (hs hs' : List ℂ) → total (hs ++ hs') ≡ total hs + total hs'
+unfolding total
+total_append [] hs' = let x = total hs' in let q : x ≡ 𝟘 + x = by_ring (reify terms) tt in q
+total_append (h ∷ hs) hs' = ap (λ (z : ℂ). h + z) (total_append hs hs') ∙ (let x = total hs in let y = total hs' in let q : h + (x + y) ≡ h + x + y = by_ring (reify terms) tt in q)
+
+pub total_back : (hs : List ℂ) → total (back hs) ≡ - total hs
+unfolding total back
+total_back [] = let q : 𝟘 {α = ℂ} ≡ - 𝟘 = by_ring (reify terms) tt in q
+total_back (h ∷ hs) =
+    total_append (back hs) (- h ∷ []) ∙ ap (λ (z : ℂ). z + (- h + 𝟘)) (total_back hs) ∙ (let x = total hs in let q : - x + (- h + 𝟘) ≡ - (h + x) = by_ring (reify terms) tt in q)
+
+pub avoids_append : (W : Set ℂ) (k : ℂ) (hs hs' : List ℂ) → Avoids W k hs → Avoids W (k + total hs) hs' → Avoids W k (hs ++ hs')
+unfolding total Avoids
+avoids_append W k [] hs' a b = subst (λ (z : ℂ). Avoids W z hs') (let q : k + 𝟘 ≡ k = by_ring (reify terms) tt in q) b
+avoids_append W k (h ∷ hs) hs' a b =
+    (a.0, avoids_append W (k + h) hs hs' a.1 (subst (λ (z : ℂ). Avoids W z hs') (let x = total hs in let q : k + (h + x) ≡ k + h + x = by_ring (reify terms) tt in q) b))
+
+pub avoids_back : (W : Set ℂ) (k : ℂ) (hs : List ℂ) → Avoids W k hs → Avoids W (k + total hs) (back hs)
+unfolding total Avoids back
+avoids_back W k [] a = tt
+avoids_back W k (h ∷ hs) a =
+    let x = total hs in
+    avoids_append W (k + (h + x)) (back hs) (- h ∷ [])
+      (subst (λ (z : ℂ). Avoids W z (back hs)) (let q : k + h + x ≡ k + (h + x) = by_ring (reify terms) tt in q) (avoids_back W (k + h) hs a.1))
+      ( (λ t t0 t1 m. a.0 (𝟙 - t) (by_real t1 (reify reals) tt) (by_real t0 (reify reals) tt)
+          (subst (λ (z : ℂ). z ∈ W)
+            (ap (λ (z : ℂ). k + (h + x) + z + ↑ℂ t * - h) (total_back hs)
+              ∙ (let c = ↑ℂ t in let q : k + (h + x) + - x + c * - h ≡ k + (𝟙 - c) * h = by_ring (reify terms) tt in q)
+              ∙ ap (λ (z : ℂ). k + z * h) (let q : 𝟙 - ↑ℂ t ≡ ↑ℂ (𝟙 - t) = marked (simp push_cast refl) in q)) m))
+      , tt)
+
+-- A smaller set is avoided too, and shifting the set and the start together changes nothing.
+pub avoids_less : {W V : Set ℂ} {k k' : ℂ} (hs : List ℂ) → ((z : ℂ) → k' + z ∈ V → k + z ∈ W) → Avoids W k hs → Avoids V k' hs
+unfolding Avoids
+avoids_less [] f a = tt
+avoids_less {W} {V} {k} {k'} (h ∷ hs) f a =
+    ( (λ t t0 t1 m. a.0 t t0 t1 (f (↑ℂ t * h) m))
+    , avoids_less {W = W} {V = V} {k = k + h} {k' = k' + h} hs
+        (λ z m. subst (λ (y : ℂ). y ∈ W) (let q : k + (h + z) ≡ k + h + z = by_ring (reify terms) tt in q)
+          (f (h + z) (subst (λ (y : ℂ). y ∈ V) (let q : k' + h + z ≡ k' + (h + z) = by_ring (reify terms) tt in q) m))) a.1)
+
+-- From k to k' on two edges close to the segment, such that the countable set W is avoided.
+half_re : (t l : ℝ) → (↑ℂ t * (↑ℂ (𝟙 / # 2) + ↑ℂ l * Complex.I)).re ≡ t / # 2
+half_re t l = simp complex_simps (by_real tt (reify reals) tt)
+
+half_im : (t l : ℝ) → (↑ℂ t * (↑ℂ (𝟙 / # 2) + ↑ℂ l * Complex.I)).im ≡ t * l
+half_im t l = simp complex_simps (by_real tt (reify reals) tt)
+
+rest_re : (t l : ℝ) → (↑ℂ (𝟙 / # 2) + ↑ℂ l * Complex.I + ↑ℂ t * (↑ℂ (𝟙 / # 2) - ↑ℂ l * Complex.I)).re ≡ (𝟙 + t) / # 2
+rest_re t l = simp complex_simps (by_real tt (reify reals) tt)
+
+rest_im : (t l : ℝ) → (↑ℂ (𝟙 / # 2) + ↑ℂ l * Complex.I + ↑ℂ t * (↑ℂ (𝟙 / # 2) - ↑ℂ l * Complex.I)).im ≡ (𝟙 - t) * l
+rest_im t l = simp complex_simps (by_real tt (reify reals) tt)
+
+pub bypass : (W : Set ℂ) → Set.Countable W → (k k' : ℂ) → (k ∈ W → ⊥) → (k' ∈ W → ⊥) → (η : ℝ) → 𝟘 < η
+    → ∃ λ (l : ℝ). 𝟘 < l × l < η × Avoids W k ((k' - k) * (↑ℂ (𝟙 / # 2) + ↑ℂ l * Complex.I) ∷ (k' - k) * (↑ℂ (𝟙 / # 2) - ↑ℂ l * Complex.I) ∷ [])
+unfolding Avoids
+bypass W cW k k' nk nk' η η0 =
+    by_em (k' - k ≡ 𝟘)
+      (λ z.
+        ∣ (η / # 2, (by_real η0 (reify reals) tt, by_real η0 (reify reals) tt,
+            ( (λ t _ _ m. nk (subst (λ (y : ℂ). y ∈ W) (ap (λ (d : ℂ). k + ↑ℂ t * (d * (↑ℂ (𝟙 / # 2) + ↑ℂ (η / # 2) * Complex.I))) z ∙ (let a = ↑ℂ t in let b = ↑ℂ (𝟙 / # 2) + ↑ℂ (η / # 2) * Complex.I in let q : k + a * (𝟘 * b) ≡ k = by_ring (reify terms) tt in q)) m))
+            , ((λ t _ _ m. nk (subst (λ (y : ℂ). y ∈ W) (ap (λ (d : ℂ). k + d * (↑ℂ (𝟙 / # 2) + ↑ℂ (η / # 2) * Complex.I) + ↑ℂ t * (d * (↑ℂ (𝟙 / # 2) - ↑ℂ (η / # 2) * Complex.I))) z
+                ∙ (let a = ↑ℂ t in let b = ↑ℂ (𝟙 / # 2) + ↑ℂ (η / # 2) * Complex.I in let b' = ↑ℂ (𝟙 / # 2) - ↑ℂ (η / # 2) * Complex.I in let q : k + 𝟘 * b + a * (𝟘 * b') ≡ k = by_ring (reify terms) tt in q)) m))
+            , tt)))) ∣₁)
+      (λ nd.
+        let d = k' - k in
+        let u : ℂ → ℂ = λ w. (w - k) / d in
+        let b₁ : ℂ → ℝ = λ w. (u w).im / (# 2 * (u w).re) in
+        let b₂ : ℂ → ℝ = λ w. (u w).im / (# 2 - # 2 * (u w).re) in
+        let B = b₁ '' W ∪ b₂ '' W in
+        let cB : Set.Countable B = Set.Countable.union (Set.Countable.image cW b₁) (Set.Countable.image cW b₂) in
+        obtain (Dense.exists_between (Set.Countable.Dense-compl ℝ cB) η0) λ l hl.
+          let i = Set.mem-Ioo.0 hl.1 in
+          let nB : l ∈ B → ⊥ = (Set.mem-compl_iff B l).0 hl.0 in
+          ∣ (l, (i.0, i.1,
+            ( (λ t t0 t1 m.
+                let w = k + ↑ℂ t * (d * (↑ℂ (𝟙 / # 2) + ↑ℂ l * Complex.I)) in
+                let e : u w ≡ ↑ℂ t * (↑ℂ (𝟙 / # 2) + ↑ℂ l * Complex.I) =
+                      (let a = ↑ℂ t in let b = ↑ℂ (𝟙 / # 2) + ↑ℂ l * Complex.I in let q : (k + a * (d * b) - k) / d ≡ a * b = field_simp (in_field ℂ ⨾ nd) (reify terms) found tt in q) in
+                let r = ap (λ (z : ℂ). z.re) e ∙ half_re t l in let j = ap (λ (z : ℂ). z.im) e ∙ half_im t l in
+                by_em (t ≡ 𝟘)
+                  (λ z. nk (subst (λ (y : ℂ). y ∈ W) (ap (λ (x : ℝ). k + ↑ℂ x * (d * (↑ℂ (𝟙 / # 2) + ↑ℂ l * Complex.I))) z ∙ (let b = d * (↑ℂ (𝟙 / # 2) + ↑ℂ l * Complex.I) in let q : k + 𝟘 * b ≡ k = by_ring (reify terms) tt in q)) m))
+                  (λ nt. nB (Set.mem-union_left _ (subst (λ (y : ℝ). y ∈ b₁ '' W) (ap₂ (λ (x y : ℝ). x / (# 2 * y)) j r ∙ (let q : t * l / (# 2 * (t / # 2)) ≡ l = field_simp (in_field ℝ ⨾ nt) (reify terms) found tt in q)) (Set.mem-image_of_mem b₁ m)))))
+            , ((λ t t0 t1 m.
+                let w = k + d * (↑ℂ (𝟙 / # 2) + ↑ℂ l * Complex.I) + ↑ℂ t * (d * (↑ℂ (𝟙 / # 2) - ↑ℂ l * Complex.I)) in
+                let e : u w ≡ ↑ℂ (𝟙 / # 2) + ↑ℂ l * Complex.I + ↑ℂ t * (↑ℂ (𝟙 / # 2) - ↑ℂ l * Complex.I) =
+                      (let a = ↑ℂ t in let b = ↑ℂ (𝟙 / # 2) + ↑ℂ l * Complex.I in let b' = ↑ℂ (𝟙 / # 2) - ↑ℂ l * Complex.I in let q : (k + d * b + a * (d * b') - k) / d ≡ b + a * b' = field_simp (in_field ℂ ⨾ nd) (reify terms) found tt in q) in
+                let r = ap (λ (z : ℂ). z.re) e ∙ rest_re t l in let j = ap (λ (z : ℂ). z.im) e ∙ rest_im t l in
+                by_em (𝟙 - t ≡ 𝟘)
+                  (λ z.
+                    let one : t ≡ 𝟙 = by_real z (reify reals) tt in
+                    nk' (subst (λ (y : ℂ). y ∈ W)
+                      (ap (λ (x : ℝ). k + d * (↑ℂ (𝟙 / # 2) + ↑ℂ l * Complex.I) + ↑ℂ x * (d * (↑ℂ (𝟙 / # 2) - ↑ℂ l * Complex.I))) one
+                        ∙ marked (simp push_cast (let c = ↑ℂ l * Complex.I in let q : k + d * (𝟙 / # 2 + c) + 𝟙 * (d * (𝟙 / # 2 - c)) ≡ k + d = by_field (reify terms) tt in q))
+                        ∙ (let q : k + (k' - k) ≡ k' = by_ring (reify terms) tt in q)) m))
+                  (λ nt. nB (Set.mem-union_right _ (subst (λ (y : ℝ). y ∈ b₂ '' W)
+                    (ap₂ (λ (x y : ℝ). x / (# 2 - # 2 * y)) j r
+                      ∙ (let q : # 2 - # 2 * ((𝟙 + t) / # 2) ≡ 𝟙 - t = by_real tt (reify reals) tt in ap (λ (y : ℝ). (𝟙 - t) * l / y) q)
+                      ∙ (let c = 𝟙 - t in let nc : c ≢ 𝟘 = nt in let q : c * l / c ≡ l = field_simp (in_field ℝ ⨾ nc) (reify terms) found tt in q))
+                    (Set.mem-image_of_mem b₂ m)))))
+            , tt)))) ∣₁)
+
+mod _ (S : Geom) where
+  unfoldable pub Run : List ℂ → Pt → Pt → Type 0
+  Run [] p p' = p ≡ p'
+  Run (h ∷ hs) p p' = ∃ λ (o : Pt). Seg S h p o × Run hs o p'
+
+  -- Continuation of p along the polygon with the edges hs leads to p'.
+  abbrev pub Car : List ℂ → Pt → Pt → Type 0
+  Car hs p p' = ∃ λ (z : Pt). Run hs p z × z ≡ p'
+
+  pub car_none : (p : Pt) → Car [] p p
+  unfolding Run
+  car_none p = ∣ (p, (refl, refl)) ∣₁
+
+  pub car_next : {h : ℂ} {hs : List ℂ} {p o p' : Pt} → Seg S h p o → Car hs o p' → Car (h ∷ hs) p p'
+  unfolding Run
+  car_next {o = o} s c = obtain c λ z r. ∣ (z, (∣ (o, (s, r.0)) ∣₁, r.1)) ∣₁
+
+  pub car_end : {p p' : Pt} → Car [] p p' → p ≡ p'
+  unfolding Run
+  car_end c = obtain c λ z r. r.0 ∙ r.1
+
+  pub car_out : {h : ℂ} {hs : List ℂ} {p p' : Pt} → Car (h ∷ hs) p p' → ∃ λ (o : Pt). Seg S h p o × Car hs o p'
+  unfolding Run
+  car_out c = obtain c λ z r. obtain r.0 λ o k. ∣ (o, (k.0, ∣ (z, (k.1, r.1)) ∣₁)) ∣₁
+
+  pub car_one : {h : ℂ} {p p' : Pt} → Seg S h p p' → Car (h ∷ []) p p'
+  car_one {p' = p'} s = car_next s (car_none p')
+
+  pub car_append : (hs hs' : List ℂ) {p p' p'' : Pt} → Car hs p p' → Car hs' p' p'' → Car (hs ++ hs') p p''
+  car_append [] hs' {p'' = p''} c c' = subst (λ (z : Pt). Car hs' z p'') (sym (car_end c)) c'
+  car_append (h ∷ hs) hs' {p} {p'} {p''} c c' = obtain (car_out c) λ o k. car_next k.0 (car_append hs hs' k.1 c')
+
+  pub car_back : (hs : List ℂ) {p p' : Pt} → Car hs p p' → Car (back hs) p' p
+  unfolding back
+  car_back [] {p} c = subst (λ (z : Pt). Car [] z p) (car_end c) (car_none p)
+  car_back (h ∷ hs) {p} {p'} c = obtain (car_out c) λ o k. car_append (back hs) (- h ∷ []) (car_back hs k.1) (car_one (seg_back S k.0))
+
+  pub car_same : (hs : List ℂ) {p p' p'' : Pt} → Car hs p p' → Car hs p p'' → p' ≡ p''
+  car_same [] c c' = sym (car_end c) ∙ car_end c'
+  car_same (h ∷ hs) {p} {p'} {p''} c c' = obtain (car_out c) λ o k. obtain (car_out c') λ o' k'. car_same hs k.1 (subst (λ (z : Pt). Car hs z p'') (seg_same S k'.0 k.0) k'.1)
+
+  pub car_carried : (R : Pt → Pt → Type 0) ⦃mR : (p p' : Pt) → Mere (R p p')⦄
+      → ((p p' : Pt) → p ∈ S.Y → p' ∈ S.Y → ∃ λ (ε : ℝ). 𝟘 < ε × ∃₂ λ (f g : ℂ → Pt). S.Sec f ε p × S.Sec g ε p' × ((h k : ℂ) → ‖ h ‖ < ε → ‖ k ‖ < ε → R (f h) (g h) → R (f k) (g k)))
+      → (hs : List ℂ) {p q p' q' : Pt} → Car hs p p' → Car hs q q' → R p q → R p' q'
+  car_carried R loc [] {p} {q} {p'} {q'} c c' r = subst (λ (z : Pt). R z q') (car_end c) (subst (λ (z : Pt). R p z) (car_end c') r)
+  car_carried R loc (h ∷ hs) {p} {q} {p'} {q'} c c' r = obtain (car_out c) λ o k. obtain (car_out c') λ o' k'. car_carried R loc hs k.1 k'.1 (seg_carried S R loc k.0 k'.0 r)

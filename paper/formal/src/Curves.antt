@@ -1,0 +1,118 @@
+-- The geodesic and the loxodrome of the paper in the Mercator plane.
+--
+-- e2 is the squared eccentricity e² = f (2 - f), which is less than 1, and negative for f < 0.
+-- α₀ is the azimuth of the geodesic at its node, and σ is the arc from the node.
+
+from mathlib.Algebra.Arithmetic.Int use ℤ↑
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ, 𝟘ℝ, 𝟙ℝ
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use ∫⟨◌⋯◌⟩
+from mathlib.Order.Defs.PartialOrder use ne_of_gt
+from mathlib.Prelude.Base use ℤ, ◌*◌, ◌-◌, ◌+◌, ◌/◌, ◌<◌, ◌≤◌, ◌^ₙ◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal use by_real, reals, square, （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, ◌✕◌
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, terms
+from mathlib.SolverAdapter.Search.Analysis use continuity, derivatives
+from mathlib.SolverAdapter.Search.DerivativesWithin use deriv_after, has_deriv
+from mathlib.SolverAdapter.Search.Primitives use primitives
+from mathlib.Topology.Defs.Basic use Continuous
+mod Continuous where
+  pub from mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus.Continuous use
+      integral-HasStrictDerivAt
+  pub from mathlib.Topology.Algebra.GroupWithZero.Continuous use div
+  pub from mathlib.Analysis.Real.Sqrt.Continuous use sqrt
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use sub, sub-const
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul
+mod HasStrictDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasStrictDerivAt use has_deriv_at
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin, sin-sq-add-cos-sq
+
+-- cos² β on the geodesic, by sin β = cos α₀ sin σ (Eq. 5).
+unfoldable pub cos_sq : ℝ → ℝ → ℝ
+cos_sq α₀ σ = 𝟙 - (Real.cos α₀ * Real.sin σ) ^ₙ 2
+
+-- w = √(1 - e² cos² β) (Eq. 6).
+unfoldable pub speed : ℝ → ℝ → ℝ → ℝ
+speed e2 α₀ σ = √ (𝟙 - e2 * cos_sq α₀ σ)
+
+-- The two coordinates in the Mercator plane, from the rates of Eqs. (4) to (6).
+unfoldable pub lon : ℝ → ℝ → ℝ → ℝ
+lon e2 α₀ σ = ∫⟨ 𝟘 ⋯ σ ⟩ λ (t : ℝ). speed e2 α₀ t * Real.sin α₀ / cos_sq α₀ t
+
+unfoldable pub iso : ℝ → ℝ → ℝ → ℝ
+iso e2 α₀ σ = ∫⟨ 𝟘 ⋯ σ ⟩ λ (t : ℝ). speed e2 α₀ t * (Real.cos α₀ * Real.cos t) / cos_sq α₀ t
+
+-- The crossing equation F_k(σ) = 0 (Eq. 7) for the loxodrome with the azimuth αr through (lon₀, iso₀).
+unfoldable pub residual : (e2 α₀ αr lon₀ iso₀ : ℝ) (k : ℤ) (σ : ℝ) → ℝ
+residual e2 α₀ αr lon₀ iso₀ k σ =
+    Real.cos αr * (lon e2 α₀ σ - lon₀ - # 2 * π * ℤ↑ k) - Real.sin αr * (iso e2 α₀ σ - iso₀)
+
+linear : (A B a b c d d' σ : ℝ) (f g : ℝ → ℝ)
+    → HasDerivAt f d σ
+    → HasDerivAt g d' σ
+    → HasDerivAt (λ (s : ℝ). A * (f s - a - b) - B * (g s - c)) (A * d - B * d') σ
+linear A B a b c d d' σ f g h k =
+    HasDerivAt.sub (HasDerivAt.const-mul A (HasDerivAt.sub-const b (HasDerivAt.sub-const a h)))
+      (HasDerivAt.const-mul B (HasDerivAt.sub-const c k))
+
+mod _ {e2 α₀ : ℝ} (he : e2 < 𝟙) (hs : Real.sin α₀ ≢ 𝟘) where
+  pub cos_sq_pos : (σ : ℝ) → 𝟘 < cos_sq α₀ σ
+  unfolding cos_sq
+  cos_sq_pos σ =
+      let p : 𝟘 < Real.sin α₀ ^ₙ 2 = by_real hs (reify reals) tt in
+      by_real
+        （ Real.sin-sq-add-cos-sq α₀ ， Real.sin-sq-add-cos-sq σ ， square (Real.cos α₀ * Real.cos σ) ， p ）
+        (reify reals) tt
+
+  pub cos_sq_le_one : (σ : ℝ) → cos_sq α₀ σ ≤ 𝟙
+  unfolding cos_sq
+  cos_sq_le_one σ = by_real tt (reify reals) tt
+
+  pub speed_pos : (σ : ℝ) → 𝟘 < speed e2 α₀ σ
+  unfolding speed
+  speed_pos σ =
+      by_real （ he ， cos_sq_pos σ ， cos_sq_le_one σ ） (reify reals) tt
+
+  pub cont_cos_sq : Continuous (cos_sq α₀)
+  unfolding cos_sq
+  cont_cos_sq = search continuity
+
+  pub cont_speed : Continuous (speed e2 α₀)
+  unfolding speed
+  cont_speed = Continuous.sqrt (search (cont_cos_sq, continuity))
+
+  pub cont_lon : Continuous λ (t : ℝ). speed e2 α₀ t * Real.sin α₀ / cos_sq α₀ t
+  cont_lon = Continuous.div (search (cont_speed, continuity)) cont_cos_sq λ t. ne_of_gt (cos_sq_pos t)
+
+  pub cont_iso : Continuous λ (t : ℝ). speed e2 α₀ t * (Real.cos α₀ * Real.cos t) / cos_sq α₀ t
+  cont_iso = Continuous.div (search (cont_speed, continuity)) cont_cos_sq λ t. ne_of_gt (cos_sq_pos t)
+
+  pub has_deriv_lon : (σ : ℝ)
+      → HasDerivAt (lon e2 α₀) (speed e2 α₀ σ * Real.sin α₀ / cos_sq α₀ σ) σ
+  unfolding lon
+  has_deriv_lon σ = HasStrictDerivAt.has_deriv_at (Continuous.integral-HasStrictDerivAt cont_lon 𝟘 σ)
+
+  pub has_deriv_iso : (σ : ℝ)
+      → HasDerivAt (iso e2 α₀) (speed e2 α₀ σ * (Real.cos α₀ * Real.cos σ) / cos_sq α₀ σ) σ
+  unfolding iso
+  has_deriv_iso σ = HasStrictDerivAt.has_deriv_at (Continuous.integral-HasStrictDerivAt cont_iso 𝟘 σ)
+
+  -- Theorem 1, Eq. (12).
+  pub has_deriv_residual : (αr lon₀ iso₀ : ℝ) (k : ℤ) (σ : ℝ)
+      → HasDerivAt (residual e2 α₀ αr lon₀ iso₀ k)
+          (speed e2 α₀ σ / cos_sq α₀ σ
+            * (Real.sin α₀ * Real.cos αr - Real.cos α₀ * Real.sin αr * Real.cos σ))
+          σ
+  unfolding residual
+  has_deriv_residual αr lon₀ iso₀ k σ =
+      HasDerivAt.congr_deriv
+        (linear (Real.cos αr) (Real.sin αr) lon₀ (# 2 * π * ℤ↑ k) iso₀ _ _ σ _ _
+          (has_deriv_lon σ) (has_deriv_iso σ))
+        (by_field (reify terms) tt)

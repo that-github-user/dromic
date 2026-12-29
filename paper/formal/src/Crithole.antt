@@ -1,0 +1,115 @@
+-- The holes at the critical points c = 1/ρ and w = 0.
+from crossings.Chart use Chart, Curve, chart
+from crossings.Geom use Hole, Pt
+unfoldable from crossings.Geom use Close
+from crossings.Holes use hole_of
+from crossings.Invert use near_deriv, primitive
+from crossings.Model use Shape, bb, bb_deriv, dd, dd_deriv, qq', s_ne, two_ne, ww, ww_deriv
+from crossings.Solutions use Regular, chart_moves, density, factor, grab_near, nonzero_near, out_of
+unfoldable from crossings.Solutions use Solution, Surface
+from crossings.Special use punctured_regular
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero
+from mathlib.Algebra.GroupWithZero.NeZero use inv-ne-zero
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_of_nonneg, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use mul-pos
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Calculus.FDeriv.Defs use DifferentiableAt
+from mathlib.Analysis.Normed.Group.Basic use norm-pos_iff, norm-zero
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.Normed.Ring.Basic use norm-mul
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, min, obtain, subst, suppose_not, sym, ∃, ∃₂, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌⁻¹, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, field_simp, found, in_field, terms, ◌✕◌, ◌⨾◌
+mod Complex where
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm_real
+mod DifferentiableAt where
+  pub from mathlib.Analysis.Calculus.FDeriv.Add.DifferentiableAt use neg
+  pub from mathlib.Analysis.Calculus.FDeriv.Mul.DifferentiableAt use mul
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use differentiable_at
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Inv.HasDerivAt use inv
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, mul
+mod Real where
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+
+-- body
+mod _ (M : Shape) where
+  -- What is used of the disc around a special point p: it lies near p, its coordinate is injective, and it contains all regular points near p.
+  pub record Fits (p : Pt) (d : ℝ) (χ : ℂ → Pt) : Type 0 where
+    pub nearby : (x : ℂ) → ‖ x ‖ < # 2 → Close d p (χ x)
+    pub inject : (x x' : ℂ) → ‖ x ‖ < # 2 → ‖ x' ‖ < # 2 → χ x ≡ χ x' → x ≡ x'
+    pub takes : (η : ℝ) → 𝟘 < η → ∃ λ (δ : ℝ). 𝟘 < δ × ((z : Pt) → z ∈ Surface M → Close δ p z → ∃ λ (x : ℂ). 𝟘 < ‖ x ‖ × ‖ x ‖ < η × χ x ≡ z)
+
+  pub chart_near : {p : Pt} (C : Chart M p) (d : ℝ) → 𝟘 < d → ∃ λ (δ : ℝ). 𝟘 < δ × ((x : ℂ) → ‖ x ‖ < δ → Close d p (C.χ x))
+  unfolding Close
+  chart_near {p} C d d0 =
+      let z0 : ‖ 𝟘 {α = ℂ} ‖ < C.r = by_real （ norm-zero {E = ℂ} ， C.r0 ） (reify reals) tt in
+      let min₀ : (x : ℂ) → ‖ x - 𝟘 ‖ ≡ ‖ x ‖ = λ x. ap (λ (z : ℂ). ‖ z ‖) (let q : x - 𝟘 ≡ x = by_ring (reify terms) tt in q) in
+      obtain (near_deriv (C.move₀ 𝟘 z0) d d0) λ a ha. obtain (near_deriv (C.move₁ 𝟘 z0) d d0) λ b hb.
+        ∣ (min a b, (by_real （ ha.0 ， hb.0 ） (reify reals) tt, λ x l.
+            (by_real （ ha.1 x (by_real （ l ， min₀ x ） (reify reals) tt) ， ap (λ (o : Pt). ‖ (C.χ x).0 - o.0 ‖) C.center ） (reify reals) tt,
+            by_real （ hb.1 x (by_real （ l ， min₀ x ） (reify reals) tt) ， ap (λ (o : Pt). ‖ (C.χ x).1 - o.1 ‖) C.center ） (reify reals) tt))) ∣₁
+
+  -- The density with the zeros written as such.
+  unfoldable pub plain : {p : Pt} → Chart M p → ℂ → ℂ
+  plain C x = - (C.μ x * (# 2 * ↑ℂ M.s * ww M (C.χ x).0 * bb M (C.χ x).0)) * dd M (C.χ x).0 ⁻¹
+
+  pub plain_eq : {p : Pt} (C : Chart M p) (x : ℂ) → Regular M (C.χ x) → density M C x ≡ plain C x
+  unfolding plain
+  plain_eq C x h =
+      let m = C.μ x in let s = ↑ℂ M.s in let w = ww M (C.χ x).0 in let b = bb M (C.χ x).0 in let d = dd M (C.χ x).0 in
+      let nw : w ≢ 𝟘 = h.1 in let nb : b ≢ 𝟘 = h.2 in let nd : d ≢ 𝟘 = h.3 in let ns : s ≢ 𝟘 = s_ne M in let n2 = two_ne M in
+      let q : m * (- d * (# 2 * s * w * b) ⁻¹) ⁻¹ ≡ - (m * (# 2 * s * w * b)) * d ⁻¹ = field_simp (in_field ℂ ⨾ nw ⨾ nb ⨾ nd ⨾ ns ⨾ n2) (reify terms) found tt in q
+
+  pub plain_smooth : {p : Pt} (C : Chart M p) (x : ℂ) → ‖ x ‖ < C.r → dd M (C.χ x).0 ≢ 𝟘 → DifferentiableAt ℂ (plain C) x
+  unfolding plain
+  plain_smooth C x l nd =
+      let c = C.move₀ x l in
+      let dw = HasDerivAt.comp x (ww_deriv M (C.χ x).0) c in let db = HasDerivAt.comp x (bb_deriv M (C.χ x).0) c in let de = HasDerivAt.comp x (dd_deriv M (C.χ x).0) c in
+      DifferentiableAt.mul (DifferentiableAt.neg (DifferentiableAt.mul (C.speed x l).1 (HasDerivAt.differentiable_at (HasDerivAt.mul (HasDerivAt.const-mul (# 2 * ↑ℂ M.s) dw) db)))) (HasDerivAt.differentiable_at (HasDerivAt.inv de nd))
+
+  pub scaled : (κ : ℝ) → 𝟘 < κ → (x : ℂ) → ‖ ↑ℂ κ * x ‖ ≡ κ * ‖ x ‖
+  scaled κ k0 x = norm-mul (↑ℂ κ) x ∙ ap (λ (y : ℝ). y * ‖ x ‖) (Complex.norm_real κ ∙ Real.norm-eq-abs κ ∙ abs_of_nonneg (le_of_lt k0))
+
+  pub crit_hole : (p : Pt) → Curve M p → ww M p.0 * bb M p.0 ≡ 𝟘 → dd M p.0 ≢ 𝟘 → (d : ℝ) → 𝟘 < d
+      → ∃₂ λ (χ : ℂ → Pt) (E : ℂ → ℂ). Hole (Surface M) (Solution M) χ E × Fits p d χ
+  crit_hole p cp crit nd d d0 =
+      obtain (chart M p cp) λ C _. obtain (punctured_regular M cp C) λ r₁ h₁.
+        let z0 : ‖ 𝟘 {α = ℂ} ‖ < C.r = by_real （ norm-zero {E = ℂ} ， C.r0 ） (reify reals) tt in
+        let min₀ : (x : ℂ) → ‖ x - 𝟘 ‖ ≡ ‖ x ‖ = λ x. ap (λ (z : ℂ). ‖ z ‖) (let q : x - 𝟘 ≡ x = by_ring (reify terms) tt in q) in
+        obtain (nonzero_near (HasDerivAt.comp 𝟘 (dd_deriv M (C.χ 𝟘).0) (C.move₀ 𝟘 z0)) (λ e. nd (ap (λ (o : Pt). dd M o.0) (sym C.center) ∙ e))) λ r₂ h₂. obtain (chart_near C d d0) λ r₃ h₃.
+          let r = min r₁ r₂ in
+          let r0 : 𝟘 < r = by_real （ h₁.0 ， h₂.0 ） (reify reals) tt in
+          let rC : r ≤ C.r = by_real h₁.1 (reify reals) tt in
+          obtain (primitive (plain C) r (λ x l. plain_smooth C x (by_real （ l ， rC ） (reify reals) tt) (h₂.1 x (by_real （ l ， min₀ x ） (reify reals) tt)))) λ G hG.
+            obtain (hole_of M C.χ (plain C) G r r0 (λ x x0 l.
+                let reg = h₁.2 x x0 (by_real l (reify reals) tt) in
+                subst (λ (F : ℂ). (C.χ x ∈ Surface M × HasDerivAt (λ z. (C.χ z).0) (F * (factor M (C.χ x) * (# 2 * (C.χ x).1))) x × HasDerivAt (λ z. (C.χ z).1) (F * (factor M (C.χ x) * qq' M (C.χ x).0)) x) × F ≢ 𝟘) (plain_eq C x reg)
+                  (chart_moves M C x (by_real （ l ， rC ） (reify reals) tt) reg)) hG) λ κ₀ hκ.
+              let κ = min κ₀ (min r r₃) / # 4 in
+              let k0 : 𝟘 < κ = by_real （ hκ.0 ， r0 ， h₃.0 ） (reify reals) tt in
+              let small : (x : ℂ) → ‖ x ‖ < # 2 → ‖ ↑ℂ κ * x ‖ < min r r₃ = λ x l. by_real （ scaled κ k0 x ， k0 ✕ (let j : 𝟘 < # 2 - ‖ x ‖ = by_real l (reify reals) tt in j) ， hκ.0 ， r0 ， h₃.0 ） (reify reals) tt in
+              let nκ : ↑ℂ κ ≢ 𝟘 = λ e. ne_of_gt k0 (ap (λ (z : ℂ). z.re) e) in
+              ∣ ((λ x. C.χ (↑ℂ κ * x)), ∣ ((λ x. G (↑ℂ κ * x) - G 𝟘), (hκ.1 κ k0 (by_real （ hκ.0 ， r0 ， h₃.0 ） (reify reals) tt), record {
+                nearby = λ x l. h₃.1 (↑ℂ κ * x) (by_real (small x l) (reify reals) tt);
+                inject = λ x x' l l' e.
+                      let t : ↑ℂ κ * x ≡ ↑ℂ κ * x' = sym (C.coord (↑ℂ κ * x) (by_real （ small x l ， rC ） (reify reals) tt)) ∙ ap (λ (o : Pt). C.a * (o.0 - p.0) + C.b * (o.1 - p.1)) e ∙ C.coord (↑ℂ κ * x') (by_real （ small x' l' ， rC ） (reify reals) tt) in
+                      (let k = ↑ℂ κ in let nk : k ≢ 𝟘 = nκ in let q : x ≡ k ⁻¹ * (k * x) = field_simp (in_field ℂ ⨾ nk) (reify terms) found tt in q) ∙ ap (λ (z : ℂ). (↑ℂ κ) ⁻¹ * z) t ∙ (let k = ↑ℂ κ in let nk : k ≢ 𝟘 = nκ in let q : k ⁻¹ * (k * x') ≡ x' = field_simp (in_field ℂ ⨾ nk) (reify terms) found tt in q);
+                takes = λ η e0. obtain (grab_near M C (κ * η) (mul-pos k0 e0)) λ δ g.
+                      ∣ (δ, (g.0, λ z mz c.
+                          let v = g.1 z (out_of M mz).0 c in
+                          let y = C.a * (z.0 - p.0) + C.b * (z.1 - p.1) in
+                          let x = (↑ℂ κ) ⁻¹ * y in
+                          let back : ↑ℂ κ * x ≡ y = (let k = ↑ℂ κ in let nk : k ≢ 𝟘 = nκ in let q : k * (k ⁻¹ * y) ≡ y = field_simp (in_field ℂ ⨾ nk) (reify terms) found tt in q) in
+                          let ny : y ≢ 𝟘 = λ e. mul-ne-zero (out_of M mz).1 (out_of M mz).2 (ap (λ (o : Pt). ww M o.0 * bb M o.0) (sym v.1 ∙ ap C.χ e ∙ C.center) ∙ crit) in
+                          let nx : x ≢ 𝟘 = mul-ne-zero (inv-ne-zero nκ) ny in
+                          ∣ (x, (norm-pos_iff.1 nx, suppose_not (λ n. by_real （ v.0 ， ap (λ (z : ℂ). ‖ z ‖) back ， scaled κ k0 x ， k0 ✕ (let j : 𝟘 ≤ ‖ x ‖ - η = by_real n (reify reals) tt in j) ） (reify reals) tt), ap C.χ back ∙ v.1)) ∣₁)) ∣₁ })) ∣₁) ∣₁

@@ -1,0 +1,206 @@
+-- All real crossings are branches of one multivalued function: a branch stays a branch while one moves along the real line, also through the arcs at
+-- which G is critical. Near all other arcs the solution of the differential equation is the inverse function of G.
+from crossings.Branches use Branch, branch_moves
+unfoldable from crossings.Branches use Leads
+from crossings.Chart use Chart, chart
+from crossings.Crithole use plain_eq, plain_smooth, scaled
+unfoldable from crossings.Crithole use plain
+from crossings.Gaps use punctured
+from crossings.Geom use Pt
+from crossings.Invert use primitive
+from crossings.Model use Shape, dd, dd_deriv, qq'
+unfoldable from crossings.Polygon use total
+from crossings.Propositions use disc_prop, fits_prop, hole_prop, solution_mere
+from crossings.Realline use Ordinary, Track, dd_ne, follow, on_curve, ordinary_near, ordinary_regular
+unfoldable from crossings.Realline use point
+from crossings.Solutions use Moves, Regular, chart_moves, factor, nonzero_near, regular_near, solution_of
+unfoldable from crossings.Solutions use Solution, Surface
+from crossings.Special use punctured_regular
+from crossings.Spread use spread
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_of_nonneg, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos, mul-pos
+from mathlib.Algebra.Order.Ring.Abs use abs-mul
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Normed.Group.Basic use norm-add-le, norm-pos_iff, norm-sub-le, norm-zero
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_lt, le_refl, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, by_em, min, obtain, obtain₂, refl, subst, suppose_not, sym, ∃, ∃₂, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌⁻¹, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, field_simp, found, in_field, terms, ◌✕◌, ◌⨾◌
+from std.List use []
+from std.Path use subst₂
+mod Complex where
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm_real
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+mod Real where
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+
+-- body
+mod _ (M : Shape) where
+  -- In a chart the offset has the density plain C, which is defined at critical points as well.
+  plain_moves : {p : Pt} (C : Chart M p) (x : ℂ) → ‖ x ‖ < C.r → Regular M (C.χ x) → Moves M C.χ (plain M C) x × plain M C x ≢ 𝟘
+  plain_moves C x l h =
+      let m = chart_moves M C x l h in
+      let e = plain_eq M C x h in
+      (subst (λ (F : ℂ). C.χ x ∈ Surface M × HasDerivAt (λ z. (C.χ z).0) (F * (factor M (C.χ x) * (# 2 * (C.χ x).1))) x × HasDerivAt (λ z. (C.χ z).1) (F * (factor M (C.χ x) * qq' M (C.χ x).0)) x) e m.0, λ z. m.1 (e ∙ z))
+
+  -- Near an arc σ₁ at which G is not critical, the solution through its point is the inverse function of G: it takes the offset G σ - G σ₁ to the point of σ.
+  pub inverse_solution : (R : Track M) (σ₁ : ℝ) → Ordinary R σ₁ → ∃₂ λ (ε : ℝ) (f : ℂ → Pt). 𝟘 < ε × Solution M f ε (point R σ₁)
+      × ∃ λ (δ : ℝ). 𝟘 < δ × ((σ : ℝ) → ∣ σ - σ₁ ∣ < δ → ‖ ↑ℂ (R.G σ) - ↑ℂ (R.G σ₁) ‖ < ε × f (↑ℂ (R.G σ) - ↑ℂ (R.G σ₁)) ≡ point R σ)
+  inverse_solution R σ₁ o =
+      obtain (chart M (point R σ₁) (on_curve R σ₁)) λ C _. obtain (regular_near M C (ordinary_regular R σ₁ o)) λ r h.
+        let rC : r ≤ C.r = h.1 in
+        let min₀ : (x : ℂ) → ‖ x - 𝟘 ‖ ≡ ‖ x ‖ = λ x. ap (λ (z : ℂ). ‖ z ‖) (let q : x - 𝟘 ≡ x = by_ring (reify terms) tt in q) in
+        let zr : ‖ 𝟘 {α = ℂ} ‖ < r = by_real （ norm-zero {E = ℂ} ， h.0 ） (reify reals) tt in
+        obtain (primitive (plain M C) r (λ x l. plain_smooth M C x (by_real （ l ， rC ） (reify reals) tt) (h.2 x l).3)) λ K dK.
+          obtain₂ (solution_of M C.χ (plain M C) K 𝟘 r h.0
+              (λ x l. let k : ‖ x ‖ < r = by_real （ l ， min₀ x ） (reify reals) tt in ((plain_moves C x (by_real （ k ， rC ） (reify reals) tt) (h.2 x k)).0, dK x k))
+              (plain_moves C 𝟘 (by_real （ zr ， rC ） (reify reals) tt) (h.2 𝟘 zr)).1 𝟙 (by_real tt (reify reals) tt)) λ ε g k.
+            obtain (k.4 ε k.0) λ δ₁ h₁. obtain (follow R σ₁ C r h.0 rC K dK δ₁ h₁.0) λ δ f.
+              ∣ (ε, ∣ ((λ a. C.χ (g a)), (k.0, subst (Solution M (λ a. C.χ (g a)) ε) C.center k.1,
+                ∣ (δ, (f.0, λ σ l. obtain (f.1 σ l) λ x hx. obtain (h₁.1 x (by_real （ hx.0 ， min₀ x ） (reify reals) tt)) λ a ha.
+                    let e : a ≡ ↑ℂ (R.G σ) - ↑ℂ (R.G σ₁) =
+                          (let u = K 𝟘 in let q : a ≡ u + a - u = by_ring (reify terms) tt in q) ∙ ap (λ (z : ℂ). z - K 𝟘) (sym (k.3 a ha.1).2 ∙ ap K ha.2 ∙ hx.3)
+                          ∙ (let u = K 𝟘 in let v = ↑ℂ (R.G σ) - ↑ℂ (R.G σ₁) in let q : u + v - u ≡ v = by_ring (reify terms) tt in q) in
+                    (subst (λ (z : ℂ). ‖ z ‖ < ε) e ha.1, ap (λ (z : ℂ). C.χ (g z)) (sym e) ∙ ap C.χ ha.2 ∙ hx.2))) ∣₁)) ∣₁) ∣₁
+
+mod _ (M : Shape) (p₀ : Pt) (m₀ : p₀ ∈ Surface M) (ξ₀ : ℂ) where
+  abbrev B : Pt → ℂ → Type 0
+  B = Branch M p₀ ξ₀
+
+  pub branch_start : B p₀ ξ₀
+  unfolding Leads total
+  branch_start = ∣ ([], (refl, let q : ξ₀ + 𝟘 ≡ ξ₀ = by_ring (reify terms) tt in q)) ∣₁
+
+  -- Near a point with F ≠ 0 the relation does not change along χ.
+  near_same : (χ : ℂ → Pt) (F K : ℂ → ℂ) (x₀ : ℂ) (r : ℝ) → 𝟘 < r → ((x : ℂ) → ‖ x - x₀ ‖ < r → Moves M χ F x × HasDerivAt K (F x) x) → F x₀ ≢ 𝟘 → (d : ℂ)
+      → ∃ λ (δ : ℝ). 𝟘 < δ × ((x : ℂ) → ‖ x - x₀ ‖ < δ → (B (χ x₀) (K x₀ + d) → B (χ x) (K x + d)) × (B (χ x) (K x + d) → B (χ x₀) (K x₀ + d)))
+  near_same χ F K x₀ r r0 m nz d =
+      obtain₂ (solution_of M χ F K x₀ r r0 m nz 𝟙 (by_real tt (reify reals) tt)) λ ε g k. obtain (k.4 ε k.0) λ δ h.
+        ∣ (δ, (h.0, λ x l. obtain (h.1 x l) λ a ha.
+            let b = branch_moves M p₀ m₀ ξ₀ (λ z. χ (g z)) ε (χ x₀) (K x₀ + d) a k.1 ha.1 in
+            let ep : χ (g a) ≡ χ x = ap χ ha.2 in
+            let ev : K x₀ + d + a ≡ K x + d = (let u = K x₀ in let q : u + d + a ≡ u + a + d = by_ring (reify terms) tt in q) ∙ ap (λ (z : ℂ). z + d) (sym (k.3 a ha.1).2 ∙ ap K ha.2) in
+            ((λ b₀. subst₂ B ep ev (b.0 b₀)), (λ b₁. b.1 (subst₂ B (sym ep) (sym ev) b₁))))) ∣₁
+
+  -- In a chart whose points are regular, except perhaps the center, the relation holds for all regular points if it holds for one.
+  mod _ {p : Pt} (C : Chart M p) (r : ℝ) (r0 : 𝟘 < r) (rC : r ≤ C.r) (reg : (x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < r → Regular M (C.χ x)) (K : ℂ → ℂ) (dK : (x : ℂ) → ‖ x ‖ < r → HasDerivAt K (plain M C x) x) (d : ℂ) where
+    abbrev T : ℂ → Type 0
+    T x = B (C.χ x) (K x + d)
+
+    moving : (x : ℂ) → ‖ x ‖ < r → Regular M (C.χ x) → (Moves M C.χ (plain M C) x × HasDerivAt K (plain M C x) x) × plain M C x ≢ 𝟘
+    moving x l h = let m = plain_moves M C x (by_real （ l ， rC ） (reify reals) tt) h in ((m.0, dK x l), m.1)
+
+    near_self : (x₀ : ℂ) → ‖ x₀ - x₀ ‖ ≡ 𝟘
+    near_self x₀ = ap (λ (z : ℂ). ‖ z ‖) (let q : x₀ - x₀ ≡ 𝟘 = by_ring (reify terms) tt in q) ∙ norm-zero {E = ℂ}
+
+    local : (x₀ : ℂ) → ‖ x₀ ‖ < r → Regular M (C.χ x₀) → ∃ λ (δ : ℝ). 𝟘 < δ × ((x : ℂ) → ‖ x - x₀ ‖ < δ → (T x₀ → T x) × (T x → T x₀))
+    local x₀ l₀ h₀ =
+        let size : (x : ℂ) → ‖ x ‖ ≤ ‖ x - x₀ ‖ + ‖ x₀ ‖ = λ x. by_real （ norm-add-le (x - x₀) x₀ ， ap (λ (z : ℂ). ‖ z ‖) (let q : x - x₀ + x₀ ≡ x = by_ring (reify terms) tt in q) ） (reify reals) tt in
+        by_em (x₀ ≡ 𝟘)
+          (λ e.
+            let n0 : ‖ x₀ ‖ ≡ 𝟘 = ap (λ (z : ℂ). ‖ z ‖) e ∙ norm-zero {E = ℂ} in
+            let all : (x : ℂ) → ‖ x ‖ < r → Regular M (C.χ x) = λ x l.
+                  by_em (x ≡ 𝟘) (λ q. subst (λ (z : ℂ). Regular M (C.χ z)) (e ∙ sym q) h₀) (λ n. reg x (norm-pos_iff.1 n) l) in
+            near_same C.χ (plain M C) K x₀ r r0 (λ x l. let k : ‖ x ‖ < r = by_real （ l ， size x ， n0 ） (reify reals) tt in (moving x k (all x k)).0) (moving x₀ l₀ h₀).1 d)
+          (λ n.
+            let p₁ : 𝟘 < ‖ x₀ ‖ = norm-pos_iff.1 n in
+            near_same C.χ (plain M C) K x₀ (min ‖ x₀ ‖ (r - ‖ x₀ ‖)) (by_real （ p₁ ， l₀ ） (reify reals) tt)
+              (λ x l.
+                let a : 𝟘 < ‖ x ‖ = by_real （ l ， norm-sub-le x (x - x₀) ， ap (λ (z : ℂ). ‖ z ‖) (let q : x - (x - x₀) ≡ x₀ = by_ring (reify terms) tt in q) ） (reify reals) tt in
+                let b : ‖ x ‖ < r = by_real （ l ， size x ） (reify reals) tt in
+                (moving x b (reg x a b)).0)
+              (moving x₀ l₀ h₀).1 d)
+
+    scaled_ne : ↑ℂ r ≢ 𝟘
+    scaled_ne e = ne_of_gt r0 (ap (λ (z : ℂ). z.re) e)
+
+    away_from_center : (x x' : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < r → 𝟘 < ‖ x' ‖ → ‖ x' ‖ < r → T x → T x'
+    away_from_center x x' a l a' l' t =
+        let in_pos : (u : ℂ) → 𝟘 < ‖ u ‖ → 𝟘 < ‖ ↑ℂ r * u ‖ = λ u u0. subst (λ (y : ℝ). 𝟘 < y) (sym (scaled M r r0 u)) (mul-pos r0 u0) in
+        let in_low : (u : ℂ) → ‖ u ‖ < 𝟙 → ‖ ↑ℂ r * u ‖ < r = λ u u1. by_real （ scaled M r r0 u ， r0 ✕ (let j : 𝟘 < 𝟙 - ‖ u ‖ = by_real u1 (reify reals) tt in j) ） (reify reals) tt in
+        let down : ℂ → ℂ = λ y. (↑ℂ r) ⁻¹ * y in
+        let back : (y : ℂ) → ↑ℂ r * down y ≡ y = λ y. (let k = ↑ℂ r in let nk : k ≢ 𝟘 = scaled_ne in let q : k * (k ⁻¹ * y) ≡ y = field_simp (in_field ℂ ⨾ nk) (reify terms) found tt in q) in
+        let size : (y : ℂ) → ‖ y ‖ ≡ r * ‖ down y ‖ = λ y. ap (λ (z : ℂ). ‖ z ‖) (sym (back y)) ∙ scaled M r r0 (down y) in
+        let dpos : (y : ℂ) → 𝟘 < ‖ y ‖ → 𝟘 < ‖ down y ‖ = λ y y0. suppose_not (λ n. by_real （ y0 ， size y ， r0 ✕ (let j : 𝟘 ≤ - ‖ down y ‖ = by_real n (reify reals) tt in j) ） (reify reals) tt) in
+        let dlow : (y : ℂ) → ‖ y ‖ < r → ‖ down y ‖ < 𝟙 = λ y yr. suppose_not (λ n. by_real （ yr ， size y ， r0 ✕ (let j : 𝟘 ≤ ‖ down y ‖ - 𝟙 = by_real n (reify reals) tt in j) ） (reify reals) tt) in
+        subst T (back x')
+          (punctured (λ (u : ℂ). T (↑ℂ r * u))
+            (λ u u0 u1. obtain (local (↑ℂ r * u) (in_low u u1) (reg (↑ℂ r * u) (in_pos u u0) (in_low u u1))) λ δ h.
+              ∣ (δ / r, (div-pos h.0 r0, λ v v' _ _ _ _ k k' tv.
+                  let near : (z : ℂ) → ‖ z - u ‖ < δ / r → ‖ ↑ℂ r * z - ↑ℂ r * u ‖ < δ = λ z kz.
+                        by_real （ scaled M r r0 (z - u) ， ap (λ (o : ℂ). ‖ o ‖) (let c = ↑ℂ r in let q : c * (z - u) ≡ c * z - c * u = by_ring (reify terms) tt in q)
+                          ， (let q : δ / r * r ≡ δ = field_simp (in_field ℝ ⨾ ne_of_gt r0) (reify terms) found tt in q) ， (let j : 𝟘 < δ / r - ‖ z - u ‖ = by_real kz (reify reals) tt in j) ✕ r0 ） (reify reals) tt in
+                  (h.1 (↑ℂ r * v') (near v' k')).0 ((h.1 (↑ℂ r * v) (near v k)).1 tv))) ∣₁)
+            (down x) (down x') (dpos x a) (dlow x l) (dpos x' a') (dlow x' l') (subst T (sym (back x)) t))
+
+    -- A point near the center but different from it.
+    pub in_chart : (x x' : ℂ) → ‖ x ‖ < r → ‖ x' ‖ < r → Regular M (C.χ x) → Regular M (C.χ x') → T x → T x'
+    in_chart x x' l l' h h' t =
+        -- Every regular point has a neighbor different from the center with the same relation.
+        let step : (y : ℂ) → ‖ y ‖ < r → Regular M (C.χ y) → ∃ λ (z : ℂ). 𝟘 < ‖ z ‖ × ‖ z ‖ < r × (T y → T z) × (T z → T y) = λ y ly hy.
+              by_em (y ≡ 𝟘)
+                (λ e. obtain (local y ly hy) λ δ k.
+                  let η = min δ r / # 2 in
+                  let η0 : 𝟘 < η = by_real （ k.0 ， r0 ） (reify reals) tt in
+                  let s : ‖ ↑ℂ η ‖ ≡ η = Complex.norm_real η ∙ Real.norm-eq-abs η ∙ abs_of_nonneg (le_of_lt η0) in
+                  let u = k.1 (↑ℂ η) (by_real （ s ， η0 ， ap (λ (z : ℂ). ‖ z ‖) (ap (λ (o : ℂ). ↑ℂ η - o) e ∙ (let u = ↑ℂ η in let q : u - 𝟘 ≡ u = by_ring (reify terms) tt in q)) ） (reify reals) tt) in
+                  ∣ (↑ℂ η, (by_real （ s ， η0 ） (reify reals) tt, by_real （ s ， η0 ） (reify reals) tt, u.0, u.1)) ∣₁)
+                (λ n. ∣ (y, (norm-pos_iff.1 n, ly, (λ o. o), (λ o. o))) ∣₁) in
+        obtain (step x l h) λ z k. obtain (step x' l' h') λ z' k'.
+          k'.3 (away_from_center z z' k.0 k.1 k'.0 k'.1 (k.2 t))
+
+  mod _ (R : Track M) where
+    -- The crossing with the arc σ is a branch of the solution with the value p₀ at ξ₀.
+    abbrev Q : ℝ → Type 0
+    Q σ = B (point R σ) (↑ℂ (R.G σ))
+
+    -- Around every arc the relation holds at all arcs or at none, leaving out those at which G is critical.
+    line : (σ₁ : ℝ) → ∃ λ (δ : ℝ). 𝟘 < δ × ((σ σ' : ℝ) → ∣ σ - σ₁ ∣ < δ → ∣ σ' - σ₁ ∣ < δ → Ordinary R σ → Ordinary R σ' → Q σ → Q σ')
+    line σ₁ =
+        obtain (chart M (point R σ₁) (on_curve R σ₁)) λ C _. obtain (punctured_regular M (on_curve R σ₁) C) λ r₁ h₁.
+          let z0 : ‖ 𝟘 {α = ℂ} ‖ < C.r = by_real （ norm-zero {E = ℂ} ， C.r0 ） (reify reals) tt in
+          let min₀ : (x : ℂ) → ‖ x - 𝟘 ‖ ≡ ‖ x ‖ = λ x. ap (λ (z : ℂ). ‖ z ‖) (let q : x - 𝟘 ≡ x = by_ring (reify terms) tt in q) in
+          obtain (nonzero_near (HasDerivAt.comp 𝟘 (dd_deriv M (C.χ 𝟘).0) (C.move₀ 𝟘 z0)) (λ e. dd_ne R σ₁ (ap (λ (o : Pt). dd M o.0) (sym C.center) ∙ e))) λ r₂ h₂.
+            let r = min r₁ r₂ in
+            let r0 : 𝟘 < r = by_real （ h₁.0 ， h₂.0 ） (reify reals) tt in
+            let rC : r ≤ C.r = by_real h₁.1 (reify reals) tt in
+            let reg : (x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < r → Regular M (C.χ x) = λ x x0 l. h₁.2 x x0 (by_real l (reify reals) tt) in
+            obtain (primitive (plain M C) r (λ x l. plain_smooth M C x (by_real （ l ， rC ） (reify reals) tt) (h₂.1 x (by_real （ l ， min₀ x ） (reify reals) tt)))) λ K dK.
+              obtain (follow R σ₁ C r r0 rC K dK 𝟙 (by_real tt (reify reals) tt)) λ δ f.
+                let d = ↑ℂ (R.G σ₁) - K 𝟘 in
+                let val : (x : ℂ) (σ : ℝ) → K x ≡ K 𝟘 + (↑ℂ (R.G σ) - ↑ℂ (R.G σ₁)) → K x + d ≡ ↑ℂ (R.G σ) = λ x σ e.
+                      ap (λ (z : ℂ). z + (↑ℂ (R.G σ₁) - K 𝟘)) e ∙ (let k = K 𝟘 in let g = ↑ℂ (R.G σ) in let g₁ = ↑ℂ (R.G σ₁) in let q : k + (g - g₁) + (g₁ - k) ≡ g = by_ring (reify terms) tt in q) in
+                ∣ (δ, (f.0, λ σ σ' l l' o o' q. obtain (f.1 σ l) λ x hx. obtain (f.1 σ' l') λ x' hx'.
+                    subst₂ B hx'.2 (val x' σ' hx'.3)
+                      (in_chart C r r0 rC reg K dK d x x' hx.1 hx'.1 (subst (Regular M) (sym hx.2) (ordinary_regular R σ o)) (subst (Regular M) (sym hx'.2) (ordinary_regular R σ' o'))
+                        (subst₂ B (sym hx.2) (sym (val x σ hx.3)) q)))) ∣₁
+
+    pub along_line : (σ₀ σ : ℝ) → Ordinary R σ₀ → Ordinary R σ → Q σ₀ → Q σ
+    along_line σ₀ σ o₀ o q =
+        let γ : ℝ → ℝ = λ t. σ₀ + t * (σ - σ₀) in
+        let P : ℝ → Type 0 = λ t. ∃ λ (δ : ℝ). 𝟘 < δ × ((τ : ℝ) → ∣ τ - γ t ∣ < δ → Ordinary R τ → Q τ) in
+        let n = ∣ σ - σ₀ ∣ + 𝟙 in
+        let n0 : 𝟘 < n = by_real tt (reify reals) tt in
+        let start : P 𝟘 = obtain (line (γ 𝟘)) λ δ h. ∣ (δ, (h.0, λ τ l oτ. h.1 σ₀ τ (by_real h.0 (reify reals) tt) l o₀ oτ q)) ∣₁ in
+        obtain (spread 𝟙 P start
+            (λ t _ _. obtain (line (γ t)) λ δ h.
+              let η = δ / # 2 / n in
+              let η0 : 𝟘 < η = div-pos (by_real h.0 (reify reals) tt) n0 in
+              let near : (u : ℝ) → ∣ u - t ∣ < η → ∣ γ u - γ t ∣ < δ / # 2 = λ u k.
+                    by_real （ abs-mul (u - t) (σ - σ₀) ， ap (λ (x : ℝ). ∣ x ∣) (let q : (u - t) * (σ - σ₀) ≡ γ u - γ t = by_ring (reify terms) tt in q)
+                      ， (let q : δ / # 2 / n * n ≡ δ / # 2 = field_simp (in_field ℝ ⨾ ne_of_gt n0) (reify terms) found tt in q)
+                      ， (let j : 𝟘 < η - ∣ u - t ∣ = by_real k (reify reals) tt in j) ✕ n0 ， (let j : 𝟘 ≤ ∣ u - t ∣ = by_real tt (reify reals) tt in j) ） (reify reals) tt in
+              ∣ (η, (η0, λ u v _ _ _ _ ku kv Pu. obtain Pu λ a k. obtain (ordinary_near R (γ u) (min a (δ / # 2)) (by_real （ k.0 ， h.0 ） (reify reals) tt)) λ τ hτ.
+                  let qτ : Q τ = k.1 τ (by_real hτ.0 (reify reals) tt) hτ.1 in
+                  ∣ (δ / # 2, (by_real h.0 (reify reals) tt, λ τ' l' o'.
+                      h.1 τ τ' (by_real （ hτ.0 ， near u ku ） (reify reals) tt) (by_real （ l' ， near v kv ） (reify reals) tt) hτ.1 o' qτ)) ∣₁)) ∣₁)
+            𝟙 (by_real tt (reify reals) tt) (le_refl 𝟙)) λ δ h. h.1 σ (by_real h.0 (reify reals) tt) o

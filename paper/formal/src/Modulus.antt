@@ -1,0 +1,162 @@
+-- A closed relation between points of the surface that is kept by common motions, and that near the poles relates only points with the same |x|,
+-- relates only points at which the rotating coordinate Z has the same modulus.
+from crossings.Choices use PoleDiscs
+from crossings.Compass use Four
+from crossings.Fourpoints use height
+from crossings.Geom use Pt
+unfoldable from crossings.Geom use Close
+from crossings.Interior use no_interior
+from crossings.Maximum use attained
+from crossings.Model use Shape, bb, dd, ww
+from crossings.Nearpole use balanced, four_min, near_pole
+from crossings.Sections use sol_less, sol_start
+from crossings.Solutions use out_of, section_at
+unfoldable from crossings.Solutions use Solution, Surface
+from crossings.Weights use capped, minus_ne, plus_ne, size_nonneg, size_pos, turn, turn_ne
+unfoldable from crossings.Weights use inner, size, weight
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Group.Basic use mul-pow
+from mathlib.Algebra.Group.Monoid use pow-zero
+from mathlib.Algebra.Order.Archimedean.Basic use pow_unbounded_of_one-lt
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos, mul-pos, mul_nonneg, one-le-pow₀, pow-le-pow_left₀, pow-pos, pow_nonneg
+from mathlib.Analysis.Normed.Group.Basic use norm-pos_iff, norm-zero, norm_nonneg
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.Normed.Ring.Basic use norm-mul, norm-one, norm-pow
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, Mere, ap, ap₂, by_em, min, obtain, obtain₂, or_elim, or_inl, or_inr, subst, suppose_not, sym, ℕ, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌⁻¹, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, field_simp, found, in_field, terms, ◌✕◌, ◌⨾◌
+from std.Path use subst₂
+mod Real where
+  pub from mathlib.Analysis.Complex.Exponential.Real use exp, exp-pos
+
+-- body
+mod _ (M : Shape) (j : ℂ) (hj : j * j ≡ ↑ℂ (- (height M * height M))) where
+  base : ℂ → ℝ
+  base c = ‖ ww M c * bb M c * (dd M c * dd M c * dd M c) ⁻¹ ‖ * ‖ ww M c * bb M c * (dd M c * dd M c * dd M c) ⁻¹ ‖ * (𝟙 + ‖ c ‖ * ‖ c ‖)
+
+  size_form : (n : ℕ) (c : ℂ) → size M j hj n c ≡ ‖ turn M j hj c ‖ ^ₙ n * ‖ turn M j hj c ‖ ^ₙ n * base c
+  unfolding size weight inner base
+  size_form n c =
+      let t = turn M j hj c in let w = ww M c * bb M c in let i = (dd M c * dd M c * dd M c) ⁻¹ in
+      let e : ‖ w * (t ^ₙ n * i) ‖ ≡ ‖ t ‖ ^ₙ n * ‖ w * i ‖ =
+            ap (λ (z : ℂ). ‖ z ‖) (let u = t ^ₙ n in let q : w * (u * i) ≡ u * (w * i) = by_ring (reify terms) tt in q) ∙ norm-mul (t ^ₙ n) (w * i) ∙ ap (λ (x : ℝ). x * ‖ w * i ‖) (norm-pow t n) in
+      ap (λ (x : ℝ). x * x * (𝟙 + ‖ c ‖ * ‖ c ‖)) e
+      ∙ (let a = ‖ t ‖ ^ₙ n in let b = ‖ w * i ‖ in let r = 𝟙 + ‖ c ‖ * ‖ c ‖ in let q : a * b * (a * b) * r ≡ a * a * (b * b * r) = by_ring (reify terms) tt in q)
+
+  base_size : (c : ℂ) → size M j hj 0 c ≡ base c
+  base_size c = size_form 0 c ∙ ap (λ (x : ℝ). x * x * base c) (pow-zero ‖ turn M j hj c ‖) ∙ (let b = base c in let q : 𝟙 * 𝟙 * b ≡ b = by_ring (reify terms) tt in q)
+
+mod _ (M : Shape) (j : ℂ) (hj : j * j ≡ ↑ℂ (- (height M * height M))) (hj' : - j * - j ≡ ↑ℂ (- (height M * height M))) where
+  -- Z for -j is 1/Z for j.
+  opposite : (c : ℂ) → dd M c ≢ 𝟘 → ‖ turn M (- j) hj' c ‖ * ‖ turn M j hj c ‖ ≡ 𝟙
+  opposite c n =
+      sym (norm-mul (turn M (- j) hj' c) (turn M j hj c))
+      ∙ ap (λ (z : ℂ). ‖ z ‖) (ap₂ (λ (a b : ℂ). a * b ⁻¹ * ((c - j) * (c + j) ⁻¹)) (let q : c - - j ≡ c + j = by_ring (reify terms) tt in q) (let q : c + - j ≡ c - j = by_ring (reify terms) tt in q)
+        ∙ (let a = c + j in let b = c - j in let na : a ≢ 𝟘 = plus_ne M j hj c n in let nb : b ≢ 𝟘 = minus_ne M j hj c n in let q : a * b ⁻¹ * (b * a ⁻¹) ≡ 𝟙 = field_simp (in_field ℂ ⨾ na ⨾ nb) (reify terms) found tt in q)) ∙ norm-one
+
+  -- The value of a pair of points.
+  value_form : (n : ℕ) (c c' : ℂ) → size M (- j) hj' n c * size M j hj n c' ≡ (‖ turn M (- j) hj' c ‖ * ‖ turn M j hj c' ‖) ^ₙ n * (‖ turn M (- j) hj' c ‖ * ‖ turn M j hj c' ‖) ^ₙ n * (base M j hj c * base M j hj c')
+  unfolding base
+  value_form n c c' =
+      let a = ‖ turn M (- j) hj' c ‖ in let b = ‖ turn M j hj c' ‖ in
+      ap₂ (λ (x y : ℝ). x * y) (size_form M (- j) hj' n c) (size_form M j hj n c')
+      ∙ (let x = a ^ₙ n in let y = b ^ₙ n in let u = base M j hj c in let v = base M j hj c' in let q : x * x * u * (y * y * v) ≡ x * y * (x * y) * (u * v) = by_ring (reify terms) tt in q)
+      ∙ ap (λ (x : ℝ). x * x * (base M j hj c * base M j hj c')) (sym (mul-pow a b n))
+
+mod _ (M : Shape) (D : PoleDiscs M) (j : ℂ) (hj : j * j ≡ ↑ℂ (- (height M * height M))) (hj' : - j * - j ≡ ↑ℂ (- (height M * height M))) (R : Pt → Pt → Type 0) ⦃mR : (p p' : Pt) → Mere (R p p')⦄
+    (shut : (y y' : Pt) → y ∈ Surface M → y' ∈ Surface M → (R y y' → ⊥) → ∃ λ (δ : ℝ). 𝟘 < δ × ((z z' : Pt) → z ∈ Surface M → z' ∈ Surface M → Close δ y z → Close δ y' z' → R z z' → ⊥))
+    (flow : (f g : ℂ → Pt) (ε : ℝ) (p p' : Pt) (h k : ℂ) → Solution M f ε p → Solution M g ε p' → # 8 * ‖ h ‖ < ε → # 8 * ‖ k ‖ < ε → R (f h) (g h) → R (f k) (g k))
+    (deep : (P : Four) → ∃ λ (K : ℝ). 𝟘 ≤ K × ((x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < Real.exp (- K) → (y : Pt) → y ∈ Surface M
+        → (R (D.Ψ P x) y → ∃ λ (x' : ℂ). 𝟘 < ‖ x' ‖ × ‖ x' ‖ ≡ ‖ x ‖ × D.Ψ P x' ≡ y) × (R y (D.Ψ P x) → ∃ λ (x' : ℂ). 𝟘 < ‖ x' ‖ × ‖ x' ‖ ≡ ‖ x ‖ × D.Ψ P x' ≡ y))) where
+  abbrev T : ℂ → ℝ
+  T c = ‖ turn M j hj c ‖
+
+  -- Near the poles the moduli nearly agree.
+  edge : (u : ℝ) → 𝟘 < u → # 8 * u ≤ 𝟙 → ∃ λ (δ : ℝ). 𝟘 < δ × ((y y' : Pt) → y ∈ Surface M → y' ∈ Surface M → R y y' → ‖ dd M y.0 ‖ < δ ∨₁ ‖ dd M y'.0 ‖ < δ → T y'.0 ≤ (𝟙 + # 8 * u) * T y.0)
+  edge u u0 u1 =
+      obtain (balanced M D j hj u u0 u1) λ r hr.
+        obtain (four_min (λ P ρ. (x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < ρ → (y : Pt) → y ∈ Surface M
+              → (R (D.Ψ P x) y → ∃ λ (x' : ℂ). 𝟘 < ‖ x' ‖ × ‖ x' ‖ ≡ ‖ x ‖ × D.Ψ P x' ≡ y) × (R y (D.Ψ P x) → ∃ λ (x' : ℂ). 𝟘 < ‖ x' ‖ × ‖ x' ‖ ≡ ‖ x ‖ × D.Ψ P x' ≡ y))
+            (λ P ρ ρ' l h x x0 xl. h x x0 (by_real （ xl ， l ） (reify reals) tt)) (λ P. obtain (deep P) λ K h. ∣ (Real.exp (- K), (Real.exp-pos (- K), h.1)) ∣₁)) λ ρ hρ.
+          obtain (near_pole M D (min r ρ) (by_real （ hr.0 ， hρ.0 ） (reify reals) tt)) λ δ hδ.
+            ∣ (δ, (hδ.0, λ y y' my my' s o. or_elim o
+                (λ l. obtain₂ (hδ.1 y my l) λ P x k.
+                  obtain ((hρ.1 P x k.0 (by_real k.1 (reify reals) tt) y' my').0 (subst (λ (o : Pt). R o y') (sym k.2) s)) λ x' k'.
+                    subst₂ (λ (a b : Pt). T b.0 ≤ (𝟙 + # 8 * u) * T a.0) k.2 k'.2 (hr.1 P x x' k.0 (by_real k.1 (reify reals) tt) k'.1))
+                (λ l. obtain₂ (hδ.1 y' my' l) λ P x k.
+                  obtain ((hρ.1 P x k.0 (by_real k.1 (reify reals) tt) y my).1 (subst (λ (o : Pt). R y o) (sym k.2) s)) λ x' k'.
+                    subst₂ (λ (a b : Pt). T b.0 ≤ (𝟙 + # 8 * u) * T a.0) k'.2 k.2 (hr.1 P x' x k'.0 (by_real （ k.1 ， k'.1 ） (reify reals) tt) (sym k'.1))))) ∣₁
+
+  pub modulus_le : (y y' : Pt) → y ∈ Surface M → y' ∈ Surface M → R y y' → T y'.0 ≤ T y.0
+  modulus_le y y' my my' s =
+      suppose_not λ n.
+        let a = T y'.0 in let b = T y.0 in
+        let ab : b < a = by_real n (reify reals) tt in
+        let o = out_of M my in let o' = out_of M my' in
+        let b0 : 𝟘 < b = norm-pos_iff.1 (turn_ne M j hj y.0 o.3) in
+        let u = min (𝟙 / # 8) ((a - b) / (# 16 * b)) in
+        let u0 : 𝟘 < u = by_real (div-pos (let j : 𝟘 < a - b = by_real ab (reify reals) tt in j) (let j : 𝟘 < # 16 * b = by_real b0 (reify reals) tt in j)) (reify reals) tt in
+        let u1 : # 8 * u ≤ 𝟙 = by_real tt (reify reals) tt in
+        let w = 𝟙 + # 8 * u in
+        let w0 : 𝟘 < w = by_real u0 (reify reals) tt in
+        let wb : w * b < a =
+              by_real （ ab ， (let q : (a - b) / (# 16 * b) * b ≡ (a - b) / # 16 = (let nb : b ≢ 𝟘 = ne_of_gt b0 in field_simp (in_field ℝ ⨾ nb) (reify terms) found tt) in q) ， b0 ✕ (let j : 𝟘 ≤ (a - b) / (# 16 * b) - u = by_real tt (reify reals) tt in j) ） (reify reals) tt in
+        obtain (edge u u0 u1) λ δ₁ e₁.
+          let δ = min (δ₁ / # 2) (min ‖ dd M y.0 ‖ ‖ dd M y'.0 ‖) in
+          let δ0 : 𝟘 < δ = by_real （ e₁.0 ， norm-pos_iff.1 o.3 ， norm-pos_iff.1 o'.3 ） (reify reals) tt in
+          obtain (capped M j hj 0 δ δ0) λ C hC.
+            let σ = base M j hj y.0 * base M j hj y'.0 in
+            let bs = base_size M j hj in
+            let σ0 : 𝟘 < σ = mul-pos (subst (λ (x : ℝ). 𝟘 < x) (bs y.0) (size_pos M j hj 0 y.0 o.1 o.2 o.3)) (subst (λ (x : ℝ). 𝟘 < x) (bs y'.0) (size_pos M j hj 0 y'.0 o'.1 o'.2 o'.3)) in
+            let b_le : (c : ℂ) → δ ≤ ‖ dd M c ‖ → base M j hj c ≤ C = λ c d. subst (λ (x : ℝ). x ≤ C) (bs c) (hC.1 c d) in
+            let b_ge : (c : ℂ) → 𝟘 ≤ base M j hj c = λ c. subst (λ (x : ℝ). 𝟘 ≤ x) (bs c) (size_nonneg M j hj 0 c) in
+            let S = ‖ turn M (- j) hj' y.0 ‖ in
+            let q = S * a in
+            let S0 : 𝟘 < S = norm-pos_iff.1 (turn_ne M (- j) hj' y.0 o.3) in
+            let Sb : S * b ≡ 𝟙 = opposite M j hj hj' y.0 o.3 in
+            let wq : w < q = by_real （ S0 ✕ (let j : 𝟘 < a - w * b = by_real wb (reify reals) tt in j) ， ap (λ (x : ℝ). w * x) Sb ） (reify reals) tt in
+            let z = q / w in
+            let zw : z * w ≡ q = (let nw : w ≢ 𝟘 = ne_of_gt w0 in field_simp (in_field ℝ ⨾ nw) (reify terms) found tt) in
+            let z1 : 𝟙 < z = suppose_not λ m. by_real （ zw ， wq ， w0 ✕ (let j : 𝟘 ≤ 𝟙 - z = by_real m (reify reals) tt in j) ） (reify reals) tt in
+            obtain (pow_unbounded_of_one-lt (C * C / σ) z1) λ n hn.
+              obtain (attained M j hj hj' n δ δ0 R shut (y, y') ((my, my'), (by_real tt (reify reals) tt, by_real tt (reify reals) tt), s)) λ t k.
+                let rel = k.0 in
+                let close : ‖ dd M t.0.0 ‖ < δ₁ ∨₁ ‖ dd M t.1.0 ‖ < δ₁ =
+                      by_em (‖ dd M t.0.0 ‖ < δ₁) or_inl λ m. by_em (‖ dd M t.1.0 ‖ < δ₁) or_inr λ m'. absurd
+                        (obtain₂ (section_at M t.0 rel.0.0) λ ε f F. obtain₂ (section_at M t.1 rel.0.1) λ ε' g G.
+                          let ε'' = min ε ε' in
+                          let ε0 : 𝟘 < ε'' = by_real （ F.0 ， G.0 ） (reify reals) tt in
+                          let F' : Solution M f ε'' t.0 = sol_less M F.1 (by_real tt (reify reals) tt) in let G' : Solution M g ε'' t.1 = sol_less M G.1 (by_real tt (reify reals) tt) in
+                          no_interior M j hj hj' n δ R f g ε'' t.0 t.1 ε0 F' G'
+                            (λ h l. flow f g ε'' t.0 t.1 𝟘 h F' G' (by_real （ norm-zero {E = ℂ} ， ε0 ） (reify reals) tt) l (subst₂ R (sym (sol_start M F')) (sym (sol_start M G')) rel.2))
+                            (by_real （ m ， e₁.0 ） (reify reals) tt) (by_real （ m' ， e₁.0 ） (reify reals) tt)
+                            (λ y y' my my' d d' s. k.1 (y, y') ((my, my'), (d, d'), s))) in
+                let r = e₁.1 t.0 t.1 rel.0.0 rel.0.1 rel.2 close in
+                let o₁ = out_of M rel.0.0 in
+                let S' = ‖ turn M (- j) hj' t.0.0 ‖ in let q' = S' * T t.1.0 in
+                let Sn : 𝟘 ≤ S' = norm_nonneg (turn M (- j) hj' t.0.0) in
+                let qw : q' ≤ w = by_real （ Sn ✕ (let j : 𝟘 ≤ w * T t.0.0 - T t.1.0 = by_real r (reify reals) tt in j) ， ap (λ (x : ℝ). w * x) (opposite M j hj hj' t.0.0 o₁.3) ） (reify reals) tt in
+                let W = w ^ₙ n in let W0 : 𝟘 < W = pow-pos w0 n in
+                let Q' = q' ^ₙ n in let Q0 : 𝟘 ≤ Q' = pow_nonneg (mul_nonneg Sn (norm_nonneg (turn M j hj t.1.0))) n in
+                let QW : Q' ≤ W = pow-le-pow_left₀ (mul_nonneg Sn (norm_nonneg (turn M j hj t.1.0))) qw n in
+                let Z = z ^ₙ n in let Z1 : 𝟙 ≤ Z = one-le-pow₀ (le_of_lt z1) in
+                let eq : q ^ₙ n ≡ Z * W = ap (λ (x : ℝ). x ^ₙ n) (sym zw) ∙ mul-pow z w n in
+                let v : (q ^ₙ n) * (q ^ₙ n) * σ ≤ Q' * Q' * (base M j hj t.0.0 * base M j hj t.1.0) =
+                      subst₂ (λ (x y : ℝ). x ≤ y) (value_form M j hj hj' n y.0 y'.0) (value_form M j hj hj' n t.0.0 t.1.0) (k.1 (y, y') ((my, my'), (by_real tt (reify reals) tt, by_real tt (reify reals) tt), s)) in
+                let up₁ : base M j hj t.0.0 * base M j hj t.1.0 ≤ C * C =
+                      by_real （ mul_nonneg (let j : 𝟘 ≤ C - base M j hj t.0.0 = by_real (b_le t.0.0 rel.1.0) (reify reals) tt in j) (b_ge t.1.0) ， mul_nonneg (le_of_lt hC.0) (let j : 𝟘 ≤ C - base M j hj t.1.0 = by_real (b_le t.1.0 rel.1.1) (reify reals) tt in j) ） (reify reals) tt in
+                let up₂ : Q' * Q' ≤ W * W = by_real （ mul_nonneg (let j : 𝟘 ≤ W - Q' = by_real QW (reify reals) tt in j) Q0 ， mul_nonneg (le_of_lt W0) (let j : 𝟘 ≤ W - Q' = by_real QW (reify reals) tt in j) ） (reify reals) tt in
+                let up : Q' * Q' * (base M j hj t.0.0 * base M j hj t.1.0) ≤ W * W * (C * C) =
+                      by_real （ mul_nonneg (let j : 𝟘 ≤ W * W - Q' * Q' = by_real up₂ (reify reals) tt in j) (mul_nonneg (b_ge t.0.0) (b_ge t.1.0)) ， mul_nonneg (mul_nonneg (le_of_lt W0) (le_of_lt W0)) (let j : 𝟘 ≤ C * C - base M j hj t.0.0 * base M j hj t.1.0 = by_real up₁ (reify reals) tt in j) ） (reify reals) tt in
+                let v' : Z * W * (Z * W) * σ ≤ W * W * (C * C) = by_real （ v ， up ， ap (λ (x : ℝ). x * x * σ) eq ） (reify reals) tt in
+                let c1 : C * C < Z * σ = by_real （ (let q : C * C / σ * σ ≡ C * C = (let nσ : σ ≢ 𝟘 = ne_of_gt σ0 in field_simp (in_field ℝ ⨾ nσ) (reify terms) found tt) in q) ， σ0 ✕ (let j : 𝟘 < Z - C * C / σ = by_real hn (reify reals) tt in j) ） (reify reals) tt in
+                let c2 : Z * σ ≤ Z * Z * σ = by_real (mul_nonneg (mul_nonneg (let j : 𝟘 ≤ Z = by_real Z1 (reify reals) tt in j) (le_of_lt σ0)) (let j : 𝟘 ≤ Z - 𝟙 = by_real Z1 (reify reals) tt in j)) (reify reals) tt in
+                by_real （ v' ， mul-pos (mul-pos W0 W0) (let j : 𝟘 < Z * Z * σ - C * C = by_real （ c1 ， c2 ） (reify reals) tt in j) ） (reify reals) tt

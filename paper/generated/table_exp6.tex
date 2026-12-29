@@ -1,0 +1,25 @@
+% Written by paper/generate_tables.py from the archived results. Do not edit.
+\begin{table}[htbp]
+\centering
+\caption{True errors of the compiled solver on WGS84 in nanometers, against crossings that were computed again from the same inputs in 45-digit arithmetic. The columns contain the median and the $99\%$ quantile.}
+\label{tab:exp6}
+\small
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+ & & \multicolumn{2}{c}{Position} & \multicolumn{2}{c}{$s_g$} & \multicolumn{2}{c}{$s_r$} \\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(l){7-8}
+Query & Crossings & median & $99\%$ & median & $99\%$ & median & $99\%$ \\
+\midrule
+Closest crossing & $2{,}000$ & 0.61 & 3.25 & 0.73 & 3.95 & 0.57 & 6.80 \\
+\quad geodesic near a pole & $2{,}000$ & 0.44 & 1.51 & 0.56 & 2.72 & 0.39 & 3.14 \\
+\quad tightly wound loxodrome & $2{,}000$ & 0.68 & $5.4\times 10^{3}$ & 0.79 & $5.4\times 10^{3}$ & 0.83 & $5.9\times 10^{7}$ \\
+Next crossing & $2{,}000$ & 0.64 & 3.54 & 1.35 & 7.10 & 0.74 & 35.9 \\
+All crossings in a range & $2{,}000$ & 1.03 & 8.07 & 1.14 & 7.75 & 1.51 & 108.6 \\
+Segments up to $1{,}000$~km & $2{,}000$ & 0.47 & 1.77 & 0.16 & 1.65 & 0.18 & 1.63 \\
+\quad up to $10$~km & $2{,}000$ & 0.47 & 1.86 & 0.14 & 1.65 & 0.17 & 1.64 \\
+\quad up to $100$~m & $2{,}000$ & 0.45 & 1.81 & 0.14 & 1.88 & 0.17 & 1.62 \\
+\quad geodesic nearly antipodal & $500$ & 0.47 & 3.49 & 0.34 & 3.54 & 0.20 & 3.58 \\
+\bottomrule
+\end{tabular}
+\end{table}

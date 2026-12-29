@@ -1,0 +1,160 @@
+-- The bad values form a countable set: polygons with edges from a countable dense set lead arbitrarily near to every point.
+from crossings.Avoid use of_bad
+unfoldable from crossings.Avoid use Bad
+from crossings.Geom use Geom, Pt
+from crossings.Lift use follows, seg_box, straight
+unfoldable from crossings.Lift use Lift, Seg
+from crossings.Polygon use Car, car_append, car_end, car_none, car_one, car_out, car_same, total_append
+unfoldable from crossings.Polygon use total
+from crossings.Reached use Value
+from crossings.Spread use spread
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Analysis.Normed.Group.Basic use dist-eq-norm, norm-add-le, norm-neg, norm-sub-le, norm-zero, norm_nonneg
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use Set, set_of
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_refl
+from mathlib.Order.SetNotation use ⋃◌
+from mathlib.Prelude.Base use -◌, El, ap, ap₂, min, obtain, obtain₂, prf, subst, sym, unbox, ℕ, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∈◌, ◌∙◌, ◌≡◌, ⟪◌⟫, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, terms
+from mathlib.SolverAdapter.Casts use push_cast
+from mathlib.SolverAdapter.Shut use marked
+from mathlib.SolverAdapter.Steps.Sets use in_subset
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use subst₂
+mod DenseRange where
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.DenseRange use exists_dist-lt
+mod List where
+  pub from mathlib.Core.Data.List.Lemmas.List use map-append
+  pub from mathlib.Core.Prelude.List use map
+mod Set where
+  pub from mathlib.Data.Set.Countable.Set use Countable
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use mem-i_union_of_mem
+  pub from mathlib.Data.Set.Operations.Set use mem-of_pred-eq
+  pub mod Countable where
+    pub from mathlib.Data.Set.Countable.Set.Countable use i_union, mono
+  pub mod Subsingleton where
+    pub from mathlib.Data.Set.Countable.Set.Subsingleton use countable
+    pub from mathlib.Data.Set.Subsingleton.Set.Subsingleton use fold
+mod TopologicalSpace where
+  pub from mathlib.Topology.Bases.TopologicalSpace use DenseRange-dense_seq
+  unfoldable pub from mathlib.Topology.Bases.TopologicalSpace use dense_seq
+
+-- body
+mod _ (S : Geom) where
+  -- A dense sequence of increments.
+  d : ℕ → ℂ
+  d = TopologicalSpace.dense_seq ℂ
+
+  near : (z : ℂ) (η : ℝ) → 𝟘 < η → ∃ λ (n : ℕ). ‖ z - d n ‖ < η
+  unfolding d TopologicalSpace.dense_seq
+  near z η η0 = obtain (DenseRange.exists_dist-lt (TopologicalSpace.DenseRange-dense_seq ℂ) z η0) λ n h. ∣ (n, rw (← dist-eq-norm z (d n)) h) ∣₁
+
+  abbrev Grid : Pt → ℂ → Type 0
+  Grid p ξ = ∃ λ (ns : List ℕ). Car S (List.map d ns) S.base p × total (List.map d ns) ≡ ξ
+
+  grid_step : {p p' : Pt} {ξ : ℂ} (n : ℕ) → Grid p ξ → Seg S (d n) p p' → Grid p' (ξ + d n)
+  unfolding total
+  grid_step {p} {p'} {ξ} n g s =
+      obtain g λ ns k.
+        let e : List.map d (ns ++ (n ∷ [])) ≡ List.map d ns ++ (d n ∷ []) = List.map-append in
+        ∣ (ns ++ (n ∷ []), (subst (λ (hs : List ℂ). Car S hs S.base p') (sym e) (car_append S (List.map d ns) (d n ∷ []) k.0 (car_one S s)),
+          ap total e ∙ total_append (List.map d ns) (d n ∷ []) ∙ ap₂ (λ (y z : ℂ). y + z) k.1 (total_one (d n)))) ∣₁
+    where
+      total_one : (h : ℂ) → total (h ∷ []) ≡ h
+      total_one h = let q : h + 𝟘 ≡ h = by_ring (reify terms) tt in q
+
+  -- (p, ξ) is a limit of such points along every section at p.
+  abbrev Limit : Pt → ℂ → Type 0
+  Limit p ξ = (f : ℂ → Pt) (ε : ℝ) → S.Sec f ε p → 𝟘 < ε → (η : ℝ) → 𝟘 < η → ∃ λ (h : ℂ). ‖ h ‖ < η × ‖ h ‖ < ε × Grid (f h) (ξ + h)
+
+  moves : {f : ℂ → Pt} {ε : ℝ} {p : Pt} {ξ a b : ℂ} → S.Sec f ε p → # 8 * ‖ a ‖ < ε → # 8 * ‖ b ‖ < ε → Limit (f a) (ξ + a) → Limit (f b) (ξ + b)
+  moves {f} {ε} {p} {ξ} {a} {b} F la lb l g ε' G e' η η0 =
+      let na = norm_nonneg a in let nb = norm_nonneg b in
+      let ε0 : 𝟘 < ε = by_real （ la ， na ） (reify reals) tt in
+      obtain (l (λ k. f (a + k)) (ε - ‖ a ‖) (S.shift a F (by_real （ la ， na ） (reify reals) tt)) (by_real （ la ， na ） (reify reals) tt) (ε / # 8) (by_real ε0 (reify reals) tt)) λ h k.
+        obtain (near (b - a - h) (min η (min ε' (ε / # 8))) (by_real （ η0 ， e' ， ε0 ） (reify reals) tt)) λ n m.
+          let t1 = norm-add-le a h in
+          let t2 = norm-sub-le (b - a - h) (b - a - h - d n) in
+          let t3 = norm-sub-le (b - a) h in
+          let t4 = norm-sub-le b a in
+          let e1 : b - a - h - (b - a - h - d n) ≡ d n = (let x = d n in let q : b - a - h - (b - a - h - x) ≡ x = by_ring (reify terms) tt in q) in
+          let l1 : # 8 * ‖ b - a - h ‖ < # 3 * ε = by_real （ t3 ， t4 ， la ， lb ， k.0 ） (reify reals) tt in
+          let dl : ‖ d n ‖ < ε / # 2 = by_real （ t2 ， l1 ， ap (λ (z : ℂ). ‖ z ‖) e1 ， m ） (reify reals) tt in
+          let F' = S.shift (a + h) F (by_real （ t1 ， la ， k.0 ， ε0 ） (reify reals) tt) in
+          let g1 = grid_step n k.2 (seg_box S F' (by_real （ t1 ， la ， k.0 ， dl ， ε0 ） (reify reals) tt)) in
+          let u = a + h + d n - b in
+          let ue : u ≡ - (b - a - h - d n) = (let x = d n in let q : a + h + x - b ≡ - (b - a - h - x) = by_ring (reify terms) tt in q) in
+          let ul : ‖ u ‖ < min η (min ε' (ε / # 8)) = by_real （ ap (λ (z : ℂ). ‖ z ‖) ue ， norm-neg (b - a - h - d n) ， m ） (reify reals) tt in
+          let e2 : f (b + u) ≡ g u = S.agree (S.shift b F (by_real （ lb ， nb ， ε0 ） (reify reals) tt)) G (by_real （ ul ， lb ， nb ， ε0 ） (reify reals) tt) (by_real ul (reify reals) tt) in
+          let e3 : a + h + d n ≡ b + u = (let x = d n in let q : a + h + x ≡ b + (a + h + x - b) = by_ring (reify terms) tt in q) in
+          let e4 : ξ + a + h + d n ≡ ξ + b + u = (let x = d n in let q : ξ + a + h + x ≡ ξ + b + (a + h + x - b) = by_ring (reify terms) tt in q) in
+          ∣ (u, (by_real ul (reify reals) tt, by_real ul (reify reals) tt, subst₂ Grid (ap f e3 ∙ e2) e4 g1)) ∣₁
+
+  -- Along a lift the property is kept.
+  limit_seg : {h : ℂ} {p p' : Pt} {ξ : ℂ} → Seg S h p p' → Limit p ξ → Limit p' (ξ + h)
+  unfolding Seg Lift
+  limit_seg {h} {p} {p'} {ξ} s l =
+      obtain s λ P k.
+        subst₂ Limit k.2 (let q : ξ + ↑ℂ 𝟙 * h ≡ ξ + h = marked (simp push_cast (by_ring (reify terms) tt)) in q)
+          (spread 𝟙 (λ t. Limit (P t) (ξ + ↑ℂ t * h))
+            (subst₂ Limit (sym k.1) (let q : ξ ≡ ξ + ↑ℂ 𝟘 * h = marked (simp push_cast (by_ring (reify terms) tt)) in q) l)
+            (λ t t0 t1. obtain₂ (k.0 t t0 t1) λ ε f F.
+              obtain (follows S (straight S h 𝟙) k.0 t t0 t1 F.0 F.1 (ε / # 8) (by_real F.0 (reify reals) tt)) λ δ hδ.
+                ∣ (δ, (hδ.0, λ u v u0 u1 v0 v1 du dv lu.
+                    let x = hδ.1 u u0 u1 du in let y = hδ.1 v v0 v1 dv in
+                    let e : (w : ℂ) → ξ + ↑ℂ t * h + (w - ↑ℂ t * h) ≡ ξ + w = λ w. (let o = ↑ℂ t * h in let q : ξ + o + (w - o) ≡ ξ + w = by_ring (reify terms) tt in q) in
+                    subst₂ Limit (sym y.1) (e (↑ℂ v * h))
+                      (moves F.1 (by_real x.0 (reify reals) tt) (by_real y.0 (reify reals) tt) (subst₂ Limit x.1 (sym (e (↑ℂ u * h))) lu)))) ∣₁)
+            𝟙 (by_real tt (reify reals) tt) (le_refl 𝟙))
+
+  limit_car : (hs : List ℂ) {p p' : Pt} {ξ : ℂ} → Car S hs p p' → Limit p ξ → Limit p' (ξ + total hs)
+  unfolding total
+  limit_car [] {ξ = ξ} c l = subst₂ Limit (car_end S c) (let q : ξ ≡ ξ + 𝟘 = by_ring (reify terms) tt in q) l
+  limit_car (h ∷ hs) {p' = p'} {ξ} c l =
+      obtain (car_out S c) λ o k. subst (Limit p') (let x = total hs in let q : ξ + h + x ≡ ξ + (h + x) = by_ring (reify terms) tt in q) (limit_car hs k.1 (limit_seg k.0 l))
+
+  limits : {p : Pt} {ξ : ℂ} → Value S p ξ → Limit p ξ
+  unfolding total
+  limits {p} v =
+      obtain v λ hs k. subst (Limit p) (let x = total hs in let q : 𝟘 + x ≡ x = by_ring (reify terms) tt in q ∙ k.1)
+        (limit_car hs k.0 (λ f ε F e0 η η0.
+          ∣ (𝟘, (by_real （ η0 ， norm-zero {E = ℂ} ） (reify reals) tt, by_real （ e0 ， norm-zero {E = ℂ} ） (reify reals) tt,
+              ∣ ([], (subst (λ (y : Pt). Car S [] S.base y) (sym (S.starts F)) (car_none S S.base), let q : 𝟘 {α = ℂ} ≡ 𝟘 + 𝟘 = by_ring (reify terms) tt in q)) ∣₁)) ∣₁))
+
+  -- For a hole i and a list of increments at most one bad value arises.
+  Center : S.Gap.carrier → List ℕ → Set ℂ
+  Center i ns = set_of λ (ζ : ℂ). ⟪ (∃ λ (x : ℂ). 𝟘 < ‖ x ‖ × ‖ x ‖ < 𝟙 × Car S (List.map d ns) S.base (S.χ i x) × total (List.map d ns) ≡ ζ + S.E i x) ⟫
+
+  center_out : {i : S.Gap.carrier} {ns : List ℕ} {ζ : ℂ} → ζ ∈ Center i ns → ∃ λ (x : ℂ). 𝟘 < ‖ x ‖ × ‖ x ‖ < 𝟙 × Car S (List.map d ns) S.base (S.χ i x) × total (List.map d ns) ≡ ζ + S.E i x
+  unfolding Center
+  center_out {i} {ns} {ζ} m = unbox (subst El (Set.mem-of_pred-eq {x = ζ} {p = λ (ζ : ℂ). ⟪ (∃ λ (x : ℂ). 𝟘 < ‖ x ‖ × ‖ x ‖ < 𝟙 × Car S (List.map d ns) S.base (S.χ i x) × total (List.map d ns) ≡ ζ + S.E i x) ⟫}) m)
+
+  center_in : {i : S.Gap.carrier} {ns : List ℕ} {ζ : ℂ} → (∃ λ (x : ℂ). 𝟘 < ‖ x ‖ × ‖ x ‖ < 𝟙 × Car S (List.map d ns) S.base (S.χ i x) × total (List.map d ns) ≡ ζ + S.E i x) → ζ ∈ Center i ns
+  unfolding Center
+  center_in {i} {ns} {ζ} h = subst El (sym (Set.mem-of_pred-eq {x = ζ} {p = λ (ζ : ℂ). ⟪ (∃ λ (x : ℂ). 𝟘 < ‖ x ‖ × ‖ x ‖ < 𝟙 × Car S (List.map d ns) S.base (S.χ i x) × total (List.map d ns) ≡ ζ + S.E i x) ⟫})) (prf h)
+
+  one_center : (i : S.Gap.carrier) (ns : List ℕ) → Set.Countable (Center i ns)
+  one_center i ns =
+      Set.Subsingleton.countable (Set.Subsingleton.fold λ ζ m ζ' m'.
+        obtain (center_out m) λ x h. obtain (center_out m') λ x' h'.
+          let a = S.alone i i x x' h.0 h.1 h'.0 h'.1 (car_same S (List.map d ns) h.2 h'.2) in
+          let e : ζ + S.E i x ≡ ζ' + S.E i x = sym h.3 ∙ h'.3 ∙ ap (λ (z : ℂ). ζ' + S.E i z) (sym a.1) in
+          (let o = S.E i x in let q : ζ ≡ ζ + o - o = by_ring (reify terms) tt in let q' : ζ' + o - o ≡ ζ' = by_ring (reify terms) tt in q ∙ ap (λ (z : ℂ). z - o) e ∙ q'))
+
+  pub bad_countable : Set.Countable (Bad S)
+  bad_countable =
+      let instance cg = S.Gap.coded in
+      Set.Countable.mono {s₂ = ⋃ λ (i : S.Gap.carrier). ⋃ (Center i)}
+        (in_subset λ ζ m. obtain₂ (of_bad S m) λ i x h. obtain₂ ((S.hole i).flow x h.0 h.1) λ ε g k.
+          obtain (limits h.2 (λ u. S.χ i (g u)) ε k.1 k.0 𝟙 (by_real tt (reify reals) tt)) λ u l. obtain l.2 λ ns c.
+            let y = k.3 u l.1 in
+            Set.mem-i_union_of_mem i (Set.mem-i_union_of_mem ns (center_in ∣ (g u, (y.0, y.1, c.0,
+              c.1 ∙ (let e = S.E i x in let q : ζ + e + u ≡ ζ + (e + u) = by_ring (reify terms) tt in q) ∙ ap (λ (z : ℂ). ζ + z) (sym y.2))) ∣₁)))
+        (Set.Countable.i_union ⦃cntι = S.few⦄ λ i. Set.Countable.i_union λ ns. one_center i ns)

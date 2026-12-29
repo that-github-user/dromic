@@ -14,6 +14,9 @@ Covers:
 4. Exact IEEE-754 reverse-mode VJP autodiff tape verifying strictly ZERO `NaN`/`Inf` gradients
    across all singular regimes (coincident, poles, equator, meridian, near/exact antipodal,
    `s12 = 0`) in `float64` & `float32`, plus `< 1e-8` relative error vs central finite differences.
+5. The solution of the inverse problem on WGS84 without iteration: lengths, azimuths, and their
+   derivatives against values with 45 digits, special pairs of points, single precision, exact
+   symmetry, and the same sequence of operations for all pairs.
 """
 
 from __future__ import annotations
@@ -24,6 +27,7 @@ import os
 import subprocess
 import sys
 import warnings
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
@@ -32,6 +36,8 @@ from numpy.typing import NDArray
 from tests._exact_wgs84_oracle import surface_error_m
 
 import dromic
+from dromic._constants import WGS84_A, WGS84_F
+from dromic._geodesic import geodesic_slopes
 from dromic._math import ang_diff, wrap360, wrap_lon180
 
 try:
@@ -193,6 +199,8 @@ def _make_strict_xp(*, with_cbrt: bool = True) -> tuple[type[Any], type[Any]]:
     class _XP:
         float64 = np.dtype(np.float64)
         float32 = np.dtype(np.float32)
+        int64 = np.dtype(np.int64)
+        int32 = np.dtype(np.int32)
         nan = float("nan")
 
         @staticmethod
@@ -222,7 +230,16 @@ def _make_strict_xp(*, with_cbrt: bool = True) -> tuple[type[Any], type[Any]]:
 
         @staticmethod
         def finfo(dtype: Any) -> Any:
-            return np.finfo(np.dtype(dtype))
+            # The attributes of the standard and no others
+            info = np.finfo(np.dtype(dtype))
+            return SimpleNamespace(
+                bits=info.bits,
+                eps=float(info.eps),
+                max=float(info.max),
+                min=float(info.min),
+                smallest_normal=float(info.smallest_normal),
+                dtype=info.dtype,
+            )
 
         @staticmethod
         def empty(
@@ -549,6 +566,8 @@ def _vjp_op(
 class _VjpXP:
     float64 = np.dtype(np.float64)
     float32 = np.dtype(np.float32)
+    int64 = np.dtype(np.int64)
+    int32 = np.dtype(np.int32)
     nan = float("nan")
 
     def __init__(self, tape: _VjpTape) -> None:
@@ -612,6 +631,17 @@ class _VjpXP:
         y = np.sqrt(xv._a)
         # Faithful IEEE-754: if xv == 0, 1/(2*0) = inf, so g * inf -> NaN when g == 0!
         return _vjp_op(self._tape, y, (xv,), lambda g: (g * (0.5 / y),))
+
+    def tan(self, x: _VjpArray) -> _VjpArray:
+        xv = _vjp_wrap(x, self._tape)
+        y = np.tan(xv._a)
+        return _vjp_op(self._tape, y, (xv,), lambda g: (g * (1.0 + y * y),))
+
+    def asinh(self, x: _VjpArray) -> _VjpArray:
+        xv = _vjp_wrap(x, self._tape)
+        return _vjp_op(
+            self._tape, np.arcsinh(xv._a), (xv,), lambda g: (g / np.sqrt(1.0 + xv._a * xv._a),)
+        )
 
     def cbrt(self, x: _VjpArray) -> _VjpArray:
         xv = _vjp_wrap(x, self._tape)
@@ -1344,3 +1374,459 @@ def test_geodesic_array_api_reverse_mode_autodiff_zero_nan_and_fd_parity() -> No
                         f"dir FD mismatch ({ell.name}, out={out_idx}, k={k}): "
                         f"{got_g} vs {fd} ({rel})"
                     )
+
+
+# ---------------------------------------------------------------------------
+# 5. Inverse Problem on WGS84 without Iteration: Exact Values and Derivatives
+# ---------------------------------------------------------------------------
+
+# Coordinates; length as the sum of two numbers, both azimuths; derivatives of the length and of
+# both azimuths with respect to the coordinates. All in meters and degrees, from 45 digits.
+_EXACT: tuple[tuple[tuple[float, ...], ...], ...] = (
+    # Any distance
+    (
+        (23.93270684174004, -68.05418357489636, -4.923508267516729, -165.40616789117968),
+        (10983355.750871355, -6.87e-10, -91.42348016364133, -113.42122163333117),
+        (2751.4160481507156, 101773.19730116132, -43955.17549916194, -101773.19730116132),
+        (0.15661053755957027, 0.40208628767422777, 0.9254695983476134, -0.40208628767422777),
+        (-1.0098505396540445, 0.02306590851410324, -0.14445230518052604, -0.02306590851410324),
+    ),
+    (
+        (13.556657980476286, -105.7704045228357, -26.526565945754427, 178.74949845887448),
+        (9281985.31665581, 7.85e-11, -119.18874475008023, -108.54183712922148),
+        (53955.53363934738, 94493.60829683885, -35232.8367198146, -94493.60829683885),
+        (-0.09688457420686818, 0.28735597405177005, 0.9524012737486722, -0.28735597405177005),
+        (-0.8757133953851906, 0.47859326870965585, 0.10599508788638014, -0.47859326870965585),
+    ),
+    # 1000 km
+    (
+        (-4.824802284629914, -68.05418357489636, 3.8782593508785688, -65.78812893983144),
+        (994802.6600501743, -6.93e-12, 14.712330997906784, 14.693556451930213),
+        (-106956.48787800643, -28171.866813111803, 106962.99973809838, 28171.866813111803),
+        (1.604282152969986, -6.213002554221653, -1.6220614665607684, 6.213002554221653),
+        (1.6241290833121422, -6.204715254470872, -1.6022395811818597, 6.204715254470872),
+    ),
+    # 10 km
+    (
+        (-4.824802284629914, -68.05418357489636, -4.73777166827483, -68.03144467331195),
+        (9949.11603848326, 6.95e-13, 14.688243253634354, 14.686347911484619),
+        (-106968.28528047541, -28126.758198100677, 106968.94169705531, 28126.758198100677),
+        (161.47398325773216, -618.0261152219902, -161.45339395501415, 618.0261152219902),
+        (161.47418101423537, -617.9427628141159, -161.453196223746, 617.9427628141159),
+    ),
+    # 1 m
+    (
+        (-4.824802284629914, -68.05418357489636, -4.8247935815682785, -68.0541813008611),
+        (0.994912820008115, 1.26e-17, 14.687282214981899, 14.687282023714788),
+        (-106968.75557411397, -28124.958377932246, 106968.75564035922, 28124.958377932246),
+        (1614635.8506057619, -6179444.804264037, -1614635.829628727, 6179444.804264037),
+        (1614635.8506057817, -6179444.720154914, -1614635.8296287071, 6179444.720154914),
+    ),
+    # Next to the antipode
+    (
+        (23.93270684174004, -68.05418357489636, -24.061445411379566, 110.56743169267715),
+        (19890533.544566844, 1.34e-09, 99.70241750645388, 80.63694731410898),
+        (18666.02645401511, -100348.43822249009, 18019.369819406158, 100348.43822249009),
+        (-71.41616762719259, -10.817839303989206, -71.44954324415028, 10.817839303989206),
+        (71.37731269176264, 11.217396420350036, 71.39565476367157, -11.217396420350036),
+    ),
+    (
+        (-5.712374835987232, 103.38344132775353, 5.681085942575947, 283.84601104188886),
+        (19981869.187236182, -1.17e-09, -134.1877660049384, -45.80904444139767),
+        (77079.26618682637, 79428.93523884611, 77083.5968383581, -79428.93523884611),
+        (121.71852239690341, -118.61309166953201, 121.80045766166612, 118.61309166953201),
+        (-121.80718101364015, 118.59988115873968, -121.88854351163175, -118.59988115873968),
+    ),
+)
+
+
+def test_array_api_inverse_has_exact_values_and_derivatives() -> None:
+    """Lengths and azimuths to rounding errors, and derivatives by reverse-mode differentiation."""
+    coordinates = np.array([row[0] for row in _EXACT]).T
+    s12, low, azi1, azi2 = np.array([row[1] for row in _EXACT]).T
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        for out, column in ((2, 2), (0, 3), (1, 4)):
+            tape = _VjpTape()
+            x = [tape.var(v) for v in coordinates]
+            result = dromic.geodesic_inverse(*x)
+            values = [np.asarray(v._a) for v in result]
+            assert np.max(np.abs((values[2] - s12) - low)) <= 4.0e-9
+            assert np.max(np.abs((values[2] - s12) - low) / s12) <= 1.0e-15
+            assert np.max(np.abs(ang_diff(values[0], azi1))) <= 1.2e-13
+            assert np.max(np.abs(ang_diff(values[1], azi2))) <= 1.2e-13
+            tape.backward(result[out])
+            slopes = np.stack([v.grad for v in x], axis=1)  # type: ignore[arg-type]
+            exact = np.array([row[column] for row in _EXACT])
+            error = np.linalg.norm(slopes - exact, axis=1) / np.linalg.norm(exact, axis=1)
+            # The last two pairs are more sensitive to rounding errors
+            assert np.max(error[:-2]) <= 5.0e-15, (out, error)
+            assert np.max(error) <= 2.0e-13, (out, error)
+
+
+def test_array_api_inverse_next_to_the_second_vertex() -> None:
+    """Opposite latitudes with the longitude of a geodesic between two vertices.
+
+    The first geodesic starts due east and is as long as it can be. Next to it, the azimuths have no
+    slopes, and all samples have the same value up to rounding errors.
+    """
+    lat = np.repeat(np.linspace(-89.0, 89.0, 60), 81)
+    e2, cos_beta = (
+        WGS84_F * (2.0 - WGS84_F),
+        np.cos(np.arctan((1.0 - WGS84_F) * np.tan(np.radians(lat)))),
+    )
+    arcs = np.pi * (np.arange(16) + 0.5) / 16
+    cos2 = cos_beta[:, None] ** 2 + (1.0 - cos_beta[:, None] ** 2) * np.cos(arcs) ** 2
+    lack = e2 * cos_beta * np.mean(1.0 / (1.0 + np.sqrt(1.0 - e2 * cos2)), axis=1)
+    lon = 180.0 - 180.0 * lack + np.tile(np.arange(-40.0, 41.0), 60) * np.spacing(179.0)
+    tape = _VjpTape()
+    x = [tape.var(v) for v in (lat, 0.0 * lat, -lat, lon)]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        result = dromic.geodesic_inverse(*x)
+        azi1, azi2, s12 = (np.asarray(v._a) for v in result)
+        tape.backward(result[0])
+    assert all(np.all(np.isfinite(v.grad)) for v in x)  # type: ignore[arg-type]
+    with dromic.geodesic_backend("numpy"):
+        want = dromic.geodesic_inverse(lat, 0.0, -lat, lon)
+        end = dromic.geodesic_direct(lat, 0.0, azi1, s12)
+    assert np.max(np.abs(s12 - want[2])) <= 8.0e-9
+    # The geodesics end at the second points
+    east = np.radians(end[1] - lon) * WGS84_A * cos_beta
+    assert np.max(np.hypot(np.radians(end[0] + lat) * WGS84_A, east)) <= 2.0e-8
+    assert np.max(np.abs(ang_diff(end[2], azi2))) <= 1.0e-9
+
+
+def test_array_api_inverse_special_pairs_match_the_scalar_functions() -> None:
+    """Coincident points, poles, meridians, the equator, opposite points, and invalid input."""
+    lats = [0.0, -0.0, 90.0, -90.0, 45.0, -45.0, 1e-9, -89.999999999, 60.123, -60.123]
+    lons = [0.0, 180.0, -180.0, 90.0, -90.0, 179.3964, 179.99999999, -179.5, 360.0, 720.5, 1e-9]
+    pairs = [
+        (lat1, lon1, lat2, lon2)
+        for lat1 in lats
+        for lat2 in lats
+        for lon in lons
+        for lon1, lon2 in ((0.0, lon), (lon, 0.0), (170.0, 170.0 + lon))
+    ]
+    x = np.array(pairs).T
+    StrictArr, _ = _make_strict_xp()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = [v.to_numpy() for v in dromic.geodesic_inverse(*(StrictArr(v) for v in x))]
+    with dromic.geodesic_backend("numpy"):
+        want = dromic.geodesic_inverse(*x)
+    assert np.max(np.abs(got[2] - want[2])) <= 3.8e-9
+    assert np.array_equal(got[2] == 0.0, want[2] == 0.0)
+    for k in (0, 1):
+        # Rounding errors of the azimuths, as displacements of the other end. The azimuths of points
+        # next to the antipode are more sensitive.
+        turn = np.abs(ang_diff(got[k], want[k]))
+        moved = np.radians(turn) * np.minimum(want[2], 6.4e6)
+        assert np.max(moved[want[2] < 1.99e7]) <= 1.3e-8
+        assert np.max(turn[want[2] == 0.0]) <= 3.0e-14
+        assert not np.any(np.signbit(got[k]))
+        assert np.max(got[k]) < 360.0
+
+    invalid = np.array(
+        [[91.0, 0, np.nan, 0], [0.0, np.inf, 0, 0], [0.0, 0, 0, -90.1], [0, 0, 0, np.nan]]
+    )
+    for v in dromic.geodesic_inverse(*(StrictArr(v) for v in invalid)):
+        assert np.all(np.isnan(v.to_numpy()))
+
+
+def test_array_api_inverse_single_precision_and_symmetry() -> None:
+    """In single precision the lengths have small relative errors for all distances above 10 um.
+
+    A distance matrix is exactly symmetric.
+    """
+    rng = np.random.default_rng(20261224)
+    n = 4000
+    StrictArr, _ = _make_strict_xp()
+    lat1 = np.degrees(np.arcsin(rng.uniform(-1.0, 1.0, n)))
+    size, azi = 10.0 ** rng.uniform(-9.0, 2.0, n), rng.uniform(0.0, 2.0 * np.pi, n)
+    lat2 = np.clip(lat1 + size * np.cos(azi), -90.0, 90.0)
+    x = [v.astype(np.float32) for v in (lat1, np.zeros(n), lat2, size * np.sin(azi))]
+    got = dromic.geodesic_distance(*(StrictArr(v) for v in x)).to_numpy()
+    assert got.dtype == np.float32
+    want = dromic.geodesic_distance(*(v.astype(np.float64) for v in x))
+    far = want > 1e-5
+    assert np.count_nonzero(far) > 0.9 * n
+    assert np.max(np.abs(got[far] - want[far]) / want[far]) <= 1.0e-6
+
+    points = np.stack([lat1, rng.uniform(-180.0, 180.0, n)], axis=1)[:60]
+    points[:10, 0], points[10:20, 0] = 0.0, -points[20:30, 0]
+    matrix = dromic.geodesic_pdist(StrictArr(points)).to_numpy()
+    assert np.array_equal(matrix, matrix.T)
+    assert np.all(np.diagonal(matrix) == 0.0)
+
+
+def test_array_api_inverse_has_no_branches_and_no_iteration() -> None:
+    """All pairs need the same operations, and only the last geodesic is differentiated."""
+    counts, differentiated = set(), set()
+    for pair in (
+        (36.85, -76.29, 50.11, -5.53),
+        (10.0, 20.0, 10.0, 20.0),
+        (90.0, 0.0, -90.0, 10.0),
+        (30.0, 0.0, -30.1, 179.9),
+        (0.0, 0.0, 0.0, 180.0),
+        (99.0, 0.0, 0.0, 0.0),
+    ):
+        tape = _VjpTape()
+        x = [tape.var(np.array([v])) for v in pair]
+        s12 = dromic.geodesic_distance(*x)
+        counts.add(len(tape.nodes))
+        tape.backward(s12)
+        differentiated.add(sum(node.grad is not None for node in tape.nodes))
+    assert len(counts) == 1
+    assert len(differentiated) == 1
+    assert differentiated.pop() < 0.5 * counts.pop()
+
+
+# ---------------------------------------------------------------------------
+# 6. Derivatives along parallels, meridians, and the equator
+# ---------------------------------------------------------------------------
+
+# Coordinates, results, and the derivatives of each result for all four coordinates, from formulas
+# and central differences with 50 digits. The results are the length and the azimuth of rhumb lines,
+# and the coordinates of the end of rhumb lines and of geodesics. For these, the coordinates are the
+# latitude, the longitude, the azimuth, and the length.
+_RHUMB_LINES = (
+    (
+        (30.0, 0.0, 30.0, 10.0),
+        (964862.8025089651, 90.0),
+        (
+            (-4836.850263565496, -96486.28025089651, -4836.850263565496, 96486.28025089651),
+            (6.5826738135202385, 0.0, -6.5826738135202385, 0.0),
+        ),
+    ),
+    (
+        (0.0, 5.0, 20.0, 5.0),
+        (2212366.2541716336, 0.0),
+        (
+            (-110574.27582159436, 0.0, 110704.28810608517, 0.0),
+            (0.0, -2.8241543620710683, 0.0, 2.8241543620710683),
+        ),
+    ),
+    (
+        (0.0, -20.0, 0.0, 40.0),
+        (6679169.447596414, 90.0),
+        (
+            (0.0, -111319.49079327357, 0.0, 111319.49079327357),
+            (0.9485369965531733, 0.0, -0.9485369965531733, 0.0),
+        ),
+    ),
+    (
+        (0.0, 10.0, 35.0, -60.0),
+        (8259157.900343593, 297.97763474958805),
+        (
+            (-63632.19780030195, 92021.17509328632, 25960.65312529111, -92021.17509328632),
+            (-0.6340996752609483, -0.33910947509811196, 0.7758013825369526, 0.33910947509811196),
+        ),
+    ),
+    (
+        (-50.0, 170.0, -50.0000001, -150.0),
+        (2867830.1416658554, 90.00000022222223),
+        (
+            (29742.6471284397, -71695.75354164638, 29742.64632179718, 71695.75354164638),
+            (2.222222239223631, 5.555555668791715e-09, -2.2222222438715296, -5.555555668791715e-09),
+        ),
+    ),
+    (
+        (36.85, -76.29, 50.11, -5.53),
+        (5876278.409849585, 75.48071087061771),
+        (
+            (-68721.44461089035, -77825.52252837419, -23618.800153117158, 77825.52252837419),
+            (0.9442110433371216, -0.19651837276513182, -1.1799627190963717, 0.19651837276513182),
+        ),
+    ),
+)
+
+_RHUMB_PATHS = (
+    (
+        (36.0, -122.0, 90.0, 500000.0),
+        (36.0, -116.45453028729787),
+        (
+            (1.0, 0.0, -0.07864748426811705, 0.0),
+            (0.07001083552086534, 1.0, -0.0027530880426124933, 1.1090939425404269e-05),
+        ),
+    ),
+    (
+        (0.0, 10.0, 270.0, 1000000.0),
+        (0.0, 1.0168471588047856),
+        (
+            (1.0, 0.0, 0.15784225029068463, 0.0),
+            (0.0, 1.0, 0.0, -8.983152841195214e-06),
+        ),
+    ),
+    (
+        (0.0, 10.0, 0.0, 1000000.0),
+        (9.042944436341475, 10.0),
+        (
+            (0.9997519444057118, 0.0, 0.0, 9.041451431422963e-06),
+            (0.0, 1.0, 0.15743627472699298, 0.0),
+        ),
+    ),
+    (
+        (-20.0, 30.0, 180.0, 300000.0),
+        (-22.709492978171166, 30.0),
+        (
+            (0.9996777952335041, 0.0, 0.0, -9.030163260483078e-06),
+            (0.0, 1.0, -0.05048674533084074, 0.0),
+        ),
+    ),
+    (
+        (45.0, 7.0, 60.0, 0.0),
+        (45.0, 7.0),
+        (
+            (1.0, 0.0, 0.0, 4.499163170373459e-06),
+            (0.0, 1.0, 0.0, 1.0983641927443464e-05),
+        ),
+    ),
+    (
+        (0.0, 0.0, 35.0, 2000000.0),
+        (14.813050940385182, 10.421052854031482),
+        (
+            (0.9993437036689056, 0.0, -0.18095035580908933, 7.40329911026057e-06),
+            (0.023752714617813947, 1.0, 0.25687074685260564, 5.328488729331122e-06),
+        ),
+    ),
+)
+
+_GEODESIC_PATHS = (
+    (
+        (36.0, -122.0, 90.0, 500000.0),
+        (35.871990209035964, -116.4604939100061, 93.25270193334089),
+        (
+            (0.9953376585988304, 0.0, -0.07844189136765797, -5.113697988827346e-07),
+            (0.06949928807592694, 1.0, -0.005477192145081603, 1.105523311342175e-05),
+            (0.11894742401168969, 0.0, 0.9937129001080994, 6.478104454337173e-06),
+        ),
+    ),
+    (
+        (0.0, 10.0, 270.0, 1000000.0),
+        (0.0, 1.0168471588047856, 270.0),
+        (
+            (0.9876518015080272, 0.0, 0.15719202473389957, 0.0),
+            (0.0, 1.0, 0.0, -8.983152841195214e-06),
+            (-0.15613972158891115, 0.0, 0.9876518015080272, 0.0),
+        ),
+    ),
+    (
+        (0.0, 10.0, 0.0, 1000000.0),
+        (9.042944436341475, 10.0, 0.0),
+        (
+            (0.9997519444057118, 0.0, 0.0, 9.041451431422963e-06),
+            (0.0, 1.0, 0.15809182738117808, 0.0),
+            (0.0, 0.0, 1.012501884100761, 0.0),
+        ),
+    ),
+    (
+        (-20.0, 30.0, 180.0, 300000.0),
+        (-22.709492978171166, 30.0, 180.0),
+        (
+            (0.9996777952335041, 0.0, 0.0, -9.030163260483078e-06),
+            (0.0, 1.0, -0.050944289125123055, 0.0),
+            (0.0, 0.0, 1.0185561267324748, 0.0),
+        ),
+    ),
+    (
+        (45.0, 7.0, 60.0, 0.0),
+        (45.0, 7.0, 60.0),
+        (
+            (1.0, 0.0, 0.0, 4.499163170373459e-06),
+            (4.7767368639846855e-25, 1.0, 1.3689363642371275e-25, 1.0983641927443464e-05),
+            (3.5158536338584983e-25, 0.0, 1.0, 7.766607689020154e-06),
+        ),
+    ),
+    (
+        (0.0, 0.0, 35.0, 2000000.0),
+        (14.730647353590983, 10.537812623324548, 36.3660003136861),
+        (
+            (0.9823854472287381, 0.0, -0.18399068562642026, 7.277669615268868e-06),
+            (0.04775617218447296, 1.0, 0.2567425910010388, 5.506310208962218e-06),
+            (0.18899679058093735, 0.0, 1.0162168149191508, 1.4001186642924287e-06),
+        ),
+    ),
+)
+
+
+def _check_slopes(function: Any, cases: Any, scale: float, limit: float) -> None:
+    for x, values, slopes in cases:
+        for i, (value, exact) in enumerate(zip(values, slopes, strict=True)):
+            tape = _VjpTape()
+            inputs = [tape.var(np.array([v])) for v in x]
+            result = function(*inputs)[i]
+            assert abs(float(result._a[0]) - value) <= 1.0e-15 * max(abs(value), 100.0), (x, i)
+            tape.backward(result)
+            size = np.array([1.0, 1.0, 1.0, scale])
+            found = np.array([0.0 if v.grad is None else float(np.sum(v.grad)) for v in inputs])
+            error = np.max(np.abs(found - exact) * size) / np.max(np.abs(exact) * size)
+            assert error <= limit, (x, i, found, exact)
+
+
+def test_array_api_derivatives_need_no_special_cases() -> None:
+    """Lines along parallels, meridians, and the equator, and lines without a length.
+
+    A constant in the place of a result there would have the right value, but a slope of zero.
+    """
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        _check_slopes(lambda *x: dromic.rhumb_inverse(*x)[::-1], _RHUMB_LINES, 1.0, 1.0e-14)
+        _check_slopes(dromic.rhumb_direct, _RHUMB_PATHS, 1.1e5, 3.0e-15)
+        _check_slopes(dromic.geodesic_direct, _GEODESIC_PATHS, 1.1e5, 3.0e-15)
+        # Due north, the azimuth is the zero of its scale, and it still has a slope
+        for function in (dromic.geodesic_azimuth, dromic.rhumb_azimuth):
+            tape = _VjpTape()
+            inputs = [tape.var(np.array([v])) for v in (12.0, 5.0, 60.0, 5.0)]
+            azi = function(*inputs)
+            assert float(azi._a[0]) == 0.0
+            tape.backward(azi)
+            lat1, lon1, lat2, lon2 = (float(v.grad[0]) for v in inputs)  # type: ignore[index]
+            step = function(12.0, 5.0, 60.0, 5.0 + 1e-4) / 1e-4
+            assert lat1 == lat2 == 0.0
+            assert lon2 == -lon1
+            assert abs(lon2 - step) <= 1.0e-8
+
+
+def test_array_api_derivatives_on_spheres_and_unusual_flattenings() -> None:
+    """Equal and opposite latitudes, the equator, and meridians, against closed slopes."""
+    pairs = (
+        (45.0, -60.0, 45.5, 60.0),
+        (45.0, -60.0, 45.0, 60.0),
+        (30.0, 0.0, 30.0, 0.5),
+        (45.0, -60.0, -45.0, 60.0),
+        (-60.0, 40.0, -60.0, 5.0),
+        (0.0, 0.0, 0.0, 30.0),
+        (0.0, 30.0, 0.0, 0.0),
+        (12.0, 5.0, 60.0, 5.0),
+        (60.0, 5.0, -12.0, 5.0),
+        (30.0, 0.0, 40.0, 180.0),
+        (90.0, 0.0, 40.0, 30.0),
+        (40.0, 0.0, -90.0, 30.0),
+    )
+    for a, f in ((6_371_000.0, 0.0), (6_378_137.0, 0.01), (6.4e6, -0.008)):
+        body = dromic.Ellipsoid(a, f)
+        for x in pairs:
+            closed = [float(v) for v in geodesic_slopes(*x, azimuths=True, a=a, f=f)]
+            for i, first in ((0, 6), (1, 9), (2, 3)):
+                tape = _VjpTape()
+                inputs = [tape.var(np.array([v])) for v in x]
+                with warnings.catch_warnings():
+                    warnings.simplefilter("error")
+                    result = body.geodesic_inverse(*inputs)[i]
+                    tape.backward(result)
+                exact = np.array(closed[first : first + 3])
+                if f != 0.0:
+                    # These versions do not move points at a pole along a meridian
+                    exact[:2][np.abs([x[0], x[2]]) == 90.0] = 0.0
+                found = np.array([0.0 if v.grad is None else float(v.grad[0]) for v in inputs])
+                size = np.max(np.abs(exact), initial=1e-3)
+                assert np.max(np.abs(found[[0, 2, 3]] - exact)) <= 1e-9 * size, (f, x, i)
+                assert abs(found[1] + found[3]) <= 1e-9 * size
+        # Coincident points, and lines between poles
+        for x in ((20.0, 10.0, 20.0, 10.0), (90.0, 5.0, 90.0, 40.0), (90.0, 5.0, -90.0, 40.0)):
+            for i in range(3):
+                tape = _VjpTape()
+                inputs = [tape.var(np.array([v])) for v in x]
+                tape.backward(body.geodesic_inverse(*inputs)[i])
+                assert all(v.grad is None or np.isfinite(v.grad[0]) for v in inputs), (f, x, i)

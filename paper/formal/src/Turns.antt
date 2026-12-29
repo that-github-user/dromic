@@ -1,0 +1,110 @@
+-- The integral over half a revolution as a function of v = sin² α₀, with its derivatives.
+from crossings.Moments use abs_times
+from crossings.Under use under
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use mul_nonneg
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use interval_integral-integral-const-mul, interval_integral-norm-integral-le_of_norm-le, ∫⟨◌⋯◌⟩
+from mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus use interval_integral-integral-eq-sub_of_HasDerivAt
+from mathlib.MeasureTheory.Measure.MeasureSpaceDef use volume
+from mathlib.Order.Defs.LinearOrder use lt-min, min-le_left, min-le_right
+from mathlib.Order.Defs.PartialOrder use le_of_lt
+from mathlib.Prelude.Base use -◌, ap, in_all, min, ◌*◌, ◌-◌, ◌/◌, ◌<◌, ◌→ᵖ◌, ◌∈ᵖ◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟨◌⟩, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use ◌✕◌
+from mathlib.SolverAdapter.Search.Analysis use continuity
+from mathlib.Topology.Defs.Basic use Continuous
+from mathlib.Topology.Defs.Filter use ContinuousAt
+mod Continuous where
+  pub from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.Continuous use interval_integrable
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use mul
+  pub from mathlib.Topology.Continuous.Continuous use continuous_at, iff_ContinuousAt
+mod ContinuousAt where
+  pub from mathlib.Topology.Continuous.ContinuousAt use comp
+mod Eventually where
+  pub from mathlib.Order.Filter.Basic.Eventually use of_forall
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use const-sub, sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, continuous_at, id
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use div-const, mul, mul-const
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin, sin-sq-add-cos-sq, sin-zero
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use pi-pos, sin-pi
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv.Real use HasDerivAt-cos, HasDerivAt-sin
+mod Set where
+  pub from mathlib.Order.Interval.Set.Defs.Set use Ioc
+
+-- body
+abbrev sq : ℝ → ℝ
+sq u = Real.sin u * Real.sin u
+
+sq_low : (u : ℝ) → 𝟘 ≤ sq u
+sq_low u = by_real tt (reify reals) tt
+
+sq_top : (u : ℝ) → sq u ≤ 𝟙
+sq_top u = by_real （ Real.sin-sq-add-cos-sq u ， (let j : 𝟘 ≤ Real.cos u * Real.cos u = by_real tt (reify reals) tt in j) ） (reify reals) tt
+
+unfoldable pub turns : (ℝ → ℝ) → (ℝ → ℝ) → ℝ → ℝ
+turns f c v = ∫⟨ 𝟘 ⋯ π ⟩ λ u. f (𝟙 - (𝟙 - v) * sq u) * c u
+
+inner_low : {v : ℝ} → 𝟘 ≤ v → v ≤ 𝟙 → (u : ℝ) → 𝟘 ≤ 𝟙 - (𝟙 - v) * sq u
+inner_low {v} v0 v1 u = by_real （ (let j : 𝟘 ≤ 𝟙 - v = by_real v1 (reify reals) tt in j) ✕ (let j : 𝟘 ≤ 𝟙 - sq u = by_real (sq_top u) (reify reals) tt in j) ， v0 ） (reify reals) tt
+
+inner_top : {v : ℝ} → 𝟘 ≤ v → v ≤ 𝟙 → (u : ℝ) → 𝟙 - (𝟙 - v) * sq u ≤ 𝟙
+inner_top {v} v0 v1 u = by_real ((let j : 𝟘 ≤ 𝟙 - v = by_real v1 (reify reals) tt in j) ✕ sq_low u) (reify reals) tt
+
+cont_turns : {f c : ℝ → ℝ} → ((z : ℝ) → z ≤ 𝟙 → ContinuousAt f z) → Continuous c → {v : ℝ} → 𝟘 ≤ v → v ≤ 𝟙 → Continuous λ (u : ℝ). f (𝟙 - (𝟙 - v) * sq u) * c u
+cont_turns {f} {c} hf hc {v} v0 v1 =
+    let ci : Continuous λ (u : ℝ). 𝟙 - (𝟙 - v) * sq u = search continuity in
+    Continuous.mul (Continuous.iff_ContinuousAt.1 λ u. ContinuousAt.comp {g = f} (hf (𝟙 - (𝟙 - v) * sq u) (inner_top v0 v1 u)) (Continuous.continuous_at ci)) hc
+
+pub d_turns : (f f' c : ℝ → ℝ) (B : ℝ) → ((z : ℝ) → z ≤ 𝟙 → HasDerivAt f (f' z) z) → ((z : ℝ) → z ≤ 𝟙 → ContinuousAt f' z) → ((z : ℝ) → 𝟘 ≤ z → z ≤ 𝟙 → ∣ f' z ∣ ≤ B)
+    → Continuous c → ((u : ℝ) → 𝟘 ≤ c u × c u ≤ 𝟙) → {v : ℝ} → 𝟘 < v → v < 𝟙 → HasDerivAt (turns f c) (turns f' (λ u. sq u * c u) v) v
+unfolding turns
+d_turns f f' c B d cf' hB hc c01 {v} v0 v1 =
+    let δ : ℝ = min v (𝟙 - v) in
+    let d0 : 𝟘 < δ = lt-min v0 (by_real v1 (reify reals) tt) in
+    let into : (x : ℝ) → ∣ x - v ∣ < δ → 𝟘 ≤ x × x ≤ 𝟙 = λ x l.
+          let l1 = min-le_left v (𝟙 - v) in let l2 = min-le_right v (𝟙 - v) in
+          (by_real （ l ， l1 ） (reify reals) tt, by_real （ l ， l2 ） (reify reals) tt) in
+    let csq : Continuous λ (u : ℝ). sq u * c u = Continuous.mul (search continuity) hc in
+    under (λ x u. f (𝟙 - (𝟙 - x) * sq u) * c u) (λ x u. f' (𝟙 - (𝟙 - x) * sq u) * (sq u * c u)) 𝟘 π v δ B (le_of_lt Real.pi-pos) d0
+      (λ x l. let i = into x l in cont_turns (λ z z1. HasDerivAt.continuous_at (d z z1)) hc i.0 i.1)
+      (cont_turns cf' csq (le_of_lt v0) (le_of_lt v1))
+      (λ x u l u0 u1. let i = into x l in let k = c01 u in
+        let q : 𝟘 ≤ sq u * c u = mul_nonneg (sq_low u) k.0 in
+        let q1 : sq u * c u ≤ 𝟙 = by_real （ (let j : 𝟘 ≤ 𝟙 - sq u = by_real (sq_top u) (reify reals) tt in j) ✕ k.0 ， k.1 ） (reify reals) tt in
+        by_real (abs_times (f' (𝟙 - (𝟙 - x) * sq u)) (sq u * c u) B 𝟙 (hB _ (inner_low i.0 i.1 u) (inner_top i.0 i.1 u)) q q1) (reify reals) tt)
+      (λ x u l u0 u1. let i = into x l in
+        let di : HasDerivAt (λ (y : ℝ). 𝟙 - (𝟙 - y) * sq u) (sq u) x = HasDerivAt.congr_deriv (HasDerivAt.const-sub 𝟙 (HasDerivAt.mul-const (HasDerivAt.const-sub 𝟙 (HasDerivAt.id x)) (sq u))) (by_real tt (reify reals) tt) in
+        HasDerivAt.congr_deriv (HasDerivAt.mul-const (HasDerivAt.comp x {h₂ = f} (d _ (inner_top i.0 i.1 u)) di) (c u)) (by_real tt (reify reals) tt))
+
+pub half_square : ∫⟨ 𝟘 ⋯ π ⟩ sq ≡ π / # 2
+half_square =
+    let p : (u : ℝ) → HasDerivAt (λ (y : ℝ). (y - Real.sin y * Real.cos y) / # 2) (sq u) u = λ u.
+          HasDerivAt.congr_deriv (HasDerivAt.div-const (HasDerivAt.sub (HasDerivAt.id u) (HasDerivAt.mul (Real.HasDerivAt-sin u) (Real.HasDerivAt-cos u))) (# 2))
+            (by_real (Real.sin-sq-add-cos-sq u) (reify reals) tt) in
+    interval_integral-integral-eq-sub_of_HasDerivAt (λ u m. p u) (Continuous.interval_integrable (search continuity) 𝟘 π)
+      ∙ by_real （ ap (λ (r : ℝ). r * Real.cos π) Real.sin-pi ， ap (λ (r : ℝ). r * Real.cos 𝟘) Real.sin-zero ） (reify reals) tt
+
+-- The size of the integral with a factor between 0 and sin² u.
+pub top_turns : (f c : ℝ → ℝ) (B : ℝ) → ((z : ℝ) → 𝟘 ≤ z → z ≤ 𝟙 → ∣ f z ∣ ≤ B) → ((u : ℝ) → 𝟘 ≤ c u × c u ≤ sq u) → {v : ℝ} → 𝟘 ≤ v → v ≤ 𝟙 → ∣ turns f c v ∣ ≤ π / # 2 * B
+unfolding turns
+top_turns f c B hB hc {v} v0 v1 =
+    let F : ℝ → ℝ = λ u. f (𝟙 - (𝟙 - v) * sq u) * c u in let g : ℝ → ℝ = λ u. B * sq u in
+    let point : (u : ℝ) → ‖ F u ‖ ≤ g u = λ u. let k = hc u in
+          by_real （ Real.norm-eq-abs (F u) ， abs_times (f (𝟙 - (𝟙 - v) * sq u)) (c u) B (sq u) (hB _ (inner_low v0 v1 u) (inner_top v0 v1 u)) k.0 k.1 ） (reify reals) tt in
+    let whole : ‖ ∫⟨ 𝟘 ⋯ π ⟩ F ‖ ≤ ∫⟨ 𝟘 ⋯ π ⟩ g =
+          interval_integral-norm-integral-le_of_norm-le (le_of_lt Real.pi-pos)
+            (Eventually.of_forall {p = λ (t : ℝ). t ∈ᵖ Set.Ioc 𝟘 π →ᵖ ‖ F t ‖ ≤ᵖ g t} λ u. in_all λ m. point u)
+            (Continuous.interval_integrable (search continuity) 𝟘 π) in
+    by_real （ whole ， Real.norm-eq-abs (∫⟨ 𝟘 ⋯ π ⟩ F) ， interval_integral-integral-const-mul {a = 𝟘} {b = π} {μ = volume} B sq ， ap (λ (r : ℝ). B * r) half_square ） (reify reals) tt

@@ -1,0 +1,86 @@
+-- The Taylor polynomials of the sine and of the cosine with eight powers, and bounds for the rest.
+from crossings.Endcross use t0
+unfoldable from crossings.Geodesicpair use g
+from crossings.Remainder use descend
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_of_nonneg, abs_of_nonpos, ∣◌∣
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Calculus.Deriv.Pow use has_deriv_at-pow
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use le_total
+from mathlib.Order.Defs.PartialOrder use le_refl
+from mathlib.Prelude.Base use -◌, ap, or_elim, suc, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^ₙ◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add, neg, sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, const, id
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cos-le-one, cos-neg, cos-zero, sin, sin-neg, sin-zero
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv.Real use HasDerivAt-cos, HasDerivAt-sin
+
+-- body
+-- g ≥ 0 for t ≥ 0 if g(0) ≥ 0 and g' ≥ 0
+grows : (g g' : ℝ → ℝ) → ((t : ℝ) → HasDerivAt g (g' t) t) → ((t : ℝ) → 𝟘 ≤ t → 𝟘 ≤ g' t) → 𝟘 ≤ g 𝟘 → (t : ℝ) → 𝟘 ≤ t → 𝟘 ≤ g t
+grows g g' d h z t t0 =
+    by_real (descend (λ s. - g s) (λ s. - g' s) t (λ s a b. HasDerivAt.neg (d s)) (λ s a b. by_real (h s a) (reify reals) tt) (by_real z (reify reals) tt) t t0 (le_refl t)) (reify reals) tt
+
+id' : (t : ℝ) → HasDerivAt (λ (x : ℝ). x) 𝟙 t
+id' t = HasDerivAt.id t
+
+ds : (t : ℝ) → HasDerivAt Real.sin (Real.cos t) t
+ds t = Real.HasDerivAt-sin t
+
+dc : (t : ℝ) → HasDerivAt Real.cos (- Real.sin t) t
+dc t = Real.HasDerivAt-cos t
+
+mono : (n : ℕ) (a t : ℝ) → HasDerivAt (λ (x : ℝ). a * x ^ₙ suc n) (a * (# (suc n) * t ^ₙ n)) t
+mono n a t = HasDerivAt.congr_deriv (HasDerivAt.const-mul a (has_deriv_at-pow (suc n) t)) (by_real tt (reify reals) tt)
+
+-- The chain of inequalities for t ≥ 0
+a1 : (t : ℝ) → 𝟘 ≤ t → 𝟘 ≤ (𝟙 / # 1) * t ^ₙ 1 - Real.sin t
+a1 = grows (λ x. (𝟙 / # 1) * x ^ₙ 1 - Real.sin x) (λ t. (𝟙 / # 1) * (# 1 * t ^ₙ 0) - Real.cos t) (λ t. HasDerivAt.sub (mono 0 (𝟙 / # 1) t) (ds t)) (λ t h. by_real (Real.cos-le-one t) (reify reals) tt) (by_real Real.sin-zero (reify reals) tt)
+
+a2 : (t : ℝ) → 𝟘 ≤ t → 𝟘 ≤ Real.cos t - (𝟙 - (𝟙 / # 2) * t ^ₙ 2)
+a2 = grows (λ x. Real.cos x - (𝟙 - (𝟙 / # 2) * x ^ₙ 2)) (λ t. - Real.sin t - (𝟘 - (𝟙 / # 2) * (# 2 * t ^ₙ 1))) (λ t. HasDerivAt.sub (dc t) (HasDerivAt.sub (HasDerivAt.const t 𝟙) (mono 1 (𝟙 / # 2) t))) (λ t h. by_real (a1 t h) (reify reals) tt) (by_real Real.cos-zero (reify reals) tt)
+
+a3 : (t : ℝ) → 𝟘 ≤ t → 𝟘 ≤ Real.sin t - ((𝟙 / # 1) * t ^ₙ 1 - (𝟙 / # 6) * t ^ₙ 3)
+a3 = grows (λ x. Real.sin x - ((𝟙 / # 1) * x ^ₙ 1 - (𝟙 / # 6) * x ^ₙ 3)) (λ t. Real.cos t - ((𝟙 / # 1) * (# 1 * t ^ₙ 0) - (𝟙 / # 6) * (# 3 * t ^ₙ 2))) (λ t. HasDerivAt.sub (ds t) (HasDerivAt.sub (mono 0 (𝟙 / # 1) t) (mono 2 (𝟙 / # 6) t))) (λ t h. by_real (a2 t h) (reify reals) tt) (by_real Real.sin-zero (reify reals) tt)
+
+a4 : (t : ℝ) → 𝟘 ≤ t → 𝟘 ≤ 𝟙 - (𝟙 / # 2) * t ^ₙ 2 + (𝟙 / # 24) * t ^ₙ 4 - Real.cos t
+a4 = grows (λ x. 𝟙 - (𝟙 / # 2) * x ^ₙ 2 + (𝟙 / # 24) * x ^ₙ 4 - Real.cos x) (λ t. 𝟘 - (𝟙 / # 2) * (# 2 * t ^ₙ 1) + (𝟙 / # 24) * (# 4 * t ^ₙ 3) - (- Real.sin t)) (λ t. HasDerivAt.sub (HasDerivAt.add (HasDerivAt.sub (HasDerivAt.const t 𝟙) (mono 1 (𝟙 / # 2) t)) (mono 3 (𝟙 / # 24) t)) (dc t)) (λ t h. by_real (a3 t h) (reify reals) tt) (by_real Real.cos-zero (reify reals) tt)
+
+a5 : (t : ℝ) → 𝟘 ≤ t → 𝟘 ≤ (𝟙 / # 1) * t ^ₙ 1 - (𝟙 / # 6) * t ^ₙ 3 + (𝟙 / # 120) * t ^ₙ 5 - Real.sin t
+a5 = grows (λ x. (𝟙 / # 1) * x ^ₙ 1 - (𝟙 / # 6) * x ^ₙ 3 + (𝟙 / # 120) * x ^ₙ 5 - Real.sin x) (λ t. (𝟙 / # 1) * (# 1 * t ^ₙ 0) - (𝟙 / # 6) * (# 3 * t ^ₙ 2) + (𝟙 / # 120) * (# 5 * t ^ₙ 4) - Real.cos t) (λ t. HasDerivAt.sub (HasDerivAt.add (HasDerivAt.sub (mono 0 (𝟙 / # 1) t) (mono 2 (𝟙 / # 6) t)) (mono 4 (𝟙 / # 120) t)) (ds t)) (λ t h. by_real (a4 t h) (reify reals) tt) (by_real Real.sin-zero (reify reals) tt)
+
+a6 : (t : ℝ) → 𝟘 ≤ t → 𝟘 ≤ Real.cos t - (𝟙 - (𝟙 / # 2) * t ^ₙ 2 + (𝟙 / # 24) * t ^ₙ 4 - (𝟙 / # 720) * t ^ₙ 6)
+a6 = grows (λ x. Real.cos x - (𝟙 - (𝟙 / # 2) * x ^ₙ 2 + (𝟙 / # 24) * x ^ₙ 4 - (𝟙 / # 720) * x ^ₙ 6)) (λ t. - Real.sin t - (𝟘 - (𝟙 / # 2) * (# 2 * t ^ₙ 1) + (𝟙 / # 24) * (# 4 * t ^ₙ 3) - (𝟙 / # 720) * (# 6 * t ^ₙ 5))) (λ t. HasDerivAt.sub (dc t) (HasDerivAt.sub (HasDerivAt.add (HasDerivAt.sub (HasDerivAt.const t 𝟙) (mono 1 (𝟙 / # 2) t)) (mono 3 (𝟙 / # 24) t)) (mono 5 (𝟙 / # 720) t))) (λ t h. by_real (a5 t h) (reify reals) tt) (by_real Real.cos-zero (reify reals) tt)
+
+a7 : (t : ℝ) → 𝟘 ≤ t → 𝟘 ≤ Real.sin t - ((𝟙 / # 1) * t ^ₙ 1 - (𝟙 / # 6) * t ^ₙ 3 + (𝟙 / # 120) * t ^ₙ 5 - (𝟙 / # 5040) * t ^ₙ 7)
+a7 = grows (λ x. Real.sin x - ((𝟙 / # 1) * x ^ₙ 1 - (𝟙 / # 6) * x ^ₙ 3 + (𝟙 / # 120) * x ^ₙ 5 - (𝟙 / # 5040) * x ^ₙ 7)) (λ t. Real.cos t - ((𝟙 / # 1) * (# 1 * t ^ₙ 0) - (𝟙 / # 6) * (# 3 * t ^ₙ 2) + (𝟙 / # 120) * (# 5 * t ^ₙ 4) - (𝟙 / # 5040) * (# 7 * t ^ₙ 6))) (λ t. HasDerivAt.sub (ds t) (HasDerivAt.sub (HasDerivAt.add (HasDerivAt.sub (mono 0 (𝟙 / # 1) t) (mono 2 (𝟙 / # 6) t)) (mono 4 (𝟙 / # 120) t)) (mono 6 (𝟙 / # 5040) t))) (λ t h. by_real (a6 t h) (reify reals) tt) (by_real Real.sin-zero (reify reals) tt)
+
+a8 : (t : ℝ) → 𝟘 ≤ t → 𝟘 ≤ 𝟙 - (𝟙 / # 2) * t ^ₙ 2 + (𝟙 / # 24) * t ^ₙ 4 - (𝟙 / # 720) * t ^ₙ 6 + (𝟙 / # 40320) * t ^ₙ 8 - Real.cos t
+a8 = grows (λ x. 𝟙 - (𝟙 / # 2) * x ^ₙ 2 + (𝟙 / # 24) * x ^ₙ 4 - (𝟙 / # 720) * x ^ₙ 6 + (𝟙 / # 40320) * x ^ₙ 8 - Real.cos x) (λ t. 𝟘 - (𝟙 / # 2) * (# 2 * t ^ₙ 1) + (𝟙 / # 24) * (# 4 * t ^ₙ 3) - (𝟙 / # 720) * (# 6 * t ^ₙ 5) + (𝟙 / # 40320) * (# 8 * t ^ₙ 7) - (- Real.sin t)) (λ t. HasDerivAt.sub (HasDerivAt.add (HasDerivAt.sub (HasDerivAt.add (HasDerivAt.sub (HasDerivAt.const t 𝟙) (mono 1 (𝟙 / # 2) t)) (mono 3 (𝟙 / # 24) t)) (mono 5 (𝟙 / # 720) t)) (mono 7 (𝟙 / # 40320) t)) (dc t)) (λ t h. by_real (a7 t h) (reify reals) tt) (by_real Real.cos-zero (reify reals) tt)
+
+a9 : (t : ℝ) → 𝟘 ≤ t → 𝟘 ≤ (𝟙 / # 1) * t ^ₙ 1 - (𝟙 / # 6) * t ^ₙ 3 + (𝟙 / # 120) * t ^ₙ 5 - (𝟙 / # 5040) * t ^ₙ 7 + (𝟙 / # 362880) * t ^ₙ 9 - Real.sin t
+a9 = grows (λ x. (𝟙 / # 1) * x ^ₙ 1 - (𝟙 / # 6) * x ^ₙ 3 + (𝟙 / # 120) * x ^ₙ 5 - (𝟙 / # 5040) * x ^ₙ 7 + (𝟙 / # 362880) * x ^ₙ 9 - Real.sin x) (λ t. (𝟙 / # 1) * (# 1 * t ^ₙ 0) - (𝟙 / # 6) * (# 3 * t ^ₙ 2) + (𝟙 / # 120) * (# 5 * t ^ₙ 4) - (𝟙 / # 5040) * (# 7 * t ^ₙ 6) + (𝟙 / # 362880) * (# 9 * t ^ₙ 8) - Real.cos t) (λ t. HasDerivAt.sub (HasDerivAt.add (HasDerivAt.sub (HasDerivAt.add (HasDerivAt.sub (mono 0 (𝟙 / # 1) t) (mono 2 (𝟙 / # 6) t)) (mono 4 (𝟙 / # 120) t)) (mono 6 (𝟙 / # 5040) t)) (mono 8 (𝟙 / # 362880) t)) (ds t)) (λ t h. by_real (a8 t h) (reify reals) tt) (by_real Real.sin-zero (reify reals) tt)
+
+a10 : (t : ℝ) → 𝟘 ≤ t → 𝟘 ≤ Real.cos t - (𝟙 - (𝟙 / # 2) * t ^ₙ 2 + (𝟙 / # 24) * t ^ₙ 4 - (𝟙 / # 720) * t ^ₙ 6 + (𝟙 / # 40320) * t ^ₙ 8 - (𝟙 / # 3628800) * t ^ₙ 10)
+a10 = grows (λ x. Real.cos x - (𝟙 - (𝟙 / # 2) * x ^ₙ 2 + (𝟙 / # 24) * x ^ₙ 4 - (𝟙 / # 720) * x ^ₙ 6 + (𝟙 / # 40320) * x ^ₙ 8 - (𝟙 / # 3628800) * x ^ₙ 10)) (λ t. - Real.sin t - (𝟘 - (𝟙 / # 2) * (# 2 * t ^ₙ 1) + (𝟙 / # 24) * (# 4 * t ^ₙ 3) - (𝟙 / # 720) * (# 6 * t ^ₙ 5) + (𝟙 / # 40320) * (# 8 * t ^ₙ 7) - (𝟙 / # 3628800) * (# 10 * t ^ₙ 9))) (λ t. HasDerivAt.sub (dc t) (HasDerivAt.sub (HasDerivAt.add (HasDerivAt.sub (HasDerivAt.add (HasDerivAt.sub (HasDerivAt.const t 𝟙) (mono 1 (𝟙 / # 2) t)) (mono 3 (𝟙 / # 24) t)) (mono 5 (𝟙 / # 720) t)) (mono 7 (𝟙 / # 40320) t)) (mono 9 (𝟙 / # 3628800) t))) (λ t h. by_real (a9 t h) (reify reals) tt) (by_real Real.cos-zero (reify reals) tt)
+
+-- cos x = 1 - x² / 2 + x⁴ / 24 - x⁶ / 720 + x⁸ / 40320 up to x¹⁰ / 3628800
+pub cos_eight : (x : ℝ) → ∣ Real.cos x - (𝟙 - (𝟙 / # 2) * x ^ₙ 2 + (𝟙 / # 24) * x ^ₙ 4 - (𝟙 / # 720) * x ^ₙ 6 + (𝟙 / # 40320) * x ^ₙ 8) ∣ ≤ (𝟙 / # 3628800) * x ^ₙ 10
+cos_eight x =
+    or_elim (le_total 𝟘 x)
+      (λ h. by_real （ a8 x h ， a10 x h ） (reify reals) tt)
+      (λ h. let k : 𝟘 ≤ - x = by_real h (reify reals) tt in by_real （ a8 (- x) k ， a10 (- x) k ， Real.cos-neg x ） (reify reals) tt)
+
+-- sin x = x (1 - x² / 6 + x⁴ / 120 - x⁶ / 5040) up to |x|⁹ / 362880
+pub sin_seven : (x : ℝ) → ∣ Real.sin x - x * (𝟙 - (𝟙 / # 6) * x ^ₙ 2 + (𝟙 / # 120) * x ^ₙ 4 - (𝟙 / # 5040) * x ^ₙ 6) ∣ ≤ (𝟙 / # 362880) * (∣ x ∣ * x ^ₙ 8)
+sin_seven x =
+    or_elim (le_total 𝟘 x)
+      (λ h. by_real （ a7 x h ， a9 x h ， abs_of_nonneg h ， ap (λ (y : ℝ). y * x ^ₙ 8) (abs_of_nonneg h) ） (reify reals) tt)
+      (λ h. let k : 𝟘 ≤ - x = by_real h (reify reals) tt in by_real （ a7 (- x) k ， a9 (- x) k ， Real.sin-neg x ， ap (λ (y : ℝ). y * x ^ₙ 8) (abs_of_nonpos h) ） (reify reals) tt)

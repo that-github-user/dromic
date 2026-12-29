@@ -1,0 +1,27 @@
+-- Theorem 37 and Propositions 38 to 40 of the theory paper: the crossings of two geodesics and of two loxodromes, and the distances from geodesics and loxodromes. The lines below name them.
+-- Their statements are in the files that follow the word `from`, and `antt type src/Results4.antt proposition_40c` prints one of them.
+from crossings.Firstvariation use first_variation
+
+-- body
+-- Two geodesics that are not meridians, for 0 < f ≤ 1/290. In theorem_37a one sample next to the crossing is given, theorem_37b is about two samples, and theorem_37c about geodesics given at the equator.
+pub from crossings.Twogeodesics use near_crossing as theorem_37a, two_samples as theorem_37b, from_the_equator as theorem_37c
+
+-- Two loxodromes. proposition_38a_place: the crossings in the plane of the longitude and the conformal latitude, for every integer k. proposition_38a_all: there are no others.
+-- proposition_38a_exists: each of them has a latitude. proposition_38b: the crossing with the smallest sum of the two distances. proposition_38c: the two sums with six terms.
+pub from crossings.Twoloxodromes use both_meet as proposition_38a_place, no_other as proposition_38a_all, has_latitude as proposition_38a_exists, conformal_way as proposition_38a_conformal
+pub from crossings.Twoloxodromes use smallest_sum as proposition_38b, smallest_on_parallel as proposition_38b_parallel, six_terms as proposition_38c
+
+-- The first variation of the length of a geodesic whose end points move, for all e² < 1.
+pub from crossings.Firstvariation use first_variation
+
+-- proposition_39: the distance of a point from a geodesic changes at the rate cos β cos γ if the point moves along its parallel.
+-- proposition_39_first: the longitudes on the ellipsoid and on the sphere have the quotient M w / cos χ. It follows from the equation for the foot on the ellipsoid, proposition_39_scale, and the same
+-- equation on the sphere, proposition_39_sphere.
+pub from crossings.Footongeodesic use slope as proposition_39
+pub from crossings.Footscale use scale_of_foot as proposition_39_scale, scale_on_sphere as proposition_39_sphere, slope_of_longitudes as proposition_39_first
+
+-- proposition_40a and proposition_40c: the rate cos β of the distance from a loxodrome, and the error bound that belongs to every result. proposition_40b: the rate of the foot.
+-- proposition_40d_stationary, proposition_40d_increases, proposition_40d_nearest: the foot on the sphere.
+pub from crossings.Loxodromefoot use slope as proposition_40a, bound as proposition_40c
+pub from crossings.Footrate use foot_rate as proposition_40b
+pub from crossings.Spherefoot use d_nearness as proposition_40d_stationary, increases as proposition_40d_increases, nearest as proposition_40d_nearest

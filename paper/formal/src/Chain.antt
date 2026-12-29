@@ -1,0 +1,221 @@
+-- The integrals A₀, …, A₄ of a weight. Each one is, up to a factor, the derivative of the one before it with respect to the cosine of the arc.
+unfoldable from crossings.Chord use first, next
+from crossings.Derivatives use Weight, c_h1', c_h2', c_h3', d_h1, d_h2, d_h3, h1, h1', h2, h2', h3, h3', h4
+unfoldable from crossings.Derivatives use core₁, core₂, core₃, core₄
+from crossings.Latitudes use Inside, Latitudes, Smooth, lower
+unfoldable from crossings.Latitudes use moment
+from crossings.Moments use d_moment, moment_top
+unfoldable from crossings.Moments use chord
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_nonneg, abs_of_nonneg, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use mul_nonneg
+from mathlib.Algebra.Order.Ring.Abs use abs-mul
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_trans
+from mathlib.Prelude.Base use -◌, ap, fun_ext, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use ◌✕◌
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, continuous_at
+
+-- body
+pub damp : (p a u : ℝ) → 𝟘 ≤ p → p ≤ 𝟙 → ∣ a ∣ ≤ u → ∣ p * a ∣ ≤ u
+damp p a u p0 p1 h =
+    let e : ∣ p * a ∣ ≡ p * ∣ a ∣ = abs-mul p a ∙ ap (λ (r : ℝ). r * ∣ a ∣) (abs_of_nonneg p0) in
+    by_real （ e ， h ， (let j : 𝟘 ≤ 𝟙 - p = by_real p1 (reify reals) tt in j) ✕ abs_nonneg a ） (reify reals) tt
+
+mod _ {e u : ℝ} (W : Weight e u) where
+  mod _ {z : ℝ} (z0 : 𝟘 ≤ z) (z1 : z ≤ 𝟙) where
+    p0 : 𝟘 ≤ 𝟙 - z
+    p0 = by_real z1 (reify reals) tt
+
+    p1 : 𝟙 - z ≤ 𝟙
+    p1 = by_real z0 (reify reals) tt
+
+    q0 : 𝟘 ≤ (𝟙 - z) * (𝟙 - z)
+    q0 = mul_nonneg p0 p0
+
+    q1 : (𝟙 - z) * (𝟙 - z) ≤ 𝟙
+    q1 = by_real (p0 ✕ (let j : 𝟘 ≤ 𝟙 - (𝟙 - z) = by_real p1 (reify reals) tt in j)) (reify reals) tt
+
+    r0 : 𝟘 ≤ (𝟙 - z) * (𝟙 - z) * (𝟙 - z)
+    r0 = mul_nonneg q0 p0
+
+    r1 : (𝟙 - z) * (𝟙 - z) * (𝟙 - z) ≤ 𝟙
+    r1 = by_real （ q0 ✕ (let j : 𝟘 ≤ 𝟙 - (𝟙 - z) = by_real p1 (reify reals) tt in j) ， q1 ） (reify reals) tt
+
+    s0 : 𝟘 ≤ (𝟙 - z) * (𝟙 - z) * (𝟙 - z) * (𝟙 - z)
+    s0 = mul_nonneg r0 p0
+
+    s1 : (𝟙 - z) * (𝟙 - z) * (𝟙 - z) * (𝟙 - z) ≤ 𝟙
+    s1 = by_real （ r0 ✕ (let j : 𝟘 ≤ 𝟙 - (𝟙 - z) = by_real p1 (reify reals) tt in j) ， r1 ） (reify reals) tt
+
+    pub t_h0 : ∣ W.f0 z ∣ ≤ e + u
+    t_h0 = by_real （ W.b0 z z0 z1 ， W.e0 ， W.u0 ） (reify reals) tt
+
+    pub t_h1 : ∣ h1 W z ∣ ≤ e + # 2 * u
+    t_h1 = by_real （ W.b0 z z0 z1 ， W.e0 ， damp (𝟙 - z) (W.f1 z) u p0 p1 (W.b1 z z0 z1) ） (reify reals) tt
+
+    pub t_h2 : ∣ h2 W z ∣ ≤ e + # 4 * u
+    t_h2 = by_real （ W.b0 z z0 z1 ， W.e0 ， W.u0 ， damp (𝟙 - z) (W.f1 z) u p0 p1 (W.b1 z z0 z1) ， damp ((𝟙 - z) * (𝟙 - z)) (W.f2 z) u q0 q1 (W.b2 z z0 z1) ） (reify reals) tt
+
+    pub t_h3 : ∣ h3 W z ∣ ≤ e + # 6 * u
+    t_h3 = by_real （ W.b0 z z0 z1 ， W.e0 ， W.u0 ， damp (𝟙 - z) (W.f1 z) u p0 p1 (W.b1 z z0 z1) ， damp ((𝟙 - z) * (𝟙 - z)) (W.f2 z) u q0 q1 (W.b2 z z0 z1) ，
+        damp ((𝟙 - z) * (𝟙 - z) * (𝟙 - z)) (W.f3 z) u r0 r1 (W.b3 z z0 z1) ） (reify reals) tt
+
+    pub t_h4 : ∣ h4 W z ∣ ≤ e + # 9 * u
+    t_h4 = let pr : ∣ W.f0 z - e ∣ ≤ u × 𝟘 ≤ e = (W.b0 z z0 z1, W.e0) in by_real （ pr ， W.u0 ， damp (𝟙 - z) (W.f1 z) u p0 p1 (W.b1 z z0 z1) ， damp ((𝟙 - z) * (𝟙 - z)) (W.f2 z) u q0 q1 (W.b2 z z0 z1) ，
+        damp ((𝟙 - z) * (𝟙 - z) * (𝟙 - z)) (W.f3 z) u r0 r1 (W.b3 z z0 z1) ， damp ((𝟙 - z) * (𝟙 - z) * (𝟙 - z) * (𝟙 - z)) (W.f4 z) u s0 s1 (W.b4 z z0 z1) ） (reify reals) tt
+
+  -- Bounds on [-1, 1].
+  mod _ {z : ℝ} (z0 : - 𝟙 ≤ z) (z1 : z ≤ 𝟙) where
+    k0 : 𝟘 ≤ W.k
+    k0 = le_trans (abs_nonneg _) (W.n0 z z0 z1)
+
+    twice : (p a A B : ℝ) → 𝟘 ≤ p → p ≤ A → ∣ a ∣ ≤ B → ∣ p * a ∣ ≤ A * B
+    twice p a A B p0 pA h =
+        by_real （ abs-mul p a ， ap (λ (r : ℝ). r * ∣ a ∣) (abs_of_nonneg p0) ， p0 ✕ (let j : 𝟘 ≤ B - ∣ a ∣ = by_real h (reify reals) tt in j) ， (let j : 𝟘 ≤ A - p = by_real pA (reify reals) tt in j) ✕ le_trans (abs_nonneg a) h ） (reify reals) tt
+
+    v0 : 𝟘 ≤ 𝟙 - z
+    v0 = by_real z1 (reify reals) tt
+
+    v1 : 𝟙 - z ≤ # 2
+    v1 = by_real z0 (reify reals) tt
+
+    vv0 : 𝟘 ≤ (𝟙 - z) * (𝟙 - z)
+    vv0 = mul_nonneg v0 v0
+
+    vv1 : (𝟙 - z) * (𝟙 - z) ≤ # 4
+    vv1 = by_real （ v0 ✕ (let j : 𝟘 ≤ # 2 - (𝟙 - z) = by_real v1 (reify reals) tt in j) ， v1 ） (reify reals) tt
+
+    vvv0 : 𝟘 ≤ (𝟙 - z) * (𝟙 - z) * (𝟙 - z)
+    vvv0 = mul_nonneg vv0 v0
+
+    vvv1 : (𝟙 - z) * (𝟙 - z) * (𝟙 - z) ≤ # 8
+    vvv1 = by_real （ vv0 ✕ (let j : 𝟘 ≤ # 2 - (𝟙 - z) = by_real v1 (reify reals) tt in j) ， vv1 ） (reify reals) tt
+
+    x11 : ∣ (𝟙 - z) * W.f1 z ∣ ≤ # 2 * W.k
+    x11 = twice (𝟙 - z) (W.f1 z) (# 2) W.k v0 v1 (W.n1 z z0 z1)
+
+    x12 : ∣ (𝟙 - z) * W.f2 z ∣ ≤ # 2 * W.k
+    x12 = twice (𝟙 - z) (W.f2 z) (# 2) W.k v0 v1 (W.n2 z z0 z1)
+
+    x22 : ∣ (𝟙 - z) * (𝟙 - z) * W.f2 z ∣ ≤ # 4 * W.k
+    x22 = twice ((𝟙 - z) * (𝟙 - z)) (W.f2 z) (# 4) W.k vv0 vv1 (W.n2 z z0 z1)
+
+    x23 : ∣ (𝟙 - z) * (𝟙 - z) * W.f3 z ∣ ≤ # 4 * W.k
+    x23 = twice ((𝟙 - z) * (𝟙 - z)) (W.f3 z) (# 4) W.k vv0 vv1 (W.n3 z z0 z1)
+
+    x33 : ∣ (𝟙 - z) * (𝟙 - z) * (𝟙 - z) * W.f3 z ∣ ≤ # 8 * W.k
+    x33 = twice ((𝟙 - z) * (𝟙 - z) * (𝟙 - z)) (W.f3 z) (# 8) W.k vvv0 vvv1 (W.n3 z z0 z1)
+
+    x34 : ∣ (𝟙 - z) * (𝟙 - z) * (𝟙 - z) * W.f4 z ∣ ≤ # 8 * W.k
+    x34 = twice ((𝟙 - z) * (𝟙 - z) * (𝟙 - z)) (W.f4 z) (# 8) W.k vvv0 vvv1 (W.n4 z z0 z1)
+
+    r_h1 : ∣ h1 W z ∣ ≤ # 26 * W.k
+    r_h1 = by_real （ W.n0 z z0 z1 ， x11 ， k0 ） (reify reals) tt
+
+    r_h1' : ∣ h1' W z ∣ ≤ # 26 * W.k
+    r_h1' = by_real （ W.n1 z z0 z1 ， x12 ， k0 ） (reify reals) tt
+
+    r_h2 : ∣ h2 W z ∣ ≤ # 26 * W.k
+    r_h2 = by_real （ W.n0 z z0 z1 ， x11 ， x22 ， k0 ） (reify reals) tt
+
+    r_h2' : ∣ h2' W z ∣ ≤ # 26 * W.k
+    r_h2' = by_real （ W.n1 z z0 z1 ， x12 ， x23 ， k0 ） (reify reals) tt
+
+    r_h3 : ∣ h3 W z ∣ ≤ # 26 * W.k
+    r_h3 = by_real （ W.n0 z z0 z1 ， x11 ， x22 ， x33 ， k0 ） (reify reals) tt
+
+    r_h3' : ∣ h3' W z ∣ ≤ # 26 * W.k
+    r_h3' = by_real （ W.n1 z z0 z1 ， x12 ， x23 ， x34 ， k0 ） (reify reals) tt
+
+  pub smooth0 : Smooth W.f0 W.f1 W.k
+  smooth0 = record { rate = W.d0; cont = λ z z1. HasDerivAt.continuous_at (W.d1 z z1); near = W.n0; near' = W.n1 }
+
+  pub smooth1 : Smooth (h1 W) (h1' W) (# 26 * W.k)
+  smooth1 = record { rate = λ z z1. d_h1 W z1; cont = λ z z1. c_h1' W z1; near = λ z z0 z1. r_h1 z0 z1; near' = λ z z0 z1. r_h1' z0 z1 }
+
+  pub smooth2 : Smooth (h2 W) (h2' W) (# 26 * W.k)
+  smooth2 = record { rate = λ z z1. d_h2 W z1; cont = λ z z1. c_h2' W z1; near = λ z z0 z1. r_h2 z0 z1; near' = λ z z0 z1. r_h2' z0 z1 }
+
+  pub smooth3 : Smooth (h3 W) (h3' W) (# 26 * W.k)
+  smooth3 = record { rate = λ z z1. d_h3 W z1; cont = λ z z1. c_h3' W z1; near = λ z z0 z1. r_h3 z0 z1; near' = λ z z0 z1. r_h3' z0 z1 }
+
+  pub low1 : lower W.f0 W.f1 first.ρ ≡ h1 W
+  unfolding first
+  low1 = fun_ext λ z. by_real tt (reify reals) tt
+
+  low2 : lower (h1 W) (h1' W) core₁.ρ ≡ h2 W
+  unfolding core₁ next first
+  low2 = fun_ext λ z. by_real tt (reify reals) tt
+
+  low3 : lower (h2 W) (h2' W) core₂.ρ ≡ h3 W
+  unfolding core₂ core₁ next first
+  low3 = fun_ext λ z. by_real tt (reify reals) tt
+
+  low4 : lower (h3 W) (h3' W) core₃.ρ ≡ h4 W
+  unfolding core₃ core₂ core₁ next first
+  low4 = fun_ext λ z. by_real tt (reify reals) tt
+
+  mod _ (P : Latitudes) where
+    unfoldable pub A₀ : ℝ → ℝ
+    A₀ C = moment P W.f0 first C
+
+    unfoldable pub A₁ : ℝ → ℝ
+    A₁ C = moment P (h1 W) core₁ C
+
+    unfoldable pub A₂ : ℝ → ℝ
+    A₂ C = moment P (h2 W) core₂ C
+
+    unfoldable pub A₃ : ℝ → ℝ
+    A₃ C = moment P (h3 W) core₃ C
+
+    unfoldable pub A₄ : ℝ → ℝ
+    A₄ C = moment P (h4 W) core₄ C
+
+    mod _ {C : ℝ} (o : Inside P C) where
+      pub d_A₀ : HasDerivAt A₀ (- A₁ C) C
+      unfolding A₀ A₁ core₁
+      d_A₀ = HasDerivAt.congr_deriv (d_moment P smooth0 first o)
+          (ap (λ (h : ℝ → ℝ). - (first.ρ * moment P h (next first) C)) low1 ∙ unfold first in (by_real tt (reify reals) tt))
+
+      pub d_A₁ : HasDerivAt A₁ (- (# 2 * A₂ C)) C
+      unfolding A₁ A₂ core₂
+      d_A₁ = HasDerivAt.congr_deriv (d_moment P smooth1 core₁ o)
+          (ap (λ (h : ℝ → ℝ). - (core₁.ρ * moment P h (next core₁) C)) low2 ∙ unfold core₁ next first in (by_real tt (reify reals) tt))
+
+      pub d_A₂ : HasDerivAt A₂ (- (# 3 * A₃ C)) C
+      unfolding A₂ A₃ core₃
+      d_A₂ = HasDerivAt.congr_deriv (d_moment P smooth2 core₂ o)
+          (ap (λ (h : ℝ → ℝ). - (core₂.ρ * moment P h (next core₂) C)) low3 ∙ unfold core₂ core₁ next first in (by_real tt (reify reals) tt))
+
+      pub d_A₃ : HasDerivAt A₃ (- (# 4 * A₄ C)) C
+      unfolding A₃ A₄ core₄
+      d_A₃ = HasDerivAt.congr_deriv (d_moment P smooth3 core₃ o)
+          (ap (λ (h : ℝ → ℝ). - (core₃.ρ * moment P h (next core₃) C)) low4 ∙ unfold core₃ core₂ core₁ next first in (by_real tt (reify reals) tt))
+
+      mod _ {K : ℝ} (k : # 2 ≤ K * (𝟙 + C)) (k0 : 𝟘 ≤ K) where
+        pub t_A₀ : ∣ A₀ C ∣ ≤ (e + u) * chord C
+        unfolding A₀ first
+        t_A₀ = by_real (moment_top P (λ z a b. t_h0 a b) first o K k k0) (reify reals) tt
+
+        pub t_A₁ : ∣ A₁ C ∣ ≤ (e + # 2 * u) * (K / # 2) * chord C
+        unfolding A₁ core₁ next first
+        t_A₁ = by_real (moment_top P (λ z a b. t_h1 a b) core₁ o K k k0) (reify reals) tt
+
+        pub t_A₂ : ∣ A₂ C ∣ ≤ (e + # 4 * u) * (K / # 2 * (K / # 2)) * chord C
+        unfolding A₂ core₂ core₁ next first
+        t_A₂ = by_real (moment_top P (λ z a b. t_h2 a b) core₂ o K k k0) (reify reals) tt
+
+        pub t_A₃ : ∣ A₃ C ∣ ≤ (e + # 6 * u) * (K / # 2 * (K / # 2) * (K / # 2)) * chord C
+        unfolding A₃ core₃ core₂ core₁ next first
+        t_A₃ = by_real (moment_top P (λ z a b. t_h3 a b) core₃ o K k k0) (reify reals) tt
+
+        pub t_A₄ : ∣ A₄ C ∣ ≤ (e + # 9 * u) * (K / # 2 * (K / # 2) * (K / # 2) * (K / # 2)) * chord C
+        unfolding A₄ core₄ core₃ core₂ core₁ next first
+        t_A₄ = by_real (moment_top P (λ z a b. t_h4 a b) core₄ o K k k0) (reify reals) tt

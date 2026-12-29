@@ -5,19 +5,23 @@
 //! root-finders and `geodesic_intermediate`) and zero-copy packed `[f64; GEOD_LINE_LEN]`
 //! state interop with Python (`dromic.GeodesicLine`).
 //!
+//! On WGS84 the points come from the formulas of `geodesic_direct` (`direct_sample.rs`), with the
+//! same results bit for bit.
+//!
 //! 100% safe Rust (`#![deny(unsafe_code)]`), `#![no_std]` + `libm` compatible.
 
 #[cfg(any(feature = "std", feature = "alloc"))]
 use alloc::{vec, vec::Vec};
 
-use crate::constants::RAD2DEG;
+use crate::constants::{RAD2DEG, WGS84_F};
 #[cfg(any(feature = "std", feature = "alloc"))]
 use crate::error::DromicError;
 use crate::geodesic::constants::{a1m1f, a3f, c1f, c1pf, c3f};
+use crate::geodesic::direct_sample::{DirectSeries, Origin};
+use crate::geodesic::inverse_samples::{InverseSeries, Point, first};
 use crate::geodesic::scalar::{
-    GeodesicEllipsoid, OUT_AZIMUTH, OUT_DISTANCE, TINY, WGS84_GEOD, ang_normalize, ang_round,
-    atan2dx, azi_to_dromic, f_atan2, f_cos, f_hypot, f_sin, f_sqrt, gen_inverse_ellipsoid,
-    lon_to_dromic, norm2, sin_cos_series, sincosdx,
+    GeodesicEllipsoid, TINY, WGS84_GEOD, ang_normalize, ang_round, atan2dx, azi_to_dromic, f_atan2,
+    f_cos, f_hypot, f_sin, f_sqrt, inverse_ends, lon_to_dromic, norm2, sin_cos_series, sincosdx,
 };
 use crate::geodesic::simd::add_lon_wrap180_simd;
 #[cfg(any(feature = "std", feature = "alloc"))]
@@ -29,9 +33,9 @@ use crate::pool::{ExecOpts, run_with_opts};
 use crate::rhumb::batch::FloatSlice;
 use crate::simd::math::{
     atan2_rad_simd, atan2d_lat_simd, atan2d_wrap360_simd, clenshaw_sin2_simd, hypot_unit_simd,
-    sincos_rad_simd, sincos_rad_small,
+    sincos_rad_simd, sincos_rad_small, sincosd_simd,
 };
-use crate::simd::{SimdF64, SimdKernel, dispatch};
+use crate::simd::{SimdF64, SimdKernel, dispatch, dispatch_single};
 
 /// Number of `f64` elements in a packed geodesic line state buffer.
 pub const GEOD_LINE_LEN: usize = 36;
@@ -152,8 +156,11 @@ impl GeodLineState {
         if !(la1.abs() <= 90.0 && lo1.is_finite() && az1.is_finite()) {
             return Self::invalid(la1, lo1, az1);
         }
-        let azi1_r = ang_round(ang_normalize(azi1));
-        let (salp1, calp1) = sincosdx(azi1_r);
+        let (salp1, calp1) = if is_wgs84(ell.f, ell.b) && az1.abs() <= 360.0 {
+            dispatch_single(Course(az1))
+        } else {
+            sincosdx(ang_round(ang_normalize(azi1)))
+        };
         Self::from_sincos_unchecked(lat1, lon1, az1, salp1, calp1, ell)
     }
 
@@ -172,7 +179,7 @@ impl GeodLineState {
         lon2: f64,
         ell: &GeodesicEllipsoid,
     ) -> (Self, f64) {
-        let inv = gen_inverse_ellipsoid(ell, lat1, lon1, lat2, lon2, OUT_DISTANCE | OUT_AZIMUTH);
+        let inv = inverse_ends(ell, lat1, lon1, lat2, lon2);
         if inv.s12.is_nan() {
             return (
                 Self::invalid(canon_zero(lat1), canon_zero(lon1), f64::NAN),
@@ -333,6 +340,11 @@ impl GeodLineState {
                 wrap360(self.azi1),
             );
         }
+        if self.has_sample()
+            && let Some([lat2, lon2, azi2]) = dispatch_single(PositionKernel::<true>(self, s12))
+        {
+            return (lat2, lon2, azi2);
+        }
         let (lat2, lon2, csig2) = self.eval_pos_inner(s12);
         let azi2 = azi_to_dromic(atan2dx(self.salp0, self.calp0 * csig2));
         (lat2, lon2, azi2)
@@ -346,6 +358,11 @@ impl GeodLineState {
         }
         if s12 == 0.0 {
             return (canon_zero(self.lat1), wrap_lon180(self.lon1));
+        }
+        if self.has_sample()
+            && let Some([lat2, lon2, _]) = dispatch_single(PositionKernel::<false>(self, s12))
+        {
+            return (lat2, lon2);
         }
         let (lat2, lon2, _) = self.eval_pos_inner(s12);
         (lat2, lon2)
@@ -514,9 +531,21 @@ impl GeodLineState {
         })
     }
 
+    /// Whether the points come from the formulas of `geodesic_direct` for WGS84.
+    #[inline(always)]
+    fn has_sample(&self) -> bool {
+        self.valid
+            && is_wgs84(self.f, self.b)
+            && self.lon1.abs() <= 360.0
+            && self.azi1.abs() <= 360.0
+    }
+
     /// Returns `true` iff this geodesic line qualifies for the fast SIMD evaluation domain.
     #[inline(always)]
     fn can_simd(&self) -> bool {
+        if is_wgs84(self.f, self.b) {
+            return self.has_sample();
+        }
         self.valid
             && self.lat1.abs() <= 89.9
             && self.f.abs() <= 0.01
@@ -745,6 +774,52 @@ fn line_all_lanes_mask<S: SimdF64>() -> u32 {
     }
 }
 
+/// Whether an ellipsoid with this flattening and this polar semi-axis is WGS84.
+#[inline(always)]
+fn is_wgs84(f: f64, b: f64) -> bool {
+    f == WGS84_F && b == WGS84_GEOD.b
+}
+
+/// Sine and cosine of an azimuth, with the same bits as in `geodesic_direct`.
+struct Course(f64);
+
+impl SimdKernel for Course {
+    type Output = (f64, f64);
+
+    #[inline(always)]
+    fn run<S: SimdF64>(self) -> (f64, f64) {
+        let (sin, cos) = sincosd_simd(S::splat(self.0));
+        (first(sin), first(cos))
+    }
+}
+
+/// The point at one distance on a line with [`GeodLineState::has_sample`].
+struct PositionKernel<'a, const NEED_AZI: bool>(&'a GeodLineState, f64);
+
+impl<const NEED_AZI: bool> SimdKernel for PositionKernel<'_, NEED_AZI> {
+    type Output = Option<[f64; 3]>;
+
+    #[inline(always)]
+    fn run<S: SimdF64>(self) -> Self::Output {
+        let Self(line, s12) = self;
+        let start = line_start(line);
+        let (lat, lon, azi, ok) = line_pos_lanes_simd::<S, NEED_AZI>(line, &start, S::splat(s12));
+        S::all_true(ok).then(|| [lat, lon, azi].map(first))
+    }
+}
+
+/// The start of a line for the formulas of WGS84.
+#[inline(always)]
+fn line_start<S: SimdF64>(line: &GeodLineState) -> Origin<S> {
+    let p = Point::new(
+        S::splat(line.lat1),
+        S::splat(line.lon1),
+        &InverseSeries::WGS84,
+    );
+    let azimuth = [S::splat(line.salp1), S::splat(line.calp1)];
+    Origin::new([p.s, p.c], azimuth, &DirectSeries::WGS84)
+}
+
 /// Core lane-independent SIMD geodesic line position kernel reusing hoisted `GeodLineState`.
 ///
 /// Uses a single full-range `sincos_rad_simd(tau12)` plus 10-FMA `sincos_rad_small(dsig)`
@@ -753,6 +828,7 @@ fn line_all_lanes_mask<S: SimdF64>() -> u32 {
 #[inline(always)]
 fn line_pos_lanes_simd<S: SimdF64, const NEED_AZI: bool>(
     line: &GeodLineState,
+    start: &Origin<S>,
     s12: S,
 ) -> (S, S, S, S::Mask) {
     let zero = S::splat(0.0);
@@ -767,6 +843,12 @@ fn line_pos_lanes_simd<S: SimdF64, const NEED_AZI: bool>(
     } else {
         S::select(m_in, s12, S::splat(1_000.0))
     };
+
+    if is_wgs84(line.f, line.b) {
+        let ([lat2, lon2, azi2], ok, _) =
+            start.end(S::splat(line.lon1), s12_s, m_in, &DirectSeries::WGS84);
+        return (lat2, lon2, azi2, ok);
+    }
 
     let ssig1 = S::splat(line.ssig1);
     let csig1 = S::splat(line.csig1);
@@ -891,12 +973,13 @@ impl<T: FloatSlice + ?Sized> SimdKernel for GeodLinePosKernel<'_, T> {
         let all_bits = line_all_lanes_mask::<S>();
         let n = self.hi - self.lo;
         let vec_end = (n / lanes) * lanes;
+        let start = line_start(self.line);
 
         let mut off = 0;
         while off < vec_end {
             let base = self.lo + off;
             let dist = self.s12.load_simd::<S>(base);
-            let (lat_v, lon_v, azi_v, ok) = line_pos_lanes_simd::<S, true>(self.line, dist);
+            let (lat_v, lon_v, azi_v, ok) = line_pos_lanes_simd::<S, true>(self.line, &start, dist);
             let bits = S::bitmask(ok);
 
             if bits != 0 {
@@ -928,7 +1011,7 @@ impl<T: FloatSlice + ?Sized> SimdKernel for GeodLinePosKernel<'_, T> {
                 *slot = self.s12.get_f64(base + k);
             }
             let dist = S::load_unaligned(&b_s12);
-            let (lat_v, lon_v, azi_v, ok) = line_pos_lanes_simd::<S, true>(self.line, dist);
+            let (lat_v, lon_v, azi_v, ok) = line_pos_lanes_simd::<S, true>(self.line, &start, dist);
             let bits = S::bitmask(ok) & rem_mask;
             if bits != 0 {
                 let mut tmp = [0.0_f64; 8];
@@ -975,13 +1058,14 @@ impl SimdKernel for GeodLineUniformKernel<'_> {
         const LANE_OFFSETS: [f64; 8] = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
         let lane_off_v = S::load_unaligned(&LANE_OFFSETS);
         let step_v = S::splat(self.step_m);
+        let start = line_start(self.line);
 
         let mut off = 0;
         while off < vec_end {
             let base = self.lo + off;
             let k_v = S::splat((base + self.idx_offset) as f64).add(lane_off_v);
             let dist = k_v.mul(step_v);
-            let (lat_v, lon_v, _, ok) = line_pos_lanes_simd::<S, false>(self.line, dist);
+            let (lat_v, lon_v, _, ok) = line_pos_lanes_simd::<S, false>(self.line, &start, dist);
             let bits = S::bitmask(ok);
 
             if bits != 0 {
@@ -1013,7 +1097,7 @@ impl SimdKernel for GeodLineUniformKernel<'_> {
                 *slot = ((base + k + self.idx_offset) as f64) * self.step_m;
             }
             let dist = S::load_unaligned(&b_s12);
-            let (lat_v, lon_v, _, ok) = line_pos_lanes_simd::<S, false>(self.line, dist);
+            let (lat_v, lon_v, _, ok) = line_pos_lanes_simd::<S, false>(self.line, &start, dist);
             let bits = S::bitmask(ok) & rem_mask;
             if bits != 0 {
                 let mut tmp = [0.0_f64; 8];
@@ -1079,7 +1163,7 @@ pub fn pack_geodesic_line_from_inverse_ellipsoid(
     lon2: f64,
     ell: &GeodesicEllipsoid,
 ) -> ([f64; GEOD_LINE_LEN], f64, f64, f64) {
-    let inv = gen_inverse_ellipsoid(ell, lat1, lon1, lat2, lon2, OUT_DISTANCE | OUT_AZIMUTH);
+    let inv = inverse_ends(ell, lat1, lon1, lat2, lon2);
     if inv.s12.is_nan() {
         return (
             GeodLineState::invalid(canon_zero(lat1), canon_zero(lon1), f64::NAN).to_packed(),

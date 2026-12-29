@@ -1,0 +1,98 @@
+-- The ring of a discrete valuation with residue field k, in the form that the calculus of residues needs.
+from mathlib.Algebra.Algebra.Defs use Algebra, algebra_map
+from mathlib.Algebra.Algebra.Subalgebra.Basic use Subalgebra
+from mathlib.Algebra.Arithmetic.Int use ↑ℤ◌
+from mathlib.Algebra.Arithmetic.NatCast use #◌, -#◌
+from mathlib.Algebra.Field.Defs use Field
+from mathlib.Algebra.Group.Action.Defs use smul-eq-mul
+from mathlib.Algebra.Group.DivInvMonoid use inv-one
+from mathlib.Algebra.Group.WithOne.Defs use ◌ᵐ⁰
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero
+from mathlib.Algebra.GroupWithZero.Defs use mul-inv_cancel_left₀, mul-zero
+from mathlib.Algebra.GroupWithZero.NeZero use inv-mul_cancel₀, inv-ne-zero
+from mathlib.Algebra.GroupWithZero.Units.Basic use zpow-ne-zero
+from mathlib.Algebra.GroupWithZero.Units.Lemmas use map-zpow₀
+from mathlib.Algebra.Order.Monoid.Unbundled.Basic use mul-le-one'
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.SetLike.Basic.SetLike use «coe» as SetLike-coe
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use Set, set_of
+from mathlib.Data.Set.Defs.Set use Unwrapᵖ as Set-Unwrapᵖ
+from mathlib.Instances.Ring use all_rings
+from mathlib.Order.Defs.PartialOrder use le_of_eq, le_of_lt, not-lt_of_ge
+from mathlib.Prelude.Base use -◌, Coded, ap, ap₂, by_em, obtain, refl, subst, sym, witness₂, ℤ, ∃, ∃₂, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧, 𝟘, 𝟙
+from mathlib.RingTheory.Valuation.Basic use Valuation
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌⨾◌
+from mathlib.SolverAdapter.Steps.Omega use all_arith
+mod Subalgebra where
+  pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra use of_defaults, zero-mem
+mod Valuation where
+  pub from mathlib.RingTheory.Valuation.Basic.Valuation use map-add-le, map-inv, map-mul, ne-zero_iff, zero_iff
+mod WithZero where
+  pub from mathlib.Algebra.GroupWithZero.WithZero.WithZero use exp, exp-add, exp-log, exp-ne-zero, exp-neg, exp-zero, exp-zsmul, log
+  pub from mathlib.Algebra.Order.GroupWithZero.Canonical.WithZero use exp-le-exp, exp-lt-exp, exp-lt-one_iff
+
+-- body
+mod _ {ℓ} {k K : Type ℓ} ⦃ck : Coded k⦄ ⦃cK : Coded K⦄ ⦃fk : Field k⦄ ⦃fK : Field K⦄ ⦃aK : Algebra k K⦄
+    (v : Valuation K (ℤ ᵐ⁰)) (cst : (a : k) → ⟦ v ⟧ (⟦ algebra_map k K ⟧ a) ≤ 𝟙) (π : K) (hπ : ⟦ v ⟧ π ≡ WithZero.exp (-# 1)) where
+  unfoldable pub ring : Subalgebra k K
+  unfolding Set ◌∈ᵖ◌
+  ring =
+      Subalgebra.of_defaults
+        (record { carrier = set_of λ x. ⟦ v ⟧ x ≤ᵖ 𝟙; mul_mem'' = λ x y hx hy. subst (λ g. g ≤ 𝟙) (sym (Valuation.map-mul v x y)) (mul-le-one' hx hy) })
+        (λ x y hx hy. Valuation.map-add-le v hx hy) λ a. cst a
+
+  pub mem_ring : {x : K} → ⟦ v ⟧ x ≤ 𝟙 → x ∈ ring
+  unfolding ring Set-Unwrapᵖ SetLike-coe ◌∈ᵖ◌
+  mem_ring h = h
+
+  pub of_mem : {x : K} → x ∈ ring → ⟦ v ⟧ x ≤ 𝟙
+  unfolding ring Set-Unwrapᵖ SetLike-coe ◌∈ᵖ◌
+  of_mem h = h
+
+  mod _ (resid : (x : K) → ⟦ v ⟧ x ≤ 𝟙 → ∃ λ (a : k). ⟦ v ⟧ (x - ⟦ algebra_map k K ⟧ a) < 𝟙) where
+    pub nπ : π ≢ 𝟘
+    nπ = (Valuation.ne-zero_iff v).0 (λ e. WithZero.exp-ne-zero (sym hπ ∙ e))
+
+    negative : (let n : ℤ = -# 1 in n < 𝟘)
+    negative = omega all_arith
+
+    pub in_ring_π : π ∈ ring
+    in_ring_π = mem_ring (subst (λ g. g ≤ 𝟙) (sym hπ) (le_of_lt (WithZero.exp-lt-one_iff.1 negative)))
+
+    pub deep_π : π ⁻¹ ∈ ring → ⊥
+    deep_π h = not-lt_of_ge (of_mem h) (
+        subst (λ g. 𝟙 < g) (sym (Valuation.map-inv v π ∙ ap (λ g. g ⁻¹) hπ ∙ sym (WithZero.exp-neg (-# 1))))
+          (subst (λ g. g < WithZero.exp (- (-# 1))) WithZero.exp-zero (WithZero.exp-lt-exp.1 (omega all_arith))))
+
+    -- An element with a value below 1 is divisible by π.
+    pub below : (x : K) → ⟦ v ⟧ x < 𝟙 → π ⁻¹ * x ∈ ring
+    below x h =
+        by_em (x ≡ 𝟘) (λ e. subst (λ (y : K). y ∈ ring) (sym (mul-zero (π ⁻¹)) ∙ ap (λ (y : K). π ⁻¹ * y) (sym e)) (Subalgebra.zero-mem ring)) λ nx.
+          let n = WithZero.log (⟦ v ⟧ x) in
+          let e : WithZero.exp n ≡ ⟦ v ⟧ x = WithZero.exp-log (λ e. nx ((Valuation.zero_iff v).0 e)) in
+          let l : n < # 0 = WithZero.exp-lt-one_iff.0 (subst (λ g. g < 𝟙) (sym e) h) in
+          let q : WithZero.exp (- (-# 1) + n) ≡ ⟦ v ⟧ (π ⁻¹ * x) =
+                WithZero.exp-add (- (-# 1)) n
+                ∙ ap₂ (λ g g'. g * g') (sym (Valuation.map-inv v π ∙ ap (λ g. g ⁻¹) hπ ∙ sym (WithZero.exp-neg (-# 1)))) e
+                ∙ sym (Valuation.map-mul v (π ⁻¹) x) in
+          mem_ring (subst (λ g. g ≤ 𝟙) q (subst (λ g. WithZero.exp (- (-# 1) + n) ≤ g) WithZero.exp-zero (WithZero.exp-le-exp.1 (omega (all_arith, l)))))
+
+    pub residue_π : (x : K) → x ∈ ring → ∃ λ (a : k). π ⁻¹ * (x - ⟦ algebra_map k K ⟧ a) ∈ ring
+    residue_π x h = obtain (resid x (of_mem h)) λ a ha. ∣ (a, below (x - ⟦ algebra_map k K ⟧ a) ha) ∣₁
+
+    pub order_π : (x : K) → x ≢ 𝟘 → ∃₂ λ (n : ℤ) (e : K). (e ≢ 𝟘 × e ∈ ring × e ⁻¹ ∈ ring) × x ≡ π ^ n * e
+    order_π x nx =
+        let nv : ⟦ v ⟧ x ≢ 𝟘 = λ e. nx ((Valuation.zero_iff v).0 e) in
+        let l = WithZero.log (⟦ v ⟧ x) in
+        let e : WithZero.exp l ≡ ⟦ v ⟧ x = WithZero.exp-log nv in
+        let p = π ^ (- l) in
+        let np : p ≢ 𝟘 = zpow-ne-zero (- l) nπ in
+        let vp : ⟦ v ⟧ p ≡ ⟦ v ⟧ x =
+              map-zpow₀ v π (- l) ∙ ap (λ g. g ^ (- l)) hπ ∙ sym (WithZero.exp-zsmul (- l) (-# 1)) ∙ ap WithZero.exp (let q : (- l) • (-# 1) ≡ l = smul-eq-mul (- l) (-# 1) ∙ by_ring (reify terms) tt in q) ∙ e in
+        let u = p ⁻¹ * x in
+        let vu : ⟦ v ⟧ u ≡ 𝟙 = Valuation.map-mul v (p ⁻¹) x ∙ ap (λ g. g * ⟦ v ⟧ x) (Valuation.map-inv v p ∙ ap (λ g. g ⁻¹) vp) ∙ inv-mul_cancel₀ nv in
+        let vu' : ⟦ v ⟧ (u ⁻¹) ≡ 𝟙 = Valuation.map-inv v u ∙ ap (λ g. g ⁻¹) vu ∙ inv-one in
+        witness₂ (- l) u
+          ((mul-ne-zero (inv-ne-zero np) nx, mem_ring (le_of_eq vu), mem_ring (le_of_eq vu')),
+            sym (mul-inv_cancel_left₀ np x))

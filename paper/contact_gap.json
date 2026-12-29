@@ -1,0 +1,106 @@
+{
+ "limit_nm": 20.0,
+ "flattening": 0.003352810664747481,
+ "rows": [
+  {
+   "solver": "rust",
+   "family": "oblique loxodromes",
+   "pairs": 10000,
+   "points_on_overlapping_curves": 11956,
+   "from_geodesic_nm": [
+    0.353977533140717,
+    1.6387151514321456,
+    3.1704773913467386
+   ],
+   "from_loxodrome_nm": [
+    0.42567843401942995,
+    2.111088332025725,
+    5.267490858683731
+   ],
+   "contacts_at_a_miss": 2011,
+   "beyond_the_gap_nm": [
+    0.34837370926329303,
+    1.6845947185571135,
+    3.867654669825736
+   ],
+   "contact_confused_with_two_crossings_up_to_nm": 2.323125095303146,
+   "contact_confused_with_a_miss_up_to_nm_from_the_limit": 1.4400483734322016,
+   "other_numbers_of_crossings": 0
+  },
+  {
+   "solver": "rust",
+   "family": "parallels",
+   "pairs": 10000,
+   "points_on_overlapping_curves": 11911,
+   "from_geodesic_nm": [
+    0.007693325388624834,
+    1.0393822766326326,
+    2.1362905227450697
+   ],
+   "from_loxodrome_nm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "contacts_at_a_miss": 2062,
+   "beyond_the_gap_nm": [
+    0.0,
+    8.881784197001252e-16,
+    0.1818449851863064
+   ],
+   "contact_confused_with_two_crossings_up_to_nm": 1.4868044764650015,
+   "contact_confused_with_a_miss_up_to_nm_from_the_limit": 1.1214170723858992,
+   "other_numbers_of_crossings": 0
+  },
+  {
+   "solver": "numpy",
+   "family": "oblique loxodromes",
+   "pairs": 10000,
+   "points_on_overlapping_curves": 11963,
+   "from_geodesic_nm": [
+    0.36166871304013276,
+    1.664672693413125,
+    3.4840592665734507
+   ],
+   "from_loxodrome_nm": [
+    0.44750952911543124,
+    2.1704474642637672,
+    4.32211994243541
+   ],
+   "contacts_at_a_miss": 2029,
+   "beyond_the_gap_nm": [
+    0.36387217257806537,
+    1.6664076018960134,
+    2.667757185509033
+   ],
+   "contact_confused_with_two_crossings_up_to_nm": 3.3870655564277254,
+   "contact_confused_with_a_miss_up_to_nm_from_the_limit": 1.7567018698861432,
+   "other_numbers_of_crossings": 0
+  },
+  {
+   "solver": "numpy",
+   "family": "parallels",
+   "pairs": 10000,
+   "points_on_overlapping_curves": 11911,
+   "from_geodesic_nm": [
+    0.007682083846712128,
+    0.9609589140930653,
+    2.1362905227450697
+   ],
+   "from_loxodrome_nm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "contacts_at_a_miss": 2063,
+   "beyond_the_gap_nm": [
+    0.0,
+    8.881784197001252e-16,
+    0.40821610039759204
+   ],
+   "contact_confused_with_two_crossings_up_to_nm": 1.4868044764650015,
+   "contact_confused_with_a_miss_up_to_nm_from_the_limit": 0.32041768815689764,
+   "other_numbers_of_crossings": 0
+  }
+ ]
+}

@@ -1,0 +1,21 @@
+% Written by paper/generate_tables.py from the archived results. Do not edit.
+\begin{table}[htbp]
+\centering
+\caption{Time per pair of segments in microseconds for geodesics of different lengths, with $100{,}000$ pairs on one processor core. The first column contains the median length of the geodesics. For flattenings above $1/290$ the solver computes the geodesic between two points by Karney's method, so the last two columns compare both methods.}
+\label{tab:lengths}
+\small
+\setlength{\tabcolsep}{8pt}
+\begin{tabular}{@{}rrrrr@{}}
+\toprule
+ & & \multicolumn{2}{c}{Explicit steps} & Karney's method \\
+\cmidrule(lr){3-4}\cmidrule(l){5-5}
+Geodesic & Crossing & WGS84 & $f = 1/291$ & $f = 1/289$ \\
+\midrule
+3{,}900~km & $50\%$ & 0.20 & 0.21 & 0.25 \\
+40~km & $50\%$ & 0.20 & 0.20 & 0.23 \\
+400~m & $50\%$ & 0.20 & 0.20 & 0.96 \\
+4.0~m & $50\%$ & 0.24 & 0.24 & 0.96 \\
+nearly antipodal & $49\%$ & 0.23 & 0.24 & 1.46 \\
+\bottomrule
+\end{tabular}
+\end{table}

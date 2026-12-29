@@ -21,7 +21,6 @@ from typing import TYPE_CHECKING, Any, Literal, NamedTuple, SupportsIndex, overl
 import numpy as np
 from numpy.typing import NDArray
 
-from dromic._auxlat import phi_to_mu
 from dromic._constants import (
     C_CHI_MU,
     C_CHI_PHI,
@@ -37,9 +36,9 @@ from dromic._geodesic import (
     _check_out_tuple,
     _dealias_inputs,
     _ensure_pyproj_state,
+    _flat,
     _get_wgs84,
     _latlon_to_ecef,
-    _np_geod_inv,
     _point_to_chord_dists,
     _polyline_ecef_sagitta_bounds,
     _validate_ellipsoid,
@@ -47,7 +46,6 @@ from dromic._geodesic import (
     _wrap_lon180_geod_inplace,
     geodesic_direct,
     geodesic_distance,
-    geodesic_distance_scalar,
     geodesic_inverse_scalar,
     get_geodesic_threads,
 )
@@ -57,10 +55,15 @@ from dromic._math import (
     _sincosd_lat_scalar,
     _sincosd_scalar,
     _wrap_lon180_noerr,
-    ang_diff,
     wrap_lon180_scalar,
 )
-from dromic._pool import run_in_pool
+from dromic._pool import run_in_pool, run_in_ranges
+from dromic._rhumb_foot import (
+    RhumbLeg,
+    distances_from_rhumb_leg_arrays,
+    distances_from_rhumb_segments,
+)
+from dromic._rhumb_foot import distances_from_rhumb_leg as _rhumb_cross_track_from_line
 from dromic._rhumb_numpy import (
     _atan2d_wrap360_inplace,
     _check_rhumb_threads,
@@ -70,8 +73,6 @@ from dromic._rhumb_numpy import (
     _validate_out2,
     _WorkspaceLease,
     rhumb_cdist_numpy,
-    rhumb_direct_numpy,
-    rhumb_inverse_numpy,
     rhumb_leg_lengths_numpy,
 )
 from dromic._rhumb_scalar import rhumb_inverse_scalar_math
@@ -114,14 +115,6 @@ def _ensure_lines_geod() -> _LinesGeodState:
             )
             _LINES_GEOD_STATE = st
     return st
-
-
-def _get_lines_geod_inv() -> Callable[..., Any]:
-    """Return geodesic inverse adapter (`pyproj` in `'pyproj'` mode, else `_np_geod_inv`)."""
-    if _active_geodesic_bundle().name != "pyproj":
-        return _np_geod_inv
-    st = _LINES_GEOD_STATE
-    return st.inv if st is not None else _ensure_lines_geod().inv
 
 
 _isfinite = math.isfinite
@@ -241,7 +234,6 @@ _RHUMB_LINE_SAMPLE_SMALL_N: int = 64
 _RHUMB_LINE_CHUNK: int = 2_048
 _TABLE_CHUNK: int = 16_384
 _TABLE_CDIST_SOA_THRESHOLD: int = 250_000
-_RHUMB_XTD_BATCH_THRESHOLD: int = 8
 _PREFILTER_SLACK_M: float = 1e-5
 
 
@@ -3520,348 +3512,6 @@ class RhumbPointTable:
 # Signed WGS84 Rhumb Cross-Track / Along-Track (`rhumb_cross_track[_scalar]`)
 # ---------------------------------------------------------------------------
 
-_R_MEAN_M: float = 6_371_008.7714150598
-
-
-def _ang_diff_deg_scalar(lon1: float, lon2: float) -> float:
-    """Exact Dekker TwoSum shortest signed angle `(lon2 - lon1)` in `[-180, 180]` deg."""
-    if lon1 == lon2:
-        return 0.0
-    if -180.0 <= lon1 <= 180.0 and -180.0 <= lon2 <= 180.0:
-        d_raw = lon2 - lon1
-        if -180.0 < d_raw < 180.0:
-            return d_raw
-    a = -_remainder(lon1, 360.0)
-    b = _remainder(lon2, 360.0)
-    s1 = a + b
-    v1 = s1 - a
-    t1 = (a - (s1 - v1)) + (b - v1)
-    dr = _remainder(s1, 360.0)
-    d = dr + t1
-    v2 = d - dr
-    t2 = (dr - (d - v2)) + (t1 - v2)
-    if d == 0.0 or d == 180.0 or d == -180.0:
-        sign_src = -t2 if t2 != 0.0 else (lon2 - lon1)
-        d = _copysign(d, sign_src)
-    return d + t2
-
-
-def _pole_bounds_scalar(line: RhumbLine) -> tuple[float, float]:
-    """Return finite polar termination bounds `[s_pole_lo, s_pole_hi]` along `line`.
-
-    Meridional lines reach exact poles with finite longitude; oblique spirals pull back
-    by `1e-12 rad` (~6 micrometers) in rectifying latitude so `position_scalar` always
-    returns finite `(lat, lon)` without extra probe calls (fixes polar-anchor drop).
-    """
-    c_azi = line._c_azi
-    dn = line._dist_n
-    ds = line._dist_s
-    if not line._is_meridional:
-        dn = max(0.0, dn - 1e-12)
-        ds = max(0.0, ds - 1e-12)
-    if c_azi > 0.0:
-        return -(ds * _RQ) / c_azi, (dn * _RQ) / c_azi
-    return -(dn * _RQ) / (-c_azi), (ds * _RQ) / (-c_azi)
-
-
-def _rhumb_xtd_eval(
-    line: RhumbLine, s: float, lon3: float, lat3: float, geod_inv: Callable[..., Any]
-) -> tuple[float, float, float]:
-    plat, plon = line.position_scalar(s)
-    if not (_isfinite(plat) and _isfinite(plon)):
-        return _NAN, _NAN, _NAN
-    az_p3: float
-    r: float
-    az_p3, _, r = geod_inv(plon, plat, lon3, lat3, False, False, False)
-    if r == 0.0:
-        return 0.0, 0.0, 0.0
-    d_az = _remainder(az_p3 - line._azi, 360.0)
-    return r, d_az, _cos(d_az * _DEG2RAD)
-
-
-def _rhumb_xtd_clamp_scalar(
-    la1: float,
-    lo1: float,
-    lat2: float,
-    lon2: float,
-    lat3: float,
-    lon3: float,
-    s12: float,
-    xtd: float,
-) -> tuple[float, float]:
-    d1 = geodesic_distance_scalar(la1, lo1, lat3, lon3)
-    d2 = geodesic_distance_scalar(lat2, lon2, lat3, lon3)
-    if d1 <= d2:
-        d_min, atd_c = d1, 0.0
-    else:
-        d_min, atd_c = d2, s12
-    if d_min == 0.0:
-        return 0.0, atd_c
-    xtd_c = _copysign(d_min, xtd) if xtd != 0.0 else d_min
-    return (0.0 if xtd_c == 0.0 else xtd_c), atd_c
-
-
-def _rhumb_cross_track_from_line_full(
-    line: RhumbLine,
-    s12: float,
-    lat2: float,
-    lon2: float,
-    lat3: float,
-    lon3: float,
-    geod_inv: Callable[..., Any],
-    *,
-    clamp: bool = False,
-) -> tuple[float, float]:
-    """Full 5-anchor + bracketed bisection fallback solver for far/polar/steep rhumb lanes."""
-    la1 = line._lat1
-    lo1 = line._lon1
-    s_pole_lo, s_pole_hi = _pole_bounds_scalar(line)
-    p_hi = line.position_scalar(s_pole_hi)
-    if not (_isfinite(p_hi[0]) and _isfinite(p_hi[1])):
-        s_pole_hi *= 1.0 - 1e-12
-    p_lo = line.position_scalar(s_pole_lo)
-    if not (_isfinite(p_lo[0]) and _isfinite(p_lo[1])):
-        s_pole_lo *= 1.0 - 1e-12
-
-    az13, s13 = rhumb_inverse_scalar_math(la1, lo1, lat3, lon3)
-    s_seed = s13 * _cos((az13 - line._azi) * _DEG2RAD)
-    if s_seed > s_pole_hi:
-        s_seed = s_pole_hi
-    elif s_seed < s_pole_lo:
-        s_seed = s_pole_lo
-
-    best_s = s_seed
-    best_r, best_daz, best_f = _rhumb_xtd_eval(line, s_seed, lon3, lat3, geod_inv)
-    if not _isfinite(best_r):
-        best_s = 0.0
-        best_r, best_daz, best_f = _rhumb_xtd_eval(line, 0.0, lon3, lat3, geod_inv)
-
-    for sc in (0.0, 0.5 * s12, s12, s_pole_lo, s_pole_hi):
-        if sc < s_pole_lo or sc > s_pole_hi:
-            continue
-        rc, dazc, fc = _rhumb_xtd_eval(line, sc, lon3, lat3, geod_inv)
-        if _isfinite(rc) and rc < best_r:
-            best_s, best_r, best_daz, best_f = sc, rc, dazc, fc
-
-    s, r_cur, d_az, f = best_s, best_r, best_daz, best_f
-    if r_cur == 0.0:
-        if not clamp or 0.0 <= s <= s12:
-            return 0.0, 0.0 if s == 0.0 else s
-        return _rhumb_xtd_clamp_scalar(la1, lo1, lat2, lon2, lat3, lon3, s12, 0.0)
-
-    s_pos = s if f > 0.0 else _NAN
-    s_neg = s if f < 0.0 else _NAN
-    prev_s = _NAN
-    prev_f = _NAN
-
-    for _ in range(36):
-        if (
-            r_cur == 0.0
-            or abs(f) <= 1e-14
-            or (r_cur < 5_000_000.0 and abs(r_cur * f) <= max(1e-10, 1e-15 * r_cur))
-        ):
-            break
-        if (s >= s_pole_hi and f > 0.0) or (s <= s_pole_lo and f < 0.0):
-            break
-
-        step = _NAN
-        if _isfinite(prev_s) and prev_f != f and s != prev_s:
-            slope = (f - prev_f) / (s - prev_s)
-            if slope < -1e-15:
-                step = -f / slope
-
-        if not _isfinite(step):
-            sig = r_cur / _R_MEAN_M
-            c_sig = _cos(sig)
-            step = _R_MEAN_M * _atan2(_sin(sig) * f, c_sig) if c_sig > 0.1 else r_cur * f
-
-        if step > 5_000_000.0:
-            step = 5_000_000.0
-        elif step < -5_000_000.0:
-            step = -5_000_000.0
-
-        s_new = max(s_pole_lo, min(s_pole_hi, s + step))
-        if _isfinite(s_pos) and _isfinite(s_neg) and s_pos < s_neg and not (s_pos < s_new < s_neg):
-            s_new = 0.5 * (s_pos + s_neg)
-        step = s_new - s
-        if abs(step) <= 1e-10:
-            break
-
-        r_new, daz_new, f_new = _rhumb_xtd_eval(line, s_new, lon3, lat3, geod_inv)
-        if not _isfinite(r_new):
-            s_new = s + 0.5 * step
-            r_new, daz_new, f_new = _rhumb_xtd_eval(line, s_new, lon3, lat3, geod_inv)
-            if not _isfinite(r_new):
-                break
-
-        if f_new > 0.0 and (
-            not _isfinite(s_pos) or (s_new > s_pos and (not _isfinite(s_neg) or s_new < s_neg))
-        ):
-            s_pos = s_new
-        elif f_new < 0.0 and (
-            not _isfinite(s_neg) or (s_new < s_neg and (not _isfinite(s_pos) or s_new > s_pos))
-        ):
-            s_neg = s_new
-
-        if r_new < r_cur or (r_new <= r_cur + 1e-9 * max(1.0, r_cur) and abs(f_new) < abs(f)):
-            prev_s, prev_f = s, f
-            s, r_cur, d_az, f = s_new, r_new, daz_new, f_new
-        else:
-            if _isfinite(s_pos) and _isfinite(s_neg) and s_pos < s_neg:
-                s_try = 0.5 * (s_pos + s_neg)
-            else:
-                s_try = s + 0.5 * step
-            if abs(s_try - s) <= 1e-10:
-                break
-            r_try, daz_try, f_try = _rhumb_xtd_eval(line, s_try, lon3, lat3, geod_inv)
-            if not _isfinite(r_try):
-                break
-            if f_try > 0.0 and (
-                not _isfinite(s_pos) or (s_try > s_pos and (not _isfinite(s_neg) or s_try < s_neg))
-            ):
-                s_pos = s_try
-            elif f_try < 0.0 and (
-                not _isfinite(s_neg) or (s_try < s_neg and (not _isfinite(s_pos) or s_try > s_pos))
-            ):
-                s_neg = s_try
-            if r_try < r_cur or (r_try <= r_cur + 1e-9 * max(1.0, r_cur) and abs(f_try) < abs(f)):
-                prev_s, prev_f = s, f
-                s, r_cur, d_az, f = s_try, r_try, daz_try, f_try
-            else:
-                prev_s, prev_f = s_try, f_try
-
-    xtd = 0.0 if r_cur == 0.0 else (r_cur if d_az >= 0.0 else -r_cur)
-    if xtd == 0.0:
-        xtd = 0.0
-    atd = 0.0 if s == 0.0 else s
-
-    if clamp and (atd < 0.0 or atd > s12):
-        return _rhumb_xtd_clamp_scalar(la1, lo1, lat2, lon2, lat3, lon3, s12, xtd)
-    return xtd, atd
-
-
-def _rhumb_cross_track_from_line(
-    line: RhumbLine,
-    s12: float,
-    lat2: float,
-    lon2: float,
-    lat3: float,
-    lon3: float,
-    *,
-    clamp: bool = False,
-) -> tuple[float, float]:
-    """Fast scalar rhumb cross-track gating 5-anchor scan behind far/polar/steep triggers."""
-    if not (-90.0 <= lat3 <= 90.0 and _isfinite(lon3)):
-        return _NAN, _NAN
-
-    geod_inv = _get_lines_geod_inv()
-
-    la1 = line._lat1
-    lo1 = line._lon1
-    if lat3 == la1 and (abs(la1) == 90.0 or _ang_diff_deg_scalar(lo1, lon3) == 0.0):
-        return 0.0, 0.0
-    if lat3 == lat2 and (abs(lat2) == 90.0 or _ang_diff_deg_scalar(lon2, lon3) == 0.0):
-        return 0.0, s12
-
-    if line._is_zonal:
-        dlon_13 = _ang_diff_deg_scalar(lo1, lon3)
-        s = line._r_par * (dlon_13 * _DEG2RAD) * line._s_azi
-        az_p3: float
-        r: float
-        az_p3, _, r = geod_inv(lon3, la1, lon3, lat3, False, False, False)
-        d_az = _remainder(az_p3 - line._azi, 360.0)
-        xtd = 0.0 if r == 0.0 else (r if d_az >= 0.0 else -r)
-        atd = 0.0 if s == 0.0 else s
-        if clamp and (atd < 0.0 or atd > s12):
-            return _rhumb_xtd_clamp_scalar(la1, lo1, lat2, lon2, lat3, lon3, s12, xtd)
-        return (0.0 if xtd == 0.0 else xtd), atd
-
-    s_pole_lo, s_pole_hi = _pole_bounds_scalar(line)
-    az13, s13 = rhumb_inverse_scalar_math(la1, lo1, lat3, lon3)
-    s_seed = max(s_pole_lo, min(s_pole_hi, s13 * _cos((az13 - line._azi) * _DEG2RAD)))
-    best_r, best_daz, best_f = _rhumb_xtd_eval(line, s_seed, lon3, lat3, geod_inv)
-
-    if (
-        not _isfinite(best_r)
-        or s13 >= 4_500_000.0
-        or s12 >= 4_500_000.0
-        or abs(line._c_azi) < 0.15
-        or abs(la1) > 88.0
-        or abs(lat2) > 88.0
-        or abs(lat3) > 88.0
-        or best_r > s13 + 1e-7
-    ):
-        return _rhumb_cross_track_from_line_full(
-            line, s12, lat2, lon2, lat3, lon3, geod_inv, clamp=clamp
-        )
-
-    s, r_cur, d_az, f = s_seed, best_r, best_daz, best_f
-    if r_cur == 0.0:
-        if not clamp or 0.0 <= s <= s12:
-            return 0.0, 0.0 if s == 0.0 else s
-        return _rhumb_xtd_clamp_scalar(la1, lo1, lat2, lon2, lat3, lon3, s12, 0.0)
-
-    s_pos = s if f > 0.0 else _NAN
-    s_neg = s if f < 0.0 else _NAN
-    prev_s = _NAN
-    prev_f = _NAN
-    for _ in range(36):
-        if (
-            r_cur == 0.0
-            or abs(f) <= 1e-14
-            or (r_cur < 5_000_000.0 and abs(r_cur * f) <= max(1e-10, 1e-15 * r_cur))
-        ):
-            break
-        if (s >= s_pole_hi and f > 0.0) or (s <= s_pole_lo and f < 0.0):
-            break
-        step = _NAN
-        if _isfinite(prev_s) and prev_f != f and s != prev_s:
-            slope = (f - prev_f) / (s - prev_s)
-            if slope < -1e-15:
-                step = -f / slope
-        if not _isfinite(step):
-            sig = r_cur / _R_MEAN_M
-            c_sig = _cos(sig)
-            step = _R_MEAN_M * _atan2(_sin(sig) * f, c_sig) if c_sig > 0.1 else r_cur * f
-        if step > 5_000_000.0:
-            step = 5_000_000.0
-        elif step < -5_000_000.0:
-            step = -5_000_000.0
-        s_new = max(s_pole_lo, min(s_pole_hi, s + step))
-        if _isfinite(s_pos) and _isfinite(s_neg) and s_pos < s_neg and not (s_pos < s_new < s_neg):
-            s_new = 0.5 * (s_pos + s_neg)
-        step = s_new - s
-        if abs(step) <= 1e-10:
-            break
-        r_new, daz_new, f_new = _rhumb_xtd_eval(line, s_new, lon3, lat3, geod_inv)
-        if not _isfinite(r_new):
-            return _rhumb_cross_track_from_line_full(
-                line, s12, lat2, lon2, lat3, lon3, geod_inv, clamp=clamp
-            )
-        if f_new > 0.0 and (
-            not _isfinite(s_pos) or (s_new > s_pos and (not _isfinite(s_neg) or s_new < s_neg))
-        ):
-            s_pos = s_new
-        elif f_new < 0.0 and (
-            not _isfinite(s_neg) or (s_new < s_neg and (not _isfinite(s_pos) or s_new > s_pos))
-        ):
-            s_neg = s_new
-        if r_new < r_cur or (r_new <= r_cur + 1e-9 * max(1.0, r_cur) and abs(f_new) < abs(f)):
-            prev_s, prev_f = s, f
-            s, r_cur, d_az, f = s_new, r_new, daz_new, f_new
-        elif abs(r_cur * f) <= 1e-7:
-            break
-        else:
-            return _rhumb_cross_track_from_line_full(
-                line, s12, lat2, lon2, lat3, lon3, geod_inv, clamp=clamp
-            )
-
-    xtd = 0.0 if r_cur == 0.0 else (r_cur if d_az >= 0.0 else -r_cur)
-    atd = 0.0 if s == 0.0 else s
-    if clamp and (atd < 0.0 or atd > s12):
-        return _rhumb_xtd_clamp_scalar(la1, lo1, lat2, lon2, lat3, lon3, s12, xtd)
-    return (0.0 if xtd == 0.0 else xtd), atd
-
 
 def rhumb_cross_track_scalar(
     lat1: float,
@@ -3897,561 +3547,19 @@ def rhumb_cross_track_scalar(
         and _isfinite(lo3)
     ):
         return _NAN, _NAN
-    line, s12 = RhumbLine.from_inverse(la1, lo1, la2, lo2)
-    if not line._valid or s12 == 0.0 or not _isfinite(s12):
+    leg = RhumbLeg.between(la1, lo1, la2, lo2)
+    if leg is None:
         return _NAN, _NAN
-    return _rhumb_cross_track_from_line(line, s12, la2, lo2, la3, lo3, clamp=clamp)
+    return _rhumb_cross_track_from_line(leg, la3, lo3, bool(clamp))
 
 
 def _effective_xtd_workers(threads: int | None, n: int) -> int:
-    """Resolve worker count for GIL-free `_GEOD_INV` stages inside `rhumb_cross_track`."""
+    """Resolve worker count for lists of rhumb cross-track distances."""
     if threads is not None:
         w = int(threads)
         return w if (w > 1 and n >= 2_048) else 1
     g_workers, g_thresh = get_geodesic_threads()
     return g_workers if (g_workers > 1 and n >= max(2_048, g_thresh // 4)) else 1
-
-
-def _geod_inv_xtd_inplace(
-    lon1: FloatArray,
-    lat1: FloatArray,
-    lon2: FloatArray,
-    lat2: FloatArray,
-    workers: int,
-) -> tuple[FloatArray, FloatArray]:
-    """In-place `_GEOD_INV` returning `(az12, dist)`, parallelized via `run_in_pool`."""
-    geod_inv = _get_lines_geod_inv()
-    a = np.array(lon1, dtype=np.float64, order="C", copy=True)
-    b = np.array(lat1, dtype=np.float64, order="C", copy=True)
-    c = np.array(lon2, dtype=np.float64, order="C", copy=True)
-    d = np.ascontiguousarray(lat2, dtype=np.float64)
-    m = a.shape[0]
-    actual_w = min(workers, m // 1_024) if (workers > 1 and m >= 2_048) else 1
-    if actual_w > 1:
-        ranges = [((i * m) // actual_w, ((i + 1) * m) // actual_w) for i in range(actual_w)]
-        run_in_pool(
-            lambda r: geod_inv(
-                a[r[0] : r[1]], b[r[0] : r[1]], c[r[0] : r[1]], d[r[0] : r[1]], False, True, False
-            ),
-            ranges,
-        )
-    else:
-        geod_inv(a, b, c, d, False, True, False)
-    return a, c
-
-
-def _rhumb_inv_batch_active(
-    la1: FloatArray, lo1: FloatArray, la2: FloatArray, lo2: FloatArray
-) -> tuple[FloatArray, FloatArray]:
-    """Dispatch vectorized `rhumb_inverse` to the active backend without importing `dromic`."""
-    lb = _active_lines_bundle()
-    if lb.inv_batch is not None:
-        res: tuple[FloatArray, FloatArray] = lb.inv_batch(
-            la1, lo1, la2, lo2, parallel=lb.parallel, parallel_threshold=lb.parallel_threshold
-        )
-        return res
-    return rhumb_inverse_numpy(la1, lo1, la2, lo2)
-
-
-def _rhumb_dir_batch_active(
-    la1: FloatArray, lo1: FloatArray, azi: FloatArray, s12: FloatArray
-) -> tuple[FloatArray, FloatArray]:
-    """Dispatch vectorized `rhumb_direct` to the active backend without importing `dromic`."""
-    lb = _active_lines_bundle()
-    if lb.dir_batch is not None:
-        res: tuple[FloatArray, FloatArray] = lb.dir_batch(
-            la1, lo1, azi, s12, parallel=lb.parallel, parallel_threshold=lb.parallel_threshold
-        )
-        return res
-    return rhumb_direct_numpy(la1, lo1, azi, s12)
-
-
-def _wrap_daz_bounded(az_p3: FloatArray, azi_line: float | FloatArray) -> FloatArray:
-    """Wrap `(az_p3 - azi_line)` into `[-180, 180]` for bounded azimuths."""
-    d = az_p3 - azi_line
-    res: FloatArray = np.where(d > 180.0, d - 360.0, np.where(d < -180.0, d + 360.0, d))
-    return res
-
-
-def _rhumb_xtd_hoisted_vec(
-    line: RhumbLine,
-    s12: float,
-    la2: float,
-    lo2: float,
-    la3: FloatArray,
-    lo3: FloatArray,
-    fx: FloatArray,
-    fa: FloatArray,
-    *,
-    clamp: bool,
-    workers: int,
-) -> None:
-    """Vectorized hoisted single-line rhumb cross-track with active-lane compression."""
-    n = la3.shape[0]
-    la1 = line._lat1
-    lo1 = line._lon1
-    valid = (la3 >= -90.0) & (la3 <= 90.0) & np.isfinite(lo3)
-    all_valid = bool(valid.all())
-    la3_s = la3 if all_valid else np.where(valid, la3, 0.0)
-    lo3_s = lo3 if all_valid else np.where(valid, lo3, 0.0)
-
-    if line._is_zonal:
-        dlon_13 = ang_diff(np.broadcast_to(np.float64(lo1), (n,)), lo3_s)
-        s_z = line._r_par * (dlon_13 * _DEG2RAD) * line._s_azi
-        az_p3, r_z = _geod_inv_xtd_inplace(
-            lo3_s, np.full(n, la1, dtype=np.float64), lo3_s, la3_s, workers
-        )
-        d_az = _wrap_daz_bounded(az_p3, line._azi)
-        np.copyto(fx, np.where(r_z == 0.0, 0.0, np.where(d_az >= 0.0, r_z, -r_z)) + 0.0)
-        np.copyto(fa, s_z + 0.0)
-        if not all_valid:
-            fx[~valid] = _NAN
-            fa[~valid] = _NAN
-    else:
-        s_pole_lo, s_pole_hi = _pole_bounds_scalar(line)
-        az13, s13 = _rhumb_inv_batch_active(
-            np.broadcast_to(np.float64(la1), (n,)),
-            np.broadcast_to(np.float64(lo1), (n,)),
-            la3_s,
-            lo3_s,
-        )
-        at_start = valid & (s13 == 0.0)
-        at_end = (
-            valid
-            & (~at_start)
-            & (la3_s == la2)
-            & (
-                (abs(la2) == 90.0)
-                | (ang_diff(np.broadcast_to(np.float64(lo2), (n,)), lo3_s) == 0.0)
-            )
-        )
-        fallback = (
-            valid
-            & (~at_start)
-            & (~at_end)
-            & ((abs(la1) > 88.0) | (abs(la2) > 88.0) | (np.abs(la3_s) > 88.0))
-        )
-        active = valid & (~at_start) & (~at_end) & (~fallback)
-
-        if bool(active.any()):
-            azi_line = line._azi
-            s: FloatArray = np.clip(
-                s13 * np.cos((az13 - azi_line) * _DEG2RAD), s_pole_lo, s_pole_hi
-            )
-            if not bool(active.all()):
-                s = np.where(active, s, 0.0)
-            plat, plon = line.position(s)
-            az_p3, r = _geod_inv_xtd_inplace(plon, plat, lo3_s, la3_s, workers)
-            d_az = _wrap_daz_bounded(az_p3, azi_line)
-            f: FloatArray = np.where(r == 0.0, 0.0, np.cos(d_az * _DEG2RAD))
-
-            need_anc = active & (
-                (s13 >= 4_500_000.0)
-                | (s12 >= 4_500_000.0)
-                | (abs(line._c_azi) < 0.15)
-                | (~np.isfinite(r))
-                | (r > s13 + 1e-7)
-            )
-            if bool(need_anc.any()):
-                idx_a = np.flatnonzero(need_anc)
-                ka = idx_a.shape[0]
-                lo_a = lo3_s[idx_a]
-                la_a = la3_s[idx_a]
-                for s_cand in (0.0, 0.5 * s12, s12, s_pole_lo, s_pole_hi):
-                    sc = max(s_pole_lo, min(s_pole_hi, s_cand))
-                    ala, alo = line.position_scalar(sc)
-                    if not (_isfinite(ala) and _isfinite(alo)):
-                        continue
-                    az_c, r_c = _geod_inv_xtd_inplace(
-                        np.full(ka, alo, dtype=np.float64),
-                        np.full(ka, ala, dtype=np.float64),
-                        lo_a,
-                        la_a,
-                        workers,
-                    )
-                    better = np.isfinite(r_c) & ((~np.isfinite(r[idx_a])) | (r_c < r[idx_a]))
-                    if bool(better.any()):
-                        ok_a = idx_a[better]
-                        s[ok_a] = sc
-                        r[ok_a] = r_c[better]
-                        daz_c = _wrap_daz_bounded(az_c[better], azi_line)
-                        d_az[ok_a] = daz_c
-                        f[ok_a] = np.where(r_c[better] == 0.0, 0.0, np.cos(daz_c * _DEG2RAD))
-
-            bad_init = active & (~np.isfinite(r))
-            if bool(bad_init.any()):
-                fallback |= bad_init
-                active &= ~bad_init
-
-            prev_s = np.full(n, _NAN, dtype=np.float64)
-            prev_f = np.full(n, _NAN, dtype=np.float64)
-
-            for _ in range(10):
-                conv = active & (
-                    (r == 0.0)
-                    | (np.abs(f) <= 1e-14)
-                    | ((r < 5_000_000.0) & (np.abs(r * f) <= np.maximum(1e-10, 1e-15 * r)))
-                    | ((s >= s_pole_hi) & (f > 0.0))
-                    | ((s <= s_pole_lo) & (f < 0.0))
-                )
-                active &= ~conv
-                if not bool(active.any()):
-                    break
-                idx = np.flatnonzero(active)
-                s_i, r_i, f_i = s[idx], r[idx], f[idx]
-                ps_i, pf_i = prev_s[idx], prev_f[idx]
-                sig_i = r_i / _R_MEAN_M
-                c_sig = np.cos(sig_i)
-                step_sph = np.where(
-                    c_sig > 0.1, _R_MEAN_M * np.arctan2(np.sin(sig_i) * f_i, c_sig), r_i * f_i
-                )
-                with np.errstate(invalid="ignore", divide="ignore"):
-                    denom = s_i - ps_i
-                    slope = np.where(denom != 0.0, (f_i - pf_i) / denom, 0.0)
-                    use_sec = np.isfinite(ps_i) & (pf_i != f_i) & (slope < -1e-15)
-                    step = np.where(use_sec, -f_i / np.where(use_sec, slope, -1.0), step_sph)
-                s_new = np.clip(
-                    s_i + np.clip(step, -5_000_000.0, 5_000_000.0), s_pole_lo, s_pole_hi
-                )
-                tiny = np.abs(s_new - s_i) <= 1e-10
-                if bool(tiny.any()):
-                    active[idx[tiny]] = False
-                    keep = ~tiny
-                    if not bool(keep.any()):
-                        break
-                    idx = idx[keep]
-                    s_i, r_i, f_i, s_new = s_i[keep], r_i[keep], f_i[keep], s_new[keep]
-
-                pa_n, pl_n = line.position(s_new)
-                azp_n, r_n = _geod_inv_xtd_inplace(pl_n, pa_n, lo3_s[idx], la3_s[idx], workers)
-                daz_n = _wrap_daz_bounded(azp_n, azi_line)
-                f_n = np.where(r_n == 0.0, 0.0, np.cos(daz_n * _DEG2RAD))
-
-                accept = np.isfinite(r_n) & (
-                    (r_n < r_i)
-                    | ((r_n <= r_i + 1e-9 * np.maximum(1.0, r_i)) & (np.abs(f_n) < np.abs(f_i)))
-                )
-                if bool(accept.any()):
-                    ok = idx[accept]
-                    prev_s[ok] = s[ok]
-                    prev_f[ok] = f[ok]
-                    s[ok] = s_new[accept]
-                    r[ok] = r_n[accept]
-                    d_az[ok] = daz_n[accept]
-                    f[ok] = f_n[accept]
-                if not bool(accept.all()):
-                    rej = idx[~accept]
-                    need_fb = np.abs(r[rej] * f[rej]) > 1e-7
-                    if bool(need_fb.any()):
-                        fallback[rej[need_fb]] = True
-                    active[rej] = False
-
-            if bool(active.any()):
-                still = np.flatnonzero(active)
-                need_fb = np.abs(r[still] * f[still]) > 1e-7
-                if bool(need_fb.any()):
-                    fallback[still[need_fb]] = True
-            np.copyto(fx, np.where(r == 0.0, 0.0, np.where(d_az >= 0.0, r, -r)) + 0.0)
-            np.copyto(fa, s + 0.0)
-        else:
-            fx.fill(0.0)
-            fa.fill(0.0)
-
-        if bool(at_start.any()):
-            fx[at_start] = 0.0
-            fa[at_start] = 0.0
-        if bool(at_end.any()):
-            fx[at_end] = 0.0
-            fa[at_end] = s12 + 0.0
-        if not all_valid:
-            fx[~valid] = _NAN
-            fa[~valid] = _NAN
-
-        if bool(fallback.any()):
-            geod_inv = _get_lines_geod_inv()
-            for i_np in np.flatnonzero(fallback):
-                i = int(i_np)
-                fx[i], fa[i] = _rhumb_cross_track_from_line_full(
-                    line,
-                    s12,
-                    la2,
-                    lo2,
-                    float(la3[i]),
-                    float(lo3[i]),
-                    geod_inv,
-                    clamp=False,
-                )
-
-    # Single clean post-join clamp pass
-    if clamp:
-        out_seg = valid & ((fa < 0.0) | (fa > s12))
-        if bool(out_seg.any()):
-            idx_c = np.flatnonzero(out_seg)
-            m = idx_c.shape[0]
-            _, d1 = _geod_inv_xtd_inplace(
-                np.full(m, lo1, dtype=np.float64),
-                np.full(m, la1, dtype=np.float64),
-                lo3_s[idx_c],
-                la3_s[idx_c],
-                workers,
-            )
-            _, d2 = _geod_inv_xtd_inplace(
-                np.full(m, lo2, dtype=np.float64),
-                np.full(m, la2, dtype=np.float64),
-                lo3_s[idx_c],
-                la3_s[idx_c],
-                workers,
-            )
-            use1 = d1 <= d2
-            dmin = np.where(use1, d1, d2)
-            fa[idx_c] = np.where(use1, 0.0, s12) + 0.0
-            xo = fx[idx_c]
-            fx[idx_c] = np.where(dmin == 0.0, 0.0, np.where(xo < 0.0, -dmin, dmin)) + 0.0
-
-
-def _rhumb_xtd_general_vec(
-    la1: FloatArray,
-    lo1: FloatArray,
-    la2: FloatArray,
-    lo2: FloatArray,
-    la3: FloatArray,
-    lo3: FloatArray,
-    fx: FloatArray,
-    fa: FloatArray,
-    *,
-    clamp: bool,
-    workers: int,
-) -> None:
-    """Vectorized general `N`-to-`N` rhumb cross-track with active-lane compression."""
-    n = la1.shape[0]
-    azi_leg, s12_leg = _rhumb_inv_batch_active(la1, lo1, la2, lo2)
-    valid_leg = np.isfinite(s12_leg) & (s12_leg > 0.0)
-    valid_p3 = (la3 >= -90.0) & (la3 <= 90.0) & np.isfinite(lo3)
-    valid = valid_leg & valid_p3
-    all_valid = bool(valid.all())
-
-    la1_s = la1 if all_valid else np.where(valid, la1, 0.0)
-    lo1_s = lo1 if all_valid else np.where(valid, lo1, 0.0)
-    la2_s = la2 if all_valid else np.where(valid, la2, 0.0)
-    lo2_s = lo2 if all_valid else np.where(valid, lo2, 0.0)
-    la3_s = la3 if all_valid else np.where(valid, la3, 0.0)
-    lo3_s = lo3 if all_valid else np.where(valid, lo3, 0.0)
-    azi_s = azi_leg if all_valid else np.where(valid, azi_leg, 0.0)
-    s12_s = s12_leg if all_valid else np.where(valid, s12_leg, 1.0)
-
-    c_azi = np.cos(azi_s * _DEG2RAD)
-    is_zonal = valid & ((la1_s == la2_s) | (np.abs(c_azi) < 1e-12))
-
-    mu1_rad = phi_to_mu(la1_s) * _DEG2RAD
-    dist_n = 0.5 * _PI - mu1_rad
-    dist_s = 0.5 * _PI + mu1_rad
-    is_merid = np.abs(np.sin(azi_s * _DEG2RAD)) < 1e-15
-    dn_eff = np.where(is_merid, dist_n, np.maximum(0.0, dist_n - 1e-12))
-    ds_eff = np.where(is_merid, dist_s, np.maximum(0.0, dist_s - 1e-12))
-    with np.errstate(divide="ignore", invalid="ignore"):
-        safe_c = np.where(np.abs(c_azi) >= 1e-12, c_azi, 1.0)
-        s_pole_hi: FloatArray = np.where(
-            c_azi > 0.0, (dn_eff * _RQ) / safe_c, (ds_eff * _RQ) / (-safe_c)
-        )
-        s_pole_lo: FloatArray = np.where(
-            c_azi > 0.0, -(ds_eff * _RQ) / safe_c, -(dn_eff * _RQ) / (-safe_c)
-        )
-
-    az13, s13 = _rhumb_inv_batch_active(la1_s, lo1_s, la3_s, lo3_s)
-    at_start = valid & (s13 == 0.0)
-    at_end = (
-        valid
-        & (~at_start)
-        & (la3_s == la2_s)
-        & ((np.abs(la2_s) == 90.0) | (ang_diff(lo2_s, lo3_s) == 0.0))
-    )
-    fallback = (
-        valid
-        & (~at_start)
-        & (~at_end)
-        & (~is_zonal)
-        & ((np.abs(la1_s) > 88.0) | (np.abs(la2_s) > 88.0) | (np.abs(la3_s) > 88.0))
-    )
-    active = valid & (~at_start) & (~at_end) & (~is_zonal) & (~fallback)
-
-    fx.fill(0.0)
-    fa.fill(0.0)
-
-    if bool(is_zonal.any()):
-        iz = np.flatnonzero(is_zonal)
-        s_azi_z = np.sin(azi_s[iz] * _DEG2RAD)
-        p1_rad = la1_s[iz] * _DEG2RAD
-        sp1 = np.sin(p1_rad)
-        r_par = _A * np.cos(p1_rad) / np.sqrt(1.0 - _E2 * sp1 * sp1)
-        dlon_z = ang_diff(lo1_s[iz], lo3_s[iz])
-        fa[iz] = r_par * (dlon_z * _DEG2RAD) * s_azi_z + 0.0
-        az_pz, r_z = _geod_inv_xtd_inplace(lo3_s[iz], la1_s[iz], lo3_s[iz], la3_s[iz], workers)
-        daz_z = _wrap_daz_bounded(az_pz, azi_s[iz])
-        fx[iz] = np.where(r_z == 0.0, 0.0, np.where(daz_z >= 0.0, r_z, -r_z)) + 0.0
-
-    if bool(active.any()):
-        s: FloatArray = np.clip(s13 * np.cos((az13 - azi_s) * _DEG2RAD), s_pole_lo, s_pole_hi)
-        if not bool(active.all()):
-            s = np.where(active, s, 0.0)
-        plat, plon = _rhumb_dir_batch_active(la1_s, lo1_s, azi_s, s)
-        az_p3, r = _geod_inv_xtd_inplace(plon, plat, lo3_s, la3_s, workers)
-        d_az = _wrap_daz_bounded(az_p3, azi_s)
-        f: FloatArray = np.where(r == 0.0, 0.0, np.cos(d_az * _DEG2RAD))
-
-        need_anc = active & (
-            (s13 >= 4_500_000.0)
-            | (s12_s >= 4_500_000.0)
-            | (np.abs(c_azi) < 0.15)
-            | (~np.isfinite(r))
-            | (r > s13 + 1e-7)
-        )
-        if bool(need_anc.any()):
-            idx_a = np.flatnonzero(need_anc)
-            la1_a, lo1_a, azi_a = la1_s[idx_a], lo1_s[idx_a], azi_s[idx_a]
-            lo3_a, la3_a = lo3_s[idx_a], la3_s[idx_a]
-            lo_b, hi_b = s_pole_lo[idx_a], s_pole_hi[idx_a]
-            s12_a = s12_s[idx_a]
-            for s_cand in (np.zeros_like(s12_a), 0.5 * s12_a, s12_a, lo_b, hi_b):
-                sc = np.clip(s_cand, lo_b, hi_b)
-                ala, alo = _rhumb_dir_batch_active(la1_a, lo1_a, azi_a, sc)
-                az_c, r_c = _geod_inv_xtd_inplace(alo, ala, lo3_a, la3_a, workers)
-                better = np.isfinite(r_c) & ((~np.isfinite(r[idx_a])) | (r_c < r[idx_a]))
-                if bool(better.any()):
-                    ok_a = idx_a[better]
-                    s[ok_a] = sc[better]
-                    r[ok_a] = r_c[better]
-                    daz_c = _wrap_daz_bounded(az_c[better], azi_a[better])
-                    d_az[ok_a] = daz_c
-                    f[ok_a] = np.where(r_c[better] == 0.0, 0.0, np.cos(daz_c * _DEG2RAD))
-
-        bad_init = active & (~np.isfinite(r))
-        if bool(bad_init.any()):
-            fallback |= bad_init
-            active &= ~bad_init
-
-        prev_s = np.full(n, _NAN, dtype=np.float64)
-        prev_f = np.full(n, _NAN, dtype=np.float64)
-        solved_mask = active.copy()
-
-        for _ in range(10):
-            conv = active & (
-                (r == 0.0)
-                | (np.abs(f) <= 1e-14)
-                | ((r < 5_000_000.0) & (np.abs(r * f) <= np.maximum(1e-10, 1e-15 * r)))
-                | ((s >= s_pole_hi) & (f > 0.0))
-                | ((s <= s_pole_lo) & (f < 0.0))
-            )
-            active &= ~conv
-            if not bool(active.any()):
-                break
-            idx = np.flatnonzero(active)
-            s_i, r_i, f_i = s[idx], r[idx], f[idx]
-            ps_i, pf_i = prev_s[idx], prev_f[idx]
-            sig_i = r_i / _R_MEAN_M
-            c_sig = np.cos(sig_i)
-            step_sph = np.where(
-                c_sig > 0.1, _R_MEAN_M * np.arctan2(np.sin(sig_i) * f_i, c_sig), r_i * f_i
-            )
-            with np.errstate(invalid="ignore", divide="ignore"):
-                denom = s_i - ps_i
-                slope = np.where(denom != 0.0, (f_i - pf_i) / denom, 0.0)
-                use_sec = np.isfinite(ps_i) & (pf_i != f_i) & (slope < -1e-15)
-                step = np.where(use_sec, -f_i / np.where(use_sec, slope, -1.0), step_sph)
-            s_new = np.clip(
-                s_i + np.clip(step, -5_000_000.0, 5_000_000.0), s_pole_lo[idx], s_pole_hi[idx]
-            )
-            tiny = np.abs(s_new - s_i) <= 1e-10
-            if bool(tiny.any()):
-                active[idx[tiny]] = False
-                keep = ~tiny
-                if not bool(keep.any()):
-                    break
-                idx = idx[keep]
-                s_i, r_i, f_i, s_new = s_i[keep], r_i[keep], f_i[keep], s_new[keep]
-
-            pa_n, pl_n = _rhumb_dir_batch_active(la1_s[idx], lo1_s[idx], azi_s[idx], s_new)
-            azp_n, r_n = _geod_inv_xtd_inplace(pl_n, pa_n, lo3_s[idx], la3_s[idx], workers)
-            daz_n = _wrap_daz_bounded(azp_n, azi_s[idx])
-            f_n = np.where(r_n == 0.0, 0.0, np.cos(daz_n * _DEG2RAD))
-
-            accept = np.isfinite(r_n) & (
-                (r_n < r_i)
-                | ((r_n <= r_i + 1e-9 * np.maximum(1.0, r_i)) & (np.abs(f_n) < np.abs(f_i)))
-            )
-            if bool(accept.any()):
-                ok = idx[accept]
-                prev_s[ok] = s[ok]
-                prev_f[ok] = f[ok]
-                s[ok] = s_new[accept]
-                r[ok] = r_n[accept]
-                d_az[ok] = daz_n[accept]
-                f[ok] = f_n[accept]
-            if not bool(accept.all()):
-                rej = idx[~accept]
-                need_fb = np.abs(r[rej] * f[rej]) > 1e-7
-                if bool(need_fb.any()):
-                    fallback[rej[need_fb]] = True
-                active[rej] = False
-
-        if bool(active.any()):
-            still = np.flatnonzero(active)
-            need_fb = np.abs(r[still] * f[still]) > 1e-7
-            if bool(need_fb.any()):
-                fallback[still[need_fb]] = True
-        solved = solved_mask & (~fallback)
-        if bool(solved.any()):
-            fx[solved] = (
-                np.where(
-                    r[solved] == 0.0, 0.0, np.where(d_az[solved] >= 0.0, r[solved], -r[solved])
-                )
-                + 0.0
-            )
-            fa[solved] = s[solved] + 0.0
-
-    if bool(at_start.any()):
-        fx[at_start] = 0.0
-        fa[at_start] = 0.0
-    if bool(at_end.any()):
-        fx[at_end] = 0.0
-        fa[at_end] = s12_s[at_end] + 0.0
-    if not all_valid:
-        fx[~valid] = _NAN
-        fa[~valid] = _NAN
-
-    if bool(fallback.any()):
-        geod_inv = _get_lines_geod_inv()
-        for i_np in np.flatnonzero(fallback):
-            i = int(i_np)
-            ln_i, s12_i = RhumbLine.from_inverse(
-                float(la1[i]), float(lo1[i]), float(la2[i]), float(lo2[i])
-            )
-            fx[i], fa[i] = _rhumb_cross_track_from_line_full(
-                ln_i,
-                s12_i,
-                float(la2[i]),
-                float(lo2[i]),
-                float(la3[i]),
-                float(lo3[i]),
-                geod_inv,
-                clamp=False,
-            )
-
-    # Single clean post-join clamp pass reusing already-computed `s12_s`
-    if clamp:
-        out_seg = valid & ((fa < 0.0) | (fa > s12_s))
-        if bool(out_seg.any()):
-            idx_c = np.flatnonzero(out_seg)
-            _, d1 = _geod_inv_xtd_inplace(
-                lo1_s[idx_c], la1_s[idx_c], lo3_s[idx_c], la3_s[idx_c], workers
-            )
-            _, d2 = _geod_inv_xtd_inplace(
-                lo2_s[idx_c], la2_s[idx_c], lo3_s[idx_c], la3_s[idx_c], workers
-            )
-            use1 = d1 <= d2
-            dmin = np.where(use1, d1, d2)
-            fa[idx_c] = np.where(use1, 0.0, s12_s[idx_c]) + 0.0
-            xo = fx[idx_c]
-            fx[idx_c] = np.where(dmin == 0.0, 0.0, np.where(xo < 0.0, -dmin, dmin)) + 0.0
 
 
 @overload
@@ -4588,6 +3696,15 @@ def rhumb_cross_track(
 ) -> tuple[float, float] | tuple[FloatArray, FloatArray]:
     """Compute signed WGS84 geodesic cross-track and rhumb along-track `(xtd, atd)`.
 
+    `xtd` is the length of the geodesic from the rhumb line to the point (**positive to
+    starboard/right**), and `atd` is the signed length along the rhumb line from `(lat1, lon1)`. The
+    nearest point of the line comes from two geodesics at explicit places, without iteration. Only
+    next to the poles of the curve it comes from a fixed number of samples.
+
+    An oblique rhumb line winds around the poles infinitely often. The turns next to the segment
+    `1 -> 2` count, and all turns only if a pole is nearer than those. With `clamp=True` the result
+    belongs to the nearest point of the segment itself.
+
     Examples
     --------
     >>> import dromic
@@ -4696,29 +3813,20 @@ def rhumb_cross_track(
         n = la3_b.size
         if n == 0:
             return o_xtd, o_atd
-        s_la1, s_lo1 = float(la1.item()), float(lo1.item())
-        s_la2, s_lo2 = float(la2.item()), float(lo2.item())
-        line, s12 = RhumbLine.from_inverse(s_la1, s_lo1, s_la2, s_lo2)
-        if not line._valid or s12 == 0.0 or not _isfinite(s12):
+        leg = RhumbLeg.between(*(float(x.item()) for x in (la1, lo1, la2, lo2)))
+        if leg is None:
             o_xtd.fill(_NAN)
             o_atd.fill(_NAN)
             return o_xtd, o_atd
-        fx = o_xtd.reshape(-1)
-        fa = o_atd.reshape(-1)
-        if n >= _RHUMB_XTD_BATCH_THRESHOLD:
-            la3_f = np.ascontiguousarray(la3_b, dtype=np.float64).reshape(-1)
-            lo3_f = np.ascontiguousarray(lo3_b, dtype=np.float64).reshape(-1)
-            workers = _effective_xtd_workers(threads, n)
-            _rhumb_xtd_hoisted_vec(
-                line, s12, s_la2, s_lo2, la3_f, lo3_f, fx, fa, clamp=clamp, workers=workers
-            )
-            return o_xtd, o_atd
-        f_la3 = la3_b.flat
-        f_lo3 = lo3_b.flat
-        for i in range(n):
-            fx[i], fa[i] = _rhumb_cross_track_from_line(
-                line, s12, s_la2, s_lo2, float(f_la3[i]), float(f_lo3[i]), clamp=clamp
-            )
+        points = _flat((la3_b, lo3_b))
+        flat_out = o_xtd.reshape(-1), o_atd.reshape(-1)
+        run_in_ranges(
+            lambda part: distances_from_rhumb_leg_arrays(
+                leg, points[0][part], points[1][part], bool(clamp), [x[part] for x in flat_out]
+            ),
+            n,
+            _effective_xtd_workers(threads, n),
+        )
         return o_xtd, o_atd
 
     if la1.shape == lo1.shape == la2.shape == lo2.shape == la3.shape == lo3.shape:
@@ -4737,33 +3845,15 @@ def rhumb_cross_track(
     n = la1_b.size
     if n == 0:
         return o_xtd, o_atd
-    fx = o_xtd.reshape(-1)
-    fa = o_atd.reshape(-1)
-    if n >= _RHUMB_XTD_BATCH_THRESHOLD:
-        la1_f = np.ascontiguousarray(la1_b, dtype=np.float64).reshape(-1)
-        lo1_f = np.ascontiguousarray(lo1_b, dtype=np.float64).reshape(-1)
-        la2_f = np.ascontiguousarray(la2_b, dtype=np.float64).reshape(-1)
-        lo2_f = np.ascontiguousarray(lo2_b, dtype=np.float64).reshape(-1)
-        la3_f = np.ascontiguousarray(la3_b, dtype=np.float64).reshape(-1)
-        lo3_f = np.ascontiguousarray(lo3_b, dtype=np.float64).reshape(-1)
-        workers = _effective_xtd_workers(threads, n)
-        _rhumb_xtd_general_vec(
-            la1_f, lo1_f, la2_f, lo2_f, la3_f, lo3_f, fx, fa, clamp=clamp, workers=workers
-        )
-        return o_xtd, o_atd
-    f_la1, f_lo1 = la1_b.flat, lo1_b.flat
-    f_la2, f_lo2 = la2_b.flat, lo2_b.flat
-    f_la3, f_lo3 = la3_b.flat, lo3_b.flat
-    for i in range(n):
-        fx[i], fa[i] = rhumb_cross_track_scalar(
-            float(f_la1[i]),
-            float(f_lo1[i]),
-            float(f_la2[i]),
-            float(f_lo2[i]),
-            float(f_la3[i]),
-            float(f_lo3[i]),
-            clamp=clamp,
-        )
+    columns = _flat((la1_b, lo1_b, la2_b, lo2_b, la3_b, lo3_b))
+    flat_out = o_xtd.reshape(-1), o_atd.reshape(-1)
+    run_in_ranges(
+        lambda part: distances_from_rhumb_segments(
+            [x[part] for x in columns], bool(clamp), [x[part] for x in flat_out]
+        ),
+        n,
+        _effective_xtd_workers(threads, n),
+    )
     return o_xtd, o_atd
 
 

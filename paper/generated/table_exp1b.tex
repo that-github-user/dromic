@@ -1,0 +1,23 @@
+% Written by paper/generate_tables.py from the archived results. Do not edit.
+\begin{table}[htbp]
+\centering
+\caption{Difficult cases. The third column counts the cases in which the reference finds the crossings itself. The solver missed none of them, except in three triple contacts whose curves separate by less than $0.3$~nanometers.}
+\label{tab:exp1b}
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}lrrl@{}}
+\toprule
+Family & Cases & Compared & Reference \\
+\midrule
+Closest crossing near the ends of one revolution & $5{,}837$ & $5{,}837$ & scan of a wider range \\
+Geodesics within $1^\circ$ of a meridian & $2{,}700$ & $500$ & scan of the polar caps \\
+Nearly parallel loxodromes near a pole & $4{,}000$ & $3{,}271$ & scan of all sheets \\
+Exact meridians, all crossings over the poles & $500$ & $500$ & inversion of $\psi$ \\
+Exact meridians, closest crossing & $500$ & $500$ & inversion of $\psi$ \\
+Spirals down to $10^{-13}$ degrees from a parallel & $1{,}013$ & $1{,}008$ & Brent's method \\
+\quad for $f = -0.01$ & $500$ & $0$ & gap to both curves only \\
+Triple contacts & $21$ & $21$ & Proposition~\ref{prop:conditioning}(b) \\
+Common endpoints, curves close to a meridian or to the equator & $19$ & $19$ & exact cases \\
+\bottomrule
+\end{tabular}
+\end{table}

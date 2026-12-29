@@ -1,0 +1,148 @@
+-- Theorem 37(b): the second sample misses the longitude by less than 4e-8 κ.
+from crossings.Quality use d_w, d_w₁, first_top, j_top, quotient, second_top, steady
+unfoldable from crossings.Quality use w₁, w₂
+from crossings.Remainder use taylor
+from crossings.Sizes use abs_prod
+from crossings.Thirds use Side
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Defs use mul-inv_cancel₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_nonneg, abs_of_nonneg, abs_of_pos, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use inv-pos, mul_nonneg
+from mathlib.Algebra.Order.GroupWithZero.Defs use mul-le-mul
+from mathlib.Algebra.Order.Ring.Abs use abs-mul
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_eq, le_of_lt, le_trans, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, sym, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌⁻¹, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use ◌✕◌
+
+-- body
+mod _ {e2 a A B Q : ℝ} (F : Side e2 a A B Q) where
+  -- v₀ = Γ / w - w' Γ² / (2 w³)
+  unfoldable pub step : ℝ → ℝ → ℝ
+  step Γ x = Γ * (F.w x) ⁻¹ - w₁ F x * (Γ * Γ) * ((F.w x) ⁻¹ * (F.w x) ⁻¹ * (F.w x) ⁻¹) / # 2
+
+mod _ {e2 a A B q : ℝ} (F : Side e2 a A B (q * q)) (e0 : 𝟘 ≤ e2) (e1 : e2 ≤ # 6885 / # 1000000) (q0 : 𝟘 < q) (q1 : q ≤ 𝟙) (a0 : 𝟘 ≤ a) where
+  mod _ {x : ℝ} (x0 : A ≤ x) (x1 : x ≤ B) (Γ : ℝ) (small : # 32 * (q * ∣ Γ ∣) ≤ ∣ F.μ x ∣) where
+    abbrev G : ℝ
+    G = ∣ Γ ∣
+
+    G0 : 𝟘 ≤ G
+    G0 = abs_nonneg Γ
+
+    abbrev i : ℝ
+    i = ∣ (F.μ x) ⁻¹ ∣
+
+    i0 : 𝟘 ≤ i
+    i0 = abs_nonneg ((F.μ x) ⁻¹)
+
+    mi : ∣ F.μ x ∣ * i ≡ 𝟙
+    mi = sym (abs-mul (F.μ x) ((F.μ x) ⁻¹)) ∙ ap ∣◌∣ (mul-inv_cancel₀ (F.ne x0 x1)) ∙ abs_of_pos (by_real tt (reify reals) tt)
+
+    -- ρ G ≤ 1/32
+    ρG : q * i * G ≤ 𝟙 / # 32
+    ρG = by_real （ (let u : 𝟘 ≤ ∣ F.μ x ∣ - # 32 * (q * G) = by_real small (reify reals) tt in u) ✕ i0 ， mi ） (reify reals) tt
+
+    ρG0 : 𝟘 ≤ q * i * G
+    ρG0 = mul_nonneg (mul_nonneg (le_of_lt q0) i0) G0
+
+    abbrev j : ℝ
+    j = (F.w x) ⁻¹
+
+    j0 : 𝟘 < j
+    j0 = inv-pos.1 (F.w0 x0 x1)
+
+    jt : j ≤ # 10035 / # 10000
+    jt = j_top F e0 e1 q0 q1 a0 x0 x1
+
+    wj : F.w x * j ≡ 𝟙
+    wj = mul-inv_cancel₀ (ne_of_gt (F.w0 x0 x1))
+
+    abbrev W : ℝ
+    W = w₁ F x
+
+    -- |w'| G ≤ 8.35e-5
+    WG : ∣ W * Γ ∣ ≤ # 835 / # 10000000
+    WG =
+        by_real （ abs-mul W Γ ， (let u : 𝟘 ≤ # 267 / # 100000 * (q * i) - ∣ W ∣ = by_real (first_top F e0 e1 q0 q1 a0 x0 x1) (reify reals) tt in u) ✕ G0 ， ρG ） (reify reals) tt
+
+    j2 : j * j ≤ # 10071 / # 10000
+    j2 = by_real (mul-le-mul jt jt (le_of_lt j0) (let u : 𝟘 {α = ℝ} ≤ # 10035 / # 10000 = by_real tt (reify reals) tt in u)) (reify reals) tt
+
+    jj0 : 𝟘 ≤ j * j
+    jj0 = mul_nonneg (le_of_lt j0) (le_of_lt j0)
+
+    -- v₀ = Γ j (1 - (w' Γ) j² / 2)
+    abbrev v : ℝ
+    v = step F Γ x
+
+    v_is : v ≡ Γ * (j * (𝟙 - W * Γ * (j * j) / # 2))
+    v_is = unfold step in (by_real tt (reify reals) tt)
+
+    WGj : ∣ W * Γ * (j * j) ∣ ≤ # 85 / # 1000000
+    WGj = by_real （ abs_prod (W * Γ) (j * j) _ _ WG (le_of_eq (abs_of_nonneg jj0)) ， j2 ） (reify reals) tt
+
+    pub step_small : ∣ step F Γ x ∣ ≤ # 10036 / # 10000 * ∣ Γ ∣
+    step_small =
+        let k = 𝟙 - W * Γ * (j * j) / # 2 in
+        let k1 : ∣ k ∣ ≤ # 1000043 / # 1000000 = by_real WGj (reify reals) tt in
+        let k2 : ∣ j * k ∣ ≤ # 10036 / # 10000 = by_real (abs_prod j k _ _ (le_trans (le_of_eq (abs_of_pos j0)) jt) k1) (reify reals) tt in
+        by_real （ ap ∣◌∣ v_is ， abs-mul Γ (j * k) ， G0 ✕ (let u : 𝟘 ≤ # 10036 / # 10000 - ∣ j * k ∣ = by_real k2 (reify reals) tt in u) ） (reify reals) tt
+
+    -- |T - Λ(x + v)| ≤ 1.2176e-6 |Γ|
+    pub remains : (y0 : A ≤ x + step F Γ x) (y1 : x + step F Γ x ≤ B) → ∣ F.Λ x + Γ - F.Λ (x + step F Γ x) ∣ ≤ # 121760 / # 100000000000 * ∣ Γ ∣
+    remains y0 y1 =
+        let V = ∣ v ∣ in let V0 : 𝟘 ≤ V = abs_nonneg v in
+        let VG : V ≤ # 10036 / # 10000 * G = step_small in
+        let between : (s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → A ≤ x + s * v × x + s * v ≤ B = λ s a b.
+              let b' : 𝟘 ≤ 𝟙 - s = by_real b (reify reals) tt in
+              (by_real （ a ✕ (let u : 𝟘 ≤ x + v - A = by_real y0 (reify reals) tt in u) ， b' ✕ (let u : 𝟘 ≤ x - A = by_real x0 (reify reals) tt in u) ） (reify reals) tt,
+               by_real （ a ✕ (let u : 𝟘 ≤ B - (x + v) = by_real y1 (reify reals) tt in u) ， b' ✕ (let u : 𝟘 ≤ B - x = by_real x1 (reify reals) tt in u) ） (reify reals) tt) in
+        let M = ∣ F.μ x ∣ in let qG : q * G ≤ M / # 32 = by_real small (reify reals) tt in
+        -- on the way the angle loses at most 3.14 %
+        let slow : (s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → # 9686 / # 10000 * M ≤ ∣ F.μ (x + s * v) ∣ = λ s a b.
+              let m = between s a b in
+              let e : ∣ x + s * v - x ∣ ≤ V =
+                    by_real （ ap ∣◌∣ (let u : x + s * v - x ≡ s * v = by_real tt (reify reals) tt in u) ， abs-mul s v ， ap (λ (z : ℝ). z * V) (abs_of_nonneg a) ， (let u : 𝟘 ≤ 𝟙 - s = by_real b (reify reals) tt in u) ✕ V0 ） (reify reals) tt in
+              let st = steady F e0 e1 q0 q1 a0 x (x + s * v) x0 x1 m.0 m.1 in
+              by_real （ st ， le_of_lt q0 ✕ (let u : 𝟘 ≤ # 10036 / # 10000 * G - ∣ x + s * v - x ∣ = by_real （ e ， VG ） (reify reals) tt in u) ， qG ， abs_nonneg (F.μ x) ） (reify reals) tt in
+        let ρ = q * i in let ρ0 : 𝟘 ≤ ρ = mul_nonneg (le_of_lt q0) i0 in
+        let top : (s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → ∣ w₂ F (x + s * v) ∣ ≤ # 7378 / # 1000000 * (ρ * ρ) = λ s a b.
+              let m = between s a b in let r = q * ∣ (F.μ (x + s * v)) ⁻¹ ∣ in let r0 : 𝟘 ≤ r = mul_nonneg (le_of_lt q0) (abs_nonneg _) in
+              let k = quotient F e0 e1 q0 q1 a0 (# 9686 / # 10000) x (x + s * v) (by_real tt (reify reals) tt) x0 x1 m.0 m.1 (slow s a b) in
+              let k' : r ≤ # 10325 / # 10000 * ρ = by_real （ k ， ρ0 ） (reify reals) tt in
+              by_real （ second_top F e0 e1 q0 q1 a0 m.0 m.1 ， mul-le-mul k' k' r0 (le_trans r0 k') ， mul_nonneg ρ0 ρ0 ） (reify reals) tt in
+        let ty = taylor F.Λ F.w (w₁ F) (w₂ F) x v (# 7378 / # 1000000 * (ρ * ρ))
+              (λ s a b. let m = between s a b in F.dΛ m.0 m.1) (λ s a b. let m = between s a b in d_w F e0 e1 q0 q1 a0 m.0 m.1) (λ s a b. let m = between s a b in d_w₁ F e0 e1 q0 q1 a0 m.0 m.1) top in
+        -- the terms up to the second order cancel but for w'² Γ³
+        let a : F.w x * v + W * (v * v) / # 2 - Γ ≡ - (W * Γ * (W * Γ) * (j * j * j) * (v + Γ * j) / # 4) =
+              by_real （ ap (λ (z : ℝ). F.w x * z) v_is ， ap (λ (z : ℝ). W * z * (v + Γ * j) / # 2) v_is ， ap (λ (z : ℝ). z * (Γ - W * Γ * Γ * (j * j) / # 2)) wj ） (reify reals) tt in
+        let J0 : 𝟘 ≤ j * j * j = mul_nonneg jj0 (le_of_lt j0) in
+        let J1 : j * j * j ≤ # 10107 / # 10000 = by_real (mul-le-mul j2 jt (le_of_lt j0) (let u : 𝟘 {α = ℝ} ≤ # 10071 / # 10000 = by_real tt (reify reals) tt in u)) (reify reals) tt in
+        let Gj : ∣ Γ * j ∣ ≤ # 10035 / # 10000 * G = by_real （ abs-mul Γ j ， abs_of_pos j0 ， ap (λ (z : ℝ). G * z) (abs_of_pos j0) ， G0 ✕ (let u : 𝟘 ≤ # 10035 / # 10000 - j = by_real jt (reify reals) tt in u) ） (reify reals) tt in
+        let sum : ∣ v + Γ * j ∣ ≤ # 20071 / # 10000 * G = by_real （ VG ， Gj ） (reify reals) tt in
+        let sq : ∣ W * Γ * (W * Γ) ∣ ≤ # 6973 / # 1000000000000 = by_real (abs_prod (W * Γ) (W * Γ) _ _ WG WG) (reify reals) tt in
+        let sj : ∣ W * Γ * (W * Γ) * (j * j * j) ∣ ≤ # 7048 / # 1000000000000 = by_real (abs_prod _ _ _ _ sq (le_trans (le_of_eq (abs_of_nonneg J0)) J1)) (reify reals) tt in
+        let rest : ∣ W * Γ * (W * Γ) * (j * j * j) * (v + Γ * j) / # 4 ∣ ≤ # 3537 / # 1000000000000 * G = by_real （ abs_prod _ _ _ _ sj sum ， G0 ） (reify reals) tt in
+        -- ρ² V³ ≤ 1.0109 G / 1024
+        let rr : ρ * ρ * (V * V * V) ≤ # 98721 / # 100000000 * G =
+              let ρV : ρ * V ≤ # 31363 / # 1000000 = by_real （ ρ0 ✕ (let u : 𝟘 ≤ # 10036 / # 10000 * G - V = by_real VG (reify reals) tt in u) ， ρG ） (reify reals) tt in
+              let ρV0 : 𝟘 ≤ ρ * V = mul_nonneg ρ0 V0 in
+              let two : ρ * V * (ρ * V) ≤ # 983638 / # 1000000000 = by_real (mul-le-mul ρV ρV ρV0 (le_trans ρV0 ρV)) (reify reals) tt in
+              by_real （ V0 ✕ (let u : 𝟘 ≤ # 983638 / # 1000000000 - ρ * V * (ρ * V) = by_real two (reify reals) tt in u) ， VG ） (reify reals) tt in
+        by_real （ ty ， a ， rest ， rr ， G0 ） (reify reals) tt
+
+    -- |T - Λ(x + v)| ≤ 3.81e-8 κ₀, in the form q |…| ≤ 3.81e-8 |ν|
+    pub near : (y0 : A ≤ x + step F Γ x) (y1 : x + step F Γ x ≤ B) → q * ∣ F.Λ x + Γ - F.Λ (x + step F Γ x) ∣ ≤ # 381 / # 10000000000 * ∣ F.μ x ∣
+    near y0 y1 =
+        by_real （ le_of_lt q0 ✕ (let u : 𝟘 ≤ # 121760 / # 100000000000 * G - ∣ F.Λ x + Γ - F.Λ (x + v) ∣ = by_real (remains y0 y1) (reify reals) tt in u) ， small ， abs_nonneg (F.μ x) ） (reify reals) tt
+
+    -- |T - Λ(x + v)| ≤ 4e-8 κ at the second sample
+    pub second_sample : A ≤ x + step F Γ x → x + step F Γ x ≤ B → # 25100000 * (q * ∣ F.Λ x + Γ - F.Λ (x + step F Γ x) ∣) ≤ ∣ F.μ (x + step F Γ x) ∣
+    second_sample y0 y1 =
+        let st = steady F e0 e1 q0 q1 a0 x (x + v) x0 x1 y0 y1 in
+        let e : ∣ x + v - x ∣ ≤ # 10036 / # 10000 * G = by_real （ ap ∣◌∣ (let u : x + v - x ≡ v = by_real tt (reify reals) tt in u) ， step_small ） (reify reals) tt in
+        by_real （ near y0 y1 ， st ， le_of_lt q0 ✕ (let u : 𝟘 ≤ # 10036 / # 10000 * G - ∣ x + v - x ∣ = by_real e (reify reals) tt in u) ， small ， abs_nonneg (F.μ x) ） (reify reals) tt

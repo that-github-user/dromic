@@ -1,0 +1,555 @@
+-- Theorem 12 (a) and (b) and Corollary 13: the arithmetic of contact. They use Baker's theorem as a hypothesis.
+from crossings.Ellipsoid use d_isometric, isometric, under, under_pos
+from crossings.Motion use steady
+from crossings.Algebraic use Alg, Angle, Baker, RAlg, alg_I, alg_cos, alg_div, alg_one, alg_rational, alg_sin, alg_two, angle_add, angle_arctan, angle_by_cos, angle_degrees, angle_neg, angle_of, angle_turns, baker_three, baker_two, polar, rational_real, real_add, real_div, real_exp, real_mul, real_neg, real_one, real_root, real_square_root, real_sub, real_two
+from mathlib.Algebra.Arithmetic.Int use ℤ↑
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Arithmetic.Rat use ℚ
+from mathlib.Algebra.Group.Semigroup use mul_comm
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero
+from mathlib.Algebra.GroupWithZero.Defs use mul-div_cancel_right₀, mul_left_cancel₀, mul_right_cancel₀, zero-mul
+from mathlib.Algebra.NeZero use one-ne-zero
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos, mul-pos
+from mathlib.Algebra.Order.Ring.Basic use sq-pos_of_ne-zero
+from mathlib.Algebra.Order.ZeroLeOne use zero-lt-one
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Calculus.Deriv.MeanValue use exists_HasDerivAt-eq-slope
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Batteries.Classes.RatCast use ℚ↑
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use lt-or-ge
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, by_em, obtain, or_elim, subst, sym, ℤ, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+mod Complex where
+  pub from mathlib.Analysis.Complex.Exponential.Complex use exp
+  pub from mathlib.Basic.Complex.Basic.Complex use I, I-ne-zero, of_real-add, of_real-eq-zero, of_real-mul, of_real-sub, of_real-zero
+mod ContinuousAt where
+  pub from mathlib.Topology.ContinuousOn.ContinuousAt use continuous_within_at
+mod ContinuousOn where
+  pub from mathlib.Topology.Defs.Filter.ContinuousOn use fold
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add, const-add, const-sub, sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, continuous_at
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Inv.HasDerivAt use div
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul
+  pub from mathlib.Analysis.SpecialFunctions.Log.Deriv.HasDerivAt use log
+mod IsAlgebraic where
+  pub from mathlib.RingTheory.Algebraic.Integral.IsAlgebraic use mul, neg, sub
+mod Rat where
+  pub from mathlib.Data.Rat.Cast.CharZero.Rat use cast-div, cast-eq-zero, cast-ne-zero
+  pub from mathlib.Data.Rat.Cast.Defs.Rat use cast-neg
+mod Real where
+  pub from mathlib.Analysis.Complex.Exponential.Real use exp, exp-sub
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, neg-one-le-sin, sin, sin-le-one, sin-sq-add-cos-sq, tan, tan-eq-sin-div-cos
+  pub from mathlib.Analysis.Real.Sqrt.Real use mul_self_sqrt, sqrt-pos, sqrt_nonneg
+  pub from mathlib.Analysis.SpecialFunctions.Log.Basic.Real use exp-log, log
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Arctan.Real use arctan
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.ArctanDeriv.Real use HasDerivAt-arctan
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use cos-pos_of_mem-Ioo
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv.Real use HasDerivAt-cos, HasDerivAt-sin
+mod Set where
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Icc, mem-Ioo
+
+-- body
+via : {x z : ℝ} (y : ℝ) → x ≡ y → y ≡ z → x ≡ z
+via y a b = a ∙ b
+
+-- Real and imaginary parts of a relation between I A, Y, and Z, or between I A, Y, and I Z.
+parts : (r s t A Y Z : ℝ) → ↑ℂ r * (Complex.I * ↑ℂ A) + ↑ℂ s * ↑ℂ Y + ↑ℂ t * ↑ℂ Z ≡ 𝟘 → r * A ≡ 𝟘 × s * Y + t * Z ≡ 𝟘
+parts r s t A Y Z h =
+    let w = ↑ℂ r * (Complex.I * ↑ℂ A) + ↑ℂ s * ↑ℂ Y + ↑ℂ t * ↑ℂ Z in
+    let a : w.re ≡ s * Y + t * Z = simp complex_simps (by_real tt (reify reals) tt) in
+    let b : w.im ≡ r * A = simp complex_simps (by_real tt (reify reals) tt) in
+    (sym b ∙ ap (λ (z : ℂ). z.im) h, sym a ∙ ap (λ (z : ℂ). z.re) h)
+
+parts' : (r s t A Y Z : ℝ) → ↑ℂ r * (Complex.I * ↑ℂ A) + ↑ℂ s * ↑ℂ Y + ↑ℂ t * (Complex.I * ↑ℂ Z) ≡ 𝟘 → r * A + t * Z ≡ 𝟘 × s * Y ≡ 𝟘
+parts' r s t A Y Z h =
+    let w = ↑ℂ r * (Complex.I * ↑ℂ A) + ↑ℂ s * ↑ℂ Y + ↑ℂ t * (Complex.I * ↑ℂ Z) in
+    let a : w.re ≡ s * Y = simp complex_simps (by_real tt (reify reals) tt) in
+    let b : w.im ≡ r * A + t * Z = simp complex_simps (by_real tt (reify reals) tt) in
+    (sym b ∙ ap (λ (z : ℂ). z.im) h, sym a ∙ ap (λ (z : ℂ). z.re) h)
+
+zero_product : (x y : ℝ) → x * y ≡ 𝟘 → y ≢ 𝟘 → x ≡ 𝟘
+zero_product x y h n = mul_right_cancel₀ n (h ∙ sym (zero-mul y))
+
+-- A rational multiple.
+multiple : (s t : ℚ) (Y Z : ℝ) → s ≢ 𝟘 → ℚ↑ s * Y + ℚ↑ t * Z ≡ 𝟘 → ∃ λ (r : ℚ). Y ≡ ℚ↑ r * Z
+multiple s t Y Z n h =
+    let ns : ℚ↑ {R = ℝ} s ≢ 𝟘 = Rat.cast-ne-zero.1 n in
+    let e : ℚ↑ {R = ℝ} (- (t / s)) ≡ - (ℚ↑ t / ℚ↑ s) = Rat.cast-neg (t / s) ∙ ap (λ (x : ℝ). - x) (Rat.cast-div t s) in
+    let c : ℚ↑ s * Y ≡ ℚ↑ s * (- (ℚ↑ t / ℚ↑ s) * Z) = by_real （ h ， (let k : ℚ↑ s * (- (ℚ↑ t / ℚ↑ s) * Z) ≡ - (ℚ↑ t * Z) = field_simp (in_field ℝ ⨾ ns) (reify terms) found tt in k) ） (reify reals) tt in
+    ∣ (- (t / s), mul_left_cancel₀ ns c ∙ ap (λ (x : ℝ). x * Z) (sym e)) ∣₁
+
+rational_zero : {q : ℚ} → ℚ↑ {R = ℝ} q ≡ 𝟘 → q ≡ 𝟘
+rational_zero h = Rat.cast-eq-zero.0 h
+
+-- The relations with rational coefficients, written with real numbers.
+free_two : (s t : ℚ) (x y : ℂ) → ℚ↑ s * x + ℚ↑ t * y ≡ 𝟘 → ↑ℂ (ℚ↑ s) * x + ↑ℂ (ℚ↑ t) * y + ↑ℂ 𝟘 * ↑ℂ 𝟘 ≡ 𝟘
+free_two s t x y e =
+    ap₂ (λ (u v : ℂ). u + v * v) (ap₂ (λ (u v : ℂ). u * x + v * y) (rational_real s) (rational_real t) ∙ e) Complex.of_real-zero ∙ by_ring (reify terms) tt
+
+free_three : (r s t : ℚ) (x y z : ℂ) → ℚ↑ r * x + ℚ↑ s * y + ℚ↑ t * z ≡ 𝟘 → ↑ℂ (ℚ↑ r) * x + ↑ℂ (ℚ↑ s) * y + ↑ℂ (ℚ↑ t) * z ≡ 𝟘
+free_three r s t x y z e =
+    ap₂ (λ (u v : ℂ). u + v * z) (ap₂ (λ (u v : ℂ). u * x + v * y) (rational_real r) (rational_real s)) (rational_real t) ∙ e
+
+mod _ (B : Baker) {A Y T : ℝ} (hA : Alg (Complex.exp (Complex.I * ↑ℂ A))) (hY : Alg (Complex.exp (↑ℂ Y))) (hT : Alg (↑ℂ T)) (nT : T ≢ 𝟘) where
+  -- An angle and a logarithm: the case of the sphere.
+  no_sphere : A ≢ 𝟘 → Y ≢ 𝟘 → A ≡ T * Y → ⊥
+  no_sphere nA nY h =
+      let z = baker_two B (Complex.I * ↑ℂ A) (↑ℂ Y) 𝟙 (- (Complex.I * ↑ℂ T)) hA hY alg_one (IsAlgebraic.neg (IsAlgebraic.mul alg_I hT))
+            (λ s t e.
+              let q = parts (ℚ↑ s) (ℚ↑ t) 𝟘 A Y 𝟘 (free_two s t (Complex.I * ↑ℂ A) (↑ℂ Y) e) in
+              (rational_zero (zero_product (ℚ↑ s) A q.0 nA), rational_zero (zero_product (ℚ↑ t) Y (by_real q.1 (reify reals) tt) nY)))
+            (ap (λ (x : ℂ). 𝟙 * (Complex.I * x) + - (Complex.I * ↑ℂ T) * ↑ℂ Y) (ap ↑ℂ◌ h ∙ Complex.of_real-mul T Y) ∙ by_ring (reify terms) tt) in
+      one-ne-zero z.0
+
+  mod _ {Z k : ℝ} (hk : Alg (↑ℂ k)) (nZ : Z ≢ 𝟘) where
+    -- An angle and two logarithms: the oblate ellipsoid.
+    no_oblate : Alg (Complex.exp (↑ℂ Z)) → A ≢ 𝟘 → A ≡ T * (Y - k * Z) → ⊥
+    no_oblate hZ nA h =
+        by_em (∃ λ (r : ℚ). Y ≡ ℚ↑ r * Z)
+          (λ w. obtain w λ r hr.
+            let c = ℚ↑ {R = ℝ} r - k in
+            let e : A ≡ T * c * Z = h ∙ ap (λ (x : ℝ). T * (x - k * Z)) hr ∙ by_ring (reify terms) tt in
+            let alg_c : Alg (↑ℂ c) = subst Alg (ap (λ (x : ℂ). x - ↑ℂ k) (sym (rational_real r)) ∙ sym (Complex.of_real-sub (ℚ↑ r) k)) (IsAlgebraic.sub (alg_rational r) hk) in
+            let z = baker_two B (Complex.I * ↑ℂ A) (↑ℂ Z) 𝟙 (- (Complex.I * (↑ℂ T * ↑ℂ c))) hA hZ alg_one (IsAlgebraic.neg (IsAlgebraic.mul alg_I (IsAlgebraic.mul hT alg_c)))
+                  (λ s t e.
+                    let q = parts (ℚ↑ s) (ℚ↑ t) 𝟘 A Z 𝟘 (free_two s t (Complex.I * ↑ℂ A) (↑ℂ Z) e) in
+                    (rational_zero (zero_product (ℚ↑ s) A q.0 nA), rational_zero (zero_product (ℚ↑ t) Z (by_real q.1 (reify reals) tt) nZ)))
+                  (ap (λ (x : ℂ). 𝟙 * (Complex.I * x) + - (Complex.I * (↑ℂ T * ↑ℂ c)) * ↑ℂ Z)
+                      (ap ↑ℂ◌ e ∙ Complex.of_real-mul (T * c) Z ∙ ap (λ (x : ℂ). x * ↑ℂ Z) (Complex.of_real-mul T c)) ∙ by_ring (reify terms) tt) in
+            one-ne-zero z.0)
+          λ n.
+            one-ne-zero
+              (baker_three B (Complex.I * ↑ℂ A) (↑ℂ Y) (↑ℂ Z) 𝟙 (- (Complex.I * ↑ℂ T)) (Complex.I * (↑ℂ T * ↑ℂ k)) hA hY hZ alg_one
+                (IsAlgebraic.neg (IsAlgebraic.mul alg_I hT)) (IsAlgebraic.mul alg_I (IsAlgebraic.mul hT hk))
+                (λ r s t e.
+                  let q = parts (ℚ↑ r) (ℚ↑ s) (ℚ↑ t) A Y Z (free_three r s t (Complex.I * ↑ℂ A) (↑ℂ Y) (↑ℂ Z) e) in
+                  let s0 : s ≡ 𝟘 = by_em (s ≡ 𝟘) (λ e. e) (λ m. absurd (n (multiple s t Y Z m q.1))) in
+                  (rational_zero (zero_product (ℚ↑ r) A q.0 nA), s0,
+                    rational_zero (zero_product (ℚ↑ t) Z (by_real （ q.1 ， ap (λ (x : ℝ). x * Y) (Rat.cast-eq-zero.1 s0) ） (reify reals) tt) nZ)))
+                (ap (λ (x : ℂ). 𝟙 * (Complex.I * x) + - (Complex.I * ↑ℂ T) * ↑ℂ Y + Complex.I * (↑ℂ T * ↑ℂ k) * ↑ℂ Z)
+                    (ap ↑ℂ◌ h ∙ Complex.of_real-mul T (Y - k * Z) ∙ ap (λ (x : ℂ). ↑ℂ T * x) (Complex.of_real-sub Y (k * Z) ∙ ap (λ (x : ℂ). ↑ℂ Y - x) (Complex.of_real-mul k Z)))
+                  ∙ by_ring (reify terms) tt))
+
+    -- Two angles and a logarithm: the prolate ellipsoid.
+    no_prolate : Alg (Complex.exp (Complex.I * ↑ℂ Z)) → Y ≢ 𝟘 → A ≡ T * (Y + k * Z) → ⊥
+    no_prolate hZ nY h =
+        by_em (∃ λ (r : ℚ). A ≡ ℚ↑ r * Z)
+          (λ w. obtain w λ r hr.
+            let c = ℚ↑ {R = ℝ} r - T * k in
+            let e : T * Y ≡ c * Z = by_real （ h ， hr ） (reify reals) tt in
+            let alg_c : Alg (↑ℂ c) =
+                  subst Alg (ap₂ (λ (x y : ℂ). x - y) (sym (rational_real r)) (sym (Complex.of_real-mul T k)) ∙ sym (Complex.of_real-sub (ℚ↑ r) (T * k)))
+                    (IsAlgebraic.sub (alg_rational r) (IsAlgebraic.mul hT hk)) in
+            let z = baker_two B (Complex.I * ↑ℂ Z) (↑ℂ Y) (- ↑ℂ c) (Complex.I * ↑ℂ T) hZ hY (IsAlgebraic.neg alg_c) (IsAlgebraic.mul alg_I hT)
+                  (λ s t e.
+                    let q = parts (ℚ↑ s) (ℚ↑ t) 𝟘 Z Y 𝟘 (free_two s t (Complex.I * ↑ℂ Z) (↑ℂ Y) e) in
+                    (rational_zero (zero_product (ℚ↑ s) Z q.0 nZ), rational_zero (zero_product (ℚ↑ t) Y (by_real q.1 (reify reals) tt) nY)))
+                  (let m : ↑ℂ T * ↑ℂ Y ≡ ↑ℂ c * ↑ℂ Z = sym (Complex.of_real-mul T Y) ∙ ap ↑ℂ◌ e ∙ Complex.of_real-mul c Z in
+                    ring_using (in_ring ℂ ⨾ m) (reify terms) found tt) in
+            mul-ne-zero Complex.I-ne-zero (λ e. nT (Complex.of_real-eq-zero.0 e)) z.1)
+          λ n.
+            one-ne-zero
+              (baker_three B (Complex.I * ↑ℂ A) (↑ℂ Y) (Complex.I * ↑ℂ Z) 𝟙 (- (Complex.I * ↑ℂ T)) (- (↑ℂ T * ↑ℂ k)) hA hY hZ alg_one
+                (IsAlgebraic.neg (IsAlgebraic.mul alg_I hT)) (IsAlgebraic.neg (IsAlgebraic.mul hT hk))
+                (λ r s t e.
+                  let q = parts' (ℚ↑ r) (ℚ↑ s) (ℚ↑ t) A Y Z (free_three r s t (Complex.I * ↑ℂ A) (↑ℂ Y) (Complex.I * ↑ℂ Z) e) in
+                  let r0 : r ≡ 𝟘 = by_em (r ≡ 𝟘) (λ e. e) (λ m. absurd (n (multiple r t A Z m q.0))) in
+                  (r0, rational_zero (zero_product (ℚ↑ s) Y q.1 nY),
+                    rational_zero (zero_product (ℚ↑ t) Z (by_real （ q.0 ， ap (λ (x : ℝ). x * A) (Rat.cast-eq-zero.1 r0) ） (reify reals) tt) nZ)))
+                (ap (λ (x : ℂ). 𝟙 * (Complex.I * x) + - (Complex.I * ↑ℂ T) * ↑ℂ Y + - (↑ℂ T * ↑ℂ k) * (Complex.I * ↑ℂ Z))
+                    (ap ↑ℂ◌ h ∙ Complex.of_real-mul T (Y + k * Z) ∙ ap (λ (x : ℂ). ↑ℂ T * x) (Complex.of_real-add Y (k * Z) ∙ ap (λ (x : ℂ). ↑ℂ Y + x) (Complex.of_real-mul k Z)))
+                  ∙ by_ring (reify terms) tt))
+
+-- The isometric latitude by logarithms. With s = sin φ, the first one is log((1 + s)/cos φ).
+log₁ : ℝ → ℝ
+log₁ φ = Real.log ((𝟙 + Real.sin φ) / Real.cos φ)
+
+log₂ : (e φ : ℝ) → ℝ
+log₂ e φ = Real.log ((𝟙 + e * Real.sin φ) / (𝟙 - e * Real.sin φ))
+
+mod _ {φ : ℝ} (lower : - (π / # 2) < φ) (upper : φ < π / # 2) where
+  c0 : 𝟘 < Real.cos φ
+  c0 = Real.cos-pos_of_mem-Ioo (Set.mem-Ioo.1 (lower, upper))
+
+  s0 : 𝟘 < 𝟙 + Real.sin φ
+  s0 = or_elim (lt-or-ge (- 𝟙) (Real.sin φ)) (λ l. by_real l (reify reals) tt) λ l.
+         by_real （ Real.neg-one-le-sin φ ， l ， Real.sin-sq-add-cos-sq φ ， mul-pos c0 c0
+                 ， ap (λ (x : ℝ). x * x) (let q : Real.sin φ ≡ - 𝟙 = by_real （ l ， Real.neg-one-le-sin φ ） (reify reals) tt in q) ） (reify reals) tt
+
+  d_log₁ : HasDerivAt log₁ (𝟙 / Real.cos φ) φ
+  unfolding log₁
+  d_log₁ =
+      let S = Real.sin φ in let C = Real.cos φ in
+      let nC = ne_of_gt c0 in let nS = ne_of_gt s0 in
+      HasDerivAt.congr_deriv
+        (HasDerivAt.log (HasDerivAt.div (HasDerivAt.const-add 𝟙 (Real.HasDerivAt-sin φ)) (Real.HasDerivAt-cos φ) nC) (ne_of_gt (div-pos s0 c0)))
+        (via ((C ^ₙ 2 + S ^ₙ 2 + S) / (C * (𝟙 + S))) (field_simp (in_field ℝ ⨾ nC ⨾ nS) (reify terms) found tt)
+          (ap (λ (x : ℝ). (x + S) / (C * (𝟙 + S))) {x = C ^ₙ 2 + S ^ₙ 2} {y = 𝟙} (by_real (Real.sin-sq-add-cos-sq φ) (reify reals) tt) ∙ field_simp (in_field ℝ ⨾ nC ⨾ nS) (reify terms) found tt))
+
+  -- For an oblate ellipsoid with the eccentricity e.
+  mod _ {e : ℝ} (e0 : 𝟘 < e) (e1 : e < 𝟙) where
+    p0 : 𝟘 < 𝟙 + e * Real.sin φ
+    p0 = by_real （ e1 ， (let q : 𝟘 ≤ 𝟙 + Real.sin φ = le_of_lt s0 in q) ✕ le_of_lt e0 ） (reify reals) tt
+
+    m0 : 𝟘 < 𝟙 - e * Real.sin φ
+    m0 = by_real （ e1 ， (let q : 𝟘 ≤ 𝟙 - Real.sin φ = by_real (Real.sin-le-one φ) (reify reals) tt in q) ✕ le_of_lt e0 ） (reify reals) tt
+
+    d_log₂ : HasDerivAt (log₂ e) (# 2 * e * Real.cos φ / ((𝟙 + e * Real.sin φ) * (𝟙 - e * Real.sin φ))) φ
+    unfolding log₂
+    d_log₂ =
+        HasDerivAt.congr_deriv
+          (HasDerivAt.log
+            (HasDerivAt.div (HasDerivAt.const-add 𝟙 (HasDerivAt.const-mul e (Real.HasDerivAt-sin φ))) (HasDerivAt.const-sub 𝟙 (HasDerivAt.const-mul e (Real.HasDerivAt-sin φ))) (ne_of_gt m0))
+            (ne_of_gt (div-pos p0 m0)))
+          (field_simp (in_field ℝ ⨾ ne_of_gt p0 ⨾ ne_of_gt m0) (reify terms) found tt)
+
+    d_oblate : HasDerivAt (λ t. log₁ t - e / # 2 * log₂ e t) ((𝟙 - e ^ₙ 2) / (under (e ^ₙ 2) φ * Real.cos φ)) φ
+    unfolding under
+    d_oblate =
+        let S = Real.sin φ in let C = Real.cos φ in
+        let nC = ne_of_gt c0 in let np = ne_of_gt p0 in let nm = ne_of_gt m0 in
+        HasDerivAt.congr_deriv (HasDerivAt.sub d_log₁ (HasDerivAt.const-mul (e / # 2) d_log₂))
+          (via ((𝟙 - e ^ₙ 2 * (S ^ₙ 2 + C ^ₙ 2)) / ((𝟙 + e * S) * (𝟙 - e * S) * C)) (field_simp (in_field ℝ ⨾ nC ⨾ np ⨾ nm) (reify terms) found tt)
+            (ap₂ (λ (x y : ℝ). (𝟙 - e ^ₙ 2 * x) / (y * C)) (Real.sin-sq-add-cos-sq φ) (by_ring (reify terms) tt) ∙ ap (λ (x : ℝ). x / ((𝟙 - e ^ₙ 2 * S ^ₙ 2) * C)) (by_ring (reify terms) tt)))
+
+  -- For a prolate ellipsoid with e² = - k².
+  d_prolate : (k : ℝ) → HasDerivAt (λ t. log₁ t + k * Real.arctan (k * Real.sin t)) ((𝟙 - - (k ^ₙ 2)) / (under (- (k ^ₙ 2)) φ * Real.cos φ)) φ
+  unfolding under
+  d_prolate k =
+      let S = Real.sin φ in let C = Real.cos φ in
+      let nC = ne_of_gt c0 in
+      let D0 : 𝟘 < 𝟙 + (k * S) ^ₙ 2 = by_real (square (k * S)) (reify reals) tt in
+      HasDerivAt.congr_deriv
+        (HasDerivAt.add d_log₁ (HasDerivAt.const-mul k (HasDerivAt.comp φ (Real.HasDerivAt-arctan (k * S)) (HasDerivAt.const-mul k (Real.HasDerivAt-sin φ)))))
+        (via ((𝟙 + k ^ₙ 2 * (S ^ₙ 2 + C ^ₙ 2)) / ((𝟙 + (k * S) ^ₙ 2) * C)) (field_simp (in_field ℝ ⨾ nC ⨾ ne_of_gt D0) (reify terms) found tt)
+          (ap₂ (λ (x y : ℝ). (𝟙 + k ^ₙ 2 * x) / (y * C)) (Real.sin-sq-add-cos-sq φ) (by_ring (reify terms) tt) ∙ ap (λ (x : ℝ). x / ((𝟙 - - (k ^ₙ 2) * S ^ₙ 2) * C)) (by_ring (reify terms) tt)))
+
+-- A function with a positive rate on an interval takes no value twice.
+climbs : {l r : ℝ} (F f : ℝ → ℝ) → ((t : ℝ) → l < t → t < r → HasDerivAt F (f t) t) → ((t : ℝ) → l < t → t < r → 𝟘 < f t) → (x y : ℝ) → l < x → y < r → x < y → F x < F y
+climbs {l} {r} F f d p x y a b k =
+    let u : (t : ℝ) → x ≤ t → t ≤ y → l < t × t < r = λ t i j. (by_real （ a ， i ） (reify reals) tt, by_real （ b ， j ） (reify reals) tt) in
+    obtain (exists_HasDerivAt-eq-slope F f k (ContinuousOn.fold λ t m. let i = Set.mem-Icc.0 m in ContinuousAt.continuous_within_at (HasDerivAt.continuous_at (d t (u t i.0 i.1).0 (u t i.0 i.1).1)))
+              λ t m. let i = Set.mem-Ioo.0 m in let v = u t (le_of_lt i.0) (le_of_lt i.1) in d t v.0 v.1) λ t ht.
+      let i = Set.mem-Ioo.0 ht.0 in let v = u t (le_of_lt i.0) (le_of_lt i.1) in
+      let q : 𝟘 < y - x = by_real k (reify reals) tt in
+      let e : (F y - F x) / (y - x) * (y - x) ≡ F y - F x = field_simp (in_field ℝ ⨾ ne_of_gt q) (reify terms) found tt in
+      by_real （ e ， ap (λ (z : ℝ). z * (y - x)) ht.1 ， p t v.0 v.1 ✕ q ） (reify reals) tt
+
+distinct : {l r : ℝ} (F f : ℝ → ℝ) → ((t : ℝ) → l < t → t < r → HasDerivAt F (f t) t) → ((t : ℝ) → l < t → t < r → 𝟘 < f t) → (x y : ℝ) → l < x → x < r → l < y → y < r → x ≢ y → F x - F y ≢ 𝟘
+distinct F f d p x y a b a' b' n h =
+    or_elim (lt-or-ge x y) (λ k. by_real （ climbs F f d p x y a b' k ， h ） (reify reals) tt) λ k.
+      or_elim (lt-or-ge y x) (λ m. by_real （ climbs F f d p y x a' b m ， h ） (reify reals) tt) λ m. absurd (n (by_real （ k ， m ） (reify reals) tt))
+
+-- Two functions with the same rate on an interval have the same differences.
+same_gain : {l r : ℝ} (F H f : ℝ → ℝ) → ((t : ℝ) → l < t → t < r → HasDerivAt F (f t) t) → ((t : ℝ) → l < t → t < r → HasDerivAt H (f t) t)
+    → (x y : ℝ) → l < x → x < r → l < y → y < r → F x - F y ≡ H x - H y
+same_gain {l} {r} F H f d d' x y a b a' b' =
+    by_real
+      (steady {l = l} {r = r} (λ t. F t - H t) (λ t i j. HasDerivAt.congr_deriv (HasDerivAt.sub (d t i j) (d' t i j)) (by_ring (reify terms) tt)) x y a b a' b')
+      (reify reals) tt
+
+mod _ {φ : ℝ} (lower : - (π / # 2) < φ) (upper : φ < π / # 2) (hφ : Angle φ) where
+  -- The logarithms belong to algebraic numbers if φ is an algebraic angle.
+  exp_log₁ : RAlg (Real.exp (log₁ φ))
+  unfolding log₁
+  exp_log₁ =
+      subst RAlg (sym (Real.exp-log (div-pos (s0 lower upper) (c0 lower upper)))) (real_div (real_add real_one (alg_sin hφ)) (alg_cos hφ))
+
+  exp_log₂ : {e : ℝ} → 𝟘 < e → e < 𝟙 → RAlg e → RAlg (Real.exp (log₂ e φ))
+  unfolding log₂
+  exp_log₂ {e} e0 e1 he =
+      let es = real_mul he (alg_sin hφ) in
+      subst RAlg (sym (Real.exp-log (div-pos (p0 lower upper e0 e1) (m0 lower upper e0 e1)))) (real_div (real_add real_one es) (real_sub real_one es))
+
+mod _ (B : Baker) {e2 αr φ₀ lo₀ : ℝ} (he : e2 < 𝟙) (h2 : RAlg e2) (hr : Angle αr) (nS : Real.sin αr ≢ 𝟘) (nC : Real.cos αr ≢ 𝟘)
+    (l₀ : - (π / # 2) < φ₀) (u₀ : φ₀ < π / # 2) (a₀ : Angle φ₀) (b₀ : Angle lo₀) where
+  -- The loxodrome through P_r = (φ₀, lo₀) contains no other algebraic point.
+  only_start : (φ Λ : ℝ) → - (π / # 2) < φ → φ < π / # 2 → Real.cos αr * (Λ - lo₀) ≡ Real.sin αr * (isometric e2 φ - isometric e2 φ₀) → Angle φ → Angle Λ → φ ≡ φ₀
+  unfolding Angle
+  only_start φ Λ l u line a b =
+      by_em (φ ≡ φ₀) (λ e. e) λ n. absurd (
+        let T = Real.sin αr / Real.cos αr in
+        let hT : RAlg T = real_div (alg_sin hr) (alg_cos hr) in
+        let nT : T ≢ 𝟘 = λ e. nS ((let q : Real.sin αr ≡ T * Real.cos αr = field_simp (in_field ℝ ⨾ nC) (reify terms) found tt in q) ∙ ap (λ (x : ℝ). x * Real.cos αr) e ∙ zero-mul (Real.cos αr)) in
+        let A = Λ - lo₀ in
+        let hA : Angle A = angle_add b (angle_neg b₀) in
+        let eA : A ≡ T * (isometric e2 φ - isometric e2 φ₀) =
+              mul_left_cancel₀ nC (line ∙ (let d = isometric e2 φ - isometric e2 φ₀ in let q : Real.sin αr * d ≡ Real.cos αr * (T * d) = field_simp (in_field ℝ ⨾ nC) (reify terms) found tt in q)) in
+        let rate = λ (t : ℝ). (𝟙 - e2) / (under e2 t * Real.cos t) in
+        let g0 : (t : ℝ) → - (π / # 2) < t → t < π / # 2 → 𝟘 < rate t = λ t i j. div-pos (by_real he (reify reals) tt) (mul-pos (under_pos he t) (c0 i j)) in
+        let dψ : (t : ℝ) → - (π / # 2) < t → t < π / # 2 → HasDerivAt (isometric e2) (rate t) t = λ t i j. d_isometric he i j in
+        let nψ = distinct (isometric e2) rate dψ g0 φ φ₀ l u l₀ u₀ n in
+        let nA : A ≢ 𝟘 = λ e. mul-ne-zero nT nψ (sym eA ∙ e) in
+        let Y = log₁ φ - log₁ φ₀ in
+        let nY : Y ≢ 𝟘 = distinct log₁ (λ t. 𝟙 / Real.cos t) (λ t i j. d_log₁ i j) (λ t i j. div-pos zero-lt-one (c0 i j)) φ φ₀ l u l₀ u₀ n in
+        let hY : Alg (Complex.exp (↑ℂ Y)) = real_exp (subst RAlg (sym (Real.exp-sub (log₁ φ) (log₁ φ₀))) (real_div (exp_log₁ l u a) (exp_log₁ l₀ u₀ a₀))) in
+        or_elim (lt-or-ge 𝟘 e2)
+          (λ p.
+            let e = √ e2 in
+            let ee : e ^ₙ 2 ≡ e2 = (by_ring (reify terms) tt ∙ Real.mul_self_sqrt (le_of_lt p)) in
+            let e0 : 𝟘 < e = Real.sqrt-pos.1 p in
+            let e1 : e < 𝟙 = or_elim (lt-or-ge e 𝟙) (λ k. k) (λ k. by_real （ (let q : 𝟘 ≤ e - 𝟙 = by_real k (reify reals) tt in q) ✕ (let q : 𝟘 ≤ e + 𝟙 = by_real k (reify reals) tt in q) ， ee ， he ） (reify reals) tt) in
+            let hk : RAlg e = real_root (le_of_lt p) h2 in
+            let Z = log₂ e φ - log₂ e φ₀ in
+            let nZ : Z ≢ 𝟘 =
+                  distinct (log₂ e) (λ t. # 2 * e * Real.cos t / ((𝟙 + e * Real.sin t) * (𝟙 - e * Real.sin t))) (λ t i j. d_log₂ i j e0 e1)
+                    (λ t i j. div-pos (mul-pos (mul-pos (by_real tt (reify reals) tt) e0) (c0 i j)) (mul-pos (p0 i j e0 e1) (m0 i j e0 e1))) φ φ₀ l u l₀ u₀ n in
+            let hZ : Alg (Complex.exp (↑ℂ Z)) =
+                  real_exp (subst RAlg (sym (Real.exp-sub (log₂ e φ) (log₂ e φ₀))) (real_div (exp_log₂ l u a e0 e1 hk) (exp_log₂ l₀ u₀ a₀ e0 e1 hk))) in
+            let gain = same_gain (isometric e2) (λ t. log₁ t - e / # 2 * log₂ e t) rate dψ
+                  (λ t i j. subst (λ (x : ℝ). HasDerivAt (λ t. log₁ t - e / # 2 * log₂ e t) ((𝟙 - x) / (under x t * Real.cos t)) t) ee (d_oblate i j e0 e1)) φ φ₀ l u l₀ u₀ in
+            no_oblate B hA hY hT nT {Z = Z} {k = e / # 2} (real_div hk real_two) nZ hZ nA (eA ∙ ap (λ (x : ℝ). T * x) (gain ∙ by_ring (reify terms) tt)))
+          (λ p.
+            let q : 𝟘 ≤ - e2 = by_real p (reify reals) tt in
+            let k = √ (- e2) in
+            let kk : k * k ≡ - e2 = Real.mul_self_sqrt q in
+            let ee : - (k ^ₙ 2) ≡ e2 = by_real kk (reify reals) tt in
+            let hk : RAlg k = real_root q (real_neg h2) in
+            let at = λ (t : ℝ). Real.arctan (k * Real.sin t) in
+            let gain = same_gain (isometric e2) (λ t. log₁ t + k * Real.arctan (k * Real.sin t)) rate dψ
+                  (λ t i j. subst (λ (x : ℝ). HasDerivAt (λ t. log₁ t + k * Real.arctan (k * Real.sin t)) ((𝟙 - x) / (under x t * Real.cos t)) t) ee (d_prolate i j k)) φ φ₀ l u l₀ u₀ in
+            or_elim (lt-or-ge 𝟘 k)
+              (λ k0.
+                let d = at φ + - at φ₀ in
+                let w : Angle d = angle_add (angle_arctan (real_mul hk (alg_sin a))) (angle_neg (angle_arctan (real_mul hk (alg_sin a₀)))) in
+                let Z = d + d in
+                let nd : at φ - at φ₀ ≢ 𝟘 =
+                      distinct at (λ t. 𝟙 / (𝟙 + (k * Real.sin t) ^ₙ 2) * (k * Real.cos t))
+                        (λ t i j. HasDerivAt.comp t (Real.HasDerivAt-arctan (k * Real.sin t)) (HasDerivAt.const-mul k (Real.HasDerivAt-sin t)))
+                        (λ t i j. mul-pos (div-pos zero-lt-one (by_real (square (k * Real.sin t)) (reify reals) tt)) (mul-pos k0 (c0 i j))) φ φ₀ l u l₀ u₀ n in
+                let nZ : Z ≢ 𝟘 = λ e. nd (by_real e (reify reals) tt) in
+                no_prolate B hA hY hT nT {Z = Z} {k = k / # 2} (real_div hk real_two) nZ (angle_add w w) nY (eA ∙ ap (λ (x : ℝ). T * x) (gain ∙ field_simp (in_field ℝ) (reify terms) found tt)))
+              (λ k0.
+                let k1 : k ≡ 𝟘 = by_real （ k0 ， Real.sqrt_nonneg (- e2) ） (reify reals) tt in
+                no_sphere B hA hY hT nT nA nY (eA ∙ ap (λ (x : ℝ). T * x) (gain ∙ by_real （ ap (λ (x : ℝ). x * at φ) k1 ， ap (λ (x : ℝ). x * at φ₀) k1 ） (reify reals) tt)))))
+
+-- Great circles on the sphere. The numbers n₁, n₂, n₃ are the coordinates of a normal vector, and (φ, Λ) is a point with |φ| < π/2.
+unfoldable pub OnCircle : (n₁ n₂ n₃ φ Λ : ℝ) → Type 0
+OnCircle n₁ n₂ n₃ φ Λ = Real.cos φ * (n₁ * Real.cos Λ + n₂ * Real.sin Λ) + n₃ * Real.sin φ ≡ 𝟘
+
+-- The direction with the azimuth α at the point (φ, Λ) lies in the plane of the circle.
+unfoldable pub Touches : (n₁ n₂ n₃ φ Λ α : ℝ) → Type 0
+Touches n₁ n₂ n₃ φ Λ α =
+    Real.sin α * (n₂ * Real.cos Λ - n₁ * Real.sin Λ) + Real.cos α * (n₃ * Real.cos φ - Real.sin φ * (n₁ * Real.cos Λ + n₂ * Real.sin Λ)) ≡ 𝟘
+
+mod _ {n₁ n₂ n₃ φ Λ : ℝ} (h₁ : RAlg n₁) (h₂ : RAlg n₂) (h₃ : RAlg n₃) (cp : 𝟘 < Real.cos φ) (on : OnCircle n₁ n₂ n₃ φ Λ) where
+  along : ℝ
+  along = n₁ * Real.cos Λ + n₂ * Real.sin Λ
+
+  across : ℝ
+  across = n₂ * Real.cos Λ - n₁ * Real.sin Λ
+
+  pythagoras : along * along + across * across ≡ n₁ * n₁ + n₂ * n₂
+  unfolding along across
+  pythagoras = by_real (ap (λ (x : ℝ). (n₁ * n₁ + n₂ * n₂) * x) (Real.sin-sq-add-cos-sq Λ)) (reify reals) tt
+
+  -- The longitude is an algebraic angle if both coordinates in the plane of the equator are algebraic.
+  longitude : 𝟘 < n₁ * n₁ + n₂ * n₂ → RAlg along → RAlg across → Angle Λ
+  unfolding along across
+  longitude p a d =
+      let q = n₁ * n₁ + n₂ * n₂ in
+      let hq : RAlg q = real_add (real_mul h₁ h₁) (real_mul h₂ h₂) in
+      let C = Real.cos Λ in let S = Real.sin Λ in
+      let one = Real.sin-sq-add-cos-sq Λ in
+      let eC : (n₁ * along + n₂ * across) / q ≡ C = ap (λ (x : ℝ). x / q) {x = n₁ * along + n₂ * across} {y = C * q} (by_ring (reify terms) tt) ∙ mul-div_cancel_right₀ C (ne_of_gt p) in
+      let eS : (n₂ * along - n₁ * across) / q ≡ S = ap (λ (x : ℝ). x / q) {x = n₂ * along - n₁ * across} {y = S * q} (by_ring (reify terms) tt) ∙ mul-div_cancel_right₀ S (ne_of_gt p) in
+      angle_of (subst RAlg eC (real_div (real_add (real_mul h₁ a) (real_mul h₂ d)) hq)) (subst RAlg eS (real_div (real_sub (real_mul h₂ a) (real_mul h₁ d)) hq))
+
+  height : Real.cos φ * along ≡ - (n₃ * Real.sin φ)
+  unfolding along OnCircle
+  height = by_real on (reify reals) tt
+
+  mod _ {α : ℝ} (hα : Angle α) (sα : Real.sin α ≢ 𝟘) (cα : Real.cos α ≢ 𝟘) (n0 : 𝟘 < n₁ * n₁ + n₂ * n₂ + n₃ * n₃) (touch : Touches n₁ n₂ n₃ φ Λ α) where
+    slanted : Real.cos φ * Real.sin α * across ≡ - (n₃ * Real.cos α)
+    unfolding across Touches
+    slanted =
+        let h : Real.cos φ * (n₁ * Real.cos Λ + n₂ * Real.sin Λ) ≡ - (n₃ * Real.sin φ) = unfold along in height in
+        by_real （ ap (λ (x : ℝ). Real.cos φ * x) touch ， ap (λ (x : ℝ). Real.cos α * Real.sin φ * x) h
+                ， ap (λ (x : ℝ). n₃ * Real.cos α * x) (Real.sin-sq-add-cos-sq φ) ） (reify reals) tt
+
+    -- cos φ = |sin α₀ / sin α|, by Clairaut's relation.
+    clairaut : Real.cos φ * Real.cos φ * (Real.sin α * Real.sin α * (n₁ * n₁ + n₂ * n₂ + n₃ * n₃)) ≡ n₃ * n₃
+    clairaut =
+        let c = Real.cos φ in let s = Real.sin φ in let σ = Real.sin α in let κ = Real.cos α in
+        by_real （ ap (λ (x : ℝ). c * c * σ * σ * x) pythagoras ， ap (λ (x : ℝ). σ * σ * (x * x)) height ， ap (λ (x : ℝ). x * x) slanted
+                ， ap (λ (x : ℝ). n₃ * n₃ * σ * σ * x) (Real.sin-sq-add-cos-sq φ) ， ap (λ (x : ℝ). n₃ * n₃ * x) (Real.sin-sq-add-cos-sq α) ） (reify reals) tt
+
+    touching_point : Angle φ × Angle Λ
+    touching_point =
+        let c = Real.cos φ in let σ = Real.sin α in let κ = Real.cos α in
+        let N = n₁ * n₁ + n₂ * n₂ + n₃ * n₃ in
+        let nc = ne_of_gt cp in let nN = ne_of_gt n0 in
+        let hN : RAlg N = real_add (real_add (real_mul h₁ h₁) (real_mul h₂ h₂)) (real_mul h₃ h₃) in
+        let hσ = alg_sin hα in let hκ = alg_cos hα in
+        let ec : n₃ * n₃ / (σ * σ * N) ≡ c * c = ap (λ (x : ℝ). x / (σ * σ * N)) (sym clairaut) ∙ mul-div_cancel_right₀ (c * c) (mul-ne-zero (mul-ne-zero sα sα) nN) in
+        let hc : RAlg c = real_square_root (subst RAlg ec (real_div (real_mul h₃ h₃) (real_mul (real_mul hσ hσ) hN))) in
+        let aφ = angle_by_cos hc in
+        let n3 : n₃ ≢ 𝟘 = λ e. mul-ne-zero (mul-ne-zero nc nc) (mul-ne-zero (mul-ne-zero sα sα) nN) (clairaut ∙ ap (λ (x : ℝ). x * x) e ∙ zero-mul 𝟘) in
+        let ha : RAlg along =
+              subst RAlg (ap (λ (x : ℝ). x / c) (sym height ∙ mul_comm c along) ∙ mul-div_cancel_right₀ along nc) (real_div (real_neg (real_mul h₃ (alg_sin aφ))) hc) in
+        let hd : RAlg across =
+              subst RAlg (ap (λ (x : ℝ). x / (c * σ)) (sym slanted ∙ mul_comm (c * σ) across) ∙ mul-div_cancel_right₀ across (mul-ne-zero nc sα)) (real_div (real_neg (real_mul h₃ hκ)) (real_mul hc hσ)) in
+        let nd : across ≢ 𝟘 = λ e. mul-ne-zero n3 cα (by_real （ slanted ， ap (λ (x : ℝ). c * σ * x) e ） (reify reals) tt) in
+        let p : 𝟘 < n₁ * n₁ + n₂ * n₂ = by_real （ pythagoras ， sq-pos_of_ne-zero nd ， square along ） (reify reals) tt in
+        (aφ, longitude p ha hd)
+
+  -- If one of tan φ and exp(i Λ) is algebraic, so is the other, unless the circle is a meridian or the equator.
+  mod _ (n3 : n₃ ≢ 𝟘) (p : 𝟘 < n₁ * n₁ + n₂ * n₂) where
+    tangent_height : along ≡ - (n₃ * Real.tan φ)
+    tangent_height =
+        let c = Real.cos φ in let nc = ne_of_gt cp in
+        mul_left_cancel₀ nc (height ∙ sym (ap (λ (x : ℝ). c * - (n₃ * x)) (Real.tan-eq-sin-div-cos φ) ∙ field_simp (in_field ℝ ⨾ nc) (reify terms) found tt))
+
+    by_tan : RAlg (Real.tan φ) → Angle φ
+    by_tan h =
+        let c = Real.cos φ in let t = Real.tan φ in let nc = ne_of_gt cp in
+        let e : c * t ≡ Real.sin φ = ap (λ (x : ℝ). c * x) (Real.tan-eq-sin-div-cos φ) ∙ field_simp (in_field ℝ ⨾ nc) (reify terms) found tt in
+        let P0 : 𝟘 < 𝟙 + t * t = by_real (square t) (reify reals) tt in
+        let q : c * c * (𝟙 + t * t) ≡ 𝟙 = by_real （ ap (λ (x : ℝ). x * x) e ， Real.sin-sq-add-cos-sq φ ） (reify reals) tt in
+        angle_by_cos (real_square_root (subst RAlg (ap (λ (x : ℝ). x / (𝟙 + t * t)) (sym q) ∙ mul-div_cancel_right₀ (c * c) (ne_of_gt P0)) (real_div real_one (real_add real_one (real_mul h h)))))
+
+    by_longitude : Angle Λ → Angle φ
+    by_longitude hΛ =
+        let ha : RAlg along = unfold along in real_add (real_mul h₁ (alg_cos hΛ)) (real_mul h₂ (alg_sin hΛ)) in
+        let e : - along / n₃ ≡ Real.tan φ = ap (λ (x : ℝ). - x / n₃) tangent_height ∙ field_simp (in_field ℝ ⨾ n3) (reify terms) found tt in
+        by_tan (subst RAlg e (real_div (real_neg ha) h₃))
+
+    by_tangent : RAlg (Real.tan φ) → Angle φ × Angle Λ
+    by_tangent ht =
+        let ha : RAlg along = subst RAlg (sym tangent_height) (real_neg (real_mul h₃ ht)) in
+        let e : n₁ * n₁ + n₂ * n₂ - along * along ≡ across * across = by_real pythagoras (reify reals) tt in
+        let hd : RAlg across = real_square_root (subst RAlg e (real_sub (real_add (real_mul h₁ h₁) (real_mul h₂ h₂)) (real_mul ha ha))) in
+        (by_tan ht, longitude p ha hd)
+
+-- The squared eccentricity f (2 - f) is less than 1, and it is algebraic if f is.
+e2_less : {f : ℝ} → f < 𝟙 → f * (# 2 - f) < 𝟙
+e2_less {f} h = by_real (let q : 𝟘 < 𝟙 - f = by_real h (reify reals) tt in q ✕ q) (reify reals) tt
+
+e2_alg : {f : ℝ} → RAlg f → RAlg (f * (# 2 - f))
+e2_alg h = real_mul h (real_sub real_two h)
+
+-- Theorem 12 (a). The point (φ, lo) lies on the loxodrome through (φ₀, lo₀) with the bearing αr if the equation holds for one integer k.
+pub loxodrome_point : Baker → {f αr φ₀ lo₀ : ℝ} → f < 𝟙 → RAlg f → Angle αr → Real.sin αr ≢ 𝟘 → Real.cos αr ≢ 𝟘 → - (π / # 2) < φ₀ → φ₀ < π / # 2 → Angle φ₀ → Angle lo₀
+    → (φ lo : ℝ) (k : ℤ) → - (π / # 2) < φ → φ < π / # 2
+    → Real.cos αr * (lo + # 2 * π * ℤ↑ k - lo₀) ≡ Real.sin αr * (isometric (f * (# 2 - f)) φ - isometric (f * (# 2 - f)) φ₀)
+    → Angle φ → Angle lo → φ ≡ φ₀ × lo + # 2 * π * ℤ↑ k ≡ lo₀
+loxodrome_point B {f} {αr} {φ₀} {lo₀} f1 hf hr nS nC l₀ u₀ a₀ b₀ φ lo k l u line a b =
+    let e = only_start B (e2_less f1) (e2_alg hf) hr nS nC l₀ u₀ a₀ b₀ φ (lo + # 2 * π * ℤ↑ k) l u line a (angle_turns k b) in
+    let z : Real.cos αr * (lo + # 2 * π * ℤ↑ k - lo₀) ≡ Real.cos αr * 𝟘 = line ∙ by_real (ap (λ (x : ℝ). Real.sin αr * isometric (f * (# 2 - f)) x) e) (reify reals) tt in
+    (e, by_real (mul_left_cancel₀ nC z) (reify reals) tt)
+
+-- Theorem 12 (b). On the sphere, a great circle with an algebraic normal vector touches the loxodrome at P_r only.
+pub contact : Baker → {αr φ₀ lo₀ n₁ n₂ n₃ : ℝ} → Angle αr → Real.sin αr ≢ 𝟘 → Real.cos αr ≢ 𝟘 → - (π / # 2) < φ₀ → φ₀ < π / # 2 → Angle φ₀ → Angle lo₀
+    → RAlg n₁ → RAlg n₂ → RAlg n₃ → 𝟘 < n₁ * n₁ + n₂ * n₂ + n₃ * n₃
+    → (φ Λ : ℝ) → - (π / # 2) < φ → φ < π / # 2 → Real.cos αr * (Λ - lo₀) ≡ Real.sin αr * (isometric 𝟘 φ - isometric 𝟘 φ₀)
+    → OnCircle n₁ n₂ n₃ φ Λ → Touches n₁ n₂ n₃ φ Λ αr → φ ≡ φ₀ × Λ ≡ lo₀
+contact B {αr} {φ₀} {lo₀} hr nS nC l₀ u₀ a₀ b₀ h₁ h₂ h₃ n0 φ Λ l u line on touch =
+    let t = touching_point h₁ h₂ h₃ (c0 l u) on hr nS nC n0 touch in
+    let e = only_start B zero-lt-one (subst RAlg (let q : 𝟙 - 𝟙 ≡ 𝟘 = by_real tt (reify reals) tt in q) (real_sub real_one real_one)) hr nS nC l₀ u₀ a₀ b₀ φ Λ l u line t.0 t.1 in
+    let z : Real.cos αr * (Λ - lo₀) ≡ Real.cos αr * 𝟘 = line ∙ by_real (ap (λ (x : ℝ). Real.sin αr * isometric 𝟘 x) e) (reify reals) tt in
+    (e, by_real (mul_left_cancel₀ nC z) (reify reals) tt)
+
+pub transcendental_crossing : Baker → {αr φ₀ lo₀ n₁ n₂ n₃ : ℝ} → Angle αr → Real.sin αr ≢ 𝟘 → Real.cos αr ≢ 𝟘 → - (π / # 2) < φ₀ → φ₀ < π / # 2 → Angle φ₀ → Angle lo₀
+    → RAlg n₁ → RAlg n₂ → RAlg n₃ → n₃ ≢ 𝟘 → 𝟘 < n₁ * n₁ + n₂ * n₂
+    → (φ Λ : ℝ) → - (π / # 2) < φ → φ < π / # 2 → Real.cos αr * (Λ - lo₀) ≡ Real.sin αr * (isometric 𝟘 φ - isometric 𝟘 φ₀)
+    → OnCircle n₁ n₂ n₃ φ Λ → φ ≢ φ₀ → ¬ RAlg (Real.tan φ) × ¬ Angle Λ
+transcendental_crossing B hr nS nC l₀ u₀ a₀ b₀ h₁ h₂ h₃ n3 p φ Λ l u line on other =
+    let z = subst RAlg (let q : 𝟙 - 𝟙 ≡ 𝟘 = by_real tt (reify reals) tt in q) (real_sub real_one real_one) in
+    let only = only_start B zero-lt-one z hr nS nC l₀ u₀ a₀ b₀ φ Λ l u line in
+    ( (λ h. let t = by_tangent h₁ h₂ h₃ (c0 l u) on n3 p h in other (only t.0 t.1))
+    , (λ h. other (only (by_longitude h₁ h₂ h₃ (c0 l u) on n3 p h) h)))
+
+-- The great circle through two algebraic points, and through an algebraic point with an algebraic azimuth, has an algebraic normal vector.
+-- It is the cross product of the two points, or of the point and the direction there.
+unfoldable pub x₁ : (φ Λ : ℝ) → ℝ
+x₁ φ Λ = Real.cos φ * Real.cos Λ
+
+unfoldable pub x₂ : (φ Λ : ℝ) → ℝ
+x₂ φ Λ = Real.cos φ * Real.sin Λ
+
+unfoldable pub x₃ : ℝ → ℝ
+x₃ φ = Real.sin φ
+
+pub circle_by_points : {φ Λ φ' Λ' : ℝ} → Angle φ → Angle Λ → Angle φ' → Angle Λ'
+    → let n₁ = x₂ φ Λ * x₃ φ' - x₃ φ * x₂ φ' Λ' in let n₂ = x₃ φ * x₁ φ' Λ' - x₁ φ Λ * x₃ φ' in let n₃ = x₁ φ Λ * x₂ φ' Λ' - x₂ φ Λ * x₁ φ' Λ' in
+      RAlg n₁ × RAlg n₂ × RAlg n₃ × OnCircle n₁ n₂ n₃ φ Λ × OnCircle n₁ n₂ n₃ φ' Λ'
+unfolding x₁ x₂ x₃ OnCircle
+circle_by_points a b c d =
+    let x = real_mul (alg_cos a) (alg_cos b) in let y = real_mul (alg_cos a) (alg_sin b) in let z = alg_sin a in
+    let x' = real_mul (alg_cos c) (alg_cos d) in let y' = real_mul (alg_cos c) (alg_sin d) in let z' = alg_sin c in
+    ( real_sub (real_mul y z') (real_mul z y'), real_sub (real_mul z x') (real_mul x z'), real_sub (real_mul x y') (real_mul y x')
+    , by_ring (reify terms) tt, by_ring (reify terms) tt)
+
+-- The direction with the azimuth α at (φ, Λ) is sin α (- sin Λ, cos Λ, 0) + cos α (- sin φ cos Λ, - sin φ sin Λ, cos φ).
+unfoldable pub t₁ : (φ Λ α : ℝ) → ℝ
+t₁ φ Λ α = - (Real.sin α * Real.sin Λ) - Real.cos α * (Real.sin φ * Real.cos Λ)
+
+unfoldable pub t₂ : (φ Λ α : ℝ) → ℝ
+t₂ φ Λ α = Real.sin α * Real.cos Λ - Real.cos α * (Real.sin φ * Real.sin Λ)
+
+unfoldable pub t₃ : (φ α : ℝ) → ℝ
+t₃ φ α = Real.cos α * Real.cos φ
+
+lagrange : (x y z t u v : ℝ) → (y * v - z * u) * (y * v - z * u) + (z * t - x * v) * (z * t - x * v) + (x * u - y * t) * (x * u - y * t)
+    ≡ (x * x + y * y + z * z) * (t * t + u * u + v * v) - (x * t + y * u + z * v) * (x * t + y * u + z * v)
+lagrange x y z t u v = by_ring (reify terms) tt
+
+unit_place : (φ Λ : ℝ) → Real.cos φ * Real.cos Λ * (Real.cos φ * Real.cos Λ) + Real.cos φ * Real.sin Λ * (Real.cos φ * Real.sin Λ) + Real.sin φ * Real.sin φ ≡ 𝟙
+unit_place φ Λ = by_real （ ap (λ (x : ℝ). Real.cos φ * Real.cos φ * x) (Real.sin-sq-add-cos-sq Λ) ， Real.sin-sq-add-cos-sq φ ） (reify reals) tt
+
+unit_direction : (φ Λ α : ℝ) → t₁ φ Λ α * t₁ φ Λ α + t₂ φ Λ α * t₂ φ Λ α + t₃ φ α * t₃ φ α ≡ 𝟙
+unfolding t₁ t₂ t₃
+unit_direction φ Λ α =
+    by_real （ ap (λ (x : ℝ). (Real.sin α * Real.sin α + Real.cos α * Real.cos α * (Real.sin φ * Real.sin φ)) * x) (Real.sin-sq-add-cos-sq Λ)
+            ， ap (λ (x : ℝ). Real.cos α * Real.cos α * x) (Real.sin-sq-add-cos-sq φ) ， Real.sin-sq-add-cos-sq α ） (reify reals) tt
+
+at_right_angles : (φ Λ α : ℝ) → Real.cos φ * Real.cos Λ * t₁ φ Λ α + Real.cos φ * Real.sin Λ * t₂ φ Λ α + Real.sin φ * t₃ φ α ≡ 𝟘
+unfolding t₁ t₂ t₃
+at_right_angles φ Λ α = by_real (ap (λ (x : ℝ). Real.cos φ * Real.cos α * Real.sin φ * x) (Real.sin-sq-add-cos-sq Λ)) (reify reals) tt
+
+pub circle_by_azimuth : {φ Λ α : ℝ} → Angle φ → Angle Λ → Angle α
+    → let n₁ = x₂ φ Λ * t₃ φ α - x₃ φ * t₂ φ Λ α in let n₂ = x₃ φ * t₁ φ Λ α - x₁ φ Λ * t₃ φ α in let n₃ = x₁ φ Λ * t₂ φ Λ α - x₂ φ Λ * t₁ φ Λ α in
+      RAlg n₁ × RAlg n₂ × RAlg n₃ × OnCircle n₁ n₂ n₃ φ Λ × Touches n₁ n₂ n₃ φ Λ α × n₁ * n₁ + n₂ * n₂ + n₃ * n₃ ≡ 𝟙
+unfolding x₁ x₂ x₃ t₁ t₂ t₃ OnCircle Touches
+circle_by_azimuth {φ} {Λ} {α} a b c =
+    let x = real_mul (alg_cos a) (alg_cos b) in let y = real_mul (alg_cos a) (alg_sin b) in let z = alg_sin a in
+    let t = real_sub (real_neg (real_mul (alg_sin c) (alg_sin b))) (real_mul (alg_cos c) (real_mul (alg_sin a) (alg_cos b))) in
+    let u = real_sub (real_mul (alg_sin c) (alg_cos b)) (real_mul (alg_cos c) (real_mul (alg_sin a) (alg_sin b))) in
+    let v = real_mul (alg_cos c) (alg_cos a) in
+    ( real_sub (real_mul y v) (real_mul z u), real_sub (real_mul z t) (real_mul x v), real_sub (real_mul x u) (real_mul y t)
+    , by_ring (reify terms) tt, by_ring (reify terms) tt
+    , lagrange (Real.cos φ * Real.cos Λ) (Real.cos φ * Real.sin Λ) (Real.sin φ) (t₁ φ Λ α) (t₂ φ Λ α) (t₃ φ α)
+        ∙ ap₂ (λ (x y : ℝ). x - y * y) (ap₂ (λ (x y : ℝ). x * y) (unit_place φ Λ) (unit_direction φ Λ α)) (at_right_angles φ Λ α) ∙ by_real tt (reify reals) tt)
+
+-- Corollary 13. The tangent of the bearing between two places with rational degrees is transcendental, and the bearing is not a rational
+-- number of degrees, unless the loxodrome is a meridian or a parallel.
+bearing_angle : {α : ℝ} → Real.cos α ≢ 𝟘 → RAlg (Real.tan α) → Angle α
+bearing_angle {α} n h =
+    let c = Real.cos α in let t = Real.tan α in
+    let e : c * t ≡ Real.sin α = ap (λ (x : ℝ). c * x) (Real.tan-eq-sin-div-cos α) ∙ field_simp (in_field ℝ ⨾ n) (reify terms) found tt in
+    let P0 : 𝟘 < 𝟙 + t * t = by_real (square t) (reify reals) tt in
+    let q : c * c * (𝟙 + t * t) ≡ 𝟙 = by_real （ ap (λ (x : ℝ). x * x) e ， Real.sin-sq-add-cos-sq α ） (reify reals) tt in
+    angle_by_cos (real_square_root (subst RAlg (ap (λ (x : ℝ). x / (𝟙 + t * t)) (sym q) ∙ mul-div_cancel_right₀ (c * c) (ne_of_gt P0)) (real_div real_one (real_add real_one (real_mul h h)))))
+
+pub bearing : Baker → {f : ℝ} → f < 𝟙 → RAlg f → (p q p' q' : ℚ)
+    → let φ = ℚ↑ p * π / # 180 in let lo = ℚ↑ q * π / # 180 in let φ' = ℚ↑ p' * π / # 180 in let lo' = ℚ↑ q' * π / # 180 in
+      - (π / # 2) < φ → φ < π / # 2 → - (π / # 2) < φ' → φ' < π / # 2 → φ ≢ φ'
+    → (αr : ℝ) (k : ℤ) → Real.sin αr ≢ 𝟘 → Real.cos αr ≢ 𝟘
+    → Real.cos αr * (lo' + # 2 * π * ℤ↑ k - lo) ≡ Real.sin αr * (isometric (f * (# 2 - f)) φ' - isometric (f * (# 2 - f)) φ)
+    → ¬ RAlg (Real.tan αr) × ((r : ℚ) → αr ≢ ℚ↑ r * π / # 180)
+bearing B f1 hf p q p' q' l u l' u' n αr k nS nC line =
+    let no : Angle αr → ⊥ = λ a.
+          n (sym (loxodrome_point B f1 hf a nS nC l u (angle_degrees p) (angle_degrees q) _ _ k l' u' line (angle_degrees p') (angle_degrees q')).0) in
+    ((λ h. no (bearing_angle nC h)), (λ r e. no (subst Angle (sym e) (angle_degrees r))))

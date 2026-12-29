@@ -1,0 +1,224 @@
+-- The arc σ between the two points and S = sin α₀ = β² sin ω / sin σ as functions of the longitude difference ω, with four derivatives of S.
+-- With c = cot σ and t = 1 / sin σ we have σ' = S, c' = - S t² and t' = - S c t.
+from crossings.Chord use root_le
+from crossings.Latitudes use Inside, Latitudes, cosine_low, cosine_top, product_top
+from crossings.Turn use d_cosine, d_ex, d_ey, flip_cosine, flip_ex, flip_ey, inside, xy
+unfoldable from crossings.Turn use cosine, ex, ey
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Defs use mul-inv_cancel₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs-eq-zero, abs_nonneg, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use inv-pos, mul-pos
+from mathlib.Algebra.Order.GroupWithZero.Defs use le_of_mul-le-mul_left
+from mathlib.Algebra.Order.Ring.Abs use abs-mul-abs_self
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use lt-or-ge
+from mathlib.Order.Defs.PartialOrder use le_antisymm, le_of_lt, ne_of_gt, ne_of_lt
+from mathlib.Prelude.Base use -◌, ap, ap₂, or_elim, refl, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌⁻¹, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, field_simp, found, in_field, terms, ◌✕◌, ◌⨾◌
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add, const-sub, neg, sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Inv.HasDerivAt use inv
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, mul
+  pub from mathlib.Analysis.SpecialFunctions.Sqrt.HasDerivAt use sqrt
+mod Real where
+  pub from mathlib.Analysis.Real.Sqrt.Real use mul_self_sqrt, sqrt-pos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use sin-pos_of_pos_of_lt-pi
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse.Real use arccos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.InverseDeriv.Real use HasDerivAt-arccos
+
+-- body
+unfoldable pub sine : Latitudes → ℝ → ℝ
+sine P ω = √ (𝟙 - cosine P ω * cosine P ω)
+
+unfoldable pub arc : Latitudes → ℝ → ℝ
+arc P ω = Real.arccos (cosine P ω)
+
+unfoldable pub cosec : Latitudes → ℝ → ℝ
+cosec P ω = (sine P ω) ⁻¹
+
+unfoldable pub cotan : Latitudes → ℝ → ℝ
+cotan P ω = cosine P ω * cosec P ω
+
+unfoldable pub S₀ : Latitudes → ℝ → ℝ
+S₀ P ω = ex P ω * cosec P ω
+
+unfoldable pub S₁ : Latitudes → ℝ → ℝ
+S₁ P ω = ey P ω * cosec P ω - S₀ P ω * S₀ P ω * cotan P ω
+
+unfoldable pub S₂ : Latitudes → ℝ → ℝ
+S₂ P ω = - (S₀ P ω * (𝟙 - S₀ P ω * S₀ P ω)) - # 3 * (S₀ P ω * S₁ P ω * cotan P ω)
+
+unfoldable pub S₃ : Latitudes → ℝ → ℝ
+S₃ P ω = - (S₁ P ω * (𝟙 - # 3 * (S₀ P ω * S₀ P ω))) - # 3 * ((S₁ P ω * S₁ P ω + S₀ P ω * S₂ P ω) * cotan P ω) + # 3 * (S₀ P ω * S₀ P ω * S₁ P ω * (cosec P ω * cosec P ω))
+
+unfoldable pub S₄ : Latitudes → ℝ → ℝ
+S₄ P ω = - (S₂ P ω * (𝟙 - # 3 * (S₀ P ω * S₀ P ω))) + # 6 * (S₀ P ω * S₁ P ω * S₁ P ω) - # 3 * ((# 3 * (S₁ P ω * S₂ P ω) + S₀ P ω * S₃ P ω) * cotan P ω)
+    + (# 9 * (S₀ P ω * S₁ P ω * S₁ P ω) + # 6 * (S₀ P ω * S₀ P ω * S₂ P ω)) * (cosec P ω * cosec P ω)
+    - # 6 * (S₀ P ω * S₀ P ω * S₀ P ω * S₁ P ω * cotan P ω * (cosec P ω * cosec P ω))
+
+mod _ (P : Latitudes) {ω : ℝ} (o : Inside P (cosine P ω)) where
+  low : - 𝟙 < cosine P ω
+  low = cosine_low P o
+
+  top : cosine P ω < 𝟙
+  top = cosine_top P o
+
+  under : 𝟘 < 𝟙 - cosine P ω * cosine P ω
+  under = by_real ((let j : 𝟘 < 𝟙 - cosine P ω = by_real top (reify reals) tt in j) ✕ (let j : 𝟘 < 𝟙 + cosine P ω = by_real low (reify reals) tt in j)) (reify reals) tt
+
+  pub sine_pos : 𝟘 < sine P ω
+  unfolding sine
+  sine_pos = Real.sqrt-pos.1 under
+
+  pub sine_sq : sine P ω * sine P ω ≡ 𝟙 - cosine P ω * cosine P ω
+  unfolding sine
+  sine_sq = Real.mul_self_sqrt (le_of_lt under)
+
+  pub cosec_pos : 𝟘 < cosec P ω
+  unfolding cosec
+  cosec_pos = inv-pos.1 sine_pos
+
+  pub cosec_is : sine P ω * cosec P ω ≡ 𝟙
+  unfolding cosec
+  cosec_is = mul-inv_cancel₀ (ne_of_gt sine_pos)
+
+  -- t² = 1 + c²
+  pub cosec_sq : cosec P ω * cosec P ω ≡ 𝟙 + cotan P ω * cotan P ω
+  unfolding cotan
+  cosec_sq = by_real （ sine_sq ✕ (let j : 𝟘 ≤ cosec P ω * cosec P ω = by_real tt (reify reals) tt in j) ， ap₂ (λ (x y : ℝ). x * y) cosec_is cosec_is ） (reify reals) tt
+
+  pub d_sine : HasDerivAt (sine P) (cosine P ω * ex P ω * cosec P ω) ω
+  unfolding sine cosec
+  d_sine =
+      let C = cosine P ω in let w = √ (𝟙 - C * C) in let wn : w ≢ 𝟘 = ne_of_gt sine_pos in let x = ex P ω in
+      HasDerivAt.congr_deriv (HasDerivAt.sqrt (HasDerivAt.const-sub 𝟙 (HasDerivAt.mul (d_cosine P ω) (d_cosine P ω))) (ne_of_gt under))
+        (let q : - (- x * C + C * - x) / (# 2 * w) ≡ C * x * w ⁻¹ = field_simp (in_field ℝ ⨾ wn) (reify terms) found tt in q)
+
+  pub d_cosec : HasDerivAt (cosec P) (- (S₀ P ω * cotan P ω * cosec P ω)) ω
+  unfolding S₀ cotan
+  d_cosec =
+      let C = cosine P ω in let w = sine P ω in let wn : w ≢ 𝟘 = ne_of_gt sine_pos in let x = ex P ω in
+      unfold cosec in (HasDerivAt.congr_deriv (HasDerivAt.inv d_sine wn)
+        (let q : - (C * x * w ⁻¹) / w ^ₙ 2 ≡ - (x * w ⁻¹ * (C * w ⁻¹) * w ⁻¹) = field_simp (in_field ℝ ⨾ wn) (reify terms) found tt in unfold cosec in q))
+
+  pub d_cotan : HasDerivAt (cotan P) (- (S₀ P ω * (cosec P ω * cosec P ω))) ω
+  unfolding cotan S₀
+  d_cotan =
+      let C = cosine P ω in let k = cosec P ω in
+      HasDerivAt.congr_deriv (HasDerivAt.mul (d_cosine P ω) d_cosec)
+        (by_real (ap (λ (r : ℝ). r * S₀ P ω) cosec_sq) (reify reals) tt)
+
+  pub d_S₀ : HasDerivAt (S₀ P) (S₁ P ω) ω
+  unfolding S₀ S₁
+  d_S₀ = HasDerivAt.congr_deriv (HasDerivAt.mul (d_ex P ω) d_cosec) (unfold S₀ in (by_real tt (reify reals) tt))
+
+  pub d_S₁ : HasDerivAt (S₁ P) (S₂ P ω) ω
+  unfolding S₁ S₂
+  d_S₁ =
+      let y = ey P ω in let k = cosec P ω in let c = cotan P ω in let S = S₀ P ω in
+      let e : ex P ω * k ≡ S = unfold S₀ in refl in
+      let r : HasDerivAt (λ (v : ℝ). ey P v * cosec P v - S₀ P v * S₀ P v * cotan P v)
+              (- ex P ω * k + y * - (S * c * k) - ((S₁ P ω * S + S * S₁ P ω) * c + S * S * - (S * (k * k)))) ω =
+            HasDerivAt.sub (HasDerivAt.mul (d_ey P ω) d_cosec) (HasDerivAt.mul (HasDerivAt.mul d_S₀ d_S₀) d_cotan) in
+      let v : - ex P ω * k + y * - (S * c * k) - ((S₁ P ω * S + S * S₁ P ω) * c + S * S * - (S * (k * k))) ≡ - (S * (𝟙 - S * S)) - # 3 * (S * S₁ P ω * c) =
+            by_real （ e ， (let q : S₁ P ω ≡ y * k - S * S * c = unfold S₁ in refl in ap (λ (r : ℝ). r * (S * c)) q) ， ap (λ (r : ℝ). r * (S * S * S)) cosec_sq ） (reify reals) tt in
+      HasDerivAt.congr_deriv r v
+
+  pub d_S₂ : HasDerivAt (S₂ P) (S₃ P ω) ω
+  unfolding S₂ S₃
+  d_S₂ = HasDerivAt.congr_deriv
+      (HasDerivAt.sub (HasDerivAt.neg (HasDerivAt.mul d_S₀ (HasDerivAt.const-sub 𝟙 (HasDerivAt.mul d_S₀ d_S₀)))) (HasDerivAt.const-mul (# 3) (HasDerivAt.mul (HasDerivAt.mul d_S₀ d_S₁) d_cotan)))
+      (by_real tt (reify reals) tt)
+
+  pub d_S₃ : HasDerivAt (S₃ P) (S₄ P ω) ω
+  unfolding S₃ S₄
+  d_S₃ = HasDerivAt.congr_deriv
+      (HasDerivAt.add (HasDerivAt.sub (HasDerivAt.neg (HasDerivAt.mul d_S₁ (HasDerivAt.const-sub 𝟙 (HasDerivAt.const-mul (# 3) (HasDerivAt.mul d_S₀ d_S₀)))))
+          (HasDerivAt.const-mul (# 3) (HasDerivAt.mul (HasDerivAt.add (HasDerivAt.mul d_S₁ d_S₁) (HasDerivAt.mul d_S₀ d_S₂)) d_cotan)))
+        (HasDerivAt.const-mul (# 3) (HasDerivAt.mul (HasDerivAt.mul (HasDerivAt.mul d_S₀ d_S₀) d_S₁) (HasDerivAt.mul d_cosec d_cosec))))
+      (by_real tt (reify reals) tt)
+
+  pub d_arc : HasDerivAt (arc P) (S₀ P ω) ω
+  unfolding arc S₀ cosec sine
+  d_arc =
+      let C = cosine P ω in
+      let e : √ (𝟙 - C ^ₙ 2) ≡ √ (𝟙 - C * C) = ap (λ (r : ℝ). √ (𝟙 - r)) (let q : C ^ₙ 2 ≡ C * C = by_ring (reify terms) tt in q) in
+      let w = √ (𝟙 - C * C) in let wn : w ≢ 𝟘 = ne_of_gt sine_pos in let x = ex P ω in
+      HasDerivAt.congr_deriv (HasDerivAt.comp ω {h₂ = Real.arccos} (Real.HasDerivAt-arccos (ne_of_gt low) (ne_of_lt top)) (d_cosine P ω))
+        (ap (λ (r : ℝ). - (𝟙 / r) * - x) e ∙ (let q : - (𝟙 / w) * - x ≡ x * w ⁻¹ = field_simp (in_field ℝ ⨾ wn) (reify terms) found tt in q))
+
+  -- x = S sin σ
+  pub ex_is : S₀ P ω * sine P ω ≡ ex P ω
+  unfolding S₀
+  ex_is = by_real (ap (λ (r : ℝ). r * ex P ω) cosec_is) (reify reals) tt
+
+  -- S ≤ β, because S² = β² sin α₁ sin α₂.
+  pub S_sq : S₀ P ω * S₀ P ω ≤ P.β * P.β
+  S_sq =
+      let β = P.β in let b0 = P.β0 in let C = cosine P ω in let y = ey P ω in let n = sine P ω in let S = S₀ P ω in let p = P.s * P.t in
+      let m : 𝟘 ≤ 𝟙 - β * β = by_real （ product_top P ， abs_nonneg p ） (reify reals) tt in
+      let pp : p * p ≤ (𝟙 - β * β) * (𝟙 - β * β) = by_real （ abs-mul-abs_self p ， (let j : 𝟘 ≤ 𝟙 - β * β - ∣ p ∣ = by_real (product_top P) (reify reals) tt in j) ✕ (let j : 𝟘 ≤ 𝟙 - β * β + ∣ p ∣ = by_real （ m ， abs_nonneg p ） (reify reals) tt in j) ） (reify reals) tt in
+      let w0 : 𝟘 < β * β = by_real (b0 ✕ b0) (reify reals) tt in
+      let Cy : C ≡ p + y = unfold cosine ey in refl in
+      let T : ℝ = β * β * (𝟙 - C * C) - (β * β * (β * β) - y * y) in
+      let t0 : 𝟘 ≤ T = or_elim (lt-or-ge (β * β) 𝟙)
+            (λ l. le_of_mul-le-mul_left {a = 𝟙 - β * β}
+              (by_real （ ap (λ (r : ℝ). (𝟙 - β * β) * (β * β) * (r * r)) Cy ， (let j : 𝟘 ≤ ((𝟙 - β * β) * y - p * (β * β)) * ((𝟙 - β * β) * y - p * (β * β)) = by_real tt (reify reals) tt in j) ，
+                  (let j : 𝟘 ≤ (𝟙 - β * β) * (𝟙 - β * β) - p * p = by_real pp (reify reals) tt in j) ✕ le_of_lt w0 ） (reify reals) tt) (by_real l (reify reals) tt))
+            (λ g. let e1 : β * β ≡ 𝟙 = le_antisymm (by_real m (reify reals) tt) g in let p0 : p ≡ 𝟘 = abs-eq-zero.0 (le_antisymm (by_real （ product_top P ， e1 ） (reify reals) tt) (abs_nonneg p)) in
+              let c1 : C ≡ y = by_real （ Cy ， p0 ） (reify reals) tt in by_real （ e1 ， ap₂ (λ (u v : ℝ). u * (𝟙 - v * v)) e1 c1 ， ap₂ (λ (u v : ℝ). u * v) e1 e1 ） (reify reals) tt) in
+      let k : n * n * (S * S) ≤ n * n * (β * β) =
+            by_real （ ap₂ (λ (u v : ℝ). u * v) (ex_is) (ex_is) ， xy P ω ， ap (λ (r : ℝ). β * β * r) sine_sq ， t0 ） (reify reals) tt in
+      le_of_mul-le-mul_left k (mul-pos sine_pos sine_pos)
+
+  pub S_top : S₀ P ω ≤ P.β
+  S_top = root_le (S₀ P ω) P.β (le_of_lt P.β0) S_sq
+
+pub S_pos : (P : Latitudes) {ω : ℝ} → 𝟘 < ω → ω < π → 𝟘 < S₀ P ω
+unfolding S₀ ex
+S_pos P a b = by_real (P.β0 ✕ P.β0 ✕ Real.sin-pos_of_pos_of_lt-pi a b ✕ cosec_pos P (inside P a b)) (reify reals) tt
+
+-- The values on the other side of ω = π.
+mod _ (P : Latitudes) (ω : ℝ) where
+  pub flip_sine : sine P (# 2 * π - ω) ≡ sine P ω
+  unfolding sine
+  flip_sine = ap (λ (c : ℝ). √ (𝟙 - c * c)) (flip_cosine P ω)
+
+  pub flip_arc : arc P (# 2 * π - ω) ≡ arc P ω
+  unfolding arc
+  flip_arc = ap Real.arccos (flip_cosine P ω)
+
+  pub flip_cosec : cosec P (# 2 * π - ω) ≡ cosec P ω
+  unfolding cosec
+  flip_cosec = ap (λ (r : ℝ). r ⁻¹) flip_sine
+
+  pub flip_cotan : cotan P (# 2 * π - ω) ≡ cotan P ω
+  unfolding cotan
+  flip_cotan = ap₂ (λ (x y : ℝ). x * y) (flip_cosine P ω) flip_cosec
+
+  pub flip_S₀ : S₀ P (# 2 * π - ω) ≡ - S₀ P ω
+  unfolding S₀
+  flip_S₀ = ap₂ (λ (x y : ℝ). x * y) (flip_ex P ω) flip_cosec ∙ by_real tt (reify reals) tt
+
+  pub flip_S₁ : S₁ P (# 2 * π - ω) ≡ S₁ P ω
+  unfolding S₁
+  flip_S₁ =
+      ap₂ (λ (x y : ℝ). x * y - S₀ P (# 2 * π - ω) * S₀ P (# 2 * π - ω) * cotan P (# 2 * π - ω)) (flip_ey P ω) flip_cosec
+        ∙ ap₂ (λ (x y : ℝ). ey P ω * cosec P ω - x * x * y) flip_S₀ flip_cotan ∙ by_real tt (reify reals) tt
+
+  pub flip_S₂ : S₂ P (# 2 * π - ω) ≡ - S₂ P ω
+  unfolding S₂
+  flip_S₂ =
+      let c = cotan P (# 2 * π - ω) in
+      ap₂ (λ (x y : ℝ). - (x * (𝟙 - x * x)) - # 3 * (x * y * c)) flip_S₀ flip_S₁
+        ∙ ap (λ (c : ℝ). - (- S₀ P ω * (𝟙 - - S₀ P ω * - S₀ P ω)) - # 3 * (- S₀ P ω * S₁ P ω * c)) flip_cotan ∙ by_real tt (reify reals) tt

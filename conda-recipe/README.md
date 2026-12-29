@@ -8,19 +8,19 @@ package (`noarch: python`, single runtime dependency `numpy >=2.0`, `python >=3.
 
 ## Submitting to `conda-forge/staged-recipes`
 
-1. Publish the target release (e.g. `v0.9.0`) to PyPI so the source distribution
+1. Publish the target release (e.g. `v1.0.0`) to PyPI so the source distribution
    `dromic-<version>.tar.gz` is live.
 2. Fetch the SHA-256 digest of the PyPI sdist:
 
    ```bash
-   curl -sL https://pypi.org/packages/source/d/dromic/dromic-0.9.0.tar.gz | sha256sum
+   curl -sL https://pypi.org/packages/source/d/dromic/dromic-1.0.0.tar.gz | sha256sum
    ```
 
    Or on Windows PowerShell:
 
    ```powershell
-   Invoke-WebRequest -Uri https://pypi.org/packages/source/d/dromic/dromic-0.9.0.tar.gz -OutFile dromic-0.9.0.tar.gz
-   (Get-FileHash dromic-0.9.0.tar.gz -Algorithm SHA256).Hash.ToLowerInvariant()
+   Invoke-WebRequest -Uri https://pypi.org/packages/source/d/dromic/dromic-1.0.0.tar.gz -OutFile dromic-1.0.0.tar.gz
+   (Get-FileHash dromic-1.0.0.tar.gz -Algorithm SHA256).Hash.ToLowerInvariant()
    ```
 
 3. Replace `REPLACE_WITH_PYPI_SDIST_SHA256` (and `version`, if needed) in `meta.yaml` or

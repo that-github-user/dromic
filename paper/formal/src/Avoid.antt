@@ -1,0 +1,87 @@
+-- The values of ξ at the holes. They form a countable set, and every point can be continued along every path that avoids them.
+from crossings.Geom use Disc, Geom, Pt
+from crossings.Reached use Value, shifted
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Field.Basic use one-div-le-one-div_of_le
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos
+from mathlib.Analysis.Normed.Group.Basic use norm-pos_iff
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use Set, set_of
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use ne_of_gt
+from mathlib.Prelude.Base use El, by_em, obtain, obtain₂, prf, refl, subst, sym, unbox, ∃, ∃₂, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌∈◌, ◌≡◌, ⟪◌⟫, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, field_simp, found, in_field, terms, ◌⨾◌
+from std.Path use subst₂
+mod Complex where
+  pub from mathlib.Analysis.Complex.Exponential.Complex use exp
+mod Real where
+  pub from mathlib.Analysis.SpecialFunctions.Log.Basic.Real use exp-log, log, log-pos
+mod Set where
+  pub from mathlib.Data.Set.Operations.Set use mem-of_pred-eq
+
+-- body
+mod _ (S : Geom) where
+  -- ζ is a value of ξ at the center of a hole.
+  unfoldable pub Bad : Set ℂ
+  Bad = set_of λ (ζ : ℂ). ⟪ (∃₂ λ (i : S.Gap.carrier) (x : ℂ). 𝟘 < ‖ x ‖ × ‖ x ‖ < 𝟙 × Value S (S.χ i x) (ζ + S.E i x)) ⟫
+
+  pub is_bad : {ζ : ℂ} (i : S.Gap.carrier) (x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < 𝟙 → Value S (S.χ i x) (ζ + S.E i x) → ζ ∈ Bad
+  unfolding Bad
+  is_bad {ζ} i x x0 x1 v =
+      subst El (sym (Set.mem-of_pred-eq {x = ζ} {p = λ (ζ : ℂ). ⟪ (∃₂ λ (i : S.Gap.carrier) (x : ℂ). 𝟘 < ‖ x ‖ × ‖ x ‖ < 𝟙 × Value S (S.χ i x) (ζ + S.E i x)) ⟫})) (prf ∣ (i, ∣ (x, (x0, x1, v)) ∣₁) ∣₁)
+
+  pub of_bad : {ζ : ℂ} → ζ ∈ Bad → ∃₂ λ (i : S.Gap.carrier) (x : ℂ). 𝟘 < ‖ x ‖ × ‖ x ‖ < 𝟙 × Value S (S.χ i x) (ζ + S.E i x)
+  unfolding Bad
+  of_bad {ζ} m = unbox (subst El (Set.mem-of_pred-eq {x = ζ} {p = λ (ζ : ℂ). ⟪ (∃₂ λ (i : S.Gap.carrier) (x : ℂ). 𝟘 < ‖ x ‖ × ‖ x ‖ < 𝟙 × Value S (S.χ i x) (ζ + S.E i x)) ⟫}) m)
+
+  pub bad_shifted : {p : Pt} {ξ w ζ : ℂ} → Value S p ξ → Value S p (ξ + w) → ζ ∈ Bad → ζ + w ∈ Bad
+  bad_shifted {w = w} {ζ} v v' m =
+      obtain₂ (of_bad m) λ i x h.
+        is_bad i x h.0 h.1 (subst (Value S (S.χ i x)) (let e = S.E i x in let q : ζ + e + w ≡ ζ + w + e = by_ring (reify terms) tt in q) (shifted S v v' h.2))
+
+  -- y is no point of a hole with a coordinate below δ.
+  unfoldable pub Clear : ℝ → Pt → Type 0
+  Clear δ y = (i : S.Gap.carrier) (x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < δ → S.χ i x ≡ y → ⊥
+
+  disc_radius : {Ω : ℂ → Pt} {s : ℂ} (δ : ℝ) → Disc S.Y S.Sec Ω s
+      → ∃₂ λ (K δ' : ℝ). 𝟘 < δ' × ((x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < δ' → 𝟘 < K × (Clear δ (Ω x) → ∃ λ (f : ℂ → Pt). S.Sec f (𝟙 / K) (Ω x)))
+  disc_radius {Ω} {s} δ D =
+      let b = ‖ s ‖ in
+      let b0 : 𝟘 < b = norm-pos_iff.1 D.fast in
+      let L = Real.log (# 2) in
+      let L0 : 𝟘 < L = Real.log-pos (by_real tt (reify reals) tt) in
+      let nb : b ≢ 𝟘 = ne_of_gt b0 in let nL : L ≢ 𝟘 = ne_of_gt L0 in
+      let e : 𝟙 / (b / L) * b ≡ L = field_simp (in_field ℝ ⨾ nb ⨾ nL) (reify terms) found tt in
+      ∣ (b / L, ∣ (𝟙, (by_real tt (reify reals) tt, λ x x0 x1.
+          (div-pos b0 L0, λ _. ∣ ((λ h. Ω (x * Complex.exp (h * s))),
+            D.flow x (𝟙 / (b / L)) x0 (rw (e, Real.exp-log (let q : 𝟘 {α = ℝ} < # 2 = by_real tt (reify reals) tt in q)) (by_real x1 (reify reals) tt))) ∣₁))) ∣₁) ∣₁
+
+  -- Away from the holes all points have sections with a common radius.
+  pub uniform : (δ : ℝ) → 𝟘 < δ → ∃ λ (ε : ℝ). 𝟘 < ε × ((y : Pt) → y ∈ S.Y → Clear δ y → ∃ λ (f : ℂ → Pt). S.Sec f ε y)
+  unfolding Clear
+  uniform δ δ0 =
+      obtain (S.cover (λ K y. 𝟘 < K × (Clear δ y → ∃ λ (f : ℂ → Pt). S.Sec f (𝟙 / K) y))
+        (λ K K' p l h.
+          let k0 = h.0 in
+          let k0' : 𝟘 < K' = by_real （ k0 ， l ） (reify reals) tt in
+          (k0', λ c. obtain (h.1 c) λ f F. ∣ (f, S.less F (one-div-le-one-div_of_le k0 l)) ∣₁))
+        (λ y m. obtain₂ (S.box y m) λ ε f h. obtain (h.2 (ε / # 2) (by_real h.0 (reify reals) tt)) λ δ' hδ'.
+          let e0 = h.0 in let ne : ε ≢ 𝟘 = ne_of_gt e0 in
+          let q : 𝟙 / (# 2 / ε) ≡ ε / # 2 = field_simp (in_field ℝ ⨾ ne) (reify terms) found tt in
+          ∣ (# 2 / ε, ∣ (δ', (hδ'.0, λ z mz c.
+              (div-pos (by_real tt (reify reals) tt) e0, λ _.
+                obtain (hδ'.1 z mz c) λ a ha.
+                  ∣ ((λ k. f (a + k)), subst₂ (S.Sec (λ k. f (a + k))) (sym q) ha.2 (S.less (S.shift a h.1 ha.1) (by_real ha.0 (reify reals) tt))) ∣₁))) ∣₁) ∣₁)
+        (λ i. ∣ (𝟙, ∣ (δ, (δ0, λ x x0 xd. (by_real tt (reify reals) tt, λ c. absurd (c i x x0 xd refl)))) ∣₁) ∣₁)
+        (λ P. disc_radius δ (S.disc P))
+        (λ n. disc_radius δ (S.end n))) λ K hK.
+        by_em (𝟘 < K)
+          (λ k0. ∣ (𝟙 / K, (div-pos (by_real tt (reify reals) tt) k0, λ y m c. (hK y m).1 c)) ∣₁)
+          λ n. ∣ (𝟙, (by_real tt (reify reals) tt, λ y m c. absurd (n (hK y m).0))) ∣₁

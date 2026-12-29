@@ -1,0 +1,68 @@
+-- An arc that meets the equator only at its first point is not longer than half a revolution.
+unfoldable from crossings.Rotor use c
+unfoldable from crossings.Twopoints use b, q
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_of_nonneg, abs_of_nonpos, ∣◌∣
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use le_total, lt-or-ge
+from mathlib.Order.Defs.PartialOrder use le_of_lt
+from mathlib.Prelude.Base use -◌, ap, by_em, obtain, or_elim, or_inl, or_inr, sym, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use ◌✕◌
+from mathlib.SolverAdapter.Steps.Sets use out_subset
+from mathlib.Topology.Defs.Filter use ContinuousAt, ContinuousOn
+from mathlib.Topology.Order.IntermediateValue use intermediate_value-Icc
+mod ContinuousAt where
+  pub from mathlib.Topology.Algebra.Group.Defs.ContinuousAt use neg
+  pub from mathlib.Topology.ContinuousOn.ContinuousAt use continuous_within_at
+mod ContinuousOn where
+  pub from mathlib.Topology.Defs.Filter.ContinuousOn use fold
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use sin, sin-neg
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use pi-pos, sin-add-pi, sin-pos_of_pos_of_lt-pi
+mod Set where
+  pub from mathlib.Data.Set.Operations.Set use mem-image
+  pub from mathlib.Order.Interval.Set.Defs.Set use Icc, mem-Icc
+
+-- body
+-- If φ(s) lies on the equator only for s = 0 and perhaps for s = 1, then φ(1) ≤ φ(0) + π.
+over : (φ : ℝ → ℝ) → ((s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → ContinuousAt φ s) → Real.sin (φ 𝟘) ≡ 𝟘 → ((s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → Real.sin (φ s) ≡ 𝟘 → s ≡ 𝟘 ∨₁ s ≡ 𝟙) → φ 𝟙 ≤ φ 𝟘 + π
+over φ c z only =
+    let pos = Real.pi-pos in let l : 𝟘 {α = ℝ} ≤ 𝟙 = by_real tt (reify reals) tt in
+    or_elim (lt-or-ge (φ 𝟘 + π) (φ 𝟙))
+      (λ h.
+        let cont : ContinuousOn φ (Set.Icc 𝟘 𝟙) = ContinuousOn.fold λ s m. let i = Set.mem-Icc.0 m in ContinuousAt.continuous_within_at (c s i.0 i.1) in
+        obtain ((Set.mem-image _ _ _).0 (out_subset (intermediate_value-Icc l cont) (φ 𝟘 + π) (Set.mem-Icc.1 (by_real pos (reify reals) tt, le_of_lt h)))) λ s m.
+          let i = Set.mem-Icc.0 m.0 in
+          let e : Real.sin (φ s) ≡ 𝟘 = ap Real.sin m.1 ∙ Real.sin-add-pi (φ 𝟘) ∙ by_real z (reify reals) tt in
+          or_elim (only s i.0 i.1 e)
+            (λ k. by_real （ sym m.1 ， ap φ k ， pos ） (reify reals) tt)
+            (λ k. by_real （ sym m.1 ， ap φ k ， h ） (reify reals) tt))
+      (λ h. h)
+
+pub half_turn : (φ : ℝ → ℝ) → ((s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → ContinuousAt φ s) → Real.sin (φ 𝟘) ≡ 𝟘 → ((s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → Real.sin (φ s) ≡ 𝟘 → s ≡ 𝟘 ∨₁ s ≡ 𝟙) → ∣ φ 𝟙 - φ 𝟘 ∣ ≤ π
+half_turn φ c z only =
+    let a = over φ c z only in
+    let n : (x : ℝ) → Real.sin x ≡ 𝟘 → Real.sin (- x) ≡ 𝟘 = λ x h. Real.sin-neg x ∙ by_real h (reify reals) tt in
+    let b = over (λ s. - φ s) (λ s p q. ContinuousAt.neg (c s p q)) (n _ z) (λ s p q h. only s p q (ap Real.sin (let u : φ s ≡ - (- φ s) = by_real tt (reify reals) tt in u) ∙ n _ h)) in
+    by_real （ a ， b ） (reify reals) tt
+
+-- sin(s τ) = 0 with 0 < |τ| ≤ π and 0 ≤ s ≤ 1 only for s = 0 and s = 1
+pub only_ends : (τ : ℝ) → τ ≢ 𝟘 → ∣ τ ∣ ≤ π → (s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → Real.sin (s * τ) ≡ 𝟘 → s ≡ 𝟘 ∨₁ s ≡ 𝟙
+only_ends τ n b s p q h =
+    let T = ∣ τ ∣ in let T0 : 𝟘 < T = by_real n (reify reals) tt in
+    let z : Real.sin (s * T) ≡ 𝟘 =
+          or_elim (le_total 𝟘 τ)
+            (λ k. ap (λ (x : ℝ). Real.sin (s * x)) (abs_of_nonneg k) ∙ h)
+            (λ k. ap Real.sin (let u : s * T ≡ - (s * τ) = by_real (abs_of_nonpos k) (reify reals) tt in u) ∙ Real.sin-neg (s * τ) ∙ by_real h (reify reals) tt) in
+    by_em (s ≡ 𝟘) (λ k. or_inl k) λ k.
+      by_em (s ≡ 𝟙) (λ l. or_inr l) λ l.
+        let s0 : 𝟘 < s = by_real （ p ， k ） (reify reals) tt in
+        let s1 : 𝟘 < 𝟙 - s = by_real （ q ， l ） (reify reals) tt in
+        let u : 𝟘 < s * T = by_real (s0 ✕ T0) (reify reals) tt in
+        let v : s * T < π = by_real （ s1 ✕ T0 ， b ） (reify reals) tt in
+        let w = Real.sin-pos_of_pos_of_lt-pi u v in by_real （ w ， z ） (reify reals) tt

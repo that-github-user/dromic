@@ -91,15 +91,21 @@ pub(crate) fn dsinc_from_cs(y1: f64, x1: f64, y2: f64, x2: f64, delta: f64) -> f
 
 #[inline(always)]
 fn lam12_rad(lo1: f64, lo2: f64) -> f64 {
+    lon12_deg(lo1, lo2) * DEG2RAD
+}
+
+/// The difference of two finite longitudes in degrees, from -180 to 180.
+#[inline(always)]
+pub(crate) fn lon12_deg(lo1: f64, lo2: f64) -> f64 {
     if lo1 == lo2 {
         return 0.0;
     }
     if lo1.abs() <= 180.0 && lo2.abs() <= 180.0 {
         let d = lo2 - lo1;
         if d > -180.0 && d < 180.0 {
-            return d * DEG2RAD;
+            return d;
         }
-        return ang_diff_prereduced(lo1, lo2, -lo1, lo2) * DEG2RAD;
+        return ang_diff_prereduced(lo1, lo2, -lo1, lo2);
     }
     let a = if lo1.abs() <= 180.0 {
         -lo1
@@ -111,7 +117,7 @@ fn lam12_rad(lo1: f64, lo2: f64) -> f64 {
     } else {
         rem360_ieee(lo2)
     };
-    ang_diff_prereduced(lo1, lo2, a, b) * DEG2RAD
+    ang_diff_prereduced(lo1, lo2, a, b)
 }
 
 // ---------------------------------------------------------------------------

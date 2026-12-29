@@ -1,0 +1,441 @@
+{
+ "points_per_quarter_turn": 32,
+ "range_of_lines": "three half revolutions on both sides",
+ "not_compared_within_m_of_an_end": 0.001,
+ "largest_difference_across_the_curves_m": 1e-06,
+ "deliberate_mistakes": [
+  {
+   "family": "lines",
+   "mistake": "moved by a millimeter",
+   "pairs": 1000,
+   "noticed": 1000
+  },
+  {
+   "family": "lines",
+   "mistake": "both lengths zero",
+   "pairs": 1000,
+   "noticed": 1000
+  },
+  {
+   "family": "lines",
+   "mistake": "half of both lengths",
+   "pairs": 1000,
+   "noticed": 1000
+  },
+  {
+   "family": "lines",
+   "mistake": "the next crossing instead",
+   "pairs": 1000,
+   "noticed": 1000
+  },
+  {
+   "family": "lines in whole degrees",
+   "mistake": "moved by a millimeter",
+   "pairs": 985,
+   "noticed": 985
+  },
+  {
+   "family": "lines in whole degrees",
+   "mistake": "both lengths zero",
+   "pairs": 985,
+   "noticed": 985
+  },
+  {
+   "family": "lines in whole degrees",
+   "mistake": "half of both lengths",
+   "pairs": 985,
+   "noticed": 985
+  },
+  {
+   "family": "lines in whole degrees",
+   "mistake": "the next crossing instead",
+   "pairs": 985,
+   "noticed": 985
+  },
+  {
+   "family": "segments of all sizes",
+   "mistake": "moved by a millimeter",
+   "pairs": 243,
+   "noticed": 243
+  },
+  {
+   "family": "segments of all sizes",
+   "mistake": "both lengths zero",
+   "pairs": 243,
+   "noticed": 243
+  },
+  {
+   "family": "segments of all sizes",
+   "mistake": "half of both lengths",
+   "pairs": 243,
+   "noticed": 243
+  },
+  {
+   "family": "segments of all sizes",
+   "mistake": "one crossing left out",
+   "pairs": 243,
+   "noticed": 243
+  },
+  {
+   "family": "segments of all sizes",
+   "mistake": "one crossing twice",
+   "pairs": 243,
+   "noticed": 243
+  },
+  {
+   "family": "segments across the equator",
+   "mistake": "moved by a millimeter",
+   "pairs": 645,
+   "noticed": 645
+  },
+  {
+   "family": "segments across the equator",
+   "mistake": "both lengths zero",
+   "pairs": 645,
+   "noticed": 645
+  },
+  {
+   "family": "segments across the equator",
+   "mistake": "half of both lengths",
+   "pairs": 645,
+   "noticed": 645
+  },
+  {
+   "family": "segments across the equator",
+   "mistake": "one crossing left out",
+   "pairs": 645,
+   "noticed": 645
+  },
+  {
+   "family": "segments across the equator",
+   "mistake": "one crossing twice",
+   "pairs": 645,
+   "noticed": 645
+  },
+  {
+   "family": "ranges",
+   "mistake": "moved by a millimeter",
+   "pairs": 147,
+   "noticed": 147
+  },
+  {
+   "family": "ranges",
+   "mistake": "both lengths zero",
+   "pairs": 147,
+   "noticed": 147
+  },
+  {
+   "family": "ranges",
+   "mistake": "half of both lengths",
+   "pairs": 147,
+   "noticed": 147
+  },
+  {
+   "family": "ranges",
+   "mistake": "one crossing left out",
+   "pairs": 147,
+   "noticed": 147
+  },
+  {
+   "family": "ranges",
+   "mistake": "one crossing twice",
+   "pairs": 147,
+   "noticed": 147
+  },
+  {
+   "family": "lines along a meridian",
+   "mistake": "moved by a millimeter",
+   "pairs": 1000,
+   "noticed": 1000
+  },
+  {
+   "family": "lines along a meridian",
+   "mistake": "both lengths zero",
+   "pairs": 1000,
+   "noticed": 1000
+  },
+  {
+   "family": "lines along a meridian",
+   "mistake": "half of both lengths",
+   "pairs": 1000,
+   "noticed": 1000
+  },
+  {
+   "family": "lines along a meridian",
+   "mistake": "the next crossing instead",
+   "pairs": 1000,
+   "noticed": 1000
+  }
+ ],
+ "rows": [
+  {
+   "family": "lines",
+   "ellipsoid": "WGS84",
+   "solver": "rust",
+   "pairs": 399611,
+   "crossings": 399611,
+   "not_oblique": 0,
+   "left_out": 389,
+   "repeated": 10,
+   "wrong": 0,
+   "largest": 4.3601317202992574e-07,
+   "with_0_1_2_3": [
+    0,
+    399611,
+    0,
+    0
+   ],
+   "seconds": 901.4
+  },
+  {
+   "family": "lines in whole degrees",
+   "ellipsoid": "WGS84",
+   "solver": "rust",
+   "pairs": 196697,
+   "crossings": 196697,
+   "not_oblique": 3303,
+   "left_out": 0,
+   "repeated": 2,
+   "wrong": 0,
+   "largest": 3.7911940409261104e-08,
+   "with_0_1_2_3": [
+    0,
+    196697,
+    0,
+    0
+   ],
+   "seconds": 455.2
+  },
+  {
+   "family": "segments of all sizes",
+   "ellipsoid": "WGS84",
+   "solver": "rust",
+   "pairs": 199993,
+   "crossings": 46317,
+   "not_oblique": 7,
+   "left_out": 0,
+   "repeated": 0,
+   "wrong": 0,
+   "largest": 9.896596337815688e-09,
+   "with_0_1_2_3": [
+    153678,
+    46313,
+    2,
+    0
+   ],
+   "seconds": 99.6
+  },
+  {
+   "family": "segments across the equator",
+   "ellipsoid": "WGS84",
+   "solver": "rust",
+   "pairs": 200000,
+   "crossings": 193618,
+   "not_oblique": 0,
+   "left_out": 0,
+   "repeated": 0,
+   "wrong": 0,
+   "largest": 4.050420084105069e-08,
+   "with_0_1_2_3": [
+    73157,
+    76971,
+    32969,
+    16903
+   ],
+   "seconds": 142.9
+  },
+  {
+   "family": "ranges",
+   "ellipsoid": "WGS84",
+   "solver": "rust",
+   "pairs": 49987,
+   "crossings": 173268,
+   "not_oblique": 0,
+   "left_out": 13,
+   "repeated": 8,
+   "wrong": 0,
+   "largest": 9.960341065005154e-08,
+   "with_0_1_2_3": [
+    14631,
+    22454,
+    3692,
+    9210
+   ],
+   "seconds": 68.7
+  },
+  {
+   "family": "lines",
+   "ellipsoid": "sphere",
+   "solver": "rust",
+   "pairs": 19983,
+   "crossings": 19983,
+   "not_oblique": 0,
+   "left_out": 17,
+   "repeated": 1,
+   "wrong": 0,
+   "largest": 1.4945736918668916e-07,
+   "with_0_1_2_3": [
+    0,
+    19983,
+    0,
+    0
+   ],
+   "seconds": 45.4
+  },
+  {
+   "family": "lines",
+   "ellipsoid": "f = 0.01",
+   "solver": "rust",
+   "pairs": 19981,
+   "crossings": 19981,
+   "not_oblique": 0,
+   "left_out": 19,
+   "repeated": 0,
+   "wrong": 0,
+   "largest": 1.5123383319549557e-07,
+   "with_0_1_2_3": [
+    0,
+    19981,
+    0,
+    0
+   ],
+   "seconds": 44.6
+  },
+  {
+   "family": "lines",
+   "ellipsoid": "f = -0.01",
+   "solver": "rust",
+   "pairs": 19980,
+   "crossings": 19980,
+   "not_oblique": 0,
+   "left_out": 20,
+   "repeated": 0,
+   "wrong": 0,
+   "largest": 8.036652555160773e-08,
+   "with_0_1_2_3": [
+    0,
+    19980,
+    0,
+    0
+   ],
+   "seconds": 44.6
+  },
+  {
+   "family": "segments across the equator",
+   "ellipsoid": "sphere",
+   "solver": "rust",
+   "pairs": 20000,
+   "crossings": 19499,
+   "not_oblique": 0,
+   "left_out": 0,
+   "repeated": 0,
+   "wrong": 0,
+   "largest": 1.595370340283076e-08,
+   "with_0_1_2_3": [
+    7264,
+    7702,
+    3305,
+    1729
+   ],
+   "seconds": 14.5
+  },
+  {
+   "family": "segments across the equator",
+   "ellipsoid": "f = 0.01",
+   "solver": "rust",
+   "pairs": 20000,
+   "crossings": 19247,
+   "not_oblique": 0,
+   "left_out": 0,
+   "repeated": 0,
+   "wrong": 0,
+   "largest": 3.565478015361825e-08,
+   "with_0_1_2_3": [
+    7373,
+    7681,
+    3272,
+    1674
+   ],
+   "seconds": 14.5
+  },
+  {
+   "family": "segments across the equator",
+   "ellipsoid": "f = -0.01",
+   "solver": "rust",
+   "pairs": 20000,
+   "crossings": 19694,
+   "not_oblique": 0,
+   "left_out": 0,
+   "repeated": 0,
+   "wrong": 0,
+   "largest": 3.4990600556698445e-08,
+   "with_0_1_2_3": [
+    7189,
+    7686,
+    3367,
+    1758
+   ],
+   "seconds": 14.4
+  },
+  {
+   "family": "lines",
+   "ellipsoid": "WGS84",
+   "solver": "numpy",
+   "pairs": 19986,
+   "crossings": 19986,
+   "not_oblique": 0,
+   "left_out": 14,
+   "repeated": 1,
+   "wrong": 0,
+   "largest": 5.576830681225509e-08,
+   "with_0_1_2_3": [
+    0,
+    19986,
+    0,
+    0
+   ],
+   "seconds": 55.9
+  },
+  {
+   "family": "segments across the equator",
+   "ellipsoid": "WGS84",
+   "solver": "numpy",
+   "pairs": 10000,
+   "crossings": 9810,
+   "not_oblique": 0,
+   "left_out": 0,
+   "repeated": 0,
+   "wrong": 0,
+   "largest": 1.8338555056659705e-08,
+   "with_0_1_2_3": [
+    3655,
+    3764,
+    1697,
+    884
+   ],
+   "seconds": 13.4
+  },
+  {
+   "family": "lines along a meridian",
+   "ellipsoid": "WGS84",
+   "solver": "rust",
+   "pairs": 20000,
+   "crossings": 20000,
+   "not_oblique": 0,
+   "left_out": 0,
+   "repeated": 0,
+   "wrong": 0,
+   "largest": 2.176543020191758e-08,
+   "with_0_1_2_3": [
+    0,
+    20000,
+    0,
+    0
+   ],
+   "seconds": 19.9
+  }
+ ],
+ "pairs": 1216218,
+ "repeated": 22,
+ "wrong": 0
+}

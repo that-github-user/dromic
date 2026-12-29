@@ -1,0 +1,159 @@
+-- The ellipsoid of revolution in terms of the latitude φ. The number a is the equatorial semi-axis and e2 the squared eccentricity.
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos, mul-pos
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use ∫⟨◌⋯◌⟩
+from mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus use interval_integral-integral-HasDerivAt_right
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Order.Interval.Set.UnorderedInterval use ⟦⟦◌，◌⟧⟧
+from mathlib.Prelude.Base use -◌, ap, ap₂, or_elim, sym, ∃, ◌*◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Search.Analysis use continuity
+from mathlib.SolverAdapter.Steps.Sets use in_subset
+from mathlib.Topology.Defs.Basic use Continuous
+from mathlib.Topology.Defs.Filter use ContinuousOn
+mod Continuous where
+  pub from mathlib.Topology.Continuous.Continuous use const
+  pub from mathlib.Topology.ContinuousOn.Continuous use continuous_on
+mod ContinuousOn where
+  pub from mathlib.MeasureTheory.Integral.IntegrableOn.ContinuousOn use strongly_measurable_at_filter
+  pub from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.ContinuousOn use interval_integrable
+  pub from mathlib.Topology.Algebra.GroupWithZero.ContinuousOn use div
+  pub from mathlib.Topology.ContinuousOn.ContinuousOn use continuous_at, mono
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use const-sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, const
+  pub from mathlib.Analysis.Calculus.Deriv.Inv.HasDerivAt use div
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, mul
+  pub from mathlib.Analysis.Calculus.Deriv.Pow.HasDerivAt use pow
+  pub from mathlib.Analysis.SpecialFunctions.Sqrt.HasDerivAt use sqrt
+mod IsOpen where
+  pub from mathlib.Topology.Neighborhoods.IsOpen use mem-nhds
+  pub from mathlib.Topology.Order.OrderClosed.IsOpen use ioo
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin, sin-sq-add-cos-sq
+  pub from mathlib.Analysis.Real.Sqrt.Real use mul_self_sqrt, sqrt-pos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use cos-pos_of_mem-Ioo, pi-pos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv.Real use HasDerivAt-cos, HasDerivAt-sin
+mod Set where
+  pub from mathlib.Order.Interval.Set.Defs.Set use Ioo, mem-Ioo
+  pub from mathlib.Order.Interval.Set.UnorderedInterval.Set use mem-u_icc
+
+-- body
+-- 1 - e² sin² φ.
+unfoldable pub under : (e2 φ : ℝ) → ℝ
+under e2 φ = 𝟙 - e2 * Real.sin φ ^ₙ 2
+
+-- The radius of a parallel, a cos β.
+unfoldable pub parallel : (a e2 φ : ℝ) → ℝ
+parallel a e2 φ = a * Real.cos φ / √ (under e2 φ)
+
+-- The length of the meridian per radian of latitude, μ'(φ).
+unfoldable pub meridional : (a e2 φ : ℝ) → ℝ
+meridional a e2 φ = a * (𝟙 - e2) / (under e2 φ * √ (under e2 φ))
+
+-- The Gaussian curvature.
+unfoldable pub curvature : (a e2 φ : ℝ) → ℝ
+curvature a e2 φ = under e2 φ ^ₙ 2 / (a ^ₙ 2 * (𝟙 - e2))
+
+mod _ {e2 : ℝ} (he : e2 < 𝟙) (φ : ℝ) where
+  pub under_pos : 𝟘 < under e2 φ
+  unfolding under
+  under_pos =
+      let s : 𝟘 ≤ Real.sin φ ^ₙ 2 = by_real (square (Real.sin φ)) (reify reals) tt in
+      by_real （ he ， s ， square (Real.cos φ) ， Real.sin-sq-add-cos-sq φ ， (let g : 𝟘 ≤ 𝟙 - e2 = by_real he (reify reals) tt in g) ✕ s ） (reify reals) tt
+
+  pub root_pos : 𝟘 < √ (under e2 φ)
+  root_pos = Real.sqrt-pos.1 under_pos
+
+  root_sq : √ (under e2 φ) * √ (under e2 φ) ≡ under e2 φ
+  root_sq = Real.mul_self_sqrt (le_of_lt under_pos)
+
+  mod _ {a : ℝ} (ha : 𝟘 < a) where
+    pub parallel_pos : 𝟘 < Real.cos φ → 𝟘 < parallel a e2 φ
+    unfolding parallel
+    parallel_pos c = div-pos (mul-pos ha c) root_pos
+
+    pub meridional_pos : 𝟘 < meridional a e2 φ
+    unfolding meridional
+    meridional_pos = div-pos (mul-pos ha (by_real he (reify reals) tt)) (mul-pos under_pos root_pos)
+
+    -- The curvature is cos φ / (μ'(φ) a cos β).
+    pub curvature_eq : 𝟘 < Real.cos φ → curvature a e2 φ ≡ Real.cos φ / (meridional a e2 φ * parallel a e2 φ)
+    unfolding curvature meridional parallel
+    curvature_eq c =
+        let u = under e2 φ in let r = √ (under e2 φ) in let g = 𝟙 - e2 in
+        let nu : u ≢ 𝟘 = ne_of_gt under_pos in
+        let nr : r ≢ 𝟘 = ne_of_gt root_pos in
+        let ng : g ≢ 𝟘 = ne_of_gt (by_real he (reify reals) tt) in
+        let e : r * r ≡ u = root_sq in
+        let k : Real.cos φ / (a * g / (u * r) * (a * Real.cos φ / r)) ≡ u * (r * r) / (a ^ₙ 2 * g) =
+              field_simp (in_field ℝ ⨾ nu ⨾ nr ⨾ ng ⨾ ne_of_gt ha ⨾ ne_of_gt c) (reify terms) found tt in
+        ap (λ (x : ℝ). x / (a ^ₙ 2 * g)) {x = u ^ₙ 2} {y = u * (r * r)} (by_real (ap (λ (x : ℝ). u * x) e) (reify reals) tt) ∙ sym k
+
+  -- The radius of the parallel decreases at the rate μ'(φ) sin φ.
+  pub d_parallel : (a : ℝ) → HasDerivAt (parallel a e2) (- (meridional a e2 φ * Real.sin φ)) φ
+  unfolding parallel meridional
+  d_parallel a =
+      let u = under e2 φ in let r = √ (under e2 φ) in let S = Real.sin φ in let C = Real.cos φ in
+      let nu : u ≢ 𝟘 = ne_of_gt under_pos in
+      let nr : r ≢ 𝟘 = ne_of_gt root_pos in
+      let du : HasDerivAt (under e2) (𝟘 - e2 * (# 2 * S * C)) φ =
+            unfold under in
+            HasDerivAt.congr_deriv (HasDerivAt.const-sub 𝟙 (HasDerivAt.const-mul e2 (HasDerivAt.pow (Real.HasDerivAt-sin φ) 2))) (by_real tt (reify reals) tt) in
+      let dr = HasDerivAt.sqrt du nu in
+      let h = HasDerivAt.div (HasDerivAt.const-mul a (Real.HasDerivAt-cos φ)) dr nr in
+      let e : r * r ≡ u = root_sq in
+      let e' : u ≡ 𝟙 - e2 * (S * S) = unfold under in by_ring (reify terms) tt in
+      let k : (a * - S * r - a * C * ((𝟘 - e2 * (# 2 * S * C)) / (# 2 * r))) / r ^ₙ 2 ≡ - (a * S * (r * r - e2 * (C * C))) / (r * r * r) =
+            field_simp (in_field ℝ ⨾ nr) (reify terms) found tt in
+      let m : r * r - e2 * (C * C) ≡ 𝟙 - e2 = by_real （ e ， e' ， ap (λ (x : ℝ). e2 * x) (Real.sin-sq-add-cos-sq φ) ） (reify reals) tt in
+      HasDerivAt.congr_deriv h
+        (k ∙ ap₂ (λ (x y : ℝ). - (a * S * x) / (y * r)) m e ∙ field_simp (in_field ℝ ⨾ nr ⨾ nu) (reify terms) found tt)
+
+-- The length of the meridian per radian is a differentiable function of the latitude.
+pub d_meridional : (a : ℝ) {e2 : ℝ} → e2 < 𝟙 → (φ : ℝ) → ∃ λ (r : ℝ). HasDerivAt (meridional a e2) r φ
+unfolding meridional under
+d_meridional a {e2} he φ =
+    let du = HasDerivAt.const-sub 𝟙 (HasDerivAt.const-mul e2 (HasDerivAt.pow (Real.HasDerivAt-sin φ) 2)) in
+    let nu = ne_of_gt (unfold under in under_pos he φ) in
+    let dr = HasDerivAt.sqrt du nu in
+    let nr = ne_of_gt (unfold under in root_pos he φ) in
+    ∣ (_, HasDerivAt.div (HasDerivAt.const φ (a * (𝟙 - e2))) (HasDerivAt.mul du dr) (mul-ne-zero nu nr)) ∣₁
+
+-- The isometric latitude, by its rate μ'(φ) / (a cos β), which does not depend on a.
+unfoldable pub isometric : (e2 φ : ℝ) → ℝ
+isometric e2 φ = ∫⟨ 𝟘 ⋯ φ ⟩ λ (t : ℝ). (𝟙 - e2) / (under e2 t * Real.cos t)
+
+pub rate_of_isometric : {a e2 φ : ℝ} → e2 < 𝟙 → 𝟘 < a → 𝟘 < Real.cos φ → meridional a e2 φ / parallel a e2 φ ≡ (𝟙 - e2) / (under e2 φ * Real.cos φ)
+unfolding meridional parallel
+rate_of_isometric {a} {e2} {φ} he ha c =
+    field_simp (in_field ℝ ⨾ ne_of_gt (under_pos he φ) ⨾ ne_of_gt (root_pos he φ) ⨾ ne_of_gt ha ⨾ ne_of_gt c) (reify terms) found tt
+
+pub d_isometric : {e2 φ : ℝ} → e2 < 𝟙 → - (π / # 2) < φ → φ < π / # 2 → HasDerivAt (isometric e2) ((𝟙 - e2) / (under e2 φ * Real.cos φ)) φ
+unfolding isometric
+d_isometric {e2} {φ} he a b =
+    let k = λ (t : ℝ). (𝟙 - e2) / (under e2 t * Real.cos t) in
+    let I = Set.Ioo (- (π / # 2)) (π / # 2) in
+    let pp = Real.pi-pos in
+    let cU : Continuous λ (t : ℝ). under e2 t * Real.cos t = unfold under in search (continuity) in
+    let c : ContinuousOn k I =
+          ContinuousOn.div (Continuous.continuous_on (Continuous.const {y = 𝟙 - e2})) (Continuous.continuous_on cU)
+            (λ t m. ne_of_gt (mul-pos (under_pos he t) (Real.cos-pos_of_mem-Ioo m))) in
+    let inside : (t : ℝ) → t ∈ ⟦⟦ 𝟘 ， φ ⟧⟧ → t ∈ I = λ t m.
+          or_elim (Set.mem-u_icc.0 m)
+            (λ h. Set.mem-Ioo.1 (by_real （ pp ， h.0 ） (reify reals) tt, by_real （ b ， h.1 ） (reify reals) tt))
+            (λ h. Set.mem-Ioo.1 (by_real （ a ， h.0 ） (reify reals) tt, by_real （ pp ， h.1 ） (reify reals) tt)) in
+    interval_integral-integral-HasDerivAt_right (ContinuousOn.interval_integrable (ContinuousOn.mono c (in_subset inside)))
+      (ContinuousOn.strongly_measurable_at_filter IsOpen.ioo c φ (Set.mem-Ioo.1 (a, b)))
+      (ContinuousOn.continuous_at c (IsOpen.mem-nhds IsOpen.ioo (Set.mem-Ioo.1 (a, b))))

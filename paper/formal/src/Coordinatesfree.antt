@@ -1,0 +1,278 @@
+-- The coordinates of a crossing are not explicit.
+from crossings.Ratio use transcendental
+from crossings.Shape use sin0, cos0, ratio0
+from crossings.Explicit use Explicit, derivative
+from crossings.Noformula use real, Crossing, no_closed_form
+from mathlib.Algebra.Algebra.Defs use Algebra, algebra_map
+from mathlib.Algebra.Arithmetic.NatCast use #◌, ℕ↑
+from mathlib.Algebra.CharZero.Defs use CharZero
+from mathlib.Algebra.Field.Defs use Field
+from mathlib.Algebra.Group.Basic use sub-eq-zero
+from mathlib.Algebra.Group.Hom.Defs use map-add, map-mul, map-one, map-sub, map-zero
+from mathlib.Algebra.Group.Monoid use mul-one
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero
+from mathlib.Algebra.GroupWithZero.Defs use mul-inv_cancel₀, mul-zero, zero-mul
+from mathlib.Algebra.NeZero use one-ne-zero
+from mathlib.Algebra.Order.GroupWithZero.Basic use mul-pos, mul_nonneg
+from mathlib.Algebra.Order.Monoid.Unbundled.Basic use add-pos_of_nonneg_of_pos
+from mathlib.Algebra.Order.Ring.Unbundled.Basic use mul_self_nonneg
+from mathlib.Algebra.Polynomial.Basic use ◌[X], 𝐂◌, 𝐗
+from mathlib.Algebra.Ring.Hom.Defs use ◌→+*◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use ｛◌｝ˢ
+from mathlib.FieldTheory.IntermediateField.Basic use IntermediateField
+from mathlib.FieldTheory.IsAlgClosed.Basic use IsAlgClosed
+from mathlib.Instances.Ring use all_rings
+from mathlib.Order.Defs.PartialOrder use ne_of_gt
+from mathlib.Prelude.Base use -◌, Coded, ap, ap₂, by_em, obtain, refl, subst, sym, ℕ, ↥◌, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≤◌, ⟦◌⟧, 𝟘, 𝟙
+from mathlib.RingTheory.Algebraic.Basic use is_algebraic-algebra_map
+from mathlib.RingTheory.Algebraic.Defs use IsAlgebraic, Transcendental
+from mathlib.RingTheory.Derivation.Basic use Derivation
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌⨾◌
+mod Algebra where
+  pub from mathlib.Algebra.Algebra.Defs.Algebra use algebra_map_self_apply
+mod CharZero where
+  pub from mathlib.Algebra.CharP.Algebra.CharZero use of_Injective-algebra_map
+mod Complex where
+  pub from mathlib.Analysis.Complex.Polynomial.Basic.Complex use is_alg_closed
+  pub from mathlib.Basic.Complex.Basic.Complex use of_real-eq-zero, of_real-one, of_real_inj
+mod Injective where
+  pub from mathlib.Core.Data.Function.Injective use «unfold»
+mod IntermediateField where
+  pub from mathlib.FieldTheory.IntermediateField.Adjoin.Algebra.IntermediateField use Algebra-adjoin-le-adjoin
+  pub from mathlib.FieldTheory.IntermediateField.Adjoin.Defs.IntermediateField use adjoin
+  pub from mathlib.FieldTheory.IntermediateField.Basic.IntermediateField use algebra_map_apply, mem-to_subalgebra
+mod IsAlgebraic where
+  pub from mathlib.RingTheory.Algebraic.Basic.IsAlgebraic use inv, of_pow
+  pub from mathlib.RingTheory.Algebraic.Integral.IsAlgebraic use mul
+mod IsConcreteLe where
+  pub from mathlib.Basic.SetLike.Basic.IsConcreteLe use le_iff
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use succ-pos
+mod Polynomial where
+  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use aeval, aeval-C, aeval-X, aeval·
+  pub from mathlib.RingTheory.Adjoin.Polynomial.Basic.Polynomial use aeval-mem-adjoin-singleton
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin, tan
+mod RingHom where
+  pub from mathlib.RingTheory.SimpleRing.Basic.RingHom use injective
+mod Transcendental where
+  pub from mathlib.RingTheory.Algebraic.Basic.Transcendental use iff_Injective
+
+-- body
+-- The polynomials 1 - ρ X and s² + k² X² with real numbers s, k, ρ, and their values.
+line : ℝ → ℂ [X]
+line ρ = 𝟙 - 𝐂 (↑ℂ ρ) * 𝐗
+
+ring : ℝ → ℝ → ℂ [X]
+ring s k = 𝐂 (↑ℂ s) * 𝐂 (↑ℂ s) + 𝐂 (↑ℂ k) * 𝐂 (↑ℂ k) * (𝐗 * 𝐗)
+
+mod _ {R : Type 0} ⦃cR : Coded R⦄ ⦃fR : Field R⦄ ⦃aR : Algebra ℂ R⦄ (x : R) where
+  h : ℂ [X] → R
+  h P = Polynomial.aeval· x P
+
+  r : ℝ → R
+  r a = ⟦ algebra_map ℂ R ⟧ (↑ℂ a)
+
+  h_mul : (P Q : ℂ [X]) → h (P * Q) ≡ h P * h Q
+  unfolding h
+  h_mul = map-mul (Polynomial.aeval {R = ℂ} x)
+
+  h_C : (a : ℝ) → h (𝐂 (↑ℂ a)) ≡ r a
+  unfolding h r
+  h_C a = Polynomial.aeval-C x (↑ℂ a)
+
+  h_X : h 𝐗 ≡ x
+  unfolding h
+  h_X = Polynomial.aeval-X x
+
+  h_one : h 𝟙 ≡ 𝟙
+  unfolding h
+  h_one = map-one (Polynomial.aeval {R = ℂ} x)
+
+  h_line : (ρ : ℝ) → h (line ρ) ≡ 𝟙 - r ρ * x
+  unfolding line h
+  h_line ρ = map-sub (Polynomial.aeval {R = ℂ} x) 𝟙 (𝐂 (↑ℂ ρ) * 𝐗) ∙ ap₂ (λ (a b : R). a - b) h_one (h_mul (𝐂 (↑ℂ ρ)) 𝐗 ∙ ap₂ (λ (a b : R). a * b) (h_C ρ) h_X)
+
+  h_square : (a : ℝ) → h (𝐂 (↑ℂ a) * 𝐂 (↑ℂ a)) ≡ r a * r a
+  h_square a = h_mul (𝐂 (↑ℂ a)) (𝐂 (↑ℂ a)) ∙ ap₂ (λ (a b : R). a * b) (h_C a) (h_C a)
+
+  h_XX : h (𝐗 * 𝐗) ≡ x * x
+  h_XX = h_mul 𝐗 𝐗 ∙ ap₂ (λ (a b : R). a * b) h_X h_X
+
+  h_ring : (s k : ℝ) → h (ring s k) ≡ r s * r s + r k * r k * (x * x)
+  unfolding ring h
+  h_ring s k =
+      map-add (Polynomial.aeval {R = ℂ} x) (𝐂 (↑ℂ s) * 𝐂 (↑ℂ s)) (𝐂 (↑ℂ k) * 𝐂 (↑ℂ k) * (𝐗 * 𝐗))
+      ∙ ap₂ (λ (a b : R). a + b) (h_square s) (h_mul (𝐂 (↑ℂ k) * 𝐂 (↑ℂ k)) (𝐗 * 𝐗) ∙ ap₂ (λ (a b : R). a * b) (h_square k) h_XX)
+
+  h_part : (k : ℝ) (K : ℂ [X]) → h (𝐂 (↑ℂ k) * 𝐂 (↑ℂ k) * (𝐗 * 𝐗) * K) ≡ r k * r k * (x * x) * h K
+  h_part k K =
+      h_mul (𝐂 (↑ℂ k) * 𝐂 (↑ℂ k) * (𝐗 * 𝐗)) K ∙ ap (λ (a : R). a * h K) (h_mul (𝐂 (↑ℂ k) * 𝐂 (↑ℂ k)) (𝐗 * 𝐗) ∙ ap₂ (λ (a b : R). a * b) (h_square k) h_XX)
+
+  h_three : (a k : ℝ) (K : ℂ [X]) → h (𝐂 (↑ℂ a) * 𝐂 (↑ℂ a) * (𝐂 (↑ℂ k) * 𝐂 (↑ℂ k) * (𝐗 * 𝐗) * K)) ≡ r a * r a * (r k * r k * (x * x) * h K)
+  h_three a k K = h_mul (𝐂 (↑ℂ a) * 𝐂 (↑ℂ a)) (𝐂 (↑ℂ k) * 𝐂 (↑ℂ k) * (𝐗 * 𝐗) * K) ∙ ap₂ (λ (a b : R). a * b) (h_square a) (h_part k K)
+
+  h_rest : (e : ℝ) (K : ℂ [X]) → h (𝟙 - 𝐂 (↑ℂ e) * K) ≡ 𝟙 - r e * h K
+  unfolding h
+  h_rest e K = map-sub (Polynomial.aeval {R = ℂ} x) 𝟙 (𝐂 (↑ℂ e) * K) ∙ ap₂ (λ (a b : R). a - b) h_one (h_mul (𝐂 (↑ℂ e)) K ∙ ap (λ (a : R). a * h K) (h_C e))
+
+  h_four : (e k : ℝ) (K : ℂ [X]) → h ((𝟙 - 𝐂 (↑ℂ e)) * (𝐂 (↑ℂ k) * 𝐂 (↑ℂ k) * (𝐗 * 𝐗) * K)) ≡ (𝟙 - r e) * (r k * r k * (x * x) * h K)
+  unfolding h
+  h_four e k K =
+      h_mul (𝟙 - 𝐂 (↑ℂ e)) (𝐂 (↑ℂ k) * 𝐂 (↑ℂ k) * (𝐗 * 𝐗) * K)
+      ∙ ap₂ (λ (a b : R). a * b) (map-sub (Polynomial.aeval {R = ℂ} x) 𝟙 (𝐂 (↑ℂ e)) ∙ ap₂ (λ (a b : R). a - b) h_one (h_C e)) (h_part k K)
+
+mod _ {L : Type 0} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃aL : Algebra ℂ L⦄ where
+  -- An element y with (Dy)² A(c) = B(c) is not explicit if the polynomials A and B satisfy A(z) = 0 ≠ B(z) for some z in ℂ.
+  pub no_coordinate : (e2 α₀ T : ℝ) → 𝟘 < α₀ → α₀ < π / # 2 → 𝟘 < T → (D : Derivation ℂ L L) → ((x : L) → ⟦ D ⟧ x ≡ 𝟘 → ∃ λ (a : ℂ). ⟦ algebra_map ℂ L ⟧ a ≡ x)
+      → (F : IntermediateField ℂ L) → ((x : L) → x ∈ F → ⟦ D ⟧ x ∈ F) → (c : L) → Crossing D e2 α₀ T c → (IsAlgebraic (↥ F) c → ⊥) → (A B : ℂ [X]) (z : ℂ) → Polynomial.aeval· z A ≡ 𝟘 → Polynomial.aeval· z B ≢ 𝟘
+      → (y : L) → ⟦ D ⟧ y * ⟦ D ⟧ y * Polynomial.aeval· c A ≡ Polynomial.aeval· c B → Explicit D (λ x. x ∈ F ∨₁ (Crossing D e2 α₀ T x × c ≢ x)) y → ⊥
+  no_coordinate e2 α₀ T l r t0 D only F stable c h free A B z zA zB y e ex =
+      let instance z0 : CharZero L = CharZero.of_Injective-algebra_map (RingHom.injective (algebra_map ℂ L)) in
+      let N = IntermediateField.adjoin ℂ ｛ c ｝ˢ in
+      let Alg = λ (x : L). IsAlgebraic (↥ N) x in
+      let instance cl : IsAlgClosed ℂ = Complex.is_alg_closed in
+      let t : Transcendental ℂ c = transcendental D c h.0 in
+      let inj : (P Q : ℂ [X]) → Polynomial.aeval· c P ≡ Polynomial.aeval· c Q → P ≡ Q = Injective.unfold (Transcendental.iff_Injective.0 t) in
+      let ev = Polynomial.aeval {R = ℂ} c in
+      let u = ⟦ D ⟧ y in
+      let nA : ⟦ ev ⟧ A ≢ 𝟘 = λ q. zB (ap (λ (P : ℂ [X]). Polynomial.aeval· z P)
+            (inj B 𝟘 (sym e ∙ ap (λ (x : L). u * u * x) q ∙ mul-zero (u * u) ∙ sym (map-zero ev))) ∙ map-zero (Polynomial.aeval {R = ℂ} z)) in
+      let p_in : (P : ℂ [X]) → Alg (⟦ ev ⟧ P) = λ P.
+            let n : ↥ N = (⟦ ev ⟧ P, (IntermediateField.mem-to_subalgebra N (⟦ ev ⟧ P)).0 (IsConcreteLe.le_iff.0 (IntermediateField.Algebra-adjoin-le-adjoin ℂ ｛ c ｝ˢ) (⟦ ev ⟧ P) (Polynomial.aeval-mem-adjoin-singleton ℂ c))) in subst Alg (IntermediateField.algebra_map_apply N n) (is_algebraic-algebra_map n) in
+      let a = ⟦ ev ⟧ A in let b = ⟦ ev ⟧ B in
+      let q : b * a ⁻¹ ≡ u * u = ap (λ (x : L). x * a ⁻¹) (sym e) ∙ (let w = u * u in let na : a ≢ 𝟘 = nA in let q : w * a * a ⁻¹ ≡ w = field_simp (in_field L ⨾ na) (reify terms) found tt in q) in
+      let u2 : Alg (u * u) = subst Alg q (IsAlgebraic.mul (p_in B) (IsAlgebraic.inv (p_in A))) in
+      let au : Alg u = IsAlgebraic.of_pow {n = 2} (Nat.succ-pos 1) (subst Alg (let v = u in let n2 : ℕ = 2 in let q : v * v ≡ v ^ n2 = by_ring (reify terms) tt in q) u2) in
+      let du : ⟦ D ⟧ u ≡ 𝟘 = no_closed_form e2 α₀ T l r t0 D only F stable c h free u au (derivative ex) in
+      obtain (only u du) λ κ eκ.
+        let f : ⟦ ev ⟧ (𝐂 (κ * κ) * A) ≡ b =
+              map-mul ev (𝐂 (κ * κ)) A ∙ ap (λ (x : L). x * a) (Polynomial.aeval-C c (κ * κ) ∙ map-mul (algebra_map ℂ L) κ κ ∙ ap₂ (λ (m n : L). m * n) eκ eκ) ∙ e in
+        let g : 𝐂 (κ * κ) * A ≡ B = inj (𝐂 (κ * κ) * A) B f in
+        zB (ap (λ (P : ℂ [X]). Polynomial.aeval· z P) (sym g) ∙ map-mul (Polynomial.aeval {R = ℂ} z) (𝐂 (κ * κ)) A ∙ ap (λ (x : ℂ). Polynomial.aeval· z (𝐂 (κ * κ)) * x) zA ∙ mul-zero (Polynomial.aeval· z (𝐂 (κ * κ))))
+
+  -- With c = cos σ: the factor 1 - ρ c, and cos² β = sin² α₀ + c² cos² α₀ for the reduced latitude β.
+  abbrev pub turning : (α₀ T : ℝ) → L → L
+  turning α₀ T c = 𝟙 - real (T / Real.tan α₀) * c
+
+  abbrev pub width : (α₀ : ℝ) → L → L
+  width α₀ c = real (Real.sin α₀) * real (Real.sin α₀) + real (Real.cos α₀) * real (Real.cos α₀) * (c * c)
+
+  -- The differential equations of the coordinates y of a crossing with cos σ = c. They are the equations of `crossing_equations`. The length of the
+  -- loxodrome is the length of the meridian, divided by cos αr, so that a is the equatorial radius divided by cos αr there.
+  pub data Coordinate (D : Derivation ℂ L L) (e2 α₀ T : ℝ) (c y : L) : Type 0 where
+    longitude : ⟦ D ⟧ y * turning α₀ T c ≡ 𝟙 → Coordinate D e2 α₀ T c y
+    geodesic_length : (a : ℝ) → a ≢ 𝟘 → ⟦ D ⟧ y * (real (Real.sin α₀) * turning α₀ T c) ≡ real a * width α₀ c → Coordinate D e2 α₀ T c y
+    loxodrome_length : (a : ℝ) → a ≢ 𝟘 → ⟦ D ⟧ y * ⟦ D ⟧ y * ((real (Real.sin α₀) * turning α₀ T c) * (real (Real.sin α₀) * turning α₀ T c))
+        ≡ real a * real a * (real (Real.cos α₀) * real (Real.cos α₀) * (c * c) * width α₀ c) → Coordinate D e2 α₀ T c y
+    latitude : ⟦ D ⟧ y * ⟦ D ⟧ y * ((real (Real.sin α₀) * turning α₀ T c) * (real (Real.sin α₀) * turning α₀ T c))
+          * ((𝟙 - real e2 * width α₀ c) * (𝟙 - real e2 * width α₀ c) * (𝟙 - real e2 * width α₀ c))
+        ≡ (𝟙 - real e2) * (real (Real.cos α₀) * real (Real.cos α₀) * (c * c) * width α₀ c) → Coordinate D e2 α₀ T c y
+
+mod _ (α₀ T : ℝ) (l : 𝟘 < α₀) (q : α₀ < π / # 2) (t0 : 𝟘 < T) where
+  ζ : ℂ
+  ζ = (↑ℂ (T / Real.tan α₀)) ⁻¹
+
+  ρ0 : ↑ℂ (T / Real.tan α₀) ≢ 𝟘
+  ρ0 e = ne_of_gt (ratio0 α₀ T l q t0) (Complex.of_real-eq-zero.0 e)
+
+  at_ζ : (a : ℝ) → r ζ a ≡ ↑ℂ a
+  unfolding r
+  at_ζ a = Algebra.algebra_map_self_apply (↑ℂ a)
+
+  ρζ : ↑ℂ (T / Real.tan α₀) * ζ ≡ 𝟙
+  unfolding ζ
+  ρζ = mul-inv_cancel₀ ρ0
+
+  line_zero : h ζ (line (T / Real.tan α₀)) ≡ 𝟘
+  line_zero = h_line ζ (T / Real.tan α₀) ∙ ap (λ (x : ℂ). 𝟙 - x * ζ) (at_ζ (T / Real.tan α₀)) ∙ sub-eq-zero.1 (sym ρζ)
+
+  ζ0 : ζ ≢ 𝟘
+  ζ0 e = one-ne-zero (sym ρζ ∙ ap (λ (x : ℂ). ↑ℂ (T / Real.tan α₀) * x) e ∙ mul-zero (↑ℂ (T / Real.tan α₀)))
+
+  number0 : {a : ℝ} → a ≢ 𝟘 → r ζ a ≢ 𝟘
+  number0 {a} na e = na (Complex.of_real-eq-zero.0 (sym (at_ζ a) ∙ e))
+
+  ring_one : h ζ (ring (Real.sin α₀) (Real.cos α₀)) ≢ 𝟘
+  ring_one e =
+      let a = Real.sin α₀ in let b = Real.cos α₀ in let v = T / Real.tan α₀ in
+      let z = ζ in let V = ↑ℂ v in let A = ↑ℂ a in let B = ↑ℂ b in
+      let f : A * A + B * B * (z * z) ≡ 𝟘 = ap₂ (λ (x y : ℂ). x * x + y * y * (z * z)) (sym (at_ζ a)) (sym (at_ζ b)) ∙ sym (h_ring z a b) ∙ e in
+      let g : V * z ≡ 𝟙 = ρζ in
+      let j : A * A * (V * V) + B * B ≡ 𝟘 = ring_using (in_ring ℂ ⨾ f ⨾ g) (reify terms) found tt in
+      let u : ↑ℂ (a * a * (v * v) + b * b) ≡ A * A * (V * V) + B * B = simp complex_simps refl in
+      let w : a * a * (v * v) + b * b ≡ 𝟘 = Complex.of_real-eq-zero.0 (u ∙ j) in
+      let c0 : 𝟘 < b * b = mul-pos (cos0 α₀ T l q t0) (cos0 α₀ T l q t0) in
+      ne_of_gt (add-pos_of_nonneg_of_pos (mul_nonneg (mul_self_nonneg a) (mul_self_nonneg v)) c0) w
+
+mod _ {L : Type 0} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃aL : Algebra ℂ L⦄ where
+  -- The coordinates of a crossing are not explicit in terms of the functions in F and the other crossings.
+  pub no_formula : (e2 α₀ T : ℝ) → e2 < 𝟙 → 𝟘 < α₀ → α₀ < π / # 2 → 𝟘 < T → (D : Derivation ℂ L L) → ((x : L) → ⟦ D ⟧ x ≡ 𝟘 → ∃ λ (a : ℂ). ⟦ algebra_map ℂ L ⟧ a ≡ x)
+      → (F : IntermediateField ℂ L) → ((x : L) → x ∈ F → ⟦ D ⟧ x ∈ F) → (c : L) → Crossing D e2 α₀ T c → (IsAlgebraic (↥ F) c → ⊥) → (y : L) → Coordinate D e2 α₀ T c y → Explicit D (λ x. x ∈ F ∨₁ (Crossing D e2 α₀ T x × c ≢ x)) y → ⊥
+  unfolding real h r
+  no_formula e2 α₀ T he l q t0 D only F stable c k free y (longitude e) ex =
+      let P = line (T / Real.tan α₀) in
+      let z = ζ α₀ T l q t0 in
+      no_coordinate e2 α₀ T l q t0 D only F stable c k free (P * P) 𝟙 z
+        (h_mul z P P ∙ ap (λ (x : ℂ). x * h z P) (line_zero α₀ T l q t0) ∙ zero-mul (h z P))
+        (λ e. one-ne-zero (sym (h_one z) ∙ e)) y
+        (let u = ⟦ D ⟧ y in let w = turning α₀ T c in
+          ap (λ (x : L). u * u * x) (h_mul c P P ∙ ap₂ (λ (a b : L). a * b) (h_line c (T / Real.tan α₀)) (h_line c (T / Real.tan α₀)))
+          ∙ (let q : u * u * (w * w) ≡ u * w * (u * w) = by_ring (reify terms) tt in q) ∙ ap₂ (λ (a b : L). a * b) e e ∙ mul-one 𝟙 ∙ sym (h_one c)) ex
+  no_formula e2 α₀ T he l q t0 D only F stable c k free y (geodesic_length a na e) ex =
+      let S = 𝐂 (↑ℂ (Real.sin α₀)) * line (T / Real.tan α₀) in
+      let K = 𝐂 (↑ℂ a) * ring (Real.sin α₀) (Real.cos α₀) in
+      let z = ζ α₀ T l q t0 in
+      let Sz : h z S ≡ 𝟘 = h_mul z (𝐂 (↑ℂ (Real.sin α₀))) (line (T / Real.tan α₀)) ∙ ap (λ (x : ℂ). h z (𝐂 (↑ℂ (Real.sin α₀))) * x) (line_zero α₀ T l q t0) ∙ mul-zero (h z (𝐂 (↑ℂ (Real.sin α₀)))) in
+      let Kz : h z K ≢ 𝟘 = λ e. mul-ne-zero (number0 α₀ T l q t0 na) (ring_one α₀ T l q t0)
+            (ap (λ (x : ℂ). x * h z (ring (Real.sin α₀) (Real.cos α₀))) (sym (h_C z a)) ∙ sym (h_mul z (𝐂 (↑ℂ a)) (ring (Real.sin α₀) (Real.cos α₀))) ∙ e) in
+      let Sc : h c S ≡ real (Real.sin α₀) * turning α₀ T c = h_mul c (𝐂 (↑ℂ (Real.sin α₀))) (line (T / Real.tan α₀)) ∙ ap₂ (λ (a b : L). a * b) (h_C c (Real.sin α₀)) (h_line c (T / Real.tan α₀)) in
+      let Kc : h c K ≡ real a * width α₀ c = h_mul c (𝐂 (↑ℂ a)) (ring (Real.sin α₀) (Real.cos α₀)) ∙ ap₂ (λ (a b : L). a * b) (h_C c a) (h_ring c (Real.sin α₀) (Real.cos α₀)) in
+      no_coordinate e2 α₀ T l q t0 D only F stable c k free (S * S) (K * K) z
+        (h_mul z S S ∙ ap (λ (x : ℂ). x * h z S) Sz ∙ zero-mul (h z S))
+        (λ e. mul-ne-zero Kz Kz (sym (h_mul z K K) ∙ e)) y
+        (let u = ⟦ D ⟧ y in let w = real (Real.sin α₀) * turning α₀ T c in
+          ap (λ (x : L). u * u * x) (h_mul c S S ∙ ap₂ (λ (a b : L). a * b) Sc Sc)
+          ∙ (let q : u * u * (w * w) ≡ u * w * (u * w) = by_ring (reify terms) tt in q) ∙ ap₂ (λ (a b : L). a * b) e e ∙ sym (h_mul c K K ∙ ap₂ (λ (a b : L). a * b) Kc Kc)) ex
+  no_formula e2 α₀ T he l q t0 D only F stable c k free y (loxodrome_length a na e) ex =
+      let S = 𝐂 (↑ℂ (Real.sin α₀)) * line (T / Real.tan α₀) in
+      let K = ring (Real.sin α₀) (Real.cos α₀) in
+      let B = 𝐂 (↑ℂ a) * 𝐂 (↑ℂ a) * (𝐂 (↑ℂ (Real.cos α₀)) * 𝐂 (↑ℂ (Real.cos α₀)) * (𝐗 * 𝐗) * K) in
+      let z = ζ α₀ T l q t0 in
+      let nk = number0 α₀ T l q t0 (ne_of_gt (cos0 α₀ T l q t0)) in
+      let nz = ζ0 α₀ T l q t0 in
+      let n = number0 α₀ T l q t0 na in
+      let Sz : h z S ≡ 𝟘 = h_mul z (𝐂 (↑ℂ (Real.sin α₀))) (line (T / Real.tan α₀)) ∙ ap (λ (x : ℂ). h z (𝐂 (↑ℂ (Real.sin α₀))) * x) (line_zero α₀ T l q t0) ∙ mul-zero (h z (𝐂 (↑ℂ (Real.sin α₀)))) in
+      let Bz : h z B ≢ 𝟘 = λ e. mul-ne-zero (mul-ne-zero n n) (mul-ne-zero (mul-ne-zero (mul-ne-zero nk nk) (mul-ne-zero nz nz)) (ring_one α₀ T l q t0)) (sym (h_three z a (Real.cos α₀) K) ∙ e) in
+      let Sc : h c S ≡ real (Real.sin α₀) * turning α₀ T c = h_mul c (𝐂 (↑ℂ (Real.sin α₀))) (line (T / Real.tan α₀)) ∙ ap₂ (λ (a b : L). a * b) (h_C c (Real.sin α₀)) (h_line c (T / Real.tan α₀)) in
+      no_coordinate e2 α₀ T l q t0 D only F stable c k free (S * S) B z
+        (h_mul z S S ∙ ap (λ (x : ℂ). x * h z S) Sz ∙ zero-mul (h z S)) Bz y
+        (let u = ⟦ D ⟧ y in
+          ap (λ (x : L). u * u * x) (h_mul c S S ∙ ap₂ (λ (a b : L). a * b) Sc Sc) ∙ e
+          ∙ ap (λ (x : L). real a * real a * (real (Real.cos α₀) * real (Real.cos α₀) * (c * c) * x)) (sym (h_ring c (Real.sin α₀) (Real.cos α₀))) ∙ sym (h_three c a (Real.cos α₀) K)) ex
+  no_formula e2 α₀ T he l q t0 D only F stable c k free y (latitude e) ex =
+      let S = 𝐂 (↑ℂ (Real.sin α₀)) * line (T / Real.tan α₀) in
+      let K = ring (Real.sin α₀) (Real.cos α₀) in
+      let W = 𝟙 - 𝐂 (↑ℂ e2) * K in
+      let B = (𝟙 - 𝐂 (↑ℂ e2)) * (𝐂 (↑ℂ (Real.cos α₀)) * 𝐂 (↑ℂ (Real.cos α₀)) * (𝐗 * 𝐗) * K) in
+      let z = ζ α₀ T l q t0 in
+      let nk = number0 α₀ T l q t0 (ne_of_gt (cos0 α₀ T l q t0)) in
+      let nz = ζ0 α₀ T l q t0 in
+      let n : 𝟙 - r z e2 ≢ 𝟘 = λ h. ne_of_gt he (Complex.of_real_inj.0 (Complex.of_real-one ∙ sub-eq-zero.0 h ∙ at_ζ α₀ T l q t0 e2)) in
+      let Sz : h z S ≡ 𝟘 = h_mul z (𝐂 (↑ℂ (Real.sin α₀))) (line (T / Real.tan α₀)) ∙ ap (λ (x : ℂ). h z (𝐂 (↑ℂ (Real.sin α₀))) * x) (line_zero α₀ T l q t0) ∙ mul-zero (h z (𝐂 (↑ℂ (Real.sin α₀)))) in
+      let Bz : h z B ≢ 𝟘 = λ e. mul-ne-zero n (mul-ne-zero (mul-ne-zero (mul-ne-zero nk nk) (mul-ne-zero nz nz)) (ring_one α₀ T l q t0)) (sym (h_four z e2 (Real.cos α₀) K) ∙ e) in
+      let Sc : h c S ≡ real (Real.sin α₀) * turning α₀ T c = h_mul c (𝐂 (↑ℂ (Real.sin α₀))) (line (T / Real.tan α₀)) ∙ ap₂ (λ (a b : L). a * b) (h_C c (Real.sin α₀)) (h_line c (T / Real.tan α₀)) in
+      let Wc : h c W ≡ 𝟙 - real e2 * width α₀ c = h_rest c e2 K ∙ ap (λ (x : L). 𝟙 - real e2 * x) (h_ring c (Real.sin α₀) (Real.cos α₀)) in
+      no_coordinate e2 α₀ T l q t0 D only F stable c k free (S * S * (W * W * W)) B z
+        (h_mul z (S * S) (W * W * W) ∙ ap (λ (x : ℂ). x * h z (W * W * W)) (h_mul z S S ∙ ap (λ (x : ℂ). x * h z S) Sz ∙ zero-mul (h z S)) ∙ zero-mul (h z (W * W * W))) Bz y
+        (let u = ⟦ D ⟧ y in let s = real (Real.sin α₀) * turning α₀ T c in let w = 𝟙 - real e2 * width α₀ c in
+          ap (λ (x : L). u * u * x)
+            (h_mul c (S * S) (W * W * W) ∙ ap₂ (λ (a b : L). a * b) (h_mul c S S ∙ ap₂ (λ (a b : L). a * b) Sc Sc) (h_mul c (W * W) W ∙ ap₂ (λ (a b : L). a * b) (h_mul c W W ∙ ap₂ (λ (a b : L). a * b) Wc Wc) Wc))
+          ∙ (let q : u * u * (s * s * (w * w * w)) ≡ u * u * (s * s) * (w * w * w) = by_ring (reify terms) tt in q) ∙ e
+          ∙ ap (λ (x : L). (𝟙 - real e2) * (real (Real.cos α₀) * real (Real.cos α₀) * (c * c) * x)) (sym (h_ring c (Real.sin α₀) (Real.cos α₀))) ∙ sym (h_four c e2 (Real.cos α₀) K)) ex

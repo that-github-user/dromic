@@ -1,0 +1,61 @@
+{
+ "machine": {
+  "processor": "Intel(R) Core(TM) i9-14900KF",
+  "vector_unit": "avx2+fma",
+  "threads": 32,
+  "physical_cores": 24,
+  "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+  "c++": ""
+ },
+ "torch": "2.16.0+cpu",
+ "pairs": {
+  "rust": 100000,
+  "numpy": 1000
+ },
+ "ns_per_pair": {
+  "rust": {
+   "closest": {
+    "arrays": 319.69300000127987,
+    "tensors": 321.2569999959669,
+    "gradients": 429.6210000029533
+   },
+   "next": {
+    "arrays": 187.59099999442697,
+    "tensors": 189.06499999502557,
+    "gradients": 298.21100000845036
+   },
+   "segments up to 1000 km": {
+    "arrays": 139.54500000181724,
+    "tensors": 136.70500000444008,
+    "gradients": 291.99100001278566
+   },
+   "segments up to 10 km": {
+    "arrays": 172.41400000784776,
+    "tensors": 169.7839999906137,
+    "gradients": 333.2379999847035
+   }
+  },
+  "numpy": {
+   "closest": {
+    "arrays": 159850.30000047118,
+    "tensors": 159564.3000000564,
+    "gradients": 160888.3999997488
+   },
+   "next": {
+    "arrays": 113946.50000147521,
+    "tensors": 113349.99999962747,
+    "gradients": 114143.59999980661
+   },
+   "segments up to 1000 km": {
+    "arrays": 56262.59999917238,
+    "tensors": 55950.89999951597,
+    "gradients": 58889.30000037362
+   },
+   "segments up to 10 km": {
+    "arrays": 74460.40000104404,
+    "tensors": 73722.09999994084,
+    "gradients": 76572.09999888437
+   }
+  }
+ }
+}

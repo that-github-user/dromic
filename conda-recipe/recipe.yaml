@@ -4,7 +4,7 @@ schema_version: 1
 
 context:
   name: dromic
-  version: "0.9.0"
+  version: "1.0.0"
   python_min: "3.11"
 
 package:

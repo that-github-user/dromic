@@ -1,0 +1,164 @@
+-- Theorem 37 of the theory paper: the crossing of two geodesics. The formulas are written out in Crosspair.antt.
+from crossings.Crosspair use Level, angle, gap, kappa, length₁, length₂, turn
+from crossings.Endcross use R_is, V0, V1, V_small, Y₁, Y₂, at0₁, at0₂, from_first, from_turn, gap_steady, nearby₁, nearby₂, on_sphere, once, δ_κ, κ, κ_steady
+from crossings.Fromequator use from_equator, made
+from crossings.Lengths use arc_length
+from crossings.Meeting use Meeting
+from crossings.Nearcross use kappa0, same_height
+from crossings.Region use reach0, reach₀
+unfoldable from crossings.Swing use y₁, y₂
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_nonneg, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use mul_nonneg
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_lt, lt_of_le_of_lt
+from mathlib.Prelude.Base use -◌, ap, ap₂, obtain, refl, subst, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use ◌✕◌
+from std.Path use subst₂
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin
+  pub from mathlib.Analysis.Real.Pi.Bounds.Real use pi-lt-d6
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use pi-pos
+
+-- body
+mod _ {f a : ℝ} (f0 : 𝟘 < f) (f1 : f ≤ 𝟙 / # 290) (a0 : 𝟘 < a) {α₁ α₂ : ℝ} (n₁ : Real.sin α₁ ≢ 𝟘) (n₂ : Real.sin α₂ ≢ 𝟘) where
+  abbrev e2 : ℝ
+  e2 = f * (# 2 - f)
+
+  low : 𝟘 ≤ e2
+  low = by_real (f0 ✕ (let u : 𝟘 < # 2 - f = by_real f1 (reify reals) tt in u)) (reify reals) tt
+
+  top : e2 ≤ # 6885 / # 1000000
+  top = by_real （ f1 ， f0 ， (let u : 𝟘 ≤ 𝟙 / # 290 - f = by_real f1 (reify reals) tt in u) ✕ (let u : 𝟘 ≤ # 2 - f - 𝟙 / # 290 = by_real f1 (reify reals) tt in u) ） (reify reals) tt
+
+  -- (a) From two points of the same latitude, for which the longitude difference misses the given one by δ with |δ| ≤ κ / 100
+  pub near_crossing : {x₁ x₂ δ : ℝ} → Level α₁ α₂ x₁ x₂ → angle α₁ α₂ x₁ x₂ ≢ 𝟘 → ∣ δ ∣ ≤ kappa α₁ α₂ x₁ x₂ / # 100
+      → ∃ λ (y₁ : ℝ). ∃ λ (y₂ : ℝ). Level α₁ α₂ y₁ y₂ × gap α₁ α₂ (f * (# 2 - f)) y₁ y₂ ≡ gap α₁ α₂ (f * (# 2 - f)) x₁ x₂ + δ
+          × ((p₁ : ℝ) → ∣ length₁ α₁ α₂ x₁ x₂ (f * (# 2 - f)) a p₁ δ - arc_length a (f * (# 2 - f)) α₁ p₁ y₁ ∣ ≤ a / # 2 * (∣ δ ∣ / kappa α₁ α₂ x₁ x₂) ^ₙ 3)
+          × ((p₂ : ℝ) → ∣ length₂ α₁ α₂ x₁ x₂ (f * (# 2 - f)) a p₂ δ - arc_length a (f * (# 2 - f)) α₂ p₂ y₂ ∣ ≤ a / # 2 * (∣ δ ∣ / kappa α₁ α₂ x₁ x₂) ^ₙ 3)
+  near_crossing {x₁} {x₂} {δ} l n s =
+      let M = made n₁ n₂ l n in let a0' = le_of_lt a0 in
+      let s₁ : Y₁ M low top a0' 𝟘 ≡ x₁ = at0₁ M low top a0' in let s₂ : Y₂ M low top a0' 𝟘 ≡ x₂ = at0₂ M low top a0' in
+      let k : κ M low top a0' 𝟘 ≡ kappa α₁ α₂ x₁ x₂ = ap₂ (λ (x y : ℝ). kappa α₁ α₂ x y) s₁ s₂ in
+      let r = R_is M low top a0' in
+      obtain (from_turn M low top a0' 𝟘 δ (by_real （ s ， k ） (reify reals) tt) (by_real （ s ， k ， r ， reach0 M ） (reify reals) tt) (by_real （ s ， k ， r ， reach0 M ） (reify reals) tt)) λ y h.
+        let E : ℝ → ℝ → Type 0 = λ x x'. ((p₁ : ℝ) → ∣ length₁ α₁ α₂ x x' e2 a p₁ δ - arc_length a e2 α₁ p₁ (Y₁ M low top a0' y) ∣ ≤ a / # 2 * (∣ δ ∣ / kappa α₁ α₂ x x') ^ₙ 3)
+              × ((p₂ : ℝ) → ∣ length₂ α₁ α₂ x x' e2 a p₂ δ - arc_length a e2 α₂ p₂ (Y₂ M low top a0' y) ∣ ≤ a / # 2 * (∣ δ ∣ / kappa α₁ α₂ x x') ^ₙ 3) in
+        let b = h.1 in
+        let e₀ : E (Y₁ M low top a0' 𝟘) (Y₂ M low top a0' 𝟘) = ((λ p₁. by_real (b.2 p₁) (reify reals) tt), (λ p₂. by_real (b.3 p₂) (reify reals) tt)) in
+        let e₁ = subst₂ E s₁ s₂ e₀ in
+        ∣ (Y₁ M low top a0' y, ∣ (Y₂ M low top a0' y, (b.0, b.1 ∙ ap₂ (λ (x x' : ℝ). gap α₁ α₂ e2 x x' + δ) s₁ s₂, e₁.0, e₁.1)) ∣₁) ∣₁
+
+  -- The second sample: the points of the same latitude next to the first ones whose longitude difference on the sphere is larger by v₀.
+  abbrev pub Next : ℝ → ℝ → ℝ → ℝ → ℝ → Type 0
+  Next x₁ x₂ Γ z₁ z₂ =
+      Level α₁ α₂ z₁ z₂ × gap α₁ α₂ 𝟘 z₁ z₂ ≡ gap α₁ α₂ 𝟘 x₁ x₂ + turn α₁ α₂ x₁ x₂ (f * (# 2 - f)) Γ × (∣ z₁ - x₁ ∣ ≤ 𝟙 / # 20 × ∣ z₂ - x₂ ∣ ≤ 𝟙 / # 20)
+
+  -- The approximate lengths of the second sample, which misses the given longitude difference by δ, for the crossing at the arcs y₁ and y₂:
+  -- |δ| < 4 · 10⁻⁸ κ, and both errors are less than 4 · 10⁻²³ a.
+  abbrev pub Close : ℝ → ℝ → ℝ → ℝ → ℝ → Type 0
+  Close z₁ z₂ δ y₁ y₂ =
+      ∣ δ ∣ < # 4 / # 100000000 * kappa α₁ α₂ z₁ z₂
+        × ((p₁ : ℝ) → ∣ length₁ α₁ α₂ z₁ z₂ (f * (# 2 - f)) a p₁ δ - arc_length a (f * (# 2 - f)) α₁ p₁ y₁ ∣ < # 4 / # 100000000000000000000000 * a)
+        × ((p₂ : ℝ) → ∣ length₂ α₁ α₂ z₁ z₂ (f * (# 2 - f)) a p₂ δ - arc_length a (f * (# 2 - f)) α₂ p₂ y₂ ∣ < # 4 / # 100000000000000000000000 * a)
+
+  -- (b) for a family around a crossing: from the turn t
+  mod _ (M : Meeting) (e₁ : M.α₁ ≡ α₁) (e₂ : M.α₂ ≡ α₂) where
+    abbrev Z₁ : ℝ → ℝ
+    Z₁ = Y₁ M low top (le_of_lt a0)
+
+    abbrev Z₂ : ℝ → ℝ
+    Z₂ = Y₂ M low top (le_of_lt a0)
+
+    abbrev R : ℝ
+    R = reach₀ M
+
+    second : {t Γ : ℝ} → - R ≤ t - # 11 / # 10 * ∣ Γ ∣ → t + # 11 / # 10 * ∣ Γ ∣ ≤ R → # 32 * ∣ Γ ∣ ≤ kappa α₁ α₂ (Z₁ t) (Z₂ t)
+        → ∃ λ (z₁ : ℝ). ∃ λ (z₂ : ℝ). ∃ λ (y : ℝ). Next (Z₁ t) (Z₂ t) Γ z₁ z₂ × (- R ≤ y × y ≤ R) × Level α₁ α₂ (Z₁ y) (Z₂ y)
+            × gap α₁ α₂ e2 (Z₁ y) (Z₂ y) ≡ gap α₁ α₂ e2 (Z₁ t) (Z₂ t) + Γ × Close z₁ z₂ (gap α₁ α₂ e2 (Z₁ t) (Z₂ t) + Γ - gap α₁ α₂ e2 z₁ z₂) (Z₁ y) (Z₂ y)
+    second {t} {Γ} =
+        let a0' = le_of_lt a0 in
+        let P : ℝ → ℝ → Type 0 = λ α β. - R ≤ t - # 11 / # 10 * ∣ Γ ∣ → t + # 11 / # 10 * ∣ Γ ∣ ≤ R → # 32 * ∣ Γ ∣ ≤ kappa α β (Z₁ t) (Z₂ t)
+              → ∃ λ (z₁ : ℝ). ∃ λ (z₂ : ℝ). ∃ λ (y : ℝ).
+                  (Level α β z₁ z₂ × gap α β 𝟘 z₁ z₂ ≡ gap α β 𝟘 (Z₁ t) (Z₂ t) + turn α β (Z₁ t) (Z₂ t) e2 Γ × (∣ z₁ - Z₁ t ∣ ≤ 𝟙 / # 20 × ∣ z₂ - Z₂ t ∣ ≤ 𝟙 / # 20))
+                    × (- R ≤ y × y ≤ R) × Level α β (Z₁ y) (Z₂ y) × gap α β e2 (Z₁ y) (Z₂ y) ≡ gap α β e2 (Z₁ t) (Z₂ t) + Γ
+                    × (let δ = gap α β e2 (Z₁ t) (Z₂ t) + Γ - gap α β e2 z₁ z₂ in ∣ δ ∣ < # 4 / # 100000000 * kappa α β z₁ z₂
+                        × ((p₁ : ℝ) → ∣ length₁ α β z₁ z₂ e2 a p₁ δ - arc_length a e2 α p₁ (Z₁ y) ∣ < # 4 / # 100000000000000000000000 * a)
+                        × ((p₂ : ℝ) → ∣ length₂ α β z₁ z₂ e2 a p₂ δ - arc_length a e2 β p₂ (Z₂ y) ∣ < # 4 / # 100000000000000000000000 * a)) in
+        subst₂ P e₁ e₂ λ lA hB s.
+          let V = turn M.α₁ M.α₂ (Z₁ t) (Z₂ t) e2 Γ in let G0 = abs_nonneg Γ in
+          let v = V_small M low top a0' s lA hB in let v0 = V0 M low top a0' s lA hB in let v1 = V1 M low top a0' s lA hB in
+          let t0 : - R ≤ t = by_real （ lA ， G0 ） (reify reals) tt in let t1 : t ≤ R = by_real （ hB ， G0 ） (reify reals) tt in
+          let v30 : # 30 * ∣ V ∣ ≤ kappa M.α₁ M.α₂ (Z₁ t) (Z₂ t) = by_real （ v ， s ， G0 ） (reify reals) tt in
+          let k0 = kappa0 M low top a0' v0 v1 in
+          obtain (from_first M low top a0' s lA hB) λ y h.
+            let b = h.1 in
+            let sph : gap M.α₁ M.α₂ 𝟘 (Z₁ (t + V)) (Z₂ (t + V)) ≡ gap M.α₁ M.α₂ 𝟘 (Z₁ t) (Z₂ t) + V =
+                  by_real （ on_sphere M low top a0' v0 v1 ， on_sphere M low top a0' t0 t1 ） (reify reals) tt in
+            let tiny : a * (# 32 / # 1000000000000000000000000) < # 4 / # 100000000000000000000000 * a = by_real a0 (reify reals) tt in
+            ∣ (Z₁ (t + V), ∣ (Z₂ (t + V), ∣ (y, ((same_height M low top a0' v0 v1, sph, (nearby₁ M low top a0' t0 t1 v0 v1 v30, nearby₂ M low top a0' t0 t1 v0 v1 v30)), h.0, b.0,
+                by_real b.1 (reify reals) tt,
+                (by_real （ δ_κ M low top a0' s lA hB ， k0 ） (reify reals) tt, (λ p₁. lt_of_le_of_lt (b.2 p₁) tiny), (λ p₂. lt_of_le_of_lt (b.3 p₂) tiny)))) ∣₁) ∣₁) ∣₁
+
+  -- (b) If |Γ| ≤ κ / 32 at the first sample
+  pub two_samples : {x₁ x₂ Γ : ℝ} → Level α₁ α₂ x₁ x₂ → angle α₁ α₂ x₁ x₂ ≢ 𝟘 → ∣ Γ ∣ ≤ kappa α₁ α₂ x₁ x₂ / # 32
+      → ∃ λ (z₁ : ℝ). ∃ λ (z₂ : ℝ). ∃ λ (y₁ : ℝ). ∃ λ (y₂ : ℝ). Next x₁ x₂ Γ z₁ z₂ × Level α₁ α₂ y₁ y₂
+          × gap α₁ α₂ (f * (# 2 - f)) y₁ y₂ ≡ gap α₁ α₂ (f * (# 2 - f)) x₁ x₂ + Γ
+          × Close z₁ z₂ (gap α₁ α₂ (f * (# 2 - f)) x₁ x₂ + Γ - gap α₁ α₂ (f * (# 2 - f)) z₁ z₂) y₁ y₂
+  two_samples {x₁} {x₂} {Γ} l n s =
+      let M = made n₁ n₂ l n in let a0' = le_of_lt a0 in
+      let s₁ : Z₁ M refl refl 𝟘 ≡ x₁ = at0₁ M low top a0' in let s₂ : Z₂ M refl refl 𝟘 ≡ x₂ = at0₂ M low top a0' in
+      let r : # 10 * reach₀ M ≡ kappa α₁ α₂ x₁ x₂ = R_is M low top a0' ∙ ap₂ (λ (x y : ℝ). kappa α₁ α₂ x y) s₁ s₂ in
+      let k : kappa α₁ α₂ (Z₁ M refl refl 𝟘) (Z₂ M refl refl 𝟘) ≡ kappa α₁ α₂ x₁ x₂ = ap₂ (λ (x y : ℝ). kappa α₁ α₂ x y) s₁ s₂ in
+      let p = reach0 M in
+      let P : ℝ → ℝ → Type 0 = λ x x'. ∃ λ (z₁ : ℝ). ∃ λ (z₂ : ℝ). ∃ λ (y₁ : ℝ). ∃ λ (y₂ : ℝ). Next x x' Γ z₁ z₂ × Level α₁ α₂ y₁ y₂
+            × gap α₁ α₂ e2 y₁ y₂ ≡ gap α₁ α₂ e2 x x' + Γ × Close z₁ z₂ (gap α₁ α₂ e2 x x' + Γ - gap α₁ α₂ e2 z₁ z₂) y₁ y₂ in
+      subst₂ P s₁ s₂
+        (obtain (second M refl refl {t = 𝟘} {Γ = Γ} (by_real （ s ， r ， p ） (reify reals) tt) (by_real （ s ， r ， p ） (reify reals) tt) (by_real （ s ， k ） (reify reals) tt)) λ z₁ h₁. obtain h₁ λ z₂ h₂. obtain h₂ λ y h.
+          ∣ (z₁, ∣ (z₂, ∣ (Z₁ M refl refl y, ∣ (Z₂ M refl refl y, (h.0, h.2, h.3, h.4)) ∣₁) ∣₁) ∣₁) ∣₁)
+
+  -- (c) For every crossing at the arcs X₁ and X₂ there are points e₁ and e₂ of the equator, at most half a revolution away, from which both samples lead to it.
+  -- λ is the longitude difference of the two points. The first sample belongs to the longitude difference λ on the sphere.
+  pub from_the_equator : 𝟘 < Real.cos α₁ → 𝟘 < Real.cos α₂ → {X₁ X₂ : ℝ} → Level α₁ α₂ X₁ X₂ → angle α₁ α₂ X₁ X₂ ≢ 𝟘
+      → ∃ λ (e₁ : ℝ). ∃ λ (e₂ : ℝ). (Real.sin e₁ ≡ 𝟘 × Real.sin e₂ ≡ 𝟘 × ∣ X₁ - e₁ ∣ ≤ π × ∣ X₂ - e₂ ∣ ≤ π)
+          × (let longitude = λ (x₁ x₂ : ℝ). gap α₁ α₂ (f * (# 2 - f)) x₁ x₂ - gap α₁ α₂ (f * (# 2 - f)) e₁ e₂ in let l = longitude X₁ X₂ in
+              ∃ λ (x₁ : ℝ). ∃ λ (x₂ : ℝ). Level α₁ α₂ x₁ x₂ × gap α₁ α₂ 𝟘 x₁ x₂ - gap α₁ α₂ 𝟘 e₁ e₂ ≡ l × ∣ l - longitude x₁ x₂ ∣ ≤ kappa α₁ α₂ x₁ x₂ / # 91
+                × ∃ λ (z₁ : ℝ). ∃ λ (z₂ : ℝ). Next x₁ x₂ (l - longitude x₁ x₂) z₁ z₂ × Close z₁ z₂ (l - longitude z₁ z₂) X₁ X₂)
+  from_the_equator p₁ p₂ {X₁} {X₂} l n =
+      let M = made n₁ n₂ l n in let a0' = le_of_lt a0 in let κ₀ = kappa α₁ α₂ X₁ X₂ in let R₀ = reach₀ M in
+      let u₁ = Z₁ M refl refl in let u₂ = Z₂ M refl refl in
+      let s₁ : u₁ 𝟘 ≡ X₁ = at0₁ M low top a0' in let s₂ : u₂ 𝟘 ≡ X₂ = at0₂ M low top a0' in
+      let r : # 10 * R₀ ≡ κ₀ = R_is M low top a0' ∙ ap₂ (λ (x y : ℝ). kappa α₁ α₂ x y) s₁ s₂ in
+      let k0 : 𝟘 < κ₀ = by_real （ r ， reach0 M ） (reify reals) tt in
+      let k : kappa α₁ α₂ (u₁ 𝟘) (u₂ 𝟘) ≡ κ₀ = ap₂ (λ (x y : ℝ). kappa α₁ α₂ x y) s₁ s₂ in
+      let G : ℝ → ℝ → ℝ = λ x y. gap α₁ α₂ e2 x y in let G₀ : ℝ → ℝ → ℝ = λ x y. gap α₁ α₂ 𝟘 x y in
+      let g : G (u₁ 𝟘) (u₂ 𝟘) ≡ G X₁ X₂ = ap₂ G s₁ s₂ in
+      obtain (from_equator (le_of_lt f0) f1 n₁ n₂ p₁ p₂ l n) λ e₁ E'. obtain E' λ e₂ E.
+        let d = G₀ X₁ X₂ - G₀ e₁ e₂ - (G X₁ X₂ - G e₁ e₂) in
+        let t = - d in
+        -- |t| ≤ π f κ
+        let small : ∣ d ∣ ≤ # 10834 / # 1000000 * κ₀ =
+              by_real （ E.3 ， Real.pi-lt-d6 ， mul_nonneg (le_of_lt Real.pi-pos) (le_of_lt k0) ✕ (let v : 𝟘 ≤ 𝟙 / # 290 - f = by_real f1 (reify reals) tt in v) ， (let v : 𝟘 < # 3141593 / # 1000000 - π = by_real Real.pi-lt-d6 (reify reals) tt in v) ✕ le_of_lt k0 ） (reify reals) tt in
+        let td : ∣ t ∣ ≡ ∣ d ∣ = by_real tt (reify reals) tt in
+        let t0 : - R₀ ≤ t = by_real （ small ， r ， k0 ） (reify reals) tt in let t1 : t ≤ R₀ = by_real （ small ， r ， k0 ） (reify reals) tt in
+        let x₁ = u₁ t in let x₂ = u₂ t in
+        let Γ = G X₁ X₂ - G e₁ e₂ - (G x₁ x₂ - G e₁ e₂) in
+        let Γ1 : ∣ Γ ∣ ≤ ∣ d ∣ =
+              by_real （ gap_steady M low top a0' t0 t1 ， g ， td ） (reify reals) tt in
+        let κt : κ₀ - ∣ d ∣ ≤ kappa α₁ α₂ x₁ x₂ = by_real （ κ_steady M low top a0' t0 t1 ， k ， td ） (reify reals) tt in
+        let Γ91 : ∣ Γ ∣ ≤ kappa α₁ α₂ x₁ x₂ / # 91 = by_real （ Γ1 ， κt ， small ， k0 ） (reify reals) tt in
+        let sphere : G₀ x₁ x₂ - G₀ e₁ e₂ ≡ G X₁ X₂ - G e₁ e₂ = by_real (on_sphere M low top a0' t0 t1) (reify reals) tt in
+        obtain (second M refl refl {t = t} {Γ = Γ} (by_real （ small ， Γ1 ， r ， k0 ） (reify reals) tt) (by_real （ small ， Γ1 ， r ， k0 ） (reify reals) tt) (by_real （ Γ91 ， abs_nonneg Γ ） (reify reals) tt)) λ z₁ h₁. obtain h₁ λ z₂ h₂. obtain h₂ λ y h.
+          -- The crossing that both samples give is the one at X₁ and X₂.
+          let y0 : y ≡ 𝟘 = once M low top a0' h.1.0 h.1.1 (by_real （ h.3 ， g ） (reify reals) tt) in
+          let q₁ : u₁ y ≡ X₁ = ap u₁ y0 ∙ s₁ in let q₂ : u₂ y ≡ X₂ = ap u₂ y0 ∙ s₂ in
+          let δe : G x₁ x₂ + Γ - G z₁ z₂ ≡ G X₁ X₂ - G e₁ e₂ - (G z₁ z₂ - G e₁ e₂) = by_real tt (reify reals) tt in
+          let c : Close z₁ z₂ (G X₁ X₂ - G e₁ e₂ - (G z₁ z₂ - G e₁ e₂)) X₁ X₂ =
+                subst (λ (v : ℝ). Close z₁ z₂ v X₁ X₂) δe (subst₂ (λ (v w : ℝ). Close z₁ z₂ (G x₁ x₂ + Γ - G z₁ z₂) v w) q₁ q₂ h.4) in
+          ∣ (e₁, ∣ (e₂, ((E.0, E.1, E.2.0, E.2.1), ∣ (x₁, ∣ (x₂, (same_height M low top a0' t0 t1, sphere, Γ91, ∣ (z₁, ∣ (z₂, (h.0, c)) ∣₁) ∣₁)) ∣₁) ∣₁)) ∣₁) ∣₁

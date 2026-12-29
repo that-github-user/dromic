@@ -1,0 +1,65 @@
+-- The derivative of an integral over [a, b] with respect to a parameter x, if the integrand and its derivative are continuous in the variable t and the
+-- derivative is bounded for x near x₀.
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Calculus.ParametricIntervalIntegral use interval_integral-HasDerivAt-integral_of_dominated_loc_of_deriv-le
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use Set
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use ∫⟨◌⋯◌⟩
+from mathlib.Order.Defs.LinearOrder use lt-min, min-le_left, min-le_right
+from mathlib.Order.Defs.PartialOrder use le_of_lt
+unfoldable from mathlib.Order.Filter.Defs use EventuallyEqᵖ, Eventuallyᵖ
+from mathlib.Order.Interval.Set.UnorderedInterval use Ι
+from mathlib.Prelude.Base use -◌, in_all, in_eq, min, subst, sym, ◌-◌, ◌<◌, ◌∈◌, ◌≡◌, ◌≤◌, ⟨◌⟩, 𝟘
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.Topology.Defs.Basic use Continuous
+from mathlib.Topology.MetricSpace.Pseudo.Defs use ball, dist
+mod Continuous where
+  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.Continuous use aestrongly_measurable
+  pub from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.Continuous use interval_integrable
+  pub from mathlib.Topology.Continuous.Continuous use const
+mod Eventually where
+  pub from mathlib.Order.Filter.Basic.Eventually use of_forall
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_of_EventuallyEq
+mod Metric where
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use Eventually-nhds_iff, Eventually-nhds_iff_ball, ball-mem-nhds, mem-ball
+mod Real where
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Real use dist-eq
+mod Set where
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Ioc
+  pub from mathlib.Order.Interval.Set.UnorderedInterval.Set use u_ioc_of_le
+
+-- body
+pub under : (F F' : ℝ → ℝ → ℝ) (a b x₀ δ B : ℝ) → a ≤ b → 𝟘 < δ
+    → ((x : ℝ) → ∣ x - x₀ ∣ < δ → Continuous (F x)) → Continuous (F' x₀)
+    → ((x t : ℝ) → ∣ x - x₀ ∣ < δ → a ≤ t → t ≤ b → ∣ F' x t ∣ ≤ B)
+    → ((x t : ℝ) → ∣ x - x₀ ∣ < δ → a ≤ t → t ≤ b → HasDerivAt (λ (y : ℝ). F y t) (F' x t) x)
+    → HasDerivAt (λ (x : ℝ). ∫⟨ a ⋯ b ⟩ (F x)) (∫⟨ a ⋯ b ⟩ (F' x₀)) x₀
+under F F' a b x₀ δ B ab d0 cF cF' small der =
+    let into : (x : ℝ) → x ∈ ball x₀ δ → ∣ x - x₀ ∣ < δ = λ x m. subst (λ (r : ℝ). r < δ) (Real.dist-eq x x₀) (Metric.mem-ball.0 m) in
+    let ends : (t : ℝ) → t ∈ Ι a b → a ≤ t × t ≤ b = λ t m. let k = Set.mem-Ioc.0 (subst (λ (s : Set ℝ). t ∈ s) (Set.u_ioc_of_le ab) m) in (le_of_lt k.0, k.1) in
+    (interval_integral-HasDerivAt-integral_of_dominated_loc_of_deriv-le {bound = λ (t : ℝ). B} {F = F} {F' = F'} {x₀ = x₀} {s = ball x₀ δ}
+      (Metric.ball-mem-nhds x₀ d0)
+      (Metric.Eventually-nhds_iff_ball.1 ∣ (δ, (d0, λ x m. Continuous.aestrongly_measurable (cF x (into x m)))) ∣₁)
+      (Continuous.interval_integrable (cF x₀ (by_real d0 (reify reals) tt)) a b)
+      (Continuous.aestrongly_measurable cF')
+      (Eventually.of_forall λ t. in_all λ m. in_all λ x. in_all λ l. let e = ends t m in subst (λ (r : ℝ). r ≤ B) (sym (Real.norm-eq-abs (F' x t))) (small x t (into x l) e.0 e.1))
+      (Continuous.interval_integrable Continuous.const a b)
+      (Eventually.of_forall λ t. in_all λ m. in_all λ x. in_all λ l. let e = ends t m in der x t (into x l) e.0 e.1)).1
+
+-- The derivative depends only on the values on an open interval around x.
+pub congr_open : {f f₁ : ℝ → ℝ} {f' x p q : ℝ} → p < x → x < q → HasDerivAt f f' x → ((y : ℝ) → p < y → y < q → f₁ y ≡ f y) → HasDerivAt f₁ f' x
+unfolding EventuallyEqᵖ Eventuallyᵖ
+congr_open {f} {f₁} {f'} {x} {p} {q} l r d h =
+    let δ : ℝ = min (x - p) (q - x) in
+    let d0 : 𝟘 < δ = lt-min (by_real l (reify reals) tt) (by_real r (reify reals) tt) in
+    let near : (y : ℝ) → dist y x < δ → f₁ y ≡ f y = λ y m.
+          let k : ∣ y - x ∣ < δ = subst (λ (r : ℝ). r < δ) (Real.dist-eq y x) m in
+          let u : δ ≤ x - p = min-le_left (x - p) (q - x) in let v : δ ≤ q - x = min-le_right (x - p) (q - x) in
+          h y (by_real （ k ， u ） (reify reals) tt) (by_real （ k ， v ） (reify reals) tt) in
+    HasDerivAt.congr_of_EventuallyEq d (Metric.Eventually-nhds_iff.1 ∣ (δ, (d0, λ y m. in_eq (near y m))) ∣₁)

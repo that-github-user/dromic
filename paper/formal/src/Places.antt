@@ -1,0 +1,156 @@
+-- Rates of functions at a place of a function field: the ring O, a generator τ of its maximal ideal, and residues in the constants k.
+from mathlib.Algebra.Algebra.Defs use Algebra, algebra_map
+from mathlib.Algebra.Algebra.Subalgebra.Basic use Subalgebra
+from mathlib.Algebra.Arithmetic.Int use ℤ↑, ↑ℤ◌
+from mathlib.Algebra.Arithmetic.NatCast use #◌, ℕ↑
+from mathlib.Algebra.CharZero.Defs use CharZero
+from mathlib.Algebra.Field.Defs use Field
+from mathlib.Algebra.Group.Action.Defs use smul-eq-mul
+from mathlib.Algebra.Group.Defs use sub-add_cancel
+from mathlib.Algebra.Group.DivInvMonoid use zpow-one
+from mathlib.Algebra.Group.Monoid use one-mul, pow-succ, pow-zero, zero-add
+from mathlib.Algebra.GroupWithZero.Basic use pow-ne-zero, zpow-add₀
+from mathlib.Algebra.GroupWithZero.Defs use mul-inv_cancel₀, mul-zero, zero-mul
+from mathlib.Algebra.GroupWithZero.NeZero use inv-ne-zero
+from mathlib.Algebra.GroupWithZero.Units.Basic use zpow-ne-zero
+from mathlib.Algebra.GroupWithZero.Units.Lemmas use map-inv₀
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Int.Cast.Lemmas use map-int_cast, zsmul-eq-mul
+from mathlib.Data.Nat.Cast.Basic use map-nat_cast
+from mathlib.Instances.Ring use all_rings
+from mathlib.Prelude.Base use -◌, Coded, ap, ap₂, obtain, subst, suc, sym, zero, ℕ, ℤ, ↔_mpr, ∃, ◌*◌, ◌+◌, ◌-◌, ◌^◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ⟦◌⟧, 𝟘, 𝟙
+from mathlib.RingTheory.Derivation.Basic use Derivation
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌⨾◌
+mod Derivation where
+  pub from mathlib.RingTheory.Derivation.Basic.Derivation use leibniz, leibniz_zpow, map-add, map-algebra_map, map-one-eq-zero
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat use succ-ne-zero
+  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-ne-zero
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-succ, cast-zero
+mod Subalgebra where
+  pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra use add-mem, algebra_map-mem, mul-mem, pow-mem, sub-mem
+
+-- body
+mod _ {ℓ} {k K : Type ℓ} ⦃ck : Coded k⦄ ⦃cK : Coded K⦄ ⦃fk : Field k⦄ ⦃fK : Field K⦄ ⦃aK : Algebra k K⦄ ⦃zK : CharZero K⦄ where
+  -- The relative rate W x / x.
+  unfoldable pub rel : Derivation k K K → K → K
+  rel W x = x ⁻¹ * ⟦ W ⟧ x
+
+  pub product : (W : Derivation k K K) (a b : K) → ⟦ W ⟧ (a * b) ≡ a * ⟦ W ⟧ b + b * ⟦ W ⟧ a
+  product W a b = Derivation.leibniz W a b ∙ ap₂ (λ (x y : K). x + y) (smul-eq-mul a (⟦ W ⟧ b)) (smul-eq-mul b (⟦ W ⟧ a))
+
+  pub from_rel : (W : Derivation k K K) (x : K) → x ≢ 𝟘 → ⟦ W ⟧ x ≡ x * rel W x
+  unfolding rel
+  from_rel W x n = let w = ⟦ W ⟧ x in let e : w ≡ x * (x ⁻¹ * w) = field_simp (in_field K ⨾ n) (reify terms) found tt in e
+
+  pub rel_mul : (W : Derivation k K K) (a b : K) → a ≢ 𝟘 → b ≢ 𝟘 → rel W (a * b) ≡ rel W a + rel W b
+  unfolding rel
+  rel_mul W a b na nb =
+      ap (λ (y : K). (a * b) ⁻¹ * y) (product W a b)
+      ∙ (let u = ⟦ W ⟧ a in let v = ⟦ W ⟧ b in let e : (a * b) ⁻¹ * (a * v + b * u) ≡ a ⁻¹ * u + b ⁻¹ * v = field_simp (in_field K ⨾ na ⨾ nb) (reify terms) found tt in e)
+
+  pub rel_one : (W : Derivation k K K) → rel W 𝟙 ≡ 𝟘
+  unfolding rel
+  rel_one W = ap (λ (y : K). 𝟙 ⁻¹ * y) (Derivation.map-one-eq-zero W) ∙ mul-zero (𝟙 ⁻¹)
+
+  pub rel_inv : (W : Derivation k K K) (a : K) → a ≢ 𝟘 → rel W (a ⁻¹) ≡ - rel W a
+  rel_inv W a na =
+      let h = sym (rel_mul W a (a ⁻¹) na (inv-ne-zero na)) ∙ ap (rel W) (mul-inv_cancel₀ na) ∙ rel_one W in
+      let u = rel W a in let v = rel W (a ⁻¹) in
+      let h' : u + v ≡ 𝟘 = h in
+      let e : v ≡ - u = ring_using (in_ring K ⨾ h') (reify terms) found tt in e
+
+  pub rel_pow : (W : Derivation k K K) (a : K) → a ≢ 𝟘 → (n : ℕ) → rel W (a ^ n) ≡ ℕ↑ n * rel W a
+  rel_pow W a na zero = ap (rel W) (pow-zero a) ∙ rel_one W ∙ sym (zero-mul (rel W a)) ∙ ap (λ (x : K). x * rel W a) (sym Nat.cast-zero)
+  rel_pow W a na (suc n) =
+      ap (rel W) (pow-succ a n) ∙ rel_mul W (a ^ n) a (pow-ne-zero n na) na ∙ ap (λ (x : K). x + rel W a) (rel_pow W a na n)
+      ∙ (let c : K = ℕ↑ n in let r = rel W a in let e : c * r + r ≡ (c + 𝟙) * r = by_ring (reify terms) tt in e)
+      ∙ ap (λ (x : K). x * rel W a) (sym (Nat.cast-succ n))
+
+  pub rel_zpow : (W : Derivation k K K) (a : K) → a ≢ 𝟘 → (n : ℤ) → rel W (a ^ n) ≡ ℤ↑ n * rel W a
+  unfolding rel
+  rel_zpow W a na n =
+      let w = ⟦ W ⟧ a in
+      let c : K = ℤ↑ n in
+      let e : a ^ n ≡ a ^ (n - # 1) * a = ap (λ (m : ℤ). a ^ m) (sym (sub-add_cancel n (# 1))) ∙ zpow-add₀ na (n - # 1) (# 1) ∙ ap (λ (x : K). a ^ (n - # 1) * x) (zpow-one a) in
+      let p = a ^ (n - # 1) in
+      let np : p ≢ 𝟘 = zpow-ne-zero (n - # 1) na in
+      let d : ⟦ W ⟧ (a ^ n) ≡ c * (p * w) =
+            Derivation.leibniz_zpow W a n ∙ zsmul-eq-mul (p • w) n ∙ ap (λ (x : K). c * x) (smul-eq-mul p w) in
+      ap₂ (λ (x y : K). x ⁻¹ * y) e d ∙ (let q : (p * a) ⁻¹ * (c * (p * w)) ≡ c * (a ⁻¹ * w) = field_simp (in_field K ⨾ na ⨾ np) (reify terms) found tt in q)
+
+  -- O is a ring that contains the constants, τ generates its maximal ideal, and every element of O has a residue.
+  mod _ (O : Subalgebra k K) (τ : K) (hτ : τ ∈ O) (nτ : τ ≢ 𝟘) (deep : τ ⁻¹ ∈ O → ⊥)
+      (residue : (x : K) → x ∈ O → ∃ λ (a : k). τ ⁻¹ * (x - ⟦ algebra_map k K ⟧ a) ∈ O) where
+    -- A unit does not lie in the maximal ideal.
+    pub no_unit : (e : K) → e ≢ 𝟘 → e ⁻¹ ∈ O → τ ⁻¹ * e ∈ O → ⊥
+    no_unit e ne h' h =
+        deep (subst (λ (x : K). x ∈ O) (let q : τ ⁻¹ * e * e ⁻¹ ≡ τ ⁻¹ = field_simp (in_field K ⨾ ne ⨾ nτ) (reify terms) found tt in q) (Subalgebra.mul-mem O h h'))
+
+    natural : (n : ℕ) → (let x : K = ℕ↑ (suc n) in x ⁻¹) ∈ O
+    natural n =
+        let c : k = ℕ↑ (suc n) in
+        subst (λ (x : K). x ∈ O) (map-inv₀ (algebra_map k K) c ∙ ap (λ (x : K). x ⁻¹) (map-nat_cast (algebra_map k K) (suc n)))
+          (Subalgebra.algebra_map-mem O (c ⁻¹))
+
+    -- One step: a bound for W improves by one if some element u of positive order has a rate W u / u in O.
+    improve : (W : Derivation k K K) (n : ℕ) → ((x : K) → x ∈ O → τ ^ n * ⟦ W ⟧ x ∈ O)
+        → (m : ℕ) (e : K) → e ≢ 𝟘 → e ∈ O → e ⁻¹ ∈ O → rel W (τ ^ suc m * e) ∈ O → (x : K) → x ∈ O → τ ⁻¹ * (τ ^ n * ⟦ W ⟧ x) ∈ O
+    improve W n h m e ne he he' hu x hx =
+        let p = τ ^ n in
+        let c : K = ℕ↑ (suc m) in
+        let nc : c ≢ 𝟘 = ↔_mpr Nat.cast-ne-zero (Nat.succ-ne-zero m) in
+        let r = rel W τ in
+        let s = rel W e in
+        let hp : p ∈ O = Subalgebra.pow-mem O hτ n in
+        let hu' : c * r + s ∈ O =
+              subst (λ (x : K). x ∈ O) (rel_mul W (τ ^ suc m) e (pow-ne-zero (suc m) nτ) ne ∙ ap (λ (x : K). x + s) (rel_pow W τ nτ (suc m))) hu in
+        let hs : p * s ∈ O =
+              subst (λ (x : K). x ∈ O)
+                (ap (λ (y : K). e ⁻¹ * (p * y)) (from_rel W e ne) ∙ (let q : e ⁻¹ * (p * (e * s)) ≡ p * s = field_simp (in_field K ⨾ ne) (reify terms) found tt in q))
+                (Subalgebra.mul-mem O he' (h e he)) in
+        let hr : p * r ∈ O =
+              subst (λ (x : K). x ∈ O) (let q : c ⁻¹ * (p * (c * r + s) - p * s) ≡ p * r = field_simp (in_field K ⨾ nc) (reify terms) found tt in q)
+                (Subalgebra.mul-mem O (natural m) (Subalgebra.sub-mem O (Subalgebra.mul-mem O hp hu') hs)) in
+        obtain (residue x hx) λ a ha.
+          let y = τ ⁻¹ * (x - ⟦ algebra_map k K ⟧ a) in
+          let b = ⟦ algebra_map k K ⟧ a in
+          let ex : x ≡ b + τ * y = field_simp (in_field K ⨾ nτ) (reify terms) found tt in
+          let ew : ⟦ W ⟧ x ≡ τ * ⟦ W ⟧ y + y * (τ * r) =
+                ap ⟦ W ⟧ ex ∙ Derivation.map-add W b (τ * y) ∙ ap₂ (λ (u v : K). u + v) (Derivation.map-algebra_map W a) (product W τ y ∙ ap (λ (z : K). τ * ⟦ W ⟧ y + y * z) (from_rel W τ nτ))
+                ∙ zero-add (τ * ⟦ W ⟧ y + y * (τ * r)) in
+          subst (λ (x : K). x ∈ O)
+            ((let w = ⟦ W ⟧ y in let q : p * w + y * (p * r) ≡ τ ⁻¹ * (p * (τ * w + y * (τ * r))) = field_simp (in_field K ⨾ nτ) (reify terms) found tt in q) ∙ ap (λ (z : K). τ ⁻¹ * (p * z)) (sym ew))
+            (Subalgebra.add-mem O (h y ha) (Subalgebra.mul-mem O ha hr))
+
+    -- A bounded derivation maps O into the maximal ideal if some element u of positive order has a rate W u / u in O.
+    pub flat : (W : Derivation k K K) (n : ℕ) → ((x : K) → x ∈ O → τ ^ n * ⟦ W ⟧ x ∈ O)
+        → (m : ℕ) (e : K) → e ≢ 𝟘 → e ∈ O → e ⁻¹ ∈ O → rel W (τ ^ suc m * e) ∈ O → (x : K) → x ∈ O → τ ⁻¹ * ⟦ W ⟧ x ∈ O
+    flat W zero h m e ne he he' hu x hx =
+        subst (λ (x : K). x ∈ O) (ap (λ (y : K). τ ⁻¹ * (y * ⟦ W ⟧ x)) (pow-zero τ) ∙ ap (λ (y : K). τ ⁻¹ * y) (one-mul (⟦ W ⟧ x))) (improve W zero h m e ne he he' hu x hx)
+    flat W (suc n) h m e ne he he' hu x hx =
+        flat W n
+          (λ x hx.
+            subst (λ (x : K). x ∈ O)
+              (ap (λ (y : K). τ ⁻¹ * (y * ⟦ W ⟧ x)) (pow-succ τ n) ∙ (let p = τ ^ n in let w = ⟦ W ⟧ x in let q : τ ⁻¹ * (p * τ * w) ≡ p * w = field_simp (in_field K ⨾ nτ) (reify terms) found tt in q))
+              (improve W (suc n) h m e ne he he' hu x hx))
+          m e ne he he' hu x hx
+
+    -- Then the rate of an element of order n is n β up to the maximal ideal, with one constant β for all elements.
+    pub graded : (W : Derivation k K K) → ((x : K) → x ∈ O → τ ⁻¹ * ⟦ W ⟧ x ∈ O)
+        → ∃ λ (b : k). (n : ℤ) (e : K) → e ≢ 𝟘 → e ∈ O → e ⁻¹ ∈ O → τ ⁻¹ * (rel W (τ ^ n * e) - ℤ↑ n * ⟦ algebra_map k K ⟧ b) ∈ O
+    unfolding rel
+    graded W h =
+        obtain (residue (rel W τ) (h τ hτ)) λ b hb. ∣ (b, λ n e ne he he'.
+          let r = rel W τ in
+          let s = rel W e in
+          let c = ⟦ algebra_map k K ⟧ b in
+          let j : K = ℤ↑ n in
+          let hj : j ∈ O = subst (λ (x : K). x ∈ O) (map-int_cast (algebra_map k K) n) (Subalgebra.algebra_map-mem O (ℤ↑ n)) in
+          let hs : τ ⁻¹ * s ∈ O =
+                subst (λ (x : K). x ∈ O) (let w = ⟦ W ⟧ e in let q : e ⁻¹ * (τ ⁻¹ * w) ≡ τ ⁻¹ * (e ⁻¹ * w) = by_ring (reify terms) tt in q) (Subalgebra.mul-mem O he' (h e he)) in
+          subst (λ (x : K). x ∈ O)
+            ((let q : j * (τ ⁻¹ * (r - c)) + τ ⁻¹ * s ≡ τ ⁻¹ * (j * r + s - j * c) = by_ring (reify terms) tt in q)
+              ∙ ap (λ (x : K). τ ⁻¹ * (x - j * c)) (sym (rel_mul W (τ ^ n) e (zpow-ne-zero n nτ) ne ∙ ap (λ (x : K). x + s) (rel_zpow W τ nτ n))))
+            (Subalgebra.add-mem O (Subalgebra.mul-mem O hj hb) hs)) ∣₁

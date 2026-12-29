@@ -1,0 +1,92 @@
+-- From a sample to the crossing: there is a crossing, and the two approximate lengths are close to the true ones.
+from crossings.Chord use root_le
+from crossings.Errors3 use error, w_low
+unfoldable from crossings.Errors3 use reach
+from crossings.Quality use quotient, steady
+from crossings.Remainder use mean_value
+from crossings.Thirds use Side
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_nonneg, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use mul_nonneg
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use lt-or-ge
+from mathlib.Order.Defs.PartialOrder use le_of_lt, le_trans
+from mathlib.Prelude.Base use -◌, ap, obtain, or_elim, subst, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌⁻¹, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use ◌✕◌
+from mathlib.SolverAdapter.Steps.Sets use out_subset
+from mathlib.Topology.Defs.Filter use ContinuousOn
+from mathlib.Topology.Order.IntermediateValue use intermediate_value-Icc
+mod ContinuousAt where
+  pub from mathlib.Topology.ContinuousOn.ContinuousAt use continuous_within_at
+mod ContinuousOn where
+  pub from mathlib.Topology.Defs.Filter.ContinuousOn use fold
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use continuous_at
+mod Set where
+  pub from mathlib.Data.Set.Operations.Set use mem-image
+  pub from mathlib.Order.Interval.Set.Defs.Set use Icc, mem-Icc
+
+-- body
+mod _ {e2 a A B q : ℝ} (F : Side e2 a A B (q * q)) (e0 : 𝟘 ≤ e2) (e1 : e2 ≤ # 6885 / # 1000000) (q0 : 𝟘 < q) (q1 : q ≤ 𝟙) (a0 : 𝟘 ≤ a) where
+  w_near : {t : ℝ} → A ≤ t → t ≤ B → # 99655 / # 100000 ≤ F.w t
+  w_near p r = root_le (# 99655 / # 100000) _ (le_of_lt (F.w0 p r)) (by_real (w_low F e0 e1 q0 a0 p r) (reify reals) tt)
+
+  mod _ {x δ : ℝ} (lA : A ≤ x - # 10035 / # 10000 * ∣ δ ∣) (hB : x + # 10035 / # 10000 * ∣ δ ∣ ≤ B) where
+    abbrev h : ℝ
+    h = # 10035 / # 10000 * ∣ δ ∣
+
+    h0 : 𝟘 ≤ h
+    h0 = by_real (abs_nonneg δ) (reify reals) tt
+
+    xA : A ≤ x
+    xA = by_real （ lA ， h0 ） (reify reals) tt
+
+    xB : x ≤ B
+    xB = by_real （ hB ， h0 ） (reify reals) tt
+
+    -- The longitude difference takes every value in between.
+    pub hit : ∃ λ (y : ℝ). (x - h ≤ y × y ≤ x + h) × F.Λ y ≡ F.Λ x + δ
+    hit =
+        or_elim (lt-or-ge 𝟘 h)
+          (λ l.
+            let up : F.Λ x + h * (# 99655 / # 100000) ≤ F.Λ (x + h) =
+                  obtain (mean_value F.Λ F.w x (x + h) (by_real l (reify reals) tt) (λ t p r. F.dΛ (le_trans xA p) (le_trans r hB))) λ c k.
+                    let g = w_near (le_trans xA (le_of_lt k.0.0)) (le_trans (le_of_lt k.0.1) hB) in
+                    by_real （ k.1 ， h0 ✕ (let u : 𝟘 ≤ F.w c - # 99655 / # 100000 = by_real g (reify reals) tt in u) ） (reify reals) tt in
+            let down : F.Λ (x - h) ≤ F.Λ x - h * (# 99655 / # 100000) =
+                  obtain (mean_value F.Λ F.w (x - h) x (by_real l (reify reals) tt) (λ t p r. F.dΛ (le_trans lA p) (le_trans r xB))) λ c k.
+                    let g = w_near (le_trans lA (le_of_lt k.0.0)) (le_trans (le_of_lt k.0.1) xB) in
+                    by_real （ k.1 ， h0 ✕ (let u : 𝟘 ≤ F.w c - # 99655 / # 100000 = by_real g (reify reals) tt in u) ） (reify reals) tt in
+            let cont : ContinuousOn F.Λ (Set.Icc (x - h) (x + h)) =
+                  ContinuousOn.fold λ t m. let i = Set.mem-Icc.0 m in ContinuousAt.continuous_within_at (HasDerivAt.continuous_at (F.dΛ (le_trans lA i.0) (le_trans i.1 hB))) in
+            obtain ((Set.mem-image _ _ _).0 (out_subset (intermediate_value-Icc (by_real h0 (reify reals) tt) cont) (F.Λ x + δ)
+                (Set.mem-Icc.1 (by_real （ down ， abs_nonneg δ ） (reify reals) tt, by_real （ up ， abs_nonneg δ ） (reify reals) tt)))) λ y m.
+              ∣ (y, (Set.mem-Icc.0 m.0, m.1)) ∣₁)
+          (λ l.
+            let z : δ ≡ 𝟘 = by_real （ l ， abs_nonneg δ ） (reify reals) tt in
+            ∣ (x, ((by_real h0 (reify reals) tt, by_real h0 (reify reals) tt), by_real z (reify reals) tt)) ∣₁)
+
+    -- The error of the length
+    pub close : # 100 * (q * ∣ δ ∣) ≤ ∣ F.μ x ∣ → (y : ℝ) → x - h ≤ y → y ≤ x + h → F.Λ y ≡ F.Λ x + δ
+        → ∣ reach F (F.Λ x + δ) x - F.L y ∣ ≤ a / # 2 * (q * ∣ (F.μ x) ⁻¹ ∣ * ∣ δ ∣ * (q * ∣ (F.μ x) ⁻¹ ∣ * ∣ δ ∣) * (q * ∣ (F.μ x) ⁻¹ ∣ * ∣ δ ∣))
+    close small y y0 y1 e =
+        let M = ∣ F.μ x ∣ in let r = q * ∣ (F.μ x) ⁻¹ ∣ in let r0 : 𝟘 ≤ r = mul_nonneg (le_of_lt q0) (abs_nonneg _) in let D = ∣ δ ∣ in let D0 : 𝟘 ≤ D = abs_nonneg δ in
+        let ρ = # 10102 / # 10000 * r in
+        let bd : (t : ℝ) → x - h ≤ t → t ≤ x + h → q * ∣ (F.μ t) ⁻¹ ∣ ≤ ρ = λ t p s.
+              let tA = le_trans lA p in let tB = le_trans s hB in
+              let T : ∣ t - x ∣ ≤ h = by_real （ p ， s ） (reify reals) tt in
+              let st = steady F e0 e1 q0 q1 a0 x t xA xB tA tB in
+              let θ : # 98996 / # 100000 * M ≤ ∣ F.μ t ∣ = by_real （ st ， le_of_lt q0 ✕ (let u : 𝟘 ≤ h - ∣ t - x ∣ = by_real T (reify reals) tt in u) ， small ） (reify reals) tt in
+              by_real （ quotient F e0 e1 q0 q1 a0 (# 98996 / # 100000) x t (by_real tt (reify reals) tt) xA xB tA tB θ ， r0 ） (reify reals) tt in
+        let er = error F e0 e1 q0 a0 lA hB ρ bd x y (by_real h0 (reify reals) tt) (by_real h0 (reify reals) tt) y0 y1 in
+        let d : ∣ F.Λ y - F.Λ x ∣ ≡ D = ap ∣◌∣ (by_real e (reify reals) tt) in
+        let c = r * D * (r * D) * (r * D) in let c0 : 𝟘 ≤ c = let u = mul_nonneg r0 D0 in mul_nonneg (mul_nonneg u u) u in
+        let er' : ∣ reach F (F.Λ x + δ) x - F.L y ∣ ≤ a * (# 285 / # 100 * (ρ * ρ * ρ)) / # 6 * (D * D * D) =
+              subst (λ (z : ℝ). ∣ reach F z x - F.L y ∣ ≤ a * (# 285 / # 100 * (ρ * ρ * ρ)) / # 6 * (D * D * D)) e
+                (subst (λ (z : ℝ). ∣ reach F (F.Λ y) x - F.L y ∣ ≤ a * (# 285 / # 100 * (ρ * ρ * ρ)) / # 6 * (z * z * z)) d er) in
+        by_real （ er' ， a0 ✕ c0 ） (reify reals) tt

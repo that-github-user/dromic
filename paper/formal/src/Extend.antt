@@ -1,0 +1,67 @@
+-- A derivation extends along a formally étale map, for example to a field of fractions and to an algebraic extension in characteristic 0.
+from mathlib.Algebra.Algebra.Defs use Algebra, algebra_map
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Group.Action.Defs use IsScalarTower, one-smul
+from mathlib.Algebra.Module.LinearMap.Defs use ◌→ₗ⟨◌⟩◌
+from mathlib.Algebra.Ring.Defs use CommRing
+from mathlib.Core.Data.Function use Injectiveᵖ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.Ring use all_rings
+from mathlib.LinearAlgebra.TensorProduct.Defs use ◌⊗⟨◌⟩◌
+from mathlib.Prelude.Base use Coded, ap, by_em, refl, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ⟦◌⟧, 𝟙
+from mathlib.RingTheory.Derivation.Basic use Derivation
+from mathlib.RingTheory.Kaehler.Basic use Ω⟨◌⁄◌⟩
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌⨾◌
+mod Algebra where
+  pub from mathlib.RingTheory.Etale.Basic.Algebra use FormallyEtale
+  unfoldable pub from mathlib.Algebra.Algebra.Defs.Algebra use linear_map
+mod DFunLike where
+  unfoldable pub from mathlib.Basic.FunLike.Basic.DFunLike use «coe»
+mod Derivation where
+  pub from mathlib.RingTheory.Kaehler.Basic.Derivation use lift_kaehler_differential, lift_kaehler_differential-comp-D
+mod KaehlerDifferential where
+  pub from mathlib.RingTheory.Etale.Kaehler.KaehlerDifferential use tensor_kaehler_equiv_of_formally_etale, tensor_kaehler_equiv_of_formally_etale_symm_D-algebra_map
+  pub from mathlib.RingTheory.Kaehler.Basic.KaehlerDifferential use D
+mod LinearEquiv where
+  pub from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-to_linear_map as to_linear_map
+  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use symm
+mod LinearMap where
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use comp
+  pub from mathlib.LinearAlgebra.TensorProduct.Lift.LinearMap use lift_base_change, lift_base_change-tmul
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use restrict_scalars
+  unfoldable pub from mathlib.RingTheory.Derivation.Basic.LinearMap use comp_der
+
+-- body
+mod _ {ℓ} {R S T : Type ℓ} ⦃cR : Coded R⦄ ⦃cS : Coded S⦄ ⦃cT : Coded T⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃rT : CommRing T⦄
+    ⦃aRS : Algebra R S⦄ ⦃aRT : Algebra R T⦄ ⦃aST : Algebra S T⦄ ⦃st : IsScalarTower R S T⦄ ⦃fe : Algebra.FormallyEtale S T⦄ where
+  form : (δ : Derivation R S T) → T ⊗⟨ S ⟩ Ω⟨ S ⁄ R ⟩ →ₗ⟨ T ⟩ T
+  form δ = LinearMap.lift_base_change T (Derivation.lift_kaehler_differential δ)
+
+  back : Ω⟨ T ⁄ R ⟩ →ₗ⟨ T ⟩ T ⊗⟨ S ⟩ Ω⟨ S ⁄ R ⟩
+  back = LinearEquiv.to_linear_map (LinearEquiv.symm (KaehlerDifferential.tensor_kaehler_equiv_of_formally_etale R S T))
+
+  pub extend : (δ : Derivation R S T) → Derivation R T T
+  extend δ = ⟦ LinearMap.comp_der {R = R} (LinearMap.comp (form δ) back) ⟧ (KaehlerDifferential.D R T)
+
+  extend_at : (δ : Derivation R S T) (x : T) → ⟦ extend δ ⟧ x ≡ ⟦ form δ ⟧ (⟦ back ⟧ (⟦ KaehlerDifferential.D R T ⟧ x))
+  unfolding extend DFunLike.coe LinearMap.comp_der LinearMap.restrict_scalars LinearMap.comp
+  extend_at δ x = refl
+
+  pub extend_apply : (δ : Derivation R S T) (s : S) → ⟦ extend δ ⟧ (⟦ algebra_map S T ⟧ s) ≡ ⟦ δ ⟧ s
+  unfolding form back Injectiveᵖ DFunLike.coe
+  extend_apply δ s =
+      let x = ⟦ algebra_map S T ⟧ s in
+      let l = Derivation.lift_kaehler_differential δ in
+      extend_at δ x ∙ ap ⟦ form δ ⟧ (KaehlerDifferential.tensor_kaehler_equiv_of_formally_etale_symm_D-algebra_map R S T s)
+      ∙ LinearMap.lift_base_change-tmul T l 𝟙 (⟦ KaehlerDifferential.D R S ⟧ s)
+      ∙ one-smul T (⟦ l ⟧ (⟦ KaehlerDifferential.D R S ⟧ s)) ∙ Derivation.lift_kaehler_differential-comp-D δ s
+
+-- A derivation of A, with its values taken in an algebra K over A.
+mod _ {ℓ} {R A K : Type ℓ} ⦃cR : Coded R⦄ ⦃cA : Coded A⦄ ⦃cK : Coded K⦄ ⦃rR : CommRing R⦄ ⦃rA : CommRing A⦄ ⦃rK : CommRing K⦄
+    ⦃aRA : Algebra R A⦄ ⦃aRK : Algebra R K⦄ ⦃aAK : Algebra A K⦄ ⦃st : IsScalarTower R A K⦄ (Δ : Derivation R A A) where
+  pub through : Derivation R A K
+  through = ⟦ LinearMap.comp_der {R = R} (Algebra.linear_map A K) ⟧ Δ
+
+  pub through_apply : (f : A) → ⟦ through ⟧ f ≡ ⟦ algebra_map A K ⟧ (⟦ Δ ⟧ f)
+  unfolding through DFunLike.coe LinearMap.comp_der LinearMap.restrict_scalars LinearMap.comp Algebra.linear_map
+  through_apply f = refl

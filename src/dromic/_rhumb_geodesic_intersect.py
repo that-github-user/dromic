@@ -3,6 +3,13 @@
 1-to-1 mathematical mirror of ``dromic-core/src/geometry/rhumb_geodesic.rs`` with zero hard
 dependency on ``pyproj`` (pure stdlib ``math`` + ``numpy`` + ``dromic._geodesic_numpy``).
 
+Crossings follow from fixed samples of the geodesic as quotients of two sums
+(:mod:`dromic._crossing_samples`), without Newton steps or any other root iteration. The sheet of
+the nearest crossing follows from the First-Integer Rule on pieces of the geodesic on which the
+sheet coordinate and the cost are monotone. The geodesic between the end points of a segment needs
+no iteration, either (:mod:`dromic._inverse_samples`), for flattenings from 0 to 1/290.
+Karney's method, which uses Newton steps, solves this inverse problem for the other flattenings.
+
 Provides:
 - Unbounded geodesic-rhumb line intersection (:func:`geodesic_rhumb_intersect`,
   :func:`geodesic_rhumb_intersect_scalar`) minimizing ``|s_geod| + |s_rhumb|``.
@@ -37,8 +44,6 @@ from dromic._constants import (
     C_CHI_PHI_EXACT,
     C_MU_PHI,
     C_MU_PHI_EXACT,
-    C_PHI_CHI,
-    C_PHI_CHI_EXACT,
     C_PHI_MU,
     C_PHI_MU_EXACT,
     WGS84_A,
@@ -47,22 +52,35 @@ from dromic._constants import (
     WGS84_RQ,
     _eval_horner_n,
 )
+from dromic._crossing_samples import (
+    Arc as _Arc,
+)
+from dromic._crossing_samples import (
+    Crossing as _Crossing,
+)
+from dromic._crossing_samples import (
+    CrossingSamples as _CrossingSamples,
+)
+from dromic._crossing_samples import (
+    isometric_series as _isometric_series,
+)
+from dromic._crossing_samples import (
+    parity as _parity,
+)
 from dromic._geodesic_numpy import (
-    OUT_AZIMUTH,
-    OUT_DISTANCE,
     WGS84_GEOD_PARAMS,
     GeodesicEllipsoidParams,
-    _azi_to_dromic,
     _c1f,
-    _gen_inverse_scalar,
     _norm2,
     _sin_cos_series_sin5,
     _sin_cos_series_sin6,
     geodesic_line_pos_scalar_math,
     make_geodesic_ellipsoid_params,
     pack_geodesic_line_from_inverse_numpy,
+    pack_geodesic_line_from_sincos_numpy,
     pack_geodesic_line_numpy,
 )
+from dromic._inverse_samples import inverse_samples, inverse_series
 from dromic._math import (
     _as_float64_masked_safe,
     _atan2d_scalar,
@@ -101,6 +119,13 @@ _MAX_SHEET_K: float = 4.5e15
 _MAX_SHEET_K_INT: int = 4_500_000_000_000_000
 _TWO_PI_HI: float = _TAU
 _TWO_PI_LO: float = 2.4492935982947064e-16
+_PI_LO: float = 0.5 * _TWO_PI_LO
+_MAX_PIECES: int = 4096
+_MAX_QUARTERS: int = 65_536
+# Distance (rad) beyond the ends of an ordered query within which a contact still counts
+_ARC_MARGIN: float = 1e-11
+# Bound of the rounding error of an arc from the start of the geodesic, relative to 1 + |arc|
+_ARC_ROUNDING: float = 1e-15
 _MAX_FINITE_PSI: float = 40.0
 _MAX_NONPOLE_LAT_DEG: float = math.nextafter(90.0, 0.0)
 _MAX_SEGMENT_HITS: int = 6
@@ -113,8 +138,6 @@ _THREAD_CHUNK: int = 64
 _sin = math.sin
 _cos = math.cos
 _tan = math.tan
-_asin = math.asin
-_acos = math.acos
 _asinh = math.asinh
 _atan = math.atan
 _atanh = math.atanh
@@ -159,6 +182,33 @@ class GeodRhumbHit(NamedTuple):
 _Coeff6 = tuple[float, float, float, float, float, float]
 _Coeff5 = tuple[float, float, float, float, float]
 
+# Conformal to geodetic latitude, phi - chi = sum_k C_k(n) sin(2 k chi), to order n^8. The first six
+# orders are those of C_PHI_CHI_EXACT; the last two reduce the error at |f| = 0.01 from 1.7e-14 to
+# 4e-18 rad.
+C_PHI_CHI_8: tuple[tuple[float, ...], ...] = (
+    (2, -2 / 3, -2, 116 / 45, 26 / 45, -2854 / 675, 16822 / 4725, 189416 / 99225),
+    (7 / 3, -8 / 5, -227 / 45, 2704 / 315, 2323 / 945, -31256 / 1575, 141514 / 8505),
+    (56 / 15, -136 / 35, -1262 / 105, 73814 / 2835, 98738 / 14175, -2363828 / 31185),
+    (4279 / 630, -332 / 35, -399572 / 14175, 11763988 / 155925, 14416399 / 935550),
+    (4174 / 315, -144838 / 6237, -2046082 / 31185, 258316372 / 1216215),
+    (601676 / 22275, -115444544 / 2027025, -2155215124 / 14189175),
+    (38341552 / 675675, -170079376 / 1216215),
+    (1383243703 / 11351340,),
+)
+
+
+def _phi_chi_series(f: float) -> tuple[float, ...]:
+    n = f / (2.0 - f)
+    out = []
+    power = n
+    for row in C_PHI_CHI_8:
+        acc = 0.0
+        for c in reversed(row):
+            acc = acc * n + c
+        out.append(acc * power)
+        power *= n
+    return tuple(out)
+
 
 class _RhumbGeodEllipsoid(NamedTuple):
     a: float
@@ -168,7 +218,7 @@ class _RhumbGeodEllipsoid(NamedTuple):
     is_sphere: bool
     c_mu_phi: _Coeff6
     c_chi_phi: _Coeff6
-    c_phi_chi: _Coeff6
+    c_phi_chi: tuple[float, ...]
     c_phi_mu: _Coeff6
     c_chi_mu: _Coeff6
     geod: GeodesicEllipsoidParams
@@ -193,7 +243,7 @@ _WGS84_ELL: _RhumbGeodEllipsoid = _RhumbGeodEllipsoid(
     is_sphere=False,
     c_mu_phi=_as_coeff6(C_MU_PHI),
     c_chi_phi=_as_coeff6(C_CHI_PHI),
-    c_phi_chi=_as_coeff6(C_PHI_CHI),
+    c_phi_chi=_phi_chi_series(float(WGS84_F)),
     c_phi_mu=_as_coeff6(C_PHI_MU),
     c_chi_mu=_as_coeff6(C_CHI_MU),
     geod=WGS84_GEOD_PARAMS,
@@ -224,7 +274,7 @@ def _make_ellipsoid(a: float, f: float) -> _RhumbGeodEllipsoid:
             is_sphere=True,
             c_mu_phi=z6,
             c_chi_phi=z6,
-            c_phi_chi=z6,
+            c_phi_chi=(0.0,) * 8,
             c_phi_mu=z6,
             c_chi_mu=z6,
             geod=geod,
@@ -247,7 +297,7 @@ def _make_ellipsoid(a: float, f: float) -> _RhumbGeodEllipsoid:
         is_sphere=False,
         c_mu_phi=_as_coeff6(_eval_horner_n(C_MU_PHI_EXACT, n)),
         c_chi_phi=_as_coeff6(_eval_horner_n(C_CHI_PHI_EXACT, n)),
-        c_phi_chi=_as_coeff6(_eval_horner_n(C_PHI_CHI_EXACT, n)),
+        c_phi_chi=_phi_chi_series(f_f),
         c_phi_mu=_as_coeff6(_eval_horner_n(C_PHI_MU_EXACT, n)),
         c_chi_mu=_as_coeff6(_eval_horner_n(C_CHI_MU_EXACT, n)),
         geod=geod,
@@ -573,17 +623,14 @@ def _psi_to_geodetic(psi: float, ell: _RhumbGeodEllipsoid) -> tuple[float, float
     if ell.is_sphere:
         yp, xp = yc, xc
     else:
-        c2 = (xc - yc) * (xc + yc)
-        xy = xc * yc
-        yp, xp = _convert_aux_cs(ell.c_phi_chi, yc, xc, c2, xy)
-        if xp > 0.0:
-            psi_cur = _psi_exact_from_sc(yp, xp, ell)
-            dpsi = psi - psi_cur
-            if dpsi != 0.0 and _isfinite(dpsi):
-                dphi = dpsi * (xp * (1.0 - ell.e2 * yp * yp)) / (1.0 - ell.e2)
-                sd = _sin(dphi)
-                cd = _cos(dphi)
-                yp, xp = _norm2(yp * cd + xp * sd, max(xp * cd - yp * sd, 0.0))
+        # Explicit series of order n^8 in the conformal latitude
+        u = 2.0 * (xc - yc) * (xc + yc)
+        b1, b2 = 0.0, 0.0
+        for c in reversed(ell.c_phi_chi):
+            b1, b2 = u * b1 - b2 + c, b1
+        d = 2.0 * xc * yc * b1
+        sd, cd = _sin(d), _cos(d)
+        yp, xp = yc * cd + xc * sd, max(xc * cd - yc * sd, 0.0)
     lat = _canon_zero(_atan2d_scalar(yp, xp))
     if abs(lat) >= 90.0:
         return None
@@ -633,6 +680,22 @@ def _compute_s_rhumb_well_conditioned(
     ell: _RhumbGeodEllipsoid,
 ) -> float:
     phi12, mu12, psi12 = _diff_mu_psi_from_sc(y_r, x_r, c2_r, xy_r, y2, x2, ell)
+    return _s_rhumb_from_diffs(y_r, x_r, s_r, c_r, y2, x2, dlam, phi12, mu12, psi12, ell)
+
+
+def _s_rhumb_from_diffs(
+    y_r: float,
+    x_r: float,
+    s_r: float,
+    c_r: float,
+    y2: float,
+    x2: float,
+    dlam: float,
+    phi12: float,
+    mu12: float,
+    psi12: float,
+    ell: _RhumbGeodEllipsoid,
+) -> float:
     if c_r == 0.0:
         r_mid = 0.5 * (_parallel_radius_sc(y_r, x_r, ell) + _parallel_radius_sc(y2, x2, ell))
         return (r_mid * dlam) / s_r
@@ -657,6 +720,18 @@ def _compute_s_rhumb_well_conditioned(
     if r_bar >= 2.0 * r_par2 * (s_r * s_r):
         return (ell.rq * mu12) / c_r
     return ell.rq * (mu12 / psi12) * (dlam / s_r)
+
+
+def _surface_gap(
+    lat1: float, lon1: float, lat2: float, lon2: float, ell: _RhumbGeodEllipsoid
+) -> float:
+    """Distance (m) between two points that nearly coincide, from the radii of curvature."""
+    y, x = _sincosd_lat_scalar(lat1)
+    w2 = 1.0 - ell.e2 * y * y
+    normal = ell.a / _sqrt(w2)
+    north = normal * (1.0 - ell.e2) / w2 * ((lat2 - lat1) * _DEG2RAD)
+    east = normal * x * (_ang_diff_deg(lon1, lon2) * _DEG2RAD)
+    return _hypot(north, east)
 
 
 def _perp_rhumb_residual_m(
@@ -730,22 +805,6 @@ def _sheet_shift_hilo(c_r: float, kf: float) -> tuple[float, float]:
     s_hi, s_err = _two_prod(p_hi, kf)
     s_lo = s_err + p_lo * kf
     return s_hi, s_lo
-
-
-def _clairaut_critical_angle(salp0: float, calp0: float, s_r: float, c_r: float) -> float | None:
-    """Cancellation-free Clairaut critical angle ``acos((salp0*c_r)/(calp0*s_r))``."""
-    denom = calp0 * s_r
-    if denom == 0.0:
-        return None
-    d_hi, d_lo = _two_prod(calp0, s_r)
-    n_hi, n_lo = _two_prod(salp0, c_r)
-    one_minus_q = ((d_hi - n_hi) + (d_lo - n_lo)) / denom
-    one_plus_q = ((d_hi + n_hi) + (d_lo + n_lo)) / denom
-    if one_minus_q < 0.0 or one_plus_q < 0.0:
-        return None
-    q = min(max(n_hi / denom, -1.0), 1.0)
-    sin_tc = _sqrt(max(one_minus_q * one_plus_q, 0.0))
-    return _atan2(sin_tc, q)
 
 
 # ---------------------------------------------------------------------------
@@ -842,62 +901,6 @@ def _unpack_geod_line(state: FloatArray, ell: _RhumbGeodEllipsoid) -> _GeodLine:
     )
 
 
-class _GeodEval(NamedTuple):
-    ssig2: float
-    csig2: float
-    cbet2: float
-    y_phi2: float
-    x_phi2: float
-    psi2: float
-    lam_g: float
-
-
-def _eval_geod_unwrapped(
-    line: _GeodLine, lam_g0: float, sig12: float, ell: _RhumbGeodEllipsoid
-) -> _GeodEval:
-    s12 = _sin(sig12)
-    c12 = _cos(sig12)
-    ssig2 = line.ssig1 * c12 + line.csig1 * s12
-    csig2 = line.csig1 * c12 - line.ssig1 * s12
-    sbet2 = line.calp0 * ssig2
-    cbet2 = _hypot(line.salp0, line.calp0 * csig2)
-
-    if line.is_sphere:
-        y_phi2, x_phi2 = sbet2, cbet2
-    else:
-        y_phi2, x_phi2 = _norm2(sbet2, line.f1 * cbet2)
-    psi2 = _psi_exact_from_sc(y_phi2, x_phi2, ell)
-
-    m_int = round(sig12 / _PI)
-    m = float(m_int)
-    dsig = sig12 - m * _PI
-    sign_m = 1.0 if (m_int & 1) == 0 else -1.0
-    somg_ref = sign_m * line.somg1
-    comg_ref = sign_m * line.comg1
-    somg2 = line.salp0 * ssig2
-    comg2 = csig2
-    s_diff = somg2 * comg_ref - comg2 * somg_ref
-    c_diff = comg2 * comg_ref + somg2 * somg_ref
-    domg = _atan2(s_diff, c_diff)
-    if c_diff < 0.0:
-        expected = line.salp0 * dsig
-        if expected > 0.0 and domg < 0.0:
-            domg += _TAU
-        elif expected < 0.0 and domg > 0.0:
-            domg -= _TAU
-    m_signed = m if line.salp0 > 0.0 else -m
-    omg12 = m_signed * _PI + domg
-
-    if line.is_sphere:
-        lam12 = omg12
-    else:
-        b312 = _sin_cos_series_sin5(ssig2, csig2, line.c3a) - line.b31
-        lam12 = omg12 + line.a3c * (sig12 + b312)
-    lam_g = lam_g0 + lam12
-
-    return _GeodEval(ssig2, csig2, cbet2, y_phi2, x_phi2, psi2, lam_g)
-
-
 def _s_geod_from_sig12(line: _GeodLine, sig12: float, ssig2: float, csig2: float) -> float:
     if line.is_sphere:
         return line.a * sig12
@@ -906,6 +909,7 @@ def _s_geod_from_sig12(line: _GeodLine, sig12: float, ssig2: float, csig2: float
 
 
 def _sig12_from_s_geod(line: _GeodLine, s12: float) -> float:
+    """Arc of a geodesic length by Karney's reverted series (error below 1e-16 rad)."""
     if line.is_sphere:
         return s12 * line.inv_b_a1
     tau12 = s12 * line.inv_b_a1
@@ -916,19 +920,7 @@ def _sig12_from_s_geod(line: _GeodLine, s12: float) -> float:
         line.ctau1 * ct - line.stau1 * st,
         line.c1pa,
     )
-    sig12 = tau12 - (b12 - line.b11)
-    for _ in range(2):
-        s12s = _sin(sig12)
-        c12s = _cos(sig12)
-        ssig2 = line.ssig1 * c12s + line.csig1 * s12s
-        csig2 = line.csig1 * c12s - line.ssig1 * s12s
-        b12_ref = _sin_cos_series_sin6(ssig2, csig2, line.c1a)
-        serr = (1.0 + line.a1m1) * (sig12 + (b12_ref - line.b11)) - s12 / line.b
-        d_sig = serr / _sqrt(1.0 + line.k2 * ssig2 * ssig2)
-        sig12 -= d_sig
-        if abs(d_sig) <= 1e-15 * (1.0 + abs(sig12)):
-            break
-    return sig12
+    return tau12 - (b12 - line.b11)
 
 
 # ---------------------------------------------------------------------------
@@ -947,10 +939,10 @@ class _Collector:
         "len_r",
         "max_hits",
         "mode",
-        "res",
         "s_geod_max",
         "s_geod_min",
         "s_rhumb_max",
+        "shared",
     )
 
     def __init__(
@@ -979,22 +971,44 @@ class _Collector:
         self.best_sg: float = _INF
         self.best: GeodRhumbHit | None = None
         self.hits: list[GeodRhumbHit] = []
-        self.res: list[float] = []
-
-    def best_cost_finite(self) -> float | None:
-        if self.mode == "unbounded" and self.best is not None and _isfinite(self.best_cost):
-            return self.best_cost
-        return None
-
-    def best_sg_finite(self) -> float | None:
-        if self.mode == "next" and self.best is not None and _isfinite(self.best_sg):
-            return self.best_sg
-        return None
+        # Exactly shared end points of two segments: auxiliary arc from the start, and longitude
+        self.shared: list[tuple[float, float]] = []
 
     def is_within_full(self) -> bool:
         return self.mode == "within" and len(self.hits) >= self.max_hits
 
-    def try_record(
+    def is_complete(self) -> bool:
+        """Whether no crossing further along the geodesic can matter (ascending order)."""
+        return (self.mode == "next" and self.best is not None) or self.is_within_full()
+
+    def accepts_s_geod(self, s_g: float) -> bool:
+        """Range test on ``s_geod`` alone."""
+        if self.mode == "unbounded":
+            return True
+        if self.mode == "segment":
+            return -_SEG_TOL_M <= s_g <= self.len_g + _SEG_TOL_M
+        if self.mode == "next":
+            return s_g >= self.s_geod_min - _NEXT_BOUND_TOL_M
+        return self.s_geod_min - _SEG_TOL_M <= s_g <= self.s_geod_max + _SEG_TOL_M
+
+    def record_shared_ends(
+        self,
+        geod: tuple[tuple[float, float], tuple[float, float]],
+        rhumb: tuple[tuple[float, float], tuple[float, float]],
+        arc: float,
+    ) -> None:
+        """Records the end points ``(latitude, longitude)`` that two segments share exactly.
+
+        ``arc`` is the auxiliary arc between the ends of the geodesic.
+        """
+        for g, s_g, sig12 in ((geod[0], 0.0, 0.0), (geod[1], self.len_g, arc)):
+            for r, s_r in ((rhumb[0], 0.0), (rhumb[1], self.len_r)):
+                if g[0] == r[0] and _ang_diff_deg(g[1], r[1]) == 0.0 and len(self.shared) < 2:
+                    lon = wrap_lon180_scalar(g[1])
+                    self.hits.append(GeodRhumbHit(_canon_zero(g[0]), lon, s_g, s_r))
+                    self.shared.append((sig12, lon))
+
+    def record_direct(
         self,
         line_g: _GeodLine,
         lat_r: float,
@@ -1002,165 +1016,78 @@ class _Collector:
         azi_r: float,
         s_g: float,
         s_r: float,
-        allow_polish: bool,
         ell: _RhumbGeodEllipsoid,
     ) -> None:
-        if not (_isfinite(s_g) and _isfinite(s_r)):
-            return
+        """Evaluates both curves with the direct solvers and records the point if they agree.
 
-        if self.mode == "segment" and (
-            s_g < -10.0 * _SEG_TOL_M - 1.0
-            or s_g > self.len_g + 10.0 * _SEG_TOL_M + 1.0
-            or s_r < -10.0 * _SEG_TOL_M - 1.0
-            or s_r > self.len_r + 10.0 * _SEG_TOL_M + 1.0
-        ):
+        Used for the closed forms of meridian and equatorial geodesics.
+        """
+        if not (_isfinite(s_g) and _isfinite(s_r) and self.accepts_s_geod(s_g)):
             return
-        if self.mode == "next" and (s_g < self.s_geod_min - 1.0 or s_g > self.best_sg + 1.0):
-            return
-        if self.mode == "within":
-            if (
-                len(self.hits) >= self.max_hits
-                or s_g < self.s_geod_min - 10.0 * _SEG_TOL_M - 1.0
-                or s_g > self.s_geod_max + 10.0 * _SEG_TOL_M + 1.0
-            ):
-                return
-            if (
-                self.s_rhumb_max is not None
-                and abs(s_r) > self.s_rhumb_max + 10.0 * _SEG_TOL_M + 1.0
-            ):
-                return
-
-        gla, glo, gaz = geodesic_line_pos_scalar_math(s_g, line_g.state)
+        gla, glo, _ = geodesic_line_pos_scalar_math(s_g, line_g.state)
         rla, rlo = _rhumb_direct_ell_scalar(lat_r, lon_r, azi_r, s_r, ell)
-        if abs(rla) == 90.0 and not _isfinite(rlo) and _isfinite(gla) and _isfinite(glo):
+        if abs(rla) == 90.0 and not _isfinite(rlo):
             # At an exact pole (+-90 deg), longitude is indeterminate and all meridians coincide.
             rlo = glo
         if not (_isfinite(gla) and _isfinite(glo) and _isfinite(rla) and _isfinite(rlo)):
             return
-
-        inv0 = _gen_inverse_scalar(ell.geod, gla, glo, rla, rlo, OUT_DISTANCE | OUT_AZIMUTH)
-        d_res = inv0.s12
-        if not _isfinite(d_res):
-            return
-        a12 = _azi_to_dromic(inv0.azi1)
-        a2f = _azi_to_dromic(inv0.azi2)
-
-        polish_floor = 50e-9 if abs(ell.f) > 0.005 else 1e-10
-        if (
-            allow_polish
-            and abs(s_r) <= 2e7
-            and d_res > polish_floor
-            and abs(gla) < 89.999999
-            and abs(rla) < 89.999999
-        ):
-            for _ in range(4):
-                ugx, ugy = _sincosd_scalar(gaz)
-                urx, ury = _sincosd_scalar(azi_r - (a2f - a12))
-                det = urx * ugy - ugx * ury
-                if abs(det) <= 1e-6:
-                    break
-                sa12, ca12 = _sincosd_scalar(a12)
-                px = d_res * sa12
-                py = d_res * ca12
-                ds_g = (-px * ury + urx * py) / det
-                ds_r = (ugx * py - px * ugy) / det
-                if not (_isfinite(ds_g) and _isfinite(ds_r)):
-                    break
-                if abs(ds_g) > 10.0 * d_res + 1.0 or abs(ds_r) > 10.0 * d_res / abs(det) + 1.0:
-                    break
-                sg_new = s_g + ds_g
-                sr_new = s_r + ds_r
-                gla_n, glo_n, gaz_n = geodesic_line_pos_scalar_math(sg_new, line_g.state)
-                rla_n, rlo_n = _rhumb_direct_ell_scalar(lat_r, lon_r, azi_r, sr_new, ell)
-                if not (
-                    _isfinite(gla_n) and _isfinite(glo_n) and _isfinite(rla_n) and _isfinite(rlo_n)
-                ):
-                    break
-                inv_n = _gen_inverse_scalar(
-                    ell.geod, gla_n, glo_n, rla_n, rlo_n, OUT_DISTANCE | OUT_AZIMUTH
-                )
-                d_new = inv_n.s12
-                if not _isfinite(d_new) or d_new >= d_res:
-                    break
-                s_g = sg_new
-                s_r = sr_new
-                gla = gla_n
-                glo = glo_n
-                gaz = gaz_n
-                a12 = _azi_to_dromic(inv_n.azi1)
-                a2f = _azi_to_dromic(inv_n.azi2)
-                d_res = d_new
-                if d_res <= 1e-10:
-                    break
-
-        if d_res > _residual_limit(s_g, s_r):
+        if _surface_gap(gla, glo, rla, rlo, ell) > _residual_limit(s_g, s_r):
+            # On very long loxodromes one rounding of s_rhumb moves the end point; the perpendicular
+            # residual does not depend on it.
             d_perp = _perp_rhumb_residual_m(gla, glo, lat_r, lon_r, azi_r, s_r, ell)
             if d_perp is None or d_perp > _INTERSECT_RESIDUAL_MAX_M:
                 return
-            d_res = d_perp
+        lat = rla if abs(rla) == 90.0 else _canon_zero(gla)
+        self.push(GeodRhumbHit(lat, wrap_lon180_scalar(glo), _canon_zero(s_g), _canon_zero(s_r)))
 
-        hit_lat = rla if abs(rla) == 90.0 else _canon_zero(gla)
-        hit_lon = wrap_lon180_scalar(glo)
+    def _repeats(self, hit: GeodRhumbHit) -> bool:
+        """Whether the hit coincides with a recorded one within the deduplication distance."""
+        for h in reversed(self.hits):
+            if abs(h.s_geod - hit.s_geod) > _DEDUP_TOL_M:
+                if self.mode == "within":
+                    return False  # these hits are in ascending order along the geodesic
+            elif abs(h.s_rhumb - hit.s_rhumb) <= _DEDUP_TOL_M:
+                return True
+        return False
 
+    def push(self, hit: GeodRhumbHit) -> None:
+        """Enforces the bounds of the query on a verified crossing and records it."""
+        s_g, s_r = hit.s_geod, hit.s_rhumb
+        if not self.accepts_s_geod(s_g):
+            return
         if self.mode == "unbounded":
             cost = abs(s_g) + abs(s_r)
             if cost < self.best_cost:
                 self.best_cost = cost
-                self.best = GeodRhumbHit(hit_lat, hit_lon, _canon_zero(s_g), _canon_zero(s_r))
+                self.best = hit
             return
-
         if self.mode == "next":
-            if s_g < self.s_geod_min - _NEXT_BOUND_TOL_M:
-                return
-            sg_c = _canon_zero(self.s_geod_min if s_g < self.s_geod_min else s_g)
-            sr_c = _canon_zero(s_r)
+            sg_c = _canon_zero(max(s_g, self.s_geod_min))
             if self.best is None:
                 prefer = True
             elif abs(sg_c - self.best_sg) <= _NEXT_BOUND_TOL_M:
-                prefer = abs(sr_c) < abs(self.best.s_rhumb)
+                prefer = abs(s_r) < abs(self.best.s_rhumb)
             else:
                 prefer = sg_c < self.best_sg
             if prefer:
                 self.best_sg = sg_c
-                self.best = GeodRhumbHit(hit_lat, hit_lon, sg_c, sr_c)
+                self.best = hit._replace(s_geod=sg_c)
             return
-
         if self.mode == "within":
-            if s_g < self.s_geod_min - _SEG_TOL_M or s_g > self.s_geod_max + _SEG_TOL_M:
-                return
             if self.s_rhumb_max is not None and abs(s_r) > self.s_rhumb_max + _SEG_TOL_M:
                 return
-            sg_c = _canon_zero(min(max(s_g, self.s_geod_min), self.s_geod_max))
-            sr_c = _canon_zero(s_r)
-            hit = GeodRhumbHit(hit_lat, hit_lon, sg_c, sr_c)
-            for prev in self.hits:
-                if (
-                    abs(prev.s_geod - sg_c) <= _DEDUP_TOL_M
-                    and abs(prev.s_rhumb - sr_c) <= _DEDUP_TOL_M
-                ):
-                    return
-            if len(self.hits) < self.max_hits:
+            hit = hit._replace(s_geod=_canon_zero(min(max(s_g, self.s_geod_min), self.s_geod_max)))
+            if not self.is_within_full() and not self._repeats(hit):
                 self.hits.append(hit)
             return
-
-        if not (-_SEG_TOL_M <= s_g <= self.len_g + _SEG_TOL_M) or not (
-            -_SEG_TOL_M <= s_r <= self.len_r + _SEG_TOL_M
-        ):
+        if not (-_SEG_TOL_M <= s_r <= self.len_r + _SEG_TOL_M):
             return
-        sg_c = _canon_zero(min(max(s_g, 0.0), self.len_g))
-        sr_c = _canon_zero(min(max(s_r, 0.0), self.len_r))
-        hit = GeodRhumbHit(hit_lat, hit_lon, sg_c, sr_c)
-
-        for idx, prev in enumerate(self.hits):
-            if abs(prev.s_geod - sg_c) <= _DEDUP_TOL_M and abs(prev.s_rhumb - sr_c) <= _DEDUP_TOL_M:
-                if d_res < self.res[idx]:
-                    self.hits[idx] = hit
-                    self.res[idx] = d_res
-                return
-
-        if len(self.hits) < _MAX_SEGMENT_HITS:
+        hit = hit._replace(
+            s_geod=_canon_zero(min(max(s_g, 0.0), self.len_g)),
+            s_rhumb=_canon_zero(min(max(s_r, 0.0), self.len_r)),
+        )
+        if len(self.hits) < _MAX_SEGMENT_HITS and not self._repeats(hit):
             self.hits.append(hit)
-            self.res.append(d_res)
 
     def finish_unbounded(self) -> tuple[float, float, float, float]:
         if self.best is None:
@@ -1201,6 +1128,10 @@ def _solve_equatorial_geodesic(
     if abs(lat_r) == 90.0 and s_r_unit != 0.0:
         return
 
+    # The loxodrome crosses the equator only once
+    if collector.shared:
+        return
+
     mu_r = _mu_rad_from_lat(lat_r, ell)
     s_r = -(ell.rq * mu_r) / c_r_unit
     if not _isfinite(s_r):
@@ -1223,14 +1154,14 @@ def _solve_equatorial_geodesic(
         for shift in (0.0, circ, -circ):
             cand = s_g0 + shift
             if -_SEG_TOL_M <= cand <= collector.len_g + _SEG_TOL_M:
-                collector.try_record(line_g, lat_r, lon_r, azi_r, cand, s_r, False, ell)
+                collector.record_direct(line_g, lat_r, lon_r, azi_r, cand, s_r, ell)
     elif collector.mode == "unbounded":
-        collector.try_record(line_g, lat_r, lon_r, azi_r, s_g0, s_r, False, ell)
+        collector.record_direct(line_g, lat_r, lon_r, azi_r, s_g0, s_r, ell)
     elif collector.mode == "next":
         m0 = int(_ceil((collector.s_geod_min - _NEXT_BOUND_TOL_M - s_g0) / circ))
         for dm in (-1, 0, 1):
             cand = s_g0 + circ * float(m0 + dm)
-            collector.try_record(line_g, lat_r, lon_r, azi_r, cand, s_r, False, ell)
+            collector.record_direct(line_g, lat_r, lon_r, azi_r, cand, s_r, ell)
     else:
         if collector.s_rhumb_max is not None and abs(s_r) > collector.s_rhumb_max + _SEG_TOL_M:
             return
@@ -1241,7 +1172,7 @@ def _solve_equatorial_geodesic(
                 break
             cand = s_g0 + circ * float(m)
             if collector.s_geod_min - _SEG_TOL_M <= cand <= collector.s_geod_max + _SEG_TOL_M:
-                collector.try_record(line_g, lat_r, lon_r, azi_r, cand, s_r, False, ell)
+                collector.record_direct(line_g, lat_r, lon_r, azi_r, cand, s_r, ell)
 
 
 # ---------------------------------------------------------------------------
@@ -1278,7 +1209,6 @@ def _record_meridian_sg_candidates(
     lon_r: float,
     azi_r: float,
     s_r: float,
-    allow_polish: bool,
     ell: _RhumbGeodEllipsoid,
     collector: _Collector,
 ) -> None:
@@ -1286,12 +1216,12 @@ def _record_meridian_sg_candidates(
     if collector.mode == "segment":
         for j in (-1, 0, 1):
             s_g = dir_sign * (u_base + full_m * float(j) - u0)
-            collector.try_record(line_g, lat_r, lon_r, azi_r, s_g, s_r, allow_polish, ell)
+            collector.record_direct(line_g, lat_r, lon_r, azi_r, s_g, s_r, ell)
     elif collector.mode == "unbounded":
         j0 = round((u0 - u_base) / full_m)
         for dj in (-1, 0, 1):
             s_g = dir_sign * (u_base + full_m * float(j0 + dj) - u0)
-            collector.try_record(line_g, lat_r, lon_r, azi_r, s_g, s_r, allow_polish, ell)
+            collector.record_direct(line_g, lat_r, lon_r, azi_r, s_g, s_r, ell)
     elif collector.mode == "next":
         s_g0 = dir_sign * (u_base - u0)
         step = dir_sign * full_m
@@ -1302,7 +1232,7 @@ def _record_meridian_sg_candidates(
         )
         for dj in (-1, 0, 1):
             s_g = s_g0 + step * float(j0 + dj)
-            collector.try_record(line_g, lat_r, lon_r, azi_r, s_g, s_r, allow_polish, ell)
+            collector.record_direct(line_g, lat_r, lon_r, azi_r, s_g, s_r, ell)
     else:
         if collector.s_rhumb_max is not None and abs(s_r) > collector.s_rhumb_max + _SEG_TOL_M:
             return
@@ -1317,7 +1247,7 @@ def _record_meridian_sg_candidates(
                 break
             s_g = s_g0 + step * float(j)
             if collector.s_geod_min - _SEG_TOL_M <= s_g <= collector.s_geod_max + _SEG_TOL_M:
-                collector.try_record(line_g, lat_r, lon_r, azi_r, s_g, s_r, allow_polish, ell)
+                collector.record_direct(line_g, lat_r, lon_r, azi_r, s_g, s_r, ell)
 
 
 def _solve_meridian_geodesic(
@@ -1344,18 +1274,7 @@ def _solve_meridian_geodesic(
         for u_p in (quarter_m, -quarter_m):
             s_r = c_r_unit * (u_p - u_r)
             _record_meridian_sg_candidates(
-                line_g,
-                u0,
-                dir_sign,
-                u_p,
-                quarter_m,
-                lat_r,
-                lon_r,
-                azi_r,
-                s_r,
-                False,
-                ell,
-                collector,
+                line_g, u0, dir_sign, u_p, quarter_m, lat_r, lon_r, azi_r, s_r, ell, collector
             )
         return
 
@@ -1363,7 +1282,7 @@ def _solve_meridian_geodesic(
     if abs(lat_r) == 90.0:
         u_p = quarter_m if lat_r > 0.0 else -quarter_m
         _record_meridian_sg_candidates(
-            line_g, u0, dir_sign, u_p, quarter_m, lat_r, lon_r, azi_r, 0.0, False, ell, collector
+            line_g, u0, dir_sign, u_p, quarter_m, lat_r, lon_r, azi_r, 0.0, ell, collector
         )
         return
 
@@ -1389,7 +1308,6 @@ def _solve_meridian_geodesic(
                         lon_r,
                         azi_r,
                         s_r0 + shift,
-                        False,
                         ell,
                         collector,
                     )
@@ -1404,7 +1322,6 @@ def _solve_meridian_geodesic(
                     lon_r,
                     azi_r,
                     s_r0,
-                    False,
                     ell,
                     collector,
                 )
@@ -1525,9 +1442,7 @@ def _solve_meridian_geodesic(
                         s_g_p = dir_sign * (u_hit_p - u0)
                         if s_win_lo <= s_g_p <= s_win_hi:
                             s_r_p = (u_p - u_r) / c_r_unit
-                            collector.try_record(
-                                line_g, lat_r, lon_r, azi_r, s_g_p, s_r_p, False, ell
-                            )
+                            collector.record_direct(line_g, lat_r, lon_r, azi_r, s_g_p, s_r_p, ell)
 
                     # 2. Convert sub-arc endpoints to isometric latitude & step k in ascending s_g
                     def _ulat_to_psi(
@@ -1595,8 +1510,8 @@ def _solve_meridian_geodesic(
                                             dlam_k,
                                             ell,
                                         )
-                                        collector.try_record(
-                                            line_g, lat_r, lon_r, azi_r, s_g, s_r, True, ell
+                                        collector.record_direct(
+                                            line_g, lat_r, lon_r, azi_r, s_g, s_r, ell
                                         )
                             if k_cur == k_lim:
                                 break
@@ -1609,9 +1524,7 @@ def _solve_meridian_geodesic(
                         s_g_p = dir_sign * (u_hit_p - u0)
                         if s_win_lo <= s_g_p <= s_win_hi:
                             s_r_p = (u_p - u_r) / c_r_unit
-                            collector.try_record(
-                                line_g, lat_r, lon_r, azi_r, s_g_p, s_r_p, False, ell
-                            )
+                            collector.record_direct(line_g, lat_r, lon_r, azi_r, s_g_p, s_r_p, ell)
 
             if is_full_arc:
                 if len(collector.hits) == hits_before:
@@ -1626,6 +1539,9 @@ def _solve_meridian_geodesic(
         return
 
     for lon_m, is_anti in ((lon_fwd, False), (lon_anti, True)):
+        # The loxodrome of a segment crosses a half meridian only once
+        if any(abs(_ang_diff_deg(lon, lon_m)) < 90.0 for _, lon in collector.shared):
+            continue
         dlam0 = _ang_diff_deg(lon_r, lon_m) * _DEG2RAD
 
         ks: list[int] = []
@@ -1671,7 +1587,6 @@ def _solve_meridian_geodesic(
                             lon_r,
                             azi_r,
                             s_r,
-                            False,
                             ell,
                             collector,
                         )
@@ -1683,618 +1598,599 @@ def _solve_meridian_geodesic(
             u_lat = ell.rq * _mu_rad_from_lat(lat_k, ell)
             u_base = (2.0 * quarter_m - u_lat) if is_anti else u_lat
             _record_meridian_sg_candidates(
-                line_g,
-                u0,
-                dir_sign,
-                u_base,
-                quarter_m,
-                lat_r,
-                lon_r,
-                azi_r,
-                s_r,
-                True,
-                ell,
-                collector,
+                line_g, u0, dir_sign, u_base, quarter_m, lat_r, lon_r, azi_r, s_r, ell, collector
             )
 
 
 # ---------------------------------------------------------------------------
-# General Case: Clairaut Critical-Point Partitioning + Mercator Newton
+# General Case: Oblique Geodesic (Clairaut + Mercator)
 # ---------------------------------------------------------------------------
 
 
-class _MercatorCtx:
+class _CrossingPair:
+    """An oblique geodesic and a loxodrome that is not a parallel.
+
+    The pair is reflected so that the geodesic runs eastward and starts on a northward half
+    revolution, and the arc is counted from the node next to its start.
+    """
+
     __slots__ = (
-        "azi_r",
-        "c2_r",
+        "_a1",
+        "_costs",
+        "_ell",
+        "_line",
+        "_s_r",
+        "a3",
+        "c0",
+        "c3",
         "c_r",
-        "ell",
-        "lam_g0",
-        "lam_r0",
-        "lat_r",
-        "line_g",
-        "lon_r",
-        "psi_r",
-        "rhumb_sbet_bounds",
-        "s_r",
-        "seg_lam_bounds",
+        "critical",
+        "east",
+        "iso",
+        "k_start",
+        "lam0",
+        "level",
+        "m_per_mu",
+        "mu0",
+        "north",
+        "psi0",
+        "s0",
+        "s_half",
+        "start",
+        "tan",
+        "vertex",
         "x_r",
-        "xy_r",
         "y_r",
     )
 
     def __init__(
         self,
         line_g: _GeodLine,
-        ell: _RhumbGeodEllipsoid,
-        lam_g0: float,
+        lat_g: float,
         lat_r: float,
         lon_r: float,
-        azi_r: float,
-        lam_r0: float,
         s_r: float,
         c_r: float,
-        y_r: float,
-        x_r: float,
-        c2_r: float,
-        xy_r: float,
-        psi_r: float,
-        seg_lam_bounds: tuple[float, float] | None,
-        rhumb_sbet_bounds: tuple[float, float] | None = None,
+        ell: _RhumbGeodEllipsoid,
+        costs: bool,
     ) -> None:
-        self.line_g = line_g
-        self.ell = ell
-        self.lam_g0 = lam_g0
-        self.lat_r = lat_r
-        self.lon_r = lon_r
-        self.azi_r = azi_r
-        self.lam_r0 = lam_r0
-        self.s_r = s_r
-        self.c_r = c_r
-        self.y_r = y_r
-        self.x_r = x_r
-        self.c2_r = c2_r
-        self.xy_r = xy_r
-        self.psi_r = psi_r
-        self.seg_lam_bounds = seg_lam_bounds
-        self.rhumb_sbet_bounds = rhumb_sbet_bounds
+        self._line, self._ell, self._s_r, self.c_r = line_g, ell, s_r, c_r
+        # Whether arcs need the lengths of both curves, which only the nearest crossing requires
+        self._costs = costs
+        self.east = 1.0 if line_g.salp0 >= 0.0 else -1.0
+        self.north = 1.0 if line_g.csig1 >= 0.0 else -1.0
+        s0, c0 = abs(line_g.salp0), line_g.calp0
+        self.s0, self.c0 = s0, c0
+        self.a3 = 0.0 if line_g.is_sphere else self.east * line_g.a3c
+        self.c3: _Coeff5 = (0.0, 0.0, 0.0, 0.0, 0.0) if line_g.is_sphere else line_g.c3a
+        self.iso = _isometric_series(ell.e2)
+        self._a1 = line_g.a if line_g.is_sphere else line_g.b * (1.0 + line_g.a1m1)
+        self.s_half = self._a1 * _PI
+        self.y_r, self.x_r = _sincosd_lat_scalar(lat_r)
+        self.tan = self.east * self.north * (s_r / c_r)
+        self.lam0 = self.east * _ang_diff_deg(line_g.lon1, lon_r) * _DEG2RAD
+        self.mu0 = self.north * _mu_rad_from_lat(lat_r, ell)
+        self.m_per_mu = ell.rq / abs(c_r)
+        self.start = self.arc(self.north * line_g.ssig1, abs(line_g.csig1))
+        self.vertex = self.arc(1.0, 0.0)
 
-    def _psi_diff(self, ev: _GeodEval) -> float:
-        if abs(ev.y_phi2 - self.y_r) < 0.5 and abs(ev.x_phi2 - self.x_r) < 0.5:
-            phi12 = _atan2(
-                ev.y_phi2 * self.x_r - ev.x_phi2 * self.y_r,
-                ev.x_phi2 * self.x_r + ev.y_phi2 * self.y_r,
-            )
-            return _psi_diff_exact_from_sc(
-                self.y_r, self.x_r, ev.y_phi2, ev.x_phi2, phi12, self.ell
-            )
-        return ev.psi2 - self.psi_r
+        # Isometric latitude of the start of the loxodrome; a meridian needs none
+        self.psi0 = 0.0
+        dpsi = 0.0
+        if s_r != 0.0:
+            self.psi0 = self.north * _psi_exact_from_sc(self.y_r, self.x_r, ell)
+            y_g, x_g = _sincosd_lat_scalar(lat_g)
+            phi12 = _atan2(y_g * self.x_r - x_g * self.y_r, x_g * self.x_r + y_g * self.y_r)
+            dpsi = self.north * _psi_diff_exact_from_sc(self.y_r, self.x_r, y_g, x_g, phi12, ell)
+        self.k_start = -(self.lam0 + self.tan * dpsi) / _TAU
 
-    def eval_fk(self, sig12: float, k: int) -> tuple[float, float, _GeodEval]:
-        ev = _eval_geod_unwrapped(self.line_g, self.lam_g0, sig12, self.ell)
-        if self.c_r == 0.0:
-            f_val = -self.s_r * self._psi_diff(ev)
-        else:
-            if self.s_r == 0.0:
-                f0 = self.c_r * (ev.lam_g - self.lam_r0)
-            else:
-                f0 = self.c_r * (ev.lam_g - self.lam_r0) - self.s_r * self._psi_diff(ev)
-            if k == 0:
-                f_val = f0
-            else:
-                s_hi, s_lo = _sheet_shift_hilo(self.c_r, float(k))
-                f_val = (f0 - s_hi) - s_lo
-        ds_dsig_over_a = self.line_g.f1 * _sqrt(1.0 + self.line_g.k2 * ev.ssig2 * ev.ssig2)
-        f_prime = (ds_dsig_over_a / (ev.cbet2 * ev.cbet2)) * (
-            self.line_g.salp0 * self.c_r - self.line_g.calp0 * self.s_r * ev.csig2
-        )
-        return f_val, f_prime, ev
+        # cos(sigma_c) = (s0 |c_r|) / (c0 |s_r|), with an error-free difference near triple contact
+        num, num_lo = _two_prod(s0, abs(c_r))
+        den, den_lo = _two_prod(c0, abs(s_r))
+        gap = (den - num) + (den_lo - num_lo)
+        self.critical: _Arc | None = None
+        if gap > 0.0:
+            self.critical = self.arc(_sqrt(gap * (den + num)) / den, num / den)
 
-    def record_root(
-        self, sig12: float, ev: _GeodEval, k: int, allow_polish: bool, collector: _Collector
-    ) -> None:
-        s_g = _s_geod_from_sig12(self.line_g, sig12, ev.ssig2, ev.csig2)
-        if self.c_r == 0.0:
-            _, lon_g, _ = geodesic_line_pos_scalar_math(s_g, self.line_g.state)
-            if not _isfinite(lon_g):
-                return
-            r_par = _parallel_radius_sc(self.y_r, self.x_r, self.ell)
-            dlon = _ang_diff_deg(self.lon_r, lon_g) * _DEG2RAD
-            s_r0 = self.s_r * r_par * dlon
-            if collector.is_segment:
-                circ = _TAU * r_par
-                for shift in (0.0, circ, -circ):
-                    collector.try_record(
-                        self.line_g,
-                        self.lat_r,
-                        self.lon_r,
-                        self.azi_r,
-                        s_g,
-                        s_r0 + shift,
-                        allow_polish,
-                        self.ell,
-                    )
-            else:
-                collector.try_record(
-                    self.line_g,
-                    self.lat_r,
-                    self.lon_r,
-                    self.azi_r,
-                    s_g,
-                    s_r0,
-                    allow_polish,
-                    self.ell,
-                )
+        # Arc at the start latitude of the loxodrome, where the length of the loxodrome vanishes
+        self.level: _Arc | None = None
+        if not costs:
             return
+        sbet_r, cbet_r = _norm2(line_g.f1 * self.y_r, self.x_r)
+        if cbet_r > s0 and sbet_r != 0.0:
+            csig = _sqrt((cbet_r - s0) * (cbet_r + s0)) / c0
+            self.level = self.arc(abs(sbet_r) / c0, csig)._replace(
+                psi=abs(self.psi0), mu=abs(self.mu0)
+            )
 
-        kf = float(k)
-        dlam = ((ev.lam_g - self.lam_r0) - _TWO_PI_LO * kf) - _TWO_PI_HI * kf
-        s_r = _compute_s_rhumb_well_conditioned(
-            self.y_r,
-            self.x_r,
-            self.c2_r,
-            self.xy_r,
-            self.s_r,
-            self.c_r,
-            ev.y_phi2,
-            ev.x_phi2,
-            dlam,
-            self.ell,
+    def arc(self, ssig: float, csig: float) -> _Arc:
+        """Point of the geodesic at an arc between ``-pi/2`` and ``pi/2`` from a northern node."""
+        line, ell = self._line, self._ell
+        x = _atan2(ssig, csig)
+        sbet, cbet = self.c0 * ssig, _hypot(self.s0, self.c0 * csig)
+        y_phi, x_phi = _norm2(sbet, line.f1 * cbet)
+        lam_series, s_series, mu = x, x, 0.0
+        if not line.is_sphere:
+            lam_series += _sin_cos_series_sin5(ssig, csig, line.c3a)
+        if self._costs and line.is_sphere:
+            mu = _atan2(y_phi, x_phi)
+        elif self._costs:
+            s_series += _sin_cos_series_sin6(ssig, csig, line.c1a)
+            ym, xm = _convert_aux_cs(
+                ell.c_mu_phi, y_phi, x_phi, (x_phi - y_phi) * (x_phi + y_phi), x_phi * y_phi
+            )
+            mu = _atan2(ym, xm)
+        return _Arc(
+            x=x,
+            lam=_atan2(self.s0 * ssig, csig) + self.a3 * lam_series,
+            psi=_psi_exact_from_sc(y_phi, x_phi, ell),
+            s=self._a1 * s_series,
+            mu=mu,
+            sbet=sbet,
+            cbet=cbet,
+            lam_series=lam_series,
         )
-        collector.try_record(
-            self.line_g, self.lat_r, self.lon_r, self.azi_r, s_g, s_r, allow_polish, self.ell
+
+    def point(self, sig12: float) -> tuple[int, _Arc]:
+        """Point at an arc from the start: half revolution and values from its node."""
+        x = self.start.x + sig12
+        m = round(x / _PI)
+        offset = (x - m * _PI) - m * _PI_LO
+        return m, self.arc(_sin(offset), max(_cos(offset), 0.0))
+
+    def residual(self, m: int, lam: float, psi: float, n: float) -> float:
+        """``F`` at a point given by its half revolution, longitude from the node, and latitude.
+
+        ``psi`` is the isometric latitude. Whole turns are removed before anything is rounded.
+        """
+        half_turns = m - 2.0 * n
+        total, low = _two_prod(half_turns, _PI)
+        low += half_turns * _PI_LO
+        for term in (
+            lam,
+            -self.start.lam,
+            -self.lam0,
+            -self.tan * (psi - self.psi0),
+            m * (self.a3 * _PI),
+        ):
+            following = total + term
+            back = following - total
+            low += (total - (following - back)) + (term - back)
+            total = following
+        return total + low
+
+    def longitude(self, m: int, lam: float) -> float:
+        """Unwrapped longitude from the start of the geodesic."""
+        return (m * (_PI + self.a3 * _PI) - self.start.lam) + lam
+
+    def sheet(self, m: int, lam: float, psi: float) -> float:
+        """Sheet coordinate ``K``: the loxodrome crosses the point on the sheet ``n = K``."""
+        return ((self.longitude(m, lam) - self.lam0) - self.tan * (psi - self.psi0)) / _TAU
+
+    def is_folded(self, m: int) -> bool:
+        """Whether the half revolution contains the critical arcs, if there are any."""
+        return (_parity(m) > 0.0) == (self.tan >= 0.0)
+
+    def hit(self, c: _Crossing) -> GeodRhumbHit | None:
+        """Position and both lengths of a crossing.
+
+        Returns ``None`` if the point misses the loxodrome by more than the residual ceiling
+        according to the closed-form equations of both curves.
+        """
+        line, ell = self._line, self._ell
+        m = c.m
+        direction = 1.0 if c.ahead else -1.0
+        x = direction * ((_FRAC_PI_2 - c.chi) + 0.5 * _PI_LO)
+        ssig, csig = direction * _cos(c.chi), _sin(c.chi)
+        sign = self.north * _parity(m)
+        sig12 = (m * _PI - self.start.x) + (x + m * _PI_LO)
+        s_g = _s_geod_from_sig12(line, sig12, sign * ssig, sign * csig)
+
+        sbet2 = self.c0 * sign * ssig
+        cbet2 = _hypot(self.s0, self.c0 * csig)
+        y2, x2 = _norm2(sbet2, line.f1 * cbet2)
+
+        # Longitude from the node, and from both starts
+        lam = _atan2(self.s0 * ssig, csig)
+        if not line.is_sphere:
+            series = x + _sin_cos_series_sin5(ssig, csig, line.c3a)
+            lam += self.a3 * series + m * (self.a3 * _PI)
+        dlam_g = lam - self.start.lam
+        half_turns = m - 2.0 * c.n
+        turn, turn_lo = _two_prod(half_turns, _PI)
+        dlam_r = self.east * ((turn + (dlam_g - self.lam0)) + (turn_lo + half_turns * _PI_LO))
+
+        y1, x1 = self.y_r, self.x_r
+        phi12, mu12, psi12 = _diff_mu_psi_from_sc(
+            y1, x1, (x1 - y1) * (x1 + y1), x1 * y1, y2, x2, ell
+        )
+        s_r = _s_rhumb_from_diffs(
+            y1, x1, self._s_r, self.c_r, y2, x2, dlam_r, phi12, mu12, psi12, ell
+        )
+        miss = self.c_r * dlam_r
+        if self._s_r != 0.0:
+            miss -= self._s_r * psi12
+        if not (abs(miss) * (ell.a * cbet2) <= _residual_limit(s_g, s_r)) or not _isfinite(s_r):
+            return None
+        half = 180.0 if m % 2 else 0.0
+        return GeodRhumbHit(
+            _canon_zero(_atan2d_scalar(y2, x2)),
+            _add_lon_wrap180(line.lon1, self.east * (half + dlam_g * _RAD2DEG)),
+            _canon_zero(s_g),
+            _canon_zero(s_r),
         )
 
-    def solve_bracket(
-        self, lo: float, hi: float, f_lo: float, f_hi: float, k: int
-    ) -> tuple[float, _GeodEval]:
-        if f_lo == 0.0:
-            _, _, ev = self.eval_fk(lo, k)
-            return lo, ev
-        if f_hi == 0.0:
-            _, _, ev = self.eval_fk(hi, k)
-            return hi, ev
 
-        span = hi - lo
-        if abs(f_hi - f_lo) > 0.0:
-            frac = min(max(-f_lo / (f_hi - f_lo), 0.05), 0.95)
-            sig = lo + frac * span
-        else:
-            sig = 0.5 * (lo + hi)
+class _Knot(NamedTuple):
+    """End point of a piece on which the sheet coordinate and the cost are monotone."""
 
-        for it in range(64):
-            fv, fp, ev = self.eval_fk(sig, k)
-            if fv == 0.0:
-                return sig, ev
-            if (fv > 0.0) == (f_lo > 0.0):
-                lo = sig
-                f_lo = fv
-            else:
-                hi = sig
-            tol = 1e-15 * (1.0 + abs(sig))
-            if hi - lo <= tol:
-                mid = 0.5 * (lo + hi)
-                _, _, ev_mid = self.eval_fk(mid, k)
-                return mid, ev_mid
-            if fp != 0.0 and _isfinite(fp):
-                step = fv / fp
-                if abs(step) <= tol:
-                    s_fin = min(max(sig - step, lo), hi)
-                    _, _, ev_fin = self.eval_fk(s_fin, k)
-                    return s_fin, ev_fin
-                cand = sig - step
-                if (it % 8) != 7 and lo < cand < hi:
-                    sig = cand
-                    continue
-            sig = 0.5 * (lo + hi)
+    m: int
+    offset: float
+    k: float
+    s_g: float
+    cost: float
+    kind: str
 
-        mid = 0.5 * (lo + hi)
-        _, _, ev_mid = self.eval_fk(mid, k)
-        return mid, ev_mid
 
-    def check_sheet_on_subinterval(
+_NODE_ARC = _Arc(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0)
+
+
+class _GeneralPair:
+    """Queries for an oblique geodesic and a loxodrome that is not a parallel."""
+
+    def __init__(
         self,
-        lo: float,
-        hi: float,
-        f0_lo: float,
-        f0_hi: float,
-        ev_lo: _GeodEval,
-        ev_hi: _GeodEval,
-        k: int,
-        collector: _Collector,
+        line_g: _GeodLine,
+        lat_g: float,
+        lat_r: float,
+        lon_r: float,
+        s_r: float,
+        c_r: float,
+        ell: _RhumbGeodEllipsoid,
+        *,
+        costs: bool = False,
     ) -> None:
-        if k == 0 or self.c_r == 0.0:
-            f_lo = f0_lo
-            f_hi = f0_hi
-        else:
-            s_hi, s_lo = _sheet_shift_hilo(self.c_r, float(k))
-            f_lo = (f0_lo - s_hi) - s_lo
-            f_hi = (f0_hi - s_hi) - s_lo
+        self.pair = _CrossingPair(line_g, lat_g, lat_r, lon_r, s_r, c_r, ell, costs)
+        self._samples: _CrossingSamples | None = None
+        self.a = ell.a
 
-        if (f_lo <= 0.0 <= f_hi) or (f_hi <= 0.0 <= f_lo):
-            sig_star, ev_star = self.solve_bracket(lo, hi, f_lo, f_hi, k)
-            self.record_root(sig_star, ev_star, k, True, collector)
-            return
+    @property
+    def samples(self) -> _CrossingSamples:
+        """The samples of the geodesic, set up for the first crossing."""
+        if self._samples is None:
+            self._samples = _CrossingSamples(self.pair)
+        return self._samples
 
-        if abs(f_lo) * (self.ell.a * ev_lo.cbet2) <= _TANGENT_SNAP_TOL_M:
-            self.record_root(lo, ev_lo, k, False, collector)
-        if abs(f_hi) * (self.ell.a * ev_hi.cbet2) <= _TANGENT_SNAP_TOL_M:
-            self.record_root(hi, ev_hi, k, False, collector)
+    def reflect_limits(self, limits: tuple[float, float] | None) -> tuple[float, float] | None:
+        """Longitudes that the loxodrome can reach from its start, in the reflected picture."""
+        if limits is None or self.pair.east > 0.0:
+            return limits
+        return (-limits[1], -limits[0])
 
-    def _collect_spiral_sheets(
-        self, lo: float, hi: float, f0_lo: float, f0_hi: float, step: float, sig1: float
-    ) -> list[int]:
-        ks: list[int] = []
-        seen: set[int] = set()
+    def _contact(self, m: int, ahead: bool, k: float, maximum: bool) -> _Crossing | None:
+        """The point at which the geodesic touches the sheet next to ``k`` within the snap ceiling.
 
-        def add_window(center: int | None, half_w: int) -> None:
-            if center is None:
-                return
-            for d in range(-half_w, half_w + 1):
-                kv = center + d
-                if kv not in seen:
-                    seen.add(kv)
-                    ks.append(kv)
+        ``k`` is an extremum of the sheet coordinate; there is no contact if it reaches the sheet,
+        because then the curves cross.
+        """
+        n = float(round(k))
+        arc = self.pair.critical
+        if arc is None or not (k < n if maximum else k > n) or abs(n) > _MAX_SHEET_K:
+            return None
+        d = 1.0 if ahead else -1.0
+        f = self.pair.residual(m, d * arc.lam, d * _parity(m) * arc.psi, n)
+        if abs(f * self.pair.c_r) * (self.a * arc.cbet) > _TANGENT_SNAP_TOL_M:
+            return None
+        return _Crossing(m, ahead, _FRAC_PI_2 - arc.x, n)
 
-        # 1. Roots of phi(sig) == lat_r (exact c_r cancellation -> O(1) sheet k)
-        if self.ell.is_sphere:
-            sbet_r = self.y_r
-        else:
-            sbet_r, _ = _norm2(self.line_g.f1 * self.y_r, self.x_r)
-        ratio = sbet_r / self.line_g.calp0
-        if abs(ratio) <= 1.0:
-            a_sig = _asin(ratio)
-            m_lo = int(_floor((sig1 + lo) / _TAU)) - 1
-            m_hi = int(_ceil((sig1 + hi) / _TAU)) + 1
-            for m in range(m_lo, m_hi + 1):
-                base = _TAU * float(m)
-                for sig2_lat in (base + a_sig, base + _PI - a_sig):
-                    s12 = sig2_lat - sig1
-                    if lo - 1e-9 <= s12 <= hi + 1e-9:
-                        ev = _eval_geod_unwrapped(
-                            self.line_g, self.lam_g0, min(max(s12, lo), hi), self.ell
-                        )
-                        add_window(_to_sheet_int((ev.lam_g - self.lam_r0) / _TAU), 4)
+    def _breaks(self, m: int) -> list[tuple[float, _Arc, str]]:
+        """Break points of a half revolution between which ``K`` and the cost are monotone.
 
-        # 2. Geodesic vertices (sig2 = +-pi/2 + 2*pi*m)
-        mv_lo = int(_floor((sig1 + lo - _FRAC_PI_2) / _PI)) - 1
-        mv_hi = int(_ceil((sig1 + hi - _FRAC_PI_2) / _PI)) + 1
-        for m in range(mv_lo, mv_hi + 1):
-            s12 = _FRAC_PI_2 + _PI * float(m) - sig1
-            if lo <= s12 <= hi:
-                fv, _, _ = self.eval_fk(s12, 0)
-                add_window(_to_sheet_int(fv / step), 4)
+        They are the node, the vertex, the critical arcs with their mirror images, and the arc at
+        the start latitude of the loxodrome. The start of the geodesic is the remaining break point.
+        """
+        p = self.pair
+        out = [(1.0, _NODE_ARC, "node"), (1.0, p.vertex, "vertex")]
+        if p.critical is not None:
+            kind = "critical" if p.is_folded(m) else "mirror"
+            out += [(-1.0, p.critical, kind), (1.0, p.critical, kind)]
+        if p.level is not None:
+            northern = p.north * _parity(m) > 0.0
+            out.append((1.0 if (p.y_r > 0.0) == northern else -1.0, p.level, "level"))
+        out.sort(key=lambda b: b[0] * b[1].x)
+        return out
 
-        # 3. Geodesic start sig12 == 0
-        if lo <= 0.0 <= hi:
-            f_zero, _, _ = self.eval_fk(0.0, 0)
-            add_window(_to_sheet_int(f_zero / step), 4)
+    def _knot(self, m: int, sign: float, arc: _Arc, kind: str) -> _Knot:
+        p = self.pair
+        lat_sign = sign * _parity(m)
+        s_g = (m * p.s_half - p.start.s) + sign * arc.s
+        cost = abs(s_g) + p.m_per_mu * abs(lat_sign * arc.mu - p.mu0)
+        k = p.sheet(m, sign * arc.lam, lat_sign * arc.psi)
+        return _Knot(m, sign * arc.x, k, s_g, cost, kind)
 
-        # 4. Subinterval endpoints (incl. Clairaut critical points)
-        add_window(_to_sheet_int(f0_lo / step), 2)
-        add_window(_to_sheet_int(f0_hi / step), 2)
-        return ks
+    def nearest(self, s_r_min: float) -> GeodRhumbHit | None:
+        """Crossing with the smallest ``|s_geod| + |s_rhumb|`` (First-Integer Rule).
 
-    def _build_clairaut_knots(self, sig_lo: float, sig_hi: float, sig1: float) -> list[float]:
-        knots: list[float] = [sig_lo, sig_hi]
-        theta_c = _clairaut_critical_angle(self.line_g.salp0, self.line_g.calp0, self.s_r, self.c_r)
-        if theta_c is not None:
-            m_lo = int(_floor((sig1 + sig_lo) / _TAU)) - 1
-            m_hi = int(_ceil((sig1 + sig_hi) / _TAU)) + 1
-            for m in range(m_lo, m_hi + 1):
-                base = _TAU * float(m)
-                for sig2_c in (base + theta_c, base - theta_c):
-                    s12 = sig2_c - sig1
-                    if sig_lo + 1e-13 < s12 < sig_hi - 1e-13:
-                        knots.append(s12)
-        knots.sort()
-        unique_knots: list[float] = [knots[0]]
-        for val in knots[1:]:
-            if val - unique_knots[-1] > 1e-13:
-                unique_knots.append(val)
-        unique_knots[-1] = sig_hi
-        return unique_knots
+        On each piece between two break points, ``K`` and the cost are monotone. The sheets that
+        cross a piece are the integers between its end values of ``K``, so the first integer from
+        the cheaper end is the only candidate of the piece. The search goes outward from the start
+        of the geodesic in both directions and ends as soon as ``|s_geod|`` plus the smallest
+        possible ``|s_rhumb|`` exceeds the best cost.
+        """
+        p = self.pair
+        breaks = (self._breaks(0), self._breaks(1))
+        # Rounding error of the costs of the break points
+        slack = 1e-15 * (self.a + p.m_per_mu)
+        cost = p.m_per_mu * abs(p.start.mu - p.mu0)
+        start = _Knot(0, p.start.x, p.k_start, 0.0, cost, "start")
+        first = [b[0] * b[1].x for b in breaks[0]]
+        ahead_of = [i for i, x in enumerate(first) if x > start.offset]
+        behind = [i for i, x in enumerate(first) if x < start.offset]
+        place = [
+            (0, ahead_of[0]) if ahead_of else (1, 0),
+            (0, behind[-1]) if behind else (-1, len(breaks[1]) - 1),
+        ]
+        near = [start, start]
+        done = [False, False]
+        best_cost = _INF
+        best: GeodRhumbHit | None = None
 
-    def solve_interval(self, sig_lo: float, sig_hi: float, collector: _Collector) -> None:
-        sig1 = _atan2(self.line_g.ssig1, self.line_g.csig1)
-        unique_knots = self._build_clairaut_knots(sig_lo, sig_hi, sig1)
-
-        f0_prev, _, ev_prev = self.eval_fk(unique_knots[0], 0)
-        step = _TAU * self.c_r
-
-        for idx in range(len(unique_knots) - 1):
-            lo = unique_knots[idx]
-            hi = unique_knots[idx + 1]
-            f0_curr, _, ev_curr = self.eval_fk(hi, 0)
-
-            if self.c_r == 0.0:
-                self.check_sheet_on_subinterval(
-                    lo, hi, f0_prev, f0_curr, ev_prev, ev_curr, 0, collector
-                )
-            elif self.seg_lam_bounds is not None:
-                lam_r_min, lam_r_max = self.seg_lam_bounds
-                lam_g_min = min(ev_prev.lam_g, ev_curr.lam_g)
-                lam_g_max = max(ev_prev.lam_g, ev_curr.lam_g)
-                k_lo = int(_floor((lam_g_min - lam_r_max) / _TAU)) - 1
-                k_hi = int(_ceil((lam_g_max - lam_r_min) / _TAU)) + 1
-                for k in range(k_lo, k_hi + 1):
-                    self.check_sheet_on_subinterval(
-                        lo, hi, f0_prev, f0_curr, ev_prev, ev_curr, k, collector
-                    )
-            else:
-                span = abs(f0_curr - f0_prev) / abs(step)
-                if span <= 24.0:
-                    ka = f0_prev / step
-                    kb = f0_curr / step
-                    k_min_f = min(ka, kb)
-                    k_max_f = max(ka, kb)
-                    if (
-                        _isfinite(k_min_f)
-                        and _isfinite(k_max_f)
-                        and max(abs(k_min_f), abs(k_max_f)) <= _MAX_SHEET_K
-                    ):
-                        k_lo = int(_floor(k_min_f)) - 1
-                        k_hi = int(_ceil(k_max_f)) + 1
-                        for k in range(k_lo, k_hi + 1):
-                            self.check_sheet_on_subinterval(
-                                lo, hi, f0_prev, f0_curr, ev_prev, ev_curr, k, collector
-                            )
+        for _ in range(_MAX_PIECES):
+            if all(done):
+                break
+            for d in (0, 1):
+                if done[d]:
+                    continue
+                a = near[d]
+                if abs(a.s_g) + s_r_min - slack >= best_cost:
+                    done[d] = True
+                    continue
+                m, i = place[d]
+                b = self._knot(m, *breaks[m % 2][i])
+                near[d] = b
+                if d == 0:
+                    place[0] = (m + 1, 0) if i + 1 == len(breaks[m % 2]) else (m, i + 1)
                 else:
-                    for k in self._collect_spiral_sheets(lo, hi, f0_prev, f0_curr, step, sig1):
-                        self.check_sheet_on_subinterval(
-                            lo, hi, f0_prev, f0_curr, ev_prev, ev_curr, k, collector
-                        )
+                    place[1] = (m - 1, len(breaks[(m - 1) % 2]) - 1) if i == 0 else (m, i - 1)
 
-            f0_prev = f0_curr
-            ev_prev = ev_curr
-
-    def _root_sg_for_sheet(
-        self, lo: float, hi: float, f0_lo: float, f0_hi: float, k: int
-    ) -> float | None:
-        if k == 0 or self.c_r == 0.0:
-            f_lo = f0_lo
-            f_hi = f0_hi
-        else:
-            s_hi, s_lo = _sheet_shift_hilo(self.c_r, float(k))
-            f_lo = (f0_lo - s_hi) - s_lo
-            f_hi = (f0_hi - s_hi) - s_lo
-        if (f_lo <= 0.0 <= f_hi) or (f_hi <= 0.0 <= f_lo):
-            sig_star, ev_star = self.solve_bracket(lo, hi, f_lo, f_hi, k)
-            return _s_geod_from_sig12(self.line_g, sig_star, ev_star.ssig2, ev_star.csig2)
-        return None
-
-    def solve_interval_next(
-        self, sig_lo: float, sig_hi: float, sig_min_bound: float, collector: _Collector
-    ) -> None:
-        sig1 = _atan2(self.line_g.ssig1, self.line_g.csig1)
-        unique_knots = self._build_clairaut_knots(sig_lo, sig_hi, sig1)
-        f0_prev, _, ev_prev = self.eval_fk(unique_knots[0], 0)
-        step = _TAU * self.c_r
-        sg_min_tol = collector.s_geod_min - _NEXT_BOUND_TOL_M
-
-        for idx in range(len(unique_knots) - 1):
-            lo = unique_knots[idx]
-            hi = unique_knots[idx + 1]
-            f0_curr, _, ev_curr = self.eval_fk(hi, 0)
-
-            best_sg = collector.best_sg_finite()
-            if best_sg is not None:
-                sg_lo = _s_geod_from_sig12(self.line_g, lo, ev_prev.ssig2, ev_prev.csig2)
-                if best_sg + 1e-3 < sg_lo:
-                    break
-
-            if hi < sig_min_bound - 1e-12:
-                f0_prev = f0_curr
-                ev_prev = ev_curr
-                continue
-
-            if self.c_r == 0.0:
-                self.check_sheet_on_subinterval(
-                    lo, hi, f0_prev, f0_curr, ev_prev, ev_curr, 0, collector
-                )
-            else:
-                if lo < sig_min_bound < hi:
-                    f0_start, _, _ = self.eval_fk(sig_min_bound, 0)
-                    ka_eff = f0_start / step
-                else:
-                    ka_eff = f0_prev / step
-                kb = f0_curr / step
-                increasing = (f0_curr - f0_prev) * step >= 0.0
-                sg_hi = _s_geod_from_sig12(self.line_g, hi, ev_curr.ssig2, ev_curr.csig2)
-
-                if _isfinite(ka_eff) and _isfinite(kb) and abs(ka_eff) <= _MAX_SHEET_K:
-                    ks: list[int] = []
-                    if increasing:
-                        k0 = int(_ceil(ka_eff))
-                        for dk in (-1, 0, 1, 2):
-                            kv = k0 + dk
-                            if abs(kv) <= _MAX_SHEET_K_INT and kv not in ks:
-                                ks.append(kv)
+                # First integer from the cheaper end
+                lo, hi = (a, b) if a.cost <= b.cost else (b, a)
+                if lo.cost - slack >= best_cost:
+                    continue
+                rising = hi.k > lo.k
+                n = float(_ceil(lo.k) if rising else _floor(lo.k))
+                found: list[_Crossing] = []
+                if (n <= hi.k if rising else n >= hi.k) and abs(n) <= _MAX_SHEET_K:
+                    # Quarter turn of the piece: its node and the direction from it
+                    if d == 0:
+                        node, forward = b.m, b.offset > 0.0
+                    elif b.kind == "vertex":
+                        node, forward = b.m + 1, False
                     else:
-                        k0 = int(_floor(ka_eff))
-                        for dk in (1, 0, -1, -2):
-                            kv = k0 + dk
-                            if abs(kv) <= _MAX_SHEET_K_INT and kv not in ks:
-                                ks.append(kv)
-                    for k in ks:
-                        self.check_sheet_on_subinterval(
-                            lo, hi, f0_prev, f0_curr, ev_prev, ev_curr, k, collector
-                        )
+                        node, forward = b.m, b.offset >= 0.0
+                    middle = 0.5 * sum((e.m - node) * _PI + e.offset for e in (a, b))
+                    inner = p.critical is not None and abs(middle) < p.critical.x
+                    found.append(self.samples.crossing(node, forward, inner, n))
+                if b.kind == "critical":
+                    touch = self._contact(b.m, b.offset > 0.0, b.k, a.k < b.k)
+                    if touch is not None:
+                        found.append(touch)
+                for c in found:
+                    hit = p.hit(c)
+                    if hit is not None and abs(hit.s_geod) + abs(hit.s_rhumb) < best_cost:
+                        best_cost = abs(hit.s_geod) + abs(hit.s_rhumb)
+                        best = hit
+        return best
 
-                    # Safety fallback if extreme s_geod_min / polar ULP drift pushed k0+-2 below
-                    # s_geod_min: O(log |dk|) integer bisection guarantees the exact first sheet.
-                    best_now = collector.best_sg_finite()
-                    if (best_now is None or best_now > sg_hi - 1e-3) and sg_hi >= sg_min_tol:
-                        if increasing:
-                            k_a = min(max(k0 + 2, -_MAX_SHEET_K_INT), _MAX_SHEET_K_INT)
-                            k_b = min(
-                                max(int(_floor(min(kb, _MAX_SHEET_K))), -_MAX_SHEET_K_INT),
-                                _MAX_SHEET_K_INT,
-                            )
-                            if k_a < k_b:
-                                sg_a = self._root_sg_for_sheet(lo, hi, f0_prev, f0_curr, k_a)
-                                if sg_a is not None and sg_a < sg_min_tol:
-                                    while k_a + 1 < k_b:
-                                        km = k_a + (k_b - k_a) // 2
-                                        sg_m = self._root_sg_for_sheet(lo, hi, f0_prev, f0_curr, km)
-                                        if sg_m is None or sg_m >= sg_min_tol:
-                                            k_b = km
-                                        else:
-                                            k_a = km
-                                    for dk in (-1, 0, 1):
-                                        kv = k_b + dk
-                                        if abs(kv) <= _MAX_SHEET_K_INT:
-                                            self.check_sheet_on_subinterval(
-                                                lo,
-                                                hi,
-                                                f0_prev,
-                                                f0_curr,
-                                                ev_prev,
-                                                ev_curr,
-                                                kv,
-                                                collector,
-                                            )
-                        else:
-                            k_b = min(max(k0 - 2, -_MAX_SHEET_K_INT), _MAX_SHEET_K_INT)
-                            k_a = min(
-                                max(int(_ceil(max(kb, -_MAX_SHEET_K))), -_MAX_SHEET_K_INT),
-                                _MAX_SHEET_K_INT,
-                            )
-                            if k_a < k_b:
-                                sg_b = self._root_sg_for_sheet(lo, hi, f0_prev, f0_curr, k_b)
-                                if sg_b is not None and sg_b < sg_min_tol:
-                                    while k_a + 1 < k_b:
-                                        km = k_a + (k_b - k_a) // 2
-                                        sg_m = self._root_sg_for_sheet(lo, hi, f0_prev, f0_curr, km)
-                                        if sg_m is None or sg_m >= sg_min_tol:
-                                            k_a = km
-                                        else:
-                                            k_b = km
-                                    for dk in (1, 0, -1):
-                                        kv = k_a + dk
-                                        if abs(kv) <= _MAX_SHEET_K_INT:
-                                            self.check_sheet_on_subinterval(
-                                                lo,
-                                                hi,
-                                                f0_prev,
-                                                f0_curr,
-                                                ev_prev,
-                                                ev_curr,
-                                                kv,
-                                                collector,
-                                            )
+    def _branch(self, m: int, ahead: bool, inner: bool) -> int:
+        """Index of the part of the geodesic between two critical arcs that contains a piece.
 
-                    # Only inspect hi boundary sheet for exact critical-knot tangency when no
-                    # strictly earlier interior crossing was found on [lo, hi].
-                    best_after = collector.best_sg_finite()
-                    if (best_after is None or best_after > sg_hi - 1e-3) and abs(
-                        kb
-                    ) <= _MAX_SHEET_K:
-                        khi = round(kb)
-                        if khi not in ks:
-                            self.check_sheet_on_subinterval(
-                                lo, hi, f0_prev, f0_curr, ev_prev, ev_curr, khi, collector
-                            )
+        The sheet coordinate is monotone there, so a crossing is determined by its branch and its
+        sheet.
+        """
+        if self.pair.critical is None:
+            return 0
+        if inner or not self.pair.is_folded(m):
+            return m
+        return m + 1 if ahead else m - 1
 
-            f0_prev = f0_curr
-            ev_prev = ev_curr
-
-    def solve_interval_within(
+    def collect(
         self,
         sig_lo: float,
         sig_hi: float,
-        sig_min_exact: float,
-        sig_max_exact: float,
+        margin: float,
+        limits: tuple[float, float] | None,
+        latitudes: tuple[float, float] | None,
         collector: _Collector,
     ) -> None:
-        sig1 = _atan2(self.line_g.ssig1, self.line_g.csig1)
-        unique_knots = self._build_clairaut_knots(sig_lo, sig_hi, sig1)
-        f0_prev, _, ev_prev = self.eval_fk(unique_knots[0], 0)
-        step = _TAU * self.c_r
+        """Records crossings and contacts with ``sig_lo <= sigma_12 <= sig_hi`` in ascending order.
 
-        for idx in range(len(unique_knots) - 1):
-            if collector.is_within_full():
-                break
-            lo = unique_knots[idx]
-            hi = unique_knots[idx + 1]
-            f0_curr, _, ev_curr = self.eval_fk(hi, 0)
+        Every quarter turn is divided at its critical arc into pieces on which the sheet coordinate
+        ``K`` is monotone, so the sheets of a piece are the integers between its end values.
 
-            if hi < sig_min_exact - 1e-12 or lo > sig_max_exact + 1e-12:
-                f0_prev = f0_curr
-                ev_prev = ev_curr
-                continue
+        Contacts are accepted up to ``margin`` beyond the ends of the interval. Its sheets begin and
+        end at the ends themselves, moved by the rounding error of an arc, so that a tightly wound
+        loxodrome has no superfluous crossings.
+        """
+        p = self.pair
 
-            if self.rhumb_sbet_bounds is not None:
-                sbet_lo, sbet_hi = self.rhumb_sbet_bounds
-                sig_a = max(lo, sig_min_exact - 1e-12)
-                sig_b = min(hi, sig_max_exact + 1e-12)
-                if sig_a <= sig_b:
-                    t_a = sig1 + sig_a
-                    t_b = sig1 + sig_b
-                    sin_a = _sin(t_a)
-                    sin_b = _sin(t_b)
-                    s_min = min(sin_a, sin_b)
-                    s_max = max(sin_a, sin_b)
-                    if _ceil((t_a - _FRAC_PI_2) / _TAU) <= _floor((t_b - _FRAC_PI_2) / _TAU):
-                        s_max = 1.0
-                    if _ceil((t_a + _FRAC_PI_2) / _TAU) <= _floor((t_b + _FRAC_PI_2) / _TAU):
-                        s_min = -1.0
-                    calp0 = self.line_g.calp0
-                    if calp0 * s_max < sbet_lo or calp0 * s_min > sbet_hi:
-                        f0_prev = f0_curr
-                        ev_prev = ev_curr
-                        continue
+        def end(m: int, sign: float, arc: _Arc) -> tuple[float, float, float]:
+            """Sheet coordinate, longitude from the start, and sine of the reduced latitude."""
+            lat = sign * _parity(m)
+            return (
+                p.sheet(m, sign * arc.lam, lat * arc.psi),
+                p.longitude(m, sign * arc.lam),
+                lat * p.north * arc.sbet,
+            )
 
-            if self.c_r == 0.0:
-                self.check_sheet_on_subinterval(
-                    lo, hi, f0_prev, f0_curr, ev_prev, ev_curr, 0, collector
+        x_lo, x_hi = p.start.x + (sig_lo - margin), p.start.x + (sig_hi + margin)
+        sig_from = sig_lo - _ARC_ROUNDING * (1.0 + abs(sig_lo))
+        sig_to = sig_hi + _ARC_ROUNDING * (1.0 + abs(sig_hi))
+        x_from, x_to = p.start.x + sig_from, p.start.x + sig_to
+        m_lo, arc_lo = p.point(sig_from)
+        start = end(m_lo, 1.0, arc_lo)
+        stop = (_INF, _INF, 0.0)
+        if _isfinite(sig_hi):
+            m_hi, arc_hi = p.point(sig_to)
+            stop = end(m_hi, 1.0, arc_hi)
+        # Branch and sheet of the end points that are recorded already
+        known = set()
+        for sig12, _ in collector.shared:
+            m, arc = p.point(sig12)
+            inner = p.critical is not None and abs(arc.x) < p.critical.x
+            known.add((self._branch(m, arc.x >= 0.0, inner), round(end(m, 1.0, arc)[0])))
+        # Rounding error of K at the ends of the interval
+        guard_lo = (1e-12 + 4e-16 * abs(p.tan)) * (1.0 + abs(sig_lo))
+        guard_hi = (1e-12 + 4e-16 * abs(p.tan)) * (1.0 + abs(sig_hi))
+        lam_pad = min(2.0 * _SEG_TOL_M / (self.a * p.s0), _TAU)
+
+        first = _floor(x_lo / _FRAC_PI_2)
+        for q in range(first, first + _MAX_QUARTERS):
+            if q * _FRAC_PI_2 >= x_hi:
+                return
+            ahead = q % 2 == 0
+            m = q // 2 if ahead else (q + 1) // 2
+            d = 1.0 if ahead else -1.0
+            critical = p.critical if p.is_folded(m) else None
+            # End points of the pieces in the direction of travel
+            inside = [] if critical is None else [critical]
+            ends = [_NODE_ARC, *inside, p.vertex] if ahead else [p.vertex, *inside, _NODE_ARC]
+            for i in range(len(ends) - 1):
+                xa, xb = m * _PI + d * ends[i].x, m * _PI + d * ends[i + 1].x
+                if xb < x_lo:
+                    continue
+                if xa > x_hi:
+                    return
+                a, b = end(m, d, ends[i]), end(m, d, ends[i + 1])
+                starts_here, ends_here = xa <= x_from, xb >= x_to
+                cut_a = start if starts_here else a
+                cut_b = stop if ends_here else b
+                visible = (xb >= x_from and xa <= x_to) and (
+                    latitudes is None
+                    or (
+                        max(cut_a[2], cut_b[2]) >= latitudes[0]
+                        and min(cut_a[2], cut_b[2]) <= latitudes[1]
+                    )
                 )
-            else:
-                if lo < sig_min_exact < hi:
-                    f0_s, _, ev_s = self.eval_fk(sig_min_exact, 0)
-                    ka_eff = f0_s / step
-                else:
-                    ka_eff = f0_prev / step
-                    ev_s = ev_prev
-                if lo < sig_max_exact < hi:
-                    f0_e, _, ev_e = self.eval_fk(sig_max_exact, 0)
-                    kb_eff = f0_e / step
-                else:
-                    kb_eff = f0_curr / step
-                    ev_e = ev_curr
-                increasing = (f0_curr - f0_prev) * step >= 0.0
-                if _isfinite(ka_eff) and _isfinite(kb_eff):
-                    k_min_f = min(ka_eff, kb_eff)
-                    k_max_f = max(ka_eff, kb_eff)
-                    if k_min_f <= _MAX_SHEET_K and k_max_f >= -_MAX_SHEET_K:
-                        k_lo = max(int(_floor(max(k_min_f, -_MAX_SHEET_K))) - 1, -_MAX_SHEET_K_INT)
-                        k_hi = min(int(_ceil(min(k_max_f, _MAX_SHEET_K))) + 1, _MAX_SHEET_K_INT)
-                        if self.seg_lam_bounds is not None:
-                            lam_r_min, lam_r_max = self.seg_lam_bounds
-                            lam_g_min = min(ev_s.lam_g, ev_e.lam_g)
-                            lam_g_max = max(ev_s.lam_g, ev_e.lam_g)
-                            if _isfinite(lam_r_max):
-                                k_lo = max(k_lo, int(_floor((lam_g_min - lam_r_max) / _TAU)) - 1)
-                            if _isfinite(lam_r_min):
-                                k_hi = min(k_hi, int(_ceil((lam_g_max - lam_r_min) / _TAU)) + 1)
-                        if k_lo <= k_hi:
-                            k_iter = (
-                                range(k_lo, k_hi + 1) if increasing else range(k_hi, k_lo - 1, -1)
-                            )
-                            for k in k_iter:
-                                if collector.is_within_full():
-                                    break
-                                self.check_sheet_on_subinterval(
-                                    lo, hi, f0_prev, f0_curr, ev_prev, ev_curr, k, collector
-                                )
+                if visible:
+                    up = b[0] > a[0]
+                    step = 1 if up else -1
+                    # Integers of the piece; one exactly at its start belongs to the piece before
+                    n = _ceil(a[0]) if up else _floor(a[0])
+                    if n == a[0] and not starts_here:
+                        n += step
+                    last = _floor(b[0]) if up else _ceil(b[0])
+                    if starts_here:
+                        n = (
+                            max(n, _ceil(start[0] - guard_lo))
+                            if up
+                            else min(n, _floor(start[0] + guard_lo))
+                        )
+                    if ends_here:
+                        last = (
+                            min(last, _floor(stop[0] + guard_hi))
+                            if up
+                            else max(last, _ceil(stop[0] - guard_hi))
+                        )
+                    if limits is not None:
+                        # The crossing has the longitude Lambda - lambda_0 - 2 pi n on the loxodrome
+                        low = (cut_a[1] - p.lam0 - limits[1] - lam_pad) / _TAU
+                        high = (cut_b[1] - p.lam0 - limits[0] + lam_pad) / _TAU
+                        if up:
+                            n = max(n, _ceil(low)) if low > -_INF else n
+                            last = min(last, _floor(high)) if high < _INF else last
+                        else:
+                            n = min(n, _floor(high)) if high < _INF else n
+                            last = max(last, _ceil(low)) if low > -_INF else last
+                    n = min(max(n, -_MAX_SHEET_K_INT), _MAX_SHEET_K_INT)
+                    last = min(max(last, -_MAX_SHEET_K_INT), _MAX_SHEET_K_INT)
+                    inner = critical is not None and (i == 0) == ahead
+                    branch = self._branch(m, ahead, inner)
+                    for sheet in range(n, last + step, step):
+                        if (branch, sheet) in known:
+                            continue
+                        hit = p.hit(self.samples.crossing(m, ahead, inner, float(sheet)))
+                        if hit is not None:
+                            collector.push(hit)
+                            if collector.is_complete():
+                                return
+                if critical is not None and i == 0 and x_lo <= xb <= x_hi:
+                    touch = self._contact(m, ahead, b[0], b[0] > a[0])
+                    if touch is not None and any(
+                        (branch, int(touch.n)) in known
+                        for branch in (m, self._branch(m, ahead, False))
+                    ):
+                        touch = None
+                    hit = None if touch is None else p.hit(touch)
+                    if hit is not None:
+                        collector.push(hit)
+                        if collector.is_complete():
+                            return
 
-            f0_prev = f0_curr
-            ev_prev = ev_curr
+
+def _solve_parallel(
+    line_g: _GeodLine,
+    lat_r: float,
+    lon_r: float,
+    s_r_unit: float,
+    sig_lo: float,
+    sig_hi: float,
+    ell: _RhumbGeodEllipsoid,
+    collector: _Collector,
+) -> None:
+    """Crossings of an oblique geodesic with a parallel.
+
+    They have ``sin(sigma) = sin(beta_r) / cos(alpha_0)``.
+    """
+    y_r, x_r = _sincosd_lat_scalar(lat_r)
+    sbet_r, cbet_r = _norm2(line_g.f1 * y_r, x_r)
+    s0, c0 = abs(line_g.salp0), line_g.calp0
+    if ell.a * (abs(sbet_r) * s0 - cbet_r * c0) > _TANGENT_SNAP_TOL_M:
+        return  # the parallel lies outside the latitude band of the geodesic
+    r_par = _parallel_radius_sc(y_r, x_r, ell)
+    circ = _TAU * r_par
+    ssig = min(max(sbet_r / c0, -1.0), 1.0)
+    # cos(alpha_0)^2 - sin(beta_r)^2 = cos(beta_r)^2 - sin(alpha_0)^2 from the smaller terms, which
+    # have the smaller rounding errors
+    low, high = (abs(sbet_r), c0) if c0 < s0 else (s0, cbet_r)
+    csig = _sqrt(max((high - low) * (high + low), 0.0)) / c0
+    sig = _atan2(ssig, csig)
+    sig1 = _atan2(line_g.ssig1, line_g.csig1)
+    # sig + 2 pi turn on the way toward the vertex, pi - sig + 2 pi turn behind it
+    branches = [(sig, csig), (_PI - sig, -csig)] if csig > 0.0 else [(sig, csig)]
+    first = _floor((sig_lo + sig1) / _TAU) - 1
+    last = _ceil((sig_hi + sig1) / _TAU) + 1 if _isfinite(sig_hi) else first + 4
+    for turn in range(first, min(last, first + _MAX_QUARTERS // 4) + 1):
+        for base, csig2 in branches:
+            sig12 = (base - sig1) + (_TWO_PI_HI * turn + _TWO_PI_LO * turn)
+            if not (sig_lo <= sig12 <= sig_hi):
+                continue
+            # An exactly shared end point on the same side of the vertex is recorded already
+            if any(
+                abs(s - sig12) < _FRAC_PI_2
+                and (csig == 0.0 or (_cos(sig1 + s) < 0.0) == (csig2 < 0.0))
+                for s, _ in collector.shared
+            ):
+                continue
+            omg12 = _atan2(line_g.salp0 * ssig, csig2) - _atan2(line_g.somg1, line_g.comg1)
+            if not line_g.is_sphere:
+                b312 = _sin_cos_series_sin5(ssig, csig2, line_g.c3a) - line_g.b31
+                omg12 += line_g.a3c * (sig12 + b312)
+            lon = _add_lon_wrap180(line_g.lon1, omg12 * _RAD2DEG)
+            s_g = _canon_zero(_s_geod_from_sig12(line_g, sig12, ssig, csig2))
+            s_r0 = s_r_unit * r_par * (_ang_diff_deg(lon_r, lon) * _DEG2RAD)
+            for shift in (0.0, circ, -circ) if collector.is_segment else (0.0,):
+                collector.push(
+                    GeodRhumbHit(_canon_zero(lat_r), lon, s_g, _canon_zero(s_r0 + shift))
+                )
+            if collector.is_complete():
+                return
 
 
 def _geod_band_s_r_min(
     line_g: _GeodLine, y_r: float, x_r: float, c_r: float, ell: _RhumbGeodEllipsoid
-) -> float | None:
+) -> float:
+    """Smallest length of the loxodrome between its start and the latitude band of the geodesic."""
     if line_g.is_sphere:
         y_max, x_max = line_g.calp0, abs(line_g.salp0)
     else:
@@ -2306,25 +2202,21 @@ def _geod_band_s_r_min(
     xy_max = x_max * y_max
     _, mu_gap, _ = _diff_mu_psi_from_sc(y_max, x_max, c2_max, xy_max, y_r_abs, x_r, ell)
     m_gap = abs(ell.rq * mu_gap)
-    if c_r == 0.0:
-        if m_gap > 1e-6:
-            return None
-        return 0.0
     return max(m_gap / abs(c_r) - 1.0, 0.0)
 
 
 def _rhumb_range_lam_bounds(
     lat_r: float,
-    lon_r: float,
     azi_r: float,
-    lam_r0: float,
     s_r: float,
     c_r: float,
     psi_r: float,
     s_rhumb_max: float | None,
     ell: _RhumbGeodEllipsoid,
 ) -> tuple[float, float] | None:
-    """Compute unwrapped rhumb longitude bounds `(lam_lo, lam_hi)` for `|s_rhumb| <= s_rhumb_max`.
+    """Longitude bounds `(lam_lo, lam_hi)` of a rhumb with `|s_rhumb| <= s_rhumb_max`.
+
+    The bounds are relative to the start of the rhumb.
 
     Preserves one-sided bounds `(lam_lo, +inf)` or `(-inf, lam_hi)` when `s_rhumb_max` reaches
     only one pole so tight near-parallel spirals remain `O(1)` when out-of-band.
@@ -2332,11 +2224,11 @@ def _rhumb_range_lam_bounds(
     if s_rhumb_max is None or not _isfinite(s_rhumb_max) or s_rhumb_max < 0.0:
         return None
     if s_r == 0.0:
-        return (lam_r0, lam_r0)
+        return (0.0, 0.0)
     if c_r == 0.0:
         return None
     if s_rhumb_max == 0.0:
-        return (lam_r0 - 1e-6, lam_r0 + 1e-6)
+        return (-1e-6, 1e-6)
 
     mu_r = _mu_rad_from_lat(lat_r, ell)
     dmu = (s_rhumb_max * abs(c_r)) / ell.rq
@@ -2346,11 +2238,11 @@ def _rhumb_range_lam_bounds(
         lam_north = _INF if tan_r > 0.0 else -_INF
     else:
         s_north = s_rhumb_max if c_r > 0.0 else -s_rhumb_max
-        lat_n, _ = _rhumb_direct_ell_scalar(lat_r, lon_r, azi_r, s_north, ell)
+        lat_n, _ = _rhumb_direct_ell_scalar(lat_r, 0.0, azi_r, s_north, ell)
         if _isfinite(lat_n) and abs(lat_n) < 90.0:
             yn, xn = _sincosd_lat_scalar(lat_n)
             psi_n = _psi_exact_from_sc(yn, xn, ell)
-            cand_n = lam_r0 + (psi_n - psi_r) * tan_r if _isfinite(psi_n) else _NAN
+            cand_n = (psi_n - psi_r) * tan_r if _isfinite(psi_n) else _NAN
             lam_north = cand_n if _isfinite(cand_n) else (_INF if tan_r > 0.0 else -_INF)
         else:
             lam_north = _INF if tan_r > 0.0 else -_INF
@@ -2359,11 +2251,11 @@ def _rhumb_range_lam_bounds(
         lam_south = -_INF if tan_r > 0.0 else _INF
     else:
         s_south = -s_rhumb_max if c_r > 0.0 else s_rhumb_max
-        lat_s, _ = _rhumb_direct_ell_scalar(lat_r, lon_r, azi_r, s_south, ell)
+        lat_s, _ = _rhumb_direct_ell_scalar(lat_r, 0.0, azi_r, s_south, ell)
         if _isfinite(lat_s) and abs(lat_s) < 90.0:
             ys, xs = _sincosd_lat_scalar(lat_s)
             psi_s = _psi_exact_from_sc(ys, xs, ell)
-            cand_s = lam_r0 + (psi_s - psi_r) * tan_r if _isfinite(psi_s) else _NAN
+            cand_s = (psi_s - psi_r) * tan_r if _isfinite(psi_s) else _NAN
             lam_south = cand_s if _isfinite(cand_s) else (-_INF if tan_r > 0.0 else _INF)
         else:
             lam_south = -_INF if tan_r > 0.0 else _INF
@@ -2423,6 +2315,26 @@ def _rhumb_range_sbet_bounds(
 # ---------------------------------------------------------------------------
 
 
+def _solve_special_lines(
+    line_g: _GeodLine,
+    lat_r: float,
+    lon_r: float,
+    azi_r: float,
+    s_r: float,
+    c_r: float,
+    ell: _RhumbGeodEllipsoid,
+    collector: _Collector,
+) -> bool:
+    """Closed forms of equatorial and meridian geodesics; ``False`` for all other geodesics."""
+    if line_g.calp0 <= _SPECIAL_GEOD_TOL:
+        _solve_equatorial_geodesic(line_g, lat_r, lon_r, azi_r, s_r, c_r, ell, collector)
+        return True
+    if abs(line_g.salp0) <= _SPECIAL_GEOD_TOL:
+        _solve_meridian_geodesic(line_g, lat_r, lon_r, azi_r, s_r, c_r, ell, collector)
+        return True
+    return False
+
+
 def _solve_unbounded_core(
     lat_g: float,
     lon_g: float,
@@ -2449,13 +2361,7 @@ def _solve_unbounded_core(
 
     s_r, c_r = _sincosd_scalar(azi_r)
     collector = _Collector(mode="unbounded")
-
-    if line_g.calp0 <= _SPECIAL_GEOD_TOL:
-        _solve_equatorial_geodesic(line_g, lat_r, lon_r, azi_r, s_r, c_r, ell, collector)
-        return collector.finish_unbounded()
-
-    if abs(line_g.salp0) <= _SPECIAL_GEOD_TOL:
-        _solve_meridian_geodesic(line_g, lat_r, lon_r, azi_r, s_r, c_r, ell, collector)
+    if _solve_special_lines(line_g, lat_r, lon_r, azi_r, s_r, c_r, ell, collector):
         return collector.finish_unbounded()
 
     if abs(lat_r) == 90.0 and s_r != 0.0:
@@ -2464,62 +2370,18 @@ def _solve_unbounded_core(
     if lat_g == lat_r and _ang_diff_deg(lon_g, lon_r) == 0.0:
         return _canon_zero(lat_g), wrap_lon180_scalar(lon_g), 0.0, 0.0
 
-    y_r, x_r = _sincosd_lat_scalar(lat_r)
-    s_r_min = _geod_band_s_r_min(line_g, y_r, x_r, c_r, ell)
-    if s_r_min is None:
+    if c_r == 0.0:
+        # Both lengths of the first crossing are at most half a circumference
+        reach = _TAU + 0.1
+        _solve_parallel(line_g, lat_r, lon_r, s_r, -reach, reach, ell, collector)
+        return collector.finish_unbounded()
+
+    general = _GeneralPair(line_g, lat_g, lat_r, lon_r, s_r, c_r, ell, costs=True)
+    s_r_min = _geod_band_s_r_min(line_g, general.pair.y_r, general.pair.x_r, c_r, ell)
+    hit = general.nearest(s_r_min)
+    if hit is None:
         return _NAN, _NAN, _NAN, _NAN
-
-    c2_r = (x_r - y_r) * (x_r + y_r)
-    xy_r = x_r * y_r
-    psi_r = _psi_exact_from_sc(y_r, x_r, ell)
-    lon_r_w = wrap_lon180_scalar(lon_r)
-    ctx = _MercatorCtx(
-        line_g=line_g,
-        ell=ell,
-        lam_g0=wrap_lon180_scalar(lon_g) * _DEG2RAD,
-        lat_r=lat_r,
-        lon_r=lon_r_w,
-        azi_r=azi_r,
-        lam_r0=lon_r_w * _DEG2RAD,
-        s_r=s_r,
-        c_r=c_r,
-        y_r=y_r,
-        x_r=x_r,
-        c2_r=c2_r,
-        xy_r=xy_r,
-        psi_r=psi_r,
-        seg_lam_bounds=None,
-    )
-
-    searched_lo = -_PI
-    searched_hi = _PI
-    ctx.solve_interval(searched_lo, searched_hi, collector)
-
-    for _ in range(16):
-        j_best = collector.best_cost_finite()
-        if j_best is not None:
-            cushion = max(1.0, 1e-12 * j_best)
-            s_cap = max(j_best - s_r_min, 0.0) + cushion
-            sig_pos = _sig12_from_s_geod(line_g, s_cap) + 1e-6
-            sig_neg = _sig12_from_s_geod(line_g, -s_cap) - 1e-6
-            if sig_neg >= searched_lo and sig_pos <= searched_hi:
-                break
-            need_lo = max(sig_neg, searched_lo - _PI) if sig_neg < searched_lo else searched_lo
-            need_hi = min(sig_pos, searched_hi + _PI) if sig_pos > searched_hi else searched_hi
-        else:
-            if c_r == 0.0:
-                break
-            need_lo = searched_lo - _PI
-            need_hi = searched_hi + _PI
-
-        if need_lo < searched_lo:
-            ctx.solve_interval(need_lo, searched_lo, collector)
-            searched_lo = need_lo
-        if need_hi > searched_hi:
-            ctx.solve_interval(searched_hi, need_hi, collector)
-            searched_hi = need_hi
-
-    return collector.finish_unbounded()
+    return hit.lat, hit.lon, hit.s_geod, hit.s_rhumb
 
 
 def _solve_next_core(
@@ -2550,61 +2412,18 @@ def _solve_next_core(
 
     s_r, c_r = _sincosd_scalar(azi_r)
     collector = _Collector(mode="next", s_geod_min=s_geod_min)
-
-    if line_g.calp0 <= _SPECIAL_GEOD_TOL:
-        _solve_equatorial_geodesic(line_g, lat_r, lon_r, azi_r, s_r, c_r, ell, collector)
-        return collector.finish_next()
-
-    if abs(line_g.salp0) <= _SPECIAL_GEOD_TOL:
-        _solve_meridian_geodesic(line_g, lat_r, lon_r, azi_r, s_r, c_r, ell, collector)
+    if _solve_special_lines(line_g, lat_r, lon_r, azi_r, s_r, c_r, ell, collector):
         return collector.finish_next()
 
     if abs(lat_r) == 90.0 and s_r != 0.0:
         return _NAN, _NAN, _NAN, _NAN
 
-    y_r, x_r = _sincosd_lat_scalar(lat_r)
-    if _geod_band_s_r_min(line_g, y_r, x_r, c_r, ell) is None:
-        return _NAN, _NAN, _NAN, _NAN
-
-    c2_r = (x_r - y_r) * (x_r + y_r)
-    xy_r = x_r * y_r
-    psi_r = _psi_exact_from_sc(y_r, x_r, ell)
-    lon_r_w = wrap_lon180_scalar(lon_r)
-    lam_g0 = wrap_lon180_scalar(lon_g) * _DEG2RAD
-    ctx = _MercatorCtx(
-        line_g=line_g,
-        ell=ell,
-        lam_g0=lam_g0,
-        lat_r=lat_r,
-        lon_r=lon_r_w,
-        azi_r=azi_r,
-        lam_r0=lon_r_w * _DEG2RAD,
-        s_r=s_r,
-        c_r=c_r,
-        y_r=y_r,
-        x_r=x_r,
-        c2_r=c2_r,
-        xy_r=xy_r,
-        psi_r=psi_r,
-        seg_lam_bounds=None,
-    )
-
-    sig_start = _sig12_from_s_geod(line_g, s_geod_min)
-    sig_min_bound = _sig12_from_s_geod(line_g, s_geod_min - _NEXT_BOUND_TOL_M)
-    sig_pad = max(10.0 * _NEXT_BOUND_TOL_M / line_g.b, 1e-11)
-    cur = sig_start - sig_pad
-    max_shells = 3 if c_r == 0.0 else 8
-    for _ in range(max_shells):
-        next_end = cur + _PI
-        ctx.solve_interval_next(cur, next_end, sig_min_bound, collector)
-        best_sg = collector.best_sg_finite()
-        if best_sg is not None:
-            ev_end = _eval_geod_unwrapped(line_g, lam_g0, next_end, ell)
-            sg_end = _s_geod_from_sig12(line_g, next_end, ev_end.ssig2, ev_end.csig2)
-            if best_sg + 1e-3 < sg_end:
-                break
-        cur = next_end
-
+    sig_lo = _sig12_from_s_geod(line_g, s_geod_min - _NEXT_BOUND_TOL_M)
+    if c_r == 0.0:
+        _solve_parallel(line_g, lat_r, lon_r, s_r, sig_lo - _ARC_MARGIN, _INF, ell, collector)
+    else:
+        general = _GeneralPair(line_g, lat_g, lat_r, lon_r, s_r, c_r, ell)
+        general.collect(sig_lo, _INF, _ARC_MARGIN, None, None, collector)
     return collector.finish_next()
 
 
@@ -2649,69 +2468,74 @@ def _solve_within_core(
         s_rhumb_max=s_rhumb_max,
         max_hits=max_hits,
     )
-
-    if line_g.calp0 <= _SPECIAL_GEOD_TOL:
-        _solve_equatorial_geodesic(line_g, lat_r, lon_r, azi_r, s_r, c_r, ell, collector)
-        return collector.finish_within()
-
-    if abs(line_g.salp0) <= _SPECIAL_GEOD_TOL:
-        _solve_meridian_geodesic(line_g, lat_r, lon_r, azi_r, s_r, c_r, ell, collector)
+    if _solve_special_lines(line_g, lat_r, lon_r, azi_r, s_r, c_r, ell, collector):
         return collector.finish_within()
 
     if abs(lat_r) == 90.0 and s_r != 0.0:
         return []
 
-    y_r, x_r = _sincosd_lat_scalar(lat_r)
-    s_r_min = _geod_band_s_r_min(line_g, y_r, x_r, c_r, ell)
-    if s_r_min is None:
-        return []
-    if s_rhumb_max is not None and s_r_min > s_rhumb_max + 2.0:
+    sig_lo = _sig12_from_s_geod(line_g, s_geod_min - _SEG_TOL_M)
+    sig_hi = _sig12_from_s_geod(line_g, s_geod_max + _SEG_TOL_M)
+    if c_r == 0.0:
+        sig_lo, sig_hi = sig_lo - _ARC_MARGIN, sig_hi + _ARC_MARGIN
+        _solve_parallel(line_g, lat_r, lon_r, s_r, sig_lo, sig_hi, ell, collector)
+        return collector.finish_within()
+
+    general = _GeneralPair(line_g, lat_g, lat_r, lon_r, s_r, c_r, ell)
+    y_r, x_r = general.pair.y_r, general.pair.x_r
+    if (
+        s_rhumb_max is not None
+        and _geod_band_s_r_min(line_g, y_r, x_r, c_r, ell) > s_rhumb_max + 2.0
+    ):
         return []
 
-    c2_r = (x_r - y_r) * (x_r + y_r)
-    xy_r = x_r * y_r
+    # Longitudes and latitudes that a loxodrome of the admitted length can reach
     psi_r = _psi_exact_from_sc(y_r, x_r, ell)
-    lon_r_w = wrap_lon180_scalar(lon_r)
-    lam_r0 = lon_r_w * _DEG2RAD
-    seg_lam_bounds = _rhumb_range_lam_bounds(
-        lat_r, lon_r_w, azi_r, lam_r0, s_r, c_r, psi_r, s_rhumb_max, ell
-    )
-    rhumb_sbet_bounds = _rhumb_range_sbet_bounds(line_g, lat_r, c_r, s_rhumb_max, ell)
-
-    ctx = _MercatorCtx(
-        line_g=line_g,
-        ell=ell,
-        lam_g0=wrap_lon180_scalar(lon_g) * _DEG2RAD,
-        lat_r=lat_r,
-        lon_r=lon_r_w,
-        azi_r=azi_r,
-        lam_r0=lam_r0,
-        s_r=s_r,
-        c_r=c_r,
-        y_r=y_r,
-        x_r=x_r,
-        c2_r=c2_r,
-        xy_r=xy_r,
-        psi_r=psi_r,
-        seg_lam_bounds=seg_lam_bounds,
-        rhumb_sbet_bounds=rhumb_sbet_bounds,
-    )
-
-    sig_min_exact = _sig12_from_s_geod(line_g, s_geod_min - _SEG_TOL_M)
-    sig_max_exact = _sig12_from_s_geod(line_g, s_geod_max + _SEG_TOL_M)
-    sig_pad = max(10.0 * _SEG_TOL_M / line_g.b, 1e-11)
-    sig_lo = sig_min_exact - sig_pad
-    sig_hi = sig_max_exact + sig_pad
-
-    cur = sig_lo
-    chunks = 0
-    while cur < sig_hi and not collector.is_within_full() and chunks < 16_384:
-        next_end = min(cur + _TAU, sig_hi)
-        ctx.solve_interval_within(cur, next_end, sig_min_exact, sig_max_exact, collector)
-        cur = next_end
-        chunks += 1
-
+    longitudes = _rhumb_range_lam_bounds(lat_r, azi_r, s_r, c_r, psi_r, s_rhumb_max, ell)
+    latitudes = _rhumb_range_sbet_bounds(line_g, lat_r, c_r, s_rhumb_max, ell)
+    limits = general.reflect_limits(longitudes)
+    general.collect(sig_lo, sig_hi, _ARC_MARGIN, limits, latitudes, collector)
     return collector.finish_within()
+
+
+def _longitudes_apart(
+    lat_g: tuple[float, float],
+    lon_g: tuple[float, float],
+    lat_r: tuple[float, float],
+    lon_r: tuple[float, float],
+) -> bool:
+    """Whether two segments cannot meet because their longitudes are too far apart.
+
+    Both curves have monotone longitudes. The conditions on the geodesic keep it at least 97 m away
+    from the poles, where the margin of 0.06 degrees still measures 10 cm and exceeds all
+    tolerances.
+    """
+    d_g, d_r = _ang_diff_deg(*lon_g), _ang_diff_deg(*lon_r)
+    # Distance of the middles of both ranges on the circle
+    middles = abs(_ang_diff_deg(lon_g[0], lon_r[0]) + 0.5 * (d_r - d_g))
+    return (
+        min(middles, 360.0 - middles) > 0.5 * (abs(d_g) + abs(d_r)) + 0.06
+        and max(abs(lat_g[0]), abs(lat_g[1])) <= 89.9
+        and abs(d_g) <= 179.0
+        and max(abs(lat_r[0]), abs(lat_r[1])) < 90.0
+        and abs(d_r) < 180.0
+    )
+
+
+def _geodesic_between(
+    lat1: float, lon1: float, lat2: float, lon2: float, ell: _RhumbGeodEllipsoid
+) -> tuple[FloatArray, float]:
+    """The shortest geodesic between two points as a packed line, and its length."""
+    series = inverse_series(ell.a, ell.f)
+    if series is not None:
+        found = inverse_samples(lat1, lon1, lat2, lon2, series)
+        if found is not None:
+            salp1, calp1, s12 = found
+            state = pack_geodesic_line_from_sincos_numpy(lat1, lon1, salp1, calp1, ell=ell.geod)
+            return state, s12
+    # Coincident points and opposite poles have closed forms here, and Karney's method solves the
+    # inverse problem for all other flattenings
+    return pack_geodesic_line_from_inverse_numpy(lat1, lon1, lat2, lon2, ell=ell.geod)
 
 
 def _solve_segment_core(
@@ -2734,12 +2558,10 @@ def _solve_segment_core(
         and _isfinite(lon_r1)
         and -90.0 <= lat_r2 <= 90.0
         and _isfinite(lon_r2)
-    ):
+    ) or _longitudes_apart((lat_g1, lat_g2), (lon_g1, lon_g2), (lat_r1, lat_r2), (lon_r1, lon_r2)):
         return []
 
-    state_g, len_g = pack_geodesic_line_from_inverse_numpy(
-        lat_g1, lon_g1, lat_g2, lon_g2, ell=ell.geod
-    )
+    state_g, len_g = _geodesic_between(lat_g1, lon_g1, lat_g2, lon_g2, ell)
     line_g = _unpack_geod_line(state_g, ell)
     if not line_g.valid or not _isfinite(len_g) or len_g <= 0.0:
         return []
@@ -2755,47 +2577,37 @@ def _solve_segment_core(
     )
     s_r, c_r = _sincosd_scalar(azi_r)
     collector = _Collector(is_segment=True, len_g=len_g, len_r=len_r)
-
-    if line_g.calp0 <= _SPECIAL_GEOD_TOL:
-        _solve_equatorial_geodesic(line_g, lat_r1, lon_r_anchor, azi_r, s_r, c_r, ell, collector)
+    arc = _sig12_from_s_geod(line_g, len_g)
+    # Exactly shared end points are crossings, unless both curves lie on one meridian or on the
+    # equator. Recorded first, they take the place of the computed crossings on the same branch.
+    equatorial = line_g.calp0 <= _SPECIAL_GEOD_TOL
+    meridian = abs(line_g.salp0) <= _SPECIAL_GEOD_TOL
+    if not ((equatorial and c_r == 0.0) or (meridian and s_r == 0.0)):
+        collector.record_shared_ends(
+            ((lat_g1, lon_g1), (lat_g2, lon_g2)), ((lat_r1, lon_r1), (lat_r2, lon_r2)), arc
+        )
+    if _solve_special_lines(line_g, lat_r1, lon_r_anchor, azi_r, s_r, c_r, ell, collector):
         return collector.finish_segment()
 
-    if abs(line_g.salp0) <= _SPECIAL_GEOD_TOL:
-        _solve_meridian_geodesic(line_g, lat_r1, lon_r_anchor, azi_r, s_r, c_r, ell, collector)
-        return collector.finish_segment()
-
-    y_r, x_r = _sincosd_lat_scalar(lat_r1)
-    c2_r = (x_r - y_r) * (x_r + y_r)
-    xy_r = x_r * y_r
-    psi_r = _psi_exact_from_sc(y_r, x_r, ell)
-    lam_r0 = lon_r_anchor * _DEG2RAD
-    dlam_r_seg = 0.0 if s_r == 0.0 else _ang_diff_deg(lon_r_anchor, lon_r2) * _DEG2RAD
-    lam_r_end = lam_r0 + dlam_r_seg
-    seg_lam_bounds = (min(lam_r0, lam_r_end), max(lam_r0, lam_r_end))
-
-    sig12_max = _sig12_from_s_geod(line_g, len_g)
     sig_pad = max(10.0 * _SEG_TOL_M / line_g.b, 1e-6)
+    sig_hi = arc + sig_pad
+    if c_r == 0.0:
+        _solve_parallel(line_g, lat_r1, lon_r_anchor, s_r, -sig_pad, sig_hi, ell, collector)
+        return collector.finish_segment()
 
-    ctx = _MercatorCtx(
-        line_g=line_g,
-        ell=ell,
-        lam_g0=wrap_lon180_scalar(lon_g1) * _DEG2RAD,
-        lat_r=lat_r1,
-        lon_r=lon_r_anchor,
-        azi_r=azi_r,
-        lam_r0=lam_r0,
-        s_r=s_r,
-        c_r=c_r,
-        y_r=y_r,
-        x_r=x_r,
-        c2_r=c2_r,
-        xy_r=xy_r,
-        psi_r=psi_r,
-        seg_lam_bounds=seg_lam_bounds,
-    )
-    if lat_g1 == lat_r1 and _ang_diff_deg(lon_g1, lon_r_anchor) == 0.0:
-        collector.try_record(line_g, lat_r1, lon_r_anchor, azi_r, 0.0, 0.0, False, ell)
-    ctx.solve_interval(-sig_pad, sig12_max + sig_pad, collector)
+    # Both curves have monotone latitudes if the geodesic passes no vertex on the way
+    csig2 = line_g.csig1 * _cos(arc) - line_g.ssig1 * _sin(arc)
+    if line_g.csig1 * csig2 > 0.0 and (
+        min(lat_g1, lat_g2) > max(lat_r1, lat_r2) + 1e-9
+        or max(lat_g1, lat_g2) < min(lat_r1, lat_r2) - 1e-9
+    ):
+        return collector.finish_segment()
+
+    # Exact unwrapped longitude span of the shortest rhumb segment
+    span = 0.0 if s_r == 0.0 else _ang_diff_deg(lon_r1, lon_r2) * _DEG2RAD
+    general = _GeneralPair(line_g, lat_g1, lat_r1, lon_r_anchor, s_r, c_r, ell)
+    limits = general.reflect_limits((min(span, 0.0), max(span, 0.0)))
+    general.collect(-sig_pad, sig_hi, 0.0, limits, None, collector)
     return collector.finish_segment()
 
 

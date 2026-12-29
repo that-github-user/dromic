@@ -1,0 +1,105 @@
+-- The square root with a positive real part, on the plane without the closed negative half of the real axis.
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Group.Basic use sub-eq-zero
+from mathlib.Algebra.Group.Hom.Defs use map-mul
+from mathlib.Algebra.GroupWithZero.Defs use mul_left_cancel₀
+from mathlib.Algebra.Star.Basic use conj
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Calculus.FDeriv.Defs use DifferentiableAt
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_lt
+from mathlib.Prelude.Base use ap, or_elim, or_inl, or_inr, sym, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ⟦◌⟧, 𝟘
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+mod Complex where
+  pub from mathlib.Analysis.Complex.Basic.Complex use mem-slit_plane_iff, slit_plane
+  pub from mathlib.Analysis.Complex.Exponential.Complex use exp, exp-add
+  pub from mathlib.Analysis.Complex.Trigonometric.Complex use exp-re
+  pub from mathlib.Analysis.SpecialFunctions.Complex.Arg.Complex use arg, arg-lt-pi_iff, arg-mem-Ioc
+  pub from mathlib.Analysis.SpecialFunctions.Complex.Log.Complex use exp-log, log, log-im
+  pub from mathlib.Analysis.SpecialFunctions.Complex.LogDeriv.Complex use DifferentiableAt-log
+  pub from mathlib.Basic.Complex.Basic.Complex use add-re, conj-im, conj-re
+  pub mod HasDerivAt where
+    pub from mathlib.Analysis.SpecialFunctions.Complex.LogDeriv.Complex.HasDerivAt use log
+mod DifferentiableAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.DifferentiableAt use div-const
+  pub from mathlib.Analysis.SpecialFunctions.ExpDeriv.DifferentiableAt use cexp
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use div-const
+  pub from mathlib.Analysis.SpecialFunctions.ExpDeriv.HasDerivAt use cexp
+mod Real where
+  pub from mathlib.Analysis.Complex.Exponential.Real use exp-pos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use cos-pos_of_mem-Ioo
+mod Set where
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Ioc, mem-Ioo
+
+-- body
+unfoldable pub root : ℂ → ℂ
+root z = Complex.exp (Complex.log z / # 2)
+
+pub slit_nonzero : (z : ℂ) → z ∈ Complex.slit_plane → z ≢ 𝟘
+slit_nonzero z m e =
+    or_elim (Complex.mem-slit_plane_iff.0 m)
+      (λ p. by_real （ p ， ap (λ (w : ℂ). w.re) e ） (reify reals) tt)
+      λ p. p (ap (λ (w : ℂ). w.im) e)
+
+pub root_sq : (z : ℂ) → z ≢ 𝟘 → root z * root z ≡ z
+unfolding root
+root_sq z n =
+    sym (Complex.exp-add (Complex.log z / # 2) (Complex.log z / # 2))
+      ∙ ap Complex.exp (by_field (reify terms) tt) ∙ Complex.exp-log n
+
+half_im : (z : ℂ) → (Complex.log z / # 2).im ≡ Complex.arg z / # 2
+half_im z =
+    let e : (Complex.log z / # 2).im ≡ (Complex.log z).im / # 2 = simp complex_simps (by_real tt (reify reals) tt) in
+    e ∙ ap (λ (x : ℝ). x / # 2) (Complex.log-im z)
+
+pub root_pos : (z : ℂ) → z ∈ Complex.slit_plane → 𝟘 < (root z).re
+unfolding root
+root_pos z m =
+    let a = Set.mem-Ioc.0 (Complex.arg-mem-Ioc z) in
+    let b : Complex.arg z < π =
+          Complex.arg-lt-pi_iff.1 (or_elim (Complex.mem-slit_plane_iff.0 m) (λ p. or_inl (le_of_lt p)) λ p. or_inr p) in
+    rw (Complex.exp-re (Complex.log z / # 2), half_im z)
+      (by_real (Real.exp-pos (Complex.log z / # 2).re
+          ✕ Real.cos-pos_of_mem-Ioo {x = Complex.arg z / # 2} (Set.mem-Ioo.1 (by_real a.0 (reify reals) tt, by_real b (reify reals) tt)))
+        (reify reals) tt)
+
+pub root_unique : (z s : ℂ) → z ∈ Complex.slit_plane → 𝟘 < s.re → s * s ≡ z → root z ≡ s
+root_unique z s m p e =
+    let r = root z in
+    let ne : r + s ≢ 𝟘 = λ h.
+          by_real （ root_pos z m ， p ， sym (Complex.add-re r s) ∙ ap (λ (w : ℂ). w.re) h ） (reify reals) tt in
+    let f : (r + s) * (r - s) ≡ (r + s) * 𝟘 =
+          ring_using (in_ring ℂ ⨾ root_sq z (slit_nonzero z m) ⨾ e) (reify terms) found tt in
+    sub-eq-zero.0 (mul_left_cancel₀ ne f)
+
+pub root_differentiable : (z : ℂ) → z ∈ Complex.slit_plane → DifferentiableAt ℂ root z
+unfolding root
+root_differentiable z m =
+    DifferentiableAt.cexp (DifferentiableAt.div-const (Complex.DifferentiableAt-log m) (# 2))
+
+pub root_rate : (z : ℂ) → z ∈ Complex.slit_plane → HasDerivAt root (root z / (# 2 * z)) z
+unfolding root
+root_rate z m =
+    let n = slit_nonzero z m in
+    HasDerivAt.congr_deriv (HasDerivAt.cexp (HasDerivAt.div-const (Complex.HasDerivAt.log m) (# 2))) (by_field (reify terms) tt)
+
+pub slit_conj : (z : ℂ) → z ∈ Complex.slit_plane → ⟦ conj ℂ ⟧ z ∈ Complex.slit_plane
+slit_conj z m =
+    Complex.mem-slit_plane_iff.1
+      (or_elim (Complex.mem-slit_plane_iff.0 m) (λ p. or_inl (rw (Complex.conj-re z) p))
+        λ p. or_inr λ e. p (by_real (sym (Complex.conj-im z) ∙ e) (reify reals) tt))
+
+pub root_conj : (z : ℂ) → z ∈ Complex.slit_plane → root (⟦ conj ℂ ⟧ z) ≡ ⟦ conj ℂ ⟧ (root z)
+root_conj z m =
+    root_unique _ _ (slit_conj z m) (rw (Complex.conj-re (root z)) (root_pos z m))
+      (sym (map-mul (conj ℂ) (root z) (root z)) ∙ ap (λ (w : ℂ). ⟦ conj ℂ ⟧ w) (root_sq z (slit_nonzero z m)))

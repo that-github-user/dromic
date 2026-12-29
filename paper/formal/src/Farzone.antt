@@ -1,0 +1,133 @@
+-- The first of the two cases of the center: P₂ does not lie next to the antipode of P₁. Then κ = cos (σ/2) ≥ 0.17 β² between ω = λ₁₂ and the solution.
+from crossings.Azimuth use S_sq, cosec_pos, sine_sq
+unfoldable from crossings.Azimuth use S₀, S₁, arc, cosec, cotan, sine
+from crossings.Bends use arc_k, arc_pos
+from crossings.Chord use root_le
+from crossings.Latitudes use Inside, Latitudes, cosine_low, cosine_top, product_top
+unfoldable from crossings.Leading use q₁
+from crossings.Remainder use change
+from crossings.Scale use d_half, half_inv, half_pos, half_rate, half_sq
+unfoldable from crossings.Scale use half
+from crossings.Turn use inside, inside₂
+unfoldable from crossings.Turn use cosine, ex, ey
+from crossings.Wide use beta_small
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_of_nonneg, neg-abs-le, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use mul_nonneg
+from mathlib.Algebra.Order.Ring.Abs use abs-mul
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use le_total
+from mathlib.Order.Defs.PartialOrder use le_of_lt
+from mathlib.Prelude.Base use -◌, ap, or_elim, refl, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌⁻¹, ◌∨₁◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use ◌✕◌
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cos-le-one, neg-one-le-cos
+  pub from mathlib.Analysis.Real.Pi.Bounds.Real use pi-gt-three
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use cos_nonneg_of_mem-Icc, pi-pos
+mod Set where
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Icc
+
+-- body
+abbrev pub Away : Latitudes → ℝ → Type 0
+Away P T = T ≤ π / # 2 ∨₁ P.β * P.β * (P.β * P.β) ≤ # 8 * (sine P T * sine P T)
+
+mod _ (P : Latitudes) (ne : P.s + P.t ≢ 𝟘) {T : ℝ} (T0 : 𝟘 < T) (T1 : T < π) (away : Away P T) where
+  oT : Inside P (cosine P T)
+  oT = inside P T0 T1
+
+  small : P.β < 𝟙
+  small = beta_small P ne
+
+  w0 : 𝟘 ≤ P.β * P.β
+  w0 = by_real tt (reify reals) tt
+
+  bb : P.β * P.β ≤ 𝟙
+  bb = by_real （ (let q : 𝟘 ≤ 𝟙 - P.β = by_real small (reify reals) tt in q) ✕ le_of_lt P.β0 ， small ） (reify reals) tt
+
+  cosine_is : (z : ℝ) → cosine P z ≡ P.s * P.t + P.β * P.β * Real.cos z
+  cosine_is z = unfold cosine in refl
+
+  -- cos ω ≥ 0 gives 1 + cos σ ≥ β².
+  acute : (z : ℝ) → 𝟘 ≤ Real.cos z → P.β * P.β ≤ 𝟙 + cosine P z
+  acute z c = by_real （ cosine_is z ， product_top P ， neg-abs-le (P.s * P.t) ， w0 ✕ c ） (reify reals) tt
+
+  k32 : P.β * P.β * (P.β * P.β) ≤ # 32 * (half P T * half P T)
+  k32 =
+      or_elim away
+        (λ l.
+          let c : 𝟘 ≤ Real.cos T = Real.cos_nonneg_of_mem-Icc (Set.mem-Icc.1 (by_real （ T0 ， Real.pi-pos ） (reify reals) tt, l)) in
+          by_real （ acute T c ， half_sq P oT ， w0 ✕ (let q : 𝟘 ≤ 𝟙 - P.β * P.β = by_real bb (reify reals) tt in q) ， w0 ） (reify reals) tt)
+        (λ l. by_real （ l ， sine_sq P oT ， half_sq P oT ， (let q : 𝟘 ≤ (𝟙 + cosine P T) * (𝟙 + cosine P T) = by_real tt (reify reals) tt in q) ） (reify reals) tt)
+
+  kap_T : P.β * P.β ≤ # 566 / # 100 * half P T
+  kap_T = root_le (P.β * P.β) (# 566 / # 100 * half P T) (by_real (half_pos P oT) (reify reals) tt) (by_real （ k32 ， (let q : 𝟘 ≤ half P T * half P T = by_real tt (reify reals) tt in q) ） (reify reals) tt)
+
+  -- The places between λ₁₂ and the solution, and a little more
+  abbrev pub Zone : ℝ → Type 0
+  Zone z = T ≤ z × z ≤ T + # 12 / # 1000 * P.β
+
+  pub zone_range : {z : ℝ} → T ≤ z × z ≤ T + # 12 / # 1000 * P.β → 𝟘 < z × z < # 2 * π
+  zone_range h = (by_real （ T0 ， h.0 ） (reify reals) tt, by_real （ h.1 ， T1 ， small ， Real.pi-gt-three ） (reify reals) tt)
+
+  pub kap : {z : ℝ} → T ≤ z × z ≤ T + # 12 / # 1000 * P.β → # 17 / # 100 * (P.β * P.β) ≤ half P z
+  kap {z} h =
+      let e : T + (z - T) ≡ z = by_real tt (reify reals) tt in
+      let mid : (s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → 𝟘 < T + s * (z - T) × T + s * (z - T) < # 2 * π = λ s s0 s1.
+            let d : 𝟘 ≤ z - T = by_real h.0 (reify reals) tt in
+            let r = zone_range h in
+            (by_real （ s0 ✕ d ， T0 ） (reify reals) tt, by_real （ (let q : 𝟘 ≤ 𝟙 - s = by_real s1 (reify reals) tt in q) ✕ d ， r.1 ） (reify reals) tt) in
+      let c = change (half P) (λ ω. - (ex P ω * (half P ω) ⁻¹ / # 4)) T (z - T) (P.β / # 2)
+            (λ s s0 s1. let u = mid s s0 s1 in d_half P (inside₂ P ne u.0 u.1))
+            (λ s s0 s1. let u = mid s s0 s1 in half_rate P (inside₂ P ne u.0 u.1)) in
+      let dz : ∣ z - T ∣ ≤ # 12 / # 1000 * P.β = by_real （ h.0 ， h.1 ） (reify reals) tt in
+      by_real （ c ， ap (half P) e ， kap_T ， le_of_lt P.β0 ✕ (let q : 𝟘 ≤ # 12 / # 1000 * P.β - ∣ z - T ∣ = by_real dz (reify reals) tt in q) ， w0 ） (reify reals) tt
+
+  mod _ {z : ℝ} (h : T ≤ z × z ≤ T + # 12 / # 1000 * P.β) where
+    oz : Inside P (cosine P z)
+    oz = let r = zone_range h in inside₂ P ne r.0 r.1
+
+    -- |β² cos ω - S² cos σ| ≤ (100/17) κ, since the two terms have the same sign unless κ is large.
+    turn_size : ∣ ey P z - S₀ P z * S₀ P z * cosine P z ∣ ≤ # 100 / # 17 * half P z
+    turn_size =
+        let c = Real.cos z in let C = cosine P z in let S = S₀ P z in let κ = half P z in let β = P.β in
+        let κ0 = half_pos P oz in
+        let y : ey P z ≡ β * β * c = unfold ey in refl in
+        let ss : 𝟘 ≤ S * S = by_real tt (reify reals) tt in let sb = S_sq P oz in let sd : 𝟘 ≤ β * β - S * S = by_real sb (reify reals) tt in
+        let c1 : 𝟘 ≤ 𝟙 - c = by_real (Real.cos-le-one z) (reify reals) tt in let c2 : 𝟘 ≤ 𝟙 + c = by_real (Real.neg-one-le-cos z) (reify reals) tt in
+        let C1 : 𝟘 ≤ 𝟙 - C = by_real (cosine_top P oz) (reify reals) tt in let C2 : 𝟘 ≤ 𝟙 + C = by_real (cosine_low P oz) (reify reals) tt in
+        let K = kap h in
+        let root2 : β * β * (β * β) ≤ # 2 * (κ * κ) → # 2 * (β * β) ≤ # 100 / # 17 * κ = λ u.
+              let r = root_le (β * β) (# 14143 / # 10000 * κ) (by_real κ0 (reify reals) tt) (by_real （ u ， (let q : 𝟘 ≤ κ * κ = by_real tt (reify reals) tt in q) ） (reify reals) tt) in
+              by_real （ r ， κ0 ） (reify reals) tt in
+        let b4 : β * β * (β * β) ≤ β * β = by_real (w0 ✕ (let q : 𝟘 ≤ 𝟙 - β * β = by_real bb (reify reals) tt in q)) (reify reals) tt in
+        -- both terms lie between -β² and β²
+        let up1 : β * β * c ≤ β * β = by_real (w0 ✕ c1) (reify reals) tt in let lo1 : - (β * β) ≤ β * β * c = by_real (w0 ✕ c2) (reify reals) tt in
+        let up2 : S * S * C ≤ β * β = by_real （ ss ✕ C1 ， sb ） (reify reals) tt in let lo2 : - (β * β) ≤ S * S * C = by_real （ ss ✕ C2 ， sb ） (reify reals) tt in
+        or_elim (le_total 𝟘 c)
+          (λ p. or_elim (le_total 𝟘 C)
+            (λ q'. by_real （ y ， K ， w0 ✕ p ， up1 ， ss ✕ q' ， up2 ） (reify reals) tt)
+            (λ q'. let r = root2 (by_real （ b4 ， acute z p ， half_sq P oz ） (reify reals) tt) in
+              by_real （ y ， r ， lo1 ， up1 ， lo2 ， up2 ） (reify reals) tt))
+          (λ p. let p' : 𝟘 ≤ - c = by_real p (reify reals) tt in or_elim (le_total 𝟘 C)
+            (λ q'. let r = root2 (by_real （ b4 ， bb ， q' ， half_sq P oz ） (reify reals) tt) in
+              by_real （ y ， r ， lo1 ， up1 ， lo2 ， up2 ） (reify reals) tt)
+            (λ q'. by_real （ y ， K ， w0 ✕ p' ， lo1 ， ss ✕ (let q : 𝟘 ≤ - C = by_real q' (reify reals) tt in q) ， lo2 ） (reify reals) tt))
+
+    pub q₁_far : ∣ q₁ P z ∣ ≤ # 50 / # 17 * π + 𝟙
+    unfolding q₁
+    q₁_far =
+        let S = S₀ P z in let k = cosec P z in let a = arc P z in let κ = half P z in let i = κ ⁻¹ in let X = ey P z - S * S * cosine P z in
+        let k0 = le_of_lt (cosec_pos P oz) in let a0 = le_of_lt (arc_pos P oz) in
+        let ka : 𝟘 ≤ a * k = mul_nonneg a0 k0 in
+        let e : S₁ P z ≡ X * k = unfold S₁ cotan in (by_real tt (reify reals) tt) in
+        let u : ∣ X * (a * k) ∣ ≤ # 100 / # 17 * κ * (a * k) = by_real （ abs-mul X (a * k) ， ap (λ (r : ℝ). ∣ X ∣ * r) (abs_of_nonneg ka) ， (let q : 𝟘 ≤ # 100 / # 17 * κ - ∣ X ∣ = by_real turn_size (reify reals) tt in q) ✕ ka ） (reify reals) tt in
+        let v : κ * (a * k) ≤ π / # 2 = by_real （ le_of_lt (half_pos P oz) ✕ (let q : 𝟘 ≤ π / # 2 * i - a * k = by_real (arc_k P oz) (reify reals) tt in q) ， ap (λ (r : ℝ). π / # 2 * r) (half_inv P oz) ） (reify reals) tt in
+        let w : S₁ P z * a ≡ X * (a * k) = by_real (ap (λ (r : ℝ). r * a) e) (reify reals) tt in
+        let s : 𝟘 ≤ S * S × S * S ≤ 𝟙 = (by_real tt (reify reals) tt, by_real （ S_sq P oz ， bb ） (reify reals) tt) in
+        by_real （ u ， v ， w ， s ） (reify reals) tt

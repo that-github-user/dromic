@@ -1,0 +1,107 @@
+-- The critical points of G in the variable σ: T cos α₀ cos σ_c = sin α₀ on the real axis for ρ ≥ 1,
+-- and T cos α₀ cosh y_c = sin α₀ on the imaginary axis for ρ < 1.
+from crossings.Cubic use Same, same_zero, same_pos
+from crossings.Slope use on_im_re, on_im_im
+from crossings.Strip use sin_im, cos_re, cos_im
+from crossings.Arc use r, ω, arc_real, on_arc, ω_sign, ω_imag, cos_relation, sin_relation, r_sq', r_pos
+from crossings.Revolution use at, cos_real
+from mathlib.Algebra.GroupWithZero.Defs use mul_left_cancel₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Star.Basic use conj
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Complex.Basic.Complex use ext as Complex-ext
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_eq, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, by_em, obtain, subst, suppose_not, sym, ∃, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^ₙ◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+mod Complex where
+  pub from mathlib.Analysis.Complex.Trigonometric.Complex use cos, of_real-cos, sin
+  pub from mathlib.Basic.Complex.Basic.Complex use I, mul-im, mul-re
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cos-zero, cosh, sin-zero, sinh
+
+-- body
+-- A root with positive real part of a positive number is real.
+real_root : (q : ℂ) (K a : ℝ) → q * q ≡ 𝟙 + ↑ℂ K * (↑ℂ a * ↑ℂ a) → 𝟘 < q.re → q.im ≡ 𝟘 × q.re ^ₙ 2 ≡ 𝟙 + K * a ^ₙ 2
+real_root q K a e p =
+    let i₀ : (𝟙 + ↑ℂ K * (↑ℂ a * ↑ℂ a)).im ≡ 𝟘 = simp complex_simps (by_real tt (reify reals) tt) in
+    let r₀ : (𝟙 + ↑ℂ K * (↑ℂ a * ↑ℂ a)).re ≡ 𝟙 + K * a ^ₙ 2 = simp complex_simps (by_real tt (reify reals) tt) in
+    let im = sym (Complex.mul-im q q) ∙ ap (λ (x : ℂ). x.im) e ∙ i₀ in
+    let re = sym (Complex.mul-re q q) ∙ ap (λ (x : ℂ). x.re) e ∙ r₀ in
+    let z : q.im ≡ 𝟘 = mul_left_cancel₀ (ne_of_gt p) (by_real im (reify reals) tt) in
+    (z, by_real （ re ， ap (λ (x : ℝ). x * q.im) z ） (reify reals) tt)
+
+-- K = cos ω or cosh ω at the critical point, X = cos σ or cosh σ there, t = ρ.
+crit : (t k s ρ K X : ℝ) → 𝟘 < s → 𝟘 < ρ → s * ρ * K ≡ X → ρ ^ₙ 2 ≡ 𝟙 + k * k * X ^ₙ 2 → t * X ≡ 𝟙 → s * s * (𝟙 + k * k) ≡ 𝟙
+    → 𝟙 + k * k - (t ^ₙ 2 + k * k) * K ^ₙ 2 ≡ 𝟘
+crit t k s ρ K X s0 ρ0 a b c d =
+    let N : 𝟘 < (s * ρ) * (s * ρ) = by_real ((s0 ✕ ρ0) ✕ (s0 ✕ ρ0)) (reify reals) tt in
+    mul_left_cancel₀ (ne_of_gt N) (ring_using (in_ring ℝ ⨾ a ⨾ b ⨾ c ⨾ d) (reify terms) found tt)
+
+product_re : (q C : ℂ) (s : ℝ) → (↑ℂ s * q * C).re ≡ s * (q.re * C.re - q.im * C.im)
+product_re q C s = simp complex_simps (by_real tt (reify reals) tt)
+
+mod _ (k : ℝ) (k0 : 𝟘 < k) (s : ℝ) (s0 : 𝟘 < s) (unit : s * s * (𝟙 + k * k) ≡ 𝟙) where
+  pub turning_real : (t x : ℝ) → t * Real.cos x ≡ 𝟙 → 𝟙 + k * k - (t ^ₙ 2 + k * k) * Real.cos (at k k0 s s0 unit x) ^ₙ 2 ≡ 𝟘
+  turning_real t x h =
+      let m = arc_real k k0 x in
+      let e = r_sq' k k0 (↑ℂ x) m ∙ ap (λ (v : ℂ). 𝟙 + ↑ℂ (k * k) * (v * v)) (sym (Complex.of_real-cos x)) in
+      let p = r_pos k k0 (↑ℂ x) m in
+      crit t k s (r k (↑ℂ x)).re (Real.cos (at k k0 s s0 unit x)) (Real.cos x) s0 p (cos_real k k0 s s0 unit x)
+        (real_root (r k (↑ℂ x)) (k * k) (Real.cos x) e p).1 h unit
+
+  -- The imaginary part of ω on the imaginary axis.
+  pub up : ℝ → ℝ
+  up y = (ω k s (↑ℂ y * Complex.I)).im
+
+  pub up_point : (y : ℝ) → ω k s (↑ℂ y * Complex.I) ≡ ↑ℂ (up y) * Complex.I
+  unfolding up
+  up_point y = Complex-ext (ω_imag k k0 s s0 unit y ∙ sym (on_im_re _)) (sym (on_im_im _))
+
+  abbrev pub OnAxis : ℝ → Type 0
+  OnAxis y =
+      ∃ λ (ρ : ℝ). (𝟘 < ρ × ρ ^ₙ 2 ≡ 𝟙 + k * k * Real.cosh y ^ₙ 2) × ρ * Real.sinh (up y) ≡ Real.sinh y × s * ρ * Real.cosh (up y) ≡ Real.cosh y
+
+  pub axis_relations : (y : ℝ) → OnAxis y
+  unfolding up
+  axis_relations y =
+      let σ = ↑ℂ y * Complex.I in
+      let m = on_arc k k0 s s0 unit y in
+      let q = r k σ in
+      let v = ω k s σ in
+      let sr = on_im_re y in let si = on_im_im y in let vr = ω_imag k k0 s s0 unit y in
+      let C : Complex.cos σ ≡ ↑ℂ (Real.cosh y) =
+            Complex-ext (cos_re σ ∙ rw (sr, si, Real.cos-zero) (by_real tt (reify reals) tt))
+              (cos_im σ ∙ rw (sr, Real.sin-zero) (by_real tt (reify reals) tt)) in
+      let p = r_pos k k0 σ m in
+      let rr = real_root q (k * k) (Real.cosh y) (r_sq' k k0 σ m ∙ ap (λ (x : ℂ). 𝟙 + ↑ℂ (k * k) * (x * x)) C) p in
+      let S₁ : (Complex.sin v).im ≡ Real.sinh v.im = sin_im v ∙ rw (vr, Real.cos-zero) (by_real tt (reify reals) tt) in
+      let S₂ : (Complex.sin σ).im ≡ Real.sinh y = sin_im σ ∙ rw (sr, si, Real.cos-zero) (by_real tt (reify reals) tt) in
+      let C₁ : (Complex.cos v).re ≡ Real.cosh v.im = cos_re v ∙ rw (vr, Real.cos-zero) (by_real tt (reify reals) tt) in
+      let a = sym (Complex.mul-im q (Complex.sin v)) ∙ ap (λ (x : ℂ). x.im) (sin_relation k k0 s s0 unit σ m) ∙ S₂ in
+      let b = sym (product_re q (Complex.cos v) s) ∙ ap (λ (x : ℂ). x.re) (cos_relation k k0 s s0 unit σ m ∙ C) in
+      ∣ (q.re, ((p, rr.1),
+          by_real （ a ， ap (λ (x : ℝ). q.re * x) S₁ ， ap (λ (x : ℝ). x * (Complex.sin v).re) rr.0 ） (reify reals) tt,
+          by_real （ b ， ap (λ (x : ℝ). s * q.re * x) C₁ ， ap (λ (x : ℝ). s * x * (Complex.cos v).im) rr.0 ） (reify reals) tt)) ∣₁
+
+  pub turning_imag : (t y : ℝ) → t * Real.cosh y ≡ 𝟙 → 𝟙 + k * k - (t ^ₙ 2 + k * k) * Real.cosh (up y) ^ₙ 2 ≡ 𝟘
+  turning_imag t y h =
+      obtain (axis_relations y) λ ρ hρ.
+        crit t k s ρ (Real.cosh (up y)) (Real.cosh y) s0 hρ.0.0 hρ.2 hρ.0.1 h unit
+
+  pub up_from : (y : ℝ) → 𝟘 ≤ y → 𝟘 ≤ up y
+  unfolding up
+  up_from y h =
+      let e = subst (λ (x : ℝ). Same x (ω k s (↑ℂ y * Complex.I)).im) (on_im_im y) (ω_sign k k0 s s0 unit _ (on_arc k k0 s s0 unit y)) in
+      by_em (y ≡ 𝟘) (λ z. le_of_eq (sym (same_zero e z))) λ n.
+        let p = same_pos e n in
+        let y0 : 𝟘 < y = by_real （ h ， n ） (reify reals) tt in
+        suppose_not λ l.
+          let a : 𝟘 < - (ω k s (↑ℂ y * Complex.I)).im = by_real l (reify reals) tt in
+          by_real （ p ， y0 ✕ a ） (reify reals) tt

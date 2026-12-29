@@ -1,0 +1,75 @@
+-- Two bounds for the second derivative of the part of Γ that does not belong to ε q, for all 0 < ω < 2π.
+from crossings.Allpairs use rest_close, rest_far
+from crossings.Latitudes use Latitudes
+from crossings.Reduction use eps_pos, tiny
+unfoldable from crossings.Reduction use rest
+from crossings.Scale use half_inv, half_pos, half_sq
+unfoldable from crossings.Scale use half
+from crossings.Turn use flip_cosine, flip₂, inside
+unfoldable from crossings.Turn use g₂
+from crossings.Wide use beta_small
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs-neg, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use mul_nonneg
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use le-max_left, le-max_right, lt-or-ge
+from mathlib.Order.Defs.PartialOrder use le_antisymm, le_of_lt, le_trans
+from mathlib.Prelude.Base use -◌, ap, or_elim, subst, sym, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌⁻¹, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+mod Real where
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use pi-pos
+
+-- body
+mod _ {f : ℝ} (f0 : 𝟘 < f) (f1 : f ≤ 𝟙 / # 290) (P : Latitudes) (ne : P.s + P.t ≢ 𝟘) where
+  small : P.β < 𝟙
+  small = beta_small P ne
+
+  abbrev i : ℝ → ℝ
+  i ω = (half P ω) ⁻¹
+
+  abbrev B : ℝ → ℝ
+  B v = # 4 * (π * tiny f) * P.β * (𝟙 + # 7 / # 2 * (P.β * v * (P.β * v)))
+
+  abbrev C : ℝ → ℝ
+  C v = π * tiny f * (# 3 * (P.β * v * (P.β * v)) + # 21)
+
+  U0 : 𝟘 ≤ π * tiny f
+  U0 = mul_nonneg (le_of_lt Real.pi-pos) (by_real (eps_pos f0 f1) (reify reals) tt)
+
+  B0 : (v : ℝ) → 𝟘 ≤ B v
+  B0 v = mul_nonneg (mul_nonneg (by_real U0 (reify reals) tt) (le_of_lt P.β0)) (by_real (let q : 𝟘 ≤ P.β * v * (P.β * v) = by_real tt (reify reals) tt in q) (reify reals) tt)
+
+  C0 : (v : ℝ) → 𝟘 ≤ C v
+  C0 v = mul_nonneg U0 (by_real (let q : 𝟘 ≤ P.β * v * (P.β * v) = by_real tt (reify reals) tt in q) (reify reals) tt)
+
+  left : {ω : ℝ} → 𝟘 < ω → ω < π → ∣ g₂ P (rest f0 f1) ω ∣ ≤ B (i ω) × (# 4 ≤ P.β * i ω → ∣ g₂ P (rest f0 f1) ω ∣ ≤ C (i ω))
+  left {ω} a b =
+      let o = inside P a b in let M1 = le-max_left 𝟙 (P.β * i ω) in let Mi = le-max_right 𝟙 (P.β * i ω) in
+      (rest_far f0 f1 P small a b (half_pos P o) (half_sq P o) (half_inv P o) M1 Mi, rest_close f0 f1 P small a b (half_pos P o) (half_sq P o) (half_inv P o) M1 Mi)
+
+  flip_i : (ω : ℝ) → i (# 2 * π - ω) ≡ i ω
+  flip_i ω = unfold half in (ap (λ (c : ℝ). (√ ((𝟙 + c) / # 2)) ⁻¹) (flip_cosine P ω))
+
+  pub rest_two : {ω : ℝ} → 𝟘 < ω → ω < # 2 * π → ∣ g₂ P (rest f0 f1) ω ∣ ≤ # 4 * (π * tiny f) * P.β * (𝟙 + # 7 / # 2 * (P.β * (half P ω) ⁻¹ * (P.β * (half P ω) ⁻¹)))
+      × (# 4 ≤ P.β * (half P ω) ⁻¹ → ∣ g₂ P (rest f0 f1) ω ∣ ≤ π * tiny f * (# 3 * (P.β * (half P ω) ⁻¹ * (P.β * (half P ω) ⁻¹)) + # 21))
+  rest_two {ω} a b =
+      or_elim (lt-or-ge ω π) (λ l. left a l) λ l.
+        or_elim (lt-or-ge π ω)
+          (λ m.
+            let v = # 2 * π - ω in
+            let u = left {ω = v} (by_real b (reify reals) tt) (by_real m (reify reals) tt) in
+            let e : ∣ g₂ P (rest f0 f1) v ∣ ≡ ∣ g₂ P (rest f0 f1) ω ∣ = ap ∣◌∣ (flip₂ P (rest f0 f1) ω) ∙ abs-neg (g₂ P (rest f0 f1) ω) in
+            (by_real （ u.0 ， e ， ap B (flip_i ω) ） (reify reals) tt,
+             λ n. by_real （ u.1 (subst (λ (r : ℝ). # 4 ≤ P.β * r) (sym (flip_i ω)) n) ， e ， ap C (flip_i ω) ） (reify reals) tt))
+          (λ m.
+            let e : π ≡ ω = le_antisymm l m in
+            let two : # 2 * π - π ≡ π = by_real tt (reify reals) tt in
+            let z : g₂ P (rest f0 f1) π ≡ - g₂ P (rest f0 f1) π = ap (g₂ P (rest f0 f1)) (sym two) ∙ flip₂ P (rest f0 f1) π in
+            let zero : ∣ g₂ P (rest f0 f1) ω ∣ ≤ 𝟘 = subst (λ (v : ℝ). ∣ g₂ P (rest f0 f1) v ∣ ≤ 𝟘) e (by_real z (reify reals) tt) in
+            (le_trans zero (B0 (i ω)), λ n. le_trans zero (C0 (i ω))))

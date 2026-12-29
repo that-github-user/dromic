@@ -1,124 +1,58 @@
-"""Zero-dependency Python Array API (`__array_namespace__`, 2023.12) geodesic kernels.
+"""Geodesics for arrays of other libraries, by pure functions without branches.
 
-Pure-functional (no `out=`, no in-place mutations, no boolean-mask setitem, no `.item()`
-host syncs or data-dependent Python branches, no negative slicing) implementation of
-Karney's (2013) order-6 geodesic solver strictly targeting Array API 2023.12 primitives.
+All functions consist of operations of the Python Array API standard (2023.12). They write to no
+array and wait for no values, so JAX can compile them and GPUs can run them. PyTorch comes in
+through :mod:`dromic._torch`, which computes with tensors in main memory in faster ways.
 
-Enables zero-dependency execution on JAX (`jit` + `grad` autodiff), PyTorch (CPU/CUDA/MPS),
-CuPy, Dask, `array-api-strict`, and NumPy Array API tensors with zero `pyproj` dependency.
+- **Between two points, for** ``0 < f <= 1/290``, WGS84 included: two geodesics per pair, the first
+  one at an explicit place, without iteration (:mod:`dromic._inverse_array_api`). The derivatives
+  come from the second geodesic alone and are exact to rounding errors.
+- **Between two points on a sphere:** one geodesic, whose place is known there.
+- **Between two points, for other flattenings:** Karney's (2013) method with a start in closed form
+  and 12 masked Newton steps. All singular operations (``sqrt``, ``hypot``, ``atan2``, ``cbrt``,
+  ``/``) guard their arguments and results, so no derivative is ``NaN`` for coincident points,
+  poles, the equator, meridians, and antipodes.
+- **From a point in a direction:** Karney's series for all ellipsoids, as sums over products of a
+  sine and a cosine (:func:`_sines`). Meridians, the equator, and poles are no special cases,
+  neither for the results nor for their derivatives.
 
-Key numerical & autodiff properties:
-- Direct solver: completely branchless Clenshaw `C1`, `C1'`, `C3` with exact `f == 0`
-  Clenshaw-free spherical fast path.
-- Inverse solver: exact `f == 0` spherical fast path; ellipsoidal branchless `InverseStart`
-  with closed-form trigonometric/Cardano cubic `Astroid` starter followed by 12 fixed-count
-  masked Karney Newton iterations with branchless bisection safeguard.
-- All singular operations (`sqrt`, `hypot`, `atan2`, `cbrt`, `/`) use double-`where` guards
-  so reverse-mode autodiff (`jax.grad`, `torch.autograd`) produces zero `NaN` gradients on
-  coincident, polar, equatorial, meridian, and antipodal inputs.
-- Accuracy in `float64`: `<= 15 nanometers` max distance error vs `pyproj.Geod` across
-  WGS84, spherical, oblate, and prolate ellipsoids (`|f| <= 0.01`).
+**Precision.** With ``float64``, the errors are at most 15 nanometers for ``|f| <= 0.01``, and the
+relative errors of lengths up to 1,000 km on WGS84 are below ``1e-15``.
 """
 
 from __future__ import annotations
 
 import math
+from functools import partial
 from typing import Any
 
 import numpy as np
 
+from dromic._arrays import (
+    array,
+    azimuth,
+    empty,
+    indices,
+    latitude_sine_cosine,
+    longitude,
+    resolve,
+    sine_cosine,
+    spaced,
+)
 from dromic._constants import WGS84_A, WGS84_F
 from dromic._geodesic_numpy import (
     WGS84_GEOD_PARAMS,
     GeodesicEllipsoidParams,
     make_geodesic_ellipsoid_params,
 )
+from dromic._inverse_array_api import inverse_arrays, sphere_arrays
+from dromic._rhumb_array_api import _columns, _numbers, _same_length, check_intermediate, with_ends
+from dromic._torch import geodesic_ends, geodesics, is_tensor
 
 _PI: float = math.pi
 _DEG2RAD: float = math.pi / 180.0
 _RAD2DEG: float = 180.0 / math.pi
 _NEWTON_ITERS: int = 12
-
-
-# ---------------------------------------------------------------------------
-# Array API 2023.12 namespace & scalar-tensor helpers
-# ---------------------------------------------------------------------------
-
-
-def _resolve_xp(*args: Any) -> tuple[Any, Any, Any, list[Any]]:
-    """Discover Array API namespace and promote inputs without premature broadcasting."""
-    xp: Any = None
-    ref: Any = None
-    for arg in args:
-        ns = getattr(arg, "__array_namespace__", None)
-        if ns is not None and not isinstance(arg, (int, float)):
-            if type(arg).__module__ != "numpy":
-                xp = ns()
-                ref = arg
-                break
-            if xp is None:
-                xp = ns()
-                ref = arg
-    if xp is None or ref is None:
-        raise TypeError("Expected at least one Array API object implementing __array_namespace__.")
-
-    dt = ref.dtype
-    for arg in args:
-        if hasattr(arg, "__array_namespace__") and hasattr(arg, "dtype"):
-            if xp.isdtype(arg.dtype, "real floating"):
-                dt = arg.dtype
-                if dt == xp.float64:
-                    break
-    if not xp.isdtype(dt, "real floating"):
-        dt = xp.float64
-
-    device = getattr(ref, "device", None)
-
-    def _to_xp(val: Any) -> Any:
-        if hasattr(val, "__array_namespace__") and type(val).__module__ == type(ref).__module__:
-            return xp.astype(val, dt, copy=False)
-        try:
-            return xp.asarray(val, dtype=dt, device=device)
-        except TypeError:
-            return xp.asarray(val, dtype=dt)
-
-    return xp, dt, device, [_to_xp(a) for a in args]
-
-
-def _scalar_xp(xp: Any, val: float, dt: Any, device: Any) -> Any:
-    try:
-        return xp.asarray(val, dtype=dt, device=device)
-    except TypeError:
-        return xp.asarray(val, dtype=dt)
-
-
-def _empty_xp(xp: Any, shape: tuple[int, ...], dt: Any, device: Any) -> Any:
-    try:
-        return xp.empty(shape, dtype=dt, device=device)
-    except TypeError:
-        return xp.empty(shape, dtype=dt)
-
-
-def _asarray_idx_xp(xp: Any, obj: Any, device: Any) -> Any:
-    try:
-        return xp.asarray(obj, device=device)
-    except TypeError:
-        return xp.asarray(obj)
-
-
-def _linspace_xp(xp: Any, start: float, stop: float, num: int, dt: Any, device: Any) -> Any:
-    try:
-        return xp.linspace(start, stop, num, dtype=dt, device=device)
-    except TypeError:
-        return xp.linspace(start, stop, num, dtype=dt)
-
-
-def _arange_xp(xp: Any, stop: int, device: Any) -> Any:
-    idx_dt = getattr(xp, "int64", None)
-    try:
-        return xp.arange(0, stop, dtype=idx_dt, device=device)
-    except TypeError:
-        return xp.arange(0, stop, dtype=idx_dt)
 
 
 def _get_ell(a: float, f: float) -> GeodesicEllipsoidParams:
@@ -225,11 +159,11 @@ def _ang_diff_geod_xp(xp: Any, x: Any, y: Any, zero: Any, c180: Any) -> tuple[An
 
 
 def _ang_round_xp(xp: Any, x: Any, zero: Any) -> Any:
+    """Small angles as multiples of `2^-57`. Zeros keep their sign, and their slope."""
     z = 1.0 / 16.0
-    y = xp.abs(x)
-    small = y < z
-    y = xp.where(small, z - (z - xp.where(small, y, zero)), y)
-    return xp.copysign(y, x)
+    small = (xp.abs(x) < z) & (x != 0.0)
+    y = xp.where(small, x, zero)
+    return xp.where(small, xp.where(x < 0.0, (z + y) - z, z - (z - y)), x)
 
 
 def _sincosdx_xp(xp: Any, x: Any, zero: Any) -> tuple[Any, Any]:
@@ -245,10 +179,9 @@ def _sincosdx_xp(xp: Any, x: Any, zero: Any) -> tuple[Any, Any]:
     q2 = (q == 2.0) | (q == -2.0)
     sinx = xp.where(q0, sn, xp.where(q1, cs, xp.where(q2, -sn, -cs)))
     cosx = xp.where(q0, cs, xp.where(q1, -sn, xp.where(q2, -cs, sn)))
+    # A sum with zero has no negative sign if it is zero
     nz = x != 0.0
-    sin_out = xp.where(nz & (sinx == 0.0), zero, sinx)
-    cos_out = xp.where(nz & (cosx == 0.0), zero, cosx)
-    return sin_out, cos_out
+    return xp.where(nz, sinx + zero, sinx), xp.where(nz, cosx + zero, cosx)
 
 
 def _atan2dx_xp(xp: Any, y: Any, x: Any, zero: Any, one: Any, c180: Any) -> Any:
@@ -268,13 +201,7 @@ def _atan2dx_xp(xp: Any, y: Any, x: Any, zero: Any, one: Any, c180: Any) -> Any:
 
 def _azi_to_dromic_xp(xp: Any, az: Any, zero: Any) -> Any:
     out = xp.where(az < 0.0, az + 360.0, az)
-    out = xp.where(out >= 360.0, zero, out)
-    return xp.where(out == 0.0, zero, out)
-
-
-def _lon_to_dromic_xp(xp: Any, lon: Any, zero: Any, c180: Any) -> Any:
-    out = xp.where(lon >= 180.0, -c180, lon)
-    return xp.where(out == 0.0, zero, out)
+    return xp.where(out >= 360.0, out - 360.0, out) + zero
 
 
 # ---------------------------------------------------------------------------
@@ -343,22 +270,6 @@ def _c1f_xp(eps: Any) -> tuple[Any, Any, Any, Any, Any, Any]:
         e4 * ((3.0 / 512.0) * e2 - 5.0 / 512.0),
         e5 * (-7.0 / 1280.0),
         e6 * (-7.0 / 2048.0),
-    )
-
-
-def _c1pf_xp(eps: Any) -> tuple[Any, Any, Any, Any, Any, Any]:
-    e2 = eps * eps
-    e3 = e2 * eps
-    e4 = e2 * e2
-    e5 = e4 * eps
-    e6 = e4 * e2
-    return (
-        eps * (((205.0 / 1536.0) * e2 - 9.0 / 32.0) * e2 + 0.5),
-        e2 * (((1335.0 / 4096.0) * e2 - 37.0 / 96.0) * e2 + 5.0 / 16.0),
-        e3 * ((-75.0 / 128.0) * e2 + 29.0 / 96.0),
-        e4 * ((-2391.0 / 2560.0) * e2 + 539.0 / 1536.0),
-        e5 * (3467.0 / 7680.0),
-        e6 * (38081.0 / 61440.0),
     )
 
 
@@ -459,37 +370,52 @@ def _lengths_m12b_xp(
 # ---------------------------------------------------------------------------
 
 
-def _inverse_core_xp(
-    lat1: Any,
-    lon1: Any,
-    lat2: Any,
-    lon2: Any,
-    *,
-    need_az1: bool,
-    need_az2: bool,
-    need_s12: bool,
-    a: float = WGS84_A,
-    f: float = WGS84_F,
+def _inverse(
+    lat1: Any, lon1: Any, lat2: Any, lon2: Any, *, length: bool, azimuths: bool, a: float, f: float
 ) -> tuple[Any, Any, Any]:
+    """`(azi1, azi2, s12)`. Results that are not asked for may be `None`."""
     ell = _get_ell(a, f)
-    xp, dt, device, (la1_in, lo1_in, la2_in, lo2_in) = _resolve_xp(lat1, lon1, lat2, lon2)
-    la1_b, lo1_b, la2_b, lo2_b = xp.broadcast_arrays(la1_in, lo1_in, la2_in, lo2_in)
+    xp, dt, device, (la1, lo1, la2, lo2) = resolve(lat1, lon1, lat2, lon2)
+    points = la1, lo1, la2, lo2
+    solve: Any
+    if ell.is_sphere:
+        solve = partial(sphere_arrays, xp, device, a=ell.a)
+    elif ell.inverse is not None:
+        solve = partial(inverse_arrays, xp, device, series=ell.inverse)
+    else:
+        solve = partial(_iterated_xp, xp, dt, device, ell=ell)
+    if is_tensor(la1):
+        # All results, because the engine has them anyway
+        whole = partial(solve, length=True, azimuths=azimuths)
+        return geodesics(points, ell.a, ell.f, azimuths, whole)
+    results: tuple[Any, Any, Any] = solve(points, length=length, azimuths=azimuths)
+    return results
+
+
+def _iterated_xp(
+    xp: Any, dt: Any, device: Any, points: Any, ell: Any, *, length: bool, azimuths: bool
+) -> tuple[Any, Any, Any]:
+    """The inverse problem by Karney's (2013) method, for ``f < 0`` and for ``f > 1/290``.
+
+    At a pole, the slopes for the latitude of this point are zero here.
+    """
+    la1_b, lo1_b, la2_b, lo2_b = xp.broadcast_arrays(*points)
 
     finfo = xp.finfo(dt)
     tol0 = float(finfo.eps)
     tol1 = 200.0 * tol0
     tol2 = math.sqrt(tol0)
     xthresh = 1000.0 * tol2
-    tiny_f = math.sqrt(float(finfo.tiny))
+    tiny_f = math.sqrt(float(finfo.smallest_normal))
     etol2 = 0.1 * tol2 / math.sqrt(max(abs(ell.f), 0.001) * min(1.0 - 0.5 * ell.f, 1.0) * 0.5)
 
-    zero = _scalar_xp(xp, 0.0, dt, device)
-    one = _scalar_xp(xp, 1.0, dt, device)
-    neg_one = _scalar_xp(xp, -1.0, dt, device)
-    c180 = _scalar_xp(xp, 180.0, dt, device)
-    tiny_s = _scalar_xp(xp, tiny_f, dt, device)
-    c_third = _scalar_xp(xp, 1.0 / 3.0, dt, device)
-    nan_s = _scalar_xp(xp, xp.nan, dt, device)
+    zero = array(xp, 0.0, dt, device)
+    one = array(xp, 1.0, dt, device)
+    neg_one = array(xp, -1.0, dt, device)
+    c180 = array(xp, 180.0, dt, device)
+    tiny_s = array(xp, tiny_f, dt, device)
+    c_third = array(xp, 1.0 / 3.0, dt, device)
+    nan_s = array(xp, xp.nan, dt, device)
 
     valid = (
         (xp.abs(la1_b) <= 90.0) & (xp.abs(la2_b) <= 90.0) & xp.isfinite(lo1_b) & xp.isfinite(lo2_b)
@@ -523,83 +449,12 @@ def _inverse_core_xp(
 
     sbet1, cbet1 = _sincosdx_xp(xp, la1_c, zero)
     sbet2, cbet2 = _sincosdx_xp(xp, la2_c, zero)
-    if not ell.is_sphere:
-        sbet1, cbet1 = _safe_norm2_xp(xp, sbet1 * ell.f1, cbet1, zero, one)
-        sbet2, cbet2 = _safe_norm2_xp(xp, sbet2 * ell.f1, cbet2, zero, one)
+    sbet1, cbet1 = _safe_norm2_xp(xp, sbet1 * ell.f1, cbet1, zero, one)
+    sbet2, cbet2 = _safe_norm2_xp(xp, sbet2 * ell.f1, cbet2, zero, one)
     cbet1 = xp.maximum(cbet1, tiny_s)
     cbet2 = xp.maximum(cbet2, tiny_s)
 
-    cond_c = cbet1 < -sbet1
-    sbet2 = xp.where(cond_c & (cbet2 == cbet1), xp.copysign(sbet1, sbet2), sbet2)
-    cbet2 = xp.where((~cond_c) & (xp.abs(sbet2) == -sbet1), cbet1, cbet2)
-
     meridian = (la1_c == -90.0) | (slam12 == 0.0)
-
-    if ell.is_sphere:
-        equator = (~meridian) & (sbet1 == 0.0)
-        sbet12 = sbet2 * cbet1 - cbet2 * sbet1
-        sbet12a = sbet2 * cbet1 + cbet2 * sbet1
-        salp1_g = cbet2 * slam12
-        calp1_g = xp.where(
-            clam12 >= 0.0,
-            sbet12 + cbet2 * sbet1 * _safe_div_xp(xp, slam12 * slam12, 1.0 + clam12, zero, one),
-            sbet12a - cbet2 * sbet1 * _safe_div_xp(xp, slam12 * slam12, 1.0 - clam12, zero, one),
-        )
-        ssig12_g = _safe_hypot_xp(xp, salp1_g, calp1_g, zero, one)
-        csig12_g = sbet1 * sbet2 + cbet1 * cbet2 * clam12
-        sig12_g = _safe_atan2_xp(xp, ssig12_g, csig12_g, zero, one)
-
-        csig1_m = clam12 * cbet1
-        csig2_m = cbet2
-        sig12_m = _safe_atan2_xp(
-            xp,
-            xp.maximum(csig1_m * sbet2 - sbet1 * csig2_m, zero),
-            csig1_m * csig2_m + sbet1 * sbet2,
-            zero,
-            one,
-        )
-        sig12_m = xp.where(sig12_m < 3.0 * tiny_f, zero, sig12_m)
-        sig12 = xp.where(meridian, sig12_m, xp.where(equator, lam12, sig12_g))
-
-        s12_out: Any = None
-        if need_s12:
-            s12_val = ell.a * sig12
-            s12_val = xp.where(s12_val == 0.0, zero, s12_val)
-            s12_out = xp.where(valid, s12_val, nan_s)
-
-        az1_out: Any = None
-        az2_out: Any = None
-        if need_az1 or need_az2:
-            salp1_n, calp1_n = _safe_norm2_xp(xp, salp1_g, calp1_g, zero, one)
-            salp2_g = cbet1 * slam12
-            calp2_g = sbet12 - cbet1 * sbet2 * xp.where(
-                clam12 >= 0.0,
-                _safe_div_xp(xp, slam12 * slam12, 1.0 + clam12, zero, one),
-                1.0 - clam12,
-            )
-            salp2_n, calp2_n = _safe_norm2_xp(xp, salp2_g, calp2_g, zero, one)
-            salp1 = xp.where(meridian, slam12, xp.where(equator, one, salp1_n))
-            calp1 = xp.where(meridian, clam12, xp.where(equator, zero, calp1_n))
-            salp2 = xp.where(meridian, zero, xp.where(equator, one, salp2_n))
-            calp2 = xp.where(meridian, one, xp.where(equator, zero, calp2_n))
-
-            s1_f = xp.where(swap, salp2, salp1) * (swapp * lonsign)
-            c1_f = xp.where(swap, calp2, calp1) * (swapp * latsign)
-            if need_az1:
-                az1_out = xp.where(
-                    valid,
-                    _azi_to_dromic_xp(xp, _atan2dx_xp(xp, s1_f, c1_f, zero, one, c180), zero),
-                    nan_s,
-                )
-            if need_az2:
-                s2_f = xp.where(swap, salp1, salp2) * (swapp * lonsign)
-                c2_f = xp.where(swap, calp1, calp2) * (swapp * latsign)
-                az2_out = xp.where(
-                    valid,
-                    _azi_to_dromic_xp(xp, _atan2dx_xp(xp, s2_f, c2_f, zero, one, c180), zero),
-                    nan_s,
-                )
-        return az1_out, az2_out, s12_out
 
     # Ellipsoidal branchless Karney (2013) solver
     dn1 = _safe_sqrt_xp(xp, 1.0 + ell.ep2 * sbet1 * sbet1, zero, one)
@@ -615,7 +470,7 @@ def _inverse_core_xp(
         zero,
         one,
     )
-    eps_n = _scalar_xp(xp, ell.n, dt, device)
+    eps_n = array(xp, ell.n, dt, device)
     s12b_m, m12b_m, _ = _lengths_m12b_xp(
         ell, eps_n, sig12_m, sbet1, csig1_m, dn1, sbet2, csig2_m, dn2
     )
@@ -745,10 +600,10 @@ def _inverse_core_xp(
     # Double-where sanitize non-oblique lanes to a tame O(1) oblique dummy state so
     # inactive coincident/polar/equatorial lanes never underflow or leak NaN VJP gradients.
     oblique = valid & (~meridian_ok) & (~equator) & (~short_fast)
-    c_half = _scalar_xp(xp, 0.5, dt, device)
-    c_r3h = _scalar_xp(xp, 0.8660254037844386, dt, device)
-    c_01 = _scalar_xp(xp, 0.1, dt, device)
-    c_995 = _scalar_xp(xp, 0.99498743710662, dt, device)
+    c_half = array(xp, 0.5, dt, device)
+    c_r3h = array(xp, 0.8660254037844386, dt, device)
+    c_01 = array(xp, 0.1, dt, device)
+    c_995 = array(xp, 0.99498743710662, dt, device)
 
     sb1_n = xp.where(oblique, sbet1, -c_half)
     cb1_n = xp.where(oblique, cbet1, c_r3h)
@@ -775,8 +630,6 @@ def _inverse_core_xp(
         (cb2_n - cb1_n) * (cb1_n + cb2_n),
         (sb1_n - sb2_n) * (sb1_n + sb2_n),
     )
-    same_lat_sym = (cb2_n == cb1_n) & (xp.abs(sb2_n) == -sb1_n)
-
     salp2_ob = salp1
     calp2_ob = calp1
     sig12_ob = xp.zeros_like(salp1)
@@ -795,13 +648,9 @@ def _inverse_core_xp(
         ss1, cs1 = _safe_norm2_xp(xp, sb1_n, ca1cb1, zero, one)
         so1, co1 = _safe_norm2_xp(xp, sa0 * sb1_n, ca1cb1, zero, one)
 
-        sa2 = xp.where(cb2_n != cb1_n, _safe_div_xp(xp, sa0, cb2_n, zero, one), salp1)
-        ca2 = xp.where(
-            same_lat_sym,
-            xp.abs(ca1_eff),
-            _safe_div_xp(
-                xp, _safe_sqrt_xp(xp, ca1cb1 * ca1cb1 + diff_bet, zero, one), cb2_n, zero, one
-            ),
+        sa2 = _safe_div_xp(xp, sa0, cb2_n, zero, one)
+        ca2 = _safe_div_xp(
+            xp, _safe_sqrt_xp(xp, ca1cb1 * ca1cb1 + diff_bet, zero, one), cb2_n, zero, one
         )
         ca2cb2 = ca2 * cb2_n
         ss2, cs2 = _safe_norm2_xp(xp, sb2_n, ca2cb2, zero, one)
@@ -833,9 +682,7 @@ def _inverse_core_xp(
         csig2_ob = xp.where(active, cs2, csig2_ob)
         eps_ob = xp.where(active, eps_it, eps_ob)
 
-        tol_it = xp.where(
-            tripn, _scalar_xp(xp, 8.0 * tol0, dt, device), _scalar_xp(xp, tol0, dt, device)
-        )
+        tol_it = xp.where(tripn, array(xp, 8.0 * tol0, dt, device), array(xp, tol0, dt, device))
         conv = xp.abs(v) < tol_it
         still_act = active & (~conv)
 
@@ -876,7 +723,7 @@ def _inverse_core_xp(
 
     # 5. Assemble final outputs across meridian / equator / shortline / oblique regimes
     s12_out = None
-    if need_s12:
+    if length:
         a1_f = _a1m1f_xp(eps_ob)
         c1_f = _c1f_xp(eps_ob)
         b1_f = _sin_cos_series_sin6_xp(ssig2_ob, csig2_ob, *c1_f) - _sin_cos_series_sin6_xp(
@@ -891,36 +738,40 @@ def _inverse_core_xp(
 
     az1_out = None
     az2_out = None
-    if need_az1 or need_az2:
+    if azimuths:
+        # Along a meridian or the equator, these are zeros with the slopes of the azimuths, which
+        # follow from the reduced length
+        along = (slam12 == 0.0) & (m12b_m > tol0)
+        side = xp.where(along, slam12, zero) / xp.where(along, ell.f1 * m12b_m, one)
+        arc = xp.where(equator, lam12 / ell.f1, one)
+        up = one / xp.maximum(xp.sin(arc), one * tol0)
+        sa1_mer, sa2_mer = xp.where(along, side * cbet2, slam12), side * cbet1
+        ca1_eq = (sbet2 - xp.cos(arc) * sbet1) * up
+        ca2_eq = (xp.cos(arc) * sbet2 - sbet1) * up
+
         sa1_fin = xp.where(
-            meridian_ok, slam12, xp.where(equator, one, xp.where(short_fast, salp1_init, salp1))
+            meridian_ok, sa1_mer, xp.where(equator, one, xp.where(short_fast, salp1_init, salp1))
         )
         ca1_fin = xp.where(
-            meridian_ok, clam12, xp.where(equator, zero, xp.where(short_fast, calp1_init, calp1))
+            meridian_ok, clam12, xp.where(equator, ca1_eq, xp.where(short_fast, calp1_init, calp1))
         )
         sa2_fin = xp.where(
-            meridian_ok, zero, xp.where(equator, one, xp.where(short_fast, salp2_sh, salp2_ob))
+            meridian_ok, sa2_mer, xp.where(equator, one, xp.where(short_fast, salp2_sh, salp2_ob))
         )
         ca2_fin = xp.where(
-            meridian_ok, one, xp.where(equator, zero, xp.where(short_fast, calp2_sh, calp2_ob))
+            meridian_ok, one, xp.where(equator, ca2_eq, xp.where(short_fast, calp2_sh, calp2_ob))
         )
 
         s1_f = xp.where(swap, sa2_fin, sa1_fin) * (swapp * lonsign)
         c1_f = xp.where(swap, ca2_fin, ca1_fin) * (swapp * latsign)
-        if need_az1:
-            az1_out = xp.where(
-                valid,
-                _azi_to_dromic_xp(xp, _atan2dx_xp(xp, s1_f, c1_f, zero, one, c180), zero),
-                nan_s,
-            )
-        if need_az2:
-            s2_f = xp.where(swap, sa1_fin, sa2_fin) * (swapp * lonsign)
-            c2_f = xp.where(swap, ca1_fin, ca2_fin) * (swapp * latsign)
-            az2_out = xp.where(
-                valid,
-                _azi_to_dromic_xp(xp, _atan2dx_xp(xp, s2_f, c2_f, zero, one, c180), zero),
-                nan_s,
-            )
+        az1_out = xp.where(
+            valid, _azi_to_dromic_xp(xp, _atan2dx_xp(xp, s1_f, c1_f, zero, one, c180), zero), nan_s
+        )
+        s2_f = xp.where(swap, sa1_fin, sa2_fin) * (swapp * lonsign)
+        c2_f = xp.where(swap, ca1_fin, ca2_fin) * (swapp * latsign)
+        az2_out = xp.where(
+            valid, _azi_to_dromic_xp(xp, _atan2dx_xp(xp, s2_f, c2_f, zero, one, c180), zero), nan_s
+        )
 
     return az1_out, az2_out, s12_out
 
@@ -940,9 +791,7 @@ def geodesic_inverse_array_api(
     f: float = WGS84_F,
 ) -> tuple[Any, Any, Any]:
     """Array-API functional inverse geodesic `(azi1, azi2, s12)`."""
-    return _inverse_core_xp(
-        lat1, lon1, lat2, lon2, need_az1=True, need_az2=True, need_s12=True, a=a, f=f
-    )
+    return _inverse(lat1, lon1, lat2, lon2, length=True, azimuths=True, a=a, f=f)
 
 
 def geodesic_distance_array_api(
@@ -955,9 +804,7 @@ def geodesic_distance_array_api(
     f: float = WGS84_F,
 ) -> Any:
     """Array-API functional distance-only geodesic `s12` (meters)."""
-    _, _, s12 = _inverse_core_xp(
-        lat1, lon1, lat2, lon2, need_az1=False, need_az2=False, need_s12=True, a=a, f=f
-    )
+    _, _, s12 = _inverse(lat1, lon1, lat2, lon2, length=True, azimuths=False, a=a, f=f)
     return s12
 
 
@@ -971,10 +818,63 @@ def geodesic_azimuth_array_api(
     f: float = WGS84_F,
 ) -> Any:
     """Array-API functional initial forward geodesic azimuth `azi1` in `[0, 360)`."""
-    az1, _, _ = _inverse_core_xp(
-        lat1, lon1, lat2, lon2, need_az1=True, need_az2=False, need_s12=False, a=a, f=f
-    )
+    az1, _, _ = _inverse(lat1, lon1, lat2, lon2, length=False, azimuths=True, a=a, f=f)
     return az1
+
+
+def _c1_scaled(e2: Any) -> tuple[Any, ...]:
+    """``C1[l] / eps^l`` for ``e2 = eps^2``."""
+    return (
+        ((-1.0 / 32.0) * e2 + 3.0 / 16.0) * e2 - 0.5,
+        ((-9.0 / 2048.0) * e2 + 1.0 / 32.0) * e2 - 1.0 / 16.0,
+        (3.0 / 256.0) * e2 - 1.0 / 48.0,
+        (3.0 / 512.0) * e2 - 5.0 / 512.0,
+        -7.0 / 1280.0,
+        -7.0 / 2048.0,
+    )
+
+
+def _c1p_scaled(e2: Any) -> tuple[Any, ...]:
+    """``C1p[l] / eps^l``."""
+    return (
+        ((205.0 / 1536.0) * e2 - 9.0 / 32.0) * e2 + 0.5,
+        ((1335.0 / 4096.0) * e2 - 37.0 / 96.0) * e2 + 5.0 / 16.0,
+        (-75.0 / 128.0) * e2 + 29.0 / 96.0,
+        (-2391.0 / 2560.0) * e2 + 539.0 / 1536.0,
+        3467.0 / 7680.0,
+        38081.0 / 61440.0,
+    )
+
+
+def _c3_scaled(c: tuple[float, ...], eps: Any) -> tuple[Any, ...]:
+    """``C3[l] / eps^l``."""
+    return (
+        (((c[4] * eps + c[3]) * eps + c[2]) * eps + c[1]) * eps + c[0],
+        ((c[8] * eps + c[7]) * eps + c[6]) * eps + c[5],
+        (c[11] * eps + c[10]) * eps + c[9],
+        c[13] * eps + c[12],
+        c[14],
+    )
+
+
+def _sines(c: tuple[Any, ...], scale: Any, square: Any, y: Any, x: Any) -> Any:
+    """``sum_l c[l] eps^l sin(2 l sigma)`` for ``(y, x) = cos(alpha0) (sin(sigma), cos(sigma))``.
+
+    With ``scale = eps / cos(alpha0)^2`` and ``square = eps^2``, this is a polynomial in ``y`` and
+    ``x``. It stays smooth on the equator, where ``sigma`` has no meaning (Clenshaw).
+    """
+    twice = 2.0 * scale * ((x - y) * (x + y))
+    b0: Any = c[-1]
+    b1: Any = 0.0
+    for value in reversed(c[:-1]):
+        b0, b1 = twice * b0 - square * b1 + value, b0
+    return (2.0 * scale) * (y * x) * b0
+
+
+def _rotated(xp: Any, y: Any, x: Any, angle: Any) -> tuple[Any, Any, Any, Any]:
+    """``(y, x)`` turned by an angle, and the sine and the cosine of the angle."""
+    sin, cos = xp.sin(angle), xp.cos(angle)
+    return y * cos + x * sin, x * cos - y * sin, sin, cos
 
 
 def geodesic_direct_array_api(
@@ -986,136 +886,71 @@ def geodesic_direct_array_api(
     a: float = WGS84_A,
     f: float = WGS84_F,
 ) -> tuple[Any, Any, Any]:
-    """Array-API functional direct geodesic `(lat2, lon2, azi2)` (branchless Clenshaw)."""
-    ell = _get_ell(a, f)
-    xp, dt, device, (la1_in, lo1_in, az1_in, s_in) = _resolve_xp(lat1, lon1, azi1, s12)
-    la1_b, lo1_b, az1_b, s_b = xp.broadcast_arrays(la1_in, lo1_in, az1_in, s_in)
+    """End points of the geodesics from given points with given azimuths and lengths.
 
-    finfo = xp.finfo(dt)
-    tiny_f = math.sqrt(float(finfo.tiny))
+    This is Karney's series solution (2013, Section 3) without its special cases for the equator,
+    the meridians, and the poles. Neither the results nor their derivatives need any.
+    """
+    xp, dt, device, lines = resolve(lat1, lon1, azi1, s12)
 
-    zero = _scalar_xp(xp, 0.0, dt, device)
-    one = _scalar_xp(xp, 1.0, dt, device)
-    c180 = _scalar_xp(xp, 180.0, dt, device)
-    tiny_s = _scalar_xp(xp, tiny_f, dt, device)
-    nan_s = _scalar_xp(xp, xp.nan, dt, device)
+    def solve(lines: Any) -> tuple[Any, Any, Any]:
+        la1, lo1, az1, dist = lines
+        return _ends(_numbers(xp, dt, device), la1, lo1, az1, dist, _get_ell(a, f))
 
-    valid = (xp.abs(la1_b) <= 90.0) & xp.isfinite(lo1_b) & xp.isfinite(az1_b) & xp.isfinite(s_b)
-    la1 = xp.where(valid, la1_b, zero)
-    lo1 = xp.where(valid, lo1_b, zero)
-    az1 = xp.where(valid, az1_b, zero)
-    dist = xp.where(valid, s_b, zero)
+    if is_tensor(lines[0]):
+        ends: tuple[Any, Any, Any] = geodesic_ends(lines, a, f, solve)
+        return ends
+    return solve(lines)
 
-    salp1, calp1 = _sincosdx_xp(
-        xp, _ang_round_xp(xp, _ang_normalize_xp(xp, az1, zero, c180), zero), zero
-    )
-    sbet1, cbet1 = _sincosdx_xp(xp, _ang_round_xp(xp, la1, zero), zero)
-    if not ell.is_sphere:
-        sbet1, cbet1 = _safe_norm2_xp(xp, sbet1 * ell.f1, cbet1, zero, one)
-    cbet1 = xp.maximum(cbet1, tiny_s)
 
-    salp0 = salp1 * cbet1
-    calp0 = _safe_hypot_xp(xp, calp1, salp1 * sbet1, zero, one)
+def _ends(m: Any, la1: Any, lo1: Any, az1: Any, dist: Any, ell: Any) -> tuple[Any, Any, Any]:
+    xp, zero, one = m.xp, m.zero, m.one
+    start = (xp.abs(la1) <= 90.0) & xp.isfinite(lo1)
+    straight, far = xp.isfinite(az1), xp.isfinite(dist)
+    la1, lo1 = xp.where(start, la1, zero), xp.where(start, lo1, zero)
+    dist = xp.where(far, dist, zero)
 
-    ssig1_raw = sbet1
-    somg1_raw = salp0 * sbet1
-    csig1_raw = xp.where((sbet1 != 0.0) | (calp1 != 0.0), cbet1 * calp1, one)
-    comg1_raw = csig1_raw
-    ssig1, csig1 = _safe_norm2_xp(xp, ssig1_raw, csig1_raw, zero, one)
-    somg1, comg1 = _safe_norm2_xp(xp, somg1_raw, comg1_raw, zero, one)
+    # The reduced latitude beta, and the geodesic on the auxiliary sphere
+    salp, calp = sine_cosine(xp, xp.where(straight, az1, zero), zero)
+    y, x = latitude_sine_cosine(xp, la1)
+    r = 1.0 / xp.sqrt(1.0 - ell.e2 * (y * y))
+    s1, c1 = ell.f1 * y * r, x * r
+    across = salp * s1
+    k2 = ell.ep2 * (calp * calp + across * across)
+    root = 1.0 / (2.0 * (1.0 + xp.sqrt(1.0 + k2)) + k2)
+    scale, eps = ell.ep2 * root, k2 * root
+    square = eps * eps
+    # cos(alpha0) (sin(sigma1), cos(sigma1)), and sin(alpha0)
+    y1, x1, side = s1, c1 * calp, salp * c1
 
-    if ell.is_sphere:
-        sig12 = dist / ell.a
-        ssig12 = xp.sin(sig12)
-        csig12 = xp.cos(sig12)
-        ssig2 = ssig1 * csig12 + csig1 * ssig12
-        csig2 = csig1 * csig12 - ssig1 * ssig12
-        sbet2 = calp0 * ssig2
-        cbet2 = _safe_hypot_xp(xp, salp0, calp0 * csig2, zero, one)
-        zero_c = cbet2 == 0.0
-        cbet2 = xp.where(zero_c, tiny_s, cbet2)
-        csig2 = xp.where(zero_c, tiny_s, csig2)
-        lat2 = _atan2dx_xp(xp, sbet2, cbet2, zero, one, c180)
-        somg2 = salp0 * ssig2
-        comg2 = csig2
-        omg12 = _safe_atan2_xp(
-            xp, somg2 * comg1 - comg2 * somg1, comg2 * comg1 + somg2 * somg1, zero, one
-        )
-        lon12 = omg12 * _RAD2DEG
-        lon2 = _lon_to_dromic_xp(
-            xp,
-            _ang_normalize_xp(
-                xp,
-                _ang_normalize_xp(xp, lo1, zero, c180) + _ang_normalize_xp(xp, lon12, zero, c180),
-                zero,
-                c180,
-            ),
-            zero,
-            c180,
-        )
-        azi2 = _azi_to_dromic_xp(xp, _atan2dx_xp(xp, salp0, calp0 * csig2, zero, one, c180), zero)
-    else:
-        k2 = calp0 * calp0 * ell.ep2
-        eps = k2 / (2.0 * (1.0 + _safe_sqrt_xp(xp, 1.0 + k2, zero, one)) + k2)
-        a1m1 = _a1m1f_xp(eps)
-        c1a = _c1f_xp(eps)
-        b11 = _sin_cos_series_sin6_xp(ssig1, csig1, *c1a)
-        sb = xp.sin(b11)
-        cb = xp.cos(b11)
-        stau1 = ssig1 * cb + csig1 * sb
-        ctau1 = csig1 * cb - ssig1 * sb
-        c1pa = _c1pf_xp(eps)
-        c3a = _c3f_xp(ell.c3x, eps)
-        a3c = (-ell.f) * salp0 * _a3f_xp(ell.a3x, eps)
-        b31 = _sin_cos_series_sin5_xp(ssig1, csig1, *c3a)
+    # The arc sigma from the length, by the reversed series
+    bend = _sines(_c1_scaled(square), scale, square, y1, x1)
+    ty, tx, _, _ = _rotated(xp, y1, x1, bend)
+    tau = dist / (ell.b * (1.0 + _a1m1f_xp(eps)))
+    uy, ux, _, _ = _rotated(xp, ty, tx, tau)
+    back = _c1p_scaled(square)
+    sigma = tau + (_sines(back, scale, square, uy, ux) - _sines(back, scale, square, ty, tx))
+    y2, x2, sin, cos = _rotated(xp, y1, x1, sigma)
 
-        tau12 = dist / (ell.b * (1.0 + a1m1))
-        st = xp.sin(tau12)
-        ct = xp.cos(tau12)
-        b12 = -_sin_cos_series_sin6_xp(stau1 * ct + ctau1 * st, ctau1 * ct - stau1 * st, *c1pa)
-        sig12 = tau12 - (b12 - b11)
-        ssig12 = xp.sin(sig12)
-        csig12 = xp.cos(sig12)
+    # The second point
+    level = side * side + x2 * x2
+    polar = level == 0.0
+    c2 = xp.where(polar, zero, xp.sqrt(xp.where(polar, one, level)))
+    lat2 = xp.atan2(y2, ell.f1 * c2) * _RAD2DEG
+    # Without a path, the point stays where it is, also to the last digit
+    rate = calp / (ell.a * (1.0 - ell.e2) * (r * r * r)) * _RAD2DEG
+    lat2 = xp.where(dist == 0.0, la1 + dist * rate, lat2)
+    azi2 = azimuth(xp, side, xp.where(polar, one, x2), zero, m.turn)
+    ahead = c1 * cos - s1 * calp * sin
+    still = (ahead == 0.0) & (sin == 0.0)
+    omega = xp.atan2(salp * sin, xp.where(still, one, ahead))
+    c3 = _c3_scaled(ell.c3x, eps)
+    wave = _sines(c3, scale, square, y2, x2) - _sines(c3, scale, square, y1, x1)
+    lam = omega - ell.f * side * _a3f_xp(ell.a3x, eps) * (sigma + wave)
+    lon2 = longitude(xp, lo1, lam * _RAD2DEG, zero, m.turn)
 
-        ssig2 = ssig1 * csig12 + csig1 * ssig12
-        csig2 = csig1 * csig12 - ssig1 * ssig12
-        sbet2 = calp0 * ssig2
-        cbet2 = _safe_hypot_xp(xp, salp0, calp0 * csig2, zero, one)
-        zero_c = cbet2 == 0.0
-        cbet2 = xp.where(zero_c, tiny_s, cbet2)
-        csig2 = xp.where(zero_c, tiny_s, csig2)
-
-        lat2 = _atan2dx_xp(xp, sbet2, ell.f1 * cbet2, zero, one, c180)
-        somg2 = salp0 * ssig2
-        comg2 = csig2
-        omg12 = _safe_atan2_xp(
-            xp, somg2 * comg1 - comg2 * somg1, comg2 * comg1 + somg2 * somg1, zero, one
-        )
-        b312 = _sin_cos_series_sin5_xp(ssig2, csig2, *c3a) - b31
-        lam12 = omg12 + a3c * (sig12 + b312)
-        lon12 = lam12 * _RAD2DEG
-        lon2 = _lon_to_dromic_xp(
-            xp,
-            _ang_normalize_xp(
-                xp,
-                _ang_normalize_xp(xp, lo1, zero, c180) + _ang_normalize_xp(xp, lon12, zero, c180),
-                zero,
-                c180,
-            ),
-            zero,
-            c180,
-        )
-        azi2 = _azi_to_dromic_xp(xp, _atan2dx_xp(xp, salp0, calp0 * csig2, zero, one, c180), zero)
-
-    zero_s = dist == 0.0
-    lat2 = xp.where(zero_s, la1, lat2)
-    lat2 = xp.where(lat2 == 0.0, zero, lat2)
-    lon1_w = _lon_to_dromic_xp(xp, _ang_normalize_xp(xp, lo1, zero, c180), zero, c180)
-    lon2 = xp.where(zero_s, lon1_w, lon2)
-    az1_w = _azi_to_dromic_xp(xp, _ang_normalize_xp(xp, az1, zero, c180), zero)
-    azi2 = xp.where(zero_s, az1_w, azi2)
-
-    return xp.where(valid, lat2, nan_s), xp.where(valid, lon2, nan_s), xp.where(valid, azi2, nan_s)
+    known = start & straight & far
+    return xp.where(known, lat2, m.nan), xp.where(known, lon2, m.nan), xp.where(known, azi2, m.nan)
 
 
 def geodesic_cdist_array_api(
@@ -1125,26 +960,15 @@ def geodesic_cdist_array_api(
     a: float = WGS84_A,
     f: float = WGS84_F,
 ) -> Any:
-    """Array-API `(M, N)` pairwise geodesic distance matrix."""
-    xp, dt, device, (p1, p2) = _resolve_xp(pts1, pts2)
-    if p1.ndim != 2 or p1.shape[1] != 2:
-        raise ValueError(f"pts1 must have shape (N, 2) of (lat, lon) pairs, got {p1.shape}.")
-    if p2.ndim != 2 or p2.shape[1] != 2:
-        raise ValueError(f"pts2 must have shape (N, 2) of (lat, lon) pairs, got {p2.shape}.")
+    """Matrix of the lengths of the geodesics between two sets of points."""
+    xp, dt, device, (p1, p2) = resolve(pts1, pts2)
+    _columns(p1, "pts1")
+    _columns(p2, "pts2")
     if p1.shape[0] == 0 or p2.shape[0] == 0:
-        return _empty_xp(xp, (p1.shape[0], p2.shape[0]), dt, device)
-    _, _, s12 = _inverse_core_xp(
-        p1[:, 0:1],
-        p1[:, 1:2],
-        p2[:, 0][None, :],
-        p2[:, 1][None, :],
-        need_az1=False,
-        need_az2=False,
-        need_s12=True,
-        a=a,
-        f=f,
+        return empty(xp, (p1.shape[0], p2.shape[0]), dt, device)
+    return geodesic_distance_array_api(
+        p1[:, 0:1], p1[:, 1:2], p2[:, 0][None, :], p2[:, 1][None, :], a=a, f=f
     )
-    return s12
 
 
 def geodesic_pdist_array_api(
@@ -1154,44 +978,17 @@ def geodesic_pdist_array_api(
     a: float = WGS84_A,
     f: float = WGS84_F,
 ) -> Any:
-    """Array-API symmetric pairwise geodesic distances (`(M, M)` or condensed `(M*(M-1)//2,)`)."""
-    xp, dt, device, (p,) = _resolve_xp(pts)
-    if p.ndim != 2 or p.shape[1] != 2:
-        raise ValueError(f"pts must have shape (N, 2) of (lat, lon) pairs, got {p.shape}.")
-    m = p.shape[0]
-    if condensed:
-        if m <= 1:
-            return _empty_xp(xp, (0,), dt, device)
-        iu_np, iv_np = np.triu_indices(m, k=1)
-        iu = _asarray_idx_xp(xp, iu_np, device)
-        iv = _asarray_idx_xp(xp, iv_np, device)
-        la = p[:, 0]
-        lo = p[:, 1]
-        if hasattr(xp, "take"):
-            la_u = xp.take(la, iu, axis=0)
-            lo_u = xp.take(lo, iu, axis=0)
-            la_v = xp.take(la, iv, axis=0)
-            lo_v = xp.take(lo, iv, axis=0)
-        else:
-            la_u, lo_u, la_v, lo_v = la[iu], lo[iu], la[iv], lo[iv]
-        _, _, s12 = _inverse_core_xp(
-            la_u, lo_u, la_v, lo_v, need_az1=False, need_az2=False, need_s12=True, a=a, f=f
-        )
-        return s12
-    if m == 0:
-        return _empty_xp(xp, (0, 0), dt, device)
-    _, _, mat = _inverse_core_xp(
-        p[:, 0:1],
-        p[:, 1:2],
-        p[:, 0][None, :],
-        p[:, 1][None, :],
-        need_az1=False,
-        need_az2=False,
-        need_s12=True,
-        a=a,
-        f=f,
-    )
-    return mat
+    """Lengths of the geodesics between all points of a set, as a matrix or its upper half."""
+    xp, dt, device, (p,) = resolve(pts)
+    _columns(p, "pts")
+    n = p.shape[0]
+    if not condensed:
+        return geodesic_cdist_array_api(p, p, a=a, f=f)
+    if n <= 1:
+        return empty(xp, (0,), dt, device)
+    rows, columns = (indices(xp, index, device) for index in np.triu_indices(n, k=1))
+    la, lo = p[:, 0], p[:, 1]
+    return geodesic_distance_array_api(la[rows], lo[rows], la[columns], lo[columns], a=a, f=f)
 
 
 def geodesic_leg_lengths_array_api(
@@ -1201,22 +998,13 @@ def geodesic_leg_lengths_array_api(
     a: float = WGS84_A,
     f: float = WGS84_F,
 ) -> Any:
-    """Array-API geodesic leg lengths of a 1-D polyline (zero negative slicing)."""
-    xp, dt, device, (la, lo) = _resolve_xp(lats, lons)
-    if la.ndim != 1 or lo.ndim != 1 or la.shape != lo.shape:
-        raise ValueError(
-            f"lats and lons must be 1-D arrays of equal length, got shapes {la.shape} and "
-            f"{lo.shape}."
-        )
-    m = la.shape[0]
-    if m <= 1:
-        return _empty_xp(xp, (0,), dt, device)
-    s0 = slice(0, m - 1)
-    s1 = slice(1, m)
-    _, _, legs = _inverse_core_xp(
-        la[s0], lo[s0], la[s1], lo[s1], need_az1=False, need_az2=False, need_s12=True, a=a, f=f
-    )
-    return legs
+    """Lengths of the legs of a path."""
+    xp, dt, device, (la, lo) = resolve(lats, lons)
+    n = _same_length(la, lo)
+    if n <= 1:
+        return empty(xp, (0,), dt, device)
+    first, second = slice(0, n - 1), slice(1, n)
+    return geodesic_distance_array_api(la[first], lo[first], la[second], lo[second], a=a, f=f)
 
 
 def geodesic_path_length_array_api(
@@ -1226,22 +1014,11 @@ def geodesic_path_length_array_api(
     a: float = WGS84_A,
     f: float = WGS84_F,
 ) -> Any:
-    """Array-API total geodesic path length as a 0-D tensor (zero GPU/JIT host sync)."""
-    xp, dt, device, (la, lo) = _resolve_xp(lats, lons)
-    if la.ndim != 1 or lo.ndim != 1 or la.shape != lo.shape:
-        raise ValueError(
-            f"lats and lons must be 1-D arrays of equal length, got shapes {la.shape} and "
-            f"{lo.shape}."
-        )
-    m = la.shape[0]
-    if m <= 1:
-        return _scalar_xp(xp, 0.0, dt, device)
-    s0 = slice(0, m - 1)
-    s1 = slice(1, m)
-    _, _, legs = _inverse_core_xp(
-        la[s0], lo[s0], la[s1], lo[s1], need_az1=False, need_az2=False, need_s12=True, a=a, f=f
-    )
-    return xp.sum(legs)
+    """Length of a path, as an array without dimensions."""
+    xp, dt, device, (la, lo) = resolve(lats, lons)
+    if _same_length(la, lo) <= 1:
+        return array(xp, 0.0, dt, device)
+    return xp.sum(geodesic_leg_lengths_array_api(la, lo, a=a, f=f))
 
 
 def geodesic_intermediate_array_api(
@@ -1256,58 +1033,20 @@ def geodesic_intermediate_array_api(
     a: float = WGS84_A,
     f: float = WGS84_F,
 ) -> tuple[Any, Any]:
-    """Array-API fixed-`n_points` geodesic sampling (JIT-traceable; `max_del_s` is NumPy-only)."""
-    if isinstance(n_points, bool) or not isinstance(n_points, (int, np.integer)):
-        raise ValueError(f"n_points must be an int >= 0, got {n_points!r}.")
-    npts = int(n_points)
-    if npts < 0:
-        raise ValueError(f"n_points must be >= 0, got {n_points!r}.")
-    if npts == 1 and include_start and include_end:
-        raise ValueError("n_points must be >= 2 when both include_start and include_end are True.")
-
-    xp, dt, device, (la1, lo1, la2, lo2) = _resolve_xp(lat1, lon1, lat2, lon2)
-    if la1.ndim != 0 or lo1.ndim != 0 or la2.ndim != 0 or lo2.ndim != 0:
-        raise ValueError(
-            "geodesic_intermediate expects 0-D scalar endpoints for lat1, lon1, lat2, lon2."
-        )
-    if npts == 0:
-        return _empty_xp(xp, (0,), dt, device), _empty_xp(xp, (0,), dt, device)
-
-    azi1, _, s12 = _inverse_core_xp(
-        la1, lo1, la2, lo2, need_az1=True, need_az2=False, need_s12=True, a=a, f=f
-    )
-    i0 = 0 if include_start else 1
-    i1 = 0 if include_end else 1
-    n_seg = npts + i0 + i1 - 1
-    frac = _linspace_xp(xp, i0 / n_seg, (n_seg - i1) / n_seg, npts, dt, device)
-
-    lats, lons, _ = geodesic_direct_array_api(la1, lo1, azi1, s12 * frac, a=a, f=f)
-
-    if include_start or include_end:
-        zero = _scalar_xp(xp, 0.0, dt, device)
-        c180 = _scalar_xp(xp, 180.0, dt, device)
-        nan_s = _scalar_xp(xp, xp.nan, dt, device)
-        valid_both = (
-            (xp.abs(la1) <= 90.0) & (xp.abs(la2) <= 90.0) & xp.isfinite(lo1) & xp.isfinite(lo2)
-        )
-        idx = _arange_xp(xp, npts, device)
-        if include_start:
-            la1_s = xp.where(valid_both, la1, zero)
-            lo1_s = xp.where(valid_both, lo1, zero)
-            la1_c = xp.where(la1_s == 0.0, zero, la1_s)
-            lo1_w = _lon_to_dromic_xp(xp, _ang_normalize_xp(xp, lo1_s, zero, c180), zero, c180)
-            is0 = idx == 0
-            lats = xp.where(is0, xp.where(valid_both, la1_c, nan_s), lats)
-            lons = xp.where(is0, xp.where(valid_both, lo1_w, nan_s), lons)
-        if include_end:
-            la2_s = xp.where(valid_both, la2, zero)
-            lo2_s = xp.where(valid_both, lo2, zero)
-            la2_c = xp.where(la2_s == 0.0, zero, la2_s)
-            lo2_w = _lon_to_dromic_xp(xp, _ang_normalize_xp(xp, lo2_s, zero, c180), zero, c180)
-            is_end = idx == (npts - 1)
-            lats = xp.where(is_end, xp.where(valid_both, la2_c, nan_s), lats)
-            lons = xp.where(is_end, xp.where(valid_both, lo2_w, nan_s), lons)
-    return lats, lons
+    """Points at equal distances on the geodesic between two points."""
+    xp, dt, device, points = resolve(lat1, lon1, lat2, lon2)
+    ends = bool(include_start), bool(include_end)
+    n = check_intermediate(n_points, ends)
+    if n == 0:
+        return empty(xp, (0,), dt, device), empty(xp, (0,), dt, device)
+    la1, lo1, la2, lo2 = points
+    azi1, _, s12 = _inverse(la1, lo1, la2, lo2, length=True, azimuths=True, a=a, f=f)
+    before, behind = 1 - ends[0], 1 - ends[1]
+    parts = n + before + behind - 1
+    share = spaced(xp, before / parts, (parts - behind) / parts, n, dt, device)
+    lats, lons, _ = geodesic_direct_array_api(la1, lo1, azi1, s12 * share, a=a, f=f)
+    m = _numbers(xp, dt, device)
+    return with_ends(m, device, (la1, lo1, la2, lo2), ends, (lats, lons))
 
 
 __all__ = [

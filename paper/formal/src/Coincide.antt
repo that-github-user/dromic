@@ -1,0 +1,407 @@
+-- Two solutions of the crossing equation have the same order at every place of the function field that they generate.
+from crossings.Places use rel, product, from_rel, rel_mul, rel_inv, rel_pow, no_unit, flat, graded
+from crossings.Residues use Near, near, near_const, near_add, near_sub, near_mul, near_zero, zero_near, constant, near_unique
+from mathlib.Algebra.Algebra.Defs use Algebra, algebra_map
+from mathlib.Algebra.Algebra.Subalgebra.Basic use Subalgebra
+from mathlib.Algebra.Arithmetic.Int use -⟨◌+1⟩, ℤ↑, ↑ℤ◌
+from mathlib.Algebra.Arithmetic.NatCast use #◌, ℕ↑
+from mathlib.Algebra.CharZero.Defs use CharZero
+from mathlib.Algebra.Field.Defs use Field
+from mathlib.Algebra.Group.Basic use sub-eq-zero
+from mathlib.Algebra.Group.Defs use sub_self
+from mathlib.Algebra.Group.DivInvMonoid use inv-inv, zpow-nat_cast, zpow-neg_succ, zpow-zero
+from mathlib.Algebra.Group.Hom.Defs use map-add, map-mul, map-one, map-sub, map-zero
+from mathlib.Algebra.Group.Monoid use add-zero, one-mul, pow-succ
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero, pow-ne-zero
+from mathlib.Algebra.GroupWithZero.Defs use mul-eq-zero, mul-zero, mul_left_cancel₀, zero-mul
+from mathlib.Algebra.GroupWithZero.NeZero use inv-ne-zero
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Int.Cast.Lemmas use map-int_cast
+from mathlib.Instances.Ring use all_rings
+from mathlib.Prelude.Base use -◌, Coded, ap, ap₂, by_em, obtain, obtain₂, or_elim, or_inl, or_inr, refl, subst, suc, sym, zero, ℕ, ℤ, ↔_mpr, ∃, ∃₂, ◌*◌, ◌+◌, ◌-◌, ◌^◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ⟦◌⟧, 𝟘, 𝟙
+from mathlib.RingTheory.Derivation.Basic use Derivation
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌⨾◌
+mod Derivation where
+  pub from mathlib.RingTheory.Derivation.Basic.Derivation use map-add, map-algebra_map
+mod Int where
+  pub from mathlib.Algebra.Arithmetic.Int use cases_on
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast, cast-zero
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat use succ-ne-zero
+  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-ne-zero, cast_inj
+  pub from mathlib.Core.Core.Nat use succ-inj
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add
+mod OfNat where
+  pub from mathlib.Algebra.CharZero.Defs.OfNat use of_nat-ne-zero
+mod Subalgebra where
+  pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra use add-mem, algebra_map-mem, mul-mem, pow-mem, zero-mem
+
+-- body
+mod _ {ℓ} {k K : Type ℓ} ⦃ck : Coded k⦄ ⦃cK : Coded K⦄ ⦃fk : Field k⦄ ⦃fK : Field K⦄ ⦃aK : Algebra k K⦄ ⦃zk : CharZero k⦄ ⦃zK : CharZero K⦄ where
+  -- The equation (W w / w)² (1 - Q₂ w + w²) (p - p' w)² + 4 (1 - w)² (1 - Q₁ w + w²) = 0.
+  unfoldable pub Solution : (W : Derivation k K K) (q1 q2 p p' : k) → K → Type ℓ
+  Solution W q1 q2 p p' w =
+      let c = λ (a : k). ⟦ algebra_map k K ⟧ a in
+      rel W w * rel W w * (𝟙 - c q2 * w + w * w) * ((c p - c p' * w) * (c p - c p' * w)) + c (# 4) * ((𝟙 - w) * (𝟙 - w)) * (𝟙 - c q1 * w + w * w) ≡ 𝟘
+
+  -- The inverse solves the equation with p and p' exchanged.
+  pub solution_inv : (W : Derivation k K K) {q1 q2 p p' : k} (w : K) → w ≢ 𝟘 → Solution W q1 q2 p p' w → Solution W q1 q2 p' p (w ⁻¹)
+  unfolding Solution
+  solution_inv W {q1} {q2} {p} {p'} w nw h =
+      let c = λ (a : k). ⟦ algebra_map k K ⟧ a in
+      let l = rel W w in
+      let a = c q1 in let b = c q2 in let u = c p in let u' = c p' in let f = c (# 4) in
+      let h' : l * l * (𝟙 - b * w + w * w) * ((u - u' * w) * (u - u' * w)) + f * ((𝟙 - w) * (𝟙 - w)) * (𝟙 - a * w + w * w) ≡ 𝟘 = h in
+      let q : (- l) * (- l) * (𝟙 - b * w ⁻¹ + w ⁻¹ * w ⁻¹) * ((u' - u * w ⁻¹) * (u' - u * w ⁻¹)) + f * ((𝟙 - w ⁻¹) * (𝟙 - w ⁻¹)) * (𝟙 - a * w ⁻¹ + w ⁻¹ * w ⁻¹)
+              ≡ w ⁻¹ * w ⁻¹ * (w ⁻¹ * w ⁻¹) * (l * l * (𝟙 - b * w + w * w) * ((u - u' * w) * (u - u' * w)) + f * ((𝟙 - w) * (𝟙 - w)) * (𝟙 - a * w + w * w)) =
+            field_simp (in_field K ⨾ nw) (reify terms) found tt in
+      ap (λ (x : K). x * x * (𝟙 - b * w ⁻¹ + w ⁻¹ * w ⁻¹) * ((u' - u * w ⁻¹) * (u' - u * w ⁻¹)) + f * ((𝟙 - w ⁻¹) * (𝟙 - w ⁻¹)) * (𝟙 - a * w ⁻¹ + w ⁻¹ * w ⁻¹)) (rel_inv W w nw)
+      ∙ q ∙ ap (λ (x : K). w ⁻¹ * w ⁻¹ * (w ⁻¹ * w ⁻¹) * x) h' ∙ mul-zero (w ⁻¹ * w ⁻¹ * (w ⁻¹ * w ⁻¹))
+
+  mod _ (O : Subalgebra k K) (τ : K) (hτ : τ ∈ O) (nτ : τ ≢ 𝟘) (deep : τ ⁻¹ ∈ O → ⊥)
+      (residue : (x : K) → x ∈ O → ∃ λ (a : k). τ ⁻¹ * (x - ⟦ algebra_map k K ⟧ a) ∈ O)
+      (order : (x : K) → x ≢ 𝟘 → ∃₂ λ (n : ℤ) (e : K). (e ≢ 𝟘 × e ∈ O × e ⁻¹ ∈ O) × x ≡ τ ^ n * e) where
+    near_one : Near O τ hτ nτ deep residue 𝟙 𝟙
+    near_one = subst (λ (x : K). Near O τ hτ nτ deep residue x 𝟙) (map-one (algebra_map k K)) (near_const O τ hτ nτ deep residue 𝟙)
+
+    -- Every element of K or its inverse lies in O, the inverse even in the maximal ideal.
+    dichotomy : (x : K) → x ≢ 𝟘 → (x ∈ O) ∨₁ (τ ⁻¹ * x ⁻¹ ∈ O)
+    dichotomy x nx =
+        obtain₂ (order x nx) λ n e h.
+          Int.cases_on {motive = λ n. x ≡ τ ^ n * e → (x ∈ O) ∨₁ (τ ⁻¹ * x ⁻¹ ∈ O)} n
+            (λ m q. or_inl (subst (λ (y : K). y ∈ O) (ap (λ (y : K). y * e) (sym (zpow-nat_cast τ m)) ∙ sym q) (Subalgebra.mul-mem O (Subalgebra.pow-mem O hτ m) h.0.1)))
+            (λ m q. or_inr (
+                let p = τ ^ m in
+                let np : p ≢ 𝟘 = pow-ne-zero m nτ in
+                let ne = h.0.0 in
+                let q' : x ≡ (p * τ) ⁻¹ * e = q ∙ ap (λ (y : K). y * e) (zpow-neg_succ τ m ∙ ap (λ (y : K). y ⁻¹) (pow-succ τ m)) in
+                subst (λ (y : K). y ∈ O)
+                  ((let r : p * e ⁻¹ ≡ τ ⁻¹ * ((p * τ) ⁻¹ * e) ⁻¹ = field_simp (in_field K ⨾ nτ ⨾ np ⨾ ne) (reify terms) found tt in r) ∙ ap (λ (y : K). τ ⁻¹ * y ⁻¹) (sym q'))
+                  (Subalgebra.mul-mem O (Subalgebra.pow-mem O hτ m) h.0.2)))
+            h.1
+
+    -- Residues, with the residue first.
+    nc : k → K → Type 0
+    nc a x = Near O τ hτ nτ deep residue x a
+
+    ad : {x y : K} {u v : k} → nc u x → nc v y → nc (u + v) (x + y)
+    unfolding nc
+    ad g h = near_add O τ hτ nτ deep residue g h
+
+    su : {x y : K} {u v : k} → nc u x → nc v y → nc (u - v) (x - y)
+    unfolding nc
+    su g h = near_sub O τ hτ nτ deep residue g h
+
+    mu : {x y : K} {u v : k} → nc u x → nc v y → nc (u * v) (x * y)
+    unfolding nc
+    mu g h = near_mul O τ hτ nτ deep residue g h
+
+    co : (a : k) → nc a (⟦ algebra_map k K ⟧ a)
+    unfolding nc
+    co a = near_const O τ hτ nτ deep residue a
+
+    on : nc 𝟙 𝟙
+    unfolding nc
+    on = near_one
+
+    low : {x : K} → τ ⁻¹ * x ∈ O → nc 𝟘 x
+    unfolding nc
+    low h = near_zero O τ hτ nτ deep residue h
+
+    ze : nc 𝟘 𝟘
+    ze = low (subst (λ (x : K). x ∈ O) (sym (mul-zero (τ ⁻¹))) (Subalgebra.zero-mem O))
+
+    same : {x : K} {a b : k} → nc a x → nc b x → a ≡ b
+    unfolding nc
+    same g h = near_unique O τ hτ nτ deep residue g h
+
+    -- An equation between elements of O holds between their residues.
+    vanish : {x : K} {a : k} → nc a x → x ≡ 𝟘 → a ≡ 𝟘
+    vanish {x} {a} g e = same (subst (nc a) e g) ze
+
+    mod _ (W : Derivation k K K) {q1 q2 p p' : k} where
+      -- Residue of the left-hand side at a point with the residue a of w and the residue l of W w / w.
+      value : {w : K} {a l : k} → nc a w → nc l (rel W w) → Solution W q1 q2 p p' w
+          → l * l * (𝟙 - q2 * a + a * a) * ((p - p' * a) * (p - p' * a)) + # 4 * ((𝟙 - a) * (𝟙 - a)) * (𝟙 - q1 * a + a * a) ≡ 𝟘
+      unfolding Solution
+      value {w} {a} {l} hw hl s =
+          let f = su (co p) (mu (co p') hw) in
+          let g = su on hw in
+          vanish (ad (mu (mu (mu hl hl) (ad (su on (mu (co q2) hw)) (mu hw hw))) (mu f f)) (mu (mu (co (# 4)) (mu g g)) (ad (su on (mu (co q1) hw)) (mu hw hw)))) s
+
+      -- The rate of a solution is regular where w = 0.
+      regular : (w : K) → p ≢ 𝟘 → nc 𝟘 w → Solution W q1 q2 p p' w → rel W w ∈ O
+      unfolding Solution
+      regular w np hw s =
+          let l = rel W w in
+          by_em (l ≡ 𝟘) (λ e. subst (λ (x : K). x ∈ O) (sym e) (Subalgebra.zero-mem O)) λ nl.
+            or_elim (dichotomy l nl) (λ h. h) λ h.
+              absurd (
+                let hi = low h in
+                let f = su (co p) (mu (co p') hw) in
+                let g = su on hw in
+                let all = ad (mu (ad (su on (mu (co q2) hw)) (mu hw hw)) (mu f f)) (mu (mu (mu (co (# 4)) (mu g g)) (ad (su on (mu (co q1) hw)) (mu hw hw))) (mu hi hi)) in
+                let a = ⟦ algebra_map k K ⟧ q1 in let b = ⟦ algebra_map k K ⟧ q2 in let u = ⟦ algebra_map k K ⟧ p in let u' = ⟦ algebra_map k K ⟧ p' in let f = ⟦ algebra_map k K ⟧ (# 4) in
+                let s' : l * l * (𝟙 - b * w + w * w) * ((u - u' * w) * (u - u' * w)) + f * ((𝟙 - w) * (𝟙 - w)) * (𝟙 - a * w + w * w) ≡ 𝟘 = s in
+                let r : (𝟙 - b * w + w * w) * ((u - u' * w) * (u - u' * w)) + f * ((𝟙 - w) * (𝟙 - w)) * (𝟙 - a * w + w * w) * (l ⁻¹ * l ⁻¹)
+                      ≡ l ⁻¹ * l ⁻¹ * (l * l * (𝟙 - b * w + w * w) * ((u - u' * w) * (u - u' * w)) + f * ((𝟙 - w) * (𝟙 - w)) * (𝟙 - a * w + w * w)) =
+                      field_simp (in_field K ⨾ nl) (reify terms) found tt in
+                let e = vanish all (r ∙ ap (λ (x : K). l ⁻¹ * l ⁻¹ * x) s' ∙ mul-zero (l ⁻¹ * l ⁻¹)) in
+                mul-ne-zero np np ((let r : p * p ≡ (𝟙 - q2 * 𝟘 + 𝟘 * 𝟘) * ((p - p' * 𝟘) * (p - p' * 𝟘)) + # 4 * ((𝟙 - 𝟘) * (𝟙 - 𝟘)) * (𝟙 - q1 * 𝟘 + 𝟘 * 𝟘) * (𝟘 * 𝟘) = by_ring (reify terms) tt in r) ∙ e))
+
+    near_of : (x : K) (a : k) → τ ⁻¹ * (x - ⟦ algebra_map k K ⟧ a) ∈ O → nc a x
+    unfolding nc Near
+    near_of x a h =
+        (subst (λ (y : K). y ∈ O) (let c = ⟦ algebra_map k K ⟧ a in let q : τ * (τ ⁻¹ * (x - c)) + c ≡ x = field_simp (in_field K ⨾ nτ) (reify terms) found tt in q)
+            (Subalgebra.add-mem O (Subalgebra.mul-mem O hτ h) (Subalgebra.algebra_map-mem O a)), h)
+
+    inside : {x : K} {a : k} → nc a x → x ∈ O
+    unfolding nc Near
+    inside h = h.0
+
+    Unit : K → Type ℓ
+    Unit e = e ≢ 𝟘 × e ∈ O × e ⁻¹ ∈ O
+
+    low_power : (m : ℕ) (w e : K) → e ∈ O → w ≡ τ ^ suc m * e → nc 𝟘 w
+    low_power m w e he q =
+        low (subst (λ (y : K). y ∈ O)
+              ((let t = τ ^ m in let r : t * e ≡ τ ⁻¹ * (t * τ * e) = field_simp (in_field K ⨾ nτ) (reify terms) found tt in r) ∙ ap (λ (y : K). τ ⁻¹ * (y * e)) (sym (pow-succ τ m)) ∙ ap (λ (y : K). τ ⁻¹ * y) (sym q))
+              (Subalgebra.mul-mem O (Subalgebra.pow-mem O hτ m) he))
+
+    natural_power : (m : ℕ) (w e : K) → w ≡ τ ^ ↑ℤ (suc m) * e → w ≡ τ ^ suc m * e
+    natural_power m w e q = q ∙ ap (λ (y : K). y * e) (zpow-nat_cast τ (suc m))
+
+    -- An element of negative order has an inverse of positive order.
+    inverse_power : (m : ℕ) (w e : K) → e ≢ 𝟘 → w ≡ τ ^ -⟨ m +1⟩ * e → w ⁻¹ ≡ τ ^ suc m * e ⁻¹
+    inverse_power m w e ne q =
+        let t = τ ^ (m + 1) in
+        let nt : t ≢ 𝟘 = pow-ne-zero (m + 1) nτ in
+        ap (λ (y : K). y ⁻¹) (q ∙ ap (λ (y : K). y * e) (zpow-neg_succ τ m)) ∙ (let r : (t ⁻¹ * e) ⁻¹ ≡ t * e ⁻¹ = field_simp (in_field K ⨾ nt ⨾ ne) (reify terms) found tt in r)
+
+    mod _ (W : Derivation k K K) where
+      -- A solution of order n ≠ 0 forces W to map O into the maximal ideal.
+      flat_from : {q1 q2 p p' : k} → p ≢ 𝟘 → p' ≢ 𝟘 → (N : ℕ) → ((x : K) → x ∈ O → τ ^ N * ⟦ W ⟧ x ∈ O)
+          → (w : K) → w ≢ 𝟘 → (n : ℤ) (e : K) → Unit e → w ≡ τ ^ n * e → n ≢ # 0 → Solution W q1 q2 p p' w → (x : K) → x ∈ O → τ ⁻¹ * ⟦ W ⟧ x ∈ O
+      unfolding Unit
+      flat_from {q1} {q2} {p} {p'} np np' N bound w nw n e ue =
+          Int.cases_on {motive = λ n. w ≡ τ ^ n * e → n ≢ # 0 → Solution W q1 q2 p p' w → (x : K) → x ∈ O → τ ⁻¹ * ⟦ W ⟧ x ∈ O} n
+            (elim [ zero ↦ λ q nz s x hx. absurd (nz refl)
+                  | suc m ↦ λ q nz s x hx.
+                      let q' = natural_power m w e q in
+                      flat O τ hτ nτ deep residue W N bound m e ue.0 ue.1 ue.2 (subst (λ (y : K). rel W y ∈ O) q' (regular W w np (low_power m w e ue.1 q') s)) x hx ])
+            (λ m q nz s x hx.
+              let q' = inverse_power m w e ue.0 q in
+              let ne' = inv-ne-zero ue.0 in
+              flat O τ hτ nτ deep residue W N bound m (e ⁻¹) ne' ue.2 (subst (λ (y : K). y ∈ O) (sym (inv-inv e)) ue.1)
+                (subst (λ (y : K). rel W y ∈ O) q' (regular W (w ⁻¹) np' (low_power m (w ⁻¹) (e ⁻¹) ue.2 q') (solution_inv W w nw s))) x hx)
+
+      mod _ (b : k) (rates : (n : ℤ) (e : K) → e ≢ 𝟘 → e ∈ O → e ⁻¹ ∈ O → τ ⁻¹ * (rel W (τ ^ n * e) - ℤ↑ n * ⟦ algebra_map k K ⟧ b) ∈ O) where
+        rate : (n : ℤ) (x e : K) → Unit e → x ≡ τ ^ n * e → nc (ℤ↑ n * b) (rel W x)
+        unfolding Unit
+        rate n x e ue q =
+            near_of (rel W x) (ℤ↑ n * b) (
+              subst (λ (y : K). y ∈ O)
+                (ap₂ (λ (y z : K). τ ⁻¹ * (rel W y - z)) (sym q)
+                  (ap (λ (z : K). z * ⟦ algebra_map k K ⟧ b) (sym (map-int_cast (algebra_map k K) n)) ∙ sym (map-mul (algebra_map k K) (ℤ↑ n) b)))
+                (rates n e ue.0 ue.1 ue.2))
+
+        report_pos : {q1 q2 p p' : k} (m : ℕ) (w e : K) → Unit e → w ≡ τ ^ ↑ℤ (suc m) * e → Solution W q1 q2 p p' w
+            → (let c : k = ℤ↑ (↑ℤ (suc m)) in c * b * (c * b) * (p * p) + # 4 ≡ 𝟘)
+        unfolding Unit
+        report_pos {q1} {q2} {p} {p'} m w e ue q s =
+            let c : k = ℤ↑ (↑ℤ (suc m)) in
+            (let l = c * b in
+              let r : l * l * (p * p) + # 4 ≡ l * l * (𝟙 - q2 * 𝟘 + 𝟘 * 𝟘) * ((p - p' * 𝟘) * (p - p' * 𝟘)) + # 4 * ((𝟙 - 𝟘) * (𝟙 - 𝟘)) * (𝟙 - q1 * 𝟘 + 𝟘 * 𝟘) = by_ring (reify terms) tt in r)
+            ∙ value W (low_power m w e ue.1 (natural_power m w e q)) (rate (↑ℤ (suc m)) w e ue q) s
+
+        -- A solution of order 0 has the residue 1, and w - 1 gives a second relation for b.
+        unit_case : {q1 q2 p p' : k} → q1 ≢ # 2 → q1 ≢ - # 2 → (w : K) → Unit w → ((a : k) → w ≢ ⟦ algebra_map k K ⟧ a) → Solution W q1 q2 p p' w
+            → ∃ λ (r : ℤ). (let c : k = ℤ↑ r in c * b * (c * b) * ((# 2 - q2) * ((p - p') * (p - p'))) + # 4 * (# 2 - q1) ≡ 𝟘)
+        unfolding Unit Solution nc Near
+        unit_case {q1} {q2} {p} {p'} n1 n2 w uw new s =
+            let ι = λ (a : k). ⟦ algebra_map k K ⟧ a in
+            let l = rel W w in
+            let l0 : nc 𝟘 l =
+                  subst (λ (a : k). nc a l) (ap (λ (x : k). x * b) (Int.cast-zero {R = k}) ∙ zero-mul b)
+                    (rate (# 0) w w uw (sym (ap (λ (x : K). x * w) (zpow-zero τ) ∙ one-mul w))) in
+            obtain (near O τ hτ nτ deep residue w uw.1) λ a hw'.
+              let hw : nc a w = hw' in
+              let na : a ≢ 𝟘 = λ e.
+                    no_unit O τ hτ nτ deep residue w uw.0 uw.2 (zero_near O τ hτ nτ deep residue (subst (λ (x : k). nc x w) e hw)) in
+              let y = w - ι a in
+              let ny : y ≢ 𝟘 = λ e. new a (sub-eq-zero.0 e) in
+              let hy : nc 𝟘 y = subst (λ (x : k). nc x y) (sub_self a) (su hw (co a)) in
+              obtain₂ (order y ny) λ r e hr.
+                let m = rel W y in
+                let hm : nc (ℤ↑ r * b) m = rate r y e hr.0 hr.1 in
+                let ew : ⟦ W ⟧ w ≡ y * m = (let q : w ≡ y + ι a = by_ring (reify terms) tt in ap ⟦ W ⟧ q) ∙ Derivation.map-add W y (ι a) ∙ ap₂ (λ (u v : K). u + v) (from_rel W y ny) (Derivation.map-algebra_map W a) ∙ add-zero (y * m) in
+                let el : w * l ≡ y * m = sym (from_rel W w uw.0) ∙ ew in
+                let A = ι q1 in let B = ι q2 in let u = ι p in let u' = ι p' in let f = ι (# 4) in
+                let s' : l * l * (𝟙 - B * w + w * w) * ((u - u' * w) * (u - u' * w)) + f * ((𝟙 - w) * (𝟙 - w)) * (𝟙 - A * w + w * w) ≡ 𝟘 = s in
+                -- the equation without the denominator w
+                let s2 : y * m * (y * m) * (𝟙 - B * w + w * w) * ((u - u' * w) * (u - u' * w)) + f * ((𝟙 - w) * (𝟙 - w)) * (w * w) * (𝟙 - A * w + w * w) ≡ 𝟘 =
+                      ap (λ (x : K). x * x * (𝟙 - B * w + w * w) * ((u - u' * w) * (u - u' * w)) + f * ((𝟙 - w) * (𝟙 - w)) * (w * w) * (𝟙 - A * w + w * w)) (sym el)
+                      ∙ (let q : w * l * (w * l) * (𝟙 - B * w + w * w) * ((u - u' * w) * (u - u' * w)) + f * ((𝟙 - w) * (𝟙 - w)) * (w * w) * (𝟙 - A * w + w * w)
+                              ≡ w * w * (l * l * (𝟙 - B * w + w * w) * ((u - u' * w) * (u - u' * w)) + f * ((𝟙 - w) * (𝟙 - w)) * (𝟙 - A * w + w * w)) = by_ring (reify terms) tt in q)
+                      ∙ ap (λ (x : K). w * w * x) s' ∙ mul-zero (w * w) in
+                -- the residue a satisfies (1 - a)² (1 - q₁ a + a²) = 0
+                let v = value W hw l0 s in
+                let c4 : k = # 4 in
+                let four : c4 ≢ 𝟘 = OfNat.of_nat-ne-zero 4 in
+                let v' : # 4 * ((𝟙 - a) * (𝟙 - a)) * (𝟙 - q1 * a + a * a) ≡ 𝟘 =
+                      (let q : # 4 * ((𝟙 - a) * (𝟙 - a)) * (𝟙 - q1 * a + a * a) ≡ 𝟘 * 𝟘 * (𝟙 - q2 * a + a * a) * ((p - p' * a) * (p - p' * a)) + # 4 * ((𝟙 - a) * (𝟙 - a)) * (𝟙 - q1 * a + a * a) = by_ring (reify terms) tt in q) ∙ v in
+                or_elim (mul-eq-zero.0 v')
+                  (λ g.
+                    let a1 : 𝟙 - a ≡ 𝟘 = or_elim (mul-eq-zero.0 g) (λ g. absurd (four g)) (λ g. or_elim (mul-eq-zero.0 g) (λ g. g) (λ g. g)) in
+                    let ea : a ≡ 𝟙 = ring_using (in_ring k ⨾ a1) (reify terms) found tt in
+                    let ey : 𝟙 - w ≡ - y = ap (λ (x : K). x - w) (sym (map-one (algebra_map k K)) ∙ ap ι (sym ea)) ∙ (let q : ι a - w ≡ - (w - ι a) = by_ring (reify terms) tt in q) in
+                    let s3 : m * m * (𝟙 - B * w + w * w) * ((u - u' * w) * (u - u' * w)) + f * (w * w) * (𝟙 - A * w + w * w) ≡ 𝟘 =
+                          mul_left_cancel₀ (mul-ne-zero ny ny) (
+                            (let q : y * y * (m * m * (𝟙 - B * w + w * w) * ((u - u' * w) * (u - u' * w)) + f * (w * w) * (𝟙 - A * w + w * w))
+                                    ≡ y * m * (y * m) * (𝟙 - B * w + w * w) * ((u - u' * w) * (u - u' * w)) + f * ((- y) * (- y)) * (w * w) * (𝟙 - A * w + w * w) = by_ring (reify terms) tt in q)
+                            ∙ ap (λ (x : K). y * m * (y * m) * (𝟙 - B * w + w * w) * ((u - u' * w) * (u - u' * w)) + f * (x * x) * (w * w) * (𝟙 - A * w + w * w)) (sym ey) ∙ s2 ∙ sym (mul-zero (y * y))) in
+                    let d = su (co p) (mu (co p') hw) in
+                    let t = vanish (ad (mu (mu (mu hm hm) (ad (su on (mu (co q2) hw)) (mu hw hw))) (mu d d)) (mu (mu (co (# 4)) (mu hw hw)) (ad (su on (mu (co q1) hw)) (mu hw hw)))) s3 in
+                    let c : k = ℤ↑ r in
+                    ∣ (r, (let q : c * b * (c * b) * ((# 2 - q2) * ((p - p') * (p - p'))) + # 4 * (# 2 - q1)
+                                  ≡ c * b * (c * b) * (𝟙 - q2 * 𝟙 + 𝟙 * 𝟙) * ((p - p' * 𝟙) * (p - p' * 𝟙)) + # 4 * (𝟙 * 𝟙) * (𝟙 - q1 * 𝟙 + 𝟙 * 𝟙) = by_ring (reify terms) tt in q)
+                          ∙ ap (λ (x : k). c * b * (c * b) * (𝟙 - q2 * x + x * x) * ((p - p' * x) * (p - p' * x)) + # 4 * (x * x) * (𝟙 - q1 * x + x * x)) (sym ea) ∙ t) ∣₁)
+                  (λ g. absurd (
+                    -- then a is a simple root of 1 - q₁ a + a², which contradicts the equation
+                    let eg : 𝟙 - A * ι a + ι a * ι a ≡ 𝟘 =
+                          ap₂ (λ (x z : K). x - A * ι a + z) (sym (map-one (algebra_map k K))) (sym (map-mul (algebra_map k K) a a))
+                          ∙ ap (λ (x : K). ι 𝟙 - x + ι (a * a)) (sym (map-mul (algebra_map k K) q1 a)) ∙ ap (λ (x : K). x + ι (a * a)) (sym (map-sub (algebra_map k K) 𝟙 (q1 * a)))
+                          ∙ sym (map-add (algebra_map k K) (𝟙 - q1 * a) (a * a)) ∙ ap ι g ∙ map-zero (algebra_map k K) in
+                    let i = ι a in
+                    let s3 : y * (m * m) * (𝟙 - B * w + w * w) * ((u - u' * w) * (u - u' * w)) + f * ((𝟙 - w) * (𝟙 - w)) * (w * w) * (y + i + i - A) ≡ 𝟘 =
+                          mul_left_cancel₀ ny (
+                            (let eg' : 𝟙 - A * i + i * i ≡ 𝟘 = eg in
+                             let q : (w - i) * ((w - i) * (m * m) * (𝟙 - B * w + w * w) * ((u - u' * w) * (u - u' * w)) + f * ((𝟙 - w) * (𝟙 - w)) * (w * w) * (w - i + i + i - A))
+                                    ≡ (w - i) * m * ((w - i) * m) * (𝟙 - B * w + w * w) * ((u - u' * w) * (u - u' * w)) + f * ((𝟙 - w) * (𝟙 - w)) * (w * w) * (𝟙 - A * w + w * w) =
+                                  ring_using (in_ring K ⨾ eg') (reify terms) found tt in q) ∙ s2 ∙ sym (mul-zero y)) in
+                    let d = su (co p) (mu (co p') hw) in
+                    let o = su on hw in
+                    let t = vanish (ad (mu (mu (mu hy (mu hm hm)) (ad (su on (mu (co q2) hw)) (mu hw hw))) (mu d d)) (mu (mu (mu (co (# 4)) (mu o o)) (mu hw hw)) (su (ad (ad hy (co a)) (co a)) (co q1)))) s3 in
+                    let c : k = ℤ↑ r * b in
+                    let t' : # 4 * ((𝟙 - a) * (𝟙 - a)) * (a * a) * (a + a - q1) ≡ 𝟘 =
+                          (let q : # 4 * ((𝟙 - a) * (𝟙 - a)) * (a * a) * (a + a - q1)
+                                ≡ 𝟘 * (c * c) * (𝟙 - q2 * a + a * a) * ((p - p' * a) * (p - p' * a)) + # 4 * ((𝟙 - a) * (𝟙 - a)) * (a * a) * (𝟘 + a + a - q1) = by_ring (reify terms) tt in q) ∙ t in
+                    or_elim (mul-eq-zero.0 t')
+                      (λ h.
+                        or_elim (mul-eq-zero.0 h)
+                          (λ h. or_elim (mul-eq-zero.0 h) (λ h. four h) (λ h.
+                            let a1 : 𝟙 - a ≡ 𝟘 = or_elim (mul-eq-zero.0 h) (λ g. g) (λ g. g) in
+                            n1 (ring_using (in_ring k ⨾ a1 ⨾ g) (reify terms) found tt)))
+                          (λ h. or_elim (mul-eq-zero.0 h) na na))
+                      (λ h.
+                        let z : (a - 𝟙) * (a + 𝟙) ≡ 𝟘 = ring_using (in_ring k ⨾ h ⨾ g) (reify terms) found tt in
+                        or_elim (mul-eq-zero.0 z) (λ z. n1 (ring_using (in_ring k ⨾ h ⨾ z) (reify terms) found tt)) (λ z. n2 (ring_using (in_ring k ⨾ h ⨾ z) (reify terms) found tt)))))
+
+        cast_nonzero : (c : k) (P : k) → c * b * (c * b) * P + # 4 ≡ 𝟘 → b ≢ 𝟘
+        cast_nonzero c P h e =
+            let c4 : k = # 4 in
+            let four : c4 ≢ 𝟘 = OfNat.of_nat-ne-zero 4 in
+            four ((let q : # 4 ≡ c * 𝟘 * (c * 𝟘) * P + # 4 = by_ring (reify terms) tt in q) ∙ ap (λ (x : k). c * x * (c * x) * P + # 4) (sym e) ∙ h)
+
+        -- Two relations of the same kind: the orders agree.
+        alike : (P : k) (m n : ℕ) → (let c : k = ℤ↑ (↑ℤ (suc m)) in c * b * (c * b) * P + # 4 ≡ 𝟘) → (let c : k = ℤ↑ (↑ℤ (suc n)) in c * b * (c * b) * P + # 4 ≡ 𝟘) → m ≡ n
+        alike P m n h h' =
+            let c : k = ℤ↑ (↑ℤ (suc m)) in
+            let d : k = ℤ↑ (↑ℤ (suc n)) in
+            let x : k = ℕ↑ (suc m) in
+            let y : k = ℕ↑ (suc n) in
+            let ex : c ≡ x = Int.cast-nat_cast (suc m) in
+            let ey : d ≡ y = Int.cast-nat_cast (suc n) in
+            let nb = cast_nonzero c P h in
+            let c4 : k = # 4 in
+            let four : c4 ≢ 𝟘 = OfNat.of_nat-ne-zero 4 in
+            let nP : P ≢ 𝟘 = λ e. four ((let q : # 4 ≡ c * b * (c * b) * 𝟘 + # 4 = by_ring (reify terms) tt in q) ∙ ap (λ (z : k). c * b * (c * b) * z + # 4) (sym e) ∙ h) in
+            let z : b * b * P * ((c - d) * (c + d)) ≡ 𝟘 = ring_using (in_ring k ⨾ h ⨾ h') (reify terms) found tt in
+            or_elim (mul-eq-zero.0 z) (λ g. absurd (mul-ne-zero (mul-ne-zero nb nb) nP g)) λ g.
+              or_elim (mul-eq-zero.0 g)
+                (λ g. Nat.succ-inj ((Nat.cast_inj {R = k}).0 (sym ex ∙ sub-eq-zero.0 g ∙ ey)))
+                (λ g. absurd (
+                  let s : ℕ↑ {R = k} (suc m + suc n) ≡ 𝟘 = Nat.cast-add (suc m) (suc n) ∙ ap₂ (λ (u v : k). u + v) (sym ex) (sym ey) ∙ g in
+                  ↔_mpr Nat.cast-ne-zero (Nat.succ-ne-zero (suc m + n)) s))
+
+        opposite : (P Q : k) (m n : ℕ) → (let c : k = ℤ↑ (↑ℤ (suc m)) in c * b * (c * b) * P + # 4 ≡ 𝟘) → (let c : k = ℤ↑ (↑ℤ (suc n)) in c * b * (c * b) * Q + # 4 ≡ 𝟘)
+            → (let c : k = ℤ↑ (↑ℤ (suc m)) in let d : k = ℤ↑ (↑ℤ (suc n)) in c * c * P ≡ d * d * Q)
+        opposite P Q m n h h' =
+            let c : k = ℤ↑ (↑ℤ (suc m)) in
+            let d : k = ℤ↑ (↑ℤ (suc n)) in
+            let nb = cast_nonzero c P h in
+            mul_left_cancel₀ (mul-ne-zero nb nb) (let q : b * b * (c * c * P) ≡ b * b * (d * d * Q) = ring_using (in_ring k ⨾ h ⨾ h') (reify terms) found tt in q)
+
+        mixed : (P X Y : k) (n : ℕ) (r : ℤ) → (let c : k = ℤ↑ (↑ℤ (suc n)) in c * b * (c * b) * P + # 4 ≡ 𝟘) → (let c : k = ℤ↑ r in c * b * (c * b) * X + # 4 * Y ≡ 𝟘)
+            → (let c : k = ℤ↑ r in let d : k = ℤ↑ (↑ℤ (suc n)) in c * c * X ≡ d * d * (Y * P))
+        mixed P X Y n r h h' =
+            let c : k = ℤ↑ r in
+            let d : k = ℤ↑ (↑ℤ (suc n)) in
+            let nb = cast_nonzero d P h in
+            mul_left_cancel₀ (mul-ne-zero nb nb) (
+              let j : (d * b * (d * b) * P + # 4) * Y ≡ 𝟘 * Y = ap (λ (x : k). x * Y) h in
+              let q : b * b * (c * c * X) ≡ b * b * (d * d * (Y * P)) = ring_using (in_ring k ⨾ j ⨾ h') (reify terms) found tt in q)
+
+        -- What a solution of order n says about the constant b.
+        Report : (q1 q2 p p' : k) → ℤ → Type ℓ
+        Report q1 q2 p p' n =
+            (∃ λ (m : ℕ). n ≡ ↑ℤ (suc m) × (let c : k = ℤ↑ (↑ℤ (suc m)) in c * b * (c * b) * (p * p) + # 4 ≡ 𝟘))
+            ∨₁ ((∃ λ (m : ℕ). n ≡ -⟨ m +1⟩ × (let c : k = ℤ↑ (↑ℤ (suc m)) in c * b * (c * b) * (p' * p') + # 4 ≡ 𝟘))
+              ∨₁ (n ≡ # 0 × (∃ λ (r : ℤ). (let c : k = ℤ↑ r in c * b * (c * b) * ((# 2 - q2) * ((p - p') * (p - p'))) + # 4 * (# 2 - q1) ≡ 𝟘))))
+
+        report : {q1 q2 p p' : k} → q1 ≢ # 2 → q1 ≢ - # 2 → (n : ℤ) (w e : K) → Unit e → w ≢ 𝟘 → w ≡ τ ^ n * e → ((a : k) → w ≢ ⟦ algebra_map k K ⟧ a)
+            → Solution W q1 q2 p p' w → Report q1 q2 p p' n
+        unfolding Unit Report
+        report {q1} {q2} {p} {p'} n1 n2 n w e ue nw q new s =
+            Int.cases_on {motive = λ n. w ≡ τ ^ n * e → Report q1 q2 p p' n} n
+              (elim [ zero ↦ λ q.
+                        let u : e ≡ w = sym (q ∙ ap (λ (x : K). x * e) (zpow-zero τ) ∙ one-mul e) in
+                        or_inr (or_inr (refl, unit_case n1 n2 w (nw, subst (λ (x : K). x ∈ O) u ue.1, subst (λ (x : K). x ⁻¹ ∈ O) u ue.2) new s))
+                    | suc m ↦ λ q. or_inl ∣ (m, (refl, report_pos m w e ue q s)) ∣₁ ])
+              (λ m q.
+                let q' = inverse_power m w e ue.0 q in
+                let ue' : Unit (e ⁻¹) = (inv-ne-zero ue.0, ue.2, subst (λ (y : K). y ∈ O) (sym (inv-inv e)) ue.1) in
+                or_inr (or_inl ∣ (m, (refl, report_pos m (w ⁻¹) (e ⁻¹) ue' (q' ∙ ap (λ (y : K). y * e ⁻¹) (sym (zpow-nat_cast τ (suc m)))) (solution_inv W w nw s))) ∣₁))
+              q
+
+    -- Two solutions have the same order at the place, if W is bounded there and the constants satisfy the two conditions below.
+    pub same_order : (W : Derivation k K K) {q1 q2 p p' : k} → p ≢ 𝟘 → p' ≢ 𝟘 → q1 ≢ # 2 → q1 ≢ - # 2
+        → ((m n : ℕ) → (let c : k = ℤ↑ (↑ℤ (suc m)) in let d : k = ℤ↑ (↑ℤ (suc n)) in c * c * (p * p) ≡ d * d * (p' * p')) → ⊥)
+        → ((n : ℕ) (r : ℤ) → (let c : k = ℤ↑ r in let d : k = ℤ↑ (↑ℤ (suc n)) in c * c * ((# 2 - q2) * ((p - p') * (p - p'))) ≡ d * d * ((# 2 - q1) * (p * p))) → ⊥)
+        → ((n : ℕ) (r : ℤ) → (let c : k = ℤ↑ r in let d : k = ℤ↑ (↑ℤ (suc n)) in c * c * ((# 2 - q2) * ((p - p') * (p - p'))) ≡ d * d * ((# 2 - q1) * (p' * p'))) → ⊥)
+        → (N : ℕ) → ((x : K) → x ∈ O → τ ^ N * ⟦ W ⟧ x ∈ O)
+        → (w w' : K) → w ≢ 𝟘 → w' ≢ 𝟘 → ((a : k) → w ≢ ⟦ algebra_map k K ⟧ a) → ((a : k) → w' ≢ ⟦ algebra_map k K ⟧ a)
+        → Solution W q1 q2 p p' w → Solution W q1 q2 p p' w'
+        → (n n' : ℤ) (e e' : K) → (e ≢ 𝟘 × e ∈ O × e ⁻¹ ∈ O) → (e' ≢ 𝟘 × e' ∈ O × e' ⁻¹ ∈ O) → w ≡ τ ^ n * e → w' ≡ τ ^ n' * e' → n ≡ n'
+    unfolding Unit Report
+    same_order W {q1} {q2} {p} {p'} np np' n1 n2 H1 H2 H3 N bound w w' nw nw' new new' s s' n n' e e' ue ue' q q' =
+        by_em (n ≡ n') (λ g. g) λ d.
+          let F : (x : K) → x ∈ O → τ ⁻¹ * ⟦ W ⟧ x ∈ O =
+                by_em (n ≡ # 0)
+                  (λ g. flat_from W np np' N bound w' nw' n' e' ue' q' (λ g'. d (g ∙ sym g')) s')
+                  (λ g. flat_from W np np' N bound w nw n e ue q g s) in
+          obtain (graded O τ hτ nτ deep residue W F) λ b rates.
+            let R = report W b rates n1 n2 n w e ue nw q new s in
+            let R' = report W b rates n1 n2 n' w' e' ue' nw' q' new' s' in
+            absurd (
+              or_elim R
+                (λ g. obtain g λ m h.
+                  or_elim R'
+                    (λ g. obtain g λ m' h'. d (h.0 ∙ ap (λ (x : ℕ). ↑ℤ (suc x)) (alike W b rates (p * p) m m' h.1 h'.1) ∙ sym h'.0))
+                    (λ g. or_elim g
+                      (λ g. obtain g λ m' h'. H1 m m' (opposite W b rates (p * p) (p' * p') m m' h.1 h'.1))
+                      (λ g. obtain g.1 λ r h'. H2 m r (mixed W b rates (p * p) ((# 2 - q2) * ((p - p') * (p - p'))) (# 2 - q1) m r h.1 h'))))
+                (λ g. or_elim g
+                  (λ g. obtain g λ m h.
+                    or_elim R'
+                      (λ g. obtain g λ m' h'. H1 m' m (opposite W b rates (p * p) (p' * p') m' m h'.1 h.1))
+                      (λ g. or_elim g
+                        (λ g. obtain g λ m' h'. d (h.0 ∙ ap (λ (x : ℕ). -⟨ x +1⟩) (alike W b rates (p' * p') m m' h.1 h'.1) ∙ sym h'.0))
+                        (λ g. obtain g.1 λ r h'. H3 m r (mixed W b rates (p' * p') ((# 2 - q2) * ((p - p') * (p - p'))) (# 2 - q1) m r h.1 h'))))
+                  (λ g. obtain g.1 λ r h.
+                    or_elim R'
+                      (λ g. obtain g λ m' h'. H2 m' r (mixed W b rates (p * p) ((# 2 - q2) * ((p - p') * (p - p'))) (# 2 - q1) m' r h'.1 h))
+                      (λ j. or_elim j
+                        (λ g. obtain g λ m' h'. H3 m' r (mixed W b rates (p' * p') ((# 2 - q2) * ((p - p') * (p - p'))) (# 2 - q1) m' r h'.1 h))
+                        (λ j. d (g.0 ∙ sym j.0))))))

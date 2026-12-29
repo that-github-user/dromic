@@ -1,0 +1,88 @@
+-- Real roots of t³/3 - a t = m on the branches that the selected root uses.
+from crossings.Signs use rises_through, falls_through
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_lt, le_rfl
+from mathlib.Prelude.Base use -◌, ap, by_em, obtain, sym, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Search.Analysis use continuity
+from mathlib.Topology.Defs.Basic use Continuous
+
+-- body
+cubic : ℝ → ℝ → ℝ
+cubic a t = t ^ₙ 3 / # 3 - a * t
+
+cubic_continuous : (a : ℝ) → Continuous (cubic a)
+unfolding cubic
+cubic_continuous a = search continuity
+
+far_up : (p B m : ℝ) → 𝟘 ≤ p → # 3 ≤ B → m ≤ B → m ≤ (# 2 * p + B) ^ₙ 3 / # 3 - p ^ₙ 2 * (# 2 * p + B)
+far_up p B m p0 B0 mB =
+    let b : 𝟘 ≤ B - # 3 = by_real B0 (reify reals) tt in
+    let X = # 2 * p + B in
+    let X0 : 𝟘 ≤ X = by_real （ p0 ， B0 ） (reify reals) tt in
+    let a : 𝟘 ≤ X ^ₙ 2 - # 3 * p ^ₙ 2 - # 9 = by_real （ b ✕ b ， p0 ✕ b ， square p ， p0 ， b ） (reify reals) tt in
+    by_real （ a ✕ X0 ， p0 ， mB ， B0 ） (reify reals) tt
+
+far_plain : (a m : ℝ) → 𝟘 ≤ a → 𝟘 < m → m ≤ (𝟙 + # 3 * m) ^ₙ 3 / # 3 - - a * (𝟙 + # 3 * m)
+far_plain a m a0 m0 =
+    let X = 𝟙 + # 3 * m in
+    let X0 : 𝟘 ≤ X = by_real m0 (reify reals) tt in
+    let s : 𝟘 ≤ X ^ₙ 2 - 𝟙 = by_real （ m0 ✕ m0 ， m0 ） (reify reals) tt in
+    by_real （ s ✕ X0 ， a0 ✕ X0 ， m0 ） (reify reals) tt
+
+-- For z = p² the cubic falls on [0, p] from 0 to -2p³/3 and rises on [p, ∞).
+pub root_low : (p m : ℝ) → 𝟘 ≤ p → - (# 2 / # 3 * p ^ₙ 3) < m → m < 𝟘
+    → ∃ λ (t : ℝ). 𝟘 < t × t < p × t ^ₙ 3 / # 3 - p ^ₙ 2 * t ≡ m
+unfolding cubic
+root_low p m p0 h0 h1 =
+    obtain (falls_through (cubic (p ^ₙ 2)) 𝟘 p m (cubic_continuous (p ^ₙ 2)) p0
+        (by_real h0 (reify reals) tt) (by_real h1 (reify reals) tt)) λ t ht.
+      let a : t ≢ 𝟘 = λ e. by_real （ h1 ， sym ht.2 ∙ ap (cubic (p ^ₙ 2)) e ） (reify reals) tt in
+      let b : t ≢ p = λ e. by_real （ h0 ， sym ht.2 ∙ ap (cubic (p ^ₙ 2)) e ） (reify reals) tt in
+      ∣ (t, (by_real （ ht.0 ， a ） (reify reals) tt, by_real （ ht.1 ， b ） (reify reals) tt, ht.2)) ∣₁
+
+pub root_high : (p m : ℝ) → 𝟘 ≤ p → - (# 2 / # 3 * p ^ₙ 3) < m
+    → ∃ λ (t : ℝ). p < t × t ^ₙ 3 / # 3 - p ^ₙ 2 * t ≡ m
+unfolding cubic
+root_high p m p0 h =
+    let B = # 3 * (∣ m ∣ + 𝟙) in
+    let X = # 2 * p + B in
+    let B0 : # 3 ≤ B = by_real tt (reify reals) tt in
+    let mB : m ≤ B = by_real tt (reify reals) tt in
+    let top : m ≤ X ^ₙ 3 / # 3 - p ^ₙ 2 * X = far_up p B m p0 B0 mB in
+    obtain (rises_through (cubic (p ^ₙ 2)) p X m (cubic_continuous (p ^ₙ 2)) (by_real （ p0 ， B0 ） (reify reals) tt)
+        (by_real h (reify reals) tt) top) λ t ht.
+      let b : t ≢ p = λ e. by_real （ h ， sym ht.2 ∙ ap (cubic (p ^ₙ 2)) e ） (reify reals) tt in
+      ∣ (t, (by_real （ ht.0 ， b ） (reify reals) tt, ht.2)) ∣₁
+
+-- For a ≥ 0 the function t³/3 + a t rises from 0.
+pub root_plain : (a m : ℝ) → 𝟘 ≤ a → 𝟘 < m → ∃ λ (t : ℝ). 𝟘 < t × t ^ₙ 3 / # 3 + a * t ≡ m
+unfolding cubic
+root_plain a m a0 m0 =
+    let X = 𝟙 + # 3 * m in
+    let top : m ≤ X ^ₙ 3 / # 3 - - a * X = far_plain a m a0 m0 in
+    obtain (rises_through (cubic (- a)) 𝟘 X m (cubic_continuous (- a)) (by_real m0 (reify reals) tt)
+        (by_real m0 (reify reals) tt) top) λ t ht.
+      let b : t ≢ 𝟘 = λ e. by_real （ m0 ， sym ht.2 ∙ ap (cubic (- a)) e ） (reify reals) tt in
+      ∣ (t, (by_real （ ht.0 ， b ） (reify reals) tt, by_real ht.2 (reify reals) tt)) ∣₁
+
+-- The value -2p³/3 is the smallest one on [0, ∞), and 2p³/3 the largest one of the reflected cubic.
+pub least : (p x : ℝ) → 𝟘 ≤ p → 𝟘 ≤ x → - (# 2 / # 3 * p ^ₙ 3) ≤ x ^ₙ 3 / # 3 - p ^ₙ 2 * x
+least p x p0 x0 =
+    let a : 𝟘 ≤ x + # 2 * p = by_real （ p0 ， x0 ） (reify reals) tt in
+    by_real (square (x - p) ✕ a) (reify reals) tt
+
+-- Every m ≥ 0 is 2p³/3 for some p ≥ 0.
+pub cube_root : (m : ℝ) → 𝟘 ≤ m → ∃ λ (p : ℝ). 𝟘 ≤ p × # 2 / # 3 * p ^ₙ 3 ≡ m
+cube_root m m0 =
+    by_em (m ≡ 𝟘) (λ e. ∣ (𝟘, (le_rfl, by_real e (reify reals) tt)) ∣₁) λ n.
+      obtain (root_plain 𝟘 (m / # 2) le_rfl (by_real （ m0 ， n ） (reify reals) tt)) λ t ht.
+        ∣ (t, (le_of_lt ht.0, by_real ht.1 (reify reals) tt)) ∣₁

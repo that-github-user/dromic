@@ -1,0 +1,149 @@
+-- Half a revolution. The integral over a half circle of the great circle with sin α₀ = S depends on S² alone, and the half circle consists of the arc between
+-- the points P₁ and P₂ and the arc between P₂ and the antipode of P₁.
+from crossings.Arcform use arc_form, cont_height
+from crossings.Azimuth use ex_is, sine_pos, sine_sq
+unfoldable from crossings.Azimuth use S₀, sine
+unfoldable from crossings.Chord use first
+from crossings.Latitudes use Latitudes, cosine_low, cosine_top
+unfoldable from crossings.Latitudes use moment, opposite
+from crossings.Sizes use half_arc
+unfoldable from crossings.Substitute use height
+from crossings.Turn use inside, xy
+unfoldable from crossings.Turn use cosine, ex, ey
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero
+from mathlib.Algebra.GroupWithZero.Defs use mul_left_cancel₀
+from mathlib.Algebra.GroupWithZero.Units.Basic use div-mul_cancel₀
+from mathlib.Algebra.Ring.Periodic use Periodic
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use IntervalIntegrable, interval_integral-integral-add_adjacent_intervals, interval_integral-integral-comp-add_left, interval_integral-integral-comp-add_right, ∫⟨◌⋯◌⟩
+from mathlib.MeasureTheory.Measure.MeasureSpaceDef use volume
+from mathlib.Order.Defs.PartialOrder use ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, fun_ext, refl, sym, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌∙◌, ◌≡◌, ◌≤◌, ⟨◌⟩, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, field_simp, found, in_field, terms, ◌⨾◌
+from mathlib.Topology.Defs.Basic use Continuous
+from mathlib.Topology.Defs.Filter use ContinuousAt
+mod Complex where
+  pub from mathlib.Analysis.SpecialFunctions.Complex.Arg.Complex use arg, norm-mul-cos-arg, norm-mul-sin-arg
+mod Continuous where
+  pub from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.Continuous use interval_integrable
+mod Periodic where
+  pub from mathlib.Algebra.Ring.Periodic.Periodic use fold
+  pub from mathlib.MeasureTheory.Integral.IntervalIntegral.Periodic.Periodic use interval_integral-add-eq
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin, sin-add, sin-neg, sin-sq-add-cos-sq, sin-sub
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use cos-pi-sub, sin-add-pi, sin-pi-sub
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse.Real use arccos, sin-arccos
+
+-- body
+unfoldable pub turn : (ℝ → ℝ) → ℝ → ℝ
+turn h v = ∫⟨ 𝟘 ⋯ π ⟩ λ u. h (𝟙 - (𝟙 - v) * (Real.sin u * Real.sin u))
+
+-- The integral over a half circle does not depend on the place where the half circle begins.
+pub rotate : (h : ℝ → ℝ) (A B v : ℝ) → A * A + B * B ≡ 𝟙 - v
+    → ∫⟨ 𝟘 ⋯ π ⟩ (λ u. h (𝟙 - (A * Real.cos u + B * Real.sin u) * (A * Real.cos u + B * Real.sin u))) ≡ turn h v
+unfolding turn
+rotate h A B v is =
+    let z : ℂ = record { re = B; im = A } in
+    let ρ = ‖ z ‖ in let φ = Complex.arg z in
+    let c : ρ * Real.cos φ ≡ B = Complex.norm-mul-cos-arg z in
+    let s : ρ * Real.sin φ ≡ A = Complex.norm-mul-sin-arg z in
+    let rr : ρ * ρ ≡ 𝟙 - v = by_real （ is ， ap₂ (λ (x y : ℝ). x * y) c c ， ap₂ (λ (x y : ℝ). x * y) s s ， ap (λ (r : ℝ). ρ * ρ * r) (Real.sin-sq-add-cos-sq φ) ） (reify reals) tt in
+    let H : ℝ → ℝ = λ u. h (𝟙 - (𝟙 - v) * (Real.sin u * Real.sin u)) in
+    let e : (u : ℝ) → A * Real.cos u + B * Real.sin u ≡ ρ * Real.sin (u + φ) = λ u.
+          by_real （ ap (λ (r : ℝ). r * Real.cos u) s ， ap (λ (r : ℝ). r * Real.sin u) c ， ap (λ (r : ℝ). ρ * r) (Real.sin-add u φ) ） (reify reals) tt in
+    let e' : (u : ℝ) → h (𝟙 - (A * Real.cos u + B * Real.sin u) * (A * Real.cos u + B * Real.sin u)) ≡ H (u + φ) = λ u.
+          ap h (ap (λ (r : ℝ). 𝟙 - r * r) (e u) ∙ (let k = Real.sin (u + φ) in let q : 𝟙 - ρ * k * (ρ * k) ≡ 𝟙 - ρ * ρ * (k * k) = by_ring (reify terms) tt in q) ∙ ap (λ (r : ℝ). 𝟙 - r * (Real.sin (u + φ) * Real.sin (u + φ))) rr) in
+    let per : Periodic H π = Periodic.fold λ u. ap (λ (r : ℝ). h (𝟙 - (𝟙 - v) * r)) (by_real (ap₂ (λ (x y : ℝ). x * y) (Real.sin-add-pi u) (Real.sin-add-pi u)) (reify reals) tt) in
+    ap (λ (f : ℝ → ℝ). ∫⟨ 𝟘 ⋯ π ⟩ f) (fun_ext e')
+      ∙ interval_integral-integral-comp-add_right H φ
+      ∙ ap (λ (r : ℝ). ∫⟨ 𝟘 + φ ⋯ r ⟩ H) (let q : π + φ ≡ 𝟘 + φ + π = by_real tt (reify reals) tt in q)
+      ∙ Periodic.interval_integral-add-eq per (𝟘 + φ) 𝟘
+      ∙ ap (λ (r : ℝ). ∫⟨ 𝟘 ⋯ r ⟩ H) (let q : 𝟘 + π ≡ π = by_real tt (reify reals) tt in q)
+
+mod _ (h : ℝ → ℝ) (hc : (z : ℝ) → z ≤ 𝟙 → ContinuousAt h z) (P : Latitudes) {ω : ℝ} (l : 𝟘 < ω) (r : ω < π) where
+  low : - 𝟙 < cosine P ω
+  low = cosine_low P (inside P l r)
+
+  top : cosine P ω < 𝟙
+  top = cosine_top P (inside P l r)
+
+  a : ℝ
+  a = Real.arccos (cosine P ω) / # 2
+
+  a_is : 𝟘 < a × a < π / # 2 × Real.cos (# 2 * a) ≡ cosine P ω
+  unfolding a
+  a_is = half_arc (cosine P ω) low top
+
+  sin_is : Real.sin (# 2 * a) ≡ sine P ω
+  unfolding a sine
+  sin_is =
+      let C = cosine P ω in
+      ap Real.sin (let q : # 2 * (Real.arccos C / # 2) ≡ Real.arccos C = by_real tt (reify reals) tt in q) ∙ Real.sin-arccos C ∙ ap (λ (r : ℝ). √ (𝟙 - r)) (let q : C ^ₙ 2 ≡ C * C = by_ring (reify terms) tt in q)
+
+  part : ℝ → ℝ
+  part u = h (𝟙 - height P (# 2 * a) u * height P (# 2 * a) u)
+
+  cont_partial : Continuous part
+  unfolding part
+  cont_partial = cont_height h hc P (# 2 * a)
+
+  whole : ∫⟨ 𝟘 ⋯ π ⟩ part ≡ turn h (S₀ P ω * S₀ P ω)
+  unfolding part height
+  whole =
+      let σ = # 2 * a in let C = cosine P ω in let n = sine P ω in let s = P.s in let t = P.t in let S = S₀ P ω in
+      let nn : n ≢ 𝟘 = ne_of_gt (sine_pos P (inside P l r)) in
+      let B = (t - s * C) / n in
+      let Bn : B * n ≡ t - s * C = div-mul_cancel₀ (t - s * C) nn in
+      let xn : S * n ≡ ex P ω = ex_is P (inside P l r) in
+      let is : s * s + B * B ≡ 𝟙 - S * S =
+            let y : C ≡ s * t + ey P ω = unfold cosine ey in refl in
+            let e : n * n * (s * s + B * B) ≡ n * n * (𝟙 - S * S) =
+                  by_real （ ap₂ (λ (u v : ℝ). u * v) Bn Bn ， ap₂ (λ (u v : ℝ). u * v) xn xn ， xy P ω ， P.is ， ap₂ (λ (u v : ℝ). (u - s * t) * (v - s * t)) y y ， ap (λ (r : ℝ). r * (s * s - 𝟙)) (sine_sq P (inside P l r)) ） (reify reals) tt in
+            mul_left_cancel₀ (mul-ne-zero nn nn) e in
+      ap (λ (f : ℝ → ℝ). ∫⟨ 𝟘 ⋯ π ⟩ f) (fun_ext λ u.
+          let e : (s * Real.sin (σ - u) + t * Real.sin u) / Real.sin σ ≡ s * Real.cos u + B * Real.sin u =
+                ap₂ (λ (v w : ℝ). (s * v + t * Real.sin u) / w) (Real.sin-sub σ u ∙ ap₂ (λ (v w : ℝ). v * Real.cos u - w * Real.sin u) sin_is a_is.2) sin_is
+                  ∙ (let c = Real.cos u in let k = Real.sin u in let q : (s * (n * c - C * k) + t * k) / n ≡ s * c + (t - s * C) / n * k = field_simp (in_field ℝ ⨾ nn) (reify terms) found tt in q) in
+          ap (λ (v : ℝ). h (𝟙 - v * v)) e)
+        ∙ rotate h s B (S * S) is
+
+  -- The arc between P₂ and the antipode of P₁ has the length π - σ = 2 b.
+  b : ℝ
+  b = π / # 2 - a
+
+  b_is : 𝟘 < b × b < π / # 2 × # 2 * b ≡ π - # 2 * a
+  unfolding b
+  b_is = (by_real a_is.1 (reify reals) tt, by_real a_is.0 (reify reals) tt, by_real tt (reify reals) tt)
+
+  second : ∫⟨ # 2 * a ⋯ π ⟩ part ≡ sine P ω * moment (opposite P) h first (- cosine P ω)
+  unfolding part
+  second =
+      let σ = # 2 * a in let R = opposite P in
+      let sb : Real.sin (# 2 * b) ≡ Real.sin σ = ap Real.sin b_is.2 ∙ Real.sin-pi-sub σ in
+      let cb : Real.cos (# 2 * b) ≡ - cosine P ω = ap Real.cos b_is.2 ∙ Real.cos-pi-sub σ ∙ ap (λ (r : ℝ). - r) a_is.2 in
+      let same : (v : ℝ) → height P σ (σ + v) ≡ height R (# 2 * b) v = unfold height opposite in λ v.
+            let e1 : Real.sin (σ - (σ + v)) ≡ - Real.sin v = ap Real.sin (let q : σ - (σ + v) ≡ - v = by_real tt (reify reals) tt in q) ∙ Real.sin-neg v in
+            let e2 : Real.sin (# 2 * b - v) ≡ Real.sin (σ + v) = ap Real.sin (by_real b_is.2 (reify reals) tt) ∙ Real.sin-pi-sub (σ + v) in
+            ap₂ (λ (x y : ℝ). x / y) (by_real （ ap (λ (r : ℝ). P.s * r) e1 ， ap (λ (r : ℝ). P.t * r) (sym e2) ） (reify reals) tt) (sym sb) in
+      let g : ℝ → ℝ = λ u. h (𝟙 - height P σ u * height P σ u) in
+      let s1 : ∫⟨ 𝟘 ⋯ # 2 * b ⟩ (λ (v : ℝ). g (σ + v)) ≡ ∫⟨ σ + 𝟘 ⋯ σ + # 2 * b ⟩ g = interval_integral-integral-comp-add_left g σ in
+      let s2 : ∫⟨ σ + 𝟘 ⋯ σ + # 2 * b ⟩ g ≡ ∫⟨ σ ⋯ π ⟩ g = ap₂ (λ (x y : ℝ). ∫⟨ x ⋯ y ⟩ g) (by_real tt (reify reals) tt) (by_real b_is.2 (reify reals) tt) in
+      let s3 : ∫⟨ 𝟘 ⋯ # 2 * b ⟩ (λ (v : ℝ). g (σ + v)) ≡ ∫⟨ 𝟘 ⋯ # 2 * b ⟩ (λ v. h (𝟙 - height R (# 2 * b) v * height R (# 2 * b) v)) =
+            ap (λ (f : ℝ → ℝ). ∫⟨ 𝟘 ⋯ # 2 * b ⟩ f) (fun_ext λ v. ap (λ (r : ℝ). h (𝟙 - r * r)) (same v)) in
+      sym s2 ∙ sym s1 ∙ s3 ∙ arc_form h hc R b_is.0 b_is.1 ∙ ap₂ (λ (x y : ℝ). x * moment R h first y) (sb ∙ sin_is) cb
+
+  pub split : sine P ω * moment P h first (cosine P ω) + sine P ω * moment (opposite P) h first (- cosine P ω) ≡ turn h (S₀ P ω * S₀ P ω)
+  split =
+      let i : (x y : ℝ) → IntervalIntegrable part volume x y = λ x y. Continuous.interval_integrable cont_partial x y in
+      let first_part : ∫⟨ 𝟘 ⋯ # 2 * a ⟩ part ≡ sine P ω * moment P h first (cosine P ω) = unfold part in (arc_form h hc P a_is.0 a_is.1 ∙ ap₂ (λ (x y : ℝ). x * moment P h first y) sin_is a_is.2) in
+      ap₂ (λ (x y : ℝ). x + y) (sym first_part) (sym second) ∙ interval_integral-integral-add_adjacent_intervals (i 𝟘 (# 2 * a)) (i (# 2 * a) π) ∙ whole

@@ -1,0 +1,286 @@
+-- The numbered results of the theory paper, in the form in which the paper states them. e2 is the squared eccentricity f(2 - f), α₀ is the
+-- azimuth of the geodesic at its node, T = tan αr is the slope of the loxodrome, and σ is the arc from the node. The longitude lon, the
+-- isometric latitude iso, and the crossing function G = lon - T iso are defined in Curves.antt and Theory.antt.
+from crossings.Pieces use ArcCount, ArcPiece, DivisionPoint, whole_arc
+from crossings.Average use critical, mean_number, turns
+from crossings.Bearing use uniform_gentle
+from crossings.Bound use uniform_tau
+from crossings.Coordinates use latitude, meridian_is, other_coordinates
+from crossings.Crossing use d_lon, lon_zero, turn
+from crossings.Cubicform use cubic_form
+from crossings.Curves use iso, lon
+from crossings.Formula use ContinuesInStrip, Fits, FromSamples, Selected, disc_radius, quotient, real_arc, steepest
+from crossings.General use any_coordinate, continued_coordinates, every_arc
+from crossings.Geodesics use average_over_geodesics
+from crossings.Kepler use first_effect, kepler_limit
+from crossings.Lengths use arc_length, meridian
+from crossings.Limit use quotient_limit, quotient_limit_complex
+from crossings.Nodes use weight
+from crossings.Normal use NormalForm
+from crossings.Number use ExactNumber, many, offset_pos, single
+from crossings.Random use crossings_on, random_circle
+from crossings.Rule use Down, Up
+from crossings.Secant use Meets
+from crossings.Sphere use radius, radius_pos, sphere_iso, sphere_lon, sphere_offset, sphere_points, sphere_turn
+from crossings.Theory use IsZeta, crossing, hc, hs
+pub from crossings.Theory use theorem_7
+pub from crossings.Limit use lemma_6
+from mathlib.Algebra.Arithmetic.Int use ℤ↑
+from mathlib.Algebra.Arithmetic.NatCast use #◌, ℕ↑
+from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∑∈
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos
+from mathlib.Algebra.Order.ZeroLeOne use zero-lt-one
+from mathlib.Analysis.Analytic.Basic use AnalyticAt
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Finset.Card use ♯◌
+from mathlib.Data.Finset.Defs use Finset
+from mathlib.Data.Set.Defs use ｛◌｝ˢ
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use ∫⟨◌⋯◌⟩
+from mathlib.NumberTheory.Real.Irrational use Irrational
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Order.Filter.Defs use Tendsto
+from mathlib.Order.Notation use ◌ᶜ
+from mathlib.Prelude.Base use -◌, ap, obtain, subst, suc, suppose_not, sym, ℕ, ℤ, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.Topology.Defs.Basic use Continuous
+from mathlib.Topology.Defs.Filter use 𝓝◌, 𝓝⟨◌⟩
+mod Continuous where
+  pub from mathlib.Topology.Continuous.Continuous use iff_ContinuousAt
+mod Finset where
+  pub from mathlib.Data.Finset.Range.Finset use range
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use continuous_at
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cos-zero, sin, tan, tan-eq-sin-div-cos, tanh
+  pub from mathlib.Analysis.Real.Sqrt.Real use sqrt-eq-zero_of_nonpos, sqrt-one, sqrt-sq
+  pub from mathlib.Analysis.SpecialFunctions.Arcosh.Real use arcosh
+  pub from mathlib.Analysis.SpecialFunctions.Arsinh.Real use arsinh
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse.Real use arccos, arccos-lt-pi-div-two, arccos_nonneg, arcsin, cos-arccos
+
+-- body
+-- Proposition 1, Kepler Form of the Crossing Equation.
+-- Part (a), the sphere. The function ω is the auxiliary longitude. It is continuous with ω(0) = 0, and the two equations, in which radius α₀ σ
+-- is cos β, say that tan ω = sin α₀ tan σ.
+pub proposition_1a : (α₀ : ℝ) → 𝟘 < α₀ → α₀ < π / # 2
+    → ∃ λ (ω : ℝ → ℝ).
+        (Continuous ω × ω 𝟘 ≡ 𝟘 × ((σ : ℝ) → radius α₀ σ * Real.cos (ω σ) ≡ Real.cos σ × radius α₀ σ * Real.sin (ω σ) ≡ Real.sin α₀ * Real.sin σ))
+          × ((T σ : ℝ) → crossing 𝟘 α₀ T σ ≡ ω σ - T * Real.arsinh (Real.cos α₀ / Real.sin α₀ * Real.sin (ω σ)))
+unfolding crossing
+proposition_1a α₀ a0 a1 =
+    let flat : 𝟘 {α = ℝ} < 𝟙 = zero-lt-one in
+    let s = hs flat a0 a1 in
+    let c = hc flat a0 a1 in
+    ∣ (lon 𝟘 α₀, ((Continuous.iff_ContinuousAt.1 λ t. HasDerivAt.continuous_at (d_lon flat s c t), lon_zero flat s c, sphere_lon s c),
+      λ T σ.
+        let r0 = ne_of_gt (radius_pos s c σ) in
+        let e : Real.sin (lon 𝟘 α₀ σ) ≡ Real.sin α₀ * Real.sin σ / radius α₀ σ =
+              field_simp (in_field ℝ ⨾ r0) (reify terms) found tt ∙ ap (λ (x : ℝ). x / radius α₀ σ) (sphere_lon s c σ).1 in
+        let h : Real.cos α₀ / Real.sin α₀ * Real.sin (lon 𝟘 α₀ σ) ≡ Real.cos α₀ * Real.sin σ / radius α₀ σ =
+              ap (λ (x : ℝ). Real.cos α₀ / Real.sin α₀ * x) e ∙ field_simp (in_field ℝ ⨾ r0 ⨾ ne_of_gt s) (reify terms) found tt in
+        ap (λ (x : ℝ). lon 𝟘 α₀ σ - T * x) (sphere_iso s c σ ∙ ap Real.arsinh (sym h)))) ∣₁
+
+-- Part (b). If α₀ tends to π/2 while ρ = T / tan α₀ stays fixed, G tends to (1 - f)(σ - ρ sin σ) uniformly for |σ| ≤ B.
+pub proposition_1b : (f ρ B ε : ℝ) → f < 𝟙 → 𝟘 < ε
+    → ∃ λ (δ : ℝ). 𝟘 < δ × ((α₀ : ℝ) → π / # 2 - δ < α₀ → α₀ < π / # 2 → (σ : ℝ) → ∣ σ ∣ ≤ B
+        → ∣ crossing (f * (# 2 - f)) α₀ (ρ * Real.tan α₀) σ - (𝟙 - f) * (σ - ρ * Real.sin σ) ∣ ≤ ε)
+proposition_1b f ρ B ε f1 ε0 =
+    let g : 𝟘 < 𝟙 - f = by_real f1 (reify reals) tt in
+    let he : f * (# 2 - f) < 𝟙 = by_real (g ✕ g) (reify reals) tt in
+    let e : √ (𝟙 - f * (# 2 - f)) ≡ 𝟙 - f = ap √◌ {x = 𝟙 - f * (# 2 - f)} {y = (𝟙 - f) ^ₙ 2} (by_ring (reify terms) tt) ∙ Real.sqrt-sq (le_of_lt g) in
+    obtain (kepler_limit he ρ B ε ε0) λ δ hδ.
+      ∣ (δ, (hδ.0, λ α₀ a b σ h. subst (λ (k : ℝ). ∣ crossing (f * (# 2 - f)) α₀ (ρ * Real.tan α₀) σ - k * (σ - ρ * Real.sin σ) ∣ ≤ ε) e (hδ.1 α₀ a b σ h))) ∣₁
+
+-- Part (c), the first effect of the flattening, for T = ρ tan α₀.
+pub proposition_1c : (e2 α₀ ρ : ℝ) → e2 < 𝟙 → 𝟘 < α₀ → α₀ < π / # 2 → 𝟘 ≤ ρ → (σ : ℝ)
+    → ∣ crossing e2 α₀ (ρ * Real.tan α₀) σ - (crossing 𝟘 α₀ (ρ * Real.tan α₀) σ - e2 / # 2 * Real.sin α₀ * (σ - ρ * Real.sin σ)) ∣
+        ≤ e2 ^ₙ 2 / # 2 * (𝟙 + ρ) * Real.sin α₀ * ∣ σ ∣
+proposition_1c e2 α₀ ρ he a0 a1 r0 =
+    let c = hc he a0 a1 in
+    first_effect he (hs he a0 a1) c ρ (ρ * Real.tan α₀) r0
+      (ap (λ (y : ℝ). ρ * y * Real.cos α₀) (Real.tan-eq-sin-div-cos α₀) ∙ field_simp (in_field ℝ ⨾ ne_of_gt c) (reify terms) found tt)
+
+-- tan α₀ cos α₀ = sin α₀.
+tangent : (α₀ : ℝ) → 𝟘 < Real.cos α₀ → Real.tan α₀ * Real.cos α₀ ≡ Real.sin α₀
+tangent α₀ c = ap (λ (y : ℝ). y * Real.cos α₀) (Real.tan-eq-sin-div-cos α₀) ∙ field_simp (in_field ℝ ⨾ ne_of_gt c) (reify terms) found tt
+
+-- Theorem 2, Exact Number of Crossings. The number ξ is the offset ξ_k of the loxodrome on one sheet.
+-- Part (a) for ρ ≤ 1, which is T ≤ tan α₀: exactly one crossing.
+pub theorem_2_one : (e2 α₀ T : ℝ) → e2 < 𝟙 → 𝟘 < α₀ → α₀ < π / # 2 → 𝟘 < T → T ≤ Real.tan α₀ → (ξ : ℝ)
+    → ∃ λ (σ : ℝ). crossing e2 α₀ T σ ≡ ξ × ((s : ℝ) → crossing e2 α₀ T s ≡ ξ → s ≡ σ)
+theorem_2_one e2 α₀ T he a0 a1 T0 l =
+    let c = hc he a0 a1 in
+    single he (hs he a0 a1) c T T0
+      (by_real （ tangent α₀ c ， (let t : 𝟘 ≤ Real.tan α₀ - T = by_real l (reify reals) tt in t) ✕ c ） (reify reals) tt)
+
+-- Parts (a) and (b) for ρ > 1. The point σc is the critical point, ξ_c = -G(σc) is the critical offset, and D = lon(2π) is the longitude
+-- per revolution. ExactNumber (Number.antt) says that the number of crossings is 1 + 2 #M + #E, where M contains the integers m with
+-- |ξ - mD| < ξ_c and E those with |ξ - mD| = ξ_c, that #E crossings are points of tangency, that the number is 2⌊2ξ_c/D⌋ + 1 or
+-- 2⌊2ξ_c/D⌋ + 3 if E is empty, and that its mean over an interval of length D is 1 + 4ξ_c/D.
+pub theorem_2 : (e2 α₀ T : ℝ) → e2 < 𝟙 → 𝟘 < α₀ → α₀ < π / # 2 → Real.tan α₀ < T
+    → ∃ λ (σc : ℝ). (𝟘 < σc × σc < π / # 2 × T * Real.cos α₀ * Real.cos σc ≡ Real.sin α₀) × 𝟘 < - crossing e2 α₀ T σc
+        × ExactNumber e2 α₀ T (lon e2 α₀ (# 2 * π)) (- crossing e2 α₀ T σc)
+theorem_2 e2 α₀ T he a0 a1 l =
+    let s = hs he a0 a1 in
+    let c = hc he a0 a1 in
+    let t = tangent α₀ c in
+    let t0 : 𝟘 < Real.tan α₀ = suppose_not λ n. by_real （ t ， s ， (let u : 𝟘 ≤ - Real.tan α₀ = by_real n (reify reals) tt in u) ✕ c ） (reify reals) tt in
+    let T0 : 𝟘 < T = by_real （ t0 ， l ） (reify reals) tt in
+    let q = Real.tan α₀ / T in
+    let e : T * q ≡ Real.tan α₀ = field_simp (in_field ℝ ⨾ ne_of_gt T0) (reify terms) found tt in
+    let q0 : 𝟘 < q = div-pos t0 T0 in
+    let q1 : q < 𝟙 = suppose_not λ n. by_real （ e ， l ， (let u : 𝟘 ≤ q - 𝟙 = by_real n (reify reals) tt in u) ✕ T0 ） (reify reals) tt in
+    let v : Real.cos (Real.arccos q) ≡ q = Real.cos-arccos (by_real q0 (reify reals) tt) (le_of_lt q1) in
+    let σc = Real.arccos q in
+    let nz : σc ≢ 𝟘 = λ w. by_real （ sym v ∙ ap Real.cos w ∙ Real.cos-zero ， q1 ） (reify reals) tt in
+    let z : 𝟘 < σc = by_real （ Real.arccos_nonneg q ， nz ） (reify reals) tt in
+    let y : σc < π / # 2 = Real.arccos-lt-pi-div-two.1 q0 in
+    let crit : T * Real.cos α₀ * Real.cos σc ≡ Real.sin α₀ = by_real （ ap (λ (x : ℝ). T * Real.cos α₀ * x) v ， ap (λ (x : ℝ). Real.cos α₀ * x) e ， t ） (reify reals) tt in
+    ∣ (σc, ((z, y, crit), offset_pos he s c T T0 σc z y crit, unfold turn in many he s c T T0 σc z y crit)) ∣₁
+
+-- Part (c), the sphere, for α₀ < αr. The set P contains the common points of the complete curves, where the arc σ of the closed great circle
+-- runs from 0 to 2π, and S contains the crossings on one sheet. Both have the same number of elements.
+pub theorem_2c : (α₀ αr σc : ℝ) → 𝟘 < α₀ → α₀ < αr → αr < π / # 2 → 𝟘 < σc → σc < π / # 2 → Real.tan αr * Real.cos α₀ * Real.cos σc ≡ Real.sin α₀
+    → lon 𝟘 α₀ (# 2 * π) ≡ # 2 * π
+      × - crossing 𝟘 α₀ (Real.tan αr) σc ≡ Real.tan αr * Real.arcosh (Real.sin αr / Real.sin α₀) - Real.arccos (Real.cos αr / Real.cos α₀)
+      × ((ξ : ℝ) (S : Finset ℝ) → ((σ : ℝ) → σ ∈ S ↔ crossing 𝟘 α₀ (Real.tan αr) σ ≡ ξ)
+        → ∃ λ (P : Finset ℝ). ((σ : ℝ) → σ ∈ P ↔ ((𝟘 ≤ σ × σ < # 2 * π) × ∃ λ (k : ℤ). crossing 𝟘 α₀ (Real.tan αr) σ ≡ ξ + # 2 * π * ℤ↑ k)) × ♯ P ≡ ♯ S)
+theorem_2c α₀ αr σc a0 ar r1 c0 c1 crit =
+    let flat : 𝟘 {α = ℝ} < 𝟙 = zero-lt-one in
+    let a1 : α₀ < π / # 2 = by_real （ ar ， r1 ） (reify reals) tt in
+    let s = hs flat a0 a1 in
+    let c = hc flat a0 a1 in
+    (sphere_turn s c, sphere_offset s c αr σc (by_real （ a0 ， ar ） (reify reals) tt) r1 c0 c1 crit, sphere_points s c (Real.tan αr))
+
+-- Corollary 3, Finite Arcs. The arc a ≤ σ ≤ b of the geodesic is divided at the points q 0 = a < q 1 < … < q n = b, which are its ends and all
+-- division points between them (DivisionPoint, Pieces.antt). At a division point the curves have the same direction, or sin β = cos α₀ sin σ
+-- takes one of the values b₁ and b₂ at the ends of the loxodrome. On every piece G is strictly monotone, and the inner points of the piece
+-- belong to the latitudes b₁ ≤ sin β ≤ b₂ of the loxodrome everywhere or nowhere (ArcPiece). For every offset ξ, ArcCount says at how many
+-- values of σ the two arcs meet. Every open piece inside the latitudes contributes the number of the integers k with ξ + 2πk strictly between
+-- the values of G at its ends, and every point q i at which the arcs meet counts once.
+pub corollary_3 : (e2 α₀ T b₁ b₂ a b : ℝ) → e2 < 𝟙 → 𝟘 < α₀ → α₀ < π / # 2 → 𝟘 < T → a ≤ b
+    → ∃ λ (n : ℕ). ∃ λ (q : ℕ → ℝ).
+      ((q 0 ≡ a × q n ≡ b × ((i : ℕ) → i ≤ n → q i ≡ a ∨₁ (q i ≡ b ∨₁ DivisionPoint α₀ T b₁ b₂ (q i))))
+          × ((σ : ℝ) → a ≤ σ → σ ≤ b → DivisionPoint α₀ T b₁ b₂ σ → ∃ λ (i : ℕ). i ≤ n × σ ≡ q i))
+        × ((i : ℕ) → i < n → ArcPiece (crossing e2 α₀ T) (λ σ. Real.cos α₀ * Real.sin σ) b₁ b₂ (q i) (q (suc i)))
+        × ((ξ : ℝ) → ArcCount (crossing e2 α₀ T) (λ σ. Real.cos α₀ * Real.sin σ) b₁ b₂ ξ n q)
+corollary_3 e2 α₀ T b₁ b₂ a b he a0 a1 T0 = whole_arc he (hs he a0 a1) (hc he a0 a1) T T0 b₁ b₂ a b
+
+-- Theorem 4, Secant Law. The number mean_number e2 α₀ T (Average.antt) is (D + 4ξ_c)/(2π), with ξ_c = 0 for ρ ≤ 1.
+-- Part (a). If D/(2π) is irrational, n revolutions of the geodesic from any point σ₀ meet the complete loxodrome, on all of its sheets together,
+-- in a finite set S of points (Meets, Secant.antt), whose number differs from n times the number above by at most nε for all large n. The bound n₀
+-- depends neither on the offset ξ nor on σ₀.
+pub theorem_4a : (e2 α₀ T : ℝ) → e2 < 𝟙 → 𝟘 < α₀ → α₀ < π / # 2 → 𝟘 < T → Irrational (lon e2 α₀ (# 2 * π) / (# 2 * π))
+    → (ε : ℝ) → 𝟘 < ε → ∃ λ (n₀ : ℕ). (n : ℕ) → n₀ ≤ n → (ξ σ₀ : ℝ)
+      → ∃ λ (S : Finset ℝ). Meets (crossing e2 α₀ T) ξ σ₀ (σ₀ + # 2 * π * ℕ↑ n) S × ∣ ℕ↑ (♯ S) - ℕ↑ n * mean_number e2 α₀ T ∣ ≤ ℕ↑ n * ε
+theorem_4a e2 α₀ T he a0 a1 T0 = turns he a0 a1 T T0
+
+-- Part (b). The mean of this number over all geodesics, with sin α₀ uniformly distributed on (0, 1). The integral on the right is the length of
+-- a quarter of a meridian in units of a, written with the reduced latitude β, and 1/cos αr is sec αr.
+pub theorem_4b : (e2 αr : ℝ) → e2 < 𝟙 → 𝟘 < αr → αr < π / # 2
+    → ∫⟨ 𝟘 ⋯ π / # 2 ⟩ (λ α₀. mean_number e2 α₀ (Real.tan αr) * Real.cos α₀)
+        ≡ # 2 / π * ∫⟨ 𝟘 ⋯ π / # 2 ⟩ (λ β. √ (𝟙 - e2 * Real.cos β ^ₙ 2)) * (𝟙 / Real.cos αr)
+theorem_4b = average_over_geodesics
+
+-- Part (c). On the sphere a complete loxodrome with the bearing αr crosses a random great circle sec αr times on average. The number
+-- crossings_on α₀ T ξ (Random.antt) counts the points σ with G(σ) = ξ, the offset ξ is uniformly distributed on an interval of the length 2π, and
+-- sin α₀ is uniformly distributed on (0, 1).
+pub theorem_4c : (αr : ℝ) → 𝟘 < αr → αr < π / # 2
+    → ∫⟨ 𝟘 ⋯ π / # 2 ⟩ (λ α₀. ∫⟨ 𝟘 ⋯ # 2 * π ⟩ (λ ξ. ℕ↑ (crossings_on α₀ (Real.tan αr) ξ)) / (# 2 * π) * Real.cos α₀) ≡ 𝟙 / Real.cos αr
+theorem_4c = random_circle
+
+-- Theorem 5, Cubic Normal Form. IsZeta (Theory.antt) defines the number ζ, and NormalForm (Normal.antt) says that a function increases, maps the
+-- given interval onto [-π, π], and satisfies G(H(τ)) = τ³/3 - ζτ there. The number b is τ_π.
+pub theorem_5 : (e2 α₀ T : ℝ) → e2 < 𝟙 → 𝟘 < α₀ → α₀ < π / # 2 → 𝟘 < T
+    → ∃ λ (ζ : ℝ). ∃ λ (b : ℝ). ∃ λ (H : ℝ → ℝ).
+      (IsZeta e2 α₀ T ζ × 𝟘 < b × NormalForm (crossing e2 α₀ T) ζ (- b) b H)
+        × (((x y : ℝ) → - b ≤ x → x < y → y ≤ b → H x < H y) × ((x : ℝ) → - b ≤ x → x ≤ b → H (- x) ≡ - H x)
+          × ((x : ℝ) → - b ≤ x → x ≤ b → AnalyticAt ℝ H x))
+        × ((b' : ℝ) (H' : ℝ → ℝ) → 𝟘 < b' → NormalForm (crossing e2 α₀ T) ζ (- b') b' H' → b' ≡ b × ((x : ℝ) → - b' ≤ x → x ≤ b' → H' x ≡ H x))
+        × ((ξ σ : ℝ) (m : ℤ) → ∣ σ - # 2 * π * ℤ↑ m ∣ ≤ π
+          → crossing e2 α₀ T σ ≡ ξ
+            ↔ ∃ λ (x : ℝ). (∣ x ∣ ≤ b × x ^ₙ 3 / # 3 - ζ * x ≡ ξ - ℤ↑ m * lon e2 α₀ (# 2 * π)) × σ ≡ # 2 * π * ℤ↑ m + H x)
+theorem_5 e2 α₀ T he a0 a1 T0 = cubic_form he a0 a1 T T0
+
+-- Lemma 6, Quotient of Two Sums. The bound is lemma_6 (Limit.antt). If the value y₀ tends to the value y j of a sample, the quotient tends to
+-- z j. The other samples must have other values, as they do in the lemma.
+pub lemma_6_limit : (J : ℕ) (y z : ℕ → ℂ) (j : ℕ) → j < J → ((i : ℕ) → i < J → y i ≡ y j → i ≡ j)
+    → Tendsto (λ (x : ℂ). ∑∈ (Finset.range J) (λ i. ↑ℂ (weight J i) / (y i - x) * z i) / ∑∈ (Finset.range J) (λ i. ↑ℂ (weight J i) / (y i - x)))
+        (𝓝⟨ ｛ y j ｝ˢ ᶜ ⟩ (y j)) (𝓝 (z j))
+lemma_6_limit = quotient_limit_complex
+
+-- The same for the quotient of Theorems 8 and 9, whose samples are real.
+pub limit_at_sample : (J : ℕ) (y z : ℕ → ℝ) (j : ℕ) → j < J → ((i : ℕ) → i < J → y i ≡ y j → i ≡ j)
+    → Tendsto (quotient J y z) (𝓝⟨ ｛ y j ｝ˢ ᶜ ⟩ (y j)) (𝓝 (z j))
+limit_at_sample = quotient_limit
+
+-- The radius of Theorem 8 is 1 for f ≤ 0.
+pub radius_prolate : (e2 : ℝ) → e2 ≤ 𝟘 → disc_radius e2 ≡ 𝟙
+unfolding disc_radius
+radius_prolate e2 h =
+    let z : √ e2 ≡ 𝟘 = Real.sqrt-eq-zero_of_nonpos h in
+    ap (λ (x : ℝ). √ ((𝟙 - x) / (𝟙 + x))) z ∙ ap (λ (x : ℝ). √ x) (by_field (reify terms) tt) ∙ Real.sqrt-one
+
+-- Theorem 8, Crossings from Fixed Samples, for every f < 1, where e2 is the squared eccentricity, which is negative for f < 0.
+-- Part (a). The function Z may be any function on the geodesic with an analytic continuation F to the domain of Theorem 7. The
+-- constants C and J₀ do not depend on the loxodrome, which enters through its slope T = tan αr, nor on the crossing.
+pub theorem_8a : (e2 ℓ r : ℝ) → e2 < 𝟙 → 𝟘 < ℓ → 𝟘 < r → r < 𝟙 → Fits e2 ℓ r
+    → (α₀ u₀ : ℝ) → 𝟘 < α₀ → α₀ < π / # 2 → (F : ℂ → ℂ) (Z : ℝ → ℝ) → ContinuesInStrip e2 α₀ F Z
+    → ∃ λ (C : ℝ). ∃ λ (J₀ : ℕ). (T : ℝ) → 𝟘 < T → ∃ λ (ζ : ℝ). ∃ λ (τ : ℝ → ℝ). Selected e2 α₀ T ζ τ
+        × ((u : ℝ) (J : ℕ) → ∣ u - u₀ ∣ ≤ ℓ / # 2 → J₀ ≤ J → (q : ℝ) → FromSamples α₀ u₀ ℓ J τ Z u q
+            → ∣ q - Z (real_arc α₀ u) ∣ < C * r ^ₙ J)
+theorem_8a = any_coordinate
+
+-- The six coordinates of the paper are such functions Z. These are the arc σ, the longitude, and the isometric latitude in the first line, and
+-- the length s_g of the geodesic from its node, its latitude φ_g, and the length μ(φ_g) of the meridian between the equator and this latitude
+-- in the second one (Lengths.antt, Coordinates.antt). The number a is the equatorial semi-axis.
+pub coordinates : (a e2 α₀ : ℝ) → e2 < 𝟙 → 𝟘 < α₀ → α₀ < π / # 2
+    → (ContinuesInStrip e2 α₀ (λ σ. σ) (λ σ. σ)
+        × (∃ λ (F : ℂ → ℂ). ContinuesInStrip e2 α₀ F (lon e2 α₀))
+        × (∃ λ (F : ℂ → ℂ). ContinuesInStrip e2 α₀ F (iso e2 α₀)))
+      × ((∃ λ (F : ℂ → ℂ). ContinuesInStrip e2 α₀ F (arc_length a e2 α₀ 𝟘))
+        × (∃ λ (F : ℂ → ℂ). ContinuesInStrip e2 α₀ F (latitude e2 α₀))
+        × (∃ λ (F : ℂ → ℂ). ContinuesInStrip e2 α₀ F (meridian a e2 α₀)))
+coordinates a e2 α₀ h a0 a1 = (continued_coordinates e2 α₀ h a0 a1, other_coordinates a e2 α₀ h a0 a1)
+
+-- The length of the meridian as an integral over the reduced latitude β, where sin β = cos α₀ sin σ.
+pub meridian_length : (a e2 α₀ σ : ℝ) → e2 < 𝟙 → 𝟘 < α₀ → α₀ < π / # 2
+    → meridian a e2 α₀ σ ≡ a * ∫⟨ 𝟘 ⋯ Real.arcsin (Real.cos α₀ * Real.sin σ) ⟩ (λ (β : ℝ). √ (𝟙 - e2 * Real.cos β ^ₙ 2))
+meridian_length = meridian_is
+
+-- Part (b). For the arc σ itself the constants depend on the radius R, on ℓ, and on r only. They serve all ellipsoids with this radius or a
+-- larger one, among them all prolate ones for R = 1, and on them all geodesics, all windows of the length ℓ, and all loxodromes.
+pub theorem_8b : (R ℓ r : ℝ) → R ≤ 𝟙 → 𝟘 < ℓ → 𝟘 < r → r < 𝟙 → Real.tanh (ℓ / # 4) / # 2 * (r ⁻¹ + r) < R
+    → ∃ λ (C : ℝ). ∃ λ (J₀ : ℕ). (e2 α₀ T : ℝ) → e2 < 𝟙 → R ≤ disc_radius e2 → 𝟘 < α₀ → α₀ < π / # 2 → 𝟘 < T
+        → ∃ λ (ζ : ℝ). ∃ λ (τ : ℝ → ℝ). Selected e2 α₀ T ζ τ
+        × ((u₀ u : ℝ) (J : ℕ) → ∣ u - u₀ ∣ ≤ ℓ / # 2 → J₀ ≤ J → (q : ℝ) → FromSamples α₀ u₀ ℓ J τ (λ σ. σ) u q
+            → ∣ q - real_arc α₀ u ∣ < C * r ^ₙ J)
+theorem_8b = every_arc
+
+-- Theorem 9, One Bound for All Ellipsoids, for Y = τ and every oblique loxodrome. The window has the length ℓ and the center u₀, and u is
+-- the coordinate of the crossing, which may be a point of tangency. The quotient q of the two sums over J ≥ 16 fixed samples differs from
+-- the arc σ of the crossing by less than 4.6 × 10⁻¹⁷ if ℓ ≤ R/2, by less than 2.5 × 10⁻¹⁷ if f ≤ 1/290 and ℓ ≤ 9/20, and by less than
+-- 5.9 × 10⁻¹⁷ if f ≤ 1/100 and ℓ ≤ 9/20.
+pub theorem_9 : (f α₀ : ℝ) → f < 𝟙 → 𝟘 < α₀ → α₀ < π / # 2 → (T : ℝ) → 𝟘 < T
+    → ∃ λ (ζ : ℝ). ∃ λ (τ : ℝ → ℝ). Selected (f * (# 2 - f)) α₀ T ζ τ
+        × ((u₀ ℓ u : ℝ) (J : ℕ) → 𝟘 < ℓ → ∣ u - u₀ ∣ ≤ ℓ / # 2 → 16 ≤ J → (q : ℝ) → FromSamples α₀ u₀ ℓ J τ (λ σ. σ) u q
+            → (ℓ ≤ disc_radius (f * (# 2 - f)) / # 2 → ∣ q - real_arc α₀ u ∣ < # 46 / (# 10) ^ₙ 18)
+              × (f ≤ 𝟙 / # 290 → ℓ ≤ # 9 / # 20 → ∣ q - real_arc α₀ u ∣ < # 25 / (# 10) ^ₙ 18)
+              × (f ≤ 𝟙 / # 100 → ℓ ≤ # 9 / # 20 → ∣ q - real_arc α₀ u ∣ < # 59 / (# 10) ^ₙ 18))
+theorem_9 = uniform_tau
+
+-- The last two bounds for Y = G, if the slope T is at most T₀ = (2/π) artanh(sin α₀). This formula needs no cubic equation. The slope T = 0
+-- belongs to a loxodrome along a meridian.
+pub theorem_9_small : (f α₀ : ℝ) → 𝟘 < α₀ → α₀ < π / # 2 → (T : ℝ) → 𝟘 ≤ T → T ≤ steepest α₀
+    → (u₀ ℓ u : ℝ) (J : ℕ) → 𝟘 < ℓ → ℓ ≤ # 9 / # 20 → ∣ u - u₀ ∣ ≤ ℓ / # 2 → 16 ≤ J → (q : ℝ) → FromSamples α₀ u₀ ℓ J (crossing (f * (# 2 - f)) α₀ T) (λ σ. σ) u q
+    → (∣ f ∣ ≤ 𝟙 / # 290 → ∣ q - real_arc α₀ u ∣ < # 25 / (# 10) ^ₙ 18) × (∣ f ∣ ≤ 𝟙 / # 100 → ∣ q - real_arc α₀ u ∣ < # 59 / (# 10) ^ₙ 18)
+theorem_9_small = uniform_gentle

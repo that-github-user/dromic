@@ -1,0 +1,102 @@
+-- A derivation that maps a field N to elements algebraic over N maps all elements algebraic over N to such elements.
+from mathlib.Algebra.Algebra.Defs use Algebra, algebra_map
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.CharZero.Defs use CharZero
+from mathlib.Algebra.Field.Defs use Field
+from mathlib.Algebra.Group.Hom.Defs use map-add, map-mul, map-one, map-zero
+from mathlib.Algebra.Group.Monoid use add-zero, pow-succ
+from mathlib.Algebra.Group.Semigroup use mul_assoc
+from mathlib.Algebra.Polynomial.Basic use ◌[X], 𝐂◌, 𝐗
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use ｛◌｝ˢ
+from mathlib.FieldTheory.Minpoly.Basic use minpoly, minpoly-aeval, minpoly-irreducible
+from mathlib.Instances.Ring use all_rings
+from mathlib.Prelude.Base use -◌, Coded, ap, ap₂, by_em, refl, subst, sym, ◌*◌, ◌+◌, ◌-◌, ◌^◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, ⟦◌⟧, 𝟘, 𝟙
+from mathlib.RingTheory.Algebraic.Defs use IsAlgebraic
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌⨾◌
+mod Algebra where
+  pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra use adjoin, adjoin-le
+mod CharZero where
+  pub from mathlib.Algebra.CharP.Algebra.CharZero use of_Injective-algebra_map
+mod Irreducible where
+  pub from mathlib.FieldTheory.Separable.Irreducible use separable
+mod IsAlgebraic where
+  pub from mathlib.RingTheory.Algebraic.Basic.IsAlgebraic use inv
+  pub from mathlib.RingTheory.Algebraic.Integral.IsAlgebraic use add, is_integral, mul, neg
+mod IsConcreteLe where
+  pub from mathlib.Basic.SetLike.Basic.IsConcreteLe use le_iff
+mod Polynomial where
+  pub from mathlib.Algebra.Polynomial.Derivative.Polynomial use derivative·
+  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use aeval, aeval-C, aeval-X, aeval·
+  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use induction_on
+  pub from mathlib.Algebra.Polynomial.Derivative.Polynomial use derivative-C, derivative-X, derivative-add, derivative-mul, derivative·
+  pub from mathlib.FieldTheory.Separable.Polynomial use Separable
+  pub from mathlib.RingTheory.Adjoin.Polynomial.Basic.Polynomial use aeval-mem-adjoin-singleton
+  pub mod Separable where
+    pub from mathlib.FieldTheory.Separable.Polynomial.Separable use aeval-derivative-ne-zero
+mod RingHom where
+  pub from mathlib.RingTheory.SimpleRing.Basic.RingHom use injective
+mod Set where
+  pub from mathlib.Data.Set.Insert.Set use singleton-subset_iff
+mod SetLike where
+  pub from mathlib.Basic.SetLike.Basic.SetLike use mem-coe
+mod Subalgebra where
+  pub from mathlib.RingTheory.Algebraic.Integral.Subalgebra use algebraic_closure, mem-algebraic_closure
+
+-- body
+mod _ {ℓ κ} {N : Type ℓ} {L : Type κ} ⦃cN : Coded N⦄ ⦃cL : Coded L⦄ ⦃fN : Field N⦄ ⦃fL : Field L⦄ ⦃aL : Algebra N L⦄ ⦃zN : CharZero N⦄
+    (D : L → L) (add : (x y : L) → D (x + y) ≡ D x + D y) (mul : (x y : L) → D (x * y) ≡ x * D y + y * D x) (into : (n : N) → IsAlgebraic N (D (⟦ algebra_map N L ⟧ n))) where
+  Rule : L → N [X] → Type 0
+  Rule x P = IsAlgebraic N (D (Polynomial.aeval· x P) - Polynomial.aeval· x (Polynomial.derivative· P) * D x)
+
+  times_X : (x : L) → IsAlgebraic N x → (P : N [X]) → Rule x P → Rule x (P * 𝐗)
+  unfolding Rule
+  times_X x ax P h =
+      let ev = Polynomial.aeval {R = N} x in
+      let P' = Polynomial.derivative· P in
+      let u = ⟦ ev ⟧ P in let v = ⟦ ev ⟧ P' in let t = D x in let w = D u in
+      let l : ⟦ ev ⟧ (P * 𝐗) ≡ u * x = map-mul ev P 𝐗 ∙ ap (λ (z : L). u * z) (Polynomial.aeval-X x) in
+      let r : ⟦ ev ⟧ (Polynomial.derivative· (P * 𝐗)) ≡ v * x + u * 𝟙 =
+            ap ⟦ ev ⟧ (Polynomial.derivative-mul ∙ ap (λ (Q : N [X]). P' * 𝐗 + P * Q) Polynomial.derivative-X)
+            ∙ map-add ev (P' * 𝐗) (P * 𝟙) ∙ ap₂ (λ (a b : L). a + b) (map-mul ev P' 𝐗 ∙ ap (λ (z : L). v * z) (Polynomial.aeval-X x)) (map-mul ev P 𝟙 ∙ ap (λ (z : L). u * z) (map-one ev)) in
+      subst (λ (z : L). IsAlgebraic N z)
+        ((let q : (w - v * t) * x ≡ u * t + x * w - (v * x + u * 𝟙) * t = by_ring (reify terms) tt in q) ∙ sym (ap₂ (λ (a b : L). a - b * t) (ap D l ∙ mul u x) r))
+        (IsAlgebraic.mul h ax)
+
+  rule : (x : L) → IsAlgebraic N x → (P : N [X]) → Rule x P
+  unfolding Rule
+  rule x ax P =
+      let ev = Polynomial.aeval {R = N} x in
+      Polynomial.induction_on {motive = Rule x} P
+        (λ a. subst (λ (z : L). IsAlgebraic N z)
+          (let w = D (⟦ algebra_map N L ⟧ a) in let t = D x in
+            (let q : w ≡ w - 𝟘 * t = by_ring (reify terms) tt in q)
+            ∙ sym (ap₂ (λ (m n : L). m - n * t) (ap D (Polynomial.aeval-C x a)) (ap ⟦ ev ⟧ Polynomial.derivative-C ∙ map-zero ev)))
+          (into a))
+        (λ p q hp hq.
+          let t = D x in let a = D (⟦ ev ⟧ p) in let b = D (⟦ ev ⟧ q) in let u = ⟦ ev ⟧ (Polynomial.derivative· p) in let v = ⟦ ev ⟧ (Polynomial.derivative· q) in
+          subst (λ (z : L). IsAlgebraic N z)
+            ((let q : a - u * t + (b - v * t) ≡ a + b - (u + v) * t = by_ring (reify terms) tt in q)
+              ∙ sym (ap₂ (λ (m n : L). m - n * t) (ap D (map-add ev p q) ∙ add (⟦ ev ⟧ p) (⟦ ev ⟧ q)) (ap ⟦ ev ⟧ Polynomial.derivative-add ∙ map-add ev (Polynomial.derivative· p) (Polynomial.derivative· q))))
+            (IsAlgebraic.add hp hq))
+        (λ n a h. subst (Rule x) (mul_assoc (𝐂 a) (𝐗 ^ n) 𝐗 ∙ ap (λ (Q : N [X]). 𝐂 a * Q) (sym (pow-succ 𝐗 n))) (times_X x ax (𝐂 a * 𝐗 ^ n) h))
+
+  D_zero : D 𝟘 ≡ 𝟘
+  D_zero = let z = D 𝟘 in let e : z ≡ z + z = ap D (sym (add-zero 𝟘)) ∙ add 𝟘 𝟘 in let q : z ≡ 𝟘 = ring_using (in_ring L ⨾ e) (reify terms) found tt in q
+
+  pub derive_algebraic : (x : L) → IsAlgebraic N x → IsAlgebraic N (D x)
+  unfolding Rule
+  derive_algebraic x ax =
+      let instance zL : CharZero L = CharZero.of_Injective-algebra_map (RingHom.injective (algebra_map N L)) in
+      let P = minpoly N x in
+      let e : Polynomial.aeval· x P ≡ 𝟘 = minpoly-aeval N x in
+      let sep : Polynomial.Separable P = Irreducible.separable (minpoly-irreducible (IsAlgebraic.is_integral ax)) in
+      let v = Polynomial.aeval· x (Polynomial.derivative· P) in
+      let nv : v ≢ 𝟘 = Polynomial.Separable.aeval-derivative-ne-zero sep e in
+      let t = D x in
+      let S = Subalgebra.algebraic_closure N L in
+      let sub : Algebra.adjoin N ｛ x ｝ˢ ≤ S = Algebra.adjoin-le (Set.singleton-subset_iff.1 (SetLike.mem-coe.1 ((Subalgebra.mem-algebraic_closure N L).1 ax))) in
+      let ay : IsAlgebraic N v = (Subalgebra.mem-algebraic_closure N L).0 (IsConcreteLe.le_iff.0 sub v (Polynomial.aeval-mem-adjoin-singleton N x)) in
+      let h : IsAlgebraic N (𝟘 - v * t) = subst (λ (z : L). IsAlgebraic N (z - v * t)) (ap D e ∙ D_zero) (rule x ax P) in
+      subst (λ (z : L). IsAlgebraic N z) (let q : - (v ⁻¹ * (𝟘 - v * t)) ≡ t = field_simp (in_field L ⨾ nv) (reify terms) found tt in q) (IsAlgebraic.neg (IsAlgebraic.mul (IsAlgebraic.inv ay) h))

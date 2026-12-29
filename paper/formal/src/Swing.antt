@@ -1,0 +1,84 @@
+-- The crossing of two great circles, of which the second one turns about the axis: the arcs y₁ and y₂ from the nodes to the crossing as functions of the angle t, starting at x₁ and x₂.
+from crossings.Rotor use d_E₁, d_E₂, d_N
+unfoldable from crossings.Rotor use E₁, E₂, N
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use interval_integral-integral_same, ∫⟨◌⋯◌⟩
+from mathlib.Order.Defs.LinearOrder use le-max_right, max-eq_left
+from mathlib.Order.Defs.PartialOrder use lt_of_lt_of_le, ne_of_gt
+from mathlib.Prelude.Base use ap, max, ◌*◌, ◌+◌, ◌<◌, ◌⁻¹, ◌∙◌, ◌≡◌, ◌≤◌, ⟨◌⟩, 𝟘
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Search.Analysis use continuity
+from mathlib.Topology.Defs.Basic use Continuous
+mod Continuous where
+  pub from mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus.Continuous use integral-HasStrictDerivAt
+  pub from mathlib.Topology.Algebra.GroupWithZero.Continuous use inv₀
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use mul
+  pub from mathlib.Topology.Continuous.Continuous use iff_ContinuousAt
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use const-add
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, continuous_at
+mod HasStrictDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasStrictDerivAt use has_deriv_at
+
+-- body
+mod _ (S₁ C₁ S₂ C₂ c₀ q₀ n₀ x₁ x₂ : ℝ) where
+  unfoldable pub y₁ : ℝ → ℝ
+  y₁ t = x₁ + ∫⟨ 𝟘 ⋯ t ⟩ λ (u : ℝ). E₂ S₁ C₁ S₂ C₂ c₀ q₀ u * (max (N S₁ C₁ S₂ C₂ c₀ q₀ u) n₀) ⁻¹
+
+  unfoldable pub y₂ : ℝ → ℝ
+  y₂ t = x₂ + ∫⟨ 𝟘 ⋯ t ⟩ λ (u : ℝ). E₁ S₁ C₁ S₂ C₂ c₀ q₀ u * (max (N S₁ C₁ S₂ C₂ c₀ q₀ u) n₀) ⁻¹
+
+  -- the sine of the angle between the circles, whose value for t = 0 is ν₀
+  unfoldable pub ν : ℝ → ℝ → ℝ
+  ν ν₀ t = ν₀ * (√ (N S₁ C₁ S₂ C₂ c₀ q₀ 𝟘)) ⁻¹ * √ (N S₁ C₁ S₂ C₂ c₀ q₀ t)
+
+  mod _ (n0 : 𝟘 < n₀) where
+    c_N : Continuous (N S₁ C₁ S₂ C₂ c₀ q₀)
+    c_N = Continuous.iff_ContinuousAt.1 λ x. HasDerivAt.continuous_at (d_N S₁ C₁ S₂ C₂ c₀ q₀ x)
+
+    c_E₁ : Continuous (E₁ S₁ C₁ S₂ C₂ c₀ q₀)
+    c_E₁ = Continuous.iff_ContinuousAt.1 λ x. HasDerivAt.continuous_at (d_E₁ S₁ C₁ S₂ C₂ c₀ q₀ x)
+
+    c_E₂ : Continuous (E₂ S₁ C₁ S₂ C₂ c₀ q₀)
+    c_E₂ = Continuous.iff_ContinuousAt.1 λ x. HasDerivAt.continuous_at (d_E₂ S₁ C₁ S₂ C₂ c₀ q₀ x)
+
+    abbrev M : ℝ → ℝ
+    M u = max (N S₁ C₁ S₂ C₂ c₀ q₀ u) n₀
+
+    M0 : (u : ℝ) → M u ≢ 𝟘
+    M0 u = ne_of_gt (lt_of_lt_of_le n0 (le-max_right (N S₁ C₁ S₂ C₂ c₀ q₀ u) n₀))
+
+    c_M : Continuous M
+    c_M = search (c_N, continuity)
+
+    c_i : Continuous λ (u : ℝ). (M u) ⁻¹
+    c_i = Continuous.inv₀ c_M M0
+
+    mod _ {t : ℝ} (g : n₀ ≤ N S₁ C₁ S₂ C₂ c₀ q₀ t) where
+      Mt : M t ≡ N S₁ C₁ S₂ C₂ c₀ q₀ t
+      Mt = max-eq_left g
+
+      pub d_y₁ : HasDerivAt y₁ (E₂ S₁ C₁ S₂ C₂ c₀ q₀ t * (N S₁ C₁ S₂ C₂ c₀ q₀ t) ⁻¹) t
+      unfolding y₁
+      d_y₁ =
+          HasDerivAt.congr_deriv (HasDerivAt.const-add x₁ (HasStrictDerivAt.has_deriv_at (Continuous.integral-HasStrictDerivAt (Continuous.mul c_E₂ c_i) 𝟘 t)))
+            (ap (λ (x : ℝ). E₂ S₁ C₁ S₂ C₂ c₀ q₀ t * x ⁻¹) Mt)
+
+      pub d_y₂ : HasDerivAt y₂ (E₁ S₁ C₁ S₂ C₂ c₀ q₀ t * (N S₁ C₁ S₂ C₂ c₀ q₀ t) ⁻¹) t
+      unfolding y₂
+      d_y₂ =
+          HasDerivAt.congr_deriv (HasDerivAt.const-add x₂ (HasStrictDerivAt.has_deriv_at (Continuous.integral-HasStrictDerivAt (Continuous.mul c_E₁ c_i) 𝟘 t)))
+            (ap (λ (x : ℝ). E₁ S₁ C₁ S₂ C₂ c₀ q₀ t * x ⁻¹) Mt)
+
+    pub start₁ : y₁ 𝟘 ≡ x₁
+    unfolding y₁
+    start₁ = ap (λ (v : ℝ). x₁ + v) interval_integral-integral_same ∙ by_real tt (reify reals) tt
+
+    pub start₂ : y₂ 𝟘 ≡ x₂
+    unfolding y₂
+    start₂ = ap (λ (v : ℝ). x₂ + v) interval_integral-integral_same ∙ by_real tt (reify reals) tt

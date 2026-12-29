@@ -1,0 +1,119 @@
+-- The surface of Theorem 11 satisfies all conditions of Geom.
+from crossings.Chart use Curve
+from crossings.Choices use PoleDiscs, ZeroDiscs, pole_apart, pole_away, pole_disc_of, zero_alone
+from crossings.Compass use Four, another, gauge_pos, leave_pole, sigma_bound
+unfoldable from crossings.Compass use gauge
+from crossings.Connected use joined
+from crossings.Filled use cover
+from crossings.Geom use Geom, Hole, Pt
+unfoldable from crossings.Geom use Close
+from crossings.Infinity use Infinity, rate, ratio_pos
+unfoldable from crossings.Infinity use ratio
+from crossings.Model use Shape, one_ne, s_ne, ww_zero_ne
+from crossings.Sections use sol_agree, sol_close, sol_inside, sol_less, sol_shift, sol_start
+from crossings.Solutions use into, section_at
+unfoldable from crossings.Solutions use Solution, Surface
+from crossings.Zeros use ZeroPoint, zero_of, zeros_countable
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use mul-pos
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Countable.Defs use Countable
+from mathlib.Core.Prelude use infer_instance, （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Prelude.Base use -◌, Coded, ap, inl, inr, obtain₂, subst, sym, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌⊎◌, ⟨◌⟩, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, terms
+
+-- body
+pub countable_sum : {A B : Type 0} ⦃cA : Coded A⦄ ⦃cB : Coded B⦄ → Countable A → Countable B → Countable (A ⊎ B)
+countable_sum a b = let instance ia = a in let instance ib = b in infer_instance
+
+mod _ (M : Shape) (Z : ZeroDiscs M) (D : PoleDiscs M) (I : Infinity M) (w₀ : ℂ) (cw : Curve M (𝟘, w₀)) where
+  instance abbrev pub tip_coded : Coded I.Tip.carrier
+  tip_coded = I.Tip.coded
+
+  abbrev pub Holes : Type 0
+  Holes = ZeroPoint M ⊎ I.Tip.carrier
+
+  abbrev pub center : Holes → ℂ → Pt
+  center (inl i) = Z.χ i
+  center (inr i) = I.χ i
+
+  abbrev pub rise : Holes → ℂ → ℂ
+  rise (inl i) = Z.E i
+  rise (inr i) = I.E i
+
+  unfoldable pub start : Pt
+  start = (𝟘, w₀)
+
+  pub start_in : start ∈ Surface M
+  unfolding start
+  start_in =
+      into M (cw, ww_zero_ne M, (λ e. one_ne M ((let r = ↑ℂ M.ρ in let q : 𝟙 ≡ 𝟙 - r * 𝟘 = by_ring (reify terms) tt in q) ∙ e)),
+        (λ e. mul-ne-zero (s_ne M) (s_ne M) ((let s = ↑ℂ M.s in let k = ↑ℂ M.k in let q : s * s ≡ s * s + k * k * (𝟘 * 𝟘) = by_ring (reify terms) tt in q) ∙ e)))
+
+  pub hole_at : (i : Holes) → Hole (Surface M) (Solution M) (center i) (rise i)
+  hole_at (inl i) = Z.hole i
+  hole_at (inr i) = I.hole i
+
+  apart : (i : ZeroPoint M) (j : I.Tip.carrier) (x x' : ℂ) → ‖ x ‖ < 𝟙 → 𝟘 < ‖ x' ‖ → ‖ x' ‖ < 𝟙 → Z.χ i x ≡ I.χ j x' → ⊥
+  unfolding Close
+  apart i j x x' l x0' l' e =
+      let c = (Z.fits i).nearby x (by_real l (reify reals) tt) in let d = (Z.lone i).1 in
+      I.far j x' x0' l' i.0 (zero_of M i).1 (subst (Close 𝟙 i.0) e (by_real （ c.0 ， d ） (reify reals) tt, by_real （ c.1 ， d ） (reify reals) tt))
+
+  pub alone : (i j : Holes) (x x' : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < 𝟙 → 𝟘 < ‖ x' ‖ → ‖ x' ‖ < 𝟙 → center i x ≡ center j x' → i ≡ j × x ≡ x'
+  alone (inl i) (inl j) x x' x0 l x0' l' e = let k = zero_alone M Z i j x x' (by_real l (reify reals) tt) (by_real l' (reify reals) tt) e in (ap inl k.0, k.1)
+  alone (inr i) (inr j) x x' x0 l x0' l' e = let k = I.alone i j x x' x0 l x0' l' e in (ap inr k.0, k.1)
+  alone (inl i) (inr j) x x' x0 l x0' l' e = absurd (apart i j x x' l x0' l' e)
+  alone (inr i) (inl j) x x' x0 l x0' l' e = absurd (apart j i x' x l' x0 l (sym e))
+
+  unfoldable pub geom : Geom
+  unfolding start
+  geom = record {
+    Y = Surface M;
+    Sec = Solution M;
+    starts = sol_start M;
+    inside = sol_inside M;
+    close = sol_close M;
+    shift = sol_shift M;
+    less = sol_less M;
+    agree = sol_agree M;
+    box = λ y m. obtain₂ (section_at M y m) λ ε f h. ∣ (ε, ∣ (f, (h.0, h.1, h.2)) ∣₁) ∣₁;
+    base = start;
+    based = start_in;
+    joined = λ R r keep. joined M R keep w₀ cw r;
+    Pole = ⟨ Four ⟩;
+    Ψ = D.Ψ;
+    s = rate M;
+    disc = pole_disc_of M D;
+    apart = λ P P' x x' _ l _ l' e. pole_apart M D P P' x x' l l' e;
+    away = pole_away M D;
+    End = I.End;
+    Ω = I.Ω;
+    e = I.e;
+    end = I.end;
+    Gap = ⟨ Holes ⟩;
+    few = countable_sum (zeros_countable M) I.tips;
+    χ = center;
+    E = rise;
+    hole = hole_at;
+    alone = alone;
+    cover = λ Q mono hy hi hp he. cover M Z D I Q mono hy (λ i. hi (inl i)) (λ i. hi (inr i)) hp he;
+    bound = ∣ (gauge (ratio M) (ratio_pos M) * ratio M + gauge (ratio M) (ratio_pos M), (by_real （ gauge_pos (ratio M) (ratio_pos M) ， mul-pos (gauge_pos (ratio M) (ratio_pos M)) (ratio_pos M) ） (reify reals) tt, sigma_bound (ratio M) (ratio_pos M))) ∣₁;
+    leave = leave_pole (ratio M) (ratio_pos M);
+    leave_end = I.choice.leave_end;
+    q = I.choice.q;
+    r = I.choice.r;
+    differ = I.choice.differ;
+    leave_both = I.choice.leave_both;
+    leave_both_end = I.choice.leave_both_end;
+    deeper = I.choice.deeper;
+    turn_q = I.choice.turn_q;
+    turn_r = I.choice.turn_r;
+    third = λ P. another P I.choice.q;
+    third' = λ P. another P I.choice.r;
+  }

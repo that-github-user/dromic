@@ -1,0 +1,162 @@
+-- The discs at the poles D = s² + k² c² = 0.
+from crossings.Chart use Chart, Curve, by_c
+from crossings.Crithole use Fits, chart_near, plain_eq, scaled
+unfoldable from crossings.Crithole use plain
+from crossings.Geom use Disc, Pt
+unfoldable from crossings.Geom use Close
+from crossings.Holes use first_order
+from crossings.Invert use near_deriv
+from crossings.Model use Shape, bb, bb_deriv, dd, k_ne, qq', s_ne, two_ne, ww, ww_deriv
+from crossings.Poles use disc_of, straighten
+from crossings.Solutions use Moves, chart_moves, coordinate_speed, density, factor, grab_near, nonzero_near, out_of
+unfoldable from crossings.Solutions use Solution, Surface
+from crossings.Special use punctured_regular
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero
+from mathlib.Algebra.GroupWithZero.NeZero use inv-ne-zero
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos, mul-pos
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Calculus.FDeriv.Defs use DifferentiableAt
+from mathlib.Analysis.Normed.Group.Basic use norm-pos_iff, norm-zero
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, by_em, min, obtain, obtain₂, subst, suppose_not, sym, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌⁻¹, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, field_simp, found, in_field, terms, ◌✕◌, ◌⨾◌
+mod DifferentiableAt where
+  pub from mathlib.Analysis.Calculus.FDeriv.Add.DifferentiableAt use neg
+  pub from mathlib.Analysis.Calculus.FDeriv.Mul.DifferentiableAt use const-mul, mul
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use const-add
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use differentiable_at, id
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Inv.HasDerivAt use inv
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, mul
+
+-- body
+pub close_of : {η : ℝ} {a b : Pt} → ‖ b.0 - a.0 ‖ < η → ‖ b.1 - a.1 ‖ < η → Close η a b
+unfolding Close
+close_of u v = (u, v)
+
+mod _ (M : Shape) where
+  -- What is known of a disc at a pole p.
+  pub record Pole (p : Pt) (d : ℝ) (σ : ℂ) (Ψ : ℂ → Pt) : Type 0 where
+    pub disc : Disc (Surface M) (Solution M) Ψ σ
+    pub fits : Fits M p d Ψ
+    pub middle : Ψ 𝟘 ≡ p
+    pub smooth : (x : ℂ) → ‖ x ‖ < # 2 → (η : ℝ) → 𝟘 < η → ∃ λ (δ : ℝ). 𝟘 < δ × ((y : ℂ) → ‖ y - x ‖ < δ → Close η (Ψ x) (Ψ y))
+    pub scale : ℝ
+    pub scale0 : 𝟘 < scale
+    pub first : (c : ℝ) → 𝟘 < c → ∃ λ (δ : ℝ). 𝟘 < δ × ((x : ℂ) → ‖ x ‖ < δ → ‖ (Ψ x).0 - p.0 - ↑ℂ scale * x ‖ ≤ c * ‖ x ‖)
+
+  dd_shift : (c₀ x : ℂ) → dd M c₀ ≡ 𝟘 → dd M (c₀ + x) ≡ ↑ℂ M.k * ↑ℂ M.k * (# 2 * c₀ + x) * x
+  dd_shift c₀ x h =
+      (let s = ↑ℂ M.s in let k = ↑ℂ M.k in let q : s * s + k * k * ((c₀ + x) * (c₀ + x)) ≡ s * s + k * k * (c₀ * c₀) + k * k * (# 2 * c₀ + x) * x = by_ring (reify terms) tt in q)
+      ∙ ap (λ (z : ℂ). z + ↑ℂ M.k * ↑ℂ M.k * (# 2 * c₀ + x) * x) h ∙ (let u = ↑ℂ M.k * ↑ℂ M.k * (# 2 * c₀ + x) * x in let q : 𝟘 + u ≡ u = by_ring (reify terms) tt in q)
+
+  pub dd_root_ne : (c₀ : ℂ) → dd M c₀ ≡ 𝟘 → c₀ ≢ 𝟘
+  dd_root_ne c₀ h e = mul-ne-zero (s_ne M) (s_ne M) ((let s = ↑ℂ M.s in let k = ↑ℂ M.k in let q : s * s ≡ s * s + k * k * (𝟘 * 𝟘) = by_ring (reify terms) tt in q) ∙ ap (dd M) (sym e) ∙ h)
+
+  pub ww_at_pole : (c₀ : ℂ) → dd M c₀ ≡ 𝟘 → ww M c₀ ≡ 𝟙
+  ww_at_pole c₀ h = ap (λ (z : ℂ). 𝟙 - ↑ℂ M.E * z) h ∙ (let e = ↑ℂ M.E in let q : 𝟙 - e * 𝟘 ≡ 𝟙 = by_ring (reify terms) tt in q)
+
+  -- The residue: R(x) / x is the density of dξ.
+  residue : {p : Pt} → Chart M p → ℂ → ℂ
+  residue {p} C x = - (C.μ x * (# 2 * ↑ℂ M.s * ww M (C.χ x).0 * bb M (C.χ x).0)) * (↑ℂ M.k * ↑ℂ M.k * (# 2 * p.0 + x)) ⁻¹
+
+  first_coordinate : {p : Pt} (C : Chart M p) → C.a ≡ 𝟙 → C.b ≡ 𝟘 → (x : ℂ) → ‖ x ‖ < C.r → (C.χ x).0 ≡ p.0 + x
+  first_coordinate {p} C ha hb x l =
+      (let u = (C.χ x).0 in let v = (C.χ x).1 in let c = p.0 in let w = p.1 in let q : u ≡ c + (𝟙 * (u - c) + 𝟘 * (v - w)) = by_ring (reify terms) tt in q)
+      ∙ ap₂ (λ (a b : ℂ). p.0 + (a * ((C.χ x).0 - p.0) + b * ((C.χ x).1 - p.1))) (sym ha) (sym hb) ∙ ap (λ (z : ℂ). p.0 + z) (C.coord x l)
+
+  pub pole_disc : (p : Pt) (σ : ℂ) → Curve M p → dd M p.0 ≡ 𝟘 → p.1 ≢ 𝟘 → bb M p.0 ≢ 𝟘 → σ * (↑ℂ M.s * bb M p.0) ≡ - (p.1 * (↑ℂ M.k * ↑ℂ M.k * (# 2 * p.0))) → (d : ℝ) → 𝟘 < d
+      → ∃ λ (Ψ : ℂ → Pt). Pole p d σ Ψ
+  unfolding residue plain
+  pole_disc p σ cp d0 nv nb hσ d dp =
+      let nc = dd_root_ne p.0 d0 in
+      let kk : ↑ℂ M.k * ↑ℂ M.k ≢ 𝟘 = mul-ne-zero (k_ne M) (k_ne M) in
+      let nσ : σ ≢ 𝟘 = λ e. mul-ne-zero nv (mul-ne-zero kk (mul-ne-zero (two_ne M) nc))
+            ((let u = p.1 * (↑ℂ M.k * ↑ℂ M.k * (# 2 * p.0)) in let q : u ≡ - - u = by_ring (reify terms) tt in q) ∙ ap (λ (z : ℂ). - z) (sym hσ ∙ ap (λ (z : ℂ). z * (↑ℂ M.s * bb M p.0)) e ∙ (let u = ↑ℂ M.s * bb M p.0 in let q : 𝟘 * u ≡ 𝟘 = by_ring (reify terms) tt in q)) ∙ (let q : - 𝟘 ≡ 𝟘 {α = ℂ} = by_ring (reify terms) tt in q)) in
+      let min₀ : (x : ℂ) → ‖ x - 𝟘 ‖ ≡ ‖ x ‖ = λ x. ap (λ (z : ℂ). ‖ z ‖) (let q : x - 𝟘 ≡ x = by_ring (reify terms) tt in q) in
+      obtain (by_c M p cp nv) λ C ab. obtain (punctured_regular M cp C) λ r₁ h₁.
+        let Q : ℂ → ℂ = λ x. ↑ℂ M.k * ↑ℂ M.k * (# 2 * p.0 + x) in
+        let dQ : (x : ℂ) → HasDerivAt Q (↑ℂ M.k * ↑ℂ M.k * 𝟙) x = λ x. HasDerivAt.const-mul (↑ℂ M.k * ↑ℂ M.k) (HasDerivAt.const-add (# 2 * p.0) (HasDerivAt.id x)) in
+        let nQ : Q 𝟘 ≢ 𝟘 = λ e. mul-ne-zero kk (mul-ne-zero (two_ne M) nc) ((let a = ↑ℂ M.k * ↑ℂ M.k in let b = p.0 in let q : a * (# 2 * b) ≡ a * (# 2 * b + 𝟘) = by_ring (reify terms) tt in q) ∙ e) in
+        obtain (nonzero_near (dQ 𝟘) nQ) λ r₂ h₂.
+          let r = min r₁ r₂ in
+          let r0 : 𝟘 < r = by_real （ h₁.0 ， h₂.0 ） (reify reals) tt in
+          let rC : r ≤ C.r = by_real h₁.1 (reify reals) tt in
+          let z0 : ‖ 𝟘 {α = ℂ} ‖ < C.r = by_real （ norm-zero {E = ℂ} ， C.r0 ） (reify reals) tt in
+          let R = residue C in
+          let dR : (x : ℂ) → ‖ x ‖ < r → DifferentiableAt ℂ R x = λ x l.
+                let l' : ‖ x ‖ < C.r = by_real （ l ， rC ） (reify reals) tt in
+                let c = C.move₀ x l' in
+                let dw = HasDerivAt.comp x (ww_deriv M (C.χ x).0) c in let db = HasDerivAt.comp x (bb_deriv M (C.χ x).0) c in
+                DifferentiableAt.mul (DifferentiableAt.neg (DifferentiableAt.mul (C.speed x l').1 (HasDerivAt.differentiable_at (HasDerivAt.mul (HasDerivAt.const-mul (# 2 * ↑ℂ M.s) dw) db))))
+                  (HasDerivAt.differentiable_at (HasDerivAt.inv (dQ x) (h₂.1 x (by_real （ l ， min₀ x ） (reify reals) tt)))) in
+          let same : (x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < r → density M C x ≡ R x * x ⁻¹ = λ x x0 l.
+                let l' : ‖ x ‖ < C.r = by_real （ l ， rC ） (reify reals) tt in
+                plain_eq M C x (h₁.2 x x0 (by_real l (reify reals) tt))
+                ∙ ap (λ (z : ℂ). - (C.μ x * (# 2 * ↑ℂ M.s * ww M (C.χ x).0 * bb M (C.χ x).0)) * z ⁻¹) (ap (dd M) (first_coordinate C ab.0 ab.1 x l') ∙ dd_shift p.0 x d0)
+                ∙ (let A = C.μ x * (# 2 * ↑ℂ M.s * ww M (C.χ x).0 * bb M (C.χ x).0) in let B = Q x in let nB : B ≢ 𝟘 = h₂.1 x (by_real （ l ， min₀ x ） (reify reals) tt) in let nx : x ≢ 𝟘 = norm-pos_iff.0 x0 in
+                    let q : - A * (B * x) ⁻¹ ≡ - A * B ⁻¹ * x ⁻¹ = field_simp (in_field ℂ ⨾ nB ⨾ nx) (reify terms) found tt in q) in
+          let mv : (x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < r → Moves M C.χ (λ x. R x * x ⁻¹) x = λ x x0 l.
+                subst (λ (F : ℂ). C.χ x ∈ Surface M × HasDerivAt (λ z. (C.χ z).0) (F * (factor M (C.χ x) * (# 2 * (C.χ x).1))) x × HasDerivAt (λ z. (C.χ z).1) (F * (factor M (C.χ x) * qq' M (C.χ x).0)) x) (same x x0 l)
+                  (chart_moves M C x (by_real （ l ， rC ） (reify reals) tt) (h₁.2 x x0 (by_real l (reify reals) tt))).0 in
+          let A0 : σ * R 𝟘 ≡ 𝟙 =
+                ap (λ (o : Pt). σ * (- (C.μ 𝟘 * (# 2 * ↑ℂ M.s * ww M o.0 * bb M o.0)) * (↑ℂ M.k * ↑ℂ M.k * (# 2 * p.0 + 𝟘)) ⁻¹)) C.center
+                ∙ ap (λ (w : ℂ). σ * (- (C.μ 𝟘 * (# 2 * ↑ℂ M.s * w * bb M p.0)) * (↑ℂ M.k * ↑ℂ M.k * (# 2 * p.0 + 𝟘)) ⁻¹)) (ww_at_pole p.0 d0)
+                ∙ (let m = C.μ 𝟘 in let s = ↑ℂ M.s in let b = bb M p.0 in let B = (↑ℂ M.k * ↑ℂ M.k * (# 2 * p.0 + 𝟘)) ⁻¹ in let q : σ * (- (m * (# 2 * s * 𝟙 * b)) * B) ≡ - (m * # 2) * (σ * (s * b)) * B = by_ring (reify terms) tt in q)
+                ∙ ap (λ (z : ℂ). - (C.μ 𝟘 * # 2) * z * (↑ℂ M.k * ↑ℂ M.k * (# 2 * p.0 + 𝟘)) ⁻¹) hσ
+                ∙ (let m = C.μ 𝟘 in let v = p.1 in let k = ↑ℂ M.k in let c = p.0 in let nk : k ≢ 𝟘 = k_ne M in let nc' : c ≢ 𝟘 = nc in let n2 = two_ne M in let B = (k * k * (# 2 * c + 𝟘)) ⁻¹ in
+                    let e : B ≡ (k * k * (# 2 * c)) ⁻¹ = ap (λ (z : ℂ). (k * k * z) ⁻¹) (let q : # 2 * c + 𝟘 ≡ # 2 * c = by_ring (reify terms) tt in q) in
+                    ap (λ (z : ℂ). - (m * # 2) * - (v * (k * k * (# 2 * c))) * z) e ∙ (let q : - (m * # 2) * - (v * (k * k * (# 2 * c))) * (k * k * (# 2 * c)) ⁻¹ ≡ m * (𝟙 * (# 2 * v) + 𝟘 * qq' M c) = (let y = qq' M c in let q : - (m * # 2) * - (v * (k * k * (# 2 * c))) * (k * k * (# 2 * c)) ⁻¹ ≡ m * (𝟙 * (# 2 * v) + 𝟘 * y) = field_simp (in_field ℂ ⨾ nk ⨾ nc' ⨾ n2) (reify terms) found tt in q) in q))
+                ∙ ap (λ (o : Pt). C.μ 𝟘 * (𝟙 * (# 2 * o.1) + 𝟘 * qq' M o.0)) (sym C.center) ∙ ap₂ (λ (a b : ℂ). C.μ 𝟘 * (a * (# 2 * (C.χ 𝟘).1) + b * qq' M (C.χ 𝟘).0)) (sym ab.0) (sym ab.1) ∙ coordinate_speed M C 𝟘 z0 in
+          obtain₂ (straighten (λ x. σ * R x) r r0 (λ x l. DifferentiableAt.const-mul (dR x l) σ) A0) λ ε θ S. obtain (chart_near M C d dp) λ r₃ h₃. obtain (near_deriv S.4 r₃ h₃.0) λ r₄ h₄.
+            let κ = min ε r₄ / # 4 in
+            let k0 : 𝟘 < κ = by_real （ S.0 ， h₄.0 ） (reify reals) tt in
+            let nκ : ↑ℂ κ ≢ 𝟘 = λ e. ne_of_gt k0 (ap (λ (z : ℂ). z.re) e) in
+            let small : (x : ℂ) → ‖ x ‖ < # 2 → ‖ ↑ℂ κ * x ‖ < min ε r₄ = λ x l. by_real （ scaled M κ k0 x ， k0 ✕ (let j : 𝟘 < # 2 - ‖ x ‖ = by_real l (reify reals) tt in j) ， S.0 ， h₄.0 ） (reify reals) tt in
+            let inε : (x : ℂ) → ‖ x ‖ < # 2 → ‖ ↑ℂ κ * x ‖ < ε = λ x l. by_real (small x l) (reify reals) tt in
+            let θr : (x : ℂ) → ‖ x ‖ < # 2 → ‖ θ (↑ℂ κ * x) ‖ < C.r = λ x l. by_real （ (S.2 (↑ℂ κ * x) (inε x l)).0 ， rC ） (reify reals) tt in
+            let θd : (t : ℂ) → ‖ t ‖ < ε → ∃ λ (θ' : ℂ). HasDerivAt θ θ' t = λ t l. by_em (t ≡ 𝟘) (λ e. ∣ (𝟙, subst (HasDerivAt θ 𝟙) (sym e) S.4) ∣₁) (λ n. ∣ (_, (S.2 t l).3 n) ∣₁) in
+            let Ψ : ℂ → Pt = λ x. C.χ (θ (↑ℂ κ * x)) in
+            let cancel : (x x' : ℂ) → ↑ℂ κ * x ≡ ↑ℂ κ * x' → x ≡ x' = λ x x' t.
+                  (let k = ↑ℂ κ in let nk : k ≢ 𝟘 = nκ in let q : x ≡ k ⁻¹ * (k * x) = field_simp (in_field ℂ ⨾ nk) (reify terms) found tt in q) ∙ ap (λ (z : ℂ). (↑ℂ κ) ⁻¹ * z) t ∙ (let k = ↑ℂ κ in let nk : k ≢ 𝟘 = nκ in let q : k ⁻¹ * (k * x') ≡ x' = field_simp (in_field ℂ ⨾ nk) (reify terms) found tt in q) in
+            let coord : (x : ℂ) → ‖ x ‖ < # 2 → C.a * ((Ψ x).0 - p.0) + C.b * ((Ψ x).1 - p.1) ≡ θ (↑ℂ κ * x) = λ x l. C.coord (θ (↑ℂ κ * x)) (θr x l) in
+            ∣ (Ψ, record {
+              disc = disc_of M C.χ R r σ nσ mv ε θ (λ t l. let v = S.2 t l in (v.0, v.1, v.2, v.3)) κ k0 (by_real （ S.0 ， h₄.0 ） (reify reals) tt);
+              fits = record {
+                nearby = λ x l. h₃.1 (θ (↑ℂ κ * x)) (by_real （ h₄.1 (↑ℂ κ * x) (by_real （ small x l ， min₀ (↑ℂ κ * x) ） (reify reals) tt) ， ap (λ (z : ℂ). ‖ θ (↑ℂ κ * x) - z ‖) S.1 ， min₀ (θ (↑ℂ κ * x)) ） (reify reals) tt);
+                inject = λ x x' l l' e. cancel x x' (S.3 (↑ℂ κ * x) (↑ℂ κ * x') (inε x l) (inε x' l') (sym (coord x l) ∙ ap (λ (o : Pt). C.a * (o.0 - p.0) + C.b * (o.1 - p.1)) e ∙ coord x' l'));
+                takes = λ η e0. obtain (S.5 (κ * η) (mul-pos k0 e0)) λ δ₁ g₁. obtain (grab_near M C δ₁ g₁.0) λ δ g.
+                      ∣ (δ, (g.0, λ z mz c.
+                          let v = g.1 z (out_of M mz).0 c in
+                          let y = C.a * (z.0 - p.0) + C.b * (z.1 - p.1) in
+                          obtain (g₁.1 y v.0) λ t ht.
+                            let x = (↑ℂ κ) ⁻¹ * t in
+                            let back : ↑ℂ κ * x ≡ t = (let k = ↑ℂ κ in let nk : k ≢ 𝟘 = nκ in let q : k * (k ⁻¹ * t) ≡ t = field_simp (in_field ℂ ⨾ nk) (reify terms) found tt in q) in
+                            let nt : t ≢ 𝟘 = λ e. (out_of M mz).3 (ap (λ (o : Pt). dd M o.0) (sym v.1 ∙ ap C.χ (sym ht.2 ∙ ap θ e ∙ S.1) ∙ C.center) ∙ d0) in
+                            let nx : x ≢ 𝟘 = mul-ne-zero (inv-ne-zero nκ) nt in
+                            ∣ (x, (norm-pos_iff.1 nx, suppose_not (λ n. by_real （ ht.0 ， ap (λ (z : ℂ). ‖ z ‖) back ， scaled M κ k0 x ， k0 ✕ (let j : 𝟘 ≤ ‖ x ‖ - η = by_real n (reify reals) tt in j) ） (reify reals) tt), ap (λ (z : ℂ). C.χ (θ z)) back ∙ ap C.χ ht.2 ∙ v.1)) ∣₁)) ∣₁ };
+              middle = ap (λ (z : ℂ). C.χ (θ z)) (let k = ↑ℂ κ in let q : k * 𝟘 ≡ 𝟘 = by_ring (reify terms) tt in q) ∙ ap C.χ S.1 ∙ C.center;
+              smooth = λ x l η e0. obtain (θd (↑ℂ κ * x) (inε x l)) λ θ' dθ.
+                    let g = HasDerivAt.comp x dθ (HasDerivAt.const-mul (↑ℂ κ) (HasDerivAt.id x)) in
+                    obtain (near_deriv (HasDerivAt.comp x (C.move₀ (θ (↑ℂ κ * x)) (θr x l)) g) η e0) λ δ₁ g₁. obtain (near_deriv (HasDerivAt.comp x (C.move₁ (θ (↑ℂ κ * x)) (θr x l)) g) η e0) λ δ₂ g₂.
+                      ∣ (min δ₁ δ₂, (by_real （ g₁.0 ， g₂.0 ） (reify reals) tt, λ y m. close_of (g₁.1 y (by_real m (reify reals) tt)) (g₂.1 y (by_real m (reify reals) tt)))) ∣₁;
+              scale = κ; scale0 = k0;
+              first = λ c c0. obtain (first_order S.4 (c / κ) (div-pos c0 k0)) λ δ g.
+                    ∣ (min (# 2) (δ / κ), (by_real (div-pos g.0 k0) (reify reals) tt, λ x l.
+                        let t = ↑ℂ κ * x in
+                        let x2 : ‖ x ‖ < # 2 = by_real l (reify reals) tt in
+                        let lt : ‖ t - 𝟘 ‖ < δ = by_real （ min₀ t ， scaled M κ k0 x ， (let q : δ / κ * κ ≡ δ = field_simp (in_field ℝ ⨾ ne_of_gt k0) (reify terms) found tt in q) ， (let j : 𝟘 < δ / κ - ‖ x ‖ = by_real l (reify reals) tt in j) ✕ k0 ） (reify reals) tt in
+                        let e : (Ψ x).0 - p.0 - t ≡ θ t - θ 𝟘 - (t - 𝟘) * 𝟙 =
+                              ap (λ (z : ℂ). z - p.0 - t) (first_coordinate C ab.0 ab.1 (θ t) (θr x x2)) ∙ (let u = θ t in let c = p.0 in let q : c + u - c - t ≡ u - 𝟘 - (t - 𝟘) * 𝟙 = by_ring (reify terms) tt in q) ∙ ap (λ (z : ℂ). θ t - z - (t - 𝟘) * 𝟙) (sym S.1) in
+                        by_real （ g.1 t lt ， ap (λ (z : ℂ). ‖ z ‖) e ， ap (λ (z : ℝ). c / κ * z) (min₀ t ∙ scaled M κ k0 x) ， (let y = ‖ x ‖ in let q : c / κ * (κ * y) ≡ c * y = field_simp (in_field ℝ ⨾ ne_of_gt k0) (reify terms) found tt in q) ） (reify reals) tt)) ∣₁ }) ∣₁

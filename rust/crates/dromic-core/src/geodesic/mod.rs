@@ -1,4 +1,8 @@
-//! Pure-Rust Karney (2013) order-6 geodesic engine (WGS84 & arbitrary ellipsoids).
+//! Pure-Rust geodesic engine (WGS84 & arbitrary ellipsoids).
+//!
+//! On WGS84 and all other ellipsoids with `0 < f <= 1/290` the inverse problem is solved without
+//! iteration (`inverse_samples`). The direct problem, the geodesic lines, and the inverse problem
+//! for all other flattenings follow Karney (2013) with his series of order 6.
 //!
 //! 100% safe Rust (`#![deny(unsafe_code)]`), `#![no_std]` + `libm` compatible.
 //!
@@ -14,6 +18,9 @@
 
 pub mod batch;
 pub mod constants;
+pub(crate) mod direct_sample;
+pub mod direct_slopes;
+pub(crate) mod inverse_samples;
 pub mod line;
 pub mod matrix;
 pub mod polygon;

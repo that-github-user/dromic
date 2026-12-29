@@ -1,0 +1,97 @@
+-- Theorem 37 (c): for every crossing there are points of the equator from which the first sample is good.
+from crossings.Crosspair use Equator, Level, height, north₁, north₂
+unfoldable from crossings.Crosspair use angle, gap, kappa, qual
+from crossings.Fromnode use ends, nodes_angle
+from crossings.Meeting use Meeting, c₀, d0, d₀, is_c
+unfoldable from crossings.Rotor use c
+from crossings.Samecircle use lon_minus, mirror, same_circle
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_of_nonneg, abs_of_nonpos, ∣◌∣
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use le_total, lt-or-ge
+from mathlib.Order.Defs.PartialOrder use le_refl
+from mathlib.Prelude.Base use -◌, ap, ap₂, obtain, or_elim, subst, sym, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use ◌✕◌
+from std.Path use subst₂
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cos-neg, sin, sin-neg
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use cos-pi-sub, sin-pi-sub
+
+-- body
+pub not_zero : {α β z₁ z₂ : ℝ} → angle α β z₁ z₂ ≢ 𝟘 → Real.sin α * (Real.cos β * Real.cos z₂) - Real.sin β * (Real.cos α * Real.cos z₁) ≢ 𝟘
+not_zero {α} {β} {z₁} {z₂} a e = a (unfold angle in (ap (λ (x : ℝ). x / (𝟙 - height α β z₁ z₂ * height α β z₁ z₂)) e ∙ by_real tt (reify reals) tt))
+
+-- the crossing as a record
+abbrev pub made : {α β z₁ z₂ : ℝ} → Real.sin α ≢ 𝟘 → Real.sin β ≢ 𝟘 → Level α β z₁ z₂ → angle α β z₁ z₂ ≢ 𝟘 → Meeting
+made {α} {β} {z₁} {z₂} n₁ n₂ l a = record { α₁ = α; α₂ = β; x₁ = z₁; x₂ = z₂; n₁ = n₁; n₂ = n₂; same = l; apart = not_zero a }
+
+mod _ {f : ℝ} (f0 : 𝟘 ≤ f) (f1 : f ≤ 𝟙 / # 290) where
+  -- The cosine of the angle between the curves is not negative.
+  forward : {α β z₁ z₂ : ℝ} → Real.sin α ≢ 𝟘 → Real.sin β ≢ 𝟘 → 𝟘 < Real.cos α → 𝟘 < Real.cos β → Level α β z₁ z₂ → angle α β z₁ z₂ ≢ 𝟘
+      → 𝟘 ≤ Real.sin α * Real.sin β + north₁ α β z₁ z₂ * north₂ α β z₁ z₂ → ∃ λ (k₁ : ℝ). ∃ λ (k₂ : ℝ). Equator α β f z₁ z₂ k₁ k₂
+  forward {α} {β} {z₁} {z₂} n₁ n₂ p₁ p₂ l a c =
+      let M = made n₁ n₂ l a in
+      let c0 : 𝟘 ≤ c₀ M =
+            let e : c₀ M * d₀ M ≡ Real.sin α * Real.sin β + north₁ α β z₁ z₂ * north₂ α β z₁ z₂ = is_c M in
+            or_elim (lt-or-ge (c₀ M) 𝟘)
+              (λ h. by_real （ e ， c ， (let u : 𝟘 < - c₀ M = by_real h (reify reals) tt in u) ✕ d0 M ） (reify reals) tt) (λ h. h) in
+      let Δ = ((Real.sin α - Real.sin β) * (Real.sin α - Real.sin β) + (Real.cos α - Real.cos β) * (Real.cos α - Real.cos β)) / # 2 in
+      or_elim (lt-or-ge 𝟘 Δ)
+        (λ d.
+          obtain (nodes_angle M p₁ p₂) λ τ h.
+            or_elim (le_total 𝟘 τ)
+              (λ t.
+                let i : (s : ℝ) → - τ ≤ s → s ≤ 𝟘 → ∣ τ + s ∣ ≤ ∣ τ ∣ = λ s u v. by_real （ abs_of_nonneg t ， u ， v ） (reify reals) tt in
+                ∣ (_, ∣ (_, ends M p₁ p₂ h.1 h.2 c0 h.0 d (by_real t (reify reals) tt) (le_refl 𝟘) i (le_refl (- τ)) (by_real t (reify reals) tt) f0 f1) ∣₁) ∣₁)
+              (λ t.
+                let i : (s : ℝ) → 𝟘 ≤ s → s ≤ - τ → ∣ τ + s ∣ ≤ ∣ τ ∣ = λ s u v. by_real （ abs_of_nonpos t ， u ， v ） (reify reals) tt in
+                ∣ (_, ∣ (_, ends M p₁ p₂ h.1 h.2 c0 h.0 d (le_refl 𝟘) (by_real t (reify reals) tt) i (by_real t (reify reals) tt) (le_refl (- τ)) f0 f1) ∣₁) ∣₁))
+        (λ d.
+          let x = Real.sin α - Real.sin β in let y = Real.cos α - Real.cos β in
+          let x0 : x ≡ 𝟘 = by_real （ d ， (let u : 𝟘 ≤ x * x = by_real tt (reify reals) tt in u) ， (let u : 𝟘 ≤ y * y = by_real tt (reify reals) tt in u) ） (reify reals) tt in
+          let y0 : y ≡ 𝟘 = by_real （ d ， (let u : 𝟘 ≤ x * x = by_real tt (reify reals) tt in u) ， (let u : 𝟘 ≤ y * y = by_real tt (reify reals) tt in u) ） (reify reals) tt in
+          same_circle n₁ p₁ (by_real x0 (reify reals) tt) (by_real y0 (reify reals) tt) l a c f0 f1)
+
+  -- If the cosine is negative, the second curve is followed in the other direction.
+  pub from_equator : {α β z₁ z₂ : ℝ} → Real.sin α ≢ 𝟘 → Real.sin β ≢ 𝟘 → 𝟘 < Real.cos α → 𝟘 < Real.cos β → Level α β z₁ z₂ → angle α β z₁ z₂ ≢ 𝟘
+      → ∃ λ (k₁ : ℝ). ∃ λ (k₂ : ℝ). Equator α β f z₁ z₂ k₁ k₂
+  from_equator {α} {β} {z₁} {z₂} n₁ n₂ p₁ p₂ l a =
+      let γ = - β in let y = π - z₂ in
+      let sγ : Real.sin γ ≡ - Real.sin β = Real.sin-neg β in let cγ : Real.cos γ ≡ Real.cos β = Real.cos-neg β in
+      let sy : Real.sin y ≡ Real.sin z₂ = Real.sin-pi-sub z₂ in let cy : Real.cos y ≡ - Real.cos z₂ = Real.cos-pi-sub z₂ in
+      or_elim (le_total 𝟘 (Real.sin α * Real.sin β + north₁ α β z₁ z₂ * north₂ α β z₁ z₂))
+        (λ c. forward n₁ n₂ p₁ p₂ l a c)
+        (λ c.
+          let m₂ : Real.sin γ ≢ 𝟘 = λ e. n₂ (by_real （ e ， sγ ） (reify reals) tt) in
+          let r₂ : 𝟘 < Real.cos γ = subst (λ (x : ℝ). 𝟘 < x) (sym cγ) p₂ in
+          let l' : Level α γ z₁ y = l ∙ sym (ap₂ (λ (u v : ℝ). u * v) cγ sy) in
+          let g₂ : north₂ α γ z₁ y ≡ - north₂ α β z₁ z₂ = ap₂ (λ (u v : ℝ). u * v) cγ cy ∙ by_real tt (reify reals) tt in
+          let an : angle α γ z₁ y ≡ - angle α β z₁ z₂ =
+                let D = 𝟙 - height α β z₁ z₂ * height α β z₁ z₂ in
+                unfold angle in (ap₂ (λ (u v : ℝ). (Real.sin α * u - v * north₁ α β z₁ z₂) / D) g₂ sγ ∙ by_real tt (reify reals) tt) in
+          let a' : angle α γ z₁ y ≢ 𝟘 = λ e. a (by_real （ e ， an ） (reify reals) tt) in
+          let c' : 𝟘 ≤ Real.sin α * Real.sin γ + north₁ α γ z₁ y * north₂ α γ z₁ y =
+                by_real （ c ， ap (λ (x : ℝ). Real.sin α * x) sγ ， ap (λ (x : ℝ). north₁ α β z₁ z₂ * x) g₂ ） (reify reals) tt in
+          let κ : kappa α γ z₁ y ≡ kappa α β z₁ z₂ =
+                let q : qual α γ ≡ qual α β = unfold qual in (ap (λ (x : ℝ). √ (𝟙 - (Real.sin α * Real.sin α + x) / # 2)) (ap₂ (λ (u v : ℝ). u * v) sγ sγ ∙ by_real tt (reify reals) tt)) in
+                let m : ∣ angle α γ z₁ y ∣ ≡ ∣ angle α β z₁ z₂ ∣ = ap ∣◌∣ an ∙ by_real tt (reify reals) tt in
+                unfold kappa in (ap₂ (λ (u v : ℝ). u / v) m q) in
+          obtain (forward n₁ m₂ p₁ r₂ l' a' c') λ k₁ h. obtain h λ k₂ E.
+            let t₂ = π - k₂ in
+            let e2 = f * (# 2 - f) in let small : e2 < 𝟙 = by_real （ f0 ， f1 ， f0 ✕ f0 ） (reify reals) tt in let o1 : 𝟘 {α = ℝ} < 𝟙 = by_real tt (reify reals) tt in
+            let same : (e : ℝ) → e < 𝟙 → gap α γ e z₁ y - gap α γ e k₁ k₂ ≡ gap α β e z₁ z₂ - gap α β e k₁ t₂ = λ e he.
+                  let u = lon_minus e β y in let v = lon_minus e β k₂ in let u' = mirror n₂ f0 f1 he z₂ in let v' = mirror n₂ f0 f1 he k₂ in
+                  unfold gap in (by_real （ u ， v ， u' ， v' ） (reify reals) tt) in
+            let z : Real.sin t₂ ≡ 𝟘 = Real.sin-pi-sub k₂ ∙ E.1 in
+            let d : ∣ z₂ - t₂ ∣ ≤ π = by_real E.2.1 (reify reals) tt in
+            let b : ∣ gap α β 𝟘 z₁ z₂ - gap α β 𝟘 k₁ t₂ - (gap α β e2 z₁ z₂ - gap α β e2 k₁ t₂) ∣ ≤ f * (π * kappa α β z₁ z₂) =
+                  subst (λ (x : ℝ). ∣ gap α β 𝟘 z₁ z₂ - gap α β 𝟘 k₁ t₂ - (gap α β e2 z₁ z₂ - gap α β e2 k₁ t₂) ∣ ≤ f * (π * x)) κ
+                    (subst₂ (λ (x y : ℝ). ∣ x - y ∣ ≤ f * (π * kappa α γ z₁ (π - z₂))) (same 𝟘 o1) (same e2 small) E.3) in
+            ∣ (k₁, ∣ (t₂, (E.0, z, (E.2.0, d), b)) ∣₁) ∣₁)

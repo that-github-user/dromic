@@ -1,0 +1,87 @@
+-- Places of a function field over an algebraically closed field: the primes of the ring of integral elements.
+from crossings.Places use product
+from mathlib.Algebra.Algebra.Defs use Algebra, algebra_map
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.CharZero.Defs use CharZero
+from mathlib.Algebra.Field.Defs use Field
+from mathlib.Algebra.Group.Action.Defs use IsScalarTower
+from mathlib.Algebra.Group.Basic use sub-zero
+from mathlib.Algebra.Group.Hom.Defs use map-mul, map-sub, map-zero
+from mathlib.Algebra.Group.Monoid use mul-one
+from mathlib.Algebra.Group.WithOne.Defs use ◌ᵐ⁰
+from mathlib.Algebra.GroupWithZero.Units.Basic use div-mul_cancel₀
+from mathlib.Algebra.Order.Monoid.Unbundled.Basic use mul-le_of_le-one_of_le
+from mathlib.Algebra.Ring.Defs use CommRing
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.Ring use all_rings
+from mathlib.Prelude.Base use Coded, ap, ap₂, by_em, obtain, obtain₂, refl, subst, sym, ℤ, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧, 𝟘, 𝟙
+from mathlib.RingTheory.DedekindDomain.Basic use IsDedekindDomain
+from mathlib.RingTheory.DedekindDomain.Ideal.Lemmas use HeightOneSpectrum
+from mathlib.RingTheory.Derivation.Basic use Derivation
+from mathlib.RingTheory.Localization.FractionRing use IsFractionRing
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌⨾◌
+mod HeightOneSpectrum where
+  pub from mathlib.RingTheory.DedekindDomain.AdicValuation.HeightOneSpectrum use exists_prime_compl-mul-eq_of_integer, valuation, valuation-eq-one_iff_not_mem, valuation-le-one, valuation-lt-one_iff_mem
+mod Ideal where
+  pub from mathlib.RingTheory.Ideal.Defs.Ideal use mul-mem_left, sub-mem
+  pub from mathlib.RingTheory.Ideal.Prime.Ideal use mem-prime_compl_iff
+mod IsScalarTower where
+  pub from mathlib.Algebra.Algebra.Tower.IsScalarTower use algebra_map_apply
+mod Valuation where
+  pub from mathlib.RingTheory.Valuation.Basic.Valuation use map-mul, map-sub-le
+
+-- body
+mod _ {ℓ} {k B K : Type ℓ} ⦃ck : Coded k⦄ ⦃cB : Coded B⦄ ⦃cK : Coded K⦄ ⦃fk : Field k⦄ ⦃rB : CommRing B⦄ ⦃ddB : IsDedekindDomain B⦄ ⦃fK : Field K⦄
+    ⦃aB : Algebra k B⦄ ⦃aK : Algebra k K⦄ ⦃bK : Algebra B K⦄ ⦃st : IsScalarTower k B K⦄ ⦃fr : IsFractionRing B K⦄ ⦃zK : CharZero K⦄
+    (Q : HeightOneSpectrum B) (res : (b : B) → ∃ λ (a : k). b - ⟦ algebra_map k B ⟧ a ∈ Q.as_ideal) where
+  value : K → ℤ ᵐ⁰
+  value x = ⟦ HeightOneSpectrum.valuation K Q ⟧ x
+
+  through : (a : k) → ⟦ algebra_map k K ⟧ a ≡ ⟦ algebra_map B K ⟧ (⟦ algebra_map k B ⟧ a)
+  through a = IsScalarTower.algebra_map_apply k B K a
+
+  pub constants_fibre : (a : k) → ⟦ HeightOneSpectrum.valuation K Q ⟧ (⟦ algebra_map k K ⟧ a) ≤ 𝟙
+  constants_fibre a = subst (λ (x : K). ⟦ HeightOneSpectrum.valuation K Q ⟧ x ≤ 𝟙) (sym (through a)) (HeightOneSpectrum.valuation-le-one Q (⟦ algebra_map k B ⟧ a))
+
+  pub residues_fibre : (x : K) → ⟦ HeightOneSpectrum.valuation K Q ⟧ x ≤ 𝟙 → ∃ λ (a : k). ⟦ HeightOneSpectrum.valuation K Q ⟧ (x - ⟦ algebra_map k K ⟧ a) < 𝟙
+  residues_fibre x hx =
+      let v = HeightOneSpectrum.valuation K Q in
+      let I = Q.as_ideal in
+      let ι = λ (b : B). ⟦ algebra_map B K ⟧ b in
+      let j = λ (a : k). ⟦ algebra_map k B ⟧ a in
+      obtain₂ (HeightOneSpectrum.exists_prime_compl-mul-eq_of_integer Q x hx) λ n d e.
+        obtain (res n) λ ν hν. obtain (res d.0) λ δ hδ.
+          let hd : d.0 ∉ I = (Ideal.mem-prime_compl_iff {P = I} ⦃primeP = Q.is_prime⦄).0 d.1 in
+          let nδ : δ ≢ 𝟘 = λ z. hd (subst (λ (b : B). b ∈ I) (ap (λ (a : k). d.0 - j a) z ∙ ap (λ (b : B). d.0 - b) (map-zero (algebra_map k B)) ∙ sub-zero d.0) hδ) in
+          let a = ν / δ in
+          let ea : a * δ ≡ ν = div-mul_cancel₀ ν nδ in
+          let m = n - j a * d.0 in
+          let hm : m ∈ I =
+                subst (λ (b : B). b ∈ I)
+                  (let u = j ν in let w = j a in let z = j δ in let q : w * z ≡ u = sym (map-mul (algebra_map k B) a δ) ∙ ap j ea in
+                   let r : n - u - w * (d.0 - z) ≡ n - w * d.0 = ring_using (in_ring B ⨾ q) (reify terms) found tt in r)
+                  (Ideal.sub-mem I hν (Ideal.mul-mem_left I (j a) hδ)) in
+          let y = x - ⟦ algebra_map k K ⟧ a in
+          let ey : y * ι d.0 ≡ ι m =
+                ap (λ (z : K). (x - z) * ι d.0) (through a) ∙ (let c = ι (j a) in let t = ι d.0 in let q : (x - c) * t ≡ x * t - c * t = by_ring (reify terms) tt in q)
+                ∙ ap₂ (λ (z t : K). z - t) e (sym (map-mul (algebra_map B K) (j a) d.0)) ∙ sym (map-sub (algebra_map B K) n (j a * d.0)) in
+          let vd : ⟦ v ⟧ (ι d.0) ≡ 𝟙 = (HeightOneSpectrum.valuation-eq-one_iff_not_mem Q).1 hd in
+          let vm : ⟦ v ⟧ (ι m) < 𝟙 = (HeightOneSpectrum.valuation-lt-one_iff_mem Q m).1 hm in
+          ∣ (a, subst (λ g. g < 𝟙) (ap ⟦ v ⟧ (sym ey) ∙ Valuation.map-mul v y (ι d.0) ∙ ap (λ g. ⟦ v ⟧ y * g) vd ∙ mul-one (⟦ v ⟧ y)) vm) ∣₁
+
+  -- A derivation that is bounded on B is bounded on the ring of the place.
+  pub bounded_fibre : (W : Derivation k K K) (g : ℤ ᵐ⁰) → ((b : B) → ⟦ HeightOneSpectrum.valuation K Q ⟧ (⟦ W ⟧ (⟦ algebra_map B K ⟧ b)) ≤ g)
+      → (x : K) → ⟦ HeightOneSpectrum.valuation K Q ⟧ x ≤ 𝟙 → ⟦ HeightOneSpectrum.valuation K Q ⟧ (⟦ W ⟧ x) ≤ g
+  bounded_fibre W g h x hx =
+      let v = HeightOneSpectrum.valuation K Q in
+      let ι = λ (b : B). ⟦ algebra_map B K ⟧ b in
+      obtain₂ (HeightOneSpectrum.exists_prime_compl-mul-eq_of_integer Q x hx) λ n d e.
+        let hd : d.0 ∉ Q.as_ideal = (Ideal.mem-prime_compl_iff {P = Q.as_ideal} ⦃primeP = Q.is_prime⦄).0 d.1 in
+        let vd : ⟦ v ⟧ (ι d.0) ≡ 𝟙 = (HeightOneSpectrum.valuation-eq-one_iff_not_mem Q).1 hd in
+        let w = ⟦ W ⟧ x in
+        let u = ⟦ W ⟧ (ι d.0) in
+        let l : x * u + ι d.0 * w ≡ ⟦ W ⟧ (ι n) = sym (product W x (ι d.0)) ∙ ap ⟦ W ⟧ e in
+        let q : w * ι d.0 ≡ ⟦ W ⟧ (ι n) - x * u = (let t = ι d.0 in let r : w * t ≡ x * u + t * w - x * u = by_ring (reify terms) tt in r) ∙ ap (λ (y : K). y - x * u) l in
+        let hxu : ⟦ v ⟧ (x * u) ≤ g = subst (λ y. y ≤ g) (sym (Valuation.map-mul v x u)) (mul-le_of_le-one_of_le hx (h d.0)) in
+        subst (λ y. y ≤ g) (ap ⟦ v ⟧ (sym q) ∙ Valuation.map-mul v w (ι d.0) ∙ ap (λ y. ⟦ v ⟧ w * y) vd ∙ mul-one (⟦ v ⟧ w)) (Valuation.map-sub-le v (h n) hxu)

@@ -1,0 +1,393 @@
+-- The heights Im ω, Im Λ, and Im ψ above the geodesic, and the height Im σ, compared with the angle θ of the isometric latitude on the
+-- sphere. With them Bearing.antt shows that G itself is real only at real points for small bearings.
+from crossings.Arc use Arc, cos_relation, heights, r, r_pos, r_sq', ω
+from crossings.Coordinate use Placed, κ, κ_cos, κ_pos
+from crossings.Isometric use angle_low, iso_down, lat, lat_at, lat_parts, on_sphere, sphere_first, ψ₀
+from crossings.Longitude use Λ, Λ_real, ψ
+from crossings.Prolate use iso_band, iso_im, lift_high, lift_im, same
+from crossings.Reach use d_drift, drift, drift', drift_im, drift_push, forward, parts_of, sin_norm, size, size_pos
+from crossings.Revolution use at, cot, cot_pos, cot_sin, cot_unit, on_axis
+from crossings.Slope use diff_im, diff_re, im_of, mean_value, seg
+from crossings.Strip use Dom, cos_im, cos_re, sin_im, w, w_pos
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Group.Basic use sub-eq-zero
+from mathlib.Algebra.GroupWithZero.Defs use mul_left_cancel₀
+from mathlib.Algebra.Order.GroupWithZero.Basic use mul-pos, mul_nonneg, pow-le-pow_left₀
+from mathlib.Algebra.Order.Ring.Basic use sq-pos_of_ne-zero
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use le_total
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, by_em, obtain, or_elim, refl, suppose_not, sym, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+mod Complex where
+  pub from mathlib.Analysis.Complex.Trigonometric.Complex use cos, sin
+  pub from mathlib.Basic.Complex.Basic.Complex use I, im-of_real-mul, mul-im, of_real-im, re-of_real-mul
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cosh, cosh-pos, cosh-sq, sin, sin-sq-add-cos-sq, sinh, tan
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use pi-pos, sin-pos_of_pos_of_lt-pi
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp.Real use sinh-pos_iff, sinh_nonneg_iff
+
+-- body
+-- Real relations. Here a, d = sin, cos of Re σ and V, S = cosh, sinh of Im σ, with Z = a + V. The coordinate u has the parts
+-- P, A = sinh, cosh of Re u and p = cos Im u, Q = - sin Im u.
+place_forms : (κ a d V S Z P A p Q : ℝ) → Z ≡ a + V → 𝟘 < Z → a ^ₙ 2 + d ^ₙ 2 ≡ 𝟙 → V ^ₙ 2 ≡ S ^ₙ 2 + 𝟙
+    → d ≡ Z * (κ * (P * p)) → S ≡ Z * (κ * (A * Q)) → A ^ₙ 2 ≡ P ^ₙ 2 + 𝟙 → Q ^ₙ 2 + p ^ₙ 2 ≡ 𝟙
+    → V ^ₙ 2 - d ^ₙ 2 ≡ Z ^ₙ 2 * (((𝟙 + κ ^ₙ 2 * (P ^ₙ 2 + Q ^ₙ 2)) / # 2) ^ₙ 2 - (κ * (P * p)) ^ₙ 2)
+      × 𝟙 ≡ Z ^ₙ 2 * (((𝟙 - κ ^ₙ 2 * (P ^ₙ 2 + Q ^ₙ 2)) / # 2) ^ₙ 2 + (κ * (P * p)) ^ₙ 2)
+place_forms κ a d V S Z P A p Q z Z0 o h e₁ e₂ hA hQ =
+    let N = κ ^ₙ 2 * (P ^ₙ 2 + Q ^ₙ 2) in
+    let n : A ^ₙ 2 * Q ^ₙ 2 + P ^ₙ 2 * p ^ₙ 2 ≡ P ^ₙ 2 + Q ^ₙ 2 = ring_using (in_ring ℝ ⨾ hA ⨾ hQ) (reify terms) found tt in
+    let s : S ^ₙ 2 + d ^ₙ 2 ≡ Z ^ₙ 2 * N = ring_using (in_ring ℝ ⨾ e₁ ⨾ e₂ ⨾ n) (reify terms) found tt in
+    let w : Z * (V - a) ≡ Z * (Z * N) = ring_using (in_ring ℝ ⨾ z ⨾ o ⨾ h ⨾ s) (reify terms) found tt in
+    let w' : V - a ≡ Z * N = mul_left_cancel₀ (ne_of_gt Z0) w in
+    let v : V ≡ Z * ((𝟙 + N) / # 2) = by_real （ z ， w' ） (reify reals) tt in
+    let b : a ≡ Z * ((𝟙 - N) / # 2) = by_real （ z ， w' ） (reify reals) tt in
+    (by_real （ ap (λ (x : ℝ). x ^ₙ 2) v ， ap (λ (x : ℝ). x ^ₙ 2) e₁ ） (reify reals) tt,
+      by_real （ o ， ap (λ (x : ℝ). x ^ₙ 2) b ， ap (λ (x : ℝ). x ^ₙ 2) e₁ ） (reify reals) tt)
+
+gather : (m x y z w : ℝ) → x + y - z ≡ w → m * x - m * (z - y) ≡ m * w
+gather m x y z w e = by_ring (reify terms) tt ∙ ap (λ (t : ℝ). m * t) e
+
+-- The main identity: up to a positive factor the difference is F.
+place_gap : (κ c a d V S Z P A p Q : ℝ) → Z ≡ a + V → 𝟘 < Z → a ^ₙ 2 + d ^ₙ 2 ≡ 𝟙 → V ^ₙ 2 ≡ S ^ₙ 2 + 𝟙
+    → d ≡ Z * (κ * (P * p)) → S ≡ Z * (κ * (A * Q)) → A ^ₙ 2 ≡ P ^ₙ 2 + 𝟙 → Q ^ₙ 2 + p ^ₙ 2 ≡ 𝟙 → c * (𝟙 + κ * κ) ≡ 𝟙 - κ * κ
+    → (𝟙 + κ * κ) ^ₙ 2 * (c * d * S * (Q ^ₙ 2 - p ^ₙ 2) - (c ^ₙ 2 * (a ^ₙ 2 + S ^ₙ 2) - 𝟙) * (p * Q))
+        ≡ p * Q * (Z * κ) ^ₙ 2 * ((𝟙 - κ ^ₙ 4) * (p ^ₙ 2 * (A - P) ^ₙ 2 + P * (A - P)) + κ ^ₙ 4 * (p ^ₙ 2 + P ^ₙ 2) ^ₙ 2)
+place_gap κ c a d V S Z P A p Q z Z0 o h e₁ e₂ hA hQ hc =
+    let f = place_forms κ a d V S Z P A p Q z Z0 o h e₁ e₂ hA hQ in
+    let g : a ^ₙ 2 + S ^ₙ 2 ≡ V ^ₙ 2 - d ^ₙ 2 = by_real （ o ， h ） (reify reals) tt in
+    let X₁ = ((𝟙 + κ ^ₙ 2 * (P ^ₙ 2 + Q ^ₙ 2)) / # 2) ^ₙ 2 - (κ * (P * p)) ^ₙ 2 in
+    let X₂ = ((𝟙 - κ ^ₙ 2 * (P ^ₙ 2 + Q ^ₙ 2)) / # 2) ^ₙ 2 + (κ * (P * p)) ^ₙ 2 in
+    let F = (𝟙 - κ ^ₙ 4) * (p ^ₙ 2 * (A - P) ^ₙ 2 + P * (A - P)) + κ ^ₙ 4 * (p ^ₙ 2 + P ^ₙ 2) ^ₙ 2 in
+    let c2 : c ^ₙ 2 * (𝟙 + κ * κ) ^ₙ 2 ≡ (𝟙 - κ * κ) ^ₙ 2 = by_real (ap (λ (x : ℝ). x ^ₙ 2) hc) (reify reals) tt in
+    let ds : d * S ≡ Z ^ₙ 2 * κ ^ₙ 2 * (P * A * (p * Q)) = ap₂ (λ (x y : ℝ). x * y) e₁ e₂ ∙ by_ring (reify terms) tt in
+    let a₁ : (𝟙 + κ * κ) ^ₙ 2 * (c * d * S * (Q ^ₙ 2 - p ^ₙ 2)) ≡ p * Q * Z ^ₙ 2 * ((𝟙 - κ ^ₙ 4) * κ ^ₙ 2 * (P * A) * (Q ^ₙ 2 - p ^ₙ 2)) =
+          let i : (𝟙 + κ * κ) ^ₙ 2 * (c * d * S * (Q ^ₙ 2 - p ^ₙ 2)) ≡ (𝟙 + κ * κ) * (c * (𝟙 + κ * κ)) * (d * S) * (Q ^ₙ 2 - p ^ₙ 2) = by_ring (reify terms) tt in
+          i ∙ ap₂ (λ (x y : ℝ). (𝟙 + κ * κ) * x * y * (Q ^ₙ 2 - p ^ₙ 2)) hc ds ∙ by_ring (reify terms) tt in
+    let a₂ : (𝟙 + κ * κ) ^ₙ 2 * ((c ^ₙ 2 * (a ^ₙ 2 + S ^ₙ 2) - 𝟙) * (p * Q)) ≡ p * Q * Z ^ₙ 2 * ((𝟙 - κ * κ) ^ₙ 2 * X₁ - (𝟙 + κ * κ) ^ₙ 2 * X₂) =
+          let i : (𝟙 + κ * κ) ^ₙ 2 * ((c ^ₙ 2 * (a ^ₙ 2 + S ^ₙ 2) - 𝟙) * (p * Q)) ≡ (c ^ₙ 2 * (𝟙 + κ * κ) ^ₙ 2 * (a ^ₙ 2 + S ^ₙ 2) - (𝟙 + κ * κ) ^ₙ 2 * 𝟙) * (p * Q) =
+                by_ring (reify terms) tt in
+          i ∙ ap₂ (λ (x y : ℝ). (x * y - (𝟙 + κ * κ) ^ₙ 2 * 𝟙) * (p * Q)) c2 (g ∙ f.0)
+            ∙ ap (λ (x : ℝ). ((𝟙 - κ * κ) ^ₙ 2 * (Z ^ₙ 2 * X₁) - (𝟙 + κ * κ) ^ₙ 2 * x) * (p * Q)) f.1 ∙ by_ring (reify terms) tt in
+    let a₃ : (𝟙 - κ ^ₙ 4) * κ ^ₙ 2 * (P * A) * (Q ^ₙ 2 - p ^ₙ 2) + (𝟙 + κ * κ) ^ₙ 2 * X₂ - (𝟙 - κ * κ) ^ₙ 2 * X₁ ≡ κ ^ₙ 2 * F =
+          let m₁ = (𝟙 - κ ^ₙ 4) * (P * A) - 𝟙 + κ ^ₙ 4 * (# 2 * P ^ₙ 2 - p ^ₙ 2 + Q ^ₙ 2) in
+          let m₂ = (𝟙 - κ ^ₙ 4) * p ^ₙ 2 in
+          let i : (𝟙 - κ ^ₙ 4) * κ ^ₙ 2 * (P * A) * (Q ^ₙ 2 - p ^ₙ 2) + (𝟙 + κ * κ) ^ₙ 2 * X₂ - (𝟙 - κ * κ) ^ₙ 2 * X₁
+                    ≡ κ ^ₙ 2 * F + κ ^ₙ 2 * (m₁ * (Q ^ₙ 2 + p ^ₙ 2 - 𝟙) - m₂ * (A ^ₙ 2 - (P ^ₙ 2 + 𝟙))) = by_field (reify terms) tt in
+          i ∙ ap₂ (λ (x y : ℝ). κ ^ₙ 2 * F + κ ^ₙ 2 * (m₁ * x - m₂ * y)) (sub-eq-zero.1 hQ) (sub-eq-zero.1 hA) ∙ by_ring (reify terms) tt in
+    let j : (𝟙 + κ * κ) ^ₙ 2 * (c * d * S * (Q ^ₙ 2 - p ^ₙ 2) - (c ^ₙ 2 * (a ^ₙ 2 + S ^ₙ 2) - 𝟙) * (p * Q))
+              ≡ (𝟙 + κ * κ) ^ₙ 2 * (c * d * S * (Q ^ₙ 2 - p ^ₙ 2)) - (𝟙 + κ * κ) ^ₙ 2 * ((c ^ₙ 2 * (a ^ₙ 2 + S ^ₙ 2) - 𝟙) * (p * Q)) = by_ring (reify terms) tt in
+    j ∙ ap₂ (λ (x y : ℝ). x - y) a₁ a₂ ∙ gather (p * Q * Z ^ₙ 2) _ _ _ _ a₃ ∙ by_ring (reify terms) tt
+
+-- With A², C² = sin², cos² of Re ω and H = sinh² Im ω: s² M A² ≤ a².
+across : (s M a d A C Y H : ℝ) → 𝟘 < s → s ≤ 𝟙 → 𝟘 < M → 𝟘 ≤ Y → a ^ₙ 2 + d ^ₙ 2 ≡ 𝟙 → a * d ≡ s * M * (A * C)
+    → d ^ₙ 2 + Y ≡ s ^ₙ 2 * M * (C ^ₙ 2 + H) → a ^ₙ 2 + Y ≡ M * (A ^ₙ 2 + H) → s ^ₙ 2 * M * A ^ₙ 2 ≤ a ^ₙ 2
+across s M a d A C Y H s0 s1 M0 Y0 o e f g =
+    let P = s ^ₙ 2 * M * A ^ₙ 2 in
+    let Q = s ^ₙ 2 * M * C ^ₙ 2 in
+    let sM : 𝟘 < s ^ₙ 2 * M = by_real ((s0 ✕ s0) ✕ M0) (reify reals) tt in
+    let P0 : 𝟘 ≤ P = mul_nonneg (le_of_lt sM) (by_real tt (reify reals) tt) in
+    let Q0 : 𝟘 ≤ Q = mul_nonneg (le_of_lt sM) (by_real tt (reify reals) tt) in
+    let t : 𝟘 ≤ 𝟙 - s ^ₙ 2 = let u : 𝟘 ≤ 𝟙 - s = by_real s1 (reify reals) tt in by_real （ u ✕ s0 ， u ） (reify reals) tt in
+    let i : Q ≡ P + d ^ₙ 2 + (𝟙 - s ^ₙ 2) * Y - s ^ₙ 2 * a ^ₙ 2 = by_real （ f ， ap (λ (x : ℝ). s ^ₙ 2 * x) g ） (reify reals) tt in
+    let j : P * Q ≡ s ^ₙ 2 * (a * d) ^ₙ 2 = by_real (ap (λ (x : ℝ). s ^ₙ 2 * x ^ₙ 2) e) (reify reals) tt in
+    let k : (P - a ^ₙ 2) * (Q + a ^ₙ 2) ≡ - (a ^ₙ 2 * ((𝟙 - s ^ₙ 2) * (𝟙 + Y))) =
+          by_real （ j ， ap (λ (x : ℝ). a ^ₙ 2 * x) i ， ap (λ (x : ℝ). a ^ₙ 2 * (𝟙 - s ^ₙ 2) * x) o ） (reify reals) tt in
+    let r : 𝟘 ≤ a ^ₙ 2 * ((𝟙 - s ^ₙ 2) * (𝟙 + Y)) = mul_nonneg (by_real tt (reify reals) tt) (mul_nonneg t (by_real Y0 (reify reals) tt)) in
+    let pos : 𝟘 < Q + a ^ₙ 2 = by_em (a ≡ 𝟘)
+          (λ z.
+            let az : a ^ₙ 2 ≡ 𝟘 = by_real (ap (λ (x : ℝ). x ^ₙ 2) z) (reify reals) tt in
+            by_real （ i ， o ， az ， ap (λ (x : ℝ). s ^ₙ 2 * x) az ， P0 ， t ✕ Y0 ） (reify reals) tt)
+          λ n. by_real （ Q0 ， sq-pos_of_ne-zero n ） (reify reals) tt in
+    suppose_not λ n.
+      let l : 𝟘 < P - a ^ₙ 2 = by_real n (reify reals) tt in
+      by_real （ k ， r ， l ✕ pos ） (reify reals) tt
+
+-- From this s tanh y ≤ tanh η for η = Im ω. Here p, q = cosh, sinh y and v, w = cosh, sinh η.
+spread_real : (s M p q v w : ℝ) → 𝟘 < p → 𝟘 ≤ w → s ^ₙ 2 * M * v ^ₙ 2 ≤ p ^ₙ 2 → p * q ≡ s * M * (v * w) → s * q * v ≤ w * p
+spread_real s M p q v w p0 w0 h e =
+    let g : 𝟘 ≤ p ^ₙ 2 - s ^ₙ 2 * M * v ^ₙ 2 = by_real h (reify reals) tt in
+    suppose_not λ n.
+      let k : 𝟘 < s * q * v - w * p = by_real n (reify reals) tt in
+      by_real （ ap (λ (x : ℝ). s * v * x) e ， k ✕ p0 ， g ✕ w0 ） (reify reals) tt
+
+-- The sign of cos Re ω. Here q₁, q₂ are the parts of r, and p, t = cosh, sinh of Im σ.
+turned_cos : (s k q₁ q₂ d a p t X₁ X₂ : ℝ) → s * (q₁ * X₁ - q₂ * X₂) ≡ d * p → s * (q₁ * X₂ + q₂ * X₁) ≡ - (a * t)
+    → q₁ * q₂ ≡ - (k * k * (d * p) * (a * t)) → s * (q₁ ^ₙ 2 + q₂ ^ₙ 2) * q₁ * X₁ ≡ d * (p * (q₁ ^ₙ 2 + (k * (a * t)) ^ₙ 2))
+turned_cos s k q₁ q₂ d a p t X₁ X₂ e f g = ring_using (in_ring ℝ ⨾ e ⨾ f ⨾ g) (reify terms) found tt
+
+mod _ (k : ℝ) (k0 : 𝟘 < k) (s : ℝ) (s0 : 𝟘 < s) (unit : s * s * (𝟙 + k * k) ≡ 𝟙) where
+  abbrev o : ℂ → ℂ
+  o = ω k s
+
+  one : s ≤ 𝟙
+  one = suppose_not λ n.
+      let a : 𝟘 < s - 𝟙 = by_real n (reify reals) tt in
+      by_real （ unit ， a ✕ s0 ， a ， square (s * k) ） (reify reals) tt
+
+  mod _ (σ : ℂ) (m : σ ∈ Arc k) where
+    abbrev M : ℝ
+    M = size k k0 s s0 unit σ
+
+    M0 : 𝟘 < M
+    M0 = size_pos k k0 s s0 unit σ m
+
+    cos_front : ∃ λ (B : ℝ). ∃ λ (D : ℝ). 𝟘 < B × 𝟘 < D × Real.cos (o σ).re * B ≡ Real.cos σ.re * D
+    cos_front =
+        let q = r k σ in
+        let v = o σ in
+        let X = Complex.cos v in
+        let e = cos_relation k k0 s s0 unit σ m in
+        let er : (↑ℂ s * q * X).re ≡ s * (q.re * X.re - q.im * X.im) = simp complex_simps (by_real tt (reify reals) tt) in
+        let ei : (↑ℂ s * q * X).im ≡ s * (q.re * X.im + q.im * X.re) = simp complex_simps (by_real tt (reify reals) tt) in
+        let f₁ = sym er ∙ ap (λ (x : ℂ). x.re) e ∙ cos_re σ in
+        let f₂ = sym ei ∙ ap (λ (x : ℂ). x.im) e ∙ cos_im σ in
+        let c = Complex.cos σ in
+        let gi : (𝟙 + ↑ℂ (k * k) * (c * c)).im ≡ # 2 * (k * k * c.re * c.im) = simp complex_simps (by_real tt (reify reals) tt) in
+        let g : q.re * q.im ≡ - (k * k * (Real.cos σ.re * Real.cosh σ.im) * (Real.sin σ.re * Real.sinh σ.im)) =
+              by_real （ sym (Complex.mul-im q q) ， ap (λ (x : ℂ). x.im) (r_sq' k k0 σ m) ， gi ， ap₂ (λ (x y : ℝ). k * k * x * y) (cos_re σ) (cos_im σ) ） (reify reals) tt in
+        let q0 = r_pos k k0 σ m in
+        let t = turned_cos s k q.re q.im (Real.cos σ.re) (Real.sin σ.re) (Real.cosh σ.im) (Real.sinh σ.im) X.re X.im f₁ f₂ g in
+        let ch = Real.cosh-pos v.im in
+        let p0 = Real.cosh-pos σ.im in
+        let B = s * M * q.re * Real.cosh v.im in
+        let D = Real.cosh σ.im * (q.re ^ₙ 2 + (k * (Real.sin σ.re * Real.sinh σ.im)) ^ₙ 2) in
+        ∣ (B, ∣ (D, (mul-pos (mul-pos (mul-pos s0 M0) q0) ch, mul-pos p0 (by_real （ q0 ✕ q0 ， square (k * (Real.sin σ.re * Real.sinh σ.im)) ） (reify reals) tt),
+          by_real （ t ， ap (λ (x : ℝ). s * M * q.re * x) (cos_re v) ） (reify reals) tt)) ∣₁) ∣₁
+
+    pub front : 𝟘 ≤ Real.cos σ.re → 𝟘 ≤ Real.cos (o σ).re
+    front h =
+        obtain cos_front λ B hB. obtain hB λ D hD.
+          suppose_not λ n.
+            let j : 𝟘 < - Real.cos (o σ).re = by_real n (reify reals) tt in
+            by_real （ hD.2 ， j ✕ hD.0 ， h ✕ hD.1 ） (reify reals) tt
+
+    pub back : Real.cos σ.re ≤ 𝟘 → Real.cos (o σ).re ≤ 𝟘
+    back h =
+        obtain cos_front λ B hB. obtain hB λ D hD.
+          suppose_not λ n.
+            let j : 𝟘 < Real.cos (o σ).re = by_real n (reify reals) tt in
+            let i : 𝟘 ≤ - Real.cos σ.re = by_real h (reify reals) tt in
+            by_real （ hD.2 ， j ✕ hD.0 ， i ✕ hD.1 ） (reify reals) tt
+
+    -- s tanh Im σ ≤ tanh Im ω
+    pub spread : 𝟘 ≤ (o σ).im → s * Real.sinh σ.im * Real.cosh (o σ).im ≤ Real.sinh (o σ).im * Real.cosh σ.im
+    spread η0 =
+        let p = parts_of k k0 s s0 unit σ m in
+        let v = o σ in
+        let ab = across s M _ _ _ _ _ _ s0 one M0 (by_real tt (reify reals) tt) (Real.sin-sq-add-cos-sq σ.re) p.0 p.1 p.2 in
+        let c : s ^ₙ 2 * M * Real.cosh v.im ^ₙ 2 ≤ Real.cosh σ.im ^ₙ 2 =
+              by_real （ ab ， p.1 ， Real.sin-sq-add-cos-sq σ.re ， Real.cosh-sq σ.im ， ap (λ (x : ℝ). s ^ₙ 2 * M * x) (Real.cosh-sq v.im) ，
+                ap (λ (x : ℝ). s ^ₙ 2 * M * x) (Real.sin-sq-add-cos-sq v.re) ） (reify reals) tt in
+        spread_real s M _ _ _ _ (Real.cosh-pos σ.im) (Real.sinh_nonneg_iff.1 η0) c (heights k k0 s s0 unit σ m)
+
+-- From the main identity: for d ≥ 0 and S > 0 the angle θ of the isometric latitude on the sphere has cos² θ ≥ p². Here
+-- N = |ρ|² and w = sinh² of its real part.
+closer : (κ c a d V S Z P A p Q N w x y : ℝ) → Z ≡ a + V → 𝟘 < Z → a ^ₙ 2 + d ^ₙ 2 ≡ 𝟙 → V ^ₙ 2 ≡ S ^ₙ 2 + 𝟙
+    → d ≡ Z * (κ * (P * p)) → S ≡ Z * (κ * (A * Q)) → A ^ₙ 2 ≡ P ^ₙ 2 + 𝟙 → Q ^ₙ 2 + p ^ₙ 2 ≡ 𝟙 → c * (𝟙 + κ * κ) ≡ 𝟙 - κ * κ
+    → 𝟘 < κ → 𝟘 < c → 𝟘 < A → 𝟘 < p → 𝟘 < S → 𝟘 ≤ d
+    → 𝟘 < N → N ≡ w + y ^ₙ 2 → N * (c * (d * S)) ≡ x * y → N * (c ^ₙ 2 * (a ^ₙ 2 + S ^ₙ 2)) ≡ w + x ^ₙ 2 → x ^ₙ 2 + y ^ₙ 2 ≡ 𝟙 → 𝟘 ≤ x → 𝟘 < y
+    → p ^ₙ 2 ≤ y ^ₙ 2
+closer κ c a d V S Z P A p Q N w x y z Z0 o h e₁ e₂ hA hQ hc κ0 c0 A0 p0 S0 d0 N0 n₁ n₂ n₃ xy x0 y0 =
+    let P0 : 𝟘 ≤ P = suppose_not λ n.
+          let j : 𝟘 < - P = by_real n (reify reals) tt in
+          by_real （ e₁ ， d0 ， (Z0 ✕ κ0) ✕ (j ✕ p0) ） (reify reals) tt in
+    let Q0 : 𝟘 < Q = suppose_not λ n.
+          let j : 𝟘 ≤ - Q = by_real n (reify reals) tt in
+          by_real （ e₂ ， S0 ， (Z0 ✕ κ0) ✕ (A0 ✕ j) ） (reify reals) tt in
+    let g = place_gap κ c a d V S Z P A p Q z Z0 o h e₁ e₂ hA hQ hc in
+    let W : 𝟘 < 𝟙 + κ * κ = by_real (κ0 ✕ κ0) (reify reals) tt in
+    let m : 𝟘 < 𝟙 - κ * κ = by_real （ hc ， c0 ✕ W ） (reify reals) tt in
+    let m4 : 𝟘 < 𝟙 - κ ^ₙ 4 = by_real (m ✕ W) (reify reals) tt in
+    let f : 𝟘 < A - P = suppose_not λ n.
+          let j : 𝟘 ≤ P - A = by_real n (reify reals) tt in
+          by_real （ hA ， j ✕ P0 ， j ✕ A0 ） (reify reals) tt in
+    let F0 : 𝟘 ≤ (𝟙 - κ ^ₙ 4) * (p ^ₙ 2 * (A - P) ^ₙ 2 + P * (A - P)) + κ ^ₙ 4 * (p ^ₙ 2 + P ^ₙ 2) ^ₙ 2 =
+          let i : 𝟘 ≤ p ^ₙ 2 * (A - P) ^ₙ 2 + P * (A - P) = by_real （ square (p * (A - P)) ， P0 ✕ f ） (reify reals) tt in
+          by_real （ m4 ✕ i ， square (κ ^ₙ 2 * (p ^ₙ 2 + P ^ₙ 2)) ） (reify reals) tt in
+    let D = c * d * S * (Q ^ₙ 2 - p ^ₙ 2) - (c ^ₙ 2 * (a ^ₙ 2 + S ^ₙ 2) - 𝟙) * (p * Q) in
+    let D0 : 𝟘 ≤ D =
+          let r : 𝟘 ≤ p * Q * (Z * κ) ^ₙ 2 * ((𝟙 - κ ^ₙ 4) * (p ^ₙ 2 * (A - P) ^ₙ 2 + P * (A - P)) + κ ^ₙ 4 * (p ^ₙ 2 + P ^ₙ 2) ^ₙ 2) =
+                mul_nonneg (mul_nonneg (le_of_lt (mul-pos p0 Q0)) (by_real tt (reify reals) tt)) F0 in
+          let w2 : 𝟘 < (𝟙 + κ * κ) ^ₙ 2 = by_real (W ✕ W) (reify reals) tt in
+          suppose_not λ n.
+            let j : 𝟘 < - D = by_real n (reify reals) tt in
+            by_real （ g ， r ， w2 ✕ j ） (reify reals) tt in
+    let u : N * D ≡ (y * Q - x * p) * (x * Q + y * p) =
+          let i : N * D ≡ N * (c * (d * S)) * (Q ^ₙ 2 - p ^ₙ 2) - (N * (c ^ₙ 2 * (a ^ₙ 2 + S ^ₙ 2)) - N) * (p * Q) = by_ring (reify terms) tt in
+          i ∙ ap₂ (λ (α β : ℝ). α * (Q ^ₙ 2 - p ^ₙ 2) - (β - N) * (p * Q)) n₂ n₃ ∙ ap (λ (t : ℝ). x * y * (Q ^ₙ 2 - p ^ₙ 2) - (w + x ^ₙ 2 - t) * (p * Q)) n₁
+            ∙ by_ring (reify terms) tt in
+    let v : x * p ≤ y * Q = suppose_not λ n.
+          let j : 𝟘 < x * p - y * Q = by_real n (reify reals) tt in
+          let t : 𝟘 < x * Q + y * p = by_real （ x0 ✕ Q0 ， y0 ✕ p0 ） (reify reals) tt in
+          by_real （ u ， N0 ✕ D0 ， j ✕ t ） (reify reals) tt in
+    let sq : (x * p) ^ₙ 2 ≤ (y * Q) ^ₙ 2 = pow-le-pow_left₀ (mul_nonneg x0 (le_of_lt p0)) v 2 in
+    by_real （ sq ， ap (λ (t : ℝ). p ^ₙ 2 * t) xy ， ap (λ (t : ℝ). y ^ₙ 2 * t) hQ ） (reify reals) tt
+
+-- cosh η ≥ p₀ cosh y, if the angle θ of the isometric latitude on the sphere has cos² θ ≥ p₀². Here S, V = sinh, cosh y and
+-- H, v = sinh, cosh η, and N, W are the numbers of `lat_parts`, with x, z = sin, cos θ and a = sin Re σ.
+level_real : (p₀ s c a S V H v N W x z : ℝ) → 𝟘 < p₀ → # 2 * p₀ ^ₙ 2 ≤ 𝟙 → s ^ₙ 2 + c ^ₙ 2 ≡ 𝟙 → V ^ₙ 2 ≡ S ^ₙ 2 + 𝟙 → v ^ₙ 2 ≡ H ^ₙ 2 + 𝟙
+    → 𝟘 < V → 𝟘 < v → 𝟘 ≤ s * S * v → s * S * v ≤ H * V → 𝟘 < N → N ≡ W + z ^ₙ 2 → N * (c ^ₙ 2 * (a ^ₙ 2 + S ^ₙ 2)) ≡ W + x ^ₙ 2 → x ^ₙ 2 + z ^ₙ 2 ≡ 𝟙 → 𝟘 ≤ W → p₀ ^ₙ 2 ≤ z ^ₙ 2
+    → p₀ * V ≤ v
+level_real p₀ s c a S V H v N W x z p0 p1 o hV hv V0 v0 q0 h N0 n₁ n₂ xz W0 hz =
+    let sq : (s * S * v) ^ₙ 2 ≤ (H * V) ^ₙ 2 = pow-le-pow_left₀ q0 h 2 in
+    let one : V ^ₙ 2 ≤ v ^ₙ 2 * (𝟙 + c ^ₙ 2 * S ^ₙ 2) =
+          by_real （ sq ， ap (λ (t : ℝ). H ^ₙ 2 * t) hV ， ap (λ (t : ℝ). (𝟙 + S ^ₙ 2) * t) hv ， ap (λ (t : ℝ). S ^ₙ 2 * v ^ₙ 2 * t) o ， hV ， hv ） (reify reals) tt in
+    let j : 𝟘 ≤ 𝟙 - # 2 * p₀ ^ₙ 2 = by_real p1 (reify reals) tt in
+    let i : 𝟘 ≤ z ^ₙ 2 - p₀ ^ₙ 2 = by_real hz (reify reals) tt in
+    let m₁ : p₀ ^ₙ 2 * N * (c ^ₙ 2 * S ^ₙ 2) ≤ p₀ ^ₙ 2 * (W + x ^ₙ 2) = by_real （ ap (λ (t : ℝ). p₀ ^ₙ 2 * t) n₂ ， N0 ✕ square (p₀ * (c * a)) ） (reify reals) tt in
+    let m₂ : p₀ ^ₙ 2 * N ≡ p₀ ^ₙ 2 * (W + z ^ₙ 2) = ap (λ (t : ℝ). p₀ ^ₙ 2 * t) n₁ in
+    let m₃ : W + p₀ ^ₙ 2 ≤ N = by_real （ n₁ ， i ） (reify reals) tt in
+    let two : p₀ ^ₙ 2 * (𝟙 + c ^ₙ 2 * S ^ₙ 2) ≤ 𝟙 = suppose_not λ n.
+          let k : 𝟘 < p₀ ^ₙ 2 * (𝟙 + c ^ₙ 2 * S ^ₙ 2) - 𝟙 = by_real n (reify reals) tt in
+          by_real （ k ✕ N0 ， m₁ ， m₂ ， m₃ ， ap (λ (t : ℝ). p₀ ^ₙ 2 * t) xz ， W0 ✕ j ） (reify reals) tt in
+    let three : (p₀ * V) ^ₙ 2 ≤ v ^ₙ 2 =
+          let k : 𝟘 ≤ 𝟙 - p₀ ^ₙ 2 * (𝟙 + c ^ₙ 2 * S ^ₙ 2) = by_real two (reify reals) tt in
+          let l : 𝟘 ≤ v ^ₙ 2 * (𝟙 + c ^ₙ 2 * S ^ₙ 2) - V ^ₙ 2 = by_real one (reify reals) tt in
+          by_real （ k ✕ square v ， l ✕ square p₀ ） (reify reals) tt in
+    suppose_not λ n.
+      let k : 𝟘 < p₀ * V - v = by_real n (reify reals) tt in
+      by_real （ three ， k ✕ v0 ， k ✕ (p0 ✕ V0) ） (reify reals) tt
+
+-- If (1 + W) D = c W with c ≤ 0 and Re W > 0, then Re D ≥ c.
+pushed : (W D : ℂ) (c : ℝ) → 𝟘 < W.re → c ≤ 𝟘 → (𝟙 + W) * D ≡ ↑ℂ c * W → c ≤ D.re
+pushed W D c p c0 e =
+    let a : ((𝟙 + W) * D).re ≡ (𝟙 + W.re) * D.re - W.im * D.im = simp complex_simps (by_real tt (reify reals) tt) in
+    let b : ((𝟙 + W) * D).im ≡ (𝟙 + W.re) * D.im + W.im * D.re = simp complex_simps (by_real tt (reify reals) tt) in
+    let a' : (↑ℂ c * W).re ≡ c * W.re = simp complex_simps (by_real tt (reify reals) tt) in
+    let b' : (↑ℂ c * W).im ≡ c * W.im = simp complex_simps (by_real tt (reify reals) tt) in
+    let f : (𝟙 + W.re) * D.re - W.im * D.im ≡ c * W.re = sym a ∙ ap (λ (x : ℂ). x.re) e ∙ a' in
+    let g : (𝟙 + W.re) * D.im + W.im * D.re ≡ c * W.im = sym b ∙ ap (λ (x : ℂ). x.im) e ∙ b' in
+    let N : 𝟘 < (𝟙 + W.re) ^ₙ 2 + W.im ^ₙ 2 = by_real （ p ✕ p ， p ， square W.im ） (reify reals) tt in
+    let h : ((𝟙 + W.re) ^ₙ 2 + W.im ^ₙ 2) * (D.re - c) ≡ - c * (𝟙 + W.re) = ring_using (in_ring ℝ ⨾ f ⨾ g) (reify terms) found tt in
+    let k : 𝟘 ≤ - c = by_real c0 (reify reals) tt in
+    suppose_not λ n.
+      let m : 𝟘 < - (D.re - c) = by_real n (reify reals) tt in
+      by_real （ h ， N ✕ m ， k ✕ p ， k ） (reify reals) tt
+
+mod _ {α₀ : ℝ} (hs : 𝟘 < Real.sin α₀) (hc : 𝟘 < Real.cos α₀) (E : ℝ) (E1 : E < 𝟙) where
+  abbrev pub k : ℝ
+  k = cot α₀
+
+  abbrev k0 : 𝟘 < k
+  k0 = cot_pos hs hc
+
+  abbrev pub s : ℝ
+  s = Real.sin α₀
+
+  abbrev unit : s * s * (𝟙 + k * k) ≡ 𝟙
+  unit = cot_unit hs hc
+
+  abbrev pub w₀ : ℂ → ℂ
+  w₀ = ω k s
+
+  -- The isometric latitude on the sphere at the point σ of the arc.
+  abbrev pub θ₀ : ℂ → ℝ
+  θ₀ σ = (ψ₀ k E k0 E1 (w₀ σ)).im
+
+  -- Im Λ is at least Im ω - E s Im σ for E ≥ 0 and at least Im ω for E ≤ 0.
+  above : ℂ → Type 0
+  above σ = (t : ℝ) → 𝟘 ≤ t → t ≤ 𝟙 → seg (↑ℂ σ.re) σ t ∈ Arc k × w₀ (seg (↑ℂ σ.re) σ t) ∈ Dom k E
+
+  climb : (σ : ℂ) → 𝟘 ≤ σ.im → above σ → (m : ℝ) → ((u : ℂ) → u ∈ Arc k → w₀ u ∈ Dom k E → m ≤ (drift' k k0 s hs unit E E1 u).re)
+      → m * σ.im ≤ (Λ k E (w₀ σ)).im - (w₀ σ).im + E * s * σ.im
+  unfolding above
+  climb σ y0 path m push =
+      let a = ↑ℂ σ.re in
+      obtain (mean_value (drift k k0 s hs unit E E1) (drift' k k0 s hs unit E E1) (- Complex.I) a σ λ t t0 t1. let q = path t t0 t1 in d_drift k k0 s hs unit E E1 _ q.0 q.1) λ t ht.
+        let q = path t (le_of_lt ht.0) (le_of_lt ht.1) in
+        let u = seg a σ t in
+        let f = im_of _ _ _ _ ht.2 in
+        let p : 𝟘 ≤ (drift' k k0 s hs unit E E1 u).re - m = by_real (push u q.0 q.1) (reify reals) tt in
+        let x = at k k0 s hs unit σ.re in
+        let oa : w₀ a ≡ ↑ℂ x = on_axis k k0 s hs unit σ.re in
+        let z₁ : (Λ k E (w₀ a)).im ≡ 𝟘 = ap (λ (v : ℂ). (Λ k E v).im) oa ∙ Λ_real k E k0 E1 x in
+        let z₂ : (w₀ a).im ≡ 𝟘 = ap (λ (v : ℂ). v.im) oa ∙ Complex.of_real-im x in
+        let z : (drift k k0 s hs unit E E1 a).im ≡ 𝟘 = by_real （ drift_im k k0 s hs unit E E1 a ， z₁ ， z₂ ， ap (λ (y : ℝ). E * s * y) (Complex.of_real-im σ.re) ） (reify reals) tt in
+        let dr : (σ - a).re ≡ 𝟘 = diff_re σ a ∙ by_real tt (reify reals) tt in
+        let di : (σ - a).im ≡ σ.im = diff_im σ a ∙ by_real tt (reify reals) tt in
+        by_real （ f ， z ， drift_im k k0 s hs unit E E1 σ ， ap (λ (y : ℝ). (drift' k k0 s hs unit E E1 u).im * y) dr ，
+            ap (λ (y : ℝ). (drift' k k0 s hs unit E E1 u).re * y) di ， p ✕ y0 ） (reify reals) tt
+
+  pub lon_oblate : 𝟘 ≤ E → (σ : ℂ) → 𝟘 ≤ σ.im → ((t : ℝ) → 𝟘 ≤ t → t ≤ 𝟙 → seg (↑ℂ σ.re) σ t ∈ Arc k × w₀ (seg (↑ℂ σ.re) σ t) ∈ Dom k E)
+      → (w₀ σ).im - E * (s * σ.im) ≤ (Λ k E (w₀ σ)).im
+  unfolding above
+  lon_oblate E0 σ y0 path =
+      by_real (climb σ y0 path 𝟘 λ u a b. forward (w k E (w₀ u)) (drift' k k0 s hs unit E E1 u) (E * s) (w_pos k E k0 E1 (w₀ u) b) (by_real (E0 ✕ hs) (reify reals) tt) (drift_push k k0 s hs unit E E1 u a b)) (reify reals) tt
+
+  pub lon_prolate : E ≤ 𝟘 → (σ : ℂ) → 𝟘 ≤ σ.im → ((t : ℝ) → 𝟘 ≤ t → t ≤ 𝟙 → seg (↑ℂ σ.re) σ t ∈ Arc k × w₀ (seg (↑ℂ σ.re) σ t) ∈ Dom k E)
+      → (w₀ σ).im ≤ (Λ k E (w₀ σ)).im
+  unfolding above
+  lon_prolate En σ y0 path =
+      let j : 𝟘 ≤ - E = by_real En (reify reals) tt in
+      by_real (climb σ y0 path (E * s) λ u a b. pushed (w k E (w₀ u)) (drift' k k0 s hs unit E E1 u) (E * s) (w_pos k E k0 E1 (w₀ u) b) (by_real (j ✕ hs) (reify reals) tt) (drift_push k k0 s hs unit E E1 u a b)) (reify reals) tt
+
+  -- Im ψ is at most θ for E ≥ 0 and at most θ + |E| tan(θ)/2 for E ≤ 0, and it is not positive beyond the quarter turn.
+  pub iso_oblate : 𝟘 ≤ E → (v : ℂ) → v ∈ Dom k E → 𝟘 ≤ Real.cos v.re → 𝟘 ≤ v.im → (ψ k E v).im ≤ (ψ₀ k E k0 E1 v).im
+  iso_oblate E0 v m c y = (sphere_first k E k0 E0 E1 v m c y).2
+
+  pub iso_prolate : E ≤ 𝟘 → (v : ℂ) → v ∈ Dom k E → 𝟘 ≤ Real.cos v.re → 𝟘 ≤ v.im → (ψ k E v).im ≤ (ψ₀ k E k0 E1 v).im - E / # 2 * Real.tan (ψ₀ k E k0 E1 v).im
+  iso_prolate En v m c y =
+      by_real （ ap (λ (x : ℂ). x.im) (same E En k k0 E1 v m) ， lift_high E En (ψ₀ k E k0 E1 v) (iso_band E En k k0 E1 v m) (on_sphere k E k0 E1 v m c y).0.0 ） (reify reals) tt
+
+  pub iso_beyond : (v : ℂ) → v ∈ Dom k E → Real.cos v.re ≤ 𝟘 → 𝟘 ≤ v.im → (ψ k E v).im ≤ 𝟘
+  iso_beyond v m c y =
+      or_elim (le_total 𝟘 E) (λ E0. iso_down k E k0 E0 E1 v m c y) λ En.
+        let u = ψ₀ k E k0 E1 v in
+        let b = angle_low k E k0 E1 v m in
+        let i : u.im ≤ 𝟘 = suppose_not λ n.
+              let a : 𝟘 < u.im = by_real n (reify reals) tt in
+              let t : 𝟘 < Real.sin u.im = Real.sin-pos_of_pos_of_lt-pi a (by_real （ b ， Real.pi-pos ） (reify reals) tt) in
+              let c' : 𝟘 ≤ - Real.cos v.re = by_real c (reify reals) tt in
+              by_real （ iso_im E En k k0 E1 v m ， Real.cosh-pos u.re ✕ t ， k0 ✕ (c' ✕ Real.sinh_nonneg_iff.1 y) ） (reify reals) tt in
+        obtain (lift_im E En u (iso_band E En k k0 E1 v m)) λ q hq.
+          let i' : 𝟘 ≤ - u.im = by_real i (reify reals) tt in
+          by_real （ ap (λ (x : ℂ). x.im) (same E En k k0 E1 v m) ， hq.1 ， hq.0 ✕ i' ） (reify reals) tt
+
+  -- cosh Im ω ≥ p₀ cosh Im σ
+  pub level : (p₀ : ℝ) → 𝟘 < p₀ → # 2 * p₀ ^ₙ 2 ≤ 𝟙 → (σ : ℂ) → σ ∈ Arc k → w₀ σ ∈ Dom k E → 𝟘 ≤ σ.im → 𝟘 ≤ (w₀ σ).im → p₀ ^ₙ 2 ≤ Real.cos (θ₀ σ) ^ₙ 2
+      → p₀ * Real.cosh σ.im ≤ Real.cosh (w₀ σ).im
+  level p₀ p0 p1 σ m mD y0 η0 h =
+      let v = w₀ σ in
+      let C = Real.cos α₀ in
+      let ks : k * s ≡ C = cot_sin hs hc in
+      let ls = lat_at k E k0 E1 s hs unit σ m in
+      let L = lat k E k0 E1 v in
+      let ln : L.re ^ₙ 2 + L.im ^ₙ 2 ≡ C ^ₙ 2 * (Real.sin σ.re ^ₙ 2 + Real.sinh σ.im ^ₙ 2) =
+            let a : L.re ≡ k * s * (Complex.sin σ).re = ap (λ (x : ℂ). x.re) ls ∙ Complex.re-of_real-mul (k * s) (Complex.sin σ) in
+            let b : L.im ≡ k * s * (Complex.sin σ).im = ap (λ (x : ℂ). x.im) ls ∙ Complex.im-of_real-mul (k * s) (Complex.sin σ) in
+            ap₂ (λ (x y : ℝ). x ^ₙ 2 + y ^ₙ 2) a b ∙ by_ring (reify terms) tt ∙ ap₂ (λ (x y : ℝ). x ^ₙ 2 * y) {x = k * s} {y = C} ks (sin_norm σ) in
+      let S0 = Real.sinh_nonneg_iff.1 y0 in
+      let vp = Real.cosh-pos v.im in
+      obtain (lat_parts k E k0 E1 v mD) λ N hN.
+        level_real p₀ s C (Real.sin σ.re) (Real.sinh σ.im) (Real.cosh σ.im) (Real.sinh v.im) (Real.cosh v.im) N _ (Real.sin (θ₀ σ)) (Real.cos (θ₀ σ))
+          p0 p1 (Real.sin-sq-add-cos-sq α₀) (Real.cosh-sq σ.im) (Real.cosh-sq v.im) (Real.cosh-pos σ.im) vp (mul_nonneg (mul_nonneg (le_of_lt hs) S0) (le_of_lt vp))
+          (spread k k0 s hs unit σ m η0) hN.0 hN.1 (ap (λ (x : ℝ). N * x) (sym ln) ∙ hN.3) (Real.sin-sq-add-cos-sq (θ₀ σ)) (by_real tt (reify reals) tt) h
+
+  -- The angle of the isometric latitude on the sphere is at most |Im u|.
+  pub angle_high : (σ u : ℂ) → Placed hs hc σ u → 𝟘 ≤ Real.cos σ.re → 𝟘 < σ.im → σ ∈ Arc k → w₀ σ ∈ Dom k E
+      → 𝟘 ≤ Real.sin (θ₀ σ) → 𝟘 < Real.cos (θ₀ σ) → Real.cos u.im ^ₙ 2 ≤ Real.cos (θ₀ σ) ^ₙ 2
+  angle_high σ u h d0 y0 m mD x0 c0 =
+      let v = w₀ σ in
+      let ls = lat_at k E k0 E1 s hs unit σ m in
+      let C = Real.cos α₀ in
+      let ks : k * s ≡ C = cot_sin hs hc in
+      let L = lat k E k0 E1 v in
+      let li : L.im ≡ C * (Real.cos σ.re * Real.sinh σ.im) =
+            ap (λ (x : ℂ). x.im) ls ∙ Complex.im-of_real-mul (k * s) (Complex.sin σ) ∙ ap₂ (λ (x y : ℝ). x * y) ks (sin_im σ) in
+      let ln : L.re ^ₙ 2 + L.im ^ₙ 2 ≡ C ^ₙ 2 * (Real.sin σ.re ^ₙ 2 + Real.sinh σ.im ^ₙ 2) =
+            let a : L.re ≡ k * s * (Complex.sin σ).re = ap (λ (x : ℂ). x.re) ls ∙ Complex.re-of_real-mul (k * s) (Complex.sin σ) in
+            let b : L.im ≡ k * s * (Complex.sin σ).im = ap (λ (x : ℂ). x.im) ls ∙ Complex.im-of_real-mul (k * s) (Complex.sin σ) in
+            ap₂ (λ (x y : ℝ). x ^ₙ 2 + y ^ₙ 2) a b ∙ by_ring (reify terms) tt ∙ ap₂ (λ (x y : ℝ). x ^ₙ 2 * y) {x = k * s} {y = C} ks (sin_norm σ) in
+      let S0 = Real.sinh-pos_iff.1 y0 in
+      obtain (lat_parts k E k0 E1 v mD) λ N hN.
+        closer (κ hs hc) C (Real.sin σ.re) (Real.cos σ.re) (Real.cosh σ.im) (Real.sinh σ.im) (Real.sin σ.re + Real.cosh σ.im) (Real.sinh u.re) (Real.cosh u.re)
+          (Real.cos u.im) (- Real.sin u.im) N _ (Real.sin (θ₀ σ)) (Real.cos (θ₀ σ)) refl h.0.0 (Real.sin-sq-add-cos-sq σ.re) (Real.cosh-sq σ.im)
+          h.1 (by_real h.2 (reify reals) tt) (Real.cosh-sq u.re) (by_real (Real.sin-sq-add-cos-sq u.im) (reify reals) tt) (κ_cos hs hc) (κ_pos hs hc) hc (Real.cosh-pos u.re) h.0.1 S0 d0
+          hN.0 hN.1 (ap (λ (x : ℝ). N * x) (sym li) ∙ hN.2) (ap (λ (x : ℝ). N * x) (sym ln) ∙ hN.3) (Real.sin-sq-add-cos-sq (θ₀ σ)) x0 c0

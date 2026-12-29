@@ -1,0 +1,121 @@
+-- Two points of the same latitude on two geodesics that are no meridians. α₁ and α₂ are the azimuths at the nodes, and x₁ and x₂ are the arcs from the nodes.
+-- The tangents at the two points are neither parallel nor opposite.
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Defs use mul-inv_cancel₀
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, sym, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌⁻¹, ◌∙◌, ◌≡◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin, sin-sq-add-cos-sq
+
+-- body
+pub record Meeting : Type 0 where
+  pub α₁ : ℝ
+  pub α₂ : ℝ
+  pub x₁ : ℝ
+  pub x₂ : ℝ
+  pub n₁ : Real.sin α₁ ≢ 𝟘
+  pub n₂ : Real.sin α₂ ≢ 𝟘
+  pub same : Real.cos α₁ * Real.sin x₁ ≡ Real.cos α₂ * Real.sin x₂
+  pub apart : Real.sin α₁ * (Real.cos α₂ * Real.cos x₂) - Real.sin α₂ * (Real.cos α₁ * Real.cos x₁) ≢ 𝟘
+
+mod _ (M : Meeting) where
+  abbrev pub S₁ : ℝ
+  S₁ = Real.sin M.α₁
+
+  abbrev pub S₂ : ℝ
+  S₂ = Real.sin M.α₂
+
+  abbrev pub C₁ : ℝ
+  C₁ = Real.cos M.α₁
+
+  abbrev pub C₂ : ℝ
+  C₂ = Real.cos M.α₂
+
+  -- sin β
+  abbrev pub s₀ : ℝ
+  s₀ = C₁ * Real.sin M.x₁
+
+  -- cos β cos γ
+  abbrev pub a₁ : ℝ
+  a₁ = C₁ * Real.cos M.x₁
+
+  abbrev pub a₂ : ℝ
+  a₂ = C₂ * Real.cos M.x₂
+
+  -- cos² β
+  abbrev pub d₀ : ℝ
+  d₀ = 𝟙 - s₀ * s₀
+
+  -- the sine and the cosine of γ₁ - γ₂
+  unfoldable pub ν₀ : ℝ
+  ν₀ = (S₁ * a₂ - S₂ * a₁) * d₀ ⁻¹
+
+  unfoldable pub c₀ : ℝ
+  c₀ = (S₁ * S₂ + a₁ * a₂) * d₀ ⁻¹
+
+  unfoldable pub q₀ : ℝ
+  q₀ = s₀ * ν₀
+
+  pub unit₁ : S₁ * S₁ + C₁ * C₁ ≡ 𝟙
+  unit₁ = by_real (Real.sin-sq-add-cos-sq M.α₁) (reify reals) tt
+
+  pub unit₂ : S₂ * S₂ + C₂ * C₂ ≡ 𝟙
+  unit₂ = by_real (Real.sin-sq-add-cos-sq M.α₂) (reify reals) tt
+
+  s₂ : s₀ ≡ C₂ * Real.sin M.x₂
+  s₂ = M.same
+
+  pub rim₁ : S₁ * S₁ + a₁ * a₁ ≡ d₀
+  rim₁ = by_real （ unit₁ ， ap (λ (x : ℝ). C₁ * C₁ * x) (Real.sin-sq-add-cos-sq M.x₁) ） (reify reals) tt
+
+  pub rim₂ : S₂ * S₂ + a₂ * a₂ ≡ d₀
+  rim₂ = by_real （ unit₂ ， ap (λ (x : ℝ). C₂ * C₂ * x) (Real.sin-sq-add-cos-sq M.x₂) ， ap₂ (λ (x y : ℝ). x * y) s₂ s₂ ） (reify reals) tt
+
+  pub d0 : 𝟘 < d₀
+  d0 = by_real （ rim₁ ， (let p : 𝟘 < S₁ * S₁ = by_real M.n₁ (reify reals) tt in p) ） (reify reals) tt
+
+  j : ℝ
+  j = d₀ ⁻¹
+
+  jj : d₀ * d₀ ⁻¹ ≡ 𝟙
+  jj = mul-inv_cancel₀ (ne_of_gt d0)
+
+  -- the definitions without the quotient
+  pub is_ν : ν₀ * d₀ ≡ S₁ * a₂ - S₂ * a₁
+  unfolding ν₀
+  is_ν = by_real (ap (λ (x : ℝ). (S₁ * a₂ - S₂ * a₁) * x) jj) (reify reals) tt
+
+  pub is_c : c₀ * d₀ ≡ S₁ * S₂ + a₁ * a₂
+  unfolding c₀
+  is_c = by_real (ap (λ (x : ℝ). (S₁ * S₂ + a₁ * a₂) * x) jj) (reify reals) tt
+
+  pub ν0 : ν₀ ≢ 𝟘
+  ν0 e = M.apart (sym is_ν ∙ ap (λ (x : ℝ). x * d₀) e ∙ by_real tt (reify reals) tt)
+
+  -- an equation follows from its product with cos² β
+  cancel : (u v : ℝ) → u * d₀ ≡ v * d₀ → u ≡ v
+  cancel u v e = by_real （ ap (λ (x : ℝ). x * d₀ ⁻¹) e ， ap (λ (x : ℝ). u * x) jj ， ap (λ (x : ℝ). v * x) jj ） (reify reals) tt
+
+  pub unit : ν₀ * ν₀ ≡ 𝟙 - c₀ * c₀
+  unit =
+      cancel _ _ (cancel _ _ (by_real （ ap₂ (λ (x y : ℝ). x * y) is_ν is_ν ， ap₂ (λ (x y : ℝ). x * y) is_c is_c ， ap₂ (λ (x y : ℝ). x * y) rim₁ rim₂ ） (reify reals) tt))
+
+  pub first₁ : a₁ * ν₀ ≡ S₁ * c₀ - S₂
+  first₁ = cancel _ _ (by_real （ ap (λ (x : ℝ). a₁ * x) is_ν ， ap (λ (x : ℝ). S₁ * x) is_c ， ap (λ (x : ℝ). S₂ * x) rim₁ ） (reify reals) tt)
+
+  pub first₂ : a₂ * ν₀ ≡ S₁ - S₂ * c₀
+  first₂ = cancel _ _ (by_real （ ap (λ (x : ℝ). a₂ * x) is_ν ， ap (λ (x : ℝ). S₂ * x) is_c ， ap (λ (x : ℝ). S₁ * x) rim₂ ） (reify reals) tt)
+
+  pub round : (c₀ - S₁ * S₂) * (c₀ - S₁ * S₂) + q₀ * q₀ ≡ C₁ * C₁ * (C₂ * C₂)
+  unfolding q₀
+  round =
+      -- c₀ - S₁ S₂ = c₀ - S₁ S₂ and s² ν² = ν² - d ν², with d ν² = S₁² + S₂² - 2 S₁ S₂ c₀ - (1 - c₀²) … by the two relations above
+      let e : ν₀ * ν₀ * d₀ ≡ S₁ * S₁ + S₂ * S₂ - # 2 * (S₁ * S₂) * c₀ =
+            by_real （ ap (λ (x : ℝ). x * ν₀) is_ν ， ap (λ (x : ℝ). S₁ * x) first₂ ， ap (λ (x : ℝ). S₂ * x) first₁ ） (reify reals) tt in
+      by_real （ e ， unit ， ap₂ (λ (x y : ℝ). x * y) unit₁ unit₂ ， ap (λ (x : ℝ). x * (S₂ * S₂)) unit₁ ， ap (λ (x : ℝ). x * (S₁ * S₁)) unit₂ ） (reify reals) tt

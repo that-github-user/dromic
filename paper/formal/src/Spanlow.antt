@@ -1,0 +1,43 @@
+-- The length in units of the equatorial radius is at least (1 - f) σ.
+from crossings.Azimuth use sine_pos
+unfoldable from crossings.Azimuth use arc, sine
+from crossings.Chord use cont_inverse, inverse_pos
+unfoldable from crossings.Chord use first, size
+from crossings.Latitudes use Inside, Latitudes, cont_part, cosine_low, cosine_top, zone_low, zone_top
+unfoldable from crossings.Latitudes use moment, zone
+from crossings.Leading use arc_is
+unfoldable from crossings.Moments use chord
+from crossings.Reduction use ecc, ecc_pos, ecc_top, root_low
+unfoldable from crossings.Reduction use root
+from crossings.Span use smooth_root
+unfoldable from crossings.Span use span
+unfoldable from crossings.Turn use cosine
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use interval_integral-integral-const-mul, interval_integral-integral_mono_on, ∫⟨◌⋯◌⟩
+from mathlib.Order.Defs.PartialOrder use le_of_lt
+from mathlib.Prelude.Base use -◌, ap, subst, ◌*◌, ◌-◌, ◌/◌, ◌<◌, ◌⁻¹, ◌≤◌, ⟨◌⟩, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use ◌✕◌
+from mathlib.Topology.Defs.Basic use Continuous
+mod Continuous where
+  pub from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.Continuous use interval_integrable
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use const-mul
+
+-- body
+mod _ {f : ℝ} (f0 : 𝟘 < f) (f1 : f ≤ 𝟙 / # 290) (P : Latitudes) {ω : ℝ} (o : Inside P (cosine P ω)) where
+  pub span_low : # 289 / # 290 * arc P ω ≤ span f P ω
+  unfolding span moment first
+  span_low =
+      let C = cosine P ω in let n = sine P ω in
+      let c0 = cosine_low P o in let c1 = le_of_lt (cosine_top P o) in
+      let cR : Continuous λ (τ : ℝ). root (ecc f) (zone P C τ) * (size C τ) ⁻¹ = unfold first in cont_part P (smooth_root (ecc_pos f0 f1) (ecc_top f0 f1) P o) first o in
+      let cJ : Continuous λ (τ : ℝ). # 289 / # 290 * (size C τ) ⁻¹ = Continuous.const-mul (cont_inverse c0 c1) (# 289 / # 290) in
+      let I : # 289 / # 290 * chord C ≤ ∫⟨ 𝟘 ⋯ 𝟙 ⟩ λ τ. root (ecc f) (zone P C τ) * (size C τ) ⁻¹ =
+            unfold chord in subst (λ (r : ℝ). r ≤ ∫⟨ 𝟘 ⋯ 𝟙 ⟩ λ τ. root (ecc f) (zone P C τ) * (size C τ) ⁻¹) (interval_integral-integral-const-mul (# 289 / # 290) (λ (τ : ℝ). (size C τ) ⁻¹))
+              (interval_integral-integral_mono_on (by_real tt (reify reals) tt) (Continuous.interval_integrable cJ 𝟘 𝟙) (Continuous.interval_integrable cR 𝟘 𝟙) λ τ m.
+                by_real ((let q : 𝟘 ≤ root (ecc f) (zone P C τ) - # 289 / # 290 = by_real （ root_low f0 f1 (zone_low P o τ) (zone_top P o τ) ， f1 ） (reify reals) tt in q) ✕ le_of_lt (inverse_pos c0 c1 τ)) (reify reals) tt) in
+      by_real （ ap (λ (r : ℝ). # 289 / # 290 * r) (arc_is P o) ， le_of_lt (sine_pos P o) ✕ (let q : 𝟘 ≤ (∫⟨ 𝟘 ⋯ 𝟙 ⟩ λ τ. root (ecc f) (zone P C τ) * (size C τ) ⁻¹) - # 289 / # 290 * chord C = by_real I (reify reals) tt in q) ） (reify reals) tt

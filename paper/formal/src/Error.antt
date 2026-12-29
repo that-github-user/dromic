@@ -1,0 +1,414 @@
+-- The error of the quotient of two sums (Lemma 6 of the theory paper, Proposition 7 of the
+-- algorithm manuscript).
+from crossings.Ellipse use a_ne, away, joukowski, joukowski_rate
+from crossings.Nodes use cheb, node, on_ellipse, partial, weight
+from crossings.Quotient use coefficient, off_segment, pole_integrable, residues, sample
+from mathlib.Algebra.Arithmetic.NatCast use #◌, ℕ↑
+from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∑∈
+from mathlib.Algebra.Group.Basic use inv-pow, sub-eq-zero
+from mathlib.Algebra.Group.Monoid use mul-one, one-pow
+from mathlib.Algebra.Group.Semigroup use mul_comm
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero
+from mathlib.Algebra.GroupWithZero.Defs use mul-zero, zero-mul
+from mathlib.Algebra.GroupWithZero.Units.Basic use div-eq_iff, div-ne-zero
+from mathlib.Algebra.NeZero use one-ne-zero, two-ne-zero
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_of_pos, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-le-div_of_nonneg_left, div-le-div₀, div-le_iff₀, div_nonneg, inv-lt-one_of_one-lt₀, mul_nonneg, one-lt-pow₀
+from mathlib.Analysis.Calculus.DSlope use dslope, dslope_of_ne, dslope_same
+from mathlib.Analysis.Calculus.Deriv.Basic use deriv
+from mathlib.Analysis.Calculus.FDeriv.Defs use DifferentiableOn
+from mathlib.Analysis.Normed.Field.Basic use norm-div, norm-inv
+from mathlib.Analysis.Normed.Group.Basic use mem-sphere-zero_iff_norm, norm-add-le, norm-sub-le, norm-zero, norm_nonneg
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.Normed.MulAction use norm-smul
+from mathlib.Analysis.Normed.Ring.Basic use norm-mul, norm-one, norm-pow
+from mathlib.Analysis.SpecialFunctions.Complex.CircleMap use circle_map, norm-circle_map-zero
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use ◌⊆◌, （◌，◌）, （◌，◌，◌）
+from mathlib.Data.Set.Defs use Set, ｛◌｝ˢ
+from mathlib.Data.Set.Operations use ◌⁻¹'◌
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.LinearAlgebra.AffineSpace.Slope use slope_def_Field
+from mathlib.MeasureTheory.Integral.CircleIntegral use circle_integral, circle_integral-integral-const-mul, circle_integral-integral_congr, deriv-circle_map, ∮
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use IntervalIntegrable, interval_integral-integral-const-mul, interval_integral-norm-integral-le_of_norm-le, ∫⟨◌⋯◌⟩
+from mathlib.MeasureTheory.Measure.MeasureSpaceDef use volume
+from mathlib.Order.Defs.PartialOrder use le_of_lt, le_trans, ne_of_gt
+from mathlib.Order.Notation use ◌ᶜ
+from mathlib.Prelude.Base use ap, ap₂, by_em, fun_ext, in_all, refl, subst, sym, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌•◌, ◌⁻¹, ◌→ᵖ◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∩◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Casts use push_cast
+from mathlib.SolverAdapter.Shut use marked
+from mathlib.Topology.Defs.Basic use IsOpen
+mod Complex where
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm-I, norm-two, norm_real
+  pub from mathlib.Analysis.Complex.RemovableSingularity.Complex use DifferentiableOn-dslope
+  pub from mathlib.Basic.Complex.Basic.Complex use I, I-ne-zero, of_real-eq-zero
+mod ContinuousOn where
+  pub from mathlib.Topology.ContinuousOn.ContinuousOn use IsOpen-inter-preimage
+mod DifferentiableOn where
+  pub from mathlib.Analysis.Calculus.Deriv.Inv.DifferentiableOn use div
+  pub from mathlib.Analysis.Calculus.FDeriv.Add.DifferentiableOn use sub-const
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableOn use continuous_on, mono
+  pub from mathlib.Analysis.Calculus.FDeriv.Const.DifferentiableOn use const
+mod EqOn where
+  pub from mathlib.Data.Set.Operations.EqOn use fold
+mod Eventually where
+  pub from mathlib.Order.Filter.Basic.Eventually use of_forall
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-sub_distrib
+  pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use mul-sum
+  pub from mathlib.Data.Finset.Range.Finset use mem-range, range
+mod IntervalIntegrable where
+  pub from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.IntervalIntegrable use const-mul, norm
+mod IsOpen where
+  pub from mathlib.Topology.Neighborhoods.IsOpen use mem-nhds
+  pub from mathlib.Topology.Separation.Basic.IsOpen use compl-singleton
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat use pos_iff_ne-zero
+mod Real where
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use pi-pos
+mod Set where
+  pub from mathlib.Data.Set.Basic.Set use inter-subset_left, mem-inter_iff
+  pub from mathlib.Data.Set.Operations.Set use mem-preimage
+  pub from mathlib.Order.BooleanAlgebra.Set.Set use mem-compl-singleton_iff
+  pub from mathlib.Order.Interval.Set.Defs.Set use Ioc
+
+-- body
+at_foot : (h : ℝ) (ζ : ℂ) → h ≢ 𝟘 → joukowski h ζ / ↑ℂ h ≡ (ζ + ζ ⁻¹) / # 2
+unfolding joukowski
+at_foot h ζ hh =
+    let k : ↑ℂ (h / # 2) ≡ ↑ℂ h / # 2 = marked (simp push_cast refl) in
+    let ne : ↑ℂ h ≢ 𝟘 = λ z. hh (Complex.of_real-eq-zero.0 z) in
+    rw k (field_simp (in_field ℂ ⨾ ne) (reify terms) found tt)
+
+value : (h : ℝ) (ζ : ℂ) (J : ℕ) → h ≢ 𝟘 → ζ ≢ 𝟘
+    → cheb J (joukowski h ζ / ↑ℂ h) ≡ (ζ ^ₙ J + (ζ ⁻¹) ^ₙ J) / # 2
+value h ζ J hh hζ = ap (cheb J) (at_foot h ζ hh) ∙ on_ellipse J ζ hζ
+
+nonzero : (z : ℂ) → 𝟘 < ‖ z ‖ → z ≢ 𝟘
+nonzero z pos e = ne_of_gt pos (ap (λ (x : ℂ). ‖ x ‖) e ∙ norm-zero)
+
+half_norm : (u v : ℂ) → ‖ (u + v) / # 2 ‖ ≡ ‖ u + v ‖ / # 2
+half_norm u v = norm-div (u + v) (# 2) ∙ ap (λ (x : ℝ). ‖ u + v ‖ / x) Complex.norm-two
+
+-- T_J is at most 1 in absolute value on the segment between the foci.
+small : (h : ℝ) (b : ℂ) (J : ℕ) → h ≢ 𝟘 → ‖ b ‖ ≡ 𝟙 → ‖ cheb J (joukowski h b / ↑ℂ h) ‖ ≤ 𝟙
+small h b J hh hb =
+    let ne : b ≢ 𝟘 = nonzero b (by_real hb (reify reals) tt) in
+    let p : ‖ b ^ₙ J ‖ ≡ 𝟙 = norm-pow b J ∙ ap (λ (x : ℝ). x ^ₙ J) hb ∙ one-pow J in
+    let i : ‖ b ⁻¹ ‖ ≡ 𝟙 = norm-inv b ∙ by_real hb (reify reals) tt in
+    let q : ‖ (b ⁻¹) ^ₙ J ‖ ≡ 𝟙 = norm-pow (b ⁻¹) J ∙ ap (λ (x : ℝ). x ^ₙ J) i ∙ one-pow J in
+    rw (value h b J hh ne, half_norm)
+      (by_real （ norm-add-le (b ^ₙ J) ((b ⁻¹) ^ₙ J) ， p ， q ） (reify reals) tt)
+
+-- T_J is large on the ellipse.
+large : (h R : ℝ) (ζ : ℂ) (J : ℕ) → h ≢ 𝟘 → 𝟘 < R → ‖ ζ ‖ ≡ R
+    → (R ^ₙ J - (R ⁻¹) ^ₙ J) / # 2 ≤ ‖ cheb J (joukowski h ζ / ↑ℂ h) ‖
+large h R ζ J hh hR hζ =
+    let ne : ζ ≢ 𝟘 = nonzero ζ (by_real （ hζ ， hR ） (reify reals) tt) in
+    let p : ‖ ζ ^ₙ J ‖ ≡ R ^ₙ J = norm-pow ζ J ∙ ap (λ (x : ℝ). x ^ₙ J) hζ in
+    let i : ‖ ζ ⁻¹ ‖ ≡ R ⁻¹ = norm-inv ζ ∙ ap (λ (x : ℝ). x ⁻¹) hζ in
+    let q : ‖ (ζ ⁻¹) ^ₙ J ‖ ≡ (R ⁻¹) ^ₙ J = norm-pow (ζ ⁻¹) J ∙ ap (λ (x : ℝ). x ^ₙ J) i in
+    let e : (ζ ^ₙ J + (ζ ⁻¹) ^ₙ J) - (ζ ⁻¹) ^ₙ J ≡ ζ ^ₙ J = by_ring (reify terms) tt in
+    let n : ‖ ζ ^ₙ J ‖ ≤ ‖ ζ ^ₙ J + (ζ ⁻¹) ^ₙ J ‖ + ‖ (ζ ⁻¹) ^ₙ J ‖ =
+          subst (λ (x : ℂ). ‖ x ‖ ≤ ‖ ζ ^ₙ J + (ζ ⁻¹) ^ₙ J ‖ + ‖ (ζ ⁻¹) ^ₙ J ‖) e
+            (norm-sub-le (ζ ^ₙ J + (ζ ⁻¹) ^ₙ J) ((ζ ⁻¹) ^ₙ J)) in
+    rw (value h ζ J hh ne, half_norm) (by_real （ n ， p ， q ） (reify reals) tt)
+
+-- Real estimates.
+over_large : (r a e p l : ℝ) → 𝟘 ≤ r → 𝟘 ≤ a → 𝟘 ≤ e → 𝟘 < l → l / # 2 ≤ p
+    → r * (a * e / p) ≤ # 2 / l * (r * a * e)
+over_large r a e p l hr ha he hl hp =
+    let k0 : 𝟘 ≤ r * a * e = mul_nonneg (mul_nonneg hr ha) he in
+    let half : 𝟘 < l / # 2 = by_real hl (reify reals) tt in
+    let s1 : r * (a * e / p) ≡ r * a * e / p = by_field (reify terms) tt in
+    let s2 : r * a * e / (l / # 2) ≡ # 2 / l * (r * a * e) = by_field (reify terms) tt in
+    by_real （ div-le-div_of_nonneg_left k0 half hp ， s1 ， s2 ） (reify reals) tt
+
+cancel_turn : (g i : ℝ) → # 2 * π * (g * ((# 2 * π) ⁻¹ * i)) ≡ g * i
+cancel_turn g i =
+    let ne : π ≢ 𝟘 = ne_of_gt Real.pi-pos in
+    field_simp (in_field ℝ ⨾ ne) (reify terms) found tt
+
+turns : (p x g t : ℝ) → p ≤ 𝟙 → 𝟘 < t → 𝟘 ≤ x → x ≤ t * g → p * t ⁻¹ * x ≤ g
+turns p x g t hp ht hx le =
+    let y : x / t ≤ g = (div-le_iff₀ ht).1 (by_real le (reify reals) tt) in
+    let y0 : 𝟘 ≤ x / t = div_nonneg hx (le_of_lt ht) in
+    let e : p * t ⁻¹ * x ≡ p * (x / t) = by_field (reify terms) tt in
+    let one : 𝟘 ≤ 𝟙 - p = by_real hp (reify reals) tt in
+    by_real （ y ， one ✕ y0 ， e ） (reify reals) tt
+
+factor_ne : (p s : ℂ) → p * s ≡ 𝟙 → p ≢ 𝟘
+factor_ne p s e z = one-ne-zero {α = ℂ} (sym e ∙ ap (λ (v : ℂ). v * s) z ∙ zero-mul s)
+
+distribute : (w y f z : ℂ) → w / y * (f - z) ≡ w / y * f - z * (w / y * 𝟙)
+distribute w y f z = by_field (reify terms) tt
+
+swap_factors : (w j h f y : ℂ) → w / j * h * (f / y) ≡ h / j * (w / y * f)
+swap_factors w j h f y = by_field (reify terms) tt
+
+solved : (f d p k r s : ℂ) → d ≢ 𝟘 → p ≢ 𝟘 → k ≢ 𝟘
+    → f + d * p * r * s ≡ p * k ⁻¹ * (d * (k * (f / d / p + r * s)))
+solved f d p k r s hd hp hk = field_simp (in_field ℂ ⨾ hd ⨾ hp ⨾ hk) (reify terms) found tt
+
+quotient_bound : (c a b z : ℂ) (d e : ℝ) → d < 𝟙 → ‖ 𝟙 + c * b ‖ ≤ d → ‖ c * (a - z * b) ‖ ≤ e
+    → ‖ a / b - z ‖ ≤ e / (𝟙 - d)
+quotient_bound c a b z d e hd h1 h2 =
+    let split : (𝟙 + c * b) - c * b ≡ 𝟙 = by_ring (reify terms) tt in
+    let n : 𝟙 ≤ ‖ 𝟙 + c * b ‖ + ‖ c * b ‖ =
+          subst (λ (x : ℝ). x ≤ ‖ 𝟙 + c * b ‖ + ‖ c * b ‖) (ap (λ (v : ℂ). ‖ v ‖) split ∙ norm-one)
+            (norm-sub-le (𝟙 + c * b) (c * b)) in
+    let low : 𝟙 - d ≤ ‖ c * b ‖ = by_real （ n ， h1 ） (reify reals) tt in
+    let ne : c * b ≢ 𝟘 = nonzero (c * b) (by_real （ low ， hd ） (reify reals) tt) in
+    let hc : c ≢ 𝟘 = λ q. ne (ap (λ (v : ℂ). v * b) q ∙ zero-mul b) in
+    let hb : b ≢ 𝟘 = λ q. ne (ap (λ (v : ℂ). c * v) q ∙ mul-zero c) in
+    let e' : a / b - z ≡ c * (a - z * b) / (c * b) = field_simp (in_field ℂ ⨾ hc ⨾ hb) (reify terms) found tt in
+    rw (e', norm-div (c * (a - z * b)) (c * b))
+      (div-le-div₀ (le_trans (norm_nonneg _) h2) h2 (by_real hd (reify reals) tt) low)
+
+-- The setting of the lemma. J(ζ) with 1 ≤ |ζ| ≤ R runs over the closed ellipse E with the foci ±h
+-- whose semi-axes add up to h R, and V is an open set around it. Y is analytic there, and it takes the
+-- value y = Y(n) only once, at the point n = J(b) of the segment between the foci, where Y' ≠ 0.
+mod _ {h R : ℝ} {V : Set ℂ} (h0 : 𝟘 < h) (hR : 𝟙 < R) (hV : IsOpen V)
+    (inside : (ζ : ℂ) → 𝟙 ≤ ‖ ζ ‖ → ‖ ζ ‖ ≤ R → joukowski h ζ ∈ V) (J : ℕ) (hJ : 0 < J)
+    (Y : ℂ → ℂ) (hY : DifferentiableOn ℂ Y V) (b : ℂ) (hb : ‖ b ‖ ≡ 𝟙)
+    (steep : deriv Y (joukowski h b) ≢ 𝟘)
+    (once : (ζ : ℂ) → 𝟙 ≤ ‖ ζ ‖ → ‖ ζ ‖ ≤ R → Y (joukowski h ζ) ≡ Y (joukowski h b)
+      → joukowski h ζ ≡ joukowski h b)
+    (apart : (i : ℕ) → i < J → Y (sample h J i) ≢ Y (joukowski h b)) where
+  h_ne : h ≢ 𝟘
+  h_ne = ne_of_gt h0
+
+  abbrev n : ℂ
+  n = joukowski h b
+
+  abbrev q : ℂ → ℂ
+  q = dslope Y n
+
+  quotient_of : (t : ℂ) → t ≢ n → q t ≡ (Y t - Y n) / (t - n)
+  quotient_of t ne = dslope_of_ne Y ne ∙ slope_def_Field Y n t
+
+  n_in : n ∈ V
+  n_in = inside b (by_real hb (reify reals) tt) (by_real （ hb ， hR ） (reify reals) tt)
+
+  hq : DifferentiableOn ℂ q V
+  hq = (Complex.DifferentiableOn-dslope (IsOpen.mem-nhds hV n_in)).1 hY
+
+  W : Set ℂ
+  W = V ∩ (q ⁻¹' (｛ 𝟘 ｝ˢ ᶜ))
+
+  hW : IsOpen W
+  unfolding W
+  hW = ContinuousOn.IsOpen-inter-preimage (DifferentiableOn.continuous_on hq) hV IsOpen.compl-singleton
+
+  W_ne : (t : ℂ) → t ∈ W → q t ≢ 𝟘
+  unfolding W
+  W_ne t ht = Set.mem-compl-singleton_iff.0 (Set.mem-preimage.0 ((Set.mem-inter_iff t _ _).0 ht).1)
+
+  W_sub : W ⊆ V
+  unfolding W
+  W_sub = Set.inter-subset_left
+
+  insideW : (ζ : ℂ) → 𝟙 ≤ ‖ ζ ‖ → ‖ ζ ‖ ≤ R → joukowski h ζ ∈ W
+  unfolding W
+  insideW ζ low high =
+      let t = joukowski h ζ in
+      let ne : q t ≢ 𝟘 = by_em (t ≡ n)
+            (λ e z. steep (sym (dslope_same Y n) ∙ ap q (sym e) ∙ z))
+            λ e z. div-ne-zero (λ k. e (once ζ low high (sub-eq-zero.0 k))) (λ k. e (sub-eq-zero.0 k))
+              (sym (quotient_of t e) ∙ z) in
+      (Set.mem-inter_iff t _ _).1 (inside ζ low high, Set.mem-preimage.1 (Set.mem-compl-singleton_iff.1 ne))
+
+  U : (ℂ → ℂ) → ℂ → ℂ
+  U F = F / q
+
+  hU : (F : ℂ → ℂ) → DifferentiableOn ℂ F V → DifferentiableOn ℂ (U F) W
+  unfolding U
+  hU F hF = DifferentiableOn.div (DifferentiableOn.mono hF W_sub) (DifferentiableOn.mono hq W_sub) W_ne
+
+  away_from : (F : ℂ → ℂ) (t : ℂ) → t ≢ n → Y t ≢ Y n → U F t / (t - n) ≡ F t / (Y t - Y n)
+  unfolding U
+  away_from F t h1 h2 =
+      let d1 : t - n ≢ 𝟘 = λ z. h1 (sub-eq-zero.0 z) in
+      let d2 : Y t - Y n ≢ 𝟘 = λ z. h2 (sub-eq-zero.0 z) in
+      ap (λ (v : ℂ). F t / v / (t - n)) (quotient_of t h1)
+        ∙ field_simp (in_field ℂ ⨾ d1 ⨾ d2) (reify terms) found tt
+
+  at_point : (F : ℂ → ℂ) → U F n ≡ F n / deriv Y n
+  unfolding U
+  at_point F = ap (λ (v : ℂ). F n / v) (dslope_same Y n)
+
+  apart' : (i : ℕ) → i < J → n ≢ sample h J i
+  apart' i hi z = apart i hi (ap Y (sym z))
+
+  on_ring : (F : ℂ → ℂ) (ζ : ℂ) → ‖ ζ ‖ ≡ R
+      → U F (joukowski h ζ) / (joukowski h ζ - n) ≡ F (joukowski h ζ) / (Y (joukowski h ζ) - Y n)
+  on_ring F ζ e =
+      let ne : joukowski h ζ ≢ n = λ z. off_segment h0 hR hV inside J hJ b ζ hb e (sub-eq-zero.1 z) in
+      away_from F (joukowski h ζ) ne
+        λ z. ne (once ζ (by_real （ e ， hR ） (reify reals) tt) (by_real e (reify reals) tt) z)
+
+  -- The integral of F / ((Y - y) p) over the ellipse, where p(t) = T_J(t/h).
+  identity : (F : ℂ → ℂ) → DifferentiableOn ℂ F V
+      → ∮ 𝟘 R (λ ζ. joukowski_rate h ζ * (F (joukowski h ζ) / (Y (joukowski h ζ) - Y n)) / cheb J (joukowski h ζ / ↑ℂ h))
+        ≡ # 2 * ↑ℂ π * Complex.I
+          * (F n / deriv Y n / cheb J (n / ↑ℂ h)
+            + ∑∈ (Finset.range J) λ i. coefficient h J i * (F (sample h J i) / (Y (sample h J i) - Y n)))
+  identity F hF =
+      circle_integral-integral_congr (by_real hR (reify reals) tt)
+          (EqOn.fold λ ζ hζ.
+            ap (λ (v : ℂ). joukowski_rate h ζ * v / cheb J (joukowski h ζ / ↑ℂ h))
+              (sym (on_ring F ζ (mem-sphere-zero_iff_norm.0 hζ))))
+        ∙ residues h0 hR hW insideW J hJ (U F) b (hU F hF) hb apart'
+        ∙ ap₂ (λ (v w : ℂ). # 2 * ↑ℂ π * Complex.I * (v / cheb J (n / ↑ℂ h) + w)) (at_point F)
+            (Finset.sum_congr refl λ i hi.
+              let m = Finset.mem-range.0 hi in
+              ap (λ (v : ℂ). coefficient h J i * v) (away_from F (sample h J i) (λ z. apart i m (ap Y z)) (apart i m)))
+
+  -- The norm of the lemma, ‖F‖ = (1/2π) ∮ |Y'(n) F(t) / (Y(t) - y)| |dt| over the ellipse,
+  -- where t = J(ζ), ζ = R e^(iθ), and |dt| = |J'(ζ)| R dθ.
+  abbrev pub mean : (ℂ → ℂ) → ℝ
+  mean F = (# 2 * π) ⁻¹ * ∫⟨ 𝟘 ⋯ # 2 * π ⟩ λ (θ : ℝ).
+      R * ‖ joukowski_rate h (circle_map 𝟘 R θ) ‖
+        * ‖ deriv Y (joukowski h b) * (F (joukowski h (circle_map 𝟘 R θ))
+            / (Y (joukowski h (circle_map 𝟘 R θ)) - Y (joukowski h b))) ‖
+
+  abbrev gap : ℝ
+  gap = # 2 / (R ^ₙ J - (R ⁻¹) ^ₙ J)
+
+  -- Σ w_i F(t_i) / (Y(t_i) - y)
+  abbrev pub sum : (ℂ → ℂ) → ℂ
+  sum F = ∑∈ (Finset.range J) λ i.
+      ↑ℂ (weight J i) / (Y (sample h J i) - Y (joukowski h b)) * F (sample h J i)
+
+  tall : 𝟘 < R ^ₙ J - (R ⁻¹) ^ₙ J
+  tall =
+      let one : 𝟙 < R ^ₙ J = one-lt-pow₀ hR (Nat.pos_iff_ne-zero.0 hJ) in
+      let less : (R ⁻¹) ^ₙ J < 𝟙 = rw (inv-pow R J) (inv-lt-one_of_one-lt₀ one) in
+      by_real （ one ， less ） (reify reals) tt
+
+  bound : (F : ℂ → ℂ) → DifferentiableOn ℂ F V
+      → ‖ deriv Y n * ∮ 𝟘 R (λ ζ. joukowski_rate h ζ * (F (joukowski h ζ) / (Y (joukowski h ζ) - Y n)) / cheb J (joukowski h ζ / ↑ℂ h)) ‖
+        ≤ # 2 * π * (gap * mean F)
+  unfolding circle_integral mathlib.MeasureTheory.Integral.CircleIntegral.CircleIntegrableᵖ
+  bound F hF =
+      let D = deriv Y n in
+      let c : ℝ → ℂ = circle_map 𝟘 R in
+      let R0 : 𝟘 < R = by_real hR (reify reals) tt in
+      let on : (θ : ℝ) → ‖ c θ ‖ ≡ R = λ θ. norm-circle_map-zero R θ ∙ abs_of_pos R0 in
+      let E : ℂ → ℂ = λ ζ. F (joukowski h ζ) / (Y (joukowski h ζ) - Y n) in
+      let P : ℂ → ℂ = λ ζ. cheb J (joukowski h ζ / ↑ℂ h) in
+      let m : ℝ → ℝ = λ θ. R * ‖ joukowski_rate h (c θ) ‖ * ‖ D * E (c θ) ‖ in
+      let speed' : (θ : ℝ) → ‖ deriv c θ ‖ ≡ R = λ θ.
+            ap (λ (v : ℂ). ‖ v ‖) (deriv-circle_map 𝟘 R θ) ∙ norm-mul (c θ) Complex.I
+              ∙ ap₂ (λ (x y : ℝ). x * y) (on θ) Complex.norm-I ∙ mul-one R in
+      let point : (θ : ℝ) → ‖ deriv c θ • (D * (joukowski_rate h (c θ) * E (c θ) / P (c θ))) ‖ ≤ gap * m θ = λ θ.
+            let e : ‖ D * (joukowski_rate h (c θ) * E (c θ) / P (c θ)) ‖
+                    ≡ ‖ joukowski_rate h (c θ) ‖ * ‖ D * E (c θ) ‖ / ‖ P (c θ) ‖ =
+                  ap (λ (v : ℂ). ‖ v ‖) (order D (joukowski_rate h (c θ)) (E (c θ)) (P (c θ)))
+                    ∙ norm-div _ _ ∙ ap (λ (x : ℝ). x / ‖ P (c θ) ‖) (norm-mul _ _) in
+            rw (norm-smul (deriv c θ) (D * (joukowski_rate h (c θ) * E (c θ) / P (c θ))), speed' θ, e)
+              (over_large R _ _ _ _ (le_of_lt R0) (norm_nonneg _) (norm_nonneg _) tall (large h R (c θ) J h_ne R0 (on θ))) in
+      let ready : IntervalIntegrable (λ θ. gap * m θ) volume 𝟘 (# 2 * π) =
+            let k : IntervalIntegrable (λ θ. joukowski_rate h (c θ) * (U F (joukowski h (c θ)) / (joukowski h (c θ) - n))) volume 𝟘 (# 2 * π) =
+                  pole_integrable h0 hR hW insideW J hJ (U F) b (hU F hF) hb in
+            subst (λ (f : ℝ → ℝ). IntervalIntegrable f volume 𝟘 (# 2 * π))
+              (fun_ext λ θ.
+                ap (λ (v : ℂ). gap * R * ‖ D ‖ * ‖ joukowski_rate h (c θ) * v ‖) (on_ring F (c θ) (on θ))
+                  ∙ ap (λ (x : ℝ). gap * R * ‖ D ‖ * x) (norm-mul (joukowski_rate h (c θ)) (E (c θ)))
+                  ∙ order4 gap R ‖ D ‖ ‖ joukowski_rate h (c θ) ‖ ‖ E (c θ) ‖
+                  ∙ ap (λ (x : ℝ). gap * (R * ‖ joukowski_rate h (c θ) ‖ * x)) (sym (norm-mul D (E (c θ)))))
+              (IntervalIntegrable.const-mul (IntervalIntegrable.norm k) (gap * R * ‖ D ‖)) in
+      let turn : 𝟘 ≤ # 2 * π = by_real Real.pi-pos (reify reals) tt in
+      let whole : ‖ ∫⟨ 𝟘 ⋯ # 2 * π ⟩ (λ θ. deriv c θ • (D * (joukowski_rate h (c θ) * E (c θ) / P (c θ)))) ‖
+              ≤ ∫⟨ 𝟘 ⋯ # 2 * π ⟩ (λ θ. gap * m θ) =
+            interval_integral-norm-integral-le_of_norm-le turn 
+              (Eventually.of_forall
+                {p = λ (t : ℝ). t ∈ᵖ Set.Ioc 𝟘 (# 2 * π)
+                  →ᵖ ‖ deriv c t • (D * (joukowski_rate h (c t) * E (c t) / P (c t))) ‖ ≤ᵖ gap * m t}
+                λ θ. in_all λ _. point θ)
+              ready in
+      let pull : D * ∮ 𝟘 R (λ ζ. joukowski_rate h ζ * E ζ / P ζ) ≡ ∮ 𝟘 R (λ ζ. D * (joukowski_rate h ζ * E ζ / P ζ)) =
+            sym (circle_integral-integral-const-mul D (λ ζ. joukowski_rate h ζ * E ζ / P ζ) 𝟘 R) in
+      let last : ∫⟨ 𝟘 ⋯ # 2 * π ⟩ (λ θ. gap * m θ) ≡ # 2 * π * (gap * mean F) =
+            interval_integral-integral-const-mul gap m ∙ sym (cancel_turn gap (∫⟨ 𝟘 ⋯ # 2 * π ⟩ m)) in
+      subst (λ (v : ℂ). ‖ v ‖ ≤ # 2 * π * (gap * mean F)) (sym pull)
+        (subst (λ (x : ℝ). ‖ ∮ 𝟘 R (λ ζ. D * (joukowski_rate h ζ * E ζ / P ζ)) ‖ ≤ x) last whole)
+    where
+      order4 : (g r d a e : ℝ) → g * r * d * (a * e) ≡ g * (r * a * (d * e))
+      order4 g r d a e = by_ring (reify terms) tt
+      order : (d r e p : ℂ) → d * (r * e / p) ≡ r * (d * e) / p
+      order d r e p = by_field (reify terms) tt
+
+  scale : ℂ
+  scale = deriv Y n * cheb J (n / ↑ℂ h) * (↑ℂ h / ℕ↑ J)
+
+  at_sample : ↑ℂ h ≢ 𝟘 → (i : ℕ) → n / ↑ℂ h ≡ node J i → n ≡ sample h J i
+  unfolding sample
+  at_sample hc i z = (div-eq_iff hc).0 z ∙ mul_comm (node J i) (↑ℂ h)
+
+  gathered : (F : ℂ → ℂ)
+      → ∑∈ (Finset.range J) (λ i. coefficient h J i * (F (sample h J i) / (Y (sample h J i) - Y n)))
+        ≡ ↑ℂ h / ℕ↑ J * sum F
+  unfolding coefficient
+  gathered F =
+      Finset.sum_congr refl (λ i _. swap_factors (↑ℂ (weight J i)) (ℕ↑ J) (↑ℂ h) (F (sample h J i)) (Y (sample h J i) - Y n))
+        ∙ sym (Finset.mul-sum (Finset.range J) _ (↑ℂ h / ℕ↑ J))
+
+  -- |F(n) - S[F]| ≤ δ ‖F‖
+  estimate : (F : ℂ → ℂ) → DifferentiableOn ℂ F V → ‖ F n + scale * sum F ‖ ≤ gap * mean F
+  unfolding scale
+  estimate F hF =
+      let D = deriv Y n in
+      let P = cheb J (n / ↑ℂ h) in
+      let k : ℂ = # 2 * ↑ℂ π * Complex.I in
+      let hc : ↑ℂ h ≢ 𝟘 = λ z. h_ne (Complex.of_real-eq-zero.0 z) in
+      let whole = partial J hJ (n / ↑ℂ h) (λ i hi z. apart' i hi (at_sample hc i z)) in
+      let hP : P ≢ 𝟘 = factor_ne P _ whole in
+      let hπ : ↑ℂ π ≢ 𝟘 = λ z. ne_of_gt Real.pi-pos (Complex.of_real-eq-zero.0 z) in
+      let hk : k ≢ 𝟘 = mul-ne-zero (mul-ne-zero two-ne-zero hπ) Complex.I-ne-zero in
+      let A = D * ∮ 𝟘 R (λ ζ. joukowski_rate h ζ * (F (joukowski h ζ) / (Y (joukowski h ζ) - Y n)) / cheb J (joukowski h ζ / ↑ℂ h)) in
+      let e : F n + scale * sum F ≡ P * k ⁻¹ * A =
+            solved (F n) D P k (↑ℂ h / ℕ↑ J) (sum F) steep hP hk
+              ∙ ap (λ (v : ℂ). P * k ⁻¹ * (D * v))
+                  (sym (identity F hF ∙ ap (λ (v : ℂ). k * (F n / D / P + v)) (gathered F))) in
+      let nk : ‖ k ‖ ≡ # 2 * π =
+            norm-mul (# 2 * ↑ℂ π) Complex.I
+              ∙ ap₂ (λ (x y : ℝ). x * y)
+                  (norm-mul (# 2) (↑ℂ π)
+                    ∙ ap₂ (λ (x y : ℝ). x * y) Complex.norm-two
+                        (Complex.norm_real π ∙ Real.norm-eq-abs π ∙ abs_of_pos Real.pi-pos))
+                  Complex.norm-I
+              ∙ mul-one (# 2 * π) in
+      let size : ‖ P * k ⁻¹ * A ‖ ≡ ‖ P ‖ * (# 2 * π) ⁻¹ * ‖ A ‖ =
+            norm-mul (P * k ⁻¹) A
+              ∙ ap (λ (x : ℝ). x * ‖ A ‖)
+                  (norm-mul P (k ⁻¹) ∙ ap (λ (x : ℝ). ‖ P ‖ * x) (norm-inv k ∙ ap (λ (x : ℝ). x ⁻¹) nk)) in
+      rw (e, size)
+        (turns ‖ P ‖ ‖ A ‖ (gap * mean F) (# 2 * π) (small h b J h_ne hb) (by_real Real.pi-pos (reify reals) tt)
+          (norm_nonneg A) (bound F hF))
+
+  -- The lemma.
+  pub two_sums : (Z : ℂ → ℂ) → DifferentiableOn ℂ Z V → gap * mean (λ _. 𝟙) < 𝟙
+      → ‖ sum Z / sum (λ _. 𝟙) - Z (joukowski h b) ‖
+        ≤ gap * mean (λ t. Z t - Z (joukowski h b)) / (𝟙 - gap * mean (λ _. 𝟙))
+  two_sums Z hZ less =
+      let z = Z (joukowski h b) in
+      let A = sum Z in
+      let B = sum (λ _. 𝟙) in
+      let one : ‖ 𝟙 + scale * B ‖ ≤ gap * mean (λ _. 𝟙) = estimate (λ _. 𝟙) (DifferentiableOn.const 𝟙) in
+      let two : ‖ (z - z) + scale * sum (λ t. Z t - z) ‖ ≤ gap * mean (λ t. Z t - z) =
+            estimate (λ t. Z t - z) (DifferentiableOn.sub-const hZ z) in
+      let linear : sum (λ t. Z t - z) ≡ A - z * B =
+            Finset.sum_congr refl (λ i _. distribute (↑ℂ (weight J i)) (Y (sample h J i) - Y (joukowski h b)) (Z (sample h J i)) z)
+              ∙ Finset.sum-sub_distrib _ _
+              ∙ ap (λ (v : ℂ). A - v) (sym (Finset.mul-sum (Finset.range J) _ z)) in
+      quotient_bound scale A B z _ _ less one
+        (subst (λ (v : ℂ). ‖ v ‖ ≤ gap * mean (λ t. Z t - z)) (ap (λ (v : ℂ). (z - z) + scale * v) linear ∙ by_ring (reify terms) tt) two)

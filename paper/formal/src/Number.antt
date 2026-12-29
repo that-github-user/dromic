@@ -1,0 +1,128 @@
+-- The number of crossings of a complete geodesic and a complete loxodrome (Theorem 2 of the theory paper).
+from crossings.Count use counts
+from crossings.Crossing use always_up, continuous, down_on, odd, shift, start, turn, turn_pos, up_on
+from crossings.Rule use Down, Up
+from crossings.Signs use rises_through
+from crossings.Theory use crossing
+from mathlib.Algebra.Arithmetic.Int use ℤ↑, ↑ℤ◌
+from mathlib.Algebra.Arithmetic.NatCast use #◌, ℕ↑
+from mathlib.Algebra.GroupWithZero.Defs use mul_left_cancel₀
+from mathlib.Algebra.Order.Floor.Defs use ⌈◌⌉, ⌊◌⌋
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_nonneg, ∣◌∣
+from mathlib.Algebra.Ring.Periodic use Periodic
+from mathlib.Analysis.SpecialFunctions.Integrals.Basic use integral-id
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Finset.Card use ♯◌
+from mathlib.Data.Finset.Defs use Finset
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use IntervalIntegrable, interval_integral-integral-add, interval_integral-integral-comp-div-add, interval_integral-integral-comp-div-sub, interval_integral-integral-const, interval_integral-integral-const-mul, interval_integral-integral-sub, ∫⟨◌⋯◌⟩
+from mathlib.MeasureTheory.Measure.MeasureSpaceDef use volume
+from mathlib.Order.Defs.LinearOrder use lt-or-gt_of_ne
+from mathlib.Order.Defs.PartialOrder use le_of_lt, le_rfl, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, by_em, funext, obtain, or_elim, or_inl, or_inr, subst, suppose_not, sym, ℤ, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌↔◌, ◌∈◌, ◌∖◌, ◌∙◌, ◌∨₁◌, ◌∪◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+mod Int where
+  pub from mathlib.Algebra.Order.Floor.Defs.Int use floor-le
+  pub from mathlib.Algebra.Order.Floor.Ring.Int use lt-floor-add-one
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-add, cast-one
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cos-abs, sin
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use cos-lt-cos_of_nonneg_of_le-pi, cos-two-pi-sub, pi-pos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Complex.Real use cos-eq-cos_iff
+
+-- body
+-- Two values of the cosine on one revolution.
+pub inside : (c σ : ℝ) → 𝟘 < c → c < π → - c < σ → σ < c → Real.cos c < Real.cos σ
+inside c σ c0 c1 a b =
+    let h : ∣ σ ∣ < c = by_real （ a ， b ） (reify reals) tt in
+    subst (λ (y : ℝ). Real.cos c < y) (Real.cos-abs σ) (Real.cos-lt-cos_of_nonneg_of_le-pi (abs_nonneg σ) (le_of_lt c1) h)
+
+pub outside : (c σ : ℝ) → 𝟘 < c → c < π → c < σ → σ < # 2 * π - c → Real.cos σ < Real.cos c
+outside c σ c0 c1 a b =
+    by_em (σ ≤ π) (λ h. Real.cos-lt-cos_of_nonneg_of_le-pi (le_of_lt c0) h a)
+      λ h. subst (λ (y : ℝ). y < Real.cos c) (Real.cos-two-pi-sub σ)
+        (Real.cos-lt-cos_of_nonneg_of_le-pi (le_of_lt c0) (by_real h (reify reals) tt) (by_real b (reify reals) tt))
+
+-- What Theorem 2 says for ρ > 1 of the crossing function G and of the number D. S(ξ) is the finite set of the solutions
+-- of G(σ) = ξ, M contains the integers m with |ξ - mD| < ξ_c and E those with |ξ - mD| = ξ_c. The curves have the same
+-- direction at σ if T cos α₀ cos σ = sin α₀, and Q contains the solutions with this property.
+abbrev pub ExactNumber : (e2 α₀ T D ξc : ℝ) → Type 0
+ExactNumber e2 α₀ T D ξc =
+    ∃ λ (S : ℝ → Finset ℝ).
+      ((ξ σ : ℝ) → σ ∈ S ξ ↔ crossing e2 α₀ T σ ≡ ξ)
+        × ((ξ : ℝ) → ∃ λ (M : Finset ℤ). ∃ λ (E : Finset ℤ). ∃ λ (Q : Finset ℝ).
+            (((m : ℤ) → m ∈ M ↔ ∣ ξ - ℤ↑ m * D ∣ < ξc) × ((m : ℤ) → m ∈ E ↔ ∣ ξ - ℤ↑ m * D ∣ ≡ ξc))
+              × ♯ (S ξ) ≡ 1 + 2 * ♯ M + ♯ E
+              × (((σ : ℝ) → σ ∈ Q ↔ (crossing e2 α₀ T σ ≡ ξ × T * Real.cos α₀ * Real.cos σ ≡ Real.sin α₀)) × ♯ Q ≡ ♯ E))
+        × ((ξ : ℝ) → ((m : ℤ) → ∣ ξ - ℤ↑ m * D ∣ ≢ ξc)
+            → ↑ℤ ♯ (S ξ) ≡ # 2 * ⌊ # 2 * ξc / D ⌋ + # 1 ∨₁ ↑ℤ ♯ (S ξ) ≡ # 2 * ⌊ # 2 * ξc / D ⌋ + # 3)
+        × ((a : ℝ) → ∫⟨ a ⋯ a + D ⟩ (λ (ξ : ℝ). ℕ↑ (♯ (S ξ))) ≡ D + # 4 * ξc)
+
+mod _ {e2 α₀ : ℝ} (he : e2 < 𝟙) (hs : 𝟘 < Real.sin α₀) (hc : 𝟘 < Real.cos α₀) (T : ℝ) (T0 : 𝟘 < T) where
+  hT : 𝟘 < T * Real.cos α₀
+  hT = by_real (T0 ✕ hc) (reify reals) tt
+
+  -- The case ρ ≤ 1: exactly one crossing on every sheet.
+  pub single : T * Real.cos α₀ ≤ Real.sin α₀ → (ξ : ℝ)
+      → ∃ λ (σ : ℝ). crossing e2 α₀ T σ ≡ ξ × ((s : ℝ) → crossing e2 α₀ T s ≡ ξ → s ≡ σ)
+  single h ξ =
+      let D = turn he hs hc T in
+      let D0 : 𝟘 < D = turn_pos he hs hc T in
+      let m = ⌊ ξ / D ⌋ in
+      let e : ξ / D * D ≡ ξ = field_simp (in_field ℝ ⨾ ne_of_gt D0) (reify terms) found tt in
+      let a : 𝟘 ≤ ξ / D - ℤ↑ m = by_real (Int.floor-le (ξ / D)) (reify reals) tt in
+      let b : 𝟘 < ℤ↑ m + 𝟙 - ξ / D = by_real (Int.lt-floor-add-one (ξ / D)) (reify reals) tt in
+      let c : ℤ↑ {R = ℝ} (m + # 1) ≡ ℤ↑ m + 𝟙 = Int.cast-add m (# 1) ∙ ap (λ (y : ℝ). ℤ↑ m + y) Int.cast-one in
+      let up = always_up he hs hc T T0 h in
+      obtain (rises_through (crossing e2 α₀ T) (𝟘 + # 2 * π * ℤ↑ m) (𝟘 + # 2 * π * ℤ↑ (m + # 1)) ξ (continuous he hs hc T)
+          (by_real （ Real.pi-pos ， ap (λ (y : ℝ). # 2 * π * y) c ） (reify reals) tt)
+          (by_real （ shift he hs hc T m 𝟘 ， start he hs hc T ， a ✕ D0 ， e ） (reify reals) tt)
+          (by_real （ shift he hs hc T (m + # 1) 𝟘 ， start he hs hc T ， ap (λ (y : ℝ). y * D) c ， b ✕ D0 ， e ） (reify reals) tt)) λ z hz.
+        ∣ (z, (hz.2, λ s hs'. suppose_not λ n.
+          or_elim (lt-or-gt_of_ne n) (λ l. by_real （ up s z l ， hs' ， hz.2 ） (reify reals) tt) λ l. by_real （ up z s l ， hs' ， hz.2 ） (reify reals) tt)) ∣₁
+
+  mod _ (c : ℝ) (c0 : 𝟘 < c) (c1 : c < π / # 2) (crit : T * Real.cos α₀ * Real.cos c ≡ Real.sin α₀) where
+    small : c < π
+    small = by_real （ c1 ， Real.pi-pos ） (reify reals) tt
+
+    pub falls : Down (crossing e2 α₀ T) (- c) c
+    falls x y a xy b = down_on he hs hc T x y xy λ σ l r.
+        let k : 𝟘 < Real.cos σ - Real.cos c = by_real (inside c σ c0 small (by_real （ a ， l ） (reify reals) tt) (by_real （ b ， r ） (reify reals) tt)) (reify reals) tt in
+        by_real （ k ✕ hT ， crit ） (reify reals) tt
+
+    pub rises : Up (crossing e2 α₀ T) c (# 2 * π - c)
+    rises x y a xy b = up_on he hs hc T x y xy λ σ l r.
+        let k : 𝟘 < Real.cos c - Real.cos σ = by_real (outside c σ c0 small (by_real （ a ， l ） (reify reals) tt) (by_real （ b ， r ） (reify reals) tt)) (reify reals) tt in
+        by_real （ k ✕ hT ， crit ） (reify reals) tt
+
+    pub offset_pos : 𝟘 < - crossing e2 α₀ T c
+    offset_pos = by_real （ falls 𝟘 c (by_real c0 (reify reals) tt) c0 le_rfl ， start he hs hc T ） (reify reals) tt
+
+    -- The ends of the falling pieces are the points at which the curves have the same direction.
+    ends : (x : ℝ) → (∃ λ (m : ℤ). x ≡ # 2 * π * ℤ↑ m - c ∨₁ x ≡ # 2 * π * ℤ↑ m + c) ↔ T * Real.cos α₀ * Real.cos x ≡ Real.sin α₀
+    ends x =
+        (λ h. obtain h λ m hm.
+            let k : Real.cos x ≡ Real.cos c = or_elim hm
+                  (λ l. sym (Real.cos-eq-cos_iff.1 ∣ (m, or_inr (by_real l (reify reals) tt)) ∣₁))
+                  λ r. sym (Real.cos-eq-cos_iff.1 ∣ (m, or_inl (by_real r (reify reals) tt)) ∣₁) in
+            ap (λ (y : ℝ). T * Real.cos α₀ * y) k ∙ crit,
+          λ h.
+            let k : Real.cos c ≡ Real.cos x = mul_left_cancel₀ (ne_of_gt hT) (crit ∙ sym h) in
+            obtain (Real.cos-eq-cos_iff.0 k) λ m hm.
+              ∣ (m, or_elim hm (λ l. or_inr (by_real l (reify reals) tt)) λ r. or_inl (by_real r (reify reals) tt)) ∣₁)
+
+    pub many : ExactNumber e2 α₀ T (turn he hs hc T) (- crossing e2 α₀ T c)
+    many =
+        obtain (counts (crossing e2 α₀ T) c (turn he hs hc T) (- crossing e2 α₀ T c) (continuous he hs hc T) c0 small (turn_pos he hs hc T) offset_pos
+            (shift he hs hc T) (by_real tt (reify reals) tt) (odd he hs hc T c) falls rises) λ S p.
+          ∣ (S, (p.0,
+            (λ ξ. obtain (p.1 ξ) λ M hM. obtain hM λ E hE. obtain hE λ Q hQ.
+              ∣ (M, ∣ (E, ∣ (Q, (hQ.0, hQ.1,
+                ((λ σ. (λ h. let i = (hQ.2.0 σ).0 h in (i.0, (ends σ).0 i.1), λ h. (hQ.2.0 σ).1 (h.0, (ends σ).1 h.1))), hQ.2.1))) ∣₁) ∣₁) ∣₁),
+            p.2, p.3)) ∣₁

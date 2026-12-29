@@ -499,6 +499,63 @@ def geodesic_inverse_full_batch(
     _FloatArray,
     _FloatArray,
 ]: ...
+def geodesic_slopes_batch(
+    lat1: ArrayLike,
+    lon1: ArrayLike,
+    lat2: ArrayLike,
+    lon2: ArrayLike,
+    azimuths: bool,
+    a: float = 6378137.0,
+    f: float = 0.0033528106647474805,
+    threads: int | None = None,
+    parallel: bool = True,
+    parallel_threshold: int = 1024,
+) -> tuple[_FloatArray, ...]: ...
+def geodesic_direct_slopes_batch(
+    lat1: ArrayLike,
+    lon1: ArrayLike,
+    azi1: ArrayLike,
+    s12: ArrayLike,
+    a: float = 6378137.0,
+    f: float = 0.0033528106647474805,
+    threads: int | None = None,
+    parallel: bool = True,
+    parallel_threshold: int = 1024,
+) -> tuple[_FloatArray, ...]: ...
+def rhumb_slopes_batch(
+    lat1: ArrayLike,
+    lon1: ArrayLike,
+    lat2: ArrayLike,
+    lon2: ArrayLike,
+    azimuths: bool,
+    lengths: bool,
+    ell_buf: _FloatArray | None = None,
+    threads: int | None = None,
+    parallel: bool = True,
+    parallel_threshold: int = 2048,
+) -> tuple[_FloatArray, ...]: ...
+def rhumb_direct_slopes_batch(
+    lat1: ArrayLike,
+    lon1: ArrayLike,
+    azi: ArrayLike,
+    s12: ArrayLike,
+    ell_buf: _FloatArray | None = None,
+    threads: int | None = None,
+    parallel: bool = True,
+    parallel_threshold: int = 2048,
+) -> tuple[_FloatArray, ...]: ...
+def geodesic_rhumb_slopes_batch(
+    lat_g: ArrayLike,
+    azi_g: ArrayLike,
+    s_geod: ArrayLike,
+    lat_r: ArrayLike,
+    azi_r: ArrayLike,
+    s_rhumb: ArrayLike,
+    ell_buf: _FloatArray | None = None,
+    threads: int | None = None,
+    parallel: bool = True,
+    parallel_threshold: int = 1024,
+) -> tuple[_FloatArray, ...]: ...
 def geodesic_inverse_full_ellipsoid_batch(
     lat1: ArrayLike,
     lon1: ArrayLike,

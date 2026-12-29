@@ -1,0 +1,874 @@
+-- A function that is analytic in a disc and real only at real points stays away from each of its real values.
+-- Two lower bounds, by the maximum principle.
+from crossings.Cubic use Same, same_zero, same_pos
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Group.Basic use sub-eq-zero, sub-sub_cancel
+from mathlib.Algebra.Group.DivInvMonoid use neg-neg
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero
+from mathlib.Algebra.GroupWithZero.Defs use mul_left_cancel₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_nonneg, abs_of_neg, abs_of_nonneg, abs_of_pos, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use mul-pos, mul_nonneg
+from mathlib.Algebra.Order.Ring.Abs use sq-abs
+from mathlib.Algebra.Ring.Defs use mul-sub
+from mathlib.Algebra.Star.Basic use conj
+from mathlib.Analysis.Calculus.DSlope use dslope, dslope_of_ne, dslope_same
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt, deriv
+from mathlib.Analysis.Calculus.FDeriv.Defs use DifferentiableAt, DifferentiableOn
+from mathlib.Analysis.Normed.Group.Basic use mem-ball-zero_iff, mem-closed_ball-zero_iff, mem-sphere-zero_iff_norm, norm-add-le, norm-eq-zero, norm-neg, norm-pos_iff, norm-sub-le, norm-zero, norm_nonneg
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.Normed.Module.RcLike.Real use closure-ball, frontier-ball
+from mathlib.Analysis.Normed.Ring.Basic use norm-mul
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Complex.Basic.Complex use ext as Complex-ext
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use ◌⊆◌, （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use Set, ｛◌｝ˢ
+from mathlib.Data.Set.Operations use ◌⁻¹'◌
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.LinearAlgebra.AffineSpace.Slope use slope_def_Field
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Order.Filter.Defs use ◌=ᶠ⟨◌⟩◌
+from mathlib.Order.Notation use ◌ᶜ
+from mathlib.Prelude.Base use -◌, ap, ap₂, by_em, in_eq, or_elim, or_inl, or_inr, refl, subst, suppose_not, sym, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌^ₙ◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌∩◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Casts use push_cast
+from mathlib.SolverAdapter.Shut use marked
+from mathlib.SolverAdapter.Steps.Sets use in_subset, out_subset
+from mathlib.Topology.Closure use closure_minimal, subset-closure
+from mathlib.Topology.Defs.Basic use IsClosed, IsOpen, closure, frontier
+from mathlib.Topology.Defs.Filter use 𝓝◌
+from mathlib.Topology.MetricSpace.Pseudo.Defs use ball, closed_ball
+mod Bornology where
+  pub from mathlib.Topology.Bornology.Basic.Bornology use IsBounded
+  pub mod IsBounded where
+    pub from mathlib.Topology.Bornology.Basic.Bornology.IsBounded use subset
+mod Complex where
+  pub from mathlib.Analysis.Complex.AbsMax.Complex use norm-le_of_forall_mem-frontier-norm-le
+  pub from mathlib.Analysis.Complex.Basic.Complex use Continuous-im
+  pub from mathlib.Analysis.Complex.Exponential.Complex use exp
+  pub from mathlib.Analysis.Complex.Norm.Complex use abs-im-le-norm, abs-re-le-norm, norm-I, norm-conj, norm_real, norm_sq-eq-norm-sq, sq-norm
+  pub from mathlib.Analysis.Complex.RemovableSingularity.Complex use DifferentiableOn-dslope
+  pub from mathlib.Analysis.Complex.Trigonometric.Complex use norm-exp
+  pub from mathlib.Basic.Complex.Basic.Complex use I, conj-im, conj-re, mul-conj, neg-im, neg-re, norm_sq_apply, of_real-add, of_real-eq-zero, of_real-im, of_real-mul, of_real-re, of_real-sub
+mod Continuous where
+  pub from mathlib.Topology.Continuous.Continuous use const
+mod ContinuousAt where
+  pub from mathlib.Topology.ContinuousOn.ContinuousAt use continuous_within_at
+mod ContinuousOn where
+  pub from mathlib.Topology.ContinuousOn.ContinuousOn use IsOpen-inter-preimage
+  pub from mathlib.Topology.Defs.Filter.ContinuousOn use fold
+mod DifferentiableAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.DifferentiableAt use has_deriv_at
+  pub from mathlib.Analysis.Calculus.Deriv.Inv.DifferentiableAt use div
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.DifferentiableAt use div-const
+  pub from mathlib.Analysis.Calculus.FDeriv.Add.DifferentiableAt use add-const, const-sub, sub, sub-const
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableAt use continuous_at, differentiable_within_at, id
+  pub from mathlib.Analysis.Calculus.FDeriv.Mul.DifferentiableAt use const-mul, mul
+mod DifferentiableOn where
+  pub from mathlib.Analysis.Calculus.DiffContOnCl.DifferentiableOn use diff_cont_on_cl
+  pub from mathlib.Analysis.Calculus.FDeriv.Add.DifferentiableOn use neg
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableOn use differentiable_at
+  pub from mathlib.Analysis.Calculus.FDeriv.Defs.DifferentiableOn use fold
+  pub from mathlib.Analysis.SpecialFunctions.ExpDeriv.DifferentiableOn use cexp
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use neg
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, congr_of_EventuallyEq, const, deriv, differentiable_at, id, unique
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul
+  pub from mathlib.Analysis.Complex.RealDeriv.HasDerivAt use Real-of_Complex
+mod IsClosed where
+  pub from mathlib.Topology.Basic.IsClosed use inter
+  pub from mathlib.Topology.Order.OrderClosed.IsClosed use le
+mod IsOpen where
+  pub from mathlib.Topology.Closure.IsOpen use frontier-eq
+  pub from mathlib.Topology.Defs.Basic.IsOpen use inter
+  pub from mathlib.Topology.Neighborhoods.IsOpen use mem-nhds
+  pub from mathlib.Topology.Order.OrderClosed.IsOpen use lt
+  pub from mathlib.Topology.Separation.Basic.IsOpen use compl-singleton
+mod Metric where
+  pub from mathlib.Topology.MetricSpace.Bounded.Metric use IsBounded-ball
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use Eventually-nhds_iff, IsOpen-ball
+  pub from mathlib.Topology.MetricSpace.Pseudo.Lemmas.Metric use IsClosed-closed_ball
+mod Real where
+  pub from mathlib.Analysis.Complex.Exponential.Real use exp, exp-le-one_iff
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Real use dist-eq
+mod Set where
+  pub from mathlib.Data.Set.Basic.Set use inter-subset_left, mem-inter_iff
+  pub from mathlib.Data.Set.Defs.Set use of_pred
+  pub from mathlib.Data.Set.Operations.Set use mem-of_pred, mem-preimage, mem-sdiff
+  pub from mathlib.Order.BooleanAlgebra.Set.Set use mem-compl-singleton_iff
+
+-- body
+-- The real part of an analytic function is nonnegative inside if it is nonnegative on the boundary.
+half_plane : {U : Set ℂ} (f : ℂ → ℂ) → Bornology.IsBounded U → DifferentiableOn ℂ f (closure U)
+    → ((z : ℂ) → z ∈ frontier U → 𝟘 ≤ (f z).re) → (z : ℂ) → z ∈ closure U → 𝟘 ≤ (f z).re
+half_plane {U} f b d h z m =
+    let n : (w : ℂ) → ‖ Complex.exp (- f w) ‖ ≡ Real.exp (- (f w).re) = λ w. Complex.norm-exp (- f w) ∙ ap Real.exp (Complex.neg-re (f w)) in
+    let r : ‖ Complex.exp (- f z) ‖ ≤ 𝟙 =
+          Complex.norm-le_of_forall_mem-frontier-norm-le {f = λ w. Complex.exp (- f w)} b
+            (DifferentiableOn.diff_cont_on_cl (DifferentiableOn.cexp (DifferentiableOn.neg d)))
+            (λ w k. rw (n w) (Real.exp-le-one_iff.1 (by_real (h w k) (reify reals) tt))) m in
+    let e : - (f z).re ≤ 𝟘 = Real.exp-le-one_iff.0 (subst (λ (x : ℝ). x ≤ 𝟙) (n z) r) in
+    by_real e (reify reals) tt
+
+-- The disc |t| < r by its closure and its boundary.
+disc_closure : {r : ℝ} {t : ℂ} → 𝟘 < r → t ∈ closure {X = ℂ} (ball 𝟘 r) ↔ ‖ t ‖ ≤ r
+disc_closure {r} {t} r0 =
+    (λ m. mem-closed_ball-zero_iff.0 (subst (λ (K : Set ℂ). t ∈ K) (closure-ball 𝟘 (ne_of_gt r0)) m),
+      λ h. subst (λ (K : Set ℂ). t ∈ K) (sym (closure-ball 𝟘 (ne_of_gt r0))) (mem-closed_ball-zero_iff.1 h))
+
+disc_frontier : {r : ℝ} {t : ℂ} → 𝟘 < r → t ∈ frontier {X = ℂ} (ball 𝟘 r) → ‖ t ‖ ≡ r
+disc_frontier {r} {t} r0 m = mem-sphere-zero_iff_norm.0 (subst (λ (K : Set ℂ). t ∈ K) (frontier-ball 𝟘 (ne_of_gt r0)) m)
+
+pub norm_parts : (z : ℂ) → ‖ z ‖ ^ₙ 2 ≡ z.re ^ₙ 2 + z.im ^ₙ 2
+norm_parts z = Complex.sq-norm z ∙ Complex.norm_sq_apply z ∙ by_real tt (reify reals) tt
+
+same_nonneg : {a b : ℝ} → Same a b → 𝟘 ≤ a * b
+same_nonneg {a} {b} h = or_elim h (λ p. by_real p (reify reals) tt) λ z. by_real (ap (λ (x : ℝ). x * b) z.0) (reify reals) tt
+
+times_real : (p : ℂ) (x : ℝ) → (p * ↑ℂ x).re ≡ p.re * x × (p * ↑ℂ x).im ≡ p.im * x
+times_real p x = (simp complex_simps (by_real tt (reify reals) tt), simp complex_simps (by_real tt (reify reals) tt))
+
+-- Absolute values from squares.
+norm_less : (u v : ℂ) → u.re ^ₙ 2 + u.im ^ₙ 2 ≤ v.re ^ₙ 2 + v.im ^ₙ 2 → ‖ u ‖ ≤ ‖ v ‖
+norm_less u v h = suppose_not λ n.
+    let m : 𝟘 < ‖ u ‖ - ‖ v ‖ = by_real n (reify reals) tt in
+    let k : 𝟘 < ‖ u ‖ + ‖ v ‖ = by_real （ m ， norm_nonneg v ） (reify reals) tt in
+    by_real （ norm_parts u ， norm_parts v ， h ， m ✕ k ） (reify reals) tt
+
+reflected : (p : ℂ) (δ e : ℝ) → 𝟘 ≤ p.re → 𝟘 ≤ δ → δ ≤ e → ‖ p - ↑ℂ δ ‖ ≤ ‖ p + ↑ℂ e ‖
+reflected p δ e p0 d0 de =
+    let k : 𝟘 ≤ e - δ = by_real de (reify reals) tt in
+    let a : (p - ↑ℂ δ).re ≡ p.re - δ = simp complex_simps refl in
+    let b : (p - ↑ℂ δ).im ≡ p.im = simp complex_simps (by_real tt (reify reals) tt) in
+    let c : (p + ↑ℂ e).re ≡ p.re + e = simp complex_simps refl in
+    let d : (p + ↑ℂ e).im ≡ p.im = simp complex_simps (by_real tt (reify reals) tt) in
+    norm_less _ _ (rw (a, b, c, d) (by_real （ p0 ✕ d0 ， p0 ✕ k ， k ✕ d0 ， k ✕ p0 ， square (e - δ) ） (reify reals) tt))
+
+pub line_parts : (q x : ℝ) (t : ℂ) → (↑ℂ q - ↑ℂ x * t).re ≡ q - x * t.re × (↑ℂ q - ↑ℂ x * t).im ≡ - (x * t.im)
+line_parts q x t = (simp complex_simps (by_real tt (reify reals) tt), simp complex_simps (by_real tt (reify reals) tt))
+
+turned : (q x : ℝ) → (↑ℂ q - ↑ℂ x * Complex.I * (↑ℂ x * Complex.I)).re ≡ q + x ^ₙ 2
+turned q x = simp complex_simps (by_real tt (reify reals) tt)
+
+-- Real values at real points.
+real_of : (z : ℂ) → z.im ≡ 𝟘 → z ≡ ↑ℂ z.re
+real_of z h = Complex-ext (sym (Complex.of_real-re z.re)) (h ∙ sym (Complex.of_real-im z.re))
+
+im_cast : {z : ℂ} {x : ℝ} → z ≡ ↑ℂ x → z.im ≡ 𝟘
+im_cast {x = x} e = ap (λ (v : ℂ). v.im) e ∙ Complex.of_real-im x
+
+dslope_axis : (F : ℂ → ℂ) (x₀ x : ℝ) → (deriv F (↑ℂ x₀)).im ≡ 𝟘 → (F (↑ℂ x₀)).im ≡ 𝟘 → (F (↑ℂ x)).im ≡ 𝟘 → (dslope F (↑ℂ x₀) (↑ℂ x)).im ≡ 𝟘
+dslope_axis F x₀ x h h₀ h₁ = by_em (↑ℂ x ≡ ↑ℂ x₀)
+    (λ e. rw e (ap (λ (v : ℂ). v.im) (dslope_same F (↑ℂ x₀)) ∙ h))
+    λ n.
+      let k : ↑ℂ x - ↑ℂ x₀ ≢ 𝟘 = λ z. n (sub-eq-zero.0 z) in
+      let e : (F (↑ℂ x) - F (↑ℂ x₀)) / (↑ℂ x - ↑ℂ x₀) ≡ ↑ℂ (((F (↑ℂ x)).re - (F (↑ℂ x₀)).re) / (x - x₀)) =
+            ap₂ (λ (u v : ℂ). (u - v) / (↑ℂ x - ↑ℂ x₀)) (real_of _ h₁) (real_of _ h₀) ∙ marked (simp push_cast refl) in
+      im_cast (dslope_of_ne F n ∙ slope_def_Field F (↑ℂ x₀) (↑ℂ x) ∙ e)
+
+scaled_im : (x : ℝ) (z : ℂ) → (↑ℂ x * z).im ≡ x * z.im
+scaled_im x z = simp complex_simps (by_real tt (reify reals) tt)
+
+mixed_im : (p u w : ℂ) (δ : ℝ) → (p * (u - w) - ↑ℂ δ * (u + w)).im
+    ≡ p.re * (u.im - w.im) + p.im * (u.re - w.re) - δ * (u.im + w.im)
+mixed_im p u w δ = simp complex_simps (by_real tt (reify reals) tt)
+
+cube_parts : (t z : ℂ) (p q : ℝ) → z.re ≡ p → z.im ≡ q
+    → (t * (z * z)).re ≡ t.re * (p ^ₙ 2 - q ^ₙ 2) - # 2 * (t.im * (p * q)) × (t * (z * z)).im ≡ t.im * (p ^ₙ 2 - q ^ₙ 2) + # 2 * (t.re * (p * q))
+cube_parts t z p q hp hq =
+    let a : (t * (z * z)).re ≡ t.re * (z.re ^ₙ 2 - z.im ^ₙ 2) - # 2 * (t.im * (z.re * z.im)) = simp complex_simps (by_real tt (reify reals) tt) in
+    let b : (t * (z * z)).im ≡ t.im * (z.re ^ₙ 2 - z.im ^ₙ 2) + # 2 * (t.re * (z.re * z.im)) = simp complex_simps (by_real tt (reify reals) tt) in
+    (a ∙ rw (hp, hq) refl, b ∙ rw (hp, hq) refl)
+
+edge_im : (p t : ℂ) (x₀ δ : ℝ)
+    → (p * (t * ((⟦ conj ℂ ⟧ t - ↑ℂ x₀) * (⟦ conj ℂ ⟧ t - ↑ℂ x₀)) - ⟦ conj ℂ ⟧ t * ((t - ↑ℂ x₀) * (t - ↑ℂ x₀)))
+        - ↑ℂ δ * (t * ((⟦ conj ℂ ⟧ t - ↑ℂ x₀) * (⟦ conj ℂ ⟧ t - ↑ℂ x₀)) + ⟦ conj ℂ ⟧ t * ((t - ↑ℂ x₀) * (t - ↑ℂ x₀)))).im
+      ≡ - (# 2 * (p.re * t.im * ((t.re ^ₙ 2 + t.im ^ₙ 2) - x₀ ^ₙ 2)))
+edge_im p t x₀ δ =
+    let a = cube_parts t (⟦ conj ℂ ⟧ t - ↑ℂ x₀) (t.re - x₀) (- t.im) (simp complex_simps refl) (simp complex_simps (by_real tt (reify reals) tt)) in
+    let b = cube_parts (⟦ conj ℂ ⟧ t) (t - ↑ℂ x₀) (t.re - x₀) t.im (simp complex_simps refl) (simp complex_simps (by_real tt (reify reals) tt)) in
+    mixed_im p _ _ δ ∙ rw (a.0, a.1, b.0, b.1, Complex.conj-re t, Complex.conj-im t) (by_real tt (reify reals) tt)
+
+cross_im : (q x : ℝ) (t : ℂ)
+    → ((↑ℂ q - ↑ℂ x * t) * ⟦ conj ℂ ⟧ (t - ↑ℂ x)).im ≡ - ((q - x ^ₙ 2) * t.im) × ((t - ↑ℂ x) * ⟦ conj ℂ ⟧ (↑ℂ q - ↑ℂ x * t)).im ≡ (q - x ^ₙ 2) * t.im
+cross_im q x t = (simp complex_simps (by_real tt (reify reals) tt), simp complex_simps (by_real tt (reify reals) tt))
+
+weighted_im : (m n : ℝ) (u v : ℂ) → (↑ℂ m * u + ↑ℂ n * v).im ≡ m * u.im + n * v.im
+weighted_im m n u v = simp complex_simps (by_real tt (reify reals) tt)
+
+minus_im : (x z : ℂ) (δ : ℝ) → (x - ↑ℂ δ * z).im ≡ x.im - δ * z.im
+minus_im x z δ = simp complex_simps (by_real tt (reify reals) tt)
+
+norm_square : (z : ℂ) → z * ⟦ conj ℂ ⟧ z ≡ ↑ℂ (‖ z ‖ ^ₙ 2)
+norm_square z = Complex.mul-conj z ∙ ap (λ (x : ℝ). ↑ℂ x) (Complex.norm_sq-eq-norm-sq z)
+
+near_zero : {x₀ r : ℝ} {g : ℝ → ℝ} → 𝟘 < r → ((x : ℝ) → ∣ x - x₀ ∣ < r → g x ≡ 𝟘) → g =ᶠ⟨ 𝓝 x₀ ⟩ (λ _. 𝟘)
+unfolding mathlib.Order.Filter.Defs.EventuallyEqᵖ mathlib.Order.Filter.Defs.Eventuallyᵖ
+near_zero {x₀} {r} {g} r0 h =
+    (Metric.Eventually-nhds_iff {p = λ x. g x ≡ᵖ 𝟘}).1
+      ∣ (r, (r0, λ x l. in_eq (h x (subst (λ (y : ℝ). y < r) (Real.dist-eq x x₀) l)))) ∣₁
+
+-- The derivative at a real point is real if the function is real at real points.
+pub real_rate : (f : ℂ → ℂ) (x₀ r : ℝ) → 𝟘 < r → DifferentiableAt ℂ f (↑ℂ x₀)
+    → ((x : ℝ) → ∣ x - x₀ ∣ < r → (f (↑ℂ x)).im ≡ 𝟘) → (deriv f (↑ℂ x₀)).im ≡ 𝟘
+real_rate f x₀ r r0 d h =
+    let g : ℝ → ℝ = λ x. (- Complex.I * f (↑ℂ x)).re in
+    let e : (w : ℂ) → (- Complex.I * w).re ≡ w.im = λ w. simp complex_simps (by_real tt (reify reals) tt) in
+    let k : HasDerivAt g (- Complex.I * deriv f (↑ℂ x₀)).re x₀ =
+          HasDerivAt.Real-of_Complex (HasDerivAt.const-mul (- Complex.I) (DifferentiableAt.has_deriv_at d)) in
+    let z : HasDerivAt g 𝟘 x₀ =
+          HasDerivAt.congr_of_EventuallyEq (HasDerivAt.const x₀ 𝟘) (near_zero r0 λ x l. e _ ∙ h x l) in
+    sym (e _) ∙ HasDerivAt.unique k z
+
+-- |R² - x₀ t|² - R² |t - x₀|² = (R² - x₀²) (R² - |t|²)
+pub pick : (R x₀ : ℝ) (t : ℂ) → ‖ ↑ℂ (R ^ₙ 2) - ↑ℂ x₀ * t ‖ ^ₙ 2 - (R * ‖ t - ↑ℂ x₀ ‖) ^ₙ 2 ≡ (R ^ₙ 2 - x₀ ^ₙ 2) * (R ^ₙ 2 - ‖ t ‖ ^ₙ 2)
+pick R x₀ t =
+    let e = line_parts (R ^ₙ 2) x₀ t in
+    let e₃ : (t - ↑ℂ x₀).re ≡ t.re - x₀ = simp complex_simps refl in
+    let e₄ : (t - ↑ℂ x₀).im ≡ t.im = simp complex_simps (by_real tt (reify reals) tt) in
+    let n₁ : ‖ ↑ℂ (R ^ₙ 2) - ↑ℂ x₀ * t ‖ ^ₙ 2 ≡ (R ^ₙ 2 - x₀ * t.re) ^ₙ 2 + (x₀ * t.im) ^ₙ 2 = norm_parts _ ∙ rw (e.0, e.1) (by_real tt (reify reals) tt) in
+    let n₂ : ‖ t - ↑ℂ x₀ ‖ ^ₙ 2 ≡ (t.re - x₀) ^ₙ 2 + t.im ^ₙ 2 = norm_parts _ ∙ rw (e₃, e₄) (by_real tt (reify reals) tt) in
+    by_real （ n₁ ， ap (λ (x : ℝ). R ^ₙ 2 * x) n₂ ， ap (λ (x : ℝ). (R ^ₙ 2 - x₀ ^ₙ 2) * x) (norm_parts t) ） (reify reals) tt
+
+mod _ {R₁ R : ℝ} (R0 : 𝟘 < R) (RR : R < R₁) (Y : ℂ → ℂ)
+    (d : (t : ℂ) → ‖ t ‖ < R₁ → DifferentiableAt ℂ Y t) (s : (t : ℂ) → ‖ t ‖ < R₁ → Same t.im (Y t).im)
+    (x₀ : ℝ) (h₀ : ∣ x₀ ∣ < R) where
+  abbrev a : ℂ
+  a = ↑ℂ x₀
+
+  N : ℂ → ℂ
+  N t = ↑ℂ (R ^ₙ 2) - a * t
+
+  P : ℂ → ℂ
+  P t = dslope Y a t * (↑ℂ (R ^ₙ 2) - t * t) / N t
+
+  a_norm : ‖ a ‖ ≡ ∣ x₀ ∣
+  a_norm = Complex.norm_real x₀ ∙ Real.norm-eq-abs x₀
+
+  N_ne : (t : ℂ) → ‖ t ‖ ≤ R → N t ≢ 𝟘
+  unfolding N
+  N_ne t h z =
+      let e : ↑ℂ (R ^ₙ 2) ≡ a * t = sub-eq-zero.0 z in
+      let n : R ^ₙ 2 ≡ ∣ x₀ ∣ * ‖ t ‖ =
+            sym (Complex.norm_real (R ^ₙ 2) ∙ Real.norm-eq-abs (R ^ₙ 2) ∙ abs_of_pos (by_real (R0 ✕ R0) (reify reals) tt))
+              ∙ ap (λ (v : ℂ). ‖ v ‖) e ∙ norm-mul a t ∙ ap (λ (x : ℝ). x * ‖ t ‖) a_norm in
+      let k : 𝟘 ≤ R - ‖ t ‖ = by_real h (reify reals) tt in
+      let l : 𝟘 < R - ∣ x₀ ∣ = by_real h₀ (reify reals) tt in
+      by_real （ n ， l ✕ R0 ， k ✕ abs_nonneg x₀ ） (reify reals) tt
+
+  factored : (t : ℂ) → (t - a) * dslope Y a t ≡ Y t - Y a
+  factored t = by_em (t ≡ a)
+      (λ e. rw e (by_ring (reify terms) tt))
+      λ n.
+        let k : t - a ≢ 𝟘 = λ z. n (sub-eq-zero.0 z) in
+        ap (λ (v : ℂ). (t - a) * v) (dslope_of_ne Y n ∙ slope_def_Field Y a t) ∙ field_simp (in_field ℂ ⨾ k) (reify terms) found tt
+
+  -- (Y - Y(a)) (R² - t²) = (t - a) P N
+  through_P : (t : ℂ) → ‖ t ‖ ≤ R → (Y t - Y a) * (↑ℂ (R ^ₙ 2) - t * t) ≡ (t - a) * P t * N t
+  unfolding P
+  through_P t h =
+      let n = N_ne t h in
+      ap (λ (v : ℂ). v * (↑ℂ (R ^ₙ 2) - t * t)) (sym (factored t)) ∙ field_simp (in_field ℂ ⨾ n) (reify terms) found tt
+
+  y_real : (Y a).im ≡ 𝟘
+  y_real = same_zero (s a (by_real （ a_norm ， h₀ ， RR ） (reify reals) tt)) (Complex.of_real-im x₀)
+
+  a_in : a ∈ ball {α = ℂ} 𝟘 R₁
+  a_in = mem-ball-zero_iff.1 (by_real （ a_norm ， h₀ ， RR ） (reify reals) tt)
+
+  Y_on : DifferentiableOn ℂ Y (ball 𝟘 R₁)
+  Y_on = DifferentiableOn.fold λ t m. DifferentiableAt.differentiable_within_at (d t (mem-ball-zero_iff.0 m))
+
+  q_at : (t : ℂ) → ‖ t ‖ < R₁ → DifferentiableAt ℂ (dslope Y a) t
+  q_at t h =
+      DifferentiableOn.differentiable_at ((Complex.DifferentiableOn-dslope (IsOpen.mem-nhds Metric.IsOpen-ball a_in)).1 Y_on)
+        (IsOpen.mem-nhds Metric.IsOpen-ball (mem-ball-zero_iff.1 h))
+
+  N_at : (t : ℂ) → DifferentiableAt ℂ N t
+  unfolding N
+  N_at t = DifferentiableAt.const-sub (DifferentiableAt.const-mul DifferentiableAt.id a) (↑ℂ (R ^ₙ 2))
+
+  W : Set ℂ
+  W = ball 𝟘 R₁ ∩ (N ⁻¹' (｛ 𝟘 ｝ˢ ᶜ))
+
+  W_open : IsOpen W
+  unfolding W
+  W_open =
+      ContinuousOn.IsOpen-inter-preimage (ContinuousOn.fold λ t _. ContinuousAt.continuous_within_at (DifferentiableAt.continuous_at (N_at t)))
+        Metric.IsOpen-ball IsOpen.compl-singleton
+
+  W_out : {t : ℂ} → t ∈ W → ‖ t ‖ < R₁ × N t ≢ 𝟘
+  unfolding W
+  W_out {t} m = let i = (Set.mem-inter_iff t _ _).0 m in (mem-ball-zero_iff.0 i.0, Set.mem-compl-singleton_iff.0 (Set.mem-preimage.0 i.1))
+
+  W_in : {t : ℂ} → ‖ t ‖ ≤ R → t ∈ W
+  unfolding W
+  W_in {t} h =
+      (Set.mem-inter_iff t _ _).1
+        (mem-ball-zero_iff.1 (by_real （ h ， RR ） (reify reals) tt), Set.mem-preimage.1 (Set.mem-compl-singleton_iff.1 (N_ne t h)))
+
+  P_at : (t : ℂ) → t ∈ W → DifferentiableAt ℂ P t
+  unfolding P
+  P_at t m =
+      let o = W_out m in
+      DifferentiableAt.div
+        (DifferentiableAt.mul (q_at t o.0) (DifferentiableAt.const-sub (DifferentiableAt.mul DifferentiableAt.id DifferentiableAt.id) (↑ℂ (R ^ₙ 2))))
+        (N_at t) o.1
+
+  P_on : DifferentiableOn ℂ P W
+  P_on = DifferentiableOn.fold λ t m. DifferentiableAt.differentiable_within_at (P_at t m)
+
+  aW : a ∈ W
+  aW = W_in (by_real （ a_norm ， h₀ ） (reify reals) tt)
+
+  slope_at : (t : ℂ) → t ∈ W → DifferentiableAt ℂ (dslope P a) t
+  slope_at t m =
+      DifferentiableOn.differentiable_at ((Complex.DifferentiableOn-dslope (IsOpen.mem-nhds W_open aW)).1 P_on) (IsOpen.mem-nhds W_open m)
+
+  -- On the circle |t| = R the real part of P has the sign of Im t Im Y.
+  apart : (t : ℂ) → ‖ t ‖ ≡ R → t ≢ a
+  apart t h e = by_real （ sym h ∙ ap (λ (v : ℂ). ‖ v ‖) e ∙ a_norm ， h₀ ） (reify reals) tt
+
+  mod _ (t : ℂ) (h : ‖ t ‖ ≡ R) where
+    abbrev c : ℂ
+    c = ⟦ conj ℂ ⟧ t
+
+    round : t * c ≡ ↑ℂ (R ^ₙ 2)
+    round = Complex.mul-conj t ∙ ap (λ (x : ℝ). ↑ℂ x) (Complex.norm_sq-eq-norm-sq t ∙ ap (λ (x : ℝ). x ^ₙ 2) h)
+
+    t_ne : t ≢ 𝟘
+    t_ne z = ne_of_gt R0 (sym h ∙ ap (λ (v : ℂ). ‖ v ‖) z ∙ norm-zero)
+
+    N_round : N t ≡ t * (c - a)
+    unfolding N
+    N_round = ring_using (in_ring ℂ ⨾ round) (reify terms) found tt
+
+    gap_sq : (t - a) * (c - a) ≡ ↑ℂ ((t.re - x₀) ^ₙ 2 + t.im ^ₙ 2)
+    gap_sq = Complex-ext (simp complex_simps (by_real tt (reify reals) tt)) (simp complex_simps (by_real tt (reify reals) tt))
+
+    P_round : P t * ((t - a) * (c - a)) ≡ (Y t - Y a) * (c - t)
+    P_round =
+        let p = through_P t (by_real h (reify reals) tt) in
+        mul_left_cancel₀ t_ne (ring_using (in_ring ℂ ⨾ round ⨾ N_round ⨾ p) (reify terms) found tt)
+
+    P_side : (P t).re * ((t.re - x₀) ^ₙ 2 + t.im ^ₙ 2) ≡ # 2 * (t.im * (Y t).im)
+    P_side =
+        let e : P t * ↑ℂ ((t.re - x₀) ^ₙ 2 + t.im ^ₙ 2) ≡ (Y t - Y a) * (c - t) = ap (λ (v : ℂ). P t * v) (sym gap_sq) ∙ P_round in
+        let r : ((Y t - Y a) * (c - t)).re ≡ # 2 * (t.im * ((Y t).im - (Y a).im)) = simp complex_simps (by_real tt (reify reals) tt) in
+        sym (times_real (P t) _).0 ∙ ap (λ (v : ℂ). v.re) e ∙ r ∙ rw y_real (by_real tt (reify reals) tt)
+
+    gap_pos : 𝟘 < (t.re - x₀) ^ₙ 2 + t.im ^ₙ 2
+    gap_pos = suppose_not λ n.
+        apart t h (Complex-ext (by_real （ n ， square (t.re - x₀) ， square t.im ， Complex.of_real-re x₀ ） (reify reals) tt)
+          (by_real （ n ， square (t.re - x₀) ， square t.im ， Complex.of_real-im x₀ ） (reify reals) tt))
+
+    P_edge : 𝟘 ≤ (P t).re
+    P_edge = suppose_not λ n.
+        let m : 𝟘 < - (P t).re = by_real n (reify reals) tt in
+        by_real （ P_side ， same_nonneg (s t (by_real （ h ， RR ） (reify reals) tt)) ， m ✕ gap_pos ） (reify reals) tt
+
+  on_closure : (F : ℂ → ℂ) → ((t : ℂ) → ‖ t ‖ ≤ R → DifferentiableAt ℂ F t) → DifferentiableOn ℂ F (closure (ball 𝟘 R))
+  on_closure F h = DifferentiableOn.fold λ t m. DifferentiableAt.differentiable_within_at (h t ((disc_closure R0).0 m))
+
+  P_right : (t : ℂ) → ‖ t ‖ ≤ R → 𝟘 ≤ (P t).re
+  P_right t h =
+      half_plane P Metric.IsBounded-ball (on_closure P λ u k. P_at u (W_in k)) (λ z m. P_edge z (disc_frontier R0 m)) t
+        ((disc_closure R0).1 h)
+
+  -- The slope of Y at the point a.
+  δ : ℝ
+  δ = (deriv Y a).re
+
+  a_low : ‖ a ‖ ≤ R
+  a_low = by_real （ a_norm ， h₀ ） (reify reals) tt
+
+  slope_real : deriv Y a ≡ ↑ℂ δ
+  unfolding δ
+  slope_real =
+      let r0 : 𝟘 < R₁ - ∣ x₀ ∣ = by_real （ h₀ ， RR ） (reify reals) tt in
+      let i = real_rate Y x₀ (R₁ - ∣ x₀ ∣) r0 (d a (by_real （ a_low ， RR ） (reify reals) tt)) λ x l.
+            same_zero (s (↑ℂ x) (by_real （ l ， Complex.norm_real x ∙ Real.norm-eq-abs x ） (reify reals) tt)) (Complex.of_real-im x) in
+      Complex-ext (sym (Complex.of_real-re (deriv Y a).re)) (i ∙ sym (Complex.of_real-im (deriv Y a).re))
+
+  P_a : P a ≡ ↑ℂ δ
+  unfolding P N
+  P_a =
+      let n : ↑ℂ (R ^ₙ 2) - a * a ≢ 𝟘 = N_ne a a_low in
+      ap (λ (v : ℂ). v * (↑ℂ (R ^ₙ 2) - a * a) / (↑ℂ (R ^ₙ 2) - a * a)) (dslope_same Y a ∙ slope_real)
+        ∙ field_simp (in_field ℂ ⨾ n) (reify terms) found tt
+
+  δ_nonneg : 𝟘 ≤ δ
+  δ_nonneg = by_real （ P_right a a_low ， ap (λ (v : ℂ). v.re) P_a ∙ Complex.of_real-re δ ） (reify reals) tt
+
+  slope_times : (t : ℂ) → (t - a) * dslope P a t ≡ P t - ↑ℂ δ
+  slope_times t = by_em (t ≡ a)
+      (λ e. rw e (rw P_a (by_ring (reify terms) tt)))
+      λ n.
+        let k : t - a ≢ 𝟘 = λ z. n (sub-eq-zero.0 z) in
+        ap (λ (v : ℂ). (t - a) * v) (dslope_of_ne P n ∙ slope_def_Field P a t) ∙ field_simp (in_field ℂ ⨾ k) (reify terms) found tt
+          ∙ ap (λ (v : ℂ). P t - v) P_a
+
+  N_edge : (t : ℂ) → ‖ t ‖ ≡ R → ‖ N t ‖ ≡ R * ‖ t - a ‖
+  N_edge t h =
+      let e : c t h - a ≡ ⟦ conj ℂ ⟧ (t - a) = Complex-ext (simp complex_simps refl) (simp complex_simps (by_real tt (reify reals) tt)) in
+      ap (λ (v : ℂ). ‖ v ‖) (N_round t h) ∙ norm-mul t _ ∙ ap₂ (λ (x y : ℝ). x * y) h (ap (λ (v : ℂ). ‖ v ‖) e ∙ Complex.norm-conj (t - a))
+
+  -- Schwarz's lemma for (P - δ)/(P + δ), with a small number ε that keeps the denominator away from 0.
+  mod _ (ε : ℝ) (ε0 : 𝟘 < ε) where
+    B : ℂ → ℂ
+    B t = dslope P a t * N t / (↑ℂ R * (P t + ↑ℂ (δ + ε)))
+
+    lower : (t : ℂ) → ‖ t ‖ ≤ R → ↑ℂ R * (P t + ↑ℂ (δ + ε)) ≢ 𝟘
+    lower t h z =
+        let e : (↑ℂ R * (P t + ↑ℂ (δ + ε))).re ≡ R * ((P t).re + (δ + ε)) = simp complex_simps (by_real tt (reify reals) tt) in
+        let p : 𝟘 < (P t).re + (δ + ε) = by_real （ P_right t h ， δ_nonneg ， ε0 ） (reify reals) tt in
+        by_real （ sym e ∙ ap (λ (v : ℂ). v.re) z ， p ✕ R0 ） (reify reals) tt
+
+    B_at : (t : ℂ) → ‖ t ‖ ≤ R → DifferentiableAt ℂ B t
+    unfolding B
+    B_at t h =
+        DifferentiableAt.div (DifferentiableAt.mul (slope_at t (W_in h)) (N_at t))
+          (DifferentiableAt.const-mul (DifferentiableAt.add-const (↑ℂ (δ + ε)) (P_at t (W_in h))) (↑ℂ R)) (lower t h)
+
+    B_norm : (t : ℂ) → ‖ t ‖ ≤ R → ‖ B t ‖ * (R * ‖ P t + ↑ℂ (δ + ε) ‖) ≡ ‖ dslope P a t ‖ * ‖ N t ‖
+    unfolding B
+    B_norm t h =
+        let D = ↑ℂ R * (P t + ↑ℂ (δ + ε)) in
+        let n : ‖ D ‖ ≡ R * ‖ P t + ↑ℂ (δ + ε) ‖ =
+              norm-mul (↑ℂ R) _ ∙ ap (λ (x : ℝ). x * ‖ P t + ↑ℂ (δ + ε) ‖) (Complex.norm_real R ∙ Real.norm-eq-abs R ∙ abs_of_pos R0) in
+        ap (λ (x : ℝ). ‖ dslope P a t * N t / D ‖ * x) (sym n) ∙ sym (norm-mul _ D)
+          ∙ ap (λ (v : ℂ). ‖ v ‖) (field_simp (in_field ℂ ⨾ lower t h) (reify terms) found tt) ∙ norm-mul _ _
+
+    B_edge : (t : ℂ) → ‖ t ‖ ≡ R → ‖ B t ‖ ≤ 𝟙
+    B_edge t h =
+        let l = by_real h (reify reals) tt in
+        let q : 𝟘 < R * ‖ P t + ↑ℂ (δ + ε) ‖ =
+              subst (λ (x : ℝ). 𝟘 < x) (norm-mul (↑ℂ R) _ ∙ ap (λ (x : ℝ). x * ‖ P t + ↑ℂ (δ + ε) ‖) (Complex.norm_real R ∙ Real.norm-eq-abs R ∙ abs_of_pos R0))
+                (norm-pos_iff.1 (lower t l)) in
+        let e : ‖ dslope P a t ‖ * ‖ N t ‖ ≡ R * ‖ P t - ↑ℂ δ ‖ =
+              ap (λ (x : ℝ). ‖ dslope P a t ‖ * x) (N_edge t h) ∙ by_real tt (reify reals) tt
+                ∙ ap (λ (x : ℝ). R * x) (sym (norm-mul (t - a) (dslope P a t)) ∙ ap (λ (v : ℂ). ‖ v ‖) (slope_times t)) in
+        let r = reflected (P t) δ (δ + ε) (P_right t l) δ_nonneg (by_real ε0 (reify reals) tt) in
+        suppose_not λ n.
+          let m : 𝟘 < ‖ B t ‖ - 𝟙 = by_real n (reify reals) tt in
+          by_real （ B_norm t l ， e ， r ✕ R0 ， m ✕ q ） (reify reals) tt
+
+    schwarz_small : (t : ℂ) → ‖ t ‖ ≤ R → ‖ P t - ↑ℂ δ ‖ * ‖ N t ‖ ≤ R * ‖ t - a ‖ * ‖ P t + ↑ℂ (δ + ε) ‖
+    schwarz_small t h =
+        let b : ‖ B t ‖ ≤ 𝟙 =
+              Complex.norm-le_of_forall_mem-frontier-norm-le {f = B} Metric.IsBounded-ball
+                (DifferentiableOn.diff_cont_on_cl (on_closure B B_at)) (λ z m. B_edge z (disc_frontier R0 m)) ((disc_closure R0).1 h) in
+        let e : ‖ P t - ↑ℂ δ ‖ ≡ ‖ t - a ‖ * ‖ dslope P a t ‖ = ap (λ (v : ℂ). ‖ v ‖) (sym (slope_times t)) ∙ norm-mul _ _ in
+        let k : 𝟘 ≤ 𝟙 - ‖ B t ‖ = by_real b (reify reals) tt in
+        let g : 𝟘 ≤ ‖ t - a ‖ * (R * ‖ P t + ↑ℂ (δ + ε) ‖) = mul_nonneg (norm_nonneg _) (mul_nonneg (le_of_lt R0) (norm_nonneg _)) in
+        by_real （ ap (λ (x : ℝ). x * ‖ N t ‖) e ， ap (λ (x : ℝ). ‖ t - a ‖ * x) (B_norm t h) ， k ✕ g ） (reify reals) tt
+
+  schwarz : (t : ℂ) → ‖ t ‖ ≤ R → ‖ P t - ↑ℂ δ ‖ * ‖ N t ‖ ≤ R * ‖ t - a ‖ * ‖ P t + ↑ℂ δ ‖
+  schwarz t h = suppose_not λ n.
+      let L = ‖ P t - ↑ℂ δ ‖ * ‖ N t ‖ in
+      let K = R * ‖ t - a ‖ in
+      let g : 𝟘 < L - K * ‖ P t + ↑ℂ δ ‖ = by_real n (reify reals) tt in
+      let K0 : 𝟘 ≤ K = mul_nonneg (le_of_lt R0) (norm_nonneg _) in
+      let q : 𝟘 < K + 𝟙 = by_real K0 (reify reals) tt in
+      let ε = (L - K * ‖ P t + ↑ℂ δ ‖) / # 2 / (K + 𝟙) in
+      let e : ε * (K + 𝟙) ≡ (L - K * ‖ P t + ↑ℂ δ ‖) / # 2 = field_simp (in_field ℝ ⨾ ne_of_gt q) (reify terms) found tt in
+      let ε0 : 𝟘 < ε = suppose_not λ m.
+            let m' : 𝟘 ≤ - ε = by_real m (reify reals) tt in
+            by_real （ e ， g ， m' ✕ q ） (reify reals) tt in
+      let s1 = schwarz_small ε ε0 t h in
+      let c : P t + ↑ℂ (δ + ε) ≡ (P t + ↑ℂ δ) + ↑ℂ ε = ap (λ (v : ℂ). P t + v) (Complex.of_real-add δ ε) ∙ by_ring (reify terms) tt in
+      let s2 : ‖ P t + ↑ℂ (δ + ε) ‖ ≤ ‖ P t + ↑ℂ δ ‖ + ε =
+            by_real （ ap (λ (v : ℂ). ‖ v ‖) c ， norm-add-le (P t + ↑ℂ δ) (↑ℂ ε) ， Complex.norm_real ε ∙ Real.norm-eq-abs ε ∙ abs_of_pos ε0 ） (reify reals) tt in
+      let s3 : 𝟘 ≤ ‖ P t + ↑ℂ δ ‖ + ε - ‖ P t + ↑ℂ (δ + ε) ‖ = by_real s2 (reify reals) tt in
+      by_real （ s1 ， s3 ✕ K0 ， e ， g ， ε0 ） (reify reals) tt
+
+  gap : (t : ℂ) → ‖ N t ‖ ^ₙ 2 - (R * ‖ t - a ‖) ^ₙ 2 ≡ (R ^ₙ 2 - x₀ ^ₙ 2) * (R ^ₙ 2 - ‖ t ‖ ^ₙ 2)
+  unfolding N
+  gap = pick R x₀
+
+  room : 𝟘 < R ^ₙ 2 - x₀ ^ₙ 2
+  room =
+      let l : 𝟘 < R - ∣ x₀ ∣ = by_real h₀ (reify reals) tt in
+      let k : 𝟘 < R + ∣ x₀ ∣ = by_real （ R0 ， abs_nonneg x₀ ） (reify reals) tt in
+      by_real （ l ✕ k ， sq-abs x₀ ） (reify reals) tt
+
+  inner : (t : ℂ) → ‖ t ‖ < R → 𝟘 < R ^ₙ 2 - ‖ t ‖ ^ₙ 2
+  inner t h =
+      let l : 𝟘 < R - ‖ t ‖ = by_real h (reify reals) tt in
+      let k : 𝟘 < R + ‖ t ‖ = by_real （ R0 ， norm_nonneg t ） (reify reals) tt in
+      by_real (l ✕ k) (reify reals) tt
+
+  -- |t - a| R < |N| inside the disc
+  shorter : (t : ℂ) → ‖ t ‖ < R → R * ‖ t - a ‖ < ‖ N t ‖
+  shorter t h = suppose_not λ n.
+      let m : 𝟘 ≤ R * ‖ t - a ‖ - ‖ N t ‖ = by_real n (reify reals) tt in
+      let k : 𝟘 ≤ R * ‖ t - a ‖ + ‖ N t ‖ = by_real （ m ， norm_nonneg (N t) ） (reify reals) tt in
+      by_real （ gap t ， room ✕ inner t h ， m ✕ k ） (reify reals) tt
+
+  -- Y' is not 0 at a real point.
+  δ_pos : 𝟘 < δ
+  δ_pos = suppose_not λ n.
+      let z : δ ≡ 𝟘 = by_real （ n ， δ_nonneg ） (reify reals) tt in
+      let t = ↑ℂ (R / # 2) * Complex.I in
+      let ti : t.im ≡ R / # 2 = simp complex_simps (by_real tt (reify reals) tt) in
+      let tn : ‖ t ‖ ≡ R / # 2 =
+            norm-mul _ _ ∙ ap₂ (λ (x y : ℝ). x * y) (Complex.norm_real (R / # 2) ∙ Real.norm-eq-abs (R / # 2) ∙ abs_of_pos (by_real R0 (reify reals) tt)) Complex.norm-I
+              ∙ by_real tt (reify reals) tt in
+      let l : ‖ t ‖ < R = by_real （ tn ， R0 ） (reify reals) tt in
+      let h : ‖ t ‖ ≤ R = by_real l (reify reals) tt in
+      let e₁ : P t - ↑ℂ δ ≡ P t = rw z (by_ring (reify terms) tt) in
+      let e₂ : P t + ↑ℂ δ ≡ P t = rw z (by_ring (reify terms) tt) in
+      let s1 : ‖ P t ‖ * ‖ N t ‖ ≤ R * ‖ t - a ‖ * ‖ P t ‖ =
+            subst (λ (v : ℂ). ‖ v ‖ * ‖ N t ‖ ≤ R * ‖ t - a ‖ * ‖ P t ‖) e₁
+              (subst (λ (v : ℂ). ‖ P t - ↑ℂ δ ‖ * ‖ N t ‖ ≤ R * ‖ t - a ‖ * ‖ v ‖) e₂ (schwarz t h)) in
+      let k : 𝟘 < ‖ N t ‖ - R * ‖ t - a ‖ = by_real (shorter t l) (reify reals) tt in
+      let p0 : ‖ P t ‖ ≡ 𝟘 = suppose_not λ m.
+            let p : 𝟘 < ‖ P t ‖ = by_real （ m ， norm_nonneg (P t) ） (reify reals) tt in
+            by_real （ s1 ， p ✕ k ） (reify reals) tt in
+      let pz : P t ≡ 𝟘 = norm-eq-zero.0 p0 in
+      let y : (Y t - Y a) * (↑ℂ (R ^ₙ 2) - t * t) ≡ 𝟘 = through_P t h ∙ rw pz (by_ring (reify terms) tt) in
+      let r : ↑ℂ (R ^ₙ 2) - t * t ≢ 𝟘 = λ w.
+            let u : (↑ℂ (R ^ₙ 2) - t * t).re ≡ R ^ₙ 2 + (R / # 2) ^ₙ 2 = turned (R ^ₙ 2) (R / # 2) in
+            by_real （ sym u ∙ ap (λ (v : ℂ). v.re) w ， R0 ✕ R0 ， square (R / # 2) ） (reify reals) tt in
+      let v : Y t - Y a ≡ 𝟘 = suppose_not λ m. mul-ne-zero m r y in
+      let i : (Y t).im ≡ 𝟘 = ap (λ (w : ℂ). w.im) (sub-eq-zero.0 v) ∙ y_real in
+      let g = same_pos (s t (by_real （ l ， RR ） (reify reals) tt)) (λ e. by_real （ e ， ti ， R0 ） (reify reals) tt) in
+      by_real （ g ， ap (λ (x : ℝ). t.im * x) i ） (reify reals) tt
+
+  real_norm : (x : ℝ) → 𝟘 ≤ x → ‖ ↑ℂ x ‖ ≡ x
+  real_norm x h = Complex.norm_real x ∙ Real.norm-eq-abs x ∙ abs_of_nonneg h
+
+  sizes : (t : ℂ) → ‖ t ‖ ≤ R → ‖ Y t - Y a ‖ * ‖ ↑ℂ (R ^ₙ 2) - t * t ‖ ≡ ‖ t - a ‖ * ‖ P t ‖ * ‖ N t ‖
+  sizes t h =
+      sym (norm-mul (Y t - Y a) (↑ℂ (R ^ₙ 2) - t * t)) ∙ ap (λ (v : ℂ). ‖ v ‖) (through_P t h) ∙ norm-mul _ _
+        ∙ ap (λ (x : ℝ). x * ‖ N t ‖) (norm-mul _ _)
+
+  -- The first lower bound.
+  first_bound : (t : ℂ) → ‖ t ‖ ≤ R
+      → δ * ((R ^ₙ 2 - x₀ ^ₙ 2) * (R ^ₙ 2 - ‖ t ‖ ^ₙ 2)) * (‖ N t ‖ * ‖ t - a ‖)
+        ≤ ‖ Y t - Y a ‖ * ‖ ↑ℂ (R ^ₙ 2) - t * t ‖ * (‖ N t ‖ + R * ‖ t - a ‖) ^ₙ 2
+  first_bound t h =
+      let p = ‖ P t ‖ in
+      let n = ‖ N t ‖ in
+      let w = ‖ t - a ‖ in
+      let n0 : 𝟘 ≤ n = norm_nonneg (N t) in
+      let w0 : 𝟘 ≤ w = norm_nonneg (t - a) in
+      let d1 : δ - p ≤ ‖ P t - ↑ℂ δ ‖ =
+            by_real （ norm-sub-le (P t) (P t - ↑ℂ δ) ， ap (λ (v : ℂ). ‖ v ‖) (sub-sub_cancel (P t) (↑ℂ δ)) ， real_norm δ δ_nonneg ） (reify reals) tt in
+      let d2 : ‖ P t + ↑ℂ δ ‖ ≤ p + δ = by_real （ norm-add-le (P t) (↑ℂ δ) ， real_norm δ δ_nonneg ） (reify reals) tt in
+      let Rw : 𝟘 ≤ R * w = mul_nonneg (le_of_lt R0) w0 in
+      let k1 : 𝟘 ≤ ‖ P t - ↑ℂ δ ‖ - (δ - p) = by_real d1 (reify reals) tt in
+      let k2 : 𝟘 ≤ p + δ - ‖ P t + ↑ℂ δ ‖ = by_real d2 (reify reals) tt in
+      let main : 𝟘 ≤ p * (n + R * w) - δ * (n - R * w) = by_real （ schwarz t h ， k1 ✕ n0 ， k2 ✕ Rw ） (reify reals) tt in
+      let f : 𝟘 ≤ (n + R * w) * (n * w) = mul_nonneg (by_real （ n0 ， Rw ） (reify reals) tt) (mul_nonneg n0 w0) in
+      let e₁ = ap (λ (x : ℝ). δ * x * (n * w)) (gap t) in
+      let e₂ = ap (λ (x : ℝ). x * (n + R * w) ^ₙ 2) (sizes t h) in
+      by_real （ e₁ ， e₂ ， main ✕ f ） (reify reals) tt
+
+  -- The function whose imaginary part is compared on the upper half of the disc.
+  Ψ : ℂ → ℂ
+  Ψ t = dslope P a t * N t / ↑ℂ R - ↑ℂ R * (t - a) * (P t + ↑ℂ δ) / N t
+
+  Rc : ↑ℂ R ≢ 𝟘
+  Rc z = ne_of_gt R0 (Complex.of_real-eq-zero.0 z)
+
+  Ψ_at : (t : ℂ) → ‖ t ‖ ≤ R → DifferentiableAt ℂ Ψ t
+  unfolding Ψ
+  Ψ_at t h =
+      let m = W_in h in
+      DifferentiableAt.sub
+        (DifferentiableAt.div-const (DifferentiableAt.mul (slope_at t m) (N_at t)) (↑ℂ R))
+        (DifferentiableAt.div
+          (DifferentiableAt.mul (DifferentiableAt.const-mul (DifferentiableAt.sub-const DifferentiableAt.id a) (↑ℂ R)) (DifferentiableAt.add-const (↑ℂ δ) (P_at t m)))
+          (N_at t) (N_ne t h))
+
+  Y_axis : (x : ℝ) → ∣ x ∣ < R₁ → (Y (↑ℂ x)).im ≡ 𝟘
+  Y_axis x h = same_zero (s (↑ℂ x) (by_real （ h ， Complex.norm_real x ∙ Real.norm-eq-abs x ） (reify reals) tt)) (Complex.of_real-im x)
+
+  P_axis : (x : ℝ) → ∣ x ∣ < R₁ → (P (↑ℂ x)).im ≡ 𝟘
+  unfolding P N
+  P_axis x h =
+      let i = dslope_axis Y x₀ x (ap (λ (v : ℂ). v.im) slope_real ∙ Complex.of_real-im δ) y_real (Y_axis x h) in
+      let q = (dslope Y a (↑ℂ x)).re in
+      let e : dslope Y a (↑ℂ x) * (↑ℂ (R ^ₙ 2) - ↑ℂ x * ↑ℂ x) / (↑ℂ (R ^ₙ 2) - a * ↑ℂ x) ≡ ↑ℂ (q * (R ^ₙ 2 - x * x) / (R ^ₙ 2 - x₀ * x)) =
+            ap (λ (v : ℂ). v * (↑ℂ (R ^ₙ 2) - ↑ℂ x * ↑ℂ x) / (↑ℂ (R ^ₙ 2) - a * ↑ℂ x)) (real_of _ i) ∙ marked (simp push_cast refl) in
+      im_cast e
+
+  Ψ_axis : (x : ℝ) → ∣ x ∣ ≤ R → (Ψ (↑ℂ x)).im ≡ 𝟘
+  unfolding Ψ N
+  Ψ_axis x h =
+      let l : ∣ x ∣ < R₁ = by_real （ h ， RR ） (reify reals) tt in
+      let r0 : 𝟘 < R - ∣ x₀ ∣ = by_real h₀ (reify reals) tt in
+      let dP = real_rate P x₀ (R - ∣ x₀ ∣) r0 (P_at a aW) λ y k. P_axis y (by_real （ k ， RR ） (reify reals) tt) in
+      let i = dslope_axis P x₀ x dP (P_axis x₀ (by_real （ h₀ ， RR ） (reify reals) tt)) (P_axis x l) in
+      let q = (dslope P a (↑ℂ x)).re in
+      let p = (P (↑ℂ x)).re in
+      let e : dslope P a (↑ℂ x) * (↑ℂ (R ^ₙ 2) - a * ↑ℂ x) / ↑ℂ R - ↑ℂ R * (↑ℂ x - a) * (P (↑ℂ x) + ↑ℂ δ) / (↑ℂ (R ^ₙ 2) - a * ↑ℂ x)
+                ≡ ↑ℂ (q * (R ^ₙ 2 - x₀ * x) / R - R * (x - x₀) * (p + δ) / (R ^ₙ 2 - x₀ * x)) =
+            ap₂ (λ (u v : ℂ). u * (↑ℂ (R ^ₙ 2) - a * ↑ℂ x) / ↑ℂ R - ↑ℂ R * (↑ℂ x - a) * (v + ↑ℂ δ) / (↑ℂ (R ^ₙ 2) - a * ↑ℂ x)) (real_of _ i) (real_of _ (P_axis x l))
+              ∙ marked (simp push_cast refl) in
+      im_cast e
+
+  Ψ_round : (t : ℂ) (h : ‖ t ‖ ≡ R)
+      → ↑ℂ R * ((t - a) * (c t h - a)) * Ψ t
+        ≡ P t * (t * ((c t h - a) * (c t h - a)) - c t h * ((t - a) * (t - a)))
+          - ↑ℂ δ * (t * ((c t h - a) * (c t h - a)) + c t h * ((t - a) * (t - a)))
+  unfolding Ψ
+  Ψ_round t h =
+      let k = c t h in
+      let n = N_ne t (by_real h (reify reals) tt) in
+      let e : ↑ℂ (R ^ₙ 2) ≡ ↑ℂ R * ↑ℂ R = marked (simp push_cast (by_ring (reify terms) tt)) in
+      let r : t * k ≡ ↑ℂ R * ↑ℂ R = round t h ∙ e in
+      let first : ↑ℂ R * ((t - a) * (k - a)) * (dslope P a t * N t / ↑ℂ R) ≡ (P t - ↑ℂ δ) * (t * ((k - a) * (k - a))) =
+            field_simp (in_field ℂ ⨾ Rc ⨾ slope_times t ⨾ N_round t h) (reify terms) found tt in
+      let second : ↑ℂ R * ((t - a) * (k - a)) * (↑ℂ R * (t - a) * (P t + ↑ℂ δ) / N t) ≡ (P t + ↑ℂ δ) * (k * ((t - a) * (t - a))) =
+            mul_left_cancel₀ (t_ne t h) (field_simp (in_field ℂ ⨾ n ⨾ r ⨾ N_round t h) (reify terms) found tt) in
+      mul-sub _ _ _ ∙ ap₂ (λ (u v : ℂ). u - v) first second ∙ by_ring (reify terms) tt
+
+  -- On the upper half of the circle the imaginary part of Ψ is at most 0.
+  Ψ_edge : (t : ℂ) → ‖ t ‖ ≡ R → 𝟘 ≤ t.im → (Ψ t).im ≤ 𝟘
+  Ψ_edge t h y0 =
+      let l : ‖ t ‖ ≤ R = by_real h (reify reals) tt in
+      let k = c t h in
+      let n = N_ne t l in
+      let g = (t.re - x₀) ^ₙ 2 + t.im ^ₙ 2 in
+      let e₁ : ↑ℂ R * ((t - a) * (k - a)) * Ψ t
+                ≡ P t * (t * ((k - a) * (k - a)) - k * ((t - a) * (t - a))) - ↑ℂ δ * (t * ((k - a) * (k - a)) + k * ((t - a) * (t - a))) = Ψ_round t h in
+      let e₂ : ↑ℂ R * ((t - a) * (k - a)) ≡ ↑ℂ (R * g) = ap (λ (v : ℂ). ↑ℂ R * v) (gap_sq t h) ∙ sym (Complex.of_real-mul R g) in
+      let e₃ : R * g * (Ψ t).im ≡ - (# 2 * ((P t).re * t.im * ((t.re ^ₙ 2 + t.im ^ₙ 2) - x₀ ^ₙ 2))) =
+            sym (scaled_im (R * g) (Ψ t)) ∙ ap (λ (v : ℂ). (v * Ψ t).im) (sym e₂) ∙ ap (λ (v : ℂ). v.im) e₁ ∙ edge_im (P t) t x₀ δ in
+      let q : 𝟘 < R * g = mul-pos R0 (gap_pos t h) in
+      let m : 𝟘 ≤ (P t).re * t.im = mul_nonneg (P_edge t h) y0 in
+      suppose_not λ w.
+        let i : 𝟘 < (Ψ t).im = by_real w (reify reals) tt in
+        by_real （ e₃ ， q ✕ i ， m ✕ room ， ap (λ (x : ℝ). (P t).re * t.im * x) (norm_parts t) ， ap (λ (x : ℝ). (P t).re * t.im * x ^ₙ 2) h ） (reify reals) tt
+
+  -- The upper half of the disc.
+  half : Set ℂ
+  half = ball 𝟘 R ∩ Set.of_pred λ (t : ℂ). 𝟘 <ᵖ t.im
+
+  half_open : IsOpen half
+  unfolding half
+  half_open = IsOpen.inter Metric.IsOpen-ball (IsOpen.lt Continuous.const Complex.Continuous-im)
+
+  half_in : {t : ℂ} → t ∈ half ↔ ‖ t ‖ < R × 𝟘 < t.im
+  unfolding half
+  half_in {t} =
+      (λ m. let i = (Set.mem-inter_iff t _ _).0 m in (mem-ball-zero_iff.0 i.0, Set.mem-of_pred.0 i.1),
+        λ h. (Set.mem-inter_iff t _ _).1 (mem-ball-zero_iff.1 h.0, Set.mem-of_pred.1 h.1))
+
+  half_low : {t : ℂ} → t ∈ closure half → ‖ t ‖ ≤ R × 𝟘 ≤ t.im
+  half_low {t} m =
+      let K : Set ℂ = closed_ball 𝟘 R ∩ Set.of_pred λ (u : ℂ). 𝟘 ≤ᵖ u.im in
+      let cl : IsClosed K = IsClosed.inter Metric.IsClosed-closed_ball (IsClosed.le Continuous.const Complex.Continuous-im) in
+      let sub : half ⊆ K = in_subset λ u k.
+            let i = half_in.0 k in
+            (Set.mem-inter_iff u _ _).1 (mem-closed_ball-zero_iff.1 (le_of_lt i.0), Set.mem-of_pred.1 (le_of_lt i.1)) in
+      let i = (Set.mem-inter_iff t _ _).0 (out_subset (closure_minimal sub cl) t m) in
+      (mem-closed_ball-zero_iff.0 i.0, Set.mem-of_pred.0 i.1)
+
+  half_edge : {t : ℂ} → t ∈ frontier half → (‖ t ‖ ≡ R × 𝟘 ≤ t.im) ∨₁ (‖ t ‖ ≤ R × t.im ≡ 𝟘)
+  half_edge {t} m =
+      let i = (Set.mem-sdiff t).0 (subst (λ (K : Set ℂ). t ∈ K) (IsOpen.frontier-eq half_open) m) in
+      let l = half_low i.0 in
+      by_em (t.im ≡ 𝟘) (λ e. or_inr (l.0, e)) λ n.
+        or_inl (suppose_not (λ w. i.1 (half_in.1 (by_real （ l.0 ， w ） (reify reals) tt, by_real （ l.1 ， n ） (reify reals) tt))), l.1)
+
+  half_bounded : Bornology.IsBounded half
+  unfolding half
+  half_bounded = Bornology.IsBounded.subset Metric.IsBounded-ball Set.inter-subset_left
+
+  Ψ_low : (t : ℂ) → ‖ t ‖ < R → 𝟘 < t.im → (Ψ t).im ≤ 𝟘
+  Ψ_low t h y0 =
+      let f : ℂ → ℂ = λ u. Complex.I * Ψ u in
+      let e : (z : ℂ) → (Complex.I * z).re ≡ - z.im = λ z. simp complex_simps (by_real tt (reify reals) tt) in
+      let D : DifferentiableOn ℂ f (closure half) =
+            DifferentiableOn.fold λ u m. DifferentiableAt.differentiable_within_at (DifferentiableAt.const-mul (Ψ_at u (half_low m).0) Complex.I) in
+      let edge : (z : ℂ) → z ∈ frontier half → 𝟘 ≤ (f z).re = λ z m.
+            or_elim (half_edge m)
+              (λ i. by_real （ e (Ψ z) ， Ψ_edge z i.0 i.1 ） (reify reals) tt)
+              λ i.
+                let r = real_of z i.1 in
+                let q : ∣ z.re ∣ ≤ R = by_real （ i.0 ， Complex.abs-re-le-norm z ） (reify reals) tt in
+                by_real （ e (Ψ z) ， ap (λ (v : ℂ). (Ψ v).im) r ∙ Ψ_axis z.re q ） (reify reals) tt in
+      by_real （ half_plane f half_bounded D edge t (out_subset subset-closure t (half_in.1 (h, y0))) ， e (Ψ t) ） (reify reals) tt
+
+  square_gap : (t : ℂ) → N t * N t - ↑ℂ (R ^ₙ 2) * ((t - a) * (t - a)) ≡ (↑ℂ (R ^ₙ 2) - t * t) * ↑ℂ (R ^ₙ 2 - x₀ ^ₙ 2)
+  unfolding N
+  square_gap t =
+      let e : ↑ℂ (R ^ₙ 2 - x₀ ^ₙ 2) ≡ ↑ℂ (R ^ₙ 2) - a * a = Complex.of_real-sub (R ^ₙ 2) (x₀ ^ₙ 2) ∙ ap (λ (v : ℂ). ↑ℂ (R ^ₙ 2) - v) (marked (simp push_cast (by_ring (reify terms) tt))) in
+      rw e (by_ring (reify terms) tt)
+
+  Ψ_times : (t : ℂ) → ‖ t ‖ ≤ R
+      → ↑ℂ (R * (‖ t - a ‖ ^ₙ 2 * ‖ N t ‖ ^ₙ 2)) * Ψ t
+        ≡ P t * ((↑ℂ (R ^ₙ 2) - t * t) * ↑ℂ (R ^ₙ 2 - x₀ ^ₙ 2)) * (⟦ conj ℂ ⟧ (t - a) * ⟦ conj ℂ ⟧ (N t))
+          - ↑ℂ δ * (↑ℂ (‖ N t ‖ ^ₙ 2) * (N t * ⟦ conj ℂ ⟧ (t - a)) + ↑ℂ (R ^ₙ 2 * ‖ t - a ‖ ^ₙ 2) * ((t - a) * ⟦ conj ℂ ⟧ (N t)))
+  unfolding Ψ
+  Ψ_times t h =
+      let n = N_ne t h in
+      let e' = ⟦ conj ℂ ⟧ (t - a) in
+      let N' = ⟦ conj ℂ ⟧ (N t) in
+      let w2 : ↑ℂ (‖ t - a ‖ ^ₙ 2) ≡ (t - a) * e' = sym (norm_square (t - a)) in
+      let n2 : ↑ℂ (‖ N t ‖ ^ₙ 2) ≡ N t * N' = sym (norm_square (N t)) in
+      let m : ↑ℂ (R * (‖ t - a ‖ ^ₙ 2 * ‖ N t ‖ ^ₙ 2)) ≡ ↑ℂ R * (((t - a) * e') * (N t * N')) =
+            Complex.of_real-mul R _ ∙ ap (λ (v : ℂ). ↑ℂ R * v) (Complex.of_real-mul _ _ ∙ ap₂ (λ (u v : ℂ). u * v) w2 n2) in
+      let k : ↑ℂ (R ^ₙ 2 * ‖ t - a ‖ ^ₙ 2) ≡ ↑ℂ (R ^ₙ 2) * ((t - a) * e') = Complex.of_real-mul _ _ ∙ ap (λ (v : ℂ). ↑ℂ (R ^ₙ 2) * v) w2 in
+      let q : ↑ℂ (R ^ₙ 2) ≡ ↑ℂ R * ↑ℂ R = marked (simp push_cast (by_ring (reify terms) tt)) in
+      let first : ↑ℂ R * (((t - a) * e') * (N t * N')) * (dslope P a t * N t / ↑ℂ R) ≡ (P t - ↑ℂ δ) * (N t * N t) * (e' * N') =
+            field_simp (in_field ℂ ⨾ Rc ⨾ slope_times t) (reify terms) found tt in
+      let second : ↑ℂ R * (((t - a) * e') * (N t * N')) * (↑ℂ R * (t - a) * (P t + ↑ℂ δ) / N t) ≡ ↑ℂ (R ^ₙ 2) * ((t - a) * (t - a)) * (P t + ↑ℂ δ) * (e' * N') =
+            field_simp (in_field ℂ ⨾ n ⨾ q) (reify terms) found tt in
+      let split : ↑ℂ (R * (‖ t - a ‖ ^ₙ 2 * ‖ N t ‖ ^ₙ 2)) * (dslope P a t * N t / ↑ℂ R - ↑ℂ R * (t - a) * (P t + ↑ℂ δ) / N t)
+                ≡ (P t - ↑ℂ δ) * (N t * N t) * (e' * N') - ↑ℂ (R ^ₙ 2) * ((t - a) * (t - a)) * (P t + ↑ℂ δ) * (e' * N') =
+            ap (λ (v : ℂ). v * (dslope P a t * N t / ↑ℂ R - ↑ℂ R * (t - a) * (P t + ↑ℂ δ) / N t)) m ∙ mul-sub _ _ _ ∙ ap₂ (λ (u v : ℂ). u - v) first second in
+      split ∙ ring_using (in_ring ℂ ⨾ square_gap t ⨾ n2 ⨾ k) (reify terms) found tt
+
+  X_norm : (t : ℂ) → ‖ t ‖ ≤ R
+      → ‖ P t * ((↑ℂ (R ^ₙ 2) - t * t) * ↑ℂ (R ^ₙ 2 - x₀ ^ₙ 2)) * (⟦ conj ℂ ⟧ (t - a) * ⟦ conj ℂ ⟧ (N t)) ‖
+        ≡ ‖ Y t - Y a ‖ * ‖ ↑ℂ (R ^ₙ 2) - t * t ‖ * (‖ ↑ℂ (R ^ₙ 2) - t * t ‖ * (R ^ₙ 2 - x₀ ^ₙ 2))
+  X_norm t h =
+      let r = ‖ ↑ℂ (R ^ₙ 2) - t * t ‖ in
+      let G = R ^ₙ 2 - x₀ ^ₙ 2 in
+      norm-mul _ _
+        ∙ ap₂ (λ (x y : ℝ). x * y)
+            (norm-mul (P t) _ ∙ ap (λ (x : ℝ). ‖ P t ‖ * x) (norm-mul _ _ ∙ ap (λ (x : ℝ). r * x) (real_norm G (le_of_lt room))))
+            (norm-mul _ _ ∙ ap₂ (λ (x y : ℝ). x * y) (Complex.norm-conj (t - a)) (Complex.norm-conj (N t)))
+        ∙ by_real (ap (λ (x : ℝ). x * (r * G)) (sizes t h)) (reify reals) tt
+
+  -- The second lower bound, above the real axis.
+  second_bound : (t : ℂ) → ‖ t ‖ < R → 𝟘 < t.im
+      → δ * ((R ^ₙ 2 - x₀ ^ₙ 2) * (R ^ₙ 2 - ‖ t ‖ ^ₙ 2)) * t.im ≤ ‖ Y t - Y a ‖ * ‖ ↑ℂ (R ^ₙ 2) - t * t ‖ ^ₙ 2
+  unfolding N
+  second_bound t l y0 =
+      let h : ‖ t ‖ ≤ R = by_real l (reify reals) tt in
+      let n = ‖ N t ‖ in
+      let w = ‖ t - a ‖ in
+      let r = ‖ ↑ℂ (R ^ₙ 2) - t * t ‖ in
+      let G = R ^ₙ 2 - x₀ ^ₙ 2 in
+      let e' = ⟦ conj ℂ ⟧ (t - a) in
+      let N' = ⟦ conj ℂ ⟧ (N t) in
+      let X = P t * ((↑ℂ (R ^ₙ 2) - t * t) * ↑ℂ G) * (e' * N') in
+      let Z = ↑ℂ (n ^ₙ 2) * (N t * e') + ↑ℂ (R ^ₙ 2 * w ^ₙ 2) * ((t - a) * N') in
+      let id : ↑ℂ (R * (w ^ₙ 2 * n ^ₙ 2)) * Ψ t ≡ X - ↑ℂ δ * Z = Ψ_times t h in
+      let Zi : Z.im ≡ - (G * (G * (R ^ₙ 2 - ‖ t ‖ ^ₙ 2)) * t.im) =
+            let c = cross_im (R ^ₙ 2) x₀ t in
+            weighted_im (n ^ₙ 2) (R ^ₙ 2 * w ^ₙ 2) _ _ ∙ ap₂ (λ (x y : ℝ). n ^ₙ 2 * x + R ^ₙ 2 * w ^ₙ 2 * y) c.0 c.1
+              ∙ by_real (ap (λ (x : ℝ). G * t.im * x) (gap t)) (reify reals) tt in
+      let Xn : ‖ X ‖ ≡ ‖ Y t - Y a ‖ * r * (r * G) = X_norm t h in
+      let i : R * (w ^ₙ 2 * n ^ₙ 2) * (Ψ t).im ≡ X.im - δ * Z.im = sym (scaled_im _ (Ψ t)) ∙ ap (λ (v : ℂ). v.im) id ∙ minus_im X Z δ in
+      let M0 : 𝟘 ≤ R * (w ^ₙ 2 * n ^ₙ 2) = mul_nonneg (le_of_lt R0) (mul_nonneg (by_real tt (reify reals) tt) (by_real tt (reify reals) tt)) in
+      let low : 𝟘 ≤ - (Ψ t).im = by_real (Ψ_low t l y0) (reify reals) tt in
+      let x1 : - X.im ≤ ‖ X ‖ = by_real (Complex.abs-im-le-norm X) (reify reals) tt in
+      suppose_not λ m.
+        let g : 𝟘 < δ * (G * (R ^ₙ 2 - ‖ t ‖ ^ₙ 2)) * t.im - ‖ Y t - Y a ‖ * r ^ₙ 2 = by_real m (reify reals) tt in
+        by_real （ i ， ap (λ (x : ℝ). δ * x) Zi ， Xn ， M0 ✕ low ， x1 ， g ✕ room ） (reify reals) tt
+
+  slope_facts : 𝟘 < (deriv Y a).re × deriv Y a ≡ ↑ℂ (deriv Y a).re
+  unfolding δ
+  slope_facts = (δ_pos, slope_real)
+
+  near_bound : (t : ℂ) → ‖ t ‖ < R
+      → (deriv Y a).re * ((R ^ₙ 2 - x₀ ^ₙ 2) * (R ^ₙ 2 - ‖ t ‖ ^ₙ 2)) * (‖ ↑ℂ (R ^ₙ 2) - a * t ‖ * ‖ t - a ‖)
+        ≤ ‖ Y t - Y a ‖ * ‖ ↑ℂ (R ^ₙ 2) - t * t ‖ * (‖ ↑ℂ (R ^ₙ 2) - a * t ‖ + R * ‖ t - a ‖) ^ₙ 2
+  unfolding δ N
+  near_bound t h = first_bound t (le_of_lt h)
+
+  upper : (t : ℂ) → ‖ t ‖ < R → 𝟘 < t.im
+      → (deriv Y a).re * ((R ^ₙ 2 - x₀ ^ₙ 2) * (R ^ₙ 2 - ‖ t ‖ ^ₙ 2)) * t.im ≤ ‖ Y t - Y a ‖ * ‖ ↑ℂ (R ^ₙ 2) - t * t ‖ ^ₙ 2
+  unfolding δ
+  upper = second_bound
+
+  -- P has no zeros inside the disc.
+  nonzero : (t : ℂ) → ‖ t ‖ < R → P t ≢ 𝟘
+  nonzero t h z =
+      let e₁ : ‖ P t - ↑ℂ δ ‖ ≡ δ = ap (λ (v : ℂ). ‖ v - ↑ℂ δ ‖) z ∙ ap (λ (v : ℂ). ‖ v ‖) {x = 𝟘 - ↑ℂ δ} {y = - ↑ℂ δ} (by_ring (reify terms) tt) ∙ norm-neg _ ∙ real_norm δ δ_nonneg in
+      let e₂ : ‖ P t + ↑ℂ δ ‖ ≡ δ = ap (λ (v : ℂ). ‖ v + ↑ℂ δ ‖) z ∙ ap (λ (v : ℂ). ‖ v ‖) {x = 𝟘 + ↑ℂ δ} {y = ↑ℂ δ} (by_ring (reify terms) tt) ∙ real_norm δ δ_nonneg in
+      let k : 𝟘 < ‖ N t ‖ - R * ‖ t - a ‖ = by_real (shorter t h) (reify reals) tt in
+      by_real （ schwarz t (le_of_lt h) ， ap (λ (x : ℝ). x * ‖ N t ‖) e₁ ， ap (λ (x : ℝ). R * ‖ t - a ‖ * x) e₂ ， k ✕ δ_pos ） (reify reals) tt
+
+  -- The function P, whose real part is not negative.
+  pub right_half : ∃ λ (P : ℂ → ℂ).
+      ((t : ℂ) → ‖ t ‖ ≤ R → DifferentiableAt ℂ P t × 𝟘 ≤ (P t).re × (Y t - Y a) * (↑ℂ (R ^ₙ 2) - t * t) ≡ (t - a) * P t * (↑ℂ (R ^ₙ 2) - a * t))
+        × ((t : ℂ) → ‖ t ‖ < R → P t ≢ 𝟘)
+  unfolding N
+  right_half = ∣ (P, ((λ t h. (P_at t (W_in h), P_right t h, through_P t h)), nonzero)) ∣₁
+
+  -- The upper bound.
+  pub high_bound : (t : ℂ) → ‖ t ‖ ≤ R
+      → ‖ Y t - Y a ‖ * ‖ ↑ℂ (R ^ₙ 2) - t * t ‖ * (‖ ↑ℂ (R ^ₙ 2) - a * t ‖ - R * ‖ t - a ‖)
+        ≤ (deriv Y a).re * (‖ t - a ‖ * ‖ ↑ℂ (R ^ₙ 2) - a * t ‖) * (‖ ↑ℂ (R ^ₙ 2) - a * t ‖ + R * ‖ t - a ‖)
+  unfolding δ N
+  high_bound t h =
+      let p = ‖ P t ‖ in
+      let n = ‖ N t ‖ in
+      let w = ‖ t - a ‖ in
+      let n0 : 𝟘 ≤ n = norm_nonneg (N t) in
+      let w0 : 𝟘 ≤ w = norm_nonneg (t - a) in
+      let d1 : p - δ ≤ ‖ P t - ↑ℂ δ ‖ = by_real （ norm-add-le (P t - ↑ℂ δ) (↑ℂ δ) ， ap (λ (v : ℂ). ‖ v ‖) {x = P t - ↑ℂ δ + ↑ℂ δ} {y = P t} (by_ring (reify terms) tt) ， real_norm δ δ_nonneg ） (reify reals) tt in
+      let d2 : ‖ P t + ↑ℂ δ ‖ ≤ p + δ = by_real （ norm-add-le (P t) (↑ℂ δ) ， real_norm δ δ_nonneg ） (reify reals) tt in
+      let Rw : 𝟘 ≤ R * w = mul_nonneg (le_of_lt R0) w0 in
+      let k1 : 𝟘 ≤ ‖ P t - ↑ℂ δ ‖ - (p - δ) = by_real d1 (reify reals) tt in
+      let k2 : 𝟘 ≤ p + δ - ‖ P t + ↑ℂ δ ‖ = by_real d2 (reify reals) tt in
+      let main : 𝟘 ≤ δ * (n + R * w) - p * (n - R * w) = by_real （ schwarz t h ， k1 ✕ n0 ， k2 ✕ Rw ） (reify reals) tt in
+      by_real （ ap (λ (x : ℝ). x * (n - R * w)) (sizes t h) ， main ✕ mul_nonneg w0 n0 ） (reify reals) tt
+
+same_turned : {x y : ℝ} → Same x y → Same (- x) (- y)
+same_turned {x} {y} h = or_elim h (λ p. or_inl (by_real p (reify reals) tt)) λ z. or_inr (by_real z.0 (reify reals) tt, by_real z.1 (reify reals) tt)
+
+-- Both bounds in the whole disc. Y is analytic in |t| < R₁ and real only at real points, 0 < R < R₁ and |x₀| < R. Then
+-- Y'(x₀) is a positive number, and Y(t) - Y(x₀) is bounded from below in the disc |t| < R.
+pub lower_bounds : {R₁ R : ℝ} → 𝟘 < R → R < R₁ → (Y : ℂ → ℂ)
+    → ((t : ℂ) → ‖ t ‖ < R₁ → DifferentiableAt ℂ Y t) → ((t : ℂ) → ‖ t ‖ < R₁ → Same t.im (Y t).im)
+    → (x₀ : ℝ) → ∣ x₀ ∣ < R
+    → (𝟘 < (deriv Y (↑ℂ x₀)).re × deriv Y (↑ℂ x₀) ≡ ↑ℂ (deriv Y (↑ℂ x₀)).re)
+      × ((t : ℂ) → ‖ t ‖ < R
+        → (deriv Y (↑ℂ x₀)).re * ((R ^ₙ 2 - x₀ ^ₙ 2) * (R ^ₙ 2 - ‖ t ‖ ^ₙ 2)) * ∣ t.im ∣
+            ≤ ‖ Y t - Y (↑ℂ x₀) ‖ * ‖ ↑ℂ (R ^ₙ 2) - t * t ‖ ^ₙ 2)
+      × ((t : ℂ) → ‖ t ‖ < R
+        → (deriv Y (↑ℂ x₀)).re * ((R ^ₙ 2 - x₀ ^ₙ 2) * (R ^ₙ 2 - ‖ t ‖ ^ₙ 2)) * (‖ ↑ℂ (R ^ₙ 2) - ↑ℂ x₀ * t ‖ * ‖ t - ↑ℂ x₀ ‖)
+            ≤ ‖ Y t - Y (↑ℂ x₀) ‖ * ‖ ↑ℂ (R ^ₙ 2) - t * t ‖ * (‖ ↑ℂ (R ^ₙ 2) - ↑ℂ x₀ * t ‖ + R * ‖ t - ↑ℂ x₀ ‖) ^ₙ 2)
+lower_bounds {R₁} {R} R0 RR Y d s x₀ h₀ =
+    let a = ↑ℂ x₀ in
+    let low : ‖ a ‖ < R₁ = by_real （ Complex.norm_real x₀ ∙ Real.norm-eq-abs x₀ ， h₀ ， RR ） (reify reals) tt in
+    let Y₂ : ℂ → ℂ = λ t. - Y (- t) in
+    let n : (t : ℂ) → ‖ t ‖ < R₁ → ‖ - t ‖ < R₁ = λ t h. rw (norm-neg t) h in
+    let d₂ : (t : ℂ) → ‖ t ‖ < R₁ → HasDerivAt Y₂ (deriv Y (- t)) t = λ t h.
+          HasDerivAt.congr_deriv (HasDerivAt.neg (HasDerivAt.comp t {h₂ = Y} (DifferentiableAt.has_deriv_at (d (- t) (n t h))) (HasDerivAt.neg (HasDerivAt.id t))))
+            (by_ring (reify terms) tt) in
+    let s₂ : (t : ℂ) → ‖ t ‖ < R₁ → Same t.im (Y₂ t).im = λ t h.
+          let k = same_turned (s (- t) (n t h)) in
+          subst (λ (x : ℝ). Same x (- Y (- t)).im) (ap (λ (x : ℝ). - x) (Complex.neg-im t) ∙ by_real tt (reify reals) tt)
+            (subst (λ (x : ℝ). Same (- (- t).im) x) (sym (Complex.neg-im (Y (- t)))) k) in
+    let b : - ↑ℂ (- x₀) ≡ a = marked (simp push_cast (by_ring (reify terms) tt)) in
+    let h₂ : ∣ - x₀ ∣ < R = by_real h₀ (reify reals) tt in
+    let e₁ : deriv Y₂ (↑ℂ (- x₀)) ≡ deriv Y a =
+          HasDerivAt.deriv (d₂ (↑ℂ (- x₀)) (by_real （ Complex.norm_real (- x₀) ∙ Real.norm-eq-abs (- x₀) ， h₂ ， RR ） (reify reals) tt)) ∙ ap (deriv Y) b in
+    (slope_facts R0 RR Y d s x₀ h₀,
+      (λ t h. by_em (t.im ≡ 𝟘)
+        (λ z. by_real （ ap (λ (x : ℝ). (deriv Y a).re * ((R ^ₙ 2 - x₀ ^ₙ 2) * (R ^ₙ 2 - ‖ t ‖ ^ₙ 2)) * ∣ x ∣) z ，
+            mul_nonneg {b = ‖ ↑ℂ (R ^ₙ 2) - t * t ‖ ^ₙ 2} (norm_nonneg (Y t - Y a)) (by_real (square ‖ ↑ℂ (R ^ₙ 2) - t * t ‖) (reify reals) tt) ） (reify reals) tt)
+        λ m. by_em (𝟘 < t.im)
+          (λ p. subst (λ (x : ℝ). (deriv Y a).re * ((R ^ₙ 2 - x₀ ^ₙ 2) * (R ^ₙ 2 - ‖ t ‖ ^ₙ 2)) * x ≤ ‖ Y t - Y a ‖ * ‖ ↑ℂ (R ^ₙ 2) - t * t ‖ ^ₙ 2)
+            (sym (abs_of_pos p)) (upper R0 RR Y d s x₀ h₀ t h p))
+          λ p.
+            let i : (- t).im ≡ - t.im = Complex.neg-im t in
+            let q : t.im < 𝟘 = by_real （ p ， m ） (reify reals) tt in
+            let u = upper R0 RR Y₂ (λ v k. HasDerivAt.differentiable_at (d₂ v k)) s₂ (- x₀) h₂ (- t) (rw (norm-neg t) h) (by_real （ i ， q ） (reify reals) tt) in
+            let c₁ : Y₂ (- t) - Y₂ (↑ℂ (- x₀)) ≡ - (Y t - Y a) =
+                  ap₂ (λ (v w : ℂ). - Y v - - Y w) (neg-neg t) b ∙ by_ring (reify terms) tt in
+            let c₂ : ‖ Y₂ (- t) - Y₂ (↑ℂ (- x₀)) ‖ ≡ ‖ Y t - Y a ‖ = ap (λ (v : ℂ). ‖ v ‖) c₁ ∙ norm-neg _ in
+            let c₃ : ‖ ↑ℂ (R ^ₙ 2) - (- t) * (- t) ‖ ≡ ‖ ↑ℂ (R ^ₙ 2) - t * t ‖ = ap (λ (v : ℂ). ‖ v ‖) (by_ring (reify terms) tt) in
+            let f₁ : (deriv Y₂ (↑ℂ (- x₀))).re * ((R ^ₙ 2 - (- x₀) ^ₙ 2) * (R ^ₙ 2 - ‖ - t ‖ ^ₙ 2)) * (- t).im
+                    ≡ (deriv Y a).re * ((R ^ₙ 2 - x₀ ^ₙ 2) * (R ^ₙ 2 - ‖ t ‖ ^ₙ 2)) * ∣ t.im ∣ =
+                  rw (e₁, norm-neg t, i, abs_of_neg q) (by_real tt (reify reals) tt) in
+            let f₂ : ‖ Y₂ (- t) - Y₂ (↑ℂ (- x₀)) ‖ * ‖ ↑ℂ (R ^ₙ 2) - (- t) * (- t) ‖ ^ₙ 2 ≡ ‖ Y t - Y a ‖ * ‖ ↑ℂ (R ^ₙ 2) - t * t ‖ ^ₙ 2 =
+                  ap₂ (λ (x y : ℝ). x * y ^ₙ 2) c₂ c₃ in
+            subst (λ (x : ℝ). x ≤ ‖ Y t - Y a ‖ * ‖ ↑ℂ (R ^ₙ 2) - t * t ‖ ^ₙ 2) f₁
+              (subst (λ (x : ℝ). (deriv Y₂ (↑ℂ (- x₀))).re * ((R ^ₙ 2 - (- x₀) ^ₙ 2) * (R ^ₙ 2 - ‖ - t ‖ ^ₙ 2)) * (- t).im ≤ x) f₂ u)),
+      near_bound R0 RR Y d s x₀ h₀)

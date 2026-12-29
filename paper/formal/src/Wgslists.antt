@@ -1,0 +1,152 @@
+-- The decimals of the two meridian sums on WGS84, and the polynomials in cos 2θ that belong to them. The checker computes with them.
+use Prim.Native.Nat as Native
+from crossings.Polylist use Poly
+unfoldable from crossings.Polylist use by, plus, size, times
+unfoldable from crossings.Rotor use P
+unfoldable from crossings.Twopoints use q
+from mathlib.Prelude.Base use refl, suc, ℕ, ◌≡◌
+from std.List use List, [], ◌∷◌
+
+-- body
+-- the coefficients p₁, …, p₁₀ and q₁, …, q₁₀ and m / a, in units of 10⁻³⁰
+abbrev pub pp : List ℕ
+pp = 3356551469132832188806604448 ∷ 6571873198627697078568227 ∷ 17646404113343270871578 ∷ 53877540683992094349 ∷ 176398290498730250 ∷ 603453632802099 ∷ 2127537630289 ∷ 7667318564 ∷ 28097167 ∷ 104324 ∷ []
+
+abbrev pub qq : List ℕ
+qq = 837731820624469830319929798 ∷ 760852777357248915637056 ∷ 1197645503242492100577 ∷ 2429170680397313150 ∷ 5711818369154105 ∷ 14799980270526 ∷ 41076875205 ∷ 119999107 ∷ 364733 ∷ 1144 ∷ []
+
+abbrev pub mm : ℕ
+mm = 998324298431252779500521463651
+
+abbrev pub unit₃₀ : ℕ
+unit₃₀ = 1000000000000000000000000000000
+
+-- f = 10⁹ / 298257223563
+abbrev pub fa : ℕ
+fa = 1000000000
+
+abbrev pub fb : ℕ
+fb = 298257223563
+
+abbrev pub minus : Poly → Poly
+minus P = by (0, 1) P
+
+abbrev pub double : Poly
+double = (0, 0) ∷ (2, 0) ∷ []
+
+abbrev pub one_plus : Poly
+one_plus = (1, 0) ∷ (1, 0) ∷ []
+
+-- a₁ U₀ + a₂ U₁ + …, and 2 a₁ T₁ + 4 a₂ T₂ + …
+unfoldable pub usum : List ℕ → Poly → Poly → Poly
+usum [] u v = []
+usum (a ∷ l) u v = plus (by (a, 0) u) (usum l v (plus (times double v) (minus u)))
+
+unfoldable pub tsum : List ℕ → ℕ → Poly → Poly → Poly
+tsum [] k u v = []
+tsum (a ∷ l) k u v = plus (by (a Native.* (2 Native.* k), 0) u) (tsum l (suc k) v (plus (times double v) (minus u)))
+
+abbrev pub T₁ : Poly
+T₁ = (0, 0) ∷ (1, 0) ∷ []
+
+abbrev pub T₂ : Poly
+T₂ = (0, 1) ∷ (0, 0) ∷ (2, 0) ∷ []
+
+unfoldable pub PP : Poly
+PP = usum pp ((1, 0) ∷ []) double
+
+unfoldable pub DD : Poly
+DD = tsum pp 1 T₁ T₂
+
+unfoldable pub QQ : Poly
+QQ = tsum qq 1 T₁ T₂
+
+-- W = (1 - c²) P² in units of 10⁻⁶⁰, and its powers
+unfoldable pub WW : Poly
+WW = times ((1, 0) ∷ (0, 0) ∷ (0, 1) ∷ []) (times PP PP)
+
+unfoldable pub W² : Poly
+W² = times WW WW
+
+unfoldable pub W³ : Poly
+W³ = times W² WW
+
+unfoldable pub W⁴ : Poly
+W⁴ = times W² W²
+
+abbrev pub num : ℕ → Poly
+num n = (n, 0) ∷ []
+
+abbrev pub S^ : ℕ → ℕ
+S^ k = unit₃₀ Native.^ k
+
+-- cos D and (sin D) / D up to the powers D⁸ and D⁶, with the common factor 40320 · 10²⁴⁰
+unfoldable pub Cosine : Poly
+Cosine = plus (num (40320 Native.* S^ 8)) (plus (by (0, 20160 Native.* S^ 6) WW) (plus (by (1680 Native.* S^ 4, 0) W²) (plus (by (0, 56 Native.* S^ 2) W³) W⁴)))
+
+unfoldable pub Sine : Poly
+Sine = plus (num (40320 Native.* S^ 7)) (plus (by (0, 6720 Native.* S^ 5) WW) (plus (by (336 Native.* S^ 3, 0) W²) (by (0, 8 Native.* S^ 1) W³)))
+
+-- K = cos D - (tan θ) sin D
+unfoldable pub KK : Poly
+KK = plus Cosine (times ((0, 1) ∷ (1, 0) ∷ []) (times PP Sine))
+
+unfoldable pub K² : Poly
+K² = times KK KK
+
+unfoldable pub K³ : Poly
+K³ = times K² KK
+
+abbrev pub MM : ℕ
+MM = 40320 Native.* S^ 8
+
+-- (1 - e²) B² = (B - A)² and e² B² = A (2 B - A) for f = A / B
+abbrev pub gg : ℕ
+gg = (fb Native.- fa) Native.* (fb Native.- fa)
+
+abbrev pub ee : ℕ
+ee = fa Native.* (2 Native.* fb Native.- fa)
+
+-- 2 B² M³ times the residual (1 - e²)(1 + D' - K) - e² K³ (1 + c) / 2
+unfoldable pub RR : Poly
+RR = plus (by (2 Native.* gg Native.* (MM Native.* MM), 0) (plus (num MM) (plus (by (40320 Native.* S^ 7, 0) DD) (minus KK)))) (by (0, ee) (times one_plus K³))
+
+-- division by 1 + c
+unfoldable pub quot : ℕ × ℕ → Poly → Poly
+quot q [] = []
+quot q (a ∷ l) = let r : ℕ × ℕ = (a.0 Native.+ q.1, a.1 Native.+ q.0) in r ∷ quot r l
+
+unfoldable pub R₁ : Poly
+R₁ = quot (0, 0) RR
+
+-- 2 B² M² 10¹²⁰ times Y² (1 - e² + e² K² (1 + c) / 2) - K²
+unfoldable pub TT : Poly
+TT =
+    let y = plus (num unit₃₀) QQ in
+    plus (by (mm Native.* mm, 0) (times (times y y) (plus (num (2 Native.* gg Native.* (MM Native.* MM))) (by (ee, 0) (times one_plus K²))))) (by (0, 2 Native.* (fb Native.* fb) Native.* S^ 4) K²)
+
+pub small_p : size PP Native.- 3370000000000000000000000000 ≡ 0
+unfolding PP usum plus by times size
+small_p = refl
+
+pub small_d : size DD Native.- 6793000000000000000000000000 ≡ 0
+unfolding DD tsum plus by times size
+small_d = refl
+
+pub small_q : size QQ Native.- 1685000000000000000000000000 ≡ 0
+unfolding QQ tsum plus by times size
+small_q = refl
+
+pub divides : size (plus RR (minus (times one_plus R₁))) ≡ 0
+unfolding PP DD usum tsum plus by times size WW W² W³ W⁴ Cosine Sine KK K² K³ RR quot R₁
+divides = refl
+
+-- the quotient is at most 7 · 10⁻²³
+pub small_r : size R₁ Native.* (10 Native.^ 23) Native.- 7 Native.* (2 Native.* (fb Native.* fb) Native.* (MM Native.* MM Native.* MM)) ≡ 0
+unfolding PP DD usum tsum plus by times size WW W² W³ W⁴ Cosine Sine KK K² K³ RR quot R₁
+small_r = refl
+
+-- and the second polynomial at most 8 · 10⁻²⁴
+pub small_t : size TT Native.* (10 Native.^ 24) Native.- 8 Native.* (2 Native.* (fb Native.* fb) Native.* (MM Native.* MM) Native.* S^ 4) ≡ 0
+unfolding PP QQ usum tsum plus by times size WW W² W³ W⁴ Cosine Sine KK K² TT
+small_t = refl

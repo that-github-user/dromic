@@ -1,0 +1,242 @@
+-- If c is transcendental over F, then L has a derivation that vanishes on F and takes the value 1 at c, and L is algebraic over its constants and c.
+from crossings.Transfer use transfer_in
+from crossings.Extend use extend, extend_apply, through, through_apply
+from crossings.Constants use consts, in_consts, of_consts, value
+from crossings.Derive use derivation, derivation_apply
+from mathlib.Algebra.Algebra.Defs use Algebra, algebra_map
+from mathlib.Algebra.Algebra.Subalgebra.Basic use Subalgebra
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.CharZero.Defs use CharZero
+from mathlib.Algebra.Field.Defs use Field
+from mathlib.Algebra.Field.Subfield.Defs use Subfield
+from mathlib.Algebra.Group.Action.Defs use IsScalarTower, smul-eq-mul
+from mathlib.Algebra.Group.Action.Faithful use FaithfulSMul
+from mathlib.Algebra.Group.Hom.Defs use map-add, map-one
+from mathlib.Algebra.GroupWithZero.NonZeroDivisors use non_zero_divisors
+from mathlib.Algebra.Polynomial.Basic use ◌[X], 𝐂◌, 𝐗
+from mathlib.Algebra.Ring.Defs use CommRing, IsDomain
+from mathlib.Algebra.Ring.Hom.Defs use ◌→+*◌
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Core.Core use Subsingleton
+from mathlib.Core.Data.Function use Injective
+from mathlib.Core.Prelude use id, infer_instance, （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use ◌''◌, ｛◌｝ˢ
+from mathlib.Instances.Ring use all_rings
+from mathlib.Order.Notation use ◌ᶜ
+from mathlib.Prelude.Base use Coded, Subtype, ap, ap₂, by_em, obtain, refl, subst, sym, ↥◌, ◌*◌, ◌+◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ⟦◌⟧, 𝟘, 𝟙
+from mathlib.RingTheory.Algebraic.Basic use is_algebraic-algebra_map
+from mathlib.RingTheory.Algebraic.Defs use IsAlgebraic, Transcendental
+from mathlib.RingTheory.AlgebraicIndependent.Defs use AlgebraicIndepOn, AlgebraicIndependent, IsTranscendenceBasis
+from mathlib.RingTheory.AlgebraicIndependent.TranscendenceBasis use exists_IsTranscendenceBasis-superset
+from mathlib.RingTheory.Derivation.Basic use Derivation
+from mathlib.RingTheory.Localization.FractionRing use FractionRing
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌⨾◌
+mod AlgHom where
+  pub from mathlib.Algebra.Algebra.Hom.AlgHom use coe-to_ring_hom, commutes
+mod Algebra where
+  pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra use adjoin, adjoin_induction, mem-adjoin_of_mem
+  pub from mathlib.FieldTheory.Separable.Algebra use IsSeparable
+  pub from mathlib.RingTheory.Algebraic.Defs.Algebra use IsAlgebraic
+  pub from mathlib.RingTheory.Etale.Basic.Algebra use FormallyEtale
+  pub mod FormallyEtale where
+    pub from mathlib.RingTheory.Etale.Basic.Algebra.FormallyEtale use comp, of_IsLocalization
+    pub from mathlib.RingTheory.Etale.Field.Algebra.FormallyEtale use of_IsSeparable
+  pub mod IsAlgebraic where
+    pub from mathlib.FieldTheory.Perfect.Algebra.IsAlgebraic use is_separable_of_perfect_field
+    pub from mathlib.RingTheory.Algebraic.Defs.Algebra.IsAlgebraic use is_algebraic
+mod AlgebraicIndependent where
+  pub from mathlib.RingTheory.AlgebraicIndependent.Transcendental.AlgebraicIndependent use Transcendental-adjoin, singleton_iff
+mod CharZero where
+  pub from mathlib.Algebra.CharP.Algebra.CharZero use of_Injective-algebra_map
+mod Derivation where
+  pub from mathlib.RingTheory.Derivation.Basic.Derivation use leibniz, map-algebra_map
+mod FaithfulSMul where
+  pub from mathlib.Algebra.Algebra.Basic.FaithfulSMul use iff_algebra_map-Injective
+mod FractionRing where
+  pub from mathlib.RingTheory.Localization.FractionRing.FractionRing use is_scalar_tower_lift_algebra, lift_algebra
+mod Injective where
+  pub from mathlib.Core.Data.Function.Injective use fold, «unfold»
+mod IsAlgebraic where
+  pub from mathlib.RingTheory.Algebraic.Integral.IsAlgebraic use add, mul
+mod IsFractionRing where
+  pub from mathlib.RingTheory.Localization.FractionRing.IsFractionRing use injective
+  pub from mathlib.RingTheory.Localization.Integral.IsFractionRing use comap-IsAlgebraic_iff
+mod IsScalarTower where
+  pub from mathlib.Algebra.Algebra.Tower.IsScalarTower use algebra_map_apply, of_algebra_map-eq
+mod IsTranscendenceBasis where
+  pub from mathlib.RingTheory.AlgebraicIndependent.Defs.IsTranscendenceBasis use «unfold»
+  pub from mathlib.RingTheory.AlgebraicIndependent.TranscendenceBasis.IsTranscendenceBasis use is_algebraic
+mod Polynomial where
+  pub from mathlib.Algebra.Polynomial.Derivation.Polynomial use derivative'
+  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use aeval, aeval-C, aeval-X, aeval·
+  pub from mathlib.Algebra.Polynomial.Derivation.Polynomial use derivative'_apply
+  pub from mathlib.Algebra.Polynomial.Derivative.Polynomial use derivative-X
+mod RingHom where
+  pub from mathlib.Algebra.Algebra.Defs.RingHom use algebra_map-to_algebra, to_algebra
+  pub from mathlib.RingTheory.SimpleRing.Basic.RingHom use injective
+mod RingHomClass where
+  pub from mathlib.Algebra.Ring.Hom.Defs.RingHomClass use to_ring_hom
+mod Set where
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff, singleton-subset_iff, unique_singleton
+  pub from mathlib.Data.Set.Operations.Set use mem-image, mem-range, range
+  pub from mathlib.Order.BooleanAlgebra.Set.Set use mem-compl-singleton_iff
+mod Subalgebra where
+  pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra use algebra_map_apply
+mod Subtype where
+  pub from mathlib.Core.Core.Subtype use ext
+mod Transcendental where
+  pub from mathlib.RingTheory.Algebraic.Basic.Transcendental use iff_Injective
+
+-- body
+-- If all members of a transcendence basis are algebraic over R, then everything is.
+mod _ {ℓ} {F L T : Type ℓ} ⦃cF : Coded F⦄ ⦃cL : Coded L⦄ ⦃cT : Coded T⦄ ⦃fF : Field F⦄ ⦃fL : Field L⦄ ⦃aL : Algebra F L⦄ (x : T → L) (hx : IsTranscendenceBasis F x) where
+  pub all_over : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃dR : IsDomain R⦄ ⦃aR : Algebra R L⦄
+      → ((a : F) → IsAlgebraic R (⟦ algebra_map F L ⟧ a)) → ((i : T) → IsAlgebraic R (x i)) → (a : L) → IsAlgebraic R a
+  all_over {R} hF hi a =
+      let N = Algebra.adjoin F (Set.range x) in
+      let instance al : Algebra.IsAlgebraic (↥ N) L = IsTranscendenceBasis.is_algebraic hx in
+      let sub : (y : L) → y ∈ N → IsAlgebraic R y = λ y hy.
+            Algebra.adjoin_induction {p = λ (y : L) _. IsAlgebraic R y}
+              (λ y h. obtain (Set.mem-range.0 h) λ i e. subst (λ (z : L). IsAlgebraic R z) e (hi i))
+              hF (λ x y _ _ h h'. IsAlgebraic.add h h') (λ x y _ _ h h'. IsAlgebraic.mul h h') hy in
+      let v : (n : ↥ N) → ⟦ algebra_map (↥ N) L ⟧ n ≡ n.0 = Subalgebra.algebra_map_apply N in
+      transfer_in {N = ↥ N} (λ y z e. Subtype.ext (sym (v y) ∙ e ∙ v z)) (λ n. subst (λ (y : L). IsAlgebraic R y) (sym (v n)) (sub n.0 n.1)) a (Algebra.IsAlgebraic.is_algebraic a)
+
+  mod _ ⦃zF : CharZero F⦄ ⦃zL : CharZero L⦄ (i₀ : T) (ind : AlgebraicIndependent F x) where
+    c : L
+    c = x i₀
+
+    A : Subalgebra F L
+    A = Algebra.adjoin F (x '' (｛ i₀ ｝ˢ ᶜ))
+
+    free : Transcendental (↥ A) c
+    unfolding A c
+    free = AlgebraicIndependent.Transcendental-adjoin ind (λ h. (Set.mem-compl-singleton_iff.0 h) refl)
+
+    zA : CharZero (↥ A)
+    zA = CharZero.of_Injective-algebra_map (RingHom.injective (algebra_map F (↥ A)))
+
+    through_c : Algebra ((↥ A) [X]) L
+    through_c = RingHom.to_algebra (RingHomClass.to_ring_hom (Polynomial.aeval {R = ↥ A} c))
+
+    at_c : (P : (↥ A) [X]) → ⟦ algebra_map ((↥ A) [X]) L ⦃i = through_c⦄ ⟧ P ≡ Polynomial.aeval· {R = ↥ A} c P
+    unfolding through_c
+    at_c P =
+        ap (λ (q : (↥ A) [X] →+* L). ⟦ q ⟧ P) (RingHom.algebra_map-to_algebra (RingHomClass.to_ring_hom (Polynomial.aeval {R = ↥ A} c)))
+        ∙ ap (λ (g : (↥ A) [X] → L). g P) (AlgHom.coe-to_ring_hom (Polynomial.aeval {R = ↥ A} c))
+
+    one_to_one : Injective ⟦ algebra_map ((↥ A) [X]) L ⦃i = through_c⦄ ⟧
+    one_to_one = Injective.fold λ p q z. Injective.unfold (Transcendental.iff_Injective.0 free) p q (sym (at_c p) ∙ z ∙ at_c q)
+
+    in_A : (α : ↥ A) → IsAlgebraic ((↥ A) [X]) ⦃algRA = through_c⦄ α.0
+    in_A α =
+        let instance tc = through_c in
+        subst (λ (y : L). IsAlgebraic ((↥ A) [X]) y) (at_c (𝐂 α) ∙ Polynomial.aeval-C c α ∙ Subalgebra.algebra_map_apply A α) (is_algebraic-algebra_map (𝐂 α))
+
+    c_in : IsAlgebraic ((↥ A) [X]) ⦃algRA = through_c⦄ c
+    c_in = let instance tc = through_c in subst (λ (y : L). IsAlgebraic ((↥ A) [X]) y) (at_c 𝐗 ∙ Polynomial.aeval-X c) (is_algebraic-algebra_map 𝐗)
+
+    member : (i : T) → i ≢ i₀ → x i ∈ A
+    unfolding A
+    member i h = Algebra.mem-adjoin_of_mem ((Set.mem-image x (｛ i₀ ｝ˢ ᶜ) (x i)).1 ∣ (i, (Set.mem-compl-singleton_iff.1 h, refl)) ∣₁)
+
+    over_A : (a : L) → IsAlgebraic ((↥ A) [X]) ⦃algRA = through_c⦄ a
+    unfolding c
+    over_A =
+        let instance tc = through_c in
+        all_over (λ a. subst (λ (y : L). IsAlgebraic ((↥ A) [X]) y) (sym (Subalgebra.algebra_map_apply A (⟦ algebra_map F (↥ A) ⟧ a)) ∙ sym (IsScalarTower.algebra_map_apply F (↥ A) L a)) (in_A (⟦ algebra_map F (↥ A) ⟧ a)))
+          (λ i. by_em (i ≡ i₀) (λ e. subst (λ (j : T). IsAlgebraic ((↥ A) [X]) (x j)) (sym e) c_in) (λ h. in_A (x i, member i h)))
+
+    tower : IsScalarTower (↥ A) ((↥ A) [X]) L ⦃smulNα = through_c.to_smul⦄
+    tower = let instance tc = through_c in IsScalarTower.of_algebra_map-eq λ α. sym (at_c (⟦ algebra_map (↥ A) ((↥ A) [X]) ⟧ α) ∙ AlgHom.commutes (Polynomial.aeval {R = ↥ A} c) α)
+
+    etale : Algebra.FormallyEtale ((↥ A) [X]) L ⦃algRA = through_c⦄
+    etale =
+        let instance tc = through_c in
+        let P = (↥ A) [X] in
+        let instance z0 = zA in
+        let instance fs : FaithfulSMul P L = (FaithfulSMul.iff_algebra_map-Injective P L).1 one_to_one in
+        let instance bK : Algebra (FractionRing P) L = FractionRing.lift_algebra P L in
+        let instance bt : IsScalarTower P (FractionRing P) L = FractionRing.is_scalar_tower_lift_algebra P L in
+        let instance z1 : CharZero (FractionRing P) = CharZero.of_Injective-algebra_map (IsFractionRing.injective P (FractionRing P)) in
+        let instance al : Algebra.IsAlgebraic P L = record { is_algebraic' = over_A } in
+        let instance al' : Algebra.IsAlgebraic (FractionRing P) L = IsFractionRing.comap-IsAlgebraic_iff.0 al in
+        let instance se : Algebra.IsSeparable (FractionRing P) L = Algebra.IsAlgebraic.is_separable_of_perfect_field in
+        let instance e1 : Algebra.FormallyEtale P (FractionRing P) = Algebra.FormallyEtale.of_IsLocalization (non_zero_divisors P) in
+        let instance e2 : Algebra.FormallyEtale (FractionRing P) L = Algebra.FormallyEtale.of_IsSeparable (FractionRing P) L in
+        Algebra.FormallyEtale.comp P (FractionRing P) L
+
+    -- The derivation of the polynomials in c, extended to L.
+    d₀ : Derivation (↥ A) L L
+    d₀ =
+        let instance tc = through_c in
+        let instance tw = tower in
+        let instance et = etale in
+        extend (through (Polynomial.derivative' {R = ↥ A}))
+
+    d₀_c : ⟦ d₀ ⟧ c ≡ 𝟙
+    unfolding d₀
+    d₀_c =
+        let instance tc = through_c in
+        let instance tw = tower in
+        let instance et = etale in
+        let δ = through (Polynomial.derivative' {R = ↥ A}) in
+        ap ⟦ extend δ ⟧ (sym (at_c 𝐗 ∙ Polynomial.aeval-X c)) ∙ extend_apply δ 𝐗 ∙ through_apply (Polynomial.derivative' {R = ↥ A}) 𝐗
+        ∙ ap ⟦ algebra_map ((↥ A) [X]) L ⟧ (Polynomial.derivative'_apply 𝐗 ∙ Polynomial.derivative-X) ∙ map-one (algebra_map ((↥ A) [X]) L)
+
+    d₀_A : (α : ↥ A) → ⟦ d₀ ⟧ α.0 ≡ 𝟘
+    d₀_A α = ap ⟦ d₀ ⟧ (sym (Subalgebra.algebra_map_apply A α)) ∙ Derivation.map-algebra_map d₀ α
+
+    e : L → L
+    e y = ⟦ d₀ ⟧ y
+
+    e_add : (y z : L) → e (y + z) ≡ e y + e z
+    unfolding e
+    e_add = map-add d₀
+
+    e_mul : (y z : L) → e (y * z) ≡ y * e z + z * e y
+    unfolding e
+    e_mul y z = Derivation.leibniz d₀ y z ∙ ap₂ (λ (m n : L). m + n) (smul-eq-mul y (⟦ d₀ ⟧ z)) (smul-eq-mul z (⟦ d₀ ⟧ y))
+
+    e_F : (a : F) → e (⟦ algebra_map F L ⟧ a) ≡ 𝟘
+    unfolding e
+    e_F a = ap ⟦ d₀ ⟧ (IsScalarTower.algebra_map_apply F (↥ A) L a ∙ Subalgebra.algebra_map_apply A (⟦ algebra_map F (↥ A) ⟧ a)) ∙ d₀_A (⟦ algebra_map F (↥ A) ⟧ a)
+
+    e_c : e c ≡ 𝟙
+    unfolding e
+    e_c = d₀_c
+
+    k₀ : Subfield L
+    k₀ = consts e e_add e_mul
+
+    over_consts : (a : L) → IsAlgebraic ((↥ k₀) [X]) ⦃algRA = RingHom.to_algebra (RingHomClass.to_ring_hom (Polynomial.aeval {R = ↥ k₀} c))⦄ a
+    unfolding c k₀ e
+    over_consts =
+        let instance tc : Algebra ((↥ k₀) [X]) L = RingHom.to_algebra (RingHomClass.to_ring_hom (Polynomial.aeval {R = ↥ k₀} c)) in
+        let at : (P : (↥ k₀) [X]) → ⟦ algebra_map ((↥ k₀) [X]) L ⟧ P ≡ Polynomial.aeval· {R = ↥ k₀} c P = λ P.
+              ap (λ (q : (↥ k₀) [X] →+* L). ⟦ q ⟧ P) (RingHom.algebra_map-to_algebra (RingHomClass.to_ring_hom (Polynomial.aeval {R = ↥ k₀} c)))
+              ∙ ap (λ (g : (↥ k₀) [X] → L). g P) (AlgHom.coe-to_ring_hom (Polynomial.aeval {R = ↥ k₀} c)) in
+        let con : (y : L) → e y ≡ 𝟘 → IsAlgebraic ((↥ k₀) [X]) y = λ y h.
+              let α : ↥ k₀ = (y, in_consts e e_add e_mul h) in
+              subst (λ (y : L). IsAlgebraic ((↥ k₀) [X]) y) (at (𝐂 α) ∙ Polynomial.aeval-C c α ∙ value e e_add e_mul α) (is_algebraic-algebra_map (𝐂 α)) in
+        all_over (λ a. con (⟦ algebra_map F L ⟧ a) (e_F a))
+          (λ i. by_em (i ≡ i₀) (λ h. subst (λ (j : T). IsAlgebraic ((↥ k₀) [X]) (x j)) (sym h) (subst (λ (y : L). IsAlgebraic ((↥ k₀) [X]) y) (at 𝐗 ∙ Polynomial.aeval-X c) (is_algebraic-algebra_map 𝐗)))
+            (λ h. con (x i) (d₀_A (x i, member i h))))
+
+mod _ {ℓ} {F L : Type ℓ} ⦃cF : Coded F⦄ ⦃cL : Coded L⦄ ⦃fF : Field F⦄ ⦃fL : Field L⦄ ⦃aL : Algebra F L⦄ ⦃zF : CharZero F⦄ ⦃zL : CharZero L⦄ where
+  -- A derivation e of L with e F = 0 and e c = 1, such that every element of L is algebraic over k₀[c], where k₀ is the field of constants of e.
+  pub partial : (c : L) → Transcendental F c
+      → ((e : L → L) (add : (y z : L) → e (y + z) ≡ e y + e z) (mul : (y z : L) → e (y * z) ≡ y * e z + z * e y)
+        → ((a : F) → e (⟦ algebra_map F L ⟧ a) ≡ 𝟘) → e c ≡ 𝟙
+        → ((a : L) → IsAlgebraic ((↥ (consts e add mul)) [X]) ⦃algRA = RingHom.to_algebra (RingHomClass.to_ring_hom (Polynomial.aeval {R = ↥ (consts e add mul)} c))⦄ a)
+        → ⊥) → ⊥
+  unfolding c k₀
+  partial c t go =
+      let c₁ : ↥ ｛ c ｝ˢ = (c, Set.mem-singleton_iff.1 refl) in
+      let instance sub : Subsingleton (↥ ｛ c ｝ˢ) = let instance un = Set.unique_singleton c in infer_instance in
+      let hs : AlgebraicIndepOn F id ｛ c ｝ˢ = (AlgebraicIndependent.singleton_iff c₁).1 t in
+      obtain (exists_IsTranscendenceBasis-superset hs) λ u hu.
+        let i₀ : Subtype λ (x : L). x ∈ᵖ u = (c, Set.singleton-subset_iff.0 hu.0) in
+        let x = λ (a : Subtype λ (x : L). x ∈ᵖ u). a.0 in
+        let ind = (IsTranscendenceBasis.unfold hu.1).0 in
+        go (e x hu.1 i₀ ind) (e_add x hu.1 i₀ ind) (e_mul x hu.1 i₀ ind) (e_F x hu.1 i₀ ind) (e_c x hu.1 i₀ ind) (over_consts x hu.1 i₀ ind)

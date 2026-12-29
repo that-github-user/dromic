@@ -1,0 +1,110 @@
+-- Finite sums of sines and cosines of even multiples of θ as polynomials in c = cos 2θ.
+use Prim.Native.Nat as Native
+from crossings.Polylist use Poly, by, ev_by, ev_plus, ev_times, plus, times
+unfoldable from crossings.Polylist use ev
+from crossings.Spherical use θ
+from crossings.Wgslists use double, minus
+unfoldable from crossings.Wgslists use tsum, usum
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_of_nonneg, ∣◌∣
+from mathlib.Algebra.Order.Ring.Abs use abs-mul
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Prelude.Base use -◌, ap, ap₂, refl, suc, sym, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use ◌✕◌
+from std.List use List, [], ◌∷◌
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, const, id
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use abs-sin-le-one, cos, cos-add, cos-sub, sin, sin-add, sin-sub
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv.Real use HasDerivAt-sin
+
+-- body
+-- a₁ sin 2kθ + a₂ sin 2(k+1)θ + …, and its derivative
+unfoldable pub sines : List ℕ → ℕ → ℝ → ℝ
+sines [] k θ = 𝟘
+sines (a ∷ l) k θ = #◌ a * Real.sin (# 2 * #◌ k * θ) + sines l (suc k) θ
+
+unfoldable pub cosines : List ℕ → ℕ → ℝ → ℝ
+cosines [] k θ = 𝟘
+cosines (a ∷ l) k θ = #◌ a * (# 2 * #◌ k) * Real.cos (# 2 * #◌ k * θ) + cosines l (suc k) θ
+
+-- the sum of the coefficients
+unfoldable pub total : List ℕ → ℝ
+total [] = 𝟘
+total (a ∷ l) = #◌ a + total l
+
+wave : (m θ : ℝ) → HasDerivAt (λ (x : ℝ). Real.sin (m * x)) (m * Real.cos (m * θ)) θ
+wave m θ = HasDerivAt.congr_deriv (HasDerivAt.comp θ {h₂ = Real.sin} (Real.HasDerivAt-sin (m * θ)) (HasDerivAt.const-mul m (HasDerivAt.id θ))) (by_real tt (reify reals) tt)
+
+pub d_sines : (l : List ℕ) (k : ℕ) (θ : ℝ) → HasDerivAt (sines l k) (cosines l k θ) θ
+unfolding sines cosines
+d_sines [] k θ = HasDerivAt.const θ 𝟘
+d_sines (a ∷ l) k θ = HasDerivAt.congr_deriv (HasDerivAt.add (HasDerivAt.const-mul (#◌ a) (wave (# 2 * #◌ k) θ)) (d_sines l (suc k) θ)) (by_real tt (reify reals) tt)
+
+pub sines_top : (l : List ℕ) (k : ℕ) (θ : ℝ) → ∣ sines l k θ ∣ ≤ total l
+unfolding sines total
+sines_top [] k θ = by_real tt (reify reals) tt
+sines_top (a ∷ l) k θ =
+    let s = Real.sin (# 2 * #◌ k * θ) in let s1 : ∣ s ∣ ≤ 𝟙 = Real.abs-sin-le-one (# 2 * #◌ k * θ) in let a0 : 𝟘 ≤ #◌ {R = ℝ} a = by_real tt (reify reals) tt in
+    by_real （ sines_top l (suc k) θ ， abs-mul (#◌ {R = ℝ} a) s ， ap (λ (x : ℝ). x * ∣ s ∣) (abs_of_nonneg a0) ， a0 ✕ (let u : 𝟘 ≤ 𝟙 - ∣ s ∣ = by_real s1 (reify reals) tt in u) ） (reify reals) tt
+
+-- The next multiple of 2 θ
+abbrev c₂ : ℝ → ℝ
+c₂ θ = Real.cos (# 2 * θ)
+
+next_sin : (m θ : ℝ) → Real.sin (# 2 * (m + # 2) * θ) ≡ # 2 * c₂ θ * Real.sin (# 2 * (m + 𝟙) * θ) - Real.sin (# 2 * m * θ)
+next_sin m θ =
+    let x = # 2 * (m + 𝟙) * θ in let y = # 2 * θ in
+    let p : # 2 * (m + # 2) * θ ≡ x + y = by_real tt (reify reals) tt in let q : # 2 * m * θ ≡ x - y = by_real tt (reify reals) tt in
+    by_real （ ap Real.sin p ， ap Real.sin q ， Real.sin-add x y ， Real.sin-sub x y ） (reify reals) tt
+
+next_cos : (m θ : ℝ) → Real.cos (# 2 * (m + # 2) * θ) ≡ # 2 * c₂ θ * Real.cos (# 2 * (m + 𝟙) * θ) - Real.cos (# 2 * m * θ)
+next_cos m θ =
+    let x = # 2 * (m + 𝟙) * θ in let y = # 2 * θ in
+    let p : # 2 * (m + # 2) * θ ≡ x + y = by_real tt (reify reals) tt in let q : # 2 * m * θ ≡ x - y = by_real tt (reify reals) tt in
+    by_real （ ap Real.cos p ， ap Real.cos q ， Real.cos-add x y ， Real.cos-sub x y ） (reify reals) tt
+
+-- the recursion of both kinds of Chebyshev polynomials
+ev_next : (u v : Poly) (x : ℝ) → ev (plus (times double v) (minus u)) x ≡ # 2 * x * ev v x - ev u x
+ev_next u v x =
+    let a : ev double x ≡ # 2 * x = unfold ev in (by_real tt (reify reals) tt) in
+    let b : ev (minus u) x ≡ - ev u x = ev_by (0, 1) u x ∙ by_real tt (reify reals) tt in
+    ev_plus (times double v) (minus u) x ∙ ap₂ (λ (y z : ℝ). y + z) (ev_times double v x ∙ ap (λ (y : ℝ). y * ev v x) a) b ∙ by_real tt (reify reals) tt
+
+suc_is : (k : ℕ) → #◌ {R = ℝ} (suc k) ≡ #◌ k + 𝟙
+suc_is k = by_real tt (reify reals) tt
+
+pub sines_poly : (l : List ℕ) (k : ℕ) (θ : ℝ) (u v : Poly) → ev u (c₂ θ) * Real.sin (# 2 * θ) ≡ Real.sin (# 2 * #◌ k * θ) → ev v (c₂ θ) * Real.sin (# 2 * θ) ≡ Real.sin (# 2 * (#◌ k + 𝟙) * θ)
+    → sines l k θ ≡ Real.sin (# 2 * θ) * ev (usum l u v) (c₂ θ)
+unfolding sines usum
+sines_poly [] k θ u v hu hv = (let e : 𝟘 ≡ Real.sin (# 2 * θ) * ev [] (c₂ θ) = unfold ev in (by_real tt (reify reals) tt) in e)
+sines_poly (a ∷ l) k θ u v hu hv =
+    let c = c₂ θ in let s = Real.sin (# 2 * θ) in let w = plus (times double v) (minus u) in let r = usum l v w in
+    let hv' : ev v c * s ≡ Real.sin (# 2 * #◌ (suc k) * θ) = hv ∙ ap (λ (y : ℝ). Real.sin (# 2 * y * θ)) (sym (suc_is k)) in
+    let hw : ev w c * s ≡ Real.sin (# 2 * (#◌ (suc k) + 𝟙) * θ) =
+          by_real （ ap (λ (y : ℝ). y * s) (ev_next u v c) ， hu ， ap (λ (y : ℝ). # 2 * c * y) hv ， next_sin (#◌ k) θ ， ap (λ (y : ℝ). Real.sin (# 2 * y * θ)) (let q : #◌ {R = ℝ} (suc k) + 𝟙 ≡ #◌ k + # 2 = by_real (suc_is k) (reify reals) tt in q) ） (reify reals) tt in
+    let i = sines_poly l (suc k) θ v w hv' hw in
+    let e : ev (plus (by (a, 0) u) r) c ≡ #◌ a * ev u c + ev r c = ev_plus (by (a, 0) u) r c ∙ ap (λ (y : ℝ). y + ev r c) (ev_by (a, 0) u c ∙ by_real tt (reify reals) tt) in
+    ap₂ (λ (y z : ℝ). #◌ a * y + z) (sym hu) i ∙ by_real (ap (λ (y : ℝ). s * y) e) (reify reals) tt
+
+pub cosines_poly : (l : List ℕ) (k : ℕ) (θ : ℝ) (u v : Poly) → ev u (c₂ θ) ≡ Real.cos (# 2 * #◌ k * θ) → ev v (c₂ θ) ≡ Real.cos (# 2 * (#◌ k + 𝟙) * θ)
+    → cosines l k θ ≡ ev (tsum l k u v) (c₂ θ)
+unfolding cosines tsum
+cosines_poly [] k θ u v hu hv = (let e : 𝟘 ≡ ev [] (c₂ θ) = unfold ev in refl in e)
+cosines_poly (a ∷ l) k θ u v hu hv =
+    let c = c₂ θ in let w = plus (times double v) (minus u) in let r = tsum l (suc k) v w in let h = a Native.* (2 Native.* k) in
+    let hv' : ev v c ≡ Real.cos (# 2 * #◌ (suc k) * θ) = hv ∙ ap (λ (y : ℝ). Real.cos (# 2 * y * θ)) (sym (suc_is k)) in
+    let hw : ev w c ≡ Real.cos (# 2 * (#◌ (suc k) + 𝟙) * θ) =
+          by_real （ ev_next u v c ， hu ， ap (λ (y : ℝ). # 2 * c * y) hv ， next_cos (#◌ k) θ ， ap (λ (y : ℝ). Real.cos (# 2 * y * θ)) (let q : #◌ {R = ℝ} (suc k) + 𝟙 ≡ #◌ k + # 2 = by_real (suc_is k) (reify reals) tt in q) ） (reify reals) tt in
+    let i = cosines_poly l (suc k) θ v w hv' hw in
+    let n : #◌ {R = ℝ} h ≡ #◌ a * (# 2 * #◌ k) = by_real tt (reify reals) tt in
+    let e : ev (plus (by (h, 0) u) r) c ≡ #◌ h * ev u c + ev r c = ev_plus (by (h, 0) u) r c ∙ ap (λ (y : ℝ). y + ev r c) (ev_by (h, 0) u c ∙ by_real tt (reify reals) tt) in
+    ap₂ (λ (y z : ℝ). #◌ a * (# 2 * #◌ k) * y + z) (sym hu) i ∙ sym (e ∙ ap (λ (y : ℝ). y * ev u c + ev r c) n)

@@ -1,0 +1,192 @@
+-- The crossing of the two great circles through a meeting while the second circle turns about the axis by the angle t, for all t between A and B.
+from crossings.Bearing2 use d_along, d_aside, direction, still
+from crossings.Meeting use C₁, C₂, Meeting, S₁, S₂, a₁, a₂, c₀, first₁, first₂, round, s₀, unit, unit₁, unit₂, ν0, ν₀
+unfoldable from crossings.Meeting use q₀
+from crossings.Rotor use circle, d_E₁, d_E₂, d_N, d_Q, other₁, other₂
+unfoldable from crossings.Rotor use E₁, E₂, N, P, Q, c
+from crossings.Swing use d_y₁, d_y₂, start₁, start₂
+unfoldable from crossings.Swing use y₁, y₂, ν
+unfoldable from crossings.Twopoints use b
+from mathlib.Algebra.GroupWithZero.Defs use mul-inv_cancel₀, mul_left_cancel₀
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_lt, lt_of_lt_of_le, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, refl, sym, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌⁻¹, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use ◌✕◌
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cos-zero, sin, sin-sq-add-cos-sq, sin-zero
+  pub from mathlib.Analysis.Real.Sqrt.Real use mul_self_sqrt, sqrt-pos
+
+-- body
+mod _ (M : Meeting) where
+  abbrev pub PP : ℝ → ℝ
+  PP = P (S₁ M) (C₁ M) (S₂ M) (C₂ M) (c₀ M) (q₀ M)
+
+  abbrev pub QQ : ℝ → ℝ
+  QQ = Q (S₁ M) (C₁ M) (S₂ M) (C₂ M) (c₀ M) (q₀ M)
+
+  abbrev pub cc : ℝ → ℝ
+  cc = c (S₁ M) (C₁ M) (S₂ M) (C₂ M) (c₀ M) (q₀ M)
+
+  abbrev pub NN : ℝ → ℝ
+  NN = N (S₁ M) (C₁ M) (S₂ M) (C₂ M) (c₀ M) (q₀ M)
+
+  abbrev pub EE₁ : ℝ → ℝ
+  EE₁ = E₁ (S₁ M) (C₁ M) (S₂ M) (C₂ M) (c₀ M) (q₀ M)
+
+  abbrev pub EE₂ : ℝ → ℝ
+  EE₂ = E₂ (S₁ M) (C₁ M) (S₂ M) (C₂ M) (c₀ M) (q₀ M)
+
+  at_P : PP 𝟘 ≡ c₀ M - S₁ M * S₂ M
+  at_P = unfold P in (by_real （ ap (λ (x : ℝ). (c₀ M - S₁ M * S₂ M) * x) Real.cos-zero ， ap (λ (x : ℝ). q₀ M * x) Real.sin-zero ） (reify reals) tt)
+
+  at_Q : QQ 𝟘 ≡ q₀ M
+  at_Q = unfold Q in (by_real （ ap (λ (x : ℝ). q₀ M * x) Real.cos-zero ， ap (λ (x : ℝ). (c₀ M - S₁ M * S₂ M) * x) Real.sin-zero ） (reify reals) tt)
+
+  pub at_c : cc 𝟘 ≡ c₀ M
+  at_c = unfold c in (by_real at_P (reify reals) tt)
+
+  pub at_N : NN 𝟘 ≡ ν₀ M * ν₀ M
+  at_N = unfold N in (by_real （ ap₂ (λ (x y : ℝ). x * y) at_c at_c ， unit M ） (reify reals) tt)
+
+  pub start_pos : 𝟘 < NN 𝟘
+  start_pos = by_real （ at_N ， (let p : 𝟘 < ν₀ M * ν₀ M = by_real (ν0 M) (reify reals) tt in p) ） (reify reals) tt
+
+  at_E₁ : EE₁ 𝟘 ≡ a₁ M * ν₀ M
+  at_E₁ = unfold E₁ in (by_real （ ap (λ (x : ℝ). S₁ M * x) at_P ， first₁ M ， ap (λ (x : ℝ). S₂ M * x) (unit₁ M) ） (reify reals) tt)
+
+  at_E₂ : EE₂ 𝟘 ≡ a₂ M * ν₀ M
+  at_E₂ = unfold E₂ in (by_real （ ap (λ (x : ℝ). S₂ M * x) at_P ， first₂ M ， ap (λ (x : ℝ). S₁ M * x) (unit₂ M) ） (reify reals) tt)
+
+  -- E₁ E₂ + c Q² = P N
+  prod : (t : ℝ) → EE₁ t * EE₂ t + cc t * (QQ t * QQ t) ≡ PP t * NN t
+  prod t =
+      let p = PP t in let a = S₁ M in let b = S₂ M in let u = C₁ M in let v = C₂ M in
+      let k = circle a u b v (c₀ M) (q₀ M) (unit₁ M) (unit₂ M) (round M) t in
+      unfold E₁ E₂ c N in (by_real （ ap (λ (x : ℝ). (a * b + p) * x) k ， ap (λ (x : ℝ). x * (p * (v * v))) (unit₁ M) ， ap (λ (x : ℝ). x * (p * (b * b))) (unit₁ M) ， ap (λ (x : ℝ). x * p) (unit₂ M) ） (reify reals) tt)
+
+  mod _ {n₀ : ℝ} (n0 : 𝟘 < n₀) where
+    abbrev pub arc₁ : ℝ → ℝ
+    arc₁ = y₁ (S₁ M) (C₁ M) (S₂ M) (C₂ M) (c₀ M) (q₀ M) n₀ M.x₁ M.x₂
+
+    abbrev pub arc₂ : ℝ → ℝ
+    arc₂ = y₂ (S₁ M) (C₁ M) (S₂ M) (C₂ M) (c₀ M) (q₀ M) n₀ M.x₁ M.x₂
+
+    abbrev pub νν : ℝ → ℝ
+    νν = ν (S₁ M) (C₁ M) (S₂ M) (C₂ M) (c₀ M) (q₀ M) n₀ M.x₁ M.x₂ (ν₀ M)
+
+    mod _ {A B : ℝ} (A0 : A ≤ 𝟘) (B0 : 𝟘 ≤ B) (good : (t : ℝ) → A ≤ t → t ≤ B → n₀ ≤ NN t) where
+      pub N0 : {t : ℝ} → A ≤ t → t ≤ B → 𝟘 < NN t
+      N0 a b = lt_of_lt_of_le n0 (good _ a b)
+
+      -- the way from 0 to t stays between A and B
+      pub inner : {t : ℝ} → A ≤ t → t ≤ B → (s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → A ≤ s * t × s * t ≤ B
+      inner {t} a b s s0 s1 =
+          let r : 𝟘 ≤ 𝟙 - s = by_real s1 (reify reals) tt in
+          (by_real （ s0 ✕ (let q : 𝟘 ≤ t - A = by_real a (reify reals) tt in q) ， r ✕ (let q : 𝟘 ≤ - A = by_real A0 (reify reals) tt in q) ） (reify reals) tt,
+           by_real （ s0 ✕ (let q : 𝟘 ≤ B - t = by_real b (reify reals) tt in q) ， r ✕ B0 ） (reify reals) tt)
+
+      abbrev i₀ : ℝ
+      i₀ = (√ (NN 𝟘)) ⁻¹
+
+      r₀ : √ (NN 𝟘) * √ (NN 𝟘) ≡ ν₀ M * ν₀ M
+      r₀ = Real.mul_self_sqrt (le_of_lt start_pos) ∙ at_N
+
+      -- (ν₀ / √N(0))² = 1
+      sign : ν₀ M * i₀ * (ν₀ M * i₀) ≡ 𝟙
+      sign =
+          let k : √ (NN 𝟘) * i₀ ≡ 𝟙 = mul-inv_cancel₀ (ne_of_gt (Real.sqrt-pos.1 start_pos)) in
+          by_real （ ap (λ (x : ℝ). x * (i₀ * i₀)) r₀ ， ap₂ (λ (x y : ℝ). x * y) k k ） (reify reals) tt
+
+      mod _ {t : ℝ} (a : A ≤ t) (b : t ≤ B) where
+        abbrev i : ℝ
+        i = (√ (NN t)) ⁻¹
+
+        ir : i * √ (NN t) ≡ 𝟙
+        ir = by_real (mul-inv_cancel₀ (ne_of_gt (Real.sqrt-pos.1 (N0 a b)))) (reify reals) tt
+
+        -- the constant quantities on the first circle
+        U₁ : (EE₁ t * Real.cos (arc₁ t) + QQ t * Real.sin (arc₁ t)) * i ≡ C₁ M * (ν₀ M * i₀)
+        U₁ =
+            still (λ x. (EE₁ x * Real.cos (arc₁ x) + QQ x * Real.sin (arc₁ x)) * (√ (NN x)) ⁻¹) t
+                (λ s s0 s1. let m = inner a b s s0 s1 in
+                  d_along EE₁ EE₂ arc₁ cc PP QQ NN (S₁ M) (N0 m.0 m.1) (d_E₁ (S₁ M) (C₁ M) (S₂ M) (C₂ M) (c₀ M) (q₀ M) (s * t)) (d_Q (S₁ M) (C₁ M) (S₂ M) (C₂ M) (c₀ M) (q₀ M) (s * t)) (d_N (S₁ M) (C₁ M) (S₂ M) (C₂ M) (c₀ M) (q₀ M) (s * t))
+                    (d_y₁ (S₁ M) (C₁ M) (S₂ M) (C₂ M) (c₀ M) (q₀ M) n₀ M.x₁ M.x₂ n0 (good _ m.0 m.1))
+                    (other₂ (S₁ M) (C₁ M) (S₂ M) (C₂ M) (c₀ M) (q₀ M) (unit₁ M) (unit₂ M) (round M) (s * t)) (prod (s * t)))
+              ∙ (let e = start₁ (S₁ M) (C₁ M) (S₂ M) (C₂ M) (c₀ M) (q₀ M) n₀ M.x₁ M.x₂ n0 in let k = Real.sin-sq-add-cos-sq M.x₁ in
+                 by_real （ ap₂ (λ (x y : ℝ). x * Real.cos y * i₀) at_E₁ e ， ap₂ (λ (x y : ℝ). x * Real.sin y * i₀) at_Q e ， ap (λ (x : ℝ). C₁ M * ν₀ M * i₀ * x) k ， (let q : q₀ M ≡ s₀ M * ν₀ M = unfold q₀ in refl in ap (λ (x : ℝ). x * Real.sin M.x₁ * i₀) q) ） (reify reals) tt)
+
+        V₁ : (QQ t * Real.cos (arc₁ t) - EE₁ t * Real.sin (arc₁ t)) * i ≡ 𝟘
+        V₁ =
+            still (λ x. (QQ x * Real.cos (arc₁ x) - EE₁ x * Real.sin (arc₁ x)) * (√ (NN x)) ⁻¹) t
+                (λ s s0 s1. let m = inner a b s s0 s1 in
+                  d_aside EE₁ EE₂ arc₁ cc PP QQ NN (S₁ M) (N0 m.0 m.1) (d_E₁ (S₁ M) (C₁ M) (S₂ M) (C₂ M) (c₀ M) (q₀ M) (s * t)) (d_Q (S₁ M) (C₁ M) (S₂ M) (C₂ M) (c₀ M) (q₀ M) (s * t)) (d_N (S₁ M) (C₁ M) (S₂ M) (C₂ M) (c₀ M) (q₀ M) (s * t))
+                    (d_y₁ (S₁ M) (C₁ M) (S₂ M) (C₂ M) (c₀ M) (q₀ M) n₀ M.x₁ M.x₂ n0 (good _ m.0 m.1))
+                    (other₂ (S₁ M) (C₁ M) (S₂ M) (C₂ M) (c₀ M) (q₀ M) (unit₁ M) (unit₂ M) (round M) (s * t)) (prod (s * t)))
+              ∙ (let e = start₁ (S₁ M) (C₁ M) (S₂ M) (C₂ M) (c₀ M) (q₀ M) n₀ M.x₁ M.x₂ n0 in
+                 by_real （ ap₂ (λ (x y : ℝ). x * Real.sin y * i₀) at_E₁ e ， ap₂ (λ (x y : ℝ). x * Real.cos y * i₀) at_Q e ， (let q : q₀ M ≡ s₀ M * ν₀ M = unfold q₀ in refl in ap (λ (x : ℝ). x * Real.cos M.x₁ * i₀) q) ） (reify reals) tt)
+
+        dE₂ : (x : ℝ) → HasDerivAt EE₂ (- (- S₂ M * QQ x)) x
+        dE₂ x = HasDerivAt.congr_deriv (d_E₂ (S₁ M) (C₁ M) (S₂ M) (C₂ M) (c₀ M) (q₀ M) x) (by_real tt (reify reals) tt)
+
+        k₁ : (x : ℝ) → EE₂ x * cc x ≡ EE₁ x - - S₂ M * NN x
+        k₁ x = by_real (other₁ (S₁ M) (C₁ M) (S₂ M) (C₂ M) (c₀ M) (q₀ M) (unit₁ M) (unit₂ M) (round M) x) (reify reals) tt
+
+        k₂ : (x : ℝ) → EE₂ x * EE₁ x + cc x * (QQ x * QQ x) ≡ PP x * NN x
+        k₂ x = by_real (prod x) (reify reals) tt
+
+        U₂ : (EE₂ t * Real.cos (arc₂ t) + QQ t * Real.sin (arc₂ t)) * i ≡ C₂ M * (ν₀ M * i₀)
+        U₂ =
+            still (λ x. (EE₂ x * Real.cos (arc₂ x) + QQ x * Real.sin (arc₂ x)) * (√ (NN x)) ⁻¹) t
+                (λ s s0 s1. let m = inner a b s s0 s1 in
+                  d_along EE₂ EE₁ arc₂ cc PP QQ NN (- S₂ M) (N0 m.0 m.1) (dE₂ (s * t)) (d_Q (S₁ M) (C₁ M) (S₂ M) (C₂ M) (c₀ M) (q₀ M) (s * t)) (d_N (S₁ M) (C₁ M) (S₂ M) (C₂ M) (c₀ M) (q₀ M) (s * t))
+                    (d_y₂ (S₁ M) (C₁ M) (S₂ M) (C₂ M) (c₀ M) (q₀ M) n₀ M.x₁ M.x₂ n0 (good _ m.0 m.1)) (k₁ (s * t)) (k₂ (s * t)))
+              ∙ (let e = start₂ (S₁ M) (C₁ M) (S₂ M) (C₂ M) (c₀ M) (q₀ M) n₀ M.x₁ M.x₂ n0 in let k = Real.sin-sq-add-cos-sq M.x₂ in
+                 by_real （ ap₂ (λ (x y : ℝ). x * Real.cos y * i₀) at_E₂ e ， ap₂ (λ (x y : ℝ). x * Real.sin y * i₀) at_Q e ， ap (λ (x : ℝ). C₂ M * ν₀ M * i₀ * x) k ，
+                   (let q : q₀ M ≡ C₂ M * Real.sin M.x₂ * ν₀ M = unfold q₀ in ap (λ (x : ℝ). x * ν₀ M) M.same in ap (λ (x : ℝ). x * Real.sin M.x₂ * i₀) q) ） (reify reals) tt)
+
+        V₂ : (QQ t * Real.cos (arc₂ t) - EE₂ t * Real.sin (arc₂ t)) * i ≡ 𝟘
+        V₂ =
+            still (λ x. (QQ x * Real.cos (arc₂ x) - EE₂ x * Real.sin (arc₂ x)) * (√ (NN x)) ⁻¹) t
+                (λ s s0 s1. let m = inner a b s s0 s1 in
+                  d_aside EE₂ EE₁ arc₂ cc PP QQ NN (- S₂ M) (N0 m.0 m.1) (dE₂ (s * t)) (d_Q (S₁ M) (C₁ M) (S₂ M) (C₂ M) (c₀ M) (q₀ M) (s * t)) (d_N (S₁ M) (C₁ M) (S₂ M) (C₂ M) (c₀ M) (q₀ M) (s * t))
+                    (d_y₂ (S₁ M) (C₁ M) (S₂ M) (C₂ M) (c₀ M) (q₀ M) n₀ M.x₁ M.x₂ n0 (good _ m.0 m.1)) (k₁ (s * t)) (k₂ (s * t)))
+              ∙ (let e = start₂ (S₁ M) (C₁ M) (S₂ M) (C₂ M) (c₀ M) (q₀ M) n₀ M.x₁ M.x₂ n0 in
+                 by_real （ ap₂ (λ (x y : ℝ). x * Real.sin y * i₀) at_E₂ e ， ap₂ (λ (x y : ℝ). x * Real.cos y * i₀) at_Q e ，
+                   (let q : q₀ M ≡ C₂ M * Real.sin M.x₂ * ν₀ M = unfold q₀ in ap (λ (x : ℝ). x * ν₀ M) M.same in ap (λ (x : ℝ). x * Real.cos M.x₂ * i₀) q) ） (reify reals) tt)
+
+        both₁ : EE₁ t ≡ C₁ M * (ν₀ M * i₀) * √ (NN t) * Real.cos (arc₁ t) × QQ t ≡ C₁ M * (ν₀ M * i₀) * √ (NN t) * Real.sin (arc₁ t)
+        both₁ = direction (EE₁ t) (QQ t) 𝟘 (arc₁ t) (C₁ M * (ν₀ M * i₀)) i (√ (NN t)) 𝟘 ir U₁ V₁
+
+        both₂ : EE₂ t ≡ C₂ M * (ν₀ M * i₀) * √ (NN t) * Real.cos (arc₂ t) × QQ t ≡ C₂ M * (ν₀ M * i₀) * √ (NN t) * Real.sin (arc₂ t)
+        both₂ = direction (EE₂ t) (QQ t) 𝟘 (arc₂ t) (C₂ M * (ν₀ M * i₀)) i (√ (NN t)) 𝟘 ir U₂ V₂
+
+        -- cos β cos γ₁ = E₁ / ν, sin β = Q / ν, and the same for the second circle
+        pub north₁ : EE₁ t ≡ νν t * (C₁ M * Real.cos (arc₁ t))
+        north₁ = unfold ν in (both₁.0 ∙ by_real tt (reify reals) tt)
+
+        pub north₂ : EE₂ t ≡ νν t * (C₂ M * Real.cos (arc₂ t))
+        north₂ = unfold ν in (both₂.0 ∙ by_real tt (reify reals) tt)
+
+        pub height₁ : QQ t ≡ νν t * (C₁ M * Real.sin (arc₁ t))
+        height₁ = unfold ν in (both₁.1 ∙ by_real tt (reify reals) tt)
+
+        pub height₂ : QQ t ≡ νν t * (C₂ M * Real.sin (arc₂ t))
+        height₂ = unfold ν in (both₂.1 ∙ by_real tt (reify reals) tt)
+
+        pub ν_sq : νν t * νν t ≡ NN t
+        ν_sq = unfold ν in (by_real （ ap (λ (x : ℝ). x * (√ (NN t) * √ (NN t))) sign ， Real.mul_self_sqrt (le_of_lt (N0 a b)) ） (reify reals) tt)
+
+        pub ν_ne : νν t ≢ 𝟘
+        ν_ne e = by_real （ N0 a b ， ν_sq ， ap (λ (x : ℝ). x * νν t) e ） (reify reals) tt
+
+        pub level : C₁ M * Real.sin (arc₁ t) ≡ C₂ M * Real.sin (arc₂ t)
+        level = mul_left_cancel₀ ν_ne (sym height₁ ∙ height₂)

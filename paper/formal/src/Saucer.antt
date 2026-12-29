@@ -1,0 +1,230 @@
+-- Two points that are close to each other, at the longitude difference h: S = sin α₀ is almost β h / ρ with ρ² = h² + g², and S σ is almost β² h.
+-- Here μ = sin (σ/2), and g = |s - t| / β² belongs to the two latitudes.
+from crossings.Azimuth use S_pos, ex_is, sine_pos, sine_sq
+unfoldable from crossings.Azimuth use S₀, sine
+from crossings.Chord use cont_inverse, inverse_top, root_le
+unfoldable from crossings.Chord use size
+from crossings.Latitudes use Inside, Latitudes, cosine_low, cosine_top, product_top
+from crossings.Leading use q₀_is
+unfoldable from crossings.Leading use q₀
+unfoldable from crossings.Moments use chord
+from crossings.Powers use square_le, times_le
+from crossings.Sizes use chord_low
+from crossings.Turn use inside
+unfoldable from crossings.Turn use cosine, ex
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Group.Action.Defs use smul-eq-mul
+from mathlib.Algebra.GroupWithZero.Defs use mul-inv_cancel₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_nonneg, abs_of_pos, le-abs_self, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use inv-pos, mul-pos, mul_nonneg
+from mathlib.Algebra.Order.Ring.Abs use abs-mul-abs_self
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use interval_integral-integral-const, interval_integral-integral_mono_on, ∫⟨◌⋯◌⟩
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, refl, subst, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌⁻¹, ◌∙◌, ◌≡◌, ◌≤◌, ⟨◌⟩, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, terms, ◌✕◌
+mod Continuous where
+  pub from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.Continuous use interval_integrable
+  pub from mathlib.Topology.Continuous.Continuous use const
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cos-le-one, cos_bound, sin, sin_bound
+  pub from mathlib.Analysis.Real.Pi.Bounds.Real use pi-gt-three
+  pub from mathlib.Analysis.Real.Sqrt.Real use mul_self_sqrt, sqrt-pos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds.Real use one-sub-sq-div-two-le-cos, sin-le
+
+-- body
+-- the distance of the latitudes in the Mercator plane is asinh g
+unfoldable pub gee : Latitudes → ℝ
+gee R = ∣ R.s - R.t ∣ * (R.β ⁻¹ * R.β ⁻¹)
+
+unfoldable pub rho : Latitudes → ℝ → ℝ
+rho R h = √ (h * h + gee R * gee R)
+
+-- 2 (1 - cos h) ≤ h² ≤ 2 (1 - cos h) + (1 - cos h)² and h - h³/4 ≤ sin h ≤ h for 0 < h ≤ 1
+pub cos_near : {h : ℝ} → 𝟘 < h → h ≤ 𝟙 → # 2 * (𝟙 - Real.cos h) ≤ h * h × h * h ≤ # 2 * (𝟙 - Real.cos h) + (𝟙 - Real.cos h) * (𝟙 - Real.cos h)
+cos_near {h} a b =
+    let c = Real.cos h in let w = h * h in
+    let aa : ∣ h ∣ ≡ h = abs_of_pos a in
+    let k = Real.cos_bound {x = h} (by_real （ aa ， b ） (reify reals) tt) in
+    let e : ∣ c - (𝟙 - w / # 2) ∣ ≤ # 5 / # 96 * (w * w) =
+          subst (λ (r : ℝ). ∣ c - (𝟙 - w / # 2) ∣ ≤ r) (ap (λ (r : ℝ). r ^ₙ 4 * (# 5 / # 96)) aa ∙ (let q : h ^ₙ 4 * (# 5 / # 96) ≡ # 5 / # 96 * (w * w) = by_ring (reify terms) tt in q))
+            (subst (λ (r : ℝ). ∣ c - (𝟙 - r / # 2) ∣ ≤ ∣ h ∣ ^ₙ 4 * (# 5 / # 96)) (let q : h ^ₙ 2 ≡ h * h = by_ring (reify terms) tt in q) k) in
+    let w0 : 𝟘 ≤ w = by_real tt (reify reals) tt in
+    let w1 : w ≤ 𝟙 = by_real （ (let q : 𝟘 ≤ 𝟙 - h = by_real b (reify reals) tt in q) ✕ le_of_lt a ， b ） (reify reals) tt in
+    let ww : 𝟘 ≤ w * w = mul_nonneg w0 w0 in
+    let up : # 2 * (𝟙 - c) ≤ w = by_real (Real.one-sub-sq-div-two-le-cos {x = h}) (reify reals) tt in
+    let lo : w / # 2 - # 5 / # 96 * (w * w) ≤ 𝟙 - c = by_real e (reify reals) tt in
+    -- 1 - cos h ≥ 0.44 h²
+    let lo' : # 43 / # 96 * w ≤ 𝟙 - c = by_real （ lo ， w0 ✕ (let q : 𝟘 ≤ 𝟙 - w = by_real w1 (reify reals) tt in q) ） (reify reals) tt in
+    let sq : # 43 / # 96 * w * (# 43 / # 96 * w) ≤ (𝟙 - c) * (𝟙 - c) = square_le (by_real w0 (reify reals) tt) lo' in
+    (up, by_real （ lo ， sq ， ww ） (reify reals) tt)
+
+pub sin_near : {h : ℝ} → 𝟘 < h → h ≤ 𝟙 → h - h * h * h / # 4 ≤ Real.sin h
+sin_near {h} a b =
+    let c = Real.sin h in let w = h * h in
+    let aa : ∣ h ∣ ≡ h = abs_of_pos a in
+    let k = Real.sin_bound {x = h} (by_real （ aa ， b ） (reify reals) tt) in
+    let e : ∣ c - (h - h * h * h / # 6) ∣ ≤ h * h * h * w / # 100 =
+          subst (λ (r : ℝ). ∣ c - (h - h * h * h / # 6) ∣ ≤ r) (ap (λ (r : ℝ). r ^ₙ 5 / # 100) aa ∙ ap (λ (r : ℝ). r / # 100) (let q : h ^ₙ 5 ≡ h * h * h * w = by_ring (reify terms) tt in q))
+            (subst (λ (r : ℝ). ∣ c - (h - r / # 6) ∣ ≤ ∣ h ∣ ^ₙ 5 / # 100) (let q : h ^ₙ 3 ≡ h * h * h = by_ring (reify terms) tt in q) k) in
+    let w1 : w ≤ 𝟙 = by_real （ (let q : 𝟘 ≤ 𝟙 - h = by_real b (reify reals) tt in q) ✕ le_of_lt a ， b ） (reify reals) tt in
+    let h3 : 𝟘 ≤ h * h * h = mul_nonneg (mul_nonneg (le_of_lt a) (le_of_lt a)) (le_of_lt a) in
+    by_real （ e ， h3 ✕ (let q : 𝟘 ≤ 𝟙 - w = by_real w1 (reify reals) tt in q) ， h3 ） (reify reals) tt
+
+mod _ (R : Latitudes) where
+  abbrev j : ℝ
+  j = R.β ⁻¹
+
+  jj : R.β * j ≡ 𝟙
+  jj = mul-inv_cancel₀ (ne_of_gt R.β0)
+
+  j0 : 𝟘 < j
+  j0 = inv-pos.1 R.β0
+
+  jj2 : R.β * R.β * (j * j) ≡ 𝟙
+  jj2 = by_real (ap₂ (λ (u v : ℝ). u * v) jj jj) (reify reals) tt
+
+  -- A = (1 - s t) / β² is at least 1, and g² = A² - 1.
+  A : ℝ
+  A = (𝟙 - R.s * R.t) * (j * j)
+
+  A1 : 𝟙 ≤ A
+  unfolding A
+  A1 = by_real （ jj2 ， (mul_nonneg (le_of_lt j0) (le_of_lt j0)) ✕ (let q : 𝟘 ≤ 𝟙 - R.s * R.t - R.β * R.β = by_real （ product_top R ， le-abs_self (R.s * R.t) ） (reify reals) tt in q) ） (reify reals) tt
+
+  pub gee_nonneg : 𝟘 ≤ gee R
+  unfolding gee
+  gee_nonneg = mul_nonneg (abs_nonneg _) (mul_nonneg (le_of_lt j0) (le_of_lt j0))
+
+  gg_is : gee R * gee R ≡ A * A - 𝟙
+  unfolding gee A
+  gg_is =
+      let s = R.s in let t = R.t in
+      let e1 : ∣ s - t ∣ * ∣ s - t ∣ ≡ (𝟙 - s * t) * (𝟙 - s * t) - R.β * R.β * (R.β * R.β) = by_real （ abs-mul-abs_self (s - t) ， R.is ） (reify reals) tt in
+      by_real （ ap (λ (r : ℝ). r * (j * j * (j * j))) e1 ， ap₂ (λ (u v : ℝ). u * v) jj2 jj2 ） (reify reals) tt
+
+  mod _ {h μ : ℝ} (a : 𝟘 < h) (b : h ≤ 𝟙) (m0 : 𝟘 < μ) (mm : # 2 * (μ * μ) ≡ 𝟙 - cosine R h) where
+    -- q = μ² / β² is the number m² of the paper.
+    abbrev q : ℝ
+    q = μ * μ * (j * j)
+
+    q0 : 𝟘 < q
+    q0 = mul-pos (mul-pos m0 m0) (mul-pos j0 j0)
+
+    qA : # 2 * q ≡ A - Real.cos h
+    unfolding A
+    qA = by_real （ ap (λ (r : ℝ). r * (j * j)) mm ， (let e : cosine R h ≡ R.s * R.t + R.β * R.β * Real.cos h = unfold cosine in refl in ap (λ (r : ℝ). r * (j * j)) e) ， ap (λ (r : ℝ). r * Real.cos h) jj2 ） (reify reals) tt
+
+    abbrev ρρ : ℝ
+    ρρ = h * h + gee R * gee R
+
+    pub wide_low : # 4 * q ≤ h * h + gee R * gee R
+    wide_low = by_real （ qA ， gg_is ， (cos_near a b).0 ， (let p : 𝟘 ≤ (A - 𝟙) * (A - 𝟙) = by_real tt (reify reals) tt in p) ） (reify reals) tt
+
+    pub wide_top : h * h + gee R * gee R ≤ # 4 * q * (𝟙 + q)
+    wide_top =
+        let c = Real.cos h in
+        by_real （ ap₂ (λ (u v : ℝ). u * v) qA qA ， qA ， gg_is ， (cos_near a b).1 ， (let p : 𝟘 ≤ A - 𝟙 = by_real A1 (reify reals) tt in p) ✕ (let p : 𝟘 ≤ 𝟙 - c = by_real (Real.cos-le-one h) (reify reals) tt in p) ） (reify reals) tt
+
+    mod _ (flat : # 30 * (μ * μ * (j * j)) ≤ 𝟙) where
+      o : Inside R (cosine R h)
+      o = inside R a (by_real （ b ， Real.pi-gt-three ） (reify reals) tt)
+
+      bb : R.β * R.β ≤ 𝟙
+      bb = by_real （ product_top R ， abs_nonneg (R.s * R.t) ） (reify reals) tt
+
+      -- μ² = β² q ≤ q
+      μq : μ * μ ≤ q
+      μq = by_real （ ap (λ (r : ℝ). μ * μ * r) jj2 ， le_of_lt q0 ✕ (let p : 𝟘 ≤ 𝟙 - R.β * R.β = by_real bb (reify reals) tt in p) ） (reify reals) tt
+
+      pub ρ_pos : 𝟘 < rho R h
+      unfolding rho
+      ρ_pos = Real.sqrt-pos.1 (by_real （ wide_low ， q0 ） (reify reals) tt)
+
+      pub ρ_sq : rho R h * rho R h ≡ h * h + gee R * gee R
+      unfolding rho
+      ρ_sq = Real.mul_self_sqrt (by_real （ wide_low ， q0 ） (reify reals) tt)
+
+      pub ρ_small : h * h + gee R * gee R ≤ # 1378 / # 10000
+      ρ_small = by_real （ wide_top ， le_of_lt q0 ✕ (let p : 𝟘 ≤ 𝟙 - # 30 * q = by_real flat (reify reals) tt in p) ， flat ） (reify reals) tt
+
+      n : ℝ
+      n = sine R h
+
+      N : ℝ
+      N = n * j
+
+      N0 : 𝟘 < N
+      unfolding N n
+      N0 = mul-pos (sine_pos R o) j0
+
+      NN : N * N ≡ # 4 * q * (𝟙 - μ * μ)
+      unfolding N n
+      NN = by_real （ ap (λ (r : ℝ). r * (j * j)) (sine_sq R o) ， ap (λ (r : ℝ). r * (j * j) * (# 2 - # 2 * (μ * μ))) mm ， ap (λ (r : ℝ). r * (j * j) * (𝟙 - cosine R h)) mm ） (reify reals) tt
+
+      N_low : N ≤ rho R h
+      N_low = root_le N (rho R h) (le_of_lt ρ_pos) (by_real （ NN ， ρ_sq ， wide_low ， q0 ✕ (let p : 𝟘 ≤ μ * μ = by_real tt (reify reals) tt in p) ） (reify reals) tt)
+
+      N_top : rho R h ≤ N * (𝟙 + # 26 / # 100 * (h * h + gee R * gee R))
+      N_top =
+          let w = 𝟙 + # 26 / # 100 * ρρ in let w' = 𝟙 + # 104 / # 100 * q in let q00 = le_of_lt q0 in
+          let ww : w' ≤ w = by_real wide_low (reify reals) tt in
+          let w0' : 𝟘 ≤ w' = by_real q00 (reify reals) tt in
+          let w2 : w' * w' ≤ w * w = square_le w0' ww in
+          let n2 : # 4 * q * (𝟙 - q) ≤ N * N = by_real （ NN ， q00 ✕ (let p : 𝟘 ≤ q - μ * μ = by_real μq (reify reals) tt in p) ） (reify reals) tt in
+          let q30 : 𝟘 ≤ 𝟙 - # 30 * q = by_real flat (reify reals) tt in
+          let n0 : 𝟘 ≤ # 4 * q * (𝟙 - q) = by_real （ q00 ✕ q30 ， q00 ， q00 ✕ q00 ） (reify reals) tt in
+          let t = times_le n0 n2 (mul_nonneg w0' w0') w2 in
+          let k : # 4 * q * (𝟙 + q) ≤ # 4 * q * (𝟙 - q) * (w' * w') = by_real （ (mul_nonneg q00 q00) ✕ q30 ， (mul_nonneg (mul_nonneg q00 q00) q00) ✕ q30 ， mul_nonneg q00 q00 ） (reify reals) tt in
+          root_le (rho R h) (N * w) (mul_nonneg (le_of_lt N0) (by_real （ ww ， w0' ） (reify reals) tt)) (by_real （ ρ_sq ， wide_top ， k ， t ） (reify reals) tt)
+
+      -- S sin σ = β² sin h
+      SN : S₀ R h * N ≡ R.β * Real.sin h
+      unfolding N n
+      SN = by_real （ ap (λ (r : ℝ). r * j) (ex_is R o) ， (let e : ex R h ≡ R.β * R.β * Real.sin h = unfold ex in refl in ap (λ (r : ℝ). r * j) e) ， ap (λ (r : ℝ). r * (R.β * Real.sin h)) jj ） (reify reals) tt
+
+      S0 : 𝟘 < S₀ R h
+      S0 = S_pos R a (by_real （ b ， Real.pi-gt-three ） (reify reals) tt)
+
+      pub saucer_low : R.β * (h - h * h * h / # 4) ≤ S₀ R h * rho R h
+      saucer_low = by_real （ SN ， le_of_lt R.β0 ✕ (let p : 𝟘 ≤ Real.sin h - (h - h * h * h / # 4) = by_real (sin_near a b) (reify reals) tt in p) ， le_of_lt S0 ✕ (let p : 𝟘 ≤ rho R h - N = by_real N_low (reify reals) tt in p) ） (reify reals) tt
+
+      pub saucer_top : S₀ R h * rho R h ≤ R.β * h * (𝟙 + # 26 / # 100 * (h * h + gee R * gee R))
+      saucer_top =
+          let w = 𝟙 + # 26 / # 100 * ρρ in let w0 : 𝟘 ≤ w = by_real （ wide_low ， q0 ） (reify reals) tt in
+          by_real （ ap (λ (r : ℝ). r * w) SN ， (mul_nonneg (le_of_lt R.β0) w0) ✕ (let p : 𝟘 ≤ h - Real.sin h = by_real (Real.sin-le (le_of_lt a)) (reify reals) tt in p) ， le_of_lt S0 ✕ (let p : 𝟘 ≤ N * w - rho R h = by_real N_top (reify reals) tt in p) ） (reify reals) tt
+
+      -- σ / sin σ ≤ 1 / (1 - μ²) ≤ 1 + 0.26 ρ²
+      near_chord : chord (cosine R h) ≤ 𝟙 + # 26 / # 100 * (h * h + gee R * gee R)
+      unfolding chord
+      near_chord =
+          let C = cosine R h in let c0 = cosine_low R o in let c1 = le_of_lt (cosine_top R o) in let K = 𝟙 + # 26 / # 100 * ρρ in
+          let one : ∫⟨ 𝟘 ⋯ 𝟙 ⟩ (λ (u : ℝ). K) ≡ K = interval_integral-integral-const K ∙ smul-eq-mul _ _ ∙ by_real tt (reify reals) tt in
+          let m2 : 𝟘 ≤ μ * μ = by_real tt (reify reals) tt in
+          let k : # 2 ≤ K * (𝟙 + C) =
+                -- (1 + 0.26 ρ²) (1 - μ²) ≥ 1
+                let l : 𝟙 + # 104 / # 100 * (μ * μ) ≤ K = by_real （ wide_low ， μq ） (reify reals) tt in
+                let u : μ * μ ≤ 𝟙 / # 30 = by_real （ μq ， flat ） (reify reals) tt in
+                by_real （ mm ， (let p : 𝟘 ≤ K - (𝟙 + # 104 / # 100 * (μ * μ)) = by_real l (reify reals) tt in p) ✕ (let p : 𝟘 ≤ 𝟙 - μ * μ = by_real u (reify reals) tt in p) ， m2 ✕ (let p : 𝟘 ≤ 𝟙 / # 30 - μ * μ = by_real u (reify reals) tt in p) ， m2 ） (reify reals) tt in
+          subst (λ (r : ℝ). ∫⟨ 𝟘 ⋯ 𝟙 ⟩ (λ τ. (size C τ) ⁻¹) ≤ r) one
+            (interval_integral-integral_mono_on (by_real tt (reify reals) tt) (Continuous.interval_integrable (cont_inverse c0 c1) 𝟘 𝟙) (Continuous.interval_integrable Continuous.const 𝟘 𝟙) λ τ m. inverse_top c0 c1 K τ k)
+
+      -- S σ is almost β² h.
+      pub short_low : R.β * R.β * (h - h * h * h / # 4) ≤ q₀ R h
+      short_low =
+          let e : ex R h ≡ R.β * R.β * Real.sin h = unfold ex in refl in let w0 : 𝟘 ≤ R.β * R.β = by_real tt (reify reals) tt in
+          let c1 : 𝟙 ≤ chord (cosine R h) = chord_low (cosine_low R o) (cosine_top R o) in
+          let s0 : 𝟘 < ex R h = by_real （ ex_is R o ， S0 ✕ sine_pos R o ） (reify reals) tt in
+          by_real （ q₀_is R o ， e ， w0 ✕ (let p : 𝟘 ≤ Real.sin h - (h - h * h * h / # 4) = by_real (sin_near a b) (reify reals) tt in p) ， le_of_lt s0 ✕ (let p : 𝟘 ≤ chord (cosine R h) - 𝟙 = by_real c1 (reify reals) tt in p) ） (reify reals) tt
+
+      pub short_top : q₀ R h ≤ R.β * R.β * h * (𝟙 + # 26 / # 100 * (h * h + gee R * gee R))
+      short_top =
+          let w = 𝟙 + # 26 / # 100 * ρρ in let w0 : 𝟘 ≤ w = by_real （ wide_low ， q0 ） (reify reals) tt in
+          let e : ex R h ≡ R.β * R.β * Real.sin h = unfold ex in refl in let b0 : 𝟘 ≤ R.β * R.β = by_real tt (reify reals) tt in
+          let s0 : 𝟘 < ex R h = by_real （ ex_is R o ， S0 ✕ sine_pos R o ） (reify reals) tt in
+          by_real （ q₀_is R o ， ap (λ (r : ℝ). r * w) e ， (mul_nonneg b0 w0) ✕ (let p : 𝟘 ≤ h - Real.sin h = by_real (Real.sin-le (le_of_lt a)) (reify reals) tt in p) ， le_of_lt s0 ✕ (let p : 𝟘 ≤ w - chord (cosine R h) = by_real near_chord (reify reals) tt in p) ） (reify reals) tt

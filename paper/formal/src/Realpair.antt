@@ -1,0 +1,231 @@
+-- The formulas belong to real geodesics: for the geodesic with sin β = cos α₀ sin σ between σ₁ and σ₂, ω is the longitude difference on the sphere, λ(ω) is the one on the ellipsoid, S(ω) = sin α₀, and a L(ω) is the length.
+from crossings.Arcform use arc_form
+from crossings.Azimuth use ex_is, sine_pos, sine_sq
+unfoldable from crossings.Azimuth use S₀, arc, sine
+unfoldable from crossings.Chain use A₀
+from crossings.Chord use root_le
+unfoldable from crossings.Chord use first
+from crossings.Curves use has_deriv_lon
+unfoldable from crossings.Curves use cos_sq, lon, speed
+from crossings.Latitudes use Inside, Latitudes
+unfoldable from crossings.Latitudes use moment
+unfoldable from crossings.Lengths use arc_length
+from crossings.Reduction use d_red, d_root, ecc, ecc_pos, ecc_top
+unfoldable from crossings.Reduction use full, red, root
+from crossings.Revolution use same_rates
+from crossings.Span use root_is
+unfoldable from crossings.Span use span
+from crossings.Spherical use both_points, radius_pos, radius_sq, sphere_positive, sphere_rate, turn_pos, turn_top
+unfoldable from crossings.Substitute use height
+unfoldable from crossings.Surround use lam
+from crossings.Turn use inside
+unfoldable from crossings.Turn use cosine, ex, g₀
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Group.Semigroup use mul_assoc
+from mathlib.Algebra.GroupWithZero.Defs use mul_right_cancel₀
+from mathlib.Algebra.Order.GroupWithZero.Basic use mul-pos
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use interval_integral-integral-comp-add_left, interval_integral-integral_same, ∫⟨◌⋯◌⟩
+from mathlib.Order.Defs.PartialOrder use le_antisymm, le_of_eq, le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, fun_ext, refl, subst, sym, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌⁻¹, ◌∙◌, ◌≡◌, ◌≤◌, ⟨◌⟩, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, field_simp, found, in_field, terms, ◌⨾◌
+from mathlib.SolverAdapter.Search.Analysis use continuity
+from mathlib.Topology.Defs.Basic use Continuous
+from mathlib.Topology.Defs.Filter use ContinuousAt
+mod Continuous where
+  pub from mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus.Continuous use integral-HasStrictDerivAt
+  pub from mathlib.Topology.Continuous.Continuous use continuous_at, iff_ContinuousAt
+mod ContinuousAt where
+  pub from mathlib.Topology.Continuous.ContinuousAt use comp
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use const-add, sub, sub-const
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, continuous_at, id
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul
+mod HasStrictDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasStrictDerivAt use has_deriv_at
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cos-sub, sin, sin-add, sin-sq-add-cos-sq, sin-sub
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use sin-pos_of_pos_of_lt-pi
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse.Real use arccos, arccos-cos
+
+-- body
+mod _ {α₀ : ℝ} (hs : 𝟘 < Real.sin α₀) {σ₁ σ₂ : ℝ} (l : σ₁ < σ₂) (h : σ₂ - σ₁ < π) (P : Latitudes) (ps : P.s ≡ Real.cos α₀ * Real.sin σ₁) (pt : P.t ≡ Real.cos α₀ * Real.sin σ₂) where
+  abbrev S : ℝ
+  S = Real.sin α₀
+
+  abbrev K : ℝ
+  K = Real.cos α₀
+
+  abbrev r : ℝ → ℝ
+  r σ = √ (cos_sq α₀ σ)
+
+  abbrev Δ : ℝ
+  Δ = σ₂ - σ₁
+
+  Δ0 : 𝟘 < σ₂ - σ₁
+  Δ0 = by_real l (reify reals) tt
+
+  SK : S * S + K * K ≡ 𝟙
+  SK = by_real (Real.sin-sq-add-cos-sq α₀) (reify reals) tt
+
+  rr0 : 𝟘 < r σ₁ * r σ₂
+  rr0 = mul-pos (radius_pos hs σ₁) (radius_pos hs σ₂)
+
+  -- cos β₁ cos β₂
+  bb : P.β * P.β ≡ r σ₁ * r σ₂
+  bb =
+      let w0 : 𝟘 < P.β * P.β = mul-pos P.β0 P.β0 in
+      let e : P.β * P.β * (P.β * P.β) ≡ r σ₁ * r σ₂ * (r σ₁ * r σ₂) =
+            P.is ∙ ap₂ (λ (x y : ℝ). (𝟙 - x * x) * (𝟙 - y * y)) ps pt ∙ by_real (ap₂ (λ (x y : ℝ). x * y) (radius_sq hs σ₁) (radius_sq hs σ₂)) (reify reals) tt in
+      le_antisymm (root_le _ _ (le_of_lt rr0) (le_of_eq e)) (root_le _ _ (le_of_lt w0) (le_of_eq (sym e)))
+
+  -- the longitude difference on the sphere
+  unfoldable pub omega : ℝ
+  omega = lon 𝟘 α₀ σ₂ - lon 𝟘 α₀ σ₁
+
+  pub omega_pos : 𝟘 < omega
+  unfolding omega
+  omega_pos = turn_pos hs l h
+
+  pub omega_top : omega < π
+  unfolding omega
+  omega_top = turn_top hs l h
+
+  pub cosine_pair : cosine P omega ≡ Real.cos Δ
+  unfolding cosine omega
+  cosine_pair =
+      let b = both_points hs l h σ₁ σ₂ in
+      let e : P.s * P.t ≡ K * Real.sin σ₁ * (K * Real.sin σ₂) = ap₂ (λ (x y : ℝ). x * y) ps pt in
+      by_real （ ap (λ (x : ℝ). x * Real.cos (lon 𝟘 α₀ σ₂ - lon 𝟘 α₀ σ₁)) bb ， b.0 ， e ， Real.cos-sub σ₂ σ₁ ， ap (λ (x : ℝ). x * (Real.sin σ₁ * Real.sin σ₂)) SK ） (reify reals) tt
+
+  pub ex_pair : ex P omega ≡ S * Real.sin Δ
+  unfolding ex omega
+  ex_pair = by_real （ ap (λ (x : ℝ). x * Real.sin (lon 𝟘 α₀ σ₂ - lon 𝟘 α₀ σ₁)) bb ， (both_points hs l h σ₁ σ₂).1 ） (reify reals) tt
+
+  o : Inside P (cosine P omega)
+  o = inside P omega_pos omega_top
+
+  sΔ : 𝟘 < Real.sin Δ
+  sΔ = Real.sin-pos_of_pos_of_lt-pi Δ0 h
+
+  pub sine_pair : sine P omega ≡ Real.sin Δ
+  sine_pair =
+      let a = sine_pos P o in
+      let e : sine P omega * sine P omega ≡ Real.sin Δ * Real.sin Δ = by_real （ sine_sq P o ， ap₂ (λ (x y : ℝ). x * y) cosine_pair cosine_pair ， Real.sin-sq-add-cos-sq Δ ） (reify reals) tt in
+      le_antisymm (root_le _ _ (le_of_lt sΔ) (le_of_eq e)) (root_le _ _ (le_of_lt a) (le_of_eq (sym e)))
+
+  -- S(ω) = sin α₀
+  pub S_pair : S₀ P omega ≡ Real.sin α₀
+  S_pair = mul_right_cancel₀ (ne_of_gt (sine_pos P o)) (ex_is P o ∙ ex_pair ∙ ap (λ (x : ℝ). S * x) (sym sine_pair))
+
+  pub arc_pair : arc P omega ≡ Δ
+  unfolding arc
+  arc_pair = ap Real.arccos cosine_pair ∙ Real.arccos-cos (le_of_lt Δ0) (le_of_lt h)
+
+  -- the height of the arc at σ₁ + u
+  height_pair : (u : ℝ) → height P Δ u ≡ K * Real.sin (σ₁ + u)
+  unfolding height
+  height_pair u =
+      let n = ne_of_gt sΔ in
+      let two : σ₁ + (σ₂ - σ₁) ≡ σ₂ = by_real tt (reify reals) tt in
+      let a : Real.sin σ₂ ≡ Real.sin σ₁ * Real.cos Δ + Real.cos σ₁ * Real.sin Δ = ap Real.sin (sym two) ∙ Real.sin-add σ₁ Δ in
+      -- sin σ₁ sin (Δ - u) + sin σ₂ sin u = sin Δ sin (σ₁ + u)
+      let k : P.s * Real.sin (Δ - u) + P.t * Real.sin u ≡ Real.sin Δ * (K * Real.sin (σ₁ + u)) =
+            by_real （ ap₂ (λ (x y : ℝ). x * Real.sin (Δ - u) + y * Real.sin u) ps (pt ∙ ap (λ (x : ℝ). K * x) a) ， ap (λ (x : ℝ). K * Real.sin σ₁ * x) (Real.sin-sub Δ u) ， ap (λ (x : ℝ). K * Real.sin Δ * x) (Real.sin-add σ₁ u) ） (reify reals) tt in
+      ap (λ (x : ℝ). x / Real.sin Δ) k ∙ (let j : Real.sin Δ * (K * Real.sin (σ₁ + u)) / Real.sin Δ ≡ K * Real.sin (σ₁ + u) = field_simp (in_field ℝ ⨾ n) (reify terms) found tt in j)
+
+  zone_pair : (u : ℝ) → 𝟙 - height P Δ u * height P Δ u ≡ cos_sq α₀ (σ₁ + u)
+  zone_pair u = unfold cos_sq in (by_real (ap (λ (x : ℝ). x * x) (height_pair u)) (reify reals) tt)
+
+  -- An integral over the arc is a moment.
+  arc_integral : (g : ℝ → ℝ) → ((z : ℝ) → z ≤ 𝟙 → ContinuousAt g z) → ∫⟨ 𝟘 ⋯ Δ ⟩ (λ u. g (cos_sq α₀ (σ₁ + u))) ≡ Real.sin Δ * moment P g first (cosine P omega)
+  arc_integral g c =
+      let e2 : # 2 * (Δ / # 2) ≡ Δ = by_real tt (reify reals) tt in
+      let f = arc_form g c P {a = Δ / # 2} (by_real Δ0 (reify reals) tt) (by_real h (reify reals) tt) in
+      let f' : ∫⟨ 𝟘 ⋯ Δ ⟩ (λ u. g (𝟙 - height P Δ u * height P Δ u)) ≡ Real.sin Δ * moment P g first (Real.cos Δ) =
+            subst (λ (x : ℝ). ∫⟨ 𝟘 ⋯ x ⟩ (λ u. g (𝟙 - height P x u * height P x u)) ≡ Real.sin x * moment P g first (Real.cos x)) e2 f in
+      ap (λ (F : ℝ → ℝ). ∫⟨ 𝟘 ⋯ Δ ⟩ F) (fun_ext λ u. ap g (sym (zone_pair u))) ∙ f' ∙ ap (λ (x : ℝ). Real.sin Δ * moment P g first x) (sym cosine_pair)
+
+  mod _ {f : ℝ} (f0 : 𝟘 < f) (f1 : f ≤ 𝟙 / # 290) where
+    abbrev e2 : ℝ
+    e2 = ecc f
+
+    abbrev D : ℝ → ℝ
+    D x = cos_sq α₀ (σ₁ + x)
+
+    D0 : (x : ℝ) → 𝟘 < D x
+    D0 x = sphere_positive hs (σ₁ + x)
+
+    D1 : (x : ℝ) → D x ≤ 𝟙
+    D1 x = by_real (let q : 𝟘 ≤ height P Δ x * height P Δ x = by_real tt (reify reals) tt in subst (λ (r : ℝ). r ≤ 𝟙) (zone_pair x) (by_real q (reify reals) tt)) (reify reals) tt
+
+    cD : Continuous D
+    cD = unfold cos_sq in search continuity
+
+    cred : Continuous λ (x : ℝ). red (ecc f) (D x)
+    cred = Continuous.iff_ContinuousAt.1 λ x. ContinuousAt.comp {g = red (ecc f)} (HasDerivAt.continuous_at (d_red (ecc_pos f0 f1) (ecc_top f0 f1) (D1 x))) (Continuous.continuous_at cD)
+
+    croot : (z : ℝ) → z ≤ 𝟙 → ContinuousAt (root (ecc f)) z
+    croot z z1 = HasDerivAt.continuous_at (d_root (ecc_pos f0 f1) (ecc_top f0 f1) z1)
+
+    -- w = √(1 - e² cos² β) = 1 - r cos² β
+    w_is : (x : ℝ) → speed (ecc f) α₀ (σ₁ + x) ≡ 𝟙 - red (ecc f) (D x) * D x
+    w_is x = (let e : speed (ecc f) α₀ (σ₁ + x) ≡ root (ecc f) (D x) = unfold speed root in refl in e) ∙ root_is (ecc_pos f0 f1) (ecc_top f0 f1) (D1 x)
+
+    e21 : ecc f < 𝟙
+    e21 = ecc_top f0 f1
+
+    shift : (x : ℝ) → HasDerivAt (λ (y : ℝ). σ₁ + y) 𝟙 x
+    shift x = HasDerivAt.const-add σ₁ (HasDerivAt.id x)
+
+    rate : ℝ → ℝ
+    rate x = S * (D x) ⁻¹ - S * red (ecc f) (D x)
+
+    d_F : (x : ℝ) → HasDerivAt (λ (y : ℝ). lon (ecc f) α₀ (σ₁ + y) - lon (ecc f) α₀ σ₁) (rate x) x
+    unfolding rate
+    d_F x =
+        let n = ne_of_gt (D0 x) in
+        HasDerivAt.congr_deriv (HasDerivAt.sub-const (lon (ecc f) α₀ σ₁) (HasDerivAt.comp x {h₂ = lon (ecc f) α₀} (has_deriv_lon e21 (ne_of_gt hs) (σ₁ + x)) (shift x)))
+          (ap (λ (r : ℝ). r * S / D x * 𝟙) (w_is x) ∙ (let q = red (ecc f) (D x) in (let e : (𝟙 - q * D x) * S / D x * 𝟙 ≡ S * (D x) ⁻¹ - S * q = field_simp (in_field ℝ ⨾ n) (reify terms) found tt in e)))
+
+    d_G : (x : ℝ) → HasDerivAt (λ (y : ℝ). lon 𝟘 α₀ (σ₁ + y) - lon 𝟘 α₀ σ₁ - S * ∫⟨ 𝟘 ⋯ y ⟩ (λ u. red (ecc f) (D u))) (rate x) x
+    unfolding rate
+    d_G x =
+        HasDerivAt.congr_deriv (HasDerivAt.sub (HasDerivAt.sub-const (lon 𝟘 α₀ σ₁) (HasDerivAt.comp x {h₂ = lon 𝟘 α₀} (sphere_rate hs (σ₁ + x)) (shift x)))
+            (HasDerivAt.const-mul S (HasStrictDerivAt.has_deriv_at (Continuous.integral-HasStrictDerivAt cred 𝟘 x))))
+          (by_real tt (reify reals) tt)
+
+    whole : σ₁ + Δ ≡ σ₂
+    whole = by_real tt (reify reals) tt
+
+    -- λ(ω) is the longitude difference on the ellipsoid.
+    pub lam_pair : lam f0 f1 P omega ≡ lon (ecc f) α₀ σ₂ - lon (ecc f) α₀ σ₁
+    unfolding lam
+    lam_pair =
+        let at0 : σ₁ + 𝟘 ≡ σ₁ = by_real tt (reify reals) tt in
+        let k = same_rates _ _ rate d_F d_G
+              (by_real （ ap (lon (ecc f) α₀) at0 ， ap (lon 𝟘 α₀) at0 ， ap (λ (r : ℝ). S * r) (let z : ∫⟨ 𝟘 ⋯ 𝟘 ⟩ (λ u. red (ecc f) (D u)) ≡ 𝟘 = interval_integral-integral_same in z) ） (reify reals) tt) Δ in
+        let g : g₀ P (full f0 f1) omega ≡ S * ∫⟨ 𝟘 ⋯ Δ ⟩ (λ u. red (ecc f) (D u)) =
+              unfold g₀ A₀ full in (ap (λ (r : ℝ). r * moment P (red (ecc f)) first (cosine P omega)) ex_pair ∙ mul_assoc S (Real.sin Δ) _
+                ∙ ap (λ (r : ℝ). S * r) (sym (arc_integral (red (ecc f)) (λ z z1. HasDerivAt.continuous_at (d_red (ecc_pos f0 f1) (ecc_top f0 f1) z1))))) in
+        let w : omega ≡ lon 𝟘 α₀ σ₂ - lon 𝟘 α₀ σ₁ = unfold omega in refl in
+        by_real （ g ， w ， k ， ap (lon (ecc f) α₀) whole ， ap (lon 𝟘 α₀) whole ） (reify reals) tt
+
+    -- a L(ω) is the length.
+    pub span_pair : (a : ℝ) → a * span f P omega ≡ arc_length a (ecc f) α₀ σ₁ σ₂
+    unfolding span arc_length
+    span_pair a =
+        let g = arc_integral (root (ecc f)) croot in
+        let s : ∫⟨ 𝟘 ⋯ Δ ⟩ (λ u. root (ecc f) (D u)) ≡ ∫⟨ σ₁ ⋯ σ₂ ⟩ (λ t. speed (ecc f) α₀ t) =
+              (let e : ∫⟨ 𝟘 ⋯ Δ ⟩ (λ u. root (ecc f) (D u)) ≡ ∫⟨ 𝟘 ⋯ Δ ⟩ (λ u. speed (ecc f) α₀ (σ₁ + u)) = unfold root speed in refl in e)
+                ∙ interval_integral-integral-comp-add_left (λ t. speed (ecc f) α₀ t) σ₁
+                ∙ ap₂ (λ (x y : ℝ). ∫⟨ x ⋯ y ⟩ (λ t. speed (ecc f) α₀ t)) (let q : σ₁ + 𝟘 ≡ σ₁ = by_real tt (reify reals) tt in q) whole in
+        by_real （ ap (λ (r : ℝ). a * r * moment P (root (ecc f)) first (cosine P omega)) sine_pair ， ap (λ (r : ℝ). a * r) g ， ap (λ (r : ℝ). a * r) s ） (reify reals) tt

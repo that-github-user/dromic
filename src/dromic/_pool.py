@@ -146,3 +146,8 @@ def run_in_pool(fn: Callable[[_T], _R], items: Sequence[_T]) -> list[_R]:
         if futs:
             wait(futs)
         raise
+
+
+def run_in_ranges(fn: Callable[[slice], object], n: int, workers: int) -> None:
+    """Call ``fn`` for ``workers`` contiguous parts of ``n`` elements, on several threads."""
+    run_in_pool(fn, [slice((i * n) // workers, ((i + 1) * n) // workers) for i in range(workers)])

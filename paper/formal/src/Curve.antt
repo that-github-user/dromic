@@ -1,0 +1,159 @@
+-- In a field that is algebraic over k(w), every transcendental element R has a place at which it vanishes.
+from crossings.Fields use place_over
+from mathlib.Algebra.Algebra.Defs use Algebra, algebra_map
+from mathlib.Algebra.Arithmetic.NatCast use #◌, -#◌
+from mathlib.Algebra.CharZero.Defs use CharZero
+from mathlib.Algebra.Field.Defs use Field
+from mathlib.Algebra.Group.Action.Defs use IsScalarTower
+from mathlib.Algebra.Group.Action.Faithful use FaithfulSMul
+from mathlib.Algebra.Group.WithOne.Defs use ◌ᵐ⁰
+from mathlib.Algebra.Polynomial.Basic use ◌[X], 𝐗
+from mathlib.Algebra.Ring.Hom.Defs use ◌→+*◌
+from mathlib.Core.Data.Function use Injective
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use Set, ｛◌｝ˢ
+from mathlib.FieldTheory.IsAlgClosed.Basic use IsAlgClosed
+from mathlib.Instances.Ring use all_rings
+from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional
+from mathlib.Prelude.Base use Coded, PUnit, ap, by_em, refl, subst, sym, ℤ, ↥◌, ∃, ◌-◌, ◌<◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, ⟦◌⟧, 𝟙
+from mathlib.RingTheory.Algebraic.Defs use Transcendental
+from mathlib.RingTheory.AlgebraicIndependent.Defs use AlgebraicIndependent, IsTranscendenceBasis
+from mathlib.RingTheory.Derivation.Basic use Derivation
+from mathlib.RingTheory.Localization.FractionRing use FractionRing
+from mathlib.RingTheory.Valuation.Basic use Valuation
+from mathlib.SetTheory.Cardinal.Defs use Cardinal, ♯ᶜ◌
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌⨾◌
+from mathlib.SolverAdapter.Syntax use 𝐂
+mod AlgHom where
+  pub from mathlib.Algebra.Algebra.Hom.AlgHom use coe-to_ring_hom, commutes
+mod Algebra where
+  pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra use adjoin, coe_adjoin_aux_singleton_set, mem-adjoin_of_mem
+  pub from mathlib.FieldTheory.IntermediateField.Adjoin.Algebra.Algebra use Finite-of_EssFiniteType_of_IsAlgebraic
+  pub from mathlib.RingTheory.Algebraic.Defs.Algebra use IsAlgebraic
+  pub from mathlib.RingTheory.AlgebraicIndependent.Basic.Algebra use trdeg
+  pub from mathlib.RingTheory.EssentialFiniteness.Algebra use EssFiniteType
+  pub mod EssFiniteType where
+    pub from mathlib.RingTheory.EssentialFiniteness.Algebra.EssFiniteType use of_comp
+  pub mod IsAlgebraic where
+    pub from mathlib.RingTheory.Algebraic.Basic.Algebra.IsAlgebraic use extend_scalars, of_RingHom_of_comp-eq
+    pub from mathlib.RingTheory.AlgebraicIndependent.TranscendenceBasis.Algebra.IsAlgebraic use trdeg-le-cardinal_mk
+mod AlgebraicIndependent where
+  pub from mathlib.RingTheory.AlgebraicIndependent.TranscendenceBasis.AlgebraicIndependent use IsTranscendenceBasis-of_trdeg-le_of_Finite
+  pub from mathlib.RingTheory.AlgebraicIndependent.Transcendental.AlgebraicIndependent use singleton_iff
+mod Cardinal where
+  pub from mathlib.SetTheory.Cardinal.Basic.Cardinal use mk-singleton
+  pub from mathlib.SetTheory.Cardinal.Defs.Cardinal use mk-PUnit
+mod EquivLike where
+  pub from mathlib.Basic.FunLike.Equiv.EquivLike use surjective
+mod FaithfulSMul where
+  pub from mathlib.Algebra.Algebra.Basic.FaithfulSMul use iff_algebra_map-Injective
+mod FractionRing where
+  pub from mathlib.RingTheory.Localization.FractionRing.FractionRing use is_scalar_tower_lift_algebra, lift_algebra
+mod Injective where
+  pub from mathlib.Core.Data.Function.Injective use fold, «unfold»
+mod IsFractionRing where
+  pub from mathlib.RingTheory.Localization.Integral.IsFractionRing use comap-IsAlgebraic_iff
+mod IsScalarTower where
+  pub from mathlib.Algebra.Algebra.Tower.IsScalarTower use of_algebra_map-eq
+mod IsTranscendenceBasis where
+  pub from mathlib.RingTheory.AlgebraicIndependent.TranscendenceBasis.IsTranscendenceBasis use is_algebraic
+mod PUnit where
+  pub from mathlib.Core.Prelude.PUnit use unit
+mod Polynomial where
+  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use aeval, aeval-X, aeval·
+  pub from mathlib.RingTheory.Adjoin.Polynomial.Transcendental.Polynomial use alg_equiv_of_transcendental, alg_equiv_of_transcendental_apply
+  pub from mathlib.RingTheory.Polynomial.Tower.Polynomial use aeval-algebra_map_apply
+mod RingHom where
+  pub from mathlib.Algebra.Algebra.Defs.RingHom use algebra_map-to_algebra, to_algebra
+  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use coe-coe, comp_apply, ext, id, id_apply
+  pub from mathlib.RingTheory.SimpleRing.Basic.RingHom use injective
+mod RingHomClass where
+  pub from mathlib.Algebra.Ring.Hom.Defs.RingHomClass use to_ring_hom
+mod Set where
+  pub from mathlib.Data.Set.Image.Set use range-const
+mod Subalgebra where
+  pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra use algebra_map_apply
+mod Transcendental where
+  pub from mathlib.RingTheory.Algebraic.Basic.Transcendental use iff_Injective
+mod WithZero where
+  pub from mathlib.Algebra.GroupWithZero.WithZero.WithZero use exp
+
+-- body
+mod _ {ℓ} {k K : Type ℓ} ⦃ck : Coded k⦄ ⦃cK : Coded K⦄ ⦃fk : Field k⦄ ⦃ac : IsAlgClosed k⦄ ⦃zk : CharZero k⦄ ⦃fK : Field K⦄ ⦃a0 : Algebra k K⦄ where
+  -- Exchange: if K is algebraic over k(w) and R is transcendental, then K is algebraic over k(R).
+  pub exchange : (w R : K) → Algebra.IsAlgebraic (↥ (Algebra.adjoin k ｛ w ｝ˢ)) K → Transcendental k R → Algebra.IsAlgebraic (↥ (Algebra.adjoin k ｛ R ｝ˢ)) K
+  exchange w R h t =
+      let instance h' = h in
+      let le : Algebra.trdeg k K ≤ ♯ᶜ (PUnit {ℓ}) = subst (λ (c : Cardinal). Algebra.trdeg k K ≤ c) (Cardinal.mk-singleton w ∙ sym Cardinal.mk-PUnit) (Algebra.IsAlgebraic.trdeg-le-cardinal_mk k ｛ w ｝ˢ) in
+      let ind : AlgebraicIndependent k (λ (_ : PUnit {ℓ}). R) = (AlgebraicIndependent.singleton_iff {R = k} {x = λ (_ : PUnit {ℓ}). R} PUnit.unit).1 t in
+      let basis : IsTranscendenceBasis k (λ (_ : PUnit {ℓ}). R) = AlgebraicIndependent.IsTranscendenceBasis-of_trdeg-le_of_Finite ind le in
+      subst (λ (s : Set K). Algebra.IsAlgebraic (↥ (Algebra.adjoin k s)) K) Set.range-const (IsTranscendenceBasis.is_algebraic basis)
+
+  pub over_polynomials : (R : K) → Transcendental k R → Algebra.IsAlgebraic (↥ (Algebra.adjoin k ｛ R ｝ˢ)) K
+      → Algebra.IsAlgebraic (k [X]) K ⦃algRA = RingHom.to_algebra (RingHomClass.to_ring_hom (Polynomial.aeval {R = k} R))⦄
+  over_polynomials R t h =
+      let instance h' = h in
+      let instance aX : Algebra (k [X]) K = RingHom.to_algebra (RingHomClass.to_ring_hom (Polynomial.aeval {R = k} R)) in
+      let f = Polynomial.alg_equiv_of_transcendental k R t in
+      let S = ↥ (Algebra.adjoin k ｛ R ｝ˢ) in
+      let r : S = (R, Algebra.mem-adjoin_of_mem (Algebra.coe_adjoin_aux_singleton_set R).mem') in
+      let er : ⟦ algebra_map S K ⟧ r ≡ R = Subalgebra.algebra_map_apply (Algebra.adjoin k ｛ R ｝ˢ) r in
+      let e : (p : k [X]) → ⟦ algebra_map S K ⟧ (⟦ f ⟧ p) ≡ ⟦ algebra_map (k [X]) K ⟧ p = λ p.
+            ap ⟦ algebra_map S K ⟧ (Polynomial.alg_equiv_of_transcendental_apply R t p) ∙ sym (Polynomial.aeval-algebra_map_apply K r p)
+            ∙ ap (λ (y : K). Polynomial.aeval· {R = k} y p) er
+            ∙ ap (λ (g : k [X] → K). g p) (sym (AlgHom.coe-to_ring_hom (Polynomial.aeval {R = k} R)))
+            ∙ ap (λ (q : k [X] →+* K). ⟦ q ⟧ p) (sym (RingHom.algebra_map-to_algebra (RingHomClass.to_ring_hom (Polynomial.aeval {R = k} R)))) in
+      Algebra.IsAlgebraic.of_RingHom_of_comp-eq {S = S} {B = K} f (RingHom.id K) (EquivLike.surjective f) (RingHom.injective (RingHom.id K))
+        (RingHom.ext λ p.
+          let z = ⟦ algebra_map (k [X]) K ⟧ p in
+          RingHom.comp_apply (algebra_map S K) (RingHomClass.to_ring_hom f) p ∙ ap ⟦ algebra_map S K ⟧ (ap (λ (g : k [X] → S). g p) (RingHom.coe-coe f)) ∙ e p
+          ∙ sym (RingHom.comp_apply (RingHomClass.to_ring_hom (RingHom.id K)) (algebra_map (k [X]) K) p ∙ ap (λ (g : K → K). g z) (RingHom.coe-coe (RingHom.id K)) ∙ RingHom.id_apply z))
+
+  -- The converse of the last step.
+  pub under_polynomials : (R : K) → Transcendental k R
+      → Algebra.IsAlgebraic (k [X]) K ⦃algRA = RingHom.to_algebra (RingHomClass.to_ring_hom (Polynomial.aeval {R = k} R))⦄
+      → Algebra.IsAlgebraic (↥ (Algebra.adjoin k ｛ R ｝ˢ)) K
+  under_polynomials R t h =
+      let instance h' = h in
+      let instance aX : Algebra (k [X]) K = RingHom.to_algebra (RingHomClass.to_ring_hom (Polynomial.aeval {R = k} R)) in
+      let S = ↥ (Algebra.adjoin k ｛ R ｝ˢ) in
+      let r : S = (R, Algebra.mem-adjoin_of_mem (Algebra.coe_adjoin_aux_singleton_set R).mem') in
+      let φ : k [X] →+* S = RingHomClass.to_ring_hom (Polynomial.aeval {R = k} r) in
+      let instance aS : Algebra (k [X]) S = RingHom.to_algebra φ in
+      let er : ⟦ algebra_map S K ⟧ r ≡ R = Subalgebra.algebra_map_apply (Algebra.adjoin k ｛ R ｝ˢ) r in
+      let e0 : (p : k [X]) → ⟦ algebra_map (k [X]) S ⟧ p ≡ Polynomial.aeval· {R = k} r p = λ p.
+            ap (λ (q : k [X] →+* S). ⟦ q ⟧ p) (RingHom.algebra_map-to_algebra φ) ∙ ap (λ (g : k [X] → S). g p) (AlgHom.coe-to_ring_hom (Polynomial.aeval {R = k} r)) in
+      let e1 : (p : k [X]) → ⟦ algebra_map (k [X]) K ⟧ p ≡ Polynomial.aeval· {R = k} R p = λ p.
+            ap (λ (q : k [X] →+* K). ⟦ q ⟧ p) (RingHom.algebra_map-to_algebra (RingHomClass.to_ring_hom (Polynomial.aeval {R = k} R)))
+            ∙ ap (λ (g : k [X] → K). g p) (AlgHom.coe-to_ring_hom (Polynomial.aeval {R = k} R)) in
+      let e : (p : k [X]) → ⟦ algebra_map (k [X]) K ⟧ p ≡ ⟦ algebra_map S K ⟧ (⟦ algebra_map (k [X]) S ⟧ p) = λ p.
+            e1 p ∙ ap (λ (y : K). Polynomial.aeval· {R = k} y p) (sym er) ∙ Polynomial.aeval-algebra_map_apply K r p ∙ ap ⟦ algebra_map S K ⟧ (sym (e0 p)) in
+      let instance tower : IsScalarTower (k [X]) S K = IsScalarTower.of_algebra_map-eq e in
+      Algebra.IsAlgebraic.extend_scalars {R = k [X]}
+        (Injective.fold λ p q z. Injective.unfold (Transcendental.iff_Injective.0 t) p q (sym (e1 p) ∙ e p ∙ ap ⟦ algebra_map S K ⟧ z ∙ sym (e q) ∙ e1 q))
+
+  -- The place at which a transcendental element R vanishes.
+  pub place_at : ⦃ef : Algebra.EssFiniteType k K⦄ (w R : K) → Algebra.IsAlgebraic (↥ (Algebra.adjoin k ｛ w ｝ˢ)) K → Transcendental k R
+      → ((v : Valuation K (ℤ ᵐ⁰)) → ((a : k) → ⟦ v ⟧ (⟦ algebra_map k K ⟧ a) ≤ 𝟙) → (∃ λ (π : K). ⟦ v ⟧ π ≡ WithZero.exp (-# 1))
+        → ((x : K) → ⟦ v ⟧ x ≤ 𝟙 → ∃ λ (a : k). ⟦ v ⟧ (x - ⟦ algebra_map k K ⟧ a) < 𝟙)
+        → ⟦ v ⟧ R < 𝟙
+        → ((W : Derivation k K K) → ∃ λ (g : ℤ ᵐ⁰). (x : K) → ⟦ v ⟧ x ≤ 𝟙 → ⟦ v ⟧ (⟦ W ⟧ x) ≤ g)
+        → ⊥) → ⊥
+  place_at w R h t go =
+      let φ : k [X] →+* K = RingHomClass.to_ring_hom (Polynomial.aeval {R = k} R) in
+      let instance aX : Algebra (k [X]) K = RingHom.to_algebra φ in
+      let same : algebra_map (k [X]) K ≡ φ = RingHom.algebra_map-to_algebra φ in
+      let e : (p : k [X]) → ⟦ algebra_map (k [X]) K ⟧ p ≡ Polynomial.aeval· {R = k} R p = λ p.
+            ap (λ (q : k [X] →+* K). ⟦ q ⟧ p) same ∙ ap (λ (g : k [X] → K). g p) (AlgHom.coe-to_ring_hom (Polynomial.aeval {R = k} R)) in
+      let inj : Injective ⟦ algebra_map (k [X]) K ⟧ = Injective.fold λ p q z. Injective.unfold (Transcendental.iff_Injective.0 t) p q (sym (e p) ∙ z ∙ e q) in
+      let instance fs : FaithfulSMul (k [X]) K = (FaithfulSMul.iff_algebra_map-Injective (k [X]) K).1 inj in
+      let instance bK : Algebra (FractionRing (k [X])) K = FractionRing.lift_algebra (k [X]) K in
+      let instance bt : IsScalarTower (k [X]) (FractionRing (k [X])) K = FractionRing.is_scalar_tower_lift_algebra (k [X]) K in
+      let instance tower : IsScalarTower k (k [X]) K = IsScalarTower.of_algebra_map-eq λ a. sym (AlgHom.commutes (Polynomial.aeval {R = k} R) a) ∙ sym (e (⟦ algebra_map k (k [X]) ⟧ a)) in
+      let instance al : Algebra.IsAlgebraic (k [X]) K = over_polynomials R t (exchange w R h t) in
+      let instance al' : Algebra.IsAlgebraic (FractionRing (k [X])) K = IsFractionRing.comap-IsAlgebraic_iff.0 al in
+      let instance e1 : Algebra.EssFiniteType (k [X]) K = Algebra.EssFiniteType.of_comp k (k [X]) K in
+      let instance e2 : Algebra.EssFiniteType (FractionRing (k [X])) K = Algebra.EssFiniteType.of_comp (k [X]) (FractionRing (k [X])) K in
+      let instance fin : FiniteDimensional (FractionRing (k [X])) K = Algebra.Finite-of_EssFiniteType_of_IsAlgebraic in
+      place_over {F = FractionRing (k [X])} λ v cst uni res small der.
+        go v cst uni res (subst (λ (y : K). ⟦ v ⟧ y < 𝟙) (e 𝐗 ∙ Polynomial.aeval-X {R = k} R) small) der

@@ -1,0 +1,284 @@
+-- The other coordinates of the geodesic in Theorem 8 of the theory paper: its length, its latitude φ_g, and the length μ(φ_g) of the meridian
+-- between the equator and this latitude. Like Λ and ψ, they are primitives of analytic functions of ω.
+from crossings.Curves use cos_sq, cos_sq_pos, speed, speed_pos
+from crossings.Lengths use arc_length, meridian, has_deriv_arc, has_deriv_meridian
+from crossings.Root use root, root_differentiable, root_pos, slit_nonzero
+from crossings.Strip use Dom, R, R_slit, c, c_differentiable, w, w_differentiable, w_pos
+from crossings.Primitive use prim
+from crossings.Arc use arc_real, cos_at
+from crossings.Revolution use ω₀, cot, cot_pos, cot_sin, cot_unit, primitive_is, root_here, same_rates, speed_at
+from crossings.RealValues use primitive_analytic
+from crossings.Coordinate use strip
+from crossings.Formula use ContinuesInStrip
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero
+from mathlib.Algebra.GroupWithZero.Defs use mul_right_cancel₀
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Calculus.FDeriv.Defs use DifferentiableAt
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use ◌∘◌, （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use interval_integral-integral_same, ∫⟨◌⋯◌⟩
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt, ne_of_lt
+from mathlib.Prelude.Base use -◌, ap, ap₂, refl, sym, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Casts use push_cast
+from mathlib.SolverAdapter.Search.Analysis use continuity, differentiability
+from mathlib.SolverAdapter.Shut use marked
+from mathlib.Topology.Defs.Basic use Continuous
+mod Complex where
+  pub from mathlib.Analysis.Complex.Trigonometric.Complex use of_real-cos
+  pub from mathlib.Basic.Complex.Basic.Complex use of_real-mul
+mod Continuous where
+  pub from mathlib.Analysis.Real.Sqrt.Continuous use sqrt
+  pub from mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus.Continuous use integral-HasStrictDerivAt
+mod DifferentiableAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Inv.DifferentiableAt use div
+  pub from mathlib.Analysis.Calculus.FDeriv.Comp.DifferentiableAt use comp
+  pub from mathlib.Analysis.Calculus.FDeriv.Const.DifferentiableAt use const
+  pub from mathlib.Analysis.Calculus.FDeriv.Mul.DifferentiableAt use mul
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use const-sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Inv.HasDerivAt use div
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, div-const
+  pub from mathlib.Analysis.Calculus.Deriv.Pow.HasDerivAt use pow
+  pub from mathlib.Analysis.SpecialFunctions.Sqrt.HasDerivAt use sqrt
+mod HasStrictDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasStrictDerivAt use has_deriv_at
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin, sin-zero
+  pub from mathlib.Analysis.Real.Sqrt.Real use mul_self_sqrt, sqrt-pos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Arctan.Real use arctan, arctan-zero
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.ArctanDeriv.Real use HasDerivAt-arctan
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use cos-pos_of_mem-Ioo, pi-pos, sin-pos_of_pos_of_lt-pi
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv.Real use HasDerivAt-sin
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse.Real use arcsin, arcsin-zero, cos-arcsin
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.InverseDeriv.Real use HasDerivAt-arcsin
+mod Set where
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Ioo
+
+-- body
+-- The latitude φ_g(σ) of the geodesic, by tan β = (1 - f) tan φ with sin β = cos α₀ sin σ and 1 - f = √(1 - e²).
+unfoldable pub latitude : (e2 α₀ σ : ℝ) → ℝ
+latitude e2 α₀ σ = Real.arctan (Real.cos α₀ * Real.sin σ / √ (cos_sq α₀ σ) / √ (𝟙 - e2))
+
+arc_start : (a e2 α₀ : ℝ) → arc_length a e2 α₀ 𝟘 𝟘 ≡ 𝟘
+unfolding arc_length
+arc_start a e2 α₀ = ap (λ (y : ℝ). a * y) interval_integral-integral_same ∙ by_real tt (reify reals) tt
+
+meridian_start : (a e2 α₀ : ℝ) → meridian a e2 α₀ 𝟘 ≡ 𝟘
+unfolding meridian
+meridian_start a e2 α₀ = ap (λ (y : ℝ). a * y) interval_integral-integral_same ∙ by_real tt (reify reals) tt
+
+latitude_start : (e2 α₀ : ℝ) → latitude e2 α₀ 𝟘 ≡ 𝟘
+unfolding latitude
+latitude_start e2 α₀ =
+    let z : Real.cos α₀ * Real.sin 𝟘 / √ (cos_sq α₀ 𝟘) / √ (𝟙 - e2) ≡ 𝟘 =
+          ap (λ (y : ℝ). Real.cos α₀ * y / √ (cos_sq α₀ 𝟘) / √ (𝟙 - e2)) Real.sin-zero ∙ by_field (reify terms) tt in
+    ap Real.arctan z ∙ Real.arctan-zero
+
+mod _ {α₀ : ℝ} (hs : 𝟘 < Real.sin α₀) (hc : 𝟘 < Real.cos α₀) {e2 : ℝ} (he : e2 < 𝟙) where
+  -- The function 1/cos β of ω.
+  q : ℂ → ℂ
+  q v = root (R (cot α₀) v)
+
+  q_differentiable : (v : ℂ) → v ∈ Dom (cot α₀) e2 → DifferentiableAt ℂ q v
+  unfolding q R
+  q_differentiable v m =
+      DifferentiableAt.comp v {g = root} (root_differentiable _ (R_slit (cot α₀) e2 (cot_pos hs hc) he v m)) (search differentiability)
+
+  q_nonzero : (v : ℂ) → v ∈ Dom (cot α₀) e2 → q v ≢ 𝟘
+  unfolding q
+  q_nonzero v m e = by_real （ root_pos _ (R_slit (cot α₀) e2 (cot_pos hs hc) he v m) ， ap (λ (x : ℂ). x.re) e ） (reify reals) tt
+
+  w_nonzero : (v : ℂ) → v ∈ Dom (cot α₀) e2 → w (cot α₀) e2 v ≢ 𝟘
+  w_nonzero v m e = by_real （ w_pos (cot α₀) e2 (cot_pos hs hc) he v m ， ap (λ (x : ℂ). x.re) e ） (reify reals) tt
+
+  s_nonzero : ↑ℂ (Real.sin α₀) ≢ 𝟘
+  s_nonzero e = by_real （ hs ， ap (λ (x : ℂ). x.re) e ） (reify reals) tt
+
+  -- The rates of the three coordinates with respect to ω. The number a is the equatorial semi-axis.
+  g₁ : ℝ → ℂ → ℂ
+  g₁ a v = ↑ℂ a * w (cot α₀) e2 v / (↑ℂ (Real.sin α₀) * (q v * q v))
+
+  g₂ : ℝ → ℂ → ℂ
+  g₂ a v = ↑ℂ a * ↑ℂ (cot α₀) * c (cot α₀) v * w (cot α₀) e2 v / q v
+
+  g₃ : ℂ → ℂ
+  g₃ v = ↑ℂ (√ (𝟙 - e2)) * ↑ℂ (cot α₀) * c (cot α₀) v / (q v * (w (cot α₀) e2 v * w (cot α₀) e2 v))
+
+  d₁ : (a : ℝ) (v : ℂ) → v ∈ Dom (cot α₀) e2 → DifferentiableAt ℂ (g₁ a) v
+  unfolding g₁
+  d₁ a v m =
+      let k = q_differentiable v m in
+      let n = q_nonzero v m in
+      DifferentiableAt.div (DifferentiableAt.mul (DifferentiableAt.const (↑ℂ a)) (w_differentiable (cot α₀) e2 (cot_pos hs hc) he v m))
+        (DifferentiableAt.mul (DifferentiableAt.const (↑ℂ (Real.sin α₀))) (DifferentiableAt.mul k k)) (mul-ne-zero s_nonzero (mul-ne-zero n n))
+
+  d₂ : (a : ℝ) (v : ℂ) → v ∈ Dom (cot α₀) e2 → DifferentiableAt ℂ (g₂ a) v
+  unfolding g₂
+  d₂ a v m =
+      DifferentiableAt.div
+        (DifferentiableAt.mul (DifferentiableAt.mul (DifferentiableAt.const (↑ℂ a * ↑ℂ (cot α₀))) (c_differentiable (cot α₀) e2 (cot_pos hs hc) he v m))
+          (w_differentiable (cot α₀) e2 (cot_pos hs hc) he v m))
+        (q_differentiable v m) (q_nonzero v m)
+
+  d₃ : (v : ℂ) → v ∈ Dom (cot α₀) e2 → DifferentiableAt ℂ g₃ v
+  unfolding g₃
+  d₃ v m =
+      let k = w_differentiable (cot α₀) e2 (cot_pos hs hc) he v m in
+      let n = w_nonzero v m in
+      DifferentiableAt.div
+        (DifferentiableAt.mul (DifferentiableAt.const (↑ℂ (√ (𝟙 - e2)) * ↑ℂ (cot α₀))) (c_differentiable (cot α₀) e2 (cot_pos hs hc) he v m))
+        (DifferentiableAt.mul (q_differentiable v m) (DifferentiableAt.mul k k)) (mul-ne-zero (q_nonzero v m) (mul-ne-zero n n))
+
+  -- The values on the geodesic.
+  mod _ (x : ℝ) where
+    C0 : 𝟘 < √ (cos_sq α₀ x)
+    C0 = Real.sqrt-pos.1 (cos_sq_pos he (ne_of_gt hs) x)
+
+    cast_ne : {y : ℝ} → 𝟘 < y → ↑ℂ y ≢ 𝟘
+    cast_ne h e = by_real （ h ， ap (λ (v : ℂ). v.re) e ） (reify reals) tt
+
+    cos_split : ↑ℂ (cos_sq α₀ x) ≡ ↑ℂ (√ (cos_sq α₀ x)) * ↑ℂ (√ (cos_sq α₀ x))
+    cos_split = ap ↑ℂ◌ (sym (Real.mul_self_sqrt (le_of_lt (cos_sq_pos he (ne_of_gt hs) x)))) ∙ Complex.of_real-mul _ _
+
+    cos_here : c (cot α₀) (ω₀ hs hc (↑ℂ x)) ≡ ↑ℂ (Real.cos x)
+    cos_here = cos_at (cot α₀) (cot_pos hs hc) (Real.sin α₀) hs (cot_unit hs hc) (↑ℂ x) (arc_real (cot α₀) (cot_pos hs hc) x) ∙ sym (Complex.of_real-cos x)
+
+    q_here : q (ω₀ hs hc (↑ℂ x)) ≡ 𝟙 / ↑ℂ (√ (cos_sq α₀ x))
+    unfolding q
+    q_here = root_here hs hc he x
+
+    at₁ : (a : ℝ) → g₁ a (ω₀ hs hc (↑ℂ x)) * (↑ℂ (Real.sin α₀) / ↑ℂ (cos_sq α₀ x)) ≡ ↑ℂ (a * speed e2 α₀ x)
+    unfolding g₁
+    at₁ a =
+        let A = ↑ℂ a in let W = ↑ℂ (speed e2 α₀ x) in let S = ↑ℂ (Real.sin α₀) in let D = ↑ℂ (√ (cos_sq α₀ x)) in
+        let e : A * W / (S * (𝟙 / D * (𝟙 / D))) * (S / (D * D)) ≡ A * W =
+              field_simp (in_field ℂ ⨾ s_nonzero ⨾ cast_ne C0) (reify terms) found tt in
+        ap₂ (λ (u t : ℂ). A * u / (S * (t * t)) * (S / ↑ℂ (cos_sq α₀ x))) (speed_at hs hc he x) q_here
+          ∙ ap (λ (t : ℂ). A * W / (S * (𝟙 / D * (𝟙 / D))) * (S / t)) cos_split ∙ e ∙ sym (Complex.of_real-mul _ _)
+
+    at₂ : (a : ℝ) → g₂ a (ω₀ hs hc (↑ℂ x)) * (↑ℂ (Real.sin α₀) / ↑ℂ (cos_sq α₀ x))
+        ≡ ↑ℂ (a * (speed e2 α₀ x * (Real.cos α₀ * Real.cos x / √ (cos_sq α₀ x))))
+    unfolding g₂
+    at₂ a =
+        let A = ↑ℂ a in let K = ↑ℂ (cot α₀) in let X = ↑ℂ (Real.cos x) in
+        let W = ↑ℂ (speed e2 α₀ x) in let S = ↑ℂ (Real.sin α₀) in let D = ↑ℂ (√ (cos_sq α₀ x)) in
+        let e : A * K * X * W / (𝟙 / D) * (S / (D * D)) ≡ A * (W * (K * S * X / D)) = field_simp (in_field ℂ ⨾ cast_ne C0) (reify terms) found tt in
+        let f : A * (W * (K * S * X / D)) ≡ ↑ℂ (a * (speed e2 α₀ x * (cot α₀ * Real.sin α₀ * Real.cos x / √ (cos_sq α₀ x)))) = marked (simp push_cast refl) in
+        ap₂ (λ (u t : ℂ). A * K * u * t / q (ω₀ hs hc (↑ℂ x)) * (S / ↑ℂ (cos_sq α₀ x))) cos_here (speed_at hs hc he x)
+          ∙ ap₂ (λ (u t : ℂ). A * K * X * W / u * (S / t)) q_here cos_split ∙ e ∙ f
+          ∙ ap (λ (y : ℝ). ↑ℂ (a * (speed e2 α₀ x * (y * Real.cos x / √ (cos_sq α₀ x))))) (cot_sin hs hc)
+
+    at₃ : g₃ (ω₀ hs hc (↑ℂ x)) * (↑ℂ (Real.sin α₀) / ↑ℂ (cos_sq α₀ x))
+        ≡ ↑ℂ (√ (𝟙 - e2) * (Real.cos α₀ * Real.cos x) / (√ (cos_sq α₀ x) * (speed e2 α₀ x * speed e2 α₀ x)))
+    unfolding g₃
+    at₃ =
+        let B = ↑ℂ (√ (𝟙 - e2)) in let K = ↑ℂ (cot α₀) in let X = ↑ℂ (Real.cos x) in
+        let W = ↑ℂ (speed e2 α₀ x) in let S = ↑ℂ (Real.sin α₀) in let D = ↑ℂ (√ (cos_sq α₀ x)) in
+        let e : B * K * X / (𝟙 / D * (W * W)) * (S / (D * D)) ≡ B * (K * S * X) / (D * (W * W)) =
+              field_simp (in_field ℂ ⨾ cast_ne C0 ⨾ cast_ne (speed_pos he (ne_of_gt hs) x)) (reify terms) found tt in
+        let f : B * (K * S * X) / (D * (W * W))
+              ≡ ↑ℂ (√ (𝟙 - e2) * (cot α₀ * Real.sin α₀ * Real.cos x) / (√ (cos_sq α₀ x) * (speed e2 α₀ x * speed e2 α₀ x))) = marked (simp push_cast refl) in
+        ap₂ (λ (u t : ℂ). B * K * u / (q (ω₀ hs hc (↑ℂ x)) * (t * t)) * (S / ↑ℂ (cos_sq α₀ x))) cos_here (speed_at hs hc he x)
+          ∙ ap₂ (λ (u t : ℂ). B * K * X / (u * (W * W)) * (S / t)) q_here cos_split ∙ e ∙ f
+          ∙ ap (λ (y : ℝ). ↑ℂ (√ (𝟙 - e2) * (y * Real.cos x) / (√ (cos_sq α₀ x) * (speed e2 α₀ x * speed e2 α₀ x)))) (cot_sin hs hc)
+
+-- The rate of the latitude.
+latitude_algebra : (S S' C b V e2 : ℝ) → 𝟘 < C → 𝟘 < b → 𝟘 < V → C * C ≡ 𝟙 - S ^ₙ 2 → b * b ≡ 𝟙 - e2 → V * V ≡ 𝟙 - e2 * (C * C)
+    → 𝟙 / (𝟙 + (S / C / b) ^ₙ 2) * ((S' * C - S * (- (# 2 * S * S') / (# 2 * C))) / C ^ₙ 2 / b) ≡ b * S' / (C * (V * V))
+latitude_algebra S S' C b V e2 C0 b0 V0 hC hb hV =
+    let X = S / C / b in
+    let M = (S' * C - S * (- (# 2 * S * S') / (# 2 * C))) / C ^ₙ 2 / b in
+    let nz = in_field ℝ ⨾ ne_of_gt C0 ⨾ ne_of_gt b0 in
+    let x : X * (C * b) ≡ S = field_simp nz (reify terms) found tt in
+    let p : (𝟙 + X ^ₙ 2) * (C * C * (b * b)) ≡ V * V =
+          by_real （ ap (λ (y : ℝ). y ^ₙ 2) x ， hC ， hV ， ap (λ (y : ℝ). C * C * y) hb ） (reify reals) tt in
+    let m : M * (C * C * C * b) ≡ S' * (C * C + S ^ₙ 2) = field_simp nz (reify terms) found tt in
+    let m' : M * (C * C * C * b) ≡ S' = m ∙ by_real (ap (λ (y : ℝ). S' * y) hC) (reify reals) tt in
+    let P0 : 𝟘 < 𝟙 + X ^ₙ 2 = by_real (square X) (reify reals) tt in
+    let y = 𝟙 / (𝟙 + X ^ₙ 2) in
+    let hy : y * (𝟙 + X ^ₙ 2) ≡ 𝟙 = field_simp (in_field ℝ ⨾ ne_of_gt P0) (reify terms) found tt in
+    let D0 : 𝟘 < C * (V * V) = by_real (C0 ✕ (V0 ✕ V0)) (reify reals) tt in
+    let r : b * S' / (C * (V * V)) * (C * (V * V)) ≡ b * S' = field_simp (in_field ℝ ⨾ ne_of_gt C0 ⨾ ne_of_gt V0) (reify terms) found tt in
+    let l : y * M * (C * (V * V)) ≡ b * S' =
+          ap (λ (z : ℝ). y * M * (C * z)) (sym p) ∙ ring_using (in_ring ℝ ⨾ hy ⨾ m') (reify terms) found tt in
+    mul_right_cancel₀ (ne_of_gt D0) (l ∙ sym r)
+
+mod _ {α₀ : ℝ} (hs : 𝟘 < Real.sin α₀) {e2 : ℝ} (he : e2 < 𝟙) where
+  pub has_deriv_latitude : (x : ℝ) → HasDerivAt (latitude e2 α₀)
+      (√ (𝟙 - e2) * (Real.cos α₀ * Real.cos x) / (√ (cos_sq α₀ x) * (speed e2 α₀ x * speed e2 α₀ x))) x
+  unfolding latitude cos_sq speed
+  has_deriv_latitude x =
+      let S = Real.cos α₀ * Real.sin x in
+      let c0 : 𝟘 < 𝟙 - S ^ₙ 2 = cos_sq_pos he (ne_of_gt hs) x in
+      let b1 : 𝟘 < 𝟙 - e2 = by_real he (reify reals) tt in
+      let C0 : 𝟘 < √ (𝟙 - S ^ₙ 2) = Real.sqrt-pos.1 c0 in
+      let b0 : 𝟘 < √ (𝟙 - e2) = Real.sqrt-pos.1 b1 in
+      let V0 = speed_pos he (ne_of_gt hs) x in
+      let dS : HasDerivAt (λ (y : ℝ). Real.cos α₀ * Real.sin y) (Real.cos α₀ * Real.cos x) x = HasDerivAt.const-mul (Real.cos α₀) (Real.HasDerivAt-sin x) in
+      let dc : HasDerivAt (λ (y : ℝ). 𝟙 - (Real.cos α₀ * Real.sin y) ^ₙ 2) (- (# 2 * S * (Real.cos α₀ * Real.cos x))) x =
+            HasDerivAt.congr_deriv (HasDerivAt.const-sub 𝟙 (HasDerivAt.pow dS 2)) (by_real tt (reify reals) tt) in
+      let dC = HasDerivAt.sqrt dc (ne_of_gt c0) in
+      let dX = HasDerivAt.div-const (HasDerivAt.div dS dC (ne_of_gt C0)) (√ (𝟙 - e2)) in
+      HasDerivAt.congr_deriv (HasDerivAt.comp x (Real.HasDerivAt-arctan _) dX)
+        (latitude_algebra S (Real.cos α₀ * Real.cos x) (√ (𝟙 - S ^ₙ 2)) (√ (𝟙 - e2)) (speed e2 α₀ x) e2 C0 b0 V0
+          (Real.mul_self_sqrt (le_of_lt c0)) (Real.mul_self_sqrt (le_of_lt b1))
+          (Real.mul_self_sqrt (le_of_lt (Real.sqrt-pos.0 V0)) ∙ ap (λ (y : ℝ). 𝟙 - e2 * y) (sym (Real.mul_self_sqrt (le_of_lt c0)))))
+
+-- The length of the geodesic from its node, its latitude, and the length of the meridian between the equator and this latitude have analytic
+-- continuations to the domain of Theorem 7.
+pub other_coordinates : (a e2 α₀ : ℝ) → e2 < 𝟙 → 𝟘 < α₀ → α₀ < π / # 2
+    → (∃ λ (F : ℂ → ℂ). ContinuesInStrip e2 α₀ F (arc_length a e2 α₀ 𝟘))
+      × (∃ λ (F : ℂ → ℂ). ContinuesInStrip e2 α₀ F (latitude e2 α₀))
+      × (∃ λ (F : ℂ → ℂ). ContinuesInStrip e2 α₀ F (meridian a e2 α₀))
+other_coordinates a e2 α₀ e1 a0 a1 =
+    let s = Real.sin-pos_of_pos_of_lt-pi a0 (by_real （ a1 ， Real.pi-pos ） (reify reals) tt) in
+    let c = Real.cos-pos_of_mem-Ioo (Set.mem-Ioo.1 (by_real （ a0 ， Real.pi-pos ） (reify reals) tt, a1)) in
+    let all : (g : ℂ → ℂ) → ((v : ℂ) → v ∈ Dom (cot α₀) e2 → DifferentiableAt ℂ g v) → (Z : ℝ → ℝ)
+          → ((x : ℝ) → prim g (ω₀ s c (↑ℂ x)) ≡ ↑ℂ (Z x)) → ∃ λ (F : ℂ → ℂ). ContinuesInStrip e2 α₀ F Z = λ g d Z h.
+          ∣ (prim g ∘ ω₀ s c, (λ σ u m. primitive_analytic s c e1 g d σ (strip s c e1 σ u m.0.0 m.0.1 m.1 m.2 m.3), λ x _ _. h x)) ∣₁ in
+    (all (g₁ s c e1 a) (d₁ s c e1 a) _ (primitive_is s c e1 (g₁ s c e1 a) (d₁ s c e1 a) (arc_length a e2 α₀ 𝟘) _
+        (has_deriv_arc e1 (ne_of_gt s) 𝟘) (arc_start a e2 α₀) (λ x. at₁ s c e1 x a)),
+      all (g₃ s c e1) (d₃ s c e1) _ (primitive_is s c e1 (g₃ s c e1) (d₃ s c e1) (latitude e2 α₀) _
+        (has_deriv_latitude s e1) (latitude_start e2 α₀) (at₃ s c e1)),
+      all (g₂ s c e1 a) (d₂ s c e1 a) _ (primitive_is s c e1 (g₂ s c e1 a) (d₂ s c e1 a) (meridian a e2 α₀) _
+        (has_deriv_meridian e1 (ne_of_gt s)) (meridian_start a e2 α₀) (λ x. at₂ s c e1 x a)))
+
+-- The length of the meridian is the usual integral over the reduced latitude β, where sin β = cos α₀ sin σ.
+pub meridian_is : (a e2 α₀ σ : ℝ) → e2 < 𝟙 → 𝟘 < α₀ → α₀ < π / # 2
+    → meridian a e2 α₀ σ ≡ a * ∫⟨ 𝟘 ⋯ Real.arcsin (Real.cos α₀ * Real.sin σ) ⟩ (λ (b : ℝ). √ (𝟙 - e2 * Real.cos b ^ₙ 2))
+unfolding cos_sq speed
+meridian_is a e2 α₀ σ he a0 a1 =
+    let s = Real.sin-pos_of_pos_of_lt-pi a0 (by_real （ a1 ， Real.pi-pos ） (reify reals) tt) in
+    let f : ℝ → ℝ = λ b. √ (𝟙 - e2 * Real.cos b ^ₙ 2) in
+    let cf : Continuous f = Continuous.sqrt (search continuity) in
+    let S : ℝ → ℝ = λ x. Real.cos α₀ * Real.sin x in
+    let d : (x : ℝ) → HasDerivAt (λ (y : ℝ). a * ∫⟨ 𝟘 ⋯ Real.arcsin (S y) ⟩ f) (a * (speed e2 α₀ x * (Real.cos α₀ * Real.cos x / √ (cos_sq α₀ x)))) x = λ x.
+          let q : 𝟘 < 𝟙 - S x ^ₙ 2 = cos_sq_pos he (ne_of_gt s) x in
+          let l : - 𝟙 < S x = by_real （ q ， square (S x) ） (reify reals) tt in
+          let m : S x < 𝟙 = by_real （ q ， square (S x) ） (reify reals) tt in
+          let dS : HasDerivAt S (Real.cos α₀ * Real.cos x) x = HasDerivAt.const-mul (Real.cos α₀) (Real.HasDerivAt-sin x) in
+          let dA = HasDerivAt.comp x (Real.HasDerivAt-arcsin (ne_of_gt l) (ne_of_lt m)) dS in
+          let dI = HasDerivAt.comp x (HasStrictDerivAt.has_deriv_at (Continuous.integral-HasStrictDerivAt cf 𝟘 (Real.arcsin (S x)))) dA in
+          let e : Real.cos (Real.arcsin (S x)) ^ₙ 2 ≡ 𝟙 - S x ^ₙ 2 =
+                ap (λ (y : ℝ). y ^ₙ 2) (Real.cos-arcsin (S x)) ∙ by_real (Real.mul_self_sqrt (le_of_lt q)) (reify reals) tt in
+          let K = Real.cos α₀ * Real.cos x in
+          let D = √ (𝟙 - S x ^ₙ 2) in
+          let V = √ (𝟙 - e2 * (𝟙 - S x ^ₙ 2)) in
+          let k : a * (V * (𝟙 / D * K)) ≡ a * (V * (K / D)) = by_field (reify terms) tt in
+          HasDerivAt.congr_deriv (HasDerivAt.const-mul a dI) (ap (λ (y : ℝ). a * (√ (𝟙 - e2 * y) * (𝟙 / D * K))) e ∙ k) in
+    let z : S 𝟘 ≡ 𝟘 = ap (λ (y : ℝ). Real.cos α₀ * y) Real.sin-zero ∙ by_real tt (reify reals) tt in
+    let start : a * ∫⟨ 𝟘 ⋯ Real.arcsin (S 𝟘) ⟩ f ≡ 𝟘 =
+          ap (λ (y : ℝ). a * ∫⟨ 𝟘 ⋯ y ⟩ f) (ap Real.arcsin z ∙ Real.arcsin-zero) ∙ ap (λ (y : ℝ). a * y) interval_integral-integral_same ∙ by_real tt (reify reals) tt in
+    same_rates (meridian a e2 α₀) (λ y. a * ∫⟨ 𝟘 ⋯ Real.arcsin (S y) ⟩ f) _ (has_deriv_meridian he (ne_of_gt s)) d (meridian_start a e2 α₀ ∙ sym start) σ

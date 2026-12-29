@@ -1,0 +1,53 @@
+-- Points of the surface are determined by the rates at which nearby loops reach the poles: the condition Rigid holds.
+unfoldable from crossings.Assembled use geom
+from crossings.Blocks use Rigid
+from crossings.Chart use Curve
+from crossings.Choices use PoleDiscs, ZeroDiscs
+from crossings.Compass use Four
+from crossings.Fourpoints use height, pole_square
+unfoldable from crossings.Fourpoints use pole
+from crossings.Infinity use Infinity
+from crossings.Model use Shape
+from crossings.Modulus use modulus_le
+from crossings.Rotation use equal_motions
+from crossings.Sections use sol_inside, sol_less, sol_start
+from crossings.Solutions use section_at
+unfoldable from crossings.Solutions use Solution
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Analysis.Normed.Group.Basic use norm-zero
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_antisymm
+from mathlib.Prelude.Base use -◌, Bool, min, obtain, obtain₂, sym, ◌*◌, ◌-◌, ◌/◌, ◌<◌, ◌∙◌, ◌≡◌, 𝟘
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, terms
+from std.Path use subst₂
+
+-- body
+mod _ (M : Shape) (Z : ZeroDiscs M) (D : PoleDiscs M) (I : Infinity M) (w₀ : ℂ) (cw : Curve M (𝟘, w₀)) where
+  pub rigid : Rigid (geom M Z D I w₀ cw)
+  unfolding geom
+  rigid R mR shut flow deep y y' my my' r =
+      let instance im = mR in
+      let O : Four = (Bool.true, Bool.true) in
+      let j = (pole M O).0 in
+      let hj : j * j ≡ ↑ℂ (- (height M * height M)) = pole_square M O in
+      let hj' : - j * - j ≡ ↑ℂ (- (height M * height M)) = (let q : - j * - j ≡ j * j = by_ring (reify terms) tt in q) ∙ hj in
+      let below = modulus_le M D j hj hj' R shut flow deep in
+      let above = modulus_le M D j hj hj' (λ p p'. R p' p)
+            (λ y y' m m' n. obtain (shut y' y m' m n) λ δ h. ∣ (δ, (h.0, λ z z' k k' c c'. h.1 z' z k' k c' c)) ∣₁)
+            (λ f g ε p p' h k F G. flow g f ε p' p h k G F)
+            (λ P. obtain (deep P) λ K h. ∣ (K, (h.0, λ x x0 xl y m. let k = h.1 x x0 xl y m in (k.1, k.0))) ∣₁) in
+      obtain₂ (section_at M y my) λ ε₁ f F. obtain₂ (section_at M y' my') λ ε₂ g G.
+        let ε' = min ε₁ ε₂ in
+        let e0 : 𝟘 < ε' = by_real （ F.0 ， G.0 ） (reify reals) tt in
+        let F' : Solution M f ε' y = sol_less M F.1 (by_real tt (reify reals) tt) in let G' : Solution M g ε' y' = sol_less M G.1 (by_real tt (reify reals) tt) in
+        let related : (h : ℂ) → ‖ h ‖ < ε' / # 16 → R (f h) (g h) = λ h l.
+              flow f g ε' y y' 𝟘 h F' G' (by_real （ norm-zero {E = ℂ} ， e0 ） (reify reals) tt) (by_real （ l ， e0 ） (reify reals) tt) (subst₂ R (sym (sol_start M F')) (sym (sol_start M G')) r) in
+        let F'' : Solution M f (ε' / # 16) y = sol_less M F' (by_real e0 (reify reals) tt) in let G'' : Solution M g (ε' / # 16) y' = sol_less M G' (by_real e0 (reify reals) tt) in
+        equal_motions M j hj f g (ε' / # 16) y y' (by_real e0 (reify reals) tt) F'' G''
+          (λ h l. le_antisymm (below (f h) (g h) (sol_inside M F'' l) (sol_inside M G'' l) (related h l)) (above (g h) (f h) (sol_inside M G'' l) (sol_inside M F'' l) (related h l)))

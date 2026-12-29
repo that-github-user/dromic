@@ -1,0 +1,88 @@
+-- The explicit solution of the approximate equation: z⁴ + 2 z³ + (1 - x² - y²) z² - 2 y² z - y² = 0 with x = λ̂ / ϖ and y = (1 - ε β²) g / ϖ gives h = λ̂ z / ((1 - ε β²) (1 + z)).
+unfoldable from crossings.Astroid use approx, varpi
+from crossings.Bracket use p_low, varpi_pos
+from crossings.Chord use root_le
+from crossings.Latitudes use Latitudes
+from crossings.Reduction use eps
+unfoldable from crossings.Saucer use gee, rho
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Defs use mul-inv_cancel₀, mul_left_cancel₀
+from mathlib.Algebra.Order.GroupWithZero.Basic use mul-pos
+from mathlib.Algebra.Order.GroupWithZero.Defs use le_of_mul-le-mul_left
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use lt-or-ge
+from mathlib.Order.Defs.PartialOrder use le_antisymm, le_of_eq, le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, or_elim, sym, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌⁻¹, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use ◌✕◌
+mod Real where
+  pub from mathlib.Analysis.Real.Sqrt.Real use mul_self_sqrt, sqrt-pos
+
+-- body
+-- With p for 1 - ε β² and w for ϖ the equation is multiplied by w².
+abbrev pub Quartic : ℝ → ℝ → ℝ → ℝ → ℝ → Type 0
+Quartic p w g l z = w * w * (z * z * z * z + # 2 * (z * z * z) + z * z) - (l * l + p * p * (g * g)) * (z * z) - # 2 * (p * p * (g * g)) * z - p * p * (g * g) ≡ 𝟘
+
+unfoldable pub center : ℝ → ℝ → ℝ → ℝ
+center p l z = l * z * (p * (𝟙 + z)) ⁻¹
+
+mod _ {f : ℝ} (f0 : 𝟘 < f) (f1 : f ≤ 𝟙 / # 290) (R : Latitudes) (small : R.β < 𝟙) {l z : ℝ} (l0 : 𝟘 < l) (z0 : 𝟘 < z) (root : Quartic (𝟙 - eps f * (R.β * R.β)) (varpi f0 f1 R) (gee R) l z) where
+  abbrev p : ℝ
+  p = 𝟙 - eps f * (R.β * R.β)
+
+  abbrev w : ℝ
+  w = varpi f0 f1 R
+
+  p0 : 𝟘 < p
+  p0 = by_real (p_low f0 f1 R small) (reify reals) tt
+
+  w0 : 𝟘 < w
+  w0 = varpi_pos f0 f1 R small
+
+  abbrev k : ℝ
+  k = center (𝟙 - eps f * (R.β * R.β)) l z
+
+  z1 : 𝟘 < 𝟙 + z
+  z1 = by_real z0 (reify reals) tt
+
+  -- p (1 + z) k = l z
+  k_is : p * (𝟙 + z) * k ≡ l * z
+  unfolding center
+  k_is = by_real (ap (λ (r : ℝ). l * z * r) (mul-inv_cancel₀ (ne_of_gt (mul-pos p0 z1)))) (reify reals) tt
+
+  pub center_pos : 𝟘 < center (𝟙 - eps f * (R.β * R.β)) l z
+  center_pos =
+      or_elim (lt-or-ge 𝟘 k) (λ q. q) λ q.
+        by_real （ k_is ， l0 ✕ z0 ， le_of_lt (mul-pos p0 z1) ✕ (let r : 𝟘 ≤ - k = by_real q (reify reals) tt in r) ） (reify reals) tt
+
+  under : 𝟘 < k * k + gee R * gee R
+  under = by_real （ center_pos ✕ center_pos ， (let q : 𝟘 ≤ gee R * gee R = by_real tt (reify reals) tt in q) ） (reify reals) tt
+
+  ρ0 : 𝟘 < rho R k
+  unfolding rho
+  ρ0 = Real.sqrt-pos.1 under
+
+  ρρ : rho R k * rho R k ≡ k * k + gee R * gee R
+  unfolding rho
+  ρρ = Real.mul_self_sqrt (le_of_lt under)
+
+  -- p ρ(k) = ϖ z
+  pub radius : p * rho R k ≡ w * z
+  radius =
+      -- (1 + z)² (p² ρ² - ϖ² z²) = 0
+      let e1 : (𝟙 + z) * (𝟙 + z) * (p * rho R k * (p * rho R k)) ≡ (𝟙 + z) * (𝟙 + z) * (w * z * (w * z)) =
+            by_real （ ap (λ (r : ℝ). (𝟙 + z) * (𝟙 + z) * (p * p) * r) ρρ ， ap₂ (λ (x y : ℝ). x * y) k_is k_is ， root ） (reify reals) tt in
+      let zz : 𝟘 < (𝟙 + z) * (𝟙 + z) = mul-pos z1 z1 in
+      let a0 : 𝟘 ≤ p * rho R k = le_of_lt (mul-pos p0 ρ0) in let b0 : 𝟘 ≤ w * z = le_of_lt (mul-pos w0 z0) in
+      le_antisymm (root_le (p * rho R k) (w * z) b0 (le_of_mul-le-mul_left (le_of_eq e1) zz)) (root_le (w * z) (p * rho R k) a0 (le_of_mul-le-mul_left (le_of_eq (sym e1)) zz))
+
+  -- The center solves the approximate equation.
+  pub solves : approx f0 f1 R (center (𝟙 - eps f * (R.β * R.β)) l z) ≡ l
+  unfolding approx
+  solves =
+      let u = (rho R k) ⁻¹ in
+      let ρu : rho R k * u ≡ 𝟙 = mul-inv_cancel₀ (ne_of_gt ρ0) in
+      mul_left_cancel₀ {a = z} (ne_of_gt z0) (by_real （ k_is ， ap (λ (r : ℝ). r * (k * u)) radius ， ap (λ (r : ℝ). p * k * r) ρu ） (reify reals) tt)

@@ -1,0 +1,214 @@
+-- In the large field K, a solution that is algebraic over the constants and c agrees with c.
+from crossings.Places use product
+from crossings.Coincide use Solution
+from crossings.Ratio use Good
+from crossings.Agree use agree
+from crossings.Flow use act, act_C
+from crossings.Constants use consts, in_consts, of_consts, value, zero_char, over, over_apply, closed_constants
+from crossings.Derive use derivation, derivation_apply
+from crossings.Image use good_map, image
+from crossings.Transfer use transfer
+from mathlib.Algebra.Algebra.Defs use Algebra, algebra_map
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.CharZero.Defs use CharZero
+from mathlib.Algebra.Field.Defs use Field
+from mathlib.Algebra.Group.Hom.Defs use map-one, map-zero
+from mathlib.Algebra.Group.Monoid use add-zero, mul-one
+from mathlib.Algebra.Polynomial.Basic use ◌[X], 𝐂◌, 𝐗
+from mathlib.Algebra.Ring.Hom.Defs use ◌→+*◌
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Core.Prelude use infer_instance, （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.FieldTheory.IsAlgClosed.Basic use IsAlgClosed
+from mathlib.Instances.Ring use all_rings
+from mathlib.Prelude.Base use Coded, Mere, ap, by_em, refl, subst, sym, ↥◌, ◌*◌, ◌+◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ⟦◌⟧, 𝟘, 𝟙
+from mathlib.RingTheory.Algebraic.Basic use is_algebraic-algebra_map
+from mathlib.RingTheory.Algebraic.Defs use IsAlgebraic
+from mathlib.RingTheory.Derivation.Basic use Derivation
+from mathlib.RingTheory.PowerSeries.Basic use ◌⟦X⟧
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌⨾◌
+mod AlgHom where
+  pub from mathlib.Algebra.Algebra.Hom.AlgHom use coe-to_ring_hom
+mod Injective where
+  pub from mathlib.Core.Data.Function.Injective use fold, «unfold»
+mod IsAlgebraic where
+  pub from mathlib.RingTheory.Algebraic.Basic.IsAlgebraic use RingHom-of_comp-eq, inv
+  pub from mathlib.RingTheory.Algebraic.Integral.IsAlgebraic use add, mul
+mod Polynomial where
+  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use aeval, aeval-C, aeval-X, aeval·
+  pub from mathlib.Algebra.Polynomial.Eval.Coeff.Polynomial use map-Injective
+  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use coe-map_ring_hom, map, map-C, map-X, map_ring_hom
+  pub from mathlib.Algebra.Polynomial.Monomial.Polynomial use RingHom-ext
+mod PowerSeries where
+  pub from mathlib.RingTheory.PowerSeries.Basic.PowerSeries use C, C·
+mod RingHom where
+  pub from mathlib.Algebra.Algebra.Defs.RingHom use algebra_map-to_algebra, to_algebra
+  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use coe-coe, comp, comp_apply
+  pub from mathlib.Algebra.Ring.Subsemiring.Basic.RingHom use cod_restrict, cod_restrict_apply
+  pub from mathlib.RingTheory.SimpleRing.Basic.RingHom use injective
+mod RingHomClass where
+  pub from mathlib.Algebra.Ring.Hom.Defs.RingHomClass use to_ring_hom
+
+-- body
+mod _ {ℓ} {C L K : Type ℓ} ⦃cC : Coded C⦄ ⦃cL : Coded L⦄ ⦃cK : Coded K⦄ ⦃fC : Field C⦄ ⦃fL : Field L⦄ ⦃fK : Field K⦄ ⦃aL : Algebra C L⦄ ⦃zC : CharZero C⦄ ⦃zL : CharZero L⦄ ⦃zK : CharZero K⦄
+    (e : L → L) (add : (y z : L) → e (y + z) ≡ e y + e z) (mul : (y z : L) → e (y * z) ≡ y * e z + z * e y) (kill : (a : C) → e (⟦ algebra_map C L ⟧ a) ≡ 𝟘)
+    (ι : L ⟦X⟧ →+* K) (E : K → K) (E_add : (x y : K) → E (x + y) ≡ E x + E y) (E_mul : (x y : K) → E (x * y) ≡ x * E y + y * E x)
+    (E_ι : (f : L ⟦X⟧) → E (⟦ ι ⟧ f) ≡ ⟦ ι ⟧ (act (derivation e add mul kill) f))
+    (c : L) (one : e c ≡ 𝟙)
+    (alg : (a : L) → IsAlgebraic ((↥ (consts e add mul)) [X]) ⦃algRA = RingHom.to_algebra (RingHomClass.to_ring_hom (Polynomial.aeval {R = ↥ (consts e add mul)} c))⦄ a) where
+  abbrev pub k₀ : Type ℓ
+  k₀ = ↥ (consts e add mul)
+
+  abbrev pub k : Type ℓ
+  k = ↥ (consts E E_add E_mul)
+
+  pub j : L →+* K
+  j = RingHom.comp ι (PowerSeries.C {R = L})
+
+  pub j_apply : (a : L) → ⟦ j ⟧ a ≡ ⟦ ι ⟧ (PowerSeries.C· a)
+  unfolding j
+  j_apply a = RingHom.comp_apply ι (PowerSeries.C {R = L}) a
+
+  pub E_j : (a : L) → E (⟦ j ⟧ a) ≡ ⟦ j ⟧ (e a)
+  E_j a =
+      ap E (j_apply a) ∙ E_ι (PowerSeries.C· a) ∙ ap ⟦ ι ⟧ (act_C (derivation e add mul kill) a ∙ ap (λ (x : L). PowerSeries.C· x) (derivation_apply e add mul kill a)) ∙ sym (j_apply (e a))
+
+  pub w : K
+  w = ⟦ j ⟧ c
+
+  pub w_is : w ≡ ⟦ j ⟧ c
+  unfolding w
+  w_is = refl
+
+  pub E_w : E w ≡ 𝟙
+  unfolding w
+  E_w = E_j c ∙ ap ⟦ j ⟧ one ∙ map-one j
+
+  pub through_w : Algebra (k [X]) K
+  through_w = RingHom.to_algebra (RingHomClass.to_ring_hom (Polynomial.aeval {R = k} w))
+
+  at_w : (P : k [X]) → ⟦ algebra_map (k [X]) K ⦃i = through_w⦄ ⟧ P ≡ Polynomial.aeval· {R = k} w P
+  unfolding through_w
+  at_w P =
+      ap (λ (q : k [X] →+* K). ⟦ q ⟧ P) (RingHom.algebra_map-to_algebra (RingHomClass.to_ring_hom (Polynomial.aeval {R = k} w)))
+      ∙ ap (λ (g : k [X] → K). g P) (AlgHom.coe-to_ring_hom (Polynomial.aeval {R = k} w))
+
+  -- M x: the element x is algebraic over k[w].
+  pub M : K → Type 0
+  M x = IsAlgebraic (k [X]) ⦃algRA = through_w⦄ x
+
+  pub m_const : (x : K) → E x ≡ 𝟘 → M x
+  unfolding M
+  m_const x h =
+      let instance tw = through_w in
+      let α : k = (x, in_consts E E_add E_mul h) in
+      subst (λ (y : K). IsAlgebraic (k [X]) y) (at_w (𝐂 α) ∙ Polynomial.aeval-C w α ∙ value E E_add E_mul α) (is_algebraic-algebra_map (𝐂 α))
+
+  pub m_w : M w
+  unfolding M
+  m_w = let instance tw = through_w in subst (λ (y : K). IsAlgebraic (k [X]) y) (at_w 𝐗 ∙ Polynomial.aeval-X w) (is_algebraic-algebra_map 𝐗)
+
+  pub m_mere : (x : K) → Mere (M x)
+  unfolding M
+  m_mere x = infer_instance
+
+  pub m_add : {x y : K} → M x → M y → M (x + y)
+  unfolding M
+  m_add h h' = let instance tw = through_w in IsAlgebraic.add h h'
+
+  pub m_mul : {x y : K} → M x → M y → M (x * y)
+  unfolding M
+  m_mul h h' = let instance tw = through_w in IsAlgebraic.mul h h'
+
+  pub m_inv : {x : K} → M x → M (x ⁻¹)
+  unfolding M
+  m_inv h = let instance tw = through_w in IsAlgebraic.inv h
+
+  pub m_zero : M 𝟘
+  m_zero = m_const 𝟘 (let z = E 𝟘 in let q : z ≡ z + z = ap E (sym (add-zero 𝟘)) ∙ E_add 𝟘 𝟘 in let r : z ≡ 𝟘 = ring_using (in_ring K ⨾ q) (reify terms) found tt in r)
+
+  -- If a morphism sends a field N into M, then it sends everything algebraic over N into M.
+  pub m_transfer : {N : Type ℓ} ⦃cN : Coded N⦄ ⦃fN : Field N⦄ ⦃aN : Algebra N L⦄ (g : L →+* K) → ((n : N) → M (⟦ g ⟧ (⟦ algebra_map N L ⟧ n))) → (a : L) → IsAlgebraic N a → M (⟦ g ⟧ a)
+  unfolding M
+  m_transfer {N} g h a al =
+      let instance tw = through_w in
+      transfer {R = k [X]} {N = N} g (λ x y z. Injective.unfold (RingHom.injective (algebra_map N L)) x y (Injective.unfold (RingHom.injective g) _ _ z)) h a al
+
+  φ₀ : k₀ →+* K
+  φ₀ = RingHom.comp j (algebra_map k₀ L)
+
+  φ₀_apply : (α : k₀) → ⟦ φ₀ ⟧ α ≡ ⟦ j ⟧ α.0
+  unfolding φ₀
+  φ₀_apply α = RingHom.comp_apply j (algebra_map k₀ L) α ∙ ap ⟦ j ⟧ (value e add mul α)
+
+  φ₀_const : (α : k₀) → ⟦ φ₀ ⟧ α ∈ consts E E_add E_mul
+  φ₀_const α = in_consts E E_add E_mul (ap E (φ₀_apply α) ∙ E_j α.0 ∙ ap ⟦ j ⟧ (of_consts e add mul α.1) ∙ map-zero j)
+
+  φ : k₀ →+* k
+  φ = RingHom.cod_restrict φ₀ (consts E E_add E_mul) φ₀_const
+
+  φ_apply : (α : k₀) → ⟦ algebra_map k K ⟧ (⟦ φ ⟧ α) ≡ ⟦ j ⟧ α.0
+  unfolding φ
+  φ_apply α = value E E_add E_mul (⟦ φ ⟧ α) ∙ RingHom.cod_restrict_apply φ₀ (consts E E_add E_mul) φ₀_const α ∙ φ₀_apply α
+
+  -- Every element of L is algebraic over k[w] in K.
+  pub m_L : (a : L) → M (⟦ j ⟧ a)
+  unfolding M w
+  m_L a =
+      let instance tw = through_w in
+      let instance tc : Algebra (k₀ [X]) L = RingHom.to_algebra (RingHomClass.to_ring_hom (Polynomial.aeval {R = k₀} c)) in
+      let at_c : (P : k₀ [X]) → ⟦ algebra_map (k₀ [X]) L ⟧ P ≡ Polynomial.aeval· {R = k₀} c P = λ P.
+            ap (λ (q : k₀ [X] →+* L). ⟦ q ⟧ P) (RingHom.algebra_map-to_algebra (RingHomClass.to_ring_hom (Polynomial.aeval {R = k₀} c)))
+            ∙ ap (λ (g : k₀ [X] → L). g P) (AlgHom.coe-to_ring_hom (Polynomial.aeval {R = k₀} c)) in
+      let f = Polynomial.map_ring_hom φ in
+      let l : (P : k₀ [X]) → ⟦ RingHom.comp {α = k₀ [X]} (algebra_map (k [X]) K) (RingHomClass.to_ring_hom f) ⟧ P ≡ Polynomial.aeval· {R = k} w (Polynomial.map φ P) = λ P.
+            RingHom.comp_apply (algebra_map (k [X]) K) (RingHomClass.to_ring_hom f) P ∙ ap ⟦ algebra_map (k [X]) K ⟧ (ap (λ (g : k₀ [X] → k [X]). g P) (RingHom.coe-coe f ∙ Polynomial.coe-map_ring_hom φ)) ∙ at_w (Polynomial.map φ P) in
+      let r : (P : k₀ [X]) → ⟦ RingHom.comp {γ = K} (RingHomClass.to_ring_hom j) (algebra_map (k₀ [X]) L) ⟧ P ≡ ⟦ j ⟧ (Polynomial.aeval· {R = k₀} c P) = λ P.
+            RingHom.comp_apply (RingHomClass.to_ring_hom j) (algebra_map (k₀ [X]) L) P ∙ ap (λ (g : L → K). g (⟦ algebra_map (k₀ [X]) L ⟧ P)) (RingHom.coe-coe j) ∙ ap ⟦ j ⟧ (at_c P) in
+      IsAlgebraic.RingHom-of_comp-eq f j (alg a)
+        (Injective.fold λ P Q z.
+          let cm = Polynomial.coe-map_ring_hom φ in
+          Injective.unfold (Polynomial.map-Injective φ (RingHom.injective φ)) P Q (ap (λ (g : k₀ [X] → k [X]). g P) (sym cm) ∙ z ∙ ap (λ (g : k₀ [X] → k [X]). g Q) cm))
+        (Polynomial.RingHom-ext
+          (λ α. l (𝐂 α) ∙ ap (λ (Q : k [X]). Polynomial.aeval· {R = k} w Q) (Polynomial.map-C φ) ∙ Polynomial.aeval-C w (⟦ φ ⟧ α) ∙ φ_apply α ∙ sym (r (𝐂 α) ∙ ap ⟦ j ⟧ (Polynomial.aeval-C c α ∙ value e add mul α)))
+          (l 𝐗 ∙ ap (λ (Q : k [X]). Polynomial.aeval· {R = k} w Q) (Polynomial.map-X φ) ∙ Polynomial.aeval-X w ∙ sym (r 𝐗 ∙ ap ⟦ j ⟧ (Polynomial.aeval-X c))))
+
+  γ₀ : C →+* K
+  γ₀ = RingHom.comp j (algebra_map C L)
+
+  γ₀_apply : (a : C) → ⟦ γ₀ ⟧ a ≡ ⟦ j ⟧ (⟦ algebra_map C L ⟧ a)
+  unfolding γ₀
+  γ₀_apply a = RingHom.comp_apply j (algebra_map C L) a
+
+  γ₀_const : (a : C) → ⟦ γ₀ ⟧ a ∈ consts E E_add E_mul
+  γ₀_const a = in_consts E E_add E_mul (ap E (γ₀_apply a) ∙ E_j (⟦ algebra_map C L ⟧ a) ∙ ap ⟦ j ⟧ (kill a) ∙ map-zero j)
+
+  γ : C →+* k
+  γ = RingHom.cod_restrict γ₀ (consts E E_add E_mul) γ₀_const
+
+  γ_apply : (a : C) → ⟦ algebra_map k K ⟧ (⟦ γ ⟧ a) ≡ ⟦ j ⟧ (⟦ algebra_map C L ⟧ a)
+  unfolding γ
+  γ_apply a = value E E_add E_mul (⟦ γ ⟧ a) ∙ RingHom.cod_restrict_apply γ₀ (consts E E_add E_mul) γ₀_const a ∙ γ₀_apply a
+
+  mod _ ⦃ac : IsAlgClosed K⦄ (D : Derivation C L L) {q1 q2 p p' : C} (good : Good q1 q2 p p') (nc : ⟦ D ⟧ c ≢ 𝟘) (s : Solution D q1 q2 p p' c) where
+    pub W : Derivation k K K
+    W = over E E_add E_mul (⟦ j ⟧ (⟦ D ⟧ c))
+
+    pub W_apply : (x : K) → ⟦ W ⟧ x ≡ ⟦ j ⟧ (⟦ D ⟧ c) * E x
+    unfolding W
+    W_apply x = over_apply E E_add E_mul (⟦ j ⟧ (⟦ D ⟧ c)) x
+
+    -- A solution D y ≠ 0 that a morphism g places among the elements algebraic over k[w] is sent to w.
+    pub compare : (g : L →+* K) → ((a : C) → ⟦ g ⟧ (⟦ algebra_map C L ⟧ a) ≡ ⟦ j ⟧ (⟦ algebra_map C L ⟧ a)) → (y : L) → ⟦ D ⟧ y ≢ 𝟘 → Solution D q1 q2 p p' y
+        → ⟦ j ⟧ (⟦ D ⟧ c) * E (⟦ g ⟧ y) ≡ ⟦ g ⟧ (⟦ D ⟧ y) → M (⟦ g ⟧ y) → w ≡ ⟦ g ⟧ y
+    unfolding M through_w w
+    compare g same y dy sy e m =
+        let instance ak : IsAlgClosed k = closed_constants E E_add E_mul in
+        let instance zk : CharZero k = zero_char E E_add E_mul in
+        let ew : ⟦ W ⟧ (⟦ j ⟧ c) ≡ ⟦ j ⟧ (⟦ D ⟧ c) = W_apply (⟦ j ⟧ c) ∙ ap (λ (x : K). ⟦ j ⟧ (⟦ D ⟧ c) * x) E_w ∙ mul-one (⟦ j ⟧ (⟦ D ⟧ c)) in
+        let ey : ⟦ W ⟧ (⟦ g ⟧ y) ≡ ⟦ g ⟧ (⟦ D ⟧ y) = W_apply (⟦ g ⟧ y) ∙ e in
+        agree W (good_map γ good) (⟦ j ⟧ c) (⟦ g ⟧ y)
+          (λ z. nc (Injective.unfold (RingHom.injective j) _ _ (sym ew ∙ z ∙ sym (map-zero j))))
+          (λ z. dy (Injective.unfold (RingHom.injective g) _ _ (sym ey ∙ z ∙ sym (map-zero g))))
+          (image D W j γ (λ a. sym (γ_apply a)) c nc ew s)
+          (image D W g γ (λ a. same a ∙ sym (γ_apply a)) y dy ey sy)
+          m

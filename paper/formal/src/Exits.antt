@@ -1,0 +1,124 @@
+-- The runner leaves the disc at a pole or a hole, with a bound for the depth of the other points that does not depend on where it starts.
+from crossings.Everywhere use Good, re_bound, way_disc
+from crossings.Geom use Disc, Geom, Pt
+from crossings.Lift use nonzero_times
+from crossings.Runner use can_step
+unfoldable from crossings.Runner use Can, Way
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_of_nonneg, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos, div_nonneg, mul-pos
+from mathlib.Analysis.Normed.Field.Basic use norm-div
+from mathlib.Analysis.Normed.Group.Basic use norm-add-le, norm-pos_iff, norm_nonneg
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.Normed.Ring.Basic use norm-mul
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, max, min, obtain, obtain₂, subst, suppose_not, sym, ∃, ∃₂, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, field_simp, found, in_field, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Casts use push_cast
+from mathlib.SolverAdapter.Shut use marked
+mod Complex where
+  pub from mathlib.Analysis.Complex.Exponential.Complex use exp, exp-add, norm-exp-sub-one-le
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm-I, norm_real
+  pub from mathlib.Analysis.Complex.Trigonometric.Complex use norm-exp
+  pub from mathlib.Analysis.SpecialFunctions.Complex.Arg.Complex use abs-arg-le-pi, arg, norm-mul-exp-arg-mul-I
+  pub from mathlib.Basic.Complex.Basic.Complex use I
+mod Real where
+  pub from mathlib.Analysis.Complex.Exponential.Real use exp
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+  pub from mathlib.Analysis.SpecialFunctions.Log.Basic.Real use exp-log, log, log-pos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use pi-pos
+  unfoldable pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use pi
+
+-- body
+norm_real_half : ‖ ↑ℂ (𝟙 / # 2) ‖ ≡ 𝟙 / # 2
+norm_real_half = Complex.norm_real (𝟙 / # 2) ∙ Real.norm-eq-abs (𝟙 / # 2) ∙ abs_of_nonneg (by_real tt (reify reals) tt)
+
+exp_near : (w σ : ℂ) (c δ : ℝ) → ‖ σ ‖ ≤ c → 𝟘 < c → 𝟘 < δ → ‖ w ‖ < min δ (𝟙 / # 4) / c → ‖ ↑ℂ (𝟙 / # 2) * Complex.exp (w * σ) - ↑ℂ (𝟙 / # 2) ‖ < min δ (𝟙 / # 4)
+exp_near w σ c δ l c0 δ0 lw =
+    let m = min δ (𝟙 / # 4) in
+    let i : m / c * c ≡ m = field_simp (in_field ℝ ⨾ ne_of_gt c0) (reify terms) found tt in
+    let a : ‖ w * σ ‖ < m = by_real （ norm-mul w σ ， (norm_nonneg w) ✕ (let j : 𝟘 ≤ c - ‖ σ ‖ = by_real l (reify reals) tt in j) ， (let j : 𝟘 < m / c - ‖ w ‖ = by_real lw (reify reals) tt in j) ✕ c0 ， i ） (reify reals) tt in
+    let e : ↑ℂ (𝟙 / # 2) * Complex.exp (w * σ) - ↑ℂ (𝟙 / # 2) ≡ ↑ℂ (𝟙 / # 2) * (Complex.exp (w * σ) - 𝟙) = (let u = ↑ℂ (𝟙 / # 2) in let v = Complex.exp (w * σ) in let q : u * v - u ≡ u * (v - 𝟙) = by_ring (reify terms) tt in q) in
+    rw (e, norm-mul (↑ℂ (𝟙 / # 2)) (Complex.exp (w * σ) - 𝟙), norm_real_half) (by_real （ (let k : ‖ w * σ ‖ ≤ 𝟙 = by_real a (reify reals) tt in Complex.norm-exp-sub-one-le k) ， a ） (reify reals) tt)
+
+-- A point of modulus 1/2 is turned to 1/2 by an angle of at most π.
+angle : (y : ℂ) → ‖ y ‖ ≡ 𝟙 / # 2 → ∃ λ (θ : ℝ). ∣ θ ∣ ≤ Real.pi × y * Complex.exp (↑ℂ θ * Complex.I) ≡ ↑ℂ (𝟙 / # 2)
+angle y h =
+    let ny : y ≢ 𝟘 = norm-pos_iff.0 (by_real h (reify reals) tt) in
+    let z = ↑ℂ (𝟙 / # 2) / y in
+    let n : ‖ z ‖ ≡ 𝟙 = norm-div (↑ℂ (𝟙 / # 2)) y ∙ ap₂ (λ (a b : ℝ). a / b) norm_real_half h ∙ (let q : 𝟙 / # 2 / (𝟙 / # 2) ≡ 𝟙 {α = ℝ} = by_real tt (reify reals) tt in q) in
+    let e : Complex.exp (↑ℂ (Complex.arg z) * Complex.I) ≡ z =
+          (let v = Complex.exp (↑ℂ (Complex.arg z) * Complex.I) in let q : v ≡ ↑ℂ 𝟙 * v = marked (simp push_cast (by_ring (reify terms) tt)) in q ∙ ap (λ (r : ℝ). ↑ℂ r * v) (sym n)) ∙ Complex.norm-mul-exp-arg-mul-I z in
+    ∣ (Complex.arg z, (Complex.abs-arg-le-pi z, ap (λ (v : ℂ). y * v) e ∙ (let a = ↑ℂ (𝟙 / # 2) in let q : y * (a / y) ≡ a = field_simp (in_field ℂ ⨾ ny) (reify terms) found tt in q))) ∣₁
+
+re_real : (t : ℝ) (d σ : ℂ) → (↑ℂ t * d * σ).re ≡ t * (d * σ).re
+re_real t d σ = simp complex_simps (by_real tt (reify reals) tt)
+
+split_re : (t : ℝ) (d g w s : ℂ) → ((↑ℂ t * d + g + w + 𝟘 - 𝟘) * s).re ≡ t * (d * s).re + (g * s).re + (w * s).re
+split_re t d g w s = simp complex_simps (by_real tt (reify reals) tt)
+
+mod _ (S : Geom) (An : S.Pole.carrier → Type 0) (T : Pt → Type 0) (K₁ c : ℝ) (c0 : 𝟘 < c) (hc : (A : S.Pole.carrier) → An A → ‖ S.s A ‖ ≤ c)
+    (good : (y : Pt) → y ∈ S.Y → Good S An T K₁ c c0 hc y) where
+  -- The disc at a pole that is not marked is left in a direction in which the marked poles are not left.
+  pub exits : {Ω : ℂ → Pt} {σ : ℂ} → Disc S.Y S.Sec Ω σ → (d : ℂ) → 𝟘 < (d * σ).re → ((A : S.Pole.carrier) → An A → (d * S.s A).re ≤ 𝟘)
+      → ∃₂ λ (K δ : ℝ). 𝟘 < δ × ((x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < δ → 𝟘 ≤ K × Can S An T K₁ K 𝟘 (Ω x))
+  unfolding Can
+  exits {Ω} {σ} D d dp dn =
+      let x₁ = ↑ℂ (𝟙 / # 2) in
+      let b = ‖ σ ‖ in
+      let b0 : 𝟘 < b = norm-pos_iff.1 D.fast in
+      let nσ : σ ≢ 𝟘 = D.fast in
+      let c' = max c b in
+      let c0' : 𝟘 < c' = by_real c0 (reify reals) tt in
+      let p0 = Real.pi-pos in
+      let u1 : 𝟘 < ‖ x₁ ‖ = by_real norm_real_half (reify reals) tt in
+      let u2 : ‖ x₁ ‖ < # 2 = by_real norm_real_half (reify reals) tt in
+      obtain₂ (good (Ω x₁) (D.ins x₁ u1 u2)) λ K δ₂ g. obtain (D.near x₁ u1 u2 δ₂ g.0) λ δ₃ n.
+        let C = Real.pi * c / b in
+        let C0 : 𝟘 < C = div-pos (mul-pos p0 c0) b0 in
+        ∣ (K + C + 𝟙, ∣ (𝟙 / # 2, (by_real tt (reify reals) tt, λ x x0 xl.
+            (by_real （ g.1 ， C0 ） (reify reals) tt,
+              (let D' = (d * σ).re in
+              let L = Real.log (𝟙 / # 2 / ‖ x ‖) in
+              let t = L / D' in
+              let big : 𝟙 < 𝟙 / # 2 / ‖ x ‖ = suppose_not λ m. by_real （ (let q : 𝟙 / # 2 / ‖ x ‖ * ‖ x ‖ ≡ 𝟙 / # 2 = field_simp (in_field ℝ ⨾ ne_of_gt x0) (reify terms) found tt in q) ， xl ， (let j : 𝟘 ≤ 𝟙 - 𝟙 / # 2 / ‖ x ‖ = by_real m (reify reals) tt in j) ✕ x0 ） (reify reals) tt in
+              let t0 : 𝟘 < t = div-pos (Real.log-pos big) dp in
+              let y = x * Complex.exp (↑ℂ t * d * σ) in
+              let ny : ‖ y ‖ ≡ 𝟙 / # 2 =
+                    norm-mul x _ ∙ ap (λ (z : ℝ). ‖ x ‖ * z) (Complex.norm-exp _
+                      ∙ ap Real.exp (re_real t d σ ∙ (let q : L / D' * D' ≡ L = field_simp (in_field ℝ ⨾ ne_of_gt dp) (reify terms) found tt in q))
+                      ∙ Real.exp-log (by_real big (reify reals) tt)) ∙ (let a = ‖ x ‖ in let q : a * (𝟙 / # 2 / a) ≡ 𝟙 / # 2 = field_simp (in_field ℝ ⨾ ne_of_gt x0) (reify terms) found tt in q) in
+              obtain (angle y ny) λ θ hθ.
+                let g' = ↑ℂ θ * Complex.I / σ in
+                let h = ↑ℂ t * d + g' in
+                let ng : ‖ g' ‖ ≡ ∣ θ ∣ / b = norm-div (↑ℂ θ * Complex.I) σ ∙ ap (λ (z : ℝ). z / b) (norm-mul (↑ℂ θ) Complex.I ∙ ap₂ (λ (y z : ℝ). y * z) (Complex.norm_real θ ∙ Real.norm-eq-abs θ) Complex.norm-I ∙ (let q : ∣ θ ∣ * 𝟙 ≡ ∣ θ ∣ = by_real tt (reify reals) tt in q)) in
+                let bg : ‖ g' ‖ * c ≤ C = subst (λ (z : ℝ). z * c ≤ C) (sym ng)
+                      (let m : 𝟘 ≤ (Real.pi - ∣ θ ∣) * c / b = div_nonneg ((let j : 𝟘 ≤ Real.pi - ∣ θ ∣ = by_real hθ.0 (reify reals) tt in by_real (j ✕ c0) (reify reals) tt)) (le_of_lt b0) in
+                       let e : (Real.pi - ∣ θ ∣) * c / b ≡ C - ∣ θ ∣ / b * c = (let o = ∣ θ ∣ in let p = Real.pi in let q : (p - o) * c / b ≡ p * c / b - o / b * c = field_simp (in_field ℝ ⨾ ne_of_gt b0) (reify terms) found tt in q) in
+                       by_real （ m ， e ） (reify reals) tt) in
+                can_step S An c' (min δ₃ (𝟙 / # 4) / c') c0' (λ A m. by_real (hc A m) (reify reals) tt) (div-pos (by_real n.0 (reify reals) tt) c0')
+                  (λ A _. by_real （ (let s = S.s A in let q : (𝟘 * s).re ≡ 𝟘 = simp complex_simps (by_real tt (reify reals) tt) in q) ， g.1 ， C0 ） (reify reals) tt)
+                  h λ w hw.
+                    let near' = exp_near w σ c' δ₃ (by_real tt (reify reals) tt) c0' n.0 hw in
+                    let x' = x₁ * Complex.exp (w * σ) in
+                    let ex : x * Complex.exp ((h + w) * σ) ≡ x' =
+                          ap (λ (z : ℂ). x * z) (ap Complex.exp (let a = ↑ℂ t * d in let o = ↑ℂ θ * Complex.I in let q : (a + o / σ + w) * σ ≡ a * σ + o + w * σ = field_simp (in_field ℂ ⨾ nσ) (reify terms) found tt in q) ∙ Complex.exp-add _ _ ∙ ap (λ (z : ℂ). z * Complex.exp (w * σ)) (Complex.exp-add _ _))
+                          ∙ (let a = Complex.exp (↑ℂ t * d * σ) in let o = Complex.exp (↑ℂ θ * Complex.I) in let v = Complex.exp (w * σ) in let q : x * (a * o * v) ≡ x * a * o * v = by_ring (reify terms) tt in q)
+                          ∙ ap (λ (z : ℂ). z * Complex.exp (w * σ)) hθ.1 in
+                    let bx : ‖ x' ‖ < 𝟙 = by_real （ norm-add-le x₁ (x' - x₁) ， ap (λ (z : ℂ). ‖ z ‖) (let q : x₁ + (x' - x₁) ≡ x' = by_ring (reify terms) tt in q) ， near' ， norm_real_half ） (reify reals) tt in
+                    let wc : ‖ w ‖ * c < 𝟙 = by_real （ (let i : min δ₃ (𝟙 / # 4) / c' * c' ≡ min δ₃ (𝟙 / # 4) = field_simp (in_field ℝ ⨾ ne_of_gt c0') (reify terms) found tt in i) ， (let j : 𝟘 < min δ₃ (𝟙 / # 4) / c' - ‖ w ‖ = by_real hw (reify reals) tt in j) ✕ c0' ， (norm_nonneg w) ✕ (let j : 𝟘 ≤ c' - c = by_real tt (reify reals) tt in j) ） (reify reals) tt in
+                    ∣ (𝟘, ∣ (K, ∣ (Ω x', ∣ (𝟙, (by_real tt (reify reals) tt,
+                      subst (λ (z : ℂ). Way S c' 𝟙 (Ω x) (h + w) (Ω z)) ex (way_disc S D (by_real tt (reify reals) tt) x0 (by_real xl (reify reals) tt) (subst (λ (z : ℂ). ‖ z ‖ < 𝟙) (sym ex) bx)),
+                      (λ A m.
+                        let s = S.s A in
+                        (by_real （ (let q : (𝟘 * s).re ≡ 𝟘 = simp complex_simps (by_real tt (reify reals) tt) in q) ， g.1 ） (reify reals) tt,
+                        by_real （ split_re t d g' w s ， (let j : 𝟘 ≤ - (d * s).re = by_real (dn A m) (reify reals) tt in j) ✕ t0 ， re_bound g' s c (hc A m) ， re_bound w s c (hc A m) ， bg ， wc ） (reify reals) tt)),
+                      g.2 (Ω x') (D.ins x' (nonzero_times S x₁ (w * σ) u1) (by_real bx (reify reals) tt)) (n.1 x' (by_real near' (reify reals) tt)))) ∣₁) ∣₁) ∣₁) ∣₁)))) ∣₁) ∣₁

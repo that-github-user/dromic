@@ -1,0 +1,93 @@
+-- A zero of dξ, or a point at infinity where dξ is regular: after a change of scale the coordinate disc around it is a hole in the sense of Geom.
+from crossings.Geom use Hole, Pt
+unfoldable from crossings.Geom use Close
+from crossings.Invert use in_disc, near_deriv
+from crossings.Model use Shape
+from crossings.Solutions use Moves, solution_of
+unfoldable from crossings.Solutions use Solution, Surface
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_of_nonneg, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos, mul-pos
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Normed.Group.Basic use norm-add-le, norm-sub-le, norm-zero, norm_nonneg
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.Normed.Ring.Basic use norm-mul
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, fun_ext, min, obtain, obtain₂, subst, suppose_not, sym, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, field_simp, found, in_field, terms, ◌✕◌, ◌⨾◌
+mod Complex where
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm_real
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use iff_IsLittleO
+mod IsLittleO where
+  pub from mathlib.Analysis.Asymptotics.Defs.IsLittleO use bound
+mod Real where
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+
+-- body
+pub first_order : {f : ℂ → ℂ} {f' x : ℂ} → HasDerivAt f f' x → (c : ℝ) → 𝟘 < c → ∃ λ (δ : ℝ). 𝟘 < δ × ((y : ℂ) → ‖ y - x ‖ < δ → ‖ f y - f x - (y - x) * f' ‖ ≤ c * ‖ y - x ‖)
+first_order d c c0 = obtain (in_disc (IsLittleO.bound (HasDerivAt.iff_IsLittleO.0 d) c0)) λ δ h. ∣ (δ, (h.0, λ y l. h.1 y l)) ∣₁
+
+mod _ (M : Shape) where
+  pub moves_near : (χ : ℂ → Pt) (F : ℂ → ℂ) {x : ℂ} → Moves M χ F x → (η : ℝ) → 𝟘 < η → ∃ λ (δ : ℝ). 𝟘 < δ × ((y : ℂ) → ‖ y - x ‖ < δ → Close η (χ x) (χ y))
+  unfolding Close
+  moves_near χ F m η e0 = obtain (near_deriv m.1 η e0) λ a ha. obtain (near_deriv m.2 η e0) λ b hb.
+      ∣ (min a b, (by_real （ ha.0 ， hb.0 ） (reify reals) tt, λ y l. (ha.1 y (by_real l (reify reals) tt), hb.1 y (by_real l (reify reals) tt)))) ∣₁
+
+  -- χ is defined on a punctured disc, and the density F has no zero there. All sufficiently small scales κ give a hole.
+  pub hole_of : (χ : ℂ → Pt) (F G : ℂ → ℂ) (r : ℝ) → 𝟘 < r → ((x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < r → Moves M χ F x × F x ≢ 𝟘) → ((x : ℂ) → ‖ x ‖ < r → HasDerivAt G (F x) x)
+      → ∃ λ (κ₀ : ℝ). 𝟘 < κ₀ × ((κ : ℝ) → 𝟘 < κ → κ < κ₀ → Hole (Surface M) (Solution M) (λ x. χ (↑ℂ κ * x)) (λ x. G (↑ℂ κ * x) - G 𝟘))
+  hole_of χ F G r r0 m d =
+      let z0 : ‖ 𝟘 {α = ℂ} ‖ < r = by_real （ norm-zero {E = ℂ} ， r0 ） (reify reals) tt in
+      obtain (first_order (d 𝟘 z0) 𝟙 (by_real tt (reify reals) tt)) λ δ h.
+        let B = ‖ F 𝟘 ‖ + 𝟙 in
+        let B0 : 𝟘 < B = by_real (norm_nonneg (F 𝟘)) (reify reals) tt in
+        let κ₀ = min (min r δ) (𝟙 / B) in
+        let i0 : 𝟘 < 𝟙 / B = div-pos (by_real tt (reify reals) tt) B0 in
+        ∣ (κ₀, (by_real （ r0 ， h.0 ， i0 ） (reify reals) tt, λ κ k0 kl.
+            let nκ : ↑ℂ κ ≢ 𝟘 = λ e. ne_of_gt k0 (ap (λ (z : ℂ). z.re) e) in
+            let size : (x : ℂ) → ‖ ↑ℂ κ * x ‖ ≡ κ * ‖ x ‖ = λ x. norm-mul (↑ℂ κ) x ∙ ap (λ (y : ℝ). y * ‖ x ‖) (Complex.norm_real κ ∙ Real.norm-eq-abs κ ∙ abs_of_nonneg (le_of_lt k0)) in
+            let pos : (x : ℂ) → 𝟘 < ‖ x ‖ → 𝟘 < ‖ ↑ℂ κ * x ‖ = λ x x0. subst (λ (y : ℝ). 𝟘 < y) (sym (size x)) (mul-pos k0 x0) in
+            let low : (x : ℂ) → ‖ x ‖ < 𝟙 → ‖ ↑ℂ κ * x ‖ < κ = λ x x1. by_real （ size x ， k0 ✕ (let j : 𝟘 < 𝟙 - ‖ x ‖ = by_real x1 (reify reals) tt in j) ） (reify reals) tt in
+            let κB : κ * B < 𝟙 = by_real （ (let q : 𝟙 / B * B ≡ 𝟙 = field_simp (in_field ℝ ⨾ ne_of_gt B0) (reify terms) found tt in q) ， (let j : 𝟘 < 𝟙 / B - κ = by_real kl (reify reals) tt in j) ✕ B0 ） (reify reals) tt in
+            let κr : κ < r = by_real kl (reify reals) tt in
+            record {
+              ins = λ x x0 x1. (m (↑ℂ κ * x) (pos x x0) (by_real （ low x x1 ， κr ） (reify reals) tt)).0.0;
+              near = λ x x0 x1 η e0. obtain (moves_near χ F (m (↑ℂ κ * x) (pos x x0) (by_real （ low x x1 ， κr ） (reify reals) tt)).0 η e0) λ δ' n.
+                    ∣ (δ' / κ, (div-pos n.0 k0, λ x' l. n.1 (↑ℂ κ * x') (by_real （ size (x' - x) ， ap (λ (z : ℂ). ‖ z ‖) (let c = ↑ℂ κ in let q : c * (x' - x) ≡ c * x' - c * x = by_ring (reify terms) tt in q)
+                      ， (let q : δ' / κ * κ ≡ δ' = field_simp (in_field ℝ ⨾ ne_of_gt k0) (reify terms) found tt in q) ， (let j : 𝟘 < δ' / κ - ‖ x' - x ‖ = by_real l (reify reals) tt in j) ✕ k0 ） (reify reals) tt))) ∣₁;
+              small = λ x x1.
+                    let y = ↑ℂ κ * x in
+                    let yz : ‖ y - 𝟘 ‖ ≡ ‖ y ‖ = ap (λ (z : ℂ). ‖ z ‖) (let q : y - 𝟘 ≡ y = by_ring (reify terms) tt in q) in
+                    let e = h.1 y (by_real （ yz ， low x x1 ， kl ） (reify reals) tt) in
+                    let t = norm-add-le (G y - G 𝟘 - (y - 𝟘) * F 𝟘) ((y - 𝟘) * F 𝟘) in
+                    let q : G y - G 𝟘 - (y - 𝟘) * F 𝟘 + (y - 𝟘) * F 𝟘 ≡ G y - G 𝟘 = (let a = G y in let b = G 𝟘 in let c = F 𝟘 in let q : a - b - (y - 𝟘) * c + (y - 𝟘) * c ≡ a - b = by_ring (reify terms) tt in q) in
+                    let tot : ‖ G y - G 𝟘 ‖ ≤ ‖ y ‖ * B = by_real （ e ， t ， ap (λ (z : ℂ). ‖ z ‖) q ， norm-mul (y - 𝟘) (F 𝟘) ， yz ， ap (λ (z : ℝ). z * ‖ F 𝟘 ‖) yz ） (reify reals) tt in
+                    by_real （ tot ， ap (λ (z : ℝ). z * B) (size x) ， (norm_nonneg x) ✕ (let j : 𝟘 < 𝟙 - κ * B = by_real κB (reify reals) tt in j) ） (reify reals) tt;
+              flow = λ x x0 x1.
+                    let y = ↑ℂ κ * x in
+                    let y0 = pos x x0 in let yl = low x x1 in
+                    let ρ = min ‖ y ‖ (κ - ‖ y ‖) in
+                    let ρ0 : 𝟘 < ρ = by_real （ y0 ， yl ） (reify reals) tt in
+                    let stay : (z : ℂ) → ‖ z - y ‖ < ρ → 𝟘 < ‖ z ‖ × ‖ z ‖ < κ = λ z l.
+                          (by_real （ l ， norm-sub-le z (z - y) ， ap (λ (o : ℂ). ‖ o ‖) (let q : z - (z - y) ≡ y = by_ring (reify terms) tt in q) ） (reify reals) tt,
+                          by_real （ l ， norm-add-le (z - y) y ， ap (λ (o : ℂ). ‖ o ‖) (let q : z - y + y ≡ z = by_ring (reify terms) tt in q) ） (reify reals) tt) in
+                    obtain₂ (solution_of M χ F G y ρ ρ0 (λ z l. let s = stay z l in ((m z s.0 (by_real （ s.1 ， κr ） (reify reals) tt)).0, d z (by_real （ s.1 ， κr ） (reify reals) tt))) (m y y0 (by_real （ yl ， κr ） (reify reals) tt)).1 𝟙 (by_real tt (reify reals) tt)) λ ε g k.
+                      let g' : ℂ → ℂ = λ h. g h / ↑ℂ κ in
+                      let back : (h : ℂ) → ↑ℂ κ * g' h ≡ g h = λ h. (let a = g h in let c = ↑ℂ κ in let nc : c ≢ 𝟘 = nκ in let q : c * (a / c) ≡ a = field_simp (in_field ℂ ⨾ nc) (reify terms) found tt in q) in
+                      ∣ (ε, ∣ (g', (k.0,
+                        subst (λ (f : ℂ → Pt). Solution M f ε (χ y)) (fun_ext λ h. ap χ (sym (back h))) k.1,
+                        ap (λ (z : ℂ). z / ↑ℂ κ) k.2 ∙ (let c = ↑ℂ κ in let nc : c ≢ 𝟘 = nκ in let q : c * x / c ≡ x = field_simp (in_field ℂ ⨾ nc) (reify terms) found tt in q),
+                        (λ h l.
+                          let v = k.3 h l in let s = stay (g h) v.1 in
+                          let sz : ‖ g h ‖ ≡ κ * ‖ g' h ‖ = ap (λ (z : ℂ). ‖ z ‖) (sym (back h)) ∙ size (g' h) in
+                          let g0 = norm_nonneg (g' h) in
+                          (suppose_not (λ n. by_real （ s.0 ， sz ， k0 ✕ (let j : 𝟘 ≤ - ‖ g' h ‖ = by_real n (reify reals) tt in j) ） (reify reals) tt),
+                          suppose_not (λ n. by_real （ s.1 ， sz ， k0 ✕ (let j : 𝟘 ≤ ‖ g' h ‖ - 𝟙 = by_real n (reify reals) tt in j) ） (reify reals) tt),
+                          ap (λ (z : ℂ). G z - G 𝟘) (back h) ∙ ap (λ (z : ℂ). z - G 𝟘) v.2 ∙ (let a = G y in let b = G 𝟘 in let q : a + h - b ≡ a - b + h = by_ring (reify terms) tt in q))))) ∣₁) ∣₁ })) ∣₁

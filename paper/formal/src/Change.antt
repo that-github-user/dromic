@@ -1,0 +1,125 @@
+-- The change of variable from c = cos σ to w = (c - i t)/(c + i t), with t = tan α₀.
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.CharZero.Defs use CharZero
+from mathlib.Algebra.Field.Defs use Field
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero
+from mathlib.Algebra.GroupWithZero.Defs use mul-eq-zero
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.Ring use all_rings
+from mathlib.Prelude.Base use -◌, Coded, ap, ap₂, by_em, or_elim, refl, ◌*◌, ◌+◌, ◌-◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌⨾◌
+
+-- body
+mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃zK : CharZero K⦄ (x x' i t s k e ρ : K) (hi : i * i ≡ - 𝟙) (hs : t * k ≡ s) (h1 : s * s + k * k ≡ 𝟙)
+    (nk : k ≢ 𝟘) (nu : x + i * t ≢ 𝟘) (nv : x - i * t ≢ 𝟘) where
+  unfoldable pub u : K
+  u = x + i * t
+
+  unfoldable pub v : K
+  v = x - i * t
+
+  unfoldable pub w : K
+  w = v * u ⁻¹
+
+  pub wu : w * u ≡ v
+  unfolding w u v
+  wu = let a = x + i * t in let b = x - i * t in let na : a ≢ 𝟘 = nu in let q : b * a ⁻¹ * a ≡ b = field_simp (in_field K ⨾ na) (reify terms) found tt in q
+
+  uv : u * v * (k * k) ≡ s * s + k * k * (x * x)
+  unfolding u v
+  uv = let q : (x + i * t) * (x - i * t) * (k * k) ≡ s * s + k * k * (x * x) = ring_using (in_ring K ⨾ hi ⨾ hs) (reify terms) found tt in q
+
+  -- The factors of the equation for w.
+  a1 : (𝟙 - (# 2 - # 4 * (s * s)) * w + w * w) * (u * u) ≡ # 4 * (s * s) * (x * x - 𝟙)
+  unfolding u v
+  a1 =
+      let W = w in let U = x + i * t in let V = x - i * t in
+      let h : W * U ≡ V = wu in
+      let l : (𝟙 - (# 2 - # 4 * (s * s)) * W + W * W) * (U * U) ≡ U * U - (# 2 - # 4 * (s * s)) * (W * U) * U + W * U * (W * U) = by_ring (reify terms) tt in
+      l ∙ ap (λ (z : K). U * U - (# 2 - # 4 * (s * s)) * z * U + z * z) h
+      ∙ (let q : (x + i * t) * (x + i * t) - (# 2 - # 4 * (s * s)) * (x - i * t) * (x + i * t) + (x - i * t) * (x - i * t) ≡ # 4 * (s * s) * (x * x - 𝟙) = ring_using (in_ring K ⨾ hi ⨾ hs ⨾ h1) (reify terms) found tt in q)
+
+  a2 : (𝟙 - (# 2 - # 4 * (e * (s * s))) * w + w * w) * (u * u) ≡ - (# 4 * (t * t)) * (𝟙 - e * (s * s) - e * (k * k) * (x * x))
+  unfolding u v
+  a2 =
+      let W = w in let U = x + i * t in let V = x - i * t in
+      let h : W * U ≡ V = wu in
+      let l : (𝟙 - (# 2 - # 4 * (e * (s * s))) * W + W * W) * (U * U) ≡ U * U - (# 2 - # 4 * (e * (s * s))) * (W * U) * U + W * U * (W * U) = by_ring (reify terms) tt in
+      l ∙ ap (λ (z : K). U * U - (# 2 - # 4 * (e * (s * s))) * z * U + z * z) h
+      ∙ (let q : (x + i * t) * (x + i * t) - (# 2 - # 4 * (e * (s * s))) * (x - i * t) * (x + i * t) + (x - i * t) * (x - i * t) ≡ - (# 4 * (t * t)) * (𝟙 - e * (s * s) - e * (k * k) * (x * x))
+            = ring_using (in_ring K ⨾ hi ⨾ hs ⨾ h1) (reify terms) found tt in q)
+
+  a3 : (𝟙 - i * (ρ * t) - (𝟙 + i * (ρ * t)) * w) * u ≡ # 2 * i * t * (𝟙 - ρ * x)
+  unfolding u v
+  a3 =
+      let W = w in let U = x + i * t in let V = x - i * t in
+      let h : W * U ≡ V = wu in
+      let l : (𝟙 - i * (ρ * t) - (𝟙 + i * (ρ * t)) * W) * U ≡ (𝟙 - i * (ρ * t)) * U - (𝟙 + i * (ρ * t)) * (W * U) = by_ring (reify terms) tt in
+      l ∙ ap (λ (z : K). (𝟙 - i * (ρ * t)) * U - (𝟙 + i * (ρ * t)) * z) h
+      ∙ (let q : (𝟙 - i * (ρ * t)) * (x + i * t) - (𝟙 + i * (ρ * t)) * (x - i * t) ≡ # 2 * i * t * (𝟙 - ρ * x) = by_ring (reify terms) tt in q)
+
+  pub a4 : (𝟙 - w) * u ≡ # 2 * i * t
+  unfolding u v
+  a4 =
+      let W = w in let U = x + i * t in let V = x - i * t in
+      let h : W * U ≡ V = wu in
+      let l : (𝟙 - W) * U ≡ U - W * U = by_ring (reify terms) tt in
+      l ∙ ap (λ (z : K). U - z) h ∙ (let q : x + i * t - (x - i * t) ≡ # 2 * i * t = by_ring (reify terms) tt in q)
+
+  -- If x' is the derivative of x, then w' is the derivative of w.
+  unfoldable pub w' : K
+  w' = # 2 * i * t * x' * (u * u) ⁻¹
+
+  unfoldable pub rate : K
+  rate = w ⁻¹ * w'
+
+  rate_uv : rate * (u * v) ≡ # 2 * i * t * x'
+  unfolding rate w' w u v
+  rate_uv =
+      let U = x + i * t in let V = x - i * t in let nU : U ≢ 𝟘 = nu in let nV : V ≢ 𝟘 = nv in let N = # 2 * i * t * x' in
+      let q : (V * U ⁻¹) ⁻¹ * (N * (U * U) ⁻¹) * (U * V) ≡ N = field_simp (in_field K ⨾ nU ⨾ nV) (reify terms) found tt in q
+
+  -- The equation for x becomes the equation for w.
+  pub changed : x' * x' * (𝟙 - e * (s * s) - e * (k * k) * (x * x)) * (s * s) * ((𝟙 - ρ * x) * (𝟙 - ρ * x)) ≡ (𝟙 - x * x) * ((s * s + k * k * (x * x)) * (s * s + k * k * (x * x)))
+      → rate * rate * (𝟙 - (# 2 - # 4 * (e * (s * s))) * w + w * w) * ((𝟙 - i * (ρ * t) - (𝟙 + i * (ρ * t)) * w) * (𝟙 - i * (ρ * t) - (𝟙 + i * (ρ * t)) * w))
+          + # 4 * ((𝟙 - w) * (𝟙 - w)) * (𝟙 - (# 2 - # 4 * (s * s)) * w + w * w) ≡ 𝟘
+  unfolding u v
+  changed E =
+      let r = rate in let W = w in
+      let U = u in let V = v in
+      let q2 = 𝟙 - (# 2 - # 4 * (e * (s * s))) * W + W * W in
+      let q1 = 𝟙 - (# 2 - # 4 * (s * s)) * W + W * W in
+      let l = 𝟙 - i * (ρ * t) - (𝟙 + i * (ρ * t)) * W in
+      let m = 𝟙 - W in
+      let F = U * V * (k * k) in
+      let G = r * r * q2 * (l * l) + # 4 * (m * m) * q1 in
+      let nU : U ≢ 𝟘 = nu in let nV : V ≢ 𝟘 = nv in
+      let nF : U * U * F ≢ 𝟘 = mul-ne-zero (mul-ne-zero nU nU) (mul-ne-zero (mul-ne-zero nU nV) (mul-ne-zero nk nk)) in
+      let g : G * (U * U * F * (U * U * F)) ≡ (r * (U * V)) * (r * (U * V)) * (q2 * (U * U)) * ((l * U) * (l * U)) * (k * k * (k * k)) + # 4 * ((m * U) * (m * U)) * (q1 * (U * U)) * (F * F) =
+            by_ring (reify terms) tt in
+      let b1 : r * (U * V) ≡ # 2 * i * t * x' = rate_uv in
+      let N = # 2 * i * t * x' in
+      let P = # 2 * i * t * (𝟙 - ρ * x) in
+      let M = # 2 * i * t in
+      let A = - (# 4 * (t * t)) * (𝟙 - e * (s * s) - e * (k * k) * (x * x)) in
+      let B = # 4 * (s * s) * (x * x - 𝟙) in
+      let R = s * s + k * k * (x * x) in
+      let O = 𝟙 - e * (s * s) - e * (k * k) * (x * x) in
+      let ii : (y : K) → (# 2 * i * t * y) * (# 2 * i * t * y) ≡ - (# 4 * (t * t)) * (y * y) = λ y. ring_using (in_ring K ⨾ hi) (reify terms) found tt in
+      let mm : M * M ≡ - (# 4 * (t * t)) = ring_using (in_ring K ⨾ hi) (reify terms) found tt in
+      let sk : t * k * (t * k) ≡ s * s = ap₂ (λ (m n : K). m * n) hs hs in
+      let D = # 4 * (t * t) in
+      let y = 𝟙 - ρ * x in
+      let z : N * N * A * (P * P) * (k * k * (k * k)) + # 4 * (M * M) * B * (R * R) ≡ 𝟘 =
+            ap₂ (λ (m n : K). m * A * n * (k * k * (k * k)) + # 4 * (M * M) * B * (R * R)) (ii x') (ii y) ∙ ap (λ (m : K). - D * (x' * x') * A * (- D * (y * y)) * (k * k * (k * k)) + # 4 * m * B * (R * R)) mm
+            ∙ (let q : - D * (x' * x') * (- D * O) * (- D * (y * y)) * (k * k * (k * k)) + # 4 * - D * (# 4 * (s * s) * (x * x - 𝟙)) * (R * R)
+                    ≡ D * (# 16 * (s * s) * ((𝟙 - x * x) * (R * R)) - # 16 * (t * k * (t * k)) * (x' * x' * O * (t * k * (t * k)) * (y * y))) = by_ring (reify terms) tt in q)
+            ∙ ap (λ (m : K). D * (# 16 * (s * s) * ((𝟙 - x * x) * (R * R)) - # 16 * m * (x' * x' * O * m * (y * y)))) sk
+            ∙ ap (λ (m : K). D * (# 16 * (s * s) * ((𝟙 - x * x) * (R * R)) - # 16 * (s * s) * m)) E
+            ∙ (let a = (𝟙 - x * x) * (R * R) in let q : D * (# 16 * (s * s) * a - # 16 * (s * s) * a) ≡ 𝟘 = by_ring (reify terms) tt in q) in
+      let total : G * (U * U * F * (U * U * F)) ≡ 𝟘 =
+            g ∙ ap₂ (λ (a b : K). a * a * (q2 * (U * U)) * (b * b) * (k * k * (k * k)) + # 4 * ((m * U) * (m * U)) * (q1 * (U * U)) * (F * F)) b1 a3
+            ∙ ap₂ (λ (a b : K). N * N * a * (P * P) * (k * k * (k * k)) + # 4 * (b * b) * (q1 * (U * U)) * (F * F)) a2 a4
+            ∙ ap₂ (λ (a b : K). N * N * A * (P * P) * (k * k * (k * k)) + # 4 * (M * M) * a * (b * b)) a1 uv ∙ z in
+      or_elim (mul-eq-zero.0 total) (λ h. h) (λ h. absurd (or_elim (mul-eq-zero.0 h) nF nF))

@@ -1,0 +1,45 @@
+-- The two lengths up to a moving crossing, seen from each of the two geodesics.
+from crossings.Moving use Moving
+from crossings.Thirds use Side
+unfoldable from crossings.Thirds use bend, slope
+unfoldable from crossings.Twopoints use b
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Prelude.Base use -◌, ap, refl, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌⁻¹, ◌≡◌, ◌≤◌, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv
+
+-- body
+mod _ {e2 a A B q : ℝ} (M : Moving e2 a A B) (qq : q * q ≡ 𝟙 - (M.σ₁ * M.σ₁ + M.σ₂ * M.σ₂) / # 2) where
+  pub sum₁ : {t : ℝ} → A ≤ t → t ≤ B → M.s t * M.s t + (M.g₁ t * M.g₁ t + M.g₂ t * M.g₂ t) / # 2 ≡ q * q
+  sum₁ a b = by_real （ qq ， M.rim₁ a b ， M.rim₂ a b ） (reify reals) tt
+
+  abbrev pub side₁ : Side e2 a A B (q * q)
+  side₁ = record {
+      s = M.s; g = M.g₁; h = M.g₂; μ = M.μ; c = M.c; w = M.w; Λ = M.Λ; L = M.L₁;
+      ne = M.ne; unit = M.unit; sum = λ a b. sum₁ a b; w0 = M.w0; ww = M.ww;
+      ds = M.ds; dg = M.dg₁; dh = M.dg₂; dμ = M.dμ; dc = M.dc; dw = M.dw; dΛ = M.dΛ; dL = M.dL₁ }
+
+  abbrev pub side₂ : Side e2 a A B (q * q)
+  side₂ = record {
+      s = M.s; g = M.g₂; h = M.g₁; μ = M.μ; c = M.c; w = M.w; Λ = M.Λ; L = M.L₂;
+      ne = M.ne; unit = M.unit; sum = λ a b. by_real (sum₁ a b) (reify reals) tt; w0 = M.w0; ww = M.ww;
+      ds = λ a b. HasDerivAt.congr_deriv (M.ds a b) (by_real tt (reify reals) tt); dg = M.dg₂; dh = M.dg₁; dμ = M.dμ; dc = M.dc;
+      dw = λ a b. HasDerivAt.congr_deriv (M.dw a b) (by_real tt (reify reals) tt); dΛ = M.dΛ; dL = M.dL₂ }
+
+  pub slope₁ : (t : ℝ) → slope side₁ t ≡ M.g₂ t * (M.μ t) ⁻¹
+  slope₁ t = unfold slope in refl
+
+  pub slope₂ : (t : ℝ) → slope side₂ t ≡ M.g₁ t * (M.μ t) ⁻¹
+  slope₂ t = unfold slope in refl
+
+  pub bend₁ : {t : ℝ} → A ≤ t → t ≤ B → bend side₁ t ≡ - (M.s t * (# 2 * M.g₁ t + M.σ₂ * M.μ t) * ((M.μ t) ⁻¹ * (M.μ t) ⁻¹ * (M.w t) ⁻¹))
+  bend₁ {t} a b = unfold bend in (by_real (ap (λ (x : ℝ). M.s t * x * ((M.μ t) ⁻¹ * (M.μ t) ⁻¹ * (M.w t) ⁻¹)) (M.rel₁ a b)) (reify reals) tt)
+
+  pub bend₂ : {t : ℝ} → A ≤ t → t ≤ B → bend side₂ t ≡ - (M.s t * (# 2 * M.g₂ t - M.σ₁ * M.μ t) * ((M.μ t) ⁻¹ * (M.μ t) ⁻¹ * (M.w t) ⁻¹))
+  bend₂ {t} a b = unfold bend in (by_real (ap (λ (x : ℝ). M.s t * x * ((M.μ t) ⁻¹ * (M.μ t) ⁻¹ * (M.w t) ⁻¹)) (M.rel₂ a b)) (reify reals) tt)

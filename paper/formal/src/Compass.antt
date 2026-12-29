@@ -1,0 +1,262 @@
+-- The rates of the four poles over c² = -s²/k² and of the poles at infinity, and the inequalities between them.
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs-neg, abs_of_nonneg, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos, mul-pos, mul_nonneg
+from mathlib.Algebra.Order.Ring.Abs use abs-mul
+from mathlib.Analysis.Normed.Group.Basic use norm-add-le
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.Normed.Ring.Basic use norm-mul
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_eq, le_of_lt
+from mathlib.Prelude.Base use -◌, Bool, ap, ap₂, by_em, obtain₂, refl, sym, ∃, ∃₂, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, field_simp, found, in_field, terms, ◌⨾◌
+mod Complex where
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm-I, norm_real
+  pub from mathlib.Basic.Complex.Basic.Complex use I
+mod Real where
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+
+-- body
+abbrev pub Four : Type 0
+Four = Bool × Bool
+
+unfoldable pub sg : Bool → ℝ
+sg Bool.true = 𝟙
+sg Bool.false = - 𝟙
+
+pub sg_sq : (b : Bool) → sg b * sg b ≡ 𝟙
+unfolding sg
+sg_sq Bool.true = by_ring (reify terms) tt
+sg_sq Bool.false = by_ring (reify terms) tt
+
+sg_abs : (b : Bool) → ∣ sg b ∣ ≡ 𝟙
+unfolding sg
+sg_abs Bool.true = abs_of_nonneg (by_real tt (reify reals) tt)
+sg_abs Bool.false = abs-neg 𝟙 ∙ abs_of_nonneg (by_real tt (reify reals) tt)
+
+sg_le : (b : Bool) → sg b ≤ 𝟙 × - 𝟙 ≤ sg b
+unfolding sg
+sg_le Bool.true = (by_real tt (reify reals) tt, by_real tt (reify reals) tt)
+sg_le Bool.false = (by_real tt (reify reals) tt, by_real tt (reify reals) tt)
+
+sg_other : (a b : Bool) → (a ≡ b → ⊥) → sg b ≡ - sg a
+unfolding sg
+sg_other Bool.true Bool.true n = absurd (n refl)
+sg_other Bool.false Bool.false n = absurd (n refl)
+sg_other Bool.true Bool.false n = refl
+sg_other Bool.false Bool.true n = by_ring (reify terms) tt
+
+abbrev pub dir : ℝ → ℝ → ℂ
+dir x y = ↑ℂ x + ↑ℂ y * Complex.I
+
+pub dir_re : (x y a b : ℝ) → (dir x y * dir a b).re ≡ x * a - y * b
+dir_re x y a b = simp complex_simps refl
+
+pub dir_im : (x y a b : ℝ) → (dir x y * dir a b).im ≡ x * b + y * a
+dir_im x y a b = simp complex_simps refl
+
+pub turned : (a1 a2 b1 b2 : ℝ) → dir b1 b2 ≢ 𝟘 → a2 * b1 - a1 * b2 ≢ 𝟘 → (Complex.I * dir a1 a2 / dir b1 b2).re ≢ 𝟘
+turned a1 a2 b1 b2 nb n h =
+    let w = Complex.I * dir a1 a2 / dir b1 b2 in
+    let e : w * dir b1 b2 ≡ Complex.I * dir a1 a2 = (let i = Complex.I * dir a1 a2 in let b = dir b1 b2 in let nb' : b ≢ 𝟘 = nb in let q : i / b * b ≡ i = field_simp (in_field ℂ ⨾ nb') (reify terms) found tt in q) in
+    let l : (w * dir b1 b2 * dir b1 (- b2)).re ≡ w.re * (b1 * b1 + b2 * b2) = left w in
+    let r : (Complex.I * dir a1 a2 * dir b1 (- b2)).re ≡ a1 * b2 - a2 * b1 = simp complex_simps (let q : - (a2 * b1) + a1 * b2 ≡ a1 * b2 - a2 * b1 = by_ring (reify terms) tt in q) in
+    n (by_real （ r ， ap (λ (z : ℂ). (z * dir b1 (- b2)).re) e ， l ， ap (λ (x : ℝ). x * (b1 * b1 + b2 * b2)) h ） (reify reals) tt)
+  where
+    left : (w : ℂ) → (w * dir b1 b2 * dir b1 (- b2)).re ≡ w.re * (b1 * b1 + b2 * b2)
+    left w = simp complex_simps (let x = w.re in let y = w.im in let q : (x * b1 + - (y * b2)) * b1 + (x * b2 + y * b1) * b2 ≡ x * (b1 * b1 + b2 * b2) = by_ring (reify terms) tt in q)
+
+-- The conditions of Geom on the rates that depend on the choice of two of the four poles.
+pub record Choice (End : Type 0) (e : End → ℂ) (σ : Four → ℂ) : Type 0 where
+  pub leave_end : (n : End) (A : Four) → ∃ λ (d : ℂ). 𝟘 < (d * e n).re × (d * σ A).re ≤ 𝟘
+  pub q : Four
+  pub r : Four
+  pub differ : q ≡ r → ⊥
+  pub leave_both : (P : Four) → (P ≡ q → ⊥) → (P ≡ r → ⊥) → ∃ λ (d : ℂ). 𝟘 < (d * σ P).re × (d * σ q).re ≤ 𝟘 × (d * σ r).re ≤ 𝟘
+  pub leave_both_end : (n : End) → ∃ λ (d : ℂ). 𝟘 < (d * e n).re × (d * σ q).re ≤ 𝟘 × (d * σ r).re ≤ 𝟘
+  pub deeper : ∃ λ (d : ℂ). (d * σ q).re < 𝟘 × (d * σ r).re < 𝟘
+  pub turn_q : (Complex.I * σ r / σ q).re ≢ 𝟘
+  pub turn_r : (Complex.I * σ q / σ r).re ≢ 𝟘
+
+turn_over : Bool → Bool
+turn_over Bool.true = Bool.false
+turn_over Bool.false = Bool.true
+
+pub true_ne : Bool.true ≡ Bool.false → ⊥
+unfolding sg
+true_ne e = by_real (let q : 𝟙 {α = ℝ} ≡ - 𝟙 = ap sg e in q) (reify reals) tt
+
+turn_ne : (b : Bool) → turn_over b ≡ b → ⊥
+unfolding turn_over
+turn_ne Bool.true e = true_ne (sym e)
+turn_ne Bool.false e = true_ne e
+
+pub another : (P A : Four) → ∃ λ (S : Four). (S ≡ P → ⊥) × (S ≡ A → ⊥)
+another P A =
+    let S₁ : Four = (turn_over P.0, P.1) in let S₂ : Four = (P.0, turn_over P.1) in
+    let n₁ : S₁ ≡ P → ⊥ = λ e. turn_ne P.0 (ap (λ (o : Four). o.0) e) in
+    by_em (S₁ ≡ A)
+      (λ e. ∣ (S₂, ((λ f. turn_ne P.1 (ap (λ (o : Four). o.1) f)), (λ f. turn_ne P.0 (ap (λ (o : Four). o.0) (e ∙ sym f))))) ∣₁)
+      (λ n. ∣ (S₁, (n₁, n)) ∣₁)
+
+mod _ (T : ℝ) (T0 : 𝟘 < T) where
+  unfoldable pub gauge : ℝ
+  gauge = # 2 / (𝟙 + T * T)
+
+  abbrev pub sigma : Four → ℂ
+  sigma P = dir (gauge * (sg P.0 * T)) (- (gauge * (sg P.0 * sg P.1)))
+
+  pub gauge_pos : 𝟘 < gauge
+  unfolding gauge
+  gauge_pos = div-pos (by_real tt (reify reals) tt) (by_real (mul-pos T0 T0) (reify reals) tt)
+
+  at : (x y : ℝ) (P : Four) → (dir x y * sigma P).re ≡ gauge * (sg P.0 * (x * T + y * sg P.1))
+  at x y P = dir_re x y _ _ ∙ (let g = gauge in let a = sg P.0 in let b = sg P.1 in let q : x * (g * (a * T)) - y * - (g * (a * b)) ≡ g * (a * (x * T + y * b)) = by_ring (reify terms) tt in q)
+
+  pub sigma_ne : (P : Four) → sigma P ≢ 𝟘
+  sigma_ne P e =
+      let z0 : (dir (sg P.0) 𝟘 * 𝟘).re ≡ 𝟘 = ap (λ (z : ℂ). z.re) (let d = dir (sg P.0) 𝟘 in let q : d * 𝟘 ≡ 𝟘 = by_ring (reify terms) tt in q) in
+      by_real （ at (sg P.0) 𝟘 P ， ap (λ (z : ℂ). (dir (sg P.0) 𝟘 * z).re) e ， z0 ， mul-pos gauge_pos T0
+        ， (let g = gauge in let a = sg P.0 in let b = sg P.1 in let q : g * (a * (a * T + 𝟘 * b)) ≡ g * T * (a * a) = by_ring (reify terms) tt in q) ∙ ap (λ (x : ℝ). gauge * T * x) (sg_sq P.0) ） (reify reals) tt
+
+  leave_pos : (P A : Four) → (P ≡ A → ⊥) → 𝟘 < sg P.0 * ((sg P.0 - sg A.0) * T * T + (sg P.0 * sg P.1 - sg A.0 * sg A.1) * sg P.1)
+  unfolding sg
+  leave_pos (Bool.true, Bool.true) (Bool.true, Bool.true) n = absurd (n refl)
+  leave_pos (Bool.true, Bool.true) (Bool.true, Bool.false) n = by_real (mul-pos T0 T0) (reify reals) tt
+  leave_pos (Bool.true, Bool.true) (Bool.false, Bool.true) n = by_real (mul-pos T0 T0) (reify reals) tt
+  leave_pos (Bool.true, Bool.true) (Bool.false, Bool.false) n = by_real (mul-pos T0 T0) (reify reals) tt
+  leave_pos (Bool.true, Bool.false) (Bool.true, Bool.true) n = by_real (mul-pos T0 T0) (reify reals) tt
+  leave_pos (Bool.true, Bool.false) (Bool.true, Bool.false) n = absurd (n refl)
+  leave_pos (Bool.true, Bool.false) (Bool.false, Bool.true) n = by_real (mul-pos T0 T0) (reify reals) tt
+  leave_pos (Bool.true, Bool.false) (Bool.false, Bool.false) n = by_real (mul-pos T0 T0) (reify reals) tt
+  leave_pos (Bool.false, Bool.true) (Bool.true, Bool.true) n = by_real (mul-pos T0 T0) (reify reals) tt
+  leave_pos (Bool.false, Bool.true) (Bool.true, Bool.false) n = by_real (mul-pos T0 T0) (reify reals) tt
+  leave_pos (Bool.false, Bool.true) (Bool.false, Bool.true) n = absurd (n refl)
+  leave_pos (Bool.false, Bool.true) (Bool.false, Bool.false) n = by_real (mul-pos T0 T0) (reify reals) tt
+  leave_pos (Bool.false, Bool.false) (Bool.true, Bool.true) n = by_real (mul-pos T0 T0) (reify reals) tt
+  leave_pos (Bool.false, Bool.false) (Bool.true, Bool.false) n = by_real (mul-pos T0 T0) (reify reals) tt
+  leave_pos (Bool.false, Bool.false) (Bool.false, Bool.true) n = by_real (mul-pos T0 T0) (reify reals) tt
+  leave_pos (Bool.false, Bool.false) (Bool.false, Bool.false) n = absurd (n refl)
+
+  pub leave_pole : (P A : Four) → (P ≡ A → ⊥) → ∃ λ (d : ℂ). 𝟘 < (d * sigma P).re × (d * sigma A).re ≤ 𝟘
+  leave_pole P A n =
+      let x = (sg P.0 - sg A.0) * T in let y = sg P.0 * sg P.1 - sg A.0 * sg A.1 in
+      let u : (dir x y * sigma P).re ≡ gauge * (sg P.0 * ((sg P.0 - sg A.0) * T * T + y * sg P.1)) = at x y P in
+      let v : (dir x y * sigma A).re ≡ - (gauge * (sg A.0 * ((sg A.0 - sg P.0) * T * T + (sg A.0 * sg A.1 - sg P.0 * sg P.1) * sg A.1))) =
+            at x y A ∙ (let g = gauge in let a = sg P.0 in let b = sg P.1 in let c = sg A.0 in let d = sg A.1 in
+              let q : g * (c * ((a - c) * T * T + (a * b - c * d) * d)) ≡ - (g * (c * ((c - a) * T * T + (c * d - a * b) * d))) = by_ring (reify terms) tt in q) in
+      ∣ (dir x y, (by_real （ u ， mul-pos gauge_pos (leave_pos P A n) ） (reify reals) tt, by_real （ v ， mul-pos gauge_pos (leave_pos A P (λ e. n (sym e))) ） (reify reals) tt)) ∣₁
+
+  pub sigma_bound : (P : Four) → ‖ sigma P ‖ ≤ gauge * T + gauge
+  sigma_bound P =
+      let x = gauge * (sg P.0 * T) in let y = - (gauge * (sg P.0 * sg P.1)) in
+      let g0 : ∣ gauge ∣ ≡ gauge = abs_of_nonneg (le_of_lt gauge_pos) in
+      let u : ‖ ↑ℂ x ‖ ≡ gauge * T =
+            Complex.norm_real x ∙ Real.norm-eq-abs x ∙ abs-mul gauge (sg P.0 * T) ∙ ap₂ (λ (a b : ℝ). a * b) g0 (abs-mul (sg P.0) T ∙ ap₂ (λ (a b : ℝ). a * b) (sg_abs P.0) (abs_of_nonneg (le_of_lt T0)))
+            ∙ (let g = gauge in let q : g * (𝟙 * T) ≡ g * T = by_ring (reify terms) tt in q) in
+      let v : ‖ ↑ℂ y * Complex.I ‖ ≡ gauge =
+            norm-mul (↑ℂ y) Complex.I ∙ ap₂ (λ (a b : ℝ). a * b)
+              (Complex.norm_real y ∙ Real.norm-eq-abs y ∙ abs-neg (gauge * (sg P.0 * sg P.1)) ∙ abs-mul gauge (sg P.0 * sg P.1) ∙ ap₂ (λ (a b : ℝ). a * b) g0 (abs-mul (sg P.0) (sg P.1) ∙ ap₂ (λ (a b : ℝ). a * b) (sg_abs P.0) (sg_abs P.1))) Complex.norm-I
+            ∙ (let g = gauge in let q : g * (𝟙 * 𝟙) * 𝟙 ≡ g = by_ring (reify terms) tt in q) in
+      by_real （ norm-add-le (↑ℂ x) (↑ℂ y * Complex.I) ， u ， v ） (reify reals) tt
+
+  turn : (P A : Four) → (P.1 ≡ A.1 → ⊥) → (Complex.I * sigma P / sigma A).re ≢ 𝟘
+  turn P A n = turned _ _ _ _ (sigma_ne A) λ h.
+      let g = gauge in
+      let c : # 2 * (g * g * T) ≡ 𝟘 =
+            (let q : # 2 * (g * g * T) ≡ # 2 * (g * g * T) * (𝟙 * 𝟙 * 𝟙) = by_ring (reify terms) tt in q)
+            ∙ ap₂ (λ (x y : ℝ). # 2 * (g * g * T) * (x * y * 𝟙)) (sym (sg_sq P.0)) (sym (sg_sq A.0)) ∙ ap (λ (x : ℝ). # 2 * (g * g * T) * (sg P.0 * sg P.0 * (sg A.0 * sg A.0) * x)) (sym (sg_sq P.1))
+            ∙ (let a = sg P.0 in let b = sg P.1 in let c = sg A.0 in
+                let q : # 2 * (g * g * T) * (a * a * (c * c) * (b * b)) ≡ - (a * b * c * (- (g * (a * b)) * (g * (c * T)) - g * (a * T) * - (g * (c * - b)))) = by_ring (reify terms) tt in q)
+            ∙ ap (λ (x : ℝ). - (sg P.0 * sg P.1 * sg A.0 * (- (g * (sg P.0 * sg P.1)) * (g * (sg A.0 * T)) - g * (sg P.0 * T) * - (g * (sg A.0 * x))))) (sym (sg_other P.1 A.1 n))
+            ∙ ap (λ (x : ℝ). - (sg P.0 * sg P.1 * sg A.0 * x)) h
+            ∙ (let a = sg P.0 * sg P.1 * sg A.0 in let q : - (a * 𝟘) ≡ 𝟘 = by_ring (reify terms) tt in q) in
+      by_real （ c ， mul-pos (mul-pos gauge_pos gauge_pos) T0 ） (reify reals) tt
+
+  gt : 𝟘 < gauge * T
+  gt = mul-pos gauge_pos T0
+
+  both_real : (P : Four) → (P ≡ (Bool.true, Bool.true) → ⊥) → (P ≡ (Bool.false, Bool.false) → ⊥)
+      → ∃ λ (d : ℂ). 𝟘 < (d * sigma P).re × (d * sigma (Bool.true, Bool.true)).re ≤ 𝟘 × (d * sigma (Bool.false, Bool.false)).re ≤ 𝟘
+  unfolding sg
+  both_real (Bool.true, Bool.true) n m = absurd (n refl)
+  both_real (Bool.false, Bool.false) n m = absurd (m refl)
+  both_real (Bool.true, Bool.false) n m =
+      ∣ (dir 𝟙 (- T), (by_real （ at 𝟙 (- T) (Bool.true, Bool.false) ， gt ） (reify reals) tt, by_real （ at 𝟙 (- T) (Bool.true, Bool.true) ， gt ） (reify reals) tt, by_real （ at 𝟙 (- T) (Bool.false, Bool.false) ， gt ） (reify reals) tt)) ∣₁
+  both_real (Bool.false, Bool.true) n m =
+      ∣ (dir (- 𝟙) (- T), (by_real （ at (- 𝟙) (- T) (Bool.false, Bool.true) ， gt ） (reify reals) tt, by_real （ at (- 𝟙) (- T) (Bool.true, Bool.true) ， gt ） (reify reals) tt, by_real （ at (- 𝟙) (- T) (Bool.false, Bool.false) ， gt ） (reify reals) tt)) ∣₁
+
+  both_imaginary : (P : Four) → (P ≡ (Bool.true, Bool.true) → ⊥) → (P ≡ (Bool.true, Bool.false) → ⊥)
+      → ∃ λ (d : ℂ). 𝟘 < (d * sigma P).re × (d * sigma (Bool.true, Bool.true)).re ≤ 𝟘 × (d * sigma (Bool.true, Bool.false)).re ≤ 𝟘
+  unfolding sg
+  both_imaginary (Bool.true, Bool.true) n m = absurd (n refl)
+  both_imaginary (Bool.true, Bool.false) n m = absurd (m refl)
+  both_imaginary (Bool.false, Bool.true) n m =
+      ∣ (dir (- 𝟙) 𝟘, (by_real （ at (- 𝟙) 𝟘 (Bool.false, Bool.true) ， gt ） (reify reals) tt, by_real （ at (- 𝟙) 𝟘 (Bool.true, Bool.true) ， gt ） (reify reals) tt, by_real （ at (- 𝟙) 𝟘 (Bool.true, Bool.false) ， gt ） (reify reals) tt)) ∣₁
+  both_imaginary (Bool.false, Bool.false) n m =
+      ∣ (dir (- 𝟙) 𝟘, (by_real （ at (- 𝟙) 𝟘 (Bool.false, Bool.false) ， gt ） (reify reals) tt, by_real （ at (- 𝟙) 𝟘 (Bool.true, Bool.true) ， gt ） (reify reals) tt, by_real （ at (- 𝟙) 𝟘 (Bool.true, Bool.false) ， gt ） (reify reals) tt)) ∣₁
+
+  -- (dir x y * z).re for a real and for an imaginary z.
+  along : (x y r : ℝ) (b : Bool) (z : ℂ) → z ≡ dir (sg b * r) 𝟘 → (dir (sg b * x) y * z).re ≡ x * r
+  along x y r b z k =
+      ap (λ (z : ℂ). (dir (sg b * x) y * z).re) k ∙ dir_re _ _ _ _ ∙ (let s = sg b in let q : s * x * (s * r) - y * 𝟘 ≡ s * s * (x * r) = by_ring (reify terms) tt in q) ∙ ap (λ (u : ℝ). u * (x * r)) (sg_sq b)
+      ∙ (let q : 𝟙 * (x * r) ≡ x * r = by_ring (reify terms) tt in q)
+
+  across : (x y r : ℝ) (b : Bool) (z : ℂ) → z ≡ dir 𝟘 (sg b * r) → (dir x (- (sg b * y)) * z).re ≡ y * r
+  across x y r b z k =
+      ap (λ (z : ℂ). (dir x (- (sg b * y)) * z).re) k ∙ dir_re _ _ _ _ ∙ (let s = sg b in let q : x * 𝟘 - - (s * y) * (s * r) ≡ s * s * (y * r) = by_ring (reify terms) tt in q) ∙ ap (λ (u : ℝ). u * (y * r)) (sg_sq b)
+      ∙ (let q : 𝟙 * (y * r) ≡ y * r = by_ring (reify terms) tt in q)
+
+  low_true : (b : Bool) → 𝟘 ≤ gauge * T * (𝟙 - sg b)
+  low_true b = mul_nonneg (le_of_lt gt) (by_real (sg_le b).0 (reify reals) tt)
+
+  low_false : (b : Bool) → 𝟘 ≤ gauge * T * (𝟙 + sg b)
+  low_false b = mul_nonneg (le_of_lt gt) (by_real (sg_le b).1 (reify reals) tt)
+
+  -- Two poles on opposite sides, for the sphere and for an ellipsoid with real rates at infinity.
+  pub choice_real : (End : Type 0) (e : End → ℂ) → ((n : End) → ∃₂ λ (r : ℝ) (b : Bool). 𝟘 < r × e n ≡ dir (sg b * r) 𝟘) → Choice End e sigma
+  unfolding sg
+  choice_real End e h = record {
+    leave_end = λ n A. obtain₂ (h n) λ r b k.
+          let x = sg b * 𝟙 in let y = - (sg A.1 * sg b * T) in
+          ∣ (dir x y, (by_real （ along 𝟙 y r b (e n) k.1 ， k.0 ） (reify reals) tt,
+            le_of_eq (at x y A ∙ (let g = gauge in let s = sg b in let a = sg A.0 in let c = sg A.1 in let q : g * (a * (s * 𝟙 * T + - (c * s * T) * c)) ≡ g * (a * (s * T * (𝟙 - c * c))) = by_ring (reify terms) tt in q)
+              ∙ ap (λ (u : ℝ). gauge * (sg A.0 * (sg b * T * (𝟙 - u)))) (sg_sq A.1) ∙ (let g = gauge in let s = sg b in let a = sg A.0 in let q : g * (a * (s * T * (𝟙 - 𝟙))) ≡ 𝟘 = by_ring (reify terms) tt in q)))) ∣₁;
+    q = (Bool.true, Bool.true);
+    r = (Bool.false, Bool.false);
+    differ = λ e. true_ne (ap (λ (o : Four). o.0) e);
+    leave_both = both_real;
+    leave_both_end = λ n. obtain₂ (h n) λ r b k.
+          let x = sg b * 𝟙 in let y = - T in
+          ∣ (dir x y, (by_real （ along 𝟙 y r b (e n) k.1 ， k.0 ） (reify reals) tt, by_real （ at x y (Bool.true, Bool.true) ， low_true b ） (reify reals) tt, by_real （ at x y (Bool.false, Bool.false) ， low_false b ） (reify reals) tt)) ∣₁;
+    deeper = ∣ (dir 𝟘 (- 𝟙), (by_real （ at 𝟘 (- 𝟙) (Bool.true, Bool.true) ， gauge_pos ） (reify reals) tt, by_real （ at 𝟘 (- 𝟙) (Bool.false, Bool.false) ， gauge_pos ） (reify reals) tt)) ∣₁;
+    turn_q = turn (Bool.false, Bool.false) (Bool.true, Bool.true) (λ e. true_ne (sym e));
+    turn_r = turn (Bool.true, Bool.true) (Bool.false, Bool.false) true_ne;
+  }
+
+  -- The same for an ellipsoid with imaginary rates at infinity.
+  pub choice_imaginary : (End : Type 0) (e : End → ℂ) → ((n : End) → ∃₂ λ (r : ℝ) (b : Bool). 𝟘 < r × e n ≡ dir 𝟘 (sg b * r)) → Choice End e sigma
+  unfolding sg
+  choice_imaginary End e h = record {
+    leave_end = λ n A. obtain₂ (h n) λ r b k.
+          let x = sg b * sg A.1 in let y = - (sg b * T) in
+          ∣ (dir x y, (by_real （ across x T r b (e n) k.1 ， mul-pos T0 k.0 ） (reify reals) tt,
+            le_of_eq (at x y A ∙ (let g = gauge in let s = sg b in let a = sg A.0 in let c = sg A.1 in let q : g * (a * (s * c * T + - (s * T) * c)) ≡ 𝟘 = by_ring (reify terms) tt in q)))) ∣₁;
+    q = (Bool.true, Bool.true);
+    r = (Bool.true, Bool.false);
+    differ = λ e. true_ne (ap (λ (o : Four). o.1) e);
+    leave_both = both_imaginary;
+    leave_both_end = λ n. obtain₂ (h n) λ r b k.
+          let x = - 𝟙 in let y = - (sg b * T) in
+          ∣ (dir x y, (by_real （ across x T r b (e n) k.1 ， mul-pos T0 k.0 ） (reify reals) tt, by_real （ at x y (Bool.true, Bool.true) ， low_false b ） (reify reals) tt, by_real （ at x y (Bool.true, Bool.false) ， low_true b ） (reify reals) tt)) ∣₁;
+    deeper = ∣ (dir (- 𝟙) 𝟘, (by_real （ at (- 𝟙) 𝟘 (Bool.true, Bool.true) ， gt ） (reify reals) tt, by_real （ at (- 𝟙) 𝟘 (Bool.true, Bool.false) ， gt ） (reify reals) tt)) ∣₁;
+    turn_q = turn (Bool.true, Bool.false) (Bool.true, Bool.true) (λ e. true_ne (sym e));
+    turn_r = turn (Bool.true, Bool.true) (Bool.true, Bool.false) true_ne;
+  }

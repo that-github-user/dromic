@@ -1,0 +1,46 @@
+{
+ "largest_flattening": 0.0034482758620689655,
+ "claim": 3e-18,
+ "claim_polynomials": 1e-17,
+ "one_geodesic": {
+  "boxes": 9938,
+  "far_residual": 2.430616543740085e-21,
+  "far_length": 2.3782367501092017e-20
+ },
+ "polynomials": {
+  "degree2": 4.026978438149365e-10,
+  "degree4": 6.305471497641752e-16,
+  "degree5": 8.559490291311085e-19,
+  "length5": 1.0886040556796856e-18
+ },
+ "one_formula": {
+  "inequalities": 144,
+  "place": 1.8044374883174897e-10,
+  "longitude": 9.32647863398432e-25,
+  "length": 8.6662734144e-31,
+  "longitude_twice": 5.22864e-19,
+  "length_twice": 3.6288e-22
+ },
+ "two_geodesics_with_polynomials": {
+  "longitude": 9.312514313823583e-18,
+  "length": 9.173501141304627e-18
+ },
+ "rounded_program": {
+  "slope": 2e-08,
+  "place": 7e-08,
+  "turn": 0.0101,
+  "rough": 8.8e-12,
+  "length": 1e-17,
+  "cusps": 1e-12
+ },
+ "end_point": {
+  "defect": 0.0016792870504852375,
+  "arc": 8.024886285088967e-18,
+  "longitude": 2.307177859937459e-20
+ },
+ "two_series": {
+  "latitude": 2.1352342431032116e-18,
+  "length": 5.771370989091244e-19,
+  "length_all": 0.00167851425772205
+ }
+}

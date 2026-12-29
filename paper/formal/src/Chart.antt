@@ -1,0 +1,115 @@
+-- Local coordinates on the curve v² = q(c). Away from v = 0 the coordinate is c, and at a point with v = 0 it is v.
+from crossings.Geom use Pt
+from crossings.Invert use solve
+from crossings.Model use Shape, qq, qq', qq_deriv, simple_root, two_ne, ww_deriv
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero
+from mathlib.Algebra.GroupWithZero.NeZero use inv-ne-zero
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Calculus.FDeriv.Defs use DifferentiableAt
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Prelude.Base use -◌, ap, ap₂, by_em, obtain, obtain₂, refl, subst, sym, ∃, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌⁻¹, ◌∙◌, ◌≡◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, field_simp, found, in_field, terms, ◌⨾◌
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use const-add, const-sub, neg, sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, differentiable_at, id
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Inv.HasDerivAt use inv
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, mul
+  pub from mathlib.Analysis.Calculus.Deriv.Shift.HasDerivAt use comp-const-add
+
+-- body
+abbrev pub Curve : Shape → Pt → Type 0
+Curve M p = p.1 * p.1 ≡ qq M p.0
+
+-- A coordinate x near p₀. Along the curve the vector (2 v, q'(c)) is tangent, and χ moves with μ times this vector.
+pub record Chart (M : Shape) (p₀ : Pt) : Type 0 where
+  pub r : ℝ
+  pub r0 : 𝟘 < r
+  pub χ : ℂ → Pt
+  pub μ : ℂ → ℂ
+  pub center : χ 𝟘 ≡ p₀
+  pub on : (x : ℂ) → ‖ x ‖ < r → Curve M (χ x)
+  pub speed : (x : ℂ) → ‖ x ‖ < r → μ x ≢ 𝟘 × DifferentiableAt ℂ μ x
+  pub move₀ : (x : ℂ) → ‖ x ‖ < r → HasDerivAt (λ z. (χ z).0) (μ x * (# 2 * (χ x).1)) x
+  pub move₁ : (x : ℂ) → ‖ x ‖ < r → HasDerivAt (λ z. (χ z).1) (μ x * qq' M (χ x).0) x
+  -- The coordinate is linear in the point.
+  pub a : ℂ
+  pub b : ℂ
+  pub coord : (x : ℂ) → ‖ x ‖ < r → a * ((χ x).0 - p₀.0) + b * ((χ x).1 - p₀.1) ≡ x
+  pub δ : ℝ
+  pub δ0 : 𝟘 < δ
+  pub grab : (z : Pt) → Curve M z → ‖ z.0 - p₀.0 ‖ < δ → ‖ z.1 - p₀.1 ‖ < δ → χ (a * (z.0 - p₀.0) + b * (z.1 - p₀.1)) ≡ z
+
+sq_deriv : (c : ℂ) → HasDerivAt (λ (z : ℂ). z * z) (# 2 * c) c
+sq_deriv c = HasDerivAt.congr_deriv (HasDerivAt.mul (HasDerivAt.id c) (HasDerivAt.id c)) (let q : 𝟙 * c + c * 𝟙 ≡ # 2 * c = by_ring (reify terms) tt in q)
+
+double : (c : ℂ) → HasDerivAt (λ (z : ℂ). # 2 * z) (# 2) c
+double c = HasDerivAt.congr_deriv (HasDerivAt.const-mul (# 2) (HasDerivAt.id c)) (let q : ◌≡◌ {A = ℂ} (# 2 * 𝟙) (# 2) = by_ring (reify terms) tt in q)
+
+mod _ (M : Shape) where
+  pub qq'_deriv : (c : ℂ) → ∃ λ (d : ℂ). HasDerivAt (qq' M) d c
+  qq'_deriv c =
+      ∣ (_, HasDerivAt.sub (HasDerivAt.mul (HasDerivAt.neg (double c)) (ww_deriv M c))
+          (HasDerivAt.mul (HasDerivAt.const-sub 𝟙 (sq_deriv c)) (HasDerivAt.const-mul (↑ℂ M.E) (HasDerivAt.const-mul (↑ℂ M.k * ↑ℂ M.k) (double c))))) ∣₁
+
+  inverse_times : (a : ℂ) → a ≢ 𝟘 → 𝟙 ≡ a ⁻¹ * a
+  inverse_times a na = let q : 𝟙 ≡ a ⁻¹ * a = field_simp (in_field ℂ ⨾ na) (reify terms) found tt in q
+
+  shifted_id : (c x : ℂ) → HasDerivAt (λ z. c + z) 𝟙 x
+  shifted_id c x = HasDerivAt.const-add c (HasDerivAt.id x)
+
+  shift_norm : (c x : ℂ) → ‖ c + x - c ‖ ≡ ‖ x ‖
+  shift_norm c x = ap (λ (z : ℂ). ‖ z ‖) (let q : c + x - c ≡ x = by_ring (reify terms) tt in q)
+
+  pub by_c : (p₀ : Pt) → Curve M p₀ → p₀.1 ≢ 𝟘 → ∃ λ (C : Chart M p₀). C.a ≡ 𝟙 × C.b ≡ 𝟘
+  by_c (c₀, v₀) h nv =
+      let nv2 : # 2 * v₀ ≢ 𝟘 = mul-ne-zero (two_ne M) nv in
+      obtain₂ (solve (qq M) (qq' M) (λ z. z * z) (λ z. # 2 * z) (qq_deriv M) sq_deriv c₀ v₀ h nv2 𝟙 (by_real tt (reify reals) tt)) λ r ω k. obtain k.3 λ δ g.
+        let into : (x : ℂ) → ‖ x ‖ < r → ‖ c₀ + x - c₀ ‖ < r = λ x l. subst (λ (y : ℝ). y < r) (sym (shift_norm c₀ x)) l in
+        let v : ℂ → ℂ = λ x. ω (c₀ + x) in
+        let dv : (x : ℂ) → ‖ x ‖ < r → HasDerivAt v ((# 2 * v x) ⁻¹ * qq' M (c₀ + x)) x = λ x l. HasDerivAt.comp-const-add c₀ x (k.2 (c₀ + x) (into x l)).3 in
+        let same : (x : ℂ) → 𝟙 * (c₀ + x - c₀) + 𝟘 * (v x - v₀) ≡ x = λ x. (let y = v x in let q : 𝟙 * (c₀ + x - c₀) + 𝟘 * (y - v₀) ≡ x = by_ring (reify terms) tt in q) in
+        let z0 : c₀ + 𝟘 ≡ c₀ = by_ring (reify terms) tt in
+        ∣ (record {
+          r = r; r0 = k.0; χ = λ x. (c₀ + x, v x); μ = λ x. (# 2 * v x) ⁻¹;
+          center = ap₂ (λ (x y : ℂ). (x, y)) z0 (ap ω z0 ∙ k.1);
+          on = λ x l. (k.2 (c₀ + x) (into x l)).1;
+          speed = λ x l. let nz = (k.2 (c₀ + x) (into x l)).2 in (inv-ne-zero nz, HasDerivAt.differentiable_at (HasDerivAt.inv (HasDerivAt.const-mul (# 2) (dv x l)) nz));
+          move₀ = λ x l. HasDerivAt.congr_deriv (shifted_id c₀ x) (inverse_times (# 2 * v x) (k.2 (c₀ + x) (into x l)).2);
+          move₁ = dv;
+          a = 𝟙; b = 𝟘; coord = λ x _. same x; δ = δ; δ0 = g.0;
+          grab = λ z cz l l'.
+            let e : c₀ + (𝟙 * (z.0 - c₀) + 𝟘 * (z.1 - v₀)) ≡ z.0 = (let x = z.0 in let y = z.1 in let q : c₀ + (𝟙 * (x - c₀) + 𝟘 * (y - v₀)) ≡ x = by_ring (reify terms) tt in q) in
+            ap₂ (λ (x y : ℂ). (x, y)) e (ap ω e ∙ g.1 z.0 z.1 l l' cz) }, (refl, refl)) ∣₁
+
+  by_v : (p₀ : Pt) → Curve M p₀ → p₀.1 ≡ 𝟘 → ∃ λ (_ : Chart M p₀). Unit {0}
+  by_v (c₀, v₀) h zv =
+      let nq : qq' M c₀ ≢ 𝟘 = simple_root M c₀ (sym h ∙ ap (λ (z : ℂ). z * z) zv ∙ (let q : 𝟘 * 𝟘 ≡ 𝟘 {α = ℂ} = by_ring (reify terms) tt in q)) in
+      obtain₂ (solve (λ z. z * z) (λ z. # 2 * z) (qq M) (qq' M) sq_deriv (qq_deriv M) v₀ c₀ (sym h) nq 𝟙 (by_real tt (reify reals) tt)) λ r ω k. obtain k.3 λ δ g.
+        let into : (x : ℂ) → ‖ x ‖ < r → ‖ v₀ + x - v₀ ‖ < r = λ x l. subst (λ (y : ℝ). y < r) (sym (shift_norm v₀ x)) l in
+        let c : ℂ → ℂ = λ x. ω (v₀ + x) in
+        let dc : (x : ℂ) → ‖ x ‖ < r → HasDerivAt c (qq' M (c x) ⁻¹ * (# 2 * (v₀ + x))) x = λ x l. HasDerivAt.comp-const-add v₀ x (k.2 (v₀ + x) (into x l)).3 in
+        let same : (x : ℂ) → 𝟘 * (c x - c₀) + 𝟙 * (v₀ + x - v₀) ≡ x = λ x. (let y = c x in let q : 𝟘 * (y - c₀) + 𝟙 * (v₀ + x - v₀) ≡ x = by_ring (reify terms) tt in q) in
+        let z0 : v₀ + 𝟘 ≡ v₀ = by_ring (reify terms) tt in
+        ∣ (record {
+          r = r; r0 = k.0; χ = λ x. (c x, v₀ + x); μ = λ x. qq' M (c x) ⁻¹;
+          center = ap₂ (λ (x y : ℂ). (x, y)) (ap ω z0 ∙ k.1) z0;
+          on = λ x l. sym (k.2 (v₀ + x) (into x l)).1;
+          speed = λ x l. let nz = (k.2 (v₀ + x) (into x l)).2 in (inv-ne-zero nz, obtain (qq'_deriv (c x)) λ d hd. HasDerivAt.differentiable_at (HasDerivAt.inv (HasDerivAt.comp x hd (dc x l)) nz));
+          move₀ = dc;
+          move₁ = λ x l. HasDerivAt.congr_deriv (shifted_id v₀ x) (inverse_times (qq' M (c x)) (k.2 (v₀ + x) (into x l)).2);
+          a = 𝟘; b = 𝟙; coord = λ x _. same x; δ = δ; δ0 = g.0;
+          grab = λ z cz l l'.
+            let e : v₀ + (𝟘 * (z.0 - c₀) + 𝟙 * (z.1 - v₀)) ≡ z.1 = (let x = z.0 in let y = z.1 in let q : v₀ + (𝟘 * (x - c₀) + 𝟙 * (y - v₀)) ≡ y = by_ring (reify terms) tt in q) in
+            ap₂ (λ (x y : ℂ). (x, y)) (ap ω e ∙ g.1 z.1 z.0 l' l (sym cz)) e }, tt) ∣₁
+
+  pub chart : (p₀ : Pt) → Curve M p₀ → ∃ λ (_ : Chart M p₀). Unit {0}
+  chart p₀ h = by_em (p₀.1 ≡ 𝟘) (by_v p₀ h) (λ n. obtain (by_c p₀ h n) λ C _. ∣ (C, tt) ∣₁)

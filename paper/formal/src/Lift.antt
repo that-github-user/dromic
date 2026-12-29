@@ -1,0 +1,216 @@
+-- Continuation of a point along a path γ on [0, a]: p t moves on the surface such that ξ increases from γ t to γ u as t goes to u.
+from crossings.Geom use Disc, Geom, Pt
+from crossings.Spread use spread
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Group.Monoid use mul-one
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_of_nonneg, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos, mul-pos
+from mathlib.Analysis.Normed.Group.Basic use norm-neg, norm-pos_iff, norm-zero, norm_nonneg
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.Normed.Ring.Basic use norm-mul
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use ◌''◌
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use le_total
+from mathlib.Order.Defs.PartialOrder use le_refl, ne_of_gt
+from mathlib.Prelude.Base use -◌, Mere, ap, max, min, obtain, obtain₂, or_elim, subst, suppose_not, sym, Ω, ∃, ∃₂, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, field_simp, found, in_field, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Casts use push_cast
+from mathlib.SolverAdapter.Shut use marked
+mod Complex where
+  pub from mathlib.Analysis.Complex.Exponential.Complex use exp, exp-add, exp-ne-zero, exp-zero
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm_real
+  pub from mathlib.Analysis.Complex.Trigonometric.Complex use norm-exp
+mod Real where
+  pub from mathlib.Analysis.Complex.Exponential.Real use exp, exp-le-exp, exp-le-one_iff
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+  pub from mathlib.Analysis.SpecialFunctions.Log.Basic.Real use exp-log, log, log-pos
+
+-- body
+-- γ is continuous on [0, a].
+unfoldable pub Path : (ℝ → ℂ) → ℝ → Type 0
+Path γ a = (t : ℝ) → 𝟘 ≤ t → t ≤ a → (η : ℝ) → 𝟘 < η → ∃ λ (δ : ℝ). 𝟘 < δ × ((u : ℝ) → 𝟘 ≤ u → u ≤ a → ∣ u - t ∣ < δ → ‖ γ u - γ t ‖ < η)
+
+mod _ (S : Geom) where
+  unfoldable pub Lift : (ℝ → ℂ) → ℝ → (ℝ → Pt) → Type 0
+  Lift γ a p = (t : ℝ) → 𝟘 ≤ t → t ≤ a → ∃₂ λ (ε : ℝ) (f : ℂ → Pt). 𝟘 < ε × S.Sec f ε (p t)
+      × ∃ λ (δ : ℝ). 𝟘 < δ × ((u : ℝ) → 𝟘 ≤ u → u ≤ a → ∣ u - t ∣ < δ → ‖ γ u - γ t ‖ < ε × p u ≡ f (γ u - γ t))
+
+  -- Two sections that meet at a small increment start at the same point.
+  pub returns : {f g : ℂ → Pt} {ε ε' : ℝ} {p p' : Pt} (h : ℂ) → S.Sec f ε p → S.Sec g ε' p' → ‖ h ‖ + ‖ h ‖ < ε → ‖ h ‖ + ‖ h ‖ < ε' → f h ≡ g h → p ≡ p'
+  returns {f} {g} {ε} {ε'} h F G l l' e =
+      let n0 = norm_nonneg h in
+      let F' = S.shift h F (by_real （ l ， n0 ） (reify reals) tt) in
+      let G' = subst (S.Sec (λ k. g (h + k)) (ε' - ‖ h ‖)) (sym e) (S.shift h G (by_real （ l' ， n0 ） (reify reals) tt)) in
+      let z : h + - h ≡ 𝟘 = by_ring (reify terms) tt in
+      let m = norm-neg h in
+      let a : f (h + - h) ≡ g (h + - h) = S.agree F' G' (by_real （ l ， m ） (reify reals) tt) (by_real （ l' ， m ） (reify reals) tt) in
+      sym (S.starts F) ∙ ap f (sym z) ∙ a ∙ ap g z ∙ S.starts G
+
+  -- Near a time t the lift follows every section at p t.
+  pub follows : {γ : ℝ → ℂ} {a : ℝ} {p : ℝ → Pt} → Path γ a → Lift γ a p → (t : ℝ) → 𝟘 ≤ t → t ≤ a → {g : ℂ → Pt} {ε' : ℝ} → 𝟘 < ε' → S.Sec g ε' (p t)
+      → (η : ℝ) → 𝟘 < η → ∃ λ (δ : ℝ). 𝟘 < δ × ((u : ℝ) → 𝟘 ≤ u → u ≤ a → ∣ u - t ∣ < δ → ‖ γ u - γ t ‖ < η × p u ≡ g (γ u - γ t))
+  unfolding Lift Path
+  follows {γ} {a} {p} c l t t0 ta {g} {ε'} e' G η η0 =
+      obtain₂ (l t t0 ta) λ ε f h.
+        obtain h.2 λ δ hδ.
+          obtain (c t t0 ta (min η ε') (by_real （ η0 ， e' ） (reify reals) tt)) λ δ' hδ'.
+            ∣ (min δ δ', (by_real （ hδ.0 ， hδ'.0 ） (reify reals) tt, λ u u0 ua k.
+                let x = hδ.1 u u0 ua (by_real k (reify reals) tt) in
+                let y = hδ'.1 u u0 ua (by_real k (reify reals) tt) in
+                (by_real y (reify reals) tt, x.1 ∙ S.agree h.1 G x.0 (by_real y (reify reals) tt)))) ∣₁
+
+  pub same_lift : {γ : ℝ → ℂ} {a : ℝ} {p p' : ℝ → Pt} → Path γ a → Lift γ a p → Lift γ a p' → p 𝟘 ≡ p' 𝟘 → (t : ℝ) → 𝟘 ≤ t → t ≤ a → p t ≡ p' t
+  unfolding Lift
+  same_lift {γ} {a} {p} {p'} c l l' e =
+      spread a (λ t. p t ≡ p' t) e λ t t0 ta.
+        obtain₂ (l t t0 ta) λ ε f h. obtain₂ (l' t t0 ta) λ ε' f' h'.
+          let r = min ε ε' / # 2 in
+          let r0 : 𝟘 < r = by_real （ h.0 ， h'.0 ） (reify reals) tt in
+          obtain (follows c l t t0 ta h.0 h.1 r r0) λ δ hδ. obtain (follows c l' t t0 ta h'.0 h'.1 r r0) λ δ' hδ'.
+            ∣ (min δ δ', (by_real （ hδ.0 ， hδ'.0 ） (reify reals) tt, λ u v u0 ua v0 va ku kv eu.
+                let x = hδ.1 u u0 ua (by_real ku (reify reals) tt) in
+                let x' = hδ'.1 u u0 ua (by_real ku (reify reals) tt) in
+                let y = hδ.1 v v0 va (by_real kv (reify reals) tt) in
+                let y' = hδ'.1 v v0 va (by_real kv (reify reals) tt) in
+                let q : p t ≡ p' t = returns (γ u - γ t) h.1 h'.1 (by_real x.0 (reify reals) tt) (by_real x.0 (reify reals) tt) (sym x.1 ∙ eu ∙ x'.1) in
+                y.1 ∙ S.agree h.1 (subst (S.Sec f' ε') (sym q) h'.1) (by_real （ y.0 ， r0 ） (reify reals) tt) (by_real （ y.0 ， r0 ） (reify reals) tt) ∙ sym y'.1)) ∣₁
+
+  -- The points of a lift lie on the surface.
+  pub on_surface : {γ : ℝ → ℂ} {a : ℝ} {p : ℝ → Pt} → Lift γ a p → (t : ℝ) → 𝟘 ≤ t → t ≤ a → p t ∈ S.Y
+  unfolding Lift
+  on_surface l t t0 ta =
+      obtain₂ (l t t0 ta) λ ε f h.
+        subst (λ (x : Pt). x ∈ S.Y) (S.starts h.1) (S.inside {h = 𝟘} h.1 (by_real （ h.0 ， norm-zero {E = ℂ} ） (reify reals) tt))
+
+  -- Continuation along the segment from ξ to ξ + h.
+  unfoldable pub Seg : ℂ → Pt → Pt → Type 0
+  Seg h p p' = ∃ λ (P : ℝ → Pt). Lift (λ t. ↑ℂ t * h) 𝟙 P × P 𝟘 ≡ p × P 𝟙 ≡ p'
+
+  pub straight : (h : ℂ) (a : ℝ) → Path (λ t. ↑ℂ t * h) a
+  unfolding Path
+  straight h a t t0 ta η η0 =
+      let n0 = norm_nonneg h in
+      let m0 : 𝟘 < ‖ h ‖ + 𝟙 = by_real n0 (reify reals) tt in
+      ∣ (η / (‖ h ‖ + 𝟙), (div-pos η0 m0, λ u u0 ua k.
+          let e : ↑ℂ u * h - ↑ℂ t * h ≡ ↑ℂ (u - t) * h = marked (simp push_cast (by_ring (reify terms) tt)) in
+          let d = η / (‖ h ‖ + 𝟙) in
+          let q : d * (‖ h ‖ + 𝟙) ≡ η = field_simp (in_field ℝ ⨾ ne_of_gt m0) (reify terms) found tt in
+          rw (e, norm-mul (↑ℂ (u - t)) h, Complex.norm_real (u - t), Real.norm-eq-abs (u - t))
+            (by_real （ q ， n0 ， k ， (let i : 𝟘 ≤ d - ∣ u - t ∣ = by_real k (reify reals) tt in i) ✕ m0 ， (let i : 𝟘 ≤ ∣ u - t ∣ = by_real tt (reify reals) tt in i) ） (reify reals) tt))) ∣₁
+
+  pub seg_same : {h : ℂ} {p p' p'' : Pt} → Seg h p p' → Seg h p p'' → p' ≡ p''
+  unfolding Seg
+  seg_same {h} s s' =
+      obtain s λ P k. obtain s' λ P' k'.
+        sym k.2 ∙ same_lift (straight h 𝟙) k.0 k'.0 (k.1 ∙ sym k'.1) 𝟙 (by_real tt (reify reals) tt) (le_refl 𝟙) ∙ k'.2
+
+  pub seg_back : {h : ℂ} {p p' : Pt} → Seg h p p' → Seg (- h) p' p
+  unfolding Seg Lift
+  seg_back {h} s =
+      obtain s λ P k.
+        ∣ ((λ t. P (𝟙 - t)),
+          ( (λ t t0 t1.
+              obtain₂ (k.0 (𝟙 - t) (by_real t1 (reify reals) tt) (by_real t0 (reify reals) tt)) λ ε f l. obtain l.2 λ δ hδ.
+                ∣ (ε, ∣ (f, (l.0, l.1, ∣ (δ, (hδ.0, λ u u0 u1 m.
+                    let x = hδ.1 (𝟙 - u) (by_real u1 (reify reals) tt) (by_real u0 (reify reals) tt) (by_real m (reify reals) tt) in
+                    let e : ↑ℂ (𝟙 - u) * h - ↑ℂ (𝟙 - t) * h ≡ ↑ℂ u * - h - ↑ℂ t * - h = marked (simp push_cast (by_ring (reify terms) tt)) in
+                    (subst (λ (z : ℂ). ‖ z ‖ < ε) e x.0, x.1 ∙ ap f e))) ∣₁)) ∣₁) ∣₁)
+          , ap P (let q : 𝟙 - 𝟘 ≡ 𝟙 = by_real tt (reify reals) tt in q) ∙ k.2
+          , ap P (let q : 𝟙 - 𝟙 ≡ 𝟘 = by_real tt (reify reals) tt in q) ∙ k.1)) ∣₁
+
+  pub seg_box : {f : ℂ → Pt} {ε : ℝ} {p : Pt} {h : ℂ} → S.Sec f ε p → ‖ h ‖ < ε → Seg h p (f h)
+  unfolding Seg Lift Path
+  seg_box {f} {ε} {p} {h} F l =
+      ∣ ((λ t. f (↑ℂ t * h)),
+        ( (λ t t0 t1.
+            let n0 = norm_nonneg h in
+            let n : ‖ ↑ℂ t * h ‖ ≡ t * ‖ h ‖ = norm-mul (↑ℂ t) h ∙ ap (λ (x : ℝ). x * ‖ h ‖) (Complex.norm_real t ∙ Real.norm-eq-abs t ∙ abs_of_nonneg t0) in
+            let m : ‖ ↑ℂ t * h ‖ < ε = rw n (by_real （ l ， (let i : 𝟘 ≤ 𝟙 - t = by_real t1 (reify reals) tt in i) ✕ n0 ） (reify reals) tt) in
+            let r0 : 𝟘 < ε - ‖ ↑ℂ t * h ‖ = by_real m (reify reals) tt in
+            obtain (straight h 𝟙 t t0 t1 (ε - ‖ ↑ℂ t * h ‖) r0) λ δ hδ.
+              ∣ (ε - ‖ ↑ℂ t * h ‖, ∣ ((λ k. f (↑ℂ t * h + k)), (r0, S.shift (↑ℂ t * h) F m, ∣ (δ, (hδ.0, λ u u0 u1 k.
+                  (hδ.1 u u0 u1 k, ap f (let a = ↑ℂ u * h in let b = ↑ℂ t * h in let q : a ≡ b + (a - b) = by_ring (reify terms) tt in q)))) ∣₁)) ∣₁) ∣₁)
+        , ap f (let q : ↑ℂ 𝟘 * h ≡ 𝟘 = marked (simp push_cast (by_ring (reify terms) tt)) in q) ∙ S.starts F
+        , ap f (let q : ↑ℂ 𝟙 * h ≡ h = marked (simp push_cast (by_ring (reify terms) tt)) in q))) ∣₁
+
+  room : (y s : ℂ) → 𝟘 < ‖ y ‖ → ‖ y ‖ < # 2 → s ≢ 𝟘 → ∃ λ (ε : ℝ). 𝟘 < ε × ‖ y ‖ * Real.exp (ε * ‖ s ‖) ≤ # 2
+  room y s y0 y2 ns =
+      let a = ‖ y ‖ in let b = ‖ s ‖ in
+      let b0 : 𝟘 < b = norm-pos_iff.1 ns in
+      let na : a ≢ 𝟘 = ne_of_gt y0 in let nb : b ≢ 𝟘 = ne_of_gt b0 in
+      let L = Real.log (# 2 / a) in
+      let i : # 2 / a * a ≡ # 2 = field_simp (in_field ℝ ⨾ na) (reify terms) found tt in
+      let big : 𝟙 < # 2 / a = suppose_not λ n. by_real （ i ， y2 ， (let j : 𝟘 ≤ 𝟙 - # 2 / a = by_real n (reify reals) tt in j) ✕ y0 ） (reify reals) tt in
+      ∣ (L / b, (div-pos (Real.log-pos big) b0,
+          rw (let q : L / b * b ≡ L = field_simp (in_field ℝ ⨾ nb) (reify terms) found tt in q, Real.exp-log (by_real big (reify reals) tt))
+            (by_real i (reify reals) tt))) ∣₁
+
+  -- The modulus of x exp (t h s) for t in [0, 1] is at most the larger one of the values at the ends.
+  pub between_ends : (x w : ℂ) (t : ℝ) → 𝟘 ≤ t → t ≤ 𝟙 → ‖ x * Complex.exp (↑ℂ t * w) ‖ ≤ max ‖ x ‖ ‖ x * Complex.exp w ‖
+  between_ends x w t t0 t1 =
+      let n0 = norm_nonneg x in
+      let re : (↑ℂ t * w).re ≡ t * w.re = simp complex_simps (by_real tt (reify reals) tt) in
+      let e : ‖ x * Complex.exp (↑ℂ t * w) ‖ ≡ ‖ x ‖ * Real.exp (t * w.re) = norm-mul x _ ∙ ap (λ (z : ℝ). ‖ x ‖ * z) (Complex.norm-exp _ ∙ ap Real.exp re) in
+      let e' : ‖ x * Complex.exp w ‖ ≡ ‖ x ‖ * Real.exp w.re = norm-mul x _ ∙ ap (λ (z : ℝ). ‖ x ‖ * z) (Complex.norm-exp w) in
+      or_elim (le_total w.re 𝟘)
+        (λ h.
+          let k : Real.exp (t * w.re) ≤ 𝟙 = Real.exp-le-one_iff.1 (by_real ((let i : 𝟘 ≤ - w.re = by_real h (reify reals) tt in i) ✕ t0) (reify reals) tt) in
+          by_real （ e ， (let i : 𝟘 ≤ 𝟙 - Real.exp (t * w.re) = by_real k (reify reals) tt in i) ✕ n0 ） (reify reals) tt)
+        (λ h.
+          let k : Real.exp (t * w.re) ≤ Real.exp w.re = Real.exp-le-exp.1 (by_real ((let i : 𝟘 ≤ 𝟙 - t = by_real t1 (reify reals) tt in i) ✕ h) (reify reals) tt) in
+          by_real （ e ， e' ， (let i : 𝟘 ≤ Real.exp w.re - Real.exp (t * w.re) = by_real k (reify reals) tt in i) ✕ n0 ） (reify reals) tt)
+
+  pub nonzero_times : (x w : ℂ) → 𝟘 < ‖ x ‖ → 𝟘 < ‖ x * Complex.exp w ‖
+  nonzero_times x w x0 = subst (λ (z : ℝ). 𝟘 < z) (sym (norm-mul x _)) (mul-pos x0 (norm-pos_iff.1 (Complex.exp-ne-zero w)))
+
+  -- In a disc around a pole, an increment multiplies the coordinate.
+  pub seg_disc : {Ω : ℂ → Pt} {s : ℂ} → Disc S.Y S.Sec Ω s → (x h : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < # 2 → ‖ x * Complex.exp (h * s) ‖ < # 2
+      → Seg h (Ω x) (Ω (x * Complex.exp (h * s)))
+  unfolding Seg Lift Path
+  seg_disc {Ω} {s} D x h x0 x2 y2 =
+      let at : ℝ → ℂ = λ t. x * Complex.exp (↑ℂ t * h * s) in
+      let same_at : (t : ℝ) → at t ≡ x * Complex.exp (↑ℂ t * (h * s)) = λ t. ap (λ (z : ℂ). x * Complex.exp z) (let c = ↑ℂ t in let q : c * h * s ≡ c * (h * s) = by_ring (reify terms) tt in q) in
+      ∣ ((λ t. Ω (at t)),
+        ( (λ t t0 t1.
+            let a0 : 𝟘 < ‖ at t ‖ = nonzero_times x (↑ℂ t * h * s) x0 in
+            let a2 : ‖ at t ‖ < # 2 = by_real （ ap (λ (z : ℂ). ‖ z ‖) (same_at t) ， between_ends x (h * s) t t0 t1 ， x2 ， y2 ） (reify reals) tt in
+            obtain (room (at t) s a0 a2 D.fast) λ ε hε. obtain (straight h 𝟙 t t0 t1 ε hε.0) λ δ hδ.
+              ∣ (ε, ∣ ((λ k. Ω (at t * Complex.exp (k * s))), (hε.0, D.flow (at t) ε a0 hε.1, ∣ (δ, (hδ.0, λ u u0 u1 k.
+                  (hδ.1 u u0 u1 k, ap Ω
+                    (ap (λ (z : ℂ). x * z)
+                      (ap Complex.exp (let a = ↑ℂ u * h in let b = ↑ℂ t * h in let q : a * s ≡ b * s + (a - b) * s = by_ring (reify terms) tt in q) ∙ Complex.exp-add _ _)
+                      ∙ (let a = Complex.exp (↑ℂ t * h * s) in let b = Complex.exp ((↑ℂ u * h - ↑ℂ t * h) * s) in let q : x * (a * b) ≡ x * a * b = by_ring (reify terms) tt in q))))) ∣₁)) ∣₁) ∣₁)
+        , ap Ω (same_at 𝟘 ∙ ap (λ (z : ℂ). x * Complex.exp z) (let q : ↑ℂ 𝟘 * (h * s) ≡ 𝟘 = marked (simp push_cast (by_ring (reify terms) tt)) in q) ∙ ap (λ (z : ℂ). x * z) Complex.exp-zero ∙ mul-one x)
+        , ap Ω (same_at 𝟙 ∙ ap (λ (z : ℂ). x * Complex.exp z) (let q : ↑ℂ 𝟙 * (h * s) ≡ h * s = marked (simp push_cast (by_ring (reify terms) tt)) in q)))) ∣₁
+
+  -- A relation between two points that does not change under small common increments is carried along by lifts.
+  pub carried : (R : Pt → Pt → Type 0) ⦃mR : (p p' : Pt) → Mere (R p p')⦄
+      → ((p p' : Pt) → p ∈ S.Y → p' ∈ S.Y → ∃ λ (ε : ℝ). 𝟘 < ε × ∃₂ λ (f g : ℂ → Pt). S.Sec f ε p × S.Sec g ε p' × ((h k : ℂ) → ‖ h ‖ < ε → ‖ k ‖ < ε → R (f h) (g h) → R (f k) (g k)))
+      → {γ : ℝ → ℂ} {a : ℝ} {p p' : ℝ → Pt} → Path γ a → Lift γ a p → Lift γ a p' → R (p 𝟘) (p' 𝟘) → (t : ℝ) → 𝟘 ≤ t → t ≤ a → R (p t) (p' t)
+  carried R loc {γ} {a} {p} {p'} c l l' r =
+      spread a (λ t. R (p t) (p' t)) r λ t t0 ta.
+        obtain (loc (p t) (p' t) (on_surface l t t0 ta) (on_surface l' t t0 ta)) λ ε h. obtain₂ h.1 λ f g k.
+          obtain (follows c l t t0 ta h.0 k.0 ε h.0) λ δ hδ. obtain (follows c l' t t0 ta h.0 k.1 ε h.0) λ δ' hδ'.
+            ∣ (min δ δ', (by_real （ hδ.0 ， hδ'.0 ） (reify reals) tt, λ u v u0 ua v0 va ku kv ru.
+                let x = hδ.1 u u0 ua (by_real ku (reify reals) tt) in
+                let x' = hδ'.1 u u0 ua (by_real ku (reify reals) tt) in
+                let y = hδ.1 v v0 va (by_real kv (reify reals) tt) in
+                let y' = hδ'.1 v v0 va (by_real kv (reify reals) tt) in
+                subst (λ (z : Pt). R z (p' v)) (sym y.1) (subst (λ (z : Pt). R (f (γ v - γ t)) z) (sym y'.1)
+                  (k.2 (γ u - γ t) (γ v - γ t) x.0 y.0 (subst (λ (z : Pt). R z (g (γ u - γ t))) x.1 (subst (λ (z : Pt). R (p u) z) x'.1 ru)))))) ∣₁
+
+  pub seg_carried : (R : Pt → Pt → Type 0) ⦃mR : (p p' : Pt) → Mere (R p p')⦄
+      → ((p p' : Pt) → p ∈ S.Y → p' ∈ S.Y → ∃ λ (ε : ℝ). 𝟘 < ε × ∃₂ λ (f g : ℂ → Pt). S.Sec f ε p × S.Sec g ε p' × ((h k : ℂ) → ‖ h ‖ < ε → ‖ k ‖ < ε → R (f h) (g h) → R (f k) (g k)))
+      → {h : ℂ} {p q p' q' : Pt} → Seg h p p' → Seg h q q' → R p q → R p' q'
+  unfolding Seg
+  seg_carried R loc {h} s s' r =
+      obtain s λ P k. obtain s' λ P' k'.
+        subst (λ (z : Pt). R z _) k.2 (subst (λ (z : Pt). R (P 𝟙) z) k'.2
+          (carried R loc (straight h 𝟙) k.0 k'.0 (subst (λ (z : Pt). R z (P' 𝟘)) (sym k.1) (subst (λ (z : Pt). R _ z) (sym k'.1) r)) 𝟙 (by_real tt (reify reals) tt) (le_refl 𝟙)))

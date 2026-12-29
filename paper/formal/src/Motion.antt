@@ -1,0 +1,419 @@
+-- Theorem 14: how a crossing moves if the data of the two curves change.
+from crossings.Bends use k1
+from crossings.Ellipsoid use curvature, curvature_eq, d_isometric, d_meridional, d_parallel, isometric, meridional, meridional_pos, parallel, parallel_pos, rate_of_isometric
+unfoldable from crossings.Geodesicpair use g
+from crossings.Implicit use Meets, along, meet, mixed, rate_first, total, two_not_zero
+from crossings.Latitudes use lower
+from crossings.Latsum use K, a
+unfoldable from crossings.Leading use q₁, q₂
+from crossings.Merisum use φ
+from crossings.Moving use d₁, d₂
+from crossings.Nearcross use F
+unfoldable from crossings.Rotor use c
+from crossings.Steep use M0, n0
+unfoldable from crossings.Swing use y₁, y₂
+unfoldable from crossings.Twopoints use b
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Group.Defs use sub_self
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero
+from mathlib.Algebra.GroupWithZero.Defs use mul-div_cancel_right₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs-zero, ∣◌∣
+from mathlib.Analysis.Calculus.ContDiff.Defs use ContDiffAt
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Calculus.Deriv.MeanValue use exists_HasDerivAt-eq-slope
+from mathlib.Analysis.Calculus.FDeriv.Defs use fderiv
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.ENat.Defs use ℕ∞
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Order.Filter.Defs use ∀ᶠ
+unfoldable from mathlib.Order.Filter.Defs use EventuallyEqᵖ, Eventuallyᵖ
+from mathlib.Order.TypeTags use WithTop
+from mathlib.Prelude.Base use -◌, El, ap, ap₂, by_em, in_eq, min, obtain, refl, sym, Ω, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌∙◌, ◌≡◌, ◌≤◌, ⟦◌⟧, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, field_simp, found, in_field, terms, ◌⨾◌
+from mathlib.Topology.Defs.Filter use 𝓝◌
+mod ContinuousAt where
+  pub from mathlib.Topology.ContinuousOn.ContinuousAt use continuous_within_at
+mod ContinuousOn where
+  pub from mathlib.Topology.Defs.Filter.ContinuousOn use fold
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add, neg, sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, congr_of_EventuallyEq, continuous_at, unique
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Inv.HasDerivAt use div
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use mul, mul-const
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv.HasDerivAt use cos, sin
+mod HasStrictFDerivAt where
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.HasStrictFDerivAt use has_fderiv_at
+mod Metric where
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use Eventually-nhds_iff
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin, sin-sq-add-cos-sq, sin-sub
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use cos-pos_of_mem-Ioo
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Real use dist-eq
+mod Set where
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Icc, mem-Ioo
+
+-- body
+via : {x z : ℝ} (y : ℝ) → x ≡ y → y ≡ z → x ≡ z
+via y a b = a ∙ b
+
+-- The equation of Jacobi, y'' + K y = 0, on an open interval. The function y' is given by its name.
+unfoldable pub Jacobi : (K : ℝ → ℝ) (l r : ℝ) (y y' : ℝ → ℝ) → Type 0
+Jacobi K l r y y' = (s : ℝ) → l < s → s < r → HasDerivAt y (y' s) s × HasDerivAt y' (- (K s * y s)) s
+
+-- A function with the rate 0 on an open interval is constant there.
+pub steady : {l r : ℝ} (F : ℝ → ℝ) → ((s : ℝ) → l < s → s < r → HasDerivAt F 𝟘 s) → (x y : ℝ) → l < x → x < r → l < y → y < r → F x ≡ F y
+steady {l} {r} F d x y a b c e =
+    let pair : (x y : ℝ) → l < x → y < r → x < y → F y ≡ F x = λ x y a e h.
+          let inside : (t : ℝ) → x ≤ t → t ≤ y → HasDerivAt F 𝟘 t = λ t u v. d t (by_real （ a ， u ） (reify reals) tt) (by_real （ e ， v ） (reify reals) tt) in
+          obtain (exists_HasDerivAt-eq-slope F (λ _. 𝟘) h
+              (ContinuousOn.fold λ t m. ContinuousAt.continuous_within_at (HasDerivAt.continuous_at (inside t (Set.mem-Icc.0 m).0 (Set.mem-Icc.0 m).1)))
+              λ t m. inside t (le_of_lt (Set.mem-Ioo.0 m).0) (le_of_lt (Set.mem-Ioo.0 m).1)) λ t ht.
+            let n : y - x ≢ 𝟘 = ne_of_gt (by_real h (reify reals) tt) in
+            let q : (F y - F x) / (y - x) * (y - x) ≡ F y - F x = field_simp (in_field ℝ ⨾ n) (reify terms) found tt in
+            by_real （ q ， ap (λ (z : ℝ). z * (y - x)) ht.1 ） (reify reals) tt in
+    by_em (x < y) (λ h. sym (pair x y a e h)) λ h. by_em (y < x) (λ k. pair y x c b k) λ k. ap F (by_real （ h ， k ） (reify reals) tt)
+
+mod _ {K : ℝ → ℝ} {l r : ℝ} (l0 : l < 𝟘) (r0 : 𝟘 < r) where
+  -- For two solutions y and z the number y z' - y' z is constant.
+  wronski : {y y' z z' : ℝ → ℝ} → Jacobi K l r y y' → Jacobi K l r z z' → (s : ℝ) → l < s → s < r
+      → y s * z' s - y' s * z s ≡ y 𝟘 * z' 𝟘 - y' 𝟘 * z 𝟘
+  unfolding Jacobi
+  wronski {y} {y'} {z} {z'} dy dz s a b =
+      steady {l = l} {r = r} (λ (t : ℝ). y t * z' t - y' t * z t)
+        (λ t u v.
+          HasDerivAt.congr_deriv (HasDerivAt.sub (HasDerivAt.mul (dy t u v).0 (dz t u v).1) (HasDerivAt.mul (dy t u v).1 (dz t u v).0)) (by_ring (reify terms) tt))
+        s 𝟘 a b l0 r0
+
+  -- A solution is determined by its two values at 0. The functions M and m are the solutions with the values (1, 0) and (0, 1).
+  pub by_start : {m m' M M' y y' : ℝ → ℝ} → Jacobi K l r m m' → m 𝟘 ≡ 𝟘 → m' 𝟘 ≡ 𝟙 → Jacobi K l r M M' → M 𝟘 ≡ 𝟙 → M' 𝟘 ≡ 𝟘
+      → Jacobi K l r y y' → (s : ℝ) → l < s → s < r → y s ≡ y 𝟘 * M s + y' 𝟘 * m s
+  by_start {m} {m'} {M} {M'} {y} {y'} dm m0 m1 dM M0 M1 dy s a b =
+      let p : y s * m' s - y' s * m s ≡ y 𝟘 =
+            wronski dy dm s a b ∙ by_real （ ap (λ (x : ℝ). y 𝟘 * x) m1 ， ap (λ (x : ℝ). y' 𝟘 * x) m0 ） (reify reals) tt in
+      let q : y s * M' s - y' s * M s ≡ - y' 𝟘 =
+            wronski dy dM s a b ∙ by_real （ ap (λ (x : ℝ). y 𝟘 * x) M1 ， ap (λ (x : ℝ). y' 𝟘 * x) M0 ） (reify reals) tt in
+      let u : M s * m' s - M' s * m s ≡ 𝟙 = wronski dM dm s a b ∙ ap₂ (λ (x z : ℝ). x - z) (ap₂ (λ (x z : ℝ). x * z) M0 m1) (ap₂ (λ (x z : ℝ). x * z) M1 m0) ∙ by_real tt (reify reals) tt in
+      by_real （ ap (λ (x : ℝ). x * M s) p ， ap (λ (x : ℝ). x * m s) q ， ap (λ (x : ℝ). x * y s) u ） (reify reals) tt
+
+-- A geodesic on the ellipsoid, away from the poles: latitude φ, longitude lo and azimuth γ as functions of its length s.
+unfoldable pub Geodesic : (a e2 l r : ℝ) (φ lo γ : ℝ → ℝ) → Type 0
+Geodesic a e2 l r φ lo γ =
+    (s : ℝ) → l < s → s < r
+      → 𝟘 < Real.cos (φ s)
+        × HasDerivAt φ (Real.cos (γ s) / meridional a e2 (φ s)) s
+        × HasDerivAt lo (Real.sin (γ s) / parallel a e2 (φ s)) s
+        × HasDerivAt γ (Real.sin (φ s) * Real.sin (γ s) / parallel a e2 (φ s)) s
+
+mod _ {a e2 l r x₀ ε : ℝ} (ha : 𝟘 < a) (he : e2 < 𝟙) (e : 𝟘 < ε) {φ lo γ : ℝ × ℝ → ℝ}
+    (smooth : (s : ℝ) → l < s → s < r → ContDiffAt ℝ (# 2) φ (x₀, s) × ContDiffAt ℝ (# 2) lo (x₀, s) × ContDiffAt ℝ (# 2) γ (x₀, s))
+    (geo : (x : ℝ) → ∣ x - x₀ ∣ < ε → Geodesic a e2 l r (λ s. φ (x, s)) (λ s. lo (x, s)) (λ s. γ (x, s))) where
+  -- The rates of a function f(x, s) in x, at x₀.
+  dot : (ℝ × ℝ → ℝ) → ℝ → ℝ
+  dot f s = ⟦ fderiv ℝ f (x₀, s) ⟧ (𝟙, 𝟘)
+
+  -- The distance of a neighboring geodesic, per unit of x, and its rate.
+  shift : ℝ → ℝ
+  shift s = parallel a e2 (φ (x₀, s)) * Real.cos (γ (x₀, s)) * dot lo s - meridional a e2 (φ (x₀, s)) * Real.sin (γ (x₀, s)) * dot φ s
+
+  shift' : ℝ → ℝ
+  shift' s = dot γ s - Real.sin (φ (x₀, s)) * dot lo s
+
+  -- The rate of a point along the geodesic, per unit of x.
+  lengthwise : ℝ → ℝ
+  lengthwise s = meridional a e2 (φ (x₀, s)) * Real.cos (γ (x₀, s)) * dot φ s + parallel a e2 (φ (x₀, s)) * Real.sin (γ (x₀, s)) * dot lo s
+
+  -- The rates in x of the three functions have rates in s, because mixed derivatives agree.
+  cross : (f h : ℝ × ℝ → ℝ) (s h' : ℝ) → l < s → s < r → ContDiffAt ℝ (# 2) f (x₀, s)
+      → ((x t : ℝ) → ∣ x - x₀ ∣ < ε → l < t → t < r → HasDerivAt (λ u. f (x, u)) (h (x, t)) t)
+      → HasDerivAt (λ x. h (x, s)) h' x₀ → HasDerivAt (dot f) h' s
+  unfolding dot
+  cross f h s h' u v c d dh =
+      mixed {f = f} {h = h} {ε = min ε (min (s - l) (r - s))} c (by_real （ e ， u ， v ） (reify reals) tt)
+        (λ x t j k. d x t (by_real j (reify reals) tt) (by_real k (reify reals) tt) (by_real k (reify reals) tt)) dh
+
+  -- The rates of the parallel and of the meridian along the geodesic, and the derivatives of the rates in x.
+  mod _ {s : ℝ} (u : l < s) (v : s < r) where
+    here : Geodesic a e2 l r (λ s. φ (x₀, s)) (λ s. lo (x₀, s)) (λ s. γ (x₀, s))
+    here = geo x₀ (rw (sub_self x₀, abs-zero {α = ℝ}) e)
+
+    d_dot_φ : (N' : ℝ) → HasDerivAt (meridional a e2) N' (φ (x₀, s))
+        → HasDerivAt (dot φ)
+            ((- Real.sin (γ (x₀, s)) * dot γ s * meridional a e2 (φ (x₀, s)) - Real.cos (γ (x₀, s)) * (N' * dot φ s)) / meridional a e2 (φ (x₀, s)) ^ₙ 2) s
+    unfolding dot Geodesic
+    d_dot_φ N' dN =
+        cross φ (λ z. Real.cos (γ z) / meridional a e2 (φ z)) s _ u v (smooth s u v).0 (λ x t h i j. (geo x h t i j).1)
+          (HasDerivAt.div (HasDerivAt.cos (rate_first two_not_zero (smooth s u v).2)) (HasDerivAt.comp x₀ dN (rate_first two_not_zero (smooth s u v).0))
+            (ne_of_gt (meridional_pos he (φ (x₀, s)) ha)))
+
+    d_dot_lo : HasDerivAt (dot lo)
+        ((Real.cos (γ (x₀, s)) * dot γ s * parallel a e2 (φ (x₀, s)) - Real.sin (γ (x₀, s)) * (- (meridional a e2 (φ (x₀, s)) * Real.sin (φ (x₀, s))) * dot φ s))
+          / parallel a e2 (φ (x₀, s)) ^ₙ 2) s
+    unfolding dot Geodesic
+    d_dot_lo =
+        cross lo (λ z. Real.sin (γ z) / parallel a e2 (φ z)) s _ u v (smooth s u v).1 (λ x t h i j. (geo x h t i j).2)
+          (HasDerivAt.div (HasDerivAt.sin (rate_first two_not_zero (smooth s u v).2)) (HasDerivAt.comp x₀ (d_parallel he (φ (x₀, s)) a) (rate_first two_not_zero (smooth s u v).0))
+            (ne_of_gt (parallel_pos he (φ (x₀, s)) ha (here s u v).0)))
+
+    d_dot_γ : HasDerivAt (dot γ)
+        (((Real.cos (φ (x₀, s)) * dot φ s * Real.sin (γ (x₀, s)) + Real.sin (φ (x₀, s)) * (Real.cos (γ (x₀, s)) * dot γ s)) * parallel a e2 (φ (x₀, s))
+            - Real.sin (φ (x₀, s)) * Real.sin (γ (x₀, s)) * (- (meridional a e2 (φ (x₀, s)) * Real.sin (φ (x₀, s))) * dot φ s))
+          / parallel a e2 (φ (x₀, s)) ^ₙ 2) s
+    unfolding dot Geodesic
+    d_dot_γ =
+        cross γ (λ z. Real.sin (φ z) * Real.sin (γ z) / parallel a e2 (φ z)) s _ u v (smooth s u v).2 (λ x t h i j. (geo x h t i j).3)
+          (HasDerivAt.div
+            (HasDerivAt.mul (HasDerivAt.sin (rate_first two_not_zero (smooth s u v).0)) (HasDerivAt.sin (rate_first two_not_zero (smooth s u v).2)))
+            (HasDerivAt.comp x₀ (d_parallel he (φ (x₀, s)) a) (rate_first two_not_zero (smooth s u v).0))
+            (ne_of_gt (parallel_pos he (φ (x₀, s)) ha (here s u v).0)))
+
+    d_shift : HasDerivAt shift (shift' s) s
+    unfolding shift shift' Geodesic
+    d_shift =
+        let g = here s u v in
+        let S = Real.sin (φ (x₀, s)) in let C = Real.cos (φ (x₀, s)) in
+        let σ = Real.sin (γ (x₀, s)) in let κ = Real.cos (γ (x₀, s)) in
+        let N = meridional a e2 (φ (x₀, s)) in let R = parallel a e2 (φ (x₀, s)) in
+        let p = dot φ s in let q = dot lo s in let w = dot γ s in
+        let nN : N ≢ 𝟘 = ne_of_gt (meridional_pos he (φ (x₀, s)) ha) in
+        let nR : R ≢ 𝟘 = ne_of_gt (parallel_pos he (φ (x₀, s)) ha g.0) in
+        obtain (d_meridional a he (φ (x₀, s))) λ N' dN.
+          let dR = HasDerivAt.comp s (d_parallel he (φ (x₀, s)) a) g.1 in
+          let dN' = HasDerivAt.comp s dN g.1 in
+          let one = Real.sin-sq-add-cos-sq (γ (x₀, s)) in
+          HasDerivAt.congr_deriv
+            (HasDerivAt.sub (HasDerivAt.mul (HasDerivAt.mul dR (HasDerivAt.cos g.3)) d_dot_lo) (HasDerivAt.mul (HasDerivAt.mul dN' (HasDerivAt.sin g.3)) (d_dot_φ N' dN)))
+            (via ((σ ^ₙ 2 + κ ^ₙ 2) * (w - S * q)) (field_simp (in_field ℝ ⨾ nN ⨾ nR) (reify terms) found tt) (ap (λ (x : ℝ). x * (w - S * q)) one ∙ by_ring (reify terms) tt))
+
+    d_shift' : HasDerivAt shift' (- (curvature a e2 (φ (x₀, s)) * shift s)) s
+    unfolding shift shift' Geodesic
+    d_shift' =
+        let g = here s u v in
+        let S = Real.sin (φ (x₀, s)) in let C = Real.cos (φ (x₀, s)) in
+        let σ = Real.sin (γ (x₀, s)) in let κ = Real.cos (γ (x₀, s)) in
+        let N = meridional a e2 (φ (x₀, s)) in let R = parallel a e2 (φ (x₀, s)) in
+        let p = dot φ s in let q = dot lo s in let w = dot γ s in
+        let nN : N ≢ 𝟘 = ne_of_gt (meridional_pos he (φ (x₀, s)) ha) in
+        let nR : R ≢ 𝟘 = ne_of_gt (parallel_pos he (φ (x₀, s)) ha g.0) in
+        HasDerivAt.congr_deriv (HasDerivAt.sub d_dot_γ (HasDerivAt.mul (HasDerivAt.sin g.1) d_dot_lo))
+          (via (- (C / (N * R) * (R * κ * q - N * σ * p))) (field_simp (in_field ℝ ⨾ nN ⨾ nR) (reify terms) found tt)
+            (ap (λ (x : ℝ). - (x * (R * κ * q - N * σ * p))) (sym (curvature_eq he (φ (x₀, s)) ha g.0))))
+
+    -- The radius of the parallel times the cosine of the azimuth solves the equation of Jacobi. It belongs to a turn about the axis.
+    d_turn : HasDerivAt (λ s. parallel a e2 (φ (x₀, s)) * Real.cos (γ (x₀, s))) (- Real.sin (φ (x₀, s))) s
+    unfolding Geodesic
+    d_turn =
+        let g = here s u v in
+        let S = Real.sin (φ (x₀, s)) in let σ = Real.sin (γ (x₀, s)) in let κ = Real.cos (γ (x₀, s)) in
+        let N = meridional a e2 (φ (x₀, s)) in let R = parallel a e2 (φ (x₀, s)) in
+        let nN : N ≢ 𝟘 = ne_of_gt (meridional_pos he (φ (x₀, s)) ha) in
+        let nR : R ≢ 𝟘 = ne_of_gt (parallel_pos he (φ (x₀, s)) ha g.0) in
+        HasDerivAt.congr_deriv (HasDerivAt.mul (HasDerivAt.comp s (d_parallel he (φ (x₀, s)) a) g.1) (HasDerivAt.cos g.3))
+          (via (- (S * (σ ^ₙ 2 + κ ^ₙ 2))) (field_simp (in_field ℝ ⨾ nN ⨾ nR) (reify terms) found tt)
+            (ap (λ (x : ℝ). - (S * x)) (Real.sin-sq-add-cos-sq (γ (x₀, s))) ∙ by_ring (reify terms) tt))
+
+    d_turn' : HasDerivAt (λ s. - Real.sin (φ (x₀, s))) (- (curvature a e2 (φ (x₀, s)) * (parallel a e2 (φ (x₀, s)) * Real.cos (γ (x₀, s))))) s
+    unfolding Geodesic
+    d_turn' =
+        let g = here s u v in
+        let C = Real.cos (φ (x₀, s)) in let κ = Real.cos (γ (x₀, s)) in
+        let N = meridional a e2 (φ (x₀, s)) in let R = parallel a e2 (φ (x₀, s)) in
+        let nN : N ≢ 𝟘 = ne_of_gt (meridional_pos he (φ (x₀, s)) ha) in
+        let nR : R ≢ 𝟘 = ne_of_gt (parallel_pos he (φ (x₀, s)) ha g.0) in
+        HasDerivAt.congr_deriv (HasDerivAt.neg (HasDerivAt.sin g.1))
+          (via (- (C / (N * R) * (R * κ))) (field_simp (in_field ℝ ⨾ nN ⨾ nR) (reify terms) found tt)
+            (ap (λ (x : ℝ). - (x * (R * κ))) (sym (curvature_eq he (φ (x₀, s)) ha g.0))))
+
+    -- A point of the geodesic also moves along the geodesic, and the rate is the same at all places. This is the lemma of Gauss.
+    d_lengthwise : HasDerivAt lengthwise 𝟘 s
+    unfolding lengthwise Geodesic
+    d_lengthwise =
+        let g = here s u v in
+        let nN : meridional a e2 (φ (x₀, s)) ≢ 𝟘 = ne_of_gt (meridional_pos he (φ (x₀, s)) ha) in
+        let nR : parallel a e2 (φ (x₀, s)) ≢ 𝟘 = ne_of_gt (parallel_pos he (φ (x₀, s)) ha g.0) in
+        obtain (d_meridional a he (φ (x₀, s))) λ N' dN.
+          HasDerivAt.congr_deriv
+            (HasDerivAt.add (HasDerivAt.mul (HasDerivAt.mul (HasDerivAt.comp s dN g.1) (HasDerivAt.cos g.3)) (d_dot_φ N' dN))
+              (HasDerivAt.mul (HasDerivAt.mul (HasDerivAt.comp s (d_parallel he (φ (x₀, s)) a) g.1) (HasDerivAt.sin g.3)) d_dot_lo))
+            (field_simp (in_field ℝ ⨾ nN ⨾ nR) (reify terms) found tt)
+
+  -- Proposition 32 (c), first formula. Both ends of a geodesic with the length D move, and D changes by the difference of their ways along the geodesic.
+  pub motion_of_length : l < 𝟘 → 𝟘 < r → {D : ℝ → ℝ} {D' φP' loP' φX' loX' : ℝ} → l < D x₀ → D x₀ < r → HasDerivAt D D' x₀
+      → HasDerivAt (λ x. φ (x, 𝟘)) φP' x₀ → HasDerivAt (λ x. lo (x, 𝟘)) loP' x₀ → HasDerivAt (λ x. φ (x, D x)) φX' x₀ → HasDerivAt (λ x. lo (x, D x)) loX' x₀
+      → D' ≡ meridional a e2 (φ (x₀, D x₀)) * Real.cos (γ (x₀, D x₀)) * φX' + parallel a e2 (φ (x₀, D x₀)) * Real.sin (γ (x₀, D x₀)) * loX'
+             - (meridional a e2 (φ (x₀, 𝟘)) * Real.cos (γ (x₀, 𝟘)) * φP' + parallel a e2 (φ (x₀, 𝟘)) * Real.sin (γ (x₀, 𝟘)) * loP')
+  unfolding lengthwise dot Geodesic
+  motion_of_length l0 r0 {D} {D'} {φP'} {loP'} {φX'} {loX'} u v dD dP dL dX dΛ =
+      let s = D x₀ in let g = geo x₀ (rw (sub_self x₀, abs-zero {α = ℝ}) e) s u v in
+      let N = meridional a e2 (φ (x₀, s)) in let R = parallel a e2 (φ (x₀, s)) in let σ = Real.sin (γ (x₀, s)) in let κ = Real.cos (γ (x₀, s)) in
+      let N₀ = meridional a e2 (φ (x₀, 𝟘)) in let R₀ = parallel a e2 (φ (x₀, 𝟘)) in let σ₀ = Real.sin (γ (x₀, 𝟘)) in let κ₀ = Real.cos (γ (x₀, 𝟘)) in
+      let nN : N ≢ 𝟘 = ne_of_gt (meridional_pos he (φ (x₀, s)) ha) in
+      let nR : R ≢ 𝟘 = ne_of_gt (parallel_pos he (φ (x₀, s)) ha g.0) in
+      let c₀ = smooth 𝟘 l0 r0 in let cs = smooth s u v in
+      let dφ = rate_first two_not_zero cs.0 in let dlo = rate_first two_not_zero cs.1 in
+      let p = ⟦ fderiv ℝ φ (x₀, s) ⟧ (𝟙, 𝟘) in let q = ⟦ fderiv ℝ lo (x₀, s) ⟧ (𝟙, 𝟘) in
+      let eP = HasDerivAt.unique (rate_first two_not_zero c₀.0) dP in
+      let eL = HasDerivAt.unique (rate_first two_not_zero c₀.1) dL in
+      let same = steady {l = l} {r = r} lengthwise (λ t i j. d_lengthwise i j) s 𝟘 u v l0 r0 in
+      let z₁ : p + κ / N * D' ≡ φX' = HasDerivAt.unique (along (HasStrictFDerivAt.has_fderiv_at (total two_not_zero cs.0 dφ g.1)) refl dD) dX in
+      let z₂ : q + σ / R * D' ≡ loX' = HasDerivAt.unique (along (HasStrictFDerivAt.has_fderiv_at (total two_not_zero cs.1 dlo g.2)) refl dD) dΛ in
+      let w₁ : N * κ * (p + κ / N * D') ≡ N * κ * p + κ * κ * D' = field_simp (in_field ℝ ⨾ nN) (reify terms) found tt in
+      let w₂ : R * σ * (q + σ / R * D') ≡ R * σ * q + σ * σ * D' = field_simp (in_field ℝ ⨾ nR) (reify terms) found tt in
+      let ends : N * κ * φX' + R * σ * loX' ≡ N * κ * p + R * σ * q + (σ ^ₙ 2 + κ ^ₙ 2) * D' =
+            by_real （ w₁ ， w₂ ， ap (λ (x : ℝ). N * κ * x) z₁ ， ap (λ (x : ℝ). R * σ * x) z₂ ） (reify reals) tt in
+      by_real （ ends ， same ， ap (λ (x : ℝ). x * D') (Real.sin-sq-add-cos-sq (γ (x₀, s))) ， ap (λ (x : ℝ). N₀ * κ₀ * x) eP ， ap (λ (x : ℝ). R₀ * σ₀ * x) eL ） (reify reals) tt
+
+  -- Proposition 32 (a). The points with the lengths 0, s and s₁ are P, X and P'. The function m is the reduced length from P, and k that from X.
+  mod _ (l0 : l < 𝟘) (r0 : 𝟘 < r) {m m' : ℝ → ℝ} (dm : Jacobi (λ s. curvature a e2 (φ (x₀, s))) l r m m') (m0 : m 𝟘 ≡ 𝟘) (m1 : m' 𝟘 ≡ 𝟙) where
+    lever : {s s₁ : ℝ} {k k' : ℝ → ℝ} → l < s → s < r → l < s₁ → s₁ < r → Jacobi (λ s. curvature a e2 (φ (x₀, s))) l r k k' → k s ≡ 𝟘 → k' s ≡ 𝟙
+        → m s₁ * shift s ≡ k s₁ * shift 𝟘 + m s * shift s₁
+    unfolding Jacobi
+    lever {s} {s₁} {k} {k'} u v u₁ v₁ dk k0 k1 =
+        let y = shift in let y' = shift' in
+        let dy : (t : ℝ) → l < t → t < r → HasDerivAt y (y' t) t × HasDerivAt y' (- (curvature a e2 (φ (x₀, t)) * y t)) t = λ t i j. (d_shift i j, d_shift' i j) in
+        let A : y s₁ * m' s₁ - y' s₁ * m s₁ ≡ y 𝟘 =
+              wronski l0 r0 dy dm s₁ u₁ v₁ ∙ by_real （ ap (λ (x : ℝ). y 𝟘 * x) m1 ， ap (λ (x : ℝ). y' 𝟘 * x) m0 ） (reify reals) tt in
+        let B : y s₁ * k' s₁ - y' s₁ * k s₁ ≡ y s =
+              wronski l0 r0 dy dk s₁ u₁ v₁ ∙ sym (wronski l0 r0 dy dk s u v) ∙ by_real （ ap (λ (x : ℝ). y s * x) k1 ， ap (λ (x : ℝ). y' s * x) k0 ） (reify reals) tt in
+        let C : m s₁ * k' s₁ - m' s₁ * k s₁ ≡ m s =
+              wronski l0 r0 dm dk s₁ u₁ v₁ ∙ sym (wronski l0 r0 dm dk s u v) ∙ by_real （ ap (λ (x : ℝ). m s * x) k1 ， ap (λ (x : ℝ). m' s * x) k0 ） (reify reals) tt in
+        by_real （ ap (λ (x : ℝ). x * k s₁) A ， ap (λ (x : ℝ). x * m s₁) B ， ap (λ (x : ℝ). x * y s₁) C ） (reify reals) tt
+
+    pub geodesic_lever : {s s₁ φP' loP' φX' loX' φQ' loQ' : ℝ} {k k' : ℝ → ℝ} → l < s → s < r → l < s₁ → s₁ < r
+        → Jacobi (λ s. curvature a e2 (φ (x₀, s))) l r k k' → k s ≡ 𝟘 → k' s ≡ 𝟙
+        → HasDerivAt (λ x. φ (x, 𝟘)) φP' x₀ → HasDerivAt (λ x. lo (x, 𝟘)) loP' x₀ → HasDerivAt (λ x. φ (x, s)) φX' x₀ → HasDerivAt (λ x. lo (x, s)) loX' x₀
+        → HasDerivAt (λ x. φ (x, s₁)) φQ' x₀ → HasDerivAt (λ x. lo (x, s₁)) loQ' x₀
+        → m s₁ * (parallel a e2 (φ (x₀, s)) * Real.cos (γ (x₀, s)) * loX' - meridional a e2 (φ (x₀, s)) * Real.sin (γ (x₀, s)) * φX')
+          ≡ k s₁ * (parallel a e2 (φ (x₀, 𝟘)) * Real.cos (γ (x₀, 𝟘)) * loP' - meridional a e2 (φ (x₀, 𝟘)) * Real.sin (γ (x₀, 𝟘)) * φP')
+            + m s * (parallel a e2 (φ (x₀, s₁)) * Real.cos (γ (x₀, s₁)) * loQ' - meridional a e2 (φ (x₀, s₁)) * Real.sin (γ (x₀, s₁)) * φQ')
+    unfolding shift dot
+    geodesic_lever {s} {s₁} {φP'} {loP'} {φX'} {loX'} {φQ'} {loQ'} {k} {k'} u v u₁ v₁ dk k0 k1 dP dL dX dΛ dQ dM =
+        let rates : (t p' q' : ℝ) → l < t → t < r → HasDerivAt (λ x. φ (x, t)) p' x₀ → HasDerivAt (λ x. lo (x, t)) q' x₀
+                → shift t ≡ parallel a e2 (φ (x₀, t)) * Real.cos (γ (x₀, t)) * q' - meridional a e2 (φ (x₀, t)) * Real.sin (γ (x₀, t)) * p' = λ t p' q' i j a₁ a₂.
+              ap₂ (λ (x y : ℝ). parallel a e2 (φ (x₀, t)) * Real.cos (γ (x₀, t)) * x - meridional a e2 (φ (x₀, t)) * Real.sin (γ (x₀, t)) * y)
+                (HasDerivAt.unique (rate_first two_not_zero (smooth t i j).1) a₂) (HasDerivAt.unique (rate_first two_not_zero (smooth t i j).0) a₁) in
+        ap (λ (x : ℝ). m s₁ * x) (sym (rates s φX' loX' u v dX dΛ)) ∙ lever u v u₁ v₁ dk k0 k1
+          ∙ ap₂ (λ (x y : ℝ). k s₁ * x + m s * y) (rates 𝟘 φP' loP' l0 r0 dP dL) (rates s₁ φQ' loQ' u₁ v₁ dQ dM)
+
+  -- Part (b). The point P has s = 0, and m and M are the reduced length and the geodesic scale.
+  mod _ (l0 : l < 𝟘) (r0 : 𝟘 < r) {m m' M M' : ℝ → ℝ}
+      (dm : Jacobi (λ s. curvature a e2 (φ (x₀, s))) l r m m') (m0 : m 𝟘 ≡ 𝟘) (m1 : m' 𝟘 ≡ 𝟙)
+      (dM : Jacobi (λ s. curvature a e2 (φ (x₀, s))) l r M M') (M0 : M 𝟘 ≡ 𝟙) (M1 : M' 𝟘 ≡ 𝟘) where
+    distance : (s : ℝ) → l < s → s < r
+        → shift s ≡ parallel a e2 (φ (x₀, s)) * Real.cos (γ (x₀, s)) * dot lo 𝟘
+                    - M s * meridional a e2 (φ (x₀, 𝟘)) * Real.sin (γ (x₀, 𝟘)) * dot φ 𝟘 + m s * dot γ 𝟘
+    unfolding shift shift' Jacobi
+    distance s u v =
+        let p = by_start l0 r0 {y = shift} {y' = shift'} dm m0 m1 dM M0 M1 (λ t i j. (d_shift i j, d_shift' i j)) s u v in
+        let q = by_start l0 r0 {y = λ t. parallel a e2 (φ (x₀, t)) * Real.cos (γ (x₀, t))} {y' = λ t. - Real.sin (φ (x₀, t))} dm m0 m1 dM M0 M1
+              (λ t i j. (d_turn i j, d_turn' i j)) s u v in
+        p ∙ (by_ring (reify terms) tt ∙ ap (λ (x : ℝ). x * dot lo 𝟘 - M s * meridional a e2 (φ (x₀, 𝟘)) * Real.sin (γ (x₀, 𝟘)) * dot φ 𝟘 + m s * dot γ 𝟘) (sym q))
+
+    pub motion_of_geodesic : (φP' loP' αP' : ℝ) → HasDerivAt (λ x. φ (x, 𝟘)) φP' x₀ → HasDerivAt (λ x. lo (x, 𝟘)) loP' x₀ → HasDerivAt (λ x. γ (x, 𝟘)) αP' x₀
+        → (s φ' lo' : ℝ) → l < s → s < r → HasDerivAt (λ x. φ (x, s)) φ' x₀ → HasDerivAt (λ x. lo (x, s)) lo' x₀
+        → parallel a e2 (φ (x₀, s)) * Real.cos (γ (x₀, s)) * lo' - meridional a e2 (φ (x₀, s)) * Real.sin (γ (x₀, s)) * φ'
+          ≡ parallel a e2 (φ (x₀, s)) * Real.cos (γ (x₀, s)) * loP'
+            - M s * meridional a e2 (φ (x₀, 𝟘)) * Real.sin (γ (x₀, 𝟘)) * φP' + m s * αP'
+    unfolding shift dot
+    motion_of_geodesic φP' loP' αP' dP dL dA s φ' lo' u v dφ dlo =
+        let c0 = smooth 𝟘 l0 r0 in
+        let cs = smooth s u v in
+        let eP = HasDerivAt.unique (rate_first two_not_zero c0.0) dP in
+        let eL = HasDerivAt.unique (rate_first two_not_zero c0.1) dL in
+        let eA = HasDerivAt.unique (rate_first two_not_zero c0.2) dA in
+        let e1 = HasDerivAt.unique (rate_first two_not_zero cs.0) dφ in
+        let e2' = HasDerivAt.unique (rate_first two_not_zero cs.1) dlo in
+        let K = parallel a e2 (φ (x₀, s)) * Real.cos (γ (x₀, s)) in
+        let n = meridional a e2 (φ (x₀, s)) * Real.sin (γ (x₀, s)) in
+        let c = M s * meridional a e2 (φ (x₀, 𝟘)) * Real.sin (γ (x₀, 𝟘)) in
+        by_real （ distance s u v ， ap (λ (x : ℝ). K * x) e2' ， ap (λ (x : ℝ). n * x) e1 ， ap (λ (x : ℝ). K * x) eL ， ap (λ (x : ℝ). c * x) eP ， ap (λ (x : ℝ). m s * x) eA ） (reify reals) tt
+
+-- Part (c). In the Mercator plane, a loxodrome through Q with the bearing α is a straight line. The point at the distance t from Q has the
+-- latitude f x and the longitude g x.
+pub motion_of_loxodrome : {a e2 x₀ ε t : ℝ} → 𝟘 < a → e2 < 𝟙 → 𝟘 < ε → (φQ loQ α f g : ℝ → ℝ) → - (π / # 2) < f x₀ → f x₀ < π / # 2
+    → ((x : ℝ) → ∣ x - x₀ ∣ < ε → isometric e2 (f x) ≡ isometric e2 (φQ x) + Real.cos (α x) * t × g x ≡ loQ x + Real.sin (α x) * t)
+    → (ψQ' loQ' α' f' g' : ℝ) → HasDerivAt (λ x. isometric e2 (φQ x)) ψQ' x₀ → HasDerivAt loQ loQ' x₀ → HasDerivAt α α' x₀
+    → HasDerivAt f f' x₀ → HasDerivAt g g' x₀
+    → (parallel a e2 (f x₀) * Real.cos (α x₀) * g' - meridional a e2 (f x₀) * Real.sin (α x₀) * f') / parallel a e2 (f x₀)
+      ≡ Real.cos (α x₀) * loQ' - Real.sin (α x₀) * ψQ' + t * α'
+unfolding mathlib.Order.Filter.Defs.EventuallyEqᵖ mathlib.Order.Filter.Defs.Eventuallyᵖ
+motion_of_loxodrome {a} {e2} {x₀} {ε} {t} ha he e φQ loQ α f g lower upper line ψQ' loQ' α' f' g' dψ dlo dα df dg =
+    let c0 : 𝟘 < Real.cos (f x₀) = Real.cos-pos_of_mem-Ioo (Set.mem-Ioo.1 (lower, upper)) in
+    let N = meridional a e2 (f x₀) in let R = parallel a e2 (f x₀) in
+    let σ = Real.sin (α x₀) in let κ = Real.cos (α x₀) in
+    let nR : R ≢ 𝟘 = ne_of_gt (parallel_pos he (f x₀) ha c0) in
+    let near : (P : ℝ → Type 0) → (p : ℝ → Ω) → ((x : ℝ) → P x → El (p x)) → ((x : ℝ) → ∣ x - x₀ ∣ < ε → P x) → ∀ᶠ (𝓝 x₀) p = λ P p i h.
+          Metric.Eventually-nhds_iff.1 ∣ (ε, (e, λ x l. i x (h x (rw (← Real.dist-eq x x₀) l)))) ∣₁ in
+    let first : N / R * f' ≡ ψQ' - σ * α' * t =
+          HasDerivAt.unique
+            (HasDerivAt.congr_deriv (HasDerivAt.comp x₀ (d_isometric he lower upper) df) (ap (λ (y : ℝ). y * f') (sym (rate_of_isometric he ha c0))))
+            (HasDerivAt.congr_deriv
+              (HasDerivAt.congr_of_EventuallyEq (HasDerivAt.add dψ (HasDerivAt.mul-const (HasDerivAt.cos dα) t))
+                (near (λ x. isometric e2 (f x) ≡ isometric e2 (φQ x) + Real.cos (α x) * t) _ (λ x h. in_eq h) (λ x h. (line x h).0)))
+              (by_ring (reify terms) tt)) in
+    let second : g' ≡ loQ' + κ * α' * t =
+          HasDerivAt.unique dg
+            (HasDerivAt.congr_of_EventuallyEq (HasDerivAt.add dlo (HasDerivAt.mul-const (HasDerivAt.sin dα) t))
+              (near (λ x. g x ≡ loQ x + Real.sin (α x) * t) _ (λ x h. in_eq h) (λ x h. (line x h).1))) in
+    via (κ * g' - σ * (N / R * f')) (field_simp (in_field ℝ ⨾ nR) (reify terms) found tt)
+      (via ((σ ^ₙ 2 + κ ^ₙ 2) * (t * α') + (κ * loQ' - σ * ψQ')) (ap₂ (λ (x y : ℝ). κ * x - σ * y) second first ∙ by_ring (reify terms) tt)
+        (ap (λ (x : ℝ). x * (t * α') + (κ * loQ' - σ * ψQ')) (Real.sin-sq-add-cos-sq (α x₀)) ∙ by_ring (reify terms) tt))
+
+-- Part (a). Two curves with the azimuths γ₁ and γ₂ cross for x₀ at the latitude Φ. They have the latitudes φ₁, φ₂ and the longitudes lo₁, lo₂ as
+-- functions of the parameter x and of a place on the curve, which has the speeds v₁ and v₂. Curve i moves across itself with the velocity
+-- y_i = R cos γ_i lo_i' - N sin γ_i φ_i'. Near the crossing there is exactly one crossing for each x near x₀, and this is its velocity.
+pub motion_of_crossing : {a e2 x₀ s₁ s₂ Φ γ₁ γ₂ v₁ v₂ : ℝ} {n : WithTop ℕ∞} → n ≢ 𝟘 → 𝟘 < a → e2 < 𝟙 → 𝟘 < Real.cos Φ
+    → (φ₁ lo₁ φ₂ lo₂ : ℝ × ℝ → ℝ) → ContDiffAt ℝ n φ₁ (x₀, s₁) → ContDiffAt ℝ n lo₁ (x₀, s₁) → ContDiffAt ℝ n φ₂ (x₀, s₂) → ContDiffAt ℝ n lo₂ (x₀, s₂)
+    → φ₁ (x₀, s₁) ≡ Φ → φ₂ (x₀, s₂) ≡ Φ → lo₁ (x₀, s₁) ≡ lo₂ (x₀, s₂)
+    → HasDerivAt (λ s. φ₁ (x₀, s)) (v₁ * Real.cos γ₁ / meridional a e2 Φ) s₁ → HasDerivAt (λ s. lo₁ (x₀, s)) (v₁ * Real.sin γ₁ / parallel a e2 Φ) s₁
+    → HasDerivAt (λ s. φ₂ (x₀, s)) (v₂ * Real.cos γ₂ / meridional a e2 Φ) s₂ → HasDerivAt (λ s. lo₂ (x₀, s)) (v₂ * Real.sin γ₂ / parallel a e2 Φ) s₂
+    → v₁ ≢ 𝟘 → v₂ ≢ 𝟘 → Real.sin (γ₁ - γ₂) ≢ 𝟘
+    → (φ₁' lo₁' φ₂' lo₂' y₁ y₂ : ℝ) → HasDerivAt (λ x. φ₁ (x, s₁)) φ₁' x₀ → HasDerivAt (λ x. lo₁ (x, s₁)) lo₁' x₀
+    → HasDerivAt (λ x. φ₂ (x, s₂)) φ₂' x₀ → HasDerivAt (λ x. lo₂ (x, s₂)) lo₂' x₀
+    → y₁ ≡ parallel a e2 Φ * Real.cos γ₁ * lo₁' - meridional a e2 Φ * Real.sin γ₁ * φ₁'
+    → y₂ ≡ parallel a e2 Φ * Real.cos γ₂ * lo₂' - meridional a e2 Φ * Real.sin γ₂ * φ₂'
+    → ∃ λ (σ₁ : ℝ → ℝ). ∃ λ (σ₂ : ℝ → ℝ). Meets φ₁ lo₁ φ₂ lo₂ x₀ s₁ s₂ σ₁ σ₂
+        × ∃ λ (Φ' : ℝ). ∃ λ (Λ' : ℝ). HasDerivAt (λ x. φ₁ (x, σ₁ x)) Φ' x₀ × HasDerivAt (λ x. lo₁ (x, σ₁ x)) Λ' x₀
+          × meridional a e2 Φ * Φ' ≡ (y₂ * Real.cos γ₁ - y₁ * Real.cos γ₂) / Real.sin (γ₁ - γ₂)
+          × parallel a e2 Φ * Λ' ≡ (y₂ * Real.sin γ₁ - y₁ * Real.sin γ₂) / Real.sin (γ₁ - γ₂)
+unfolding Meets mathlib.Order.Filter.Defs.EventuallyEqᵖ mathlib.Order.Filter.Defs.Eventuallyᵖ
+motion_of_crossing {a} {e2} {x₀} {s₁} {s₂} {Φ} {γ₁} {γ₂} {v₁} {v₂} {n} n0 ha he hc φ₁ lo₁ φ₂ lo₂ c₁ k₁ c₂ k₂ at₁ at₂ eqlo d₁ l₁ d₂ l₂ nv₁ nv₂ nν
+      φ₁' lo₁' φ₂' lo₂' y₁ y₂ p₁ q₁ p₂ q₂ hy₁ hy₂ =
+    let N = meridional a e2 Φ in let R = parallel a e2 Φ in
+    let nN : N ≢ 𝟘 = ne_of_gt (meridional_pos he Φ ha) in
+    let nR : R ≢ 𝟘 = ne_of_gt (parallel_pos he Φ ha hc) in
+    let S₁ = Real.sin γ₁ in let C₁ = Real.cos γ₁ in let S₂ = Real.sin γ₂ in let C₂ = Real.cos γ₂ in
+    let ν = Real.sin (γ₁ - γ₂) in
+    let eν : ν ≡ S₁ * C₂ - C₁ * S₂ = Real.sin-sub γ₁ γ₂ in
+    let t₁ = total n0 c₁ p₁ d₁ in let u₁ = total n0 k₁ q₁ l₁ in
+    let t₂ = total n0 c₂ p₂ d₂ in let u₂ = total n0 k₂ q₂ l₂ in
+    let ne : v₂ * C₂ / N * (v₁ * S₁ / R) - v₁ * C₁ / N * (v₂ * S₂ / R) ≢ 𝟘 = λ z.
+          mul-ne-zero (mul-ne-zero nv₁ nv₂) nν (ap (λ (x : ℝ). v₁ * v₂ * x) eν ∙ via (N * R * (v₂ * C₂ / N * (v₁ * S₁ / R) - v₁ * C₁ / N * (v₂ * S₂ / R)))
+            (field_simp (in_field ℝ ⨾ nN ⨾ nR) (reify terms) found tt) (ap (λ (x : ℝ). N * R * x) z ∙ by_ring (reify terms) tt)) in
+    obtain (meet t₁ u₁ t₂ u₂ ne (at₁ ∙ sym at₂) eqlo) λ σ₁ h₁. obtain h₁ λ σ₂ h₂.
+      let M = h₂.0 in
+      obtain h₂.1 λ w₁ h₃. obtain h₃ λ w₂ h₄. obtain M.2 λ ε hε.
+        let a₁ = along (HasStrictFDerivAt.has_fderiv_at t₁) M.0 h₄.0 in let b₁ = along (HasStrictFDerivAt.has_fderiv_at u₁) M.0 h₄.0 in
+        let a₂ = along (HasStrictFDerivAt.has_fderiv_at t₂) M.1 h₄.1 in let b₂ = along (HasStrictFDerivAt.has_fderiv_at u₂) M.1 h₄.1 in
+        let Φ' = φ₁' + v₁ * C₁ / N * w₁ in let Λ' = lo₁' + v₁ * S₁ / R * w₁ in
+        let near : (p : ℝ → Ω) → ((x : ℝ) → ∣ x - x₀ ∣ < ε → El (p x)) → ∀ᶠ (𝓝 x₀) p = λ p h.
+              Metric.Eventually-nhds_iff.1 ∣ (ε, (hε.0, λ x l. h x (rw (← Real.dist-eq x x₀) l))) ∣₁ in
+        let e₁ : Φ' ≡ φ₂' + v₂ * C₂ / N * w₂ = HasDerivAt.unique a₁ (HasDerivAt.congr_of_EventuallyEq a₂ (near _ λ x h. in_eq (hε.1 x h).0)) in
+        let e₂ : Λ' ≡ lo₂' + v₂ * S₂ / R * w₂ = HasDerivAt.unique b₁ (HasDerivAt.congr_of_EventuallyEq b₂ (near _ λ x h. in_eq (hε.1 x h).1)) in
+        let P = N * Φ' in let Q = R * Λ' in
+        let f₁ : P ≡ N * φ₁' + v₁ * C₁ * w₁ = field_simp (in_field ℝ ⨾ nN) (reify terms) found tt in
+        let g₁ : Q ≡ R * lo₁' + v₁ * S₁ * w₁ = field_simp (in_field ℝ ⨾ nR) (reify terms) found tt in
+        let f₂ : P ≡ N * φ₂' + v₂ * C₂ * w₂ = ap (λ (x : ℝ). N * x) e₁ ∙ field_simp (in_field ℝ ⨾ nN) (reify terms) found tt in
+        let g₂ : Q ≡ R * lo₂' + v₂ * S₂ * w₂ = ap (λ (x : ℝ). R * x) e₂ ∙ field_simp (in_field ℝ ⨾ nR) (reify terms) found tt in
+        let r₁ : y₁ ≡ C₁ * Q - S₁ * P = by_real （ hy₁ ， ap (λ (x : ℝ). C₁ * x) g₁ ， ap (λ (x : ℝ). S₁ * x) f₁ ） (reify reals) tt in
+        let r₂ : y₂ ≡ C₂ * Q - S₂ * P = by_real （ hy₂ ， ap (λ (x : ℝ). C₂ * x) g₂ ， ap (λ (x : ℝ). S₂ * x) f₂ ） (reify reals) tt in
+        let over : (x y : ℝ) → x ≡ y * ν → y ≡ x / ν = λ x y h. sym (ap (λ (z : ℝ). z / ν) h ∙ mul-div_cancel_right₀ y nν) in
+        ∣ (σ₁, ∣ (σ₂, (M, ∣ (Φ', ∣ (Λ', (a₁, b₁,
+          over (y₂ * C₁ - y₁ * C₂) P (by_real （ ap (λ (x : ℝ). x * C₁) r₂ ， ap (λ (x : ℝ). x * C₂) r₁ ， ap (λ (x : ℝ). P * x) eν ） (reify reals) tt),
+          over (y₂ * S₁ - y₁ * S₂) Q (by_real （ ap (λ (x : ℝ). x * S₁) r₂ ， ap (λ (x : ℝ). x * S₂) r₁ ， ap (λ (x : ℝ). Q * x) eν ） (reify reals) tt))) ∣₁) ∣₁)) ∣₁) ∣₁

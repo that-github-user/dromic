@@ -1,0 +1,244 @@
+-- The crossing function G on the real axis: its rate, its symmetries, and its monotone pieces.
+from crossings.Curves use cont_cos_sq, cont_speed, cos_sq, cos_sq_pos, has_deriv_iso, has_deriv_lon, iso, lon, speed, speed_pos
+from crossings.Growth use slope_form
+from crossings.Signs use isolated, strictly_up
+from crossings.Theory use crossing
+from mathlib.Algebra.Arithmetic.Int use ℤ↑, ↑ℤ◌
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Defs use mul-zero, mul_left_cancel₀
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos, mul-pos, mul_nonneg
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Calculus.Deriv.MeanValue use exists_HasDerivAt-eq-slope
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use interval_integral-integral_same
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, by_em, obtain, sym, ℤ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Casts use push_cast
+from mathlib.SolverAdapter.Search.Analysis use continuity
+from mathlib.Topology.Defs.Basic use Continuous
+mod Continuous where
+  pub from mathlib.Topology.Algebra.Group.Defs.Continuous use neg
+  pub from mathlib.Topology.Algebra.GroupWithZero.Continuous use div
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use mul
+  pub from mathlib.Topology.Continuous.Continuous use iff_ContinuousAt
+mod ContinuousAt where
+  pub from mathlib.Topology.ContinuousOn.ContinuousAt use continuous_within_at
+mod ContinuousOn where
+  pub from mathlib.Topology.Defs.Filter.ContinuousOn use fold
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add, add-const, const-sub, neg, sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, continuous_at, id
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul
+mod Int where
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-add, cast-one, cast-sub, cast-zero
+  pub from mathlib.Data.Int.Init.Int use induction_on
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cos-le-one, cos-neg, sin-neg
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use cos-add-two-pi, cos-pi-sub, pi-pos, sin-add-two-pi, sin-pi-sub
+  unfoldable pub from mathlib.Analysis.Complex.Trigonometric.Real use sin
+
+-- body
+-- A function with the rate 0 is constant.
+pub constant : (F : ℝ → ℝ) → ((x : ℝ) → HasDerivAt F 𝟘 x) → (x : ℝ) → F x ≡ F 𝟘
+constant F d x =
+    let pair : (a b : ℝ) → a < b → F b ≡ F a = λ a b h.
+          obtain (exists_HasDerivAt-eq-slope F (λ _. 𝟘) h (ContinuousOn.fold λ t _. ContinuousAt.continuous_within_at (HasDerivAt.continuous_at (d t))) λ t _. d t) λ t ht.
+            let n : b - a ≢ 𝟘 = ne_of_gt (by_real h (reify reals) tt) in
+            let e : (F b - F a) / (b - a) * (b - a) ≡ F b - F a = field_simp (in_field ℝ ⨾ n) (reify terms) found tt in
+            by_real （ e ， ap (λ (y : ℝ). y * (b - a)) ht.1 ） (reify reals) tt in
+    by_em (𝟘 < x) (λ h. pair 𝟘 x h) λ h. by_em (x < 𝟘) (λ k. sym (pair x 𝟘 k)) λ k. ap F (by_real （ h ， k ） (reify reals) tt)
+
+mod _ {e2 α₀ : ℝ} (he : e2 < 𝟙) (hs : 𝟘 < Real.sin α₀) (hc : 𝟘 < Real.cos α₀) where
+  hn : Real.sin α₀ ≢ 𝟘
+  hn = ne_of_gt hs
+
+  -- The common factor w/cos² β of the rates.
+  unfoldable pub factor : ℝ → ℝ
+  factor σ = speed e2 α₀ σ / cos_sq α₀ σ
+
+  pub factor_pos : (σ : ℝ) → 𝟘 < factor σ
+  unfolding factor
+  factor_pos σ = div-pos (speed_pos he hn σ) (cos_sq_pos he hn σ)
+
+  -- It depends on sin² σ only.
+  factor_same : (x y : ℝ) → Real.sin x ^ₙ 2 ≡ Real.sin y ^ₙ 2 → factor x ≡ factor y
+  unfolding factor speed cos_sq
+  factor_same x y h =
+      let e : 𝟙 - (Real.cos α₀ * Real.sin x) ^ₙ 2 ≡ 𝟙 - (Real.cos α₀ * Real.sin y) ^ₙ 2 = by_real (ap (λ (s : ℝ). Real.cos α₀ ^ₙ 2 * s) h) (reify reals) tt in
+      ap (λ (s : ℝ). √ (𝟙 - e2 * s) / s) e
+
+  pub d_lon : (σ : ℝ) → HasDerivAt (lon e2 α₀) (factor σ * Real.sin α₀) σ
+  unfolding factor
+  d_lon σ = HasDerivAt.congr_deriv (has_deriv_lon he hn σ) (by_field (reify terms) tt)
+
+  pub d_iso : (σ : ℝ) → HasDerivAt (iso e2 α₀) (factor σ * (Real.cos α₀ * Real.cos σ)) σ
+  unfolding factor
+  d_iso σ = HasDerivAt.congr_deriv (has_deriv_iso he hn σ) (by_field (reify terms) tt)
+
+  pub lon_zero : lon e2 α₀ 𝟘 ≡ 𝟘
+  unfolding lon
+  lon_zero = interval_integral-integral_same
+
+  pub iso_zero : iso e2 α₀ 𝟘 ≡ 𝟘
+  unfolding iso
+  iso_zero = interval_integral-integral_same
+
+  -- The reflections in the node and in the northernmost point.
+  minus : (x : ℝ) → HasDerivAt (λ (t : ℝ). - t) (- 𝟙) x
+  minus x = HasDerivAt.neg (HasDerivAt.id x)
+
+  across : (x : ℝ) → HasDerivAt (λ (t : ℝ). π - t) (- 𝟙) x
+  across x = HasDerivAt.const-sub π (HasDerivAt.id x)
+
+  pub lon_odd : (x : ℝ) → lon e2 α₀ (- x) ≡ - lon e2 α₀ x
+  lon_odd x =
+      let d : (t : ℝ) → HasDerivAt (λ (t : ℝ). lon e2 α₀ (- t) + lon e2 α₀ t) 𝟘 t = λ t.
+            HasDerivAt.congr_deriv (HasDerivAt.add (HasDerivAt.comp t {h₂ = lon e2 α₀} (d_lon (- t)) (minus t)) (d_lon t))
+              (by_real (ap (λ (s : ℝ). s * Real.sin α₀) (factor_same (- t) t (by_real (ap (λ (s : ℝ). s ^ₙ 2) (Real.sin-neg t)) (reify reals) tt))) (reify reals) tt) in
+      by_real （ constant _ d x ， ap (lon e2 α₀) {x = - 𝟘} {y = 𝟘} (by_real tt (reify reals) tt) ， lon_zero ） (reify reals) tt
+
+  pub iso_odd : (x : ℝ) → iso e2 α₀ (- x) ≡ - iso e2 α₀ x
+  iso_odd x =
+      let d : (t : ℝ) → HasDerivAt (λ (t : ℝ). iso e2 α₀ (- t) + iso e2 α₀ t) 𝟘 t = λ t.
+            HasDerivAt.congr_deriv (HasDerivAt.add (HasDerivAt.comp t {h₂ = iso e2 α₀} (d_iso (- t)) (minus t)) (d_iso t))
+              (by_real (ap₂ (λ (s c : ℝ). s * (Real.cos α₀ * c)) (factor_same (- t) t (by_real (ap (λ (s : ℝ). s ^ₙ 2) (Real.sin-neg t)) (reify reals) tt)) (Real.cos-neg t)) (reify reals) tt) in
+      by_real （ constant _ d x ， ap (iso e2 α₀) {x = - 𝟘} {y = 𝟘} (by_real tt (reify reals) tt) ， iso_zero ） (reify reals) tt
+
+  pub lon_across : (x : ℝ) → lon e2 α₀ (π - x) ≡ lon e2 α₀ π - lon e2 α₀ x
+  lon_across x =
+      let d : (t : ℝ) → HasDerivAt (λ (t : ℝ). lon e2 α₀ (π - t) + lon e2 α₀ t) 𝟘 t = λ t.
+            HasDerivAt.congr_deriv (HasDerivAt.add (HasDerivAt.comp t {h₂ = lon e2 α₀} (d_lon (π - t)) (across t)) (d_lon t))
+              (by_real (ap (λ (s : ℝ). s * Real.sin α₀) (factor_same (π - t) t (by_real (ap (λ (s : ℝ). s ^ₙ 2) (Real.sin-pi-sub t)) (reify reals) tt))) (reify reals) tt) in
+      by_real （ constant _ d x ， ap (lon e2 α₀) {x = π - 𝟘} {y = π} (by_real tt (reify reals) tt) ， lon_zero ） (reify reals) tt
+
+  pub iso_across : (x : ℝ) → iso e2 α₀ (π - x) ≡ iso e2 α₀ x
+  iso_across x =
+      let d : (t : ℝ) → HasDerivAt (λ (t : ℝ). iso e2 α₀ (π - t) - iso e2 α₀ t) 𝟘 t = λ t.
+            HasDerivAt.congr_deriv (HasDerivAt.sub (HasDerivAt.comp t {h₂ = iso e2 α₀} (d_iso (π - t)) (across t)) (d_iso t))
+              (by_real (ap₂ (λ (s c : ℝ). s * (Real.cos α₀ * c)) (factor_same (π - t) t (by_real (ap (λ (s : ℝ). s ^ₙ 2) (Real.sin-pi-sub t)) (reify reals) tt)) (Real.cos-pi-sub t)) (reify reals) tt) in
+      let h : (y : ℝ) → iso e2 α₀ (π - y) - iso e2 α₀ y ≡ iso e2 α₀ (π - 𝟘) - iso e2 α₀ 𝟘 = constant _ d in
+      let m : π - π / # 2 ≡ π / # 2 = by_real tt (reify reals) tt in
+      by_real （ h x ， h (π / # 2) ， ap (iso e2 α₀) m ） (reify reals) tt
+
+  mod _ (T : ℝ) where
+    -- G is odd, and G(x + 2 π m) = G(x) + m D with D = lon(2 π).
+    abbrev G : ℝ → ℝ
+    G = crossing e2 α₀ T
+
+    unfoldable pub turn : ℝ
+    turn = lon e2 α₀ (# 2 * π)
+
+    unfoldable pub rate : ℝ → ℝ
+    rate σ = factor σ * (Real.sin α₀ - T * Real.cos α₀ * Real.cos σ)
+
+    pub d_G : (σ : ℝ) → HasDerivAt (crossing e2 α₀ T) (rate σ) σ
+    unfolding crossing rate
+    d_G σ = HasDerivAt.congr_deriv (HasDerivAt.sub (d_lon σ) (HasDerivAt.const-mul T (d_iso σ))) (by_ring (reify terms) tt)
+
+    rate_turn : (t : ℝ) → rate (t + # 2 * π) ≡ rate t
+    unfolding rate
+    rate_turn t =
+        ap₂ (λ (x y : ℝ). x * (Real.sin α₀ - T * Real.cos α₀ * y)) (factor_same (t + # 2 * π) t (ap (λ (s : ℝ). s ^ₙ 2) (Real.sin-add-two-pi t))) (Real.cos-add-two-pi t)
+
+    pub rate_cont : Continuous rate
+    unfolding rate factor
+    rate_cont = Continuous.mul (Continuous.div (cont_speed he hn) (cont_cos_sq he hn) λ t. ne_of_gt (cos_sq_pos he hn t)) (search continuity)
+
+    pub start : crossing e2 α₀ T 𝟘 ≡ 𝟘
+    unfolding crossing
+    start = by_real （ lon_zero ， ap (λ (x : ℝ). T * x) iso_zero ） (reify reals) tt
+
+    pub odd : (x : ℝ) → crossing e2 α₀ T (- x) ≡ - crossing e2 α₀ T x
+    unfolding crossing
+    odd x = by_real （ lon_odd x ， ap (λ (y : ℝ). T * y) (iso_odd x) ） (reify reals) tt
+
+    pub half : crossing e2 α₀ T π ≡ turn / # 2
+    unfolding crossing turn
+    half =
+        let a : iso e2 α₀ π ≡ 𝟘 = ap (iso e2 α₀) {x = π} {y = π - 𝟘} (by_real tt (reify reals) tt) ∙ iso_across 𝟘 ∙ iso_zero in
+        let b : lon e2 α₀ (# 2 * π) ≡ lon e2 α₀ π - lon e2 α₀ (- π) = ap (lon e2 α₀) {x = # 2 * π} {y = π - - π} (by_real tt (reify reals) tt) ∙ lon_across (- π) in
+        by_real （ ap (λ (x : ℝ). T * x) a ， b ， lon_odd π ） (reify reals) tt
+
+    once : (x : ℝ) → crossing e2 α₀ T (x + # 2 * π) ≡ crossing e2 α₀ T x + turn
+    once x =
+        let path : (t : ℝ) → HasDerivAt (λ (t : ℝ). t + # 2 * π) 𝟙 t = λ t. HasDerivAt.add-const (# 2 * π) (HasDerivAt.id t) in
+        let same : (t : ℝ) → rate (t + # 2 * π) ≡ rate t = λ t. rate_turn t in
+        let d : (t : ℝ) → HasDerivAt (λ (t : ℝ). G (t + # 2 * π) - G t) 𝟘 t = λ t.
+              HasDerivAt.congr_deriv (HasDerivAt.sub (HasDerivAt.comp t {h₂ = G} (d_G (t + # 2 * π)) (path t)) (d_G t)) (by_real (same t) (reify reals) tt) in
+        let h : (y : ℝ) → G (y + # 2 * π) - G y ≡ G (𝟘 + # 2 * π) - G 𝟘 = constant _ d in
+        let p : - π + # 2 * π ≡ π = by_real tt (reify reals) tt in
+        by_real （ h x ， h (- π) ， ap G p ， half ， odd π ） (reify reals) tt
+
+    pub shift : (m : ℤ) (x : ℝ) → crossing e2 α₀ T (x + # 2 * π * ℤ↑ m) ≡ crossing e2 α₀ T x + ℤ↑ m * turn
+    shift m =
+        Int.induction_on {motive = λ (m : ℤ). (x : ℝ) → G (x + # 2 * π * ℤ↑ m) ≡ G x + ℤ↑ m * turn} m
+          (λ x. ap G {x = x + # 2 * π * ℤ↑ (# 0)} {y = x} (by_real (Int.cast-zero {R = ℝ}) (reify reals) tt) ∙ by_real (ap (λ (y : ℝ). y * turn) (Int.cast-zero {R = ℝ})) (reify reals) tt)
+          (λ i h x.
+            let c : ℤ↑ {R = ℝ} (↑ℤ i + # 1) ≡ ℤ↑ (↑ℤ i) + 𝟙 = Int.cast-add (↑ℤ i) (# 1) ∙ ap (λ (y : ℝ). ℤ↑ (↑ℤ i) + y) Int.cast-one in
+            ap G {x = x + # 2 * π * ℤ↑ (↑ℤ i + # 1)} {y = x + # 2 * π * ℤ↑ (↑ℤ i) + # 2 * π} (by_real (ap (λ (y : ℝ). # 2 * π * y) c) (reify reals) tt)
+              ∙ by_real （ once (x + # 2 * π * ℤ↑ (↑ℤ i)) ， h x ， ap (λ (y : ℝ). y * turn) c ） (reify reals) tt)
+          (λ i h x.
+            let c : ℤ↑ {R = ℝ} (- ↑ℤ i - # 1) ≡ ℤ↑ (- ↑ℤ i) - 𝟙 = Int.cast-sub (- ↑ℤ i) (# 1) ∙ ap (λ (y : ℝ). ℤ↑ (- ↑ℤ i) - y) Int.cast-one in
+            let e : x + # 2 * π * ℤ↑ (- ↑ℤ i - # 1) + # 2 * π ≡ x + # 2 * π * ℤ↑ (- ↑ℤ i) = by_real (ap (λ (y : ℝ). # 2 * π * y) c) (reify reals) tt in
+            by_real （ once (x + # 2 * π * ℤ↑ (- ↑ℤ i - # 1)) ， ap G e ， h x ， ap (λ (y : ℝ). y * turn) c ） (reify reals) tt)
+
+    -- The longitude that the geodesic gains per revolution is positive.
+    pub turn_pos : 𝟘 < turn
+    unfolding turn
+    turn_pos =
+        obtain (exists_HasDerivAt-eq-slope (lon e2 α₀) (λ t. factor t * Real.sin α₀) (by_real Real.pi-pos (reify reals) tt)
+            (ContinuousOn.fold λ t _. ContinuousAt.continuous_within_at (HasDerivAt.continuous_at (d_lon t))) λ t _. d_lon t) λ t ht.
+          let p : 𝟘 < # 2 * π = by_real Real.pi-pos (reify reals) tt in
+          let e : lon e2 α₀ (# 2 * π) - lon e2 α₀ 𝟘 ≡ factor t * Real.sin α₀ * (# 2 * π) = slope_form _ _ (# 2 * π) (ne_of_gt p) ht.1 in
+          by_real （ e ， lon_zero ， (factor_pos t ✕ hs) ✕ p ） (reify reals) tt
+
+    -- G increases where T cos α₀ cos σ < sin α₀ inside an interval, and it decreases where T cos α₀ cos σ > sin α₀.
+    pub up_on : (x y : ℝ) → x < y → ((σ : ℝ) → x < σ → σ < y → T * Real.cos α₀ * Real.cos σ < Real.sin α₀) → crossing e2 α₀ T x < crossing e2 α₀ T y
+    unfolding rate
+    up_on x y xy h =
+        let m : (σ : ℝ) → x < σ → σ < y → 𝟘 < rate σ = λ σ a b. mul-pos (factor_pos σ) (by_real (h σ a b) (reify reals) tt) in
+        let z = (x + y) / # 2 in
+        let a : x < z = by_real xy (reify reals) tt in
+        let b : z < y = by_real xy (reify reals) tt in
+        strictly_up G rate x y rate_cont d_G xy (λ σ a b. le_of_lt (m σ a b)) ∣ (z, (a, b, ne_of_gt (m z a b))) ∣₁
+
+    pub down_on : (x y : ℝ) → x < y → ((σ : ℝ) → x < σ → σ < y → Real.sin α₀ < T * Real.cos α₀ * Real.cos σ) → crossing e2 α₀ T y < crossing e2 α₀ T x
+    unfolding rate
+    down_on x y xy h =
+        let m : (σ : ℝ) → x < σ → σ < y → 𝟘 < - rate σ = λ σ a b. by_real (factor_pos σ ✕ (let k : 𝟘 < T * Real.cos α₀ * Real.cos σ - Real.sin α₀ = by_real (h σ a b) (reify reals) tt in k)) (reify reals) tt in
+        let z = (x + y) / # 2 in
+        let a : x < z = by_real xy (reify reals) tt in
+        let b : z < y = by_real xy (reify reals) tt in
+        let u = strictly_up (λ t. - G t) (λ t. - rate t) x y (Continuous.neg rate_cont) (λ t. HasDerivAt.neg (d_G t)) xy (λ σ a b. le_of_lt (m σ a b)) ∣ (z, (a, b, ne_of_gt (m z a b))) ∣₁ in
+        by_real u (reify reals) tt
+
+    pub continuous : Continuous (crossing e2 α₀ T)
+    continuous = Continuous.iff_ContinuousAt.1 λ t. HasDerivAt.continuous_at (d_G t)
+
+    -- The rate vanishes exactly where the two curves have the same direction.
+    pub rate_zero : (σ : ℝ) → rate σ ≡ 𝟘 ↔ T * Real.cos α₀ * Real.cos σ ≡ Real.sin α₀
+    unfolding rate
+    rate_zero σ =
+        (λ h. by_real (mul_left_cancel₀ (ne_of_gt (factor_pos σ)) (h ∙ sym (mul-zero (factor σ)))) (reify reals) tt,
+          λ h. by_real (ap (λ (y : ℝ). factor σ * (Real.sin α₀ - y)) h) (reify reals) tt)
+
+    -- For ρ ≤ 1 the function G increases on the whole real line.
+    pub always_up : 𝟘 < T → T * Real.cos α₀ ≤ Real.sin α₀ → (x y : ℝ) → x < y → crossing e2 α₀ T x < crossing e2 α₀ T y
+    unfolding rate
+    always_up T0 h x y xy =
+        let p : 𝟘 < T * Real.cos α₀ = by_real (T0 ✕ hc) (reify reals) tt in
+        let q : (σ : ℝ) → 𝟘 ≤ Real.sin α₀ - T * Real.cos α₀ * Real.cos σ = λ σ.
+              by_real （ p ✕ (let k : 𝟘 ≤ 𝟙 - Real.cos σ = by_real (Real.cos-le-one σ) (reify reals) tt in k) ， h ） (reify reals) tt in
+        strictly_up G rate x y rate_cont d_G xy (λ σ _ _. mul_nonneg (le_of_lt (factor_pos σ)) (q σ))
+          (obtain (isolated (Real.sin α₀) (T * Real.cos α₀) x y hn xy) λ c k.
+            ∣ (c, (k.0, k.1, λ z. k.2 (ap (λ (y : ℝ). y ^ₙ 2) ((rate_zero c).0 z)))) ∣₁)

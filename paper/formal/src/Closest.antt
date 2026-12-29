@@ -1,0 +1,159 @@
+-- The first-integer rule (Theorem 6 of the paper), part (b): the best crossing on a piece
+-- belongs to the first integer after K at the cheaper end of the piece.
+from crossings.Cost use J_monotone
+from crossings.Lengths use cost, has_deriv_sheet, sheet
+from crossings.Rule use Down, K_monotone, Piece, Up
+from crossings.Signs use falls_through, rises_through
+from mathlib.Algebra.Arithmetic.Int use ℤ↑
+from mathlib.Algebra.Order.Floor.Defs use ⌈◌⌉, ⌊◌⌋
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use lt-or-gt_of_ne
+from mathlib.Order.Defs.PartialOrder use le_of_lt, le_rfl, lt_asymm, lt_irrefl
+from mathlib.Prelude.Base use ap, by_em, obtain, or_elim, ℤ, ∃, ◌<◌, ◌∨₁◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, terms
+from mathlib.Topology.Defs.Basic use Continuous
+mod Continuous where
+  pub from mathlib.Topology.Continuous.Continuous use iff_ContinuousAt
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use continuous_at
+mod Int where
+  pub from mathlib.Algebra.Order.Floor.Defs.Int use ceil-le, floor-le, le-ceil, le-floor
+  pub from mathlib.Algebra.Order.Ring.Cast.Int use cast-le
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin
+
+-- body
+-- The best crossing on [p, r] exists, lies on the sheet k, and costs less than each other one.
+abbrev pub Best : (ℝ → ℝ) → (ℝ → ℝ) → ℝ → ℝ → ℤ → Type 0
+Best K J p r k =
+    ∃ λ (s : ℝ). p ≤ s × s ≤ r × K s ≡ ℤ↑ k
+      × ((σ : ℝ) (n : ℤ) → p ≤ σ → σ ≤ r → K σ ≡ ℤ↑ n → σ ≢ s → J s < J σ)
+
+-- There is no crossing on [p, r].
+abbrev pub NoCrossing : (ℝ → ℝ) → ℝ → ℝ → Type 0
+NoCrossing K p r = (σ : ℝ) (n : ℤ) → p ≤ σ → σ ≤ r → K σ ≢ ℤ↑ n
+
+-- What Theorem 6(b) says of the cheaper end a of a piece [p, r] with the other end b.
+abbrev pub FirstInteger : (ℝ → ℝ) → (ℝ → ℝ) → (p r a b : ℝ) → Type 0
+FirstInteger K J p r a b =
+    (K a < K b → (ℤ↑ ⌈ K a ⌉ ≤ K b → Best K J p r ⌈ K a ⌉) × (K b < ℤ↑ ⌈ K a ⌉ → NoCrossing K p r))
+      × (K b < K a → (K b ≤ ℤ↑ ⌊ K a ⌋ → Best K J p r ⌊ K a ⌋) × (ℤ↑ ⌊ K a ⌋ < K b → NoCrossing K p r))
+
+mod _ (K J : ℝ → ℝ) (p r : ℝ) (pr : p < r) (cont : Continuous K) where
+  weakly : (f : ℝ → ℝ) → Up f p r → (x y : ℝ) → p ≤ x → x ≤ y → y ≤ r → f x ≤ f y
+  weakly f up x y px xy yr =
+      by_em (x ≡ y) (λ e. by_real (ap f e) (reify reals) tt)
+        λ ne. le_of_lt (up x y px (by_real （ xy ， ne ） (reify reals) tt) yr)
+
+  weakly_down : (f : ℝ → ℝ) → Down f p r → (x y : ℝ) → p ≤ x → x ≤ y → y ≤ r → f y ≤ f x
+  weakly_down f down x y px xy yr =
+      by_em (x ≡ y) (λ e. by_real (ap f e) (reify reals) tt)
+        λ ne. le_of_lt (down x y px (by_real （ xy ， ne ） (reify reals) tt) yr)
+
+  -- K increases, and the cheaper end is p.
+  up_up : Up K p r → Up J p r
+      → (ℤ↑ ⌈ K p ⌉ ≤ K r → Best K J p r ⌈ K p ⌉) × (K r < ℤ↑ ⌈ K p ⌉ → NoCrossing K p r)
+  up_up uK uJ =
+      (λ h. obtain (rises_through K p r (ℤ↑ ⌈ K p ⌉) cont (le_of_lt pr) (Int.le-ceil (K p)) h) λ s hs.
+          ∣ (s, (hs.0, hs.1, hs.2, λ σ n u v e ne.
+            let first : ℤ↑ {R = ℝ} ⌈ K p ⌉ ≤ ℤ↑ n =
+                  Int.cast-le.1 (Int.ceil-le.1 (by_real （ weakly K uK p σ le_rfl u v ， e ） (reify reals) tt)) in
+            or_elim (lt-or-gt_of_ne ne)
+              (λ before. absurd (lt_irrefl (K s)
+                (by_real （ uK σ s u before hs.1 ， first ， （ e ， hs.2 ） ） (reify reals) tt)))
+              λ after. uJ s σ hs.0 after v)) ∣₁,
+      λ h σ n u v e.
+        let first : ℤ↑ {R = ℝ} ⌈ K p ⌉ ≤ ℤ↑ n =
+              Int.cast-le.1 (Int.ceil-le.1 (by_real （ weakly K uK p σ le_rfl u v ， e ） (reify reals) tt)) in
+        by_real （ h ， first ， （ e ， weakly K uK σ r u v le_rfl ） ） (reify reals) tt)
+
+  -- K decreases, and the cheaper end is p.
+  down_up : Down K p r → Up J p r
+      → (K r ≤ ℤ↑ ⌊ K p ⌋ → Best K J p r ⌊ K p ⌋) × (ℤ↑ ⌊ K p ⌋ < K r → NoCrossing K p r)
+  down_up dK uJ =
+      (λ h. obtain (falls_through K p r (ℤ↑ ⌊ K p ⌋) cont (le_of_lt pr) h (Int.floor-le (K p))) λ s hs.
+          ∣ (s, (hs.0, hs.1, hs.2, λ σ n u v e ne.
+            let first : ℤ↑ {R = ℝ} n ≤ ℤ↑ ⌊ K p ⌋ =
+                  Int.cast-le.1 (Int.le-floor.1 (by_real （ weakly_down K dK p σ le_rfl u v ， e ） (reify reals) tt)) in
+            or_elim (lt-or-gt_of_ne ne)
+              (λ before. absurd (lt_irrefl (K s)
+                (by_real （ dK σ s u before hs.1 ， first ， （ e ， hs.2 ） ） (reify reals) tt)))
+              λ after. uJ s σ hs.0 after v)) ∣₁,
+      λ h σ n u v e.
+        let first : ℤ↑ {R = ℝ} n ≤ ℤ↑ ⌊ K p ⌋ =
+              Int.cast-le.1 (Int.le-floor.1 (by_real （ weakly_down K dK p σ le_rfl u v ， e ） (reify reals) tt)) in
+        by_real （ h ， first ， （ e ， weakly_down K dK σ r u v le_rfl ） ） (reify reals) tt)
+
+  -- K increases, and the cheaper end is r.
+  up_down : Up K p r → Down J p r
+      → (K p ≤ ℤ↑ ⌊ K r ⌋ → Best K J p r ⌊ K r ⌋) × (ℤ↑ ⌊ K r ⌋ < K p → NoCrossing K p r)
+  up_down uK dJ =
+      (λ h. obtain (rises_through K p r (ℤ↑ ⌊ K r ⌋) cont (le_of_lt pr) h (Int.floor-le (K r))) λ s hs.
+          ∣ (s, (hs.0, hs.1, hs.2, λ σ n u v e ne.
+            let first : ℤ↑ {R = ℝ} n ≤ ℤ↑ ⌊ K r ⌋ =
+                  Int.cast-le.1 (Int.le-floor.1 (by_real （ weakly K uK σ r u v le_rfl ， e ） (reify reals) tt)) in
+            or_elim (lt-or-gt_of_ne ne)
+              (λ before. dJ σ s u before hs.1)
+              λ after. absurd (lt_irrefl (K s)
+                (by_real （ uK s σ hs.0 after v ， first ， （ e ， hs.2 ） ） (reify reals) tt)))) ∣₁,
+      λ h σ n u v e.
+        let first : ℤ↑ {R = ℝ} n ≤ ℤ↑ ⌊ K r ⌋ =
+              Int.cast-le.1 (Int.le-floor.1 (by_real （ weakly K uK σ r u v le_rfl ， e ） (reify reals) tt)) in
+        by_real （ h ， first ， （ e ， weakly K uK p σ le_rfl u v ） ） (reify reals) tt)
+
+  -- K decreases, and the cheaper end is r.
+  down_down : Down K p r → Down J p r
+      → (ℤ↑ ⌈ K r ⌉ ≤ K p → Best K J p r ⌈ K r ⌉) × (K p < ℤ↑ ⌈ K r ⌉ → NoCrossing K p r)
+  down_down dK dJ =
+      (λ h. obtain (falls_through K p r (ℤ↑ ⌈ K r ⌉) cont (le_of_lt pr) (Int.le-ceil (K r)) h) λ s hs.
+          ∣ (s, (hs.0, hs.1, hs.2, λ σ n u v e ne.
+            let first : ℤ↑ {R = ℝ} ⌈ K r ⌉ ≤ ℤ↑ n =
+                  Int.cast-le.1 (Int.ceil-le.1 (by_real （ weakly_down K dK σ r u v le_rfl ， e ） (reify reals) tt)) in
+            or_elim (lt-or-gt_of_ne ne)
+              (λ before. dJ σ s u before hs.1)
+              λ after. absurd (lt_irrefl (K s)
+                (by_real （ dK s σ hs.0 after v ， first ， （ e ， hs.2 ） ） (reify reals) tt)))) ∣₁,
+      λ h σ n u v e.
+        let first : ℤ↑ {R = ℝ} ⌈ K r ⌉ ≤ ℤ↑ n =
+              Int.cast-le.1 (Int.ceil-le.1 (by_real （ weakly_down K dK σ r u v le_rfl ， e ） (reify reals) tt)) in
+        by_real （ h ， first ， （ e ， weakly_down K dK p σ le_rfl u v ） ） (reify reals) tt)
+
+  -- Theorem 6(b) for two strictly monotone functions.
+  abstract_rule : Up K p r ∨₁ Down K p r → Up J p r ∨₁ Down J p r
+      → (J p < J r → FirstInteger K J p r p r) × (J r < J p → FirstInteger K J p r r p)
+  abstract_rule mK mJ =
+      (λ cheap. or_elim mJ
+        (λ uJ. or_elim mK
+          (λ uK. (λ _. up_up uK uJ, λ h. absurd (lt_asymm h (uK p r le_rfl pr le_rfl))))
+          λ dK. (λ h. absurd (lt_asymm h (dK p r le_rfl pr le_rfl)), λ _. down_up dK uJ))
+        λ dJ. absurd (lt_asymm cheap (dJ p r le_rfl pr le_rfl)),
+      λ cheap. or_elim mJ
+        (λ uJ. absurd (lt_asymm cheap (uJ p r le_rfl pr le_rfl)))
+        λ dJ. or_elim mK
+          (λ uK. (λ h. absurd (lt_asymm h (uK p r le_rfl pr le_rfl)), λ _. up_down uK dJ))
+          λ dK. (λ _. down_down dK dJ, λ h. absurd (lt_asymm h (dK p r le_rfl pr le_rfl))))
+
+-- Theorem 6(b). On a piece [p, r] of a geodesic that is neither a meridian (sin α₀ ≢ 0) nor the
+-- equator, and for a loxodrome that is not a parallel (cos αr ≢ 0), the best crossing belongs to the
+-- first integer after K at the end where J is smaller, if this integer lies between K at the two ends.
+-- Otherwise the piece contains no crossing.
+pub first_integer_rule : {a e2 α₀ αr σ₁ μ₀ p r : ℝ} (lon₀ iso₀ : ℝ)
+    → 𝟘 < a
+    → e2 < 𝟙
+    → Real.sin α₀ ≢ 𝟘
+    → Real.cos αr ≢ 𝟘
+    → Piece a e2 α₀ αr σ₁ μ₀ p r
+    → (cost a e2 α₀ αr σ₁ μ₀ p < cost a e2 α₀ αr σ₁ μ₀ r
+        → FirstInteger (sheet e2 α₀ αr lon₀ iso₀) (cost a e2 α₀ αr σ₁ μ₀) p r p r)
+      × (cost a e2 α₀ αr σ₁ μ₀ r < cost a e2 α₀ αr σ₁ μ₀ p
+        → FirstInteger (sheet e2 α₀ αr lon₀ iso₀) (cost a e2 α₀ αr σ₁ μ₀) p r r p)
+first_integer_rule {a} {e2} {α₀} {αr} {σ₁} {μ₀} {p} {r} lon₀ iso₀ ha he hs hr P =
+    abstract_rule _ _ p r P.ordered
+      (Continuous.iff_ContinuousAt.1 λ σ.
+        HasDerivAt.continuous_at (has_deriv_sheet {a = a} he hs αr lon₀ iso₀ σ))
+      (K_monotone ha he hs hr P lon₀ iso₀) (J_monotone ha he hs hr P)

@@ -1,0 +1,149 @@
+-- The derivative of a moment with respect to the cosine of the arc is a moment with the next kernel, and every moment is at most a multiple of the
+-- integral of J.
+from crossings.Chord use Core, cont_inverse, gap, gap_low, gap_top, inverse_is, inverse_pos, inverse_top, size_low, size_pos
+unfoldable from crossings.Chord use next, size
+from crossings.Latitudes use Inside, Latitudes, Smooth, cont_part', cont_zone', cosine_low, cosine_top, d_zone', level, lower, zone_low, zone_top, zone_top'
+unfoldable from crossings.Latitudes use moment, zone
+from crossings.Under use under
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Defs use mul-inv_cancel₀
+from mathlib.Algebra.Order.Group.Abs use abs-sub, abs-sub-le
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs-neg, abs_nonneg, abs_of_nonneg, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use inv-pos, mul_nonneg
+from mathlib.Algebra.Order.Ring.Abs use abs-mul
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use interval_integral-integral-const-mul, interval_integral-integral-neg, interval_integral-norm-integral-le_of_norm-le, ∫⟨◌⋯◌⟩
+from mathlib.MeasureTheory.Measure.MeasureSpaceDef use volume
+from mathlib.Order.Defs.LinearOrder use lt-min, min-le_left, min-le_right
+from mathlib.Order.Defs.PartialOrder use le_of_lt, le_trans, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, in_all, min, subst, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌⁻¹, ◌→ᵖ◌, ◌∈ᵖ◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟨◌⟩, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use ◌✕◌
+from mathlib.Topology.Defs.Basic use Continuous
+mod Continuous where
+  pub from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.Continuous use interval_integrable
+  pub from mathlib.Topology.Algebra.Group.Defs.Continuous use neg, sub
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use const-mul, mul
+  pub from mathlib.Topology.Continuous.Continuous use const, continuous_at, iff_ContinuousAt
+mod ContinuousAt where
+  pub from mathlib.Topology.Continuous.ContinuousAt use comp
+mod Eventually where
+  pub from mathlib.Order.Filter.Basic.Eventually use of_forall
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, continuous_at
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use mul
+mod Real where
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+mod Set where
+  pub from mathlib.Order.Interval.Set.Defs.Set use Ioc, mem-Ioc
+
+-- body
+pub abs_split : (a b c : ℝ) → ∣ a - c ∣ ≤ ∣ a - b ∣ + ∣ b - c ∣
+abs_split a b c = abs-sub-le a b c
+
+pub abs_times : (a b A B : ℝ) → ∣ a ∣ ≤ A → 𝟘 ≤ b → b ≤ B → ∣ a * b ∣ ≤ A * B
+abs_times a b A B ha b0 hb =
+    let e : ∣ a * b ∣ ≡ ∣ a ∣ * b = abs-mul a b ∙ ap (λ (r : ℝ). ∣ a ∣ * r) (abs_of_nonneg b0) in
+    by_real （ e ， (let j : 𝟘 ≤ A - ∣ a ∣ = by_real ha (reify reals) tt in j) ✕ b0 ， le_trans (abs_nonneg a) ha ✕ (let j : 𝟘 ≤ B - b = by_real hb (reify reals) tt in j) ） (reify reals) tt
+
+-- The integral of J, the quotient of the arc and its sine.
+unfoldable pub chord : ℝ → ℝ
+chord C = ∫⟨ 𝟘 ⋯ 𝟙 ⟩ λ τ. (size C τ) ⁻¹
+
+pub lower_top : {h h' : ℝ → ℝ} {B : ℝ} → Smooth h h' B → (r : ℝ) → 𝟘 < r → (z : ℝ) → - 𝟙 ≤ z → z ≤ 𝟙 → ∣ lower h h' r z ∣ ≤ B + B * (# 2 * r ⁻¹)
+lower_top {h} {h'} {B} S r r0 z z0 z1 =
+    let i0 : 𝟘 < r ⁻¹ = inv-pos.1 r0 in
+    let a = S.near z z0 z1 in
+    let b : ∣ h' z * ((𝟙 - z) * r ⁻¹) ∣ ≤ B * (# 2 * r ⁻¹) = abs_times (h' z) ((𝟙 - z) * r ⁻¹) B (# 2 * r ⁻¹) (S.near' z z0 z1) (mul_nonneg (by_real z1 (reify reals) tt) (le_of_lt i0)) (by_real ((let j : 𝟘 ≤ z + 𝟙 = by_real z0 (reify reals) tt in j) ✕ i0) (reify reals) tt) in
+    let c : ∣ h z - h' z * ((𝟙 - z) * r ⁻¹) ∣ ≤ ∣ h z ∣ + ∣ h' z * ((𝟙 - z) * r ⁻¹) ∣ = abs-sub (h z) (h' z * ((𝟙 - z) * r ⁻¹)) in
+    subst (λ (x : ℝ). ∣ x ∣ ≤ B + B * (# 2 * r ⁻¹)) (let q : h z - h' z * ((𝟙 - z) * r ⁻¹) ≡ lower h h' r z = by_real tt (reify reals) tt in q) (by_real （ a ， b ， c ） (reify reals) tt)
+
+mod _ (P : Latitudes) {h h' : ℝ → ℝ} {B : ℝ} (S : Smooth h h' B) (M : Core) where
+  cont_lower' : {C : ℝ} → - 𝟙 < C → C ≤ 𝟙 → Continuous λ (τ : ℝ). lower h h' M.ρ (zone P C τ) * (next M).c C τ
+  unfolding next
+  cont_lower' {C} a b =
+      let z = cont_zone' P a b in
+      let u : Continuous λ (τ : ℝ). h (zone P C τ) = Continuous.iff_ContinuousAt.1 λ τ. ContinuousAt.comp {g = h} (HasDerivAt.continuous_at (S.rate _ (zone_top' P a b τ))) (Continuous.continuous_at z) in
+      let v : Continuous λ (τ : ℝ). h' (zone P C τ) = Continuous.iff_ContinuousAt.1 λ τ. ContinuousAt.comp {g = h'} (S.cont _ (zone_top' P a b τ)) (Continuous.continuous_at z) in
+      Continuous.mul (Continuous.sub u (Continuous.mul (Continuous.mul (Continuous.sub Continuous.const z) v) Continuous.const)) ((next M).cont C a b)
+
+  pub cont_lower : {C : ℝ} → Inside P C → Continuous λ (τ : ℝ). lower h h' M.ρ (zone P C τ) * (next M).c C τ
+  cont_lower o = cont_lower' o.0.0 (le_of_lt o.0.1)
+
+  d_part : {C : ℝ} → - 𝟙 < C → C ≤ 𝟙 → (τ : ℝ) → HasDerivAt (λ (y : ℝ). h (zone P y τ) * M.c y τ) (- (M.ρ * (lower h h' M.ρ (zone P C τ) * (next M).c C τ))) C
+  unfolding next
+  d_part {C} a b τ =
+      let z = zone P C τ in let e : M.ρ * M.ρ ⁻¹ ≡ 𝟙 = mul-inv_cancel₀ (ne_of_gt M.ρ0) in
+      let X : ℝ = h' z * (𝟙 - z) * (gap τ * (size C τ) ⁻¹ * M.c C τ) in
+      HasDerivAt.congr_deriv (HasDerivAt.mul (HasDerivAt.comp C {h₂ = h} (S.rate z (zone_top' P a b τ)) (d_zone' P a b τ)) (M.rate C τ a b))
+        (by_real (ap (λ (w : ℝ). w * X) e) (reify reals) tt)
+
+  -- For x close to C the values of `zone` are at least -1.
+  zone_near : {C : ℝ} (o : Inside P C) (x τ : ℝ) → - 𝟙 < x → x ≤ 𝟙 → ∣ x - C ∣ < (𝟙 + C) / # 2 → 𝟘 ≤ τ → τ ≤ 𝟙 → - 𝟙 ≤ zone P x τ
+  unfolding zone
+  zone_near {C} o x τ a b l t0 t1 =
+      let l2 = level P τ * level P τ in let n = size C τ in let m = size x τ in let J = n ⁻¹ in let I = m ⁻¹ in
+      let lo = o.0.0 in let hi = le_of_lt o.0.1 in
+      let z0 : 𝟘 ≤ 𝟙 - l2 * J = unfold zone in zone_low P o τ in
+      let n0 = size_pos lo hi τ in let nJ = inverse_is lo hi τ in let I0 = inverse_pos a b τ in let mI = inverse_is a b τ in
+      let e1 : l2 ≤ n = by_real （ (let j : 𝟘 ≤ 𝟙 - l2 * J = z0 in j) ✕ le_of_lt n0 ， ap (λ (r : ℝ). l2 * r) nJ ） (reify reals) tt in
+      let e2 : n - m ≤ (𝟙 + C) / # 4 = unfold size in
+            (let g0 = gap_low t0 t1 in let u : C - x ≤ (𝟙 + C) / # 2 = by_real l (reify reals) tt in
+             by_real （ (let j : 𝟘 ≤ (𝟙 + C) / # 2 - (C - x) = by_real u (reify reals) tt in j) ✕ g0 ， (let j : 𝟘 ≤ 𝟙 / # 2 - gap τ = by_real (gap_top τ) (reify reals) tt in j) ✕ (let j : 𝟘 ≤ 𝟙 + C = by_real lo (reify reals) tt in j) ） (reify reals) tt) in
+      let e3 : l2 ≤ # 2 * m = by_real （ e1 ， e2 ， size_low lo hi τ ） (reify reals) tt in
+      by_real （ (let j : 𝟘 ≤ # 2 * m - l2 = by_real e3 (reify reals) tt in j) ✕ le_of_lt I0 ， mI ） (reify reals) tt
+
+  pub d_moment : {C : ℝ} → Inside P C → HasDerivAt (moment P h M) (- (M.ρ * moment P (lower h h' M.ρ) (next M) C)) C
+  unfolding moment
+  d_moment {C} o =
+      let ρ = M.ρ in let r0 = M.ρ0 in let N = next M in
+      let lo = o.0.0 in let hi = o.0.1 in
+      let δ : ℝ = min ((𝟙 + C) / # 2) (𝟙 - C) in
+      let p0 : 𝟘 < 𝟙 + C = by_real lo (reify reals) tt in
+      let d0 : 𝟘 < δ = lt-min (by_real lo (reify reals) tt) (by_real hi (reify reals) tt) in
+      let d1 : δ ≤ (𝟙 + C) / # 2 = min-le_left _ _ in let d2 : δ ≤ 𝟙 - C = min-le_right _ _ in
+      let K : ℝ = # 4 * (𝟙 + C) ⁻¹ in
+      let k0 : 𝟘 < (𝟙 + C) ⁻¹ = inv-pos.1 p0 in
+      let kd : (𝟙 + C) * (𝟙 + C) ⁻¹ ≡ 𝟙 = mul-inv_cancel₀ (ne_of_gt p0) in
+      let below : (x : ℝ) → ∣ x - C ∣ < δ → - 𝟙 < x = λ x l. by_real （ l ， d1 ， lo ） (reify reals) tt in
+      let over : (x : ℝ) → ∣ x - C ∣ < δ → x ≤ 𝟙 = λ x l. by_real （ l ， d2 ） (reify reals) tt in
+      let above : (x : ℝ) → ∣ x - C ∣ < δ → # 2 ≤ K * (𝟙 + x) = λ x l.
+            by_real （ (let j : 𝟘 ≤ 𝟙 + x - (𝟙 + C) / # 2 = by_real （ l ， d1 ） (reify reals) tt in j) ✕ k0 ， kd ） (reify reals) tt in
+      let L : ℝ = B + B * (# 2 * ρ ⁻¹) in
+      let top : ℝ = ρ * (L * (N.cap K * K)) in
+      let rule = under (λ x τ. h (zone P x τ) * M.c x τ) (λ x τ. - (ρ * (lower h h' ρ (zone P x τ) * N.c x τ))) 𝟘 𝟙 C δ top (by_real tt (reify reals) tt) d0
+            (λ x l. cont_part' P S M (below x l) (over x l))
+            (Continuous.neg (Continuous.const-mul (cont_lower o) ρ))
+            (λ x τ l t0 t1. let a = below x l in let b = over x l in
+              let J1 = inverse_top a b K τ (above x l) in
+              let c0 = N.low x τ a b t0 t1 in
+              let c1 : N.c x τ ≤ N.cap K * K = by_real （ N.top x τ K a b t0 t1 J1 ， N.cap0 K (by_real k0 (reify reals) tt) ✕ (let j : 𝟘 ≤ K - (size x τ) ⁻¹ = by_real J1 (reify reals) tt in j) ） (reify reals) tt in
+              let u = abs_times (lower h h' ρ (zone P x τ)) (N.c x τ) L (N.cap K * K) (lower_top S ρ r0 _ (zone_near o x τ a b (by_real （ l ， d1 ） (reify reals) tt) t0 t1) (zone_top' P a b τ)) c0 c1 in
+              let e : ∣ - (ρ * (lower h h' ρ (zone P x τ) * N.c x τ)) ∣ ≡ ρ * ∣ lower h h' ρ (zone P x τ) * N.c x τ ∣ = abs-neg _ ∙ abs-mul ρ _ ∙ ap (λ (y : ℝ). y * ∣ lower h h' ρ (zone P x τ) * N.c x τ ∣) (abs_of_nonneg (le_of_lt r0)) in
+              by_real （ e ， le_of_lt r0 ✕ (let j : 𝟘 ≤ L * (N.cap K * K) - ∣ lower h h' ρ (zone P x τ) * N.c x τ ∣ = by_real u (reify reals) tt in j) ） (reify reals) tt)
+            (λ x τ l t0 t1. d_part (below x l) (over x l) τ) in
+      HasDerivAt.congr_deriv rule (interval_integral-integral-neg ∙ ap -◌ (interval_integral-integral-const-mul ρ (λ (τ : ℝ). lower h h' ρ (zone P C τ) * N.c C τ)))
+
+mod _ (P : Latitudes) {h : ℝ → ℝ} {H : ℝ} (bound : (z : ℝ) → 𝟘 ≤ z → z ≤ 𝟙 → ∣ h z ∣ ≤ H) (M : Core) where
+  pub moment_top : {C : ℝ} → Inside P C → (K : ℝ) → # 2 ≤ K * (𝟙 + C) → 𝟘 ≤ K → ∣ moment P h M C ∣ ≤ H * M.cap K * chord C
+  unfolding moment chord
+  moment_top {C} o K k k0 =
+      let a = cosine_low P o in let b = le_of_lt (cosine_top P o) in
+      let f : ℝ → ℝ = λ τ. h (zone P C τ) * M.c C τ in
+      let g : ℝ → ℝ = λ τ. H * M.cap K * (size C τ) ⁻¹ in
+      let point : (τ : ℝ) → 𝟘 < τ × τ ≤ 𝟙 → ‖ f τ ‖ ≤ g τ = λ τ m.
+            let t0 = le_of_lt m.0 in
+            let J1 = inverse_top a b K τ k in
+            let u = abs_times (h (zone P C τ)) (M.c C τ) H (M.cap K * (size C τ) ⁻¹) (bound _ (zone_low P o τ) (zone_top P o τ)) (M.low C τ a b t0 m.1) (M.top C τ K a b t0 m.1 J1) in
+            by_real （ Real.norm-eq-abs (f τ) ， u ） (reify reals) tt in
+      let whole : ‖ ∫⟨ 𝟘 ⋯ 𝟙 ⟩ f ‖ ≤ ∫⟨ 𝟘 ⋯ 𝟙 ⟩ g =
+            interval_integral-norm-integral-le_of_norm-le (by_real tt (reify reals) tt)
+              (Eventually.of_forall {p = λ (t : ℝ). t ∈ᵖ Set.Ioc 𝟘 𝟙 →ᵖ ‖ f t ‖ ≤ᵖ g t} λ τ. in_all λ m. point τ (Set.mem-Ioc.0 m))
+              (Continuous.interval_integrable (Continuous.const-mul (cont_inverse a b) (H * M.cap K)) 𝟘 𝟙) in
+      by_real （ whole ， Real.norm-eq-abs (∫⟨ 𝟘 ⋯ 𝟙 ⟩ f) ， interval_integral-integral-const-mul {a = 𝟘} {b = 𝟙} {μ = volume} (H * M.cap K) (λ (τ : ℝ). (size C τ) ⁻¹) ） (reify reals) tt

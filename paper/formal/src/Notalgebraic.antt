@@ -1,0 +1,254 @@
+-- Lemma 27: a crossing is not algebraic over the functions that are meromorphic in the whole plane. Such functions are quotients of entire functions, so
+-- it is sufficient to consider polynomials with entire coefficients.
+from crossings.Actual use inverse_solution
+from crossings.Branches use permutations
+unfoldable from crossings.Branches use Continues, Edge, Leads
+from crossings.Chart use Curve
+from crossings.Geom use Pt
+from crossings.Invert use from_disc
+from crossings.Model use Shape, qq
+unfoldable from crossings.Polygon use total
+from crossings.Realline use Ordinary, Track, near_real, ordinary_regular, point_cosine, real_dist
+unfoldable from crossings.Realline use point
+from crossings.Sections use sol_agree, sol_shift
+from crossings.Solutions use into, out_of
+unfoldable from crossings.Solutions use Solution, Surface
+from crossings.Spread use spread
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∑∈
+from mathlib.Algebra.Group.Basic use sub-eq-zero
+from mathlib.Algebra.GroupWithZero.Defs use mul-eq-zero
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use mul-pos
+from mathlib.Algebra.Polynomial.Basic use ◌[X]
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Calculus.FDeriv.Defs use DifferentiableAt
+from mathlib.Analysis.Normed.Group.Basic use dist-eq-norm, norm-add-le, norm-zero
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use Set, ｛◌｝ˢ
+from mathlib.Data.Set.Operations use ◌⁻¹'◌
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Instances.Ring use all_rings
+from mathlib.Order.Defs.PartialOrder use le_refl, ne_of_gt
+unfoldable from mathlib.Order.Filter.Defs use EventuallyEqᵖ, Eventuallyᵖ
+from mathlib.Prelude.Base use -◌, El, ap, ap₂, by_em, in_eq, min, obtain, obtain₂, or_elim, or_inl, or_inr, refl, subst, suppose_not, sym, ℕ, ∃, ∃₂, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌∈◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧, ｛◌｝, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, terms
+from mathlib.SolverAdapter.Casts use push_cast
+from mathlib.SolverAdapter.Shut use marked
+from mathlib.SolverAdapter.Steps.Sets use in_subset
+from mathlib.Topology.MetricSpace.Pseudo.Defs use ball, dist_comm
+from std.List use List, [], ◌∷◌
+from std.Path use subst₂
+mod AnalyticOnNhd where
+  pub from mathlib.Analysis.Analytic.IsolatedZeros.AnalyticOnNhd use EqOn-zero_of_IsPreconnected_of_mem-closure
+  pub from mathlib.Analysis.Analytic.Uniqueness.AnalyticOnNhd use EqOn-zero_of_IsPreconnected_of_EventuallyEq-zero
+mod DifferentiableAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.DifferentiableAt use has_deriv_at
+  pub from mathlib.Analysis.Calculus.FDeriv.Add.DifferentiableAt use fun-sum
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableAt use differentiable_within_at
+  pub from mathlib.Analysis.Calculus.FDeriv.Mul.DifferentiableAt use mul
+  pub from mathlib.Analysis.Calculus.FDeriv.Pow.DifferentiableAt use fun-pow
+mod DifferentiableOn where
+  pub from mathlib.Analysis.Calculus.FDeriv.Defs.DifferentiableOn use fold
+  pub from mathlib.Analysis.Complex.CauchyIntegral.DifferentiableOn use analytic_on_nhd
+mod EqOn where
+  pub from mathlib.Data.Set.Operations.EqOn use «unfold»
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Piecewise.Finset use sum-ite-eq_of_mem'
+  pub from mathlib.Data.Finset.Range.Finset use mem-range, range
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use const-add
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use differentiable_at, id
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+mod Metric where
+  pub from mathlib.Analysis.Normed.Module.Connected.Metric use IsPreconnected-ball
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use IsOpen-ball, mem-ball, mem-closure_iff
+mod Polynomial where
+  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use coeff, coeff-monomial, coeff-zero, monomial·
+  pub from mathlib.Algebra.Polynomial.Coeff.Polynomial use finset_sum-coeff
+  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use eval, eval-finset_sum, eval-monomial
+  unfoldable pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use IsRootᵖ
+  pub from mathlib.Algebra.Polynomial.Roots.Polynomial use eq-zero_of_Infinite-IsRoot
+  pub mod IsRoot where
+    pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial.IsRoot use fold
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cos-add, cos-sub, sin, sin-sq-add-cos-sq
+  pub from mathlib.Analysis.Real.Pi.Bounds.Real use pi-gt-three
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use sin-pos_of_pos_of_lt-pi
+mod Set where
+  pub from mathlib.Basic.Finite.Defs.Set use Finite, Infinite, not-Finite
+  pub from mathlib.Data.Set.Insert.Set use mem-insert_iff, mem-singleton_iff
+  pub from mathlib.Data.Set.Operations.Set use mem-of_pred-eq, mem-preimage, mem-range, mem-range_self, mem-sdiff, range
+  pub mod Finite where
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use empty, insert, singleton, subset
+    pub from mathlib.Data.Set.Finite.Lattice.Set.Finite use preimage'
+  pub mod Infinite where
+    pub from mathlib.Data.Set.Finite.Basic.Set.Infinite use mono, univ
+
+-- body
+-- A polynomial with infinitely many zeros has no coefficients other than zero.
+poly_zero : (N : ℕ) (b : ℕ → ℂ) (S : Set ℂ) → Set.Infinite S → ((c : ℂ) → c ∈ S → ∑∈ (Finset.range N) (λ k. b k * c ^ₙ k) ≡ 𝟘) → (k : ℕ) → k < N → b k ≡ 𝟘
+poly_zero N b S hS z k l =
+    let p : ℂ [X] = ∑∈ (Finset.range N) λ i. Polynomial.monomial· i (b i) in
+    let ev : (c : ℂ) → Polynomial.eval c p ≡ ∑∈ (Finset.range N) (λ i. b i * c ^ₙ i) = λ c.
+          Polynomial.eval-finset_sum (Finset.range N) (λ i. Polynomial.monomial· i (b i)) c ∙ Finset.sum_congr refl (λ i _. Polynomial.eval-monomial) in
+    let p0 : p ≡ 𝟘 = Polynomial.eq-zero_of_Infinite-IsRoot p (Set.Infinite.mono (in_subset λ c m. subst El (sym (Set.mem-of_pred-eq {x = c} {p = λ (x : ℂ). Polynomial.IsRootᵖ p x})) (Polynomial.IsRoot.fold (ev c ∙ z c m))) hS) in
+    let co : ⟦ Polynomial.coeff p ⟧ k ≡ b k =
+          Polynomial.finset_sum-coeff (Finset.range N) (λ i. Polynomial.monomial· i (b i)) k ∙ Finset.sum_congr refl (λ i _. Polynomial.coeff-monomial)
+          ∙ Finset.sum-ite-eq_of_mem' (Finset.range N) k b (Finset.mem-range.1 l) in
+    sym co ∙ ap (λ (q : ℂ [X]). ⟦ Polynomial.coeff q ⟧ k) p0 ∙ Polynomial.coeff-zero k
+
+square_two : (x y : ℂ) → x * x ≡ y * y → (x ≡ y → ⊥) → x ≡ - y
+square_two x y e n =
+    or_elim (mul-eq-zero.0 ((let q : (x - y) * (x + y) ≡ x * x - y * y = by_ring (reify terms) tt in q) ∙ ap (λ (z : ℂ). z - y * y) e ∙ (let q : y * y - y * y ≡ 𝟘 = by_ring (reify terms) tt in q)))
+      (λ s. absurd (n (sub-eq-zero.0 s)))
+      (λ s. (let q : x ≡ x + y - y = by_ring (reify terms) tt in q) ∙ ap (λ (z : ℂ). z - y) s ∙ (let q : 𝟘 - y ≡ - y = by_ring (reify terms) tt in q))
+
+-- Infinitely many points of the curve have infinitely many different first components, because at most two points share one.
+cosines_infinite : (M : Shape) (y : ℕ → Pt) → ((i j : ℕ) → y i ≡ y j → i ≡ j) → ((j : ℕ) → Curve M (y j)) → Set.Infinite (Set.range λ (j : ℕ). (y j).0)
+cosines_infinite M y dy on =
+    let f : ℕ → ℂ = λ j. (y j).0 in
+    let square : (i j : ℕ) → f i ≡ f j → (y i).1 * (y i).1 ≡ (y j).1 * (y j).1 = λ i j e. on i ∙ ap (qq M) e ∙ sym (on j) in
+    let same : (i j : ℕ) → f i ≡ f j → (y i).1 ≡ (y j).1 → i ≡ j = λ i j e e'. dy i j (ap₂ (λ (a b : ℂ). (a, b)) e e') in
+    let fibre : (b : ℂ) → Set.Finite (f ⁻¹' ｛ b ｝ˢ) = λ b.
+          by_em (∃ λ (i : ℕ). f i ≡ b)
+            (λ h. obtain h λ i ei.
+              by_em (∃ λ (i' : ℕ). f i' ≡ b × (i' ≡ i → ⊥))
+                (λ h'. obtain h' λ i' k.
+                  Set.Finite.subset (Set.Finite.insert i (Set.Finite.singleton i')) (in_subset λ j m.
+                    let ej : f j ≡ b = Set.mem-singleton_iff.0 (Set.mem-preimage.0 m) in
+                    Set.mem-insert_iff.1 (by_em (j ≡ i) (λ e. or_inl e) (λ n. or_inr (Set.mem-singleton_iff.1
+                      (same j i' (ej ∙ sym k.0)
+                        (square_two (y j).1 (y i).1 (square j i (ej ∙ sym ei)) (λ s. n (same j i (ej ∙ sym ei) s))
+                          ∙ sym (square_two (y i').1 (y i).1 (square i' i (k.0 ∙ sym ei)) (λ s. k.1 (same i' i (k.0 ∙ sym ei) s))))))))))
+                (λ n. Set.Finite.subset (Set.Finite.singleton i) (in_subset λ j m.
+                  Set.mem-singleton_iff.1 (suppose_not (λ q. n ∣ (j, (Set.mem-singleton_iff.0 (Set.mem-preimage.0 m), q)) ∣₁)))))
+            (λ n. Set.Finite.subset Set.Finite.empty (in_subset λ j m. absurd (n ∣ (j, Set.mem-singleton_iff.0 (Set.mem-preimage.0 m)) ∣₁))) in
+    Set.not-Finite.0 (λ fin. Set.not-Finite.1 (Set.Infinite.univ {α = ℕ}) (Set.Finite.subset (Set.Finite.preimage' fin (λ b _. fibre b)) (in_subset λ j _. Set.mem-preimage.1 (Set.mem-range_self j))))
+
+mod _ (M : Shape) (N : ℕ) (a : ℕ → ℂ → ℂ) (da : (k : ℕ) (z : ℂ) → DifferentiableAt ℂ (a k) z) where
+  -- The value of the polynomial with the coefficients a 0 ξ, …, a (N - 1) ξ at c.
+  abbrev pub Value : ℂ → ℂ → ℂ
+  Value ξ c = ∑∈ (Finset.range N) λ k. a k ξ * c ^ₙ k
+
+  value_smooth : (f : ℂ → ℂ) (ξ h : ℂ) → DifferentiableAt ℂ f h → DifferentiableAt ℂ (λ z. Value (ξ + z) (f z)) h
+  value_smooth f ξ h d =
+      DifferentiableAt.fun-sum λ k _.
+        DifferentiableAt.mul (HasDerivAt.differentiable_at (HasDerivAt.comp h (DifferentiableAt.has_deriv_at (da k (ξ + h))) (HasDerivAt.const-add ξ (HasDerivAt.id h)))) (DifferentiableAt.fun-pow d k)
+
+  -- The polynomial vanishes along the solution through p near the offset ξ.
+  Kept : Pt → ℂ → Type 0
+  Kept p ξ = ∃₂ λ (ε : ℝ) (f : ℂ → Pt). 𝟘 < ε × Solution M f ε p × ((h : ℂ) → ‖ h ‖ < ε → Value (ξ + h) (f h).0 ≡ 𝟘)
+
+  -- If it vanishes near one point of a disc, it vanishes on the disc.
+  whole : {f : ℂ → Pt} {ε : ℝ} {p : Pt} {ξ b : ℂ} → Solution M f ε p → ‖ b ‖ < ε → Kept (f b) (ξ + b) → (h : ℂ) → ‖ h ‖ < ε → Value (ξ + h) (f h).0 ≡ 𝟘
+  unfolding Kept Solution EventuallyEqᵖ Eventuallyᵖ
+  whole {f} {ε} {p} {ξ} {b} F l kept h lh =
+      obtain₂ kept λ ε' g k.
+        let J : ℂ → ℂ = λ z. Value (ξ + z) (f z).0 in
+        let F' = sol_shift M b F l in
+        let into : (z : ℂ) → ‖ z ‖ < ε → z ∈ ball (𝟘 {α = ℂ}) ε = λ z m. Metric.mem-ball.1 (by_real （ m ， dist-eq-norm z 𝟘 ， ap (λ (o : ℂ). ‖ o ‖) (let q : z - 𝟘 ≡ z = by_ring (reify terms) tt in q) ） (reify reals) tt) in
+        let out : (z : ℂ) → z ∈ ball (𝟘 {α = ℂ}) ε → ‖ z ‖ < ε = λ z m. by_real （ Metric.mem-ball.0 m ， dist-eq-norm z 𝟘 ， ap (λ (o : ℂ). ‖ o ‖) (let q : z - 𝟘 ≡ z = by_ring (reify terms) tt in q) ） (reify reals) tt in
+        let r = min ε' (ε - ‖ b ‖) in
+        EqOn.unfold (AnalyticOnNhd.EqOn-zero_of_IsPreconnected_of_EventuallyEq-zero {f = J} {U = ball 𝟘 ε}
+            (DifferentiableOn.analytic_on_nhd (DifferentiableOn.fold λ z m. DifferentiableAt.differentiable_within_at (value_smooth (λ o. (f o).0) ξ z (HasDerivAt.differentiable_at (F.1 z (out z m)).1))) Metric.IsOpen-ball)
+            Metric.IsPreconnected-ball (into b l)
+            (from_disc {p = λ z. J z ≡ᵖ 𝟘} r (by_real （ k.0 ， l ） (reify reals) tt) (λ z m. in_eq
+              (let u = z - b in
+                let e : z ≡ b + u = by_ring (reify terms) tt in
+                let lu : ‖ u ‖ < ε' = by_real m (reify reals) tt in
+                let same : f z ≡ g u = ap f e ∙ sol_agree M F' k.1 (by_real m (reify reals) tt) lu in
+                ap₂ (λ (x : ℂ) (o : Pt). Value x o.0) (let q : ξ + z ≡ ξ + b + (z - b) = by_ring (reify terms) tt in q) same ∙ k.2 u lu)))) h (into h lh)
+
+  moves : {f : ℂ → Pt} {ε : ℝ} {p : Pt} {ξ b b' : ℂ} → Solution M f ε p → ‖ b ‖ < ε → ‖ b' ‖ < ε → Kept (f b) (ξ + b) → Kept (f b') (ξ + b')
+  unfolding Kept
+  moves {f} {ε} {p} {ξ} {b} {b'} F l l' kept =
+      ∣ (ε - ‖ b' ‖, ∣ ((λ k. f (b' + k)), (by_real l' (reify reals) tt, sol_shift M b' F l', λ h lh.
+          let s : ‖ b' + h ‖ < ε = by_real （ norm-add-le b' h ， lh ） (reify reals) tt in
+          ap (λ (x : ℂ). Value x (f (b' + h)).0) (let q : ξ + b' + h ≡ ξ + (b' + h) = by_ring (reify terms) tt in q) ∙ whole {ξ = ξ} {b = b} F l kept (b' + h) s)) ∣₁) ∣₁
+
+  along_edge : {h : ℂ} {p p' : Pt} {ξ : ℂ} → Edge M h p p' → Kept p ξ → Kept p' (ξ + h)
+  unfolding Edge Continues Kept
+  along_edge {h} {p} {p'} {ξ} e kept =
+      obtain e λ Q k.
+        subst₂ Kept k.2 (let q : ξ + ↑ℂ 𝟙 * h ≡ ξ + h = marked (simp push_cast (by_ring (reify terms) tt)) in q)
+          (spread 𝟙 (λ t. Kept (Q t) (ξ + ↑ℂ t * h))
+            (subst₂ Kept (sym k.1) (let q : ξ ≡ ξ + ↑ℂ 𝟘 * h = marked (simp push_cast (by_ring (reify terms) tt)) in q) kept)
+            (λ t t0 t1. obtain₂ (k.0 t t0 t1) λ ε f m. obtain m.2 λ δ n.
+              ∣ (δ, (n.0, λ u v u0 u1 v0 v1 ku kv r.
+                  let a = n.1 u u0 u1 ku in let b = n.1 v v0 v1 kv in
+                  let to : (o : ℝ) → ξ + ↑ℂ t * h + (↑ℂ o * h - ↑ℂ t * h) ≡ ξ + ↑ℂ o * h = λ o. (let x = ↑ℂ o * h in let y = ↑ℂ t * h in let q : ξ + y + (x - y) ≡ ξ + x = by_ring (reify terms) tt in q) in
+                  subst₂ Kept (sym b.1) (to v) (moves {ξ = ξ + ↑ℂ t * h} m.1 a.0 b.0 (subst₂ Kept a.1 (sym (to u)) r)))) ∣₁)
+            𝟙 (by_real tt (reify reals) tt) (le_refl 𝟙))
+
+  along_polygon : (hs : List ℂ) {p q : Pt} {ξ : ℂ} → Leads M hs p q → Kept p ξ → Kept q (ξ + total hs)
+  unfolding Leads total Kept
+  along_polygon [] {ξ = ξ} l kept = subst₂ Kept l (let q : ξ ≡ ξ + 𝟘 = by_ring (reify terms) tt in q) kept
+  along_polygon (h ∷ hs) {p} {q} {ξ} l kept =
+      obtain l λ o k. subst (Kept q) (let x = total hs in let q : ξ + h + x ≡ ξ + (h + x) = by_ring (reify terms) tt in q) (along_polygon hs k.1 (along_edge k.0 kept))
+
+  -- Let (c, v) be the solution with the value p₀ at ξ₀. If a polynomial with entire coefficients a 0, …, a (N - 1) satisfies the equation
+  -- ∑ a k ξ · c(ξ) ^ k = 0 near ξ₀, then all coefficients vanish identically.
+  pub not_algebraic : (p₀ : Pt) → p₀ ∈ Surface M → (ξ₀ : ℂ) (ε : ℝ) (f : ℂ → Pt) → 𝟘 < ε → Solution M f ε p₀ → ((h : ℂ) → ‖ h ‖ < ε → ∑∈ (Finset.range N) (λ k. a k (ξ₀ + h) * (f h).0 ^ₙ k) ≡ 𝟘)
+      → (k : ℕ) → k < N → (z : ℂ) → a k z ≡ 𝟘
+  unfolding Kept Solution
+  not_algebraic p₀ m₀ ξ₀ ε f e0 F vanish k l z =
+      obtain (permutations M p₀ m₀ ξ₀) λ V w. obtain (w.2 z) λ y hy.
+        let near : (j : ℕ) → Kept (y j) z = λ j. obtain (hy.0 j) λ hs g. subst (Kept (y j)) g.1 (along_polygon hs g.0 ∣ (ε, ∣ (f, (e0, F, vanish)) ∣₁) ∣₁) in
+        let at : (j : ℕ) → Curve M (y j) × Value z (y j).0 ≡ 𝟘 = λ j. obtain₂ (near j) λ ε' g n.
+              let z0 : ‖ 𝟘 {α = ℂ} ‖ < ε' = by_real （ norm-zero {E = ℂ} ， n.0 ） (reify reals) tt in
+              ( subst (Curve M) n.1.0 (out_of M (n.1.1 𝟘 z0).0).0
+              , ap₂ (λ (x : ℂ) (o : Pt). Value x o.0) (let q : z ≡ z + 𝟘 = by_ring (reify terms) tt in q) (sym n.1.0) ∙ n.2 𝟘 z0) in
+        poly_zero N (λ i. a i z) (Set.range λ (j : ℕ). (y j).0) (cosines_infinite M y hy.1 (λ j. (at j).0))
+          (λ c m. obtain (Set.mem-range.0 m) λ j e. subst (λ (c : ℂ). Value z c ≡ 𝟘) e (at j).1) k l
+
+  -- Arbitrarily near to every arc there is one with another cosine.
+  other_cosine : (σ₀ δ : ℝ) → 𝟘 < δ → ∃ λ (σ : ℝ). ∣ σ - σ₀ ∣ < δ × (Real.cos σ ≡ Real.cos σ₀ → ⊥)
+  other_cosine σ₀ δ d0 =
+      let η = min δ 𝟙 / # 2 in
+      let η0 : 𝟘 < η = by_real d0 (reify reals) tt in
+      let s0 : 𝟘 < Real.sin η = Real.sin-pos_of_pos_of_lt-pi η0 (let q : η < π = by_real Real.pi-gt-three (reify reals) tt in q) in
+      let c = Real.cos σ₀ in let s = Real.sin σ₀ in let C = Real.cos η in let S = Real.sin η in
+      by_em (Real.cos (σ₀ + η) ≡ Real.cos σ₀)
+        (λ a. ∣ (σ₀ - η, (by_real （ η0 ， d0 ） (reify reals) tt, λ b.
+            -- s sin η = 0 and c (1 - cos η) = 0 with sin η > 0, so that s = c = 0.
+            let e : s * S ≡ 𝟘 = by_real （ Real.cos-add σ₀ η ， Real.cos-sub σ₀ η ， a ， b ） (reify reals) tt in
+            let e' : s ≡ 𝟘 = or_elim (mul-eq-zero.0 e) (λ o. o) (λ o. absurd (ne_of_gt s0 o)) in
+            let g : c * (𝟙 - C) ≡ 𝟘 = by_real （ Real.cos-add σ₀ η ， Real.cos-sub σ₀ η ， a ， b ） (reify reals) tt in
+            or_elim (mul-eq-zero.0 g)
+              (λ o. by_real （ Real.sin-sq-add-cos-sq σ₀ ， ap (λ (x : ℝ). x * x) o ， ap (λ (x : ℝ). x * x) e' ） (reify reals) tt)
+              (λ o. by_real （ Real.sin-sq-add-cos-sq η ， mul-pos s0 s0 ， ap (λ (x : ℝ). x * (𝟙 + C)) o ） (reify reals) tt))) ∣₁)
+        (λ n. ∣ (σ₀ + η, (by_real （ η0 ， d0 ） (reify reals) tt, n)) ∣₁)
+
+  -- The same for the crossings on the real line. If ∑ a k (G σ) · cos σ ^ k = 0 for all σ in some interval, then all coefficients vanish identically.
+  pub cosine_not_algebraic : (R : Track M) (σ₀ : ℝ) → Ordinary R σ₀ → (δ : ℝ) → 𝟘 < δ
+      → ((σ : ℝ) → ∣ σ - σ₀ ∣ < δ → ∑∈ (Finset.range N) (λ k. a k (↑ℂ (R.G σ)) * (↑ℂ (Real.cos σ)) ^ₙ k) ≡ 𝟘) → (k : ℕ) → k < N → (z : ℂ) → a k z ≡ 𝟘
+  unfolding Solution
+  cosine_not_algebraic R σ₀ o δ d0 vanish =
+      obtain₂ (inverse_solution M R σ₀ o) λ ε f h. obtain h.2 λ δ₁ m.
+        let ξ₀ = ↑ℂ (R.G σ₀) in
+        let J : ℂ → ℂ = λ z. Value (ξ₀ + z) (f z).0 in
+        let within : (z : ℂ) → ‖ z ‖ < ε → z ∈ ball (𝟘 {α = ℂ}) ε = λ z l. Metric.mem-ball.1 (by_real （ l ， dist-eq-norm z 𝟘 ， ap (λ (o : ℂ). ‖ o ‖) (let q : z - 𝟘 ≡ z = by_ring (reify terms) tt in q) ） (reify reals) tt) in
+        let out : (z : ℂ) → z ∈ ball (𝟘 {α = ℂ}) ε → ‖ z ‖ < ε = λ z l. by_real （ Metric.mem-ball.0 l ， dist-eq-norm z 𝟘 ， ap (λ (o : ℂ). ‖ o ‖) (let q : z - 𝟘 ≡ z = by_ring (reify terms) tt in q) ） (reify reals) tt in
+        let zero : (z : ℂ) → ‖ z ‖ < ε → J z ≡ 𝟘 = λ z l.
+              EqOn.unfold (AnalyticOnNhd.EqOn-zero_of_IsPreconnected_of_mem-closure {f = J} {z₀ = 𝟘} {U = ball 𝟘 ε}
+                (DifferentiableOn.analytic_on_nhd (DifferentiableOn.fold λ z m. DifferentiableAt.differentiable_within_at (value_smooth (λ o. (f o).0) ξ₀ z (HasDerivAt.differentiable_at (h.1.1 z (out z m)).1))) Metric.IsOpen-ball)
+                Metric.IsPreconnected-ball (within 𝟘 (by_real （ norm-zero {E = ℂ} ， h.0 ） (reify reals) tt))
+                (Metric.mem-closure_iff.1 λ η η0.
+                  obtain (near_real (R.dG σ₀) η η0) λ δ₂ n. obtain (other_cosine σ₀ (min δ (min δ₁ δ₂)) (by_real （ d0 ， m.0 ， n.0 ） (reify reals) tt)) λ σ k.
+                    let b = ↑ℂ (R.G σ) - ↑ℂ (R.G σ₀) in
+                    let at = m.1 σ (by_real k.0 (reify reals) tt) in
+                    let nb : b ≡ 𝟘 → ⊥ = λ e. k.1 (ap (λ (o : ℂ). o.re) (sym (point_cosine R σ) ∙ ap (λ (o : Pt). o.0) (sym at.1 ∙ ap f e ∙ h.1.0) ∙ point_cosine R σ₀)) in
+                    let vb : J b ≡ 𝟘 =
+                          ap₂ (λ (x : ℂ) (o : Pt). Value x o.0) (let x = ↑ℂ (R.G σ) in let y = ↑ℂ (R.G σ₀) in let q : y + (x - y) ≡ x = by_ring (reify terms) tt in q) at.1
+                          ∙ ap (Value (↑ℂ (R.G σ))) (point_cosine R σ) ∙ vanish σ (by_real k.0 (reify reals) tt) in
+                    ∣ (b, ((Set.mem-sdiff b).1 (subst El (sym (Set.mem-of_pred-eq {x = b} {p = λ (z : ℂ). J z ≡ᵖ 𝟘})) (in_eq vb), λ q. nb (Set.mem-singleton_iff.0 q)),
+                      by_real （ dist_comm (𝟘 {α = ℂ}) b ， dist-eq-norm b 𝟘 ， ap (λ (o : ℂ). ‖ o ‖) (let q : b - 𝟘 ≡ b = by_ring (reify terms) tt in q) ， real_dist R (R.G σ) (R.G σ₀) ， n.1 σ (by_real k.0 (reify reals) tt) ） (reify reals) tt)) ∣₁)) z (within z l) in
+        not_algebraic (point R σ₀) (into M (ordinary_regular R σ₀ o)) ξ₀ ε f h.0 h.1 zero

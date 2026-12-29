@@ -1,0 +1,371 @@
+-- The differential of ξ in the rotating coordinate Z = (c - j) / (c + j), and why no rotation of Z except the identity keeps it.
+from crossings.Fourpoints use cancel_right, height, height_eq', height_pos
+from crossings.Geom use Pt
+from crossings.Interior use constant_near, flat_deriv
+from crossings.Invert use congr_disc, from_disc, invert
+from crossings.Model use Shape, bb, dd, k_ne, qq, s_ne, simple_root, sum_one, two_ne, ww
+from crossings.Solutions use Regular, factor, factor_ne, out_of
+unfoldable from crossings.Solutions use Solution, Surface
+from crossings.Weights use dd_split, plus_ne, turn, turn_ne
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero
+from mathlib.Algebra.GroupWithZero.NeZero use inv-ne-zero
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use mul-pos, mul_nonneg
+from mathlib.Algebra.Order.Ring.Unbundled.Basic use mul_self_nonneg
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Calculus.FDeriv.Defs use DifferentiableAt
+from mathlib.Analysis.Normed.Group.Basic use norm-add-le, norm-pos_iff, norm-zero
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.Normed.Ring.Basic use norm-mul
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use Set
+from mathlib.Data.Set.Operations use EqOn
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_eq, ne_of_gt
+unfoldable from mathlib.Order.Filter.Defs use EventuallyEqᵖ, Eventuallyᵖ
+from mathlib.Prelude.Base use -◌, ap, ap₂, in_eq, min, obtain, obtain₂, refl, subst, suppose_not, sym, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌⁻¹, ◌∈◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, field_simp, found, in_field, terms, ◌⨾◌
+from mathlib.SolverAdapter.Casts use push_cast
+from mathlib.SolverAdapter.Shut use marked
+from mathlib.Topology.Connected.Basic use IsPreconnected
+from mathlib.Topology.Defs.Basic use IsOpen
+from std.Path use subst₂
+mod AnalyticOnNhd where
+  pub from mathlib.Analysis.Analytic.Uniqueness.AnalyticOnNhd use EqOn-zero_of_IsPreconnected_of_EventuallyEq-zero
+mod DifferentiableAt where
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableAt use differentiable_within_at
+mod DifferentiableOn where
+  pub from mathlib.Analysis.Calculus.FDeriv.Defs.DifferentiableOn use fold
+  pub from mathlib.Analysis.Complex.CauchyIntegral.DifferentiableOn use analytic_on_nhd
+mod EqOn where
+  pub from mathlib.Data.Set.Operations.EqOn use «unfold»
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add-const, const-add, const-sub, sub, sub-const
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, const, differentiable_at, id, unique
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Inv.HasDerivAt use inv
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, mul
+mod IsOpen where
+  pub from mathlib.Topology.Defs.Basic.IsOpen use univ
+mod IsPreconnected where
+  pub from mathlib.Topology.Connected.Basic.IsPreconnected use univ
+mod Set where
+  unfoldable pub from mathlib.Data.Set.Defs.Set use univ
+  pub from mathlib.Data.Set.Operations.Set use mem-univ
+
+-- body
+-- An entire function that vanishes near a point vanishes everywhere.
+entire_zero : (J : ℂ → ℂ) → ((z : ℂ) → DifferentiableAt ℂ J z) → (z₀ : ℂ) (ε : ℝ) → 𝟘 < ε → ((h : ℂ) → ‖ h ‖ < ε → J (z₀ + h) ≡ 𝟘) → (z : ℂ) → J z ≡ 𝟘
+unfolding EventuallyEqᵖ Eventuallyᵖ
+entire_zero J d z₀ ε e0 h z =
+    EqOn.unfold (AnalyticOnNhd.EqOn-zero_of_IsPreconnected_of_EventuallyEq-zero {f = J} {U = Set.univ}
+        (DifferentiableOn.analytic_on_nhd (DifferentiableOn.fold λ x _. DifferentiableAt.differentiable_within_at (d x)) IsOpen.univ)
+        IsPreconnected.univ (Set.mem-univ z₀)
+        (from_disc {p = λ y. J y ≡ᵖ 𝟘} ε e0 (λ y l. in_eq (ap J (let q : y ≡ z₀ + (y - z₀) = by_ring (reify terms) tt in q) ∙ h (y - z₀) l)))) z (Set.mem-univ z)
+
+-- The square of the differential of ξ is a quotient B / A of two polynomials of degree four in Z, up to a factor.
+mod _ (K j θ ε : ℂ) where
+  first : ℂ → ℂ
+  first z = K * ((𝟙 - z) * (𝟙 - z) - j * j * ((𝟙 + z) * (𝟙 + z)))
+
+  second : ℂ → ℂ
+  second z = (𝟙 - z) * (𝟙 - z) - ε * z
+
+  line : ℂ → ℂ
+  line z = 𝟙 - z - θ * (𝟙 + z)
+
+  over : ℂ → ℂ
+  over z = first z * ((𝟙 - z) * (𝟙 - z))
+
+  under : ℂ → ℂ
+  under z = second z * (line z * line z)
+
+  over' : ℂ → ℂ
+  over' z = K * (- (# 2 * (𝟙 - z)) - j * j * (# 2 * (𝟙 + z))) * ((𝟙 - z) * (𝟙 - z)) + first z * - (# 2 * (𝟙 - z))
+
+  under' : ℂ → ℂ
+  under' z = (- (# 2 * (𝟙 - z)) - ε) * (line z * line z) + second z * (# 2 * line z * (- 𝟙 - θ))
+
+  d_minus : (z : ℂ) → HasDerivAt (λ z. (𝟙 - z) * (𝟙 - z)) (- (# 2 * (𝟙 - z))) z
+  d_minus z =
+      let d : HasDerivAt (λ z. 𝟙 - z) (- 𝟙) z = HasDerivAt.const-sub 𝟙 (HasDerivAt.id z) in
+      HasDerivAt.congr_deriv (HasDerivAt.mul d d) (let q : - 𝟙 * (𝟙 - z) + (𝟙 - z) * - 𝟙 ≡ - (# 2 * (𝟙 - z)) = by_ring (reify terms) tt in q)
+
+  d_plus : (z : ℂ) → HasDerivAt (λ z. (𝟙 + z) * (𝟙 + z)) (# 2 * (𝟙 + z)) z
+  d_plus z =
+      let d : HasDerivAt (λ z. 𝟙 + z) 𝟙 z = HasDerivAt.const-add 𝟙 (HasDerivAt.id z) in
+      HasDerivAt.congr_deriv (HasDerivAt.mul d d) (let q : 𝟙 * (𝟙 + z) + (𝟙 + z) * 𝟙 ≡ # 2 * (𝟙 + z) = by_ring (reify terms) tt in q)
+
+  over_deriv : (z : ℂ) → HasDerivAt over (over' z) z
+  unfolding over over' first
+  over_deriv z = HasDerivAt.mul (HasDerivAt.const-mul K (HasDerivAt.sub (d_minus z) (HasDerivAt.const-mul (j * j) (d_plus z)))) (d_minus z)
+
+  line_deriv : (z : ℂ) → HasDerivAt line (- 𝟙 - θ) z
+  unfolding line
+  line_deriv z = HasDerivAt.congr_deriv (HasDerivAt.sub (HasDerivAt.const-sub 𝟙 (HasDerivAt.id z)) (HasDerivAt.const-mul θ (HasDerivAt.const-add 𝟙 (HasDerivAt.id z)))) (let q : - 𝟙 - θ * 𝟙 ≡ - 𝟙 - θ = by_ring (reify terms) tt in q)
+
+  under_deriv : (z : ℂ) → HasDerivAt under (under' z) z
+  unfolding under under' second
+  under_deriv z =
+      HasDerivAt.congr_deriv (HasDerivAt.mul (HasDerivAt.sub (d_minus z) (HasDerivAt.const-mul ε (HasDerivAt.id z))) (HasDerivAt.mul (line_deriv z) (line_deriv z)))
+        (let l = line z in let u = (𝟙 - z) * (𝟙 - z) - ε * z in let q : (- (# 2 * (𝟙 - z)) - ε * 𝟙) * (l * l) + u * ((- 𝟙 - θ) * l + l * (- 𝟙 - θ)) ≡ (- (# 2 * (𝟙 - z)) - ε) * (l * l) + u * (# 2 * l * (- 𝟙 - θ)) = by_ring (reify terms) tt in q)
+
+  -- A rotation Z ↦ κ Z keeps the quotient only if this polynomial vanishes.
+  twist : ℂ → ℂ → ℂ
+  twist κ z = over (κ * z) * under z - over z * under (κ * z)
+
+  scaled_deriv : (f f' : ℂ → ℂ) → ((z : ℂ) → HasDerivAt f (f' z) z) → (κ z : ℂ) → HasDerivAt (λ z. f (κ * z)) (f' (κ * z) * κ) z
+  scaled_deriv f f' d κ z = HasDerivAt.congr_deriv (HasDerivAt.comp z (d (κ * z)) (HasDerivAt.const-mul κ (HasDerivAt.id z))) (let a = f' (κ * z) in let q : a * (κ * 𝟙) ≡ a * κ = by_ring (reify terms) tt in q)
+
+  twist_deriv : (κ z : ℂ) → HasDerivAt (twist κ) (over' (κ * z) * κ * under z + over (κ * z) * under' z - (over' z * under (κ * z) + over z * (under' (κ * z) * κ))) z
+  unfolding twist
+  twist_deriv κ z = HasDerivAt.sub (HasDerivAt.mul (scaled_deriv over over' over_deriv κ z) (under_deriv z)) (HasDerivAt.mul (over_deriv z) (scaled_deriv under under' under_deriv κ z))
+
+  -- If it vanishes for all z, then so does its derivative at 0.
+  twist_zero : (κ : ℂ) → ((z : ℂ) → twist κ z ≡ 𝟘) → (κ - 𝟙) * (over' 𝟘 * under 𝟘 - over 𝟘 * under' 𝟘) ≡ 𝟘
+  twist_zero κ h =
+      let e : HasDerivAt (twist κ) 𝟘 𝟘 = congr_disc 𝟙 (by_real tt (reify reals) tt) (HasDerivAt.const 𝟘 𝟘) (λ y _. h y) in
+      let u = HasDerivAt.unique (twist_deriv κ 𝟘) e in
+      let z : κ * 𝟘 ≡ 𝟘 = by_ring (reify terms) tt in
+      (let a = over' 𝟘 in let b = under 𝟘 in let c = over 𝟘 in let d = under' 𝟘 in let q : (κ - 𝟙) * (a * b - c * d) ≡ a * κ * b + c * d - (a * b + c * (d * κ)) = by_ring (reify terms) tt in q)
+      ∙ ap (λ (o : ℂ). over' o * κ * under 𝟘 + over o * under' 𝟘 - (over' 𝟘 * under o + over 𝟘 * (under' o * κ))) (sym z) ∙ u
+
+quotient_deriv : (u j : ℂ) → u ≢ 𝟘 → 𝟙 * u ⁻¹ + (u - # 2 * j) * (- 𝟙 / u ^ₙ 2) ≡ # 2 * j * (u ⁻¹ * u ⁻¹)
+quotient_deriv u j nu = field_simp (in_field ℂ ⨾ nu) (reify terms) found tt
+
+cancel_right_inv : (a b : ℂ) → b ≢ 𝟘 → a * b ⁻¹ * b ≡ a
+cancel_right_inv a b nb = field_simp (in_field ℂ ⨾ nb) (reify terms) found tt
+
+pub cancel_left : (a v w : ℂ) → a ≢ 𝟘 → a * v ≡ a * w → v ≡ w
+cancel_left a v w na h =
+    (let q : v ≡ a ⁻¹ * (a * v) = field_simp (in_field ℂ ⨾ na) (reify terms) found tt in q) ∙ ap (λ (o : ℂ). a ⁻¹ * o) h ∙ (let q : a ⁻¹ * (a * w) ≡ w = field_simp (in_field ℂ ⨾ na) (reify terms) found tt in q)
+
+cancel_law : (κ t z a b a₁ b₁ : ℂ) → κ ≢ 𝟘 → z ≢ 𝟘 → κ * t * (κ * t) * b₁ ≡ - (# 4 * (κ * z * (κ * z)) * a₁) → t * t * b ≡ - (# 4 * (z * z) * a) → a₁ * b ≡ a * b₁
+cancel_law κ t z a b a₁ b₁ nκ nz h h' =
+    let n4 : ◌≢◌ {A = ℂ} (# 4) 𝟘 = λ e. ne_of_gt (let q : 𝟘 {α = ℝ} < # 4 = by_real tt (reify reals) tt in q) (ap (λ (z : ℂ). z.re) e) in
+    (let q : a₁ * b ≡ - (- (# 4 * (κ * z * (κ * z)) * a₁)) * b * (# 4 * (κ * z * (κ * z))) ⁻¹ = field_simp (in_field ℂ ⨾ nκ ⨾ nz ⨾ n4) (reify terms) found tt in q)
+    ∙ ap (λ (o : ℂ). - o * b * (# 4 * (κ * z * (κ * z))) ⁻¹) (sym h)
+    ∙ (let q : - (κ * t * (κ * t) * b₁) * b * (# 4 * (κ * z * (κ * z))) ⁻¹ ≡ - (t * t * b) * b₁ * (# 4 * (z * z)) ⁻¹ = field_simp (in_field ℂ ⨾ nκ ⨾ nz ⨾ n4) (reify terms) found tt in q)
+    ∙ ap (λ (o : ℂ). - o * b₁ * (# 4 * (z * z)) ⁻¹) h'
+    ∙ (let q : - - (# 4 * (z * z) * a) * b₁ * (# 4 * (z * z)) ⁻¹ ≡ a * b₁ = field_simp (in_field ℂ ⨾ nz ⨾ n4) (reify terms) found tt in q)
+
+mod _ (M : Shape) (j : ℂ) (hj : j * j ≡ ↑ℂ (- (height M * height M))) where
+  abbrev Kk : ℂ
+  Kk = ↑ℂ M.k * ↑ℂ M.k
+
+  abbrev top : ℂ → ℂ
+  top = over Kk j (↑ℂ M.ρ * j) (# 4 * ↑ℂ M.E * Kk * (j * j))
+
+  abbrev bottom : ℂ → ℂ
+  bottom = under Kk j (↑ℂ M.ρ * j) (# 4 * ↑ℂ M.E * Kk * (j * j))
+
+  square_eq : j * j * Kk ≡ - (↑ℂ M.s * ↑ℂ M.s)
+  square_eq =
+      ap (λ (z : ℂ). z * Kk) hj ∙ marked (simp push_cast (let h = ↑ℂ (height M) in let k = ↑ℂ M.k in let q : - (h * h) * (k * k) ≡ - (h * k * (h * k)) = by_ring (reify terms) tt in q)) ∙ ap (λ (z : ℂ). - (z * z)) (height_eq' M)
+
+  -- Z at c, with i = 1 / (c + j).
+  one_less : (c : ℂ) → c + j ≢ 𝟘 → 𝟙 - turn M j hj c ≡ # 2 * j * (c + j) ⁻¹
+  one_less c n = let u = c + j in let nu : u ≢ 𝟘 = n in
+      (let i = u ⁻¹ in let q : 𝟙 - (c - j) * i ≡ 𝟙 - (u - # 2 * j) * i = by_ring (reify terms) tt in q) ∙ (let q : 𝟙 - (u - # 2 * j) * u ⁻¹ ≡ # 2 * j * u ⁻¹ = field_simp (in_field ℂ ⨾ nu) (reify terms) found tt in q)
+
+  one_more : (c : ℂ) → c + j ≢ 𝟘 → 𝟙 + turn M j hj c ≡ # 2 * c * (c + j) ⁻¹
+  one_more c n = let u = c + j in let nu : u ≢ 𝟘 = n in
+      (let i = u ⁻¹ in let q : 𝟙 + (c - j) * i ≡ 𝟙 + (# 2 * c - u) * i = by_ring (reify terms) tt in q) ∙ (let q : 𝟙 + (# 2 * c - u) * u ⁻¹ ≡ # 2 * c * u ⁻¹ = field_simp (in_field ℂ ⨾ nu) (reify terms) found tt in q)
+
+  top_eq : (c : ℂ) → c + j ≢ 𝟘 → top (turn M j hj c) ≡ # 16 * Kk * (j * j * (j * j)) * (𝟙 - c * c) * ((c + j) ⁻¹ * (c + j) ⁻¹ * ((c + j) ⁻¹ * (c + j) ⁻¹))
+  unfolding over first
+  top_eq c n =
+      ap₂ (λ (a b : ℂ). Kk * (a * a - j * j * (b * b)) * (a * a)) (one_less c n) (one_more c n)
+      ∙ (let i = (c + j) ⁻¹ in let k = ↑ℂ M.k * ↑ℂ M.k in let q : k * (# 2 * j * i * (# 2 * j * i) - j * j * (# 2 * c * i * (# 2 * c * i))) * (# 2 * j * i * (# 2 * j * i)) ≡ # 16 * k * (j * j * (j * j)) * (𝟙 - c * c) * (i * i * (i * i)) = by_ring (reify terms) tt in q)
+
+  bottom_eq : (c : ℂ) → c + j ≢ 𝟘 → bottom (turn M j hj c) ≡ # 16 * (j * j * (j * j)) * (ww M c * (bb M c * bb M c)) * ((c + j) ⁻¹ * (c + j) ⁻¹ * ((c + j) ⁻¹ * (c + j) ⁻¹))
+  unfolding under second line
+  bottom_eq c n =
+      let Z = turn M j hj c in
+      let l : 𝟙 - Z - ↑ℂ M.ρ * j * (𝟙 + Z) ≡ # 2 * j * (c + j) ⁻¹ * bb M c =
+            ap₂ (λ (a b : ℂ). a - ↑ℂ M.ρ * j * b) (one_less c n) (one_more c n) ∙ (let i = (c + j) ⁻¹ in let r = ↑ℂ M.ρ in let q : # 2 * j * i - r * j * (# 2 * c * i) ≡ # 2 * j * i * (𝟙 - r * c) = by_ring (reify terms) tt in q) in
+      let s : (𝟙 - Z) * (𝟙 - Z) - # 4 * ↑ℂ M.E * Kk * (j * j) * Z ≡ # 4 * (j * j) * ((c + j) ⁻¹ * (c + j) ⁻¹) * ww M c =
+            ap (λ (a : ℂ). a * a - # 4 * ↑ℂ M.E * Kk * (j * j) * Z) (one_less c n)
+            ∙ (let u = c + j in let nu : u ≢ 𝟘 = n in let t = c - j in let e = ↑ℂ M.E in let k = ↑ℂ M.k * ↑ℂ M.k in
+                let q : # 2 * j * u ⁻¹ * (# 2 * j * u ⁻¹) - # 4 * e * k * (j * j) * (t * u ⁻¹) ≡ # 4 * (j * j) * (u ⁻¹ * u ⁻¹) * (𝟙 - e * (k * (t * u))) = field_simp (in_field ℂ ⨾ nu) (reify terms) found tt in q)
+            ∙ ap (λ (z : ℂ). # 4 * (j * j) * ((c + j) ⁻¹ * (c + j) ⁻¹) * (𝟙 - ↑ℂ M.E * z)) (sym (dd_split M j hj c)) in
+      ap₂ (λ (a b : ℂ). a * (b * b)) s l
+      ∙ (let i = (c + j) ⁻¹ in let w = ww M c in let b = bb M c in let q : # 4 * (j * j) * (i * i) * w * (# 2 * j * i * b * (# 2 * j * i * b)) ≡ # 16 * (j * j * (j * j)) * (w * (b * b)) * (i * i * (i * i)) = by_ring (reify terms) tt in q)
+
+  -- The derivative of Z along the motion.
+  abbrev turn' : Pt → ℂ
+  turn' p = # 2 * j * ((p.0 + j) ⁻¹ * (p.0 + j) ⁻¹) * (factor M p * (# 2 * p.1))
+
+  law : (p : Pt) → p ∈ Surface M → turn' p * turn' p * bottom (turn M j hj p.0) ≡ - (# 4 * (turn M j hj p.0 * turn M j hj p.0) * top (turn M j hj p.0))
+  law p mp =
+      let o = out_of M mp in
+      let c = p.0 in let v = p.1 in
+      let n = plus_ne M j hj c o.3 in
+      let W = ww M c in let b = bb M c in let D = dd M c in let s = ↑ℂ M.s in let k = ↑ℂ M.k in let u = c + j in let t = c - j in
+      let nW : W ≢ 𝟘 = o.1 in let nb : b ≢ 𝟘 = o.2 in let ns : s ≢ 𝟘 = s_ne M in let nk : k ≢ 𝟘 = k_ne M in let nu : u ≢ 𝟘 = n in let n2 = two_ne M in
+      let nj : j ≢ 𝟘 = λ e. mul-ne-zero ns ns ((let x = s * s in let q : x ≡ - - x = by_ring (reify terms) tt in q) ∙ ap (λ (z : ℂ). - z) (sym square_eq ∙ ap (λ (z : ℂ). z * z * (k * k)) e) ∙ (let q : - (𝟘 * 𝟘 * (k * k)) ≡ 𝟘 = by_ring (reify terms) tt in q)) in
+      let e₁ : - D * (# 2 * s * W * b) ⁻¹ * (# 2 * v) * (- D * (# 2 * s * W * b) ⁻¹ * (# 2 * v)) * (W * (b * b)) ≡ D * D * (v * v) * W ⁻¹ * (s * s) ⁻¹ =
+            field_simp (in_field ℂ ⨾ nW ⨾ nb ⨾ ns ⨾ n2) (reify terms) found tt in
+      let e₂ : D * D * ((𝟙 - c * c) * W) * W ⁻¹ * (s * s) ⁻¹ ≡ D * D * (𝟙 - c * c) * (s * s) ⁻¹ = field_simp (in_field ℂ ⨾ nW ⨾ ns) (reify terms) found tt in
+      let e₃ : (s * s) ⁻¹ ≡ (- (j * j * (k * k))) ⁻¹ = ap (λ (z : ℂ). z ⁻¹) ((let x = s * s in let q : x ≡ - - x = by_ring (reify terms) tt in q) ∙ ap (λ (z : ℂ). - z) (sym square_eq)) in
+      ap (λ (z : ℂ). turn' p * turn' p * z) (bottom_eq c n)
+      ∙ (let i = u ⁻¹ in let f = - D * (# 2 * s * W * b) ⁻¹ in
+          let q : # 2 * j * (i * i) * (f * (# 2 * v)) * (# 2 * j * (i * i) * (f * (# 2 * v))) * (# 16 * (j * j * (j * j)) * (W * (b * b)) * (i * i * (i * i))) ≡ # 64 * (j * j) * (j * j * (j * j)) * (i * i * (i * i)) * (i * i * (i * i)) * (f * (# 2 * v) * (f * (# 2 * v)) * (W * (b * b))) = by_ring (reify terms) tt in q)
+      ∙ ap (λ (z : ℂ). # 64 * (j * j) * (j * j * (j * j)) * (u ⁻¹ * u ⁻¹ * (u ⁻¹ * u ⁻¹)) * (u ⁻¹ * u ⁻¹ * (u ⁻¹ * u ⁻¹)) * z)
+          (e₁ ∙ ap (λ (z : ℂ). D * D * z * W ⁻¹ * (s * s) ⁻¹) o.0 ∙ e₂ ∙ ap₂ (λ (x y : ℂ). x * x * (𝟙 - c * c) * y) (dd_split M j hj c) e₃)
+      ∙ (let q : # 64 * (j * j) * (j * j * (j * j)) * (u ⁻¹ * u ⁻¹ * (u ⁻¹ * u ⁻¹)) * (u ⁻¹ * u ⁻¹ * (u ⁻¹ * u ⁻¹)) * (k * k * (t * u) * (k * k * (t * u)) * (𝟙 - c * c) * (- (j * j * (k * k))) ⁻¹)
+              ≡ - (# 4 * (t * u ⁻¹ * (t * u ⁻¹)) * (# 16 * (k * k) * (j * j * (j * j)) * (𝟙 - c * c) * (u ⁻¹ * u ⁻¹ * (u ⁻¹ * u ⁻¹)))) = field_simp (in_field ℂ ⨾ nj ⨾ nk ⨾ nu) (reify terms) found tt in q)
+      ∙ ap (λ (z : ℂ). - (# 4 * (turn M j hj c * turn M j hj c) * z)) (sym (top_eq c n))
+
+  abbrev Θ : ℂ
+  Θ = ↑ℂ M.ρ * j
+
+  abbrev Λ : ℂ
+  Λ = # 4 * ↑ℂ M.E * Kk * (j * j)
+
+  share : ℝ
+  share = M.s * M.s * (𝟙 - M.E)
+
+  share_pos : 𝟘 < share
+  unfolding share
+  share_pos = mul-pos (mul-pos M.s0 M.s0) (by_real M.E1 (reify reals) tt)
+
+  Θ_square : Θ * Θ ≡ ↑ℂ (- (M.ρ * height M * (M.ρ * height M)))
+  Θ_square =
+      (let r = ↑ℂ M.ρ in let q : r * j * (r * j) ≡ r * r * (j * j) = by_ring (reify terms) tt in q) ∙ ap (λ (z : ℂ). ↑ℂ M.ρ * ↑ℂ M.ρ * z) hj
+      ∙ marked (simp push_cast (let r = ↑ℂ M.ρ in let h = ↑ℂ (height M) in let q : r * r * - (h * h) ≡ - (r * h * (r * h)) = by_ring (reify terms) tt in q))
+
+  Θ_ne : 𝟙 - Θ ≢ 𝟘
+  Θ_ne e =
+      let o : Θ ≡ 𝟙 = (let t = Θ in let q : t ≡ 𝟙 - (𝟙 - t) = by_ring (reify terms) tt in q) ∙ ap (λ (z : ℂ). 𝟙 - z) e ∙ (let q : 𝟙 - 𝟘 ≡ 𝟙 {α = ℂ} = by_ring (reify terms) tt in q) in
+      let r : - (M.ρ * height M * (M.ρ * height M)) ≡ 𝟙 = ap (λ (z : ℂ). z.re) (sym Θ_square ∙ ap (λ (z : ℂ). z * z) o ∙ (let q : 𝟙 * 𝟙 ≡ 𝟙 {α = ℂ} = by_ring (reify terms) tt in q)) in
+      let p = mul-pos M.ρ0 (height_pos M) in
+      by_real （ r ， mul-pos p p ） (reify reals) tt
+
+  mix_ne : ↑ℂ share * (𝟙 - Θ) + Θ ≢ 𝟘
+  mix_ne e =
+      let m = ↑ℂ share in
+      let a : m ≡ - (Θ * (𝟙 - m)) = (let t = Θ in let q : m ≡ m * (𝟙 - t) + t - t * (𝟙 - m) = by_ring (reify terms) tt in q) ∙ ap (λ (z : ℂ). z - Θ * (𝟙 - m)) e ∙ (let t = Θ * (𝟙 - m) in let q : 𝟘 - t ≡ - t = by_ring (reify terms) tt in q) in
+      let b : m * m ≡ ↑ℂ (- (M.ρ * height M * (M.ρ * height M))) * ((𝟙 - m) * (𝟙 - m)) = ap (λ (z : ℂ). z * z) a ∙ (let t = Θ in let q : - (t * (𝟙 - m)) * - (t * (𝟙 - m)) ≡ t * t * ((𝟙 - m) * (𝟙 - m)) = by_ring (reify terms) tt in q) ∙ ap (λ (z : ℂ). z * ((𝟙 - m) * (𝟙 - m))) Θ_square in
+      let c : ↑ℂ (share * share) ≡ ↑ℂ (- (M.ρ * height M * (M.ρ * height M)) * ((𝟙 - share) * (𝟙 - share))) = marked (simp push_cast refl) ∙ b ∙ marked (simp push_cast refl) in
+      let d : share * share ≡ - (M.ρ * height M * (M.ρ * height M)) * ((𝟙 - share) * (𝟙 - share)) = ap (λ (z : ℂ). z.re) c in
+      by_real （ d ， mul-pos share_pos share_pos ， mul_nonneg (mul_self_nonneg (M.ρ * height M)) (mul_self_nonneg (𝟙 - share)) ） (reify reals) tt
+
+  share_eq : ↑ℂ share ≡ ↑ℂ M.s * ↑ℂ M.s * (𝟙 - ↑ℂ M.E)
+  unfolding share
+  share_eq = marked (simp push_cast refl)
+
+  Kk_eq : Kk ≡ 𝟙 - ↑ℂ M.s * ↑ℂ M.s
+  Kk_eq = (let k = Kk in let s = ↑ℂ M.s * ↑ℂ M.s in let q : k ≡ s + k - s = by_ring (reify terms) tt in q) ∙ ap (λ (z : ℂ). z - ↑ℂ M.s * ↑ℂ M.s) (sum_one M)
+
+  -- The first coefficient of the twist, up to the factor κ - 1.
+  first_order_ne : over' Kk j Θ Λ 𝟘 * bottom 𝟘 - top 𝟘 * under' Kk j Θ Λ 𝟘 ≢ 𝟘
+  unfolding over over' under under' first second line
+  first_order_ne z =
+      let s = ↑ℂ M.s * ↑ℂ M.s in let e = ↑ℂ M.E in
+      let G : ℂ → ℂ → ℂ = λ k x. - (# 4 * k * ((𝟙 - Θ) * (𝟙 - Θ))) - (k - x) * ((- (# 2) - # 4 * e * x) * ((𝟙 - Θ) * (𝟙 - Θ)) + # 2 * (𝟙 - Θ) * (- 𝟙 - Θ)) in
+      let v : over' Kk j Θ Λ 𝟘 * bottom 𝟘 - top 𝟘 * under' Kk j Θ Λ 𝟘 ≡ G Kk (j * j * Kk) = expand Kk j Θ e in
+      let w : G Kk (j * j * Kk) ≡ # 4 * ((𝟙 - Θ) * (↑ℂ share * (𝟙 - Θ) + Θ)) =
+            ap (G Kk) square_eq ∙ ap (λ (k : ℂ). G k (- s)) Kk_eq ∙ collect s Θ e ∙ ap (λ (m : ℂ). # 4 * ((𝟙 - Θ) * (m * (𝟙 - Θ) + Θ))) (sym share_eq) in
+      mul-ne-zero (mul-ne-zero (two_ne M) (two_ne M)) (mul-ne-zero Θ_ne mix_ne) ((let a = (𝟙 - Θ) * (↑ℂ share * (𝟙 - Θ) + Θ) in let q : # 2 * # 2 * a ≡ # 4 * a = by_ring (reify terms) tt in q) ∙ sym w ∙ sym v ∙ z)
+    where
+      expand : (k j t e : ℂ) → (k * (- (# 2 * (𝟙 - 𝟘)) - j * j * (# 2 * (𝟙 + 𝟘))) * ((𝟙 - 𝟘) * (𝟙 - 𝟘)) + k * ((𝟙 - 𝟘) * (𝟙 - 𝟘) - j * j * ((𝟙 + 𝟘) * (𝟙 + 𝟘))) * - (# 2 * (𝟙 - 𝟘)))
+            * (((𝟙 - 𝟘) * (𝟙 - 𝟘) - # 4 * e * k * (j * j) * 𝟘) * ((𝟙 - 𝟘 - t * (𝟙 + 𝟘)) * (𝟙 - 𝟘 - t * (𝟙 + 𝟘))))
+          - k * ((𝟙 - 𝟘) * (𝟙 - 𝟘) - j * j * ((𝟙 + 𝟘) * (𝟙 + 𝟘))) * ((𝟙 - 𝟘) * (𝟙 - 𝟘))
+            * ((- (# 2 * (𝟙 - 𝟘)) - # 4 * e * k * (j * j)) * ((𝟙 - 𝟘 - t * (𝟙 + 𝟘)) * (𝟙 - 𝟘 - t * (𝟙 + 𝟘))) + ((𝟙 - 𝟘) * (𝟙 - 𝟘) - # 4 * e * k * (j * j) * 𝟘) * (# 2 * (𝟙 - 𝟘 - t * (𝟙 + 𝟘)) * (- 𝟙 - t)))
+          ≡ - (# 4 * k * ((𝟙 - t) * (𝟙 - t))) - (k - j * j * k) * ((- (# 2) - # 4 * e * (j * j * k)) * ((𝟙 - t) * (𝟙 - t)) + # 2 * (𝟙 - t) * (- 𝟙 - t))
+      expand k j t e = by_ring (reify terms) tt
+      collect : (s t e : ℂ) → - (# 4 * (𝟙 - s) * ((𝟙 - t) * (𝟙 - t))) - (𝟙 - s - - s) * ((- (# 2) - # 4 * e * - s) * ((𝟙 - t) * (𝟙 - t)) + # 2 * (𝟙 - t) * (- 𝟙 - t)) ≡ # 4 * ((𝟙 - t) * (s * (𝟙 - e) * (𝟙 - t) + t))
+      collect s t e = by_ring (reify terms) tt
+
+  -- If Z ↦ κ Z keeps the quotient at all points of an open set, then κ = 1.
+  no_twist : (κ z₀ : ℂ) (r : ℝ) → 𝟘 < r → ((h : ℂ) → ‖ h ‖ < r → top (κ * (z₀ + h)) * bottom (z₀ + h) ≡ top (z₀ + h) * bottom (κ * (z₀ + h))) → κ ≡ 𝟙
+  unfolding twist
+  no_twist κ z₀ r r0 h =
+      let J = twist Kk j Θ Λ κ in
+      let all = entire_zero J (λ z. HasDerivAt.differentiable_at (twist_deriv Kk j Θ Λ κ z)) z₀ r r0
+            (λ k l. ap (λ (o : ℂ). o - top (z₀ + k) * bottom (κ * (z₀ + k))) (h k l) ∙ (let a = top (z₀ + k) * bottom (κ * (z₀ + k)) in let q : a - a ≡ 𝟘 = by_ring (reify terms) tt in q)) in
+      let e = twist_zero Kk j Θ Λ κ all in
+      suppose_not λ n. mul-ne-zero (λ (o : κ - 𝟙 ≡ 𝟘). n ((let q : κ ≡ κ - 𝟙 + 𝟙 = by_ring (reify terms) tt in q) ∙ ap (λ (z : ℂ). z + 𝟙) o ∙ (let q : 𝟘 + 𝟙 ≡ 𝟙 {α = ℂ} = by_ring (reify terms) tt in q))) first_order_ne e
+
+  turn_deriv : (c : ℂ) → c + j ≢ 𝟘 → HasDerivAt (turn M j hj) (# 2 * j * ((c + j) ⁻¹ * (c + j) ⁻¹)) c
+  turn_deriv c n =
+      HasDerivAt.congr_deriv (HasDerivAt.mul (HasDerivAt.sub-const j (HasDerivAt.id c)) (HasDerivAt.inv (HasDerivAt.add-const j (HasDerivAt.id c)) n))
+        (ap (λ (a : ℂ). 𝟙 * (c + j) ⁻¹ + a * (- 𝟙 / (c + j) ^ₙ 2)) (let q : c - j ≡ c + j - # 2 * j = by_ring (reify terms) tt in q) ∙ quotient_deriv (c + j) j n)
+
+  j_ne : j ≢ 𝟘
+  j_ne e =
+      mul-ne-zero (s_ne M) (s_ne M) ((let x = ↑ℂ M.s * ↑ℂ M.s in let q : x ≡ - - x = by_ring (reify terms) tt in q) ∙ ap (λ (z : ℂ). - z) (sym square_eq ∙ ap (λ (z : ℂ). z * z * Kk) e) ∙ (let k = Kk in let q : - (𝟘 * 𝟘 * k) ≡ 𝟘 = by_ring (reify terms) tt in q))
+
+  -- On every small disc there are points where the solution moves.
+  moving : (f : ℂ → Pt) (ε r : ℝ) (p : Pt) → 𝟘 < r → r ≤ ε → Solution M f ε p → ∃ λ (h : ℂ). ‖ h ‖ < r × (f h).1 ≢ 𝟘
+  unfolding Solution
+  moving f ε r p r0 rε F = suppose_not λ n.
+      let level : (h : ℂ) → ‖ h ‖ < r → (f h).1 ≡ 𝟘 = λ h l. suppose_not λ m. n ∣ (h, (l, m)) ∣₁ in
+      let z0 : ‖ 𝟘 {α = ℂ} ‖ < r = by_real （ norm-zero {E = ℂ} ， r0 ） (reify reals) tt in
+      let F0 = F.1 𝟘 (by_real （ z0 ， rε ） (reify reals) tt) in
+      let e = flat_deriv (λ z. (f z).1) _ 𝟘 𝟘 r r0 (λ y l. level y (by_real （ l ， ap (λ (z : ℂ). ‖ z ‖) (let q : y - 𝟘 ≡ y = by_ring (reify terms) tt in q) ） (reify reals) tt)) F0.2 in
+      let q0 : qq M (f 𝟘).0 ≡ 𝟘 = sym (out_of M F0.0).0 ∙ ap (λ (z : ℂ). z * z) (level 𝟘 z0) ∙ (let q : 𝟘 * 𝟘 ≡ 𝟘 {α = ℂ} = by_ring (reify terms) tt in q) in
+      mul-ne-zero (factor_ne M (out_of M F0.0)) (simple_root M (f 𝟘).0 q0) e
+
+  turn_inject : (c c' : ℂ) → c + j ≢ 𝟘 → c' + j ≢ 𝟘 → turn M j hj c ≡ turn M j hj c' → c ≡ c'
+  turn_inject c c' n n' e =
+      let a = c + j in let b = c' + j in let na : a ≢ 𝟘 = n in let nb : b ≢ 𝟘 = n' in
+      let d = # 2 * j in let nd : d ≢ 𝟘 = mul-ne-zero (two_ne M) j_ne in
+      let h : d * a ⁻¹ ≡ d * b ⁻¹ = sym (one_less c n) ∙ ap (λ (z : ℂ). 𝟙 - z) e ∙ one_less c' n' in
+      let g : a ≡ b = (let q : a ≡ d * (d * a ⁻¹) ⁻¹ = field_simp (in_field ℂ ⨾ na ⨾ nd) (reify terms) found tt in q) ∙ ap (λ (z : ℂ). d * z ⁻¹) h ∙ (let q : d * (d * b ⁻¹) ⁻¹ ≡ b = field_simp (in_field ℂ ⨾ nb ⨾ nd) (reify terms) found tt in q) in
+      (let q : c ≡ c + j - j = by_ring (reify terms) tt in q) ∙ ap (λ (z : ℂ). z - j) g ∙ (let q : c' + j - j ≡ c' = by_ring (reify terms) tt in q)
+
+  pub equal_motions : (f g : ℂ → Pt) (ε : ℝ) (p p' : Pt) → 𝟘 < ε → Solution M f ε p → Solution M g ε p' → ((h : ℂ) → ‖ h ‖ < ε → ‖ turn M j hj (g h).0 ‖ ≡ ‖ turn M j hj (f h).0 ‖) → p ≡ p'
+  unfolding Solution
+  equal_motions f g ε p p' e0 F G same =
+      let z : ℂ → ℂ = λ h. turn M j hj (f h).0 in let z₁ : ℂ → ℂ = λ h. turn M j hj (g h).0 in
+      let reg : (h : ℂ) → ‖ h ‖ < ε → Regular M (f h) = λ h l. out_of M (F.1 h l).0 in let reg₁ : (h : ℂ) → ‖ h ‖ < ε → Regular M (g h) = λ h l. out_of M (G.1 h l).0 in
+      let dz : (h : ℂ) → ‖ h ‖ < ε → HasDerivAt z (turn' (f h)) h = λ h l. HasDerivAt.comp h (turn_deriv (f h).0 (plus_ne M j hj (f h).0 (reg h l).3)) (F.1 h l).1 in
+      let dz₁ : (h : ℂ) → ‖ h ‖ < ε → HasDerivAt z₁ (turn' (g h)) h = λ h l. HasDerivAt.comp h (turn_deriv (g h).0 (plus_ne M j hj (g h).0 (reg₁ h l).3)) (G.1 h l).1 in
+      let nz : (h : ℂ) → ‖ h ‖ < ε → z h ≢ 𝟘 = λ h l. turn_ne M j hj (f h).0 (reg h l).3 in
+      let z0 : ‖ 𝟘 {α = ℂ} ‖ < ε = by_real （ norm-zero {E = ℂ} ， e0 ） (reify reals) tt in
+      let K : ℂ → ℂ = λ h. z₁ h * (z h) ⁻¹ in
+      let one : (h : ℂ) → ‖ h ‖ < ε → ‖ K h ‖ ≡ 𝟙 = λ h l.
+            cancel_right _ _ ‖ z h ‖ (norm-pos_iff.1 (nz h l))
+              (sym (norm-mul (K h) (z h)) ∙ ap (λ (o : ℂ). ‖ o ‖) (cancel_right_inv (z₁ h) (z h) (nz h l)) ∙ same h l ∙ (let x = ‖ z h ‖ in let q : x ≡ 𝟙 * x = by_ring (reify terms) tt in q)) in
+      obtain (constant_near K ε e0 (λ h l. HasDerivAt.differentiable_at (HasDerivAt.mul (dz₁ h l) (HasDerivAt.inv (dz h l) (nz h l)))) (λ h l. le_of_eq (one h l ∙ sym (one 𝟘 z0)))) λ r₁ c₁.
+        let r = min r₁ ε in
+        let r0 : 𝟘 < r = by_real （ c₁.0 ， e0 ） (reify reals) tt in
+        let κ = K 𝟘 in
+        let turned : (h : ℂ) → ‖ h ‖ < r → z₁ h ≡ κ * z h = λ h l.
+              sym (cancel_right_inv (z₁ h) (z h) (nz h (by_real l (reify reals) tt))) ∙ ap (λ (o : ℂ). o * z h) (c₁.1 h (by_real l (reify reals) tt)) in
+        let nκ : κ ≢ 𝟘 = λ e. let o : 𝟙 {α = ℝ} ≡ 𝟘 = sym (one 𝟘 z0) ∙ ap (λ (o : ℂ). ‖ o ‖) e ∙ norm-zero {E = ℂ} in by_real (o) (reify reals) tt in
+        let key : (x : ℂ) → ‖ x ‖ < r → top (κ * z x) * bottom (z x) ≡ top (z x) * bottom (κ * z x) = λ x l.
+              let lε : ‖ x ‖ < ε = by_real l (reify reals) tt in
+              let d : turn' (g x) ≡ κ * turn' (f x) =
+                    HasDerivAt.unique (dz₁ x lε) (congr_disc (r - ‖ x ‖) (by_real l (reify reals) tt) (HasDerivAt.const-mul κ (dz x lε))
+                      (λ y m. turned y (by_real （ m ， norm-add-le (y - x) x ， ap (λ (o : ℂ). ‖ o ‖) (let q : y - x + x ≡ y = by_ring (reify terms) tt in q) ） (reify reals) tt))) in
+              cancel_law κ (turn' (f x)) (z x) (top (z x)) (bottom (z x)) (top (κ * z x)) (bottom (κ * z x)) nκ (nz x lε)
+                (subst₂ (λ (a b : ℂ). a * a * bottom b ≡ - (# 4 * (b * b) * top b)) d (turned x l) (law (g x) (G.1 x lε).0)) (law (f x) (F.1 x lε).0) in
+        let κ1 : κ ≡ 𝟙 =
+              obtain (moving f ε r p r0 (by_real tt (reify reals) tt) F) λ h₀ m.
+                let l₀ : ‖ h₀ ‖ < ε = by_real m.0 (reify reals) tt in
+                let i0 = inv-ne-zero (plus_ne M j hj (f h₀).0 (reg h₀ l₀).3) in
+                let nd : turn' (f h₀) ≢ 𝟘 = mul-ne-zero (mul-ne-zero (mul-ne-zero (two_ne M) j_ne) (mul-ne-zero i0 i0)) (mul-ne-zero (factor_ne M (reg h₀ l₀)) (mul-ne-zero (two_ne M) m.1)) in
+                let stay : (x : ℂ) → ‖ x - h₀ ‖ < r - ‖ h₀ ‖ → ‖ x ‖ < r = λ x k. by_real （ k ， norm-add-le (x - h₀) h₀ ， ap (λ (o : ℂ). ‖ o ‖) (let q : x - h₀ + h₀ ≡ x = by_ring (reify terms) tt in q) ） (reify reals) tt in
+                obtain₂ (invert z (λ h. turn' (f h)) h₀ (r - ‖ h₀ ‖) (by_real m.0 (reify reals) tt) (λ x k. dz x (by_real (stay x k) (reify reals) tt)) nd 𝟙 (by_real tt (reify reals) tt)) λ ε' w k.
+                  no_twist κ (z h₀) ε' k.0 (λ h l. let u = k.2 h l in subst (λ (o : ℂ). top (κ * o) * bottom o ≡ top o * bottom (κ * o)) u.2 (key (w h) (stay (w h) u.1))) in
+        let first' : (h : ℂ) → ‖ h ‖ < r → (g h).0 ≡ (f h).0 = λ h l.
+              let lε : ‖ h ‖ < ε = by_real l (reify reals) tt in
+              turn_inject _ _ (plus_ne M j hj (g h).0 (reg₁ h lε).3) (plus_ne M j hj (f h).0 (reg h lε).3) (turned h l ∙ ap (λ (k : ℂ). k * z h) κ1 ∙ (let a = z h in let q : 𝟙 * a ≡ a = by_ring (reify terms) tt in q)) in
+        let z0r : ‖ 𝟘 {α = ℂ} ‖ < r = by_real （ norm-zero {E = ℂ} ， r0 ） (reify reals) tt in
+        let e₀ : (g 𝟘).0 ≡ (f 𝟘).0 = first' 𝟘 z0r in
+        let d : factor M (g 𝟘) * (# 2 * (g 𝟘).1) ≡ factor M (f 𝟘) * (# 2 * (f 𝟘).1) =
+              HasDerivAt.unique (G.1 𝟘 z0).1 (congr_disc r r0 (F.1 𝟘 z0).1 (λ y l. first' y (by_real （ l ， ap (λ (o : ℂ). ‖ o ‖) (let q : y - 𝟘 ≡ y = by_ring (reify terms) tt in q) ） (reify reals) tt))) in
+        let fac : factor M (g 𝟘) ≡ factor M (f 𝟘) = ap (λ (c : ℂ). factor M (c, 𝟘)) e₀ in
+        let n : factor M (f 𝟘) * # 2 ≢ 𝟘 = mul-ne-zero (factor_ne M (reg 𝟘 z0)) (two_ne M) in
+        let e₁ : (g 𝟘).1 ≡ (f 𝟘).1 =
+              cancel_left (factor M (f 𝟘) * # 2) _ _ n ((let a = factor M (f 𝟘) in let v = (g 𝟘).1 in let q : a * # 2 * v ≡ a * (# 2 * v) = by_ring (reify terms) tt in q) ∙ ap (λ (o : ℂ). o * (# 2 * (g 𝟘).1)) (sym fac) ∙ d ∙ (let a = factor M (f 𝟘) in let v = (f 𝟘).1 in let q : a * (# 2 * v) ≡ a * # 2 * v = by_ring (reify terms) tt in q)) in
+        sym F.0 ∙ sym (ap₂ (λ (a b : ℂ). (a, b)) e₀ e₁) ∙ G.0

@@ -1,0 +1,170 @@
+-- The error of the length that the slope and the curvature give for a crossing at another longitude.
+from crossings.Chord use root_le
+unfoldable from crossings.Geodesicpair use g
+from crossings.Remainder use mean_value
+unfoldable from crossings.Rotor use c
+from crossings.Sizes use abs_prod
+from crossings.Thirds use Side, d_bend, d_slope
+unfoldable from crossings.Thirds use bend, num, slope
+unfoldable from crossings.Twopoints use q
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Defs use mul-inv_cancel₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs-add-le, abs_nonneg, abs_of_nonneg, abs_of_pos, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use inv-pos, mul_nonneg
+from mathlib.Algebra.Order.GroupWithZero.Defs use mul-le-mul
+from mathlib.Algebra.Order.Ring.Abs use abs-mul, abs-mul-abs_self
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use le_total, lt-or-ge
+from mathlib.Order.Defs.PartialOrder use le_antisymm, le_of_eq, le_of_lt, le_refl, le_trans, ne_of_gt
+from mathlib.Prelude.Base use -◌, H, ap, ap₂, obtain, or_elim, refl, subst, sym, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌⁻¹, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use ◌✕◌
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add, const-sub, neg
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, div-const, mul
+
+-- body
+-- A function that does not rise.
+pub falls : (H H' : ℝ → ℝ) (x y : ℝ) → x ≤ y → ((t : ℝ) → x ≤ t → t ≤ y → HasDerivAt H (H' t) t) → ((t : ℝ) → x ≤ t → t ≤ y → H' t ≤ 𝟘) → H y ≤ H x
+falls H H' x y l d h =
+    or_elim (lt-or-ge x y)
+      (λ p. obtain (mean_value H H' x y p d) λ c k.
+        by_real （ k.1 ， (let q : 𝟘 ≤ - H' c = by_real (h c (le_of_lt k.0.0) (le_of_lt k.0.1)) (reify reals) tt in q) ✕ (let q : 𝟘 ≤ y - x = by_real l (reify reals) tt in q) ） (reify reals) tt)
+      (λ p. le_of_eq (ap H (le_antisymm p l)))
+
+-- |N| ≤ 2.829 q³ for the numerator of the third derivative.
+pub size_num : (q s g h c m θ : ℝ) → 𝟘 < q → s * s + (g * g + h * h) / # 2 ≡ q * q → m * m + c * c ≡ 𝟙 → 𝟘 ≤ θ → θ ≤ 𝟙
+    → ∣ g * h * (g + c * h) * θ - s * s * ((# 3 - m * m) * h + # 3 * (c * g)) ∣ ≤ # 2829 / # 1000 * (q * q * q)
+size_num q s g h c m θ q0 sum un θ0 θ1 =
+    let G = ∣ g ∣ in let H = ∣ h ∣ in let G0 : 𝟘 ≤ G = abs_nonneg g in let H0 : 𝟘 ≤ H = abs_nonneg h in
+    let GG : G * G ≡ g * g = abs-mul-abs_self g in let HH : H * H ≡ h * h = abs-mul-abs_self h in
+    let c1 : ∣ c ∣ ≤ 𝟙 = root_le ∣ c ∣ 𝟙 (by_real tt (reify reals) tt) (by_real （ abs-mul-abs_self c ， un ， (let p : 𝟘 ≤ m * m = by_real tt (reify reals) tt in p) ） (reify reals) tt) in
+    let ss : 𝟘 ≤ s * s = by_real tt (reify reals) tt in
+    -- the first term
+    let a₁ : ∣ g + c * h ∣ ≤ G + H = by_real （ abs-add-le g (c * h) ， abs-mul c h ， (let p : 𝟘 ≤ 𝟙 - ∣ c ∣ = by_real c1 (reify reals) tt in p) ✕ H0 ） (reify reals) tt in
+    let a₂ : ∣ g * h * (g + c * h) ∣ ≤ G * H * (G + H) = abs_prod (g * h) (g + c * h) _ _ (le_of_eq (abs-mul g h)) a₁ in
+    let a₃ : ∣ g * h * (g + c * h) * θ ∣ ≤ G * H * (G + H) =
+          by_real （ abs-mul (g * h * (g + c * h)) θ ， ap (λ (x : ℝ). ∣ g * h * (g + c * h) ∣ * x) (abs_of_nonneg θ0) ， abs_nonneg (g * h * (g + c * h)) ✕ (let p : 𝟘 ≤ 𝟙 - θ = by_real θ1 (reify reals) tt in p) ， a₂ ） (reify reals) tt in
+    -- the second one
+    let m3 : ∣ # 3 - m * m ∣ ≤ # 3 = by_real （ un ， (let p : 𝟘 ≤ m * m = by_real tt (reify reals) tt in p) ， (let p : 𝟘 ≤ c * c = by_real tt (reify reals) tt in p) ） (reify reals) tt in
+    let b₁ : ∣ (# 3 - m * m) * h ∣ ≤ # 3 * H = abs_prod (# 3 - m * m) h _ _ m3 (le_refl H) in
+    let b₂ : ∣ c * g ∣ ≤ 𝟙 * G = abs_prod c g _ _ c1 (le_refl G) in
+    let b₃ : ∣ (# 3 - m * m) * h + # 3 * (c * g) ∣ ≤ # 3 * (G + H) = by_real （ b₁ ， b₂ ） (reify reals) tt in
+    let b₄ : ∣ s * s * ((# 3 - m * m) * h + # 3 * (c * g)) ∣ ≤ s * s * (# 3 * (G + H)) = abs_prod (s * s) _ _ _ (le_of_eq (abs_of_nonneg ss)) b₃ in
+    let n : ∣ g * h * (g + c * h) * θ - s * s * ((# 3 - m * m) * h + # 3 * (c * g)) ∣ ≤ G * H * (G + H) + s * s * (# 3 * (G + H)) = by_real （ a₃ ， b₄ ） (reify reals) tt in
+    -- with M = G + H both terms are at most 3 q² M - M³ / 2
+    let M = G + H in let M0 : 𝟘 ≤ M = by_real （ G0 ， H0 ） (reify reals) tt in
+    let sq : s * s ≡ q * q - (G * G + H * H) / # 2 = by_real （ sum ， GG ， HH ） (reify reals) tt in
+    let d : 𝟘 ≤ (G - H) * (G - H) = by_real tt (reify reals) tt in
+    let M2 : M ≤ # 2 * q = root_le M (# 2 * q) (by_real q0 (reify reals) tt) (by_real （ sq ， d ， ss ） (reify reals) tt) in
+    let e : G * H * (G + H) + s * s * (# 3 * (G + H)) ≤ # 3 * (q * q * M) - M * M * M / # 2 =
+          by_real （ ap (λ (x : ℝ). x * (# 3 * M)) sq ， M0 ✕ d ） (reify reals) tt in
+    let r = # 1414 / # 1000 * q in
+    let f : 𝟘 ≤ (M - r) * (M - r) * (M + # 2 * r) = mul_nonneg (by_real tt (reify reals) tt) (by_real （ M0 ， q0 ） (reify reals) tt) in
+    by_real （ n ， e ， f ， (let p : 𝟘 ≤ q * q = by_real tt (reify reals) tt in p) ✕ (let p : 𝟘 ≤ # 2 * q - M = by_real M2 (reify reals) tt in p) ， mul_nonneg (mul_nonneg (le_of_lt q0) (le_of_lt q0)) (le_of_lt q0) ） (reify reals) tt
+
+mod _ {e2 a A B Q : ℝ} (F : Side e2 a A B Q) where
+  -- The length for the longitude T by Taylor's formula at x.
+  unfoldable pub reach : ℝ → ℝ → ℝ
+  reach T x = F.L x + a * (slope F x * (T - F.Λ x)) + a * bend F x / # 2 * ((T - F.Λ x) * (T - F.Λ x))
+
+mod _ {e2 a A B q : ℝ} (F : Side e2 a A B (q * q)) (e0 : 𝟘 ≤ e2) (e1 : e2 ≤ # 6885 / # 1000000) (q0 : 𝟘 < q) (a0 : 𝟘 ≤ a) where
+  mod _ {t : ℝ} (p : A ≤ t) (r : t ≤ B) where
+    abbrev i : ℝ
+    i = (F.μ t) ⁻¹
+
+    abbrev j : ℝ
+    j = (F.w t) ⁻¹
+
+    wj : F.w t * j ≡ 𝟙
+    wj = mul-inv_cancel₀ (ne_of_gt (F.w0 p r))
+
+    j0 : 𝟘 < j
+    j0 = inv-pos.1 (F.w0 p r)
+
+    s1 : F.s t * F.s t ≤ 𝟙 → # 993115 / # 1000000 ≤ F.w t * F.w t
+    s1 l = by_real （ F.ww p r ， e0 ✕ (let u : 𝟘 ≤ F.s t * F.s t = by_real tt (reify reals) tt in u) ， e1 ） (reify reals) tt
+
+    pub w_low : # 993115 / # 1000000 ≤ F.w t * F.w t
+    w_low = by_real （ F.ww p r ， e0 ✕ (let u : 𝟘 ≤ F.s t * F.s t = by_real tt (reify reals) tt in u) ， e1 ） (reify reals) tt
+
+    -- 0 ≤ 1 - e² s² / w² ≤ 1
+    abbrev θ : ℝ
+    θ = 𝟙 - e2 * (F.s t * F.s t) * (j * j)
+
+    θ1 : θ ≤ 𝟙
+    θ1 = by_real (mul_nonneg (mul_nonneg e0 (let u : 𝟘 ≤ F.s t * F.s t = by_real tt (reify reals) tt in u)) (let u : 𝟘 ≤ j * j = by_real tt (reify reals) tt in u)) (reify reals) tt
+
+    θ0 : 𝟘 ≤ θ
+    θ0 =
+        let e : θ ≡ (𝟙 - e2) * (j * j) = by_real （ ap (λ (x : ℝ). x * (j * j)) (F.ww p r) ， ap₂ (λ (x y : ℝ). x * y) wj wj ） (reify reals) tt in
+        subst (λ (x : ℝ). 𝟘 ≤ x) (sym e) (mul_nonneg (by_real e1 (reify reals) tt) (let u : 𝟘 ≤ j * j = by_real tt (reify reals) tt in u))
+
+    pub num_small : ∣ num F t ∣ ≤ # 2829 / # 1000 * (q * q * q)
+    unfolding num
+    num_small = size_num q (F.s t) (F.g t) (F.h t) (F.c t) (F.μ t) θ q0 (F.sum p r) (F.unit p r) θ0 θ1
+
+    -- |d(d²L/dλ²)/dω| ≤ 2.85 a w (q / |ν|)³
+    pub third_small : (ρ : ℝ) → q * ∣ i ∣ ≤ ρ → ∣ num F t * (i * i * i) * j ∣ ≤ F.w t * (# 285 / # 100 * (ρ * ρ * ρ))
+    third_small ρ h =
+        let x = ∣ i ∣ in let x0 : 𝟘 ≤ x = abs_nonneg i in let u0 : 𝟘 ≤ q * x = mul_nonneg (le_of_lt q0) x0 in
+        let ρ0 : 𝟘 ≤ ρ = le_trans u0 h in
+        let cube : q * x * (q * x) * (q * x) ≤ ρ * ρ * ρ = mul-le-mul (mul-le-mul h h u0 ρ0) h u0 (mul_nonneg ρ0 ρ0) in
+        let n = ∣ num F t ∣ in
+        let e : ∣ num F t * (i * i * i) * j ∣ ≡ n * (x * x * x) * j =
+              abs-mul (num F t * (i * i * i)) j ∙ ap₂ (λ (y z : ℝ). y * z) (abs-mul (num F t) (i * i * i) ∙ ap (λ (y : ℝ). n * y) (abs-mul (i * i) i ∙ ap (λ (y : ℝ). y * x) (abs-mul i i))) (abs_of_pos j0) in
+        let x3 : 𝟘 ≤ x * x * x = mul_nonneg (mul_nonneg x0 x0) x0 in
+        let f : n * (x * x * x) ≤ # 2829 / # 1000 * (ρ * ρ * ρ) =
+              by_real （ (let u : 𝟘 ≤ # 2829 / # 1000 * (q * q * q) - n = by_real num_small (reify reals) tt in u) ✕ x3 ， cube ） (reify reals) tt in
+        let ρ3 : 𝟘 ≤ ρ * ρ * ρ = mul_nonneg (mul_nonneg ρ0 ρ0) ρ0 in
+        -- 2.829 / w ≤ 2.85 w
+        let g : # 2829 / # 1000 * j ≤ # 285 / # 100 * F.w t =
+              by_real （ (let u : 𝟘 ≤ F.w t * F.w t - # 993115 / # 1000000 = by_real w_low (reify reals) tt in u) ✕ le_of_lt j0 ， ap (λ (y : ℝ). F.w t * y) wj ， j0 ） (reify reals) tt in
+        by_real （ e ， (let u : 𝟘 ≤ # 2829 / # 1000 * (ρ * ρ * ρ) - n * (x * x * x) = by_real f (reify reals) tt in u) ✕ le_of_lt j0 ， ρ3 ✕ (let u : 𝟘 ≤ # 285 / # 100 * F.w t - # 2829 / # 1000 * j = by_real g (reify reals) tt in u) ） (reify reals) tt
+
+  pub d_reach : (T : ℝ) {t : ℝ} → A ≤ t → t ≤ B → HasDerivAt (reach F T) (a * - (num F t * ((F.μ t) ⁻¹ * (F.μ t) ⁻¹ * (F.μ t) ⁻¹) * (F.w t) ⁻¹) / # 2 * ((T - F.Λ t) * (T - F.Λ t))) t
+  unfolding reach
+  d_reach T {t} p r =
+      let dD : HasDerivAt (λ (x : ℝ). T - F.Λ x) (- F.w t) t = HasDerivAt.const-sub T (F.dΛ p r) in
+      let e : slope F t ≡ F.h t * (F.μ t) ⁻¹ = unfold slope in refl in
+      HasDerivAt.congr_deriv
+        (HasDerivAt.add (HasDerivAt.add (F.dL p r) (HasDerivAt.const-mul a (HasDerivAt.mul (d_slope F p r) dD))) (HasDerivAt.mul (HasDerivAt.div-const (HasDerivAt.const-mul a (d_bend F p r)) (# 2)) (HasDerivAt.mul dD dD)))
+        (by_real (ap (λ (x : ℝ). a * F.w t * x) e) (reify reals) tt)
+
+  pub error : {lo hi : ℝ} → A ≤ lo → hi ≤ B → (ρ : ℝ) → ((t : ℝ) → lo ≤ t → t ≤ hi → q * ∣ (F.μ t) ⁻¹ ∣ ≤ ρ) → (x y : ℝ) → lo ≤ x → x ≤ hi → lo ≤ y → y ≤ hi
+      → ∣ reach F (F.Λ y) x - F.L y ∣ ≤ a * (# 285 / # 100 * (ρ * ρ * ρ)) / # 6 * (∣ F.Λ y - F.Λ x ∣ * ∣ F.Λ y - F.Λ x ∣ * ∣ F.Λ y - F.Λ x ∣)
+  error {lo} {hi} lA hB ρ bd x y x0 x1 y0 y1 =
+      let T = F.Λ y in let K = a * (# 285 / # 100 * (ρ * ρ * ρ)) in
+      let D : ℝ → ℝ = λ t. T - F.Λ t in
+      let N : ℝ → ℝ = λ t. num F t * ((F.μ t) ⁻¹ * (F.μ t) ⁻¹ * (F.μ t) ⁻¹) * (F.w t) ⁻¹ in
+      let dD : (t : ℝ) → A ≤ t → t ≤ B → HasDerivAt D (- F.w t) t = λ t p r. HasDerivAt.const-sub T (F.dΛ p r) in
+      let dc : (t : ℝ) → A ≤ t → t ≤ B → HasDerivAt (λ (v : ℝ). D v * D v * D v) (- (# 3 * F.w t * (D t * D t))) t =
+            λ t p r. HasDerivAt.congr_deriv (HasDerivAt.mul (HasDerivAt.mul (dD t p r) (dD t p r)) (dD t p r)) (by_real tt (reify reals) tt) in
+      let H₊ : ℝ → ℝ = λ t. reach F T t + K / # 6 * (D t * D t * D t) in
+      let H₋ : ℝ → ℝ = λ t. - reach F T t + K / # 6 * (D t * D t * D t) in
+      let small : (t : ℝ) → lo ≤ t → t ≤ hi → ∣ a * N t ∣ ≤ F.w t * K = λ t l h.
+            let v = third_small (le_trans lA l) (le_trans h hB) ρ (bd t l h) in
+            by_real （ abs-mul a (N t) ， ap (λ (z : ℝ). z * ∣ N t ∣) (abs_of_nonneg a0) ， a0 ✕ (let u : 𝟘 ≤ F.w t * (# 285 / # 100 * (ρ * ρ * ρ)) - ∣ N t ∣ = by_real v (reify reals) tt in u) ） (reify reals) tt in
+      let sq : (t : ℝ) → 𝟘 ≤ D t * D t = λ t. by_real tt (reify reals) tt in
+      let up : (u v : ℝ) → lo ≤ u → v ≤ hi → u ≤ v → H₊ v ≤ H₊ u = λ u v lu hv l.
+            falls H₊ (λ t. a * - N t / # 2 * (D t * D t) + K / # 6 * - (# 3 * F.w t * (D t * D t))) u v l
+              (λ t p r. let p' = le_trans lA (le_trans lu p) in let r' = le_trans (le_trans r hv) hB in HasDerivAt.add (d_reach T p' r') (HasDerivAt.const-mul (K / # 6) (dc t p' r')))
+              (λ t p r. by_real ((let z : 𝟘 ≤ F.w t * K + a * N t = by_real (small t (le_trans lu p) (le_trans r hv)) (reify reals) tt in z) ✕ sq t) (reify reals) tt) in
+      let down : (u v : ℝ) → lo ≤ u → v ≤ hi → u ≤ v → H₋ v ≤ H₋ u = λ u v lu hv l.
+            falls H₋ (λ t. - (a * - N t / # 2 * (D t * D t)) + K / # 6 * - (# 3 * F.w t * (D t * D t))) u v l
+              (λ t p r. let p' = le_trans lA (le_trans lu p) in let r' = le_trans (le_trans r hv) hB in HasDerivAt.add (HasDerivAt.neg (d_reach T p' r')) (HasDerivAt.const-mul (K / # 6) (dc t p' r')))
+              (λ t p r. by_real ((let z : 𝟘 ≤ F.w t * K - a * N t = by_real (small t (le_trans lu p) (le_trans r hv)) (reify reals) tt in z) ✕ sq t) (reify reals) tt) in
+      let end : reach F T y ≡ F.L y = unfold reach in (by_real tt (reify reals) tt) in
+      let d = ∣ D x ∣ in let c3 : ∣ D x * D x * D x ∣ ≡ d * d * d = abs-mul (D x * D x) (D x) ∙ ap (λ (z : ℝ). z * d) (abs-mul (D x) (D x)) in
+      let ρ0 : 𝟘 ≤ ρ = le_trans (mul_nonneg (le_of_lt q0) (abs_nonneg ((F.μ x) ⁻¹))) (bd x x0 x1) in
+      let K0 : 𝟘 ≤ K = mul_nonneg a0 (mul_nonneg (by_real tt (reify reals) tt) (mul_nonneg (mul_nonneg ρ0 ρ0) ρ0)) in
+      let kd : ∣ K / # 6 * (D x * D x * D x) ∣ ≤ K / # 6 * (d * d * d) =
+            by_real （ abs-mul (K / # 6) (D x * D x * D x) ， ap (λ (z : ℝ). z * ∣ D x * D x * D x ∣) (abs_of_nonneg (let z : 𝟘 ≤ K / # 6 = by_real K0 (reify reals) tt in z)) ， ap (λ (z : ℝ). K / # 6 * z) c3 ） (reify reals) tt in
+      or_elim (le_total x y)
+        (λ l. by_real （ up x y x0 y1 l ， down x y x0 y1 l ， end ， kd ） (reify reals) tt)
+        (λ l. by_real （ up y x y0 x1 l ， down y x y0 x1 l ， end ， kd ） (reify reals) tt)

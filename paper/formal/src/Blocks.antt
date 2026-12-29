@@ -1,0 +1,292 @@
+-- Points that cannot be separated. The relation is closed, does not change under common small increments, and is transitive.
+unfoldable from crossings.Avoid use Bad
+from crossings.Bigstep use Free, bigstep, free_in, go
+from crossings.Everywhere use close_less, close_room, re_bound
+from crossings.Few use bad_countable
+from crossings.Gaps use close_self
+from crossings.Geom use Geom, Pt
+unfoldable from crossings.Geom use Close
+from crossings.Lift use nonzero_times, seg_disc
+from crossings.Pairs use In, Sep, moved_swap, moved_then, parted
+from crossings.Polygon use Car, car_carried, car_one
+from crossings.Reached use Value, value_box, valued
+from crossings.Runner use dodge, push, times_one
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Group.Monoid use mul-one, pow-succ, pow-zero
+from mathlib.Algebra.Order.Archimedean.Basic use exists_pow-lt_of_lt-one
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_of_nonneg, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos, pow-le-one₀, pow-pos
+from mathlib.Analysis.Normed.Field.Basic use norm-div
+from mathlib.Analysis.Normed.Group.Basic use norm-add-le, norm-pos_iff, norm-sub-le, norm-zero, norm_nonneg
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.Normed.Ring.Basic use norm-mul, norm-pow
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use infer_instance, （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use Set, ◌''◌
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_antisymm, le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, Mere, Nat-rec, ap, by_em, max, min, obtain, obtain₂, refl, subst, suppose_not, sym, ℕ, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌∈◌, ◌∙◌, ◌∪◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, field_simp, found, in_field, terms, ◌✕◌, ◌⨾◌
+from std.List use List, [], ◌∷◌
+from std.Path use subst₂
+mod Complex where
+  pub from mathlib.Analysis.Complex.Exponential.Complex use exp
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm_real
+  pub from mathlib.Analysis.SpecialFunctions.Complex.Log.Complex use exp-log, log
+mod Real where
+  pub from mathlib.Analysis.Complex.Exponential.Real use exp, exp-le-exp, exp-le-one_iff, exp-pos, exp-zero
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+mod Set where
+  pub from mathlib.Data.Set.Basic.Set use mem-union_left, mem-union_right
+  pub from mathlib.Data.Set.Countable.Set use Countable
+  pub from mathlib.Data.Set.Operations.Set use mem-image_of_mem
+  pub mod Countable where
+    pub from mathlib.Data.Set.Countable.Set.Countable use image, union
+
+-- body
+mod _ (S : Geom) where
+  -- y and y' cannot be moved to the discs at q and r from all points nearby.
+  abbrev pub Tied : Pt → Pt → Type 0
+  Tied y y' = Sep S S.q S.r y y' → ⊥
+
+  pub sep_open : {q r : S.Pole.carrier} {y y' : Pt} → Sep S q r y y' → ∃ λ (δ : ℝ). 𝟘 < δ × ((z z' : Pt) → Close δ y z → Close δ y' z' → Sep S q r z z')
+  sep_open s =
+      obtain s λ δ h.
+        ∣ (δ, (h.0, λ z z' c c'. obtain (close_room c) λ a ha. obtain (close_room c') λ b hb.
+            ∣ (min a b, (by_real （ ha.0 ， hb.0 ） (reify reals) tt, λ o o' mo mo' co co'.
+                h.1 o o' mo mo' (ha.1 o (close_less (by_real tt (reify reals) tt) co)) (hb.1 o' (close_less (by_real tt (reify reals) tt) co')))) ∣₁)) ∣₁
+
+  pub sep_swap : {q r : S.Pole.carrier} {y y' : Pt} → Sep S q r y y' → Sep S r q y' y
+  sep_swap s = obtain s λ δ h. ∣ (δ, (h.0, λ z z' mz mz' c c' W cW k nk f f'. obtain (moved_swap S (h.1 z' z mz' mz c' c W cW k nk f' f)) λ hs H. obtain₂ H.2 λ a b g.
+        ∣ (hs, (H.0, H.1, ∣ (a, ∣ (b, ((g.0.1, g.0.0), g.1, g.2)) ∣₁) ∣₁)) ∣₁)) ∣₁
+
+  -- The points near f h are the points f (h + b) with b small.
+  near_section : {f : ℂ → Pt} {ε : ℝ} {p : Pt} {h : ℂ} → S.Sec f ε p → ‖ h ‖ < ε → (η : ℝ) → 𝟘 < η
+      → ∃ λ (δ : ℝ). 𝟘 < δ × ((z : Pt) → z ∈ S.Y → Close δ (f h) z → ∃ λ (b : ℂ). ‖ b ‖ < η × f (h + b) ≡ z)
+  near_section {f} {ε} {h = h} F l η η0 =
+      obtain₂ (S.box (f h) (S.inside F l)) λ ε₁ f₁ k. obtain (k.2 (min η (ε - ‖ h ‖)) (by_real （ η0 ， l ） (reify reals) tt)) λ δ g.
+        ∣ (δ, (g.0, λ z mz c. obtain (g.1 z mz c) λ b hb.
+            ∣ (b, (by_real hb.0 (reify reals) tt, S.agree (S.shift h F l) k.1 (by_real hb.0 (reify reals) tt) hb.1 ∙ hb.2)) ∣₁)) ∣₁
+
+  -- Separation does not change under common small increments.
+  pub sep_moves : {q r : S.Pole.carrier} {f g : ℂ → Pt} {ε : ℝ} {p p' : Pt} {h k : ℂ} → S.Sec f ε p → S.Sec g ε p' → # 8 * ‖ h ‖ < ε → # 8 * ‖ k ‖ < ε → Sep S q r (f k) (g k) → Sep S q r (f h) (g h)
+  sep_moves {q} {r} {f} {g} {ε} {h = h} {k} F G lh lk s =
+      let nh = norm_nonneg h in let nk = norm_nonneg k in
+      let ε0 : 𝟘 < ε = by_real （ lh ， nh ） (reify reals) tt in
+      let hε : ‖ h ‖ < ε = by_real （ lh ， nh ） (reify reals) tt in let kε : ‖ k ‖ < ε = by_real （ lk ， nk ） (reify reals) tt in
+      obtain s λ δ₀ sp. obtain (S.close F kε δ₀ sp.0) λ a ha. obtain (S.close G kε δ₀ sp.0) λ b hb.
+        let η = min (min a b) (ε / # 8) / # 2 in
+        let η0 : 𝟘 < η = by_real （ ha.0 ， hb.0 ， ε0 ） (reify reals) tt in
+        obtain (near_section F hε η η0) λ δ₁ n₁. obtain (near_section G hε η η0) λ δ₂ n₂.
+          ∣ (min δ₁ δ₂, (by_real （ n₁.0 ， n₂.0 ） (reify reals) tt, λ z z' mz mz' cz cz' W cW j nj fr fr'.
+              obtain (n₁.1 z mz (close_less (by_real tt (reify reals) tt) cz)) λ u hu. obtain (n₂.1 z' mz' (close_less (by_real tt (reify reals) tt) cz')) λ v hv.
+                obtain (dodge W cW (j + (k - h)) η η0) λ w hw.
+                  obtain S.bound λ c hc.
+                    let nj' : j + (k - h + w) ∈ W → ⊥ = λ m. hw.1 (subst (λ (y : ℂ). y ∈ W) (let q : j + (k - h + w) ≡ j + (k - h) + w = by_ring (reify terms) tt in q) m) in
+                    obtain (bigstep S W cW j (k - h + w) nj nj' c (ε / # 8) hc.0 (by_real ε0 (reify reals) tt)) λ hs H.
+                      let lw : ‖ k - h + w ‖ < # 3 * ε / # 8 = by_real （ norm-add-le (k - h) w ， norm-sub-le k h ， lh ， lk ， hw ， ε0 ） (reify reals) tt in
+                      let go₁ : (l : ℂ → Pt) → S.Sec l ε (l 𝟘) → (u : ℂ) → ‖ u ‖ < η → Car S hs (l (h + u)) (l (k + (u + w))) = λ l L u lu.
+                            let hu' : ‖ h + u ‖ < # 2 * ε / # 8 = by_real （ norm-add-le h u ， lh ， lu ， ε0 ） (reify reals) tt in
+                            subst (λ (y : ℂ). Car S hs (l (h + u)) (l y)) (let q : h + u + (k - h + w) ≡ k + (u + w) = by_ring (reify terms) tt in q)
+                              (H.2 (λ y. l (h + u + y)) (ε - ‖ h + u ‖) (l (h + u)) (S.shift (h + u) L (by_real （ hu' ， ε0 ） (reify reals) tt)) (by_real （ hu' ， lw ， ε0 ） (reify reals) tt)) in
+                      let F0 : S.Sec f ε (f 𝟘) = subst (S.Sec f ε) (sym (S.starts F)) F in let G0 : S.Sec g ε (g 𝟘) = subst (S.Sec g ε) (sym (S.starts G)) G in
+                      let near₂ : (u : ℂ) → ‖ u ‖ < η → ‖ u + w ‖ < # 2 * η = λ u lu. by_real （ norm-add-le u w ， lu ， hw ） (reify reals) tt in
+                      let in₂ : (u : ℂ) → ‖ u ‖ < η → ‖ k + (u + w) ‖ < ε = λ u lu. by_real （ norm-add-le k (u + w) ， near₂ u lu ， lk ， ε0 ） (reify reals) tt in
+                      moved_then S {R = λ o o'. (o ≡ f (k + (u + w))) × (o' ≡ g (k + (v + w)))} fr fr'
+                        ∣ (hs, (H.0, (λ m. nj' (subst (λ (y : ℂ). j + y ∈ W) H.1 m)),
+                            ∣ (f (k + (u + w)), ∣ (g (k + (v + w)), ((refl, refl), subst (λ (y : Pt). Car S hs y (f (k + (u + w)))) hu.1 (go₁ f F0 u hu.0), subst (λ (y : Pt). Car S hs y (g (k + (v + w)))) hv.1 (go₁ g G0 v hv.0))) ∣₁) ∣₁)) ∣₁
+                        (λ j' o o' nj'' fo fo' e. sp.1 o o' (free_in S fo) (free_in S fo')
+                          (subst (Close δ₀ (f k)) (sym e.0) (ha.1 (u + w) (by_real (near₂ u hu.0) (reify reals) tt)))
+                          (subst (Close δ₀ (g k)) (sym e.1) (hb.1 (v + w) (by_real (near₂ v hv.0) (reify reals) tt))) W cW j' nj'' fo fo'))) ∣₁
+
+  -- Along polygons the relation is kept.
+  pub tied_car : (hs : List ℂ) {p q p' q' : Pt} → Car S hs p p' → Car S hs q q' → Tied p q → Tied p' q'
+  tied_car hs =
+      car_carried S Tied (λ p p' mp mp'. obtain₂ (S.box p mp) λ ε₁ f h. obtain₂ (S.box p' mp') λ ε₂ g k.
+        let ε = min ε₁ ε₂ in
+        let ε0 : 𝟘 < ε = by_real （ h.0 ， k.0 ） (reify reals) tt in
+        let F = S.less h.1 (let q : ε ≤ ε₁ = by_real tt (reify reals) tt in q) in let G = S.less k.1 (let q : ε ≤ ε₂ = by_real tt (reify reals) tt in q) in
+        ∣ (ε / # 8, (by_real ε0 (reify reals) tt, ∣ (f, ∣ (g, (S.less F (by_real ε0 (reify reals) tt), S.less G (by_real ε0 (reify reals) tt),
+            λ a b la lb t s. t (sep_moves F G (by_real la (reify reals) tt) (by_real lb (reify reals) tt) s))) ∣₁) ∣₁)) ∣₁) hs
+
+  -- If z and z'' lie in the discs at q and r, then no point is tied to both.
+  no_three : {W : Set ℂ} {k : ℂ} {z z' z'' : Pt} → Set.Countable W → (k ∈ W → ⊥) → Free S W k z' → In S S.q 𝟙 z → In S S.r 𝟙 z'' → Tied z z' → Tied z' z'' → ⊥
+  no_three {W} {k} {z} {z'} {z''} cW nk f i i'' t t' =
+      obtain (S.third S.q) λ Q nQ. obtain (S.third' S.r) λ Q' nQ'.
+        obtain (parted S S.q S.r S.q Q nQ.0 nQ.1) λ K hK. obtain (parted S S.r S.q S.r Q' nQ'.0 nQ'.1) λ K' hK'.
+          obtain S.deeper λ d hd. obtain S.bound λ c hc.
+            let A = - (d * S.s S.q).re in let B = - (d * S.s S.r).re in
+            let A0 : 𝟘 < A = by_real hd.0 (reify reals) tt in let B0 : 𝟘 < B = by_real hd.1 (reify reals) tt in
+            let u = (K + c) / A in let v = (K' + c) / B in
+            let u0 : 𝟘 < u = div-pos (by_real （ hK.0 ， hc.0 ） (reify reals) tt) A0 in let v0 : 𝟘 < v = div-pos (by_real （ hK'.0 ， hc.0 ） (reify reals) tt) B0 in
+            let ua : u * A ≡ K + c = field_simp (in_field ℝ ⨾ ne_of_gt A0) (reify terms) found tt in
+            let vb : v * B ≡ K' + c = field_simp (in_field ℝ ⨾ ne_of_gt B0) (reify terms) found tt in
+            obtain (dodge W cW (k + ↑ℂ (u + v) * d) 𝟙 (by_real tt (reify reals) tt)) λ w hw.
+              let h = ↑ℂ (u + v) * d + w in
+              obtain (bigstep S W cW k h nk (λ m. hw.1 (subst (λ (y : ℂ). y ∈ W) (let o = ↑ℂ (u + v) * d in let q : k + (o + w) ≡ k + o + w = by_ring (reify terms) tt in q) m)) c 𝟙 hc.0 (by_real tt (reify reals) tt)) λ hs H.
+                let small : (s : ℂ) (L : ℝ) → ‖ s ‖ ≤ c → (u + v) * (d * s).re + c + L ≤ 𝟘 → (h * s).re - (𝟘 {α = ℂ}).re + L ≤ 𝟘 = λ s L sc j.
+                      by_real （ pull (u + v) d w s ， re_bound w s c sc ， (let i : 𝟘 < 𝟙 - ‖ w ‖ = by_real hw.0 (reify reals) tt in i) ✕ hc.0 ， j ， (let i : (𝟘 {α = ℂ}).re ≡ 𝟘 = refl in i) ） (reify reals) tt in
+                let into : (P : S.Pole.carrier) (L : ℝ) (y : Pt) → 𝟘 ≤ L → In S P 𝟙 y → (u + v) * (d * S.s P).re + c + L ≤ 𝟘 → ∃ λ (y' : Pt). In S P (Real.exp (- L)) y' × Car S hs y y' = λ P L y L0 i j.
+                      obtain i λ x g.
+                        let e : ‖ x * Complex.exp 𝟘 ‖ < Real.exp (- 𝟘) = subst₂ (λ (a : ℂ) (b : ℝ). ‖ a ‖ < b) (sym (times_one x)) (sym (ap Real.exp (let q : - 𝟘 {α = ℝ} ≡ 𝟘 = by_real tt (reify reals) tt in q) ∙ Real.exp-zero)) g.1 in
+                        let l = push x 𝟘 (h * S.s P) 𝟘 L e (small (S.s P) L (hc.1 P) j) in
+                        let l1 : ‖ x * Complex.exp (h * S.s P) ‖ < 𝟙 = by_real （ l ， Real.exp-le-one_iff.1 (let q : - L ≤ 𝟘 = by_real L0 (reify reals) tt in q) ） (reify reals) tt in
+                        ∣ (S.Ψ P (x * Complex.exp (h * S.s P)), (∣ (x * Complex.exp (h * S.s P), (nonzero_times S x (h * S.s P) g.0, l, refl)) ∣₁,
+                            subst (λ (o : Pt). Car S hs o (S.Ψ P (x * Complex.exp (h * S.s P)))) g.2 (H.3 (S.Ψ P) (S.s P) x (S.disc P) (hc.1 P) g.0 g.1 l1))) ∣₁ in
+                obtain (into S.q K z hK.0 i (by_real （ ua ， v0 ✕ A0 ） (reify reals) tt)) λ o ho.
+                  obtain (into S.r K' z'' hK'.0 i'' (by_real （ vb ， u0 ✕ B0 ） (reify reals) tt)) λ o'' ho''.
+                    obtain (go S hs H.0 f) λ o' ho'.
+                      let t₁ = tied_car hs ho.1 ho'.0 t in let t₂ = tied_car hs ho'.0 ho''.1 t' in
+                      let mo' = free_in S ho'.1 in
+                      by_em (In S S.q 𝟙 o')
+                        (λ a. by_em (In S S.r 𝟙 o')
+                          (λ b. obtain a λ x g. obtain b λ x' g'. S.differ (S.apart S.q S.r x x' g.0 (by_real g.1 (reify reals) tt) g'.0 (by_real g'.1 (reify reals) tt) (g.2 ∙ sym g'.2)).0)
+                          (λ b. t₂ (sep_swap (hK'.1 o'' o' ho''.0 mo' b))))
+                        (λ a. t₁ (hK.1 o o' ho.0 mo' a))
+    where
+      pull : (m : ℝ) (d w s : ℂ) → ((↑ℂ m * d + w) * s).re ≡ m * (d * s).re + (w * s).re
+      pull m d w s = simp complex_simps (by_real tt (reify reals) tt)
+
+  -- The bad values, seen from a point with the value ξ.
+  pub Seen : ℂ → Set ℂ
+  Seen ξ = (λ (v : ℂ). v - ξ) '' Bad S
+
+  pub seen_countable : (ξ : ℂ) → Set.Countable (Seen ξ)
+  unfolding Seen
+  seen_countable ξ = Set.Countable.image (bad_countable S) (λ (v : ℂ). v - ξ)
+
+  pub seen_free : {W : Set ℂ} {p : Pt} {ξ k : ℂ} → Value S p (ξ + k) → ((u : ℂ) → u ∈ Seen ξ → u ∈ W) → Free S W k p
+  unfolding Seen
+  seen_free {ξ = ξ} v l = ∣ (ξ, (v, λ b m. l (b - ξ) (Set.mem-image_of_mem (λ (v : ℂ). v - ξ) m))) ∣₁
+
+  tied_near : {f g : ℂ → Pt} {ε : ℝ} {p p' : Pt} {w : ℂ} → S.Sec f ε p → S.Sec g ε p' → # 8 * ‖ w ‖ < ε → Tied p p' → Tied (f w) (g w)
+  tied_near {ε = ε} {w = w} F G l t s =
+      t (subst₂ (Sep S S.q S.r) (S.starts F) (S.starts G) (sep_moves F G (by_real （ l ， norm_nonneg w ， norm-zero {E = ℂ} ） (reify reals) tt) l s))
+
+  pub tied_trans : {y y' y'' : Pt} → y ∈ S.Y → y' ∈ S.Y → y'' ∈ S.Y → Tied y y' → Tied y' y'' → Tied y y''
+  tied_trans {y} {y'} {y''} m m' m'' t t' s =
+      obtain (valued S y m) λ v V. obtain (valued S y' m') λ v' V'. obtain (valued S y'' m'') λ v'' V''.
+        obtain₂ (S.box y m) λ ε₁ f h₁. obtain₂ (S.box y' m') λ ε₂ g h₂. obtain₂ (S.box y'' m'') λ ε₃ l h₃.
+          let ε = min ε₁ (min ε₂ ε₃) in
+          let ε0 : 𝟘 < ε = by_real （ h₁.0 ， h₂.0 ， h₃.0 ） (reify reals) tt in
+          let F = S.less h₁.1 (let q : ε ≤ ε₁ = by_real tt (reify reals) tt in q) in let G = S.less h₂.1 (let q : ε ≤ ε₂ = by_real tt (reify reals) tt in q) in let L = S.less h₃.1 (let q : ε ≤ ε₃ = by_real tt (reify reals) tt in q) in
+          let z0 : ‖ 𝟘 {α = ℂ} ‖ < ε = by_real （ ε0 ， norm-zero {E = ℂ} ） (reify reals) tt in
+          obtain (sep_open s) λ δ hδ. obtain (S.close F z0 δ hδ.0) λ a ha. obtain (S.close L z0 δ hδ.0) λ b hb.
+            let W = Seen v ∪ (Seen v' ∪ Seen v'') in
+            let cW : Set.Countable W = Set.Countable.union (seen_countable v) (Set.Countable.union (seen_countable v') (seen_countable v'')) in
+            obtain (dodge W cW 𝟘 (min (min a b) (ε / # 8)) (by_real （ ha.0 ， hb.0 ， ε0 ） (reify reals) tt)) λ w hw.
+              let zw : 𝟘 + w ≡ w = by_ring (reify terms) tt in
+              let nw : w ∈ W → ⊥ = λ k. hw.1 (subst (λ (y : ℂ). y ∈ W) (sym zw) k) in
+              let lw : # 8 * ‖ w ‖ < ε = by_real hw.0 (reify reals) tt in
+              let lw' : ‖ w ‖ < ε = by_real （ lw ， norm_nonneg w ） (reify reals) tt in
+              let fy : Free S W w (f w) = seen_free (value_box S F lw' V) (λ u k. Set.mem-union_left _ k) in
+              let fy' : Free S W w (g w) = seen_free (value_box S G lw' V') (λ u k. Set.mem-union_right _ (Set.mem-union_left _ k)) in
+              let fy'' : Free S W w (l w) = seen_free (value_box S L lw' V'') (λ u k. Set.mem-union_right _ (Set.mem-union_right _ k)) in
+              let c₁ : Close δ y (f w) = subst₂ (Close δ) (S.starts F) (ap f zw) (ha.1 w (by_real hw.0 (reify reals) tt)) in
+              let c₂ : Close δ y'' (l w) = subst₂ (Close δ) (S.starts L) (ap l zw) (hb.1 w (by_real hw.0 (reify reals) tt)) in
+              obtain (hδ.1 (f w) (l w) c₁ c₂) λ δ' hδ'.
+                obtain (hδ'.1 (f w) (l w) (free_in S fy) (free_in S fy'') (close_self (f w) hδ'.0) (close_self (l w) hδ'.0) W cW w nw fy fy'') λ hs H. obtain₂ H.2 λ z z'' o.
+                  obtain (go S hs H.0 fy') λ z' o'.
+                    no_three cW H.1 o'.1 o.0.0 o.0.1 (tied_car hs o.1 o'.0 (tied_near F G lw t)) (tied_car hs o'.0 o.2 (tied_near G L lw t'))
+
+  -- A transitive relation that shrinks the coordinate at a pole P by a fixed factor μ would tie points far outside to points deep in the disc.
+  no_shrink : (P : S.Pole.carrier) (T : Pt → Pt → Type 0) → ((y y' y'' : Pt) → y ∈ S.Y → y' ∈ S.Y → y'' ∈ S.Y → T y y' → T y' y'' → T y y'')
+      → (∃ λ (K : ℝ). (x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < Real.exp (- K) → (y : Pt) → y ∈ S.Y → T y (S.Ψ P x) → In S P 𝟙 y)
+      → (μ : ℂ) → 𝟘 < ‖ μ ‖ → ‖ μ ‖ < 𝟙 → ((u : ℂ) → 𝟘 < ‖ u ‖ → ‖ u ‖ < # 2 → T (S.Ψ P u) (S.Ψ P (μ * u))) → ⊥
+  no_shrink P T trans deep μ m0 m1 link =
+      let c₀ = ↑ℂ (# 3 / # 2) in
+      let n₀ : ‖ c₀ ‖ ≡ # 3 / # 2 = Complex.norm_real (# 3 / # 2) ∙ Real.norm-eq-abs (# 3 / # 2) ∙ abs_of_nonneg (by_real tt (reify reals) tt) in
+      let size : (n : ℕ) → 𝟘 < ‖ μ ^ₙ n ‖ × ‖ μ ^ₙ n ‖ ≤ 𝟙 = λ n. subst (λ (r : ℝ). 𝟘 < r × r ≤ 𝟙) (sym (norm-pow μ n)) (pow-pos m0 n, pow-le-one₀ (le_of_lt m0) (le_of_lt m1)) in
+      let prod : (n : ℕ) → ‖ c₀ * μ ^ₙ n ‖ ≡ # 3 / # 2 * ‖ μ ^ₙ n ‖ = λ n. norm-mul c₀ (μ ^ₙ n) ∙ ap (λ (r : ℝ). r * ‖ μ ^ₙ n ‖) n₀ in
+      let pos : (n : ℕ) → 𝟘 < ‖ c₀ * μ ^ₙ n ‖ = λ n. by_real （ prod n ， (size n).0 ） (reify reals) tt in
+      let low : (n : ℕ) → ‖ c₀ * μ ^ₙ n ‖ < # 2 = λ n. by_real （ prod n ， (size n).1 ） (reify reals) tt in
+      let c0 : 𝟘 < ‖ c₀ ‖ = by_real n₀ (reify reals) tt in let c2 : ‖ c₀ ‖ < # 2 = by_real n₀ (reify reals) tt in
+      let D = S.disc P in
+      let step : (n : ℕ) → T (S.Ψ P (c₀ * μ ^ₙ n)) (S.Ψ P (c₀ * μ ^ₙ (n + 1))) = λ n.
+            subst (λ (z : ℂ). T (S.Ψ P (c₀ * μ ^ₙ n)) (S.Ψ P z)) ((let v = μ ^ₙ n in let q : μ * (c₀ * v) ≡ c₀ * (v * μ) = by_ring (reify terms) tt in q) ∙ ap (λ (z : ℂ). c₀ * z) (sym (pow-succ μ n)))
+              (link (c₀ * μ ^ₙ n) (pos n) (low n)) in
+      let chain : (n : ℕ) → T (S.Ψ P (c₀ * μ ^ₙ 0)) (S.Ψ P (c₀ * μ ^ₙ (n + 1))) = λ n.
+            Nat-rec {motive = λ (n : ℕ). T (S.Ψ P (c₀ * μ ^ₙ 0)) (S.Ψ P (c₀ * μ ^ₙ (n + 1)))} (step 0)
+              (λ n t. trans _ _ _ (D.ins _ (pos 0) (low 0)) (D.ins _ (pos (n + 1)) (low (n + 1))) (D.ins _ (pos (n + 1 + 1)) (low (n + 1 + 1))) t (step (n + 1))) n in
+      obtain deep λ K dp. obtain (exists_pow-lt_of_lt-one {x = Real.exp (- K) / # 2} {y = ‖ μ ‖} (by_real (Real.exp-pos (- K)) (reify reals) tt) m1) λ n hn.
+        let l : ‖ c₀ * μ ^ₙ (n + 1) ‖ < Real.exp (- K) =
+              by_real （ prod (n + 1) ， ap (λ (z : ℂ). ‖ z ‖) (pow-succ μ n) ， norm-mul (μ ^ₙ n) μ ， norm-pow μ n ， (let j : 𝟘 ≤ 𝟙 - ‖ μ ‖ = by_real m1 (reify reals) tt in j) ✕ (norm_nonneg (μ ^ₙ n)) ， hn ） (reify reals) tt in
+        obtain (dp (c₀ * μ ^ₙ (n + 1)) (pos (n + 1)) l (S.Ψ P (c₀ * μ ^ₙ 0)) (D.ins _ (pos 0) (low 0)) (chain n)) λ x' h.
+          let e = (S.apart P P x' (c₀ * μ ^ₙ 0) h.0 (by_real h.1 (reify reals) tt) (pos 0) (low 0) h.2).1 in
+          by_real （ h.1 ， ap (λ (z : ℂ). ‖ z ‖) e ， ap (λ (z : ℂ). ‖ c₀ * z ‖) (pow-zero μ) ， ap (λ (z : ℂ). ‖ z ‖) (mul-one c₀) ， n₀ ） (reify reals) tt
+
+  tied_scaled : (P : S.Pole.carrier) (x x' a : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < # 2 → 𝟘 < ‖ x' ‖ → ‖ x' ‖ < # 2 → a ≢ 𝟘 → ‖ x * a ‖ < # 2 → ‖ x' * a ‖ < # 2 → Tied (S.Ψ P x) (S.Ψ P x') → Tied (S.Ψ P (x * a)) (S.Ψ P (x' * a))
+  tied_scaled P x x' a x0 x2 x0' x2' na l l' t =
+      let s = S.s P in
+      let h = Complex.log a / s in
+      let e : Complex.exp (h * s) ≡ a = ap Complex.exp (let o = Complex.log a in let ns = (S.disc P).fast in let q : o / s * s ≡ o = field_simp (in_field ℂ ⨾ ns) (reify terms) found tt in q) ∙ Complex.exp-log na in
+      subst (λ (y : ℂ). Tied (S.Ψ P (x * y)) (S.Ψ P (x' * y))) e
+        (tied_car (h ∷ []) (car_one S (seg_disc S (S.disc P) x h x0 x2 (subst (λ (y : ℂ). ‖ x * y ‖ < # 2) (sym e) l)))
+          (car_one S (seg_disc S (S.disc P) x' h x0' x2' (subst (λ (y : ℂ). ‖ x' * y ‖ < # 2) (sym e) l'))) t)
+
+  deep₁ : (P : S.Pole.carrier) → ∃ λ (K : ℝ). 𝟘 ≤ K × ((x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < Real.exp (- K) → (y : Pt) → y ∈ S.Y → Tied (S.Ψ P x) y → In S P 𝟙 y)
+  deep₁ P = obtain (S.third P) λ Q n. obtain (parted S S.q S.r P Q n.0 n.1) λ K h.
+      ∣ (K, (h.0, λ x x0 xl y my t. suppose_not λ o. t (h.1 (S.Ψ P x) y ∣ (x, (x0, xl, refl)) ∣₁ my o))) ∣₁
+
+  deep₂ : (P : S.Pole.carrier) → ∃ λ (K : ℝ). 𝟘 ≤ K × ((x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < Real.exp (- K) → (y : Pt) → y ∈ S.Y → Tied y (S.Ψ P x) → In S P 𝟙 y)
+  deep₂ P = obtain (S.third' P) λ Q n. obtain (parted S S.r S.q P Q n.0 n.1) λ K h.
+      ∣ (K, (h.0, λ x x0 xl y my t. suppose_not λ o. t (sep_swap (h.1 (S.Ψ P x) y ∣ (x, (x0, xl, refl)) ∣₁ my o)))) ∣₁
+
+  -- Tied points of one disc have coordinates of the same modulus.
+  tied_norm : (P : S.Pole.carrier) (x x' : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < 𝟙 → 𝟘 < ‖ x' ‖ → ‖ x' ‖ < 𝟙 → Tied (S.Ψ P x) (S.Ψ P x') → ‖ x' ‖ ≡ ‖ x ‖
+  tied_norm P x x' x0 x1 x0' x1' t =
+      let nx : x ≢ 𝟘 = norm-pos_iff.0 x0 in let nx' : x' ≢ 𝟘 = norm-pos_iff.0 x0' in
+      let x2 : ‖ x ‖ < # 2 = by_real x1 (reify reals) tt in let x2' : ‖ x' ‖ < # 2 = by_real x1' (reify reals) tt in
+      let quot : (a b : ℂ) → 𝟘 < ‖ a ‖ → 𝟘 < ‖ b ‖ → ‖ a ‖ < ‖ b ‖ → 𝟘 < ‖ a / b ‖ × ‖ a / b ‖ < 𝟙 = λ a b a0 b0 l.
+            let e : ‖ a / b ‖ * ‖ b ‖ ≡ ‖ a ‖ = ap (λ (r : ℝ). r * ‖ b ‖) (norm-div a b) ∙ (let q : ‖ a ‖ / ‖ b ‖ * ‖ b ‖ ≡ ‖ a ‖ = field_simp (in_field ℝ ⨾ ne_of_gt b0) (reify terms) found tt in q) in
+            (norm-pos_iff.1 (λ z. ne_of_gt a0 (sym e ∙ ap (λ (r : ℂ). ‖ r ‖ * ‖ b ‖) z ∙ ap (λ (r : ℝ). r * ‖ b ‖) norm-zero ∙ (let q : 𝟘 * ‖ b ‖ ≡ 𝟘 = by_real tt (reify reals) tt in q))),
+              suppose_not λ n. by_real （ e ， l ， (let j : 𝟘 ≤ ‖ a / b ‖ - 𝟙 = by_real n (reify reals) tt in j) ✕ b0 ） (reify reals) tt) in
+      let part : (u v : ℂ) → 𝟘 < ‖ u ‖ → 𝟘 < ‖ v ‖ → u / v ≢ 𝟘 = λ u v u0 v0 z. norm-pos_iff.0 u0 ((let nv = norm-pos_iff.0 v0 in let q : u ≡ u / v * v = field_simp (in_field ℂ ⨾ nv) (reify terms) found tt in q) ∙ ap (λ (r : ℂ). r * v) z ∙ (let q : 𝟘 * v ≡ 𝟘 = by_ring (reify terms) tt in q)) in
+      le_antisymm
+        (suppose_not λ n.
+          let l : ‖ x ‖ < ‖ x' ‖ = by_real n (reify reals) tt in
+          let m = quot x x' x0 x0' l in
+          no_shrink P (λ a b. Tied b a) (λ y y' y'' my my' my'' p q. tied_trans my'' my' my q p) (obtain (deep₁ P) λ K h. ∣ (K, h.1) ∣₁) (x / x') m.0 m.1 λ u u0 u2.
+            let ea : x * (u / x') ≡ x / x' * u = field_simp (in_field ℂ ⨾ nx') (reify terms) found tt in
+            let eb : x' * (u / x') ≡ u = field_simp (in_field ℂ ⨾ nx') (reify terms) found tt in
+            let la : ‖ x / x' * u ‖ < # 2 = by_real （ norm-mul (x / x') u ， (let j : 𝟘 < 𝟙 - ‖ x / x' ‖ = by_real m.1 (reify reals) tt in j) ✕ u0 ， u2 ） (reify reals) tt in
+            subst₂ (λ (a b : ℂ). Tied (S.Ψ P a) (S.Ψ P b)) ea eb (tied_scaled P x x' (u / x') x0 x2 x0' x2' (part u x' u0 x0') (subst (λ (z : ℂ). ‖ z ‖ < # 2) (sym ea) la) (subst (λ (z : ℂ). ‖ z ‖ < # 2) (sym eb) u2) t))
+        (suppose_not λ n.
+          let l : ‖ x' ‖ < ‖ x ‖ = by_real n (reify reals) tt in
+          let m = quot x' x x0' x0 l in
+          no_shrink P Tied (λ y y' y'' my my' my'' p q. tied_trans my my' my'' p q) (obtain (deep₂ P) λ K h. ∣ (K, h.1) ∣₁) (x' / x) m.0 m.1 λ u u0 u2.
+            let ea : x' * (u / x) ≡ x' / x * u = field_simp (in_field ℂ ⨾ nx) (reify terms) found tt in
+            let eb : x * (u / x) ≡ u = field_simp (in_field ℂ ⨾ nx) (reify terms) found tt in
+            let la : ‖ x' / x * u ‖ < # 2 = by_real （ norm-mul (x' / x) u ， (let j : 𝟘 < 𝟙 - ‖ x' / x ‖ = by_real m.1 (reify reals) tt in j) ✕ u0 ， u2 ） (reify reals) tt in
+            subst₂ (λ (a b : ℂ). Tied (S.Ψ P a) (S.Ψ P b)) eb ea (tied_scaled P x x' (u / x) x0 x2 x0' x2' (part u x u0 x0) (subst (λ (z : ℂ). ‖ z ‖ < # 2) (sym eb) u2) (subst (λ (z : ℂ). ‖ z ‖ < # 2) (sym ea) la) t))
+
+  -- What has to be known of the surface itself: a closed relation that does not change under common small increments, and that relates points near a pole
+  -- only to points with a coordinate of the same modulus, relates every point only to itself.
+  abbrev pub Rigid : Type 1
+  Rigid = (R : Pt → Pt → Type 0) → ((p p' : Pt) → Mere (R p p'))
+      → ((y y' : Pt) → y ∈ S.Y → y' ∈ S.Y → (R y y' → ⊥) → ∃ λ (δ : ℝ). 𝟘 < δ × ((z z' : Pt) → z ∈ S.Y → z' ∈ S.Y → Close δ y z → Close δ y' z' → R z z' → ⊥))
+      → ((f g : ℂ → Pt) (ε : ℝ) (p p' : Pt) (h k : ℂ) → S.Sec f ε p → S.Sec g ε p' → # 8 * ‖ h ‖ < ε → # 8 * ‖ k ‖ < ε → R (f h) (g h) → R (f k) (g k))
+      → ((P : S.Pole.carrier) → ∃ λ (K : ℝ). 𝟘 ≤ K × ((x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < Real.exp (- K) → (y : Pt) → y ∈ S.Y
+          → (R (S.Ψ P x) y → ∃ λ (x' : ℂ). 𝟘 < ‖ x' ‖ × ‖ x' ‖ ≡ ‖ x ‖ × S.Ψ P x' ≡ y) × (R y (S.Ψ P x) → ∃ λ (x' : ℂ). 𝟘 < ‖ x' ‖ × ‖ x' ‖ ≡ ‖ x ‖ × S.Ψ P x' ≡ y)))
+      → (y y' : Pt) → y ∈ S.Y → y' ∈ S.Y → R y y' → y ≡ y'
+
+  -- Different points can be separated.
+  pub separated : Rigid → {y y' : Pt} → y ∈ S.Y → y' ∈ S.Y → (y ≡ y' → ⊥) → Sep S S.q S.r y y'
+  separated rigid {y} {y'} m m' n =
+      suppose_not λ t. n (rigid Tied (λ p p'. infer_instance)
+        (λ y y' _ _ nt. obtain (sep_open (suppose_not nt)) λ δ h. ∣ (δ, (h.0, λ z z' _ _ c c' t'. t' (h.1 z z' c c'))) ∣₁)
+        (λ f g ε p p' h k F G lh lk t s. t (sep_moves F G lh lk s))
+        (λ P. obtain (deep₁ P) λ K₁ h₁. obtain (deep₂ P) λ K₂ h₂.
+          let small : (K : ℝ) → 𝟘 ≤ K → Real.exp (- K) ≤ 𝟙 = λ K k. Real.exp-le-one_iff.1 (by_real k (reify reals) tt) in
+          ∣ (max K₁ K₂, (by_real h₁.0 (reify reals) tt, λ x x0 xl y my.
+              let l₁ : ‖ x ‖ < Real.exp (- K₁) = by_real （ xl ， Real.exp-le-exp.1 (let q : - max K₁ K₂ ≤ - K₁ = by_real tt (reify reals) tt in q) ） (reify reals) tt in
+              let l₂ : ‖ x ‖ < Real.exp (- K₂) = by_real （ xl ， Real.exp-le-exp.1 (let q : - max K₁ K₂ ≤ - K₂ = by_real tt (reify reals) tt in q) ） (reify reals) tt in
+              let x1 : ‖ x ‖ < 𝟙 = by_real （ l₁ ， small K₁ h₁.0 ） (reify reals) tt in
+              ( (λ t. obtain (h₁.1 x x0 l₁ y my t) λ x' g. ∣ (x', (g.0, tied_norm P x x' x0 x1 g.0 g.1 (subst (Tied (S.Ψ P x)) (sym g.2) t), g.2)) ∣₁)
+              , (λ t. obtain (h₂.1 x x0 l₂ y my t) λ x' g. ∣ (x', (g.0, sym (tied_norm P x' x g.0 g.1 x0 x1 (subst (λ (o : Pt). Tied o (S.Ψ P x)) (sym g.2) t)), g.2)) ∣₁)))) ∣₁)
+        y y' m m' t)

@@ -1,0 +1,308 @@
+-- The latitude from the first meridian sum satisfies the equation of the isometric latitude almost exactly.
+from crossings.Endcross use t0, t1, κ
+unfoldable from crossings.Geodesicpair use g
+from crossings.Isolat use V, V0, d_artanh, d_iso, isometric
+from crossings.Meeting use d0
+from crossings.Meridian use Cos₈, Sin₈, U, first_residual, p, p_small, q, res₁, units, δ, ε₁, ε₂
+from crossings.Merisum use D', D'_is, D_small, K_near, K₀, P, c, c1, half_cos, φ
+from crossings.Remainder use change, mean_value
+from crossings.Sineseries use d_sines, sines
+from crossings.Sizes use abs_prod
+from crossings.Spherical use θ
+unfoldable from crossings.Twopoints use b, w
+from crossings.Wgslists use pp
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Group.Semigroup use mul_comm
+from mathlib.Algebra.GroupWithZero.Units.Basic use div-mul_cancel₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_nonneg, abs_of_nonneg, abs_of_pos, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use mul-pos, mul_nonneg
+from mathlib.Algebra.Order.GroupWithZero.Defs use le_of_mul-le-mul_left, mul-le-mul
+from mathlib.Algebra.Order.Ring.Abs use abs-mul, abs-mul-abs_self
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use lt-or-ge
+from mathlib.Order.Defs.PartialOrder use le_of_eq, le_of_lt, le_trans, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, obtain, or_elim, refl, subst, suc, sym, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌⁻¹, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, field_simp, found, in_field, terms, ◌✕◌, ◌⨾◌
+from std.List use List, [], ◌∷◌
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add, sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use id
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use div-const
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cos-le-one, cos-neg, sin, sin-sq-add-cos-sq, sin-zero
+  pub from mathlib.Analysis.Real.Pi.Bounds.Real use pi-gt-three, pi-lt-d4
+  pub from mathlib.Analysis.Real.Sqrt.Real use mul_self_sqrt, sqrt_nonneg
+  pub from mathlib.Analysis.SpecialFunctions.Artanh.Real use artanh, artanh-zero
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use cos-pos_of_mem-Ioo, cos_nonpos_of_pi-div-two-le_of_le, pi-pos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv.Real use HasDerivAt-sin
+mod Set where
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Ioo
+
+-- body
+-- e² = f (2 - f) for f = 1 / 298.257223563
+abbrev pub ecc₂ : ℝ
+ecc₂ = √ ε₂
+
+pub ecc_sq : ecc₂ * ecc₂ ≡ ε₂
+ecc_sq = Real.mul_self_sqrt (by_real tt (reify reals) tt)
+
+pub ecc0 : 𝟘 ≤ ecc₂
+ecc0 = Real.sqrt_nonneg ε₂
+
+pub ecc1 : ecc₂ < 𝟙
+ecc1 =
+    let h : ecc₂ * ecc₂ < 𝟙 = by_real ecc_sq (reify reals) tt in
+    or_elim (lt-or-ge ecc₂ 𝟙) (λ l. l) (λ l. by_real （ h ， mul-le-mul l l (by_real tt (reify reals) tt) ecc0 ） (reify reals) tt)
+
+ε0 : 𝟘 < ε₂
+ε0 = by_real tt (reify reals) tt
+
+ε1 : ε₂ ≤ # 67 / # 10000
+ε1 = by_real tt (reify reals) tt
+
+-- |K - 1| ≤ 0.0068 for the Taylor form
+form_near : (w p b : ℝ) → 𝟘 ≤ w → w ≤ # 12 / # 1000000 → 𝟘 ≤ b → b ≤ # 2 → ∣ p ∣ ≤ # 337 / # 100000 → ∣ Cos₈ w - b * p * Sin₈ w - 𝟙 ∣ ≤ # 68 / # 10000
+form_near w p b w0 w1 b0 b2 hp =
+    let ww0 : 𝟘 ≤ w * w = mul_nonneg w0 w0 in let ww1 : w * w ≤ w = by_real (w0 ✕ (let u : 𝟘 ≤ 𝟙 - w = by_real w1 (reify reals) tt in u)) (reify reals) tt in
+    let w3 : 𝟘 ≤ w * w * w = mul_nonneg ww0 w0 in let w3' : w * w * w ≤ w = by_real （ ww0 ✕ (let u : 𝟘 ≤ 𝟙 - w = by_real w1 (reify reals) tt in u) ， ww1 ） (reify reals) tt in
+    let w4 : 𝟘 ≤ w * w * (w * w) = mul_nonneg ww0 ww0 in let w4' : w * w * (w * w) ≤ w = by_real （ w3 ✕ (let u : 𝟘 ≤ 𝟙 - w = by_real w1 (reify reals) tt in u) ， w3' ） (reify reals) tt in
+    let c₁ : Cos₈ w - 𝟙 ≤ w = by_real （ w0 ， ww1 ， w3 ， w4' ） (reify reals) tt in let c₂ : - w ≤ Cos₈ w - 𝟙 = by_real （ w0 ， ww0 ， w3' ， w4 ） (reify reals) tt in
+    let c : ∣ Cos₈ w - 𝟙 ∣ ≤ # 12 / # 1000000 = by_real （ c₁ ， c₂ ， w1 ） (reify reals) tt in
+    let s₁ : Sin₈ w - 𝟙 ≤ w = by_real （ w0 ， ww1 ， w3 ） (reify reals) tt in let s₂ : - w ≤ Sin₈ w - 𝟙 = by_real （ w0 ， ww0 ， w3' ） (reify reals) tt in
+    let s : ∣ Sin₈ w ∣ ≤ # 100002 / # 100000 = by_real （ s₁ ， s₂ ， w1 ） (reify reals) tt in
+    let bp : ∣ b * p ∣ ≤ # 674 / # 100000 = by_real (abs_prod b p _ _ (le_trans (le_of_eq (abs_of_nonneg b0)) b2) hp) (reify reals) tt in
+    let t : ∣ b * p * Sin₈ w ∣ ≤ # 674 / # 100000 * (# 100002 / # 100000) = abs_prod (b * p) (Sin₈ w) _ _ bp s in
+    by_real （ c ， t ） (reify reals) tt
+
+cube_near : (x y d : ℝ) → ∣ x - 𝟙 ∣ ≤ # 69 / # 10000 → ∣ y - 𝟙 ∣ ≤ # 68 / # 10000 → ∣ x - y ∣ ≤ d → ∣ x * x * x - y * y * y ∣ ≤ # 31 / # 10 * d
+cube_near x y d hx hy h =
+    let u = x * x + x * y + y * y in
+    let x1 : ∣ x ∣ ≤ # 10069 / # 10000 = by_real hx (reify reals) tt in let y1 : ∣ y ∣ ≤ # 10069 / # 10000 = by_real hy (reify reals) tt in
+    let u1 : ∣ u ∣ ≤ # 31 / # 10 = by_real （ abs_prod x x _ _ x1 x1 ， abs_prod x y _ _ x1 y1 ， abs_prod y y _ _ y1 y1 ） (reify reals) tt in
+    let e : x * x * x - y * y * y ≡ u * (x - y) = by_real tt (reify reals) tt in
+    le_trans (le_of_eq (ap ∣◌∣ e)) (abs_prod u (x - y) _ _ u1 h)
+
+-- The residual changes little if K changes little.
+residual_near : (δ x y a d r : ℝ) → 𝟘 ≤ a → a ≤ # 2 → 𝟘 ≤ d → ∣ x - 𝟙 ∣ ≤ # 69 / # 10000 → ∣ y - 𝟙 ∣ ≤ # 68 / # 10000 → ∣ x - y ∣ ≤ d → ∣ ε₁ * (𝟙 + δ - y) - ε₂ * (a / # 2) * (y * y * y) ∣ ≤ r
+    → ∣ ε₁ * (𝟙 + δ - x) - ε₂ * (a / # 2) * (x * x * x) ∣ ≤ r + # 11 / # 10 * d
+residual_near δ x y a d r a0 a2 d0 hx hy h hr =
+    let t : ∣ ε₁ * (x - y) ∣ ≤ 𝟙 * d = abs_prod ε₁ (x - y) _ _ (by_real tt (reify reals) tt) h in
+    let g : ∣ ε₂ * (a / # 2) ∣ ≤ # 67 / # 10000 = by_real （ a0 ， a2 ） (reify reals) tt in
+    let q : ∣ ε₂ * (a / # 2) * (x * x * x - y * y * y) ∣ ≤ # 67 / # 10000 * (# 31 / # 10 * d) = abs_prod _ _ _ _ g (cube_near x y d hx hy h) in
+    by_real （ hr ， t ， q ， d0 ） (reify reals) tt
+
+spread_V : (e d y : ℝ) → d ≡ 𝟙 - e → 𝟙 - e * (𝟙 - y) ≡ d + e * y
+spread_V e d y h = by_real h (reify reals) tt
+
+quotient_form : (e w g κ d : ℝ) → w ≢ 𝟘 → g ≢ 𝟘 → κ ≢ 𝟘 → (e / (w * (g * κ)) * d - (g * g) ⁻¹ * g) * (w * κ * g) ≡ e * d - w * κ
+quotient_form e w g κ d a b c = field_simp (in_field ℝ ⨾ a ⨾ b ⨾ c) (reify terms) found tt
+
+last_step : (x m g : ℝ) → 𝟘 ≤ x → 𝟘 < g → # 986 / # 1000 ≤ m → x * (m * g) ≤ # 2 * (g * g) * (# 72 / # 1000000000000000000000000) → x ≤ # 15 / # 100000000000000000000000 * g
+last_step x m g x0 g0 m1 h =
+    let u : g * (x * m) ≤ g * (# 2 * g * (# 72 / # 1000000000000000000000000)) = by_real h (reify reals) tt in
+    let v : x * m ≤ # 2 * g * (# 72 / # 1000000000000000000000000) = le_of_mul-le-mul_left u g0 in
+    by_real （ v ， x0 ✕ (let w : 𝟘 ≤ m - # 986 / # 1000 = by_real m1 (reify reals) tt in w) ， g0 ） (reify reals) tt
+
+large_quotient : (n q : ℝ) → 𝟘 < q → q ≤ 𝟙 → # 9933 / # 10000 ≤ n → # 9933 / # 10000 ≤ n / q
+large_quotient n q q0 q1 h =
+    let x = n / q in let e : x * q ≡ n = div-mul_cancel₀ n (ne_of_gt q0) in
+    or_elim (lt-or-ge x (# 9933 / # 10000))
+      (λ l. by_real （ e ， h ， (let u : 𝟘 < # 9933 / # 10000 - x = by_real l (reify reals) tt in u) ✕ q0 ， q1 ） (reify reals) tt) (λ l. l)
+
+within : (x p : ℝ) → ∣ x ∣ ≤ 𝟙 → 𝟘 ≤ (𝟙 - x * x) * (p * p)
+within x p h = mul_nonneg (by_real (mul_nonneg (let u : 𝟘 ≤ 𝟙 + x = by_real h (reify reals) tt in u) (let u : 𝟘 ≤ 𝟙 - x = by_real h (reify reals) tt in u)) (reify reals) tt) (by_real tt (reify reals) tt)
+
+below : (x p : ℝ) → (𝟙 - x * x) * (p * p) ≤ p * p
+below x p = by_real ((let u : 𝟘 ≤ x * x = by_real tt (reify reals) tt in u) ✕ (let u : 𝟘 ≤ p * p = by_real tt (reify reals) tt in u)) (reify reals) tt
+
+mod _ {θ : ℝ} (C0 : 𝟘 < Real.cos θ) where
+  abbrev pub C : ℝ
+  C = Real.cos θ
+
+  abbrev pub a : ℝ
+  a = 𝟙 + c θ
+
+  pub a0 : 𝟘 ≤ a
+  a0 = by_real (c1 θ) (reify reals) tt
+
+  pub a2 : a ≤ # 2
+  a2 = by_real (c1 θ) (reify reals) tt
+
+  pub K₀_near : ∣ K₀ θ - 𝟙 ∣ ≤ # 68 / # 10000
+  K₀_near =
+      let x = c θ in let p₀ = P θ in
+      let y : p₀ * p₀ ≤ # 12 / # 1000000 = by_real （ abs-mul-abs_self p₀ ， mul-le-mul (p_small x (c1 θ)) (p_small x (c1 θ)) (abs_nonneg p₀) (let u : 𝟘 {α = ℝ} ≤ # 337 / # 100000 = by_real tt (reify reals) tt in u) ） (reify reals) tt in
+      form_near ((𝟙 - x * x) * (p₀ * p₀)) p₀ (𝟙 - x) (within x p₀ (c1 θ)) (le_trans (below x p₀) y) (by_real (c1 θ) (reify reals) tt) (by_real (c1 θ) (reify reals) tt) (p_small x (c1 θ))
+
+  -- K = cos φ / cos θ
+  abbrev pub K : ℝ
+  K = Real.cos (φ θ) / C
+
+  pub K_is : C * K ≡ Real.cos (φ θ)
+  K_is = mul_comm C K ∙ div-mul_cancel₀ _ (ne_of_gt C0)
+
+  pub K_close : ∣ K - K₀ θ ∣ ≤ a * (# 1 / # 1000000000000000000000000000)
+  K_close =
+      let h = K_near θ (le_of_lt C0) in
+      let e : Real.cos (φ θ) - C * K₀ θ ≡ C * (K - K₀ θ) = by_real K_is (reify reals) tt in
+      le_of_mul-le-mul_left (by_real （ h ， ap ∣◌∣ e ， abs-mul C (K - K₀ θ) ， ap (λ (y : ℝ). y * ∣ K - K₀ θ ∣) (abs_of_pos C0) ） (reify reals) tt) C0
+
+  pub K_near₁ : ∣ K - 𝟙 ∣ ≤ # 69 / # 10000
+  K_near₁ = by_real （ K_close ， K₀_near ， a2 ） (reify reals) tt
+
+  -- the residual of the differential equation for the true K
+  abbrev pub R : ℝ
+  R = ε₁ * (𝟙 + D' θ - K) - ε₂ * (a / # 2) * (K * K * K)
+
+  pub R_small : ∣ R ∣ ≤ a * (# 72 / # 1000000000000000000000000)
+  R_small =
+      let r = a * (# 7 / # 100000000000000000000000) in let d = a * (# 1 / # 1000000000000000000000000000) in
+      let d0 : 𝟘 ≤ d = by_real a0 (reify reals) tt in
+      let h : ∣ res₁ (c θ) (c1 θ) ∣ ≤ r = by_real (first_residual (c θ) (c1 θ)) (reify reals) tt in
+      let k = residual_near (δ (c θ) (c1 θ)) K (K₀ θ) a d r a0 a2 d0 K_near₁ K₀_near K_close h in
+      let e : ε₁ * (𝟙 + D' θ - K) - ε₂ * (a / # 2) * (K * K * K) ≡ ε₁ * (𝟙 + δ (c θ) (c1 θ) - K) - ε₂ * (a / # 2) * (K * K * K) = ap (λ (y : ℝ). ε₁ * (𝟙 + y - K) - ε₂ * (a / # 2) * (K * K * K)) (D'_is θ) in
+      le_trans (le_of_eq (ap ∣◌∣ e)) (le_trans k (by_real a0 (reify reals) tt))
+
+  pub Kpos : # 9931 / # 10000 ≤ K
+  Kpos = by_real K_near₁ (reify reals) tt
+
+  pub cos_pos : 𝟘 < Real.cos (φ θ)
+  cos_pos = subst (λ (y : ℝ). 𝟘 < y) K_is (mul-pos C0 (by_real Kpos (reify reals) tt))
+
+  -- 1 - e² sin² φ
+  abbrev pub Vφ : ℝ
+  Vφ = V ecc0 ecc1 (φ θ)
+
+  CC : C * C ≡ a / # 2
+  CC = by_real (half_cos θ) (reify reals) tt
+
+  pub V_is : Vφ ≡ ε₁ + ε₂ * (a / # 2) * (K * K)
+  V_is =
+      let s = Real.sin (φ θ) in let k = Real.cos (φ θ) in
+      let sc : s * s ≡ 𝟙 - k * k = by_real (Real.sin-sq-add-cos-sq (φ θ)) (reify reals) tt in
+      let kk : k * k ≡ a / # 2 * (K * K) = ap₂ (λ (x y : ℝ). x * y) (sym K_is) (sym K_is) ∙ by_real (ap (λ (x : ℝ). x * (K * K)) CC) (reify reals) tt in
+      ap₂ (λ (x y : ℝ). 𝟙 - x * y) ecc_sq (sc ∙ ap (λ (x : ℝ). 𝟙 - x) kk) ∙ spread_V ε₂ ε₁ (a / # 2 * (K * K)) units ∙ by_real tt (reify reals) tt
+
+  d_φ : HasDerivAt φ (𝟙 + D' θ) θ
+  d_φ = HasDerivAt.add (HasDerivAt.id θ) (HasDerivAt.div-const (d_sines pp 1 θ) U)
+
+  -- the derivative of ψ(φ) - artanh(sin θ)
+  abbrev E : ℝ
+  E = (𝟙 - ecc₂ * ecc₂) / (Vφ * Real.cos (φ θ)) * (𝟙 + D' θ) - (𝟙 - Real.sin θ * Real.sin θ) ⁻¹ * C
+
+  pub d_G : HasDerivAt (λ (x : ℝ). isometric ecc₂ (φ x) - Real.artanh (Real.sin x)) E θ
+  d_G =
+      let s = Real.sin θ in let sc : s * s + C * C ≡ 𝟙 = by_real (Real.sin-sq-add-cos-sq θ) (reify reals) tt in
+      let cc : 𝟘 < C * C = by_real (C0 ✕ C0) (reify reals) tt in
+      let s1 : s < 𝟙 = by_real （ sc ， cc ， (let u : 𝟘 ≤ (s - 𝟙) * (s - 𝟙) = by_real tt (reify reals) tt in u) ） (reify reals) tt in
+      let s0 : - 𝟙 < s = by_real （ sc ， cc ， (let u : 𝟘 ≤ (s + 𝟙) * (s + 𝟙) = by_real tt (reify reals) tt in u) ） (reify reals) tt in
+      HasDerivAt.sub (HasDerivAt.comp θ {h₂ = isometric ecc₂} (d_iso ecc0 ecc1 cos_pos) d_φ) (HasDerivAt.comp θ {h₂ = Real.artanh} (d_artanh s0 s1) (Real.HasDerivAt-sin θ))
+
+  E_is : E * (Vφ * K * C) ≡ R
+  E_is =
+      let s = Real.sin θ in let k = Real.cos (φ θ) in let d = 𝟙 + D' θ in
+      let n : C ≢ 𝟘 = ne_of_gt C0 in let m : K ≢ 𝟘 = ne_of_gt (by_real Kpos (reify reals) tt) in let v : Vφ ≢ 𝟘 = ne_of_gt (V0 ecc0 ecc1 (φ θ)) in
+      let e₁ : 𝟙 - ecc₂ * ecc₂ ≡ ε₁ = ap (λ (x : ℝ). 𝟙 - x) ecc_sq ∙ sym units in
+      let e₂ : 𝟙 - s * s ≡ C * C = by_real (Real.sin-sq-add-cos-sq θ) (reify reals) tt in
+      let w = Vφ in let κ = K in let g = C in
+      let f : (ε₁ / (w * (g * κ)) * d - (g * g) ⁻¹ * g) * (w * κ * g) ≡ ε₁ * d - w * κ = quotient_form ε₁ w g κ d v n m in
+      ap (λ (x : ℝ). x * (w * κ * g)) (ap₂ (λ (x y : ℝ). x / (w * y) * d - (𝟙 - s * s) ⁻¹ * g) e₁ (sym K_is) ∙ ap (λ (x : ℝ). ε₁ / (w * (g * κ)) * d - x ⁻¹ * g) e₂) ∙ f ∙ ap (λ (x : ℝ). ε₁ * d - x * κ) V_is ∙ by_real tt (reify reals) tt
+
+  pub V_low : # 9933 / # 10000 ≤ Vφ
+  V_low =
+      let g : 𝟘 ≤ ε₂ * (a / # 2) * (K * K) = mul_nonneg (mul_nonneg (le_of_lt ε0) (by_real a0 (reify reals) tt)) (by_real tt (reify reals) tt) in
+      let e : # 9933 / # 10000 ≤ ε₁ = by_real tt (reify reals) tt in
+      by_real （ V_is ， g ， e ） (reify reals) tt
+
+  pub E_small : ∣ E ∣ ≤ # 15 / # 100000000000000000000000 * C
+  E_small =
+      let v = Vφ in let κ = K in let m = v * κ in
+      let m1 : # 986 / # 1000 ≤ m = by_real (mul-le-mul V_low Kpos (by_real tt (reify reals) tt) (le_trans (by_real tt (reify reals) tt) V_low)) (reify reals) tt in
+      let mC : 𝟘 < m * C = mul-pos (by_real m1 (reify reals) tt) C0 in
+      let h : ∣ E ∣ * (m * C) ≡ ∣ R ∣ = ap (λ (x : ℝ). ∣ E ∣ * x) (sym (abs_of_pos mC)) ∙ sym (abs-mul E (m * C)) ∙ ap ∣◌∣ E_is in
+      let r : ∣ R ∣ ≤ # 2 * (C * C) * (# 72 / # 1000000000000000000000000) = le_trans R_small (le_of_eq (by_real CC (reify reals) tt)) in
+      last_step ∣ E ∣ m C (abs_nonneg E) C0 m1 (le_trans (le_of_eq h) r)
+
+-- The difference of the isometric latitudes is at most 1.5 · 10⁻²² |sin θ|.
+cos_between : (θ t : ℝ) → - (π / # 2) < θ → θ < π / # 2 → 𝟘 ≤ t → t ≤ 𝟙 → 𝟘 < Real.cos (t * θ)
+cos_between θ t l r t0 t1 =
+    let u : 𝟘 ≤ 𝟙 - t = by_real t1 (reify reals) tt in let h = Real.pi-pos in
+    Real.cos-pos_of_mem-Ioo (Set.mem-Ioo.1
+      (by_real （ t0 ✕ (let v : 𝟘 < θ + π / # 2 = by_real l (reify reals) tt in v) ， u ✕ h ， l ， h ， t1 ） (reify reals) tt,
+       by_real （ t0 ✕ (let v : 𝟘 < π / # 2 - θ = by_real r (reify reals) tt in v) ， u ✕ h ， r ， h ， t1 ） (reify reals) tt))
+
+sines_zero : (l : List ℕ) (k : ℕ) → sines l k 𝟘 ≡ 𝟘
+unfolding sines
+sines_zero [] k = refl
+sines_zero (n ∷ l) k = by_real （ ap Real.sin (let e : # 2 * #◌ k * 𝟘 ≡ 𝟘 = by_real tt (reify reals) tt in e) ∙ Real.sin-zero ， sines_zero l (suc k) ） (reify reals) tt
+
+abbrev pub Half : ℝ → Type 0
+Half x = - (π / # 2) < x × x < π / # 2
+
+pub cos_half : {x : ℝ} → Half x → 𝟘 < Real.cos x
+cos_half h = Real.cos-pos_of_mem-Ioo (Set.mem-Ioo.1 h)
+
+mod _ {θ : ℝ} (hθ : Half θ) where
+  abbrev C1 : 𝟘 < Real.cos θ
+  C1 = cos_half hθ
+
+  -- φ lies between the poles
+  pub φ_half : Half (φ θ)
+  φ_half =
+      let d = D_small θ in let c = cos_pos C1 in let p = Real.pi-gt-three in
+      (or_elim (lt-or-ge (- (π / # 2)) (φ θ)) (λ l. l)
+          (λ l. let k = Real.cos_nonpos_of_pi-div-two-le_of_le {x = - φ θ} (by_real l (reify reals) tt) (by_real （ d ， hθ.0 ， p ） (reify reals) tt) in by_real （ k ， c ， Real.cos-neg (φ θ) ） (reify reals) tt),
+       or_elim (lt-or-ge (φ θ) (π / # 2)) (λ l. l)
+          (λ l. let k = Real.cos_nonpos_of_pi-div-two-le_of_le {x = φ θ} l (by_real （ d ， hθ.1 ， p ） (reify reals) tt) in by_real （ k ， c ） (reify reals) tt))
+
+  -- |ψ(φ) - artanh(sin θ)| ≤ 2.4 · 10⁻²²
+  pub iso_close : ∣ isometric ecc₂ (φ θ) - Real.artanh (Real.sin θ) ∣ ≤ # 24 / # 100000000000000000000000
+  iso_close =
+      let g : ℝ → ℝ = λ x. isometric ecc₂ (φ x) - Real.artanh (Real.sin x) in let B = # 15 / # 100000000000000000000000 in
+      let at : (t : ℝ) → 𝟘 + t * θ ≡ t * θ = λ t. by_real tt (reify reals) tt in
+      let cp : (t : ℝ) → 𝟘 ≤ t → t ≤ 𝟙 → 𝟘 < Real.cos (𝟘 + t * θ) = λ t p r. subst (λ (x : ℝ). 𝟘 < Real.cos x) (sym (at t)) (cos_between θ t hθ.0 hθ.1 p r) in
+      -- the derivative does not depend on the proof that the cosine is positive
+      let g' : ℝ → ℝ = λ x. (𝟙 - ecc₂ * ecc₂) / (V ecc0 ecc1 (φ x) * Real.cos (φ x)) * (𝟙 + D' x) - (𝟙 - Real.sin x * Real.sin x) ⁻¹ * Real.cos x in
+      let c = change g g' 𝟘 θ B (λ t p r. d_G (cp t p r))
+            (λ t p r. by_real （ E_small (cp t p r) ， Real.cos-le-one (𝟘 + t * θ) ） (reify reals) tt) in
+      let φ₀ : φ 𝟘 ≡ 𝟘 = ap (λ (x : ℝ). 𝟘 + x / U) (sines_zero pp 1) ∙ by_real tt (reify reals) tt in
+      let zero : g 𝟘 ≡ 𝟘 =
+            let a : isometric ecc₂ (φ 𝟘) ≡ 𝟘 =
+                  ap (isometric ecc₂) φ₀ ∙ (unfold isometric in (ap (λ (x : ℝ). Real.artanh x - ecc₂ * Real.artanh (ecc₂ * x)) Real.sin-zero ∙ ap (λ (x : ℝ). Real.artanh 𝟘 - ecc₂ * Real.artanh x) (let e : ecc₂ * 𝟘 ≡ 𝟘 = by_real tt (reify reals) tt in e) ∙ by_real Real.artanh-zero (reify reals) tt)) in
+            by_real （ a ， ap Real.artanh Real.sin-zero ∙ Real.artanh-zero ） (reify reals) tt in
+      let e : g (𝟘 + θ) ≡ g θ = ap g (by_real tt (reify reals) tt) in
+      let t : ∣ θ ∣ ≤ # 1571 / # 1000 = by_real （ hθ.0 ， hθ.1 ， Real.pi-lt-d4 ） (reify reals) tt in
+      let k : ∣ g θ ∣ ≤ B * ∣ θ ∣ = by_real （ c ， e ， zero ） (reify reals) tt in
+      by_real （ k ， t ） (reify reals) tt
+
+  -- The true latitude φ' for the conformal latitude θ
+  pub latitude_close : {φ' : ℝ} → Half φ' → isometric ecc₂ φ' ≡ Real.artanh (Real.sin θ) → ∣ φ' - φ θ ∣ ≤ # 25 / # 100000000000000000000000
+  latitude_close {φ'} h e =
+      let ψ = isometric ecc₂ in let x = φ θ in let hx = φ_half in
+      let d : ∣ ψ x - ψ φ' ∣ ≤ # 24 / # 100000000000000000000000 = by_real （ iso_close ， e ） (reify reals) tt in
+      let k : 𝟙 - ecc₂ * ecc₂ ≡ ε₁ = ap (λ (y : ℝ). 𝟙 - y) ecc_sq ∙ sym units in
+      -- dψ/dφ ≥ 1 - e²
+      let steep : (y z : ℝ) → Half y → Half z → y < z → (z - y) * (# 9933 / # 10000) ≤ ψ z - ψ y = λ y z hy hz l.
+            let cp : (t : ℝ) → y ≤ t → t ≤ z → 𝟘 < Real.cos t = λ t p r. cos_half (by_real （ hy.0 ， p ） (reify reals) tt, by_real （ hz.1 ， r ） (reify reals) tt) in
+            obtain (mean_value ψ (λ t. (𝟙 - ecc₂ * ecc₂) / (V ecc0 ecc1 t * Real.cos t)) y z l (λ t p r. d_iso ecc0 ecc1 (cp t p r))) λ t m.
+              let c0 = cp t (le_of_lt m.0.0) (le_of_lt m.0.1) in let v0 = V0 ecc0 ecc1 t in
+              let g : # 9933 / # 10000 ≤ (𝟙 - ecc₂ * ecc₂) / (V ecc0 ecc1 t * Real.cos t) =
+                    let v1 : V ecc0 ecc1 t ≤ 𝟙 = by_real ((let u : 𝟘 ≤ ecc₂ * ecc₂ = by_real tt (reify reals) tt in u) ✕ (let u : 𝟘 ≤ Real.sin t * Real.sin t = by_real tt (reify reals) tt in u)) (reify reals) tt in
+                    let q : V ecc0 ecc1 t * Real.cos t ≤ 𝟙 = by_real (mul-le-mul v1 (Real.cos-le-one t) (le_of_lt c0) (by_real tt (reify reals) tt)) (reify reals) tt in
+                    let q0 : 𝟘 < V ecc0 ecc1 t * Real.cos t = mul-pos v0 c0 in
+                    large_quotient (𝟙 - ecc₂ * ecc₂) (V ecc0 ecc1 t * Real.cos t) q0 q (by_real k (reify reals) tt) in
+              by_real （ m.1 ， (let u : 𝟘 < z - y = by_real l (reify reals) tt in u) ✕ (let u : 𝟘 ≤ (𝟙 - ecc₂ * ecc₂) / (V ecc0 ecc1 t * Real.cos t) - # 9933 / # 10000 = by_real g (reify reals) tt in u) ） (reify reals) tt in
+      or_elim (lt-or-ge φ' x)
+        (λ l. by_real （ steep φ' x h hx l ， d ， l ） (reify reals) tt)
+        (λ l. or_elim (lt-or-ge x φ')
+          (λ m. by_real （ steep x φ' hx h m ， d ， m ） (reify reals) tt)
+          (λ m. by_real （ l ， m ） (reify reals) tt))

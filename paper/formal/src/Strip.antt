@@ -1,0 +1,460 @@
+-- The geodesic over the complex longitude ω of the auxiliary sphere, tan ω = sin α₀ tan σ.
+--
+-- k = cot α₀, and E = e² < 1 is the squared eccentricity, negative for f < 0.
+-- In this coordinate cos² β = 1/R, the longitude has the rate w, and dψ/dΛ = k c with c = cos σ.
+from crossings.Root use root, slit_nonzero, root_sq, root_pos, root_differentiable, root_conj
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Group.DivInvMonoid use div-eq-mul-inv
+from mathlib.Algebra.Group.Hom.Defs use map-add, map-mul, map-one, map-sub
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero
+from mathlib.Algebra.GroupWithZero.Units.Basic use div-eq-zero_iff, div-mul_cancel₀
+from mathlib.Algebra.GroupWithZero.Units.Lemmas use map-div₀
+from mathlib.Algebra.Order.Field.Basic use div-lt-one
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div_nonneg, mul_nonneg, pow-le-pow_left₀
+from mathlib.Algebra.Order.Ring.Abs use sq-abs
+from mathlib.Algebra.Ring.Basic use neg-div
+from mathlib.Algebra.Star.Basic use conj
+from mathlib.Analysis.Calculus.FDeriv.Defs use DifferentiableAt
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Complex.Basic.Complex use ext as Complex-ext
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use Set
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, by_em, in_ne, in_or, max, or_elim, or_inl, or_inr, out_ne, out_or, refl, subst, suppose_not, sym, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌^ₙ◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌∙◌, ◌∨ᵖ◌, ◌∨₁◌, ◌∪◌, ◌≡◌, ◌≢ᵖ◌, ◌≤◌, ⟦◌⟧, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Search.Analysis use differentiability
+from mathlib.Topology.Defs.Basic use Continuous, IsOpen
+mod Complex where
+  pub from mathlib.Analysis.Complex.Basic.Complex use Continuous-im, Continuous-re, mem-slit_plane_iff, slit_plane
+  pub from mathlib.Analysis.Complex.Trigonometric.Complex use cos, cos-conj, cos-eq, cos-neg, cosh, of_real-cos, of_real-cosh, of_real-sin, of_real-sinh, sin, sin-conj, sin-eq, sin-neg, sinh
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Complex use cos-add-pi, sin-add-pi
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv.Complex use DifferentiableAt-cos
+  pub from mathlib.Basic.Complex.Basic.Complex use I, conj-im, conj-of_real, conj-re, inv-im, inv-re, mul-im, mul-re, neg-im, neg-re, norm_sq, norm_sq_apply, of_real-im
+mod Continuous where
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use mul
+  pub from mathlib.Topology.Continuous.Continuous use comp, const
+mod DifferentiableAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Inv.DifferentiableAt use div
+  pub from mathlib.Analysis.Calculus.FDeriv.Add.DifferentiableAt use const-sub
+  pub from mathlib.Analysis.Calculus.FDeriv.Comp.DifferentiableAt use comp
+  pub from mathlib.Analysis.Calculus.FDeriv.Const.DifferentiableAt use const
+mod IsOpen where
+  pub from mathlib.Topology.Basic.IsOpen use union
+  pub from mathlib.Topology.Order.OrderClosed.IsOpen use lt
+  pub from mathlib.Topology.Separation.Hausdorff.IsOpen use ne-fun
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cosh, cosh-pos, cosh-sq, sin, sin-neg, sin-sq-add-cos-sq, sinh, sinh-neg, sinh-zero
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use sin-add-pi, sin-pos_of_pos_of_lt-pi
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real.Continuous use sin as Continuous-sin, sinh as Continuous-sinh
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp.Real use cosh-le-cosh, sinh-pos_iff, sinh_nonneg_iff
+mod Set where
+  pub from mathlib.Data.Set.Basic.Set use mem-union
+  pub from mathlib.Data.Set.Defs.Set use ext, of_pred
+  pub from mathlib.Data.Set.Operations.Set use mem-of_pred
+
+-- body
+unfoldable pub R : ℝ → ℂ → ℂ
+R k v = 𝟙 + ↑ℂ (k * k) * (Complex.sin v * Complex.sin v)
+
+unfoldable pub w : ℝ → ℝ → ℂ → ℂ
+w k E v = root (𝟙 - ↑ℂ E / R k v)
+
+unfoldable pub c : ℝ → ℂ → ℂ
+c k v = Complex.cos v / root (R k v)
+
+-- The plane without the rays on which R is real and at most max(E, 0).
+unfoldable pub Dom : ℝ → ℝ → Set ℂ
+Dom k E = Set.of_pred λ (v : ℂ). (Real.sin v.re ≢ᵖ 𝟘) ∨ᵖ (k * k * (Real.sinh v.im * Real.sinh v.im) <ᵖ 𝟙 - max E 𝟘)
+
+casts : (v : ℂ) →
+    (Complex.sin (↑ℂ v.re) ≡ ↑ℂ (Real.sin v.re) × Complex.cos (↑ℂ v.re) ≡ ↑ℂ (Real.cos v.re))
+      × (Complex.sinh (↑ℂ v.im) ≡ ↑ℂ (Real.sinh v.im) × Complex.cosh (↑ℂ v.im) ≡ ↑ℂ (Real.cosh v.im))
+casts v =
+    ((sym (Complex.of_real-sin v.re), sym (Complex.of_real-cos v.re)),
+    (sym (Complex.of_real-sinh v.im), sym (Complex.of_real-cosh v.im)))
+
+sin_split : (v : ℂ) → Complex.sin v
+    ≡ ↑ℂ (Real.sin v.re) * ↑ℂ (Real.cosh v.im) + ↑ℂ (Real.cos v.re) * ↑ℂ (Real.sinh v.im) * Complex.I
+sin_split v =
+    let e = casts v in
+    Complex.sin-eq v
+      ∙ ap₂ (λ (x y : ℂ). x + y * Complex.I) (ap₂ (λ (x y : ℂ). x * y) e.0.0 e.1.1) (ap₂ (λ (x y : ℂ). x * y) e.0.1 e.1.0)
+
+cos_split : (v : ℂ) → Complex.cos v
+    ≡ ↑ℂ (Real.cos v.re) * ↑ℂ (Real.cosh v.im) - ↑ℂ (Real.sin v.re) * ↑ℂ (Real.sinh v.im) * Complex.I
+cos_split v =
+    let e = casts v in
+    Complex.cos-eq v
+      ∙ ap₂ (λ (x y : ℂ). x - y * Complex.I) (ap₂ (λ (x y : ℂ). x * y) e.0.1 e.1.1) (ap₂ (λ (x y : ℂ). x * y) e.0.0 e.1.0)
+
+plus_re : (a b p q : ℝ) → (↑ℂ a * ↑ℂ p + ↑ℂ b * ↑ℂ q * Complex.I).re ≡ a * p
+plus_re a b p q = simp complex_simps (by_real tt (reify reals) tt)
+
+plus_im : (a b p q : ℝ) → (↑ℂ a * ↑ℂ p + ↑ℂ b * ↑ℂ q * Complex.I).im ≡ b * q
+plus_im a b p q = simp complex_simps (by_real tt (reify reals) tt)
+
+minus_re : (a b p q : ℝ) → (↑ℂ a * ↑ℂ p - ↑ℂ b * ↑ℂ q * Complex.I).re ≡ a * p
+minus_re a b p q = simp complex_simps (by_real tt (reify reals) tt)
+
+minus_im : (a b p q : ℝ) → (↑ℂ a * ↑ℂ p - ↑ℂ b * ↑ℂ q * Complex.I).im ≡ - (b * q)
+minus_im a b p q = simp complex_simps (by_real tt (reify reals) tt)
+
+pub sin_re : (v : ℂ) → (Complex.sin v).re ≡ Real.sin v.re * Real.cosh v.im
+sin_re v = ap (λ (x : ℂ). x.re) (sin_split v) ∙ plus_re _ _ _ _
+
+pub sin_im : (v : ℂ) → (Complex.sin v).im ≡ Real.cos v.re * Real.sinh v.im
+sin_im v = ap (λ (x : ℂ). x.im) (sin_split v) ∙ plus_im _ _ _ _
+
+pub cos_re : (v : ℂ) → (Complex.cos v).re ≡ Real.cos v.re * Real.cosh v.im
+cos_re v = ap (λ (x : ℂ). x.re) (cos_split v) ∙ minus_re _ _ _ _
+
+pub cos_im : (v : ℂ) → (Complex.cos v).im ≡ - (Real.sin v.re * Real.sinh v.im)
+cos_im v = ap (λ (x : ℂ). x.im) (cos_split v) ∙ minus_im _ _ _ _
+
+pub R_re : (k : ℝ) (v : ℂ) → (R k v).re
+    ≡ 𝟙 + k * k * ((Real.sin v.re * Real.cosh v.im) ^ₙ 2 - (Real.cos v.re * Real.sinh v.im) ^ₙ 2)
+unfolding R
+R_re k v =
+    let e : (𝟙 + ↑ℂ (k * k) * (Complex.sin v * Complex.sin v)).re
+              ≡ 𝟙 + k * k * ((Complex.sin v).re ^ₙ 2 - (Complex.sin v).im ^ₙ 2) =
+          simp complex_simps (by_real tt (reify reals) tt) in
+    e ∙ rw (sin_re v, sin_im v) refl
+
+pub R_im : (k : ℝ) (v : ℂ) → (R k v).im
+    ≡ # 2 * (k * k) * (Real.sin v.re * Real.cosh v.im) * (Real.cos v.re * Real.sinh v.im)
+unfolding R
+R_im k v =
+    let e : (𝟙 + ↑ℂ (k * k) * (Complex.sin v * Complex.sin v)).im
+              ≡ # 2 * (k * k) * (Complex.sin v).re * (Complex.sin v).im =
+          simp complex_simps (by_real tt (reify reals) tt) in
+    e ∙ rw (sin_re v, sin_im v) refl
+
+pub inv_parts : (z : ℂ) → (z ⁻¹).re ≡ z.re / (z.re ^ₙ 2 + z.im ^ₙ 2) × (z ⁻¹).im ≡ - z.im / (z.re ^ₙ 2 + z.im ^ₙ 2)
+inv_parts z =
+    let n : ⟦ Complex.norm_sq ⟧ z ≡ z.re ^ₙ 2 + z.im ^ₙ 2 = Complex.norm_sq_apply z ∙ by_real tt (reify reals) tt in
+    (Complex.inv-re z ∙ ap (λ (x : ℝ). z.re / x) n, Complex.inv-im z ∙ ap (λ (x : ℝ). - z.im / x) n)
+
+pub norm_pos : (z : ℂ) → z ≢ 𝟘 → 𝟘 < z.re ^ₙ 2 + z.im ^ₙ 2
+norm_pos z n = suppose_not λ m.
+    n (Complex-ext (by_real （ m ， square z.re ， square z.im ） (reify reals) tt)
+      (by_real （ m ， square z.re ， square z.im ） (reify reals) tt))
+
+one_minus : (E : ℝ) (u : ℂ) → (𝟙 - ↑ℂ E * u).re ≡ 𝟙 - E * u.re × (𝟙 - ↑ℂ E * u).im ≡ - (E * u.im)
+one_minus E u = (simp complex_simps (by_real tt (reify reals) tt), simp complex_simps (by_real tt (reify reals) tt))
+
+quot_re : (E : ℝ) (z : ℂ) → (𝟙 - ↑ℂ E / z).re ≡ 𝟙 - E * (z.re / (z.re ^ₙ 2 + z.im ^ₙ 2))
+quot_re E z =
+    ap (λ (x : ℂ). (𝟙 - x).re) (div-eq-mul-inv (↑ℂ E) z) ∙ (one_minus E (z ⁻¹)).0
+      ∙ ap (λ (x : ℝ). 𝟙 - E * x) (inv_parts z).0
+
+-- |1 + K (A + i B)²| is at least K q² - 1 for q² ≤ A² + B².
+far : (K A B q e : ℝ) → 𝟘 < K → q ≤ A ^ₙ 2 + B ^ₙ 2 → # 2 * ∣ e ∣ + 𝟙 ≤ K * q
+    → (# 2 * ∣ e ∣) ^ₙ 2 ≤ (𝟙 + K * (A ^ₙ 2 - B ^ₙ 2)) ^ₙ 2 + (# 2 * K * A * B) ^ₙ 2
+far K A B q e K0 h l =
+    let S = K * (A ^ₙ 2 + B ^ₙ 2) - 𝟙 in
+    let h' : 𝟘 ≤ A ^ₙ 2 + B ^ₙ 2 - q = by_real h (reify reals) tt in
+    let a : # 2 * ∣ e ∣ ≤ S = by_real （ l ， K0 ✕ h' ） (reify reals) tt in
+    let e0 : 𝟘 ≤ # 2 * ∣ e ∣ = by_real tt (reify reals) tt in
+    let b : (# 2 * ∣ e ∣) ^ₙ 2 ≤ S ^ₙ 2 = pow-le-pow_left₀ e0 a 2 in
+    let c : (𝟙 + K * (A ^ₙ 2 - B ^ₙ 2)) ^ₙ 2 + (# 2 * K * A * B) ^ₙ 2 ≡ S ^ₙ 2 + # 4 * (K * A ^ₙ 2) =
+          by_ring (reify terms) tt in
+    by_real （ b ， c ， K0 ✕ square A ） (reify reals) tt
+
+half_bound : (E X N : ℝ) → 𝟘 < N → X ^ₙ 2 ≤ N → (# 2 * ∣ E ∣) ^ₙ 2 ≤ N → E * (X / N) ≤ 𝟙 / # 2
+half_bound E X N N0 h l =
+    let l' : 𝟘 ≤ N - # 4 * E ^ₙ 2 = by_real （ l ， sq-abs E ） (reify reals) tt in
+    let h' : 𝟘 ≤ N - X ^ₙ 2 = by_real h (reify reals) tt in
+    let a : E * X ≤ N / # 2 = suppose_not λ n.
+          let p : 𝟘 < E * X - N / # 2 = by_real n (reify reals) tt in
+          let q : 𝟘 < E * X + N / # 2 = by_real （ p ， N0 ） (reify reals) tt in
+          by_real （ p ✕ q ， l' ✕ square X ， h' ✕ N0 ） (reify reals) tt in
+    let t : (E * (X / N)) * N ≡ E * X = field_simp (in_field ℝ ⨾ ne_of_gt N0) (reify terms) found tt in
+    suppose_not λ n.
+      let p : 𝟘 < E * (X / N) - 𝟙 / # 2 = by_real n (reify reals) tt in
+      by_real （ p ✕ N0 ， t ， a ） (reify reals) tt
+
+pub in_dom : {k E : ℝ} {v : ℂ} → v ∈ Dom k E
+    ↔ Real.sin v.re ≢ 𝟘 ∨₁ k * k * (Real.sinh v.im * Real.sinh v.im) < 𝟙 - max E 𝟘
+unfolding Dom
+in_dom {k} {E} {v} =
+    (λ m. or_elim (out_or (Set.mem-of_pred.0 m)) (λ n. or_inl (out_ne n)) or_inr,
+    λ h. Set.mem-of_pred.1 (in_or (or_elim h (λ n. or_inl (in_ne n)) or_inr)))
+
+-- For u r = b - i A with Re r = P > 0 and Im r² = 2 k² A b, the imaginary part of u is negative.
+sign_below : (X Y P S A b K : ℝ) → X * P - Y * S ≡ b → X * S + Y * P ≡ - A → P * S + S * P ≡ # 2 * K * A * b
+    → 𝟘 < P → 𝟘 < A → 𝟘 < K → 𝟘 ≤ Y → ⊥
+sign_below X Y P S A b K e₁ e₂ e₃ P0 A0 K0 Y0 =
+    let P2 : 𝟘 < P * P = by_real (P0 ✕ P0) (reify reals) tt in
+    let N0 : 𝟘 < P * P + S * S = by_real （ P2 ， square S ） (reify reals) tt in
+    let f₁ = ap (λ (t : ℝ). t * (S * P)) e₁ in
+    let f₂ = ap (λ (t : ℝ). t * (P * P)) e₂ in
+    let f₃ = ap (λ (t : ℝ). t * b) e₃ in
+    let g : Y * (P * (P * P + S * S)) ≡ - (A * (P * P)) - K * (A * (b * b)) =
+          by_real （ f₁ ， f₂ ， f₃ ） (reify reals) tt in
+    by_real （ g ， Y0 ✕ (P0 ✕ N0) ， A0 ✕ P2 ， K0 ✕ (A0 ✕ square b) ） (reify reals) tt
+
+cast_times : (E : ℝ) (y : ℂ) → (𝟙 - ↑ℂ E * y).im ≡ - (E * y.im)
+cast_times E y = simp complex_simps (by_real tt (reify reals) tt)
+
+pub minus_quotient : (E : ℝ) (z : ℂ) → (𝟙 - ↑ℂ E / z).im ≡ - (E * (z ⁻¹).im)
+minus_quotient E z =
+    let e : 𝟙 - ↑ℂ E / z ≡ 𝟙 - ↑ℂ E * z ⁻¹ = ap (λ (x : ℂ). 𝟙 - x) (div-eq-mul-inv (↑ℂ E) z) in
+    ap (λ (x : ℂ). x.im) e ∙ cast_times E (z ⁻¹)
+
+mod _ (k E : ℝ) (k0 : 𝟘 < k) (E1 : E < 𝟙) where
+  -- On Dom the function R avoids the real numbers up to max(E, 0).
+  pub away : (v : ℂ) → v ∈ Dom k E → (R k v).im ≢ 𝟘 ∨₁ max E 𝟘 < (R k v).re
+  away v m =
+      let a = Real.sin v.re in
+      let b = Real.cos v.re in
+      let q = Real.sinh v.im in
+      let p = Real.cosh v.im in
+      let ab : a ^ₙ 2 + b ^ₙ 2 ≡ 𝟙 = Real.sin-sq-add-cos-sq v.re in
+      let pq : p ^ₙ 2 ≡ q ^ₙ 2 + 𝟙 = Real.cosh-sq v.im in
+      let p0 : 𝟘 < p = Real.cosh-pos v.im in
+      let kk : 𝟘 < k * k = by_real (k0 ✕ k0) (reify reals) tt in
+      let x2 : a ≢ 𝟘 → 𝟘 < (a * p) ^ₙ 2 = λ n.
+            let a2 : 𝟘 < a ^ₙ 2 = by_real n (reify reals) tt in
+            let p2 : 𝟘 < p ^ₙ 2 = by_real p0 (reify reals) tt in
+            by_real (a2 ✕ p2) (reify reals) tt in
+      by_em (a ≡ 𝟘)
+        (λ a0. or_inr (or_elim (in_dom.0 m) (λ n. absurd (n a0)) λ l.
+          let b2 : b ^ₙ 2 ≡ 𝟙 = by_real （ ab ， a0 ） (reify reals) tt in
+          let e : (R k v).re ≡ 𝟙 - k * k * (q * q) =
+                R_re k v ∙ rw a0 (by_real (ap (λ (x : ℝ). k * k * (q * q) * x) b2) (reify reals) tt) in
+          by_real （ e ， l ） (reify reals) tt))
+        λ a1. by_em (b * q ≡ 𝟘)
+          (λ z. or_inr
+            (by_real （ R_re k v ， kk ✕ x2 a1 ， ap (λ (x : ℝ). k * k * (x * x)) z ， E1 ） (reify reals) tt))
+          λ z. or_inl λ e.
+            let y2 : 𝟘 < (b * q) ^ₙ 2 = by_real z (reify reals) tt in
+            by_real
+              （ kk ✕ (x2 a1 ✕ y2) ， ap (λ (x : ℝ). x * ((a * p) * (b * q))) (sym (R_im k v) ∙ e) ） (reify reals) tt
+
+  pub R_slit : (v : ℂ) → v ∈ Dom k E → R k v ∈ Complex.slit_plane
+  R_slit v m =
+      Complex.mem-slit_plane_iff.1 (or_elim (away v m) (λ n. or_inr n) λ l. or_inl (by_real l (reify reals) tt))
+
+  pub w_slit : (v : ℂ) → v ∈ Dom k E → 𝟙 - ↑ℂ E / R k v ∈ Complex.slit_plane
+  w_slit v m =
+      let z = R k v in
+      let n0 : z ≢ 𝟘 = slit_nonzero z (R_slit v m) in
+      let N = z.re ^ₙ 2 + z.im ^ₙ 2 in
+      let N0 : 𝟘 < N = norm_pos z n0 in
+      let re : (𝟙 - ↑ℂ E / z).re ≡ 𝟙 - E * (z.re / N) =
+            ap (λ (x : ℂ). (𝟙 - x).re) (div-eq-mul-inv (↑ℂ E) z) ∙ (one_minus E (z ⁻¹)).0
+              ∙ ap (λ (x : ℝ). 𝟙 - E * x) (inv_parts z).0 in
+      let im : (𝟙 - ↑ℂ E / z).im ≡ - (E * (- z.im / N)) =
+            ap (λ (x : ℂ). (𝟙 - x).im) (div-eq-mul-inv (↑ℂ E) z) ∙ (one_minus E (z ⁻¹)).1
+              ∙ ap (λ (x : ℝ). - (E * x)) (inv_parts z).1 in
+      Complex.mem-slit_plane_iff.1
+        (by_em (z.im ≡ 𝟘)
+          (λ i0. or_inl
+            (let l : max E 𝟘 < z.re = or_elim (away v m) (λ n. absurd (n i0)) λ l. l in
+            let r0 : 𝟘 < z.re = by_real l (reify reals) tt in
+            let q : E * (z.re / N) ≡ E / z.re =
+                  rw i0 (field_simp (in_field ℝ ⨾ ne_of_gt r0) (reify terms) found tt) in
+            let q' : E / z.re < 𝟙 = (div-lt-one r0).1 (by_real l (reify reals) tt) in
+            by_real （ re ， q ， q' ） (reify reals) tt))
+          λ i1. by_em (E ≡ 𝟘) (λ e. or_inl (by_real （ re ， e ） (reify reals) tt)) λ e. or_inr λ h.
+            let u : E * z.im ≡ 𝟘 =
+                  let g : - (E * (- z.im / N)) ≡ (E * z.im) / N = by_field (reify terms) tt in
+                  or_elim (div-eq-zero_iff.0 (sym g ∙ sym im ∙ h)) (λ x. x) λ x. absurd (ne_of_gt N0 x) in
+            mul-ne-zero e i1 u)
+
+  R_differentiable : (v : ℂ) → DifferentiableAt ℂ (R k) v
+  unfolding R
+  R_differentiable v = search differentiability
+
+  pub w_differentiable : (v : ℂ) → v ∈ Dom k E → DifferentiableAt ℂ (w k E) v
+  unfolding w
+  w_differentiable v m =
+      DifferentiableAt.comp v {g = root} (root_differentiable _ (w_slit v m))
+        (let q : DifferentiableAt ℂ (λ x. ↑ℂ E / R k x) v =
+              DifferentiableAt.div (DifferentiableAt.const (↑ℂ E)) (R_differentiable v) (slit_nonzero _ (R_slit v m)) in
+        DifferentiableAt.const-sub q 𝟙)
+
+  root_nonzero : (v : ℂ) → v ∈ Dom k E → root (R k v) ≢ 𝟘
+  root_nonzero v m e = by_real （ root_pos _ (R_slit v m) ， ap (λ (x : ℂ). x.re) e ） (reify reals) tt
+
+  pub c_differentiable : (v : ℂ) → v ∈ Dom k E → DifferentiableAt ℂ (c k) v
+  unfolding c
+  c_differentiable v m =
+      DifferentiableAt.div (Complex.DifferentiableAt-cos {x = v})
+        (DifferentiableAt.comp v {g = root} (root_differentiable _ (R_slit v m)) (R_differentiable v)) (root_nonzero v m)
+
+  pub w_pos : (v : ℂ) → v ∈ Dom k E → 𝟘 < (w k E v).re
+  unfolding w
+  w_pos v m = root_pos _ (w_slit v m)
+
+  -- For E ≥ 0 the imaginary part of w is not negative in the quarter strip 0 ≤ Re ω ≤ π/2, Im ω ≥ 0.
+  pub w_im_nonneg : 𝟘 ≤ E → (v : ℂ) → v ∈ Dom k E → 𝟘 ≤ Real.sin v.re → 𝟘 ≤ Real.cos v.re → 𝟘 ≤ v.im → 𝟘 ≤ (w k E v).im
+  unfolding w
+  w_im_nonneg Ep v m s c y =
+      let z = R k v in
+      let n0 = slit_nonzero z (R_slit v m) in
+      let q = root (𝟙 - ↑ℂ E / z) in
+      let p : 𝟘 < q.re = root_pos _ (w_slit v m) in
+      let sq = sym (Complex.mul-im q q) ∙ ap (λ (x : ℂ). x.im) (root_sq _ (slit_nonzero _ (w_slit v m))) in
+      let N = z.re ^ₙ 2 + z.im ^ₙ 2 in
+      let N0 : 𝟘 < N = norm_pos z n0 in
+      let i : (𝟙 - ↑ℂ E / z).im ≡ E * (z.im / N) =
+            minus_quotient E z ∙ ap (λ (x : ℝ). - (E * x)) (inv_parts z).1 ∙ by_field (reify terms) tt in
+      let sh : 𝟘 ≤ Real.sinh v.im = Real.sinh_nonneg_iff.1 y in
+      let zi : 𝟘 ≤ z.im = rw (R_im k v) (by_real ((((k0 ✕ k0) ✕ s) ✕ Real.cosh-pos v.im) ✕ (c ✕ sh)) (reify reals) tt) in
+      let r : 𝟘 ≤ E * (z.im / N) = mul_nonneg Ep (div_nonneg zi (le_of_lt N0)) in
+      suppose_not λ n.
+        let a : 𝟘 < - q.im = by_real n (reify reals) tt in
+        by_real （ sq ， i ， r ， p ✕ a ） (reify reals) tt
+
+  pub c_root : (v : ℂ) → v ∈ Dom k E → c k v * root (R k v) ≡ Complex.cos v
+  unfolding c
+  c_root v m = div-mul_cancel₀ (Complex.cos v) (root_nonzero v m)
+
+  -- Im cos σ is negative over the upper half of the strip 0 < Re ω < π.
+  pub c_below : (v : ℂ) → v ∈ Dom k E → 𝟘 < Real.sin v.re → 𝟘 < v.im → (c k v).im < 𝟘
+  c_below v m a0 y0 = suppose_not λ n.
+      let u = c k v in
+      let r = root (R k v) in
+      let q0 : 𝟘 < Real.sinh v.im = Real.sinh-pos_iff.1 y0 in
+      let e₁ : u.re * r.re - u.im * r.im ≡ Real.cos v.re * Real.cosh v.im =
+            sym (Complex.mul-re u r) ∙ ap (λ (x : ℂ). x.re) (c_root v m) ∙ cos_re v in
+      let e₂ : u.re * r.im + u.im * r.re ≡ - (Real.sin v.re * Real.sinh v.im) =
+            sym (Complex.mul-im u r) ∙ ap (λ (x : ℂ). x.im) (c_root v m) ∙ cos_im v in
+      let e₃ : r.re * r.im + r.im * r.re
+                ≡ # 2 * (k * k) * (Real.sin v.re * Real.cosh v.im) * (Real.cos v.re * Real.sinh v.im) =
+            sym (Complex.mul-im r r) ∙ ap (λ (x : ℂ). x.im) (root_sq _ (slit_nonzero _ (R_slit v m))) ∙ R_im k v in
+      sign_below u.re u.im r.re r.im _ _ (k * k) e₁ e₂ (e₃ ∙ by_ring (reify terms) tt) (root_pos _ (R_slit v m))
+        (by_real (a0 ✕ q0) (reify reals) tt) (by_real (k0 ✕ k0) (reify reals) tt) (by_real n (reify reals) tt)
+
+-- The symmetries: ω → -ω, the conjugate, and ω → ω + π.
+pub R_neg : (k : ℝ) (v : ℂ) → R k (- v) ≡ R k v
+unfolding R
+R_neg k v = ap (λ (x : ℂ). 𝟙 + ↑ℂ (k * k) * (x * x)) (Complex.sin-neg v) ∙ by_ring (reify terms) tt
+
+pub R_shift : (k : ℝ) (v : ℂ) → R k (v + ↑ℂ π) ≡ R k v
+unfolding R
+R_shift k v = ap (λ (x : ℂ). 𝟙 + ↑ℂ (k * k) * (x * x)) (Complex.sin-add-pi v) ∙ by_ring (reify terms) tt
+
+pub R_conj : (k : ℝ) (v : ℂ) → R k (⟦ conj ℂ ⟧ v) ≡ ⟦ conj ℂ ⟧ (R k v)
+unfolding R
+R_conj k v =
+    ap (λ (x : ℂ). 𝟙 + ↑ℂ (k * k) * (x * x)) (Complex.sin-conj v)
+      ∙ sym (map-add (conj ℂ) _ _
+        ∙ ap₂ (λ (x y : ℂ). x + y) (map-one (conj ℂ))
+          (map-mul (conj ℂ) _ _ ∙ ap₂ (λ (x y : ℂ). x * y) (Complex.conj-of_real (k * k)) (map-mul (conj ℂ) _ _)))
+
+pub w_neg : (k E : ℝ) (v : ℂ) → w k E (- v) ≡ w k E v
+unfolding w
+w_neg k E v = ap (λ (x : ℂ). root (𝟙 - ↑ℂ E / x)) (R_neg k v)
+
+pub w_shift : (k E : ℝ) (v : ℂ) → w k E (v + ↑ℂ π) ≡ w k E v
+unfolding w
+w_shift k E v = ap (λ (x : ℂ). root (𝟙 - ↑ℂ E / x)) (R_shift k v)
+
+pub c_neg : (k : ℝ) (v : ℂ) → c k (- v) ≡ c k v
+unfolding c
+c_neg k v = ap₂ (λ (x y : ℂ). x / root y) (Complex.cos-neg v) (R_neg k v)
+
+pub c_shift : (k : ℝ) (v : ℂ) → c k (v + ↑ℂ π) ≡ - c k v
+unfolding c
+c_shift k v = ap₂ (λ (x y : ℂ). x / root y) (Complex.cos-add-pi v) (R_shift k v) ∙ neg-div _ _
+
+mod _ (k E : ℝ) (k0 : 𝟘 < k) (E1 : E < 𝟙) where
+  pub w_conj : (v : ℂ) → v ∈ Dom k E → w k E (⟦ conj ℂ ⟧ v) ≡ ⟦ conj ℂ ⟧ (w k E v)
+  unfolding w
+  w_conj v m =
+      ap (λ (x : ℂ). root (𝟙 - ↑ℂ E / x)) (R_conj k v) ∙ ap root (sym (map-sub (conj ℂ) _ _
+            ∙ ap₂ (λ (x y : ℂ). x - y) (map-one (conj ℂ))
+              (map-div₀ (conj ℂ) _ _ ∙ ap (λ (x : ℂ). x / ⟦ conj ℂ ⟧ (R k v)) (Complex.conj-of_real E))))
+        ∙ root_conj _ (w_slit k E k0 E1 v m)
+
+  pub c_conj : (v : ℂ) → v ∈ Dom k E → c k (⟦ conj ℂ ⟧ v) ≡ ⟦ conj ℂ ⟧ (c k v)
+  unfolding c
+  c_conj v m =
+      ap₂ (λ (x y : ℂ). x / y) (Complex.cos-conj v) (ap root (R_conj k v) ∙ root_conj _ (R_slit k E k0 E1 v m))
+        ∙ sym (map-div₀ (conj ℂ) _ _)
+
+  pub dom_neg : (v : ℂ) → v ∈ Dom k E → - v ∈ Dom k E
+  dom_neg v m =
+      in_dom.1 (rw (Complex.neg-re v, Complex.neg-im v, Real.sin-neg v.re, Real.sinh-neg v.im)
+        (or_elim (in_dom.0 m) (λ n. or_inl λ e. n (by_real e (reify reals) tt)) λ l. or_inr (by_real l (reify reals) tt)))
+
+  pub dom_conj : (v : ℂ) → v ∈ Dom k E → ⟦ conj ℂ ⟧ v ∈ Dom k E
+  dom_conj v m =
+      in_dom.1 (rw (Complex.conj-re v, Complex.conj-im v, Real.sinh-neg v.im)
+        (or_elim (in_dom.0 m) or_inl λ l. or_inr (by_real l (reify reals) tt)))
+
+  pub dom_shift : (v : ℂ) → v ∈ Dom k E → v + ↑ℂ π ∈ Dom k E
+  dom_shift v m =
+      let re : (v + ↑ℂ π).re ≡ v.re + π = simp complex_simps refl in
+      let im : (v + ↑ℂ π).im ≡ v.im = simp complex_simps (by_real tt (reify reals) tt) in
+      in_dom.1 (rw (re, im, Real.sin-add-pi v.re)
+        (or_elim (in_dom.0 m) (λ n. or_inl λ e. n (by_real e (reify reals) tt)) or_inr))
+
+  pub dom_real : (x : ℝ) → ↑ℂ x ∈ Dom k E
+  dom_real x = in_dom.1 (or_inr (rw (Complex.of_real-im x, Real.sinh-zero) (by_real E1 (reify reals) tt)))
+
+  pub dom_inside : (v : ℂ) → 𝟘 < v.re → v.re < π → v ∈ Dom k E
+  dom_inside v a b = in_dom.1 (or_inl (ne_of_gt (Real.sin-pos_of_pos_of_lt-pi a b)))
+
+  -- Vertical segments from the real axis stay inside.
+  pub dom_down : (u v : ℂ) → u.re ≡ v.re → ∣ u.im ∣ ≤ ∣ v.im ∣ → v ∈ Dom k E → u ∈ Dom k E
+  dom_down u v e l m =
+      let h : Real.cosh u.im ≤ Real.cosh v.im = Real.cosh-le-cosh.1 l in
+      let p : 𝟘 < Real.cosh u.im = Real.cosh-pos u.im in
+      let kk : 𝟘 < k * k = by_real (k0 ✕ k0) (reify reals) tt in
+      let s : Real.sinh u.im * Real.sinh u.im ≤ Real.sinh v.im * Real.sinh v.im =
+            by_real （ Real.cosh-sq u.im ， Real.cosh-sq v.im ， h ✕ h ， h ✕ p ） (reify reals) tt in
+      in_dom.1 (rw e (or_elim (in_dom.0 m) or_inl λ t. or_inr (by_real （ t ， s ✕ kk ） (reify reals) tt)))
+
+  pub dom_open : IsOpen (Dom k E)
+  dom_open =
+      let A : Set ℂ = Set.of_pred λ (v : ℂ). Real.sin v.re ≢ᵖ 𝟘 in
+      let B : Set ℂ = Set.of_pred λ (v : ℂ). k * k * (Real.sinh v.im * Real.sinh v.im) <ᵖ 𝟙 - max E 𝟘 in
+      let a : IsOpen A = IsOpen.ne-fun (Continuous.comp Real.Continuous-sin Complex.Continuous-re) Continuous.const in
+      let h : Continuous λ (v : ℂ). Real.sinh v.im = Continuous.comp Real.Continuous-sinh Complex.Continuous-im in
+      let b : IsOpen B = IsOpen.lt (Continuous.mul Continuous.const (Continuous.mul h h)) Continuous.const in
+      subst IsOpen
+        (Set.ext λ v.
+          (λ m. in_dom.1 (or_elim ((Set.mem-union v A B).0 m)
+            (λ h. or_inl (out_ne (Set.mem-of_pred.0 h))) λ h. or_inr (Set.mem-of_pred.0 h)),
+          λ m. (Set.mem-union v A B).1 (or_elim (in_dom.0 m)
+            (λ h. or_inl (Set.mem-of_pred.1 (in_ne h))) λ h. or_inr (Set.mem-of_pred.1 h))))
+        (IsOpen.union a b)
+
+  -- Re w ≥ 1/2 far away from the real axis.
+  pub w_large : (v : ℂ) → v ∈ Dom k E → # 2 * ∣ E ∣ + 𝟙 ≤ k * k * (Real.sinh v.im * Real.sinh v.im) → 𝟙 / # 2 ≤ (w k E v).re
+  unfolding w
+  w_large v m h =
+      let z = R k v in
+      let n0 = slit_nonzero z (R_slit k E k0 E1 v m) in
+      let N = z.re ^ₙ 2 + z.im ^ₙ 2 in
+      let N0 : 𝟘 < N = norm_pos z n0 in
+      let r = root (𝟙 - ↑ℂ E / z) in
+      let sq = root_sq _ (slit_nonzero _ (w_slit k E k0 E1 v m)) in
+      let e₁ : r.re * r.re - r.im * r.im ≡ 𝟙 - E * (z.re / N) =
+            sym (Complex.mul-re r r) ∙ ap (λ (x : ℂ). x.re) sq ∙ quot_re E z in
+      let ab = Real.sin-sq-add-cos-sq v.re in
+      let pq = Real.cosh-sq v.im in
+      let big : (# 2 * ∣ E ∣) ^ₙ 2 ≤ N =
+            rw (R_re k v, R_im k v)
+              (far (k * k) (Real.sin v.re * Real.cosh v.im) (Real.cos v.re * Real.sinh v.im) (Real.sinh v.im * Real.sinh v.im) E
+                (by_real (k0 ✕ k0) (reify reals) tt)
+                (by_real
+                  （ ap (λ (t : ℝ). Real.sin v.re ^ₙ 2 * t) pq ， ap (λ (t : ℝ). Real.sinh v.im ^ₙ 2 * t) ab ， square (Real.sin v.re) ）
+                  (reify reals) tt) h) in
+      let half = half_bound E z.re N N0 (by_real (square z.im) (reify reals) tt) big in
+      let p = root_pos _ (w_slit k E k0 E1 v m) in
+      suppose_not λ n.
+        let a : 𝟘 < 𝟙 / # 2 - r.re = by_real n (reify reals) tt in
+        let b : 𝟘 < 𝟙 / # 2 + r.re = by_real p (reify reals) tt in
+        by_real （ e₁ ， half ， square r.im ， a ✕ b ） (reify reals) tt

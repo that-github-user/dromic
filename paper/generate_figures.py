@@ -1,7 +1,8 @@
-"""Generate 4 publication-grade LaTeX/PGFPlots vector figures for the loxodrome-orthodrome paper.
+"""Generate the LaTeX/PGFPlots vector figures for the loxodrome-orthodrome paper.
 
-Reads exact experimental metrics directly from ``paper/results.json`` and computes
-exact WGS84 trajectories via ``dromic`` (zero third-party Python plotting dependencies).
+Reads exact experimental metrics directly from ``paper/results.json`` and
+``paper/geographiclib_comparison.json`` and computes exact WGS84 trajectories via ``dromic``
+(zero third-party Python plotting dependencies).
 Emits standalone LaTeX/PGFPlots/TikZ sources under ``paper/figures/`` designed at
 exact 1:1 manuscript width (``15.86 cm`` / ``6.24 in`` for 11pt A4 with 1-inch margins)
 using native Computer Modern typography, compiles publication vector PDFs via
@@ -11,7 +12,9 @@ using native Computer Modern typography, compiles publication vector PDFs via
 - ``paper_fig1_multi_root_geometry`` (globe + unwrapped Mercator multi-root geometry)
 - ``paper_fig2_tangency_bifurcation`` (multiplicity-2 tangency conditioning vs baselines)
 - ``paper_fig3_near_polar_accuracy`` (near-polar conditioning to 111 micrometers)
-- ``paper_fig4_spiral_and_throughput`` (O(1) spiral latency and batch throughput scaling)
+- ``paper_fig4_spiral_and_throughput`` (time per pair on spirals and batch throughput scaling)
+- ``paper_fig5_first_integer_rule`` (sheet coordinate, cost, and the candidates of one pair)
+- ``paper_fig6_distance_error`` (proved bound and largest errors of the distance)
 
 Usage:
     python paper/generate_figures.py                # emit .tex, compile .pdf, export .svg
@@ -22,6 +25,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
 import math
 import re
@@ -36,12 +40,15 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from paper.this_machine import threads  # noqa: E402
+
 import dromic  # noqa: E402
 
 PAPER_DIR = ROOT / "paper"
 FIGURES_DIR = PAPER_DIR / "figures"
 ASSETS_DIR = ROOT / "docs" / "assets"
 RESULTS_PATH = PAPER_DIR / "results.json"
+COMPARISON_PATH = PAPER_DIR / "geographiclib_comparison.json"
 
 _WGS84_F = 1.0 / 298.257223563
 _WGS84_E = math.sqrt(_WGS84_F * (2.0 - _WGS84_F))
@@ -106,8 +113,16 @@ FIGURE_ARIA_LABELS: dict[str, str] = {
         "North Pole and worst-case error across polar regimes in nanometers"
     ),
     "paper_fig4_spiral_and_throughput": (
-        "Directly timed O(1) tightly wound spiral latency versus linear scans and "
-        "verified batch throughput scaling across batch sizes"
+        "Time per pair on tightly wound spirals with the first-integer rule and with a complete "
+        "enumeration of the search window, and verified batch throughput across batch sizes"
+    ),
+    "paper_fig5_first_integer_rule": (
+        "Sheet coordinate and cost along a geodesic with the division points between which both "
+        "are monotone, all crossings, and the single candidate on each piece"
+    ),
+    "paper_fig6_distance_error": (
+        "Proved bound of the error of the compiled distance, and the largest errors of dromic and "
+        "GeographicLib for random pairs of points from 1 millimeter to 19,900 kilometers"
     ),
 }
 
@@ -132,9 +147,7 @@ def _ortho_project(
     dl = lam - lam0
     cos_c = math.sin(phi0) * math.sin(phi) + math.cos(phi0) * math.cos(phi) * math.cos(dl)
     x = radius * math.cos(phi) * math.sin(dl)
-    y = radius * (
-        math.cos(phi0) * math.sin(phi) - math.sin(phi0) * math.cos(phi) * math.cos(dl)
-    )
+    y = radius * (math.cos(phi0) * math.sin(phi) - math.sin(phi0) * math.cos(phi) * math.cos(dl))
     return x, y, cos_c >= 0.0
 
 
@@ -163,9 +176,7 @@ def _unwrap_lons(pts: list[tuple[float, float]], start_lon: float) -> list[tuple
     return res
 
 
-def _tikz_visible_polylines(
-    pts: list[tuple[float, float, bool]], style: str
-) -> list[str]:
+def _tikz_visible_polylines(pts: list[tuple[float, float, bool]], style: str) -> list[str]:
     """Emit TikZ \\draw commands for visible orthographic globe segments."""
     out: list[str] = []
     seg: list[tuple[float, float]] = []
@@ -228,9 +239,7 @@ def build_fig1_tex() -> str:
                 _tikz_visible_polylines(gpts, "black!60, densely dashed, line width=0.55pt")
             )
         else:
-            globe_lines.extend(
-                _tikz_visible_polylines(gpts, "black!18, dotted, line width=0.45pt")
-            )
+            globe_lines.extend(_tikz_visible_polylines(gpts, "black!18, dotted, line width=0.45pt"))
     for lon_g in range(-150, 181, 30):
         mpts = [_ortho_project(-88 + 2 * k, lon_g, lat0, lon0, rad) for k in range(89)]
         globe_lines.extend(_tikz_visible_polylines(mpts, "black!18, dotted, line width=0.45pt"))
@@ -263,7 +272,7 @@ def build_fig1_tex() -> str:
     globe_lines.extend(
         _tikz_visible_polylines(
             [_ortho_project(la, lo, lat0, lon0, rad) for la, lo in r3_raw],
-            "colAmber, dashed, line width=0.95pt",
+            "colAmber, dash pattern=on 5pt off 1.6pt on 1pt off 1.6pt, line width=0.95pt",
         )
     )
 
@@ -344,20 +353,20 @@ def build_fig1_tex() -> str:
       coordinates {"""
         + _pgf_coords(g3_merc, ".3f", ".4f")
         + r"""};
-    \addlegendentry{3-root geodesic}
+    \addlegendentry{Geodesic across the equator}
 
-    \addplot[colAmber, dashed, line width=0.95pt]
+    \addplot[colAmber, dash pattern=on 5pt off 1.6pt on 1pt off 1.6pt, line width=0.95pt]
       coordinates {"""
         + _pgf_coords(r3_merc, ".3f", ".4f")
         + r"""};
-    \addlegendentry{3-root loxodrome}
+    \addlegendentry{Loxodrome, three crossings}
 
     \addplot[only marks, mark=*, mark size=1.85pt,
              mark options={fill=colTeal, draw=white, line width=0.4pt}]
       coordinates {"""
         + _pgf_coords(ix3_merc, ".3f", ".4f")
         + r"""};
-    \addlegendentry{3-root crossings ($n=3$)}
+    \addlegendentry{Its crossings}
 
     % 2-root arch geodesic (solid line; legend icon includes diamond crossing mark)
     \addplot[colPurple, solid, line width=1.0pt, forget plot]
@@ -366,20 +375,20 @@ def build_fig1_tex() -> str:
         + r"""};
     \addlegendimage{colPurple, solid, line width=1.0pt, mark=diamond*, mark size=2.1pt,
                     mark options={fill=colPurple, draw=white, line width=0.35pt}}
-    \addlegendentry{2-root arch ($n=2$)}
+    \addlegendentry{Geodesic in the north}
 
     \addplot[colVermilion, densely dashed, line width=0.9pt]
       coordinates {"""
         + _pgf_coords(r2_merc, ".3f", ".4f")
         + r"""};
-    \addlegendentry{Parallel $36^\circ\mathrm{N}$}
+    \addlegendentry{Parallel $36^\circ\mathrm{N}$, two crossings}
 
     % 0-root disjoint parallel
     \addplot[colSlate, densely dotted, line width=0.95pt]
       coordinates {"""
         + _pgf_coords(r0_merc, ".3f", ".4f")
         + r"""};
-    \addlegendentry{Disjoint $55^\circ\mathrm{N}$ ($n=0$)}
+    \addlegendentry{Parallel $55^\circ\mathrm{N}$, none}
 
     % 2-root intersection markers (plotted over lines)
     \addplot[only marks, mark=diamond*, mark size=2.3pt,
@@ -396,11 +405,11 @@ def build_fig1_tex() -> str:
     \node[anchor=west, font=\scriptsize\itshape, text=black!65] at (axis cs:-68, 0.09)
       {Equator ($\psi = 0$)};
     \node[anchor=south, font=\scriptsize, text=colSlate] at (axis cs:44, 1.18)
-      {$0$-root ($55^\circ\mathrm{N}$)};
+      {$55^\circ\mathrm{N}$};
     \node[anchor=south, font=\scriptsize, text=colPurple] at (axis cs:40, 0.78)
-      {$2$-root arch};
+      {northern arch};
     \node[anchor=west, font=\scriptsize, text=colNavy] at (axis cs:30, -0.32)
-      {$3$-root S-curve};
+      {S-curve};
     \draw[colNavy!70, line width=0.45pt] (axis cs:29, -0.28) -- (axis cs:7.5, -0.18);
   \end{axis}
 
@@ -530,13 +539,13 @@ def build_fig2_tex(data: dict[str, Any]) -> str:
   minor y tick num=1,
   xmajorgrids=true,
   ymajorgrids=true,
-  xlabel={Transverse offset $\Delta\phi_{\mathrm{deg}}$ (deg)},
+  xlabel={Offset from the contact (deg)},
 ]
 
   % ---- Panel (a): Parallel vertex tangency ----
   \nextgroupplot[
-    title={(a) Parallel vertex tangency ($55^\circ\mathrm{N}$)},
-    ylabel={Error vs.\ 84-digit ODE oracle (m)},
+    title={(a) A parallel at a vertex, $55^\circ\mathrm{N}$},
+    ylabel={Gap or error (m)},
     legend to name=fig2legend,
     legend columns=2,
     legend style={
@@ -565,40 +574,40 @@ def build_fig2_tex(data: dict[str, Any]) -> str:
       coordinates {"""
         + _pgf_coords(par["rs_gap"], ".1e", ".4e")
         + r"""};
-    \addlegendentry{Proposed: orthogonal gap (m)}
+    \addlegendentry{Our solver, gap to the curves}
 
     \addplot[colNavy, solid, line width=1.0pt, mark=*, mark size=1.55pt,
              mark options={fill=colNavy, draw=white, line width=0.3pt}]
       coordinates {"""
         + _pgf_coords(par["rs_pos"], ".1e", ".4e")
         + r"""};
-    \addlegendentry{Proposed: position error ($2/2$ roots)}
+    \addlegendentry{Our solver, position error}
 
     \addplot[colVermilion, dashed, line width=0.9pt, mark=x, mark size=2.1pt,
              mark options={solid, line width=0.75pt}]
       coordinates {"""
         + _pgf_coords(par["fn_pos"], ".1e", ".4e")
         + r"""};
-    \addlegendentry{5-start Newton (root count if $\neq 2$)}
+    \addlegendentry{Newton, error (number of points if not $2$)}
 
     \addplot[colAmber, densely dotted, line width=0.95pt, mark=triangle*, mark size=1.8pt,
              mark options={solid, fill=colAmber}]
       coordinates {"""
         + _pgf_coords(par["gb_pos"], ".1e", ".4e")
         + r"""};
-    \addlegendentry{64-bin Grid + Brent ($2/2$ roots)}
+    \addlegendentry{Scan, error}
 
 """
         + par_stall_tex
         + r"""
     \node[anchor=south west, font=\scriptsize, text=black!72] at (axis cs:6e-13, 2.5e-8)
-      {$\tau_{\mathrm{snap}} = 2\times 10^{-8}\,\mathrm{m}$};
+      {tolerance for contacts};
     \node[anchor=south west, font=\scriptsize, text=colSlate] at (axis cs:2e-5, 1.8e-6)
-      {$\propto \Delta\phi^{-1/2}$};
+      {$\propto \mathrm{offset}^{-1/2}$};
 
   % ---- Panel (b): Oblique Clairaut tangency ----
   \nextgroupplot[
-    title={(b) Oblique Clairaut tangency ($\alpha_{r,\mathrm{deg}} = 45^\circ$)},
+    title={(b) An oblique loxodrome, bearing $45^\circ$},
   ]
     \addplot[black!55, densely dashed, line width=0.6pt, forget plot]
       coordinates {(3e-13,2e-8) (3.2,2e-8)};
@@ -636,9 +645,9 @@ def build_fig2_tex(data: dict[str, Any]) -> str:
         + obl_stall_tex
         + r"""
     \node[anchor=south west, font=\scriptsize, text=black!72] at (axis cs:6e-13, 2.5e-8)
-      {$\tau_{\mathrm{snap}} = 2\times 10^{-8}\,\mathrm{m}$};
+      {tolerance for contacts};
     \node[anchor=south west, font=\scriptsize, text=colSlate] at (axis cs:2e-5, 4.5e-6)
-      {$\propto \Delta\phi^{-1/2}$};
+      {$\propto \mathrm{offset}^{-1/2}$};
 
 \end{groupplot}
 
@@ -655,6 +664,13 @@ def build_fig2_tex(data: dict[str, Any]) -> str:
 # =============================================================================
 # Figure 3: Earth-Scale Near-Polar Conditioning
 # =============================================================================
+def _linear_axis(largest: float, headroom: float) -> tuple[str, str]:
+    """End and ticks of a linear axis that starts at zero and leaves room beyond the data."""
+    end = headroom * largest
+    step = next(s for s in (0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0) if end / s <= 8.0)
+    return f"{end:.3f}", ",".join(f"{i * step:g}" for i in range(int(end / step) + 1))
+
+
 def build_fig3_tex(data: dict[str, Any]) -> str:
     """Fig 3: Near-polar position error sweep + worst-case regime summary."""
     recs = data["exp3_near_polar"]["records"]
@@ -680,15 +696,13 @@ def build_fig3_tex(data: dict[str, Any]) -> str:
                 pts.append((dv, max(matches)))
         series[key] = pts
 
-    wgs_peak = max(y for _, y in series["wgs84"])
+    y_end, y_ticks = _linear_axis(max(y for pts in series.values() for _, y in pts), 1.75)
 
     # Right panel bars: top 4 = near-polar orthogonal curve gap;
     # bottom 3 = exact-meridian position error (gap between rows 4 and 3)
     def _max_gap(case: str) -> float:
         return max(
-            float(r["curve_cross_gap_nanometers"])
-            for r in ep_recs
-            if r.get("rhumb_case") == case
+            float(r["curve_cross_gap_nanometers"]) for r in ep_recs if r.get("rhumb_case") == case
         )
 
     def _max_merid_pos(ell: str) -> float:
@@ -701,26 +715,26 @@ def build_fig3_tex(data: dict[str, Any]) -> str:
     bar_spec: list[tuple[float, str, float, str]] = [
         (
             7.2,
-            r"Oblique $35^\circ$ ($45^\circ\mathrm{N}$)",
+            r"Bearing $35^\circ$",
             _max_gap("oblique_35_from_45N"),
             "colNavy",
         ),
         (
             6.2,
-            r"Oblique $70^\circ$ ($45^\circ\mathrm{N}$)",
+            r"Bearing $70^\circ$",
             _max_gap("oblique_70_from_45N"),
             "colSky",
         ),
         (
             5.2,
-            r"Parallel at cap ($90^\circ\mathrm{W}$)",
+            r"Parallel",
             _max_gap("parallel_at_cap_90E_away"),
             "colTeal",
         ),
-        (4.2, r"Meridian ($45^\circ\mathrm{N}$)", _max_gap("meridian_from_45N"), "colAmber"),
-        (2.8, r"Meridian seg.\ (WGS84)", _max_merid_pos("WGS84"), "colNavy!70"),
-        (1.8, r"Meridian seg.\ ($+0.01$)", _max_merid_pos("Oblate+0.01"), "colTeal!75"),
-        (0.8, r"Meridian seg.\ ($-0.01$)", _max_merid_pos("Prolate-0.01"), "colPurple!80"),
+        (4.2, r"Meridian", _max_gap("meridian_from_45N"), "colAmber"),
+        (2.8, r"WGS84", _max_merid_pos("WGS84"), "colNavy!70"),
+        (1.8, r"$f = +0.01$", _max_merid_pos("Oblate+0.01"), "colTeal!75"),
+        (0.8, r"$f = -0.01$", _max_merid_pos("Prolate-0.01"), "colPurple!80"),
     ]
 
     bar_draws: list[str] = []
@@ -734,6 +748,7 @@ def build_fig3_tex(data: dict[str, Any]) -> str:
             f"at (axis cs:{val:.4f}, {y_pos:.2f}) {{{val:.2f}}};"
         )
 
+    x_end, x_ticks = _linear_axis(max(val for _, _, val, _ in bar_spec), 1.25)
     yticks_str = ",".join(f"{y:.2f}" for y, _, _, _ in bar_spec)
     yticklabels_str = ",".join("{" + lbl + "}" for _, lbl, _, _ in bar_spec)
 
@@ -752,15 +767,19 @@ def build_fig3_tex(data: dict[str, Any]) -> str:
     xmode=log,
     x dir=reverse,
     xmin=4e-10, xmax=2.5,
-    ymin=0, ymax=16.0,
+    ymin=0, ymax="""
+        + y_end
+        + r""",
     xtick={1e0,1e-3,1e-6,1e-9},
     minor xtick={1e-1,1e-2,1e-4,1e-5,1e-7,1e-8},
-    ytick={0,3,6,9,12,15},
+    ytick={"""
+        + y_ticks
+        + r"""},
     xmajorgrids=true,
     ymajorgrids=true,
     axis x line*=bottom,
-    xlabel={Polar clearance $\delta = 90^\circ - \phi_{\max}$ (deg)},
-    ylabel={Max.\ surface position error (nanometers)},
+    xlabel={Distance of the geodesic from the pole (deg)},
+    ylabel={Maximum position error (nanometers)},
     legend style={
       at={(0.97,0.96)},
       anchor=north east,
@@ -783,21 +802,14 @@ def build_fig3_tex(data: dict[str, Any]) -> str:
       coordinates {"""
         + _pgf_coords(series["oblate"], ".1e", ".4f")
         + r"""};
-    \addlegendentry{Oblate ($+0.01$)}
+    \addlegendentry{$f = +0.01$}
 
     \addplot[colPurple, densely dotted, line width=1.0pt, mark=triangle*, mark size=1.8pt,
              mark options={solid, fill=colPurple}]
       coordinates {"""
         + _pgf_coords(series["prolate"], ".1e", ".4f")
         + r"""};
-    \addlegendentry{Prolate ($-0.01$)}
-
-    % Subtle unboxed callout on the single non-monotonic grazing peak
-    \node[anchor=west, font=\scriptsize, text=colNavy, inner sep=1pt]
-      at (axis cs:1.4, 14.2) {Oblique $70^\circ$ ("""
-        + f"{wgs_peak:.2f}"
-        + r""")};
-    \draw[colNavy!70, line width=0.45pt] (axis cs:1.2e-3, 13.75) -- (axis cs:1.6e-4, 13.28);
+    \addlegendentry{$f = -0.01$}
   \end{axis}
 
   % Top physical pole-distance scale for Panel (a) (transparent overlay!)
@@ -812,13 +824,13 @@ def build_fig3_tex(data: dict[str, Any]) -> str:
     xmode=log,
     x dir=reverse,
     xmin=4e-10, xmax=2.5,
-    ymin=0, ymax=16.0,
+    ymin=0, ymax=1,
     axis x line*=top,
     axis y line=none,
     xtick={1e0,1e-3,1e-6,1e-9},
     xticklabels={$111\,\mathrm{km}$,$111\,\mathrm{m}$,$111\,\mathrm{mm}$,$111\,\mu\mathrm{m}$},
     xticklabel style={font=\scriptsize, yshift=1pt},
-    xlabel={Distance from North Pole},
+    xlabel={Physical distance from pole},
     xlabel style={font=\scriptsize, yshift=-2pt},
   ]
   \end{axis}
@@ -833,9 +845,13 @@ def build_fig3_tex(data: dict[str, Any]) -> str:
     width=4.35cm,
     height=5.00cm,
     scale only axis,
-    xmin=0, xmax=6.5,
+    xmin=0, xmax="""
+        + x_end
+        + r""",
     ymin=0.1, ymax=8.1,
-    xtick={0,1,2,3,4,5,6},
+    xtick={"""
+        + x_ticks
+        + r"""},
     ytick={"""
         + yticks_str
         + r"""},
@@ -845,24 +861,25 @@ def build_fig3_tex(data: dict[str, Any]) -> str:
     ytick style={draw=none},
     yticklabel style={font=\scriptsize, xshift=-2pt},
     xmajorgrids=true,
-    xlabel={Maximum error (nanometers)},
+    xlabel={Largest value (nanometers)},
   ]
 """
         + "\n".join(bar_draws)
         + r"""
     % Honest metric divider: near-polar orthogonal curve gap vs exact-meridian position error
-    \draw[black!45, densely dashed, line width=0.5pt] (axis cs:0, 3.50) -- (axis cs:6.5, 3.50);
-    \node[anchor=south east, font=\tiny\itshape, text=black!65, inner sep=1.5pt]
-      at (axis cs:6.42, 3.56) {Near-polar curve gap};
-    \node[anchor=north east, font=\tiny\itshape, text=black!65, inner sep=1.5pt]
-      at (axis cs:6.42, 3.44) {Exact-meridian pos.\ err.};
+    \draw[black!45, densely dashed, line width=0.5pt]
+      ({rel axis cs:0,0}|-{axis cs:0,3.50}) -- ({rel axis cs:1,0}|-{axis cs:0,3.50});
+    \node[anchor=south east, align=right, font=\scriptsize\itshape, text=black!65, inner sep=2pt]
+      at ({rel axis cs:0.99,0}|-{axis cs:0,3.56}) {gap, near\\the pole};
+    \node[anchor=north east, align=right, font=\scriptsize\itshape, text=black!65, inner sep=2pt]
+      at ({rel axis cs:0.99,0}|-{axis cs:0,3.44}) {error, exact\\meridians};
   \end{axis}
 
   % Mathematically baseline-aligned panel titles
   \node[font=\small, black, anchor=base] at ($(polar_left.north) + (0, 1.08cm)$)
-    {(a) Position error vs.\ polar clearance};
+    {(a) Error near the pole};
   \node[font=\small, black, anchor=base] at ($(polar_right.north) + (0, 1.08cm)$)
-    {(b) Worst-case error by regime};
+    {(b) Largest gap and error};
 
 \end{tikzpicture}
 \end{document}
@@ -874,29 +891,31 @@ def build_fig3_tex(data: dict[str, Any]) -> str:
 # Figure 4: Directly Timed O(1) Spiral Latency & Verified Batch Throughput
 # =============================================================================
 def build_fig4_tex(data: dict[str, Any]) -> str:
-    """Fig 4: Left = 100% directly timed O(1) spiral latency; Right = batch throughput."""
-    sp_rows = [r for r in data["exp4_spirals"]["records"] if r["regime"] == "out_of_band_wgs84"]
+    """Fig 4: Left = time per pair on tightly wound spirals; Right = batch throughput."""
+    records = data["exp4_spirals"]["records"]
+    sp_rows = [r for r in records if r["regime"] == "out_of_band_wgs84"]
     sp_rows.sort(key=lambda r: float(r["eps_deg"]), reverse=True)
+    tight_rows = [r for r in records if r["regime"] == "ultra_tight_106bit_check"]
+    tight_rows.sort(key=lambda r: float(r["eps_deg"]), reverse=True)
 
-    entry_pts = [(float(r["eps_deg"]), float(r["brute_force_entry_band_us"])) for r in sp_rows]
-    naive_pts = [(float(r["eps_deg"]), float(r["brute_force_naive_us"])) for r in sp_rows]
-    np_pts = [(float(r["eps_deg"]), float(r["numpy"]["latency_us"])) for r in sp_rows]
-    rs_pts = [(float(r["eps_deg"]), float(r["rust"]["latency_us"])) for r in sp_rows]
-
-    sp_last = sp_rows[-1]
-    naive_x = round(float(sp_last["brute_force_naive_us"]) / float(sp_last["rust"]["latency_us"]))
-    entry_x = round(
-        float(sp_last["brute_force_entry_band_us"]) / float(sp_last["rust"]["latency_us"])
-    )
+    enum_pts = [(float(r["eps_deg"]), float(r["enumeration_us"])) for r in sp_rows]
+    np_pts = [(float(r["eps_deg"]), float(r["numpy"]["us_per_pair"])) for r in sp_rows]
+    rs_pts = [(float(r["eps_deg"]), float(r["rust"]["us_per_pair"])) for r in sp_rows]
+    rs_pts += [(float(r["eps_deg"]), float(r["rust_us_per_pair"])) for r in tight_rows]
+    n_enum = int(sp_rows[-1]["n_crossings_window"])
 
     def _fmt_k(k_val: int) -> str:
         ak = abs(k_val)
+        if ak >= 1_000_000:
+            return f"${ak / 1e6:.1f}\\mathrm{{M}}$"
+        if ak >= 100_000:
+            return f"${ak / 1e3:.0f}\\mathrm{{k}}$"
         if ak >= 1000:
-            return f"${ak / 1000.0:.1f}\\mathrm{{k}}$"
+            return f"${ak / 1e3:.1f}\\mathrm{{k}}$"
         return f"${ak}$"
 
-    k_ticks = ",".join(f"{float(r['eps_deg']):.1e}" for r in sp_rows)
-    k_labels = ",".join(_fmt_k(int(r["oracle_sheet_k"])) for r in sp_rows)
+    k_ticks = ",".join(f"{float(r['eps_deg']):.1e}" for r in sp_rows + tight_rows)
+    k_labels = ",".join(_fmt_k(int(r["oracle_sheet_k"])) for r in sp_rows + tight_rows)
 
     th_unb = data["exp5_throughput"]["unbounded"]
     th_seg_g = data["exp5_throughput"]["segment_global_random"]
@@ -906,12 +925,20 @@ def build_fig4_tex(data: dict[str, Any]) -> str:
     def _th_pts(rows: list[dict[str, Any]], key: str) -> list[tuple[float, float]]:
         return [(float(r["n"]), float(r["n"]) / (float(r[key]) * 1e-3)) for r in rows]
 
+    # The limits of the axes leave room for faster computers
+    shortest = min(0.1, 0.7 * min(t for _, t in rs_pts))
+    fastest = max(4.5e7, 1.3 * max(rate for _, rate in _th_pts(th_seg_g, "rust_mt_ms")))
+    rate_ticks = ",".join(f"1e{k}" for k in range(3, math.floor(math.log10(fastest)) + 1))
+    meta = data["metadata"]
+    cores = threads(int(meta["cpu_count"]), meta["physical_cores"])
+    cores = re.sub(r"^2 ", "two ", re.sub(r"^4 ", "four ", re.sub(r"^8 ", "eight ", cores)))
+
     return (
         _COMMON_PREAMBLE
         + r"""\begin{document}
 \begin{tikzpicture}
 
-  % ---- Panel (a): Directly timed O(1) spiral latency ----
+  % ---- Panel (a): Time per pair on tightly wound spirals ----
   \begin{axis}[
     name=spiral_left,
     journal axis,
@@ -921,17 +948,19 @@ def build_fig4_tex(data: dict[str, Any]) -> str:
     xmode=log,
     ymode=log,
     x dir=reverse,
-    xmin=4.5e-6, xmax=2.2,
-    ymin=1.1, ymax=5.5e5,
-    xtick={1e0,1e-1,1e-2,1e-3,1e-4,1e-5},
-    ytick={1e1,1e2,1e3,1e4,1e5},
-    yticklabels={$10\,\mu\mathrm{s}$,$100\,\mu\mathrm{s}$,$1\,\mathrm{ms}$,$10\,\mathrm{ms}$,$100\,\mathrm{ms}$},
+    xmin=4e-8, xmax=2.5,
+    ymin="""
+        + f"{shortest:.3g}"
+        + r""", ymax=3e6,
+    xtick={1e0,1e-1,1e-2,1e-3,1e-4,1e-5,1e-6,1e-7},
+    ytick={1e-1,1e0,1e1,1e2,1e3,1e4,1e5,1e6},
+    yticklabels={$0.1\,\mu\mathrm{s}$,$1\,\mu\mathrm{s}$,$10\,\mu\mathrm{s}$,$100\,\mu\mathrm{s}$,$1\,\mathrm{ms}$,$10\,\mathrm{ms}$,$100\,\mathrm{ms}$,$1\,\mathrm{s}$},
     minor y tick num=1,
     xmajorgrids=true,
     ymajorgrids=true,
     axis x line*=bottom,
-    xlabel={Bearing clearance $\lvert 90^\circ - \alpha_{r,\mathrm{deg}}\rvert$ (deg)},
-    ylabel={Single-call latency},
+    xlabel={Deviation $\epsilon$ from a parallel (deg)},
+    ylabel={Time per pair},
     legend to name=fig4legendA,
     legend columns=1,
     legend style={
@@ -947,40 +976,29 @@ def build_fig4_tex(data: dict[str, Any]) -> str:
     \addplot[colVermilion, dashed, line width=0.95pt, mark=x, mark size=2.1pt,
              mark options={solid, line width=0.75pt}]
       coordinates {"""
-        + _pgf_coords(entry_pts, ".1e", ".3f")
+        + _pgf_coords(enum_pts, ".1e", ".3f")
         + r"""};
-    \addlegendentry{Entry-band scan}
-
-    \addplot[colAmber, densely dashed, line width=0.9pt, mark=triangle*, mark size=1.7pt,
-             mark options={solid, fill=colAmber}]
-      coordinates {"""
-        + _pgf_coords(naive_pts, ".1e", ".3f")
-        + r"""};
-    \addlegendentry{Naive $k=0\dots k^*$ scan}
+    \addlegendentry{All crossings (compiled)}
 
     \addplot[colTeal, densely dotted, line width=0.95pt, mark=square*, mark size=1.45pt,
              mark options={solid, fill=colTeal, draw=white, line width=0.3pt}]
       coordinates {"""
         + _pgf_coords(np_pts, ".1e", ".3f")
         + r"""};
-    \addlegendentry{Proposed $O(1)$ (Python)}
+    \addlegendentry{First integer (Python)}
 
     \addplot[colNavy, solid, line width=1.05pt, mark=*, mark size=1.55pt,
              mark options={fill=colNavy, draw=white, line width=0.3pt}]
       coordinates {"""
         + _pgf_coords(rs_pts, ".1e", ".3f")
         + r"""};
-    \addlegendentry{Proposed $O(1)$ (compiled)}
+    \addlegendentry{First integer (compiled)}
 
-    % Minimalist unboxed end-of-curve speedup labels at eps = 1e-5
-    \node[anchor=east, font=\scriptsize, text=colVermilion, inner sep=2pt]
-      at (axis cs:2.0e-5, 2.0e5) {$"""
-        + f"{entry_x:,}".replace(",", "{,}")
-        + r"""\times$};
-    \node[anchor=east, font=\scriptsize, text=colAmber, inner sep=2pt]
-      at (axis cs:5.2e-6, 6.2e3) {$"""
-        + f"{naive_x:,}".replace(",", "{,}")
-        + r"""\times$};
+    % Number of crossings in the search range at the last enumerated bearing
+    \node[anchor=north west, font=\scriptsize, text=colVermilion, inner sep=2pt, align=left]
+      at (axis cs:6.5e-6, 1.6e6) {$"""
+        + f"{n_enum:,}".replace(",", "{,}")
+        + r"""$\\crossings};
   \end{axis}
 
   % Top wrap-count axis for Panel (a) (transparent overlay!)
@@ -994,7 +1012,7 @@ def build_fig4_tex(data: dict[str, Any]) -> str:
     scale only axis,
     xmode=log,
     x dir=reverse,
-    xmin=4.5e-6, xmax=2.2,
+    xmin=4e-8, xmax=2.5,
     ymin=0, ymax=1,
     axis x line*=top,
     axis y line=none,
@@ -1005,7 +1023,7 @@ def build_fig4_tex(data: dict[str, Any]) -> str:
         + k_labels
         + r"""},
     xticklabel style={font=\scriptsize, yshift=1pt},
-    xlabel={Optimal wrap count $\lvert k^*\rvert$ (directly timed)},
+    xlabel={Turns of the loxodrome before the closest crossing},
     xlabel style={font=\scriptsize, yshift=-2pt},
   ]
   \end{axis}
@@ -1023,14 +1041,18 @@ def build_fig4_tex(data: dict[str, Any]) -> str:
     xmode=log,
     ymode=log,
     xmin=0.55, xmax=2.0e5,
-    ymin=2.5e3, ymax=4.5e7,
+    ymin=1.0e3, ymax="""
+        + f"{fastest:.2e}"
+        + r""",
     xtick={1e0,1e1,1e2,1e3,1e4,1e5},
-    ytick={1e4,1e5,1e6,1e7},
+    ytick={"""
+        + rate_ticks
+        + r"""},
     minor y tick num=1,
     xmajorgrids=true,
     ymajorgrids=true,
-    xlabel={Batch size $N$ (pairs)},
-    ylabel={Throughput (pairs/s)},
+    xlabel={Batch size $N$},
+    ylabel={Pairs per second},
     legend to name=fig4legendB,
     legend columns=2,
     legend style={
@@ -1049,42 +1071,48 @@ def build_fig4_tex(data: dict[str, Any]) -> str:
       coordinates {"""
         + _pgf_coords(_th_pts(th_seg_g, "rust_mt_ms"), ".1e", ".4e")
         + r"""};
-    \addlegendentry{Compiled MT, seg.\ ($0.55\%$)}
+    \addlegendentry{Anywhere, """
+        + cores
+        + r"""}
 
     \addplot[colSky, dashed, line width=0.85pt, mark=triangle, mark size=1.7pt,
              mark options={solid}]
       coordinates {"""
         + _pgf_coords(_th_pts(th_seg_h, "rust_1t_ms"), ".1e", ".4e")
         + r"""};
-    \addlegendentry{Compiled 1T, seg.\ ($50.25\%$)}
+    \addlegendentry{Overlapping, one core}
 
     \addplot[colPurple, solid, line width=1.0pt, mark=triangle*, mark size=1.7pt,
              mark options={fill=colPurple}]
       coordinates {"""
         + _pgf_coords(_th_pts(th_seg_h, "rust_mt_ms"), ".1e", ".4e")
         + r"""};
-    \addlegendentry{Compiled MT, seg.\ ($50.25\%$)}
+    \addlegendentry{Overlapping, """
+        + cores
+        + r"""}
 
     \addplot[colSlate, dashed, line width=0.85pt, mark=square, mark size=1.4pt,
              mark options={solid}]
       coordinates {"""
         + _pgf_coords(_th_pts(th_unb, "rust_1t_ms"), ".1e", ".4e")
         + r"""};
-    \addlegendentry{Compiled 1T, unbounded}
+    \addlegendentry{Lines, one core}
 
     \addplot[colNavy, solid, line width=1.0pt, mark=square*, mark size=1.45pt,
              mark options={fill=colNavy, draw=white, line width=0.3pt}]
       coordinates {"""
         + _pgf_coords(_th_pts(th_unb, "rust_mt_ms"), ".1e", ".4e")
         + r"""};
-    \addlegendentry{Compiled MT, unbounded}
+    \addlegendentry{Lines, """
+        + cores
+        + r"""}
 
     \addplot[colAmber, densely dotted, line width=0.95pt, mark=o, mark size=1.5pt,
              mark options={solid}]
       coordinates {"""
         + _pgf_coords(_th_pts(th_seg_h, "python_scalar_1t_ms"), ".1e", ".4e")
         + r"""};
-    \addlegendentry{Python 1T, seg.\ ($50.25\%$)}
+    \addlegendentry{Overlapping, Python}
 
     \addplot[colVermilion, densely dashed, line width=0.8pt]
       coordinates {(0.55,"""
@@ -1092,14 +1120,14 @@ def build_fig4_tex(data: dict[str, Any]) -> str:
         + r""") (2.0e5,"""
         + f"{pyproj_pps:.2f}"
         + r""")};
-    \addlegendentry{PROJ + 64-bin Brent}
+    \addlegendentry{Overlapping, scan}
   \end{axis}
 
   % Mathematically baseline-aligned panel titles
   \node[font=\small, black, anchor=base] at ($(spiral_left.north) + (0, 1.12cm)$)
-    {(a) Tightly wound spiral latency};
+    {(a) Closest crossing on tightly wound spirals};
   \node[font=\small, black, anchor=base] at ($(spiral_right.north) + (0, 1.12cm)$)
-    {(b) Verified batch throughput};
+    {(b) Batch throughput scaling};
 
   % Independent, height-matched (4-row) per-panel legends with zero overlap
   \node[anchor=north west] at ($(spiral_left.south west) + (-0.98cm, -0.95cm)$)
@@ -1107,6 +1135,246 @@ def build_fig4_tex(data: dict[str, Any]) -> str:
   \node[anchor=north east] at ($(spiral_right.south east) + (0.00cm, -0.95cm)$)
     {\pgfplotslegendfromname{fig4legendB}};
 
+\end{tikzpicture}
+\end{document}
+"""
+    )
+
+
+# =============================================================================
+# Figure 5: The First-Integer Rule
+# =============================================================================
+RULE_LINES = {"alpha_0": 40.0, "lat_g": 15.0, "lat_r": 5.0, "lon_r": 60.0, "alpha_r": 86.0}
+"""Geodesic and loxodrome of the figure in degrees. The geodesic starts at the longitude 0."""
+RULE_COUNTS = (14, 5)
+"""Crossings and candidates in the figure, as its caption states them."""
+
+
+def _first_integer_example(reach: float) -> dict[str, Any]:
+    """Sheet coordinate, cost, and crossings on all whole pieces within ``reach`` meters."""
+    line = RULE_LINES
+    beta = math.atan((1.0 - _WGS84_F) * math.tan(math.radians(line["lat_g"])))
+    azi = math.degrees(math.asin(math.sin(math.radians(line["alpha_0"])) / math.cos(beta)))
+    slope = math.tan(math.radians(line["alpha_r"]))
+    n = 8000
+    rows: list[tuple[float, float, float, float, float]] = []
+    for sign in (-1, 1):
+        previous = 0.0
+        half = []
+        for i in range(n + 1):
+            s = sign * reach * i / n
+            lat, lon, at = dromic.geodesic_direct_scalar(line["lat_g"], 0.0, azi, s)
+            previous += math.remainder(lon - previous, 360.0)
+            psi = _psi_wgs84(lat) - _psi_wgs84(line["lat_r"])
+            sheet = (previous - line["lon_r"] - slope * math.degrees(psi)) / 360.0
+            way = dromic.rhumb_distance_scalar(line["lat_r"], 0.0, lat, 0.0)
+            cost = abs(s) + way / abs(math.cos(math.radians(line["alpha_r"])))
+            excess = abs(1.0 / math.tan(math.radians(at))) - abs(1.0 / slope)
+            half.append((s, sheet, cost, lat - line["lat_r"], excess))
+        rows = half[:0:-1] if sign < 0 else rows + half
+    ends = []  # indices of the samples next to the division points
+    for i, (a, b) in enumerate(itertools.pairwise(rows)):
+        ends += [i] if a[3] * b[3] < 0 or a[4] * b[4] < 0 else []
+        ends += [i + 1] if b[0] == 0.0 else []
+    ends = sorted(set(ends))
+    crossings, candidates = [], []
+    for first, last in itertools.pairwise(ends):
+        found = []
+        for a, b in zip(rows[first:last], rows[first + 1 : last + 1], strict=True):
+            for k in range(math.ceil(min(a[1], b[1])), math.floor(max(a[1], b[1])) + 1):
+                t = (k - a[1]) / (b[1] - a[1])
+                found.append((a[0] + t * (b[0] - a[0]), float(k), a[2] + t * (b[2] - a[2])))
+        crossings += found
+        if found:
+            candidates.append(min(found, key=lambda hit: hit[2]))
+    best = min(candidates, key=lambda hit: hit[2])
+    exact = dromic.geodesic_rhumb_intersect(
+        line["lat_g"], 0.0, azi, line["lat_r"], line["lon_r"], line["alpha_r"]
+    )
+    if abs(exact[2] - best[0]) > 1e3 or (len(crossings), len(candidates)) != RULE_COUNTS:
+        raise AssertionError(f"figure 5: {exact}, {best}, {len(crossings)}, {len(candidates)}")
+    return {
+        "rows": [*rows[ends[0] : ends[-1] : 20], rows[ends[-1]]],
+        "ends": [rows[i][0] for i in ends],
+        "crossings": [hit for hit in crossings if hit not in candidates],
+        "candidates": [hit for hit in candidates if hit != best],
+        "best": best,
+    }
+
+
+def build_fig5_tex() -> str:
+    """Fig 5: Top = sheet coordinate and crossings; bottom = cost on the same pieces."""
+    reach = 3.0e7
+    data = _first_integer_example(reach)
+
+    def points(hits: list[Any], column: int) -> str:
+        scale = 1.0 if column == 1 else 1e-6
+        return _pgf_coords([(hit[0] * 1e-6, hit[column] * scale) for hit in hits], ".3f", ".4f")
+
+    line = r"\draw[densely dashed, line width=0.45pt, black!55] (%.3f, %s) -- (%.3f, %s);"
+    ends = [rf"\pgfkeysvalueof{{/pgfplots/{name}}}" for name in ("ymin", "ymax")]
+    places = [s * 1e-6 for s in data["ends"]]
+    dashes = "\n".join("    " + line % (x, ends[0], x, ends[1]) for x in places[1:-1])
+    width = f"xmin={places[0]:.3f}, xmax={places[-1]:.3f},"
+    low = min(row[1] for row in data["rows"])
+    high = max(row[1] for row in data["rows"])
+    top = max(row[2] for row in data["rows"]) * 1e-6
+    ticks = ",".join(str(k) for k in range(math.ceil(low), math.floor(high) + 1))
+    mark = "only marks, mark=*, mark size=%spt, mark options={fill=%s, draw=%s, line width=0.6pt}"
+    marks = (
+        mark % ("1.7", "white", "colNavy"),
+        mark % ("1.9", "colNavy", "colNavy"),
+        mark % ("3.1", "colVermilion", "black"),
+    )
+
+    def panel(column: int) -> str:
+        curve = points(data["rows"], column)
+        groups = (data["crossings"], data["candidates"], [data["best"]])
+        plots = "\n".join(
+            rf"    \addplot[{style}] coordinates {{{points(hits, column)}}};"
+            for style, hits in zip(marks, groups, strict=True)
+        )
+        return (
+            rf"    \addplot[no marks, line width=1.0pt, colSlate] coordinates {{{curve}}};"
+            + "\n"
+            + plots
+        )
+
+    return (
+        _COMMON_PREAMBLE
+        + r"""\begin{document}
+\begin{tikzpicture}
+  \begin{axis}[
+    name=sheets,
+    journal axis,
+    width=14.2cm,
+    height=4.7cm,
+    scale only axis,
+    """
+        + width
+        + "\n    ymin="
+        + f"{low - 0.25:.3f}, ymax={high + 0.25:.3f},"
+        + r"""
+    xtick={-20,-10,...,20},
+    xticklabels={},
+    ytick={"""
+        + ticks
+        + r"""},
+    ymajorgrids=true,
+    ylabel={Sheet coordinate $K$},
+    title={\textbf{(a)} The crossings are the points at which $K$ is an integer},
+    title style={at={(0,1)}, anchor=south west, xshift=-2pt},
+  ]
+"""
+        + dashes
+        + "\n"
+        + panel(1)
+        + r"""
+  \end{axis}
+  \begin{axis}[
+    at={(sheets.south west)},
+    anchor=north west,
+    yshift=-1.05cm,
+    journal axis,
+    width=14.2cm,
+    height=3.5cm,
+    scale only axis,
+    """
+        + width
+        + r"""
+    ymin=0, ymax="""
+        + f"{1.08 * top:.1f},"
+        + r"""
+    xtick={-20,-10,...,20},
+    ymajorgrids=true,
+    xlabel={Length $s_g$ along the geodesic from the given point ($1{,}000$~km)},
+    ylabel={Cost $J$ ($1{,}000$~km)},
+    title={\textbf{(b)} The cost is monotone on the same pieces},
+    title style={at={(0,1)}, anchor=south west, xshift=-2pt},
+    legend columns=3,
+    legend style={at={(0.5,-0.36)}, anchor=north, draw=none, column sep=6pt},
+  ]
+"""
+        + dashes
+        + "\n"
+        + r"""    \addlegendimage{"""
+        + marks[0]
+        + r"""}\addlegendentry{other crossings}
+    \addlegendimage{"""
+        + marks[1]
+        + r"""}\addlegendentry{candidate of a piece}
+    \addlegendimage{"""
+        + marks[2]
+        + r"""}\addlegendentry{closest crossing}
+"""
+        + panel(2)
+        + r"""
+  \end{axis}
+\end{tikzpicture}
+\end{document}
+"""
+    )
+
+
+# =============================================================================
+# Figure 6: Proved Bound and Largest Errors of the Distance
+# =============================================================================
+def build_fig6_tex(data: dict[str, Any]) -> str:
+    """Fig 6: The bound of the compiled distance, and the largest errors of both libraries."""
+    rows = data["by_distance"]
+    ours, theirs = (
+        _pgf_coords([(r["distance"], r[name]) for r in rows], ".4g", ".3g")
+        for name in ("dromic", "geographiclib")
+    )
+    least, most, half = 5e-4, 4e7, 20_003_931.458625447
+    longest, share = 8.5, 2.5e-6  # nanometers, and nanometers per meter
+    corner = longest / share
+    if any(r["dromic"] >= min(longest, share * r["distance"]) for r in rows):
+        raise AssertionError("an error exceeds the proved bound")
+    bound = _pgf_coords([(least, share * least), (corner, longest), (half, longest)], ".6g", ".4g")
+    return (
+        _COMMON_PREAMBLE
+        + r"""\begin{document}
+\begin{tikzpicture}
+  \begin{axis}[
+    journal axis,
+    width=13.6cm,
+    height=5.4cm,
+    scale only axis,
+    xmode=log,
+    ymode=log,
+    xmin="""
+        + f"{least:g}, xmax={most:g},"
+        + r"""
+    ymin=1e-10, ymax=1e3,
+    xtick={1e-3,1e-2,1e-1,1e0,1e1,1e2,1e3,1e4,1e5,1e6,1e7},
+    xticklabels={1 mm,,,1 m,,,1 km,,,$1{,}000$ km,},
+    ytick={1e-10,1e-8,1e-6,1e-4,1e-2,1e0,1e2},
+    minor tick style={draw=none},
+    xmajorgrids=true,
+    ymajorgrids=true,
+    xlabel={Separation distance},
+    ylabel={Distance error (nanometers)},
+  ]
+    \addplot[no marks, line width=1.1pt, colNavy] coordinates {"""
+        + bound
+        + r"""};
+    \addplot[only marks, mark=*, mark size=1.7pt, mark options={fill=colNavy, draw=colNavy}]
+      coordinates {"""
+        + ours
+        + r"""};
+    \addplot[only marks, mark=square*, mark size=1.6pt,
+             mark options={fill=white, draw=colVermilion, line width=0.7pt}]
+      coordinates {"""
+        + theirs
+        + r"""};
+    \node[anchor=south east, font=\scriptsize, text=colVermilion, inner sep=5pt]
+      at (axis cs:1e2, 2e0) {GeographicLib, largest errors};
+    \node[anchor=south, font=\scriptsize, text=colNavy, rotate=18.4, inner sep=3pt]
+      at (axis cs:3e1, 7.5e-5) {our solver, proved bound for all pairs of points};
+    \node[anchor=north west, font=\scriptsize, text=colNavy, inner sep=6pt]
+      at (axis cs:1e2, 4e-5) {our solver, largest errors};
+  \end{axis}
 \end{tikzpicture}
 \end{document}
 """
@@ -1180,9 +1448,7 @@ def compile_figure(stem: str) -> None:
             check=False,
         )
         if proc.returncode != 0:
-            raise RuntimeError(
-                f"pdflatex failed for {stem}:\n{proc.stdout[-2000:]}\n{proc.stderr}"
-            )
+            raise RuntimeError(f"pdflatex failed for {stem}:\n{proc.stdout[-2000:]}\n{proc.stderr}")
 
     # Clean transient auxiliary files
     for ext in (".aux", ".log"):
@@ -1232,6 +1498,7 @@ def main() -> None:
         return
 
     data: dict[str, Any] = json.loads(RESULTS_PATH.read_text(encoding="utf-8"))
+    comparison: dict[str, Any] = json.loads(COMPARISON_PATH.read_text(encoding="utf-8"))
     FIGURES_DIR.mkdir(parents=True, exist_ok=True)
 
     sources = [
@@ -1239,6 +1506,8 @@ def main() -> None:
         ("paper_fig2_tangency_bifurcation", build_fig2_tex(data)),
         ("paper_fig3_near_polar_accuracy", build_fig3_tex(data)),
         ("paper_fig4_spiral_and_throughput", build_fig4_tex(data)),
+        ("paper_fig5_first_integer_rule", build_fig5_tex()),
+        ("paper_fig6_distance_error", build_fig6_tex(comparison)),
     ]
 
     for stem, tex in sources:

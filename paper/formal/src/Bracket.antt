@@ -1,0 +1,202 @@
+-- The solution of the approximate equation lies next to the solution of the exact one: |h_c - h| ≤ 0.0013 ρ.
+from crossings.Astroid use gap_near
+unfoldable from crossings.Astroid use approx, exact, varpi
+from crossings.Chord use root_le
+from crossings.Halfway use t_T₀
+unfoldable from crossings.Halfway use Q₀, T₀
+from crossings.Latitudes use Latitudes
+from crossings.Powers use square_le
+from crossings.Reduction use eps, eps_pos, tiny
+unfoldable from crossings.Reduction use full
+unfoldable from crossings.Saucer use gee, rho
+from crossings.Steep use Lpos
+unfoldable from crossings.Turn use cosine
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Defs use mul-inv_cancel₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use inv-pos, mul-pos, mul_nonneg
+from mathlib.Algebra.Order.GroupWithZero.Defs use le_of_mul-le-mul_left
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use le_total, lt-or-ge
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, or_elim, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌⁻¹, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use ◌✕◌
+mod Real where
+  pub from mathlib.Analysis.Real.Sqrt.Real use mul_self_sqrt, sqrt-pos
+
+-- body
+mod _ {f : ℝ} (f0 : 𝟘 < f) (f1 : f ≤ 𝟙 / # 290) (R : Latitudes) (small : R.β < 𝟙) where
+  abbrev gg : ℝ
+  gg = gee R * gee R
+
+  gg0 : 𝟘 ≤ gee R * gee R
+  gg0 = by_real tt (reify reals) tt
+
+  ρ0 : {h : ℝ} → 𝟘 < h → 𝟘 < rho R h
+  unfolding rho
+  ρ0 a = Real.sqrt-pos.1 (by_real （ a ✕ a ， gg0 ） (reify reals) tt)
+
+  ρρ : {h : ℝ} → 𝟘 < h → rho R h * rho R h ≡ h * h + gee R * gee R
+  unfolding rho
+  ρρ a = Real.mul_self_sqrt (by_real （ a ✕ a ， gg0 ） (reify reals) tt)
+
+  ρu : {h : ℝ} → 𝟘 < h → rho R h * (rho R h) ⁻¹ ≡ 𝟙
+  ρu a = mul-inv_cancel₀ (ne_of_gt (ρ0 a))
+
+  u0 : {h : ℝ} → 𝟘 < h → 𝟘 < (rho R h) ⁻¹
+  u0 a = inv-pos.1 (ρ0 a)
+
+  hρ : {h : ℝ} → 𝟘 < h → h ≤ rho R h
+  hρ {h} a = root_le h (rho R h) (le_of_lt (ρ0 a)) (by_real （ ρρ a ， gg0 ） (reify reals) tt)
+
+  grow : {h k : ℝ} → 𝟘 < h → h < k → rho R h ≤ rho R k
+  grow {h} {k} a l =
+      let b : 𝟘 < k = by_real （ a ， l ） (reify reals) tt in
+      root_le (rho R h) (rho R k) (le_of_lt (ρ0 b)) (by_real （ ρρ a ， ρρ b ， square_le (le_of_lt a) (le_of_lt l) ） (reify reals) tt)
+
+  e0 : 𝟘 < eps f
+  e0 = eps_pos f0 f1
+
+  ε1 : eps f ≤ 𝟙 / # 290
+  ε1 = by_real （ f0 ， f1 ， le_of_lt f0 ✕ le_of_lt f0 ） (reify reals) tt
+
+  β2 : R.β * R.β ≤ 𝟙
+  β2 = by_real （ (let q : 𝟘 ≤ 𝟙 - R.β = by_real small (reify reals) tt in q) ✕ le_of_lt R.β0 ， small ） (reify reals) tt
+
+  abbrev p : ℝ
+  p = 𝟙 - eps f * (R.β * R.β)
+
+  pub p_low : # 289 / # 290 ≤ 𝟙 - eps f * (R.β * R.β)
+  p_low = by_real （ le_of_lt e0 ✕ (let q : 𝟘 ≤ 𝟙 - R.β * R.β = by_real β2 (reify reals) tt in q) ， ε1 ） (reify reals) tt
+
+  -- 0.99 π ε β ≤ ϖ
+  pub varpi_low : # 99 / # 100 * (π * eps f * R.β) ≤ varpi f0 f1 R
+  unfolding varpi Q₀
+  varpi_low =
+      let T = T₀ (full f0 f1) (R.β * R.β) in
+      let k : # 99 / # 100 * (π * eps f) ≤ T = by_real （ t_T₀ (full f0 f1) (by_real tt (reify reals) tt) β2 ， Lpos f0 f1 ） (reify reals) tt in
+      by_real (le_of_lt R.β0 ✕ (let q : 𝟘 ≤ T - # 99 / # 100 * (π * eps f) = by_real k (reify reals) tt in q)) (reify reals) tt
+
+  pub varpi_pos : 𝟘 < varpi f0 f1 R
+  varpi_pos = by_real （ varpi_low ， Lpos f0 f1 ✕ R.β0 ） (reify reals) tt
+
+  -- h / ρ grows at least at the rate g² / ρ³.
+  climb_D : {h k : ℝ} → 𝟘 < h → h < k → gg * (k - h) * ((rho R h) ⁻¹ * ((rho R k) ⁻¹ * (rho R k) ⁻¹)) ≤ k * (rho R k) ⁻¹ - h * (rho R h) ⁻¹
+  climb_D {h} {k} a l =
+      let b : 𝟘 < k = by_real （ a ， l ） (reify reals) tt in let d : 𝟘 < k - h = by_real l (reify reals) tt in
+      let r₁ = rho R h in let r₂ = rho R k in let u₁ = r₁ ⁻¹ in let u₂ = r₂ ⁻¹ in
+      let X = k * r₁ - h * r₂ in let Y = k * r₁ + h * r₂ in
+      let Y0 : 𝟘 < Y = by_real （ b ✕ ρ0 a ， a ✕ ρ0 b ） (reify reals) tt in
+      let XY : X * Y ≡ gg * (k - h) * (k + h) = by_real （ ap (λ (v : ℝ). k * k * v) (ρρ a) ， ap (λ (v : ℝ). h * h * v) (ρρ b) ） (reify reals) tt in
+      let XY0 : 𝟘 ≤ X * Y = by_real （ XY ， gg0 ✕ le_of_lt d ✕ (let q : 𝟘 ≤ k + h = by_real （ a ， b ） (reify reals) tt in q) ） (reify reals) tt in
+      let X0 : 𝟘 ≤ X = or_elim (le_total 𝟘 X) (λ q. q) (λ q. le_of_mul-le-mul_left {a = Y} (by_real XY0 (reify reals) tt) Y0) in
+      let Yt : Y ≤ r₂ * (k + h) = by_real (le_of_lt b ✕ (let q : 𝟘 ≤ r₂ - r₁ = by_real (grow a l) (reify reals) tt in q)) (reify reals) tt in
+      let Xr : gg * (k - h) ≤ X * r₂ =
+            le_of_mul-le-mul_left {a = k + h} (by_real （ XY ， X0 ✕ (let q : 𝟘 ≤ r₂ * (k + h) - Y = by_real Yt (reify reals) tt in q) ） (reify reals) tt) (by_real （ a ， b ） (reify reals) tt) in
+      let uuu : 𝟘 ≤ u₁ * (u₂ * u₂) = le_of_lt (mul-pos (u0 a) (mul-pos (u0 b) (u0 b))) in
+      let e : X * r₂ * (u₁ * (u₂ * u₂)) ≡ k * u₂ - h * u₁ =
+            by_real （ ap (λ (v : ℝ). k * u₂ * (r₂ * u₂) * v) (ρu a) ， ap (λ (v : ℝ). k * u₂ * v) (ρu b) ， ap (λ (v : ℝ). h * u₁ * v) (ap₂ (λ (x y : ℝ). x * y) (ρu b) (ρu b)) ） (reify reals) tt in
+      by_real （ e ， (let q : 𝟘 ≤ X * r₂ - gg * (k - h) = by_real Xr (reify reals) tt in q) ✕ uuu ） (reify reals) tt
+
+  pub climb : {h k : ℝ} → 𝟘 < h → h < k → p * (k - h) + varpi f0 f1 R * (gg * (k - h) * ((rho R h) ⁻¹ * ((rho R k) ⁻¹ * (rho R k) ⁻¹))) ≤ approx f0 f1 R k - approx f0 f1 R h
+  unfolding approx
+  climb {h} {k} a l = by_real (le_of_lt varpi_pos ✕ (let q : 𝟘 ≤ k * (rho R k) ⁻¹ - h * (rho R h) ⁻¹ - gg * (k - h) * ((rho R h) ⁻¹ * ((rho R k) ⁻¹ * (rho R k) ⁻¹)) = by_real (climb_D a l) (reify reals) tt in q)) (reify reals) tt
+
+  pub rises : {h k : ℝ} → 𝟘 < h → h < k → approx f0 f1 R h < approx f0 f1 R k
+  rises {h} {k} a l =
+      let b : 𝟘 < k = by_real （ a ， l ） (reify reals) tt in let d : 𝟘 < k - h = by_real l (reify reals) tt in
+      by_real （ climb a l ， (let q : 𝟘 < p = by_real p_low (reify reals) tt in q) ✕ d ，
+        le_of_lt varpi_pos ✕ (let q : 𝟘 ≤ gg * (k - h) * ((rho R h) ⁻¹ * ((rho R k) ⁻¹ * (rho R k) ⁻¹)) = mul_nonneg (mul_nonneg gg0 (le_of_lt d)) (le_of_lt (mul-pos (u0 a) (mul-pos (u0 b) (u0 b)))) in q) ） (reify reals) tt
+
+  mod _ {h k μ : ℝ} (a : 𝟘 < h) (b : h ≤ 𝟙) (m0 : 𝟘 < μ) (mm : # 2 * (μ * μ) ≡ 𝟙 - cosine R h) (flat : # 30 * (μ * μ * (R.β ⁻¹ * R.β ⁻¹)) ≤ 𝟙)
+      (k0 : 𝟘 < k) (same : approx f0 f1 R k ≡ exact f0 f1 R h) where
+    abbrev ρ : ℝ
+    ρ = rho R h
+
+    abbrev u : ℝ
+    u = (rho R h) ⁻¹
+
+    abbrev d : ℝ
+    d = # 13 / # 10000 * rho R h
+
+    d0 : 𝟘 < # 13 / # 10000 * rho R h
+    d0 = by_real (ρ0 a) (reify reals) tt
+
+    uu0 : 𝟘 ≤ u * u
+    uu0 = by_real tt (reify reals) tt
+
+    -- the two parts of the error are smaller than the two parts of the growth
+    abbrev B : ℝ
+    B = π / # 2 * tiny f * (R.β * R.β * R.β)
+
+    B_small : B ≤ # 1296 / # 1000000 * varpi f0 f1 R
+    B_small =
+        let L = π * eps f * R.β in let L0 : 𝟘 < L = mul-pos (Lpos f0 f1) R.β0 in
+        by_real （ varpi_low ， le_of_lt L0 ✕ (let q : 𝟘 ≤ 𝟙 - R.β * R.β = by_real β2 (reify reals) tt in q) ， L0 ） (reify reals) tt
+
+    err : ∣ exact f0 f1 R h - approx f0 f1 R h ∣ ≤ # 119 / # 100000 * ρ + B * (gg * (u * u))
+    err = gap_near f0 f1 R small a b m0 mm flat
+
+    room : # 119 / # 100000 * ρ < p * d
+    room = by_real ((let q : 𝟘 ≤ p - # 289 / # 290 = by_real p_low (reify reals) tt in q) ✕ ρ0 a) (reify reals) tt
+
+    gu0 : 𝟘 ≤ gg * (u * u)
+    gu0 = mul_nonneg gg0 uu0
+
+    above : k ≤ h + d
+    above = or_elim (lt-or-ge (h + d) k)
+        (λ l.
+          let h₂ = h + d in let hh : h < h₂ = by_real d0 (reify reals) tt in let b₂ : 𝟘 < h₂ = by_real （ a ， d0 ） (reify reals) tt in
+          let c = climb a hh in let r = rises b₂ l in
+          let v = (rho R h₂) ⁻¹ in
+          -- ρ grows at most by the factor 1.0013
+          let g : rho R h₂ ≤ # 10013 / # 10000 * ρ =
+                root_le (rho R h₂) (# 10013 / # 10000 * ρ) (by_real (ρ0 a) (reify reals) tt)
+                  (by_real （ ρρ b₂ ， ρρ a ， le_of_lt (ρ0 a) ✕ (let q : 𝟘 ≤ ρ - h = by_real (hρ a) (reify reals) tt in q) ） (reify reals) tt) in
+          let uv : u ≤ # 10013 / # 10000 * v =
+                by_real （ (mul_nonneg (le_of_lt (u0 a)) (le_of_lt (u0 b₂))) ✕ (let q : 𝟘 ≤ # 10013 / # 10000 * ρ - rho R h₂ = by_real g (reify reals) tt in q) ， ap (λ (x : ℝ). v * x) (ρu a) ， ap (λ (x : ℝ). u * x) (ρu b₂) ） (reify reals) tt in
+          let uv2 : u * u ≤ # 10013 / # 10000 * v * (# 10013 / # 10000 * v) = square_le (le_of_lt (u0 a)) uv in
+          let e : gg * (h₂ - h) * (u * (v * v)) ≡ # 13 / # 10000 * (gg * (v * v)) = by_real (ap (λ (x : ℝ). gg * (v * v) * x) (ρu a)) (reify reals) tt in
+          let gv : gg * (u * u) ≤ # 100261 / # 100000 * (gg * (v * v)) = by_real （ gg0 ✕ (let q : 𝟘 ≤ # 10013 / # 10000 * v * (# 10013 / # 10000 * v) - u * u = by_real uv2 (reify reals) tt in q) ， gg0 ✕ (let q : 𝟘 ≤ v * v = by_real tt (reify reals) tt in q) ） (reify reals) tt in
+          let w0 = le_of_lt varpi_pos in
+          let part : B * (gg * (u * u)) ≤ varpi f0 f1 R * (# 13 / # 10000 * (gg * (v * v))) =
+                by_real （ gu0 ✕ (let q : 𝟘 ≤ # 1296 / # 1000000 * varpi f0 f1 R - B = by_real B_small (reify reals) tt in q) ， w0 ✕ (let q : 𝟘 ≤ # 100261 / # 100000 * (gg * (v * v)) - gg * (u * u) = by_real gv (reify reals) tt in q) ， w0 ✕ gu0 ） (reify reals) tt in
+          by_real （ c ， r ， ap (λ (x : ℝ). varpi f0 f1 R * x) e ， part ， (let q : # 119 / # 100000 * ρ < p * (h₂ - h) = by_real room (reify reals) tt in q) ， (let q : approx f0 f1 R k - approx f0 f1 R h ≤ # 119 / # 100000 * ρ + B * (gg * (u * u)) = by_real （ err ， same ） (reify reals) tt in q) ） (reify reals) tt)
+        (λ l. l)
+
+    below : h - d ≤ k
+    below = or_elim (lt-or-ge k (h - d))
+        (λ l.
+          let h₁ = h - d in let hh : h₁ < h = by_real d0 (reify reals) tt in let b₁ : 𝟘 < h₁ = by_real （ k0 ， l ） (reify reals) tt in
+          let c = climb b₁ hh in let r = rises k0 l in
+          let v = (rho R h₁) ⁻¹ in
+          let uv : u ≤ v = by_real （ (mul_nonneg (le_of_lt (u0 a)) (le_of_lt (u0 b₁))) ✕ (let q : 𝟘 ≤ ρ - rho R h₁ = by_real (grow b₁ hh) (reify reals) tt in q) ， ap (λ (x : ℝ). v * x) (ρu a) ， ap (λ (x : ℝ). u * x) (ρu b₁) ） (reify reals) tt in
+          let e : # 13 / # 10000 * (gg * (u * u)) ≤ gg * (h - h₁) * (v * (u * u)) =
+                by_real （ (mul_nonneg (mul_nonneg gg0 uu0) (le_of_lt (ρ0 a))) ✕ (let q : 𝟘 ≤ v - u = by_real uv (reify reals) tt in q) ， ap (λ (x : ℝ). gg * (u * u) * x) (ρu a) ） (reify reals) tt in
+          let w0 = le_of_lt varpi_pos in
+          let part : B * (gg * (u * u)) ≤ varpi f0 f1 R * (gg * (h - h₁) * (v * (u * u))) =
+                by_real （ gu0 ✕ (let q : 𝟘 ≤ # 1296 / # 1000000 * varpi f0 f1 R - B = by_real B_small (reify reals) tt in q) ， w0 ✕ (let q : 𝟘 ≤ gg * (h - h₁) * (v * (u * u)) - # 13 / # 10000 * (gg * (u * u)) = by_real e (reify reals) tt in q) ， w0 ✕ gu0 ） (reify reals) tt in
+          by_real （ c ， r ， part ， (let q : # 119 / # 100000 * ρ < p * (h - h₁) = by_real room (reify reals) tt in q) ， (let q : approx f0 f1 R h - approx f0 f1 R k ≤ # 119 / # 100000 * ρ + B * (gg * (u * u)) = by_real （ err ， same ） (reify reals) tt in q) ） (reify reals) tt)
+        (λ l. l)
+
+    pub bracket : ∣ k - h ∣ ≤ # 13 / # 10000 * rho R h
+    bracket = by_real （ above ， below ） (reify reals) tt
+
+    pub rho_near : rho R k ≤ # 10013 / # 10000 * rho R h
+    rho_near =
+        let kk : k * k ≤ (h + d) * (h + d) = square_le (le_of_lt k0) above in
+        root_le (rho R k) (# 10013 / # 10000 * ρ) (by_real (ρ0 a) (reify reals) tt)
+          (by_real （ ρρ k0 ， ρρ a ， kk ， le_of_lt (ρ0 a) ✕ (let q : 𝟘 ≤ ρ - h = by_real (hρ a) (reify reals) tt in q) ） (reify reals) tt)
+
+    pub rho_low : # 9987 / # 10000 * rho R h ≤ rho R k
+    rho_low =
+        let hh : h * h ≤ (k + d) * (k + d) = square_le (le_of_lt a) (by_real below (reify reals) tt) in
+        let r : ρ ≤ rho R k + d =
+              root_le ρ (rho R k + d) (by_real （ ρ0 k0 ， d0 ） (reify reals) tt)
+                (by_real （ ρρ k0 ， ρρ a ， hh ， le_of_lt d0 ✕ (let q : 𝟘 ≤ rho R k - k = by_real (hρ k0) (reify reals) tt in q) ） (reify reals) tt) in
+        by_real r (reify reals) tt

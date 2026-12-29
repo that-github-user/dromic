@@ -3,6 +3,8 @@
 //! Upstream provenance and license:
 //! - Ported from GeographicLib v2.4 `src/PolygonArea.cpp` / `src/geodesic.c` (MIT License,
 //!   Copyright (c) 2008-2024 Charles Karney).
+//! - Edges come from `geodesic::inverse_samples` for `0 < f <= 1/290`, WGS84 included, and from
+//!   Karney's method for all other flattenings.
 //! - Uses 106-bit Dekker/Shewchuk compensated accumulation (`Accumulator`) for both signed
 //!   area and perimeter, plus Karney's prime-meridian crossing parity (`transit`) for
 //!   pole-enclosing and antimeridian-spanning polygons.
@@ -11,12 +13,15 @@
 //!
 //! 100% safe Rust (`#![deny(unsafe_code)]`), `#![no_std]` + `libm` compatible.
 
+use crate::geodesic::inverse_samples::{
+    Buffers, FEW, InverseSeries, Pairs, Point, Results, solve, solve_few,
+};
 use crate::geodesic::scalar::{
     GeodesicEllipsoid, OUT_AREA, OUT_DISTANCE, WGS84_GEOD, ang_diff_geod, ang_normalize,
-    gen_inverse_ellipsoid,
+    gen_inverse_ellipsoid, geodesic_distance_ellipsoid_scalar,
 };
 use crate::geodesic::simd::{
-    ELL_CUSTOM, ELL_SPHERE, ELL_WGS84, GeodSimdParams, MODE_DIST, MODE_DIST_AREA,
+    ELL_CUSTOM, ELL_EARTH, ELL_SPHERE, GeodSimdParams, MODE_DIST, MODE_DIST_AREA,
     inverse_precomp_pair_lanes_simd, wrap180_fast_simd,
 };
 use crate::math::{canon_zero, two_sum};
@@ -283,6 +288,46 @@ fn all_lanes_mask<S: SimdF64>() -> u32 {
     }
 }
 
+/// Edges between consecutive vertices for `geodesic::inverse_samples`.
+struct Edges<'a> {
+    lat: &'a [f64],
+    lon: &'a [f64],
+    /// `s`, `c` and `excess` of a [`Point`]
+    s: &'a [f64],
+    c: &'a [f64],
+    excess: &'a [f64],
+}
+
+impl Edges<'_> {
+    #[inline(always)]
+    fn vertices<S: SimdF64>(&self, at: usize) -> Point<S> {
+        Point {
+            lat: S::load_unaligned(&self.lat[at..]),
+            lon: S::load_unaligned(&self.lon[at..]),
+            s: S::load_unaligned(&self.s[at..]),
+            c: S::load_unaligned(&self.c[at..]),
+            excess: S::load_unaligned(&self.excess[at..]),
+        }
+    }
+}
+
+impl Pairs for Edges<'_> {
+    #[inline(always)]
+    fn get(&self, at: usize) -> [f64; 4] {
+        [
+            self.lat[at],
+            self.lon[at],
+            self.lat[at + 1],
+            self.lon[at + 1],
+        ]
+    }
+
+    #[inline(always)]
+    fn load<S: SimdF64>(&self, at: usize, _: &InverseSeries) -> [Point<S>; 2] {
+        [self.vertices(at), self.vertices(at + 1)]
+    }
+}
+
 /// Evaluate edges `lo..hi` of a geodesic polygon or polyline using single-pass SIMD vertex
 /// precomputation and uniform `[f64; 8]` padded SIMD tail (`0-ULP` cross-ISA deterministic).
 #[inline(always)]
@@ -300,16 +345,8 @@ fn eval_geod_poly_block_simd<S: SimdF64, const ELL_KIND: u8, const POLYLINE: boo
     let all_bits = all_lanes_mask::<S>();
     let zero = S::splat(0.0);
     let one = S::splat(1.0);
-    let f1_v = S::splat(if ELL_KIND == ELL_WGS84 {
-        GeodSimdParams::WGS84.f1
-    } else {
-        params.f1
-    });
-    let ep2_v = S::splat(if ELL_KIND == ELL_WGS84 {
-        GeodSimdParams::WGS84.ep2
-    } else {
-        params.ep2
-    });
+    let f1_v = S::splat(params.f1);
+    let ep2_v = S::splat(params.ep2);
 
     let mut perim_acc = Accumulator::new();
     let mut area_acc = Accumulator::new();
@@ -325,6 +362,7 @@ fn eval_geod_poly_block_simd<S: SimdF64, const ELL_KIND: u8, const POLYLINE: boo
     let mut v_fast = [0.0_f64; SUB_BLOCK + 8];
     let mut edge_s12 = [0.0_f64; SUB_BLOCK];
     let mut edge_area = [0.0_f64; SUB_BLOCK];
+    let mut buffers = None;
 
     let mask_scalar = if POLYLINE {
         OUT_DISTANCE
@@ -367,137 +405,82 @@ fn eval_geod_poly_block_simd<S: SimdF64, const ELL_KIND: u8, const POLYLINE: boo
             v_fast[t] = 0.0;
         }
 
-        // Single-pass SIMD precomputation of `(lon_w, sbet, cbet, dn)` for all `nv` vertices.
-        let mut vt = 0;
-        while vt < nv_pad {
-            let la_v = S::load_unaligned(&v_lat[vt..]);
-            let lo_v = S::load_unaligned(&v_lon[vt..]);
-            let f_mask = S::load_unaligned(&v_fast[vt..]).cmp_ne(zero);
-            let la_s = S::select(f_mask, la_v, S::splat(10.0));
-            let lo_s = S::select(f_mask, lo_v, zero);
-            let lw = wrap180_fast_simd(lo_s);
-            let (sp, cp) = sincosd_lat_simd(la_s);
-            let (sb, cb, dn) = if ELL_KIND == ELL_SPHERE {
-                (sp, cp, one)
-            } else {
-                let (sb_v, cb_v) = norm2_simd(sp.mul(f1_v), cp);
-                let dn_v = sb_v.mul(sb_v).fma(ep2_v, one).sqrt();
-                (sb_v, cb_v, dn_v)
-            };
-            lw.store_unaligned(&mut v_lon_w[vt..]);
-            sb.store_unaligned(&mut v_sbet[vt..]);
-            cb.store_unaligned(&mut v_cbet[vt..]);
-            dn.store_unaligned(&mut v_dn[vt..]);
-            vt += lanes;
-        }
-
-        // Main aligned-8 SIMD edge loop (`0..vec_end`).
-        let vec_end = (k / 8) * 8;
-        let mut off = 0;
-        while off < vec_end {
-            let la1 = S::load_unaligned(&v_lat[off..]);
-            let lw1 = S::load_unaligned(&v_lon_w[off..]);
-            let sb1 = S::load_unaligned(&v_sbet[off..]);
-            let cb1 = S::load_unaligned(&v_cbet[off..]);
-            let dn1 = S::load_unaligned(&v_dn[off..]);
-            let la2 = S::load_unaligned(&v_lat[off + 1..]);
-            let lw2 = S::load_unaligned(&v_lon_w[off + 1..]);
-            let sb2 = S::load_unaligned(&v_sbet[off + 1..]);
-            let cb2 = S::load_unaligned(&v_cbet[off + 1..]);
-            let dn2 = S::load_unaligned(&v_dn[off + 1..]);
-            let ef = S::load_unaligned(&v_fast[off..])
-                .mul(S::load_unaligned(&v_fast[off + 1..]))
-                .cmp_ne(zero);
-
-            let (area_v, _, s12_v, ok) = if POLYLINE {
-                inverse_precomp_pair_lanes_simd::<S, ELL_KIND, MODE_DIST>(
-                    la1, lw1, sb1, cb1, dn1, la2, lw2, sb2, cb2, dn2, ef, params,
-                )
-            } else {
-                inverse_precomp_pair_lanes_simd::<S, ELL_KIND, MODE_DIST_AREA>(
-                    la1, lw1, sb1, cb1, dn1, la2, lw2, sb2, cb2, dn2, ef, params,
-                )
-            };
-
-            let bits = S::bitmask(ok);
-            if bits == all_bits {
-                s12_v.store_unaligned(&mut edge_s12[off..]);
-                if !POLYLINE {
-                    area_v.store_unaligned(&mut edge_area[off..]);
-                }
-            } else {
-                if bits != 0 {
-                    s12_v.store_unaligned(&mut edge_s12[off..]);
-                    if !POLYLINE {
-                        area_v.store_unaligned(&mut edge_area[off..]);
-                    }
-                }
-                let mut miss = (!bits) & all_bits;
-                while miss != 0 {
-                    let lane = miss.trailing_zeros() as usize;
-                    miss &= miss - 1;
-                    let idx = off + lane;
-                    let inv = gen_inverse_ellipsoid(
-                        ell,
-                        v_lat[idx],
-                        ang_normalize(v_lon[idx]),
-                        v_lat[idx + 1],
-                        ang_normalize(v_lon[idx + 1]),
-                        mask_scalar,
-                    );
-                    edge_s12[idx] = inv.s12;
-                    if !POLYLINE {
-                        edge_area[idx] = inv.big_s12;
-                    }
-                }
+        if ELL_KIND == ELL_EARTH
+            && let Some(series) = &ell.inverse
+        {
+            let mut vt = 0;
+            while vt < nv_pad {
+                let point = Point::new(
+                    S::load_unaligned(&v_lat[vt..]),
+                    S::load_unaligned(&v_lon[vt..]),
+                    series,
+                );
+                point.s.store_unaligned(&mut v_sbet[vt..]);
+                point.c.store_unaligned(&mut v_cbet[vt..]);
+                point.excess.store_unaligned(&mut v_dn[vt..]);
+                vt += lanes;
             }
-            off += lanes;
-        }
-
-        // Uniform `[f64; 8]` stack-padded SIMD tail for `vec_end..k` (`0-ULP` cross-ISA).
-        let rem = k - vec_end;
-        if rem > 0 {
-            let mut b_la1 = [v_lat[vec_end]; 8];
-            let mut b_lw1 = [v_lon_w[vec_end]; 8];
-            let mut b_sb1 = [v_sbet[vec_end]; 8];
-            let mut b_cb1 = [v_cbet[vec_end]; 8];
-            let mut b_dn1 = [v_dn[vec_end]; 8];
-            let mut b_la2 = [v_lat[vec_end + 1]; 8];
-            let mut b_lw2 = [v_lon_w[vec_end + 1]; 8];
-            let mut b_sb2 = [v_sbet[vec_end + 1]; 8];
-            let mut b_cb2 = [v_cbet[vec_end + 1]; 8];
-            let mut b_dn2 = [v_dn[vec_end + 1]; 8];
-            let mut b_ef = [v_fast[vec_end] * v_fast[vec_end + 1]; 8];
-            for j in 1..rem {
-                let idx = vec_end + j;
-                b_la1[j] = v_lat[idx];
-                b_lw1[j] = v_lon_w[idx];
-                b_sb1[j] = v_sbet[idx];
-                b_cb1[j] = v_cbet[idx];
-                b_dn1[j] = v_dn[idx];
-                b_la2[j] = v_lat[idx + 1];
-                b_lw2[j] = v_lon_w[idx + 1];
-                b_sb2[j] = v_sbet[idx + 1];
-                b_cb2[j] = v_cbet[idx + 1];
-                b_dn2[j] = v_dn[idx + 1];
-                b_ef[j] = v_fast[idx] * v_fast[idx + 1];
+            let edges = Edges {
+                lat: &v_lat,
+                lon: &v_lon,
+                s: &v_sbet,
+                c: &v_cbet,
+                excess: &v_dn,
+            };
+            let mut out = Results::with_area(&mut edge_s12, &mut edge_area);
+            if hi - lo > FEW && buffers.is_none() {
+                buffers = Some(Buffers::<S>::new());
             }
-            let mut t_s12 = [0.0_f64; 8];
-            let mut t_area = [0.0_f64; 8];
-            let mut t_ok = [false; 8];
-            let mut t_off = 0;
-            while t_off < 8 {
-                let la1 = S::load_unaligned(&b_la1[t_off..]);
-                let lw1 = S::load_unaligned(&b_lw1[t_off..]);
-                let sb1 = S::load_unaligned(&b_sb1[t_off..]);
-                let cb1 = S::load_unaligned(&b_cb1[t_off..]);
-                let dn1 = S::load_unaligned(&b_dn1[t_off..]);
-                let la2 = S::load_unaligned(&b_la2[t_off..]);
-                let lw2 = S::load_unaligned(&b_lw2[t_off..]);
-                let sb2 = S::load_unaligned(&b_sb2[t_off..]);
-                let cb2 = S::load_unaligned(&b_cb2[t_off..]);
-                let dn2 = S::load_unaligned(&b_dn2[t_off..]);
-                let ef = S::load_unaligned(&b_ef[t_off..]).cmp_ne(zero);
+            match (&mut buffers, POLYLINE) {
+                (Some(w), true) => solve::<S, _, MODE_DIST>(&edges, k, ell, series, &mut out, w),
+                (Some(w), false) => {
+                    solve::<S, _, MODE_DIST_AREA>(&edges, k, ell, series, &mut out, w);
+                }
+                (None, true) => solve_few::<_, MODE_DIST>(&edges, k, ell, series, &mut out),
+                (None, false) => solve_few::<_, MODE_DIST_AREA>(&edges, k, ell, series, &mut out),
+            }
+        } else {
+            // Single-pass SIMD precomputation of `(lon_w, sbet, cbet, dn)` for all `nv` vertices.
+            let mut vt = 0;
+            while vt < nv_pad {
+                let la_v = S::load_unaligned(&v_lat[vt..]);
+                let lo_v = S::load_unaligned(&v_lon[vt..]);
+                let f_mask = S::load_unaligned(&v_fast[vt..]).cmp_ne(zero);
+                let la_s = S::select(f_mask, la_v, S::splat(10.0));
+                let lo_s = S::select(f_mask, lo_v, zero);
+                let lw = wrap180_fast_simd(lo_s);
+                let (sp, cp) = sincosd_lat_simd(la_s);
+                let (sb, cb, dn) = if ELL_KIND == ELL_SPHERE {
+                    (sp, cp, one)
+                } else {
+                    let (sb_v, cb_v) = norm2_simd(sp.mul(f1_v), cp);
+                    let dn_v = sb_v.mul(sb_v).fma(ep2_v, one).sqrt();
+                    (sb_v, cb_v, dn_v)
+                };
+                lw.store_unaligned(&mut v_lon_w[vt..]);
+                sb.store_unaligned(&mut v_sbet[vt..]);
+                cb.store_unaligned(&mut v_cbet[vt..]);
+                dn.store_unaligned(&mut v_dn[vt..]);
+                vt += lanes;
+            }
+
+            // Main aligned-8 SIMD edge loop (`0..vec_end`).
+            let vec_end = (k / 8) * 8;
+            let mut off = 0;
+            while off < vec_end {
+                let la1 = S::load_unaligned(&v_lat[off..]);
+                let lw1 = S::load_unaligned(&v_lon_w[off..]);
+                let sb1 = S::load_unaligned(&v_sbet[off..]);
+                let cb1 = S::load_unaligned(&v_cbet[off..]);
+                let dn1 = S::load_unaligned(&v_dn[off..]);
+                let la2 = S::load_unaligned(&v_lat[off + 1..]);
+                let lw2 = S::load_unaligned(&v_lon_w[off + 1..]);
+                let sb2 = S::load_unaligned(&v_sbet[off + 1..]);
+                let cb2 = S::load_unaligned(&v_cbet[off + 1..]);
+                let dn2 = S::load_unaligned(&v_dn[off + 1..]);
+                let ef = S::load_unaligned(&v_fast[off..])
+                    .mul(S::load_unaligned(&v_fast[off + 1..]))
+                    .cmp_ne(zero);
 
                 let (area_v, _, s12_v, ok) = if POLYLINE {
                     inverse_precomp_pair_lanes_simd::<S, ELL_KIND, MODE_DIST>(
@@ -508,35 +491,126 @@ fn eval_geod_poly_block_simd<S: SimdF64, const ELL_KIND: u8, const POLYLINE: boo
                         la1, lw1, sb1, cb1, dn1, la2, lw2, sb2, cb2, dn2, ef, params,
                     )
                 };
-                s12_v.store_unaligned(&mut t_s12[t_off..]);
-                if !POLYLINE {
-                    area_v.store_unaligned(&mut t_area[t_off..]);
-                }
+
                 let bits = S::bitmask(ok);
-                for lane in 0..lanes {
-                    t_ok[t_off + lane] = (bits & (1u32 << lane)) != 0;
-                }
-                t_off += lanes;
-            }
-            for j in 0..rem {
-                let idx = vec_end + j;
-                if t_ok[j] {
-                    edge_s12[idx] = t_s12[j];
+                if bits == all_bits {
+                    s12_v.store_unaligned(&mut edge_s12[off..]);
                     if !POLYLINE {
-                        edge_area[idx] = t_area[j];
+                        area_v.store_unaligned(&mut edge_area[off..]);
                     }
                 } else {
-                    let inv = gen_inverse_ellipsoid(
-                        ell,
-                        v_lat[idx],
-                        ang_normalize(v_lon[idx]),
-                        v_lat[idx + 1],
-                        ang_normalize(v_lon[idx + 1]),
-                        mask_scalar,
-                    );
-                    edge_s12[idx] = inv.s12;
+                    if bits != 0 {
+                        s12_v.store_unaligned(&mut edge_s12[off..]);
+                        if !POLYLINE {
+                            area_v.store_unaligned(&mut edge_area[off..]);
+                        }
+                    }
+                    let mut miss = (!bits) & all_bits;
+                    while miss != 0 {
+                        let lane = miss.trailing_zeros() as usize;
+                        miss &= miss - 1;
+                        let idx = off + lane;
+                        let inv = gen_inverse_ellipsoid(
+                            ell,
+                            v_lat[idx],
+                            ang_normalize(v_lon[idx]),
+                            v_lat[idx + 1],
+                            ang_normalize(v_lon[idx + 1]),
+                            mask_scalar,
+                        );
+                        edge_s12[idx] = inv.s12;
+                        if !POLYLINE {
+                            edge_area[idx] = inv.big_s12;
+                        }
+                    }
+                }
+                off += lanes;
+            }
+
+            // Uniform `[f64; 8]` stack-padded SIMD tail for `vec_end..k` (`0-ULP` cross-ISA).
+            let rem = k - vec_end;
+            if rem > 0 {
+                let mut b_la1 = [v_lat[vec_end]; 8];
+                let mut b_lw1 = [v_lon_w[vec_end]; 8];
+                let mut b_sb1 = [v_sbet[vec_end]; 8];
+                let mut b_cb1 = [v_cbet[vec_end]; 8];
+                let mut b_dn1 = [v_dn[vec_end]; 8];
+                let mut b_la2 = [v_lat[vec_end + 1]; 8];
+                let mut b_lw2 = [v_lon_w[vec_end + 1]; 8];
+                let mut b_sb2 = [v_sbet[vec_end + 1]; 8];
+                let mut b_cb2 = [v_cbet[vec_end + 1]; 8];
+                let mut b_dn2 = [v_dn[vec_end + 1]; 8];
+                let mut b_ef = [v_fast[vec_end] * v_fast[vec_end + 1]; 8];
+                for j in 1..rem {
+                    let idx = vec_end + j;
+                    b_la1[j] = v_lat[idx];
+                    b_lw1[j] = v_lon_w[idx];
+                    b_sb1[j] = v_sbet[idx];
+                    b_cb1[j] = v_cbet[idx];
+                    b_dn1[j] = v_dn[idx];
+                    b_la2[j] = v_lat[idx + 1];
+                    b_lw2[j] = v_lon_w[idx + 1];
+                    b_sb2[j] = v_sbet[idx + 1];
+                    b_cb2[j] = v_cbet[idx + 1];
+                    b_dn2[j] = v_dn[idx + 1];
+                    b_ef[j] = v_fast[idx] * v_fast[idx + 1];
+                }
+                let mut t_s12 = [0.0_f64; 8];
+                let mut t_area = [0.0_f64; 8];
+                let mut t_ok = [false; 8];
+                let mut t_off = 0;
+                while t_off < 8 {
+                    let la1 = S::load_unaligned(&b_la1[t_off..]);
+                    let lw1 = S::load_unaligned(&b_lw1[t_off..]);
+                    let sb1 = S::load_unaligned(&b_sb1[t_off..]);
+                    let cb1 = S::load_unaligned(&b_cb1[t_off..]);
+                    let dn1 = S::load_unaligned(&b_dn1[t_off..]);
+                    let la2 = S::load_unaligned(&b_la2[t_off..]);
+                    let lw2 = S::load_unaligned(&b_lw2[t_off..]);
+                    let sb2 = S::load_unaligned(&b_sb2[t_off..]);
+                    let cb2 = S::load_unaligned(&b_cb2[t_off..]);
+                    let dn2 = S::load_unaligned(&b_dn2[t_off..]);
+                    let ef = S::load_unaligned(&b_ef[t_off..]).cmp_ne(zero);
+
+                    let (area_v, _, s12_v, ok) = if POLYLINE {
+                        inverse_precomp_pair_lanes_simd::<S, ELL_KIND, MODE_DIST>(
+                            la1, lw1, sb1, cb1, dn1, la2, lw2, sb2, cb2, dn2, ef, params,
+                        )
+                    } else {
+                        inverse_precomp_pair_lanes_simd::<S, ELL_KIND, MODE_DIST_AREA>(
+                            la1, lw1, sb1, cb1, dn1, la2, lw2, sb2, cb2, dn2, ef, params,
+                        )
+                    };
+                    s12_v.store_unaligned(&mut t_s12[t_off..]);
                     if !POLYLINE {
-                        edge_area[idx] = inv.big_s12;
+                        area_v.store_unaligned(&mut t_area[t_off..]);
+                    }
+                    let bits = S::bitmask(ok);
+                    for lane in 0..lanes {
+                        t_ok[t_off + lane] = (bits & (1u32 << lane)) != 0;
+                    }
+                    t_off += lanes;
+                }
+                for j in 0..rem {
+                    let idx = vec_end + j;
+                    if t_ok[j] {
+                        edge_s12[idx] = t_s12[j];
+                        if !POLYLINE {
+                            edge_area[idx] = t_area[j];
+                        }
+                    } else {
+                        let inv = gen_inverse_ellipsoid(
+                            ell,
+                            v_lat[idx],
+                            ang_normalize(v_lon[idx]),
+                            v_lat[idx + 1],
+                            ang_normalize(v_lon[idx + 1]),
+                            mask_scalar,
+                        );
+                        edge_s12[idx] = inv.s12;
+                        if !POLYLINE {
+                            edge_area[idx] = inv.big_s12;
+                        }
                     }
                 }
             }
@@ -602,7 +676,7 @@ fn dispatch_geod_poly_block(
     hi: usize,
 ) -> GeodPolyBlockResult {
     match (ell_kind, polyline) {
-        (ELL_WGS84, false) => dispatch(GeodPolyBlockKernel::<ELL_WGS84, false> {
+        (ELL_EARTH, false) => dispatch(GeodPolyBlockKernel::<ELL_EARTH, false> {
             lats,
             lons,
             ell,
@@ -610,7 +684,7 @@ fn dispatch_geod_poly_block(
             lo,
             hi,
         }),
-        (ELL_WGS84, true) => dispatch(GeodPolyBlockKernel::<ELL_WGS84, true> {
+        (ELL_EARTH, true) => dispatch(GeodPolyBlockKernel::<ELL_EARTH, true> {
             lats,
             lons,
             ell,
@@ -675,19 +749,12 @@ fn run_geod_polygon(
         if !(la0.abs() <= 90.0 && lo0.is_finite() && la1.abs() <= 90.0 && lo1.is_finite()) {
             return (f64::NAN, f64::NAN);
         }
-        let inv = gen_inverse_ellipsoid(
-            ell,
-            la0,
-            ang_normalize(lo0),
-            la1,
-            ang_normalize(lo1),
-            OUT_DISTANCE,
-        );
-        return (0.0, canon_zero(inv.s12));
+        let s12 = geodesic_distance_ellipsoid_scalar(la0, lo0, la1, lo1, ell);
+        return (0.0, canon_zero(s12));
     }
 
-    let ell_kind = if is_wgs84 {
-        ELL_WGS84
+    let ell_kind = if ell.inverse.is_some() {
+        ELL_EARTH
     } else if ell.is_sphere {
         ELL_SPHERE
     } else {
@@ -1053,7 +1120,7 @@ mod tests {
             let sub_lo = &lons[..n];
             let ref_blk = dispatch_isa(
                 CpuIsa::Scalar,
-                GeodPolyBlockKernel::<ELL_WGS84, false> {
+                GeodPolyBlockKernel::<ELL_EARTH, false> {
                     lats: sub_la,
                     lons: sub_lo,
                     ell: &WGS84_GEOD,
@@ -1068,7 +1135,7 @@ mod tests {
                 }
                 let got = dispatch_isa(
                     isa,
-                    GeodPolyBlockKernel::<ELL_WGS84, false> {
+                    GeodPolyBlockKernel::<ELL_EARTH, false> {
                         lats: sub_la,
                         lons: sub_lo,
                         ell: &WGS84_GEOD,

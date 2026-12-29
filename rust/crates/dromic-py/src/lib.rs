@@ -5,6 +5,7 @@ mod ellipsoid;
 mod geodesic;
 mod geometry;
 mod rhumb;
+mod slopes;
 mod table;
 
 use pyo3::prelude::*;
@@ -96,6 +97,13 @@ mod dromic_rs {
         geodesic_polygon_area_perimeter_ellipsoid, pack_geodesic_line,
         pack_geodesic_line_ellipsoid, pack_geodesic_line_from_inverse,
         pack_geodesic_line_from_inverse_ellipsoid,
+    };
+
+    // Results of geodesics and rhumb lines together with their slopes, and slopes of their crossings
+    #[pymodule_export]
+    use crate::slopes::{
+        geodesic_direct_slopes_batch, geodesic_rhumb_slopes_batch, geodesic_slopes_batch,
+        rhumb_direct_slopes_batch, rhumb_slopes_batch,
     };
 
     // Fused native geometry solvers (intersect, segment_intersect, rhumb-geodesic intersect,

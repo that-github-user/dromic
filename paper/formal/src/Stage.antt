@@ -1,0 +1,132 @@
+-- Subfields of L that are closed under D and under algebraic equations and do not contain c, and how they grow.
+from crossings.Coincide use Solution
+from crossings.Places use rel, from_rel
+from crossings.Agree use square_of_rate
+from crossings.Ratio use Good
+from crossings.Transfer use transfer_in
+from crossings.Stable use derive_algebraic
+from crossings.Rise use tower
+from crossings.Other use other
+from mathlib.Algebra.Algebra.Defs use Algebra, algebra_map
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.CharZero.Defs use CharZero
+from mathlib.Algebra.Field.Defs use Field
+from mathlib.Algebra.Group.Action.Defs use smul-eq-mul
+from mathlib.Algebra.Group.Hom.Defs use map-add, map-zero
+from mathlib.Algebra.Module.Submodule.Defs use Submodule
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use Set, ｛◌｝ˢ
+from mathlib.FieldTheory.AlgebraicClosure use algebraic_closure, mem-algebraic_closure_iff
+from mathlib.FieldTheory.IntermediateField.Basic use IntermediateField
+from mathlib.Instances.Ring use all_rings
+from mathlib.Prelude.Base use -◌, Coded, ap, ap₂, by_em, obtain, refl, subst, sym, ℕ, ↥◌, ∃, ◌*◌, ◌+◌, ◌^ₙ◌, ◌^◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ⟦◌⟧, 𝟘
+from mathlib.RingTheory.Algebraic.Basic use is_algebraic-algebra_map
+from mathlib.RingTheory.Algebraic.Defs use IsAlgebraic
+from mathlib.RingTheory.Derivation.Basic use Derivation
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌⨾◌
+mod CharZero where
+  pub from mathlib.Algebra.CharP.Algebra.CharZero use of_Injective-algebra_map
+mod Derivation where
+  pub from mathlib.RingTheory.Derivation.Basic.Derivation use leibniz, leibniz_inv
+mod Injective where
+  pub from mathlib.Core.Data.Function.Injective use «unfold»
+mod IntermediateField where
+  pub from mathlib.FieldTheory.IntermediateField.Adjoin.Defs.IntermediateField use adjoin, adjoin_induction, mem-adjoin_of_mem
+  pub from mathlib.FieldTheory.IntermediateField.Basic.IntermediateField use algebra_map-mem, algebra_map_apply, mem-restrict_scalars, restrict_scalars
+mod IsAlgebraic where
+  pub from mathlib.RingTheory.Algebraic.Basic.IsAlgebraic use inv, of_pow
+  pub from mathlib.RingTheory.Algebraic.Integral.IsAlgebraic use add, mul, neg, sub
+mod IsScalarTower where
+  pub from mathlib.Algebra.Algebra.Tower.IsScalarTower use algebra_map_apply
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use succ-pos
+mod RingHom where
+  pub from mathlib.RingTheory.SimpleRing.Basic.RingHom use injective
+mod Set where
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
+mod SetLike where
+  pub from mathlib.Basic.SetLike.Basic.SetLike use mem-coe
+mod Submodule where
+  pub from mathlib.RingTheory.Finiteness.Defs.Submodule use Fg
+
+-- body
+mod _ {ℓ} {C L : Type ℓ} ⦃cC : Coded C⦄ ⦃cL : Coded L⦄ ⦃fC : Field C⦄ ⦃fL : Field L⦄ ⦃aL : Algebra C L⦄ ⦃zL : CharZero L⦄ ⦃zC : CharZero C⦄ (D : Derivation C L L) (c : L) where
+  pub record Stage (G : IntermediateField C L) : Type ℓ where
+    pub stable : (x : L) → x ∈ G → ⟦ D ⟧ x ∈ G
+    pub full : (x : L) → IsAlgebraic (↥ G) x → x ∈ G
+    pub free : c ∈ G → ⊥
+
+  -- If N contains the stage G, D maps N to elements algebraic over N, and c is not algebraic over N, then the elements algebraic over N form a stage.
+  pub larger : (G : IntermediateField C L) (N : IntermediateField (↥ G) L) → ((x : L) → x ∈ N → IsAlgebraic (↥ N) (⟦ D ⟧ x)) → (IsAlgebraic (↥ N) c → ⊥)
+      → ∃ λ (H : IntermediateField C L). Stage H × ((x : L) → x ∈ G → x ∈ H) × ((x : L) → IsAlgebraic (↥ N) x → x ∈ H)
+  larger G N h f =
+      let instance zG : CharZero (↥ G) = CharZero.of_Injective-algebra_map (RingHom.injective (algebra_map C (↥ G))) in
+      let instance zN : CharZero (↥ N) = CharZero.of_Injective-algebra_map (RingHom.injective (algebra_map (↥ G) (↥ N))) in
+      let A = algebraic_closure (↥ N) L in
+      let B = IntermediateField.restrict_scalars (↥ G) A in
+      let H = IntermediateField.restrict_scalars C B in
+      let to : (x : L) → x ∈ H → IsAlgebraic (↥ N) x = λ x hx. mem-algebraic_closure_iff.0 ((IntermediateField.mem-restrict_scalars (↥ G)).0 ((IntermediateField.mem-restrict_scalars C).0 hx)) in
+      let back : (x : L) → IsAlgebraic (↥ N) x → x ∈ H = λ x hx. (IntermediateField.mem-restrict_scalars C).1 ((IntermediateField.mem-restrict_scalars (↥ G)).1 (mem-algebraic_closure_iff.1 hx)) in
+      let product : (x y : L) → ⟦ D ⟧ (x * y) ≡ x * ⟦ D ⟧ y + y * ⟦ D ⟧ x = λ x y. Derivation.leibniz D x y ∙ ap₂ (λ (m n : L). m + n) (smul-eq-mul x (⟦ D ⟧ y)) (smul-eq-mul y (⟦ D ⟧ x)) in
+      let st : Stage H =
+            record {
+              stable = λ x hx. back (⟦ D ⟧ x) (derive_algebraic {N = ↥ N} (λ y. ⟦ D ⟧ y) (map-add D) product (λ n. subst (λ (z : L). IsAlgebraic (↥ N) (⟦ D ⟧ z)) (sym (IntermediateField.algebra_map_apply N n)) (h n.0 n.1)) x (to x hx));
+              full = λ x hx. back x (transfer_in {R = ↥ N} {N = ↥ H} (λ a b e. Injective.unfold (RingHom.injective (algebra_map (↥ H) L)) a b e) (λ n. subst (λ (z : L). IsAlgebraic (↥ N) z) (sym (IntermediateField.algebra_map_apply H n)) (to n.0 n.1)) x hx);
+              free = λ hc. f (to c hc);
+            } in
+      ∣ (H, (st, λ x hx. back x (subst (λ (z : L). IsAlgebraic (↥ N) z) (sym (IsScalarTower.algebra_map_apply (↥ G) (↥ N) L (x, hx)) ∙ IntermediateField.algebra_map_apply G (x, hx)) (is_algebraic-algebra_map (⟦ algebra_map (↥ G) (↥ N) ⟧ (x, hx)))), back)) ∣₁
+
+  base : (G : IntermediateField C L) (S : Set L) (x : L) → x ∈ G → x ∈ IntermediateField.adjoin (↥ G) S
+  base G S x h = subst (λ (z : L). z ∈ IntermediateField.adjoin (↥ G) S) (IntermediateField.algebra_map_apply G (x, h)) (IntermediateField.algebra_map-mem (IntermediateField.adjoin (↥ G) S) (x, h))
+
+  -- Adjoin a set S of elements whose derivatives are algebraic over G(S).
+  grow : (G : IntermediateField C L) → Stage G → (S : Set L) → ((x : L) → x ∈ S → IsAlgebraic (↥ (IntermediateField.adjoin (↥ G) S)) (⟦ D ⟧ x)) → (IsAlgebraic (↥ (IntermediateField.adjoin (↥ G) S)) c → ⊥)
+      → ∃ λ (H : IntermediateField C L). Stage H × ((x : L) → x ∈ G → x ∈ H) × ((x : L) → IsAlgebraic (↥ (IntermediateField.adjoin (↥ G) S)) x → x ∈ H)
+  grow G st S h f =
+      let N = IntermediateField.adjoin (↥ G) S in
+      let A = λ (x : L). IsAlgebraic (↥ N) x in
+      let inside : (x : L) → x ∈ N → A x = λ x hx. subst A (IntermediateField.algebra_map_apply N (x, hx)) (is_algebraic-algebra_map (x, hx)) in
+      larger G N
+        (λ x hx. IntermediateField.adjoin_induction (↥ G) {motive = λ (x : L) _. A (⟦ D ⟧ x)}
+          h
+          (λ a. subst (λ (z : L). A (⟦ D ⟧ z)) (sym (IntermediateField.algebra_map_apply G a))
+            (inside (⟦ D ⟧ a.0) (base G S (⟦ D ⟧ a.0) (st.stable a.0 a.1))))
+          (λ x y _ _ a b. subst A (sym (map-add D x y)) (IsAlgebraic.add a b))
+          (λ x hx a. subst A
+            (sym (Derivation.leibniz_inv D x ∙ smul-eq-mul (- x ⁻¹ ^ₙ 2) (⟦ D ⟧ x) ∙ (let i = x ⁻¹ in let w = ⟦ D ⟧ x in let q : (- i ^ₙ 2) * w ≡ (- (i * i)) * w = by_ring (reify terms) tt in q)))
+            (IsAlgebraic.mul (IsAlgebraic.neg (IsAlgebraic.mul (IsAlgebraic.inv (inside x hx)) (IsAlgebraic.inv (inside x hx)))) a))
+          (λ x y hx hy a b. subst A (sym (Derivation.leibniz D x y ∙ ap₂ (λ (m n : L). m + n) (smul-eq-mul x (⟦ D ⟧ y)) (smul-eq-mul y (⟦ D ⟧ x))))
+            (IsAlgebraic.add (IsAlgebraic.mul (inside x hx) b) (IsAlgebraic.mul (inside y hy) a)))
+          hx)
+        f
+
+  mod _ {q1 q2 p p' : C} (good : Good q1 q2 p p') (nc : ⟦ D ⟧ c ≢ 𝟘) (s : Solution D q1 q2 p p' c) where
+    -- Adjoin a finite-dimensional vector space that is closed under D.
+    pub grow_linear : (G : IntermediateField C L) → Stage G → (V : Submodule (↥ G) L) → Submodule.Fg V → ((x : L) → x ∈ V → ⟦ D ⟧ x ∈ V)
+        → ∃ λ (H : IntermediateField C L). Stage H × ((x : L) → x ∈ G → x ∈ H) × ((x : L) → x ∈ V → x ∈ H)
+    grow_linear G st V fg closed =
+        let N = IntermediateField.adjoin (↥ G) ⟦ V ⟧ in
+        let inside : (x : L) → x ∈ V → IsAlgebraic (↥ N) x = λ x hx.
+              let m : ↥ N = (x, IntermediateField.mem-adjoin_of_mem (↥ G) (SetLike.mem-coe.1 hx)) in
+              subst (λ (z : L). IsAlgebraic (↥ N) z) (IntermediateField.algebra_map_apply N m) (is_algebraic-algebra_map m) in
+        obtain (grow G st ⟦ V ⟧ (λ x hx. inside (⟦ D ⟧ x) (closed x (SetLike.mem-coe.0 hx))) (λ al. st.free (st.full c (tower D good G st.stable V fg closed c nc s al)))) λ H h.
+          ∣ (H, (h.0, h.1, λ x hx. h.2 x (inside x hx))) ∣₁
+
+    -- Adjoin another solution.
+    pub grow_solution : ((x : L) → ⟦ D ⟧ x ≡ 𝟘 → ∃ λ (a : C). ⟦ algebra_map C L ⟧ a ≡ x) → (G : IntermediateField C L) → Stage G → (c₁ : L) → ⟦ D ⟧ c₁ ≢ 𝟘 → Solution D q1 q2 p p' c₁ → c ≢ c₁
+        → ∃ λ (H : IntermediateField C L). Stage H × ((x : L) → x ∈ G → x ∈ H) × c₁ ∈ H
+    grow_solution only G st c₁ nc₁ s₁ ne =
+        let N = IntermediateField.adjoin (↥ G) ｛ c₁ ｝ˢ in
+        let A = λ (x : L). IsAlgebraic (↥ N) x in
+        let m : ↥ N = (c₁, IntermediateField.mem-adjoin_of_mem (↥ G) (Set.mem-singleton_iff.1 refl)) in
+        let a₁ : A c₁ = subst A (IntermediateField.algebra_map_apply N m) (is_algebraic-algebra_map m) in
+        let n₁ : c₁ ≢ 𝟘 = λ z. nc₁ (ap ⟦ D ⟧ z ∙ map-zero D) in
+        let r₁ : A (rel D c₁ * rel D c₁) =
+              square_of_rate D A
+                (λ a. let u = ⟦ algebra_map C L ⟧ a in let n : ↥ N = (u, base G ｛ c₁ ｝ˢ u (IntermediateField.algebra_map-mem G a)) in subst A (IntermediateField.algebra_map_apply N n) (is_algebraic-algebra_map n))
+                (λ x y. IsAlgebraic.add) (λ x y. IsAlgebraic.sub) (λ x y. IsAlgebraic.mul) (λ x. IsAlgebraic.inv) good.np' c₁ nc₁ s₁ a₁ in
+        let r : A (rel D c₁) = IsAlgebraic.of_pow {n = 2} (Nat.succ-pos 1) (subst A (let x = rel D c₁ in let n2 : ℕ = 2 in let q : x * x ≡ x ^ n2 = by_ring (reify terms) tt in q) r₁) in
+        let d : A (⟦ D ⟧ c₁) = subst A (sym (from_rel D c₁ n₁)) (IsAlgebraic.mul a₁ r) in
+        obtain (grow G st ｛ c₁ ｝ˢ (λ x hx. subst (λ (z : L). A (⟦ D ⟧ z)) (sym (Set.mem-singleton_iff.0 hx)) d) (λ al. st.free (st.full c (other D only good G st.stable c c₁ nc nc₁ s s₁ ne al)))) λ H h.
+          ∣ (H, (h.0, h.1, h.2 c₁ a₁)) ∣₁

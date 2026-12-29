@@ -1,0 +1,301 @@
+-- Two nonconstant solutions of the equation that are algebraically dependent over an algebraically closed field of constants are equal.
+from crossings.Places use rel, product, from_rel
+from crossings.Coincide use Solution
+from crossings.Derive use derivation, derivation_apply
+from crossings.Curve use under_polynomials
+from crossings.Ratio use Good, transcendental
+from crossings.Same use same
+from mathlib.Algebra.Algebra.Defs use Algebra, algebra_map
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.CharZero.Defs use CharZero
+from mathlib.Algebra.Field.Defs use Field
+from mathlib.Algebra.Group.Action.Defs use IsScalarTower, smul-eq-mul
+from mathlib.Algebra.Group.Basic use sub-eq-zero
+from mathlib.Algebra.Group.Hom.Defs use map-add, map-neg, map-one, map-sub, map-zero
+from mathlib.Algebra.Group.Semigroup use mul_assoc
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero
+from mathlib.Algebra.GroupWithZero.Defs use mul-eq-zero, mul-zero
+from mathlib.Algebra.Polynomial.Basic use ◌[X], 𝐂◌, 𝐗
+from mathlib.Algebra.Ring.Hom.Defs use ◌→+*◌
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Core.Prelude use infer_instance, （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Nat.Cast.Basic use map-nat_cast
+from mathlib.Data.Set.Defs use Set, ｛◌｝ˢ
+from mathlib.FieldTheory.IntermediateField.Basic use IntermediateField
+from mathlib.FieldTheory.IsAlgClosed.Basic use IsAlgClosed
+from mathlib.Instances.Ring use all_rings
+from mathlib.Prelude.Base use -◌, Coded, Mere, ap, ap₂, by_em, or_elim, or_inl, or_inr, refl, subst, sym, ℕ, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌^ₙ◌, ◌^◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌∙◌, ◌∪◌, ◌≡◌, ⟦◌⟧, 𝟘, 𝟙
+from mathlib.RingTheory.Algebraic.Basic use is_algebraic-algebra_map
+from mathlib.RingTheory.Algebraic.Defs use IsAlgebraic
+from mathlib.RingTheory.Derivation.Basic use Derivation
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌⨾◌
+from mathlib.SolverAdapter.Steps.Omega use all_arith
+mod AlgHom where
+  pub from mathlib.Algebra.Algebra.Hom.AlgHom use coe-to_ring_hom
+mod Algebra where
+  pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra use adjoin
+  pub from mathlib.RingTheory.Algebraic.Defs.Algebra use IsAlgebraic
+  pub from mathlib.RingTheory.EssentialFiniteness.Algebra use EssFiniteType
+mod CharZero where
+  pub from mathlib.Algebra.CharP.Algebra.CharZero use of_Injective-algebra_map
+mod Derivation where
+  pub from mathlib.RingTheory.Derivation.Basic.Derivation use leibniz_inv, map-algebra_map, map-one-eq-zero
+mod FaithfulSMul where
+  pub from mathlib.Algebra.Algebra.Basic.FaithfulSMul use algebra_map-Injective
+mod Injective where
+  pub from mathlib.Core.Data.Function.Injective use «unfold»
+mod IntermediateField where
+  pub from mathlib.FieldTheory.IntermediateField.Adjoin.Algebra.IntermediateField use EssFiniteType-iff
+  pub from mathlib.FieldTheory.IntermediateField.Adjoin.Defs.IntermediateField use adjoin, adjoin_induction, mem-adjoin_of_mem
+  pub from mathlib.FieldTheory.IntermediateField.Basic.IntermediateField use add-mem, algebra_map-mem, algebra_map_apply, inv-mem, mul-mem, neg-mem, sub-mem, zero-mem
+  pub mod Fg where
+    pub from mathlib.FieldTheory.IntermediateField.Adjoin.Defs.IntermediateField.Fg use adjoin_of_Finite
+mod IsAlgebraic where
+  pub from mathlib.RingTheory.Algebraic.Basic.IsAlgebraic use algebra_map_iff, inv, of_pow
+  pub from mathlib.RingTheory.Algebraic.Integral.IsAlgebraic use add, mul, sub
+mod IsScalarTower where
+  pub from mathlib.Algebra.Algebra.Tower.IsScalarTower use algebra_map_apply, of_algebra_map-eq
+mod OfNat where
+  pub from mathlib.Algebra.CharZero.Defs.OfNat use of_nat-ne-zero
+mod Polynomial where
+  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use aeval, aeval-C, aeval-X, aeval·
+  pub from mathlib.RingTheory.Polynomial.Tower.Polynomial use aeval-algebra_map_apply
+mod RingHom where
+  pub from mathlib.Algebra.Algebra.Defs.RingHom use algebra_map-to_algebra, to_algebra
+  pub from mathlib.RingTheory.SimpleRing.Basic.RingHom use injective
+mod RingHomClass where
+  pub from mathlib.Algebra.Ring.Hom.Defs.RingHomClass use to_ring_hom
+mod Set where
+  pub from mathlib.Data.Set.Basic.Set use mem-union
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
+  pub mod Finite where
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use singleton, union
+mod Subtype where
+  pub from mathlib.Core.Core.Subtype use ext
+
+-- body
+mod _ {ℓ} {k K : Type ℓ} ⦃ck : Coded k⦄ ⦃cK : Coded K⦄ ⦃fk : Field k⦄ ⦃fK : Field K⦄ ⦃a0 : Algebra k K⦄ ⦃zK : CharZero K⦄ ⦃zk : CharZero k⦄ (W : Derivation k K K) (E : IntermediateField k K) where
+  -- The elements of E whose derivative lies in E as well form a field.
+  abbrev Stays : K → Type 0
+  Stays x = (x ∈ E) × (⟦ W ⟧ x ∈ E)
+
+  st_const : (a : k) → Stays (⟦ algebra_map k K ⟧ a)
+  st_const a = (IntermediateField.algebra_map-mem E a, subst (λ (y : K). y ∈ E) (sym (Derivation.map-algebra_map W a)) (IntermediateField.zero-mem E))
+
+  st_one : Stays 𝟙
+  st_one = subst Stays (map-one (algebra_map k K)) (st_const 𝟙)
+
+  st_add : {x y : K} → Stays x → Stays y → Stays (x + y)
+  st_add {x} {y} h h' = (IntermediateField.add-mem E h.0 h'.0, subst (λ (z : K). z ∈ E) (sym (map-add W x y)) (IntermediateField.add-mem E h.1 h'.1))
+
+  st_sub : {x y : K} → Stays x → Stays y → Stays (x - y)
+  st_sub {x} {y} h h' = (IntermediateField.sub-mem E h.0 h'.0, subst (λ (z : K). z ∈ E) (sym (map-sub W x y)) (IntermediateField.sub-mem E h.1 h'.1))
+
+  st_mul : {x y : K} → Stays x → Stays y → Stays (x * y)
+  st_mul {x} {y} h h' =
+      (IntermediateField.mul-mem E h.0 h'.0, subst (λ (z : K). z ∈ E) (sym (product W x y)) (IntermediateField.add-mem E (IntermediateField.mul-mem E h.0 h'.1) (IntermediateField.mul-mem E h'.0 h.1)))
+
+  unfoldable pub quad : k → K → K
+  quad q x = 𝟙 - ⟦ algebra_map k K ⟧ q * x + x * x
+
+  unfoldable pub line : k → k → K → K
+  line p p' x = ⟦ algebra_map k K ⟧ p - ⟦ algebra_map k K ⟧ p' * x
+
+  constant : (a : k) → ⟦ W ⟧ (⟦ algebra_map k K ⟧ a) ≡ 𝟘
+  constant a = Derivation.map-algebra_map W a
+
+  pub quad_ne : (q : k) (x : K) → ⟦ W ⟧ x ≢ 𝟘 → quad q x ≢ 𝟘
+  unfolding quad
+  quad_ne q x dx e =
+      let c = ⟦ algebra_map k K ⟧ q in
+      let u = ⟦ W ⟧ x in
+      let d : (x + x - c) * u ≡ 𝟘 =
+            (let q : (x + x - c) * u ≡ 𝟘 - (c * u + x * 𝟘) + (x * u + x * u) = by_ring (reify terms) tt in q)
+            ∙ ap₂ (λ (m n : K). m - (c * u + x * n) + (x * u + x * u)) (sym (Derivation.map-one-eq-zero W)) (sym (constant q))
+            ∙ ap₂ (λ (m n : K). ⟦ W ⟧ 𝟙 - m + n) (sym (product W c x)) (sym (product W x x))
+            ∙ ap (λ (m : K). m + ⟦ W ⟧ (x * x)) (sym (map-sub W 𝟙 (c * x))) ∙ sym (map-add W (𝟙 - c * x) (x * x)) ∙ ap ⟦ W ⟧ e ∙ map-zero W in
+      or_elim (mul-eq-zero.0 d)
+        (λ z. let z' : x + x ≡ c = sub-eq-zero.0 z in
+          let y : u + u ≡ 𝟘 = sym (map-add W x x) ∙ ap ⟦ W ⟧ z' ∙ constant q in
+          or_elim (mul-eq-zero.0 ((let q : # 2 * u ≡ u + u = by_ring (reify terms) tt in q) ∙ y)) (λ t. OfNat.of_nat-ne-zero 2 t) dx)
+        dx
+
+  pub line_ne : {p p' : k} → p' ≢ 𝟘 → (x : K) → ⟦ W ⟧ x ≢ 𝟘 → line p p' x ≢ 𝟘
+  unfolding line
+  line_ne {p} {p'} np' x dx e =
+      let c = ⟦ algebra_map k K ⟧ p' in
+      let u = ⟦ W ⟧ x in
+      let d : c * u ≡ 𝟘 =
+            (let q : c * u ≡ - (𝟘 - (c * u + x * 𝟘)) = by_ring (reify terms) tt in q)
+            ∙ ap₂ (λ (m n : K). - (m - (c * u + x * n))) (sym (constant p)) (sym (constant p'))
+            ∙ ap (λ (m : K). - (⟦ W ⟧ (⟦ algebra_map k K ⟧ p) - m)) (sym (product W c x)) ∙ ap (λ (m : K). - m) (sym (map-sub W (⟦ algebra_map k K ⟧ p) (c * x)) ∙ ap ⟦ W ⟧ e ∙ map-zero W)
+            ∙ (let q : - 𝟘 {α = K} ≡ 𝟘 = by_ring (reify terms) tt in q) in
+      or_elim (mul-eq-zero.0 d) (λ z. np' (Injective.unfold (FaithfulSMul.algebra_map-Injective k K) _ _ (z ∙ sym (map-zero (algebra_map k K))))) dx
+
+  -- If E contains a solution x and its rate, then it contains the derivative of the rate.
+  rate : {q1 q2 p p' : k} → p' ≢ 𝟘 → (x : K) → ⟦ W ⟧ x ≢ 𝟘 → rel W x ≢ 𝟘 → Solution W q1 q2 p p' x → x ∈ E → rel W x ∈ E → ⟦ W ⟧ (rel W x) ∈ E
+  unfolding Solution quad line
+  rate {q1} {q2} {p} {p'} np' x dx nf s hx hf =
+      let c = λ (a : k). ⟦ algebra_map k K ⟧ a in
+      let nx : x ≢ 𝟘 = λ e. dx (ap ⟦ W ⟧ e ∙ map-zero W) in
+      let f = rel W x in
+      let sx : Stays x = (hx, subst (λ (y : K). y ∈ E) (sym (from_rel W x nx)) (IntermediateField.mul-mem E hx hf)) in
+      let sq : (q : k) → Stays (quad q x) = λ q. st_add (st_sub st_one (st_mul (st_const q) sx)) (st_mul sx sx) in
+      let l = line p p' x in
+      let sl : Stays l = st_sub (st_const p) (st_mul (st_const p') sx) in
+      let A = quad q2 x * (l * l) in
+      let B = c (# 4) * ((𝟙 - x) * (𝟙 - x)) * quad q1 x in
+      let sA : Stays A = st_mul (sq q2) (st_mul sl sl) in
+      let sB : Stays B = st_mul (st_mul (st_const (# 4)) (st_mul (st_sub st_one sx) (st_sub st_one sx))) (sq q1) in
+      let nA : A ≢ 𝟘 = mul-ne-zero (quad_ne q2 x dx) (mul-ne-zero (line_ne np' x dx) (line_ne np' x dx)) in
+      let e : f * f * A + B ≡ 𝟘 = ap (λ (m : K). m + B) (sym (mul_assoc (f * f) (quad q2 x) (l * l))) ∙ s in
+      let g = ⟦ W ⟧ f in
+      let a = ⟦ W ⟧ A in
+      let b = ⟦ W ⟧ B in
+      let d : f * f * a + A * (f * g + f * g) + b ≡ 𝟘 =
+            ap (λ (m : K). f * f * a + A * m + b) (sym (product W f f)) ∙ ap (λ (m : K). m + b) (sym (product W (f * f) A)) ∙ sym (map-add W (f * f * A) B) ∙ ap ⟦ W ⟧ e ∙ map-zero W in
+      let r : - (f * f * a + b) * (# 2 * (A * f)) ⁻¹ ≡ g =
+            (let q : - (f * f * a + b) * (# 2 * (A * f)) ⁻¹ ≡ g - (f * f * a + A * (f * g + f * g) + b) * (# 2 * (A * f)) ⁻¹ = field_simp (in_field K ⨾ nA ⨾ nf) (reify terms) found tt in q)
+            ∙ ap (λ (m : K). g - m * (# 2 * (A * f)) ⁻¹) d ∙ (let t = (# 2 * (A * f)) ⁻¹ in let q : g - 𝟘 * t ≡ g = by_ring (reify terms) tt in q) in
+      let two : # 2 ∈ E = subst (λ (y : K). y ∈ E) (map-nat_cast (algebra_map k K) 2) (IntermediateField.algebra_map-mem E (# 2)) in
+      subst (λ (y : K). y ∈ E) r
+        (IntermediateField.mul-mem E (IntermediateField.neg-mem E (IntermediateField.add-mem E (IntermediateField.mul-mem E (IntermediateField.mul-mem E hf hf) sA.1) sB.1))
+          (IntermediateField.inv-mem E (IntermediateField.mul-mem E two (IntermediateField.mul-mem E sA.0 hf))))
+
+mod _ {ℓ} {k K : Type ℓ} ⦃ck : Coded k⦄ ⦃cK : Coded K⦄ ⦃fk : Field k⦄ ⦃fK : Field K⦄ ⦃a0 : Algebra k K⦄ ⦃zK : CharZero K⦄ ⦃zk : CharZero k⦄ (W : Derivation k K K) where
+  closed : (S : Set K) → ((y : K) → y ∈ S → ⟦ W ⟧ y ∈ IntermediateField.adjoin k S) → (y : K) → y ∈ IntermediateField.adjoin k S → ⟦ W ⟧ y ∈ IntermediateField.adjoin k S
+  closed S h y hy =
+      let E = IntermediateField.adjoin k S in
+      IntermediateField.adjoin_induction k {motive = λ (y : K) _. ⟦ W ⟧ y ∈ E} h
+        (λ a. (st_const W E a).1)
+        (λ x y hx hy h h'. (st_add W E (hx, h) (hy, h')).1)
+        (λ x hx h. subst (λ (z : K). z ∈ E)
+          (sym (Derivation.leibniz_inv W x ∙ smul-eq-mul (- x ⁻¹ ^ₙ 2) (⟦ W ⟧ x) ∙ (let i = x ⁻¹ in let w = ⟦ W ⟧ x in let q : (- i ^ₙ 2) * w ≡ (- (i * i)) * w = by_ring (reify terms) tt in q)))
+          (IntermediateField.mul-mem E (IntermediateField.neg-mem E (IntermediateField.mul-mem E (IntermediateField.inv-mem E hx) (IntermediateField.inv-mem E hx))) h))
+        (λ x y hx hy h h'. (st_mul W E (hx, h) (hy, h')).1)
+        hy
+
+  below_const : (E : IntermediateField k K) (a : k) → (⟦ algebra_map k (↥ E) ⟧ a).0 ≡ ⟦ algebra_map k K ⟧ a
+  below_const E a = sym (IntermediateField.algebra_map_apply E (⟦ algebra_map k (↥ E) ⟧ a)) ∙ sym (IsScalarTower.algebra_map_apply k (↥ E) K a)
+
+  -- The derivation of a field that is closed under it.
+  mod _ (E : IntermediateField k K) (h : (y : K) → y ∈ E → ⟦ W ⟧ y ∈ E) where
+    inside : ↥ E → ↥ E
+    inside y = (⟦ W ⟧ y.0, h y.0 y.1)
+
+    in_add : (x y : ↥ E) → inside (x + y) ≡ inside x + inside y
+    unfolding inside
+    in_add x y = Subtype.ext (map-add W x.0 y.0)
+
+    in_mul : (x y : ↥ E) → inside (x * y) ≡ x * inside y + y * inside x
+    unfolding inside
+    in_mul x y = Subtype.ext (product W x.0 y.0)
+
+    in_const : (a : k) → inside (⟦ algebra_map k (↥ E) ⟧ a) ≡ 𝟘
+    unfolding inside
+    in_const a = Subtype.ext (ap ⟦ W ⟧ (below_const E a) ∙ Derivation.map-algebra_map W a)
+
+    restricted : Derivation k (↥ E) (↥ E)
+    restricted = derivation inside in_add in_mul in_const
+
+    restricted_apply : (y : ↥ E) → (⟦ restricted ⟧ y).0 ≡ ⟦ W ⟧ y.0
+    unfolding restricted inside
+    restricted_apply y = ap (λ (z : ↥ E). z.0) (derivation_apply inside in_add in_mul in_const y)
+
+  -- The square of the rate of a solution x is a quotient of polynomials in x.
+  pub square_of_rate : (Q : K → Type 0) → ((a : k) → Q (⟦ algebra_map k K ⟧ a)) → ((x y : K) → Q x → Q y → Q (x + y)) → ((x y : K) → Q x → Q y → Q (x - y))
+      → ((x y : K) → Q x → Q y → Q (x * y)) → ((x : K) → Q x → Q (x ⁻¹))
+      → {q1 q2 p p' : k} → p' ≢ 𝟘 → (x : K) → ⟦ W ⟧ x ≢ 𝟘 → Solution W q1 q2 p p' x → Q x → Q (rel W x * rel W x)
+  unfolding Solution quad line
+  square_of_rate Q cst ad su mu iv {q1} {q2} {p} {p'} np' x dx s hx =
+      let c = λ (a : k). ⟦ algebra_map k K ⟧ a in
+      let one : Q 𝟙 = subst Q (map-one (algebra_map k K)) (cst 𝟙) in
+      let E = IntermediateField.adjoin k ｛ x ｝ˢ in
+      let f = rel W x in
+      let l = line W E p p' x in
+      let A = quad W E q2 x * (l * l) in
+      let B = c (# 4) * ((𝟙 - x) * (𝟙 - x)) * quad W E q1 x in
+      let sq : (q : k) → Q (quad W E q x) = λ q. ad (𝟙 - c q * x) (x * x) (su 𝟙 (c q * x) one (mu (c q) x (cst q) hx)) (mu x x hx hx) in
+      let sl : Q l = su (c p) (c p' * x) (cst p) (mu (c p') x (cst p') hx) in
+      let s1 : Q (𝟙 - x) = su 𝟙 x one hx in
+      let sA : Q A = mu (quad W E q2 x) (l * l) (sq q2) (mu l l sl sl) in
+      let sB : Q B = mu (c (# 4) * ((𝟙 - x) * (𝟙 - x))) (quad W E q1 x) (mu (c (# 4)) ((𝟙 - x) * (𝟙 - x)) (cst (# 4)) (mu (𝟙 - x) (𝟙 - x) s1 s1)) (sq q1) in
+      let nA : A ≢ 𝟘 = mul-ne-zero (quad_ne W E q2 x dx) (mul-ne-zero (line_ne W E np' x dx) (line_ne W E np' x dx)) in
+      let e : f * f * A + B ≡ 𝟘 = ap (λ (m : K). m + B) (sym (mul_assoc (f * f) (quad W E q2 x) (l * l))) ∙ s in
+      let r : c (- 𝟙) * B * A ⁻¹ ≡ f * f =
+            ap (λ (m : K). m * B * A ⁻¹) (map-neg (algebra_map k K) 𝟙 ∙ ap (λ (m : K). - m) (map-one (algebra_map k K)))
+            ∙ (let F = f * f in let q : (- 𝟙) * B * A ⁻¹ ≡ F - (F * A + B) * A ⁻¹ = field_simp (in_field K ⨾ nA) (reify terms) found tt in q)
+            ∙ ap (λ (m : K). f * f - m * A ⁻¹) e ∙ (let F = f * f in let i = A ⁻¹ in let q : F - 𝟘 * i ≡ F = by_ring (reify terms) tt in q) in
+      subst Q r (mu (c (- 𝟙) * B) (A ⁻¹) (mu (c (- 𝟙)) B (cst (- 𝟙)) sB) (iv A sA))
+
+  mod _ ⦃ac : IsAlgClosed k⦄ where
+    -- Two nonconstant solutions w and w' are equal if w' is algebraic over k[w].
+    pub agree : {q1 q2 p p' : k} → Good q1 q2 p p' → (w w' : K) → ⟦ W ⟧ w ≢ 𝟘 → ⟦ W ⟧ w' ≢ 𝟘 → Solution W q1 q2 p p' w → Solution W q1 q2 p p' w'
+        → IsAlgebraic (k [X]) ⦃algRA = RingHom.to_algebra (RingHomClass.to_ring_hom (Polynomial.aeval {R = k} w))⦄ w' → w ≡ w'
+    unfolding Solution rel
+    agree {q1} {q2} {p} {p'} good w w' dw dw' s s' al =
+        let f = rel W w in
+        let f' = rel W w' in
+        let S : Set K = (｛ w ｝ˢ ∪ ｛ f ｝ˢ) ∪ (｛ w' ｝ˢ ∪ ｛ f' ｝ˢ) in
+        let E = IntermediateField.adjoin k S in
+        let inn : (y : K) → y ∈ S → y ∈ E = λ y h. IntermediateField.mem-adjoin_of_mem k h in
+        let hw : w ∈ E = inn w ((Set.mem-union w _ _).1 (or_inl ((Set.mem-union w _ _).1 (or_inl (Set.mem-singleton_iff.1 refl))))) in
+        let hf : f ∈ E = inn f ((Set.mem-union f _ _).1 (or_inl ((Set.mem-union f _ _).1 (or_inr (Set.mem-singleton_iff.1 refl))))) in
+        let hw' : w' ∈ E = inn w' ((Set.mem-union w' _ _).1 (or_inr ((Set.mem-union w' _ _).1 (or_inl (Set.mem-singleton_iff.1 refl))))) in
+        let hf' : f' ∈ E = inn f' ((Set.mem-union f' _ _).1 (or_inr ((Set.mem-union f' _ _).1 (or_inr (Set.mem-singleton_iff.1 refl))))) in
+        let cases : (P : K → Type 0) (mp : (y : K) → Mere (P y)) → P w → P f → P w' → P f' → (y : K) → y ∈ S → P y = λ P mp a b c d y h.
+              let instance m = mp y in
+              or_elim ((Set.mem-union y _ _).0 h)
+                (λ h. or_elim ((Set.mem-union y _ _).0 h) (λ h. subst P (sym (Set.mem-singleton_iff.0 h)) a) (λ h. subst P (sym (Set.mem-singleton_iff.0 h)) b))
+                (λ h. or_elim ((Set.mem-union y _ _).0 h) (λ h. subst P (sym (Set.mem-singleton_iff.0 h)) c) (λ h. subst P (sym (Set.mem-singleton_iff.0 h)) d)) in
+        let nz : (x : K) → ⟦ W ⟧ x ≢ 𝟘 → x ≢ 𝟘 = λ x h e. h (ap ⟦ W ⟧ e ∙ map-zero W) in
+        let nf : (x : K) → ⟦ W ⟧ x ≢ 𝟘 → rel W x ≢ 𝟘 = λ x h e. h (from_rel W x (nz x h) ∙ ap (λ (y : K). x * y) e ∙ mul-zero x) in
+        let der : (x : K) → ⟦ W ⟧ x ≢ 𝟘 → x ∈ E → rel W x ∈ E → ⟦ W ⟧ x ∈ E = λ x h hx hr. subst (λ (y : K). y ∈ E) (sym (from_rel W x (nz x h))) (IntermediateField.mul-mem E hx hr) in
+        let into : (y : K) → y ∈ E → ⟦ W ⟧ y ∈ E = λ y hy.
+              closed S (cases (λ (y : K). ⟦ W ⟧ y ∈ E) (λ y. infer_instance) (der w dw hw hf) (rate W E good.np' w dw (nf w dw) s hw hf) (der w' dw' hw' hf') (rate W E good.np' w' dw' (nf w' dw') s' hw' hf')) y hy in
+        let D = restricted E into in
+        let instance zE : CharZero (↥ E) = CharZero.of_Injective-algebra_map (RingHom.injective (algebra_map k (↥ E))) in
+        let v : ↥ E = (w, hw) in
+        let v' : ↥ E = (w', hw') in
+        let dv : ⟦ D ⟧ v ≢ 𝟘 = λ e. dw (sym (restricted_apply E into v) ∙ ap (λ (y : ↥ E). y.0) e) in
+        let dv' : ⟦ D ⟧ v' ≢ 𝟘 = λ e. dw' (sym (restricted_apply E into v') ∙ ap (λ (y : ↥ E). y.0) e) in
+        let sol : (x : K) (hx : x ∈ E) → Solution W q1 q2 p p' x → Solution D q1 q2 p p' (x, hx) = λ x hx h.
+              let y : ↥ E = (x, hx) in
+              let bc = λ (a : k). below_const E a in
+              let C = λ (a : k). (⟦ algebra_map k (↥ E) ⟧ a).0 in
+              let c = λ (a : k). ⟦ algebra_map k K ⟧ a in
+              let G = λ (r q u u' g t : K). r * r * (𝟙 - q * x + x * x) * ((u - u' * x) * (u - u' * x)) + g * ((𝟙 - x) * (𝟙 - x)) * (𝟙 - t * x + x * x) in
+              let er : (rel D y).0 ≡ rel W x = ap (λ (z : K). x ⁻¹ * z) (restricted_apply E into y) in
+              Subtype.ext (ap₂ (λ (r q : K). G r q (C p) (C p') (C (# 4)) (C q1)) er (bc q2) ∙ ap₂ (λ (u u' : K). G (rel W x) (c q2) u u' (C (# 4)) (C q1)) (bc p) (bc p')
+                ∙ ap₂ (λ (g t : K). G (rel W x) (c q2) (c p) (c p') g t) (bc (# 4)) (bc q1) ∙ h) in
+        let instance ef : Algebra.EssFiniteType k (↥ E) =
+              IntermediateField.EssFiniteType-iff.1 (IntermediateField.Fg.adjoin_of_Finite (Set.Finite.union (Set.Finite.union (Set.Finite.singleton w) (Set.Finite.singleton f)) (Set.Finite.union (Set.Finite.singleton w') (Set.Finite.singleton f')))) in
+        let base : Algebra.IsAlgebraic (↥ (Algebra.adjoin k ｛ v ｝ˢ)) (↥ E) =
+              let instance aK : Algebra (k [X]) K = RingHom.to_algebra (RingHomClass.to_ring_hom (Polynomial.aeval {R = k} w)) in
+              let instance aE : Algebra (k [X]) (↥ E) = RingHom.to_algebra (RingHomClass.to_ring_hom (Polynomial.aeval {R = k} v)) in
+              let eK : (P : k [X]) → ⟦ algebra_map (k [X]) K ⟧ P ≡ Polynomial.aeval· {R = k} w P = λ P.
+                    ap (λ (q : k [X] →+* K). ⟦ q ⟧ P) (RingHom.algebra_map-to_algebra (RingHomClass.to_ring_hom (Polynomial.aeval {R = k} w)))
+                    ∙ ap (λ (g : k [X] → K). g P) (AlgHom.coe-to_ring_hom (Polynomial.aeval {R = k} w)) in
+              let eE : (P : k [X]) → ⟦ algebra_map (k [X]) (↥ E) ⟧ P ≡ Polynomial.aeval· {R = k} v P = λ P.
+                    ap (λ (q : k [X] →+* ↥ E). ⟦ q ⟧ P) (RingHom.algebra_map-to_algebra (RingHomClass.to_ring_hom (Polynomial.aeval {R = k} v)))
+                    ∙ ap (λ (g : k [X] → ↥ E). g P) (AlgHom.coe-to_ring_hom (Polynomial.aeval {R = k} v)) in
+              let instance tower : IsScalarTower (k [X]) (↥ E) K =
+                    IsScalarTower.of_algebra_map-eq λ P.
+                      eK P ∙ ap (λ (y : K). Polynomial.aeval· {R = k} y P) (sym (IntermediateField.algebra_map_apply E v)) ∙ Polynomial.aeval-algebra_map_apply K v P
+                      ∙ ap ⟦ algebra_map (↥ E) K ⟧ (sym (eE P)) in
+              let cst : (a : k) → IsAlgebraic (k [X]) (⟦ algebra_map k K ⟧ a) = λ a.
+                    subst (λ (y : K). IsAlgebraic (k [X]) y) (eK (𝐂 a) ∙ Polynomial.aeval-C w a) (is_algebraic-algebra_map (𝐂 a)) in
+              let aw : IsAlgebraic (k [X]) w = subst (λ (y : K). IsAlgebraic (k [X]) y) (eK 𝐗 ∙ Polynomial.aeval-X w) (is_algebraic-algebra_map 𝐗) in
+              let root : (x : K) → ⟦ W ⟧ x ≢ 𝟘 → Solution W q1 q2 p p' x → IsAlgebraic (k [X]) x → IsAlgebraic (k [X]) (rel W x) = λ x h t a.
+                    let r = rel W x in
+                    let n2 : ℕ = 2 in let two : r ^ n2 ≡ r * r = by_ring (reify terms) tt in
+                    IsAlgebraic.of_pow {n = 2} (omega all_arith) (subst (λ (y : K). IsAlgebraic (k [X]) y) (sym two)
+                      (square_of_rate (λ (y : K). IsAlgebraic (k [X]) y) cst (λ x y h h'. IsAlgebraic.add h h') (λ x y h h'. IsAlgebraic.sub h h') (λ x y h h'. IsAlgebraic.mul h h') (λ x h. IsAlgebraic.inv h) good.np' x h t a)) in
+              let all : (y : K) → y ∈ E → IsAlgebraic (k [X]) y = λ y hy.
+                    IntermediateField.adjoin_induction k {motive = λ (y : K) _. IsAlgebraic (k [X]) y}
+                      (cases (λ (y : K). IsAlgebraic (k [X]) y) (λ y. infer_instance) aw (root w dw s aw) al (root w' dw' s' al))
+                      cst (λ x y _ _ h h'. IsAlgebraic.add h h') (λ x _ h. IsAlgebraic.inv h) (λ x y _ _ h h'. IsAlgebraic.mul h h') hy in
+              under_polynomials v (transcendental D v dv)
+                (record { is_algebraic' = λ y. (IsAlgebraic.algebra_map_iff {R = k [X]} {A = K} (RingHom.injective (algebra_map (↥ E) K))).0
+                  (subst (λ (z : K). IsAlgebraic (k [X]) z) (sym (IntermediateField.algebra_map_apply E y)) (all y.0 y.1)) }) in
+        ap (λ (y : ↥ E). y.0) (same D good v v' dv dv' (sol w hw s) (sol w' hw' s') base)

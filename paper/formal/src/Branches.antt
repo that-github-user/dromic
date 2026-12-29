@@ -1,0 +1,220 @@
+-- Analytic continuation of the solutions (c, v) of the differential equations of a crossing, and the permutations of their values.
+unfoldable from crossings.Assembled use geom
+unfoldable from crossings.Avoid use Bad
+from crossings.Bigstep use value_in
+from crossings.Chart use Curve
+from crossings.Choices use PoleDiscs, ZeroDiscs, pole_discs, zero_discs
+from crossings.Compactness use square_root
+from crossings.Continue use continues
+from crossings.Few use bad_countable
+from crossings.Geom use Geom, Pt
+from crossings.Infinity use Infinity, infinity
+from crossings.Invert use congr_disc
+unfoldable from crossings.Lift use Lift, Path, Seg
+from crossings.Model use Shape, qq, two_ne
+from crossings.Periods use deep_points
+from crossings.Polygon use Car, avoids_less, car_append, car_back, car_end, car_next, car_none, car_out, car_same, total_append, total_back
+unfoldable from crossings.Polygon use Avoids, back, total
+from crossings.Reached use Value, value_box, value_car, value_lift, value_unbox, valued
+from crossings.Reduce use carries
+from crossings.Rotation use cancel_left
+from crossings.Solutions use factor, factor_ne, out_of
+unfoldable from crossings.Solutions use Solution, Surface
+from crossings.Uniqueness use rigid
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Normed.Group.Basic use norm-zero
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use infer_instance, （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use Set, set_of
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Prelude.Base use -◌, El, Mere, ap, ap₂, obtain, obtain₂, subst, sym, ℕ, ∃, ∃₂, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, terms
+from mathlib.SolverAdapter.Steps.Sets use in_subset
+from std.List use List, [], ◌++◌, ◌∷◌
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use unique
+mod Real where
+  pub from mathlib.Analysis.Complex.Exponential.Real use exp-le-one_iff
+mod Set where
+  pub from mathlib.Data.Set.Countable.Set use Countable
+  pub from mathlib.Data.Set.Operations.Set use mem-image, mem-of_pred-eq
+  pub mod Countable where
+    pub from mathlib.Data.Set.Countable.Set.Countable use image, mono
+
+-- body
+mod _ (M : Shape) where
+  -- P continues a solution along the path γ on [0, a]: near each t it is given by a solution on a disc around γ t.
+  unfoldable pub Continues : (ℝ → ℂ) → ℝ → (ℝ → Pt) → Type 0
+  Continues γ a P = (t : ℝ) → 𝟘 ≤ t → t ≤ a → ∃₂ λ (ε : ℝ) (f : ℂ → Pt). 𝟘 < ε × Solution M f ε (P t)
+      × ∃ λ (δ : ℝ). 𝟘 < δ × ((u : ℝ) → 𝟘 ≤ u → u ≤ a → ∣ u - t ∣ < δ → ‖ γ u - γ t ‖ < ε × P u ≡ f (γ u - γ t))
+
+  unfoldable pub Edge : ℂ → Pt → Pt → Type 0
+  Edge h p p' = ∃ λ (P : ℝ → Pt). Continues (λ t. ↑ℂ t * h) 𝟙 P × P 𝟘 ≡ p × P 𝟙 ≡ p'
+
+  -- The continuation along the polygon with the edges hs leads from p to p'.
+  unfoldable pub Leads : List ℂ → Pt → Pt → Type 0
+  Leads [] p p' = p ≡ p'
+  Leads (h ∷ hs) p p' = ∃ λ (o : Pt). Edge h p o × Leads hs o p'
+
+  -- The solution with the value p₀ at ξ₀ takes the value p at ξ on one of its branches.
+  abbrev pub Branch : Pt → ℂ → Pt → ℂ → Type 0
+  Branch p₀ ξ₀ p ξ = ∃ λ (hs : List ℂ). Leads hs p₀ p × ξ₀ + total hs ≡ ξ
+
+moved : (γ : ℝ → ℂ) (a : ℝ) (d : ℂ) → Path γ a → Path (λ t. γ t + d) a
+unfolding Path
+moved γ a d c = λ t t0 t1 η η0. obtain (c t t0 t1 η η0) λ δ h. ∣ (δ, (h.0, λ u u0 u1 l. by_real （ h.1 u u0 u1 l ， ap (λ (z : ℂ). ‖ z ‖) (let x = γ u in let y = γ t in let q : x + d - (y + d) ≡ x - y = by_ring (reify terms) tt in q) ） (reify reals) tt)) ∣₁
+
+mod _ (M : Shape) (Z : ZeroDiscs M) (D : PoleDiscs M) (I : Infinity M) (w₀ : ℂ) (cw : Curve M (𝟘, w₀)) where
+  abbrev S : Geom
+  S = geom M Z D I w₀ cw
+
+  edge_seg : {h : ℂ} {p p' : Pt} → Edge M h p p' → Seg S h p p'
+  unfolding Edge Continues Seg Lift geom
+  edge_seg e = e
+
+  seg_edge : {h : ℂ} {p p' : Pt} → Seg S h p p' → Edge M h p p'
+  unfolding Edge Continues Seg Lift geom
+  seg_edge e = e
+
+  leads_car : (hs : List ℂ) {p p' : Pt} → Leads M hs p p' → Car S hs p p'
+  unfolding Leads
+  leads_car [] {p = p} l = subst (Car S [] p) l (car_none S p)
+  leads_car (h ∷ hs) l = obtain l λ o k. car_next S (edge_seg k.0) (leads_car hs k.1)
+
+  car_leads : (hs : List ℂ) {p p' : Pt} → Car S hs p p' → Leads M hs p p'
+  unfolding Leads
+  car_leads [] c = car_end S c
+  car_leads (h ∷ hs) c = obtain (car_out S c) λ o k. ∣ (o, (seg_edge k.0, car_leads hs k.1)) ∣₁
+
+  -- A path and its translate have the same continuations.
+  lift_continues : (γ : ℝ → ℂ) (a : ℝ) (d : ℂ) (P : ℝ → Pt) → Lift S (λ t. γ t + d) a P → Continues M γ a P
+  unfolding Continues Lift geom
+  lift_continues γ a d P l t t0 t1 =
+      obtain₂ (l t t0 t1) λ ε f k. obtain k.2 λ δ h.
+        let e : (u : ℝ) → γ u + d - (γ t + d) ≡ γ u - γ t = λ u. (let x = γ u in let y = γ t in let q : x + d - (y + d) ≡ x - y = by_ring (reify terms) tt in q) in
+        ∣ (ε, ∣ (f, (k.0, k.1, ∣ (δ, (h.0, λ u u0 u1 m. let r = h.1 u u0 u1 m in (by_real （ r.0 ， ap (λ (z : ℂ). ‖ z ‖) (e u) ） (reify reals) tt, r.1 ∙ ap f (e u)))) ∣₁)) ∣₁) ∣₁
+
+  mod _ (p₀ : Pt) (ξ₀ ζ : ℂ) (v₀ : Value S p₀ ζ) where
+    abbrev d : ℂ
+    d = ζ - ξ₀
+
+    branch_value : {p : Pt} {ξ : ℂ} → Branch M p₀ ξ₀ p ξ → Value S p (ξ + d)
+    branch_value {p} {ξ} b =
+        obtain b λ hs k. subst (Value S p) ((let x = total hs in let q : ζ + x ≡ ξ₀ + x + (ζ - ξ₀) = by_ring (reify terms) tt in q) ∙ ap (λ (z : ℂ). z + (ζ - ξ₀)) k.1) (value_car S hs v₀ (leads_car hs k.0))
+
+    value_branch : {p : Pt} {ξ : ℂ} → Value S p (ξ + d) → Branch M p₀ ξ₀ p ξ
+    value_branch {p} {ξ} v =
+        obtain v₀ λ hs₀ k₀. obtain v λ hs k.
+          ∣ (back hs₀ ++ hs, (car_leads (back hs₀ ++ hs) (car_append S (back hs₀) hs (car_back S hs₀ k₀.0) k.0),
+            ap (λ (z : ℂ). ξ₀ + z) (total_append (back hs₀) hs ∙ ap₂ (λ (a b : ℂ). a + b) (total_back hs₀ ∙ ap (λ (z : ℂ). - z) k₀.1) k.1) ∙ (let q : ξ₀ + (- ζ + (ξ + (ζ - ξ₀))) ≡ ξ = by_ring (reify terms) tt in q))) ∣₁
+
+    -- The exceptional offsets.
+    Exceptional : Set ℂ
+    Exceptional = set_of λ (ξ : ℂ). (ξ + d) ∈ᵖ Bad S
+
+    from_exceptional : {ξ : ℂ} → ξ ∈ Exceptional → ξ + d ∈ Bad S
+    unfolding Exceptional
+    from_exceptional {ξ} m = subst El (Set.mem-of_pred-eq {x = ξ} {p = λ (ξ : ℂ). (ξ + d) ∈ᵖ Bad S}) m
+
+    to_exceptional : {ξ : ℂ} → ξ + d ∈ Bad S → ξ ∈ Exceptional
+    unfolding Exceptional
+    to_exceptional {ξ} m = subst El (sym (Set.mem-of_pred-eq {x = ξ} {p = λ (ξ : ℂ). (ξ + d) ∈ᵖ Bad S})) m
+
+    exceptional_countable : Set.Countable Exceptional
+    exceptional_countable =
+        Set.Countable.mono (in_subset λ ξ m. (Set.mem-image (λ (z : ℂ). z - d) (Bad S) ξ).1 ∣ (ξ + d, (from_exceptional m, let q : ξ + (ζ - ξ₀) - (ζ - ξ₀) ≡ ξ = by_ring (reify terms) tt in q)) ∣₁) (Set.Countable.image (bad_countable S) (λ (z : ℂ). z - d))
+
+    all_continue : (γ : ℝ → ℂ) (a : ℝ) → 𝟘 ≤ a → Path γ a → ((t : ℝ) → 𝟘 ≤ t → t ≤ a → γ t ∈ Exceptional → ⊥) → (p : Pt) → Branch M p₀ ξ₀ p (γ 𝟘)
+        → ∃ λ (P : ℝ → Pt). Continues M γ a P × P 𝟘 ≡ p × ((t : ℝ) → 𝟘 ≤ t → t ≤ a → Branch M p₀ ξ₀ (P t) (γ t))
+    all_continue γ a a0 c good p b =
+        let v = branch_value b in
+        let c' : Path (λ t. γ t + d) a = moved γ a d c in
+        obtain (continues S {γ = λ t. γ t + d} {p = p} a a0 c' (λ t t0 t1 m. good t t0 t1 (to_exceptional m)) (value_in S v) v) λ P k.
+          ∣ (P, (lift_continues γ a d P k.0, k.1, λ t t0 t1. value_branch (value_lift S c' k.0 (subst (λ (o : Pt). Value S o (γ 𝟘 + d)) (sym k.1) v) t t0 t1))) ∣₁
+
+    many : (ξ : ℂ) → ∃ λ (y : ℕ → Pt). ((j : ℕ) → Branch M p₀ ξ₀ (y j) ξ) × ((i j : ℕ) → y i ≡ y j → i ≡ j)
+    many ξ =
+        obtain (deep_points S S.q S.r S.turn_r (ξ + d) 𝟘) λ u h.
+          let u1 : (j : ℕ) → ‖ u j ‖ < # 2 = λ j. by_real （ (h.0 j).1 ， Real.exp-le-one_iff.1 (let q : - 𝟘 ≤ 𝟘 {α = ℝ} = by_real tt (reify reals) tt in q) ） (reify reals) tt in
+          ∣ ((λ j. S.Ψ S.q (u j)), ((λ j. value_branch (h.0 j).2), λ i j e. h.1 i j (S.apart S.q S.q (u i) (u j) (h.0 i).0 (u1 i) (h.0 j).0 (u1 j) e).1)) ∣₁
+
+    lists : (n : ℕ) (ξ ξ' : ℂ) → (ξ ∈ Exceptional → ⊥) → (ξ' ∈ Exceptional → ⊥) → (y z : ℕ → Pt) → ((j : ℕ) → j < n → Branch M p₀ ξ₀ (y j) ξ) → ((j : ℕ) → j < n → Branch M p₀ ξ₀ (z j) ξ')
+        → ((i j : ℕ) → i < n → j < n → y i ≡ y j → i ≡ j) → ((i j : ℕ) → i < n → j < n → z i ≡ z j → i ≡ j)
+        → ∃ λ (hs : List ℂ). Avoids Exceptional ξ hs × ξ + total hs ≡ ξ' × ((j : ℕ) → j < n → Leads M hs (y j) (z j))
+    lists n ξ ξ' nξ nξ' y z by bz dy dz =
+        obtain (carries S (rigid M Z D I w₀ cw) n (ξ + d) (ξ' + d) (λ m. nξ (to_exceptional m)) (λ m. nξ' (to_exceptional m)) y z (λ j l. branch_value (by j l)) (λ j l. branch_value (bz j l)) dy dz) λ hs k.
+          ∣ (hs, (avoids_less hs (λ x m. subst (λ (o : ℂ). o ∈ Bad S) (let q : ξ + x + (ζ - ξ₀) ≡ ξ + (ζ - ξ₀) + x = by_ring (reify terms) tt in q) (from_exceptional m)) k.0,
+            (let x = total hs in let q : ξ + x ≡ ξ + (ζ - ξ₀) + x - (ζ - ξ₀) = by_ring (reify terms) tt in q) ∙ ap (λ (o : ℂ). o - (ζ - ξ₀)) k.1 ∙ (let q : ξ' + (ζ - ξ₀) - (ζ - ξ₀) ≡ ξ' = by_ring (reify terms) tt in q),
+            λ j l. car_leads hs (k.2 j l))) ∣₁
+
+mod _ (M : Shape) where
+  pub leads_mere : (hs : List ℂ) (p q : Pt) → Mere (Leads M hs p q)
+  unfolding Leads
+  leads_mere [] p q = infer_instance
+  leads_mere (h ∷ hs) p q = infer_instance
+
+  -- Let (c, v) be the solution with the value p₀ at ξ₀. There is a countable set V of offsets such that
+  -- * the solution and all its branches continue along every path outside V,
+  -- * infinitely many values p belong to every offset,
+  -- * for every n, a polygon outside V leads from any n different values to any other n different values, one by one.
+  pub permutations : (p₀ : Pt) → p₀ ∈ Surface M → (ξ₀ : ℂ) → ∃ λ (V : Set ℂ). Set.Countable V
+      × ((γ : ℝ → ℂ) (a : ℝ) → 𝟘 ≤ a → Path γ a → ((t : ℝ) → 𝟘 ≤ t → t ≤ a → γ t ∈ V → ⊥) → (p : Pt) → Branch M p₀ ξ₀ p (γ 𝟘)
+          → ∃ λ (P : ℝ → Pt). Continues M γ a P × P 𝟘 ≡ p × ((t : ℝ) → 𝟘 ≤ t → t ≤ a → Branch M p₀ ξ₀ (P t) (γ t)))
+      × ((ξ : ℂ) → ∃ λ (y : ℕ → Pt). ((j : ℕ) → Branch M p₀ ξ₀ (y j) ξ) × ((i j : ℕ) → y i ≡ y j → i ≡ j))
+      × ((n : ℕ) (ξ ξ' : ℂ) → (ξ ∈ V → ⊥) → (ξ' ∈ V → ⊥) → (y z : ℕ → Pt) → ((j : ℕ) → j < n → Branch M p₀ ξ₀ (y j) ξ) → ((j : ℕ) → j < n → Branch M p₀ ξ₀ (z j) ξ')
+          → ((i j : ℕ) → i < n → j < n → y i ≡ y j → i ≡ j) → ((i j : ℕ) → i < n → j < n → z i ≡ z j → i ≡ j)
+          → ∃ λ (hs : List ℂ). Avoids V ξ hs × ξ + total hs ≡ ξ' × ((j : ℕ) → j < n → Leads M hs (y j) (z j)))
+  unfolding geom
+  permutations p₀ m₀ ξ₀ =
+      obtain (zero_discs M) λ Z _. obtain (pole_discs M) λ D _. obtain (infinity M) λ I _. obtain (square_root (qq M 𝟘)) λ w₀ cw.
+        obtain (valued (geom M Z D I w₀ cw) p₀ m₀) λ ζ v₀.
+          ∣ (Exceptional M Z D I w₀ cw p₀ ξ₀ ζ v₀, (exceptional_countable M Z D I w₀ cw p₀ ξ₀ ζ v₀, all_continue M Z D I w₀ cw p₀ ξ₀ ζ v₀, many M Z D I w₀ cw p₀ ξ₀ ζ v₀, lists M Z D I w₀ cw p₀ ξ₀ ζ v₀)) ∣₁
+
+  -- Continuation along a polygon has one result, it can be reversed, and polygons can be joined.
+  pub leads_same : (hs : List ℂ) {p q q' : Pt} → Leads M hs p q → Leads M hs p q' → q ≡ q'
+  leads_same hs l l' =
+      obtain (zero_discs M) λ Z _. obtain (pole_discs M) λ D _. obtain (infinity M) λ I _. obtain (square_root (qq M 𝟘)) λ w₀ cw.
+        car_same (geom M Z D I w₀ cw) hs (leads_car M Z D I w₀ cw hs l) (leads_car M Z D I w₀ cw hs l')
+
+  pub leads_back : (hs : List ℂ) {p q : Pt} → Leads M hs p q → Leads M (back hs) q p
+  leads_back hs {p} {q} l =
+      obtain ⦃m = leads_mere (back hs) q p⦄ (zero_discs M) λ Z _. obtain ⦃m = leads_mere (back hs) q p⦄ (pole_discs M) λ D _. obtain ⦃m = leads_mere (back hs) q p⦄ (infinity M) λ I _. obtain ⦃m = leads_mere (back hs) q p⦄ (square_root (qq M 𝟘)) λ w₀ cw.
+        car_leads M Z D I w₀ cw (back hs) (car_back (geom M Z D I w₀ cw) hs (leads_car M Z D I w₀ cw hs l))
+
+  pub leads_append : (hs hs' : List ℂ) {p q r : Pt} → Leads M hs p q → Leads M hs' q r → Leads M (hs ++ hs') p r
+  leads_append hs hs' {p} {q} {r} l l' =
+      obtain ⦃m = leads_mere (hs ++ hs') p r⦄ (zero_discs M) λ Z _. obtain ⦃m = leads_mere (hs ++ hs') p r⦄ (pole_discs M) λ D _. obtain ⦃m = leads_mere (hs ++ hs') p r⦄ (infinity M) λ I _. obtain ⦃m = leads_mere (hs ++ hs') p r⦄ (square_root (qq M 𝟘)) λ w₀ cw.
+        car_leads M Z D I w₀ cw (hs ++ hs') (car_append (geom M Z D I w₀ cw) hs hs' (leads_car M Z D I w₀ cw hs l) (leads_car M Z D I w₀ cw hs' l'))
+
+  -- Along a solution f the value p at ξ becomes f h at ξ + h.
+  pub branch_moves : (p₀ : Pt) → p₀ ∈ Surface M → (ξ₀ : ℂ) (f : ℂ → Pt) (ε : ℝ) (p : Pt) (ξ h : ℂ) → Solution M f ε p → ‖ h ‖ < ε
+      → (Branch M p₀ ξ₀ p ξ → Branch M p₀ ξ₀ (f h) (ξ + h)) × (Branch M p₀ ξ₀ (f h) (ξ + h) → Branch M p₀ ξ₀ p ξ)
+  unfolding geom
+  branch_moves p₀ m₀ ξ₀ f ε p ξ h F l =
+      obtain (zero_discs M) λ Z _. obtain (pole_discs M) λ D _. obtain (infinity M) λ I _. obtain (square_root (qq M 𝟘)) λ w₀ cw.
+        let S = geom M Z D I w₀ cw in
+        obtain (valued S p₀ m₀) λ ζ v₀.
+          ( (λ b. value_branch M Z D I w₀ cw p₀ ξ₀ ζ v₀ (subst (Value S (f h)) (let q : ξ + (ζ - ξ₀) + h ≡ ξ + h + (ζ - ξ₀) = by_ring (reify terms) tt in q) (value_box S F l (branch_value M Z D I w₀ cw p₀ ξ₀ ζ v₀ b))))
+          , (λ b. value_branch M Z D I w₀ cw p₀ ξ₀ ζ v₀ (subst (Value S p) (let q : ξ + h + (ζ - ξ₀) - h ≡ ξ + (ζ - ξ₀) = by_ring (reify terms) tt in q) (value_unbox S F l (branch_value M Z D I w₀ cw p₀ ξ₀ ζ v₀ b)))))
+
+  -- The first component c alone determines the branch.
+  pub cosine_determines : (f g : ℂ → Pt) (ε : ℝ) (p p' : Pt) → 𝟘 < ε → Solution M f ε p → Solution M g ε p' → ((h : ℂ) → ‖ h ‖ < ε → (f h).0 ≡ (g h).0) → p ≡ p'
+  unfolding Solution
+  cosine_determines f g ε p p' e0 F G same =
+      let z0 : ‖ 𝟘 {α = ℂ} ‖ < ε = by_real （ norm-zero {E = ℂ} ， e0 ） (reify reals) tt in
+      let e₀ : (g 𝟘).0 ≡ (f 𝟘).0 = sym (same 𝟘 z0) in
+      let d : factor M (g 𝟘) * (# 2 * (g 𝟘).1) ≡ factor M (f 𝟘) * (# 2 * (f 𝟘).1) =
+            HasDerivAt.unique (G.1 𝟘 z0).1 (congr_disc ε e0 (F.1 𝟘 z0).1 (λ y l. sym (same y (by_real （ l ， ap (λ (o : ℂ). ‖ o ‖) (let q : y - 𝟘 ≡ y = by_ring (reify terms) tt in q) ） (reify reals) tt)))) in
+      let fac : factor M (g 𝟘) ≡ factor M (f 𝟘) = ap (λ (c : ℂ). factor M (c, 𝟘)) e₀ in
+      let n : factor M (f 𝟘) * # 2 ≢ 𝟘 = mul-ne-zero (factor_ne M (out_of M (F.1 𝟘 z0).0)) (two_ne M) in
+      let e₁ : (g 𝟘).1 ≡ (f 𝟘).1 =
+            cancel_left (factor M (f 𝟘) * # 2) _ _ n ((let a = factor M (f 𝟘) in let v = (g 𝟘).1 in let q : a * # 2 * v ≡ a * (# 2 * v) = by_ring (reify terms) tt in q) ∙ ap (λ (o : ℂ). o * (# 2 * (g 𝟘).1)) (sym fac) ∙ d ∙ (let a = factor M (f 𝟘) in let v = (f 𝟘).1 in let q : a * (# 2 * v) ≡ a * # 2 * v = by_ring (reify terms) tt in q)) in
+      sym F.0 ∙ sym (ap₂ (λ (a b : ℂ). (a, b)) e₀ e₁) ∙ G.0

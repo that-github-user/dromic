@@ -1,0 +1,63 @@
+-- Properties that hold on a whole interval, or on a whole punctured disc, because they do not change nearby.
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use Set, set_of
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_refl
+from mathlib.Order.Filter.Defs use ∀ᶠ, ∀ᶠᵖ
+from mathlib.Prelude.Base use -◌, El, Mere, by_em, inl, inr, obtain, prf, subst, suppose_not, sym, unbox, Ω, ∃, ◌-◌, ◌<◌, ◌∈◌, ◌∩◌, ◌≤◌, ⟪◌⟫, 𝟘
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Steps.Sets use in_subset
+from mathlib.Topology.Connected.Basic use IsPreconnected
+from mathlib.Topology.Defs.Filter use 𝓝◌
+mod Eventually where
+  pub from mathlib.Topology.Neighborhoods.Eventually use self_of_nhds
+mod IsOpen where
+  pub from mathlib.Topology.Neighborhoods.IsOpen use set_of_pred-Eventually-nhds
+mod IsPreconnected where
+  pub from mathlib.Topology.Connected.Basic.IsPreconnected use «unfold»
+  pub from mathlib.Topology.Order.IntermediateValue.IsPreconnected use icc
+mod Metric where
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use Eventually-nhds_iff
+mod Real where
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Real use dist-eq
+mod Set where
+  pub from mathlib.Data.Set.Basic.Set use mem-inter_iff, mem-union
+  pub from mathlib.Data.Set.Operations.Set use mem-of_pred-eq
+  pub from mathlib.Order.Interval.Set.Defs.Set use Icc, mem-Icc
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Basic.Set.Nonempty use of_mem
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
+
+-- body
+pub spread : (a : ℝ) (R : ℝ → Type 0) ⦃mR : (t : ℝ) → Mere (R t)⦄ → R 𝟘
+    → ((t : ℝ) → 𝟘 ≤ t → t ≤ a → ∃ λ (δ : ℝ). 𝟘 < δ × ((u v : ℝ) → 𝟘 ≤ u → u ≤ a → 𝟘 ≤ v → v ≤ a → ∣ u - t ∣ < δ → ∣ v - t ∣ < δ → R u → R v))
+    → (t : ℝ) → 𝟘 ≤ t → t ≤ a → R t
+spread a R r0 loc t t0 ta =
+    suppose_not λ n.
+      let p : ℝ → Ω = λ y. ⟪ (𝟘 ≤ y → y ≤ a → R y) ⟫ in
+      let q : ℝ → Ω = λ y. ⟪ (𝟘 ≤ y → y ≤ a → R y → ⊥) ⟫ in
+      let U : Set ℝ = set_of λ (y : ℝ). ∀ᶠᵖ (𝓝 y) p in
+      let V : Set ℝ = set_of λ (y : ℝ). ∀ᶠᵖ (𝓝 y) q in
+      let intoU : (y : ℝ) → ∀ᶠ (𝓝 y) p → y ∈ U = λ y h. subst El (sym (Set.mem-of_pred-eq {x = y} {p = λ (y : ℝ). ∀ᶠᵖ (𝓝 y) p})) h in
+      let intoV : (y : ℝ) → ∀ᶠ (𝓝 y) q → y ∈ V = λ y h. subst El (sym (Set.mem-of_pred-eq {x = y} {p = λ (y : ℝ). ∀ᶠᵖ (𝓝 y) q})) h in
+      let fromU : (y : ℝ) → y ∈ U → ∀ᶠ (𝓝 y) p = λ y h. subst El (Set.mem-of_pred-eq {x = y} {p = λ (y : ℝ). ∀ᶠᵖ (𝓝 y) p}) h in
+      let fromV : (y : ℝ) → y ∈ V → ∀ᶠ (𝓝 y) q = λ y h. subst El (Set.mem-of_pred-eq {x = y} {p = λ (y : ℝ). ∀ᶠᵖ (𝓝 y) q}) h in
+      let yes : (y : ℝ) → 𝟘 ≤ y → y ≤ a → R y → y ∈ U = λ y y0 ya r.
+            intoU y (Metric.Eventually-nhds_iff.1 (obtain (loc y y0 ya) λ δ h.
+              ∣ (δ, (h.0, λ z l. prf λ z0 za. h.1 y z y0 ya z0 za (by_real h.0 (reify reals) tt) (rw (← Real.dist-eq z y) l) r)) ∣₁)) in
+      let no : (y : ℝ) → 𝟘 ≤ y → y ≤ a → (R y → ⊥) → y ∈ V = λ y y0 ya r.
+            intoV y (Metric.Eventually-nhds_iff.1 (obtain (loc y y0 ya) λ δ h.
+              ∣ (δ, (h.0, λ z l. prf λ z0 za rz. r (h.1 z y z0 za y0 ya (rw (← Real.dist-eq z y) l) (by_real h.0 (reify reals) tt) rz))) ∣₁)) in
+      let m : (y : ℝ) → 𝟘 ≤ y → y ≤ a → y ∈ Set.Icc 𝟘 a = λ y y0 ya. Set.mem-Icc.1 (y0, ya) in
+      let a0 : 𝟘 ≤ a = by_real （ t0 ， ta ） (reify reals) tt in
+      obtain (Set.Nonempty.unfold (IsPreconnected.unfold (IsPreconnected.icc {a = 𝟘} {b = a}) U V IsOpen.set_of_pred-Eventually-nhds IsOpen.set_of_pred-Eventually-nhds
+          (in_subset λ y h. let k = Set.mem-Icc.0 h in by_em (R y) (λ r. (Set.mem-union y U V).1 ∣ inl (yes y k.0 k.1 r) ∣₁) (λ r. (Set.mem-union y U V).1 ∣ inr (no y k.0 k.1 r) ∣₁))
+          (Set.Nonempty.of_mem {x = 𝟘} ((Set.mem-inter_iff 𝟘 (Set.Icc 𝟘 a) U).1 (m 𝟘 (le_refl 𝟘) a0, yes 𝟘 (le_refl 𝟘) a0 r0)))
+          (Set.Nonempty.of_mem {x = t} ((Set.mem-inter_iff t (Set.Icc 𝟘 a) V).1 (m t t0 ta, no t t0 ta n))))) λ y h.
+        let k = (Set.mem-inter_iff y (Set.Icc 𝟘 a) (U ∩ V)).0 h in
+        let i = Set.mem-Icc.0 k.0 in
+        let l = (Set.mem-inter_iff y U V).0 k.1 in
+        unbox (Eventually.self_of_nhds {p = q} (fromV y l.1)) i.0 i.1 (unbox (Eventually.self_of_nhds {p = p} (fromU y l.0)) i.0 i.1)

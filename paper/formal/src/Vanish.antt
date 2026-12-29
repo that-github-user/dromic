@@ -1,0 +1,76 @@
+-- A map that obeys the product rule along a morphism g and vanishes on a field N vanishes on everything algebraic over N.
+from mathlib.Algebra.Algebra.Defs use Algebra, algebra_map
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.CharZero.Defs use CharZero
+from mathlib.Algebra.Field.Defs use Field
+from mathlib.Algebra.Group.Hom.Defs use map-add, map-mul, map-one, map-zero
+from mathlib.Algebra.Group.Monoid use pow-succ
+from mathlib.Algebra.Group.Semigroup use mul_assoc
+from mathlib.Algebra.GroupWithZero.Defs use mul-eq-zero, zero-mul
+from mathlib.Algebra.Polynomial.Basic use ◌[X], 𝐂◌, 𝐗
+from mathlib.Algebra.Ring.Defs use CommRing, IsDomain, add-mul
+from mathlib.Algebra.Ring.Hom.Defs use ◌→+*◌
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.FieldTheory.Minpoly.Basic use minpoly, minpoly-aeval, minpoly-irreducible
+from mathlib.Instances.Ring use all_rings
+from mathlib.Prelude.Base use Coded, ap, ap₂, by_em, or_elim, refl, subst, sym, ◌*◌, ◌+◌, ◌^◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ⟦◌⟧, 𝟘, 𝟙
+from mathlib.RingTheory.Algebraic.Defs use IsAlgebraic
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌⨾◌
+mod Injective where
+  pub from mathlib.Core.Data.Function.Injective use «unfold»
+mod Irreducible where
+  pub from mathlib.FieldTheory.Separable.Irreducible use separable
+mod IsAlgebraic where
+  pub from mathlib.RingTheory.Algebraic.Integral.IsAlgebraic use is_integral
+mod Polynomial where
+  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use aeval, aeval-C, aeval-X, aeval·
+  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use induction_on
+  pub from mathlib.Algebra.Polynomial.Derivative.Polynomial use derivative-C, derivative-X, derivative-add, derivative-mul, derivative·
+  pub from mathlib.FieldTheory.Separable.Polynomial use Separable
+  pub mod Separable where
+    pub from mathlib.FieldTheory.Separable.Polynomial.Separable use aeval-derivative-ne-zero
+mod RingHom where
+  pub from mathlib.RingTheory.SimpleRing.Basic.RingHom use injective
+
+-- body
+mod _ {ℓ κ μ} {N : Type ℓ} {L : Type κ} {R : Type μ} ⦃cN : Coded N⦄ ⦃cL : Coded L⦄ ⦃cR : Coded R⦄ ⦃fN : Field N⦄ ⦃fL : Field L⦄ ⦃rR : CommRing R⦄ ⦃dR : IsDomain R⦄ ⦃aL : Algebra N L⦄ ⦃zN : CharZero N⦄
+    (g : L →+* R) (Θ : L → R) (add : (x y : L) → Θ (x + y) ≡ Θ x + Θ y) (mul : (x y : L) → Θ (x * y) ≡ ⟦ g ⟧ x * Θ y + ⟦ g ⟧ y * Θ x) (kill : (n : N) → Θ (⟦ algebra_map N L ⟧ n) ≡ 𝟘) where
+  Θ_zero : Θ 𝟘 ≡ 𝟘
+  Θ_zero = ap Θ (sym (map-zero (algebra_map N L))) ∙ kill 𝟘
+
+  Rule : L → N [X] → Type μ
+  Rule x P = Θ (Polynomial.aeval· x P) ≡ ⟦ g ⟧ (Polynomial.aeval· x (Polynomial.derivative· P)) * Θ x
+
+  times_X : (x : L) (P : N [X]) → Rule x P → Rule x (P * 𝐗)
+  unfolding Rule
+  times_X x P h =
+      let ev = Polynomial.aeval {R = N} x in
+      let P' = Polynomial.derivative· P in
+      let u = ⟦ g ⟧ (⟦ ev ⟧ P) in let v = ⟦ g ⟧ (⟦ ev ⟧ P') in let y = ⟦ g ⟧ x in let t = Θ x in
+      let l : ⟦ ev ⟧ (P * 𝐗) ≡ ⟦ ev ⟧ P * x = map-mul ev P 𝐗 ∙ ap (λ (z : L). ⟦ ev ⟧ P * z) (Polynomial.aeval-X x) in
+      let r : ⟦ g ⟧ (⟦ ev ⟧ (Polynomial.derivative· (P * 𝐗))) ≡ v * y + u * 𝟙 =
+            ap (λ (Q : N [X]). ⟦ g ⟧ (⟦ ev ⟧ Q)) (Polynomial.derivative-mul ∙ ap (λ (Q : N [X]). P' * 𝐗 + P * Q) Polynomial.derivative-X)
+            ∙ ap ⟦ g ⟧ (map-add ev (P' * 𝐗) (P * 𝟙) ∙ ap₂ (λ (a b : L). a + b) (map-mul ev P' 𝐗 ∙ ap (λ (z : L). ⟦ ev ⟧ P' * z) (Polynomial.aeval-X x)) (map-mul ev P 𝟙 ∙ ap (λ (z : L). ⟦ ev ⟧ P * z) (map-one ev)))
+            ∙ map-add g (⟦ ev ⟧ P' * x) (⟦ ev ⟧ P * 𝟙) ∙ ap₂ (λ (a b : R). a + b) (map-mul g (⟦ ev ⟧ P') x) (map-mul g (⟦ ev ⟧ P) 𝟙 ∙ ap (λ (z : R). u * z) (map-one g)) in
+      ap Θ l ∙ mul (⟦ ev ⟧ P) x ∙ ap (λ (z : R). u * t + y * z) h ∙ (let q : u * t + y * (v * t) ≡ (v * y + u * 𝟙) * t = by_ring (reify terms) tt in q) ∙ ap (λ (z : R). z * t) (sym r)
+
+  rule : (x : L) (P : N [X]) → Rule x P
+  unfolding Rule
+  rule x P =
+      let ev = Polynomial.aeval {R = N} x in
+      Polynomial.induction_on {motive = Rule x} P
+        (λ a. ap Θ (Polynomial.aeval-C x a) ∙ kill a ∙ sym (ap (λ (y : R). y * Θ x) (ap (λ (Q : N [X]). ⟦ g ⟧ (Polynomial.aeval· x Q)) Polynomial.derivative-C ∙ ap ⟦ g ⟧ (map-zero ev) ∙ map-zero g) ∙ zero-mul (Θ x)))
+        (λ p q hp hq.
+          ap Θ (map-add ev p q) ∙ add (⟦ ev ⟧ p) (⟦ ev ⟧ q) ∙ ap₂ (λ (y z : R). y + z) hp hq
+          ∙ sym (add-mul (⟦ g ⟧ (⟦ ev ⟧ (Polynomial.derivative· p))) (⟦ g ⟧ (⟦ ev ⟧ (Polynomial.derivative· q))) (Θ x))
+          ∙ ap (λ (y : R). y * Θ x) (sym (map-add g (⟦ ev ⟧ (Polynomial.derivative· p)) (⟦ ev ⟧ (Polynomial.derivative· q))) ∙ ap ⟦ g ⟧ (sym (map-add ev (Polynomial.derivative· p) (Polynomial.derivative· q)) ∙ ap ⟦ ev ⟧ (sym Polynomial.derivative-add))))
+        (λ n a h. subst (Rule x) (mul_assoc (𝐂 a) (𝐗 ^ n) 𝐗 ∙ ap (λ (Q : N [X]). 𝐂 a * Q) (sym (pow-succ 𝐗 n))) (times_X x (𝐂 a * 𝐗 ^ n) h))
+
+  pub vanish : (x : L) → IsAlgebraic N x → Θ x ≡ 𝟘
+  unfolding Rule
+  vanish x h =
+      let P = minpoly N x in
+      let e : Polynomial.aeval· x P ≡ 𝟘 = minpoly-aeval N x in
+      let sep : Polynomial.Separable P = Irreducible.separable (minpoly-irreducible (IsAlgebraic.is_integral h)) in
+      let d : ⟦ g ⟧ (Polynomial.aeval· x (Polynomial.derivative· P)) * Θ x ≡ 𝟘 = sym (rule x P) ∙ ap Θ e ∙ Θ_zero in
+      or_elim (mul-eq-zero.0 d) (λ z. absurd (Polynomial.Separable.aeval-derivative-ne-zero sep e (Injective.unfold (RingHom.injective g) _ _ (z ∙ sym (map-zero g))))) (λ z. z)

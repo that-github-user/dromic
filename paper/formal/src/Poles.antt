@@ -1,0 +1,154 @@
+-- A simple pole of dξ: in a suitable coordinate t the differential is dt / (σ t), so that an increment h of ξ multiplies t by exp (h σ).
+from crossings.Geom use Disc, Pt
+unfoldable from crossings.Geom use Close
+from crossings.Invert use invert, near_deriv, primitive
+from crossings.Model use Shape
+from crossings.Solutions use Moves
+unfoldable from crossings.Solutions use Solution, Surface
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Group.DivInvMonoid use inv-one
+from mathlib.Algebra.Group.Monoid use mul-one
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero
+from mathlib.Algebra.NeZero use one-ne-zero
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_of_nonneg, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use mul-pos
+from mathlib.Analysis.Calculus.DSlope use dslope, sub-smul-dslope
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Calculus.FDeriv.Defs use DifferentiableAt, DifferentiableOn
+from mathlib.Analysis.Normed.Group.Basic use dist-eq-norm, norm-pos_iff, norm-zero
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.Normed.Ring.Basic use norm-mul
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, min, obtain, obtain₂, subst, sym, ∃, ∃₂, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌⁻¹, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, field_simp, found, in_field, terms, ◌✕◌, ◌⨾◌
+from mathlib.Topology.MetricSpace.Pseudo.Defs use ball
+mod Complex where
+  pub from mathlib.Analysis.Complex.Exponential.Complex use exp, exp-ne-zero, exp-zero
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm_real, re-le-norm
+  pub from mathlib.Analysis.Complex.RemovableSingularity.Complex use DifferentiableOn-dslope
+  pub from mathlib.Analysis.Complex.Trigonometric.Complex use norm-exp
+mod DifferentiableAt where
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableAt use differentiable_within_at
+mod DifferentiableOn where
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableOn use differentiable_at
+  pub from mathlib.Analysis.Calculus.FDeriv.Defs.DifferentiableOn use fold
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use sub-const
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, id
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, mul, mul-const
+  pub from mathlib.Analysis.SpecialFunctions.ExpDeriv.HasDerivAt use cexp
+mod IsOpen where
+  pub from mathlib.Topology.Neighborhoods.IsOpen use mem-nhds
+mod Metric where
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use IsOpen-ball, ball-mem-nhds, mem-ball
+mod Real where
+  pub from mathlib.Analysis.Complex.Exponential.Real use exp, exp-lt-exp
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+
+-- body
+in_ball : {x : ℂ} {r : ℝ} → ‖ x ‖ < r → x ∈ ball {α = ℂ} 𝟘 r
+in_ball {x} l = Metric.mem-ball.1 (by_real （ l ， dist-eq-norm x 𝟘 ， ap (λ (z : ℂ). ‖ z ‖) (let q : x - 𝟘 ≡ x = by_ring (reify terms) tt in q) ） (reify reals) tt)
+
+of_ball : {x : ℂ} {r : ℝ} → x ∈ ball {α = ℂ} 𝟘 r → ‖ x ‖ < r
+of_ball {x} m = by_real （ Metric.mem-ball.0 m ， dist-eq-norm x 𝟘 ， ap (λ (z : ℂ). ‖ z ‖) (let q : x - 𝟘 ≡ x = by_ring (reify terms) tt in q) ） (reify reals) tt
+
+-- A holomorphic function with the value 1 at 0 is 1 + x M(x) with M holomorphic.
+split_off : (A : ℂ → ℂ) (r : ℝ) → 𝟘 < r → ((x : ℂ) → ‖ x ‖ < r → DifferentiableAt ℂ A x) → A 𝟘 ≡ 𝟙
+    → ∃ λ (M : ℂ → ℂ). ((x : ℂ) → ‖ x ‖ < r → DifferentiableAt ℂ M x) × ((x : ℂ) → A x ≡ 𝟙 + x * M x)
+split_off A r r0 d a0 =
+    let don : DifferentiableOn ℂ A (ball {α = ℂ} 𝟘 r) = DifferentiableOn.fold λ x m. DifferentiableAt.differentiable_within_at (d x (of_ball m)) in
+    let ds = (Complex.DifferentiableOn-dslope (Metric.ball-mem-nhds 𝟘 r0)).1 don in
+    ∣ (dslope A 𝟘, ((λ x l. DifferentiableOn.differentiable_at ds (IsOpen.mem-nhds Metric.IsOpen-ball (in_ball l))),
+        λ x. (let a = A x in let q : a ≡ 𝟙 + (a - 𝟙) = by_ring (reify terms) tt in q) ∙ ap (λ (z : ℂ). 𝟙 + (A x - z)) (sym a0) ∙ ap (λ (z : ℂ). 𝟙 + z) (sym (sub-smul-dslope A 𝟘 x) ∙ (let o = dslope A 𝟘 x in let q : (x - 𝟘) * o ≡ x * o = by_ring (reify terms) tt in q)))) ∣₁
+
+-- The coordinate: Λ x = x exp N(x) with Λ' x = exp N(x) A(x), so that dΛ / Λ = A(x) dx / x.
+pub straighten : (A : ℂ → ℂ) (r : ℝ) → 𝟘 < r → ((x : ℂ) → ‖ x ‖ < r → DifferentiableAt ℂ A x) → A 𝟘 ≡ 𝟙
+    → ∃₂ λ (ε : ℝ) (θ : ℂ → ℂ). 𝟘 < ε × θ 𝟘 ≡ 𝟘
+        × ((t : ℂ) → ‖ t ‖ < ε → ‖ θ t ‖ < r × (t ≢ 𝟘 → θ t ≢ 𝟘) × A (θ t) ≢ 𝟘 × (t ≢ 𝟘 → HasDerivAt θ (θ t * (t * A (θ t)) ⁻¹) t))
+        × ((t t' : ℂ) → ‖ t ‖ < ε → ‖ t' ‖ < ε → θ t ≡ θ t' → t ≡ t')
+        × HasDerivAt θ 𝟙 𝟘
+        × ((η : ℝ) → 𝟘 < η → ∃ λ (δ : ℝ). 𝟘 < δ × ((x : ℂ) → ‖ x ‖ < δ → ∃ λ (t : ℂ). ‖ t ‖ < η × ‖ t ‖ < ε × θ t ≡ x))
+straighten A r r0 d a0 =
+    let z0 : ‖ 𝟘 {α = ℂ} ‖ < r = by_real （ norm-zero {E = ℂ} ， r0 ） (reify reals) tt in
+    let min₀ : (x : ℂ) → ‖ x - 𝟘 ‖ ≡ ‖ x ‖ = λ x. ap (λ (z : ℂ). ‖ z ‖) (let q : x - 𝟘 ≡ x = by_ring (reify terms) tt in q) in
+    obtain (split_off A r r0 d a0) λ M h. obtain (primitive M r h.0) λ N hN.
+      let n : ℂ → ℂ = λ x. N x - N 𝟘 in
+      let n0 : n 𝟘 ≡ 𝟘 = (let u = N 𝟘 in let q : u - u ≡ 𝟘 = by_ring (reify terms) tt in q) in
+      let Λ : ℂ → ℂ = λ x. x * Complex.exp (n x) in
+      let Λ' : ℂ → ℂ = λ x. Complex.exp (n x) * A x in
+      let Λ0 : Λ 𝟘 ≡ 𝟘 = (let u = Complex.exp (n 𝟘) in let q : 𝟘 * u ≡ 𝟘 = by_ring (reify terms) tt in q) in
+      let dΛ : (x : ℂ) → ‖ x - 𝟘 ‖ < r → HasDerivAt Λ (Λ' x) x = λ x l.
+            HasDerivAt.congr_deriv (HasDerivAt.mul (HasDerivAt.id x) (HasDerivAt.cexp (HasDerivAt.sub-const (N 𝟘) (hN x (by_real （ l ， min₀ x ） (reify reals) tt)))))
+              ((let u = Complex.exp (n x) in let m = M x in let q : 𝟙 * u + x * (u * m) ≡ u * (𝟙 + x * m) = by_ring (reify terms) tt in q) ∙ ap (λ (z : ℂ). Complex.exp (n x) * z) (sym (h.1 x))) in
+      let one : Λ' 𝟘 ≡ 𝟙 = ap₂ (λ (u v : ℂ). Complex.exp u * v) n0 a0 ∙ ap (λ (z : ℂ). z * 𝟙) Complex.exp-zero ∙ mul-one 𝟙 in
+      let nz : Λ' 𝟘 ≢ 𝟘 = λ e. one-ne-zero {α = ℂ} (sym one ∙ e) in
+      obtain₂ (invert Λ Λ' 𝟘 r r0 dΛ nz 𝟙 (by_real tt (reify reals) tt)) λ ε θ k.
+        let val : (t : ℂ) → ‖ t ‖ < ε → Λ (θ t) ≡ t = λ t l. (k.2 t l).2 ∙ ap (λ (z : ℂ). z + t) Λ0 ∙ (let q : 𝟘 + t ≡ t = by_ring (reify terms) tt in q) in
+        let nonz : (t : ℂ) → ‖ t ‖ < ε → t ≢ 𝟘 → θ t ≢ 𝟘 = λ t l nt e. nt (sym (val t l) ∙ ap Λ e ∙ Λ0) in
+        let nA : (t : ℂ) → ‖ t ‖ < ε → A (θ t) ≢ 𝟘 = λ t l e. (k.2 t l).3 (ap (λ (z : ℂ). Complex.exp (n (θ t)) * z) e ∙ (let u = Complex.exp (n (θ t)) in let q : u * 𝟘 ≡ 𝟘 = by_ring (reify terms) tt in q)) in
+        ∣ (ε, ∣ (θ, (k.0, k.1,
+            (λ t l. (by_real （ (k.2 t l).1 ， min₀ (θ t) ） (reify reals) tt, nonz t l, nA t l, λ nt.
+              HasDerivAt.congr_deriv (k.2 t l).4
+                (let x = θ t in let u = Complex.exp (n x) in let a = A x in
+                 let nx : x ≢ 𝟘 = nonz t l nt in let nu : u ≢ 𝟘 = Complex.exp-ne-zero _ in let na : a ≢ 𝟘 = nA t l in
+                 let q : (u * a) ⁻¹ ≡ x * (x * u * a) ⁻¹ = field_simp (in_field ℂ ⨾ nx ⨾ nu ⨾ na) (reify terms) found tt in
+                 q ∙ ap (λ (z : ℂ). x * (z * a) ⁻¹) (val t l)))),
+            (λ t t' l l' e. sym (val t l) ∙ ap Λ e ∙ val t' l'),
+            HasDerivAt.congr_deriv (k.2 𝟘 (by_real （ norm-zero {E = ℂ} ， k.0 ） (reify reals) tt)).4 (ap (λ (z : ℂ). (Λ' z) ⁻¹) k.1 ∙ ap (λ (z : ℂ). z ⁻¹) one ∙ inv-one),
+            (λ η e0. obtain (k.3 η e0) λ δ g. ∣ (δ, (g.0, λ x l. g.1 x (by_real （ l ， min₀ x ） (reify reals) tt))) ∣₁))) ∣₁) ∣₁
+
+mod _ (M : Shape) where
+  -- The disc at a pole. The facts on ε and θ come from straighten with A = σ R.
+  pub disc_of : (χ : ℂ → Pt) (R : ℂ → ℂ) (r : ℝ) (σ : ℂ) → σ ≢ 𝟘 → ((x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < r → Moves M χ (λ x. R x * x ⁻¹) x)
+      → (ε : ℝ) (θ : ℂ → ℂ) → ((t : ℂ) → ‖ t ‖ < ε → ‖ θ t ‖ < r × (t ≢ 𝟘 → θ t ≢ 𝟘) × σ * R (θ t) ≢ 𝟘 × (t ≢ 𝟘 → HasDerivAt θ (θ t * (t * (σ * R (θ t))) ⁻¹) t))
+      → (κ : ℝ) → 𝟘 < κ → # 2 * κ ≤ ε → Disc (Surface M) (Solution M) (λ x. χ (θ (↑ℂ κ * x))) σ
+  unfolding Solution Close
+  disc_of χ R r σ nσ m ε θ f κ k0 kε =
+      let nκ : ↑ℂ κ ≢ 𝟘 = λ e. ne_of_gt k0 (ap (λ (z : ℂ). z.re) e) in
+      let size : (x : ℂ) → ‖ ↑ℂ κ * x ‖ ≡ κ * ‖ x ‖ = λ x. norm-mul (↑ℂ κ) x ∙ ap (λ (y : ℝ). y * ‖ x ‖) (Complex.norm_real κ ∙ Real.norm-eq-abs κ ∙ abs_of_nonneg (le_of_lt k0)) in
+      let low : (x : ℂ) → ‖ x ‖ < # 2 → ‖ ↑ℂ κ * x ‖ < ε = λ x l. by_real （ size x ， k0 ✕ (let j : 𝟘 < # 2 - ‖ x ‖ = by_real l (reify reals) tt in j) ， kε ） (reify reals) tt in
+      let nz : (x : ℂ) → 𝟘 < ‖ x ‖ → ↑ℂ κ * x ≢ 𝟘 = λ x x0. mul-ne-zero nκ (norm-pos_iff.0 x0) in
+      -- The point χ (θ t) and the derivative of θ there.
+      let at : (x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < # 2 → Moves M χ (λ x. R x * x ⁻¹) (θ (↑ℂ κ * x)) = λ x x0 x2.
+            let v = f (↑ℂ κ * x) (low x x2) in m (θ (↑ℂ κ * x)) (norm-pos_iff.1 (v.1 (nz x x0))) v.0 in
+      let dt : (x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < # 2 → HasDerivAt θ (θ (↑ℂ κ * x) * (↑ℂ κ * x * (σ * R (θ (↑ℂ κ * x)))) ⁻¹) (↑ℂ κ * x) = λ x x0 x2. (f (↑ℂ κ * x) (low x x2)).3 (nz x x0) in
+      record {
+        ins = λ x x0 x2. (at x x0 x2).0;
+        near = λ x x0 x2 η e0.
+              let a = at x x0 x2 in
+              let l : HasDerivAt (λ (y : ℂ). ↑ℂ κ * y) (↑ℂ κ * 𝟙) x = HasDerivAt.const-mul (↑ℂ κ) (HasDerivAt.id x) in
+              let g = HasDerivAt.comp x (dt x x0 x2) l in
+              obtain (near_deriv (HasDerivAt.comp x a.1 g) η e0) λ δ₁ h₁. obtain (near_deriv (HasDerivAt.comp x a.2 g) η e0) λ δ₂ h₂.
+                ∣ (min δ₁ δ₂, (by_real （ h₁.0 ， h₂.0 ） (reify reals) tt, λ y k. (h₁.1 y (by_real k (reify reals) tt), h₂.1 y (by_real k (reify reals) tt)))) ∣₁;
+        flow = λ x ε' x0 xe.
+              let b0 : 𝟘 < ‖ σ ‖ = norm-pos_iff.1 nσ in
+              let y : ℂ → ℂ = λ h. x * Complex.exp (h * σ) in
+              let y0 : (h : ℂ) → 𝟘 < ‖ y h ‖ = λ h. subst (λ (r : ℝ). 𝟘 < r) (sym (norm-mul x _)) (mul-pos x0 (norm-pos_iff.1 (Complex.exp-ne-zero _))) in
+              let y2 : (h : ℂ) → ‖ h ‖ < ε' → ‖ y h ‖ < # 2 = λ h l.
+                    let i : (h * σ).re < ε' * ‖ σ ‖ = by_real （ Complex.re-le-norm (h * σ) ， norm-mul h σ ， (let j : 𝟘 < ε' - ‖ h ‖ = by_real l (reify reals) tt in j) ✕ b0 ） (reify reals) tt in
+                    by_real （ norm-mul x (Complex.exp (h * σ)) ， ap (λ (z : ℝ). ‖ x ‖ * z) (Complex.norm-exp (h * σ)) ， x0 ✕ (let j : 𝟘 < Real.exp (ε' * ‖ σ ‖) - Real.exp (h * σ).re = by_real (Real.exp-lt-exp.1 i) (reify reals) tt in j) ， xe ） (reify reals) tt in
+              ( ap (λ (z : ℂ). χ (θ (↑ℂ κ * z))) (ap (λ (z : ℂ). x * Complex.exp z) (let q : 𝟘 * σ ≡ 𝟘 = by_ring (reify terms) tt in q) ∙ ap (λ (z : ℂ). x * z) Complex.exp-zero ∙ mul-one x)
+              , λ h l.
+                  let a = at (y h) (y0 h) (y2 h l) in
+                  let t = ↑ℂ κ * y h in let u = θ t in
+                  let v = f t (low (y h) (y2 h l)) in
+                  let nt = nz (y h) (y0 h) in
+                  let d₁ : HasDerivAt (λ (h : ℂ). ↑ℂ κ * y h) (↑ℂ κ * (x * (Complex.exp (h * σ) * (𝟙 * σ)))) h =
+                        HasDerivAt.const-mul (↑ℂ κ) (HasDerivAt.const-mul x (HasDerivAt.cexp (HasDerivAt.mul-const (HasDerivAt.id h) σ))) in
+                  let g = HasDerivAt.comp h (dt (y h) (y0 h) (y2 h l)) d₁ in
+                  let nR : R u ≢ 𝟘 = λ e. v.2 (ap (λ (z : ℂ). σ * z) e ∙ (let q : σ * 𝟘 ≡ 𝟘 = by_ring (reify terms) tt in q)) in
+                  let nu : u ≢ 𝟘 = v.1 nt in
+                  let drop : (z : ℂ) → R u * u ⁻¹ * z * (u * (t * (σ * R u)) ⁻¹ * (↑ℂ κ * (x * (Complex.exp (h * σ) * (𝟙 * σ))))) ≡ z = λ z.
+                        (let k = ↑ℂ κ in let e = Complex.exp (h * σ) in let r = R u in let i = (k * (x * e) * (σ * r)) ⁻¹ in
+                          let q : r * u ⁻¹ * z * (u * i * (k * (x * (e * (𝟙 * σ))))) ≡ r * u ⁻¹ * z * (u * i * (k * (x * e) * σ)) = by_ring (reify terms) tt in q)
+                        ∙ (let r = R u in let nr : r ≢ 𝟘 = nR in let q : r * u ⁻¹ * z * (u * (t * (σ * r)) ⁻¹ * (t * σ)) ≡ z = field_simp (in_field ℂ ⨾ nr ⨾ nu ⨾ nt ⨾ nσ) (reify terms) found tt in q) in
+                  (a.0, HasDerivAt.congr_deriv (HasDerivAt.comp h a.1 g) (drop _), HasDerivAt.congr_deriv (HasDerivAt.comp h a.2 g) (drop _)));
+        fast = nσ }

@@ -1,0 +1,241 @@
+-- A primitive on a domain that contains the real axis and, with each point, the vertical segment from the axis to it.
+-- The integral runs along the real axis and then along that segment.
+from crossings.Slope use diff_re, diff_im, near_open, near_equal, norm_le, mean_value, seg, seg_re, seg_im, re_of, im_of
+from mathlib.Algebra.Group.Basic use sub-eq-zero
+from mathlib.Algebra.Group.DivInvMonoid use neg-zero
+from mathlib.Algebra.Group.Hom.Defs use map-zero
+from mathlib.Algebra.Group.Monoid use zero-add
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Star.Basic use conj
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Calculus.FDeriv.Defs use DifferentiableAt, DifferentiableOn
+from mathlib.Analysis.Normed.Group.Basic use mem-ball_iff_norm
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Complex.Basic.Complex use ext as Complex-ext
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use ◌∘◌, （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use Set
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use IntervalIntegrable, interval_integral-integral-add_adjacent_intervals, interval_integral-integral_same
+from mathlib.MeasureTheory.Measure.MeasureSpaceDef use volume
+from mathlib.Order.Defs.LinearOrder use le_total
+from mathlib.Order.Defs.PartialOrder use lt_of_le_of_lt
+from mathlib.Order.Interval.Set.UnorderedInterval use ⟦⟦◌，◌⟧⟧
+from mathlib.Prelude.Base use -◌, H, ap, ap₂, obtain, or_elim, subst, sym, ◌*◌, ◌+◌, ◌-◌, ◌^ₙ◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, ⟦◌⟧, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Search.Analysis use continuity
+from mathlib.Topology.Defs.Basic use IsOpen
+from mathlib.Topology.MetricSpace.Pseudo.Defs use ball
+mod Complex where
+  pub from mathlib.Algebra.Star.Basic.Complex use conj-conj
+  pub from mathlib.Analysis.Complex.CauchyIntegral.Complex use integral-boundary_rect_eq-zero_of_DifferentiableOn
+  pub from mathlib.Analysis.Complex.HasPrimitives.Complex use wedge_integral
+  pub from mathlib.Basic.Complex.Basic.Complex use I, mem-re_prod_im
+  pub mod IsConservativeOn where
+    pub from mathlib.Analysis.Complex.HasPrimitives.Complex.IsConservativeOn use HasDerivAt-wedge_integral
+mod Continuous where
+  pub from mathlib.Topology.Continuous.Continuous use continuous_at
+mod ContinuousAt where
+  pub from mathlib.Topology.Continuous.ContinuousAt use comp
+  pub from mathlib.Topology.ContinuousOn.ContinuousAt use continuous_within_at
+mod ContinuousOn where
+  pub from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.ContinuousOn use interval_integrable
+  pub from mathlib.Topology.Defs.Filter.ContinuousOn use fold
+mod DifferentiableAt where
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableAt use continuous_at, differentiable_within_at
+mod DifferentiableOn where
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableOn use continuous_on
+  pub from mathlib.Analysis.Calculus.FDeriv.Defs.DifferentiableOn use fold
+  pub from mathlib.Analysis.Complex.HasPrimitives.DifferentiableOn use is_conservative_on
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add, const-add, neg, sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, congr_of_EventuallyEq, id
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul
+  pub from mathlib.Analysis.Calculus.Deriv.Shift.HasDerivAt use comp-add-const
+  pub from mathlib.Analysis.Calculus.Deriv.Star.HasDerivAt use conj-conj
+mod Metric where
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use mem-ball_self
+mod Set where
+  pub from mathlib.Order.Interval.Set.UnorderedInterval.Set use mem-u_icc, right_mem-u_icc
+
+-- body
+unfoldable pub prim : (ℂ → ℂ) → ℂ → ℂ
+prim f v = Complex.wedge_integral 𝟘 v f
+
+pub point_re : (x y : ℝ) → (↑ℂ x + ↑ℂ y * Complex.I).re ≡ x
+point_re x y = simp complex_simps (by_real tt (reify reals) tt)
+
+pub point_im : (x y : ℝ) → (↑ℂ x + ↑ℂ y * Complex.I).im ≡ y
+point_im x y = simp complex_simps (by_real tt (reify reals) tt)
+
+pub point_eq : (v : ℂ) → ↑ℂ v.re + ↑ℂ v.im * Complex.I ≡ v
+point_eq v = Complex-ext (point_re v.re v.im) (point_im v.re v.im)
+
+pub prim_zero : (f : ℂ → ℂ) → prim f 𝟘 ≡ 𝟘
+unfolding prim mathlib.Analysis.Complex.HasPrimitives.Complex.wedge_integral
+prim_zero f =
+    ap₂ (λ (x y : ℂ). x + Complex.I * y) interval_integral-integral_same interval_integral-integral_same ∙ by_ring (reify terms) tt
+
+combine : (i a₁ a₂ a₃ b₀ b₁ b₂ b₃ h : ℂ) → a₁ + a₂ ≡ a₃ → b₁ + b₂ ≡ b₃ → a₂ - h + i * b₁ - i * b₀ ≡ 𝟘
+    → a₃ + i * b₃ ≡ a₁ + i * b₀ + (h + i * b₂)
+combine i a₁ a₂ a₃ b₀ b₁ b₂ b₃ h A B H = ring_using (in_ring ℂ ⨾ A ⨾ B ⨾ H) (reify terms) found tt
+
+between : (a b t : ℝ) → t ∈ ⟦⟦ a ， b ⟧⟧ → (t - a) ^ₙ 2 ≤ (b - a) ^ₙ 2
+between a b t h =
+    or_elim (Set.mem-u_icc.0 h)
+      (λ k.
+        let p : 𝟘 ≤ t - a = by_real k.0 (reify reals) tt in
+        let q : 𝟘 ≤ b - t = by_real k.1 (reify reals) tt in
+        by_real （ p ✕ q ， q ✕ q ） (reify reals) tt)
+      λ k.
+        let p : 𝟘 ≤ a - t = by_real k.1 (reify reals) tt in
+        let q : 𝟘 ≤ t - b = by_real k.0 (reify reals) tt in
+        by_real （ p ✕ q ， q ✕ q ） (reify reals) tt
+
+within_abs : (y s : ℝ) → s ∈ ⟦⟦ 𝟘 ， y ⟧⟧ → ∣ s ∣ ≤ ∣ y ∣
+within_abs y s h = or_elim (Set.mem-u_icc.0 h) (λ k. by_real k (reify reals) tt) λ k. by_real k (reify reals) tt
+
+pub scaled_abs : (t y : ℝ) → 𝟘 ≤ t → t ≤ 𝟙 → ∣ t * y ∣ ≤ ∣ y ∣
+scaled_abs t y t0 t1 =
+    let s : 𝟘 ≤ 𝟙 - t = by_real t1 (reify reals) tt in
+    or_elim (le_total 𝟘 y) (λ h. by_real （ h ， t0 ✕ h ， s ✕ h ） (reify reals) tt) λ h.
+      let h' : 𝟘 ≤ - y = by_real h (reify reals) tt in
+      by_real （ h ， t0 ✕ h' ， s ✕ h' ） (reify reals) tt
+
+straight : (H : ℂ → ℂ) (a b : ℂ) → ((t : ℝ) → 𝟘 ≤ t → t ≤ 𝟙 → HasDerivAt H 𝟘 (seg a b t)) → H b ≡ H a
+straight H a b h =
+    let re : (H b).re ≡ (H a).re =
+          obtain (mean_value H (λ _. 𝟘) 𝟙 a b h) λ t ht. by_real (re_of _ _ _ _ ht.2) (reify reals) tt in
+    let im : (H b).im ≡ (H a).im =
+          obtain (mean_value H (λ _. 𝟘) (- Complex.I) a b h) λ t ht. by_real (im_of _ _ _ _ ht.2) (reify reals) tt in
+    Complex-ext re im
+
+mod _ {U : Set ℂ} (o : IsOpen U)
+    (axis : (x : ℝ) → ↑ℂ x + ↑ℂ 𝟘 * Complex.I ∈ U)
+    (down : (x y s : ℝ) → ↑ℂ x + ↑ℂ y * Complex.I ∈ U → ∣ s ∣ ≤ ∣ y ∣ → ↑ℂ x + ↑ℂ s * Complex.I ∈ U)
+    {f : ℂ → ℂ} (d : (v : ℂ) → v ∈ U → DifferentiableAt ℂ f v) where
+  along_line : (x : ℝ) (a b : ℝ) → ((s : ℝ) → s ∈ ⟦⟦ a ， b ⟧⟧ → ↑ℂ x + ↑ℂ s * Complex.I ∈ U)
+      → IntervalIntegrable (λ (s : ℝ). f (↑ℂ x + ↑ℂ s * Complex.I)) volume a b
+  along_line x a b h =
+      ContinuousOn.interval_integrable (ContinuousOn.fold λ s hs.
+        ContinuousAt.continuous_within_at
+          (ContinuousAt.comp {g = f} (DifferentiableAt.continuous_at (d _ (h s hs))) (Continuous.continuous_at (search continuity))))
+
+  along_axis : (a b : ℝ) → IntervalIntegrable (λ (t : ℝ). f (↑ℂ t + ↑ℂ 𝟘 * Complex.I)) volume a b
+  along_axis a b =
+      ContinuousOn.interval_integrable (ContinuousOn.fold λ s hs.
+        ContinuousAt.continuous_within_at
+          (ContinuousAt.comp {g = f} (DifferentiableAt.continuous_at (d _ (axis s))) (Continuous.continuous_at (search continuity))))
+
+  -- Cauchy's theorem on the rectangle under the segment from v₀ to v.
+  step : (v₀ v : ℂ) → ((t s : ℝ) → t ∈ ⟦⟦ v₀.re ， v.re ⟧⟧ → s ∈ ⟦⟦ 𝟘 ， v₀.im ⟧⟧ → ↑ℂ t + ↑ℂ s * Complex.I ∈ U)
+      → ((s : ℝ) → s ∈ ⟦⟦ v₀.im ， v.im ⟧⟧ → ↑ℂ v.re + ↑ℂ s * Complex.I ∈ U)
+      → prim f v ≡ prim f v₀ + Complex.wedge_integral v₀ v f
+  unfolding prim mathlib.Analysis.Complex.HasPrimitives.Complex.wedge_integral
+  step v₀ v box edge =
+      let x₀ = v₀.re in let y₀ = v₀.im in let x = v.re in let y = v.im in
+      let g : ℝ → ℂ = λ t. f (↑ℂ t + ↑ℂ 𝟘 * Complex.I) in
+      let l : ℝ → ℝ → ℂ = λ a s. f (↑ℂ a + ↑ℂ s * Complex.I) in
+      let A = interval_integral-integral-add_adjacent_intervals {f = g} (along_axis 𝟘 x₀) (along_axis x₀ x) in
+      let B = interval_integral-integral-add_adjacent_intervals {f = l x}
+            (along_line x 𝟘 y₀ λ s hs. box x s Set.right_mem-u_icc hs) (along_line x y₀ y edge) in
+      let e₁ = point_re x y₀ in
+      let e₂ = point_im x y₀ in
+      let H₀ = Complex.integral-boundary_rect_eq-zero_of_DifferentiableOn {E = ℂ} f (↑ℂ x₀) (↑ℂ x + ↑ℂ y₀ * Complex.I)
+                (DifferentiableOn.fold λ p hp.
+                  let m = Complex.mem-re_prod_im.0 hp in
+                  DifferentiableAt.differentiable_within_at
+                    (d p (subst (λ (q : ℂ). q ∈ U) (point_eq p)
+                      (box p.re p.im (subst (λ (r : ℝ). p.re ∈ ⟦⟦ x₀ ， r ⟧⟧) e₁ m.0) (subst (λ (r : ℝ). p.im ∈ ⟦⟦ 𝟘 ， r ⟧⟧) e₂ m.1))))) in
+      let H = rw (e₁, e₂) at H₀ in
+      combine Complex.I _ _ _ _ _ _ _ _ A B H
+
+  pub prim_deriv : (v₀ : ℂ) → v₀ ∈ U → HasDerivAt (prim f) (f v₀) v₀
+  prim_deriv v₀ m =
+      obtain (near_open o m) λ r hr.
+        let D : DifferentiableOn ℂ f (ball v₀ r) =
+              DifferentiableOn.fold λ p hp.
+                DifferentiableAt.differentiable_within_at (d p (hr.1 p (mem-ball_iff_norm.0 hp))) in
+        let W = Complex.IsConservativeOn.HasDerivAt-wedge_integral {c = v₀} {r = r} {f = f}
+              (DifferentiableOn.continuous_on D) {z = v₀} (Metric.mem-ball_self hr.0) (DifferentiableOn.is_conservative_on D) in
+        HasDerivAt.congr_of_EventuallyEq (HasDerivAt.const-add (prim f v₀) W)
+          (near_equal {v₀ = v₀} {f = prim f} ∣ (r, (hr.0, λ v l. step v₀ v
+            (λ t s ht hs.
+              let q = ↑ℂ t + ↑ℂ v₀.im * Complex.I in
+              let a : ‖ q - v₀ ‖ ≤ ‖ v - v₀ ‖ = norm_le _ _
+                    (rw (diff_re q v₀, diff_re v v₀, point_re t v₀.im) (between _ _ _ ht))
+                    (rw (diff_im q v₀, diff_im v v₀, point_im t v₀.im) (by_real tt (reify reals) tt)) in
+              down t v₀.im s (hr.1 q (lt_of_le_of_lt a l)) (within_abs _ _ hs))
+            λ s hs.
+              let q = ↑ℂ v.re + ↑ℂ s * Complex.I in
+              let a : ‖ q - v₀ ‖ ≤ ‖ v - v₀ ‖ = norm_le _ _
+                    (rw (diff_re q v₀, diff_re v v₀, point_re v.re s) (by_real tt (reify reals) tt))
+                    (rw (diff_im q v₀, diff_im v v₀, point_im v.re s) (between _ _ _ hs)) in
+              hr.1 q (lt_of_le_of_lt a l))) ∣₁)
+
+mod _ {U : Set ℂ}
+    (axis : (x : ℝ) → ↑ℂ x + ↑ℂ 𝟘 * Complex.I ∈ U)
+    (down : (x y s : ℝ) → ↑ℂ x + ↑ℂ y * Complex.I ∈ U → ∣ s ∣ ≤ ∣ y ∣ → ↑ℂ x + ↑ℂ s * Complex.I ∈ U) where
+  -- A function whose rate is 0 on such a domain is constant there.
+  pub flat : (H : ℂ → ℂ) → ((v : ℂ) → v ∈ U → HasDerivAt H 𝟘 v) → (v : ℂ) → v ∈ U → H v ≡ H 𝟘
+  flat H h v m =
+      let one : H v ≡ H (↑ℂ v.re) =
+            straight H (↑ℂ v.re) v λ t t0 t1.
+              h _ (subst (λ (q : ℂ). q ∈ U)
+                (Complex-ext
+                  (point_re v.re (t * v.im) ∙ sym (seg_re (↑ℂ v.re) v t ∙ by_real tt (reify reals) tt))
+                  (point_im v.re (t * v.im) ∙ sym (seg_im (↑ℂ v.re) v t ∙ by_real tt (reify reals) tt)))
+                (down v.re v.im (t * v.im) (subst (λ (q : ℂ). q ∈ U) (sym (point_eq v)) m) (scaled_abs t v.im t0 t1))) in
+      let two : H (↑ℂ v.re) ≡ H 𝟘 =
+            straight H 𝟘 (↑ℂ v.re) λ t t0 t1. h _ (subst (λ (q : ℂ). q ∈ U)
+              (Complex-ext
+                (point_re (t * v.re) 𝟘 ∙ sym (seg_re 𝟘 (↑ℂ v.re) t ∙ by_real tt (reify reals) tt))
+                (point_im (t * v.re) 𝟘 ∙ sym (seg_im 𝟘 (↑ℂ v.re) t ∙ by_real tt (reify reals) tt)))
+              (axis (t * v.re))) in
+      one ∙ two
+
+  mod _ (F f : ℂ → ℂ) (dF : (v : ℂ) → v ∈ U → HasDerivAt F (f v) v) (F0 : F 𝟘 ≡ 𝟘) where
+    pub odd_primitive : ((v : ℂ) → v ∈ U → - v ∈ U) → ((v : ℂ) → v ∈ U → f (- v) ≡ f v)
+        → (v : ℂ) → v ∈ U → F (- v) ≡ - F v
+    odd_primitive n e v m =
+        let H : ℂ → ℂ = λ v. F (- v) + F v in
+        let k = flat H (λ v m. HasDerivAt.congr_deriv
+                  (HasDerivAt.add (HasDerivAt.comp v {h₂ = F} (dF (- v) (n v m)) (HasDerivAt.neg (HasDerivAt.id v))) (dF v m))
+                  (ap (λ (x : ℂ). x * - 𝟙 + f v) (e v m) ∙ by_ring (reify terms) tt)) v m in
+        let k' : F (- v) + F v ≡ 𝟘 =
+              k ∙ ap₂ (λ (x y : ℂ). x + y) (ap F neg-zero ∙ F0) F0 ∙ by_ring (reify terms) tt in
+        ring_using (in_ring ℂ ⨾ k') (reify terms) found tt
+
+    conjugated : ((v : ℂ) → v ∈ U → ⟦ conj ℂ ⟧ v ∈ U) → (v : ℂ) → v ∈ U
+        → HasDerivAt (⟦ conj ℂ ⟧ ∘ F ∘ ⟦ conj ℂ ⟧) (⟦ conj ℂ ⟧ (f (⟦ conj ℂ ⟧ v))) v
+    conjugated n v m =
+        subst (HasDerivAt (⟦ conj ℂ ⟧ ∘ F ∘ ⟦ conj ℂ ⟧) (⟦ conj ℂ ⟧ (f (⟦ conj ℂ ⟧ v)))) (Complex.conj-conj v)
+          (HasDerivAt.conj-conj (dF (⟦ conj ℂ ⟧ v) (n v m)))
+
+    pub real_primitive : ((v : ℂ) → v ∈ U → ⟦ conj ℂ ⟧ v ∈ U) → ((v : ℂ) → v ∈ U → f (⟦ conj ℂ ⟧ v) ≡ ⟦ conj ℂ ⟧ (f v))
+        → (v : ℂ) → v ∈ U → F (⟦ conj ℂ ⟧ v) ≡ ⟦ conj ℂ ⟧ (F v)
+    real_primitive n e v m =
+        let H : ℂ → ℂ = λ v. (⟦ conj ℂ ⟧ ∘ F ∘ ⟦ conj ℂ ⟧) v - F v in
+        let r : (v : ℂ) → v ∈ U → ⟦ conj ℂ ⟧ (f (⟦ conj ℂ ⟧ v)) - f v ≡ 𝟘 = λ v m.
+              ap (λ (x : ℂ). ⟦ conj ℂ ⟧ x - f v) (e v m) ∙ ap (λ (x : ℂ). x - f v) (Complex.conj-conj (f v)) ∙ by_ring (reify terms) tt in
+        let k = flat H (λ v m. HasDerivAt.congr_deriv (HasDerivAt.sub (conjugated n v m) (dF v m)) (r v m)) v m in
+        let z : ⟦ conj ℂ ⟧ (F (⟦ conj ℂ ⟧ 𝟘)) - F 𝟘 ≡ 𝟘 =
+              ap (λ (x : ℂ). ⟦ conj ℂ ⟧ (F x) - F 𝟘) (map-zero (conj ℂ))
+                ∙ ap (λ (x : ℂ). ⟦ conj ℂ ⟧ x - x) F0 ∙ ap (λ (x : ℂ). x - 𝟘) (map-zero (conj ℂ)) ∙ by_ring (reify terms) tt in
+        sym (Complex.conj-conj (F (⟦ conj ℂ ⟧ v))) ∙ ap (λ (x : ℂ). ⟦ conj ℂ ⟧ x) (sub-eq-zero.0 (k ∙ z))
+
+    pub shifted_primitive : (a s : ℂ) → ((v : ℂ) → v ∈ U → v + a ∈ U) → ((v : ℂ) → v ∈ U → f (v + a) ≡ s * f v)
+        → (v : ℂ) → v ∈ U → F (v + a) ≡ F a + s * F v
+    shifted_primitive a s n e v m =
+        let H : ℂ → ℂ = λ v. F (v + a) - s * F v in
+        let k = flat H (λ v m. HasDerivAt.congr_deriv
+                  (HasDerivAt.sub (HasDerivAt.comp-add-const v a (dF (v + a) (n v m))) (HasDerivAt.const-mul s (dF v m)))
+                  (sub-eq-zero.1 (e v m))) v m in
+        let k' : F (v + a) - s * F v ≡ F a =
+              k ∙ ap₂ (λ (x y : ℂ). F x - s * y) (zero-add a) F0 ∙ by_ring (reify terms) tt in
+        ring_using (in_ring ℂ ⨾ k') (reify terms) found tt

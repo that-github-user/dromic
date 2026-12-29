@@ -1,0 +1,136 @@
+-- Bounds of a few numbers.
+from mathlib.Algebra.Arithmetic.NatCast use #◌, ℕ↑
+from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∑∈
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-le_iff₀, pow-le-pow_left₀
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Nat.Factorial.Basic use ◌!
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_lt, le_trans
+from mathlib.Prelude.Base use -◌, ap, le_of_eq_of_le, subst, suppose_not, sym, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, linarith, nat_arith, over_field, ring_using, square, terms, ◌✕◌, ◌⨾◌
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-range-succ
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-range-zero
+  pub from mathlib.Data.Finset.Range.Finset use range
+mod Real where
+  pub from mathlib.Analysis.Complex.Exponential.Real use exp, exp-Nat-mul, exp-add, exp-le-exp, exp-pos, exp-zero, exp_bound', sum-le-exp_of_nonneg
+  pub from mathlib.Analysis.Complex.ExponentialBounds.Real use exp-one-gt-d9
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cosh, cosh-eq, cosh-pos, sinh, sinh-eq, tanh, tanh-eq-sinh-div-cosh
+  pub from mathlib.Analysis.Real.Pi.Bounds.Real use pi-gt-d4, pi-lt-d4
+
+-- body
+pub pi_range : # 6283 / # 2000 < π × π < # 3927 / # 1250
+pi_range = (by_real Real.pi-gt-d4 (reify reals) tt, by_real Real.pi-lt-d4 (reify reals) tt)
+
+e_low : # 271828 / # 100000 < Real.exp 𝟙
+e_low = by_real Real.exp-one-gt-d9 (reify reals) tt
+
+-- The first terms of the series.
+series_low : (x : ℝ) → 𝟘 ≤ x → 𝟙 + x + x ^ₙ 2 / # 2 + x ^ₙ 3 / # 6 + x ^ₙ 4 / # 24 ≤ Real.exp x
+unfolding mathlib.Data.Nat.Factorial.Basic.Nat.factorial
+series_low x x0 =
+    let e : ∑∈ (Finset.range 5) (λ m. x ^ m / ℕ↑ (m !)) ≡ 𝟙 + x + x ^ₙ 2 / # 2 + x ^ₙ 3 / # 6 + x ^ₙ 4 / # 24 =
+          rw (Finset.sum-range-succ (λ m. x ^ m / ℕ↑ (m !)) 4, Finset.sum-range-succ (λ m. x ^ m / ℕ↑ (m !)) 3, Finset.sum-range-succ (λ m. x ^ m / ℕ↑ (m !)) 2,
+              Finset.sum-range-succ (λ m. x ^ m / ℕ↑ (m !)) 1, Finset.sum-range-succ (λ m. x ^ m / ℕ↑ (m !)) 0, Finset.sum-range-zero)
+            (by_field (reify terms) tt) in
+    rw e at (Real.sum-le-exp_of_nonneg x0 5)
+
+-- exp(2 + y) and exp(3 + y)
+exp_two : (y a : ℝ) → 𝟘 ≤ a → a ≤ Real.exp y → # 7389 / # 1000 * a ≤ Real.exp (# 2 + y)
+exp_two y a a0 h =
+    let e : Real.exp (# 2 + y) ≡ Real.exp 𝟙 ^ₙ 2 * Real.exp y =
+          ap Real.exp (by_real tt (reify reals) tt) ∙ Real.exp-add (# 2 * 𝟙) y ∙ ap (λ (x : ℝ). x * Real.exp y) (Real.exp-Nat-mul 𝟙 2) in
+    let b : (# 271828 / # 100000) ^ₙ 2 ≤ Real.exp 𝟙 ^ₙ 2 = pow-le-pow_left₀ (by_real tt (reify reals) tt) (le_of_lt e_low) 2 in
+    let d : 𝟘 ≤ Real.exp 𝟙 ^ₙ 2 - # 7389 / # 1000 = by_real b (reify reals) tt in
+    let c : 𝟘 ≤ Real.exp y - a = by_real h (reify reals) tt in
+    by_real （ e ， d ✕ Real.exp-pos y ， c ） (reify reals) tt
+
+exp_three : (y a : ℝ) → 𝟘 ≤ a → a ≤ Real.exp y → # 20085 / # 1000 * a ≤ Real.exp (# 3 + y)
+exp_three y a a0 h =
+    let e : Real.exp (# 3 + y) ≡ Real.exp 𝟙 ^ₙ 3 * Real.exp y =
+          ap Real.exp (by_real tt (reify reals) tt) ∙ Real.exp-add (# 3 * 𝟙) y ∙ ap (λ (x : ℝ). x * Real.exp y) (Real.exp-Nat-mul 𝟙 3) in
+    let b : (# 271828 / # 100000) ^ₙ 3 ≤ Real.exp 𝟙 ^ₙ 3 = pow-le-pow_left₀ (by_real tt (reify reals) tt) (le_of_lt e_low) 3 in
+    let d : 𝟘 ≤ Real.exp 𝟙 ^ₙ 3 - # 20085 / # 1000 = by_real b (reify reals) tt in
+    let c : 𝟘 ≤ Real.exp y - a = by_real h (reify reals) tt in
+    by_real （ e ， d ✕ Real.exp-pos y ， c ） (reify reals) tt
+
+-- The numbers L with 1 + n ≤ exp(L) (1 - n) that bound the distance from the crossing in the three parts of Theorem 9. The first number
+-- belongs to the ellipse and the second one to the window.
+pub exp_a : 𝟙 + # 9384 / # 10000 ≤ Real.exp (# 69 / # 20) * (𝟙 - # 9384 / # 10000) × 𝟙 + # 1 / # 8 ≤ Real.exp (# 63 / # 250) * (𝟙 - # 1 / # 8)
+exp_a =
+    let u = exp_three (# 9 / # 20) (# 15681 / # 10000) (by_real tt (reify reals) tt) (by_real (series_low (# 9 / # 20) (by_real tt (reify reals) tt)) (reify reals) tt) in
+    let v = series_low (# 63 / # 250) (by_real tt (reify reals) tt) in
+    let e : Real.exp (# 3 + # 9 / # 20) ≡ Real.exp (# 69 / # 20) = ap Real.exp (by_real tt (reify reals) tt) in
+    (by_real （ u ， e ） (reify reals) tt, by_real v (reify reals) tt)
+
+pub exp_b : 𝟙 + # 9381 / # 10000 * (# 183 / # 200) ≤ Real.exp (# 103 / # 40) * (𝟙 - # 9381 / # 10000 * (# 183 / # 200))
+    × 𝟙 + # 49 / # 400 * (# 183 / # 200) ≤ Real.exp (# 563 / # 2500) * (𝟙 - # 49 / # 400 * (# 183 / # 200))
+exp_b =
+    let u = exp_two (# 23 / # 40) (# 17765 / # 10000) (by_real tt (reify reals) tt) (by_real (series_low (# 23 / # 40) (by_real tt (reify reals) tt)) (reify reals) tt) in
+    let v = series_low (# 563 / # 2500) (by_real tt (reify reals) tt) in
+    let e : Real.exp (# 2 + # 23 / # 40) ≡ Real.exp (# 103 / # 40) = ap Real.exp (by_real tt (reify reals) tt) in
+    (by_real （ u ， e ） (reify reals) tt, by_real v (reify reals) tt)
+
+pub exp_c : 𝟙 + # 9391 / # 10000 * (# 43 / # 50) ≤ Real.exp (# 4481 / # 2000) * (𝟙 - # 9391 / # 10000 * (# 43 / # 50))
+    × 𝟙 + # 1303 / # 10000 * (# 43 / # 50) ≤ Real.exp (# 563 / # 2500) * (𝟙 - # 1303 / # 10000 * (# 43 / # 50))
+exp_c =
+    let u = exp_two (# 481 / # 2000) (# 127187 / # 100000) (by_real tt (reify reals) tt) (by_real (series_low (# 481 / # 2000) (by_real tt (reify reals) tt)) (reify reals) tt) in
+    let v = series_low (# 563 / # 2500) (by_real tt (reify reals) tt) in
+    let e : Real.exp (# 2 + # 481 / # 2000) ≡ Real.exp (# 4481 / # 2000) = ap Real.exp (by_real tt (reify reals) tt) in
+    (by_real （ u ， e ） (reify reals) tt, by_real v (reify reals) tt)
+
+-- The same for the discs |t| < 0.92 and |t| < 0.865.
+pub exp_disc_b : 𝟙 + # 23 / # 25 ≤ Real.exp (# 16 / # 5) * (𝟙 - # 23 / # 25)
+exp_disc_b =
+    let u = exp_three (# 1 / # 5) (# 122 / # 100) (by_real tt (reify reals) tt) (by_real (series_low (# 1 / # 5) (by_real tt (reify reals) tt)) (reify reals) tt) in
+    by_real （ u ， (let e : Real.exp (# 3 + # 1 / # 5) ≡ Real.exp (# 16 / # 5) = ap Real.exp (by_real tt (reify reals) tt) in e) ） (reify reals) tt
+
+pub exp_disc_c : 𝟙 + # 173 / # 200 ≤ Real.exp (# 263 / # 100) * (𝟙 - # 173 / # 200)
+exp_disc_c =
+    let u = exp_two (# 63 / # 100) (# 1876 / # 1000) (by_real tt (reify reals) tt) (by_real (series_low (# 63 / # 100) (by_real tt (reify reals) tt)) (reify reals) tt) in
+    by_real （ u ， (let e : Real.exp (# 2 + # 63 / # 100) ≡ Real.exp (# 263 / # 100) = ap Real.exp (by_real tt (reify reals) tt) in e) ） (reify reals) tt
+
+exp_small : Real.exp (# 9 / # 40) ≤ # 125236 / # 100000
+unfolding mathlib.Data.Nat.Factorial.Basic.Nat.factorial
+exp_small =
+    let x : ℝ = # 9 / # 40 in
+    let e : ∑∈ (Finset.range 4) (λ m. x ^ m / ℕ↑ (m !)) ≡ 𝟙 + x + x ^ₙ 2 / # 2 + x ^ₙ 3 / # 6 =
+          rw (Finset.sum-range-succ (λ m. x ^ m / ℕ↑ (m !)) 3, Finset.sum-range-succ (λ m. x ^ m / ℕ↑ (m !)) 2,
+              Finset.sum-range-succ (λ m. x ^ m / ℕ↑ (m !)) 1, Finset.sum-range-succ (λ m. x ^ m / ℕ↑ (m !)) 0, Finset.sum-range-zero)
+            (by_field (reify terms) tt) in
+    let b = rw e at (Real.exp_bound' {x = x} (by_real tt (reify reals) tt) (by_real tt (reify reals) tt) {n = 4} (omega nat_arith)) in
+    let s : 𝟙 + x + x ^ₙ 2 / # 2 + x ^ₙ 3 / # 6 + x ^ₙ 4 * (ℕ↑ 4 + 𝟙) / (ℕ↑ (4 !) * ℕ↑ 4) ≤ # 125236 / # 100000 =
+          linarith (over_field ℝ) (reify terms) found tt in
+    le_trans b s
+
+-- Powers of exp(1) and exp(9/40) as bounds.
+pub exp_power_low : (x : ℝ) (n : ℕ) → ℕ↑ n * 𝟙 ≤ x → (# 271828 / # 100000) ^ₙ n ≤ Real.exp x
+exp_power_low x n h =
+    let a : (# 271828 / # 100000) ^ₙ n ≤ Real.exp 𝟙 ^ₙ n = pow-le-pow_left₀ (by_real tt (reify reals) tt) (le_of_lt e_low) n in
+    by_real （ a ， Real.exp-Nat-mul 𝟙 n ， Real.exp-le-exp.1 h ） (reify reals) tt
+
+pub exp_power_high : (x : ℝ) (n : ℕ) → x ≤ ℕ↑ n * (# 9 / # 40) → Real.exp x ≤ (# 125236 / # 100000) ^ₙ n
+exp_power_high x n h =
+    let a : Real.exp (# 9 / # 40) ^ₙ n ≤ (# 125236 / # 100000) ^ₙ n = pow-le-pow_left₀ (le_of_lt (Real.exp-pos _)) exp_small n in
+    by_real （ a ， Real.exp-Nat-mul (# 9 / # 40) n ， Real.exp-le-exp.1 h ） (reify reals) tt
+
+-- tanh(ℓ/4) for ℓ ≤ 9/20
+pub tanh_low : (x : ℝ) → x ≤ # 9 / # 80 → Real.tanh x ≤ # 2241 / # 20000
+tanh_low x h =
+    let H = # 2241 / # 20000 in
+    let c0 = Real.cosh-pos x in
+    let p : Real.exp x * Real.exp (- x) ≡ 𝟙 = sym (Real.exp-add x (- x)) ∙ ap Real.exp (by_real tt (reify reals) tt) ∙ Real.exp-zero in
+    let q : Real.exp x * Real.exp x ≤ # 125236 / # 100000 =
+          le_trans (le_of_eq_of_le (sym (Real.exp-add x x)) (Real.exp-le-exp.1 (by_real h (reify reals) tt))) exp_small in
+    let e0 = Real.exp-pos x in
+    let n0 = Real.exp-pos (- x) in
+    let k : Real.sinh x ≤ H * Real.cosh x = suppose_not λ n.
+          let m : 𝟘 < Real.sinh x - H * Real.cosh x = by_real n (reify reals) tt in
+          let m' : 𝟘 < (𝟙 - H) * Real.exp x - (𝟙 + H) * Real.exp (- x) = by_real （ m ， Real.sinh-eq x ， Real.cosh-eq x ） (reify reals) tt in
+          by_real （ m' ✕ e0 ， p ， q ） (reify reals) tt in
+    subst (λ (y : ℝ). y ≤ H) (sym (Real.tanh-eq-sinh-div-cosh x)) ((div-le_iff₀ c0).1 k)

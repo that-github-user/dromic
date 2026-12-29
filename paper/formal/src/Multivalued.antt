@@ -1,0 +1,178 @@
+-- Theorem 11 for the crossings of a geodesic and a loxodrome on an ellipsoid. The geodesic has the azimuth α₀ at its node, the slope of the loxodrome is
+-- T = tan αr, and e2 is the squared eccentricity. The arc σ from the node belongs to the offset ξ = crossing e2 α₀ T σ, and cos σ is regarded as a
+-- function of ξ.
+from crossings.Actual use along_line, branch_start, inverse_solution
+from crossings.Branches use Branch, cosine_determines, permutations
+unfoldable from crossings.Branches use Continues, Leads
+from crossings.Crossing use d_iso, d_lon
+unfoldable from crossings.Crossing use factor
+from crossings.Curves use cos_sq_pos, speed_pos
+unfoldable from crossings.Curves use cos_sq, speed
+from crossings.Geom use Pt
+unfoldable from crossings.Lift use Path
+from crossings.Model use Shape
+from crossings.Notalgebraic use cosine_not_algebraic
+unfoldable from crossings.Polygon use Avoids, total
+from crossings.Propositions use disc_prop, fits_prop, hole_prop, solution_mere
+from crossings.Realline use Track, ordinary_regular
+unfoldable from crossings.Realline use point
+from crossings.Shape use circle, cos0, ratio0, ratio_tan, sin0, tan_cos
+from crossings.Solutions use into
+unfoldable from crossings.Solutions use Solution, Surface
+unfoldable from crossings.Solvable use AlmostSolvable
+unfoldable from crossings.Theory use crossing
+from crossings.Values use Values, loop_permutes, values_not_solvable
+unfoldable from crossings.Values use Along
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∑∈
+from mathlib.Algebra.Group.End use Equiv-Perm-perm_group
+from mathlib.Algebra.Group.Subgroup.Defs use Subgroup, Subgroup-coded, Subgroup-set_like
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Calculus.FDeriv.Defs use DifferentiableAt
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use Set
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, obtain, sym, ℕ, ∃, ∃₂, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, field_simp, found, in_field, terms, ◌⨾◌
+from std.List use List
+mod Equiv where
+  pub from mathlib.Logic.Equiv.Defs.Equiv use Perm
+mod Finset where
+  pub from mathlib.Data.Finset.Range.Finset use range
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use const-sub, sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul
+  pub from mathlib.Analysis.Calculus.Deriv.Pow.HasDerivAt use pow
+  pub from mathlib.Analysis.SpecialFunctions.Sqrt.HasDerivAt use sqrt
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin, sin-sq-add-cos-sq, tan
+  pub from mathlib.Analysis.Real.Sqrt.Real use mul_self_sqrt, sqrt-pos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv.Real use HasDerivAt-sin
+mod Set where
+  pub from mathlib.Data.Set.Countable.Set use Countable
+
+-- body
+mod _ {e2 α₀ T : ℝ} (he : e2 < 𝟙) (a0 : 𝟘 < α₀) (a1 : α₀ < π / # 2) (t0 : 𝟘 < T) where
+  pub hs : 𝟘 < Real.sin α₀
+  hs = sin0 α₀ T a0 a1 t0
+
+  pub hc : 𝟘 < Real.cos α₀
+  hc = cos0 α₀ T a0 a1 t0
+
+  -- The numbers of the surface that belong to the paper's data.
+  abbrev pub shape : Shape
+  shape = record { s = Real.sin α₀; k = Real.cos α₀; ρ = T / Real.tan α₀; E = e2; s0 = hs; k0 = hc; one = circle α₀ T a0 a1 t0; ρ0 = ratio0 α₀ T a0 a1 t0; E1 = he }
+
+  sq_is : (σ : ℝ) → cos_sq α₀ σ ≡ Real.sin α₀ * Real.sin α₀ + Real.cos α₀ * Real.cos α₀ * (Real.cos σ * Real.cos σ)
+  unfolding cos_sq
+  sq_is σ = by_real （ Real.sin-sq-add-cos-sq α₀ ， ap (λ (x : ℝ). Real.cos α₀ ^ₙ 2 * x) (Real.sin-sq-add-cos-sq σ) ） (reify reals) tt
+
+  d_sq : (σ : ℝ) → HasDerivAt (cos_sq α₀) (- (# 2 * (Real.cos α₀ * Real.sin σ) * (Real.cos α₀ * Real.cos σ))) σ
+  unfolding cos_sq
+  d_sq σ =
+      let u : ℝ → ℝ = λ x. Real.cos α₀ * Real.sin x in
+      let du : HasDerivAt u (Real.cos α₀ * Real.cos σ) σ = HasDerivAt.const-mul (Real.cos α₀) (Real.HasDerivAt-sin σ) in
+      HasDerivAt.congr_deriv (HasDerivAt.const-sub 𝟙 (HasDerivAt.pow du 2)) (by_real tt (reify reals) tt)
+
+  d_speed : (σ : ℝ) → HasDerivAt (speed e2 α₀) (e2 * (Real.cos α₀ * Real.cos α₀ * (Real.cos σ * Real.sin σ)) / speed e2 α₀ σ) σ
+  unfolding speed
+  d_speed σ =
+      let w0 : 𝟘 < √ (𝟙 - e2 * cos_sq α₀ σ) = speed_pos he (ne_of_gt hs) σ in
+      HasDerivAt.congr_deriv (HasDerivAt.sqrt (HasDerivAt.const-sub 𝟙 (HasDerivAt.const-mul e2 (d_sq σ))) (ne_of_gt (Real.sqrt-pos.0 w0)))
+        (let o = √ (𝟙 - e2 * cos_sq α₀ σ) in let no : o ≢ 𝟘 = ne_of_gt w0 in let k = Real.cos α₀ in let c = Real.cos σ in let S = Real.sin σ in
+          let q : - (e2 * - (# 2 * (k * S) * (k * c))) / (# 2 * o) ≡ e2 * (k * k * (c * S)) / o = field_simp (in_field ℝ ⨾ no) (reify terms) found tt in q)
+
+  square_is : (σ : ℝ) → speed e2 α₀ σ * speed e2 α₀ σ ≡ 𝟙 - e2 * (Real.sin α₀ * Real.sin α₀ + Real.cos α₀ * Real.cos α₀ * (Real.cos σ * Real.cos σ))
+  unfolding speed
+  square_is σ = Real.mul_self_sqrt (le_of_lt (Real.sqrt-pos.0 (speed_pos he (ne_of_gt hs) σ))) ∙ ap (λ (x : ℝ). 𝟙 - e2 * x) (sq_is σ)
+
+  d_crossing : (σ : ℝ) → HasDerivAt (crossing e2 α₀ T) (speed e2 α₀ σ * (Real.sin α₀ * (𝟙 - T / Real.tan α₀ * Real.cos σ)) / (Real.sin α₀ * Real.sin α₀ + Real.cos α₀ * Real.cos α₀ * (Real.cos σ * Real.cos σ))) σ
+  unfolding crossing factor
+  d_crossing σ =
+      HasDerivAt.congr_deriv (HasDerivAt.sub (d_lon he hs hc σ) (HasDerivAt.const-mul T (d_iso he hs hc σ)))
+        (let V = speed e2 α₀ σ in let K = cos_sq α₀ σ in let R = T / Real.tan α₀ in let s = Real.sin α₀ in let k = Real.cos α₀ in let c = Real.cos σ in
+          let nK : K ≢ 𝟘 = ne_of_gt (cos_sq_pos he (ne_of_gt hs) σ) in
+          let slope : T * k ≡ R * s = ap (λ (x : ℝ). x * k) (sym (ratio_tan α₀ T a0 a1 t0)) ∙ (let t = Real.tan α₀ in let q : R * t * k ≡ R * (t * k) = by_ring (reify terms) tt in q) ∙ ap (λ (x : ℝ). R * x) (tan_cos α₀ T a0 a1 t0) in
+          (let q : V / K * s - T * (V / K * (k * c)) ≡ V * (s - T * k * c) / K = field_simp (in_field ℝ ⨾ nK) (reify terms) found tt in q)
+          ∙ ap₂ (λ (x y : ℝ). V * (s - x * c) / y) slope (sq_is σ) ∙ ap (λ (x : ℝ). V * x / (s * s + k * k * (c * c))) (let q : s - R * s * c ≡ s * (𝟙 - R * c) = by_ring (reify terms) tt in q))
+
+  pub track : Track shape
+  track = record { w = speed e2 α₀; G = crossing e2 α₀ T; w0 = speed_pos he (ne_of_gt hs); ww_is = square_is; dw = d_speed; dG = d_crossing }
+
+  -- The point (cos σ, w sin σ) that belongs to the arc σ, and the condition that the crossing function is not critical at σ.
+  abbrev pub place : ℝ → Pt
+  place = point track
+
+  abbrev pub Uncritical : ℝ → Type 0
+  Uncritical σ = 𝟙 - T / Real.tan α₀ * Real.cos σ ≢ 𝟘
+
+  -- The branches of the solution with the value (cos σ₀, w sin σ₀) at the offset of σ₀.
+  abbrev pub Of : ℝ → Pt → ℂ → Type 0
+  Of σ₀ = Branch shape (place σ₀) (↑ℂ (crossing e2 α₀ T σ₀))
+
+  pub on_surface : (σ : ℝ) → Uncritical σ → place σ ∈ Surface shape
+  on_surface σ o = into shape (ordinary_regular track σ o)
+
+  -- (i) Near an uncritical arc σ₁ the solution is the inverse of the crossing function: it takes the offset of σ to (cos σ, w sin σ).
+  pub inverse : (σ₁ : ℝ) → Uncritical σ₁ → ∃₂ λ (ε : ℝ) (f : ℂ → Pt). 𝟘 < ε × Solution shape f ε (place σ₁)
+      × ∃ λ (δ : ℝ). 𝟘 < δ × ((σ : ℝ) → ∣ σ - σ₁ ∣ < δ → ‖ ↑ℂ (crossing e2 α₀ T σ) - ↑ℂ (crossing e2 α₀ T σ₁) ‖ < ε × f (↑ℂ (crossing e2 α₀ T σ) - ↑ℂ (crossing e2 α₀ T σ₁)) ≡ place σ)
+  unfolding track
+  inverse = inverse_solution shape track
+
+  -- (ii) All real crossings are branches of one multivalued function.
+  pub real_crossings : (σ₀ σ : ℝ) → Uncritical σ₀ → Uncritical σ → Of σ₀ (place σ) (↑ℂ (crossing e2 α₀ T σ))
+  unfolding track
+  real_crossings σ₀ σ o₀ o =
+      let m₀ = on_surface σ₀ o₀ in
+      along_line shape (place σ₀) m₀ (↑ℂ (crossing e2 α₀ T σ₀)) track σ₀ σ o₀ o (branch_start shape (place σ₀) m₀ (↑ℂ (crossing e2 α₀ T σ₀)))
+
+  -- (iii) If two solutions have the same first component cos σ, they have the same value. So the branches of cos σ correspond to the values (cos σ, w sin σ).
+  pub cosine_enough : (f g : ℂ → Pt) (ε : ℝ) (p q : Pt) → 𝟘 < ε → Solution shape f ε p → Solution shape g ε q → ((h : ℂ) → ‖ h ‖ < ε → (f h).0 ≡ (g h).0) → p ≡ q
+  cosine_enough = cosine_determines shape
+
+  -- The values at the offset ξ, and the permutations of them that come from the closed polygon hs outside V.
+  abbrev pub ValuesAt : (σ₀ : ℝ) → Uncritical σ₀ → ℂ → Type 0
+  ValuesAt σ₀ o₀ = Values shape (place σ₀) (on_surface σ₀ o₀) (↑ℂ (crossing e2 α₀ T σ₀))
+
+  abbrev pub By : (σ₀ : ℝ) (o₀ : Uncritical σ₀) → Set ℂ → (ξ : ℂ) → List ℂ → Equiv.Perm (ValuesAt σ₀ o₀ ξ) → Type 0
+  By σ₀ o₀ = Along shape (place σ₀) (on_surface σ₀ o₀) (↑ℂ (crossing e2 α₀ T σ₀))
+
+  -- (iv) There is a countable set V of offsets with the following properties.
+  -- * All branches continue along every path outside V.
+  -- * Infinitely many values belong to every offset.
+  -- * For every n, a polygon outside V leads from any n different values to any n different values, in the given order.
+  -- * Every closed polygon outside V permutes the values at its first point ξ. No group of permutations that contains all of these is almost solvable
+  --   relative to a value.
+  pub monodromy : (σ₀ : ℝ) (o₀ : Uncritical σ₀) → ∃ λ (V : Set ℂ). Set.Countable V
+      × ((γ : ℝ → ℂ) (a : ℝ) → 𝟘 ≤ a → Path γ a → ((t : ℝ) → 𝟘 ≤ t → t ≤ a → γ t ∈ V → ⊥) → (p : Pt) → Of σ₀ p (γ 𝟘)
+          → ∃ λ (P : ℝ → Pt). Continues shape γ a P × P 𝟘 ≡ p × ((t : ℝ) → 𝟘 ≤ t → t ≤ a → Of σ₀ (P t) (γ t)))
+      × ((ξ : ℂ) → ∃ λ (y : ℕ → Pt). ((j : ℕ) → Of σ₀ (y j) ξ) × ((i j : ℕ) → y i ≡ y j → i ≡ j))
+      × ((n : ℕ) (ξ ξ' : ℂ) → (ξ ∈ V → ⊥) → (ξ' ∈ V → ⊥) → (y z : ℕ → Pt) → ((j : ℕ) → j < n → Of σ₀ (y j) ξ) → ((j : ℕ) → j < n → Of σ₀ (z j) ξ')
+          → ((i j : ℕ) → i < n → j < n → y i ≡ y j → i ≡ j) → ((i j : ℕ) → i < n → j < n → z i ≡ z j → i ≡ j)
+          → ∃ λ (hs : List ℂ). Avoids V ξ hs × ξ + total hs ≡ ξ' × ((j : ℕ) → j < n → Leads shape hs (y j) (z j)))
+      × ((ξ : ℂ) (hs : List ℂ) → Avoids V ξ hs → total hs ≡ 𝟘 → ∃ λ (g : Equiv.Perm (ValuesAt σ₀ o₀ ξ)). By σ₀ o₀ V ξ hs g)
+      × ((ξ : ℂ) → (ξ ∈ V → ⊥) → (Γ : Subgroup (Equiv.Perm (ValuesAt σ₀ o₀ ξ))) → ((g : Equiv.Perm (ValuesAt σ₀ o₀ ξ)) (hs : List ℂ) → By σ₀ o₀ V ξ hs g → g ∈ Γ)
+          → (x : ValuesAt σ₀ o₀ ξ) → AlmostSolvable Γ x → ⊥)
+  monodromy σ₀ o₀ =
+      let m₀ = on_surface σ₀ o₀ in
+      let ξ₀ = ↑ℂ (crossing e2 α₀ T σ₀) in
+      obtain (permutations shape (place σ₀) m₀ ξ₀) λ V k.
+        ∣ (V, (k.0, k.1, k.2, k.3, loop_permutes shape (place σ₀) m₀ ξ₀ V k.1, values_not_solvable shape (place σ₀) m₀ ξ₀ V k.1 k.2 k.3)) ∣₁
+
+  -- (v) A crossing is not algebraic over the entire functions. If ∑ a k (ξ) · cos σ ^ k = 0 at the offset ξ of σ, for all arcs σ near an uncritical arc
+  -- σ₀, then all coefficients a k vanish identically.
+  pub transcendental : (N : ℕ) (a : ℕ → ℂ → ℂ) → ((k : ℕ) (z : ℂ) → DifferentiableAt ℂ (a k) z) → (σ₀ : ℝ) → Uncritical σ₀ → (δ : ℝ) → 𝟘 < δ
+      → ((σ : ℝ) → ∣ σ - σ₀ ∣ < δ → ∑∈ (Finset.range N) (λ k. a k (↑ℂ (crossing e2 α₀ T σ)) * (↑ℂ (Real.cos σ)) ^ₙ k) ≡ 𝟘) → (k : ℕ) → k < N → (z : ℂ) → a k z ≡ 𝟘
+  unfolding track
+  transcendental N a da σ₀ o₀ δ d0 vanish = cosine_not_algebraic shape N a da track σ₀ o₀ δ d0 vanish

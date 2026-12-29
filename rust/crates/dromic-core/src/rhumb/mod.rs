@@ -21,3 +21,4 @@ pub mod batch;
 pub mod matrix;
 pub mod polygon;
 pub mod scalar;
+pub mod slopes;

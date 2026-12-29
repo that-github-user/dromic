@@ -1,0 +1,141 @@
+-- Around every zero and every pole a disc is chosen, such that the discs of different points are disjoint.
+from crossings.Chart use Curve
+from crossings.Compactness use compact_bound
+from crossings.Compass use Four
+from crossings.Crithole use Fits, crit_hole
+from crossings.Fourpoints use pole_bb_ne, pole_dd, pole_inj, pole_on, pole_rate, pole_v_ne, zero_no_pole
+unfoldable from crossings.Fourpoints use pole
+from crossings.Geom use Disc, Hole, Pt
+unfoldable from crossings.Geom use Close
+from crossings.Infinity use rate
+from crossings.Isolated use isolated
+from crossings.Model use Shape, bb, dd, ww
+from crossings.Polediscs use Pole, pole_disc
+from crossings.Propositions use disc_prop, fits_prop, hole_prop, solution_mere
+from crossings.Solutions use out_of
+unfoldable from crossings.Solutions use Solution, Surface
+from crossings.Zeros use ZeroPoint, zero_of
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Analysis.Normed.Group.Basic use norm-pos_iff, norm-sub-le
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Basic.Complex.Basic use ℂ
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use le_total
+from mathlib.Prelude.Base use -◌, ap, ap₂, by_em, max, obtain, obtain₂, or_elim, subst, suppose_not, sym, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, terms
+mod Classical where
+  pub from mathlib.Basic.Logic.Basic.Classical use axiom_of_choice
+mod Real where
+  pub from mathlib.Analysis.Complex.Exponential.Real use exp, exp-le-exp, exp-pos
+  pub from mathlib.Analysis.SpecialFunctions.Log.Basic.Real use exp-log, log
+mod Subtype where
+  pub from mathlib.Core.Core.Subtype use ext
+
+-- body
+mod _ (M : Shape) where
+  -- Within the distance d ≤ 1 of p there is no other special point.
+  abbrev pub Lone : Pt → ℝ → Type 0
+  Lone p d = 𝟘 < d × d ≤ 𝟙 × ((p' : Pt) → Curve M p' → ww M p'.0 * bb M p'.0 * dd M p'.0 ≡ 𝟘 → Close d p p' → p' ≡ p)
+
+  lone_same : {p p' : Pt} {d d' : ℝ} → Lone p d → Lone p' d' → Curve M p → Curve M p' → ww M p.0 * bb M p.0 * dd M p.0 ≡ 𝟘 → ww M p'.0 * bb M p'.0 * dd M p'.0 ≡ 𝟘
+      → (z : Pt) → Close (d / # 2) p z → Close (d' / # 2) p' z → p' ≡ p
+  unfolding Close
+  lone_same {p} {p'} {d} {d'} l l' c c' s s' z n n' =
+      let far : (a b x : ℂ) (u v : ℝ) → ‖ x - a ‖ < u / # 2 → ‖ x - b ‖ < v / # 2 → u ≤ v → ‖ a - b ‖ < v = λ a b x u v m m' k.
+            by_real （ m ， m' ， k ， norm-sub-le (x - b) (x - a) ， ap (λ (z : ℂ). ‖ z ‖) (let q : x - b - (x - a) ≡ a - b = by_ring (reify terms) tt in q) ） (reify reals) tt in
+      or_elim (le_total d d')
+        (λ h. sym (l'.2 p c s (far p.0 p'.0 z.0 d d' n.0 n'.0 h, far p.1 p'.1 z.1 d d' n.1 n'.1 h)))
+        (λ h. l.2 p' c' s' (far p'.0 p.0 z.0 d' d n'.0 n.0 h, far p'.1 p.1 z.1 d' d n'.1 n.1 h))
+
+  pub record ZeroDiscs : Type 0 where
+    pub d : ZeroPoint M → ℝ
+    pub χ : ZeroPoint M → ℂ → Pt
+    pub E : ZeroPoint M → ℂ → ℂ
+    pub lone : (i : ZeroPoint M) → Lone i.0 (d i)
+    pub hole : (i : ZeroPoint M) → Hole (Surface M) (Solution M) (χ i) (E i)
+    pub fits : (i : ZeroPoint M) → Fits M i.0 (d i / # 2) (χ i)
+
+  zero_special : (i : ZeroPoint M) → ww M i.0.0 * bb M i.0.0 * dd M i.0.0 ≡ 𝟘
+  zero_special i = ap (λ (z : ℂ). z * dd M i.0.0) (zero_of M i).1 ∙ (let a = dd M i.0.0 in let q : 𝟘 * a ≡ 𝟘 = by_ring (reify terms) tt in q)
+
+  pub zero_discs : ∃ λ (_ : ZeroDiscs). Unit {0}
+  unfolding Close
+  zero_discs =
+      let R : ZeroPoint M → ℝ × ((ℂ → Pt) × (ℂ → ℂ)) → Type 0 = λ i t. Lone i.0 t.0 × Hole (Surface M) (Solution M) t.1.0 t.1.1 × Fits M i.0 (t.0 / # 2) t.1.0 in
+      let all : (i : ZeroPoint M) → ∃ λ (t : ℝ × ((ℂ → Pt) × (ℂ → ℂ))). R i t = λ i.
+            let z = zero_of M i in
+            obtain (isolated M i.0 z.0) λ d h.
+              obtain₂ (crit_hole M i.0 z.0 z.1 (zero_no_pole M i.0.0 z.1) (d / # 2) (by_real h.0 (reify reals) tt)) λ χ E k. ∣ ((d, (χ, E)), (h, k.0, k.1)) ∣₁ in
+      obtain (Classical.axiom_of_choice {r = R} all) λ f hf.
+        ∣ (record { d = λ i. (f i).0; χ = λ i. (f i).1.0; E = λ i. (f i).1.1; lone = λ i. (hf i).0; hole = λ i. (hf i).1; fits = λ i. (hf i).2 }, tt) ∣₁
+
+  pub zero_alone : (D : ZeroDiscs) (i j : ZeroPoint M) (x x' : ℂ) → ‖ x ‖ < # 2 → ‖ x' ‖ < # 2 → D.χ i x ≡ D.χ j x' → i ≡ j × x ≡ x'
+  zero_alone D i j x x' l l' e =
+      let p : j ≡ i = Subtype.ext (lone_same (D.lone i) (D.lone j) (zero_of M i).0 (zero_of M j).0 (zero_special i) (zero_special j) (D.χ i x) ((D.fits i).nearby x l) (subst (Close (D.d j / # 2) j.0) (sym e) ((D.fits j).nearby x' l'))) in
+      (sym p, (D.fits i).inject x x' l l' (e ∙ ap (λ (k : ZeroPoint M). D.χ k x') p))
+
+  pub record PoleDiscs : Type 0 where
+    pub d : Four → ℝ
+    pub Ψ : Four → ℂ → Pt
+    pub lone : (P : Four) → Lone (pole M P) (d P)
+    pub like : (P : Four) → ∃ λ (_ : Pole M (pole M P) (d P / # 2) (rate M P) (Ψ P)). Unit {0}
+
+  pole_special : (P : Four) → ww M (pole M P).0 * bb M (pole M P).0 * dd M (pole M P).0 ≡ 𝟘
+  pole_special P = ap (λ (z : ℂ). ww M (pole M P).0 * bb M (pole M P).0 * z) (pole_dd M P) ∙ (let a = ww M (pole M P).0 * bb M (pole M P).0 in let q : a * 𝟘 ≡ 𝟘 = by_ring (reify terms) tt in q)
+
+  pub pole_discs : ∃ λ (_ : PoleDiscs). Unit {0}
+  unfolding Close
+  pole_discs =
+      let R : Four → ℝ × (ℂ → Pt) → Type 0 = λ P t. Lone (pole M P) t.0 × ∃ λ (_ : Pole M (pole M P) (t.0 / # 2) (rate M P) t.1). Unit {0} in
+      let all : (P : Four) → ∃ λ (t : ℝ × (ℂ → Pt)). R P t = λ P.
+            obtain (isolated M (pole M P) (pole_on M P)) λ d h.
+              obtain (pole_disc M (pole M P) (rate M P) (pole_on M P) (pole_dd M P) (pole_v_ne M P) (pole_bb_ne M P) (pole_rate M P) (d / # 2) (by_real h.0 (reify reals) tt)) λ Ψ k. ∣ ((d, Ψ), (h, ∣ (k, tt) ∣₁)) ∣₁ in
+      obtain (Classical.axiom_of_choice {r = R} all) λ f hf.
+        ∣ (record { d = λ P. (f P).0; Ψ = λ P. (f P).1; lone = λ P. (hf P).0; like = λ P. (hf P).1 }, tt) ∣₁
+
+  pub pole_disc_of : (D : PoleDiscs) (P : Four) → Disc (Surface M) (Solution M) (D.Ψ P) (rate M P)
+  pole_disc_of D P = obtain (D.like P) λ k _. k.disc
+
+  pub pole_fits : (D : PoleDiscs) (P : Four) → Fits M (pole M P) (D.d P / # 2) (D.Ψ P)
+  pole_fits D P = obtain (D.like P) λ k _. k.fits
+
+  pub pole_apart : (D : PoleDiscs) (P A : Four) (x x' : ℂ) → ‖ x ‖ < # 2 → ‖ x' ‖ < # 2 → D.Ψ P x ≡ D.Ψ A x' → P ≡ A × x ≡ x'
+  pole_apart D P A x x' l l' e =
+      let p : A ≡ P = pole_inj M A P (lone_same (D.lone P) (D.lone A) (pole_on M P) (pole_on M A) (pole_special P) (pole_special A) (D.Ψ P x) ((pole_fits D P).nearby x l) (subst (Close (D.d A / # 2) (pole M A)) (sym e) ((pole_fits D A).nearby x' l'))) in
+      (sym p, (pole_fits D P).inject x x' l l' (e ∙ ap (λ (k : Four). D.Ψ k x') p))
+
+  -- A point of the surface outside a pole disc has a positive distance from the points in its inner half.
+  pub pole_away : (D : PoleDiscs) (P : Four) (y : Pt) → y ∈ Surface M → ((x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < 𝟙 → D.Ψ P x ≡ y → ⊥)
+      → ∃ λ (δ : ℝ). 𝟘 < δ × ((x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < 𝟙 / # 2 → Close δ y (D.Ψ P x) → ⊥)
+  unfolding Close
+  pole_away D P y my out =
+      obtain (D.like P) λ L _.
+        let Ψ = D.Ψ P in
+        let half : (x : ℂ) → ‖ x ‖ ≤ 𝟙 / # 2 → Ψ x ≡ y → ⊥ = λ x l e.
+              by_em (x ≡ 𝟘)
+                (λ z. (out_of M my).3 (ap (λ (o : Pt). dd M o.0) (sym e ∙ ap Ψ z ∙ L.middle) ∙ pole_dd M P))
+                (λ n. out x (norm-pos_iff.1 n) (by_real l (reify reals) tt) e) in
+        obtain (compact_bound (𝟙 / # 2) (λ K x. Close (Real.exp (- K)) y (Ψ x) → ⊥)
+            (λ K K' x l h c. h (let m : Real.exp (- K') ≤ Real.exp (- K) = Real.exp-le-exp.1 (by_real l (reify reals) tt) in (by_real （ c.0 ， m ） (reify reals) tt, by_real （ c.1 ， m ） (reify reals) tt)))
+            (λ x l.
+              let η = max ‖ (Ψ x).0 - y.0 ‖ ‖ (Ψ x).1 - y.1 ‖ in
+              let η0 : 𝟘 < η = suppose_not λ n. half x l (ap₂ (λ (a b : ℂ). (a, b)) (same (Ψ x).0 y.0 (by_real n (reify reals) tt)) (same (Ψ x).1 y.1 (by_real n (reify reals) tt))) in
+              let e : Real.exp (- - Real.log (η / # 2)) ≡ η / # 2 = ap Real.exp (let a = Real.log (η / # 2) in let q : - - a ≡ a = by_ring (reify terms) tt in q) ∙ Real.exp-log (by_real η0 (reify reals) tt) in
+              obtain (L.smooth x (by_real l (reify reals) tt) (η / # 2) (by_real η0 (reify reals) tt)) λ δ h.
+                ∣ (- Real.log (η / # 2), ∣ (δ, (h.0, λ x' l' c.
+                    let s = h.1 x' l' in
+                    let a = near₂ (Ψ x).0 (Ψ x').0 y.0 s.0 (by_real （ c.0 ， e ） (reify reals) tt) in
+                    let b = near₂ (Ψ x).1 (Ψ x').1 y.1 s.1 (by_real （ c.1 ， e ） (reify reals) tt) in
+                    by_real （ a ， b ） (reify reals) tt)) ∣₁) ∣₁)) λ K h.
+          ∣ (Real.exp (- K), (Real.exp-pos (- K), λ x x0 l c. h x (by_real l (reify reals) tt) c)) ∣₁
+    where
+      same : (a b : ℂ) → ‖ a - b ‖ ≤ 𝟘 → a ≡ b
+      same a b l =
+          suppose_not λ n. by_real （ l ， norm-pos_iff.1 (λ e. n ((let q : a ≡ a - b + b = by_ring (reify terms) tt in q) ∙ ap (λ (z : ℂ). z + b) e ∙ (let q : 𝟘 + b ≡ b = by_ring (reify terms) tt in q))) ） (reify reals) tt
+      near₂ : {η : ℝ} (a a' b : ℂ) → ‖ a' - a ‖ < η / # 2 → ‖ a' - b ‖ < η / # 2 → ‖ a - b ‖ < η
+      near₂ a a' b l l' = by_real （ l ， l' ， norm-sub-le (a' - b) (a' - a) ， ap (λ (z : ℂ). ‖ z ‖) (let q : a' - b - (a' - a) ≡ a - b = by_ring (reify terms) tt in q) ） (reify reals) tt

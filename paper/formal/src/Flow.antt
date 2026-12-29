@@ -1,0 +1,155 @@
+-- The Taylor morphism of a derivation, a ↦ Σ Dⁿ(a) Yⁿ/n!, and derivations that act on the coefficients of a power series.
+from crossings.Places use product
+from mathlib.Algebra.Algebra.Defs use Algebra, algebra_map
+from mathlib.Algebra.Arithmetic.NatCast use #◌, ℕ↑
+from mathlib.Algebra.BigOperators.Group.Finset.Defs use map-sum
+from mathlib.Algebra.CharZero.Defs use CharZero
+from mathlib.Algebra.Field.Defs use Field
+from mathlib.Algebra.Group.Action.Defs use smul-eq-mul
+from mathlib.Algebra.Group.Hom.Defs use map-add, map-mul, map-one, map-zero
+from mathlib.Algebra.Group.Monoid use add-zero
+from mathlib.Algebra.Group.Semigroup use mul_comm
+from mathlib.Algebra.GroupWithZero.Defs use mul_right_cancel₀
+from mathlib.Algebra.Order.Antidiag.Prod use antidiagonal
+from mathlib.Algebra.Ring.Defs use add-mul
+from mathlib.Algebra.Ring.Hom.Defs use ◌→+*◌
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.Ring use all_rings
+from mathlib.Prelude.Base use Coded, ap, ap₂, by_em, in_eq, refl, suc, sym, zero, ℕ, ◌*◌, ◌+◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ⟦◌⟧, 𝟘, 𝟙
+from mathlib.RingTheory.Derivation.Basic use Derivation
+from mathlib.RingTheory.PowerSeries.Basic use ◌⟦X⟧
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌⨾◌
+mod DFunLike where
+  unfoldable pub from mathlib.Basic.FunLike.Basic.DFunLike use «coe»
+mod Derivation where
+  pub from mathlib.RingTheory.Derivation.Basic.Derivation use leibniz, map-algebra_map, map-nat_cast, map-one-eq-zero
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-add_distrib, sum_congr
+mod Nat where
+  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-add-one-ne-zero
+mod PowerSeries where
+  pub from mathlib.RingTheory.PowerSeries.Basic.PowerSeries use C, C·, coeff, coeff-mk, coeff-mul, coeff-succ-C, coeff-zero-C, coeff-zero-eq-constant_coeff_apply, coeff·, constant_coeff, constant_coeff-C, constant_coeff·, ext, mk
+  pub from mathlib.RingTheory.PowerSeries.Derivative.PowerSeries use derivative, coeff-derivative, derivative-C, derivative-ext
+
+-- body
+mod _ {ℓ} {C L : Type ℓ} ⦃cC : Coded C⦄ ⦃cL : Coded L⦄ ⦃fC : Field C⦄ ⦃fL : Field L⦄ ⦃aL : Algebra C L⦄ ⦃zL : CharZero L⦄ (D : Derivation C L L) where
+  unfoldable pub term : ℕ → L → L
+  term zero a = a
+  term (suc n) a = term n (⟦ D ⟧ a) * (ℕ↑ n + 𝟙) ⁻¹
+
+  pub series : L → L ⟦X⟧
+  series a = PowerSeries.mk λ n. term n a
+
+  nonzero : (n : ℕ) → ℕ↑ n + 𝟙 {α = L} ≢ 𝟘
+  nonzero n = Nat.cast-add-one-ne-zero n
+
+  pub slope : (a : L) → ⟦ PowerSeries.derivative {R = L} ⟧ (series a) ≡ series (⟦ D ⟧ a)
+  unfolding series term
+  slope a =
+      PowerSeries.ext λ n.
+        PowerSeries.coeff-derivative (series a) n ∙ ap (λ (x : L). x * (ℕ↑ n + 𝟙)) (PowerSeries.coeff-mk (suc n) (λ n. term n a))
+        ∙ (let c : L = ℕ↑ n + 𝟙 in let nc : c ≢ 𝟘 = nonzero n in let t = term n (⟦ D ⟧ a) in let q : t * c ⁻¹ * c ≡ t = field_simp (in_field L ⨾ nc) (reify terms) found tt in q)
+        ∙ sym (PowerSeries.coeff-mk n (λ n. term n (⟦ D ⟧ a)))
+
+  pub start : (a : L) → PowerSeries.constant_coeff· (series a) ≡ a
+  unfolding series term
+  start a = sym (PowerSeries.coeff-zero-eq-constant_coeff_apply (series a)) ∙ PowerSeries.coeff-mk 0 (λ n. term n a)
+
+  t_add : (n : ℕ) (a b : L) → term n (a + b) ≡ term n a + term n b
+  unfolding term
+  t_add zero a b = refl
+  t_add (suc n) a b =
+      let i : L = (ℕ↑ n + 𝟙) ⁻¹ in
+      ap (λ (x : L). term n x * i) (map-add D a b) ∙ ap (λ (x : L). x * i) (t_add n (⟦ D ⟧ a) (⟦ D ⟧ b)) ∙ add-mul (term n (⟦ D ⟧ a)) (term n (⟦ D ⟧ b)) i
+
+  pub at : (n : ℕ) (a : L) → PowerSeries.coeff· n (series a) ≡ term n a
+  unfolding series
+  at n a = PowerSeries.coeff-mk n (λ n. term n a)
+
+  pub s_add : (a b : L) → series (a + b) ≡ series a + series b
+  s_add a b = PowerSeries.ext λ n. at n (a + b) ∙ t_add n a b ∙ sym (map-add (PowerSeries.coeff {R = L} n) (series a) (series b) ∙ ap₂ (λ (x y : L). x + y) (at n a) (at n b))
+
+  pub s_zero : series 𝟘 ≡ 𝟘
+  s_zero = let z = series 𝟘 in let e : z ≡ z + z = ap series (sym (add-zero 𝟘)) ∙ s_add 𝟘 𝟘 in let q : z ≡ 𝟘 = ring_using (in_ring (L ⟦X⟧) ⨾ e) (reify terms) found tt in q
+
+  pub s_const : (c : C) → series (⟦ algebra_map C L ⟧ c) ≡ PowerSeries.C· (⟦ algebra_map C L ⟧ c)
+  s_const c =
+      let u = ⟦ algebra_map C L ⟧ c in
+      PowerSeries.derivative-ext (slope u ∙ ap series (Derivation.map-algebra_map D c) ∙ s_zero ∙ sym PowerSeries.derivative-C) (start u ∙ sym (PowerSeries.constant_coeff-C u))
+
+  pub s_mul : (a b : L) → series (a * b) ≡ series a * series b
+  s_mul a b = PowerSeries.ext λ n. go n a b
+    where
+      go : (n : ℕ) (a b : L) → PowerSeries.coeff· n (series (a * b)) ≡ PowerSeries.coeff· n (series a * series b)
+      go zero a b =
+          PowerSeries.coeff-zero-eq-constant_coeff_apply (series (a * b)) ∙ start (a * b)
+          ∙ sym (PowerSeries.coeff-zero-eq-constant_coeff_apply (series a * series b) ∙ map-mul (PowerSeries.constant_coeff {R = L}) (series a) (series b) ∙ ap₂ (λ (x y : L). x * y) (start a) (start b))
+      go (suc n) a b =
+          let c : L = ℕ↑ n + 𝟙 in
+          let nc : c ≢ 𝟘 = nonzero n in
+          let a' = ⟦ D ⟧ a in let b' = ⟦ D ⟧ b in
+          let u = series a in let v = series b in
+          let k = PowerSeries.coeff {R = L} n in
+          let l : PowerSeries.coeff· (suc n) (series (a * b)) * c ≡ ⟦ k ⟧ (u * series b') + ⟦ k ⟧ (v * series a') =
+                sym (PowerSeries.coeff-derivative (series (a * b)) n) ∙ ap ⟦ k ⟧ (slope (a * b) ∙ ap series (product D a b) ∙ s_add (a * b') (b * a'))
+                ∙ map-add k (series (a * b')) (series (b * a')) ∙ ap₂ (λ (x y : L). x + y) (go n a b') (go n b a') in
+          let r : PowerSeries.coeff· (suc n) (u * v) * c ≡ ⟦ k ⟧ (u * series b') + ⟦ k ⟧ (v * series a') =
+                sym (PowerSeries.coeff-derivative (u * v) n)
+                ∙ ap ⟦ k ⟧ (Derivation.leibniz (PowerSeries.derivative {R = L}) u v
+                    ∙ ap₂ (λ (x y : L ⟦X⟧). x + y) (smul-eq-mul u (⟦ PowerSeries.derivative {R = L} ⟧ v) ∙ ap (λ (x : L ⟦X⟧). u * x) (slope b)) (smul-eq-mul v (⟦ PowerSeries.derivative {R = L} ⟧ u) ∙ ap (λ (x : L ⟦X⟧). v * x) (slope a)))
+                ∙ map-add k (u * series b') (v * series a') in
+          mul_right_cancel₀ nc (l ∙ sym r)
+
+  pub s_one : series 𝟙 ≡ 𝟙
+  s_one = ap series (sym (map-one (algebra_map C L))) ∙ s_const 𝟙 ∙ ap (λ (x : L). PowerSeries.C· x) (map-one (algebra_map C L)) ∙ map-one (PowerSeries.C {R = L})
+
+  -- The Taylor morphism as a morphism of rings.
+  pub flow : L →+* L ⟦X⟧
+  flow =
+      record {
+        to_monoid_hom = record { to_one_hom = record { to_fun = series; map_one'' = in_eq s_one }; map_mul'' = λ x y. in_eq (s_mul x y) };
+        map_zero'' = in_eq s_zero;
+        map_add'' = λ x y. in_eq (s_add x y);
+      }
+
+  pub flow_apply : (a : L) → ⟦ flow ⟧ a ≡ series a
+  unfolding flow DFunLike.coe
+  flow_apply a = refl
+
+  -- A derivation of L acts on the coefficients of a series.
+  pub act : L ⟦X⟧ → L ⟦X⟧
+  act f = PowerSeries.mk λ n. ⟦ D ⟧ (PowerSeries.coeff· n f)
+
+  pub act_at : (n : ℕ) (f : L ⟦X⟧) → PowerSeries.coeff· n (act f) ≡ ⟦ D ⟧ (PowerSeries.coeff· n f)
+  unfolding act
+  act_at n f = PowerSeries.coeff-mk n (λ n. ⟦ D ⟧ (PowerSeries.coeff· n f))
+
+  pub act_add : (f g : L ⟦X⟧) → act (f + g) ≡ act f + act g
+  act_add f g =
+      PowerSeries.ext λ n. let k = PowerSeries.coeff {R = L} n in
+        act_at n (f + g) ∙ ap ⟦ D ⟧ (map-add k f g) ∙ map-add D (⟦ k ⟧ f) (⟦ k ⟧ g) ∙ sym (map-add k (act f) (act g) ∙ ap₂ (λ (x y : L). x + y) (act_at n f) (act_at n g))
+
+  pub act_mul : (f g : L ⟦X⟧) → act (f * g) ≡ f * act g + g * act f
+  act_mul f g =
+      PowerSeries.ext λ n. let k = λ (n : ℕ) (f : L ⟦X⟧). PowerSeries.coeff· n f in
+        act_at n (f * g) ∙ ap ⟦ D ⟧ (PowerSeries.coeff-mul n f g) ∙ map-sum D (λ p. k p.0 f * k p.1 g) (antidiagonal n)
+        ∙ Finset.sum_congr refl (λ p _. product D (k p.0 f) (k p.1 g) ∙ ap₂ (λ (x y : L). k p.0 f * x + y) (sym (act_at p.1 g)) (mul_comm (k p.1 g) (⟦ D ⟧ (k p.0 f)) ∙ ap (λ (x : L). x * k p.1 g) (sym (act_at p.0 f))))
+        ∙ Finset.sum-add_distrib
+        ∙ sym (map-add (PowerSeries.coeff {R = L} n) (f * act g) (g * act f) ∙ ap₂ (λ (x y : L). x + y) (PowerSeries.coeff-mul n f (act g)) (ap (k n) (mul_comm g (act f)) ∙ PowerSeries.coeff-mul n (act f) g))
+
+  pub act_slope : (f : L ⟦X⟧) → act (⟦ PowerSeries.derivative {R = L} ⟧ f) ≡ ⟦ PowerSeries.derivative {R = L} ⟧ (act f)
+  act_slope f =
+      PowerSeries.ext λ n.
+        let c : L = ℕ↑ n + 𝟙 in
+        let x = PowerSeries.coeff· (n + 1) f in
+        let dc : ⟦ D ⟧ c ≡ 𝟘 = map-add D (ℕ↑ n) 𝟙 ∙ ap₂ (λ (x y : L). x + y) (Derivation.map-nat_cast D n) (Derivation.map-one-eq-zero D) ∙ add-zero 𝟘 in
+        act_at n (⟦ PowerSeries.derivative {R = L} ⟧ f) ∙ ap ⟦ D ⟧ (PowerSeries.coeff-derivative f n) ∙ product D x c ∙ ap (λ (y : L). x * y + c * ⟦ D ⟧ x) dc
+        ∙ (let w = ⟦ D ⟧ x in let q : x * 𝟘 + c * w ≡ w * c = by_ring (reify terms) tt in q) ∙ ap (λ (y : L). y * c) (sym (act_at (n + 1) f)) ∙ sym (PowerSeries.coeff-derivative (act f) n)
+
+  pub act_C : (a : L) → act (PowerSeries.C· a) ≡ PowerSeries.C· (⟦ D ⟧ a)
+  act_C a = PowerSeries.ext go
+    where
+      go : (n : ℕ) → PowerSeries.coeff· n (act (PowerSeries.C· a)) ≡ PowerSeries.coeff· n (PowerSeries.C· (⟦ D ⟧ a))
+      go zero = act_at 0 (PowerSeries.C· a) ∙ ap ⟦ D ⟧ (PowerSeries.coeff-zero-C a) ∙ sym (PowerSeries.coeff-zero-C (⟦ D ⟧ a))
+      go (suc n) = act_at (suc n) (PowerSeries.C· a) ∙ ap ⟦ D ⟧ (PowerSeries.coeff-succ-C {a = a}) ∙ map-zero D ∙ sym (PowerSeries.coeff-succ-C {a = ⟦ D ⟧ a})

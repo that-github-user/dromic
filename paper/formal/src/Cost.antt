@@ -1,0 +1,258 @@
+-- The first-integer rule (Theorem 6 of the paper), part (a), for the cost J.
+from crossings.Curves use cont_cos_sq, cont_speed, cos_sq, cos_sq_pos, speed, speed_pos
+from crossings.Lengths use arc_length, cont_rate, cost, has_deriv_arc, has_deriv_lox, lox_length, meridian
+from crossings.Rule use Down, Piece, Up, monotone
+from crossings.Signs use closed_sign, constant_sign, isolated, strictly_up
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero
+from mathlib.Algebra.GroupWithZero.Defs use mul-eq-zero, mul-zero
+from mathlib.Algebra.GroupWithZero.Units.Basic use div-eq-zero_iff
+from mathlib.Algebra.Order.GroupWithZero.Basic use mul-pos, mul_nonneg, mul_nonpos_of_nonneg_of_nonpos
+from mathlib.Algebra.Order.GroupWithZero.Defs use mul-lt-mul_of_pos_right
+from mathlib.Algebra.Order.Ring.Abs use abs-le_of_sq-le-sq'
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ, 𝟙ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use interval_integral-integral_same
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, by_em, obtain, or_elim, or_inl, or_inr, refl, suppose_not, sym, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Search.Analysis use continuity
+from mathlib.Topology.Continuous.Continuous use iff_ContinuousAt as Continuous-iff_ContinuousAt
+from mathlib.Topology.Defs.Basic use Continuous
+mod Continuous where
+  pub from mathlib.Topology.Algebra.Group.Defs.Continuous use neg
+  pub from mathlib.Topology.Algebra.GroupWithZero.Continuous use div-const
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use add, mul
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use continuous_at
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin, sin-sq-add-cos-sq
+  pub from mathlib.Analysis.Real.Sqrt.Real use sq-sqrt
+
+-- body
+-- cos² β cos² αr - cos² α₀ cos² σ = (sin α₀ cos αr)² - (cos α₀ sin αr cos σ)²
+ratio : (α₀ αr σ : ℝ)
+    → cos_sq α₀ σ * Real.cos αr ^ₙ 2 - (Real.cos α₀ * Real.cos σ) ^ₙ 2
+      ≡ (Real.sin α₀ * Real.cos αr) ^ₙ 2 - (Real.cos α₀ * Real.sin αr * Real.cos σ) ^ₙ 2
+unfolding cos_sq
+ratio α₀ αr σ =
+    ring_using
+      (in_ring ℝ ⨾ Real.sin-sq-add-cos-sq α₀ ⨾ Real.sin-sq-add-cos-sq αr ⨾ Real.sin-sq-add-cos-sq σ)
+      (reify terms) found tt
+
+-- The derivative of ε₁ s_g + ε₂ s_r.
+abbrev rate_J : (a e2 α₀ αr ε₁ ε₂ : ℝ) → ℝ → ℝ
+rate_J a e2 α₀ αr ε₁ ε₂ σ =
+    ε₁ * (a * speed e2 α₀ σ)
+      + ε₂ * (a * (speed e2 α₀ σ * (Real.cos α₀ * Real.cos σ / √ (cos_sq α₀ σ))) / Real.cos αr)
+
+-- With Q = cos β cos αr and N = cos α₀ cos σ it is a w (ε₁ + ε₂ N / Q).
+form_J : (a w N s c ε₁ ε₂ : ℝ) → s ≢ 𝟘 → c ≢ 𝟘
+    → ε₁ * (a * w) + ε₂ * (a * (w * (N / s)) / c) ≡ a * w * (ε₁ + ε₂ * (N / (s * c)))
+form_J a w N s c ε₁ ε₂ hs hc = field_simp (in_field ℝ ⨾ hs ⨾ hc) (reify terms) found tt
+
+quotient_sq : (N s c : ℝ) → s ≢ 𝟘 → c ≢ 𝟘 → (N / (s * c)) ^ₙ 2 * (s ^ₙ 2 * c ^ₙ 2) ≡ N ^ₙ 2
+quotient_sq N s c hs hc = field_simp (in_field ℝ ⨾ hs ⨾ hc) (reify terms) found tt
+
+-- ε₁ + ε₂ R vanishes only for R² = 1.
+unit_ratio : (ε₁ ε₂ R : ℝ) → ε₁ ^ₙ 2 ≡ 𝟙 → ε₂ ^ₙ 2 ≡ 𝟙 → ε₁ + ε₂ * R ≡ 𝟘 → R ^ₙ 2 ≡ 𝟙
+unit_ratio ε₁ ε₂ R h₁ h₂ z =
+    let e : ε₁ ≡ - (ε₂ * R) = by_real z (reify reals) tt in
+    let k : (ε₂ * R) ^ₙ 2 ≡ 𝟙 = by_real （ e ， h₁ ） (reify reals) tt in
+    let m : (ε₂ * R) ^ₙ 2 ≡ ε₂ ^ₙ 2 * R ^ₙ 2 = by_ring (reify terms) tt in
+    by_real （ rw h₂ at m ， k ） (reify reals) tt
+
+one_sq : 𝟙ℝ ^ₙ 2 ≡ 𝟙
+one_sq = by_real tt (reify reals) tt
+
+minus_sq : (- 𝟙ℝ) ^ₙ 2 ≡ 𝟙
+minus_sq = by_real tt (reify reals) tt
+
+unit_cases : (ε : ℝ) → ε ^ₙ 2 ≡ 𝟙 → ε ≡ 𝟙 ∨₁ ε ≡ - 𝟙
+unit_cases ε h = or_elim (mul-eq-zero.0 (factors ε h))
+    (λ z. or_inl (by_real z (reify reals) tt)) λ z. or_inr (by_real z (reify reals) tt)
+  where
+    factors : (ε : ℝ) → ε ^ₙ 2 ≡ 𝟙 → (ε - 𝟙) * (ε + 𝟙) ≡ 𝟘
+    factors ε h = by_real h (reify reals) tt
+
+-- Monotonicity passes on to a function that agrees on [p, r].
+transfer : (f g : ℝ → ℝ) (p r : ℝ)
+    → ((σ : ℝ) → p ≤ σ → σ ≤ r → g σ ≡ f σ)
+    → Up f p r ∨₁ Down f p r
+    → Up g p r ∨₁ Down g p r
+transfer f g p r e h =
+    or_elim h
+      (λ m. or_inl λ x y px xy yr.
+        by_real
+          （ m x y px xy yr ， e x px (by_real （ xy ， yr ） (reify reals) tt) ，
+            e y (by_real （ px ， xy ） (reify reals) tt) yr ）
+          (reify reals) tt)
+      λ m. or_inr λ x y px xy yr.
+        by_real
+          （ m x y px xy yr ， e x px (by_real （ xy ， yr ） (reify reals) tt) ，
+            e y (by_real （ px ， xy ） (reify reals) tt) yr ）
+          (reify reals) tt
+
+mod _ {a e2 α₀ αr σ₁ μ₀ p r : ℝ} (ha : 𝟘 < a) (he : e2 < 𝟙) (hs : Real.sin α₀ ≢ 𝟘) (hr : Real.cos αr ≢ 𝟘)
+    (P : Piece a e2 α₀ αr σ₁ μ₀ p r) where
+  arc_start : arc_length a e2 α₀ σ₁ σ₁ ≡ 𝟘
+  unfolding arc_length
+  arc_start = rw interval_integral-integral_same (mul-zero {M₀ = ℝ} a)
+
+  arc_up : (x y : ℝ) → x < y → arc_length a e2 α₀ σ₁ x < arc_length a e2 α₀ σ₁ y
+  arc_up x y xy =
+      strictly_up _ (λ t. a * speed e2 α₀ t) x y (Continuous.mul (search continuity) (cont_speed he hs))
+        (λ t. has_deriv_arc he hs σ₁ t) xy
+        (λ t _ _. le_of_lt (mul-pos ha (speed_pos he hs t)))
+        ∣ ((x + y) / # 2,
+          (by_real xy (reify reals) tt, by_real xy (reify reals) tt,
+          ne_of_gt (mul-pos ha (speed_pos he hs _)))) ∣₁
+
+  -- The length of the geodesic does not change its sign on a piece.
+  arc_sign : ((σ : ℝ) → p ≤ σ → σ ≤ r → 𝟘 ≤ arc_length a e2 α₀ σ₁ σ)
+      ∨₁ ((σ : ℝ) → p ≤ σ → σ ≤ r → arc_length a e2 α₀ σ₁ σ ≤ 𝟘)
+  arc_sign =
+      by_em (σ₁ ≤ p)
+        (λ h. or_inl λ σ u _. by_em (σ₁ ≡ σ)
+          (λ e. by_real (sym (ap (arc_length a e2 α₀ σ₁) e) ∙ arc_start) (reify reals) tt)
+          λ ne. by_real （ arc_up σ₁ σ (by_real （ h ， u ， ne ） (reify reals) tt) ， arc_start ） (reify reals) tt)
+        λ h.
+          let after : r ≤ σ₁ = suppose_not λ n.
+                P.not_start σ₁ (by_real h (reify reals) tt) (by_real n (reify reals) tt) refl in
+          or_inr λ σ _ v. by_em (σ ≡ σ₁)
+            (λ e. by_real (ap (arc_length a e2 α₀ σ₁) e ∙ arc_start) (reify reals) tt)
+            λ ne. by_real （ arc_up σ σ₁ (by_real （ after ， v ， ne ） (reify reals) tt) ， arc_start ） (reify reals) tt
+
+  cont_lox : Continuous (lox_length a e2 α₀ αr μ₀)
+  cont_lox = Continuous-iff_ContinuousAt.1 λ σ. HasDerivAt.continuous_at (has_deriv_lox he hs αr μ₀ σ)
+
+  lox_zero : (σ : ℝ) → lox_length a e2 α₀ αr μ₀ σ ≡ 𝟘 → meridian a e2 α₀ σ ≡ μ₀
+  unfolding lox_length
+  lox_zero σ z =
+      or_elim (div-eq-zero_iff.0 z) (λ h. by_real h (reify reals) tt) λ h. absurd (hr h)
+
+  -- Nor does the length of the loxodrome.
+  lox_sign : ((σ : ℝ) → p ≤ σ → σ ≤ r → 𝟘 ≤ lox_length a e2 α₀ αr μ₀ σ)
+      ∨₁ ((σ : ℝ) → p ≤ σ → σ ≤ r → lox_length a e2 α₀ αr μ₀ σ ≤ 𝟘)
+  lox_sign =
+      or_elim
+        (constant_sign (lox_length a e2 α₀ αr μ₀) p r cont_lox λ σ u v z.
+          P.not_latitude σ u v (lox_zero σ z))
+        (λ pos. or_inl (closed_sign _ p r cont_lox P.ordered λ σ u v. le_of_lt (pos σ u v)))
+        λ neg. or_inr λ σ u v.
+          by_real
+            (closed_sign (λ t. - lox_length a e2 α₀ αr μ₀ t) p r (Continuous.neg cont_lox) P.ordered
+              (λ t h k. by_real (neg t h k) (reify reals) tt) σ u v)
+            (reify reals) tt
+
+  root : (σ : ℝ) → √ (cos_sq α₀ σ) ≢ 𝟘
+  root σ = by_real (cos_sq_pos he hs σ) (reify reals) tt
+
+  -- R = cos α_g / cos αr, and 1 - R² has the sign of (sin α₀ cos αr)² - (cos α₀ sin αr cos σ)².
+  R : ℝ → ℝ
+  R σ = Real.cos α₀ * Real.cos σ / (√ (cos_sq α₀ σ) * Real.cos αr)
+
+  rate_is : (ε₁ ε₂ σ : ℝ) → rate_J a e2 α₀ αr ε₁ ε₂ σ ≡ a * speed e2 α₀ σ * (ε₁ + ε₂ * R σ)
+  unfolding R
+  rate_is ε₁ ε₂ σ = form_J a (speed e2 α₀ σ) (Real.cos α₀ * Real.cos σ) (√ (cos_sq α₀ σ)) (Real.cos αr) ε₁ ε₂ (root σ) hr
+
+  R_sq : (σ : ℝ)
+      → R σ ^ₙ 2 * (cos_sq α₀ σ * Real.cos αr ^ₙ 2) ≡ (Real.cos α₀ * Real.cos σ) ^ₙ 2
+  unfolding R
+  R_sq σ =
+      rw (Real.sq-sqrt (le_of_lt (cos_sq_pos he hs σ))) at
+        (quotient_sq (Real.cos α₀ * Real.cos σ) (√ (cos_sq α₀ σ)) (Real.cos αr) (root σ) hr)
+
+  below : (σ : ℝ) → 𝟘 < cos_sq α₀ σ * Real.cos αr ^ₙ 2
+  below σ = mul-pos (cos_sq_pos he hs σ) (by_real hr (reify reals) tt)
+
+  R_le_one : (σ : ℝ)
+      → (Real.cos α₀ * Real.sin αr * Real.cos σ) ^ₙ 2 ≤ (Real.sin α₀ * Real.cos αr) ^ₙ 2
+      → R σ ^ₙ 2 ≤ 𝟙
+  R_le_one σ h = suppose_not λ n.
+      let more : 𝟙 < R σ ^ₙ 2 = by_real n (reify reals) tt in
+      by_real
+        （ mul-lt-mul_of_pos_right more (below σ) ， R_sq σ ， ratio α₀ αr σ ， h ）
+        (reify reals) tt
+
+  R_ne_one : (σ : ℝ)
+      → (Real.cos α₀ * Real.sin αr * Real.cos σ) ^ₙ 2 ≢ (Real.sin α₀ * Real.cos αr) ^ₙ 2
+      → R σ ^ₙ 2 ≢ 𝟙
+  R_ne_one σ h z = h (by_real （ rw z at (R_sq σ) ， ratio α₀ αr σ ） (reify reals) tt)
+
+  rate_ne : (ε₁ ε₂ σ : ℝ) → ε₁ ^ₙ 2 ≡ 𝟙 → ε₂ ^ₙ 2 ≡ 𝟙
+      → (Real.cos α₀ * Real.sin αr * Real.cos σ) ^ₙ 2 ≢ (Real.sin α₀ * Real.cos αr) ^ₙ 2
+      → rate_J a e2 α₀ αr ε₁ ε₂ σ ≢ 𝟘
+  rate_ne ε₁ ε₂ σ h₁ h₂ ne z =
+      or_elim (mul-eq-zero.0 (sym (rate_is ε₁ ε₂ σ) ∙ z))
+        (λ y. ne_of_gt (mul-pos ha (speed_pos he hs σ)) y)
+        λ y. R_ne_one σ ne (unit_ratio ε₁ ε₂ (R σ) h₁ h₂ y)
+
+  -- The weak sign of the derivative where |q| ≥ 1.
+  rate_weak : (ε₂ σ : ℝ) → ε₂ ^ₙ 2 ≡ 𝟙
+      → (Real.cos α₀ * Real.sin αr * Real.cos σ) ^ₙ 2 ≤ (Real.sin α₀ * Real.cos αr) ^ₙ 2
+      → 𝟘 ≤ 𝟙 + ε₂ * R σ × 𝟘 ≤ 𝟙 - ε₂ * R σ
+  rate_weak ε₂ σ h₂ h =
+      let m : (ε₂ * R σ) ^ₙ 2 ≡ ε₂ ^ₙ 2 * R σ ^ₙ 2 = by_ring (reify terms) tt in
+      let k : (ε₂ * R σ) ^ₙ 2 ≤ 𝟙 ^ₙ 2 = by_real （ rw h₂ at m ， R_le_one σ h ） (reify reals) tt in
+      let b = abs-le_of_sq-le-sq' k (by_real tt (reify reals) tt) in
+      (by_real b (reify reals) tt, by_real b (reify reals) tt)
+
+  -- ε₁ s_g + ε₂ s_r is strictly monotone, for all signs ε₁ and ε₂.
+  signed : (ε₁ ε₂ : ℝ) → ε₁ ^ₙ 2 ≡ 𝟙 → ε₂ ^ₙ 2 ≡ 𝟙
+      → Up (λ σ. ε₁ * arc_length a e2 α₀ σ₁ σ + ε₂ * lox_length a e2 α₀ αr μ₀ σ) p r
+        ∨₁ Down (λ σ. ε₁ * arc_length a e2 α₀ σ₁ σ + ε₂ * lox_length a e2 α₀ αr μ₀ σ) p r
+  signed ε₁ ε₂ h₁ h₂ =
+      monotone _ (rate_J a e2 α₀ αr ε₁ ε₂) p r
+        rate_cont
+        (λ σ. HasDerivAt.add (HasDerivAt.const-mul ε₁ (has_deriv_arc he hs σ₁ σ))
+          (HasDerivAt.const-mul ε₂ (has_deriv_lox he hs αr μ₀ σ)))
+        (λ x y _ xy _.
+          obtain (isolated _ (Real.cos α₀ * Real.sin αr) x y (mul-ne-zero hs hr) xy) λ c hc.
+            ∣ (c, (hc.0, hc.1, rate_ne ε₁ ε₂ c h₁ h₂ hc.2)) ∣₁)
+        (by_em ((Real.sin α₀ * Real.cos αr) ^ₙ 2 < (Real.cos α₀ * Real.sin αr) ^ₙ 2)
+          (λ h. or_elim
+            (constant_sign (rate_J a e2 α₀ αr ε₁ ε₂) p r rate_cont
+              λ σ u v. rate_ne ε₁ ε₂ σ h₁ h₂ (P.not_critical h σ u v))
+            (λ pos. or_inl λ σ u v. le_of_lt (pos σ u v))
+            λ neg. or_inr λ σ u v. le_of_lt (neg σ u v))
+          λ h.
+            let small : (σ : ℝ)
+                  → (Real.cos α₀ * Real.sin αr * Real.cos σ) ^ₙ 2 ≤ (Real.sin α₀ * Real.cos αr) ^ₙ 2 =
+                  λ σ. by_real （ h ， square (Real.cos α₀ * Real.sin αr * Real.sin σ) ） (reify reals) tt in
+            or_elim (unit_cases ε₁ h₁)
+              (λ e. or_inl λ σ _ _. rw (rate_is ε₁ ε₂ σ, e)
+                (mul_nonneg (le_of_lt (mul-pos ha (speed_pos he hs σ))) (rate_weak ε₂ σ h₂ (small σ)).0))
+              λ e. or_inr λ σ _ _. rw (rate_is ε₁ ε₂ σ, e)
+                (mul_nonpos_of_nonneg_of_nonpos (le_of_lt (mul-pos ha (speed_pos he hs σ)))
+                  (by_real (rate_weak ε₂ σ h₂ (small σ)).1 (reify reals) tt)))
+    where
+      rate_cont : Continuous (rate_J a e2 α₀ αr ε₁ ε₂)
+      rate_cont =
+          Continuous.add
+            (Continuous.mul (search continuity) (Continuous.mul (search continuity) (cont_speed he hs)))
+            (Continuous.mul (search continuity)
+              (Continuous.div-const (Continuous.mul (search continuity) (cont_rate {a = a} he hs)) _))
+
+  -- Theorem 6(a) for the cost J.
+  pub J_monotone : Up (cost a e2 α₀ αr σ₁ μ₀) p r ∨₁ Down (cost a e2 α₀ αr σ₁ μ₀) p r
+  unfolding cost
+  J_monotone =
+      or_elim arc_sign
+        (λ i. or_elim lox_sign
+          (λ j. transfer _ _ p r (λ σ u v. by_real （ i σ u v ， j σ u v ） (reify reals) tt)
+            (signed 𝟙 𝟙 one_sq one_sq))
+          λ j. transfer _ _ p r (λ σ u v. by_real （ i σ u v ， j σ u v ） (reify reals) tt)
+            (signed 𝟙 (- 𝟙) one_sq minus_sq))
+        λ i. or_elim lox_sign
+          (λ j. transfer _ _ p r (λ σ u v. by_real （ i σ u v ， j σ u v ） (reify reals) tt)
+            (signed (- 𝟙) 𝟙 minus_sq one_sq))
+          λ j. transfer _ _ p r (λ σ u v. by_real （ i σ u v ， j σ u v ） (reify reals) tt)
+            (signed (- 𝟙) (- 𝟙) minus_sq minus_sq)

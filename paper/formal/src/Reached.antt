@@ -1,0 +1,72 @@
+-- The points of the surface with their values of ξ. The base point has the value 0, and p has the value ξ if a polygon with the sum ξ leads
+-- from the base point to p. A point has many values, and the differences between them are the periods.
+from crossings.Geom use Geom, Pt
+from crossings.Lift use seg_back, seg_box
+unfoldable from crossings.Lift use Lift, Path, Seg
+from crossings.Polygon use Car, car_append, car_back, car_none, car_one, total_append, total_back
+unfoldable from crossings.Polygon use back, total
+from crossings.Spread use spread
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Basic.Complex.Basic use ℂ
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Prelude.Base use -◌, ap, ap₂, obtain, obtain₂, refl, subst, sym, ∃, ◌+◌, ◌-◌, ◌<◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘
+from mathlib.SolverAdapter.Calls use by_default, by_ring, terms
+from std.List use List, [], ◌++◌, ◌∷◌
+
+-- body
+mod _ (S : Geom) where
+  abbrev pub Value : Pt → ℂ → Type 0
+  Value p ξ = ∃ λ (hs : List ℂ). Car S hs S.base p × total hs ≡ ξ
+
+  pub value_base : Value S.base 𝟘
+  unfolding total
+  value_base = ∣ ([], (car_none S S.base, refl)) ∣₁
+
+  pub value_car : {p p' : Pt} {ξ : ℂ} (hs : List ℂ) → Value p ξ → Car S hs p p' → Value p' (ξ + total hs)
+  value_car hs v c = obtain v λ gs k. ∣ (gs ++ hs, (car_append S gs hs k.0 c, total_append gs hs ∙ ap (λ (z : ℂ). z + total hs) k.1)) ∣₁
+
+  one_edge : (ξ h : ℂ) → ξ + total (h ∷ []) ≡ ξ + h
+  unfolding total
+  one_edge ξ h = let q : ξ + (h + 𝟘) ≡ ξ + h = by_ring (reify terms) tt in q
+
+  pub value_seg : {p p' : Pt} {ξ h : ℂ} → Value p ξ → Seg S h p p' → Value p' (ξ + h)
+  value_seg {p' = p'} {ξ} {h} v s = subst (Value p') (one_edge ξ h) (value_car (h ∷ []) v (car_one S s))
+
+  pub value_box : {f : ℂ → Pt} {ε : ℝ} {p : Pt} {ξ h : ℂ} → S.Sec f ε p → ‖ h ‖ < ε → Value p ξ → Value (f h) (ξ + h)
+  value_box F l v = value_seg v (seg_box S F l)
+
+  pub value_unbox : {f : ℂ → Pt} {ε : ℝ} {p : Pt} {ξ h : ℂ} → S.Sec f ε p → ‖ h ‖ < ε → Value (f h) ξ → Value p (ξ - h)
+  value_unbox {p = p} {ξ} {h} F l v = subst (Value p) (let q : ξ + - h ≡ ξ - h = by_ring (reify terms) tt in q) (value_seg v (seg_back S (seg_box S F l)))
+
+  -- A difference between two values of one point can be added to all values.
+  pub shifted : {p q : Pt} {ξ w ζ : ℂ} → Value p ξ → Value p (ξ + w) → Value q ζ → Value q (ζ + w)
+  shifted {q = q} {ξ} {w} {ζ} v v' u =
+      obtain v λ a k. obtain v' λ b l. obtain u λ c m.
+        let x = car_append S b (back a ++ c) l.0 (car_append S (back a) c (car_back S a k.0) m.0) in
+        ∣ (b ++ (back a ++ c), (x,
+            total_append b (back a ++ c) ∙ ap₂ (λ (y z : ℂ). y + z) l.1 (total_append (back a) c ∙ ap₂ (λ (y z : ℂ). y + z) (total_back a ∙ ap (λ (y : ℂ). - y) k.1) m.1)
+            ∙ (let q : ξ + w + (- ξ + ζ) ≡ ζ + w = by_ring (reify terms) tt in q))) ∣₁
+
+  -- Every point of the surface has a value.
+  pub valued : (y : Pt) → y ∈ S.Y → ∃ λ (ξ : ℂ). Value y ξ
+  valued =
+      S.joined (λ y. ∃ λ (ξ : ℂ). Value y ξ) ∣ (𝟘, value_base) ∣₁ λ y m.
+        obtain₂ (S.box y m) λ ε f h. obtain (h.2 ε h.0) λ δ hδ.
+          ∣ (δ, (hδ.0, λ z z' mz mz' c c' v.
+              obtain (hδ.1 z mz c) λ a ha. obtain (hδ.1 z' mz' c') λ b hb. obtain v λ ξ vξ.
+                ∣ (ξ - a + b, subst (λ (x : Pt). Value x (ξ - a + b)) hb.2 (value_box h.1 hb.1 (value_unbox h.1 ha.1 (subst (λ (x : Pt). Value x ξ) (sym ha.2) vξ)))) ∣₁)) ∣₁
+
+  -- Along a lift the value changes as the path does.
+  pub value_lift : {γ : ℝ → ℂ} {a : ℝ} {p : ℝ → Pt} → Path γ a → Lift S γ a p → Value (p 𝟘) (γ 𝟘) → (t : ℝ) → 𝟘 ≤ t → t ≤ a → Value (p t) (γ t)
+  unfolding Lift
+  value_lift {γ} {a} {p} c l v =
+      spread a (λ t. Value (p t) (γ t)) v λ t t0 ta.
+        obtain₂ (l t t0 ta) λ ε f h. obtain h.2 λ δ hδ.
+          ∣ (δ, (hδ.0, λ u u' u0 ua u0' ua' k k' vu.
+              let x = hδ.1 u u0 ua k in let x' = hδ.1 u' u0' ua' k' in
+              let y = value_unbox h.1 x.0 (subst (λ (z : Pt). Value z (γ u)) x.1 vu) in
+              let z = value_box h.1 x'.0 y in
+              subst (λ (o : Pt). Value o (γ u')) (sym x'.1)
+                (subst (Value (f (γ u' - γ t))) (let m = γ u in let m' = γ u' in let n = γ t in let q : m - (m - n) + (m' - n) ≡ m' = by_ring (reify terms) tt in q) z))) ∣₁

@@ -1,0 +1,98 @@
+-- The crossing of two geodesics: the formulas of the samples, written out for two points of the same latitude.
+from crossings.Curves use cont_speed
+unfoldable from crossings.Curves use lon, speed
+unfoldable from crossings.Lengths use arc_length
+from crossings.Moving use Moving
+unfoldable from crossings.Near use e₁, e₂
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Defs use mul_left_cancel₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use interval_integral-integral-add_adjacent_intervals
+from mathlib.MeasureTheory.Measure.MeasureSpaceDef use volume
+from mathlib.Prelude.Base use -◌, ap, ap₂, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.Topology.Defs.Basic use Continuous
+mod Continuous where
+  pub from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.Continuous use interval_integrable
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin
+
+-- body
+-- α₁ and α₂ are the azimuths of the two geodesics at the equator, and x₁ and x₂ are arcs from the equator on the auxiliary sphere.
+mod _ (α₁ α₂ : ℝ) where
+  -- Both points have the same latitude.
+  abbrev pub Level : ℝ → ℝ → Type 0
+  Level x₁ x₂ = Real.cos α₁ * Real.sin x₁ ≡ Real.cos α₂ * Real.sin x₂
+
+  -- the longitude of the first point minus that of the second one, counted from the two points of the equator
+  unfoldable pub gap : ℝ → ℝ → ℝ → ℝ
+  gap e2 x₁ x₂ = lon e2 α₁ x₁ - lon e2 α₂ x₂
+
+  -- q = √(1 - (S₁² + S₂²) / 2)
+  unfoldable pub qual : ℝ
+  qual = √ (𝟙 - (Real.sin α₁ * Real.sin α₁ + Real.sin α₂ * Real.sin α₂) / # 2)
+
+  mod _ (x₁ x₂ : ℝ) where
+    -- s = sin β and g = cos β cos γ on both geodesics
+    abbrev pub height : ℝ
+    height = Real.cos α₁ * Real.sin x₁
+
+    abbrev pub north₁ : ℝ
+    north₁ = Real.cos α₁ * Real.cos x₁
+
+    abbrev pub north₂ : ℝ
+    north₂ = Real.cos α₂ * Real.cos x₂
+
+    -- ν = sin(γ₁ - γ₂)
+    unfoldable pub angle : ℝ
+    angle = (Real.sin α₁ * north₂ - Real.sin α₂ * north₁) / (𝟙 - height * height)
+
+    -- κ = |ν| / q
+    unfoldable pub kappa : ℝ
+    kappa = ∣ angle ∣ / qual
+
+    mod _ (e2 : ℝ) where
+      -- w = √(1 - e² cos² β)
+      unfoldable pub speed₀ : ℝ
+      speed₀ = √ (𝟙 - e2 * (𝟙 - height * height))
+
+      -- v₀ = Γ / w - w' Γ² / (2 w³) with w' = e² s g₁ g₂ / (w ν)
+      unfoldable pub turn : ℝ → ℝ
+      turn Γ = Γ / speed₀ - e2 * height * (north₁ * north₂) / (speed₀ * angle) * (Γ * Γ) / (# 2 * (speed₀ * speed₀ * speed₀))
+
+      -- The two approximate lengths up to the crossing, for the radius a and from the arcs p₁ and p₂.
+      unfoldable pub length₁ : ℝ → ℝ → ℝ → ℝ
+      length₁ a p₁ δ =
+          arc_length a e2 α₁ p₁ x₁ + a * north₂ / angle * δ - a * height * (# 2 * north₁ + Real.sin α₂ * angle) / (# 2 * (speed₀ * (angle * angle))) * (δ * δ)
+
+      unfoldable pub length₂ : ℝ → ℝ → ℝ → ℝ
+      length₂ a p₂ δ =
+          arc_length a e2 α₂ p₂ x₂ + a * north₁ / angle * δ - a * height * (# 2 * north₂ - Real.sin α₁ * angle) / (# 2 * (speed₀ * (angle * angle))) * (δ * δ)
+
+-- Two points e₁ and e₂ of the equator, at most half a revolution away from the crossing at z₁ and z₂. Up to the crossing, the longitude differences
+-- on the sphere and on the ellipsoid differ at most by π f κ.
+abbrev pub Equator : (α₁ α₂ f z₁ z₂ e₁ e₂ : ℝ) → Type 0
+Equator α₁ α₂ f z₁ z₂ e₁ e₂ =
+    Real.sin e₁ ≡ 𝟘 × Real.sin e₂ ≡ 𝟘 × (∣ z₁ - e₁ ∣ ≤ π × ∣ z₂ - e₂ ∣ ≤ π)
+      × (let e2 = f * (# 2 - f) in ∣ gap α₁ α₂ 𝟘 z₁ z₂ - gap α₁ α₂ 𝟘 e₁ e₂ - (gap α₁ α₂ e2 z₁ z₂ - gap α₁ α₂ e2 e₁ e₂) ∣ ≤ f * (π * kappa α₁ α₂ z₁ z₂))
+
+-- The length of an arc is the difference of two lengths.
+pub arc_splits : {e2 α : ℝ} → e2 < 𝟙 → Real.sin α ≢ 𝟘 → (a p x y : ℝ) → arc_length a e2 α p y ≡ arc_length a e2 α p x + arc_length a e2 α x y
+unfolding arc_length
+arc_splits {e2} {α} small n a p x y =
+    let c : Continuous (speed e2 α) = cont_speed small n in
+    by_real (ap (λ (z : ℝ). a * z) (interval_integral-integral-add_adjacent_intervals {μ = volume} (Continuous.interval_integrable c p x) (Continuous.interval_integrable c x y))) (reify reals) tt
+
+-- In a moving crossing ν (1 - s²) = S₁ g₂ - S₂ g₁.
+pub tilted : {e2 a A B : ℝ} (M : Moving e2 a A B) {t : ℝ} → A ≤ t → t ≤ B → M.σ₁ * M.g₂ t - M.σ₂ * M.g₁ t ≡ M.μ t * (𝟙 - M.s t * M.s t)
+tilted M {t} p r =
+    let n = M.μ t in let u = M.g₁ t in let v = M.g₂ t in
+    mul_left_cancel₀ (M.ne p r)
+      (by_real （ ap (λ (x : ℝ). v * x) (M.rel₂ p r) ， ap (λ (x : ℝ). u * x) (M.rel₁ p r) ， ap₂ (λ (x y : ℝ). x * y) (M.rel₂ p r) (M.rel₂ p r) ， ap (λ (x : ℝ). x * (u * u)) (M.unit p r) ， ap (λ (x : ℝ). n * n * x) (M.rim₁ p r) ） (reify reals) tt)

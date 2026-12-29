@@ -1,0 +1,55 @@
+-- Taylor's formula of degree one: |F(x + τ) - F(x) - F'(x) τ| ≤ B τ² / 2 if |F''| ≤ B.
+from crossings.Remainder use descend
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_nonneg, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use mul_nonneg
+from mathlib.Algebra.Order.Ring.Abs use abs-mul
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_refl
+from mathlib.Prelude.Base use -◌, ap, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use ◌✕◌
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add, const-add, neg, sub, sub-const
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, id
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, div-const, mul, mul-const
+
+-- body
+one_sided : (F F₁ F₂ : ℝ → ℝ) (τ B : ℝ) → 𝟘 ≤ τ
+    → ((t : ℝ) → 𝟘 ≤ t → t ≤ τ → HasDerivAt F (F₁ t) t) → ((t : ℝ) → 𝟘 ≤ t → t ≤ τ → HasDerivAt F₁ (F₂ t) t)
+    → ((t : ℝ) → 𝟘 ≤ t → t ≤ τ → F₂ t ≤ B)
+    → F τ - F 𝟘 - F₁ 𝟘 * τ ≤ B * (τ * τ) / # 2
+one_sided F F₁ F₂ τ B τ0 d d₁ h =
+    let i : (t : ℝ) → HasDerivAt (λ (y : ℝ). y) 𝟙 t = λ t. HasDerivAt.id t in
+    let u : (t : ℝ) → 𝟘 ≤ t → t ≤ τ → F₁ t - F₁ 𝟘 - B * t ≤ 𝟘 =
+          descend (λ t. F₁ t - F₁ 𝟘 - B * t) (λ t. F₂ t - B * 𝟙) τ (λ t a b. HasDerivAt.sub (HasDerivAt.sub-const (F₁ 𝟘) (d₁ t a b)) (HasDerivAt.const-mul B (i t))) (λ t a b. by_real (h t a b) (reify reals) tt) (by_real tt (reify reals) tt) in
+    let v : (t : ℝ) → 𝟘 ≤ t → t ≤ τ → F t - F 𝟘 - (F₁ 𝟘 * t + B * (t * t) / # 2) ≤ 𝟘 =
+          descend (λ t. F t - F 𝟘 - (F₁ 𝟘 * t + B * (t * t) / # 2)) (λ t. F₁ t - F₁ 𝟘 - B * t) τ
+            (λ t a b. HasDerivAt.congr_deriv (HasDerivAt.sub (HasDerivAt.sub-const (F 𝟘) (d t a b)) (HasDerivAt.add (HasDerivAt.const-mul (F₁ 𝟘) (i t)) (HasDerivAt.div-const (HasDerivAt.const-mul B (HasDerivAt.mul (i t) (i t))) (# 2)))) (by_real tt (reify reals) tt))
+            u (by_real tt (reify reals) tt) in
+    by_real (v τ τ0 (le_refl τ)) (reify reals) tt
+
+pub parabola : (F F₁ F₂ : ℝ → ℝ) (x τ B : ℝ)
+    → ((s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → HasDerivAt F (F₁ (x + s * τ)) (x + s * τ)) → ((s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → HasDerivAt F₁ (F₂ (x + s * τ)) (x + s * τ))
+    → ((s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → ∣ F₂ (x + s * τ) ∣ ≤ B)
+    → ∣ F (x + τ) - F x - F₁ x * τ ∣ ≤ B * (∣ τ ∣ * ∣ τ ∣) / # 2
+parabola F F₁ F₂ x τ B d d₁ h =
+    let b2 = ∣ τ ∣ * ∣ τ ∣ in
+    let along : (F F' : ℝ → ℝ) (s : ℝ) → HasDerivAt F (F' (x + s * τ)) (x + s * τ) → HasDerivAt (λ (y : ℝ). F (x + y * τ)) (F' (x + s * τ) * τ) s = λ F F' s d.
+          HasDerivAt.comp s {h₂ = F} d (HasDerivAt.congr_deriv (HasDerivAt.const-add x (HasDerivAt.mul-const (HasDerivAt.id s) τ)) (by_real tt (reify reals) tt)) in
+    let e : (s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → ∣ F₂ (x + s * τ) * τ * τ ∣ ≤ B * b2 = λ s a b.
+          let q = F₂ (x + s * τ) in let t0 = abs_nonneg τ in
+          by_real （ abs-mul (q * τ) τ ， ap (λ (r : ℝ). r * ∣ τ ∣) (abs-mul q τ) ， (let j : 𝟘 ≤ B - ∣ q ∣ = by_real (h s a b) (reify reals) tt in j) ✕ (mul_nonneg t0 t0) ） (reify reals) tt in
+    let at0 : x + 𝟘 * τ ≡ x = by_real tt (reify reals) tt in let at1 : x + 𝟙 * τ ≡ x + τ = by_real tt (reify reals) tt in
+    let D₁ : (s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → HasDerivAt (λ (y : ℝ). F (x + y * τ)) (F₁ (x + s * τ) * τ) s = λ s a b. along F F₁ s (d s a b) in
+    let D₂ : (s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → HasDerivAt (λ (y : ℝ). F₁ (x + y * τ) * τ) (F₂ (x + s * τ) * τ * τ) s = λ s a b. HasDerivAt.mul-const (along F₁ F₂ s (d₁ s a b)) τ in
+    let up = one_sided (λ s. F (x + s * τ)) (λ s. F₁ (x + s * τ) * τ) (λ s. F₂ (x + s * τ) * τ * τ) 𝟙 (B * b2) (by_real tt (reify reals) tt) D₁ D₂
+          (λ s a b. by_real (e s a b) (reify reals) tt) in
+    let down = one_sided (λ s. - F (x + s * τ)) (λ s. - (F₁ (x + s * τ) * τ)) (λ s. - (F₂ (x + s * τ) * τ * τ)) 𝟙 (B * b2) (by_real tt (reify reals) tt)
+          (λ s a b. HasDerivAt.neg (D₁ s a b)) (λ s a b. HasDerivAt.neg (D₂ s a b)) (λ s a b. by_real (e s a b) (reify reals) tt) in
+    by_real （ up ， down ， ap F at0 ， ap F at1 ， ap (λ (r : ℝ). F₁ r * τ) at0 ） (reify reals) tt

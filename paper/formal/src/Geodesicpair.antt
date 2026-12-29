@@ -1,0 +1,462 @@
+-- Theorem 34 (a) and Theorem 35 of the theory paper, in the notation of Twopoints.antt.
+unfoldable from crossings.Astroid use varpi
+from crossings.Azimuth use d_S₀
+unfoldable from crossings.Azimuth use S₀, S₁, sine
+from crossings.Bracket use varpi_pos
+from crossings.Chord use root_le
+unfoldable from crossings.Curves use lon
+unfoldable from crossings.Farcenter use start
+from crossings.Farzone use Away
+from crossings.Fourplace use from_four
+unfoldable from crossings.Halfway use Q₀, T₀
+unfoldable from crossings.Laststep use advance, better, miss, theta
+from crossings.Latitudes use Inside, Latitudes, product_top
+unfoldable from crossings.Latitudes use opposite
+from crossings.Leading use d_q₀, d_q₁
+unfoldable from crossings.Leading use q₁, q₂
+unfoldable from crossings.Lengths use arc_length
+unfoldable from crossings.Lengthstep use reach
+from crossings.Nextzone use Next
+from crossings.Powers use square_le
+from crossings.Quartic use Quartic
+unfoldable from crossings.Quartic use center
+from crossings.Realpair use S_pair, lam_pair, omega_pos, omega_top, span_pair
+unfoldable from crossings.Realpair use omega
+from crossings.Reduction use ecc, eps, eps_pos
+unfoldable from crossings.Reduction use full, red, root
+from crossings.Sampling use above, below
+unfoldable from crossings.Saucer use gee, rho
+unfoldable from crossings.Span use span
+from crossings.Surround use d_lam
+unfoldable from crossings.Surround use lam, slo
+from crossings.Together use Center, around, first_place, last_step, second_place, twice
+from crossings.Turn use inside₂
+unfoldable from crossings.Turn use cosine, g₀
+unfoldable from crossings.Turns use turns
+from crossings.Twopoints use S_plain, b_pos, beta_plain, lambda_plain, len_plain, ne_plain, q_plain, reduced_plain, sine_plain
+unfoldable from crossings.Twopoints use S, b, lambda, len, made, q, reduced, sigma, w
+from crossings.Under use congr_open
+from crossings.Unique use at_pi, gain, gam_low, lam_bottom, q_pos, same_place, slope_all, solution
+from crossings.Wide use beta_small
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Group.DivInvMonoid use div-eq-mul-inv
+from mathlib.Algebra.GroupWithZero.Defs use mul-inv_cancel₀
+from mathlib.Algebra.GroupWithZero.Units.Basic use div-ne-zero
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs-pos, abs_nonneg, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos, mul-pos, mul_nonneg
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use ∫⟨◌⋯◌⟩
+from mathlib.Order.Defs.LinearOrder use lt-or-ge
+from mathlib.Order.Defs.PartialOrder use le_antisymm, le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, fun_ext, obtain, or_elim, or_inl, or_inr, refl, subst, sym, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌⁻¹, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≤◌, ⟨◌⟩, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, field_simp, found, in_field, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Search.Analysis use continuity
+from mathlib.SolverAdapter.Steps.Sets use out_subset
+from mathlib.Topology.Defs.Basic use Continuous
+from mathlib.Topology.Defs.Filter use ContinuousOn
+from mathlib.Topology.Order.IntermediateValue use intermediate_value-Icc
+mod Continuous where
+  pub from mathlib.Topology.Algebra.Group.Defs.Continuous use sub
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use add, const-mul, mul
+  pub from mathlib.Topology.Continuous.Continuous use const, continuous_at
+mod ContinuousAt where
+  pub from mathlib.Topology.ContinuousOn.ContinuousAt use continuous_within_at
+mod ContinuousOn where
+  pub from mathlib.Topology.Defs.Filter.ContinuousOn use fold
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use unique
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cos-two-mul, sin, sin-sq-add-cos-sq, sin-two-mul, sin-zero
+  pub from mathlib.Analysis.Real.Sqrt.Real use mul_self_sqrt, sqrt-pos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use cos-add-pi-div-two, cos-pi-div-four, cos-pi-div-two-sub, cos-pi-sub, cos-pos_of_mem-Ioo, pi-pos, sin-add-pi-div-two, sin-pi-div-four, sin-pi-div-two-sub, sin-pi-sub, sin-pos_of_pos_of_lt-pi
+mod Set where
+  pub from mathlib.Data.Set.Operations.Set use mem-image
+  pub from mathlib.Order.Interval.Set.Defs.Set use Icc, mem-Icc, mem-Ioo
+
+-- body
+-- e² = f (2 - f) and ε = e² / 2
+abbrev pub e² : ℝ → ℝ
+e² f = f * (# 2 - f)
+
+abbrev pub ε : ℝ → ℝ
+ε f = f * (# 2 - f) / # 2
+
+mod _ (f s₁ s₂ : ℝ) where
+  -- The explicit center c and the scale W for the longitude difference l. First case: c = l + v and W = 2 v with v = ε q (1 + ε q') at ω = l.
+  abbrev pub Far : ℝ → ℝ → ℝ → Type 0
+  Far l c W =
+      (l ≤ π / # 2 ∨₁ b s₁ s₂ * b s₁ s₂ ≤ # 8 * (Real.sin (sigma s₁ s₂ l) * Real.sin (sigma s₁ s₂ l)))
+        × ∃ λ (q' : ℝ). let v = ε f * q s₁ s₂ l * (𝟙 + ε f * q') in HasDerivAt (q s₁ s₂) q' l × c ≡ l + v × W ≡ # 2 * v
+
+  -- g = |s₁ + s₂| / b and ϖ = √b ∫ e² / (1 + √(1 - e² (b + (1 - b) cos² σ))) dσ over half a revolution
+  unfoldable pub g : ℝ
+  g = ∣ s₁ + s₂ ∣ / b s₁ s₂
+
+  unfoldable pub ϖ : ℝ
+  ϖ = √ (b s₁ s₂) * ∫⟨ 𝟘 ⋯ π ⟩ λ u. e² f / (𝟙 + √ (𝟙 - e² f * (b s₁ s₂ + (𝟙 - b s₁ s₂) * (Real.cos u * Real.cos u))))
+
+  -- Second case, next to the antipode: z is a positive root of the quartic equation for x = (π - l) / ϖ and y = (1 - ε b) g / ϖ.
+  abbrev pub Near : ℝ → ℝ → ℝ → Type 0
+  Near l c W =
+      (π / # 2 < l × # 8 * (Real.sin (sigma s₁ s₂ l) * Real.sin (sigma s₁ s₂ l)) < b s₁ s₂ * b s₁ s₂)
+        × ∃ λ (z : ℝ). let p = 𝟙 - ε f * b s₁ s₂ in let x = (π - l) / ϖ in let y = p * g / ϖ in
+            𝟘 < z × z * z * z * z + # 2 * (z * z * z) + (𝟙 - x * x - y * y) * (z * z) - # 2 * (y * y) * z - y * y ≡ 𝟘
+              × c ≡ π - (π - l) * z / (p * (𝟙 + z)) × W ≡ √ ((π - c) * (π - c) + g * g) / # 4
+
+  abbrev pub Centered : ℝ → ℝ → ℝ → Type 0
+  Centered l c W = Far l c W ∨₁ Near l c W
+
+  -- The last step at the place x gives the place ω and the length s. Here λ', S', and q'' are the derivatives at x.
+  abbrev pub Laststep : ℝ → ℝ → ℝ → ℝ → Type 0
+  Laststep l x ω s =
+      ∃ λ (λ' : ℝ). ∃ λ (S' : ℝ). ∃ λ (q'' : ℝ).
+        HasDerivAt (lambda s₁ s₂ (e² f)) λ' x × HasDerivAt (S s₁ s₂) S' x
+          × (∃ λ (q₁ : ℝ → ℝ). ((v : ℝ) → 𝟘 < v → v < # 2 * π → HasDerivAt (q s₁ s₂) (q₁ v) v) × HasDerivAt q₁ q'' x)
+          × (let δ = l - lambda s₁ s₂ (e² f) x in let θ = δ / λ' in
+              ω ≡ x + θ + ε f * q'' / (# 2 * λ') * (θ * θ) × s ≡ reduced s₁ s₂ (e² f) x + S s₁ s₂ x * (l - x) + S' / (# 2 * λ') * (δ * δ))
+
+mod _ {f : ℝ} (f0 : 𝟘 < f) (f1 : f ≤ 𝟙 / # 290) {s₁ s₂ : ℝ} (h₁ : s₁ * s₁ < 𝟙) (h₂ : s₂ * s₂ < 𝟙) (ne : s₁ + s₂ ≢ 𝟘) where
+  abbrev P : Latitudes
+  P = made h₁ h₂
+
+  nP : P.s + P.t ≢ 𝟘
+  nP = ne_plain h₁ h₂ ne
+
+  abbrev Λ : ℝ → ℝ
+  Λ = lambda s₁ s₂ (e² f)
+
+  -- The derivatives of λ, S, and q at a place x between 0 and 2π
+  mod _ {x : ℝ} (a : 𝟘 < x) (c : x < # 2 * π) where
+    ox : Inside P (cosine P x)
+    ox = inside₂ P nP a c
+
+    slope_unique : {m : ℝ} → HasDerivAt Λ m x → m ≡ slo f0 f1 P x
+    slope_unique d = HasDerivAt.unique d (congr_open a c (d_lam f0 f1 P nP a c) λ y l r. lambda_plain h₁ h₂ ne l r f0 f1)
+
+    S_unique : {m : ℝ} → HasDerivAt (S s₁ s₂) m x → m ≡ S₁ P x
+    S_unique d = HasDerivAt.unique d (congr_open a c (d_S₀ P ox) λ y l r. S_plain h₁ h₂ ne l r)
+
+    q_unique : {m : ℝ} → HasDerivAt (q s₁ s₂) m x → m ≡ q₁ P x
+    q_unique d = HasDerivAt.unique d (congr_open a c (d_q₀ P ox) λ y l r. q_plain h₁ h₂ ne l r)
+
+  q₂_unique : {x : ℝ} → 𝟘 < x → x < # 2 * π → (r : ℝ → ℝ) → ((v : ℝ) → 𝟘 < v → v < # 2 * π → HasDerivAt (q s₁ s₂) (r v) v) → {m : ℝ} → HasDerivAt r m x → m ≡ q₂ P x
+  q₂_unique a c r k d = HasDerivAt.unique d (congr_open a c (d_q₁ P (inside₂ P nP a c)) λ y l u. q_unique l u (k y l u))
+
+  mod _ {l ω₀ : ℝ} (l0 : 𝟘 < l) (l1 : l < π) (y0 : 𝟘 < ω₀) (yπ : ω₀ < π) (sol : lambda s₁ s₂ (e² f) ω₀ ≡ l) where
+    y1 : ω₀ < # 2 * π
+    y1 = by_real （ yπ ， Real.pi-pos ） (reify reals) tt
+
+    l2 : l < # 2 * π
+    l2 = by_real （ l1 ， Real.pi-pos ） (reify reals) tt
+
+    sol' : lam f0 f1 P ω₀ ≡ l
+    sol' = sym (lambda_plain h₁ h₂ ne y0 y1 f0 f1) ∙ sol
+
+    -- λ₁₂ < ω*
+    before : l < ω₀
+    before =
+        let g = gam_low f0 f1 P y0 yπ in let e : lam f0 f1 P ω₀ ≡ ω₀ - g₀ P (full f0 f1) ω₀ = unfold lam in refl in
+        by_real （ g ， e ， sol' ， eps_pos f0 f1 ✕ q_pos f0 f1 P y0 yπ ） (reify reals) tt
+
+    -- the last step in both notations
+    step_is : {x ω s : ℝ} → 𝟘 < x → x < # 2 * π → Laststep f s₁ s₂ l x ω s → ω ≡ better f0 f1 P l x × s ≡ reach f0 f1 P l x
+    step_is {x} {ω} {s} a c L =
+        obtain L λ m₁ L₁. obtain L₁ λ m₂ L₂. obtain L₂ λ m₃ L₃. obtain L₃.2 λ r k.
+          let u₁ = slope_unique a c L₃.0 in let u₂ = S_unique a c L₃.1 in let u₃ = q₂_unique a c r k.0 k.1 in
+          let λ' = slo f0 f1 P x in let L9 = slope_all f0 f1 P nP a c in
+          let n : λ' ≢ 𝟘 = ne_of_gt (by_real L9 (reify reals) tt) in
+          let Λx = lambda_plain h₁ h₂ ne a c f0 f1 in let Lx = len_plain h₁ h₂ ne a c f0 f1 in let Rx = reduced_plain h₁ h₂ ne a c f0 f1 in let Sx = S_plain h₁ h₂ ne a c in
+          let S₀x = S₀ P x in let S₁x = S₁ P x in let q₂x = q₂ P x in let L = lam f0 f1 P x in let sp = span f P x in
+          let F : ℝ → ℝ → ℝ → ℝ = λ L m k. x + (l - L) / m + ε f * k / (# 2 * m) * ((l - L) / m * ((l - L) / m)) in
+          let G : ℝ → ℝ → ℝ → ℝ → ℝ → ℝ = λ R s L m k. R + s * (l - x) + k / (# 2 * m) * ((l - L) * (l - L)) in
+          let e₁ : F L λ' q₂x ≡ better f0 f1 P l x =
+                unfold better advance theta miss in (let e : x + (l - L) / λ' + eps f * q₂x / (# 2 * λ') * ((l - L) / λ' * ((l - L) / λ')) ≡ x + ((l - L) * λ' ⁻¹ + eps f * q₂x * λ' ⁻¹ / # 2 * ((l - L) * λ' ⁻¹ * ((l - L) * λ' ⁻¹))) = field_simp (in_field ℝ ⨾ n) (reify terms) found tt in e) in
+          let Rx' : reduced s₁ s₂ (e² f) x ≡ sp + S₀x * (x - L) = Rx ∙ ap₂ (λ (u v : ℝ). u + v * (x - Λ x)) Lx Sx ∙ ap (λ (v : ℝ). sp + S₀x * (x - v)) Λx in
+          let e₂ : G (sp + S₀x * (x - L)) S₀x L λ' S₁x ≡ reach f0 f1 P l x =
+                unfold reach in (let e : S₁x / (# 2 * λ') * ((l - L) * (l - L)) ≡ S₁x * λ' ⁻¹ / # 2 * ((l - L) * (l - L)) = field_simp (in_field ℝ ⨾ n) (reify terms) found tt in by_real e (reify reals) tt) in
+          (L₃.3.0 ∙ ap (λ (v : ℝ). F v m₁ m₃) Λx ∙ ap₂ (λ (u v : ℝ). F L u v) u₁ u₃ ∙ e₁,
+           L₃.3.1 ∙ ap₂ (λ (u v : ℝ). G u v (Λ x) m₁ m₂) Rx' Sx ∙ ap (λ (v : ℝ). G (sp + S₀x * (x - L)) S₀x v m₁ m₂) Λx ∙ ap₂ (λ (u v : ℝ). G (sp + S₀x * (x - L)) S₀x L u v) u₁ u₂ ∙ e₂)
+
+    βb : P.β * P.β ≡ b s₁ s₂
+    βb = beta_plain h₁ h₂
+
+    sine_l : Real.sin (sigma s₁ s₂ l) ≡ sine P l
+    sine_l = sine_plain h₁ h₂ ne l0 l2
+
+    -- the two numbers of the quartic equation
+    g_is : gee (opposite P) ≡ g f s₁ s₂
+    g_is =
+        let β = P.β in let n = ne_of_gt P.β0 in
+        let e : gee (opposite P) ≡ ∣ s₂ - - s₁ ∣ * (β ⁻¹ * β ⁻¹) = unfold gee opposite made in refl in
+        let e' : ∣ s₂ - - s₁ ∣ ≡ ∣ s₁ + s₂ ∣ = by_real tt (reify reals) tt in
+        let k : β ⁻¹ * β ⁻¹ ≡ (β * β) ⁻¹ = field_simp (in_field ℝ ⨾ n) (reify terms) found tt in
+        e ∙ ap₂ (λ (u v : ℝ). u * v) e' (k ∙ ap (λ (v : ℝ). v ⁻¹) βb) ∙ sym (div-eq-mul-inv _ _) ∙ (unfold g in refl)
+
+    ϖ_is : varpi f0 f1 (opposite P) ≡ ϖ f s₁ s₂
+    ϖ_is =
+        let e : varpi f0 f1 (opposite P) ≡ P.β * ∫⟨ 𝟘 ⋯ π ⟩ (λ u. red (ecc f) (𝟙 - (𝟙 - P.β * P.β) * (Real.sin u * Real.sin u)) * 𝟙) = unfold varpi Q₀ T₀ turns full opposite in refl in
+        let r : P.β ≡ √ (b s₁ s₂) = unfold made in refl in
+        let k : (u : ℝ) → red (ecc f) (𝟙 - (𝟙 - P.β * P.β) * (Real.sin u * Real.sin u)) * 𝟙 ≡ e² f / (𝟙 + √ (𝟙 - e² f * (b s₁ s₂ + (𝟙 - b s₁ s₂) * (Real.cos u * Real.cos u)))) = λ u.
+              let z : 𝟙 - (𝟙 - P.β * P.β) * (Real.sin u * Real.sin u) ≡ b s₁ s₂ + (𝟙 - b s₁ s₂) * (Real.cos u * Real.cos u) =
+                    ap (λ (v : ℝ). 𝟙 - (𝟙 - v) * (Real.sin u * Real.sin u)) βb ∙ by_real (ap (λ (v : ℝ). (𝟙 - b s₁ s₂) * v) (Real.sin-sq-add-cos-sq u)) (reify reals) tt in
+              by_real tt (reify reals) tt ∙ ap (red (ecc f)) z ∙ unfold red root in (sym (div-eq-mul-inv _ _)) in
+        e ∙ ap₂ (λ (u v : ℝ). u * v) r (ap (λ (F : ℝ → ℝ). ∫⟨ 𝟘 ⋯ π ⟩ F) (fun_ext k)) ∙ (unfold ϖ in refl)
+
+    varpi0 : ϖ f s₁ s₂ ≢ 𝟘
+    varpi0 = subst (λ (v : ℝ). v ≢ 𝟘) ϖ_is (ne_of_gt (varpi_pos f0 f1 (opposite P) (subst (λ (v : ℝ). v < 𝟙) (let e : P.β ≡ (opposite P).β = unfold opposite in refl in e) (beta_small P nP))))
+
+    -- the center in both notations
+    center_is : {c W : ℝ} → Centered f s₁ s₂ l c W → Center f0 f1 P l c W
+    center_is {c} {W} C =
+        let ss : Real.sin (sigma s₁ s₂ l) * Real.sin (sigma s₁ s₂ l) ≡ sine P l * sine P l = ap₂ (λ (u v : ℝ). u * v) sine_l sine_l in
+        let bb : P.β * P.β * (P.β * P.β) ≡ b s₁ s₂ * b s₁ s₂ = ap₂ (λ (u v : ℝ). u * v) βb βb in
+        or_elim C
+          (λ F. obtain F.1 λ q' k.
+            let away : Away P l = or_elim F.0 (λ u. or_inl u) (λ u. or_inr (by_real （ u ， ss ， bb ） (reify reals) tt)) in
+            let v : start f P l ≡ ε f * q s₁ s₂ l * (𝟙 + ε f * q') = unfold start in (ap₂ (λ (x y : ℝ). eps f * x * (𝟙 + eps f * y)) (sym (q_plain h₁ h₂ ne l0 l2)) (sym (q_unique l0 l2 k.0))) in
+            or_inl (away, k.1 ∙ ap (λ (x : ℝ). l + x) (sym v), k.2 ∙ ap (λ (x : ℝ). # 2 * x) (sym v)))
+          (λ N. obtain N.1 λ z k.
+            let next : Next P l = (N.0.0, by_real （ N.0.1 ， ss ， bb ） (reify reals) tt) in
+            let R = opposite P in let ϖ' = ϖ f s₁ s₂ in let g' = g f s₁ s₂ in let m = π - l in let i = ϖ' ⁻¹ in
+            let pp : 𝟙 - eps f * (P.β * P.β) ≡ 𝟙 - ε f * b s₁ s₂ = ap (λ (x : ℝ). 𝟙 - eps f * x) βb in
+            let p = 𝟙 - ε f * b s₁ s₂ in
+            let ii : ϖ' * i ≡ 𝟙 = mul-inv_cancel₀ varpi0 in
+            let x = m / ϖ' in let y = p * g' / ϖ' in
+            let ex : x * x * (ϖ' * ϖ') ≡ m * m = field_simp (in_field ℝ ⨾ varpi0) (reify terms) found tt in
+            let ey : y * y * (ϖ' * ϖ') ≡ p * p * (g' * g') = field_simp (in_field ℝ ⨾ varpi0) (reify terms) found tt in
+            let quartic : Quartic p ϖ' g' m z =
+                  by_real （ ap (λ (r : ℝ). ϖ' * ϖ' * r) k.1 ， ap (λ (r : ℝ). r * (z * z)) ex ， ap (λ (r : ℝ). r * (z * z)) ey ， ap (λ (r : ℝ). r * z) ey ， ey ） (reify reals) tt in
+            let quartic' : Quartic (𝟙 - eps f * (P.β * P.β)) (varpi f0 f1 R) (gee R) m z =
+                  subst (λ (r : ℝ). Quartic r (varpi f0 f1 R) (gee R) m z) (sym pp) (subst (λ (r : ℝ). Quartic p r (gee R) m z) (sym ϖ_is) (subst (λ (r : ℝ). Quartic p ϖ' r m z) (sym g_is) quartic)) in
+            let cc : center p m z ≡ m * z / (p * (𝟙 + z)) = unfold center in sym (div-eq-mul-inv _ _) in
+            let cc' : center (𝟙 - eps f * (P.β * P.β)) m z ≡ m * z / (p * (𝟙 + z)) = ap (λ (r : ℝ). center r m z) pp ∙ cc in
+            let c1 : c ≡ π - center (𝟙 - eps f * (P.β * P.β)) m z = k.2 ∙ ap (λ (r : ℝ). π - r) (sym cc') in
+            let h : π - c ≡ center (𝟙 - eps f * (P.β * P.β)) m z = by_real c1 (reify reals) tt in
+            let W1 : W ≡ rho R (center (𝟙 - eps f * (P.β * P.β)) m z) / # 4 =
+                  k.3 ∙ unfold rho in (ap₂ (λ (u v : ℝ). √ (u * u + v * v) / # 4) h (sym g_is)) in
+            or_inr (next, ∣ (z, (k.0, quartic', c1, W1)) ∣₁))
+
+    -- Theorem 35 (b): the last step from any place x with |x - ω*| ≤ 3.2 · 10⁻¹⁰ W
+    pub one_geodesic : {c W x ω s : ℝ} → Centered f s₁ s₂ l c W → ∣ x - ω₀ ∣ ≤ # 32 / # 100000000000 * W → Laststep f s₁ s₂ l x ω s
+        → ∣ lambda s₁ s₂ (e² f) ω - l ∣ < 𝟙 / # 1000000000000000000000000 × ∣ s - len s₁ s₂ (e² f) ω₀ ∣ < 𝟙 / # 1000000000000000000000000000000 * len s₁ s₂ (e² f) ω₀
+    one_geodesic {c} {W} {x} {ω} {s} C near L =
+        let C' = center_is C in let A = around f0 f1 P nP l0 l1 before yπ sol' C' in
+        let k = last_step f0 f1 P nP l0 l1 before yπ sol' C' near in
+        let rx = A.1 x (by_real （ near ， A.0 ） (reify reals) tt) in
+        let e = step_is rx.0 rx.1 L in
+        let n₁ : ∣ x - ω₀ ∣ ≤ W / # 1000 = by_real （ near ， A.0.0 ） (reify reals) tt in
+        let m = second_place f0 f1 P nP l0 l1 before yπ sol' C' n₁ in
+        let rb = A.1 (better f0 f1 P l x) (by_real （ m ， A.0 ） (reify reals) tt) in
+        let Λb : lambda s₁ s₂ (e² f) ω ≡ lam f0 f1 P (better f0 f1 P l x) = ap Λ e.0 ∙ lambda_plain h₁ h₂ ne rb.0 rb.1 f0 f1 in
+        let Ly : len s₁ s₂ (e² f) ω₀ ≡ span f P ω₀ = len_plain h₁ h₂ ne y0 y1 f0 f1 in
+        (by_real （ k.0 ， Λb ） (reify reals) tt, by_real （ k.1 ， e.1 ， Ly ） (reify reals) tt)
+
+    -- The new part (c): the last step from the center, and once more from the place that it gives
+    pub two_geodesics : {c W x ω s₀ s : ℝ} → Centered f s₁ s₂ l c W → Laststep f s₁ s₂ l c x s₀ → Laststep f s₁ s₂ l x ω s
+        → ∣ lambda s₁ s₂ (e² f) ω - l ∣ < 𝟙 / # 1000000000000000000 × ∣ s - len s₁ s₂ (e² f) ω₀ ∣ < 𝟙 / # 1000000000000000000000 * len s₁ s₂ (e² f) ω₀
+    two_geodesics {c} {W} {x} {ω} {s₀} {s} C L₁ L₂ =
+        let C' = center_is C in let A = around f0 f1 P nP l0 l1 before yπ sol' C' in
+        let rc = A.1 c (by_real A.0 (reify reals) tt) in
+        let e₁ = step_is rc.0 rc.1 L₁ in
+        let k = twice f0 f1 P nP l0 l1 before yπ sol' C' in
+        let n₁ : ∣ x - ω₀ ∣ ≤ W / # 1000 = by_real （ first_place f0 f1 P nP l0 l1 before yπ sol' C' ， e₁.0 ） (reify reals) tt in
+        let rx = A.1 x (by_real （ n₁ ， A.0 ） (reify reals) tt) in
+        let e₂ = step_is rx.0 rx.1 L₂ in
+        let m = second_place f0 f1 P nP l0 l1 before yπ sol' C' n₁ in
+        let rb = A.1 (better f0 f1 P l x) (by_real （ m ， A.0 ） (reify reals) tt) in
+        let Λb : lambda s₁ s₂ (e² f) ω ≡ lam f0 f1 P (better f0 f1 P l x) = ap Λ e₂.0 ∙ lambda_plain h₁ h₂ ne rb.0 rb.1 f0 f1 in
+        let Ly : len s₁ s₂ (e² f) ω₀ ≡ span f P ω₀ = len_plain h₁ h₂ ne y0 y1 f0 f1 in
+        let k' = subst (λ (v : ℝ). ∣ lam f0 f1 P (better f0 f1 P l v) - l ∣ < 𝟙 / # 1000000000000000000 × ∣ reach f0 f1 P l v - span f P ω₀ ∣ < 𝟙 / # 1000000000000000000000 * span f P ω₀) (sym e₁.0) k in
+        (by_real （ k'.0 ， Λb ） (reify reals) tt, by_real （ k'.1 ， e₂.1 ， Ly ） (reify reals) tt)
+
+    -- The four samples: t_j = cos χ_j / 128 with χ_j = (2 j - 1) π / 8, and F(t) = l - λ(c + W t)
+    abbrev pub χ : ℝ → ℝ
+    χ j = (# 2 * j - 𝟙) * π / # 8
+
+    abbrev pub node : ℝ → ℝ
+    node j = Real.cos ((# 2 * j - 𝟙) * π / # 8) / # 128
+
+    abbrev pub missing : ℝ → ℝ → ℝ → ℝ
+    missing c W j = l - lambda s₁ s₂ (e² f) (c + W * (Real.cos ((# 2 * j - 𝟙) * π / # 8) / # 128))
+
+    abbrev pub denominator : ℝ → ℝ → ℝ
+    denominator c W = - (Real.sin (χ 𝟙) / missing c W 𝟙) + Real.sin (χ (# 2)) / missing c W (# 2) - Real.sin (χ (# 3)) / missing c W (# 3) + Real.sin (χ (# 4)) / missing c W (# 4)
+
+    abbrev pub numerator : ℝ → ℝ → ℝ
+    numerator c W = - (Real.sin (χ 𝟙) / missing c W 𝟙 * node 𝟙) + Real.sin (χ (# 2)) / missing c W (# 2) * node (# 2) - Real.sin (χ (# 3)) / missing c W (# 3) * node (# 3) + Real.sin (χ (# 4)) / missing c W (# 4) * node (# 4)
+
+    -- cos (π/8) and sin (π/8)
+    k₈ : ℝ
+    k₈ = Real.cos (π / # 8)
+
+    s₈ : ℝ
+    s₈ = Real.sin (π / # 8)
+
+    χ₁ : Real.cos (χ 𝟙) ≡ k₈ × Real.sin (χ 𝟙) ≡ s₈
+    unfolding k₈ s₈
+    χ₁ = let e : χ 𝟙 ≡ π / # 8 = by_real tt (reify reals) tt in (ap Real.cos e, ap Real.sin e)
+
+    χ₂ : Real.cos (χ (# 2)) ≡ s₈ × Real.sin (χ (# 2)) ≡ k₈
+    unfolding k₈ s₈
+    χ₂ = let e : χ (# 2) ≡ π / # 2 - π / # 8 = by_real tt (reify reals) tt in (ap Real.cos e ∙ Real.cos-pi-div-two-sub _, ap Real.sin e ∙ Real.sin-pi-div-two-sub _)
+
+    χ₃ : Real.cos (χ (# 3)) ≡ - s₈ × Real.sin (χ (# 3)) ≡ k₈
+    unfolding k₈ s₈
+    χ₃ = let e : χ (# 3) ≡ π / # 8 + π / # 2 = by_real tt (reify reals) tt in (ap Real.cos e ∙ Real.cos-add-pi-div-two _, ap Real.sin e ∙ Real.sin-add-pi-div-two _)
+
+    χ₄ : Real.cos (χ (# 4)) ≡ - k₈ × Real.sin (χ (# 4)) ≡ s₈
+    unfolding k₈ s₈
+    χ₄ = let e : χ (# 4) ≡ π - π / # 8 = by_real tt (reify reals) tt in (ap Real.cos e ∙ Real.cos-pi-sub _, ap Real.sin e ∙ Real.sin-pi-sub _)
+
+    -- the facts on cos (π/8) and sin (π/8) that the proof uses
+    eighth : (𝟘 < s₈ × s₈ < k₈) × (k₈ * k₈ + s₈ * s₈ ≡ 𝟙 × # 8 * (k₈ * s₈ * (k₈ * s₈)) ≡ 𝟙)
+    unfolding k₈ s₈
+    eighth =
+        let x = π / # 8 in let p0 = Real.pi-pos in
+        let s0 : 𝟘 < Real.sin x = Real.sin-pos_of_pos_of_lt-pi (by_real p0 (reify reals) tt) (by_real p0 (reify reals) tt) in
+        let c0 : 𝟘 < Real.cos x = Real.cos-pos_of_mem-Ioo (Set.mem-Ioo.1 (by_real p0 (reify reals) tt, by_real p0 (reify reals) tt)) in
+        let one : Real.cos x * Real.cos x + Real.sin x * Real.sin x ≡ 𝟙 = by_real (Real.sin-sq-add-cos-sq x) (reify reals) tt in
+        let two : # 2 * x ≡ π / # 4 = by_real tt (reify reals) tt in
+        let d : # 2 * Real.sin x * Real.cos x ≡ √ (# 2) / # 2 = sym (Real.sin-two-mul x) ∙ ap Real.sin two ∙ Real.sin-pi-div-four in
+        let e : # 2 * (Real.cos x * Real.cos x) - 𝟙 ≡ √ (# 2) / # 2 = by_real tt (reify reals) tt ∙ sym (Real.cos-two-mul x) ∙ ap Real.cos two ∙ Real.cos-pi-div-four in
+        let ζ : ℝ = # 2 in
+        let r : √ ζ * √ ζ ≡ ζ = Real.mul_self_sqrt (by_real tt (reify reals) tt) in
+        let r0 : 𝟘 < √ ζ = Real.sqrt-pos.1 (by_real tt (reify reals) tt) in
+        let q : # 8 * (Real.cos x * Real.sin x * (Real.cos x * Real.sin x)) ≡ 𝟙 = by_real （ ap₂ (λ (u v : ℝ). u * v) d d ， r ） (reify reals) tt in
+        let lt : Real.sin x < Real.cos x =
+              or_elim (lt-or-ge (Real.sin x) (Real.cos x)) (λ l. l) λ l. by_real （ e ， one ， r0 ， square_le (le_of_lt c0) l ） (reify reals) tt in
+        ((s0, lt), (one, q))
+
+    -- Theorem 35 (a): the place from four samples. None of the four samples may be the solution itself.
+    pub four_places : {c W : ℝ} → Centered f s₁ s₂ l c W → missing c W 𝟙 ≢ 𝟘 → missing c W (# 2) ≢ 𝟘 → missing c W (# 3) ≢ 𝟘 → missing c W (# 4) ≢ 𝟘
+        → ∣ c + W * (numerator c W / denominator c W) - ω₀ ∣ < # 31 / # 100000000000 * W × denominator c W ≢ 𝟘
+    four_places {c} {W} C m₁ m₂ m₃ m₄ =
+        let C' = center_is C in let A = around f0 f1 P nP l0 l1 before yπ sol' C' in let W0 = A.0.0 in
+        let E = eighth in
+        let F : ℝ → ℝ = λ t. l - lam f0 f1 P (c + W * t) in
+        let k1 : k₈ ≤ 𝟙 = root_le k₈ 𝟙 (by_real tt (reify reals) tt) (by_real （ E.1.0 ， E.0.0 ✕ E.0.0 ） (reify reals) tt) in
+        -- a sample as a value of F
+        let val : (j t : ℝ) → Real.cos (χ j) / # 128 ≡ t → - (𝟙 / # 128) ≤ t × t ≤ 𝟙 / # 128 → missing c W j ≡ F t = λ j t e h.
+              let u : ∣ c + W * t - c ∣ ≤ W / # 50 = by_real （ le_of_lt W0 ✕ (let q : 𝟘 ≤ 𝟙 / # 128 - t = by_real h.1 (reify reals) tt in q) ， le_of_lt W0 ✕ (let q : 𝟘 ≤ 𝟙 / # 128 + t = by_real h.0 (reify reals) tt in q) ， W0 ） (reify reals) tt in
+              let r = A.1 (c + W * t) u in
+              ap (λ (x : ℝ). l - Λ (c + W * x)) e ∙ ap (λ (x : ℝ). l - x) (lambda_plain h₁ h₂ ne r.0 r.1 f0 f1) in
+        let i₁ : - (𝟙 / # 128) ≤ k₈ / # 128 × k₈ / # 128 ≤ 𝟙 / # 128 = (by_real （ E.0 ， k1 ） (reify reals) tt, by_real k1 (reify reals) tt) in
+        let i₂ : - (𝟙 / # 128) ≤ s₈ / # 128 × s₈ / # 128 ≤ 𝟙 / # 128 = (by_real E.0 (reify reals) tt, by_real （ E.0 ， k1 ） (reify reals) tt) in
+        let i₃ : - (𝟙 / # 128) ≤ - (s₈ / # 128) × - (s₈ / # 128) ≤ 𝟙 / # 128 = (by_real i₂ (reify reals) tt, by_real i₂ (reify reals) tt) in
+        let i₄ : - (𝟙 / # 128) ≤ - (k₈ / # 128) × - (k₈ / # 128) ≤ 𝟙 / # 128 = (by_real i₁ (reify reals) tt, by_real i₁ (reify reals) tt) in
+        let t₁ : Real.cos (χ 𝟙) / # 128 ≡ k₈ / # 128 = ap (λ (x : ℝ). x / # 128) χ₁.0 in let t₂ : Real.cos (χ (# 2)) / # 128 ≡ s₈ / # 128 = ap (λ (x : ℝ). x / # 128) χ₂.0 in
+        let t₃ : Real.cos (χ (# 3)) / # 128 ≡ - (s₈ / # 128) = ap (λ (x : ℝ). x / # 128) χ₃.0 ∙ by_real tt (reify reals) tt in let t₄ : Real.cos (χ (# 4)) / # 128 ≡ - (k₈ / # 128) = ap (λ (x : ℝ). x / # 128) χ₄.0 ∙ by_real tt (reify reals) tt in
+        let v₁ = val 𝟙 _ t₁ i₁ in let v₂ = val (# 2) _ t₂ i₂ in let v₃ = val (# 3) _ t₃ i₃ in let v₄ = val (# 4) _ t₄ i₄ in
+        let K = from_four f0 f1 P nP l0 l1 before yπ sol' C' E.0.0 E.0.1 E.1.0 E.1.1 (λ e. m₁ (v₁ ∙ e)) (λ e. m₂ (v₂ ∙ e)) (λ e. m₃ (v₃ ∙ e)) (λ e. m₄ (v₄ ∙ e)) in
+        -- one term of the two sums
+        let term : (j σ t : ℝ) → Real.sin (χ j) ≡ σ → missing c W j ≡ F t → Real.sin (χ j) / missing c W j ≡ σ * (F t) ⁻¹ = λ j σ t a b. ap₂ (λ (x y : ℝ). x / y) a b ∙ div-eq-mul-inv _ _ in
+        let d₁ = term 𝟙 _ _ χ₁.1 v₁ in let d₂ = term (# 2) _ _ χ₂.1 v₂ in let d₃ = term (# 3) _ _ χ₃.1 v₃ in let d₄ = term (# 4) _ _ χ₄.1 v₄ in
+        let D : denominator c W ≡ below k₈ s₈ F = by_real （ d₁ ， d₂ ， d₃ ， d₄ ） (reify reals) tt in
+        let mul : (a a' x x' : ℝ) → a ≡ a' → x ≡ x' → a * x ≡ a' * x' = λ a a' x x' p r. ap₂ (λ (u v : ℝ). u * v) p r in
+        let N : numerator c W ≡ above k₈ s₈ F = by_real （ mul _ _ _ _ d₁ t₁ ， mul _ _ _ _ d₂ t₂ ， mul _ _ _ _ d₃ t₃ ， mul _ _ _ _ d₄ t₄ ） (reify reals) tt in
+        let Q : numerator c W / denominator c W ≡ above k₈ s₈ F * (below k₈ s₈ F) ⁻¹ = ap₂ (λ (u v : ℝ). u / v) N D ∙ div-eq-mul-inv _ _ in
+        (by_real （ K.0 ， ap (λ (r : ℝ). W * r) Q ， W0 ） (reify reals) tt, λ e. K.1 (sym D ∙ e))
+
+  -- Theorem 34 (a): λ(ω) increases from 0 to π for 0 ≤ ω ≤ π, and takes every value between them.
+  at_zero : lambda s₁ s₂ (e² f) 𝟘 ≡ 𝟘
+  unfolding lambda S
+  at_zero =
+      let I = ∫⟨ 𝟘 ⋯ sigma s₁ s₂ 𝟘 ⟩ (λ u. e² f / (𝟙 + w s₁ s₂ (e² f) 𝟘 u)) in let d = Real.sin (sigma s₁ s₂ 𝟘) in
+      let z : b s₁ s₂ * Real.sin 𝟘 / d ≡ 𝟘 = div-eq-mul-inv _ _ ∙ by_real (ap (λ (r : ℝ). b s₁ s₂ * r * d ⁻¹) Real.sin-zero) (reify reals) tt in
+      by_real (ap (λ (r : ℝ). r * I) z) (reify reals) tt
+
+  half_turn : π < # 2 * π
+  half_turn = by_real Real.pi-pos (reify reals) tt
+
+  at_half : lambda s₁ s₂ (e² f) π ≡ π
+  at_half = lambda_plain h₁ h₂ ne Real.pi-pos half_turn f0 f1 ∙ at_pi f0 f1 P nP
+
+  increases : (x z : ℝ) → 𝟘 ≤ x → x < z → z ≤ π → lambda s₁ s₂ (e² f) x < lambda s₁ s₂ (e² f) z
+  increases x z x0 l z1 =
+      let z0 : 𝟘 < z = by_real （ x0 ， l ） (reify reals) tt in let z2 : z < # 2 * π = by_real （ z1 ， Real.pi-pos ） (reify reals) tt in
+      let ez = lambda_plain h₁ h₂ ne z0 z2 f0 f1 in
+      or_elim (lt-or-ge 𝟘 x)
+        (λ p. let x2 : x < # 2 * π = by_real （ l ， z2 ） (reify reals) tt in
+          by_real （ gain f0 f1 P nP x z p l z2 ， l ， ez ， lambda_plain h₁ h₂ ne p x2 f0 f1 ） (reify reals) tt)
+        (λ p. let e : x ≡ 𝟘 = le_antisymm p x0 in
+          let v : 𝟘 < lam f0 f1 P z = or_elim (lt-or-ge z π)
+                (λ q. by_real （ lam_bottom f0 f1 P z0 q ， z0 ） (reify reals) tt)
+                (λ q. let e' : z ≡ π = le_antisymm z1 q in by_real （ ap (lam f0 f1 P) e' ， at_pi f0 f1 P nP ， Real.pi-pos ） (reify reals) tt) in
+          by_real （ ap Λ e ， at_zero ， ez ， v ） (reify reals) tt)
+
+  pub longitude_increases : (lambda s₁ s₂ (e² f) 𝟘 ≡ 𝟘 × lambda s₁ s₂ (e² f) π ≡ π)
+      × ((x z : ℝ) → 𝟘 ≤ x → x < z → z ≤ π → lambda s₁ s₂ (e² f) x < lambda s₁ s₂ (e² f) z)
+      × ((l : ℝ) → 𝟘 < l → l < π → ∃ λ (ω : ℝ). (𝟘 < ω × ω < π) × lambda s₁ s₂ (e² f) ω ≡ l)
+  longitude_increases =
+      ((at_zero, at_half), increases, λ l l0 l1. obtain (solution f0 f1 P nP l0 l1) λ y k.
+        let y0 : 𝟘 < y = by_real （ l0 ， k.0.0 ） (reify reals) tt in
+        ∣ (y, ((y0, k.0.1), lambda_plain h₁ h₂ ne y0 (by_real （ k.0.1 ， Real.pi-pos ） (reify reals) tt) f0 f1 ∙ k.1)) ∣₁)
+
+  -- The geodesic with the azimuth α₀ at the equator between the arcs σ₁ and σ₂. If its longitude difference is λ(ω), then ω gives its azimuth and its length.
+  pub real_geodesic : {α₀ σ₁ σ₂ : ℝ} → 𝟘 < Real.sin α₀ → σ₁ < σ₂ → σ₂ - σ₁ < π → s₁ ≡ Real.cos α₀ * Real.sin σ₁ → s₂ ≡ Real.cos α₀ * Real.sin σ₂
+      → {ω : ℝ} → 𝟘 < ω → ω < π → lambda s₁ s₂ (e² f) ω ≡ lon (e² f) α₀ σ₂ - lon (e² f) α₀ σ₁
+      → S s₁ s₂ ω ≡ Real.sin α₀ × ((a : ℝ) → a * len s₁ s₂ (e² f) ω ≡ arc_length a (e² f) α₀ σ₁ σ₂)
+  real_geodesic {α₀} {σ₁} {σ₂} hs l h p₁ p₂ {ω} a c e =
+      let ps : P.s ≡ Real.cos α₀ * Real.sin σ₁ = unfold made in p₁ in let pt : P.t ≡ Real.cos α₀ * Real.sin σ₂ = unfold made in p₂ in
+      let v = omega hs l h P ps pt in let v0 = omega_pos hs l h P ps pt in let v1 = omega_top hs l h P ps pt in
+      let c2 : ω < # 2 * π = by_real （ c ， Real.pi-pos ） (reify reals) tt in let v2 : v < # 2 * π = by_real （ v1 ， Real.pi-pos ） (reify reals) tt in
+      let same : ω ≡ v = same_place f0 f1 P nP v ω v0 v2 a c2 (sym (lambda_plain h₁ h₂ ne a c2 f0 f1) ∙ e ∙ sym (lam_pair hs l h P ps pt f0 f1)) in
+      (S_plain h₁ h₂ ne a c2 ∙ ap (S₀ P) same ∙ S_pair hs l h P ps pt,
+       λ r. ap (λ (x : ℝ). r * x) (len_plain h₁ h₂ ne a c2 f0 f1 ∙ ap (span f P) same) ∙ span_pair hs l h P ps pt f0 f1 r)
+
+  -- The numbers in these theorems exist. First the positive root of the quartic equation:
+  root_exists : (x y : ℝ) → y ≢ 𝟘 → ∃ λ (z : ℝ). 𝟘 < z × z * z * z * z + # 2 * (z * z * z) + (𝟙 - x * x - y * y) * (z * z) - # 2 * (y * y) * z - y * y ≡ 𝟘
+  root_exists x y n =
+      let p : ℝ → ℝ = λ z. z * z * z * z + # 2 * (z * z * z) + (𝟙 - x * x - y * y) * (z * z) - # 2 * (y * y) * z - y * y in
+      let X : 𝟘 ≤ x * x = by_real tt (reify reals) tt in let Y : 𝟘 ≤ y * y = by_real tt (reify reals) tt in
+      let Y0 : 𝟘 < y * y = by_real n (reify reals) tt in
+      let m = 𝟙 + x * x + y * y in let m1 : 𝟙 ≤ m = by_real （ X ， Y ） (reify reals) tt in let m0 : 𝟘 ≤ m = by_real m1 (reify reals) tt in
+      let mm : m ≤ m * m = by_real ((let q : 𝟘 ≤ m - 𝟙 = by_real m1 (reify reals) tt in q) ✕ m0) (reify reals) tt in
+      let a1 : 𝟘 ≤ (m * m - (x * x + y * y)) * (m * m) = mul_nonneg (by_real mm (reify reals) tt) (mul_nonneg m0 m0) in
+      let a2 : 𝟘 ≤ (m * m - y * y) * m = mul_nonneg (by_real （ mm ， X ） (reify reals) tt) m0 in
+      let hi : 𝟘 ≤ p m = by_real （ a1 ， a2 ， mm ， X ， Y ） (reify reals) tt in
+      let lo : p 𝟘 ≤ 𝟘 = by_real Y (reify reals) tt in
+      let i₀ : Continuous (λ (z : ℝ). z) = search continuity in let i₂ : Continuous (λ (z : ℝ). z * z) = Continuous.mul i₀ i₀ in let i₃ : Continuous (λ (z : ℝ). z * z * z) = Continuous.mul i₂ i₀ in
+      let cp : Continuous p = Continuous.sub (Continuous.sub (Continuous.add (Continuous.add (Continuous.mul i₃ i₀) (Continuous.const-mul i₃ (# 2))) (Continuous.const-mul i₂ (𝟙 - x * x - y * y))) (Continuous.const-mul i₀ (# 2 * (y * y)))) Continuous.const in
+      let c : ContinuousOn p (Set.Icc 𝟘 m) = ContinuousOn.fold λ z k. ContinuousAt.continuous_within_at (Continuous.continuous_at cp) in
+      obtain ((Set.mem-image _ _ _).0 (out_subset (intermediate_value-Icc m0 c) 𝟘 (Set.mem-Icc.1 (lo, hi)))) λ z hz.
+        let i = Set.mem-Icc.0 hz.0 in
+        let nz : z ≢ 𝟘 = λ e. by_real （ sym hz.1 ， ap p e ， Y0 ） (reify reals) tt in
+        ∣ (z, (by_real （ i.0 ， nz ） (reify reals) tt, hz.1)) ∣₁
+
+  q_rate : {x : ℝ} → 𝟘 < x → x < # 2 * π → HasDerivAt (q s₁ s₂) (q₁ P x) x
+  q_rate a c = congr_open a c (d_q₀ P (inside₂ P nP a c)) λ y l r. q_plain h₁ h₂ ne l r
+
+  pub center_exists : {l : ℝ} → 𝟘 < l → l < π → ∃ λ (c : ℝ). ∃ λ (W : ℝ). Centered f s₁ s₂ l c W
+  center_exists {l} l0 l1 =
+      let l2 : l < # 2 * π = by_real （ l1 ， Real.pi-pos ） (reify reals) tt in
+      let far : (l ≤ π / # 2 ∨₁ b s₁ s₂ * b s₁ s₂ ≤ # 8 * (Real.sin (sigma s₁ s₂ l) * Real.sin (sigma s₁ s₂ l))) → ∃ λ (c : ℝ). ∃ λ (W : ℝ). Centered f s₁ s₂ l c W = λ u.
+            ∣ (_, ∣ (_, or_inl (u, ∣ (q₁ P l, (q_rate l0 l2, refl, refl)) ∣₁)) ∣₁) ∣₁ in
+      or_elim (lt-or-ge (π / # 2) l)
+        (λ u. or_elim (lt-or-ge (# 8 * (Real.sin (sigma s₁ s₂ l) * Real.sin (sigma s₁ s₂ l))) (b s₁ s₂ * b s₁ s₂))
+          (λ v. obtain (longitude_increases.2 l l0 l1) λ ω₀ k.
+            let ww : ϖ f s₁ s₂ ≢ 𝟘 = varpi0 l0 l1 k.0.0 k.0.1 k.1 in
+            let r = 𝟙 - ε f * b s₁ s₂ in
+            let b1 : b s₁ s₂ ≤ 𝟙 = by_real （ beta_plain h₁ h₂ ， product_top P ， abs_nonneg (P.s * P.t) ） (reify reals) tt in
+            let r0 : 𝟘 < r = by_real （ le_of_lt (eps_pos f0 f1) ✕ (let q : 𝟘 ≤ 𝟙 - b s₁ s₂ = by_real b1 (reify reals) tt in q) ， f0 ， f1 ， le_of_lt f0 ✕ le_of_lt f0 ） (reify reals) tt in
+            let g0 : 𝟘 < g f s₁ s₂ = unfold g in div-pos (abs-pos.1 ne) (b_pos h₁ h₂) in
+            let yn : r * g f s₁ s₂ / ϖ f s₁ s₂ ≢ 𝟘 = div-ne-zero (ne_of_gt (mul-pos r0 g0)) ww in
+            obtain (root_exists ((π - l) / ϖ f s₁ s₂) (r * g f s₁ s₂ / ϖ f s₁ s₂) yn) λ z h.
+            ∣ (_, ∣ (_, or_inr ((u, v), ∣ (z, (h.0, h.1, refl, refl)) ∣₁)) ∣₁) ∣₁)
+          (λ v. far (or_inr v)))
+        (λ u. far (or_inl u))
+
+  pub step_exists : (l : ℝ) → {x : ℝ} → 𝟘 < x → x < # 2 * π → ∃ λ (ω : ℝ). ∃ λ (s : ℝ). Laststep f s₁ s₂ l x ω s
+  step_exists l {x} a c =
+      let o = inside₂ P nP a c in
+      let dΛ : HasDerivAt Λ (slo f0 f1 P x) x = congr_open a c (d_lam f0 f1 P nP a c) λ y m r. lambda_plain h₁ h₂ ne m r f0 f1 in
+      let dS : HasDerivAt (S s₁ s₂) (S₁ P x) x = congr_open a c (d_S₀ P o) λ y m r. S_plain h₁ h₂ ne m r in
+      ∣ (_, ∣ (_, ∣ (slo f0 f1 P x, ∣ (S₁ P x, ∣ (q₂ P x, (dΛ, dS, ∣ (q₁ P, ((λ v m r. q_rate m r), d_q₁ P o)) ∣₁, (refl, refl))) ∣₁) ∣₁) ∣₁) ∣₁) ∣₁

@@ -1,5 +1,8 @@
 """Pure-Python and vectorized NumPy Karney (2013) order-6 geodesic solver (zero `pyproj`).
 
+The inverse problem for `0 < f <= 1/290`, WGS84 included, is solved without iteration by
+`dromic._inverse_samples`. Karney's method remains for all other flattenings.
+
 Upstream provenance and license:
 - Ported from GeographicLib v2.4 `src/Geodesic.cpp` / `src/geodesic.c` / `src/PolygonArea.cpp`
   (MIT License, Copyright (c) 2008-2024 Charles Karney) and `dromic-core` Rust kernels.
@@ -32,6 +35,19 @@ import numpy as np
 from numpy.typing import NDArray
 
 from dromic._constants import WGS84_A, WGS84_F
+from dromic._inverse_samples import (
+    AZIMUTH_SLOPES,
+    FLOAT,
+    LENGTH_SLOPES,
+    InverseSeries,
+    Wanted,
+    azimuth_slopes,
+    inverse_series,
+    length_slopes,
+    point,
+    solve_arrays,
+    solve_scalar,
+)
 from dromic._math import (
     _as_float64_masked_safe,
     _rem360_ieee_noerr,
@@ -90,6 +106,7 @@ _TILE: int = 16_384
 _MIN_THREAD_WORK_ITEMS: int = 16_384
 _PDIST_STREAM_THRESHOLD: int = 256
 _MAX_VEC_NEWTON_IT: int = 10
+_MIN_VECTOR_EDGES: int = 32
 
 # ---------------------------------------------------------------------------
 # Karney (2013) order-6 exact rational polynomial tables (matching dromic-core)
@@ -239,6 +256,8 @@ class GeodesicEllipsoidParams(NamedTuple):
     a3x: tuple[float, float, float, float, float, float]
     c3x: tuple[float, ...]
     c4x: tuple[float, ...]
+    inverse: InverseSeries | None = None
+    """Constants of the inverse problem without iteration, for `0 < f <= 1/290`."""
 
 
 @lru_cache(maxsize=64)
@@ -291,6 +310,7 @@ def make_geodesic_ellipsoid_params(a: float, f: float) -> GeodesicEllipsoidParam
         a3x=a3x,
         c3x=c3x,
         c4x=c4x,
+        inverse=None if is_sphere else inverse_series(a_f, f_f),
     )
 
 
@@ -934,6 +954,47 @@ def _gen_inverse_sphere_scalar(
     return _GenInverseResult(s12, azi1, azi2, big_s12, salp1, calp1, a12, m12, big_m12, big_m21)
 
 
+def _gen_inverse_samples(
+    ell: GeodesicEllipsoidParams,
+    lat1: float,
+    lon1: float,
+    lat2: float,
+    lon2: float,
+    outmask: int,
+) -> _GenInverseResult | None:
+    """The solution without iteration for `ell.inverse` and valid coordinates.
+
+    Coincident points and points at opposite poles have none. Karney's method has closed forms for
+    them.
+    """
+    area = (outmask & OUT_AREA) != 0
+    wanted = Wanted(
+        azimuths=(outmask & OUT_AZIMUTH) != 0,
+        scales=(outmask & (OUT_REDUCEDLENGTH | OUT_GEODESICSCALE)) != 0,
+        area=area,
+    )
+    x = solve_scalar(lat1, lon1, lat2, lon2, ell, wanted)
+    if x is None:
+        return None
+    big_s12 = 0.0
+    if x.known:
+        big_s12 = x.big_s12
+    elif area:
+        # Karney's closed form for meridians over a pole
+        plain = ell._replace(inverse=None)
+        big_s12 = _gen_inverse_scalar(plain, lat1, lon1, lat2, lon2, OUT_AREA).big_s12
+    azi1 = azi2 = salp1 = calp1 = 0.0
+    if x.ends is not None:
+        azi1 = x.azi1 - 360.0 if x.azi1 > 180.0 else x.azi1
+        azi2 = x.azi2 - 360.0 if x.azi2 > 180.0 else x.azi2
+        salp1, calp1 = _norm2(*x.ends)
+    if not wanted.scales:
+        return _GenInverseResult(x.s12, azi1, azi2, big_s12, salp1, calp1)
+    return _GenInverseResult(
+        x.s12, azi1, azi2, big_s12, salp1, calp1, x.a12, x.m12, x.big_m12, x.big_m21
+    )
+
+
 def _gen_inverse_scalar(
     ell: GeodesicEllipsoidParams,
     lat1: float,
@@ -948,6 +1009,10 @@ def _gen_inverse_scalar(
         return _GEN_INV_NAN
     if ell.is_sphere:
         return _gen_inverse_sphere_scalar(ell, lat1, lon1, lat2, lon2, outmask)
+    if ell.inverse is not None:
+        known = _gen_inverse_samples(ell, lat1, lon1, lat2, lon2, outmask)
+        if known is not None:
+            return known
 
     lon12_raw, lon12s_raw = _ang_diff_geod(lon1, lon2)
     lonsign = -1.0 if _copysign(1.0, lon12_raw) < 0.0 else 1.0
@@ -1650,6 +1715,20 @@ def pack_geodesic_line_numpy(
     return _pack_geodesic_line_from_sincos(la1, lo1, az_c, salp1, calp1, ell)
 
 
+def pack_geodesic_line_from_sincos_numpy(
+    lat1: float,
+    lon1: float,
+    salp1: float,
+    calp1: float,
+    *,
+    ell: GeodesicEllipsoidParams = WGS84_GEOD_PARAMS,
+) -> FloatArray:
+    """Pack a geodesic line from a start and sine and cosine of the azimuth there."""
+    sa, ca = _norm2(float(salp1), float(calp1))
+    az1 = _azi_to_dromic(_atan2dx(sa, ca))
+    return _pack_geodesic_line_from_sincos(float(lat1), float(lon1), az1, sa, ca, ell)
+
+
 def pack_geodesic_line_from_inverse_numpy(
     lat1: float,
     lon1: float,
@@ -2304,6 +2383,28 @@ def geodesic_line_sample_uniform_numpy(
 # ---------------------------------------------------------------------------
 
 
+class _Course(NamedTuple):
+    """What a direct problem finds out about the geodesic, for the slopes of its results.
+
+    All angles come as sine and cosine.
+    """
+
+    valid: Any
+    azi1: tuple[Any, Any]
+    azi0: tuple[Any, Any]
+    """The azimuth at the equator."""
+    beta1: tuple[Any, Any]
+    beta2: tuple[Any, Any]
+    """Reduced latitudes."""
+    k2: Any
+    eps: Any
+    sigma1: tuple[Any, Any]
+    sigma2: tuple[Any, Any]
+    """Arcs from the equator."""
+    sigma12: Any
+    turn12: tuple[Any, Any]
+
+
 def _direct_tile(
     la1_in: FloatArray,
     lo1_in: FloatArray,
@@ -2313,7 +2414,7 @@ def _direct_tile(
     o_lat: FloatArray,
     o_lon: FloatArray,
     o_azi: FloatArray,
-) -> None:
+) -> _Course:
     """Branchless vectorized Karney (2013) direct geodesic tile."""
     valid = (
         (np.abs(la1_in) <= 90.0) & np.isfinite(lo1_in) & np.isfinite(az1_in) & np.isfinite(s12_in)
@@ -2350,6 +2451,8 @@ def _direct_tile(
     somg1 = somg1 / r_omg
     comg1 = comg1 / r_omg
 
+    k2: Any = 0.0
+    eps: Any = 0.0
     if ell.is_sphere:
         sig12 = s12 / ell.a
         ssig12 = np.sin(sig12)
@@ -2440,6 +2543,95 @@ def _direct_tile(
     np.copyto(o_lat, lat2)
     np.copyto(o_lon, lon2)
     np.copyto(o_azi, azi2)
+    return _Course(
+        valid,
+        (salp1, calp1),
+        (salp0, calp0),
+        (sbet1, cbet1),
+        (sbet2, cbet2),
+        k2,
+        eps,
+        (ssig1, csig1),
+        (ssig2, csig2),
+        sig12,
+        (ssig12, csig12),
+    )
+
+
+_AT_POLE: float = 1e-15
+"""Cosines of the reduced latitude up to which a point is a pole."""
+
+
+class _Spread(NamedTuple):
+    """How neighboring geodesics spread from the start to the end."""
+
+    length: Any
+    """Reduced length over the polar semi-axis."""
+    scale12: Any
+    scale21: Any
+    turn: Any
+    """The curvature that turns the azimuth."""
+
+
+def _spread(way: _Course, ell: GeodesicEllipsoidParams) -> _Spread:
+    (s1, c1), (s2, c2), (sin, cos) = way.sigma1, way.sigma2, way.turn12
+    if ell.is_sphere:
+        return _Spread(sin, cos, cos, sin)
+    a1, a2 = _a1m1f_vec(way.eps), _a2m1f_vec(way.eps)
+    pairs = zip(_c1f_vec(way.eps), _c2f_vec(way.eps), strict=True)
+    waves = [(1.0 + a1) * first - (1.0 + a2) * second for first, second in pairs]
+    j = _sin_cos_series_sin6_vec(s2, c2, *waves) - _sin_cos_series_sin6_vec(s1, c1, *waves)
+    j += (a1 - a2) * way.sigma12
+    dn1, dn2 = np.sqrt(1.0 + way.k2 * s1 * s1), np.sqrt(1.0 + way.k2 * s2 * s2)
+    rise = way.k2 * sin * (s1 * c2 + c1 * s2) / (dn1 + dn2)
+    return _Spread(
+        dn1 * sin + rise * c1 * s2 - c1 * c2 * j,
+        cos + s1 * (rise * s2 - c2 * j) / dn1,
+        cos - s2 * (rise * s1 - c1 * j) / dn2,
+        (dn1 * sin - rise * c2 * s1 - s1 * s2 * j) / (dn1 * dn2),
+    )
+
+
+def _direct_slopes(way: _Course, ell: GeodesicEllipsoidParams) -> list[FloatArray]:
+    """Slopes of the latitude, the longitude, and the azimuth at the end of a geodesic.
+
+    Each of them has slopes for the latitude and the azimuth at the start, both per degree, and for
+    the length, in degrees per meter (`docs/derivation.md`, Section 5.6).
+    """
+    (sbet1, _), (sbet2, cbet2) = way.beta1, way.beta2
+    c2 = way.sigma2[1]
+    length, scale12, scale21, turn = _spread(way, ell)
+
+    # Radii of curvature of the meridian over a (1 - f)^2
+    radius1 = (1.0 + ell.ep2 * sbet1 * sbet1) ** 1.5
+    w2 = np.sqrt(1.0 + ell.ep2 * sbet2 * sbet2)
+    radius2 = w2 * w2 * w2
+    salp1, calp1 = way.azi1
+    salp2, calp2 = way.azi0[0] / cbet2, way.azi0[1] * c2 / cbet2
+    # Motion of the end along and across the geodesic when the start moves to the north
+    north = calp1 * calp2 + salp1 * scale12 * salp2
+    east = calp1 * salp2 - salp1 * scale12 * calp2
+    f1, per_meter = ell.f1, _RAD2DEG / ell.a
+    lats = [
+        radius1 * north / radius2,
+        -length * salp2 / (f1 * radius2),
+        calp2 / radius2 * (per_meter / (f1 * f1)),
+    ]
+    lons = [
+        f1 * f1 * radius1 * east / cbet2,
+        f1 * length * calp2 / cbet2,
+        salp2 / cbet2 * per_meter,
+    ]
+    # The azimuth turns against the meridians, and with them
+    sin_phi2 = sbet2 / (f1 * w2)
+    azis = [
+        f1 * radius1 * salp1 * turn + sin_phi2 * lons[0],
+        scale21 + sin_phi2 * lons[1],
+        sin_phi2 * lons[2],
+    ]
+    found = lats + lons + azis
+    known = way.valid & (cbet2 >= _AT_POLE)
+    return found if known.all() else [np.where(known, v, 0.0) for v in found]
 
 
 # ---------------------------------------------------------------------------
@@ -2574,6 +2766,30 @@ def _inverse_tile_sphere(
             np.copyto(o_az2, az2)
 
 
+def _inverse_tile_samples(
+    la1: FloatArray,
+    lo1: FloatArray,
+    la2: FloatArray,
+    lo2: FloatArray,
+    ell: GeodesicEllipsoidParams,
+    wanted: Wanted,
+    out: dict[str, FloatArray],
+) -> None:
+    """Fills the arrays in `out` without iteration, for `ell.inverse`."""
+    outmask = (
+        OUT_DISTANCE
+        | (OUT_AZIMUTH if wanted.azimuths else 0)
+        | (OUT_REDUCEDLENGTH | OUT_GEODESICSCALE if wanted.scales else 0)
+        | (OUT_AREA if wanted.area else 0)
+    )
+    for i in solve_arrays(la1, lo1, la2, lo2, ell, wanted, out).tolist():
+        q = float(la1[i]), float(lo1[i]), float(la2[i]), float(lo2[i])
+        r = _gen_inverse_scalar(ell, *q, outmask)
+        for name, array in out.items():
+            value = getattr(r, name)
+            array[i] = _azi_to_dromic(value) if name in ("azi1", "azi2") else value
+
+
 def _inverse_tile(
     la1_in: FloatArray,
     lo1_in: FloatArray,
@@ -2587,6 +2803,12 @@ def _inverse_tile(
     """Vectorized Karney (2013) inverse tile with exact scalar fallback on edge cases."""
     if ell.is_sphere:
         _inverse_tile_sphere(la1_in, lo1_in, la2_in, lo2_in, ell, o_az1, o_az2, o_s12)
+        return
+    if ell.inverse is not None:
+        columns = {"azi1": o_az1, "azi2": o_az2, "s12": o_s12}
+        out = {name: array for name, array in columns.items() if array is not None}
+        wanted = Wanted(azimuths=o_az1 is not None or o_az2 is not None)
+        _inverse_tile_samples(la1_in, lo1_in, la2_in, lo2_in, ell, wanted, out)
         return
 
     n = la1_in.shape[0]
@@ -3170,6 +3392,39 @@ def _run_inverse_full_batch(
     v_M12 = o_M12.reshape(-1)
     v_M21 = o_M21.reshape(-1)
     v_S12 = o_S12.reshape(-1)
+    if ell.inverse is not None:
+        columns = {
+            "azi1": v_az1,
+            "azi2": v_az2,
+            "s12": v_s12,
+            "a12": v_a12,
+            "m12": v_m12,
+            "big_m12": v_M12,
+            "big_m21": v_M21,
+            "big_s12": v_S12,
+        }
+        wanted = Wanted(azimuths=True, scales=True, area=True)
+
+        def _run_tiles(rng: tuple[int, int]) -> None:
+            with np.errstate(invalid="ignore", divide="ignore", over="ignore"):
+                for t0 in range(rng[0], rng[1], _TILE):
+                    part = slice(t0, min(t0 + _TILE, rng[1]))
+                    _inverse_tile_samples(
+                        f_la1[part],
+                        f_lo1[part],
+                        f_la2[part],
+                        f_lo2[part],
+                        ell,
+                        wanted,
+                        {name: array[part] for name, array in columns.items()},
+                    )
+
+        tile_workers = _effective_workers(threads, n)
+        if tile_workers > 1:
+            run_in_pool(_run_tiles, _tile_aligned_ranges(n, tile_workers, _TILE))
+        else:
+            _run_tiles((0, n))
+        return o_az1, o_az2, o_s12, o_a12, o_m12, o_M12, o_M21, o_S12
     la1_l: list[float] = f_la1.tolist()
     lo1_l: list[float] = f_lo1.tolist()
     la2_l: list[float] = f_la2.tolist()
@@ -3224,7 +3479,7 @@ def geodesic_inverse_full_numpy(
     FloatArray,
     FloatArray,
 ]:
-    """Batch WGS84 Karney differential inverse `(azi1, azi2, s12, a12, m12, M12, M21, S12)`."""
+    """Batch WGS84 differential inverse `(azi1, azi2, s12, a12, m12, M12, M21, S12)`."""
     return _run_inverse_full_batch(lat1, lon1, lat2, lon2, ell=WGS84_GEOD_PARAMS, threads=threads)
 
 
@@ -3247,9 +3502,94 @@ def geodesic_inverse_full_ellipsoid_numpy(
     FloatArray,
     FloatArray,
 ]:
-    """Batch Karney full inverse on `(a, f)` returning 8 arrays `(azi1..S12)`."""
+    """Batch full inverse on `(a, f)` returning 8 arrays `(azi1..S12)`."""
     ell = make_geodesic_ellipsoid_params(a, f)
     return _run_inverse_full_batch(lat1, lon1, lat2, lon2, ell=ell, threads=threads)
+
+
+def _special_slopes(
+    ell: GeodesicEllipsoidParams, lat1: float, lon1: float, lat2: float, lon2: float
+) -> dict[str, float]:
+    """Results and slopes for the pairs that `solve_arrays` leaves over.
+
+    Slopes that do not exist are zero, and so are those for invalid coordinates.
+    """
+    names = ("azi1", "azi2", "s12", *LENGTH_SLOPES, *AZIMUTH_SLOPES)
+    if ell.inverse is None or not (
+        -90.0 <= lat1 <= 90.0 and -90.0 <= lat2 <= 90.0 and _isfinite(lon1) and _isfinite(lon2)
+    ):
+        return dict.fromkeys(names[:3], _NAN) | dict.fromkeys(names[3:], 0.0)
+    known = solve_scalar(lat1, lon1, lat2, lon2, ell, Wanted(azimuths=True, slopes=True))
+    if known is not None:
+        return {name: getattr(known, name) for name in names}
+    # Coincident points, opposite poles, and points at the antipode on the equator
+    outmask = OUT_DISTANCE | OUT_AZIMUTH | OUT_REDUCEDLENGTH | OUT_GEODESICSCALE
+    r = _gen_inverse_scalar(ell, lat1, lon1, lat2, lon2, outmask)
+    x = dict.fromkeys(names, 0.0)
+    x.update(azi1=_azi_to_dromic(r.azi1), azi2=_azi_to_dromic(r.azi2), s12=r.s12)
+    p, q = point(lat1, lon1, ell.inverse, FLOAT), point(lat2, lon2, ell.inverse, FLOAT)
+    first, second = (r.salp1, r.calp1), _sincosdx(r.azi2)
+    poles = p.c == 0.0 and q.c == 0.0
+    if poles:
+        # From pole to pole, a point can only come closer to the other one, on its meridian. The
+        # azimuth of a meridian is its longitude, or that of the opposite one.
+        first, second = (0.0, -_copysign(1.0, lat1)), (0.0, _copysign(1.0, lat2))
+        x["azi1_lon"] = -_copysign(1.0, lat1)
+    if r.s12 > 0.0:
+        slopes = length_slopes(p, q, first, second[1], ell.inverse)
+        x.update(zip(LENGTH_SLOPES, slopes, strict=True))
+    if r.m12 > 0.0 and not poles:
+        scales = r.m12, r.big_m12, r.big_m21
+        turns = azimuth_slopes(p, q, first, second, scales, ell.inverse)
+        x.update(zip(AZIMUTH_SLOPES, turns, strict=True))
+    return x
+
+
+def geodesic_slopes_numpy(
+    lat1: ArrayLike,
+    lon1: ArrayLike,
+    lat2: ArrayLike,
+    lon2: ArrayLike,
+    *,
+    azimuths: bool,
+    ell: GeodesicEllipsoidParams = WGS84_GEOD_PARAMS,
+    threads: int | None = None,
+) -> tuple[FloatArray, ...]:
+    """Lengths of geodesics with their slopes per degree of `lat1`, `lat2`, and `lon2`.
+
+    The slope for `lon1` is the opposite of that for `lon2`. With `azimuths`, the results are both
+    azimuths, the length, and the slopes of the length and of each azimuth. This needs
+    `ell.inverse`.
+    """
+    _, la1, lo1, la2, lo2 = broadcast_float64(lat1, lon1, lat2, lon2)
+    n = la1.size
+    names = ("s12", *LENGTH_SLOPES)
+    if azimuths:
+        names = ("azi1", "azi2", *names, *AZIMUTH_SLOPES)
+    results = tuple(np.empty(la1.shape, dtype=np.float64) for _ in names)
+    columns = {name: x.reshape(-1) for name, x in zip(names, results, strict=True)}
+    x1, y1, x2, y2 = (
+        np.ascontiguousarray(x, dtype=np.float64).reshape(-1) for x in (la1, lo1, la2, lo2)
+    )
+    wanted = Wanted(azimuths=azimuths, slopes=True)
+
+    def _run_tiles(rng: tuple[int, int]) -> None:
+        with np.errstate(invalid="ignore", divide="ignore", over="ignore"):
+            for t0 in range(rng[0], rng[1], _TILE):
+                part = slice(t0, min(t0 + _TILE, rng[1]))
+                tile = x1[part], y1[part], x2[part], y2[part]
+                out = {name: x[part] for name, x in columns.items()}
+                for i in solve_arrays(*tile, ell, wanted, out).tolist():
+                    special = _special_slopes(ell, *(float(x[i]) for x in tile))
+                    for name, x in out.items():
+                        x[i] = special[name]
+
+    workers = _effective_workers(threads, n)
+    if workers > 1:
+        run_in_pool(_run_tiles, _tile_aligned_ranges(n, workers, _TILE))
+    else:
+        _run_tiles((0, n))
+    return results
 
 
 def geodesic_inverse_numpy(
@@ -3354,11 +3694,17 @@ def _run_direct_batch(
     ell: GeodesicEllipsoidParams,
     out: tuple[FloatArray, FloatArray, FloatArray] | None = None,
     threads: int | None = None,
+    slopes: list[FloatArray] | None = None,
 ) -> tuple[FloatArray, FloatArray, FloatArray]:
+    """Ends of geodesics. The arrays of their slopes are added to `slopes`."""
     _check_threads(threads)
     _, la1, lo1, az1, s = broadcast_float64(lat1, lon1, azi1, s12)
     shape = la1.shape
     n = la1.size
+    columns: list[FloatArray] = []
+    if slopes is not None:
+        slopes += [np.empty(shape, dtype=np.float64) for _ in range(9)]
+        columns = [column.reshape(-1) for column in slopes]
 
     if out is not None:
         o_lat, o_lon, o_azi = _validate_out3(out, shape)
@@ -3384,7 +3730,7 @@ def _run_direct_batch(
         with np.errstate(invalid="ignore", divide="ignore", over="ignore"):
             for t0 in range(lo, hi, _TILE):
                 t1 = min(t0 + _TILE, hi)
-                _direct_tile(
+                way = _direct_tile(
                     _flat_slice(la1, v_la1, t0, t1),
                     _flat_slice(lo1, v_lo1, t0, t1),
                     _flat_slice(az1, v_az1, t0, t1),
@@ -3394,6 +3740,9 @@ def _run_direct_batch(
                     f_lon[t0:t1],
                     f_azi[t0:t1],
                 )
+                if columns:
+                    for column, slope in zip(columns, _direct_slopes(way, ell), strict=True):
+                        column[t0:t1] = slope
 
     workers = _effective_workers(threads, n)
     if workers > 1:
@@ -3414,6 +3763,22 @@ def geodesic_direct_numpy(
 ) -> tuple[FloatArray, FloatArray, FloatArray]:
     """Vectorized tiled NumPy WGS84 direct geodesic returning `(lat2, lon2, azi2)`."""
     return _run_direct_batch(lat1, lon1, azi1, s12, ell=WGS84_GEOD_PARAMS, out=out, threads=threads)
+
+
+def geodesic_direct_slopes_numpy(
+    lat1: ArrayLike,
+    lon1: ArrayLike,
+    azi1: ArrayLike,
+    s12: ArrayLike,
+    *,
+    ell: GeodesicEllipsoidParams = WGS84_GEOD_PARAMS,
+    threads: int | None = None,
+) -> tuple[FloatArray, ...]:
+    """Ends of geodesics as `(lat2, lon2, azi2)`, and the slopes of each of these results for
+    `lat1`, `azi1` (both per degree), and `s12` (in degrees per meter)."""
+    slopes: list[FloatArray] = []
+    ends = _run_direct_batch(lat1, lon1, azi1, s12, ell=ell, threads=threads, slopes=slopes)
+    return (*ends, *slopes)
 
 
 def geodesic_direct_ellipsoid_numpy(
@@ -3483,29 +3848,28 @@ def geodesic_cdist_numpy(
     lo1 = np.ascontiguousarray(p1[:, 1], dtype=np.float64)
     la2 = np.ascontiguousarray(p2[:, 0], dtype=np.float64)
     lo2 = np.ascontiguousarray(p2[:, 1], dtype=np.float64)
-    v1 = (np.abs(la1) <= 90.0) & np.isfinite(lo1)
 
     def _run_rows(rng: tuple[int, int]) -> None:
         r0, r1 = rng
-        tile = min(_TILE, n)
-        la1_buf = np.empty(tile, dtype=np.float64)
-        lo1_buf = np.empty(tile, dtype=np.float64)
+        # Short rows are solved several at a time
+        rows, width = max(1, _TILE // n), min(_TILE, n)
         with np.errstate(invalid="ignore", divide="ignore", over="ignore"):
-            for i in range(r0, r1):
-                if not v1[i]:
-                    out_arr[i, :] = _NAN
-                    continue
-                row = out_arr[i]
-                v_la = float(la1[i])
-                v_lo = float(lo1[i])
-                for j0 in range(0, n, tile):
-                    j1 = min(j0 + tile, n)
-                    cnt = j1 - j0
-                    a_c = la1_buf[:cnt]
-                    o_c = lo1_buf[:cnt]
-                    a_c.fill(v_la)
-                    o_c.fill(v_lo)
-                    _inverse_tile(a_c, o_c, la2[j0:j1], lo2[j0:j1], ell, None, None, row[j0:j1])
+            for i0 in range(r0, r1, rows):
+                i1 = min(i0 + rows, r1)
+                for j0 in range(0, n, width):
+                    j1 = min(j0 + width, n)
+                    d = np.empty((i1 - i0) * (j1 - j0), dtype=np.float64)
+                    _inverse_tile(
+                        np.repeat(la1[i0:i1], j1 - j0),
+                        np.repeat(lo1[i0:i1], j1 - j0),
+                        np.tile(la2[j0:j1], i1 - i0),
+                        np.tile(lo2[j0:j1], i1 - i0),
+                        ell,
+                        None,
+                        None,
+                        d,
+                    )
+                    out_arr[i0:i1, j0:j1] = d.reshape(i1 - i0, j1 - j0)
 
     workers = _effective_workers(threads, m * n)
     if workers > 1 and m >= workers:
@@ -3579,44 +3943,28 @@ def geodesic_pdist_numpy(
         result_buf = mat_buf
 
     def _run_strip(rng: tuple[int, int]) -> None:
-        r0, r1 = rng
-        tile = min(_TILE, max(1, m - 1 - r0))
-        la1_b = np.empty(tile, dtype=np.float64)
-        lo1_b = np.empty(tile, dtype=np.float64)
-        d_b = np.empty(tile, dtype=np.float64)
+        i0, r1 = rng
         with np.errstate(invalid="ignore", divide="ignore", over="ignore"):
-            for i in range(r0, r1):
-                row_len = m - 1 - i
-                if row_len == 0:
-                    continue
-                base_off = i * (2 * m - i - 1) // 2
-                if not valid[i]:
+            while i0 < r1:
+                # Short rows are solved several at a time
+                i1, count = i0 + 1, m - 1 - i0
+                while i1 < r1 and count + (m - 1 - i1) <= _TILE:
+                    count += m - 1 - i1
+                    i1 += 1
+                first = np.repeat(np.arange(i0, i1), np.arange(m - 1 - i0, m - 1 - i1, -1))
+                second = np.concatenate([np.arange(i + 1, m) for i in range(i0, i1)])
+                base = i0 * (2 * m - i0 - 1) // 2
+                for t0 in range(0, count, _TILE):
+                    t1 = min(t0 + _TILE, count)
+                    i, j = first[t0:t1], second[t0:t1]
+                    d = np.empty(t1 - t0, dtype=np.float64)
+                    _inverse_tile(la[i], lo[i], la[j], lo[j], ell, None, None, d)
                     if cond_buf is not None:
-                        cond_buf[base_off : base_off + row_len] = _NAN
+                        cond_buf[base + t0 : base + t1] = d
                     if mat_buf is not None:
-                        mat_buf[i, i + 1 :] = _NAN
-                        mat_buf[i + 1 :, i] = _NAN
-                    continue
-                v_la = float(la[i])
-                v_lo = float(lo[i])
-                j0 = i + 1
-                off = base_off
-                while j0 < m:
-                    cnt = min(tile, m - j0)
-                    j1 = j0 + cnt
-                    a_c = la1_b[:cnt]
-                    o_c = lo1_b[:cnt]
-                    d_c = d_b[:cnt]
-                    a_c.fill(v_la)
-                    o_c.fill(v_lo)
-                    _inverse_tile(a_c, o_c, la[j0:j1], lo[j0:j1], ell, None, None, d_c)
-                    if cond_buf is not None:
-                        np.copyto(cond_buf[off : off + cnt], d_c)
-                    if mat_buf is not None:
-                        mat_buf[i, j0:j1] = d_c
-                        mat_buf[j0:j1, i] = d_c
-                    j0 = j1
-                    off += cnt
+                        mat_buf[i, j] = d
+                        mat_buf[j, i] = d
+                i0 = i1
 
     workers = min(_effective_workers(threads, k_pairs), m - 1)
     if workers > 1:
@@ -3816,24 +4164,44 @@ def _geodesic_polygon_core(
     lat1 = lat0
     lon1 = lon0
 
-    for i in range(1, m):
-        lat2 = lats_list[i]
-        lon2 = _ang_normalize(lons_list[i])
-        inv = _gen_inverse_scalar(ell, lat1, lon1, lat2, lon2, mask)
-        perim_acc.add(inv.s12)
+    if ell.inverse is not None and m > _MIN_VECTOR_EDGES:
+        # All edges together, with the closing one of a polygon
+        edges = m - 1 if polyline else m
+        la2, lo2 = np.roll(la, -1)[:edges], np.roll(lo, -1)[:edges]
+        columns = {"s12": np.empty(edges, dtype=np.float64)}
         if not polyline:
-            area_acc.add(inv.big_s12)
-            crossings += _transit_geod(lon1, lon2)
-        lat1, lon1 = lat2, lon2
+            columns["big_s12"] = np.empty(edges, dtype=np.float64)
+        with np.errstate(invalid="ignore", divide="ignore", over="ignore"):
+            _inverse_tile_samples(
+                la[:edges], lo[:edges], la2, lo2, ell, Wanted(area=not polyline), columns
+            )
+        for value in columns["s12"].tolist():
+            perim_acc.add(value)
+        if polyline:
+            return 0.0, 0.0 if perim_acc.s0 == 0.0 else perim_acc.s0
+        for value in columns["big_s12"].tolist():
+            area_acc.add(value)
+        for i in range(m):
+            crossings += _transit_geod(lons_list[i], lons_list[(i + 1) % m])
+    else:
+        for i in range(1, m):
+            lat2 = lats_list[i]
+            lon2 = _ang_normalize(lons_list[i])
+            inv = _gen_inverse_scalar(ell, lat1, lon1, lat2, lon2, mask)
+            perim_acc.add(inv.s12)
+            if not polyline:
+                area_acc.add(inv.big_s12)
+                crossings += _transit_geod(lon1, lon2)
+            lat1, lon1 = lat2, lon2
 
-    if polyline:
-        return 0.0, 0.0 if perim_acc.s0 == 0.0 else perim_acc.s0
+        if polyline:
+            return 0.0, 0.0 if perim_acc.s0 == 0.0 else perim_acc.s0
 
-    # Close polygon implicitly
-    inv_c = _gen_inverse_scalar(ell, lat1, lon1, lat0, lon0, OUT_DISTANCE | OUT_AREA)
-    perim_acc.add(inv_c.s12)
-    area_acc.add(inv_c.big_s12)
-    crossings += _transit_geod(lon1, lon0)
+        # Close polygon implicitly
+        inv_c = _gen_inverse_scalar(ell, lat1, lon1, lat0, lon0, OUT_DISTANCE | OUT_AREA)
+        perim_acc.add(inv_c.s12)
+        area_acc.add(inv_c.big_s12)
+        crossings += _transit_geod(lon1, lon0)
 
     area_acc.rem(area0)
     if (crossings & 1) != 0:

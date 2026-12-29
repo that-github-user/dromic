@@ -1,0 +1,156 @@
+-- From the arc to the chord: the direction of the chord point (1 - τ) p₁ + τ p₂ lies at the angle `angle τ` from p₁, and an integral over the arc is an
+-- integral over the chord. The arc has the length 2a with 0 < a < π/2.
+from crossings.Chord use cont_inverse
+unfoldable from crossings.Chord use size
+from crossings.Latitudes use Latitudes, level
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Units.Basic use div-mul_cancel₀
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use interval_integral-integral-const-mul, ∫⟨◌⋯◌⟩
+from mathlib.MeasureTheory.Integral.IntervalIntegral.IntegrationByParts use interval_integral-integral-comp-mul-deriv
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, fun_ext, sym, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌⁻¹, ◌∙◌, ◌≡◌, ◌≤◌, ⟨◌⟩, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, field_simp, found, in_field, terms, ◌✕◌, ◌⨾◌
+from mathlib.Topology.Defs.Basic use Continuous
+mod Continuous where
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use const-mul
+  pub from mathlib.Topology.ContinuousOn.Continuous use continuous_on
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use const-add, sub-const
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, id
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, mul-const
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cos-two-mul, sin, sin-add, sin-sq-add-cos-sq, sin-sub, sin-two-mul, tan-eq-sin-div-cos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Arctan.Real use arctan, arctan-neg, arctan-tan, cos-arctan, cos-sq-arctan, sin-arctan
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.ArctanDeriv.Real use HasDerivAt-arctan
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use cos-pos_of_mem-Ioo, pi-pos, sin-pos_of_pos_of_lt-pi
+mod Set where
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Ioo
+
+-- body
+unfoldable pub angle : ℝ → ℝ → ℝ
+angle a τ = a + Real.arctan ((# 2 * τ - 𝟙) * (Real.sin a / Real.cos a))
+
+-- The sine of the latitude at the distance u from the first point of an arc of the length σ.
+unfoldable pub height : Latitudes → ℝ → ℝ → ℝ
+height P σ u = (P.s * Real.sin (σ - u) + P.t * Real.sin u) / Real.sin σ
+
+mod _ {a : ℝ} (a0 : 𝟘 < a) (a1 : a < π / # 2) where
+  pub cos_pos : 𝟘 < Real.cos a
+  cos_pos = Real.cos-pos_of_mem-Ioo (Set.mem-Ioo.1 (by_real （ a0 ， Real.pi-pos ） (reify reals) tt, a1))
+
+  pub sin_pos : 𝟘 < Real.sin a
+  sin_pos = Real.sin-pos_of_pos_of_lt-pi a0 (by_real （ a1 ， Real.pi-pos ） (reify reals) tt)
+
+  pub circle : Real.sin a * Real.sin a + Real.cos a * Real.cos a ≡ 𝟙
+  circle = by_real (Real.sin-sq-add-cos-sq a) (reify reals) tt
+
+  pub double_sin : Real.sin (# 2 * a) ≡ # 2 * (Real.sin a * Real.cos a)
+  double_sin = by_real (Real.sin-two-mul a) (reify reals) tt
+
+  pub double_cos : Real.cos (# 2 * a) ≡ # 2 * (Real.cos a * Real.cos a) - 𝟙
+  double_cos = by_real (Real.cos-two-mul a) (reify reals) tt
+
+  pub double_pos : 𝟘 < Real.sin (# 2 * a)
+  double_pos = by_real （ double_sin ， sin_pos ✕ cos_pos ） (reify reals) tt
+
+  pub double_low : - 𝟙 < Real.cos (# 2 * a)
+  double_low = by_real （ double_cos ， cos_pos ✕ cos_pos ） (reify reals) tt
+
+  pub double_top : Real.cos (# 2 * a) < 𝟙
+  double_top = by_real （ double_cos ， circle ， sin_pos ✕ sin_pos ） (reify reals) tt
+
+  slope : ℝ → ℝ
+  slope τ = (# 2 * τ - 𝟙) * (Real.sin a / Real.cos a)
+
+  slope_is : (τ : ℝ) → Real.cos a * slope τ ≡ (# 2 * τ - 𝟙) * Real.sin a
+  unfolding slope
+  slope_is τ = let c = Real.cos a in let s = Real.sin a in let cn : c ≢ 𝟘 = ne_of_gt cos_pos in
+      let q : c * ((# 2 * τ - 𝟙) * (s / c)) ≡ (# 2 * τ - 𝟙) * s = field_simp (in_field ℝ ⨾ cn) (reify terms) found tt in q
+
+  size_is : (τ : ℝ) → size (Real.cos (# 2 * a)) τ ≡ Real.cos a * Real.cos a * (𝟙 + slope τ * slope τ)
+  unfolding size
+  size_is τ =
+      let e = slope_is τ in
+      let w : Real.cos a * slope τ * (Real.cos a * slope τ) ≡ (# 2 * τ - 𝟙) * Real.sin a * ((# 2 * τ - 𝟙) * Real.sin a) = ap₂ (λ (x y : ℝ). x * y) e e in
+      by_real （ w ， double_cos ， circle ✕ (let j : 𝟘 ≤ (# 2 * τ - 𝟙) * (# 2 * τ - 𝟙) = by_real tt (reify reals) tt in j) ） (reify reals) tt
+
+  square_pos : (τ : ℝ) → 𝟘 < 𝟙 + slope τ * slope τ
+  square_pos τ = by_real (let j : 𝟘 ≤ slope τ * slope τ = by_real tt (reify reals) tt in j) (reify reals) tt
+
+  inverse_size : (τ : ℝ) → (size (Real.cos (# 2 * a)) τ) ⁻¹ ≡ (Real.cos a * Real.cos a * (𝟙 + slope τ * slope τ)) ⁻¹
+  inverse_size τ = ap (λ (r : ℝ). r ⁻¹) (size_is τ)
+
+  pub d_angle : (τ : ℝ) → HasDerivAt (angle a) (Real.sin (# 2 * a) * (size (Real.cos (# 2 * a)) τ) ⁻¹) τ
+  unfolding angle
+  d_angle τ =
+      let c = Real.cos a in let s = Real.sin a in let X = slope τ in
+      let cn : c ≢ 𝟘 = ne_of_gt cos_pos in let pn : 𝟙 + X * X ≢ 𝟘 = ne_of_gt (square_pos τ) in
+      let line : HasDerivAt slope (# 2 * (s / c)) τ = unfold slope in (HasDerivAt.congr_deriv (HasDerivAt.mul-const (HasDerivAt.sub-const 𝟙 (HasDerivAt.const-mul (# 2) (HasDerivAt.id τ))) (s / c)) (by_real tt (reify reals) tt)) in
+      let whole : HasDerivAt (λ (v : ℝ). a + Real.arctan (slope v)) (𝟙 / (𝟙 + X ^ₙ 2) * (# 2 * (s / c))) τ = HasDerivAt.const-add a (HasDerivAt.comp τ {h₂ = Real.arctan} (Real.HasDerivAt-arctan X) line) in
+      let v1 : 𝟙 / (𝟙 + X ^ₙ 2) * (# 2 * (s / c)) ≡ 𝟙 / (𝟙 + X * X) * (# 2 * (s / c)) = ap (λ (r : ℝ). 𝟙 / (𝟙 + r) * (# 2 * (s / c))) (let q : X ^ₙ 2 ≡ X * X = by_ring (reify terms) tt in q) in
+      let v2 : 𝟙 / (𝟙 + X * X) * (# 2 * (s / c)) ≡ # 2 * (s * c) * (c * c * (𝟙 + X * X)) ⁻¹ = field_simp (in_field ℝ ⨾ cn ⨾ pn) (reify terms) found tt in
+      let v3 : # 2 * (s * c) * (c * c * (𝟙 + X * X)) ⁻¹ ≡ Real.sin (# 2 * a) * (size (Real.cos (# 2 * a)) τ) ⁻¹ = ap₂ (λ (x y : ℝ). x * y) (sym double_sin) (sym (inverse_size τ)) in
+      HasDerivAt.congr_deriv (unfold slope in whole) (v1 ∙ v2 ∙ v3)
+
+  tangent : Real.arctan (Real.sin a / Real.cos a) ≡ a
+  tangent = ap Real.arctan (sym (Real.tan-eq-sin-div-cos a)) ∙ Real.arctan-tan (by_real （ a0 ， Real.pi-pos ） (reify reals) tt) a1
+
+  pub angle_zero : angle a 𝟘 ≡ 𝟘
+  unfolding angle
+  angle_zero =
+      let e : (# 2 * 𝟘 - 𝟙) * (Real.sin a / Real.cos a) ≡ - (Real.sin a / Real.cos a) = by_real tt (reify reals) tt in
+      by_real （ ap Real.arctan e ， Real.arctan-neg (Real.sin a / Real.cos a) ， tangent ） (reify reals) tt
+
+  pub angle_one : angle a 𝟙 ≡ # 2 * a
+  unfolding angle
+  angle_one =
+      let e : (# 2 * 𝟙 - 𝟙) * (Real.sin a / Real.cos a) ≡ Real.sin a / Real.cos a = by_real tt (reify reals) tt in
+      by_real （ ap Real.arctan e ， tangent ） (reify reals) tt
+
+  -- The two sines at a chord point, with the common factor k = cos ψ.
+  sines : (τ : ℝ) → let k = Real.cos (Real.arctan (slope τ)) in
+      Real.sin (angle a τ) ≡ # 2 * τ * (Real.sin a * k) × Real.sin (# 2 * a - angle a τ) ≡ # 2 * (𝟙 - τ) * (Real.sin a * k) × k * k * (𝟙 + slope τ * slope τ) ≡ 𝟙
+  unfolding angle slope
+  sines τ =
+      let X = (# 2 * τ - 𝟙) * (Real.sin a / Real.cos a) in let ψ = Real.arctan X in let c = Real.cos a in let s = Real.sin a in let k = Real.cos ψ in
+      let e : c * X ≡ (# 2 * τ - 𝟙) * s = slope_is τ in
+      let sψ : Real.sin ψ ≡ X * k = Real.sin-arctan X ∙ (let q : X / √ (𝟙 + X ^ₙ 2) ≡ X * (𝟙 / √ (𝟙 + X ^ₙ 2)) = by_real tt (reify reals) tt in q) ∙ ap (λ (r : ℝ). X * r) (sym (Real.cos-arctan X)) in
+      let m : c * Real.sin ψ ≡ (# 2 * τ - 𝟙) * s * k = by_real （ ap (λ (r : ℝ). c * r) sψ ， ap (λ (r : ℝ). r * k) e ） (reify reals) tt in
+      let p1 : Real.sin (a + ψ) ≡ # 2 * τ * (s * k) = by_real （ Real.sin-add a ψ ， m ） (reify reals) tt in
+      let shift : # 2 * a - (a + ψ) ≡ a - ψ = by_real tt (reify reals) tt in
+      let p2 : Real.sin (# 2 * a - (a + ψ)) ≡ # 2 * (𝟙 - τ) * (s * k) = by_real （ ap Real.sin shift ， Real.sin-sub a ψ ， m ） (reify reals) tt in
+      let n0 : 𝟙 + X ^ₙ 2 ≢ 𝟘 = ne_of_gt (by_real (let j : 𝟘 ≤ X * X = by_real tt (reify reals) tt in j) (reify reals) tt) in
+      let y : k ^ₙ 2 * (𝟙 + X ^ₙ 2) ≡ 𝟙 = ap (λ (r : ℝ). r * (𝟙 + X ^ₙ 2)) (Real.cos-sq-arctan X) ∙ div-mul_cancel₀ 𝟙 n0 in
+      (p1, p2, by_real y (reify reals) tt)
+
+  -- The square of the sine of the latitude at a chord point.
+  pub height_is : (P : Latitudes) (τ : ℝ) → height P (# 2 * a) (angle a τ) * height P (# 2 * a) (angle a τ) ≡ level P τ * level P τ * (size (Real.cos (# 2 * a)) τ) ⁻¹
+  unfolding height
+  height_is P τ =
+      let c = Real.cos a in let s = Real.sin a in let k = Real.cos (Real.arctan (slope τ)) in let X = slope τ in let h = sines τ in
+      let cn : c ≢ 𝟘 = ne_of_gt cos_pos in let sn : s ≢ 𝟘 = ne_of_gt sin_pos in let pn : 𝟙 + X * X ≢ 𝟘 = ne_of_gt (square_pos τ) in
+      let top : P.s * Real.sin (# 2 * a - angle a τ) + P.t * Real.sin (angle a τ) ≡ # 2 * level P τ * (s * k) = by_real （ ap (λ (r : ℝ). P.s * r) h.1 ， ap (λ (r : ℝ). P.t * r) h.0 ） (reify reals) tt in
+      let v1 : (P.s * Real.sin (# 2 * a - angle a τ) + P.t * Real.sin (angle a τ)) / Real.sin (# 2 * a) ≡ level P τ * (k / c) =
+            ap₂ (λ (x y : ℝ). x / y) top double_sin ∙ (let L = level P τ in let q : # 2 * L * (s * k) / (# 2 * (s * c)) ≡ L * (k / c) = field_simp (in_field ℝ ⨾ cn ⨾ sn) (reify terms) found tt in q) in
+      let v2 : k / c * (k / c) ≡ (c * c * (𝟙 + X * X)) ⁻¹ =
+            (let q : k / c * (k / c) ≡ k * k * (𝟙 + X * X) * (c * c * (𝟙 + X * X)) ⁻¹ = field_simp (in_field ℝ ⨾ cn ⨾ pn) (reify terms) found tt in q) ∙ ap (λ (r : ℝ). r * (c * c * (𝟙 + X * X)) ⁻¹) h.2 ∙ by_real tt (reify reals) tt in
+      ap₂ (λ (x y : ℝ). x * y) v1 v1 ∙ (let L = level P τ in let q : L * (k / c) * (L * (k / c)) ≡ L * L * (k / c * (k / c)) = by_ring (reify terms) tt in q) ∙ ap (λ (r : ℝ). level P τ * level P τ * r) (v2 ∙ sym (inverse_size τ))
+
+  pub substitute : {g : ℝ → ℝ} → Continuous g → ∫⟨ 𝟘 ⋯ # 2 * a ⟩ g ≡ Real.sin (# 2 * a) * ∫⟨ 𝟘 ⋯ 𝟙 ⟩ λ τ. g (angle a τ) * (size (Real.cos (# 2 * a)) τ) ⁻¹
+  substitute {g} cg =
+      let S = Real.sin (# 2 * a) in let J : ℝ → ℝ = λ τ. (size (Real.cos (# 2 * a)) τ) ⁻¹ in
+      let cJ : Continuous J = cont_inverse double_low (le_of_lt double_top) in
+      let rule : ∫⟨ 𝟘 ⋯ 𝟙 ⟩ (λ τ. g (angle a τ) * (S * J τ)) ≡ ∫⟨ angle a 𝟘 ⋯ angle a 𝟙 ⟩ g = interval_integral-integral-comp-mul-deriv {f = angle a} {f' = λ τ. S * J τ} {g = g} (λ τ m. d_angle τ) (Continuous.continuous_on (Continuous.const-mul cJ S)) cg in
+      let pull : ∫⟨ 𝟘 ⋯ 𝟙 ⟩ (λ τ. g (angle a τ) * (S * J τ)) ≡ S * ∫⟨ 𝟘 ⋯ 𝟙 ⟩ (λ τ. g (angle a τ) * J τ) =
+            ap (λ (h : ℝ → ℝ). ∫⟨ 𝟘 ⋯ 𝟙 ⟩ h) (fun_ext λ τ. let q : g (angle a τ) * (S * J τ) ≡ S * (g (angle a τ) * J τ) = by_ring (reify terms) tt in q) ∙ interval_integral-integral-const-mul S (λ (τ : ℝ). g (angle a τ) * J τ) in
+      ap₂ (λ (x y : ℝ). ∫⟨ x ⋯ y ⟩ g) (sym angle_zero) (sym angle_one) ∙ sym rule ∙ pull

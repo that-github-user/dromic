@@ -1,0 +1,41 @@
+-- A moment with the kernel J is an integral over the arc between the points.
+unfoldable from crossings.Chord use first, size
+from crossings.Latitudes use Latitudes
+unfoldable from crossings.Latitudes use moment, zone
+from crossings.Substitute use height_is, substitute
+unfoldable from crossings.Substitute use height
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use ∫⟨◌⋯◌⟩
+from mathlib.Prelude.Base use -◌, ap, fun_ext, ◌*◌, ◌-◌, ◌/◌, ◌<◌, ◌⁻¹, ◌∙◌, ◌≡◌, ◌≤◌, ⟨◌⟩, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Search.Analysis use continuity
+from mathlib.Topology.Defs.Basic use Continuous
+from mathlib.Topology.Defs.Filter use ContinuousAt
+mod Continuous where
+  pub from mathlib.Topology.Algebra.Group.Defs.Continuous use sub
+  pub from mathlib.Topology.Algebra.GroupWithZero.Continuous use div-const
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use mul
+  pub from mathlib.Topology.Continuous.Continuous use const, continuous_at, iff_ContinuousAt
+mod ContinuousAt where
+  pub from mathlib.Topology.Continuous.ContinuousAt use comp
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin
+
+-- body
+mod _ (h : ℝ → ℝ) (hc : (z : ℝ) → z ≤ 𝟙 → ContinuousAt h z) where
+  pub cont_height : (P : Latitudes) (σ : ℝ) → Continuous λ (u : ℝ). h (𝟙 - height P σ u * height P σ u)
+  cont_height P σ =
+      let c : Continuous (height P σ) = unfold height in (Continuous.div-const (search continuity) (Real.sin σ)) in
+      Continuous.iff_ContinuousAt.1 λ u.
+        ContinuousAt.comp {g = h} (hc (𝟙 - height P σ u * height P σ u) (by_real (let j : 𝟘 ≤ height P σ u * height P σ u = by_real tt (reify reals) tt in j) (reify reals) tt))
+          (Continuous.continuous_at (Continuous.sub Continuous.const (Continuous.mul c c)))
+
+  pub arc_form : (P : Latitudes) {a : ℝ} → 𝟘 < a → a < π / # 2 → ∫⟨ 𝟘 ⋯ # 2 * a ⟩ (λ u. h (𝟙 - height P (# 2 * a) u * height P (# 2 * a) u)) ≡ Real.sin (# 2 * a) * moment P h first (Real.cos (# 2 * a))
+  unfolding moment first zone
+  arc_form P {a} a0 a1 =
+      substitute a0 a1 {g = λ u. h (𝟙 - height P (# 2 * a) u * height P (# 2 * a) u)} (cont_height P (# 2 * a))
+        ∙ ap (λ (f : ℝ → ℝ). Real.sin (# 2 * a) * ∫⟨ 𝟘 ⋯ 𝟙 ⟩ f) (fun_ext λ τ. ap (λ (r : ℝ). h (𝟙 - r) * (size (Real.cos (# 2 * a)) τ) ⁻¹) (height_is a0 a1 P τ))

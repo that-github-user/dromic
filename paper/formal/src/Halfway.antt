@@ -1,0 +1,244 @@
+-- The part Q(S) of the longitude that is missing after half a revolution, as a function of S = sin α₀, with four derivatives.
+from crossings.Chain use damp
+from crossings.Derivatives use Weight
+from crossings.Turns use d_turns, top_turns
+unfoldable from crossings.Turns use turns
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Group.Action.Defs use smul-eq-mul
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_of_pos, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use mul-pos, mul_nonneg
+from mathlib.Algebra.Order.Ring.Abs use abs-mul
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use IntervalIntegrable, interval_integral-integral-const, interval_integral-integral-sub, interval_integral-norm-integral-le_of_norm-le, ∫⟨◌⋯◌⟩
+from mathlib.MeasureTheory.Measure.MeasureSpaceDef use volume
+from mathlib.Order.Defs.PartialOrder use le_of_lt, le_trans
+from mathlib.Prelude.Base use -◌, ap, in_all, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌→ᵖ◌, ◌∈ᵖ◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟨◌⟩, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use ◌✕◌
+from mathlib.SolverAdapter.Search.Analysis use continuity
+from mathlib.Topology.Defs.Basic use Continuous
+mod Continuous where
+  pub from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.Continuous use interval_integrable
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use mul
+  pub from mathlib.Topology.Continuous.Continuous use const, continuous_at, iff_ContinuousAt
+mod ContinuousAt where
+  pub from mathlib.Topology.Continuous.ContinuousAt use comp
+mod Eventually where
+  pub from mathlib.Order.Filter.Basic.Eventually use of_forall
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, continuous_at, id
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, mul
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin, sin-sq-add-cos-sq
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use pi-pos
+mod Set where
+  pub from mathlib.Order.Interval.Set.Defs.Set use Ioc
+
+-- body
+c₀ : ℝ → ℝ
+c₀ u = 𝟙
+
+abbrev c₁ : ℝ → ℝ
+c₁ u = Real.sin u * Real.sin u * 𝟙
+
+abbrev c₂ : ℝ → ℝ
+c₂ u = Real.sin u * Real.sin u * (Real.sin u * Real.sin u * 𝟙)
+
+abbrev c₃ : ℝ → ℝ
+c₃ u = Real.sin u * Real.sin u * (Real.sin u * Real.sin u * (Real.sin u * Real.sin u * 𝟙))
+
+abbrev c₄ : ℝ → ℝ
+c₄ u = Real.sin u * Real.sin u * (Real.sin u * Real.sin u * (Real.sin u * Real.sin u * (Real.sin u * Real.sin u * 𝟙)))
+
+one01 : (u : ℝ) → 𝟘 ≤ 𝟙 {α = ℝ} × 𝟙 {α = ℝ} ≤ 𝟙
+one01 u = (by_real tt (reify reals) tt, by_real tt (reify reals) tt)
+
+square01 : (u : ℝ) → 𝟘 ≤ Real.sin u * Real.sin u × Real.sin u * Real.sin u ≤ 𝟙
+square01 u = (by_real tt (reify reals) tt, by_real （ Real.sin-sq-add-cos-sq u ， (let j : 𝟘 ≤ Real.cos u * Real.cos u = by_real tt (reify reals) tt in j) ） (reify reals) tt)
+
+-- A product of sin² u and a factor between 0 and 1 lies between 0 and sin² u.
+less : (u p : ℝ) → 𝟘 ≤ p × p ≤ 𝟙 → 𝟘 ≤ Real.sin u * Real.sin u * p × Real.sin u * Real.sin u * p ≤ Real.sin u * Real.sin u
+less u p k = let s = square01 u in (mul_nonneg s.0 k.0, by_real (s.0 ✕ (let j : 𝟘 ≤ 𝟙 - p = by_real k.1 (reify reals) tt in j)) (reify reals) tt)
+
+under_one : (u p : ℝ) → 𝟘 ≤ p × p ≤ 𝟙 → 𝟘 ≤ Real.sin u * Real.sin u * p × Real.sin u * Real.sin u * p ≤ 𝟙
+under_one u p k = let l = less u p k in (l.0, le_trans l.1 (square01 u).1)
+
+c₁1 : (u : ℝ) → 𝟘 ≤ c₁ u × c₁ u ≤ 𝟙
+c₁1 u = under_one u 𝟙 (one01 u)
+
+c₂1 : (u : ℝ) → 𝟘 ≤ c₂ u × c₂ u ≤ 𝟙
+c₂1 u = under_one u (c₁ u) (c₁1 u)
+
+c₃1 : (u : ℝ) → 𝟘 ≤ c₃ u × c₃ u ≤ 𝟙
+c₃1 u = under_one u (c₂ u) (c₂1 u)
+
+mod _ {e u : ℝ} (W : Weight e u) where
+  unfoldable pub T₀ : ℝ → ℝ
+  T₀ v = turns W.f0 (λ x. 𝟙) v
+
+  unfoldable pub T₁ : ℝ → ℝ
+  T₁ v = turns W.f1 c₁ v
+
+  unfoldable pub T₂ : ℝ → ℝ
+  T₂ v = turns W.f2 c₂ v
+
+  unfoldable pub T₃ : ℝ → ℝ
+  T₃ v = turns W.f3 c₃ v
+
+  unfoldable pub T₄ : ℝ → ℝ
+  T₄ v = turns W.f4 c₄ v
+
+  mod _ {v : ℝ} (v0 : 𝟘 < v) (v1 : v < 𝟙) where
+    pub d_T₀ : HasDerivAt T₀ (T₁ v) v
+    unfolding T₀ T₁
+    d_T₀ = d_turns W.f0 W.f1 (λ x. 𝟙) u W.d0 (λ z z1. HasDerivAt.continuous_at (W.d1 z z1)) W.b1 Continuous.const one01 v0 v1
+
+    d_T₁ : HasDerivAt T₁ (T₂ v) v
+    unfolding T₁ T₂
+    d_T₁ = d_turns W.f1 W.f2 c₁ u W.d1 (λ z z1. HasDerivAt.continuous_at (W.d2 z z1)) W.b2 (search continuity) c₁1 v0 v1
+
+    d_T₂ : HasDerivAt T₂ (T₃ v) v
+    unfolding T₂ T₃
+    d_T₂ = d_turns W.f2 W.f3 c₂ u W.d2 (λ z z1. HasDerivAt.continuous_at (W.d3 z z1)) W.b3 (search continuity) c₂1 v0 v1
+
+    d_T₃ : HasDerivAt T₃ (T₄ v) v
+    unfolding T₃ T₄
+    d_T₃ = d_turns W.f3 W.f4 c₃ u W.d3 W.c4 W.b4 (search continuity) c₃1 v0 v1
+
+  mod _ {v : ℝ} (v0 : 𝟘 ≤ v) (v1 : v ≤ 𝟙) where
+    pub t_T₁ : ∣ T₁ v ∣ ≤ π / # 2 * u
+    unfolding T₁
+    t_T₁ = top_turns W.f1 c₁ u W.b1 (λ x. less x 𝟙 (one01 x)) v0 v1
+
+    pub t_T₂ : ∣ T₂ v ∣ ≤ π / # 2 * u
+    unfolding T₂
+    t_T₂ = top_turns W.f2 c₂ u W.b2 (λ x. less x (c₁ x) (c₁1 x)) v0 v1
+
+    pub t_T₃ : ∣ T₃ v ∣ ≤ π / # 2 * u
+    unfolding T₃
+    t_T₃ = top_turns W.f3 c₃ u W.b3 (λ x. less x (c₂ x) (c₂1 x)) v0 v1
+
+    pub t_T₄ : ∣ T₄ v ∣ ≤ π / # 2 * u
+    unfolding T₄
+    t_T₄ = top_turns W.f4 c₄ u W.b4 (λ x. less x (c₃ x) (c₃1 x)) v0 v1
+
+    pub t_T₀ : ∣ T₀ v - π * e ∣ ≤ π * u
+    unfolding T₀ turns
+    t_T₀ =
+        let F : ℝ → ℝ = λ x. W.f0 (𝟙 - (𝟙 - v) * (Real.sin x * Real.sin x)) * 𝟙 in
+        let z01 : (x : ℝ) → 𝟘 ≤ 𝟙 - (𝟙 - v) * (Real.sin x * Real.sin x) × 𝟙 - (𝟙 - v) * (Real.sin x * Real.sin x) ≤ 𝟙 = λ x. let s = square01 x in
+              (by_real （ (let j : 𝟘 ≤ 𝟙 - v = by_real v1 (reify reals) tt in j) ✕ (let j : 𝟘 ≤ 𝟙 - Real.sin x * Real.sin x = by_real s.1 (reify reals) tt in j) ， v0 ） (reify reals) tt,
+               by_real ((let j : 𝟘 ≤ 𝟙 - v = by_real v1 (reify reals) tt in j) ✕ s.0) (reify reals) tt) in
+        let cF : Continuous F = Continuous.mul (Continuous.iff_ContinuousAt.1 λ x. ContinuousAt.comp {g = W.f0} (HasDerivAt.continuous_at (W.d0 _ (z01 x).1)) (Continuous.continuous_at (search continuity))) Continuous.const in
+        let iF : IntervalIntegrable F volume 𝟘 π = Continuous.interval_integrable cF 𝟘 π in
+        let ie : IntervalIntegrable (λ (x : ℝ). e) volume 𝟘 π = Continuous.interval_integrable Continuous.const 𝟘 π in
+        let whole : ‖ ∫⟨ 𝟘 ⋯ π ⟩ (λ x. F x - e) ‖ ≤ ∫⟨ 𝟘 ⋯ π ⟩ (λ (x : ℝ). u) =
+              interval_integral-norm-integral-le_of_norm-le (le_of_lt Real.pi-pos)
+                (Eventually.of_forall {p = λ (t : ℝ). t ∈ᵖ Set.Ioc 𝟘 π →ᵖ ‖ F t - e ‖ ≤ᵖ u} λ x. in_all λ m. by_real （ Real.norm-eq-abs (F x - e) ， W.b0 _ (z01 x).0 (z01 x).1 ） (reify reals) tt)
+                (Continuous.interval_integrable Continuous.const 𝟘 π) in
+        let s : ∫⟨ 𝟘 ⋯ π ⟩ (λ x. F x - e) ≡ ∫⟨ 𝟘 ⋯ π ⟩ F - ∫⟨ 𝟘 ⋯ π ⟩ (λ (x : ℝ). e) = interval_integral-integral-sub iF ie in
+        let ce : ∫⟨ 𝟘 ⋯ π ⟩ (λ (x : ℝ). e) ≡ π * e = interval_integral-integral-const e ∙ smul-eq-mul _ _ ∙ by_real tt (reify reals) tt in
+        let cu : ∫⟨ 𝟘 ⋯ π ⟩ (λ (x : ℝ). u) ≡ π * u = interval_integral-integral-const u ∙ smul-eq-mul _ _ ∙ by_real tt (reify reals) tt in
+        by_real （ whole ， cu ， Real.norm-eq-abs (∫⟨ 𝟘 ⋯ π ⟩ (λ x. F x - e)) ， ap ∣◌∣ (s ∙ ap (λ (r : ℝ). ∫⟨ 𝟘 ⋯ π ⟩ F - r) ce) ） (reify reals) tt
+
+  unfoldable pub Q₀ : ℝ → ℝ
+  Q₀ S = S * T₀ (S * S)
+
+  unfoldable pub Q₁ : ℝ → ℝ
+  Q₁ S = T₀ (S * S) + # 2 * (S * S * T₁ (S * S))
+
+  unfoldable pub Q₂ : ℝ → ℝ
+  Q₂ S = # 6 * (S * T₁ (S * S)) + # 4 * (S * S * S * T₂ (S * S))
+
+  unfoldable pub Q₃ : ℝ → ℝ
+  Q₃ S = # 6 * T₁ (S * S) + # 24 * (S * S * T₂ (S * S)) + # 8 * (S * S * S * S * T₃ (S * S))
+
+  unfoldable pub Q₄ : ℝ → ℝ
+  Q₄ S = # 60 * (S * T₂ (S * S)) + # 80 * (S * S * S * T₃ (S * S)) + # 16 * (S * S * S * S * S * T₄ (S * S))
+
+  mod _ {S : ℝ} (S0 : 𝟘 < S) (S1 : S < 𝟙) where
+    v0 : 𝟘 < S * S
+    v0 = mul-pos S0 S0
+
+    v1 : S * S < 𝟙
+    v1 = by_real （ S1 ， S0 ✕ (let j : 𝟘 < 𝟙 - S = by_real S1 (reify reals) tt in j) ） (reify reals) tt
+
+    i : HasDerivAt (λ (y : ℝ). y) 𝟙 S
+    i = HasDerivAt.id S
+
+    ii : HasDerivAt (λ (y : ℝ). y * y) (# 2 * S) S
+    ii = HasDerivAt.congr_deriv (HasDerivAt.mul i i) (by_real tt (reify reals) tt)
+
+    k₀ : HasDerivAt (λ (y : ℝ). T₀ (y * y)) (T₁ (S * S) * (# 2 * S)) S
+    k₀ = HasDerivAt.comp S {h₂ = T₀} (d_T₀ v0 v1) ii
+
+    k₁ : HasDerivAt (λ (y : ℝ). T₁ (y * y)) (T₂ (S * S) * (# 2 * S)) S
+    k₁ = HasDerivAt.comp S {h₂ = T₁} (d_T₁ v0 v1) ii
+
+    k₂ : HasDerivAt (λ (y : ℝ). T₂ (y * y)) (T₃ (S * S) * (# 2 * S)) S
+    k₂ = HasDerivAt.comp S {h₂ = T₂} (d_T₂ v0 v1) ii
+
+    k₃ : HasDerivAt (λ (y : ℝ). T₃ (y * y)) (T₄ (S * S) * (# 2 * S)) S
+    k₃ = HasDerivAt.comp S {h₂ = T₃} (d_T₃ v0 v1) ii
+
+    pub d_Q₀ : HasDerivAt Q₀ (Q₁ S) S
+    unfolding Q₀ Q₁
+    d_Q₀ = HasDerivAt.congr_deriv (HasDerivAt.mul i k₀) (by_real tt (reify reals) tt)
+
+    pub d_Q₁ : HasDerivAt Q₁ (Q₂ S) S
+    unfolding Q₁ Q₂
+    d_Q₁ = HasDerivAt.congr_deriv (HasDerivAt.add k₀ (HasDerivAt.const-mul (# 2) (HasDerivAt.mul ii k₁))) (by_real tt (reify reals) tt)
+
+    pub d_Q₂ : HasDerivAt Q₂ (Q₃ S) S
+    unfolding Q₂ Q₃
+    d_Q₂ = HasDerivAt.congr_deriv (HasDerivAt.add (HasDerivAt.const-mul (# 6) (HasDerivAt.mul i k₁)) (HasDerivAt.const-mul (# 4) (HasDerivAt.mul (HasDerivAt.mul ii i) k₂))) (by_real tt (reify reals) tt)
+
+    pub d_Q₃ : HasDerivAt Q₃ (Q₄ S) S
+    unfolding Q₃ Q₄
+    d_Q₃ = HasDerivAt.congr_deriv
+        (HasDerivAt.add (HasDerivAt.add (HasDerivAt.const-mul (# 6) k₁) (HasDerivAt.const-mul (# 24) (HasDerivAt.mul ii k₂))) (HasDerivAt.const-mul (# 8) (HasDerivAt.mul (HasDerivAt.mul (HasDerivAt.mul ii i) i) k₃)))
+        (by_real tt (reify reals) tt)
+
+    w0 : 𝟘 ≤ S × S ≤ 𝟙
+    w0 = (le_of_lt S0, le_of_lt S1)
+
+    w1 : (p : ℝ) → 𝟘 ≤ p × p ≤ 𝟙 → 𝟘 ≤ p * S × p * S ≤ 𝟙
+    w1 p k = (mul_nonneg k.0 w0.0, by_real （ (let j : 𝟘 ≤ 𝟙 - p = by_real k.1 (reify reals) tt in j) ✕ w0.0 ， w0.1 ） (reify reals) tt)
+
+    shrink : (p q B : ℝ) → 𝟘 ≤ p × p ≤ 𝟙 → ∣ q ∣ ≤ B → ∣ p * q ∣ ≤ B
+    shrink p q B k h = damp p q B k.0 k.1 h
+
+    b0 : 𝟘 ≤ S * S
+    b0 = le_of_lt v0
+
+    b1 : S * S ≤ 𝟙
+    b1 = le_of_lt v1
+
+    pub t_Q₁ : ∣ Q₁ S - π * e ∣ ≤ # 2 * (π * u)
+    unfolding Q₁
+    t_Q₁ = by_real （ t_T₀ b0 b1 ， shrink (S * S) (T₁ (S * S)) _ (w1 S w0) (t_T₁ b0 b1) ） (reify reals) tt
+
+    pub t_Q₂ : ∣ Q₂ S ∣ ≤ # 5 * (π * u)
+    unfolding Q₂
+    t_Q₂ = by_real （ shrink S (T₁ (S * S)) _ w0 (t_T₁ b0 b1) ， shrink (S * S * S) (T₂ (S * S)) _ (w1 _ (w1 S w0)) (t_T₂ b0 b1) ） (reify reals) tt
+
+    pub t_Q₃ : ∣ Q₃ S ∣ ≤ # 19 * (π * u)
+    unfolding Q₃
+    t_Q₃ = by_real （ t_T₁ b0 b1 ， shrink (S * S) (T₂ (S * S)) _ (w1 S w0) (t_T₂ b0 b1) ， shrink (S * S * S * S) (T₃ (S * S)) _ (w1 _ (w1 _ (w1 S w0))) (t_T₃ b0 b1) ） (reify reals) tt
+
+    pub t_Q₄ : ∣ Q₄ S ∣ ≤ # 78 * (π * u)
+    unfolding Q₄
+    t_Q₄ = by_real （ shrink S (T₂ (S * S)) _ w0 (t_T₂ b0 b1) ， shrink (S * S * S) (T₃ (S * S)) _ (w1 _ (w1 S w0)) (t_T₃ b0 b1) ， shrink (S * S * S * S * S) (T₄ (S * S)) _ (w1 _ (w1 _ (w1 _ (w1 S w0)))) (t_T₄ b0 b1) ） (reify reals) tt
+
+    pub t_Q₀ : ∣ Q₀ S - π * e * S ∣ ≤ π * u * S
+    unfolding Q₀
+    t_Q₀ = by_real （ abs-mul S (T₀ (S * S) - π * e) ， abs_of_pos S0 ， (let j : 𝟘 ≤ π * u - ∣ T₀ (S * S) - π * e ∣ = by_real (t_T₀ b0 b1) (reify reals) tt in j) ✕ le_of_lt S0 ， ap ∣◌∣ (let q : S * T₀ (S * S) - π * e * S ≡ S * (T₀ (S * S) - π * e) = by_real tt (reify reals) tt in q) ， ap (λ (r : ℝ). r * ∣ T₀ (S * S) - π * e ∣) (abs_of_pos S0) ） (reify reals) tt

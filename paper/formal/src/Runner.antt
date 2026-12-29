@@ -1,0 +1,138 @@
+-- One point, the runner, is moved to a target while all points that lie deep enough in the discs at certain marked poles stay in these discs.
+from crossings.Bigstep use Free, bigstep, free_car
+from crossings.Geom use Disc, Geom, Pt
+from crossings.Lift use nonzero_times
+from crossings.Polygon use Car, avoids_append, car_append, car_none, total_append
+unfoldable from crossings.Polygon use Avoids, total
+from mathlib.Algebra.Group.Monoid use mul-one
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Analysis.Normed.Group.Basic use dist-eq-norm, norm-neg
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.Normed.Ring.Basic use norm-mul
+from mathlib.Basic.Complex.Basic use ℂ
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use Set
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Prelude.Base use -◌, ap, obtain, obtain₂, refl, subst, sym, ∃, ∃₂, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, terms, ◌✕◌
+from std.List use List, [], ◌++◌
+mod Complex where
+  pub from mathlib.Analysis.Complex.Exponential.Complex use exp, exp-add, exp-zero
+  pub from mathlib.Analysis.Complex.Trigonometric.Complex use norm-exp
+mod Dense where
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Dense use exists_dist-lt
+mod Real where
+  pub from mathlib.Analysis.Complex.Exponential.Real use exp, exp-add, exp-le-exp, exp-pos, exp-zero
+mod Set where
+  pub from mathlib.Data.Set.Countable.Set use Countable
+  pub from mathlib.Data.Set.Operations.Set use mem-compl_iff
+  pub mod Countable where
+    pub from mathlib.Topology.Algebra.Module.Cardinality.Set.Countable use Dense-compl
+
+-- body
+pub nexp : (x w : ℂ) → ‖ x * Complex.exp w ‖ ≡ ‖ x ‖ * Real.exp w.re
+nexp x w = norm-mul x _ ∙ ap (λ (z : ℝ). ‖ x ‖ * z) (Complex.norm-exp w)
+
+pub push : (x u v : ℂ) (M M' : ℝ) → ‖ x * Complex.exp u ‖ < Real.exp (- M) → v.re - u.re + M' ≤ M → ‖ x * Complex.exp v ‖ < Real.exp (- M')
+push x u v M M' l i =
+    let r = v.re - u.re in
+    let e : Real.exp v.re ≡ Real.exp u.re * Real.exp r = ap Real.exp (let a = u.re in let b = v.re in let q : b ≡ a + (b - a) = by_real tt (reify reals) tt in q) ∙ Real.exp-add _ _ in
+    let e' : Real.exp (- M) * Real.exp r ≡ Real.exp (- M + r) = sym (Real.exp-add _ _) in
+    let m : Real.exp (- M + r) ≤ Real.exp (- M') = Real.exp-le-exp.1 (by_real i (reify reals) tt) in
+    by_real （ nexp x u ， nexp x v ， ap (λ (z : ℝ). ‖ x ‖ * z) e ， e' ， (let j : 𝟘 < Real.exp (- M) - ‖ x * Complex.exp u ‖ = by_real l (reify reals) tt in j) ✕ (Real.exp-pos r) ， m ） (reify reals) tt
+
+pub push_one : (x u v : ℂ) (M : ℝ) → ‖ x * Complex.exp u ‖ < Real.exp (- M) → v.re - u.re ≤ M → ‖ x * Complex.exp v ‖ < 𝟙
+push_one x u v M l i =
+    let z : - 𝟘 {α = ℝ} ≡ 𝟘 = by_real tt (reify reals) tt in
+    subst (λ (y : ℝ). ‖ x * Complex.exp v ‖ < y) (ap Real.exp z ∙ Real.exp-zero) (push x u v M 𝟘 l (by_real i (reify reals) tt))
+
+pub times_one : (x : ℂ) → x * Complex.exp 𝟘 ≡ x
+times_one x = ap (λ (z : ℂ). x * z) Complex.exp-zero ∙ mul-one x
+
+mod _ (S : Geom) (An : S.Pole.carrier → Type 0) where
+  -- The points of the discs at marked poles with ‖ x exp (- a s) ‖ < exp (- M) stay in the discs and end with ‖ x ‖ < exp (- K).
+  unfoldable pub Keeps : ℝ → ℂ → ℝ → List ℂ → Type 0
+  Keeps M a K hs = (A : S.Pole.carrier) → An A → (x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x * Complex.exp (- (a * S.s A)) ‖ < Real.exp (- M)
+      → Car S hs (S.Ψ A x) (S.Ψ A (x * Complex.exp (total hs * S.s A))) × ‖ x * Complex.exp (total hs * S.s A) ‖ < Real.exp (- K)
+
+  -- From e the runner reaches the target T.
+  unfoldable pub Can : (Pt → Type 0) → ℝ → ℝ → ℂ → Pt → Type 0
+  Can T K M a e = (W : Set ℂ) → Set.Countable W → (k : ℂ) → (k ∈ W → ⊥) → Free S W k e
+      → ∃ λ (hs : List ℂ). Avoids W k hs × (k + total hs ∈ W → ⊥) × (∃ λ (e' : Pt). T e' × Car S hs e e') × Keeps M a K hs
+
+  pub can_here : {T : Pt → Type 0} {K : ℝ} {e : Pt} → T e → Can T K K 𝟘 e
+  unfolding Can Keeps total Avoids
+  can_here {K = K} {e} t W cW k nk f =
+      let z : (s : ℂ) → 𝟘 * s ≡ 𝟘 = λ s. by_ring (reify terms) tt in
+      let z' : (s : ℂ) → - (𝟘 * s) ≡ 𝟘 = λ s. by_ring (reify terms) tt in
+      ∣ ([], (tt, (λ m. nk (subst (λ (y : ℂ). y ∈ W) (let q : k + 𝟘 ≡ k = by_ring (reify terms) tt in q) m)), ∣ (e, (t, car_none S e)) ∣₁,
+          λ A _ x x0 l.
+            let ex : x * Complex.exp (𝟘 * S.s A) ≡ x = ap (λ (y : ℂ). x * Complex.exp y) (z (S.s A)) ∙ times_one x in
+            let ex' : x * Complex.exp (- (𝟘 * S.s A)) ≡ x = ap (λ (y : ℂ). x * Complex.exp y) (z' (S.s A)) ∙ times_one x in
+            (subst (λ (y : ℂ). Car S [] (S.Ψ A x) (S.Ψ A y)) (sym ex) (car_none S (S.Ψ A x)), subst (λ (y : ℂ). ‖ y ‖ < Real.exp (- K)) (ex' ∙ sym ex) l))) ∣₁
+
+  pub can_less : {T : Pt → Type 0} {K M M' : ℝ} {a a' : ℂ} {e : Pt} → ((A : S.Pole.carrier) → An A → ((a - a') * S.s A).re + M' ≤ M) → Can T K M' a' e → Can T K M a e
+  unfolding Can Keeps
+  can_less {M = M} {M'} {a} {a'} i c W cW k nk f =
+      obtain (c W cW k nk f) λ hs h.
+        ∣ (hs, (h.0, h.1, h.2, λ A m x x0 l. h.3 A m x x0
+            (push x (- (a * S.s A)) (- (a' * S.s A)) M M' l
+              (by_real （ i A m ， (let s = S.s A in let q : (- (a' * s)).re - (- (a * s)).re ≡ ((a - a') * s).re = simp complex_simps (by_real tt (reify reals) tt) in q) ） (reify reals) tt)))) ∣₁
+
+pub dodge : (W : Set ℂ) → Set.Countable W → (z : ℂ) (η : ℝ) → 𝟘 < η → ∃ λ (w : ℂ). ‖ w ‖ < η × (z + w ∈ W → ⊥)
+dodge W cW z η η0 =
+    obtain (Dense.exists_dist-lt (Set.Countable.Dense-compl ℝ cW) z η0) λ y h.
+      ∣ (y - z, (by_real （ subst (λ (r : ℝ). r < η) (dist-eq-norm z y) h.1 ， norm-neg (z - y) ， ap (λ (u : ℂ). ‖ u ‖) (let q : - (z - y) ≡ y - z = by_ring (reify terms) tt in q) ） (reify reals) tt,
+          λ m. (Set.mem-compl_iff W y).0 h.0 (subst (λ (u : ℂ). u ∈ W) (let q : z + (y - z) ≡ y = by_ring (reify terms) tt in q) m))) ∣₁
+
+mod _ (S : Geom) where
+  -- Every chain of edges with the properties in bigstep for the increment h leads from e to e'.
+  unfoldable pub Way : ℝ → ℝ → Pt → ℂ → Pt → Type 0
+  Way c η e h e' = (hs : List ℂ)
+      → ((f : ℂ → Pt) (ε : ℝ) (p : Pt) → S.Sec f ε p → ‖ h ‖ + η ≤ ε → Car S hs p (f h))
+      → ((Ω : ℂ → Pt) (s x : ℂ) → Disc S.Y S.Sec Ω s → ‖ s ‖ ≤ c → 𝟘 < ‖ x ‖ → ‖ x ‖ < 𝟙 → ‖ x * Complex.exp (h * s) ‖ < 𝟙 → Car S hs (Ω x) (Ω (x * Complex.exp (h * s))))
+      → Car S hs e e'
+
+mod _ (S : Geom) (An : S.Pole.carrier → Type 0) where
+  re_split : (h w a a' s : ℂ) → ((h + w + a - a') * s).re ≡ ((h + w) * s).re + (a * s).re - (a' * s).re
+  re_split h w a a' s = simp complex_simps (by_real tt (reify reals) tt)
+
+  pub can_step : {T : Pt → Type 0} {K M : ℝ} {a : ℂ} {e : Pt} (c η₀ : ℝ) → 𝟘 < c → ((A : S.Pole.carrier) → An A → ‖ S.s A ‖ ≤ c) → 𝟘 < η₀ → ((A : S.Pole.carrier) → An A → (a * S.s A).re ≤ M)
+      → (h : ℂ) → ((w : ℂ) → ‖ w ‖ < η₀ → ∃₂ λ (a' : ℂ) (M' : ℝ). ∃₂ λ (e' : Pt) (η : ℝ). 𝟘 < η × Way S c η e (h + w) e'
+          × ((A : S.Pole.carrier) → An A → (a' * S.s A).re ≤ M' × ((h + w + a - a') * S.s A).re + M' ≤ M) × Can S An T K M' a' e')
+      → Can S An T K M a e
+  unfolding Can Keeps Way
+  can_step {T} {K} {M} {a} {e} c η₀ c0 hc e0 am h step W cW k nk f =
+      obtain (dodge W cW (k + h) η₀ e0) λ w hw.
+        obtain₂ (step w hw.0) λ a' M' g. obtain₂ g λ e' η g.
+          obtain (bigstep S W cW k (h + w) nk (λ m. hw.1 (subst (λ (y : ℂ). y ∈ W) (let q : k + (h + w) ≡ k + h + w = by_ring (reify terms) tt in q) m)) c η c0 g.0) λ hs H.
+            let car = g.1 hs H.2 H.3 in
+            let nk' : k + total hs ∈ W → ⊥ = λ m. hw.1 (subst (λ (y : ℂ). y ∈ W) (ap (λ (z : ℂ). k + z) H.1 ∙ (let q : k + (h + w) ≡ k + h + w = by_ring (reify terms) tt in q)) m) in
+            obtain (g.3 W cW (k + total hs) nk' (free_car S hs f car)) λ hs' G.
+              ∣ (hs ++ hs', (avoids_append W k hs hs' H.0 G.0,
+                  (λ m. G.1 (subst (λ (y : ℂ). y ∈ W) (ap (λ (z : ℂ). k + z) (total_append hs hs') ∙ (let x = total hs in let y = total hs' in let q : k + (x + y) ≡ k + x + y = by_ring (reify terms) tt in q)) m)),
+                  (obtain G.2 λ e'' t. ∣ (e'', (t.0, car_append S hs hs' car t.1)) ∣₁),
+                  λ A m x x0 l.
+                    let s = S.s A in
+                    let i = g.2 A m in
+                    let r = re_split h w a a' s in
+                    let ra : (- (a * s)).re ≡ - (a * s).re = simp complex_simps (by_real tt (reify reals) tt) in
+                    let x1 : ‖ x ‖ < 𝟙 = subst (λ (z : ℂ). ‖ z ‖ < 𝟙) (times_one x) (push_one x (- (a * s)) 𝟘 M l (by_real （ ra ， am A m ， (let q : (𝟘 {α = ℂ}).re ≡ 𝟘 = refl in q) ） (reify reals) tt)) in
+                    let y1 : ‖ x * Complex.exp ((h + w) * s) ‖ < 𝟙 = push_one x (- (a * s)) ((h + w) * s) M l (by_real （ ra ， r ， i.0 ， i.1 ） (reify reals) tt) in
+                    let c1 : Car S hs (S.Ψ A x) (S.Ψ A (x * Complex.exp (total hs * s))) =
+                          subst (λ (z : ℂ). Car S hs (S.Ψ A x) (S.Ψ A (x * Complex.exp (z * s)))) (sym H.1) (H.3 (S.Ψ A) s x (S.disc A) (hc A m) x0 x1 y1) in
+                    let y = x * Complex.exp (total hs * s) in
+                    let ey : y * Complex.exp (- (a' * s)) ≡ x * Complex.exp ((h + w) * s - a' * s) =
+                          (let u = Complex.exp (total hs * s) in let v = Complex.exp (- (a' * s)) in let q : x * u * v ≡ x * (u * v) = by_ring (reify terms) tt in q)
+                          ∙ ap (λ (z : ℂ). x * z) (sym (Complex.exp-add _ _) ∙ ap Complex.exp (ap (λ (z : ℂ). z * s + - (a' * s)) H.1 ∙ (let q : (h + w) * s + - (a' * s) ≡ (h + w) * s - a' * s = by_ring (reify terms) tt in q))) in
+                    let rb : ((h + w) * s - a' * s).re ≡ ((h + w) * s).re - (a' * s).re = simp complex_simps (by_real tt (reify reals) tt) in
+                    let l' : ‖ y * Complex.exp (- (a' * s)) ‖ < Real.exp (- M') = subst (λ (z : ℂ). ‖ z ‖ < Real.exp (- M')) (sym ey) (push x (- (a * s)) ((h + w) * s - a' * s) M M' l (by_real （ ra ， rb ， r ， i.1 ） (reify reals) tt)) in
+                    let n = G.3 A m y (nonzero_times S x (total hs * s) x0) l' in
+                    let ez : y * Complex.exp (total hs' * s) ≡ x * Complex.exp (total (hs ++ hs') * s) =
+                          (let u = Complex.exp (total hs * s) in let v = Complex.exp (total hs' * s) in let q : x * u * v ≡ x * (u * v) = by_ring (reify terms) tt in q)
+                          ∙ ap (λ (z : ℂ). x * z) (sym (Complex.exp-add _ _) ∙ ap Complex.exp ((let b = total hs in let b' = total hs' in let q : b * s + b' * s ≡ (b + b') * s = by_ring (reify terms) tt in q) ∙ ap (λ (z : ℂ). z * s) (sym (total_append hs hs')))) in
+                    subst (λ (z : ℂ). Car S (hs ++ hs') (S.Ψ A x) (S.Ψ A z) × ‖ z ‖ < Real.exp (- K)) ez (car_append S hs hs' c1 n.0, n.1))) ∣₁

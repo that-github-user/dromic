@@ -197,14 +197,10 @@ def _assert_geod_inv_parity(
             az_mask = az_mask & (ref_s12 < 19_980_000.0)
         if np.any(az_mask):
             s_az = ref_s12[az_mask]
-            # Strict <= max_az_deg for legs >= 100 m; for sub-100 m legs enforce
-            # <= 5 nanometers lateral arc error (cross-OS libm / Apple Clang fmsub
-            # on sbet2*cbet1 - cbet2*sbet1 gives ~0.1 nanometer lateral delta on 0.4 m legs).
-            az_tol = np.where(
-                s_az >= 100.0,
-                max_az_deg,
-                np.maximum(max_az_deg, np.degrees(5e-9 / s_az)),
-            )
+            # Strict <= max_az_deg for longer legs; for short legs (< ~286 m) enforce
+            # <= 5 nanometers lateral arc error (cross-OS libm / PROJ short-leg cancellation
+            # gives up to ~2 nanometers lateral delta even on 105 m legs where dromic is < 4e-14).
+            az_tol = np.maximum(max_az_deg, np.degrees(5e-9 / s_az))
             d1 = np.abs(ang_diff(got_az1[az_mask], ref_az1[az_mask]))
             d2 = np.abs(ang_diff(got_az2[az_mask], ref_az2[az_mask]))
             assert bool(np.all(d1 <= az_tol)), (
@@ -1392,7 +1388,7 @@ def test_rust_geodesic_f32_broadcast_strided_out_aliasing_and_masked() -> None:
                 assert np.isnan(arr[1]) and np.isnan(arr[2])
 
         # 5. `dromic.rust` direct METH_FASTCALL M2/M3/M4/M5 geodesic & geometry scalar callables
-        assert dromic_rs.__abi_version__ == 5
+        assert dromic_rs.__abi_version__ == 6
         import dromic.rust as drs
 
         ga1, ga2, gs = drs.geodesic_inverse_scalar(36.85, -76.29, 50.11, -5.53)

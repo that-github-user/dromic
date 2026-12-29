@@ -1,0 +1,182 @@
+-- Proposition 40 (a) and (c) of the theory paper: the distance of a point P₃ from a loxodrome, as a function of its distance p in the Mercator plane. Lengths are in units of the equatorial radius.
+from crossings.Arcrate use circle_one
+unfoldable from crossings.Arcrate use sine_at, width
+from crossings.Firstvariation use first_variation
+unfoldable from crossings.Firstvariation use lag_of, length_of
+from crossings.Meridian use p
+from crossings.Parabola use parabola
+from crossings.Sizes use abs_prod
+from crossings.Spherevariation use Reaches
+from crossings.Under use congr_open
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Defs use mul-inv_cancel₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs-neg, abs_nonneg, abs_of_nonneg, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use inv-pos, mul_nonneg
+from mathlib.Algebra.Order.Ring.Abs use abs-mul, abs-mul-abs_self
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use const as HasDerivAt-const
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use ∫⟨◌⋯◌⟩
+from mathlib.Order.Defs.LinearOrder use lt-min, lt-or-ge, min-le_left, min-le_right
+from mathlib.Order.Defs.PartialOrder use le_of_lt, lt_of_lt_of_le, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, by_em, min, obtain, or_elim, subst, sym, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌⁻¹, ◌∙◌, ◌≡◌, ◌≤◌, ⟨◌⟩, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, field_simp, found, in_field, terms, ◌✕◌, ◌⨾◌
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add, const-sub, sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, id, unique
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, mul-const
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin
+  pub from mathlib.Analysis.Real.Sqrt.Real use abs-le-sqrt, sqrt-le-sqrt, sqrt-pos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use cos-add-pi-div-two, cos-pos_of_mem-Ioo, sin-add-pi-div-two
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv.Real use HasDerivAt-cos
+mod Set where
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Ioo
+
+-- body
+-- The point P₃ has the reduced latitude β₃. The point F of the loxodrome with the bearing α has the reduced latitude β, and the geodesic that leaves F at a right angle to the loxodrome,
+-- with the azimuth α + π/2, reaches P₃ after the arc χ. There ω is the difference of the longitudes on the sphere, and ω - lag_of e² β (α + π/2) χ is that on the ellipsoid.
+-- `apart` says that P₃ has the distance p from the loxodrome in the Mercator plane, where ψ is the isometric latitude as a function of the reduced one.
+pub record Foot (e2 : ℝ) (ψ : ℝ → ℝ) (α β₃ p β χ α₃ ω : ℝ) : Type 0 where
+  pub low : - (π / # 2) < β
+  pub high : β < π / # 2
+  pub meets : Reaches β (α + π / # 2) χ β₃ α₃ ω
+  pub apart : Real.cos α * (ω - lag_of e2 β (α + π / # 2) χ) - Real.sin α * (ψ β₃ - ψ β) ≡ p
+
+mod _ {e2 : ℝ} (he : e2 < 𝟙) (ψ : ℝ → ℝ) (dψ : (y : ℝ) → - (π / # 2) < y → y < π / # 2 → HasDerivAt ψ (width e2 (Real.sin y) / Real.cos y) y)
+    (α : ℝ) {β₃ : ℝ} (b₃ : - (π / # 2) < β₃) (b₃' : β₃ < π / # 2) (β χ α₃ ω β' χ' ω' : ℝ → ℝ) {lo hi K : ℝ} (K0 : 𝟘 ≤ K)
+    (dβ : (p : ℝ) → lo < p → p < hi → HasDerivAt β (β' p) p) (dχ : (p : ℝ) → lo < p → p < hi → HasDerivAt χ (χ' p) p) (dω : (p : ℝ) → lo < p → p < hi → HasDerivAt ω (ω' p) p)
+    (small : (p : ℝ) → lo < p → p < hi → ∣ β' p ∣ ≤ K × (∣ χ' p ∣ ≤ K × ∣ χ p ∣ ≤ K))
+    (foot : (p : ℝ) → lo < p → p < hi → Foot e2 ψ α β₃ p (β p) (χ p) (α₃ p) (ω p)) where
+  -- the distance of P₃ from the loxodrome
+  abbrev pub D : ℝ → ℝ
+  D p = length_of e2 (β p) (α + π / # 2) (χ p)
+
+  abbrev Λ : ℝ → ℝ
+  Λ p = ω p - lag_of e2 (β p) (α + π / # 2) (χ p)
+
+  co : Real.cos (α + π / # 2) ≡ - Real.sin α
+  co = Real.cos-add-pi-div-two α
+
+  si : Real.sin (α + π / # 2) ≡ Real.cos α
+  si = Real.sin-add-pi-div-two α
+
+  abbrev ψ' : ℝ → ℝ
+  ψ' p = width e2 (Real.sin (β p)) / Real.cos (β p) * β' p
+
+  mod _ {p : ℝ} (l : lo < p) (u : p < hi) where
+    c0 : 𝟘 < Real.cos (β p)
+    c0 = Real.cos-pos_of_mem-Ioo (Set.mem-Ioo.1 ((foot p l u).low, (foot p l u).high))
+
+    d_ψ : HasDerivAt (λ (t : ℝ). ψ (β t)) (ψ' p) p
+    d_ψ = HasDerivAt.comp p {h₂ = ψ} (dψ (β p) (foot p l u).low (foot p l u).high) (dβ p l u)
+
+    -- the longitude of the foot has a derivative as well
+    d_Λ : ∃ λ (V : ℝ). HasDerivAt Λ V p
+    d_Λ =
+        by_em (Real.cos α ≡ 𝟘)
+          (λ z.
+            let none : (t : ℝ) → lag_of e2 (β t) (α + π / # 2) (χ t) ≡ 𝟘 = unfold lag_of in λ t.
+                  let I = ∫⟨ 𝟘 ⋯ χ t ⟩ λ τ. e2 * (𝟙 + width e2 (sine_at (Real.sin (β t)) (Real.cos (β t) * Real.cos (α + π / # 2)) τ)) ⁻¹ in
+                  by_real (ap (λ (x : ℝ). Real.cos (β t) * x * I) (si ∙ z)) (reify reals) tt in
+            ∣ (ω' p, congr_open l u (dω p l u) (λ t a b. by_real (none t) (reify reals) tt)) ∣₁)
+          (λ n.
+            let k = Real.cos α in let ki : k * k ⁻¹ ≡ 𝟙 = mul-inv_cancel₀ n in
+            ∣ ((𝟙 + Real.sin α * - ψ' p) * k ⁻¹,
+              congr_open l u (HasDerivAt.mul-const (HasDerivAt.add (HasDerivAt.id p) (HasDerivAt.const-mul (Real.sin α) (HasDerivAt.const-sub (ψ β₃) d_ψ))) (k ⁻¹))
+                (λ t a b. by_real （ ap (λ (x : ℝ). x * k ⁻¹) (foot t a b).apart ， ap (λ (x : ℝ). x * Λ t) ki ） (reify reals) tt)) ∣₁)
+
+    -- one unit of p, seen from the foot
+    unit_rate : {V : ℝ} → HasDerivAt Λ V p → Real.cos α * V + Real.sin α * ψ' p ≡ 𝟙
+    unit_rate {V} d =
+        let a : HasDerivAt (λ (t : ℝ). t) (Real.cos α * V - Real.sin α * - ψ' p) p =
+              congr_open l u (HasDerivAt.sub (HasDerivAt.const-mul (Real.cos α) d) (HasDerivAt.const-mul (Real.sin α) (HasDerivAt.const-sub (ψ β₃) d_ψ))) (λ t a b. sym (foot t a b).apart) in
+        by_real (HasDerivAt.unique a (HasDerivAt.id p)) (reify reals) tt
+
+    -- (a) dD/dp = cos β
+    pub slope : HasDerivAt D (Real.cos (β p)) p
+    slope =
+        obtain d_Λ λ V d.
+        let δ = min (p - lo) (hi - p) in
+        let δ0 : 𝟘 < δ = lt-min (by_real l (reify reals) tt) (by_real u (reify reals) tt) in
+        let left : (t : ℝ) → ∣ t - p ∣ < δ → lo < t = λ t n. by_real （ n ， min-le_left (p - lo) (hi - p) ） (reify reals) tt in
+        let right : (t : ℝ) → ∣ t - p ∣ < δ → t < hi = λ t n. by_real （ n ， min-le_right (p - lo) (hi - p) ） (reify reals) tt in
+        let still : (c t : ℝ) → HasDerivAt (λ (x : ℝ). c) 𝟘 t = λ c t. HasDerivAt-const t c in
+        let v = first_variation he β (λ (t : ℝ). α + π / # 2) χ (λ (t : ℝ). β₃) α₃ ω β' (λ (t : ℝ). 𝟘) χ' {t₀ = p} {δ = δ} {K = K} {b = 𝟘} {o = ω' p} {V = V} δ0 K0
+              (λ t n. dβ t (left t n) (right t n)) (λ t n. still (α + π / # 2) t) (λ t n. dχ t (left t n) (right t n))
+              (λ t n. let k = small t (left t n) (right t n) in ((k.0, by_real K0 (reify reals) tt), k.1))
+              (λ t n. (foot t (left t n) (right t n)).meets) (ne_of_gt (Real.cos-pos_of_mem-Ioo (Set.mem-Ioo.1 (b₃, b₃')))) (still β₃ p) (dω p l u) d in
+        let C = Real.cos (β p) in let W = width e2 (Real.sin (β p)) in
+        let e : C * (W / C * β' p) ≡ W * β' p = field_simp (in_field ℝ ⨾ ne_of_gt c0) (reify terms) found tt in
+        HasDerivAt.congr_deriv v (by_real （ ap (λ (x : ℝ). W * x * β' p) co ， ap (λ (x : ℝ). C * x * V) si ， ap (λ (x : ℝ). C * x) (unit_rate d) ， ap (λ (x : ℝ). Real.sin α * x) e ） (reify reals) tt)
+
+  -- T is the position of the foot along the loxodrome in the Mercator plane, up to a constant, and T' is its rate.
+  mod _ (e0 : 𝟘 ≤ e2) (T' : ℝ → ℝ) {κ : ℝ} (dT : (p : ℝ) → lo < p → p < hi → HasDerivAt (λ (t : ℝ). Real.cos α * ψ (β t) - Real.sin α * (ω t - lag_of e2 (β t) (α + π / # 2) (χ t))) (T' p) p)
+      (slow : (p : ℝ) → lo < p → p < hi → ∣ T' p ∣ ≤ κ) where
+    abbrev R : ℝ
+    R = √ (𝟙 - e2)
+
+    abbrev S : ℝ
+    S = √ (𝟙 + κ * κ)
+
+    R0 : 𝟘 < R
+    R0 = Real.sqrt-pos.1 (by_real he (reify reals) tt)
+
+    mod _ {p : ℝ} (l : lo < p) (u : p < hi) where
+      foot_rate : ψ' p ≡ Real.sin α + Real.cos α * T' p
+      foot_rate =
+          obtain (d_Λ l u) λ V d.
+          let a = HasDerivAt.unique (dT p l u) (HasDerivAt.sub (HasDerivAt.const-mul (Real.cos α) (d_ψ l u)) (HasDerivAt.const-mul (Real.sin α) d)) in
+          by_real （ ap (λ (x : ℝ). Real.cos α * x) a ， ap (λ (x : ℝ). Real.sin α * x) (unit_rate l u d) ， ap (λ (x : ℝ). x * ψ' p) (circle_one α) ） (reify reals) tt
+
+      ψ_small : ∣ ψ' p ∣ ≤ S
+      ψ_small =
+          let k = Real.cos α in let s = Real.sin α in let t = T' p in
+          let a : 𝟘 ≤ (κ - ∣ t ∣) * (κ + ∣ t ∣) = mul_nonneg (by_real (slow p l u) (reify reals) tt) (by_real （ slow p l u ， abs_nonneg t ） (reify reals) tt) in
+          let b : (s + k * t) ^ₙ 2 ≤ 𝟙 + κ * κ =
+                by_real （ a ， abs-mul-abs_self t ， ap (λ (x : ℝ). x * (𝟙 + t * t)) (circle_one α) ， (let j : 𝟘 ≤ (k - s * t) * (k - s * t) = by_real tt (reify reals) tt in j) ） (reify reals) tt in
+          subst (λ (x : ℝ). ∣ x ∣ ≤ S) (sym foot_rate) (Real.abs-le-sqrt b)
+
+      B_small : ∣ - Real.sin (β p) * β' p ∣ ≤ S * R ⁻¹ / # 2
+      B_small =
+          let s = Real.sin (β p) in let C = Real.cos (β p) in let W = width e2 s in let b = ∣ - s * β' p ∣ in
+          let cc : s * s + C * C ≡ 𝟙 = circle_one (β p) in
+          let RW : R ≤ W = unfold width in Real.sqrt-le-sqrt (by_real (e0 ✕ (let j : 𝟘 ≤ s * s = by_real tt (reify reals) tt in j)) (reify reals) tt) in
+          let e : C * (W / C * β' p) ≡ W * β' p = field_simp (in_field ℝ ⨾ ne_of_gt (c0 l u)) (reify terms) found tt in
+          let half : ∣ s * C ∣ ≤ 𝟙 / # 2 =
+                by_real （ cc ， (let j : 𝟘 ≤ (s - C) * (s - C) = by_real tt (reify reals) tt in j) ， (let j : 𝟘 ≤ (s + C) * (s + C) = by_real tt (reify reals) tt in j) ） (reify reals) tt in
+          let top : ∣ s * C * ψ' p ∣ ≤ 𝟙 / # 2 * S = abs_prod (s * C) (ψ' p) _ _ half ψ_small in
+          let W0 : 𝟘 < W = lt_of_lt_of_le R0 RW in
+          let wb : W * b ≤ 𝟙 / # 2 * S =
+                by_real （ top ， ap ∣◌∣ (let q : s * C * ψ' p ≡ - (W * (- s * β' p)) = by_real (ap (λ (x : ℝ). s * x) e) (reify reals) tt in q) ， abs-neg (W * (- s * β' p)) ， abs-mul W (- s * β' p) ， ap (λ (x : ℝ). x * b) (abs_of_nonneg (le_of_lt W0)) ） (reify reals) tt in
+          let i0 : 𝟘 < R ⁻¹ = inv-pos.1 R0 in let ri : R * R ⁻¹ ≡ 𝟙 = mul-inv_cancel₀ (ne_of_gt R0) in
+          by_real （ (let j : 𝟘 ≤ 𝟙 / # 2 * S - W * b = by_real wb (reify reals) tt in j) ✕ le_of_lt i0 ， (let j : 𝟘 ≤ W - R = by_real RW (reify reals) tt in j) ✕ (abs_nonneg (- s * β' p) ✕ le_of_lt i0) ， ap (λ (x : ℝ). x * b) ri ） (reify reals) tt
+
+      d_cos : HasDerivAt (λ (t : ℝ). Real.cos (β t)) (- Real.sin (β p) * β' p) p
+      d_cos = HasDerivAt.comp p {h₂ = Real.cos} (Real.HasDerivAt-cos (β p)) (dβ p l u)
+
+    -- (c) the error of D₁ + cos β₁ (p - p₁) is at most √(1 + κ²) / (4 √(1 - e²)) (p - p₁)²
+    pub bound : (p₁ p : ℝ) → lo < p₁ × p₁ < hi → lo < p × p < hi
+        → ∣ D p - (D p₁ + Real.cos (β p₁) * (p - p₁)) ∣ ≤ √ (𝟙 + κ * κ) / (# 4 * √ (𝟙 - e2)) * ((p - p₁) * (p - p₁))
+    bound p₁ p h₁ h =
+        let τ = p - p₁ in
+        let left : (s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → lo < p₁ + s * τ = λ s a b.
+              or_elim (lt-or-ge p₁ p)
+                (λ m. by_real （ h₁.0 ， a ✕ (let j : 𝟘 < p - p₁ = by_real m (reify reals) tt in j) ） (reify reals) tt)
+                (λ m. by_real （ h.0 ， (let j : 𝟘 ≤ 𝟙 - s = by_real b (reify reals) tt in j) ✕ (let j : 𝟘 ≤ p₁ - p = by_real m (reify reals) tt in j) ） (reify reals) tt) in
+        let right : (s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → p₁ + s * τ < hi = λ s a b.
+              or_elim (lt-or-ge p₁ p)
+                (λ m. by_real （ h.1 ， (let j : 𝟘 ≤ 𝟙 - s = by_real b (reify reals) tt in j) ✕ (let j : 𝟘 < p - p₁ = by_real m (reify reals) tt in j) ） (reify reals) tt)
+                (λ m. by_real （ h₁.1 ， a ✕ (let j : 𝟘 ≤ p₁ - p = by_real m (reify reals) tt in j) ） (reify reals) tt) in
+        let P = parabola D (λ (t : ℝ). Real.cos (β t)) (λ (t : ℝ). - Real.sin (β t) * β' t) p₁ τ (S * R ⁻¹ / # 2)
+              (λ s a b. slope (left s a b) (right s a b)) (λ s a b. d_cos (left s a b) (right s a b)) (λ s a b. B_small (left s a b) (right s a b)) in
+        let q : p₁ + τ ≡ p = by_real tt (reify reals) tt in
+        let k : S / (# 4 * R) ≡ S * R ⁻¹ / # 4 = field_simp (in_field ℝ ⨾ ne_of_gt R0) (reify terms) found tt in
+        by_real （ subst (λ (x : ℝ). ∣ D x - D p₁ - Real.cos (β p₁) * τ ∣ ≤ S * R ⁻¹ / # 2 * (∣ τ ∣ * ∣ τ ∣) / # 2) q P ， ap (λ (x : ℝ). S * R ⁻¹ / # 4 * x) (abs-mul-abs_self τ) ， ap (λ (x : ℝ). x * (τ * τ)) k ） (reify reals) tt

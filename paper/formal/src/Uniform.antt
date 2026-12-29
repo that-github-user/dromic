@@ -1,0 +1,135 @@
+-- Theorem 7 in the ω-plane: for every slope there is one ζ for which the cubic equation has an analytic solution τ
+-- on the domain Wide whose imaginary part has the sign of Im ω there.
+from crossings.Slope use on_im_re, on_im_im
+from crossings.Select use Sel, Mirrored, select
+from crossings.Strip use Dom, dom_real, in_dom
+from crossings.Axes use G, G', dG, G_zero, G_neg, G'_neg, G_conj, G'_conj, G'_continuous, step_imag, rate_sign, gap
+from crossings.Roots use cube_root
+from crossings.Quadrant use bottom_sign, top_sign, first_large, first_small, first_limit, cos_axis, cosh_axis
+from crossings.Turning use isolated
+from crossings.Area use Wide, higher, wide_open, wide_neg, wide_conj, wide_bounds, wide_good
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Star.Basic use conj
+from mathlib.Analysis.Calculus.FDeriv.Defs use DifferentiableAt
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_lt, le_rfl
+from mathlib.Prelude.Base use -◌, ap, by_em, max, min, obtain, or_elim, or_inl, or_inr, refl, subst, suppose_not, sym, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+mod Complex where
+  pub from mathlib.Analysis.Complex.Trigonometric.Complex use cos
+  pub from mathlib.Basic.Complex.Basic.Complex use I, of_real-im
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cosh, cosh-pos, cosh-sq, sin, sin-sq-add-cos-sq, sin-zero, sinh
+
+-- body
+-- The rate of G keeps its sign up to the branch point: k2 = k², A = ρ², M = max(E, 0), s = sinh² y, c = cosh² y.
+stays : (k2 A M s c : ℝ) → 𝟘 < k2 → 𝟘 ≤ A → c ≡ s + 𝟙 → A * (k2 + 𝟙 - M) ≤ M * k2 → k2 * s < 𝟙 - M
+    → 𝟘 < 𝟙 + k2 - (A + k2) * c
+stays k2 A M s c k0 A0 e low h = rw e (suppose_not λ n.
+    let a : 𝟘 ≤ - (𝟙 + k2 - (A + k2) * (s + 𝟙)) = by_real n (reify reals) tt in
+    let b : 𝟘 < A + k2 = by_real （ k0 ， A0 ） (reify reals) tt in
+    let d : 𝟘 < 𝟙 - M - k2 * s = by_real h (reify reals) tt in
+    by_real （ a ✕ k0 ， b ✕ d ， low ） (reify reals) tt)
+
+mod _ (k E T : ℝ) (k0 : 𝟘 < k) (E1 : E < 𝟙) (T0 : 𝟘 < T) where
+  mirrored : Mirrored (Wide k E k0 E1) (G k E T) (G' k E T)
+  mirrored v m =
+      let d = (wide_bounds k E k0 E1 v m).0 in
+      ((wide_neg k E k0 E1 v m, G_neg k E T k0 E1 T0 v d, G'_neg k E T k0 E1 T0 v),
+        (wide_conj k E k0 E1 v m, G_conj k E T k0 E1 T0 v d, G'_conj k E T k0 E1 T0 v d))
+
+  -- What the theorem says about a solution τ of the cubic equation.
+  abbrev pub Solves : ℝ → (ℂ → ℂ) → Type 0
+  Solves z τ =
+      ((v : ℂ) → v ∈ Wide k E k0 E1 → Sel z (G k E T) (G' k E T) v (τ v))
+        × ((v : ℂ) → v ∈ Wide k E k0 E1 → DifferentiableAt ℂ τ v)
+
+  solve : (z : ℝ)
+      → ((v : ℂ) → v ∈ Wide k E k0 E1 → 𝟘 ≤ v.re → 𝟘 ≤ v.im → ∃ λ (t : ℂ). Sel z (G k E T) (G' k E T) v t)
+      → ∃ λ (τ : ℂ → ℂ). Solves z τ
+  solve z first =
+      select (wide_open k E k0 E1)
+        (λ v m. dG k E T k0 E1 T0 v (wide_bounds k E k0 E1 v m).0)
+        (λ v m. G'_continuous k E T k0 E1 T0 v (wide_bounds k E k0 E1 v m).0)
+        mirrored first (λ v m. isolated k E T k0 E1 T0 v (wide_bounds k E k0 E1 v m).0)
+
+  -- The case ρ ≥ 1, with the critical point ω_c of G and ζ = p².
+  pub uniform_large : (ωc : ℝ) → 𝟘 ≤ ωc → ωc < π / # 2 → gap k E T k0 E1 T0 (Real.cos ωc) ≡ 𝟘
+      → ∃ λ (p : ℝ). ∃ λ (τ : ℂ → ℂ). (𝟘 ≤ p × # 2 / # 3 * p ^ₙ 3 ≡ - (G k E T (↑ℂ ωc)).re) × Solves (p ^ₙ 2) τ
+  uniform_large ωc c0 c1 flat =
+      let b = bottom_sign k E T k0 E1 T0 (wide_bounds k E k0 E1) (wide_good k E k0 E1) ωc c0 c1 flat in
+      obtain (cube_root (- (G k E T (↑ℂ ωc)).re) (by_real b (reify reals) tt)) λ p hp.
+        obtain (solve (p ^ₙ 2)
+            (first_large k E T k0 E1 T0 (wide_bounds k E k0 E1) (wide_good k E k0 E1) ωc c0 c1 flat p hp.0 hp.1)) λ τ hτ.
+          ∣ (p, ∣ (τ, (hp, hτ)) ∣₁) ∣₁
+
+  -- The case ρ < 1 above the threshold, with the critical point i q of G and ζ = -p².
+  pub uniform_small : (q : ℝ) → 𝟘 < q → ↑ℂ q * Complex.I ∈ Dom k E → gap k E T k0 E1 T0 (Real.cosh q) ≡ 𝟘
+      → ∃ λ (p : ℝ). ∃ λ (τ : ℂ → ℂ). (𝟘 ≤ p × # 2 / # 3 * p ^ₙ 3 ≡ (G k E T (↑ℂ q * Complex.I)).im) × Solves (- p ^ₙ 2) τ
+  uniform_small q q0 mq flat =
+      let b = top_sign k E T k0 E1 T0 (wide_bounds k E k0 E1) (wide_good k E k0 E1) q q0 mq flat in
+      obtain (cube_root (G k E T (↑ℂ q * Complex.I)).im (le_of_lt b)) λ p hp.
+        obtain (solve (- p ^ₙ 2)
+            (first_small k E T k0 E1 T0 (wide_bounds k E k0 E1) (wide_good k E k0 E1) q q0 mq flat p hp.0 hp.1)) λ τ hτ.
+          ∣ (p, ∣ (τ, (hp, hτ)) ∣₁) ∣₁
+
+  -- The remaining small slopes, for which the rate of G has no zero below the branch point.
+  mod _ (low : (T * k) ^ₙ 2 * (k * k + 𝟙 - max E 𝟘) ≤ max E 𝟘 * (k * k)) where
+    -- On the imaginary axis the rate of G stays positive up to the branch point.
+    rate_up : (y : ℝ) → ↑ℂ y * Complex.I ∈ Dom k E → 𝟘 < (G' k E T (↑ℂ y * Complex.I)).re
+    unfolding gap
+    rate_up y m =
+        let v = ↑ℂ y * Complex.I in
+        let r = rate_sign k E T k0 E1 T0 v m (or_inr (on_im_re y)) in
+        let e : (Complex.cos v).re ≡ Real.cosh y = cosh_axis k E T k0 E1 T0 y in
+        let c0 : 𝟘 < (Complex.cos v).re = rw e (Real.cosh-pos y) in
+        let h : k * k * (Real.sinh y * Real.sinh y) < 𝟙 - max E 𝟘 =
+              or_elim (in_dom.0 m)
+                (λ n. absurd (n (ap Real.sin (on_im_re y) ∙ Real.sin-zero)))
+                (subst (λ (x : ℝ). k * k * (Real.sinh x * Real.sinh x) < 𝟙 - max E 𝟘) (on_im_im y)) in
+        r.0.1 c0 (rw e (stays (k * k) ((T * k) ^ₙ 2) (max E 𝟘) (Real.sinh y ^ₙ 2) (Real.cosh y ^ₙ 2) (by_real (k0 ✕ k0) (reify reals) tt)
+            (by_real (square (T * k)) (reify reals) tt) (Real.cosh-sq y) low
+            (subst (λ (x : ℝ). k * k * x < 𝟙 - max E 𝟘) (by_real tt (reify reals) tt) h)))
+
+    rate_base : (x : ℝ) → 𝟘 < (G' k E T (↑ℂ x)).re
+    unfolding gap
+    rate_base x =
+        let v = ↑ℂ x in
+        let r = rate_sign k E T k0 E1 T0 v (dom_real k E k0 E1 x) (or_inl (Complex.of_real-im x)) in
+        let e : (Complex.cos v).re ≡ Real.cos x = cos_axis k E T k0 E1 T0 x in
+        let less = stays (k * k) ((T * k) ^ₙ 2) (max E 𝟘) 𝟘 𝟙 (by_real (k0 ✕ k0) (reify reals) tt)
+              (by_real (square (T * k)) (reify reals) tt) (by_real tt (reify reals) tt) low (by_real E1 (reify reals) tt) in
+        by_em ((Complex.cos v).re ≤ 𝟘) r.0.0 λ n.
+          r.0.1 (by_real n (reify reals) tt)
+            (rw e (by_real （ less ， Real.sin-sq-add-cos-sq x ， square (Real.sin x) ✕ square (T * k) ， square (Real.sin x) ✕ (k0 ✕ k0) ，
+                ap (λ (y : ℝ). ((T * k) ^ₙ 2 + k * k) * y) (Real.sin-sq-add-cos-sq x) ） (reify reals) tt))
+
+    up_axis : (y : ℝ) → ↑ℂ y * Complex.I ∈ Dom k E → 𝟘 < y → 𝟘 < (G k E T (↑ℂ y * Complex.I)).im
+    up_axis y m y0 =
+        let z : ↑ℂ 𝟘 * Complex.I ≡ 𝟘 = by_ring (reify terms) tt in
+        let m0 : ↑ℂ 𝟘 * Complex.I ∈ Dom k E = subst (λ (v : ℂ). v ∈ Dom k E) (sym z) (dom_real k E k0 E1 𝟘) in
+        obtain (step_imag k E T k0 E1 T0 𝟘 y y0 m0 m) λ s hs.
+          by_real
+            （ hs.3 ， rate_up s hs.2 ✕ y0 ， ap (λ (v : ℂ). (G k E T v).im) z ， ap (λ (v : ℂ). v.im) (G_zero k E T k0 E1 T0) ） (reify reals) tt
+
+    -- The case ρ < 1 at or below the threshold. M is the limit of Im G on the imaginary axis at the branch point.
+    pub uniform_limit : (M : ℝ)
+        → ((y : ℝ) → ↑ℂ y * Complex.I ∈ Dom k E → 𝟘 < y → (G k E T (↑ℂ y * Complex.I)).im < M)
+        → ((x : ℝ) → x < M → ∃ λ (y : ℝ). 𝟘 ≤ y × ↑ℂ y * Complex.I ∈ Dom k E × x < (G k E T (↑ℂ y * Complex.I)).im)
+        → ∃ λ (p : ℝ). ∃ λ (τ : ℂ → ℂ). (𝟘 ≤ p × # 2 / # 3 * p ^ₙ 3 ≡ M) × Solves (- p ^ₙ 2) τ
+    uniform_limit M under close =
+        obtain (higher k E k0 E1 (↑ℂ 𝟘) (dom_real k E k0 E1 𝟘) refl le_rfl) λ q hq.
+          let M0 : 𝟘 < M = by_real （ under q hq.1 hq.0 ， up_axis q hq.1 hq.0 ） (reify reals) tt in
+          obtain (cube_root M (le_of_lt M0)) λ p hp.
+            obtain (solve (- p ^ₙ 2)
+                (first_limit k E T k0 E1 T0 (wide_bounds k E k0 E1) (wide_good k E k0 E1) (wide_open k E k0 E1) rate_up rate_base M M0
+                  under close p hp.0 hp.1)) λ τ hτ.
+              ∣ (p, ∣ (τ, (hp, hτ)) ∣₁) ∣₁

@@ -1,6 +1,6 @@
 # API Reference
 
-Complete searchable reference for all **90 public exports** of `dromic`, plus the optional direct-scalar accelerator modules [`dromic.rust`](#direct-rust-scalars-dromicrust) (**42 exports**) and [`dromic.numba`](#numba-device-kernels-dromicnumba) (**15 exports**). See [Conventions & Recipes](conventions.md) for coordinate ordering, broadcasting, `out=` buffers, `MaskedArray`, Array API, and GIS / GeoArrow interoperability rules.
+Complete searchable reference for all **90 public exports** of `dromic`, plus the optional direct-scalar accelerator modules [`dromic.rust`](#direct-rust-scalars-dromicrust) (**42 exports**) and [`dromic.numba`](#numba-device-kernels-dromicnumba) (**15 exports**). See [Conventions & Recipes](conventions.md) for coordinate ordering, broadcasting, `out=` buffers, `MaskedArray`, arrays of PyTorch, JAX, and other libraries, and GIS / GeoArrow interoperability rules.
 
 ---
 
@@ -71,16 +71,16 @@ Complete searchable reference for all **90 public exports** of `dromic`, plus th
 
 ### Rhumb–Rhumb Intersection Semantics
 
-In unwrapped ellipsoidal Mercator coordinates $(\Lambda, \psi)$, every non-polar rhumb line with constant azimuth $\alpha$ is a straight line with unit tangent $(\sin\alpha, \cos\alpha)$.
+In unwrapped ellipsoidal Mercator coordinates $(\Lambda, \psi)$, every non-polar rhumb line with constant azimuth $\alpha$ is a straight line with unit tangent $(\sin\alpha, \cos\alpha)$. The crossing therefore has a closed form there, and two finite sums give its latitude and the lengths on the ellipsoid ([derivation](derivation.md), Section 6.2).
 
-- **Sheet selection (`rhumb_intersect`)**: Because longitude wraps modulo $2\pi$, two non-parallel oblique (or meridian–oblique) rhumb lines intersect on an infinite discrete family of sheets $k \in \mathbb{Z}$. `rhumb_intersect` returns the primary crossing minimizing $|s_1| + |s_2|$ (breaking exact equal-weight ties $|\cos\alpha_1| = |\cos\alpha_2|$ by minimizing $\max(|s_1|, |s_2|)$, then higher latitude).
+- **Sheet selection (`rhumb_intersect`)**: Because longitude wraps modulo $2\pi$, two non-parallel oblique (or meridian–oblique) rhumb lines intersect on an infinite discrete family of sheets $k \in \mathbb{Z}$. `rhumb_intersect` returns the primary crossing minimizing $|s_1| + |s_2|$ (breaking exact equal-weight ties $|\cos\alpha_1| = |\cos\alpha_2|$ by minimizing $\max(|s_1|, |s_2|)$, then higher latitude). The time is the same for any number of revolutions.
 - **Meridians and parallels**:
-    - A meridian ($\sin\alpha = 0$) and a parallel ($\cos\alpha = 0$) cross at a unique point $(\phi_{\text{par}}, \lambda_{\text{mer}})$.
+    - A meridian ($\sin\alpha = 0$) and a parallel ($\cos\alpha = 0$) cross at the point $(\phi_{\text{par}}, \lambda_{\text{mer}})$, whose coordinates are returned without rounding errors.
     - A parallel and an oblique line cross at a unique latitude crossing.
     - Two distinct non-opposite meridians ($0^\circ < |\Delta\lambda| < 180^\circ$) intersect transversely at both poles ($\pm 90^\circ$); `rhumb_intersect` returns the closer pole minimizing $|s_1| + |s_2|$.
 - **Parallel or coincident lines**: Same-azimuth or antiparallel oblique loxodromes ($|\sin(\alpha_2 - \alpha_1)| \le 10^{-12}$), same or distinct parallels, and identical or opposite ($180^\circ$) meridians return `(nan, nan, nan, nan)` (or empty arrays for `rhumb_segment_intersections`).
-- **Pole limits**: When the nearest crossing of non-parallel oblique (or meridian–oblique) lines falls beyond IEEE-754 float64 polar latitude resolution ($|\psi| > 40$), the solver returns the exact finite-arc-length pole limit $(\pm 90^\circ, \lambda_{\text{pole}}, (\pm Q - u_1)/\cos\alpha_1, (\pm Q - u_2)/\cos\alpha_2)$.
-- **Finite segments (`rhumb_segment_intersect` / `rhumb_segment_intersections`)**: Each finite shortest rhumb segment spans $|\Delta\lambda| \le 180^\circ$. Two such segments can intersect `0`, `1`, or `2` times (for example, opposing $180^\circ$ eastward oblique segments meeting at both endpoints across the antimeridian, or two pole-to-pole meridians meeting at both poles). `rhumb_segment_intersect` returns the first crossing (smallest $s_1 \ge 0$) with full NumPy broadcasting; `rhumb_segment_intersections` returns all crossings sorted by ascending $s_1$ as four 1-D `float64` arrays `(lats, lons, s1, s2)`.
+- **Pole limits**: When the nearest crossing of non-parallel oblique (or meridian–oblique) lines is closer to a pole than IEEE-754 float64 latitudes can show (about one nanometer), its latitude is $\pm 90^\circ$. The longitude is that of the meridian if one of the lines is a meridian, and `0` otherwise. The lengths remain finite, because a rhumb line reaches the pole after a finite length.
+- **Finite segments (`rhumb_segment_intersect` / `rhumb_segment_intersections`)**: Each finite shortest rhumb segment spans $|\Delta\lambda| \le 180^\circ$. Two such segments can intersect `0`, `1`, or `2` times (for example, opposing $180^\circ$ eastward oblique segments meeting at both endpoints across the antimeridian, or two pole-to-pole meridians meeting at both poles). `rhumb_segment_intersect` returns the first crossing (smallest $s_1 \ge 0$) with full NumPy broadcasting; `rhumb_segment_intersections` returns all crossings sorted by ascending $s_1$ as four 1-D `float64` arrays `(lats, lons, s1, s2)`. A common end point of two segments is reported once, at any angle above the limit for parallel lines.
 
 ---
 
@@ -140,7 +140,7 @@ In unwrapped ellipsoidal Mercator coordinates $(\Lambda, \psi)$, every non-polar
 
 - **`dromic.RhumbBackend`**: `Literal["numpy", "numba", "rust"]`
 - **`dromic.GeodesicBackend`**: `Literal["numpy", "pyproj", "rust"]`
-- **`dromic.__version__`**: Package semantic version string (e.g., `"0.9.0"`).
+- **`dromic.__version__`**: Package semantic version string (e.g., `"1.0.0"`).
 
 ::: dromic.set_backend
 ::: dromic.get_backend

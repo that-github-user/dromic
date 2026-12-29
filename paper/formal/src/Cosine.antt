@@ -1,0 +1,40 @@
+-- Three points with the same cosine span at least one full revolution.
+
+from mathlib.Algebra.Arithmetic.Int use ℤ↑
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Basic.Real.Basic use ℝ, 𝟘ℝ, 𝟙ℝ
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Prelude.Base use obtain, or_elim, suppose_not, ℤ, 𝟘, 𝟙, ◌*◌, ◌-◌, ◌+◌, ◌<◌, ◌≡◌, ◌≤◌
+from mathlib.SolverAdapter.Calls use by_default
+from mathlib.SolverAdapter.ByReal use by_real, natively, reals, square, （◌，◌）, （◌，◌，◌）, ◌✕◌
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use pi-pos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Complex.Real use cos-eq-cos_iff
+
+-- The integer behind a positive multiple of 2 π is at least one.
+pub full_turn : (k : ℤ) → 𝟘ℝ < # 2 * ℤ↑ k * π → # 2 * π ≤ # 2 * ℤ↑ k * π
+full_turn k h =
+    let one : 𝟙ℝ ≤ ℤ↑ k = suppose_not λ n.
+      let k0 : ℤ↑ {R = ℝ} k ≤ 𝟘 = by_real n (reify reals) tt in
+      by_real （ h ， k0 ✕ Real.pi-pos ） (reify reals) tt in
+    by_real (one ✕ Real.pi-pos) (reify reals) tt
+
+pub same_cosine : (x y z : ℝ)
+    → x < y
+    → y < z
+    → Real.cos x ≡ Real.cos y
+    → Real.cos x ≡ Real.cos z
+    → # 2 * π ≤ z - x
+same_cosine x y z hxy hyz exy exz =
+    obtain (Real.cos-eq-cos_iff.0 exy) λ k hk.
+    obtain (Real.cos-eq-cos_iff.0 exz) λ m hm.
+    or_elim hk
+      (λ ek. let t = full_turn k (by_real （ ek ， hxy ） (reify reals) tt) in
+        by_real （ ek ， hyz ， t ） (reify reals) tt)
+      λ ek. or_elim hm
+        (λ em. let t = full_turn m (by_real （ em ， hxy ， hyz ） (reify reals) tt) in
+          by_real （ em ， t ） (reify reals) tt)
+        λ em. let t = full_turn (m - k) (by_real （ ek ， em ， hyz ） (reify reals) tt) in
+          by_real （ ek ， em ， （ t ， hxy ） ） (reify reals) tt

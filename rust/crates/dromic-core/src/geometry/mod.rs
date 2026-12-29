@@ -23,40 +23,34 @@
 //! ```
 
 pub mod cross_track;
+mod crossing_samples;
+pub mod crossing_slopes;
+mod evaluation;
+mod geodesic_foot;
+mod geodesic_lines;
+mod guess;
 pub mod intersect;
+mod lanes;
+mod lockstep;
 pub mod nearest_path;
+mod one_evaluation;
+mod rhumb_foot;
 pub mod rhumb_geodesic;
+mod rhumb_lines;
 pub mod rhumb_rhumb;
+mod segment_filter;
+mod segment_guess;
+mod segment_lines;
+mod segment_pairs;
 
-use crate::geodesic::line::GeodLineState;
-
-/// WGS84 mean radius `R_1 = (2*a + b) / 3` in meters for spherical Newton seeding.
+/// WGS84 mean radius `R_1 = (2*a + b) / 3` in meters.
 pub const R_MEAN_WGS84: f64 = 6_371_008.771_415_06;
-
-/// Internal WGS84 geodesic line adapter hoisting line initialization out of Newton loops.
-#[derive(Copy, Clone, Debug)]
-pub(crate) struct Wgs84GeodLine {
-    inner: GeodLineState,
-}
-
-impl Wgs84GeodLine {
-    #[inline]
-    pub(crate) fn new(lat1: f64, lon1: f64, azi1: f64) -> Self {
-        Self {
-            inner: GeodLineState::new(lat1, lon1, azi1),
-        }
-    }
-
-    #[inline(always)]
-    pub(crate) fn position_scalar(&self, s12: f64) -> (f64, f64, f64) {
-        self.inner.position_scalar(s12)
-    }
-}
 
 pub use cross_track::{
     geodesic_cross_track_batch, geodesic_cross_track_hoisted, geodesic_cross_track_scalar,
     rhumb_cross_track_batch, rhumb_cross_track_hoisted, rhumb_cross_track_scalar,
 };
+pub use crossing_slopes::{CROSSING_SLOPES, geodesic_rhumb_slopes_f64};
 pub use intersect::{
     geodesic_intersect_batch, geodesic_intersect_scalar, geodesic_segment_intersect_batch,
     geodesic_segment_intersect_scalar,

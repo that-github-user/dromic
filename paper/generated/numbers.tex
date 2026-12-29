@@ -1,0 +1,222 @@
+% Written by paper/generate_tables.py from the archived results. Do not edit.
+\newcommand{\resVersionNote}{}
+\newcommand{\resThreads}{32~threads}
+\newcommand{\resMachine}{24-core computer (Intel Core i9-14900KF)}
+\newcommand{\resProcessor}{an Intel Core i9-14900KF}
+\newcommand{\resUnit}{AVX2}
+\newcommand{\resTimesFrom}{Timing measurements were obtained on an Intel Core i9-14900KF with AVX2 and Rust 1.100.1. The direct C++ comparison against GeographicLib was measured separately on an Intel Xeon processor at 2.10~GHz with AVX-512, Rust 1.97.0, and GCC 13.3.0.}
+\newcommand{\resSystem}{Windows~11}
+\newcommand{\resPython}{3.12.16}
+\newcommand{\resMinutes}{11}
+\newcommand{\resOracleProj}{3.57}
+\newcommand{\resResidualPairs}{230{,}000}
+\newcommand{\resUnbGeod}{12.08}
+\newcommand{\resUnbRhumb}{12.84}
+\newcommand{\resSegHitRate}{0.545}
+\newcommand{\resSegHits}{545}
+\newcommand{\resSegGeod}{3.23}
+\newcommand{\resOtherGeodMax}{11.08}
+\newcommand{\resOtherRhumbMax}{12.84}
+\newcommand{\resEdgeTotal}{5{,}837}
+\newcommand{\resEdgeBeyond}{270}
+\newcommand{\resEdgeExcess}{0.96}
+\newcommand{\resPolarHits}{14{,}098}
+\newcommand{\resPolarMinDist}{6.33}
+\newcommand{\resPolarRef}{5{,}123}
+\newcommand{\resPolarRefCases}{500}
+\newcommand{\resShallowHits}{\ensuremath{6.08\times 10^{6}}}
+\newcommand{\resShallowLines}{3{,}271}
+\newcommand{\resShallowSaturated}{729}
+\newcommand{\resShallowRef}{3{,}095{,}317}
+\newcommand{\resShallowRefSci}{3.10\times 10^{6}}
+\newcommand{\resOverPoleHits}{52{,}594}
+\newcommand{\resLadderError}{3.03}
+\newcommand{\resLadderNext}{\ensuremath{0.8\text{--}2.1}}
+\newcommand{\resLadderNextPy}{\ensuremath{110\text{--}132}}
+\newcommand{\resLadderWithin}{\ensuremath{2.2\text{--}2.8}}
+\newcommand{\resLadderWithinPy}{\ensuremath{118\text{--}120}}
+\newcommand{\resSpiralBrent}{995}
+\newcommand{\resSpiralRandomError}{286.4}
+\newcommand{\resMeridianExcess}{0.65}
+\newcommand{\resNearMeridian}{1.06}
+\newcommand{\resTripleSpan}{14.04}
+\newcommand{\resTripleExact}{\ensuremath{2.31\text{--}4.18}}
+\newcommand{\resTripleEarthError}{\ensuremath{3.9\text{--}7.5}}
+\newcommand{\resTripleEarthShift}{52}
+\newcommand{\resHeldSegGap}{5.02}
+\newcommand{\resHeldNormal}{\ensuremath{0.3\text{--}3.3}}
+\newcommand{\resHeldEdge}{\ensuremath{6.6\text{--}66.3}}
+\newcommand{\resHeldSegPosFlat}{\ensuremath{14.4\text{--}17.5}}
+\newcommand{\resTangGap}{\ensuremath{0.32\text{--}2.53}}
+\newcommand{\resTangGapMax}{2.5}
+\newcommand{\resTangPar}{2.68}
+\newcommand{\resTangObl}{4.19}
+\newcommand{\resNewtonCount}{\ensuremath{3\text{--}5}}
+\newcommand{\resNewtonWorst}{4.1}
+\newcommand{\resExactParGap}{0.29}
+\newcommand{\resExactObl}{both versions return one contact (gaps of 0.32 and 0.61~nanometers)}
+\newcommand{\resSnapGap}{1.46}
+\newcommand{\resSnapGaps}{0.29, 5.03, 15.32}
+\newcommand{\resPolarGap}{4.80}
+\newcommand{\resPolarPos}{0.83}
+\newcommand{\resPolarMeridianPos}{1.79}
+\newcommand{\resPolarGapA}{3.49}
+\newcommand{\resPolarPosA}{0.76}
+\newcommand{\resPolarGapB}{4.80}
+\newcommand{\resPolarPosB}{0.83}
+\newcommand{\resPolarGapC}{2.37}
+\newcommand{\resPolarPosC}{0.03}
+\newcommand{\resPolarGapD}{3.21}
+\newcommand{\resPolarPosD}{0.71}
+\newcommand{\resMeridianPosWgs}{0.91}
+\newcommand{\resMeridianPosOblate}{1.39}
+\newcommand{\resMeridianPosProlate}{1.79}
+\newcommand{\resSpiralUs}{\ensuremath{0.3\text{--}0.5}}
+\newcommand{\resSpiralPerp}{1.04}
+\newcommand{\resUlpMax}{1.62}
+\newcommand{\resUlpRange}{\ensuremath{0.13\text{--}1.62}}
+\newcommand{\resPlainLonA}{1.24}
+\newcommand{\resPlainLonB}{12.42}
+\newcommand{\resPlainPerp}{0.022}
+\newcommand{\resEnumCount}{2{,}412{,}717}
+\newcommand{\resEnumMs}{260}
+\newcommand{\resPiecesPairs}{80{,}000}
+\newcommand{\resPiecesMean}{9.1}
+\newcommand{\resPiecesMax}{26}
+\newcommand{\resCostPairs}{8~million}
+\newcommand{\resCostMax}{3.0}
+\newcommand{\resHighHitRate}{50.25}
+\newcommand{\resRateUnb}{30.89}
+\newcommand{\resOneUnb}{3.01~million}
+\newcommand{\resOverPyUnb}{491}
+\newcommand{\resScaleUnb}{10.3}
+\newcommand{\resRateSegH}{42.62}
+\newcommand{\resOneSegH}{4.83~million}
+\newcommand{\resOverPySegH}{453}
+\newcommand{\resScaleSegH}{8.8}
+\newcommand{\resRateSegG}{151.63}
+\newcommand{\resOneSegG}{35.00~million}
+\newcommand{\resOverPySegG}{224}
+\newcommand{\resScaleSegG}{4.3}
+\newcommand{\resSameCodeFactors}{2.4\text{--}4.1}
+\newcommand{\resSameCodeShort}{9.6}
+\newcommand{\resSameCodeAntipodal}{5.9}
+\newcommand{\resUsLengths}{\ensuremath{0.20\text{--}0.24}}
+\newcommand{\resUsAntipodal}{0.23}
+\newcommand{\resRatePy}{10{,}600}
+\newcommand{\resRateBrent}{5{,}940}
+\newcommand{\resUsUnb}{0.33}
+\newcommand{\resUsUnbSingle}{1.1}
+\newcommand{\resPySegH}{93.9}
+\newcommand{\resUsSegH}{0.207}
+\newcommand{\resUsBrent}{168}
+\newcommand{\resBoundAll}{5.9\times 10^{-17}}
+\newcommand{\resBoundEarth}{2.5\times 10^{-17}}
+\newcommand{\resBoundNano}{0.16}
+\newcommand{\resSampleWorst}{1.8\times 10^{-19}}
+\newcommand{\resSampleTests}{165{,}600}
+\newcommand{\resNewtonMost}{four}
+\newcommand{\resNewtonTests}{27{,}600}
+\newcommand{\resNewtonChord}{1.5\times 10^{-3}$, $1.0\times 10^{-6}$, $4.9\times 10^{-13}$, and $1.2\times 10^{-25}}
+\newcommand{\resNewtonParabola}{1.2\times 10^{-5}$, $6.4\times 10^{-11}$, and $1.7\times 10^{-21}}
+\newcommand{\resMergedTests}{9{,}000}
+\newcommand{\resMergedWorst}{1.1\times 10^{-21}}
+\newcommand{\resMergedDropEarth}{2.4\times 10^{-18}}
+\newcommand{\resMergedDrop}{7.3\times 10^{-18}}
+\newcommand{\resAcrossCrossings}{5{,}464}
+\newcommand{\resAcrossMedian}{\ensuremath{0.20\text{--}0.22}}
+\newcommand{\resAcrossMedianNewton}{\ensuremath{0.24\text{--}0.26}}
+\newcommand{\resAcrossLargest}{2.8}
+\newcommand{\resAcrossLargestNewton}{3.9}
+\newcommand{\resNewtonFaster}{\ensuremath{1.4\text{--}1.7}}
+\newcommand{\resSamplesFaster}{\ensuremath{1.4\text{--}2.1}}
+\newcommand{\resRefused}{8}
+\newcommand{\resComputed}{335{,}325}
+\newcommand{\resEnumRepeated}{22}
+\newcommand{\resEnumNotOblique}{3{,}310}
+\newcommand{\resEnumMistakes}{17{,}115}
+\newcommand{\resEnumPairs}{1{,}216{,}218}
+\newcommand{\resEnumMillion}{1.2}
+\newcommand{\resEnumLeftOut}{472}
+\newcommand{\resEnumTriple}{22{,}948}
+\newcommand{\resEnumDeviation}{0}
+\newcommand{\resContactPairs}{20{,}000}
+\newcommand{\resContactEach}{10{,}000}
+\newcommand{\resContactGap}{5.3}
+\newcommand{\resContactGapPy}{4.4}
+\newcommand{\resContactGapWorst}{5.3}
+\newcommand{\resContactGapMedian}{0.5}
+\newcommand{\resContactGapTail}{2.2}
+\newcommand{\resContactConfused}{3.4}
+\newcommand{\resContactOffLimit}{1.8}
+\newcommand{\resEarthCrossings}{16{,}500}
+\newcommand{\resEarthMedian}{\ensuremath{0.44\text{--}1.03}}
+\newcommand{\resEarthRounded}{0.36}
+\newcommand{\resEarthClosest}{0.61}
+\newcommand{\resEarthClosestTail}{3.3}
+\newcommand{\resAzimuthEast}{3.9\times 10^{-15}}
+\newcommand{\resAzimuthEastLib}{4.4\times 10^{-15}}
+\newcommand{\resAzimuthWest}{9.8\times 10^{-15}}
+\newcommand{\resAzimuthWestLib}{4.5\times 10^{-15}}
+\newcommand{\resAzimuthWestMirrored}{4.0\times 10^{-15}}
+\newcommand{\resAzimuthWestRounded}{9.6\times 10^{-15}}
+\newcommand{\resKarneyAntipodal}{2.0}
+\newcommand{\resKarneyAntipodalLib}{121}
+\newcommand{\resKarneyVertices}{2.3}
+\newcommand{\resKarneyVerticesLib}{872}
+\newcommand{\resKarneyBetween}{14}
+\newcommand{\resKarneyBetweenLib}{18}
+\newcommand{\resRepeatedMost}{0.91}
+\newcommand{\resRepeatedLargest}{0.29\text{--}1.00}
+\newcommand{\resRepeatedAhead}{63}
+\newcommand{\resRepeatedCases}{64}
+\newcommand{\resRepeatedAzimuthMost}{0.93}
+\newcommand{\resRepeatedAzimuthAhead}{31}
+\newcommand{\resRepeatedAzimuthCases}{32}
+\newcommand{\resKarneyVersion}{2.8}
+\newcommand{\resKarneyMachine}{Intel Xeon Processor @ 2.10GHz}
+\newcommand{\resKarneyUnit}{AVX-512}
+\newcommand{\resKarneyCompiler}{GCC 13.3.0}
+\newcommand{\resKarneyRust}{Rust 1.97.0}
+\newcommand{\resKarneyList}{100{,}000}
+\newcommand{\resKarneyProblems}{300{,}000}
+\newcommand{\resKarneyEach}{10{,}000}
+\newcommand{\resKarneyKinds}{30}
+\newcommand{\resKarneySpeed}{4.9\text{--}98}
+\newcommand{\resKarneySingle}{\ensuremath{286\text{--}609}}
+\newcommand{\resKarneyAlone}{1.4\text{--}20}
+\newcommand{\resKarneyNsInverse}{24}
+\newcommand{\resKarneyNsInverseLib}{1{,}012}
+\newcommand{\resKarneyNsInverseSingle}{154}
+\newcommand{\resKarneyMedianInverse}{0.43}
+\newcommand{\resKarneyMedianInverseLib}{0.81}
+\newcommand{\resKarneyAzimuthOurs}{63}
+\newcommand{\resKarneyAzimuthValues}{66}
+\newcommand{\resKarneyValues}{141}
+\newcommand{\resDistancePairs}{1{,}000}
+\newcommand{\resKarneyInterpreted}{23}
+\newcommand{\resKarneyInterpretedAhead}{12}
+\newcommand{\resKarneyReference}{0.05}
+\newcommand{\resKarneyReferenceCount}{20}
+\newcommand{\resKarneyTestset}{100}
+\newcommand{\resKarneyTestsetReference}{6.8\times 10^{-5}}
+\newcommand{\resKarneyTestsetOurs}{3.0}
+\newcommand{\resKarneyTestsetTheirs}{5.5}
+\newcommand{\resSlopeCrossings}{8{,}000}
+\newcommand{\resSlopeMedian}{3.8\times 10^{-16}}
+\newcommand{\resSlopeLongSegments}{8.0\times 10^{-16}}
+\newcommand{\resSlopeShortSegments}{4.6\times 10^{-14}}
+\newcommand{\resSlopeShortestSegments}{4.7\times 10^{-12}}
+\newcommand{\resSlopeDifferences}{5.1\times 10^{-11}}
+\newcommand{\resSlopeTimes}{\ensuremath{0.11\text{--}0.16}}
+\newcommand{\resSlopePairs}{100{,}000}
+\newcommand{\resRoundedBoxes}{8}
+\newcommand{\resRoundedMinutes}{2}
+\newcommand{\resRoundedThreads}{32}
+\newcommand{\resRoundedConstants}{96}
+\newcommand{\resRoundedPairs}{1{,}000{,}000}
+\newcommand{\resRoundedAntipodal}{334{,}799}
+\newcommand{\resRoundedLengths}{5{,}000}
+\newcommand{\resRoundedLargest}{2.3}
+\newcommand{\resRoundedShare}{92}
+\newcommand{\resRoundedStarts}{20{,}000}

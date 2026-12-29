@@ -1,0 +1,102 @@
+-- The special points of the curve, where dξ has a zero or a pole. They are isolated.
+from crossings.Chart use Chart, Curve
+from crossings.Geom use Pt
+from crossings.Invert use near_deriv
+from crossings.Model use Shape, bb, bb_deriv, dd, dd_deriv, qq, s_ne, ww, ww_deriv, ww_zero_ne, ρ_ne
+from crossings.Solutions use Regular, nonzero_near
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero
+from mathlib.Algebra.GroupWithZero.Defs use mul-eq-zero
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_of_nonneg, ∣◌∣
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Normed.Group.Basic use norm-neg, norm-pos_iff, norm-zero
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.Normed.Ring.Basic use norm-mul
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Prelude.Base use -◌, ap, ap₂, by_em, min, obtain, or_elim, refl, sym, ∃, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, terms
+from mathlib.SolverAdapter.Casts use push_cast
+from mathlib.SolverAdapter.Shut use marked
+mod Complex where
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm_real
+mod Real where
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+
+-- body
+-- An even quadratic polynomial that does not vanish at 0 has only isolated zeros.
+even_isolated : (φ φ' : ℂ → ℂ) (A B : ℂ) → ((c : ℂ) → φ c ≡ A + B * (c * c)) → ((c : ℂ) → HasDerivAt φ (φ' c) c) → A ≢ 𝟘 → (c₀ : ℂ)
+    → ∃ λ (δ : ℝ). 𝟘 < δ × ((c : ℂ) → 𝟘 < ‖ c - c₀ ‖ → ‖ c - c₀ ‖ < δ → φ c ≢ 𝟘)
+even_isolated φ φ' A B e d nA c₀ =
+    by_em (φ c₀ ≡ 𝟘)
+      (λ z.
+        let n0 : c₀ ≢ 𝟘 = λ q. nA ((let q : A ≡ A + B * (𝟘 * 𝟘) = by_ring (reify terms) tt in q) ∙ ap (λ (c : ℂ). A + B * (c * c)) (sym q) ∙ sym (e c₀) ∙ z) in
+        let nB : B ≢ 𝟘 = λ q. nA ((let u = c₀ * c₀ in let q : A ≡ A + 𝟘 * u = by_ring (reify terms) tt in q) ∙ ap (λ (b : ℂ). A + b * (c₀ * c₀)) (sym q) ∙ sym (e c₀) ∙ z) in
+        ∣ (‖ c₀ ‖, (norm-pos_iff.1 n0, λ c l l' q.
+            let f : B * ((c - c₀) * (c + c₀)) ≡ 𝟘 = (let q : B * ((c - c₀) * (c + c₀)) ≡ A + B * (c * c) - (A + B * (c₀ * c₀)) = by_ring (reify terms) tt in q) ∙ ap₂ (λ (x y : ℂ). x - y) (sym (e c) ∙ q) (sym (e c₀) ∙ z) ∙ (let q : 𝟘 - 𝟘 ≡ 𝟘 {α = ℂ} = by_ring (reify terms) tt in q) in
+            let n2 : c + c₀ ≢ 𝟘 = λ s.
+                  let g : ↑ℂ (# 2) * c₀ ≡ - (c - c₀) = marked (simp push_cast (let q : # 2 * c₀ ≡ c + c₀ - (c - c₀) = by_ring (reify terms) tt in q)) ∙ ap (λ (z : ℂ). z - (c - c₀)) s ∙ (let q : 𝟘 - (c - c₀) ≡ - (c - c₀) = by_ring (reify terms) tt in q) in
+                  let h : ‖ ↑ℂ (# 2) * c₀ ‖ ≡ # 2 * ‖ c₀ ‖ = norm-mul (↑ℂ (# 2)) c₀ ∙ ap (λ (y : ℝ). y * ‖ c₀ ‖) (Complex.norm_real (# 2) ∙ Real.norm-eq-abs (# 2) ∙ abs_of_nonneg (by_real tt (reify reals) tt)) in
+                  by_real （ l' ， h ， ap (λ (z : ℂ). ‖ z ‖) g ， norm-neg (c - c₀) ， norm-pos_iff.1 n0 ） (reify reals) tt in
+            mul-ne-zero nB (mul-ne-zero (norm-pos_iff.0 l) n2) f)) ∣₁)
+      (λ n. obtain (nonzero_near (d c₀) n) λ δ h. ∣ (δ, (h.0, λ c _ l. h.1 c l)) ∣₁)
+
+mod _ (M : Shape) where
+  pub ww_isolated : (c₀ : ℂ) → ∃ λ (δ : ℝ). 𝟘 < δ × ((c : ℂ) → 𝟘 < ‖ c - c₀ ‖ → ‖ c - c₀ ‖ < δ → ww M c ≢ 𝟘)
+  ww_isolated =
+      even_isolated (ww M) _ (𝟙 - ↑ℂ M.E * (↑ℂ M.s * ↑ℂ M.s)) (- (↑ℂ M.E * (↑ℂ M.k * ↑ℂ M.k)))
+        (λ c. let e = ↑ℂ M.E in let s = ↑ℂ M.s in let k = ↑ℂ M.k in let q : 𝟙 - e * (s * s + k * k * (c * c)) ≡ 𝟙 - e * (s * s) + - (e * (k * k)) * (c * c) = by_ring (reify terms) tt in q)
+        (ww_deriv M) (λ e. ww_zero_ne M ((let e = ↑ℂ M.E in let s = ↑ℂ M.s in let k = ↑ℂ M.k in let q : 𝟙 - e * (s * s + k * k * (𝟘 * 𝟘)) ≡ 𝟙 - e * (s * s) = by_ring (reify terms) tt in q) ∙ e))
+
+  pub dd_isolated : (c₀ : ℂ) → ∃ λ (δ : ℝ). 𝟘 < δ × ((c : ℂ) → 𝟘 < ‖ c - c₀ ‖ → ‖ c - c₀ ‖ < δ → dd M c ≢ 𝟘)
+  dd_isolated = even_isolated (dd M) _ (↑ℂ M.s * ↑ℂ M.s) (↑ℂ M.k * ↑ℂ M.k) (λ c. refl) (dd_deriv M) (mul-ne-zero (s_ne M) (s_ne M))
+
+  pub bb_isolated : (c₀ : ℂ) → ∃ λ (δ : ℝ). 𝟘 < δ × ((c : ℂ) → 𝟘 < ‖ c - c₀ ‖ → ‖ c - c₀ ‖ < δ → bb M c ≢ 𝟘)
+  bb_isolated c₀ =
+      by_em (bb M c₀ ≡ 𝟘)
+        (λ z. ∣ (𝟙, (by_real tt (reify reals) tt, λ c l _ q.
+            mul-ne-zero (ρ_ne M) (norm-pos_iff.0 l) ((let r = ↑ℂ M.ρ in let q : r * (c - c₀) ≡ 𝟙 - r * c₀ - (𝟙 - r * c) = by_ring (reify terms) tt in q) ∙ ap₂ (λ (x y : ℂ). x - y) z q ∙ (let q : 𝟘 - 𝟘 ≡ 𝟘 {α = ℂ} = by_ring (reify terms) tt in q)))) ∣₁)
+        (λ n. obtain (nonzero_near (bb_deriv M c₀) n) λ δ h. ∣ (δ, (h.0, λ c _ l. h.1 c l)) ∣₁)
+
+  -- In a chart at any point of the curve all other points nearby are regular.
+  pub punctured_regular : {p : Pt} → Curve M p → (C : Chart M p) → ∃ λ (r : ℝ). 𝟘 < r × r ≤ C.r × ((x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < r → Regular M (C.χ x))
+  punctured_regular {p} cp C =
+      let z0 : ‖ 𝟘 {α = ℂ} ‖ < C.r = by_real （ norm-zero {E = ℂ} ， C.r0 ） (reify reals) tt in
+      let min₀ : (x : ℂ) → ‖ x - 𝟘 ‖ ≡ ‖ x ‖ = λ x. ap (λ (z : ℂ). ‖ z ‖) (let q : x - 𝟘 ≡ x = by_ring (reify terms) tt in q) in
+      let e0 : (C.χ 𝟘).0 ≡ p.0 = ap (λ (o : Pt). o.0) C.center in let e1 : (C.χ 𝟘).1 ≡ p.1 = ap (λ (o : Pt). o.1) C.center in
+      obtain (ww_isolated p.0) λ δ₁ h₁. obtain (bb_isolated p.0) λ δ₂ h₂. obtain (dd_isolated p.0) λ δ₃ h₃.
+        let δ = min δ₁ (min δ₂ δ₃) in
+        obtain (near_deriv (C.move₀ 𝟘 z0) δ (by_real （ h₁.0 ， h₂.0 ， h₃.0 ） (reify reals) tt)) λ a ha.
+          -- If v does not vanish at p, it keeps its sign nearby.
+          let side : ∃ λ (b : ℝ). 𝟘 < b × ((x : ℂ) → ‖ x ‖ < b → p.1 ≢ 𝟘 → (C.χ x).1 + p.1 ≢ 𝟘) =
+                by_em (p.1 ≡ 𝟘) (λ z. ∣ (𝟙, (by_real tt (reify reals) tt, λ x _ n. absurd (n z))) ∣₁)
+                  (λ n. obtain (near_deriv (C.move₁ 𝟘 z0) ‖ p.1 ‖ (norm-pos_iff.1 n)) λ b hb.
+                    ∣ (b, (hb.0, λ x l _ s.
+                        let v = (C.χ x).1 in let w = p.1 in
+                        let g : ↑ℂ (# 2) * w ≡ - (v - w) = marked (simp push_cast (let q : # 2 * w ≡ v + w - (v - w) = by_ring (reify terms) tt in q)) ∙ ap (λ (z : ℂ). z - (v - w)) s ∙ (let q : 𝟘 - (v - w) ≡ - (v - w) = by_ring (reify terms) tt in q) in
+                        let h : ‖ ↑ℂ (# 2) * w ‖ ≡ # 2 * ‖ w ‖ = norm-mul (↑ℂ (# 2)) w ∙ ap (λ (y : ℝ). y * ‖ w ‖) (Complex.norm_real (# 2) ∙ Real.norm-eq-abs (# 2) ∙ abs_of_nonneg (by_real tt (reify reals) tt)) in
+                        by_real （ hb.1 x (by_real （ l ， min₀ x ） (reify reals) tt) ， ap (λ (z : ℂ). ‖ v - z ‖) e1 ， h ， ap (λ (z : ℂ). ‖ z ‖) g ， norm-neg (v - w) ， norm-pos_iff.1 n ） (reify reals) tt)) ∣₁) in
+          obtain side λ b hb.
+            let r = min C.r (min a b) in
+            ∣ (r, (by_real （ C.r0 ， ha.0 ， hb.0 ） (reify reals) tt, by_real tt (reify reals) tt, λ x x0 xl.
+                let on = C.on x (by_real xl (reify reals) tt) in
+                let c = (C.χ x).0 in let v = (C.χ x).1 in
+                let nc : c ≡ p.0 → ⊥ = λ e.
+                      let f : (v - p.1) * (v + p.1) ≡ 𝟘 = (let w = p.1 in let q : (v - w) * (v + w) ≡ v * v - w * w = by_ring (reify terms) tt in q) ∙ ap₂ (λ (x y : ℂ). x - y) (on ∙ ap (qq M) e) cp ∙ (let u = qq M p.0 in let q : u - u ≡ 𝟘 = by_ring (reify terms) tt in q) in
+                      let ev : v ≡ p.1 =
+                            by_em (p.1 ≡ 𝟘)
+                              (λ z. let s : v * v ≡ 𝟘 = on ∙ ap (qq M) e ∙ sym cp ∙ ap (λ (o : ℂ). o * o) z ∙ (let q : 𝟘 * 𝟘 ≡ 𝟘 {α = ℂ} = by_ring (reify terms) tt in q) in
+                                or_elim (mul-eq-zero.0 s) (λ s. s ∙ sym z) (λ s. s ∙ sym z))
+                              (λ n. or_elim (mul-eq-zero.0 f)
+                                (λ s. (let w = p.1 in let q : v ≡ v - w + w = by_ring (reify terms) tt in q) ∙ ap (λ (o : ℂ). o + p.1) s ∙ (let w = p.1 in let q : 𝟘 + w ≡ w = by_ring (reify terms) tt in q))
+                                (λ s. absurd (hb.1 x (by_real xl (reify reals) tt) n s))) in
+                      let ex : 𝟘 ≡ x = (let A = C.a in let B = C.b in let u = p.0 in let w = p.1 in let q : 𝟘 ≡ A * (u - u) + B * (w - w) = by_ring (reify terms) tt in q) ∙ ap₂ (λ (y z : ℂ). C.a * (y - p.0) + C.b * (z - p.1)) (sym e) (sym ev) ∙ C.coord x (by_real xl (reify reals) tt) in
+                      by_real （ x0 ， ap (λ (z : ℂ). ‖ z ‖) ex ， norm-zero {E = ℂ} ） (reify reals) tt in
+                let n0 : 𝟘 < ‖ c - p.0 ‖ = norm-pos_iff.1 (λ s. nc ((let w = p.0 in let q : c ≡ c - w + w = by_ring (reify terms) tt in q) ∙ ap (λ (o : ℂ). o + p.0) s ∙ (let w = p.0 in let q : 𝟘 + w ≡ w = by_ring (reify terms) tt in q))) in
+                let nl : ‖ c - p.0 ‖ < δ = by_real （ ha.1 x (by_real （ xl ， min₀ x ） (reify reals) tt) ， ap (λ (z : ℂ). ‖ c - z ‖) e0 ） (reify reals) tt in
+                (on, h₁.1 c n0 (by_real nl (reify reals) tt), h₂.1 c n0 (by_real nl (reify reals) tt), h₃.1 c n0 (by_real nl (reify reals) tt)))) ∣₁

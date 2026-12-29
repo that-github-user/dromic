@@ -1,0 +1,123 @@
+-- The mean number of crossings with a random great circle (Theorem 4(c) of the theory paper). The number sin α₀ is uniformly distributed on
+-- (0, 1), and the offset ξ, which is the longitude of the loxodrome on the equator seen from the node, on an interval of the length 2π.
+from crossings.Average use critical, critical_point, critical_zero, mean_number
+from crossings.Curves use lon
+from crossings.Geodesics use sphere_average
+from crossings.Number use ExactNumber, many, single
+from crossings.Sphere use sphere_turn
+from crossings.Theory use crossing, hc, hs
+from crossings.Crossing use turn
+from mathlib.Algebra.Arithmetic.NatCast use #◌, ℕ↑
+from mathlib.Algebra.Group.Monoid use add-zero
+from mathlib.Algebra.GroupWithZero.Basic use div-zero
+from mathlib.Algebra.GroupWithZero.Defs use mul-zero, mul_right_cancel₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_nonneg, abs_of_nonneg, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos, div_nonneg, mul-pos, mul_nonneg
+from mathlib.Algebra.Order.ZeroLeOne use zero-lt-one
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Basic.EnnReal.Basic use ℝ≥0∞
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Finset.Card use ♯◌
+from mathlib.Data.Finset.Defs use Finset
+from mathlib.Data.Set.Defs use Set, ◌''◌
+from mathlib.Data.Set.Operations use EqOn, InjOn
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Function.JacobianOneDim use lintegral-image-eq-lintegral-abs-deriv-mul
+from mathlib.MeasureTheory.Integral.Bochner.Basic use integral-eq-lintegral_of_nonneg_ae, of_real-integral-eq-lintegral-of_real
+from mathlib.MeasureTheory.Integral.Bochner.Set use integral-Ioc-eq-integral-Ioo, set_integral_congr_fun
+from mathlib.MeasureTheory.Integral.IntegrableOn use IntegrableOn, IntegrableOnᵖ
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use interval_integral-integral-add_adjacent_intervals, interval_integral-integral-const, interval_integral-integral-const-mul, interval_integral-integral-neg, interval_integral-integral_congr, interval_integral-integral_nonneg, interval_integral-integral_of_le, ∫⟨◌⋯◌⟩
+from mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus use interval_integral-integral-eq-sub_of_HasDerivAt
+from mathlib.MeasureTheory.Integral.Lebesgue.Basic use lintegral-add-compl, lintegral-zero, set_lintegral_congr_fun, ∫⁻◌
+from mathlib.MeasureTheory.MeasurableSpace.Defs use MeasurableSet
+from mathlib.MeasureTheory.Measure.MeasureSpaceDef use Measure, volume
+from mathlib.MeasureTheory.Measure.Prod use lintegral-prod_symm'
+from mathlib.MeasureTheory.Measure.Typeclasses.NullSingletonClass use restrict-Ioo-eq-restrict-Ioc
+from mathlib.MeasureTheory.OuterMeasure.Ae use ◌≤ᵐ⟨◌⟩◌
+from mathlib.Order.Defs.LinearOrder use lt-or-gt_of_ne
+from mathlib.Order.Defs.PartialOrder use ne_of_gt
+from mathlib.Order.Filter.Defs use Eventually
+from mathlib.Order.Notation use ◌ᶜ
+from mathlib.Prelude.Base use -◌, ap, ap₂, by_em, enc, funext, in_eq, obtain, or_elim, out_eq, refl, subst, sym, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌↔◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ⟦◌⟧, ｛◌｝, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.Topology.Defs.Basic use Continuous
+mod EqOn where
+  pub from mathlib.Data.Set.Operations.EqOn use fold
+mod Finset where
+  pub from mathlib.Data.Finset.Card.Finset use card-singleton
+  pub from mathlib.Data.Finset.Defs.Finset use mem-coe
+  pub from mathlib.Data.Finset.Insert.Finset use mem-singleton
+mod MeasurableSet where
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Order.MeasurableSet use ioo
+mod Nat where
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-one
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin, tan, tan-eq-sin-div-cos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use pi-pos, tan-pos_of_pos_of_lt-pi-div-two
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse.Real use arccos
+mod Set where
+  pub from mathlib.Data.Set.Card.Set use ncard, ncard-coe-Finset
+  pub from mathlib.Data.Set.Defs.Set use ext, of_pred
+  pub from mathlib.Data.Set.Operations.Set use mem-of_pred
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Ioo
+
+-- body
+-- The number of points σ on the complete geodesic with G(σ) = ξ.
+unfoldable pub crossings_on : (α₀ T ξ : ℝ) → ℕ
+crossings_on α₀ T ξ = Set.ncard (Set.of_pred λ (σ : ℝ). crossing 𝟘 α₀ T σ ≡ᵖ ξ)
+
+number_is : (α₀ T ξ : ℝ) (S : Finset ℝ) → ((σ : ℝ) → σ ∈ S ↔ crossing 𝟘 α₀ T σ ≡ ξ) → crossings_on α₀ T ξ ≡ ♯ S
+unfolding crossings_on
+number_is α₀ T ξ S mem =
+    let e : Set.of_pred (λ (σ : ℝ). crossing 𝟘 α₀ T σ ≡ᵖ ξ) ≡ ⟦ S ⟧ =
+          Set.ext λ σ. (λ h. Finset.mem-coe.1 ((mem σ).1 (out_eq (Set.mem-of_pred.0 h))), λ h. Set.mem-of_pred.1 (in_eq ((mem σ).0 (Finset.mem-coe.0 h)))) in
+    ap Set.ncard e ∙ Set.ncard-coe-Finset S
+
+is_critical : (T α₀ : ℝ) → lon 𝟘 α₀ (# 2 * π) + # 4 * - crossing 𝟘 α₀ T (Real.arccos (Real.tan α₀ / T)) ≡ lon 𝟘 α₀ (# 2 * π) + # 4 * critical 𝟘 α₀ T
+unfolding critical
+is_critical T α₀ = refl
+
+-- For one great circle the mean over the offset is the number (D + 4ξ_c)/(2π).
+over_offsets : (αr α₀ : ℝ) → 𝟘 < αr → αr < π / # 2 → 𝟘 < α₀ → α₀ < π / # 2
+    → ∫⟨ 𝟘 ⋯ # 2 * π ⟩ (λ ξ. ℕ↑ (crossings_on α₀ (Real.tan αr) ξ)) / (# 2 * π) ≡ mean_number 𝟘 α₀ (Real.tan αr)
+unfolding mean_number
+over_offsets αr α₀ r0 r1 a0 a1 =
+    let flat : 𝟘 {α = ℝ} < 𝟙 = zero-lt-one in
+    let T = Real.tan αr in
+    let T0 : 𝟘 < T = Real.tan-pos_of_pos_of_lt-pi-div-two r0 r1 in
+    let s = hs flat a0 a1 in
+    let k = hc flat a0 a1 in
+    let D : lon 𝟘 α₀ (# 2 * π) ≡ # 2 * π = sphere_turn s k in
+    ap (λ (x : ℝ). x / (# 2 * π))
+      (by_em (T ≤ Real.tan α₀)
+        (λ l.
+          let t : Real.tan α₀ * Real.cos α₀ ≡ Real.sin α₀ =
+                ap (λ (y : ℝ). y * Real.cos α₀) (Real.tan-eq-sin-div-cos α₀) ∙ field_simp (in_field ℝ ⨾ ne_of_gt k) (reify terms) found tt in
+          let steady : T * Real.cos α₀ ≤ Real.sin α₀ = by_real （ t ， (let u : 𝟘 ≤ Real.tan α₀ - T = by_real l (reify reals) tt in u) ✕ k ） (reify reals) tt in
+          let one : (λ (ξ : ℝ). ℕ↑ {R = ℝ} (crossings_on α₀ T ξ)) ≡ (λ _. 𝟙) = funext λ ξ.
+                obtain (single flat s k T T0 steady ξ) λ σ hσ.
+                  ap (ℕ↑ {R = ℝ}) (number_is α₀ T ξ ｛ σ ｝ (λ x.
+                      (λ m. ap (crossing 𝟘 α₀ T) (Finset.mem-singleton.0 m) ∙ hσ.0, λ e. Finset.mem-singleton.1 (hσ.1 x e))) ∙ Finset.card-singleton σ) ∙ Nat.cast-one in
+          ap (λ (f : ℝ → ℝ). ∫⟨ 𝟘 ⋯ # 2 * π ⟩ f) one ∙ interval_integral-integral-const (𝟙 {α = ℝ})
+            ∙ by_real （ D ， critical_zero flat a0 a1 T T0 l ） (reify reals) tt)
+        λ n.
+          let p = critical_point flat a0 a1 T T0 (by_real n (reify reals) tt) in
+          let E : ExactNumber 𝟘 α₀ T (lon 𝟘 α₀ (# 2 * π)) (- crossing 𝟘 α₀ T (Real.arccos (Real.tan α₀ / T))) =
+                unfold turn in many flat s k T T0 (Real.arccos (Real.tan α₀ / T)) p.0.0 p.0.1 p.1 in
+          obtain E λ S h.
+            let same : (λ (ξ : ℝ). ℕ↑ {R = ℝ} (crossings_on α₀ T ξ)) ≡ (λ ξ. ℕ↑ (♯ (S ξ))) = funext λ ξ. ap (ℕ↑ {R = ℝ}) (number_is α₀ T ξ (S ξ) (h.0 ξ)) in
+            ap (λ (f : ℝ → ℝ). ∫⟨ 𝟘 ⋯ # 2 * π ⟩ f) same
+              ∙ ap (λ (y : ℝ). ∫⟨ 𝟘 ⋯ y ⟩ (λ ξ. ℕ↑ (♯ (S ξ)))) (by_real D (reify reals) tt) ∙ h.3 𝟘 ∙ is_critical T α₀)
+
+pub random_circle : (αr : ℝ) → 𝟘 < αr → αr < π / # 2
+    → ∫⟨ 𝟘 ⋯ π / # 2 ⟩ (λ α₀. ∫⟨ 𝟘 ⋯ # 2 * π ⟩ (λ ξ. ℕ↑ (crossings_on α₀ (Real.tan αr) ξ)) / (# 2 * π) * Real.cos α₀) ≡ 𝟙 / Real.cos αr
+random_circle αr r0 r1 =
+    let q : 𝟘 ≤ π / # 2 = by_real Real.pi-pos (reify reals) tt in
+    interval_integral-integral_of_le q ∙ integral-Ioc-eq-integral-Ioo
+      ∙ set_integral_congr_fun MeasurableSet.ioo (EqOn.fold λ α₀ m. let i = Set.mem-Ioo.0 m in ap (λ (x : ℝ). x * Real.cos α₀) (over_offsets αr α₀ r0 r1 i.0 i.1))
+      ∙ sym (integral-Ioc-eq-integral-Ioo) ∙ sym (interval_integral-integral_of_le q) ∙ sphere_average αr r0 r1

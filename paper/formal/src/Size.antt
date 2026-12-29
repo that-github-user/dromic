@@ -1,0 +1,177 @@
+-- The ellipse of Proposition 7 in Cartesian coordinates, and a bound for the integral over it.
+from crossings.Main use boundary, closed_ellipse, line_element, size
+from crossings.Ellipse use joukowski, joukowski_rate
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Group.Action.Defs use smul-eq-mul
+from mathlib.Algebra.Group.Basic use mul-inv
+from mathlib.Algebra.Group.DivInvMonoid use inv-inv
+from mathlib.Algebra.GroupWithZero.NeZero use inv-mul_cancel₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_of_nonneg, abs_of_nonpos, abs_of_pos, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use inv-pos, mul_nonneg
+from mathlib.Algebra.Order.GroupWithZero.Defs use mul-le-mul_of_nonneg_left
+from mathlib.Analysis.Calculus.Deriv.Basic use deriv
+from mathlib.Analysis.Normed.Field.Basic use norm-inv
+from mathlib.Analysis.Normed.Group.Basic use norm-add-le, norm-sub-le, norm_nonneg
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.Normed.Ring.Basic use norm-mul, norm-one
+from mathlib.Analysis.SpecialFunctions.Complex.CircleMap use circle_map, circle_map-zero, norm-circle_map-zero
+from mathlib.Analysis.SpecialFunctions.Integrals.Basic use integral-sin
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use Set
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use IntervalIntegrable, interval_integral-integral-add, interval_integral-integral-add_adjacent_intervals, interval_integral-integral-const, interval_integral-integral-const-mul, interval_integral-integral-neg, interval_integral-integral_congr, interval_integral-norm-integral-le_of_norm-le, ∫⟨◌⋯◌⟩
+from mathlib.MeasureTheory.Measure.MeasureSpaceDef use volume
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, in_all, le_of_le_of_eq, subst, sym, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌⁻¹, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Casts use push_cast
+from mathlib.SolverAdapter.Shut use marked
+from mathlib.Topology.Defs.Basic use Continuous
+mod Complex where
+  pub from mathlib.Analysis.Complex.Exponential.Complex use exp, exp-neg
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm-two, norm_real
+  pub from mathlib.Analysis.Complex.Trigonometric.Complex use exp-of_real-mul-I-im, exp-of_real-mul-I-re
+  pub from mathlib.Basic.Complex.Basic.Complex use I, of_real-inv
+mod Continuous where
+  pub from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.Continuous use interval_integrable
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use add, const-mul
+  pub from mathlib.Topology.Algebra.Order.Group.Continuous use abs
+  pub from mathlib.Topology.Continuous.Continuous use const
+mod EqOn where
+  pub from mathlib.Data.Set.Operations.EqOn use fold
+mod Eventually where
+  pub from mathlib.Order.Filter.Basic.Eventually use of_forall
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cos-neg, cos-zero, sin, sin-neg
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use cos-pi, cos-two-pi, pi-pos, sin-sub-pi, sin_nonneg_of_nonneg_of_le-pi
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real.Continuous use sin as Continuous-sin
+mod Set where
+  pub from mathlib.Data.Set.Operations.Set use mem-of_pred
+  pub from mathlib.Order.Interval.Set.Defs.Set use Ioc, mem-Icc
+  pub from mathlib.Order.Interval.Set.UnorderedInterval.Set use u_icc_of_le
+
+-- body
+two_terms : (c p q : ℝ) (u v : ℂ) → (↑ℂ c * (↑ℂ p * u + ↑ℂ q * v)).re ≡ c * (p * u.re + q * v.re) × (↑ℂ c * (↑ℂ p * u + ↑ℂ q * v)).im ≡ c * (p * u.im + q * v.im)
+two_terms c p q u v = (simp complex_simps (by_real tt (reify reals) tt), simp complex_simps (by_real tt (reify reals) tt))
+
+-- The integral of |sin θ| over one turn.
+abs_sine : ∫⟨ 𝟘 ⋯ # 2 * π ⟩ (λ (θ : ℝ). ∣ Real.sin θ ∣) ≡ # 4
+abs_sine =
+    let pp = Real.pi-pos in
+    let c : Continuous λ (θ : ℝ). ∣ Real.sin θ ∣ = Continuous.abs Real.Continuous-sin in
+    let first : ∫⟨ 𝟘 ⋯ π ⟩ (λ (θ : ℝ). ∣ Real.sin θ ∣) ≡ # 2 =
+          interval_integral-integral_congr
+              (EqOn.fold λ θ m.
+                let i = Set.mem-Icc.0 (subst (λ (K : Set ℝ). θ ∈ K) (Set.u_icc_of_le (le_of_lt pp)) m) in
+                abs_of_nonneg (Real.sin_nonneg_of_nonneg_of_le-pi i.0 i.1))
+            ∙ integral-sin ∙ rw (Real.cos-zero, Real.cos-pi) (by_real tt (reify reals) tt) in
+    let second : ∫⟨ π ⋯ # 2 * π ⟩ (λ (θ : ℝ). ∣ Real.sin θ ∣) ≡ # 2 =
+          let le : π ≤ # 2 * π = by_real pp (reify reals) tt in
+          interval_integral-integral_congr {g = λ (θ : ℝ). - Real.sin θ}
+              (EqOn.fold λ θ m.
+                let i = Set.mem-Icc.0 (subst (λ (K : Set ℝ). θ ∈ K) (Set.u_icc_of_le le) m) in
+                let s : 𝟘 ≤ Real.sin (θ - π) = Real.sin_nonneg_of_nonneg_of_le-pi (by_real i.0 (reify reals) tt) (by_real i.1 (reify reals) tt) in
+                abs_of_nonpos (by_real （ s ， Real.sin-sub-pi θ ） (reify reals) tt))
+            ∙ interval_integral-integral-neg ∙ ap (λ (x : ℝ). - x) integral-sin ∙ rw (Real.cos-pi, Real.cos-two-pi) (by_real tt (reify reals) tt) in
+    sym (interval_integral-integral-add_adjacent_intervals (Continuous.interval_integrable c 𝟘 π) (Continuous.interval_integrable c π (# 2 * π)))
+      ∙ ap₂ (λ (x y : ℝ). x + y) first second ∙ by_real tt (reify reals) tt
+
+mod _ (h r : ℝ) (h0 : 𝟘 < h) (r0 : 𝟘 < r) where
+  -- The semi-axes.
+  abbrev pub long : ℝ
+  long = h / # 2 * (r ⁻¹ + r)
+
+  abbrev pub short : ℝ
+  short = h / # 2 * (r ⁻¹ - r)
+
+  r_ne : r ≢ 𝟘
+  r_ne = ne_of_gt r0
+
+  recip : r ⁻¹ * r ≡ 𝟙
+  recip = inv-mul_cancel₀ r_ne
+
+  recip_pos : 𝟘 < r ⁻¹
+  recip_pos = inv-pos.1 r0
+
+  pub boundary_parts : (θ : ℝ) → (boundary h r θ).re ≡ long * Real.cos θ × (boundary h r θ).im ≡ short * Real.sin θ
+  unfolding boundary joukowski
+  boundary_parts θ =
+      let e : circle_map 𝟘 (r ⁻¹) θ ≡ ↑ℂ (r ⁻¹) * Complex.exp (↑ℂ θ * Complex.I) = circle_map-zero (r ⁻¹) θ in
+      let i : (circle_map 𝟘 (r ⁻¹) θ) ⁻¹ ≡ ↑ℂ r * Complex.exp (↑ℂ (- θ) * Complex.I) =
+            ap (λ (v : ℂ). v ⁻¹) e ∙ mul-inv _ _
+              ∙ ap₂ (λ (u v : ℂ). u * v) (sym (Complex.of_real-inv (r ⁻¹)) ∙ ap (λ (x : ℝ). ↑ℂ x) (inv-inv r))
+                  (sym (Complex.exp-neg (↑ℂ θ * Complex.I)) ∙ ap Complex.exp (marked (simp push_cast (by_ring (reify terms) tt)))) in
+      let s : ↑ℂ (h / # 2) * (circle_map 𝟘 (r ⁻¹) θ + (circle_map 𝟘 (r ⁻¹) θ) ⁻¹)
+              ≡ ↑ℂ (h / # 2) * (↑ℂ (r ⁻¹) * Complex.exp (↑ℂ θ * Complex.I) + ↑ℂ r * Complex.exp (↑ℂ (- θ) * Complex.I)) =
+            ap₂ (λ (u v : ℂ). ↑ℂ (h / # 2) * (u + v)) e i in
+      let t = two_terms (h / # 2) (r ⁻¹) r (Complex.exp (↑ℂ θ * Complex.I)) (Complex.exp (↑ℂ (- θ) * Complex.I)) in
+      (ap (λ (v : ℂ). v.re) s ∙ t.0 ∙ rw (Complex.exp-of_real-mul-I-re θ, Complex.exp-of_real-mul-I-re (- θ), Real.cos-neg θ) (by_real tt (reify reals) tt),
+        ap (λ (v : ℂ). v.im) s ∙ t.1 ∙ rw (Complex.exp-of_real-mul-I-im θ, Complex.exp-of_real-mul-I-im (- θ), Real.sin-neg θ) (by_real tt (reify reals) tt))
+
+  -- |dt| ≤ long dθ on the ellipse
+  pub speed_low : (θ : ℝ) → ‖ deriv (boundary h r) θ ‖ ≤ long
+  unfolding joukowski_rate
+  speed_low θ =
+      let ζ = circle_map 𝟘 (r ⁻¹) θ in
+      let n : ‖ ζ ‖ ≡ r ⁻¹ = norm-circle_map-zero (r ⁻¹) θ ∙ abs_of_pos recip_pos in
+      let i : ‖ ζ ⁻¹ ‖ ≡ r = norm-inv ζ ∙ ap (λ (x : ℝ). x ⁻¹) n ∙ inv-inv r in
+      let one : ‖ 𝟙 - ζ ⁻¹ * ζ ⁻¹ ‖ ≤ 𝟙 + r ^ₙ 2 =
+            by_real （ norm-sub-le 𝟙 (ζ ⁻¹ * ζ ⁻¹) ， norm-one {α = ℂ} ， norm-mul (ζ ⁻¹) (ζ ⁻¹) ∙ ap (λ (x : ℝ). x * x) i ） (reify reals) tt in
+      let H0 : 𝟘 < h / # 2 = by_real h0 (reify reals) tt in
+      let rate : ‖ joukowski_rate h ζ ‖ ≡ h / # 2 * ‖ 𝟙 - ζ ⁻¹ * ζ ⁻¹ ‖ =
+            norm-mul (↑ℂ (h / # 2)) _ ∙ ap (λ (x : ℝ). x * ‖ 𝟙 - ζ ⁻¹ * ζ ⁻¹ ‖) (Complex.norm_real (h / # 2) ∙ Real.norm-eq-abs (h / # 2) ∙ abs_of_pos H0) in
+      let k : 𝟘 ≤ 𝟙 + r ^ₙ 2 - ‖ 𝟙 - ζ ⁻¹ * ζ ⁻¹ ‖ = by_real one (reify reals) tt in
+      by_real （ line_element h r θ r0 ， ap (λ (x : ℝ). r ⁻¹ * x) rate ， (H0 ✕ recip_pos) ✕ k ， ap (λ (x : ℝ). h / # 2 * r * x) recip ） (reify reals) tt
+
+  -- The closed ellipse lies in the disc |t| ≤ long.
+  pub ellipse_low : (t : ℂ) → t ∈ closed_ellipse h r → ‖ t ‖ ≤ long
+  unfolding closed_ellipse
+  ellipse_low t m =
+      let k : ‖ t - ↑ℂ h ‖ + ‖ t + ↑ℂ h ‖ ≤ h * (r + r ⁻¹) = Set.mem-of_pred.0 m in
+      let e : (t - ↑ℂ h) + (t + ↑ℂ h) ≡ # 2 * t = by_ring (reify terms) tt in
+      let n : ‖ # 2 * t ‖ ≡ # 2 * ‖ t ‖ = norm-mul (# 2) t ∙ ap (λ (x : ℝ). x * ‖ t ‖) Complex.norm-two in
+      by_real （ k ， norm-add-le (t - ↑ℂ h) (t + ↑ℂ h) ， ap (λ (v : ℂ). ‖ v ‖) e ∙ n ） (reify reals) tt
+
+  long_pos : 𝟘 < long
+  long_pos = by_real （ h0 ✕ recip_pos ， h0 ✕ r0 ） (reify reals) tt
+
+  -- A bound for the norm of Proposition 7 from a bound at each point of the ellipse.
+  pub size_low : (Y F : ℂ → ℂ) (t₀ : ℂ) (K A B : ℝ) → 𝟘 ≤ K
+      → ((θ : ℝ) → ‖ deriv Y t₀ * (F (boundary h r θ) / (Y (boundary h r θ) - Y t₀)) ‖ ≤ K * (A + B * ∣ Real.sin θ ∣))
+      → size h r Y t₀ F ≤ long * (K * (A + # 2 * B / π))
+  unfolding size
+  size_low Y F t₀ K A B K0 low =
+      let pp = Real.pi-pos in
+      let f : ℝ → ℝ = λ θ. ‖ deriv (boundary h r) θ ‖ * ‖ deriv Y t₀ * (F (boundary h r θ) / (Y (boundary h r θ) - Y t₀)) ‖ in
+      let g : ℝ → ℝ = λ θ. long * K * A + long * K * B * ∣ Real.sin θ ∣ in
+      let c : Continuous λ (θ : ℝ). ∣ Real.sin θ ∣ = Continuous.abs Real.Continuous-sin in
+      let c' : Continuous λ (θ : ℝ). long * K * B * ∣ Real.sin θ ∣ = Continuous.const-mul c (long * K * B) in
+      let ready : IntervalIntegrable g volume 𝟘 (# 2 * π) = Continuous.interval_integrable (Continuous.add Continuous.const c') 𝟘 (# 2 * π) in
+      let point : (θ : ℝ) → ‖ f θ ‖ ≤ g θ = λ θ.
+            let u = norm_nonneg (deriv (boundary h r) θ) in
+            let v = norm_nonneg (deriv Y t₀ * (F (boundary h r θ) / (Y (boundary h r θ) - Y t₀))) in
+            let e : ‖ f θ ‖ ≡ f θ = Real.norm-eq-abs (f θ) ∙ abs_of_nonneg (mul_nonneg u v) in
+            let a : 𝟘 ≤ long - ‖ deriv (boundary h r) θ ‖ = by_real (speed_low θ) (reify reals) tt in
+            let b : 𝟘 ≤ K * (A + B * ∣ Real.sin θ ∣) - ‖ deriv Y t₀ * (F (boundary h r θ) / (Y (boundary h r θ) - Y t₀)) ‖ = by_real (low θ) (reify reals) tt in
+            by_real （ e ， a ✕ v ， b ✕ long_pos ） (reify reals) tt in
+      let whole : ‖ ∫⟨ 𝟘 ⋯ # 2 * π ⟩ f ‖ ≤ ∫⟨ 𝟘 ⋯ # 2 * π ⟩ g =
+            interval_integral-norm-integral-le_of_norm-le (by_real pp (reify reals) tt)
+              (Eventually.of_forall {p = λ (t : ℝ). t ∈ᵖ Set.Ioc 𝟘 (# 2 * π) →ᵖ ‖ f t ‖ ≤ᵖ g t} λ θ. in_all λ _. point θ) ready in
+      let value : ∫⟨ 𝟘 ⋯ # 2 * π ⟩ g ≡ # 2 * π * (long * K * A) + long * K * B * # 4 =
+            interval_integral-integral-add (Continuous.interval_integrable Continuous.const 𝟘 (# 2 * π)) (Continuous.interval_integrable c' 𝟘 (# 2 * π))
+              ∙ ap₂ (λ (x y : ℝ). x + y) (interval_integral-integral-const (long * K * A) ∙ smul-eq-mul _ _ ∙ by_real tt (reify reals) tt)
+                  (interval_integral-integral-const-mul (long * K * B) (λ (θ : ℝ). ∣ Real.sin θ ∣) ∙ ap (λ (x : ℝ). long * K * B * x) abs_sine) in
+      let i : ∫⟨ 𝟘 ⋯ # 2 * π ⟩ f ≤ # 2 * π * (long * K * A) + long * K * B * # 4 =
+            by_real （ whole ， value ， Real.norm-eq-abs (∫⟨ 𝟘 ⋯ # 2 * π ⟩ f) ） (reify reals) tt in
+      let t0 : 𝟘 < (# 2 * π) ⁻¹ = inv-pos.1 (by_real pp (reify reals) tt) in
+      let np : π ≢ 𝟘 = ne_of_gt pp in
+      let e : (# 2 * π) ⁻¹ * (# 2 * π * (long * K * A) + long * K * B * # 4) ≡ long * (K * (A + # 2 * B / π)) = field_simp (in_field ℝ ⨾ np) (reify terms) found tt in
+      le_of_le_of_eq (mul-le-mul_of_nonneg_left i (le_of_lt t0)) e

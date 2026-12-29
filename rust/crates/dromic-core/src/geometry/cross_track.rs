@@ -1,293 +1,28 @@
-//! Native Rust WGS84 geodesic and rhumb cross-track / along-track solvers (`(xtd, atd)`).
+//! Distances `(xtd, atd)` of a point from a WGS84 geodesic or loxodrome and along it.
 //!
-//! Conventions & preserved edge-case invariants:
-//! - `xtd` (meters) is signed WGS84 geodesic distance from the reference line/segment to
-//!   the query point: **positive to starboard (right)**, **negative to port (left)**,
-//!   canonical `+0.0`.
-//! - `atd` (meters) is signed along-track distance along the reference geodesic or rhumb line
-//!   from `(lat1, lon1)` to the closest intercept point, canonical `+0.0`.
-//! - Coincident with P1 -> `(0.0, 0.0)`; coincident with P2 -> `(0.0, s12)`.
-//! - Invalid domain inputs or zero-length/degenerate legs -> `(NaN, NaN)`.
-//! - `clamp = true`: intercepts outside `[0, s12]` always compare BOTH endpoints
-//!   (`min(d_geod(P1, P3), d_geod(P2, P3))`) for the trans-oceanic nearer-endpoint safeguard.
-//! - Rhumb cross-track B2 polar pullback: oblique rhumb spirals pull back `1e-12 rad`
-//!   (~6 micrometers) in rectifying latitude so polar anchors remain finite and never drop.
+//! The nearest point of the line comes from a fixed number of samples, see the notes in
+//! `geodesic_foot.rs` and `rhumb_foot.rs`. There is no iteration and no convergence criterion.
+//!
+//! Conventions:
+//! - `xtd` is the length in meters of the geodesic from the line to the point, positive to the right
+//!   (starboard) of the direction from the first point of the segment to the second one, and negative
+//!   to the left. `atd` is the length along the line from the first point of the segment to the nearest
+//!   point, negative behind the first point.
+//! - The first point itself has the result `(0, 0)`, the second one `(0, s12)` with the length `s12` of
+//!   the segment. Coordinates that are not valid and segments without length give `NaN`.
+//! - With `clamp = true` the nearest point belongs to the segment. If this is one of its ends, `xtd` is
+//!   the distance from there, with the sign of the side where the point lies.
+//! - A geodesic counts for half a revolution in both directions. Of an oblique loxodrome, which turns
+//!   about the poles infinitely often, the turns next to the segment count, and all turns if a pole is
+//!   nearer than those. A loxodrome ends `1e-12` radians (6 micrometers) before the poles.
 
-use crate::constants::{DEG2RAD, WGS84_RQ};
-use crate::geodesic::scalar::{geodesic_distance_scalar, geodesic_inverse_scalar};
-use crate::geometry::{R_MEAN_WGS84, Wgs84GeodLine};
-use crate::math::{ang_diff, canon_zero, f_atan2, f_cos, f_sin, rem360_ieee};
-use crate::pool::{ExecOpts, run_with_opts};
-use crate::rhumb::scalar::{PrecompWgs84Vertex, inv_from_precomp, rhumb_inverse_scalar};
-use crate::table::{RHUMB_LINE_LEN, pack_rhumb_line, rhumb_line_pos_scalar};
+use crate::geometry::geodesic_foot::{CrossTrack, FromLeg, Leg};
+use crate::geometry::lanes::{map, single};
+use crate::geometry::rhumb_foot::{FromRhumbLeg, RhumbCrossTrack, RhumbLeg};
+use crate::pool::ExecOpts;
 
-const XTD_SCAN_POINTS: [f64; 8] = [
-    -20_000_000.0,
-    -15_000_000.0,
-    -10_000_000.0,
-    -5_000_000.0,
-    5_000_000.0,
-    10_000_000.0,
-    15_000_000.0,
-    20_000_000.0,
-];
-
-const MAX_STEP_M: f64 = 5_000_000.0;
-
-#[inline(always)]
-fn wrap_daz_180(az_p3: f64, az_line: f64) -> f64 {
-    let mut d = az_p3 - az_line;
-    if d > 180.0 {
-        d -= 360.0;
-    } else if d < -180.0 {
-        d += 360.0;
-    }
-    d
-}
-
-// ---------------------------------------------------------------------------
-// Pre-solved Geodesic Leg (hoisted for 1->K cross-track & nearest_on_path)
-// ---------------------------------------------------------------------------
-
-#[derive(Copy, Clone, Debug)]
-pub(crate) struct GeodLeg {
-    pub(crate) lat1: f64,
-    pub(crate) lon1: f64,
-    pub(crate) lat2: f64,
-    pub(crate) lon2: f64,
-    pub(crate) az1: f64,
-    pub(crate) s12: f64,
-    line: Wgs84GeodLine,
-}
-
-impl GeodLeg {
-    #[inline]
-    pub(crate) fn from_endpoints(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> Option<Self> {
-        if !(lat1.abs() <= 90.0 && lat2.abs() <= 90.0 && lon1.is_finite() && lon2.is_finite()) {
-            return None;
-        }
-        let (az1, _, s12) = geodesic_inverse_scalar(lat1, lon1, lat2, lon2);
-        if !(s12 > 0.0 && s12.is_finite() && az1.is_finite()) {
-            return None;
-        }
-        let line = Wgs84GeodLine::new(lat1, lon1, az1);
-        Some(Self {
-            lat1,
-            lon1,
-            lat2,
-            lon2,
-            az1,
-            s12,
-            line,
-        })
-    }
-
-    #[inline(always)]
-    fn eval(&self, s: f64, lat3: f64, lon3: f64) -> (f64, f64, f64) {
-        let (plat, plon, az_line) = self.line.position_scalar(s);
-        let (az_p3, _, r) = geodesic_inverse_scalar(plat, plon, lat3, lon3);
-        if r == 0.0 {
-            return (0.0, 0.0, 0.0);
-        }
-        let d_az = wrap_daz_180(az_p3, az_line);
-        (r, d_az, f_cos(d_az * DEG2RAD))
-    }
-
-    #[inline]
-    pub(crate) fn cross_track(&self, lat3: f64, lon3: f64, clamp: bool) -> (f64, f64) {
-        if !(lat3.abs() <= 90.0 && lon3.is_finite()) {
-            return (f64::NAN, f64::NAN);
-        }
-
-        let (az13, _, s13) = geodesic_inverse_scalar(self.lat1, self.lon1, lat3, lon3);
-        if s13 == 0.0 {
-            return (0.0, 0.0);
-        }
-        if lat3 == self.lat2 && (self.lat2.abs() == 90.0 || ang_diff(self.lon2, lon3) == 0.0) {
-            return (0.0, canon_zero(self.s12));
-        }
-
-        let d_az0 = rem360_ieee(az13 - self.az1);
-        let cos0 = f_cos(d_az0 * DEG2RAD);
-        let sig13 = s13 / R_MEAN_WGS84;
-        let s_sph = R_MEAN_WGS84 * f_atan2(f_sin(sig13) * cos0, f_cos(sig13));
-
-        let (mut s, mut r, mut d_az, mut f) = if s13 < 5_000_000.0 {
-            let (r0, daz0, f0) = self.eval(s_sph, lat3, lon3);
-            if r0 > s13 + 1e-9 {
-                let mut best = (0.0, s13, d_az0, cos0);
-                for sc in XTD_SCAN_POINTS {
-                    let (rc, dazc, fc) = self.eval(sc, lat3, lon3);
-                    if rc < best.1 {
-                        best = (sc, rc, dazc, fc);
-                    }
-                }
-                best
-            } else {
-                (s_sph, r0, daz0, f0)
-            }
-        } else {
-            let (r0, daz0, f0) = self.eval(s_sph, lat3, lon3);
-            let mut best = (s_sph, r0, daz0, f0);
-            if s13 < best.1 {
-                best = (0.0, s13, d_az0, cos0);
-            }
-            for sc in XTD_SCAN_POINTS {
-                let (rc, dazc, fc) = self.eval(sc, lat3, lon3);
-                if rc < best.1 {
-                    best = (sc, rc, dazc, fc);
-                }
-            }
-            best
-        };
-
-        if r == 0.0 {
-            if !clamp || (0.0 <= s && s <= self.s12) {
-                return (0.0, canon_zero(s));
-            }
-            let d2_on = geodesic_distance_scalar(self.lat2, self.lon2, lat3, lon3);
-            if s13 <= d2_on {
-                return (canon_zero(s13), 0.0);
-            }
-            return (canon_zero(d2_on), canon_zero(self.s12));
-        }
-
-        // Safeguarded spherical Newton + secant/bisection on f(s) = cos(d_az) = -dr/ds.
-        let mut s_pos = if f > 0.0 { s } else { f64::NAN };
-        let mut s_neg = if f < 0.0 { s } else { f64::NAN };
-        let mut prev_s = f64::NAN;
-        let mut prev_f = f64::NAN;
-
-        for _ in 0..32 {
-            if r == 0.0 || f.abs() <= 1e-15 || (r < 5_000_000.0 && (r * f).abs() <= 1e-10) {
-                break;
-            }
-
-            let mut step = f64::NAN;
-            if prev_s.is_finite() && prev_f != f && s != prev_s {
-                let slope = (f - prev_f) / (s - prev_s);
-                if slope < -1e-15 {
-                    step = -f / slope;
-                }
-            }
-
-            if !step.is_finite() {
-                let sig = r / R_MEAN_WGS84;
-                let c_sig = f_cos(sig);
-                step = if c_sig > 0.1 {
-                    R_MEAN_WGS84 * f_atan2(f_sin(sig) * f, c_sig)
-                } else {
-                    r * f
-                };
-            }
-
-            step = step.clamp(-MAX_STEP_M, MAX_STEP_M);
-
-            let mut s_new = s + step;
-            if s_pos.is_finite()
-                && s_neg.is_finite()
-                && s_pos < s_neg
-                && !(s_pos < s_new && s_new < s_neg)
-            {
-                s_new = 0.5 * (s_pos + s_neg);
-                step = s_new - s;
-            }
-
-            if step.abs() <= 1e-10 {
-                break;
-            }
-
-            let (r_new, daz_new, f_new) = self.eval(s_new, lat3, lon3);
-            if !r_new.is_finite() {
-                break;
-            }
-
-            if f_new > 0.0
-                && (!s_pos.is_finite() || (s_new > s_pos && (!s_neg.is_finite() || s_new < s_neg)))
-            {
-                s_pos = s_new;
-            } else if f_new < 0.0
-                && (!s_neg.is_finite() || (s_new < s_neg && (!s_pos.is_finite() || s_new > s_pos)))
-            {
-                s_neg = s_new;
-            }
-
-            if r_new < r || (r_new <= r + 1e-9 * r.max(1.0) && f_new.abs() < f.abs()) {
-                prev_s = s;
-                prev_f = f;
-                s = s_new;
-                r = r_new;
-                d_az = daz_new;
-                f = f_new;
-            } else {
-                let s_try = if s_pos.is_finite() && s_neg.is_finite() && s_pos < s_neg {
-                    0.5 * (s_pos + s_neg)
-                } else {
-                    s + 0.5 * step
-                };
-                if (s_try - s).abs() <= 1e-10 {
-                    break;
-                }
-                let (r_try, daz_try, f_try) = self.eval(s_try, lat3, lon3);
-                if !r_try.is_finite() {
-                    break;
-                }
-                if f_try > 0.0
-                    && (!s_pos.is_finite()
-                        || (s_try > s_pos && (!s_neg.is_finite() || s_try < s_neg)))
-                {
-                    s_pos = s_try;
-                } else if f_try < 0.0
-                    && (!s_neg.is_finite()
-                        || (s_try < s_neg && (!s_pos.is_finite() || s_try > s_pos)))
-                {
-                    s_neg = s_try;
-                }
-                if r_try < r || (r_try <= r + 1e-9 * r.max(1.0) && f_try.abs() < f.abs()) {
-                    prev_s = s;
-                    prev_f = f;
-                    s = s_try;
-                    r = r_try;
-                    d_az = daz_try;
-                    f = f_try;
-                } else {
-                    prev_s = s_try;
-                    prev_f = f_try;
-                }
-            }
-        }
-
-        let xtd = if r == 0.0 {
-            0.0
-        } else {
-            canon_zero(if d_az >= 0.0 { r } else { -r })
-        };
-        let atd = canon_zero(s);
-
-        if clamp && (atd < 0.0 || atd > self.s12) {
-            // Trans-oceanic safeguard: always compare BOTH segment endpoints.
-            let d2 = geodesic_distance_scalar(self.lat2, self.lon2, lat3, lon3);
-            let (d_min, atd_c) = if s13 <= d2 {
-                (s13, 0.0)
-            } else {
-                (d2, canon_zero(self.s12))
-            };
-            if d_min == 0.0 {
-                return (0.0, atd_c);
-            }
-            let xtd_c = if xtd != 0.0 {
-                d_min.copysign(xtd)
-            } else {
-                d_min
-            };
-            return (canon_zero(xtd_c), atd_c);
-        }
-
-        (xtd, atd)
-    }
-}
-
-/// Compute scalar signed WGS84 geodesic cross-track and along-track distance `(xtd, atd)`.
+/// Distances `(xtd, atd)` in meters of the point `(lat3, lon3)` from the WGS84 geodesic through the first
+/// two points and along it, see the conventions of this module.
 #[inline]
 pub fn geodesic_cross_track_scalar(
     lat1: f64,
@@ -298,13 +33,11 @@ pub fn geodesic_cross_track_scalar(
     lon3: f64,
     clamp: bool,
 ) -> (f64, f64) {
-    match GeodLeg::from_endpoints(lat1, lon1, lat2, lon2) {
-        Some(leg) => leg.cross_track(lat3, lon3, clamp),
-        None => (f64::NAN, f64::NAN),
-    }
+    single(CrossTrack { clamp }, [lat1, lon1, lat2, lon2, lat3, lon3]).into()
 }
 
-/// Hoisted `1 -> K` WGS84 geodesic cross-track sharing one reference leg across all queries.
+/// [`geodesic_cross_track_scalar`] for one segment and a list of points, with the same results bit for
+/// bit, for any number of threads.
 #[allow(clippy::too_many_arguments)]
 pub fn geodesic_cross_track_hoisted(
     lat1: f64,
@@ -318,51 +51,23 @@ pub fn geodesic_cross_track_hoisted(
     out_atd: &mut [f64],
     opts: ExecOpts,
 ) {
-    let n = lat3
-        .len()
-        .min(lon3.len())
-        .min(out_xtd.len())
-        .min(out_atd.len());
-    if n == 0 {
-        return;
-    }
-
-    let Some(leg) = GeodLeg::from_endpoints(lat1, lon1, lat2, lon2) else {
+    if let Some(leg) = Leg::between([lat1, lon1], [lat2, lon2]) {
+        map(
+            FromLeg { leg, clamp },
+            [lat3, lon3],
+            [out_xtd, out_atd],
+            opts,
+        );
+    } else {
+        let n = lat3.len().min(lon3.len());
+        let n = n.min(out_xtd.len()).min(out_atd.len());
         out_xtd[..n].fill(f64::NAN);
         out_atd[..n].fill(f64::NAN);
-        return;
-    };
-
-    run_with_opts(n, opts, |is_par, nt| {
-        #[cfg(feature = "rayon")]
-        if is_par {
-            use rayon::prelude::*;
-            let tile = (n / (4 * nt.max(1))).clamp(16, 512).div_ceil(8) * 8;
-            out_xtd[..n]
-                .par_chunks_mut(tile)
-                .zip(out_atd[..n].par_chunks_mut(tile))
-                .enumerate()
-                .for_each(|(c, (x_blk, a_blk))| {
-                    let base = c * tile;
-                    for j in 0..x_blk.len() {
-                        let i = base + j;
-                        let (x, a) = leg.cross_track(lat3[i], lon3[i], clamp);
-                        x_blk[j] = x;
-                        a_blk[j] = a;
-                    }
-                });
-            return;
-        }
-        let _ = (is_par, nt);
-        for i in 0..n {
-            let (x, a) = leg.cross_track(lat3[i], lon3[i], clamp);
-            out_xtd[i] = x;
-            out_atd[i] = a;
-        }
-    });
+    }
 }
 
-/// General `N`-to-`N` WGS84 geodesic cross-track batch (`0-ULP` `scalar == batch == 1T == MT`).
+/// [`geodesic_cross_track_scalar`] for lists, with the same results bit for bit, for any number of
+/// threads.
 #[allow(clippy::too_many_arguments)]
 pub fn geodesic_cross_track_batch(
     lat1: &[f64],
@@ -376,478 +81,16 @@ pub fn geodesic_cross_track_batch(
     out_atd: &mut [f64],
     opts: ExecOpts,
 ) {
-    let n = lat1
-        .len()
-        .min(lon1.len())
-        .min(lat2.len())
-        .min(lon2.len())
-        .min(lat3.len())
-        .min(lon3.len())
-        .min(out_xtd.len())
-        .min(out_atd.len());
-    if n == 0 {
-        return;
-    }
-
-    run_with_opts(n, opts, |is_par, nt| {
-        #[cfg(feature = "rayon")]
-        if is_par {
-            use rayon::prelude::*;
-            let tile = (n / (4 * nt.max(1))).clamp(16, 512).div_ceil(8) * 8;
-            out_xtd[..n]
-                .par_chunks_mut(tile)
-                .zip(out_atd[..n].par_chunks_mut(tile))
-                .enumerate()
-                .for_each(|(c, (x_blk, a_blk))| {
-                    let base = c * tile;
-                    for j in 0..x_blk.len() {
-                        let i = base + j;
-                        let (x, a) = geodesic_cross_track_scalar(
-                            lat1[i], lon1[i], lat2[i], lon2[i], lat3[i], lon3[i], clamp,
-                        );
-                        x_blk[j] = x;
-                        a_blk[j] = a;
-                    }
-                });
-            return;
-        }
-        let _ = (is_par, nt);
-        for i in 0..n {
-            let (x, a) = geodesic_cross_track_scalar(
-                lat1[i], lon1[i], lat2[i], lon2[i], lat3[i], lon3[i], clamp,
-            );
-            out_xtd[i] = x;
-            out_atd[i] = a;
-        }
-    });
+    map(
+        CrossTrack { clamp },
+        [lat1, lon1, lat2, lon2, lat3, lon3],
+        [out_xtd, out_atd],
+        opts,
+    );
 }
 
-// ---------------------------------------------------------------------------
-// Pre-solved Rhumb Leg (hoisted for 1->K cross-track & nearest_on_path)
-// ---------------------------------------------------------------------------
-
-#[derive(Copy, Clone, Debug)]
-pub(crate) struct RhumbLeg {
-    pub(crate) lat1: f64,
-    pub(crate) lon1: f64,
-    pub(crate) lat2: f64,
-    pub(crate) lon2: f64,
-    pub(crate) azi: f64,
-    pub(crate) s12: f64,
-    state: [f64; RHUMB_LINE_LEN],
-    v1: PrecompWgs84Vertex,
-}
-
-impl RhumbLeg {
-    #[inline]
-    pub(crate) fn from_endpoints(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> Option<Self> {
-        if !(lat1.abs() <= 90.0 && lat2.abs() <= 90.0 && lon1.is_finite() && lon2.is_finite()) {
-            return None;
-        }
-        let (azi, s12) = rhumb_inverse_scalar(lat1, lon1, lat2, lon2);
-        if !(s12 > 0.0 && s12.is_finite() && azi.is_finite()) {
-            return None;
-        }
-        let state = pack_rhumb_line(lat1, lon1, azi);
-        if !state[1].is_finite() {
-            return None;
-        }
-        let v1 = PrecompWgs84Vertex::new(lat1, lon1);
-        Some(Self {
-            lat1,
-            lon1,
-            lat2,
-            lon2,
-            azi,
-            s12,
-            state,
-            v1,
-        })
-    }
-
-    /// B2 polar pullback bounds `[s_pole_lo, s_pole_hi]` along the rhumb line.
-    ///
-    /// Meridional lines reach exact poles with finite longitude; oblique spirals pull back
-    /// by `1e-12 rad` (~6 micrometers) in rectifying latitude so polar anchors always
-    /// evaluate to finite `(lat, lon)`.
-    #[inline]
-    fn pole_bounds(&self) -> (f64, f64) {
-        let c_azi = self.state[4];
-        let is_merid = self.state[15] != 0.0;
-        let mut dn = self.state[11];
-        let mut ds = self.state[12];
-        if !is_merid {
-            dn = (dn - 1e-12).max(0.0);
-            ds = (ds - 1e-12).max(0.0);
-        }
-        if c_azi > 0.0 {
-            (-(ds * WGS84_RQ) / c_azi, (dn * WGS84_RQ) / c_azi)
-        } else {
-            (-(dn * WGS84_RQ) / (-c_azi), (ds * WGS84_RQ) / (-c_azi))
-        }
-    }
-
-    #[inline(always)]
-    fn eval(&self, s: f64, lat3: f64, lon3: f64) -> (f64, f64, f64) {
-        let (plat, plon) = rhumb_line_pos_scalar(s, &self.state);
-        if !(plat.is_finite() && plon.is_finite()) {
-            return (f64::NAN, f64::NAN, f64::NAN);
-        }
-        let (az_p3, _, r) = geodesic_inverse_scalar(plat, plon, lat3, lon3);
-        if r == 0.0 {
-            return (0.0, 0.0, 0.0);
-        }
-        let d_az = rem360_ieee(az_p3 - self.azi);
-        (r, d_az, f_cos(d_az * DEG2RAD))
-    }
-
-    #[inline]
-    fn clamp_result(&self, lat3: f64, lon3: f64, xtd: f64) -> (f64, f64) {
-        let d1 = geodesic_distance_scalar(self.lat1, self.lon1, lat3, lon3);
-        let d2 = geodesic_distance_scalar(self.lat2, self.lon2, lat3, lon3);
-        let (d_min, atd_c) = if d1 <= d2 {
-            (d1, 0.0)
-        } else {
-            (d2, canon_zero(self.s12))
-        };
-        if d_min == 0.0 {
-            return (0.0, atd_c);
-        }
-        let xtd_c = if xtd != 0.0 {
-            d_min.copysign(xtd)
-        } else {
-            d_min
-        };
-        (canon_zero(xtd_c), atd_c)
-    }
-
-    /// Full 5-anchor + bracketed bisection fallback solver for far/polar/steep rhumb lanes.
-    fn cross_track_full(
-        &self,
-        lat3: f64,
-        lon3: f64,
-        az13: f64,
-        s13: f64,
-        clamp: bool,
-    ) -> (f64, f64) {
-        let (mut s_pole_lo, mut s_pole_hi) = self.pole_bounds();
-        let p_hi = rhumb_line_pos_scalar(s_pole_hi, &self.state);
-        if !(p_hi.0.is_finite() && p_hi.1.is_finite()) {
-            s_pole_hi *= 1.0 - 1e-12;
-        }
-        let p_lo = rhumb_line_pos_scalar(s_pole_lo, &self.state);
-        if !(p_lo.0.is_finite() && p_lo.1.is_finite()) {
-            s_pole_lo *= 1.0 - 1e-12;
-        }
-
-        let s_seed = (s13 * f_cos((az13 - self.azi) * DEG2RAD)).clamp(s_pole_lo, s_pole_hi);
-        let (r0, daz0, f0) = self.eval(s_seed, lat3, lon3);
-        let mut best = if r0.is_finite() {
-            (s_seed, r0, daz0, f0)
-        } else {
-            let (r_zero, daz_zero, f_zero) = self.eval(0.0, lat3, lon3);
-            (0.0, r_zero, daz_zero, f_zero)
-        };
-
-        for sc in [0.0, 0.5 * self.s12, self.s12, s_pole_lo, s_pole_hi] {
-            if sc < s_pole_lo || sc > s_pole_hi {
-                continue;
-            }
-            let (rc, dazc, fc) = self.eval(sc, lat3, lon3);
-            if rc.is_finite() && (!best.1.is_finite() || rc < best.1) {
-                best = (sc, rc, dazc, fc);
-            }
-        }
-
-        let (mut s, mut r_cur, mut d_az, mut f) = best;
-        if r_cur == 0.0 {
-            if !clamp || (0.0 <= s && s <= self.s12) {
-                return (0.0, canon_zero(s));
-            }
-            return self.clamp_result(lat3, lon3, 0.0);
-        }
-
-        let mut s_pos = if f > 0.0 { s } else { f64::NAN };
-        let mut s_neg = if f < 0.0 { s } else { f64::NAN };
-        let mut prev_s = f64::NAN;
-        let mut prev_f = f64::NAN;
-
-        for _ in 0..36 {
-            if r_cur == 0.0
-                || f.abs() <= 1e-14
-                || (r_cur < 5_000_000.0 && (r_cur * f).abs() <= (1e-15 * r_cur).max(1e-10))
-            {
-                break;
-            }
-            if (s >= s_pole_hi && f > 0.0) || (s <= s_pole_lo && f < 0.0) {
-                break;
-            }
-
-            let mut step = f64::NAN;
-            if prev_s.is_finite() && prev_f != f && s != prev_s {
-                let slope = (f - prev_f) / (s - prev_s);
-                if slope < -1e-15 {
-                    step = -f / slope;
-                }
-            }
-            if !step.is_finite() {
-                let sig = r_cur / R_MEAN_WGS84;
-                let c_sig = f_cos(sig);
-                step = if c_sig > 0.1 {
-                    R_MEAN_WGS84 * f_atan2(f_sin(sig) * f, c_sig)
-                } else {
-                    r_cur * f
-                };
-            }
-            step = step.clamp(-MAX_STEP_M, MAX_STEP_M);
-
-            let mut s_new = (s + step).clamp(s_pole_lo, s_pole_hi);
-            if s_pos.is_finite()
-                && s_neg.is_finite()
-                && s_pos < s_neg
-                && !(s_pos < s_new && s_new < s_neg)
-            {
-                s_new = 0.5 * (s_pos + s_neg);
-            }
-            step = s_new - s;
-            if step.abs() <= 1e-10 {
-                break;
-            }
-
-            let (mut r_new, mut daz_new, mut f_new) = self.eval(s_new, lat3, lon3);
-            if !r_new.is_finite() {
-                s_new = s + 0.5 * step;
-                let retry = self.eval(s_new, lat3, lon3);
-                r_new = retry.0;
-                daz_new = retry.1;
-                f_new = retry.2;
-                if !r_new.is_finite() {
-                    break;
-                }
-            }
-
-            if f_new > 0.0
-                && (!s_pos.is_finite() || (s_new > s_pos && (!s_neg.is_finite() || s_new < s_neg)))
-            {
-                s_pos = s_new;
-            } else if f_new < 0.0
-                && (!s_neg.is_finite() || (s_new < s_neg && (!s_pos.is_finite() || s_new > s_pos)))
-            {
-                s_neg = s_new;
-            }
-
-            if r_new < r_cur || (r_new <= r_cur + 1e-9 * r_cur.max(1.0) && f_new.abs() < f.abs()) {
-                prev_s = s;
-                prev_f = f;
-                s = s_new;
-                r_cur = r_new;
-                d_az = daz_new;
-                f = f_new;
-            } else {
-                let s_try = if s_pos.is_finite() && s_neg.is_finite() && s_pos < s_neg {
-                    0.5 * (s_pos + s_neg)
-                } else {
-                    s + 0.5 * step
-                };
-                if (s_try - s).abs() <= 1e-10 {
-                    break;
-                }
-                let (r_try, daz_try, f_try) = self.eval(s_try, lat3, lon3);
-                if !r_try.is_finite() {
-                    break;
-                }
-                if f_try > 0.0
-                    && (!s_pos.is_finite()
-                        || (s_try > s_pos && (!s_neg.is_finite() || s_try < s_neg)))
-                {
-                    s_pos = s_try;
-                } else if f_try < 0.0
-                    && (!s_neg.is_finite()
-                        || (s_try < s_neg && (!s_pos.is_finite() || s_try > s_pos)))
-                {
-                    s_neg = s_try;
-                }
-                if r_try < r_cur
-                    || (r_try <= r_cur + 1e-9 * r_cur.max(1.0) && f_try.abs() < f.abs())
-                {
-                    prev_s = s;
-                    prev_f = f;
-                    s = s_try;
-                    r_cur = r_try;
-                    d_az = daz_try;
-                    f = f_try;
-                } else {
-                    prev_s = s_try;
-                    prev_f = f_try;
-                }
-            }
-        }
-
-        let xtd = if r_cur == 0.0 {
-            0.0
-        } else {
-            canon_zero(if d_az >= 0.0 { r_cur } else { -r_cur })
-        };
-        let atd = canon_zero(s);
-
-        if clamp && (atd < 0.0 || atd > self.s12) {
-            return self.clamp_result(lat3, lon3, xtd);
-        }
-        (xtd, atd)
-    }
-
-    #[inline]
-    pub(crate) fn cross_track(&self, lat3: f64, lon3: f64, clamp: bool) -> (f64, f64) {
-        if !(lat3.abs() <= 90.0 && lon3.is_finite()) {
-            return (f64::NAN, f64::NAN);
-        }
-
-        if lat3 == self.lat1 && (self.lat1.abs() == 90.0 || ang_diff(self.lon1, lon3) == 0.0) {
-            return (0.0, 0.0);
-        }
-        if lat3 == self.lat2 && (self.lat2.abs() == 90.0 || ang_diff(self.lon2, lon3) == 0.0) {
-            return (0.0, canon_zero(self.s12));
-        }
-
-        // Exact analytic zonal (constant-latitude parallel) fast path
-        if self.state[16] != 0.0 {
-            let dlon_13 = ang_diff(self.lon1, lon3);
-            let s = self.state[13] * (dlon_13 * DEG2RAD) * self.state[3];
-            let (az_p3, _, r) = geodesic_inverse_scalar(self.lat1, lon3, lat3, lon3);
-            let d_az = rem360_ieee(az_p3 - self.azi);
-            let xtd = if r == 0.0 {
-                0.0
-            } else {
-                canon_zero(if d_az >= 0.0 { r } else { -r })
-            };
-            let atd = canon_zero(s);
-            if clamp && (atd < 0.0 || atd > self.s12) {
-                return self.clamp_result(lat3, lon3, xtd);
-            }
-            return (xtd, atd);
-        }
-
-        let (s_pole_lo, s_pole_hi) = self.pole_bounds();
-        let v3 = PrecompWgs84Vertex::new(lat3, lon3);
-        let (az13, s13) = inv_from_precomp(&self.v1, &v3);
-        let s_seed = (s13 * f_cos((az13 - self.azi) * DEG2RAD)).clamp(s_pole_lo, s_pole_hi);
-        let (best_r, best_daz, best_f) = self.eval(s_seed, lat3, lon3);
-
-        if !best_r.is_finite()
-            || s13 >= 4_500_000.0
-            || self.s12 >= 4_500_000.0
-            || self.state[4].abs() < 0.15
-            || self.lat1.abs() > 88.0
-            || self.lat2.abs() > 88.0
-            || lat3.abs() > 88.0
-            || best_r > s13 + 1e-7
-        {
-            return self.cross_track_full(lat3, lon3, az13, s13, clamp);
-        }
-
-        let mut s = s_seed;
-        let mut r_cur = best_r;
-        let mut d_az = best_daz;
-        let mut f = best_f;
-
-        if r_cur == 0.0 {
-            if !clamp || (0.0 <= s && s <= self.s12) {
-                return (0.0, canon_zero(s));
-            }
-            return self.clamp_result(lat3, lon3, 0.0);
-        }
-
-        let mut s_pos = if f > 0.0 { s } else { f64::NAN };
-        let mut s_neg = if f < 0.0 { s } else { f64::NAN };
-        let mut prev_s = f64::NAN;
-        let mut prev_f = f64::NAN;
-
-        for _ in 0..36 {
-            if r_cur == 0.0
-                || f.abs() <= 1e-14
-                || (r_cur < 5_000_000.0 && (r_cur * f).abs() <= (1e-15 * r_cur).max(1e-10))
-            {
-                break;
-            }
-            if (s >= s_pole_hi && f > 0.0) || (s <= s_pole_lo && f < 0.0) {
-                break;
-            }
-
-            let mut step = f64::NAN;
-            if prev_s.is_finite() && prev_f != f && s != prev_s {
-                let slope = (f - prev_f) / (s - prev_s);
-                if slope < -1e-15 {
-                    step = -f / slope;
-                }
-            }
-            if !step.is_finite() {
-                let sig = r_cur / R_MEAN_WGS84;
-                let c_sig = f_cos(sig);
-                step = if c_sig > 0.1 {
-                    R_MEAN_WGS84 * f_atan2(f_sin(sig) * f, c_sig)
-                } else {
-                    r_cur * f
-                };
-            }
-            step = step.clamp(-MAX_STEP_M, MAX_STEP_M);
-
-            let mut s_new = (s + step).clamp(s_pole_lo, s_pole_hi);
-            if s_pos.is_finite()
-                && s_neg.is_finite()
-                && s_pos < s_neg
-                && !(s_pos < s_new && s_new < s_neg)
-            {
-                s_new = 0.5 * (s_pos + s_neg);
-            }
-            step = s_new - s;
-            if step.abs() <= 1e-10 {
-                break;
-            }
-
-            let (r_new, daz_new, f_new) = self.eval(s_new, lat3, lon3);
-            if !r_new.is_finite() {
-                return self.cross_track_full(lat3, lon3, az13, s13, clamp);
-            }
-
-            if f_new > 0.0
-                && (!s_pos.is_finite() || (s_new > s_pos && (!s_neg.is_finite() || s_new < s_neg)))
-            {
-                s_pos = s_new;
-            } else if f_new < 0.0
-                && (!s_neg.is_finite() || (s_new < s_neg && (!s_pos.is_finite() || s_new > s_pos)))
-            {
-                s_neg = s_new;
-            }
-
-            if r_new < r_cur || (r_new <= r_cur + 1e-9 * r_cur.max(1.0) && f_new.abs() < f.abs()) {
-                prev_s = s;
-                prev_f = f;
-                s = s_new;
-                r_cur = r_new;
-                d_az = daz_new;
-                f = f_new;
-            } else if (r_cur * f).abs() <= 1e-7 {
-                break;
-            } else {
-                return self.cross_track_full(lat3, lon3, az13, s13, clamp);
-            }
-        }
-
-        let xtd = if r_cur == 0.0 {
-            0.0
-        } else {
-            canon_zero(if d_az >= 0.0 { r_cur } else { -r_cur })
-        };
-        let atd = canon_zero(s);
-
-        if clamp && (atd < 0.0 || atd > self.s12) {
-            return self.clamp_result(lat3, lon3, xtd);
-        }
-        (xtd, atd)
-    }
-}
-
-/// Compute scalar signed WGS84 geodesic cross-track and rhumb along-track `(xtd, atd)`.
+/// Distances `(xtd, atd)` in meters of the point `(lat3, lon3)` from the WGS84 loxodrome through the first
+/// two points and along it, see the conventions of this module.
 #[inline]
 pub fn rhumb_cross_track_scalar(
     lat1: f64,
@@ -858,13 +101,15 @@ pub fn rhumb_cross_track_scalar(
     lon3: f64,
     clamp: bool,
 ) -> (f64, f64) {
-    match RhumbLeg::from_endpoints(lat1, lon1, lat2, lon2) {
-        Some(leg) => leg.cross_track(lat3, lon3, clamp),
-        None => (f64::NAN, f64::NAN),
-    }
+    single(
+        RhumbCrossTrack { clamp },
+        [lat1, lon1, lat2, lon2, lat3, lon3],
+    )
+    .into()
 }
 
-/// Hoisted `1 -> K` WGS84 rhumb cross-track sharing one precomputed rhumb leg across all queries.
+/// [`rhumb_cross_track_scalar`] for one segment and a list of points, with the same results bit for
+/// bit, for any number of threads.
 #[allow(clippy::too_many_arguments)]
 pub fn rhumb_cross_track_hoisted(
     lat1: f64,
@@ -878,51 +123,23 @@ pub fn rhumb_cross_track_hoisted(
     out_atd: &mut [f64],
     opts: ExecOpts,
 ) {
-    let n = lat3
-        .len()
-        .min(lon3.len())
-        .min(out_xtd.len())
-        .min(out_atd.len());
-    if n == 0 {
-        return;
-    }
-
-    let Some(leg) = RhumbLeg::from_endpoints(lat1, lon1, lat2, lon2) else {
+    if let Some(leg) = RhumbLeg::between([lat1, lon1], [lat2, lon2]) {
+        map(
+            FromRhumbLeg { leg, clamp },
+            [lat3, lon3],
+            [out_xtd, out_atd],
+            opts,
+        );
+    } else {
+        let n = lat3.len().min(lon3.len());
+        let n = n.min(out_xtd.len()).min(out_atd.len());
         out_xtd[..n].fill(f64::NAN);
         out_atd[..n].fill(f64::NAN);
-        return;
-    };
-
-    run_with_opts(n, opts, |is_par, nt| {
-        #[cfg(feature = "rayon")]
-        if is_par {
-            use rayon::prelude::*;
-            let tile = (n / (4 * nt.max(1))).clamp(16, 512).div_ceil(8) * 8;
-            out_xtd[..n]
-                .par_chunks_mut(tile)
-                .zip(out_atd[..n].par_chunks_mut(tile))
-                .enumerate()
-                .for_each(|(c, (x_blk, a_blk))| {
-                    let base = c * tile;
-                    for j in 0..x_blk.len() {
-                        let i = base + j;
-                        let (x, a) = leg.cross_track(lat3[i], lon3[i], clamp);
-                        x_blk[j] = x;
-                        a_blk[j] = a;
-                    }
-                });
-            return;
-        }
-        let _ = (is_par, nt);
-        for i in 0..n {
-            let (x, a) = leg.cross_track(lat3[i], lon3[i], clamp);
-            out_xtd[i] = x;
-            out_atd[i] = a;
-        }
-    });
+    }
 }
 
-/// General `N`-to-`N` WGS84 rhumb cross-track batch (`0-ULP` `scalar == batch == 1T == MT`).
+/// [`rhumb_cross_track_scalar`] for lists, with the same results bit for bit, for any number of
+/// threads.
 #[allow(clippy::too_many_arguments)]
 pub fn rhumb_cross_track_batch(
     lat1: &[f64],
@@ -936,50 +153,12 @@ pub fn rhumb_cross_track_batch(
     out_atd: &mut [f64],
     opts: ExecOpts,
 ) {
-    let n = lat1
-        .len()
-        .min(lon1.len())
-        .min(lat2.len())
-        .min(lon2.len())
-        .min(lat3.len())
-        .min(lon3.len())
-        .min(out_xtd.len())
-        .min(out_atd.len());
-    if n == 0 {
-        return;
-    }
-
-    run_with_opts(n, opts, |is_par, nt| {
-        #[cfg(feature = "rayon")]
-        if is_par {
-            use rayon::prelude::*;
-            let tile = (n / (4 * nt.max(1))).clamp(16, 512).div_ceil(8) * 8;
-            out_xtd[..n]
-                .par_chunks_mut(tile)
-                .zip(out_atd[..n].par_chunks_mut(tile))
-                .enumerate()
-                .for_each(|(c, (x_blk, a_blk))| {
-                    let base = c * tile;
-                    for j in 0..x_blk.len() {
-                        let i = base + j;
-                        let (x, a) = rhumb_cross_track_scalar(
-                            lat1[i], lon1[i], lat2[i], lon2[i], lat3[i], lon3[i], clamp,
-                        );
-                        x_blk[j] = x;
-                        a_blk[j] = a;
-                    }
-                });
-            return;
-        }
-        let _ = (is_par, nt);
-        for i in 0..n {
-            let (x, a) = rhumb_cross_track_scalar(
-                lat1[i], lon1[i], lat2[i], lon2[i], lat3[i], lon3[i], clamp,
-            );
-            out_xtd[i] = x;
-            out_atd[i] = a;
-        }
-    });
+    map(
+        RhumbCrossTrack { clamp },
+        [lat1, lon1, lat2, lon2, lat3, lon3],
+        [out_xtd, out_atd],
+        opts,
+    );
 }
 
 #[cfg(test)]
@@ -988,8 +167,12 @@ mod tests {
     use std::{vec, vec::Vec};
 
     use super::*;
-    use crate::geodesic::scalar::geodesic_direct_scalar;
-    use crate::rhumb::scalar::{rhumb_direct_scalar, rhumb_distance_scalar};
+    use crate::constants::DEG2RAD;
+    use crate::geodesic::scalar::{
+        geodesic_direct_scalar, geodesic_distance_scalar, geodesic_inverse_scalar,
+    };
+    use crate::math::f_cos;
+    use crate::rhumb::scalar::{rhumb_direct_scalar, rhumb_distance_scalar, rhumb_inverse_scalar};
 
     #[test]
     fn geodesic_cross_track_signs_clamping_and_1t_mt() {

@@ -36,7 +36,7 @@ from typing import Any, Protocol
 from dromic._ellipsoid import Ellipsoid
 from dromic._types import ArrayLike, FloatArray
 
-_EXPECTED_RUST_ABI: int = 5
+_EXPECTED_RUST_ABI: int = 6
 
 try:
     _dromic_rs: Any = importlib.import_module("dromic_rs")

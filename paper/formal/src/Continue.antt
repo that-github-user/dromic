@@ -1,0 +1,222 @@
+-- Continuation along every path that avoids the values of ξ at the holes.
+from crossings.Avoid use is_bad, uniform
+unfoldable from crossings.Avoid use Bad, Clear
+from crossings.Geom use Geom, Pt
+from crossings.Lift use follows, on_surface, same_lift
+unfoldable from crossings.Lift use Lift, Path
+from crossings.Reached use Value, value_lift
+from crossings.Spread use spread
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Analysis.Normed.Group.Basic use norm-pos_iff, norm-sub-le, norm-zero, norm_nonneg
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Basic.Complex.Basic use ℂ
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use le_total, lt-or-ge
+from mathlib.Order.Defs.PartialOrder use le_of_lt, le_refl
+from mathlib.Prelude.Base use -◌, ap, by_em, max, min, obtain, obtain₂, or_elim, refl, subst, suppose_not, sym, ∃, ∃₂, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, terms
+from std.Path use subst₂
+mod Classical where
+  pub from mathlib.Basic.Logic.Basic.Classical use axiom_of_choice
+
+-- body
+path_less : {γ : ℝ → ℂ} {a b : ℝ} → b ≤ a → Path γ a → Path γ b
+unfolding Path
+path_less l c t t0 tb η η0 =
+    obtain (c t t0 (by_real （ tb ， l ） (reify reals) tt) η η0) λ δ h. ∣ (δ, (h.0, λ u u0 ub k. h.1 u u0 (by_real （ ub ， l ） (reify reals) tt) k)) ∣₁
+
+mod _ (S : Geom) where
+  lift_less : {γ : ℝ → ℂ} {a b : ℝ} {p : ℝ → Pt} → b ≤ a → Lift S γ a p → Lift S γ b p
+  unfolding Lift
+  lift_less l c t t0 tb =
+      obtain₂ (c t t0 (by_real （ tb ， l ） (reify reals) tt)) λ ε f h. obtain h.2 λ δ k.
+        ∣ (ε, ∣ (f, (h.0, h.1, ∣ (δ, (k.0, λ u u0 ub m. k.1 u u0 (by_real （ ub ， l ） (reify reals) tt) m)) ∣₁)) ∣₁) ∣₁
+
+  -- A lift goes on as long as γ stays within the radius of a section at its end.
+  extend : {γ : ℝ → ℂ} {p : ℝ → Pt} (t₁ t₂ : ℝ) → 𝟘 ≤ t₁ → t₁ ≤ t₂ → Path γ t₂ → Lift S γ t₁ p → {f : ℂ → Pt} {ε : ℝ} → S.Sec f ε (p t₁)
+      → ((t : ℝ) → t₁ ≤ t → t ≤ t₂ → ‖ γ t - γ t₁ ‖ < ε) → ∃ λ (p' : ℝ → Pt). Lift S γ t₂ p' × p' 𝟘 ≡ p 𝟘
+  unfolding Lift Path
+  extend {γ} {p} t₁ t₂ t0 l c lift {f} {ε} F stay =
+      let zero : γ t₁ - γ t₁ ≡ 𝟘 = let m = γ t₁ in let q : m - m ≡ 𝟘 = by_ring (reify terms) tt in q in
+      let start : p t₁ ≡ f (γ t₁ - γ t₁) = sym (ap f zero ∙ S.starts F) in
+      obtain (Classical.axiom_of_choice {r = λ (t : ℝ) (y : Pt). (t ≤ t₁ → y ≡ p t) × (t₁ ≤ t → y ≡ f (γ t - γ t₁))}
+          (λ t. or_elim (le_total t t₁)
+            (λ h. ∣ (p t, ((λ _. refl), λ h'. let e : t ≡ t₁ = by_real （ h ， h' ） (reify reals) tt in subst (λ (z : ℝ). p z ≡ f (γ z - γ t₁)) (sym e) start)) ∣₁)
+            (λ h. ∣ (f (γ t - γ t₁), ((λ h'. let e : t ≡ t₁ = by_real （ h ， h' ） (reify reals) tt in subst (λ (z : ℝ). f (γ z - γ t₁) ≡ p z) (sym e) (sym start)), λ _. refl)) ∣₁))) λ p' hp.
+        ∣ (p', (glue p' (λ t. (hp t).0) (λ t. (hp t).1), (hp 𝟘).0 t0)) ∣₁
+    where
+      glue : (p' : ℝ → Pt) → ((t : ℝ) → t ≤ t₁ → p' t ≡ p t) → ((t : ℝ) → t₁ ≤ t → p' t ≡ f (γ t - γ t₁)) → Lift S γ t₂ p'
+      glue p' low high t t0' tb =
+          or_elim (lt-or-ge t t₁)
+            (λ h. obtain₂ (lift t t0' (le_of_lt h)) λ ε' g k. obtain k.2 λ δ hδ.
+              ∣ (ε', ∣ (g, (k.0, subst (S.Sec g ε') (sym (low t (le_of_lt h))) k.1, ∣ (min δ (t₁ - t), (by_real （ hδ.0 ， h ） (reify reals) tt, λ u u0 ub m.
+                  let ut : u ≤ t₁ = by_real m (reify reals) tt in
+                  let x = hδ.1 u u0 ut (by_real m (reify reals) tt) in
+                  (x.0, low u ut ∙ x.1))) ∣₁)) ∣₁) ∣₁)
+            (λ h. or_elim (lt-or-ge t₁ t)
+              (λ h'.
+                let d = γ t - γ t₁ in
+                let ld : ‖ d ‖ < ε = stay t (le_of_lt h') tb in
+                let r0 : 𝟘 < ε - ‖ d ‖ = by_real ld (reify reals) tt in
+                obtain (c t t0' tb (ε - ‖ d ‖) r0) λ δ hδ.
+                  ∣ (ε - ‖ d ‖, ∣ ((λ k. f (d + k)), (r0, subst (S.Sec (λ k. f (d + k)) (ε - ‖ d ‖)) (sym (high t (le_of_lt h'))) (S.shift d F ld),
+                    ∣ (min δ (t - t₁), (by_real （ hδ.0 ， h' ） (reify reals) tt, λ u u0 ub m.
+                      let ut : t₁ ≤ u = by_real m (reify reals) tt in
+                      (hδ.1 u u0 ub (by_real m (reify reals) tt), high u ut ∙ ap f (let a = γ u in let b = γ t in let o = γ t₁ in let q : a - o ≡ b - o + (a - b) = by_ring (reify terms) tt in q)))) ∣₁)) ∣₁) ∣₁)
+              (λ h'.
+                let e : t ≡ t₁ = by_real （ h ， h' ） (reify reals) tt in
+                let ε0 : 𝟘 < ε = by_real （ stay t₁ (le_refl t₁) l ， norm_nonneg (γ t₁ - γ t₁) ） (reify reals) tt in
+                obtain (follows S (path_less l c) lift t₁ t0 (le_refl t₁) ε0 F ε ε0) λ δ hδ. obtain (c t₁ t0 l ε ε0) λ δ' hδ'.
+                  ∣ (ε, ∣ (f, (ε0, subst (S.Sec f ε) (sym (low t h') ∙ refl) (subst (λ (z : ℝ). S.Sec f ε (p z)) (sym e) F),
+                    ∣ (min δ δ', (by_real （ hδ.0 ， hδ'.0 ） (reify reals) tt, λ u u0 ub m.
+                      let m' : ∣ u - t₁ ∣ < min δ δ' = subst (λ (z : ℝ). ∣ u - z ∣ < min δ δ') e m in
+                      let x = hδ'.1 u u0 ub (by_real m' (reify reals) tt) in
+                      subst (λ (z : ℝ). ‖ γ u - γ z ‖ < ε × p' u ≡ f (γ u - γ z)) (sym e)
+                        (x, or_elim (le_total u t₁) (λ k. low u k ∙ (hδ.1 u u0 k (by_real m' (reify reals) tt)).1) (λ k. high u k)))) ∣₁)) ∣₁) ∣₁))
+
+  -- Two functions that agree on [0, a] are lifts together.
+  lift_same : {γ : ℝ → ℂ} {a : ℝ} {p p' : ℝ → Pt} → ((t : ℝ) → 𝟘 ≤ t → t ≤ a → p' t ≡ p t) → Lift S γ a p → Lift S γ a p'
+  unfolding Lift
+  lift_same e l t t0 ta =
+      obtain₂ (l t t0 ta) λ ε f h. obtain h.2 λ δ k.
+        ∣ (ε, ∣ (f, (h.0, subst (S.Sec f ε) (sym (e t t0 ta)) h.1, ∣ (δ, (k.0, λ u u0 ua m. let x = k.1 u u0 ua m in (x.0, e u u0 ua ∙ x.1))) ∣₁)) ∣₁) ∣₁
+
+  -- A path avoids the bad values: then lifts on all shorter intervals give a lift on [0, t].
+  Reaches : (ℝ → ℂ) → Pt → ℝ → Type 0
+  Reaches γ p t = ∃ λ (P : ℝ → Pt). Lift S γ t P × P 𝟘 ≡ p
+
+  finish : {γ : ℝ → ℂ} {p : Pt} (t : ℝ) → 𝟘 < t → Path γ t → (P : ℝ → Pt) → P 𝟘 ≡ p → ((u : ℝ) → 𝟘 ≤ u → u < t → Lift S γ u P)
+      → (δ : ℝ) → 𝟘 < δ → ((η : ℝ) → 𝟘 < η → ∃ λ (s : ℝ). 𝟘 ≤ s × s < t × t - s < η × Clear S δ (P s)) → Reaches γ p t
+  unfolding Reaches Path
+  finish {γ} {p} t tp c P P0 L δ δ0 near =
+      obtain (uniform S δ δ0) λ ε u. obtain (c t (le_of_lt tp) (le_refl t) (ε / # 2) (by_real u.0 (reify reals) tt)) λ δ' hδ'.
+        obtain (near δ' hδ'.0) λ s h.
+          let ls = L s h.0 h.1 in
+          obtain (u.1 (P s) (on_surface S ls s h.0 (le_refl s)) h.3) λ f F.
+            obtain (extend s t h.0 (le_of_lt h.1) c ls F (λ v sv vt.
+                let x = hδ'.1 v (by_real （ h.0 ， sv ） (reify reals) tt) vt (by_real （ h.2 ， sv ， vt ） (reify reals) tt) in
+                let y = hδ'.1 s h.0 (le_of_lt h.1) (by_real （ h.2 ， h.1 ） (reify reals) tt) in
+                let tri = norm-sub-le (γ v - γ t) (γ s - γ t) in
+                let e : γ v - γ t - (γ s - γ t) ≡ γ v - γ s = (let a = γ v in let b = γ t in let o = γ s in let q : a - b - (o - b) ≡ a - o = by_ring (reify terms) tt in q) in
+                by_real （ x ， y ， tri ， ap (λ (z : ℂ). ‖ z ‖) e ） (reify reals) tt)) λ P' k. ∣ (P', (k.0, k.1 ∙ P0)) ∣₁
+
+  -- The point y with the value ξ lies in the hole i, and ζ is the value at the center.
+  Within : S.Gap.carrier → ℂ → Pt → ℂ → Type 0
+  Within i ζ y ξ = ∃ λ (x : ℂ). 𝟘 < ‖ x ‖ × ‖ x ‖ < 𝟙 × S.χ i x ≡ y × S.E i x ≡ ξ - ζ
+
+  stays : {γ : ℝ → ℂ} {P : ℝ → Pt} (s₀ u : ℝ) (i : S.Gap.carrier) (ζ : ℂ) → 𝟘 ≤ s₀ → s₀ ≤ u → Path γ u → Lift S γ u P
+      → ((s : ℝ) → s₀ ≤ s → s ≤ u → ∃₂ λ (j : S.Gap.carrier) (y : ℂ). 𝟘 < ‖ y ‖ × ‖ y ‖ < 𝟙 × S.χ j y ≡ P s)
+      → Within i ζ (P s₀) (γ s₀) → Within i ζ (P u) (γ u)
+  unfolding Within
+  stays {γ} {P} s₀ u i ζ s0 su c l holes w =
+      subst (λ (z : ℝ). Within i ζ (P z) (γ z)) (let q : s₀ + (u - s₀) ≡ u = by_real tt (reify reals) tt in q)
+        (spread (u - s₀) (λ τ. Within i ζ (P (s₀ + τ)) (γ (s₀ + τ)))
+          (subst (λ (z : ℝ). Within i ζ (P z) (γ z)) (let q : s₀ ≡ s₀ + 𝟘 = by_real tt (reify reals) tt in q) w)
+          (λ τ τ0 τa.
+            let s = s₀ + τ in
+            let ss : s₀ ≤ s = by_real τ0 (reify reals) tt in
+            let sb : s ≤ u = by_real τa (reify reals) tt in
+            let sn : 𝟘 ≤ s = by_real （ s0 ， τ0 ） (reify reals) tt in
+            obtain₂ (holes s ss sb) λ j y hy. obtain₂ ((S.hole j).flow y hy.0 hy.1) λ ε g k.
+              obtain (follows S c l s sn sb k.0 (subst (S.Sec (λ h. S.χ j (g h)) ε) hy.2 k.1) ε k.0) λ δ hδ.
+                ∣ (δ, (hδ.0, λ a b a0 aa b0 ba da db wa.
+                    let x = hδ.1 (s₀ + a) (by_real （ s0 ， a0 ） (reify reals) tt) (by_real aa (reify reals) tt) (by_real da (reify reals) tt) in
+                    let z = hδ.1 (s₀ + b) (by_real （ s0 ， b0 ） (reify reals) tt) (by_real ba (reify reals) tt) (by_real db (reify reals) tt) in
+                    let ga = k.3 (γ (s₀ + a) - γ s) x.0 in
+                    let gb = k.3 (γ (s₀ + b) - γ s) z.0 in
+                    obtain wa λ x' hx.
+                      let al = S.alone i j x' (g (γ (s₀ + a) - γ s)) hx.0 hx.1 ga.0 ga.1 (hx.2 ∙ x.1) in
+                      let ea : S.E j (g (γ (s₀ + a) - γ s)) ≡ γ (s₀ + a) - ζ = subst₂ (λ (m : S.Gap.carrier) (n : ℂ). S.E m n ≡ γ (s₀ + a) - ζ) al.0 al.1 hx.3 in
+                      let eb : S.E j (g (γ (s₀ + b) - γ s)) ≡ γ (s₀ + b) - ζ =
+                            gb.2 ∙ (let e = S.E j y in let m = γ (s₀ + a) in let n = γ (s₀ + b) in let o = γ s in
+                              let f : e + (m - o) ≡ m - ζ = sym ga.2 ∙ ea in
+                              let q : e + (n - o) ≡ e + (m - o) + (n - m) = by_ring (reify terms) tt in
+                              let q' : m - ζ + (n - m) ≡ n - ζ = by_ring (reify terms) tt in q ∙ ap (λ (z : ℂ). z + (n - m)) f ∙ q') in
+                      ∣ (g (γ (s₀ + b) - γ s), (gb.0, gb.1, ap (λ (m : S.Gap.carrier). S.χ m (g (γ (s₀ + b) - γ s))) al.0 ∙ sym z.1, ap (λ (m : S.Gap.carrier). S.E m (g (γ (s₀ + b) - γ s))) al.0 ∙ eb)) ∣₁)) ∣₁)
+          (u - s₀) (by_real su (reify reals) tt) (le_refl (u - s₀)))
+
+  closes : {γ : ℝ → ℂ} {p : Pt} (t : ℝ) → 𝟘 < t → Path γ t → (γ t ∈ Bad S → ⊥) → Value S p (γ 𝟘) → ((u : ℝ) → 𝟘 ≤ u → u < t → Reaches γ p u) → Reaches γ p t
+  unfolding Reaches Lift Within Clear Path
+  closes {γ} {p} t tp c good v all =
+      obtain (Classical.axiom_of_choice {r = λ (u : ℝ) (P : ℝ → Pt). 𝟘 ≤ u → u < t → Lift S γ u P × P 𝟘 ≡ p}
+          (λ u. by_em (𝟘 ≤ u × u < t)
+            (λ h. obtain (all u h.0 h.1) λ P k. ∣ (P, λ _ _. k) ∣₁)
+            (λ n. ∣ ((λ _. p), λ u0 ut. absurd (n (u0, ut))) ∣₁))) λ PP hP.
+        let P : ℝ → Pt = λ s. PP s s in
+        let P0 : P 𝟘 ≡ p = (hP 𝟘 (le_refl 𝟘) tp).1 in
+        let L : (u : ℝ) → 𝟘 ≤ u → u < t → Lift S γ u P = λ u u0 ut.
+              lift_same (λ s s0 su.
+                  let st : s < t = by_real （ su ， ut ） (reify reals) tt in
+                  same_lift S (path_less (le_of_lt st) c) (hP s s0 st).0 (lift_less su (hP u u0 ut).0) ((hP s s0 st).1 ∙ sym (hP u u0 ut).1) s s0 (le_refl s))
+                (hP u u0 ut).0 in
+        by_em ((η : ℝ) → 𝟘 < η → ∃ λ (s : ℝ). 𝟘 ≤ s × s < t × t - s < η × Clear S (𝟙 / # 2) (P s))
+          (λ h. finish t tp c P P0 L (𝟙 / # 2) (by_real tt (reify reals) tt) h)
+          (λ n.
+            let far : ∃ λ (η : ℝ). 𝟘 < η × ((s : ℝ) → 𝟘 ≤ s → s < t → t - s < η → ∃₂ λ (j : S.Gap.carrier) (y : ℂ). 𝟘 < ‖ y ‖ × ‖ y ‖ < 𝟙 / # 2 × S.χ j y ≡ P s) =
+                  suppose_not λ m. n λ η η0. suppose_not λ k. m ∣ (η, (η0, λ s s0 st ts. suppose_not λ o.
+                    k ∣ (s, (s0, st, ts, λ j y y0 y1 e. o ∣ (j, ∣ (y, (y0, y1, e)) ∣₁) ∣₁)) ∣₁)) ∣₁ in
+            obtain far λ η hη.
+              let s₀ = max 𝟘 (t - η / # 2) in
+              let s0 : 𝟘 ≤ s₀ = by_real tt (reify reals) tt in
+              let st : s₀ < t = by_real （ tp ， hη.0 ） (reify reals) tt in
+              let ts : t - s₀ < η = by_real （ tp ， hη.0 ） (reify reals) tt in
+              obtain₂ (hη.1 s₀ s0 st ts) λ i x₀ h₀.
+                let ζ = γ s₀ - S.E i x₀ in
+                let x1 : ‖ x₀ ‖ < 𝟙 = by_real h₀.1 (reify reals) tt in
+                let w : (s : ℝ) → s₀ ≤ s → s < t → Within i ζ (P s) (γ s) = λ s ss sb.
+                      stays s₀ s i ζ s0 ss (path_less (le_of_lt sb) c) (L s (by_real （ s0 ， ss ） (reify reals) tt) sb)
+                        (λ s' a b. obtain₂ (hη.1 s' (by_real （ s0 ， a ） (reify reals) tt) (by_real （ b ， sb ） (reify reals) tt) (by_real （ ts ， a ） (reify reals) tt)) λ j y k.
+                          ∣ (j, ∣ (y, (k.0, by_real k.1 (reify reals) tt, k.2)) ∣₁) ∣₁)
+                        ∣ (x₀, (h₀.0, x1, h₀.2, (let e = S.E i x₀ in let m = γ s₀ in let q : e ≡ m - (m - e) = by_ring (reify terms) tt in q))) ∣₁ in
+                let bad : ζ ∈ Bad S = is_bad S i x₀ h₀.0 x1
+                      (subst₂ (Value S) (sym h₀.2) (let e = S.E i x₀ in let m = γ s₀ in let q : m ≡ m - e + e = by_ring (reify terms) tt in q)
+                        (value_lift S (path_less (le_of_lt st) c) (L s₀ s0 st) (subst (λ (z : Pt). Value S z (γ 𝟘)) (sym P0) v) s₀ s0 (le_refl s₀))) in
+                let D = ‖ γ t - ζ ‖ in
+                let D0 : 𝟘 < D = norm-pos_iff.1 (λ z. good (subst (λ (y : ℂ). y ∈ Bad S) (let m = γ t in let q : ζ ≡ m - (m - ζ) = by_ring (reify terms) tt in let q' : m - 𝟘 ≡ m = by_ring (reify terms) tt in q ∙ ap (λ (y : ℂ). m - y) z ∙ q') bad)) in
+                finish t tp c P P0 L (min (D / # 2) 𝟙) (by_real D0 (reify reals) tt) λ η' η0'.
+                  obtain (c t (le_of_lt tp) (le_refl t) (D / # 2) (by_real D0 (reify reals) tt)) λ δ hδ.
+                    let s = max s₀ (t - min η' δ / # 2) in
+                    let ss : s₀ ≤ s = by_real tt (reify reals) tt in
+                    let sn : 𝟘 ≤ s = by_real （ s0 ， ss ） (reify reals) tt in
+                    let sb : s < t = by_real （ st ， η0' ， hδ.0 ） (reify reals) tt in
+                    ∣ (s, (sn, sb, by_real （ st ， η0' ， hδ.0 ） (reify reals) tt, λ j y y0 y1 e.
+                        obtain (w s ss sb) λ x hx.
+                          let al = S.alone i j x y hx.0 hx.1 y0 (by_real y1 (reify reals) tt) (hx.2 ∙ sym e) in
+                          let sm = (S.hole i).small x hx.1 in
+                          let nr = hδ.1 s sn (le_of_lt sb) (by_real （ st ， η0' ， hδ.0 ， sb ） (reify reals) tt) in
+                          let tri = norm-sub-le (γ s - ζ) (γ s - γ t) in
+                          let e' : γ s - ζ - (γ s - γ t) ≡ γ t - ζ = (let a = γ s in let b = γ t in let q : a - ζ - (a - b) ≡ b - ζ = by_ring (reify terms) tt in q) in
+                          let sh : ‖ γ s - ζ ‖ < D / # 2 = by_real （ sm ， ap (λ (z : ℂ). ‖ z ‖) hx.3 ， ap (λ (z : ℂ). ‖ z ‖) al.1 ， y1 ） (reify reals) tt in
+                          by_real （ sh ， nr ， tri ， ap (λ (z : ℂ). ‖ z ‖) e' ） (reify reals) tt)) ∣₁)
+
+  -- Every point continues along every path that avoids the bad values.
+  pub continues : {γ : ℝ → ℂ} {p : Pt} (a : ℝ) → 𝟘 ≤ a → Path γ a → ((t : ℝ) → 𝟘 ≤ t → t ≤ a → γ t ∈ Bad S → ⊥) → p ∈ S.Y → Value S p (γ 𝟘)
+      → ∃ λ (P : ℝ → Pt). Lift S γ a P × P 𝟘 ≡ p
+  unfolding Reaches Lift Path
+  continues {γ} {p} a a0 c good py v =
+      spread a (Reaches γ p) start (λ t t0 ta.
+        by_em (Reaches γ p t)
+          (λ r. obtain r λ P k. obtain₂ (S.box (P t) (on_surface S k.0 t t0 (le_refl t))) λ ε f h. obtain (c t t0 ta ε h.0) λ δ hδ.
+            ∣ (δ, (hδ.0, λ u w u0 ua w0 wa du dw _. or_elim (le_total w t)
+                (λ l. ∣ (P, (lift_less l k.0, k.1)) ∣₁)
+                (λ l. obtain (extend t w t0 l (path_less wa c) k.0 h.1 (λ z tz zw. hδ.1 z (by_real （ t0 ， tz ） (reify reals) tt) (by_real （ zw ， wa ） (reify reals) tt) (by_real （ dw ， tz ， zw ） (reify reals) tt)))
+                  λ P' k'. ∣ (P', (k'.0, k'.1 ∙ k.1)) ∣₁))) ∣₁)
+          (λ nr.
+            let tp : 𝟘 < t = suppose_not λ n. nr (subst (Reaches γ p) (let q : 𝟘 ≡ t = by_real （ n ， t0 ） (reify reals) tt in q) start) in
+            let early : ∃ λ (u : ℝ). 𝟘 ≤ u × u < t × (Reaches γ p u → ⊥) =
+                  suppose_not λ n. nr (closes t tp (path_less ta c) (good t t0 ta) v (λ u u0 ut. suppose_not λ m. n ∣ (u, (u0, ut, m)) ∣₁)) in
+            obtain early λ u hu.
+              ∣ (t - u, (by_real hu.1 (reify reals) tt, λ x w x0 xa w0 wa dx dw rx.
+                  absurd (hu.2 (obtain rx λ P k. ∣ (P, (lift_less (by_real dx (reify reals) tt) k.0, k.1)) ∣₁)))) ∣₁)) a a0 (le_refl a)
+    where
+      start : Reaches γ p 𝟘
+      start = obtain₂ (S.box p py) λ ε f h.
+          ∣ ((λ _. p), ((λ t t0 t0'. ∣ (ε, ∣ (f, (h.0, h.1, ∣ (𝟙, (by_real tt (reify reals) tt, λ u u0 u0' _.
+              let e : u ≡ t = by_real （ t0 ， t0' ， u0 ， u0' ） (reify reals) tt in
+              let z : γ u - γ t ≡ 𝟘 = ap (λ (x : ℝ). γ x - γ t) e ∙ (let m = γ t in let q : m - m ≡ 𝟘 = by_ring (reify terms) tt in q) in
+              (by_real （ h.0 ， ap (λ (x : ℂ). ‖ x ‖) z ， norm-zero {E = ℂ} ） (reify reals) tt, sym (ap f z ∙ S.starts h.1)))) ∣₁)) ∣₁) ∣₁), refl)) ∣₁

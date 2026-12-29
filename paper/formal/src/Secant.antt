@@ -1,0 +1,409 @@
+-- How often n revolutions of the geodesic meet the complete loxodrome (Theorem 4(a) of the theory paper).
+from crossings.Rule use Down, Up
+from crossings.Sawtooth use saw, saw_range, spread, total
+from crossings.Signs use falls_through, rises_through
+from mathlib.Algebra.Arithmetic.Int use ℤ↑, ↑ℤ◌
+from mathlib.Algebra.Arithmetic.NatCast use #◌, ℕ↑
+from mathlib.Algebra.GroupWithZero.Defs use mul_left_cancel₀, mul_right_cancel₀
+from mathlib.Algebra.Order.Archimedean.Defs use exists_Nat-gt
+from mathlib.Algebra.Order.Floor.Defs use ⌈◌⌉, ⌊◌⌋
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos, div_nonneg
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use Decidable, （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Finset.Card use ♯◌
+from mathlib.Data.Finset.Defs use Finset
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.NumberTheory.Real.Irrational use Irrational
+from mathlib.Order.Defs.LinearOrder use lt-or-gt_of_ne
+from mathlib.Order.Defs.PartialOrder use le_of_lt, le_rfl, le_trans, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, by_em, in_and, obtain, or_elim, or_inl, or_inr, out_and, refl, subst, suc, suppose_not, sym, zero, Ω, ℕ, ℤ, ∃, ∅, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∪◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Steps.Omega use all_arith
+from mathlib.Topology.Defs.Basic use Continuous
+mod Classical where
+  pub from mathlib.Core.Classical.Classical use prop_decidable
+mod Finset where
+  pub from mathlib.Data.Finset.Card.Finset use card-empty, card-image_of_InjOn, card-le-card, card-union_of_Disjoint
+  pub from mathlib.Data.Finset.Defs.Finset use mem-coe, subset_iff
+  pub from mathlib.Data.Finset.Disjoint.Finset use Disjoint-iff_ne
+  pub from mathlib.Data.Finset.Empty.Finset use not_mem-empty
+  pub from mathlib.Data.Finset.Filter.Finset use filter, filter-subset, mem-filter
+  pub from mathlib.Data.Finset.Image.Finset use image, mem-image
+  pub from mathlib.Data.Finset.Lattice.Basic.Finset use mem-union
+  pub from mathlib.Order.Interval.Finset.Defs.Finset use Ico, Ioc, mem-Ico, mem-Ioc
+mod Function where
+  pub from mathlib.Data.Set.Function.Function use inv_fun_on, inv_fun_on-pos
+mod InjOn where
+  pub from mathlib.Data.Set.Operations.InjOn use fold
+mod Int where
+  pub from mathlib.Algebra.Order.Floor.Defs.Int use ceil-le, floor-le, floor-lt, le-ceil, le-floor, lt-ceil
+  pub from mathlib.Algebra.Order.Floor.Ring.Int use floor-neg, lt-floor-add-one
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-add, cast-nat_cast, cast-neg, cast-one, cast-sub
+  pub from mathlib.Data.Int.Cast.Lemmas.Int use cast_inj
+  pub from mathlib.Data.Int.Interval.Int use card-Ico_of_le, card-Ioc_of_le
+mod Irrational where
+  pub from mathlib.NumberTheory.Real.Irrational.Irrational use neg
+mod Nat where
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one, cast-succ, cast-zero
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le
+  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use cast-pos, cast_nonneg
+mod Real where
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use pi-pos
+mod Set where
+  pub from mathlib.Order.Interval.Set.Defs.Set use Ico, mem-Ico
+
+-- body
+-- S is the set of the points σ with a ≤ σ < b at which F takes one of the values ξ + 2πk.
+abbrev pub Meets : (F : ℝ → ℝ) (ξ a b : ℝ) → Finset ℝ → Type 0
+Meets F ξ a b S = (σ : ℝ) → σ ∈ S ↔ ((a ≤ σ × σ < b) × ∃ λ (k : ℤ). F σ ≡ ξ + # 2 * π * ℤ↑ k)
+
+-- Their number is x.
+abbrev Number : (F : ℝ → ℝ) (ξ a b x : ℝ) → Type 0
+Number F ξ a b x = ∃ λ (S : Finset ℝ). Meets F ξ a b S × ℕ↑ (♯ S) ≡ x
+
+full : 𝟘 < # 2 * π
+full = by_real Real.pi-pos (reify reals) tt
+
+cancel : (a b : ℝ) → 𝟘 < b → a / b * b ≡ a
+cancel a b h = field_simp (in_field ℝ ⨾ ne_of_gt h) (reify terms) found tt
+
+glue : (F : ℝ → ℝ) (ξ a b c x y : ℝ) → a ≤ b → b ≤ c → Number F ξ a b x → Number F ξ b c y → Number F ξ a c (x + y)
+glue F ξ a b c x y ab bc M N =
+    obtain M λ S hS. obtain N λ R hR.
+      let d = Finset.Disjoint-iff_ne.1 λ s hs r hr e.
+            by_real （ ((hS.0 s).0 hs).0 ， ((hR.0 r).0 hr).0 ， e ） (reify reals) tt in
+      ∣ (S ∪ R, ((λ σ.
+          (λ h. or_elim (Finset.mem-union.0 h)
+              (λ m. let i = (hS.0 σ).0 m in ((i.0.0, by_real （ i.0.1 ， bc ） (reify reals) tt), i.1))
+              λ m. let i = (hR.0 σ).0 m in ((by_real （ i.0.0 ， ab ） (reify reals) tt, i.0.1), i.1),
+            λ h. by_em (σ < b)
+              (λ l. Finset.mem-union.1 (or_inl ((hS.0 σ).1 ((h.0.0, l), h.1))))
+              λ n. Finset.mem-union.1 (or_inr ((hR.0 σ).1 ((by_real n (reify reals) tt, h.0.1), h.1))))),
+        by_real （ ap (ℕ↑ {R = ℝ}) (Finset.card-union_of_Disjoint d) ， Nat.cast-add {R = ℝ} (♯ S) (♯ R) ， hS.1 ， hR.1 ） (reify reals) tt)) ∣₁
+
+-- The points on an interval on which F is injective, matched with the integers k.
+matched : (F : ℝ → ℝ) (ξ a b : ℝ) (K : Finset ℤ)
+    → ((x y : ℝ) → a ≤ x → x < b → a ≤ y → y < b → F x ≡ F y → x ≡ y)
+    → ((k : ℤ) → k ∈ K ↔ ∃ λ (σ : ℝ). (a ≤ σ × σ < b) × F σ ≡ ξ + # 2 * π * ℤ↑ k)
+    → Number F ξ a b (ℕ↑ (♯ K))
+matched F ξ a b K inj mem =
+    let pick : ℤ → ℝ = λ k. Function.inv_fun_on F (Set.Ico a b) (ξ + # 2 * π * ℤ↑ k) in
+    let spec : (k : ℤ) → k ∈ K → (a ≤ pick k × pick k < b) × F (pick k) ≡ ξ + # 2 * π * ℤ↑ k = λ k h.
+          let s = Function.inv_fun_on-pos {s = Set.Ico a b} {f = F} {b = ξ + # 2 * π * ℤ↑ k}
+                (obtain ((mem k).0 h) λ x hx. ∣ (x, (Set.mem-Ico.1 hx.0, hx.1)) ∣₁) in
+          (Set.mem-Ico.0 s.0, s.1) in
+    ∣ (Finset.image pick K, ((λ σ.
+        (λ h. obtain (Finset.mem-image.0 h) λ k hk.
+            let s = spec k hk.0 in
+            subst (λ (z : ℝ). (a ≤ z × z < b) × ∃ λ (k : ℤ). F z ≡ ξ + # 2 * π * ℤ↑ k) hk.1 (s.0, ∣ (k, s.1) ∣₁),
+          λ h. obtain h.1 λ k hk.
+            let m = (mem k).1 ∣ (σ, (h.0, hk)) ∣₁ in
+            let s = spec k m in
+            Finset.mem-image.1 ∣ (k, (m, inj _ σ s.0.0 s.0.1 h.0.0 h.0.1 (s.1 ∙ sym hk))) ∣₁)),
+      ap (ℕ↑ {R = ℝ}) (Finset.card-image_of_InjOn (InjOn.fold λ k hk l hl e.
+        (Int.cast_inj {α = ℝ}).0 (mul_left_cancel₀ (ne_of_gt full)
+          (by_real （ (spec k (Finset.mem-coe.0 hk)).1 ， ap F e ， (spec l (Finset.mem-coe.0 hl)).1 ） (reify reals) tt)))))) ∣₁
+
+-- The number of turns from ξ to y.
+turns : ℝ → ℝ → ℝ
+turns ξ y = (y - ξ) / (# 2 * π)
+
+turns_is : (ξ y : ℝ) → turns ξ y * (# 2 * π) ≡ y - ξ
+unfolding turns
+turns_is ξ y = cancel (y - ξ) (# 2 * π) full
+
+ceil_is : (x : ℝ) → ℤ↑ ⌈ x ⌉ ≡ x + saw (- x)
+unfolding saw
+ceil_is x = by_real （ ap (ℤ↑ {R = ℝ}) (Int.floor-neg {a = x}) ， Int.cast-neg {R = ℝ} ⌈ x ⌉ ） (reify reals) tt
+
+floor_is : (x : ℝ) → ℤ↑ ⌊ x ⌋ ≡ x - saw x
+unfolding saw
+floor_is x = by_real tt (reify reals) tt
+
+-- A piece on which F increases.
+rise : (F : ℝ → ℝ) (ξ a b : ℝ) → Continuous F → a < b → Up F a b
+    → Number F ξ a b (turns ξ (F b) - turns ξ (F a) + saw (- turns ξ (F b)) - saw (- turns ξ (F a)))
+rise F ξ a b cont ab up =
+    let u = turns ξ (F a) in
+    let v = turns ξ (F b) in
+    let p = full in
+    let eu = turns_is ξ (F a) in
+    let ev = turns_is ξ (F b) in
+    let F0 = up a b le_rfl ab le_rfl in
+    let uv : u ≤ v = suppose_not λ n. by_real （ (let t : 𝟘 < u - v = by_real n (reify reals) tt in t) ✕ p ， eu ， ev ， F0 ） (reify reals) tt in
+    let K = Finset.Ico ⌈ u ⌉ ⌈ v ⌉ in
+    let mono : ⌈ u ⌉ ≤ ⌈ v ⌉ = Int.ceil-le.1 (le_trans uv (Int.le-ceil v)) in
+    let c : ℕ↑ {R = ℝ} (♯ K) ≡ ℤ↑ ⌈ v ⌉ - ℤ↑ ⌈ u ⌉ =
+          sym (Int.cast-nat_cast (♯ K)) ∙ ap (ℤ↑ {R = ℝ}) (Int.card-Ico_of_le ⌈ u ⌉ ⌈ v ⌉ mono) ∙ Int.cast-sub ⌈ v ⌉ ⌈ u ⌉ in
+    let N = matched F ξ a b K
+          (λ x y xa xb ya yb e. suppose_not λ n. or_elim (lt-or-gt_of_ne n) (λ l. by_real （ up x y xa l (le_of_lt yb) ， e ） (reify reals) tt) λ l. by_real （ up y x ya l (le_of_lt xb) ， e ） (reify reals) tt)
+          (λ k.
+            (λ h.
+              let i = Finset.mem-Ico.0 h in
+              let l : 𝟘 ≤ ℤ↑ k - u = by_real (Int.ceil-le.0 i.0) (reify reals) tt in
+              let r : 𝟘 < v - ℤ↑ k = by_real (Int.lt-ceil.0 i.1) (reify reals) tt in
+              obtain (rises_through F a b (ξ + # 2 * π * ℤ↑ k) cont (le_of_lt ab) (by_real （ l ✕ p ， eu ） (reify reals) tt) (by_real （ r ✕ p ， ev ） (reify reals) tt)) λ z hz.
+                let nb : z ≢ b = λ w. by_real （ ap F w ， hz.2 ， r ✕ p ， ev ） (reify reals) tt in
+                ∣ (z, ((hz.0, by_real （ hz.1 ， nb ） (reify reals) tt), hz.2)) ∣₁,
+              λ h. obtain h λ σ hσ.
+                let low : F a ≤ F σ = by_em (a ≡ σ) (λ e. by_real (ap F e) (reify reals) tt) λ n. le_of_lt (up a σ le_rfl (by_real （ hσ.0.0 ， n ） (reify reals) tt) (le_of_lt hσ.0.1)) in
+                let high = up σ b hσ.0.0 hσ.0.1 le_rfl in
+                Finset.mem-Ico.1
+                  (Int.ceil-le.1 (suppose_not λ n. by_real （ (let t : 𝟘 < u - ℤ↑ k = by_real n (reify reals) tt in t) ✕ p ， eu ， low ， hσ.1 ） (reify reals) tt),
+                    Int.lt-ceil.1 (suppose_not λ n. by_real （ (let t : 𝟘 ≤ ℤ↑ k - v = by_real n (reify reals) tt in t) ✕ p ， ev ， high ， hσ.1 ） (reify reals) tt)))) in
+    subst (Number F ξ a b) (by_real （ c ， ceil_is v ， ceil_is u ） (reify reals) tt) N
+
+-- A piece on which F decreases.
+fall : (F : ℝ → ℝ) (ξ a b : ℝ) → Continuous F → a < b → Down F a b
+    → Number F ξ a b (turns ξ (F a) - turns ξ (F b) - saw (turns ξ (F a)) + saw (turns ξ (F b)))
+fall F ξ a b cont ab down =
+    let u = turns ξ (F a) in
+    let v = turns ξ (F b) in
+    let p = full in
+    let eu = turns_is ξ (F a) in
+    let ev = turns_is ξ (F b) in
+    let F0 = down a b le_rfl ab le_rfl in
+    let vu : v ≤ u = suppose_not λ n. by_real （ (let t : 𝟘 < v - u = by_real n (reify reals) tt in t) ✕ p ， eu ， ev ， F0 ） (reify reals) tt in
+    let K = Finset.Ioc ⌊ v ⌋ ⌊ u ⌋ in
+    let mono : ⌊ v ⌋ ≤ ⌊ u ⌋ = Int.le-floor.1 (le_trans (Int.floor-le v) vu) in
+    let c : ℕ↑ {R = ℝ} (♯ K) ≡ ℤ↑ ⌊ u ⌋ - ℤ↑ ⌊ v ⌋ =
+          sym (Int.cast-nat_cast (♯ K)) ∙ ap (ℤ↑ {R = ℝ}) (Int.card-Ioc_of_le ⌊ v ⌋ ⌊ u ⌋ mono) ∙ Int.cast-sub ⌊ u ⌋ ⌊ v ⌋ in
+    let N = matched F ξ a b K
+          (λ x y xa xb ya yb e. suppose_not λ n. or_elim (lt-or-gt_of_ne n) (λ l. by_real （ down x y xa l (le_of_lt yb) ， e ） (reify reals) tt) λ l. by_real （ down y x ya l (le_of_lt xb) ， e ） (reify reals) tt)
+          (λ k.
+            (λ h.
+              let i = Finset.mem-Ioc.0 h in
+              let l : 𝟘 < ℤ↑ k - v = by_real (Int.floor-lt.0 i.0) (reify reals) tt in
+              let r : 𝟘 ≤ u - ℤ↑ k = by_real (Int.le-floor.0 i.1) (reify reals) tt in
+              obtain (falls_through F a b (ξ + # 2 * π * ℤ↑ k) cont (le_of_lt ab) (by_real （ l ✕ p ， ev ） (reify reals) tt) (by_real （ r ✕ p ， eu ） (reify reals) tt)) λ z hz.
+                let nb : z ≢ b = λ w. by_real （ ap F w ， hz.2 ， l ✕ p ， ev ） (reify reals) tt in
+                ∣ (z, ((hz.0, by_real （ hz.1 ， nb ） (reify reals) tt), hz.2)) ∣₁,
+              λ h. obtain h λ σ hσ.
+                let high : F σ ≤ F a = by_em (a ≡ σ) (λ e. by_real (ap F e) (reify reals) tt) λ n. le_of_lt (down a σ le_rfl (by_real （ hσ.0.0 ， n ） (reify reals) tt) (le_of_lt hσ.0.1)) in
+                let low = down σ b hσ.0.0 hσ.0.1 le_rfl in
+                Finset.mem-Ioc.1
+                  (Int.floor-lt.1 (suppose_not λ n. by_real （ (let t : 𝟘 ≤ v - ℤ↑ k = by_real n (reify reals) tt in t) ✕ p ， ev ， low ， hσ.1 ） (reify reals) tt),
+                    Int.le-floor.1 (suppose_not λ n. by_real （ (let t : 𝟘 < ℤ↑ k - u = by_real n (reify reals) tt in t) ✕ p ， eu ， high ， hσ.1 ） (reify reals) tt)))) in
+    subst (Number F ξ a b) (by_real （ c ， floor_is u ， floor_is v ） (reify reals) tt) N
+
+-- The setting of Count.antt.
+mod _ (G : ℝ → ℝ) (c D X : ℝ) (cont : Continuous G) (c0 : 𝟘 < c) (c1 : c < π) (D0 : 𝟘 < D) (X0 : 𝟘 < X)
+    (shift : (m : ℤ) (x : ℝ) → G (x + # 2 * π * ℤ↑ m) ≡ G x + ℤ↑ m * D)
+    (low : G c ≡ - X) (high : G (- c) ≡ X)
+    (falls : Down G (- c) c) (rises : Up G c (# 2 * π - c)) where
+  -- The beginning of revolution number m.
+  begin : ℤ → ℝ
+  begin m = - c + # 2 * π * ℤ↑ m
+
+  θ : ℝ
+  θ = D / (# 2 * π)
+
+  θ_is : θ * (# 2 * π) ≡ D
+  unfolding θ
+  θ_is = cancel D (# 2 * π) full
+
+  -- One revolution.
+  one_turn : ℝ → ℤ → ℝ
+  one_turn ξ m =
+      (D + # 4 * X) / (# 2 * π)
+        + (saw (turns ξ (- X) + ℤ↑ m * θ) - saw (turns ξ X + ℤ↑ m * θ))
+        + (saw (- turns ξ (D + X) + ℤ↑ m * (- θ)) - saw (- turns ξ (- X) + ℤ↑ m * (- θ)))
+
+  once : (ξ : ℝ) (m : ℤ) → Number G ξ (begin m) (begin (m + # 1)) (one_turn ξ m)
+  unfolding begin one_turn
+  once ξ m =
+      let pp = Real.pi-pos in
+      let o : ℤ↑ {R = ℝ} (m + # 1) ≡ ℤ↑ m + 𝟙 = Int.cast-add m (# 1) ∙ ap (λ (y : ℝ). ℤ↑ m + y) Int.cast-one in
+      let mid = c + # 2 * π * ℤ↑ m in
+      let end : - c + # 2 * π * ℤ↑ (m + # 1) ≡ # 2 * π - c + # 2 * π * ℤ↑ m = by_real (ap (λ (y : ℝ). # 2 * π * y) o) (reify reals) tt in
+      let level : (x : ℝ) → G x ≡ G (x - # 2 * π * ℤ↑ m) + ℤ↑ m * D = λ x.
+            ap G {x = x} {y = x - # 2 * π * ℤ↑ m + # 2 * π * ℤ↑ m} (by_real tt (reify reals) tt) ∙ shift m (x - # 2 * π * ℤ↑ m) in
+      let g₀ : G (- c + # 2 * π * ℤ↑ m) ≡ X + ℤ↑ m * D = shift m (- c) ∙ ap (λ (y : ℝ). y + ℤ↑ m * D) high in
+      let g₁ : G mid ≡ - X + ℤ↑ m * D = shift m c ∙ ap (λ (y : ℝ). y + ℤ↑ m * D) low in
+      let g₂ : G (- c + # 2 * π * ℤ↑ (m + # 1)) ≡ D + X + ℤ↑ m * D =
+            shift (m + # 1) (- c) ∙ by_real （ high ， ap (λ (y : ℝ). y * D) o ） (reify reals) tt in
+      let down : Down G (- c + # 2 * π * ℤ↑ m) mid = λ x y a h b.
+            by_real （ falls (x - # 2 * π * ℤ↑ m) (y - # 2 * π * ℤ↑ m) (by_real a (reify reals) tt) (by_real h (reify reals) tt) (by_real b (reify reals) tt) ， level x ， level y ） (reify reals) tt in
+      let up : Up G mid (- c + # 2 * π * ℤ↑ (m + # 1)) = λ x y a h b.
+            by_real （ rises (x - # 2 * π * ℤ↑ m) (y - # 2 * π * ℤ↑ m) (by_real a (reify reals) tt) (by_real h (reify reals) tt) (by_real （ b ， end ） (reify reals) tt) ， level x ， level y ） (reify reals) tt in
+      let A = fall G ξ (- c + # 2 * π * ℤ↑ m) mid cont (by_real c0 (reify reals) tt) down in
+      let B = rise G ξ mid (- c + # 2 * π * ℤ↑ (m + # 1)) cont (by_real （ end ， c1 ） (reify reals) tt) up in
+      let e : (y : ℝ) → turns ξ (y + ℤ↑ m * D) ≡ turns ξ y + ℤ↑ m * θ = turns_shift ξ m in
+      let a₀ = ap (turns ξ) g₀ ∙ e X in
+      let a₁ = ap (turns ξ) g₁ ∙ e (- X) in
+      let a₂ = ap (turns ξ) g₂ ∙ e (D + X) in
+      let n₁ : - turns ξ (G mid) ≡ - turns ξ (- X) + ℤ↑ m * (- θ) = by_real a₁ (reify reals) tt in
+      let n₂ : - turns ξ (G (- c + # 2 * π * ℤ↑ (m + # 1))) ≡ - turns ξ (D + X) + ℤ↑ m * (- θ) = by_real a₂ (reify reals) tt in
+      let main : turns ξ X - turns ξ (- X) + (turns ξ (D + X) - turns ξ (- X)) ≡ (D + # 4 * X) / (# 2 * π) = main_part ξ in
+      subst (Number G ξ (- c + # 2 * π * ℤ↑ m) (- c + # 2 * π * ℤ↑ (m + # 1)))
+        (by_real （ a₀ ， a₁ ， a₂ ， main ， （ ap saw a₀ ， ap saw a₁ ） ， （ ap saw n₁ ， ap saw n₂ ） ） (reify reals) tt)
+        (glue G ξ _ mid _ _ _ (by_real c0 (reify reals) tt) (by_real （ end ， c1 ） (reify reals) tt) A B)
+    where
+      main_part : (ξ : ℝ) → turns ξ X - turns ξ (- X) + (turns ξ (D + X) - turns ξ (- X)) ≡ (D + # 4 * X) / (# 2 * π)
+      main_part ξ = mul_right_cancel₀ (ne_of_gt full)
+          (by_real （ turns_is ξ X ， turns_is ξ (- X) ， turns_is ξ (D + X) ， cancel (D + # 4 * X) (# 2 * π) full ） (reify reals) tt)
+
+      turns_shift : (ξ : ℝ) (m : ℤ) (y : ℝ) → turns ξ (y + ℤ↑ m * D) ≡ turns ξ y + ℤ↑ m * θ
+      turns_shift ξ m y = mul_right_cancel₀ (ne_of_gt full)
+          (by_real （ turns_is ξ (y + ℤ↑ m * D) ， turns_is ξ y ， ap (λ (x : ℝ). ℤ↑ m * x) θ_is ） (reify reals) tt)
+
+  -- The sums of the roundings over n revolutions from number m on.
+  rest : ℝ → ℤ → ℕ → ℝ
+  rest ξ m n =
+      total θ n (turns ξ (- X) + ℤ↑ m * θ) - total θ n (turns ξ X + ℤ↑ m * θ)
+        + (total (- θ) n (- turns ξ (D + X) + ℤ↑ m * (- θ)) - total (- θ) n (- turns ξ (- X) + ℤ↑ m * (- θ)))
+
+  ahead : (m : ℤ) (n : ℕ) → begin (m + ↑ℤ n) ≡ begin m + # 2 * π * ℕ↑ n
+  unfolding begin
+  ahead m n = by_real (ap (λ (y : ℝ). # 2 * π * y) (Int.cast-add {R = ℝ} m (↑ℤ n) ∙ ap (λ (y : ℝ). ℤ↑ m + y) (Int.cast-nat_cast n))) (reify reals) tt
+
+  later : (m : ℤ) (n : ℕ) → begin m ≤ begin (m + ↑ℤ n)
+  later m n = by_real （ ahead m n ， Real.pi-pos ✕ Nat.cast_nonneg {α = ℝ} n ） (reify reals) tt
+
+  step : (m : ℤ) (n : ℕ) → begin (m + ↑ℤ n) ≤ begin (m + ↑ℤ (suc n))
+  step m n = by_real （ ahead m n ， ahead m (suc n) ， ap (λ (y : ℝ). # 2 * π * y) (Nat.cast-succ {R = ℝ} n) ， Real.pi-pos ） (reify reals) tt
+
+  several : (ξ : ℝ) (m : ℤ) (n : ℕ) → Number G ξ (begin m) (begin (m + ↑ℤ n)) (ℕ↑ n * ((D + # 4 * X) / (# 2 * π)) + rest ξ m n)
+  unfolding rest total one_turn
+  several ξ m zero =
+      let e : begin (m + ↑ℤ zero) ≡ begin m = ap begin (omega all_arith) in
+      ∣ (∅, ((λ σ. (λ h. absurd (Finset.not_mem-empty σ h), λ h. absurd (by_real （ h.0 ， e ） (reify reals) tt))),
+        by_real （ Nat.cast-zero {R = ℝ} ， ap (λ (y : ℝ). y * ((D + # 4 * X) / (# 2 * π))) (Nat.cast-zero {R = ℝ}) ， ap (ℕ↑ {R = ℝ}) (Finset.card-empty {α = ℝ}) ） (reify reals) tt)) ∣₁
+  several ξ m (suc n) =
+      let N = several ξ m n in
+      let P = once ξ (m + ↑ℤ n) in
+      let e : m + ↑ℤ n + # 1 ≡ m + ↑ℤ (suc n) = omega all_arith in
+      let c : ℤ↑ {R = ℝ} (m + ↑ℤ n) ≡ ℤ↑ m + ℕ↑ n = Int.cast-add m (↑ℤ n) ∙ ap (λ (y : ℝ). ℤ↑ m + y) (Int.cast-nat_cast n) in
+      let s : (y t : ℝ) → y + ℤ↑ (m + ↑ℤ n) * t ≡ y + ℤ↑ m * t + ℕ↑ n * t = λ y t. by_real (ap (λ (x : ℝ). x * t) c) (reify reals) tt in
+      let q = (D + # 4 * X) / (# 2 * π) in
+      subst (Number G ξ (begin m) (begin (m + ↑ℤ (suc n))))
+        (by_real （ ap (λ (x : ℝ). x * q) (Nat.cast-succ {R = ℝ} n) ， （ ap saw (s (turns ξ (- X)) θ) ， ap saw (s (turns ξ X) θ) ） ，
+          （ ap saw (s (- turns ξ (D + X)) (- θ)) ， ap saw (s (- turns ξ (- X)) (- θ)) ） ） (reify reals) tt)
+        (glue G ξ (begin m) (begin (m + ↑ℤ n)) (begin (m + ↑ℤ (suc n))) (ℕ↑ n * q + rest ξ m n) (one_turn ξ (m + ↑ℤ n)) (later m n) (step m n)
+          N (subst (λ (k : ℤ). Number G ξ (begin (m + ↑ℤ n)) (begin k) (one_turn ξ (m + ↑ℤ n))) e P))
+
+  bounded : Irrational θ → (ε : ℝ) → 𝟘 < ε → ∃ λ (J : ℝ). 𝟘 ≤ J × ((ξ : ℝ) (m : ℤ) (n : ℕ) → ∣ rest ξ m n ∣ ≤ # 2 * (J + ℕ↑ n * ε))
+  unfolding rest
+  bounded irr ε ε0 =
+      obtain (spread θ ε irr ε0) λ J hJ. obtain (spread (- θ) ε (Irrational.neg irr) ε0) λ K hK.
+        let j0 : 𝟘 ≤ ℕ↑ {R = ℝ} J = Nat.cast_nonneg J in
+        let k0 : 𝟘 ≤ ℕ↑ {R = ℝ} K = Nat.cast_nonneg K in
+        ∣ (ℕ↑ J + ℕ↑ K, (by_real （ j0 ， k0 ） (reify reals) tt, λ ξ m n.
+          let a = turns ξ (- X) + ℤ↑ m * θ in
+          let b = turns ξ X + ℤ↑ m * θ in
+          let a' = - turns ξ (D + X) + ℤ↑ m * (- θ) in
+          let b' = - turns ξ (- X) + ℤ↑ m * (- θ) in
+          by_real （ （ hJ n a b ， hJ n b a ） ， （ hK n a' b' ， hK n b' a' ） ， j0 ， k0 ） (reify reals) tt)) ∣₁
+
+  -- The crossings on a shorter stretch.
+  shorter : (ξ a b a' b' : ℝ) (A : Finset ℝ) → Meets G ξ a b A → a ≤ a' → b' ≤ b → ∃ λ (S : Finset ℝ). Meets G ξ a' b' S × ♯ S ≤ ♯ A
+  shorter ξ a b a' b' A hA l r =
+      let p : ℝ → Ω = λ σ. (a' ≤ᵖ σ) ∧ᵖ (σ <ᵖ b') in
+      let dp : (σ : ℝ) → Decidable (p σ) = λ σ. Classical.prop_decidable (p σ) in
+      let S = Finset.filter p ⦃dp = dp⦄ A in
+      ∣ (S, ((λ σ.
+          (λ h. let i = (Finset.mem-filter ⦃dp = dp⦄).0 h in (out_and i.1, ((hA σ).0 i.0).1),
+            λ h. (Finset.mem-filter ⦃dp = dp⦄).1 ((hA σ).1 ((by_real （ h.0.0 ， l ） (reify reals) tt, by_real （ h.0.1 ， r ） (reify reals) tt), h.1), in_and h.0.0 h.0.1))),
+        Finset.card-le-card (Finset.filter-subset p ⦃dp = dp⦄ A))) ∣₁
+
+  more : (ξ a b a' b' : ℝ) (A S : Finset ℝ) → Meets G ξ a b A → Meets G ξ a' b' S → a' ≤ a → b ≤ b' → ♯ A ≤ ♯ S
+  more ξ a b a' b' A S hA hS l r =
+      Finset.card-le-card (Finset.subset_iff.1 λ σ m.
+        let i = (hA σ).0 m in (hS σ).1 ((by_real （ i.0.0 ， l ） (reify reals) tt, by_real （ i.0.1 ， r ） (reify reals) tt), i.1))
+
+  mean : ℝ
+  mean = (D + # 4 * X) / (# 2 * π)
+
+  -- n + 1 revolutions from any point contain n of the revolutions above and are contained in n + 2 of them.
+  sandwich : (ε J : ℝ) → ((ξ : ℝ) (m : ℤ) (n : ℕ) → ∣ rest ξ m n ∣ ≤ # 2 * (J + ℕ↑ n * ε)) → (ξ σ₀ : ℝ) (n : ℕ)
+      → ∃ λ (S : Finset ℝ). Meets G ξ σ₀ (σ₀ + # 2 * π * ℕ↑ (suc n)) S
+          × (ℕ↑ (♯ S) ≤ ℕ↑ (suc (suc n)) * mean + # 2 * (J + ℕ↑ (suc (suc n)) * ε) × ℕ↑ n * mean - # 2 * (J + ℕ↑ n * ε) ≤ ℕ↑ (♯ S))
+  unfolding mean begin
+  sandwich ε J bound ξ σ₀ n =
+      let q = (σ₀ + c) / (# 2 * π) in
+      let e = cancel (σ₀ + c) (# 2 * π) full in
+      let m = ⌊ q ⌋ in
+      let a : 𝟘 ≤ q - ℤ↑ m = by_real (Int.floor-le q) (reify reals) tt in
+      let b : 𝟘 < ℤ↑ m + 𝟙 - q = by_real (Int.lt-floor-add-one q) (reify reals) tt in
+      let l : begin m ≤ σ₀ = start_low m σ₀ (by_real （ a ✕ full ， e ） (reify reals) tt) in
+      let r : σ₀ < begin m + # 2 * π = start_high m σ₀ (by_real （ b ✕ full ， e ） (reify reals) tt) in
+      let s₁ = Nat.cast-succ {R = ℝ} n in
+      let s₂ = Nat.cast-succ {R = ℝ} (suc n) in
+      let h₂ = ahead m (suc (suc n)) in
+      let h₁ = ahead m 1 in
+      let h₀ = ahead (m + ↑ℤ 1) n in
+      let o : ℕ↑ {R = ℝ} 1 ≡ 𝟙 = Nat.cast-one in
+      let p₁ = ap (λ (x : ℝ). # 2 * π * x) s₁ in
+      let p₂ = ap (λ (x : ℝ). # 2 * π * x) s₂ in
+      let p₀ = ap (λ (x : ℝ). # 2 * π * x) o in
+      obtain (several ξ m (suc (suc n))) λ A hA.
+      obtain (several ξ (m + ↑ℤ 1) n) λ B hB.
+      obtain (shorter ξ (begin m) (begin (m + ↑ℤ (suc (suc n)))) σ₀ (σ₀ + # 2 * π * ℕ↑ (suc n)) A hA.0 l
+          (by_real （ r ， h₂ ， p₁ ， p₂ ） (reify reals) tt)) λ S hS.
+        let u = more ξ (begin (m + ↑ℤ 1)) (begin (m + ↑ℤ 1 + ↑ℤ n)) σ₀ (σ₀ + # 2 * π * ℕ↑ (suc n)) B S hB.0 hS.0
+              (by_real （ r ， h₁ ， p₀ ） (reify reals) tt) (by_real （ l ， h₀ ， h₁ ， p₀ ， p₁ ） (reify reals) tt) in
+        ∣ (S, (hS.0,
+          (by_real （ (Nat.cast-le {α = ℝ}).1 hS.1 ， hA.1 ， bound ξ m (suc (suc n)) ） (reify reals) tt,
+            by_real （ (Nat.cast-le {α = ℝ}).1 u ， hB.1 ， bound ξ (m + ↑ℤ 1) n ） (reify reals) tt))) ∣₁
+    where
+      start_low : (m : ℤ) (σ₀ : ℝ) → - c + # 2 * π * ℤ↑ m ≤ σ₀ → begin m ≤ σ₀
+      start_low m σ₀ h = h
+
+      start_high : (m : ℤ) (σ₀ : ℝ) → σ₀ < - c + # 2 * π * ℤ↑ m + # 2 * π → σ₀ < begin m + # 2 * π
+      start_high m σ₀ h = h
+
+  previous : (n : ℕ) → 𝟙 ≤ ℕ↑ {R = ℝ} n → ∃ λ (k : ℕ). suc k ≡ n
+  previous zero h = absurd (by_real （ h ， Nat.cast-zero {R = ℝ} ） (reify reals) tt)
+  previous (suc k) h = ∣ (k, refl) ∣₁
+
+  -- n revolutions from any point σ₀ meet the loxodrome with any offset ξ in n (D + 4X)/(2π) + o(n) points.
+  pub many_turns : Irrational (D / (# 2 * π)) → (ε : ℝ) → 𝟘 < ε → ∃ λ (n₀ : ℕ). (n : ℕ) → n₀ ≤ n → (ξ σ₀ : ℝ)
+      → ∃ λ (S : Finset ℝ). Meets G ξ σ₀ (σ₀ + # 2 * π * ℕ↑ n) S × ∣ ℕ↑ (♯ S) - ℕ↑ n * ((D + # 4 * X) / (# 2 * π)) ∣ ≤ ℕ↑ n * ε
+  unfolding θ mean
+  many_turns irr ε ε0 =
+      obtain (bounded irr (ε / # 8) (by_real ε0 (reify reals) tt)) λ J hJ.
+      let q = (D + # 4 * X) / (# 2 * π) in
+      let q0 : 𝟘 < q = div-pos (by_real （ D0 ， X0 ） (reify reals) tt) full in
+      let w = (# 2 * q + # 4 * J) / ε in
+      let ew = cancel (# 2 * q + # 4 * J) ε ε0 in
+      let w0 : 𝟘 ≤ w = div_nonneg (by_real （ q0 ， hJ.0 ） (reify reals) tt) (le_of_lt ε0) in
+      obtain (exists_Nat-gt (w + # 2)) λ n₀ h₀.
+        ∣ (n₀, λ n hn ξ σ₀.
+          let big : w + # 2 < ℕ↑ {R = ℝ} n = by_real （ h₀ ， (Nat.cast-le {α = ℝ}).1 hn ） (reify reals) tt in
+          obtain (previous n (by_real （ big ， w0 ） (reify reals) tt)) λ k ek.
+            obtain (sandwich (ε / # 8) J hJ.1 ξ σ₀ k) λ S hS.
+              let N = ℕ↑ {R = ℝ} n in
+              let e₁ : ℕ↑ {R = ℝ} (suc k) ≡ N = ap (ℕ↑ {R = ℝ}) ek in
+              let e₀ : ℕ↑ {R = ℝ} k ≡ N - 𝟙 = by_real （ Nat.cast-succ {R = ℝ} k ， e₁ ） (reify reals) tt in
+              let e₂ : ℕ↑ {R = ℝ} (suc (suc k)) ≡ N + 𝟙 = by_real （ Nat.cast-succ {R = ℝ} (suc k) ， e₁ ） (reify reals) tt in
+              let g : 𝟘 < N - w - # 2 = by_real big (reify reals) tt in
+              ∣ (S, (subst (λ (y : ℝ). Meets G ξ σ₀ (σ₀ + # 2 * π * y) S) e₁ hS.0,
+                final (ℕ↑ (♯ S)) q J ε w N ε0 ew g
+                  (subst (λ (y : ℝ). ℕ↑ (♯ S) ≤ y * q + # 2 * (J + y * (ε / # 8))) e₂ hS.1.0)
+                  (subst (λ (y : ℝ). y * q - # 2 * (J + y * (ε / # 8)) ≤ ℕ↑ (♯ S)) e₀ hS.1.1))) ∣₁) ∣₁
+    where
+      final : (s q J ε w N : ℝ) → 𝟘 < ε → w * ε ≡ # 2 * q + # 4 * J → 𝟘 < N - w - # 2
+          → s ≤ (N + 𝟙) * q + # 2 * (J + (N + 𝟙) * (ε / # 8)) → (N - 𝟙) * q - # 2 * (J + (N - 𝟙) * (ε / # 8)) ≤ s
+          → ∣ s - N * q ∣ ≤ N * ε
+      final s q J ε w N ε0 e g a b = by_real （ a ， b ， g ✕ ε0 ， e ， ε0 ） (reify reals) tt
+
+-- A function that increases on the whole line and gains D per revolution.
+pub steady_turns : (F : ℝ → ℝ) (D ξ σ₀ : ℝ) (n : ℕ) → Continuous F → 𝟘 < D → ((x y : ℝ) → x < y → F x < F y)
+    → ((m : ℤ) (x : ℝ) → F (x + # 2 * π * ℤ↑ m) ≡ F x + ℤ↑ m * D) → 0 < n
+    → ∃ λ (S : Finset ℝ). Meets F ξ σ₀ (σ₀ + # 2 * π * ℕ↑ n) S × ∣ ℕ↑ (♯ S) - ℕ↑ n * (D / (# 2 * π)) ∣ ≤ 𝟙
+steady_turns F D ξ σ₀ n cont D0 up shift n0 =
+    let N0 : 𝟘 < ℕ↑ {R = ℝ} n = (Nat.cast-pos {α = ℝ}).1 n0 in
+    let b = σ₀ + # 2 * π * ℕ↑ n in
+    let c = Int.cast-nat_cast {R = ℝ} n in
+    let g : F b ≡ F σ₀ + ℕ↑ n * D =
+          ap F (by_real (ap (λ (y : ℝ). # 2 * π * y) c) (reify reals) tt) ∙ shift (↑ℤ n) σ₀ ∙ by_real (ap (λ (y : ℝ). y * D) c) (reify reals) tt in
+    obtain (rise F ξ σ₀ b cont (by_real (full ✕ N0) (reify reals) tt) (λ x y _ h _. up x y h)) λ S hS.
+      let t : turns ξ (F b) - turns ξ (F σ₀) ≡ ℕ↑ n * (D / (# 2 * π)) = mul_right_cancel₀ (ne_of_gt full)
+            (by_real （ turns_is ξ (F b) ， turns_is ξ (F σ₀) ， g ， ap (λ (y : ℝ). ℕ↑ n * y) (cancel D (# 2 * π) full) ） (reify reals) tt) in
+      ∣ (S, (hS.0, by_real （ hS.1 ， t ， saw_range (- turns ξ (F b)) ， saw_range (- turns ξ (F σ₀)) ） (reify reals) tt)) ∣₁

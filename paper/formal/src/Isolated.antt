@@ -1,0 +1,64 @@
+-- The special points of the curve are isolated, and there are only countably many zeros of dξ.
+from crossings.Chart use Curve
+from crossings.Geom use Pt
+unfoldable from crossings.Geom use Close
+from crossings.Model use Shape, bb, dd, qq, ww
+from crossings.Special use bb_isolated, dd_isolated, ww_isolated
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero
+from mathlib.Algebra.GroupWithZero.Defs use mul-eq-zero
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs-neg, abs_of_nonneg, ∣◌∣
+from mathlib.Analysis.Normed.Group.Basic use norm-pos_iff
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.Normed.Ring.Basic use norm-mul
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Prelude.Base use -◌, ap, ap₂, by_em, min, obtain, or_elim, or_inl, or_inr, suppose_not, sym, ∃, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, terms
+from mathlib.SolverAdapter.Casts use push_cast
+from mathlib.SolverAdapter.Shut use marked
+mod Complex where
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm_real
+mod Real where
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+
+-- body
+mod _ (M : Shape) where
+  -- The zeros and poles of dξ at finite points of the curve.
+  abbrev pub Zero : Pt → Type 0
+  Zero p = Curve M p × ww M p.0 * bb M p.0 ≡ 𝟘
+
+  pub same_first : (p p' : Pt) → Curve M p → Curve M p' → p'.0 ≡ p.0 → p'.1 ≡ p.1 ∨₁ p'.1 ≡ - p.1
+  same_first p p' h h' e =
+      let u : p'.1 * p'.1 ≡ p.1 * p.1 = h' ∙ ap (qq M) e ∙ sym h in
+      let v : (p'.1 - p.1) * (p'.1 + p.1) ≡ 𝟘 = (let a = p'.1 in let b = p.1 in let q : (a - b) * (a + b) ≡ a * a - b * b = by_ring (reify terms) tt in q) ∙ ap (λ (z : ℂ). z - p.1 * p.1) u ∙ (let b = p.1 in let q : b * b - b * b ≡ 𝟘 = by_ring (reify terms) tt in q) in
+      or_elim (mul-eq-zero.0 v)
+        (λ a. or_inl ((let a = p'.1 in let b = p.1 in let q : a ≡ a - b + b = by_ring (reify terms) tt in q) ∙ ap (λ (z : ℂ). z + p.1) a ∙ (let b = p.1 in let q : 𝟘 + b ≡ b = by_ring (reify terms) tt in q)))
+        (λ a. or_inr ((let a = p'.1 in let b = p.1 in let q : a ≡ a + b - b = by_ring (reify terms) tt in q) ∙ ap (λ (z : ℂ). z - p.1) a ∙ (let b = p.1 in let q : 𝟘 - b ≡ - b = by_ring (reify terms) tt in q)))
+
+  pub isolated : (p : Pt) → Curve M p → ∃ λ (d : ℝ). 𝟘 < d × d ≤ 𝟙 × ((p' : Pt) → Curve M p' → ww M p'.0 * bb M p'.0 * dd M p'.0 ≡ 𝟘 → Close d p p' → p' ≡ p)
+  unfolding Close
+  isolated p cp =
+      obtain (ww_isolated M p.0) λ δ₁ h₁. obtain (bb_isolated M p.0) λ δ₂ h₂. obtain (dd_isolated M p.0) λ δ₃ h₃.
+        let d = min 𝟙 (min δ₁ (min δ₂ δ₃)) in
+        let d0 : 𝟘 < d = by_real （ h₁.0 ， h₂.0 ， h₃.0 ） (reify reals) tt in
+        let first : (p' : Pt) → ww M p'.0 * bb M p'.0 * dd M p'.0 ≡ 𝟘 → ‖ p'.0 - p.0 ‖ < d → p'.0 ≡ p.0 = λ p' z l.
+              suppose_not λ n.
+                let nz : p'.0 - p.0 ≢ 𝟘 = λ e. n ((let a = p'.0 in let b = p.0 in let q : a ≡ a - b + b = by_ring (reify terms) tt in q) ∙ ap (λ (z : ℂ). z + p.0) e ∙ (let b = p.0 in let q : 𝟘 + b ≡ b = by_ring (reify terms) tt in q)) in
+                let pos = norm-pos_iff.1 nz in
+                mul-ne-zero (mul-ne-zero (h₁.1 p'.0 pos (by_real l (reify reals) tt)) (h₂.1 p'.0 pos (by_real l (reify reals) tt))) (h₃.1 p'.0 pos (by_real l (reify reals) tt)) z in
+        by_em (p.1 ≡ 𝟘)
+          (λ e. ∣ (d, (d0, by_real tt (reify reals) tt, λ p' cp' z c.
+              let f = first p' z c.0 in
+              ap₂ (λ (a b : ℂ). (a, b)) f (or_elim (same_first p p' cp cp' f) (λ a. a) (λ a. a ∙ ap (λ (z : ℂ). - z) e ∙ (let q : - 𝟘 ≡ 𝟘 {α = ℂ} = by_ring (reify terms) tt in q) ∙ sym e)))) ∣₁)
+          (λ n. ∣ (min d ‖ p.1 ‖, (by_real （ d0 ， norm-pos_iff.1 n ） (reify reals) tt, by_real tt (reify reals) tt, λ p' cp' z c.
+              let f = first p' z (by_real c.0 (reify reals) tt) in
+              ap₂ (λ (a b : ℂ). (a, b)) f (or_elim (same_first p p' cp cp' f) (λ a. a) (λ a. absurd
+                (let g : ‖ p'.1 - p.1 ‖ ≡ # 2 * ‖ p.1 ‖ =
+                      ap (λ (z : ℂ). ‖ z ‖) (ap (λ (z : ℂ). z - p.1) a ∙ marked (simp push_cast (let b = p.1 in let q : - b - b ≡ - (# 2) * b = by_ring (reify terms) tt in q))) ∙ norm-mul (↑ℂ (- (# 2))) p.1 ∙ ap (λ (x : ℝ). x * ‖ p.1 ‖) (Complex.norm_real (- (# 2)) ∙ Real.norm-eq-abs (- (# 2)) ∙ abs-neg (# 2) ∙ abs_of_nonneg (by_real tt (reify reals) tt)) in
+                by_real （ g ， c.1 ， norm-pos_iff.1 n ） (reify reals) tt))))) ∣₁)

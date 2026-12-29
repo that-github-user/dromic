@@ -1,0 +1,108 @@
+-- Proposition 40 (d) of the theory paper: on the sphere the foot of a point P₃ on a loxodrome is a zero of a function that increases, as long as the longitudes differ by less than a quarter of a revolution.
+from crossings.Latsum use a
+from crossings.Remainder use mean_value
+unfoldable from crossings.Twopoints use b
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero
+from mathlib.Algebra.Order.GroupWithZero.Basic use inv-pos, mul-pos
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use lt-or-ge
+from mathlib.Order.Defs.PartialOrder use ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, obtain, or_elim, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌⁻¹, ◌∙◌, ◌≡◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, field_simp, found, in_field, terms, ◌✕◌, ◌⨾◌
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add, const-add
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, id
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Inv.HasDerivAt use div
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, mul, mul-const
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cosh, cosh-pos, cosh-sq, sin, sin-sq-add-cos-sq, sinh
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv.Real use HasDerivAt-cos, HasDerivAt-sin
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp.Real use HasDerivAt-cosh, HasDerivAt-sinh
+
+-- body
+-- P₃ has the isometric latitude ψ₃. In the Mercator plane the loxodrome is ψ + iθ = ψ₀ + iθ₀ + t (cos α + i sin α), where θ is the longitude minus that of P₃.
+mod _ (α ψ₃ ψ₀ θ₀ : ℝ) where
+  unfoldable pub Ψ : ℝ → ℝ
+  Ψ t = ψ₀ + t * Real.cos α
+
+  unfoldable pub Θ : ℝ → ℝ
+  Θ t = θ₀ + t * Real.sin α
+
+  -- the cosine of the distance of P₃ from the point t of the loxodrome
+  unfoldable pub nearness : ℝ → ℝ
+  nearness t = (Real.sinh (Ψ t) * Real.sinh ψ₃ + Real.cos (Θ t)) / (Real.cosh (Ψ t) * Real.cosh ψ₃)
+
+  -- the real part of exp(- i α) sinh(ψ + iθ)
+  unfoldable pub H : ℝ → ℝ
+  H t = Real.cos α * (Real.sinh (Ψ t) * Real.cos (Θ t)) + Real.sin α * (Real.cosh (Ψ t) * Real.sin (Θ t))
+
+  mod _ (t : ℝ) where
+    d_Ψ : HasDerivAt Ψ (Real.cos α) t
+    unfolding Ψ
+    d_Ψ = HasDerivAt.congr_deriv (HasDerivAt.const-add ψ₀ (HasDerivAt.mul-const (HasDerivAt.id t) (Real.cos α))) (by_real tt (reify reals) tt)
+
+    d_Θ : HasDerivAt Θ (Real.sin α) t
+    unfolding Θ
+    d_Θ = HasDerivAt.congr_deriv (HasDerivAt.const-add θ₀ (HasDerivAt.mul-const (HasDerivAt.id t) (Real.sin α))) (by_real tt (reify reals) tt)
+
+    d_sinh : HasDerivAt (λ (x : ℝ). Real.sinh (Ψ x)) (Real.cosh (Ψ t) * Real.cos α) t
+    d_sinh = HasDerivAt.comp t {h₂ = Real.sinh} (Real.HasDerivAt-sinh (Ψ t)) d_Ψ
+
+    d_cosh : HasDerivAt (λ (x : ℝ). Real.cosh (Ψ x)) (Real.sinh (Ψ t) * Real.cos α) t
+    d_cosh = HasDerivAt.comp t {h₂ = Real.cosh} (Real.HasDerivAt-cosh (Ψ t)) d_Ψ
+
+    d_cos : HasDerivAt (λ (x : ℝ). Real.cos (Θ x)) (- Real.sin (Θ t) * Real.sin α) t
+    d_cos = HasDerivAt.comp t {h₂ = Real.cos} (Real.HasDerivAt-cos (Θ t)) d_Θ
+
+    d_sin : HasDerivAt (λ (x : ℝ). Real.sin (Θ x)) (Real.cos (Θ t) * Real.sin α) t
+    d_sin = HasDerivAt.comp t {h₂ = Real.sin} (Real.HasDerivAt-sin (Θ t)) d_Θ
+
+    one : Real.cosh (Ψ t) * Real.cosh (Ψ t) ≡ Real.sinh (Ψ t) * Real.sinh (Ψ t) + 𝟙
+    one = by_real (Real.cosh-sq (Ψ t)) (reify reals) tt
+
+    pub d_H : HasDerivAt H (Real.cosh (Ψ t) * Real.cos (Θ t)) t
+    unfolding H
+    d_H =
+        HasDerivAt.congr_deriv (HasDerivAt.add (HasDerivAt.const-mul (Real.cos α) (HasDerivAt.mul d_sinh d_cos)) (HasDerivAt.const-mul (Real.sin α) (HasDerivAt.mul d_cosh d_sin)))
+          (by_real (ap (λ (x : ℝ). x ^ₙ 1 * (Real.cosh (Ψ t) * Real.cos (Θ t))) (Real.sin-sq-add-cos-sq α)) (reify reals) tt)
+
+    -- the distance is stationary if and only if H = cos α sinh ψ₃
+    pub d_nearness : HasDerivAt nearness ((Real.cos α * Real.sinh ψ₃ - H t) * (Real.cosh (Ψ t) * Real.cosh (Ψ t) * Real.cosh ψ₃) ⁻¹) t
+    unfolding nearness H
+    d_nearness =
+        let C = Real.cosh (Ψ t) in let S = Real.sinh (Ψ t) in let c = Real.cosh ψ₃ in let s = Real.sinh ψ₃ in let k = Real.cos α in let n = Real.sin α in let co = Real.cos (Θ t) in let so = Real.sin (Θ t) in
+        let nC : C ≢ 𝟘 = ne_of_gt (Real.cosh-pos (Ψ t)) in let nc : c ≢ 𝟘 = ne_of_gt (Real.cosh-pos ψ₃) in
+        let raw = HasDerivAt.div (HasDerivAt.add (HasDerivAt.mul-const d_sinh s) d_cos) (HasDerivAt.mul-const d_cosh c) (mul-ne-zero nC nc) in
+        let q : (C * k * s + - so * n) * (C * c) - (S * s + co) * (S * k * c) ≡ c * (k * s - (k * (S * co) + n * (C * so))) = by_real (ap (λ (x : ℝ). x * (k * s * c)) one) (reify reals) tt in
+        let w : (A : ℝ) → c * A / (C * c) ^ₙ 2 ≡ A * (C * C * c) ⁻¹ = λ A. field_simp (in_field ℝ ⨾ nC ⨾ nc) (reify terms) found tt in
+        HasDerivAt.congr_deriv raw (ap (λ (x : ℝ). x / (C * c) ^ₙ 2) q ∙ w (k * s - (k * (S * co) + n * (C * so))))
+
+  -- Where the longitudes differ by less than a quarter of a revolution, H increases, and a stationary point is nearer to P₃ than all other points.
+  mod _ {l r : ℝ} (quarter : (t : ℝ) → l < t → t < r → 𝟘 < Real.cos (Θ t)) where
+    pub increases : (x y : ℝ) → l < x → y < r → x < y → H x < H y
+    increases x y a b k =
+        obtain (mean_value H (λ t. Real.cosh (Ψ t) * Real.cos (Θ t)) x y k (λ t _ _. d_H t)) λ c h.
+          let p : 𝟘 < y - x = by_real k (reify reals) tt in
+          by_real （ h.1 ， Real.cosh-pos (Ψ c) ✕ (quarter c (by_real （ a ， h.0.0 ） (reify reals) tt) (by_real （ b ， h.0.1 ） (reify reals) tt) ✕ p) ） (reify reals) tt
+
+    pub nearest : (t₀ t : ℝ) → l < t₀ × t₀ < r → l < t × t < r → H t₀ ≡ Real.cos α * Real.sinh ψ₃ → t ≢ t₀ → nearness t < nearness t₀
+    nearest t₀ t h₀ h z n =
+        let q : ℝ → ℝ = λ x. (Real.cosh (Ψ x) * Real.cosh (Ψ x) * Real.cosh ψ₃) ⁻¹ in
+        let q0 : (x : ℝ) → 𝟘 < q x = λ x. inv-pos.1 (mul-pos (mul-pos (Real.cosh-pos (Ψ x)) (Real.cosh-pos (Ψ x))) (Real.cosh-pos ψ₃)) in
+        let rate : ℝ → ℝ = λ x. (Real.cos α * Real.sinh ψ₃ - H x) * q x in
+        or_elim (lt-or-ge t₀ t)
+          (λ m. obtain (mean_value nearness rate t₀ t m (λ x _ _. d_nearness x)) λ c k.
+            let up : 𝟘 < H c - H t₀ = by_real (increases t₀ c h₀.0 (by_real （ k.0.1 ， h.1 ） (reify reals) tt) k.0.0) (reify reals) tt in
+            by_real （ k.1 ， ap (λ (x : ℝ). x * (q c * (t - t₀))) z ， up ✕ (q0 c ✕ (let j : 𝟘 < t - t₀ = by_real m (reify reals) tt in j)) ） (reify reals) tt)
+          (λ m. or_elim (lt-or-ge t t₀)
+            (λ m'. obtain (mean_value nearness rate t t₀ m' (λ x _ _. d_nearness x)) λ c k.
+              let up : 𝟘 < H t₀ - H c = by_real (increases c t₀ (by_real （ k.0.0 ， h.0 ） (reify reals) tt) h₀.1 k.0.1) (reify reals) tt in
+              by_real （ k.1 ， ap (λ (x : ℝ). x * (q c * (t₀ - t))) z ， up ✕ (q0 c ✕ (let j : 𝟘 < t₀ - t = by_real m' (reify reals) tt in j)) ） (reify reals) tt)
+            (λ m'. absurd (n (by_real （ m ， m' ） (reify reals) tt))))

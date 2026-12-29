@@ -1,0 +1,206 @@
+-- The longitude Λ and the isometric latitude ψ along the geodesic, as analytic functions of the complex longitude ω of the
+-- auxiliary sphere: Λ' = w and ψ' = k cos σ w.
+from crossings.Slope use diff_re, diff_im, seg, seg_re, seg_im, mean_value, re_of, im_of
+from crossings.Strip use norm_pos, w_pos, w, c, Dom, w_differentiable, c_differentiable, w_neg, w_shift, c_neg, c_shift, w_conj, c_conj, dom_neg, dom_conj, dom_shift, dom_real, dom_down, dom_open
+from crossings.Primitive use prim, prim_zero, prim_deriv, odd_primitive, real_primitive, shifted_primitive, point_re, point_im
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Group.Basic use sub-eq-zero
+from mathlib.Algebra.Group.Hom.Defs use map-mul
+from mathlib.Algebra.Order.Group.Abs use abs-le
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Star.Basic use conj
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Calculus.FDeriv.Defs use DifferentiableAt
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Complex.Basic.Complex use ext as Complex-ext
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use le_total
+from mathlib.Order.Defs.PartialOrder use le_of_lt
+from mathlib.Prelude.Base use -◌, ap, ap₂, obtain, or_elim, subst, sym, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, ⟦◌⟧, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Casts use push_cast
+from mathlib.SolverAdapter.Shut use marked
+mod Complex where
+  pub from mathlib.Basic.Complex.Basic.Complex use I, conj-im, conj-of_real, conj-re, neg-im, neg-re
+mod DifferentiableAt where
+  pub from mathlib.Analysis.Calculus.FDeriv.Const.DifferentiableAt use const
+  pub from mathlib.Analysis.Calculus.FDeriv.Mul.DifferentiableAt use mul
+
+-- body
+unfoldable pub slope : ℝ → ℝ → ℂ → ℂ
+slope k E v = ↑ℂ k * c k v * w k E v
+
+unfoldable pub Λ : ℝ → ℝ → ℂ → ℂ
+Λ k E = prim (w k E)
+
+unfoldable pub ψ : ℝ → ℝ → ℂ → ℂ
+ψ k E = prim (slope k E)
+
+weight : (d e : ℂ) → (⟦ conj ℂ ⟧ e * (d * e)).re ≡ (e.re ^ₙ 2 + e.im ^ₙ 2) * d.re
+weight d e = simp complex_simps (by_real tt (reify reals) tt)
+
+mixed_abs : (x y t : ℝ) → ∣ x ∣ ≤ ∣ y ∣ → 𝟘 ≤ t → 𝟘 ≤ 𝟙 - t → ∣ x + t * (y - x) ∣ ≤ ∣ y ∣
+mixed_abs x y t h t0 s =
+    let a : 𝟘 ≤ ∣ x ∣ - x = by_real tt (reify reals) tt in
+    let b : 𝟘 ≤ ∣ x ∣ + x = by_real tt (reify reals) tt in
+    let c : 𝟘 ≤ ∣ y ∣ - y = by_real tt (reify reals) tt in
+    let d : 𝟘 ≤ ∣ y ∣ + y = by_real tt (reify reals) tt in
+    abs-le.1 (by_real （ s ✕ h ， s ✕ b ， t0 ✕ d ） (reify reals) tt, by_real （ s ✕ h ， s ✕ a ， t0 ✕ c ） (reify reals) tt)
+
+mod _ (k E : ℝ) (k0 : 𝟘 < k) (E1 : E < 𝟙) where
+  pub axis : (x : ℝ) → ↑ℂ x + ↑ℂ 𝟘 * Complex.I ∈ Dom k E
+  axis x =
+      subst (λ (v : ℂ). v ∈ Dom k E) (Complex-ext (sym (point_re x 𝟘)) (sym (point_im x 𝟘))) (dom_real k E k0 E1 x)
+
+  pub down : (x y s : ℝ) → ↑ℂ x + ↑ℂ y * Complex.I ∈ Dom k E → ∣ s ∣ ≤ ∣ y ∣ → ↑ℂ x + ↑ℂ s * Complex.I ∈ Dom k E
+  down x y s m h =
+      dom_down k E k0 E1 (↑ℂ x + ↑ℂ s * Complex.I) (↑ℂ x + ↑ℂ y * Complex.I) (point_re x s ∙ sym (point_re x y))
+        (rw (point_im x s, point_im x y) h) m
+
+  pub slope_differentiable : (v : ℂ) → v ∈ Dom k E → DifferentiableAt ℂ (slope k E) v
+  unfolding slope
+  slope_differentiable v m =
+      DifferentiableAt.mul (DifferentiableAt.mul (DifferentiableAt.const (↑ℂ k)) (c_differentiable k E k0 E1 v m))
+        (w_differentiable k E k0 E1 v m)
+
+  pub dΛ : (v : ℂ) → v ∈ Dom k E → HasDerivAt (Λ k E) (w k E v) v
+  unfolding Λ
+  dΛ v m = prim_deriv (dom_open k E k0 E1) axis down (w_differentiable k E k0 E1) v m
+
+  pub dψ : (v : ℂ) → v ∈ Dom k E → HasDerivAt (ψ k E) (slope k E v) v
+  unfolding ψ
+  dψ v m = prim_deriv (dom_open k E k0 E1) axis down slope_differentiable v m
+
+  pub Λ_zero : Λ k E 𝟘 ≡ 𝟘
+  unfolding Λ
+  Λ_zero = prim_zero (w k E)
+
+  pub ψ_zero : ψ k E 𝟘 ≡ 𝟘
+  unfolding ψ
+  ψ_zero = prim_zero (slope k E)
+
+  pub slope_neg : (v : ℂ) → slope k E (- v) ≡ slope k E v
+  unfolding slope
+  slope_neg v = ap₂ (λ (x y : ℂ). ↑ℂ k * x * y) (c_neg k v) (w_neg k E v)
+
+  slope_shift : (v : ℂ) → slope k E (v + ↑ℂ π) ≡ - 𝟙 * slope k E v
+  unfolding slope
+  slope_shift v = ap₂ (λ (x y : ℂ). ↑ℂ k * x * y) (c_shift k v) (w_shift k E v) ∙ by_ring (reify terms) tt
+
+  pub slope_conj : (v : ℂ) → v ∈ Dom k E → slope k E (⟦ conj ℂ ⟧ v) ≡ ⟦ conj ℂ ⟧ (slope k E v)
+  unfolding slope
+  slope_conj v m =
+      ap₂ (λ (x y : ℂ). ↑ℂ k * x * y) (c_conj k E k0 E1 v m) (w_conj k E k0 E1 v m)
+        ∙ ap (λ (x : ℂ). x * ⟦ conj ℂ ⟧ (c k v) * ⟦ conj ℂ ⟧ (w k E v)) (sym (Complex.conj-of_real k))
+        ∙ ap (λ (x : ℂ). x * ⟦ conj ℂ ⟧ (w k E v)) (sym (map-mul (conj ℂ) (↑ℂ k) (c k v)))
+        ∙ sym (map-mul (conj ℂ) (↑ℂ k * c k v) (w k E v))
+
+  pub Λ_neg : (v : ℂ) → v ∈ Dom k E → Λ k E (- v) ≡ - Λ k E v
+  Λ_neg = odd_primitive axis down (Λ k E) (w k E) dΛ Λ_zero (dom_neg k E k0 E1) λ v _. w_neg k E v
+
+  pub ψ_neg : (v : ℂ) → v ∈ Dom k E → ψ k E (- v) ≡ - ψ k E v
+  ψ_neg = odd_primitive axis down (ψ k E) (slope k E) dψ ψ_zero (dom_neg k E k0 E1) λ v _. slope_neg v
+
+  pub Λ_conj : (v : ℂ) → v ∈ Dom k E → Λ k E (⟦ conj ℂ ⟧ v) ≡ ⟦ conj ℂ ⟧ (Λ k E v)
+  Λ_conj = real_primitive axis down (Λ k E) (w k E) dΛ Λ_zero (dom_conj k E k0 E1) (w_conj k E k0 E1)
+
+  pub ψ_conj : (v : ℂ) → v ∈ Dom k E → ψ k E (⟦ conj ℂ ⟧ v) ≡ ⟦ conj ℂ ⟧ (ψ k E v)
+  ψ_conj = real_primitive axis down (ψ k E) (slope k E) dψ ψ_zero (dom_conj k E k0 E1) slope_conj
+
+  pub Λ_shift : (v : ℂ) → v ∈ Dom k E → Λ k E (v + ↑ℂ π) ≡ Λ k E (↑ℂ π) + Λ k E v
+  Λ_shift v m =
+      shifted_primitive axis down (Λ k E) (w k E) dΛ Λ_zero (↑ℂ π) 𝟙 (dom_shift k E k0 E1)
+          (λ v _. w_shift k E v ∙ by_ring (reify terms) tt) v m ∙ by_ring (reify terms) tt
+
+  ψ_shift₀ : (v : ℂ) → v ∈ Dom k E → ψ k E (v + ↑ℂ π) ≡ ψ k E (↑ℂ π) - ψ k E v
+  ψ_shift₀ v m =
+      shifted_primitive axis down (ψ k E) (slope k E) dψ ψ_zero (↑ℂ π) (- 𝟙) (dom_shift k E k0 E1)
+          (λ v _. slope_shift v) v m ∙ by_ring (reify terms) tt
+
+  ψ_pi : ψ k E (↑ℂ π) ≡ 𝟘
+  ψ_pi =
+      let h : ℂ = ↑ℂ (π / # 2) in
+      let m = dom_real k E k0 E1 (π / # 2) in
+      let e : - h + ↑ℂ π ≡ h = marked (simp push_cast (by_field (reify terms) tt)) in
+      let a = sym (ap (ψ k E) e) ∙ ψ_shift₀ (- h) (dom_neg k E k0 E1 h m) ∙ ap (λ (x : ℂ). ψ k E (↑ℂ π) - x) (ψ_neg h m) in
+      ring_using (in_ring ℂ ⨾ a) (reify terms) found tt
+
+  pub ψ_shift : (v : ℂ) → v ∈ Dom k E → ψ k E (v + ↑ℂ π) ≡ - ψ k E v
+  ψ_shift v m = ψ_shift₀ v m ∙ ap (λ (x : ℂ). x - ψ k E v) ψ_pi ∙ by_ring (reify terms) tt
+
+  -- The parts on the two axes.
+  pub Λ_real : (x : ℝ) → (Λ k E (↑ℂ x)).im ≡ 𝟘
+  Λ_real x =
+      let e = sym (ap (Λ k E) (Complex.conj-of_real x)) ∙ Λ_conj (↑ℂ x) (dom_real k E k0 E1 x) in
+      by_real (ap (λ (v : ℂ). v.im) e ∙ Complex.conj-im (Λ k E (↑ℂ x))) (reify reals) tt
+
+  pub ψ_real : (x : ℝ) → (ψ k E (↑ℂ x)).im ≡ 𝟘
+  ψ_real x =
+      let e = sym (ap (ψ k E) (Complex.conj-of_real x)) ∙ ψ_conj (↑ℂ x) (dom_real k E k0 E1 x) in
+      by_real (ap (λ (v : ℂ). v.im) e ∙ Complex.conj-im (ψ k E (↑ℂ x))) (reify reals) tt
+
+  mirror : (v : ℂ) → v.re ≡ 𝟘 → ⟦ conj ℂ ⟧ v ≡ - v
+  mirror v e =
+      Complex-ext (Complex.conj-re v ∙ by_real e (reify reals) tt ∙ sym (Complex.neg-re v)) (Complex.conj-im v ∙ sym (Complex.neg-im v))
+
+  pub Λ_imag : (v : ℂ) → v ∈ Dom k E → v.re ≡ 𝟘 → (Λ k E v).re ≡ 𝟘
+  Λ_imag v m h =
+      let e = sym (Λ_conj v m) ∙ ap (Λ k E) (mirror v h) ∙ Λ_neg v m in
+      by_real (sym (Complex.conj-re (Λ k E v)) ∙ ap (λ (x : ℂ). x.re) e ∙ Complex.neg-re (Λ k E v)) (reify reals) tt
+
+  pub ψ_imag : (v : ℂ) → v ∈ Dom k E → v.re ≡ 𝟘 → (ψ k E v).re ≡ 𝟘
+  ψ_imag v m h =
+      let e = sym (ψ_conj v m) ∙ ap (ψ k E) (mirror v h) ∙ ψ_neg v m in
+      by_real (sym (Complex.conj-re (ψ k E v)) ∙ ap (λ (x : ℂ). x.re) e ∙ Complex.neg-re (ψ k E v)) (reify reals) tt
+
+  -- Λ separates the ends of a segment inside the domain, because Re w > 0.
+  pub separates : (a b : ℂ) → a ≢ b → ((t : ℝ) → 𝟘 ≤ t → t ≤ 𝟙 → seg a b t ∈ Dom k E) → Λ k E a ≢ Λ k E b
+  separates a b n m e =
+      let ne : b - a ≢ 𝟘 = λ h. n (sym (sub-eq-zero.0 h)) in
+      obtain (mean_value (Λ k E) (w k E) (⟦ conj ℂ ⟧ (b - a)) a b λ t t0 t1. dΛ _ (m t t0 t1)) λ t ht.
+        let W = w_pos k E k0 E1 _ (m t (le_of_lt ht.0) (le_of_lt ht.1)) in
+        let z : (⟦ conj ℂ ⟧ (b - a) * (Λ k E b - Λ k E a)).re ≡ 𝟘 =
+              ap (λ (x : ℂ). (⟦ conj ℂ ⟧ (b - a) * (Λ k E b - x)).re) e
+                ∙ ap (λ (x : ℂ). x.re) {x = ⟦ conj ℂ ⟧ (b - a) * (Λ k E b - Λ k E b)} {y = 𝟘} (by_ring (reify terms) tt) in
+        by_real （ sym (weight (w k E (seg a b t)) (b - a)) ∙ sym ht.2 ∙ z ， norm_pos _ ne ✕ W ） (reify reals) tt
+
+  -- Vertical segments between two points of the domain.
+  pub dom_vertical : (a b : ℂ) → a.re ≡ b.re → a ∈ Dom k E → b ∈ Dom k E → (t : ℝ) → 𝟘 ≤ t → t ≤ 𝟙 → seg a b t ∈ Dom k E
+  dom_vertical a b e ma mb t t0 t1 =
+      let re : (seg a b t).re ≡ a.re = seg_re a b t ∙ by_real e (reify reals) tt in
+      let im = seg_im a b t in
+      let s : 𝟘 ≤ 𝟙 - t = by_real t1 (reify reals) tt in
+      or_elim (le_total (∣ a.im ∣) (∣ b.im ∣))
+        (λ h. dom_down k E k0 E1 _ b (re ∙ e) (rw im (mixed_abs _ _ t h t0 s)) mb)
+        λ h.
+          let e : a.im + t * (b.im - a.im) ≡ b.im + (𝟙 - t) * (a.im - b.im) = by_ring (reify terms) tt in
+          dom_down k E k0 E1 _ a re
+            (rw (im ∙ e) (mixed_abs _ _ (𝟙 - t) h s (by_real t0 (reify reals) tt))) ma
+
+  -- Im Λ rises along vertical segments, and Re Λ along horizontal ones.
+  pub rises_up : (a b : ℂ) → a.re ≡ b.re → a.im < b.im → a ∈ Dom k E → b ∈ Dom k E → (Λ k E a).im < (Λ k E b).im
+  rises_up a b e l ma mb =
+      let m = dom_vertical a b e ma mb in
+      obtain (mean_value (Λ k E) (w k E) (- Complex.I) a b λ t t0 t1. dΛ _ (m t t0 t1)) λ t ht.
+        let W = w_pos k E k0 E1 _ (m t (le_of_lt ht.0) (le_of_lt ht.1)) in
+        let l' : 𝟘 < b.im - a.im = by_real l (reify reals) tt in
+        let r : (b - a).re ≡ 𝟘 = diff_re b a ∙ by_real e (reify reals) tt in
+        let f = im_of _ _ _ _ ht.2 in
+        by_real （ rw (r, diff_im b a) at f ， W ✕ l' ） (reify reals) tt
+
+  pub rises_right : (a b : ℂ) → a.im ≡ b.im → a.re < b.re → ((t : ℝ) → 𝟘 ≤ t → t ≤ 𝟙 → seg a b t ∈ Dom k E)
+      → (Λ k E a).re < (Λ k E b).re
+  rises_right a b e l m =
+      obtain (mean_value (Λ k E) (w k E) 𝟙 a b λ t t0 t1. dΛ _ (m t t0 t1)) λ t ht.
+        let W = w_pos k E k0 E1 _ (m t (le_of_lt ht.0) (le_of_lt ht.1)) in
+        let l' : 𝟘 < b.re - a.re = by_real l (reify reals) tt in
+        let r : (b - a).im ≡ 𝟘 = diff_im b a ∙ by_real e (reify reals) tt in
+        let f = re_of _ _ _ _ ht.2 in
+        by_real （ rw (r, diff_re b a) at f ， W ✕ l' ） (reify reals) tt

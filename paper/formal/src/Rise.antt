@@ -1,0 +1,119 @@
+-- One step of a tower, without the auxiliary fields: a solution that is algebraic over F(V) is algebraic over F.
+from crossings.Coincide use Solution
+from crossings.Ratio use Good
+from crossings.Constants use consts
+from crossings.Derive use derivation, derivation_apply
+from crossings.Flow use act
+from crossings.Big use K, charQ, into, into_injective, whole, whole_apply
+from crossings.Partial use partial
+from crossings.Tower use step
+from crossings.Compare use compare, j, j_apply, E_j, w_is, m_L
+from mathlib.Algebra.Algebra.Defs use Algebra, algebra_map
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.CharZero.Defs use CharZero
+from mathlib.Algebra.Field.Defs use Field
+from mathlib.Algebra.Group.Action.Defs use smul-eq-mul
+from mathlib.Algebra.Group.Hom.Defs use map-add, map-mul
+from mathlib.Algebra.Module.Submodule.Defs use Submodule
+from mathlib.Algebra.Polynomial.Basic use ◌[X], 𝐂◌, 𝐗
+from mathlib.Algebra.Ring.Hom.Defs use ◌→+*◌
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Core.Prelude use infer_instance, （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.FieldTheory.IntermediateField.Basic use IntermediateField
+from mathlib.FieldTheory.IsAlgClosed.Basic use IsAlgClosed
+from mathlib.Instances.Ring use all_rings
+from mathlib.Prelude.Base use Coded, ap, ap₂, by_em, refl, sym, ↥◌, ◌*◌, ◌+◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ⟦◌⟧, 𝟘, 𝟙
+from mathlib.RingTheory.Algebraic.Defs use IsAlgebraic, Transcendental
+from mathlib.RingTheory.Derivation.Basic use Derivation
+from mathlib.RingTheory.Localization.FractionRing use FractionRing
+from mathlib.RingTheory.PowerSeries.Basic use ◌⟦X⟧
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌⨾◌
+mod CharZero where
+  pub from mathlib.Algebra.CharP.Algebra.CharZero use of_Injective-algebra_map
+mod Derivation where
+  pub from mathlib.RingTheory.Derivation.Basic.Derivation use leibniz
+mod Injective where
+  pub from mathlib.Core.Data.Function.Injective use «unfold»
+mod IntermediateField where
+  pub from mathlib.FieldTheory.IntermediateField.Adjoin.Defs.IntermediateField use adjoin
+  pub from mathlib.FieldTheory.IntermediateField.Basic.IntermediateField use algebra_map_apply
+mod IsScalarTower where
+  pub from mathlib.Algebra.Algebra.Tower.IsScalarTower use algebra_map_apply
+mod Polynomial where
+  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use aeval
+mod RingHom where
+  pub from mathlib.Algebra.Algebra.Defs.RingHom use to_algebra
+  pub from mathlib.RingTheory.SimpleRing.Basic.RingHom use injective
+mod RingHomClass where
+  pub from mathlib.Algebra.Ring.Hom.Defs.RingHomClass use to_ring_hom
+mod Submodule where
+  pub from mathlib.RingTheory.Finiteness.Defs.Submodule use Fg
+mod Transcendental where
+  pub from mathlib.RingTheory.Algebraic.Defs.Transcendental use fold
+
+-- body
+mod _ {ℓ} {C L : Type ℓ} ⦃cC : Coded C⦄ ⦃cL : Coded L⦄ ⦃fC : Field C⦄ ⦃fL : Field L⦄ ⦃aL : Algebra C L⦄ ⦃zL : CharZero L⦄ ⦃zC : CharZero C⦄ where
+  mod _ (D : Derivation C L L) {q1 q2 p p' : C} (good : Good q1 q2 p p') (c : L) (nc : ⟦ D ⟧ c ≢ 𝟘) (s : Solution D q1 q2 p p' c)
+      (e : L → L) (add : (y z : L) → e (y + z) ≡ e y + e z) (mul : (y z : L) → e (y * z) ≡ y * e z + z * e y) (kill : (a : C) → e (⟦ algebra_map C L ⟧ a) ≡ 𝟘) (one : e c ≡ 𝟙)
+      (alg : (a : L) → IsAlgebraic ((↥ (consts e add mul)) [X]) ⦃algRA = RingHom.to_algebra (RingHomClass.to_ring_hom (Polynomial.aeval {R = ↥ (consts e add mul)} c))⦄ a) where
+    d : Derivation C L L
+    d = derivation e add mul kill
+
+    abbrev Q : Type ℓ
+    Q = FractionRing (L ⟦X⟧)
+
+    abbrev KK : Type ℓ
+    KK = K d {Q = Q}
+
+    zK : CharZero KK
+    zK = let instance z = charQ d {Q = Q} in CharZero.of_Injective-algebra_map (RingHom.injective (algebra_map Q KK))
+
+    ac : IsAlgClosed KK
+    ac = infer_instance
+
+    ι : L ⟦X⟧ →+* KK
+    ι = into d {Q = Q}
+
+    E : KK → KK
+    E x = ⟦ whole d {Q = Q} ⟧ x
+
+    E_add : (x y : KK) → E (x + y) ≡ E x + E y
+    unfolding E
+    E_add = map-add (whole d {Q = Q})
+
+    E_mul : (x y : KK) → E (x * y) ≡ x * E y + y * E x
+    unfolding E
+    E_mul x y = Derivation.leibniz (whole d {Q = Q}) x y ∙ ap₂ (λ (m n : KK). m + n) (smul-eq-mul x (⟦ whole d {Q = Q} ⟧ y)) (smul-eq-mul y (⟦ whole d {Q = Q} ⟧ x))
+
+    E_ι : (f : L ⟦X⟧) → E (⟦ ι ⟧ f) ≡ ⟦ ι ⟧ (act (derivation e add mul kill) f)
+    unfolding E ι d
+    E_ι f = whole_apply d {Q = Q} f
+
+    pub rise : (F : IntermediateField C L) → ((x : L) → x ∈ F → ⟦ D ⟧ x ∈ F) → ((x : L) → x ∈ F → e x ≡ 𝟘) → (V : Submodule (↥ F) L) → Submodule.Fg V → ((x : L) → x ∈ V → ⟦ D ⟧ x ∈ V)
+        → IsAlgebraic (↥ (IntermediateField.adjoin (↥ F) ⟦ V ⟧)) c → ⊥
+    unfolding ι
+    rise F stable fixed V fg closed al =
+        let instance z = zK in let instance a = ac in
+        nc (step e add mul kill ι E E_add E_mul E_ι c one alg D F stable fixed V fg closed (into_injective d {Q = Q}) good s al)
+
+    -- Two solutions whose derivatives have the ratio of their derivatives under e are equal.
+    pub meet : (y : L) → ⟦ D ⟧ y ≢ 𝟘 → Solution D q1 q2 p p' y → ⟦ D ⟧ c * e y ≡ ⟦ D ⟧ y → c ≡ y
+    meet y dy sy r =
+        let instance z = zK in let instance a = ac in
+        let jj = j e add mul kill ι E E_add E_mul E_ι c one alg in
+        let rate : ⟦ jj ⟧ (⟦ D ⟧ c) * E (⟦ jj ⟧ y) ≡ ⟦ jj ⟧ (⟦ D ⟧ y) =
+              ap (λ (x : KK). ⟦ jj ⟧ (⟦ D ⟧ c) * x) (E_j e add mul kill ι E E_add E_mul E_ι c one alg y) ∙ sym (map-mul jj (⟦ D ⟧ c) (e y)) ∙ ap ⟦ jj ⟧ r in
+        Injective.unfold (RingHom.injective jj) _ _
+          (sym (w_is e add mul kill ι E E_add E_mul E_ι c one alg) ∙ compare e add mul kill ι E E_add E_mul E_ι c one alg D good nc s jj (λ a. refl) y dy sy rate (m_L e add mul kill ι E E_add E_mul E_ι c one alg y))
+
+  -- A solution c that is algebraic over F(V) is algebraic over F, if V is a finite-dimensional vector space over F that is closed under D.
+  pub tower : (D : Derivation C L L) {q1 q2 p p' : C} → Good q1 q2 p p' → (F : IntermediateField C L) → ((x : L) → x ∈ F → ⟦ D ⟧ x ∈ F)
+      → (V : Submodule (↥ F) L) → Submodule.Fg V → ((x : L) → x ∈ V → ⟦ D ⟧ x ∈ V)
+      → (c : L) → ⟦ D ⟧ c ≢ 𝟘 → Solution D q1 q2 p p' c → IsAlgebraic (↥ (IntermediateField.adjoin (↥ F) ⟦ V ⟧)) c → IsAlgebraic (↥ F) c
+  tower D good F stable V fg closed c nc s al =
+      by_em (IsAlgebraic (↥ F) c) (λ h. h) λ na.
+        let instance zF : CharZero (↥ F) = CharZero.of_Injective-algebra_map (RingHom.injective (algebra_map C (↥ F))) in
+        let t : Transcendental (↥ F) c = Transcendental.fold na in
+        absurd (partial c t λ e add mul killF one alg.
+          let kill : (a : C) → e (⟦ algebra_map C L ⟧ a) ≡ 𝟘 = λ a. ap e (IsScalarTower.algebra_map_apply C (↥ F) L a) ∙ killF (⟦ algebra_map C (↥ F) ⟧ a) in
+          rise D good c nc s e add mul kill one alg F stable (λ x hx. ap e (sym (IntermediateField.algebra_map_apply F (x, hx))) ∙ killF (x, hx)) V fg closed al)

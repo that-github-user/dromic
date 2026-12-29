@@ -1,0 +1,323 @@
+-- The auxiliary longitude for real arcs, and the coordinates of the geodesic as functions of it.
+from crossings.Curves use cos_sq, cos_sq_pos, speed, lon, iso, speed_pos, has_deriv_lon, has_deriv_iso
+from crossings.Primitive use prim, prim_deriv, prim_zero
+from crossings.Signs use rises_through
+from crossings.Cubic use same_zero
+from crossings.Rising use rising
+from crossings.Root use root, root_unique
+from crossings.Strip use Dom, dom_open, dom_real, w, c, R
+from crossings.Longitude use Λ, ψ, slope, axis, down, dΛ, dψ, Λ_zero, ψ_zero, Λ_real, ψ_real
+from crossings.Arc use r, ω, arc_open, arc_real, dω, ω_zero, ω_sign, ω_odd, cos_relation, cos_at, R_at, r_sq', r_nonzero, root_at, s_nonzero, square_in_slit, sr_pos
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use const as HasDerivAt-const
+from mathlib.Analysis.Calculus.FDeriv.Defs use DifferentiableAt
+from mathlib.Analysis.Calculus.MeanValue use is_const_of_deriv-eq-zero
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Complex.Basic.Complex use ext as Complex-ext
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use ◌∘◌, （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use interval_integral-integral_same
+from mathlib.Order.Defs.PartialOrder use le_of_eq, le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, by_em, obtain, refl, subst, suppose_not, sym, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Casts use push_cast
+from mathlib.SolverAdapter.Shut use marked
+from mathlib.Topology.Defs.Basic use Continuous
+mod Complex where
+  pub from mathlib.Analysis.Complex.Basic.Complex use slit_plane
+  pub from mathlib.Analysis.Complex.Trigonometric.Complex use cos, of_real-cos
+  pub from mathlib.Basic.Complex.Basic.Complex use I, neg-re, of_real-im, of_real-mul, of_real-neg, of_real-re
+mod Continuous where
+  pub from mathlib.Topology.Continuous.Continuous use iff_ContinuousAt
+mod Differentiable where
+  pub from mathlib.Analysis.Calculus.FDeriv.Defs.Differentiable use fold
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, continuous_at, deriv, differentiable_at
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul
+  pub from mathlib.Analysis.Complex.RealDeriv.HasDerivAt use Real-of_Complex
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin, sin-sq-add-cos-sq
+  pub from mathlib.Analysis.Real.Sqrt.Real use mul_self_sqrt, sqrt-pos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use cos-add-pi, cos-neg_of_pi-div-two-lt_of_lt, cos-pi-div-two, cos-pos_of_mem-Ioo, pi-pos
+mod Set where
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Ioo
+
+-- body
+real_factor : (q : ℂ) (s C : ℝ) → (↑ℂ s * q * ↑ℂ C).re ≡ s * q.re * C
+real_factor q s C = simp complex_simps (by_real tt (reify reals) tt)
+
+mod _ (k : ℝ) (k0 : 𝟘 < k) (s : ℝ) (s0 : 𝟘 < s) (unit : s * s * (𝟙 + k * k) ≡ 𝟙) where
+  -- ω at the real arc x.
+  pub at : ℝ → ℝ
+  at x = (ω k s (↑ℂ x)).re
+
+  pub on_axis : (x : ℝ) → ω k s (↑ℂ x) ≡ ↑ℂ (at x)
+  unfolding at
+  on_axis x = Complex-ext refl (same_zero (ω_sign k k0 s s0 unit (↑ℂ x) (arc_real k k0 x)) (Complex.of_real-im x))
+
+  pub at_rises : (x y : ℝ) → x < y → at x < at y
+  unfolding at
+  at_rises x y l =
+      rising (ω k s) (arc_open k k0) (λ v m. HasDerivAt.differentiable_at (dω k k0 s s0 unit v m)) (ω_sign k k0 s s0 unit)
+        x y l λ t _ _. arc_real k k0 t
+
+  pub at_start : at 𝟘 ≡ 𝟘
+  unfolding at
+  at_start = ap (λ (v : ℂ). v.re) (ω_zero k k0 s s0 unit)
+
+  at_continuous : Continuous at
+  unfolding at
+  at_continuous = Continuous.iff_ContinuousAt.1 λ x.
+      HasDerivAt.continuous_at (HasDerivAt.Real-of_Complex {e = ω k s} (dω k k0 s s0 unit (↑ℂ x) (arc_real k k0 x)))
+
+  pub at_odd : (x : ℝ) → at (- x) ≡ - at x
+  unfolding at
+  at_odd x =
+      ap (λ (v : ℂ). (ω k s v).re) (Complex.of_real-neg x) ∙ ap (λ (v : ℂ). v.re) (ω_odd k k0 s s0 unit (↑ℂ x) (arc_real k k0 x))
+        ∙ Complex.neg-re (ω k s (↑ℂ x))
+
+  -- cos x and cos ω have the same sign.
+  pub cos_real : (x : ℝ) → s * (r k (↑ℂ x)).re * Real.cos (at x) ≡ Real.cos x
+  cos_real x =
+      let e = cos_relation k k0 s s0 unit (↑ℂ x) (arc_real k k0 x) in
+      let f : Complex.cos (ω k s (↑ℂ x)) ≡ ↑ℂ (Real.cos (at x)) = ap Complex.cos (on_axis x) ∙ sym (Complex.of_real-cos (at x)) in
+      sym (real_factor (r k (↑ℂ x)) s (Real.cos (at x)))
+        ∙ ap (λ (v : ℂ). v.re) (ap (λ (v : ℂ). ↑ℂ s * r k (↑ℂ x) * v) (sym f) ∙ e ∙ sym (Complex.of_real-cos x))
+
+  zero_there : (x : ℝ) → Real.cos (at x) ≡ 𝟘 → Real.cos x ≡ 𝟘
+  zero_there x h = sym (cos_real x) ∙ ap (λ (y : ℝ). s * (r k (↑ℂ x)).re * y) h ∙ by_real tt (reify reals) tt
+
+  pub before_half : (x : ℝ) → 𝟘 ≤ x → x < π / # 2 → at x < π / # 2
+  before_half x x0 x1 = suppose_not λ n.
+      obtain (rises_through at 𝟘 x (π / # 2) at_continuous x0 (by_real （ at_start ， Real.pi-pos ） (reify reals) tt) (by_real n (reify reals) tt))
+        λ z hz.
+          let c0 : 𝟘 < Real.cos z = Real.cos-pos_of_mem-Ioo (Set.mem-Ioo.1 (by_real （ hz.0 ， Real.pi-pos ） (reify reals) tt, by_real （ hz.1 ， x1 ） (reify reals) tt)) in
+          by_real （ c0 ， zero_there z (ap Real.cos hz.2 ∙ Real.cos-pi-div-two) ） (reify reals) tt
+
+  before_three : (x : ℝ) → 𝟘 ≤ x → x < # 3 / # 2 * π → at x < # 3 / # 2 * π
+  before_three x x0 x1 = suppose_not λ n.
+      let pp = Real.pi-pos in
+      obtain (rises_through at 𝟘 x (# 3 / # 2 * π) at_continuous x0 (by_real （ at_start ， pp ） (reify reals) tt) (by_real n (reify reals) tt))
+        λ b hb.
+          obtain (rises_through at 𝟘 b (π / # 2) at_continuous hb.0 (by_real （ at_start ， pp ） (reify reals) tt) (by_real （ hb.2 ， pp ） (reify reals) tt))
+            λ a ha.
+              let ca = zero_there a (ap Real.cos ha.2 ∙ Real.cos-pi-div-two) in
+              let e : # 3 / # 2 * π ≡ π / # 2 + π = by_field (reify terms) tt in
+              let cb = zero_there b (ap Real.cos (hb.2 ∙ e) ∙ Real.cos-add-pi (π / # 2) ∙ by_real Real.cos-pi-div-two (reify reals) tt) in
+              let a1 : π / # 2 ≤ a = suppose_not λ m.
+                    let c0 : 𝟘 < Real.cos a = Real.cos-pos_of_mem-Ioo (Set.mem-Ioo.1 (by_real （ ha.0 ， pp ） (reify reals) tt, by_real m (reify reals) tt)) in
+                    by_real （ c0 ， ca ） (reify reals) tt in
+              let ne : a ≢ b = λ q. by_real （ ap at q ， ha.2 ， hb.2 ， pp ） (reify reals) tt in
+              let c1 : Real.cos b < 𝟘 = Real.cos-neg_of_pi-div-two-lt_of_lt (by_real （ a1 ， ha.1 ， ne ） (reify reals) tt) (by_real （ hb.1 ， x1 ） (reify reals) tt) in
+              by_real （ c1 ， cb ） (reify reals) tt
+
+  pub from_start : (x : ℝ) → 𝟘 ≤ x → 𝟘 ≤ at x
+  from_start x x0 =
+      by_em (x ≡ 𝟘) (λ e. le_of_eq (sym (ap at e ∙ at_start)))
+        λ n. by_real （ at_rises 𝟘 x (by_real （ x0 ， n ） (reify reals) tt) ， at_start ） (reify reals) tt
+
+  pub within : (x : ℝ) → ∣ x ∣ < # 3 / # 2 * π → ∣ at x ∣ < # 3 / # 2 * π
+  within x h =
+      by_em (𝟘 ≤ x)
+        (λ p. by_real （ from_start x p ， before_three x p (by_real h (reify reals) tt) ） (reify reals) tt)
+        λ n.
+          let p : 𝟘 ≤ - x = by_real n (reify reals) tt in
+          by_real （ from_start (- x) p ， before_three (- x) p (by_real h (reify reals) tt) ， at_odd x ） (reify reals) tt
+
+-- The parameter k = cot α₀.
+unfoldable pub cot : ℝ → ℝ
+cot α₀ = Real.cos α₀ / Real.sin α₀
+
+pub cast_square : (s k a : ℝ) (q : ℂ) → q * q ≡ 𝟙 + ↑ℂ (k * k) * (↑ℂ a * ↑ℂ a) → ↑ℂ s * q * (↑ℂ s * q) ≡ ↑ℂ (s * s * (𝟙 + k * k * (a * a)))
+cast_square s k a q e =
+    let f : ↑ℂ s * q * (↑ℂ s * q) ≡ ↑ℂ s * ↑ℂ s * (q * q) = by_ring (reify terms) tt in
+    f ∙ ap (λ (x : ℂ). ↑ℂ s * ↑ℂ s * x) e ∙ marked (simp push_cast (by_ring (reify terms) tt))
+
+pub square_cast : (a E t : ℝ) → a * a ≡ 𝟙 - E * t → 𝟙 - ↑ℂ E * ↑ℂ t ≡ ↑ℂ a * ↑ℂ a
+square_cast a E t e =
+    Complex-ext (simp complex_simps (by_real e (reify reals) tt)) (simp complex_simps (by_real tt (reify reals) tt))
+
+cast_ratio : (a b d : ℝ) → ↑ℂ a * (↑ℂ b / ↑ℂ d) ≡ ↑ℂ (a * b / d)
+cast_ratio a b d = marked (simp push_cast (by_field (reify terms) tt))
+
+pub rate_split : (s q : ℂ) → s ≢ 𝟘 → q ≢ 𝟘 → 𝟙 / (s * (q * q)) ≡ s / (s * q * (s * q))
+rate_split s q s0 q0 = field_simp (in_field ℂ ⨾ s0 ⨾ q0) (reify terms) found tt
+
+pub through_recip : (E q : ℂ) → q ≢ 𝟘 → 𝟙 - E / (𝟙 / q * (𝟙 / q)) ≡ 𝟙 - E * (q * q)
+through_recip E q q0 = field_simp (in_field ℂ ⨾ q0) (reify terms) found tt
+
+cast_slope : (k a b s d : ℝ) {C : ℝ} → k * s ≡ C → ↑ℂ k * ↑ℂ a * ↑ℂ b * (↑ℂ s / ↑ℂ d) ≡ ↑ℂ (b * (C * a) / d)
+cast_slope k a b s d e =
+    let f : ↑ℂ k * ↑ℂ a * ↑ℂ b * (↑ℂ s / ↑ℂ d) ≡ ↑ℂ (b * (k * s * a) / d) = marked (simp push_cast (by_field (reify terms) tt)) in
+    f ∙ ap (λ (x : ℝ). ↑ℂ (b * (x * a) / d)) e
+
+lon_zero : (e2 α₀ : ℝ) → lon e2 α₀ 𝟘 ≡ 𝟘
+unfolding lon
+lon_zero e2 α₀ = interval_integral-integral_same
+
+iso_zero : (e2 α₀ : ℝ) → iso e2 α₀ 𝟘 ≡ 𝟘
+unfolding iso
+iso_zero e2 α₀ = interval_integral-integral_same
+
+-- Two functions with the same rates and the same value at 0 are equal.
+pub same_rates : (f g f' : ℝ → ℝ) → ((x : ℝ) → HasDerivAt f (f' x) x) → ((x : ℝ) → HasDerivAt g (f' x) x) → f 𝟘 ≡ g 𝟘 → (x : ℝ) → f x ≡ g x
+same_rates f g f' df dg e x =
+    let d : (y : ℝ) → HasDerivAt (f - g) (f' y - f' y) y = λ y. HasDerivAt.sub (df y) (dg y) in
+    let c : f x - g x ≡ f 𝟘 - g 𝟘 =
+          is_const_of_deriv-eq-zero {𝕜 = ℝ} {f = f - g} (Differentiable.fold λ y. HasDerivAt.differentiable_at (d y))
+            (λ y. HasDerivAt.deriv (d y) ∙ by_real tt (reify reals) tt) x 𝟘 in
+    by_real （ c ， e ） (reify reals) tt
+
+turned : (z : ℂ) → (- Complex.I * z).re ≡ z.im
+turned z = simp complex_simps (by_real tt (reify reals) tt)
+
+turned_real : (y : ℝ) → (- Complex.I * ↑ℂ y).re ≡ 𝟘
+turned_real y = simp complex_simps (by_real tt (reify reals) tt)
+
+mod _ {α₀ : ℝ} (hs : 𝟘 < Real.sin α₀) (hc : 𝟘 < Real.cos α₀) where
+  pub cot_pos : 𝟘 < cot α₀
+  unfolding cot
+  cot_pos = div-pos hc hs
+
+  pub cot_sin : cot α₀ * Real.sin α₀ ≡ Real.cos α₀
+  unfolding cot
+  cot_sin = field_simp (in_field ℝ ⨾ ne_of_gt hs) (reify terms) found tt
+
+  pub cot_unit : Real.sin α₀ * Real.sin α₀ * (𝟙 + cot α₀ * cot α₀) ≡ 𝟙
+  cot_unit =
+      let e = cot_sin in
+      by_real （ Real.sin-sq-add-cos-sq α₀ ， ap (λ (x : ℝ). x * x) e ） (reify reals) tt
+
+  -- ω for this geodesic.
+  abbrev pub ω₀ : ℂ → ℂ
+  ω₀ = ω (cot α₀) (Real.sin α₀)
+
+  sr_square : (x : ℝ) → ↑ℂ (Real.sin α₀) * r (cot α₀) (↑ℂ x) * (↑ℂ (Real.sin α₀) * r (cot α₀) (↑ℂ x)) ≡ ↑ℂ (cos_sq α₀ x)
+  unfolding cos_sq
+  sr_square x =
+      let e = r_sq' (cot α₀) cot_pos (↑ℂ x) (arc_real (cot α₀) cot_pos x)
+                ∙ ap (λ (v : ℂ). 𝟙 + ↑ℂ (cot α₀ * cot α₀) * (v * v)) (sym (Complex.of_real-cos x)) in
+      let f : Real.sin α₀ * Real.sin α₀ * (𝟙 + cot α₀ * cot α₀ * (Real.cos x * Real.cos x)) ≡ 𝟙 - (Real.cos α₀ * Real.sin x) ^ₙ 2 =
+            by_real
+              （ Real.sin-sq-add-cos-sq α₀ ， ap (λ (y : ℝ). y ^ₙ 2 * Real.cos x ^ₙ 2) cot_sin ，
+                ap (λ (y : ℝ). Real.cos α₀ ^ₙ 2 * y) (Real.sin-sq-add-cos-sq x) ） (reify reals) tt in
+      cast_square (Real.sin α₀) (cot α₀) (Real.cos x) (r (cot α₀) (↑ℂ x)) e ∙ ap ↑ℂ◌ f
+
+  mod _ {e2 : ℝ} (he : e2 < 𝟙) where
+    in_plane : (x : ℝ) → ω₀ (↑ℂ x) ∈ Dom (cot α₀) e2
+    in_plane x = subst (λ (v : ℂ). v ∈ Dom (cot α₀) e2) (sym (on_axis (cot α₀) cot_pos (Real.sin α₀) hs cot_unit x))
+        (dom_real (cot α₀) e2 cot_pos he _)
+
+    speed_root : (x : ℝ) → 𝟘 < √ (𝟙 - e2 * cos_sq α₀ x)
+    unfolding speed
+    speed_root x = speed_pos he (ne_of_gt hs) x
+
+    speed_square : (x : ℝ) → speed e2 α₀ x * speed e2 α₀ x ≡ 𝟙 - e2 * cos_sq α₀ x
+    unfolding speed
+    speed_square x = Real.mul_self_sqrt (le_of_lt (Real.sqrt-pos.0 (speed_root x)))
+
+    pub speed_at : (x : ℝ) → w (cot α₀) e2 (ω₀ (↑ℂ x)) ≡ ↑ℂ (speed e2 α₀ x)
+    unfolding w
+    speed_at x =
+        let sp = speed_pos he (ne_of_gt hs) x in
+        let q0 = mul-ne-zero (s_nonzero (cot α₀) cot_pos (Real.sin α₀) hs cot_unit) (r_nonzero (cot α₀) cot_pos (↑ℂ x) (arc_real (cot α₀) cot_pos x)) in
+        let e : 𝟙 - ↑ℂ e2 / R (cot α₀) (ω₀ (↑ℂ x)) ≡ ↑ℂ (speed e2 α₀ x) * ↑ℂ (speed e2 α₀ x) =
+              ap (λ (v : ℂ). 𝟙 - ↑ℂ e2 / v) (R_at (cot α₀) cot_pos (Real.sin α₀) hs cot_unit (↑ℂ x) (arc_real (cot α₀) cot_pos x))
+                ∙ through_recip (↑ℂ e2) _ q0 ∙ ap (λ (v : ℂ). 𝟙 - ↑ℂ e2 * v) (sr_square x)
+                ∙ square_cast (speed e2 α₀ x) e2 (cos_sq α₀ x) (speed_square x) in
+        root_unique _ _ (subst (λ (v : ℂ). v ∈ Complex.slit_plane) (sym e) (square_in_slit (↑ℂ (speed e2 α₀ x)) sp)) sp (sym e)
+
+    slope_at : (x : ℝ) → slope (cot α₀) e2 (ω₀ (↑ℂ x)) ≡ ↑ℂ (cot α₀) * ↑ℂ (Real.cos x) * ↑ℂ (speed e2 α₀ x)
+    unfolding slope
+    slope_at x =
+        ap₂ (λ (u v : ℂ). ↑ℂ (cot α₀) * u * v)
+          (cos_at (cot α₀) cot_pos (Real.sin α₀) hs cot_unit (↑ℂ x) (arc_real (cot α₀) cot_pos x) ∙ sym (Complex.of_real-cos x)) (speed_at x)
+
+    rate_at : (x : ℝ) → 𝟙 / (↑ℂ (Real.sin α₀) * (r (cot α₀) (↑ℂ x) * r (cot α₀) (↑ℂ x))) ≡ ↑ℂ (Real.sin α₀) / ↑ℂ (cos_sq α₀ x)
+    rate_at x =
+        rate_split (↑ℂ (Real.sin α₀)) (r (cot α₀) (↑ℂ x)) (s_nonzero (cot α₀) cot_pos (Real.sin α₀) hs cot_unit)
+            (r_nonzero (cot α₀) cot_pos (↑ℂ x) (arc_real (cot α₀) cot_pos x))
+          ∙ ap (λ (v : ℂ). ↑ℂ (Real.sin α₀) / v) (sr_square x)
+
+    -- The rate of a function of ω along the real arcs.
+    along : (F F' : ℂ → ℂ) → ((v : ℂ) → v ∈ Dom (cot α₀) e2 → HasDerivAt F (F' v) v) → (x : ℝ)
+        → HasDerivAt (λ (y : ℝ). (F (ω₀ (↑ℂ y))).re) (F' (ω₀ (↑ℂ x)) * (↑ℂ (Real.sin α₀) / ↑ℂ (cos_sq α₀ x))).re x
+    along F F' dF x =
+        HasDerivAt.congr_deriv
+          (HasDerivAt.Real-of_Complex {e = F ∘ ω₀}
+            (HasDerivAt.comp (↑ℂ x) (dF _ (in_plane x)) (dω (cot α₀) cot_pos (Real.sin α₀) hs cot_unit (↑ℂ x) (arc_real (cot α₀) cot_pos x))))
+          (ap (λ (v : ℂ). (F' (ω₀ (↑ℂ x)) * v).re) (rate_at x))
+
+    -- The longitude and the isometric latitude of the paper.
+    pub lon_is : (x : ℝ) → Λ (cot α₀) e2 (ω₀ (↑ℂ x)) ≡ ↑ℂ (lon e2 α₀ x)
+    lon_is x =
+        let start : (Λ (cot α₀) e2 (ω₀ (↑ℂ 𝟘))).re ≡ lon e2 α₀ 𝟘 =
+              ap (λ (v : ℂ). (Λ (cot α₀) e2 v).re) (ω_zero (cot α₀) cot_pos (Real.sin α₀) hs cot_unit)
+                ∙ ap (λ (v : ℂ). v.re) (Λ_zero (cot α₀) e2 cot_pos he) ∙ sym (lon_zero e2 α₀) in
+        let e = same_rates (λ y. (Λ (cot α₀) e2 (ω₀ (↑ℂ y))).re) (lon e2 α₀) _
+              (λ y. HasDerivAt.congr_deriv (along (Λ (cot α₀) e2) (w (cot α₀) e2) (dΛ (cot α₀) e2 cot_pos he) y)
+                (ap (λ (v : ℂ). v.re) (ap (λ (v : ℂ). v * (↑ℂ (Real.sin α₀) / ↑ℂ (cos_sq α₀ y))) (speed_at y) ∙ cast_ratio _ _ _)))
+              (has_deriv_lon he (ne_of_gt hs)) start x in
+        Complex-ext e (ap (λ (v : ℂ). (Λ (cot α₀) e2 v).im) (on_axis (cot α₀) cot_pos (Real.sin α₀) hs cot_unit x)
+          ∙ Λ_real (cot α₀) e2 cot_pos he _)
+
+    pub iso_is : (x : ℝ) → ψ (cot α₀) e2 (ω₀ (↑ℂ x)) ≡ ↑ℂ (iso e2 α₀ x)
+    iso_is x =
+        let start : (ψ (cot α₀) e2 (ω₀ (↑ℂ 𝟘))).re ≡ iso e2 α₀ 𝟘 =
+              ap (λ (v : ℂ). (ψ (cot α₀) e2 v).re) (ω_zero (cot α₀) cot_pos (Real.sin α₀) hs cot_unit)
+                ∙ ap (λ (v : ℂ). v.re) (ψ_zero (cot α₀) e2 cot_pos he) ∙ sym (iso_zero e2 α₀) in
+        let e = same_rates (λ y. (ψ (cot α₀) e2 (ω₀ (↑ℂ y))).re) (iso e2 α₀) _
+              (λ y. HasDerivAt.congr_deriv (along (ψ (cot α₀) e2) (slope (cot α₀) e2) (dψ (cot α₀) e2 cot_pos he) y)
+                (ap (λ (v : ℂ). v.re) (ap (λ (v : ℂ). v * (↑ℂ (Real.sin α₀) / ↑ℂ (cos_sq α₀ y))) (slope_at y) ∙ cast_slope _ _ _ _ _ cot_sin)))
+              (has_deriv_iso he (ne_of_gt hs)) start x in
+        Complex-ext e (ap (λ (v : ℂ). (ψ (cot α₀) e2 v).im) (on_axis (cot α₀) cot_pos (Real.sin α₀) hs cot_unit x)
+          ∙ ψ_real (cot α₀) e2 cot_pos he _)
+
+    -- cos β is the reciprocal of root R on the real arcs.
+    pub root_here : (x : ℝ) → root (R (cot α₀) (ω₀ (↑ℂ x))) ≡ 𝟙 / ↑ℂ (√ (cos_sq α₀ x))
+    root_here x =
+        let m = arc_real (cot α₀) cot_pos x in
+        let c0 = cos_sq_pos he (ne_of_gt hs) x in
+        let q0 : 𝟘 < √ (cos_sq α₀ x) = Real.sqrt-pos.1 c0 in
+        let p : (↑ℂ (√ (cos_sq α₀ x))).re ≡ √ (cos_sq α₀ x) = Complex.of_real-re _ in
+        let e : ↑ℂ (√ (cos_sq α₀ x)) * ↑ℂ (√ (cos_sq α₀ x)) ≡ ↑ℂ (cos_sq α₀ x) =
+              sym (Complex.of_real-mul _ _) ∙ ap ↑ℂ◌ (Real.mul_self_sqrt (le_of_lt c0)) in
+        let z : ↑ℂ (cos_sq α₀ x) ∈ Complex.slit_plane =
+              subst (λ (v : ℂ). v ∈ Complex.slit_plane) e (square_in_slit _ (rw p q0)) in
+        root_at (cot α₀) cot_pos (Real.sin α₀) hs cot_unit (↑ℂ x) m
+          ∙ ap (λ (v : ℂ). 𝟙 / v)
+              (sym (root_unique _ _ z (sr_pos (cot α₀) cot_pos (Real.sin α₀) hs cot_unit (↑ℂ x) m) (sr_square x)) ∙ root_unique _ _ z (rw p q0) e)
+
+    -- A primitive on the domain whose rate along the geodesic is real and equal to the rate of Z.
+    pub primitive_is : (g : ℂ → ℂ) → ((v : ℂ) → v ∈ Dom (cot α₀) e2 → DifferentiableAt ℂ g v)
+        → (Z rate : ℝ → ℝ) → ((x : ℝ) → HasDerivAt Z (rate x) x) → Z 𝟘 ≡ 𝟘
+        → ((x : ℝ) → g (ω₀ (↑ℂ x)) * (↑ℂ (Real.sin α₀) / ↑ℂ (cos_sq α₀ x)) ≡ ↑ℂ (rate x))
+        → (x : ℝ) → prim g (ω₀ (↑ℂ x)) ≡ ↑ℂ (Z x)
+    primitive_is g d Z rate dZ Z0 h x =
+        let dg = prim_deriv (dom_open (cot α₀) e2 cot_pos he) (axis (cot α₀) e2 cot_pos he) (down (cot α₀) e2 cot_pos he) d in
+        let zero : prim g (ω₀ (↑ℂ 𝟘)) ≡ 𝟘 = ap (prim g) (ω_zero (cot α₀) cot_pos (Real.sin α₀) hs cot_unit) ∙ prim_zero g in
+        let re = same_rates (λ y. (prim g (ω₀ (↑ℂ y))).re) Z rate
+              (λ y. HasDerivAt.congr_deriv (along (prim g) g dg y) (ap (λ (v : ℂ). v.re) (h y) ∙ Complex.of_real-re (rate y)))
+              dZ (ap (λ (v : ℂ). v.re) zero ∙ sym Z0) x in
+        let turn : (y : ℝ) → - Complex.I * g (ω₀ (↑ℂ y)) * (↑ℂ (Real.sin α₀) / ↑ℂ (cos_sq α₀ y)) ≡ - Complex.I * ↑ℂ (rate y) = λ y.
+              let q = ↑ℂ (Real.sin α₀) / ↑ℂ (cos_sq α₀ y) in
+              let t : - Complex.I * g (ω₀ (↑ℂ y)) * q ≡ - Complex.I * (g (ω₀ (↑ℂ y)) * q) = by_ring (reify terms) tt in
+              t ∙ ap (λ (v : ℂ). - Complex.I * v) (h y) in
+        let im = same_rates (λ y. (- Complex.I * prim g (ω₀ (↑ℂ y))).re) (λ _. 𝟘) (λ _. 𝟘)
+              (λ y. HasDerivAt.congr_deriv (along (λ v. - Complex.I * prim g v) (λ v. - Complex.I * g v) (λ v m. HasDerivAt.const-mul (- Complex.I) (dg v m)) y)
+                (ap (λ (v : ℂ). v.re) (turn y) ∙ turned_real (rate y)))
+              (λ y. HasDerivAt-const y 𝟘) (ap (λ (v : ℂ). (- Complex.I * v).re) zero ∙ simp complex_simps (by_real tt (reify reals) tt)) x in
+        Complex-ext (re ∙ sym (Complex.of_real-re (Z x))) (sym (turned (prim g (ω₀ (↑ℂ x)))) ∙ im ∙ sym (Complex.of_real-im (Z x)))

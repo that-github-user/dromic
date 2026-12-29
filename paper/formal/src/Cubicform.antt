@@ -1,0 +1,155 @@
+-- Theorem 5 of the theory paper for the crossing function: the solution of the cubic equation on the real axis.
+from crossings.Crossing use odd, shift, start, turn
+from crossings.Cubic use Same, same_zero
+from crossings.Kernel use lower_bounds
+from crossings.Normal use Fits, NormalForm, normal_form, unique_form
+from crossings.RealValues use RealOnly, continued, delta_open, delta_real
+from crossings.Theory use D, IsZeta, crossing, every_solution, hc, hs, on_line
+from crossings.Curves use lon
+from mathlib.Algebra.Arithmetic.Int use ℤ↑
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Group.Monoid use zero-add
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Analysis.Analytic.Basic use AnalyticAt
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt, deriv
+from mathlib.Analysis.Normed.Group.Basic use mem-ball_iff_norm
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Complex.Basic.Complex use ext as Complex-ext
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use Set
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Prelude.Base use -◌, U, ap, by_em, min, obtain, or_inl, or_inr, refl, subst, sym, ℤ, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Casts use push_cast
+from mathlib.SolverAdapter.Shut use marked
+from mathlib.SolverAdapter.Steps.Sets use out_subset
+from mathlib.Topology.Defs.Basic use IsOpen
+mod AnalyticAt where
+  pub from mathlib.Analysis.Calculus.FDeriv.Analytic.AnalyticAt use differentiable_at
+  pub from mathlib.Analysis.SpecialFunctions.Complex.Analytic.AnalyticAt use re-of_real
+mod Complex where
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm_real
+  pub from mathlib.Basic.Complex.Basic.Complex use add-im, of_real-im, of_real-re, of_real-zero, of_real_inj
+mod DifferentiableAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.DifferentiableAt use has_deriv_at
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use deriv, differentiable_at
+  pub from mathlib.Analysis.Calculus.Deriv.Shift.HasDerivAt use comp-add-const
+  pub from mathlib.Analysis.Complex.RealDeriv.HasDerivAt use Real-of_Complex
+mod Metric where
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use IsOpen-iff
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin, tan
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use pi-pos
+
+-- body
+-- A function that is analytic near the real point p, and whose imaginary part has the sign of Im σ, has a positive slope there.
+real_slope : (S : Set ℂ) (Y : ℂ → ℂ) → IsOpen S → ((σ : ℂ) → σ ∈ S → AnalyticAt ℂ Y σ) → ((σ : ℂ) → σ ∈ S → Same σ.im (Y σ).im)
+    → (p : ℝ) → ↑ℂ p ∈ S → 𝟘 < (deriv Y (↑ℂ p)).re
+real_slope S Y op an sg p m =
+    obtain (Metric.IsOpen-iff.0 op (↑ℂ p) m) λ ε hε.
+      let ε0 : 𝟘 < ε = hε.0 in
+      let into : (t : ℂ) → ‖ t ‖ < ε → t + ↑ℂ p ∈ S = λ t h.
+            out_subset hε.1 _ (mem-ball_iff_norm.1 (subst (λ (v : ℂ). ‖ v ‖ < ε) (by_ring (reify terms) tt) h)) in
+      let F : ℂ → ℂ = λ t. Y (t + ↑ℂ p) in
+      let d : (t : ℂ) → ‖ t ‖ < ε → HasDerivAt F (deriv Y (t + ↑ℂ p)) t = λ t h.
+            HasDerivAt.comp-add-const t (↑ℂ p) (DifferentiableAt.has_deriv_at (AnalyticAt.differentiable_at (an _ (into t h)))) in
+      let sign : (t : ℂ) → ‖ t ‖ < ε → Same t.im (F t).im = λ t h.
+            subst (λ (x : ℝ). Same x (F t).im) (Complex.add-im t (↑ℂ p) ∙ by_real (Complex.of_real-im p) (reify reals) tt) (sg _ (into t h)) in
+      let L = lower_bounds {R₁ = ε} {R = ε / # 2} (by_real ε0 (reify reals) tt) (by_real ε0 (reify reals) tt) F (λ t h. HasDerivAt.differentiable_at (d t h)) sign 𝟘 (by_real ε0 (reify reals) tt) in
+      let z : ‖ ↑ℂ (𝟘 {α = ℝ}) ‖ < ε = by_real （ Complex.norm_real 𝟘 ∙ Real.norm-eq-abs 𝟘 ， ε0 ） (reify reals) tt in
+      let e : deriv F (↑ℂ 𝟘) ≡ deriv Y (↑ℂ p) = HasDerivAt.deriv (d (↑ℂ 𝟘) z) ∙ ap (deriv Y) (ap (λ (v : ℂ). v + ↑ℂ p) Complex.of_real-zero ∙ zero-add (↑ℂ p)) in
+      subst (λ (v : ℂ). 𝟘 < v.re) e L.0.0
+
+mod _ {e2 α₀ : ℝ} (he : e2 < 𝟙) (a0 : 𝟘 < α₀) (a1 : α₀ < π / # 2) (T : ℝ) (T0 : 𝟘 < T) where
+  abbrev s0 : 𝟘 < Real.sin α₀
+  s0 = hs he a0 a1
+
+  abbrev c0 : 𝟘 < Real.cos α₀
+  c0 = hc he a0 a1
+
+  g_odd : (x : ℝ) → crossing e2 α₀ T (- x) ≡ - crossing e2 α₀ T x
+  g_odd = odd he s0 c0 T
+
+  -- The number ζ of the paper fits the crossing function.
+  zeta_fits : (ζ : ℝ) → IsZeta e2 α₀ T ζ → Fits (crossing e2 α₀ T) ζ
+  zeta_fits ζ z =
+      by_em (Real.tan α₀ ≤ T)
+        (λ l. obtain (z.0 l) λ c hc'. obtain hc' λ p h.
+          by_em (p ≡ 𝟘) (λ e. or_inl (by_real （ h.1.2 ， ap (λ (x : ℝ). x ^ₙ 2) e ） (reify reals) tt))
+            λ n.
+              let p0 : 𝟘 < p = by_real （ h.1.0 ， n ） (reify reals) tt in
+              let c0' : c ≢ 𝟘 = λ e. by_real （ h.1.1 ， ap (crossing e2 α₀ T) e ， start he s0 c0 T ， p0 ✕ (p0 ✕ p0) ） (reify reals) tt in
+              or_inr ∣ (p, ∣ (c, ((p0, by_real h.1.2 (reify reals) tt, by_real （ h.0.0 ， c0' ） (reify reals) tt, by_real （ h.0.1 ， Real.pi-pos ） (reify reals) tt),
+                (by_real h.1.1 (reify reals) tt, by_real （ g_odd c ， h.1.1 ） (reify reals) tt))) ∣₁) ∣₁)
+        λ n. obtain (z.1 (by_real n (reify reals) tt)) λ yc hy. obtain hy λ p h. or_inl (by_real （ h.1.2 ， square p ） (reify reals) tt)
+
+  mod _ (ζ : ℝ) (τ : ℂ → ℂ) (R : RealOnly s0 c0 he τ)
+      (E : (σ : ℂ) → σ ∈ D he a0 a1 → τ σ ^ₙ 3 / # 3 - ↑ℂ ζ * τ σ ≡ continued s0 c0 he T σ) where
+    t : ℝ → ℝ
+    t x = (τ (↑ℂ x)).re
+
+    in_D : (x : ℝ) → - (# 3 / # 2 * π) < x → x < # 3 / # 2 * π → ↑ℂ x ∈ D he a0 a1
+    in_D x a b = delta_real s0 c0 he x (by_real （ a ， b ） (reify reals) tt)
+
+    on_axis : (x : ℝ) → - (# 3 / # 2 * π) < x → x < # 3 / # 2 * π → τ (↑ℂ x) ≡ ↑ℂ (t x)
+    unfolding t
+    on_axis x a b = Complex-ext (sym (Complex.of_real-re (τ (↑ℂ x)).re)) (same_zero (R.1 (↑ℂ x) (in_D x a b)) (Complex.of_real-im x) ∙ sym (Complex.of_real-im (τ (↑ℂ x)).re))
+
+    solves : (x : ℝ) → - (# 3 / # 2 * π) < x → x < # 3 / # 2 * π → t x ^ₙ 3 / # 3 - ζ * t x ≡ crossing e2 α₀ T x
+    solves x a b =
+        let l : ↑ℂ (t x ^ₙ 3 / # 3 - ζ * t x) ≡ ↑ℂ (t x) ^ₙ 3 / # 3 - ↑ℂ ζ * ↑ℂ (t x) = marked (simp push_cast refl) in
+        Complex.of_real_inj.0 (l ∙ ap (λ (v : ℂ). v ^ₙ 3 / # 3 - ↑ℂ ζ * v) (sym (on_axis x a b)) ∙ E (↑ℂ x) (in_D x a b) ∙ on_line he a0 a1 T T0 x)
+
+    smooth : (x : ℝ) → - (# 3 / # 2 * π) < x → x < # 3 / # 2 * π → AnalyticAt ℝ t x × deriv t x ≢ 𝟘
+    unfolding t
+    smooth x a b =
+        let A = R.0 (↑ℂ x) (in_D x a b) in
+        let p = real_slope (D he a0 a1) τ (delta_open s0 c0 he) R.0 R.1 x (in_D x a b) in
+        let d : HasDerivAt (λ (x : ℝ). (τ (↑ℂ x)).re) (deriv τ (↑ℂ x)).re x =
+              HasDerivAt.Real-of_Complex (DifferentiableAt.has_deriv_at (AnalyticAt.differentiable_at A)) in
+        (AnalyticAt.re-of_real A, λ e. by_real （ p ， sym (HasDerivAt.deriv d) ∙ e ） (reify reals) tt)
+
+    rising : (x y : ℝ) → - (# 3 / # 2 * π) < x → x < y → y < # 3 / # 2 * π → t x < t y
+    unfolding t
+    rising = R.2
+
+  -- What Theorem 5 says of the number ζ, the number τ_π, and the function H.
+  pub cubic_form : ∃ λ (ζ : ℝ). ∃ λ (b : ℝ). ∃ λ (K : ℝ → ℝ).
+      (IsZeta e2 α₀ T ζ × 𝟘 < b × NormalForm (crossing e2 α₀ T) ζ (- b) b K)
+        × (((x y : ℝ) → - b ≤ x → x < y → y ≤ b → K x < K y) × ((x : ℝ) → - b ≤ x → x ≤ b → K (- x) ≡ - K x)
+          × ((x : ℝ) → - b ≤ x → x ≤ b → AnalyticAt ℝ K x))
+        × ((b' : ℝ) (K' : ℝ → ℝ) → 𝟘 < b' → NormalForm (crossing e2 α₀ T) ζ (- b') b' K' → b' ≡ b × ((x : ℝ) → - b' ≤ x → x ≤ b' → K' x ≡ K x))
+        × ((ξ σ : ℝ) (m : ℤ) → ∣ σ - # 2 * π * ℤ↑ m ∣ ≤ π
+          → crossing e2 α₀ T σ ≡ ξ
+            ↔ ∃ λ (x : ℝ). (∣ x ∣ ≤ b × x ^ₙ 3 / # 3 - ζ * x ≡ ξ - ℤ↑ m * lon e2 α₀ (# 2 * π)) × σ ≡ # 2 * π * ℤ↑ m + K x)
+  unfolding turn
+  cubic_form =
+      obtain (every_solution he a0 a1 T T0) λ ζ hζ. obtain hζ λ τ hτ.
+        let R = hτ.1 in
+        let E = hτ.2 in
+        let sh = zeta_fits ζ hτ.0 in
+        obtain (normal_form (crossing e2 α₀ T) ζ (# 3 / # 2 * π) (t ζ τ R E) g_odd (by_real Real.pi-pos (reify reals) tt) (rising ζ τ R E) (smooth ζ τ R E) (solves ζ τ R E) sh) λ b hb.
+        obtain hb λ K k.
+          let shifted : (m : ℤ) (σ : ℝ) → crossing e2 α₀ T σ ≡ crossing e2 α₀ T (σ - # 2 * π * ℤ↑ m) + ℤ↑ m * lon e2 α₀ (# 2 * π) = λ m σ.
+                ap (crossing e2 α₀ T) {x = σ} {y = σ - # 2 * π * ℤ↑ m + # 2 * π * ℤ↑ m} (by_real tt (reify reals) tt) ∙ shift he s0 c0 T m (σ - # 2 * π * ℤ↑ m) in
+          ∣ (ζ, ∣ (b, ∣ (K, ((hτ.0, k.0, k.1), (k.2, k.3, k.4),
+            (λ b' K' b0 N.
+              let U = unique_form (crossing e2 α₀ T) ζ sh (- b') b' (- b) b K' K (by_real b0 (reify reals) tt) (by_real k.0 (reify reals) tt) N k.1 in
+              (U.0.1, U.1)),
+            λ ξ σ m near.
+              (λ e. obtain (k.1.2 (σ - # 2 * π * ℤ↑ m) (by_real near (reify reals) tt) (by_real near (reify reals) tt)) λ x hx.
+                  ∣ (x, ((by_real hx.0 (reify reals) tt,
+                    by_real （ k.1.3 x hx.0.0 hx.0.1 ， ap (crossing e2 α₀ T) hx.1 ， shifted m σ ， e ） (reify reals) tt), by_real hx.1 (reify reals) tt)) ∣₁,
+                λ h. obtain h λ x hx.
+                  let l : - b ≤ x = by_real hx.0.0 (reify reals) tt in
+                  let r : x ≤ b = by_real hx.0.0 (reify reals) tt in
+                  by_real （ shifted m σ ， ap (crossing e2 α₀ T) {x = σ - # 2 * π * ℤ↑ m} {y = K x} (by_real hx.1 (reify reals) tt) ， k.1.3 x l r ， hx.0.1 ） (reify reals) tt))) ∣₁) ∣₁) ∣₁

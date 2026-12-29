@@ -1,0 +1,238 @@
+-- The sample points h cos((2 i + 1) π / (2 J)), i = 0, …, J - 1, and the partial fractions of the
+-- reciprocal of the Chebyshev polynomial T_J, whose zeros they are.
+from mathlib.Algebra.Arithmetic.Int use ℤ↑, ↑ℤ◌
+from mathlib.Algebra.Arithmetic.NatCast use #◌, ℕ↑
+from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∑∈
+from mathlib.Algebra.Group.Defs use sub-add_cancel
+from mathlib.Algebra.Group.DivInvMonoid use inv-eq_of_mul-eq-one_right
+from mathlib.Algebra.Group.Monoid use mul-one
+from mathlib.Algebra.Group.Semigroup use mul_assoc
+from mathlib.Algebra.GroupWithZero.Defs use mul-zero
+from mathlib.Algebra.Polynomial.Basic use ◌[X], 𝐂◌
+from mathlib.Algebra.Ring.Commute use neg-one-pow-eq-or
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ, 𝟘ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）
+from mathlib.Data.Finset.Card use ♯◌
+from mathlib.Data.Set.Operations use InjOn
+from mathlib.Instances.Data use with_ends
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Instances.Ring use polynomials
+from mathlib.Order.Defs.PartialOrder use ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, or_elim, refl, sym, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌⁻¹, ◌∈◌, ◌∙◌, ◌≡◌, ⟦◌⟧, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Casts use push_cast
+from mathlib.SolverAdapter.Shut use marked
+mod Complex where
+  pub from mathlib.Analysis.Complex.Exponential.Complex use exp, exp-Nat-mul, exp-neg
+  pub from mathlib.Analysis.Complex.Trigonometric.Complex use cos, cosh, of_real-cos, of_real-sin, sin, two-cosh
+  pub from mathlib.Analysis.SpecialFunctions.Complex.Log.Complex use exp-log, log
+  pub from mathlib.Basic.Complex.Basic.Complex use of_real-mul, of_real-nat_cast, of_real-zero, of_real_inj
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
+  pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use mul-sum
+  pub from mathlib.Data.Finset.Card.Finset use card-range
+  pub from mathlib.Data.Finset.Range.Finset use mem-range, range
+  pub from mathlib.Data.Fintype.Defs.Finset use Nodup-map_iff_InjOn
+  pub mod Nonempty where
+    pub from mathlib.Data.Finset.Range.Finset.Nonempty use range_iff
+mod InjOn where
+  pub from mathlib.Data.Set.Operations.InjOn use fold, «unfold»
+mod Int where
+  pub from mathlib.Algebra.Arithmetic.IntOrder use nat_abs-nat_cast
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast, cast-one, cast-sub
+mod Lagrange where
+  pub from mathlib.LinearAlgebra.Lagrange.Lagrange use degree-nodal, eval-interpolate-not_at_node, eval-nodal_at_node, interpolate-one, nodal, nodal-Monic, nodal_weight, nodal_weight-eq-eval-derivative-nodal
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat use pos_iff_ne-zero
+  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use cast-pos
+mod Polynomial where
+  pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use degree, degree-sub-lt_left, leading_coeff, leading_coeff-C, leading_coeff-ne-zero
+  pub from mathlib.Algebra.Polynomial.Degree.Lemmas.Polynomial use degree-C-mul
+  pub from mathlib.Algebra.Polynomial.Degree.Operations.Polynomial use leading_coeff-mul
+  pub from mathlib.Algebra.Polynomial.Derivative.Polynomial use derivative-C-mul, derivative·
+  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use eval, eval-C-mul, eval-int_cast, eval-mul, eval-one
+  pub from mathlib.LinearAlgebra.Lagrange.Polynomial use eq_of_degree-sub-lt_of_eval_index_eq
+  pub mod Chebyshev where
+    pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Chebyshev.Basic.Polynomial.Chebyshev use T-Complex-cos, T-Complex-cosh, U-Complex-cos
+    pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Chebyshev.RootsExtrema.Polynomial.Chebyshev use roots-T-Real-Nodup
+    pub from mathlib.RingTheory.Polynomial.Chebyshev.Polynomial.Chebyshev use T, T-derivative-eq-U, T-ne-zero, U, degree-T
+  pub mod Monic where
+    pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial.Monic use leading_coeff
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use cos-Nat-mul-pi, sin-add-pi-div-two
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Complex.Real use cos-eq-zero_iff
+
+-- body
+unfoldable pub angle : ℕ → ℕ → ℝ
+angle J i = (# 2 * ℕ↑ i + 𝟙) * π / (# 2 * ℕ↑ J)
+
+unfoldable pub node : ℕ → ℕ → ℂ
+node J i = ↑ℂ (Real.cos (angle J i))
+
+-- The weight of a sample.
+unfoldable pub weight : ℕ → ℕ → ℝ
+weight J i = (- 𝟙) ^ₙ i * Real.sin (angle J i)
+
+-- The Chebyshev polynomial T_J at a complex point.
+unfoldable pub cheb : ℕ → ℂ → ℂ
+cheb J x = Polynomial.eval x (Polynomial.Chebyshev.T ℂ (↑ℤ J))
+
+half_sum : (c u v : ℂ) → # 2 * c ≡ u + v → c ≡ (u + v) / # 2
+half_sum c u v h = field_simp (in_field ℂ ⨾ h) (reify terms) found tt
+
+-- On the ellipse: T_J((ζ + 1/ζ)/2) = (ζ^J + ζ^(-J))/2.
+pub on_ellipse : (J : ℕ) (ζ : ℂ) → ζ ≢ 𝟘
+    → cheb J ((ζ + ζ ⁻¹) / # 2) ≡ (ζ ^ₙ J + (ζ ⁻¹) ^ₙ J) / # 2
+unfolding cheb
+on_ellipse J ζ hζ =
+    let w = Complex.log ζ in
+    let e : Complex.exp w ≡ ζ = Complex.exp-log hζ in
+    let e' : Complex.exp (- w) ≡ ζ ⁻¹ = Complex.exp-neg w ∙ ap (λ (x : ℂ). x ⁻¹) e in
+    let c : Complex.cosh w ≡ (ζ + ζ ⁻¹) / # 2 =
+          half_sum _ _ _ (Complex.two-cosh w ∙ ap₂ (λ (u v : ℂ). u + v) e e') in
+    let p : Complex.exp (ℕ↑ J * w) ≡ ζ ^ₙ J = Complex.exp-Nat-mul w J ∙ ap (λ (x : ℂ). x ^ₙ J) e in
+    let q : Complex.exp (- (ℕ↑ J * w)) ≡ (ζ ⁻¹) ^ₙ J =
+          ap Complex.exp (by_ring (reify terms) tt) ∙ Complex.exp-Nat-mul (- w) J ∙ ap (λ (x : ℂ). x ^ₙ J) e' in
+    rw (← c)
+      (Polynomial.Chebyshev.T-Complex-cosh w (↑ℤ J)
+        ∙ ap (λ (n : ℂ). Complex.cosh (n * w)) (Int.cast-nat_cast J)
+        ∙ half_sum _ _ _ (Complex.two-cosh (ℕ↑ J * w) ∙ ap₂ (λ (u v : ℂ). u + v) p q))
+
+shuffle : (n l t s j : ℂ) → n * (l * (t * s / j)) ≡ t * (l * n * s) / j
+shuffle n l t s j = by_field (reify terms) tt
+
+regroup : (l n v : ℂ) → l * n * v ≡ n * (l * v)
+regroup l n v = by_ring (reify terms) tt
+
+mod _ (J : ℕ) (hJ : 0 < J) where
+  J_pos : 𝟘ℝ < ℕ↑ J
+  J_pos = Nat.cast-pos.1 hJ
+
+  J_angle : (i : ℕ) → ℕ↑ J * angle J i ≡ (# 2 * ℕ↑ i + 𝟙) * π / # 2
+  unfolding angle
+  J_angle i =
+      let ne : ℕ↑ {R = ℝ} J ≢ 𝟘 = ne_of_gt J_pos in
+      field_simp (in_field ℝ ⨾ ne) (reify terms) found tt
+
+  -- Each sample point is a zero of T_J.
+  pub zero_at_node : (i : ℕ) → cheb J (node J i) ≡ 𝟘
+  unfolding cheb node
+  zero_at_node i =
+      let z : Real.cos (ℕ↑ J * angle J i) ≡ 𝟘 =
+            Real.cos-eq-zero_iff.1 ∣ (↑ℤ i, rw (Int.cast-nat_cast {R = ℝ} i) (J_angle i)) ∣₁ in
+      rw (Complex.of_real-cos (angle J i))
+        (Polynomial.Chebyshev.T-Complex-cos (↑ℂ (angle J i)) (↑ℤ J)
+          ∙ ap (λ (n : ℂ). Complex.cos (n * ↑ℂ (angle J i))) (Int.cast-nat_cast J ∙ sym (Complex.of_real-nat_cast J))
+          ∙ ap Complex.cos (sym (Complex.of_real-mul (ℕ↑ J) (angle J i)))
+          ∙ sym (Complex.of_real-cos (ℕ↑ J * angle J i))
+          ∙ ap (λ (x : ℝ). ↑ℂ x) z ∙ Complex.of_real-zero)
+
+  different : InjOn (node J) ⟦ Finset.range J ⟧
+  unfolding node angle mathlib.Data.Finset.Range.Finset.range
+  different =
+      InjOn.fold λ i hi j hj e.
+        InjOn.unfold (Finset.Nodup-map_iff_InjOn.0 (Polynomial.Chebyshev.roots-T-Real-Nodup J)) i hi j hj
+          (Complex.of_real_inj.0 e)
+
+  chebyshev : ℂ [X]
+  chebyshev = Polynomial.Chebyshev.T ℂ (↑ℤ J)
+
+  lead : ℂ
+  lead = Polynomial.leading_coeff chebyshev
+
+  lead_ne : lead ≢ 𝟘
+  unfolding lead chebyshev
+  lead_ne = Polynomial.leading_coeff-ne-zero.1 (Polynomial.Chebyshev.T-ne-zero ℂ (↑ℤ J))
+
+  -- T_J is a multiple of the product of the factors x - x_i.
+  product_form : chebyshev ≡ 𝐂 lead * Lagrange.nodal (Finset.range J) (node J)
+  unfolding chebyshev cheb lead
+  product_form =
+      let N = Lagrange.nodal (Finset.range J) (node J) in
+      let dT : Polynomial.degree (Polynomial.Chebyshev.T ℂ (↑ℤ J)) ≡ ℕ↑ (♯ (Finset.range J)) =
+            Polynomial.Chebyshev.degree-T ℂ (↑ℤ J) ∙ ap ℕ↑ (Int.nat_abs-nat_cast J ∙ sym (Finset.card-range J)) in
+      let dN : Polynomial.degree (𝐂 lead * N) ≡ ℕ↑ (♯ (Finset.range J)) =
+            Polynomial.degree-C-mul lead_ne ∙ Lagrange.degree-nodal in
+      let cN : Polynomial.leading_coeff (𝐂 lead * N) ≡ lead =
+            Polynomial.leading_coeff-mul (𝐂 lead) N
+              ∙ ap₂ (λ (u v : ℂ). u * v) (Polynomial.leading_coeff-C lead) (Polynomial.Monic.leading_coeff Lagrange.nodal-Monic)
+              ∙ mul-one lead in
+      Polynomial.eq_of_degree-sub-lt_of_eval_index_eq (Finset.range J) different
+        (rw (← dT) (Polynomial.degree-sub-lt_left (dT ∙ sym dN) (Polynomial.Chebyshev.T-ne-zero ℂ (↑ℤ J)) (sym cN)))
+        λ i hi. zero_at_node i
+          ∙ sym (Polynomial.eval-C-mul ∙ ap (λ (u : ℂ). lead * u) (Lagrange.eval-nodal_at_node hi) ∙ mul-zero lead)
+
+  -- The value of the derivative of T_J at a sample point.
+  slope : (i : ℕ) → Polynomial.eval (node J i) (Polynomial.derivative· chebyshev) * ↑ℂ (Real.sin (angle J i))
+      ≡ ℕ↑ J * (- 𝟙) ^ₙ i
+  unfolding chebyshev node
+  slope i =
+      let θ = angle J i in
+      let x = ↑ℂ (Real.cos θ) in
+      let U = Polynomial.Chebyshev.U ℂ (↑ℤ J - 𝟙) in
+      let n : ℤ↑ {R = ℂ} (↑ℤ J - 𝟙) + 𝟙 ≡ ↑ℂ (ℕ↑ J) =
+            ap (λ (v : ℂ). v + 𝟙) (Int.cast-sub (↑ℤ J) 𝟙 ∙ ap₂ (λ (v w : ℂ). v - w) (Int.cast-nat_cast J) Int.cast-one)
+              ∙ sub-add_cancel (ℕ↑ J) 𝟙 ∙ sym (Complex.of_real-nat_cast J) in
+      let turn : (# 2 * ℕ↑ i + 𝟙) * π / # 2 ≡ ℕ↑ i * π + π / # 2 = by_field (reify terms) tt in
+      let s : Real.sin (ℕ↑ J * θ) ≡ (- 𝟙) ^ₙ i =
+            ap Real.sin (J_angle i ∙ turn) ∙ Real.sin-add-pi-div-two (ℕ↑ i * π) ∙ Real.cos-Nat-mul-pi i in
+      let sign : ↑ℂ ((- 𝟙) ^ₙ i) ≡ (- 𝟙) ^ₙ i = marked (simp push_cast refl) in
+      let u : Polynomial.eval x U * ↑ℂ (Real.sin θ) ≡ (- 𝟙) ^ₙ i =
+            rw (Complex.of_real-cos θ, Complex.of_real-sin θ) (Polynomial.Chebyshev.U-Complex-cos (↑ℂ θ) (↑ℤ J - 𝟙))
+              ∙ ap (λ (v : ℂ). Complex.sin (v * ↑ℂ θ)) n
+              ∙ ap Complex.sin (sym (Complex.of_real-mul (ℕ↑ J) θ))
+              ∙ sym (Complex.of_real-sin (ℕ↑ J * θ))
+              ∙ ap (λ (v : ℝ). ↑ℂ v) s ∙ sign in
+      let d : Polynomial.eval x (Polynomial.derivative· (Polynomial.Chebyshev.T ℂ (↑ℤ J))) ≡ ℕ↑ J * Polynomial.eval x U =
+            rw (Polynomial.Chebyshev.T-derivative-eq-U {R = ℂ} (↑ℤ J))
+              (Polynomial.eval-mul ∙ ap (λ (v : ℂ). v * Polynomial.eval x U) (Polynomial.eval-int_cast ∙ Int.cast-nat_cast J)) in
+      ap (λ (v : ℂ). v * ↑ℂ (Real.sin θ)) d ∙ mul_assoc _ _ _ ∙ ap (λ (v : ℂ). ℕ↑ J * v) u
+
+  J_ne : ℕ↑ {R = ℂ} J ≢ 𝟘
+  J_ne z = ne_of_gt J_pos (Complex.of_real_inj.0 (Complex.of_real-nat_cast J ∙ z ∙ sym Complex.of_real-zero))
+
+  nodal : (i : ℕ) → i ∈ Finset.range J
+      → Lagrange.nodal_weight (Finset.range J) (node J) i ≡ lead * (↑ℂ (weight J i) / ℕ↑ J)
+  unfolding weight
+  nodal i hi =
+      let N' = Polynomial.eval (node J i) (Polynomial.derivative· (Lagrange.nodal (Finset.range J) (node J))) in
+      let S = ↑ℂ (Real.sin (angle J i)) in
+      let t : ℂ = (- 𝟙) ^ₙ i in
+      let d : Polynomial.eval (node J i) (Polynomial.derivative· chebyshev) ≡ lead * N' =
+            ap (λ (p : ℂ [X]). Polynomial.eval (node J i) (Polynomial.derivative· p)) product_form
+              ∙ ap (Polynomial.eval (node J i)) (Polynomial.derivative-C-mul lead _) ∙ Polynomial.eval-C-mul in
+      let e : lead * N' * S ≡ ℕ↑ J * t = ap (λ (v : ℂ). v * S) (sym d) ∙ slope i in
+      let sq : t * t ≡ 𝟙 = or_elim (neg-one-pow-eq-or ℂ i)
+            (λ h. rw h (by_ring (reify terms) tt)) λ h. rw h (by_ring (reify terms) tt) in
+      let w : ↑ℂ ((- 𝟙) ^ₙ i * Real.sin (angle J i)) ≡ t * S = marked (simp push_cast refl) in
+      let one : N' * (lead * (t * S / ℕ↑ J)) ≡ 𝟙 =
+            shuffle N' lead t S (ℕ↑ J)
+              ∙ ap (λ (v : ℂ). t * v / ℕ↑ J) e
+              ∙ field_simp (in_field ℂ ⨾ J_ne ⨾ sq) (reify terms) found tt in
+      Lagrange.nodal_weight-eq-eval-derivative-nodal hi ∙ inv-eq_of_mul-eq-one_right one
+        ∙ ap (λ (v : ℂ). lead * (v / ℕ↑ J)) (sym w)
+
+  -- The partial fractions of 1 / T_J.
+  pub partial : (x : ℂ) → ((i : ℕ) → i < J → x ≢ node J i)
+      → cheb J x * ∑∈ (Finset.range J) (λ i. ↑ℂ (weight J i) / ℕ↑ J * (x - node J i) ⁻¹) ≡ 𝟙
+  unfolding cheb chebyshev
+  partial x hx =
+      let s = Finset.range J in
+      let N = Lagrange.nodal s (node J) in
+      let f : ℕ → ℂ = λ i. ↑ℂ (weight J i) / ℕ↑ J * (x - node J i) ⁻¹ in
+      let one : 𝟙 ≡ Polynomial.eval x N * ∑∈ s (λ i. Lagrange.nodal_weight s (node J) i * (x - node J i) ⁻¹ * 𝟙) =
+            sym Polynomial.eval-one
+              ∙ ap (Polynomial.eval x) (sym (Lagrange.interpolate-one different (Finset.Nonempty.range_iff.1 (Nat.pos_iff_ne-zero.0 hJ))))
+              ∙ Lagrange.eval-interpolate-not_at_node 𝟙 (λ i hi. hx i (Finset.mem-range.0 hi)) in
+      let c : Polynomial.eval x (Polynomial.Chebyshev.T ℂ (↑ℤ J)) ≡ lead * Polynomial.eval x N =
+            ap (Polynomial.eval x) product_form ∙ Polynomial.eval-C-mul in
+      ap (λ (v : ℂ). v * ∑∈ s f) c ∙ regroup lead (Polynomial.eval x N) (∑∈ s f)
+        ∙ ap (λ (v : ℂ). Polynomial.eval x N * v)
+            (Finset.mul-sum s f lead ∙ Finset.sum_congr refl λ i hi. rw (nodal i hi) (by_ring (reify terms) tt))
+        ∙ sym one

@@ -9,7 +9,9 @@
 //!
 //! - **Karney (2013) order-6 geodesics** ([`geodesic`]): `<= 15 nanometers` max error globally
 //!   across oblate, spherical (`f == 0`), and prolate ellipsoids with `|f| <= 0.01`, including
-//!   poles, equator, short legs, and near-antipodal `Astroid` conjugate points.
+//!   poles, equator, short legs, and near-antipodal `Astroid` conjugate points. For `0 < f <= 1/290`,
+//!   WGS84 included, the geodesic between two points needs no iteration. Neither do crossings of
+//!   two WGS84 geodesics and distances from geodesics and rhumb lines ([`geometry`]).
 //! - **Karney (2024) order-6 rhumb lines** ([`rhumb`]): `<= 25 nanometers` max error across
 //!   WGS84 and arbitrary ellipsoids (`|f| <= 0.01`).
 //! - **Multi-ISA SIMD** ([`simd`]): runtime-dispatched `AVX-512` (8-lane), `AVX2+FMA` (4-lane),
@@ -102,7 +104,7 @@ extern crate alloc;
 extern crate std;
 
 /// Binary ABI version shared between `dromic` (Python) and `dromic-rs` (PyO3).
-pub const ABI_VERSION: u32 = 5;
+pub const ABI_VERSION: u32 = 6;
 
 pub mod constants;
 pub mod ellipsoid;
@@ -122,6 +124,7 @@ pub mod simd;
 #[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
 pub mod spatial;
 pub mod table;
+mod with_slopes;
 
 pub use crate::ellipsoid::{
     CLARKE1866, Ellipsoid, EllipsoidParams, FAI_SPHERE, GRS80, MARS, MOON, NAD83, WGS84,

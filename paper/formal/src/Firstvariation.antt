@@ -1,0 +1,151 @@
+-- The first variation of the length of a geodesic on an ellipsoid of revolution whose end points move, for all e² < 1. Lengths are in units of the equatorial radius.
+from crossings.Arcintegral use d_length
+from crossings.Arcrate use circle_one, rec_inv, width_sq
+unfoldable from crossings.Arcrate use north_at, sine_at, width
+from crossings.Geodesicpair use χ
+from crossings.Sizes use abs_prod
+from crossings.Spherevariation use Reaches, arc_rate, rate_latitude
+from crossings.Under use congr_open
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Order.Ring.Abs use abs-mul-abs_self
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use ∫⟨◌⋯◌⟩
+from mathlib.Order.Defs.LinearOrder use lt-min, min-le_left, min-le_right
+from mathlib.Prelude.Base use -◌, ap, min, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌⁻¹, ◌∙◌, ◌≡◌, ◌≤◌, ⟨◌⟩, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use mul
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv.Real use HasDerivAt-cos, HasDerivAt-sin
+
+-- body
+-- The length of the geodesic that starts at the reduced latitude β with the azimuth α and has the arc χ on the auxiliary sphere: ∫ w dτ.
+unfoldable pub length_of : (e2 β α χ : ℝ) → ℝ
+length_of e2 β α χ = ∫⟨ 𝟘 ⋯ χ ⟩ λ τ. width e2 (sine_at (Real.sin β) (Real.cos β * Real.cos α) τ)
+
+-- The difference of the longitudes of its end points on the sphere minus that on the ellipsoid: sin α₀ ∫ e² / (1 + w) dτ.
+unfoldable pub lag_of : (e2 β α χ : ℝ) → ℝ
+lag_of e2 β α χ = Real.cos β * Real.sin α * ∫⟨ 𝟘 ⋯ χ ⟩ λ τ. e2 * (𝟙 + width e2 (sine_at (Real.sin β) (Real.cos β * Real.cos α) τ)) ⁻¹
+
+-- e² cos² β / (1 + w) = 1 - w
+pub less : {e2 m : ℝ} → 𝟘 < m → m ≤ 𝟙 → m ≤ 𝟙 - e2 → (y : ℝ) → e2 * (Real.cos y * Real.cos y) * (𝟙 + width e2 (Real.sin y)) ⁻¹ ≡ 𝟙 - width e2 (Real.sin y)
+less {e2} {m} m0 m1 m2 y =
+    let S = Real.sin y in let C = Real.cos y in let W = width e2 S in let R = (𝟙 + W) ⁻¹ in
+    let c : S * S + C * C ≡ 𝟙 = circle_one y in
+    let q : S * S ≤ 𝟙 = by_real （ c ， (let j : 𝟘 ≤ C * C = by_real tt (reify reals) tt in j) ） (reify reals) tt in
+    by_real （ ap (λ (x : ℝ). x * (e2 * R)) c ， ap (λ (x : ℝ). x * R) (width_sq m0 m1 m2 q) ， ap (λ (x : ℝ). x * (𝟙 - W)) (rec_inv m0 m1 m2 q) ） (reify reals) tt
+
+mod _ {e2 : ℝ} (he : e2 < 𝟙) (β₁ α₁ χ β₂ α₂ ω β₁' α₁' χ' : ℝ → ℝ) {t₀ δ K b o V : ℝ} (δ0 : 𝟘 < δ) (K0 : 𝟘 ≤ K)
+    (dβ₁ : (t : ℝ) → ∣ t - t₀ ∣ < δ → HasDerivAt β₁ (β₁' t) t) (dα₁ : (t : ℝ) → ∣ t - t₀ ∣ < δ → HasDerivAt α₁ (α₁' t) t) (dχ : (t : ℝ) → ∣ t - t₀ ∣ < δ → HasDerivAt χ (χ' t) t)
+    (small : (t : ℝ) → ∣ t - t₀ ∣ < δ → (∣ β₁' t ∣ ≤ K × ∣ α₁' t ∣ ≤ K) × (∣ χ' t ∣ ≤ K × ∣ χ t ∣ ≤ K))
+    (r : (t : ℝ) → ∣ t - t₀ ∣ < δ → Reaches (β₁ t) (α₁ t) (χ t) (β₂ t) (α₂ t) (ω t)) (off : Real.cos (β₂ t₀) ≢ 𝟘)
+    (dβ₂ : HasDerivAt β₂ b t₀) (dω : HasDerivAt ω o t₀) (dΛ : HasDerivAt (λ (t : ℝ). ω t - lag_of e2 (β₁ t) (α₁ t) (χ t)) V t₀) where
+  abbrev m : ℝ
+  m = min 𝟙 (𝟙 - e2)
+
+  m0 : 𝟘 < m
+  m0 = lt-min (by_real tt (reify reals) tt) (by_real he (reify reals) tt)
+
+  m1 : m ≤ 𝟙
+  m1 = min-le_left 𝟙 (𝟙 - e2)
+
+  m2 : m ≤ 𝟙 - e2
+  m2 = min-le_right 𝟙 (𝟙 - e2)
+
+  here : ∣ t₀ - t₀ ∣ < δ
+  here = by_real δ0 (reify reals) tt
+
+  abbrev s : ℝ → ℝ
+  s t = Real.sin (β₁ t)
+
+  abbrev h : ℝ → ℝ
+  h t = Real.cos (β₁ t) * Real.cos (α₁ t)
+
+  abbrev g : ℝ → ℝ
+  g t = Real.cos (β₁ t) * Real.sin (α₁ t)
+
+  abbrev s' : ℝ → ℝ
+  s' t = Real.cos (β₁ t) * β₁' t
+
+  abbrev h' : ℝ → ℝ
+  h' t = - Real.sin (β₁ t) * β₁' t * Real.cos (α₁ t) + Real.cos (β₁ t) * (- Real.sin (α₁ t) * α₁' t)
+
+  abbrev g' : ℝ → ℝ
+  g' t = - Real.sin (β₁ t) * β₁' t * Real.sin (α₁ t) + Real.cos (β₁ t) * (Real.cos (α₁ t) * α₁' t)
+
+  unit : (t : ℝ) → ∣ t - t₀ ∣ < δ → s t * s t + h t * h t + g t * g t ≡ 𝟙
+  unit t n = by_real （ ap (λ (x : ℝ). x * (Real.cos (β₁ t) * Real.cos (β₁ t))) (circle_one (α₁ t)) ， circle_one (β₁ t) ） (reify reals) tt
+
+  flat : s t₀ * s' t₀ + h t₀ * h' t₀ + g t₀ * g' t₀ ≡ 𝟘
+  flat = by_real (ap (λ (x : ℝ). x * (Real.sin (β₁ t₀) * Real.cos (β₁ t₀) * β₁' t₀)) (circle_one (α₁ t₀))) (reify reals) tt
+
+  d_sin : {f : ℝ → ℝ} {f' t : ℝ} → HasDerivAt f f' t → HasDerivAt (λ (x : ℝ). Real.sin (f x)) (Real.cos (f t) * f') t
+  d_sin {f} {f'} {t} d = HasDerivAt.comp t {h₂ = Real.sin} (Real.HasDerivAt-sin (f t)) d
+
+  d_cos : {f : ℝ → ℝ} {f' t : ℝ} → HasDerivAt f f' t → HasDerivAt (λ (x : ℝ). Real.cos (f x)) (- Real.sin (f t) * f') t
+  d_cos {f} {f'} {t} d = HasDerivAt.comp t {h₂ = Real.cos} (Real.HasDerivAt-cos (f t)) d
+
+  ds : (t : ℝ) → ∣ t - t₀ ∣ < δ → HasDerivAt s (s' t) t
+  ds t n = d_sin (dβ₁ t n)
+
+  dh : (t : ℝ) → ∣ t - t₀ ∣ < δ → HasDerivAt h (h' t) t
+  dh t n = HasDerivAt.mul (d_cos (dβ₁ t n)) (d_cos (dα₁ t n))
+
+  dg : (t : ℝ) → ∣ t - t₀ ∣ < δ → HasDerivAt g (g' t) t
+  dg t n = HasDerivAt.mul (d_cos (dβ₁ t n)) (d_sin (dα₁ t n))
+
+  one : (z : ℝ) → z * z ≤ 𝟙 → ∣ z ∣ ≤ 𝟙
+  one z l = by_real （ abs-mul-abs_self z ， l ， (let j : 𝟘 ≤ (∣ z ∣ - 𝟙) * (∣ z ∣ - 𝟙) = by_real tt (reify reals) tt in j) ） (reify reals) tt
+
+  cos_one : (y : ℝ) → ∣ Real.cos y ∣ ≤ 𝟙
+  cos_one y = one _ (by_real （ circle_one y ， (let j : 𝟘 ≤ Real.sin y * Real.sin y = by_real tt (reify reals) tt in j) ） (reify reals) tt)
+
+  sin_one : (y : ℝ) → ∣ Real.sin y ∣ ≤ 𝟙
+  sin_one y = one _ (by_real （ circle_one y ， (let j : 𝟘 ≤ Real.cos y * Real.cos y = by_real tt (reify reals) tt in j) ） (reify reals) tt)
+
+  minus_one : (y : ℝ) → ∣ - Real.sin y ∣ ≤ 𝟙
+  minus_one y = by_real (sin_one y) (reify reals) tt
+
+  bounds : (t : ℝ) → ∣ t - t₀ ∣ < δ → (∣ s' t ∣ ≤ K + K × ∣ h' t ∣ ≤ K + K) × (∣ g' t ∣ ≤ K + K × (∣ χ' t ∣ ≤ K + K × ∣ χ t ∣ ≤ K + K))
+  bounds t n =
+      let k = small t n in
+      let sb = abs_prod (- Real.sin (β₁ t)) (β₁' t) _ _ (minus_one _) k.0.0 in
+      ((by_real （ abs_prod (Real.cos (β₁ t)) (β₁' t) _ _ (cos_one _) k.0.0 ， K0 ） (reify reals) tt,
+        by_real （ abs_prod (- Real.sin (β₁ t) * β₁' t) (Real.cos (α₁ t)) _ _ sb (cos_one _) ， abs_prod (Real.cos (β₁ t)) (- Real.sin (α₁ t) * α₁' t) _ _ (cos_one _) (abs_prod (- Real.sin (α₁ t)) (α₁' t) _ _ (minus_one _) k.0.1) ） (reify reals) tt),
+       (by_real （ abs_prod (- Real.sin (β₁ t) * β₁' t) (Real.sin (α₁ t)) _ _ sb (sin_one _) ， abs_prod (Real.cos (β₁ t)) (Real.cos (α₁ t) * α₁' t) _ _ (cos_one _) (abs_prod (Real.cos (α₁ t)) (α₁' t) _ _ (cos_one _) k.0.1) ） (reify reals) tt,
+        (by_real （ k.1.0 ， K0 ） (reify reals) tt, by_real （ k.1.1 ， K0 ） (reify reals) tt)))
+
+  d_lag : HasDerivAt (λ (t : ℝ). lag_of e2 (β₁ t) (α₁ t) (χ t)) (o - V) t₀
+  d_lag =
+      congr_open {p = t₀ - δ} {q = t₀ + δ} (by_real δ0 (reify reals) tt) (by_real δ0 (reify reals) tt) (HasDerivAt.sub dω dΛ)
+        (λ z a c. let L = lag_of e2 (β₁ z) (α₁ z) (χ z) in let q : L ≡ ω z - (ω z - L) = by_real tt (reify reals) tt in q)
+
+  -- dL = w₂ cos α₂ dβ₂ - w₁ cos α₁ dβ₁ + cos β₁ sin α₁ dλ
+  pub first_variation : HasDerivAt (λ (t : ℝ). length_of e2 (β₁ t) (α₁ t) (χ t))
+      (width e2 (Real.sin (β₂ t₀)) * Real.cos (α₂ t₀) * b - width e2 (Real.sin (β₁ t₀)) * Real.cos (α₁ t₀) * β₁' t₀ + Real.cos (β₁ t₀) * Real.sin (α₁ t₀) * V) t₀
+  unfolding length_of
+  first_variation =
+      let H = r t₀ here in
+      let X = sine_at (s t₀) (h t₀) (χ t₀) in let Y = north_at (s t₀) (h t₀) (χ t₀) in
+      let C = Real.cos (β₂ t₀) in let ca = Real.cos (α₂ t₀) in let c = Real.cos (β₁ t₀) in let k = Real.cos (α₁ t₀) in let q = β₁' t₀ in let G = c * Real.sin (α₁ t₀) in
+      let eX : Real.sin (β₂ t₀) ≡ X = unfold sine_at in H.latitude in
+      let eY : C * ca ≡ Y = unfold north_at in H.north in
+      let R : ℝ → ℝ = λ y. (𝟙 + width e2 y) ⁻¹ in
+      let e₁ : C * b ≡ sine_at (s' t₀) (h' t₀) (χ t₀) + χ' t₀ * Y = unfold sine_at in unfold north_at in
+            rate_latitude β₁ α₁ χ β₂ α₂ ω δ0 r off (dβ₁ t₀ here) (dα₁ t₀ here) (dχ t₀ here) dβ₂ dω ∙ by_real tt (reify reals) tt in
+      let a = arc_rate β₁ α₁ χ β₂ α₂ ω δ0 r off (dβ₁ t₀ here) (dα₁ t₀ here) (dχ t₀ here) dβ₂ dω in
+      let raw = d_length m0 m1 m2 s h g χ s' h' g' χ' t₀ δ (K + K) δ0 unit ds dh dg dχ (by_real K0 (reify reals) tt) bounds flat {V = o - V} {x₁ = C * b} (unfold lag_of in d_lag) e₁ in
+      let u₁ : e2 * (Y * (C * b) * R X) ≡ (𝟙 - width e2 (Real.sin (β₂ t₀))) * (ca * b) =
+            by_real （ ap (λ (x : ℝ). e2 * (x * (C * b) * R X)) eY ， ap (λ (x : ℝ). e2 * (C * ca * (C * b) * R x)) eX ， ap (λ (x : ℝ). x * (ca * b)) (less m0 m1 m2 (β₂ t₀)) ） (reify reals) tt in
+      let u₂ : e2 * (h t₀ * s' t₀ * R (s t₀)) ≡ (𝟙 - width e2 (Real.sin (β₁ t₀))) * (k * q) =
+            by_real (ap (λ (x : ℝ). x * (k * q)) (less m0 m1 m2 (β₁ t₀))) (reify reals) tt in
+      HasDerivAt.congr_deriv raw (by_real （ a ， u₁ ， u₂ ） (reify reals) tt)

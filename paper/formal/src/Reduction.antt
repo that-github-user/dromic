@@ -1,0 +1,331 @@
+-- The integrand r(z) = e² / (1 + √(1 - e² z)) of the difference between the spherical longitude and the longitude on the ellipsoid, with four derivatives.
+-- The flattening f lies between 0 and 1/290, e² = f (2 - f), and ε = e² / 2.
+from crossings.Chord use root_le
+from crossings.Derivatives use Weight
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Defs use mul-inv_cancel₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use inv-pos, mul_nonneg
+from mathlib.Algebra.Order.GroupWithZero.Defs use le_of_mul-le-mul_left
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use const as HasDerivAt-const
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_lt, le_trans, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌⁻¹, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, field_simp, found, in_field, terms, ◌✕◌, ◌⨾◌
+from mathlib.Topology.Defs.Filter use ContinuousAt
+mod ContinuousAt where
+  pub from mathlib.Topology.Algebra.Monoid.Defs.ContinuousAt use add, mul
+  pub from mathlib.Topology.Continuous.ContinuousAt use const
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add, const-add, const-sub, sub-const
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, continuous_at, id
+  pub from mathlib.Analysis.Calculus.Deriv.Inv.HasDerivAt use inv
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, div-const, mul
+  pub from mathlib.Analysis.SpecialFunctions.Sqrt.HasDerivAt use sqrt
+mod Real where
+  pub from mathlib.Analysis.Real.Sqrt.Real use mul_self_sqrt, sqrt-pos
+
+-- body
+abbrev pub ecc : ℝ → ℝ
+ecc f = f * (# 2 - f)
+
+abbrev pub eps : ℝ → ℝ
+eps f = f * (# 2 - f) / # 2
+
+-- A bound for the difference between r and ε on [0, 1] and for the four derivatives of r.
+abbrev pub tiny : ℝ → ℝ
+tiny f = # 7 / # 4000 * (f * (# 2 - f) / # 2)
+
+unfoldable pub root : ℝ → ℝ → ℝ
+root a z = √ (𝟙 - a * z)
+
+unfoldable pub red : ℝ → ℝ → ℝ
+red a z = a * (𝟙 + root a z) ⁻¹
+
+abbrev pub red1 : ℝ → ℝ → ℝ
+red1 a z = red a z * red a z * (root a z) ⁻¹ / # 2
+
+abbrev pub red2 : ℝ → ℝ → ℝ
+red2 a z = let r = red a z in let v = (root a z) ⁻¹ in r * r * (v * v) * (r / # 2 + a * v / # 4)
+
+abbrev pub red3 : ℝ → ℝ → ℝ
+red3 a z = let r = red a z in let v = (root a z) ⁻¹ in r * r * (v * v * v) * (# 3 / # 4 * (r * r) + # 3 / # 4 * (a * r * v) + # 3 / # 8 * (a * a * (v * v)))
+
+abbrev pub red4 : ℝ → ℝ → ℝ
+red4 a z = let r = red a z in let v = (root a z) ⁻¹ in
+    r * r * (v * v * v * v) * (# 3 / # 2 * (r * r * r) + # 9 / # 4 * (a * (r * r) * v) + # 15 / # 8 * (a * a * r * (v * v)) + # 15 / # 16 * (a * a * a * (v * v * v)))
+
+mod _ {a : ℝ} (a0 : 𝟘 ≤ a) (a1 : a < 𝟙) where
+  mod _ {z : ℝ} (z1 : z ≤ 𝟙) where
+    under_pos : 𝟘 < 𝟙 - a * z
+    under_pos = by_real （ a1 ， a0 ✕ (let j : 𝟘 ≤ 𝟙 - z = by_real z1 (reify reals) tt in j) ） (reify reals) tt
+
+    pub root_pos : 𝟘 < root a z
+    unfolding root
+    root_pos = Real.sqrt-pos.1 under_pos
+
+    pub root_sq : root a z * root a z ≡ 𝟙 - a * z
+    unfolding root
+    root_sq = Real.mul_self_sqrt (le_of_lt under_pos)
+
+    vis : root a z * (root a z) ⁻¹ ≡ 𝟙
+    vis = mul-inv_cancel₀ (ne_of_gt root_pos)
+
+    pub d_root : HasDerivAt (root a) (- (a * (root a z) ⁻¹ / # 2)) z
+    unfolding root
+    d_root =
+        let w = √ (𝟙 - a * z) in let w0 : 𝟘 < w = root_pos in let wn : w ≢ 𝟘 = ne_of_gt w0 in
+        HasDerivAt.congr_deriv (HasDerivAt.sqrt (HasDerivAt.const-sub 𝟙 (HasDerivAt.const-mul a (HasDerivAt.id z))) (ne_of_gt under_pos))
+          (let q : - (a * 𝟙) / (# 2 * w) ≡ - (a * w ⁻¹ / # 2) = field_simp (in_field ℝ ⨾ wn) (reify terms) found tt in q)
+
+    pub d_inv : HasDerivAt (λ (y : ℝ). (root a y) ⁻¹) (a * ((root a z) ⁻¹ * (root a z) ⁻¹ * (root a z) ⁻¹) / # 2) z
+    d_inv =
+        let w = root a z in let wn : w ≢ 𝟘 = ne_of_gt root_pos in
+        HasDerivAt.congr_deriv (HasDerivAt.inv d_root wn)
+          (let q : - - (a * w ⁻¹ / # 2) / w ^ₙ 2 ≡ a * (w ⁻¹ * w ⁻¹ * w ⁻¹) / # 2 = field_simp (in_field ℝ ⨾ wn) (reify terms) found tt in q)
+
+    pub d_red : HasDerivAt (red a) (red1 a z) z
+    unfolding red
+    d_red =
+        let w = root a z in let wn : w ≢ 𝟘 = ne_of_gt root_pos in let sn : 𝟙 + w ≢ 𝟘 = ne_of_gt (by_real root_pos (reify reals) tt) in
+        HasDerivAt.congr_deriv (HasDerivAt.const-mul a (HasDerivAt.inv (HasDerivAt.const-add 𝟙 d_root) sn))
+          (let q : a * (- - (a * w ⁻¹ / # 2) / (𝟙 + w) ^ₙ 2) ≡ a * (𝟙 + w) ⁻¹ * (a * (𝟙 + w) ⁻¹) * w ⁻¹ / # 2 = field_simp (in_field ℝ ⨾ wn ⨾ sn) (reify terms) found tt in q)
+
+    pub d_red1 : HasDerivAt (red1 a) (red2 a z) z
+    d_red1 = HasDerivAt.congr_deriv (HasDerivAt.div-const (HasDerivAt.mul (HasDerivAt.mul d_red d_red) d_inv) (# 2)) (by_real tt (reify reals) tt)
+
+    pub d_red2 : HasDerivAt (red2 a) (red3 a z) z
+    d_red2 = HasDerivAt.congr_deriv
+        (HasDerivAt.mul (HasDerivAt.mul (HasDerivAt.mul d_red d_red) (HasDerivAt.mul d_inv d_inv))
+          (HasDerivAt.add (HasDerivAt.div-const d_red (# 2)) (HasDerivAt.div-const (HasDerivAt.const-mul a d_inv) (# 4))))
+        (by_real tt (reify reals) tt)
+
+    pub d_red3 : HasDerivAt (red3 a) (red4 a z) z
+    d_red3 = HasDerivAt.congr_deriv
+        (HasDerivAt.mul (HasDerivAt.mul (HasDerivAt.mul d_red d_red) (HasDerivAt.mul (HasDerivAt.mul d_inv d_inv) d_inv))
+          (HasDerivAt.add (HasDerivAt.add (HasDerivAt.const-mul (# 3 / # 4) (HasDerivAt.mul d_red d_red)) (HasDerivAt.const-mul (# 3 / # 4) (HasDerivAt.mul (HasDerivAt.const-mul a d_red) d_inv)))
+            (HasDerivAt.const-mul (# 3 / # 8) (HasDerivAt.const-mul (a * a) (HasDerivAt.mul d_inv d_inv)))))
+        (by_real tt (reify reals) tt)
+
+    pub c_red4 : ContinuousAt (red4 a) z
+    c_red4 =
+        let r = HasDerivAt.continuous_at d_red in let v = HasDerivAt.continuous_at d_inv in let k : (x : ℝ) → ContinuousAt (λ (y : ℝ). x) z = λ x. ContinuousAt.const in
+        ContinuousAt.mul (ContinuousAt.mul (ContinuousAt.mul r r) (ContinuousAt.mul (ContinuousAt.mul (ContinuousAt.mul v v) v) v))
+          (ContinuousAt.add (ContinuousAt.add (ContinuousAt.add (ContinuousAt.mul (k _) (ContinuousAt.mul (ContinuousAt.mul r r) r)) (ContinuousAt.mul (k _) (ContinuousAt.mul (ContinuousAt.mul (k _) (ContinuousAt.mul r r)) v)))
+              (ContinuousAt.mul (k _) (ContinuousAt.mul (ContinuousAt.mul (k _) r) (ContinuousAt.mul v v))))
+            (ContinuousAt.mul (k _) (ContinuousAt.mul (k _) (ContinuousAt.mul (ContinuousAt.mul v v) v))))
+
+both : (x y X Y : ℝ) → 𝟘 ≤ x × x ≤ X → 𝟘 ≤ y × y ≤ Y → 𝟘 ≤ x * y × x * y ≤ X * Y
+both x y X Y p q =
+    (mul_nonneg p.0 q.0, by_real （ (let j : 𝟘 ≤ X - x = by_real p.1 (reify reals) tt in j) ✕ q.0 ， le_trans p.0 p.1 ✕ (let j : 𝟘 ≤ Y - y = by_real q.1 (reify reals) tt in j) ） (reify reals) tt)
+
+mod _ {f : ℝ} (f0 : 𝟘 < f) (f1 : f ≤ 𝟙 / # 290) where
+  pub ecc_pos : 𝟘 ≤ ecc f
+  ecc_pos = by_real (f0 ✕ (let j : 𝟘 < # 2 - f = by_real f1 (reify reals) tt in j)) (reify reals) tt
+
+  pub ecc_top : ecc f < 𝟙
+  ecc_top = by_real （ f0 ， f1 ） (reify reals) tt
+
+  p2 : f * f ≤ f / # 290
+  p2 = by_real (le_of_lt f0 ✕ (let j : 𝟘 ≤ 𝟙 / # 290 - f = by_real f1 (reify reals) tt in j)) (reify reals) tt
+
+  p3 : f * f * f ≤ f / # 84100
+  p3 = by_real （ (mul_nonneg (le_of_lt f0) (le_of_lt f0)) ✕ (let j : 𝟘 ≤ 𝟙 / # 290 - f = by_real f1 (reify reals) tt in j) ， p2 ） (reify reals) tt
+
+  mod _ {z : ℝ} (z0 : 𝟘 ≤ z) (z1 : z ≤ 𝟙) where
+    a0 : 𝟘 ≤ ecc f
+    a0 = ecc_pos
+
+    a1 : ecc f < 𝟙
+    a1 = ecc_top
+
+    w0 : 𝟘 < root (ecc f) z
+    w0 = root_pos a0 a1 z1
+
+    ww : root (ecc f) z * root (ecc f) z ≡ 𝟙 - ecc f * z
+    ww = root_sq a0 a1 z1
+
+    pub root_low : 𝟙 - f ≤ root (ecc f) z
+    root_low = root_le (𝟙 - f) (root (ecc f) z) (le_of_lt w0) (by_real （ ww ， a0 ✕ (let j : 𝟘 ≤ 𝟙 - z = by_real z1 (reify reals) tt in j) ） (reify reals) tt)
+
+    pub root_top : root (ecc f) z ≤ 𝟙
+    root_top = root_le (root (ecc f) z) 𝟙 (by_real tt (reify reals) tt) (by_real （ ww ， a0 ✕ z0 ） (reify reals) tt)
+
+    red_is : red (ecc f) z * (𝟙 + root (ecc f) z) ≡ ecc f
+    unfolding red
+    red_is =
+        let w = root (ecc f) z in
+        let e : (𝟙 + w) * (𝟙 + w) ⁻¹ ≡ 𝟙 = mul-inv_cancel₀ (ne_of_gt (by_real w0 (reify reals) tt)) in
+        by_real (ap (λ (r : ℝ). ecc f * r) e) (reify reals) tt
+
+    pub red_pos : 𝟘 ≤ red (ecc f) z
+    unfolding red
+    red_pos = mul_nonneg a0 (le_of_lt (inv-pos.1 (by_real w0 (reify reals) tt)))
+
+    pub red_top : red (ecc f) z ≤ f
+    red_top =
+        let r = red (ecc f) z in
+        let two : 𝟘 < # 2 - f = by_real f1 (reify reals) tt in
+        le_of_mul-le-mul_left {a = # 2 - f} (by_real （ red_is ， red_pos ✕ (let j : 𝟘 ≤ root (ecc f) z - (𝟙 - f) = by_real root_low (reify reals) tt in j) ） (reify reals) tt) two
+
+    pub red_low : eps f ≤ red (ecc f) z
+    red_low = by_real （ red_is ， red_pos ✕ (let j : 𝟘 ≤ 𝟙 - root (ecc f) z = by_real root_top (reify reals) tt in j) ） (reify reals) tt
+
+    v0 : 𝟘 < (root (ecc f) z) ⁻¹
+    v0 = inv-pos.1 w0
+
+    v1 : (root (ecc f) z) ⁻¹ ≤ # 290 / # 289
+    v1 =
+        let v = (root (ecc f) z) ⁻¹ in
+        let e : root (ecc f) z * v ≡ 𝟙 = mul-inv_cancel₀ (ne_of_gt w0) in
+        by_real （ e ， le_of_lt v0 ✕ (let j : 𝟘 ≤ root (ecc f) z - # 289 / # 290 = by_real （ root_low ， f1 ） (reify reals) tt in j) ） (reify reals) tt
+
+    V : 𝟘 ≤ (root (ecc f) z) ⁻¹ × (root (ecc f) z) ⁻¹ ≤ # 2
+    V = (le_of_lt v0, by_real v1 (reify reals) tt)
+
+    R : 𝟘 ≤ red (ecc f) z × red (ecc f) z ≤ f
+    R = (red_pos, red_top)
+
+    E : 𝟘 ≤ ecc f × ecc f ≤ # 2 * f
+    E = (a0, by_real tt (reify reals) tt)
+
+    RR : 𝟘 ≤ red (ecc f) z * red (ecc f) z × red (ecc f) z * red (ecc f) z ≤ f * f
+    RR = both _ _ _ _ R R
+
+    pub off_red : ∣ red (ecc f) z - eps f ∣ ≤ tiny f
+    off_red = by_real （ red_low ， red_top ， p2 ， f0 ） (reify reals) tt
+
+    pub top_red1 : ∣ red1 (ecc f) z ∣ ≤ tiny f
+    top_red1 = let h = both _ _ _ _ RR (le_of_lt v0, v1) in by_real （ h ， p2 ， f0 ） (reify reals) tt
+
+    pub top_red2 : ∣ red2 (ecc f) z ∣ ≤ tiny f
+    top_red2 =
+        let r = red (ecc f) z in let v = (root (ecc f) z) ⁻¹ in
+        let q = both _ _ _ _ E V in
+        let b : 𝟘 ≤ r / # 2 + ecc f * v / # 4 × r / # 2 + ecc f * v / # 4 ≤ # 2 * f = (by_real （ R ， q ） (reify reals) tt, by_real （ R ， q ） (reify reals) tt) in
+        let h = both _ _ _ _ (both _ _ _ _ RR (both _ _ _ _ V V)) b in by_real （ h ， p3 ， p2 ， f0 ） (reify reals) tt
+
+    pub top_red3 : ∣ red3 (ecc f) z ∣ ≤ tiny f
+    top_red3 =
+        let r = red (ecc f) z in let v = (root (ecc f) z) ⁻¹ in
+        let q1 = both _ _ _ _ (both _ _ _ _ E R) V in let q2 = both _ _ _ _ (both _ _ _ _ E E) (both _ _ _ _ V V) in
+        let B = # 3 / # 4 * (r * r) + # 3 / # 4 * (ecc f * r * v) + # 3 / # 8 * (ecc f * ecc f * (v * v)) in
+        let b : 𝟘 ≤ B × B ≤ # 10 * (f * f) = (by_real （ RR ， q1 ， q2 ） (reify reals) tt, by_real （ RR ， q1 ， q2 ） (reify reals) tt) in
+        let h = both _ _ _ _ (both _ _ _ _ RR (both _ _ _ _ (both _ _ _ _ V V) V)) b in
+        by_real （ h ， p3 ✕ le_of_lt f0 ， p3 ， p2 ， f0 ） (reify reals) tt
+
+    pub top_red4 : ∣ red4 (ecc f) z ∣ ≤ tiny f
+    top_red4 =
+        let r = red (ecc f) z in let v = (root (ecc f) z) ⁻¹ in let a = ecc f in
+        let f3 : 𝟘 ≤ f * f * f = mul_nonneg (mul_nonneg (le_of_lt f0) (le_of_lt f0)) (le_of_lt f0) in
+        let q0 = both _ _ _ _ RR R in
+        let q1 = both _ _ _ _ (both _ _ _ _ E RR) V in
+        let q2 = both _ _ _ _ (both _ _ _ _ (both _ _ _ _ E E) R) (both _ _ _ _ V V) in
+        let q3 = both _ _ _ _ (both _ _ _ _ (both _ _ _ _ E E) E) (both _ _ _ _ (both _ _ _ _ V V) V) in
+        let B = # 3 / # 2 * (r * r * r) + # 9 / # 4 * (a * (r * r) * v) + # 15 / # 8 * (a * a * r * (v * v)) + # 15 / # 16 * (a * a * a * (v * v * v)) in
+        let b : 𝟘 ≤ B × B ≤ # 110 * (f * f * f) = (by_real （ q0 ， q1 ， q2 ， q3 ） (reify reals) tt, by_real （ q0 ， q1 ， q2 ， q3 ， f3 ） (reify reals) tt) in
+        let h = both _ _ _ _ (both _ _ _ _ RR (both _ _ _ _ (both _ _ _ _ (both _ _ _ _ V V) V) V)) b in
+        by_real （ h ， p3 ✕ (mul_nonneg (le_of_lt f0) (le_of_lt f0)) ， p3 ， p2 ， f0 ） (reify reals) tt
+
+  -- Crude bounds on [-1, 1].
+  mod _ {z : ℝ} (z1 : z ≤ 𝟙) where
+    c0 : 𝟘 < root (ecc f) z
+    c0 = root_pos ecc_pos ecc_top z1
+
+    c1 : 𝟙 - f ≤ root (ecc f) z
+    c1 = root_le (𝟙 - f) (root (ecc f) z) (le_of_lt c0) (by_real （ root_sq ecc_pos ecc_top z1 ， ecc_pos ✕ (let j : 𝟘 ≤ 𝟙 - z = by_real z1 (reify reals) tt in j) ） (reify reals) tt)
+
+    V' : 𝟘 ≤ (root (ecc f) z) ⁻¹ × (root (ecc f) z) ⁻¹ ≤ # 2
+    V' =
+        let v = (root (ecc f) z) ⁻¹ in let v0 : 𝟘 < v = inv-pos.1 c0 in
+        let e : root (ecc f) z * v ≡ 𝟙 = mul-inv_cancel₀ (ne_of_gt c0) in
+        (le_of_lt v0, by_real （ e ， le_of_lt v0 ✕ (let j : 𝟘 ≤ root (ecc f) z - # 289 / # 290 = by_real （ c1 ， f1 ） (reify reals) tt in j) ） (reify reals) tt)
+
+    R' : 𝟘 ≤ red (ecc f) z × red (ecc f) z ≤ 𝟙
+    unfolding red
+    R' =
+        let w = root (ecc f) z in
+        let e : (𝟙 + w) * (𝟙 + w) ⁻¹ ≡ 𝟙 = mul-inv_cancel₀ (ne_of_gt (by_real c0 (reify reals) tt)) in
+        let i0 : 𝟘 < (𝟙 + w) ⁻¹ = inv-pos.1 (by_real c0 (reify reals) tt) in
+        let r0 : 𝟘 ≤ ecc f * (𝟙 + w) ⁻¹ = mul_nonneg ecc_pos (le_of_lt i0) in
+        (r0, by_real （ ap (λ (r : ℝ). ecc f * r) e ， r0 ✕ le_of_lt c0 ， ecc_top ） (reify reals) tt)
+
+    E' : 𝟘 ≤ ecc f × ecc f ≤ 𝟙
+    E' = (ecc_pos, le_of_lt ecc_top)
+
+    RR' : 𝟘 ≤ red (ecc f) z * red (ecc f) z × red (ecc f) z * red (ecc f) z ≤ 𝟙 * 𝟙
+    RR' = both _ _ _ _ R' R'
+
+    pub far0 : ∣ red (ecc f) z ∣ ≤ # 400
+    far0 = by_real R' (reify reals) tt
+
+    pub far0' : ∣ red (ecc f) z - eps f ∣ ≤ # 400
+    far0' = by_real （ R' ， E' ） (reify reals) tt
+
+    pub far1 : ∣ red1 (ecc f) z ∣ ≤ # 400
+    far1 = by_real (both _ _ _ _ RR' V') (reify reals) tt
+
+    pub far2 : ∣ red2 (ecc f) z ∣ ≤ # 400
+    far2 =
+        let r = red (ecc f) z in let v = (root (ecc f) z) ⁻¹ in
+        let q = both _ _ _ _ E' V' in
+        let b : 𝟘 ≤ r / # 2 + ecc f * v / # 4 × r / # 2 + ecc f * v / # 4 ≤ 𝟙 = (by_real （ R' ， q ） (reify reals) tt, by_real （ R' ， q ） (reify reals) tt) in
+        by_real (both _ _ _ _ (both _ _ _ _ RR' (both _ _ _ _ V' V')) b) (reify reals) tt
+
+    pub far3 : ∣ red3 (ecc f) z ∣ ≤ # 400
+    far3 =
+        let r = red (ecc f) z in let v = (root (ecc f) z) ⁻¹ in
+        let q1 = both _ _ _ _ (both _ _ _ _ E' R') V' in let q2 = both _ _ _ _ (both _ _ _ _ E' E') (both _ _ _ _ V' V') in
+        let B = # 3 / # 4 * (r * r) + # 3 / # 4 * (ecc f * r * v) + # 3 / # 8 * (ecc f * ecc f * (v * v)) in
+        let b : 𝟘 ≤ B × B ≤ # 4 = (by_real （ RR' ， q1 ， q2 ） (reify reals) tt, by_real （ RR' ， q1 ， q2 ） (reify reals) tt) in
+        by_real (both _ _ _ _ (both _ _ _ _ RR' (both _ _ _ _ (both _ _ _ _ V' V') V')) b) (reify reals) tt
+
+    pub far4 : ∣ red4 (ecc f) z ∣ ≤ # 400
+    far4 =
+        let r = red (ecc f) z in let v = (root (ecc f) z) ⁻¹ in let a = ecc f in
+        let q0 = both _ _ _ _ RR' R' in
+        let q1 = both _ _ _ _ (both _ _ _ _ E' RR') V' in
+        let q2 = both _ _ _ _ (both _ _ _ _ (both _ _ _ _ E' E') R') (both _ _ _ _ V' V') in
+        let q3 = both _ _ _ _ (both _ _ _ _ (both _ _ _ _ E' E') E') (both _ _ _ _ (both _ _ _ _ V' V') V') in
+        let B = # 3 / # 2 * (r * r * r) + # 9 / # 4 * (a * (r * r) * v) + # 15 / # 8 * (a * a * r * (v * v)) + # 15 / # 16 * (a * a * a * (v * v * v)) in
+        let b : 𝟘 ≤ B × B ≤ # 21 = (by_real （ q0 ， q1 ， q2 ， q3 ） (reify reals) tt, by_real （ q0 ， q1 ， q2 ， q3 ） (reify reals) tt) in
+        by_real (both _ _ _ _ (both _ _ _ _ RR' (both _ _ _ _ (both _ _ _ _ (both _ _ _ _ V' V') V') V')) b) (reify reals) tt
+
+  pub eps_pos : 𝟘 < eps f
+  eps_pos = by_real (f0 ✕ (let j : 𝟘 < # 2 - f = by_real f1 (reify reals) tt in j)) (reify reals) tt
+
+  -- The weight of the ellipsoid, and its difference to the constant ε.
+  unfoldable pub full : Weight (eps f) (tiny f)
+  full = record {
+    f0 = red (ecc f); f1 = red1 (ecc f); f2 = red2 (ecc f); f3 = red3 (ecc f); f4 = red4 (ecc f);
+    e0 = le_of_lt eps_pos; u0 = by_real eps_pos (reify reals) tt;
+    d0 = λ z z1. d_red ecc_pos ecc_top z1; d1 = λ z z1. d_red1 ecc_pos ecc_top z1; d2 = λ z z1. d_red2 ecc_pos ecc_top z1; d3 = λ z z1. d_red3 ecc_pos ecc_top z1;
+    c4 = λ z z1. c_red4 ecc_pos ecc_top z1;
+    k = # 400; n0 = λ z z0 z1. far0 z1; n1 = λ z z0 z1. far1 z1; n2 = λ z z0 z1. far2 z1; n3 = λ z z0 z1. far3 z1; n4 = λ z z0 z1. far4 z1;
+    b0 = λ z z0 z1. off_red z0 z1; b1 = λ z z0 z1. top_red1 z0 z1; b2 = λ z z0 z1. top_red2 z0 z1; b3 = λ z z0 z1. top_red3 z0 z1; b4 = λ z z0 z1. top_red4 z0 z1 }
+
+  unfoldable pub rest : Weight 𝟘 (tiny f)
+  rest = record {
+    f0 = λ z. red (ecc f) z - eps f; f1 = red1 (ecc f); f2 = red2 (ecc f); f3 = red3 (ecc f); f4 = red4 (ecc f);
+    e0 = by_real tt (reify reals) tt; u0 = by_real eps_pos (reify reals) tt;
+    d0 = λ z z1. HasDerivAt.sub-const (eps f) (d_red ecc_pos ecc_top z1); d1 = λ z z1. d_red1 ecc_pos ecc_top z1; d2 = λ z z1. d_red2 ecc_pos ecc_top z1; d3 = λ z z1. d_red3 ecc_pos ecc_top z1;
+    c4 = λ z z1. c_red4 ecc_pos ecc_top z1;
+    k = # 400; n0 = λ z z0 z1. far0' z1; n1 = λ z z0 z1. far1 z1; n2 = λ z z0 z1. far2 z1; n3 = λ z z0 z1. far3 z1; n4 = λ z z0 z1. far4 z1;
+    b0 = λ z z0 z1. by_real (off_red z0 z1) (reify reals) tt; b1 = λ z z0 z1. top_red1 z0 z1; b2 = λ z z0 z1. top_red2 z0 z1; b3 = λ z z0 z1. top_red3 z0 z1; b4 = λ z z0 z1. top_red4 z0 z1 }
+
+-- The constant weight 1.
+unfoldable pub unit : Weight 𝟙 𝟘
+unit = record {
+  f0 = λ z. 𝟙; f1 = λ z. 𝟘; f2 = λ z. 𝟘; f3 = λ z. 𝟘; f4 = λ z. 𝟘;
+  e0 = by_real tt (reify reals) tt; u0 = by_real tt (reify reals) tt;
+  d0 = λ z z1. HasDerivAt-const z 𝟙; d1 = λ z z1. HasDerivAt-const z 𝟘; d2 = λ z z1. HasDerivAt-const z 𝟘; d3 = λ z z1. HasDerivAt-const z 𝟘;
+  c4 = λ z z1. ContinuousAt.const;
+  k = 𝟙; n0 = λ z z0 z1. by_real tt (reify reals) tt; n1 = λ z z0 z1. by_real tt (reify reals) tt; n2 = λ z z0 z1. by_real tt (reify reals) tt; n3 = λ z z0 z1. by_real tt (reify reals) tt; n4 = λ z z0 z1. by_real tt (reify reals) tt;
+  b0 = λ z z0 z1. by_real tt (reify reals) tt; b1 = λ z z0 z1. by_real tt (reify reals) tt; b2 = λ z z0 z1. by_real tt (reify reals) tt; b3 = λ z z0 z1. by_real tt (reify reals) tt; b4 = λ z z0 z1. by_real tt (reify reals) tt }

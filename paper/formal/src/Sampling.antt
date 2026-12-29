@@ -1,0 +1,211 @@
+-- The place from four samples of λ₁₂ - λ(ω) at ω = c + W t with the four Chebyshev points t.
+from crossings.Derivatives use Weight
+from crossings.Fourfold use den_nonzero, four_samples
+from crossings.Latitudes use Inside, Latitudes
+from crossings.Powers use cube_le, square_le, times_le
+from crossings.Reduction use eps, tiny
+unfoldable from crossings.Reduction use full
+unfoldable from crossings.Scale use half
+from crossings.Surround use cur₂, cur₃, cur₄, d_cur, d_lam, d_slo, ratio, slo_low, ρ0
+unfoldable from crossings.Surround use lam, slo
+from crossings.Turn use D_g₃, inside₂
+unfoldable from crossings.Turn use cosine, g₂, g₃, g₄
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Defs use mul-inv_cancel₀, mul_left_cancel₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs-neg, abs_of_nonneg, abs_of_pos, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use inv-pos, mul-pos, mul_nonneg
+from mathlib.Algebra.Order.Ring.Abs use abs-mul
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, subst, sym, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌⁻¹, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use ◌✕◌
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use const-add, neg, sub-const
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, id
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, mul-const
+
+-- body
+-- the two sums of the quotient, for k = cos (π/8), s = sin (π/8), and the values F(t)
+abbrev pub below : ℝ → ℝ → (ℝ → ℝ) → ℝ
+below k s F = - s * (F (k / # 128)) ⁻¹ + k * (F (s / # 128)) ⁻¹ - k * (F (- (s / # 128))) ⁻¹ + s * (F (- (k / # 128))) ⁻¹
+
+abbrev pub above : ℝ → ℝ → (ℝ → ℝ) → ℝ
+above k s F = - s * (k / # 128 * (F (k / # 128)) ⁻¹) + k * (s / # 128 * (F (s / # 128)) ⁻¹) - k * (- (s / # 128) * (F (- (s / # 128))) ⁻¹) + s * (- (k / # 128) * (F (- (k / # 128))) ⁻¹)
+
+mod _ {f : ℝ} (f0 : 𝟘 < f) (f1 : f ≤ 𝟙 / # 290) (P : Latitudes) (ne : P.s + P.t ≢ 𝟘) {y r ρ : ℝ} (y0 : 𝟘 < y) (y1 : y < # 2 * π) (r0 : 𝟘 < r) (r1 : r ≤ 𝟙) (rρ : r * ρ ≡ 𝟙) (ry : P.β * r ≤ half P y)
+    {T c W : ℝ} (sol : lam f0 f1 P y ≡ T) (W0 : 𝟘 < W) (Wρ : ρ * W ≤ # 509 / # 1000) (near : ∣ y - c ∣ ≤ W / # 128) (lo : W / # 128 < c) (hi : c + W / # 128 < # 2 * π) where
+  abbrev l : ℝ → ℝ
+  l = slo f0 f1 P
+
+  p0 : 𝟘 < ρ
+  p0 = ρ0 f0 f1 P ne y0 y1 r0 r1 rρ ry
+
+  hy : (𝟘 < y × y < # 2 * π) × ∣ y - y ∣ ≤ r / # 50
+  hy = ((y0, y1), by_real r0 (reify reals) tt)
+
+  L9 : # 9 / # 10 ≤ slo f0 f1 P y
+  L9 = slo_low f0 f1 P ne y0 y1 r0 r1 rρ ry hy
+
+  L0 : 𝟘 < slo f0 f1 P y
+  L0 = by_real L9 (reify reals) tt
+
+  abbrev li : ℝ
+  li = (slo f0 f1 P y) ⁻¹
+
+  Li : slo f0 f1 P y * li ≡ 𝟙
+  Li = mul-inv_cancel₀ (ne_of_gt L0)
+
+  li0 : 𝟘 < li
+  li0 = inv-pos.1 L0
+
+  abbrev wi : ℝ
+  wi = W ⁻¹
+
+  Wi : W * wi ≡ 𝟙
+  Wi = mul-inv_cancel₀ (ne_of_gt W0)
+
+  wi0 : 𝟘 < wi
+  wi0 = inv-pos.1 W0
+
+  -- the place that belongs to t
+  abbrev at : ℝ → ℝ
+  at t = c + W * t
+
+  -- ρ |ω - y| ≤ 0.509 / 64
+  mod _ {t : ℝ} (k : - (𝟙 / # 128) ≤ t × t ≤ 𝟙 / # 128) where
+    off : ∣ at t - y ∣ ≤ W / # 64
+    off = by_real （ near ， le_of_lt W0 ✕ (let q : 𝟘 ≤ 𝟙 / # 128 - t = by_real k.1 (reify reals) tt in q) ， le_of_lt W0 ✕ (let q : 𝟘 ≤ 𝟙 / # 128 + t = by_real k.0 (reify reals) tt in q) ） (reify reals) tt
+
+    ρoff : ρ * ∣ at t - y ∣ ≤ # 7954 / # 1000000
+    ρoff = by_real （ le_of_lt p0 ✕ (let q : 𝟘 ≤ W / # 64 - ∣ at t - y ∣ = by_real off (reify reals) tt in q) ， Wρ ） (reify reals) tt
+
+    here : (𝟘 < at t × at t < # 2 * π) × ∣ at t - y ∣ ≤ r / # 50
+    here =
+        ((by_real （ lo ， le_of_lt W0 ✕ (let q : 𝟘 ≤ 𝟙 / # 128 + t = by_real k.0 (reify reals) tt in q) ） (reify reals) tt,
+          by_real （ hi ， le_of_lt W0 ✕ (let q : 𝟘 ≤ 𝟙 / # 128 - t = by_real k.1 (reify reals) tt in q) ） (reify reals) tt),
+         by_real （ le_of_lt r0 ✕ (let q : 𝟘 ≤ # 7954 / # 1000000 - ρ * ∣ at t - y ∣ = by_real ρoff (reify reals) tt in q) ， ap (λ (v : ℝ). v * ∣ at t - y ∣) rρ ， r0 ） (reify reals) tt)
+
+    -- the slopes around y
+    slopes : # 974 / # 1000 ≤ l (at t) * li × l (at t) * li ≤ # 10266 / # 10000
+    slopes =
+        let e : y + (at t - y) ≡ at t = by_real tt (reify reals) tt in
+        let here' = subst (λ (w : ℝ). (𝟘 < w × w < # 2 * π) × ∣ w - y ∣ ≤ r / # 50) (sym e) here in
+        let R = ratio f0 f1 P ne y0 y1 r0 r1 rρ ry y (at t - y) hy here' in
+        let Lz : # 9 / # 10 ≤ l (at t) = slo_low f0 f1 P ne y0 y1 r0 r1 rρ ry here in
+        let d : 𝟘 ≤ # 7954 / # 1000000 - ρ * ∣ at t - y ∣ = by_real ρoff (reify reals) tt in
+        let up : l (at t) ≤ # 10266 / # 10000 * l y = by_real （ R.0 ， ap l e ， d ✕ le_of_lt L0 ， L0 ） (reify reals) tt in
+        let dn : l y ≤ # 10266 / # 10000 * l (at t) = by_real （ R.1 ， ap l e ， d ✕ (let q : 𝟘 ≤ l (at t) = by_real Lz (reify reals) tt in q) ， Lz ， ap (λ (v : ℝ). ρ * ∣ at t - y ∣ * v) (ap l e) ） (reify reals) tt in
+        (by_real （ le_of_lt li0 ✕ (let q : 𝟘 ≤ # 10266 / # 10000 * l (at t) - l y = by_real dn (reify reals) tt in q) ， Li ） (reify reals) tt,
+         by_real （ le_of_lt li0 ✕ (let q : 𝟘 ≤ # 10266 / # 10000 * l y - l (at t) = by_real up (reify reals) tt in q) ， Li ） (reify reals) tt)
+
+    -- ρ W ≤ 0.509 and its powers
+    ω0 : 𝟘 ≤ ρ * W
+    ω0 = le_of_lt (mul-pos p0 W0)
+
+    abbrev z : ℝ
+    z = l (at t) * li
+
+    z0 : 𝟘 ≤ z
+    z0 = by_real slopes.0 (reify reals) tt
+
+    second : ∣ - g₂ P (full f0 f1) (at t) * (W * li) ∣ ≤ # 871 / # 1000
+    second =
+        let g = g₂ P (full f0 f1) (at t) in let Wl : 𝟘 ≤ W * li = le_of_lt (mul-pos W0 li0) in
+        let e : ∣ - g * (W * li) ∣ ≡ ∣ g ∣ * (W * li) = by_real （ abs-mul (- g) (W * li) ， abs-neg g ， ap (λ (v : ℝ). ∣ - g ∣ * v) (abs_of_nonneg Wl) ， ap (λ (v : ℝ). v * (W * li)) (abs-neg g) ） (reify reals) tt in
+        let u : ∣ g ∣ * (W * li) ≤ # 5 / # 3 * (ρ * W * z) = by_real (Wl ✕ (let q : 𝟘 ≤ # 5 / # 3 * (ρ * l (at t)) - ∣ g ∣ = by_real (cur₂ f0 f1 P ne y0 y1 r0 r1 rρ ry here) (reify reals) tt in q)) (reify reals) tt in
+        by_real （ e ， u ， times_le ω0 Wρ z0 slopes.1 ） (reify reals) tt
+
+    third : ∣ - g₃ P (full f0 f1) (at t) * (W * W * li) ∣ ≤ # 1197 / # 1000
+    third =
+        let g = g₃ P (full f0 f1) (at t) in let Wl : 𝟘 ≤ W * W * li = le_of_lt (mul-pos (mul-pos W0 W0) li0) in
+        let e : ∣ - g * (W * W * li) ∣ ≡ ∣ g ∣ * (W * W * li) = by_real （ abs-mul (- g) (W * W * li) ， ap (λ (v : ℝ). ∣ - g ∣ * v) (abs_of_nonneg Wl) ， ap (λ (v : ℝ). v * (W * W * li)) (abs-neg g) ） (reify reals) tt in
+        let u : ∣ g ∣ * (W * W * li) ≤ # 9 / # 2 * (ρ * W * (ρ * W) * z) = by_real (Wl ✕ (let q : 𝟘 ≤ # 9 / # 2 * (ρ * ρ * l (at t)) - ∣ g ∣ = by_real (cur₃ f0 f1 P ne y0 y1 r0 r1 rρ ry here) (reify reals) tt in q)) (reify reals) tt in
+        by_real （ e ， u ， times_le (mul_nonneg ω0 ω0) (square_le ω0 Wρ) z0 slopes.1 ） (reify reals) tt
+
+    fourth : ∣ - g₄ P (full f0 f1) (at t) * (W * W * W * li) ∣ ≤ # 2315 / # 1000
+    fourth =
+        let g = g₄ P (full f0 f1) (at t) in let Wl : 𝟘 ≤ W * W * W * li = le_of_lt (mul-pos (mul-pos (mul-pos W0 W0) W0) li0) in
+        let e : ∣ - g * (W * W * W * li) ∣ ≡ ∣ g ∣ * (W * W * W * li) = by_real （ abs-mul (- g) (W * W * W * li) ， ap (λ (v : ℝ). ∣ - g ∣ * v) (abs_of_nonneg Wl) ， ap (λ (v : ℝ). v * (W * W * W * li)) (abs-neg g) ） (reify reals) tt in
+        let u : ∣ g ∣ * (W * W * W * li) ≤ # 171 / # 10 * (ρ * W * (ρ * W) * (ρ * W) * z) = by_real (Wl ✕ (let q : 𝟘 ≤ # 171 / # 10 * (ρ * ρ * ρ * l (at t)) - ∣ g ∣ = by_real (cur₄ f0 f1 P ne y0 y1 r0 r1 rρ ry here) (reify reals) tt in q)) (reify reals) tt in
+        by_real （ e ， u ， times_le (mul_nonneg (mul_nonneg ω0 ω0) ω0) (cube_le ω0 Wρ) z0 slopes.1 ） (reify reals) tt
+
+    -- the derivatives with respect to t
+    abbrev U : Weight (eps f) (tiny f)
+    U = full f0 f1
+
+    io : Inside P (cosine P (at t))
+    io = inside₂ P ne here.0.0 here.0.1
+
+    d_at : HasDerivAt at W t
+    d_at = HasDerivAt.congr_deriv (HasDerivAt.const-add c (HasDerivAt.const-mul W (HasDerivAt.id t))) (by_real tt (reify reals) tt)
+
+    D₀ : HasDerivAt (λ (x : ℝ). (lam f0 f1 P (at x) - T) * (li * wi)) (l (at t) * li) t
+    D₀ = HasDerivAt.congr_deriv (HasDerivAt.mul-const (HasDerivAt.sub-const T (HasDerivAt.comp t {h₂ = lam f0 f1 P} (d_lam f0 f1 P ne here.0.0 here.0.1) d_at)) (li * wi)) (by_real (ap (λ (v : ℝ). l (at t) * li * v) Wi) (reify reals) tt)
+
+    D₁ : HasDerivAt (λ (x : ℝ). l (at x) * li) (- g₂ P (full f0 f1) (at t) * (W * li)) t
+    D₁ = HasDerivAt.congr_deriv (HasDerivAt.mul-const (HasDerivAt.comp t {h₂ = slo f0 f1 P} (d_slo f0 f1 P ne here.0.0 here.0.1) d_at) li) (by_real tt (reify reals) tt)
+
+    D₂ : HasDerivAt (λ (x : ℝ). - g₂ P (full f0 f1) (at x) * (W * li)) (- g₃ P (full f0 f1) (at t) * (W * W * li)) t
+    D₂ = HasDerivAt.congr_deriv (HasDerivAt.mul-const (HasDerivAt.comp t {h₂ = λ (v : ℝ). - g₂ P (full f0 f1) v} (d_cur f0 f1 P ne here.0.0 here.0.1) d_at) (W * li)) (by_real tt (reify reals) tt)
+
+    D₃ : HasDerivAt (λ (x : ℝ). - g₃ P (full f0 f1) (at x) * (W * W * li)) (- g₄ P (full f0 f1) (at t) * (W * W * W * li)) t
+    D₃ = HasDerivAt.congr_deriv (HasDerivAt.mul-const (HasDerivAt.comp t {h₂ = λ (v : ℝ). - g₃ P (full f0 f1) v} (HasDerivAt.neg (D_g₃ P (full f0 f1) io)) d_at) (W * W * li)) (by_real tt (reify reals) tt)
+
+  -- the zero
+  t₀ : ℝ
+  t₀ = (y - c) * wi
+
+  at₀ : at t₀ ≡ y
+  unfolding t₀
+  at₀ = by_real (ap (λ (v : ℝ). (y - c) * v) Wi) (reify reals) tt
+
+  in₀ : - (𝟙 / # 128) ≤ t₀ × t₀ ≤ 𝟙 / # 128
+  unfolding t₀
+  in₀ =
+      let u : ∣ y - c ∣ * wi ≤ 𝟙 / # 128 = by_real （ le_of_lt wi0 ✕ (let q : 𝟘 ≤ W / # 128 - ∣ y - c ∣ = by_real near (reify reals) tt in q) ， Wi ） (reify reals) tt in
+      let e : ∣ (y - c) * wi ∣ ≡ ∣ y - c ∣ * wi = abs-mul (y - c) wi ∙ ap (λ (v : ℝ). ∣ y - c ∣ * v) (abs_of_pos wi0) in
+      (by_real （ u ， e ） (reify reals) tt, by_real （ u ， e ） (reify reals) tt)
+
+  -- the longitude that is missing at the place of t
+  abbrev F : ℝ → ℝ
+  F t = T - lam f0 f1 P (c + W * t)
+
+  abbrev φ : ℝ → ℝ
+  φ t = (lam f0 f1 P (at t) - T) * (li * wi)
+
+  -- 1 / φ = - λ' W / F
+  back : (t : ℝ) → F t ≢ 𝟘 → φ t ≢ 𝟘 × (φ t) ⁻¹ ≡ - (l y * W) * (F t) ⁻¹
+  back t n =
+      let u : φ t * - (l y * W) ≡ F t = by_real （ ap (λ (v : ℝ). (T - lam f0 f1 P (at t)) * v * (W * wi)) Li ， ap (λ (v : ℝ). (T - lam f0 f1 P (at t)) * v) Wi ） (reify reals) tt in
+      let m : φ t ≢ 𝟘 = λ e. n (sym u ∙ ap (λ (v : ℝ). v * - (l y * W)) e ∙ by_real tt (reify reals) tt) in
+      let a : φ t * (φ t) ⁻¹ ≡ 𝟙 = mul-inv_cancel₀ m in let b : F t * (F t) ⁻¹ ≡ 𝟙 = mul-inv_cancel₀ n in
+      (m, mul_left_cancel₀ {a = φ t} m (a ∙ sym (by_real （ ap (λ (v : ℝ). v * (F t) ⁻¹) u ， b ） (reify reals) tt)))
+
+  mod _ {k s : ℝ} (s0 : 𝟘 < s) (sk : s < k) (one : k * k + s * s ≡ 𝟙) (half' : # 8 * (k * s * (k * s)) ≡ 𝟙)
+      (n₁ : F (k / # 128) ≢ 𝟘) (n₂ : F (s / # 128) ≢ 𝟘) (n₃ : F (- (s / # 128)) ≢ 𝟘) (n₄ : F (- (k / # 128)) ≢ 𝟘) where
+    pub place_samples : ∣ c + W * (above k s (λ t. T - lam f0 f1 P (c + W * t)) * (below k s (λ t. T - lam f0 f1 P (c + W * t))) ⁻¹) - y ∣ ≤ # 181 / # 1000000000000 * W × below k s (λ t. T - lam f0 f1 P (c + W * t)) ≢ 𝟘
+    place_samples =
+        let b₁ = back _ n₁ in let b₂ = back _ n₂ in let b₃ = back _ n₃ in let b₄ = back _ n₄ in
+        let z : φ t₀ ≡ 𝟘 = by_real （ ap (λ (v : ℝ). (lam f0 f1 P v - T) * (li * wi)) at₀ ， ap (λ (v : ℝ). v * (li * wi)) sol ） (reify reals) tt in
+        let bd : (t : ℝ) → - (𝟙 / # 128) ≤ t × t ≤ 𝟙 / # 128 → (# 974 / # 1000 ≤ l (at t) * li × l (at t) * li ≤ # 1027 / # 1000) × ∣ - g₂ P (full f0 f1) (at t) * (W * li) ∣ ≤ # 871 / # 1000 × ∣ - g₃ P (full f0 f1) (at t) * (W * W * li) ∣ ≤ # 1197 / # 1000 × ∣ - g₄ P (full f0 f1) (at t) * (W * W * W * li) ∣ ≤ # 2315 / # 1000 =
+              λ t m. (((slopes m).0, by_real (slopes m).1 (reify reals) tt), second m, third m, fourth m) in
+        let M = four_samples φ _ _ _ _ (λ t m. D₀ m) (λ t m. D₁ m) (λ t m. D₂ m) (λ t m. D₃ m) bd in₀ z s0 sk one half' b₁.0 b₂.0 b₃.0 b₄.0 in
+        let N = den_nonzero φ _ _ _ _ (λ t m. D₀ m) (λ t m. D₁ m) (λ t m. D₂ m) (λ t m. D₃ m) bd in₀ z s0 sk one half' b₁.0 b₂.0 b₃.0 b₄.0 in
+        let κ = - (l y * W) in let A = above k s F in let B = below k s F in
+        let v₁ = b₁.1 in let v₂ = b₂.1 in let v₃ = b₃.1 in let v₄ = b₄.1 in
+        let dφ : below k s φ ≡ κ * B = by_real （ ap (λ (v : ℝ). s * v) v₁ ， ap (λ (v : ℝ). k * v) v₂ ， ap (λ (v : ℝ). k * v) v₃ ， ap (λ (v : ℝ). s * v) v₄ ） (reify reals) tt in
+        let nφ : above k s φ ≡ κ * A = by_real （ ap (λ (v : ℝ). s * (k / # 128) * v) v₁ ， ap (λ (v : ℝ). k * (s / # 128) * v) v₂ ， ap (λ (v : ℝ). k * (s / # 128) * v) v₃ ， ap (λ (v : ℝ). s * (k / # 128) * v) v₄ ） (reify reals) tt in
+        let B0 : B ≢ 𝟘 = λ e. N (dφ ∙ ap (λ (v : ℝ). κ * v) e ∙ by_real tt (reify reals) tt) in
+        let x = above k s φ * (below k s φ) ⁻¹ in
+        let ex : x ≡ A * B ⁻¹ =
+              mul_left_cancel₀ {a = below k s φ} N (by_real （ ap (λ (v : ℝ). above k s φ * v) (mul-inv_cancel₀ N) ， nφ ， ap (λ (v : ℝ). v * (A * B ⁻¹)) dφ ， ap (λ (v : ℝ). κ * A * v) (mul-inv_cancel₀ B0) ） (reify reals) tt) in
+        let e : c + W * (A * B ⁻¹) - y ≡ W * (x - t₀) = by_real （ ap (λ (v : ℝ). W * v) ex ， at₀ ） (reify reals) tt in
+        (by_real （ ap ∣◌∣ e ， abs-mul W (x - t₀) ， ap (λ (v : ℝ). v * ∣ x - t₀ ∣) (abs_of_pos W0) ， le_of_lt W0 ✕ (let q : 𝟘 ≤ # 181 / # 1000000000000 - ∣ x - t₀ ∣ = by_real M (reify reals) tt in q) ） (reify reals) tt, B0)

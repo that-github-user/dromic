@@ -1,0 +1,195 @@
+-- The solution c of an autonomous equation, moved along the flow of D, changes with d as c does.
+from crossings.Places use rel, product, from_rel
+from crossings.Coincide use Solution
+from crossings.Agree use quad, line, quad_ne, line_ne
+from crossings.Flow use series, slope, start, s_add, s_mul, s_const, act, act_at, act_add, act_mul, act_slope, act_C, flow, flow_apply
+from crossings.Cleared use front, rear, cleared, h_front, h_cleared, clear
+from mathlib.Algebra.Algebra.Defs use Algebra, algebra_map
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.CharZero.Defs use CharZero
+from mathlib.Algebra.Field.Defs use Field
+from mathlib.Algebra.Group.Action.Defs use smul-eq-mul
+from mathlib.Algebra.Group.Basic use sub-eq-zero
+from mathlib.Algebra.Group.Hom.Defs use map-add, map-mul, map-neg, map-one, map-sub, map-zero
+from mathlib.Algebra.Group.Monoid use add-zero, mul-one
+from mathlib.Algebra.GroupWithZero.Defs use mul-eq-zero, mul-zero, zero-mul
+from mathlib.Algebra.Ring.Hom.Defs use ◌→+*◌
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use ｛◌｝ˢ
+from mathlib.Instances.Ring use all_rings
+from mathlib.Prelude.Base use -◌, Coded, ap, ap₂, by_em, or_elim, refl, sym, ◌*◌, ◌+◌, ◌-◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ⟦◌⟧, 𝟘, 𝟙
+from mathlib.RingTheory.Derivation.Basic use Derivation
+from mathlib.RingTheory.PowerSeries.Basic use ◌⟦X⟧
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌⨾◌
+mod CharZero where
+  pub from mathlib.Algebra.CharP.Algebra.CharZero use of_Injective-algebra_map
+mod Derivation where
+  pub from mathlib.RingTheory.Derivation.Basic.Derivation use leibniz, map-algebra_map
+mod IntermediateField where
+  pub from mathlib.FieldTheory.IntermediateField.Adjoin.Defs.IntermediateField use adjoin
+mod OfNat where
+  pub from mathlib.Algebra.CharZero.Defs.OfNat use of_nat-ne-zero
+mod PowerSeries where
+  pub from mathlib.RingTheory.PowerSeries.Basic.PowerSeries use C, C·, coeff-zero-eq-constant_coeff_apply, constant_coeff, constant_coeff-C, constant_coeff·
+  pub from mathlib.RingTheory.PowerSeries.Derivative.PowerSeries use derivative, derivative-C, derivative-ext
+  pub from mathlib.RingTheory.PowerSeries.Inverse.PowerSeries use mul-inv_cancel
+mod RingHom where
+  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use comp, comp_apply
+  pub from mathlib.RingTheory.SimpleRing.Basic.RingHom use injective
+
+-- body
+mod _ {ℓ} {C L : Type ℓ} ⦃cC : Coded C⦄ ⦃cL : Coded L⦄ ⦃fC : Field C⦄ ⦃fL : Field L⦄ ⦃aL : Algebra C L⦄ ⦃zL : CharZero L⦄ ⦃zC : CharZero C⦄
+    (D d : Derivation C L L) {q1 q2 p p' : C} (np' : p' ≢ 𝟘) (c : L) (nc : ⟦ D ⟧ c ≢ 𝟘) (s : Solution D q1 q2 p p' c) where
+  ∂ : L ⟦X⟧ → L ⟦X⟧
+  ∂ f = ⟦ PowerSeries.derivative {R = L} ⟧ f
+
+  u : L ⟦X⟧
+  u = series D c
+
+  v : L ⟦X⟧
+  v = series D (⟦ D ⟧ c)
+
+  g : L ⟦X⟧
+  g = act d u
+
+  -- A combination of the two derivations of the series that annihilates u.
+  δ : L ⟦X⟧ → L ⟦X⟧
+  δ f = g * ∂ f - v * act d f
+
+  du : ∂ u ≡ v
+  unfolding ∂ u v
+  du = slope D c
+
+  δ_add : (x y : L ⟦X⟧) → δ (x + y) ≡ δ x + δ y
+  unfolding δ ∂
+  δ_add x y =
+      ap₂ (λ (m n : L ⟦X⟧). g * m - v * n) (map-add (PowerSeries.derivative {R = L}) x y) (act_add d x y)
+      ∙ (let a = ∂ x in let b = ∂ y in let m = act d x in let n = act d y in let q : g * (a + b) - v * (m + n) ≡ g * a - v * m + (g * b - v * n) = by_ring (reify terms) tt in q)
+
+  δ_mul : (x y : L ⟦X⟧) → δ (x * y) ≡ x * δ y + y * δ x
+  unfolding δ ∂
+  δ_mul x y =
+      let dx = ⟦ PowerSeries.derivative {R = L} ⟧ x in let dy = ⟦ PowerSeries.derivative {R = L} ⟧ y in
+      ap₂ (λ (m n : L ⟦X⟧). g * m - v * n) (Derivation.leibniz (PowerSeries.derivative {R = L}) x y ∙ ap₂ (λ (m n : L ⟦X⟧). m + n) (smul-eq-mul x dy) (smul-eq-mul y dx)) (act_mul d x y)
+      ∙ (let m = act d x in let n = act d y in let q : g * (x * dy + y * dx) - v * (x * n + y * m) ≡ x * (g * dy - v * n) + y * (g * dx - v * m) = by_ring (reify terms) tt in q)
+
+  δ_u : δ u ≡ 𝟘
+  unfolding δ g
+  δ_u = ap (λ (m : L ⟦X⟧). act d u * m - v * act d u) du ∙ (let a = act d u in let q : a * v - v * a ≡ 𝟘 = by_ring (reify terms) tt in q)
+
+  κ : C → L ⟦X⟧
+  κ a = PowerSeries.C· (⟦ algebra_map C L ⟧ a)
+
+  δ_κ : (a : C) → δ (κ a) ≡ 𝟘
+  unfolding δ κ ∂
+  δ_κ a =
+      ap₂ (λ (m n : L ⟦X⟧). g * m - v * n) PowerSeries.derivative-C (act_C d (⟦ algebra_map C L ⟧ a) ∙ ap (λ (x : L). PowerSeries.C· x) (Derivation.map-algebra_map d a) ∙ map-zero (PowerSeries.C {R = L}))
+      ∙ (let q : g * 𝟘 - v * 𝟘 ≡ 𝟘 = by_ring (reify terms) tt in q)
+
+  k_add : {x y : L ⟦X⟧} → δ x ≡ 𝟘 → δ y ≡ 𝟘 → δ (x + y) ≡ 𝟘
+  k_add {x} {y} h h' = δ_add x y ∙ ap₂ (λ (m n : L ⟦X⟧). m + n) h h' ∙ add-zero 𝟘
+
+  k_mul : {x y : L ⟦X⟧} → δ x ≡ 𝟘 → δ y ≡ 𝟘 → δ (x * y) ≡ 𝟘
+  k_mul {x} {y} h h' = δ_mul x y ∙ ap₂ (λ (m n : L ⟦X⟧). x * m + y * n) h' h ∙ (let q : x * 𝟘 + y * 𝟘 ≡ 𝟘 = by_ring (reify terms) tt in q)
+
+  κ_hom : C →+* L ⟦X⟧
+  κ_hom = RingHom.comp (PowerSeries.C {R = L}) (algebra_map C L)
+
+  k_minus : δ (- 𝟙) ≡ 𝟘
+  unfolding κ κ_hom
+  k_minus = ap δ (sym (map-neg κ_hom 𝟙 ∙ ap (λ (x : L ⟦X⟧). - x) (map-one κ_hom)) ∙ RingHom.comp_apply (PowerSeries.C {R = L}) (algebra_map C L) (- 𝟙)) ∙ δ_κ (- 𝟙)
+
+  k_one : δ 𝟙 ≡ 𝟘
+  k_one = ap δ (let q : 𝟙 {α = L ⟦X⟧} ≡ (- 𝟙) * (- 𝟙) = by_ring (reify terms) tt in q) ∙ k_mul k_minus k_minus
+
+  k_sub : {x y : L ⟦X⟧} → δ x ≡ 𝟘 → δ y ≡ 𝟘 → δ (x - y) ≡ 𝟘
+  k_sub {x} {y} h h' = ap δ (let q : x - y ≡ x + (- 𝟙) * y = by_ring (reify terms) tt in q) ∙ k_add h (k_mul k_minus h')
+
+  k_front : (r p p' : C) → δ (front (κ r) (κ p) (κ p') u) ≡ 𝟘
+  k_front r p p' = let l = k_sub (δ_κ p) (k_mul (δ_κ p') δ_u) in k_mul (k_add (k_sub k_one (k_mul (δ_κ r) δ_u)) (k_mul δ_u δ_u)) (k_mul l l)
+
+  k_rear : (f t : C) → δ (rear (κ f) (κ t) u) ≡ 𝟘
+  k_rear f t = let l = k_sub k_one δ_u in k_mul (k_mul (δ_κ f) (k_mul l l)) (k_add (k_sub k_one (k_mul (δ_κ t) δ_u)) (k_mul δ_u δ_u))
+
+  start_κ : (a : C) → PowerSeries.constant_coeff· (κ a) ≡ ⟦ algebra_map C L ⟧ a
+  unfolding κ
+  start_κ a = PowerSeries.constant_coeff-C (⟦ algebra_map C L ⟧ a)
+
+  -- The equation for the series u and its derivative v.
+  moved : cleared (κ q1) (κ q2) (κ p) (κ p') (κ (# 4)) u v ≡ 𝟘
+  unfolding u v κ
+  moved =
+      let z = λ (a : C). ⟦ algebra_map C L ⟧ a in
+      let f : L → L ⟦X⟧ = λ x. ⟦ flow D ⟧ x in
+      let e : (x : L) → f x ≡ series D x = flow_apply D in
+      let k : (a : C) → f (z a) ≡ κ a = λ a. e (z a) ∙ s_const D a in
+      let nz : c ≢ 𝟘 = λ h. nc (ap ⟦ D ⟧ h ∙ map-zero D) in
+      ap₂ (λ (a b : L ⟦X⟧). cleared a b (κ p) (κ p') (κ (# 4)) u v) (sym (k q1)) (sym (k q2))
+      ∙ ap₂ (λ (a b : L ⟦X⟧). cleared (f (z q1)) (f (z q2)) a b (κ (# 4)) u v) (sym (k p)) (sym (k p'))
+      ∙ ap (λ (a : L ⟦X⟧). cleared (f (z q1)) (f (z q2)) (f (z p)) (f (z p')) a u v) (sym (k (# 4)))
+      ∙ ap₂ (λ (a b : L ⟦X⟧). cleared (f (z q1)) (f (z q2)) (f (z p)) (f (z p')) (f (z (# 4))) a b) (sym (e c)) (sym (e (⟦ D ⟧ c)))
+      ∙ sym (h_cleared (flow D) (z q1) (z q2) (z p) (z p') (z (# 4)) c (⟦ D ⟧ c)) ∙ ap f (clear D c nz s) ∙ map-zero (flow D)
+
+  nv : v ≢ 𝟘
+  unfolding v
+  nv h = nc (sym (start D (⟦ D ⟧ c)) ∙ ap (λ (x : L ⟦X⟧). PowerSeries.constant_coeff· x) h ∙ map-zero (PowerSeries.constant_coeff {R = L}))
+
+  nfront : front (κ q2) (κ p) (κ p') u ≢ 𝟘
+  unfolding u quad line
+  nfront h =
+      let z = λ (a : C). ⟦ algebra_map C L ⟧ a in
+      let k = PowerSeries.constant_coeff {R = L} in
+      let E = IntermediateField.adjoin C ｛ c ｝ˢ in
+      let e : front (z q2) (z p) (z p') c ≡ 𝟘 =
+            ap₂ (λ (a b : L). front a b (z p') c) (sym (start_κ q2)) (sym (start_κ p)) ∙ ap₂ (λ (a b : L). front (⟦ k ⟧ (κ q2)) (⟦ k ⟧ (κ p)) a b) (sym (start_κ p')) (sym (start D c))
+            ∙ sym (h_front k (κ q2) (κ p) (κ p') (series D c)) ∙ ap ⟦ k ⟧ h ∙ map-zero k in
+      or_elim (mul-eq-zero.0 e) (λ a. quad_ne D E q2 c nc a) (λ a. or_elim (mul-eq-zero.0 a) (line_ne D E {p = p} np' c nc) (line_ne D E {p = p} np' c nc))
+
+  -- Both derivations change v in the ratio in which they change u.
+  δ_v : δ v ≡ 𝟘
+  δ_v =
+      let A = front (κ q2) (κ p) (κ p') u in
+      let B = rear (κ (# 4)) (κ q1) u in
+      let dA : δ A ≡ 𝟘 = k_front q2 p p' in
+      let dB : δ (u * u * B) ≡ 𝟘 = k_mul (k_mul δ_u δ_u) (k_rear (# 4) q1) in
+      let x = δ v in
+      let e : v * v * 𝟘 + A * (v * x + v * x) + 𝟘 ≡ 𝟘 =
+            ap₂ (λ (a b : L ⟦X⟧). v * v * a + A * b + 𝟘) (sym dA) (sym (δ_mul v v)) ∙ ap₂ (λ (a b : L ⟦X⟧). a + b) (sym (δ_mul (v * v) A)) (sym dB)
+            ∙ sym (δ_add (v * v * A) (u * u * B)) ∙ ap δ moved ∙ ap δ (let q : 𝟘 {α = L ⟦X⟧} ≡ 𝟙 - 𝟙 = by_ring (reify terms) tt in q) ∙ k_sub k_one k_one in
+      let instance z0 : CharZero (L ⟦X⟧) = CharZero.of_Injective-algebra_map (RingHom.injective (algebra_map L (L ⟦X⟧))) in
+      or_elim (mul-eq-zero.0 ((let q : A * v * (# 2 * x) ≡ v * v * 𝟘 + A * (v * x + v * x) + 𝟘 = by_ring (reify terms) tt in q) ∙ e))
+        (λ h. absurd (or_elim (mul-eq-zero.0 h) nfront nv))
+        (λ h. or_elim (mul-eq-zero.0 h) (λ h. absurd (OfNat.of_nat-ne-zero 2 h)) (λ h. h))
+
+  -- If d c = 1, then the change of u under d is, up to the factor D c, its change under the flow.
+  pub rates : ⟦ d ⟧ c ≡ 𝟙 → PowerSeries.C· (⟦ D ⟧ c) * act d (series D c) ≡ series D (⟦ D ⟧ c)
+  unfolding δ ∂ u v g
+  rates one =
+      let k = PowerSeries.constant_coeff {R = L} in
+      let m : L ⟦X⟧ = PowerSeries.C· (⟦ D ⟧ c) in
+      let on : 𝟙 {α = L} ≢ 𝟘 = λ e. nc (sym (mul-one (⟦ D ⟧ c)) ∙ ap (λ (x : L). ⟦ D ⟧ c * x) e ∙ mul-zero (⟦ D ⟧ c)) in
+      let G = g ⁻¹ in
+      let g0 : ⟦ k ⟧ g ≡ 𝟙 = sym (PowerSeries.coeff-zero-eq-constant_coeff_apply g) ∙ act_at d 0 u ∙ ap ⟦ d ⟧ (PowerSeries.coeff-zero-eq-constant_coeff_apply u ∙ start D c) ∙ one in
+      let gG : g * G ≡ 𝟙 = PowerSeries.mul-inv_cancel g (λ e. on (sym g0 ∙ e)) in
+      let a = ∂ v in
+      let b = ∂ g in
+      let e0 : g * a - v * b ≡ 𝟘 = ap (λ (x : L ⟦X⟧). g * a - v * x) (sym (act_slope d u) ∙ ap (act d) du) ∙ δ_v in
+      let h = v - m * g in
+      let q = h * G in
+      let w = ∂ q in
+      let hq : h ≡ q * g = (let t = h in let r : t ≡ t * G * g + t * (𝟙 - g * G) = by_ring (reify terms) tt in r) ∙ ap (λ (x : L ⟦X⟧). h * G * g + h * (𝟙 - x)) gG ∙ (let t = h in let r : t * G * g + t * (𝟙 - 𝟙) ≡ t * G * g = by_ring (reify terms) tt in r) in
+      let pr : (x y : L ⟦X⟧) → ∂ (x * y) ≡ x * ∂ y + y * ∂ x = λ x y. Derivation.leibniz (PowerSeries.derivative {R = L}) x y ∙ ap₂ (λ (m n : L ⟦X⟧). m + n) (smul-eq-mul x (∂ y)) (smul-eq-mul y (∂ x)) in
+      let dh : ∂ h ≡ a - (m * b + g * 𝟘) = map-sub (PowerSeries.derivative {R = L}) v (m * g) ∙ ap (λ (x : L ⟦X⟧). a - x) (pr m g ∙ ap (λ (x : L ⟦X⟧). m * b + g * x) PowerSeries.derivative-C) in
+      let dh' : ∂ h ≡ q * b + g * w = ap ∂ hq ∙ pr q g in
+      let z : g * g * w ≡ 𝟘 =
+            (let r : g * g * w ≡ g * (q * b + g * w) - q * g * b = by_ring (reify terms) tt in r)
+            ∙ ap₂ (λ (x y : L ⟦X⟧). g * x - y * b) (sym dh' ∙ dh) (sym hq)
+            ∙ (let r : g * (a - (m * b + g * 𝟘)) - (v - m * g) * b ≡ g * a - v * b = by_ring (reify terms) tt in r) ∙ e0 in
+      let ng : g ≢ 𝟘 = λ e. on (sym g0 ∙ ap ⟦ k ⟧ e ∙ map-zero k) in
+      let dw : w ≡ 𝟘 = or_elim (mul-eq-zero.0 z) (λ t. absurd (or_elim (mul-eq-zero.0 t) ng ng)) (λ t. t) in
+      let h0 : ⟦ k ⟧ h ≡ 𝟘 =
+            map-sub k v (m * g) ∙ ap₂ (λ (x y : L). x - y) (start D (⟦ D ⟧ c)) (map-mul k m g ∙ ap₂ (λ (x y : L). x * y) (PowerSeries.constant_coeff-C (⟦ D ⟧ c)) g0)
+            ∙ (let t = ⟦ D ⟧ c in let r : t - t * 𝟙 ≡ 𝟘 = by_ring (reify terms) tt in r) in
+      let q0 : q ≡ 𝟘 = PowerSeries.derivative-ext (dw ∙ sym (map-zero (PowerSeries.derivative {R = L}))) (map-mul k h G ∙ ap (λ (x : L). x * ⟦ k ⟧ G) h0 ∙ zero-mul (⟦ k ⟧ G) ∙ sym (map-zero k)) in
+      sym (sub-eq-zero.0 (hq ∙ ap (λ (x : L ⟦X⟧). x * g) q0 ∙ zero-mul g))

@@ -1,0 +1,401 @@
+-- The results of the algorithm manuscript that are proved in this project, in the form in which the
+-- paper states them. The definitions are in Curves.antt and Lengths.antt, and the proofs are in the
+-- other files.
+from crossings.Closest use FirstInteger, first_integer_rule
+from crossings.Cost use J_monotone
+from crossings.Curves use cos_sq, cos_sq_pos, has_deriv_residual, lon, residual, speed, speed_pos
+from crossings.Ellipse use joukowski, joukowski_differentiable, joukowski_rate
+from crossings.Error use two_sums
+from crossings.Lengths use cost, sheet
+from crossings.Nodes use weight
+from crossings.Quotient use sample, segment
+from crossings.Rule use Down, K_monotone, Piece, Up, clairaut_partition, clairaut_whole
+from crossings.Segments use On, three_on_segments, two_on_segments
+from mathlib.Algebra.Arithmetic.Int use ℤ↑
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∑∈
+from mathlib.Algebra.Group.Basic use inv-pow, mul-pow
+from mathlib.Algebra.Group.DivInvMonoid use div-eq-mul-inv, inv-inv
+from mathlib.Algebra.Group.Monoid use mul-one, one-pow, pow-mul'
+from mathlib.Algebra.Group.Semigroup use add_comm
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero
+from mathlib.Algebra.GroupWithZero.Defs use mul-inv_cancel₀, mul-zero, mul_left_cancel₀
+from mathlib.Algebra.Order.Group.Abs use abs-le
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_of_pos, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-le_iff₀, div-pos, inv-pos, le-div_iff₀, mul-pos, mul_nonneg, one-lt-inv₀, pow-lt-one₀, pow-pos
+from mathlib.Algebra.Order.GroupWithZero.Defs use mul-le-mul_of_nonneg_left
+from mathlib.Algebra.Order.Ring.Abs use one-le-sq_iff_one-le-abs
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt, deriv
+from mathlib.Analysis.Calculus.Deriv.Inv use has_deriv_at-inv
+from mathlib.Analysis.Calculus.FDeriv.Defs use DifferentiableOn
+from mathlib.Analysis.InnerProductSpace.Basic use parallelogram_law_with_norm
+from mathlib.Analysis.Normed.Field.Basic use norm-div
+from mathlib.Analysis.Normed.Group.Basic use norm-zero
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.Normed.MulAction use norm-smul
+from mathlib.Analysis.Normed.Ring.Basic use norm-mul, norm-one, norm-pow
+from mathlib.Analysis.SpecialFunctions.Complex.CircleMap use circle_map, norm-circle_map-zero
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use ◌⊆◌, （◌，◌）, （◌，◌，◌）
+from mathlib.Data.Finset.Card use ♯◌
+from mathlib.Data.Finset.Defs use Finset
+from mathlib.Data.Set.Defs use Set
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use ∫⟨◌⋯◌⟩
+from mathlib.Order.Defs.LinearOrder use lt-or-gt_of_ne
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, by_em, fun_ext, or_elim, refl, subst, suppose_not, sym, ℕ, ℤ, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Casts use push_cast
+from mathlib.SolverAdapter.Shut use marked
+from mathlib.SolverAdapter.Steps.Sets use out_subset
+from mathlib.Topology.Defs.Basic use IsOpen
+mod Complex where
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm-I, norm_real
+  pub from mathlib.Basic.Complex.Basic.Complex use I, of_real-mul
+mod Finset where
+  pub from mathlib.Data.Finset.Range.Finset use range
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, deriv, id
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use scomp
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul
+  pub from mathlib.MeasureTheory.Integral.CircleIntegral.HasDerivAt use circle_map
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat use pos_iff_ne-zero
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse.Real use arccos, cos-arccos
+mod Set where
+  pub from mathlib.Data.Set.Defs.Set use of_pred
+  pub from mathlib.Data.Set.Operations.Set use mem-of_pred
+
+-- body
+-- q = tan α₀ cot αr
+unfoldable pub ratio : (α₀ αr : ℝ) → ℝ
+ratio α₀ αr = Real.sin α₀ / Real.cos α₀ * (Real.cos αr / Real.sin αr)
+
+by_ratio : (α₀ αr : ℝ) → Real.cos α₀ ≢ 𝟘 → Real.sin αr ≢ 𝟘
+    → Real.cos α₀ * Real.sin αr * ratio α₀ αr ≡ Real.sin α₀ * Real.cos αr
+unfolding ratio
+by_ratio α₀ αr h1 h2 = field_simp (in_field ℝ ⨾ h1 ⨾ h2) (reify terms) found tt
+
+mod _ {e2 α₀ αr : ℝ} (lon₀ iso₀ : ℝ) (k : ℤ) (he : e2 < 𝟙) (hs : Real.sin α₀ ≢ 𝟘) where
+  -- Theorem 1: the derivative of F_k with respect to σ, Eq. (12).
+  pub theorem_1_rate : (σ : ℝ)
+      → HasDerivAt (residual e2 α₀ αr lon₀ iso₀ k)
+          (speed e2 α₀ σ / cos_sq α₀ σ
+            * (Real.sin α₀ * Real.cos αr - Real.cos α₀ * Real.sin αr * Real.cos σ))
+          σ
+  theorem_1_rate σ = has_deriv_residual he hs αr lon₀ iso₀ k σ
+
+  mod _ (hc : Real.cos α₀ ≢ 𝟘) where
+    -- Theorem 1: for sin αr ≠ 0 it vanishes if and only if cos σ = q, Eq. (13).
+    pub theorem_1_critical : (σ : ℝ) → Real.sin αr ≢ 𝟘
+        → speed e2 α₀ σ / cos_sq α₀ σ * (Real.sin α₀ * Real.cos αr - Real.cos α₀ * Real.sin αr * Real.cos σ) ≡ 𝟘
+          ↔ Real.cos σ ≡ ratio α₀ αr
+    theorem_1_critical σ hr =
+        let T : speed e2 α₀ σ / cos_sq α₀ σ ≢ 𝟘 =
+              ne_of_gt (div-pos (speed_pos he hs σ) (cos_sq_pos he hs σ)) in
+        let B : Real.cos α₀ * Real.sin αr ≢ 𝟘 = mul-ne-zero hc hr in
+        let q = by_ratio α₀ αr hc hr in
+        (λ z. mul_left_cancel₀ B
+            (let y : Real.sin α₀ * Real.cos αr - Real.cos α₀ * Real.sin αr * Real.cos σ ≡ 𝟘 =
+                  suppose_not λ n. mul-ne-zero T n z in
+              by_real （ y ， q ） (reify reals) tt),
+        λ c.
+          let y : Real.sin α₀ * Real.cos αr - Real.cos α₀ * Real.sin αr * Real.cos σ ≡ 𝟘 =
+                rw c (by_real q (reify reals) tt) in
+          ap (λ (v : ℝ). speed e2 α₀ σ / cos_sq α₀ σ * v) y ∙ mul-zero _)
+
+    -- Theorem 1(a): F_k is strictly monotone on the whole geodesic if |q| ≥ 1 or sin αr = 0.
+    pub theorem_1a : 𝟙 ≤ ∣ ratio α₀ αr ∣ ∨₁ Real.sin αr ≡ 𝟘
+        → ((x y : ℝ) → x < y → residual e2 α₀ αr lon₀ iso₀ k x < residual e2 α₀ αr lon₀ iso₀ k y)
+          ∨₁ ((x y : ℝ) → x < y → residual e2 α₀ αr lon₀ iso₀ k y < residual e2 α₀ αr lon₀ iso₀ k x)
+    theorem_1a big =
+        clairaut_whole he hs hc
+          (or_elim big
+            (λ one. by_em (Real.sin αr ≡ 𝟘)
+              (λ z. by_real （ z ， square (Real.sin α₀ * Real.cos αr) ） (reify reals) tt)
+              λ hr.
+                let q = by_ratio α₀ αr hc hr in
+                let sq : 𝟙 ≤ ratio α₀ αr ^ₙ 2 = (one-le-sq_iff_one-le-abs (ratio α₀ αr)).1 one in
+                let more : 𝟘 ≤ ratio α₀ αr ^ₙ 2 - 𝟙 = by_real sq (reify reals) tt in
+                let prod : 𝟘 ≤ (Real.cos α₀ * Real.sin αr) ^ₙ 2 * (ratio α₀ αr ^ₙ 2 - 𝟙) =
+                      mul_nonneg (by_real tt (reify reals) tt) more in
+                let e : (Real.sin α₀ * Real.cos αr) ^ₙ 2 ≡ (Real.cos α₀ * Real.sin αr) ^ₙ 2 * ratio α₀ αr ^ₙ 2 =
+                      ap (λ (v : ℝ). v ^ₙ 2) (sym q) ∙ mul-pow _ _ 2 in
+                by_real （ prod ， e ） (reify reals) tt)
+            λ z. by_real （ z ， square (Real.sin α₀ * Real.cos αr) ） (reify reals) tt)
+
+    -- Theorem 1(b): it is strictly monotone on each interval without a critical point inside.
+    pub theorem_1b : (p r : ℝ) → Real.sin αr ≢ 𝟘
+        → ((σ : ℝ) → p < σ → σ < r → Real.cos σ ≢ ratio α₀ αr)
+        → Up (residual e2 α₀ αr lon₀ iso₀ k) p r ∨₁ Down (residual e2 α₀ αr lon₀ iso₀ k) p r
+    theorem_1b p r hr clear =
+        clairaut_partition he hs hc p r λ _ σ u v e.
+          clear σ u v (mul_left_cancel₀ (mul-ne-zero hc hr) (sym e ∙ sym (by_ratio α₀ αr hc hr)))
+
+  -- A strictly monotone F_k has at most one zero: each sheet contains at most one crossing.
+  pub one_crossing : (p r x y : ℝ)
+      → Up (residual e2 α₀ αr lon₀ iso₀ k) p r ∨₁ Down (residual e2 α₀ αr lon₀ iso₀ k) p r
+      → p ≤ x → x ≤ r → p ≤ y → y ≤ r
+      → residual e2 α₀ αr lon₀ iso₀ k x ≡ 𝟘 → residual e2 α₀ αr lon₀ iso₀ k y ≡ 𝟘
+      → x ≡ y
+  one_crossing p r x y mono px xr py yr zx zy =
+      suppose_not λ ne.
+        or_elim (lt-or-gt_of_ne ne)
+          (λ xy. or_elim mono
+            (λ u. by_real （ u x y px xy yr ， zx ， zy ） (reify reals) tt)
+            λ d. by_real （ d x y px xy yr ， zx ， zy ） (reify reals) tt)
+          λ yx. or_elim mono
+            (λ u. by_real （ u y x py yx xr ， zx ， zy ） (reify reals) tt)
+            λ d. by_real （ d y x py yx xr ， zx ， zy ） (reify reals) tt
+
+-- Theorem 2, first bound. The arc [a, b] of a geodesic that is neither a meridian nor the equator has
+-- at most the length of one revolution and changes its longitude by at most π. The segment of the
+-- loxodrome covers at most the longitudes from `west` to `east`, with east - west ≤ π. Then each finite
+-- set s of common points, on all sheets k together, has at most three members.
+pub theorem_2_three : {e2 α₀ αr lon₀ iso₀ : ℝ} → e2 < 𝟙 → Real.sin α₀ ≢ 𝟘 → Real.cos α₀ ≢ 𝟘
+    → (a b west east : ℝ) (s : Finset ℝ)
+    → b - a ≤ # 2 * π
+    → ∣ lon e2 α₀ b - lon e2 α₀ a ∣ ≤ π
+    → east - west ≤ π
+    → ((σ : ℝ) → σ ∈ s → a ≤ σ × σ ≤ b × ∃ λ (k : ℤ). On e2 α₀ αr lon₀ iso₀ west east k σ)
+    → ♯ s ≤ 3
+theorem_2_three he hs hc = three_on_segments he hs hc
+
+-- Theorem 2, second bound. The geodesic crosses the equator at the arcs m π, so an arc between two
+-- of them has no crossing of the equator in its interior.
+pub theorem_2_two : {e2 α₀ αr lon₀ iso₀ : ℝ} → e2 < 𝟙 → Real.sin α₀ ≢ 𝟘 → Real.cos α₀ ≢ 𝟘
+    → (a b west east : ℝ) (m : ℤ) (s : Finset ℝ)
+    → ℤ↑ m * π ≤ a
+    → b ≤ (ℤ↑ m + 𝟙) * π
+    → ∣ lon e2 α₀ b - lon e2 α₀ a ∣ ≤ π
+    → east - west ≤ π
+    → ((σ : ℝ) → σ ∈ s → a ≤ σ × σ ≤ b × ∃ λ (k : ℤ). On e2 α₀ αr lon₀ iso₀ west east k σ)
+    → ♯ s ≤ 2
+theorem_2_two he hs hc = two_on_segments he hs hc
+
+-- Theorem 6(a). On each piece both K (`sheet`) and J (`cost`) are strictly monotone.
+pub theorem_6a : {a e2 α₀ αr σ₁ μ₀ p r : ℝ} (lon₀ iso₀ : ℝ)
+    → 𝟘 < a → e2 < 𝟙 → Real.sin α₀ ≢ 𝟘 → Real.cos αr ≢ 𝟘
+    → Piece a e2 α₀ αr σ₁ μ₀ p r
+    → (Up (sheet e2 α₀ αr lon₀ iso₀) p r ∨₁ Down (sheet e2 α₀ αr lon₀ iso₀) p r)
+      × (Up (cost a e2 α₀ αr σ₁ μ₀) p r ∨₁ Down (cost a e2 α₀ αr σ₁ μ₀) p r)
+theorem_6a lon₀ iso₀ ha he hs hr P = (K_monotone ha he hs hr P lon₀ iso₀, J_monotone ha he hs hr P)
+
+-- Theorem 6(b). The best crossing on a piece belongs to the first integer after K at the cheaper end.
+pub theorem_6b : {a e2 α₀ αr σ₁ μ₀ p r : ℝ} (lon₀ iso₀ : ℝ)
+    → 𝟘 < a → e2 < 𝟙 → Real.sin α₀ ≢ 𝟘 → Real.cos αr ≢ 𝟘
+    → Piece a e2 α₀ αr σ₁ μ₀ p r
+    → (cost a e2 α₀ αr σ₁ μ₀ p < cost a e2 α₀ αr σ₁ μ₀ r
+        → FirstInteger (sheet e2 α₀ αr lon₀ iso₀) (cost a e2 α₀ αr σ₁ μ₀) p r p r)
+      × (cost a e2 α₀ αr σ₁ μ₀ r < cost a e2 α₀ αr σ₁ μ₀ p
+        → FirstInteger (sheet e2 α₀ αr lon₀ iso₀) (cost a e2 α₀ αr σ₁ μ₀) p r r p)
+theorem_6b lon₀ iso₀ ha he hs hr P = first_integer_rule lon₀ iso₀ ha he hs hr P
+
+-- The quotient of two sums. The closed ellipse with the foci ±h whose semi-axes add up to h/r, by the
+-- sum of the distances from the foci.
+unfoldable pub closed_ellipse : (h r : ℝ) → Set ℂ
+closed_ellipse h r = Set.of_pred λ (t : ℂ). ‖ t - ↑ℂ h ‖ + ‖ t + ↑ℂ h ‖ ≤ᵖ h * (r + r ⁻¹)
+
+-- Its boundary, (h/2) (s + 1/s) with s = e^(iθ)/r.
+unfoldable pub boundary : (h r θ : ℝ) → ℂ
+boundary h r θ = joukowski h (circle_map 𝟘 (r ⁻¹) θ)
+
+-- The norm (1/2π) ∮ |Y'(t₀) F(t) / (Y(t) - Y(t₀))| |dt|, with |dt| = |boundary'(θ)| dθ.
+unfoldable pub size : (h r : ℝ) (Y : ℂ → ℂ) (t₀ : ℂ) (F : ℂ → ℂ) → ℝ
+size h r Y t₀ F =
+    (# 2 * π) ⁻¹ * ∫⟨ 𝟘 ⋯ # 2 * π ⟩ λ (θ : ℝ).
+      ‖ deriv (boundary h r) θ ‖ * ‖ deriv Y t₀ * (F (boundary h r θ) / (Y (boundary h r θ) - Y t₀)) ‖
+
+-- Σ c_j F(t_j) / (Y(t_j) - Y(t₀)) with c_j = (-1)^j sin χ_j, for j = 0, …, S - 1. The paper counts
+-- from 1, which changes the sign of all c_j and leaves the quotient as it is.
+unfoldable pub weighted : (h : ℝ) (S : ℕ) (Y : ℂ → ℂ) (t₀ : ℂ) (F : ℂ → ℂ) → ℂ
+weighted h S Y t₀ F =
+    ∑∈ (Finset.range S) λ j. ↑ℂ (weight S j) / (Y (sample h S j) - Y t₀) * F (sample h S j)
+
+unfoldable pub delta : (r : ℝ) (S : ℕ) → ℝ
+delta r S = # 2 * r ^ₙ S / (𝟙 - r ^ₙ (2 * S))
+
+wider : (x r : ℝ) → 𝟘 < r → 𝟙 ≤ x → x ≤ r ⁻¹ → x + x ⁻¹ ≤ r + r ⁻¹
+wider x r r0 low high =
+    let x0 : 𝟘 < x = by_real low (reify reals) tt in
+    let nx : x ≢ 𝟘 = ne_of_gt x0 in
+    let nr : r ≢ 𝟘 = ne_of_gt r0 in
+    let e : (r + r ⁻¹) - (x + x ⁻¹) ≡ (r ⁻¹ - x) * (𝟙 - r * x ⁻¹) = field_simp (in_field ℝ ⨾ nx ⨾ nr) (reify terms) found tt in
+    let a : 𝟘 ≤ r ⁻¹ - x = by_real high (reify reals) tt in
+    let one : r * r ⁻¹ ≡ 𝟙 = mul-inv_cancel₀ nr in
+    let big : 𝟘 ≤ r ⁻¹ - 𝟙 = by_real （ low ， high ） (reify reals) tt in
+    let b : r / x ≤ 𝟙 =
+          (div-le_iff₀ x0).1 (by_real （ one ， mul_nonneg (le_of_lt r0) big ， low ） (reify reals) tt) in
+    let b' : 𝟘 ≤ 𝟙 - r * x ⁻¹ = by_real （ b ， div-eq-mul-inv r x ） (reify reals) tt in
+    by_real （ mul_nonneg a b' ， e ） (reify reals) tt
+
+squares : (k ζ s d : ℂ) → ζ ≢ 𝟘 → s * s ≡ 𝟙 → d ≡ # 2 * k
+    → k * (ζ + ζ ⁻¹) - s * d ≡ k * ((ζ - s) ^ₙ 2 / ζ)
+squares k ζ s d hζ hs hd =
+    ap (λ (x : ℂ). k * (ζ + ζ ⁻¹) - s * x) hd
+      ∙ field_simp (in_field ℂ ⨾ hζ ⨾ hs) (reify terms) found tt
+
+focal : (h : ℝ) (ζ s : ℂ) → 𝟘 < h → ζ ≢ 𝟘 → s * s ≡ 𝟙
+    → ‖ joukowski h ζ - s * ↑ℂ h ‖ ≡ h / # 2 * ‖ ζ - s ‖ ^ₙ 2 / ‖ ζ ‖
+unfolding joukowski
+focal h ζ s h0 hζ hs =
+    let k = ↑ℂ (h / # 2) in
+    let halves : h ≡ # 2 * (h / # 2) = by_real tt (reify reals) tt in
+    let twice : ↑ℂ h ≡ # 2 * k = ap (λ (x : ℝ). ↑ℂ x) halves ∙ marked (simp push_cast refl) in
+    let nk : ‖ k ‖ ≡ h / # 2 =
+          Complex.norm_real (h / # 2) ∙ Real.norm-eq-abs (h / # 2) ∙ abs_of_pos (by_real h0 (reify reals) tt) in
+    let alg : k * (ζ + ζ ⁻¹) - s * ↑ℂ h ≡ k * ((ζ - s) ^ₙ 2 / ζ) = squares k ζ s (↑ℂ h) hζ hs twice in
+    ap (λ (x : ℂ). ‖ x ‖) alg ∙ norm-mul k _
+      ∙ ap₂ (λ (x y : ℝ). x * y) nk (norm-div _ ζ ∙ ap (λ (x : ℝ). x / ‖ ζ ‖) (norm-pow (ζ - s) 2))
+      ∙ by_field (reify terms) tt
+
+add_up : (h a b x : ℝ) → x ≢ 𝟘 → a + b ≡ # 2 * (x ^ₙ 2 + 𝟙)
+    → h / # 2 * a / x + h / # 2 * b / x ≡ h * (x + x ⁻¹)
+add_up h a b x nx e =
+    let one : h / # 2 * a / x + h / # 2 * b / x ≡ h / # 2 * (a + b) / x = by_field (reify terms) tt in
+    one ∙ ap (λ (y : ℝ). h / # 2 * y / x) e ∙ field_simp (in_field ℝ ⨾ nx) (reify terms) found tt
+
+inside_ellipse : (h r : ℝ) (ζ : ℂ) → 𝟘 < h → 𝟘 < r → 𝟙 ≤ ‖ ζ ‖ → ‖ ζ ‖ ≤ r ⁻¹
+    → joukowski h ζ ∈ closed_ellipse h r
+unfolding closed_ellipse
+inside_ellipse h r ζ h0 r0 low high =
+    let nz : 𝟘 < ‖ ζ ‖ = by_real low (reify reals) tt in
+    let ne : ζ ≢ 𝟘 = λ z. ne_of_gt nz (ap (λ (x : ℂ). ‖ x ‖) z ∙ norm-zero) in
+    let m : joukowski h ζ - 𝟙 * ↑ℂ h ≡ joukowski h ζ - ↑ℂ h = by_ring (reify terms) tt in
+    let p : joukowski h ζ - (- 𝟙) * ↑ℂ h ≡ joukowski h ζ + ↑ℂ h = by_ring (reify terms) tt in
+    let v : ζ - (- 𝟙) ≡ ζ + 𝟙 = by_ring (reify terms) tt in
+    let f1 : ‖ joukowski h ζ - ↑ℂ h ‖ ≡ h / # 2 * ‖ ζ - 𝟙 ‖ ^ₙ 2 / ‖ ζ ‖ =
+          ap (λ (x : ℂ). ‖ x ‖) (sym m) ∙ focal h ζ 𝟙 h0 ne (mul-one 𝟙) in
+    let f2 : ‖ joukowski h ζ + ↑ℂ h ‖ ≡ h / # 2 * ‖ ζ + 𝟙 ‖ ^ₙ 2 / ‖ ζ ‖ =
+          ap (λ (x : ℂ). ‖ x ‖) (sym p) ∙ focal h ζ (- 𝟙) h0 ne (by_ring (reify terms) tt)
+            ∙ ap (λ (x : ℂ). h / # 2 * ‖ x ‖ ^ₙ 2 / ‖ ζ ‖) v in
+    let law : ‖ ζ - 𝟙 ‖ ^ₙ 2 + ‖ ζ + 𝟙 ‖ ^ₙ 2 ≡ # 2 * (‖ ζ ‖ ^ₙ 2 + 𝟙) =
+          add_comm _ _ ∙ parallelogram_law_with_norm ℂ ζ 𝟙
+            ∙ ap (λ (x : ℝ). # 2 * (‖ ζ ‖ ^ₙ 2 + x)) (ap (λ (x : ℝ). x ^ₙ 2) norm-one ∙ one-pow 2) in
+    let total : ‖ joukowski h ζ - ↑ℂ h ‖ + ‖ joukowski h ζ + ↑ℂ h ‖ ≡ h * (‖ ζ ‖ + ‖ ζ ‖ ⁻¹) =
+          ap₂ (λ (x y : ℝ). x + y) f1 f2 ∙ add_up h _ _ ‖ ζ ‖ (ne_of_gt nz) law in
+    Set.mem-of_pred.1
+      (rw total (mul-le-mul_of_nonneg_left (wider ‖ ζ ‖ r r0 low high) (le_of_lt h0)))
+
+-- |dt| on the boundary
+rate_is : (h : ℝ) (ζ : ℂ) → ζ ≢ 𝟘 → HasDerivAt (joukowski h) (joukowski_rate h ζ) ζ
+unfolding joukowski joukowski_rate
+rate_is h ζ hζ =
+    HasDerivAt.congr_deriv
+      (HasDerivAt.const-mul (↑ℂ (h / # 2)) (HasDerivAt.add (HasDerivAt.id ζ) (has_deriv_at-inv hζ)))
+      (field_simp (in_field ℂ ⨾ hζ) (reify terms) found tt)
+
+pub line_element : (h r θ : ℝ) → 𝟘 < r
+    → ‖ deriv (boundary h r) θ ‖ ≡ r ⁻¹ * ‖ joukowski_rate h (circle_map 𝟘 (r ⁻¹) θ) ‖
+unfolding boundary
+line_element h r θ r0 =
+    let R0 : 𝟘 < r ⁻¹ = inv-pos.1 r0 in
+    let c : ℝ → ℂ = circle_map 𝟘 (r ⁻¹) in
+    let on : ‖ c θ ‖ ≡ r ⁻¹ = norm-circle_map-zero (r ⁻¹) θ ∙ abs_of_pos R0 in
+    let ne : c θ ≢ 𝟘 = λ z. ne_of_gt R0 (sym on ∙ ap (λ (x : ℂ). ‖ x ‖) z ∙ norm-zero) in
+    ap (λ (x : ℂ). ‖ x ‖)
+        (HasDerivAt.deriv (HasDerivAt.scomp θ (rate_is h (c θ) ne) (HasDerivAt.circle_map 𝟘 (r ⁻¹) θ)))
+      ∙ norm-smul (c θ * Complex.I) (joukowski_rate h (c θ))
+      ∙ ap (λ (x : ℝ). x * ‖ joukowski_rate h (c θ) ‖)
+          (norm-mul (c θ) Complex.I ∙ ap₂ (λ (x y : ℝ). x * y) on Complex.norm-I ∙ mul-one (r ⁻¹))
+
+same_gap : (x : ℝ) → 𝟘 < x → x < 𝟙 → # 2 / (x ⁻¹ - x) ≡ # 2 * x / (𝟙 - x ^ₙ 2)
+same_gap x x0 x1 =
+    let nx : x ≢ 𝟘 = ne_of_gt x0 in
+    let less : 𝟘 < (𝟙 - x) * (𝟙 + x) = mul-pos (by_real x1 (reify reals) tt) (by_real x0 (reify reals) tt) in
+    let ny : 𝟙 - x ^ₙ 2 ≢ 𝟘 = λ z. ne_of_gt less (by_real z (reify reals) tt) in
+    let e : x ⁻¹ - x ≡ (𝟙 - x ^ₙ 2) / x = field_simp (in_field ℝ ⨾ nx) (reify terms) found tt in
+    ap (λ (y : ℝ). # 2 / y) e ∙ field_simp (in_field ℝ ⨾ nx ⨾ ny) (reify terms) found tt
+
+delta_is : (r : ℝ) (S : ℕ) → 𝟘 < r → r < 𝟙 → 0 < S
+    → # 2 / ((r ⁻¹) ^ₙ S - ((r ⁻¹) ⁻¹) ^ₙ S) ≡ delta r S
+unfolding delta
+delta_is r S r0 r1 hS =
+    let x = r ^ₙ S in
+    let x0 : 𝟘 < x = pow-pos r0 S in
+    let x1 : x < 𝟙 = pow-lt-one₀ (le_of_lt r0) r1 (Nat.pos_iff_ne-zero.0 hS) in
+    let a : (r ⁻¹) ^ₙ S ≡ x ⁻¹ = inv-pow r S in
+    let b : ((r ⁻¹) ⁻¹) ^ₙ S ≡ x = ap (λ (y : ℝ). y ^ₙ S) (inv-inv r) in
+    let c : r ^ₙ (2 * S) ≡ x ^ₙ 2 = pow-mul' r 2 S in
+    ap₂ (λ (y z : ℝ). # 2 / (y - z)) a b ∙ same_gap x x0 x1 ∙ ap (λ (y : ℝ). # 2 * x / (𝟙 - y)) (sym c)
+
+-- The lemma at the point J(b), |b| = 1, of the segment between the foci.
+at_foot : (h r : ℝ) (S : ℕ) (V : Set ℂ) (Y Z : ℂ → ℂ) (b : ℂ)
+    → 𝟘 < h → 𝟘 < r → r < 𝟙 → 0 < S → ‖ b ‖ ≡ 𝟙
+    → IsOpen V → closed_ellipse h r ⊆ V
+    → DifferentiableOn ℂ Y V → DifferentiableOn ℂ Z V
+    → deriv Y (joukowski h b) ≢ 𝟘
+    → ((t : ℂ) → t ∈ closed_ellipse h r → Y t ≡ Y (joukowski h b) → t ≡ joukowski h b)
+    → ((j : ℕ) → j < S → Y (sample h S j) ≢ Y (joukowski h b))
+    → delta r S * size h r Y (joukowski h b) (λ _. 𝟙) < 𝟙
+    → ‖ weighted h S Y (joukowski h b) Z / weighted h S Y (joukowski h b) (λ _. 𝟙) - Z (joukowski h b) ‖
+      ≤ delta r S * size h r Y (joukowski h b) (λ t. Z t - Z (joukowski h b))
+        / (𝟙 - delta r S * size h r Y (joukowski h b) (λ _. 𝟙))
+unfolding size boundary weighted
+at_foot h r S V Y Z b h0 r0 r1 hS hb hV sub hY hZ steep once apart less =
+    let hR : 𝟙 < r ⁻¹ = (one-lt-inv₀ r0).1 r1 in
+    let inside : (ζ : ℂ) → 𝟙 ≤ ‖ ζ ‖ → ‖ ζ ‖ ≤ r ⁻¹ → joukowski h ζ ∈ V =
+          λ ζ low high. out_subset sub _ (inside_ellipse h r ζ h0 r0 low high) in
+    let main = two_sums h0 hR hV inside S hS Y hY b hb steep
+          (λ ζ low high. once (joukowski h ζ) (inside_ellipse h r ζ h0 r0 low high)) apart Z hZ in
+    let n = joukowski h b in
+    let same : (F : ℂ → ℂ)
+            → # 2 / ((r ⁻¹) ^ₙ S - ((r ⁻¹) ⁻¹) ^ₙ S)
+                * ((# 2 * π) ⁻¹ * ∫⟨ 𝟘 ⋯ # 2 * π ⟩ λ (θ : ℝ).
+                  r ⁻¹ * ‖ joukowski_rate h (circle_map 𝟘 (r ⁻¹) θ) ‖
+                    * ‖ deriv Y n * (F (boundary h r θ) / (Y (boundary h r θ) - Y n)) ‖)
+              ≡ delta r S * size h r Y n F =
+          λ F. ap₂ (λ (x y : ℝ). x * y) (delta_is r S r0 r1 hS)
+            (ap (λ (f : ℝ → ℝ). (# 2 * π) ⁻¹ * ∫⟨ 𝟘 ⋯ # 2 * π ⟩ f)
+              (fun_ext λ θ.
+                ap (λ (x : ℝ). x * ‖ deriv Y n * (F (boundary h r θ) / (Y (boundary h r θ) - Y n)) ‖)
+                  (sym (line_element h r θ r0)))) in
+    subst (λ (x : ℝ). ‖ weighted h S Y n Z / weighted h S Y n (λ _. 𝟙) - Z n ‖ ≤ x)
+      (ap₂ (λ (x y : ℝ). x / (𝟙 - y)) (same (λ t. Z t - Z n)) (same (λ _. 𝟙)))
+      (main (subst (λ (x : ℝ). x < 𝟙) (sym (same (λ _. 𝟙))) less))
+
+-- Proposition 7 (Lemma 6 of the theory paper). V is an open set around the closed ellipse on which Y
+-- and Z are analytic. Y takes the value Y(t₀) only at t₀ there, |t₀| ≤ h, and Y'(t₀) ≠ 0.
+pub proposition_7 : (h r t₀ : ℝ) (S : ℕ) (V : Set ℂ) (Y Z : ℂ → ℂ)
+    → 𝟘 < h → 𝟘 < r → r < 𝟙 → 0 < S → ∣ t₀ ∣ ≤ h
+    → IsOpen V → closed_ellipse h r ⊆ V
+    → DifferentiableOn ℂ Y V → DifferentiableOn ℂ Z V
+    → deriv Y (↑ℂ t₀) ≢ 𝟘
+    → ((t : ℂ) → t ∈ closed_ellipse h r → Y t ≡ Y (↑ℂ t₀) → t ≡ ↑ℂ t₀)
+    → ((j : ℕ) → j < S → Y (sample h S j) ≢ Y (↑ℂ t₀))
+    → delta r S * size h r Y (↑ℂ t₀) (λ _. 𝟙) < 𝟙
+    → ‖ weighted h S Y (↑ℂ t₀) Z / weighted h S Y (↑ℂ t₀) (λ _. 𝟙) - Z (↑ℂ t₀) ‖
+      ≤ delta r S * size h r Y (↑ℂ t₀) (λ t. Z t - Z (↑ℂ t₀)) / (𝟙 - delta r S * size h r Y (↑ℂ t₀) (λ _. 𝟙))
+proposition_7 h r t₀ S V Y Z h0 r0 r1 hS ht hV sub hY hZ steep once apart less =
+    let x = t₀ / h in
+    let nh : h ≢ 𝟘 = ne_of_gt h0 in
+    let hx : h * x ≡ t₀ = field_simp (in_field ℝ ⨾ nh) (reify terms) found tt in
+    let two = abs-le.0 ht in
+    let low : - 𝟙 ≤ x = (le-div_iff₀ h0).1 (by_real two.0 (reify reals) tt) in
+    let high : x ≤ 𝟙 = (div-le_iff₀ h0).1 (by_real two.1 (reify reals) tt) in
+    let b = circle_map 𝟘 𝟙 (Real.arccos x) in
+    let hb : ‖ b ‖ ≡ 𝟙 = norm-circle_map-zero 𝟙 _ ∙ by_real tt (reify reals) tt in
+    let e : joukowski h b ≡ ↑ℂ t₀ =
+          segment h (Real.arccos x)
+            ∙ ap (λ (y : ℝ). ↑ℂ h * ↑ℂ y) (Real.cos-arccos low high)
+            ∙ sym (Complex.of_real-mul h x) ∙ ap (λ (y : ℝ). ↑ℂ y) hx in
+    subst
+      (λ (n : ℂ). deriv Y n ≢ 𝟘
+        → ((t : ℂ) → t ∈ closed_ellipse h r → Y t ≡ Y n → t ≡ n)
+        → ((j : ℕ) → j < S → Y (sample h S j) ≢ Y n)
+        → delta r S * size h r Y n (λ _. 𝟙) < 𝟙
+        → ‖ weighted h S Y n Z / weighted h S Y n (λ _. 𝟙) - Z n ‖
+          ≤ delta r S * size h r Y n (λ t. Z t - Z n) / (𝟙 - delta r S * size h r Y n (λ _. 𝟙)))
+      e
+      (at_foot h r S V Y Z b h0 r0 r1 hS hb hV sub hY hZ)
+      steep once apart less

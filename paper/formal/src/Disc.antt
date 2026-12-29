@@ -1,0 +1,347 @@
+-- The mean number of crossings over all geodesics as an integral over the unit disc (Theorem 4(b) of the theory paper).
+from crossings.Average use critical, mean_number
+from crossings.Curves use cos_sq, lon, speed
+from crossings.Theory use crossing
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Group.Monoid use add-zero
+from mathlib.Algebra.GroupWithZero.Basic use div-zero
+from mathlib.Algebra.GroupWithZero.Defs use mul-zero, mul_left_cancel₀, mul_right_cancel₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs-neg, abs_nonneg, abs_of_nonneg, abs_of_pos, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos, div_nonneg, mul-pos, mul_nonneg
+from mathlib.Algebra.Order.Ring.Abs use abs-mul
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.EnnReal.Basic use ℝ≥0∞
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use Set, ◌''◌
+from mathlib.Data.Set.Operations use InjOn
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Function.JacobianOneDim use lintegral-image-eq-lintegral-abs-deriv-mul
+from mathlib.MeasureTheory.Integral.Bochner.Basic use of_real-integral-eq-lintegral-of_real, ∫∈
+from mathlib.MeasureTheory.Integral.IntegrableOn use IntegrableOn, IntegrableOnᵖ
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use IntervalIntegrable, interval_integral-integral-add_adjacent_intervals, interval_integral-integral-comp-neg, interval_integral-integral-const-mul, interval_integral-integral-mul-const, interval_integral-integral-neg, interval_integral-integral_congr, interval_integral-integral_of_le, ∫⟨◌⋯◌⟩
+from mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus use interval_integral-integral-eq-sub_of_HasDerivAt
+from mathlib.MeasureTheory.Integral.Lebesgue.Basic use lintegral-add-compl, lintegral-zero, set_lintegral_congr_fun, ∫⁻∂, ∫⁻∈, ∫⁻◌
+from mathlib.MeasureTheory.MeasurableSpace.Defs use MeasurableSet
+from mathlib.MeasureTheory.Measure.MeasureSpaceDef use Measure, volume
+from mathlib.MeasureTheory.Measure.Typeclasses.NullSingletonClass use restrict-Ioo-eq-restrict-Ioc
+from mathlib.MeasureTheory.OuterMeasure.Ae use ◌≤ᵐ⟨◌⟩◌
+from mathlib.Order.Defs.LinearOrder use lt-or-gt_of_ne
+from mathlib.Order.Defs.PartialOrder use le_of_lt, le_rfl, ne_of_gt
+from mathlib.Order.Notation use ◌ᶜ
+from mathlib.Prelude.Base use -◌, ap, ap₂, enc, funext, obtain, or_elim, subst, suppose_not, sym, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌↔◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Search.Analysis use continuity
+from mathlib.Topology.Defs.Basic use Continuous
+mod Continuous where
+  pub from mathlib.Analysis.Real.Sqrt.Continuous use sqrt
+  pub from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.Continuous use interval_integrable
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use mul
+  pub from mathlib.Topology.Algebra.Order.Group.Continuous use abs
+mod EnnReal where
+  pub from mathlib.Basic.EnnReal.Basic.EnnReal use of_real, of_real-zero
+  pub from mathlib.Basic.EnnReal.Real.EnnReal use of_real-mul
+mod EqOn where
+  pub from mathlib.Data.Set.Operations.EqOn use fold
+mod Eventually where
+  pub from mathlib.Order.Filter.Basic.Eventually use of_forall
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use neg, sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, has_deriv_within_at
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul
+mod InjOn where
+  pub from mathlib.Data.Set.Operations.InjOn use fold
+mod IntervalIntegrable where
+  pub from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.IntervalIntegrable use iff_IntegrableOn-Ioc_of_le
+mod MeasurableSet where
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Order.MeasurableSet use ioo
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet use compl
+mod Measure where
+  pub from mathlib.MeasureTheory.Measure.Restrict.Measure use restrict
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cos-neg, cos-zero, sin, sin-neg, sin-sq-add-cos-sq, sin-sub, sin-zero, tan, tan-eq-sin-div-cos
+  pub from mathlib.Analysis.Real.Sqrt.Real use mul_self_sqrt, sqrt-eq-zero_of_nonpos, sqrt-pos, sqrt-sq, sqrt_nonneg
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use cos-lt-cos_of_nonneg_of_le-pi, cos-pi, cos-pos_of_mem-Ioo, pi-pos, sin-lt-sin_of_lt_of_le-pi-div-two, sin-pi, sin-pos_of_pos_of_lt-pi, sin_nonneg_of_nonneg_of_le-pi
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv.Real use HasDerivAt-cos, HasDerivAt-sin
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse.Real use arccos, arccos-le-pi, arccos_nonneg, arcsin, arcsin-lt-pi-div-two, cos-arccos, neg-pi-div-two-lt-arcsin, sin-arcsin
+mod Set where
+  pub from mathlib.Data.Set.Defs.Set use ext
+  pub from mathlib.Data.Set.Operations.Set use mem-compl_iff, mem-image
+  pub from mathlib.Order.Interval.Set.Defs.Set use Ioc, Ioo, mem-Icc, mem-Ioo
+  pub from mathlib.Order.Interval.Set.UnorderedInterval.Set use u_icc_of_le
+
+-- body
+-- The integral of a function over the whole line, if it vanishes outside of S.
+pub only_on : (f : ℝ → ℝ≥0∞) (S : Set ℝ) → MeasurableSet S → ((x : ℝ) → x ∉ S → f x ≡ 𝟘) → ∫⁻ f ≡ ∫⁻∈ S f
+only_on f S hS z =
+    let c : ∫⁻∈ (S ᶜ) f ≡ 𝟘 =
+          set_lintegral_congr_fun (MeasurableSet.compl hS) (EqOn.fold {f₂ = λ _. 𝟘} λ x m. z x ((Set.mem-compl_iff S x).0 m)) ∙ lintegral-zero in
+    sym (lintegral-add-compl f hS) ∙ ap (λ (w : ℝ≥0∞). ∫⁻∈ S f + w) c ∙ add-zero (∫⁻∈ S f)
+
+-- Continuous functions that are nowhere negative.
+pub to_interval : (g : ℝ → ℝ) (a b : ℝ) → a ≤ b → Continuous g → ((x : ℝ) → 𝟘 ≤ g x)
+    → ∫⁻∈ (Set.Ioo a b) (λ x. EnnReal.of_real (g x)) ≡ EnnReal.of_real (∫⟨ a ⋯ b ⟩ g)
+unfolding mathlib.Order.Filter.Defs.EventuallyLeᵖ
+to_interval g a b ab c pos =
+    let i : IntegrableOn g (Set.Ioc a b) volume = (IntervalIntegrable.iff_IntegrableOn-Ioc_of_le ab).0 (Continuous.interval_integrable c a b) in
+    let p : 𝟘 ≤ᵐ⟨ Measure.restrict volume (Set.Ioc a b) ⟩ g = Eventually.of_forall λ x. enc (pos x) in
+    let q : EnnReal.of_real (∫∈ (Set.Ioc a b) g) ≡ ∫⁻∈ (Set.Ioc a b) (λ x. EnnReal.of_real (g x)) = of_real-integral-eq-lintegral-of_real (unfold IntegrableOnᵖ in i) p in
+    ap (λ (μ : Measure ℝ). ∫⁻∂ μ λ x. EnnReal.of_real (g x)) (restrict-Ioo-eq-restrict-Ioc {μ = volume})
+      ∙ sym q ∙ ap EnnReal.of_real (sym (interval_integral-integral_of_le ab))
+
+-- A quotient with the denominator 0 has the value 0.
+over_zero : (a b : ℝ) → a / (b * 𝟘) ≡ 𝟘
+over_zero a b = ap (λ (x : ℝ). a / x) (mul-zero b) ∙ div-zero a
+
+mod _ (e2 αr : ℝ) (he : e2 < 𝟙) (r0 : 𝟘 < αr) (r1 : αr < π / # 2) where
+  unfoldable pub T : ℝ
+  T = Real.tan αr
+
+  cr : 𝟘 < Real.cos αr
+  cr = Real.cos-pos_of_mem-Ioo (Set.mem-Ioo.1 (by_real （ r0 ， Real.pi-pos ） (reify reals) tt, r1))
+
+  sr : 𝟘 < Real.sin αr
+  sr = Real.sin-pos_of_pos_of_lt-pi r0 (by_real （ r1 ， Real.pi-pos ） (reify reals) tt)
+
+  T_is : T * Real.cos αr ≡ Real.sin αr
+  unfolding T
+  T_is = ap (λ (y : ℝ). y * Real.cos αr) (Real.tan-eq-sin-div-cos αr) ∙ field_simp (in_field ℝ ⨾ ne_of_gt cr) (reify terms) found tt
+
+  -- The function sin α - T cos α, which is sin(α - αr)/cos αr, and its integral over a half turn.
+  lean : ℝ → ℝ
+  lean α = Real.sin α - T * Real.cos α
+
+  lean_cont : Continuous lean
+  unfolding lean
+  lean_cont = search continuity
+
+  lean_is : (α : ℝ) → lean α * Real.cos αr ≡ Real.sin (α - αr)
+  unfolding lean
+  lean_is α = by_real （ ap (λ (x : ℝ). Real.cos α * x) T_is ， Real.sin-sub α αr ） (reify reals) tt
+
+  scaled_cont : (m : ℝ) → Continuous (λ α. m * ∣ lean α ∣)
+  unfolding lean
+  scaled_cont m = search continuity
+
+  area : (a b : ℝ) → ∫⟨ a ⋯ b ⟩ lean ≡ (- Real.cos b - T * Real.sin b) - (- Real.cos a - T * Real.sin a)
+  unfolding lean
+  area a b = interval_integral-integral-eq-sub_of_HasDerivAt {f = λ α. - Real.cos α - T * Real.sin α}
+      (λ α _. HasDerivAt.congr_deriv (HasDerivAt.sub (HasDerivAt.neg (Real.HasDerivAt-cos α)) (HasDerivAt.const-mul T (Real.HasDerivAt-sin α))) (by_ring (reify terms) tt))
+      (Continuous.interval_integrable (unfold lean in lean_cont) a b)
+
+  half_circle : ∫⟨ 𝟘 ⋯ π ⟩ (λ α. ∣ lean α ∣) ≡ # 2 / Real.cos αr
+  half_circle =
+      let pp = Real.pi-pos in
+      let c : Continuous (λ α. ∣ lean α ∣) = Continuous.abs lean_cont in
+      let before : ∫⟨ 𝟘 ⋯ αr ⟩ (λ α. ∣ lean α ∣) ≡ - ∫⟨ 𝟘 ⋯ αr ⟩ lean =
+            interval_integral-integral_congr (EqOn.fold {f₂ = λ α. - lean α} λ α m.
+              let i = Set.mem-Icc.0 (subst (λ (S : Set ℝ). α ∈ S) (Set.u_icc_of_le (le_of_lt r0)) m) in
+              let s : 𝟘 ≤ Real.sin (αr - α) = Real.sin_nonneg_of_nonneg_of_le-pi (by_real i.1 (reify reals) tt) (by_real （ i.0 ， r1 ， pp ） (reify reals) tt) in
+              let n : lean α ≤ 𝟘 = suppose_not λ n.
+                    by_real （ lean_is α ， (let t : 𝟘 < lean α = by_real n (reify reals) tt in t) ✕ cr ， s ，
+                      ap Real.sin {x = α - αr} {y = - (αr - α)} (by_real tt (reify reals) tt) ∙ Real.sin-neg (αr - α) ） (reify reals) tt in
+              by_real n (reify reals) tt)
+            ∙ interval_integral-integral-neg in
+      let after : ∫⟨ αr ⋯ π ⟩ (λ α. ∣ lean α ∣) ≡ ∫⟨ αr ⋯ π ⟩ lean =
+            interval_integral-integral_congr (EqOn.fold λ α m.
+              let i = Set.mem-Icc.0 (subst (λ (S : Set ℝ). α ∈ S) (Set.u_icc_of_le (by_real （ r1 ， pp ） (reify reals) tt)) m) in
+              let s : 𝟘 ≤ Real.sin (α - αr) = Real.sin_nonneg_of_nonneg_of_le-pi (by_real i.0 (reify reals) tt) (by_real （ i.1 ， r0 ） (reify reals) tt) in
+              let n : 𝟘 ≤ lean α = suppose_not λ n.
+                    by_real （ lean_is α ， (let t : 𝟘 < - lean α = by_real n (reify reals) tt in t) ✕ cr ， s ） (reify reals) tt in
+              by_real n (reify reals) tt) in
+      let d : # 2 / Real.cos αr * Real.cos αr ≡ # 2 = field_simp (in_field ℝ ⨾ ne_of_gt cr) (reify terms) found tt in
+      mul_right_cancel₀ (ne_of_gt cr)
+        (by_real （ sym (interval_integral-integral-add_adjacent_intervals {μ = volume} (Continuous.interval_integrable c 𝟘 αr) (Continuous.interval_integrable c αr π)) ，
+          before ， after ， （ area 𝟘 αr ， area αr π ， ap (λ (x : ℝ). Real.sin αr * x) T_is ， d ） ，
+          （ Real.cos-zero ， ap (λ (x : ℝ). T * x) Real.sin-zero ， Real.cos-pi ， ap (λ (x : ℝ). T * x) Real.sin-pi ， Real.sin-sq-add-cos-sq αr ） ） (reify reals) tt)
+
+  -- The point of the geodesic with sin β = y and cos β cos α_g = x. The density is w |cos β sin(α_g - αr)| / cos αr, divided by
+  -- cos² β and by the factor root = cos β sin α_g = sin α₀ of the coordinates. It is 0 outside of the unit disc, where root = 0.
+  unfoldable pub root : ℝ → ℝ → ℝ
+  root x y = √ (𝟙 - x * x - y * y)
+
+  unfoldable pub weight : ℝ → ℝ
+  weight y = √ (𝟙 - e2 * (𝟙 - y * y))
+
+  unfoldable pub density : ℝ → ℝ → ℝ
+  density x y = weight y * ∣ root x y - T * x ∣ / ((𝟙 - y * y) * root x y)
+
+  pub outside : (x y : ℝ) → 𝟙 ≤ x * x + y * y → density x y ≡ 𝟘
+  unfolding density
+  outside x y h =
+      let z : root x y ≡ 𝟘 = unfold root in Real.sqrt-eq-zero_of_nonpos (by_real h (reify reals) tt) in
+      ap (λ (r : ℝ). weight y * ∣ root x y - T * x ∣ / ((𝟙 - y * y) * r)) z ∙ over_zero (weight y * ∣ root x y - T * x ∣) (𝟙 - y * y)
+
+  mod _ (y : ℝ) (y0 : - 𝟙 < y) (y1 : y < 𝟙) where
+    -- cos β for sin β = y.
+    R : ℝ
+    R = √ (𝟙 - y * y)
+
+    inner : 𝟘 < 𝟙 - y * y
+    inner = by_real ((let a : 𝟘 < 𝟙 - y = by_real y1 (reify reals) tt in a) ✕ (let b : 𝟘 < 𝟙 + y = by_real y0 (reify reals) tt in b)) (reify reals) tt
+
+    R0 : 𝟘 < R
+    unfolding R
+    R0 = Real.sqrt-pos.1 inner
+
+    RR : R * R ≡ 𝟙 - y * y
+    unfolding R
+    RR = Real.mul_self_sqrt (le_of_lt inner)
+
+    root_at : (α : ℝ) → 𝟘 < Real.sin α → root (R * Real.cos α) y ≡ R * Real.sin α
+    unfolding root
+    root_at α p =
+        ap √◌ {x = 𝟙 - R * Real.cos α * (R * Real.cos α) - y * y} {y = (R * Real.sin α) ^ₙ 2}
+            (by_real （ RR ， ap (λ (x : ℝ). R * R * x) (Real.sin-sq-add-cos-sq α) ） (reify reals) tt)
+          ∙ Real.sqrt-sq (le_of_lt (mul-pos R0 p))
+
+    -- The density times the derivative of x = R cos α.
+    moved : (α : ℝ) → 𝟘 < Real.sin α → R * Real.sin α * density (R * Real.cos α) y ≡ weight y / R * ∣ lean α ∣
+    unfolding density lean
+    moved α p =
+        let a : R * Real.sin α - T * (R * Real.cos α) ≡ R * (Real.sin α - T * Real.cos α) = by_ring (reify terms) tt in
+        let b : ∣ R * (Real.sin α - T * Real.cos α) ∣ ≡ R * ∣ Real.sin α - T * Real.cos α ∣ =
+              abs-mul R (Real.sin α - T * Real.cos α) ∙ ap (λ (x : ℝ). x * ∣ Real.sin α - T * Real.cos α ∣) (abs_of_pos R0) in
+        ap₂ (λ (r q : ℝ). R * Real.sin α * (weight y * ∣ r - T * (R * Real.cos α) ∣ / (q * r))) (root_at α p) (sym RR)
+          ∙ ap (λ (x : ℝ). R * Real.sin α * (weight y * x / (R * R * (R * Real.sin α)))) (ap ∣◌∣ a ∙ b)
+          ∙ field_simp (in_field ℝ ⨾ ne_of_gt R0 ⨾ ne_of_gt p) (reify terms) found tt
+
+    -- The chord -R < x < R as the image of the directions 0 < α < π.
+    chord : Set.Ioo (- R) R ≡ (λ α. R * Real.cos α) '' Set.Ioo 𝟘 π
+    chord = Set.ext λ x.
+        (λ m.
+          let i = Set.mem-Ioo.0 m in
+          let q = x / R in
+          let e : q * R ≡ x = field_simp (in_field ℝ ⨾ ne_of_gt R0) (reify terms) found tt in
+          let a : - 𝟙 < q = suppose_not λ n. by_real （ e ， i.0 ， (let t : 𝟘 ≤ - 𝟙 - q = by_real n (reify reals) tt in t) ✕ R0 ） (reify reals) tt in
+          let b : q < 𝟙 = suppose_not λ n. by_real （ e ， i.1 ， (let t : 𝟘 ≤ q - 𝟙 = by_real n (reify reals) tt in t) ✕ R0 ） (reify reals) tt in
+          let c : Real.cos (Real.arccos q) ≡ q = Real.cos-arccos (le_of_lt a) (le_of_lt b) in
+          let u : Real.arccos q ≢ 𝟘 = λ w. by_real （ sym c ∙ ap Real.cos w ∙ Real.cos-zero ， b ） (reify reals) tt in
+          let v : Real.arccos q ≢ π = λ w. by_real （ sym c ∙ ap Real.cos w ∙ Real.cos-pi ， a ） (reify reals) tt in
+          (Set.mem-image _ _ _).1 ∣ (Real.arccos q, (Set.mem-Ioo.1 (by_real （ Real.arccos_nonneg q ， u ） (reify reals) tt, by_real （ Real.arccos-le-pi q ， v ） (reify reals) tt),
+            by_real （ ap (λ (z : ℝ). R * z) c ， e ） (reify reals) tt)) ∣₁,
+          λ m. obtain ((Set.mem-image _ _ _).0 m) λ α hα.
+            let i = Set.mem-Ioo.0 hα.0 in
+            let a : 𝟘 < 𝟙 - Real.cos α = by_real （ Real.cos-lt-cos_of_nonneg_of_le-pi le_rfl (le_of_lt i.1) i.0 ， Real.cos-zero ） (reify reals) tt in
+            let b : 𝟘 < Real.cos α + 𝟙 = by_real （ Real.cos-lt-cos_of_nonneg_of_le-pi (le_of_lt i.0) le_rfl i.1 ， Real.cos-pi ） (reify reals) tt in
+            Set.mem-Ioo.1 (by_real （ b ✕ R0 ， hα.1 ） (reify reals) tt, by_real （ a ✕ R0 ， hα.1 ） (reify reals) tt))
+
+    once : InjOn (λ α. R * Real.cos α) (Set.Ioo 𝟘 π)
+    once = InjOn.fold λ a ma b mb e.
+        let i = Set.mem-Ioo.0 ma in
+        let j = Set.mem-Ioo.0 mb in
+        let c : Real.cos a ≡ Real.cos b = mul_left_cancel₀ (ne_of_gt R0) e in
+        suppose_not λ n. or_elim (lt-or-gt_of_ne n)
+          (λ l. by_real （ Real.cos-lt-cos_of_nonneg_of_le-pi (le_of_lt i.0) (le_of_lt j.1) l ， c ） (reify reals) tt)
+          λ l. by_real （ Real.cos-lt-cos_of_nonneg_of_le-pi (le_of_lt j.0) (le_of_lt i.1) l ， c ） (reify reals) tt
+
+    weight_low : 𝟘 ≤ weight y / R
+    unfolding weight
+    weight_low = div_nonneg (Real.sqrt_nonneg _) (le_of_lt R0)
+
+    inner_area : ∫⁻ (λ x. EnnReal.of_real (density x y)) ≡ EnnReal.of_real (weight y / R * (# 2 / Real.cos αr))
+    inner_area =
+        let g : ℝ → ℝ≥0∞ = λ x. EnnReal.of_real (density x y) in
+        let S = Set.Ioo 𝟘 π in
+        only_on g (Set.Ioo (- R) R) MeasurableSet.ioo
+            (λ x m. ap EnnReal.of_real (outside x y (suppose_not λ n.
+                let k : 𝟘 < R * R - x * x = by_real （ n ， RR ） (reify reals) tt in
+                m (Set.mem-Ioo.1 (suppose_not λ l. by_real （ k ， (let t : 𝟘 ≤ - R - x = by_real l (reify reals) tt in t) ✕ (let t : 𝟘 ≤ - R - x = by_real l (reify reals) tt in t) ， (let t : 𝟘 ≤ - R - x = by_real l (reify reals) tt in t) ✕ R0 ） (reify reals) tt,
+                  suppose_not λ l. by_real （ k ， (let t : 𝟘 ≤ x - R = by_real l (reify reals) tt in t) ✕ (let t : 𝟘 ≤ x - R = by_real l (reify reals) tt in t) ， (let t : 𝟘 ≤ x - R = by_real l (reify reals) tt in t) ✕ R0 ） (reify reals) tt)))) ∙ EnnReal.of_real-zero)
+          ∙ ap (λ (K : Set ℝ). ∫⁻∈ K g) chord
+          ∙ lintegral-image-eq-lintegral-abs-deriv-mul {s = S} {f = λ α. R * Real.cos α} {f' = λ α. R * - Real.sin α} MeasurableSet.ioo
+              (λ α _. HasDerivAt.has_deriv_within_at (HasDerivAt.const-mul R (Real.HasDerivAt-cos α))) once g
+          ∙ set_lintegral_congr_fun MeasurableSet.ioo (EqOn.fold {f₂ = λ α. EnnReal.of_real (weight y / R * ∣ lean α ∣)} λ α m.
+              let i = Set.mem-Ioo.0 m in
+              let p : 𝟘 < Real.sin α = Real.sin-pos_of_pos_of_lt-pi i.0 i.1 in
+              let q : 𝟘 < R * Real.sin α = mul-pos R0 p in
+              ap (λ (x : ℝ). EnnReal.of_real x * EnnReal.of_real (density (R * Real.cos α) y))
+                  (ap ∣◌∣ {x = R * - Real.sin α} {y = - (R * Real.sin α)} (by_ring (reify terms) tt) ∙ abs-neg (R * Real.sin α) ∙ abs_of_pos q)
+                ∙ sym (EnnReal.of_real-mul (le_of_lt q)) ∙ ap EnnReal.of_real (moved α p))
+          ∙ to_interval (λ α. weight y / R * ∣ lean α ∣) 𝟘 π (le_of_lt Real.pi-pos) (scaled_cont (weight y / R)) (λ α. mul_nonneg weight_low (abs_nonneg _))
+          ∙ ap EnnReal.of_real (interval_integral-integral-const-mul (weight y / R) (λ α. ∣ lean α ∣) ∙ ap (λ (x : ℝ). weight y / R * x) half_circle)
+
+  -- The length of a quarter of a meridian in units of a, written with the reduced latitude.
+  unfoldable pub meridian : ℝ
+  meridian = ∫⟨ 𝟘 ⋯ π / # 2 ⟩ λ β. √ (𝟙 - e2 * Real.cos β ^ₙ 2)
+
+  arc_speed : ℝ → ℝ
+  arc_speed β = √ (𝟙 - e2 * Real.cos β ^ₙ 2)
+
+  arc_cont : Continuous arc_speed
+  unfolding arc_speed
+  arc_cont = Continuous.sqrt (search continuity)
+
+  both_sides : ∫⟨ - (π / # 2) ⋯ π / # 2 ⟩ (λ β. arc_speed β * (# 2 / Real.cos αr)) ≡ # 4 / Real.cos αr * meridian
+  unfolding meridian arc_speed
+  both_sides =
+      let g : ℝ → ℝ = λ β. √ (𝟙 - e2 * Real.cos β ^ₙ 2) in
+      let i : (a b : ℝ) → IntervalIntegrable g volume a b = λ a b. Continuous.interval_integrable (unfold arc_speed in arc_cont) a b in
+      let even : ∫⟨ - (π / # 2) ⋯ 𝟘 ⟩ g ≡ ∫⟨ 𝟘 ⋯ π / # 2 ⟩ g =
+            sym (interval_integral-integral-comp-neg {a = 𝟘} {b = π / # 2} g ∙ ap (λ (x : ℝ). ∫⟨ - (π / # 2) ⋯ x ⟩ g) (by_real tt (reify reals) tt))
+              ∙ ap (λ (f : ℝ → ℝ). ∫⟨ 𝟘 ⋯ π / # 2 ⟩ f) (funext λ β. ap (λ (x : ℝ). √ (𝟙 - e2 * x ^ₙ 2)) (Real.cos-neg β)) in
+      interval_integral-integral-mul-const (# 2 / Real.cos αr) g
+        ∙ by_real （ sym (interval_integral-integral-add_adjacent_intervals {μ = volume} (i (- (π / # 2)) 𝟘) (i 𝟘 (π / # 2))) ， even ） (reify reals) tt
+
+  -- The parallels -1 < y < 1 as the image of the latitudes.
+  latitudes : Set.Ioo (- 𝟙) 𝟙 ≡ Real.sin '' Set.Ioo (- (π / # 2)) (π / # 2)
+  latitudes = Set.ext λ x.
+      (λ m.
+        let i = Set.mem-Ioo.0 m in
+        (Set.mem-image _ _ _).1 ∣ (Real.arcsin x, (Set.mem-Ioo.1 (Real.neg-pi-div-two-lt-arcsin.1 i.0, Real.arcsin-lt-pi-div-two.1 i.1), Real.sin-arcsin (le_of_lt i.0) (le_of_lt i.1))) ∣₁,
+        λ m. obtain ((Set.mem-image _ _ _).0 m) λ β hβ.
+          let i = Set.mem-Ioo.0 hβ.0 in
+          let c : 𝟘 < Real.cos β = Real.cos-pos_of_mem-Ioo hβ.0 in
+          let u = Real.sin-sq-add-cos-sq β in
+          Set.mem-Ioo.1
+            (suppose_not λ l. let t : 𝟘 ≤ - 𝟙 - x = by_real l (reify reals) tt in by_real （ t ✕ t ， t ， u ， hβ.1 ， ap (λ (z : ℝ). z * z) hβ.1 ， c ✕ c ） (reify reals) tt,
+              suppose_not λ l. let t : 𝟘 ≤ x - 𝟙 = by_real l (reify reals) tt in by_real （ t ✕ t ， t ， u ， hβ.1 ， ap (λ (z : ℝ). z * z) hβ.1 ， c ✕ c ） (reify reals) tt))
+
+  arc_low : (β : ℝ) → 𝟘 ≤ arc_speed β
+  unfolding arc_speed
+  arc_low β = Real.sqrt_nonneg (𝟙 - e2 * Real.cos β ^ₙ 2)
+
+  one_latitude : InjOn Real.sin (Set.Ioo (- (π / # 2)) (π / # 2))
+  one_latitude = InjOn.fold λ a ma b mb e.
+      let i = Set.mem-Ioo.0 ma in
+      let j = Set.mem-Ioo.0 mb in
+      suppose_not λ n. or_elim (lt-or-gt_of_ne n)
+        (λ l. by_real （ Real.sin-lt-sin_of_lt_of_le-pi-div-two (le_of_lt i.0) (le_of_lt j.1) l ， e ） (reify reals) tt)
+        λ l. by_real （ Real.sin-lt-sin_of_lt_of_le-pi-div-two (le_of_lt j.0) (le_of_lt i.1) l ， e ） (reify reals) tt
+
+  at_latitude : (β : ℝ) → 𝟘 < Real.cos β → (J : ℝ) → Real.cos β * (weight (Real.sin β) / √ (𝟙 - Real.sin β * Real.sin β) * J) ≡ arc_speed β * J
+  unfolding weight arc_speed
+  at_latitude β c J =
+      let u = Real.sin-sq-add-cos-sq β in
+      let a : √ (𝟙 - Real.sin β * Real.sin β) ≡ Real.cos β = ap √◌ {x = 𝟙 - Real.sin β * Real.sin β} {y = Real.cos β ^ₙ 2} (by_real u (reify reals) tt) ∙ Real.sqrt-sq (le_of_lt c) in
+      let b : √ (𝟙 - e2 * (𝟙 - Real.sin β * Real.sin β)) ≡ √ (𝟙 - e2 * Real.cos β ^ₙ 2) = ap (λ (x : ℝ). √ (𝟙 - e2 * x)) {x = 𝟙 - Real.sin β * Real.sin β} {y = Real.cos β ^ₙ 2} (by_real u (reify reals) tt) in
+      ap₂ (λ (p q : ℝ). Real.cos β * (p / q * J)) b a ∙ field_simp (in_field ℝ ⨾ ne_of_gt c) (reify terms) found tt
+
+  pub by_parallels : ∫⁻ (λ y. ∫⁻ (λ x. EnnReal.of_real (density x y))) ≡ EnnReal.of_real (# 4 / Real.cos αr * meridian)
+  by_parallels =
+      let J = # 2 / Real.cos αr in
+      let J0 : 𝟘 ≤ J = div_nonneg (by_real tt (reify reals) tt) (le_of_lt cr) in
+      let G : ℝ → ℝ≥0∞ = λ y. ∫⁻ (λ x. EnnReal.of_real (density x y)) in
+      let g : ℝ → ℝ≥0∞ = λ y. EnnReal.of_real (weight y / √ (𝟙 - y * y) * J) in
+      let S = Set.Ioo (- (π / # 2)) (π / # 2) in
+      only_on G (Set.Ioo (- 𝟙) 𝟙) MeasurableSet.ioo
+          (λ y m.
+            let h : 𝟙 ≤ y * y = suppose_not λ n.
+                  let k : 𝟘 < 𝟙 - y * y = by_real n (reify reals) tt in
+                  m (Set.mem-Ioo.1 (suppose_not λ l. let t : 𝟘 ≤ - 𝟙 - y = by_real l (reify reals) tt in by_real （ k ， t ✕ t ， t ） (reify reals) tt,
+                    suppose_not λ l. let t : 𝟘 ≤ y - 𝟙 = by_real l (reify reals) tt in by_real （ k ， t ✕ t ， t ） (reify reals) tt)) in
+            ap (λ (f : ℝ → ℝ≥0∞). ∫⁻ f) (funext λ x. ap EnnReal.of_real (outside x y (by_real （ h ， square x ） (reify reals) tt)) ∙ EnnReal.of_real-zero) ∙ lintegral-zero)
+        ∙ set_lintegral_congr_fun MeasurableSet.ioo (EqOn.fold {f₂ = g} λ y m. let i = Set.mem-Ioo.0 m in unfold R in inner_area y i.0 i.1)
+        ∙ ap (λ (K : Set ℝ). ∫⁻∈ K g) latitudes
+        ∙ lintegral-image-eq-lintegral-abs-deriv-mul {s = S} {f = Real.sin} {f' = Real.cos} MeasurableSet.ioo
+            (λ β _. HasDerivAt.has_deriv_within_at (Real.HasDerivAt-sin β)) one_latitude g
+        ∙ set_lintegral_congr_fun MeasurableSet.ioo (EqOn.fold {f₂ = λ β. EnnReal.of_real (arc_speed β * J)} λ β m.
+            let c : 𝟘 < Real.cos β = Real.cos-pos_of_mem-Ioo m in
+            ap (λ (x : ℝ). EnnReal.of_real x * g (Real.sin β)) (abs_of_pos c) ∙ sym (EnnReal.of_real-mul (le_of_lt c)) ∙ ap EnnReal.of_real (at_latitude β c J))
+        ∙ to_interval (λ β. arc_speed β * J) (- (π / # 2)) (π / # 2) (by_real Real.pi-pos (reify reals) tt) (Continuous.mul arc_cont (search continuity)) (λ β. mul_nonneg (arc_low β) J0)
+        ∙ ap EnnReal.of_real both_sides

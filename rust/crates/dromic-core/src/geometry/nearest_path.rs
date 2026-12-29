@@ -28,7 +28,11 @@ use crate::constants::{WGS84_A, WGS84_B};
 #[cfg(any(feature = "std", feature = "alloc"))]
 use crate::geodesic::scalar::geodesic_distance_scalar;
 #[cfg(any(feature = "std", feature = "alloc"))]
-use crate::geometry::cross_track::{GeodLeg, RhumbLeg};
+use crate::geometry::geodesic_foot::{FromLeg, Leg};
+#[cfg(any(feature = "std", feature = "alloc"))]
+use crate::geometry::lanes::single;
+#[cfg(any(feature = "std", feature = "alloc"))]
+use crate::geometry::rhumb_foot::{FromRhumbLeg, RhumbLeg};
 #[cfg(any(feature = "std", feature = "alloc"))]
 use crate::math::{canon_zero, f_asin, f_sqrt};
 #[cfg(any(feature = "std", feature = "alloc"))]
@@ -200,8 +204,7 @@ impl SimdKernel for ChordLowerBoundKernel<'_> {
         let mut best_v = S::splat(f64::INFINITY);
         let mut chord_buf = [0.0_f64; 8];
 
-        let mut k = 0;
-        while k < vec_end {
+        for k in (0..vec_end).step_by(lanes) {
             let ux = S::load_unaligned(&self.poly.ux[k..]);
             let uy = S::load_unaligned(&self.poly.uy[k..]);
             let uz = S::load_unaligned(&self.poly.uz[k..]);
@@ -233,10 +236,9 @@ impl SimdKernel for ChordLowerBoundKernel<'_> {
                 }
                 best_v = S::splat(best_chord);
             }
-            k += lanes;
         }
 
-        while k < m_legs {
+        for k in vec_end..m_legs {
             if !self.poly.leg_valid[k] {
                 self.d_lower[k] = f64::INFINITY;
             } else {
@@ -260,7 +262,6 @@ impl SimdKernel for ChordLowerBoundKernel<'_> {
                     best_k0 = k;
                 }
             }
-            k += 1;
         }
 
         best_k0
@@ -274,18 +275,17 @@ impl SimdKernel for ChordLowerBoundKernel<'_> {
 fn eval_geod_leg_clamped(
     lats: &[f64],
     lons: &[f64],
-    precomp: Option<&[Option<GeodLeg>]>,
+    precomp: Option<&[Option<Leg<f64>>]>,
     k: usize,
     qla: f64,
     qlo: f64,
 ) -> (f64, f64) {
     let res = match precomp {
-        Some(legs) => legs[k].map(|leg| leg.cross_track(qla, qlo, true)),
-        None => GeodLeg::from_endpoints(lats[k], lons[k], lats[k + 1], lons[k + 1])
-            .map(|leg| leg.cross_track(qla, qlo, true)),
+        Some(legs) => legs[k],
+        None => Leg::between([lats[k], lons[k]], [lats[k + 1], lons[k + 1]]),
     };
-    match res {
-        Some((x, a)) if x.is_finite() => (x, a),
+    match res.map(|leg| single(FromLeg { leg, clamp: true }, [qla, qlo])) {
+        Some([x, a]) if x.is_finite() => (x, a),
         _ => (
             canon_zero(geodesic_distance_scalar(lats[k], lons[k], qla, qlo)),
             0.0,
@@ -300,18 +300,17 @@ fn eval_geod_leg_clamped(
 fn eval_rhumb_leg_clamped(
     lats: &[f64],
     lons: &[f64],
-    precomp: Option<&[Option<RhumbLeg>]>,
+    precomp: Option<&[Option<RhumbLeg<f64>>]>,
     k: usize,
     qla: f64,
     qlo: f64,
 ) -> (f64, f64) {
     let res = match precomp {
-        Some(legs) => legs[k].map(|leg| leg.cross_track(qla, qlo, true)),
-        None => RhumbLeg::from_endpoints(lats[k], lons[k], lats[k + 1], lons[k + 1])
-            .map(|leg| leg.cross_track(qla, qlo, true)),
+        Some(legs) => legs[k],
+        None => RhumbLeg::between([lats[k], lons[k]], [lats[k + 1], lons[k + 1]]),
     };
-    match res {
-        Some((x, a)) if x.is_finite() => (x, a),
+    match res.map(|leg| single(FromRhumbLeg { leg, clamp: true }, [qla, qlo])) {
+        Some([x, a]) if x.is_finite() => (x, a),
         _ => (
             canon_zero(geodesic_distance_scalar(lats[k], lons[k], qla, qlo)),
             0.0,
@@ -412,8 +411,8 @@ where
         f64::INFINITY
     };
 
-    for k in 0..poly.m_legs {
-        if k == best_k0 || !poly.leg_valid[k] || d_lower[k] > d_thresh {
+    for (k, &bound) in d_lower.iter().enumerate().take(poly.m_legs) {
+        if k == best_k0 || !poly.leg_valid[k] || bound > d_thresh {
             continue;
         }
         let (xk, ak) = eval_leg(k);
@@ -477,7 +476,7 @@ where
 }
 
 #[cfg(any(feature = "std", feature = "alloc"))]
-fn precompute_geod_legs(lats: &[f64], lons: &[f64], opts: ExecOpts) -> Vec<Option<GeodLeg>> {
+fn precompute_geod_legs(lats: &[f64], lons: &[f64], opts: ExecOpts) -> Vec<Option<Leg<f64>>> {
     let m_legs = lats.len() - 1;
     run_with_opts(m_legs, opts, |is_par, _nt| {
         #[cfg(feature = "rayon")]
@@ -485,18 +484,18 @@ fn precompute_geod_legs(lats: &[f64], lons: &[f64], opts: ExecOpts) -> Vec<Optio
             use rayon::prelude::*;
             return (0..m_legs)
                 .into_par_iter()
-                .map(|k| GeodLeg::from_endpoints(lats[k], lons[k], lats[k + 1], lons[k + 1]))
+                .map(|k| Leg::between([lats[k], lons[k]], [lats[k + 1], lons[k + 1]]))
                 .collect();
         }
         let _ = is_par;
         (0..m_legs)
-            .map(|k| GeodLeg::from_endpoints(lats[k], lons[k], lats[k + 1], lons[k + 1]))
+            .map(|k| Leg::between([lats[k], lons[k]], [lats[k + 1], lons[k + 1]]))
             .collect()
     })
 }
 
 #[cfg(any(feature = "std", feature = "alloc"))]
-fn precompute_rhumb_legs(lats: &[f64], lons: &[f64], opts: ExecOpts) -> Vec<Option<RhumbLeg>> {
+fn precompute_rhumb_legs(lats: &[f64], lons: &[f64], opts: ExecOpts) -> Vec<Option<RhumbLeg<f64>>> {
     let m_legs = lats.len() - 1;
     run_with_opts(m_legs, opts, |is_par, _nt| {
         #[cfg(feature = "rayon")]
@@ -504,12 +503,12 @@ fn precompute_rhumb_legs(lats: &[f64], lons: &[f64], opts: ExecOpts) -> Vec<Opti
             use rayon::prelude::*;
             return (0..m_legs)
                 .into_par_iter()
-                .map(|k| RhumbLeg::from_endpoints(lats[k], lons[k], lats[k + 1], lons[k + 1]))
+                .map(|k| RhumbLeg::between([lats[k], lons[k]], [lats[k + 1], lons[k + 1]]))
                 .collect();
         }
         let _ = is_par;
         (0..m_legs)
-            .map(|k| RhumbLeg::from_endpoints(lats[k], lons[k], lats[k + 1], lons[k + 1]))
+            .map(|k| RhumbLeg::between([lats[k], lons[k]], [lats[k + 1], lons[k + 1]]))
             .collect()
     })
 }

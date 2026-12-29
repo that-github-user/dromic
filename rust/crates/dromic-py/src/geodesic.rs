@@ -82,7 +82,7 @@ use crate::array::{
 
 const ELLIPSOID_BUF_LEN: usize = 29;
 type F64Array1Pair<'py> = (Bound<'py, PyArray1<f64>>, Bound<'py, PyArray1<f64>>);
-/// Full Karney (2013) differential inverse scalar tuple `(azi1, azi2, s12, a12, m12, M12, M21, S12)`.
+/// Full differential inverse scalar tuple `(azi1, azi2, s12, a12, m12, M12, M21, S12)`.
 pub type GeodInvFullScalar = (f64, f64, f64, f64, f64, f64, f64, f64);
 /// Return tuple `(state_buf, s12, azi1, azi2)` from `pack_geodesic_line_from_inverse*`.
 pub type GeodLineInvResult<'py> = (Bound<'py, PyArray1<f64>>, f64, f64, f64);
@@ -95,7 +95,7 @@ thread_local! {
 }
 
 #[inline]
-fn get_or_build_geod_ell(a: f64, f: f64) -> PyResult<GeodesicEllipsoid> {
+pub(crate) fn get_or_build_geod_ell(a: f64, f: f64) -> PyResult<GeodesicEllipsoid> {
     if a == WGS84_A && f == WGS84_F {
         return Ok(WGS84_GEOD);
     }
@@ -218,7 +218,7 @@ pub fn geodesic_azimuth_ellipsoid_scalar(
     Ok(core_azi_ell_scalar(lat1, lon1, lat2, lon2, &ell))
 }
 
-/// Direct WGS84 scalar full Karney differential inverse `(azi1, azi2, s12, a12, m12, M12, M21, S12)`.
+/// Direct WGS84 scalar full differential inverse `(azi1, azi2, s12, a12, m12, M12, M21, S12)`.
 #[pyfunction]
 #[inline]
 pub fn geodesic_inverse_full_scalar(
@@ -230,7 +230,7 @@ pub fn geodesic_inverse_full_scalar(
     core_inv_full_scalar(lat1, lon1, lat2, lon2)
 }
 
-/// Direct custom-ellipsoid scalar full Karney differential inverse
+/// Direct custom-ellipsoid scalar full differential inverse
 /// `(azi1, azi2, s12, a12, m12, M12, M21, S12)` over packed 29-f64 buffer.
 #[pyfunction]
 pub fn geodesic_inverse_full_ellipsoid_scalar(
@@ -2704,7 +2704,7 @@ pub fn geodesic_azimuth_ellipsoid_batch<'py>(
 }
 
 // ---------------------------------------------------------------------------
-// Full Karney (2013) Differential Inverse Batches (WGS84 & Custom-Ellipsoid)
+// Full Differential Inverse Batches (WGS84 & Custom-Ellipsoid)
 // ---------------------------------------------------------------------------
 
 #[allow(clippy::too_many_arguments)]
@@ -2770,7 +2770,7 @@ fn run_inverse_full_batch<'py>(
     Ok((o_az1, o_az2, o_s12, o_a12, o_m12, o_bm12, o_bm21, o_bs12))
 }
 
-/// Vectorized WGS84 full Karney differential inverse
+/// Vectorized WGS84 full differential inverse
 /// `(azi1, azi2, s12, a12, m12, M12, M21, S12)`.
 #[pyfunction]
 #[pyo3(signature = (lat1, lon1, lat2, lon2, threads=None, parallel=true, parallel_threshold=1024))]
@@ -2798,7 +2798,7 @@ pub fn geodesic_inverse_full_batch<'py>(
     )
 }
 
-/// Vectorized custom-ellipsoid full Karney differential inverse
+/// Vectorized custom-ellipsoid full differential inverse
 /// `(azi1, azi2, s12, a12, m12, M12, M21, S12)` over packed 29-f64 buffer.
 #[pyfunction]
 #[pyo3(signature = (lat1, lon1, lat2, lon2, ell_buf, threads=None, parallel=true, parallel_threshold=1024))]

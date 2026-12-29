@@ -193,8 +193,7 @@ impl SimdKernel for PrefilterChordKernel<'_> {
         let mut chord_buf = [0.0_f64; 8];
         let mut t_buf = [0.0_f64; 8];
 
-        let mut k = 0;
-        while k < vec_end {
+        for k in (0..vec_end).step_by(lanes) {
             let ux = S::load_unaligned(&self.poly.ux[k..]);
             let uy = S::load_unaligned(&self.poly.uy[k..]);
             let uz = S::load_unaligned(&self.poly.uz[k..]);
@@ -219,19 +218,19 @@ impl SimdKernel for PrefilterChordKernel<'_> {
             if S::any_true(d_chord.cmp_lt(best_v)) {
                 d_chord.store_unaligned(&mut chord_buf[..lanes]);
                 t.store_unaligned(&mut t_buf[..lanes]);
-                for lane in 0..lanes {
-                    if chord_buf[lane] < best_chord {
-                        best_chord = chord_buf[lane];
+                for (lane, (&dc, &tv)) in chord_buf[..lanes].iter().zip(&t_buf[..lanes]).enumerate()
+                {
+                    if dc < best_chord {
+                        best_chord = dc;
                         best_k0 = k + lane;
-                        best_t = t_buf[lane];
+                        best_t = tv;
                     }
                 }
                 best_v = S::splat(best_chord);
             }
-            k += lanes;
         }
 
-        while k < m_legs {
+        for k in vec_end..m_legs {
             if !self.poly.leg_valid[k] {
                 self.d_lower[k] = f64::INFINITY;
             } else {
@@ -256,7 +255,6 @@ impl SimdKernel for PrefilterChordKernel<'_> {
                     best_t = t;
                 }
             }
-            k += 1;
         }
 
         (best_k0, best_t)
@@ -430,8 +428,8 @@ fn prefilter_single_query(
         f64::INFINITY
     };
 
-    for k in 0..m_legs {
-        if poly.leg_valid[k] && (k == best_k0 || d_lower[k] <= d_thresh) {
+    for (k, &bound) in d_lower.iter().enumerate().take(m_legs) {
+        if poly.leg_valid[k] && (k == best_k0 || bound <= d_thresh) {
             out_legs.push(k as isize);
         }
     }

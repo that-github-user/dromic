@@ -1,0 +1,90 @@
+-- The lengths along both curves, the sheet coordinate K, and the cost J (Eqs. 6, 8, 9, and 10).
+from crossings.Curves use cont_cos_sq, cont_speed, cos_sq, cos_sq_pos, has_deriv_residual, residual, speed, speed_pos
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use ∫⟨◌⋯◌⟩
+from mathlib.Prelude.Base use ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default
+from mathlib.SolverAdapter.Search.Analysis use continuity
+from mathlib.Topology.Defs.Basic use Continuous
+mod Continuous where
+  pub from mathlib.Analysis.Real.Sqrt.Continuous use sqrt
+  pub from mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus.Continuous use integral-HasStrictDerivAt
+  pub from mathlib.Topology.Algebra.GroupWithZero.Continuous use div
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use mul
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use sub-const
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, div-const
+mod HasStrictDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasStrictDerivAt use has_deriv_at
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin
+
+-- body
+-- The length of the geodesic from the given point with the arc σ₁, by ds = a w dσ.
+unfoldable pub arc_length : (a e2 α₀ σ₁ σ : ℝ) → ℝ
+arc_length a e2 α₀ σ₁ σ = a * ∫⟨ σ₁ ⋯ σ ⟩ λ (t : ℝ). speed e2 α₀ t
+
+-- The length μ of the meridian between the equator and the latitude of the geodesic,
+-- by dμ = cos α_g ds and cos β cos α_g = cos α₀ cos σ.
+unfoldable pub meridian : (a e2 α₀ σ : ℝ) → ℝ
+meridian a e2 α₀ σ =
+    a * ∫⟨ 𝟘 ⋯ σ ⟩ λ (t : ℝ). speed e2 α₀ t * (Real.cos α₀ * Real.cos t / √ (cos_sq α₀ t))
+
+-- The signed length of the loxodrome from its given point, whose meridian length is μ₀.
+unfoldable pub lox_length : (a e2 α₀ αr μ₀ σ : ℝ) → ℝ
+lox_length a e2 α₀ αr μ₀ σ = (meridian a e2 α₀ σ - μ₀) / Real.cos αr
+
+unfoldable pub cost : (a e2 α₀ αr σ₁ μ₀ σ : ℝ) → ℝ
+cost a e2 α₀ αr σ₁ μ₀ σ = ∣ arc_length a e2 α₀ σ₁ σ ∣ + ∣ lox_length a e2 α₀ αr μ₀ σ ∣
+
+unfoldable pub sheet : (e2 α₀ αr lon₀ iso₀ σ : ℝ) → ℝ
+sheet e2 α₀ αr lon₀ iso₀ σ = residual e2 α₀ αr lon₀ iso₀ 𝟘 σ / (# 2 * π * Real.cos αr)
+
+mod _ {a e2 α₀ : ℝ} (he : e2 < 𝟙) (hs : Real.sin α₀ ≢ 𝟘) where
+  pub has_deriv_arc : (σ₁ σ : ℝ)
+      → HasDerivAt (arc_length a e2 α₀ σ₁) (a * speed e2 α₀ σ) σ
+  unfolding arc_length
+  has_deriv_arc σ₁ σ =
+      HasDerivAt.const-mul a
+        (HasStrictDerivAt.has_deriv_at (Continuous.integral-HasStrictDerivAt (cont_speed he hs) σ₁ σ))
+
+  pub cont_rate : Continuous λ (t : ℝ). speed e2 α₀ t * (Real.cos α₀ * Real.cos t / √ (cos_sq α₀ t))
+  cont_rate =
+      Continuous.mul (cont_speed he hs)
+        (Continuous.div (search continuity) (Continuous.sqrt (cont_cos_sq he hs))
+          λ t. by_real (cos_sq_pos he hs t) (reify reals) tt)
+
+  pub has_deriv_meridian : (σ : ℝ)
+      → HasDerivAt (meridian a e2 α₀)
+          (a * (speed e2 α₀ σ * (Real.cos α₀ * Real.cos σ / √ (cos_sq α₀ σ))))
+          σ
+  unfolding meridian
+  has_deriv_meridian σ =
+      HasDerivAt.const-mul a
+        (HasStrictDerivAt.has_deriv_at (Continuous.integral-HasStrictDerivAt cont_rate 𝟘 σ))
+
+  pub has_deriv_lox : (αr μ₀ σ : ℝ)
+      → HasDerivAt (lox_length a e2 α₀ αr μ₀)
+          (a * (speed e2 α₀ σ * (Real.cos α₀ * Real.cos σ / √ (cos_sq α₀ σ))) / Real.cos αr)
+          σ
+  unfolding lox_length
+  has_deriv_lox αr μ₀ σ = HasDerivAt.div-const (HasDerivAt.sub-const μ₀ (has_deriv_meridian σ)) (Real.cos αr)
+
+  pub has_deriv_sheet : (αr lon₀ iso₀ σ : ℝ)
+      → HasDerivAt (sheet e2 α₀ αr lon₀ iso₀)
+          (speed e2 α₀ σ / cos_sq α₀ σ
+            * (Real.sin α₀ * Real.cos αr - Real.cos α₀ * Real.sin αr * Real.cos σ)
+            / (# 2 * π * Real.cos αr))
+          σ
+  unfolding sheet
+  has_deriv_sheet αr lon₀ iso₀ σ = HasDerivAt.div-const (has_deriv_residual he hs αr lon₀ iso₀ 𝟘 σ) _

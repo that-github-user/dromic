@@ -1,0 +1,474 @@
+-- The quotient of two sums whose samples merge at 0: Y takes a real value at x₀, and the quotient gives x₀ from the Taylor
+-- coefficients of 1/(Y - Y(x₀)) at 0. The error is at most 4 r α^J / (1 - 6 α) with α = |x₀|/r.
+from crossings.Cubic use Same
+from crossings.Kernel use right_half, line_parts
+from crossings.Taylor use taylor, Good, not_center, shift, shift_zero, at_zero, combine, agree, coefficient_bound
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Group.Basic use mul-pow, sub-eq-zero
+from mathlib.Algebra.Group.Monoid use one-mul, pow-succ, pow-zero
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero
+from mathlib.Algebra.GroupWithZero.Defs use mul-inv_cancel₀, mul-zero, mul_left_cancel₀, zero-mul
+from mathlib.Algebra.GroupWithZero.NeZero use inv-ne-zero
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs-pos, abs_of_pos, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-lt_iff₀, div-pos, div_nonneg, mul-pos, mul_nonneg, pow-pos
+from mathlib.Analysis.Calculus.FDeriv.Const.DifferentiableAt use const as DifferentiableAt-const
+from mathlib.Analysis.Calculus.FDeriv.Defs use DifferentiableAt
+from mathlib.Analysis.Normed.Group.Basic use norm-add-le, norm-neg, norm-pos_iff, norm-sub-le, norm-zero, norm_nonneg
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.Normed.Ring.Basic use norm-mul, norm-pow
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, by_em, obtain, refl, subst, suc, suppose_not, sym, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+mod Complex where
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm_real, re-le-norm
+  pub from mathlib.Basic.Complex.Basic.Complex use inv-re, norm_sq_nonneg, of_real-eq-zero
+mod DifferentiableAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Inv.DifferentiableAt use div
+  pub from mathlib.Analysis.Calculus.FDeriv.Add.DifferentiableAt use add, const-sub, sub-const
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableAt use id
+  pub from mathlib.Analysis.Calculus.FDeriv.Mul.DifferentiableAt use const-mul, inv, mul
+mod Real where
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+
+-- body
+real_norm : (x : ℝ) → ‖ ↑ℂ x ‖ ≡ ∣ x ∣
+real_norm x = Complex.norm_real x ∙ Real.norm-eq-abs x
+
+-- Three real sequences: v bounds the coefficients of p, u those of ψ.
+steps : (R2 rr α m u₀ u₁ u₂ v₀ v₂ : ℝ) → 𝟘 < R2 → 𝟘 ≤ rr → rr ≤ R2 → 𝟘 ≤ α → α < 𝟙 → 𝟘 ≤ u₁ → v₀ ≤ # 2 * m → v₂ ≤ # 2 * m
+    → R2 * u₂ ≤ α * rr * u₁ + R2 * v₂ + rr * v₀ → 𝟘 ≤ m → (𝟙 - α) * u₁ ≤ # 4 * m → (𝟙 - α) * u₂ ≤ # 4 * m
+steps R2 rr α m u₀ u₁ u₂ v₀ v₂ hR r0 rR a0 a1 h1 hv hw f m0 b =
+    let g : 𝟘 ≤ R2 - rr = by_real rR (reify reals) tt in
+    let k0 : 𝟘 ≤ # 2 * m - v₀ = by_real hv (reify reals) tt in
+    let k2 : 𝟘 ≤ # 2 * m - v₂ = by_real hw (reify reals) tt in
+    let l : 𝟘 < 𝟙 - α = by_real a1 (reify reals) tt in
+    let c : u₂ ≤ α * u₁ + # 4 * m = suppose_not λ n.
+          let q : 𝟘 < u₂ - (α * u₁ + # 4 * m) = by_real n (reify reals) tt in
+          by_real （ f ， q ✕ hR ， g ✕ mul_nonneg a0 h1 ， k2 ✕ hR ， g ✕ m0 ， k0 ✕ r0 ） (reify reals) tt in
+    let c' : 𝟘 ≤ α * u₁ + # 4 * m - u₂ = by_real c (reify reals) tt in
+    let b' : 𝟘 ≤ # 4 * m - (𝟙 - α) * u₁ = by_real b (reify reals) tt in
+    by_real （ c' ✕ l ， b' ✕ a0 ） (reify reals) tt
+
+-- One step of the bound for the partial sums.
+near_step : (D₀ D₁ m α q u : ℝ) → 𝟘 < α → α < 𝟙 → 𝟘 < q → D₁ ≤ D₀ + q * α * u → D₀ * (𝟙 - α) ^ₙ 2 ≤ # 4 * m * α * (𝟙 - q) → (𝟙 - α) * u ≤ # 4 * m
+    → D₁ * (𝟙 - α) ^ₙ 2 ≤ # 4 * m * α * (𝟙 - q * α)
+near_step D₀ D₁ m α q u a0 a1 q0 t h w =
+    let l : 𝟘 < 𝟙 - α = by_real a1 (reify reals) tt in
+    let t' : 𝟘 ≤ D₀ + q * α * u - D₁ = by_real t (reify reals) tt in
+    let w' : 𝟘 ≤ # 4 * m - (𝟙 - α) * u = by_real w (reify reals) tt in
+    let A : 𝟘 ≤ (D₀ + q * α * u - D₁) * (𝟙 - α) ^ₙ 2 = by_real (t' ✕ (l ✕ l)) (reify reals) tt in
+    let C : 𝟘 ≤ (# 4 * m - (𝟙 - α) * u) * (𝟙 - α) * (q * α) = by_real (w' ✕ (l ✕ (q0 ✕ a0))) (reify reals) tt in
+    by_real （ A ， C ， h ） (reify reals) tt
+
+last_step : (E b u m α q r : ℝ) → 𝟘 ≤ E → 𝟘 < m → 𝟘 < α → α < 𝟙 → 𝟘 < q → 𝟘 < r → E * b ≡ q * r * u → m * ((𝟙 - α) ^ₙ 2 - # 4 * α) ≤ b * (𝟙 - α) ^ₙ 2
+    → (𝟙 - α) * u ≤ # 4 * m → E * (𝟙 - # 6 * α) ≤ # 4 * r * q
+last_step E b u m α q r E0 m0 a0 a1 q0 r0 e h w = suppose_not λ n.
+    let l : 𝟘 < 𝟙 - α = by_real a1 (reify reals) tt in
+    let g : 𝟘 < E * (𝟙 - # 6 * α) - # 4 * r * q = by_real n (reify reals) tt in
+    let h' : 𝟘 ≤ b * (𝟙 - α) ^ₙ 2 - m * ((𝟙 - α) ^ₙ 2 - # 4 * α) = by_real h (reify reals) tt in
+    let w' : 𝟘 ≤ # 4 * m - (𝟙 - α) * u = by_real w (reify reals) tt in
+    let s1 : 𝟘 ≤ E * (b * (𝟙 - α) ^ₙ 2 - m * ((𝟙 - α) ^ₙ 2 - # 4 * α)) = mul_nonneg E0 h' in
+    let s2 : 𝟘 ≤ (# 4 * m - (𝟙 - α) * u) * ((𝟙 - α) * (q * r)) = by_real (w' ✕ (l ✕ (q0 ✕ r0))) (reify reals) tt in
+    let s3 : E * b * (𝟙 - α) ^ₙ 2 ≡ q * r * u * (𝟙 - α) ^ₙ 2 = ap (λ (x : ℝ). x * (𝟙 - α) ^ₙ 2) e in
+    let s4 : 𝟘 < (E * (𝟙 - # 6 * α) - # 4 * r * q) * m = mul-pos g m0 in
+    let s5 : 𝟘 ≤ E * (m * α ^ₙ 2) = mul_nonneg E0 (by_real (m0 ✕ (a0 ✕ a0)) (reify reals) tt) in
+    let s6 : 𝟘 < m * (α * (q * r)) = mul-pos m0 (mul-pos a0 (mul-pos q0 r0)) in
+    by_real （ s1 ， s2 ， s3 ， s4 ， s5 ， s6 ） (reify reals) tt
+
+mod _ {R₁ r : ℝ} (r0 : 𝟘 < r) (rR : r < R₁) (Y : ℂ → ℂ)
+    (d : (t : ℂ) → ‖ t ‖ < R₁ → DifferentiableAt ℂ Y t) (s : (t : ℂ) → ‖ t ‖ < R₁ → Same t.im (Y t).im)
+    (x₀ : ℝ) (hx : ∣ x₀ ∣ < r) (n0 : x₀ ≢ 𝟘) where
+  a : ℂ
+  a = ↑ℂ x₀
+
+  -- The function whose Taylor coefficients enter.
+  H : ℂ → ℂ
+  H w = 𝟙 / (Y w - Y a)
+
+  R : ℝ
+  R = (r + R₁) / # 2
+
+  Rr : r < R × R < R₁
+  unfolding R
+  Rr = (by_real rR (reify reals) tt, by_real rR (reify reals) tt)
+
+  a_norm : ‖ a ‖ ≡ ∣ x₀ ∣
+  unfolding a
+  a_norm = real_norm x₀
+
+  A0 : 𝟘 < ∣ x₀ ∣
+  A0 = abs-pos.1 n0
+
+  mod _ (P : ℂ → ℂ)
+      (hP : (t : ℂ) → ‖ t ‖ ≤ R → DifferentiableAt ℂ P t × 𝟘 ≤ (P t).re × (Y t - Y a) * (↑ℂ (R ^ₙ 2) - t * t) ≡ (t - a) * P t * (↑ℂ (R ^ₙ 2) - a * t))
+      (nP : (t : ℂ) → ‖ t ‖ < R → P t ≢ 𝟘) where
+    p : ℂ → ℂ
+    p w = (P w) ⁻¹
+
+    N : ℂ → ℂ
+    N w = ↑ℂ (R ^ₙ 2) - a * w
+
+    ψ : ℂ → ℂ
+    ψ w = p w * (↑ℂ (R ^ₙ 2) - w * w) / N w
+
+    inside : {w : ℂ} → ‖ w ‖ ≤ r → ‖ w ‖ < R
+    inside h = by_real （ h ， Rr.0 ） (reify reals) tt
+
+    -- |v w| < R² for |v| < R and |w| < R.
+    apart : (v w : ℂ) → ‖ v ‖ < R → ‖ w ‖ < R → ↑ℂ (R ^ₙ 2) - v * w ≢ 𝟘
+    apart v w hv hw z =
+        let RR : 𝟘 < R = by_real （ r0 ， Rr.0 ） (reify reals) tt in
+        let e : ↑ℂ (R ^ₙ 2) ≡ v * w = sub-eq-zero.0 z in
+        let n : R ^ₙ 2 ≡ ‖ v ‖ * ‖ w ‖ =
+              sym (real_norm (R ^ₙ 2) ∙ abs_of_pos (by_real (RR ✕ RR) (reify reals) tt)) ∙ ap (λ (u : ℂ). ‖ u ‖) e ∙ norm-mul v w in
+        let k : 𝟘 < R - ‖ w ‖ = by_real hw (reify reals) tt in
+        let l : 𝟘 < R - ‖ v ‖ = by_real hv (reify reals) tt in
+        by_real （ n ， l ✕ RR ， norm_nonneg v ✕ k ） (reify reals) tt
+
+    a_in : ‖ a ‖ < R
+    a_in = by_real （ a_norm ， hx ， Rr.0 ） (reify reals) tt
+
+    N_ne : {w : ℂ} → ‖ w ‖ ≤ r → N w ≢ 𝟘
+    unfolding N
+    N_ne {w} h = apart a w a_in (inside h)
+
+    p_good : Good r p
+    unfolding p
+    p_good w h = DifferentiableAt.inv (hP w (le_of_lt (inside h))).0 (nP w (inside h))
+
+    p_right : (w : ℂ) → ‖ w ‖ ≤ r → 𝟘 ≤ (p w).re
+    unfolding p
+    p_right w h = subst (λ (x : ℝ). 𝟘 ≤ x) (sym (Complex.inv-re (P w))) (div_nonneg (hP w (le_of_lt (inside h))).1 (Complex.norm_sq_nonneg (P w)))
+
+    square_at : (w : ℂ) → DifferentiableAt ℂ (λ (v : ℂ). ↑ℂ (R ^ₙ 2) - v * v) w
+    square_at w = DifferentiableAt.const-sub (DifferentiableAt.mul DifferentiableAt.id DifferentiableAt.id) (↑ℂ (R ^ₙ 2))
+
+    N_at : (w : ℂ) → DifferentiableAt ℂ N w
+    unfolding N
+    N_at w = DifferentiableAt.const-sub (DifferentiableAt.const-mul DifferentiableAt.id a) (↑ℂ (R ^ₙ 2))
+
+    ψ_good : Good r ψ
+    unfolding ψ
+    ψ_good w h = DifferentiableAt.div (DifferentiableAt.mul (p_good w h) (square_at w)) (N_at w) (N_ne h)
+
+    in_ψ : (w : ℂ) → ‖ w ‖ ≤ r → ψ w * (↑ℂ (R ^ₙ 2) - a * w) ≡ p w * (↑ℂ (R ^ₙ 2) - w * w)
+    unfolding ψ N
+    in_ψ w h =
+        let n : ↑ℂ (R ^ₙ 2) - a * w ≢ 𝟘 = apart a w a_in (inside h) in
+        field_simp (in_field ℂ ⨾ n) (reify terms) found tt
+
+    -- (R² - a w) ψ = (R² - w²) p
+    first : (w : ℂ) → ‖ w ‖ ≤ r → ↑ℂ (R ^ₙ 2) * ψ w + - a * (w * ψ w) ≡ ↑ℂ (R ^ₙ 2) * p w + - 𝟙 * (w * (w * p w))
+    first w h = ring_using (in_ring ℂ ⨾ in_ψ w h) (reify terms) found tt
+
+    in_p : (w : ℂ) → P w ≢ 𝟘 → P w * p w ≡ 𝟙
+    unfolding p
+    in_p w n = mul-inv_cancel₀ n
+
+    -- ψ = (w - a) H
+    second : (w : ℂ) → ‖ w ‖ ≤ r → w ≢ a → Y w - Y a ≢ 𝟘 × ψ w ≡ 𝟙 * (w * H w) + - a * H w
+    unfolding H
+    second w h ne =
+        let f = (hP w (le_of_lt (inside h))).2 in
+        let P0 : P w ≢ 𝟘 = nP w (inside h) in
+        let n : ↑ℂ (R ^ₙ 2) - a * w ≢ 𝟘 = apart a w a_in (inside h) in
+        let k : w - a ≢ 𝟘 = λ z. ne (sub-eq-zero.0 z) in
+        let y0 : Y w - Y a ≢ 𝟘 = λ z.
+              mul-ne-zero (mul-ne-zero k P0) n (sym f ∙ ap (λ (v : ℂ). v * (↑ℂ (R ^ₙ 2) - w * w)) z ∙ zero-mul _) in
+        let g : P w * p w ≡ 𝟙 = in_p w P0 in
+        let e = in_ψ w h in
+        let q : ψ w * (Y w - Y a) ≡ w - a =
+              mul_left_cancel₀ (mul-ne-zero P0 n)
+                (ring_using (in_ring ℂ ⨾ f ⨾ g ⨾ e) (reify terms) found tt) in
+        (y0, field_simp (in_field ℂ ⨾ y0 ⨾ q) (reify terms) found tt)
+    -- A small circle inside of the pole of H.
+    small : ℝ
+    small = ∣ x₀ ∣ / # 2
+
+    small_in : 𝟘 < small × small < ∣ x₀ ∣
+    unfolding small
+    small_in = (by_real A0 (reify reals) tt, by_real A0 (reify reals) tt)
+
+    not_a : {w : ℂ} → ‖ w ‖ ≤ small → w ≢ a
+    not_a h z = by_real （ sym (ap (λ (v : ℂ). ‖ v ‖) z ∙ a_norm) ， h ， small_in.1 ） (reify reals) tt
+
+    low : {w : ℂ} → ‖ w ‖ ≤ small → ‖ w ‖ ≤ r
+    low h = by_real （ h ， small_in.1 ， hx ） (reify reals) tt
+
+    H_good : Good small H
+    unfolding H
+    H_good w h =
+        DifferentiableAt.div (DifferentiableAt-const 𝟙) (DifferentiableAt.sub-const (d w (by_real （ low h ， rR ） (reify reals) tt)) (Y a))
+          (second w (low h) (not_a h)).0
+
+    wH_good : Good small (λ w. w * H w)
+    wH_good w h = DifferentiableAt.mul DifferentiableAt.id (H_good w h)
+
+    -- The coefficients of ψ from those of H.
+    ψ_of_H : (n : ℕ) → taylor ψ n ≡ 𝟙 * taylor (λ w. w * H w) n + - a * taylor H n
+    ψ_of_H n =
+        agree small_in.0 ψ (λ w. 𝟙 * (w * H w) + - a * H w) (λ w h. ψ_good w (low h))
+            (λ w h. DifferentiableAt.add (DifferentiableAt.const-mul (wH_good w h) 𝟙) (DifferentiableAt.const-mul (H_good w h) (- a)))
+            (λ w h. let l = by_real h (reify reals) tt in (second w (low l) (not_a l)).1) n
+          ∙ combine small_in.0 (λ w. w * H w) H wH_good H_good 𝟙 (- a) n
+
+    ψ_zero : taylor ψ 0 ≡ - (a * taylor H 0)
+    ψ_zero = ψ_of_H 0 ∙ ap (λ (v : ℂ). 𝟙 * v + - a * taylor H 0) (shift_zero H) ∙ by_ring (reify terms) tt
+
+    ψ_next : (n : ℕ) → taylor ψ (n + 1) ≡ taylor H n - a * taylor H (n + 1)
+    ψ_next n = ψ_of_H (n + 1) ∙ ap (λ (v : ℂ). 𝟙 * v + - a * taylor H (n + 1)) (shift small_in.0 H H_good n) ∙ by_ring (reify terms) tt
+
+    -- The coefficients of ψ from those of p.
+    wψ_good : Good r (λ w. w * ψ w)
+    wψ_good w h = DifferentiableAt.mul DifferentiableAt.id (ψ_good w h)
+
+    wp_good : Good r (λ w. w * p w)
+    wp_good w h = DifferentiableAt.mul DifferentiableAt.id (p_good w h)
+
+    wwp_good : Good r (λ w. w * (w * p w))
+    wwp_good w h = DifferentiableAt.mul DifferentiableAt.id (wp_good w h)
+
+    Q : ℂ
+    Q = ↑ℂ (R ^ₙ 2)
+
+    both : (n : ℕ) → Q * taylor ψ n + - a * taylor (λ w. w * ψ w) n ≡ Q * taylor p n + - 𝟙 * taylor (λ w. w * (w * p w)) n
+    unfolding Q
+    both n =
+        let q = ↑ℂ (R ^ₙ 2) in
+        sym (combine r0 ψ (λ w. w * ψ w) ψ_good wψ_good q (- a) n)
+          ∙ agree r0 (λ w. q * ψ w + - a * (w * ψ w)) (λ w. q * p w + - 𝟙 * (w * (w * p w)))
+              (λ w h. DifferentiableAt.add (DifferentiableAt.const-mul (ψ_good w h) q) (DifferentiableAt.const-mul (wψ_good w h) (- a)))
+              (λ w h. DifferentiableAt.add (DifferentiableAt.const-mul (p_good w h) q) (DifferentiableAt.const-mul (wwp_good w h) (- 𝟙)))
+              (λ w h. first w (by_real h (reify reals) tt)) n
+          ∙ combine r0 p (λ w. w * (w * p w)) p_good wwp_good q (- 𝟙) n
+
+    ψ_start : Q * taylor ψ 0 ≡ Q * taylor p 0
+    ψ_start =
+        by_ring (reify terms) tt ∙ ap (λ (v : ℂ). Q * taylor ψ 0 + - a * v) {x = 𝟘} {y = taylor (λ w. w * ψ w) 0} (sym (shift_zero ψ))
+          ∙ both 0 ∙ ap (λ (v : ℂ). Q * taylor p 0 + - 𝟙 * v) (shift_zero (λ w. w * p w)) ∙ by_ring (reify terms) tt
+
+    ψ_one : Q * taylor ψ 1 ≡ a * taylor ψ 0 + Q * taylor p 1
+    ψ_one =
+        let e = both 1 in
+        let u : taylor (λ w. w * ψ w) 1 ≡ taylor ψ 0 = shift r0 ψ ψ_good 0 in
+        let v : taylor (λ w. w * (w * p w)) 1 ≡ 𝟘 = shift r0 (λ w. w * p w) wp_good 0 ∙ shift_zero p in
+        ring_using (in_ring ℂ ⨾ e ⨾ u ⨾ v) (reify terms) found tt
+
+    ψ_two : (n : ℕ) → Q * taylor ψ (n + 1 + 1) ≡ a * taylor ψ (n + 1) + Q * taylor p (n + 1 + 1) - taylor p n
+    ψ_two n =
+        let e = both (n + 1 + 1) in
+        let u : taylor (λ w. w * ψ w) (n + 1 + 1) ≡ taylor ψ (n + 1) = shift r0 ψ ψ_good (n + 1) in
+        let v : taylor (λ w. w * (w * p w)) (n + 1 + 1) ≡ taylor p n = shift r0 (λ w. w * p w) wp_good (n + 1) ∙ shift r0 p p_good n in
+        ring_using (in_ring ℂ ⨾ e ⨾ u ⨾ v) (reify terms) found tt
+
+    m : ℝ
+    m = ‖ p 𝟘 ‖
+
+    centre : ‖ 𝟘 {α = ℂ} ‖ ≤ r
+    centre = by_real （ norm-zero {E = ℂ} ， r0 ） (reify reals) tt
+
+    m_pos : 𝟘 < m
+    unfolding m p
+    m_pos = norm-pos_iff.1 (inv-ne-zero (nP 𝟘 (inside centre)))
+
+    α : ℝ
+    α = ∣ x₀ ∣ / r
+
+    α_facts : (𝟘 < α × α < 𝟙) × α * r ≡ ∣ x₀ ∣
+    unfolding α
+    α_facts = ((div-pos A0 r0, (div-lt_iff₀ r0).1 (by_real hx (reify reals) tt)), field_simp (in_field ℝ ⨾ ne_of_gt r0) (reify terms) found tt)
+
+    v : ℕ → ℝ
+    v n = ‖ taylor p n ‖ * r ^ n
+
+    v_low : (n : ℕ) → v n ≤ # 2 * m
+    unfolding v m
+    v_low zero = by_real （ ap (λ (x : ℂ). ‖ x ‖) (at_zero p) ， ap (λ (x : ℝ). ‖ taylor p 0 ‖ * x) (pow-zero r) ， norm_nonneg (p 𝟘) ） (reify reals) tt
+    v_low (suc n) =
+        by_real （ coefficient_bound r0 p p_good (λ w h. p_right w (by_real h (reify reals) tt)) n ， Complex.re-le-norm (p 𝟘) ） (reify reals) tt
+
+    u : ℕ → ℝ
+    u n = ‖ taylor ψ n ‖ * r ^ n
+
+    u_nonneg : (n : ℕ) → 𝟘 ≤ u n
+    unfolding u
+    u_nonneg n = mul_nonneg (norm_nonneg _) (le_of_lt (pow-pos r0 n))
+
+    R2 : 𝟘 < R ^ₙ 2 × r ^ₙ 2 ≤ R ^ₙ 2
+    R2 =
+        let k : 𝟘 < R - r = by_real Rr.0 (reify reals) tt in
+        let l : 𝟘 < R = by_real （ r0 ， Rr.0 ） (reify reals) tt in
+        (by_real (l ✕ l) (reify reals) tt, by_real （ k ✕ k ， k ✕ r0 ） (reify reals) tt)
+
+    Q_norm : (x : ℂ) → ‖ Q * x ‖ ≡ R ^ₙ 2 * ‖ x ‖
+    unfolding Q
+    Q_norm x = norm-mul _ x ∙ ap (λ (y : ℝ). y * ‖ x ‖) (real_norm (R ^ₙ 2) ∙ abs_of_pos R2.0)
+
+    Q_ne : Q ≢ 𝟘
+    unfolding Q
+    Q_ne z = ne_of_gt R2.0 (Complex.of_real-eq-zero.0 z)
+
+    start : taylor ψ 0 ≡ p 𝟘
+    start = mul_left_cancel₀ Q_ne ψ_start ∙ at_zero p
+
+    a_times : (x : ℂ) → ‖ a * x ‖ ≡ α * r * ‖ x ‖
+    a_times x = norm-mul a x ∙ ap (λ (y : ℝ). y * ‖ x ‖) (a_norm ∙ sym α_facts.1)
+
+    split : (n : ℕ) → r ^ (n + 1) ≡ r ^ n * r
+    split n = pow-succ r n
+
+    u_first : u 0 ≡ m
+    unfolding u m
+    u_first = by_real （ ap (λ (x : ℂ). ‖ x ‖) start ， ap (λ (x : ℝ). ‖ taylor ψ 0 ‖ * x) (pow-zero r) ） (reify reals) tt
+
+    u_one : R ^ₙ 2 * u 1 ≤ α * r ^ₙ 2 * u 0 + R ^ₙ 2 * v 1 + r ^ₙ 2 * 𝟘
+    unfolding u v
+    u_one =
+        let X = ‖ taylor ψ 1 ‖ in
+        let Z = ‖ taylor ψ 0 ‖ in
+        let V = ‖ taylor p 1 ‖ in
+        let e = ap (λ (x : ℂ). ‖ x ‖) ψ_one in
+        let f : R ^ₙ 2 * X ≤ α * r * Z + R ^ₙ 2 * V =
+              by_real （ sym (Q_norm (taylor ψ 1)) ∙ e ， norm-add-le (a * taylor ψ 0) (Q * taylor p 1) ， a_times (taylor ψ 0) ， Q_norm (taylor p 1) ） (reify reals) tt in
+        let f' : 𝟘 ≤ α * r * Z + R ^ₙ 2 * V - R ^ₙ 2 * X = by_real f (reify reals) tt in
+        let e0 = pow-zero r in
+        let e1 = split 0 ∙ ap (λ (x : ℝ). x * r) e0 ∙ one-mul r in
+        by_real （ f' ✕ r0 ， ap (λ (x : ℝ). R ^ₙ 2 * (X * x)) e1 ， ap (λ (x : ℝ). R ^ₙ 2 * (V * x)) e1 ， ap (λ (x : ℝ). α * r ^ₙ 2 * (Z * x)) e0 ） (reify reals) tt
+
+    u_two : (n : ℕ) → R ^ₙ 2 * u (n + 1 + 1) ≤ α * r ^ₙ 2 * u (n + 1) + R ^ₙ 2 * v (n + 1 + 1) + r ^ₙ 2 * v n
+    unfolding u v
+    u_two n =
+        let X = ‖ taylor ψ (n + 1 + 1) ‖ in
+        let Z = ‖ taylor ψ (n + 1) ‖ in
+        let V = ‖ taylor p (n + 1 + 1) ‖ in
+        let W = ‖ taylor p n ‖ in
+        let q = r ^ n in
+        let q0 : 𝟘 < q = pow-pos r0 n in
+        let e = ap (λ (x : ℂ). ‖ x ‖) (ψ_two n) in
+        let f : R ^ₙ 2 * X ≤ α * r * Z + R ^ₙ 2 * V + W =
+              by_real （ sym (Q_norm (taylor ψ (n + 1 + 1))) ∙ e ， norm-sub-le (a * taylor ψ (n + 1) + Q * taylor p (n + 1 + 1)) (taylor p n) ，
+                norm-add-le (a * taylor ψ (n + 1)) (Q * taylor p (n + 1 + 1)) ， a_times (taylor ψ (n + 1)) ， Q_norm (taylor p (n + 1 + 1)) ） (reify reals) tt in
+        let f' : 𝟘 ≤ α * r * Z + R ^ₙ 2 * V + W - R ^ₙ 2 * X = by_real f (reify reals) tt in
+        let e1 : r ^ (n + 1) ≡ q * r = split n in
+        let e2 : r ^ (n + 1 + 1) ≡ q * r * r = split (n + 1) ∙ ap (λ (x : ℝ). x * r) e1 in
+        by_real （ f' ✕ (q0 ✕ (r0 ✕ r0)) ， ap (λ (x : ℝ). R ^ₙ 2 * (X * x)) e2 ， ap (λ (x : ℝ). R ^ₙ 2 * (V * x)) e2 ， ap (λ (x : ℝ). α * r ^ₙ 2 * (Z * x)) e1 ） (reify reals) tt
+
+    r2 : 𝟘 ≤ r ^ₙ 2
+    r2 = by_real (r0 ✕ r0) (reify reals) tt
+
+    m0 : 𝟘 ≤ m
+    m0 = le_of_lt m_pos
+
+    u_low : (n : ℕ) → (𝟙 - α) * u n ≤ # 4 * m
+    u_low zero = by_real （ ap (λ (x : ℝ). (𝟙 - α) * x) u_first ， α_facts.0.0 ✕ m_pos ， m_pos ） (reify reals) tt
+    u_low (suc zero) =
+        steps (R ^ₙ 2) (r ^ₙ 2) α m 𝟘 (u 0) (u 1) 𝟘 (v 1) R2.0 r2 R2.1 (le_of_lt α_facts.0.0) α_facts.0.1 (u_nonneg 0)
+          (by_real m0 (reify reals) tt) (v_low 1) u_one m0 (u_low zero)
+    u_low (suc (suc n)) =
+        steps (R ^ₙ 2) (r ^ₙ 2) α m 𝟘 (u (n + 1)) (u (n + 1 + 1)) (v n) (v (n + 1 + 1)) R2.0 r2 R2.1 (le_of_lt α_facts.0.0) α_facts.0.1 (u_nonneg (n + 1))
+          (v_low n) (v_low (n + 1 + 1)) (u_two n) m0 (u_low (suc n))
+
+    -- The sums ψ₀ + ψ₁ a + … + ψ_n aⁿ.
+    B : ℕ → ℂ
+    B n = - (a ^ (n + 1) * taylor H n)
+
+    B_first : B 0 ≡ taylor ψ 0
+    unfolding B
+    B_first = ap (λ (x : ℂ). - (x * taylor H 0)) (pow-succ a 0 ∙ ap (λ (x : ℂ). x * a) (pow-zero a) ∙ one-mul a) ∙ sym ψ_zero
+
+    B_next : (n : ℕ) → B (n + 1) ≡ B n + a ^ (n + 1) * taylor ψ (n + 1)
+    unfolding B
+    B_next n = ring_using (in_ring ℂ ⨾ pow-succ a (n + 1) ⨾ ψ_next n) (reify terms) found tt
+
+    power : (n : ℕ) → ‖ a ^ n ‖ ≡ α ^ n * r ^ n
+    power n = norm-pow a n ∙ ap (λ (x : ℝ). x ^ n) (a_norm ∙ sym α_facts.1) ∙ mul-pow α r n
+
+    term : (n : ℕ) → ‖ a ^ n * taylor ψ n ‖ ≡ α ^ n * u n
+    unfolding u
+    term n = norm-mul _ _ ∙ ap (λ (x : ℝ). x * ‖ taylor ψ n ‖) (power n) ∙ by_ring (reify terms) tt
+
+    near : (n : ℕ) → ‖ B n - taylor ψ 0 ‖ * (𝟙 - α) ^ₙ 2 ≤ # 4 * m * α * (𝟙 - α ^ n)
+    near zero =
+        let z : B 0 - taylor ψ 0 ≡ 𝟘 = sub-eq-zero.1 B_first in
+        by_real （ ap (λ (x : ℂ). ‖ x ‖ * (𝟙 - α) ^ₙ 2) z ， ap (λ (x : ℝ). x * (𝟙 - α) ^ₙ 2) (norm-zero {E = ℂ}) ， ap (λ (x : ℝ). # 4 * m * α * x) (pow-zero α) ） (reify reals) tt
+    near (suc n) =
+        let x = a ^ (n + 1) * taylor ψ (n + 1) in
+        let e : B (n + 1) - taylor ψ 0 ≡ (B n - taylor ψ 0) + x = ap (λ (y : ℂ). y - taylor ψ 0) (B_next n) ∙ by_ring (reify terms) tt in
+        let t : ‖ B (n + 1) - taylor ψ 0 ‖ ≤ ‖ B n - taylor ψ 0 ‖ + α ^ (n + 1) * u (n + 1) =
+              by_real （ ap (λ (y : ℂ). ‖ y ‖) e ， norm-add-le (B n - taylor ψ 0) x ， term (n + 1) ） (reify reals) tt in
+        let q : α ^ (n + 1) ≡ α ^ n * α = pow-succ α n in
+        subst (λ (y : ℝ). ‖ B (n + 1) - taylor ψ 0 ‖ * (𝟙 - α) ^ₙ 2 ≤ # 4 * m * α * (𝟙 - y)) (sym q)
+          (near_step ‖ B n - taylor ψ 0 ‖ ‖ B (n + 1) - taylor ψ 0 ‖ m α (α ^ n) (u (n + 1)) α_facts.0.0 α_facts.0.1 (pow-pos α_facts.0.0 n)
+            (subst (λ (y : ℝ). ‖ B (n + 1) - taylor ψ 0 ‖ ≤ ‖ B n - taylor ψ 0 ‖ + y * u (n + 1)) q t) (near n) (u_low (suc n)))
+
+    start_norm : ‖ taylor ψ 0 ‖ ≡ m
+    unfolding m
+    start_norm = ap (λ (x : ℂ). ‖ x ‖) start
+
+    large : (n : ℕ) → m * ((𝟙 - α) ^ₙ 2 - # 4 * α) ≤ ‖ B n ‖ * (𝟙 - α) ^ₙ 2
+    large n =
+        let l : 𝟘 < 𝟙 - α = by_real α_facts.0.1 (reify reals) tt in
+        let t : m ≤ ‖ B n ‖ + ‖ B n - taylor ψ 0 ‖ =
+              by_real （ sym start_norm ， norm-sub-le (B n) (B n - taylor ψ 0) ， ap (λ (y : ℂ). ‖ y ‖) {x = B n - (B n - taylor ψ 0)} {y = taylor ψ 0} (by_ring (reify terms) tt) ） (reify reals) tt in
+        let t' : 𝟘 ≤ ‖ B n ‖ + ‖ B n - taylor ψ 0 ‖ - m = by_real t (reify reals) tt in
+        let q0 : 𝟘 < α ^ n = pow-pos α_facts.0.0 n in
+        by_real （ t' ✕ (l ✕ l) ， near n ， m_pos ✕ (α_facts.0.0 ✕ q0) ） (reify reals) tt
+
+    in_order : (E q s t x : ℝ) → E * t ≡ x → E * (q * (s * r) * t) ≡ q * r * (x * s)
+    in_order E q s t x h = by_real (ap (λ (y : ℝ). q * (s * r) * y) h) (reify reals) tt
+
+    u_is : (n : ℕ) → ‖ taylor ψ n ‖ * r ^ n ≡ u n
+    unfolding u
+    u_is n = refl
+
+    B_norm : (n : ℕ) → ‖ B n ‖ ≡ α ^ (n + 1) * r ^ (n + 1) * ‖ taylor H n ‖
+    unfolding B
+    B_norm n = norm-neg _ ∙ norm-mul _ _ ∙ ap (λ (x : ℝ). x * ‖ taylor H n ‖) (power (n + 1))
+
+    -- The error of the quotient.
+    bound : (n : ℕ) → ‖ taylor H n / taylor H (n + 1) - a ‖ * (𝟙 - # 6 * α) ≤ # 4 * r * α ^ (n + 1 + 1)
+    bound n =
+        let q0 : 𝟘 < α ^ (n + 1 + 1) = pow-pos α_facts.0.0 (n + 1 + 1) in
+        let E = ‖ taylor H n / taylor H (n + 1) - a ‖ in
+        let E0 : 𝟘 ≤ E = norm_nonneg _ in
+        by_em (taylor H (n + 1) ≡ 𝟘)
+          (λ z.
+            let b0 : ‖ B (n + 1) ‖ ≡ 𝟘 =
+                  B_norm (n + 1) ∙ ap (λ (x : ℂ). α ^ (n + 1 + 1) * r ^ (n + 1 + 1) * ‖ x ‖) z ∙ ap (λ (x : ℝ). α ^ (n + 1 + 1) * r ^ (n + 1 + 1) * x) (norm-zero {E = ℂ}) ∙ mul-zero _ in
+            let k : m * ((𝟙 - α) ^ₙ 2 - # 4 * α) ≤ 𝟘 * (𝟙 - α) ^ₙ 2 = subst (λ (x : ℝ). m * ((𝟙 - α) ^ₙ 2 - # 4 * α) ≤ x * (𝟙 - α) ^ₙ 2) b0 (large (n + 1)) in
+            let f : 𝟘 ≤ - (𝟙 - # 6 * α) = suppose_not λ g.
+                  let g' : 𝟘 < 𝟙 - # 6 * α = by_real g (reify reals) tt in
+                  by_real （ k ， m_pos ✕ g' ， m_pos ✕ (α_facts.0.0 ✕ α_facts.0.0) ） (reify reals) tt in
+            let j : 𝟘 < r * α ^ (n + 1 + 1) = mul-pos r0 q0 in
+            by_real （ mul_nonneg E0 f ， j ） (reify reals) tt)
+          λ ne.
+            let q = taylor H n / taylor H (n + 1) in
+            let c : (q - a) * taylor H (n + 1) ≡ taylor ψ (n + 1) = field_simp (in_field ℂ ⨾ ne) (reify terms) found tt ∙ sym (ψ_next n) in
+            let X : E * ‖ taylor H (n + 1) ‖ ≡ ‖ taylor ψ (n + 1) ‖ = sym (norm-mul _ _) ∙ ap (λ (x : ℂ). ‖ x ‖) c in
+            let e : E * ‖ B (n + 1) ‖ ≡ α ^ (n + 1 + 1) * r * u (n + 1) =
+                  ap (λ (x : ℝ). E * x) (B_norm (n + 1) ∙ ap (λ (x : ℝ). α ^ (n + 1 + 1) * x * ‖ taylor H (n + 1) ‖) (split (n + 1)))
+                    ∙ in_order E (α ^ (n + 1 + 1)) (r ^ (n + 1)) ‖ taylor H (n + 1) ‖ ‖ taylor ψ (n + 1) ‖ X ∙ ap (λ (x : ℝ). α ^ (n + 1 + 1) * r * x) (u_is (n + 1)) in
+            last_step E ‖ B (n + 1) ‖ (u (n + 1)) m α (α ^ (n + 1 + 1)) r E0 m_pos α_facts.0.0 α_facts.0.1 q0 r0 e (large (n + 1)) (u_low (n + 1))
+
+  every : (n : ℕ) → ‖ taylor H n / taylor H (n + 1) - a ‖ * (𝟙 - # 6 * (∣ x₀ ∣ / r)) ≤ # 4 * r * (∣ x₀ ∣ / r) ^ (n + 1 + 1)
+  unfolding a R α
+  every n =
+      obtain (right_half (by_real （ r0 ， Rr.0 ） (reify reals) tt) Rr.1 Y d s x₀ (by_real （ hx ， Rr.0 ） (reify reals) tt)) λ P h. bound P h.0 h.1 n
+
+-- The error of the quotient of two sums with n + 2 merged samples. Y is analytic in |t| < R₁ and real only at real points, 0 < r < R₁,
+-- and Y takes the value y at the real point x₀ ≠ 0 with |x₀| < r. For x₀ = 0 the function 1/(Y - y) has a pole at 0, and no formula is needed.
+pub merged : {R₁ r : ℝ} → 𝟘 < r → r < R₁ → (Y : ℂ → ℂ) → ((t : ℂ) → ‖ t ‖ < R₁ → DifferentiableAt ℂ Y t) → ((t : ℂ) → ‖ t ‖ < R₁ → Same t.im (Y t).im)
+    → (x₀ : ℝ) → ∣ x₀ ∣ < r → x₀ ≢ 𝟘 → (y : ℂ) → Y (↑ℂ x₀) ≡ y → (n : ℕ)
+    → ‖ taylor (λ w. 𝟙 / (Y w - y)) n / taylor (λ w. 𝟙 / (Y w - y)) (n + 1) - ↑ℂ x₀ ‖ * (𝟙 - # 6 * (∣ x₀ ∣ / r)) ≤ # 4 * r * (∣ x₀ ∣ / r) ^ (n + 1 + 1)
+unfolding H a
+merged {R₁} {r} r0 rR Y d s x₀ hx n0 y e n =
+    subst (λ (v : ℂ). ‖ taylor (λ w. 𝟙 / (Y w - v)) n / taylor (λ w. 𝟙 / (Y w - v)) (n + 1) - ↑ℂ x₀ ‖ * (𝟙 - # 6 * (∣ x₀ ∣ / r)) ≤ # 4 * r * (∣ x₀ ∣ / r) ^ (n + 1 + 1)) e
+      (every r0 rR Y d s x₀ hx n0 n)

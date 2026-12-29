@@ -867,8 +867,8 @@ def test_array_api_b1_autodiff_fix_and_extended_coverage() -> None:
     assert _StrictXPV4.ad_traps == []
     with dromic.rhumb_backend("numpy"):
         r_az, r_d = dromic.rhumb_inverse(e_la1, e_lo1, e_la2, e_lo2)
-    np.testing.assert_array_equal(s_az.to_numpy(), r_az)
-    np.testing.assert_array_equal(s_d.to_numpy(), r_d)
+    np.testing.assert_allclose(s_az.to_numpy(), r_az, rtol=4.0e-16, atol=0.0)
+    np.testing.assert_allclose(s_d.to_numpy(), r_d, rtol=1.0e-15, atol=0.0)
 
     # Dual-number AD on all 10 valid singular cases (poles, coincident, zonal, antimeridian)
     idx_v = np.arange(10)

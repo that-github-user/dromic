@@ -12,16 +12,21 @@ Validation uses a four-tier independent oracle architecture with zero shared ser
    Uses 4-panel 8-point Gauss–Legendre quadrature of exact $M(\phi)$ and $d\psi/d\phi$ (in exact co-latitude near the poles), cross-checked against both `PyGeodesy.RhumbAux(exact=True)` and the 60-digit `Decimal` fixture before validating **1,200,000 stratified random pairs** across NumPy, Numba, and Rust SIMD backends. Rhumb polygon areas are independently verified against 60–65-digit `Decimal` Gauss–Legendre integration of $\textstyle\int_{\lambda_1}^{\lambda_2} c^2 \sin\xi(\phi(\lambda))\,d\lambda$.
 3. **Symbolic Coefficient & SIMD ULP Verification + Hypothesis Property Tests:**
    * `scripts/derive_coeffs.py --check` symbolically derives all six $O(n^6)$ auxiliary-latitude Fourier tables, $R_q$, all eight Karney (2013) order-6 geodesic tables (`A1m1`, `A2m1`, `C1`, `C1p`, `C2`, `A3`, `C3`, `C4`), and Karney (2024b) $O(n^6)$ rhumb-area Fourier coefficients (`RHUMB_AREA_R_EXACT`) in exact `fractions.Fraction` arithmetic and verifies `src/dromic/_constants.py`, `src/dromic/_rhumb_area.py`, `rust/crates/dromic-core/src/constants.rs`, `rust/crates/dromic-core/src/geodesic/constants.rs`, and `rust/crates/dromic-core/src/rhumb/polygon.rs` bit-for-bit.
-   * `scripts/derive_simd_coeffs.py --check` reproduces all 71 IEEE 754 `f64` compensated and Remez minimax constants in `rust/crates/dromic-core/src/simd/math.rs` using 80-digit `Decimal` arithmetic; `dromic-core` unit tests verify `<= 0.583 ULP` max error across 1,048,576-point sweeps against a 106-bit double-double oracle with `0 ULP` cross-ISA bit-identity (`scalar == avx2 == avx512 == neon`).
+   * `scripts/derive_simd_coeffs.py --check` reproduces all 129 IEEE 754 `f64` compensated and Remez minimax constants in `rust/crates/dromic-core/src/simd/math.rs` using 80-digit `Decimal` arithmetic; `dromic-core` unit tests verify `<= 0.583 ULP` max error (`<= 0.9 ULP` for sine and cosine and `<= 2.5 ULP` for azimuths in the shorter versions behind the geodesic between two points) across 1,048,576-point sweeps against a 106-bit double-double oracle with `0 ULP` cross-ISA bit-identity (`scalar == avx2 == avx512 == neon`).
    * `tests/test_properties.py` runs 5,000 Hypothesis examples verifying direct/inverse round-trip, distance symmetry and reverse course, exact longitude wrap invariance up to `±DBL_MAX`, negative `s12` reversal, and geodesic symmetry/round-trip.
 4. **Independent Loxodrome–Orthodrome Oracles (Companion Manuscript, `paper/`):**
    * **PROJ's C port of GeographicLib (`pyproj.Geod`) + unconditional partition-free enumerator (`paper/differential_test.py`):** Evaluates geodesics strictly via `pyproj.Geod` alongside standalone closed-form $\psi(\phi)$ and Brent's root-finding method—never computing Clairaut critical points—sampling unconditionally at `512` uniform bins for segments and `2,048` bins (upgraded unconditionally to `32,768` bins whenever the geodesic enters $\lvert \phi_{\mathrm{deg}} \rvert > 85^\circ$) for bounded `within` queries.
    * **84-digit composite 32-point Gauss–Legendre ODE oracle (`paper/high_precision_oracle.py`):** Integrates exact pole-safe ellipsoidal geodesic ODEs ($ds_g/d\sigma$ and $d\Lambda_g/d\sigma$), refining roots to $10^{-68}\ \mathrm{rad}$ with independent expanding-horizon global optimality certification. Self-consistency verified in `paper/results.json`: 32-point vs. 64-point quadrature agrees to $1.2 \times 10^{-76}\ \mathrm{m}$ in arc length and $0.0\ \mathrm{rad}$ in longitude; raw 84-digit values match `tests/_decimal_oracle.py` to $7.91 \times 10^{-30}\ \mathrm{m}$ in meridional arc and $4.33 \times 10^{-59}\ \mathrm{rad}$ in $\psi$ (`0.0 nanometers` in `float64`); and forward geodesic positions match PROJ's C port of GeographicLib across four ellipsoids within `3.57 nanometers`.
 
+5. **Karney's GeographicLib 2.8 in C++ (`tests/test_geographiclib.py`, `paper/geographiclib_comparison.py`):**
+   * The tests compare geodesics, rhumb lines, and crossings of two geodesics with 960 stored results of the library (`tests/fixtures/geographiclib_wgs84.npz`).
+   * The script compares both libraries with exact results for 300,000 problems (Section 4).
+
 ### CI Test Suite vs. Paper Validation Scripts
 
-* **Automated CI (`pytest` on every commit across Linux, macOS, Windows, Python 3.11–3.14, pure-NumPy-only and `dromic[rust]`):** Runs all unit, regression, property, packaging, and symbolic-derivation checks (`tests/test_oracle_scale.py`, `tests/test_geodesic_numpy_and_array_api.py`, `tests/test_rhumb_polygon.py`, `tests/test_rhumb_geodesic_intersect.py`, `tests/test_properties.py`, `scripts/derive_coeffs.py --check`, `scripts/derive_simd_coeffs.py --check`), including deterministic regressions for 0/1/2/3-root segments, antimeridian crossings, Clairaut tangency, `89.9999°` tight spirals, expanding-shell optima, triple-root equatorial inflections, near-polar `within`/`next`, over-pole exact meridians, prolate $f = -0.01$ `pyproj` `NaN` fallback, Array API autodiff VJP safety, and `0 ULP` `1T == MT` determinism.
-* **Standalone Manuscript Validation & Benchmark Harness (`paper/`):** `python paper/differential_test.py` (~200 s) and `python paper/run_experiments.py` (~315 s, archived verbatim in `paper/results.json`) execute the full `264,713`-case (plus `47` tangency/snap-band sweep cases) differential, unconditional partition-free, optimality, polar, tight-spiral, 6-ellipsoid 84-digit ODE, and `N = 100,000` parallel throughput benchmarks (optional `pyproj` required as the independent reference).
+* **Automated CI (`pytest` on every commit across Linux, macOS, Windows, Python 3.11–3.14, pure-NumPy-only and `dromic[rust]`):** Runs all unit, regression, property, packaging, and symbolic-derivation checks (`tests/test_oracle_scale.py`, `tests/test_geodesic_numpy_and_array_api.py`, `tests/test_rhumb_polygon.py`, `tests/test_rhumb_geodesic_intersect.py`, `tests/test_properties.py`, `scripts/derive_coeffs.py --check`, `scripts/derive_simd_coeffs.py --check`), including deterministic regressions for 0/1/2/3-root segments, antimeridian crossings, Clairaut tangency, `89.9999°` tight spirals, window-edge optima, shared segment end points, triple-root equatorial inflections, near-polar `within`/`next`, over-pole exact meridians, prolate $f = -0.01$ `pyproj` `NaN` fallback, Array API autodiff VJP safety, and `0 ULP` `1T == MT` determinism.
+* **Standalone Manuscript Validation & Benchmark Harness (`paper/`):** `python paper/differential_test.py` and `python paper/run_experiments.py` (archived verbatim in `paper/results.json`) execute the full `264,760`-case differential, tangency, unconditional partition-free, optimality, polar, tight-spiral, 6-ellipsoid 84-digit ODE, and `N = 100,000` parallel throughput benchmarks (optional `pyproj` required as the independent reference).
+* **All times on another computer:** `python paper/measure_times.py` measures the times of Section 3, of the derivatives of crossings, and of the comparison with GeographicLib again. It writes them into the manuscript, its figures, the README, and these pages. The comparisons with `v0.9.0` and the benchmarks of other functions are not part of it.
 
 ### Upstream `PyGeodesy 26.11.11` Precision Notes (Verified to 60 Digits)
 
@@ -44,71 +49,130 @@ All six regimes (300k global uniform, 250k near-zonal down to $0$ and $10^{-15\,
 | **`rhumb_inverse` azimuth error** | `0.0 deg` | `5.68e-14 deg` | `7.11e-14 deg` | `<= 1e-9 deg` (`2.27e-13` NP/NB) | `<= 1e-9 deg` |
 | **`rhumb_direct` surface position error** | `0.59 nanometers` | `12.38 nanometers` | — | **`12.48`** (Rust) / **`16.78 nanometers`** (NumPy) *(60-digit exact)* | Near-polar max `0.00–1.30 nanometers`; short max `3.54 nanometers`; 1.2M CI gate `<= 30.0 nanometers` includes up to `26.91 nanometers` of `float64` oracle input roundoff |
 | **Rust SIMD transcendentals (1M-pt double-double sweeps)** | `<= 0.50 ULP` | `<= 0.53 ULP` | — | `0.5823 ULP` | `sincos <= 0.525`, `tan <= 0.537`, `ln <= 0.530`, `asinh <= 0.542`, `atan <= 0.582`; `0 ULP` cross-ISA |
-| **`geodesic_*` (Pure NumPy / Rust SIMD / optional `pyproj.Geod`)** | `<= 1.9 nanometers` | `<= 11.2 nanometers` | `0.0` (`pyproj`) | **`3.73–6.33 nanometers`** (NumPy 100k) / **`<= 15.0 nanometers`** (Rust 1.2M) | Zero-`pyproj` pure-NumPy & Rust SIMD Karney (2013) both `<= 15 nanometers` globally with `0 ULP` `1T == MT`; `0 ULP` parity with PROJ's C port of GeographicLib when optional `dromic[pyproj]` is used |
+| **`geodesic_*` (Pure NumPy / Rust SIMD / optional `pyproj.Geod`)** | `<= 1.9 nanometers` | `<= 11.2 nanometers` | `0.0` (`pyproj`) | **`3.73–6.33 nanometers`** (NumPy 100k) / **`<= 15.0 nanometers`** (Rust 1.2M) | Zero-`pyproj` pure-NumPy & Rust SIMD both `<= 15 nanometers` globally (true errors of the current solver between two points: Section 4) with `0 ULP` `1T == MT`; `0 ULP` parity with PROJ's C port of GeographicLib when optional `dromic[pyproj]` is used |
 | **`rhumb_polygon_area_perimeter` (Karney 2024b, NumPy & Rust)** | `< 1e-4 m²` | — | — | **`< 1e-2 m²`** *(65-digit Gauss–Legendre)* | 100 polygons x 5 ellipsoids (tiny `0.5 m²`, continental, antimeridian, polar cap, pole lune, oblate/sphere/prolate); `0.000e+00 m²` NumPy vs. Rust diff on `M = 1,000` polygon |
-| **`geodesic_rhumb_*` 5-function suite (NumPy & Rust)** | `< 0.5 nanometers` | — | — | **`2.94`** (100k seg) / **`12.84 nanometers`** (100k unb WGS84) | `<= 16.90 nanometers` at $\lvert f \rvert = 0.01$; **`0` failures across `264,713` tests** (Section 3); `20-nanometer` backward-error tangency snap band; `0 ULP` `1T == MT` |
-| **`geodesic_cross_track` / `rhumb_cross_track` orthogonality** | `< 1e-12 deg` | — | — | `<= 4.5e-9 deg` / `3.7e-12 deg` | 10,000 global random legs (incl. near-antipodal & polar spirals) |
+| **`geodesic_rhumb_*` 5-function suite (NumPy & Rust)** | `< 0.5 nanometers` | — | — | **`3.23`** (100k seg) / **`12.84 nanometers`** (100k unb WGS84) | `<= 12.84 nanometers` at $\lvert f \rvert = 0.01$; **`0` failures across `264,760` tests** (Section 3); `20-nanometer` backward-error tangency snap band; `0 ULP` `1T == MT` |
+| **`geodesic_cross_track` / `rhumb_cross_track` orthogonality (NumPy & Rust)** | `<= 1.1e-13 deg` | `1.4e-12` / `1.6e-8 deg` | `1.5e-11` / `3.1e-5 deg` | `6.6e-11` / `1.8e-4 deg` | 10,000 random legs and points anywhere on the Earth. The largest angles belong to rhumb lines whose nearest point lies next to a pole, where the rounding of the coordinates turns the azimuth |
 | **Cross-path parity (1T vs MT within backend; `scalar == avx2 == avx512 == neon` Rust)** | `0 ULP` | `0 ULP` | `0 ULP` | `0 ULP` | `<= 15 nanometers` across distinct OS `libm` vs SIMD implementations |
 | **Custom `Ellipsoid` (`GRS80`, `CLARKE1866`, `MARS`, `MOON`, $\lvert f \rvert \le 0.01$)** | `1.86 nanometers` | — | — | `5.6–68.9 nanometers` | Nanometer-exact across oblate, spherical ($f = 0$), and prolate bodies (plus automatic pure-NumPy clamped fallback if optional `pyproj` returns `NaN` on prolate non-FMA `x86_64`) |
-| **Python Array API (`_rhumb_array_api` & `_geodesic_array_api`) & Autodiff** | `0 ULP` (rhumb) | — | — | `0 ULP` (rhumb) / **`5.59–6.35 nanometers`** (WGS84 geod `f64`) | `<= 15 nanometers` Array API Karney geodesic across 5 ellipsoids (`array-api-strict`); **`0` `NaN`/`Inf` reverse-mode VJP gradients** across all 19 inverse + 8 direct singular regimes in `float64` & `float32` |
+| **Arrays of JAX, PyTorch, and other libraries & Autodiff (`_rhumb_array_api`, `_geodesic_array_api`, `_torch`)** | — | — | — | **`2.7 nanometers`** (geodesics between two points) / **`9.3 nanometers`** (rhumb lines and direct problems) | True errors on WGS84 in `float64`, with exact first derivatives (Section 4), and `<= 15 nanometers` for geodesics across 5 ellipsoids (`array-api-strict`); **`0` `NaN`/`Inf` reverse-mode VJP gradients** across all 19 inverse + 8 direct singular regimes in `float64` & `float32` |
 
 ---
 
 ## 3. Ellipsoidal Loxodrome–Orthodrome Verification (`paper/results.json`)
 
-Complete experimental verification of the five-function loxodrome–orthodrome intersection suite (`geodesic_rhumb_intersect`, `geodesic_rhumb_intersect_next`, `geodesic_rhumb_intersections_within`, `geodesic_rhumb_segment_intersect`, `geodesic_rhumb_segment_intersections`) from the companion manuscript ([loxodrome-orthodrome.md](loxodrome-orthodrome.md) / `paper/loxodrome_orthodrome_intersection.tex`, `dromic 0.7.0`, Python 3.12.16, 32-core AMD64 Windows 11, `avx2+fma`). Across **6 reference ellipsoids** (**WGS84**, **GRS80**, **Mars**, **Sphere** $f = 0$, **Oblate** $f = +0.01$, **Prolate** $f = -0.01$), validated against the **84-digit composite Gauss–Legendre ODE oracle** and **PROJ's C port of GeographicLib** (`pyproj.Geod`) with an unconditional partition-free enumerator, both compiled Rust and pure-Python/NumPy backends record **`0` failures** and **`0` parity mismatches** across **over 264,000 (exact: `264,713`)** differential, partition-free, optimality, polar, and tight-spiral test cases (plus `47` tangency and snap-band sweep cases in Experiment 2, totaling `264,760`).
+Complete experimental verification of the five-function loxodrome–orthodrome intersection suite (`geodesic_rhumb_intersect`, `geodesic_rhumb_intersect_next`, `geodesic_rhumb_intersections_within`, `geodesic_rhumb_segment_intersect`, `geodesic_rhumb_segment_intersections`) from the companion manuscript ([loxodrome-orthodrome.md](loxodrome-orthodrome.md) / `paper/loxodrome_orthodrome_intersection.tex`, `dromic 1.0.0`, Python 3.12.16, 24-core computer (Intel Core i9-14900KF), Windows 11). The solver computes each crossing without iteration, as a quotient of two sums over 16 points of the geodesic. In the Rust backend these points merge into one, and two checks prove the accuracy of its single step ([derivation](derivation.md), Theorem 9). On the ellipsoids of the Earth it also computes the geodesic between the end points of a segment without iteration. Across **6 reference ellipsoids** (**WGS84**, **GRS80**, **Mars**, **Sphere** $f = 0$, **Oblate** $f = +0.01$, **Prolate** $f = -0.01$), validated against the **84-digit composite Gauss–Legendre ODE oracle** and **PROJ's C port of GeographicLib** (`pyproj.Geod`) with an unconditional partition-free enumerator, both compiled Rust and pure-Python/NumPy backends record **`0` failures** and **`0` parity mismatches** across **`264,760` test cases**. Most of these tests measure the gap between a computed crossing and both curves, which cannot reveal a missed crossing.
+
+For completeness, `paper/enumeration_test.py` compares the solver with an **enumeration that uses none of the theorems** and shares no code and no series with `dromic`. In **`1,216,218` random pairs** of lines, segments, and ranges, no crossing was missed and none was false (`paper/enumeration_test.json`).
 
 ### Experiment 1: Differential, Adversarial & 6-Ellipsoid 84-Digit ODE Verification (`264,531` Cases)
 
 | Tier & Suite | Ellipsoid(s) | Cases | Key Verified Metric (from `paper/results.json`) | Failures |
 | :--- | :--- | ---: | :--- | :---: |
-| **1A: Unbounded random** | WGS84 | `100,000` | Max `12.66` (geod) / `12.84 nanometers` (rhumb perp) | **0** |
-| **1A: Segment random** | WGS84 | `100,000` | `0.545%` hits (`545`); max `2.94 nanometers` (geod) | **0** |
-| **1A: Non-WGS84 unbounded** | Sphere, $\pm 0.01$ | `30,000` | `6.98–9.98` (geod) / `12.82–16.90 nanometers` (rhumb) | **0** |
-| **1A: Partition-free seg (rand)** | WGS84 | `5,000` | Uncond. 512-bin `{0: 4,133, 1: 861, 2: 6, 3: 0}`; `44.97 nanometers` pos | **0 mismatch** |
-| **1A: Partition-free seg (multi)** | WGS84 | `2,000` | Uncond. 512-bin `{0: 534, 1: 680, 2: 640, 3: 146}`; `379.0 nanometers` grazing | **0 mismatch** |
-| **1A: Deep $3\pi$ unbounded** | WGS84 | `4,843` | Global $J = \lvert s_g \rvert + \lvert s_r \rvert$; `0.79 µm` max $J$ excess | **0 subopt** |
-| **1A: Random `next`** | WGS84 | `5,000` | `2,000` enumerator-checked; `13.08` / `12.37 nanometers` | **0 fail / par** |
-| **1A: Random `within`** | WGS84 | `2,500` | `2,786` hits (`182` polar-32k ref; `2` coarse-320 blind spots caught) | **0 mismatch** |
-| **1B: Window-edge unbounded** | WGS84, $\pm 0.01$ | `5,837` | `0.34–0.78 µm` max $J$ excess (`1,947` WGS84, `1,943` $+0.01$, `1,947` $-0.01$) | **0 missed** |
-| **1B: Near-polar `within`/`next`** | WGS84 | `2,700` | `14,098` polar hits ($\ge 6.33\ \mathrm{cm}$); `5,123` ref roots checked | **0 dropped** |
-| **1B: Near-polar shallow rhumbs** | WGS84 | `4,000` | $\lvert \cos\alpha_r \rvert \in [10^{-4}, 10^{-2}]$; `3,271` lines / `3,095,317` ref roots | **0 dropped** |
-| **1B: Exact-meridian over-pole `within`** | WGS84 | `500` | `250` gen + `250` shallow; `52,594` hits verified down to **`20 µm`** | **0 miss/spur** |
-| **1B: Tight-spiral `next`/`within`** | WGS84 | `1,013` | 13-rung ladder $\epsilon_{\mathrm{deg}} \in [10^{-13}, 10^{-1}]^\circ$ ($\le 1.16\ \mathrm{nanometers}$, `2.6–6.9 µs` Rust) + `1,000` random (`995` Brent) | **0 skipped** |
-| **1B: Exact-meridian unbounded** | WGS84 | `500` | Incl. `0.14-nanometer` polar opt; `0.65 µm` max $J$ excess | **0 failures** |
-| **1B: Prolate tight spirals** | Prolate $-0.01$ | `500` | $\epsilon_{\mathrm{deg}} \in [10^{-7}, 2]^\circ$ | **0 err / NaN** |
-| **1B: Equatorial triple-root ($q \to 1$)** | WGS84, Sphere | `21` | `3/3` to $\eta = 10^{-13}\ \mathrm{rad}$ (near-origin `0.6 km`) & $10^{-10}\ \mathrm{rad}$ (Earth-scale `3,185 km`) | Prop. 3(b) |
-| **1B: Endpoints / near-meridian** | WGS84 | `19` | `5/5` endpoint/collinear; `14/14` $\le 0.20\ \mathrm{nanometers}$ | **0 failures** |
-| **1C: Held-out 84-digit ODE** | **6 ellipsoids** | `98` | `98/98` counts; seg gap `1.92–5.92`, seg pos `3.37–24.18`, unb gap `2.50–11.75`, unb pos `10.02–95.59 nanometers` ($0.5^\circ$ grazing; normal `0.2–6.9 nanometers`) | **0 mismatch** |
+| **1A: Unbounded random** | WGS84 | `100,000` | `12.08` (geod) / `12.84` (rhumb) nanometers | **0** |
+| **1A: Segment random** | WGS84 | `100,000` | `0.545%` hits; `3.23 nanometers` (geod) | **0** |
+| **1A: Unbounded random** | Sphere / $\pm 0.01$ | `30,000` | `8.48–11.08` / `10.07–12.84 nanometers` | **0** |
+| **1A: Partition-free seg (rand)** | WGS84 | `5,000` | `{0: 4,133, 1: 861, 2: 6, 3: 0}`; `44.37 nanometers` | **0 mismatch** |
+| **1A: Partition-free seg (multi)** | WGS84 | `2,000` | `{0: 534, 1: 680, 2: 640, 3: 146}`; `1085.2 nanometers` | **0 mismatch** |
+| **1A: Deep $3\pi$ unb enum** | WGS84 | `4,843` | `0.79 µm` max $J$ excess | **0 subopt / 0 empty** |
+| **1A: Random `next`** | WGS84 | `5,000` | `2,000` enum; `17.40 / 9.92 nanometers` | **0 fail / 0 parity** |
+| **1A: Random `within`** | WGS84 | `2,500` | `2,786` hits (`182` polar-32k) | **0 mismatch / 0 parity** |
+| **1B: Window-edge targeted** | WGS84 / $\pm 0.01$ | `5,837` | `0.96 µm` max $J$ excess | **0 missed / 0 empty** |
+| **1B: Near-polar `within`/`next`** | WGS84 | `2,700` | `14,098` polar hits ($\ge 6.33\ \mathrm{cm}$); `5,123` checked | **0 dropped / 0 parity** |
+| **1B: Near-polar shallow rhumbs** | WGS84 | `4,000` | $\lvert\cos\alpha_r\rvert \in [10^{-4}, 10^{-2}]$; `3,271` lines / `3,095,317` roots | **0 dropped / 0 parity** |
+| **1B: Exact meridian `within`** | WGS84 | `500` | `250` gen + `250` shallow; `52,594` hits | **0 miss / 0 spur / 0 par** |
+| **1B: Tight-spiral `next`/`within`** | WGS84 | `1,013` | $\epsilon_{\mathrm{deg}} \in [10^{-13}, 10^{-1}]^\circ$; `995` Brent; `0.8–2.1 µs` | **0 skip / 0 fail / 0 par** |
+| **1B: Exact meridian unb** | WGS84 | `500` | Incl. `0.14-nanometer` polar opt; `0.65 µm` exc | **0 Rust / 0 NumPy** |
+| **1B: Prolate tight spirals** | Prolate $-0.01$ | `500` | $\epsilon_{\mathrm{deg}} \in [10^{-7}, 2]^\circ$ | **0 exc / 0 `NaN` / 0 fail** |
+| **1B: Triple-root ($q \to 1$)** | WGS84 / Sphere | `21` | `3/3` to $10^{-13}$ (`0.6 km`), $10^{-10}$ (`3,185.5 km`) | Prop. 3(b) |
+| **1B: Endpoints / near-merid** | WGS84 | `19` | `5/5` ep/collinear; `14/14` $\le 1.06\ \mathrm{nanometers}$ | **0** |
+| **1C: Held-out 84-digit ODE** | **6 ellipsoids** | `98` | `98/98` counts; seg gap `1.30–5.02`, seg pos `3.27–21.13`, unb gap `1.19–4.94`, unb pos `1.59–66.28 nanometers` ($0.5^\circ$ grazing; normal `0.3–3.3 nanometers`) | **0 mismatch** |
 
-* **Equatorial cubic inflection ($O((a^2\delta_{\mathrm{eval}})^{1/3})$ at $\eta = 0$; $s_\pm \propto \eta^{1/2}$ for $\eta > 0$) scale scope:** Sweeping $\phi = 0, \alpha_0 = 45^\circ, \alpha_r = 45^\circ + \eta$ confirms Proposition 3(b): on **near-origin** segments (`0.5–0.64 km`, $\delta_{\mathrm{eval}} \sim 10^{-14}\ \mathrm{m}$), both backends resolve `3/3` distinct roots down to $\eta = 10^{-13}\ \mathrm{rad}$ (`14.01 m` span; `1.72–2.88 m` center shift at exact $\eta = 0$), whereas on **Earth-scale** segments (`3,185.5 km`, $\delta_{\mathrm{eval}} \sim 0.1\text{--}1\ \mathrm{nanometers}$), `3/3` roots resolve down to $\eta = 10^{-10}\ \mathrm{rad}$ (`441.1 m` span), below which the true cubic S-wave peak drops to $\le 0.27\ \mathrm{nanometers}$ (inside `binary64` evaluation noise), matching Proposition 3(b)'s `36–79 m` bound.
+* **Equatorial cubic inflection ($O((a^2\delta_{\mathrm{eval}})^{1/3})$ at $\eta = 0$; $s_\pm \propto \eta^{1/2}$ for $\eta > 0$) scale scope:** Sweeping $\phi = 0, \alpha_0 = 45^\circ, \alpha_r = 45^\circ + \eta$ confirms Proposition 3(b): on **near-origin** segments (`0.5–0.64 km`, $\delta_{\mathrm{eval}} \sim 10^{-14}\ \mathrm{m}$), both backends resolve `3/3` distinct roots down to $\eta = 10^{-13}\ \mathrm{rad}$ (`14.04 m` span; `2.31–4.18 m` center shift at exact $\eta = 0$), whereas on **Earth-scale** segments (`3,185.5 km`, $\delta_{\mathrm{eval}} \sim 0.1\text{--}1\ \mathrm{nanometers}$), `3/3` roots resolve down to $\eta = 10^{-10}\ \mathrm{rad}$ (`441.4 m` true span, errors of `3.9–7.5 m`), below which the true cubic S-wave peak drops to $\le 0.27\ \mathrm{nanometers}$ (inside `binary64` evaluation noise). The returned crossings are then displaced by up to `52 m`, matching Proposition 3(b)'s `36–79 m`.
 
 ### Experiment 2: Multiplicity-2 Tangency ($\Delta\phi^{-1/2}$) & Backward-Error Snap Band (`47` Cases)
 
-* **Positive offsets (`13/13` in both parallel vertex $55^\circ\mathrm{N}$ and oblique Clairaut $\alpha_{r,\mathrm{deg}} = 45^\circ$ sweeps, $10^{0\,\circ}$ down to $10^{-12\,\circ}$):** Both compiled Rust and pure-Python `dromic` recover **`2/2` roots** across all `13/13` positive offsets while holding orthogonal curve gap flat at **`0.10–2.06 nanometers`**, as tangential position error tracks the intrinsic $\Delta\phi^{-1/2}$ conditioning law (`0.71 mm` parallel and `1.82 mm` oblique at $\Delta\phi_{\mathrm{deg}} = 10^{-12\,\circ}$, `111 nanometers` clearance).
-* **Fair baseline comparison (matched `20-nanometer` gap tolerance and `1e-4 m` deduplication):** Asymmetric 5-start damped Newton breaks down below $10^{-8\,\circ}$, stalling into `3–5` unconverged roots (`4.5–7.5 mm` error). Unpartitioned 64-bin Grid+Golden+Brent recovers `2/2` roots across all `13/13` positive offsets (compared strictly on **root count and runtime**), requiring **`121x` higher runtime** than single-threaded compiled Rust (**`2.1x`** higher than pure-Python `dromic`; see Experiment 5).
-* **Sharp `20-nanometer` snap-band transition (`+111` to `-111 nanometers`):** Every positive offset $\ge +5\ \mathrm{nanometers}$ resolves `2` distinct roots ($\le 1.01\ \mathrm{nanometers}$ gap); clearances in $[-15, 0]\ \mathrm{nanometers}$ snap `1` tangent hit (`0.33, 5.06, 15.32 nanometers` gap); every miss $\le -25\ \mathrm{nanometers}$ returns `0` hits. At oblique $\Delta\phi = 0$ (where `binary64` input rounding perturbs clearance by `0.04 nanometers` onto the crossing side, splitting into `2` roots `4.27 cm` apart), FMA Rust snaps `1` midpoint hit (`0.61 nanometers` gap) while non-FMA NumPy brackets both (`0.39 nanometers` gap)—both honoring the `20-nanometer` backward-error contract.
+* **Positive offsets (`13/13` in both parallel vertex $55^\circ\mathrm{N}$ and oblique Clairaut $\alpha_{r,\mathrm{deg}} = 45^\circ$ sweeps, $10^{0\,\circ}$ down to $10^{-12\,\circ}$):** Both compiled Rust and pure-Python `dromic` recover **`2/2` roots** across all `13/13` positive offsets while holding orthogonal curve gap flat at **`0.32–2.53 nanometers`**, as tangential position error tracks the intrinsic $\Delta\phi^{-1/2}$ conditioning law (`2.68 mm` parallel and `4.19 mm` oblique at $\Delta\phi_{\mathrm{deg}} = 10^{-12\,\circ}$, `111 nanometers` clearance).
+* **Fair baseline comparison (matched `20-nanometer` gap tolerance and `1e-4 m` deduplication):** Asymmetric 5-start damped Newton finds both roots down to $10^{-9\,\circ}$ (`0.1 mm`). Below that it stalls into `3–5` unconverged roots (up to `4.1 mm` error). Unpartitioned 64-bin Grid+Golden+Brent recovers `2/2` roots across all `13/13` positive offsets.
+* **Sharp `20-nanometer` snap-band transition (`+111` to `-111 nanometers`):** Every positive offset $\ge +5\ \mathrm{nanometers}$ resolves `2` distinct roots ($\le 1.46\ \mathrm{nanometers}$ gap); clearances in $[-15, 0]\ \mathrm{nanometers}$ snap `1` tangent hit (`0.29, 5.03, 15.32 nanometers` gap); every miss $\le -25\ \mathrm{nanometers}$ returns `0` hits. At oblique $\Delta\phi = 0$, `binary64` input rounding puts the curves `0.04 nanometers` onto the crossing side (`2` roots `4.27 cm` apart), which is below the rounding error of the residual. There both versions return one tangent hit (gaps of 0.32 and 0.61 nanometers), within the `20-nanometer` backward-error contract.
 
 ### Experiment 3: Earth-Scale Near-Polar Conditioning (`168/168` Pass, `0` Anomalies)
 
-* **4-family WGS84 envelope ($\delta_{\mathrm{deg}} \in [10^0, 10^{-9}]^\circ$, geodesics from $30^\circ\mathrm{N}$ with $s_g \approx 6{,}597\text{--}6{,}687\ \mathrm{km}$, loxodromes from $45^\circ\mathrm{N}$ with $s_r$ up to $14{,}713\ \mathrm{km}$):** Maximum surface position error exhibits a non-monotonic isolated peak of **`13.19 nanometers`** at $\delta_{\mathrm{deg}} = 10^{-4\,\circ}$ (on oblique $70^\circ$ at `12.5 m` from the North Pole along a `14,669 km` spiral due to a transient shallow local crossing angle) before dropping to **`0.54 nanometers`** at $\delta_{\mathrm{deg}} = 10^{-9\,\circ}$ (attained on the meridian at **`112 µm`**), with oblique $70^\circ$ dropping to **`0.23 nanometers`** at **`125 µm`**—directly confirming zero logarithmic degradation as $\lvert \phi \rvert \to 90^\circ$.
-* **Other families, ellipsoids & exact-meridian cutoff:** Worst-case orthogonal curve gap across all four near-polar families is $\le \mathbf{4.87\ \mathrm{nanometers}}$ (`2.78` oblique $35^\circ$, `4.87` oblique $70^\circ$, `1.73` parallel, `2.34` meridian); maximum position error stays $\le 2.14\ \mathrm{nanometers}$ on oblique $35^\circ$, $\le 1.09\ \mathrm{nanometers}$ on the parallel, $\le 1.79\ \mathrm{nanometers}$ on the meridian and Oblate ($+0.01$), and $\le 1.96\ \mathrm{nanometers}$ on Prolate ($-0.01$). Across exact-meridian segments (including over-the-pole), maximum position error is $\le \mathbf{1.79\ \mathrm{nanometers}}$ (`0.79` WGS84, `1.39` Oblate $+0.01$, `1.79` Prolate $-0.01$), and bounded over-pole enumeration is verified complete down to **`20 µm`** (`20 micrometers`) from either pole in Experiment 1B (`52,594/52,594` hits).
+* **Four rhumb families ($\delta_{\mathrm{deg}} \in [10^0, 10^{-9}]^\circ$, geodesics from $30^\circ\mathrm{N}$ with $s_g \approx 6{,}597\text{--}6{,}687\ \mathrm{km}$, loxodromes from $45^\circ\mathrm{N}$ with $s_r$ up to $14{,}713\ \mathrm{km}$):** the surface position error is at most **`0.83 nanometers`** (`0.76` oblique $35^\circ$, `0.83` oblique $70^\circ$, `0.03` parallel, `0.71` meridian) and does not grow toward the pole, directly confirming zero logarithmic degradation as $\lvert \phi \rvert \to 90^\circ$. The worst-case orthogonal curve gap is `4.80 nanometers` (`3.49` oblique $35^\circ$, `4.80` oblique $70^\circ$, `2.37` parallel, `3.21` meridian).
+* **Exact-meridian segments (including over-the-pole):** maximum position error `1.79 nanometers` (`0.91` WGS84, `1.39` Oblate $+0.01$, `1.79` Prolate $-0.01$), and bounded over-pole enumeration is verified complete down to **`20 µm`** (`20 micrometers`) from either pole in Experiment 1B (`52,594` hits).
 
-### Experiment 4: Tightly Wound Spirals (`14/14` Globally Optimal, 100% Directly Timed)
+### Experiment 4: Tightly Wound Spirals (`14/14` Globally Optimal)
 
-* **`14/14` certified globally optimal across 4 geometries:** WGS84 out-of-band ($\epsilon_{\mathrm{deg}} \in [10^0, 10^{-7}]^\circ$), WGS84 in-band antimeridian ($k^* = 1$), Oblate ($+0.01$, $k^* = -816, -8{,}161$), and Prolate ($-0.01$, $k^* = -908, -9{,}079$) all achieve the exact globally optimal objective $J = \lvert s_g \rvert + \lvert s_r \rvert$ with perpendicular curve error **`<= 0.70 nanometers`** across both backends (`<= 0.68 nanometers` Rust; `0.70 nanometers` NumPy at WGS84 $10^{-2\,\circ}$).
-* **Directly timed $O(1)$ speedups (zero extrapolation):** At $\epsilon_{\mathrm{deg}} = 10^{-5\,\circ}$ (**`84,636` wraps**, $k^* = -84{,}636$, $s_r = 3.133 \times 10^9\ \mathrm{km}$, `0.41 nanometers` perp gap, `0.21 ULP`), compiled $O(1)$ four-anchor selection takes **`90.0 µs`**—**`252x` faster** than directly timed naive $k = 0 \dots k^*$ scanning (`22,675 µs`) and **`1,873x` faster** than directly timed entry-sheet full-band scanning (`168,571 µs` across `645,780` sheets). Even interpreted pure-Python $O(1)$ (`3.34 ms`) outperforms both compiled linear scans by `6.8x` and `50x`.
-* **106-bit Dekker precision up to `8,463,548` wraps:** Certified globally optimal against the 84-digit ODE oracle at $\epsilon_{\mathrm{deg}} = 10^{-6\,\circ}$ ($k^* = -846{,}355$, `0.51 nanometers` gap, `1.69 ULP`) and $\epsilon_{\mathrm{deg}} = 10^{-7\,\circ}$ (**`8,463,548` wraps**, $k^* = -8{,}463{,}548$, $s_r = 3.133 \times 10^{11}\ \mathrm{km}$, `0.36 nanometers` gap, `0.77 ULP`), where sequential 106-bit subtraction eliminates `1.24 mm` and `12.42 mm` of uncompensated `float64` longitudinal drift.
+* **`14/14` certified globally optimal across 4 geometries:** WGS84 out-of-band ($\epsilon_{\mathrm{deg}} \in [10^0, 10^{-7}]^\circ$), WGS84 in-band antimeridian ($k^* = 1$), Oblate ($+0.01$, $k^* = -816, -8{,}161$), and Prolate ($-0.01$, $k^* = -908, -9{,}079$) all achieve the exact globally optimal objective $J = \lvert s_g \rvert + \lvert s_r \rvert$ with perpendicular curve error **`<= 1.04 nanometers`** across both backends.
+* **Same time for every wrap count:** the first-integer rule (Theorem 6) takes **`0.3–0.5 µs`** per pair in Rust and `195–250 µs` in NumPy, from `1` wrap ($\epsilon_{\mathrm{deg}} = 10^{0\,\circ}$) to **`8,463,548` wraps** ($\epsilon_{\mathrm{deg}} = 10^{-7\,\circ}$, $s_r = 3.133 \times 10^{11}\ \mathrm{km}$). An enumeration of all crossings in the search window with the same compiled code confirms the result. At $\epsilon_{\mathrm{deg}} = 10^{-5\,\circ}$ the window contains `2,412,717` crossings, and their enumeration takes `260 ms`.
+* **Compensated sheet arithmetic:** $s_r$ stays within `0.13–1.62 ULP` through `8.46 million` wraps, where uncompensated `float64` $2\pi k$ would shift the longitude by `1.24 mm` ($k^* = -846{,}355$) and `12.42 mm` ($k^* = -8{,}463{,}548$).
 
-### Experiment 5: Loxodrome–Orthodrome Parallel Throughput (32-Core AMD64 `avx2+fma`, `N = 100,000`)
+### Experiment 5: Loxodrome–Orthodrome Throughput (24-core computer (Intel Core i9-14900KF), `N = 100,000`)
 
-| Workload (`N = 100,000`) | Hit Rate | Compiled 1T | Compiled 32c (Rayon) | Throughput (32c) | Parallel MT / 1T | Pure Python 1T |
+| Workload (`N = 100,000`) | Hit Rate | Compiled 1T | Compiled 32 threads (Rayon) | Throughput (32 threads) | Parallel MT / 1T | Pure Python 1T |
 | :--- | :---: | ---: | ---: | ---: | :---: | ---: |
-| **Unbounded lines** (`geodesic_rhumb_intersect`) | `100.0%` | `569.56 ms` (`176k/s`) | **`32.36 ms`** | **`3.09 M pairs/s`** | `17.6x` | `21,950 ms` (`4.6k/s`) |
-| **Overlapping segments** (`geodesic_rhumb_segment_intersect`) | `50.25%` | `142.56 ms` (`701k/s`) | **`9.06 ms`** | **`11.04 M pairs/s`** | `15.7x` | `8,164 ms` (`12.2k/s`) |
-| **Global random segments** (`geodesic_rhumb_segment_intersect`) | `0.545%` | `85.28 ms` (`1.17 M/s`) | **`6.37 ms`** | **`15.69 M pairs/s`** | `13.4x` | `5,293 ms` (`18.9k/s`) |
+| **Unbounded lines** (`geodesic_rhumb_intersect`) | `100.0%` | `33.22 ms` (`3,010k/s`) | **`3.24 ms`** | **`30.89 M pairs/s`** | `10.3x` | `16,304 ms` (`6.1k/s`) |
+| **Overlapping segments** (`geodesic_rhumb_segment_intersect`) | `50.25%` | `20.72 ms` (`4,827k/s`) | **`2.35 ms`** | **`42.62 M pairs/s`** | `8.8x` | `9,393 ms` (`10.6k/s`) |
+| **Global random segments** (`geodesic_rhumb_segment_intersect`) | `0.545%` | `2.86 ms` (`35,003k/s`) | **`0.66 ms`** | **`151.63 M pairs/s`** | `4.3x` | `640 ms` (`156.1k/s`) |
 
-* **Algorithmic speedup vs. unpartitioned baseline:** On the `50.25%`-hit overlapping segment workload, the independent **PROJ's C port of GeographicLib (`pyproj.Geod`) + 64-bin Brent** enumerator requires **`173.1 µs/pair`** (`5.78k pairs/s`). Early Clairaut monotonicity rejection makes single-threaded compiled Rust (`1.43 µs/pair`) **`121x` faster** and interpreted pure-Python `dromic` (`81.6 µs/pair`, zero C extensions) **`2.1x` faster**, with `0 ULP` bit-identical determinism between `1T` and `32c`.
+* **Against a scan without the theorems:** On the `50.25%`-hit overlapping segment workload, the scan with **PROJ's C port of GeographicLib (`pyproj.Geod`) + 64-bin Brent**, which runs in a Python loop, requires **`168 µs/pair`** (`5,940 pairs/s`). Interpreted pure-Python `dromic` takes `93.9 µs/pair` (zero C extensions) and single-threaded compiled Rust `0.207 µs/pair`, with `0 ULP` bit-identical results in single-threaded and multi-threaded runs.
+
+* **Segments of all lengths:** the time per pair of segments hardly depends on the length of the geodesic, also if the geodesic is nearly antipodal. Beyond the flattening 1/290 the solver computes the geodesic between two points by Karney's method, whose vectorized version passes short and nearly antipodal geodesics to scalar code. The last two columns thus compare both methods for the same queries.
+
+| Median length of the geodesic | Hits | WGS84 | $f = 1/291$, explicit steps | $f = 1/289$, Karney's method |
+| :--- | :---: | ---: | ---: | ---: |
+| 3,900 km | `50%` | **`0.20 µs`** | `0.21 µs` | `0.25 µs` |
+| 40 km | `50%` | **`0.20 µs`** | `0.20 µs` | `0.23 µs` |
+| 400 m | `50%` | **`0.20 µs`** | `0.20 µs` | `0.96 µs` |
+| 4.0 m | `50%` | **`0.24 µs`** | `0.24 µs` | `0.96 µs` |
+| nearly antipodal | `49%` | **`0.23 µs`** | `0.24 µs` | `1.46 µs` |
+
+### Against Newton's Method in the Same Solver
+
+The Rust solver takes one step from samples that merge at one point of the geodesic ([derivation](derivation.md), Theorem 9). `paper/newton_steps.py` replaces this step in a copy of the solver by the 16 separate samples or by Newton's method for the same equation, with three steps from an inverse parabola or four steps from a chord. Everything else stays the same. For each list the table contains the faster variant of Newton's method. The times are in microseconds per pair on one core, and the errors of the position are the median and the 99 % quantile in nanometers for the first `5,000` crossings of each list:
+
+| Query | One step | Newton | 16 samples | Error, one step | Error, Newton | Error, 16 samples |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Closest crossing | **`0.32`** | `0.51` | `0.61` | **`0.60`** / `3.34` | `0.86` / `4.68` | `0.86` / `4.68` |
+| … geodesic near a pole | **`0.47`** | `0.79` | `0.95` | **`0.45`** / `1.49` | `0.56` / `2.46` | `0.56` / `2.45` |
+| … loxodrome within 1° of a parallel | **`0.62`** | `1.10` | `1.35` | **`0.70`** / `6.8e3` | `1.02` / `7.4e3` | `1.02` / `7.8e3` |
+| … one pair at a time | **`0.93`** | `1.46` | `1.43` | | | |
+| Next crossing | **`0.18`** | `0.31` | `0.36` | **`0.64`** / `3.87` | `0.91` / `5.01` | `0.91` / `5.01` |
+| Segments up to 1,000 km | **`0.13`** | `0.20` | `0.20` | **`0.47`** / `1.85` | `0.59` / `2.60` | `0.60` / `2.73` |
+
+One step is `1.4–1.7` times as fast as Newton's method. It needs one evaluation of the geodesic after the choice of the piece, and both variants of Newton's method need six. Two checks prove the accuracy of the step before it is taken. They refused `8` of `335,325` crossings, which the 16 samples then computed.
+
+The largest errors belong to curves that almost touch, because the error along the curves is the error across them divided by the sine of their angle. For `5,464` further crossings at angles between `1e-5` and `0.1` rad, the medians of the errors across the curves are `0.20–0.22 nanometers` with one step and `0.24–0.26 nanometers` with Newton's method, and the largest errors are `2.8` and `3.9 nanometers`.
+
+### Experiment 6: True Errors on WGS84, `v0.9.0` and Now
+
+Every crossing was computed again from the same `binary64` inputs in 45-digit arithmetic (`paper/wgs84_accuracy.py`, Rust backend, median and 99 % quantile in nanometers). The exact position has a median error of `0.36 nanometers` after rounding to `binary64`, so no solver can be much better than that.
+
+| Query | Position, `v0.9.0` | Position, now | $s_g$, `v0.9.0` | $s_g$, now | $s_r$, `v0.9.0` | $s_r$, now |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Closest crossing (`geodesic_rhumb_intersect`) | `1.12` / `6.15` | **`0.61`** / `3.25` | `1.14` / `7.04` | **`0.73`** / `3.95` | `0.93` / `9.08` | **`0.57`** / `6.80` |
+| … geodesic near a pole | `0.77` / `5.29` | **`0.44`** / `1.51` | `0.86` / `5.60` | **`0.56`** / `2.72` | `0.76` / `5.58` | **`0.39`** / `3.14` |
+| … loxodrome within 1° of a parallel | `1.23` / `5.7e3` | **`0.68`** / `5.4e3` | `1.15` / `5.7e3` | **`0.79`** / `5.4e3` | `1.41` / `8.1e7` | **`0.83`** / `5.9e7` |
+| Next crossing (`geodesic_rhumb_intersect_next`) | `1.67` / `9.33` | **`0.64`** / `3.54` | `2.02` / `13.3` | **`1.35`** / `7.10` | `1.22` / `53.0` | **`0.74`** / `35.9` |
+| All crossings in a window (`geodesic_rhumb_intersections_within`) | `1.24` / `8.57` | **`1.03`** / `8.07` | `1.22` / `8.28` | **`1.14`** / `7.75` | `1.61` / `83.4` | **`1.51`** / `108.6` |
+| Segments up to 1,000 km (`geodesic_rhumb_segment_intersect`) | `0.67` / `4.98` | **`0.47`** / `1.77` | `0.52` / `5.38` | **`0.16`** / `1.65` | `0.50` / `5.35` | **`0.18`** / `1.63` |
+| Segments up to 10 km | `0.64` / `5.17` | **`0.47`** / `1.86` | `0.48` / `5.17` | **`0.14`** / `1.65` | `0.46` / `4.67` | **`0.17`** / `1.64` |
+| Segments up to 100 m | `0.65` / `5.70` | **`0.45`** / `1.81` | `0.49` / `5.56` | **`0.14`** / `1.88` | `0.47` / `5.29` | **`0.17`** / `1.62` |
+| Segments, geodesic nearly antipodal | `0.82` / `97.0` | **`0.47`** / `3.49` | `0.58` / `89.1` | **`0.34`** / `3.54` | `0.67` / `98.1` | **`0.20`** / `3.58` |
+
+The 99 % quantiles for loxodromes within 1° of a parallel come from a few crossings at very small angles, so they vary between samples.
+
+The geodesic between two points alone was followed in 45-digit arithmetic from the first point, with the computed azimuth and length (`paper/inverse_accuracy.py`). The table contains its largest distance from the exact geodesic in nanometers (median / 99 % / largest), for `dromic` and for the C version of GeographicLib. Section 4 contains the errors of lengths and azimuths. For short geodesics `dromic` is much more accurate, because the differences of the coordinates enter without cancellation. For nearly antipodal points a small displacement at the second point moves the middle of the geodesic by about 100 times as much, and `dromic` reduces the 99 % quantile from `96` to `3.5 nanometers`. Both gains refer to exactly the given `binary64` coordinates. If the coordinates result from rounding, their errors have effects of the same size.
+
+| Points (`1,000` pairs each) | Explicit steps (`dromic`) | Karney's method (GeographicLib) |
+| :--- | ---: | ---: |
+| Anywhere on the Earth | `0.90` / `3.2` / `3.7` | `1.1` / `4.3` / `8.8` |
+| 1,000 km apart | `0.18` / `0.50` / `0.66` | `0.39` / `1.5` / `1.9` |
+| 100 km apart | `0.019` / `0.051` / `0.059` | `0.37` / `1.7` / `2.1` |
+| 10 km apart | `1.6e-3` / `5.3e-3` / `6.4e-3` | `0.34` / `1.5` / `1.7` |
+| 100 m apart | `1.9e-5` / `5.5e-5` / `6.3e-5` | `0.37` / `1.7` / `2.4` |
+| 1 m apart | `1.7e-7` / `5.3e-7` / `6.1e-7` | `0.34` / `1.6` / `2.3` |
+| Nearly antipodal | `1.3` / `3.5` / `4.1` | `6.3` / `96` / `189` |
 
 ---
 
@@ -125,6 +189,401 @@ Complete experimental verification of the five-function loxodrome–orthodrome i
 1. **Raw geodesic C baseline (`pyproj.Geod(ellps="WGS84")`, PROJ's C port of GeographicLib):** Speedup ratios are computed strictly against raw single-threaded `pyproj.Geod.inv` / `Geod.fwd` (`return_back_azimuth=False`) at each identical batch size `N`, never inflated via slower wrappers. In `v0.7.0`, `pyproj` is strictly optional—native pure-NumPy and Rust Karney (2013) geodesic solvers ship out of the box—and `pyproj.Geod` serves as a fair C reference (note that elliptic geodesics are harder math than 6th-order rhumb series). Single-threaded (`1T`), 8-thread GIL-free geodesic (`8T`), and multi-core `prange`/Rayon results are always reported separately.
 2. **Same-formula Python rhumb baseline (`PyGeodesy 26.11.11 RhumbAux`):** `RhumbAux(exact=False)` evaluates the identical Karney 2024 $O(n^6)$ auxiliary-latitude series (`1,237.9 µs/pair` inverse = `807.8 pairs/s`, `1,769.0 µs/pair` direct = `565.3 pairs/s`), engineered for scalar pure-Python object ergonomics rather than vectorized arrays.
 3. **Regenerating charts:** `python scripts/generate_charts.py` (stdlib only, zero third-party plotting dependencies; enforces zero text overlaps via `_assert_no_text_overlaps`).
+
+### Against Karney's GeographicLib 2.8
+
+GeographicLib sets the standard for accuracy in this field. `paper/geographiclib_comparison.py` gives the same binary inputs to `dromic` and to the C++ library and compares both with exact results from 45-digit arithmetic. The library was built from its source for this processor, which makes it faster and slightly more accurate than its standard settings. The 300,000 problems on WGS84 are of 30 kinds with 10,000 random problems each. For the geodesic between two points they include all nine categories of [Karney's test set](https://doi.org/10.5281/zenodo.32156). The exact results agree with the 20 geodesics that Karney published with his Python package to within 0.05 nanometers, which is the rounding of the published numbers, and with the first 100 of the 500,000 lengths of the test set to within 6.8e-5 nanometers.
+
+All errors are in nanometers, and all times are in nanoseconds per problem on one core (Intel Xeon Processor @ 2.10GHz, AVX-512, Rust 1.97.0, GCC 13.3.0). A list contains `100,000` problems. For single calls a compiled program calls the library once for each problem, in Rust for `dromic` and in C++ for GeographicLib. The column "from Python" contains single calls of `dromic` from Python.
+
+| Function | Points | Error of | `dromic` (Rust): median / 99 % / largest | GeographicLib: median / 99 % / largest | `dromic`, list | `dromic`, single call | from Python | GeographicLib, single call |
+| :--- | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `geodesic_inverse` | anywhere | length | `0.43` / `1.8` / `3.0` | `0.81` / `4.0` / `6.9` | **`24`** | **`154`** | `322` | `1,012` |
+| | | course | `0.71` / `2.1` / `3.2` | `1.1` / `4.2` / `17` | | | | |
+| `geodesic_inverse` | 1,000 km | length | `0.090` / `0.33` / `0.49` | `0.26` / `1.3` / `2.2` | **`23`** | **`137`** | `303` | `791` |
+| | | course | `0.14` / `0.36` / `0.51` | `0.38` / `1.5` / `2.3` | | | | |
+| `geodesic_inverse` | 100 km | length | `0.010` / `0.038` / `0.062` | `0.23` / `1.3` / `2.4` | **`22`** | **`136`** | `305` | `614` |
+| | | course | `0.015` / `0.040` / `0.063` | `0.35` / `1.5` / `2.5` | | | | |
+| `geodesic_inverse` | 10 km | length | `8.5e-4` / `0.0032` / `0.0046` | `0.21` / `1.3` / `2.1` | **`23`** | **`137`** | `303` | `592` |
+| | | course | `0.0013` / `0.0036` / `0.0050` | `0.33` / `1.5` / `2.1` | | | | |
+| `geodesic_inverse` | 100 m | length | `1.0e-5` / `3.7e-5` / `6.4e-5` | `0.23` / `1.4` / `2.5` | **`23`** | **`137`** | `300` | `450` |
+| | | course | `1.5e-5` / `4.0e-5` / `6.6e-5` | `0.34` / `1.5` / `2.6` | | | | |
+| `geodesic_inverse` | 1 m | length | `9.1e-8` / `3.4e-7` / `5.9e-7` | `0.24` / `1.5` / `2.4` | **`23`** | **`138`** | `304` | `451` |
+| | | course | `1.4e-7` / `3.8e-7` / `6.1e-7` | `0.35` / `1.6` / `2.4` | | | | |
+| `geodesic_inverse` | nearly antipodal | length | `0.95` / `1.9` / `2.0` | `1.6` / `5.7` / `8.3` | **`89`** | **`296`** | `476` | `1,033` |
+| | | course | `1.1` / `2.0` / `3.3` | `5.2` / `121` / `542` | | | | |
+| `geodesic_inverse` | one end near a pole | length | `0.43` / `1.8` / `2.7` | `0.71` / `3.9` / `5.9` | **`22`** | **`153`** | `315` | `640` |
+| | | course | `0.66` / `1.9` / `2.7` | `0.96` / `3.9` / `6.0` | | | | |
+| `geodesic_inverse` | ends near opposite poles | length | `0.95` / `1.9` / `1.9` | `1.4` / `5.0` / `7.7` | **`24`** | **`147`** | `313` | `589` |
+| | | course | `1.0` / `1.9` / `3.0` | `1.5` / `5.1` / `12` | | | | |
+| `geodesic_inverse` | nearly meridional | length | `0.42` / `1.9` / `3.0` | `0.72` / `4.5` / `6.9` | **`31`** | **`164`** | `335` | `672` |
+| | | course | `0.62` / `2.0` / `3.0` | `0.93` / `4.6` / `38` | | | | |
+| `geodesic_inverse` | nearly equatorial | length | `0.43` / `2.0` / `2.8` | `0.70` / `4.5` / `7.0` | **`30`** | **`164`** | `337` | `889` |
+| | | course | `0.60` / `2.0` / `2.8` | `0.79` / `4.5` / `7.0` | | | | |
+| `geodesic_inverse` | between vertices | length | `0.94` / `1.9` / `1.9` | `1.6` / `5.3` / `6.6` | **`89`** | **`296`** | `470` | `435` |
+| | | course | `1.9` / `2.5e7` / `1.4e8` | `5.6` / `2.9e7` / `1.8e8` | | | | |
+| `geodesic_inverse` | ending close to vertices | length | `0.93` / `1.9` / `1.9` | `1.6` / `5.7` / `7.9` | **`90`** | **`298`** | `468` | `899` |
+| | | course | `2.3` / `403` / `1.1e3` | `872` / `7.6e6` / `6.2e7` | | | | |
+| `geodesic_direct` | anywhere | place | `0.61` / `1.9` / `3.4` | `1.1` / `5.2` / `8.3` | **`26`** | **`194`** | `333` | `411` |
+| `geodesic_direct` | 1,000 km | place | `0.46` / `1.5` / `2.1` | `0.56` / `1.7` / `3.0` | **`26`** | **`187`** | `319` | `379` |
+| `geodesic_direct` | 10 km | place | `0.45` / `1.5` / `2.0` | `0.51` / `1.7` / `2.6` | **`25`** | **`186`** | `323` | `368` |
+| `geodesic_direct` | 100 m | place | `0.45` / `1.5` / `1.8` | `0.53` / `1.7` / `2.3` | **`26`** | **`187`** | `318` | `371` |
+| `geodesic_intersect` | anywhere | length | `0.87` / `4.3` / `25` | `1.6` / `9.3` / `235` | **`49`** | **`239`** | `604` | `4,798` |
+| | | place | `0.85` / `4.6` / `24` | `1.3` / `8.5` / `234` | | | | |
+| `geodesic_intersect` | 1,000 km | length | `0.21` / `1.8` / `21` | `1.1` / `17` / `229` | **`46`** | **`224`** | `609` | `4,135` |
+| | | place | `0.52` / `2.0` / `21` | `1.0` / `17` / `229` | | | | |
+| `geodesic_intersect` | 10 km | length | `0.0023` / `0.11` / `65` | `1.0` / `34` / `2.9e3` | **`44`** | **`223`** | `585` | `3,075` |
+| | | place | `0.45` / `1.5` / `65` | `0.95` / `34` / `2.9e3` | | | | |
+| `geodesic_intersect` | 100 m | length | `5.7e-4` / `0.0027` / `450` | `0.75` / `49` / `2.9e4` | **`45`** | **`222`** | `583` | `2,562` |
+| | | place | `0.44` / `1.5` / `450` | `0.86` / `49` / `2.9e4` | | | | |
+| `rhumb_inverse` | anywhere | length | `0.88` / `5.7` / `10` | `1.1` / `6.4` / `13` | **`25`** | **`161`** | `330` | `408` |
+| `rhumb_inverse` | 1,000 km | length | `0.095` / `0.39` / `0.70` | `0.22` / `1.2` / `2.3` | **`23`** | **`138`** | `304` | `364` |
+| `rhumb_inverse` | 10 km | length | `9.4e-4` / `0.0039` / `0.0063` | `0.12` / `1.2` / `2.1` | **`18`** | **`134`** | `311` | `354` |
+| `rhumb_inverse` | 100 m | length | `9.6e-6` / `4.1e-5` / `6.7e-5` | `0.12` / `1.1` / `1.9` | **`18`** | **`135`** | `296` | `354` |
+| `rhumb_inverse` | almost along a parallel | length | `0.40` / `3.2` / `6.0` | `0.46` / `3.7` / `8.6` | **`19`** | **`119`** | `286` | `339` |
+| `rhumb_direct` | anywhere | place | `0.80` / `4.4` / `8.2` | `0.89` / `5.5` / `16` | **`26`** | **`219`** | `396` | `569` |
+| `rhumb_direct` | 1,000 km | place | `0.49` / `1.6` / `2.5` | `0.55` / `1.8` / `2.5` | **`25`** | **`158`** | `341` | `547` |
+| `rhumb_direct` | 10 km | place | `0.47` / `1.5` / `2.4` | `0.55` / `1.8` / `2.6` | **`21`** | **`151`** | `330` | `534` |
+| `rhumb_direct` | 100 m | place | `0.47` / `1.5` / `2.0` | `0.55` / `1.8` / `2.9` | **`23`** | **`150`** | `329` | `533` |
+
+* **Accuracy.** The table contains `141` pairs of medians, 99 % quantiles, and largest errors. In every pair `dromic` has the smaller error. For short lines of the direct problems the difference is small, because the errors of both libraries are hardly larger there than those that rounding the coordinates of the end point causes. With eight other sets of random numbers the medians and 99 % quantiles of the direct problems stayed smaller in all 64 cases, and the largest errors were smaller in `63` of them. The lead is greatest where the problem magnifies small errors (nearly antipodal points, points next to two vertices of a geodesic, geodesics that cross at small angles) and for points close to each other. The "course" is the largest distance between the computed and the exact geodesic.
+* **Azimuths.** `dromic` returns azimuths between 0 and 360 degrees and GeographicLib between -180 and 180 degrees, where `binary64` is finer. To compare the methods and not the ranges, the script takes an azimuth above 180 degrees from the mirrored problem, with the opposite sign. The errors of `dromic` are then smaller in `63` of `66` pairs of numbers. The others are ties to within 1 %, or largest errors of `geodesic_direct`, which single end points next to a pole decide. With eight other sets of random numbers the medians and 99 % quantiles of these azimuths were smaller in all `32` cases. In the range from 180 to 360 degrees the median error for random points is `9.8e-15` degrees instead of `4.0e-15`, and rounding the exact azimuth to this range already costs `9.6e-15`.
+* **What is new and what is not.** `geodesic_inverse`, `geodesic_direct`, and `geodesic_intersect` use one or two geodesics at places that are known in advance, in place of an iteration or of a series for the inverse function. The rhumb lines rest on Karney's series in both libraries, so a small difference there comes from the rounding and not from a new method.
+* **What it means.** A nanometer has no practical meaning on the Earth. Rounding the coordinates of a point to `binary64` moves it by about as much. If the coordinates are themselves rounded results, the gain for short distances and for sensitive geodesics is smaller. The comparison shows that a method without iteration loses nothing.
+* **Speed.** For lists `dromic` is 4.9–98 times as fast on one core, because one operation treats several problems at once. Single calls are 1.4–20 times as fast if compiled programs call both libraries. A single call from Python takes `286–609 ns`, which includes the overhead of the call. Where both methods run in the same vectorized code, the explicit steps are 2.4–4.1 times as fast as Karney's method.
+
+`tests/test_geographiclib.py` repeats a small part of this comparison on every commit, against results of the library that are stored in `tests/fixtures/geographiclib_wgs84.npz`.
+
+**Proved bound of the distance.** On WGS84 every distance from the Rust engine differs from the exact one by less than `8.5 nanometers` and by less than `2.5e-15` of the distance, for all pairs of points and with all rounding errors included (`paper/rounding_bound.py`, [derivation](derivation.md), Section 5.4). GeographicLib states `15 nanometers`, which rests on tests.
+
+![Proved bound of the error of the distance from 1 millimeter to half of the circumference, and the largest errors of dromic and GeographicLib](assets/paper_fig6_distance_error.svg)
+
+*The line is the proved bound. Each mark is the largest error among `1,000` random pairs of points with the given distance, against 45-digit arithmetic. The errors refer to exactly the given coordinates.*
+
+### Geodesic between Two Points without Iteration: `v0.9.0` and Now
+
+On all ellipsoids with $0 < f \le 1/290$, which include WGS84, the geodesic between two points no longer needs an iteration ([derivation](derivation.md), Section 5.4). This changes `geodesic_inverse`, `geodesic_distance`, `geodesic_azimuth`, `geodesic_inverse_full`, distance matrices, path lengths, polygon areas, and everything else that starts from two points. The tables further down were measured with earlier versions, so their rows for these functions do not contain the gains.
+
+**Speed.** Both versions of the Rust engine were measured in turns on the same machine (2-core computer (Intel Xeon Processor @ 2.10GHz), AVX-512, one thread, `100,000` pairs, WGS84), together with GeographicLib (`pyproj.Geod.inv`, compiled C). Times are in nanoseconds per pair:
+
+| Points | `geodesic_inverse`, `v0.9.0` | now | `geodesic_distance`, `v0.9.0` | now | `geodesic_azimuth`, `v0.9.0` | now | GeographicLib, inverse |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Anywhere on the Earth | `105` | **`22`** | `95` | **`14`** | `106` | **`18`** | `1,011` |
+| 1,000 km apart | `72` | **`21`** | `62` | **`14`** | `71` | **`18`** | `793` |
+| 10 km apart | `72` | **`22`** | `63` | **`14`** | `71` | **`18`** | `603` |
+| 100 m apart | `379` | **`21`** | `327` | **`15`** | `379` | **`19`** | `459` |
+| Nearly antipodal | `870` | **`89`** | `816` | **`69`** | `864` | **`81`** | `1,034` |
+
+All pairs need the same operations now, except for those next to the antipode, so the time hardly depends on the distance. The vectorized version of Karney's method in `v0.9.0` had to pass short and nearly antipodal pairs to scalar code.
+
+With AVX2 (`DROMIC_SIMD=avx2`) `geodesic_inverse` takes `36 ns` per pair instead of `142 ns` for points anywhere on the Earth and `35 ns` instead of `357 ns` for points 100 m apart, and `geodesic_distance` takes `23 ns` instead of `127 ns`. Without vector units (`DROMIC_SIMD=scalar`) lists of pairs are up to 2.5 times faster, too. Nearly antipodal pairs take up to 82 % longer there, and a single call of `geodesic_inverse` takes 18 % longer.
+
+| Rust engine | `v0.9.0` | now | Speedup |
+| :--- | ---: | ---: | ---: |
+| `geodesic_cdist` (1,000 × 1,000), per distance | `88` | **`12`** | `7.3x` |
+| `geodesic_pdist` (1,000 points), per distance | `92` | **`16`** | `5.9x` |
+| `geodesic_path_length` (100,000 points), per leg | `325` | **`16`** | `20.6x` |
+| `geodesic_leg_lengths` (100,000 points), per leg | `322` | **`14`** | `22.6x` |
+| `geodesic_inverse_full` (all eight results), per pair | `828` | **`44`** | `18.9x` |
+| `geodesic_polygon_area_perimeter` (1,000 vertices), per vertex | `84` | **`45`** | `1.9x` |
+| `geodesic_inverse_scalar`, one call | `661` | **`224`** | `2.9x` |
+| `geodesic_distance_scalar`, one call | `587` | **`155`** | `3.8x` |
+| `geodesic_inverse_full_scalar`, one call | `795` | **`353`** | `2.2x` |
+
+| Pure NumPy and `math` (no extension) | `v0.9.0` | now | Speedup |
+| :--- | ---: | ---: | ---: |
+| `geodesic_inverse`, points anywhere | `1,635` | **`453`** | `3.6x` |
+| `geodesic_inverse`, 1,000 km apart | `1,292` | **`364`** | `3.6x` |
+| `geodesic_inverse`, 100 m apart | `766` | **`341`** | `2.2x` |
+| `geodesic_distance`, 1,000 km apart | `1,174` | **`257`** | `4.6x` |
+| `geodesic_cdist` (1,000 × 1,000) | `2,474` | **`319`** | `7.7x` |
+| `geodesic_inverse_full` (all eight results) | `30,501` | **`1,042`** | `29.3x` |
+| `geodesic_polygon_area_perimeter` (1,000 vertices) | `20,401` | **`1,841`** | `11.1x` |
+| `geodesic_inverse_scalar`, one call | `22,011` | **`19,896`** | `1.1x` |
+| `geodesic_distance_scalar`, one call | `19,826` | **`12,222`** | `1.6x` |
+| `geodesic_inverse_full_scalar`, one call | `26,813` | **`33,167`** | `0.8x` |
+
+**True errors.** `1,000` random pairs of each kind were solved again in 45-digit arithmetic from the same `binary64` inputs (`paper/inverse_accuracy.py`, Rust engine, median / largest error):
+
+| Points | Length, `v0.9.0` | now | GeographicLib | Azimuths, `v0.9.0` | now | GeographicLib |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Anywhere on the Earth | `0.76` / `6.0` | **`0.44` / `2.6`** | `0.83` / `7.8` | `1.1e-14` / `1.1e-13` | **`9.9e-15` / `3.7e-14`** | `7.2e-15` / `2.6e-13` |
+| 1,000 km apart | `0.22` / `2.0` | **`0.089` / `0.39`** | `0.29` / `1.7` | `1.5e-14` / `1.2e-13` | **`9.5e-15` / `3.8e-14`** | `1.1e-14` / `1.1e-13` |
+| 100 km apart | `0.18` / `2.0` | **`0.010` / `0.049`** | `0.25` / `1.9` | `7.9e-14` / `9.6e-13` | **`9.3e-15` / `3.9e-14`** | `8.3e-14` / `1.2e-12` |
+| 10 km apart | `0.19` / `2.0` | **`8.4e-4` / `4.1e-3`** | `0.21` / `1.6` | `6.3e-13` / `9.3e-12` | **`8.8e-15` / `3.5e-14`** | `6.6e-13` / `9.2e-12` |
+| 100 m apart | `0.25` / `2.3` | **`1.0e-5` / `5.2e-5`** | `0.25` / `2.4` | `6.4e-11` / `1.1e-9` | **`8.8e-15` / `3.6e-14`** | `6.1e-11` / `1.1e-9` |
+| 1 m apart | `0.24` / `1.8` | **`8.6e-8` / `5.1e-7`** | `0.24` / `2.2` | `5.9e-9` / `1.1e-7` | **`9.1e-15` / `3.4e-14`** | `6.0e-9` / `1.2e-7` |
+| Nearly antipodal | `1.7` / `8.9` | **`0.97` / `1.9`** | `1.7` / `7.4` | `5.9e-14` / `3.3e-12` | **`1.1e-14` / `3.9e-14`** | `6.0e-14` / `1.7e-12` |
+
+The errors of the length are in nanometers and those of the azimuths in degrees. `dromic` returns azimuths from 0 to 360 degrees, where rounding alone costs more than between -180 and 180 degrees, the range of GeographicLib. Within the same range `dromic` is more accurate for points anywhere on the Earth, too, as the [comparison](#against-karneys-geographiclib-28) above shows. For short geodesics both errors are much smaller than before, because the differences of the coordinates enter without cancellation. This gain refers to exactly the given `binary64` coordinates. If they result from rounding, their errors have effects of the same size as the errors of `v0.9.0`.
+
+### End Point of a Geodesic: `v0.9.0` and Now
+
+On WGS84 the Rust engine solves the direct problem with a formula at a single place of the geodesic instead of Karney's series ([derivation](derivation.md), Section 5.4). Both versions were measured in turns on the same 2-core computer (AVX-512, one thread, WGS84). Times are in nanoseconds:
+
+| Rust engine | `v0.9.0` | now | Speedup |
+| :--- | ---: | ---: | ---: |
+| `geodesic_direct` (100,000 problems anywhere), per problem | `38` | **`24`** | `1.6x` |
+| `geodesic_direct` (100,000 problems over 10 km), per problem | `34` | **`24`** | `1.4x` |
+| `geodesic_direct_scalar`, one call | `362` | **`240`** | `1.5x` |
+| `GeodesicLine.position` (100,000 points), per point | `8.3` | **`8.9`** | `0.9x` |
+| `GeodesicLine.position_scalar`, one call | `427` | **`435`** | `1.0x` |
+| `geodesic_intermediate` (100,000 points), per point | `8.3` | **`9.1`** | `0.9x` |
+
+The points of a prepared line take a little longer than before, because each of them now has the accuracy of a single call. With AVX2 (`DROMIC_SIMD=avx2`) a list takes `41 ns` per problem instead of `57 ns`. Without vector units (`DROMIC_SIMD=scalar`) lists take about as long as before, but a single call takes 2.0 times as long.
+
+**True errors.** `10,000` random problems of each kind were solved again in 45-digit arithmetic from the same `binary64` inputs (place in nanometers, azimuth in degrees from 0 to 360, median / largest error):
+
+| Length of the geodesic | Place, `v0.9.0` | now | Azimuth, `v0.9.0` | now |
+| :--- | ---: | ---: | ---: | ---: |
+| Up to 20,000 km | `0.92` / `5.6` | **`0.61` / `3.4`** | `6.8e-15` / `2.5e-13` | **`6.0e-15` / `1.4e-13`** |
+| 1,000 km | `0.52` / `2.6` | **`0.46` / `2.1`** | `6.3e-15` / `1.0e-13` | **`5.9e-15` / `6.4e-14`** |
+| 10 km | `0.49` / `2.3` | **`0.45` / `2.0`** | `6.2e-15` / `4.2e-14` | **`5.8e-15` / `3.5e-14`** |
+| 100 m | `0.49` / `2.2` | **`0.45` / `1.8`** | `6.1e-15` / `4.0e-14` | **`5.7e-15` / `3.4e-14`** |
+
+### Crossings and Cross-Track Distances without Newton Steps: `v0.9.0` and Now
+
+`geodesic_intersect`, `geodesic_segment_intersect`, `geodesic_cross_track`, and `rhumb_cross_track` take a fixed number of samples now, instead of Newton, secant, and bisection steps ([derivation](derivation.md), Sections 6.1 and 6.2). `geodesic_nearest_on_path` and `rhumb_nearest_on_path` use the same formulas. The crossings of rhumb lines (`rhumb_intersect`, `rhumb_segment_intersect`) have a closed form in the Mercator plane, and two sums of six terms lead back to the ellipsoid. The tables further down were measured with earlier versions, so their rows for these functions do not contain the gains.
+
+**Speed.** Both versions of the Rust engine were measured in turns on the same 2-core computer (Intel Xeon Processor @ 2.10GHz, AVX-512, one thread, WGS84). The points of each problem lie anywhere on the Earth or in a circle with the given radius. Times are in nanoseconds per result, for lists and for single calls:
+
+| Function | Points | List, `v0.9.0` | now | Speedup | Single call, `v0.9.0` | now | Speedup |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `geodesic_intersect` | anywhere | `3,066` | **`48`** | `63x` | `3,218` | **`346`** | `9x` |
+| `geodesic_intersect` | 1,000 km | `2,647` | **`43`** | `62x` | `2,747` | **`340`** | `8x` |
+| `geodesic_intersect` | 10 km | `2,197` | **`42`** | `52x` | `2,267` | **`339`** | `7x` |
+| `geodesic_intersect` | 100 m | `2,062` | **`43`** | `48x` | `2,132` | **`340`** | `6x` |
+| `geodesic_segment_intersect` | anywhere | `4,691` | **`105`** | `44x` | `4,826` | **`608`** | `8x` |
+| `geodesic_segment_intersect` | 1,000 km | `4,179` | **`79`** | `53x` | `4,205` | **`568`** | `7x` |
+| `geodesic_segment_intersect` | 10 km | `3,361` | **`78`** | `43x` | `3,537` | **`565`** | `6x` |
+| `geodesic_segment_intersect` | 100 m | `2,985` | **`78`** | `38x` | `3,096` | **`565`** | `5x` |
+| `rhumb_intersect` | anywhere | `8,371` | **`47`** | `180x` | `8,647` | **`370`** | `23x` |
+| `rhumb_intersect` | 1,000 km | `6,990` | **`41`** | `169x` | `7,138` | **`311`** | `23x` |
+| `rhumb_intersect` | 10 km | `6,572` | **`27`** | `241x` | `6,662` | **`290`** | `23x` |
+| `rhumb_intersect` | 100 m | `6,497` | **`28`** | `234x` | `6,598` | **`286`** | `23x` |
+| `rhumb_segment_intersect` | anywhere | `3,074` | **`42`** | `72x` | `3,276` | **`268`** | `12x` |
+| `rhumb_segment_intersect` | 1,000 km | `2,820` | **`46`** | `61x` | `2,974` | **`253`** | `12x` |
+| `rhumb_segment_intersect` | 10 km | `2,668` | **`32`** | `82x` | `2,776` | **`236`** | `12x` |
+| `rhumb_segment_intersect` | 100 m | `2,674` | **`32`** | `83x` | `2,845` | **`239`** | `12x` |
+| `geodesic_cross_track` | anywhere | `12,935` | **`156`** | `83x` | `13,481` | **`453`** | `30x` |
+| `geodesic_cross_track` | 1,000 km | `8,984` | **`104`** | `86x` | `10,155` | **`390`** | `26x` |
+| `geodesic_cross_track` | 10 km | `10,344` | **`105`** | `98x` | `11,052` | **`393`** | `28x` |
+| `geodesic_cross_track` | 100 m | `9,341` | **`105`** | `89x` | `10,903` | **`388`** | `28x` |
+| `rhumb_cross_track` | anywhere | `12,452` | **`642`** | `19x` | `12,750` | **`1,173`** | `11x` |
+| `rhumb_cross_track` | 1,000 km | `4,487` | **`60`** | `74x` | `4,699` | **`418`** | `11x` |
+| `rhumb_cross_track` | 10 km | `4,387` | **`45`** | `98x` | `4,957` | **`384`** | `13x` |
+| `rhumb_cross_track` | 100 m | `3,437` | **`46`** | `75x` | `4,009` | **`386`** | `10x` |
+
+| Lists | `v0.9.0` | now | Speedup |
+| :--- | ---: | ---: | ---: |
+| `geodesic_cross_track(clamp=True)`, points anywhere | `13,458` | **`194`** | `69.4x` |
+| `geodesic_cross_track(clamp=True)`, 1,000 km | `9,152` | **`132`** | `69.6x` |
+| `rhumb_cross_track(clamp=True)`, points anywhere | `13,592` | **`270`** | `50.3x` |
+| `rhumb_cross_track(clamp=True)`, 1,000 km | `5,076` | **`90`** | `56.7x` |
+| `geodesic_cross_track`, one segment and many points around it | `5,546` | **`81`** | `68.6x` |
+| `rhumb_cross_track`, one segment and many points around it | `8,191` | **`46`** | `179.1x` |
+| `geodesic_nearest_on_path` (1,000 vertices), per query | `23,667` | **`1,818`** | `13.0x` |
+| `rhumb_nearest_on_path` (1,000 vertices), per query | `9,229` | **`1,838`** | `5.0x` |
+
+With AVX2 (`DROMIC_SIMD=avx2`) lists take 1.1 to 1.8 times as long and are 17 to 135 times faster than with `v0.9.0`. Without vector units (`DROMIC_SIMD=scalar`) they are still 1.4 to 7 times faster than with `v0.9.0`. Distances from rhumb lines between points anywhere on the Earth take longest, because these lines often lead close to a pole or have two points at almost the same distance.
+
+Pure NumPy and `math` (no extension), in microseconds per result:
+
+| Function | Points | List, `v0.9.0` | now | Speedup | Single call, `v0.9.0` | now | Speedup |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `geodesic_intersect` | anywhere | `40` | **`1.4`** | `29x` | `103` | **`35`** | `3.0x` |
+| `geodesic_intersect` | 1,000 km | `9.8` | **`0.77`** | `13x` | `95` | **`35`** | `2.7x` |
+| `geodesic_intersect` | 10 km | `7.3` | **`0.63`** | `12x` | `79` | **`35`** | `2.3x` |
+| `geodesic_intersect` | 100 m | `6.5` | **`0.63`** | `10x` | `70` | **`34`** | `2.0x` |
+| `geodesic_segment_intersect` | anywhere | `132` | **`3.3`** | `40x` | `166` | **`81`** | `2.1x` |
+| `geodesic_segment_intersect` | 1,000 km | `14` | **`1.4`** | `11x` | `157` | **`80`** | `2.0x` |
+| `geodesic_segment_intersect` | 10 km | `11` | **`1.1`** | `9x` | `134` | **`77`** | `1.7x` |
+| `geodesic_segment_intersect` | 100 m | `9.6` | **`1.1`** | `9x` | `114` | **`75`** | `1.5x` |
+| `rhumb_intersect` | anywhere | `219` | **`1.3`** | `163x` | `228` | **`50`** | `4.6x` |
+| `rhumb_intersect` | 1,000 km | `181` | **`0.91`** | `199x` | `177` | **`35`** | `5.0x` |
+| `rhumb_intersect` | 10 km | `180` | **`0.84`** | `214x` | `170` | **`32`** | `5.3x` |
+| `rhumb_intersect` | 100 m | `171` | **`0.78`** | `220x` | `173` | **`33`** | `5.3x` |
+| `rhumb_segment_intersect` | anywhere | `69` | **`0.55`** | `125x` | `71` | **`23`** | `3.1x` |
+| `rhumb_segment_intersect` | 1,000 km | `67` | **`0.55`** | `123x` | `67` | **`24`** | `2.8x` |
+| `rhumb_segment_intersect` | 10 km | `67` | **`0.53`** | `125x` | `66` | **`24`** | `2.8x` |
+| `rhumb_segment_intersect` | 100 m | `66` | **`0.52`** | `127x` | `68` | **`26`** | `2.6x` |
+| `geodesic_cross_track` | anywhere | `480` | **`7.0`** | `69x` | `530` | **`60`** | `8.8x` |
+| `geodesic_cross_track` | 1,000 km | `289` | **`0.86`** | `336x` | `413` | **`57`** | `7.3x` |
+| `geodesic_cross_track` | 10 km | `470` | **`0.84`** | `557x` | `579` | **`57`** | `10.2x` |
+| `geodesic_cross_track` | 100 m | `427` | **`0.85`** | `504x` | `469` | **`57`** | `8.2x` |
+| `rhumb_cross_track` | anywhere | `268` | **`111`** | `2x` | `429` | **`132`** | `3.3x` |
+| `rhumb_cross_track` | 1,000 km | `14` | **`0.83`** | `17x` | `183` | **`37`** | `4.9x` |
+| `rhumb_cross_track` | 10 km | `12` | **`0.65`** | `18x` | `219` | **`37`** | `5.9x` |
+| `rhumb_cross_track` | 100 m | `10` | **`0.64`** | `16x` | `169` | **`36`** | `4.7x` |
+
+**True errors.** `500` random cases of each kind were checked in 45-digit arithmetic with the same `binary64` inputs (`paper/geometry_accuracy.py`, Rust engine, median / largest error in nanometers):
+
+| Function | Points | Lengths of a crossing, or cross-track, `v0.9.0` | now | Place of a crossing, or along-track, `v0.9.0` | now |
+| :--- | :--- | ---: | ---: | ---: | ---: |
+| `geodesic_intersect` | anywhere | `1.6` / `26` | **`0.76` / `15`** | `1.3` / `24` | **`0.78` / `15`** |
+| `geodesic_intersect` | 1,000 km | `1.0` / `20` | **`0.20` / `3.7`** | `0.90` / `19` | **`0.51` / `3.6`** |
+| `geodesic_intersect` | 10 km | `0.94` / `316` | **`2.0e-3` / `0.67`** | `0.85` / `315` | **`0.46` / `1.5`** |
+| `geodesic_intersect` | 100 m | `0.95` / `242` | **`5.7e-4` / `4.3e-3`** | `0.86` / `242` | **`0.42` / `1.6`** |
+| `rhumb_intersect` | anywhere | `1.3` / `47` | **`1.00` / `13`** | `0.84` / `35` | **`0.63` / `13`** |
+| `rhumb_intersect` | 1,000 km | `0.54` / `36` | **`0.18` / `6.7`** | `0.71` / `36` | **`0.37` / `3.9`** |
+| `rhumb_intersect` | 10 km | `0.45` / `149` | **`2.5e-3` / `0.63`** | `0.65` / `149` | **`0.35` / `1.6`** |
+| `rhumb_intersect` | 100 m | `0.43` / `75` | **`1.2e-3` / `0.53`** | `0.67` / `75` | **`0.33` / `1.5`** |
+| `geodesic_cross_track` | anywhere | `0.87` / `6.0` | **`0.44` / `2.5`** | `1.4` / `102` | **`0.60` / `26`** |
+| `geodesic_cross_track` | 1,000 km | `0.46` / `6.9` | **`0.060` / `0.58`** | `0.47` / `18` | **`0.076` / `0.59`** |
+| `geodesic_cross_track` | 10 km | `0.45` / `14` | **`8.6e-4` / `6.5e-3`** | `0.42` / `12` | **`8.6e-4` / `8.5e-3`** |
+| `geodesic_cross_track` | 100 m | `0.50` / `7.4` | **`2.3e-4` / `2.6e-3`** | `0.36` / `24` | **`2.9e-4` / `2.5e-3`** |
+| `rhumb_cross_track` | anywhere | `0.94` / — | **`0.52` / `5.3`** | `1.5` / — | **`1.9` / `75`** |
+| `rhumb_cross_track` | 1,000 km | `0.41` / `2.3` | **`0.080` / `0.84`** | `0.44` / `14` | **`0.21` / `1.6`** |
+| `rhumb_cross_track` | 10 km | `0.40` / `2.9` | **`9.5e-4` / `9.5e-3`** | `0.31` / `2.0` | **`2.3e-3` / `0.017`** |
+| `rhumb_cross_track` | 100 m | `0.39` / `2.4` | **`1.6e-4` / `1.7e-3`** | `0.29` / `2.7` | **`2.2e-5` / `1.7e-4`** |
+
+The errors of a crossing and of its lengths grow with the inverse of the sine of the angle, because the inputs and the results are rounded. For points close to each other the errors are much smaller than before, since the differences of the coordinates enter without cancellation. In `v0.9.0`, `rhumb_cross_track` missed a nearer point of the rhumb line in at least 100 of the `500` cases anywhere on the Earth, for which the table shows a dash instead of the largest error. Now none is missed.
+
+### Arrays of JAX and Other Libraries: `v0.9.0` and Now
+
+For arrays of JAX and of other libraries whose arrays have `__array_namespace__`, the geodesic between two points no longer needs an iteration on ellipsoids with $0 < f \le 1/290$, which include WGS84. One formula with two geodesics serves all pairs of points ([derivation](derivation.md), Section 5.5). Before, every pair took 12 Newton steps. This changes `geodesic_inverse`, `geodesic_distance`, `geodesic_azimuth`, `geodesic_cdist`, `geodesic_pdist`, `geodesic_leg_lengths`, `geodesic_path_length`, and `geodesic_intermediate` for such arrays.
+
+**Speed.** Both versions were measured in turns with JAX 0.12.1 on one core of the same computer (Intel Xeon Processor @ 2.10GHz, `100,000` pairs anywhere on the Earth, WGS84). Times are in nanoseconds per pair. The first call contains the compilation, in seconds:
+
+| Function | Precision | `v0.9.0` | now | Speedup | First call, `v0.9.0` | now |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: |
+| `geodesic_distance` | `float64` | `2,484` | **`75`** | `33x` | `5.9` | **`0.4`** |
+| … its gradient | `float64` | `23,644` | **`287`** | `82x` | `33` | **`1.6`** |
+| `geodesic_distance`, not compiled | `float64` | `8,148` | **`993`** | `8x` | — | — |
+| `geodesic_inverse` | `float64` | `2,576` | **`227`** | `11x` | `6.7` | **`0.9`** |
+| … the gradient of the sum of its results | `float64` | `23,495` | **`1,056`** | `22x` | `33` | **`3.0`** |
+| `geodesic_inverse`, not compiled | `float64` | `9,482` | **`918`** | `10x` | — | — |
+| `geodesic_distance` | `float32` | `920` | **`53`** | `17x` | `6.2` | **`0.4`** |
+| … its gradient | `float32` | `9,165` | **`82`** | `112x` | `30` | **`1.2`** |
+| `geodesic_inverse` | `float32` | `1,026` | **`117`** | `9x` | `6.9` | **`1.1`** |
+| … the gradient of the sum of its results | `float32` | `9,243` | **`197`** | `47x` | `32` | **`2.7`** |
+
+The time does not depend on the places of the points. No GPU was available for these measurements.
+
+**True errors.** `300` random pairs of each kind were solved again in 45-digit arithmetic from the same `binary64` inputs (`paper/array_accuracy.py`, compiled JAX, `float64`, median / largest error):
+
+| Points | Length, `v0.9.0` | now | Azimuths, `v0.9.0` | now |
+| :--- | ---: | ---: | ---: | ---: |
+| Anywhere on the Earth | `0.73` / `5.7` | **`0.58` / `2.7`** | `1.1e-14` / `1.0e-13` | **`1.3e-14` / `4.2e-14`** |
+| 1,000 km apart | `0.30` / `1.6` | **`0.077` / `0.50`** | `1.6e-14` / `1.0e-13` | **`1.2e-14` / `4.5e-14`** |
+| 100 km apart | `0.26` / `2.1` | **`0.010` / `0.052`** | `7.6e-14` / `9.9e-13` | **`1.2e-14` / `4.1e-14`** |
+| 10 km apart | `0.25` / `2.2` | **`9.5e-4` / `4.1e-3`** | `6.9e-13` / `9.2e-12` | **`1.1e-14` / `4.0e-14`** |
+| 100 m apart | `0.32` / `1.9` | **`1.0e-5` / `4.7e-5`** | `5.7e-11` / `9.3e-10` | **`1.1e-14` / `4.2e-14`** |
+| 1 m apart | `0.32` / `1.9` | **`1.1e-7` / `4.6e-7`** | `6.0e-9` / `1.1e-7` | **`1.1e-14` / `3.7e-14`** |
+| Nearly antipodal | `1.6` / `6.5` | **`0.92` / `1.9`** | `5.0e-14` / `1.3e-12` | **`1.2e-14` / `3.5e-14`** |
+
+The errors of the length are in nanometers and those of the azimuths in degrees. The relative error of the length is at most `7.3e-16` for all distances, where `v0.9.0` reached `1.9e-9`. As in the tables above, this refers to exactly the given `binary64` coordinates.
+
+| Points | Gradient of the length, `v0.9.0` | now | Gradients of the azimuths, `v0.9.0` | now |
+| :--- | ---: | ---: | ---: | ---: |
+| Anywhere on the Earth | `3.2e-16` / `3.3e-14` | **`1.6e-16` / `6.0e-16`** | `3.5e-16` / `1.2e-14` | **`2.6e-16` / `1.1e-15`** |
+| 1,000 km apart | `4.6e-16` / `1.1e-14` | **`1.7e-16` / `6.1e-16`** | `6.2e-16` / `1.4e-13` | **`2.8e-16` / `6.9e-16`** |
+| 100 km apart | `4.1e-15` / `5.7e-13` | **`1.9e-16` / `6.7e-16`** | `6.2e-15` / `2.8e-14` | **`2.7e-16` / `8.3e-16`** |
+| 10 km apart | `3.5e-14` / `1.9e-12` | **`1.6e-16` / `6.8e-16`** | `5.3e-14` / `2.0e-13` | **`2.7e-16` / `1.0e-15`** |
+| 100 m apart | `3.8e-12` / `3.5e-10` | **`1.5e-16` / `6.8e-16`** | `2.5e-12` / `2.0e-11` | **`2.7e-16` / `8.0e-16`** |
+| 1 m apart | `3.4e-10` / `1.1e-8` | **`1.6e-16` / `7.9e-16`** | `2.7e-10` / `2.1e-9` | **`3.0e-16` / `7.8e-16`** |
+| Nearly antipodal | `2.0e-15` / `5.0e-12` | **`2.6e-16` / `1.4e-14`** | `5.3e-15` / `1.1e-12` | **`3.4e-16` / `7.2e-15`** |
+
+The gradients contain the derivatives with respect to all four coordinates, and their errors are relative. Second derivatives (`jax.hessian`) were checked for `40` pairs of three kinds. Those of the length have relative errors of at most `1.5e-14` anywhere on the Earth and `8.6e-11` for nearly antipodal points, and those of the azimuths of at most `1.5e-11` and `2.1e-9`. Third derivatives are not supported.
+
+With `float32` the relative error of the length is at most `3.6e-7` for exactly the given coordinates, for distances from 10 micrometers to 4,000 km. The rounding of the coordinates to `float32` alone moves a point by up to about one meter.
+
+### PyTorch Tensors
+
+PyTorch tensors have no `__array_namespace__`. `v0.9.0` turned them into NumPy arrays and refused tensors that need gradients. Now the results are tensors on the same device. For tensors in main memory the Rust or NumPy engine computes them, and also their exact slopes if a tensor needs gradients ([derivation](derivation.md), Section 5.6).
+
+**Speed.** The table contains the times for PyTorch 2.15.0 on one core of the same computer (`100,000` random inputs, WGS84, `float64`, Rust engine). The points lie anywhere on the Earth, the lines of the direct problems are up to 2,000 km long, and the paths have legs of about 140 m. The times are in nanoseconds per element, for the results alone, and for the results together with their gradients for all inputs. For comparison, `v0.9.0` got the help of `array-api-compat`, which gives tensors the missing `__array_namespace__`. Both versions were measured in turns:
+
+| Function | Results, `v0.9.0` | now | With gradients, `v0.9.0` | now |
+| :--- | ---: | ---: | ---: | ---: |
+| `geodesic_distance` | `7,950` | **`14`** | `24,500` | **`43`** |
+| `geodesic_inverse` | `7,640` | **`22`** | `25,100` | **`75`** |
+| `geodesic_azimuth` | `7,530` | **`19`** | `25,400` | **`68`** |
+| `geodesic_path_length`, per leg | `8,040` | **`15`** | `30,500` | **`31`** |
+| `geodesic_direct` | `755` | **`25`** | `2,110` | **`70`** |
+| `rhumb_distance` | `413` | **`19`** | `1,120` | **`41`** |
+| `rhumb_inverse` | `482` | **`22`** | `1,350` | **`52`** |
+| `rhumb_path_length`, per leg | `297` | **`17`** | `909` | **`32`** |
+| `rhumb_direct` | `503` | **`23`** | `1,300` | **`52`** |
+
+A call for a single element takes `11 to 14 µs`, and `95 to 129 µs` with the gradients. Without the Rust extension the NumPy engine takes `69 to 429 ns` per element for these results, and `345 to 733 ns` with the gradients. Functions compiled by `torch.compile` need `9 to 18 s` for the first call and `163 to 388 ns` per element after that, so the Rust engine is faster in main memory. No GPU was available for these measurements. The tests run all functions with tensors of the device `meta`, which have no values. This confirms that the calculation for other devices never waits for a value.
+
+**True errors.** The table repeats the experiment above for tensors in main memory (`paper/array_accuracy.py --library torch`, the same `300` pairs of each kind, median / largest error):
+
+| Points | Length (nanometers) | Azimuths (degrees) | Gradient of the length | Gradients of the azimuths |
+| :--- | ---: | ---: | ---: | ---: |
+| Anywhere on the Earth | `0.43` / `2.4` | `1.0e-14` / `3.5e-14` | `1.5e-16` / `4.7e-16` | `2.3e-16` / `6.1e-16` |
+| 1,000 km apart | `0.091` / `0.37` | `9.0e-15` / `3.7e-14` | `1.5e-16` / `4.9e-16` | `2.2e-16` / `7.3e-16` |
+| 100 km apart | `9.8e-3` / `0.044` | `9.7e-15` / `3.6e-14` | `1.6e-16` / `5.0e-16` | `2.2e-16` / `6.3e-16` |
+| 10 km apart | `8.5e-4` / `4.0e-3` | `8.8e-15` / `3.0e-14` | `1.6e-16` / `4.2e-16` | `2.1e-16` / `6.8e-16` |
+| 100 m apart | `9.3e-6` / `4.6e-5` | `9.4e-15` / `3.5e-14` | `1.6e-16` / `4.9e-16` | `2.5e-16` / `7.5e-16` |
+| 1 m apart | `9.9e-8` / `4.6e-7` | `8.7e-15` / `3.5e-14` | `1.5e-16` / `5.5e-16` | `2.1e-16` / `7.0e-16` |
+| Nearly antipodal | `0.92` / `1.9` | `1.0e-14` / `3.3e-14` | `1.9e-16` / `4.4e-16` | `2.6e-16` / `2.2e-14` |
+
+Second derivatives come from the operations of PyTorch and have the errors given above for JAX.
+
+### Derivatives of Rhumb Lines and of the Direct Problems
+
+For arrays of JAX, automatic differentiation of `rhumb_inverse`, `rhumb_direct`, and `geodesic_direct` was wrong in `v0.9.0` for some lines, although the results themselves were right. One example is the derivative of the length of a rhumb line between two points of the same latitude. The formulas had put constants in the place of results there. The new formulas have no such cases ([derivation](derivation.md), Section 5.6).
+
+`300` random lines of each kind were solved again in 50-digit arithmetic (`paper/array_lines_accuracy.py`, compiled JAX, `float64`). The table contains the largest relative error of the derivatives. An error of `1` or more means that at least one of them was completely wrong. The last columns contain the errors of the lengths and of the places of the end points in nanometers (median / largest):
+
+| Function | Lines | Derivatives, `v0.9.0` | now | Results, `v0.9.0` | now |
+| :--- | :--- | ---: | ---: | ---: | ---: |
+| `rhumb_inverse` | anywhere | `1.5e-13` | **`6.6e-15`** | `0.95` / `6.2` | **`0.86` / `6.8`** |
+| `rhumb_inverse` | up to 10 km | `6.3e-14` | **`9.2e-16`** | `4.0e-4` / `2.7e-3` | **`3.3e-4` / `2.4e-3`** |
+| `rhumb_inverse` | up to 1 m | `8.5e-15` | **`1.0e-15`** | `3.7e-8` / `2.6e-7` | **`3.5e-8` / `2.5e-7`** |
+| `rhumb_inverse` | same latitude | `1` | **`6.4e-16`** | `0.42` / `5.0` | **`0.55` / `4.8`** |
+| `rhumb_inverse` | nearly the same latitude | `2.0e-5` | **`6.7e-16`** | `0.55` / `8.0` | **`0.55` / `6.5`** |
+| `rhumb_inverse` | same longitude | `1` | **`5.3e-16`** | `0.32` / `4.0` | **`0.32` / `5.2`** |
+| `rhumb_inverse` | from the equator | `0.06` | **`5.3e-15`** | `0.93` / `9.2` | **`1.00` / `7.3`** |
+| `rhumb_inverse` | along the equator | `3.8e-16` | **`3.9e-16`** | `0.39` / `4.6` | **`1.1` / `5.1`** |
+| `rhumb_direct` | anywhere | `8.0e-15` | **`6.4e-16`** | `0.33` / `1.8` | **`0.30` / `1.9`** |
+| `rhumb_direct` | up to 10 km | `7.3e-16` | **`5.9e-16`** | `0.26` / `1.6` | **`0.17` / `1.3`** |
+| `rhumb_direct` | up to 1 m | `6.7e-16` | **`7.5e-16`** | `0.32` / `1.5` | **`0.14` / `1.4`** |
+| `rhumb_direct` | north, east, south, or west | `1` | **`5.4e-16`** | `0.013` / `1.7` | **`0.022` / `1.7`** |
+| `rhumb_direct` | from the equator | `1` | **`4.3e-16`** | `0.34` / `1.9` | **`0.34` / `2.4`** |
+| `rhumb_direct` | along the equator | `1` | **`1.1e-16`** | `0.33` / `1.7` | **`0.34` / `1.7`** |
+| `rhumb_direct` | without length | `1` | **`4.4e-16`** | `0` / `0` | **`0` / `0`** |
+| `geodesic_direct` | anywhere | `4.0e-15` | **`7.8e-16`** | `0.35` / `2.0` | **`0.34` / `2.0`** |
+| `geodesic_direct` | up to 10 km | `8.4e-15` | **`8.1e-16`** | `0.32` / `2.0` | **`0.30` / `2.0`** |
+| `geodesic_direct` | up to 1 m | `7.8e-15` | **`7.1e-16`** | `0.32` / `1.7` | **`0.28` / `2.0`** |
+| `geodesic_direct` | north, east, south, or west | `1` | **`5.6e-16`** | `0.24` / `2.2` | **`0.22` / `2.2`** |
+| `geodesic_direct` | from the equator | `2` | **`5.6e-16`** | `0.39` / `1.7` | **`0.39` / `1.7`** |
+| `geodesic_direct` | along the equator | `1` | **`3.8e-16`** | `0.36` / `1.9` | **`0.36` / `1.9`** |
+| `geodesic_direct` | without length | `1` | **`6.3e-16`** | `3.7e-10` / `4.2e-8` | **`3.7e-10` / `4.2e-8`** |
+
+Compiled with JAX, the new formulas take 0.6 to 1.0 times as long as those of `v0.9.0`, and 0.5 to 1.0 times as long with the gradients. For PyTorch tensors in main memory the engines compute the derivatives by closed formulas. Their largest error for the same lines was `1.5e-15`, and that of lengths and places `9.3 nanometers`. For the azimuths of geodesics between two points on the same meridian, `v0.9.0` also gave wrong derivatives. They are now exact, too.
+
+### Derivatives of Crossings
+
+The five functions `geodesic_rhumb_*` for crossings of a geodesic and a rhumb line return tensors for tensors, with gradients for all points and azimuths. In `v0.9.0` they returned NumPy arrays and refused tensors that need gradients. The derivatives are closed formulas of the crossing ([derivation](derivation.md), Section 6.3.10), so no crossing is computed again for them.
+
+**Speed.** The table contains the times per pair of curves in nanoseconds, on one core of the same computer (`100,000` random pairs, WGS84, Rust engine). The gradients are those of the sum of all four results for all coordinates and azimuths:
+
+| Query | NumPy arrays | Tensors | Tensors with all gradients |
+| :--- | ---: | ---: | ---: |
+| Closest crossing (`geodesic_rhumb_intersect`) | `320` | `321` | **`430`** |
+| Next crossing (`geodesic_rhumb_intersect_next`) | `188` | `189` | **`298`** |
+| Segments up to 1,000 km (`geodesic_rhumb_segment_intersect`) | `140` | `137` | **`292`** |
+| Segments up to 10 km | `172` | `170` | **`333`** |
+
+All gradients together add `110–161 ns` to a crossing. For segments they contain the slopes of the azimuths between the end points as well. Without the Rust extension a crossing takes `56–160 µs`, and the time for the gradients is not measurable beside it.
+
+**True errors.** For `1,000` crossings of each kind the script `paper/crossing_slopes_accuracy.py` evaluated the closed formulas at the exact crossing in 45-digit arithmetic, and it confirmed them with differences of exact crossings. The error of a gradient is the largest error among the derivatives of one result, divided by the largest of these derivatives. The table contains the median, the 99 % quantile, and the largest error. The last column belongs to the usual replacement for derivatives, central differences of computed crossings. These need 12 further crossings for two lines and 16 for two segments. The script took the best of four steps:
+
+| Query | Rust engine | NumPy engine | Differences, median |
+| :--- | ---: | ---: | ---: |
+| Closest crossing (`geodesic_rhumb_intersect`) | **`3.1e-16 / 3.2e-15 / 6.4e-14`** | `3.4e-16 / 3.3e-15 / 3.7e-14` | `5.1e-11` |
+| … geodesic near a pole | **`3.4e-16 / 1.1e-10 / 1.1e-8`** | `3.5e-16 / 1.3e-10 / 4.3e-9` | `7.0e-11` |
+| … loxodrome within 1° of a parallel | **`3.5e-16 / 1.5e-9 / 5.7e-7`** | `3.4e-16 / 2.3e-9 / 2.1e-7` | `5.8e-11` |
+| Next crossing (`geodesic_rhumb_intersect_next`) | **`3.8e-16 / 7.2e-15 / 5.2e-14`** | `4.0e-16 / 8.5e-15 / 3.7e-14` | `6.1e-11` |
+| Segments up to 1,000 km (`geodesic_rhumb_segment_intersect`) | **`8.0e-16 / 9.0e-15 / 1.4e-13`** | `1.8e-15 / 1.3e-14 / 1.2e-13` | `3.4e-10` |
+| Segments up to 10 km | **`4.6e-14 / 7.3e-13 / 6.0e-12`** | `1.5e-13 / 1.4e-12 / 1.2e-11` | `3.7e-9` |
+| Segments up to 100 m | **`4.7e-12 / 7.2e-11 / 6.2e-10`** | `1.6e-11 / 1.5e-10 / 4.4e-10` | `3.6e-6` |
+| Segments, geodesic nearly antipodal | **`6.3e-16 / 1.2e-14 / 2.3e-14`** | `1.3e-15 / 1.7e-14 / 8.2e-14` | `2.9e-10` |
+
+The large errors in this table belong to the crossings themselves. The place on a segment of 10 km is only exact to about one nanometer. Next to a pole and at very small angles between the curves, rounding errors move a crossing much farther, and its derivatives with it. Second derivatives come from the operations of PyTorch. The first derivatives from these operations have a median error of at most `6.2e-16` for lines.
 
 ### Windows `AMD64` Scaling (`N = 1` to `N = 10,000,000`, 32-core Windows 11, Python 3.12.16, NumPy 2.5.5, pyproj 3.8.0, Numba 0.68.1 `fastmath=False`, `dromic-rs` `avx2+fma`)
 
@@ -164,11 +623,11 @@ Complete experimental verification of the five-function loxodrome–orthodrome i
 | `dromic.rust.geodesic_{inverse,direct,distance}_scalar` (`N = 1`) | `963` / `619` / `870 ns` *(wrapper)* | — | **`408.3`** / **`166.1`** / **`379.5 ns`** | Native Karney (`1.72x`/`2.30x` vs raw C `Geod` `703.2`/`382.5 ns`) |
 | `RhumbLine.position_scalar` / `RhumbPoint.distance_to` (oblique) | `1,510` / `1,094 ns` | `418` / `412 ns` | **`262`** / **`201 ns`** | Shared 17-`f64` / 11-`f64` zero-copy ABI |
 | `GeodesicLine.sample_uniform` / `geodesic_intermediate` (`100 pts`) | `9.81` / `11.40 µs` | — | **`5.11`** / **`5.91 µs`** | Native Rust 36-`f64` `GeodLineState` |
-| `geodesic_intersect` (`N = 1` / `10k`) | `7.78 µs` / `14.6 ms` (`8T`) | — | **`1.53 µs`** / **`0.81 ms`** | **`5.1x` scalar / `18.0x` batch** vs 8T C |
-| `geodesic_segment_intersect` (`N = 1` / `10k`) | `6.19 µs` / `27.8 ms` (`8T`) | — | **`1.07 µs`** / **`1.18 ms`** | **`5.8x` scalar / `23.6x` batch** vs 8T C |
-| `geodesic_cross_track` (`N = 1` / `10k`) | `11.25 µs` / `158.4 ms` (`8T`) | — | **`2.88 µs`** / **`2.79 ms`** | **`3.9x` scalar / `56.8x` batch** vs 8T C |
-| `rhumb_cross_track` (`N = 1` / `10k`) | `41.24 µs` / `23.5 ms` (`8T`) | — | **`4.09 µs`** / **`2.89 ms`** | **`10.1x` scalar / `8.1x` batch** vs 8T NumPy+C |
-| `geodesic_nearest_on_path` / `rhumb_nearest_on_path` (`M = 1k, Q = 1k`) | `103.0` / `160.2 ms` | — | **`2.59`** / **`3.51 ms`** | **`39.8x` / `45.6x`** native Schur-Bow + Rayon |
+| `geodesic_intersect` (`N = 1` / `10k`) *(solver of `v0.9.0`)* | `7.78 µs` / `14.6 ms` (`8T`) | — | **`1.53 µs`** / **`0.81 ms`** | **`5.1x` scalar / `18.0x` batch** vs 8T C |
+| `geodesic_segment_intersect` (`N = 1` / `10k`) *(solver of `v0.9.0`)* | `6.19 µs` / `27.8 ms` (`8T`) | — | **`1.07 µs`** / **`1.18 ms`** | **`5.8x` scalar / `23.6x` batch** vs 8T C |
+| `geodesic_cross_track` (`N = 1` / `10k`) *(solver of `v0.9.0`)* | `11.25 µs` / `158.4 ms` (`8T`) | — | **`2.88 µs`** / **`2.79 ms`** | **`3.9x` scalar / `56.8x` batch** vs 8T C |
+| `rhumb_cross_track` (`N = 1` / `10k`) *(solver of `v0.9.0`)* | `41.24 µs` / `23.5 ms` (`8T`) | — | **`4.09 µs`** / **`2.89 ms`** | **`10.1x` scalar / `8.1x` batch** vs 8T NumPy+C |
+| `geodesic_nearest_on_path` / `rhumb_nearest_on_path` (`M = 1k, Q = 1k`) *(solver of `v0.9.0`)* | `103.0` / `160.2 ms` | — | **`2.59`** / **`3.51 ms`** | **`39.8x` / `45.6x`** native Schur-Bow + Rayon |
 | `geodesic_pdist` (`1k`, cond) / `geodesic_cdist` (`1k x 1k`) | `41.30` / `77.79 ns/cell` (`8T`) | — | **`2.97`** / **`5.37 ns/cell`** | **`337` / `186 M/s`** (`13.9x` / `14.5x` vs 8T C) |
 | `rhumb_pdist` (`M = 1,000`, condensed) | `205.3 ns/cell` (`8T`) | `2.47 ns/cell` (`405 M/s`) | **`0.88 ns/cell` (`1.14 Gcells/s`)** | Guaranteed `0-ULP` symmetry |
 | `RhumbPointTable(100k)` `within_radius` / `nearest_k(16)` (rhumb) | `0.98` / `1.66 ms` | `78` / `330 µs` | **`21`** / **`50 µs`** | SIMD ECEF chord prefilter + binary max-heap |
@@ -184,9 +643,9 @@ Complete experimental verification of the five-function loxodrome–orthodrome i
 | `geodesic_direct` (`100k`, `geodesic_backend="numpy"`) | `206.2 ns` (`1T`) / **`136.8 ns`** (`8T`, `7.31 M/s`) | **`4.5 ns`** (`222 M/s`) | Max err **`6.33 nanometers`**; **faster than 1T `pyproj.Geod.fwd` C (`180.7 ns`) with zero C extensions** (scalar `3.99 µs`) |
 | `geodesic_distance` (`100k`, `geodesic_backend="numpy"`) | `802.0 ns` (`1T`) / **`798.0 ns`** (`8T`, `1.25 M/s`) | **`6.6 ns`** (`151 M/s` at `1M`) | Pure-NumPy Karney (2013), `0-ULP` `1T == 8T` |
 | `rhumb_polygon_area_perimeter` (`M = 1,000` vertices) | `3.585 ms` (`3.59 µs/vertex`) | **`100.4 µs`** (`100.4 ns/vertex`) | **`35.7x`** Rust speedup; `< 1e-2 m²` vs 65-digit Gauss–Legendre (`0.000e+00 m²` NP vs Rust diff) |
-| `geodesic_rhumb_intersect` (`N = 1` / `10k`) | `76.76 µs` / `1,979.3 ms` (`8T`) | **`2.11 µs`** *(direct `1.95 µs`)* / **`4.03 ms`** (`0.40 µs/pair`, `2.48 M/s`) | **`36.4x` scalar / `491x` batch**; see Section 3 (Exp. 5) for `N = 100k` (`3.09 M/s`) |
-| `geodesic_rhumb_segment_intersect` (`N = 1` / `10k`) | `100.72 µs` / `983.8 ms` (`8T`) | **`1.96 µs`** *(direct `1.64 µs`)* / **`1.49 ms`** (`0.15 µs/pair`, `6.71 M/s`) | **`51.3x` scalar / `660x` batch**; see Section 3 (Exp. 5) for `N = 100k` (`11.04–15.69 M/s`) |
-| `geodesic_rhumb_segment_intersections` (interior 3-root S-curve) | `216.8 µs` | **`4.12 µs`** *(direct `3.83 µs`)* | **`52.6x`** Rust speedup; all `0–3` crossings sorted by ascending $s_g$ |
+| `geodesic_rhumb_intersect` (`N = 1` / `10k`) *(solver of `v0.9.0`)* | `76.76 µs` / `1,979.3 ms` (`8T`) | **`2.11 µs`** *(direct `1.95 µs`)* / **`4.03 ms`** (`0.40 µs/pair`, `2.48 M/s`) | **`36.4x` scalar / `491x` batch**; see Section 3 (Exp. 5) for the current solver |
+| `geodesic_rhumb_segment_intersect` (`N = 1` / `10k`) *(solver of `v0.9.0`)* | `100.72 µs` / `983.8 ms` (`8T`) | **`1.96 µs`** *(direct `1.64 µs`)* / **`1.49 ms`** (`0.15 µs/pair`, `6.71 M/s`) | **`51.3x` scalar / `660x` batch**; see Section 3 (Exp. 5) for the current solver |
+| `geodesic_rhumb_segment_intersections` (interior 3-root S-curve) *(solver of `v0.9.0`)* | `216.8 µs` | **`4.12 µs`** *(direct `3.83 µs`)* | **`52.6x`** Rust speedup; all `0–3` crossings sorted by ascending $s_g$ |
 | GeoArrow round-trip (`to_geoarrow` + `from_lonlat`, `10k` pts) | **`58.5 µs`** | — | Pure stdlib `ctypes` + `numpy` (`0` `pyarrow` / `shapely` deps) |
 
 ---

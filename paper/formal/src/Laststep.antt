@@ -1,0 +1,262 @@
+-- One geodesic at a place x near the solution y of λ(y) = T gives a new place that is much closer to y: Taylor's formula of degree two, in which the leading
+-- part ε q'' stands for the second derivative of Γ.
+from crossings.Latitudes use Latitudes
+from crossings.Leading use part₂
+unfoldable from crossings.Leading use q₂
+from crossings.Reduction use eps
+unfoldable from crossings.Reduction use full, rest
+from crossings.Remainder use mean_value, taylor
+unfoldable from crossings.Scale use half
+from crossings.Sizes use abs_prod
+from crossings.Surround use convex, cur_rest, cur₂, cur₃, d_cur, d_lam, d_slo, ratio, slo_low, ρ0
+unfoldable from crossings.Surround use lam, slo
+unfoldable from crossings.Turn use g₂, g₃
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Defs use mul-inv_cancel₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs-neg, abs_nonneg, abs_of_nonneg, abs_of_pos, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use mul-pos, mul_nonneg
+from mathlib.Algebra.Order.GroupWithZero.Defs use le_of_mul-le-mul_left
+from mathlib.Algebra.Order.Ring.Abs use abs-mul, abs-mul-abs_self
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, obtain, refl, subst, sym, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌⁻¹, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use ◌✕◌
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use const-add
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, id
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use mul-const
+
+-- body
+mod _ {f : ℝ} (f0 : 𝟘 < f) (f1 : f ≤ 𝟙 / # 290) (P : Latitudes) (T x : ℝ) where
+  -- the longitude that is missing at x
+  unfoldable pub miss : ℝ
+  miss = T - lam f0 f1 P x
+
+  unfoldable pub theta : ℝ
+  theta = miss * (slo f0 f1 P x) ⁻¹
+
+  -- ω̃ = x + θ + ε q'' θ² / (2 λ')
+  unfoldable pub advance : ℝ
+  advance = theta + eps f * q₂ P x * (slo f0 f1 P x) ⁻¹ / # 2 * (theta * theta)
+
+  unfoldable pub better : ℝ
+  better = x + advance
+
+mod _ {f : ℝ} (f0 : 𝟘 < f) (f1 : f ≤ 𝟙 / # 290) (P : Latitudes) (ne : P.s + P.t ≢ 𝟘) {y r ρ : ℝ} (y0 : 𝟘 < y) (y1 : y < # 2 * π) (r0 : 𝟘 < r) (r1 : r ≤ 𝟙) (rρ : r * ρ ≡ 𝟙) (ry : P.β * r ≤ half P y) where
+  abbrev l : ℝ → ℝ
+  l = slo f0 f1 P
+
+  abbrev H : ℝ → Type 0
+  H z = (𝟘 < z × z < # 2 * π) × ∣ z - y ∣ ≤ r / # 50
+
+  p0 : 𝟘 < ρ
+  p0 = ρ0 f0 f1 P ne y0 y1 r0 r1 rρ ry
+
+  -- Slopes at places closer than r / 90 to each other
+  pub slo_near : (x τ : ℝ) → H x → H (x + τ) → ∣ τ ∣ ≤ r / # 90 → l (x + τ) ≤ # 26 / # 25 * l x × l x ≤ # 26 / # 25 * l (x + τ)
+  slo_near x τ h k t =
+      let c = ratio f0 f1 P ne y0 y1 r0 r1 rρ ry x τ h k in
+      let u : ρ * ∣ τ ∣ ≤ 𝟙 / # 90 = by_real （ (let q : 𝟘 ≤ r / # 90 - ∣ τ ∣ = by_real t (reify reals) tt in q) ✕ le_of_lt p0 ， rρ ） (reify reals) tt in
+      let d : 𝟘 ≤ 𝟙 / # 90 - ρ * ∣ τ ∣ = by_real u (reify reals) tt in
+      let lx : 𝟘 ≤ l x = by_real (slo_low f0 f1 P ne y0 y1 r0 r1 rρ ry h) (reify reals) tt in let ly : 𝟘 ≤ l (x + τ) = by_real (slo_low f0 f1 P ne y0 y1 r0 r1 rρ ry k) (reify reals) tt in
+      (by_real （ c.0 ， d ✕ lx ） (reify reals) tt, by_real （ c.1 ， d ✕ ly ） (reify reals) tt)
+
+  -- The difference of the longitudes at two places
+  pub spread : (x τ : ℝ) → H x → H (x + τ) → ∣ τ ∣ ≤ r / # 90 → ∣ lam f0 f1 P (x + τ) - lam f0 f1 P x ∣ ≤ # 26 / # 25 * l x * ∣ τ ∣ × l x * ∣ τ ∣ ≤ # 26 / # 25 * ∣ lam f0 f1 P (x + τ) - lam f0 f1 P x ∣
+  spread x τ h k t =
+      let at0 : x + 𝟘 * τ ≡ x = by_real tt (reify reals) tt in let at1 : x + 𝟙 * τ ≡ x + τ = by_real tt (reify reals) tt in
+      let F = lam f0 f1 P in let t0 = abs_nonneg τ in
+      let cv = convex f0 f1 P ne y0 y1 r0 r1 rρ ry x τ h k in
+      let part : (s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → ∣ s * τ ∣ ≤ r / # 90 = λ s a b.
+            by_real （ abs-mul s τ ， ap (λ (v : ℝ). v * ∣ τ ∣) (abs_of_nonneg a) ， (let q : 𝟘 ≤ 𝟙 - s = by_real b (reify reals) tt in q) ✕ t0 ， t ） (reify reals) tt in
+      obtain (mean_value (λ s. F (x + s * τ)) (λ s. l (x + s * τ) * τ) 𝟘 𝟙 (by_real tt (reify reals) tt)
+          (λ s a b. let m = cv s a b in HasDerivAt.comp s {h₂ = F} (d_lam f0 f1 P ne m.0.0 m.0.1) (HasDerivAt.congr_deriv (HasDerivAt.const-add x (HasDerivAt.mul-const (HasDerivAt.id s) τ)) (by_real tt (reify reals) tt)))) λ c k'.
+        let a = le_of_lt k'.0.0 in let b = le_of_lt k'.0.1 in let m = cv c a b in
+        let n = slo_near x (c * τ) h m (part c a b) in
+        let lc : 𝟘 ≤ l (x + c * τ) = by_real (slo_low f0 f1 P ne y0 y1 r0 r1 rρ ry m) (reify reals) tt in
+        let e : ∣ F (x + τ) - F x ∣ ≡ l (x + c * τ) * ∣ τ ∣ =
+              ap ∣◌∣ (by_real （ k'.1 ， ap F at0 ， ap F at1 ） (reify reals) tt) ∙ abs-mul (l (x + c * τ)) τ ∙ ap (λ (v : ℝ). v * ∣ τ ∣) (abs_of_nonneg lc) in
+        (by_real （ e ， (let q : 𝟘 ≤ # 26 / # 25 * l x - l (x + c * τ) = by_real n.0 (reify reals) tt in q) ✕ t0 ） (reify reals) tt,
+         by_real （ e ， (let q : 𝟘 ≤ # 26 / # 25 * l (x + c * τ) - l x = by_real n.1 (reify reals) tt in q) ✕ t0 ） (reify reals) tt)
+
+  -- The same with a factor that depends on τ
+  pub spread_sharp : (x τ : ℝ) → H x → H (x + τ) → ∣ lam f0 f1 P (x + τ) - lam f0 f1 P x ∣ ≤ (𝟙 + # 10 / # 3 * (ρ * ∣ τ ∣)) * l x * ∣ τ ∣
+  spread_sharp x τ h k =
+      let at0 : x + 𝟘 * τ ≡ x = by_real tt (reify reals) tt in let at1 : x + 𝟙 * τ ≡ x + τ = by_real tt (reify reals) tt in
+      let F = lam f0 f1 P in let t0 = abs_nonneg τ in
+      let cv = convex f0 f1 P ne y0 y1 r0 r1 rρ ry x τ h k in
+      obtain (mean_value (λ s. F (x + s * τ)) (λ s. l (x + s * τ) * τ) 𝟘 𝟙 (by_real tt (reify reals) tt)
+          (λ s a b. let m = cv s a b in HasDerivAt.comp s {h₂ = F} (d_lam f0 f1 P ne m.0.0 m.0.1) (HasDerivAt.congr_deriv (HasDerivAt.const-add x (HasDerivAt.mul-const (HasDerivAt.id s) τ)) (by_real tt (reify reals) tt)))) λ c k'.
+        let a = le_of_lt k'.0.0 in let b = le_of_lt k'.0.1 in let m = cv c a b in
+        let n = (ratio f0 f1 P ne y0 y1 r0 r1 rρ ry x (c * τ) h m).0 in
+        let lc : 𝟘 ≤ l (x + c * τ) = by_real (slo_low f0 f1 P ne y0 y1 r0 r1 rρ ry m) (reify reals) tt in
+        let lx : 𝟘 ≤ l x = by_real (slo_low f0 f1 P ne y0 y1 r0 r1 rρ ry h) (reify reals) tt in
+        let cτ : ∣ c * τ ∣ ≤ ∣ τ ∣ = by_real （ abs-mul c τ ， ap (λ (v : ℝ). v * ∣ τ ∣) (abs_of_nonneg a) ， (let q : 𝟘 ≤ 𝟙 - c = by_real b (reify reals) tt in q) ✕ t0 ） (reify reals) tt in
+        let n' : l (x + c * τ) ≤ (𝟙 + # 10 / # 3 * (ρ * ∣ τ ∣)) * l x = by_real （ n ， (mul_nonneg (le_of_lt p0) lx) ✕ (let q : 𝟘 ≤ ∣ τ ∣ - ∣ c * τ ∣ = by_real cτ (reify reals) tt in q) ） (reify reals) tt in
+        let e : ∣ F (x + τ) - F x ∣ ≡ l (x + c * τ) * ∣ τ ∣ =
+              ap ∣◌∣ (by_real （ k'.1 ， ap F at0 ， ap F at1 ） (reify reals) tt) ∙ abs-mul (l (x + c * τ)) τ ∙ ap (λ (v : ℝ). v * ∣ τ ∣) (abs_of_nonneg lc) in
+        by_real （ e ， (let q : 𝟘 ≤ (𝟙 + # 10 / # 3 * (ρ * ∣ τ ∣)) * l x - l (x + c * τ) = by_real n' (reify reals) tt in q) ✕ t0 ） (reify reals) tt
+
+  mod _ {T x : ℝ} (sol : lam f0 f1 P y ≡ T) (x0 : 𝟘 < x) (x1 : x < # 2 * π) (near : ∣ x - y ∣ ≤ r / # 200) where
+    abbrev L : ℝ
+    L = slo f0 f1 P x
+
+    abbrev θ : ℝ
+    θ = theta f0 f1 P T x
+
+    abbrev τ : ℝ
+    τ = advance f0 f1 P T x
+
+    hx : (𝟘 < x × x < # 2 * π) × ∣ x - y ∣ ≤ r / # 50
+    hx = ((x0, x1), by_real （ near ， r0 ） (reify reals) tt)
+
+    hy : (𝟘 < y × y < # 2 * π) × ∣ y - y ∣ ≤ r / # 50
+    hy = ((y0, y1), by_real r0 (reify reals) tt)
+
+    L9 : # 9 / # 10 ≤ slo f0 f1 P x
+    L9 = slo_low f0 f1 P ne y0 y1 r0 r1 rρ ry hx
+
+    Lpos : 𝟘 < slo f0 f1 P x
+    Lpos = by_real L9 (reify reals) tt
+
+    Li : slo f0 f1 P x * (slo f0 f1 P x) ⁻¹ ≡ 𝟙
+    Li = mul-inv_cancel₀ (ne_of_gt Lpos)
+
+    -- λ' θ is the missing longitude.
+    pub theta_is : slo f0 f1 P x * theta f0 f1 P T x ≡ T - lam f0 f1 P x
+    unfolding theta miss
+    theta_is = by_real (ap (λ (r : ℝ). r * (T - lam f0 f1 P x)) Li) (reify reals) tt
+
+    pub theta_size : ∣ theta f0 f1 P T x ∣ ≤ # 26 / # 25 * ∣ x - y ∣
+    theta_size =
+        let e : x + (y - x) ≡ y = by_real tt (reify reals) tt in
+        let hy' = subst (λ (z : ℝ). (𝟘 < z × z < # 2 * π) × ∣ z - y ∣ ≤ r / # 50) (sym e) hy in
+        let s = (spread x (y - x) hx hy' (by_real （ near ， r0 ） (reify reals) tt)).0 in
+        let d : ∣ L * θ ∣ ≤ # 26 / # 25 * L * ∣ x - y ∣ = by_real （ s ， ap (lam f0 f1 P) e ， sol ， ap ∣◌∣ theta_is ， (let q : ∣ y - x ∣ ≡ ∣ x - y ∣ = by_real tt (reify reals) tt in ap (λ (v : ℝ). L * v) q) ） (reify reals) tt in
+        le_of_mul-le-mul_left {a = L} (by_real （ d ， abs-mul L θ ， ap (λ (v : ℝ). v * ∣ θ ∣) (abs_of_pos Lpos) ） (reify reals) tt) Lpos
+
+    -- A sharper bound for places that are very close to the solution
+    pub theta_sharp : ∣ theta f0 f1 P T x ∣ ≤ (𝟙 + # 10 / # 3 * (ρ * ∣ x - y ∣)) * ∣ x - y ∣
+    theta_sharp =
+        let e : x + (y - x) ≡ y = by_real tt (reify reals) tt in
+        let hy' = subst (λ (z : ℝ). (𝟘 < z × z < # 2 * π) × ∣ z - y ∣ ≤ r / # 50) (sym e) hy in
+        let same : ∣ y - x ∣ ≡ ∣ x - y ∣ = by_real tt (reify reals) tt in
+        let s : ∣ lam f0 f1 P (x + (y - x)) - lam f0 f1 P x ∣ ≤ (𝟙 + # 10 / # 3 * (ρ * ∣ x - y ∣)) * L * ∣ x - y ∣ =
+              subst (λ (v : ℝ). ∣ lam f0 f1 P (x + (y - x)) - lam f0 f1 P x ∣ ≤ (𝟙 + # 10 / # 3 * (ρ * v)) * L * v) same (spread_sharp x (y - x) hx hy') in
+        let d : ∣ L * θ ∣ ≤ (𝟙 + # 10 / # 3 * (ρ * ∣ x - y ∣)) * L * ∣ x - y ∣ = by_real （ s ， ap (lam f0 f1 P) e ， sol ， ap ∣◌∣ theta_is ） (reify reals) tt in
+        le_of_mul-le-mul_left {a = L} (by_real （ d ， abs-mul L θ ， ap (λ (v : ℝ). v * ∣ θ ∣) (abs_of_pos Lpos) ） (reify reals) tt) Lpos
+
+    θ0 : 𝟘 ≤ ∣ θ ∣
+    θ0 = abs_nonneg θ
+
+    θρ : ρ * ∣ theta f0 f1 P T x ∣ ≤ # 52 / # 10000
+    θρ = by_real （ (let q : 𝟘 ≤ # 26 / # 25 * (r / # 200) - ∣ θ ∣ = by_real （ theta_size ， near ） (reify reals) tt in q) ✕ le_of_lt p0 ， rρ ） (reify reals) tt
+
+    -- the coefficient of the correction
+    c : ℝ
+    c = eps f * q₂ P x * (slo f0 f1 P x) ⁻¹ / # 2
+
+    c_is : # 2 * (slo f0 f1 P x * c) ≡ eps f * q₂ P x
+    unfolding c
+    c_is = by_real (ap (λ (v : ℝ). v * (eps f * q₂ P x)) Li) (reify reals) tt
+
+    split_cur : g₂ P (full f0 f1) x ≡ eps f * q₂ P x + g₂ P (rest f0 f1) x
+    split_cur = part₂ P ne f0 f1 x0 x1
+
+    c_size : ∣ c ∣ ≤ # 84 / # 100 * ρ
+    c_size =
+        let u : ∣ eps f * q₂ P x ∣ ≤ # 168 / # 100 * (ρ * L) = by_real （ split_cur ， cur₂ f0 f1 P ne y0 y1 r0 r1 rρ ry hx ， cur_rest f0 f1 P ne y0 y1 r0 r1 rρ ry hx ， p0 ✕ Lpos ） (reify reals) tt in
+        le_of_mul-le-mul_left {a = L} (by_real （ u ， ap ∣◌∣ c_is ， abs-mul L c ， ap (λ (v : ℝ). v * ∣ c ∣) (abs_of_pos Lpos) ） (reify reals) tt) Lpos
+
+    adv_is : advance f0 f1 P T x ≡ θ + c * (θ * θ)
+    unfolding advance c
+    adv_is = refl
+
+    -- |τ - θ| ≤ 0.84 ρ θ²
+    gap_size : ∣ advance f0 f1 P T x - θ ∣ ≤ # 84 / # 100 * ρ * (∣ θ ∣ * ∣ θ ∣)
+    gap_size =
+        let tt0 : 𝟘 ≤ θ * θ = by_real tt (reify reals) tt in
+        by_real （ adv_is ， abs-mul c (θ * θ) ， ap (λ (v : ℝ). ∣ c ∣ * v) (abs_of_nonneg tt0) ， (let q : 𝟘 ≤ # 84 / # 100 * ρ - ∣ c ∣ = by_real c_size (reify reals) tt in q) ✕ tt0 ， ap (λ (v : ℝ). ρ * v) (abs-mul-abs_self θ) ） (reify reals) tt
+
+    gap_small : ∣ advance f0 f1 P T x - θ ∣ ≤ # 44 / # 10000 * ∣ θ ∣
+    gap_small = by_real （ gap_size ， (let q : 𝟘 ≤ # 52 / # 10000 - ρ * ∣ θ ∣ = by_real θρ (reify reals) tt in q) ✕ θ0 ， θ0 ） (reify reals) tt
+
+    pub adv_size : ∣ advance f0 f1 P T x ∣ ≤ # 10044 / # 10000 * ∣ theta f0 f1 P T x ∣
+    adv_size = by_real gap_small (reify reals) tt
+
+    adv_r : ∣ advance f0 f1 P T x ∣ ≤ r / # 190
+    adv_r = by_real （ adv_size ， theta_size ， near ， r0 ） (reify reals) tt
+
+    -- The new place is not further from the solution than about twice the old one.
+    pub moved : ∣ better f0 f1 P T x - y ∣ ≤ # 41 / # 20 * ∣ x - y ∣
+    unfolding better
+    moved = by_real （ adv_size ， theta_size ， abs_nonneg (x - y) ） (reify reals) tt
+
+    mod _ (b0 : 𝟘 < better f0 f1 P T x) (b1 : better f0 f1 P T x < # 2 * π) where
+      hz : (𝟘 < x + τ × x + τ < # 2 * π) × ∣ x + τ - y ∣ ≤ r / # 50
+      hz = ((unfold better in b0, unfold better in b1), by_real （ near ， adv_r ， r0 ） (reify reals) tt)
+
+      pub better_here : (𝟘 < better f0 f1 P T x × better f0 f1 P T x < # 2 * π) × ∣ better f0 f1 P T x - y ∣ ≤ r / # 50
+      unfolding better
+      better_here = hz
+
+      -- The longitude at the new place
+      pub step_error : ∣ lam f0 f1 P (better f0 f1 P T x) - T ∣
+          ≤ ∣ g₂ P (rest f0 f1) x ∣ / # 2 * (∣ θ ∣ * ∣ θ ∣) + # 11 / # 5 * (ρ * ρ * slo f0 f1 P x * (∣ θ ∣ * ∣ θ ∣ * ∣ θ ∣))
+      unfolding better
+      step_error =
+          let g = g₂ P (full f0 f1) x in let D = g₂ P (rest f0 f1) x in let G = eps f * q₂ P x in let s = ∣ θ ∣ in let v = ∣ τ ∣ in let F = lam f0 f1 P in
+          let v0 : 𝟘 ≤ v = abs_nonneg τ in
+          let ss : 𝟘 ≤ s * s = mul_nonneg θ0 θ0 in let sss : 𝟘 ≤ s * s * s = mul_nonneg ss θ0 in
+          let rl : 𝟘 ≤ ρ * L = le_of_lt (mul-pos p0 Lpos) in let rrl : 𝟘 ≤ ρ * ρ * L = mul_nonneg (mul_nonneg (le_of_lt p0) (le_of_lt p0)) (le_of_lt Lpos) in
+          let cv = convex f0 f1 P ne y0 y1 r0 r1 rρ ry x τ hx hz in
+          let part : (u : ℝ) → 𝟘 ≤ u → u ≤ 𝟙 → ∣ u * τ ∣ ≤ r / # 90 = λ u a b.
+                by_real （ abs-mul u τ ， ap (λ (w : ℝ). w * v) (abs_of_nonneg a) ， (let q : 𝟘 ≤ 𝟙 - u = by_real b (reify reals) tt in q) ✕ v0 ， adv_r ， r0 ） (reify reals) tt in
+          let B = # 9 / # 2 * (# 26 / # 25) * (ρ * ρ * L) in
+          let R = taylor F (slo f0 f1 P) (λ ω. - g₂ P (full f0 f1) ω) (λ ω. - g₃ P (full f0 f1) ω) x τ B
+                (λ u a b. let m = cv u a b in d_lam f0 f1 P ne m.0.0 m.0.1) (λ u a b. let m = cv u a b in d_slo f0 f1 P ne m.0.0 m.0.1) (λ u a b. let m = cv u a b in d_cur f0 f1 P ne m.0.0 m.0.1)
+                (λ u a b. let m = cv u a b in let n = slo_near x (u * τ) hx m (part u a b) in
+                  by_real （ abs-neg (g₃ P (full f0 f1) (x + u * τ)) ， cur₃ f0 f1 P ne y0 y1 r0 r1 rρ ry m ， (mul_nonneg (le_of_lt p0) (le_of_lt p0)) ✕ (let q : 𝟘 ≤ # 26 / # 25 * L - slo f0 f1 P (x + u * τ) = by_real n.0 (reify reals) tt in q) ） (reify reals) tt) in
+          -- |τ|³ ≤ 1.0133 |θ|³
+          let k = # 10044 / # 10000 in let dv : 𝟘 ≤ k * s - v = by_real adv_size (reify reals) tt in
+          let v2 : v * v ≤ k * s * (k * s) = by_real （ dv ✕ v0 ， dv ✕ (let q : 𝟘 ≤ k * s = by_real θ0 (reify reals) tt in q) ） (reify reals) tt in
+          let v3 : v * v * v ≤ # 1014 / # 1000 * (s * s * s) = by_real （ (let q : 𝟘 ≤ k * s * (k * s) - v * v = by_real v2 (reify reals) tt in q) ✕ v0 ， dv ✕ ss ， sss ） (reify reals) tt in
+          let R' : ∣ F (x + τ) - F x - L * τ - - g * (τ * τ) / # 2 ∣ ≤ # 792 / # 1000 * (ρ * ρ * L * (s * s * s)) =
+                by_real （ R ， rrl ✕ (let q : 𝟘 ≤ # 1014 / # 1000 * (s * s * s) - v * v * v = by_real v3 (reify reals) tt in q) ， rrl ✕ sss ） (reify reals) tt in
+          -- g (τ² - θ²)
+          let d1 : ∣ τ + θ ∣ ≤ # 20044 / # 10000 * s = by_real adv_size (reify reals) tt in
+          let d2 : ∣ (τ - θ) * (τ + θ) ∣ ≤ # 84 / # 100 * ρ * (s * s) * (# 20044 / # 10000 * s) = abs_prod (τ - θ) (τ + θ) _ _ gap_size d1 in
+          let d3 : ∣ g * ((τ - θ) * (τ + θ)) ∣ ≤ # 5 / # 3 * (ρ * L) * (# 84 / # 100 * ρ * (s * s) * (# 20044 / # 10000 * s)) = abs_prod g _ _ _ (cur₂ f0 f1 P ne y0 y1 r0 r1 rρ ry hx) d2 in
+          let d4 : ∣ D * (θ * θ) ∣ ≤ ∣ D ∣ * (s * s) = by_real （ abs-mul D (θ * θ) ， ap (λ (w : ℝ). ∣ D ∣ * w) (abs-mul θ θ) ） (reify reals) tt in
+          -- λ' τ = δ + ε q'' θ² / 2
+          let e1 : L * τ ≡ T - F x + G * (θ * θ) / # 2 = by_real （ ap (λ (w : ℝ). L * w) adv_is ， theta_is ， ap (λ (w : ℝ). w * (θ * θ)) c_is ） (reify reals) tt in
+          let e2 : g * (θ * θ) ≡ G * (θ * θ) + D * (θ * θ) = by_real (ap (λ (w : ℝ). w * (θ * θ)) split_cur) (reify reals) tt in
+          by_real （ R' ， d3 ， d4 ， e1 ， e2 ， rrl ✕ sss ） (reify reals) tt
+
+      -- The distance of the new place from the solution
+      pub better_near : slo f0 f1 P x * ∣ better f0 f1 P T x - y ∣ ≤ # 11 / # 10 * ∣ lam f0 f1 P (better f0 f1 P T x) - T ∣
+      unfolding better
+      better_near =
+          let z = x + τ in let e : y + (z - y) ≡ z = by_real tt (reify reals) tt in
+          let hz' = subst (λ (w : ℝ). (𝟘 < w × w < # 2 * π) × ∣ w - y ∣ ≤ r / # 50) (sym e) hz in
+          let hx' = subst (λ (w : ℝ). (𝟘 < w × w < # 2 * π) × ∣ w - y ∣ ≤ r / # 50) (let q : x ≡ y + (x - y) = by_real tt (reify reals) tt in q) hx in
+          let n1 = slo_near y (x - y) hy hx' (by_real （ near ， r0 ） (reify reals) tt) in
+          let q1 : slo f0 f1 P (y + (x - y)) ≡ slo f0 f1 P x = ap (slo f0 f1 P) (by_real tt (reify reals) tt) in
+          let s = (spread y (z - y) hy hz' (by_real （ near ， adv_r ， r0 ） (reify reals) tt)).1 in
+          let s' : slo f0 f1 P y * ∣ z - y ∣ ≤ # 26 / # 25 * ∣ lam f0 f1 P z - T ∣ = by_real （ s ， ap (λ (w : ℝ). ∣ w - lam f0 f1 P y ∣) (ap (lam f0 f1 P) e) ， ap (λ (w : ℝ). ∣ lam f0 f1 P z - w ∣) sol ） (reify reals) tt in
+          by_real （ (let q : 𝟘 ≤ # 26 / # 25 * slo f0 f1 P y - slo f0 f1 P x = by_real （ n1.0 ， q1 ） (reify reals) tt in q) ✕ abs_nonneg (z - y) ， s' ， abs_nonneg (lam f0 f1 P z - T) ） (reify reals) tt
+
+      -- The same without λ'
+      pub after : ∣ better f0 f1 P T x - y ∣ ≤ # 11 / # 10 * (ρ * (∣ θ ∣ * ∣ θ ∣) / # 178 + # 11 / # 5 * (ρ * ρ * (∣ θ ∣ * ∣ θ ∣ * ∣ θ ∣)))
+      after =
+          let s = ∣ θ ∣ in let D = ∣ g₂ P (rest f0 f1) x ∣ in
+          let ss : 𝟘 ≤ s * s = mul_nonneg θ0 θ0 in
+          le_of_mul-le-mul_left {a = L} (by_real （ better_near ， step_error ， (let q : 𝟘 ≤ ρ * L / # 89 - D = by_real (cur_rest f0 f1 P ne y0 y1 r0 r1 rρ ry hx) (reify reals) tt in q) ✕ ss ） (reify reals) tt) Lpos

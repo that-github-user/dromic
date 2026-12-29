@@ -1,0 +1,72 @@
+-- A derivation that vanishes at a solution of the equation vanishes at its derivative.
+from crossings.Coincide use Solution
+from crossings.Agree use quad, line, quad_ne, line_ne
+from crossings.Cleared use front, rear, cleared, clear
+from mathlib.Algebra.Algebra.Defs use Algebra, algebra_map
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.CharZero.Defs use CharZero
+from mathlib.Algebra.Field.Defs use Field
+from mathlib.Algebra.Group.Hom.Defs use map-zero
+from mathlib.Algebra.Group.Monoid use add-zero, mul-one
+from mathlib.Algebra.GroupWithZero.Defs use mul-eq-zero
+from mathlib.Algebra.Ring.Defs use CommRing, IsDomain
+from mathlib.Algebra.Ring.Hom.Defs use ◌→+*◌
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use ｛◌｝ˢ
+from mathlib.Instances.Ring use all_rings
+from mathlib.Prelude.Base use Coded, ap, ap₂, by_em, or_elim, refl, sym, ◌*◌, ◌+◌, ◌-◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ⟦◌⟧, 𝟘, 𝟙
+from mathlib.RingTheory.Derivation.Basic use Derivation
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌⨾◌
+mod IntermediateField where
+  pub from mathlib.FieldTheory.IntermediateField.Adjoin.Defs.IntermediateField use adjoin
+mod OfNat where
+  pub from mathlib.Algebra.CharZero.Defs.OfNat use of_nat-ne-zero
+
+-- body
+mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (ε : R → R) (add : (x y : R) → ε (x + y) ≡ ε x + ε y) (mul : (x y : R) → ε (x * y) ≡ x * ε y + y * ε x) where
+  k_one : ε 𝟙 ≡ 𝟘
+  k_one = let z = ε 𝟙 in let e : z ≡ 𝟙 * z + 𝟙 * z = ap ε (sym (mul-one 𝟙)) ∙ mul 𝟙 𝟙 in let q : z ≡ 𝟘 = ring_using (in_ring R ⨾ e) (reify terms) found tt in q
+
+  k_zero : ε 𝟘 ≡ 𝟘
+  k_zero = let z = ε 𝟘 in let e : z ≡ z + z = ap ε (sym (add-zero 𝟘)) ∙ add 𝟘 𝟘 in let q : z ≡ 𝟘 = ring_using (in_ring R ⨾ e) (reify terms) found tt in q
+
+  pub k_add : {x y : R} → ε x ≡ 𝟘 → ε y ≡ 𝟘 → ε (x + y) ≡ 𝟘
+  k_add {x} {y} h h' = add x y ∙ ap₂ (λ (m n : R). m + n) h h' ∙ add-zero 𝟘
+
+  pub k_mul : {x y : R} → ε x ≡ 𝟘 → ε y ≡ 𝟘 → ε (x * y) ≡ 𝟘
+  k_mul {x} {y} h h' = mul x y ∙ ap₂ (λ (m n : R). x * m + y * n) h' h ∙ (let q : x * 𝟘 + y * 𝟘 ≡ 𝟘 = by_ring (reify terms) tt in q)
+
+  pub k_sub : {x y : R} → ε x ≡ 𝟘 → ε y ≡ 𝟘 → ε (x - y) ≡ 𝟘
+  k_sub {x} {y} h h' =
+      let z = ε (x - y) in
+      let e : 𝟘 ≡ z + 𝟘 = sym h ∙ ap ε (let q : x ≡ x - y + y = by_ring (reify terms) tt in q) ∙ add (x - y) y ∙ ap (λ (m : R). z + m) h' in
+      sym (e ∙ add-zero z)
+
+  mod _ ⦃dR : IsDomain R⦄ ⦃zR : CharZero R⦄ {t r p p' f : R} (kt : ε t ≡ 𝟘) (kr : ε r ≡ 𝟘) (kp : ε p ≡ 𝟘) (kp' : ε p' ≡ 𝟘) (kf : ε f ≡ 𝟘) where
+    pub kill_ring : (u v : R) → ε u ≡ 𝟘 → v ≢ 𝟘 → front r p p' u ≢ 𝟘 → cleared t r p p' f u v ≡ 𝟘 → ε v ≡ 𝟘
+    kill_ring u v ku nv nA e =
+        let A = front r p p' u in
+        let B = rear f t u in
+        let l = k_sub kp (k_mul kp' ku) in
+        let m = k_sub k_one ku in
+        let dA : ε A ≡ 𝟘 = k_mul (k_add (k_sub k_one (k_mul kr ku)) (k_mul ku ku)) (k_mul l l) in
+        let dB : ε (u * u * B) ≡ 𝟘 = k_mul (k_mul ku ku) (k_mul (k_mul kf (k_mul m m)) (k_add (k_sub k_one (k_mul kt ku)) (k_mul ku ku))) in
+        let x = ε v in
+        let h : v * v * 𝟘 + A * (v * x + v * x) + 𝟘 ≡ 𝟘 =
+              ap₂ (λ (a b : R). v * v * a + A * b + 𝟘) (sym dA) (sym (mul v v)) ∙ ap₂ (λ (a b : R). a + b) (sym (mul (v * v) A)) (sym dB)
+              ∙ sym (add (v * v * A) (u * u * B)) ∙ ap ε e ∙ k_zero in
+        or_elim (mul-eq-zero.0 ((let q : A * v * (# 2 * x) ≡ v * v * 𝟘 + A * (v * x + v * x) + 𝟘 = by_ring (reify terms) tt in q) ∙ h))
+          (λ h. absurd (or_elim (mul-eq-zero.0 h) nA nv))
+          (λ h. or_elim (mul-eq-zero.0 h) (λ h. absurd (OfNat.of_nat-ne-zero 2 h)) (λ h. h))
+
+mod _ {ℓ} {C L : Type ℓ} ⦃cC : Coded C⦄ ⦃cL : Coded L⦄ ⦃fC : Field C⦄ ⦃fL : Field L⦄ ⦃aL : Algebra C L⦄ ⦃zL : CharZero L⦄ ⦃zC : CharZero C⦄ where
+  pub kill_rate : (ε : L → L) → ((x y : L) → ε (x + y) ≡ ε x + ε y) → ((x y : L) → ε (x * y) ≡ x * ε y + y * ε x) → ((a : C) → ε (⟦ algebra_map C L ⟧ a) ≡ 𝟘)
+      → (D : Derivation C L L) {q1 q2 p p' : C} → p' ≢ 𝟘 → (y : L) → ⟦ D ⟧ y ≢ 𝟘 → Solution D q1 q2 p p' y → ε y ≡ 𝟘 → ε (⟦ D ⟧ y) ≡ 𝟘
+  unfolding quad line
+  kill_rate ε add mul kc D {q1} {q2} {p} {p'} np' y dy s ky =
+      let ny : y ≢ 𝟘 = λ z. dy (ap ⟦ D ⟧ z ∙ map-zero D) in
+      let G = IntermediateField.adjoin C ｛ y ｝ˢ in
+      kill_ring ε add mul (kc q1) (kc q2) (kc p) (kc p') (kc (# 4)) y (⟦ D ⟧ y) ky dy
+        (λ e. or_elim (mul-eq-zero.0 e) (λ a. quad_ne D G q2 y dy a) (λ a. or_elim (mul-eq-zero.0 a) (line_ne D G {p = p} np' y dy) (line_ne D G {p = p} np' y dy)))
+        (clear D y ny s)

@@ -1,0 +1,329 @@
+-- The two meridian sums on WGS84: values of the polynomials as real numbers.
+use Prim.Native.Nat as Native
+from crossings.Endcross use t0
+from crossings.Polylist use Poly, by, ev_by, ev_plus, ev_size, ev_times, plus, times
+unfoldable from crossings.Polylist use ev, size
+unfoldable from crossings.Rotor use P, c
+unfoldable from crossings.Twopoints use S, b
+from crossings.Wgslists use DD, MM, PP, QQ, R₁, S^, divides, ee, fb, gg, minus, mm, num, one_plus, small_d, small_p, small_q, small_r, small_t, unit₃₀
+unfoldable from crossings.Wgslists use Cosine, KK, K², K³, RR, Sine, TT, WW, W², W³, W⁴
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Group.Semigroup use mul_comm
+from mathlib.Algebra.GroupWithZero.Defs use mul-inv_cancel₀
+from mathlib.Algebra.GroupWithZero.Units.Basic use div-mul_cancel₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_of_nonneg, abs_of_pos, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use inv-pos, mul-pos
+from mathlib.Algebra.Order.GroupWithZero.Defs use le_of_mul-le-mul_left, mul-le-mul_of_nonneg_right
+from mathlib.Algebra.Order.Ring.Abs use abs-mul
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_eq, le_of_lt, le_trans, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, subst, sym, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌⁻¹, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, field_simp, found, in_field, terms, ◌✕◌, ◌⨾◌
+from std.List use [], ◌∷◌
+
+-- body
+nat_mul : (m n : ℕ) → #◌ {R = ℝ} (m Native.* n) ≡ #◌ m * #◌ n
+nat_mul m n = by_real tt (reify reals) tt
+
+nat_pow : (m n : ℕ) → #◌ {R = ℝ} (m Native.^ n) ≡ #◌ m ^ₙ n
+nat_pow m n = by_real tt (reify reals) tt
+
+ev_num : (n : ℕ) (x : ℝ) → ev (num n) x ≡ #◌ n
+unfolding ev
+ev_num n x = by_real tt (reify reals) tt
+
+ev_plus' : (n : ℕ) (P : Poly) (x : ℝ) → ev (by (n, 0) P) x ≡ #◌ n * ev P x
+ev_plus' n P x = ev_by (n, 0) P x ∙ by_real tt (reify reals) tt
+
+ev_minus' : (n : ℕ) (P : Poly) (x : ℝ) → ev (by (0, n) P) x ≡ - (#◌ n * ev P x)
+ev_minus' n P x = ev_by (0, n) P x ∙ by_real tt (reify reals) tt
+
+ev_minus : (P : Poly) (x : ℝ) → ev (minus P) x ≡ - ev P x
+ev_minus P x = ev_by (0, 1) P x ∙ by_real tt (reify reals) tt
+
+regroup : (a b d e f : ℝ) → a + (- b + (d + (- e + f))) ≡ a - b + d - e + f
+regroup a b d e f = by_real tt (reify reals) tt
+
+regroup₃ : (a b d e : ℝ) → a + (- b + (d + - e)) ≡ a - b + d - e
+regroup₃ a b d e = by_real tt (reify reals) tt
+
+negated : (a b d : ℝ) → a + - b * d ≡ a - b * d
+negated a b d = by_real tt (reify reals) tt
+
+shift₃ : (a b d : ℝ) → a + (b + - d) ≡ a + b - d
+shift₃ a b d = by_real tt (reify reals) tt
+
+minus₂ : (a b : ℝ) → a + - b ≡ a - b
+minus₂ a b = by_real tt (reify reals) tt
+
+abbrev pub U : ℝ
+U = #◌ unit₃₀
+
+mod _ (c : ℝ) where
+  abbrev x : ℝ
+  x = ev PP c
+
+  -- W
+  abbrev w : ℝ
+  w = (𝟙 - c * c) * (x * x)
+
+  w₁ : ev WW c ≡ w
+  unfolding WW
+  w₁ =
+      let e : ev ((1, 0) ∷ (0, 0) ∷ (0, 1) ∷ []) c ≡ 𝟙 - c * c = unfold ev in (by_real tt (reify reals) tt) in
+      ev_times ((1, 0) ∷ (0, 0) ∷ (0, 1) ∷ []) (times PP PP) c ∙ ap₂ (λ (y z : ℝ). y * z) e (ev_times PP PP c)
+
+  w₂ : ev W² c ≡ w * w
+  unfolding W²
+  w₂ = ev_times WW WW c ∙ ap₂ (λ (y z : ℝ). y * z) w₁ w₁
+
+  w₃ : ev W³ c ≡ w * w * w
+  unfolding W³
+  w₃ = ev_times W² WW c ∙ ap₂ (λ (y z : ℝ). y * z) w₂ w₁
+
+  w₄ : ev W⁴ c ≡ w * w * (w * w)
+  unfolding W⁴
+  w₄ = ev_times W² W² c ∙ ap₂ (λ (y z : ℝ). y * z) w₂ w₂
+
+  -- a number k U^n
+  scaled : (k n : ℕ) → #◌ {R = ℝ} (k Native.* S^ n) ≡ #◌ k * U ^ₙ n
+  scaled k n = nat_mul k (S^ n) ∙ ap (λ (y : ℝ). #◌ k * y) (nat_pow unit₃₀ n)
+
+  cos_is : ev Cosine c ≡ # 40320 * U ^ₙ 8 - # 20160 * U ^ₙ 6 * w + # 1680 * U ^ₙ 4 * (w * w) - # 56 * U ^ₙ 2 * (w * w * w) + w * w * (w * w)
+  unfolding Cosine
+  cos_is =
+      let a₄ = by (0, 56 Native.* S^ 2) W³ in let a₃ = by (1680 Native.* S^ 4, 0) W² in let a₂ = by (0, 20160 Native.* S^ 6) WW in
+      let r₃ = plus a₄ W⁴ in let r₂ = plus a₃ r₃ in let r₁ = plus a₂ r₂ in
+      let u₀ = ev_num (40320 Native.* S^ 8) c ∙ scaled 40320 8 in
+      let u₂ : ev a₂ c ≡ - (# 20160 * U ^ₙ 6 * w) = ev_minus' (20160 Native.* S^ 6) WW c ∙ ap₂ (λ (y z : ℝ). - (y * z)) (scaled 20160 6) w₁ in
+      let u₃ : ev a₃ c ≡ # 1680 * U ^ₙ 4 * (w * w) = ev_plus' (1680 Native.* S^ 4) W² c ∙ ap₂ (λ (y z : ℝ). y * z) (scaled 1680 4) w₂ in
+      let u₄ : ev a₄ c ≡ - (# 56 * U ^ₙ 2 * (w * w * w)) = ev_minus' (56 Native.* S^ 2) W³ c ∙ ap₂ (λ (y z : ℝ). - (y * z)) (scaled 56 2) w₃ in
+      ev_plus (num (40320 Native.* S^ 8)) r₁ c ∙ ap₂ (λ (y z : ℝ). y + z) u₀ (ev_plus a₂ r₂ c ∙ ap₂ (λ (y z : ℝ). y + z) u₂ (ev_plus a₃ r₃ c ∙ ap₂ (λ (y z : ℝ). y + z) u₃ (ev_plus a₄ W⁴ c ∙ ap₂ (λ (y z : ℝ). y + z) u₄ w₄)))
+        ∙ regroup (# 40320 * U ^ₙ 8) (# 20160 * U ^ₙ 6 * w) (# 1680 * U ^ₙ 4 * (w * w)) (# 56 * U ^ₙ 2 * (w * w * w)) (w * w * (w * w))
+
+  sin_is : ev Sine c ≡ # 40320 * U ^ₙ 7 - # 6720 * U ^ₙ 5 * w + # 336 * U ^ₙ 3 * (w * w) - # 8 * U ^ₙ 1 * (w * w * w)
+  unfolding Sine
+  sin_is =
+      let a₄ = by (0, 8 Native.* S^ 1) W³ in let a₃ = by (336 Native.* S^ 3, 0) W² in let a₂ = by (0, 6720 Native.* S^ 5) WW in
+      let r₂ = plus a₃ a₄ in let r₁ = plus a₂ r₂ in
+      let u₀ = ev_num (40320 Native.* S^ 7) c ∙ scaled 40320 7 in
+      let u₂ : ev a₂ c ≡ - (# 6720 * U ^ₙ 5 * w) = ev_minus' (6720 Native.* S^ 5) WW c ∙ ap₂ (λ (y z : ℝ). - (y * z)) (scaled 6720 5) w₁ in
+      let u₃ : ev a₃ c ≡ # 336 * U ^ₙ 3 * (w * w) = ev_plus' (336 Native.* S^ 3) W² c ∙ ap₂ (λ (y z : ℝ). y * z) (scaled 336 3) w₂ in
+      let u₄ : ev a₄ c ≡ - (# 8 * U ^ₙ 1 * (w * w * w)) = ev_minus' (8 Native.* S^ 1) W³ c ∙ ap₂ (λ (y z : ℝ). - (y * z)) (scaled 8 1) w₃ in
+      ev_plus (num (40320 Native.* S^ 7)) r₁ c ∙ ap₂ (λ (y z : ℝ). y + z) u₀ (ev_plus a₂ r₂ c ∙ ap₂ (λ (y z : ℝ). y + z) u₂ (ev_plus a₃ a₄ c ∙ ap₂ (λ (y z : ℝ). y + z) u₃ u₄))
+        ∙ regroup₃ (# 40320 * U ^ₙ 7) (# 6720 * U ^ₙ 5 * w) (# 336 * U ^ₙ 3 * (w * w)) (# 8 * U ^ₙ 1 * (w * w * w))
+
+  K_is : ev KK c ≡ ev Cosine c - (𝟙 - c) * (x * ev Sine c)
+  unfolding KK
+  K_is =
+      let e : ev ((0, 1) ∷ (1, 0) ∷ []) c ≡ - (𝟙 - c) = unfold ev in (by_real tt (reify reals) tt) in
+      ev_plus Cosine (times ((0, 1) ∷ (1, 0) ∷ []) (times PP Sine)) c ∙ ap (λ (y : ℝ). ev Cosine c + y) (ev_times ((0, 1) ∷ (1, 0) ∷ []) (times PP Sine) c ∙ ap₂ (λ (y z : ℝ). y * z) e (ev_times PP Sine c))
+        ∙ negated (ev Cosine c) (𝟙 - c) (x * ev Sine c)
+
+  K₂_is : ev K² c ≡ ev KK c * ev KK c
+  unfolding K²
+  K₂_is = ev_times KK KK c
+
+  K₃_is : ev K³ c ≡ ev KK c * ev KK c * ev KK c
+  unfolding K³
+  K₃_is = ev_times K² KK c ∙ ap (λ (y : ℝ). y * ev KK c) K₂_is
+
+  one_is : ev one_plus c ≡ 𝟙 + c
+  one_is = unfold ev in (by_real tt (reify reals) tt)
+
+  abbrev pub Mr : ℝ
+  Mr = #◌ MM
+
+  R_is : ev RR c ≡ # 2 * #◌ gg * (Mr * Mr) * (Mr + # 40320 * U ^ₙ 7 * ev DD c - ev KK c) - #◌ ee * ((𝟙 + c) * (ev KK c * ev KK c * ev KK c))
+  unfolding RR
+  R_is =
+      let k = ev KK c in
+      let a = by (40320 Native.* S^ 7, 0) DD in let b = plus a (minus KK) in let g = 2 Native.* gg Native.* (MM Native.* MM) in let r = by (0, ee) (times one_plus K³) in
+      let u₁ : ev (plus (num MM) b) c ≡ Mr + # 40320 * U ^ₙ 7 * ev DD c - k =
+            ev_plus (num MM) b c ∙ ap₂ (λ (y z : ℝ). y + z) (ev_num MM c) (ev_plus a (minus KK) c ∙ ap₂ (λ (y z : ℝ). y + z) (ev_plus' (40320 Native.* S^ 7) DD c ∙ ap (λ (y : ℝ). y * ev DD c) (scaled 40320 7)) (ev_minus KK c))
+              ∙ shift₃ Mr (# 40320 * U ^ₙ 7 * ev DD c) k in
+      let u₂ : #◌ {R = ℝ} g ≡ # 2 * #◌ gg * (Mr * Mr) = nat_mul (2 Native.* gg) (MM Native.* MM) ∙ ap₂ (λ (y z : ℝ). y * z) (nat_mul 2 gg) (nat_mul MM MM) in
+      let u₃ : ev r c ≡ - (#◌ ee * ((𝟙 + c) * (k * k * k))) = ev_minus' ee (times one_plus K³) c ∙ ap (λ (y : ℝ). - (#◌ ee * y)) (ev_times one_plus K³ c ∙ ap₂ (λ (y z : ℝ). y * z) one_is K₃_is) in
+      ev_plus (by (g, 0) (plus (num MM) b)) r c ∙ ap₂ (λ (y z : ℝ). y + z) (ev_plus' g (plus (num MM) b) c ∙ ap₂ (λ (y z : ℝ). y * z) u₂ u₁) u₃ ∙ minus₂ (# 2 * #◌ gg * (Mr * Mr) * (Mr + # 40320 * U ^ₙ 7 * ev DD c - k)) (#◌ ee * ((𝟙 + c) * (k * k * k)))
+
+  T_is : ev TT c ≡ #◌ mm * #◌ mm * ((U + ev QQ c) * (U + ev QQ c) * (# 2 * #◌ gg * (Mr * Mr) + #◌ ee * ((𝟙 + c) * (ev KK c * ev KK c)))) - # 2 * (#◌ fb * #◌ fb) * U ^ₙ 4 * (ev KK c * ev KK c)
+  unfolding TT
+  T_is =
+      let k = ev KK c in let y = plus (num unit₃₀) QQ in let Y = U + ev QQ c in
+      let g = 2 Native.* gg Native.* (MM Native.* MM) in let h = 2 Native.* (fb Native.* fb) Native.* S^ 4 in
+      let a = by (ee, 0) (times one_plus K²) in let b = plus (num g) a in
+      let v₁ : ev y c ≡ Y = ev_plus (num unit₃₀) QQ c ∙ ap (λ (z : ℝ). z + ev QQ c) (ev_num unit₃₀ c) in
+      let v₂ : ev (times y y) c ≡ Y * Y = ev_times y y c ∙ ap₂ (λ (y z : ℝ). y * z) v₁ v₁ in
+      let u₂ : #◌ {R = ℝ} g ≡ # 2 * #◌ gg * (Mr * Mr) = nat_mul (2 Native.* gg) (MM Native.* MM) ∙ ap₂ (λ (y z : ℝ). y * z) (nat_mul 2 gg) (nat_mul MM MM) in
+      let v₃ : ev b c ≡ # 2 * #◌ gg * (Mr * Mr) + #◌ ee * ((𝟙 + c) * (k * k)) =
+            ev_plus (num g) a c ∙ ap₂ (λ (y z : ℝ). y + z) (ev_num g c ∙ u₂) (ev_plus' ee (times one_plus K²) c ∙ ap (λ (y : ℝ). #◌ ee * y) (ev_times one_plus K² c ∙ ap₂ (λ (y z : ℝ). y * z) one_is K₂_is)) in
+      let v₄ : #◌ {R = ℝ} h ≡ # 2 * (#◌ fb * #◌ fb) * U ^ₙ 4 = nat_mul (2 Native.* (fb Native.* fb)) (S^ 4) ∙ ap₂ (λ (y z : ℝ). y * z) (nat_mul 2 (fb Native.* fb) ∙ ap (λ (y : ℝ). # 2 * y) (nat_mul fb fb)) (nat_pow unit₃₀ 4) in
+      ev_plus (by (mm Native.* mm, 0) (times (times y y) b)) (by (0, h) K²) c
+        ∙ ap₂ (λ (y z : ℝ). y + z) (ev_plus' (mm Native.* mm) (times (times y y) b) c ∙ ap₂ (λ (y z : ℝ). y * z) (nat_mul mm mm) (ev_times (times y y) b c ∙ ap₂ (λ (y z : ℝ). y * z) v₂ v₃))
+            (ev_minus' h K² c ∙ ap₂ (λ (y z : ℝ). - (y * z)) v₄ K₂_is)
+        ∙ minus₂ (#◌ mm * #◌ mm * (Y * Y * (# 2 * #◌ gg * (Mr * Mr) + #◌ ee * ((𝟙 + c) * (k * k))))) (# 2 * (#◌ fb * #◌ fb) * U ^ₙ 4 * (k * k))
+
+-- Now everything in units of 1. Here e² = f (2 - f) with f = 10⁹ / 298257223563.
+abbrev pub ε₂ : ℝ
+ε₂ = #◌ ee / (#◌ fb * #◌ fb)
+
+abbrev pub ε₁ : ℝ
+ε₁ = #◌ gg / (#◌ fb * #◌ fb)
+
+pub units : ε₁ ≡ 𝟙 - ε₂
+units = by_real tt (reify reals) tt
+
+abbrev pub Cos₈ : ℝ → ℝ
+Cos₈ y = 𝟙 - y / # 2 + y * y / # 24 - y * y * y / # 720 + y * y * (y * y) / # 40320
+
+abbrev pub Sin₈ : ℝ → ℝ
+Sin₈ y = 𝟙 - y / # 6 + y * y / # 120 - y * y * y / # 5040
+
+cos_form : (u p t : ℝ) → let w = t * (p * u * (p * u)) in let ω = t * (p * p) in
+    # 40320 * u ^ₙ 8 - # 20160 * u ^ₙ 6 * w + # 1680 * u ^ₙ 4 * (w * w) - # 56 * u ^ₙ 2 * (w * w * w) + w * w * (w * w) ≡ # 40320 * u ^ₙ 8 * Cos₈ ω
+cos_form u p t = by_real tt (reify reals) tt
+
+sin_form : (u p t : ℝ) → let w = t * (p * u * (p * u)) in let ω = t * (p * p) in
+    # 40320 * u ^ₙ 7 - # 6720 * u ^ₙ 5 * w + # 336 * u ^ₙ 3 * (w * w) - # 8 * u ^ₙ 1 * (w * w * w) ≡ # 40320 * u ^ₙ 7 * Sin₈ ω
+sin_form u p t = by_real tt (reify reals) tt
+
+k_form : (u p t C S : ℝ) → # 40320 * u ^ₙ 8 * C - t * (p * u * (# 40320 * u ^ₙ 7 * S)) ≡ # 40320 * u ^ₙ 8 * (C - t * p * S)
+k_form u p t C S = by_real tt (reify reals) tt
+
+r_form : (G E B M δ K c : ℝ) → B ≢ 𝟘 → # 2 * G * (M * M) * (M + M * δ - M * K) - E * ((𝟙 + c) * (M * K * (M * K) * (M * K)))
+    ≡ # 2 * (B * B) * (M * M * M) * (G / (B * B) * (𝟙 + δ - K) - E / (B * B) * ((𝟙 + c) / # 2) * (K * K * K))
+r_form G E B M δ K c b = field_simp (in_field ℝ ⨾ b) (reify terms) found tt
+
+t_form : (G E B M m u q K c : ℝ) → B ≢ 𝟘 → u ≢ 𝟘 → m * m * ((u + u * q) * (u + u * q) * (# 2 * G * (M * M) + E * ((𝟙 + c) * (M * K * (M * K))))) - # 2 * (B * B) * u ^ₙ 4 * (M * K * (M * K))
+    ≡ # 2 * (B * B) * (M * M) * u ^ₙ 4 * (m / u * (𝟙 + q) * (m / u * (𝟙 + q)) * (G / (B * B) + E / (B * B) * ((𝟙 + c) / # 2) * (K * K)) - K * K)
+t_form G E B M m u q K c b n = field_simp (in_field ℝ ⨾ b ⨾ n) (reify terms) found tt
+
+U0 : 𝟘 < U
+U0 = by_real tt (reify reals) tt
+
+pub M_is : #◌ {R = ℝ} MM ≡ # 40320 * U ^ₙ 8
+M_is = nat_mul 40320 (S^ 8) ∙ ap (λ (y : ℝ). # 40320 * y) (nat_pow unit₃₀ 8)
+
+at_most : (m n : ℕ) → m Native.- n ≡ 0 → #◌ {R = ℝ} m ≤ #◌ n
+at_most m n h = by_real (ap (λ (j : ℕ). #◌ {R = ℝ} j) h) (reify reals) tt
+
+-- a quotient by a positive number
+over : (a b u : ℝ) → 𝟘 < u → ∣ a ∣ ≤ b * u → ∣ a / u ∣ ≤ b
+over a b u u0 h =
+    let i = u ⁻¹ in let i0 : 𝟘 < i = inv-pos.1 u0 in let ui : u * i ≡ 𝟙 = mul-inv_cancel₀ (ne_of_gt u0) in
+    by_real （ abs-mul a i ， ap (λ (y : ℝ). ∣ a ∣ * y) (abs_of_pos i0) ， (let v : 𝟘 ≤ b * u - ∣ a ∣ = by_real h (reify reals) tt in v) ✕ le_of_lt i0 ， ap (λ (y : ℝ). b * y) ui ） (reify reals) tt
+
+mod _ (c : ℝ) (c1 : ∣ c ∣ ≤ 𝟙) where
+  abbrev pub p : ℝ
+  p = ev PP c / U
+
+  abbrev pub δ : ℝ
+  δ = ev DD c / U
+
+  abbrev pub q : ℝ
+  q = ev QQ c / U
+
+  abbrev pub ω : ℝ
+  ω = (𝟙 - c * c) * (p * p)
+
+  -- K with the Taylor polynomials
+  abbrev pub Kt : ℝ
+  Kt = Cos₈ ω - (𝟙 - c) * p * Sin₈ ω
+
+  back : (a : ℝ) → a ≡ a / U * U
+  back a = sym (div-mul_cancel₀ a (ne_of_gt U0))
+
+  pub p_small : ∣ p ∣ ≤ # 337 / # 100000
+  p_small = over (ev PP c) (# 337 / # 100000) U U0 (le_trans (ev_size PP c c1) (le_trans (at_most _ _ small_p) (by_real tt (reify reals) tt)))
+
+  pub δ_small : ∣ δ ∣ ≤ # 6793 / # 1000000
+  δ_small = over (ev DD c) (# 6793 / # 1000000) U U0 (le_trans (ev_size DD c c1) (le_trans (at_most _ _ small_d) (by_real tt (reify reals) tt)))
+
+  pub q_small : ∣ q ∣ ≤ # 1685 / # 1000000
+  q_small = over (ev QQ c) (# 1685 / # 1000000) U U0 (le_trans (ev_size QQ c c1) (le_trans (at_most _ _ small_q) (by_real tt (reify reals) tt)))
+
+  K_units : ev KK c ≡ Mr c * Kt
+  K_units =
+      let t = 𝟙 - c * c in
+      let a : ev Cosine c ≡ # 40320 * U ^ₙ 8 * Cos₈ ω = cos_is c ∙ ap (λ (y : ℝ). let w = t * (y * y) in # 40320 * U ^ₙ 8 - # 20160 * U ^ₙ 6 * w + # 1680 * U ^ₙ 4 * (w * w) - # 56 * U ^ₙ 2 * (w * w * w) + w * w * (w * w)) (back (ev PP c)) ∙ cos_form U p t in
+      let b : ev Sine c ≡ # 40320 * U ^ₙ 7 * Sin₈ ω = sin_is c ∙ ap (λ (y : ℝ). let w = t * (y * y) in # 40320 * U ^ₙ 7 - # 6720 * U ^ₙ 5 * w + # 336 * U ^ₙ 3 * (w * w) - # 8 * U ^ₙ 1 * (w * w * w)) (back (ev PP c)) ∙ sin_form U p t in
+      K_is c ∙ ap₂ (λ (y z : ℝ). y - (𝟙 - c) * z) a (ap₂ (λ (y z : ℝ). y * z) (back (ev PP c)) b) ∙ k_form U p (𝟙 - c) (Cos₈ ω) (Sin₈ ω) ∙ ap (λ (y : ℝ). y * Kt) (sym M_is)
+
+  abbrev Bf : ℝ
+  Bf = #◌ fb
+
+  B0 : 𝟘 < Bf
+  B0 = by_real tt (reify reals) tt
+
+  abbrev Me : ℝ
+  Me = #◌ MM
+
+  Me0 : 𝟘 < Me
+  Me0 = subst (λ (y : ℝ). 𝟘 < y) (sym M_is) (by_real tt (reify reals) tt)
+
+  -- the first residual, (1 - e²)(1 + D' - K) - e² K³ (1 + c) / 2
+  abbrev pub res₁ : ℝ
+  res₁ = ε₁ * (𝟙 + δ - Kt) - ε₂ * ((𝟙 + c) / # 2) * (Kt * Kt * Kt)
+
+  RR_is : ev RR c ≡ # 2 * (Bf * Bf) * (Me * Me * Me) * res₁
+  RR_is =
+      let d : # 40320 * U ^ₙ 7 * ev DD c ≡ Me * δ = ap (λ (y : ℝ). # 40320 * U ^ₙ 7 * y) (back (ev DD c)) ∙ (let u = U in (let e : # 40320 * u ^ₙ 7 * (δ * u) ≡ # 40320 * u ^ₙ 8 * δ = by_real tt (reify reals) tt in e)) ∙ ap (λ (y : ℝ). y * δ) (sym M_is) in
+      R_is c ∙ ap₂ (λ (y z : ℝ). # 2 * #◌ gg * (Me * Me) * (Me + y - z) - #◌ ee * ((𝟙 + c) * (z * z * z))) d K_units ∙ r_form (#◌ gg) (#◌ ee) Bf Me δ Kt c (ne_of_gt B0)
+
+  -- the second one, Y² (1 - e² + e² K² (1 + c) / 2) - K² with Y = (m / a)(1 + 2 q₁ cos 2θ + …)
+  abbrev pub Y : ℝ
+  Y = #◌ mm / U * (𝟙 + q)
+
+  abbrev pub res₂ : ℝ
+  res₂ = Y * Y * (ε₁ + ε₂ * ((𝟙 + c) / # 2) * (Kt * Kt)) - Kt * Kt
+
+  TT_is : ev TT c ≡ # 2 * (Bf * Bf) * (Me * Me) * U ^ₙ 4 * res₂
+  TT_is =
+      let d : U + ev QQ c ≡ U + U * q = ap (λ (y : ℝ). U + y) (back (ev QQ c) ∙ mul_comm q U) in
+      T_is c ∙ ap₂ (λ (y z : ℝ). #◌ mm * #◌ mm * (y * y * (# 2 * #◌ gg * (Me * Me) + #◌ ee * ((𝟙 + c) * (z * z)))) - # 2 * (Bf * Bf) * U ^ₙ 4 * (z * z)) d K_units
+        ∙ t_form (#◌ gg) (#◌ ee) Bf Me (#◌ mm) U q Kt c (ne_of_gt B0) (ne_of_gt U0)
+
+  -- from the size of a list to the size of the residual
+  shrink : (a r Z n t : ℝ) → 𝟘 < Z → 𝟘 < t → a ≡ Z * r → ∣ a ∣ * t ≤ n * Z → ∣ r ∣ * t ≤ n
+  shrink a r Z n t Z0 t0 e h =
+      let u : Z * (∣ r ∣ * t) ≤ Z * n = by_real （ h ， ap ∣◌∣ e ， abs-mul Z r ， ap (λ (y : ℝ). y * ∣ r ∣) (abs_of_pos Z0) ， ap (λ (y : ℝ). y * t) (ap ∣◌∣ e ∙ abs-mul Z r ∙ ap (λ (y : ℝ). y * ∣ r ∣) (abs_of_pos Z0)) ） (reify reals) tt in
+      le_of_mul-le-mul_left u Z0
+
+  pub second_residual : ∣ res₂ ∣ * # 1000000000000000000000000 ≤ # 8
+  second_residual =
+      let Z = # 2 * (Bf * Bf) * (Me * Me) * U ^ₙ 4 in
+      let Z0 : 𝟘 < Z = mul-pos (mul-pos (by_real tt (reify reals) tt) (mul-pos Me0 Me0)) (by_real tt (reify reals) tt) in
+      let n = 2 Native.* (fb Native.* fb) Native.* (MM Native.* MM) Native.* S^ 4 in
+      let z : #◌ {R = ℝ} n ≡ Z =
+            nat_mul (2 Native.* (fb Native.* fb) Native.* (MM Native.* MM)) (S^ 4) ∙ ap₂ (λ (y w : ℝ). y * w) (nat_mul (2 Native.* (fb Native.* fb)) (MM Native.* MM) ∙ ap₂ (λ (y w : ℝ). y * w) (nat_mul 2 (fb Native.* fb) ∙ ap (λ (y : ℝ). # 2 * y) (nat_mul fb fb)) (nat_mul MM MM)) (nat_pow unit₃₀ 4) in
+      let h : #◌ (size TT) * # 1000000000000000000000000 ≤ # 8 * Z =
+            le_trans (le_of_eq (sym (nat_mul (size TT) (10 Native.^ 24)))) (le_trans (at_most _ _ small_t) (le_of_eq (nat_mul 8 n ∙ ap (λ (y : ℝ). # 8 * y) z))) in
+      shrink (ev TT c) res₂ Z (# 8) (# 1000000000000000000000000) Z0 (by_real tt (reify reals) tt) TT_is
+        (by_real （ h ， ev_size TT c c1 ） (reify reals) tt)
+
+  pub first_residual : ∣ res₁ ∣ * # 100000000000000000000000 ≤ # 7 * (𝟙 + c)
+  first_residual =
+      let Z = # 2 * (Bf * Bf) * (Me * Me * Me) in
+      let Z0 : 𝟘 < Z = mul-pos (by_real tt (reify reals) tt) (mul-pos (mul-pos Me0 Me0) Me0) in
+      let n = 2 Native.* (fb Native.* fb) Native.* (MM Native.* MM Native.* MM) in
+      let z : #◌ {R = ℝ} n ≡ Z =
+            nat_mul (2 Native.* (fb Native.* fb)) (MM Native.* MM Native.* MM) ∙ ap₂ (λ (y w : ℝ). y * w) (nat_mul 2 (fb Native.* fb) ∙ ap (λ (y : ℝ). # 2 * y) (nat_mul fb fb)) (nat_mul (MM Native.* MM) MM ∙ ap (λ (y : ℝ). y * Me) (nat_mul MM MM)) in
+      let h : #◌ (size R₁) * # 100000000000000000000000 ≤ # 7 * Z =
+            le_trans (le_of_eq (sym (nat_mul (size R₁) (10 Native.^ 23)))) (le_trans (at_most _ _ small_r) (le_of_eq (nat_mul 7 n ∙ ap (λ (y : ℝ). # 7 * y) z))) in
+      let o0 : 𝟘 ≤ 𝟙 + c = by_real c1 (reify reals) tt in
+      let r = ev R₁ c in
+      -- the list is divisible by 1 + c
+      let e : ev RR c ≡ (𝟙 + c) * r =
+            let g = ev_size (plus RR (minus (times one_plus R₁))) c c1 in
+            let g' : ∣ ev (plus RR (minus (times one_plus R₁))) c ∣ ≤ 𝟘 = le_trans g (le_of_eq (ap (λ (j : ℕ). #◌ {R = ℝ} j) divides ∙ by_real tt (reify reals) tt)) in
+            let k : ev (plus RR (minus (times one_plus R₁))) c ≡ ev RR c - (𝟙 + c) * r = ev_plus RR (minus (times one_plus R₁)) c ∙ ap (λ (y : ℝ). ev RR c + y) (ev_minus (times one_plus R₁) c ∙ ap (λ (y : ℝ). - y) (ev_times one_plus R₁ c ∙ ap (λ (y : ℝ). y * r) (one_is c))) ∙ minus₂ (ev RR c) ((𝟙 + c) * r) in
+            by_real （ g' ， k ） (reify reals) tt in
+      let b : ∣ r ∣ * # 100000000000000000000000 ≤ # 7 * Z = le_trans (mul-le-mul_of_nonneg_right (ev_size R₁ c c1) (by_real tt (reify reals) tt)) h in
+      let a : ∣ ev RR c ∣ * # 100000000000000000000000 ≤ # 7 * (𝟙 + c) * Z =
+            by_real （ ap ∣◌∣ e ， abs-mul (𝟙 + c) r ， ap (λ (y : ℝ). y * ∣ r ∣) (abs_of_nonneg o0) ， o0 ✕ (let v : 𝟘 ≤ # 7 * Z - ∣ r ∣ * # 100000000000000000000000 = by_real b (reify reals) tt in v) ） (reify reals) tt in
+      shrink (ev RR c) res₁ Z (# 7 * (𝟙 + c)) (# 100000000000000000000000) Z0 (by_real tt (reify reals) tt) RR_is a

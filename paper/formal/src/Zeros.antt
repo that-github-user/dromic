@@ -1,0 +1,79 @@
+-- There are only countably many zeros of dξ on the curve.
+from crossings.Endholes use ww_flat
+from crossings.Fourpoints use two_roots
+from crossings.Geom use Pt
+from crossings.Infinity use by_bool
+from crossings.Isolated use Zero
+from crossings.Model use Shape, bb, k_ne, one_ne, qq, ww, ρ_ne
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero
+from mathlib.Algebra.GroupWithZero.Defs use mul-eq-zero
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Countable.Defs use Countable
+from mathlib.Core.Data.Function use Injective
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Prelude.Base use -◌, Bool, Subtype, ap, ap₂, by_em, obtain, obtain₂, or_elim, refl, sym, unbox, ∃, ∃₂, ◌*◌, ◌+◌, ◌-◌, ◌⁻¹, ◌∙◌, ◌∨₁◌, ◌≡◌, ⟪◌⟫, 𝟘, 𝟙
+from mathlib.SolverAdapter.Calls use by_default, by_ring, field_simp, found, in_field, terms, ◌⨾◌
+mod Classical where
+  pub from mathlib.Basic.Logic.Basic.Classical use axiom_of_choice
+mod Injective where
+  pub from mathlib.Basic.Countable.Defs.Injective use countable
+  pub from mathlib.Core.Data.Function.Injective use fold
+mod Subtype where
+  pub from mathlib.Core.Core.Subtype use ext
+
+-- body
+mod _ (M : Shape) where
+  abbrev pub ZeroPoint : Type 0
+  ZeroPoint = Subtype λ (p : Pt). ⟪ (Zero M p) ⟫
+
+  pub zero_of : (i : ZeroPoint) → Zero M i.0
+  zero_of i = unbox i.1
+
+  ww_square : (c c₁ : ℂ) → ww M c ≡ 𝟘 → ww M c₁ ≡ 𝟘 → c * c ≡ c₁ * c₁
+  ww_square c c₁ h h₁ =
+      let nE : ↑ℂ M.E ≢ 𝟘 = λ e. one_ne M (sym (ww_flat M e c) ∙ h) in
+      let n : ↑ℂ M.E * (↑ℂ M.k * ↑ℂ M.k) ≢ 𝟘 = mul-ne-zero nE (mul-ne-zero (k_ne M) (k_ne M)) in
+      let e = ↑ℂ M.E * (↑ℂ M.k * ↑ℂ M.k) in let ne : e ≢ 𝟘 = n in
+      (let a = ↑ℂ M.E in let s = ↑ℂ M.s in let k = ↑ℂ M.k in let q : c * c ≡ c * c = refl in q)
+      ∙ (let q : c * c ≡ e * (c * c) * e ⁻¹ = field_simp (in_field ℂ ⨾ ne) (reify terms) found tt in q)
+      ∙ ap (λ (z : ℂ). z * e ⁻¹)
+          ((let a = ↑ℂ M.E in let s = ↑ℂ M.s in let k = ↑ℂ M.k in let q : a * (k * k) * (c * c) ≡ 𝟙 - a * (s * s) - (𝟙 - a * (s * s + k * k * (c * c))) = by_ring (reify terms) tt in q)
+            ∙ ap (λ (z : ℂ). 𝟙 - ↑ℂ M.E * (↑ℂ M.s * ↑ℂ M.s) - z) (h ∙ sym h₁)
+            ∙ (let a = ↑ℂ M.E in let s = ↑ℂ M.s in let k = ↑ℂ M.k in let q : 𝟙 - a * (s * s) - (𝟙 - a * (s * s + k * k * (c₁ * c₁))) ≡ a * (k * k) * (c₁ * c₁) = by_ring (reify terms) tt in q))
+      ∙ (let q : e * (c₁ * c₁) * e ⁻¹ ≡ c₁ * c₁ = field_simp (in_field ℂ ⨾ ne) (reify terms) found tt in q)
+
+  bb_root : (c : ℂ) → bb M c ≡ 𝟘 → c ≡ (↑ℂ M.ρ) ⁻¹
+  bb_root c h =
+      let r = ↑ℂ M.ρ in let nr : r ≢ 𝟘 = ρ_ne M in
+      (let q : c ≡ (𝟙 - (𝟙 - r * c)) * r ⁻¹ = field_simp (in_field ℂ ⨾ nr) (reify terms) found tt in q) ∙ ap (λ (z : ℂ). (𝟙 - z) * r ⁻¹) h ∙ (let i = r ⁻¹ in let q : (𝟙 - 𝟘) * i ≡ i = by_ring (reify terms) tt in q)
+
+  candidates : ∃ λ (C : Bool → Bool → ℂ). (c : ℂ) → ww M c * bb M c ≡ 𝟘 → ∃₂ λ (a b : Bool). c ≡ C a b
+  candidates =
+      by_em (∃ λ (c₁ : ℂ). ww M c₁ ≡ 𝟘)
+        (λ y. obtain y λ c₁ h₁. ∣ ((λ a b. by_bool {C = λ _. ℂ} ((↑ℂ M.ρ) ⁻¹) (by_bool {C = λ _. ℂ} c₁ (- c₁) b) a), λ c h.
+            or_elim (mul-eq-zero.0 h)
+              (λ w. or_elim (two_roots c c₁ (ww_square c c₁ w h₁)) (λ e. ∣ (Bool.false, ∣ (Bool.true, e) ∣₁) ∣₁) (λ e. ∣ (Bool.false, ∣ (Bool.false, e) ∣₁) ∣₁))
+              (λ b. ∣ (Bool.true, ∣ (Bool.true, bb_root c b) ∣₁) ∣₁)) ∣₁)
+        (λ n. ∣ ((λ a b. (↑ℂ M.ρ) ⁻¹), λ c h.
+            or_elim (mul-eq-zero.0 h) (λ w. absurd (n ∣ (c, w) ∣₁)) (λ b. ∣ (Bool.true, ∣ (Bool.true, bb_root c b) ∣₁) ∣₁)) ∣₁)
+
+  roots : ∃ λ (r : ℂ → ℂ). (c v : ℂ) → v * v ≡ qq M c → v ≡ r c ∨₁ v ≡ - r c
+  roots = Classical.axiom_of_choice {r = λ (c r : ℂ). (v : ℂ) → v * v ≡ qq M c → v ≡ r ∨₁ v ≡ - r} λ c.
+      by_em (∃ λ (v : ℂ). v * v ≡ qq M c)
+        (λ y. obtain y λ v h. ∣ (v, λ v' h'. two_roots v' v (h' ∙ sym h)) ∣₁)
+        (λ n. ∣ (𝟘, λ v h. absurd (n ∣ (v, h) ∣₁)) ∣₁)
+
+  pub zeros_countable : Countable ZeroPoint
+  zeros_countable =
+      obtain candidates λ C hC. obtain roots λ r hr.
+        let g : (Bool × Bool) × Bool → Pt = λ t. (C t.0.0 t.0.1, by_bool {C = λ _. ℂ} (r (C t.0.0 t.0.1)) (- r (C t.0.0 t.0.1)) t.1) in
+        let all : (i : ZeroPoint) → ∃ λ (t : (Bool × Bool) × Bool). i.0 ≡ g t = λ i.
+              let z = zero_of i in
+              obtain₂ (hC i.0.0 z.1) λ a b e.
+                or_elim (hr i.0.0 i.0.1 z.0)
+                  (λ f. ∣ (((a, b), Bool.true), ap₂ (λ (x y : ℂ). (x, y)) e (f ∙ ap r e)) ∣₁)
+                  (λ f. ∣ (((a, b), Bool.false), ap₂ (λ (x y : ℂ). (x, y)) e (f ∙ ap (λ (x : ℂ). - r x) e)) ∣₁) in
+        obtain (Classical.axiom_of_choice {r = λ (i : ZeroPoint) (t : (Bool × Bool) × Bool). i.0 ≡ g t} all) λ t ht.
+          Injective.countable {f = t} (Injective.fold λ i j e. Subtype.ext (ht i ∙ ap g e ∙ sym (ht j)))

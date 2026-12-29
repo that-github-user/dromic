@@ -1,0 +1,72 @@
+% Written by paper/generate_tables.py from the archived results. Do not edit.
+\begin{table}[htbp]
+\centering
+\caption{Complete summary of arc-length, path, and position errors in nanometers over $\resKarneyEach$ random problems per category, together with per-problem timings as in Table~\ref{tab:comparison}.}
+\label{tab:comparison-full}
+\scriptsize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}llrrrrrrrrr@{}}
+\toprule
+ & & \multicolumn{3}{c}{Our solver} & \multicolumn{3}{c}{GeographicLib} & \multicolumn{3}{c}{Time (ns)} \\
+\cmidrule(lr){3-5}\cmidrule(lr){6-8}\cmidrule(l){9-11}
+Points & Metric & median & $99\%$ & largest & median & $99\%$ & largest & batch & single & library \\
+\midrule
+\multicolumn{11}{@{}l}{\emph{Geodesic between two points}} \\
+anywhere & length & 0.43 & 1.8 & 3.0 & 0.81 & 4.0 & 6.9 & 24 & 154 & 1{,}012 \\
+ & path & 0.71 & 2.1 & 3.2 & 1.1 & 4.2 & 17 &  &  &  \\
+$1{,}000$~km apart & length & 0.090 & 0.33 & 0.49 & 0.26 & 1.3 & 2.2 & 23 & 137 & 791 \\
+ & path & 0.14 & 0.36 & 0.51 & 0.38 & 1.5 & 2.3 &  &  &  \\
+$100$~km apart & length & 0.010 & 0.038 & 0.062 & 0.23 & 1.3 & 2.4 & 22 & 136 & 614 \\
+ & path & 0.015 & 0.040 & 0.063 & 0.35 & 1.5 & 2.5 &  &  &  \\
+$10$~km apart & length & $8.5\times 10^{-4}$ & 0.0032 & 0.0046 & 0.21 & 1.3 & 2.1 & 23 & 137 & 592 \\
+ & path & 0.0013 & 0.0036 & 0.0050 & 0.33 & 1.5 & 2.1 &  &  &  \\
+$100$~m apart & length & $1.0\times 10^{-5}$ & $3.7\times 10^{-5}$ & $6.4\times 10^{-5}$ & 0.23 & 1.4 & 2.5 & 23 & 137 & 450 \\
+ & path & $1.5\times 10^{-5}$ & $4.0\times 10^{-5}$ & $6.6\times 10^{-5}$ & 0.34 & 1.5 & 2.6 &  &  &  \\
+$1$~m apart & length & $9.1\times 10^{-8}$ & $3.4\times 10^{-7}$ & $5.9\times 10^{-7}$ & 0.24 & 1.5 & 2.4 & 23 & 138 & 451 \\
+ & path & $1.4\times 10^{-7}$ & $3.8\times 10^{-7}$ & $6.1\times 10^{-7}$ & 0.35 & 1.6 & 2.4 &  &  &  \\
+nearly antipodal & length & 0.95 & 1.9 & 2.0 & 1.6 & 5.7 & 8.3 & 89 & 296 & 1{,}033 \\
+ & path & 1.1 & 2.0 & 3.3 & 5.2 & 121 & 542 &  &  &  \\
+one end near a pole & length & 0.43 & 1.8 & 2.7 & 0.71 & 3.9 & 5.9 & 22 & 153 & 640 \\
+ & path & 0.66 & 1.9 & 2.7 & 0.96 & 3.9 & 6.0 &  &  &  \\
+ends near opposite poles & length & 0.95 & 1.9 & 1.9 & 1.4 & 5.0 & 7.7 & 24 & 147 & 589 \\
+ & path & 1.0 & 1.9 & 3.0 & 1.5 & 5.1 & 12 &  &  &  \\
+nearly meridional & length & 0.42 & 1.9 & 3.0 & 0.72 & 4.5 & 6.9 & 31 & 164 & 672 \\
+ & path & 0.62 & 2.0 & 3.0 & 0.93 & 4.6 & 38 &  &  &  \\
+nearly equatorial & length & 0.43 & 2.0 & 2.8 & 0.70 & 4.5 & 7.0 & 30 & 164 & 889 \\
+ & path & 0.60 & 2.0 & 2.8 & 0.79 & 4.5 & 7.0 &  &  &  \\
+between vertices & length & 0.94 & 1.9 & 1.9 & 1.6 & 5.3 & 6.6 & 89 & 296 & 435 \\
+ & path & 1.9 & $2.5\times 10^{7}$ & $1.4\times 10^{8}$ & 5.6 & $2.9\times 10^{7}$ & $1.8\times 10^{8}$ &  &  &  \\
+ending close to vertices & length & 0.93 & 1.9 & 1.9 & 1.6 & 5.7 & 7.9 & 90 & 298 & 899 \\
+ & path & 2.3 & 403 & $1.1\times 10^{3}$ & 872 & $7.6\times 10^{6}$ & $6.2\times 10^{7}$ &  &  &  \\
+\midrule
+\multicolumn{11}{@{}l}{\emph{Direct problem of geodesics}} \\
+anywhere & position & 0.61 & 1.9 & 3.4 & 1.1 & 5.2 & 8.3 & 26 & 194 & 411 \\
+$1{,}000$~km & position & 0.46 & 1.5 & 2.1 & 0.56 & 1.7 & 3.0 & 26 & 187 & 379 \\
+$10$~km & position & 0.45 & 1.5 & 2.0 & 0.51 & 1.7 & 2.6 & 25 & 186 & 368 \\
+$100$~m & position & 0.45 & 1.5 & 1.8 & 0.53 & 1.7 & 2.3 & 26 & 187 & 371 \\
+\midrule
+\multicolumn{11}{@{}l}{\emph{Closest crossing of two geodesics}} \\
+anywhere & length & 0.87 & 4.3 & 25 & 1.6 & 9.3 & 235 & 49 & 239 & 4{,}798 \\
+ & position & 0.85 & 4.6 & 24 & 1.3 & 8.5 & 234 &  &  &  \\
+within $1{,}000$~km & length & 0.21 & 1.8 & 21 & 1.1 & 17 & 229 & 46 & 224 & 4{,}135 \\
+ & position & 0.52 & 2.0 & 21 & 1.0 & 17 & 229 &  &  &  \\
+within $10$~km & length & 0.0023 & 0.11 & 65 & 1.0 & 34 & $2.9\times 10^{3}$ & 44 & 223 & 3{,}075 \\
+ & position & 0.45 & 1.5 & 65 & 0.95 & 34 & $2.9\times 10^{3}$ &  &  &  \\
+within $100$~m & length & $5.7\times 10^{-4}$ & 0.0027 & 450 & 0.75 & 49 & $2.9\times 10^{4}$ & 45 & 222 & 2{,}562 \\
+ & position & 0.44 & 1.5 & 450 & 0.86 & 49 & $2.9\times 10^{4}$ &  &  &  \\
+\midrule
+\multicolumn{11}{@{}l}{\emph{Loxodrome between two points}} \\
+anywhere & length & 0.88 & 5.7 & 10 & 1.1 & 6.4 & 13 & 25 & 161 & 408 \\
+$1{,}000$~km apart & length & 0.095 & 0.39 & 0.70 & 0.22 & 1.2 & 2.3 & 23 & 138 & 364 \\
+$10$~km apart & length & $9.4\times 10^{-4}$ & 0.0039 & 0.0063 & 0.12 & 1.2 & 2.1 & 18 & 134 & 354 \\
+$100$~m apart & length & $9.6\times 10^{-6}$ & $4.1\times 10^{-5}$ & $6.7\times 10^{-5}$ & 0.12 & 1.1 & 1.9 & 18 & 135 & 354 \\
+almost along a parallel & length & 0.40 & 3.2 & 6.0 & 0.46 & 3.7 & 8.6 & 19 & 119 & 339 \\
+\midrule
+\multicolumn{11}{@{}l}{\emph{Direct problem of loxodromes}} \\
+anywhere & position & 0.80 & 4.4 & 8.2 & 0.89 & 5.5 & 16 & 26 & 219 & 569 \\
+$1{,}000$~km & position & 0.49 & 1.6 & 2.5 & 0.55 & 1.8 & 2.5 & 25 & 158 & 547 \\
+$10$~km & position & 0.47 & 1.5 & 2.4 & 0.55 & 1.8 & 2.6 & 21 & 151 & 534 \\
+$100$~m & position & 0.47 & 1.5 & 2.0 & 0.55 & 1.8 & 2.9 & 23 & 150 & 533 \\
+\bottomrule
+\end{tabular}
+\end{table}

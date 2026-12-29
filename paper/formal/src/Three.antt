@@ -1,0 +1,129 @@
+-- At most three crossings (Theorem 2 of the paper, on one sheet).
+
+from crossings.Cosine use full_turn, same_cosine
+from crossings.Curves use cos_sq, cos_sq_pos, has_deriv_residual, residual, speed, speed_pos
+from mathlib.Algebra.Arithmetic.Int use ℤ↑
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Defs use mul-eq-zero, mul_left_cancel₀
+from mathlib.Analysis.Calculus.LocalExtr.Rolle use exists_HasDerivAt-eq-zero
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ, 𝟘ℝ, 𝟙ℝ
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Data.Finset.Card use ♯◌
+from mathlib.Data.Finset.Defs use Finset
+from mathlib.Order.Defs.PartialOrder use ne_of_gt
+from mathlib.Prelude.Base use
+    #', suppose_not, ◌∈◌, ⟦◌⟧, Fin, obtain, or_elim, sym, ℤ, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌, ◌∙◌, ◌≡◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal use by_real, reals, square, （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, ◌✕◌
+from mathlib.SolverAdapter.Calls use by_default
+from mathlib.SolverAdapter.Steps.Omega use all_arith
+mod Finset where
+  pub from mathlib.Data.Finset.Sort.Finset use order_emb_of_card_le, order_emb_of_card_le-mem
+mod OrderEmbedding where
+  pub from mathlib.Order.Hom.Basic.OrderEmbedding use strict_mono
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use continuous_on
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin, sin-sq-add-cos-sq
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use pi-pos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Complex.Real use cos-eq-cos_iff
+mod StrictMono where
+  pub from mathlib.Order.Monotone.Defs.StrictMono use «unfold»
+mod Set where
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Ioo
+
+mod _ {e2 α₀ αr lon₀ iso₀ : ℝ} {k : ℤ} (he : e2 < 𝟙) (hs : Real.sin α₀ ≢ 𝟘) (hc : Real.cos α₀ ≢ 𝟘) where
+  -- Rolle: between two crossings of one sheet lies a critical point.
+  pub critical : (x y : ℝ)
+      → x < y
+      → residual e2 α₀ αr lon₀ iso₀ k x ≡ 𝟘
+      → residual e2 α₀ αr lon₀ iso₀ k y ≡ 𝟘
+      → ∃ λ (c : ℝ). x < c × c < y
+        × Real.sin α₀ * Real.cos αr ≡ Real.cos α₀ * Real.sin αr * Real.cos c
+  critical x y hxy hx hy =
+      obtain
+        (exists_HasDerivAt-eq-zero hxy
+          (HasDerivAt.continuous_on λ t _. has_deriv_residual he hs αr lon₀ iso₀ k t)
+          (hx ∙ sym hy) λ t _. has_deriv_residual he hs αr lon₀ iso₀ k t)
+        λ c h.
+          let i = Set.mem-Ioo.0 h.0 in
+          let quotient : 𝟘ℝ < speed e2 α₀ c / cos_sq α₀ c =
+                by_real （ speed_pos he hs c ， cos_sq_pos he hs c ） (reify reals) tt in
+          or_elim (mul-eq-zero.0 h.1)
+            (λ z. absurd (ne_of_gt quotient z))
+            λ z. ∣ (c, (i.0, i.1, by_real z (reify reals) tt)) ∣₁
+
+  -- All critical points have the same cosine.
+  pub same : (c d : ℝ)
+      → Real.sin α₀ * Real.cos αr ≡ Real.cos α₀ * Real.sin αr * Real.cos c
+      → Real.sin α₀ * Real.cos αr ≡ Real.cos α₀ * Real.sin αr * Real.cos d
+      → Real.cos c ≡ Real.cos d
+  same c d p q =
+      let b : Real.cos α₀ * Real.sin αr ≢ 𝟘 = λ z.
+        or_elim (mul-eq-zero.0 z) hc λ zr.
+          let zc : Real.cos αr ≡ 𝟘 =
+                or_elim (mul-eq-zero.0 (by_real （ p ， zr ） (reify reals) tt)) (λ h. absurd (hs h)) λ h. h in
+          by_real （ zr ， zc ， Real.sin-sq-add-cos-sq αr ） (reify reals) tt in
+      mul_left_cancel₀ b (sym p ∙ q)
+
+  -- Four crossings of one sheet span more than a full revolution of the geodesic.
+  pub four_crossings : (x₀ x₁ x₂ x₃ : ℝ)
+      → x₀ < x₁
+      → x₁ < x₂
+      → x₂ < x₃
+      → residual e2 α₀ αr lon₀ iso₀ k x₀ ≡ 𝟘
+      → residual e2 α₀ αr lon₀ iso₀ k x₁ ≡ 𝟘
+      → residual e2 α₀ αr lon₀ iso₀ k x₂ ≡ 𝟘
+      → residual e2 α₀ αr lon₀ iso₀ k x₃ ≡ 𝟘
+      → # 2 * π < x₃ - x₀
+  four_crossings x₀ x₁ x₂ x₃ h₀ h₁ h₂ f₀ f₁ f₂ f₃ =
+      obtain (critical x₀ x₁ h₀ f₀ f₁) λ c hc₁.
+      obtain (critical x₁ x₂ h₁ f₁ f₂) λ d hd.
+      obtain (critical x₂ x₃ h₂ f₂ f₃) λ e he'.
+      let far = same_cosine c d e
+            (by_real （ hc₁.1 ， hd.0 ） (reify reals) tt)
+            (by_real （ hd.1 ， he'.0 ） (reify reals) tt)
+            (same c d hc₁.2 hd.2) (same c e hc₁.2 he'.2) in
+      by_real （ far ， hc₁.0 ， he'.1 ） (reify reals) tt
+
+  -- An arc of the geodesic without a node in its interior meets a sheet at most twice.
+  -- It lies between two nodes, the multiples m π and (m + 1) π.
+  pub no_third : (x₀ x₁ x₂ : ℝ) (m : ℤ)
+      → x₀ < x₁
+      → x₁ < x₂
+      → ℤ↑ m * π ≤ x₀
+      → x₂ ≤ (ℤ↑ m + 𝟙) * π
+      → residual e2 α₀ αr lon₀ iso₀ k x₀ ≡ 𝟘
+      → residual e2 α₀ αr lon₀ iso₀ k x₁ ≡ 𝟘
+      → residual e2 α₀ αr lon₀ iso₀ k x₂ ≡ 𝟘
+      → ⊥
+  no_third x₀ x₁ x₂ m h₀ h₁ low high f₀ f₁ f₂ =
+      obtain (critical x₀ x₁ h₀ f₀ f₁) λ c hc₁.
+      obtain (critical x₁ x₂ h₁ f₁ f₂) λ d hd.
+      let cd : c < d = by_real （ hc₁.1 ， hd.0 ） (reify reals) tt in
+      obtain (Real.cos-eq-cos_iff.0 (same c d hc₁.2 hd.2)) λ n hn.
+      or_elim hn
+        (λ e. let t = full_turn n (by_real （ e ， cd ） (reify reals) tt) in
+          by_real （ （ e ， t ， low ） ， （ high ， hc₁.0 ， hd.1 ） ， Real.pi-pos ） (reify reals) tt)
+        λ e. let t = full_turn (n - m)
+                  (by_real （ e ， low ， （ hc₁.0 ， cd ） ） (reify reals) tt) in
+          by_real （ （ e ， t ） ， high ， （ hd.1 ， cd ） ） (reify reals) tt
+
+  -- A geodesic arc of at most one full revolution meets a sheet in at most three points.
+  -- (A shortest geodesic has an arc of at most half a revolution.)
+  pub at_most_three : (a b : ℝ) (s : Finset ℝ)
+      → b - a ≤ # 2 * π
+      → ((σ : ℝ) → σ ∈ s → a ≤ σ × σ ≤ b × residual e2 α₀ αr lon₀ iso₀ k σ ≡ 𝟘)
+      → ♯ s ≤ 3
+  at_most_three a b s len all =
+      suppose_not λ n.
+        let four : 4 ≤ ♯ s = omega (all_arith, n) in
+        let x = Finset.order_emb_of_card_le s four in
+        let up = StrictMono.unfold (OrderEmbedding.strict_mono x) in
+        let on : (i : Fin 4) → a ≤ ⟦ x ⟧ i × ⟦ x ⟧ i ≤ b × residual e2 α₀ αr lon₀ iso₀ k (⟦ x ⟧ i) ≡ 𝟘 =
+              λ i. all _ (Finset.order_emb_of_card_le-mem s four i) in
+        let long = four_crossings (⟦ x ⟧ 𝟘) (⟦ x ⟧ 𝟙) (⟦ x ⟧ (#' 2)) (⟦ x ⟧ (#' 3))
+              (up _ _ (omega all_arith)) (up _ _ (omega all_arith)) (up _ _ (omega all_arith))
+              (on 𝟘).2 (on 𝟙).2 (on (#' 2)).2 (on (#' 3)).2 in
+        by_real （ len ， long ， （ (on 𝟘).0 ， (on (#' 3)).1 ） ） (reify reals) tt

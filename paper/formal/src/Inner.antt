@@ -1,0 +1,67 @@
+-- Points of the surface that keep a distance from the poles, the zeros, and ∞ form a compact set. Local bounds for one and for two such points.
+from crossings.Compactness use compact_bound, square_root
+from crossings.Filled use over
+from crossings.Geom use Pt
+unfoldable from crossings.Geom use Close
+from crossings.Invert use near_deriv
+from crossings.Model use Shape, bb, bb_deriv, dd, dd_deriv, qq, ww, ww_deriv
+from crossings.Solutions use into
+unfoldable from crossings.Solutions use Surface
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Basic.Complex.Basic use ℂ
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Prelude.Base use -◌, Mere, ap, by_em, max, obtain, obtain₂, refl, ∃, ∃₂, ◌*◌, ◌-◌, ◌<◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, terms
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use mul
+mod Real where
+  pub from mathlib.Analysis.Complex.Exponential.Real use exp, exp-le-exp, exp-pos
+  pub from mathlib.Analysis.SpecialFunctions.Log.Basic.Real use exp-log, log
+
+-- body
+mod _ (M : Shape) (δ η L : ℝ) (δ0 : 𝟘 < δ) (η0 : 𝟘 < η) where
+  abbrev pub Inside : ℂ → Type 0
+  Inside c = δ ≤ ‖ dd M c ‖ × η ≤ ‖ ww M c * bb M c ‖ × ‖ c ‖ ≤ L
+
+  pub inner_bound : (Q : ℝ → Pt → Type 0) ⦃mQ : (K : ℝ) (p : Pt) → Mere (Q K p)⦄ → ((K K' : ℝ) (p : Pt) → K ≤ K' → Q K p → Q K' p)
+      → ((y : Pt) → y ∈ Surface M → ∃₂ λ (K δ : ℝ). 𝟘 < δ × ((z : Pt) → z ∈ Surface M → Close δ y z → Q K z))
+      → ∃ λ (K : ℝ). (y : Pt) → y ∈ Surface M → Inside y.0 → Q K y
+  inner_bound Q mono hy =
+      let small : (φ φ' : ℂ → ℂ) → ((c : ℂ) → HasDerivAt φ (φ' c) c) → (c₀ : ℂ) → φ c₀ ≡ 𝟘 → (e : ℝ) → 𝟘 < e → ∃ λ (δ' : ℝ). 𝟘 < δ' × ((c : ℂ) → ‖ c - c₀ ‖ < δ' → e ≤ ‖ φ c ‖ → ⊥) = λ φ φ' d c₀ z e e0.
+            obtain (near_deriv (d c₀) e e0) λ δ' h. ∣ (δ', (h.0, λ c l g.
+              by_real （ h.1 c l ， g ， ap (λ (o : ℂ). ‖ φ c - o ‖) z ， ap (λ (o : ℂ). ‖ o ‖) (let a = φ c in let q : a - 𝟘 ≡ a = by_ring (reify terms) tt in q) ） (reify reals) tt)) ∣₁ in
+      obtain (compact_bound L (λ K c. (z : Pt) → z ∈ Surface M → z.0 ≡ c → Inside c → Q K z) (λ K K' c l h z m e i. mono K K' z l (h z m e i))
+          (λ c₀ _. by_em (dd M c₀ ≡ 𝟘)
+            (λ d. obtain (small (dd M) _ (dd_deriv M) c₀ d δ δ0) λ δ' h. ∣ (𝟘, ∣ (δ', (h.0, λ c l z m e i. absurd (h.1 c l i.0))) ∣₁) ∣₁)
+            (λ nd. by_em (ww M c₀ * bb M c₀ ≡ 𝟘)
+              (λ w. obtain (small (λ c. ww M c * bb M c) _ (λ c. HasDerivAt.mul (ww_deriv M c) (bb_deriv M c)) c₀ w η η0) λ δ' h. ∣ (𝟘, ∣ (δ', (h.0, λ c l z m e i. absurd (h.1 c l i.1))) ∣₁) ∣₁)
+              (λ nw. obtain (square_root (qq M c₀)) λ v₀ r.
+                let reg : (v : ℂ) → v * v ≡ qq M c₀ → (c₀, v) ∈ Surface M = λ v e. into M (e, (λ w. nw (ap (λ (z : ℂ). z * bb M c₀) w ∙ (let a = bb M c₀ in let q : 𝟘 * a ≡ 𝟘 = by_ring (reify terms) tt in q))),
+                      (λ b. nw (ap (λ (z : ℂ). ww M c₀ * z) b ∙ (let a = ww M c₀ in let q : a * 𝟘 ≡ 𝟘 = by_ring (reify terms) tt in q))), nd) in
+                let r' : - v₀ * - v₀ ≡ qq M c₀ = (let q : - v₀ * - v₀ ≡ v₀ * v₀ = by_ring (reify terms) tt in q) ∙ r in
+                obtain₂ (over M Q mono c₀ v₀ r (hy (c₀, v₀) (reg v₀ r)) (hy (c₀, - v₀) (reg (- v₀) r'))) λ K δ' h. ∣ (K, ∣ (δ', (h.0, λ c l z m e _. h.1 c l z m e)) ∣₁) ∣₁)))) λ K h.
+        ∣ (K, λ y m i. h y.0 i.2 y m refl i) ∣₁
+
+  pub pair_bound : (Q : ℝ → Pt → Pt → Type 0) ⦃mQ : (K : ℝ) (p p' : Pt) → Mere (Q K p p')⦄ → ((K K' : ℝ) (p p' : Pt) → K ≤ K' → Q K p p' → Q K' p p')
+      → ((y y' : Pt) → y ∈ Surface M → y' ∈ Surface M → ∃₂ λ (K δ : ℝ). 𝟘 < δ × ((z z' : Pt) → z ∈ Surface M → z' ∈ Surface M → Close δ y z → Close δ y' z' → Q K z z'))
+      → ∃ λ (K : ℝ). (y y' : Pt) → y ∈ Surface M → y' ∈ Surface M → Inside y.0 → Inside y'.0 → Q K y y'
+  unfolding Close
+  pair_bound Q mono h =
+      let less : (K K' : ℝ) → K ≤ K' → Real.exp (- K') ≤ Real.exp (- K) = λ K K' l. Real.exp-le-exp.1 (by_real l (reify reals) tt) in
+      let expl : (δ' : ℝ) → 𝟘 < δ' → Real.exp (- - Real.log δ') ≡ δ' = λ δ' d. ap Real.exp (let a = Real.log δ' in let q : - - a ≡ a = by_ring (reify terms) tt in q) ∙ Real.exp-log d in
+      let closer : (a b : ℝ) (p q : Pt) → a ≤ b → Close a p q → Close b p q = λ a b p q l c. (by_real （ c.0 ， l ） (reify reals) tt, by_real （ c.1 ， l ） (reify reals) tt) in
+      let first : (y : Pt) → y ∈ Surface M → ∃ λ (K : ℝ). (y' : Pt) → y' ∈ Surface M → Inside y'.0 → (z : Pt) → z ∈ Surface M → Close (Real.exp (- K)) y z → Q K z y' = λ y my.
+            inner_bound (λ K y'. (z : Pt) → z ∈ Surface M → Close (Real.exp (- K)) y z → Q K z y')
+              (λ K K' y' l k z m c. mono K K' z y' l (k z m (closer _ _ y z (less K K' l) c)))
+              (λ y' my'. obtain₂ (h y y' my my') λ K δ' k.
+                ∣ (max K (- Real.log δ'), ∣ (δ', (k.0, λ z' m' c' z m c. mono K _ z z' (by_real tt (reify reals) tt)
+                    (k.1 z z' m m' (closer _ _ y z (by_real （ less (- Real.log δ') (max K (- Real.log δ')) (by_real tt (reify reals) tt) ， expl δ' k.0 ） (reify reals) tt) c) c'))) ∣₁) ∣₁) in
+      obtain (inner_bound (λ K y. (y' : Pt) → y' ∈ Surface M → Inside y'.0 → Q K y y') (λ K K' y l k y' m i. mono K K' y y' l (k y' m i))
+          (λ y my. obtain (first y my) λ K k. ∣ (K, ∣ (Real.exp (- K), (Real.exp-pos (- K), λ z m c y' m' i. k y' m' i z m c)) ∣₁) ∣₁)) λ K k.
+        ∣ (K, λ y y' m m' i i'. k y m i y' m' i') ∣₁

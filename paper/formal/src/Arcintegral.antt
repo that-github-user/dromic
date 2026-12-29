@@ -1,0 +1,290 @@
+-- The derivative of ∫ (w + e² g₀ g / (1 + w)) dτ along an arc whose start, direction and length depend on a parameter t, at t₀ with g₀ = g(t₀).
+from crossings.Arcfamily use at_end, exact
+from crossings.Arcrate use circle_one, d_sine_at, inv_small, keeps, keeps₂, rec_inv, rec_small, width_inv, width_pos, width_sq, width_top
+unfoldable from crossings.Arcrate use north_at, sine_at, width
+from crossings.Arcslope use d_north, d_rec, d_sine, d_width
+from crossings.Meridian use p
+from crossings.Sizes use abs_prod
+unfoldable from crossings.Twopoints use q
+from crossings.Under use congr_open, under
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_of_nonneg, ∣◌∣
+from mathlib.Algebra.Order.Ring.Abs use abs-mul-abs_self
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use const as HasDerivAt-const
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use interval_integral-integral-add, interval_integral-integral-const-mul, ∫⟨◌⋯◌⟩
+from mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus use interval_integral-integral-eq-sub_of_HasDerivAt
+from mathlib.MeasureTheory.Integral.IntervalIntegral.IntegrationByParts use interval_integral-integral-comp-mul-deriv
+from mathlib.Order.Defs.PartialOrder use le_of_lt, le_refl, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, fun_ext, subst, sym, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌⁻¹, ◌∙◌, ◌≡◌, ◌≤◌, ⟨◌⟩, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.Topology.Defs.Basic use Continuous
+from mathlib.Topology.Defs.Filter use ContinuousAt
+mod Continuous where
+  pub from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.Continuous use interval_integrable
+  pub from mathlib.Topology.Algebra.Group.Defs.Continuous use sub
+  pub from mathlib.Topology.Algebra.GroupWithZero.Continuous use inv₀
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use add, mul
+  pub from mathlib.Topology.Continuous.Continuous use const, id, iff_ContinuousAt
+  pub from mathlib.Topology.ContinuousOn.Continuous use continuous_on
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add, sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, continuous_at, id
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, mul, mul-const
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cos-zero, sin, sin-zero
+
+-- body
+mod _ {e2 m : ℝ} (m0 : 𝟘 < m) (m1 : m ≤ 𝟙) (m2 : m ≤ 𝟙 - e2) (s h g χ s' h' g' χ' : ℝ → ℝ) (t₀ δ K : ℝ) (δ0 : 𝟘 < δ)
+    (unit : (t : ℝ) → ∣ t - t₀ ∣ < δ → s t * s t + h t * h t + g t * g t ≡ 𝟙)
+    (ds : (t : ℝ) → ∣ t - t₀ ∣ < δ → HasDerivAt s (s' t) t) (dh : (t : ℝ) → ∣ t - t₀ ∣ < δ → HasDerivAt h (h' t) t)
+    (dg : (t : ℝ) → ∣ t - t₀ ∣ < δ → HasDerivAt g (g' t) t) (dχ : (t : ℝ) → ∣ t - t₀ ∣ < δ → HasDerivAt χ (χ' t) t) where
+  abbrev x : ℝ → ℝ → ℝ
+  x t v = sine_at (s t) (h t) (χ t * v)
+
+  abbrev y : ℝ → ℝ → ℝ
+  y t v = north_at (s t) (h t) (χ t * v)
+
+  abbrev x' : ℝ → ℝ → ℝ
+  x' t v = sine_at (s' t) (h' t) (χ t * v)
+
+  abbrev w : ℝ → ℝ → ℝ
+  w t v = width e2 (x t v)
+
+  abbrev r : ℝ → ℝ → ℝ
+  r t v = (𝟙 + w t v) ⁻¹
+
+  abbrev w' : ℝ → ℝ → ℝ
+  w' t v = e2 * (x t v * (x' t v + χ' t * v * y t v)) * (w t v) ⁻¹
+
+  unfoldable F : ℝ → ℝ → ℝ
+  F t v = χ t * (w t v + e2 * (g t₀ * g t) * r t v)
+
+  unfoldable F' : ℝ → ℝ → ℝ
+  F' t v = χ' t * (w t v + e2 * (g t₀ * g t) * r t v) + χ t * (w' t v + e2 * (g t₀ * (g' t * r t v - g t * (w' t v * (r t v * r t v)))))
+
+  mod _ {t : ℝ} (n : ∣ t - t₀ ∣ < δ) (v : ℝ) where
+    circle : x t v * x t v + y t v * y t v + g t * g t ≡ 𝟙
+    circle = by_real （ keeps (s t) (h t) (χ t * v) ， unit t n ） (reify reals) tt
+
+    xx : x t v * x t v ≤ 𝟙
+    xx = by_real （ circle ， (let j : 𝟘 ≤ y t v * y t v = by_real tt (reify reals) tt in j) ， (let j : 𝟘 ≤ g t * g t = by_real tt (reify reals) tt in j) ） (reify reals) tt
+
+    yy : y t v * y t v ≤ 𝟙
+    yy = by_real （ circle ， (let j : 𝟘 ≤ x t v * x t v = by_real tt (reify reals) tt in j) ， (let j : 𝟘 ≤ g t * g t = by_real tt (reify reals) tt in j) ） (reify reals) tt
+
+    d_F : HasDerivAt (λ (z : ℝ). F z v) (F' t v) t
+    unfolding F F'
+    d_F =
+        let dx : HasDerivAt (λ (z : ℝ). x z v) (x' t v + χ' t * v * y t v) t = d_sine_at (ds t n) (dh t n) (HasDerivAt.mul-const (dχ t n) v) in
+        HasDerivAt.congr_deriv (HasDerivAt.mul (dχ t n) (HasDerivAt.add (d_width m0 m1 m2 dx xx) (HasDerivAt.mul (HasDerivAt.const-mul e2 (HasDerivAt.const-mul (g t₀) (dg t n))) (d_rec m0 m1 m2 dx xx))))
+          (by_real tt (reify reals) tt)
+
+    dv_x : HasDerivAt (x t) (χ t * y t v) v
+    dv_x = d_sine (s t) (h t) (χ t) v
+
+    dv_w : HasDerivAt (w t) (e2 * (x t v * (χ t * y t v)) * (w t v) ⁻¹) v
+    dv_w = d_width m0 m1 m2 dv_x xx
+
+    dv_r : HasDerivAt (r t) (- (e2 * (x t v * (χ t * y t v)) * (w t v) ⁻¹ * (r t v * r t v))) v
+    dv_r = d_rec m0 m1 m2 dv_x xx
+
+    dv_F : ContinuousAt (F t) v
+    unfolding F
+    dv_F = HasDerivAt.continuous_at (HasDerivAt.const-mul (χ t) (HasDerivAt.add dv_w (HasDerivAt.const-mul (e2 * (g t₀ * g t)) dv_r)))
+
+  here : ∣ t₀ - t₀ ∣ < δ
+  here = by_real δ0 (reify reals) tt
+
+  -- an antiderivative of the derivative
+  unfoldable pub A : ℝ → ℝ
+  A v = v * χ' t₀ * (w t₀ v + e2 * (g t₀ * g t₀) * r t₀ v) - e2 * (y t₀ v * x' t₀ v * r t₀ v)
+
+  mod _ (flat : s t₀ * s' t₀ + h t₀ * h' t₀ + g t₀ * g' t₀ ≡ 𝟘) (v : ℝ) where
+    d_A : HasDerivAt A (F' t₀ v) v
+    unfolding A F'
+    d_A =
+        let c = circle here v in let q = xx here v in
+        let dy : HasDerivAt (y t₀) (- (χ t₀ * x t₀ v)) v = d_north (s t₀) (h t₀) (χ t₀) v in
+        let dx' : HasDerivAt (x' t₀) (χ t₀ * north_at (s' t₀) (h' t₀) (χ t₀ * v)) v = d_sine (s' t₀) (h' t₀) (χ t₀) v in
+        let flat' : x t₀ v * x' t₀ v + y t₀ v * north_at (s' t₀) (h' t₀) (χ t₀ * v) + g t₀ * g' t₀ ≡ 𝟘 = by_real （ keeps₂ (s t₀) (h t₀) (s' t₀) (h' t₀) (χ t₀ * v) ， flat ） (reify reals) tt in
+        HasDerivAt.congr_deriv (HasDerivAt.sub (HasDerivAt.mul (HasDerivAt.mul-const (HasDerivAt.id v) (χ' t₀)) (HasDerivAt.add (dv_w here v) (HasDerivAt.const-mul (e2 * (g t₀ * g t₀)) (dv_r here v))))
+              (HasDerivAt.const-mul e2 (HasDerivAt.mul (HasDerivAt.mul dy dx') (dv_r here v))))
+          (by_real (exact (χ t₀) (χ' t₀) v e2 (x t₀ v) (y t₀ v) (x' t₀ v) (north_at (s' t₀) (h' t₀) (χ t₀ * v)) (g t₀) (g' t₀) (w t₀ v) ((w t₀ v) ⁻¹) (r t₀ v)
+              (width_inv m0 m1 m2 q) (rec_inv m0 m1 m2 q) (width_sq m0 m1 m2 q) c flat') (reify reals) tt)
+
+  mod _ {t : ℝ} (n : ∣ t - t₀ ∣ < δ) {v : ℝ} (v0 : 𝟘 ≤ v) (v1 : v ≤ 𝟙) (K0 : 𝟘 ≤ K) (ks : ∣ s' t ∣ ≤ K) (kh : ∣ h' t ∣ ≤ K) (kg : ∣ g' t ∣ ≤ K) (kχ' : ∣ χ' t ∣ ≤ K) (kχ : ∣ χ t ∣ ≤ K) where
+    at_most_one : (z : ℝ) → z * z ≤ 𝟙 → ∣ z ∣ ≤ 𝟙
+    at_most_one z l = by_real （ abs-mul-abs_self z ， l ， (let j : 𝟘 ≤ (∣ z ∣ - 𝟙) * (∣ z ∣ - 𝟙) = by_real tt (reify reals) tt in j) ） (reify reals) tt
+
+    cos_one : (τ : ℝ) → ∣ Real.cos τ ∣ ≤ 𝟙
+    cos_one τ = at_most_one _ (by_real （ circle_one τ ， (let j : 𝟘 ≤ Real.sin τ * Real.sin τ = by_real tt (reify reals) tt in j) ） (reify reals) tt)
+
+    sin_one : (τ : ℝ) → ∣ Real.sin τ ∣ ≤ 𝟙
+    sin_one τ = at_most_one _ (by_real （ circle_one τ ， (let j : 𝟘 ≤ Real.cos τ * Real.cos τ = by_real tt (reify reals) tt in j) ） (reify reals) tt)
+
+    g_one : (z : ℝ) → ∣ z - t₀ ∣ < δ → ∣ g z ∣ ≤ 𝟙
+    g_one z k = at_most_one _ (by_real （ unit z k ， (let j : 𝟘 ≤ s z * s z = by_real tt (reify reals) tt in j) ， (let j : 𝟘 ≤ h z * h z = by_real tt (reify reals) tt in j) ） (reify reals) tt)
+
+    bx' : ∣ x' t v ∣ ≤ K * 𝟙 + K * 𝟙
+    unfolding sine_at
+    bx' =
+        let c = Real.cos (χ t * v) in let z = Real.sin (χ t * v) in
+        by_real （ abs_prod (s' t) c _ _ ks (cos_one _) ， abs_prod (h' t) z _ _ kh (sin_one _) ） (reify reals) tt
+
+    bX : ∣ x' t v + χ' t * v * y t v ∣ ≤ K * 𝟙 + K * 𝟙 + K * 𝟙 * 𝟙
+    bX =
+        let kv : ∣ v ∣ ≤ 𝟙 = by_real （ abs_of_nonneg v0 ， v1 ） (reify reals) tt in
+        by_real （ bx' ， abs_prod (χ' t * v) (y t v) _ _ (abs_prod (χ' t) v _ _ kχ' kv) (at_most_one _ (yy n v)) ） (reify reals) tt
+
+    abbrev bound_w' : ℝ
+    bound_w' = ∣ e2 ∣ * (𝟙 * (K * 𝟙 + K * 𝟙 + K * 𝟙 * 𝟙)) * m ⁻¹
+
+    bw' : ∣ w' t v ∣ ≤ bound_w'
+    bw' = abs_prod (e2 * (x t v * (x' t v + χ' t * v * y t v))) ((w t v) ⁻¹) _ _
+        (abs_prod e2 (x t v * (x' t v + χ' t * v * y t v)) _ _ (le_refl _) (abs_prod (x t v) (x' t v + χ' t * v * y t v) _ _ (at_most_one _ (xx n v)) bX)) (inv_small m0 m1 m2 (xx n v))
+
+    br : ∣ r t v ∣ ≤ 𝟙
+    br = rec_small m0 m1 m2 (xx n v)
+
+    b₁ : ∣ w t v + e2 * (g t₀ * g t) * r t v ∣ ≤ 𝟙 + ∣ e2 ∣ + ∣ e2 ∣ * (𝟙 * 𝟙) * 𝟙
+    b₁ =
+        by_real （ abs_of_nonneg (le_of_lt (width_pos m0 m1 m2 (xx n v))) ， width_top m0 m1 m2 (xx n v) ，
+          abs_prod (e2 * (g t₀ * g t)) (r t v) _ _ (abs_prod e2 (g t₀ * g t) _ _ (le_refl _) (abs_prod (g t₀) (g t) _ _ (g_one t₀ here) (g_one t n))) br ） (reify reals) tt
+
+    b₂ : ∣ g' t * r t v - g t * (w' t v * (r t v * r t v)) ∣ ≤ K * 𝟙 + 𝟙 * (bound_w' * (𝟙 * 𝟙))
+    b₂ = by_real （ abs_prod (g' t) (r t v) _ _ kg br ， abs_prod (g t) (w' t v * (r t v * r t v)) _ _ (g_one t n) (abs_prod (w' t v) (r t v * r t v) _ _ bw' (abs_prod (r t v) (r t v) _ _ br br)) ） (reify reals) tt
+
+    b₃ : ∣ w' t v + e2 * (g t₀ * (g' t * r t v - g t * (w' t v * (r t v * r t v)))) ∣ ≤ bound_w' + ∣ e2 ∣ * (𝟙 * (K * 𝟙 + 𝟙 * (bound_w' * (𝟙 * 𝟙))))
+    b₃ = by_real （ bw' ， abs_prod e2 (g t₀ * (g' t * r t v - g t * (w' t v * (r t v * r t v)))) _ _ (le_refl _) (abs_prod (g t₀) (g' t * r t v - g t * (w' t v * (r t v * r t v))) _ _ (g_one t₀ here) b₂) ） (reify reals) tt
+
+    bF' : ∣ F' t v ∣ ≤ K * (𝟙 + ∣ e2 ∣ + ∣ e2 ∣ * (𝟙 * 𝟙) * 𝟙) + K * (bound_w' + ∣ e2 ∣ * (𝟙 * (K * 𝟙 + 𝟙 * (bound_w' * (𝟙 * 𝟙)))))
+    unfolding F'
+    bF' =
+        by_real （ abs_prod (χ' t) (w t v + e2 * (g t₀ * g t) * r t v) _ _ kχ' b₁ ，
+          abs_prod (χ t) (w' t v + e2 * (g t₀ * (g' t * r t v - g t * (w' t v * (r t v * r t v))))) _ _ kχ b₃ ） (reify reals) tt
+
+  mod _ (K0 : 𝟘 ≤ K) (small : (t : ℝ) → ∣ t - t₀ ∣ < δ → (∣ s' t ∣ ≤ K × ∣ h' t ∣ ≤ K) × (∣ g' t ∣ ≤ K × (∣ χ' t ∣ ≤ K × ∣ χ t ∣ ≤ K))) (flat : s t₀ * s' t₀ + h t₀ * h' t₀ + g t₀ * g' t₀ ≡ 𝟘) where
+    c_F : (t : ℝ) → ∣ t - t₀ ∣ < δ → Continuous (F t)
+    c_F t n = Continuous.iff_ContinuousAt.1 λ v. dv_F n v
+
+    c_x : Continuous (x t₀)
+    c_x = Continuous.iff_ContinuousAt.1 λ v. HasDerivAt.continuous_at (d_sine (s t₀) (h t₀) (χ t₀) v)
+
+    c_y : Continuous (y t₀)
+    c_y = Continuous.iff_ContinuousAt.1 λ v. HasDerivAt.continuous_at (d_north (s t₀) (h t₀) (χ t₀) v)
+
+    c_x' : Continuous (x' t₀)
+    c_x' = Continuous.iff_ContinuousAt.1 λ v. HasDerivAt.continuous_at (d_sine (s' t₀) (h' t₀) (χ t₀) v)
+
+    c_w : Continuous (w t₀)
+    c_w = Continuous.iff_ContinuousAt.1 λ v. HasDerivAt.continuous_at (dv_w here v)
+
+    c_i : Continuous λ (v : ℝ). (w t₀ v) ⁻¹
+    c_i = Continuous.inv₀ c_w λ v. ne_of_gt (width_pos m0 m1 m2 (xx here v))
+
+    c_r : Continuous (r t₀)
+    c_r = Continuous.iff_ContinuousAt.1 λ v. HasDerivAt.continuous_at (dv_r here v)
+
+    c_w' : Continuous (w' t₀)
+    c_w' = Continuous.mul (Continuous.mul Continuous.const (Continuous.mul c_x (Continuous.add c_x' (Continuous.mul (Continuous.mul Continuous.const Continuous.id) c_y)))) c_i
+
+    c_F' : Continuous (F' t₀)
+    unfolding F'
+    c_F' =
+        Continuous.add (Continuous.mul Continuous.const (Continuous.add c_w (Continuous.mul Continuous.const c_r)))
+          (Continuous.mul Continuous.const (Continuous.add c_w' (Continuous.mul Continuous.const (Continuous.mul Continuous.const
+            (Continuous.sub (Continuous.mul Continuous.const c_r) (Continuous.mul Continuous.const (Continuous.mul c_w' (Continuous.mul c_r c_r))))))))
+
+    d_scaled : HasDerivAt (λ (t : ℝ). ∫⟨ 𝟘 ⋯ 𝟙 ⟩ (F t)) (∫⟨ 𝟘 ⋯ 𝟙 ⟩ (F' t₀)) t₀
+    d_scaled =
+        under F F' 𝟘 𝟙 t₀ δ _ (by_real tt (reify reals) tt) δ0 c_F c_F'
+          (λ t v n a b. let k = small t n in bF' n a b K0 k.0.0 k.0.1 k.1.0 k.1.1.0 k.1.1.1)
+          (λ t v n a b. d_F n v)
+
+    total : ∫⟨ 𝟘 ⋯ 𝟙 ⟩ (F' t₀) ≡ A 𝟙 - A 𝟘
+    total = interval_integral-integral-eq-sub_of_HasDerivAt {f = A} (λ v _. d_A flat v) (Continuous.interval_integrable c_F' 𝟘 𝟙)
+
+    abbrev G : ℝ → ℝ → ℝ
+    G t τ = width e2 (sine_at (s t) (h t) τ) + e2 * (g t₀ * g t) * (𝟙 + width e2 (sine_at (s t) (h t) τ)) ⁻¹
+
+    mod _ {t : ℝ} (n : ∣ t - t₀ ∣ < δ) where
+      xx₂ : (τ : ℝ) → sine_at (s t) (h t) τ * sine_at (s t) (h t) τ ≤ 𝟙
+      xx₂ τ =
+          let Y = north_at (s t) (h t) τ in
+          by_real （ keeps (s t) (h t) τ ， unit t n ， (let j : 𝟘 ≤ Y * Y = by_real tt (reify reals) tt in j) ， (let j : 𝟘 ≤ g t * g t = by_real tt (reify reals) tt in j) ） (reify reals) tt
+
+      c_wide : Continuous λ (τ : ℝ). width e2 (sine_at (s t) (h t) τ)
+      c_wide = Continuous.iff_ContinuousAt.1 λ τ. HasDerivAt.continuous_at (d_width m0 m1 m2 (d_sine_at (HasDerivAt-const τ (s t)) (HasDerivAt-const τ (h t)) (HasDerivAt.id τ)) (xx₂ τ))
+
+      c_rec : Continuous λ (τ : ℝ). (𝟙 + width e2 (sine_at (s t) (h t) τ)) ⁻¹
+      c_rec = Continuous.iff_ContinuousAt.1 λ τ. HasDerivAt.continuous_at (d_rec m0 m1 m2 (d_sine_at (HasDerivAt-const τ (s t)) (HasDerivAt-const τ (h t)) (HasDerivAt.id τ)) (xx₂ τ))
+
+      scaled : ∫⟨ 𝟘 ⋯ 𝟙 ⟩ (F t) ≡ ∫⟨ 𝟘 ⋯ χ t ⟩ (G t)
+      unfolding F
+      scaled =
+          let c = χ t in
+          let rule : ∫⟨ 𝟘 ⋯ 𝟙 ⟩ (λ v. G t (c * v) * c) ≡ ∫⟨ c * 𝟘 ⋯ c * 𝟙 ⟩ (G t) =
+                interval_integral-integral-comp-mul-deriv {f = λ (v : ℝ). c * v} {f' = λ (v : ℝ). c} {g = G t}
+                  (λ v k. HasDerivAt.congr_deriv (HasDerivAt.const-mul c (HasDerivAt.id v)) (by_real tt (reify reals) tt))
+                  (Continuous.continuous_on Continuous.const) (Continuous.add c_wide (Continuous.mul Continuous.const c_rec)) in
+          ap (λ (f : ℝ → ℝ). ∫⟨ 𝟘 ⋯ 𝟙 ⟩ f) (fun_ext λ v. let W = width e2 (sine_at (s t) (h t) (c * v)) in let R = (𝟙 + W) ⁻¹ in let k = e2 * (g t₀ * g t) in let q : c * (W + k * R) ≡ (W + k * R) * c = by_real tt (reify reals) tt in q)
+            ∙ rule ∙ ap₂ (λ (a b : ℝ). ∫⟨ a ⋯ b ⟩ (G t)) (let q : c * 𝟘 ≡ 𝟘 = by_real tt (reify reals) tt in q) (let q : c * 𝟙 ≡ c = by_real tt (reify reals) tt in q)
+
+      split : ∫⟨ 𝟘 ⋯ χ t ⟩ (G t) ≡ ∫⟨ 𝟘 ⋯ χ t ⟩ (λ τ. width e2 (sine_at (s t) (h t) τ)) + g t₀ * (g t * ∫⟨ 𝟘 ⋯ χ t ⟩ λ τ. e2 * (𝟙 + width e2 (sine_at (s t) (h t) τ)) ⁻¹)
+      split =
+          let c = χ t in let V : ℝ → ℝ = λ τ. e2 * (𝟙 + width e2 (sine_at (s t) (h t) τ)) ⁻¹ in let k = g t₀ * g t in
+          let cV : Continuous V = Continuous.mul Continuous.const c_rec in
+          let pull : ∫⟨ 𝟘 ⋯ c ⟩ (λ τ. k * V τ) ≡ k * ∫⟨ 𝟘 ⋯ c ⟩ V = interval_integral-integral-const-mul k V in
+          ap (λ (f : ℝ → ℝ). ∫⟨ 𝟘 ⋯ c ⟩ f) (fun_ext λ τ. let W = width e2 (sine_at (s t) (h t) τ) in let R = (𝟙 + W) ⁻¹ in let q : W + e2 * k * R ≡ W + k * (e2 * R) = by_real tt (reify reals) tt in q)
+            ∙ interval_integral-integral-add (Continuous.interval_integrable c_wide 𝟘 c) (Continuous.interval_integrable (Continuous.mul Continuous.const cV) 𝟘 c)
+            ∙ by_real pull (reify reals) tt
+
+    -- The first variation of the length ∫ w dτ, if the difference of the longitudes on sphere and ellipsoid, g ∫ e² / (1 + w) dτ, has the derivative V.
+    abbrev length : ℝ → ℝ
+    length t = ∫⟨ 𝟘 ⋯ χ t ⟩ λ τ. width e2 (sine_at (s t) (h t) τ)
+
+    abbrev lag : ℝ → ℝ
+    lag t = g t * ∫⟨ 𝟘 ⋯ χ t ⟩ λ τ. e2 * (𝟙 + width e2 (sine_at (s t) (h t) τ)) ⁻¹
+
+    sine_zero : (p q : ℝ) → sine_at p q (χ t₀ * 𝟘) ≡ p
+    unfolding sine_at
+    sine_zero p q =
+        let z : χ t₀ * 𝟘 ≡ 𝟘 = by_real tt (reify reals) tt in
+        by_real （ ap (λ (a : ℝ). p * Real.cos a) z ， ap (λ (a : ℝ). q * Real.sin a) z ， ap (λ (a : ℝ). p * a) Real.cos-zero ， ap (λ (a : ℝ). q * a) Real.sin-zero ） (reify reals) tt
+
+    north_zero : north_at (s t₀) (h t₀) (χ t₀ * 𝟘) ≡ h t₀
+    unfolding north_at
+    north_zero =
+        let z : χ t₀ * 𝟘 ≡ 𝟘 = by_real tt (reify reals) tt in
+        by_real （ ap (λ (a : ℝ). h t₀ * Real.cos a) z ， ap (λ (a : ℝ). s t₀ * Real.sin a) z ， ap (λ (a : ℝ). h t₀ * a) Real.cos-zero ， ap (λ (a : ℝ). s t₀ * a) Real.sin-zero ） (reify reals) tt
+
+    x₃ : ℝ
+    x₃ = sine_at (s t₀) (h t₀) (χ t₀)
+
+    pub d_length : {V x₁ : ℝ} → HasDerivAt lag V t₀ → x₁ ≡ sine_at (s' t₀) (h' t₀) (χ t₀) + χ' t₀ * north_at (s t₀) (h t₀) (χ t₀)
+        → HasDerivAt length (χ' t₀ - e2 * (north_at (s t₀) (h t₀) (χ t₀) * x₁ * (𝟙 + width e2 (sine_at (s t₀) (h t₀) (χ t₀))) ⁻¹) + e2 * (h t₀ * s' t₀ * (𝟙 + width e2 (s t₀)) ⁻¹) - g t₀ * V) t₀
+    d_length {V} {x₁} dV hx =
+        let one : χ t₀ * 𝟙 ≡ χ t₀ = by_real tt (reify reals) tt in
+        let near : (z : ℝ) → t₀ - δ < z → z < t₀ + δ → ∣ z - t₀ ∣ < δ = λ z a b. by_real （ a ， b ） (reify reals) tt in
+        let q₁ : A 𝟙 ≡ χ' t₀ - e2 * (north_at (s t₀) (h t₀) (χ t₀) * x₁ * (𝟙 + width e2 (sine_at (s t₀) (h t₀) (χ t₀))) ⁻¹) = unfold A in
+              subst (λ (c : ℝ). 𝟙 * χ' t₀ * (width e2 (sine_at (s t₀) (h t₀) c) + e2 * (g t₀ * g t₀) * (𝟙 + width e2 (sine_at (s t₀) (h t₀) c)) ⁻¹)
+                    - e2 * (north_at (s t₀) (h t₀) c * sine_at (s' t₀) (h' t₀) c * (𝟙 + width e2 (sine_at (s t₀) (h t₀) c)) ⁻¹)
+                  ≡ χ' t₀ - e2 * (north_at (s t₀) (h t₀) (χ t₀) * x₁ * (𝟙 + width e2 (sine_at (s t₀) (h t₀) (χ t₀))) ⁻¹)) (sym one)
+                (let Y = north_at (s t₀) (h t₀) (χ t₀) in let X = sine_at (s t₀) (h t₀) (χ t₀) in let q = xx₂ here (χ t₀) in
+                  let c : X * X + Y * Y + g t₀ * g t₀ ≡ 𝟙 = by_real （ keeps (s t₀) (h t₀) (χ t₀) ， unit t₀ here ） (reify reals) tt in
+                  by_real (at_end (χ' t₀) e2 X Y (sine_at (s' t₀) (h' t₀) (χ t₀)) (g t₀) (width e2 X) ((𝟙 + width e2 X) ⁻¹) x₁ (rec_inv m0 m1 m2 q) (width_sq m0 m1 m2 q) c hx) (reify reals) tt) in
+        let q₀ : A 𝟘 ≡ - (e2 * (h t₀ * s' t₀ * (𝟙 + width e2 (s t₀)) ⁻¹)) = unfold A in
+              (let W = width e2 (sine_at (s t₀) (h t₀) (χ t₀ * 𝟘)) + e2 * (g t₀ * g t₀) * (𝟙 + width e2 (sine_at (s t₀) (h t₀) (χ t₀ * 𝟘))) ⁻¹ in
+                let k₁ = ap (λ (a : ℝ). a * sine_at (s' t₀) (h' t₀) (χ t₀ * 𝟘) * (𝟙 + width e2 (sine_at (s t₀) (h t₀) (χ t₀ * 𝟘))) ⁻¹) north_zero in
+                let k₂ = ap (λ (a : ℝ). h t₀ * a * (𝟙 + width e2 (sine_at (s t₀) (h t₀) (χ t₀ * 𝟘))) ⁻¹) (sine_zero (s' t₀) (h' t₀)) in
+                let k₃ = ap (λ (a : ℝ). h t₀ * s' t₀ * (𝟙 + width e2 a) ⁻¹) (sine_zero (s t₀) (h t₀)) in
+                by_real (ap (λ (a : ℝ). e2 * a) (k₁ ∙ k₂ ∙ k₃)) (reify reals) tt) in
+        let val : ∫⟨ 𝟘 ⋯ 𝟙 ⟩ (F' t₀) ≡ χ' t₀ - e2 * (north_at (s t₀) (h t₀) (χ t₀) * x₁ * (𝟙 + width e2 (sine_at (s t₀) (h t₀) (χ t₀))) ⁻¹) + e2 * (h t₀ * s' t₀ * (𝟙 + width e2 (s t₀)) ⁻¹) =
+              by_real （ total ， q₁ ， q₀ ） (reify reals) tt in
+        congr_open (by_real δ0 (reify reals) tt) (by_real δ0 (reify reals) tt)
+          (HasDerivAt.sub (HasDerivAt.congr_deriv d_scaled val) (HasDerivAt.const-mul (g t₀) dV))
+          (λ z a b. by_real (scaled (near z a b) ∙ split (near z a b)) (reify reals) tt)

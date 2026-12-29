@@ -1,0 +1,194 @@
+-- Around a crossing: from the moving crossing to the formulas of the samples.
+from crossings.Crosspair use Level, height, north₁, north₂, tilted
+unfoldable from crossings.Crosspair use angle, gap, kappa, length₁, length₂, qual, speed₀, turn
+unfoldable from crossings.Errors3 use reach
+unfoldable from crossings.Lengths use arc_length
+from crossings.Meeting use Meeting
+from crossings.Moving use Moving
+unfoldable from crossings.Moving use moving
+from crossings.Paths use arc₁, arc₂, level
+unfoldable from crossings.Quality use w₁
+from crossings.Region use good, half0, qu0, qu_sq, reach0, reach₀
+unfoldable from crossings.Region use qu
+from crossings.Sides use bend₁, bend₂, side₁, side₂, slope₁, slope₂
+from crossings.Thirds use Side
+unfoldable from crossings.Twosamples use step
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Defs use mul-inv_cancel₀
+from mathlib.Algebra.Order.Field.Basic use abs-inv
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs-pos, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, refl, subst, sym, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌⁻¹, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, field_simp, found, in_field, terms, ◌⨾◌
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use sin
+
+-- body
+mod _ (M : Meeting) {e2 a : ℝ} (e0 : 𝟘 ≤ e2) (e1 : e2 ≤ # 6885 / # 1000000) (a0 : 𝟘 ≤ a) where
+  pub small : e2 < 𝟙
+  small = by_real e1 (reify reals) tt
+
+  abbrev R : ℝ
+  R = reach₀ M
+
+  pub RA : - R ≤ 𝟘
+  RA = by_real (reach0 M) (reify reals) tt
+
+  pub RB : 𝟘 ≤ R
+  RB = le_of_lt (reach0 M)
+
+  abbrev pub F : Moving e2 a (- R) R
+  F = moving M (half0 M) RA RB (good M) small a
+
+  abbrev α : ℝ
+  α = M.α₁
+
+  abbrev β : ℝ
+  β = M.α₂
+
+  -- the arcs of the crossing after the turn t
+  abbrev pub X₁ : ℝ → ℝ
+  X₁ = arc₁ M (half0 M)
+
+  abbrev pub X₂ : ℝ → ℝ
+  X₂ = arc₂ M (half0 M)
+
+  pub is_Λ : (t : ℝ) → F.Λ t ≡ gap α β e2 (X₁ t) (X₂ t)
+  unfolding moving gap
+  is_Λ t = refl
+
+  is_s : (t : ℝ) → F.s t ≡ height α β (X₁ t) (X₂ t)
+  unfolding moving
+  is_s t = refl
+
+  is_g₁ : (t : ℝ) → F.g₁ t ≡ north₁ α β (X₁ t) (X₂ t)
+  unfolding moving
+  is_g₁ t = refl
+
+  is_g₂ : (t : ℝ) → F.g₂ t ≡ north₂ α β (X₁ t) (X₂ t)
+  unfolding moving
+  is_g₂ t = refl
+
+  is_w : (t : ℝ) → F.w t ≡ speed₀ α β (X₁ t) (X₂ t) e2
+  unfolding moving speed₀
+  is_w t = refl
+
+  is_σ₁ : F.σ₁ ≡ Real.sin α
+  unfolding moving
+  is_σ₁ = refl
+
+  is_σ₂ : F.σ₂ ≡ Real.sin β
+  unfolding moving
+  is_σ₂ = refl
+
+  pub is_L₁ : (t : ℝ) → F.L₁ t ≡ arc_length a e2 α M.x₁ (X₁ t)
+  unfolding moving
+  is_L₁ t = refl
+
+  pub is_L₂ : (t : ℝ) → F.L₂ t ≡ arc_length a e2 β M.x₂ (X₂ t)
+  unfolding moving
+  is_L₂ t = refl
+
+  pub qF : qu M * qu M ≡ 𝟙 - (F.σ₁ * F.σ₁ + F.σ₂ * F.σ₂) / # 2
+  unfolding moving
+  qF = qu_sq M
+
+  -- both lengths
+  abbrev pub T₁ : Side e2 a (- R) R (qu M * qu M)
+  T₁ = side₁ F qF
+
+  abbrev pub T₂ : Side e2 a (- R) R (qu M * qu M)
+  T₂ = side₂ F qF
+
+  pub is_q : qu M ≡ qual α β
+  unfolding qu qual
+  is_q = refl
+
+  mod _ {t : ℝ} (p : - R ≤ t) (r : t ≤ R) where
+    pub same_height : Level α β (X₁ t) (X₂ t)
+    same_height = level M (half0 M) RA RB (good M) p r
+
+    pub is_μ : F.μ t ≡ angle α β (X₁ t) (X₂ t)
+    is_μ =
+        let s = F.s t in
+        let d : 𝟘 < 𝟙 - s * s =
+              by_real （ F.rim₁ p r ， (let u : 𝟘 < F.σ₁ * F.σ₁ = by_real (let n : F.σ₁ ≢ 𝟘 = λ e. M.n₁ (sym is_σ₁ ∙ e) in n) (reify reals) tt in u) ， (let u : 𝟘 ≤ F.g₁ t * F.g₁ t = by_real tt (reify reals) tt in u) ） (reify reals) tt in
+        let D = 𝟙 - s * s in let i = D ⁻¹ in let Di : D * i ≡ 𝟙 = mul-inv_cancel₀ (ne_of_gt d) in
+        let e : F.μ t ≡ (F.σ₁ * F.g₂ t - F.σ₂ * F.g₁ t) / D =
+              by_real （ ap (λ (x : ℝ). x * i) (tilted F p r) ， ap (λ (x : ℝ). F.μ t * x) Di ） (reify reals) tt in
+        e ∙ (unfold angle moving in refl)
+
+    -- the sine of the angle and w are not zero
+    abbrev n : ℝ
+    n = F.μ t
+
+    abbrev v : ℝ
+    v = F.w t
+
+    n0 : n ≢ 𝟘
+    n0 = F.ne p r
+
+    v0 : v ≢ 𝟘
+    v0 = ne_of_gt (F.w0 p r)
+
+    pub is_turn : (Γ : ℝ) → step T₁ Γ t ≡ turn α β (X₁ t) (X₂ t) e2 Γ
+    is_turn Γ =
+        let s = F.s t in let u = F.g₁ t in let h = F.g₂ t in
+        let G : ℝ → ℝ → ℝ = λ m z. Γ / z - e2 * s * (u * h) / (z * m) * (Γ * Γ) / (# 2 * (z * z * z)) in
+        let e : step T₁ Γ t ≡ G n v =
+              unfold step w₁ in (let m = n in let z = v in let m0 : m ≢ 𝟘 = n0 in let z0 : z ≢ 𝟘 = v0 in
+                (let k : Γ * z ⁻¹ - e2 * s * (u * h * m ⁻¹) * z ⁻¹ * (Γ * Γ) * (z ⁻¹ * z ⁻¹ * z ⁻¹) / # 2 ≡ Γ / z - e2 * s * (u * h) / (z * m) * (Γ * Γ) / (# 2 * (z * z * z)) =
+                      field_simp (in_field ℝ ⨾ m0 ⨾ z0) (reify terms) found tt in k)) in
+        let f : turn α β (X₁ t) (X₂ t) e2 Γ ≡ G (angle α β (X₁ t) (X₂ t)) (speed₀ α β (X₁ t) (X₂ t) e2) = unfold turn moving in refl in
+        e ∙ ap₂ G is_μ (is_w t) ∙ sym f
+
+    pub is_length₁ : (δ : ℝ) → length₁ α β (X₁ t) (X₂ t) e2 a M.x₁ δ ≡ reach T₁ (F.Λ t + δ) t
+    is_length₁ δ =
+        let s = F.s t in let u = F.g₁ t in let h = F.g₂ t in let σ = F.σ₂ in let L = F.L₁ t in
+        let G : ℝ → ℝ → ℝ = λ m z. L + a * h / m * δ - a * s * (# 2 * u + σ * m) / (# 2 * (z * (m * m))) * (δ * δ) in
+        let f : length₁ α β (X₁ t) (X₂ t) e2 a M.x₁ δ ≡ G (angle α β (X₁ t) (X₂ t)) (speed₀ α β (X₁ t) (X₂ t) e2) = unfold length₁ moving in refl in
+        let S = T₁ in
+        let d : F.Λ t + δ - F.Λ t ≡ δ = by_real tt (reify reals) tt in
+        let e : reach S (F.Λ t + δ) t ≡ L + a * (h * n ⁻¹ * δ) + a * - (s * (# 2 * u + σ * n) * (n ⁻¹ * n ⁻¹ * v ⁻¹)) / # 2 * (δ * δ) =
+              unfold reach in (ap₂ (λ (x y : ℝ). L + a * (x * (F.Λ t + δ - F.Λ t)) + a * y / # 2 * ((F.Λ t + δ - F.Λ t) * (F.Λ t + δ - F.Λ t))) (slope₁ F qF t) (bend₁ F qF p r)
+                ∙ ap (λ (x : ℝ). L + a * (h * n ⁻¹ * x) + a * - (s * (# 2 * u + σ * n) * (n ⁻¹ * n ⁻¹ * v ⁻¹)) / # 2 * (x * x)) d) in
+        let g : L + a * (h * n ⁻¹ * δ) + a * - (s * (# 2 * u + σ * n) * (n ⁻¹ * n ⁻¹ * v ⁻¹)) / # 2 * (δ * δ) ≡ G n v =
+              (let m = n in let z = v in let m0 : m ≢ 𝟘 = n0 in let z0 : z ≢ 𝟘 = v0 in
+                (let k : L + a * (h * m ⁻¹ * δ) + a * - (s * (# 2 * u + σ * m) * (m ⁻¹ * m ⁻¹ * z ⁻¹)) / # 2 * (δ * δ) ≡ L + a * h / m * δ - a * s * (# 2 * u + σ * m) / (# 2 * (z * (m * m))) * (δ * δ) =
+                      field_simp (in_field ℝ ⨾ m0 ⨾ z0) (reify terms) found tt in k)) in
+        f ∙ sym (e ∙ g ∙ ap₂ G is_μ (is_w t))
+
+    pub is_length₂ : (δ : ℝ) → length₂ α β (X₁ t) (X₂ t) e2 a M.x₂ δ ≡ reach T₂ (F.Λ t + δ) t
+    is_length₂ δ =
+        let s = F.s t in let u = F.g₂ t in let h = F.g₁ t in let σ = F.σ₁ in let L = F.L₂ t in
+        let G : ℝ → ℝ → ℝ = λ m z. L + a * h / m * δ - a * s * (# 2 * u - σ * m) / (# 2 * (z * (m * m))) * (δ * δ) in
+        let f : length₂ α β (X₁ t) (X₂ t) e2 a M.x₂ δ ≡ G (angle α β (X₁ t) (X₂ t)) (speed₀ α β (X₁ t) (X₂ t) e2) = unfold length₂ moving in refl in
+        let S = T₂ in
+        let d : F.Λ t + δ - F.Λ t ≡ δ = by_real tt (reify reals) tt in
+        let e : reach S (F.Λ t + δ) t ≡ L + a * (h * n ⁻¹ * δ) + a * - (s * (# 2 * u - σ * n) * (n ⁻¹ * n ⁻¹ * v ⁻¹)) / # 2 * (δ * δ) =
+              unfold reach in (ap₂ (λ (x y : ℝ). L + a * (x * (F.Λ t + δ - F.Λ t)) + a * y / # 2 * ((F.Λ t + δ - F.Λ t) * (F.Λ t + δ - F.Λ t))) (slope₂ F qF t) (bend₂ F qF p r)
+                ∙ ap (λ (x : ℝ). L + a * (h * n ⁻¹ * x) + a * - (s * (# 2 * u - σ * n) * (n ⁻¹ * n ⁻¹ * v ⁻¹)) / # 2 * (x * x)) d) in
+        let g : L + a * (h * n ⁻¹ * δ) + a * - (s * (# 2 * u - σ * n) * (n ⁻¹ * n ⁻¹ * v ⁻¹)) / # 2 * (δ * δ) ≡ G n v =
+              (let m = n in let z = v in let m0 : m ≢ 𝟘 = n0 in let z0 : z ≢ 𝟘 = v0 in
+                (let k : L + a * (h * m ⁻¹ * δ) + a * - (s * (# 2 * u - σ * m) * (m ⁻¹ * m ⁻¹ * z ⁻¹)) / # 2 * (δ * δ) ≡ L + a * h / m * δ - a * s * (# 2 * u - σ * m) / (# 2 * (z * (m * m))) * (δ * δ) =
+                      field_simp (in_field ℝ ⨾ m0 ⨾ z0) (reify terms) found tt in k)) in
+        f ∙ sym (e ∙ g ∙ ap₂ G is_μ (is_w t))
+
+    -- 1 / κ = q / |ν|
+    pub is_kappa : kappa α β (X₁ t) (X₂ t) ≡ ∣ F.μ t ∣ / qu M
+    is_kappa = unfold kappa in (ap₂ (λ (x y : ℝ). ∣ x ∣ / y) (sym is_μ) (sym is_q))
+
+    pub kappa0 : 𝟘 < kappa α β (X₁ t) (X₂ t)
+    kappa0 = subst (λ (x : ℝ). 𝟘 < x) (sym is_kappa) (div-pos (abs-pos.1 n0) (qu0 M))
+
+    pub over_kappa : (δ : ℝ) → ∣ δ ∣ / kappa α β (X₁ t) (X₂ t) ≡ qu M * ∣ (F.μ t) ⁻¹ ∣ * ∣ δ ∣
+    over_kappa δ =
+        let m = ∣ n ∣ in let q = qu M in let m0 : m ≢ 𝟘 = ne_of_gt (abs-pos.1 n0) in let q0 : q ≢ 𝟘 = ne_of_gt (qu0 M) in let D = ∣ δ ∣ in
+        ap (λ (x : ℝ). D / x) is_kappa ∙ (let k : D / (m / q) ≡ q * m ⁻¹ * D = field_simp (in_field ℝ ⨾ m0 ⨾ q0) (reify terms) found tt in k) ∙ ap (λ (x : ℝ). q * x * D) (sym (abs-inv n))

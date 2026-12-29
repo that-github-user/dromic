@@ -1,5 +1,8 @@
 //! Pure-Rust Karney (2013) order-6 scalar geodesic solver (WGS84 & arbitrary ellipsoids).
 //!
+//! The inverse problem for `0 < f <= 1/290`, WGS84 included, is solved without iteration by
+//! `geodesic::inverse_samples`. Karney's method remains for all other flattenings.
+//!
 //! Upstream provenance and license:
 //! - Ported from GeographicLib v2.4 `src/Geodesic.cpp` / `src/geodesic.c` (MIT License,
 //!   Copyright (c) 2008-2024 Charles Karney).
@@ -22,7 +25,12 @@ use crate::geodesic::constants::{
     WGS84_A3X, WGS84_C3X, WGS84_C4X, a1m1f, a2m1f, a3f, c1f, c1pf, c2f, c3f, c4f, compute_a3x,
     compute_c3x, compute_c4x,
 };
+use crate::geodesic::inverse_samples::{Geodesic, InverseSeries, first, geodesic, solve_single};
+use crate::geodesic::simd::{
+    Course, ELL_WGS84, GeodSimdParams, MODE_ALL, MODE_AZI, MODE_BOTH, MODE_DIST, direct_lanes_simd,
+};
 use crate::math::{canon_zero, rem360_ieee, two_sum, wrap_lon180, wrap360};
+use crate::simd::{SimdF64, SimdKernel, dispatch_single};
 
 // ---------------------------------------------------------------------------
 // Portable no_std / std math shims
@@ -290,6 +298,8 @@ pub struct GeodesicEllipsoid {
     pub c3x: [f64; 15],
     /// Precomputed `C4x[0..21]` triangular polynomial coefficients in `eps`.
     pub c4x: [f64; 21],
+    /// Coefficients of the inverse problem without iteration, for `0 < f <= 1/290`.
+    pub(crate) inverse: Option<InverseSeries>,
 }
 
 /// Alias for [`GeodesicEllipsoid`].
@@ -299,6 +309,14 @@ pub type GeodEllipsoid = GeodesicEllipsoid;
 pub const WGS84_GEOD: GeodesicEllipsoid = GeodesicEllipsoid::wgs84_const();
 
 impl GeodesicEllipsoid {
+    /// Whether the slopes of `geodesic_distance_slopes_f64` are known for this flattening. This is
+    /// so for `0 < f <= 1/290`, where the inverse problem needs no iteration.
+    #[inline]
+    #[must_use]
+    pub const fn has_slopes(&self) -> bool {
+        self.inverse.is_some()
+    }
+
     /// Compile-time WGS84 constructor.
     pub const fn wgs84_const() -> Self {
         let a = WGS84_A;
@@ -330,6 +348,7 @@ impl GeodesicEllipsoid {
             a3x: WGS84_A3X,
             c3x: WGS84_C3X,
             c4x: WGS84_C4X,
+            inverse: Some(InverseSeries::WGS84),
         }
     }
 
@@ -376,6 +395,7 @@ impl GeodesicEllipsoid {
             a3x,
             c3x,
             c4x,
+            inverse: InverseSeries::of_spheroid(a, f),
         }
     }
 
@@ -447,6 +467,7 @@ impl GeodesicEllipsoid {
             a3x,
             c3x,
             c4x,
+            inverse: InverseSeries::of_spheroid(a, f),
         }
     }
 
@@ -1225,14 +1246,18 @@ fn gen_inverse_sphere(
     }
 }
 
-/// Karney (2013) general inverse geodesic solver for an arbitrary [`GeodesicEllipsoid`].
+/// General inverse geodesic solver for an arbitrary [`GeodesicEllipsoid`].
+///
+/// For `0 < f <= 1/290` all results come from formulas without iteration
+/// (`geodesic::inverse_samples`). Karney's method (2013) solves the problem for all other
+/// flattenings.
 ///
 /// Returns `NaN` fields if `|lat1| > 90`, `|lat2| > 90`, or any input is non-finite.
 pub fn gen_inverse_ellipsoid(
     ell: &GeodesicEllipsoid,
-    mut lat1: f64,
+    lat1: f64,
     lon1: f64,
-    mut lat2: f64,
+    lat2: f64,
     lon2: f64,
     outmask: u32,
 ) -> GenInverseResult {
@@ -1242,7 +1267,99 @@ pub fn gen_inverse_ellipsoid(
     if ell.is_sphere {
         return gen_inverse_sphere(ell, lat1, lon1, lat2, lon2, outmask);
     }
+    if let Some(series) = &ell.inverse
+        && let Some(g) = geodesic::<true>([lat1, lon1, lat2, lon2], ell, series)
+    {
+        let mut all = g.result();
+        if outmask & OUT_AZIMUTH == 0 {
+            (all.azi1, all.azi2) = (0.0, 0.0);
+        }
+        if outmask & OUT_REDUCEDLENGTH == 0 {
+            all.m12 = 0.0;
+        }
+        if outmask & OUT_GEODESICSCALE == 0 {
+            (all.big_m12, all.big_m21) = (0.0, 0.0);
+        }
+        if outmask & OUT_AREA == 0 {
+            all.big_s12 = 0.0;
+        } else if !g.area {
+            // A meridian over a pole
+            all.big_s12 = gen_inverse_karney(ell, lat1, lon1, lat2, lon2, OUT_AREA).big_s12;
+        }
+        return all;
+    }
+    gen_inverse_karney(ell, lat1, lon1, lat2, lon2, outmask)
+}
 
+/// Distance and azimuths alone. The other results are only filled in where Karney's method is used.
+#[inline]
+pub(crate) fn inverse_ends(
+    ell: &GeodesicEllipsoid,
+    lat1: f64,
+    lon1: f64,
+    lat2: f64,
+    lon2: f64,
+) -> GenInverseResult {
+    if let Some(series) = &ell.inverse
+        && let Some(g) = geodesic::<false>([lat1, lon1, lat2, lon2], ell, series)
+    {
+        return g.result();
+    }
+    gen_inverse_ellipsoid(ell, lat1, lon1, lat2, lon2, OUT_DISTANCE | OUT_AZIMUTH)
+}
+
+impl Geodesic {
+    fn result(&self) -> GenInverseResult {
+        let half_turn = |azi: f64| if azi > 180.0 { azi - 360.0 } else { azi };
+        let [azi1, azi2, s12, a12, m12, big_m12, big_m21, big_s12] = self.columns;
+        let [[salp1, calp1], [salp2, calp2]] = self.ends;
+        GenInverseResult {
+            s12,
+            azi1: half_turn(azi1),
+            azi2: half_turn(azi2),
+            a12,
+            m12,
+            big_m12,
+            big_m21,
+            big_s12,
+            salp1,
+            calp1,
+            salp2,
+            calp2,
+        }
+    }
+}
+
+impl GenInverseResult {
+    /// The results of [`geodesic_inverse_full_ellipsoid_scalar`] in their order.
+    pub(crate) fn columns(&self) -> [f64; 8] {
+        if self.s12.is_nan() {
+            return [f64::NAN; 8];
+        }
+        [
+            azi_to_dromic(self.azi1),
+            azi_to_dromic(self.azi2),
+            self.s12,
+            canon_zero(self.a12),
+            canon_zero(self.m12),
+            canon_zero(self.big_m12),
+            canon_zero(self.big_m21),
+            canon_zero(self.big_s12),
+        ]
+    }
+}
+
+/// Karney's method (2013) for valid coordinates on an ellipsoid that is no sphere.
+///
+/// For coincident points and along meridians it is a closed form.
+pub(crate) fn gen_inverse_karney(
+    ell: &GeodesicEllipsoid,
+    mut lat1: f64,
+    lon1: f64,
+    mut lat2: f64,
+    lon2: f64,
+    outmask: u32,
+) -> GenInverseResult {
     let (lon12_raw, lon12s_raw) = ang_diff_geod(lon1, lon2);
     let mut lonsign: f64 = if lon12_raw.is_sign_negative() {
         -1.0
@@ -1593,6 +1710,19 @@ pub fn geodesic_direct_ellipsoid_scalar(
         return (canon_zero(lat1), wrap_lon180(lon1), wrap360(azi1));
     }
 
+    direct_course(lat1, lon1, azi1, s12, ell).0
+}
+
+/// The results of [`geodesic_direct_ellipsoid_scalar`] for valid numbers, and the course of the
+/// geodesic.
+#[inline(always)]
+pub(crate) fn direct_course(
+    lat1: f64,
+    lon1: f64,
+    azi1: f64,
+    s12: f64,
+    ell: &GeodesicEllipsoid,
+) -> ((f64, f64, f64), Course<f64>) {
     let azi1_r = ang_round(ang_normalize(azi1));
     let (salp1, calp1) = sincosdx(azi1_r);
 
@@ -1636,7 +1766,17 @@ pub fn geodesic_direct_ellipsoid_scalar(
         let lon12 = omg12 * RAD2DEG;
         let lon2 = lon_to_dromic(ang_normalize(ang_normalize(lon1) + ang_normalize(lon12)));
         let azi2 = azi_to_dromic(atan2dx(salp0, calp0 * csig2));
-        return (lat2, lon2, azi2);
+        let course = Course {
+            azi1: [salp1, calp1],
+            azi0: [salp0, calp0],
+            beta: [[sbet1, cbet1], [sbet2, cbet2]],
+            k2: 0.0,
+            eps: 0.0,
+            sigma: [[ssig1, csig1], [ssig2, csig2]],
+            sigma12: sig12,
+            turn12: [ssig12, csig12],
+        };
+        return ((lat2, lon2, azi2), course);
     }
 
     let k2 = calp0 * calp0 * ell.ep2;
@@ -1695,7 +1835,17 @@ pub fn geodesic_direct_ellipsoid_scalar(
     let lon2 = lon_to_dromic(ang_normalize(ang_normalize(lon1) + ang_normalize(lon12)));
     let azi2 = azi_to_dromic(atan2dx(salp0, calp0 * csig2));
 
-    (lat2, lon2, azi2)
+    let course = Course {
+        azi1: [salp1, calp1],
+        azi0: [salp0, calp0],
+        beta: [[sbet1, cbet1], [sbet2, cbet2]],
+        k2,
+        eps,
+        sigma: [[ssig1, csig1], [ssig2, csig2]],
+        sigma12: sig12,
+        turn12: [ssig12, csig12],
+    };
+    ((lat2, lon2, azi2), course)
 }
 
 // ---------------------------------------------------------------------------
@@ -1713,6 +1863,11 @@ pub fn geodesic_inverse_ellipsoid_scalar(
     lon2: f64,
     ell: &GeodesicEllipsoid,
 ) -> (f64, f64, f64) {
+    if let Some(series) = &ell.inverse {
+        let points = [lat1, lon1, lat2, lon2];
+        let x = solve_single::<MODE_BOTH>(points, ell, series);
+        return (x[0], x[1], x[2]);
+    }
     let r = gen_inverse_ellipsoid(ell, lat1, lon1, lat2, lon2, OUT_DISTANCE | OUT_AZIMUTH);
     if r.s12.is_nan() {
         return (f64::NAN, f64::NAN, f64::NAN);
@@ -1729,6 +1884,9 @@ pub fn geodesic_distance_ellipsoid_scalar(
     lon2: f64,
     ell: &GeodesicEllipsoid,
 ) -> f64 {
+    if let Some(series) = &ell.inverse {
+        return solve_single::<MODE_DIST>([lat1, lon1, lat2, lon2], ell, series)[2];
+    }
     gen_inverse_ellipsoid(ell, lat1, lon1, lat2, lon2, OUT_DISTANCE).s12
 }
 
@@ -1741,6 +1899,9 @@ pub fn geodesic_azimuth_ellipsoid_scalar(
     lon2: f64,
     ell: &GeodesicEllipsoid,
 ) -> f64 {
+    if let Some(series) = &ell.inverse {
+        return solve_single::<MODE_AZI>([lat1, lon1, lat2, lon2], ell, series)[0];
+    }
     let r = gen_inverse_ellipsoid(ell, lat1, lon1, lat2, lon2, OUT_AZIMUTH);
     if r.azi1.is_nan() {
         return f64::NAN;
@@ -1782,29 +1943,11 @@ pub fn geodesic_inverse_full_ellipsoid_scalar(
     lon2: f64,
     ell: &GeodesicEllipsoid,
 ) -> (f64, f64, f64, f64, f64, f64, f64, f64) {
-    let r = gen_inverse_ellipsoid(ell, lat1, lon1, lat2, lon2, OUT_ALL);
-    if r.s12.is_nan() {
-        return (
-            f64::NAN,
-            f64::NAN,
-            f64::NAN,
-            f64::NAN,
-            f64::NAN,
-            f64::NAN,
-            f64::NAN,
-            f64::NAN,
-        );
-    }
-    (
-        azi_to_dromic(r.azi1),
-        azi_to_dromic(r.azi2),
-        r.s12,
-        canon_zero(r.a12),
-        canon_zero(r.m12),
-        canon_zero(r.big_m12),
-        canon_zero(r.big_m21),
-        canon_zero(r.big_s12),
-    )
+    let [azi1, azi2, s12, a12, m12, big_m12, big_m21, big_s12] = match &ell.inverse {
+        Some(series) => solve_single::<MODE_ALL>([lat1, lon1, lat2, lon2], ell, series),
+        None => gen_inverse_ellipsoid(ell, lat1, lon1, lat2, lon2, OUT_ALL).columns(),
+    };
+    (azi1, azi2, s12, a12, m12, big_m12, big_m21, big_s12)
 }
 
 /// Full Karney (2013) differential inverse geodesic solver on WGS84.
@@ -1834,7 +1977,26 @@ pub fn geodesic_inverse_scalar(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> (f
 /// `lat2` in `[-90, 90]`, `lon2` in `[-180, 180)`, forward `azi2` in `[0, 360)`.
 #[inline]
 pub fn geodesic_direct_scalar(lat1: f64, lon1: f64, azi1: f64, s12: f64) -> (f64, f64, f64) {
+    // The formulas of the lists, in a single lane, take a third less time than the series
+    if let Some([lat2, lon2, azi2]) = dispatch_single(DirectLane([lat1, lon1, azi1, s12])) {
+        return (lat2, lon2, azi2);
+    }
     geodesic_direct_ellipsoid_scalar(lat1, lon1, azi1, s12, &WGS84_GEOD)
+}
+
+/// [`direct_lanes_simd`] for one problem on WGS84.
+struct DirectLane([f64; 4]);
+
+impl SimdKernel for DirectLane {
+    type Output = Option<[f64; 3]>;
+
+    #[inline(always)]
+    fn run<S: SimdF64>(self) -> Self::Output {
+        let [lat1, lon1, azi1, s12] = self.0.map(S::splat);
+        let (lat2, lon2, azi2, ok) =
+            direct_lanes_simd::<S, ELL_WGS84>(lat1, lon1, azi1, s12, &GeodSimdParams::WGS84);
+        S::all_true(ok).then(|| [lat2, lon2, azi2].map(first))
+    }
 }
 
 /// WGS84 scalar geodesic distance `s12` in meters.
@@ -1877,6 +2039,8 @@ mod tests {
         assert_eq!(WGS84_GEOD.a3x, rt.a3x);
         assert_eq!(WGS84_GEOD.c3x, rt.c3x);
         assert_eq!(WGS84_GEOD.c4x, rt.c4x);
+        assert!(WGS84_GEOD.inverse.is_some());
+        assert_eq!(WGS84_GEOD.inverse, rt.inverse);
     }
 
     #[test]

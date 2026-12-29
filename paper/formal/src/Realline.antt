@@ -1,0 +1,266 @@
+-- The real line on the surface of Theorem 11. With w > 0 the arc σ belongs to the point (cos σ, w sin σ). Near every arc, also near a critical one, the
+-- crossing function G is a primitive of dξ in a chart.
+from crossings.Chart use Chart, Curve
+unfoldable from crossings.Crithole use plain
+from crossings.Geom use Pt
+unfoldable from crossings.Geom use Close
+from crossings.Model use Shape, bb, dd, qq, qq', ww
+from crossings.Solutions use Regular, coordinate_speed, grab_near
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Group.Action.Defs use smul-eq-mul
+from mathlib.Algebra.Group.Monoid use one-mul
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use mul-pos
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Calculus.FDeriv.Defs use DifferentiableAt
+from mathlib.Analysis.Calculus.MeanValue use is_const_of_deriv-eq-zero
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use Set
+from mathlib.Data.Set.Operations use EqOn
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, by_em, min, obtain, refl, subst, suppose_not, sym, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌⁻¹, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, field_simp, found, in_field, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Casts use push_cast
+from mathlib.SolverAdapter.Shut use marked
+mod Complex where
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm_real
+mod ContinuousAt where
+  pub from mathlib.Topology.Continuous.ContinuousAt use Eventually-mem
+mod DifferentiableAt where
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableAt use differentiable_within_at
+mod DifferentiableOn where
+  pub from mathlib.Analysis.Calculus.FDeriv.Defs.DifferentiableOn use fold
+mod EqOn where
+  pub from mathlib.Data.Set.Operations.EqOn use fold
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add, sub, sub-const
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, continuous_at, deriv, differentiable_at
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use scomp
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, mul
+  pub from mathlib.Analysis.Complex.RealDeriv.HasDerivAt use of_real-comp
+mod IsOpen where
+  pub from mathlib.Analysis.Calculus.MeanValue.IsOpen use is_const_of_deriv-eq-zero
+  pub from mathlib.Topology.Order.OrderClosed.IsOpen use ioo
+mod IsPreconnected where
+  pub from mathlib.Topology.Order.IntermediateValue.IsPreconnected use ioo
+mod Metric where
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use Eventually-nhds_iff, ball-mem-nhds, mem-ball
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cos-add, cos-sub, sin, sin-sq-add-cos-sq
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+  pub from mathlib.Analysis.Real.Pi.Bounds.Real use pi-gt-three
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use sin-pos_of_pos_of_lt-pi
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv.Real use HasDerivAt-cos, HasDerivAt-sin
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Real use dist-eq
+mod Set where
+  pub from mathlib.Order.Interval.Set.Defs.Set use Ioo, mem-Ioo
+
+-- body
+-- A real function with a derivative at x is close to its value near x.
+pub near_real : {f : ℝ → ℝ} {f' x : ℝ} → HasDerivAt f f' x → (η : ℝ) → 𝟘 < η → ∃ λ (δ : ℝ). 𝟘 < δ × ((y : ℝ) → ∣ y - x ∣ < δ → ∣ f y - f x ∣ < η)
+near_real {f} {x = x} d η e0 =
+    obtain (Metric.Eventually-nhds_iff.0 (ContinuousAt.Eventually-mem (HasDerivAt.continuous_at d) (Metric.ball-mem-nhds (f x) e0))) λ δ k.
+      ∣ (δ, (k.0, λ y l. subst (λ (r : ℝ). r < η) (Real.dist-eq (f y) (f x)) (Metric.mem-ball.0 (k.1 y (subst (λ (r : ℝ). r < δ) (sym (Real.dist-eq y x)) l))))) ∣₁
+
+-- A function of a real variable whose derivative vanishes on an interval around x is constant there.
+pub flat_real : (f : ℝ → ℂ) (x δ : ℝ) → ((y : ℝ) → ∣ y - x ∣ < δ → HasDerivAt f 𝟘 y) → (y : ℝ) → ∣ y - x ∣ < δ → f y ≡ f x
+flat_real f x δ d y l =
+    let s : Set ℝ = Set.Ioo (x - δ) (x + δ) in
+    let out : (z : ℝ) → z ∈ s → ∣ z - x ∣ < δ = λ z m. let k = Set.mem-Ioo.0 m in by_real （ k.0 ， k.1 ） (reify reals) tt in
+    let into : (z : ℝ) → ∣ z - x ∣ < δ → z ∈ s = λ z k. Set.mem-Ioo.1 (by_real k (reify reals) tt, by_real k (reify reals) tt) in
+    let x0 : ∣ x - x ∣ < δ = by_real l (reify reals) tt in
+    IsOpen.is_const_of_deriv-eq-zero {f = f} {s = s} IsOpen.ioo IsPreconnected.ioo
+      (DifferentiableOn.fold λ z m. DifferentiableAt.differentiable_within_at (HasDerivAt.differentiable_at (d z (out z m))))
+      (EqOn.fold λ z m. HasDerivAt.deriv (d z (out z m))) (into y l) (into x x0)
+
+-- A shape together with the function w on the real line and a function G that changes as the offset does.
+pub record Track (M : Shape) : Type 0 where
+  pub w : ℝ → ℝ
+  pub G : ℝ → ℝ
+  pub w0 : (σ : ℝ) → 𝟘 < w σ
+  pub ww_is : (σ : ℝ) → w σ * w σ ≡ 𝟙 - M.E * (M.s * M.s + M.k * M.k * (Real.cos σ * Real.cos σ))
+  pub dw : (σ : ℝ) → HasDerivAt w (M.E * (M.k * M.k * (Real.cos σ * Real.sin σ)) / w σ) σ
+  pub dG : (σ : ℝ) → HasDerivAt G (w σ * (M.s * (𝟙 - M.ρ * Real.cos σ)) / (M.s * M.s + M.k * M.k * (Real.cos σ * Real.cos σ))) σ
+
+mod _ {M : Shape} (R : Track M) where
+  -- The point of the surface that belongs to the arc σ.
+  unfoldable pub point : ℝ → Pt
+  point σ = (↑ℂ (Real.cos σ), ↑ℂ (R.w σ * Real.sin σ))
+
+  abbrev dreal : ℝ → ℝ
+  dreal σ = M.s * M.s + M.k * M.k * (Real.cos σ * Real.cos σ)
+
+  dreal_pos : (σ : ℝ) → 𝟘 < dreal σ
+  dreal_pos σ = by_real （ mul-pos M.s0 M.s0 ， (let j : 𝟘 ≤ M.k * M.k = by_real tt (reify reals) tt in j) ✕ (let j : 𝟘 ≤ Real.cos σ * Real.cos σ = by_real tt (reify reals) tt in j) ） (reify reals) tt
+
+  pub dd_real : (σ : ℝ) → dd M (↑ℂ (Real.cos σ)) ≡ ↑ℂ (dreal σ)
+  dd_real σ = marked (simp push_cast refl)
+
+  pub bb_real : (σ : ℝ) → bb M (↑ℂ (Real.cos σ)) ≡ ↑ℂ (𝟙 - M.ρ * Real.cos σ)
+  bb_real σ = marked (simp push_cast refl)
+
+  pub ww_real : (σ : ℝ) → ww M (↑ℂ (Real.cos σ)) ≡ ↑ℂ (R.w σ * R.w σ)
+  ww_real σ = marked (simp push_cast refl) ∙ ap (λ (r : ℝ). ↑ℂ r) (sym (R.ww_is σ))
+
+  qreal : ℝ → ℝ
+  qreal σ = - (# 2 * Real.cos σ) * (R.w σ * R.w σ) - (𝟙 - Real.cos σ * Real.cos σ) * (M.E * (M.k * M.k * (# 2 * Real.cos σ)))
+
+  qq_real : (σ : ℝ) → qq M (↑ℂ (Real.cos σ)) ≡ ↑ℂ ((𝟙 - Real.cos σ * Real.cos σ) * (R.w σ * R.w σ))
+  qq_real σ = ap (λ (z : ℂ). (𝟙 - ↑ℂ (Real.cos σ) * ↑ℂ (Real.cos σ)) * z) (ww_real σ) ∙ marked (simp push_cast refl)
+
+  qq'_real : (σ : ℝ) → qq' M (↑ℂ (Real.cos σ)) ≡ ↑ℂ (qreal σ)
+  unfolding qreal
+  qq'_real σ = ap (λ (z : ℂ). - (# 2 * ↑ℂ (Real.cos σ)) * z - (𝟙 - ↑ℂ (Real.cos σ) * ↑ℂ (Real.cos σ)) * (↑ℂ M.E * (↑ℂ M.k * ↑ℂ M.k * (# 2 * ↑ℂ (Real.cos σ))))) (ww_real σ) ∙ marked (simp push_cast refl)
+
+  pub on_curve : (σ : ℝ) → Curve M (point σ)
+  unfolding point
+  on_curve σ =
+      let e : R.w σ * Real.sin σ * (R.w σ * Real.sin σ) ≡ (𝟙 - Real.cos σ * Real.cos σ) * (R.w σ * R.w σ) =
+            by_real (ap (λ (r : ℝ). r * (R.w σ * R.w σ)) (Real.sin-sq-add-cos-sq σ)) (reify reals) tt in
+      marked (simp push_cast refl) ∙ ap (λ (r : ℝ). ↑ℂ r) e ∙ sym (qq_real σ)
+
+  -- Half the rate at which σ changes along the vector (2 v, q'(c)).
+  lam : ℝ → ℝ
+  lam σ = (# 2 * R.w σ) ⁻¹
+
+  lam_is : (σ : ℝ) → lam σ * (# 2 * R.w σ) ≡ 𝟙
+  unfolding lam
+  lam_is σ = let o = R.w σ in let no : o ≢ 𝟘 = ne_of_gt (R.w0 σ) in let q : (# 2 * o) ⁻¹ * (# 2 * o) ≡ 𝟙 = field_simp (in_field ℝ ⨾ no) (reify terms) found tt in q
+
+  d_cos : (σ : ℝ) → HasDerivAt Real.cos (- (lam σ * (# 2 * (R.w σ * Real.sin σ)))) σ
+  d_cos σ = HasDerivAt.congr_deriv (Real.HasDerivAt-cos σ) (by_real (ap (λ (r : ℝ). r * Real.sin σ) (lam_is σ)) (reify reals) tt)
+
+  d_v : (σ : ℝ) → HasDerivAt (λ (t : ℝ). R.w t * Real.sin t) (- (lam σ * qreal σ)) σ
+  unfolding qreal
+  d_v σ =
+      HasDerivAt.congr_deriv (HasDerivAt.mul (R.dw σ) (Real.HasDerivAt-sin σ))
+        (let o = R.w σ in let no : o ≢ 𝟘 = ne_of_gt (R.w0 σ) in let c = Real.cos σ in let l = lam σ in let K = M.E * (M.k * M.k) in
+          let s2 : Real.sin σ * Real.sin σ ≡ 𝟙 - c * c = by_real (Real.sin-sq-add-cos-sq σ) (reify reals) tt in
+          let h : l * (# 2 * o) ≡ 𝟙 = lam_is σ in
+          let i : o ⁻¹ ≡ # 2 * l = (let q : o ⁻¹ ≡ 𝟙 * o ⁻¹ = by_ring (reify terms) tt in q) ∙ ap (λ (r : ℝ). r * o ⁻¹) (sym h) ∙ (let q : l * (# 2 * o) * o ⁻¹ ≡ # 2 * l = field_simp (in_field ℝ ⨾ no) (reify terms) found tt in q) in
+          let S = Real.sin σ in let E = M.E in let k = M.k in
+          (let q : E * (k * k * (c * S)) / o * S + o * c ≡ E * (k * k * c) * (S * S) * o ⁻¹ + 𝟙 * (o * c) = field_simp (in_field ℝ ⨾ no) (reify terms) found tt in q)
+          ∙ ap₂ (λ (x y : ℝ). E * (k * k * c) * x * y + 𝟙 * (o * c)) s2 i ∙ ap (λ (x : ℝ). E * (k * k * c) * (𝟙 - c * c) * (# 2 * l) + x * (o * c)) (sym h)
+          ∙ (let q : E * (k * k * c) * (𝟙 - c * c) * (# 2 * l) + l * (# 2 * o) * (o * c) ≡ - (l * (- (# 2 * c) * (o * o) - (𝟙 - c * c) * (E * (k * k * (# 2 * c))))) = by_ring (reify terms) tt in q))
+
+  pub real_dist : (a b : ℝ) → ‖ ↑ℂ a - ↑ℂ b ‖ ≡ ∣ a - b ∣
+  real_dist a b = ap (λ (z : ℂ). ‖ z ‖) (let q : ↑ℂ a - ↑ℂ b ≡ ↑ℂ (a - b) = marked (simp push_cast refl) in q) ∙ Complex.norm_real (a - b) ∙ Real.norm-eq-abs (a - b)
+
+  point_is : (σ : ℝ) → point σ ≡ (↑ℂ (Real.cos σ), ↑ℂ (R.w σ * Real.sin σ))
+  unfolding point
+  point_is σ = refl
+
+  pub point_cosine : (σ : ℝ) → (point σ).0 ≡ ↑ℂ (Real.cos σ)
+  unfolding point
+  point_cosine σ = refl
+
+  close_points : (σ σ₁ δ : ℝ) → ∣ Real.cos σ - Real.cos σ₁ ∣ < δ → ∣ R.w σ * Real.sin σ - R.w σ₁ * Real.sin σ₁ ∣ < δ → Close δ (point σ₁) (point σ)
+  unfolding Close point
+  close_points σ σ₁ δ l l' = (subst (λ (y : ℝ). y < δ) (sym (real_dist (Real.cos σ) (Real.cos σ₁))) l, subst (λ (y : ℝ). y < δ) (sym (real_dist (R.w σ * Real.sin σ) (R.w σ₁ * Real.sin σ₁))) l')
+
+  rate : ℝ → ℝ
+  rate σ = R.w σ * (M.s * (𝟙 - M.ρ * Real.cos σ)) / dreal σ
+
+  dG' : (σ : ℝ) → HasDerivAt R.G (rate σ) σ
+  unfolding rate
+  dG' σ = R.dG σ
+
+  -- Along the real line the density in a chart is the rate of G.
+  rate_is : {σ₁ : ℝ} (C : Chart M (point σ₁)) (x : ℂ) (σ : ℝ) → ‖ x ‖ < C.r → C.χ x ≡ point σ
+      → (C.a * ↑ℂ (- (lam σ * (# 2 * (R.w σ * Real.sin σ)))) + C.b * ↑ℂ (- (lam σ * qreal σ))) * plain M C x ≡ ↑ℂ (rate σ)
+  unfolding plain point rate
+  rate_is C x σ l e =
+      let m = C.μ x in let a = C.a in let b = C.b in let v = ↑ℂ (R.w σ * Real.sin σ) in let q' = ↑ℂ (qreal σ) in let λ' = ↑ℂ (lam σ) in let s = ↑ℂ M.s in
+      let W = ↑ℂ (R.w σ * R.w σ) in let B = ↑ℂ (𝟙 - M.ρ * Real.cos σ) in let D = ↑ℂ (dreal σ) in
+      let sp : m * (a * (# 2 * v) + b * q') ≡ 𝟙 = ap (λ (z : ℂ). m * (a * (# 2 * v) + b * z)) (sym (qq'_real σ)) ∙ ap (λ (o : Pt). m * (a * (# 2 * o.1) + b * qq' M o.0)) (sym e) ∙ coordinate_speed M C x l in
+      let pl : - (m * (# 2 * s * ww M (C.χ x).0 * bb M (C.χ x).0)) * dd M (C.χ x).0 ⁻¹ ≡ - (m * (# 2 * s * W * B)) * D ⁻¹ =
+            ap (λ (o : Pt). - (m * (# 2 * s * ww M o.0 * bb M o.0)) * dd M o.0 ⁻¹) e
+            ∙ ap₂ (λ (y z : ℂ). - (m * (# 2 * s * y * z)) * dd M (↑ℂ (Real.cos σ)) ⁻¹) (ww_real σ) (bb_real σ)
+            ∙ ap (λ (z : ℂ). - (m * (# 2 * s * W * B)) * z ⁻¹) (dd_real σ) in
+      let c0 : ↑ℂ (- (lam σ * (# 2 * (R.w σ * Real.sin σ)))) ≡ - (λ' * (# 2 * v)) = marked (simp push_cast refl) in
+      let c1 : ↑ℂ (- (lam σ * qreal σ)) ≡ - (λ' * q') = marked (simp push_cast refl) in
+      ap₂ (λ (y z : ℂ). (a * y + b * z) * (- (m * (# 2 * s * ww M (C.χ x).0 * bb M (C.χ x).0)) * dd M (C.χ x).0 ⁻¹)) c0 c1
+      ∙ ap (λ (z : ℂ). (a * - (λ' * (# 2 * v)) + b * - (λ' * q')) * z) pl
+      ∙ (let i = D ⁻¹ in let q : (a * - (λ' * (# 2 * v)) + b * - (λ' * q')) * (- (m * (# 2 * s * W * B)) * i) ≡ m * (a * (# 2 * v) + b * q') * (λ' * (# 2 * s * W * B) * i) = by_ring (reify terms) tt in q)
+      ∙ ap (λ (z : ℂ). z * (λ' * (# 2 * s * W * B) * D ⁻¹)) sp
+      ∙ one-mul _ ∙ (let q : λ' * (# 2 * s * W * B) * D ⁻¹ ≡ ↑ℂ (lam σ * (# 2 * M.s * (R.w σ * R.w σ) * (𝟙 - M.ρ * Real.cos σ)) * (dreal σ) ⁻¹) = marked (simp push_cast refl) in q)
+      ∙ ap (λ (r : ℝ). ↑ℂ r)
+          (let l = lam σ in let o = R.w σ in let S = M.s in let b = 𝟙 - M.ρ * Real.cos σ in let d = dreal σ in let i = d ⁻¹ in
+            (let q : l * (# 2 * S * (o * o) * b) * i ≡ l * (# 2 * o) * (o * (S * b) * i) = by_ring (reify terms) tt in q) ∙ ap (λ (z : ℝ). z * (o * (S * b) * i)) (lam_is σ)
+            ∙ (let nd : d ≢ 𝟘 = ne_of_gt (dreal_pos σ) in let q : 𝟙 * (o * (S * b) * d ⁻¹) ≡ o * (S * b) / d = field_simp (in_field ℝ ⨾ nd) (reify terms) found tt in q))
+
+  -- Near every σ₁ the points of the real line lie in a chart at the point of σ₁, and a primitive K of the density there changes as G does.
+  pub follow : (σ₁ : ℝ) (C : Chart M (point σ₁)) (r : ℝ) → 𝟘 < r → r ≤ C.r → (K : ℂ → ℂ) → ((x : ℂ) → ‖ x ‖ < r → HasDerivAt K (plain M C x) x) → (η : ℝ) → 𝟘 < η
+      → ∃ λ (δ : ℝ). 𝟘 < δ × ((σ : ℝ) → ∣ σ - σ₁ ∣ < δ → ∃ λ (x : ℂ). ‖ x ‖ < η × ‖ x ‖ < r × C.χ x ≡ point σ × K x ≡ K 𝟘 + (↑ℂ (R.G σ) - ↑ℂ (R.G σ₁)))
+  unfolding Close
+  follow σ₁ C r r0 rC K dK η e0 =
+      obtain (grab_near M C (min η r) (by_real （ e0 ， r0 ） (reify reals) tt)) λ δ₀ g.
+      obtain (near_real (d_cos σ₁) δ₀ g.0) λ δ₁ h₁. obtain (near_real (d_v σ₁) δ₀ g.0) λ δ₂ h₂.
+        let δ = min δ₁ δ₂ in
+        let δ0 : 𝟘 < δ = by_real （ h₁.0 ， h₂.0 ） (reify reals) tt in
+        let X : ℝ → ℂ = λ σ. C.a * (↑ℂ (Real.cos σ) - (point σ₁).0) + C.b * (↑ℂ (R.w σ * Real.sin σ) - (point σ₁).1) in
+        let w : (σ : ℝ) → ∣ σ - σ₁ ∣ < δ → ‖ X σ ‖ < min η r × C.χ (X σ) ≡ point σ = λ σ l.
+              on_point (λ (o : Pt). ‖ C.a * (o.0 - (point σ₁).0) + C.b * (o.1 - (point σ₁).1) ‖ < min η r × C.χ (C.a * (o.0 - (point σ₁).0) + C.b * (o.1 - (point σ₁).1)) ≡ point σ) σ
+                (g.1 (point σ) (on_curve σ) (close_points σ σ₁ δ₀ (h₁.1 σ (by_real l (reify reals) tt)) (h₂.1 σ (by_real l (reify reals) tt)))) in
+        let dX : (σ : ℝ) → HasDerivAt X (C.a * ↑ℂ (- (lam σ * (# 2 * (R.w σ * Real.sin σ)))) + C.b * ↑ℂ (- (lam σ * qreal σ))) σ = λ σ.
+              HasDerivAt.add (HasDerivAt.const-mul C.a (HasDerivAt.sub-const (point σ₁).0 (HasDerivAt.of_real-comp (d_cos σ)))) (HasDerivAt.const-mul C.b (HasDerivAt.sub-const (point σ₁).1 (HasDerivAt.of_real-comp (d_v σ)))) in
+        let H : ℝ → ℂ = λ σ. K (X σ) - ↑ℂ (R.G σ) in
+        let dH : (σ : ℝ) → ∣ σ - σ₁ ∣ < δ → HasDerivAt H 𝟘 σ = λ σ l.
+              let v = w σ l in
+              let xr : ‖ X σ ‖ < r = by_real v.0 (reify reals) tt in
+              HasDerivAt.congr_deriv (HasDerivAt.sub (HasDerivAt.scomp σ (dK (X σ) xr) (dX σ)) (HasDerivAt.of_real-comp (dG' σ)))
+                (ap (λ (z : ℂ). z - ↑ℂ (rate σ)) (smul-eq-mul _ _ ∙ rate_is C (X σ) σ (by_real （ xr ， rC ） (reify reals) tt) v.1) ∙ (let u = ↑ℂ (rate σ) in let q : u - u ≡ 𝟘 = by_ring (reify terms) tt in q)) in
+        let l1 : ∣ σ₁ - σ₁ ∣ < δ = by_real δ0 (reify reals) tt in
+        let X1 : X σ₁ ≡ 𝟘 =
+              on_point (λ (o : Pt). C.a * (o.0 - (point σ₁).0) + C.b * (o.1 - (point σ₁).1) ≡ 𝟘) σ₁
+                (let a = C.a in let b = C.b in let y = (point σ₁).0 in let z = (point σ₁).1 in let q : a * (y - y) + b * (z - z) ≡ 𝟘 = by_ring (reify terms) tt in q) in
+        ∣ (δ, (δ0, λ σ l.
+            let v = w σ l in
+            let c : K (X σ) - ↑ℂ (R.G σ) ≡ K 𝟘 - ↑ℂ (R.G σ₁) = flat_real H σ₁ δ dH σ l ∙ ap (λ (z : ℂ). K z - ↑ℂ (R.G σ₁)) X1 in
+            ∣ (X σ, (by_real v.0 (reify reals) tt, by_real v.0 (reify reals) tt, v.1,
+              (let u = K (X σ) in let y = ↑ℂ (R.G σ) in let q : u ≡ u - y + y = by_ring (reify terms) tt in q) ∙ ap (λ (z : ℂ). z + ↑ℂ (R.G σ)) c
+              ∙ (let k = K 𝟘 in let y = ↑ℂ (R.G σ) in let y₁ = ↑ℂ (R.G σ₁) in let q : k - y₁ + y ≡ k + (y - y₁) = by_ring (reify terms) tt in q))) ∣₁)) ∣₁
+    where
+      on_point : (Q : Pt → Type 0) (σ : ℝ) → Q (point σ) → Q (↑ℂ (Real.cos σ), ↑ℂ (R.w σ * Real.sin σ))
+      on_point Q σ q = subst Q (point_is σ) q
+
+  -- The arcs at which G is not critical.
+  abbrev pub Ordinary : ℝ → Type 0
+  Ordinary σ = 𝟙 - M.ρ * Real.cos σ ≢ 𝟘
+
+  real_ne : (r : ℝ) → r ≢ 𝟘 → ↑ℂ r ≢ 𝟘
+  real_ne r n e = n (ap (λ (z : ℂ). z.re) e)
+
+  pub dd_ne : (σ : ℝ) → dd M (point σ).0 ≢ 𝟘
+  unfolding point
+  dd_ne σ e = real_ne (dreal σ) (ne_of_gt (dreal_pos σ)) (sym (dd_real σ) ∙ e)
+
+  pub ordinary_regular : (σ : ℝ) → Ordinary σ → Regular M (point σ)
+  unfolding point
+  ordinary_regular σ o =
+      (subst (Curve M) (point_is σ) (on_curve σ), (λ e. real_ne (R.w σ * R.w σ) (ne_of_gt (mul-pos (R.w0 σ) (R.w0 σ))) (sym (ww_real σ) ∙ e)), (λ e. real_ne (𝟙 - M.ρ * Real.cos σ) o (sym (bb_real σ) ∙ e)), (λ e. real_ne (dreal σ) (ne_of_gt (dreal_pos σ)) (sym (dd_real σ) ∙ e)))
+
+  -- Near every arc there is one at which G is not critical.
+  pub ordinary_near : (t δ : ℝ) → 𝟘 < δ → ∃ λ (σ : ℝ). ∣ σ - t ∣ < δ × Ordinary σ
+  ordinary_near t δ d0 =
+      let η = min δ 𝟙 / # 2 in
+      let η0 : 𝟘 < η = by_real d0 (reify reals) tt in
+      let s0 : 𝟘 < Real.sin η = Real.sin-pos_of_pos_of_lt-pi η0 (let q : η < π = by_real Real.pi-gt-three (reify reals) tt in q) in
+      let c1 : Real.cos η < 𝟙 = suppose_not (λ n. let m : 𝟘 ≤ Real.cos η - 𝟙 = by_real n (reify reals) tt in by_real （ Real.sin-sq-add-cos-sq η ， mul-pos s0 s0 ， m ✕ m ， m ） (reify reals) tt) in
+      by_em (𝟙 - M.ρ * Real.cos t ≡ 𝟘)
+        (λ a. by_em (𝟙 - M.ρ * Real.cos (t + η) ≡ 𝟘)
+          (λ b. ∣ (t - η, (by_real （ η0 ， d0 ） (reify reals) tt, λ c.
+              let s : Real.cos (t + η) + Real.cos (t - η) ≡ # 2 * Real.cos t * Real.cos η = by_real （ Real.cos-add t η ， Real.cos-sub t η ） (reify reals) tt in
+              let u = Real.cos t in let v = Real.cos η in
+              let e : # 2 * (M.ρ * u) * v ≡ # 2 = by_real （ ap (λ (x : ℝ). M.ρ * x) s ， b ， c ） (reify reals) tt in
+              by_real （ e ， ap (λ (x : ℝ). x * v) a ， c1 ） (reify reals) tt)) ∣₁)
+          (λ n. ∣ (t + η, (by_real （ η0 ， d0 ） (reify reals) tt, n)) ∣₁))
+        (λ n. ∣ (t, (by_real d0 (reify reals) tt, n)) ∣₁)

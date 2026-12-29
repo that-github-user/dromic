@@ -2,6 +2,8 @@
 //! (`leg_lengths`, `path_length`).
 //!
 //! Guarantees:
+//! - The solution without iteration of `geodesic::inverse_samples` for `0 < f <= 1/290`, WGS84
+//!   included. Latitude terms are computed once per point.
 //! - Full multi-ISA AVX2/AVX-512/NEON SIMD execution via broadcast-hoisted `1 -> K` row
 //!   kernels (`geodesic::batch::geodesic_distance_1tok_*`) and elementwise batch kernels.
 //! - `0-ULP` bitwise symmetry on square `pdist` (`mat[i, j].to_bits() == mat[j, i].to_bits()`),
@@ -27,6 +29,8 @@ use crate::geodesic::batch::{
     geodesic_distance_batch_f32, geodesic_distance_batch_f64,
     geodesic_distance_ellipsoid_batch_f32, geodesic_distance_ellipsoid_batch_f64,
 };
+#[cfg(any(feature = "std", feature = "alloc"))]
+use crate::geodesic::inverse_samples::{Buffers, InverseSeries, Pairs, Point, Results, solve};
 use crate::geodesic::scalar::{GeodesicEllipsoid, WGS84_GEOD};
 #[cfg(any(feature = "std", feature = "alloc"))]
 use crate::geodesic::scalar::{
@@ -35,7 +39,7 @@ use crate::geodesic::scalar::{
 };
 #[cfg(any(feature = "std", feature = "alloc"))]
 use crate::geodesic::simd::{
-    ELL_CUSTOM, ELL_SPHERE, ELL_WGS84, GeodSimdParams, MODE_AZI, MODE_BOTH, MODE_DIST,
+    ELL_CUSTOM, ELL_EARTH, ELL_SPHERE, GeodSimdParams, MODE_AZI, MODE_BOTH, MODE_DIST,
     inverse_precomp_pair_lanes_simd, wrap180_fast_simd,
 };
 use crate::math::canon_zero;
@@ -261,6 +265,8 @@ fn all_lanes_mask<S: SimdF64>() -> u32 {
 /// Structure-of-Arrays precomputed geodesic vertex cache eliminating `O(M * K)` redundant
 /// latitude trigonometry, `norm2`, `dn`, and longitude wrapping in `cdist`, `pdist`, and
 /// 2-D `(M, 1) x (1, K)` broadcasting.
+///
+/// For [`ELL_EARTH`], `sbet`, `cbet` and `dn` hold `s`, `c` and `r` of a [`Point`].
 #[cfg(any(feature = "std", feature = "alloc"))]
 pub(crate) struct GeodSoaVertices {
     pub len: usize,
@@ -278,7 +284,7 @@ pub(crate) struct GeodSoaVertices {
 struct PrecompGeodSoaKernel<'a, T: FloatSlice + ?Sized, const ELL_KIND: u8> {
     lats: &'a T,
     lons: &'a T,
-    params: &'a GeodSimdParams,
+    ell: &'a GeodesicEllipsoid,
     lo: usize,
     hi: usize,
     out_lat: &'a mut [f64],
@@ -299,20 +305,15 @@ impl<T: FloatSlice + ?Sized, const ELL_KIND: u8> SimdKernel
 
     #[inline(always)]
     fn run<S: SimdF64>(self) {
+        if ELL_KIND == ELL_EARTH {
+            return self.run_earth::<S>();
+        }
         let len = self.hi - self.lo;
         let lanes = S::LANES;
         let zero = S::splat(0.0);
         let one = S::splat(1.0);
-        let f1_v = S::splat(if ELL_KIND == ELL_WGS84 {
-            GeodSimdParams::WGS84.f1
-        } else {
-            self.params.f1
-        });
-        let ep2_v = S::splat(if ELL_KIND == ELL_WGS84 {
-            GeodSimdParams::WGS84.ep2
-        } else {
-            self.params.ep2
-        });
+        let f1_v = S::splat(self.ell.f1);
+        let ep2_v = S::splat(self.ell.ep2);
 
         let vec_end = (len / 8) * 8;
         let mut off = 0;
@@ -403,11 +404,53 @@ impl<T: FloatSlice + ?Sized, const ELL_KIND: u8> SimdKernel
 }
 
 #[cfg(any(feature = "std", feature = "alloc"))]
+impl<T: FloatSlice + ?Sized, const ELL_KIND: u8> PrecompGeodSoaKernel<'_, T, ELL_KIND> {
+    /// The points of `geodesic::inverse_samples`.
+    #[inline(always)]
+    fn run_earth<S: SimdF64>(self) {
+        let Some(series) = &self.ell.inverse else {
+            return;
+        };
+        let len = self.hi - self.lo;
+        let mut at = 0;
+        while at < len {
+            let count = (len - at).min(8);
+            let (mut lat, mut lon) = ([0.0; 8], [0.0; 8]);
+            for j in 0..count {
+                lat[j] = self.lats.get_f64(self.lo + at + j);
+                lon[j] = self.lons.get_f64(self.lo + at + j);
+                self.out_valid[at + j] = u8::from(lat[j].abs() <= 90.0 && lon[j].is_finite());
+            }
+            let mut out = [[0.0; 8]; 3];
+            let mut k = 0;
+            while k < 8 {
+                let p = Point::new(
+                    S::load_unaligned(&lat[k..]),
+                    S::load_unaligned(&lon[k..]),
+                    series,
+                );
+                p.s.store_unaligned(&mut out[0][k..]);
+                p.c.store_unaligned(&mut out[1][k..]);
+                p.excess.store_unaligned(&mut out[2][k..]);
+                k += S::LANES;
+            }
+            let end = at + count;
+            self.out_lat[at..end].copy_from_slice(&lat[..count]);
+            self.out_lon[at..end].copy_from_slice(&lon[..count]);
+            self.out_sbet[at..end].copy_from_slice(&out[0][..count]);
+            self.out_cbet[at..end].copy_from_slice(&out[1][..count]);
+            self.out_dn[at..end].copy_from_slice(&out[2][..count]);
+            at = end;
+        }
+    }
+}
+
+#[cfg(any(feature = "std", feature = "alloc"))]
 impl GeodSoaVertices {
     pub fn build<T: FloatSlice + ?Sized>(
         lats: &T,
         lons: &T,
-        params: &GeodSimdParams,
+        ell: &GeodesicEllipsoid,
         ell_kind: u8,
         opts: ExecOpts,
     ) -> Self {
@@ -433,10 +476,10 @@ impl GeodSoaVertices {
                              fa_s: &mut [f64],
                              va_s: &mut [u8]| {
                 match ell_kind {
-                    ELL_WGS84 => dispatch(PrecompGeodSoaKernel::<T, ELL_WGS84> {
+                    ELL_EARTH => dispatch(PrecompGeodSoaKernel::<T, ELL_EARTH> {
                         lats,
                         lons,
-                        params,
+                        ell,
                         lo,
                         hi,
                         out_lat: la_s,
@@ -451,7 +494,7 @@ impl GeodSoaVertices {
                     ELL_SPHERE => dispatch(PrecompGeodSoaKernel::<T, ELL_SPHERE> {
                         lats,
                         lons,
-                        params,
+                        ell,
                         lo,
                         hi,
                         out_lat: la_s,
@@ -466,7 +509,7 @@ impl GeodSoaVertices {
                     _ => dispatch(PrecompGeodSoaKernel::<T, ELL_CUSTOM> {
                         lats,
                         lons,
-                        params,
+                        ell,
                         lo,
                         hi,
                         out_lat: la_s,
@@ -550,6 +593,37 @@ fn scalar_geod_pair<const MODE: u8>(
     }
 }
 
+/// Pairs of a point with the points of a vertex cache for [`ELL_EARTH`], from index `lo` on.
+#[cfg(any(feature = "std", feature = "alloc"))]
+struct RowPairs<'a> {
+    first: Point<f64>,
+    others: &'a GeodSoaVertices,
+    lo: usize,
+}
+
+#[cfg(any(feature = "std", feature = "alloc"))]
+impl Pairs for RowPairs<'_> {
+    #[inline(always)]
+    fn get(&self, at: usize) -> [f64; 4] {
+        let j = self.lo + at;
+        let (lat, lon) = (self.others.lat[j], self.others.lon[j]);
+        [self.first.lat, self.first.lon, lat, lon]
+    }
+
+    #[inline(always)]
+    fn load<S: SimdF64>(&self, at: usize, _: &InverseSeries) -> [Point<S>; 2] {
+        let (j, v) = (self.lo + at, self.others);
+        let other = Point {
+            lat: S::load_unaligned(&v.lat[j..]),
+            lon: S::load_unaligned(&v.lon[j..]),
+            s: S::load_unaligned(&v.sbet[j..]),
+            c: S::load_unaligned(&v.cbet[j..]),
+            excess: S::load_unaligned(&v.dn[j..]),
+        };
+        [Point::splat(&self.first), other]
+    }
+}
+
 /// Evaluates one row `src[i]` against `dst[j_start..j_end]` using precomputed SoA vertices and
 /// a uniform `[f64; 8]` stack-padded SIMD tail (`0-ULP` cross-ISA and `1T == MT` deterministic).
 #[cfg(any(feature = "std", feature = "alloc"))]
@@ -566,6 +640,7 @@ fn eval_geod_soa_row_simd<S: SimdF64, const ELL_KIND: u8, const MODE: u8>(
     mut out_a1: Option<&mut [f64]>,
     mut out_a2: Option<&mut [f64]>,
     mut out_s12: Option<&mut [f64]>,
+    buffers: &mut Buffers<S>,
 ) {
     let count = j_end - j_start;
     if count == 0 {
@@ -582,6 +657,28 @@ fn eval_geod_soa_row_simd<S: SimdF64, const ELL_KIND: u8, const MODE: u8>(
             os[..count].fill(f64::NAN);
         }
         return;
+    }
+    if ELL_KIND == ELL_EARTH
+        && let Some(series) = &ell.inverse
+    {
+        let first = Point {
+            lat: src.lat[i],
+            lon: src.lon[i],
+            s: src.sbet[i],
+            c: src.cbet[i],
+            excess: src.dn[i],
+        };
+        let row = RowPairs {
+            first,
+            others: dst,
+            lo: j_start,
+        };
+        let mut out = Results::new([
+            out_a1.unwrap_or_default(),
+            out_a2.unwrap_or_default(),
+            out_s12.unwrap_or_default(),
+        ]);
+        return solve::<S, _, MODE>(&row, count, ell, series, &mut out, buffers);
     }
     let la1_sc = src.lat[i];
     let lo1_sc = src.lon[i];
@@ -768,6 +865,7 @@ impl<const ELL_KIND: u8, const MODE: u8> SimdKernel
 
     #[inline(always)]
     fn run<S: SimdF64>(mut self) {
+        let mut buffers = Buffers::<S>::new();
         let m = self.src.len;
         let k = self.dst.len;
         for i in 0..m {
@@ -787,6 +885,7 @@ impl<const ELL_KIND: u8, const MODE: u8> SimdKernel
                 oa1,
                 oa2,
                 os,
+                &mut buffers,
             );
         }
     }
@@ -812,6 +911,7 @@ impl<const ELL_KIND: u8, const MODE: u8> SimdKernel for GeodSoaRowKernel<'_, ELL
 
     #[inline(always)]
     fn run<S: SimdF64>(self) {
+        let mut buffers = Buffers::<S>::new();
         eval_geod_soa_row_simd::<S, ELL_KIND, MODE>(
             self.src,
             self.i,
@@ -823,6 +923,7 @@ impl<const ELL_KIND: u8, const MODE: u8> SimdKernel for GeodSoaRowKernel<'_, ELL
             self.out_a1,
             self.out_a2,
             self.out_s12,
+            &mut buffers,
         );
     }
 }
@@ -841,6 +942,7 @@ impl<const ELL_KIND: u8> SimdKernel for GeodSoaPdistSquareSerialKernel<'_, ELL_K
 
     #[inline(always)]
     fn run<S: SimdF64>(self) {
+        let mut buffers = Buffers::<S>::new();
         let m = self.verts.len;
         for i in 0..m {
             let row = &mut self.out_mat[i * m..(i + 1) * m];
@@ -861,6 +963,7 @@ impl<const ELL_KIND: u8> SimdKernel for GeodSoaPdistSquareSerialKernel<'_, ELL_K
                     None,
                     None,
                     Some(&mut row[i + 1..m]),
+                    &mut buffers,
                 );
             }
         }
@@ -884,6 +987,7 @@ impl<const ELL_KIND: u8> SimdKernel for GeodSoaPdistSquarePairKernel<'_, ELL_KIN
 
     #[inline(always)]
     fn run<S: SimdF64>(self) {
+        let mut buffers = Buffers::<S>::new();
         let m = self.verts.len;
         self.row_a[self.i] = if self.verts.valid[self.i] == 0 {
             f64::NAN
@@ -902,6 +1006,7 @@ impl<const ELL_KIND: u8> SimdKernel for GeodSoaPdistSquarePairKernel<'_, ELL_KIN
                 None,
                 None,
                 Some(&mut self.row_a[self.i + 1..m]),
+                &mut buffers,
             );
         }
         self.row_b[self.j] = if self.verts.valid[self.j] == 0 {
@@ -921,6 +1026,7 @@ impl<const ELL_KIND: u8> SimdKernel for GeodSoaPdistSquarePairKernel<'_, ELL_KIN
                 None,
                 None,
                 Some(&mut self.row_b[self.j + 1..m]),
+                &mut buffers,
             );
         }
     }
@@ -940,6 +1046,7 @@ impl<const ELL_KIND: u8> SimdKernel for GeodSoaPdistCondSerialKernel<'_, ELL_KIN
 
     #[inline(always)]
     fn run<S: SimdF64>(self) {
+        let mut buffers = Buffers::<S>::new();
         let m = self.verts.len;
         let mut pos = 0;
         for i in 0..m.saturating_sub(1) {
@@ -955,6 +1062,7 @@ impl<const ELL_KIND: u8> SimdKernel for GeodSoaPdistCondSerialKernel<'_, ELL_KIN
                 None,
                 None,
                 Some(&mut self.out_cond[pos..pos + row_len]),
+                &mut buffers,
             );
             pos += row_len;
         }
@@ -978,6 +1086,7 @@ impl<const ELL_KIND: u8> SimdKernel for GeodSoaPdistCondPairKernel<'_, ELL_KIND>
 
     #[inline(always)]
     fn run<S: SimdF64>(self) {
+        let mut buffers = Buffers::<S>::new();
         let m = self.verts.len;
         eval_geod_soa_row_simd::<S, ELL_KIND, MODE_DIST>(
             self.verts,
@@ -990,6 +1099,7 @@ impl<const ELL_KIND: u8> SimdKernel for GeodSoaPdistCondPairKernel<'_, ELL_KIND>
             None,
             None,
             Some(self.row_a),
+            &mut buffers,
         );
         eval_geod_soa_row_simd::<S, ELL_KIND, MODE_DIST>(
             self.verts,
@@ -1002,12 +1112,25 @@ impl<const ELL_KIND: u8> SimdKernel for GeodSoaPdistCondPairKernel<'_, ELL_KIND>
             None,
             None,
             Some(self.row_b),
+            &mut buffers,
         );
     }
 }
 
+/// How the matrices of an ellipsoid are computed.
 #[cfg(any(feature = "std", feature = "alloc"))]
-#[allow(clippy::too_many_arguments)]
+fn matrix_kind(ell: &GeodesicEllipsoid) -> u8 {
+    if ell.inverse.is_some() {
+        ELL_EARTH
+    } else if ell.is_sphere {
+        ELL_SPHERE
+    } else {
+        ELL_CUSTOM
+    }
+}
+
+#[cfg(any(feature = "std", feature = "alloc"))]
+#[allow(clippy::too_many_arguments, unused_mut)]
 fn run_cdist_soa_mode<const MODE: u8>(
     src: &GeodSoaVertices,
     dst: &GeodSoaVertices,
@@ -1034,7 +1157,7 @@ fn run_cdist_soa_mode<const MODE: u8>(
                     if let Some(os) = out_s12.as_deref_mut() {
                         os[..total].par_chunks_mut(k).enumerate().for_each(
                             |(i, row)| match ell_kind {
-                                ELL_WGS84 => dispatch(GeodSoaRowKernel::<ELL_WGS84, MODE_DIST> {
+                                ELL_EARTH => dispatch(GeodSoaRowKernel::<ELL_EARTH, MODE_DIST> {
                                     src,
                                     i,
                                     dst,
@@ -1080,7 +1203,7 @@ fn run_cdist_soa_mode<const MODE: u8>(
                             .par_chunks_mut(k)
                             .enumerate()
                             .for_each(|(i, row)| match ell_kind {
-                                ELL_WGS84 => dispatch(GeodSoaRowKernel::<ELL_WGS84, MODE_AZI> {
+                                ELL_EARTH => dispatch(GeodSoaRowKernel::<ELL_EARTH, MODE_AZI> {
                                     src,
                                     i,
                                     dst,
@@ -1131,7 +1254,7 @@ fn run_cdist_soa_mode<const MODE: u8>(
                             .zip(os[..total].par_chunks_mut(k))
                             .enumerate()
                             .for_each(|(i, ((r1, r2), rs))| match ell_kind {
-                                ELL_WGS84 => dispatch(GeodSoaRowKernel::<ELL_WGS84, MODE_BOTH> {
+                                ELL_EARTH => dispatch(GeodSoaRowKernel::<ELL_EARTH, MODE_BOTH> {
                                     src,
                                     i,
                                     dst,
@@ -1175,7 +1298,7 @@ fn run_cdist_soa_mode<const MODE: u8>(
         }
         let _ = is_par;
         match ell_kind {
-            ELL_WGS84 => dispatch(GeodSoaCdistSerialKernel::<ELL_WGS84, MODE> {
+            ELL_EARTH => dispatch(GeodSoaCdistSerialKernel::<ELL_EARTH, MODE> {
                 src,
                 dst,
                 ell,
@@ -1223,20 +1346,14 @@ fn run_cdist<T: FloatSlice + ?Sized>(
     if m == 0 || n == 0 || out_mat.len() < m.saturating_mul(n) {
         return;
     }
-    let ell_kind = if is_wgs84 {
-        ELL_WGS84
-    } else if ell.is_sphere {
-        ELL_SPHERE
-    } else {
-        ELL_CUSTOM
-    };
+    let ell_kind = matrix_kind(ell);
     let params = if is_wgs84 {
         GeodSimdParams::WGS84
     } else {
         GeodSimdParams::from_geod(ell)
     };
-    let src = GeodSoaVertices::build(la1, lo1, &params, ell_kind, opts);
-    let dst = GeodSoaVertices::build(la2, lo2, &params, ell_kind, opts);
+    let src = GeodSoaVertices::build(la1, lo1, ell, ell_kind, opts);
+    let dst = GeodSoaVertices::build(la2, lo2, ell, ell_kind, opts);
     run_cdist_soa_mode::<MODE_DIST>(
         &src,
         &dst,
@@ -1296,19 +1413,13 @@ fn run_pdist_square<T: FloatSlice + ?Sized>(
     if m == 0 || out_mat.len() < m.saturating_mul(m) {
         return;
     }
-    let ell_kind = if is_wgs84 {
-        ELL_WGS84
-    } else if ell.is_sphere {
-        ELL_SPHERE
-    } else {
-        ELL_CUSTOM
-    };
+    let ell_kind = matrix_kind(ell);
     let params = if is_wgs84 {
         GeodSimdParams::WGS84
     } else {
         GeodSimdParams::from_geod(ell)
     };
-    let verts = GeodSoaVertices::build(lats, lons, &params, ell_kind, opts);
+    let verts = GeodSoaVertices::build(lats, lons, ell, ell_kind, opts);
     let k_pairs = (m * m.saturating_sub(1)) / 2;
     run_with_opts(k_pairs, opts, |is_par, _| {
         #[cfg(feature = "rayon")]
@@ -1328,7 +1439,7 @@ fn run_pdist_square<T: FloatSlice + ?Sized>(
                 .for_each(|(i, (row_a, row_b))| {
                     let j = m - 1 - i;
                     match ell_kind {
-                        ELL_WGS84 => dispatch(GeodSoaPdistSquarePairKernel::<ELL_WGS84> {
+                        ELL_EARTH => dispatch(GeodSoaPdistSquarePairKernel::<ELL_EARTH> {
                             verts: &verts,
                             ell,
                             params: &params,
@@ -1362,7 +1473,7 @@ fn run_pdist_square<T: FloatSlice + ?Sized>(
                 mid_row[i] = if verts.valid[i] == 0 { f64::NAN } else { 0.0 };
                 if i + 1 < m {
                     match ell_kind {
-                        ELL_WGS84 => dispatch(GeodSoaRowKernel::<ELL_WGS84, MODE_DIST> {
+                        ELL_EARTH => dispatch(GeodSoaRowKernel::<ELL_EARTH, MODE_DIST> {
                             src: &verts,
                             i,
                             dst: &verts,
@@ -1405,7 +1516,7 @@ fn run_pdist_square<T: FloatSlice + ?Sized>(
         }
         let _ = is_par;
         match ell_kind {
-            ELL_WGS84 => dispatch(GeodSoaPdistSquareSerialKernel::<ELL_WGS84> {
+            ELL_EARTH => dispatch(GeodSoaPdistSquareSerialKernel::<ELL_EARTH> {
                 verts: &verts,
                 ell,
                 params: &params,
@@ -1481,19 +1592,13 @@ fn run_pdist_condensed<T: FloatSlice + ?Sized>(
     if k_pairs == 0 || out_cond.len() < k_pairs {
         return;
     }
-    let ell_kind = if is_wgs84 {
-        ELL_WGS84
-    } else if ell.is_sphere {
-        ELL_SPHERE
-    } else {
-        ELL_CUSTOM
-    };
+    let ell_kind = matrix_kind(ell);
     let params = if is_wgs84 {
         GeodSimdParams::WGS84
     } else {
         GeodSimdParams::from_geod(ell)
     };
-    let verts = GeodSoaVertices::build(lats, lons, &params, ell_kind, opts);
+    let verts = GeodSoaVertices::build(lats, lons, ell, ell_kind, opts);
     run_with_opts(k_pairs, opts, |is_par, _| {
         #[cfg(feature = "rayon")]
         if is_par {
@@ -1518,7 +1623,7 @@ fn run_pdist_condensed<T: FloatSlice + ?Sized>(
             left.par_iter_mut()
                 .zip(right.par_iter_mut().rev())
                 .for_each(|((i, row_a), (j, row_b))| match ell_kind {
-                    ELL_WGS84 => dispatch(GeodSoaPdistCondPairKernel::<ELL_WGS84> {
+                    ELL_EARTH => dispatch(GeodSoaPdistCondPairKernel::<ELL_EARTH> {
                         verts: &verts,
                         ell,
                         params: &params,
@@ -1548,7 +1653,7 @@ fn run_pdist_condensed<T: FloatSlice + ?Sized>(
                 });
             if let Some((i, row_m)) = mid {
                 match ell_kind {
-                    ELL_WGS84 => dispatch(GeodSoaRowKernel::<ELL_WGS84, MODE_DIST> {
+                    ELL_EARTH => dispatch(GeodSoaRowKernel::<ELL_EARTH, MODE_DIST> {
                         src: &verts,
                         i: *i,
                         dst: &verts,
@@ -1590,7 +1695,7 @@ fn run_pdist_condensed<T: FloatSlice + ?Sized>(
         }
         let _ = is_par;
         match ell_kind {
-            ELL_WGS84 => dispatch(GeodSoaPdistCondSerialKernel::<ELL_WGS84> {
+            ELL_EARTH => dispatch(GeodSoaPdistCondSerialKernel::<ELL_EARTH> {
                 verts: &verts,
                 ell,
                 params: &params,
@@ -1666,20 +1771,14 @@ fn run_cdist_inverse_f64(
     }
     #[cfg(any(feature = "std", feature = "alloc"))]
     {
-        let ell_kind = if is_wgs84 {
-            ELL_WGS84
-        } else if ell.is_sphere {
-            ELL_SPHERE
-        } else {
-            ELL_CUSTOM
-        };
+        let ell_kind = matrix_kind(ell);
         let params = if is_wgs84 {
             GeodSimdParams::WGS84
         } else {
             GeodSimdParams::from_geod(ell)
         };
-        let src = GeodSoaVertices::build(la1, lo1, &params, ell_kind, opts);
-        let dst = GeodSoaVertices::build(la2, lo2, &params, ell_kind, opts);
+        let src = GeodSoaVertices::build(la1, lo1, ell, ell_kind, opts);
+        let dst = GeodSoaVertices::build(la2, lo2, ell, ell_kind, opts);
         run_cdist_soa_mode::<MODE_BOTH>(
             &src,
             &dst,
@@ -1744,20 +1843,14 @@ fn run_cdist_azimuth_f64(
     }
     #[cfg(any(feature = "std", feature = "alloc"))]
     {
-        let ell_kind = if is_wgs84 {
-            ELL_WGS84
-        } else if ell.is_sphere {
-            ELL_SPHERE
-        } else {
-            ELL_CUSTOM
-        };
+        let ell_kind = matrix_kind(ell);
         let params = if is_wgs84 {
             GeodSimdParams::WGS84
         } else {
             GeodSimdParams::from_geod(ell)
         };
-        let src = GeodSoaVertices::build(la1, lo1, &params, ell_kind, opts);
-        let dst = GeodSoaVertices::build(la2, lo2, &params, ell_kind, opts);
+        let src = GeodSoaVertices::build(la1, lo1, ell, ell_kind, opts);
+        let dst = GeodSoaVertices::build(la2, lo2, ell, ell_kind, opts);
         run_cdist_soa_mode::<MODE_AZI>(
             &src,
             &dst,
@@ -2364,15 +2457,17 @@ mod tests {
         let la2 = [-15.2, 35.6, 51.5, -33.8, 60.1, 12.3, -41.2, 28.5, 44.1];
         let lo2 = [139.7, -0.1, 151.2, 24.9, 45.6, -178.9, -80.2, 11.4, -58.3];
         let params = GeodSimdParams::WGS84;
-        let src = GeodSoaVertices::build(&la1[..], &lo1[..], &params, ELL_WGS84, ExecOpts::SERIAL);
-        let dst = GeodSoaVertices::build(&la2[..], &lo2[..], &params, ELL_WGS84, ExecOpts::SERIAL);
+        let src =
+            GeodSoaVertices::build(&la1[..], &lo1[..], &WGS84_GEOD, ELL_EARTH, ExecOpts::SERIAL);
+        let dst =
+            GeodSoaVertices::build(&la2[..], &lo2[..], &WGS84_GEOD, ELL_EARTH, ExecOpts::SERIAL);
         let total = la1.len() * la2.len();
         let mut ref_a1 = vec![0.0; total];
         let mut ref_a2 = vec![0.0; total];
         let mut ref_s = vec![0.0; total];
         dispatch_isa(
             CpuIsa::Scalar,
-            GeodSoaCdistSerialKernel::<ELL_WGS84, MODE_BOTH> {
+            GeodSoaCdistSerialKernel::<ELL_EARTH, MODE_BOTH> {
                 src: &src,
                 dst: &dst,
                 ell: &WGS84_GEOD,
@@ -2391,7 +2486,7 @@ mod tests {
             let mut got_s = vec![0.0; total];
             dispatch_isa(
                 isa,
-                GeodSoaCdistSerialKernel::<ELL_WGS84, MODE_BOTH> {
+                GeodSoaCdistSerialKernel::<ELL_EARTH, MODE_BOTH> {
                     src: &src,
                     dst: &dst,
                     ell: &WGS84_GEOD,

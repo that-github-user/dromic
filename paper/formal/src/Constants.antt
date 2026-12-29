@@ -1,0 +1,155 @@
+-- The constants of a derivation of an algebraically closed field of characteristic 0 form an algebraically closed field.
+from crossings.Derive use derivation, derivation_apply
+from mathlib.Algebra.Algebra.Defs use algebra_map
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.CharZero.Defs use CharZero
+from mathlib.Algebra.Field.Defs use Field
+from mathlib.Algebra.Field.Subfield.Defs use Subfield
+from mathlib.Algebra.Group.Action.Defs use smul-eq-mul
+from mathlib.Algebra.Group.DivInvMonoid use neg-zero
+from mathlib.Algebra.Group.Hom.Defs use map-zero
+from mathlib.Algebra.Group.Monoid use add-zero, mul-one, one-mul
+from mathlib.Algebra.GroupWithZero.Defs use inv-zero, mul-eq-zero, mul-inv_cancel₀, mul-zero
+from mathlib.Algebra.Polynomial.Basic use ◌[X]
+from mathlib.Algebra.Ring.Defs use mul-add
+from mathlib.Basic.SetLike.Basic.SetLike use «coe» as SetLike-coe
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use set_of
+from mathlib.Data.Set.Defs.Set use Unwrapᵖ as Set-Unwrapᵖ
+from mathlib.FieldTheory.IsAlgClosed.Basic use IsAlgClosed
+from mathlib.FieldTheory.Minpoly.Basic use minpoly, minpoly-aeval, minpoly-irreducible
+from mathlib.Instances.Ring use all_rings
+from mathlib.Order.Defs.PartialOrder use ne_of_gt
+from mathlib.Prelude.Base use -◌, Coded, ap, ap₂, by_em, in_eq, obtain, or_elim, out_eq, refl, sym, ↥◌, ◌*◌, ◌+◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧, 𝟘, 𝟙
+from mathlib.RingTheory.Algebraic.Defs use IsAlgebraic
+from mathlib.RingTheory.Derivation.Basic use Derivation
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌⨾◌
+mod Algebra where
+  pub from mathlib.Algebra.Algebra.Basic.Algebra use algebra_map-of_subsemiring_apply
+mod Derivation where
+  pub from mathlib.RingTheory.Derivation.Basic.Derivation use map-aeval
+mod Injective where
+  pub from mathlib.Core.Data.Function.Injective use «unfold»
+mod Irreducible where
+  pub from mathlib.Algebra.Prime.Defs.Irreducible use ne-zero
+  pub from mathlib.FieldTheory.Separable.Irreducible use separable
+mod IsAlgClosed where
+  pub from mathlib.FieldTheory.IsAlgClosed.Basic.IsAlgClosed use exists_aeval-eq-zero, of_exists_root
+mod IsAlgebraic where
+  pub from mathlib.RingTheory.Algebraic.Defs.IsAlgebraic use fold
+  pub from mathlib.RingTheory.Algebraic.Integral.IsAlgebraic use is_integral
+mod Polynomial where
+  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use aeval·, coe-aeval-eq-eval
+  pub from mathlib.Algebra.Polynomial.Derivative.Polynomial use derivative·
+  pub from mathlib.Algebra.Polynomial.FieldDivision.Polynomial use degree-pos_of_Irreducible
+  pub from mathlib.FieldTheory.Separable.Polynomial use Separable
+  pub from mathlib.RingTheory.Polynomial.Tower.Polynomial use aeval-algebra_map_apply
+  pub mod Separable where
+    pub from mathlib.FieldTheory.Separable.Polynomial.Separable use aeval-derivative-ne-zero
+mod RingHom where
+  pub from mathlib.Algebra.Ring.CharZero.RingHom use char_zero
+  pub from mathlib.RingTheory.SimpleRing.Basic.RingHom use injective
+
+-- body
+mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃zK : CharZero K⦄
+    (E : K → K) (add : (x y : K) → E (x + y) ≡ E x + E y) (leib : (x y : K) → E (x * y) ≡ x * E y + y * E x) where
+  e_zero : E 𝟘 ≡ 𝟘
+  e_zero = let z = E 𝟘 in let e : z ≡ z + z = ap E (sym (add-zero 𝟘)) ∙ add 𝟘 𝟘 in let q : z ≡ 𝟘 = ring_using (in_ring K ⨾ e) (reify terms) found tt in q
+
+  e_one : E 𝟙 ≡ 𝟘
+  e_one = let z = E 𝟙 in let e : z ≡ 𝟙 * z + 𝟙 * z = ap E (sym (mul-one 𝟙)) ∙ leib 𝟙 𝟙 in let q : z ≡ 𝟘 = ring_using (in_ring K ⨾ e) (reify terms) found tt in q
+
+  e_neg : (x : K) → E (- x) ≡ - E x
+  e_neg x =
+      let u = E x in let v = E (- x) in
+      let e : u + v ≡ 𝟘 = sym (add x (- x)) ∙ ap E (let q : x + - x ≡ 𝟘 = by_ring (reify terms) tt in q) ∙ e_zero in
+      let q : v ≡ - u = ring_using (in_ring K ⨾ e) (reify terms) found tt in q
+
+  e_inv : (x : K) → E x ≡ 𝟘 → E (x ⁻¹) ≡ 𝟘
+  e_inv x h =
+      by_em (x ≡ 𝟘) (λ z. ap E (ap (λ (y : K). y ⁻¹) z ∙ inv-zero) ∙ e_zero) λ nx.
+        let v = E (x ⁻¹) in
+        let i = x ⁻¹ in
+        let e : x * v + i * 𝟘 ≡ 𝟘 = ap (λ (y : K). x * v + i * y) (sym h) ∙ sym (leib x (x ⁻¹)) ∙ ap E (mul-inv_cancel₀ nx) ∙ e_one in
+        or_elim (mul-eq-zero.0 ((let q : x * v ≡ x * v + i * 𝟘 = by_ring (reify terms) tt in q) ∙ e)) (λ z. absurd (nx z)) (λ z. z)
+
+  pub consts : Subfield K
+  unfolding ◌∈ᵖ◌ ◌≡ᵖ◌ Set-Unwrapᵖ
+  consts =
+      record {
+        to_subring = record {
+          to_subsemiring = record {
+            to_submonoid = record {
+              to_subsemigroup = record {
+                carrier = set_of λ x. E x ≡ᵖ 𝟘;
+                mul_mem'' = λ x y hx hy. in_eq (leib x y ∙ ap₂ (λ (u v : K). x * u + y * v) (out_eq hy) (out_eq hx) ∙ (let q : x * 𝟘 + y * 𝟘 ≡ 𝟘 = by_ring (reify terms) tt in q));
+              };
+              one_mem'' = in_eq e_one;
+            };
+            add_mem'' = λ x y hx hy. in_eq (add x y ∙ ap₂ (λ (u v : K). u + v) (out_eq hx) (out_eq hy) ∙ add-zero 𝟘);
+            zero_mem'' = in_eq e_zero;
+          };
+          neg_mem'' = λ x hx. in_eq (e_neg x ∙ ap (λ (u : K). - u) (out_eq hx) ∙ neg-zero);
+        };
+        inv_mem'' = λ x hx. in_eq (e_inv x (out_eq hx));
+      }
+
+  pub in_consts : {x : K} → E x ≡ 𝟘 → x ∈ consts
+  unfolding consts ◌∈ᵖ◌ ◌≡ᵖ◌ Set-Unwrapᵖ SetLike-coe
+  in_consts h = in_eq h
+
+  pub of_consts : {x : K} → x ∈ consts → E x ≡ 𝟘
+  unfolding consts ◌∈ᵖ◌ ◌≡ᵖ◌ Set-Unwrapᵖ SetLike-coe
+  of_consts h = out_eq h
+
+  pub value : (a : ↥ consts) → ⟦ algebra_map (↥ consts) K ⟧ a ≡ a.0
+  value a = Algebra.algebra_map-of_subsemiring_apply consts a
+
+  pub zero_char : CharZero (↥ consts)
+  zero_char = RingHom.char_zero (algebra_map (↥ consts) K)
+
+  -- A multiple of the derivation, as a derivation over its constants.
+  mod _ (u : K) where
+    times : K → K
+    times x = u * E x
+
+    t_add : (x y : K) → times (x + y) ≡ times x + times y
+    unfolding times
+    t_add x y = ap (λ (z : K). u * z) (add x y) ∙ mul-add u (E x) (E y)
+
+    t_mul : (x y : K) → times (x * y) ≡ x * times y + y * times x
+    unfolding times
+    t_mul x y = ap (λ (z : K). u * z) (leib x y) ∙ (let a = E x in let b = E y in let q : u * (x * b + y * a) ≡ x * (u * b) + y * (u * a) = by_ring (reify terms) tt in q)
+
+    t_const : (a : ↥ consts) → times (⟦ algebra_map (↥ consts) K ⟧ a) ≡ 𝟘
+    unfolding times
+    t_const a = ap (λ (z : K). u * E z) (value a) ∙ ap (λ (z : K). u * z) (of_consts a.1) ∙ mul-zero u
+
+    pub over : Derivation (↥ consts) K K
+    over = derivation times t_add t_mul t_const
+
+    pub over_apply : (x : K) → ⟦ over ⟧ x ≡ u * E x
+    unfolding over times
+    over_apply x = derivation_apply times t_add t_mul t_const x
+
+  -- Elements that are algebraic over the constants are constants.
+  pub algebraic_constant : (x : K) → IsAlgebraic (↥ consts) x → E x ≡ 𝟘
+  algebraic_constant x h =
+      let W = over 𝟙 in
+      let P = minpoly (↥ consts) x in
+      let e : Polynomial.aeval· x P ≡ 𝟘 = minpoly-aeval (↥ consts) x in
+      let instance zc : CharZero (↥ consts) = zero_char in
+      let sep : Polynomial.Separable P = Irreducible.separable (minpoly-irreducible (IsAlgebraic.is_integral h)) in
+      let d : Polynomial.aeval· x (Polynomial.derivative· P) * ⟦ W ⟧ x ≡ 𝟘 =
+            sym (smul-eq-mul (Polynomial.aeval· x (Polynomial.derivative· P)) (⟦ W ⟧ x)) ∙ sym (Derivation.map-aeval W P x) ∙ ap ⟦ W ⟧ e ∙ map-zero W in
+      or_elim (mul-eq-zero.0 d) (λ z. absurd (Polynomial.Separable.aeval-derivative-ne-zero sep e z)) (λ z. sym (one-mul (E x)) ∙ sym (over_apply 𝟙 x) ∙ z)
+
+  pub closed_constants : ⦃ac : IsAlgClosed K⦄ → IsAlgClosed (↥ consts)
+  closed_constants =
+      IsAlgClosed.of_exists_root (↥ consts) λ P mo ir.
+        obtain (IsAlgClosed.exists_aeval-eq-zero K P (ne_of_gt (Polynomial.degree-pos_of_Irreducible ir))) λ x e.
+          let h : IsAlgebraic (↥ consts) x = IsAlgebraic.fold ∣ (P, (Irreducible.ne-zero ir, e)) ∣₁ in
+          let m : x ∈ consts = in_consts (algebraic_constant x h) in
+          let y : ↥ consts = (x, m) in
+          let q : ⟦ algebra_map (↥ consts) K ⟧ (Polynomial.aeval· y P) ≡ 𝟘 = sym (Polynomial.aeval-algebra_map_apply K y P) ∙ ap (λ (z : K). Polynomial.aeval· z P) (value y) ∙ e in
+          ∣ (y, sym (ap (λ (g : (↥ consts) [X] → ↥ consts). g P) (Polynomial.coe-aeval-eq-eval y)) ∙ Injective.unfold (RingHom.injective (algebra_map (↥ consts) K)) _ _ (q ∙ sym (map-zero (algebra_map (↥ consts) K)))) ∣₁

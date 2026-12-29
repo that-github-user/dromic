@@ -1,0 +1,89 @@
+-- The curve near infinity, with the coordinate x = 1/c.
+from crossings.Chart use Curve
+from crossings.Geom use Pt
+from crossings.Invert use congr_disc, solve
+from crossings.Model use Shape, bb, dd, qq, qq', qq_deriv, two_ne, ww
+from crossings.Solutions use Moves, Regular, factor, into
+unfoldable from crossings.Solutions use Surface
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Calculus.Deriv.Inv use has_deriv_at-inv
+from mathlib.Analysis.Calculus.FDeriv.Defs use DifferentiableAt
+from mathlib.Analysis.Normed.Group.Basic use norm-add-le, norm-pos_iff, norm-sub-le
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Prelude.Base use -◌, ap, min, obtain, obtain₂, sym, ∃, ∃₂, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^ₙ◌, ◌⁻¹, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, field_simp, found, in_field, terms, ◌⨾◌
+mod DifferentiableAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.DifferentiableAt use has_deriv_at
+  pub from mathlib.Analysis.Calculus.FDeriv.Mul.DifferentiableAt use mul
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, differentiable_at, id, unique
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use mul
+
+-- body
+mod _ (M : Shape) where
+  -- If the first coordinate moves as it should, then so does the second, because both are tied by the equation of the curve.
+  pub moves_by_first : (χ : ℂ → Pt) (F c' e x : ℂ) (r : ℝ) → 𝟘 < r → ((y : ℂ) → ‖ y - x ‖ < r → Curve M (χ y)) → χ x ∈ Surface M → (χ x).1 ≢ 𝟘 → HasDerivAt (λ z. (χ z).0) c' x → HasDerivAt (λ z. (χ z).1) e x
+      → F * (factor M (χ x) * (# 2 * (χ x).1)) ≡ c' → Moves M χ (λ _. F) x
+  moves_by_first χ F c' e x r r0 on m nv d₀ d₁ h =
+      let v = (χ x).1 in let q' = qq' M (χ x).0 in
+      let s₁ : HasDerivAt (λ y. (χ y).1 * (χ y).1) (e * v + v * e) x = HasDerivAt.mul d₁ d₁ in
+      let s₂ : HasDerivAt (λ y. (χ y).1 * (χ y).1) (q' * c') x = congr_disc r r0 (HasDerivAt.comp x (qq_deriv M (χ x).0) d₀) on in
+      let t : e * v + v * e ≡ q' * c' = HasDerivAt.unique s₁ s₂ in
+      let nv' : v ≢ 𝟘 = nv in let n2 = two_ne M in
+      let u : e ≡ F * (factor M (χ x) * q') =
+            (let q : e ≡ (# 2 * v) ⁻¹ * (e * v + v * e) = field_simp (in_field ℂ ⨾ nv' ⨾ n2) (reify terms) found tt in q) ∙ ap (λ (z : ℂ). (# 2 * v) ⁻¹ * z) (t ∙ ap (λ (z : ℂ). q' * z) (sym h))
+            ∙ (let f = factor M (χ x) in let q : (# 2 * v) ⁻¹ * (q' * (F * (f * (# 2 * v)))) ≡ F * (f * q') = field_simp (in_field ℂ ⨾ nv' ⨾ n2) (reify terms) found tt in q) in
+      (m, HasDerivAt.congr_deriv d₀ (sym h), HasDerivAt.congr_deriv d₁ u)
+
+  pub sq_deriv' : (c : ℂ) → HasDerivAt (λ (z : ℂ). z * z) (# 2 * c) c
+  sq_deriv' c = HasDerivAt.congr_deriv (HasDerivAt.mul (HasDerivAt.id c) (HasDerivAt.id c)) (let q : 𝟙 * c + c * 𝟙 ≡ # 2 * c = by_ring (reify terms) tt in q)
+
+  -- The points (1/x, u p(x)) with u² = N(x), where u is near u₀ for x near 0. The function Fu x u is the density of dξ there.
+  pub tail : (N N' p : ℂ → ℂ) (Fu : ℂ → ℂ → ℂ) (u₀ : ℂ) (r₀ : ℝ) → ((x : ℂ) → HasDerivAt N (N' x) x) → u₀ * u₀ ≡ N 𝟘 → u₀ ≢ 𝟘 → 𝟘 < r₀
+      → ((x : ℂ) → x ≢ 𝟘 → DifferentiableAt ℂ p x × p x ≢ 𝟘 × N x * (p x * p x) ≡ qq M (x ⁻¹))
+      → ((x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < r₀ → ww M (x ⁻¹) ≢ 𝟘 × bb M (x ⁻¹) ≢ 𝟘 × dd M (x ⁻¹) ≢ 𝟘)
+      → ((x u : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < r₀ → u ≢ 𝟘 → Fu x u * (factor M (x ⁻¹, u * p x) * (# 2 * (u * p x))) ≡ - (x * x) ⁻¹)
+      → ∃₂ λ (r : ℝ) (ω : ℂ → ℂ). 𝟘 < r × r ≤ r₀ × ω 𝟘 ≡ u₀
+          × ((x : ℂ) → ‖ x ‖ < r → ω x * ω x ≡ N x × ω x ≢ 𝟘 × DifferentiableAt ℂ ω x × ‖ ω x - u₀ ‖ < 𝟙)
+          × ((x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < r → Moves M (λ x. (x ⁻¹, ω x * p x)) (λ x. Fu x (ω x)) x)
+          × ∃ λ (δ : ℝ). 𝟘 < δ × ((x u : ℂ) → ‖ x ‖ < δ → ‖ u - u₀ ‖ < δ → u * u ≡ N x → ω x ≡ u)
+  tail N N' p Fu u₀ r₀ dN hu nu r0 hp hr hF =
+      let min₀ : (x : ℂ) → ‖ x - 𝟘 ‖ ≡ ‖ x ‖ = λ x. ap (λ (z : ℂ). ‖ z ‖) (let q : x - 𝟘 ≡ x = by_ring (reify terms) tt in q) in
+      let n2 : # 2 * u₀ ≢ 𝟘 = mul-ne-zero (two_ne M) nu in
+      obtain₂ (solve N N' (λ z. z * z) (λ z. # 2 * z) dN sq_deriv' 𝟘 u₀ hu n2 𝟙 (by_real tt (reify reals) tt)) λ r₁ ω k. obtain k.3 λ δ g.
+        let r = min r₀ r₁ in
+        let rr : 𝟘 < r = by_real （ r0 ， k.0 ） (reify reals) tt in
+        let χ : ℂ → Pt = λ x. (x ⁻¹, ω x * p x) in
+        let at : (x : ℂ) → ‖ x ‖ < r → ‖ x - 𝟘 ‖ < r₁ = λ x l. by_real （ l ， min₀ x ） (reify reals) tt in
+        let nz : (x : ℂ) → ‖ x ‖ < r → ω x ≢ 𝟘 = λ x l e. (k.2 x (at x l)).2 (ap (λ (z : ℂ). # 2 * z) e ∙ (let q : # 2 * 𝟘 ≡ 𝟘 {α = ℂ} = by_ring (reify terms) tt in q)) in
+        let on : (x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < r → Curve M (χ x) = λ x x0 l.
+              (let a = ω x in let b = p x in let q : a * b * (a * b) ≡ a * a * (b * b) = by_ring (reify terms) tt in q) ∙ ap (λ (z : ℂ). z * (p x * p x)) (k.2 x (at x l)).1 ∙ (hp x (norm-pos_iff.0 x0)).2 in
+        ∣ (r, ∣ (ω, (rr, by_real tt (reify reals) tt, k.1,
+            (λ x l. ((k.2 x (at x l)).1, nz x l, HasDerivAt.differentiable_at (k.2 x (at x l)).3, (k.2 x (at x l)).0)),
+            (λ x x0 l.
+              let nx = norm-pos_iff.0 x0 in
+              let l₀ : ‖ x ‖ < r₀ = by_real l (reify reals) tt in
+              let o = hr x x0 l₀ in
+              let R : Regular M (χ x) = (on x x0 l, o.0, o.1, o.2) in
+              let ρ = min ‖ x ‖ (r - ‖ x ‖) in
+              let i₀ : HasDerivAt (λ (z : ℂ). z ⁻¹) (- (x * x) ⁻¹) x = HasDerivAt.congr_deriv (has_deriv_at-inv nx) (ap (λ (z : ℂ). - z ⁻¹) (let q : x ^ₙ 2 ≡ x * x = by_ring (reify terms) tt in q)) in
+              let m = moves_by_first χ (Fu x (ω x)) (- (x * x) ⁻¹) _ x ρ (by_real （ x0 ， l ） (reify reals) tt)
+                    (λ y k'. on y (by_real （ k' ， norm-sub-le y (y - x) ， ap (λ (o : ℂ). ‖ o ‖) (let q : y - (y - x) ≡ x = by_ring (reify terms) tt in q) ） (reify reals) tt)
+                      (by_real （ k' ， norm-add-le (y - x) x ， ap (λ (o : ℂ). ‖ o ‖) (let q : y - x + x ≡ y = by_ring (reify terms) tt in q) ） (reify reals) tt))
+                    (into M R) (mul-ne-zero (nz x l) (hp x nx).1)
+                    i₀
+                    (DifferentiableAt.has_deriv_at (DifferentiableAt.mul (HasDerivAt.differentiable_at (k.2 x (at x l)).3) (hp x nx).0))
+                    (hF x (ω x) x0 l₀ (nz x l)) in
+              (m.0, m.1, m.2)),
+            ∣ (min δ r₁, (by_real （ g.0 ， k.0 ） (reify reals) tt, λ x u lx lu e. g.1 x u (by_real （ lx ， min₀ x ） (reify reals) tt) (by_real lu (reify reals) tt) e)) ∣₁)) ∣₁) ∣₁

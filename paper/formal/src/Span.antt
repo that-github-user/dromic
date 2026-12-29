@@ -1,0 +1,245 @@
+-- The length of the geodesic as a function of ω, and its derivative: with L = ∫ w dσ we have L' = S λ'. This is the first variation of the length. The
+-- proof uses a primitive of the difference of both sides along the chord.
+from crossings.Azimuth use d_sine, ex_is, sine_sq
+unfoldable from crossings.Azimuth use S₀, cosec, sine
+from crossings.Chain use low1, smooth0
+unfoldable from crossings.Chain use A₀, A₁
+from crossings.Chord use gap, root_le, size_pos
+unfoldable from crossings.Chord use first, next, size
+unfoldable from crossings.Derivatives use core₁
+from crossings.Latitudes use Inside, Latitudes, Smooth, cont_part, cosine_low, cosine_top, level, lower, zone_top
+unfoldable from crossings.Latitudes use moment, zone
+from crossings.Moments use cont_lower, d_moment
+from crossings.Reduction use d_inv, d_red, d_root, ecc, ecc_pos, ecc_top, red1, root_pos, root_sq
+unfoldable from crossings.Reduction use full, red, root
+from crossings.Turn use d_cosine, xy
+unfoldable from crossings.Turn use cosine, ex, ey, g₁
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Defs use mul-inv_cancel₀
+from mathlib.Algebra.Order.GroupWithZero.Basic use inv-pos
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use IntervalIntegrable, interval_integral-integral-add, interval_integral-integral-const-mul, ∫⟨◌⋯◌⟩
+from mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus use interval_integral-integral-eq-sub_of_HasDerivAt
+from mathlib.MeasureTheory.Measure.MeasureSpaceDef use volume
+from mathlib.Order.Defs.PartialOrder use le_of_lt, le_refl, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, fun_ext, refl, subst, sym, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌⁻¹, ◌∙◌, ◌≡◌, ◌≤◌, ⟨◌⟩, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, field_simp, found, in_field, terms, ◌✕◌, ◌⨾◌
+from mathlib.Topology.Defs.Filter use ContinuousAt
+mod Continuous where
+  pub from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.Continuous use interval_integrable
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use const-mul
+mod ContinuousAt where
+  pub from mathlib.Topology.Algebra.Group.Defs.ContinuousAt use neg
+  pub from mathlib.Topology.Algebra.GroupWithZero.ContinuousAt use div-const
+  pub from mathlib.Topology.Algebra.Monoid.Defs.ContinuousAt use mul
+  pub from mathlib.Topology.Continuous.ContinuousAt use const
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add, const-sub, sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, continuous_at, id
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Inv.HasDerivAt use inv
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, mul, mul-const
+mod IntervalIntegrable where
+  pub from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.IntervalIntegrable use add
+
+-- body
+mod _ {a : ℝ} (a0 : 𝟘 ≤ a) (a1 : a < 𝟙) where
+  unfoldable pub root1 : ℝ → ℝ
+  root1 z = - (a * (root a z) ⁻¹ / # 2)
+
+  -- w = 1 - r z, and the same relation for the derivatives.
+  pub root_is : {z : ℝ} → z ≤ 𝟙 → root a z ≡ 𝟙 - red a z * z
+  unfolding red
+  root_is {z} z1 =
+      let w = root a z in let w0 = root_pos a0 a1 z1 in let s0 : 𝟘 < 𝟙 + w = by_real w0 (reify reals) tt in
+      let e : (𝟙 + w) * (𝟙 + w) ⁻¹ ≡ 𝟙 = mul-inv_cancel₀ (ne_of_gt s0) in
+      by_real （ ap (λ (r : ℝ). r * (𝟙 - w)) e ， ap (λ (r : ℝ). r * (𝟙 + w) ⁻¹) (root_sq a0 a1 z1) ） (reify reals) tt
+
+  root1_is : {z : ℝ} → z ≤ 𝟙 → root1 z ≡ - red a z - z * red1 a z
+  unfolding red root1
+  root1_is {z} z1 =
+      let w = root a z in let w0 = root_pos a0 a1 z1 in let s0 : 𝟘 < 𝟙 + w = by_real w0 (reify reals) tt in
+      let wn : w ≢ 𝟘 = ne_of_gt w0 in let sn : 𝟙 + w ≢ 𝟘 = ne_of_gt s0 in
+      let q : a * z ≡ (𝟙 - w) * (𝟙 + w) = by_real (root_sq a0 a1 z1) (reify reals) tt in
+      let u1 : - (a * w ⁻¹ / # 2) ≡ - (a * (𝟙 + w) ⁻¹) - (𝟙 - w) * (𝟙 + w) * (a * ((𝟙 + w) ⁻¹ * (𝟙 + w) ⁻¹) * w ⁻¹ / # 2) = field_simp (in_field ℝ ⨾ wn ⨾ sn) (reify terms) found tt in
+      u1 ∙ ap (λ (r : ℝ). - (a * (𝟙 + w) ⁻¹) - r * (a * ((𝟙 + w) ⁻¹ * (𝟙 + w) ⁻¹) * w ⁻¹ / # 2)) (sym q) ∙ by_real tt (reify reals) tt
+
+  c_root1 : {z : ℝ} → z ≤ 𝟙 → ContinuousAt root1 z
+  unfolding root1
+  c_root1 {z} z1 = ContinuousAt.neg (ContinuousAt.div-const (ContinuousAt.mul ContinuousAt.const (HasDerivAt.continuous_at (d_inv a0 a1 z1))) (# 2))
+
+  primitive : Latitudes → ℝ → ℝ → ℝ
+  primitive P C τ =
+      let J = (size C τ) ⁻¹ in let z = zone P C τ in let r = red a z in
+      J * (τ * τ + C * (τ * (𝟙 - τ))) + r * (J * ((𝟙 - P.t * P.t) * (τ * τ) + (C - P.s * P.t) * (τ * (𝟙 - τ)) - z * (τ * τ + C * (τ * (𝟙 - τ)))))
+
+  mod _ (P : Latitudes) {C : ℝ} (o : Inside P C) where
+    n0 : (τ : ℝ) → size C τ ≢ 𝟘
+    n0 τ = ne_of_gt (size_pos (cosine_low P o) (le_of_lt (cosine_top P o)) τ)
+
+    t_J : (τ : ℝ) → HasDerivAt (λ (v : ℝ). (size C v) ⁻¹) ((𝟙 - C) * (# 2 * (𝟙 - # 2 * τ)) * ((size C τ) ⁻¹ * (size C τ) ⁻¹)) τ
+    t_J τ =
+        let g : HasDerivAt gap (# 2 * (𝟙 - # 2 * τ)) τ = HasDerivAt.congr_deriv (HasDerivAt.const-mul (# 2) (HasDerivAt.mul (HasDerivAt.id τ) (HasDerivAt.const-sub 𝟙 (HasDerivAt.id τ)))) (by_real tt (reify reals) tt) in
+        let s : HasDerivAt (size C) (- ((𝟙 - C) * (# 2 * (𝟙 - # 2 * τ)))) τ = unfold size in (HasDerivAt.const-sub 𝟙 (HasDerivAt.const-mul (𝟙 - C) g)) in
+        let n = size C τ in let nn : n ≢ 𝟘 = n0 τ in
+        HasDerivAt.congr_deriv (HasDerivAt.inv s nn) (let q : - - ((𝟙 - C) * (# 2 * (𝟙 - # 2 * τ))) / n ^ₙ 2 ≡ (𝟙 - C) * (# 2 * (𝟙 - # 2 * τ)) * (n ⁻¹ * n ⁻¹) = field_simp (in_field ℝ ⨾ nn) (reify terms) found tt in q)
+
+    t_zone : (τ : ℝ) → HasDerivAt (zone P C) (- (# 2 * (level P τ * (P.t - P.s)) * (size C τ) ⁻¹ + level P τ * level P τ * ((𝟙 - C) * (# 2 * (𝟙 - # 2 * τ)) * ((size C τ) ⁻¹ * (size C τ) ⁻¹)))) τ
+    unfolding zone
+    t_zone τ =
+        let l : HasDerivAt (level P) (P.t - P.s) τ = HasDerivAt.congr_deriv (HasDerivAt.add (HasDerivAt.mul-const (HasDerivAt.const-sub 𝟙 (HasDerivAt.id τ)) P.s) (HasDerivAt.mul-const (HasDerivAt.id τ) P.t)) (by_real tt (reify reals) tt) in
+        HasDerivAt.congr_deriv (HasDerivAt.const-sub 𝟙 (HasDerivAt.mul (HasDerivAt.mul l l) (t_J τ))) (by_real tt (reify reals) tt)
+
+    -- The integrand of the claim: C w J + (1 - C²) (w - (1 - z) w') g J² + y r J + x² (r - (1 - z) r') g J², with x² = β⁴ - y².
+    integrand : ℝ → ℝ
+    integrand τ =
+        let J = (size C τ) ⁻¹ in let z = zone P C τ in let r = red a z in let r1 = red1 a z in let w = 𝟙 - r * z in let w1 = - r - z * r1 in let y = C - P.s * P.t in
+        C * w * J + (𝟙 - C * C) * ((w - (𝟙 - z) * w1) * (gap τ * J * J)) + y * r * J + ((𝟙 - P.s * P.s) * (𝟙 - P.t * P.t) - y * y) * ((r - (𝟙 - z) * r1) * (gap τ * J * J))
+
+    -- The three identities behind the claim: the parts without r, with r, and with r'.
+    identity₁ : (s t C τ : ℝ) → let n = 𝟙 - (𝟙 - C) * (# 2 * (τ * (𝟙 - τ))) in n ≢ 𝟘 →
+        (𝟙 - C) * (# 2 * (𝟙 - # 2 * τ)) * (n ⁻¹ * n ⁻¹) * (τ * τ + C * (τ * (𝟙 - τ))) + n ⁻¹ * (# 2 * τ + C * (𝟙 - # 2 * τ)) ≡ C * n ⁻¹ + (𝟙 - C * C) * (# 2 * (τ * (𝟙 - τ)) * n ⁻¹ * n ⁻¹)
+    identity₁ s t C τ nn = field_simp (in_field ℝ ⨾ nn) (reify terms) found tt
+
+    identity₂ : (s t C τ : ℝ) → let n = 𝟙 - (𝟙 - C) * (# 2 * (τ * (𝟙 - τ))) in n ≢ 𝟘 →
+        let l = (𝟙 - τ) * s + τ * t in let D = (𝟙 - C) * (# 2 * (𝟙 - # 2 * τ)) in let z = 𝟙 - l * l * n ⁻¹ in let y = C - s * t in let Q = τ * τ + C * (τ * (𝟙 - τ)) in
+        let z' = - (# 2 * (l * (t - s)) * n ⁻¹ + l * l * (D * (n ⁻¹ * n ⁻¹))) in let g = # 2 * (τ * (𝟙 - τ)) in
+        D * (n ⁻¹ * n ⁻¹) * ((𝟙 - t * t) * (τ * τ) + y * (τ * (𝟙 - τ)) - z * Q) + n ⁻¹ * ((𝟙 - t * t) * (# 2 * τ) + y * (𝟙 - # 2 * τ) - (z' * Q + z * (# 2 * τ + C * (𝟙 - # 2 * τ))))
+          ≡ - (C * z * n ⁻¹) + (𝟙 - C * C) * ((𝟙 - # 2 * z) * (g * n ⁻¹ * n ⁻¹)) + y * n ⁻¹ + ((𝟙 - s * s) * (𝟙 - t * t) - y * y) * (g * n ⁻¹ * n ⁻¹)
+    identity₂ s t C τ nn = field_simp (in_field ℝ ⨾ nn) (reify terms) found tt
+
+    identity₃ : (s t C τ : ℝ) → let n = 𝟙 - (𝟙 - C) * (# 2 * (τ * (𝟙 - τ))) in n ≢ 𝟘 →
+        let l = (𝟙 - τ) * s + τ * t in let D = (𝟙 - C) * (# 2 * (𝟙 - # 2 * τ)) in let z = 𝟙 - l * l * n ⁻¹ in let y = C - s * t in let Q = τ * τ + C * (τ * (𝟙 - τ)) in
+        let z' = - (# 2 * (l * (t - s)) * n ⁻¹ + l * l * (D * (n ⁻¹ * n ⁻¹))) in let g = # 2 * (τ * (𝟙 - τ)) in
+        z' * (n ⁻¹ * ((𝟙 - t * t) * (τ * τ) + y * (τ * (𝟙 - τ)) - z * Q))
+          ≡ (𝟙 - C * C) * (z * (𝟙 - z) * (g * n ⁻¹ * n ⁻¹)) - ((𝟙 - s * s) * (𝟙 - t * t) - y * y) * ((𝟙 - z) * (g * n ⁻¹ * n ⁻¹))
+    identity₃ s t C τ nn = field_simp (in_field ℝ ⨾ nn) (reify terms) found tt
+
+    d_primitive : (τ : ℝ) → HasDerivAt (primitive P C) (integrand τ) τ
+    unfolding primitive integrand
+    d_primitive τ =
+        let s = P.s in let t = P.t in let n = size C τ in let J = n ⁻¹ in let z = zone P C τ in let r = red a z in let r1 = red1 a z in
+        let l = level P τ in let D = (𝟙 - C) * (# 2 * (𝟙 - # 2 * τ)) in let y = C - s * t in let Q = τ * τ + C * (τ * (𝟙 - τ)) in
+        let z' = - (# 2 * (l * (t - s)) * J + l * l * (D * (J * J))) in
+        let K = (𝟙 - t * t) * (τ * τ) + y * (τ * (𝟙 - τ)) in
+        let ii : HasDerivAt (λ (v : ℝ). v) 𝟙 τ = HasDerivAt.id τ in
+        let i2 : HasDerivAt (λ (v : ℝ). v * v) (# 2 * τ) τ = HasDerivAt.congr_deriv (HasDerivAt.mul ii ii) (by_real tt (reify reals) tt) in
+        let i3 : HasDerivAt (λ (v : ℝ). v * (𝟙 - v)) (𝟙 - # 2 * τ) τ = HasDerivAt.congr_deriv (HasDerivAt.mul ii (HasDerivAt.const-sub 𝟙 ii)) (by_real tt (reify reals) tt) in
+        let dQ : HasDerivAt (λ (v : ℝ). v * v + C * (v * (𝟙 - v))) (# 2 * τ + C * (𝟙 - # 2 * τ)) τ = HasDerivAt.add i2 (HasDerivAt.const-mul C i3) in
+        let dK : HasDerivAt (λ (v : ℝ). (𝟙 - t * t) * (v * v) + (C - s * t) * (v * (𝟙 - v))) ((𝟙 - t * t) * (# 2 * τ) + y * (𝟙 - # 2 * τ)) τ = HasDerivAt.add (HasDerivAt.const-mul (𝟙 - t * t) i2) (HasDerivAt.const-mul y i3) in
+        let dJ = t_J τ in let dz = t_zone τ in
+        let dr : HasDerivAt (λ (v : ℝ). red a (zone P C v)) (r1 * z') τ = HasDerivAt.comp τ {h₂ = red a} (d_red a0 a1 (zone_top P o τ)) dz in
+        let whole = HasDerivAt.add (HasDerivAt.mul dJ dQ) (HasDerivAt.mul dr (HasDerivAt.mul dJ (HasDerivAt.sub dK (HasDerivAt.mul dz dQ)))) in
+        let nz : 𝟙 - (𝟙 - C) * (# 2 * (τ * (𝟙 - τ))) ≢ 𝟘 = unfold size in n0 τ in
+        let e1 : D * (J * J) * Q + J * (# 2 * τ + C * (𝟙 - # 2 * τ)) ≡ C * J + (𝟙 - C * C) * (gap τ * J * J) = unfold size in identity₁ s t C τ nz in
+        let e2 : D * (J * J) * (K - z * Q) + J * ((𝟙 - t * t) * (# 2 * τ) + y * (𝟙 - # 2 * τ) - (z' * Q + z * (# 2 * τ + C * (𝟙 - # 2 * τ))))
+              ≡ - (C * z * J) + (𝟙 - C * C) * ((𝟙 - # 2 * z) * (gap τ * J * J)) + y * J + ((𝟙 - s * s) * (𝟙 - t * t) - y * y) * (gap τ * J * J) = unfold zone size in identity₂ s t C τ nz in
+        let e3 : z' * (J * (K - z * Q)) ≡ (𝟙 - C * C) * (z * (𝟙 - z) * (gap τ * J * J)) - ((𝟙 - s * s) * (𝟙 - t * t) - y * y) * ((𝟙 - z) * (gap τ * J * J)) = unfold zone size in identity₃ s t C τ nz in
+        HasDerivAt.congr_deriv whole (by_real （ e1 ， ap (λ (v : ℝ). r * v) e2 ， ap (λ (v : ℝ). r1 * v) e3 ） (reify reals) tt)
+
+    root_low' : {z : ℝ} → z ≤ 𝟙 → root a 𝟙 ≤ root a z
+    root_low' {z} z1 =
+        let e = root_sq a0 a1 z1 in let e' = root_sq a0 a1 (le_refl 𝟙) in
+        root_le (root a 𝟙) (root a z) (le_of_lt (root_pos a0 a1 z1)) (by_real （ e ， e' ， a0 ✕ (let j : 𝟘 ≤ 𝟙 - z = by_real z1 (reify reals) tt in j) ） (reify reals) tt)
+
+    -- A common bound of the root and its derivative on [-1, 1].
+    unfoldable pub root1_top : ℝ
+    root1_top = # 2 + (root a 𝟙) ⁻¹
+
+    pub smooth_root : Smooth (root a) root1 root1_top
+    unfolding root1_top root1
+    smooth_root =
+        let p0 = root_pos a0 a1 (le_refl 𝟙) in let u0 : 𝟘 < (root a 𝟙) ⁻¹ = inv-pos.1 p0 in
+        record {
+          rate = λ z z1. d_root a0 a1 z1;
+          cont = λ z z1. unfold root1 in c_root1 z1;
+          near = λ z z0 z1. let w0 = root_pos a0 a1 z1 in
+            let l : root a z ≤ # 2 = root_le (root a z) (# 2) (by_real tt (reify reals) tt) (by_real （ root_sq a0 a1 z1 ， a0 ✕ (let j : 𝟘 ≤ z + 𝟙 = by_real z0 (reify reals) tt in j) ， a1 ） (reify reals) tt) in by_real （ w0 ， l ， u0 ） (reify reals) tt;
+          near' = λ z z0 z1.
+            let w0 = root_pos a0 a1 z1 in
+            let v0 : 𝟘 < (root a z) ⁻¹ = inv-pos.1 w0 in
+            let ev : root a z * (root a z) ⁻¹ ≡ 𝟙 = mul-inv_cancel₀ (ne_of_gt w0) in let eu : root a 𝟙 * (root a 𝟙) ⁻¹ ≡ 𝟙 = mul-inv_cancel₀ (ne_of_gt p0) in
+            let l : (root a z) ⁻¹ ≤ (root a 𝟙) ⁻¹ = by_real （ (let j : 𝟘 ≤ root a z - root a 𝟙 = by_real (root_low' z1) (reify reals) tt in j) ✕ le_of_lt v0 ✕ le_of_lt u0 ， ap (λ (r : ℝ). r * (root a 𝟙) ⁻¹) ev ， ap (λ (r : ℝ). r * (root a z) ⁻¹) eu ） (reify reals) tt in
+            by_real （ a0 ✕ le_of_lt v0 ， (let j : 𝟘 ≤ 𝟙 - a = by_real a1 (reify reals) tt in j) ✕ le_of_lt v0 ， l ， u0 ） (reify reals) tt }
+
+    at_one : primitive P C 𝟙 ≡ 𝟙
+    unfolding primitive zone size
+    at_one =
+        let e : (𝟙 - (𝟙 - C) * (# 2 * (𝟙 * (𝟙 - 𝟙)))) ⁻¹ ≡ 𝟙 = ap (λ (r : ℝ). r ⁻¹) (let q : 𝟙 - (𝟙 - C) * (# 2 * (𝟙 * (𝟙 - 𝟙))) ≡ 𝟙 = by_real tt (reify reals) tt in q) ∙ by_real tt (reify reals) tt in
+        ap (λ (J : ℝ). let z = 𝟙 - level P 𝟙 * level P 𝟙 * J in J * (𝟙 * 𝟙 + C * (𝟙 * (𝟙 - 𝟙))) + red a z * (J * ((𝟙 - P.t * P.t) * (𝟙 * 𝟙) + (C - P.s * P.t) * (𝟙 * (𝟙 - 𝟙)) - z * (𝟙 * 𝟙 + C * (𝟙 * (𝟙 - 𝟙)))))) e
+          ∙ (let r = red a (𝟙 - level P 𝟙 * level P 𝟙 * 𝟙) in let q : 𝟙 * (𝟙 * 𝟙 + C * (𝟙 * (𝟙 - 𝟙))) + r * (𝟙 * ((𝟙 - P.t * P.t) * (𝟙 * 𝟙) + (C - P.s * P.t) * (𝟙 * (𝟙 - 𝟙)) - (𝟙 - level P 𝟙 * level P 𝟙 * 𝟙) * (𝟙 * 𝟙 + C * (𝟙 * (𝟙 - 𝟙))))) ≡ 𝟙 = by_real tt (reify reals) tt in q)
+
+    at_zero : primitive P C 𝟘 ≡ 𝟘
+    unfolding primitive
+    at_zero = by_real tt (reify reals) tt
+
+    whole_is_one : IntervalIntegrable integrand volume 𝟘 𝟙 → ∫⟨ 𝟘 ⋯ 𝟙 ⟩ integrand ≡ 𝟙
+    whole_is_one i = interval_integral-integral-eq-sub_of_HasDerivAt (λ τ m. d_primitive τ) i ∙ ap₂ (λ (x y : ℝ). x - y) at_one at_zero ∙ by_real tt (reify reals) tt
+
+    pub total : {B : ℝ} → Smooth (red a) (red1 a) B →
+        C * moment P (root a) first C + (𝟙 - C * C) * moment P (lower (root a) root1 first.ρ) (next first) C
+          + (C - P.s * P.t) * moment P (red a) first C
+          + ((𝟙 - P.s * P.s) * (𝟙 - P.t * P.t) - (C - P.s * P.t) * (C - P.s * P.t)) * moment P (lower (red a) (red1 a) first.ρ) (next first) C ≡ 𝟙
+    unfolding moment
+    total Sr =
+        let c1 = 𝟙 - C * C in let y = C - P.s * P.t in let X = (𝟙 - P.s * P.s) * (𝟙 - P.t * P.t) - y * y in
+        let N = next first in
+        let u1 : ℝ → ℝ = λ τ. root a (zone P C τ) * first.c C τ in
+        let u2 : ℝ → ℝ = λ τ. lower (root a) root1 first.ρ (zone P C τ) * N.c C τ in
+        let u3 : ℝ → ℝ = λ τ. red a (zone P C τ) * first.c C τ in
+        let u4 : ℝ → ℝ = λ τ. lower (red a) (red1 a) first.ρ (zone P C τ) * N.c C τ in
+        let i1 : IntervalIntegrable (λ τ. C * u1 τ) volume 𝟘 𝟙 = Continuous.interval_integrable (Continuous.const-mul (cont_part P smooth_root first o) C) 𝟘 𝟙 in
+        let i2 : IntervalIntegrable (λ τ. c1 * u2 τ) volume 𝟘 𝟙 = Continuous.interval_integrable (Continuous.const-mul (cont_lower P smooth_root first o) c1) 𝟘 𝟙 in
+        let i3 : IntervalIntegrable (λ τ. y * u3 τ) volume 𝟘 𝟙 = Continuous.interval_integrable (Continuous.const-mul (cont_part P Sr first o) y) 𝟘 𝟙 in
+        let i4 : IntervalIntegrable (λ τ. X * u4 τ) volume 𝟘 𝟙 = Continuous.interval_integrable (Continuous.const-mul (cont_lower P Sr first o) X) 𝟘 𝟙 in
+        let sum : ℝ → ℝ = λ τ. C * u1 τ + c1 * u2 τ + y * u3 τ + X * u4 τ in
+        let is : integrand ≡ sum = unfold integrand first next in fun_ext λ τ.
+              let z = zone P C τ in let r = red a z in let J = (size C τ) ⁻¹ in let r1 = red1 a z in
+              let ew : root a z ≡ 𝟙 - r * z = root_is (zone_top P o τ) in let e1 : root1 z ≡ - r - z * r1 = root1_is (zone_top P o τ) in
+              (by_real （ ap (λ (v : ℝ). C * v * J) ew ， ap₂ (λ (v v1 : ℝ). c1 * ((v - (𝟙 - z) * v1) * (gap τ * J * J))) ew e1 ） (reify reals) tt) in
+        let i5 : IntervalIntegrable integrand volume 𝟘 𝟙 = subst (λ (h : ℝ → ℝ). IntervalIntegrable h volume 𝟘 𝟙) (sym is) (IntervalIntegrable.add (IntervalIntegrable.add (IntervalIntegrable.add i1 i2) i3) i4) in
+        let e : ∫⟨ 𝟘 ⋯ 𝟙 ⟩ sum ≡ C * ∫⟨ 𝟘 ⋯ 𝟙 ⟩ u1 + c1 * ∫⟨ 𝟘 ⋯ 𝟙 ⟩ u2 + y * ∫⟨ 𝟘 ⋯ 𝟙 ⟩ u3 + X * ∫⟨ 𝟘 ⋯ 𝟙 ⟩ u4 =
+              interval_integral-integral-add (IntervalIntegrable.add (IntervalIntegrable.add i1 i2) i3) i4
+                ∙ ap₂ (λ (v w : ℝ). v + w)
+                    (interval_integral-integral-add (IntervalIntegrable.add i1 i2) i3
+                      ∙ ap₂ (λ (v w : ℝ). v + w) (interval_integral-integral-add i1 i2 ∙ ap₂ (λ (v w : ℝ). v + w) (interval_integral-integral-const-mul C u1) (interval_integral-integral-const-mul c1 u2)) (interval_integral-integral-const-mul y u3))
+                    (interval_integral-integral-const-mul X u4) in
+        sym e ∙ ap (λ (h : ℝ → ℝ). ∫⟨ 𝟘 ⋯ 𝟙 ⟩ h) (sym is) ∙ whole_is_one i5
+
+-- The length of the geodesic in units of the equatorial radius, as an integral along the chord.
+unfoldable pub span : ℝ → Latitudes → ℝ → ℝ
+span f P ω = sine P ω * moment P (root (ecc f)) first (cosine P ω)
+
+mod _ {f : ℝ} (f0 : 𝟘 < f) (f1 : f ≤ 𝟙 / # 290) (P : Latitudes) {ω : ℝ} (o : Inside P (cosine P ω)) where
+  -- L' = S (1 - Γ')
+  pub d_span : HasDerivAt (span f P) (S₀ P ω * (𝟙 - g₁ P (full f0 f1) ω)) ω
+  unfolding full
+  d_span =
+      let e0 = ecc_pos f0 f1 in let e1 = ecc_top f0 f1 in
+      let C = cosine P ω in let x = ex P ω in let y = ey P ω in let k = cosec P ω in let n = sine P ω in
+      let Sr = smooth_root e0 e1 P o in
+      let M0 = moment P (root (ecc f)) first C in
+      let M1 = moment P (lower (root (ecc f)) (root1 e0 e1) first.ρ) (next first) C in
+      let dM : HasDerivAt (λ (v : ℝ). moment P (root (ecc f)) first (cosine P v)) (- (first.ρ * M1) * - x) ω = HasDerivAt.comp ω {h₂ = moment P (root (ecc f)) first} (d_moment P Sr first o) (d_cosine P ω) in
+      let r1 : first.ρ ≡ 𝟙 = unfold first in refl in
+      let A0 : moment P (red (ecc f)) first C ≡ A₀ (full f0 f1) P C = unfold A₀ full in refl in
+      let A1 : moment P (lower (red (ecc f)) (red1 (ecc f)) first.ρ) (next first) C ≡ A₁ (full f0 f1) P C = unfold A₁ full core₁ in (ap (λ (h : ℝ → ℝ). moment P h (next first) C) (low1 (full f0 f1))) in
+      let Cy : C - P.s * P.t ≡ y = unfold cosine ey in (by_real tt (reify reals) tt) in
+      let X : (𝟙 - P.s * P.s) * (𝟙 - P.t * P.t) - (C - P.s * P.t) * (C - P.s * P.t) ≡ x * x = by_real （ P.is ， xy P ω ， ap₂ (λ (u v : ℝ). u * v) Cy Cy ） (reify reals) tt in
+      let sum : C * M0 + (𝟙 - C * C) * M1 + y * A₀ (full f0 f1) P C + x * x * A₁ (full f0 f1) P C ≡ 𝟙 =
+            ap₂ (λ (u v : ℝ). C * M0 + (𝟙 - C * C) * M1 + u + v) (ap₂ (λ (u v : ℝ). u * v) (sym Cy) (sym A0)) (ap₂ (λ (u v : ℝ). u * v) (sym X) (sym A1)) ∙ total e0 e1 P o (smooth0 (full f0 f1)) in
+      let S : S₀ P ω ≡ x * k = unfold S₀ in refl in
+      let G : g₁ P (full f0 f1) ω ≡ y * A₀ (full f0 f1) P C + x * x * A₁ (full f0 f1) P C = unfold g₁ in refl in
+      let whole : HasDerivAt (span f P) (C * x * k * M0 + n * (- (first.ρ * M1) * - x)) ω = unfold span in (HasDerivAt.mul (d_sine P o) dM) in
+      HasDerivAt.congr_deriv whole
+        (let nx : n * x ≡ S₀ P ω * (𝟙 - C * C) = by_real （ ap (λ (r : ℝ). n * r) (ex_is P o) ， ap (λ (r : ℝ). S₀ P ω * r) (sine_sq P o) ） (reify reals) tt in
+         let v1 : C * x * k * M0 + n * (- (first.ρ * M1) * - x) ≡ S₀ P ω * (C * M0 + (𝟙 - C * C) * M1) =
+               by_real （ ap (λ (r : ℝ). C * M0 * r) S ， ap (λ (r : ℝ). M1 * r) nx ， ap (λ (r : ℝ). r * M1 * (n * x)) r1 ） (reify reals) tt in
+         let v2 : C * M0 + (𝟙 - C * C) * M1 ≡ 𝟙 - g₁ P (full f0 f1) ω = by_real （ sum ， G ） (reify reals) tt in
+         v1 ∙ ap (λ (r : ℝ). S₀ P ω * r) v2)

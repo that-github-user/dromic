@@ -1,0 +1,111 @@
+-- Real functions that start at 0 and grow, with inequalities for the elementary functions.
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Defs use mul-zero
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-lt_iff₀, mul_nonneg
+from mathlib.Algebra.Order.ZeroLeOne use zero-lt-one
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Calculus.Deriv.MeanValue use exists_HasDerivAt-eq-slope
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use ap, by_em, obtain, subst, sym, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Search.Analysis use derivatives
+from mathlib.SolverAdapter.Search.DerivativesWithin use has_deriv
+from mathlib.Topology.Defs.Filter use ContinuousOn
+mod ContinuousAt where
+  pub from mathlib.Topology.ContinuousOn.ContinuousAt use continuous_within_at
+mod ContinuousOn where
+  pub from mathlib.Topology.Defs.Filter.ContinuousOn use fold
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use continuous_at
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cosh, cosh-pos, cosh-two-mul, sin, sin-zero, sinh, sinh-two-mul, sinh-zero, tanh, tanh-eq-sinh-div-cosh
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use cos-le-cos_of_nonneg_of_le-pi
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp.Real use cosh-le-cosh, sinh-pos_iff
+mod Set where
+  pub from mathlib.Order.Interval.Set.Defs.Set use Icc, mem-Icc, mem-Ioo
+
+-- body
+-- The rate at an inner point is the slope of the chord.
+pub slope_form : (A D x : ℝ) → x ≢ 𝟘 → D ≡ A / (x - 𝟘) → A ≡ D * x
+slope_form A D x n e =
+    let z : x - 𝟘 ≡ x = by_ring (reify terms) tt in
+    let f : A / (x - 𝟘) * x ≡ A = ap (λ (y : ℝ). A / y * x) z ∙ field_simp (in_field ℝ ⨾ n) (reify terms) found tt in
+    sym (ap (λ (y : ℝ). y * x) e ∙ f)
+
+-- A function that starts at 0 with a rate that is not negative.
+pub grows : (F F' : ℝ → ℝ) → ((t : ℝ) → HasDerivAt F (F' t) t) → F 𝟘 ≡ 𝟘 → (x : ℝ) → 𝟘 ≤ x → ((t : ℝ) → 𝟘 < t → t < x → 𝟘 ≤ F' t) → 𝟘 ≤ F x
+grows F F' d z x x0 h =
+    by_em (x ≡ 𝟘)
+      (λ e. by_real (ap F e ∙ z) (reify reals) tt)
+      λ n.
+        let p : 𝟘 < x = by_real （ x0 ， n ） (reify reals) tt in
+        let c : ContinuousOn F (Set.Icc 𝟘 x) = ContinuousOn.fold λ t _. ContinuousAt.continuous_within_at (HasDerivAt.continuous_at (d t)) in
+        obtain (exists_HasDerivAt-eq-slope F F' p c λ t _. d t) λ t ht.
+          let i = Set.mem-Ioo.0 ht.0 in
+          let e : F x - F 𝟘 ≡ F' t * x = slope_form _ _ x (ne_of_gt p) ht.1 in
+          by_real （ e ， z ， h t i.0 i.1 ✕ p ） (reify reals) tt
+
+-- A function on [0, 1] whose rate is not negative.
+pub rises_on : (F F' : ℝ → ℝ) → ((s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → HasDerivAt F (F' s) s) → ((s : ℝ) → 𝟘 < s → s < 𝟙 → 𝟘 ≤ F' s) → F 𝟘 ≤ F 𝟙
+rises_on F F' d p =
+    let c : ContinuousOn F (Set.Icc 𝟘 𝟙) = ContinuousOn.fold λ s hs. let i = Set.mem-Icc.0 hs in
+          ContinuousAt.continuous_within_at (HasDerivAt.continuous_at (d s i.0 i.1)) in
+    obtain (exists_HasDerivAt-eq-slope F F' zero-lt-one c λ s hs. let i = Set.mem-Ioo.0 hs in d s (le_of_lt i.0) (le_of_lt i.1)) λ s hs.
+      let i = Set.mem-Ioo.0 hs.0 in
+      let e : F' s ≡ F 𝟙 - F 𝟘 = hs.1 ∙ by_field (reify terms) tt in
+      by_real （ e ， p s i.0 i.1 ） (reify reals) tt
+
+-- tanh x ≤ x.
+pub sinh_low : (x : ℝ) → 𝟘 ≤ x → Real.sinh x ≤ x * Real.cosh x
+sinh_low x x0 =
+    let g = grows (λ x. x * Real.cosh x - Real.sinh x) (λ t. t * Real.sinh t) (λ t. has_deriv (search derivatives) (by_ring (reify terms) tt))
+          (by_real Real.sinh-zero (reify reals) tt) x x0
+          (λ t t0 _. by_real (t0 ✕ Real.sinh-pos_iff.1 t0) (reify reals) tt) in
+    by_real g (reify reals) tt
+
+-- sinh is convex and sin is concave.
+pub sinh_part : (m x : ℝ) → 𝟘 ≤ m → m ≤ 𝟙 → 𝟘 ≤ x → Real.sinh (m * x) ≤ m * Real.sinh x
+sinh_part m x m0 m1 x0 =
+    let u : 𝟘 ≤ 𝟙 - m = by_real m1 (reify reals) tt in
+    let g = grows (λ x. m * Real.sinh x - Real.sinh (m * x)) (λ t. m * (Real.cosh t - Real.cosh (m * t))) (λ t. has_deriv (search derivatives) (by_ring (reify terms) tt))
+          (by_real （ ap (λ (y : ℝ). m * y) Real.sinh-zero ， ap Real.sinh (mul-zero m) ∙ Real.sinh-zero ） (reify reals) tt) x x0
+          (λ t t0 _.
+            let a : 𝟘 ≤ m * t = by_real (m0 ✕ t0) (reify reals) tt in
+            let b : ∣ m * t ∣ ≤ ∣ t ∣ = by_real （ a ， u ✕ t0 ） (reify reals) tt in
+            mul_nonneg m0 (by_real (Real.cosh-le-cosh.1 b) (reify reals) tt)) in
+    by_real g (reify reals) tt
+
+pub sin_part : (l x : ℝ) → 𝟘 ≤ l → l ≤ 𝟙 → 𝟘 ≤ x → x ≤ π → l * Real.sin x ≤ Real.sin (l * x)
+sin_part l x l0 l1 x0 x1 =
+    let u : 𝟘 ≤ 𝟙 - l = by_real l1 (reify reals) tt in
+    let g = grows (λ x. Real.sin (l * x) - l * Real.sin x) (λ t. l * (Real.cos (l * t) - Real.cos t)) (λ t. has_deriv (search derivatives) (by_ring (reify terms) tt))
+          (by_real （ ap (λ (y : ℝ). l * y) Real.sin-zero ， ap Real.sin (mul-zero l) ∙ Real.sin-zero ） (reify reals) tt) x x0
+          (λ t t0 t1.
+            let a : 𝟘 ≤ l * t = by_real (l0 ✕ t0) (reify reals) tt in
+            mul_nonneg l0 (by_real (Real.cos-le-cos_of_nonneg_of_le-pi {x = l * t} {y = t} a (by_real （ t1 ， x1 ） (reify reals) tt) (by_real (u ✕ t0) (reify reals) tt)) (reify reals) tt)) in
+    by_real g (reify reals) tt
+
+-- tanh x < x for x > 0.
+pub tanh_slower : (x : ℝ) → 𝟘 < x → Real.tanh x < x
+tanh_slower x x0 =
+    let y = x / # 2 in
+    let y0 : 𝟘 < y = by_real x0 (reify reals) tt in
+    let two : x ≡ # 2 * y = by_real tt (reify reals) tt in
+    let S = Real.sinh y in
+    let C = Real.cosh y in
+    let C0 = Real.cosh-pos y in
+    let s : Real.sinh x ≡ # 2 * S * C = ap Real.sinh two ∙ Real.sinh-two-mul y in
+    let c : Real.cosh x ≡ C ^ₙ 2 + S ^ₙ 2 = ap Real.cosh two ∙ Real.cosh-two-mul y in
+    let k : 𝟘 ≤ y * C - S = by_real (sinh_low y (le_of_lt y0)) (reify reals) tt in
+    let S0 = Real.sinh-pos_iff.1 y0 in
+    let m : Real.sinh x < x * Real.cosh x = by_real （ s ， ap (λ (z : ℝ). x * z) c ， k ✕ C0 ， y0 ✕ (S0 ✕ S0) ） (reify reals) tt in
+    subst (λ (v : ℝ). v < x) (sym (Real.tanh-eq-sinh-div-cosh x)) ((div-lt_iff₀ (Real.cosh-pos x)).1 m)

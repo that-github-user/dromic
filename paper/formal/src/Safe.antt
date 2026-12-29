@@ -1,0 +1,277 @@
+-- Corollary 15: the angle between the two curves at a crossing gives a range of offsets for which the crossing persists.
+from crossings.Coordinates use latitude
+from crossings.Crossing use continuous, d_G, factor, factor_pos, rate, rate_cont, rate_zero, shift, turn, turn_pos
+from crossings.Curves use cos_sq, cos_sq_pos, speed, speed_pos
+from crossings.Persist use Setting, persists
+from crossings.Theory use crossing
+from mathlib.Algebra.Arithmetic.Int use ℤ↑, ↑ℤ◌
+from mathlib.Algebra.Arithmetic.NatCast use #◌, ℕ↑
+from mathlib.Algebra.GroupWithZero.Defs use mul_right_cancel₀, zero-mul
+from mathlib.Algebra.GroupWithZero.Units.Basic use div_self
+from mathlib.Algebra.Order.Archimedean.Defs use exists_Nat-gt
+from mathlib.Algebra.Order.Field.Basic use div-lt-one
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs-neg, abs_of_nonneg, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos, mul-pos
+from mathlib.Algebra.Order.Ring.Abs use abs-mul, abs-mul-abs_self
+from mathlib.Algebra.Order.Ring.Basic use sq-pos_of_ne-zero
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use lt-or-ge
+from mathlib.Order.Defs.PartialOrder use le_of_lt, lt_irrefl, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, funext, max, min, obtain, or_elim, refl, subst, sym, ℕ, ℤ, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add-const, const-sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Inv.HasDerivAt use div
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul
+  pub from mathlib.Analysis.Calculus.Deriv.Pow.HasDerivAt use pow
+  pub from mathlib.Analysis.SpecialFunctions.Sqrt.HasDerivAt use sqrt
+mod Int where
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast, cast-neg
+mod Nat where
+  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use cast_nonneg
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos-sub, sin, sin-sq-add-cos-sq, tan, tan-eq-sin-div-cos
+  pub from mathlib.Analysis.Real.Sqrt.Real use mul_self_sqrt, sqrt-pos, sqrt-sq
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Arctan.Real use sin-arctan
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use pi-pos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv.Real use HasDerivAt-cos, HasDerivAt-sin
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse.Real use arccos, cos-arccos, sin-arccos
+  unfoldable pub from mathlib.Analysis.Complex.Trigonometric.Real use cos
+
+-- body
+via : {x z : ℝ} (y : ℝ) → x ≡ y → y ≡ z → x ≡ z
+via y a b = a ∙ b
+
+-- The azimuth of the geodesic at the arc σ, by cos γ = cos α₀ cos σ / cos β. It lies between 0 and π.
+unfoldable pub azimuth : (α₀ σ : ℝ) → ℝ
+azimuth α₀ σ = Real.arccos (Real.cos α₀ * Real.cos σ / √ (cos_sq α₀ σ))
+
+mod _ {e2 α₀ : ℝ} (he : e2 < 𝟙) (hs : 𝟘 < Real.sin α₀) (hc : 𝟘 < Real.cos α₀) where
+  pub Q0 : (σ : ℝ) → 𝟘 < cos_sq α₀ σ
+  Q0 σ = cos_sq_pos he (ne_of_gt hs) σ
+
+  pub B0 : (σ : ℝ) → 𝟘 < √ (cos_sq α₀ σ)
+  B0 σ = Real.sqrt-pos.1 (Q0 σ)
+
+  pub BB : (σ : ℝ) → √ (cos_sq α₀ σ) * √ (cos_sq α₀ σ) ≡ Real.sin α₀ ^ₙ 2 + (Real.cos α₀ * Real.cos σ) ^ₙ 2
+  BB σ =
+      Real.mul_self_sqrt (le_of_lt (Q0 σ))
+      ∙ unfold cos_sq in by_real （ Real.sin-sq-add-cos-sq α₀ ， ap (λ (x : ℝ). Real.cos α₀ ^ₙ 2 * x) (Real.sin-sq-add-cos-sq σ) ） (reify reals) tt
+
+  pub WW : (σ : ℝ) → speed e2 α₀ σ * speed e2 α₀ σ ≡ 𝟙 - e2 * cos_sq α₀ σ
+  unfolding speed
+  WW σ = Real.mul_self_sqrt (le_of_lt (Real.sqrt-pos.0 (speed_pos he (ne_of_gt hs) σ)))
+
+  -- Clairaut's relation, and the cosine of the azimuth.
+  mod _ (σ : ℝ) where
+    quotient_range : - 𝟙 ≤ Real.cos α₀ * Real.cos σ / √ (cos_sq α₀ σ) × Real.cos α₀ * Real.cos σ / √ (cos_sq α₀ σ) ≤ 𝟙
+    quotient_range =
+        let B = √ (cos_sq α₀ σ) in let x = Real.cos α₀ * Real.cos σ / B in
+        let e : x * B ≡ Real.cos α₀ * Real.cos σ = field_simp (in_field ℝ ⨾ ne_of_gt (B0 σ)) (reify terms) found tt in
+        let k : x ^ₙ 2 ≤ 𝟙 = or_elim (lt-or-ge 𝟙 (x ^ₙ 2))
+              (λ l. by_real （ (let q : 𝟘 < x ^ₙ 2 - 𝟙 = by_real l (reify reals) tt in q) ✕ mul-pos (B0 σ) (B0 σ) ， ap (λ (y : ℝ). y ^ₙ 2) e ， BB σ ， square (Real.sin α₀) ， mul-pos hs hs ） (reify reals) tt) (λ l. l) in
+        ( or_elim (lt-or-ge x (- 𝟙)) (λ l. by_real （ (let q : 𝟘 < - 𝟙 - x = by_real l (reify reals) tt in q) ✕ (let q : 𝟘 < - 𝟙 - x = by_real l (reify reals) tt in q) ， k ， l ） (reify reals) tt) (λ l. l)
+        , or_elim (lt-or-ge 𝟙 x) (λ l. by_real （ (let q : 𝟘 < x - 𝟙 = by_real l (reify reals) tt in q) ✕ (let q : 𝟘 < x - 𝟙 = by_real l (reify reals) tt in q) ， k ， l ） (reify reals) tt) (λ l. l))
+
+    pub cos_azimuth : Real.cos (azimuth α₀ σ) ≡ Real.cos α₀ * Real.cos σ / √ (cos_sq α₀ σ)
+    unfolding azimuth
+    cos_azimuth = Real.cos-arccos quotient_range.0 quotient_range.1
+
+    pub sin_azimuth : Real.sin (azimuth α₀ σ) ≡ Real.sin α₀ / √ (cos_sq α₀ σ)
+    unfolding azimuth
+    sin_azimuth = Real.sin-arccos (Real.cos α₀ * Real.cos σ / √ (cos_sq α₀ σ))
+        ∙ (let B = √ (cos_sq α₀ σ) in let n = ne_of_gt (B0 σ) in
+          let k : 𝟙 - (Real.cos α₀ * Real.cos σ / B) ^ₙ 2 ≡ (B * B - (Real.cos α₀ * Real.cos σ) ^ₙ 2) / B ^ₙ 2 = field_simp (in_field ℝ ⨾ n) (reify terms) found tt in
+          let m : (B * B - (Real.cos α₀ * Real.cos σ) ^ₙ 2) / B ^ₙ 2 ≡ (Real.sin α₀ / B) ^ₙ 2 =
+                ap (λ (y : ℝ). (y - (Real.cos α₀ * Real.cos σ) ^ₙ 2) / B ^ₙ 2) (BB σ) ∙ field_simp (in_field ℝ ⨾ n) (reify terms) found tt in
+          ap √◌ (k ∙ m) ∙ Real.sqrt-sq (le_of_lt (div-pos hs (B0 σ))))
+
+    -- With tan β = √(1 - e²) tan φ, the root of 1 + tan² φ is w / (√(1 - e²) cos β), and the sine of the latitude is sin β / w.
+    pub root_latitude : √ (𝟙 + (Real.cos α₀ * Real.sin σ / √ (cos_sq α₀ σ) / √ (𝟙 - e2)) ^ₙ 2) ≡ speed e2 α₀ σ / (√ (cos_sq α₀ σ) * √ (𝟙 - e2))
+    root_latitude =
+        let Q = cos_sq α₀ σ in let B = √ Q in let S = Real.cos α₀ * Real.sin σ in
+        let g = √ (𝟙 - e2) in let w = speed e2 α₀ σ in
+        let g0 : 𝟘 < g = Real.sqrt-pos.1 (by_real he (reify reals) tt) in
+        let gg : g * g ≡ 𝟙 - e2 = Real.mul_self_sqrt (by_real he (reify reals) tt) in
+        let bb : B * B ≡ Q = Real.mul_self_sqrt (le_of_lt (Q0 σ)) in
+        let w0 : 𝟘 < w = speed_pos he (ne_of_gt hs) σ in
+        let ww : w * w ≡ 𝟙 - e2 * Q = WW σ in
+        let q : Q ≡ 𝟙 - S ^ₙ 2 = unfold cos_sq in refl in
+        let nB = ne_of_gt (B0 σ) in let ng = ne_of_gt g0 in
+        let k : 𝟙 + (S / B / g) ^ₙ 2 ≡ ((B * B) * (g * g) + S ^ₙ 2) / (B * g) ^ₙ 2 = field_simp (in_field ℝ ⨾ nB ⨾ ng) (reify terms) found tt in
+        let m : (B * B) * (g * g) + S ^ₙ 2 ≡ w * w = by_real （ ap₂ (λ (x y : ℝ). x * y) bb gg ， ww ， q ， ap (λ (x : ℝ). e2 * x) q ） (reify reals) tt in
+        ap √◌ (k ∙ ap (λ (x : ℝ). x / (B * g) ^ₙ 2) m ∙ field_simp (in_field ℝ ⨾ nB ⨾ ng) (reify terms) found tt) ∙ Real.sqrt-sq (le_of_lt (div-pos w0 (mul-pos (B0 σ) g0)))
+
+    pub sin_latitude : Real.sin (latitude e2 α₀ σ) ≡ Real.cos α₀ * Real.sin σ / speed e2 α₀ σ
+    unfolding latitude
+    sin_latitude =
+        let B = √ (cos_sq α₀ σ) in let S = Real.cos α₀ * Real.sin σ in let g = √ (𝟙 - e2) in
+        let g0 : 𝟘 < g = Real.sqrt-pos.1 (by_real he (reify reals) tt) in
+        let w0 = speed_pos he (ne_of_gt hs) σ in
+        Real.sin-arctan (S / B / g) ∙ ap (λ (x : ℝ). S / B / g / x) root_latitude ∙ field_simp (in_field ℝ ⨾ ne_of_gt (B0 σ) ⨾ ne_of_gt g0 ⨾ ne_of_gt w0) (reify terms) found tt
+
+  -- The cosine of the angle between the curves at the arc σ, for a loxodrome with the bearing αr.
+  mod _ {αr : ℝ} (rs : 𝟘 < Real.sin αr) (rc : 𝟘 < Real.cos αr) where
+    bend : ℝ → ℝ
+    bend σ = (Real.cos αr * (Real.cos α₀ * Real.cos σ) + Real.sin αr * Real.sin α₀) / √ (cos_sq α₀ σ)
+
+    bend_at : (σ : ℝ) → Real.cos (αr - azimuth α₀ σ) ≡ bend σ
+    unfolding bend
+    bend_at σ =
+        Real.cos-sub αr (azimuth α₀ σ) ∙ ap₂ (λ (x y : ℝ). Real.cos αr * x + Real.sin αr * y) (cos_azimuth σ) (sin_azimuth σ)
+        ∙ field_simp (in_field ℝ ⨾ ne_of_gt (B0 σ)) (reify terms) found tt
+
+    slope : ℝ → ℝ
+    slope σ = - (Real.cos αr * (Real.sin α₀ / √ (cos_sq α₀ σ)) * (Real.cos α₀ * Real.sin σ / speed e2 α₀ σ)) * rate he hs hc (Real.tan αr) σ
+
+    d_bend : (σ : ℝ) → HasDerivAt bend (slope σ) σ
+    unfolding bend slope cos_sq rate factor
+    d_bend σ =
+        let s = Real.sin α₀ in let c = Real.cos α₀ in let S = Real.sin σ in let C = Real.cos σ in
+        let r = Real.sin αr in let k = Real.cos αr in
+        let Q = 𝟙 - (c * S) ^ₙ 2 in let B = √ Q in let w = speed e2 α₀ σ in
+        let nB : B ≢ 𝟘 = unfold cos_sq in ne_of_gt (B0 σ) in
+        let nQ : Q ≢ 𝟘 = unfold cos_sq in ne_of_gt (Q0 σ) in
+        let nw : w ≢ 𝟘 = ne_of_gt (speed_pos he (ne_of_gt hs) σ) in
+        let bq : B * B ≡ Q = unfold cos_sq in Real.mul_self_sqrt (le_of_lt (Q0 σ)) in
+        let bb : B * B ≡ s ^ₙ 2 + (c * C) ^ₙ 2 = unfold cos_sq in BB σ in
+        let nk : k ≢ 𝟘 = ne_of_gt rc in
+        let dQ : HasDerivAt (λ (t : ℝ). 𝟙 - (c * Real.sin t) ^ₙ 2) (- (# 2 * (c * S) * (c * C))) σ =
+              HasDerivAt.congr_deriv (HasDerivAt.const-sub 𝟙 (HasDerivAt.pow (HasDerivAt.const-mul c (Real.HasDerivAt-sin σ)) 2)) (by_real tt (reify reals) tt) in
+        let dn = HasDerivAt.add-const (r * s) (HasDerivAt.const-mul k (HasDerivAt.const-mul c (Real.HasDerivAt-cos σ))) in
+        HasDerivAt.congr_deriv (HasDerivAt.div dn (HasDerivAt.sqrt dQ nQ) nB)
+          (via ((- (k * c * S) * (B * B) + (k * (c * C) + r * s) * (c * c * S * C)) / (B * B * B)) (field_simp (in_field ℝ ⨾ nB) (reify terms) found tt)
+            (via (c * S * s * (r * c * C - k * s) / (B * B * B)) (ap (λ (x : ℝ). x / (B * B * B)) (by_real (ap (λ (x : ℝ). k * c * S * x) bb) (reify reals) tt))
+              (via (- (k * (s / B) * (c * S / w)) * (w / (B * B) * (s - r / k * c * C))) (field_simp (in_field ℝ ⨾ nB ⨾ nw ⨾ nk) (reify terms) found tt)
+                (ap₂ (λ (x y : ℝ). - (k * (s / B) * (c * S / w)) * (w / x * (s - y * c * C))) bq (sym (Real.tan-eq-sin-div-cos αr))))))
+
+    -- The sines of the azimuth and of the latitude are at most 1, so that the angle changes at most cos αr times as fast as G.
+    small : (x : ℝ) → x * x ≤ 𝟙 → ∣ x ∣ ≤ 𝟙
+    small x k =
+        or_elim (lt-or-ge 𝟙 ∣ x ∣) (λ l. let q : 𝟘 < ∣ x ∣ - 𝟙 = by_real l (reify reals) tt in by_real （ q ✕ q ， k ， abs-mul-abs_self x ， l ） (reify reals) tt) (λ l. l)
+
+    bound : (σ : ℝ) → ∣ slope σ ∣ ≤ Real.cos αr * ∣ rate he hs hc (Real.tan αr) σ ∣
+    unfolding slope
+    bound σ =
+        let u = Real.sin α₀ / √ (cos_sq α₀ σ) in let v = Real.cos α₀ * Real.sin σ / speed e2 α₀ σ in
+        let k = Real.cos αr in let g = rate he hs hc (Real.tan αr) σ in
+        let u1 : ∣ u ∣ ≤ 𝟙 = small u (by_real （ ap₂ (λ (x y : ℝ). x * y) (sin_azimuth σ) (sin_azimuth σ) ， Real.sin-sq-add-cos-sq (azimuth α₀ σ) ， square (Real.cos (azimuth α₀ σ)) ） (reify reals) tt) in
+        let v1 : ∣ v ∣ ≤ 𝟙 = small v (by_real （ ap₂ (λ (x y : ℝ). x * y) (sin_latitude σ) (sin_latitude σ) ， Real.sin-sq-add-cos-sq (latitude e2 α₀ σ) ， square (Real.cos (latitude e2 α₀ σ)) ） (reify reals) tt) in
+        let e : ∣ - (k * u * v) * g ∣ ≡ k * (∣ u ∣ * ∣ v ∣) * ∣ g ∣ =
+              abs-mul (- (k * u * v)) g ∙ ap (λ (x : ℝ). x * ∣ g ∣) (abs-neg (k * u * v) ∙ abs-mul (k * u) v ∙ ap (λ (x : ℝ). x * ∣ v ∣) (abs-mul k u) ∙ ap (λ (x : ℝ). x * ∣ u ∣ * ∣ v ∣) (abs_of_nonneg (le_of_lt rc)) ∙ by_ring (reify terms) tt) in
+        let g0 : 𝟘 ≤ ∣ g ∣ = by_real tt (reify reals) tt in
+        let p : ∣ u ∣ * ∣ v ∣ ≤ 𝟙 =
+              by_real （ (let q : 𝟘 ≤ 𝟙 - ∣ u ∣ = by_real u1 (reify reals) tt in q) ✕ (let q : 𝟘 ≤ ∣ v ∣ = by_real tt (reify reals) tt in q) ， v1 ） (reify reals) tt in
+        by_real （ e ， (le_of_lt rc ✕ (let q : 𝟘 ≤ 𝟙 - ∣ u ∣ * ∣ v ∣ = by_real p (reify reals) tt in q)) ✕ g0 ） (reify reals) tt
+
+    -- Where the curves are tangent, the cosine is 1, and nowhere else.
+    same_direction : (σ : ℝ) → rate he hs hc (Real.tan αr) σ ≡ 𝟘 ↔ Real.sin αr * (Real.cos α₀ * Real.cos σ) ≡ Real.cos αr * Real.sin α₀
+    same_direction σ =
+        let s = Real.sin α₀ in let c = Real.cos α₀ in let C = Real.cos σ in let r = Real.sin αr in let k = Real.cos αr in
+        let t : Real.tan αr * c * C * k ≡ r * (c * C) =
+              ap (λ (x : ℝ). x * c * C * k) (Real.tan-eq-sin-div-cos αr) ∙ field_simp (in_field ℝ ⨾ ne_of_gt rc) (reify terms) found tt in
+        ( (λ h. by_real （ t ， ap (λ (x : ℝ). x * k) ((rate_zero he hs hc (Real.tan αr) σ).0 h) ） (reify reals) tt)
+        , (λ h. (rate_zero he hs hc (Real.tan αr) σ).1 (mul_right_cancel₀ (ne_of_gt rc) (by_real （ t ， h ） (reify reals) tt))))
+
+    -- The numerator of the cosine is at most cos β, by the inequality of Cauchy and Schwarz.
+    schwarz : (σ : ℝ) → √ (cos_sq α₀ σ) * √ (cos_sq α₀ σ) - (Real.cos αr * (Real.cos α₀ * Real.cos σ) + Real.sin αr * Real.sin α₀) ^ₙ 2
+        ≡ (Real.cos αr * Real.sin α₀ - Real.sin αr * (Real.cos α₀ * Real.cos σ)) ^ₙ 2
+    schwarz σ =
+        let s = Real.sin α₀ in let x = Real.cos α₀ * Real.cos σ in
+        by_real （ BB σ ， ap (λ (y : ℝ). (s ^ₙ 2 + x ^ₙ 2) * y) (Real.sin-sq-add-cos-sq αr) ） (reify reals) tt
+
+    tangent : (σ : ℝ) → rate he hs hc (Real.tan αr) σ ≡ 𝟘 → bend σ ≡ 𝟙
+    unfolding bend
+    tangent σ h =
+        let s = Real.sin α₀ in let x = Real.cos α₀ * Real.cos σ in let r = Real.sin αr in let k = Real.cos αr in
+        let B = √ (cos_sq α₀ σ) in let n = k * x + r * s in
+        let e : r * x ≡ k * s = (same_direction σ).0 h in
+        let rn : r * n ≡ s = by_real （ ap (λ (y : ℝ). k * y) e ， ap (λ (y : ℝ). s * y) (Real.sin-sq-add-cos-sq αr) ） (reify reals) tt in
+        let n0 : 𝟘 < n = or_elim (lt-or-ge 𝟘 n) (λ l. l) (λ l. by_real （ le_of_lt rs ✕ (let q : 𝟘 ≤ - n = by_real l (reify reals) tt in q) ， rn ， hs ） (reify reals) tt) in
+        let z : (n - B) * (n + B) ≡ 𝟘 = by_real （ schwarz σ ， ap (λ (y : ℝ). y ^ₙ 2) (let q : k * s - r * x ≡ 𝟘 = by_real e (reify reals) tt in q) ） (reify reals) tt in
+        let eq : n ≡ B = by_real (mul_right_cancel₀ (ne_of_gt (let q : 𝟘 < n + B = by_real （ n0 ， B0 σ ） (reify reals) tt in q)) (z ∙ sym (zero-mul (n + B)))) (reify reals) tt in
+        ap (λ (y : ℝ). y / B) eq ∙ div_self (ne_of_gt (B0 σ))
+
+    straight : (σ : ℝ) → bend σ < 𝟙 → rate he hs hc (Real.tan αr) σ ≢ 𝟘
+    straight σ l h = lt_irrefl (𝟙 {α = ℝ}) (subst (λ (x : ℝ). x < 𝟙) (tangent σ h) l)
+
+    crooked : (σ : ℝ) → rate he hs hc (Real.tan αr) σ ≢ 𝟘 → bend σ < 𝟙
+    unfolding bend
+    crooked σ m =
+        let s = Real.sin α₀ in let x = Real.cos α₀ * Real.cos σ in let r = Real.sin αr in let k = Real.cos αr in
+        let B = √ (cos_sq α₀ σ) in let n = k * x + r * s in
+        let d : k * s - r * x ≢ 𝟘 = λ z. m ((same_direction σ).1 (by_real z (reify reals) tt)) in
+        let q : 𝟘 < (k * s - r * x) ^ₙ 2 = sq-pos_of_ne-zero d in
+        let l : n < B = or_elim (lt-or-ge n B) (λ l. l) (λ l.
+              by_real （ (let u : 𝟘 ≤ n - B = by_real l (reify reals) tt in u) ✕ (let u : 𝟘 ≤ n + B = by_real （ l ， B0 σ ） (reify reals) tt in u) ， schwarz σ ， q ） (reify reals) tt) in
+        (div-lt-one (B0 σ)).1 l
+
+    -- G is unbounded on both sides, because it gains the positive amount D per revolution.
+    far : (m : ℤ → ℤ) → ((n : ℕ) → ∣ ℤ↑ {R = ℝ} (m (↑ℤ n)) ∣ ≡ ℕ↑ n) → (x M : ℝ)
+        → ∃ λ (n : ℕ). M < ∣ crossing e2 α₀ (Real.tan αr) (x + # 2 * π * ℤ↑ (m (↑ℤ n))) - crossing e2 α₀ (Real.tan αr) x ∣
+    far m hm x M =
+        let t = turn {e2 = e2} {α₀ = α₀} he hs hc (Real.tan αr) in
+        let t0 : 𝟘 < t = turn_pos he hs hc (Real.tan αr) in
+        obtain (exists_Nat-gt (M / t)) λ n hn.
+          let k = ℤ↑ {R = ℝ} (m (↑ℤ n)) in
+          let e : crossing e2 α₀ (Real.tan αr) (x + # 2 * π * k) - crossing e2 α₀ (Real.tan αr) x ≡ k * t =
+                by_real (shift he hs hc (Real.tan αr) (m (↑ℤ n)) x) (reify reals) tt in
+          let a : ∣ k * t ∣ ≡ ℕ↑ n * t = abs-mul k t ∙ ap₂ (λ (y z : ℝ). y * z) (hm n) (abs_of_nonneg (le_of_lt t0)) in
+          let q : M / t * t ≡ M = field_simp (in_field ℝ ⨾ ne_of_gt t0) (reify terms) found tt in
+          let l : M < ℕ↑ n * t = by_real （ (let u : 𝟘 < ℕ↑ n - M / t = by_real hn (reify reals) tt in u) ✕ t0 ， q ） (reify reals) tt in
+          ∣ (n, subst (λ (y : ℝ). M < y) (sym (ap (λ (y : ℝ). ∣ y ∣) e ∙ a)) l) ∣₁
+
+    natural : (n : ℕ) → ℤ↑ {R = ℝ} (↑ℤ n) ≡ ℕ↑ n
+    natural n = Int.cast-nat_cast n
+
+    count_pos : (n : ℕ) → 𝟘 ≤ ℕ↑ {R = ℝ} n
+    count_pos n = Nat.cast_nonneg n
+
+    setting : Setting (crossing e2 α₀ (Real.tan αr)) (rate he hs hc (Real.tan αr)) bend slope (Real.cos αr)
+    unfolding Setting
+    setting =
+        let p2 : 𝟘 ≤ # 2 * π = by_real Real.pi-pos (reify reals) tt in
+        ( d_G he hs hc (Real.tan αr), rate_cont he hs hc (Real.tan αr), d_bend, bound, tangent
+        , (λ x M. obtain (far (λ m. m) (λ n. ap (λ (y : ℝ). ∣ y ∣) (natural n) ∙ abs_of_nonneg (count_pos n)) x M) λ n hn.
+            ∣ (x + # 2 * π * ℤ↑ (↑ℤ n), (by_real （ p2 ✕ count_pos n ， ap (λ (y : ℝ). # 2 * π * y) (natural n) ） (reify reals) tt, hn)) ∣₁)
+        , (λ x M.
+            let flip : (n : ℕ) → ℤ↑ {R = ℝ} (- ↑ℤ n) ≡ - ℕ↑ n = λ n. Int.cast-neg (↑ℤ n) ∙ ap (λ (y : ℝ). - y) (natural n) in
+            obtain (far (λ m. - m) (λ n. ap (λ (y : ℝ). ∣ y ∣) (flip n) ∙ abs-neg (ℕ↑ n) ∙ abs_of_nonneg (count_pos n)) x M) λ n hn.
+              ∣ (x + # 2 * π * ℤ↑ (- ↑ℤ n), (by_real （ p2 ✕ count_pos n ， ap (λ (y : ℝ). # 2 * π * y) (flip n) ） (reify reals) tt, hn)) ∣₁))
+
+    -- If the angle Θ between the curves at the crossing σ₀ is not 0, the crossing persists for all offsets that differ by less than
+    -- (1 - cos Θ)/cos αr. It depends on the offset with a rate, the curves are nowhere tangent, and cos Θ has the rate - cos αr sin γ sin φ.
+    pub safe_range : (σ₀ : ℝ) → Real.cos (αr - azimuth α₀ σ₀) < 𝟙
+        → ∃ λ (s : ℝ → ℝ). s (crossing e2 α₀ (Real.tan αr) σ₀) ≡ σ₀
+            × ((ξ : ℝ) → ∣ ξ - crossing e2 α₀ (Real.tan αr) σ₀ ∣ < (𝟙 - Real.cos (αr - azimuth α₀ σ₀)) / Real.cos αr
+              → crossing e2 α₀ (Real.tan αr) (s ξ) ≡ ξ
+                × Real.cos (αr - azimuth α₀ (s ξ)) < 𝟙
+                × HasDerivAt s (rate he hs hc (Real.tan αr) (s ξ) ⁻¹) ξ
+                × HasDerivAt (λ x. Real.cos (αr - azimuth α₀ (s x)))
+                    (- (Real.cos αr * Real.sin (azimuth α₀ (s ξ)) * Real.sin (latitude e2 α₀ (s ξ)))) ξ)
+    unfolding slope
+    safe_range σ₀ l =
+        let D0 : bend σ₀ < 𝟙 = subst (λ (x : ℝ). x < 𝟙) (bend_at σ₀) l in
+        obtain (persists rc setting D0) λ s sol.
+          ∣ (s, (sol.0, λ ξ k.
+              let n = ne_of_gt rc in
+              let q : (𝟙 - Real.cos (αr - azimuth α₀ σ₀)) / Real.cos αr * Real.cos αr ≡ 𝟙 - Real.cos (αr - azimuth α₀ σ₀) = field_simp (in_field ℝ ⨾ n) (reify terms) found tt in
+              let r : Real.cos αr * ∣ ξ - crossing e2 α₀ (Real.tan αr) σ₀ ∣ < 𝟙 - bend σ₀ =
+                    by_real （ (let u : 𝟘 < (𝟙 - Real.cos (αr - azimuth α₀ σ₀)) / Real.cos αr - ∣ ξ - crossing e2 α₀ (Real.tan αr) σ₀ ∣ = by_real k (reify reals) tt in u) ✕ rc ， q ， bend_at σ₀ ） (reify reals) tt in
+              let h = sol.1 ξ r in
+              let g = rate he hs hc (Real.tan αr) (s ξ) in
+              (h.0, subst (λ (x : ℝ). x < 𝟙) (sym (bend_at (s ξ))) (crooked (s ξ) h.1), h.2,
+                subst (λ (f : ℝ → ℝ). HasDerivAt f (- (Real.cos αr * Real.sin (azimuth α₀ (s ξ)) * Real.sin (latitude e2 α₀ (s ξ)))) ξ) (funext λ x. sym (bend_at (s x)))
+                  (HasDerivAt.congr_deriv (HasDerivAt.comp ξ (d_bend (s ξ)) h.2)
+                    (ap₂ (λ (x y : ℝ). - (Real.cos αr * x * y) * g * g ⁻¹) (sym (sin_azimuth (s ξ))) (sym (sin_latitude (s ξ))) ∙ field_simp (in_field ℝ ⨾ h.1) (reify terms) found tt))))) ∣₁

@@ -1,0 +1,102 @@
+-- Surfaces with a differential dξ whose integral ξ is multivalued, described by what the proof of Theorem 11 needs. A section at a point p of the
+-- surface Y is a local inverse of ξ: a function f of a small increment h with f 0 = p, such that ξ increases by h from p to f h.
+-- Around a pole P of dξ there is a coordinate x with ξ = log x / s. Around a hole (a zero of dξ, or a point at infinity where dξ is regular)
+-- there is a coordinate x for which ξ - E x is constant, and E 0 = 0.
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ
+from mathlib.Basic.Countable.Defs use Countable
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Data.Set.Defs use Set
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Prelude.Base use -◌, Mere, U, ∃, ∃₂, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∈◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+mod Complex where
+  pub from mathlib.Analysis.Complex.Exponential.Complex use exp
+  pub from mathlib.Basic.Complex.Basic.Complex use I
+mod Real where
+  pub from mathlib.Analysis.Complex.Exponential.Real use exp
+
+-- body
+abbrev pub Pt : Type 0
+Pt = ℂ × ℂ
+
+-- z lies within δ of y in both coordinates.
+unfoldable pub Close : ℝ → Pt → Pt → Type 0
+Close δ y z = ‖ z.0 - y.0 ‖ < δ × ‖ z.1 - y.1 ‖ < δ
+
+-- A punctured disc around a pole. The increment h of ξ multiplies the coordinate by exp (h s).
+pub record Disc (Y : Set Pt) (Sec : (ℂ → Pt) → ℝ → Pt → Type 0) (Ω : ℂ → Pt) (s : ℂ) : Type 0 where
+  pub ins : (x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < # 2 → Ω x ∈ Y
+  pub near : (x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < # 2 → (η : ℝ) → 𝟘 < η → ∃ λ (δ : ℝ). 𝟘 < δ × ((x' : ℂ) → ‖ x' - x ‖ < δ → Close η (Ω x) (Ω x'))
+  pub flow : (x : ℂ) (ε : ℝ) → 𝟘 < ‖ x ‖ → ‖ x ‖ * Real.exp (ε * ‖ s ‖) ≤ # 2 → Sec (λ h. Ω (x * Complex.exp (h * s))) ε (Ω x)
+  pub fast : s ≢ 𝟘
+
+-- A punctured disc around a hole.
+pub record Hole (Y : Set Pt) (Sec : (ℂ → Pt) → ℝ → Pt → Type 0) (χ : ℂ → Pt) (E : ℂ → ℂ) : Type 0 where
+  pub ins : (x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < 𝟙 → χ x ∈ Y
+  pub near : (x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < 𝟙 → (η : ℝ) → 𝟘 < η → ∃ λ (δ : ℝ). 𝟘 < δ × ((x' : ℂ) → ‖ x' - x ‖ < δ → Close η (χ x) (χ x'))
+  pub small : (x : ℂ) → ‖ x ‖ < 𝟙 → ‖ E x ‖ ≤ ‖ x ‖
+  pub flow : (x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < 𝟙 → ∃₂ λ (ε : ℝ) (g : ℂ → ℂ). 𝟘 < ε × Sec (λ h. χ (g h)) ε (χ x) × g 𝟘 ≡ x
+      × ((h : ℂ) → ‖ h ‖ < ε → 𝟘 < ‖ g h ‖ × ‖ g h ‖ < 𝟙 × E (g h) ≡ E x + h)
+
+pub record Geom : Type 1 where
+  pub Y : Set Pt
+  pub Sec : (ℂ → Pt) → ℝ → Pt → Type 0
+  -- Sections.
+  pub starts : {f : ℂ → Pt} {ε : ℝ} {p : Pt} → Sec f ε p → f 𝟘 ≡ p
+  pub inside : {f : ℂ → Pt} {ε : ℝ} {p : Pt} {h : ℂ} → Sec f ε p → ‖ h ‖ < ε → f h ∈ Y
+  pub close : {f : ℂ → Pt} {ε : ℝ} {p : Pt} {h : ℂ} → Sec f ε p → ‖ h ‖ < ε → (η : ℝ) → 𝟘 < η → ∃ λ (δ : ℝ). 𝟘 < δ × ((k : ℂ) → ‖ k ‖ < δ → Close η (f h) (f (h + k)))
+  pub shift : {f : ℂ → Pt} {ε : ℝ} {p : Pt} (h : ℂ) → Sec f ε p → ‖ h ‖ < ε → Sec (λ k. f (h + k)) (ε - ‖ h ‖) (f h)
+  pub less : {f : ℂ → Pt} {ε ε' : ℝ} {p : Pt} → Sec f ε p → ε' ≤ ε → Sec f ε' p
+  pub agree : {f g : ℂ → Pt} {ε ε' : ℝ} {p : Pt} {h : ℂ} → Sec f ε p → Sec g ε' p → ‖ h ‖ < ε → ‖ h ‖ < ε' → f h ≡ g h
+  -- Every point has a section, and the section reaches all points nearby.
+  pub box : (y : Pt) → y ∈ Y → ∃₂ λ (ε : ℝ) (f : ℂ → Pt). 𝟘 < ε × Sec f ε y
+      × ((η : ℝ) → 𝟘 < η → ∃ λ (δ : ℝ). 𝟘 < δ × ((z : Pt) → z ∈ Y → Close δ y z → ∃ λ (h : ℂ). ‖ h ‖ < η × ‖ h ‖ < ε × f h ≡ z))
+  -- The surface is connected: a property that does not change nearby holds everywhere if it holds at the base point.
+  pub base : Pt
+  pub based : base ∈ Y
+  pub joined : (R : Pt → Type 0) ⦃mR : (p : Pt) → Mere (R p)⦄ → R base
+      → ((y : Pt) → y ∈ Y → ∃ λ (δ : ℝ). 𝟘 < δ × ((z z' : Pt) → z ∈ Y → z' ∈ Y → Close δ y z → Close δ y z' → R z → R z'))
+      → (y : Pt) → y ∈ Y → R y
+  -- The poles. Their discs are disjoint, and no other point of Y is a limit of points that approach the pole.
+  pub Pole : U {0}
+  pub Ψ : Pole.carrier → ℂ → Pt
+  pub s : Pole.carrier → ℂ
+  pub disc : (P : Pole.carrier) → Disc Y Sec (Ψ P) (s P)
+  pub apart : (P P' : Pole.carrier) (x x' : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < # 2 → 𝟘 < ‖ x' ‖ → ‖ x' ‖ < # 2 → Ψ P x ≡ Ψ P' x' → P ≡ P' × x ≡ x'
+  pub away : (P : Pole.carrier) (y : Pt) → y ∈ Y → ((x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < 𝟙 → Ψ P x ≡ y → ⊥)
+      → ∃ λ (δ : ℝ). 𝟘 < δ × ((x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < 𝟙 / # 2 → Close δ y (Ψ P x) → ⊥)
+  -- Further poles, which are treated separately because their discs play no role as targets.
+  pub End : Type 0
+  pub Ω : End → ℂ → Pt
+  pub e : End → ℂ
+  pub end : (n : End) → Disc Y Sec (Ω n) (e n)
+  -- The holes.
+  pub Gap : U {0}
+  pub few : Countable Gap.carrier
+  pub χ : Gap.carrier → ℂ → Pt
+  pub E : Gap.carrier → ℂ → ℂ
+  pub hole : (i : Gap.carrier) → Hole Y Sec (χ i) (E i)
+  pub alone : (i j : Gap.carrier) (x x' : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < 𝟙 → 𝟘 < ‖ x' ‖ → ‖ x' ‖ < 𝟙 → χ i x ≡ χ j x' → i ≡ j × x ≡ x'
+  -- The surface becomes compact if the poles, ends, and holes are filled: a bound that exists near every point, pole, end, and hole exists for all.
+  pub cover : (Q : ℝ → Pt → Type 0) ⦃mQ : (K : ℝ) (p : Pt) → Mere (Q K p)⦄ → ((K K' : ℝ) (p : Pt) → K ≤ K' → Q K p → Q K' p)
+      → ((y : Pt) → y ∈ Y → ∃₂ λ (K δ : ℝ). 𝟘 < δ × ((z : Pt) → z ∈ Y → Close δ y z → Q K z))
+      → ((i : Gap.carrier) → ∃₂ λ (K δ : ℝ). 𝟘 < δ × ((x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < δ → Q K (χ i x)))
+      → ((P : Pole.carrier) → ∃₂ λ (K δ : ℝ). 𝟘 < δ × ((x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < δ → Q K (Ψ P x)))
+      → ((n : End) → ∃₂ λ (K δ : ℝ). 𝟘 < δ × ((x : ℂ) → 𝟘 < ‖ x ‖ → ‖ x ‖ < δ → Q K (Ω n x)))
+      → ∃ λ (K : ℝ). (y : Pt) → y ∈ Y → Q K y
+  -- Conditions on the numbers s. Poles can be left while another pole is approached or its distance is kept.
+  pub bound : ∃ λ (c : ℝ). 𝟘 < c × ((P : Pole.carrier) → ‖ s P ‖ ≤ c)
+  pub leave : (P A : Pole.carrier) → (P ≡ A → ⊥) → ∃ λ (d : ℂ). 𝟘 < (d * s P).re × (d * s A).re ≤ 𝟘
+  pub leave_end : (n : End) (A : Pole.carrier) → ∃ λ (d : ℂ). 𝟘 < (d * e n).re × (d * s A).re ≤ 𝟘
+  pub q : Pole.carrier
+  pub r : Pole.carrier
+  pub differ : q ≡ r → ⊥
+  pub leave_both : (P : Pole.carrier) → (P ≡ q → ⊥) → (P ≡ r → ⊥) → ∃ λ (d : ℂ). 𝟘 < (d * s P).re × (d * s q).re ≤ 𝟘 × (d * s r).re ≤ 𝟘
+  pub leave_both_end : (n : End) → ∃ λ (d : ℂ). 𝟘 < (d * e n).re × (d * s q).re ≤ 𝟘 × (d * s r).re ≤ 𝟘
+  pub deeper : ∃ λ (d : ℂ). (d * s q).re < 𝟘 × (d * s r).re < 𝟘
+  pub turn_q : (Complex.I * s r / s q).re ≢ 𝟘
+  pub turn_r : (Complex.I * s q / s r).re ≢ 𝟘
+  pub third : (P : Pole.carrier) → ∃ λ (S : Pole.carrier). (S ≡ P → ⊥) × (S ≡ q → ⊥)
+  pub third' : (P : Pole.carrier) → ∃ λ (S : Pole.carrier). (S ≡ P → ⊥) × (S ≡ r → ⊥)

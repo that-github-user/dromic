@@ -1,0 +1,304 @@
+-- Proposition 38 (c) of the theory paper: the error of both meridian sums with six terms on WGS84.
+from crossings.Errors3 use falls
+unfoldable from crossings.Geodesicpair use g
+from crossings.Isolat use V, V0, d_mer, isometric, meridian_arc
+from crossings.Latsum use Half, K, K_close, K_is, K_near₁, Kpos, K₀_near, V_is, V_low, Vφ, a, a0, a2, cos_half, ecc0, ecc1, ecc_sq, ecc₂, iso_close, latitude_close, φ_half
+from crossings.Meeting use d0
+from crossings.Meridian use U, Y, q, q_small, second_residual, ε₁, ε₂
+from crossings.Merilength use Z, Z0, artanh_conf, conf_half, d_conf, squeeze
+unfoldable from crossings.Merilength use conformal
+from crossings.Merisum use D, K₀, Q'_is, c, c1, φ
+from crossings.Sineseries use d_sines
+unfoldable from crossings.Sineseries use cosines, sines
+from crossings.Sizes use abs_prod
+from crossings.Spherical use θ
+unfoldable from crossings.Twopoints use b, w
+from crossings.Wgslists use mm, pp, qq
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs-neg, abs-sub_comm, abs_nonneg, abs_of_nonneg, abs_of_pos, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos, div_nonneg, mul-pos, mul_nonneg
+from mathlib.Algebra.Order.GroupWithZero.Defs use le_of_mul-le-mul_left, mul-le-mul
+from mathlib.Algebra.Order.Ring.Abs use abs-mul
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use le_total
+from mathlib.Order.Defs.PartialOrder use le_of_eq, le_of_lt, le_trans, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, or_elim, subst, sym, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, field_simp, found, in_field, terms, ◌✕◌, ◌⨾◌
+from std.List use List, [], ◌∷◌
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add, sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, id
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, div-const
+mod Real where
+  pub from mathlib.Analysis.Complex.Exponential.Real use abs-exp-sub-one-le, exp, exp-add, exp-pos
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use abs-cos-le-one, abs-sin-le-one, cos, sin, sin-sq-add-cos-sq, tanh
+  pub from mathlib.Analysis.Real.Sqrt.Real use mul_self_sqrt, sqrt-pos, sqrt_nonneg
+  pub from mathlib.Analysis.SpecialFunctions.Artanh.Real use artanh, tanh-artanh
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse.Real use arcsin, arcsin-sin
+mod Set where
+  pub from mathlib.Order.Interval.Set.Defs.Set use Ioo, mem-Ioo
+
+-- body
+-- the first six coefficients, in units of 10⁻³⁰
+abbrev pub pp₆ : List ℕ
+pp₆ = 3356551469132832188806604448 ∷ 6571873198627697078568227 ∷ 17646404113343270871578 ∷ 53877540683992094349 ∷ 176398290498730250 ∷ 603453632802099 ∷ []
+
+abbrev pub qq₆ : List ℕ
+qq₆ = 837731820624469830319929798 ∷ 760852777357248915637056 ∷ 1197645503242492100577 ∷ 2429170680397313150 ∷ 5711818369154105 ∷ 14799980270526 ∷ []
+
+-- the other four
+abbrev p₇ : List ℕ
+p₇ = 2127537630289 ∷ 7667318564 ∷ 28097167 ∷ 104324 ∷ []
+
+abbrev q₇ : List ℕ
+q₇ = 41076875205 ∷ 119999107 ∷ 364733 ∷ 1144 ∷ []
+
+p_split : (θ : ℝ) → sines pp 1 θ ≡ sines pp₆ 1 θ + sines p₇ 7 θ
+unfolding sines
+p_split θ = by_real tt (reify reals) tt
+
+q_split : (θ : ℝ) → cosines qq 1 θ ≡ cosines qq₆ 1 θ + cosines q₇ 7 θ
+unfolding cosines
+q_split θ = by_real tt (reify reals) tt
+
+p_rest : (θ : ℝ) → ∣ sines p₇ 7 θ ∣ ≤ # 2136000000000
+unfolding sines
+p_rest θ =
+    by_real （ Real.abs-sin-le-one (# 2 * #◌ 7 * θ) ， Real.abs-sin-le-one (# 2 * #◌ 8 * θ) ， Real.abs-sin-le-one (# 2 * #◌ 9 * θ) ， Real.abs-sin-le-one (# 2 * #◌ 10 * θ) ） (reify reals) tt
+
+q_rest : (θ : ℝ) → ∣ cosines q₇ 7 θ ∣ ≤ # 577010000000
+unfolding cosines
+q_rest θ =
+    by_real （ Real.abs-cos-le-one (# 2 * #◌ 7 * θ) ， Real.abs-cos-le-one (# 2 * #◌ 8 * θ) ， Real.abs-cos-le-one (# 2 * #◌ 9 * θ) ， Real.abs-cos-le-one (# 2 * #◌ 10 * θ) ） (reify reals) tt
+
+-- φ = θ + p₁ sin 2θ + … + p₆ sin 12θ
+unfoldable pub latitude_sum : ℝ → ℝ
+latitude_sum θ = θ + sines pp₆ 1 θ / # 1000000000000000000000000000000
+
+-- μ = m (θ + q₁ sin 2θ + … + q₆ sin 12θ) for the semi-major axis 1
+unfoldable pub length_sum : ℝ → ℝ
+length_sum θ = # 998324298431252779500521463651 / # 1000000000000000000000000000000 * (θ + sines qq₆ 1 θ / # 1000000000000000000000000000000)
+
+-- The latitude φ whose isometric latitude is artanh(sin θ)
+pub latitude_error : {θ φ' : ℝ} → - (π / # 2) < θ × θ < π / # 2 → - (π / # 2) < φ' × φ' < π / # 2 → isometric ecc₂ φ' ≡ Real.artanh (Real.sin θ)
+    → ∣ latitude_sum θ - φ' ∣ < # 22 / # 10000000000000000000
+unfolding latitude_sum
+latitude_error {θ} {φ'} h h' e =
+    let a = latitude_close h h' e in let b = p_rest θ in
+    let s : D θ ≡ sines pp₆ 1 θ / U + sines p₇ 7 θ / U = ap (λ (x : ℝ). x / U) (p_split θ) ∙ by_real tt (reify reals) tt in
+    by_real （ a ， b ， s ） (reify reals) tt
+
+split_second : (y x z g h : ℝ) → y * y * (g + h * (x * x)) - x * x ≡ (y * y * (g + h * (z * z)) - z * z) + y * y * h * ((x + z) * (x - z)) - (x + z) * (x - z)
+split_second y x z g h = by_real tt (reify reals) tt
+
+quotient_square : (y r k v : ℝ) → k ≢ 𝟘 → r * r ≡ v → (y * (r / k) * (y * (r / k)) - 𝟙) * (k * k) ≡ y * y * v - k * k
+quotient_square y r k v n h =
+    let e : (y * (r / k) * (y * (r / k)) - 𝟙) * (k * k) ≡ y * y * (r * r) - k * k = field_simp (in_field ℝ ⨾ n) (reify terms) found tt in
+    e ∙ ap (λ (x : ℝ). y * y * x - k * k) h
+
+-- |x - 1| ≤ |x² - 1| for x ≥ 0
+near_one : (x d : ℝ) → 𝟘 ≤ x → ∣ x * x - 𝟙 ∣ ≤ d → ∣ x - 𝟙 ∣ ≤ d
+near_one x d x0 h =
+    let e : ∣ x * x - 𝟙 ∣ ≡ (x + 𝟙) * ∣ x - 𝟙 ∣ = ap ∣◌∣ (let u : x * x - 𝟙 ≡ (x + 𝟙) * (x - 𝟙) = by_real tt (reify reals) tt in u) ∙ abs-mul (x + 𝟙) (x - 𝟙) ∙ ap (λ (y : ℝ). y * ∣ x - 𝟙 ∣) (abs_of_nonneg (by_real x0 (reify reals) tt)) in
+    by_real （ h ， e ， x0 ✕ abs_nonneg (x - 𝟙) ） (reify reals) tt
+
+-- The second residual for the true K
+second_near : (y x z a d : ℝ) → 𝟘 ≤ a → a ≤ # 2 → ∣ y ∣ ≤ # 11 / # 10 → ∣ x - 𝟙 ∣ ≤ # 69 / # 10000 → ∣ z - 𝟙 ∣ ≤ # 68 / # 10000 → ∣ x - z ∣ ≤ a * d → 𝟘 ≤ d
+    → ∣ y * y * (ε₁ + ε₂ * (a / # 2) * (z * z)) - z * z ∣ * # 1000000000000000000000000 ≤ # 8
+    → ∣ y * y * (ε₁ + ε₂ * (a / # 2) * (x * x)) - x * x ∣ ≤ # 8 / # 1000000000000000000000000 + # 6 * d
+second_near y x z a d a0 a2 hy hx hz h d0 r =
+    let x1 : ∣ x + z ∣ ≤ # 203 / # 100 = by_real （ hx ， hz ） (reify reals) tt in
+    let h' : ∣ x - z ∣ ≤ # 2 * d = by_real （ h ， d0 ✕ (let u : 𝟘 ≤ # 2 - a = by_real a2 (reify reals) tt in u) ） (reify reals) tt in
+    let s : ∣ (x + z) * (x - z) ∣ ≤ # 203 / # 100 * (# 2 * d) = abs_prod (x + z) (x - z) _ _ x1 h' in
+    let yy : ∣ y * y ∣ ≤ # 121 / # 100 = by_real (abs_prod y y _ _ hy hy) (reify reals) tt in
+    let g : ∣ ε₂ * (a / # 2) ∣ ≤ # 67 / # 10000 = by_real （ a0 ， a2 ） (reify reals) tt in
+    let t : ∣ y * y * (ε₂ * (a / # 2)) ∣ ≤ # 121 / # 100 * (# 67 / # 10000) = abs_prod (y * y) _ _ _ yy g in
+    let q : ∣ y * y * (ε₂ * (a / # 2)) * ((x + z) * (x - z)) ∣ ≤ # 121 / # 100 * (# 67 / # 10000) * (# 203 / # 100 * (# 2 * d)) = abs_prod _ _ _ _ t s in
+    let e : y * y * (ε₁ + ε₂ * (a / # 2) * (x * x)) - x * x ≡ (y * y * (ε₁ + ε₂ * (a / # 2) * (z * z)) - z * z) + y * y * (ε₂ * (a / # 2)) * ((x + z) * (x - z)) - (x + z) * (x - z) =
+          split_second y x z ε₁ (ε₂ * (a / # 2)) in
+    by_real （ ap ∣◌∣ e ， r ， q ， s ， d0 ） (reify reals) tt
+
+-- Z changes at most by the factor 1 + 2 d if the isometric latitude changes at most by d.
+Z_close : {x y d : ℝ} → Half x → Half y → 𝟘 ≤ d → d ≤ # 1 / # 10 → ∣ isometric ecc₂ x - isometric ecc₂ y ∣ ≤ d → Z ecc0 ecc1 x ≤ (𝟙 + # 2 * d) * Z ecc0 ecc1 y
+Z_close {x} {y} {d} hx hy d0 d1 h =
+    let ψ = isometric ecc₂ in let zx = Z ecc0 ecc1 x in let zy = Z ecc0 ecc1 y in let zy0 : 𝟘 < zy = Z0 ecc0 ecc1 (cos_half hy) in
+    -- exp(u) ≤ 1 + 2 d for |u| ≤ d
+    let ex : (u : ℝ) → ∣ u ∣ ≤ d → Real.exp u ≤ 𝟙 + # 2 * d = λ u hu.
+          by_real （ Real.abs-exp-sub-one-le (let v : ∣ u ∣ ≤ 𝟙 = by_real （ hu ， d1 ） (reify reals) tt in v) ， hu ） (reify reals) tt in
+    -- from an inequality with exponentials
+    let cut : (p q a b : ℝ) → 𝟘 ≤ q → ∣ a - b ∣ ≤ d → p * Real.exp b ≤ q * Real.exp a → p ≤ q * (𝟙 + # 2 * d) = λ p q a b q0 hab g.
+          let k : Real.exp a ≡ Real.exp (a - b) * Real.exp b = ap Real.exp (let v : a ≡ a - b + b = by_real tt (reify reals) tt in v) ∙ Real.exp-add (a - b) b in
+          let l : Real.exp b * p ≤ Real.exp b * (q * Real.exp (a - b)) = by_real （ g ， ap (λ (v : ℝ). q * v) k ） (reify reals) tt in
+          let m = le_of_mul-le-mul_left l (Real.exp-pos b) in
+          by_real （ m ， q0 ✕ (let v : 𝟘 ≤ 𝟙 + # 2 * d - Real.exp (a - b) = by_real (ex (a - b) hab) (reify reals) tt in v) ） (reify reals) tt in
+    or_elim (le_total x y)
+      (λ l.
+        let cp : (t : ℝ) → x ≤ t → t ≤ y → 𝟘 < Real.cos t = λ t p r. cos_half (by_real （ hx.0 ， p ） (reify reals) tt, by_real （ hy.1 ， r ） (reify reals) tt) in
+        let s = squeeze ecc0 ecc1 l cp in
+        by_real (cut zx zy (ψ y) (ψ x) (le_of_lt zy0) (by_real h (reify reals) tt) s.1) (reify reals) tt)
+      (λ l.
+        let cp : (t : ℝ) → y ≤ t → t ≤ x → 𝟘 < Real.cos t = λ t p r. cos_half (by_real （ hy.0 ， p ） (reify reals) tt, by_real （ hx.1 ， r ） (reify reals) tt) in
+        let s = squeeze ecc0 ecc1 l cp in
+        by_real (cut zx zy (- ψ y) (- ψ x) (le_of_lt zy0) (by_real h (reify reals) tt) s.0) (reify reals) tt)
+
+-- g z_x = 1 up to 10⁻²³, and z_y differs from z_x at most by the factor 1 + 4.8 · 10⁻²²
+squeezed : (g x y : ℝ) → 𝟘 ≤ g → ∣ g * x - 𝟙 ∣ ≤ # 1 / # 100000000000000000000000 → x ≤ (𝟙 + # 2 * (# 24 / # 100000000000000000000000)) * y → y ≤ (𝟙 + # 2 * (# 24 / # 100000000000000000000000)) * x
+    → ∣ g * y - 𝟙 ∣ ≤ # 6 / # 10000000000000000000000
+squeezed g x y g0 h a b =
+    let u : g * x ≤ (𝟙 + # 2 * (# 24 / # 100000000000000000000000)) * (g * y) = by_real (g0 ✕ (let v : 𝟘 ≤ (𝟙 + # 2 * (# 24 / # 100000000000000000000000)) * y - x = by_real a (reify reals) tt in v)) (reify reals) tt in
+    let w : g * y ≤ (𝟙 + # 2 * (# 24 / # 100000000000000000000000)) * (g * x) = by_real (g0 ✕ (let v : 𝟘 ≤ (𝟙 + # 2 * (# 24 / # 100000000000000000000000)) * x - y = by_real b (reify reals) tt in v)) (reify reals) tt in
+    by_real （ h ， u ， w ） (reify reals) tt
+
+mod _ {θ : ℝ} (hθ : Half θ) where
+  abbrev c₀ : 𝟘 < Real.cos θ
+  c₀ = cos_half hθ
+
+  abbrev Y₀ : ℝ
+  Y₀ = Y (c θ) (c1 θ)
+
+  Y_top : ∣ Y₀ - # 9983 / # 10000 ∣ ≤ # 18 / # 10000
+  Y_top = by_real (q_small (c θ) (c1 θ)) (reify reals) tt
+
+  -- Y √(1 - e² sin² φ) / K = 1
+  product : ∣ Y₀ * (√ (Vφ c₀) / K c₀) - 𝟙 ∣ ≤ # 1 / # 100000000000000000000000
+  product =
+      let k = K c₀ in let v = Vφ c₀ in let r = √ v in let y = Y₀ in let av = a c₀ in
+      let k9 = Kpos c₀ in let k0 : 𝟘 < k = by_real k9 (reify reals) tt in let v0 : 𝟘 < v = by_real (V_low c₀) (reify reals) tt in
+      let rr : r * r ≡ v = Real.mul_self_sqrt (le_of_lt v0) in let r0 : 𝟘 ≤ r = Real.sqrt_nonneg v in
+      let y0 : 𝟘 ≤ y = by_real Y_top (reify reals) tt in
+      let s = second_near y k (K₀ θ) av (# 1 / # 1000000000000000000000000000) (a0 c₀) (a2 c₀) (by_real Y_top (reify reals) tt) (K_near₁ c₀) (K₀_near c₀) (K_close c₀) (by_real tt (reify reals) tt) (second_residual (c θ) (c1 θ)) in
+      let x = y * (r / k) in let x0 : 𝟘 ≤ x = mul_nonneg y0 (div_nonneg r0 (le_of_lt k0)) in
+      let n : k ≢ 𝟘 = ne_of_gt k0 in
+      let e : (x * x - 𝟙) * (k * k) ≡ y * y * v - k * k = quotient_square y r k v n rr in
+      let kk : # 98 / # 100 ≤ k * k = by_real (mul-le-mul k9 k9 (by_real tt (reify reals) tt) (le_of_lt k0)) (reify reals) tt in
+      let g : ∣ x * x - 𝟙 ∣ * (k * k) ≤ # 9 / # 1000000000000000000000000 =
+            by_real （ s ， ap (λ (w : ℝ). ∣ y * y * w - k * k ∣) (V_is c₀) ， ap ∣◌∣ e ， abs-mul (x * x - 𝟙) (k * k) ， ap (λ (w : ℝ). ∣ x * x - 𝟙 ∣ * w) (abs_of_nonneg (let u : 𝟘 ≤ k * k = by_real tt (reify reals) tt in u)) ） (reify reals) tt in
+      near_one x _ x0 (by_real （ g ， abs_nonneg (x * x - 𝟙) ✕ (let u : 𝟘 ≤ k * k - # 98 / # 100 = by_real kk (reify reals) tt in u) ） (reify reals) tt)
+
+  -- the same product at the true latitude y
+  at_true : {y : ℝ} → Half y → isometric ecc₂ y ≡ Real.artanh (Real.sin θ) → ∣ Y₀ * (Real.cos θ * Z ecc0 ecc1 y) - 𝟙 ∣ ≤ # 6 / # 10000000000000000000000
+  at_true {y} hy e =
+      let x = φ θ in let hx = φ_half hθ in let C = Real.cos θ in let d = # 24 / # 100000000000000000000000 in
+      let k = K c₀ in let r = √ (Vφ c₀) in let k0 : 𝟘 < k = by_real (Kpos c₀) (reify reals) tt in
+      let zx = Z ecc0 ecc1 x in let zy = Z ecc0 ecc1 y in
+      let i : ∣ isometric ecc₂ x - isometric ecc₂ y ∣ ≤ d = by_real （ iso_close hθ ， e ） (reify reals) tt in
+      let i' : ∣ isometric ecc₂ y - isometric ecc₂ x ∣ ≤ d = by_real i (reify reals) tt in
+      let a = Z_close hx hy (by_real tt (reify reals) tt) (by_real tt (reify reals) tt) i in
+      let b = Z_close hy hx (by_real tt (reify reals) tt) (by_real tt (reify reals) tt) i' in
+      -- cos θ Z(x) = √V / K
+      let z : C * zx ≡ r / k =
+            let n : k ≢ 𝟘 = ne_of_gt k0 in let m : C ≢ 𝟘 = ne_of_gt c₀ in
+            ap (λ (w : ℝ). C * (r / w)) (sym (K_is c₀)) ∙ (let q : C * (r / (C * k)) ≡ r / k = field_simp (in_field ℝ ⨾ n ⨾ m) (reify terms) found tt in q) in
+      let p : ∣ Y₀ * (C * zx) - 𝟙 ∣ ≤ # 1 / # 100000000000000000000000 = subst (λ (w : ℝ). ∣ Y₀ * w - 𝟙 ∣ ≤ # 1 / # 100000000000000000000000) (sym z) product in
+      let g0 : 𝟘 ≤ Y₀ * C = mul_nonneg (by_real Y_top (reify reals) tt) (le_of_lt c₀) in
+      by_real (squeezed (Y₀ * C) zx zy g0 (by_real p (reify reals) tt) a b) (reify reals) tt
+
+  -- with six terms
+  abbrev Y₆ : ℝ
+  Y₆ = #◌ mm / U * (𝟙 + cosines qq₆ 1 θ / U)
+
+  six_near : ∣ Y₆ - Y₀ ∣ ≤ # 577000 / # 1000000000000000000000000
+  six_near =
+      let q' : q (c θ) (c1 θ) ≡ cosines qq₆ 1 θ / U + cosines q₇ 7 θ / U = sym (Q'_is θ) ∙ ap (λ (x : ℝ). x / U) (q_split θ) ∙ by_real tt (reify reals) tt in
+      by_real （ q' ， q_rest θ ） (reify reals) tt
+
+  at_true₆ : {y : ℝ} → Half y → isometric ecc₂ y ≡ Real.artanh (Real.sin θ) → ∣ Y₆ * (Real.cos θ * Z ecc0 ecc1 y) - 𝟙 ∣ ≤ # 59 / # 100000000000000000000
+  at_true₆ {y} hy e =
+      let w = Real.cos θ * Z ecc0 ecc1 y in let w0 : 𝟘 < w = mul-pos c₀ (Z0 ecc0 ecc1 (cos_half hy)) in
+      let h = at_true hy e in
+      let w1 : w ≤ # 1004 / # 1000 = by_real （ h ， (let u : 𝟘 ≤ Y₀ - # 9965 / # 10000 = by_real Y_top (reify reals) tt in u) ✕ le_of_lt w0 ） (reify reals) tt in
+      let t : ∣ (Y₆ - Y₀) * w ∣ ≤ # 577000 / # 1000000000000000000000000 * (# 1004 / # 1000) = abs_prod _ _ _ _ six_near (le_trans (le_of_eq (abs_of_pos w0)) w1) in
+      by_real （ h ， t ） (reify reals) tt
+
+-- dμ/dφ
+abbrev mer' : ℝ → ℝ
+mer' y = (𝟙 - ecc₂ * ecc₂) / (V ecc0 ecc1 y * √ (V ecc0 ecc1 y))
+
+mer0 : (y : ℝ) → 𝟘 < mer' y
+mer0 y = div-pos (by_real ecc_sq (reify reals) tt) (mul-pos (V0 ecc0 ecc1 y) (Real.sqrt-pos.1 (V0 ecc0 ecc1 y)))
+
+ways : (n v r c : ℝ) → v ≢ 𝟘 → r ≢ 𝟘 → c ≢ 𝟘 → n / (v * c) ≡ n / (v * r) * (r / c)
+ways n v r c hv hr hc = field_simp (in_field ℝ ⨾ hv ⨾ hr ⨾ hc) (reify terms) found tt
+
+order : (m q c y x z : ℝ) → x ≡ y * z → m * (𝟙 + q) * (c * x) ≡ m * (𝟙 + q) * (c * z) * y
+order m q c y x z h = ap (λ (t : ℝ). m * (𝟙 + q) * (c * t)) h ∙ by_real tt (reify reals) tt
+
+-- The derivative of the finite sum along the meridian
+d_sum : (θ : ℝ) → HasDerivAt length_sum (#◌ mm / U * (𝟙 + cosines qq₆ 1 θ / U)) θ
+unfolding length_sum
+d_sum θ = HasDerivAt.const-mul (#◌ mm / U) (HasDerivAt.add (HasDerivAt.id θ) (HasDerivAt.div-const (d_sines qq₆ 1 θ) U))
+
+conf_in : (y : ℝ) → Half (conformal ecc₂ y)
+unfolding conformal
+conf_in y = conf_half (isometric ecc₂ y)
+
+conf_iso : (y : ℝ) → Real.artanh (Real.sin (conformal ecc₂ y)) ≡ isometric ecc₂ y
+unfolding conformal
+conf_iso y = artanh_conf (isometric ecc₂ y)
+
+d_length : {y : ℝ} → Half y → HasDerivAt (λ (t : ℝ). length_sum (conformal ecc₂ t)) (Y₆ (conf_in y) * (Real.cos (conformal ecc₂ y) * Z ecc0 ecc1 y) * mer' y) y
+d_length {y} hy =
+    let c0 = cos_half hy in let θ = conformal ecc₂ y in let v = V0 ecc0 ecc1 y in
+    let g = #◌ mm / U * (𝟙 + cosines qq₆ 1 θ / U) in
+    let k = (𝟙 - ecc₂ * ecc₂) / (V ecc0 ecc1 y * Real.cos y) in
+    let d : HasDerivAt (λ (t : ℝ). length_sum (conformal ecc₂ t)) (g * (Real.cos θ * k)) y = HasDerivAt.comp y {h₂ = length_sum} (d_sum θ) (d_conf ecc0 ecc1 c0) in
+    let e : g * (Real.cos θ * k) ≡ g * (Real.cos θ * Z ecc0 ecc1 y) * mer' y =
+          order (#◌ mm / U) (cosines qq₆ 1 θ / U) (Real.cos θ) (mer' y) k (Z ecc0 ecc1 y)
+            (ways (𝟙 - ecc₂ * ecc₂) (V ecc0 ecc1 y) (√ (V ecc0 ecc1 y)) (Real.cos y) (ne_of_gt v) (ne_of_gt (Real.sqrt-pos.1 v)) (ne_of_gt c0)) in
+    HasDerivAt.congr_deriv d e
+
+-- The exact length of the meridian between two latitudes and the difference of the finite sums
+lengths_close : {x y : ℝ} → Half x → Half y → x ≤ y
+    → ∣ length_sum (conformal ecc₂ y) - length_sum (conformal ecc₂ x) - (meridian_arc ecc₂ y - meridian_arc ecc₂ x) ∣ ≤ # 59 / # 100000000000000000000 * (meridian_arc ecc₂ y - meridian_arc ecc₂ x)
+lengths_close {x} {y} hx hy l =
+    let ϑ = conformal ecc₂ in let M = meridian_arc ecc₂ in let w = # 59 / # 100000000000000000000 in
+    let inside : (t : ℝ) → x ≤ t → t ≤ y → Half t = λ t p r. (by_real （ hx.0 ， p ） (reify reals) tt, by_real （ hy.1 ， r ） (reify reals) tt) in
+    let F' : ℝ → ℝ = λ t. Y₆ (conf_in t) * (Real.cos (ϑ t) * Z ecc0 ecc1 t) in
+    let near : (t : ℝ) → x ≤ t → t ≤ y → ∣ F' t - 𝟙 ∣ ≤ w = λ t p r. at_true₆ (conf_in t) (inside t p r) (sym (conf_iso t)) in
+    let up = falls (λ t. length_sum (ϑ t) - (𝟙 + w) * M t) (λ t. F' t * mer' t - (𝟙 + w) * mer' t) x y l
+          (λ t p r. HasDerivAt.sub (d_length (inside t p r)) (HasDerivAt.const-mul (𝟙 + w) (d_mer ecc0 ecc1 t)))
+          (λ t p r. by_real ((let u : 𝟘 ≤ 𝟙 + w - F' t = by_real (near t p r) (reify reals) tt in u) ✕ le_of_lt (mer0 t)) (reify reals) tt) in
+    let down = falls (λ t. (𝟙 - w) * M t - length_sum (ϑ t)) (λ t. (𝟙 - w) * mer' t - F' t * mer' t) x y l
+          (λ t p r. HasDerivAt.sub (HasDerivAt.const-mul (𝟙 - w) (d_mer ecc0 ecc1 t)) (d_length (inside t p r)))
+          (λ t p r. by_real ((let u : 𝟘 ≤ F' t - (𝟙 - w) = by_real (near t p r) (reify reals) tt in u) ✕ le_of_lt (mer0 t)) (reify reals) tt) in
+    by_real （ up ， down ） (reify reals) tt
+
+turned : (u v a b w : ℝ) → ∣ u - v - (a - b) ∣ ≤ w * ∣ a - b ∣ → ∣ v - u - (b - a) ∣ ≤ w * ∣ b - a ∣
+turned u v a b w g =
+    let p : ∣ v - u - (b - a) ∣ ≡ ∣ u - v - (a - b) ∣ = ap ∣◌∣ (let q : v - u - (b - a) ≡ - (u - v - (a - b)) = by_real tt (reify reals) tt in q) ∙ abs-neg _ in
+    let r : ∣ b - a ∣ ≡ ∣ a - b ∣ = abs-sub_comm b a in
+    le_trans (le_of_eq p) (le_trans g (le_of_eq (ap (λ (x : ℝ). w * x) (sym r))))
+
+-- sin θ = tanh ψ determines θ.
+conf_only : {θ y : ℝ} → Half θ → isometric ecc₂ y ≡ Real.artanh (Real.sin θ) → conformal ecc₂ y ≡ θ
+conf_only {θ} {y} h e =
+    let inner : (t : ℝ) → Half t → Real.sin t ∈ Set.Ioo (- 𝟙) (𝟙 {α = ℝ}) = λ t k.
+          let c0 = cos_half k in let u = Real.sin t in let v = Real.cos t in let sc = Real.sin-sq-add-cos-sq t in
+          let cc : 𝟘 < v * v = by_real (c0 ✕ c0) (reify reals) tt in
+          Set.mem-Ioo.1 (by_real （ sc ， cc ， (let q : 𝟘 ≤ (u + 𝟙) * (u + 𝟙) = by_real tt (reify reals) tt in q) ） (reify reals) tt, by_real （ sc ， cc ， (let q : 𝟘 ≤ (u - 𝟙) * (u - 𝟙) = by_real tt (reify reals) tt in q) ） (reify reals) tt) in
+    let g = conf_in y in
+    let s : Real.sin (conformal ecc₂ y) ≡ Real.sin θ = sym (Real.tanh-artanh (inner _ g)) ∙ ap Real.tanh (conf_iso y ∙ e) ∙ Real.tanh-artanh (inner _ h) in
+    sym (Real.arcsin-sin (le_of_lt g.0) (le_of_lt g.1)) ∙ ap Real.arcsin s ∙ Real.arcsin-sin (le_of_lt h.0) (le_of_lt h.1)
+
+-- Proposition 38 (c): θ and θ' are the conformal latitudes of φ and φ'.
+pub length_error : {θ θ' φ φ' : ℝ} → Half θ → Half θ' → Half φ → Half φ' → isometric ecc₂ φ ≡ Real.artanh (Real.sin θ) → isometric ecc₂ φ' ≡ Real.artanh (Real.sin θ')
+    → ∣ length_sum θ' - length_sum θ - (meridian_arc ecc₂ φ' - meridian_arc ecc₂ φ) ∣ ≤ # 6 / # 10000000000000000000 * ∣ meridian_arc ecc₂ φ' - meridian_arc ecc₂ φ ∣
+length_error {θ} {θ'} {φ = x} {φ' = y} h h' k k' e e' =
+    let M = meridian_arc ecc₂ in let L = length_sum in
+    let p = conf_only h e in let p' = conf_only h' e' in
+    let both : (u v a b : ℝ) → ∣ u - v - (a - b) ∣ ≤ # 59 / # 100000000000000000000 * (a - b) → ∣ u - v - (a - b) ∣ ≤ # 6 / # 10000000000000000000 * ∣ a - b ∣ = λ u v a b g.
+          by_real （ g ， abs_nonneg (u - v - (a - b)) ， abs_nonneg (a - b) ） (reify reals) tt in
+    or_elim (le_total x y)
+      (λ l. both (L θ') (L θ) (M y) (M x) (subst (λ (z : ℝ). ∣ L z - L θ - (M y - M x) ∣ ≤ # 59 / # 100000000000000000000 * (M y - M x)) p' (subst (λ (z : ℝ). ∣ L (conformal ecc₂ y) - L z - (M y - M x) ∣ ≤ # 59 / # 100000000000000000000 * (M y - M x)) p (lengths_close k k' l))))
+      (λ l.
+        let g = both (L θ) (L θ') (M x) (M y) (subst (λ (z : ℝ). ∣ L z - L θ' - (M x - M y) ∣ ≤ # 59 / # 100000000000000000000 * (M x - M y)) p (subst (λ (z : ℝ). ∣ L (conformal ecc₂ x) - L z - (M x - M y) ∣ ≤ # 59 / # 100000000000000000000 * (M x - M y)) p' (lengths_close k' k l))) in
+        turned (L θ) (L θ') (M x) (M y) _ g)

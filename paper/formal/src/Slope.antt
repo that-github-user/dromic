@@ -1,0 +1,262 @@
+-- The mean value theorem along a complex segment, and neighborhoods of a point as discs.
+from mathlib.Algebra.Group.Defs use sub_self
+from mathlib.Algebra.Order.ZeroLeOne use zero-lt-one
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt, HasStrictDerivAt
+from mathlib.Analysis.Calculus.Deriv.MeanValue use exists_HasDerivAt-eq-slope
+from mathlib.Analysis.Normed.Group.Basic use dist-eq-norm, mem-ball_iff_norm, norm-zero
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Complex.Basic.Complex use ext as Complex-ext
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use Set
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_lt, le_rfl
+from mathlib.Order.Filter.Defs use ∀ᶠ, ◌=ᶠ⟨◌⟩◌
+from mathlib.Prelude.Base use -◌, El, Mere, ap, in_eq, min, obtain, out_eq, refl, subst, sym, Ω, ∃, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^ₙ◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Search.Analysis use continuity
+from mathlib.SolverAdapter.Steps.Sets use in_subset
+from mathlib.Topology.Defs.Basic use Continuous, IsOpen
+from mathlib.Topology.Defs.Filter use ContinuousAt, ContinuousOn, 𝓝◌
+mod Complex where
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm-eq-sqrt-sq-add-sq
+  pub from mathlib.Basic.Complex.Basic.Complex use I, of_real-im, of_real-re
+mod ContinuousAt where
+  pub from mathlib.Topology.ContinuousOn.ContinuousAt use continuous_within_at
+mod ContinuousOn where
+  pub from mathlib.Topology.Defs.Filter.ContinuousOn use fold
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use const-add
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, continuous_at, id
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, mul-const
+  pub from mathlib.Analysis.Complex.RealDeriv.HasDerivAt use Real-of_Complex
+mod HasStrictDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasStrictDerivAt use has_deriv_at
+  pub from mathlib.Analysis.Calculus.InverseFunctionTheorem.Deriv.HasStrictDerivAt use Eventually-LeftInverse, Eventually-RightInverse, local_inverse, to_local_inverse
+mod IsOpen where
+  pub from mathlib.Topology.Neighborhoods.IsOpen use Eventually-mem
+mod Metric where
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use ContinuousAt-iff, Eventually-nhds_iff, IsOpen-iff
+mod Real where
+  pub from mathlib.Analysis.Real.Sqrt.Real use sqrt-le-sqrt
+mod Set where
+  pub from mathlib.Order.Interval.Set.Defs.Set use Icc, mem-Icc, mem-Ioo
+mod Tendsto where
+  pub from mathlib.Topology.Order.OrderClosed.Tendsto use Eventually-const-lt
+
+-- body
+unfoldable pub seg : ℂ → ℂ → ℝ → ℂ
+seg a b t = a + ↑ℂ t * (b - a)
+
+pub seg_re : (a b : ℂ) (t : ℝ) → (seg a b t).re ≡ a.re + t * (b.re - a.re)
+unfolding seg
+seg_re a b t = simp complex_simps (by_real tt (reify reals) tt)
+
+pub seg_im : (a b : ℂ) (t : ℝ) → (seg a b t).im ≡ a.im + t * (b.im - a.im)
+unfolding seg
+seg_im a b t = simp complex_simps (by_real tt (reify reals) tt)
+
+pub seg_start : (a b : ℂ) → seg a b 𝟘 ≡ a
+seg_start a b = Complex-ext (seg_re a b 𝟘 ∙ by_real tt (reify reals) tt) (seg_im a b 𝟘 ∙ by_real tt (reify reals) tt)
+
+pub seg_end : (a b : ℂ) → seg a b 𝟙 ≡ b
+seg_end a b = Complex-ext (seg_re a b 𝟙 ∙ by_real tt (reify reals) tt) (seg_im a b 𝟙 ∙ by_real tt (reify reals) tt)
+
+pub seg_continuous : (a b : ℂ) → Continuous (seg a b)
+unfolding seg
+seg_continuous a b = search continuity
+
+path_deriv : (a b w : ℂ) → HasDerivAt (λ (v : ℂ). a + v * (b - a)) (b - a) w
+path_deriv a b w =
+    HasDerivAt.congr_deriv (HasDerivAt.const-add a (HasDerivAt.mul-const (HasDerivAt.id w) (b - a)))
+      (by_ring (reify terms) tt)
+
+pub along : (f : ℂ → ℂ) (d u a b w : ℂ) → HasDerivAt f d (a + w * (b - a))
+    → HasDerivAt (λ (v : ℂ). u * f (a + v * (b - a))) (u * (d * (b - a))) w
+along f d u a b w h = HasDerivAt.const-mul u (HasDerivAt.comp w {h₂ = f} h (path_deriv a b w))
+
+split_re : (u p q : ℂ) → (u * (p - q)).re ≡ (u * p).re - (u * q).re
+split_re u p q = simp complex_simps (by_real tt (reify reals) tt)
+
+-- For each u there is an inner point of the segment at which Re (u f(b) - u f(a)) = Re (u f'(ξ) (b - a)).
+pub mean_value : (f f' : ℂ → ℂ) (u a b : ℂ)
+    → ((t : ℝ) → 𝟘 ≤ t → t ≤ 𝟙 → HasDerivAt f (f' (seg a b t)) (seg a b t))
+    → ∃ λ (t : ℝ). 𝟘 < t × t < 𝟙 × (u * (f b - f a)).re ≡ (u * (f' (seg a b t) * (b - a))).re
+unfolding seg
+mean_value f f' u a b d =
+    let φ : ℝ → ℝ = λ t. (u * f (a + ↑ℂ t * (b - a))).re in
+    let φ' : ℝ → ℝ = λ t. (u * (f' (a + ↑ℂ t * (b - a)) * (b - a))).re in
+    let h : (t : ℝ) → 𝟘 ≤ t → t ≤ 𝟙 → HasDerivAt φ (φ' t) t =
+          λ t t0 t1. HasDerivAt.Real-of_Complex (along f _ u a b (↑ℂ t) (d t t0 t1)) in
+    let c : ContinuousOn φ (Set.Icc 𝟘 𝟙) =
+          ContinuousOn.fold λ t ht. let i = Set.mem-Icc.0 ht in
+            ContinuousAt.continuous_within_at (HasDerivAt.continuous_at (h t i.0 i.1)) in
+    obtain (exists_HasDerivAt-eq-slope φ φ' zero-lt-one c λ t ht. let i = Set.mem-Ioo.0 ht in h t (le_of_lt i.0) (le_of_lt i.1))
+      λ t ht. let i = Set.mem-Ioo.0 ht.0 in
+        let e₁ : φ 𝟙 ≡ (u * f b).re = ap (λ (v : ℂ). (u * f v).re) (seg_end a b) in
+        let e₀ : φ 𝟘 ≡ (u * f a).re = ap (λ (v : ℂ). (u * f v).re) (seg_start a b) in
+        ∣ (t, (i.0, i.1, split_re u (f b) (f a) ∙ sym (ht.1 ∙ rw (e₁, e₀) (by_real tt (reify reals) tt)))) ∣₁
+
+-- What holds in a disc around a point.
+abbrev pub Near : ℂ → (ℂ → Type 0) → Type 0
+Near v₀ P = ∃ λ (r : ℝ). 𝟘 < r × ((v : ℂ) → ‖ v - v₀ ‖ < r → P v)
+
+pub near_both : {v₀ : ℂ} {P R : ℂ → Type 0} → Near v₀ P → Near v₀ R → Near v₀ λ v. P v × R v
+near_both h k =
+    obtain h λ r hr. obtain k λ s hs.
+      ∣ (min r s, (by_real （ hr.0 ， hs.0 ） (reify reals) tt,
+          λ v l. (hr.1 v (by_real l (reify reals) tt), hs.1 v (by_real l (reify reals) tt)))) ∣₁
+
+pub near_weaken : {v₀ : ℂ} {P R : ℂ → Type 0} → ((v : ℂ) → P v → R v) → Near v₀ P → Near v₀ R
+near_weaken f h = obtain h λ r hr. ∣ (r, (hr.0, λ v l. f v (hr.1 v l))) ∣₁
+
+pub near_all : {v₀ : ℂ} {P : ℂ → Type 0} → ((v : ℂ) → P v) → Near v₀ P
+near_all f = ∣ (𝟙, (zero-lt-one, λ v _. f v)) ∣₁
+
+pub near_self : {v₀ : ℂ} {P : ℂ → Type 0} ⦃mP : (v : ℂ) → Mere (P v)⦄ → Near v₀ P → P v₀
+near_self {v₀} h = obtain h λ r hr. hr.1 v₀ (rw (sub_self v₀, norm-zero {E = ℂ}) hr.0)
+
+pub near_of : {v₀ : ℂ} {p : ℂ → Ω} → ∀ᶠ (𝓝 v₀) p → Near v₀ λ v. El (p v)
+near_of {v₀} h = obtain (Metric.Eventually-nhds_iff.0 h) λ r hr. ∣ (r, (hr.0, λ v l. hr.1 v (rw (dist-eq-norm v v₀) l))) ∣₁
+
+pub of_near : {v₀ : ℂ} {p : ℂ → Ω} → Near v₀ (λ v. El (p v)) → ∀ᶠ (𝓝 v₀) p
+of_near {v₀} h = obtain h λ r hr.
+    Metric.Eventually-nhds_iff.1 ∣ (r, (hr.0, λ v l. hr.1 v (rw (← dist-eq-norm v v₀) l))) ∣₁
+
+pub near_equal : {v₀ : ℂ} {f k : ℂ → ℂ} → Near v₀ (λ v. f v ≡ k v) → f =ᶠ⟨ 𝓝 v₀ ⟩ k
+unfolding mathlib.Order.Filter.Defs.EventuallyEqᵖ mathlib.Order.Filter.Defs.Eventuallyᵖ
+near_equal {v₀} {f} {k} h = of_near {p = λ v. f v ≡ᵖ k v} (near_weaken (λ v e. in_eq e) h)
+
+pub cont_re : (f : ℂ → ℂ) (v₀ : ℂ) → ContinuousAt f v₀ → ContinuousAt (λ v. (f v).re) v₀
+cont_re f v₀ c = search (c, continuity)
+
+pub cont_im : (f : ℂ → ℂ) (v₀ : ℂ) → ContinuousAt f v₀ → ContinuousAt (λ v. (f v).im) v₀
+cont_im f v₀ c = search (c, continuity)
+
+-- A local inverse at a point where the rate is not 0.
+abbrev pub Undo : (ℂ → ℂ) → ℂ → ℂ → Type 0
+Undo F v₀ F' =
+    ∃ λ (q : ℂ → ℂ). HasDerivAt q (F' ⁻¹) (F v₀) × q (F v₀) ≡ v₀ × Near (F v₀) λ y. F (q y) ≡ y
+
+pub local_inverse_at : (F : ℂ → ℂ) (v₀ F' : ℂ) → HasStrictDerivAt F F' v₀ → F' ≢ 𝟘 → Undo F v₀ F'
+local_inverse_at F v₀ F' s ne =
+    let q = HasStrictDerivAt.local_inverse F F' v₀ s ne in
+    ∣ (q, (HasStrictDerivAt.has_deriv_at (HasStrictDerivAt.to_local_inverse s ne),
+        out_eq (near_self (near_of (HasStrictDerivAt.Eventually-LeftInverse s ne))),
+        near_weaken (λ y e. out_eq e) (near_of (HasStrictDerivAt.Eventually-RightInverse s ne)))) ∣₁
+
+pub open_of_near : {S : Set ℂ} → ((v : ℂ) → v ∈ S → Near v λ u. u ∈ S) → IsOpen S
+open_of_near h =
+    Metric.IsOpen-iff.1 λ v m. obtain (h v m) λ r hr.
+      ∣ (r, (hr.0, in_subset λ u n. hr.1 u (mem-ball_iff_norm.0 n))) ∣₁
+
+pub near_open : {v₀ : ℂ} {S : Set ℂ} → IsOpen S → v₀ ∈ S → Near v₀ λ v. v ∈ S
+near_open o h = near_of (IsOpen.Eventually-mem o h)
+
+pub near_positive : {v₀ : ℂ} (f : ℂ → ℝ) → ContinuousAt f v₀ → 𝟘 < f v₀ → Near v₀ λ v. 𝟘 < f v
+unfolding mathlib.Order.Filter.Defs.Tendstoᵖ mathlib.Topology.Defs.Filter.ContinuousAtᵖ
+near_positive f c h = near_of (Tendsto.Eventually-const-lt h c)
+
+pub near_small : {v₀ : ℂ} (f : ℂ → ℂ) (ε : ℝ) → ContinuousAt f v₀ → 𝟘 < ε → Near v₀ λ v. ‖ f v - f v₀ ‖ < ε
+near_small {v₀} f ε c h =
+    obtain (Metric.ContinuousAt-iff.0 c ε h) λ δ hδ.
+      ∣ (δ, (hδ.0, λ v l. rw (← dist-eq-norm (f v) (f v₀)) (hδ.1 v (rw (dist-eq-norm v v₀) l)))) ∣₁
+
+pub continuous_from : {v₀ : ℂ} (f : ℂ → ℂ) → ((ε : ℝ) → 𝟘 < ε → Near v₀ λ v. ‖ f v - f v₀ ‖ < ε) → ContinuousAt f v₀
+continuous_from {v₀} f h =
+    Metric.ContinuousAt-iff.1 λ ε e. obtain (h ε e) λ r hr.
+      ∣ (r, (hr.0, λ v l. rw (dist-eq-norm (f v) (f v₀)) (hr.1 v (rw (← dist-eq-norm v v₀) l)))) ∣₁
+
+-- Near a point of the imaginary axis at which G' has a real part that is not 0, Re G has the sign of Re v times that part,
+-- and correspondingly for Im G near the real axis.
+abbrev pub Along : ℝ → ℝ → ℝ → Type 0
+Along x y g = ∃ λ (A : ℝ). y ≡ x * A × 𝟘 < A * g
+
+pub norm_le : (a b : ℂ) → a.re ^ₙ 2 ≤ b.re ^ₙ 2 → a.im ^ₙ 2 ≤ b.im ^ₙ 2 → ‖ a ‖ ≤ ‖ b ‖
+norm_le a b h k =
+    rw (Complex.norm-eq-sqrt-sq-add-sq a, Complex.norm-eq-sqrt-sq-add-sq b)
+      (Real.sqrt-le-sqrt (by_real （ h ， k ） (reify reals) tt))
+
+pub diff_re : (a b : ℂ) → (a - b).re ≡ a.re - b.re
+diff_re a b = simp complex_simps refl
+
+pub diff_im : (a b : ℂ) → (a - b).im ≡ a.im - b.im
+diff_im a b = simp complex_simps refl
+
+pub on_im_re : (y : ℝ) → (↑ℂ y * Complex.I).re ≡ 𝟘
+on_im_re y = simp complex_simps refl
+
+pub on_im_im : (y : ℝ) → (↑ℂ y * Complex.I).im ≡ y
+on_im_im y = simp complex_simps refl
+
+inside_re : (v₀ v : ℂ) (t : ℝ) → v₀.re ≡ 𝟘 → 𝟘 ≤ t → t ≤ 𝟙
+    → ‖ seg (↑ℂ v.im * Complex.I) v t - v₀ ‖ ≤ ‖ v - v₀ ‖
+inside_re v₀ v t h t0 t1 =
+    let a = ↑ℂ v.im * Complex.I in
+    let t2 : t ^ₙ 2 ≤ 𝟙 = by_real （ t0 ， t1 ， t0 ✕ t1 ） (reify reals) tt in
+    norm_le _ _
+      (rw (diff_re (seg a v t) v₀, diff_re v v₀, seg_re a v t, on_im_re v.im, h)
+        (by_real (t2 ✕ square v.re) (reify reals) tt))
+      (rw (diff_im (seg a v t) v₀, diff_im v v₀, seg_im a v t, on_im_im v.im) (by_real tt (reify reals) tt))
+
+inside_im : (v₀ v : ℂ) (t : ℝ) → v₀.im ≡ 𝟘 → 𝟘 ≤ t → t ≤ 𝟙 → ‖ seg (↑ℂ v.re) v t - v₀ ‖ ≤ ‖ v - v₀ ‖
+inside_im v₀ v t h t0 t1 =
+    let a = ↑ℂ v.re in
+    let t2 : t ^ₙ 2 ≤ 𝟙 = by_real （ t0 ， t1 ， t0 ✕ t1 ） (reify reals) tt in
+    norm_le _ _
+      (rw (diff_re (seg a v t) v₀, diff_re v v₀, seg_re a v t, Complex.of_real-re v.re) (by_real tt (reify reals) tt))
+      (rw (diff_im (seg a v t) v₀, diff_im v v₀, seg_im a v t, Complex.of_real-im v.re, h)
+        (by_real (t2 ✕ square v.im) (reify reals) tt))
+
+pub re_of : (p q d e : ℂ) → (𝟙 * (p - q)).re ≡ (𝟙 * (d * e)).re → p.re - q.re ≡ d.re * e.re - d.im * e.im
+re_of p q d e h =
+    let l : (𝟙 * (p - q)).re ≡ p.re - q.re = simp complex_simps refl in
+    let r : (𝟙 * (d * e)).re ≡ d.re * e.re - d.im * e.im = simp complex_simps refl in
+    sym l ∙ h ∙ r
+
+pub im_of : (p q d e : ℂ) → (- Complex.I * (p - q)).re ≡ (- Complex.I * (d * e)).re
+    → p.im - q.im ≡ d.re * e.im + d.im * e.re
+im_of p q d e h =
+    let l : (- Complex.I * (p - q)).re ≡ p.im - q.im = simp complex_simps (by_real tt (reify reals) tt) in
+    let r : (- Complex.I * (d * e)).re ≡ d.re * e.im + d.im * e.re = simp complex_simps (by_real tt (reify reals) tt) in
+    sym l ∙ h ∙ r
+
+mod _ {S : Set ℂ} (G G' : ℂ → ℂ) (v₀ : ℂ) (o : IsOpen S) (m : v₀ ∈ S)
+    (d : (v : ℂ) → v ∈ S → HasDerivAt G (G' v) v) (c : ContinuousAt G' v₀) (ne : (G' v₀).re ≢ 𝟘) where
+  same_side : Near v₀ λ v. v ∈ S × 𝟘 < (G' v).re * (G' v₀).re
+  same_side =
+      near_both (near_open o m)
+        (near_positive (λ v. (G' v).re * (G' v₀).re) (search (c, continuity)) (by_real ne (reify reals) tt))
+
+  pub along_re : ((v : ℂ) → v ∈ S → v.re ≡ 𝟘 → (G v).re ≡ 𝟘) → v₀.re ≡ 𝟘 → Near v₀ λ v. Along v.re (G v).re (G' v₀).re
+  along_re ax h0 =
+      obtain same_side λ r hr. ∣ (r, (hr.0, λ v l.
+        let a = ↑ℂ v.im * Complex.I in
+        let i : (t : ℝ) → 𝟘 ≤ t → t ≤ 𝟙 → seg a v t ∈ S × 𝟘 < (G' (seg a v t)).re * (G' v₀).re = λ t t0 t1.
+              hr.1 _ (by_real （ inside_re v₀ v t h0 t0 t1 ， l ） (reify reals) tt) in
+        let a0 : (G a).re ≡ 𝟘 = ax a (subst (λ (w : ℂ). w ∈ S) (seg_start a v) (i 𝟘 le_rfl (le_of_lt zero-lt-one)).0) (on_im_re v.im) in
+        obtain (mean_value G G' 𝟙 a v λ t t0 t1. d _ (i t t0 t1).0) λ t ht.
+          let e = re_of _ _ _ _ ht.2 in
+          let e' : (G v).re ≡ v.re * (G' (seg a v t)).re =
+                by_real （ e ， a0 ， diff_re v a ， diff_im v a ， on_im_re v.im ， on_im_im v.im ） (reify reals) tt in
+          ∣ ((G' (seg a v t)).re, (e', (i t (le_of_lt ht.0) (le_of_lt ht.1)).1)) ∣₁)) ∣₁
+
+  pub along_im : ((v : ℂ) → v ∈ S → v.im ≡ 𝟘 → (G v).im ≡ 𝟘) → v₀.im ≡ 𝟘 → Near v₀ λ v. Along v.im (G v).im (G' v₀).re
+  along_im ax h0 =
+      obtain same_side λ r hr. ∣ (r, (hr.0, λ v l.
+        let a = ↑ℂ v.re in
+        let i : (t : ℝ) → 𝟘 ≤ t → t ≤ 𝟙 → seg a v t ∈ S × 𝟘 < (G' (seg a v t)).re * (G' v₀).re = λ t t0 t1.
+              hr.1 _ (by_real （ inside_im v₀ v t h0 t0 t1 ， l ） (reify reals) tt) in
+        let a0 : (G a).im ≡ 𝟘 =
+              ax a (subst (λ (w : ℂ). w ∈ S) (seg_start a v) (i 𝟘 le_rfl (le_of_lt zero-lt-one)).0) (Complex.of_real-im v.re) in
+        obtain (mean_value G G' (- Complex.I) a v λ t t0 t1. d _ (i t t0 t1).0) λ t ht.
+          let e = im_of _ _ _ _ ht.2 in
+          let e' : (G v).im ≡ v.im * (G' (seg a v t)).re =
+                by_real （ e ， a0 ， diff_re v a ， diff_im v a ， Complex.of_real-re v.re ， Complex.of_real-im v.re ） (reify reals) tt in
+          ∣ ((G' (seg a v t)).re, (e', (i t (le_of_lt ht.0) (le_of_lt ht.1)).1)) ∣₁)) ∣₁

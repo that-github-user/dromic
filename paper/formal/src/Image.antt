@@ -1,0 +1,78 @@
+-- Morphisms of fields preserve the conditions on the constants and the equation itself.
+from crossings.Ratio use Good
+from crossings.Coincide use Solution
+from crossings.Cleared use cleared, h_cleared, clear, unclear
+from mathlib.Algebra.Algebra.Defs use Algebra, algebra_map
+from mathlib.Algebra.Arithmetic.Int use ℤ↑, ↑ℤ◌
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.CharZero.Defs use CharZero
+from mathlib.Algebra.Field.Defs use Field
+from mathlib.Algebra.Group.Hom.Defs use map-add, map-mul, map-neg, map-sub, map-zero
+from mathlib.Algebra.Ring.Hom.Defs use ◌→+*◌
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Int.Cast.Lemmas use map-int_cast
+from mathlib.Data.Nat.Cast.Basic use map-nat_cast
+from mathlib.Instances.Ring use all_rings
+from mathlib.Prelude.Base use -◌, Coded, ap, ap₂, by_em, refl, suc, sym, ℤ, ◌*◌, ◌+◌, ◌-◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ⟦◌⟧, 𝟘
+from mathlib.RingTheory.Derivation.Basic use Derivation
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, terms, ◌⨾◌
+mod Injective where
+  pub from mathlib.Core.Data.Function.Injective use «unfold»
+mod RingHom where
+  pub from mathlib.RingTheory.SimpleRing.Basic.RingHom use injective
+
+-- body
+mod _ {ℓ} {k₁ k₂ : Type ℓ} ⦃c₁ : Coded k₁⦄ ⦃c₂ : Coded k₂⦄ ⦃f₁ : Field k₁⦄ ⦃f₂ : Field k₂⦄ (h : k₁ →+* k₂) where
+  back : {a b : k₁} → ⟦ h ⟧ a ≡ ⟦ h ⟧ b → a ≡ b
+  back {a} {b} e = Injective.unfold (RingHom.injective h) a b e
+
+  square : (n : ℤ) (a : k₁) → (let c : k₂ = ℤ↑ n in c * c * ⟦ h ⟧ a) ≡ ⟦ h ⟧ (let c : k₁ = ℤ↑ n in c * c * a)
+  square n a =
+      let c : k₁ = ℤ↑ n in
+      sym (map-mul h (c * c) a ∙ ap (λ (x : k₂). x * ⟦ h ⟧ a) (map-mul h c c ∙ ap (λ (x : k₂). x * x) (map-int_cast h n)))
+
+  gap : (q p p' : k₁) → (# 2 - ⟦ h ⟧ q) * ((⟦ h ⟧ p - ⟦ h ⟧ p') * (⟦ h ⟧ p - ⟦ h ⟧ p')) ≡ ⟦ h ⟧ ((# 2 - q) * ((p - p') * (p - p')))
+  gap q p p' =
+      sym (map-mul h (# 2 - q) ((p - p') * (p - p')) ∙ ap₂ (λ (x y : k₂). x * y) (map-sub h (# 2) q ∙ ap (λ (x : k₂). x - ⟦ h ⟧ q) (map-nat_cast h 2)) (map-mul h (p - p') (p - p') ∙ ap (λ (x : k₂). x * x) (map-sub h p p')))
+
+  gap' : (q p : k₁) → (# 2 - ⟦ h ⟧ q) * (⟦ h ⟧ p * ⟦ h ⟧ p) ≡ ⟦ h ⟧ ((# 2 - q) * (p * p))
+  gap' q p = sym (map-mul h (# 2 - q) (p * p) ∙ ap₂ (λ (x y : k₂). x * y) (map-sub h (# 2) q ∙ ap (λ (x : k₂). x - ⟦ h ⟧ q) (map-nat_cast h 2)) (map-mul h p p))
+
+  pub good_map : {q1 q2 p p' : k₁} → Good q1 q2 p p' → Good (⟦ h ⟧ q1) (⟦ h ⟧ q2) (⟦ h ⟧ p) (⟦ h ⟧ p')
+  good_map {q1} {q2} {p} {p'} g =
+      record {
+        np = λ e. g.np (back (e ∙ sym (map-zero h)));
+        np' = λ e. g.np' (back (e ∙ sym (map-zero h)));
+        n1 = λ e. g.n1 (back (e ∙ sym (map-nat_cast h 2)));
+        n2 = λ e. g.n2 (back (e ∙ sym (map-neg h (# 2) ∙ ap (λ (x : k₂). - x) (map-nat_cast h 2))));
+        H1 = λ m n e. g.H1 m n (back (sym (square (↑ℤ (suc m)) (p * p)) ∙ ap (λ (x : k₂). (let c : k₂ = ℤ↑ (↑ℤ (suc m)) in c * c * x)) (map-mul h p p) ∙ e
+              ∙ ap (λ (x : k₂). (let c : k₂ = ℤ↑ (↑ℤ (suc n)) in c * c * x)) (sym (map-mul h p' p')) ∙ square (↑ℤ (suc n)) (p' * p')));
+        H2 = λ n r e. g.H2 n r (back (sym (square r ((# 2 - q2) * ((p - p') * (p - p')))) ∙ ap (λ (x : k₂). (let c : k₂ = ℤ↑ r in c * c * x)) (sym (gap q2 p p')) ∙ e
+              ∙ ap (λ (x : k₂). (let c : k₂ = ℤ↑ (↑ℤ (suc n)) in c * c * x)) (gap' q1 p) ∙ square (↑ℤ (suc n)) ((# 2 - q1) * (p * p))));
+        H3 = λ n r e. g.H3 n r (back (sym (square r ((# 2 - q2) * ((p - p') * (p - p')))) ∙ ap (λ (x : k₂). (let c : k₂ = ℤ↑ r in c * c * x)) (sym (gap q2 p p')) ∙ e
+              ∙ ap (λ (x : k₂). (let c : k₂ = ℤ↑ (↑ℤ (suc n)) in c * c * x)) (gap' q1 p') ∙ square (↑ℤ (suc n)) ((# 2 - q1) * (p' * p'))));
+        H4 = λ e. g.H4 (back (map-add h (p * (q2 - q1 - # 2)) (# 2 * p')
+              ∙ ap₂ (λ (x y : k₂). x + y) (map-mul h p (q2 - q1 - # 2) ∙ ap (λ (x : k₂). ⟦ h ⟧ p * x) (map-sub h (q2 - q1) (# 2) ∙ ap₂ (λ (x y : k₂). x - y) (map-sub h q2 q1) (map-nat_cast h 2)))
+                  (map-mul h (# 2) p' ∙ ap (λ (x : k₂). x * ⟦ h ⟧ p') (map-nat_cast h 2))
+              ∙ e ∙ sym (map-zero h)));
+      }
+
+mod _ {ℓ} {C L k K : Type ℓ} ⦃cC : Coded C⦄ ⦃cL : Coded L⦄ ⦃ck : Coded k⦄ ⦃cK : Coded K⦄ ⦃fC : Field C⦄ ⦃fL : Field L⦄ ⦃fk : Field k⦄ ⦃fK : Field K⦄
+    ⦃aL : Algebra C L⦄ ⦃aK : Algebra k K⦄ ⦃zC : CharZero C⦄ ⦃zL : CharZero L⦄ ⦃zk : CharZero k⦄ ⦃zK : CharZero K⦄
+    (D : Derivation C L L) (W : Derivation k K K) (g : L →+* K) (γ : C →+* k) (comm : (a : C) → ⟦ g ⟧ (⟦ algebra_map C L ⟧ a) ≡ ⟦ algebra_map k K ⟧ (⟦ γ ⟧ a)) where
+  -- A morphism g that takes D to W at y takes a solution y to a solution g y.
+  pub image : {q1 q2 p p' : C} (y : L) → ⟦ D ⟧ y ≢ 𝟘 → ⟦ W ⟧ (⟦ g ⟧ y) ≡ ⟦ g ⟧ (⟦ D ⟧ y) → Solution D q1 q2 p p' y → Solution W (⟦ γ ⟧ q1) (⟦ γ ⟧ q2) (⟦ γ ⟧ p) (⟦ γ ⟧ p') (⟦ g ⟧ y)
+  image {q1} {q2} {p} {p'} y dy e s =
+      let v = λ (a : C). ⟦ algebra_map C L ⟧ a in
+      let G = λ (a : C). ⟦ g ⟧ (v a) in
+      let u = λ (a : C). ⟦ algebra_map k K ⟧ (⟦ γ ⟧ a) in
+      let ny : y ≢ 𝟘 = λ z. dy (ap ⟦ D ⟧ z ∙ map-zero D) in
+      let ng : ⟦ g ⟧ y ≢ 𝟘 = λ z. ny (Injective.unfold (RingHom.injective g) _ _ (z ∙ sym (map-zero g))) in
+      let gy = ⟦ g ⟧ y in
+      let four : ⟦ algebra_map k K ⟧ (# 4) ≡ G (# 4) = ap ⟦ algebra_map k K ⟧ (sym (map-nat_cast γ 4)) ∙ sym (comm (# 4)) in
+      unclear W gy ng
+        (ap₂ (λ (a b : K). cleared a b (u p) (u p') (⟦ algebra_map k K ⟧ (# 4)) gy (⟦ W ⟧ gy)) (sym (comm q1)) (sym (comm q2))
+          ∙ ap₂ (λ (a b : K). cleared (G q1) (G q2) a b (⟦ algebra_map k K ⟧ (# 4)) gy (⟦ W ⟧ gy)) (sym (comm p)) (sym (comm p'))
+          ∙ ap₂ (λ (a b : K). cleared (G q1) (G q2) (G p) (G p') a gy b) four e
+          ∙ sym (h_cleared g (v q1) (v q2) (v p) (v p') (v (# 4)) y (⟦ D ⟧ y)) ∙ ap ⟦ g ⟧ (clear D y ny s) ∙ map-zero g)

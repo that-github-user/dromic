@@ -1,0 +1,415 @@
+-- Two checks at one point make the step to a crossing certain. Here for the cubic polynomial of a function Y that is real only at
+-- real points of the disc |t| < R₁ with R₁ > 7/5.
+from crossings.Cubic use Q, Q', Q_im, Same, same_zero
+from crossings.Select use deriv_Q
+from crossings.Taylor use taylor
+from crossings.Kernel use lower_bounds
+from crossings.Merged use merged
+from crossings.Nearby use reach
+from crossings.Radius use Clear, cubic_real
+from mathlib.Algebra.Arithmetic.NatCast use #◌, ℕ↑
+from mathlib.Algebra.Group.Basic use mul-inv, sub-eq-zero
+from mathlib.Algebra.Group.DivInvMonoid use one-div
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero
+from mathlib.Algebra.GroupWithZero.NeZero use inv-ne-zero
+from mathlib.Algebra.GroupWithZero.Units.Basic use mul-div-mul_left
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs-pos, abs-zero, abs_nonneg, abs_of_pos, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-le_iff₀, div-lt_iff₀, div-pos, div_nonneg, mul-pos
+from mathlib.Algebra.Order.Ring.Abs use abs-mul, sq-abs
+from mathlib.Algebra.Order.ZeroLeOne use zero-lt-one
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt, deriv
+from mathlib.Analysis.Calculus.FDeriv.Defs use DifferentiableAt
+from mathlib.Analysis.Calculus.IteratedDeriv.Defs use iterated_deriv
+from mathlib.Analysis.Calculus.IteratedDeriv.Lemmas use iterated_deriv-const-mul-field
+from mathlib.Analysis.Normed.Group.Basic use norm_nonneg
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Complex.Basic.Complex use ext as Complex-ext
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Nat.Factorial.Basic use ◌!
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use ap, ap₂, fun_ext, obtain, refl, subst, suppose_not, sym, ℕ, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Casts use push_cast
+from mathlib.SolverAdapter.Shut use marked
+mod Complex where
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm_real
+  pub from mathlib.Basic.Complex.Basic.Complex use of_real-eq-zero, of_real-im, of_real-mul, of_real-re, of_real_inj
+mod DifferentiableAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.DifferentiableAt use has_deriv_at
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use deriv, differentiable_at
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul
+mod Real where
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+
+-- body
+real_norm : (x : ℝ) → ‖ ↑ℂ x ‖ ≡ ∣ x ∣
+real_norm x = Complex.norm_real x ∙ Real.norm-eq-abs x
+
+-- a ≤ (3/1000) (1 + a)² and a < 1 give a ≤ 302/100000.
+small_ratio : (a : ℝ) → 𝟘 ≤ a → a < 𝟙 → a ≤ # 3 / # 1000 * (𝟙 + a) ^ₙ 2 → a ≤ # 302 / # 100000
+small_ratio a a0 a1 h =
+    let k : 𝟘 < 𝟙 - a = by_real a1 (reify reals) tt in
+    let u : a ≤ # 12 / # 1000 = by_real （ h ， k ✕ k ， k ✕ a0 ） (reify reals) tt in
+    let k' : 𝟘 ≤ # 12 / # 1000 - a = by_real u (reify reals) tt in
+    let v : a ≤ # 3073 / # 1000000 = by_real （ h ， k' ✕ k' ， k' ✕ a0 ） (reify reals) tt in
+    let k'' : 𝟘 ≤ # 3073 / # 1000000 - a = by_real v (reify reals) tt in
+    by_real （ h ， k'' ✕ k'' ， k'' ✕ a0 ） (reify reals) tt
+
+-- The seventh power.
+abbrev pub five : ℕ
+five = 5
+
+power_seven : (a : ℝ) → a ^ (five + 1 + 1) ≡ a ^ₙ 7
+power_seven a = by_real tt (reify reals) tt
+
+seventh : (a : ℝ) → 𝟘 ≤ a → a ≤ # 302 / # 100000 → a ^ₙ 7 ≤ # 2292 / (# 10) ^ₙ 21
+seventh a a0 h =
+    let b : a ^ₙ 2 ≤ (# 302 / # 100000) ^ₙ 2 = let k : 𝟘 ≤ # 302 / # 100000 - a = by_real h (reify reals) tt in by_real （ k ✕ a0 ， k ） (reify reals) tt in
+    let b0 : 𝟘 ≤ a ^ₙ 2 = by_real (square a) (reify reals) tt in
+    let kb : 𝟘 ≤ (# 302 / # 100000) ^ₙ 2 - a ^ₙ 2 = by_real b (reify reals) tt in
+    let c : a ^ₙ 4 ≤ (# 302 / # 100000) ^ₙ 4 = by_real （ kb ✕ b0 ， kb ） (reify reals) tt in
+    let c0 : 𝟘 ≤ a ^ₙ 4 = by_real (square (a ^ₙ 2)) (reify reals) tt in
+    let kc : 𝟘 ≤ (# 302 / # 100000) ^ₙ 4 - a ^ₙ 4 = by_real c (reify reals) tt in
+    let d : a ^ₙ 6 ≤ (# 302 / # 100000) ^ₙ 6 = by_real （ kc ✕ b0 ， kb ） (reify reals) tt in
+    let d0 : 𝟘 ≤ a ^ₙ 6 = by_real (square (a ^ₙ 3)) (reify reals) tt in
+    let kd : 𝟘 ≤ (# 302 / # 100000) ^ₙ 6 - a ^ₙ 6 = by_real d (reify reals) tt in
+    let k : 𝟘 ≤ # 302 / # 100000 - a = by_real h (reify reals) tt in
+    by_real （ kd ✕ a0 ， k ） (reify reals) tt
+
+-- A number is a factor of all coefficients.
+pub scaled_taylor : (f : ℂ → ℂ) (a : ℂ) (n : ℕ) → taylor (λ w. a * f w) n ≡ a * taylor f n
+unfolding taylor
+scaled_taylor f a n = ap (λ (v : ℂ). v / ℕ↑ (n !)) (iterated_deriv-const-mul-field a f) ∙ by_field (reify terms) tt
+
+-- The disc is large enough: P (7/5 - r)² = 49/25 with r ≤ 469/1000.
+stretch : (P r : ℝ) → 𝟘 ≤ r → r ≤ # 469 / # 1000 → P * (# 7 / # 5 - r) ^ₙ 2 ≡ # 49 / # 25 → # 670 * P ≤ # 1536
+stretch P r r0 h e = suppose_not λ n.
+    let g : 𝟘 < P - # 1536 / # 670 = by_real n (reify reals) tt in
+    let k : 𝟘 ≤ # 7 / # 5 - r - # 931 / # 1000 = by_real h (reify reals) tt in
+    let l : (# 931 / # 1000) ^ₙ 2 ≤ (# 7 / # 5 - r) ^ₙ 2 = by_real （ k ✕ k ， k ） (reify reals) tt in
+    let l' : 𝟘 ≤ (# 7 / # 5 - r) ^ₙ 2 - (# 931 / # 1000) ^ₙ 2 = by_real l (reify reals) tt in
+    by_real （ e ， g ✕ l' ， g ， l' ） (reify reals) tt
+
+split_inverse : (a b : ℂ) → 𝟙 / (a * b) ≡ a ⁻¹ * (𝟙 / b)
+split_inverse a b = one-div (a * b) ∙ mul-inv a b ∙ ap (λ (v : ℂ). a ⁻¹ * v) (sym (one-div b))
+
+-- The ratio of the distance and the radius.
+ratio : (K F r α : ℝ) → 𝟘 < K → 𝟘 < F → 𝟘 < r → K * F * (α * r) * r ^ₙ 2 ≤ K * (# 3 / # 1000 * r * F) * (r + α * r) ^ₙ 2 → α ≤ # 3 / # 1000 * (𝟙 + α) ^ₙ 2
+ratio K F r α K0 F0 r0 h = suppose_not λ n.
+    let q : 𝟘 < α - # 3 / # 1000 * (𝟙 + α) ^ₙ 2 = by_real n (reify reals) tt in
+    let w : 𝟘 < K * F * (r * r * r) = mul-pos (mul-pos K0 F0) (mul-pos (mul-pos r0 r0) r0) in
+    by_real （ h ， q ✕ w ） (reify reals) tt
+
+mod _ {R₁ : ℝ} (RR : # 7 / # 5 < R₁) (Y : ℂ → ℂ)
+    (d : (t : ℂ) → ‖ t ‖ < R₁ → DifferentiableAt ℂ Y t) (s : (t : ℂ) → ‖ t ‖ < R₁ → Same t.im (Y t).im) (ζ : ℝ) where
+  y₀ : ℝ
+  y₀ = (Y (↑ℂ 𝟘)).re
+
+  A : ℝ
+  A = (deriv Y (↑ℂ 𝟘)).re
+
+  κ : ℝ
+  κ = y₀ ^ₙ 2 - ζ
+
+  -- The value and the rate of Q(Y) at 0.
+  F₀ : ℝ
+  F₀ = y₀ ^ₙ 3 / # 3 - ζ * y₀
+
+  F₁ : ℝ
+  F₁ = κ * A
+
+  R0 : 𝟘 {α = ℝ} < # 7 / # 5
+  R0 = by_real tt (reify reals) tt
+
+  zero_in : ‖ ↑ℂ 𝟘 ‖ < R₁
+  zero_in = by_real （ real_norm 𝟘 ， RR ） (reify reals) tt
+
+  A_facts : 𝟘 < A × deriv Y (↑ℂ 𝟘) ≡ ↑ℂ A
+  unfolding A
+  A_facts = (lower_bounds R0 RR Y d s 𝟘 (by_real tt (reify reals) tt)).0
+
+  Y_real : Y (↑ℂ 𝟘) ≡ ↑ℂ y₀
+  unfolding y₀
+  Y_real =
+      Complex-ext (sym (Complex.of_real-re (Y (↑ℂ 𝟘)).re)) (same_zero (s (↑ℂ 𝟘) zero_in) (Complex.of_real-im 𝟘) ∙ sym (Complex.of_real-im (Y (↑ℂ 𝟘)).re))
+
+  -- κ Q(Y), whose rate at 0 is κ² A.
+  G : ℂ → ℂ
+  G t = ↑ℂ κ * Q ζ (Y t)
+
+  G_rate : (t : ℂ) → ‖ t ‖ < R₁ → HasDerivAt G (↑ℂ κ * (Q' ζ (Y t) * deriv Y t)) t
+  unfolding G
+  G_rate t h = HasDerivAt.const-mul (↑ℂ κ) (HasDerivAt.comp t {h₂ = Q ζ} (deriv_Q ζ (Y t)) (DifferentiableAt.has_deriv_at (d t h)))
+
+  -- At real points Q(Y) is real if Y is.
+  Q_real : (y : ℝ) → Q ζ (↑ℂ y) ≡ ↑ℂ (y ^ₙ 3 / # 3 - ζ * y)
+  unfolding Q
+  Q_real y = marked (simp push_cast refl)
+
+  G_zero : G (↑ℂ 𝟘) ≡ ↑ℂ (κ * F₀)
+  unfolding G F₀
+  G_zero = ap (λ (v : ℂ). ↑ℂ κ * Q ζ v) Y_real ∙ ap (λ (v : ℂ). ↑ℂ κ * v) (Q_real y₀) ∙ sym (Complex.of_real-mul κ _)
+
+  slope_at_y : Q' ζ (↑ℂ y₀) ≡ ↑ℂ κ
+  unfolding Q' κ
+  slope_at_y = marked (simp push_cast refl)
+
+  G_slope : (deriv G (↑ℂ 𝟘)).re ≡ κ * F₁
+  unfolding F₁
+  G_slope =
+      let e : ↑ℂ κ * (Q' ζ (Y (↑ℂ 𝟘)) * deriv Y (↑ℂ 𝟘)) ≡ ↑ℂ (κ * (κ * A)) =
+            ap₂ (λ (u v : ℂ). ↑ℂ κ * (u * v)) (ap (Q' ζ) Y_real ∙ slope_at_y) A_facts.1 ∙ marked (simp push_cast refl) in
+      ap (λ (v : ℂ). v.re) (HasDerivAt.deriv (G_rate (↑ℂ 𝟘) zero_in) ∙ e) ∙ Complex.of_real-re _
+
+  -- The two checks.
+  mod _ (ξ : ℝ) (ne : ξ ≢ F₀) (h1 : # 5000 * ∣ ξ - F₀ ∣ ≤ # 7 * ∣ F₁ ∣)
+      (h2 : (c : ℂ) → c * c ≡ ↑ℂ (# 4 / # 9 * ζ ^ₙ 3) → c.re * y₀ ≤ 𝟘 → # 512 * ∣ ξ - F₀ ∣ ≤ ‖ ↑ℂ F₀ - c ‖) where
+    g : ℝ
+    g = ∣ ξ - F₀ ∣
+
+    g_pos : 𝟘 < g
+    unfolding g
+    g_pos = abs-pos.1 (λ z. ne (sub-eq-zero.0 z))
+
+    f_pos : 𝟘 < ∣ F₁ ∣
+    f_pos = by_real （ h1 ， in_g ） (reify reals) tt
+      where
+        in_g : 𝟘 < ∣ ξ - F₀ ∣
+        in_g = abs-pos.1 (λ z. ne (sub-eq-zero.0 z))
+
+    -- The step in the first order.
+    x : ℝ
+    x = g / ∣ F₁ ∣
+
+    x_facts : x * ∣ F₁ ∣ ≡ g × 𝟘 < x × x ≤ # 7 / # 5000
+    unfolding x g
+    x_facts =
+        (field_simp (in_field ℝ ⨾ ne_of_gt f_pos) (reify terms) found tt, div-pos (abs-pos.1 (λ z. ne (sub-eq-zero.0 z))) f_pos,
+          (div-le_iff₀ f_pos).1 (by_real h1 (reify reals) tt))
+
+    r₁ : ℝ
+    r₁ = # 335 * x
+
+    r : ℝ
+    r = # 1000 / # 3 * x
+
+    radii : (𝟘 < r × r < r₁) × (r₁ ≤ # 469 / # 1000 × r ≤ # 7 / # 15)
+    unfolding r r₁
+    radii =
+        ((by_real x_facts.1 (reify reals) tt, by_real x_facts.1 (reify reals) tt), (by_real x_facts.2 (reify reals) tt, by_real x_facts.2 (reify reals) tt))
+
+    P : ℝ
+    P = # 49 / # 25 / (# 7 / # 5 - r₁) ^ₙ 2
+
+    gap_pos : 𝟘 < (# 7 / # 5 - r₁) ^ₙ 2
+    gap_pos = let k : 𝟘 < # 7 / # 5 - r₁ = by_real radii.1.0 (reify reals) tt in by_real (k ✕ k) (reify reals) tt
+
+    P_eq : P * (# 7 / # 5 - r₁) ^ₙ 2 ≡ # 49 / # 25
+    unfolding P
+    P_eq = field_simp (in_field ℝ ⨾ ne_of_gt gap_pos) (reify terms) found tt
+
+    ρ : ℝ
+    ρ = A * r₁ * P
+
+    ρ_eq : ρ * (# 7 / # 5 - r₁) ^ₙ 2 ≡ (deriv Y (↑ℂ 𝟘)).re * r₁ * (# 7 / # 5) ^ₙ 2
+    unfolding ρ A
+    ρ_eq = by_real (ap (λ (v : ℝ). (deriv Y (↑ℂ 𝟘)).re * r₁ * v) P_eq) (reify reals) tt
+
+    κA : ∣ κ ∣ * A ≡ ∣ F₁ ∣
+    unfolding F₁
+    κA = ap (λ (v : ℝ). ∣ κ ∣ * v) (sym (abs_of_pos A_facts.0)) ∙ sym (abs-mul κ A)
+
+    clear : Clear ζ (Y (↑ℂ 𝟘)).re ρ
+    unfolding ρ r₁ F₀ y₀ κ g
+    clear c hc hs =
+        let k : # 670 * P ≤ # 1536 = stretch P r₁ (by_real （ radii.0.0 ， radii.0.1 ） (reify reals) tt) radii.1.0 P_eq in
+        let k' : 𝟘 ≤ # 1536 - # 670 * P = by_real k (reify reals) tt in
+        let a = ap (λ (v : ℝ). v * (# 670 * x * P)) κA in
+        let b = ap (λ (v : ℝ). v * (# 670 * P)) x_facts.0 in
+        by_real （ a ， b ， k' ✕ g_pos ， h2 c hc hs ） (reify reals) tt
+
+    κ_ne : κ ≢ 𝟘
+    κ_ne z = ne_of_gt f_pos (sym κA ∙ ap (λ (v : ℝ). ∣ v ∣ * A) z ∙ by_real (abs-zero {α = ℝ}) (reify reals) tt)
+
+    y_ne : (Y (↑ℂ 𝟘)).re ^ₙ 2 ≢ ζ
+    unfolding κ y₀
+    y_ne z = κ_ne (by_real z (reify reals) tt)
+
+    small : {t : ℂ} → ‖ t ‖ < r₁ → ‖ t ‖ < R₁
+    small h = by_real （ h ， radii.1.0 ， RR ） (reify reals) tt
+
+    G_diff : (t : ℂ) → ‖ t ‖ < r₁ → DifferentiableAt ℂ G t
+    G_diff t h = HasDerivAt.differentiable_at (G_rate t (small h))
+
+    G_im : (t : ℂ) → (G t).im ≡ κ * (Q ζ (Y t)).im
+    unfolding G
+    G_im t = simp complex_simps (by_real tt (reify reals) tt)
+
+    G_right : (t : ℂ) → ‖ t ‖ < r₁ → Same t.im (G t).im
+    unfolding κ y₀
+    G_right t h =
+        subst (λ (v : ℝ). Same t.im v) (sym (G_im t))
+          (cubic_real R0 RR Y d s ζ r₁ ρ (by_real （ radii.0.0 ， radii.0.1 ） (reify reals) tt) (by_real radii.1.0 (reify reals) tt) ρ_eq y_ne clear t h)
+
+    κF : κ * F₁ ≡ ∣ κ ∣ * ∣ F₁ ∣
+    unfolding F₁
+    κF =
+        ap (λ (v : ℝ). κ * v) refl ∙ by_real （ sq-abs κ ， ap (λ (v : ℝ). ∣ κ ∣ * v) (abs-mul κ A) ， ap (λ (v : ℝ). ∣ κ ∣ * ∣ κ ∣ * v) (abs_of_pos A_facts.0) ） (reify reals) tt
+
+    distance : ∣ κ * ξ - κ * F₀ ∣ ≡ ∣ κ ∣ * g
+    unfolding g
+    distance = ap (λ (v : ℝ). ∣ v ∣) {x = κ * ξ - κ * F₀} {y = κ * (ξ - F₀)} (by_real tt (reify reals) tt) ∙ abs-mul κ _
+
+    G_centre : (G (↑ℂ 𝟘)).re ≡ κ * F₀
+    G_centre = ap (λ (v : ℂ). v.re) G_zero ∙ Complex.of_real-re _
+
+    in_r : r ≡ # 1000 / # 3 * x × x ≡ # 3 / # 1000 * r
+    unfolding r
+    in_r = (refl, by_real tt (reify reals) tt)
+
+    -- The function whose coefficients enter.
+    H : ℂ → ℂ
+    H w = 𝟙 / (Q ζ (Y w) - ↑ℂ ξ)
+
+    κ0' : ↑ℂ κ ≢ 𝟘
+    κ0' z = κ_ne (Complex.of_real-eq-zero.0 z)
+
+    G_minus : (w : ℂ) → G w - ↑ℂ (κ * ξ) ≡ ↑ℂ κ * (Q ζ (Y w) - ↑ℂ ξ)
+    unfolding G
+    G_minus w = ap (λ (v : ℂ). ↑ℂ κ * Q ζ (Y w) - v) (Complex.of_real-mul κ ξ) ∙ by_ring (reify terms) tt
+
+    value : (t : ℂ) → G t ≡ ↑ℂ (κ * ξ) → Q ζ (Y t) ≡ ↑ℂ ξ
+    value t e =
+        let z : ↑ℂ κ * (Q ζ (Y t) - ↑ℂ ξ) ≡ 𝟘 = sym (G_minus t) ∙ sub-eq-zero.1 e in
+        sub-eq-zero.0 (suppose_not λ n. mul-ne-zero κ0' n z)
+
+    at_centre : Q ζ (Y (↑ℂ 𝟘)) ≡ ↑ℂ F₀
+    unfolding F₀
+    at_centre = ap (Q ζ) Y_real ∙ Q_real y₀
+
+    -- The factor κ does not change the ratio of two coefficients.
+    H_scaled : (n : ℕ) → taylor (λ w. 𝟙 / (G w - ↑ℂ (κ * ξ))) n ≡ (↑ℂ κ) ⁻¹ * taylor H n
+    unfolding H
+    H_scaled n =
+        ap (λ (F : ℂ → ℂ). taylor F n) (fun_ext λ w. ap (λ (v : ℂ). 𝟙 / v) (G_minus w) ∙ split_inverse (↑ℂ κ) (Q ζ (Y w) - ↑ℂ ξ))
+          ∙ scaled_taylor (λ w. 𝟙 / (Q ζ (Y w) - ↑ℂ ξ)) ((↑ℂ κ) ⁻¹) n
+
+    same_ratio : (n m : ℕ) → taylor (λ w. 𝟙 / (G w - ↑ℂ (κ * ξ))) n / taylor (λ w. 𝟙 / (G w - ↑ℂ (κ * ξ))) m ≡ taylor H n / taylor H m
+    same_ratio n m = ap₂ (λ (u v : ℂ). u / v) (H_scaled n) (H_scaled m) ∙ mul-div-mul_left _ _ (inv-ne-zero κ0')
+
+    last : (E a : ℝ) → 𝟘 ≤ E → 𝟘 ≤ a → a ≤ # 302 / # 100000 → E * (𝟙 - # 6 * a) ≤ # 4 * r * a ^ₙ 7 → E ≤ # 436 / (# 10) ^ₙ 20
+    last E a E0 a0 a1 h =
+        let q = seventh a a0 a1 in
+        let q' : 𝟘 ≤ # 2292 / (# 10) ^ₙ 21 - a ^ₙ 7 = by_real q (reify reals) tt in
+        let k : 𝟘 ≤ # 7 / # 15 - r = by_real radii.1.1 (reify reals) tt in
+        let m : 𝟘 ≤ # 302 / # 100000 - a = by_real a1 (reify reals) tt in
+        let A7 : # 4 * r * a ^ₙ 7 ≤ # 4 * (# 7 / # 15) * (# 2292 / (# 10) ^ₙ 21) = by_real （ q' ✕ radii.0.0 ， k ） (reify reals) tt in
+        by_real （ h ， A7 ， m ✕ E0 ） (reify reals) tt
+
+    near : ∃ λ (x₀ : ℝ). (Q ζ (Y (↑ℂ x₀)) ≡ ↑ℂ ξ × ∣ x₀ ∣ < 𝟙 / # 600)
+        × ‖ taylor (λ w. 𝟙 / (Q ζ (Y w) - ↑ℂ ξ)) five / taylor (λ w. 𝟙 / (Q ζ (Y w) - ↑ℂ ξ)) (five + 1) - ↑ℂ x₀ ‖ ≤ # 436 / (# 10) ^ₙ 20
+    unfolding H
+    near =
+        let rc = reach radii.0.0 radii.0.1 G G_diff G_right in
+        let κ0 : 𝟘 < ∣ κ ∣ = abs-pos.1 κ_ne in
+        let start : # 4 * ∣ κ * ξ - (G (↑ℂ 𝟘)).re ∣ < r * (deriv G (↑ℂ 𝟘)).re =
+              by_real （ ap (λ (v : ℝ). ∣ κ * ξ - v ∣) G_centre ∙ distance ， ap (λ (v : ℝ). r * v) (G_slope ∙ κF) ， ap (λ (v : ℝ). # 1000 / # 3 * ∣ κ ∣ * v) x_facts.0 ， κ0 ✕ g_pos ，
+                ap (λ (v : ℝ). v * (∣ κ ∣ * ∣ F₁ ∣)) in_r.0 ） (reify reals) tt in
+        obtain (rc.1 (κ * ξ) start) λ x₀ h.
+          let X = ∣ x₀ ∣ in
+          let α = X / r in
+          let r0 = radii.0.0 in
+          let αr : α * r ≡ X = field_simp (in_field ℝ ⨾ ne_of_gt r0) (reify terms) found tt in
+          let α0 : 𝟘 ≤ α = div_nonneg (abs_nonneg x₀) (le_of_lt r0) in
+          let α1 : α < 𝟙 = (div-lt_iff₀ r0).1 (by_real h.0 (reify reals) tt) in
+          let b : κ * F₁ * X * r ^ₙ 2 ≤ ∣ κ ∣ * g * (r + X) ^ₙ 2 =
+                subst (λ (v : ℝ). v * X * r ^ₙ 2 ≤ ∣ κ ∣ * g * (r + X) ^ₙ 2) G_slope
+                  (subst (λ (v : ℝ). (deriv G (↑ℂ 𝟘)).re * X * r ^ₙ 2 ≤ v * (r + X) ^ₙ 2) (ap (λ (v : ℝ). ∣ κ * ξ - v ∣) G_centre ∙ distance) h.2) in
+          let b1 : ∣ κ ∣ * ∣ F₁ ∣ * X * r ^ₙ 2 ≤ ∣ κ ∣ * g * (r + X) ^ₙ 2 = subst (λ (v : ℝ). v * X * r ^ₙ 2 ≤ ∣ κ ∣ * g * (r + X) ^ₙ 2) κF b in
+          let b2 : ∣ κ ∣ * ∣ F₁ ∣ * (α * r) * r ^ₙ 2 ≤ ∣ κ ∣ * g * (r + α * r) ^ₙ 2 =
+                subst (λ (v : ℝ). ∣ κ ∣ * ∣ F₁ ∣ * v * r ^ₙ 2 ≤ ∣ κ ∣ * g * (r + v) ^ₙ 2) (sym αr) b1 in
+          let gx : g ≡ # 3 / # 1000 * r * ∣ F₁ ∣ = sym x_facts.0 ∙ ap (λ (v : ℝ). v * ∣ F₁ ∣) in_r.1 in
+          let b3 : ∣ κ ∣ * ∣ F₁ ∣ * (α * r) * r ^ₙ 2 ≤ ∣ κ ∣ * (# 3 / # 1000 * r * ∣ F₁ ∣) * (r + α * r) ^ₙ 2 =
+                subst (λ (v : ℝ). ∣ κ ∣ * ∣ F₁ ∣ * (α * r) * r ^ₙ 2 ≤ ∣ κ ∣ * v * (r + α * r) ^ₙ 2) gx b2 in
+          let small' : α ≤ # 3 / # 1000 * (𝟙 + α) ^ₙ 2 = ratio (∣ κ ∣) (∣ F₁ ∣) r α κ0 f_pos r0 b3 in
+          let α2 = small_ratio α α0 α1 small' in
+          let F_at : Q ζ (Y (↑ℂ x₀)) ≡ ↑ℂ ξ = value (↑ℂ x₀) h.1 in
+          let n0 : x₀ ≢ 𝟘 = λ z. ne (Complex.of_real_inj.0 (sym F_at ∙ ap (λ (v : ℝ). Q ζ (Y (↑ℂ v))) z ∙ at_centre)) in
+          let m = merged r0 radii.0.1 G G_diff G_right x₀ h.0 n0 (↑ℂ (κ * ξ)) h.1 five in
+          let T = taylor H five / taylor H (five + 1) in
+          let e : taylor (λ w. 𝟙 / (G w - ↑ℂ (κ * ξ))) five / taylor (λ w. 𝟙 / (G w - ↑ℂ (κ * ξ))) (five + 1) ≡ T = same_ratio five (five + 1) in
+          let m' : ‖ T - ↑ℂ x₀ ‖ * (𝟙 - # 6 * α) ≤ # 4 * r * α ^ₙ 7 =
+                subst (λ (v : ℝ). ‖ T - ↑ℂ x₀ ‖ * (𝟙 - # 6 * α) ≤ # 4 * r * v) (power_seven α)
+                  (subst (λ (v : ℂ). ‖ v - ↑ℂ x₀ ‖ * (𝟙 - # 6 * α) ≤ # 4 * r * α ^ (five + 1 + 1)) e m) in
+          let X1 : X < 𝟙 / # 600 =
+                let k : 𝟘 ≤ # 7 / # 15 - r = by_real radii.1.1 (reify reals) tt in
+                let l : 𝟘 ≤ # 302 / # 100000 - α = by_real α2 (reify reals) tt in
+                by_real （ αr ， l ✕ r0 ， k ） (reify reals) tt in
+          ∣ (x₀, ((F_at, X1), last _ α (norm_nonneg _) α0 α2 m')) ∣₁
+
+-- Q is the cubic polynomial with the parameter ζ, and Y is analytic in |t| < R₁ with R₁ > 7/5 and real only at real points. F₀ and F₁ are the
+-- value and the rate of Q(Y) at 0. If ξ is close to F₀ compared with F₁, and if the critical values c of Q on the side of Y(0) are farther away, then
+-- Q(Y) takes the value ξ at a real point x₀ next to 0, and the quotient of two sums with seven merged samples gives x₀.
+pub crossing_near : {R₁ : ℝ} → # 7 / # 5 < R₁ → (Y : ℂ → ℂ) → ((t : ℂ) → ‖ t ‖ < R₁ → DifferentiableAt ℂ Y t) → ((t : ℂ) → ‖ t ‖ < R₁ → Same t.im (Y t).im) → (ζ y A : ℝ)
+    → Y (↑ℂ 𝟘) ≡ ↑ℂ y → deriv Y (↑ℂ 𝟘) ≡ ↑ℂ A → (F₀ F₁ : ℝ) → F₀ ≡ y ^ₙ 3 / # 3 - ζ * y → F₁ ≡ (y ^ₙ 2 - ζ) * A
+    → (ξ : ℝ) → ξ ≢ F₀ → # 5000 * ∣ ξ - F₀ ∣ ≤ # 7 * ∣ F₁ ∣ → ((c : ℂ) → c * c ≡ ↑ℂ (# 4 / # 9 * ζ ^ₙ 3) → c.re * y ≤ 𝟘 → # 512 * ∣ ξ - F₀ ∣ ≤ ‖ ↑ℂ F₀ - c ‖)
+    → ∃ λ (x₀ : ℝ). (Q ζ (Y (↑ℂ x₀)) ≡ ↑ℂ ξ × ∣ x₀ ∣ < 𝟙 / # 600)
+        × ‖ taylor (λ w. 𝟙 / (Q ζ (Y w) - ↑ℂ ξ)) five / taylor (λ w. 𝟙 / (Q ζ (Y w) - ↑ℂ ξ)) (five + 1) - ↑ℂ x₀ ‖ ≤ # 436 / (# 10) ^ₙ 20
+unfolding F₀ F₁ κ y₀ A
+crossing_near RR Y d s ζ y A₀ ey eA f₀ f₁ e₀ e₁ ξ ne h1 h2 =
+    let yr : (Y (↑ℂ 𝟘)).re ≡ y = ap (λ (v : ℂ). v.re) ey ∙ Complex.of_real-re y in
+    let Ar : (deriv Y (↑ℂ 𝟘)).re ≡ A₀ = ap (λ (v : ℂ). v.re) eA ∙ Complex.of_real-re A₀ in
+    let g₀ : f₀ ≡ (Y (↑ℂ 𝟘)).re ^ₙ 3 / # 3 - ζ * (Y (↑ℂ 𝟘)).re = e₀ ∙ ap (λ (v : ℝ). v ^ₙ 3 / # 3 - ζ * v) (sym yr) in
+    let g₁ : f₁ ≡ ((Y (↑ℂ 𝟘)).re ^ₙ 2 - ζ) * (deriv Y (↑ℂ 𝟘)).re = e₁ ∙ ap₂ (λ (u v : ℝ). (u ^ₙ 2 - ζ) * v) (sym yr) (sym Ar) in
+    near RR Y d s ζ ξ (λ z. ne (z ∙ sym g₀)) (subst (λ (v : ℝ). # 5000 * ∣ ξ - v ∣ ≤ # 7 * ∣ ((Y (↑ℂ 𝟘)).re ^ₙ 2 - ζ) * (deriv Y (↑ℂ 𝟘)).re ∣) g₀
+        (subst (λ (v : ℝ). # 5000 * ∣ ξ - f₀ ∣ ≤ # 7 * ∣ v ∣) g₁ h1))
+      (subst (λ (v : ℝ). (c : ℂ) → c * c ≡ ↑ℂ (# 4 / # 9 * ζ ^ₙ 3) → c.re * (Y (↑ℂ 𝟘)).re ≤ 𝟘 → # 512 * ∣ ξ - v ∣ ≤ ‖ ↑ℂ v - c ‖) g₀
+        (subst (λ (v : ℝ). (c : ℂ) → c * c ≡ ↑ℂ (# 4 / # 9 * ζ ^ₙ 3) → c.re * v ≤ 𝟘 → # 512 * ∣ ξ - f₀ ∣ ≤ ‖ ↑ℂ f₀ - c ‖) (sym yr) h2))
+
+-- The same for a function Y that takes the place of the cubic polynomial. There is no critical value.
+pub value_near : {R₁ : ℝ} → # 469 / # 1000 < R₁ → (Y : ℂ → ℂ) → ((t : ℂ) → ‖ t ‖ < R₁ → DifferentiableAt ℂ Y t) → ((t : ℂ) → ‖ t ‖ < R₁ → Same t.im (Y t).im)
+    → (y A : ℝ) → Y (↑ℂ 𝟘) ≡ ↑ℂ y → deriv Y (↑ℂ 𝟘) ≡ ↑ℂ A → (ξ : ℝ) → ξ ≢ y → # 5000 * ∣ ξ - y ∣ ≤ # 7 * ∣ A ∣
+    → ∃ λ (x₀ : ℝ). (Y (↑ℂ x₀) ≡ ↑ℂ ξ × ∣ x₀ ∣ < 𝟙 / # 600)
+        × ‖ taylor (λ w. 𝟙 / (Y w - ↑ℂ ξ)) five / taylor (λ w. 𝟙 / (Y w - ↑ℂ ξ)) (five + 1) - ↑ℂ x₀ ‖ ≤ # 436 / (# 10) ^ₙ 20
+value_near {R₁} RR Y d s y A ey eA ξ ne h =
+    let r : ℝ = # 7 / # 15 in
+    let r0 : 𝟘 < r = by_real tt (reify reals) tt in
+    let rR : r < R₁ = by_real RR (reify reals) tt in
+    let rc = reach r0 rR Y d s in
+    let yr : (Y (↑ℂ 𝟘)).re ≡ y = ap (λ (v : ℂ). v.re) ey ∙ Complex.of_real-re y in
+    let Ar : (deriv Y (↑ℂ 𝟘)).re ≡ A = ap (λ (v : ℂ). v.re) eA ∙ Complex.of_real-re A in
+    let A0 : 𝟘 < A = subst (λ (v : ℝ). 𝟘 < v) Ar rc.0 in
+    let h' : # 5000 * ∣ ξ - y ∣ ≤ # 7 * A = by_real （ h ， abs_of_pos A0 ） (reify reals) tt in
+    let start : # 4 * ∣ ξ - (Y (↑ℂ 𝟘)).re ∣ < r * (deriv Y (↑ℂ 𝟘)).re =
+          by_real （ ap (λ (v : ℝ). ∣ ξ - v ∣) yr ， Ar ， h' ， A0 ） (reify reals) tt in
+    obtain (rc.1 ξ start) λ x₀ hx.
+      let X = ∣ x₀ ∣ in
+      let α = X / r in
+      let αr : α * r ≡ X = field_simp (in_field ℝ ⨾ ne_of_gt r0) (reify terms) found tt in
+      let α0 : 𝟘 ≤ α = div_nonneg (abs_nonneg x₀) (le_of_lt r0) in
+      let α1 : α < 𝟙 = (div-lt_iff₀ r0).1 (by_real hx.0 (reify reals) tt) in
+      let b : A * X * r ^ₙ 2 ≤ ∣ ξ - y ∣ * (r + X) ^ₙ 2 =
+            subst (λ (v : ℝ). v * X * r ^ₙ 2 ≤ ∣ ξ - y ∣ * (r + X) ^ₙ 2) Ar
+              (subst (λ (v : ℝ). (deriv Y (↑ℂ 𝟘)).re * X * r ^ₙ 2 ≤ ∣ ξ - v ∣ * (r + X) ^ₙ 2) yr hx.2) in
+      let b1 : 𝟙 * A * (α * r) * r ^ₙ 2 ≤ 𝟙 * (# 3 / # 1000 * r * A) * (r + α * r) ^ₙ 2 =
+            let k : 𝟘 ≤ # 7 * A - # 5000 * ∣ ξ - y ∣ = by_real h' (reify reals) tt in
+            let b2 : A * (α * r) * r ^ₙ 2 ≤ ∣ ξ - y ∣ * (r + α * r) ^ₙ 2 = subst (λ (v : ℝ). A * v * r ^ₙ 2 ≤ ∣ ξ - y ∣ * (r + v) ^ₙ 2) (sym αr) b in
+            by_real （ b2 ， k ✕ square (r + α * r) ） (reify reals) tt in
+      let α2 = small_ratio α α0 α1 (ratio 𝟙 A r α zero-lt-one A0 r0 b1) in
+      let n0 : x₀ ≢ 𝟘 = λ z. ne (Complex.of_real_inj.0 (sym hx.1 ∙ ap (λ (v : ℝ). Y (↑ℂ v)) z ∙ ey)) in
+      let m = merged r0 rR Y d s x₀ hx.0 n0 (↑ℂ ξ) hx.1 five in
+      let E = ‖ taylor (λ w. 𝟙 / (Y w - ↑ℂ ξ)) five / taylor (λ w. 𝟙 / (Y w - ↑ℂ ξ)) (five + 1) - ↑ℂ x₀ ‖ in
+      let m' : E * (𝟙 - # 6 * α) ≤ # 4 * r * α ^ₙ 7 = subst (λ (v : ℝ). E * (𝟙 - # 6 * α) ≤ # 4 * r * v) (power_seven α) m in
+      let q = seventh α α0 α2 in
+      let l : 𝟘 ≤ # 302 / # 100000 - α = by_real α2 (reify reals) tt in
+      let X1 : X < 𝟙 / # 600 = by_real （ αr ， l ） (reify reals) tt in
+      ∣ (x₀, ((hx.1, X1), by_real （ m' ， q ， l ✕ norm_nonneg (taylor (λ w. 𝟙 / (Y w - ↑ℂ ξ)) five / taylor (λ w. 𝟙 / (Y w - ↑ℂ ξ)) (five + 1) - ↑ℂ x₀) ） (reify reals) tt)) ∣₁

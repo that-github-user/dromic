@@ -1,0 +1,74 @@
+-- The equation without denominators, and its image under a morphism of rings.
+from crossings.Places use rel, from_rel
+from crossings.Coincide use Solution
+from mathlib.Algebra.Algebra.Defs use Algebra, algebra_map
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.CharZero.Defs use CharZero
+from mathlib.Algebra.Field.Defs use Field
+from mathlib.Algebra.Group.Hom.Defs use map-add, map-mul, map-one, map-sub
+from mathlib.Algebra.GroupWithZero.Defs use mul-zero
+from mathlib.Algebra.Ring.Defs use CommRing
+from mathlib.Algebra.Ring.Hom.Defs use ◌→+*◌
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.Ring use all_rings
+from mathlib.Prelude.Base use Coded, ap, ap₂, by_em, refl, ◌*◌, ◌+◌, ◌-◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ⟦◌⟧, 𝟘, 𝟙
+from mathlib.RingTheory.Derivation.Basic use Derivation
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌⨾◌
+
+-- body
+mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+  abbrev pub front : (r p p' x : R) → R
+  front r p p' x = (𝟙 - r * x + x * x) * ((p - p' * x) * (p - p' * x))
+
+  abbrev pub rear : (f t x : R) → R
+  rear f t x = f * ((𝟙 - x) * (𝟙 - x)) * (𝟙 - t * x + x * x)
+
+  abbrev pub cleared : (t r p p' f x w : R) → R
+  cleared t r p p' f x w = w * w * front r p p' x + x * x * rear f t x
+
+mod _ {ℓ κ} {R : Type ℓ} {S : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ (h : R →+* S) where
+  h_quad : (q x : R) → ⟦ h ⟧ (𝟙 - q * x + x * x) ≡ 𝟙 - ⟦ h ⟧ q * ⟦ h ⟧ x + ⟦ h ⟧ x * ⟦ h ⟧ x
+  h_quad q x = map-add h (𝟙 - q * x) (x * x) ∙ ap₂ (λ (a b : S). a + b) (map-sub h 𝟙 (q * x) ∙ ap₂ (λ (a b : S). a - b) (map-one h) (map-mul h q x)) (map-mul h x x)
+
+  h_square : (x : R) (y : S) → ⟦ h ⟧ x ≡ y → ⟦ h ⟧ (x * x) ≡ y * y
+  h_square x y e = map-mul h x x ∙ ap (λ (a : S). a * a) e
+
+  h_line : (p p' x : R) → ⟦ h ⟧ (p - p' * x) ≡ ⟦ h ⟧ p - ⟦ h ⟧ p' * ⟦ h ⟧ x
+  h_line p p' x = map-sub h p (p' * x) ∙ ap (λ (a : S). ⟦ h ⟧ p - a) (map-mul h p' x)
+
+  pub h_front : (r p p' x : R) → ⟦ h ⟧ (front r p p' x) ≡ front (⟦ h ⟧ r) (⟦ h ⟧ p) (⟦ h ⟧ p') (⟦ h ⟧ x)
+  h_front r p p' x =
+      map-mul h (𝟙 - r * x + x * x) ((p - p' * x) * (p - p' * x)) ∙ ap₂ (λ (a b : S). a * b) (h_quad r x) (h_square (p - p' * x) (⟦ h ⟧ p - ⟦ h ⟧ p' * ⟦ h ⟧ x) (h_line p p' x))
+
+  pub h_rear : (f t x : R) → ⟦ h ⟧ (rear f t x) ≡ rear (⟦ h ⟧ f) (⟦ h ⟧ t) (⟦ h ⟧ x)
+  h_rear f t x =
+      map-mul h (f * ((𝟙 - x) * (𝟙 - x))) (𝟙 - t * x + x * x)
+      ∙ ap₂ (λ (a b : S). a * b) (map-mul h f ((𝟙 - x) * (𝟙 - x)) ∙ ap (λ (a : S). ⟦ h ⟧ f * a) (h_square (𝟙 - x) (𝟙 - ⟦ h ⟧ x) (map-sub h 𝟙 x ∙ ap (λ (a : S). a - ⟦ h ⟧ x) (map-one h)))) (h_quad t x)
+
+  pub h_cleared : (t r p p' f x w : R) → ⟦ h ⟧ (cleared t r p p' f x w) ≡ cleared (⟦ h ⟧ t) (⟦ h ⟧ r) (⟦ h ⟧ p) (⟦ h ⟧ p') (⟦ h ⟧ f) (⟦ h ⟧ x) (⟦ h ⟧ w)
+  h_cleared t r p p' f x w =
+      map-add h (w * w * front r p p' x) (x * x * rear f t x)
+      ∙ ap₂ (λ (a b : S). a + b)
+          (map-mul h (w * w) (front r p p' x) ∙ ap₂ (λ (a b : S). a * b) (map-mul h w w) (h_front r p p' x))
+          (map-mul h (x * x) (rear f t x) ∙ ap₂ (λ (a b : S). a * b) (map-mul h x x) (h_rear f t x))
+
+mod _ {ℓ} {k K : Type ℓ} ⦃ck : Coded k⦄ ⦃cK : Coded K⦄ ⦃fk : Field k⦄ ⦃fK : Field K⦄ ⦃aK : Algebra k K⦄ ⦃zk : CharZero k⦄ ⦃zK : CharZero K⦄
+    (W : Derivation k K K) {q1 q2 p p' : k} (x : K) (nx : x ≢ 𝟘) where
+  abbrev pub cv : k → K
+  cv a = ⟦ algebra_map k K ⟧ a
+
+  pub clear : Solution W q1 q2 p p' x → cleared (cv q1) (cv q2) (cv p) (cv p') (cv (# 4)) x (⟦ W ⟧ x) ≡ 𝟘
+  unfolding Solution
+  clear s =
+      ap (λ (w : K). cleared (cv q1) (cv q2) (cv p) (cv p') (cv (# 4)) x w) (from_rel W x nx)
+      ∙ (let r = rel W x in let a = 𝟙 - cv q2 * x + x * x in let b = (cv p - cv p' * x) * (cv p - cv p' * x) in let m = rear (cv (# 4)) (cv q1) x in
+        let q : x * r * (x * r) * (a * b) + x * x * m ≡ x * x * (r * r * a * b + m) = by_ring (reify terms) tt in q)
+      ∙ ap (λ (y : K). x * x * y) s ∙ mul-zero (x * x)
+
+  pub unclear : cleared (cv q1) (cv q2) (cv p) (cv p') (cv (# 4)) x (⟦ W ⟧ x) ≡ 𝟘 → Solution W q1 q2 p p' x
+  unfolding Solution rel
+  unclear s =
+      (let w = ⟦ W ⟧ x in let a = 𝟙 - cv q2 * x + x * x in let b = (cv p - cv p' * x) * (cv p - cv p' * x) in let m = rear (cv (# 4)) (cv q1) x in
+        let q : x ⁻¹ * w * (x ⁻¹ * w) * a * b + m ≡ (x * x) ⁻¹ * (w * w * (a * b) + x * x * m) = field_simp (in_field K ⨾ nx) (reify terms) found tt in q)
+      ∙ ap (λ (y : K). (x * x) ⁻¹ * y) s ∙ mul-zero ((x * x) ⁻¹)

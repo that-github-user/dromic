@@ -1,0 +1,114 @@
+-- Theorem 9 of the theory paper for Y = τ, on every ellipsoid: numbers for the error of the quotient with at least 16 samples.
+from crossings.Formula use FromSamples, Selected, disc_radius, real_arc
+from crossings.General use inside_radius, radii, radius_range
+from crossings.Growth use tanh_slower
+from crossings.Numbers use exp_a, exp_b, exp_c, tanh_low
+from crossings.Samples use OnlyReal, Shape, arc_range, disc_in, real_values, selected, tanh_pos, window_error
+from crossings.Theory use theorem_7
+from crossings.Window use arc
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use Set
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Prelude.Base use obtain, ℕ, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌↔◌, ◌∈◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+mod Real where
+  pub from mathlib.Analysis.Complex.Exponential.Real use exp-pos
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use tan, tanh
+
+-- body
+-- The numbers of the three parts.
+pub shape_a : Shape (# 1 / # 8) (# 9384 / # 10000) (# 6691 / # 100000) (# 161383 / (# 10) ^ₙ 24) (# 32277 / (# 10) ^ₙ 23) (# 191 / # 10)
+shape_a =
+    ((by_real tt (reify reals) tt, by_real tt (reify reals) tt), (by_real tt (reify reals) tt, by_real tt (reify reals) tt, by_real tt (reify reals) tt), by_real tt (reify reals) tt,
+      (by_real tt (reify reals) tt, by_real tt (reify reals) tt, by_real tt (reify reals) tt), (by_real tt (reify reals) tt, by_real tt (reify reals) tt, by_real tt (reify reals) tt, by_real tt (reify reals) tt),
+      by_real tt (reify reals) tt, by_real tt (reify reals) tt)
+
+pub shape_b : Shape (# 49 / # 400) (# 9381 / # 10000) (# 6558 / # 100000) (# 117043 / (# 10) ^ₙ 24) (# 23409 / (# 10) ^ₙ 23) (# 19)
+shape_b =
+    ((by_real tt (reify reals) tt, by_real tt (reify reals) tt), (by_real tt (reify reals) tt, by_real tt (reify reals) tt, by_real tt (reify reals) tt), by_real tt (reify reals) tt,
+      (by_real tt (reify reals) tt, by_real tt (reify reals) tt, by_real tt (reify reals) tt), (by_real tt (reify reals) tt, by_real tt (reify reals) tt, by_real tt (reify reals) tt, by_real tt (reify reals) tt),
+      by_real tt (reify reals) tt, by_real tt (reify reals) tt)
+
+pub shape_c : Shape (# 1303 / # 10000) (# 9391 / # 10000) (# 6972 / # 100000) (# 311687 / (# 10) ^ₙ 24) (# 62338 / (# 10) ^ₙ 23) (# 191 / # 10)
+shape_c =
+    ((by_real tt (reify reals) tt, by_real tt (reify reals) tt), (by_real tt (reify reals) tt, by_real tt (reify reals) tt, by_real tt (reify reals) tt), by_real tt (reify reals) tt,
+      (by_real tt (reify reals) tt, by_real tt (reify reals) tt, by_real tt (reify reals) tt), (by_real tt (reify reals) tt, by_real tt (reify reals) tt, by_real tt (reify reals) tt, by_real tt (reify reals) tt),
+      by_real tt (reify reals) tt, by_real tt (reify reals) tt)
+
+-- The bounds of the error: 4.6 × 10⁻¹⁷, 2.5 × 10⁻¹⁷, and 5.9 × 10⁻¹⁷.
+abbrev pub error_a : ℝ
+error_a = # 46 / (# 10) ^ₙ 18
+
+abbrev pub error_b : ℝ
+error_b = # 25 / (# 10) ^ₙ 18
+
+abbrev pub error_c : ℝ
+error_c = # 59 / (# 10) ^ₙ 18
+
+-- Parts (b) and (c) for any function Y that is real only at real points in the disc |t| < 0.92 or |t| < 0.865.
+pub part_b : {α₀ : ℝ} (a0 : 𝟘 < α₀) (a1 : α₀ < π / # 2) (D : Set ℂ) (Y : ℂ → ℂ) → OnlyReal D Y → (y : ℝ → ℝ) → ((u : ℝ) → Y (↑ℂ (real_arc α₀ u)) ≡ ↑ℂ (y (real_arc α₀ u)))
+    → (u₀ : ℝ) → ((t : ℂ) → ‖ t ‖ < # 23 / # 25 → arc (Real.tan (α₀ / # 2)) u₀ t ∈ D)
+    → (ℓ : ℝ) → 𝟘 < ℓ → ℓ ≤ # 9 / # 20 → (u : ℝ) (J : ℕ) → ∣ u - u₀ ∣ ≤ ℓ / # 2 → 16 ≤ J → (q : ℝ) → FromSamples α₀ u₀ ℓ J y (λ σ. σ) u q → ∣ q - real_arc α₀ u ∣ < error_b
+part_b a0 a1 D Y P y hy u₀ inside ℓ l0 l1 u J hu hJ q hq =
+    window_error shape_b a0 a1 D Y P y hy u₀ (# 183 / # 200) (# 23 / # 25) (by_real tt (reify reals) tt) (by_real tt (reify reals) tt) (by_real tt (reify reals) tt) inside
+      (# 103 / # 40) (# 563 / # 2500) error_b ℓ exp_b.0 exp_b.1 (by_real tt (reify reals) tt) (by_real tt (reify reals) tt) l0
+      (by_real (tanh_low (ℓ / # 4) (by_real l1 (reify reals) tt)) (reify reals) tt) u J hu hJ q hq
+
+pub part_c : {α₀ : ℝ} (a0 : 𝟘 < α₀) (a1 : α₀ < π / # 2) (D : Set ℂ) (Y : ℂ → ℂ) → OnlyReal D Y → (y : ℝ → ℝ) → ((u : ℝ) → Y (↑ℂ (real_arc α₀ u)) ≡ ↑ℂ (y (real_arc α₀ u)))
+    → (u₀ : ℝ) → ((t : ℂ) → ‖ t ‖ < # 173 / # 200 → arc (Real.tan (α₀ / # 2)) u₀ t ∈ D)
+    → (ℓ : ℝ) → 𝟘 < ℓ → ℓ ≤ # 9 / # 20 → (u : ℝ) (J : ℕ) → ∣ u - u₀ ∣ ≤ ℓ / # 2 → 16 ≤ J → (q : ℝ) → FromSamples α₀ u₀ ℓ J y (λ σ. σ) u q → ∣ q - real_arc α₀ u ∣ < error_c
+part_c a0 a1 D Y P y hy u₀ inside ℓ l0 l1 u J hu hJ q hq =
+    window_error shape_c a0 a1 D Y P y hy u₀ (# 43 / # 50) (# 173 / # 200) (by_real tt (reify reals) tt) (by_real tt (reify reals) tt) (by_real tt (reify reals) tt) inside
+      (# 4481 / # 2000) (# 563 / # 2500) error_c ℓ exp_c.0 exp_c.1 (by_real tt (reify reals) tt) (by_real tt (reify reals) tt) l0
+      (by_real (tanh_low (ℓ / # 4) (by_real l1 (reify reals) tt)) (reify reals) tt) u J hu hJ q hq
+
+-- 1 + x ≤ E (1 - x) for all x up to n.
+below_exp : (E n x : ℝ) → 𝟘 < E → x ≤ n → 𝟙 + n ≤ E * (𝟙 - n) → 𝟙 + x ≤ E * (𝟙 - x)
+below_exp E n x E0 h e = let k : 𝟘 ≤ n - x = by_real h (reify reals) tt in by_real （ e ， k ， k ✕ E0 ） (reify reals) tt
+
+-- The squared eccentricity for f ≤ F.
+pub flat_up : (f F : ℝ) → F < 𝟙 → f ≤ F → f * (# 2 - f) ≤ F * (# 2 - F)
+flat_up f F F1 h =
+    let k : 𝟘 ≤ F - f = by_real h (reify reals) tt in
+    let j : 𝟘 < 𝟙 - F = by_real F1 (reify reals) tt in
+    by_real （ k ✕ j ， k ✕ k ） (reify reals) tt
+
+-- Theorem 9 for Y = τ. The statement is explained in Results.antt.
+pub uniform_tau : (f α₀ : ℝ) → f < 𝟙 → 𝟘 < α₀ → α₀ < π / # 2 → (T : ℝ) → 𝟘 < T
+    → ∃ λ (ζ : ℝ). ∃ λ (τ : ℝ → ℝ). Selected (f * (# 2 - f)) α₀ T ζ τ
+        × ((u₀ ℓ u : ℝ) (J : ℕ) → 𝟘 < ℓ → ∣ u - u₀ ∣ ≤ ℓ / # 2 → 16 ≤ J → (q : ℝ) → FromSamples α₀ u₀ ℓ J τ (λ σ. σ) u q
+            → (ℓ ≤ disc_radius (f * (# 2 - f)) / # 2 → ∣ q - real_arc α₀ u ∣ < error_a)
+              × (f ≤ 𝟙 / # 290 → ℓ ≤ # 9 / # 20 → ∣ q - real_arc α₀ u ∣ < error_b)
+              × (f ≤ 𝟙 / # 100 → ℓ ≤ # 9 / # 20 → ∣ q - real_arc α₀ u ∣ < error_c))
+uniform_tau f α₀ f1 a0 a1 T T0 =
+    let e2 = f * (# 2 - f) in
+    let he : e2 < 𝟙 = let k : 𝟘 < 𝟙 - f = by_real f1 (reify reals) tt in by_real (k ✕ k) (reify reals) tt in
+    obtain (theorem_7 he a0 a1) λ D hD. obtain (hD.2 T T0) λ H hH. obtain hH λ ζ hζ. obtain hζ λ τ hτ.
+      let Q : OnlyReal D τ = (hτ.3.0, hτ.3.1) in
+      let t : ℝ → ℝ = λ σ. (τ (↑ℂ σ)).re in
+      let ht : (u : ℝ) → τ (↑ℂ (real_arc α₀ u)) ≡ ↑ℂ (t (real_arc α₀ u)) = λ y. let r = arc_range α₀ y in real_values D τ Q hD.0.2 (real_arc α₀ y) r.0 r.1 in
+      ∣ (ζ, ∣ (t, (selected D T H ζ τ hD.0.2 hτ, λ u₀ ℓ u J l0 hu hJ q hq.
+        ((λ l1.
+            let ρ = disc_radius e2 in
+            let c = radius_range e2 he in
+            let x0 : 𝟘 < ℓ / # 4 = by_real l0 (reify reals) tt in
+            let s = tanh_slower (ℓ / # 4) x0 in
+            obtain (radii e2 (# 8 * Real.tanh (ℓ / # 4)) he (by_real (tanh_pos _ x0) (reify reals) tt) (by_real （ s ， l1 ） (reify reals) tt)) λ R hR. obtain hR λ R₁ k.
+              let R1 : R < 𝟙 = by_real （ k.0.1 ， k.0.2 ） (reify reals) tt in
+              window_error shape_a a0 a1 D τ Q t ht u₀ R R₁ (by_real （ k.0.0 ， tanh_pos _ x0 ） (reify reals) tt) k.0.1 k.0.2 (disc_in a0 a1 D hD.1 u₀ R₁ k.0.2 k.1)
+                (# 69 / # 20) (# 63 / # 250) error_a ℓ
+                (below_exp _ _ _ (Real.exp-pos _) (by_real R1 (reify reals) tt) exp_a.0) (below_exp _ _ _ (Real.exp-pos _) (by_real R1 (reify reals) tt) exp_a.1)
+                (by_real tt (reify reals) tt) (by_real tt (reify reals) tt) l0 (by_real k.0.0 (reify reals) tt) u J hu hJ q hq),
+          (λ f2 l1. part_b a0 a1 D τ Q t ht u₀
+            (disc_in a0 a1 D hD.1 u₀ (# 23 / # 25) (by_real tt (reify reals) tt) (by_real (flat_up f (𝟙 / # 290) (by_real tt (reify reals) tt) f2) (reify reals) tt)) ℓ l0 l1 u J hu hJ q hq),
+          λ f2 l1. part_c a0 a1 D τ Q t ht u₀
+            (disc_in a0 a1 D hD.1 u₀ (# 173 / # 200) (by_real tt (reify reals) tt) (by_real (flat_up f (𝟙 / # 100) (by_real tt (reify reals) tt) f2) (reify reals) tt)) ℓ l0 l1 u J hu hJ q hq))) ∣₁) ∣₁

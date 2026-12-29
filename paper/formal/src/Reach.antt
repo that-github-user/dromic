@@ -1,0 +1,658 @@
+-- How far the domain Δ reaches. A point σ = x + i y with |x| < 3π/2 that lies on none of the vertical rays belongs to Δ if e² ≤ 0. For
+-- 0 < e² < 1 it does so if cos x = 0 or e² cos² α₀ sinh² y < (1 - e²) (cos² x + e² sin² α₀ sin² x).
+-- The proof for 0 < x < π/2, with E = e² and s = sin α₀: in the variable σ the rate of Λ - ω is - E s/(1 + w), so that
+-- Re Λ ≥ Re ω - E s x (`slower`). The condition gives tan Re ω > E s tan x (`steeper`) and hence Re ω > E s x (`ahead`).
+from crossings.Growth use slope_form
+from crossings.Slope use seg, seg_re, seg_im, seg_start, seg_end, seg_continuous, mean_value, re_of, diff_re, diff_im, on_im_re, on_im_im
+from crossings.Root use root_sq, slit_nonzero
+from crossings.Strip use Dom, in_dom, dom_inside, sin_re, sin_im, cos_re, cos_im, norm_pos, w, w_pos, w_slit
+from crossings.Primitive use scaled_abs
+from crossings.Longitude use Λ, dΛ, Λ_imag, Λ_conj, Λ_shift
+from crossings.Area use Wide, wide_neg, wide_first, wide_second, wide_axis
+from crossings.Elongated use left_range
+from crossings.Inverse use ℓ, Λ_pi, Λ_reflect, half_turn_pos, quarter, real_rises, leftward
+from crossings.Arc use Arc, r, ω, arc_real, r_pos, in_arc, turn_im, arc_neg, arc_down, arc_off, dω, ω_odd, ω_conj, ω_shift, ω_imag, on_arc, cos_relation, sin_relation, r_nonzero, s_nonzero, R_at
+from crossings.Revolution use at, at_rises, at_start, cos_real, on_axis, within, before_half, from_start, at_odd, through_recip, cot, cot_pos, cot_unit, cot_sin
+from crossings.RealValues use Δ, delta_vertical
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero
+from mathlib.Algebra.GroupWithZero.Defs use mul-zero, mul_left_cancel₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Order.ZeroLeOne use zero-lt-one
+from mathlib.Algebra.Star.Basic use conj
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Calculus.Deriv.MeanValue use exists_HasDerivAt-eq-slope
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Complex.Basic.Complex use ext as Complex-ext
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use le_total
+from mathlib.Order.Defs.PartialOrder use le_of_lt, le_rfl, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, by_em, max, obtain, or_elim, or_inl, or_inr, refl, subst, suppose_not, sym, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, ⟦◌⟧, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Casts use push_cast
+from mathlib.SolverAdapter.Search.Analysis use derivatives
+from mathlib.SolverAdapter.Search.DerivativesWithin use has_deriv
+from mathlib.SolverAdapter.Shut use marked
+from mathlib.SolverAdapter.Steps.Sets use out_subset
+from mathlib.Topology.Defs.Filter use ContinuousAt, ContinuousOn
+from mathlib.Topology.Order.IntermediateValue use intermediate_value-Icc
+mod Complex where
+  pub from mathlib.Analysis.Complex.Basic.Complex use Continuous-re
+  pub from mathlib.Analysis.Complex.Trigonometric.Complex use cos, sin
+  pub from mathlib.Basic.Complex.Basic.Complex use I, add-re, conj-im, conj-re, mul-im, mul-re, neg-im, neg-re
+mod Continuous where
+  pub from mathlib.Topology.Continuous.Continuous use continuous_at
+mod ContinuousAt where
+  pub from mathlib.Topology.Continuous.ContinuousAt use comp
+  pub from mathlib.Topology.ContinuousOn.ContinuousAt use continuous_within_at
+mod ContinuousOn where
+  pub from mathlib.Topology.Defs.Filter.ContinuousOn use fold
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add, sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, continuous_at, id
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cos-neg, cos-zero, cosh, cosh-pos, cosh-sq, sin, sin-neg, sin-sq-add-cos-sq, sin-sub, sin-zero, sinh, sinh-neg
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use cos-add-pi, cos-neg_of_pi-div-two-lt_of_lt, cos-pi-div-two, cos-pos_of_mem-Ioo, pi-pos, sin-add-pi, sin-pos_of_pos_of_lt-pi, sin_nonneg_of_nonneg_of_le-pi
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp.Real use cosh-le-cosh
+mod Set where
+  pub from mathlib.Data.Set.Operations.Set use mem-image
+  pub from mathlib.Order.Interval.Set.Defs.Set use Icc, mem-Icc, mem-Ioo
+
+-- body
+-- Re (cos v · conj sin v) = sin x cos x for v = x + i y.
+straight_part : (v : ℂ) → (Complex.cos v * ⟦ conj ℂ ⟧ (Complex.sin v)).re ≡ Real.sin v.re * Real.cos v.re
+straight_part v =
+    let a = Real.cos v.re in let b = Real.sin v.re in
+    Complex.mul-re (Complex.cos v) (⟦ conj ℂ ⟧ (Complex.sin v))
+      ∙ rw (Complex.conj-re (Complex.sin v), Complex.conj-im (Complex.sin v), sin_re v, sin_im v, cos_re v, cos_im v)
+        (by_real (ap (λ (x : ℝ). a * b * x) (Real.cosh-sq v.im)) (reify reals) tt)
+
+scaled_re : (a b q : ℂ) (s : ℝ) → (↑ℂ s * q * a * ⟦ conj ℂ ⟧ (q * b)).re ≡ s * (q.re ^ₙ 2 + q.im ^ₙ 2) * (a * ⟦ conj ℂ ⟧ b).re
+scaled_re a b q s = simp complex_simps (by_real tt (reify reals) tt)
+
+-- |cos v|² = cos² x + sinh² y and |sin v|² = sin² x + sinh² y.
+cos_norm : (v : ℂ) → (Complex.cos v).re ^ₙ 2 + (Complex.cos v).im ^ₙ 2 ≡ Real.cos v.re ^ₙ 2 + Real.sinh v.im ^ₙ 2
+cos_norm v = rw (cos_re v, cos_im v)
+    (by_real （ ap (λ (x : ℝ). x * Real.sinh v.im ^ₙ 2) (Real.sin-sq-add-cos-sq v.re) ，
+        ap (λ (x : ℝ). Real.cos v.re ^ₙ 2 * x) (Real.cosh-sq v.im) ） (reify reals) tt)
+
+pub sin_norm : (v : ℂ) → (Complex.sin v).re ^ₙ 2 + (Complex.sin v).im ^ₙ 2 ≡ Real.sin v.re ^ₙ 2 + Real.sinh v.im ^ₙ 2
+sin_norm v = rw (sin_re v, sin_im v)
+    (by_real （ ap (λ (x : ℝ). x * Real.sinh v.im ^ₙ 2) (Real.sin-sq-add-cos-sq v.re) ，
+        ap (λ (x : ℝ). Real.sin v.re ^ₙ 2 * x) (Real.cosh-sq v.im) ） (reify reals) tt)
+
+norm_times : (q a : ℂ) → (q * a).re ^ₙ 2 + (q * a).im ^ₙ 2 ≡ (q.re ^ₙ 2 + q.im ^ₙ 2) * (a.re ^ₙ 2 + a.im ^ₙ 2)
+norm_times q a = rw (Complex.mul-re q a, Complex.mul-im q a) (by_ring (reify terms) tt)
+
+norm_scaled : (s : ℝ) (q a : ℂ) → (↑ℂ s * q * a).re ^ₙ 2 + (↑ℂ s * q * a).im ^ₙ 2 ≡ s ^ₙ 2 * (q.re ^ₙ 2 + q.im ^ₙ 2) * (a.re ^ₙ 2 + a.im ^ₙ 2)
+norm_scaled s q a = simp complex_simps (by_real tt (reify reals) tt)
+
+-- The direction of ω. Here a, d = sin x, cos x and A, C = sin Re ω, cos Re ω, and Y, H = sinh² of the imaginary parts.
+steeper : (s E M a d A C Y H : ℝ) → 𝟘 < s → 𝟘 ≤ E → 𝟘 < a → 𝟘 < d → 𝟘 < A → 𝟘 < C
+    → a * d ≡ s * M * (A * C) → d ^ₙ 2 + Y ≡ s ^ₙ 2 * M * (C ^ₙ 2 + H) → a ^ₙ 2 + Y ≡ M * (A ^ₙ 2 + H)
+    → E * ((𝟙 - s ^ₙ 2) * Y) < (𝟙 - E) * (d ^ₙ 2 + E * (s * a) ^ₙ 2)
+    → E * s * a * C < A * d
+steeper s E M a d A C Y H s0 E0 a0 d0 A0 C0 e f g h =
+    let G = (𝟙 - E) * (d ^ₙ 2 + E * (s * a) ^ₙ 2) - E * ((𝟙 - s ^ₙ 2) * Y) in
+    let G0 : 𝟘 < G = by_real h (reify reals) tt in
+    let P = C * d + E * s * a * A in
+    let P0 : 𝟘 < P = by_real （ C0 ✕ d0 ， ((E0 ✕ s0) ✕ a0) ✕ A0 ） (reify reals) tt in
+    let i : (A * d - E * s * a * C) * P ≡ (A * C) * G = ring_using (in_ring ℝ ⨾ e ⨾ f ⨾ g) (reify terms) found tt in
+    suppose_not λ n.
+      let m : 𝟘 ≤ - (A * d - E * s * a * C) = by_real n (reify reals) tt in
+      by_real （ i ， (A0 ✕ C0) ✕ G0 ， m ✕ P0 ） (reify reals) tt
+
+-- tan(λ x) ≤ λ tan x for 0 ≤ λ ≤ 1 and 0 ≤ x < π/2, without quotients.
+flat_part : (l t : ℝ) → HasDerivAt (λ (x : ℝ). Real.sin (l * x) * Real.cos x - l * (Real.cos (l * x) * Real.sin x))
+    (- ((𝟙 - l * l) * (Real.sin (l * t) * Real.sin t))) t
+flat_part l t = has_deriv (search derivatives) (by_ring (reify terms) tt)
+
+falls_from : (F F₀ B S T X : ℝ) → F - F₀ ≡ - (B * (S * T)) * X → F₀ ≡ 𝟘 → 𝟘 ≤ B → 𝟘 ≤ S → 𝟘 < T → 𝟘 < X → F ≤ 𝟘
+falls_from F F₀ B S T X e z b s t x = by_real （ e ， z ， (b ✕ (s ✕ t)) ✕ x ） (reify reals) tt
+
+concave : (l x : ℝ) → 𝟘 ≤ l → l ≤ 𝟙 → 𝟘 ≤ x → x < π / # 2 → Real.sin (l * x) * Real.cos x ≤ l * (Real.cos (l * x) * Real.sin x)
+concave l x l0 l1 x0 x1 =
+    let f : ℝ → ℝ = λ x. Real.sin (l * x) * Real.cos x - l * (Real.cos (l * x) * Real.sin x) in
+    let f0 : f 𝟘 ≡ 𝟘 = rw (mul-zero l, Real.sin-zero) (by_real tt (reify reals) tt) in
+    by_em (x ≡ 𝟘)
+      (λ e. by_real （ ap f e ， f0 ） (reify reals) tt)
+      λ n.
+        let p : 𝟘 < x = by_real （ x0 ， n ） (reify reals) tt in
+        let c : ContinuousOn f (Set.Icc 𝟘 x) = ContinuousOn.fold λ t _. ContinuousAt.continuous_within_at (HasDerivAt.continuous_at (flat_part l t)) in
+        obtain (exists_HasDerivAt-eq-slope f (λ t. - ((𝟙 - l * l) * (Real.sin (l * t) * Real.sin t))) p c λ t _. flat_part l t) λ t ht.
+          let i = Set.mem-Ioo.0 ht.0 in
+          let pp = Real.pi-pos in
+          let a : 𝟘 ≤ 𝟙 - l = by_real l1 (reify reals) tt in
+          let b : 𝟘 ≤ 𝟙 - l * l = by_real （ a ✕ l0 ， a ） (reify reals) tt in
+          let st = Real.sin-pos_of_pos_of_lt-pi i.0 (by_real （ i.1 ， x1 ， pp ） (reify reals) tt) in
+          let lt0 : 𝟘 ≤ l * t = by_real (l0 ✕ i.0) (reify reals) tt in
+          let lt1 : l * t ≤ t = by_real (a ✕ i.0) (reify reals) tt in
+          let sl = Real.sin_nonneg_of_nonneg_of_le-pi lt0 (by_real （ lt1 ， i.1 ， x1 ， pp ） (reify reals) tt) in
+          let e : f x - f 𝟘 ≡ - ((𝟙 - l * l) * (Real.sin (l * t) * Real.sin t)) * x = slope_form _ _ x (ne_of_gt p) ht.1 in
+          by_real (falls_from (f x) (f 𝟘) _ _ _ x e f0 b sl st p) (reify reals) tt
+
+-- An angle v with 0 < v < π/2 whose tangent is larger than λ tan x is larger than λ x.
+ahead : (l x v : ℝ) → 𝟘 ≤ l → l ≤ 𝟙 → 𝟘 < x → x < π / # 2 → 𝟘 < v → v < π / # 2
+    → l * Real.sin x * Real.cos v < Real.sin v * Real.cos x → l * x < v
+ahead l x v l0 l1 x0 x1 v0 v1 h = suppose_not λ n.
+    let pp = Real.pi-pos in
+    let a : 𝟘 ≤ 𝟙 - l = by_real l1 (reify reals) tt in
+    let u1 : l * x ≤ x = by_real (a ✕ x0) (reify reals) tt in
+    let u0 : v ≤ l * x = by_real n (reify reals) tt in
+    let cx = Real.cos-pos_of_mem-Ioo (Set.mem-Ioo.1 (by_real （ x0 ， pp ） (reify reals) tt, x1)) in
+    let cv = Real.cos-pos_of_mem-Ioo (Set.mem-Ioo.1 (by_real （ v0 ， pp ） (reify reals) tt, v1)) in
+    let cl = Real.cos-pos_of_mem-Ioo {x = l * x} (Set.mem-Ioo.1 (by_real （ v0 ， u0 ， pp ） (reify reals) tt, by_real （ u1 ， x1 ） (reify reals) tt)) in
+    let s : 𝟘 ≤ Real.sin (l * x - v) = Real.sin_nonneg_of_nonneg_of_le-pi (by_real u0 (reify reals) tt) (by_real （ u1 ， x1 ， v0 ， pp ） (reify reals) tt) in
+    let e = Real.sin-sub (l * x) v in
+    let c = concave l x l0 l1 (le_of_lt x0) x1 in
+    let c' : 𝟘 ≤ l * (Real.cos (l * x) * Real.sin x) - Real.sin (l * x) * Real.cos x = by_real c (reify reals) tt in
+    let h' : 𝟘 < Real.sin v * Real.cos x - l * Real.sin x * Real.cos v = by_real h (reify reals) tt in
+    by_real （ ap (λ (y : ℝ). y * Real.cos x) e ， s ✕ cx ， c' ✕ cv ， h' ✕ cl ） (reify reals) tt
+
+-- The square of w at ω(σ), and the rate of Λ(ω(σ)) - ω(σ) + E s σ. Here ρ = r(σ), and 1/(s ρ²) is the rate of ω.
+drift_rate : (W E s ρ : ℂ) → s ≢ 𝟘 → ρ ≢ 𝟘 → W * W ≡ 𝟙 - E * (s * ρ * (s * ρ))
+    → (𝟙 + W) * (W * (𝟙 / (s * (ρ * ρ))) - 𝟙 / (s * (ρ * ρ)) + E * s) ≡ E * s * W
+drift_rate W E s ρ s0 ρ0 e =
+    let q = 𝟙 / (s * (ρ * ρ)) in
+    let h : s * (ρ * ρ) * q ≡ 𝟙 = field_simp (in_field ℂ ⨾ s0 ⨾ ρ0) (reify terms) found tt in
+    ring_using (in_ring ℂ ⨾ e ⨾ h) (reify terms) found tt
+
+-- If (1 + W) D = c W with c ≥ 0 and Re W > 0, then Re D ≥ 0.
+pub forward : (W D : ℂ) (c : ℝ) → 𝟘 < W.re → 𝟘 ≤ c → (𝟙 + W) * D ≡ ↑ℂ c * W → 𝟘 ≤ D.re
+forward W D c p c0 e =
+    let a : ((𝟙 + W) * D).re ≡ (𝟙 + W.re) * D.re - W.im * D.im = simp complex_simps (by_real tt (reify reals) tt) in
+    let b : ((𝟙 + W) * D).im ≡ (𝟙 + W.re) * D.im + W.im * D.re = simp complex_simps (by_real tt (reify reals) tt) in
+    let a' : (↑ℂ c * W).re ≡ c * W.re = simp complex_simps (by_real tt (reify reals) tt) in
+    let b' : (↑ℂ c * W).im ≡ c * W.im = simp complex_simps (by_real tt (reify reals) tt) in
+    let f : (𝟙 + W.re) * D.re - W.im * D.im ≡ c * W.re = sym a ∙ ap (λ (x : ℂ). x.re) e ∙ a' in
+    let g : (𝟙 + W.re) * D.im + W.im * D.re ≡ c * W.im = sym b ∙ ap (λ (x : ℂ). x.im) e ∙ b' in
+    let N : 𝟘 < (𝟙 + W.re) ^ₙ 2 + W.im ^ₙ 2 = by_real （ p ✕ p ， p ， square W.im ） (reify reals) tt in
+    let h : ((𝟙 + W.re) ^ₙ 2 + W.im ^ₙ 2) * D.re ≡ c * (W.re * (𝟙 + W.re) + W.im ^ₙ 2) = ring_using (in_ring ℝ ⨾ f ⨾ g) (reify terms) found tt in
+    let r : 𝟘 ≤ c * (W.re * (𝟙 + W.re) + W.im ^ₙ 2) = by_real （ c0 ✕ (p ✕ p) ， c0 ✕ p ， c0 ✕ square W.im ） (reify reals) tt in
+    suppose_not λ n.
+      let m : 𝟘 < - D.re = by_real n (reify reals) tt in
+      by_real （ h ， r ， N ✕ m ） (reify reals) tt
+
+-- On the imaginary axis the condition says that i y lies below the zero of w. Here M = |r|², Y = sinh² y, H = sinh² Im ω.
+below_zero : (k s E M Y H : ℝ) → 𝟘 < s → 𝟘 < M → s * s * (𝟙 + k * k) ≡ 𝟙 → 𝟙 + Y ≡ s ^ₙ 2 * M * (𝟙 + H) → Y ≡ M * H
+    → E * ((𝟙 - s ^ₙ 2) * Y) < 𝟙 - E → k * k * H < 𝟙 - E
+below_zero k s E M Y H s0 M0 u a b h =
+    let P : 𝟘 < s ^ₙ 2 * M = by_real ((s0 ✕ s0) ✕ M0) (reify reals) tt in
+    let i : (𝟙 - E - k * k * H) * (s ^ₙ 2 * M) ≡ 𝟙 - E - E * ((𝟙 - s ^ₙ 2) * Y) = ring_using (in_ring ℝ ⨾ u ⨾ a ⨾ b) (reify terms) found tt in
+    suppose_not λ n.
+      let m : 𝟘 ≤ - (𝟙 - E - k * k * H) = by_real n (reify reals) tt in
+      by_real （ i ， h ， m ✕ P ） (reify reals) tt
+
+-- The condition at x + i y implies the one at i y.
+at_axis : (s E a d Y : ℝ) → 𝟘 ≤ E → E < 𝟙 → 𝟘 < s → s ≤ 𝟙 → a ^ₙ 2 + d ^ₙ 2 ≡ 𝟙
+    → E * ((𝟙 - s ^ₙ 2) * Y) < (𝟙 - E) * (d ^ₙ 2 + E * (s * a) ^ₙ 2) → E * ((𝟙 - s ^ₙ 2) * Y) < 𝟙 - E
+at_axis s E a d Y E0 E1 s0 s1 o h =
+    let e : 𝟘 < 𝟙 - E = by_real E1 (reify reals) tt in
+    let t : 𝟘 ≤ 𝟙 - s ^ₙ 2 = let u : 𝟘 ≤ 𝟙 - s = by_real s1 (reify reals) tt in by_real （ u ✕ s0 ， u ） (reify reals) tt in
+    let f : 𝟘 ≤ 𝟙 - E * s ^ₙ 2 = by_real （ e ✕ (s0 ✕ s0) ， t ） (reify reals) tt in
+    let g : d ^ₙ 2 + E * (s * a) ^ₙ 2 ≤ 𝟙 = by_real （ o ， f ✕ square a ） (reify reals) tt in
+    let g' : 𝟘 ≤ 𝟙 - (d ^ₙ 2 + E * (s * a) ^ₙ 2) = by_real g (reify reals) tt in
+    by_real （ h ， e ✕ g' ） (reify reals) tt
+
+mod _ (k : ℝ) (k0 : 𝟘 < k) (s : ℝ) (s0 : 𝟘 < s) (unit : s * s * (𝟙 + k * k) ≡ 𝟙) where
+  abbrev o : ℂ → ℂ
+  o = ω k s
+
+  -- The two relations between σ and ω(σ) in real terms.
+  abbrev pub Parts : ℂ → ℝ → Type 0
+  Parts σ M =
+      Real.sin σ.re * Real.cos σ.re ≡ s * M * (Real.sin (o σ).re * Real.cos (o σ).re)
+        × Real.cos σ.re ^ₙ 2 + Real.sinh σ.im ^ₙ 2 ≡ s ^ₙ 2 * M * (Real.cos (o σ).re ^ₙ 2 + Real.sinh (o σ).im ^ₙ 2)
+        × Real.sin σ.re ^ₙ 2 + Real.sinh σ.im ^ₙ 2 ≡ M * (Real.sin (o σ).re ^ₙ 2 + Real.sinh (o σ).im ^ₙ 2)
+
+  -- The square of |r|.
+  abbrev pub size : ℂ → ℝ
+  size σ = (r k σ).re ^ₙ 2 + (r k σ).im ^ₙ 2
+
+  pub size_pos : (σ : ℂ) → σ ∈ Arc k → 𝟘 < size σ
+  size_pos σ m = norm_pos (r k σ) (r_nonzero k k0 σ m)
+
+  pub parts_of : (σ : ℂ) → σ ∈ Arc k → Parts σ (size σ)
+  parts_of σ m =
+      let q = r k σ in
+      let v = o σ in
+      let M = size σ in
+      let ec = cos_relation k k0 s s0 unit σ m in
+      let es = sin_relation k k0 s s0 unit σ m in
+      let a : (Complex.cos σ * ⟦ conj ℂ ⟧ (Complex.sin σ)).re ≡ s * M * (Complex.cos v * ⟦ conj ℂ ⟧ (Complex.sin v)).re =
+            ap₂ (λ (x y : ℂ). (x * ⟦ conj ℂ ⟧ y).re) (sym ec) (sym es) ∙ scaled_re (Complex.cos v) (Complex.sin v) q s in
+      let b : (Complex.cos σ).re ^ₙ 2 + (Complex.cos σ).im ^ₙ 2 ≡ s ^ₙ 2 * M * ((Complex.cos v).re ^ₙ 2 + (Complex.cos v).im ^ₙ 2) =
+            ap (λ (x : ℂ). x.re ^ₙ 2 + x.im ^ₙ 2) (sym ec) ∙ norm_scaled s q (Complex.cos v) in
+      let c : (Complex.sin σ).re ^ₙ 2 + (Complex.sin σ).im ^ₙ 2 ≡ M * ((Complex.sin v).re ^ₙ 2 + (Complex.sin v).im ^ₙ 2) =
+            ap (λ (x : ℂ). x.re ^ₙ 2 + x.im ^ₙ 2) (sym es) ∙ norm_times q (Complex.sin v) in
+      (sym (straight_part σ) ∙ a ∙ ap (λ (x : ℝ). s * M * x) (straight_part v),
+        sym (cos_norm σ) ∙ b ∙ ap (λ (x : ℝ). s ^ₙ 2 * M * x) (cos_norm v),
+        sym (sin_norm σ) ∙ c ∙ ap (λ (x : ℝ). M * x) (sin_norm v))
+
+  parts : (σ : ℂ) → σ ∈ Arc k → ∃ λ (M : ℝ). 𝟘 < M × Parts σ M
+  parts σ m = ∣ (size σ, (size_pos σ m, parts_of σ m)) ∣₁
+
+  -- The vertical segment below a point of Arc.
+  pub column : (σ : ℂ) → σ ∈ Arc k → (t : ℝ) → 𝟘 ≤ t → t ≤ 𝟙 → seg (↑ℂ σ.re) σ t ∈ Arc k
+  column σ m t t0 t1 =
+      let y : (seg (↑ℂ σ.re) σ t).im ≡ t * σ.im = seg_im (↑ℂ σ.re) σ t ∙ by_real tt (reify reals) tt in
+      arc_down k k0 _ σ (seg_re (↑ℂ σ.re) σ t ∙ by_real tt (reify reals) tt) (rw y (scaled_abs t σ.im t0 t1)) m
+
+  part_along : (σ : ℂ) → σ ∈ Arc k → (t : ℝ) → 𝟘 ≤ t → t ≤ 𝟙 → ContinuousAt (λ (t : ℝ). (o (seg (↑ℂ σ.re) σ t)).re) t
+  part_along σ m t t0 t1 =
+      let a = ↑ℂ σ.re in
+      let c : ContinuousAt (λ (x : ℝ). o (seg a σ x)) t =
+            ContinuousAt.comp {g = o} (HasDerivAt.continuous_at (dω k k0 s s0 unit _ (column σ m t t0 t1)))
+              (Continuous.continuous_at (seg_continuous a σ)) in
+      ContinuousAt.comp {g = λ (v : ℂ). v.re} (Continuous.continuous_at Complex.Continuous-re) c
+
+  -- Re ω takes every value between those at the two ends of the segment.
+  between_ends : (σ : ℂ) → σ ∈ Arc k → (c : ℝ) → at k k0 s s0 unit σ.re ≤ c → c ≤ (o σ).re
+      → ∃ λ (t : ℝ). 𝟘 ≤ t × t ≤ 𝟙 × (o (seg (↑ℂ σ.re) σ t)).re ≡ c
+  between_ends σ m c h0 h1 =
+      let a = ↑ℂ σ.re in
+      let f : ℝ → ℝ = λ t. (o (seg a σ t)).re in
+      let cont : ContinuousOn f (Set.Icc 𝟘 𝟙) = ContinuousOn.fold λ t ht.
+            let i = Set.mem-Icc.0 ht in
+            ContinuousAt.continuous_within_at (part_along σ m t i.0 i.1) in
+      let e0 : f 𝟘 ≡ at k k0 s s0 unit σ.re =
+            ap (λ (v : ℂ). (o v).re) (seg_start a σ) ∙ ap (λ (v : ℂ). v.re) (on_axis k k0 s s0 unit σ.re) in
+      let e1 : f 𝟙 ≡ (o σ).re = ap (λ (v : ℂ). (o v).re) (seg_end a σ) in
+      obtain ((Set.mem-image _ _ _).0
+          (out_subset (intermediate_value-Icc (by_real tt (reify reals) tt) cont) c
+            (Set.mem-Icc.1 (by_real （ e0 ， h0 ） (reify reals) tt, by_real （ e1 ， h1 ） (reify reals) tt)))) λ t ht.
+        let i = Set.mem-Icc.0 ht.0 in ∣ (t, (i.0, i.1, ht.1)) ∣₁
+
+  -- Re ω never reaches a zero of sin or cos, unless Re σ is one.
+  never : (σ : ℂ) → σ ∈ Arc k → Real.sin σ.re * Real.cos σ.re ≢ 𝟘 → (c : ℝ) → Real.sin c * Real.cos c ≡ 𝟘
+      → at k k0 s s0 unit σ.re ≤ c → (o σ).re < c
+  never σ m n c z h = suppose_not λ l.
+      obtain (between_ends σ m c h (by_real l (reify reals) tt)) λ t ht.
+        obtain (parts _ (column σ m t ht.0 ht.1)) λ M hM.
+          let x : (seg (↑ℂ σ.re) σ t).re ≡ σ.re = seg_re (↑ℂ σ.re) σ t ∙ by_real tt (reify reals) tt in
+          n (ap (λ (y : ℝ). Real.sin y * Real.cos y) (sym x) ∙ hM.1.0 ∙ ap (λ (y : ℝ). s * M * (Real.sin y * Real.cos y)) ht.2
+            ∙ ap (λ (y : ℝ). s * M * y) z ∙ by_real tt (reify reals) tt)
+
+  turn_in : (σ : ℂ) → 𝟘 < σ.re → σ.re < π / # 2 → 𝟘 < (o σ).re × (o σ).re < π / # 2
+  turn_in σ x0 x1 =
+      let pp = Real.pi-pos in
+      let sx = Real.sin-pos_of_pos_of_lt-pi x0 (by_real （ x1 ， pp ） (reify reals) tt) in
+      let cx = Real.cos-pos_of_mem-Ioo (Set.mem-Ioo.1 (by_real （ x0 ， pp ） (reify reals) tt, x1)) in
+      let m = arc_off k k0 s s0 unit σ (ne_of_gt cx) in
+      let r = Complex.neg-re σ in
+      let up = never σ m (λ e. by_real （ sx ✕ cx ， e ） (reify reals) tt) (π / # 2) (ap (λ (y : ℝ). Real.sin (π / # 2) * y) Real.cos-pi-div-two ∙ by_real tt (reify reals) tt)
+            (le_of_lt (before_half k k0 s s0 unit σ.re (le_of_lt x0) x1)) in
+      let n : Real.sin (- σ).re * Real.cos (- σ).re ≢ 𝟘 = λ e.
+            by_real （ sx ✕ cx ， sym (ap (λ (y : ℝ). Real.sin y * Real.cos y) r) ∙ e ，
+              ap₂ (λ (x y : ℝ). x * y) (Real.sin-neg σ.re) (Real.cos-neg σ.re) ） (reify reals) tt in
+      let low = never (- σ) (arc_neg k k0 σ m) n 𝟘 (ap (λ (y : ℝ). y * Real.cos 𝟘) Real.sin-zero ∙ by_real tt (reify reals) tt)
+            (by_real （ ap (at k k0 s s0 unit) r ∙ at_odd k k0 s s0 unit σ.re ， from_start k k0 s s0 unit σ.re (le_of_lt x0) ） (reify reals) tt) in
+      let e : (o (- σ)).re ≡ - (o σ).re = ap (λ (v : ℂ). v.re) (ω_odd k k0 s s0 unit σ m) ∙ Complex.neg-re (o σ) in
+      (by_real （ low ， e ） (reify reals) tt, up)
+
+  -- ω(π) = π, so ω changes with σ like an angle under the symmetries.
+  half_is : at k k0 s s0 unit (π / # 2) ≡ π / # 2
+  half_is =
+      let pp = Real.pi-pos in
+      let h = π / # 2 in
+      let a = at k k0 s s0 unit h in
+      let q0 : 𝟘 < s * (r k (↑ℂ h)).re = by_real (s0 ✕ r_pos k k0 (↑ℂ h) (arc_real k k0 h)) (reify reals) tt in
+      let c : Real.cos a ≡ 𝟘 = mul_left_cancel₀ (ne_of_gt q0) (cos_real k k0 s s0 unit h ∙ Real.cos-pi-div-two ∙ by_real tt (reify reals) tt) in
+      let a0 : 𝟘 < a = by_real （ at_rises k k0 s s0 unit 𝟘 h (by_real pp (reify reals) tt) ， at_start k k0 s s0 unit ） (reify reals) tt in
+      let a1 = within k k0 s s0 unit h (by_real pp (reify reals) tt) in
+      let l : a ≤ h = suppose_not λ n.
+            by_real （ c ， Real.cos-neg_of_pi-div-two-lt_of_lt {x = a} (by_real n (reify reals) tt) (by_real a1 (reify reals) tt) ） (reify reals) tt in
+      let g : h ≤ a = suppose_not λ n.
+            by_real （ c ， Real.cos-pos_of_mem-Ioo {x = a} (Set.mem-Ioo.1 (by_real （ a0 ， pp ） (reify reals) tt, by_real n (reify reals) tt)) ） (reify reals) tt in
+      by_real （ l ， g ） (reify reals) tt
+
+  turn_pi : o (↑ℂ π) ≡ ↑ℂ π
+  turn_pi =
+      let h : ℂ = ↑ℂ (π / # 2) in
+      let m = arc_real k k0 (π / # 2) in
+      let e : - h + ↑ℂ π ≡ h = marked (simp push_cast (by_field (reify terms) tt)) in
+      let f : o h ≡ h = on_axis k k0 s s0 unit (π / # 2) ∙ ap ↑ℂ◌ half_is in
+      let a = sym (ap o e) ∙ ω_shift k k0 s s0 unit (- h) (arc_neg k k0 h m) ∙ ap (λ (x : ℂ). o (↑ℂ π) + x) (ω_odd k k0 s s0 unit h m) in
+      let d : h + h ≡ ↑ℂ π = marked (simp push_cast (by_field (reify terms) tt)) in
+      ring_using (in_ring ℂ ⨾ a ⨾ f ⨾ d) (reify terms) found tt
+
+  turned : (σ : ℂ) → σ ∈ Arc k → o (σ + ↑ℂ π) ≡ o σ + ↑ℂ π
+  turned σ m = ω_shift k k0 s s0 unit σ m ∙ ap (λ (x : ℂ). x + o σ) turn_pi ∙ by_ring (reify terms) tt
+
+  mirrored : (σ : ℂ) → σ ∈ Arc k → o (↑ℂ π - σ) ≡ ↑ℂ π - o σ
+  mirrored σ m =
+      let e : - σ + ↑ℂ π ≡ ↑ℂ π - σ = by_ring (reify terms) tt in
+      sym (ap o e) ∙ turned (- σ) (arc_neg k k0 σ m) ∙ ap (λ (x : ℂ). x + ↑ℂ π) (ω_odd k k0 s s0 unit σ m) ∙ by_ring (reify terms) tt
+
+  s_le : s ≤ 𝟙
+  s_le = suppose_not λ n.
+      let a : 𝟘 < s - 𝟙 = by_real n (reify reals) tt in
+      by_real （ unit ， a ✕ s0 ， a ， square (s * k) ） (reify reals) tt
+
+  mod _ (E : ℝ) (E1 : E < 𝟙) where
+    w_square : (σ : ℂ) → σ ∈ Arc k → o σ ∈ Dom k E → w k E (o σ) * w k E (o σ) ≡ 𝟙 - ↑ℂ E * (↑ℂ s * r k σ * (↑ℂ s * r k σ))
+    unfolding w
+    w_square σ m d =
+        let q0 = mul-ne-zero (s_nonzero k k0 s s0 unit) (r_nonzero k k0 σ m) in
+        root_sq _ (slit_nonzero _ (w_slit k E k0 E1 _ d)) ∙ ap (λ (x : ℂ). 𝟙 - ↑ℂ E / x) (R_at k k0 s s0 unit σ m) ∙ through_recip (↑ℂ E) _ q0
+
+    -- The part of the longitude that is due to the ellipsoid, up to the bound E s σ.
+    pub drift : ℂ → ℂ
+    drift σ = Λ k E (o σ) - o σ + ↑ℂ E * ↑ℂ s * σ
+
+    pub drift' : ℂ → ℂ
+    drift' σ = w k E (o σ) * (𝟙 / (↑ℂ s * (r k σ * r k σ))) - 𝟙 / (↑ℂ s * (r k σ * r k σ)) + ↑ℂ E * ↑ℂ s
+
+    pub d_drift : (σ : ℂ) → σ ∈ Arc k → o σ ∈ Dom k E → HasDerivAt drift (drift' σ) σ
+    unfolding drift drift'
+    d_drift σ m d =
+        let a = dω k k0 s s0 unit σ m in
+        HasDerivAt.congr_deriv
+          (HasDerivAt.add (HasDerivAt.sub (HasDerivAt.comp σ (dΛ k E k0 E1 (o σ) d) a) a) (HasDerivAt.const-mul (↑ℂ E * ↑ℂ s) (HasDerivAt.id σ)))
+          (by_ring (reify terms) tt)
+
+    drift_re : (σ : ℂ) → (drift σ).re ≡ (Λ k E (o σ)).re - (o σ).re + E * s * σ.re
+    unfolding drift
+    drift_re σ = simp complex_simps (by_real tt (reify reals) tt)
+
+    pub drift_im : (σ : ℂ) → (drift σ).im ≡ (Λ k E (o σ)).im - (o σ).im + E * s * σ.im
+    unfolding drift
+    drift_im σ = simp complex_simps (by_real tt (reify reals) tt)
+
+    pub drift_push : (σ : ℂ) → σ ∈ Arc k → o σ ∈ Dom k E → (𝟙 + w k E (o σ)) * drift' σ ≡ ↑ℂ (E * s) * w k E (o σ)
+    unfolding drift'
+    drift_push σ m d =
+        let c : ↑ℂ E * ↑ℂ s * w k E (o σ) ≡ ↑ℂ (E * s) * w k E (o σ) = marked (simp push_cast refl) in
+        drift_rate _ _ _ _ (s_nonzero k k0 s s0 unit) (r_nonzero k k0 σ m) (w_square σ m d) ∙ c
+
+  mod _ (E : ℝ) (E0 : 𝟘 ≤ E) (E1 : E < 𝟙) where
+    -- The condition on a point σ = x + i y.
+    abbrev Inside : ℂ → Type 0
+    Inside σ = E * ((𝟙 - s ^ₙ 2) * Real.sinh σ.im ^ₙ 2) < (𝟙 - E) * (Real.cos σ.re ^ₙ 2 + E * (s * Real.sin σ.re) ^ₙ 2)
+
+    -- It gives a lower bound for Re ω.
+    leads : (σ : ℂ) → 𝟘 < σ.re → σ.re < π / # 2 → Inside σ → E * s * σ.re < (o σ).re
+    leads σ x0 x1 h =
+        let pp = Real.pi-pos in
+        let sin0 : (x : ℝ) → 𝟘 < x → x < π / # 2 → 𝟘 < Real.sin x = λ x a b. Real.sin-pos_of_pos_of_lt-pi a (by_real （ b ， pp ） (reify reals) tt) in
+        let cos0 : (x : ℝ) → 𝟘 < x → x < π / # 2 → 𝟘 < Real.cos x = λ x a b. Real.cos-pos_of_mem-Ioo (Set.mem-Ioo.1 (by_real （ a ， pp ） (reify reals) tt, b)) in
+        let m = arc_off k k0 s s0 unit σ (ne_of_gt (cos0 _ x0 x1)) in
+        let v = turn_in σ x0 x1 in
+        obtain (parts σ m) λ M hM.
+          let t = steeper s E M _ _ _ _ _ _ s0 E0 (sin0 _ x0 x1) (cos0 _ x0 x1) (sin0 _ v.0 v.1) (cos0 _ v.0 v.1) hM.1.0 hM.1.1 hM.1.2 h in
+          let u : 𝟘 ≤ 𝟙 - s = by_real s_le (reify reals) tt in
+          ahead (E * s) σ.re (o σ).re (by_real (E0 ✕ s0) (reify reals) tt) (by_real （ E0 ✕ u ， E1 ） (reify reals) tt) x0 x1 v.0 v.1 t
+
+    axis_dom : (y : ℝ) → E * ((𝟙 - s ^ₙ 2) * Real.sinh y ^ₙ 2) < 𝟙 - E → o (↑ℂ y * Complex.I) ∈ Dom k E
+    axis_dom y h =
+        let b = ↑ℂ y * Complex.I in
+        let br = on_im_re y in
+        let vr = ω_imag k k0 s s0 unit y in
+        obtain (parts b (on_arc k k0 s s0 unit y)) λ M hM.
+          let c₀ : Real.cos b.re ≡ 𝟙 = ap Real.cos br ∙ Real.cos-zero in
+          let c₁ : Real.cos (o b).re ≡ 𝟙 = ap Real.cos vr ∙ Real.cos-zero in
+          let s₀ : Real.sin b.re ≡ 𝟘 = ap Real.sin br ∙ Real.sin-zero in
+          let s₁ : Real.sin (o b).re ≡ 𝟘 = ap Real.sin vr ∙ Real.sin-zero in
+          let i : Real.sinh b.im ≡ Real.sinh y = ap Real.sinh (on_im_im y) in
+          let e : 𝟙 + Real.sinh y ^ₙ 2 ≡ s ^ₙ 2 * M * (𝟙 + Real.sinh (o b).im ^ₙ 2) =
+                by_real （ hM.1.1 ， ap (λ (x : ℝ). x ^ₙ 2) c₀ ， ap (λ (x : ℝ). x ^ₙ 2) i ， ap (λ (x : ℝ). s ^ₙ 2 * M * x ^ₙ 2) c₁ ） (reify reals) tt in
+          let f : Real.sinh y ^ₙ 2 ≡ M * Real.sinh (o b).im ^ₙ 2 =
+                by_real （ hM.1.2 ， ap (λ (x : ℝ). x ^ₙ 2) s₀ ， ap (λ (x : ℝ). x ^ₙ 2) i ， ap (λ (x : ℝ). M * x ^ₙ 2) s₁ ） (reify reals) tt in
+          let z = below_zero k s E M _ _ s0 hM.0 unit e f h in
+          in_dom.1 (or_inr (by_real （ z ， E0 ） (reify reals) tt))
+
+    -- The horizontal segment from the imaginary axis to a point between 0 and π/2.
+    row : (σ : ℂ) → 𝟘 < σ.re → σ.re < π / # 2 → E * ((𝟙 - s ^ₙ 2) * Real.sinh σ.im ^ₙ 2) < 𝟙 - E
+        → (t : ℝ) → 𝟘 ≤ t → t ≤ 𝟙 → seg (↑ℂ σ.im * Complex.I) σ t ∈ Arc k × o (seg (↑ℂ σ.im * Complex.I) σ t) ∈ Dom k E
+    row σ x0 x1 h t t0 t1 =
+        let b = ↑ℂ σ.im * Complex.I in
+        by_em (t ≡ 𝟘)
+          (λ z. subst (λ (x : ℝ). seg b σ x ∈ Arc k × o (seg b σ x) ∈ Dom k E) (sym z)
+            (subst (λ (v : ℂ). v ∈ Arc k × o v ∈ Dom k E) (sym (seg_start b σ)) (on_arc k k0 s s0 unit σ.im, axis_dom σ.im h)))
+          λ z.
+            let pp = Real.pi-pos in
+            let u = seg b σ t in
+            let p : 𝟘 < t = by_real （ t0 ， z ） (reify reals) tt in
+            let q : 𝟘 ≤ 𝟙 - t = by_real t1 (reify reals) tt in
+            let ur : u.re ≡ t * σ.re = seg_re b σ t ∙ by_real （ on_im_re σ.im ， ap (λ (x : ℝ). t * x) (on_im_re σ.im) ） (reify reals) tt in
+            let u0 : 𝟘 < u.re = by_real （ ur ， p ✕ x0 ） (reify reals) tt in
+            let u1 : u.re < π / # 2 = by_real （ ur ， q ✕ x0 ， x1 ） (reify reals) tt in
+            let v = turn_in u u0 u1 in
+            (arc_off k k0 s s0 unit u (ne_of_gt (Real.cos-pos_of_mem-Ioo (Set.mem-Ioo.1 (by_real （ u0 ， pp ） (reify reals) tt, u1)))),
+              dom_inside k E k0 E1 (o u) v.0 (by_real （ v.1 ， pp ） (reify reals) tt))
+
+    -- Re Λ falls short of Re ω by at most E s Re σ.
+    slower : (σ : ℂ) → 𝟘 < σ.re → σ.re < π / # 2 → E * ((𝟙 - s ^ₙ 2) * Real.sinh σ.im ^ₙ 2) < 𝟙 - E
+        → (o σ).re - E * s * σ.re ≤ (Λ k E (o σ)).re
+    slower σ x0 x1 h =
+        let b = ↑ℂ σ.im * Complex.I in
+        let path = row σ x0 x1 h in
+        obtain (mean_value (drift E E1) (drift' E E1) 𝟙 b σ λ t t0 t1. let a = path t t0 t1 in d_drift E E1 _ a.0 a.1) λ t ht.
+          let a = path t (le_of_lt ht.0) (le_of_lt ht.1) in
+          let u = seg b σ t in
+          let f = re_of _ _ _ _ ht.2 in
+          let p = forward (w k E (o u)) (drift' E E1 u) (E * s) (w_pos k E k0 E1 (o u) a.1) (by_real (E0 ✕ s0) (reify reals) tt) (drift_push E E1 u a.0 a.1) in
+          let z₁ = Λ_imag k E k0 E1 (o b) (axis_dom σ.im h) (ω_imag k k0 s s0 unit σ.im) in
+          let z : (drift E E1 b).re ≡ 𝟘 = by_real （ drift_re E E1 b ， z₁ ， ω_imag k k0 s s0 unit σ.im ， ap (λ (x : ℝ). E * s * x) (on_im_re σ.im) ） (reify reals) tt in
+          let dr : (σ - b).re ≡ σ.re = diff_re σ b ∙ by_real (on_im_re σ.im) (reify reals) tt in
+          let di : (σ - b).im ≡ 𝟘 = diff_im σ b ∙ by_real (on_im_im σ.im) (reify reals) tt in
+          by_real （ f ， z ， drift_re E E1 σ ， ap (λ (x : ℝ). (drift' E E1 u).re * x) dr ， ap (λ (x : ℝ). (drift' E E1 u).im * x) di ， p ✕ x0 ） (reify reals) tt
+
+    -- For 0 < Re ω < π/2 the real part of Λ is less than its value at π/2.
+    half_bound : (v : ℂ) → 𝟘 < v.re → v.re < π / # 2 → (Λ k E v).re < ℓ k E / # 2
+    half_bound v x0 x1 =
+        let q = quarter k E k0 E1 in
+        let up : (v : ℂ) → 𝟘 < v.re → v.re < π / # 2 → 𝟘 ≤ v.im → (Λ k E v).re < ℓ k E / # 2 = λ v a b c.
+              by_real （ leftward k E k0 E1 E0 v a (le_of_lt b) c ， real_rises k E k0 E1 v.re (π / # 2) b ， q ） (reify reals) tt in
+        or_elim (le_total 𝟘 v.im) (up v x0 x1) λ n.
+          let m = dom_inside k E k0 E1 v x0 (by_real （ x1 ， Real.pi-pos ） (reify reals) tt) in
+          let r = Complex.conj-re v in
+          let e : (Λ k E (⟦ conj ℂ ⟧ v)).re ≡ (Λ k E v).re = ap (λ (x : ℂ). x.re) (Λ_conj k E k0 E1 v m) ∙ Complex.conj-re (Λ k E v) in
+          by_real （ e ， up (⟦ conj ℂ ⟧ v) (rw r x0) (rw r x1) (rw (Complex.conj-im v) (by_real n (reify reals) tt)) ） (reify reals) tt
+
+    -- The points with 0 < Re σ < π/2 that satisfy the condition.
+    quarter_in : (σ : ℂ) → 𝟘 < σ.re → σ.re < π / # 2 → Inside σ
+        → (𝟘 < (o σ).re × (o σ).re < π / # 2) × (𝟘 < (Λ k E (o σ)).re × (Λ k E (o σ)).re < ℓ k E / # 2)
+    quarter_in σ x0 x1 h =
+        let v = turn_in σ x0 x1 in
+        let l = slower σ x0 x1 (at_axis s E _ _ _ E0 E1 s0 s_le (Real.sin-sq-add-cos-sq σ.re) h) in
+        (v, (by_real （ l ， leads σ x0 x1 h ） (reify reals) tt, half_bound (o σ) v.0 v.1))
+
+    axis_fine : (σ : ℂ) → σ.re ≡ 𝟘 → Inside σ → o σ ∈ Dom k E
+    axis_fine σ z h =
+        let e : ↑ℂ σ.im * Complex.I ≡ σ = Complex-ext (on_im_re σ.im ∙ sym z) (on_im_im σ.im) in
+        let d = axis_dom σ.im (at_axis s E _ _ _ E0 E1 s0 s_le (Real.sin-sq-add-cos-sq σ.re) h) in
+        subst (λ (τ : ℂ). o τ ∈ Dom k E) e d
+
+    same_inside : (σ τ : ℂ) → Real.sinh τ.im ^ₙ 2 ≡ Real.sinh σ.im ^ₙ 2 → Real.cos τ.re ^ₙ 2 ≡ Real.cos σ.re ^ₙ 2
+        → Real.sin τ.re ^ₙ 2 ≡ Real.sin σ.re ^ₙ 2 → Inside σ → Inside τ
+    same_inside σ τ a b c h =
+        by_real （ h ， ap (λ (x : ℝ). E * ((𝟙 - s ^ₙ 2) * x)) a ， ap (λ (x : ℝ). (𝟙 - E) * x) b ， ap (λ (x : ℝ). (𝟙 - E) * (E * (s ^ₙ 2 * x))) c ） (reify reals) tt
+
+  -- For E ≤ 0 the points with 0 < Re σ < π/2 need no condition.
+  mod _ (E : ℝ) (En : E ≤ 𝟘) (E1 : E < 𝟙) where
+    quarter_long : (σ : ℂ) → 𝟘 < σ.re → σ.re < π / # 2
+        → (𝟘 < (o σ).re × (o σ).re < π / # 2) × (𝟘 < (Λ k E (o σ)).re × (Λ k E (o σ)).re < ℓ k E / # 2)
+    quarter_long σ x0 x1 = let v = turn_in σ x0 x1 in (v, left_range k E k0 En E1 (o σ) v.0 v.1)
+
+    axis_long : (σ : ℂ) → σ.re ≡ 𝟘 → o σ ∈ Dom k E
+    axis_long σ z =
+        let e : ↑ℂ σ.im * Complex.I ≡ σ = Complex-ext (on_im_re σ.im ∙ sym z) (on_im_im σ.im) in
+        let d : o (↑ℂ σ.im * Complex.I) ∈ Dom k 𝟘 = axis_dom 𝟘 le_rfl zero-lt-one σ.im (by_real tt (reify reals) tt) in
+        let f : o σ ∈ Dom k 𝟘 = subst (λ (x : ℂ). o x ∈ Dom k 𝟘) e d in
+        in_dom.1 (or_elim (in_dom.0 f) or_inl λ l. or_inr (by_real （ l ， En ） (reify reals) tt))
+
+  -- What follows needs a condition on σ that holds in the two cases E ≥ 0 and E ≤ 0.
+  mod _ (E : ℝ) (E1 : E < 𝟙) (Fine : ℂ → Type 0)
+      (quarter_in' : (σ : ℂ) → 𝟘 < σ.re → σ.re < π / # 2 → Fine σ
+        → (𝟘 < (o σ).re × (o σ).re < π / # 2) × (𝟘 < (Λ k E (o σ)).re × (Λ k E (o σ)).re < ℓ k E / # 2))
+      (axis_in' : (σ : ℂ) → σ.re ≡ 𝟘 → Fine σ → o σ ∈ Dom k E)
+      (same_fine : (σ τ : ℂ) → Real.sinh τ.im ^ₙ 2 ≡ Real.sinh σ.im ^ₙ 2 → Real.cos τ.re ^ₙ 2 ≡ Real.cos σ.re ^ₙ 2
+        → Real.sin τ.re ^ₙ 2 ≡ Real.sin σ.re ^ₙ 2 → Fine σ → Fine τ) where
+    -- The points above and below the northernmost point.
+    middle : (σ : ℂ) → σ ∈ Arc k → σ.re ≡ π / # 2 → o σ ∈ Wide k E k0 E1
+    middle σ m h =
+        let pp = Real.pi-pos in
+        let v = o σ in
+        let e : ⟦ conj ℂ ⟧ σ ≡ ↑ℂ π - σ =
+              Complex-ext (Complex.conj-re σ ∙ by_real （ h ， diff_re (↑ℂ π) σ ） (reify reals) tt)
+                (Complex.conj-im σ ∙ sym (diff_im (↑ℂ π) σ ∙ by_real tt (reify reals) tt)) in
+        let f : ⟦ conj ℂ ⟧ v ≡ ↑ℂ π - v = sym (ω_conj k k0 s s0 unit σ m) ∙ ap o e ∙ mirrored σ m in
+        let vr : v.re ≡ π / # 2 = by_real （ Complex.conj-re v ， ap (λ (x : ℂ). x.re) f ， diff_re (↑ℂ π) v ） (reify reals) tt in
+        let v0 : 𝟘 < v.re = by_real （ vr ， pp ） (reify reals) tt in
+        let v1 : v.re < π = by_real （ vr ， pp ） (reify reals) tt in
+        let d = dom_inside k E k0 E1 v v0 v1 in
+        let g : ⟦ conj ℂ ⟧ (Λ k E v) ≡ ↑ℂ (ℓ k E) - Λ k E v = sym (Λ_conj k E k0 E1 v d) ∙ ap (Λ k E) f ∙ Λ_reflect k E k0 E1 v d in
+        let lr : (Λ k E v).re ≡ ℓ k E / # 2 =
+              by_real （ Complex.conj-re (Λ k E v) ， ap (λ (x : ℂ). x.re) g ， diff_re (↑ℂ (ℓ k E)) (Λ k E v) ） (reify reals) tt in
+        let l0 = half_turn_pos k E k0 E1 in
+        wide_first k E k0 E1 v v0 v1 (by_real （ lr ， l0 ） (reify reals) tt) (by_real （ lr ， l0 ） (reify reals) tt)
+
+    -- The imaginary axis and its image under the shift by half a turn.
+    axis_in : (σ : ℂ) → σ.re ≡ 𝟘 → Fine σ → o σ ∈ Wide k E k0 E1 × o σ + ↑ℂ π ∈ Wide k E k0 E1
+    axis_in σ z h =
+        let e : ↑ℂ σ.im * Complex.I ≡ σ = Complex-ext (on_im_re σ.im ∙ sym z) (on_im_im σ.im) in
+        let r : (o σ).re ≡ 𝟘 = subst (λ (x : ℂ). (o x).re ≡ 𝟘) e (ω_imag k k0 s s0 unit σ.im) in
+        wide_axis k E k0 E1 _ (axis_in' σ z h) r
+
+    square_neg : {a b : ℝ} → a ≡ - b → a ^ₙ 2 ≡ b ^ₙ 2
+    square_neg e = ap (λ (x : ℝ). x ^ₙ 2) e ∙ by_real tt (reify reals) tt
+
+    rightward : (σ : ℂ) → 𝟘 ≤ σ.re → σ.re < # 3 / # 2 * π → (Real.cos σ.re ≡ 𝟘 → σ ∈ Arc k) → (Real.cos σ.re ≢ 𝟘 → Fine σ)
+        → o σ ∈ Wide k E k0 E1
+    rightward σ x0 x1 c₀ c₁ =
+        let pp = Real.pi-pos in
+        let x = σ.re in
+        let l0 = half_turn_pos k E k0 E1 in
+        let cos0 : (x : ℝ) → 𝟘 ≤ x → x < π / # 2 → 𝟘 < Real.cos x = λ x a b. Real.cos-pos_of_mem-Ioo (Set.mem-Ioo.1 (by_real （ a ， pp ） (reify reals) tt, b)) in
+        by_em (x < π / # 2)
+          (λ l.
+            let h = c₁ (ne_of_gt (cos0 x x0 l)) in
+            by_em (x ≡ 𝟘) (λ z. (axis_in σ z h).0) λ z.
+              let q = quarter_in' σ (by_real （ x0 ， z ） (reify reals) tt) l h in
+              wide_first k E k0 E1 (o σ) q.0.0 (by_real （ q.0.1 ， pp ） (reify reals) tt) q.1.0 (by_real （ q.1.1 ， l0 ） (reify reals) tt))
+          λ l. by_em (x ≡ π / # 2) (λ e. middle σ (c₀ (ap Real.cos e ∙ Real.cos-pi-div-two)) e) λ e.
+            let g : π / # 2 < x = by_real （ l ， e ） (reify reals) tt in
+            let h = c₁ λ z. by_real （ z ， Real.cos-neg_of_pi-div-two-lt_of_lt g (by_real x1 (reify reals) tt) ） (reify reals) tt in
+            by_em (x < π)
+              (λ u.
+                let τ = ↑ℂ π - σ in
+                let tr : τ.re ≡ - x + π = diff_re (↑ℂ π) σ ∙ by_real tt (reify reals) tt in
+                let ti : τ.im ≡ - σ.im = diff_im (↑ℂ π) σ ∙ by_real tt (reify reals) tt in
+                let a : 𝟘 < τ.re = by_real （ tr ， u ） (reify reals) tt in
+                let b : τ.re < π / # 2 = by_real （ tr ， g ） (reify reals) tt in
+                let i = same_fine σ τ (square_neg (ap Real.sinh ti ∙ Real.sinh-neg σ.im))
+                      (square_neg (ap Real.cos tr ∙ Real.cos-add-pi (- x)) ∙ ap (λ (y : ℝ). y ^ₙ 2) (Real.cos-neg x))
+                      (square_neg (ap Real.sin tr ∙ Real.sin-add-pi (- x)) ∙ square_neg (Real.sin-neg x)) h in
+                let q = quarter_in' τ a b i in
+                let m = arc_off k k0 s s0 unit τ (ne_of_gt (cos0 τ.re (le_of_lt a) b)) in
+                let f : o σ ≡ ↑ℂ π - o τ = ap o {x = σ} {y = ↑ℂ π - τ} (by_ring (reify terms) tt) ∙ mirrored τ m in
+                let d = dom_inside k E k0 E1 (o τ) q.0.0 (by_real （ q.0.1 ， pp ） (reify reals) tt) in
+                let vr : (o σ).re ≡ π - (o τ).re = ap (λ (x : ℂ). x.re) f ∙ diff_re (↑ℂ π) (o τ) in
+                let lr : (Λ k E (o σ)).re ≡ ℓ k E - (Λ k E (o τ)).re =
+                      ap (λ (x : ℂ). (Λ k E x).re) f ∙ ap (λ (x : ℂ). x.re) (Λ_reflect k E k0 E1 (o τ) d) ∙ diff_re (↑ℂ (ℓ k E)) (Λ k E (o τ)) in
+                wide_first k E k0 E1 (o σ) (by_real （ vr ， q.0.1 ， pp ） (reify reals) tt) (by_real （ vr ， q.0.0 ） (reify reals) tt)
+                  (by_real （ lr ， q.1.1 ， l0 ） (reify reals) tt) (by_real （ lr ， q.1.0 ） (reify reals) tt))
+              λ u.
+                let τ = σ - ↑ℂ π in
+                let tr : τ.re ≡ x - π = diff_re σ (↑ℂ π) in
+                let ti : τ.im ≡ σ.im = diff_im σ (↑ℂ π) ∙ by_real tt (reify reals) tt in
+                let back : x ≡ τ.re + π = by_real tr (reify reals) tt in
+                let i = same_fine σ τ (ap (λ (y : ℝ). Real.sinh y ^ₙ 2) ti)
+                      (sym (square_neg (ap Real.cos back ∙ Real.cos-add-pi τ.re))) (sym (square_neg (ap Real.sin back ∙ Real.sin-add-pi τ.re))) h in
+                let b0 : 𝟘 ≤ τ.re = by_real （ tr ， u ） (reify reals) tt in
+                let b : τ.re < π / # 2 = by_real （ tr ， x1 ） (reify reals) tt in
+                let m = arc_off k k0 s s0 unit τ (ne_of_gt (cos0 τ.re b0 b)) in
+                let f : o σ ≡ o τ + ↑ℂ π = ap o {x = σ} {y = τ + ↑ℂ π} (by_ring (reify terms) tt) ∙ turned τ m in
+                by_em (τ.re ≡ 𝟘) (λ z. subst (λ (v : ℂ). v ∈ Wide k E k0 E1) (sym f) (axis_in τ z i).1) λ z.
+                  let q = quarter_in' τ (by_real （ b0 ， z ） (reify reals) tt) b i in
+                  let d = dom_inside k E k0 E1 (o τ) q.0.0 (by_real （ q.0.1 ， pp ） (reify reals) tt) in
+                  let vr : (o σ).re ≡ (o τ).re + π = ap (λ (x : ℂ). x.re) f ∙ Complex.add-re (o τ) (↑ℂ π) in
+                  let lr : (Λ k E (o σ)).re ≡ ℓ k E + (Λ k E (o τ)).re =
+                        ap (λ (x : ℂ). (Λ k E x).re) f ∙ ap (λ (x : ℂ). x.re) (Λ_shift k E k0 E1 (o τ) d ∙ ap (λ (x : ℂ). x + Λ k E (o τ)) (Λ_pi k E k0 E1))
+                          ∙ Complex.add-re (↑ℂ (ℓ k E)) (Λ k E (o τ)) in
+                  wide_second k E k0 E1 (o σ) (by_real （ vr ， q.0.0 ） (reify reals) tt) (by_real （ vr ， q.0.1 ， pp ） (reify reals) tt)
+                    (by_real （ lr ， q.1.0 ） (reify reals) tt) (by_real （ lr ， q.1.1 ， l0 ） (reify reals) tt)
+
+    -- Every point of the strip |Re σ| < 3π/2 that satisfies the condition or lies above or below a pole, but not on a ray.
+    arrives : (σ : ℂ) → ∣ σ.re ∣ < # 3 / # 2 * π → (Real.cos σ.re ≡ 𝟘 → σ ∈ Arc k) → (Real.cos σ.re ≢ 𝟘 → Fine σ) → o σ ∈ Wide k E k0 E1
+    arrives σ x1 c₀ c₁ = or_elim (le_total 𝟘 σ.re) (λ x0. rightward σ x0 (by_real x1 (reify reals) tt) c₀ c₁) λ n.
+        let r = Complex.neg-re σ in
+        let c = ap Real.cos r ∙ Real.cos-neg σ.re in
+        let m : σ ∈ Arc k = by_em (Real.cos σ.re ≡ 𝟘) c₀ (arc_off k k0 s s0 unit σ) in
+        let a = rightward (- σ) (rw r (by_real n (reify reals) tt)) (rw r (by_real x1 (reify reals) tt)) (λ _. arc_neg k k0 σ m) λ z.
+              same_fine σ (- σ) (square_neg (ap Real.sinh (Complex.neg-im σ) ∙ Real.sinh-neg σ.im)) (ap (λ (y : ℝ). y ^ₙ 2) c)
+                (square_neg (ap Real.sin r ∙ Real.sin-neg σ.re)) (c₁ λ q. z (c ∙ q)) in
+        subst (λ (v : ℂ). v ∈ Wide k E k0 E1) (ap (λ (v : ℂ). - v) (ω_odd k k0 s s0 unit σ m) ∙ by_ring (reify terms) tt) (wide_neg k E k0 E1 _ a)
+
+off_ray : (k s C S ch : ℝ) → 𝟘 < s → 𝟘 < C * ch → C * ch < 𝟙 → k * s ≡ C → s ^ₙ 2 + C ^ₙ 2 ≡ 𝟙 → ch ^ₙ 2 ≡ S ^ₙ 2 + 𝟙
+    → k * k * (S * S) < 𝟙 - max 𝟘 𝟘
+off_ray k s C S ch s0 p l ks sc cs =
+    let e : s ^ₙ 2 * (𝟙 - k * k * (S * S)) ≡ (𝟙 - C * ch) * (𝟙 + C * ch) = ring_using (in_ring ℝ ⨾ ks ⨾ sc ⨾ cs) (reify terms) found tt in
+    let a : 𝟘 < 𝟙 - C * ch = by_real l (reify reals) tt in
+    let b : 𝟘 < 𝟙 + C * ch = by_real p (reify reals) tt in
+    suppose_not λ n.
+      let d : 𝟘 ≤ - (𝟙 - k * k * (S * S)) = by_real n (reify reals) tt in
+      by_real （ e ， (s0 ✕ s0) ✕ d ， a ✕ b ） (reify reals) tt
+
+-- sinh² grows with the distance from 0.
+sinh_grows : (a b : ℝ) → ∣ a ∣ ≤ ∣ b ∣ → Real.sinh a ^ₙ 2 ≤ Real.sinh b ^ₙ 2
+sinh_grows a b h =
+    let l : Real.cosh a ≤ Real.cosh b = Real.cosh-le-cosh.1 h in
+    by_real （ Real.cosh-sq a ， Real.cosh-sq b ， l ✕ l ， l ✕ Real.cosh-pos a ） (reify reals) tt
+
+lower_point : (e s c X Y Y' : ℝ) → 𝟘 ≤ e → s ^ₙ 2 + c ^ₙ 2 ≡ 𝟙 → Y' ^ₙ 2 ≤ Y ^ₙ 2 → e * (c * Y) ^ₙ 2 < X → e * ((𝟙 - s ^ₙ 2) * Y' ^ₙ 2) < X
+lower_point e s c X Y Y' e0 o l h =
+    let m : 𝟘 ≤ Y ^ₙ 2 - Y' ^ₙ 2 = by_real l (reify reals) tt in
+    by_real （ h ， (e0 ✕ square c) ✕ m ， ap (λ (x : ℝ). e * (x * Y' ^ₙ 2)) o ） (reify reals) tt
+
+mod _ {α₀ : ℝ} (hs : 𝟘 < Real.sin α₀) (hc : 𝟘 < Real.cos α₀) {e2 : ℝ} (he : e2 < 𝟙) where
+  -- A point above or below a pole, but not on a ray.
+  below_pole : (σ : ℂ) → Real.cos α₀ * Real.cosh σ.im < 𝟙 → σ ∈ Arc (cot α₀)
+  below_pole σ h = in_arc.1 (in_dom.1 (or_inr (rw (turn_im σ)
+      (off_ray (cot α₀) (Real.sin α₀) (Real.cos α₀) (Real.sinh σ.im) (Real.cosh σ.im) hs (by_real (hc ✕ Real.cosh-pos σ.im) (reify reals) tt)
+        h (cot_sin hs hc) (Real.sin-sq-add-cos-sq α₀) (Real.cosh-sq σ.im)))))
+
+  -- The condition on σ, which is empty for e² ≤ 0.
+  abbrev pub Clear : ℂ → Type 0
+  Clear σ =
+      (Real.cos σ.re ≡ 𝟘 → Real.cos α₀ * Real.cosh σ.im < 𝟙)
+        × (𝟘 ≤ e2 → Real.cos σ.re ≢ 𝟘
+          → e2 * (Real.cos α₀ * Real.sinh σ.im) ^ₙ 2 < (𝟙 - e2) * (Real.cos σ.re ^ₙ 2 + e2 * (Real.sin α₀ * Real.sin σ.re) ^ₙ 2))
+
+  -- All points of the vertical segment between σ and the real axis.
+  pub reach_column : (σ : ℂ) → ∣ σ.re ∣ < # 3 / # 2 * π → Clear σ
+      → (t : ℝ) → 𝟘 ≤ t → t ≤ 𝟙
+      → seg (↑ℂ σ.re) σ t ∈ Arc (cot α₀) × ω (cot α₀) (Real.sin α₀) (seg (↑ℂ σ.re) σ t) ∈ Wide (cot α₀) e2 (cot_pos hs hc) he
+  reach_column σ x1 h t t0 t1 =
+      let k = cot α₀ in
+      let k0 = cot_pos hs hc in
+      let u = cot_unit hs hc in
+      let s = Real.sin α₀ in
+      let m : σ ∈ Arc k = by_em (Real.cos σ.re ≡ 𝟘) (λ z. below_pole σ (h.0 z)) (arc_off k k0 s hs u σ) in
+      let τ = seg (↑ℂ σ.re) σ t in
+      let a = column k k0 s hs u σ m t t0 t1 in
+      let x : τ.re ≡ σ.re = seg_re (↑ℂ σ.re) σ t ∙ by_real tt (reify reals) tt in
+      let y : τ.im ≡ t * σ.im = seg_im (↑ℂ σ.re) σ t ∙ by_real tt (reify reals) tt in
+      let l : ∣ τ.im ∣ ≤ ∣ σ.im ∣ = rw y (scaled_abs t σ.im t0 t1) in
+      or_elim (le_total 𝟘 e2)
+        (λ h0.
+          (a, arrives k k0 s hs u e2 he (Inside k k0 s hs u e2 h0 he) (quarter_in k k0 s hs u e2 h0 he) (axis_fine k k0 s hs u e2 h0 he) (same_inside k k0 s hs u e2 h0 he)
+            τ (rw x x1) (λ _. a)
+            λ n. rw x (lower_point e2 s (Real.cos α₀) _ (Real.sinh σ.im) (Real.sinh τ.im) h0 (Real.sin-sq-add-cos-sq α₀)
+              (sinh_grows _ _ l) (h.1 h0 λ z. n (ap Real.cos x ∙ z)))))
+        λ hn.
+          (a, arrives k k0 s hs u e2 he (λ _. e2 ≤ 𝟘) (λ σ x0 x1 _. quarter_long k k0 s hs u e2 hn he σ x0 x1) (λ σ z _. axis_long k k0 s hs u e2 hn he σ z)
+            (λ _ _ _ _ _ i. i) τ (rw x x1) (λ _. a) λ _. hn)
+
+  pub reach : (σ : ℂ) → ∣ σ.re ∣ < # 3 / # 2 * π → Clear σ → σ ∈ Δ hs hc he
+  reach σ x1 h = delta_vertical hs hc he σ x1 (reach_column σ x1 h)

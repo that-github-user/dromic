@@ -1,0 +1,229 @@
+-- The great circle with sin β = cos α₀ sin σ. Its longitude θ(σ) is the function `lon` for e² = 0, and cos β cos θ = cos σ, cos β sin θ = sin α₀ sin σ.
+from crossings.Curves use cos_sq_pos, has_deriv_lon
+unfoldable from crossings.Curves use cos_sq, lon, speed
+from crossings.Remainder use mean_value
+from crossings.Revolution use same_rates
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Defs use mul-inv_cancel₀
+from mathlib.Algebra.Order.GroupWithZero.Basic use inv-pos, mul-pos
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use interval_integral-integral_same
+from mathlib.Order.Defs.LinearOrder use lt-or-ge
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, fun_ext, obtain, or_elim, subst, sym, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌⁻¹, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, field_simp, found, in_field, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Steps.Sets use out_subset
+from mathlib.Topology.Defs.Filter use ContinuousOn
+from mathlib.Topology.Order.IntermediateValue use intermediate_value-Icc
+mod ContinuousAt where
+  pub from mathlib.Topology.ContinuousOn.ContinuousAt use continuous_within_at
+mod ContinuousOn where
+  pub from mathlib.Topology.Defs.Filter.ContinuousOn use fold
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add, const-sub, sub, sub-const
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, const, continuous_at
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Inv.HasDerivAt use inv
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, mul
+  pub from mathlib.Analysis.SpecialFunctions.Sqrt.HasDerivAt use sqrt
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cos-sub, cos-zero, sin, sin-sq-add-cos-sq, sin-sub, sin-zero
+  pub from mathlib.Analysis.Real.Sqrt.Real use mul_self_sqrt, sqrt-one, sqrt-pos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use pi-pos, sin-pi, sin-pos_of_pos_of_lt-pi
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv.Real use HasDerivAt-cos, HasDerivAt-sin
+mod Set where
+  pub from mathlib.Data.Set.Operations.Set use mem-image
+  pub from mathlib.Order.Interval.Set.Defs.Set use Icc, mem-Icc
+
+-- body
+mod _ {α₀ : ℝ} (hs : 𝟘 < Real.sin α₀) where
+  abbrev S : ℝ
+  S = Real.sin α₀
+
+  abbrev K : ℝ
+  K = Real.cos α₀
+
+  abbrev D : ℝ → ℝ
+  D = cos_sq α₀
+
+  hs' : Real.sin α₀ ≢ 𝟘
+  hs' = ne_of_gt hs
+
+  z1 : 𝟘 {α = ℝ} < 𝟙
+  z1 = by_real tt (reify reals) tt
+
+  D0 : (σ : ℝ) → 𝟘 < cos_sq α₀ σ
+  D0 = cos_sq_pos {e2 = 𝟘} z1 hs'
+
+  SK : S * S + K * K ≡ 𝟙
+  SK = by_real (Real.sin-sq-add-cos-sq α₀) (reify reals) tt
+
+  circle : (σ : ℝ) → Real.sin σ * Real.sin σ + Real.cos σ * Real.cos σ ≡ 𝟙
+  circle σ = by_real (Real.sin-sq-add-cos-sq σ) (reify reals) tt
+
+  D_is : (σ : ℝ) → D σ ≡ 𝟙 - K * K * (Real.sin σ * Real.sin σ)
+  D_is σ = unfold cos_sq in (by_real tt (reify reals) tt)
+
+  -- the longitude on the sphere
+  abbrev pub θ : ℝ → ℝ
+  θ = lon 𝟘 α₀
+
+  d_θ : (σ : ℝ) → HasDerivAt (lon 𝟘 α₀) (S * (D σ) ⁻¹) σ
+  d_θ σ =
+      let one : speed 𝟘 α₀ σ ≡ 𝟙 = unfold speed in (ap (λ (x : ℝ). √ x) (by_real tt (reify reals) tt) ∙ Real.sqrt-one) in
+      let n = ne_of_gt (D0 σ) in
+      HasDerivAt.congr_deriv (has_deriv_lon {e2 = 𝟘} z1 hs' σ) (ap (λ (r : ℝ). r * S / D σ) one ∙ field_simp (in_field ℝ ⨾ n) (reify terms) found tt)
+
+  d_D : (σ : ℝ) → HasDerivAt (cos_sq α₀) (- (# 2 * (K * K) * (Real.sin σ * Real.cos σ))) σ
+  d_D σ =
+      let ds = Real.HasDerivAt-sin σ in
+      let e : cos_sq α₀ ≡ (λ (x : ℝ). 𝟙 - K * K * (Real.sin x * Real.sin x)) = fun_ext D_is in
+      subst (λ (F : ℝ → ℝ). HasDerivAt F (- (# 2 * (K * K) * (Real.sin σ * Real.cos σ))) σ) (sym e)
+        (HasDerivAt.congr_deriv (HasDerivAt.const-sub 𝟙 (HasDerivAt.const-mul (K * K) (HasDerivAt.mul ds ds))) (by_real tt (reify reals) tt))
+
+  -- r = cos β
+  abbrev r : ℝ → ℝ
+  r σ = √ (D σ)
+
+  r0 : (σ : ℝ) → 𝟘 < r σ
+  r0 σ = Real.sqrt-pos.1 (D0 σ)
+
+  rr : (σ : ℝ) → r σ * r σ ≡ D σ
+  rr σ = Real.mul_self_sqrt (le_of_lt (D0 σ))
+
+  -- the derivative of 1 / r
+  d_ri : (σ : ℝ) → HasDerivAt (λ (x : ℝ). (r x) ⁻¹) (K * K * (Real.sin σ * Real.cos σ) * ((r σ) ⁻¹ * (r σ) ⁻¹ * (r σ) ⁻¹)) σ
+  d_ri σ =
+      let n = ne_of_gt (r0 σ) in let q = r σ in
+      HasDerivAt.congr_deriv (HasDerivAt.inv (HasDerivAt.sqrt (d_D σ) (ne_of_gt (D0 σ))) n)
+        (let e : - (- (# 2 * (K * K) * (Real.sin σ * Real.cos σ)) / (# 2 * q)) / q ^ₙ 2 ≡ K * K * (Real.sin σ * Real.cos σ) * (q ⁻¹ * q ⁻¹ * q ⁻¹) = field_simp (in_field ℝ ⨾ n) (reify terms) found tt in e)
+
+  -- (x cos θ + y sin θ) / r = 1 and (y cos θ - x sin θ) / r = 0 with x = cos σ, y = S sin σ
+  abbrev U : ℝ → ℝ
+  U σ = (Real.cos σ * Real.cos (θ σ) + S * Real.sin σ * Real.sin (θ σ)) * (r σ) ⁻¹
+
+  abbrev V : ℝ → ℝ
+  V σ = (S * Real.sin σ * Real.cos (θ σ) - Real.cos σ * Real.sin (θ σ)) * (r σ) ⁻¹
+
+  θ0 : θ 𝟘 ≡ 𝟘
+  θ0 = unfold lon in interval_integral-integral_same
+
+  r1 : r 𝟘 ≡ 𝟙
+  r1 = ap (λ (x : ℝ). √ x) (by_real （ D_is 𝟘 ， Real.sin-zero ） (reify reals) tt) ∙ Real.sqrt-one
+
+  mod _ (σ : ℝ) where
+    c' : HasDerivAt (λ (x : ℝ). Real.cos (θ x)) (- Real.sin (θ σ) * (S * (D σ) ⁻¹)) σ
+    c' = HasDerivAt.comp σ {h₂ = Real.cos} (Real.HasDerivAt-cos (θ σ)) (d_θ σ)
+
+    s' : HasDerivAt (λ (x : ℝ). Real.sin (θ x)) (Real.cos (θ σ) * (S * (D σ) ⁻¹)) σ
+    s' = HasDerivAt.comp σ {h₂ = Real.sin} (Real.HasDerivAt-sin (θ σ)) (d_θ σ)
+
+    -- 1 / D = 1 / r²
+    Di : (D σ) ⁻¹ ≡ (r σ) ⁻¹ * (r σ) ⁻¹
+    Di = ap (λ (x : ℝ). x ⁻¹) (sym (rr σ)) ∙ (let n = ne_of_gt (r0 σ) in let q = r σ in (let e : (q * q) ⁻¹ ≡ q ⁻¹ * q ⁻¹ = field_simp (in_field ℝ ⨾ n) (reify terms) found tt in e))
+
+    ri : r σ * (r σ) ⁻¹ ≡ 𝟙
+    ri = mul-inv_cancel₀ (ne_of_gt (r0 σ))
+
+    -- D · (1 / r)² = 1
+    one : (𝟙 - K * K * (Real.sin σ * Real.sin σ)) * ((r σ) ⁻¹ * (r σ) ⁻¹) ≡ 𝟙
+    one = by_real （ ap (λ (x : ℝ). x * ((r σ) ⁻¹ * (r σ) ⁻¹)) (rr σ ∙ D_is σ) ， ap₂ (λ (x y : ℝ). x * y) ri ri ） (reify reals) tt
+
+    abbrev q : ℝ
+    q = (r σ) ⁻¹
+
+    abbrev w : ℝ
+    w = (r σ) ⁻¹ * (r σ) ⁻¹
+
+    c₁ : HasDerivAt (λ (x : ℝ). Real.cos (θ x)) (- Real.sin (θ σ) * (S * w)) σ
+    c₁ = HasDerivAt.congr_deriv c' (ap (λ (x : ℝ). - Real.sin (θ σ) * (S * x)) Di)
+
+    s₁ : HasDerivAt (λ (x : ℝ). Real.sin (θ x)) (Real.cos (θ σ) * (S * w)) σ
+    s₁ = HasDerivAt.congr_deriv s' (ap (λ (x : ℝ). Real.cos (θ σ) * (S * x)) Di)
+
+    ds : HasDerivAt Real.sin (Real.cos σ) σ
+    ds = Real.HasDerivAt-sin σ
+
+    dc : HasDerivAt Real.cos (- Real.sin σ) σ
+    dc = Real.HasDerivAt-cos σ
+
+    d_U : HasDerivAt U 𝟘 σ
+    d_U =
+        let a = Real.sin σ in let b = Real.cos σ in let c = Real.cos (θ σ) in let s = Real.sin (θ σ) in
+        HasDerivAt.congr_deriv (HasDerivAt.mul (HasDerivAt.add (HasDerivAt.mul dc c₁) (HasDerivAt.mul (HasDerivAt.const-mul S ds) s₁)) (d_ri σ))
+          (by_real （ ap (λ (x : ℝ). x * (w * a * c * q)) SK ， ap (λ (x : ℝ). x * (K * K * w * a * c * q)) (circle σ) ， ap (λ (x : ℝ). x * (a * c * q)) one ， ap (λ (x : ℝ). x * (S * b * s * q)) one ） (reify reals) tt)
+
+    d_V : HasDerivAt V 𝟘 σ
+    d_V =
+        let a = Real.sin σ in let b = Real.cos σ in let c = Real.cos (θ σ) in let s = Real.sin (θ σ) in
+        HasDerivAt.congr_deriv (HasDerivAt.mul (HasDerivAt.sub (HasDerivAt.mul (HasDerivAt.const-mul S ds) c₁) (HasDerivAt.mul dc s₁)) (d_ri σ))
+          (by_real （ ap (λ (x : ℝ). x * (w * a * s * q)) SK ， ap (λ (x : ℝ). x * (K * K * w * a * s * q)) (circle σ) ， ap (λ (x : ℝ). x * (a * s * q)) one ， ap (λ (x : ℝ). x * (S * b * c * q)) one ） (reify reals) tt)
+
+  still : (c : ℝ) → (σ : ℝ) → HasDerivAt (λ (x : ℝ). c) 𝟘 σ
+  still c σ = HasDerivAt.const σ c
+
+  U1 : (σ : ℝ) → U σ ≡ 𝟙
+  U1 = same_rates U (λ x. 𝟙) (λ x. 𝟘) d_U (still 𝟙)
+      (by_real （ ap Real.cos θ0 ∙ Real.cos-zero ， Real.cos-zero ， Real.sin-zero ， ap (λ (x : ℝ). x ⁻¹) r1 ， ap₂ (λ (x y : ℝ). x * y) (ap Real.cos θ0 ∙ Real.cos-zero) (ap (λ (x : ℝ). x ⁻¹) r1) ） (reify reals) tt)
+
+  V0 : (σ : ℝ) → V σ ≡ 𝟘
+  V0 = same_rates V (λ x. 𝟘) (λ x. 𝟘) d_V (still 𝟘)
+      (by_real （ Real.sin-zero ， ap Real.sin θ0 ∙ Real.sin-zero ， ap (λ (x : ℝ). x * (Real.cos (θ 𝟘) * (r 𝟘) ⁻¹)) Real.sin-zero ， ap (λ (x : ℝ). x * (Real.cos 𝟘 * (r 𝟘) ⁻¹)) (ap Real.sin θ0 ∙ Real.sin-zero) ） (reify reals) tt)
+
+  -- cos β cos θ = cos σ and cos β sin θ = S sin σ
+  pub on_circle : (σ : ℝ) → √ (cos_sq α₀ σ) * Real.cos (lon 𝟘 α₀ σ) ≡ Real.cos σ × √ (cos_sq α₀ σ) * Real.sin (lon 𝟘 α₀ σ) ≡ Real.sin α₀ * Real.sin σ
+  on_circle σ =
+      let a = S * Real.sin σ in let b = Real.cos σ in let c = Real.cos (θ σ) in let s = Real.sin (θ σ) in
+      let e₁ : b * c + a * s ≡ r σ = by_real （ ap (λ (x : ℝ). x * r σ) (U1 σ) ， ap (λ (x : ℝ). (b * c + a * s) * x) (ri σ) ） (reify reals) tt in
+      let e₂ : a * c - b * s ≡ 𝟘 = by_real （ ap (λ (x : ℝ). x * r σ) (V0 σ) ， ap (λ (x : ℝ). (a * c - b * s) * x) (ri σ) ） (reify reals) tt in
+      let k = circle (θ σ) in
+      (by_real （ ap (λ (x : ℝ). x * c) e₁ ， ap (λ (x : ℝ). x * s) e₂ ， ap (λ (x : ℝ). x * b) k ） (reify reals) tt,
+       by_real （ ap (λ (x : ℝ). x * s) e₁ ， ap (λ (x : ℝ). x * c) e₂ ， ap (λ (x : ℝ). x * a) k ） (reify reals) tt)
+
+  pub radius_pos : (σ : ℝ) → 𝟘 < √ (cos_sq α₀ σ)
+  radius_pos = r0
+
+  pub radius_sq : (σ : ℝ) → √ (cos_sq α₀ σ) * √ (cos_sq α₀ σ) ≡ 𝟙 - Real.cos α₀ * Real.sin σ * (Real.cos α₀ * Real.sin σ)
+  radius_sq σ = by_real （ rr σ ， D_is σ ） (reify reals) tt
+
+  pub sphere_rate : (σ : ℝ) → HasDerivAt (lon 𝟘 α₀) (Real.sin α₀ * (cos_sq α₀ σ) ⁻¹) σ
+  sphere_rate = d_θ
+
+  pub sphere_positive : (σ : ℝ) → 𝟘 < cos_sq α₀ σ
+  sphere_positive = D0
+
+  mod _ {σ₁ σ₂ : ℝ} (l : σ₁ < σ₂) (h : σ₂ - σ₁ < π) where
+    -- cos β₁ cos β₂ times the cosine and the sine of the longitude difference
+    pub both_points : (σ σ' : ℝ) → r σ * r σ' * Real.cos (θ σ' - θ σ) ≡ Real.cos σ * Real.cos σ' + S * S * (Real.sin σ * Real.sin σ') × r σ * r σ' * Real.sin (θ σ' - θ σ) ≡ S * Real.sin (σ' - σ)
+    both_points σ σ' =
+        let u = on_circle σ in let v = on_circle σ' in
+        (by_real （ ap (λ (x : ℝ). r σ * r σ' * x) (Real.cos-sub (θ σ') (θ σ)) ， ap₂ (λ (x y : ℝ). x * y) u.0 v.0 ， ap₂ (λ (x y : ℝ). x * y) u.1 v.1 ） (reify reals) tt,
+         by_real （ ap (λ (x : ℝ). r σ * r σ' * x) (Real.sin-sub (θ σ') (θ σ)) ， ap (λ (x : ℝ). S * x) (Real.sin-sub σ' σ) ， ap₂ (λ (x y : ℝ). x * y) u.0 v.1 ， ap₂ (λ (x y : ℝ). x * y) u.1 v.0 ） (reify reals) tt)
+
+    rate0 : (σ : ℝ) → 𝟘 < S * (D σ) ⁻¹
+    rate0 σ = mul-pos hs (inv-pos.1 (D0 σ))
+
+    pub turn_pos : 𝟘 < θ σ₂ - θ σ₁
+    turn_pos = obtain (mean_value (lon 𝟘 α₀) (λ σ. S * (D σ) ⁻¹) σ₁ σ₂ l (λ t p q. d_θ t)) λ c k.
+        by_real （ k.1 ， rate0 c ✕ (let q : 𝟘 < σ₂ - σ₁ = by_real l (reify reals) tt in q) ） (reify reals) tt
+
+    pub turn_top : θ σ₂ - θ σ₁ < π
+    turn_top =
+        or_elim (lt-or-ge (θ σ₂ - θ σ₁) π) (λ q. q) λ q.
+          let f : ℝ → ℝ = λ x. θ x - θ σ₁ in
+          let c : ContinuousOn f (Set.Icc σ₁ σ₂) = ContinuousOn.fold λ x m. ContinuousAt.continuous_within_at (HasDerivAt.continuous_at (HasDerivAt.sub-const (θ σ₁) (d_θ x))) in
+          let f1 : f σ₁ ≤ π = by_real Real.pi-pos (reify reals) tt in
+          obtain ((Set.mem-image _ _ _).0 (out_subset (intermediate_value-Icc (le_of_lt l) c) π (Set.mem-Icc.1 (f1, q)))) λ x hx.
+            let i = Set.mem-Icc.0 hx.0 in
+            let n : x ≢ σ₁ = λ e. by_real （ sym hx.1 ， ap f e ， Real.pi-pos ） (reify reals) tt in
+            let p : 𝟘 < Real.sin (x - σ₁) = Real.sin-pos_of_pos_of_lt-pi (by_real （ i.0 ， n ） (reify reals) tt) (by_real （ i.1 ， h ） (reify reals) tt) in
+            let b = (both_points σ₁ x).1 in
+            by_real （ b ， ap (λ (v : ℝ). r σ₁ * r x * v) (ap Real.sin hx.1 ∙ Real.sin-pi) ， hs ✕ p ） (reify reals) tt

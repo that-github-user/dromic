@@ -1,0 +1,304 @@
+-- The slope of ψ against Λ between two points of the closed upper half strip has a negative imaginary part.
+-- This is the inequality behind Theorem 7 of the theory paper.
+from crossings.Slope use cont_re, cont_im, Near, near_positive, near_both, near_weaken, near_equal, local_inverse_at, diff_re, diff_im, seg, seg_re, seg_im, mean_value
+from crossings.Strip use norm_pos, w, c, Dom, w_pos, c_below, dom_conj, dom_inside
+from crossings.Primitive use point_re, point_im
+from crossings.Longitude use Λ, ψ, slope, dΛ, dψ, Λ_conj, Λ_real, Λ_imag, separates, rises_right
+from crossings.Inverse use ℓ, up_sign, strict, onto, onto_all
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Group.Basic use sub-eq-zero
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Star.Basic use conj
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Complex.Basic.Complex use ext as Complex-ext
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_lt
+from mathlib.Prelude.Base use -◌, ap, ap₂, by_em, min, obtain, refl, subst, suppose_not, sym, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, ⟦◌⟧, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.Topology.Defs.Filter use ContinuousAt
+mod Classical where
+  pub from mathlib.Basic.Logic.Basic.Classical use axiom_of_choice
+mod Complex where
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm_real
+  pub from mathlib.Basic.Complex.Basic.Complex use I, add-im, add-re, conj-im
+mod ContinuousAt where
+  pub from mathlib.Topology.Algebra.Group.Defs.ContinuousAt use sub
+  pub from mathlib.Topology.Algebra.Monoid.Defs.ContinuousAt use add, mul
+  pub from mathlib.Topology.Continuous.ContinuousAt use const, id
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, congr_of_EventuallyEq, continuous_at
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+mod Real where
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+  pub from mathlib.Analysis.Real.Pi.Bounds.Real use pi-gt-three
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use sin-pos_of_pos_of_lt-pi
+
+-- body
+turned_left : (z d : ℂ) → (- Complex.I * z * d).re ≡ (z * d).im
+turned_left z d = simp complex_simps (by_real tt (reify reals) tt)
+
+turned_right : (k : ℝ) (C e : ℂ) → (- Complex.I * ⟦ conj ℂ ⟧ e * (↑ℂ k * C * e)).re ≡ (e.re ^ₙ 2 + e.im ^ₙ 2) * (k * C.im)
+turned_right k C e = simp complex_simps (by_real tt (reify reals) tt)
+
+slant_parts : (z d : ℂ) → (⟦ conj ℂ ⟧ z * d).im ≡ z.re * d.im - z.im * d.re
+slant_parts z d = simp complex_simps (by_real tt (reify reals) tt)
+
+-- The slant between two pairs of values, in real numbers.
+unfoldable pub four : (a b c d : ℂ) → ℝ
+four a b c d = (b.re - a.re) * (d.im - c.im) - (b.im - a.im) * (d.re - c.re)
+
+pub four_is : (a b c d : ℂ) → (⟦ conj ℂ ⟧ (b - a) * (d - c)).im ≡ four a b c d
+unfolding four
+four_is a b c d = slant_parts (b - a) (d - c) ∙ rw (diff_re b a, diff_im b a, diff_re d c, diff_im d c) refl
+
+-- Two halves of one chord.
+halves : (a m b p r s : ℂ) → m.re ≡ (a.re + b.re) / # 2 → m.im ≡ (a.im + b.im) / # 2
+    → four a b p s ≡ # 2 * four m b r s + # 2 * four a m p r
+unfolding four
+halves a m b p r s e f = rw (e, f) (by_real tt (reify reals) tt)
+
+pub mixed_pos : (x y t : ℝ) → 𝟘 < x → 𝟘 < y → 𝟘 ≤ t → t ≤ 𝟙 → 𝟘 < x + t * (y - x)
+mixed_pos x y t x0 y0 t0 t1 =
+    let s : 𝟘 ≤ 𝟙 - t = by_real t1 (reify reals) tt in
+    let m = min x y in
+    let m0 : 𝟘 < m = by_real （ x0 ， y0 ） (reify reals) tt in
+    let a : 𝟘 ≤ x - m = by_real tt (reify reals) tt in
+    let b : 𝟘 ≤ y - m = by_real tt (reify reals) tt in
+    by_real （ m0 ， s ✕ a ， t0 ✕ b ） (reify reals) tt
+
+pub mixed_below : (x y z t : ℝ) → x < z → y < z → 𝟘 ≤ t → t ≤ 𝟙 → x + t * (y - x) < z
+mixed_below x y z t h l t0 t1 =
+    by_real (mixed_pos (z - x) (z - y) t (by_real h (reify reals) tt) (by_real l (reify reals) tt) t0 t1) (reify reals) tt
+
+mod _ (k E : ℝ) (k0 : 𝟘 < k) (E1 : E < 𝟙) where
+  -- Λ is injective on the open strip.
+  pub strip_injective : (a b : ℂ) → 𝟘 < a.re → a.re < π → 𝟘 < b.re → b.re < π → Λ k E a ≡ Λ k E b → a ≡ b
+  strip_injective a b a0 a1 b0 b1 e = suppose_not λ n.
+      separates k E k0 E1 a b n
+        (λ t t0 t1.
+          dom_inside k E k0 E1 _ (rw (seg_re a b t) (mixed_pos _ _ t a0 b0 t0 t1)) (rw (seg_re a b t) (mixed_below _ _ _ t a1 b1 t0 t1)))
+        e
+
+  pub down_sign : (v : ℂ) → v ∈ Dom k E → 𝟘 < (Λ k E v).im → 𝟘 < v.im
+  down_sign v m h = suppose_not λ n.
+      by_em (v.im ≡ 𝟘)
+        (λ e.
+          let f : v ≡ ↑ℂ v.re = Complex-ext refl e in
+          by_real （ h ， ap (λ (x : ℂ). (Λ k E x).im) f ， Λ_real k E k0 E1 v.re ） (reify reals) tt)
+        λ e.
+          let p = up_sign k E k0 E1 (⟦ conj ℂ ⟧ v) (dom_conj k E k0 E1 v m)
+                (rw (Complex.conj-im v) (by_real （ n ， e ） (reify reals) tt)) in
+          by_real （ h ， p ， ap (λ (x : ℂ). x.im) (Λ_conj k E k0 E1 v m) ∙ Complex.conj-im (Λ k E v) ） (reify reals) tt
+
+  -- The rectangle of longitudes at the height M, and an inverse of Λ on it.
+  abbrev pub Inside : ℝ → ℂ → Type 0
+  Inside M z = 𝟘 < z.re × z.re < ℓ k E × ∣ z.im ∣ < M
+
+  abbrev Back : ℝ → (ℂ → ℂ) → Type 0
+  Back M g = (z : ℂ) → Inside M z → 𝟘 < (g z).re × (g z).re < π × Λ k E (g z) ≡ z
+
+  -- Λ takes every value inside of the rectangle.
+  abbrev pub Covers : ℝ → Type 0
+  Covers M = (z : ℂ) → Inside M z → ∃ λ (v : ℂ). 𝟘 < v.re × v.re < π × Λ k E v ≡ z
+
+  pub covers_low : (q : ℝ) → 𝟘 ≤ q → ↑ℂ q * Complex.I ∈ Dom k E → Covers (Λ k E (↑ℂ q * Complex.I)).im
+  covers_low q q0 m z h = onto k E k0 E1 q q0 m z h.0 h.1 h.2
+
+  pub covers_all : 𝟘 ≤ E → (M : ℝ) → Covers M
+  covers_all Ep M z h = onto_all k E k0 E1 Ep z h.0 h.1
+
+  back : (M : ℝ) → Covers M → ∃ λ (g : ℂ → ℂ). Back M g
+  back M cov =
+      Classical.axiom_of_choice {r = λ z v. Inside M z → 𝟘 < v.re × v.re < π × Λ k E v ≡ z} λ z.
+        by_em (Inside M z)
+          (λ h. obtain (cov z h) λ v hv. ∣ (v, λ _. hv) ∣₁)
+          λ n. ∣ (𝟘, λ h. absurd (n h)) ∣₁
+
+  near_inside : (M : ℝ) (z : ℂ) → Inside M z → Near z λ y. Inside M y
+  near_inside M z h =
+      let id : ContinuousAt (λ (v : ℂ). v) z = ContinuousAt.id in
+      let a : Near z λ y. 𝟘 < y.re = near_positive (λ y. y.re) (cont_re (λ v. v) z id) h.0 in
+      let b : Near z λ y. 𝟘 < ℓ k E - y.re =
+            near_positive (λ y. ℓ k E - y.re) (ContinuousAt.sub ContinuousAt.const (cont_re (λ v. v) z id)) (by_real h.1 (reify reals) tt) in
+      let c : Near z λ y. 𝟘 < M - y.im =
+            near_positive (λ y. M - y.im) (ContinuousAt.sub ContinuousAt.const (cont_im (λ v. v) z id)) (by_real h.2 (reify reals) tt) in
+      let d : Near z λ y. 𝟘 < M + y.im =
+            near_positive (λ y. M + y.im) (ContinuousAt.add ContinuousAt.const (cont_im (λ v. v) z id)) (by_real h.2 (reify reals) tt) in
+      near_weaken
+        (λ y k. (k.0.0, by_real k.0.1 (reify reals) tt, by_real （ k.1.0 ， k.1.1 ） (reify reals) tt))
+        (near_both (near_both a b) (near_both c d))
+
+  -- ψ as a function of the longitude has the rate k cos σ.
+  back_rate : (M : ℝ) (g : ℂ → ℂ) → Back M g → (z : ℂ) → Inside M z → HasDerivAt (λ y. ψ k E (g y)) (↑ℂ k * c k (g z)) z
+  unfolding slope
+  back_rate M g bg z h =
+      let v₀ = g z in
+      let b = bg z h in
+      let m = dom_inside k E k0 E1 v₀ b.0 b.1 in
+      let W = w k E v₀ in
+      let ne : W ≢ 𝟘 = λ e. by_real （ w_pos k E k0 E1 v₀ m ， ap (λ (x : ℂ). x.re) e ） (reify reals) tt in
+      obtain (local_inverse_at (Λ k E) v₀ W (strict k E k0 E1 v₀ m) ne) λ f hf.
+        let e : Λ k E v₀ ≡ z = b.2 in
+        let df : HasDerivAt f (W ⁻¹) z = subst (HasDerivAt f (W ⁻¹)) e hf.0 in
+        let fz : f z ≡ v₀ = sym (ap f e) ∙ hf.1 in
+        let nf : Near z λ y. Λ k E (f y) ≡ y = subst (λ (x : ℂ). Near x λ y. Λ k E (f y) ≡ y) e hf.2 in
+        let cf : ContinuousAt f z = HasDerivAt.continuous_at df in
+        let one : Near z λ y. 𝟘 < (f y).re = near_positive (λ y. (f y).re) (cont_re f z cf) (rw fz b.0) in
+        let two : Near z λ y. 𝟘 < π - (f y).re =
+              near_positive (λ y. π - (f y).re) (ContinuousAt.sub ContinuousAt.const (cont_re f z cf))
+                (rw fz (by_real b.1 (reify reals) tt)) in
+        let same : Near z λ y. ψ k E (g y) ≡ ψ k E (f y) =
+              near_weaken
+                (λ y l.
+                  let c = bg y l.0.0 in
+                  ap (ψ k E) (strip_injective (g y) (f y) c.0 c.1 l.1.0 (by_real l.1.1 (reify reals) tt) (c.2 ∙ sym l.0.1)))
+                (near_both (near_both (near_inside M z h) nf) (near_both one two)) in
+        let d : HasDerivAt (λ y. ψ k E (f y)) (↑ℂ k * c k v₀ * W * W ⁻¹) z =
+              HasDerivAt.comp z {h₂ = ψ k E} (subst (HasDerivAt (ψ k E) (↑ℂ k * c k v₀ * W)) (sym fz) (dψ k E k0 E1 v₀ m)) df in
+        HasDerivAt.congr_of_EventuallyEq
+          (HasDerivAt.congr_deriv d (field_simp (in_field ℂ ⨾ ne) (reify terms) found tt)) (near_equal same)
+
+  -- The inequality for two points of the open strip.
+  abbrev pub Slants : ℂ → ℂ → Type 0
+  Slants u v = (⟦ conj ℂ ⟧ (Λ k E v - Λ k E u) * (ψ k E v - ψ k E u)).im < 𝟘
+
+  pub slant_inside : (M : ℝ) → Covers M → (u v : ℂ)
+      → 𝟘 < u.re → u.re < π → 𝟘 < v.re → v.re < π
+      → Inside M (Λ k E u) → Inside M (Λ k E v)
+      → 𝟘 ≤ (Λ k E u).im → 𝟘 < (Λ k E v).im → Λ k E u ≢ Λ k E v → Slants u v
+  slant_inside M cov u v u0 u1 v0 v1 hu hv iu iv ne =
+      obtain (back M cov) λ g bg.
+        let a = Λ k E u in
+        let b = Λ k E v in
+        let gu : g a ≡ u = let h = bg a hu in strip_injective _ _ h.0 h.1 u0 u1 h.2 in
+        let gv : g b ≡ v = let h = bg b hv in strip_injective _ _ h.0 h.1 v0 v1 h.2 in
+        let on : (t : ℝ) → 𝟘 ≤ t → t ≤ 𝟙 → Inside M (seg a b t) = λ t t0 t1.
+              (rw (seg_re a b t) (mixed_pos _ _ t hu.0 hv.0 t0 t1),
+              rw (seg_re a b t) (mixed_below _ _ _ t hu.1 hv.1 t0 t1),
+              rw (seg_im a b t) (by_real
+                （ mixed_below a.im b.im M t (by_real hu.2 (reify reals) tt) (by_real hv.2 (reify reals) tt) t0 t1 ，
+                  mixed_below (- a.im) (- b.im) M t (by_real hu.2 (reify reals) tt) (by_real hv.2 (reify reals) tt) t0 t1 ）
+                (reify reals) tt)) in
+        obtain (mean_value (λ y. ψ k E (g y)) (λ y. ↑ℂ k * c k (g y)) (- Complex.I * ⟦ conj ℂ ⟧ (b - a)) a b
+            λ t t0 t1. back_rate M g bg _ (on t t0 t1))
+          λ t ht.
+            let t0 = le_of_lt ht.0 in
+            let t1 = le_of_lt ht.1 in
+            let y = seg a b t in
+            let h = bg y (on t t0 t1) in
+            let my = dom_inside k E k0 E1 (g y) h.0 h.1 in
+            let s : 𝟘 ≤ 𝟙 - t = by_real ht.1 (reify reals) tt in
+            let up : 𝟘 < (g y).im =
+                  down_sign (g y) my (rw (h.2, seg_im a b t) (by_real （ s ✕ iu ， ht.0 ✕ iv ） (reify reals) tt)) in
+            let C = c_below k E k0 E1 (g y) my (Real.sin-pos_of_pos_of_lt-pi h.0 h.1) up in
+            let N = norm_pos (b - a) λ z. ne (sym (sub-eq-zero.0 z)) in
+            let l = ap₂ (λ (x y : ℂ). (⟦ conj ℂ ⟧ (b - a) * (ψ k E x - ψ k E y)).im) (sym gv) (sym gu) in
+            let r = l ∙ sym (turned_left (⟦ conj ℂ ⟧ (b - a)) (ψ k E (g b) - ψ k E (g a))) ∙ ht.2 ∙ turned_right k (c k (g y)) (b - a) in
+            by_real （ r ， N ✕ (k0 ✕ C) ） (reify reals) tt
+
+  pub up_weak : (v : ℂ) → v ∈ Dom k E → 𝟘 ≤ v.im → 𝟘 ≤ (Λ k E v).im
+  up_weak v m h =
+      by_em (v.im ≡ 𝟘)
+        (λ e.
+          let f : v ≡ ↑ℂ v.re = Complex-ext refl e in
+          by_real （ ap (λ (x : ℂ). (Λ k E x).im) f ， Λ_real k E k0 E1 v.re ） (reify reals) tt)
+        λ n. le_of_lt (up_sign k E k0 E1 v m (by_real （ h ， n ） (reify reals) tt))
+
+  near_four : (b v : ℂ) → b ∈ Dom k E → 𝟘 < four (Λ k E b) (Λ k E v) (ψ k E b) (ψ k E v)
+      → Near b λ u. 𝟘 < four (Λ k E u) (Λ k E v) (ψ k E u) (ψ k E v)
+  unfolding four
+  near_four b v m h =
+      let l = HasDerivAt.continuous_at (dΛ k E k0 E1 b m) in
+      let p = HasDerivAt.continuous_at (dψ k E k0 E1 b m) in
+      let from : (f : ℂ → ℝ) (x : ℝ) → ContinuousAt f b → ContinuousAt (λ u. x - f u) b = λ f x c. ContinuousAt.sub ContinuousAt.const c in
+      near_positive _
+        (ContinuousAt.sub
+          (ContinuousAt.mul (from _ (Λ k E v).re (cont_re (Λ k E) b l)) (from _ (ψ k E v).im (cont_im (ψ k E) b p)))
+          (ContinuousAt.mul (from _ (Λ k E v).im (cont_im (Λ k E) b l)) (from _ (ψ k E v).re (cont_re (ψ k E) b p)))) h
+
+  -- The weak inequality at a point of the imaginary axis, as a limit.
+  slant_weak : (M : ℝ) → Covers M → (b v : ℂ)
+      → b ∈ Dom k E → b.re ≡ 𝟘 → 𝟘 ≤ b.im → (Λ k E b).im < M
+      → 𝟘 < v.re → v.re < π → Inside M (Λ k E v) → 𝟘 < (Λ k E v).im
+      → four (Λ k E b) (Λ k E v) (ψ k E b) (ψ k E v) ≤ 𝟘
+  slant_weak M cov b v mb br bi hb v0 v1 hv iv = suppose_not λ n.
+      let l = HasDerivAt.continuous_at (dΛ k E k0 E1 b mb) in
+      let zr = Λ_imag k E k0 E1 b mb br in
+      let zi = up_weak b mb bi in
+      let one = near_four b v mb (by_real n (reify reals) tt) in
+      let two : Near b λ u. 𝟘 < (Λ k E v).re - (Λ k E u).re =
+            near_positive (λ u. (Λ k E v).re - (Λ k E u).re) (ContinuousAt.sub ContinuousAt.const (cont_re (Λ k E) b l))
+              (by_real （ zr ， hv.0 ） (reify reals) tt) in
+      let three : Near b λ u. 𝟘 < M - (Λ k E u).im =
+            near_positive (λ u. M - (Λ k E u).im) (ContinuousAt.sub ContinuousAt.const (cont_im (Λ k E) b l))
+              (by_real hb (reify reals) tt) in
+      obtain (near_both one (near_both two three)) λ r hr.
+        let ε = min r 𝟙 / # 2 in
+        let e0 : 𝟘 < ε = by_real hr.0 (reify reals) tt in
+        let e1 : ε < r = by_real hr.0 (reify reals) tt in
+        let e2 : ε < 𝟙 = by_real tt (reify reals) tt in
+        let u = b + ↑ℂ ε in
+        let ur : u.re ≡ ε = Complex.add-re b (↑ℂ ε) ∙ by_real br (reify reals) tt in
+        let ui : u.im ≡ b.im = Complex.add-im b (↑ℂ ε) ∙ by_real tt (reify reals) tt in
+        let near : ‖ u - b ‖ < r =
+              let e : u - b ≡ ↑ℂ ε = by_ring (reify terms) tt in
+              rw (e, Complex.norm_real ε, Real.norm-eq-abs ε) (by_real （ e0 ， e1 ） (reify reals) tt) in
+        let h = hr.1 u near in
+        let u0 : 𝟘 < u.re = rw ur e0 in
+        let u1 : u.re < π = rw ur (by_real （ e2 ， Real.pi-gt-three ） (reify reals) tt) in
+        let mu = dom_inside k E k0 E1 u u0 u1 in
+        let path : (t : ℝ) → 𝟘 ≤ t → t ≤ 𝟙 → seg b u t ∈ Dom k E = λ t t0 t1.
+              by_em (t ≡ 𝟘)
+                (λ z. subst (λ (x : ℂ). x ∈ Dom k E)
+                  (Complex-ext (sym (seg_re b u t ∙ by_real (ap (λ (s : ℝ). s * (u.re - b.re)) z) (reify reals) tt))
+                    (sym (seg_im b u t ∙ by_real (ap (λ (s : ℝ). s * (u.im - b.im)) z) (reify reals) tt))) mb)
+                λ z.
+                  let tp : 𝟘 < t = by_real （ t0 ， z ） (reify reals) tt in
+                  let s : 𝟘 ≤ 𝟙 - t = by_real t1 (reify reals) tt in
+                  let e : (seg b u t).re ≡ t * ε = seg_re b u t
+                        ∙ by_real （ br ， ap (λ (x : ℝ). t * x) br ， ap (λ (x : ℝ). t * x) ur ） (reify reals) tt in
+                  dom_inside k E k0 E1 _ (rw e (by_real (tp ✕ e0) (reify reals) tt))
+                    (rw e (by_real （ s ✕ e0 ， e2 ， Real.pi-gt-three ） (reify reals) tt)) in
+        let lr : 𝟘 < (Λ k E u).re =
+              subst (λ (x : ℝ). x < (Λ k E u).re) zr (rises_right k E k0 E1 b u (sym ui) (by_real （ br ， ur ， e0 ） (reify reals) tt) path) in
+        let li : 𝟘 ≤ (Λ k E u).im = up_weak u mu (rw ui bi) in
+        let hu : Inside M (Λ k E u) =
+              (lr, by_real （ h.1.0 ， hv.1 ） (reify reals) tt, by_real （ li ， h.1.1 ） (reify reals) tt) in
+        let s = slant_inside M cov u v u0 u1 v0 v1 hu hv li iv
+              (λ e. by_real （ h.1.0 ， ap (λ (x : ℂ). x.re) e ） (reify reals) tt) in
+        by_real （ h.0 ， sym (four_is (Λ k E u) (Λ k E v) (ψ k E u) (ψ k E v)) ， s ） (reify reals) tt
+
+  -- The inequality at a point of the imaginary axis.
+  pub slant_axis : (M : ℝ) → Covers M → (b v : ℂ)
+      → b ∈ Dom k E → b.re ≡ 𝟘 → 𝟘 ≤ b.im → (Λ k E b).im < M
+      → 𝟘 < v.re → v.re < π → Inside M (Λ k E v) → 𝟘 < (Λ k E v).im
+      → Slants b v
+  slant_axis M cov b v mb br bi hb v0 v1 hv iv =
+      let zr = Λ_imag k E k0 E1 b mb br in
+      let zi = up_weak b mb bi in
+      let mid = ↑ℂ (((Λ k E b).re + (Λ k E v).re) / # 2) + ↑ℂ (((Λ k E b).im + (Λ k E v).im) / # 2) * Complex.I in
+      let mr = point_re (((Λ k E b).re + (Λ k E v).re) / # 2) (((Λ k E b).im + (Λ k E v).im) / # 2) in
+      let mi = point_im (((Λ k E b).re + (Λ k E v).re) / # 2) (((Λ k E b).im + (Λ k E v).im) / # 2) in
+      let hm : Inside M mid =
+            (rw mr (by_real （ zr ， hv.0 ） (reify reals) tt), rw mr (by_real （ zr ， hv.0 ， hv.1 ） (reify reals) tt),
+            rw mi (by_real （ zi ， hb ， iv ， hv.2 ） (reify reals) tt)) in
+      obtain (cov mid hm) λ x hx.
+        let xr : (Λ k E x).re ≡ ((Λ k E b).re + (Λ k E v).re) / # 2 = ap (λ (y : ℂ). y.re) hx.2 ∙ mr in
+        let xi : (Λ k E x).im ≡ ((Λ k E b).im + (Λ k E v).im) / # 2 = ap (λ (y : ℂ). y.im) hx.2 ∙ mi in
+        let hx' = subst (Inside M) (sym hx.2) hm in
+        let up : 𝟘 < (Λ k E x).im = by_real （ xi ， zi ， iv ） (reify reals) tt in
+        let A = slant_inside M cov x v hx.0 hx.1 v0 v1 hx' hv (le_of_lt up) iv
+              (λ e. by_real （ xr ， zr ， hv.0 ， ap (λ (y : ℂ). y.re) e ） (reify reals) tt) in
+        let B = slant_weak M cov b x mb br bi hb hx.0 hx.1 hx' up in
+        by_real
+          （ four_is (Λ k E b) (Λ k E v) (ψ k E b) (ψ k E v) ， halves (Λ k E b) (Λ k E x) (Λ k E v) (ψ k E b) (ψ k E x) (ψ k E v) xr xi ，
+            sym (four_is (Λ k E x) (Λ k E v) (ψ k E x) (ψ k E v)) ， A ， B ） (reify reals) tt

@@ -1,0 +1,235 @@
+-- Algebraic numbers and angles, and the theorem of Baker as a hypothesis.
+from mathlib.Algebra.Algebra.Defs use algebra_map
+from mathlib.Algebra.Arithmetic.Int use ℤ↑
+from mathlib.Algebra.Arithmetic.NatCast use #◌, ℕ↑
+from mathlib.Algebra.Arithmetic.Rat use ℚ
+from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∑◌
+from mathlib.Algebra.Group.DivInvMonoid use div-eq-mul-inv, inv-eq_of_mul-eq-one_right
+from mathlib.Algebra.Group.Hom.Defs use map-one
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Batteries.Classes.RatCast use ℚ↑
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Fin.VecNotation use !⟨◌，◌⟩, !⟨◌，◌，◌⟩
+from mathlib.Data.Nat.Cast.Defs use one-add-one-eq-two
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.LinearAlgebra.LinearIndependent.Defs use LinearIndependent
+from mathlib.Prelude.Base use #', -◌, Fin, ap, ap₂, subst, sym, ℕ, ℤ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^ₙ◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.RingTheory.Algebraic.Basic use is_algebraic-algebra_map
+from mathlib.RingTheory.Algebraic.Defs use IsAlgebraic
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+mod Complex where
+  pub from mathlib.Analysis.Complex.Exponential.Complex use exp, exp-Nat-mul, exp-add, of_real-exp
+  pub from mathlib.Analysis.Complex.Trigonometric.Complex use exp-mul-I, of_real-cos, of_real-sin
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Complex use exp-Int-mul-two-pi-mul-I
+  pub from mathlib.Basic.Complex.Basic.Complex use I, I-ne-zero, I-sq, of_real-add, of_real-div, of_real-int_cast, of_real-mul, of_real-nat_cast, of_real-neg, of_real-of_nat, of_real-one, of_real-rat_cast, of_real-sub
+mod Fin where
+  pub from mathlib.Algebra.Arithmetic.FinLemmas use forall_Fin-succ, forall_Fin-two
+  pub from mathlib.Algebra.BigOperators.Fin.Fin use sum-univ-three, sum-univ-two
+mod Fintype where
+  pub from mathlib.LinearAlgebra.LinearIndependent.Defs.Fintype use LinearIndependent-iff
+mod IsAlgebraic where
+  pub from mathlib.RingTheory.Algebraic.Basic.IsAlgebraic use inv, of_pow, rat_cast
+  pub from mathlib.RingTheory.Algebraic.Integral.IsAlgebraic use add, mul, neg, sub
+mod LinearIndependent where
+  pub from mathlib.LinearAlgebra.LinearIndependent.Lemmas.LinearIndependent use pair_iff
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use mul-pos, succ-pos
+  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-ne-zero
+  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul
+mod Rat where
+  pub from mathlib.Algebra.Arithmetic.Rat use den-nz, den-pos
+  pub from mathlib.Algebra.Field.Defs.Rat use cast_def, smul_def
+  pub from mathlib.Base.Rat.Fraction.Rat use den, num
+mod Real where
+  pub from mathlib.Analysis.Complex.Exponential.Real use exp
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cos-neg, sin, sin-neg, sin-sq-add-cos-sq
+  pub from mathlib.Analysis.Real.Sqrt.Real use mul_self_sqrt
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Arctan.Real use arctan, cos-arctan, sin-arctan
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use cos-add-Int-mul-two-pi, sin-add-Int-mul-two-pi
+
+-- body
+via : {x z : ℂ} (y : ℂ) → x ≡ y → y ≡ z → x ≡ z
+via y a b = a ∙ b
+
+-- Baker's theorem: logarithms of algebraic numbers that are linearly independent over ℚ are linearly independent over the algebraic numbers.
+-- It is not in the library. Results that need it have it as a hypothesis.
+unfoldable pub Baker : Type 0
+Baker =
+    (n : ℕ) (l b : Fin n → ℂ) → ((i : Fin n) → IsAlgebraic ℚ (Complex.exp (l i))) → ((i : Fin n) → IsAlgebraic ℚ (b i)) → LinearIndependent ℚ l
+      → ∑ (λ (i : Fin n). b i * l i) ≡ 𝟘 → (i : Fin n) → b i ≡ 𝟘
+
+-- An angle α is algebraic if exp(i α) is an algebraic number.
+unfoldable pub Angle : ℝ → Type 0
+Angle α = IsAlgebraic ℚ (Complex.exp (Complex.I * ↑ℂ α))
+
+abbrev pub Alg : ℂ → Type 0
+Alg z = IsAlgebraic ℚ z
+
+pub alg_div : {a b : ℂ} → Alg a → Alg b → Alg (a / b)
+alg_div {a} {b} h k = subst Alg (sym (div-eq-mul-inv a b)) (IsAlgebraic.mul h (IsAlgebraic.inv k))
+
+pub alg_one : Alg 𝟙
+alg_one = subst Alg (map-one (algebra_map ℚ ℂ)) (is_algebraic-algebra_map 𝟙)
+
+pub alg_two : Alg (# 2)
+alg_two = subst Alg one-add-one-eq-two (IsAlgebraic.add alg_one alg_one)
+
+pub alg_I : Alg Complex.I
+alg_I = IsAlgebraic.of_pow {n = 2} (Nat.succ-pos 1) (subst Alg (sym Complex.I-sq) (IsAlgebraic.neg alg_one))
+
+pub alg_rational : (q : ℚ) → Alg (ℚ↑ q)
+alg_rational q = IsAlgebraic.rat_cast ℚ q
+
+pub polar : (α : ℝ) → Complex.exp (Complex.I * ↑ℂ α) ≡ ↑ℂ (Real.cos α) + Complex.I * ↑ℂ (Real.sin α)
+polar α =
+    ap Complex.exp {x = Complex.I * ↑ℂ α} {y = ↑ℂ α * Complex.I} (by_ring (reify terms) tt) ∙ Complex.exp-mul-I (↑ℂ α)
+    ∙ ap₂ (λ (x y : ℂ). x + y * Complex.I) (sym (Complex.of_real-cos α)) (sym (Complex.of_real-sin α)) ∙ by_ring (reify terms) tt
+
+unit_circle : (α : ℝ) → ↑ℂ (Real.cos α) * ↑ℂ (Real.cos α) + ↑ℂ (Real.sin α) * ↑ℂ (Real.sin α) ≡ 𝟙
+unit_circle α =
+    ap₂ (λ (x y : ℂ). x + y) (sym (Complex.of_real-mul (Real.cos α) (Real.cos α))) (sym (Complex.of_real-mul (Real.sin α) (Real.sin α)))
+    ∙ sym (Complex.of_real-add (Real.cos α * Real.cos α) (Real.sin α * Real.sin α))
+    ∙ ap ↑ℂ◌ {x = Real.cos α * Real.cos α + Real.sin α * Real.sin α} {y = 𝟙} (by_real (Real.sin-sq-add-cos-sq α) (reify reals) tt) ∙ Complex.of_real-one
+
+polar_inv : (α : ℝ) → Complex.exp (Complex.I * ↑ℂ α) ⁻¹ ≡ ↑ℂ (Real.cos α) - Complex.I * ↑ℂ (Real.sin α)
+polar_inv α =
+    let z = Complex.exp (Complex.I * ↑ℂ α) in
+    let c = ↑ℂ (Real.cos α) in let s = ↑ℂ (Real.sin α) in
+    let e : z * (c - Complex.I * s) ≡ 𝟙 =
+          ap (λ (y : ℂ). y * (c - Complex.I * s)) (polar α) ∙ ring_using (in_ring ℂ ⨾ Complex.I-sq ⨾ unit_circle α) (reify terms) found tt in
+    inv-eq_of_mul-eq-one_right e
+
+pub alg_cos : {α : ℝ} → Angle α → Alg (↑ℂ (Real.cos α))
+unfolding Angle
+alg_cos {α} h =
+    subst Alg (ap₂ (λ (x y : ℂ). (x + y) / # 2) (polar α) (polar_inv α) ∙ by_field (reify terms) tt) (alg_div (IsAlgebraic.add h (IsAlgebraic.inv h)) alg_two)
+
+pub alg_sin : {α : ℝ} → Angle α → Alg (↑ℂ (Real.sin α))
+unfolding Angle
+alg_sin {α} h =
+    subst Alg (ap₂ (λ (x y : ℂ). (x - y) / (# 2 * Complex.I)) (polar α) (polar_inv α) ∙ field_simp (in_field ℂ ⨾ Complex.I-ne-zero) (reify terms) found tt)
+      (alg_div (IsAlgebraic.sub h (IsAlgebraic.inv h)) (IsAlgebraic.mul alg_two alg_I))
+
+pub angle_of : {α : ℝ} → Alg (↑ℂ (Real.cos α)) → Alg (↑ℂ (Real.sin α)) → Angle α
+unfolding Angle
+angle_of {α} h k = subst Alg (sym (polar α)) (IsAlgebraic.add h (IsAlgebraic.mul alg_I k))
+
+-- Every rational number of degrees is an algebraic angle, because exp(i α) is a root of unity.
+pub angle_degrees : (q : ℚ) → Angle (ℚ↑ q * π / # 180)
+unfolding Angle
+angle_degrees q =
+    let n = Rat.num q in let d = Rat.den q in
+    let N = 360 * d in
+    let θ = ℚ↑ q * π / # 180 in
+    let d0 : ℕ↑ {R = ℝ} d ≢ 𝟘 = Nat.cast-ne-zero.1 (Rat.den-nz q) in
+    let e : ℕ↑ {R = ℝ} N * θ ≡ ℤ↑ n * (# 2 * π) =
+          ap (λ (x : ℝ). x * θ) (Nat.cast-mul 360 d) ∙ ap (λ (x : ℝ). ℕ↑ 360 * ℕ↑ d * (x * π / # 180)) (Rat.cast_def q) ∙ field_simp (in_field ℝ ⨾ d0) (reify terms) found tt in
+    let k : ℕ↑ {R = ℂ} N * (Complex.I * ↑ℂ θ) ≡ ℤ↑ n * (# 2 * ↑ℂ π * Complex.I) =
+          ap (λ (x : ℂ). x * (Complex.I * ↑ℂ θ)) (sym (Complex.of_real-nat_cast N))
+          ∙ via (Complex.I * (↑ℂ (ℕ↑ N) * ↑ℂ θ)) (by_ring (reify terms) tt)
+              (ap (λ (x : ℂ). Complex.I * x)
+                  (sym (Complex.of_real-mul (ℕ↑ N) θ) ∙ ap ↑ℂ◌ e ∙ Complex.of_real-mul (ℤ↑ n) (# 2 * π)
+                    ∙ ap₂ (λ (x y : ℂ). x * y) (Complex.of_real-int_cast n) (Complex.of_real-mul (# 2) π ∙ ap (λ (x : ℂ). x * ↑ℂ π) (Complex.of_real-of_nat 2)))
+                ∙ by_ring (reify terms) tt) in
+    IsAlgebraic.of_pow {n = N} (Nat.mul-pos (Nat.succ-pos 359) (Rat.den-pos q))
+      (subst Alg (sym (sym (Complex.exp-Nat-mul (Complex.I * ↑ℂ θ) N) ∙ ap Complex.exp k ∙ Complex.exp-Int-mul-two-pi-mul-I n)) alg_one)
+
+-- The two cases of Baker's theorem that the proof needs: three logarithms, and two of them.
+pub rational_real : (q : ℚ) → ↑ℂ (ℚ↑ {R = ℝ} q) ≡ ℚ↑ q
+rational_real q = Complex.of_real-rat_cast q
+
+pub baker_two : Baker → (x y b c : ℂ) → Alg (Complex.exp x) → Alg (Complex.exp y) → Alg b → Alg c
+    → ((s t : ℚ) → ℚ↑ s * x + ℚ↑ t * y ≡ 𝟘 → s ≡ 𝟘 × t ≡ 𝟘) → b * x + c * y ≡ 𝟘 → b ≡ 𝟘 × c ≡ 𝟘
+unfolding Baker mathlib.Data.Fin.VecNotation.Matrix.vec_cons mathlib.Data.Fin.Tuple.Basic.Fin.cons mathlib.Algebra.Arithmetic.FinLemmas.cases mathlib.Algebra.Arithmetic.FinLemmas.induction mathlib.Algebra.Arithmetic.FinLemmas.induction-go
+baker_two B x y b c hx hy hb hc free e =
+    let l : Fin 2 → ℂ = !⟨ x ， y ⟩ in let k : Fin 2 → ℂ = !⟨ b ， c ⟩ in
+    let independent : LinearIndependent ℚ l =
+          LinearIndependent.pair_iff.1 λ s t h. free s t (ap₂ (λ (u v : ℂ). u + v) (sym (Rat.smul_def s x)) (sym (Rat.smul_def t y)) ∙ h) in
+    let all = B 2 l k (Fin.forall_Fin-two.1 (hx, hy)) (Fin.forall_Fin-two.1 (hb, hc)) independent (Fin.sum-univ-two (λ (i : Fin 2). k i * l i) ∙ e) in
+    (all (#' 0), all (#' 1))
+
+all_three : {P : Fin 3 → Type 0} → P (#' 0) → P (#' 1) → P (#' 2) → (i : Fin 3) → P i
+all_three {P} a b c = Fin.forall_Fin-succ.1 (a, Fin.forall_Fin-two.1 (b, c))
+
+pub baker_three : Baker → (x y z b c d : ℂ) → Alg (Complex.exp x) → Alg (Complex.exp y) → Alg (Complex.exp z) → Alg b → Alg c → Alg d
+    → ((r s t : ℚ) → ℚ↑ r * x + ℚ↑ s * y + ℚ↑ t * z ≡ 𝟘 → r ≡ 𝟘 × s ≡ 𝟘 × t ≡ 𝟘) → b * x + c * y + d * z ≡ 𝟘 → b ≡ 𝟘
+unfolding Baker mathlib.Data.Fin.VecNotation.Matrix.vec_cons mathlib.Data.Fin.Tuple.Basic.Fin.cons mathlib.Algebra.Arithmetic.FinLemmas.cases mathlib.Algebra.Arithmetic.FinLemmas.induction mathlib.Algebra.Arithmetic.FinLemmas.induction-go
+baker_three B x y z b c d hx hy hz hb hc hd free e =
+    let l : Fin 3 → ℂ = !⟨ x ， y ， z ⟩ in let k : Fin 3 → ℂ = !⟨ b ， c ， d ⟩ in
+    let independent : LinearIndependent ℚ l =
+          Fintype.LinearIndependent-iff.1 λ g h.
+            let q = free (g (#' 0)) (g (#' 1)) (g (#' 2))
+                  (ap₂ (λ (u v : ℂ). u + v)
+                      (ap₂ (λ (u v : ℂ). u + v) (sym (Rat.smul_def (g (#' 0)) x)) (sym (Rat.smul_def (g (#' 1)) y))) (sym (Rat.smul_def (g (#' 2)) z))
+                    ∙ sym (Fin.sum-univ-three (λ (i : Fin 3). g i • l i)) ∙ h) in
+            all_three {P = λ (i : Fin 3). g i ≡ 𝟘} q.0 q.1 q.2 in
+    B 3 l k (all_three {P = λ (i : Fin 3). Alg (Complex.exp (l i))} hx hy hz) (all_three {P = λ (i : Fin 3). Alg (k i)} hb hc hd) independent (Fin.sum-univ-three (λ (i : Fin 3). k i * l i) ∙ e) (#' 0)
+
+-- Real algebraic numbers.
+abbrev pub RAlg : ℝ → Type 0
+RAlg x = Alg (↑ℂ x)
+
+pub real_add : {x y : ℝ} → RAlg x → RAlg y → RAlg (x + y)
+real_add {x} {y} h k = subst Alg (sym (Complex.of_real-add x y)) (IsAlgebraic.add h k)
+
+pub real_sub : {x y : ℝ} → RAlg x → RAlg y → RAlg (x - y)
+real_sub {x} {y} h k = subst Alg (sym (Complex.of_real-sub x y)) (IsAlgebraic.sub h k)
+
+pub real_mul : {x y : ℝ} → RAlg x → RAlg y → RAlg (x * y)
+real_mul {x} {y} h k = subst Alg (sym (Complex.of_real-mul x y)) (IsAlgebraic.mul h k)
+
+pub real_neg : {x : ℝ} → RAlg x → RAlg (- x)
+real_neg {x} h = subst Alg (sym (Complex.of_real-neg x)) (IsAlgebraic.neg h)
+
+pub real_div : {x y : ℝ} → RAlg x → RAlg y → RAlg (x / y)
+real_div {x} {y} h k = subst Alg (sym (Complex.of_real-div x y)) (alg_div h k)
+
+pub real_one : RAlg 𝟙
+real_one = subst Alg (sym Complex.of_real-one) alg_one
+
+pub real_two : RAlg (# 2)
+real_two = subst RAlg (let e : 𝟙 + 𝟙 ≡ # 2 = by_real tt (reify reals) tt in e) (real_add real_one real_one)
+
+pub real_root : {x : ℝ} → 𝟘 ≤ x → RAlg x → RAlg (√ x)
+real_root {x} p h =
+    IsAlgebraic.of_pow {n = 2} (Nat.succ-pos 1)
+      (subst Alg (ap ↑ℂ◌ (sym (Real.mul_self_sqrt p)) ∙ Complex.of_real-mul (√ x) (√ x) ∙ by_ring (reify terms) tt) h)
+
+pub real_exp : {x : ℝ} → RAlg (Real.exp x) → Alg (Complex.exp (↑ℂ x))
+real_exp {x} h = subst Alg (Complex.of_real-exp x) h
+
+-- Sums and multiples of algebraic angles.
+pub angle_add : {α β : ℝ} → Angle α → Angle β → Angle (α + β)
+unfolding Angle
+angle_add {α} {β} h k =
+    subst Alg (sym (Complex.exp-add (Complex.I * ↑ℂ α) (Complex.I * ↑ℂ β)) ∙ ap Complex.exp (ap (λ (x : ℂ). x) (by_ring (reify terms) tt) ∙ ap (λ (x : ℂ). Complex.I * x) (sym (Complex.of_real-add α β))))
+      (IsAlgebraic.mul h k)
+
+pub angle_neg : {α : ℝ} → Angle α → Angle (- α)
+angle_neg {α} h =
+    angle_of (subst RAlg (sym (Real.cos-neg α)) (alg_cos h)) (subst RAlg (sym (Real.sin-neg α)) (real_neg (alg_sin h)))
+
+pub angle_turns : {α : ℝ} (k : ℤ) → Angle α → Angle (α + # 2 * π * ℤ↑ k)
+angle_turns {α} k h =
+    let e : α + # 2 * π * ℤ↑ k ≡ α + ℤ↑ k * (# 2 * π) = by_ring (reify terms) tt in
+    angle_of (subst RAlg (sym (ap Real.cos e ∙ Real.cos-add-Int-mul-two-pi α k)) (alg_cos h)) (subst RAlg (sym (ap Real.sin e ∙ Real.sin-add-Int-mul-two-pi α k)) (alg_sin h))
+
+pub angle_arctan : {x : ℝ} → RAlg x → Angle (Real.arctan x)
+angle_arctan {x} h =
+    let r = real_root {x = 𝟙 + x ^ₙ 2} (by_real (square x) (reify reals) tt) (subst RAlg (let e : 𝟙 + x * x ≡ 𝟙 + x ^ₙ 2 = by_ring (reify terms) tt in e) (real_add real_one (real_mul h h))) in
+    angle_of (subst RAlg (sym (Real.cos-arctan x)) (real_div real_one r)) (subst RAlg (sym (Real.sin-arctan x)) (real_div h r))
+
+pub real_square_root : {x : ℝ} → RAlg (x * x) → RAlg x
+real_square_root {x} h = IsAlgebraic.of_pow {n = 2} (Nat.succ-pos 1) (subst Alg (Complex.of_real-mul x x ∙ by_ring (reify terms) tt) h)
+
+-- An angle is algebraic if its cosine is.
+pub angle_by_cos : {α : ℝ} → RAlg (Real.cos α) → Angle α
+angle_by_cos {α} h =
+    angle_of h (real_square_root (subst RAlg (let e : 𝟙 - Real.cos α * Real.cos α ≡ Real.sin α * Real.sin α = by_real (Real.sin-sq-add-cos-sq α) (reify reals) tt in e) (real_sub real_one (real_mul h h))))

@@ -1,0 +1,251 @@
+-- The discs in which a cubic polynomial of a function that is real only at real points is itself real only at real points.
+from crossings.Cubic use Q, Q_im, Same, same_zero, same_pos
+from crossings.Kernel use high_bound, lower_bounds, norm_parts
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Defs use mul-zero
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs-neg, abs_of_neg, abs_of_nonneg, abs_of_pos, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use mul-pos, mul_nonneg
+from mathlib.Analysis.Calculus.Deriv.Basic use deriv
+from mathlib.Analysis.Calculus.FDeriv.Defs use DifferentiableAt
+from mathlib.Analysis.Normed.Group.Basic use norm-sub-norm-le, norm_nonneg
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.Normed.Ring.Basic use norm-mul
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_lt
+from mathlib.Prelude.Base use -◌, ap, ap₂, by_em, or_elim, or_inl, or_inr, refl, subst, suppose_not, sym, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Casts use push_cast
+from mathlib.SolverAdapter.Shut use marked
+mod Complex where
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm_real
+  pub from mathlib.Basic.Complex.Basic.Complex use I, I-sq, of_real-im, of_real-mul, of_real-neg, of_real-re, of_real-sub, sub-im, sub-re
+mod Real where
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+  pub from mathlib.Analysis.Real.Sqrt.Real use sq-sqrt, sqrt_nonneg
+
+-- body
+-- The region where the imaginary part of Q(z) = z³/3 - ζ z has a fixed sign: Im Q = Im z (x² - y²/3 - ζ). First ζ = m² with the
+-- centre c > m.
+outer : (m c ρ x y : ℝ) → 𝟘 ≤ m → m < c → 𝟘 ≤ ρ → # 2 * (c + m) * ρ ≤ (c - m) * (c + # 2 * m) → (x - c) ^ₙ 2 + y ^ₙ 2 < ρ ^ₙ 2
+    → 𝟘 < x ^ₙ 2 - y ^ₙ 2 / # 3 - m ^ₙ 2
+outer m c ρ x y m0 mc ρ0 h k =
+    let c0 : 𝟘 < c = by_real （ m0 ， mc ） (reify reals) tt in
+    let g : 𝟘 < c - m = by_real mc (reify reals) tt in
+    let p : 𝟘 < c + m = by_real （ c0 ， m0 ） (reify reals) tt in
+    let r1 : ρ ≤ c - m = suppose_not λ n.
+          let q : 𝟘 < ρ - (c - m) = by_real n (reify reals) tt in by_real （ h ， q ✕ p ， g ✕ c0 ） (reify reals) tt in
+    let r2 : # 2 * ρ ≤ c = suppose_not λ n.
+          let q : 𝟘 < # 2 * ρ - c = by_real n (reify reals) tt in by_real （ h ， q ✕ p ， m0 ✕ m0 ） (reify reals) tt in
+    let s = c - x in
+    let s2 : s ^ₙ 2 < ρ ^ₙ 2 = by_real （ k ， square y ） (reify reals) tt in
+    let s1 : s < ρ = suppose_not λ n.
+          let q : 𝟘 ≤ s - ρ = by_real n (reify reals) tt in by_real （ s2 ， q ✕ q ， q ✕ ρ0 ） (reify reals) tt in
+    let a : 𝟘 < ρ - s = by_real s1 (reify reals) tt in
+    let b : 𝟘 ≤ # 6 * c - # 4 * (ρ + s) = by_real （ r2 ， s1 ， c0 ） (reify reals) tt in
+    let u : 𝟘 ≤ c - ρ - m = by_real r1 (reify reals) tt in
+    let v : 𝟘 ≤ c - ρ + m = by_real （ r1 ， m0 ） (reify reals) tt in
+    by_real （ k ， a ✕ b ， u ✕ v ） (reify reals) tt
+
+-- The centre between 0 and m.
+inner : (m c ρ x y : ℝ) → 𝟘 ≤ c → c < m → 𝟘 ≤ ρ → # 2 * (c + m) * ρ ≤ (m - c) * (c + # 2 * m) → (x - c) ^ₙ 2 + y ^ₙ 2 < ρ ^ₙ 2
+    → x ^ₙ 2 - y ^ₙ 2 / # 3 - m ^ₙ 2 < 𝟘
+inner m c ρ x y c0 cm ρ0 h k =
+    let g : 𝟘 < m - c = by_real cm (reify reals) tt in
+    let p : 𝟘 < c + m = by_real （ c0 ， cm ） (reify reals) tt in
+    let r1 : ρ ≤ m - c = suppose_not λ n.
+          let q : 𝟘 < ρ - (m - c) = by_real n (reify reals) tt in by_real （ h ， q ✕ p ， g ✕ c0 ） (reify reals) tt in
+    let s = x - c in
+    let s2 : s ^ₙ 2 < ρ ^ₙ 2 = by_real （ k ， square y ） (reify reals) tt in
+    let s1 : s < ρ = suppose_not λ n.
+          let q : 𝟘 ≤ s - ρ = by_real n (reify reals) tt in by_real （ s2 ， q ✕ q ， q ✕ ρ0 ） (reify reals) tt in
+    let s3 : - ρ < s = suppose_not λ n.
+          let q : 𝟘 ≤ - s - ρ = by_real n (reify reals) tt in by_real （ s2 ， q ✕ q ， q ✕ ρ0 ） (reify reals) tt in
+    let a : 𝟘 < m - x = by_real （ s1 ， r1 ） (reify reals) tt in
+    let b : 𝟘 < m + x = by_real （ s3 ， r1 ， c0 ） (reify reals) tt in
+    by_real （ a ✕ b ， square y ） (reify reals) tt
+
+-- ζ = -m²
+single : (m c ρ x y : ℝ) → m ≢ 𝟘 → # 4 * ρ ^ₙ 2 ≤ c ^ₙ 2 + # 4 * m ^ₙ 2 → (x - c) ^ₙ 2 + y ^ₙ 2 < ρ ^ₙ 2 → 𝟘 < x ^ₙ 2 - y ^ₙ 2 / # 3 + m ^ₙ 2
+single m c ρ x y m0 h k = by_real （ h ， k ， square (# 2 * x - c / # 2) ， square c ， square m ） (reify reals) tt
+
+-- The number |Q(c) - Q(m)| on the real axis, and the condition without absolute values.
+real_case : (m c ρ : ℝ) → 𝟘 ≤ m → 𝟘 ≤ c → c ^ₙ 2 ≢ m ^ₙ 2 → 𝟘 ≤ ρ
+    → # 2 * ∣ c ^ₙ 2 - m ^ₙ 2 ∣ * ρ ≤ # 3 * ∣ c ^ₙ 3 / # 3 - m ^ₙ 2 * c - - (# 2 / # 3 * m ^ₙ 3) ∣ → (x y : ℝ) → (x - c) ^ₙ 2 + y ^ₙ 2 < ρ ^ₙ 2
+    → 𝟘 < (c ^ₙ 2 - m ^ₙ 2) * (x ^ₙ 2 - y ^ₙ 2 / # 3 - m ^ₙ 2)
+real_case m c ρ m0 c0 ne ρ0 h x y k =
+    let e : ∣ c ^ₙ 3 / # 3 - m ^ₙ 2 * c - - (# 2 / # 3 * m ^ₙ 3) ∣ ≡ (c - m) ^ₙ 2 * (c + # 2 * m) / # 3 =
+          let p : 𝟘 ≤ (c - m) ^ₙ 2 * (c + # 2 * m) / # 3 =
+                let q : 𝟘 ≤ c + # 2 * m = by_real （ c0 ， m0 ） (reify reals) tt in by_real (square (c - m) ✕ q) (reify reals) tt in
+          ap (λ (v : ℝ). ∣ v ∣) {x = c ^ₙ 3 / # 3 - m ^ₙ 2 * c - - (# 2 / # 3 * m ^ₙ 3)} {y = (c - m) ^ₙ 2 * (c + # 2 * m) / # 3} (by_real tt (reify reals) tt) ∙ abs_of_nonneg p in
+    by_em (m < c)
+      (λ l.
+        let g : 𝟘 < c - m = by_real l (reify reals) tt in
+        let p : 𝟘 < c + m = by_real （ l ， m0 ） (reify reals) tt in
+        let D : 𝟘 < c ^ₙ 2 - m ^ₙ 2 = by_real (g ✕ p) (reify reals) tt in
+        let f : # 2 * (c ^ₙ 2 - m ^ₙ 2) * ρ ≤ (c - m) ^ₙ 2 * (c + # 2 * m) = by_real （ h ， e ， ap (λ (v : ℝ). v * ρ) (abs_of_pos D) ） (reify reals) tt in
+        let f' : # 2 * (c + m) * ρ ≤ (c - m) * (c + # 2 * m) = suppose_not λ n.
+              let q : 𝟘 < # 2 * (c + m) * ρ - (c - m) * (c + # 2 * m) = by_real n (reify reals) tt in by_real （ f ， q ✕ g ） (reify reals) tt in
+        mul-pos D (outer m c ρ x y m0 l ρ0 f' k))
+      λ n.
+        let l : c < m = suppose_not λ n'. ne (ap (λ (v : ℝ). v ^ₙ 2) {x = c} {y = m} (by_real （ n ， n' ） (reify reals) tt)) in
+        let g : 𝟘 < m - c = by_real l (reify reals) tt in
+        let p : 𝟘 < c + m = by_real （ l ， c0 ） (reify reals) tt in
+        let D : c ^ₙ 2 - m ^ₙ 2 < 𝟘 = by_real (g ✕ p) (reify reals) tt in
+        let f : # 2 * (m ^ₙ 2 - c ^ₙ 2) * ρ ≤ (c - m) ^ₙ 2 * (c + # 2 * m) = by_real （ h ， e ， ap (λ (v : ℝ). v * ρ) (abs_of_neg D) ） (reify reals) tt in
+        let f' : # 2 * (c + m) * ρ ≤ (m - c) * (c + # 2 * m) = suppose_not λ n.
+              let q : 𝟘 < # 2 * (c + m) * ρ - (m - c) * (c + # 2 * m) = by_real n (reify reals) tt in by_real （ f ， q ✕ g ） (reify reals) tt in
+        let r = inner m c ρ x y c0 l ρ0 f' k in
+        let D' : 𝟘 < - (c ^ₙ 2 - m ^ₙ 2) = by_real D (reify reals) tt in
+        let r' : 𝟘 < - (x ^ₙ 2 - y ^ₙ 2 / # 3 - m ^ₙ 2) = by_real r (reify reals) tt in
+        by_real (D' ✕ r') (reify reals) tt
+
+-- Both signs of ζ and of the centre. The numbers c with c² = 4 ζ³/9 are the values of Q at its critical points. For ζ > 0 only the critical point
+-- on the side of y₀ counts, whose value has the other sign.
+abbrev pub Clear : (ζ y₀ ρ : ℝ) → Type 0
+Clear ζ y₀ ρ = (c : ℂ) → c * c ≡ ↑ℂ (# 4 / # 9 * ζ ^ₙ 3) → c.re * y₀ ≤ 𝟘 → # 2 * ∣ y₀ ^ₙ 2 - ζ ∣ * ρ ≤ # 3 * ‖ ↑ℂ (y₀ ^ₙ 3 / # 3 - ζ * y₀) - c ‖
+
+real_norm : (x : ℝ) → ‖ ↑ℂ x ‖ ≡ ∣ x ∣
+real_norm x = Complex.norm_real x ∙ Real.norm-eq-abs x
+
+parts : (F K : ℝ) → (↑ℂ F - ↑ℂ K * Complex.I).re ≡ F × (↑ℂ F - ↑ℂ K * Complex.I).im ≡ - K
+parts F K = (simp complex_simps (by_real tt (reify reals) tt), simp complex_simps (by_real tt (reify reals) tt))
+
+imaginary : (K : ℝ) → (↑ℂ K * Complex.I).re ≡ 𝟘
+imaginary K = simp complex_simps (by_real tt (reify reals) tt)
+
+region : (ζ y₀ ρ : ℝ) → y₀ ^ₙ 2 ≢ ζ → 𝟘 ≤ ρ → Clear ζ y₀ ρ → (x y : ℝ) → (x - y₀) ^ₙ 2 + y ^ₙ 2 < ρ ^ₙ 2 → 𝟘 < (y₀ ^ₙ 2 - ζ) * (x ^ₙ 2 - y ^ₙ 2 / # 3 - ζ)
+region ζ y₀ ρ ne ρ0 h x y k = by_em (𝟘 ≤ ζ)
+    (λ z0.
+      let m = √ ζ in
+      let m0 : 𝟘 ≤ m = Real.sqrt_nonneg ζ in
+      let e : m ^ₙ 2 ≡ ζ = Real.sq-sqrt z0 in
+      -- the critical value of the sign s
+      let at : (s : ℝ) → s * s ≡ 𝟙 → s * y₀ ≤ 𝟘 → # 2 * ∣ y₀ ^ₙ 2 - m ^ₙ 2 ∣ * ρ ≤ # 3 * ∣ y₀ ^ₙ 3 / # 3 - m ^ₙ 2 * y₀ - s * (# 2 / # 3 * m ^ₙ 3) ∣ = λ s hs hy.
+            let M0 : 𝟘 ≤ m ^ₙ 3 = by_real ((m0 ✕ m0) ✕ m0) (reify reals) tt in
+            let hy' : 𝟘 ≤ - (s * y₀) = by_real hy (reify reals) tt in
+            let side : (↑ℂ (s * (# 2 / # 3 * m ^ₙ 3))).re * y₀ ≤ 𝟘 =
+                  by_real （ ap (λ (v : ℝ). v * y₀) (Complex.of_real-re (s * (# 2 / # 3 * m ^ₙ 3))) ， M0 ✕ hy' ） (reify reals) tt in
+            let q : ↑ℂ (s * (# 2 / # 3 * m ^ₙ 3)) * ↑ℂ (s * (# 2 / # 3 * m ^ₙ 3)) ≡ ↑ℂ (# 4 / # 9 * (m ^ₙ 2) ^ₙ 3) =
+                  sym (Complex.of_real-mul _ _) ∙ ap (λ (v : ℝ). ↑ℂ v) (by_real (ap (λ (v : ℝ). v * (# 2 / # 3 * m ^ₙ 3) ^ₙ 2) hs) (reify reals) tt) in
+            let H : Clear (m ^ₙ 2) y₀ ρ = subst (λ (v : ℝ). Clear v y₀ ρ) (sym e) h in
+            let n : ‖ ↑ℂ (y₀ ^ₙ 3 / # 3 - m ^ₙ 2 * y₀) - ↑ℂ (s * (# 2 / # 3 * m ^ₙ 3)) ‖ ≡ ∣ y₀ ^ₙ 3 / # 3 - m ^ₙ 2 * y₀ - s * (# 2 / # 3 * m ^ₙ 3) ∣ =
+                  ap (λ (v : ℂ). ‖ v ‖) (sym (Complex.of_real-sub _ _)) ∙ real_norm _ in
+            by_real （ H _ q side ， n ） (reify reals) tt in
+      let ne' : y₀ ^ₙ 2 ≢ m ^ₙ 2 = λ u. ne (u ∙ e) in
+      let r : 𝟘 < (y₀ ^ₙ 2 - m ^ₙ 2) * (x ^ₙ 2 - y ^ₙ 2 / # 3 - m ^ₙ 2) =
+            by_em (𝟘 ≤ y₀)
+              (λ c0. real_case m y₀ ρ m0 c0 ne' ρ0
+                (by_real （ at (- 𝟙) (by_real tt (reify reals) tt) (by_real c0 (reify reals) tt) ， ap (λ (v : ℝ). ∣ v ∣) {x = y₀ ^ₙ 3 / # 3 - m ^ₙ 2 * y₀ - - 𝟙 * (# 2 / # 3 * m ^ₙ 3)} {y = y₀ ^ₙ 3 / # 3 - m ^ₙ 2 * y₀ - - (# 2 / # 3 * m ^ₙ 3)}
+                    (by_real tt (reify reals) tt) ） (reify reals) tt) x y k)
+              λ n.
+                let c0 : 𝟘 ≤ - y₀ = by_real n (reify reals) tt in
+                let a1 : ∣ y₀ ^ₙ 2 - m ^ₙ 2 ∣ ≡ ∣ (- y₀) ^ₙ 2 - m ^ₙ 2 ∣ = ap (λ (v : ℝ). ∣ v ∣) (by_real tt (reify reals) tt) in
+                let a2 : ∣ y₀ ^ₙ 3 / # 3 - m ^ₙ 2 * y₀ - 𝟙 * (# 2 / # 3 * m ^ₙ 3) ∣ ≡ ∣ (- y₀) ^ₙ 3 / # 3 - m ^ₙ 2 * - y₀ - - (# 2 / # 3 * m ^ₙ 3) ∣ =
+                      sym (abs-neg _) ∙ ap (λ (v : ℝ). ∣ v ∣) (by_real tt (reify reals) tt) in
+                let w = real_case m (- y₀) ρ m0 c0 (λ u. ne' (by_real u (reify reals) tt)) ρ0
+                      (by_real （ at 𝟙 (by_real tt (reify reals) tt) (by_real c0 (reify reals) tt) ， ap (λ (v : ℝ). v * ρ) a1 ， a2 ） (reify reals) tt) (- x) y (by_real k (reify reals) tt) in
+                by_real w (reify reals) tt in
+      subst (λ (v : ℝ). 𝟘 < (y₀ ^ₙ 2 - v) * (x ^ₙ 2 - y ^ₙ 2 / # 3 - v)) e r)
+    λ n.
+      let z0 : 𝟘 ≤ - ζ = by_real n (reify reals) tt in
+      let m = √ (- ζ) in
+      let e : m ^ₙ 2 ≡ - ζ = Real.sq-sqrt z0 in
+      let ez : ζ ≡ - m ^ₙ 2 = by_real e (reify reals) tt in
+      let m1 : m ≢ 𝟘 = λ u. n (by_real （ e ， ap (λ (v : ℝ). v ^ₙ 2) u ） (reify reals) tt) in
+      let K = # 2 / # 3 * m ^ₙ 3 in
+      let c = ↑ℂ K * Complex.I in
+      let q0 : c * c ≡ - (↑ℂ K * ↑ℂ K) = ring_using (in_ring ℂ ⨾ Complex.I-sq) (reify terms) found tt in
+      let k9 : - (K * K) ≡ # 4 / # 9 * ζ ^ₙ 3 = by_real (ap (λ (v : ℝ). v ^ₙ 3) ez) (reify reals) tt in
+      let q : c * c ≡ ↑ℂ (# 4 / # 9 * ζ ^ₙ 3) =
+            q0 ∙ ap (λ (v : ℂ). - v) (sym (Complex.of_real-mul K K)) ∙ sym (Complex.of_real-neg (K * K)) ∙ ap (λ (v : ℝ). ↑ℂ v) k9 in
+      let side : c.re * y₀ ≤ 𝟘 =
+            by_real (ap (λ (v : ℝ). v * y₀) (imaginary K)) (reify reals) tt in
+      let F = y₀ ^ₙ 3 / # 3 - ζ * y₀ in
+      let N = ‖ ↑ℂ F - c ‖ in
+      let N2 : N ^ₙ 2 ≡ F ^ₙ 2 + K ^ₙ 2 =
+            let P = parts F K in
+            norm_parts _ ∙ ap₂ (λ (u v : ℝ). u ^ₙ 2 + v ^ₙ 2) P.0 P.1 ∙ by_real tt (reify reals) tt in
+      let D : 𝟘 < y₀ ^ₙ 2 - ζ = by_real （ n ， square y₀ ） (reify reals) tt in
+      let f : # 2 * (y₀ ^ₙ 2 + m ^ₙ 2) * ρ ≤ # 3 * N = by_real （ h c q side ， ap (λ (v : ℝ). v * ρ) (abs_of_pos D) ， ap (λ (v : ℝ). v * ρ) ez ） (reify reals) tt in
+      let W : 𝟘 < y₀ ^ₙ 2 + m ^ₙ 2 = by_real （ D ， ez ） (reify reals) tt in
+      let N0 : 𝟘 ≤ N = norm_nonneg _ in
+      let N3 : # 9 * N ^ₙ 2 ≡ (y₀ ^ₙ 2 + m ^ₙ 2) ^ₙ 2 * (y₀ ^ₙ 2 + # 4 * m ^ₙ 2) =
+            by_real （ N2 ， ap (λ (v : ℝ). (y₀ ^ₙ 3 / # 3 - v * y₀) ^ₙ 2) ez ） (reify reals) tt in
+      let g : (# 2 * (y₀ ^ₙ 2 + m ^ₙ 2) * ρ) ^ₙ 2 ≤ (# 3 * N) ^ₙ 2 =
+            let u : 𝟘 ≤ # 3 * N - # 2 * (y₀ ^ₙ 2 + m ^ₙ 2) * ρ = by_real f (reify reals) tt in
+            let v : 𝟘 ≤ # 3 * N + # 2 * (y₀ ^ₙ 2 + m ^ₙ 2) * ρ = by_real （ N0 ， W ✕ ρ0 ） (reify reals) tt in
+            by_real (u ✕ v) (reify reals) tt in
+      let r : # 4 * ρ ^ₙ 2 ≤ y₀ ^ₙ 2 + # 4 * m ^ₙ 2 = suppose_not λ w.
+            let u : 𝟘 < # 4 * ρ ^ₙ 2 - (y₀ ^ₙ 2 + # 4 * m ^ₙ 2) = by_real w (reify reals) tt in
+            by_real （ g ， N3 ， u ✕ (W ✕ W) ） (reify reals) tt in
+      let s : 𝟘 < x ^ₙ 2 - y ^ₙ 2 / # 3 - ζ = by_real （ single m y₀ ρ x y m1 r k ， ez ） (reify reals) tt in
+      mul-pos D s
+
+same_times : {a b w : ℝ} → Same a b → 𝟘 < w → Same a (w * b)
+same_times {a} {b} {w} h w0 = or_elim h (λ p. or_inl (by_real (p ✕ w0) (reify reals) tt)) λ z. or_inr (z.0, ap (λ (v : ℝ). w * v) z.1 ∙ mul-zero w)
+
+mod _ {R₁ R : ℝ} (R0 : 𝟘 < R) (RR : R < R₁) (Y : ℂ → ℂ)
+    (d : (t : ℂ) → ‖ t ‖ < R₁ → DifferentiableAt ℂ Y t) (s : (t : ℂ) → ‖ t ‖ < R₁ → Same t.im (Y t).im) where
+  -- The upper bound around 0.
+  spread : (t : ℂ) → ‖ t ‖ < R → ‖ Y t - Y (↑ℂ 𝟘) ‖ * (R - ‖ t ‖) ^ₙ 2 ≤ (deriv Y (↑ℂ 𝟘)).re * ‖ t ‖ * R ^ₙ 2
+  spread t h =
+      let X = ‖ t ‖ in
+      let X0 : 𝟘 ≤ X = norm_nonneg t in
+      let k : 𝟘 < R - X = by_real h (reify reals) tt in
+      let D = ‖ Y t - Y (↑ℂ 𝟘) ‖ in
+      let D0 : 𝟘 ≤ D = norm_nonneg _ in
+      let b = high_bound R0 RR Y d s 𝟘 (by_real R0 (reify reals) tt) t (le_of_lt h) in
+      let e₂ : ‖ t - ↑ℂ 𝟘 ‖ ≡ X = ap (λ (v : ℂ). ‖ v ‖) {x = t - ↑ℂ 𝟘} {y = t} (marked (simp push_cast (by_ring (reify terms) tt))) in
+      let e₃ : ‖ ↑ℂ (R ^ₙ 2) - ↑ℂ 𝟘 * t ‖ ≡ R ^ₙ 2 =
+            ap (λ (v : ℂ). ‖ v ‖) {x = ↑ℂ (R ^ₙ 2) - ↑ℂ 𝟘 * t} {y = ↑ℂ (R ^ₙ 2)} (marked (simp push_cast (by_ring (reify terms) tt))) ∙ real_norm _ ∙ abs_of_pos (by_real (R0 ✕ R0) (reify reals) tt) in
+      let Z = ‖ ↑ℂ (R ^ₙ 2) - t * t ‖ in
+      let z : R ^ₙ 2 - X ^ₙ 2 ≤ Z =
+            by_real （ norm-sub-norm-le (↑ℂ (R ^ₙ 2)) (t * t) ， real_norm (R ^ₙ 2) ∙ abs_of_pos (by_real (R0 ✕ R0) (reify reals) tt) ， norm-mul t t ） (reify reals) tt in
+      let b' : D * Z * (R ^ₙ 2 - R * X) ≤ (deriv Y (↑ℂ 𝟘)).re * (X * R ^ₙ 2) * (R ^ₙ 2 + R * X) = rw (e₂, e₃) at b in
+      let z' : 𝟘 ≤ Z - (R ^ₙ 2 - X ^ₙ 2) = by_real z (reify reals) tt in
+      let p : 𝟘 < R * (R + X) = mul-pos R0 (by_real （ R0 ， X0 ） (reify reals) tt) in
+      let q : 𝟘 ≤ D * (R * (R - X)) = mul_nonneg D0 (le_of_lt (mul-pos R0 k)) in
+      suppose_not λ n.
+        let g : 𝟘 < D * (R - X) ^ₙ 2 - (deriv Y (↑ℂ 𝟘)).re * X * R ^ₙ 2 = by_real n (reify reals) tt in
+        by_real （ b' ， z' ✕ q ， g ✕ p ） (reify reals) tt
+
+  -- If ρ (1 - r/R)² = Y'(0) r, then Y maps the disc |t| < r into the disc with the radius ρ around Y(0).
+  pub cubic_real : (ζ r ρ : ℝ) → 𝟘 < r → r < R → ρ * (R - r) ^ₙ 2 ≡ (deriv Y (↑ℂ 𝟘)).re * r * R ^ₙ 2
+      → (Y (↑ℂ 𝟘)).re ^ₙ 2 ≢ ζ → Clear ζ (Y (↑ℂ 𝟘)).re ρ → (t : ℂ) → ‖ t ‖ < r → Same t.im (((Y (↑ℂ 𝟘)).re ^ₙ 2 - ζ) * (Q ζ (Y t)).im)
+  cubic_real ζ r ρ r0 rR e ne h t ht =
+      let L = lower_bounds {R₁ = R₁} {R = R} R0 RR Y d s 𝟘 (by_real R0 (reify reals) tt) in
+      let δ = (deriv Y (↑ℂ 𝟘)).re in
+      let δ0 : 𝟘 < δ = L.0.0 in
+      let X = ‖ t ‖ in
+      let X0 : 𝟘 ≤ X = norm_nonneg t in
+      let D = ‖ Y t - Y (↑ℂ 𝟘) ‖ in
+      let D0 : 𝟘 ≤ D = norm_nonneg _ in
+      let k : 𝟘 < R - r = by_real rR (reify reals) tt in
+      let l : 𝟘 < r - X = by_real ht (reify reals) tt in
+      let R2 : 𝟘 < R ^ₙ 2 = by_real (R0 ✕ R0) (reify reals) tt in
+      let b = spread t (by_real （ ht ， rR ） (reify reals) tt) in
+      let c : (R - r) ^ₙ 2 ≤ (R - X) ^ₙ 2 = by_real （ l ✕ l ， l ✕ k ） (reify reals) tt in
+      let c' : 𝟘 ≤ (R - X) ^ₙ 2 - (R - r) ^ₙ 2 = by_real c (reify reals) tt in
+      let k2 : 𝟘 < (R - r) ^ₙ 2 = by_real (k ✕ k) (reify reals) tt in
+      let near : D < ρ = suppose_not λ n.
+            let g : 𝟘 ≤ D - ρ = by_real n (reify reals) tt in
+            by_real （ b ， e ， g ✕ k2 ， c' ✕ D0 ， l ✕ (δ0 ✕ R2) ） (reify reals) tt in
+      let ρ0 : 𝟘 ≤ ρ = by_real （ near ， D0 ） (reify reals) tt in
+      let z = Y t in
+      let y₀ = (Y (↑ℂ 𝟘)).re in
+      let i : (Y (↑ℂ 𝟘)).im ≡ 𝟘 = same_zero (s (↑ℂ 𝟘) (by_real （ real_norm 𝟘 ， R0 ， RR ） (reify reals) tt)) (Complex.of_real-im 𝟘) in
+      let n2 : D ^ₙ 2 ≡ (z.re - y₀) ^ₙ 2 + z.im ^ₙ 2 =
+            norm_parts _ ∙ ap₂ (λ (u v : ℝ). u ^ₙ 2 + v ^ₙ 2) (Complex.sub-re z (Y (↑ℂ 𝟘))) (Complex.sub-im z (Y (↑ℂ 𝟘)) ∙ rw i (by_real tt (reify reals) tt)) in
+      let k3 : (z.re - y₀) ^ₙ 2 + z.im ^ₙ 2 < ρ ^ₙ 2 =
+            let u : 𝟘 < ρ - D = by_real near (reify reals) tt in by_real （ n2 ， u ✕ u ， u ✕ D0 ） (reify reals) tt in
+      let w = region ζ y₀ ρ ne ρ0 h z.re z.im k3 in
+      let f : (z.re ^ₙ 2 - z.im ^ₙ 2 / # 3 - ζ) * (y₀ ^ₙ 2 - ζ) * z.im ≡ (y₀ ^ₙ 2 - ζ) * (Q ζ z).im = by_real (ap (λ (v : ℝ). (y₀ ^ₙ 2 - ζ) * v) (Q_im ζ z)) (reify reals) tt in
+      subst (λ (v : ℝ). Same t.im v) f (same_times (s t (by_real （ ht ， rR ， RR ） (reify reals) tt)) (by_real w (reify reals) tt))

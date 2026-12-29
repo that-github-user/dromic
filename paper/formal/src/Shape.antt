@@ -1,0 +1,145 @@
+-- The constants that belong to an azimuth α₀ and a slope T of the loxodrome.
+from crossings.Ratio use Good
+from mathlib.Algebra.Arithmetic.Int use ℤ↑, ↑ℤ◌
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos, mul-pos
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, refl, subst, suc, sym, ℕ, ℤ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, 𝟘, 𝟙
+from mathlib.Rules.ComplexSimps use complex_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+mod Complex where
+  pub from mathlib.Basic.Complex.Basic.Complex use I, of_real-int_cast
+mod Int where
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use succ-pos
+  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use cast-pos
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin, sin-sq-add-cos-sq, tan, tan-eq-sin-div-cos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use cos-pos_of_mem-Ioo, pi-pos, sin-pos_of_pos_of_lt-pi
+mod Set where
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Ioo
+
+-- body
+-- The constants of the equation for w satisfy the conditions of the lemmas.
+mod _ (e2 s T : ℝ) (s0 : 𝟘 < s) (s1 : s < 𝟙) (t0 : 𝟘 < T) where
+  unfoldable pub p : ℂ
+  p = 𝟙 - Complex.I * ↑ℂ T
+
+  unfoldable pub p' : ℂ
+  p' = 𝟙 + Complex.I * ↑ℂ T
+
+  unfoldable pub q1 : ℂ
+  q1 = # 2 - # 4 * (↑ℂ s * ↑ℂ s)
+
+  unfoldable pub q2 : ℂ
+  q2 = # 2 - # 4 * (↑ℂ e2 * (↑ℂ s * ↑ℂ s))
+
+  mod _ (n : ℕ) where
+    whole_pos : 𝟘 < ℤ↑ {R = ℝ} (↑ℤ (suc n))
+    whole_pos = subst (λ (x : ℝ). 𝟘 < x) (sym (Int.cast-nat_cast {R = ℝ} (suc n))) (Nat.cast-pos.1 (Nat.succ-pos n))
+
+  as_real : (r : ℤ) → ↑ℂ (ℤ↑ {R = ℝ} r) ≡ ℤ↑ {R = ℂ} r
+  as_real r = Complex.of_real-int_cast r
+
+  im_p : (a : ℝ) → (↑ℂ a * ↑ℂ a * (p * p)).im ≡ - (# 2 * (a * a) * T)
+  unfolding p
+  im_p a = simp complex_simps (by_real tt (reify reals) tt)
+
+  im_p' : (a : ℝ) → (↑ℂ a * ↑ℂ a * (p' * p')).im ≡ # 2 * (a * a) * T
+  unfolding p'
+  im_p' a = simp complex_simps (by_real tt (reify reals) tt)
+
+  im_left : (a : ℝ) → (↑ℂ a * ↑ℂ a * ((# 2 - q2) * ((p - p') * (p - p')))).im ≡ 𝟘
+  unfolding p p' q2
+  im_left a = simp complex_simps (by_real tt (reify reals) tt)
+
+  im_right : (a : ℝ) → (↑ℂ a * ↑ℂ a * ((# 2 - q1) * (p * p))).im ≡ - (# 8 * (a * a) * (s * s) * T)
+  unfolding p q1
+  im_right a = simp complex_simps (by_real tt (reify reals) tt)
+
+  im_right' : (a : ℝ) → (↑ℂ a * ↑ℂ a * ((# 2 - q1) * (p' * p'))).im ≡ # 8 * (a * a) * (s * s) * T
+  unfolding p' q1
+  im_right' a = simp complex_simps (by_real tt (reify reals) tt)
+
+  re_last : (p * (q2 - q1 - # 2) + # 2 * p').re ≡ # 4 * (s * s) - # 4 * (e2 * (s * s))
+  unfolding p p' q1 q2
+  re_last = simp complex_simps (by_real tt (reify reals) tt)
+
+  im_last : (p * (q2 - q1 - # 2) + # 2 * p').im ≡ T * (# 4 - # 4 * (s * s) + # 4 * (e2 * (s * s)))
+  unfolding p p' q1 q2
+  im_last = simp complex_simps (by_real tt (reify reals) tt)
+
+  pub good : Good q1 q2 p p'
+  unfolding p p' q1 q2
+  good =
+      record {
+        np = λ h. let e : 𝟙 {α = ℝ} ≡ 𝟘 = sym (simp complex_simps (by_real tt (reify reals) tt)) ∙ ap (λ (z : ℂ). z.re) h in by_real e (reify reals) tt;
+        np' = λ h. let e : 𝟙 {α = ℝ} ≡ 𝟘 = sym (simp complex_simps (by_real tt (reify reals) tt)) ∙ ap (λ (z : ℂ). z.re) h in by_real e (reify reals) tt;
+        n1 = λ h.
+          let e : # 2 - # 4 * (s * s) ≡ # 2 = sym (simp complex_simps (by_real tt (reify reals) tt)) ∙ ap (λ (z : ℂ). z.re) h ∙ simp complex_simps refl in
+          by_real （ e ， s0 ✕ s0 ） (reify reals) tt;
+        n2 = λ h.
+          let e : # 2 - # 4 * (s * s) ≡ - # 2 = sym (simp complex_simps (by_real tt (reify reals) tt)) ∙ ap (λ (z : ℂ). z.re) h ∙ simp complex_simps refl in
+          let k : 𝟘 < 𝟙 - s = by_real s1 (reify reals) tt in
+          by_real （ e ， k ✕ s0 ， s1 ） (reify reals) tt;
+        H1 = λ m n h.
+          let a : ℝ = ℤ↑ (↑ℤ (suc m)) in let b : ℝ = ℤ↑ (↑ℤ (suc n)) in
+          let pa : 𝟘 < a = whole_pos m in let pb : 𝟘 < b = whole_pos n in
+          let e : - (# 2 * (a * a) * T) ≡ # 2 * (b * b) * T = sym (im_p a) ∙ ap (λ (z : ℂ). z.im) h ∙ im_p' b in
+          let x : 𝟘 < a * a * T = mul-pos (mul-pos pa pa) t0 in let y : 𝟘 < b * b * T = mul-pos (mul-pos pb pb) t0 in
+          by_real （ e ， x ， y ） (reify reals) tt;
+        H2 = λ n r h.
+          let a : ℝ = ℤ↑ r in let b : ℝ = ℤ↑ (↑ℤ (suc n)) in
+          let pb : 𝟘 < b = whole_pos n in
+          let e : 𝟘 ≡ - (# 8 * (b * b) * (s * s) * T) = sym (im_left a) ∙ ap (λ (z : ℂ). z.im) h ∙ im_right b in
+          let y : 𝟘 < b * b * (s * s) * T = mul-pos (mul-pos (mul-pos pb pb) (mul-pos s0 s0)) t0 in
+          by_real （ e ， y ） (reify reals) tt;
+        H3 = λ n r h.
+          let a : ℝ = ℤ↑ r in let b : ℝ = ℤ↑ (↑ℤ (suc n)) in
+          let pb : 𝟘 < b = whole_pos n in
+          let e : 𝟘 ≡ # 8 * (b * b) * (s * s) * T = sym (im_left a) ∙ ap (λ (z : ℂ). z.im) h ∙ im_right' b in
+          let y : 𝟘 < b * b * (s * s) * T = mul-pos (mul-pos (mul-pos pb pb) (mul-pos s0 s0)) t0 in
+          by_real （ e ， y ） (reify reals) tt;
+        H4 = λ h.
+          let e : # 4 * (s * s) - # 4 * (e2 * (s * s)) ≡ 𝟘 = sym re_last ∙ ap (λ (z : ℂ). z.re) h in
+          let f : T * (# 4 - # 4 * (s * s) + # 4 * (e2 * (s * s))) ≡ 𝟘 = sym im_last ∙ ap (λ (z : ℂ). z.im) h in
+          let g : # 4 - # 4 * (s * s) + # 4 * (e2 * (s * s)) ≡ # 4 = by_real e (reify reals) tt in
+          let k : T * # 4 ≡ 𝟘 = ap (λ (x : ℝ). T * x) (sym g) ∙ f in
+          by_real （ k ， t0 ） (reify reals) tt;
+      }
+
+mod _ (α₀ T : ℝ) (l : 𝟘 < α₀) (r : α₀ < π / # 2) (t0 : 𝟘 < T) where
+  pub sin0 : 𝟘 < Real.sin α₀
+  sin0 = Real.sin-pos_of_pos_of_lt-pi l (by_real （ r ， Real.pi-pos ） (reify reals) tt)
+
+  pub cos0 : 𝟘 < Real.cos α₀
+  cos0 = Real.cos-pos_of_mem-Ioo (Set.mem-Ioo.1 (by_real （ l ， Real.pi-pos ） (reify reals) tt, r))
+
+  pub sin1 : Real.sin α₀ < 𝟙
+  sin1 = by_real （ Real.sin-sq-add-cos-sq α₀ ， sin0 ， cos0 ， cos0 ✕ cos0 ， sin0 ✕ sin0 ） (reify reals) tt
+
+  pub tan0 : 𝟘 < Real.tan α₀
+  tan0 = subst (λ (x : ℝ). 𝟘 < x) (sym (Real.tan-eq-sin-div-cos α₀)) (div-pos sin0 cos0)
+
+  pub circle : Real.sin α₀ * Real.sin α₀ + Real.cos α₀ * Real.cos α₀ ≡ 𝟙
+  circle = by_real (Real.sin-sq-add-cos-sq α₀) (reify reals) tt
+
+  pub tan_cos : Real.tan α₀ * Real.cos α₀ ≡ Real.sin α₀
+  tan_cos =
+      let s = Real.sin α₀ in let k = Real.cos α₀ in let nk : k ≢ 𝟘 = ne_of_gt cos0 in
+      ap (λ (x : ℝ). x * k) (Real.tan-eq-sin-div-cos α₀) ∙ (let q : s / k * k ≡ s = field_simp (in_field ℝ ⨾ nk) (reify terms) found tt in q)
+
+  pub ratio_tan : T / Real.tan α₀ * Real.tan α₀ ≡ T
+  ratio_tan = let t = Real.tan α₀ in let nt : t ≢ 𝟘 = ne_of_gt tan0 in let q : T / t * t ≡ T = field_simp (in_field ℝ ⨾ nt) (reify terms) found tt in q
+
+  pub ratio0 : 𝟘 < T / Real.tan α₀
+  ratio0 = div-pos t0 tan0

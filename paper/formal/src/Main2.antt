@@ -1,0 +1,14 @@
+-- Theorem 9 of the algorithm manuscript, A Step That Certifies Itself. The lines below name its parts. The statements are in the files from which
+-- they come, and `antt type src/Main2.antt theorem_9b` prints one of them. (Main.antt has the other results of that paper.)
+
+-- Part (a). F is analytic near z₀, and real only at real points. If F(z₀) is close to a real number, F takes that value at a real point next to z₀, and
+-- only there. F is monotone between the two points.
+pub from crossings.Nearby use reach as theorem_9a, only_point as theorem_9a_only, rising as theorem_9a_monotone
+
+-- Part (b). The error of the quotient of two sums whose samples merge at z₀, for all functions of this kind and any number of samples.
+pub from crossings.Merged use merged as theorem_9b
+
+-- Part (c). The same for the crossing function on every ellipsoid with f ≤ 1/100, with seven samples and two checks, and, for loxodromes with
+-- small bearings, |f| ≤ 1/100 and one check.
+pub from crossings.Step use certified_step as theorem_9c
+pub from crossings.Smallstep use certified_step_small as theorem_9c_small

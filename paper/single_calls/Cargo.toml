@@ -1,0 +1,16 @@
+# Single calls of the compiled solver, for the comparison with GeographicLib. The script
+# `paper/geographiclib_comparison.py` builds and runs this program.
+[package]
+name = "single-calls"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+dromic-core = { path = "../../rust/crates/dromic-core" }
+
+[profile.release]
+opt-level = 3
+codegen-units = 1

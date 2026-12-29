@@ -1,0 +1,109 @@
+-- The functions x = sin β and w along an arc of a great circle, and their derivatives if the start of the arc, its direction and its length vary.
+from mathlib.Algebra.GroupWithZero.Defs use mul-inv_cancel₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_nonneg, abs_of_nonneg, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use inv-pos
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use lt-or-ge
+from mathlib.Order.Defs.PartialOrder use le_of_lt, lt_of_lt_of_le, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, or_elim, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌⁻¹, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use ◌✕◌
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add, sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use mul
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin, sin-sq-add-cos-sq
+  pub from mathlib.Analysis.Real.Sqrt.Real use mul_self_sqrt, sqrt-pos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv.Real use HasDerivAt-cos, HasDerivAt-sin
+
+-- body
+-- sin β at the arc τ from a point with sin β = s, where s² + h² + S² = 1, h = cos β cos α and S = cos β sin α
+unfoldable pub sine_at : ℝ → ℝ → ℝ → ℝ
+sine_at s h τ = s * Real.cos τ + h * Real.sin τ
+
+-- cos β cos α at the same point
+unfoldable pub north_at : ℝ → ℝ → ℝ → ℝ
+north_at s h τ = h * Real.cos τ - s * Real.sin τ
+
+-- w = √(1 - e² cos² β) as a function of sin β
+unfoldable pub width : ℝ → ℝ → ℝ
+width e2 x = √ (𝟙 - e2 * (𝟙 - x * x))
+
+pub circle_one : (τ : ℝ) → Real.sin τ * Real.sin τ + Real.cos τ * Real.cos τ ≡ 𝟙
+circle_one τ = by_real (Real.sin-sq-add-cos-sq τ) (reify reals) tt
+
+pub keeps : (s h τ : ℝ) → sine_at s h τ * sine_at s h τ + north_at s h τ * north_at s h τ ≡ s * s + h * h
+unfolding sine_at north_at
+keeps s h τ = by_real （ ap (λ (z : ℝ). z * (s * s)) (circle_one τ) ， ap (λ (z : ℝ). z * (h * h)) (circle_one τ) ） (reify reals) tt
+
+pub keeps₂ : (s h s' h' τ : ℝ) → sine_at s h τ * sine_at s' h' τ + north_at s h τ * north_at s' h' τ ≡ s * s' + h * h'
+unfolding sine_at north_at
+keeps₂ s h s' h' τ = by_real （ ap (λ (z : ℝ). z * (s * s')) (circle_one τ) ， ap (λ (z : ℝ). z * (h * h')) (circle_one τ) ） (reify reals) tt
+
+mod _ {p q φ : ℝ → ℝ} {p' q' φ' y : ℝ} (dp : HasDerivAt p p' y) (dq : HasDerivAt q q' y) (dφ : HasDerivAt φ φ' y) where
+  dcos : HasDerivAt (λ (z : ℝ). Real.cos (φ z)) (- Real.sin (φ y) * φ') y
+  dcos = HasDerivAt.comp y {h₂ = Real.cos} (Real.HasDerivAt-cos (φ y)) dφ
+
+  dsin : HasDerivAt (λ (z : ℝ). Real.sin (φ z)) (Real.cos (φ y) * φ') y
+  dsin = HasDerivAt.comp y {h₂ = Real.sin} (Real.HasDerivAt-sin (φ y)) dφ
+
+  pub d_sine_at : HasDerivAt (λ (z : ℝ). sine_at (p z) (q z) (φ z)) (sine_at p' q' (φ y) + φ' * north_at (p y) (q y) (φ y)) y
+  unfolding sine_at north_at
+  d_sine_at = HasDerivAt.congr_deriv (HasDerivAt.add (HasDerivAt.mul dp dcos) (HasDerivAt.mul dq dsin)) (by_real tt (reify reals) tt)
+
+  pub d_north_at : HasDerivAt (λ (z : ℝ). north_at (p z) (q z) (φ z)) (north_at p' q' (φ y) - φ' * sine_at (p y) (q y) (φ y)) y
+  unfolding sine_at north_at
+  d_north_at = HasDerivAt.congr_deriv (HasDerivAt.sub (HasDerivAt.mul dq dcos) (HasDerivAt.mul dp dsin)) (by_real tt (reify reals) tt)
+
+mod _ {e2 m : ℝ} (m0 : 𝟘 < m) (m1 : m ≤ 𝟙) (m2 : m ≤ 𝟙 - e2) {x : ℝ} (xx : x * x ≤ 𝟙) where
+  pub inside_low : m ≤ 𝟙 - e2 * (𝟙 - x * x)
+  inside_low =
+      by_real （ (let j : 𝟘 ≤ 𝟙 - x * x = by_real xx (reify reals) tt in j) ✕ (let j : 𝟘 ≤ 𝟙 - e2 - m = by_real m2 (reify reals) tt in j) ，
+        (let j : 𝟘 ≤ x * x = by_real tt (reify reals) tt in j) ✕ (let j : 𝟘 ≤ 𝟙 - m = by_real m1 (reify reals) tt in j) ） (reify reals) tt
+
+  pub inside_pos : 𝟘 < 𝟙 - e2 * (𝟙 - x * x)
+  inside_pos = lt_of_lt_of_le m0 inside_low
+
+  pub width_sq : width e2 x * width e2 x ≡ 𝟙 - e2 * (𝟙 - x * x)
+  unfolding width
+  width_sq = Real.mul_self_sqrt (le_of_lt inside_pos)
+
+  pub width_pos : 𝟘 < width e2 x
+  unfolding width
+  width_pos = Real.sqrt-pos.1 inside_pos
+
+  pub width_low : m ≤ width e2 x
+  width_low =
+      or_elim (lt-or-ge (width e2 x) m)
+        (λ l. absurd (let q : 𝟘 < m - width e2 x = by_real l (reify reals) tt in
+            by_real （ q ✕ width_pos ， q ✕ m0 ， width_sq ， inside_low ， m0 ✕ (let j : 𝟘 ≤ 𝟙 - m = by_real m1 (reify reals) tt in j) ） (reify reals) tt))
+        (λ l. l)
+
+  pub width_top : width e2 x ≤ 𝟙 + ∣ e2 ∣
+  width_top =
+      let E = ∣ e2 ∣ in let E0 : 𝟘 ≤ E = abs_nonneg e2 in let u0 : 𝟘 ≤ 𝟙 - x * x = by_real xx (reify reals) tt in
+      let top : width e2 x * width e2 x ≤ 𝟙 + E = by_real （ width_sq ， u0 ✕ (let j : 𝟘 ≤ E + e2 = by_real tt (reify reals) tt in j) ， (let j : 𝟘 ≤ x * x = by_real tt (reify reals) tt in j) ✕ E0 ） (reify reals) tt in
+      by_real （ top ， E0 ， (let j : 𝟘 ≤ (width e2 x - 𝟙) * (width e2 x - 𝟙) = by_real tt (reify reals) tt in j) ） (reify reals) tt
+
+  pub width_inv : width e2 x * (width e2 x) ⁻¹ ≡ 𝟙
+  width_inv = mul-inv_cancel₀ (ne_of_gt width_pos)
+
+  pub inv_small : ∣ (width e2 x) ⁻¹ ∣ ≤ m ⁻¹
+  inv_small =
+      let i0 : 𝟘 < (width e2 x) ⁻¹ = inv-pos.1 width_pos in let j0 : 𝟘 < m ⁻¹ = inv-pos.1 m0 in let mi : m * m ⁻¹ ≡ 𝟙 = mul-inv_cancel₀ (ne_of_gt m0) in
+      by_real （ abs_of_nonneg (le_of_lt i0) ， (let j : 𝟘 ≤ width e2 x - m = by_real width_low (reify reals) tt in j) ✕ (i0 ✕ j0) ， ap (λ (z : ℝ). z * m ⁻¹) width_inv ， ap (λ (z : ℝ). z * (width e2 x) ⁻¹) mi ） (reify reals) tt
+
+  pub rec_inv : (𝟙 + width e2 x) * (𝟙 + width e2 x) ⁻¹ ≡ 𝟙
+  rec_inv = mul-inv_cancel₀ (ne_of_gt (let j : 𝟘 < 𝟙 + width e2 x = by_real width_pos (reify reals) tt in j))
+
+  pub rec_small : ∣ (𝟙 + width e2 x) ⁻¹ ∣ ≤ 𝟙
+  rec_small =
+      let p : 𝟘 < 𝟙 + width e2 x = by_real width_pos (reify reals) tt in let r0 : 𝟘 < (𝟙 + width e2 x) ⁻¹ = inv-pos.1 p in
+      by_real （ abs_of_nonneg (le_of_lt r0) ， rec_inv ， width_pos ✕ r0 ） (reify reals) tt

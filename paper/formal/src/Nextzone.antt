@@ -1,0 +1,85 @@
+-- The second case of the center: P₂ lies next to the antipode of P₁. Then cos (σ/2) ≤ β² / √30 between ω = λ₁₂ and ω = π.
+from crossings.Azimuth use sine_sq
+unfoldable from crossings.Azimuth use sine
+from crossings.Latitudes use Inside, Latitudes, cosine_low, product_top
+from crossings.Saucer use cos_near
+from crossings.Scale use half_sq
+unfoldable from crossings.Scale use half
+from crossings.Turn use inside
+unfoldable from crossings.Turn use cosine
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_nonneg, le-abs_self
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use le_total, lt-or-ge
+from mathlib.Order.Defs.PartialOrder use le_of_lt, le_refl
+from mathlib.Prelude.Base use -◌, ap, or_elim, refl, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use ◌✕◌
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cos-le-one
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use cos-le-cos_of_nonneg_of_le-pi, cos-neg_of_pi-div-two-lt_of_lt, pi-pos
+
+-- body
+abbrev pub Next : Latitudes → ℝ → Type 0
+Next P T = π / # 2 < T × # 8 * (sine P T * sine P T) < P.β * P.β * (P.β * P.β)
+
+pub small_angle : {h : ℝ} → 𝟘 < h → h < π → # 14 / # 15 ≤ Real.cos h → h ≤ 𝟙
+small_angle {h} a b c =
+    or_elim (lt-or-ge 𝟙 h)
+      (λ l.
+        let m : Real.cos h ≤ Real.cos 𝟙 = Real.cos-le-cos_of_nonneg_of_le-pi (by_real tt (reify reals) tt) (le_of_lt b) (le_of_lt l) in
+        let k = (cos_near {h = 𝟙} (by_real tt (reify reals) tt) (le_refl _)).1 in
+        let s0 : 𝟘 ≤ 𝟙 - Real.cos 𝟙 = by_real (Real.cos-le-one 𝟙) (reify reals) tt in
+        let s1 : 𝟘 ≤ 𝟙 / # 15 - (𝟙 - Real.cos 𝟙) = by_real （ c ， m ） (reify reals) tt in
+        by_real （ k ， s0 ✕ s1 ， s1 ） (reify reals) tt)
+      (λ l. l)
+
+mod _ (P : Latitudes) (ne : P.s + P.t ≢ 𝟘) {T : ℝ} (T1 : T < π) (next : Next P T) where
+  b : ℝ
+  b = P.β * P.β
+
+  T0 : 𝟘 < T
+  T0 = by_real （ next.0 ， Real.pi-pos ） (reify reals) tt
+
+  oT : Inside P (cosine P T)
+  oT = inside P T0 T1
+
+  w0 : 𝟘 ≤ P.β * P.β
+  w0 = by_real tt (reify reals) tt
+
+  bb : P.β * P.β ≤ 𝟙
+  bb = by_real （ product_top P ， abs_nonneg (P.s * P.t) ） (reify reals) tt
+
+  bbbb : P.β * P.β * (P.β * P.β) ≤ P.β * P.β
+  bbbb = by_real (w0 ✕ (let q : 𝟘 ≤ 𝟙 - P.β * P.β = by_real bb (reify reals) tt in q)) (reify reals) tt
+
+  cosine_is : (z : ℝ) → cosine P z ≡ P.s * P.t + P.β * P.β * Real.cos z
+  cosine_is z = unfold cosine in refl
+
+  -- cos ω < 0
+  pub obtuse : Real.cos T < 𝟘
+  obtuse = Real.cos-neg_of_pi-div-two-lt_of_lt next.0 (by_real （ T1 ， Real.pi-pos ） (reify reals) tt)
+
+  pub kap_T : # 30 * (half P T * half P T) ≤ P.β * P.β * (P.β * P.β)
+  kap_T =
+      let C = cosine P T in let κ = half P T in let kk = half_sq P oT in
+      let l : # 8 * ((𝟙 + C) * (𝟙 - C)) < P.β * P.β * (P.β * P.β) = by_real （ next.1 ， sine_sq P oT ） (reify reals) tt in
+      -- 1 - cos σ ≥ β²
+      let u : P.β * P.β ≤ 𝟙 - C = by_real （ cosine_is T ， product_top P ， le-abs_self (P.s * P.t) ， w0 ✕ (let q : 𝟘 ≤ - Real.cos T = by_real obtuse (reify reals) tt in q) ） (reify reals) tt in
+      let u0 : 𝟘 ≤ 𝟙 - C = by_real （ u ， w0 ） (reify reals) tt in
+      let c0 : 𝟘 < 𝟙 + C = by_real (cosine_low P oT) (reify reals) tt in
+      let neg : C ≤ 𝟘 = or_elim (le_total 𝟘 C) (λ q. by_real （ l ， q ✕ u0 ， u ， bbbb ， w0 ） (reify reals) tt) (λ q. q) in
+      let k1 : # 16 * (κ * κ) ≤ P.β * P.β * (P.β * P.β) = by_real （ l ， kk ， le_of_lt c0 ✕ (let q : 𝟘 ≤ - C = by_real neg (reify reals) tt in q) ） (reify reals) tt in
+      let k16 : κ * κ ≤ 𝟙 / # 16 = by_real （ k1 ， bbbb ， bb ） (reify reals) tt in
+      by_real （ l ， kk ， ap (λ (r : ℝ). r * (𝟙 - C)) kk ， ap (λ (r : ℝ). κ * κ * r) kk ， (let q : 𝟘 ≤ κ * κ = by_real tt (reify reals) tt in q) ✕ (let q : 𝟘 ≤ 𝟙 / # 16 - κ * κ = by_real k16 (reify reals) tt in q) ） (reify reals) tt
+
+  pub kap_next : {ω : ℝ} → T ≤ ω → ω < π → # 30 * (half P ω * half P ω) ≤ P.β * P.β * (P.β * P.β)
+  kap_next {ω} h r =
+      let ω0 : 𝟘 < ω = by_real （ T0 ， h ） (reify reals) tt in
+      let c : Real.cos ω ≤ Real.cos T = Real.cos-le-cos_of_nonneg_of_le-pi (le_of_lt T0) (le_of_lt r) h in
+      by_real （ kap_T ， half_sq P (inside P ω0 r) ， half_sq P oT ， cosine_is T ， cosine_is ω ， w0 ✕ (let q : 𝟘 ≤ Real.cos T - Real.cos ω = by_real c (reify reals) tt in q) ） (reify reals) tt

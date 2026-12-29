@@ -1,0 +1,201 @@
+-- At most three crossings of two shortest segments (Theorem 2 of the paper).
+--
+-- A shortest geodesic has an arc of at most π and covers at most π of longitude. A shortest loxodrome
+-- covers at most π of longitude, too. Those are the only facts on shortest curves that are used.
+from crossings.Curves use cont_lon, cos_sq, cos_sq_pos, has_deriv_lon, lon, residual, speed, speed_pos
+from crossings.Three use four_crossings, no_third
+from crossings.Signs use strictly_up
+from mathlib.Algebra.Arithmetic.Int use ℤ↑
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos, mul-pos
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ, 𝟙ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）
+from mathlib.Data.Finset.Card use ♯◌
+from mathlib.Data.Finset.Defs use Finset
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use lt-or-gt_of_ne
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use #', -◌, ap, by_em, obtain, or_elim, or_inl, or_inr, suppose_not, sym, ℤ, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌∈◌, ◌∨₁◌, ◌≡◌, ◌≤◌, ⟦◌⟧, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, terms, ◌✕◌
+from mathlib.SolverAdapter.Search.Analysis use continuity
+from mathlib.SolverAdapter.Steps.Omega use all_arith
+mod Continuous where
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use mul
+mod Finset where
+  pub from mathlib.Data.Finset.Sort.Finset use order_emb_of_card_le, order_emb_of_card_le-mem
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul
+mod Int where
+  pub from mathlib.Algebra.Order.Ring.Cast.Int use cast-lt
+mod OrderEmbedding where
+  pub from mathlib.Order.Hom.Basic.OrderEmbedding use strict_mono
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use pi-pos
+mod StrictMono where
+  pub from mathlib.Order.Monotone.Defs.StrictMono use «unfold»
+
+-- body
+-- A crossing with the arc σ on the sheet k that lies on a segment of the loxodrome.
+-- The segment covers the unwrapped longitudes from `west` to `east`.
+pub record On (e2 α₀ αr lon₀ iso₀ west east : ℝ) (k : ℤ) (σ : ℝ) : Type 0 where
+  pub meets : residual e2 α₀ αr lon₀ iso₀ k σ ≡ 𝟘
+  pub from_west : west ≤ lon e2 α₀ σ - # 2 * π * ℤ↑ k
+  pub to_east : lon e2 α₀ σ - # 2 * π * ℤ↑ k ≤ east
+
+-- If d and D - d have the sign of S, then |d| < |D|.
+squeeze : (P d D S : ℝ) → S ≢ 𝟘 → P ≤ ∣ d ∣ → ∣ D ∣ ≤ P → 𝟘 < d * S → d * S < D * S → ⊥
+squeeze P d D S hS h k pos more =
+    or_elim (lt-or-gt_of_ne hS)
+      (λ neg.
+        let s0 : 𝟘 < - S = by_real neg (reify reals) tt in
+        let d0 : d < 𝟘 = suppose_not λ n.
+              let n' : 𝟘 ≤ d = by_real n (reify reals) tt in by_real （ n' ✕ s0 ， pos ） (reify reals) tt in
+        let dD : D < d = suppose_not λ n.
+              let n' : 𝟘 ≤ D - d = by_real n (reify reals) tt in by_real （ n' ✕ s0 ， more ） (reify reals) tt in
+        by_real （ d0 ， dD ， h ， k ） (reify reals) tt)
+      λ s0.
+        let d0 : 𝟘 < d = suppose_not λ n.
+              let n' : 𝟘 ≤ - d = by_real n (reify reals) tt in by_real （ n' ✕ s0 ， pos ） (reify reals) tt in
+        let dD : d < D = suppose_not λ n.
+              let n' : 𝟘 ≤ d - D = by_real n (reify reals) tt in by_real （ n' ✕ s0 ， more ） (reify reals) tt in
+        by_real （ d0 ， dD ， h ， k ） (reify reals) tt
+
+-- Different integers differ by at least one.
+integers_apart : (k l : ℤ) → k ≢ l → 𝟙ℝ ≤ ℤ↑ l - ℤ↑ k ∨₁ 𝟙ℝ ≤ ℤ↑ k - ℤ↑ l
+integers_apart k l ne =
+    or_elim (lt-or-gt_of_ne ne)
+      (λ h. or_inl (by_real ((Int.cast-lt {R = ℝ}).1 h) (reify reals) tt))
+      λ h. or_inr (by_real ((Int.cast-lt {R = ℝ}).1 h) (reify reals) tt)
+
+mod _ {e2 α₀ αr lon₀ iso₀ : ℝ} (he : e2 < 𝟙) (hs : Real.sin α₀ ≢ 𝟘) (hc : Real.cos α₀ ≢ 𝟘) where
+  -- The longitude is strictly monotone along the geodesic.
+  lon_moves : (x y : ℝ) → x < y → 𝟘 < (lon e2 α₀ y - lon e2 α₀ x) * Real.sin α₀
+  lon_moves x y xy =
+      let up = strictly_up (λ t. Real.sin α₀ * lon e2 α₀ t)
+            (λ t. Real.sin α₀ * (speed e2 α₀ t * Real.sin α₀ / cos_sq α₀ t)) x y
+            (Continuous.mul (search continuity) (cont_lon he hs))
+            (λ t. HasDerivAt.const-mul (Real.sin α₀) (has_deriv_lon he hs t)) xy
+            (λ t _ _. le_of_lt (rate_pos t))
+            ∣ ((x + y) / # 2,
+              (by_real xy (reify reals) tt, by_real xy (reify reals) tt, ne_of_gt (rate_pos _))) ∣₁ in
+      by_real up (reify reals) tt
+    where
+      rate_pos : (t : ℝ) → 𝟘 < Real.sin α₀ * (speed e2 α₀ t * Real.sin α₀ / cos_sq α₀ t)
+      rate_pos t =
+          let q : 𝟘 < speed e2 α₀ t / cos_sq α₀ t * Real.sin α₀ ^ₙ 2 =
+                mul-pos (div-pos (speed_pos he hs t) (cos_sq_pos he hs t)) (by_real hs (reify reals) tt) in
+          let e : Real.sin α₀ * (speed e2 α₀ t * Real.sin α₀ / cos_sq α₀ t)
+                  ≡ speed e2 α₀ t / cos_sq α₀ t * Real.sin α₀ ^ₙ 2 = by_field (reify terms) tt in
+          rw e q
+
+  -- Two points of the arc [a, b] whose longitudes differ by π or more are its two ends.
+  apart : (a b x y : ℝ) → ∣ lon e2 α₀ b - lon e2 α₀ a ∣ ≤ π
+      → a ≤ x → x < y → y ≤ b → π ≤ ∣ lon e2 α₀ y - lon e2 α₀ x ∣
+      → x ≡ a × y ≡ b
+  apart a b x y len ax xy yb far =
+      let v = lon_moves x y xy in
+      let u : 𝟘 ≤ (lon e2 α₀ x - lon e2 α₀ a) * Real.sin α₀ =
+            by_em (a ≡ x) (λ e. by_real (ap (lon e2 α₀) e) (reify reals) tt)
+              λ ne. le_of_lt (lon_moves a x (by_real （ ax ， ne ） (reify reals) tt)) in
+      let w : 𝟘 ≤ (lon e2 α₀ b - lon e2 α₀ y) * Real.sin α₀ =
+            by_em (y ≡ b) (λ e. by_real (ap (lon e2 α₀) e) (reify reals) tt)
+              λ ne. le_of_lt (lon_moves y b (by_real （ yb ， ne ） (reify reals) tt)) in
+      (suppose_not λ ne. squeeze π _ _ _ hs far len v
+        (by_real （ lon_moves a x (by_real （ ax ， ne ） (reify reals) tt) ， w ） (reify reals) tt),
+      suppose_not λ ne. squeeze π _ _ _ hs far len v
+        (by_real （ lon_moves y b (by_real （ yb ， ne ） (reify reals) tt) ， u ） (reify reals) tt))
+
+  -- Crossings of one arc on two sheets lie at its two ends.
+  sheets_far : (west east x y : ℝ) (k l : ℤ) → east - west ≤ π → k ≢ l
+      → On e2 α₀ αr lon₀ iso₀ west east k x → On e2 α₀ αr lon₀ iso₀ west east l y
+      → π ≤ ∣ lon e2 α₀ y - lon e2 α₀ x ∣
+  sheets_far west east x y k l narrow ne p q =
+      or_elim (integers_apart k l ne)
+        (λ h. let t : 𝟘 ≤ ℤ↑ l - ℤ↑ {R = ℝ} k - 𝟙 = by_real h (reify reals) tt in
+          by_real （ t ✕ Real.pi-pos ， narrow ， （ p.from_west ， p.to_east ） ， （ q.from_west ， q.to_east ） ） (reify reals) tt)
+        λ h. let t : 𝟘 ≤ ℤ↑ k - ℤ↑ {R = ℝ} l - 𝟙 = by_real h (reify reals) tt in
+          by_real （ t ✕ Real.pi-pos ， narrow ， （ p.from_west ， p.to_east ） ， （ q.from_west ， q.to_east ） ） (reify reals) tt
+
+  same_sheet : (a b west east x y : ℝ) (k l : ℤ)
+      → ∣ lon e2 α₀ b - lon e2 α₀ a ∣ ≤ π → east - west ≤ π
+      → a < x → x < b → a ≤ y → y ≤ b → x ≢ y
+      → On e2 α₀ αr lon₀ iso₀ west east k x → On e2 α₀ αr lon₀ iso₀ west east l y
+      → l ≡ k
+  same_sheet a b west east x y k l len narrow ax xb ay yb ne p q =
+      suppose_not λ lk.
+        or_elim (lt-or-gt_of_ne ne)
+          (λ xy. let e = apart a b x y len (le_of_lt ax) xy yb
+                (sheets_far west east x y k l narrow (λ h. lk (sym h)) p q) in
+            by_real （ ax ， e.0 ） (reify reals) tt)
+          λ yx. let e = apart a b y x len ay yx (le_of_lt xb) (sheets_far west east y x l k narrow lk q p) in
+            by_real （ xb ， e.1 ） (reify reals) tt
+
+  -- Theorem 2: two shortest segments meet in at most three points, on all sheets together.
+  pub three_on_segments : (a b west east : ℝ) (s : Finset ℝ)
+      → b - a ≤ # 2 * π
+      → ∣ lon e2 α₀ b - lon e2 α₀ a ∣ ≤ π
+      → east - west ≤ π
+      → ((σ : ℝ) → σ ∈ s → a ≤ σ × σ ≤ b × ∃ λ (k : ℤ). On e2 α₀ αr lon₀ iso₀ west east k σ)
+      → ♯ s ≤ 3
+  three_on_segments a b west east s arc len narrow all =
+      suppose_not λ n.
+        let four : 4 ≤ ♯ s = omega (all_arith, n) in
+        let x = Finset.order_emb_of_card_le s four in
+        let up = StrictMono.unfold (OrderEmbedding.strict_mono x) in
+        let x01 : ⟦ x ⟧ 𝟘 < ⟦ x ⟧ 𝟙 = up _ _ (omega all_arith) in
+        let x12 : ⟦ x ⟧ 𝟙 < ⟦ x ⟧ (#' 2) = up _ _ (omega all_arith) in
+        let x23 : ⟦ x ⟧ (#' 2) < ⟦ x ⟧ (#' 3) = up _ _ (omega all_arith) in
+        let i0 = all _ (Finset.order_emb_of_card_le-mem s four 𝟘) in
+        let i1 = all _ (Finset.order_emb_of_card_le-mem s four 𝟙) in
+        let i2 = all _ (Finset.order_emb_of_card_le-mem s four (#' 2)) in
+        let i3 = all _ (Finset.order_emb_of_card_le-mem s four (#' 3)) in
+        let a1 : a < ⟦ x ⟧ 𝟙 = by_real （ i0.0 ， x01 ） (reify reals) tt in
+        let b1 : ⟦ x ⟧ 𝟙 < b = by_real （ i2.1 ， x12 ） (reify reals) tt in
+        obtain i1.2 λ k on1.
+        obtain i0.2 λ l0 on0. obtain i2.2 λ l2 on2. obtain i3.2 λ l3 on3.
+        let on_k : (y : ℝ) (l : ℤ) → a ≤ y → y ≤ b → ⟦ x ⟧ 𝟙 ≢ y → On e2 α₀ αr lon₀ iso₀ west east l y
+              → residual e2 α₀ αr lon₀ iso₀ k y ≡ 𝟘 =
+              λ y l ay yb ne on.
+                rw (same_sheet a b west east _ y k l len narrow a1 b1 ay yb ne on1 on) at on.meets in
+        let long = four_crossings he hs hc _ _ _ _ x01 x12 x23
+              (on_k _ l0 i0.0 i0.1 (by_real x01 (reify reals) tt) on0) on1.meets
+              (on_k _ l2 i2.0 i2.1 (by_real x12 (reify reals) tt) on2)
+              (on_k _ l3 i3.0 i3.1 (by_real （ x12 ， x23 ） (reify reals) tt) on3) in
+        by_real （ arc ， long ， （ i0.0 ， i3.1 ） ） (reify reals) tt
+
+  -- Without a crossing of the equator in the interior of the geodesic they meet in at most two points.
+  pub two_on_segments : (a b west east : ℝ) (m : ℤ) (s : Finset ℝ)
+      → ℤ↑ m * π ≤ a
+      → b ≤ (ℤ↑ m + 𝟙) * π
+      → ∣ lon e2 α₀ b - lon e2 α₀ a ∣ ≤ π
+      → east - west ≤ π
+      → ((σ : ℝ) → σ ∈ s → a ≤ σ × σ ≤ b × ∃ λ (k : ℤ). On e2 α₀ αr lon₀ iso₀ west east k σ)
+      → ♯ s ≤ 2
+  two_on_segments a b west east m s low high len narrow all =
+      suppose_not λ n.
+        let three : 3 ≤ ♯ s = omega (all_arith, n) in
+        let x = Finset.order_emb_of_card_le s three in
+        let up = StrictMono.unfold (OrderEmbedding.strict_mono x) in
+        let x01 : ⟦ x ⟧ 𝟘 < ⟦ x ⟧ 𝟙 = up _ _ (omega all_arith) in
+        let x12 : ⟦ x ⟧ 𝟙 < ⟦ x ⟧ (#' 2) = up _ _ (omega all_arith) in
+        let i0 = all _ (Finset.order_emb_of_card_le-mem s three 𝟘) in
+        let i1 = all _ (Finset.order_emb_of_card_le-mem s three 𝟙) in
+        let i2 = all _ (Finset.order_emb_of_card_le-mem s three (#' 2)) in
+        let a1 : a < ⟦ x ⟧ 𝟙 = by_real （ i0.0 ， x01 ） (reify reals) tt in
+        let b1 : ⟦ x ⟧ 𝟙 < b = by_real （ i2.1 ， x12 ） (reify reals) tt in
+        obtain i1.2 λ k on1.
+        obtain i0.2 λ l0 on0. obtain i2.2 λ l2 on2.
+        let on_k : (y : ℝ) (l : ℤ) → a ≤ y → y ≤ b → ⟦ x ⟧ 𝟙 ≢ y → On e2 α₀ αr lon₀ iso₀ west east l y
+              → residual e2 α₀ αr lon₀ iso₀ k y ≡ 𝟘 =
+              λ y l ay yb ne on.
+                rw (same_sheet a b west east _ y k l len narrow a1 b1 ay yb ne on1 on) at on.meets in
+        no_third he hs hc _ _ _ m x01 x12 (by_real （ low ， i0.0 ） (reify reals) tt)
+          (by_real （ high ， i2.1 ） (reify reals) tt)
+          (on_k _ l0 i0.0 i0.1 (by_real x01 (reify reals) tt) on0) on1.meets
+          (on_k _ l2 i2.0 i2.1 (by_real x12 (reify reals) tt) on2)
