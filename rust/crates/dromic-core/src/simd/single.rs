@@ -139,6 +139,20 @@ pub(crate) trait SimdMixed:
     fn widen(single: Self::Single, half: usize) -> Self;
     /// The part `half` of a mask.
     fn widen_mask(mask: <Self::Single as SimdF32>::Mask, half: usize) -> Self::Mask;
+    /// Runs a [`MixedStage`] — inlined away in release builds, and outlined into its own
+    /// `#[target_feature]` stack frame under debug builds so multi-stage SIMD kernels stay well
+    /// below the default thread stack limit.
+    fn stage<T: MixedStage<Self>>(stage: T) -> T::Output;
+}
+
+/// A sub-stage inside a [`MixedKernel`] executed via [`SimdMixed::stage`]. Implementors must mark
+/// `run` with `#[inline(always)]` so it compiles inside the target-feature wrapper.
+pub(crate) trait MixedStage<S: SimdMixed> {
+    /// Return value of the stage.
+    type Output;
+
+    /// Runs the stage with the vector `S`.
+    fn run(self) -> Self::Output;
 }
 
 /// A kernel that uses both precisions. Implementors mark `run` with `#[inline(always)]`.

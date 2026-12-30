@@ -27,7 +27,8 @@ use super::one_evaluation::{Output, evaluated, lines, single};
 use super::parallels::next_parallel_crossings;
 use super::rhumb_geodesic::NEXT_BOUND_TOL_M;
 use crate::simd::single::{
-    MixedKernel, SimdF32, SimdMixed, WIDEST_SINGLE, dispatch_mixed, dispatch_mixed_single,
+    MixedKernel, MixedStage, SimdF32, SimdMixed, WIDEST_SINGLE, dispatch_mixed,
+    dispatch_mixed_single,
 };
 
 /// `1 / (2 pi)`.
@@ -309,7 +310,21 @@ impl AheadKernel<'_, '_> {
         }
         let reach = S::narrow([reach[0], reach[last]]);
         let rounds = S::narrow([rounds[0], rounds[last]]);
-        let found = ahead(&single(&pairs, 0), reach, rounds, &self.earth.rough);
+        struct AheadStage<'a, S: SimdMixed>(
+            &'a [evaluation::Lines<S>; 4],
+            S::Single,
+            S::Single,
+            &'a Rough,
+        );
+        impl<S: SimdMixed> MixedStage<S> for AheadStage<'_, S> {
+            type Output = Ahead<S::Single>;
+
+            #[inline(always)]
+            fn run(self) -> Ahead<S::Single> {
+                ahead(&single(self.0, 0), self.1, self.2, self.3)
+            }
+        }
+        let found = S::stage(AheadStage(&pairs, reach, rounds, &self.earth.rough));
 
         let mut certain = 0;
         half = 0;

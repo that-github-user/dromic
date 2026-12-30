@@ -20,7 +20,9 @@ use core::arch::aarch64::{
 };
 
 use crate::simd::SimdF64;
-use crate::simd::single::{SimdF32, SimdMixed, WIDEST_SINGLE, double_operators, operators};
+use crate::simd::single::{
+    MixedStage, SimdF32, SimdMixed, WIDEST_SINGLE, double_operators, operators,
+};
 
 /// 2-lane `f64` AArch64 NEON SIMD vector.
 #[derive(Copy, Clone)]
@@ -567,6 +569,24 @@ impl SimdMixed for NeonF64 {
             } else {
                 vzip2q_u32(mask, mask)
             })
+        }
+    }
+
+    #[inline(always)]
+    fn stage<T: MixedStage<Self>>(stage: T) -> T::Output {
+        #[cfg(not(debug_assertions))]
+        {
+            stage.run()
+        }
+        #[cfg(debug_assertions)]
+        {
+            #[inline(never)]
+            #[target_feature(enable = "neon")]
+            unsafe fn call<T: MixedStage<NeonF64>>(stage: T) -> T::Output {
+                stage.run()
+            }
+            // SAFETY: Only reached from `run_mixed_neon`, which verified NEON support.
+            unsafe { call(stage) }
         }
     }
 }

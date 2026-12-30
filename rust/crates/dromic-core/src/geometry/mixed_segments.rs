@@ -38,7 +38,8 @@ use super::segment_guess::guess;
 use super::segment_lines::SegmentLines;
 use super::segment_pairs::{Coordinates, Segments, Waiting, from_pole_to_pole, gather, places};
 use crate::simd::single::{
-    MixedKernel, SimdF32, SimdMixed, WIDEST_SINGLE, dispatch_mixed, dispatch_mixed_single,
+    MixedKernel, MixedStage, SimdF32, SimdMixed, WIDEST_SINGLE, dispatch_mixed,
+    dispatch_mixed_single,
 };
 
 /// Largest step of the evaluation, divided by the cosine of the latitude.
@@ -78,23 +79,63 @@ impl MixedKernel for SegmentsKernel<'_, '_> {
         let mut close = Waiting::<11>::NONE;
         let mut found = Waiting::<4>::NONE;
         let mut at = 0;
+        struct DecidedStage<'a, 'b, 'c>(&'c mut SegmentsKernel<'a, 'b>, &'c mut Waiting<4>);
+        impl<S: SimdMixed> MixedStage<S> for DecidedStage<'_, '_, '_> {
+            type Output = ();
+
+            #[inline(always)]
+            fn run(self) {
+                self.0.decided::<S>(self.1);
+            }
+        }
+        struct GuessedStage<'a, 'b, 'c>(
+            &'c mut SegmentsKernel<'a, 'b>,
+            &'c mut Waiting<11>,
+            &'c mut Waiting<4>,
+        );
+        impl<S: SimdMixed> MixedStage<S> for GuessedStage<'_, '_, '_> {
+            type Output = ();
+
+            #[inline(always)]
+            fn run(self) {
+                self.0.guessed::<S>(self.1, self.2);
+            }
+        }
+        struct FilterStage<'a>(&'a mut Waiting<11>, &'a mut Waiting<11>);
+        impl<S: SimdMixed> MixedStage<S> for FilterStage<'_> {
+            type Output = ();
+
+            #[inline(always)]
+            fn run(self) {
+                let (fields, pair, used) = self.0.take::<S::Single>();
+                let apart = geodesics_apart::<_, true>(&Segments::from_fields(fields));
+                let rest = <S::Single>::and(used, <S::Single>::not(apart));
+                self.1.push(rest, &fields, pair);
+            }
+        }
+        struct CommonStage<'a, 'b, 'c>(&'c mut SegmentsKernel<'a, 'b>, usize, &'c mut Waiting<11>);
+        impl<S: SimdMixed> MixedStage<S> for CommonStage<'_, '_, '_> {
+            type Output = ();
+
+            #[inline(always)]
+            fn run(self) {
+                self.0.with_common_longitudes::<S>(self.1, self.2);
+            }
+        }
         // Later stages go first, so that there is always room for one more vector
         loop {
             let no_more = at >= n;
             let filtered = no_more && near.len == 0;
             if found.len >= S::LANES || filtered && close.len == 0 && found.len > 0 {
-                self.decided::<S>(&mut found);
+                S::stage(DecidedStage(&mut self, &mut found));
             } else if close.len >= lanes || filtered && close.len > 0 {
-                self.guessed::<S>(&mut close, &mut found);
+                S::stage(GuessedStage(&mut self, &mut close, &mut found));
             } else if near.len >= lanes || no_more && near.len > 0 {
-                let (fields, pair, used) = near.take::<S::Single>();
-                let apart = geodesics_apart::<_, true>(&Segments::from_fields(fields));
-                let rest = <S::Single>::and(used, <S::Single>::not(apart));
-                close.push(rest, &fields, pair);
+                S::stage(FilterStage(&mut near, &mut close));
             } else if no_more {
                 break;
             } else {
-                self.with_common_longitudes::<S>(at, &mut near);
+                S::stage(CommonStage(&mut self, at, &mut near));
                 at += lanes;
             }
         }

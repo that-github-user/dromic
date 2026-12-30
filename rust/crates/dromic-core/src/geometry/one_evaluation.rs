@@ -29,7 +29,8 @@ use super::parallels::parallel_crossings;
 use super::segment_pairs::TURNS;
 use crate::simd::math::DEG2RAD_HI;
 use crate::simd::single::{
-    MixedKernel, SimdF32, SimdMixed, WIDEST_SINGLE, dispatch_mixed, dispatch_mixed_single,
+    MixedKernel, MixedStage, SimdF32, SimdMixed, WIDEST_SINGLE, dispatch_mixed,
+    dispatch_mixed_single,
 };
 
 /// Vectors in single precision per block, and the largest number of pairs in them.
@@ -219,21 +220,57 @@ impl<const V: usize> ClosestKernel<'_, '_, V> {
         }
 
         // The most promising piece of every pair
-        let first = search(&single(&pairs, 0), rough);
+        struct SearchStage<'a, S: SimdMixed>(&'a [Lines<S>; 4], usize, &'a guess::Rough);
+        impl<S: SimdMixed> MixedStage<S> for SearchStage<'_, S> {
+            type Output = Search<S::Single>;
+
+            #[inline(always)]
+            fn run(self) -> Search<S::Single> {
+                search(&single(self.0, self.1), self.2)
+            }
+        }
+        let first = S::stage(SearchStage(&pairs, 0, rough));
         let second = if V > 1 {
-            search(&single(&pairs, 1), rough)
+            S::stage(SearchStage(&pairs, 1, rough))
         } else {
             first
         };
         let searches = [first, second];
         let mut limits = [<S::Single as SimdF32>::splat(0.0); VECTORS];
+        struct FirstStage<'a, S: SimdMixed>(
+            &'a Search<S::Single>,
+            usize,
+            &'a mut Best,
+            &'a guess::Rough,
+        );
+        impl<S: SimdMixed> MixedStage<S> for FirstStage<'_, S> {
+            type Output = S::Single;
+
+            #[inline(always)]
+            fn run(self) -> S::Single {
+                first_crossing(self.0, self.1, self.2, self.3)
+            }
+        }
         let mut v = 0;
         while v < V {
-            limits[v] = first_crossing(&searches[v], v * lanes, best, rough);
+            limits[v] = S::stage(FirstStage(&searches[v], v * lanes, best, rough));
             v += 1;
         }
 
         // All others that can be closer, from all pairs together
+        struct SolveStage<'a, S: SimdMixed>(
+            &'a Shared<S::Single>,
+            &'a Candidate<S::Single>,
+            &'a guess::Rough,
+        );
+        impl<S: SimdMixed> MixedStage<S> for SolveStage<'_, S> {
+            type Output = guess::Guess<S::Single>;
+
+            #[inline(always)]
+            fn run(self) -> guess::Guess<S::Single> {
+                solve(self.0, self.1, self.2)
+            }
+        }
         let mut group = 0;
         loop {
             let last = group == V * PIECES;
@@ -247,7 +284,7 @@ impl<const V: usize> ClosestKernel<'_, '_, V> {
                 let (places, bounds, candidate) = queue.front();
                 let index = <S::Single as SimdF32>::index(&places);
                 let shared = Shared::pick(&searches[0].shared, &searches[1].shared, index);
-                let guess = solve(&shared, &candidate, rough);
+                let guess = S::stage(SolveStage(&shared, &candidate, rough));
                 let mut rows = [[0.0; WIDEST_SINGLE]; 4];
                 guess.cost.store(&mut rows[0]);
                 guess.arc.store(&mut rows[1]);

@@ -23,7 +23,9 @@ use core::arch::x86_64::{
 };
 
 use crate::simd::SimdF64;
-use crate::simd::single::{SimdF32, SimdMixed, WIDEST_SINGLE, double_operators, operators};
+use crate::simd::single::{
+    MixedStage, SimdF32, SimdMixed, WIDEST_SINGLE, double_operators, operators,
+};
 
 /// 8-lane `f64` AVX-512F + DQ SIMD vector.
 #[derive(Copy, Clone)]
@@ -538,5 +540,23 @@ impl SimdMixed for Avx512F64 {
     #[inline(always)]
     fn widen_mask(mask: __mmask16, half: usize) -> __mmask8 {
         (mask >> (8 * half)) as __mmask8
+    }
+
+    #[inline(always)]
+    fn stage<T: MixedStage<Self>>(stage: T) -> T::Output {
+        #[cfg(not(debug_assertions))]
+        {
+            stage.run()
+        }
+        #[cfg(debug_assertions)]
+        {
+            #[inline(never)]
+            #[target_feature(enable = "avx512f,avx512dq")]
+            unsafe fn call<T: MixedStage<Avx512F64>>(stage: T) -> T::Output {
+                stage.run()
+            }
+            // SAFETY: Only reached from `run_mixed_avx512`, which verified AVX-512 support.
+            unsafe { call(stage) }
+        }
     }
 }

@@ -1,7 +1,9 @@
 //! 1-lane portable scalar [`SimdF64`] backend (100% safe Rust).
 
 use crate::simd::SimdF64;
-use crate::simd::single::{SimdF32, SimdMixed, WIDEST_SINGLE, double_operators, operators};
+use crate::simd::single::{
+    MixedStage, SimdF32, SimdMixed, WIDEST_SINGLE, double_operators, operators,
+};
 
 /// 1-lane scalar `f64` SIMD backend.
 #[derive(Copy, Clone, Debug)]
@@ -556,5 +558,21 @@ impl SimdMixed for ScalarF64 {
     #[inline(always)]
     fn widen_mask(mask: bool, _: usize) -> bool {
         mask
+    }
+
+    #[inline(always)]
+    fn stage<T: MixedStage<Self>>(stage: T) -> T::Output {
+        #[cfg(not(debug_assertions))]
+        {
+            stage.run()
+        }
+        #[cfg(debug_assertions)]
+        {
+            #[inline(never)]
+            fn call<T: MixedStage<ScalarF64>>(stage: T) -> T::Output {
+                stage.run()
+            }
+            call(stage)
+        }
     }
 }

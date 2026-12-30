@@ -38,7 +38,7 @@ use crate::simd::math::{
     DEG2RAD_HI, DEG2RAD_LO, LN2_HI, LN2_LO, RAD2DEG_HI, RAD2DEG_LO, after_quarter_turns,
     arc_octant_sum, ln_ratio_tail, sincos_any_deg_lean, sincos_short,
 };
-use crate::simd::single::SimdMixed;
+use crate::simd::single::{MixedStage, SimdMixed};
 
 /// Low parts of `pi / 4` and `2 pi`.
 const FRAC_PI_4_LO: f64 = 3.061_616_997_868_383e-17;
@@ -303,6 +303,20 @@ impl<S: SimdMixed> Lines<S> {
     /// The lines from `lat_g, lon_g, azi_g, lat_r, lon_r, azi_r`.
     #[inline(always)]
     pub(super) fn new(input: &[S; 6], earth: &Earth) -> Self {
+        struct Stage<'a, S>(&'a [S; 6], &'a Earth);
+        impl<S: SimdMixed> MixedStage<S> for Stage<'_, S> {
+            type Output = Lines<S>;
+
+            #[inline(always)]
+            fn run(self) -> Lines<S> {
+                Lines::new_inner(self.0, self.1)
+            }
+        }
+        S::stage(Stage(input, earth))
+    }
+
+    #[inline(always)]
+    fn new_inner(input: &[S; 6], earth: &Earth) -> Self {
         let [lat_g, lon_g, azi_g, lat_r, lon_r, azi_r] = *input;
         let from_g = Point::new(lat_g, lon_g, &earth.inverse);
         let from_r = Point::new(lat_r, lon_r, &earth.inverse);
@@ -489,11 +503,21 @@ impl<S: SimdMixed> Climb<S> {
 /// the northern hemisphere. `s_r` and `c_r` are the sine and the cosine of this latitude, and `c_0` and
 /// `s_0` those of the vertex.
 #[inline(always)]
-pub(super) fn climb_to_vertex<S: SimdMixed>(
-    [s_r, c_r]: [S; 2],
-    [c_0, s_0]: [S; 2],
-    earth: &Earth,
-) -> S {
+pub(super) fn climb_to_vertex<S: SimdMixed>(from: [S; 2], vertex: [S; 2], earth: &Earth) -> S {
+    struct Stage<'a, S>([S; 2], [S; 2], &'a Earth);
+    impl<S: SimdMixed> MixedStage<S> for Stage<'_, S> {
+        type Output = S;
+
+        #[inline(always)]
+        fn run(self) -> S {
+            climb_to_vertex_inner(self.0, self.1, self.2)
+        }
+    }
+    S::stage(Stage(from, vertex, earth))
+}
+
+#[inline(always)]
+fn climb_to_vertex_inner<S: SimdMixed>([s_r, c_r]: [S; 2], [c_0, s_0]: [S; 2], earth: &Earth) -> S {
     let zero = S::splat(0.0);
     let from = Point {
         lat: zero,
@@ -583,6 +607,26 @@ impl<S: SimdMixed> Crossing<S> {
 /// the cosine of the latitude.
 #[inline(always)]
 pub(super) fn evaluate<S: SimdMixed>(
+    l: &Lines<S>,
+    place: (S, S),
+    sheet: &Sheet<S>,
+    limit: f64,
+    earth: &Earth,
+) -> Crossing<S> {
+    struct Stage<'a, S>(&'a Lines<S>, (S, S), &'a Sheet<S>, f64, &'a Earth);
+    impl<S: SimdMixed> MixedStage<S> for Stage<'_, S> {
+        type Output = Crossing<S>;
+
+        #[inline(always)]
+        fn run(self) -> Crossing<S> {
+            evaluate_inner(self.0, self.1, self.2, self.3, self.4)
+        }
+    }
+    S::stage(Stage(l, place, sheet, limit, earth))
+}
+
+#[inline(always)]
+fn evaluate_inner<S: SimdMixed>(
     l: &Lines<S>,
     (q, r): (S, S),
     sheet: &Sheet<S>,

@@ -23,7 +23,9 @@ use core::arch::x86_64::{
 };
 
 use crate::simd::SimdF64;
-use crate::simd::single::{SimdF32, SimdMixed, WIDEST_SINGLE, double_operators, operators};
+use crate::simd::single::{
+    MixedStage, SimdF32, SimdMixed, WIDEST_SINGLE, double_operators, operators,
+};
 
 /// 4-lane `f64` AVX2 + FMA SIMD vector.
 #[derive(Copy, Clone)]
@@ -575,6 +577,24 @@ impl SimdMixed for Avx2F64 {
             } else {
                 _mm256_extracti128_si256::<1>(mask)
             }))
+        }
+    }
+
+    #[inline(always)]
+    fn stage<T: MixedStage<Self>>(stage: T) -> T::Output {
+        #[cfg(not(debug_assertions))]
+        {
+            stage.run()
+        }
+        #[cfg(debug_assertions)]
+        {
+            #[inline(never)]
+            #[target_feature(enable = "avx2,fma")]
+            unsafe fn call<T: MixedStage<Avx2F64>>(stage: T) -> T::Output {
+                stage.run()
+            }
+            // SAFETY: Only reached from `run_mixed_avx2`, which verified AVX2+FMA support.
+            unsafe { call(stage) }
         }
     }
 }

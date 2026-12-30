@@ -35,7 +35,8 @@ use super::one_evaluation::{Output, evaluated, squares};
 use super::parallel_guess::{Frame, Next, Pair, SMALLEST, STRAY, next_on_parallel};
 use crate::simd::math::DEG2RAD_HI;
 use crate::simd::single::{
-    MixedKernel, SimdF32, SimdMixed, WIDEST_SINGLE, dispatch_mixed, dispatch_mixed_single,
+    MixedKernel, MixedStage, SimdF32, SimdMixed, WIDEST_SINGLE, dispatch_mixed,
+    dispatch_mixed_single,
 };
 use core::f32::consts::{FRAC_2_PI, FRAC_PI_2};
 use core::f64::consts::TAU;
@@ -155,8 +156,18 @@ impl ParallelKernel<'_> {
             cot: S::narrow([cot[0], cot[last]]),
             climb: S::narrow([climb[0], climb[last]]),
         };
-        let frame = Frame::new(&pair, rough);
-        let near = frame.near_parallel(&pair);
+        struct NearStage<'a, S: SimdMixed>(&'a Pair<S::Single>, &'a Rough);
+        impl<S: SimdMixed> MixedStage<S> for NearStage<'_, S> {
+            type Output = (Frame<S::Single>, super::parallel_guess::Found<S::Single>);
+
+            #[inline(always)]
+            fn run(self) -> Self::Output {
+                let frame = Frame::new(self.0, self.1);
+                let near = frame.near_parallel(self.0);
+                (frame, near)
+            }
+        }
+        let (frame, near) = S::stage(NearStage(&pair, rough));
 
         // The turns up to the vertex, if the geodesic does not reach the parallel
         let to_vertex = frame.turn_to_vertex();
@@ -174,7 +185,16 @@ impl ParallelKernel<'_> {
             over[half] = turns[half].fmsub(u, climb[half].abs());
             half += 1;
         }
-        let far = frame.below_vertex(S::narrow([over[0], over[last]]));
+        struct FarStage<'a, S: SimdMixed>(&'a Frame<S::Single>, S::Single);
+        impl<S: SimdMixed> MixedStage<S> for FarStage<'_, S> {
+            type Output = super::parallel_guess::Found<S::Single>;
+
+            #[inline(always)]
+            fn run(self) -> Self::Output {
+                self.0.below_vertex(self.1)
+            }
+        }
+        let far = S::stage(FarStage(&frame, S::narrow([over[0], over[last]])));
 
         let reached = pair.climb.cmp_gt(<F<S>>::splat(0.0));
         let side = <F<S>>::select(reached, near.side, far.side);
@@ -307,22 +327,32 @@ impl NextParallelKernel<'_> {
         }
         let last = S::HALVES - 1;
         let (a, b) = (&pairs[0], &pairs[last]);
-        let found = next_on_parallel(
-            &Next {
-                s_1: S::narrow([a.geodesic.from.s, b.geodesic.from.s]),
-                g_1: S::narrow([a.geodesic.north, b.geodesic.north]),
-                s_0: S::narrow([a.geodesic.east, b.geodesic.east]).abs(),
-                s_r: S::narrow([a.from_r.s, b.from_r.s]),
-                c_r: S::narrow([a.from_r.c, b.from_r.c]),
-                above: S::narrow([
-                    squares(a.from_r.c, a.geodesic.east),
-                    squares(b.from_r.c, b.geodesic.east),
-                ]),
-            },
+        let next = Next {
+            s_1: S::narrow([a.geodesic.from.s, b.geodesic.from.s]),
+            g_1: S::narrow([a.geodesic.north, b.geodesic.north]),
+            s_0: S::narrow([a.geodesic.east, b.geodesic.east]).abs(),
+            s_r: S::narrow([a.from_r.s, b.from_r.s]),
+            c_r: S::narrow([a.from_r.c, b.from_r.c]),
+            above: S::narrow([
+                squares(a.from_r.c, a.geodesic.east),
+                squares(b.from_r.c, b.geodesic.east),
+            ]),
+        };
+        struct NextStage<'a, S: SimdMixed>(&'a Next<S::Single>, S::Single, S::Single, &'a Rough);
+        impl<S: SimdMixed> MixedStage<S> for NextStage<'_, S> {
+            type Output = super::ahead::Ahead<S::Single>;
+
+            #[inline(always)]
+            fn run(self) -> Self::Output {
+                next_on_parallel(self.0, self.1, self.2, self.3)
+            }
+        }
+        let found = S::stage(NextStage(
+            &next,
             S::narrow([reach[0], reach[last]]),
             S::narrow([rounds[0], rounds[last]]),
             &self.earth.rough,
-        );
+        ));
 
         let mut certain = 0;
         half = 0;
