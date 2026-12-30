@@ -1,0 +1,1223 @@
+\pdfminorversion=7
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=1in]{geometry}
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\textfraction}{0.08}
+\renewcommand{\floatpagefraction}{0.8}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{mathtools}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{placeins}
+\usepackage[hidelinks]{hyperref}
+
+\widowpenalty=3000
+\clubpenalty=3000
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{proposition}[theorem]{Proposition}
+\theoremstyle{remark}
+\newtheorem{remark}{Remark}
+
+\DeclareMathOperator{\sgn}{sgn}
+\newcommand{\ab}[1]{\lvert #1\rvert}
+
+\newcommand{\includevectorfig}[2]{%
+  \IfFileExists{figures/#1.pdf}{%
+    \includegraphics[width=#2]{figures/#1.pdf}%
+  }{%
+    \IfFileExists{paper/figures/#1.pdf}{%
+      \includegraphics[width=#2]{paper/figures/#1.pdf}%
+    }{%
+      \fbox{\parbox{0.92\linewidth}{\centering\small\vspace{1.2em}%
+        Vector figure placeholder: \texttt{\detokenize{figures/#1.pdf}}%
+      \vspace{1.2em}}}%
+    }%
+  }%
+}
+
+% Measured numbers and tables, written by one_evaluation_figures.py
+\newcommand{\inputgenerated}[1]{%
+  \IfFileExists{generated/#1.tex}{\input{generated/#1.tex}}{\input{paper/generated/#1.tex}}%
+}
+\inputgenerated{one_evaluation_numbers}
+% Release of the package that contains this solver
+\newcommand{\dromicversion}{1.1.0}
+
+\title{\textbf{Crossings of a Geodesic and a Loxodrome\\from One Evaluation in Double Precision}}
+
+\author{that-github-user\thanks{Open-source reference implementation (\emph{dromic}, version~\dromicversion, MIT license) and complete validation artifacts are available at \url{https://github.com/that-github-user/dromic}. This manuscript is archived on Zenodo at \url{https://doi.org/10.5281/zenodo.25778655}.}\\
+\small Independent Researcher}
+
+\date{December 29, 2026}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+A geodesic and a loxodrome on an ellipsoid of revolution can cross infinitely often. Their closest crossing is the one with the smallest sum of both lengths from the given starts. To find it, a program must choose one crossing among all and compute its digits. We show that single precision can make the choice, with a proof that it is right, and that one evaluation of both curves in double precision then supplies the digits. The closest crossing lies within half a revolution of the geodesic, up to two exceptions that a program recognizes. Bounds for the crossings that a rounding error can hide turn a search with rounded numbers into a guaranteed decision. A quotient of two Taylor coefficients turns a single-precision guess into the crossing with fourth-order accuracy, far below the rounding errors of double precision. A computer-assisted proof bounds the rounding errors of the search for all pairs of curves in its range and all flattenings up to 1/290. A proof assistant has verified the theorems, with one published result on shortest paths as the only assumption. The solver therefore returns the closest crossing or passes the pair to a complete double-precision iteration-free solver, which happens for \onShareClosest\,\% of random pairs. The same approach covers the next crossing along the geodesic, loxodromes that wind around the Earth up to a billion times, and pairs of segments. On WGS84 a closest crossing takes \onClosest~nanoseconds per pair in batches on one processor core. This is \onGainClosest{} times as fast as the complete double-precision solver (and \onGainRelease{} times as fast as an iterative solver), and the median position error falls from \onMedianBefore{} to \onMedian~nanometers. In \onDecisions{} search decisions compared against the complete double-precision solver, no crossing was lost.
+\end{abstract}
+
+\noindent\textbf{Keywords:} geodesic; loxodrome; rhumb line; intersection; mixed precision; rounding errors; computer-assisted proof; proof assistant; ellipsoid of revolution.
+
+% ============================================================================
+\section{Introduction}
+\label{sec:intro}
+% ============================================================================
+
+\subsection{Motivation and Problem Context}
+
+A geodesic and a loxodrome on an ellipsoid of revolution can cross once, several times, or infinitely often. Each curve is given by a start and an azimuth, and the \emph{closest} crossing is the one with the smallest sum $J$ of both lengths from the starts. In a first paper~\cite{first} we have described an algorithm that finds the closest crossing, or all crossings of two segments, without iteration. It unwraps the geodesic in the Mercator plane, where the crossings are the points at which a function $K$, the \emph{sheet coordinate}, is an integer. Known division points split the geodesic into pieces on which both $K$ and $J$ are monotone. By the \emph{first-integer rule} each piece therefore contributes at most one candidate for the closest crossing, and a quotient of two sums gives its position with a proved error below $0.2$~nanometers. A companion paper~\cite{companion} develops the theory behind this quotient and shows that crossings have no closed form.
+
+In this paper we ask how much of this computation needs double precision. The result of a query has two parts of a very different nature. The first part is a \emph{choice}. It says on which piece and at which integer the closest crossing lies, and a few correct digits of $K$ and $J$ settle it for nearly all pairs of curves. The second part consists of the \emph{digits} of the chosen crossing, that is, its latitude, its longitude, and both lengths. So far both parts come from the same arithmetic. In single precision, however, a vector register holds twice as many numbers, and logarithms and arctangents need fewer terms. Whoever computes millions of crossings, for example for the overlay of two maps, gains if single precision can take over the first part.
+
+Two obstacles stand in the way.
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+  \item \textbf{A wrong choice is not a small error.} Whether $K$ still reaches an integer before it turns, or which of two crossings is closer, is decided by comparisons. A rounding error that reverses one of them does not change the result by a few digits. It returns another crossing, which can be thousands of kilometers away. The search is therefore useful only if we can prove for each result that no rounding error has changed the choice.
+  \item \textbf{The digits must be cheap.} Single precision knows the position of the crossing up to about $10^{-6}$~rad, which is several meters on the Earth. If the way from there to the last digit of double precision took several steps, most of the gain would be lost.
+\end{enumerate}
+We remove both obstacles. The outcome is a solver that either \emph{accepts} a pair and returns its closest crossing, with errors close to those of rounded coordinates except near a pole and at small angles between the curves, or reports that it cannot decide. In the second case the solver of~\cite{first} takes over. It works in double precision alone and decides every pair, so we call it the \emph{complete solver}.
+
+\subsection{Related Work}
+
+Intersections of two geodesics on the ellipsoid have been treated by Karney~\cite{karney2024intersect}, whose definition of the closest crossing we use, and earlier methods are reviewed in~\cite{first}. On the sphere, Chen, Ullrich, and Panetta~\cite{chen2025} intersect arcs of great circles with parallels, vectorized and with error bounds. For a geodesic and a loxodrome we know of no other solver that finds the closest crossing with a guarantee.
+
+Combining a low and a high precision is common in numerical linear algebra, where a cheap factorization in low precision is followed by corrections in high precision~\cite{higham2022}. There the low precision affects only the speed of convergence. In our problem it takes discrete decisions, and these need a proof. Such proofs have a model in computational geometry. A \emph{floating-point filter} evaluates the sign of a determinant together with an error bound, and it calls exact arithmetic only if the bound does not decide~\cite{shewchuk1997,bronnimann2001}. Static filters prove such a bound in advance for predicates that are polynomials~\cite{fortune1996,melquiond2007}. We transfer this idea from the sign of a polynomial to a whole search. The predicate is now ``no other crossing is closer'', and the error bound covers a sequence of logarithms, arctangents, and roots. We prove it for all inputs in the range of the search, with an interval cover of the compiled formulas, whereas general tools for rounding errors~\cite{solovyev2018} treat single expressions.
+
+The step from the guess to the crossing is a quotient of two Taylor coefficients. Such quotients go back to K\"onig~\cite{koenig1884} and are known as Householder's methods~\cite{householder1970}. The confluent step of~\cite{first} is such a quotient of the seventh order, and it certifies its own accuracy. Here a quotient of the fourth order is sufficient, because the guess is so much better.
+
+\subsection{Contributions and Organization}
+
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+  \item \emph{Few candidates.} Within half a revolution of the geodesic only the first crossing in each of the two directions of the loxodrome can be the closest (Theorem~\ref{thm:two}). A closest crossing beyond half a revolution needs one of two coincidences that a program recognizes (Theorem~\ref{thm:half}). The next crossing after a given position lies on one of three pieces, up to a rare exception (Theorem~\ref{thm:next}).
+  \item \emph{One evaluation.} A quotient of two Taylor coefficients at the guess gives the crossing with an explicit error bound of the fourth order (Theorem~\ref{thm:one}). Four conditions on the coefficients guarantee that the result is closer than $0.02$~nanometers to the loxodrome in exact arithmetic (Theorem~\ref{thm:step}).
+  \item \emph{A search that can be trusted.} We bound the error of a guess (Theorem~\ref{thm:guess}) and the crossings that a rounding error can hide (Theorem~\ref{thm:hidden}). Together they give a condition under which no other crossing is closer (Theorem~\ref{thm:accept}). A computer-assisted proof bounds the rounding errors in this condition for all inputs in the range of the search (Proposition~\ref{prop:rounding}).
+  \item \emph{Special lines and segments.} Loxodromes close to a parallel have an equation with small terms, however often they wind around the Earth (Theorem~\ref{thm:flat}). Its main term has a closed inverse on the sphere. For segments, a comparison with great circles excludes most pairs that do not cross (Theorem~\ref{thm:circle}), and two evaluations decide nearly all others that consist of a geodesic and a loxodrome (Theorem~\ref{thm:segments}).
+\end{enumerate}
+
+Section~\ref{sec:setting} collects what we need from~\cite{first}. Sections~\ref{sec:few} to~\ref{sec:segments} contain the results in this order, Section~\ref{sec:algorithm} describes the complete method with an example, and Section~\ref{sec:experiments} tests it. The longer proofs, the bounds of the rounding errors, and the details of the experiments are in the appendices. A proof assistant has verified the theorems (Appendix~\ref{app:machine}). Table~\ref{tab:glance} summarizes what is proved and what is measured.
+
+\begin{table}[t]
+\centering
+\caption{Proved results and measured performance. The proved results hold for ellipsoids with a flattening of up to $1/290$, which includes all reference ellipsoids in current use for the Earth. The last two proved results rest on a program (Proposition~\ref{prop:rounding}) and treat numbers in double precision as exact. The times belong to batches of $65{,}536$ pairs on WGS84 and one core of an \onProcessor{} with \onUnit.}
+\label{tab:glance}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.53\linewidth}>{\raggedright\arraybackslash}p{0.41\linewidth}@{}}
+\toprule
+\multicolumn{2}{@{}l}{\emph{Proved}} \\
+Candidates for the closest crossing within half a revolution & two (Theorem~\ref{thm:two}) \\
+Error of the position after one evaluation, in exact arithmetic & of the order $|\delta|^4$ for a guess with the error $\delta$, and below $0.02$~nanometers across the loxodrome for accepted steps (Theorems~\ref{thm:one} and~\ref{thm:step}) \\
+Choice of accepted closest and next crossings & right for all rounding errors of the search (Corollary~\ref{cor:right}) \\
+Accepted decisions for two segments & no crossing is missed (Section~\ref{sec:segments}) \\
+\midrule
+\multicolumn{2}{@{}l}{\emph{Measured}} \\
+Time for a closest crossing & \onClosest~ns, solver of~\cite{first} \onClosestBefore~ns \\
+Time for a next crossing & \onNext~ns, solver of~\cite{first} \onNextBefore~ns \\
+Time for a geodesic and a loxodrome segment, local and distant & \onLocal~ns and \onDistant~ns, solver of~\cite{first} \onLocalBefore~ns and \onDistantBefore~ns \\
+Median error of the position of a closest crossing & \onMedian~nanometers, solver of~\cite{first} \onMedianBefore~nanometers \\
+Random pairs that go to the complete solver & \onShareClosest\,\%, and \onShareNext\,\% for the next crossing \\
+Lost crossings in \onDecisions{} decisions & none \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ============================================================================
+\section{Setting}
+\label{sec:setting}
+% ============================================================================
+
+\subsection{Both Curves in the Mercator Plane}
+
+We consider an ellipsoid of revolution with the equatorial radius $a$, the flattening $0 \le f < 1$, and $e^2 = f(2 - f)$. Let $\phi$ be the geodetic latitude, $\beta$ the reduced latitude with $\tan\beta = (1 - f)\tan\phi$, and $\psi$ the isometric latitude, that is, the ordinate of the Mercator projection. A geodesic corresponds to a great circle on an auxiliary unit sphere~\cite{karney2013}. Let $\alpha_0$ be its azimuth at the equator, and let $\sigma$ be the arc on this sphere from the point where it crosses the equator northward. The highest and the lowest points of the geodesic are its \emph{vertices}. We assume $0 < \sin\alpha_0 < 1$, since a reflection covers the negative sign, and meridians and the equator are treated separately. The latitude, the azimuth $\alpha_g$, and the length $s_g$ of the geodesic satisfy
+\begin{equation}
+  \cos\beta\sin\alpha_g = \sin\alpha_0, \quad\;
+  \cos\beta\cos\alpha_g = \cos\alpha_0\cos\sigma, \quad\;
+  \frac{ds_g}{d\sigma} = a\,w, \quad\; w = \sqrt{1 - e^2\cos^2\beta} .
+  \label{eq:sphere}
+\end{equation}
+Its isometric latitude $\psi_g$ and its longitude $\Lambda_g$, which we count without jumps, have the rates
+\begin{equation}
+  \frac{d\Lambda_g}{d\sigma} = \frac{w\sin\alpha_0}{\cos^2\beta}, \qquad
+  \frac{d\psi_g}{d\sigma} = \frac{w\cos\alpha_0\cos\sigma}{\cos^2\beta} .
+  \label{eq:rates}
+\end{equation}
+
+A loxodrome with the bearing $\alpha_r$ is a straight line in the Mercator plane. It starts at the point $(\lambda_{r,0}, \psi_{r,0})$ with the reduced latitude $\beta_{r,0}$. Since longitudes are determined only up to multiples of $2\pi$, it appears there as a family of parallel lines, the \emph{sheets}, which we number by $k \in \mathbb{Z}$. The function
+\begin{equation}
+  F(\sigma) = \cos\alpha_r\,\bigl(\Lambda_g(\sigma) - \lambda_{r,0} - 2\pi k\bigr) - \sin\alpha_r\,\bigl(\psi_g(\sigma) - \psi_{r,0}\bigr)
+  \label{eq:residual}
+\end{equation}
+is the signed distance of the geodesic from the sheet $k$. By~\eqref{eq:rates} it has the derivative
+\begin{equation}
+  \frac{dF}{d\sigma} = \frac{w\,N}{\cos^2\beta}, \qquad
+  N = \sin\alpha_0\cos\alpha_r - \cos\alpha_0\sin\alpha_r\cos\sigma .
+  \label{eq:slope}
+\end{equation}
+For $\cos\alpha_r \neq 0$ the sheet coordinate and the cost of a position on the geodesic are
+\begin{equation}
+  K(\sigma) = \frac{1}{2\pi}\Bigl(\Lambda_g(\sigma) - \lambda_{r,0} - \tan\alpha_r\,\bigl(\psi_g(\sigma) - \psi_{r,0}\bigr)\Bigr), \qquad
+  J(\sigma) = \ab{s_g} + \ab{s_r} .
+  \label{eq:KJ}
+\end{equation}
+Here $s_g$ is the length of the geodesic from its start, and $s_r$ is the length of the loxodrome from its start to the latitude $\phi_g(\sigma)$. Formulas for $\psi_g$, $\Lambda_g$, and both lengths are in~\cite[Eqs.~(3), (9), and~(32)]{first}. The crossings are the points at which $K$ is an integer, and the \emph{closest} crossing is the one with the smallest $J$.
+
+\subsection{Pieces of One Revolution}
+
+We build on one result of~\cite{first}. Both $K$ and $J$ can change their direction only at the start of the geodesic, on the parallel of the loxodrome's start, and where
+\begin{equation}
+  \ab{\cos\sigma} = \ab{\tan\alpha_0\cot\alpha_r} .
+  \label{eq:critical}
+\end{equation}
+At these \emph{critical points} both curves have the same angle with the meridian. Of the four critical points of a revolution, $K$ turns at the two with $\cos\sigma = \tan\alpha_0\cot\alpha_r$, its \emph{turning points}. The start, the positions on the parallel, and the critical points are the \emph{division points}. They split the geodesic into \emph{pieces}. On each piece the best crossing belongs to the first integer that $K$ reaches from the end with the smaller $J$. This is the first-integer rule~\cite[Theorem~6]{first}.
+
+\begin{corollary}[Eight Pieces]
+\label{cor:eight}
+The revolution around the start of the geodesic, half of it to each side, has at most eight pieces.
+\end{corollary}
+\begin{proof}
+One revolution meets each latitude at most twice, and~\eqref{eq:critical} holds at four positions at most. Together with the start these are at most seven division points.
+\end{proof}
+
+The value of $J$ at the cheaper end of a piece bounds the cost of all its crossings from below. Once a crossing is known, all pieces with a larger bound are irrelevant. For most pairs only one or two pieces remain.
+
+% ============================================================================
+\section{Few Candidates}
+\label{sec:few}
+% ============================================================================
+
+In~\cite{first} up to 44 pieces have to be considered, because the bound for the closest crossing there leaves several revolutions of the geodesic. Two theorems reduce this number. The general search uses Theorem~\ref{thm:half}. Theorem~\ref{thm:two} serves loxodromes close to a parallel (Section~\ref{sec:flat}) and settles ties.
+
+\subsection{Two Candidates}
+
+\begin{lemma}[Shortest Paths]
+\label{lem:shortest}
+On an oblate ellipsoid and on the sphere, every geodesic except the equator is a shortest path up to exactly half a revolution.
+\end{lemma}
+
+The lemma follows from known results on cut loci~\cite{itoh2004,sinclair2007}, and Appendix~\ref{app:shortest} contains the argument. Together with the triangle inequality it orders the crossings.
+
+\begin{theorem}[Two Candidates]
+\label{thm:two}
+Let $P$ be a crossing that the geodesic reaches within half a revolution from its start. Then $J(P) \le J(Q)$ for every crossing $Q$ that the loxodrome reaches after $P$ in the same direction.
+\end{theorem}
+\begin{proof}
+Let $d$ be the distance on the ellipsoid, let $G$ be the start of the geodesic, and let $\ell$ be the length of the loxodrome from $P$ to $Q$. By Lemma~\ref{lem:shortest} the geodesic from $G$ to $P$ is a shortest path. Hence
+\begin{equation}
+  \ab{s_g(P)} = d(G, P) \le d(G, Q) + d(Q, P) \le \ab{s_g(Q)} + \ell .
+  \label{eq:triangle}
+\end{equation}
+We add $\ab{s_r(P)}$ on both sides and use $\ab{s_r(Q)} = \ab{s_r(P)} + \ell$.
+\end{proof}
+
+The latitude changes in one direction along a loxodrome that is not a parallel. The closest crossing within half a revolution is therefore the first one north or the first one south of the parallel on which the loxodrome starts. Figure~\ref{fig:candidates} shows an example. The proof uses nothing about the second curve, so the theorem holds for every curve in place of the loxodrome.
+
+\begin{figure}[t]
+  \centering
+  \includevectorfig{one_evaluation_candidates}{\linewidth}
+  \caption{All seven crossings within half a revolution of the geodesic from $G$ ($20^\circ$N, $100^\circ$W, azimuth $35^\circ$) with the loxodrome from $R$ ($12^\circ$N, $20^\circ$W, bearing $84^\circ$) on WGS84. The numbers count the crossings in the order in which the loxodrome (dashed) reaches them, northward ($+$) and southward ($-$). By Theorem~\ref{thm:two} the cost grows in both directions, so only the first crossings on both sides (filled) can be the closest one (circle).}
+  \label{fig:candidates}
+\end{figure}
+
+\subsection{Half a Revolution Is Enough}
+
+On the sphere the geodesic returns to its start after one revolution. On an oblate ellipsoid its longitude lacks a small part of a turn, and this part limits how far away the closest crossing can be.
+
+\begin{theorem}[Half a Revolution]
+\label{thm:half}
+Let $L$ be the length of one revolution of the geodesic.
+\begin{enumerate}[label=(\alph*),leftmargin=*,itemsep=2pt]
+  \item There is a constant $\gamma$ with $0 \le \gamma \le f$ such that $K$ grows by $1 - \gamma$ in every revolution.
+  \item Let a crossing $Q$ on the sheet $k$ lie at the length $L/2 + \tau$ from the start with $\tau > 0$. We go back by one revolution and follow the geodesic from there in the direction in which $K$ decreases. Suppose that $K$ reaches $k - 1$ at a position $P$ before it turns, and that $\ab{dJ/dK} \le S$ on the way. If $2\min(\tau, L/2) > \gamma S$, then $P$ is a crossing with $J(P) < J(Q)$.
+  \item Let $f \le 1/290$, and let the closest crossing $Q$ lie between $L/2$ and $3L/2$ away from the start. Then one of two exceptions applies.
+
+  \emph{Late turn.} $K$ turns at a position $A$ of the revolution around the start, at most $\gamma$ before it reaches an integer. Let $A'$ lie one revolution after $A$ if $K$ has a minimum there, and one revolution before $A$ if it has a maximum. Between $A'$ and $Q$, $K$ is monotone and changes by less than $\gamma$.
+
+  \emph{Opposite position.} Let $O$ be the position half a revolution after the start, and let $r$ be the value of $\ab{\cos\alpha_g/\cos\alpha_r}$ there. Then
+  \begin{equation}
+    -\gamma\,(1 + \mu) \le K(O) - k' \le \gamma\,\mu , \qquad
+    \mu = \max\bigl(1,\; 0.55\,(1 + r) + 0.0016\,\ab{\tan\alpha_r}\bigr) ,
+    \label{eq:opposite}
+  \end{equation}
+  for an integer $k'$, and $J(Q) \ge J(O) - 2\pi\gamma\,(1 + \mu)\,a$.
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+Let $\omega$ be the longitude on the auxiliary sphere. It satisfies $\cos^2\beta\,d\omega = \sin\alpha_0\,d\sigma$, and~\eqref{eq:rates} reads $d\Lambda_g = w\,d\omega$. In one revolution $\omega$ grows by $2\pi$, and $\psi_g$ returns to its value. Hence
+\begin{equation}
+  2\pi\gamma = \int (1 - w)\,d\omega = \sin\alpha_0\int_0^{2\pi}\frac{e^2}{1 + w}\,d\sigma .
+  \label{eq:gamma}
+\end{equation}
+Because of $w \ge 1 - f$ and $e^2 = f(2 - f)$ the integrand is at most $f$, which proves~(a).
+
+For~(b) let $Q^\circ$ be the position one revolution before $Q$. Its latitude is that of $Q$, and $K(Q^\circ) = k - 1 + \gamma$ by~(a). The way along the geodesic is shorter by $2\min(\tau, L/2)$, and therefore
+\begin{equation*}
+  J(Q^\circ) = J(Q) - 2\min(\tau, L/2) .
+\end{equation*}
+On the way from $Q^\circ$ to $P$ the sheet coordinate changes by $\gamma$, so $J$ changes by at most $\gamma S$. Part~(c) is proved in Appendix~\ref{app:opposite}.
+\end{proof}
+
+Part~(b) also holds on the other side of the start, where $K$ has to increase. On the sphere $\gamma = 0$, and the closest crossing is never more than half a revolution away. On WGS84 $\gamma \le 1/298$, so a closest crossing beyond half a revolution needs a rare coincidence. Either $K$ turns just before it reaches an integer, or $K$ is almost an integer half a revolution away, where both ways along the geodesic are equally long. The search computes $K$ at all these positions anyway. Crossings farther than $3L/2$ away are excluded by their length alone (Theorem~\ref{thm:accept}(iii)). In the tests of Section~\ref{sec:completeness} the closest crossing lies beyond half a revolution for \onBeyond{} pairs, and the program recognizes all of them.
+
+\subsection{The Next Crossing}
+
+Applications also ask for the \emph{next} crossing, that is, the first one along the geodesic at or after a given position.
+
+\begin{theorem}[Next Crossing]
+\label{thm:next}
+Let $f < 1/2$, and let $\sigma_0$ be a position on the geodesic.
+\begin{enumerate}[label=(\alph*),leftmargin=*,itemsep=2pt]
+  \item The revolution that begins at $\sigma_0$ consists of at most three pieces on which $K$ is strictly monotone.
+  \item If it contains a crossing, the next one is the first integer that $K$ reaches on the first of these pieces that contains an integer.
+  \item If it contains none, $K(\sigma_0)$ exceeds an integer by less than $\gamma$, and the next crossing lies in the following revolution.
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+By~\eqref{eq:slope} $K$ turns only where $\cos\sigma = \tan\alpha_0\cot\alpha_r$, which happens at most twice in a revolution. This proves~(a), and~(b) follows. In~(c) $K$ stays between two consecutive integers $k$ and $k + 1$. It grows by $1 - \gamma$ in the revolution, so $k < K(\sigma_0) < k + \gamma$. After a second revolution it exceeds $k + 2 - 2\gamma > k + 1$.
+\end{proof}
+
+% ============================================================================
+\section{One Evaluation}
+\label{sec:one}
+% ============================================================================
+
+Let $\sigma_0$ be a guess for the crossing on the sheet $k$. We evaluate the function~\eqref{eq:residual} and its first three derivatives at $\sigma_0$ and look for the zero $\sigma_0 + \delta$. The next theorem gives $\delta$ as a quotient, with an error bound that needs only a disc in which $F$ is almost linear.
+
+\begin{theorem}[One Evaluation]
+\label{thm:one}
+Let $g$ be analytic for $\ab{t} \le \rho$ with $g'(0) \neq 0$, and suppose that
+\begin{equation}
+  \ab{g''(t)} \le \frac{\ab{g'(0)}}{2\rho} \quad (\ab{t} \le \rho), \qquad
+  0 < \ab{g(0)} \le \frac{\rho}{4}\,\ab{g'(0)} .
+  \label{eq:one-conditions}
+\end{equation}
+Then $g$ has exactly one zero $\delta$ with $\ab{\delta} \le \rho$. Let $c_j$ be the Taylor coefficients of $1/g$ at $0$. The quotient $\hat\delta = c_2/c_3$ satisfies
+\begin{equation}
+  \boxed{\;\ab{\hat\delta - \delta} \le \frac{\ab{\delta}^4}{\rho^3}\;} \;.
+  \label{eq:one-bound}
+\end{equation}
+\end{theorem}
+\begin{proof}
+Taylor's formula gives $g(t) = g(0) + g'(0)\,t + R(t)$ with $\ab{R(t)} \le \ab{g'(0)}\,\ab{t}^2/(4\rho)$. On the circle $\ab{t} = \rho$ we have
+\begin{equation*}
+  \ab{g(0)} + \ab{R(t)} \le \tfrac12\rho\,\ab{g'(0)} < \ab{g'(0)\,t} .
+\end{equation*}
+By Rouch\'e's theorem $g$ has exactly one zero $\delta$ in the disc. From $g(\delta) = 0$ we obtain $\ab{\delta}\,(1 - \ab{\delta}/(4\rho)) \le \rho/4$ and hence $\ab{\delta} \le \rho/3$.
+
+We write $g(t) = (t - \delta)\,h(t)$ and $h_* = h(\delta) = g'(\delta)$. The first condition in~\eqref{eq:one-conditions} implies $\ab{h} \ge \frac12\ab{g'(0)}$ and $\ab{h'} \le \ab{g'(0)}/(4\rho)$. The function
+\begin{equation*}
+  \frac{1}{g(t)} - \frac{1}{h_*\,(t - \delta)} = \frac{h_* - h(t)}{(t - \delta)\,h_*\,h(t)}
+\end{equation*}
+is therefore analytic in the disc and at most $1/(2\rho\,\ab{h_*})$ there. By Cauchy's estimate its Taylor coefficient of order $j$ is at most $1/(2\ab{h_*}\rho^{j+1})$. With the geometric series of $1/(h_*\,(t - \delta))$ we obtain
+\begin{equation*}
+  c_j = -\frac{1 - \varepsilon_j}{h_*\,\delta^{j+1}}, \qquad
+  \ab{\varepsilon_j} \le \frac12\Bigl(\frac{\ab{\delta}}{\rho}\Bigr)^{j+1} , \qquad \frac{\ab{\delta}}{\rho} \le \frac13 .
+\end{equation*}
+Consequently
+\begin{equation*}
+  \ab{\hat\delta - \delta} \le \ab{\delta}\,\frac{\ab{\varepsilon_2} + \ab{\varepsilon_3}}{1 - \ab{\varepsilon_3}} \le \frac{\ab{\delta}^4}{\rho^3} . \qedhere
+\end{equation*}
+\end{proof}
+
+All derivatives of $F$ are elementary functions of $\sin\sigma$ and $\cos\sigma$, which the value of $F$ needs anyway. They cost a few multiplications. The latitude, the longitude, and both lengths of the crossing follow from the same evaluation by Taylor's formula, because their derivatives are known as well.
+
+Let $F_j$ be the Taylor coefficients of $F$ at $\sigma_0$, let $X = -F_0/F_1$ be the step of Newton's method, and let $X_j = F_j X^{j-1}/F_1$. Then the quotient reads
+\begin{equation}
+  \hat\delta = X\,\frac{1 + X_2}{1 + 2X_2 + X_3} .
+  \label{eq:quotient}
+\end{equation}
+The program does not have to find the disc of the theorem. With $\xi = \ab{X_2} + \ab{X_3}$ it accepts $\hat\delta$ only if
+\begin{equation}
+  \ab{\hat\delta} \le 3\cdot10^{-5}\cos\beta, \qquad
+  \xi \le 10^{-2}, \qquad
+  \xi\,\ab{\hat\delta} \le 6\cdot10^{-10}\cos\beta, \qquad
+  \ab{F_1}\cos\beta \ge 10^{-9} .
+  \label{eq:accepted}
+\end{equation}
+For lines the first number is even $2\cdot10^{-5}$ in the program. By Theorem~\ref{thm:step} in Appendix~\ref{app:step} these conditions guarantee a crossing next to $\sigma_0$, and in exact arithmetic the computed position is closer than $0.02$~nanometers to the loxodrome. The quotient alone could mislead. Where two curves almost touch, $\hat\delta$ can be zero at a position without a crossing, but $\xi$ is then at least $1$.
+
+Figure~\ref{fig:one-step} shows what the theorem means in practice. A guess from single precision has an error of about $10^{-6}$~rad. With $\rho = 0.1$ the bound~\eqref{eq:one-bound} is then $10^{-21}$~rad, or $10^{-5}$~nanometers on the Earth. One step of Newton's method would leave several micrometers. The error of the guess therefore does not reach the digits of the result. The guess only decides \emph{which} crossing is computed, and the size of $\hat\delta$ shows afterwards how good it was.
+
+\begin{figure}[t]
+  \centering
+  \includevectorfig{one_evaluation_one_step}{0.98\linewidth}
+  \caption{Error of the position after one evaluation against the error of the guess, for closest crossings of random lines on WGS84 in 45-digit arithmetic. The shaded range ends at the rounding error of an arc in single precision (Table~\ref{tab:rounding}). There the quotient of Theorem~\ref{thm:one} is far more accurate than double precision, whereas one Newton step is not.}
+  \label{fig:one-step}
+\end{figure}
+
+% ============================================================================
+\section{A Search That Can Be Trusted}
+\label{sec:trust}
+% ============================================================================
+
+Single precision computes $K$ and $J$ at the ends of the pieces, picks the pieces that can contain the closest crossing, and determines a guess on each of them. In this section we collect the statements that turn these rounded numbers into a decision. Throughout, $0 < f \le 1/290$ and $T = \ab{\tan\alpha_r}$.
+
+\subsection{The Error of a Guess}
+
+We need to know whether a guess belongs to the crossing for which it was computed, and how far it is from it. Let $\chi = \sigma \pm \pi/2$ with the sign of $\tan\alpha_r$, which is the arc of the geodesic from one of its vertices, and let $D = \cos^2\beta = \sin^2\alpha_0 + \cos^2\alpha_0\sin^2\chi$. Up to a constant, $2\pi K$ is a function $H$ of $\chi$ with
+\begin{equation}
+  \frac{dH}{d\chi} = w\,E, \qquad E = \frac{\sin\alpha_0 - T\cos\alpha_0\sin\chi}{D} .
+  \label{eq:H}
+\end{equation}
+
+\begin{theorem}[Error of a Guess]
+\label{thm:guess}
+\begin{enumerate}[label=(\alph*),leftmargin=*,itemsep=2pt]
+  \item Let $\theta$ be a step from $\chi_0$ with $\nu = \ab{\theta}/\sqrt{D(\chi_0)} \le \frac12$, and let $I$ be the integral of the first five terms of Taylor's series of $E$ at $\chi_0$ over this step. Then
+  \begin{equation}
+    \ab{H(\chi_0 + \theta) - H(\chi_0) - w(\chi_0)\,I} \le (1 + T)\,(0.36\,\nu^6 + 0.0052\,\theta^2) .
+    \label{eq:taylor-rest}
+  \end{equation}
+  \item Let $\ab{H(\chi_1) - H_*} \le \eta \le 0.0075\,(1 + T)$ and $D(\chi_1)\,H'(\chi_1)^2 \ge 4.8\,(1 + T)\,\eta$. Then $H$ takes the value $H_*$ exactly once for $\ab{\chi - \chi_1} \le 2\eta/\ab{H'(\chi_1)}$, and it is monotone there.
+\end{enumerate}
+\end{theorem}
+
+The proof in Appendix~\ref{app:guess} uses that $E$ is a combination of $\cot\zeta$ and $\csc\zeta$ at a complex argument with $\ab{\sin\zeta} \ge \sqrt D$. The guess is $\chi_1 = \chi_0 + \theta$, and neither $\chi_0$ nor the step $\theta$ has to be good. The program computes how far $H(\chi_0) + w(\chi_0)\,I$ is from the value $H_*$ of the sheet, adds~\eqref{eq:taylor-rest} and the rounding errors, and obtains $\eta$. If the conditions in~(b) hold, the crossing exists, the sign of $H'$ tells on which side of the critical points it lies, and its arc is known up to $2\eta/\ab{H'(\chi_1)}$. This arc times $a\,(1 + 1/\ab{\cos\alpha_r})$ bounds the error of its cost. Otherwise the program treats the guess as unknown. It does the same if this arc and the rounding of $\chi_1$ (Table~\ref{tab:rounding}) could change $K$ by half a turn, because double precision takes the integer next to $K$.
+
+\subsection{What a Rounding Error Can Hide}
+
+Let the computed $K$ end just short of an integer at one end of a piece, by less than its rounding error. Then single precision cannot tell whether the piece contains the crossing on this sheet. If $K$ hardly changes there, the crossing can be far away from the end, and its cost can be much smaller than that of the end. Figure~\ref{fig:hidden} shows such a pair, and the following theorem bounds both.
+
+\begin{theorem}[Hidden Crossings]
+\label{thm:hidden}
+Let $0 \le f \le 1/40$ and $p = T\cos\alpha_0$. Let $K$ be monotone on an interval of the geodesic with the arc $y \le \pi$, and let $2\pi K$ change by $\eta$ from one end to the other. Then
+\begin{equation}
+  \eta \ge \frac{p\,y^3}{28}, \qquad \eta \ge (1 - f)\,(\sin\alpha_0 - p)\,y,
+  \label{eq:hidden}
+\end{equation}
+and $J$ changes by at most $a\,\bigl((1 + \sqrt2)\,y + \sqrt2\,\eta\bigr)$.
+\end{theorem}
+
+The bounds matter most near the equator, where a geodesic and a loxodrome can run side by side for a long way. For $p = 1$ and a change of $K$ by $0.001$ the first bound allows $y = 0.56$, which is about $3{,}600$~km. A fixed margin for the rounding errors of $J$ would therefore not be safe. With~\eqref{eq:hidden} the margin depends on the curves and is tiny for most of them. The same bound covers the late turn in Theorem~\ref{thm:half}(c), with $\eta = 2\pi\gamma$.
+
+\begin{figure}[t]
+  \centering
+  \includevectorfig{one_evaluation_hidden}{0.98\linewidth}
+  \caption{A crossing that a rounding error can hide. A geodesic with the azimuth $88^\circ$ at the equator and a loxodrome with the bearing $88.0125^\circ$ start $10$~km apart and run side by side. The dashed lines are the ends of the piece. (a)~The exact sheet coordinate ends $7\cdot10^{-5}$ of a turn past the integer $k$, which is less than its rounding error (band). The computed value may therefore fall short of $k$, as if there were no crossing. (b)~The crossing (circle) is $683$~km away from the end, and its cost is less than half of the cost there. It is the closest crossing of this pair.}
+  \label{fig:hidden}
+\end{figure}
+
+\subsection{The Decision}
+\label{sec:decision}
+
+\begin{theorem}[Decision]
+\label{thm:accept}
+Let $\varepsilon$ and $\varepsilon_J$ be bounds of the errors of the computed values of $K$ and $J$, let every piece begin at its end with the smaller computed $J$, and let $P$ be a crossing. If $J(P)$ lies below all of the following numbers by more than $\varepsilon_J$, then $P$ is the closest crossing.
+\begin{enumerate}[label=(\roman*),leftmargin=*,itemsep=2pt]
+  \item For every piece whose computed values of $K$ have an integer between them: the computed $J$ at its cheaper end. If Theorem~\ref{thm:guess} confirms the crossing of the first integer from this end, $J$ at this crossing minus its error may take the place of this number. No number is needed if this crossing is $P$.
+  \item For every piece whose computed $K$ ends at most $\varepsilon$ short of an integer or begins at most $\varepsilon$ past one: the computed $J$ at this end minus the change that Theorem~\ref{thm:hidden} allows for $\eta = 2\pi\varepsilon$. If the computed values of $K$ at both ends of such a piece, or of a piece with an integer between them, differ by less than $2\varepsilon$, both ends count. For every piece on which $K$ can change by a whole turn while $J$ differs by at most $2\varepsilon_J$ at its ends: the computed $J$ at its cheaper end.
+  \item The length of one and a half revolutions of the geodesic plus the smallest $\ab{s_r}$ that a crossing can have~\cite[Eq.~(17)]{first}. If the first exception of Theorem~\ref{thm:half}(c) can apply for values of $K$ with the error $\varepsilon$: also the computed $J(A')$ minus the change that Theorem~\ref{thm:hidden} allows for $\eta = 2\pi\gamma$. If the second one can apply, by the computed $K$ at either of the two positions opposite to the start: also the computed $J(O)$ minus $2\pi\gamma\,(1 + \mu)\,a$.
+\end{enumerate}
+\end{theorem}
+
+The theorem lists everything that can go wrong. A piece can contain a crossing that has been computed~(i), its last integer can be hidden or invented by a rounding error~(ii), or the closest crossing can lie beyond half a revolution~(iii). The revolution around the start begins and ends opposite to it. There the exact values of $K$ differ by $1 - \gamma$, whereas the computed ones have separate errors, so~(iii) tests both. Appendix~\ref{app:accept} contains the proof. The numbers in~(i) are known from the search, and for most pairs only the first number in~(iii) is left, so the test costs almost nothing.
+
+For the next crossing the rule is shorter, because no costs are compared (Theorem~\ref{thm:next-choice} in Appendix~\ref{app:next}). If no integer lies within the error of $K$ at the given position, the first integer ahead is known on each piece of Theorem~\ref{thm:next}. The piece counts as empty only if its computed $K$ ends more than $\varepsilon$ short of this integer, and a crossing counts only if Theorem~\ref{thm:guess} confirms it. If an integer lies within the error of $K$ at the given position, the crossing of this sheet is computed in double precision, and its length decides whether it lies ahead or behind. In all other cases the complete solver decides.
+
+Both lengths are rounded, so a crossing up to $30$~nanometers behind the position counts as lying at it. A query that starts at a returned crossing therefore nearly always finds this crossing again. Only where both curves meet at an angle of a few degrees or less can the errors of the lengths exceed this tolerance.
+
+\subsection{Bounds of the Rounding Errors}
+\label{sec:rounding}
+
+Theorem~\ref{thm:accept} is only as good as the numbers $\varepsilon$ and $\varepsilon_J$. They are the constants in the first and in the fifth line of Table~\ref{tab:rounding}, times their units, and they contain two kinds of errors: those of the arithmetic and the terms of the ellipsoidal series that the search leaves out. The unit of $\varepsilon_J$ contains $J(P)$. This is sufficient, because larger values of $J$ do not belong to a closer crossing. Only the end in~(ii) can cost more, and there the program enlarges the change of Theorem~\ref{thm:hidden} by $3\,\%$.
+
+\begin{proposition}[Rounding Errors]
+\label{prop:rounding}
+Let $0 < f \le 1/290$. For all pairs of curves in the range of the search (Appendices~\ref{app:boxes} and~\ref{app:segmenterrors}), its errors in single precision are at most the proved bounds in Table~\ref{tab:rounding}.
+\end{proposition}
+
+\begin{table}[t]
+\centering
+\caption{Errors in single precision. The column \emph{used} contains the constants in the program. The unit $U = 1 + T\,\bigl(1 + (\ab{\psi_{r,0}} + \psi_V)/8\bigr)$ grows as the loxodrome approaches a parallel, and with the isometric latitudes of its start and of the vertex $V$ of the geodesic, $u = \ab{\cot\alpha_r}$, and lengths are in polar radii. For segments, $\Sigma$ is the sum of the differences of both coordinates along the two segments and between their starts, and $\phi$ is the highest latitude of the four ends. On the Mercator map the unit has a further term (Appendix~\ref{app:segmenterrors}).}
+\label{tab:rounding}
+\small
+\begin{tabular}{@{}llrr@{}}
+\toprule
+Quantity & unit & proved & used \\
+\midrule
+$K$ at the ends of the pieces & $U$ & $2.49\cdot10^{-6}$ & $2.6\cdot10^{-6}$ \\
+$2\pi K$ at the position of a guess & $U$ & $1.97\cdot10^{-5}$ & $2.1\cdot10^{-5}$ \\
+$w(\chi_0)\,I$ in~\eqref{eq:taylor-rest} & $\nu U$ & $3.22\cdot10^{-5}$ & $3.3\cdot10^{-5}$ \\
+rounding of the arc of a guess (rad) & $1$ & $4.18\cdot10^{-6}$ & $4.5\cdot10^{-6}$ \\
+cost $J$ & $J + 1 + 1/\ab{\cos\alpha_r}$ & $6.50\cdot10^{-6}$ & $7.0\cdot10^{-6}$ \\
+$K$ at the position given for the next crossing, in addition & $(1 + T)/\cos\beta$ & $9.2\cdot10^{-7}$ & $1.0\cdot10^{-6}$ \\
+\midrule
+\multicolumn{4}{@{}l}{\emph{Loxodromes within $0.115^\circ$ of a parallel} (Section~\ref{sec:flat})} \\
+longitudes in~\eqref{eq:flat} & $u$ & $8.1\cdot10^{-6}$ & $1.0\cdot10^{-5}$ \\
+$\Phi$ in~\eqref{eq:flat} & $\Phi$ & $4.2\cdot10^{-6}$ & $4.5\cdot10^{-6}$ \\
+cost $J$ & $J + 1$ & $1.8\cdot10^{-5}$ & $2.0\cdot10^{-5}$ \\
+\midrule
+\multicolumn{4}{@{}l}{\emph{Segments} (Section~\ref{sec:segments})} \\
+distance from a great circle, or on the Mercator map & $\Sigma\,(1 + 1/\cos\phi)$ & $1.40\cdot10^{-5}$ & $1.5\cdot10^{-5}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The proof is a computation (Appendix~\ref{app:rounding}). For lines the range ends $10^{-6}$~rad before the meridians, the equator, and the poles, or $10^{-3}$~rad if the loxodrome is close to a parallel. A program compiles the formulas of the search for $K$, $J$, their rates, and the position of a guess with a type of numbers that carry an interval of the exact value and bounds of the error. It covers the range of the search with $8.6$~million boxes in less than three minutes. Every operation adds its largest possible rounding error, the elementary functions enter with their largest errors over all arguments that occur, and undecided comparisons are followed both ways. The bounds are therefore proved for the source that runs and not for a model of it, and they hold only for this source. Only the few operations that combine the results of these formulas and the test for segments are followed by hand.
+
+\begin{corollary}[The Choice Is Right]
+\label{cor:right}
+Let $0 < f \le 1/290$, and let all numbers in double precision be exact. If the solver accepts a pair of curves, the crossing that it returns is the closest crossing, or, up to the tolerance of Section~\ref{sec:decision}, the next one for the second kind of query.
+\end{corollary}
+
+The corollary combines the bounds of Proposition~\ref{prop:rounding} with Theorem~\ref{thm:accept} for the closest crossing, with Theorem~\ref{thm:next-choice} for the next one, and with Theorem~\ref{thm:flat-choice} for loxodromes close to a parallel. Appendix~\ref{app:step} shows that the evaluation returns the crossing that the search has chosen. The next crossing with a parallel is the first of the two positions that the geodesic has at this latitude in each revolution. The corollary is a statement about the choice. The digits of the crossing contain the rounding errors of one evaluation in double precision, which we measure in Section~\ref{sec:accuracy}. In the general search the errors of double precision change $K$ and $J$ by far less than the difference between the columns \emph{proved} and \emph{used} in Table~\ref{tab:rounding}, and close to a parallel they are far smaller than an additional margin (Appendix~\ref{app:prooftests}).
+
+\subsection{Loxodromes Close to a Parallel}
+\label{sec:flat}
+
+The distance in degrees between a curve and a parallel or a meridian is always the angle between their directions. A loxodrome close to a parallel makes many turns before its latitude changes noticeably. The numbers $K$ become too large for single precision, which cannot represent the fractional parts of numbers with eight digits. Seen from a vertex of the geodesic, however, all terms are small or simple.
+
+Let $u = \ab{\cot\alpha_r}$, and let the loxodrome start on the northern hemisphere or on the equator. Let $V$ be the northern vertex of the geodesic next to its start. We count the arc $x$ and the longitude $\Lambda$ from $V$ and write $\Phi(x) = \psi_V - \psi_g(x)$ for the isometric latitude below $V$.
+
+\begin{theorem}[Loxodromes Close to a Parallel]
+\label{thm:flat}
+Let $0 < u \le \cos\alpha_0/10$.
+\begin{enumerate}[label=(\alph*),leftmargin=*,itemsep=2pt]
+  \item The crossings are the solutions of
+  \begin{equation}
+    \Phi(x) \pm u\,\Lambda(x) = \psi_V - \psi_{r,0} - u\,(\Lambda_V + 2\pi n), \qquad n \in \mathbb{Z},
+    \label{eq:flat}
+  \end{equation}
+  where $\Lambda_V$ is the longitude of $V$ from the start of the loxodrome in the direction in which it climbs. The sign is positive if the geodesic runs in this direction.
+  \item If the geodesic does not reach the parallel of the loxodrome's start, the closest crossing within half a revolution is the one with the highest latitude. In the revolution around $V$ it lies on the first sheet that the loxodrome reaches there.
+  \item Otherwise the closest crossing within half a revolution is the highest one below this parallel or the lowest one above it, and each of them belongs to the first integer that $K$ reaches from one of the positions on this parallel.
+  \item Next to $V$ the left side of~\eqref{eq:flat} falls below $0$ by less than $0.503\,u^2/\cos\alpha_0$, which is about $0.08\,u/\cos\alpha_0$ of a turn.
+\end{enumerate}
+\end{theorem}
+
+On the sphere $\Phi$ has a closed inverse. With $t_0 = \tan(\alpha_0/2)$ it reads
+\begin{equation}
+  \tan^2\frac{x}{2} = \frac{t_0^2\,\bigl(\exp(2\Phi) - 1\bigr)}{1 - t_0^4\exp(2\Phi)},
+  \label{eq:inverse}
+\end{equation}
+because $\sin\phi = \cos\alpha_0\cos x$ there. One correction for the flattening follows. By~(d) a sheet has no crossing around $V$ if the right side of~\eqref{eq:flat} lies below this small negative number. In case~(b) double precision counts the turns up to $V$, and one candidate is left. In case~(c) there are four candidates, two on each side of $V$. Theorem~\ref{thm:flat-choice} in Appendix~\ref{app:flat} says when one of them is the closest crossing. The time does not depend on the number of turns. A parallel is the case $u = 0$, in which the geodesic meets it at the same distance on both sides of $V$ or not at all.
+
+% ============================================================================
+\section{Segments}
+\label{sec:segments}
+% ============================================================================
+
+Batches of pairs of segments arise when two maps are laid over each other. Most of their pairs do not cross, so the main task is to exclude these pairs quickly. For this purpose we compare geodesics with great circles.
+
+\subsection{Geodesics Next to Great Circles}
+
+We draw both curves on the unit sphere with the same geodetic latitudes $\phi$ and longitudes $\lambda$. The image of a geodesic is not a great circle, but it is close to one.
+
+\begin{theorem}[Great Circles]
+\label{thm:circle}
+Let $0 < f < 1$.
+\begin{enumerate}[label=(\alph*),leftmargin=*,itemsep=2pt]
+  \item The image of a geodesic has the geodesic curvature
+  \begin{equation}
+    \kappa = \frac{e^2 (1 - e^2)(1 - e^2 s_0^2)\,s_0\sin\phi}{\bigl(1 - e^2\bigl[(1 - e^2 s_0^2)\sin^2\phi + (2 - e^2)\,s_0^2\bigr]\bigr)^{3/2}}, \qquad
+    \ab{\kappa} \le \kappa_0 = \frac{e^2}{2(1 - e^2)},
+    \label{eq:curvature}
+  \end{equation}
+  with $s_0 = \sin\alpha_0$. The bound $\kappa_0$ is attained at the latitude of $45$ degrees by a geodesic that runs eastward.
+  \item An image with the length $\ell < \pi$ and a curvature of at most $\kappa_1$ stays within
+  \begin{equation}
+    \Delta = \kappa_1\Bigl(\frac{1}{\cos(\ell/2)} - 1\Bigr)
+    \label{eq:bulge}
+  \end{equation}
+  of the great circle through its ends.
+  \item Two segments with the values $\Delta_1$ and $\Delta_2$ do not meet if both ends of one of them lie on the same side of the great circle of the other one, farther than $\Delta_1 + \Delta_2$ from it.
+\end{enumerate}
+All distances are measured perpendicular to the plane of the great circle.
+\end{theorem}
+
+On WGS84 $\kappa_0 = 0.0034$, and $\Delta$ is only $66$~m for a segment of $1{,}000$~km. Single precision therefore excludes nearly all pairs of geodesic segments that do not cross, without computing a single geodesic. Parts~(b) and~(c) hold for every curve whose curvature is bounded. The image of a loxodrome has a curvature of at most $\tan\ab{\phi} + 0.003$, so the same test separates a geodesic from a loxodrome. Two loxodromes are straight in the Mercator plane, where the test is exact.
+
+\subsection{A Geodesic and a Loxodrome}
+
+Two geodesics or two loxodromes that remain go to the complete solver. For a geodesic and a loxodrome we use the distance~\eqref{eq:residual} for the sheet on which both segments have common longitudes. There is at most one such sheet, because each segment spans less than $180$~degrees of longitude. Both segments are given by their ends. One evaluation in double precision yields the azimuth and the length of the geodesic segment~\cite[Section~5.2]{first}, and a second one its crossing with the loxodrome. The rate of $F$ has the sign of the function $N$ in~\eqref{eq:slope}, which is a constant minus a multiple of $\cos\sigma$. The extreme values of $N$ lie on the equator. The signs of $N$ at both ends of the segment and on the equator therefore tell how $F$ behaves in between.
+
+\begin{theorem}[Segments of Both Kinds]
+\label{thm:segments}
+Let $0 < f \le 1/290$, let the segment of the geodesic be shorter than half a revolution, and consider one sheet of the loxodrome. Let $N_1$ and $N_2$ be the values of $N$ at the ends of the segment, and $N_0$ the one on the equator if the segment crosses it.
+\begin{enumerate}[label=(\alph*),leftmargin=*,itemsep=2pt]
+  \item If these numbers have the same sign, the segment has at most one common point with this sheet. If $F = 0$ at a position at most $10^{-3}$~rad beyond an end, if $N$ has the same sign there, and if $\ab{N} \ge 10^{-6}$ at this end, there is no common point.
+  \item Let $F$ have the sign $\varsigma$ at both ends, and let $\varsigma N$ nowhere change from negative to positive values along the segment. Then there is no common point.
+  \item Let $F$ have the sign $\varsigma$ at both ends, and let $\varsigma N$ change once from negative to positive values. Let $\sigma_0$ be a position on the revolution around the segment with $b = \varsigma F''(\sigma_0) > 0$. If
+  \begin{equation}
+    \ab{F'(\sigma_0)} \le 0.06\,b\cos\beta\,\min(1,\, b\cos^2\beta) \qquad\text{and}\qquad
+    \varsigma F(\sigma_0) > \frac{F'(\sigma_0)^2}{b},
+    \label{eq:dry}
+  \end{equation}
+  there is no common point.
+\end{enumerate}
+\end{theorem}
+
+In case~(a) the evaluation of Section~\ref{sec:one} gives the only candidate, and the lengths along both curves show whether it lies on both segments. Cases~(b) and~(c) prove that there is no crossing. In case~(c) the segment approaches the loxodrome and leaves it again, and one evaluation next to the closest position shows that it does not reach it. The proof rests on three formulas for the sphere,
+\begin{equation}
+  F' = \frac{\sin(\alpha_g - \alpha_r)}{\cos\beta}, \qquad
+  F'' = \frac{\sin\beta\,\sin(2\alpha_g - \alpha_r)}{\cos^2\beta}, \qquad
+  \ab{F'''} \le \frac{2}{\cos^3\beta},
+  \label{eq:three-rates}
+\end{equation}
+of which the last one also holds for all $f \le 1/290$ (Appendix~\ref{app:segments}). Only the signs of $F$ at both ends come from single precision, and the last line of Table~\ref{tab:rounding} contains the margin for them. All other numbers are computed in double precision. If the program decides a pair of segments, it therefore misses no crossing. A crossing that lies less than a micrometer beyond an end counts as well, because the coordinates of the ends are rounded.
+
+% ============================================================================
+\section{The Method}
+\label{sec:algorithm}
+% ============================================================================
+
+\subsection{Stages}
+
+Figure~\ref{fig:stages} shows the path of a pair of curves through the solver, and Algorithm~\ref{alg:closest} lists the steps for the closest crossing. The sines and cosines of the given angles are computed in double precision and rounded for the search. So are the differences $\cos^2\beta_{r,0} - \sin^2\alpha_0$ and $\sin^2\alpha_r - \sin^2\alpha_0$, which determine the division points. Single precision would lose them next to a vertex and next to the equator. Each step treats whole vectors of pairs. Pieces that remain in step~\ref{step:others} are gathered from many pairs, so that the vectors stay full.
+
+\begin{figure}[t]
+  \centering
+  \includevectorfig{one_evaluation_stages}{\linewidth}
+  \caption{Stages for the closest crossing, with the shares of random pairs. The number of pairs per vector belongs to registers of $512$~bits.}
+  \label{fig:stages}
+\end{figure}
+
+\begin{algorithm}[t]
+\caption{Closest crossing of a geodesic and a loxodrome, $0 < f \le 1/290$}
+\label{alg:closest}
+\small
+\begin{algorithmic}[1]
+\Require starts and azimuths of both curves
+\Ensure latitude, longitude, $s_g$, and $s_r$ of the closest crossing
+\Statex \emph{Single precision}
+\State compute $K$ and $J$ at the ends of the pieces of the revolution around the start (Corollary~\ref{cor:eight})
+\State for each piece, find the first integer from the cheaper end, and a lower bound of $J$ (Theorem~\ref{thm:accept})
+\State compute the guess on the piece whose crossing seems to be the closest, its cost, and its error (Theorem~\ref{thm:guess})
+\State repeat this for all pieces whose bound lies below the smallest cost found so far \label{step:others}
+\Statex \emph{Double precision}
+\State evaluate $F$ and its derivatives at the best guess $\sigma_0$ and compute $\hat\delta$ (Theorem~\ref{thm:one})
+\State if $\hat\delta$ does not satisfy~\eqref{eq:accepted} but $\ab{\hat\delta} \le 0.05$, evaluate once more at $\sigma_0 + \hat\delta$ on the same sheet \label{step:twice}
+\State compute latitude, longitude, $s_g$, and $s_r$ at $\sigma_0 + \hat\delta$ by Taylor's formula
+\State return the crossing if Theorem~\ref{thm:guess}(b) and~\eqref{eq:accepted} hold, if both precisions agree in $J$ and in the direction of $K$, and if $J$ lies below all numbers of Theorem~\ref{thm:accept}
+\State otherwise return the result of the complete solver~\cite{first}
+\end{algorithmic}
+\end{algorithm}
+
+The guess in step~3 starts from two positions, one on each side of the crossing, at which $K$ and its rate are known. Each of them is a vertex, a crossing of the equator, or a critical point. A quotient of two sums as in~\cite[Appendix~C.3]{first}, here with two samples that coalesce at each of them, gives a first position. One evaluation in single precision and the quotient $c_4/c_5$ of Taylor coefficients, a step of the sixth order, improve it. The second evaluation in step~\ref{step:twice} is rarely necessary. For the next crossing, the three pieces of Theorem~\ref{thm:next} replace those of steps~1 and~2, and no costs are compared. Closest crossings of loxodromes within $0.115$ degrees of a parallel are treated as in Section~\ref{sec:flat}, and so are both queries for parallels. Segments are treated as in Section~\ref{sec:segments}.
+
+The complete solver receives the pairs that the search cannot decide. For about half of the random pairs among them the closest crossing may lie beyond half a revolution (Theorem~\ref{thm:half}(c)), and nearly all others have two crossings with almost the same cost. Further reasons are curves close to a pole, curves that nearly touch each other, and curves outside of the range of the search (Appendix~\ref{app:boxes}), such as next crossings of loxodromes within about $0.005$ degrees of a parallel that are not parallels. The complete solver also receives \onShareBeside\,\% of the closest crossings of loxodromes between $0.115$ and $1$ degree from a parallel (Appendix~\ref{app:results}).
+
+\subsection{Illustrative Example}
+
+We follow the pair of Figure~\ref{fig:candidates} through the algorithm. The geodesic has the azimuth $\alpha_0 = 32.63^\circ$ at the equator. Seven division points split the revolution around its start $G$ into eight pieces, five of which contain an integer (Figure~\ref{fig:search}, with numbers in Table~\ref{tab:example} of Appendix~\ref{app:results}). Of these five, the piece that begins on the parallel of the loxodrome's start has the smallest bound, $J \ge 1{,}070$~km, and $K$ reaches the integer $0$ on it. The guess lies at the arc $-0.36798185$ from $G$, and its cost is $12{,}531$~km. Only one other of them has a bound below this cost, namely $8{,}469$~km at $G$ itself. Its first crossing has the cost $32{,}495$~km. The other three are excluded without further computation.
+
+\begin{figure}[t]
+  \centering
+  \includevectorfig{one_evaluation_search}{\linewidth}
+  \caption{Search for the pair of Figure~\ref{fig:candidates} on the revolution around $G$. The dashed lines are the division points. (a)~Sheet coordinate. (b)~Cost. The bars are the lower bounds of the pieces that contain an integer, and the dotted line is the cost of the closest crossing (circle). Only the two shaded pieces have a smaller bound, so only their first crossings (filled) are computed. Open circles are the first crossings of the other pieces. The crossings $-3$ and $+3$ of Figure~\ref{fig:candidates} are the second ones on their pieces and are not marked.}
+  \label{fig:search}
+\end{figure}
+
+Double precision evaluates both curves once at the guess. The quotient is $\hat\delta = {-3.1\cdot10^{-8}}$~rad, so the guess was wrong by $20$~cm. The crossing has the latitude $2.367166162^\circ$, the longitude $-111.879765182^\circ$, and the lengths $s_g = -2{,}339{,}523.402$~m and $s_r = -10{,}191{,}820.077$~m. Compared with a solution in 45-digit arithmetic, the position has an error of $0.16$~nanometers. The next number in Theorem~\ref{thm:accept} is the bound $15{,}763$~km, which exceeds the cost by far more than the margins, and the crossing is accepted.
+
+% ============================================================================
+\section{Experimental Evaluation}
+\label{sec:experiments}
+% ============================================================================
+
+The method is part of the compiled library of \texttt{dromic}. The reference for the choice is the complete solver of~\cite{first}, without any search in single precision. It has been compared there with an independent enumeration of all crossings. All experiments use WGS84. The script \texttt{paper/one\_evaluation.py} repeats them on other computers (Appendix~\ref{app:repro}).
+
+\subsection{Completeness}
+\label{sec:completeness}
+
+Corollary~\ref{cor:right} is a theorem about the decision, and a test can still reveal mistakes in the program around it. Random pairs are a weak test, because the choice is difficult only for a few of them. We therefore approach the difficult pairs. We change one coordinate of a pair of curves, and we bisect this change toward a value at which the result jumps, for example from one crossing to another one with the same cost, or at which a crossing of two segments appears. At each of $24$ evaluations we compare the result with that of the complete solver. At the end either two crossings have almost the same cost, typically up to a few meters, or the closer one is about to vanish in a contact. In both cases the decisive numbers differ by less than the rounding errors of single precision, so a careless comparison would return the wrong crossing.
+
+The archived run contains \onBisections{} bisections for lines and for segments, with special batches for curves near the equator, almost parallel curves, starts near the highest latitude of the geodesic, and tightly wound loxodromes (Table~\ref{tab:search}). Of these, \onJumps{} end at a jump. In \onDecisions{} of the \onCompared{} comparisons the search itself decides. The other pairs go to the complete solver, where a comparison proves nothing. No crossing is lost, no wrong crossing is returned, and no crossing of two segments is missed or invented.
+
+The same run shows why the margins need a proof. Version 1.0.0 of the library (the reference release of~\cite{first}) already runs a preliminary form of our method before the complete solver. Its margins came from measurements, and random pairs had revealed no mistake. Here it fails in \onLostPreliminary{} comparisons. Near the equator it returns crossings whose cost exceeds the smallest one by up to \onExcess~km, and it misses crossings with long loxodrome segments that end near a pole.
+
+\subsection{Accuracy}
+\label{sec:accuracy}
+
+We computed \onErrorCrossings{} crossings again in 45-digit arithmetic from the same binary inputs. Figure~\ref{fig:errors} shows the distribution of the errors of the position, and Table~\ref{tab:errors} in Appendix~\ref{app:results} contains the errors of both lengths. The median error of a closest crossing of random lines falls from \onMedianBefore{} to \onMedian~nanometers. For comparison, rounding the exact coordinates to double precision alone gives a median of \onRounded~nanometers, so the new errors are close to the limit of the number format. Near a pole they are larger, and about \onShareStart\,\% of the crossings in Figure~\ref{fig:errors}(b) come from the complete solver. Only for distant segments the largest errors of the position grow, from \onDistantErrorBefore{} to \onDistantError~nanometers for the $99\,\%$ quantile.
+
+The gain has a simple reason. In~\cite{first} the position of the crossing follows from quantities that are measured from a vertex of the geodesic or from its crossing with the equator. Here the evaluation takes place next to the crossing itself, and the latitude, the longitude, and both lengths are computed as differences from the starts of both curves. A second number keeps the rounding error of each sum.
+
+\begin{figure}[t]
+  \centering
+  \includevectorfig{one_evaluation_errors}{\linewidth}
+  \caption{Share of the crossings whose position has at most a given error, on WGS84 against 45-digit arithmetic. (a)~Closest crossings of random lines. (b)~Closest crossings of loxodromes that start within one degree of a pole. (c)~Crossings of a geodesic segment and a loxodrome segment with lengths of up to about $1{,}400$~km.}
+  \label{fig:errors}
+\end{figure}
+
+\subsection{Times}
+\label{sec:times}
+
+Figure~\ref{fig:times} compares the times per pair for batches of $65{,}536$ pairs on one core with those of the complete solver alone and with those of version 0.9.0 of the library, which solves the equation of the crossing iteratively. All pairs that go to the complete solver are included. A closest crossing of random lines takes \onClosest~nanoseconds. This is \onGainClosest{} times as fast as the complete solver and \onGainRelease{} times as fast as the iterative version. The next crossing gains a factor of \onGainNext{}, parallels gain \onGainParallel{}, segments of both kinds \onGainSegments{}, and distant pairs of two geodesic segments \onGainGeodesics{}, because most of these pairs are decided before any geodesic is computed. With AVX2, which holds half as many numbers per register, the picture is the same (Table~\ref{tab:times}). The table also contains version 1.0.0 with the preliminary form of our method. It is slightly faster for random closest crossings, because it does without some tests, and about as fast for segments, but its margins are not proved.
+
+\begin{figure}[t]
+  \centering
+  \includevectorfig{one_evaluation_times}{0.97\linewidth}
+  \caption{Time per pair on one core of an \onProcessor{} with \onUnit{} for batches of $65{,}536$ pairs on WGS84. The azimuth of geodesics near a pole lies within one degree of a meridian, and the bearing of tightly wound loxodromes within one degree of a parallel. Local segments are up to about $1{,}400$~km long, and about a quarter of their pairs cross. Distant segments lie anywhere on the Earth and span up to $35$~degrees. The numbers belong to the filled circles.}
+  \label{fig:times}
+\end{figure}
+
+Geodesics near a pole gain least. The complete solver receives \onSharePole\,\% of these pairs. About two thirds of them come closer than $10^{-6}$~rad to a pole, which is outside of the range of the search (Appendix~\ref{app:boxes}). For the others the longitude changes so quickly that single precision often cannot separate the sheets. Geodesics exactly along a meridian always go to the complete solver, unless the loxodrome is a parallel. All results have the same bits for each vector unit, for single queries and batches, and for every number of threads, because all parts of the solver consist of the same operations everywhere, which IEEE~754 rounds correctly.
+
+% ============================================================================
+\section{Discussion and Conclusion}
+\label{sec:conclusion}
+% ============================================================================
+
+\subsection{Scope and Limitations}
+
+Theorems~\ref{thm:two} to~\ref{thm:one} hold for every oblate ellipsoid with the stated flattening. The bounds of the rounding errors hold for $0 < f \le 1/290$, and the program treats equatorial radii between $6{,}300$ and $6{,}500$~km. For all other ellipsoids, prolate ones included, the library uses the solver of~\cite{first}. The test for two segments of the same kind runs only on WGS84.
+
+Corollary~\ref{cor:right} concerns the choice of the crossing, and Theorem~\ref{thm:step} the error of the quotient. For the pairs that go to the complete solver, completeness in double precision is tested and not proved~\cite[Section~7.1]{first}. We also measure the errors of the digits, which come from rounding and from shortened series (Appendix~\ref{app:step}), but we do not prove a bound for them. Next to a contact of both curves the position is uncertain for every solver, since a tiny shift of one curve moves the crossing by a long way. The conditions~\eqref{eq:accepted} pass the closest of these pairs on to the complete solver.
+
+Lemma~\ref{lem:shortest} rests on published results about cut loci, and Proposition~\ref{prop:rounding} rests on a program. A proof assistant has verified all theorems, Theorem~\ref{thm:circle} for geodesics only, with this lemma as the only assumption (Appendix~\ref{app:machine}). That the program follows the theorems is reviewed and tested, but not part of this check.
+
+\subsection{Conclusion}
+
+The closest crossing of a geodesic and a loxodrome is a discrete choice followed by a computation. We have separated the two. One revolution around the start of the geodesic is enough, up to two exceptions that the solver recognizes. Single precision makes the choice there with proved error bounds, and one evaluation in double precision supplies all digits. In all groups of Table~\ref{tab:times} the method is faster than our solver without iteration, by a factor of \onGainAll{}, and its median errors are smaller or equal. That solver was itself faster than fixed steps of Newton's method in the same code~\cite{first}. The speed does not cost certainty. A crossing is accepted only if a theorem excludes every closer one.
+
+The idea is not limited to these curves. It needs a problem whose solution splits into a discrete part, for which few digits suffice, and a continuous part with a good local formula. Two questions remain open for the present problem. The first one is a proved bound for the digits of the crossing, rounding included. The second one concerns surfaces at a constant height above the ellipsoid or at a constant depth below it, for which the ellipsoidal series and the bounds of Table~\ref{tab:rounding} would have to be derived again.
+
+% ============================================================================
+\section*{Acknowledgments and Disclosure of AI Assistance}
+% ============================================================================
+
+This work was conducted independently and is not affiliated with, funded by, or representative of any employer or institution.
+Large language model (LLM) assistants were used substantially throughout this project to assist with mathematical derivations, proof drafting, machine-checked proofs, Python and Rust implementation, figure generation, critical review of the drafts, and manuscript editing, under the author's problem formulation, technical direction, and review.
+The complete source code, the verification programs, and the archived outputs are publicly released, so that every claim and figure can be audited and reproduced directly.
+
+\appendix
+% ============================================================================
+\section{Notation}
+\label{app:notation}
+% ============================================================================
+
+Table~\ref{tab:notation} lists the main symbols. They agree with those of~\cite{first} wherever both papers use the same quantity. Angles are in radians unless a degree sign is given.
+
+\begin{table}[htbp]
+\centering
+\caption{Symbols.}
+\label{tab:notation}
+\small
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.76\linewidth}@{}}
+\toprule
+Symbol & Meaning \\
+\midrule
+$a$, $f$, $e$ & equatorial radius, flattening, and eccentricity, $e^2 = f(2 - f)$ \\
+$\phi$, $\beta$, $\psi$ & geodetic, reduced, and isometric latitude \\
+$\alpha_0$, $\sigma$ & azimuth of the geodesic at the equator, and its arc on the auxiliary sphere from there \\
+$w$, $D$ & $\sqrt{1 - e^2\cos^2\beta}$ and $\cos^2\beta$ \\
+$\alpha_g$, $\Lambda_g$, $\psi_g$, $s_g$ & azimuth, longitude without jumps, isometric latitude, and signed length of the geodesic \\
+$\alpha_r$, $\lambda_{r,0}$, $\psi_{r,0}$, $\beta_{r,0}$, $s_r$ & bearing of the loxodrome, coordinates and reduced latitude of its start, and signed length \\
+$F$, $N$ & signed distance from a sheet~\eqref{eq:residual}, and the function with the sign of its rate~\eqref{eq:slope} \\
+$K$, $J$, $k$ & sheet coordinate, cost, and number of a sheet \\
+$L$, $\gamma$ & length of one revolution of the geodesic, and the part of a turn that its longitude lacks \\
+$O$, $\mu$ & position half a revolution after the start of the geodesic, and factor in the range~\eqref{eq:opposite} \\
+$\delta$, $\hat\delta$, $\rho$ & distance from a guess to the crossing, its approximation $c_2/c_3$, and radius of the disc in Theorem~\ref{thm:one} \\
+$T$, $u$ & $\ab{\tan\alpha_r}$ and $\ab{\cot\alpha_r}$ \\
+$V$, $\Phi$, $\Lambda$ & northern vertex of the geodesic next to its start, isometric latitude below it, and longitude from it \\
+$\varepsilon$, $\varepsilon_J$, $\eta$ & bounds of the errors of $K$ and $J$, and change of $2\pi K$ \\
+$\kappa_0$, $\Delta$ & bound of the curvature~\eqref{eq:curvature}, and largest distance from a great circle~\eqref{eq:bulge} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ============================================================================
+\section{Proofs}
+\label{app:proofs}
+% ============================================================================
+
+\subsection{Proof of Lemma~\ref{lem:shortest} (Shortest Paths)}
+\label{app:shortest}
+
+Let $\beta_1$ be the reduced latitude of the start of the geodesic and $\sigma_1$ its arc from the equator. All points at which a geodesic from this start ceases to be a shortest path lie on the parallel $-\beta_1$~\cite{itoh2004,sinclair2007}. The geodesic meets this parallel at the arcs $\pi$ and $-2\sigma_1$ from its start, up to whole revolutions.
+
+The arc of the point in question depends continuously on the azimuth. For a meridian it is $\pi$, because the meridian is the only shortest path between two points of the same longitude. The two families of arcs meet only for the azimuth $\pi/2$, where both are $\pi$. The arc is therefore $\pi$ for all azimuths. \qed
+
+\subsection{Proof of Theorem~\ref{thm:guess} (Error of a Guess)}
+\label{app:guess}
+
+Let $\sinh\tau = \tan\alpha_0$ and $\zeta = \chi - \mathrm{i}\tau$. Then
+\begin{equation*}
+  D = \cos^2\alpha_0\,\ab{\sin\zeta}^2, \qquad
+  E = \operatorname{Im}\cot\zeta - T\operatorname{Re}\csc\zeta .
+\end{equation*}
+For $j \ge 1$ the derivatives of order $j$ of $\cot$ and $\csc$ are $\pm p_j(\cos\zeta)/\sin^{j+1}\zeta$ with polynomials $p_j$ of at most the degree $j$ that have nonnegative coefficients and $p_j(1) = j!$. Because of $\ab{\sin\zeta} = \sqrt D/\cos\alpha_0$ and $\ab{\cos\zeta} \le 1/\cos\alpha_0$ the Taylor coefficients of order $j$ of both functions are at most $D^{-(j+1)/2}$, and those of $E$ are at most $(1 + T)\,D^{-(j+1)/2}$. For $\nu \le \frac12$ the integral of the geometric series from $j = 5$ on is at most $(1 + T)\,\nu^6/3$, which is less than the first term of~\eqref{eq:taylor-rest}. With $j = 1$, and with $\sin\alpha_0 \le \sqrt D$ and $\cos\alpha_0\,\ab{\sin\chi} \le \sqrt D$, we obtain
+\begin{equation}
+  \ab{E} \le \frac{1 + T}{\sqrt D}, \qquad \ab{E'} \le \frac{1 + T}{D} .
+  \label{eq:E-bounds}
+\end{equation}
+
+For the second term we note that $\sqrt D$ changes by at most $1$ for each radian. Let $D_0 = D(\chi_0)$ and $w_0 = w(\chi_0)$. Because of $\nu \le \frac12$ we have $\sqrt D \ge \frac12\sqrt{D_0}$ on the way, and hence
+\begin{equation*}
+  \ab{(w - w_0)\,E} = \frac{e^2\,\ab{D - D_0}}{w + w_0}\,\ab{E} \le \frac{3e^2\,(1 + T)}{2(1 - f)}\,\ab{\chi - \chi_0} .
+\end{equation*}
+The integral of this is at most $0.0052\,(1 + T)\,\theta^2$ for $f \le 1/290$, which proves~(a).
+
+For~(b) let $D_1 = D(\chi_1)$ and $h = 2\eta/\ab{H'(\chi_1)}$. The condition gives $h^2 \le 0.00625\,D_1$, so $D \ge 0.848\,D_1$ for $\ab{\chi - \chi_1} \le h$. There~\eqref{eq:E-bounds} implies
+\begin{equation*}
+  \ab{H''} \le (1 + T)\Bigl(\frac1D + \frac{e^2}{w}\Bigr) \le \frac{1.19\,(1 + T)}{D_1} .
+\end{equation*}
+Hence $H'$ changes by at most $1.19\,(1 + T)\,h/D_1 < \frac12\ab{H'(\chi_1)}$. The function $H$ is monotone and changes by more than $\eta$ on both sides of $\chi_1$. \qed
+
+\subsection{Proof of Theorem~\ref{thm:hidden} (Hidden Crossings)}
+\label{app:hidden}
+
+By~\eqref{eq:slope} the rate of $2\pi K$ is $w\,(\sin\alpha_0 \mp p\cos\sigma)/\cos^2\beta$ with $1 - f \le w \le 1$. The parentheses do not change their sign on the interval, which gives the second bound in~\eqref{eq:hidden}. After a shift of $\sigma$ by $\pi$ if necessary, their size is $p\,(c - \cos\sigma)$ with a constant $c$ that is at least $\cos\sigma$ on the interval. Hence
+\begin{equation*}
+  \eta \ge (1 - f)\,p\,I, \qquad I = \int (c - \cos\sigma)\,d\sigma .
+\end{equation*}
+
+Let $h = y/2$, and let $m$ be the middle of the interval, where we may assume $0 \le m \le \pi$ by symmetry. Then $I = 2hc - 2\sin h\cos m$. We show that $I \ge I_0 = 2\,(h - \sin h)$. If $m \le h$, the interval contains $0$, so $c \ge 1$ and the claim holds. Otherwise $c \ge \cos(m - h)$ and
+\begin{equation*}
+  I \ge G(m) = 2h\cos(m - h) - 2\sin h\cos m, \qquad h < m \le \pi .
+\end{equation*}
+At the ends we have $G(h) = 2h - \sin 2h \ge I_0$ and $G(\pi) = 2\,(\sin h - h\cos h) \ge I_0$, where the last step is $\tan(h/2) \ge h/2$. As a function of $m$, $G$ is a sine wave that is positive at both ends of an interval shorter than $\pi$. It is therefore positive and concave in between, and $G \ge I_0$ everywhere. Since $(h - \sin h)/h^3$ decreases, we obtain $I_0 \ge (\pi - 2)\,(y/\pi)^3 \ge y^3/27.2$, which gives the first bound.
+
+The length of the geodesic changes by at most $a\,y$. The loxodrome covers the way $\int R\,\ab{d\psi_g}/\ab{\cos\alpha_r}$, where $R$ is the radius of the parallels. This is at most $a\,y/\ab{\cos\alpha_r}$. Because of $\tan\alpha_r\,d\psi_g = d\Lambda_g - 2\pi\,dK$ it is also at most $a\,(y + \eta)/\ab{\sin\alpha_r}$. One of the two denominators is at least $1/\sqrt2$. \qed
+
+\subsection{Proof of Theorem~\ref{thm:half}(c) (Exceptions)}
+\label{app:opposite}
+
+We measure lengths in units of $a$ and write $c = \cos\beta$, $q = \ab{\sin\alpha_r}$, $c_* = \sin\alpha_0/q$, and $x = c_*/c$. Let $r = \ab{\cos\alpha_g/\cos\alpha_r}$ now be a function of the position, and let $v$ be the rate at which $2\pi K$ changes along the geodesic. With $\sin\alpha_g = q x$ we obtain
+\begin{equation}
+  r^2 = 1 + T^2\,(1 - x^2), \qquad
+  v = \biggl|\frac{d(2\pi K)}{ds_g}\biggr| = \frac qc\,\ab{x \pm r}, \qquad
+  \biggl|\frac{d\,\ab{s_r}}{ds_g}\biggr| = r .
+  \label{eq:speed}
+\end{equation}
+Where $r \ge 1$ we have $x \le 1$ and $(r - 1)/(r - x) = T^2(1 + x)/\bigl(T^2(1 + x) + 1 + r\bigr) \le q^2$. Hence
+\begin{equation}
+  \max(r - 1,\, 0) \le q c\,v \le v .
+  \label{eq:fall}
+\end{equation}
+If we move away from the start, $J$ thus falls by at most as much as $2\pi K$ changes.
+
+By~\eqref{eq:gamma} $\gamma \le f\sin\alpha_0$. On an arc $y \le \pi$ on which $K$ is monotone, $2\pi K$ changes by at least $(1 - f)\sin\alpha_0\,y^3/27.2$. With $p = T\cos\alpha_0$ this follows from the bound for $I$ in the proof of Theorem~\ref{thm:hidden} if $p \ge \sin\alpha_0$. If $p < \sin\alpha_0$, it follows from $\int(\sin\alpha_0 \mp p\cos\sigma)\,d\sigma \ge 2\sin\alpha_0\,(h - \sin h)$ with $h = y/2$. An arc on which $K$ changes by only $\gamma$ in one direction is therefore shorter than $0.85$.
+
+Let $Q$ lie on the sheet $k$ beyond $O$ in the direction of the geodesic. On the other side of the start the mirror image, with $-K$ in place of $K$, gives $-\gamma\,\mu \le K(O^\circ) - k'' \le \gamma\,(1 + \mu)$ for the position $O^\circ$ half a revolution before the start and an integer $k''$. Because of $K(O) = K(O^\circ) + 1 - \gamma$ and $J(O) = J(O^\circ)$ this is~\eqref{eq:opposite} again. Let $Q^\circ$ be the position one revolution before $Q$, so that $K(Q^\circ) = k - 1 + \gamma$. We follow the geodesic from $Q^\circ$ in the direction in which $K$ decreases.
+
+\paragraph{$K$ turns before it reaches $k - 1$.} Then $K$ has a minimum at some position $A$, and between $Q^\circ$ and $A$ it changes by less than $\gamma$. It does the same one revolution later, between $Q$ and $A'$. If $A$ belongs to the revolution around the start, this is the late turn. Otherwise one end of this revolution lies between $Q^\circ$ and $A$, and $K$ exceeds $k - 1$ there by less than $\gamma$. If this end is $O$,~\eqref{eq:opposite} holds. The geodesic up to $Q$ is then longer than up to $O$ by almost one revolution, whereas both lengths of the loxodrome differ by less than $1$, so $J(Q) > J(O)$. If it is the other end, $K(O)$ is larger by $1 - \gamma$ and lies between $k - \gamma$ and $k$. Then~\eqref{eq:opposite} holds as well, $O$ lies between $Q$ and $A'$, and~\eqref{eq:fall} gives $J(Q) \ge J(O) - 2\pi\gamma$.
+
+\paragraph{$K$ reaches $k - 1$ at $P$.} Let $\tilde P$ be the position one revolution after $P$, so that $K(\tilde P) = k - \gamma$. If $O$ lies between $\tilde P$ and $Q$, we have $k - \gamma \le K(O) \le k$, and the claim follows from~\eqref{eq:fall}. Otherwise both lie beyond $O$, at the distances $x_P$ and $x_Q$. Since $\ab{s_g(P)} = \ab{L/2 - x_P}$ and $J(Q) \le J(P)$, we have
+\begin{equation*}
+  x_Q + \min(x_P,\, L - x_P) \le \ab{s_r(\tilde P)} - \ab{s_r(Q)} \le \int r\,ds_g ,
+\end{equation*}
+where the integral extends over the way between $\tilde P$ and $Q$. This way is shorter than $0.85$, and by~\eqref{eq:fall} the integral exceeds its length by at most $2\pi\gamma$. The minimum is therefore $x_P$. Let $Y$ be the nearer one of the two positions, at the distance $m$ from $O$. It follows that
+\begin{equation}
+  2m \le \int (r - 1)\,ds_g .
+  \label{eq:nearer}
+\end{equation}
+
+\paragraph{How far $Y$ can be from $O$.} For $q = 0$ we have $r \le 1$, so~\eqref{eq:nearer} gives $m = 0$, and~\eqref{eq:opposite} holds. Now let $q > 0$. We show that there is a number $c_+ \ge c_*$ with
+\begin{equation}
+  \max(r - 1,\, 0) \le \frac{c_+ v}{q} \;\text{ between } \tilde P \text{ and } Q, \qquad
+  c^2 \ge 0.96\,c_+^2 \;\text{ between } O \text{ and } Y .
+  \label{eq:c-plus}
+\end{equation}
+The first part and~\eqref{eq:nearer} imply $q m \le \pi\gamma c_+ \le \pi f c_+\sin\alpha_0$. For each radian of the arc $c^2$ changes by at most $2c\,\ab{\sin\beta\cos\alpha_g} \le 1$, so between $O$ and $Y$ it changes by at most $0.011\,c_*c_+$. It is therefore sufficient that $c^2 \ge 0.971\,c_+^2$ at $Y$.
+
+Suppose first that $K$ grows with the longitude. Then $v = (q/c)(x \pm r)$, and the minus sign needs $r < x$ and hence $r < 1$. Let $c_+$ be the largest value of $c$ between $\tilde P$ and $Q$, at a position $Z$. The first part of~\eqref{eq:c-plus} holds because of $r - 1 \le r + x$. By~\eqref{eq:nearer} $r \ge 1$ at $Z$. Between $Y$ and $Z$ the integral of $1 \pm r/x = v c^2/\sin\alpha_0$ is at most $2\pi f c_+^2$. If only the plus sign occurs, the arc is at most $0.02175\,c_+^2$. Otherwise the vertex lies between $Y$ and $Z$. The quotient $r/x$ is proportional to the sine of the arc $\chi$ from there, at most $1$ up to $Y$, and at least $1$ at $Z$. So $Y$ is closer to the vertex than $Z$. The integral of $1 + r/x$ from the vertex to $Z$ is at least $\chi_Z + \tan(\chi_Z/2) \ge \frac32\chi_Z$, so the arc from $Y$ to $Z$ is at most $\frac43\cdot0.02175\,c_+^2$. In both cases $c^2 \ge 0.971\,c_+^2$ at $Y$.
+
+Now suppose that $K$ falls while the longitude grows. Then $v = (q/c)(r - x)$ with $r > x$, and hence $r > 1 > x$ on the whole way. For $r \le 1 + x$ the product $(1 - x)(1 + x - r)$ is not negative, which reads $r - 1 \le x\,(r - x) = c_*v/q$. If $r \le 1 + x$ everywhere, we take $c_+ = c_*$. Otherwise let $c_+$ be the largest value of $c$ on the way, at a position $Z$, where $r > 1 + x$ because $r - x$ grows with $c$. Then $r - 1 \le r - x \le c_+v/q$ for $r > 1 + x$. From $Y$ to $Z$ the cosine $c$ grows. With $c\,\ab{\sin\beta} \le \frac12$ and $\ab{\cos\alpha_g} = r/\sqrt{1 + T^2}$ we obtain
+\begin{equation*}
+  2\pi f\sin\alpha_0 \ge \int_Y^Z v\,ds_g \ge 2\,(1 - f)\,q\sqrt{1 + T^2}\int \Bigl(1 - \frac xr\Bigr)\,dc , \qquad
+  \frac xr = \frac{c_*}{\sqrt{(1 + T^2)\,c^2 - T^2c_*^2}} .
+\end{equation*}
+As a function of $c$, $1 - x/r$ is concave. It vanishes for $c = c_*$ and exceeds $\frac12$ at $Z$, so its mean is at least $\frac14$. Hence $c$ grows by at most $0.0436\,c_*/\sqrt{1 + T^2}$ from $Y$ to $Z$. At $Z$ the inequality $r > 1 + x$ means $(1 + T^2)(1 - x^2) > 1 + 2x$, and it implies $c_*/\sqrt{1 + T^2} = c_+\,x/\sqrt{1 + T^2} < 0.327\,c_+$. Therefore $c \ge 0.9857\,c_+$ at $Y$, which proves~\eqref{eq:c-plus}.
+
+\paragraph{Conclusion.} Between $O$ and $Y$ we have
+\begin{equation*}
+  v \le \frac{q r c + \sin\alpha_0}{c^2}, \qquad q r c = T\cos\alpha_0\,\ab{\cos\sigma} .
+\end{equation*}
+On this way $c$ changes by less than $0.6\,\%$, and for each radian $q r c$ changes by at most $T\,\ab{\sin\beta} \le 0.511\,T/c_+$. With $q m \le \pi\gamma c_+$, and once with $q m \le \pi f c_+\sin\alpha_0$, the integral of $v$ over this way is at most
+\begin{equation*}
+  \pi\gamma\,\bigl(1.03\,r(O) + 1.042 + 0.0029\sqrt{1 + T^2}\bigr) \le 2\pi\gamma\,\mu .
+\end{equation*}
+Since $K(Y)$ is $k - \gamma$ or $k$, this is~\eqref{eq:opposite}. On the whole way from $O$ to $Q$ the integral of $v$ is at most $2\pi\gamma\,(1 + \mu)$, and~\eqref{eq:fall} gives the bound of $J(Q)$. \qed
+
+\subsection{Proof of Theorem~\ref{thm:accept} (Decision)}
+\label{app:accept}
+
+Let $Q$ be the closest crossing, suppose that $J(Q) < J(P)$, and first let $Q$ lie within half a revolution. It lies on one of the eight pieces, on which $K$ and $J$ are monotone. Let $A$ be the end of this piece with the smaller computed $J$, and $B$ the other one. If the exact $J$ is smaller at $B$, the computed values differ by at most $2\varepsilon_J$. Then either~(ii) applies to this piece because $K$ can change by a whole turn, or $Q$ is the only crossing on it. We may therefore assume that $Q$ belongs to the first integer $k$ that $K$ reaches from $A$. Moreover, $J(Q)$ is never below the computed $J$ at $A$ by more than $\varepsilon_J$, because $J$ is monotone. There are three cases.
+
+If $k$ is also the first integer by the computed values, $Q$ is $P$ or contradicts~(i).
+
+If the computed values of this piece do not contain $k$, they begin just past $k$ at $A$ or end just short of it at $B$, by at most $\varepsilon$. Then~(ii) applies to this end. At $A$ this is a contradiction, and at $B$ as well, because $J(Q)$ is at least $J(B)$ minus the change in Theorem~\ref{thm:hidden}. If rounding errors have exchanged the order of the values of $K$ at both ends, these differ by less than $2\varepsilon$, and~(ii) counts both ends.
+
+Otherwise the computed values contain an integer $k'$ before $k$, and $k'$ lies between the computed and the exact $K$ at $A$ or is the computed value. If $K$ turns at $A$, it never takes the value $k'$ between the turning points next to $A$. Theorem~\ref{thm:guess} then never confirms a crossing for $k'$, so~(i) contains the computed $J$ at $A$, which is a contradiction. If $K$ passes $A$ without turning, this piece begins at $k'$, or the computed $K$ of the piece on the other side of $A$ is less than $\varepsilon$ short of $k'$ there. The computed values of that piece enclose $k'$ only if rounding has exchanged them, and then they differ by less than $2\varepsilon$. So~(ii) applies to $A$. If $A$ lies opposite to the start, there is no such piece, but the computed $K$ differs by at most $\varepsilon$ from $k'$ there, and~(iii) applies. Both are contradictions.
+
+If $Q$ lies more than one and a half revolutions away, $J(Q)$ is at least the first number in~(iii). In between Theorem~\ref{thm:half}(c) applies. After a late turn Theorem~\ref{thm:hidden} bounds $J(Q)$ from below by the second number in~(iii), and in the other case the third number is a bound. The computed values of $K$ satisfy the conditions of both exceptions up to the error $\varepsilon$, so these numbers are among those that exceed $J(P)$ by more than $\varepsilon_J$. This is a contradiction. \qed
+
+\subsection{Loxodromes Close to a Parallel}
+\label{app:flat}
+
+\begin{proof}[Proof of Theorem~\ref{thm:flat}]
+Along the loxodrome $\psi - \psi_{r,0}$ is $u$ times the longitude that it has covered in the direction in which it climbs. With $\psi_g = \psi_V - \Phi$ this is~\eqref{eq:flat}. In~(b) all crossings lie below the start of the loxodrome, which reaches them in the order of their latitudes. The first statement follows from Theorem~\ref{thm:two}, and so does the first part of~(c).
+
+For the second statement of~(b) let $c_1$ and $c_2 \ge c_1 + 2\pi u$ be the right sides of~\eqref{eq:flat} for two sheets. In the revolution around $V$ we have $\ab{\Lambda} \le \pi$. A crossing of the first sheet therefore has $\Phi \le c_1 + \pi u \le c_2 - \pi u$, and one of the second sheet has $\Phi \ge c_2 - \pi u$. The latitude is monotone on the rising and on the falling half of a revolution, so the crossing next to the parallel on either half is the first integer that $K$ reaches from there. This is the second part of~(c).
+
+For~(d) we compare with the sphere, where $\sinh\psi = \sinh\psi_V\cos\omega$ along a great circle with the longitude $\omega$ from the vertex. Hence $\ab{d\psi/d\omega} \ge c_0\,\ab{\sin\omega}$ with $c_0 = \cos\alpha_0$, and $\Phi \ge c_0\,(1 - \cos\omega)$. On the ellipsoid $d\psi$ and $d\Lambda$ are $w$ times these differentials. The largest value of $u\Lambda - \Phi$ is therefore at most that of $u\,\omega - (1 - f)\,c_0\,(1 - \cos\omega)$. It lies at $\sin\omega = v = u/((1 - f)\,c_0)$ and equals
+\begin{equation*}
+  (1 - f)\,c_0\,\bigl(v\arcsin v - 1 + \sqrt{1 - v^2}\bigr) \le \frac{0.501\,u^2}{(1 - f)\,c_0} . \qedhere
+\end{equation*}
+\end{proof}
+
+The proof of~(b) shows a little more. If the right side $c$ of~\eqref{eq:flat} is not negative for the first sheet, the closest crossing lies on the side of $V$ from which the loxodrome comes, because a crossing on this side has $\Phi = c - u\ab{\Lambda} \le c$, and one on the other side has $\Phi = c + u\ab{\Lambda} \ge c$. Moreover, only the number in~(d) needs $u \le c_0/10$. For $u \le 0.57\,c_0$ it is $0.52\,u^2/c_0$.
+
+The next theorem makes the decision for loxodromes close to a parallel. We look at the two half revolutions of the geodesic that begin at $V$, and measure on each of them the arc $y$ and the longitude $\Lambda \ge 0$ from $V$. Let $\varsigma = 1$ on the one along which the loxodrome climbs, and $\varsigma = -1$ on the other one. With $c_0 = \cos\alpha_0$ the equation~\eqref{eq:flat} then reads $G(y) = c$ for
+\begin{equation}
+  G(y) = \Phi(y) + \varsigma\,u\,\Lambda(y), \qquad
+  \frac{dG}{dy} = \frac{w\,M}{D}, \qquad
+  M = c_0\sin y + \varsigma\,u\sin\alpha_0 .
+  \label{eq:G}
+\end{equation}
+The number $c$ falls by $2\pi u$ from one turn of the loxodrome to the next one in the direction in which it climbs. One revolution of the geodesic farther it differs by $2\pi\gamma u$.
+
+\begin{theorem}[Choice Close to a Parallel]
+\label{thm:flat-choice}
+Let $0 < f \le 1/290$, $0 < u \le 1/500$, and let the loxodrome start on the northern hemisphere or on the equator.
+\begin{enumerate}[label=(\alph*),leftmargin=*,itemsep=2pt]
+  \item For $0 < c < G(\pi)$ the equation $G(y) = c$ has exactly one solution, and $M > 0$ there. Let $M_0 > 0$ and $D_0$ be the values at a position $y_0$. If
+  \begin{equation}
+    h = \frac{2\,\ab{G(y_0) - c}\,D_0}{(1 - f)\,M_0} \qquad\text{satisfies}\qquad 4c_0 h \le M_0,
+    \label{eq:flat-h}
+  \end{equation}
+  the solution lies within $h$ of $y_0$.
+  \item Among all crossings on one half revolution in one direction of the loxodrome, the first one that the loxodrome reaches has the smallest $\ab{s_r} + \ab{s_g}$ and also the smallest $\ab{s_r} - \ab{s_g}$.
+  \item Let the geodesic reach the parallel of the loxodrome's start, let $20u < 0.9\,c_0 + \sin\beta_{r,0}$, and let both half revolutions be moved by whole revolutions such that the geodesic meets this parallel there at most half a revolution away from its start. The first crossings of~(b) in both directions are four candidates. For each of them let either $c < -0.52\,u^2/c_0 - 2\pi\gamma u$, and then it does not exist, or $c > 2\pi\gamma u$, and let the condition~\eqref{eq:flat-h} hold at its position $P$ with $2\pi\gamma u$ in place of $\ab{G(y_0) - c}$. Then every crossing $Q$ satisfies $J(Q) \ge L$, or for one of the candidates $P$ either $J(Q) \ge J(P)$ or $J(Q)$ is at least
+  \begin{equation}
+    L - \ab{s_g(P)} + \max\bigl(\ab{s_r(P)} - 2\pi\gamma a,\, 0\bigr) - 2.01\,a h .
+    \label{eq:farther}
+  \end{equation}
+  \item Let the geodesic not pass above this parallel, and let $u \le 0.57\,c_0$. Let $c \ge 0$ be the isometric latitude by which the loxodrome passes below $V$ when it meets the longitude of $V$ for the first time at or below it. Let $0 < c < \min(2\pi u - 0.52\,u^2/c_0 - 2\pi\gamma u,\, \psi_V)$, and let $P$ be the crossing with this $c$ and $\varsigma = 1$ at the arc $y$ and the reduced latitude $\beta$. It is the closest crossing if
+  \begin{equation}
+    2\,\ab{s_g(P)} \le L - 2\pi\gamma a - 1.06\cdot 2\pi f a\cos^2\beta \qquad\text{and}\qquad
+    2\,\ab{s_g(P)} \le 2L - a\Bigl(2y + \frac{c}{u}\Bigr) .
+    \label{eq:flat-far}
+  \end{equation}
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+We use $1/\ab{\sin\alpha_r} \le 1 + 2\cdot10^{-6}$ without further mention.
+
+(a) If $\varsigma = 1$, $G$ rises on the whole half revolution. Otherwise it falls from $0$, rises where $M > 0$, and falls again next to the southern vertex. This gives the first statement. For the second one, $M$ changes by at most $c_0 h \le M_0/4$ within $h$, and $\cos\beta$ by at most as much. Since $M_0 \le \sqrt{1 + u^2}\,\sqrt{D_0}$, we obtain $D \le 1.57\,D_0$. The derivatives of $M$ and $D$ have the same sign on the half revolution, so $M$ is smaller than $M_0$ only where $D$ is smaller than $D_0$, and the other way around. Hence $M/D \ge \frac12 M_0/D_0$ in all cases, and $G$ takes the value $c$ within $h$.
+
+(b) Let $Q$ be a later crossing than $P$, and let $\ell$ be the length of the loxodrome from $P$ to $Q$. By Lemma~\ref{lem:shortest} the geodesic between them is a shortest path. Hence
+\begin{equation*}
+  \bigl|\ab{s_g(P)} - \ab{s_g(Q)}\bigr| \le d(P, Q) \le \ell = \ab{s_r(Q)} - \ab{s_r(P)} .
+\end{equation*}
+
+(c) The condition for $u$ keeps the numbers $c$ of all turns in question below $G(\pi)$. Every crossing $Q$ lies on one of the two half revolutions, or $j$ revolutions farther. For $j = 0$ part~(b) names a candidate with $J(P) \le J(Q)$. For $\ab{j} \ge 2$ the geodesic is at least one revolution long. For $j = \pm1$ let $Q'$ be the position with the same latitude on the half revolution itself, so that $\ab{s_g(Q)} \ge L - \ab{s_g(Q')}$. It is a crossing with a loxodrome that we have turned about the axis by $2\pi\gamma$. By~(b) $\ab{s_r} - \ab{s_g}$ is smallest for the first crossing $P'$ with the turned loxodrome. Let $A$ be the position on the parallel. The loxodrome covers a longitude between $0$ and $2\pi$ from its start to $A$, and this is the same turn for $P$ and $P'$ unless the turned start passes $A$. If it is, $P'$ is the solution for $c \pm 2\pi\gamma u$, which exists if and only if $P$ does, by Theorem~\ref{thm:flat}(d). It is at most $h$ away from $P$. On the way there $G$ changes by $2\pi\gamma u$ in one direction, and $\ab{d\Phi} \le \ab{dG} + u\,\ab{d\Lambda}$. For such a change of the isometric latitude the loxodrome needs the length $r\,\ab{d\Phi}/(u\,\ab{\sin\alpha_r})$ with the radius $r \le a$ of the parallel, and $r\,\ab{d\Lambda} \le a\,\ab{dy}$ along the geodesic. The lengths of the loxodrome up to $P$ and $P'$ therefore differ by at most $2\pi\gamma a + 1.01\,ah$, and those of the geodesic by at most $ah$. This gives~\eqref{eq:farther}.
+
+If the turned start passes $A$, let $P$ be the candidate of this turn. The numbers $G(A)$ and $c$ differ by at most $2\pi\gamma u$, so $c$ is not below $-0.52\,u^2/c_0 - 2\pi\gamma u$, and $P$ exists. By~(a) $A$ is at most $h$ away from $P$. The loxodrome has the length $0$ at $A$, so the same estimate shows that the number~\eqref{eq:farther} for $P$ is at most $L - \ab{s_g(A)}$. The turned loxodrome reaches the crossing of this turn in its other direction, where the estimate gives~\eqref{eq:farther} as before. In the direction of $P$ its first crossing $P'$ is now at least $1 - \gamma$ turns away from $A$, which means $\ab{G(P') - G(A)} \ge 2\pi u\,(1 - \gamma)$. The longitudes of $A$ and $P'$ from $V$ lie between $0$ and $\Lambda(\pi) = \pi\,(1 - \gamma)$. Their difference $\Delta\Lambda$ therefore satisfies
+\begin{equation*}
+  u\,\ab{\Delta\Lambda} \le \pi u\,(1 - \gamma) \le \ab{\Phi(P') - \Phi(A)} .
+\end{equation*}
+Hence the loxodrome that leads directly from $A$ to $P'$ is at least as steep as the given one. Between these two latitudes it is not longer, and by Lemma~\ref{lem:shortest} the geodesic between $A$ and $P'$ is not longer either. This gives $\ab{s_g(P')} - \ab{s_g(A)} \le \ab{s_r(P')}$. The value $L - \ab{s_g(P')} + \ab{s_r(P')}$ is thus at least $L - \ab{s_g(A)}$, and at least the number~\eqref{eq:farther} for $P$.
+
+(d) The loxodrome descends, and it reaches its crossings in the order of their values of $\Phi$. On the turn before, the number $c - 2\pi u$ is too small for a crossing around $V$ and also one revolution farther. By Theorem~\ref{thm:flat}(b) $P$ is therefore the first crossing around $V$. By~\eqref{eq:flat-far} it is at most half a revolution away, and Theorem~\ref{thm:two} covers all crossings that the loxodrome reaches later. Let $Q$ be an earlier one, $j \neq 0$ revolutions farther, and let $Q'$ be the position with the same latitude around $V$. Let $\Lambda_P$ and $\Lambda_{Q'}$ be the longitudes from $V$, counted positive on the side of $P$. For $j = \pm1$ the right side of the equation for $Q'$ is at least $c - 2\pi\gamma u$. Therefore
+\begin{equation}
+  0 \le \Phi(P) - \Phi(Q') \le u\,(2\pi\gamma - \Lambda_P + \Lambda_{Q'}) .
+  \label{eq:earlier}
+\end{equation}
+We have $\Lambda_{Q'} \le \Lambda_P$, because $\Phi$ grows from $V$ on. So the loxodrome saves at most $2\pi\gamma$ of longitude on the way to $Q$, and the longitudes of $P$ and $Q'$ differ by at most $2\pi\gamma \le 2\pi f\sin\alpha_0$. Along the geodesic $d\Lambda/dy = w\sin\alpha_0/D$ with $w \ge 1 - f$. Because of $c < \psi_V$ the position $P$ lies on the northern hemisphere, so $D$ is largest at $P$ on this way. The arc between $P$ and $Q'$ is therefore at most $1.004\cdot2\pi f\cos^2\beta$. With $\ab{s_g(Q)} \ge L - \ab{s_g(Q')}$ the first condition in~\eqref{eq:flat-far} gives $J(Q) \ge J(P)$. For $\ab{j} \ge 2$ we have $\ab{s_g(Q)} \ge 2L - \ab{s_g(Q')}$. Because of $\Phi(Q') \le \Phi(P) \le c$ the position $Q'$ is at most $2y$ of arc away from $P$, and the loxodrome saves at most $c/u$ of longitude. This gives the second condition.
+\end{proof}
+
+For a parallel $u = 0$, and~(b) and~(c) hold with $h = 0$.
+
+\subsection{Proof of Theorem~\ref{thm:circle} (Great Circles)}
+\label{app:circle}
+
+(a) A curve on the unit sphere with the azimuth $\alpha''$ and the curvature $\kappa$ satisfies
+\begin{equation}
+  \frac{d}{d\phi}\bigl(\cos\phi\sin\alpha''\bigr) = \kappa\cos\phi .
+  \label{eq:sphere-curvature}
+\end{equation}
+Let $m = (1 - e^2)/W^2 \le 1$ with $W^2 = 1 - e^2\sin^2\phi$ be the quotient of both radii of curvature of the ellipsoid. For the image we have $\tan\alpha'' = m\tan\alpha_g$, and Clairaut's equation reads $\cos\phi\sin\alpha_g = W s_0$. Hence $\cos\phi\sin\alpha'' = (1 - e^2)\,s_0/\sqrt Q$, where $Q$ is the expression in the outer parentheses of~\eqref{eq:curvature}, and its derivative gives $\kappa$. For the bound let $g^2 = \cos^2\alpha_g + m^2\sin^2\alpha_g$. Then
+\begin{equation*}
+  Q = W^2 g^2, \qquad 1 - e^2 s_0^2 = \cos^2\alpha_g + m\sin^2\alpha_g .
+\end{equation*}
+Because of $g \ge m$ and $g^2 \ge m\,(\cos^2\alpha_g + m\sin^2\alpha_g)$ we have $Q^{3/2} \ge (1 - e^2)^2\,(1 - e^2 s_0^2)/W$, and
+\begin{equation*}
+  \ab{\kappa} \le \frac{e^2}{1 - e^2}\,\cos\phi\,\ab{\sin\phi\sin\alpha_g} \le \frac{e^2}{2(1 - e^2)} .
+\end{equation*}
+For $\alpha_g = 90^\circ$ and $\phi = 45^\circ$ all of these are equalities.
+
+(b) Let $\mathbf{n}$ be the unit normal vector of the plane through the center and the two ends, and let $y(t) = \mathbf{n}\cdot\mathbf{x}(t)$ along the image $\mathbf{x}$ with the arc length $t$. A curve on the unit sphere satisfies $\mathbf{x}'' = -\mathbf{x} - \kappa\,\mathbf{x}\times\mathbf{x}'$. Hence $\ab{y'' + y} \le \kappa_1$, and $y = 0$ at both ends. The function
+\begin{equation*}
+  \eta(t) = \kappa_1\Bigl(\frac{\cos(t - \ell/2)}{\cos(\ell/2)} - 1\Bigr)
+\end{equation*}
+has the same zeros and satisfies $\eta'' + \eta = -\kappa_1$. The functions $z = \eta \pm y$ therefore satisfy $z'' + z \le 0$ and vanish at both ends, and for $\ell < \pi$ this implies $z \ge 0$.
+
+(c) Let $\mathbf{n}$ now belong to the great circle of the first segment, and let $z = \mathbf{n}\cdot\mathbf{x}$ along the image of the second one, whose length is $\ell$. For a suitable sign of $\mathbf{n}$ both end values of $z$ are at least some $c > \Delta_1 + \Delta_2$. Let $\zeta$ be the solution of $\zeta'' + \zeta = 0$ with the same end values. It satisfies
+\begin{equation*}
+  \zeta(t) = \frac{\zeta(0)\sin(\ell - t) + \zeta(\ell)\sin t}{\sin\ell} \ge c\,\frac{\cos(t - \ell/2)}{\cos(\ell/2)} \ge c .
+\end{equation*}
+The argument for~(b) applies to $z - \zeta$ and gives $z \ge c - \Delta_2 > \Delta_1$. By~(b) every point of the first image satisfies $\ab{\mathbf{n}\cdot\mathbf{x}} \le \Delta_1$, so the images do not meet. \qed
+
+\paragraph{Images of loxodromes.} Along the image of a loxodrome $\tan\alpha'' = m\tan\alpha_r$ with a constant $\alpha_r$. Equation~\eqref{eq:sphere-curvature} gives $\kappa = d(\sin\alpha'')/d\phi - \tan\phi\sin\alpha''$, and hence
+\begin{equation}
+  \ab{\kappa} \le \tan\ab{\phi} + \frac{2}{\sqrt{27}}\,\frac{e^2}{1 - e^2} \le \tan\ab{\phi} + 0.003 \qquad (f \le 1/290) .
+  \label{eq:loxodrome-curvature}
+\end{equation}
+The latitude is monotone along the segment, so its largest value belongs to one of the ends. The length of the image is at most $1.0001$ times that of the hypotenuse with the legs $\ab{\phi_2 - \phi_1}$ and $\cos\phi_w\,\ab{\lambda_2 - \lambda_1}$, where $\phi_w$ is the latitude of the segment closest to the equator, because $m$ varies by less than $e^2$.
+
+\paragraph{In the program.} We use $\kappa_0 = 0.0035$ and the arc between the ends in place of $\ell$ for geodesics. This arc is shorter by less than $0.04\,\%$ for all segments that are treated in this way, which are up to $148$~degrees long. The larger $\kappa_0$ makes up for this. For loxodromes we use $1/\cos(\ell/2) - 1 \le \frac18\ell^2/(1 - \frac{5}{48}\ell^2)$ up to $\ell^2 = 2.5$.
+
+\subsection{Proof of Theorem~\ref{thm:segments} (Segments of Both Kinds)}
+\label{app:segments}
+
+Between its extreme values on the equator $N$ is monotone. Two or three values therefore show all changes of its sign.
+
+(a) The first statement follows at once. For the second one we suppose that the segment has a common point with the loxodrome as well. Between two zeros of $F$ at which $N$ has the same sign, $N$ changes its sign at least twice, and this happens beyond the end. An extreme value of the other sign then lies on the equator at most $10^{-3}$~rad from the end. It differs from the value at the end by at most $\frac12\cdot10^{-6}$, which is a contradiction.
+
+(b) At a common point $\varsigma F$ would be at most $0$. It would have its smallest value between the ends, where $\varsigma N$ changes from negative to positive values.
+
+(c) Along the geodesic $d\alpha_g/d\sigma = \tan\beta\sin\alpha_g$ and $d\beta/d\sigma = \cos\alpha_g$. On the sphere we obtain from~\eqref{eq:sphere} and~\eqref{eq:slope} the first two formulas in~\eqref{eq:three-rates} and
+\begin{equation*}
+  F''' = \frac{2\sin^2\beta\,\sin(3\alpha_g - \alpha_r) + \cos^2\beta\cos\alpha_g\sin(2\alpha_g - \alpha_r)}{\cos^3\beta} ,
+\end{equation*}
+hence $\ab{F'''} \le (1 + \sin^2\beta)/\cos^3\beta$. On the ellipsoid $F'$ has the additional factor $w$. Its derivatives add at most $1.02\,e^2\,(1 + 2\sin^2\beta)/\cos\beta$, so that $\ab{F'''} \le 2/\cos^3\beta$ in both cases.
+
+Let $\beta_0$ be the reduced latitude at $\sigma_0$. By~\eqref{eq:dry} we have $2\ab{F'(\sigma_0)}/b \le 0.12\cos\beta_0$, and within this distance the cosine of the latitude is at least $0.88\cos\beta_0$. The second derivative changes there by at most
+\begin{equation*}
+  \frac{2}{(0.88\cos\beta_0)^3}\cdot 0.12\,b\cos^3\beta_0 < \tfrac12\,b .
+\end{equation*}
+So $\varsigma F$ has its smallest value within this distance, and it is at least $\varsigma F(\sigma_0) - F'(\sigma_0)^2/b > 0$. A sine wave changes from negative to positive values only once in a revolution. This is therefore the smallest value between the ends as well. \qed
+
+\subsection{Accepted Steps}
+\label{app:step}
+
+\begin{theorem}[Accepted Steps]
+\label{thm:step}
+Let $0 < f \le 1/290$, and let the Taylor coefficients $F_j$ of $F$ at $\sigma_0$ satisfy the conditions~\eqref{eq:accepted}. Then $F$ has exactly one zero $\sigma_0 + \delta$ with $\ab{\delta} \le 2\ab{X}$, and $\ab{F_1}\,\ab{\hat\delta - \delta} \le 2\cdot10^{-18}$.
+\end{theorem}
+\begin{proof}
+We first bound the coefficients. With the notation of Appendix~\ref{app:guess}, $F'/w$ is a sum of $\operatorname{Im}\cot\zeta$ and $\operatorname{Re}\csc\zeta$ with the factors $\pm\cos\alpha_r$ and $\pm\sin\alpha_r$. The Taylor coefficients of order $j \ge 0$ of both functions are at most $D^{-(j+1)/2}$. For $\ab{t} \le \sqrt D$ the function $D$ changes by at most $\sinh1\cosh1 < 1.82$ and $w$ therefore by less than $0.018$, so the coefficient of order $i \ge 1$ of $w$ is at most $0.018\,D^{-i/2}$ by Cauchy's estimate. The product gives
+\begin{equation}
+  \ab{F_j}\,D^{j/2} \le \frac{\sqrt2\,\bigl(1 + 0.018\,(j - 1)\bigr)}{j} \qquad (j \ge 2),
+  \label{eq:coefficients}
+\end{equation}
+which is at most $0.72$ for $j = 2$, $0.49$ for $j = 3$, and $0.373$ for all $j \ge 4$.
+
+By~\eqref{eq:quotient} and the first two conditions $\ab{X} \le 1.011\,\ab{\hat\delta} \le 3.04\cdot10^{-5}\sqrt D$. We write $F(\sigma_0 + t) = F_1\,(t - X + h(t))$. For $\ab{t} \le 2\ab{X}$ we have
+\begin{equation*}
+  \ab{h(t)} \le 4\,\ab{X_2X} + 8\,\ab{X_3X} + \frac{0.374}{\ab{F_1}}\Bigl(\frac{2\ab{X}}{\sqrt D}\Bigr)^4 \le 0.081\,\ab{X} .
+\end{equation*}
+By Rouch\'e's theorem there is exactly one zero $\delta$ in this disc. It satisfies $\ab{\delta - X} = \ab{h(\delta)} \le 0.081\,\ab{X}$, and with this bound of $\ab{\delta}$ the same estimate gives $\ab{\delta - X} \le 0.013\,\ab{X}$. Hence $\ab{\delta} \le 1.025\,\ab{\hat\delta} \le 3.08\cdot10^{-5}\sqrt D$.
+
+Now let $p_j = F_j\,\delta^{j-1}/F_1$, let $r$ be the sum of all $p_j$ with $j \ge 4$, and let $s = p_2 + p_3 + r$. Then $X = \delta\,(1 + s)$, and we obtain
+\begin{equation*}
+  \hat\delta - \delta = \delta\;\frac{r + p_2\,s^2 - p_3\,s\,(2 + s)}{1 + 2p_2\,(1 + s) + p_3\,(1 + s)^2} .
+\end{equation*}
+The last condition gives $\ab{r} \le 1.1\cdot10^{-5}$, and $\ab{p_2} + \ab{p_3} \le 1.027\,\xi$, so $\ab{s} \le 0.0103$. With the third condition we obtain
+\begin{equation*}
+  \ab{\delta s} \le \bigl(1.053\cdot6\cdot10^{-10} + 3.4\cdot10^{-10}\bigr)\sqrt D \le 9.8\cdot10^{-10}\sqrt D .
+\end{equation*}
+By~\eqref{eq:coefficients} the three terms of the numerator, multiplied by $F_1\delta$, are therefore at most $3.4\cdot10^{-19}$, $7.0\cdot10^{-19}$, and $9.2\cdot10^{-19}$. The denominator is $1 + 2X_2 + X_3 \ge 0.98$.
+\end{proof}
+
+The function $F$ is the distance from the loxodrome in the Mercator plane, whose unit is the radius of the parallel. On the Earth the computed position is therefore closer than $0.013$~nanometers to the loxodrome. Its distance from the crossing along the geodesic is at most this number divided by the sine of the angle between both curves.
+
+The theorem takes $F$ as exact. The program shortens the ellipsoidal series to polynomials of the degree $4$ or $5$ in $\sin^2\beta$. Within half a revolution on WGS84 this moves a point of the geodesic by less than $0.1$~nanometers.
+
+\paragraph{The same crossing.} The search confirms a crossing $P$ with Theorem~\ref{thm:guess}(b), and the evaluation yields a crossing $P'$ of the same sheet. The program returns it only if $K$ has the same direction at both. This is sufficient for $P = P'$. Otherwise $K$ would turn twice between them. Let $2h$ be the distance between these turning points. If $h < 0.1$, they lie around the equator, and $K$ takes the value of the sheet between them as well. A comparison of the integrals of~\eqref{eq:slope} then shows that $P$ is at most $1.05\,h$ away from one of them, and that $\ab{H'}\sqrt D \le 1.7\,T h^2$ at $P$. In the program $\eta \ge 2.1\cdot10^{-5}\,(1 + T)$, so the condition in Theorem~\ref{thm:guess}(b) gives at least $0.0046\,(1 + T)$ for the same number. Therefore $h \ge 0.052$, and the same integrals show that $P$ and $P'$ are at least $2.9\,h > 0.15$~rad apart. The error of the guess, however, is less than $0.08$~rad, and the evaluation is repeated only after a step of at most $0.05$~rad.
+
+For the crossing in Theorem~\ref{thm:next-choice}(b) the same integrals and the distances between the computed values give at least $0.06$~rad between the given position and another crossing of this kind, which is more than one step. Close to a parallel each half revolution from $V$ contains one crossing (Theorem~\ref{thm:flat-choice}(a)), and $K$ has different directions at both of them.
+
+\subsection{The Choice of the Next Crossing}
+\label{app:next}
+
+\begin{theorem}[Choice of the Next Crossing]
+\label{thm:next-choice}
+Let $\sigma_0$ be the given position. We extend the third piece of Theorem~\ref{thm:next} up to the next turning point of $K$, and the first one without end if $K$ never turns. Let $K$ grow on the first piece. Otherwise we replace $K$ by $-K$. Let $\varepsilon$ be a bound of the errors of the computed values of $K$ at the turning points, and $\varepsilon_0 > \varepsilon$ with $4\varepsilon_0 < 1$ one for $K(\sigma_0)$.
+\begin{enumerate}[label=(\alph*),leftmargin=*,itemsep=2pt]
+  \item Let the computed $K(\sigma_0)$ differ by more than $\varepsilon_0$ from all integers, and let $n$ be the next larger one. If $K$ takes the value $n$ on the first piece, this is the next crossing. Now let the computed $K$ end below $n - \varepsilon$ on this piece. If $K$ takes the value $n - 1$ on the second piece, this is the next crossing. Finally, let the computed $K$ also end above $n - 1 + \varepsilon$ on the second piece. If $K$ takes the value $n$ on the third piece, this is the next crossing.
+  \item Let the computed $K(\sigma_0)$ differ by at most $\varepsilon_0$ from the integer $n_0$, and by at least $2\varepsilon_0$ from the computed values at the two turning points next to $\sigma_0$. Then $K$ takes the value $n_0$ exactly once between these points. If this crossing lies at $\sigma_0$ or after it, it is the next one. If it lies before $\sigma_0$, (a)~holds with $n = n_0 + 1$.
+\end{enumerate}
+If $K$ never turns, the conditions about its values at turning points can be omitted.
+\end{theorem}
+\begin{proof}
+(a) The exact $K(\sigma_0)$ lies between $n - 1$ and $n$, so $n$ is the only integer that $K$ can reach first on the first piece. If the computed value at its end is below $n - \varepsilon$, the exact one is below $n$, and the piece contains no crossing. On the second piece $K$ falls from a value between $n - 1$ and $n$, so $n - 1$ comes first. If the exact value at its end is above $n - 1$, this piece contains no crossing either, and the third one is like the first one.
+
+(b) The exact $K$ grows from the turning point before $\sigma_0$ up to the one after it. Errors of $\varepsilon$ and $\varepsilon_0 > \varepsilon$ cannot exchange values that differ by $2\varepsilon_0$, so the computed values at both points are at most $n_0 - \varepsilon_0$ and at least $n_0 + \varepsilon_0$. The exact ones are therefore below and above $n_0$. If the crossing lies before $\sigma_0$, the exact $K(\sigma_0)$ lies between $n_0$ and $n_0 + 2\varepsilon_0$. The rest is the proof of~(a).
+\end{proof}
+
+The program uses the statement as follows. Theorem~\ref{thm:guess} confirms that $K$ takes the value in question next to the guess, and double precision computes the crossing in~(b) and its length, with the tolerance of Section~\ref{sec:decision}. If a condition fails, the complete solver takes over. If rounding puts $\sigma_0$ on the wrong side of a turning point, no integer lies between the values of $K$ at both positions, and the conclusions are the same. Since the three pieces do not end with the revolution, the search also decides most of the pairs in Theorem~\ref{thm:next}(c).
+
+% ============================================================================
+\section{Bounds of the Rounding Errors}
+\label{app:rounding}
+% ============================================================================
+
+This appendix describes the proof of Proposition~\ref{prop:rounding}. The script \texttt{paper/margin\_bound.py} carries it out, together with a Rust program in \texttt{paper/margin\_bound}.
+
+\subsection{Terms That the Search Leaves Out}
+
+The ellipsoidal parts of the longitude, the isometric latitude, and the length are integrals of $e^2/(1 + w)$ and similar functions. In single precision the search keeps the terms with $e^2$ and $e^4$, for the longitude only the mean of the second one over a revolution and for the length all of it except the part with $\sin4\sigma$, and leaves out all others. The integrands are power series in $e^2$ with positive terms, each of which is less than $e^2$ times the one before. A geometric series therefore bounds the rest. For $f = 1/290$ the longitude changes by at most $5.8\cdot10^{-7}$ and by $2.1\cdot10^{-8}$ more for each radian of the arc, the isometric latitude by $1.1\cdot10^{-8}$, and the length by $2.5\cdot10^{-7}$ equatorial radii. These numbers grow with $f$, so the largest flattening is the worst one.
+
+\subsection{Numbers with Error Bounds}
+
+For the errors of the arithmetic, the Rust program contains a type of numbers with four entries. These are an interval that contains the exact value, bounds of the absolute and of the relative error of the computed value, and the sign of a zero. The formulas of the solver are generic in their type of numbers, so the same source compiles with this type. Every operation adds its largest rounding error $2^{-24}$, relative to the largest possible result, and propagates the errors of its operands. If a comparison depends on the errors or on the size of the box, the program follows both ways and keeps the larger bounds. All bounds are computed in double precision and widened after every operation. We assume that the elementary functions of the C library have relative errors below $2\cdot10^{-15}$.
+
+The functions that call these formulas only add, multiply, and compare their results. The script bounds these operations by hand, with a few units of $2^{-24}$ for each number. The search also sorts the start of the geodesic in among the other division points, by arcs in single precision. If this order is wrong, both arcs agree up to about $10^{-6}$~rad. An integer that $K$ takes between them then belongs to more than one piece. If $K$ turns at one of them, it takes this integer again at most $2.6\cdot10^{-6}$~rad behind it. All these crossings have almost the same cost, so the complete solver decides. All other integers stay on their pieces. The change of $J$ at their ends is covered by $\varepsilon_J$, because the proved error of $J$ at the division points is only $4.9\cdot10^{-6}$ units.
+
+The logarithm, the exponential function, the arctangent, the sine, and the cosine are polynomials in single precision. Their errors do not follow from the errors of single operations with sufficient sharpness. A second program computes them for all arguments of the reduced range, and the results are in Table~\ref{tab:functions}.
+
+\begin{table}[htbp]
+\centering
+\caption{Largest errors of the elementary functions in units of $2^{-24}$ over all arguments that occur.}
+\label{tab:functions}
+\small
+\begin{tabular}{@{}lr@{\qquad}lr@{}}
+\toprule
+Relative errors & & Absolute errors & \\
+\midrule
+$\arctan x$ for $\ab{x} \le 1$ & $4.89$ & $\sin x$ for $\ab{x} \le 6.4$ & $1.48$ \\
+$\ln x$ for $2^{-43} \le x \le 2^{47}$ & $7.17$ & $\cos x$ for $\ab{x} \le 6.4$ & $1.63$ \\
+$\ln\frac{1 + x}{1 - x}$ & $24.6$ & & \\
+$e^x$ for $\ab{x} \le 25$ & $6.49$ & & \\
+$\sinh x$ for $\ab{x} \le 0.34$ & $2.28$ & & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Boxes}
+\label{app:boxes}
+
+A pair of curves has four parameters that matter here, namely $\alpha_0$, the start of the geodesic, the latitude of the loxodrome's start, and its bearing. The longitudes enter only through sums. The errors are divided by the unit $U$ of Table~\ref{tab:rounding}, which removes the bearing for all but moderate values of $T$. Next to the poles we use logarithmic coordinates, so that finitely many boxes cover the range of the search. It contains all geodesics that keep $10^{-6}$~rad away from the meridians and from the equator, and all loxodromes that start as far away from the poles. For loxodromes within $0.115$~degrees of a parallel both distances are $10^{-3}$~rad. For the next crossing the given position lies at most $100$~rad, or about $16$~revolutions, away from the start, and the bound of the error of $K$ there is at most $0.05$. A box is divided further until its bounds lie below the constants of the program.
+
+The position of a guess is a solution of an equation, and its error depends on the slope of the equation. We avoid this dependence with a definition. The \emph{exact} position that belongs to a guess is the one whose coordinate is the computed number, which is an intermediate result of the search. Theorem~\ref{thm:guess} then compares the values of $K$ at the same position, and the sum of all errors is finite also where the curves are almost parallel.
+
+\subsection{Loxodromes Close to a Parallel}
+
+The search solves~\eqref{eq:G}. The start of the geodesic enters only through the arc and the longitude of $V$, so two covers with two dimensions each are sufficient. The first one contains the numbers of the vertex, and the second one those of a position at the arc $y$. Again the exact position is the one that belongs to the computed value of $\tan^2(y/2)$. The errors of both sides of~\eqref{eq:G} are then sums of at most ten terms. The script adds them up, so this last part follows the source by hand.
+
+\subsection{Segments}
+\label{app:segmenterrors}
+
+The test of Section~\ref{sec:segments} computes sines and cosines of the differences between the coordinates, and from them cross products of directions. Its rounding errors must be small for short segments as well. We therefore bound the size and the error of every number by linear functions of the six coordinate differences. Here the script repeats the formulas of the source by hand, because the type of numbers above does not keep such functions. The largest coefficient of the result, divided by the length of the direction along the segment, is the number in the last line of Table~\ref{tab:rounding}. For loxodromes the latitudes in $\Sigma$ are isometric, and $(\exp\Delta_\psi - 1)/10$ is added to $1 + 1/\cos\phi$, where $\Delta_\psi$ is the largest of the three differences of isometric latitudes. A cover of both isometric latitudes with boxes of the size $0.02$ takes the place of the linear functions there. The cosine of the highest latitude enters as $1/\cos\phi$, and the program leaves segments that end within $0.1$~degrees of a pole to the complete solver. It does the same with segments that span $179$~degrees of longitude or more and, if a loxodrome is involved, with pairs whose latitudes span more than $150$~degrees. Without the last condition the constant in Table~\ref{tab:rounding} would be too small.
+
+\subsection{Tests of the Proof}
+\label{app:prooftests}
+
+The program also computes the errors of a million random lines in single and in double precision. All of them stay below the bounds, for the first six lines of Table~\ref{tab:rounding} by a factor of at least three. The same run checks that every constant in these formulas is the rounded value of the number for which it stands. These tests would reveal a mistake in the type of numbers, but the proof does not depend on them.
+
+Corollary~\ref{cor:right} treats the numbers in double precision as exact. Their rounding moves the turning points slightly. A function is stationary where it turns, so its extreme values change only to second order. The script \texttt{paper/theorem\_tests.py} measures the change of $K$ and $J$ at the division points in extended precision for $100{,}000$ pairs with starts up to $89$~degrees of latitude, many of them with a geodesic close to the equator or with a loxodrome that starts close to the highest latitude of the geodesic. In this sample it is at most \onDoubleSheet{} and \onDoubleCost{} units of Table~\ref{tab:rounding}, whereas the columns \emph{proved} and \emph{used} differ by $1.1\cdot10^{-7}$ and $5\cdot10^{-7}$. For loxodromes close to a parallel double precision also counts the turns up to $V$, of which there can be $10^{10}$. The script finds errors of at most \onDoubleTurns{} of a turn. The program keeps the numbers $c$ of Theorem~\ref{thm:flat-choice} at least $10^{-4}$ of a turn away from their limits.
+
+% ============================================================================
+\section{Machine Check}
+\label{app:machine}
+% ============================================================================
+
+We have proved the following results in the proof assistant AnTT~\cite{antt2026}. Both of its checkers have accepted all proofs:
+\begin{itemize}[leftmargin=*,itemsep=2pt]
+  \item the positions of Section~\ref{sec:setting} at which $K$ and $J$ can change their direction, and the first-integer rule,
+  \item Theorems~\ref{thm:two} to~\ref{thm:accept}, including the statement about the two candidates that follows from Theorem~\ref{thm:two},
+  \item Theorem~\ref{thm:flat},
+  \item Theorem~\ref{thm:circle} with $\kappa_1 = \kappa_0$ in part~(b), for geodesics that do not pass a pole,
+  \item Theorems~\ref{thm:segments} to~\ref{thm:next-choice}.
+\end{itemize}
+The only assumption is Lemma~\ref{lem:shortest}, which rests on results about cut loci that are not available there. Theorems~\ref{thm:two}, \ref{thm:flat}(b) and~(c), and~\ref{thm:flat-choice}(b) to~(d) need it. The proofs start from the equations of Section~\ref{sec:setting}. Theorem~\ref{thm:accept} is proved for arbitrary computed values of $K$ and $J$ whose errors are at most $\varepsilon$ and $\varepsilon_J$. The bounds of these errors (Proposition~\ref{prop:rounding}) and the way in which Corollary~\ref{cor:right} joins them with the theorems are not part of the check. The script \texttt{paper/theorem\_tests.py} tests Theorems~\ref{thm:half}(c), \ref{thm:guess}, \ref{thm:accept}, and~\ref{thm:segments} to~\ref{thm:next-choice} numerically as well, with formulas that are independent of the solver and of the proofs. The proof files and instructions are in \texttt{paper/formal}. AnTT is a research preview without an audit by third parties, so the check supports the printed proofs but does not replace them.
+
+% ============================================================================
+\section{Detailed Experimental Results}
+\label{app:results}
+% ============================================================================
+
+Table~\ref{tab:example} contains the numbers behind Figure~\ref{fig:search}.
+
+\begin{table}[htbp]
+\centering
+\caption{Pieces of the example. The arcs are measured from the start $G$ of the geodesic, $k$ is the first integer from the cheaper end, and the last column is the cost of its crossing. The search computes only the two costs in bold type.}
+\label{tab:example}
+\small
+\begin{tabular}{@{}rrrrrrr@{}}
+\toprule
+\multicolumn{2}{c}{arc at the ends (rad)} & \multicolumn{2}{c}{$K$ at the ends} & smaller $J$ (km) & $k$ & cost of $k$ (km) \\
+\midrule
+$-3.1416$ & $-2.0550$ & $0.1322$ & $1.6349$ & $53{,}855$ & $1$ & $76{,}789$ \\
+$-2.0550$ & $-1.9203$ & $1.6349$ & $1.6745$ & $85{,}649$ & & \\
+$-1.9203$ & $-0.1682$ & $1.6745$ & $-0.2378$ & $1{,}070$ & $0$ & $\mathbf{12{,}531}$ \\
+$-0.1682$ & $0.0000$ & $-0.2378$ & $-0.4410$ & $1{,}070$ & & \\
+$0.0000$ & $1.0866$ & $-0.4410$ & $-1.5586$ & $8{,}469$ & $-1$ & $\mathbf{32{,}495}$ \\
+$1.0866$ & $1.2213$ & $-1.5586$ & $-1.5190$ & $54{,}956$ & & \\
+$1.2213$ & $2.4761$ & $-1.5190$ & $0.2181$ & $15{,}763$ & $0$ & $22{,}660$ \\
+$2.4761$ & $3.1416$ & $0.2181$ & $1.1304$ & $15{,}763$ & $1$ & $48{,}596$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:times} contains all times of Figure~\ref{fig:times} and those for AVX2. All times are the best of several runs for batches of $65{,}536$ pairs on one core, measured through the Python interface. The batches contain the following pairs. Random lines have starts with latitudes up to $75$~degrees and uniform azimuths. Geodesics near a pole have an azimuth $10^{-5}$ to $1$~degree away from a meridian, and tightly wound loxodromes keep the same distances from a parallel. For the errors, loxodromes that start near a pole do so $10^{-6}$ to $1$~degree away from it. All these distances are uniformly distributed on a logarithmic scale. The next crossings are counted from positions between $-10{,}000$ and $30{,}000$~km along the geodesic.
+
+If a loxodrome close to a parallel makes $10^2$ to $10^5$ turns for each radian of latitude, the complete solver receives \onShareTurnsFew\,\% of random pairs. The share is \onShareTurnsMany\,\% for $10^5$ to $10^7$ turns and \onShareTurnsMost\,\% for $10^7$ to $10^9$ turns, so it does not grow with the number of turns. Between $0.115$ and $1$~degree from a parallel, however, the general search decides, and its error of $J$ grows with $1/\ab{\cos\alpha_r}$. There the complete solver receives \onShareBeside\,\% of the pairs.
+
+\begin{table}[htbp]
+\centering
+\caption{Time per pair in nanoseconds with version 0.9.0, with the complete solver of~\cite{first} alone, with version 1.0.0, and with the solver of this paper, on one core of an \onProcessor.}
+\label{tab:times}
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\inputgenerated{one_evaluation_times}
+\end{table}
+
+Table~\ref{tab:errors} contains the errors of the position and of both lengths. The segments are of both kinds. Each line belongs to $2{,}000$ crossings. The column \emph{rounded} contains the median for the exact positions after rounding to double precision, which are the best possible results in this format.
+
+\begin{table}[htbp]
+\centering
+\caption{Median and $99\,\%$ quantile of the errors on WGS84 in nanometers.}
+\label{tab:errors}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\inputgenerated{one_evaluation_errors}
+\end{table}
+
+Table~\ref{tab:search} lists the comparisons of the archived run. For each pair the script changes one coordinate, bisects this change in $22$ steps toward a jump of the result, and counts all $24$ evaluations.
+
+Sometimes both solvers name different crossings whose costs agree up to rounding, mostly for tightly wound loxodromes with their very long lengths. In all \onTies{} such cases our solver returns the crossing that the loxodrome reaches first. By Theorem~\ref{thm:two} no other one is closer.
+
+\begin{table}[htbp]
+\centering
+\caption{Comparisons with the complete solver, $24$ for each bisection. For the third kind of lines the loxodrome starts near the highest latitude of the geodesic. The lengths of segments are distances of their ends from a common point, so the segments can be twice as long. The column \emph{decided} contains the share of the pairs that the search does not pass on, and the column \emph{jumps} the number of bisections that end at a jump. Version 1.0.0 uses its preliminary form of the method for closest crossings and segments only. A crossing counts as lost if only one solver finds it, if the closest crossing costs more than $1$~mm more, or if the lengths differ by more than $1$~mm for the next crossing or $1$~cm for segments. For lines, up to $10^{-10}$ of the lengths are added.}
+\label{tab:search}
+\small
+\setlength{\tabcolsep}{4.5pt}
+\inputgenerated{one_evaluation_search}
+\end{table}
+\FloatBarrier
+
+% ============================================================================
+\section{Reproducibility}
+\label{app:repro}
+% ============================================================================
+
+All source code, proofs, and archived measurements are available at \url{https://github.com/that-github-user/dromic} (release tag \texttt{v\dromicversion}, MIT license). The parts that belong to this paper are:
+\begin{itemize}[leftmargin=*,itemsep=1.5pt]
+  \item the solver in the folder \texttt{geometry} of the crate \texttt{dromic-core}, with the search in \texttt{guess.rs}, \texttt{ahead.rs}, \texttt{parallel\_guess.rs}, \texttt{segment\_filter.rs}, and \texttt{segment\_guess.rs}, and the evaluation in \texttt{evaluation.rs},
+  \item \texttt{paper/margin\_bound.py}, \texttt{.json}, and \texttt{paper/margin\_bound}: the proof of Proposition~\ref{prop:rounding},
+  \item \texttt{paper/formal}: the machine-checked proofs of Appendix~\ref{app:machine},
+  \item \texttt{paper/theorem\_tests.py}: numerical tests of the theorems that turn error bounds into decisions,
+  \item \texttt{paper/one\_evaluation.py}: the times, the shares, the errors, and the bisections of Section~\ref{sec:experiments}, with archived results in \texttt{paper/one\_evaluation.json},
+  \item \texttt{paper/one\_evaluation\_figures.py}: all figures, tables, and measured numbers.
+\end{itemize}
+The commands are
+{\small\begin{verbatim}
+  python paper/margin_bound.py
+  python paper/theorem_tests.py
+  python paper/one_evaluation.py --release PYTHON_0.9.0 --preliminary PYTHON_1.0.0
+  python paper/one_evaluation.py --figures
+\end{verbatim}}
+\noindent The first command is a proof and gives the same result on every computer. The second one takes a few minutes. The third one takes about an hour, and its times belong to the computer on which it runs. For the bisections of this paper it ran with the option \texttt{--pairs 1e9}. It builds the complete solver from the same source, without the search in single precision, so that both solvers share all other code. The options \texttt{--release} and \texttt{--preliminary} are paths of Python environments with the named versions of the library. The first and the third command need a Rust compiler, the third one also \texttt{maturin}, and the last one \texttt{pdflatex}.
+
+\let\widebibliography\thebibliography
+\renewcommand{\thebibliography}[1]{\widebibliography{#1}\small\setlength{\itemsep}{2pt plus 1pt}}
+\bibliographystyle{plain}
+\bibliography{one_evaluation}
+
+\end{document}

@@ -1,0 +1,22 @@
+-- Small facts about absolute values that several proofs use.
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_nonneg, ∣◌∣
+from mathlib.Algebra.Order.Ring.Abs use abs-mul
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Prelude.Base use ◌*◌, ◌-◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, ◌✕◌
+
+-- body
+pub product_small : (a b B : ℝ) → ∣ a ∣ ≤ 𝟙 → ∣ b ∣ ≤ B → ∣ a * b ∣ ≤ B
+product_small a b B p q =
+    let u : 𝟘 ≤ 𝟙 - ∣ a ∣ = by_real p (reify reals) tt in
+    by_real （ abs-mul a b ， q ， u ✕ abs_nonneg b ） (reify reals) tt
+
+pub times : (a b A B : ℝ) → ∣ a ∣ ≤ A → ∣ b ∣ ≤ B → ∣ a * b ∣ ≤ A * B
+times a b A B p q =
+    let u : 𝟘 ≤ A - ∣ a ∣ = by_real p (reify reals) tt in let v : 𝟘 ≤ B - ∣ b ∣ = by_real q (reify reals) tt in
+    let B0 : 𝟘 ≤ B = by_real （ q ， abs_nonneg b ） (reify reals) tt in
+    by_real （ abs-mul a b ， u ✕ B0 ， abs_nonneg a ✕ v ） (reify reals) tt

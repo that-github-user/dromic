@@ -14,7 +14,7 @@
     - **Earth-scale near-polar sweep (`168 / 168` pass, `0` anomalies):** geodesics from $30^\circ\mathrm{N}$ ($s_g \approx 6{,}597\text{--}6{,}687\ \mathrm{km}$) and all four rhumb families ($s_r$ up to $14{,}713\ \mathrm{km}$) that intersect down to `110–135 µm` from the North Pole stay within **`4.80 nanometers`** orthogonal curve gap and **`0.83 nanometers`** surface position error, and exact-meridian segments within `1.79 nanometers`, across WGS84, Oblate $+0.01$, and Prolate $-0.01$.
     - **Constant cost on tightly wound spirals:** the closest crossing takes **`0.3–0.5 µs`** (Rust, one core) for one wrap and for `8.46 million` wraps ($k^* = -8{,}463{,}548$, $3.133 \times 10^{11}\ \mathrm{km}$) alike. All `14 / 14` spirals across 4 geometries are globally optimal with $\le 1.04\ \mathrm{nanometers}$ perpendicular error, and complete enumerations of up to `2,412,717` crossings confirm the result.
     - **Verified batch throughput on one core:** **`35.00 million`** global segments per second (`0.545%` hits), **`4.83 million`** overlapping segments per second (`50.25%` hits), and **`3.01 million`** unbounded lines per second (`100%` hits), with `0-ULP` identical results in single-threaded and multi-threaded runs.
-    - **One evaluation per crossing (after the manuscript):** on ellipsoids like the Earth the compiled solver finds the crossing in single precision and evaluates both curves once in double precision. In batches it is `4.6` to `6` times as fast as the proved manuscript solver described here, with slightly smaller errors ([Section 2](#one-evaluation-per-crossing)).
+    - **One evaluation per crossing (after the manuscript):** on ellipsoids like the Earth the compiled solver finds the closest or the next crossing in single precision and evaluates both curves once in double precision. In batches it is `2` to `10` times as fast as the proved manuscript solver described here, `4.5` times for random lines, with slightly smaller errors ([Section 2](#one-evaluation-per-crossing)).
 
 ---
 
@@ -107,7 +107,7 @@ All analytical angles ($\phi, \beta, \chi, \mu, \lambda, \Lambda, \alpha_g, \alp
 | $Y, S$ | Separating function ($G$ or $\xi$) and number of samples per window ($16$) |
 | $s_g, s_r, J$ | Signed geodesic arc length, signed loxodrome arc length, and proximity objective $\lvert s_g \rvert + \lvert s_r \rvert$ |
 | $\epsilon, \delta$ | Bearing clearance $\lvert\tfrac{\pi}{2} - \lvert\alpha_r\rvert\rvert = \arcsin\lvert\cos\alpha_r\rvert$ from due East/West; normal tangency clearance $\delta > 0$ (Prop. 3) or polar clearance $\delta = \tfrac{\pi}{2} - \phi_{\max}$ (Exp. 3) |
-| $\tau_{\mathrm{snap}}, \tau_{\mathrm{seg}}, \tau_{\mathrm{next}}, \tau_{\mathrm{dedup}}$ | Backward-error tangency snap ($20\ \mathrm{nanometers}$), segment/window ($10^{-6}\ \mathrm{m}$), forward `next` ($10^{-9}\ \mathrm{m}$), and deduplication ($10^{-5}\ \mathrm{m}$) tolerances |
+| $\tau_{\mathrm{snap}}, \tau_{\mathrm{seg}}, \tau_{\mathrm{next}}, \tau_{\mathrm{dedup}}$ | Backward-error tangency snap ($20\ \mathrm{nanometers}$), segment/window ($10^{-6}\ \mathrm{m}$), forward `next` ($3 \cdot 10^{-8}\ \mathrm{m}$), and deduplication ($10^{-5}\ \mathrm{m}$) tolerances |
 
 Orienting $\sigma = 0$ at the northward equatorial crossing puts $\alpha_0 \in [-\tfrac{\pi}{2}, \tfrac{\pi}{2}]$ ($\cos\alpha_0 \ge 0$), covering both eastward ($\sin\alpha_0 > 0$) and westward ($\sin\alpha_0 < 0$) geodesics uniformly. On $\mathcal{E}(a, f)$ ($f < 1$ for all geometric theorems; $\lvert f \rvert \le 0.01$ in the order-6 solver), the parallel circle radius satisfies across oblate, spherical, and prolate bodies:
 
@@ -272,43 +272,54 @@ The first-integer rule and Theorem 9 need the same operations for every pair of 
 
 ### One Evaluation per Crossing
 
-*This section describes a single-precision front end added on top of the proved solver of the manuscript. All numbers in Section 3 belong to the proved solver of the manuscript, which now treats the pairs that fail the checks below.*
+*This section describes a single-precision front end added on top of the proved solver of the manuscript. All numbers in Section 3 belong to the proved solver of the manuscript, which now treats the pairs that fail the checks below. A follow-up manuscript, "Crossings of a Geodesic and a Loxodrome from One Evaluation in Double Precision" ([**DOI `10.5281/zenodo.25778655`**](https://doi.org/10.5281/zenodo.25778655) · [**Download PDF**](https://that-github-user.github.io/dromic/paper/one_evaluation.pdf) · [`paper/one_evaluation.tex`](https://github.com/that-github-user/dromic/blob/main/paper/one_evaluation.tex)), contains the theorems, their proofs, and the experiments.*
 
 On ellipsoids like the Earth, WGS84 included, the search needs only a few correct digits, and one evaluation of both curves supplies all others:
 
-- **Search in single precision.** The pieces of Theorem 6, their first integers, and the place of the crossing are computed in `binary32`, where a vector register holds twice as many pairs. One revolution of the geodesic has at most eight pieces, and half a revolution to each side of the start is sufficient. Theorem 12 of the [derivation](derivation.md) (Section 6.3.11) names the only two exceptions, and the solver recognizes both.
+- **Two candidates.** Among all crossings that the geodesic reaches within half a revolution, only two can be the closest: the first one that the loxodrome reaches in each of its two directions. Their latitudes are next to the latitude of its start, one above and one below. This follows from the triangle inequality, because the geodesic is a shortest path up to half a revolution (Theorem 14 of the [derivation](derivation.md), Section 6.3.11).
+- **Search in single precision.** The pieces of Theorem 6, their first integers, and the place of the crossing are computed in `binary32`, where a vector register holds twice as many pairs. One revolution of the geodesic has at most eight pieces, and half a revolution to each side of the start is sufficient. Theorem 22 names the only two exceptions, and the solver recognizes both. The next crossing lies on one of three pieces (Theorem 13).
 - **One evaluation in double precision.** Let $E$ be the distance of the geodesic from the loxodrome on the Mercator map, and let $c_j$ be the Taylor coefficients of $1/E$ at the place $\sigma_0$ from single precision. The crossing is $\sigma_0 + c_2/c_3$ with an error of at most $\delta^4/\rho^3$ (Theorem 11), where $\delta \approx 10^{-6}$ rad is the size of the step and $\rho \approx 0.1$. This error is about $10^{-5}$ nanometers. The latitude, the longitude, and both lengths come from the same evaluation.
-- **Checks.** A result counts only if the place from single precision certainly belongs to the chosen crossing, if the step is small, if no other crossing comes within the rounding errors of single precision, and if neither exception of Theorem 12 is near. About 0.5 % of random pairs fail a check, and the solver described above takes over. The margins for the rounding errors of single precision are measured, not proved.
-- **Segments of the same kind.** In batches of pairs of geodesic segments, or of two rhumb segments, single precision excludes most pairs that do not cross. For geodesics it uses that the image of a geodesic on the unit sphere stays close to a great circle (65 m for 1,000 km, with proof in Section 6.2 of the derivation). The results do not change.
+- **Checks.** A result counts only if the place from single precision certainly belongs to the chosen crossing (Theorem 17), if the step is small enough for a proved error below 0.02 nanometers (Theorem 21), if no other crossing comes within the rounding errors of single precision, and if neither exception of Theorem 22 is near. Theorem 16 says how much closer a crossing can be that these errors hide, and Theorem 18 shows that no closer crossing is missed (Theorem 23 for the next one). About 0.7 % of random pairs fail a check, and the solver described above takes over.
+- **Proved rounding errors.** A program that computes with intervals covers all lines and proves the bounds of the rounding errors in single precision that these checks use ([`paper/margin_bound.py`](https://github.com/that-github-user/dromic/blob/main/paper/margin_bound.py)). The same holds for the test that excludes pairs of segments.
+- **Loxodromes close to a parallel.** They wind around the Earth up to billions of times, and single precision cannot count the turns. Within `0.115` degrees of a parallel the solver therefore measures everything from the vertex of the geodesic, where the equation of the crossing has small terms and a closed inverse on the sphere (Theorem 15). Four candidates are left, or a single one if the loxodrome starts north of the geodesic, and Theorem 19 shows when one of them is the closest crossing. The time does not depend on the number of turns. Parallels themselves are treated in the same way, also for the next crossing.
+- **Segments.** In batches of pairs of segments single precision excludes most pairs that do not cross. It uses that the image of a geodesic on the unit sphere stays close to a great circle (66 m for 1,000 km, with proof in Section 6.2 of the derivation), and a similar bound for a loxodrome. For the other pairs of a geodesic and a loxodrome, one evaluation decides (Theorem 20). For segments of the same kind the results do not change.
 
 The results have the same bits for all instruction sets, for single calls and batches, and for any number of threads.
 
 | Time per pair | AVX-512: `v0.9.0` | before | now | AVX2: `v0.9.0` | before | now |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Closest crossing**, random lines | `10,707` | `345` | **`73`** | `10,459` | `472` | **`101`** |
-| … geodesic near a pole | `44,727` | `542` | **`292`** | `44,587` | `768` | **`403`** |
-| … tightly wound loxodrome | `102,617` | `748` | **`569`** | `102,972` | `1,011` | **`757`** |
-| … random lines, one single pair | `10,885` | `1,536` | **`596`** | `9,865` | `1,576` | **`577`** |
-| **Local segments** | `2,180` | `184` | **`31`** | `2,147` | `236` | **`42`** |
-| **Distant segments** | `1,702` | `41` | **`7.1`** | `1,639` | `46` | **`9.8`** |
-| Local segments, two geodesics | `4,091` | `76` | **`29`** | `4,172` | `126` | **`43`** |
-| Distant segments, two geodesics | `4,125` | `74` | **`5.6`** | `4,227` | `124` | **`8.2`** |
-| Local segments, two rhumb lines | `2,800` | `41` | **`20`** | `2,795` | `58` | **`28`** |
-| Distant segments, two rhumb lines | `2,559` | `21` | **`4.4`** | `2,617` | `21` | **`6.3`** |
+| **Closest crossing**, random lines | `10,513` | `325` | **`73`** | `11,025` | `513` | **`116`** |
+| … geodesic near a pole | `45,802` | `475` | **`238`** | `44,842` | `769` | **`354`** |
+| … tightly wound loxodrome | `107,158` | `744` | **`237`** | `103,322` | `934` | **`328`** |
+| … loxodrome within 0.003 degrees of a parallel | `124,606` | `755` | **`94`** | `139,111` | `936` | **`157`** |
+| … parallel | `4,906` | `783` | **`101`** | `5,232` | `901` | **`145`** |
+| … random lines, one single pair | `10,572` | `1,681` | **`755`** | `10,969` | `1,602` | **`760`** |
+| **Next crossing**, random lines | `4,963` | `223` | **`53`** | `4,796` | `288` | **`80`** |
+| … parallel | `2,997` | `541` | **`54`** | `2,997` | `630` | **`71`** |
+| … random lines, one single pair | `5,022` | `1,081` | **`668`** | `5,286` | `1,035` | **`669`** |
+| **Local segments** | `2,320` | `194` | **`30`** | `2,286` | `231` | **`39`** |
+| **Distant segments** | `1,714` | `43` | **`8.1`** | `1,801` | `42` | **`10`** |
+| Local segments, two geodesics | `4,114` | `78` | **`32`** | `4,232` | `118` | **`44`** |
+| Distant segments, two geodesics | `4,444` | `82` | **`6.0`** | `4,151` | `122` | **`8.5`** |
+| Local segments, two rhumb lines | `1,344` | `22` | **`11`** | `1,394` | `30` | **`15`** |
+| Distant segments, two rhumb lines | `1,372` | `11` | **`3.1`** | `1,403` | `12` | **`3.8`** |
 
-*(Nanoseconds per pair for batches of `65,536` pairs on one core of an Intel Xeon at 2.10 GHz, best of several runs. "Before" is the proved solver of the manuscript with all its improvements. The geodesics near a pole start within 1 degree of a meridian, and the tightly wound loxodromes keep within 1 degree of a parallel, half of them within 0.003 degrees. Local segments have a length of up to about 1,000 km, and 23 % of these pairs cross. Distant segments lie anywhere on the Earth and span up to 35 degrees.)*
+*(Nanoseconds per pair for batches of `65,536` pairs on one core of an Intel Xeon at 2.10 GHz, best of several runs ([`paper/one_evaluation.py`](https://github.com/that-github-user/dromic/blob/main/paper/one_evaluation.py)). "Before" is the proved solver of the manuscript with all its improvements. The geodesics near a pole start within 1 degree of a meridian, and the tightly wound loxodromes keep within 1 degree of a parallel, half of them within 0.003 degrees. The next crossings are counted from places between -10,000 and 30,000 km along the geodesic. Local segments have a length of up to about 1,400 km, and 23 % of these pairs cross. The rows for one single pair contain the call from Python. Distant segments lie anywhere on the Earth and span up to 35 degrees.)*
 
-Errors on WGS84 in nanometers, against a solution in quadruple precision from the same inputs (median / 99 %):
+Errors on WGS84 in nanometers, against a solution in quadruple precision from the same inputs (median / 99 %). The follow-up manuscript uses other random pairs, so its values differ slightly:
 
 | | Position, before | now | $s_g$, before | now | $s_r$, before | now |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Closest crossing, random lines | `0.60` / `3.6` | `0.50` / `2.7` | `0.71` / `4.2` | `0.45` / `2.8` | `0.57` / `6.7` | `0.38` / `4.1` |
-| … geodesic near a pole | `0.44` / `1.5` | `0.40` / `1.4` | `0.57` / `2.9` | `0.43` / `2.4` | `0.37` / `3.1` | `0.29` / `2.4` |
+| … geodesic near a pole | `45,802` | `475` | **`238`** | `44,842` | `769` | **`354`** |
 | … loxodrome starts within a degree of a pole | `1.1` / `15` | `0.81` / `10` | `1.3` / `15` | `0.84` / `10` | `1.4` / `70` | `0.85` / `42` |
+| … loxodrome is a parallel | | | `1.0` / `5.7` | `0.39` / `2.2` | `0.99` / `7.3` | `0.36` / `2.4` |
+| Next crossing, random lines | `0.63` / `3.8` | `0.51` / `2.7` | `1.3` / `7.4` | `0.89` / `4.2` | `0.72` / `32` | `0.47` / `20` |
+| … loxodrome is a parallel | | | `2.0` / `11` | `0.80` / `4.1` | `1.1` / `7.1` | `0.51` / `3.3` |
 | Local segments | `0.49` / `2.2` | `0.42` / `2.0` | `0.17` / `2.2` | `0.14` / `1.8` | `0.19` / `2.1` | `0.15` / `1.8` |
 | Segments of several thousand km | `0.50` / `1.6` | `0.53` / `1.8` | `0.27` / `1.2` | `0.26` / `1.1` | `0.32` / `1.4` | `0.32` / `1.5` |
 
-Lines close to a parallel or to a pole gain less. If the loxodrome lies within about 0.003 degrees of a parallel, or if the geodesic passes a pole within a few meters, single precision cannot tell the sheets apart, and the solver above computes the crossing.
+Some lines gain less or nothing, because the solver above computes their crossings: geodesics that follow a meridian or the equator or pass a pole within a few meters, loxodromes that nearly touch the geodesic, and next crossings of loxodromes within about 0.005 degrees of a parallel. The solver above also computes 12 % of the closest crossings for bearings between 0.115 and 1 degree from a parallel.
 
 ### Derivatives of a Crossing
 
@@ -472,7 +483,7 @@ All five mathematical query modes are exposed identically across core pure-Pytho
 | **Unbounded closest ($\min J$)** | `geodesic_rhumb_intersect`<br>`geodesic_rhumb_intersect_scalar` | `geodesic_rhumb_intersect_scalar` | `geodesic_rhumb_intersect[_ellipsoid]_{scalar,batch}` | Minimizes $\lvert s_g\rvert + \lvert s_r\rvert$; collinear $\to$ `NaN` |
 | **Segment closest crossing** | `geodesic_rhumb_segment_intersect`<br>`geodesic_rhumb_segment_intersect_scalar` | `geodesic_rhumb_segment_intersect_scalar` | `geodesic_rhumb_segment_intersect[_ellipsoid]_{scalar,batch}` | $\tau_{\mathrm{seg}} = 10^{-6}\ \mathrm{m}$; $\tau_{\mathrm{snap}} = 20\ \mathrm{nanometers}$ |
 | **Segment all crossings ($0\text{--}3$)** | `geodesic_rhumb_segment_intersections` | `geodesic_rhumb_segment_intersections_scalar` | `geodesic_rhumb_segment_intersections[_ellipsoid]_scalar` | Sorted by ascending $s_g$; collinear $\to$ empty |
-| **Forward next ($s_g \ge s_{\min}$)** | `geodesic_rhumb_intersect_next`<br>`geodesic_rhumb_intersect_next_scalar` | `geodesic_rhumb_intersect_next_scalar` | `geodesic_rhumb_intersect_next[_ellipsoid]_{scalar,batch}` | $\tau_{\mathrm{next}} = 10^{-9}\ \mathrm{m}$; same time for all bearings |
+| **Forward next ($s_g \ge s_{\min}$)** | `geodesic_rhumb_intersect_next`<br>`geodesic_rhumb_intersect_next_scalar` | `geodesic_rhumb_intersect_next_scalar` | `geodesic_rhumb_intersect_next[_ellipsoid]_{scalar,batch}` | $\tau_{\mathrm{next}} = 3 \cdot 10^{-8}\ \mathrm{m}$; same time for all bearings |
 | **Bounded enumeration** | `geodesic_rhumb_intersections_within` | `geodesic_rhumb_intersections_within_scalar` | `geodesic_rhumb_intersections_within[_ellipsoid]_{into,scalar}` | $[s_{g,\min}, s_{g,\max}]$, optional $s_{r,\max}$, `max_hits = 1,024`; $20\ \mu\mathrm{m}$ verified polar cutoff |
 
 ---
@@ -489,6 +500,8 @@ python paper/run_experiments.py --rounds 4  # regenerates paper/results.json
 bash paper/formal/check.sh RATTLE   # machine check of the proofs, see paper/formal/README.md
 python paper/inverse_bound.py       # proof of the bound for the geodesic between two points
 python paper/rounding_bound.py      # proof of the bound with all rounding errors, needs a Rust compiler
+python paper/margin_bound.py        # proof of the margins of single precision for crossings, needs a Rust compiler
+python paper/theorem_tests.py       # numerical tests of the theorems behind the decisions, takes a few minutes
 python paper/sample_error.py        # error of the quotient in 40-digit arithmetic
 python paper/merged_error.py        # error of the single step in 50-digit arithmetic
 python paper/newton_steps.py        # the single step against Newton's method, needs a Rust compiler
@@ -499,6 +512,7 @@ python paper/inverse_accuracy.py    # true errors of the geodesic between two po
 python paper/crossing_slopes_accuracy.py  # true errors of the derivatives (Experiment 6)
 python paper/gradient_times.py      # times of the derivatives, needs PyTorch
 python paper/geographiclib_comparison.py  # needs GeographicLib and compilers for C++ and Rust, see the script
+python paper/one_evaluation.py      # one evaluation per crossing against the solver of the manuscript, needs a Rust compiler
 python paper/generate_tables.py     # tables and measured numbers of the manuscript
 python paper/generate_figures.py    # regenerates PDFs and synchronized SVGs in docs/assets/
 python paper/generate_docs.py       # measured numbers of the README and of these pages
@@ -533,6 +547,17 @@ To cite the manuscripts or software:
   publisher    = {Zenodo},
   doi          = {10.5281/zenodo.25741087},
   url          = {https://doi.org/10.5281/zenodo.25741087}
+}
+
+@misc{dromic2026oneeval,
+  author       = {that-github-user},
+  title        = {Crossings of a Geodesic and a Loxodrome from One Evaluation in Double Precision},
+  month        = dec,
+  year         = {2026},
+  publisher    = {Zenodo},
+  doi          = {10.5281/zenodo.25778655},
+  url          = {https://doi.org/10.5281/zenodo.25778655},
+  note         = {Reference implementation in dromic v1.1.0 (MIT License)}
 }
 ```
 

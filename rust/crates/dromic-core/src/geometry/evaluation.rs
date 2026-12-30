@@ -14,9 +14,13 @@
 //! `|c_2 / c_3 - d| <= d^4 / rho^3`.
 //!
 //! An `x_0` from single precision is about `1e-6` away from the crossing. With `rho = 0.1` the error is
-//! then `1e-21` in the arc, or `1e-5` nanometers on the Earth. Nothing that happened before the evaluation
-//! can therefore reach the digits of the result. The latitude, the longitude and both lengths follow from
-//! the same evaluation by Taylor's formula.
+//! then `1e-21` in the arc, or `1e-5` nanometers on the Earth. The error of the guess therefore does not
+//! reach the digits of the result. The latitude, the longitude and both lengths follow from the same
+//! evaluation by Taylor's formula. The radius `rho` does not have to be known. Four conditions on the
+//! Taylor coefficients of `E` show that there is a crossing, and that the result is closer than
+//! `1.3e-11` m to the loxodrome in exact arithmetic (Theorem 21 in `docs/derivation.md`). Polynomials of
+//! the degree 4 or 5 take the place of the ellipsoidal series, which moves a point of the geodesic by
+//! less than `1e-10` m within half a revolution.
 //!
 //! What remains are rounding errors. All sums therefore come with the digits that their rounding loses,
 //! and the latitudes and longitudes enter as differences from the starts of both lines.
@@ -41,9 +45,14 @@ const FRAC_PI_4_LO: f64 = 3.061_616_997_868_383e-17;
 const TAU_LO: f64 = 2.449_293_598_294_706_4e-16;
 /// Equatorial radii (m) of the ellipsoids for which the margins of rounding errors hold.
 const RADII: [f64; 2] = [6.3e6, 6.5e6];
-/// Largest step to the crossing, divided by the cosine of the latitude, and the largest product of the
-/// step with `E'' / (2 E')`.
+/// Largest step to the crossing, divided by the cosine of the latitude.
 pub(super) const STEP: f64 = 2e-5;
+/// Largest sum of the terms of second and third order of `E` at the end of Newton's step, divided by the
+/// term of first order, and largest product of this sum and the step, divided by the cosine of the
+/// latitude.
+const BENT: [f64; 2] = [0.01, 6e-10];
+/// Smallest sine of the angle between the lines at a crossing that counts.
+const CROSSED: f64 = 1e-9;
 /// Isometric latitudes (rad) closer than this have a mean radius of their parallels that follows from
 /// a series.
 pub(super) const LEVEL: f64 = 1.1e-3;
@@ -476,6 +485,41 @@ impl<S: SimdMixed> Climb<S> {
     }
 }
 
+/// Isometric latitude of the northern vertex of a geodesic from the latitude of the loxodrome's start on
+/// the northern hemisphere. `s_r` and `c_r` are the sine and the cosine of this latitude, and `c_0` and
+/// `s_0` those of the vertex.
+#[inline(always)]
+pub(super) fn climb_to_vertex<S: SimdMixed>(
+    [s_r, c_r]: [S; 2],
+    [c_0, s_0]: [S; 2],
+    earth: &Earth,
+) -> S {
+    let zero = S::splat(0.0);
+    let from = Point {
+        lat: zero,
+        lon: zero,
+        s: s_r,
+        c: c_r,
+        excess: zero,
+    };
+    let to = Place {
+        s: c_0,
+        c: s_0,
+        g: zero,
+        cos_sq: s_0 * s_0,
+        inv_c: S::splat(1.0) / s_0,
+        lat_lo: zero,
+        radius_lo: excess(c_0, s_0),
+        lon_k: zero,
+        lon_r: zero,
+        lon: [zero; 2],
+        twist: zero,
+        stretch: zero,
+    };
+    let [psi, psi_lo] = Climb::between(&from, &to, earth).psi;
+    psi + psi_lo
+}
+
 /// Which of the points of the geodesic that lie on the given parallel the loxodrome has to meet: the
 /// number of its turns is the integer next to `(lon - about - slope psi) / (2 pi)`, where `lon` and `psi`
 /// count from its start.
@@ -492,14 +536,21 @@ pub(super) struct Crossing<S: SimdMixed> {
     /// Signed lengths of the geodesic and of the loxodrome.
     pub(super) s_g: S,
     pub(super) s_r: S,
+    /// Longitude of the given place on the auxiliary sphere from the start, between `-pi` and `pi`, and
+    /// the number of turns that is left out of `E` for this longitude.
+    pub(super) around: S,
+    pub(super) turns: S,
     /// `E` at the given place, and the arc from there to the crossing.
     pub(super) miss: S,
     pub(super) step: S,
-    /// Derivative of `E` with respect to the arc.
+    /// Derivative of `E` with respect to the arc, and half of the second one.
     pub(super) rate: S,
-    /// Size of the sine of the angle between the lines.
+    pub(super) bend: S,
+    /// Cosine of the latitude of the given place, and size of the sine of the angle between the lines.
+    pub(super) cos: S,
     pub(super) sine: S,
-    /// The step is small enough for the error bound.
+    /// There is a crossing, and the step is small enough for the error bound (Theorem 21 in
+    /// `docs/derivation.md`).
     pub(super) good: S::Mask,
 }
 
@@ -512,9 +563,13 @@ impl<S: SimdMixed> Crossing<S> {
             lon: S::select(mask, self.lon, other.lon),
             s_g: S::select(mask, self.s_g, other.s_g),
             s_r: S::select(mask, self.s_r, other.s_r),
+            around: S::select(mask, self.around, other.around),
+            turns: S::select(mask, self.turns, other.turns),
             miss: S::select(mask, self.miss, other.miss),
             step: S::select(mask, self.step, other.step),
             rate: S::select(mask, self.rate, other.rate),
+            bend: S::select(mask, self.bend, other.bend),
+            cos: S::select(mask, self.cos, other.cos),
             sine: S::select(mask, self.sine, other.sine),
             good: S::mask_or(
                 S::mask_and(mask, self.good),
@@ -547,7 +602,9 @@ pub(super) fn evaluate<S: SimdMixed>(
     let rest = lon_lo.fma(radian, lon_r.fmsub(radian, start));
     let start_lo = lon_r.fma(S::splat(DEG2RAD_LO), rest);
     let (near, near_lo) = two_sum(to.lon[0], -start);
-    let turns = sheet.slope.fnmadd(psi, near - to.twist - sheet.about);
+    let turns = sheet
+        .slope
+        .fnmadd(psi + psi_lo, near - to.twist - sheet.about);
     let turns = (turns * S::splat(1.0 / TAU)).round_ties_even();
     let tau = S::splat(TAU);
     let turned = turns * tau;
@@ -594,8 +651,18 @@ pub(super) fn evaluate<S: SimdMixed>(
     let a_2 = e_1.fma(e_1, b_2);
     let a_3 = e_1.fma(a_2, b_2.fma(e_1, b_3));
     let step = d * a_2 / a_3;
-    let small = step.abs().cmp_le(S::splat(limit) * to.c);
-    let straight = (step * e_2).abs().cmp_le(S::splat(STEP) * e_1.abs());
+    // The conditions of Theorem 21 in `docs/derivation.md`. They exclude places without a crossing nearby
+    let size = step.abs();
+    let small = size.cmp_le(S::splat(limit) * to.c);
+    let slope = e_1.abs();
+    let bend = slope.fma(b_2.abs(), b_3.abs());
+    let cube = slope * slope * slope;
+    let straight = S::mask_and(
+        bend.cmp_le(S::splat(BENT[0]) * cube),
+        (bend * size).cmp_le(S::splat(BENT[1]) * (to.c * cube)),
+    );
+    let sine = slope * to.c;
+    let crossed = sine.cmp_ge(S::splat(CROSSED));
     let lon_step = step * step.fma(step.fma(lon_3, lon_2), lon_1);
     let psi_step = step * step.fma(step.fma(psi_3, psi_2), psi_1);
 
@@ -698,11 +765,15 @@ pub(super) fn evaluate<S: SimdMixed>(
         lon: lon_x,
         s_g: s_g + zero,
         s_r: s_r + zero,
+        around: to.lon[0],
+        turns,
         miss,
         step,
         rate: e_1,
-        sine: e_1.abs() * to.c,
-        good: S::mask_and(small, straight),
+        bend: e_2,
+        cos: to.c,
+        sine,
+        good: S::mask_and(small, S::mask_and(straight, crossed)),
     }
 }
 
@@ -841,5 +912,87 @@ mod tests {
             assert!((x[0] - lat).abs() < 1e-13, "{lines:?}, {shift:e}: {x:?}");
         }
         assert!(most < 1e-8, "{most:e} m");
+    }
+
+    /// `E`, its rate, half of its second derivative, the step, and 1 if the step counts, at the start of
+    /// the geodesic.
+    struct Start([f64; 6]);
+
+    impl MixedKernel for Start {
+        type Output = [f64; 5];
+
+        #[inline(always)]
+        fn run<S: SimdMixed>(self) -> [f64; 5] {
+            let earth = &Earth::WGS84;
+            let l = Lines::<S>::new(&self.0.map(S::splat), earth);
+            let (zero, one) = (S::splat(0.0), S::splat(1.0));
+            let sheet = Sheet {
+                slope: l.sin_r / l.cos_r,
+                about: zero,
+            };
+            let x = evaluate(&l, (zero, zero), &sheet, STEP, earth);
+            let good = S::select(x.good, one, zero);
+            [x.miss, x.rate, x.bend, x.step, good].map(|x| {
+                let mut lanes = [0.0; 8];
+                x.store_unaligned(&mut lanes);
+                lanes[0]
+            })
+        }
+    }
+
+    /// Next to lines that almost touch, the quotient can be zero at a place without a crossing.
+    #[test]
+    fn a_small_step_without_a_crossing_does_not_count() {
+        let random = &mut Random(6);
+        for i in 0..if cfg!(miri) { 20 } else { 4000 } {
+            let north = [-1.0, 1.0][i % 2];
+            let lat = north * random.between(10.0, 70.0);
+            let azi = random.between(20.0, 70.0);
+            let bearing = azi + random.between(0.01, 0.5);
+            let lines = [lat, 0.0, azi, lat, 0.0, bearing];
+            let [_, rate, bend, ..] = dispatch_mixed_single(Start(lines));
+            // The loxodrome moves to the east or west until `E` has the given value
+            let moved = |miss: f64| {
+                let lon = -(miss / bearing.to_radians().cos()).to_degrees();
+                let lines = [lat, 0.0, azi, lat, lon, bearing];
+                dispatch_mixed_single(Start(lines))
+            };
+            let [miss, rate, bend, step, good] = moved(rate * rate / bend);
+            assert!(
+                step.abs() < 1e-9 && rate * rate < 2.0 * miss * bend,
+                "{lines:?}"
+            );
+            assert!(
+                good == 0.0,
+                "{lines:?}: {miss:e}, {rate:e}, {bend:e}, {step:e}"
+            );
+            // A crossing in the middle of a small step counts
+            let [miss, rate, _, step, good] = moved(1e-6 * rate * rate / bend);
+            assert!(good == 1.0, "{lines:?}: {miss:e}, {rate:e}, {step:e}");
+            assert!((step * rate + miss).abs() < 1e-5 * miss.abs(), "{lines:?}");
+        }
+    }
+
+    /// The smaller a step, the closer to a contact it may be.
+    #[test]
+    fn small_steps_count_next_to_a_contact() {
+        let random = &mut Random(7);
+        for i in 0..if cfg!(miri) { 20 } else { 4000 } {
+            let north = [-1.0, 1.0][i % 2];
+            let lat = north * random.between(20.0, 60.0);
+            let azi = random.between(30.0, 60.0);
+            let bearing = azi + random.between(2e-5, 5e-5);
+            let start = |lon: f64| dispatch_mixed_single(Start([lat, 0.0, azi, lat, lon, bearing]));
+            let [_, rate, bend, ..] = start(0.0);
+            let moved = |part: f64| {
+                let miss = part * rate * rate / bend;
+                start(-(miss / bearing.to_radians().cos()).to_degrees())
+            };
+            // The quadratic term is this part of the linear one at the end of Newton's step
+            let [.., step, good] = moved(5e-3);
+            assert!(good == 1.0, "{lat}, {azi}, {bearing}: {step:e}");
+            let [.., good] = moved(0.02);
+            assert!(good == 0.0, "{lat}, {azi}, {bearing}: {step:e}");
+        }
     }
 }

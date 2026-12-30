@@ -1,0 +1,493 @@
+-- Theorem 12 of the paper on one evaluation (one_evaluation.tex): loxodromes close to a parallel, seen from a vertex of the geodesic.
+from crossings.Crossing use d_iso, d_lon, iso_across, lon_across, lon_odd
+unfoldable from crossings.Crossing use factor
+from crossings.Curves use cos_sq, cos_sq_pos, iso, lon, residual, speed
+from crossings.Eights use cos_four
+from crossings.Halfrevolution use he, hn, flat, round, speeds, squared
+from crossings.Hidden use up_weak
+from crossings.Lengths use sheet
+from crossings.Signs use rises_through
+from crossings.Sphere use radius, radius_pos, radius_sq, sphere_lon, sphere_turn
+from mathlib.Algebra.Arithmetic.Int use ℤ↑
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero
+from mathlib.Algebra.GroupWithZero.Defs use mul_left_cancel₀, mul_right_cancel₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs-neg, abs_nonneg, abs_of_nonneg, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-le_iff₀, div-pos, div_nonneg, le-div_iff₀, mul-pos, mul_nonneg
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ, 𝟘ℝ, 𝟙ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use le_total, lt-or-ge
+from mathlib.Order.Defs.PartialOrder use le_of_lt, le_rfl, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, obtain, or_elim, refl, subst, suppose_not, sym, ℤ, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.Topology.Defs.Basic use Continuous
+mod Continuous where
+  pub from mathlib.Topology.Continuous.Continuous use iff_ContinuousAt
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add, const-sub, sub, sub-const
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, const, continuous_at, id
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul
+mod Int where
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-zero
+mod Real where
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds.Real use one-sub-sq-div-two-le-cos, sin-le
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cos-one-le, cos-zero, cos_bound, sin, sin-sq-add-cos-sq
+  pub from mathlib.Analysis.Real.Pi.Bounds.Real use pi-lt-d2
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv.Real use HasDerivAt-cos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use cos-add-pi-div-two, cos-le-cos_of_nonneg_of_le-pi, cos-pi-sub, pi-pos, sin-sub-pi-div-two, sin_nonneg_of_nonneg_of_le-pi
+
+-- body
+-- For the wider range of part (d) of Theorem 15 the constant is a little larger.
+dip_wide : (v ω : ℝ) → 𝟘 ≤ v → v ≤ # 572 / # 1000 → 𝟘 ≤ ω → ω ≤ π → v * ω - (𝟙 - Real.cos ω) ≤ # 518 / # 1000 * v ^ₙ 2
+dip_wide v ω v0 v1 ω0 ωπ =
+    let V : 𝟘 ≤ # 572 / # 1000 - v = by_real v1 (reify reals) tt in
+    or_elim (lt-or-ge ω (# 2))
+      (λ small.
+        let c = cos_four ω ω0 in
+        let W : 𝟘 ≤ ω ^ₙ 2 = by_real (square ω) (reify reals) tt in
+        or_elim (lt-or-ge ω (# 64 / # 100))
+          (λ near.
+            -- A square and a rest with a positive factor
+            let r : 𝟘 ≤ # 4096 / # 10000 - ω ^ₙ 2 = by_real （ (let g : 𝟘 ≤ # 64 / # 100 - ω = by_real near (reify reals) tt in g) ✕ ω0 ， near ） (reify reals) tt in
+            by_real （ c ， r ✕ W ， square (# 1036 * v - # 1000 * ω) ， W ） (reify reals) tt)
+          λ far.
+            let s = ω - # 64 / # 100 in
+            let s0 : 𝟘 ≤ s = by_real far (reify reals) tt in
+            let s1 : 𝟘 ≤ # 136 / # 100 - s = by_real small (reify reals) tt in
+            -- The left side grows with v
+            let m : v * ω - # 518 / # 1000 * v ^ₙ 2 ≤ # 572 / # 1000 * ω - # 518 / # 1000 * (# 572 / # 1000) ^ₙ 2 =
+                  by_real （ V ✕ s0 ， V ✕ V ， V ） (reify reals) tt in
+            by_real （ c ， m ， s1 ✕ (s0 ✕ s0) ， s1 ✕ (s0 ✕ (s0 ✕ s0)) ， square s ， s0 ） (reify reals) tt)
+      λ large.
+        let ω' = π - ω in
+        let ω0' : 𝟘 ≤ ω' = by_real ωπ (reify reals) tt in
+        let ω1' : ω' ≤ # 115 / # 100 = by_real （ large ， Real.pi-lt-d2 ） (reify reals) tt in
+        let e : Real.cos ω ≡ - Real.cos ω' = by_real (Real.cos-pi-sub ω) (reify reals) tt in
+        let q = Real.one-sub-sq-div-two-le-cos {x = ω'} in
+        let vω : v * ω ≤ # 572 / # 1000 * ω = by_real (V ✕ ω0) (reify reals) tt in
+        by_real （ e ， q ， vω ， square v ， (let g : 𝟘 ≤ # 115 / # 100 - ω' = by_real ω1' (reify reals) tt in g) ✕ ω0' ， Real.pi-lt-d2 ） (reify reals) tt
+
+-- The largest value of v ω - (1 - cos ω) is about v²/2.
+dip : (v ω : ℝ) → 𝟘 ≤ v → # 2500 * v ≤ # 251 → 𝟘 ≤ ω → ω ≤ π → v * ω - (𝟙 - Real.cos ω) ≤ # 501 / # 1000 * v ^ₙ 2
+dip v ω v0 v1 ω0 ωπ =
+    let V : 𝟘 ≤ # 251 / # 2500 - v = by_real v1 (reify reals) tt in
+    or_elim (lt-or-ge ω 𝟙)
+      (λ small.
+        let a : ∣ ω ∣ ≡ ω = abs_of_nonneg ω0 in
+        let b : ∣ Real.cos ω - (𝟙 - ω ^ₙ 2 / # 2) ∣ ≤ ∣ ω ∣ ^ₙ 4 * (# 5 / # 96) = Real.cos_bound (by_real （ a ， small ） (reify reals) tt) in
+        let c : Real.cos ω ≤ 𝟙 - ω ^ₙ 2 / # 2 + ω ^ₙ 4 * (# 5 / # 96) = by_real （ b ， ap (λ (x : ℝ). x ^ₙ 4 * (# 5 / # 96)) a ） (reify reals) tt in
+        let W : 𝟘 ≤ ω ^ₙ 2 = by_real (square ω) (reify reals) tt in
+        let W₁ : 𝟘 ≤ 𝟙 - ω = by_real small (reify reals) tt in
+        or_elim (lt-or-ge (ω ^ₙ 2) (# 19 / # 1000))
+          (λ near.
+            -- A square and a rest with a positive factor
+            let r : 𝟘 ≤ # 19 / # 1000 - ω ^ₙ 2 = by_real near (reify reals) tt in
+            by_real （ c ， r ✕ W ， square (# 501 * v - # 500 * ω) ， W ） (reify reals) tt)
+          λ far.
+            let l : # 137 / # 1000 ≤ ω = suppose_not λ n. let g : 𝟘 < # 137 / # 1000 - ω = by_real n (reify reals) tt in by_real （ far ， g ✕ ω0 ， g ） (reify reals) tt in
+            let l' : 𝟘 ≤ ω - # 137 / # 1000 = by_real l (reify reals) tt in
+            -- The left side grows with v
+            let m : v * ω - # 501 / # 1000 * v ^ₙ 2 ≤ # 251 / # 2500 * ω - # 501 / # 1000 * (# 251 / # 2500) ^ₙ 2 =
+                  by_real （ V ✕ l' ， V ✕ V ， V ） (reify reals) tt in
+            or_elim (lt-or-ge ω (𝟙 / # 2))
+              (λ below.
+                let b' : 𝟘 ≤ 𝟙 / # 4 - ω ^ₙ 2 = let g : 𝟘 ≤ 𝟙 / # 2 - ω = by_real below (reify reals) tt in by_real （ g ✕ ω0 ， g ） (reify reals) tt in
+                by_real （ c ， m ， b' ✕ W ， l' ✕ l' ， l ） (reify reals) tt)
+              λ above.
+                let b' : 𝟘 ≤ 𝟙 - ω ^ₙ 2 = by_real （ W₁ ✕ ω0 ， W₁ ） (reify reals) tt in
+                let a' : 𝟘 ≤ ω - 𝟙 / # 2 = by_real above (reify reals) tt in
+                by_real （ c ， m ， b' ✕ W ， a' ✕ a' ， a' ） (reify reals) tt)
+      λ large.
+        let c : Real.cos ω ≤ # 5 / # 9 = by_real （ Real.cos-le-cos_of_nonneg_of_le-pi (by_real tt (reify reals) tt) ωπ large ， Real.cos-one-le ） (reify reals) tt in
+        let p : π < # 315 / # 100 = by_real Real.pi-lt-d2 (reify reals) tt in
+        by_real （ c ， p ， V ✕ ω0 ， ωπ ， square v ） (reify reals) tt
+
+mod _ {f α₀ : ℝ} (f0 : 𝟘 ≤ f) (f1 : f < 𝟙) (s0 : 𝟘 < Real.sin α₀) (c0 : 𝟘 < Real.cos α₀) where
+  e : squared f < 𝟙
+  e = he f0 f1 s0 c0
+
+  z : 𝟘ℝ < 𝟙
+  z = by_real tt (reify reals) tt
+
+  -- The northern vertex V has the arc π/2 from the node. The isometric latitude below V and the longitude from V, at the arc x from V:
+  fall : ℝ → ℝ
+  fall x = iso (squared f) α₀ (π / # 2) - iso (squared f) α₀ (x + π / # 2)
+
+  over : ℝ → ℝ
+  over x = lon (squared f) α₀ (x + π / # 2) - lon (squared f) α₀ (π / # 2)
+
+  half : lon 𝟘 α₀ π ≡ π
+  half =
+      let a : lon 𝟘 α₀ (# 2 * π) ≡ lon 𝟘 α₀ (π - - π) = ap (lon 𝟘 α₀) (by_real tt (reify reals) tt) in
+      by_real （ a ， lon_across z s0 c0 (- π) ， lon_odd z s0 c0 π ， sphere_turn s0 c0 ） (reify reals) tt
+
+  quarter : lon 𝟘 α₀ (π / # 2) ≡ π / # 2
+  quarter =
+      let a : lon 𝟘 α₀ (π / # 2) ≡ lon 𝟘 α₀ (π - π / # 2) = ap (lon 𝟘 α₀) (by_real tt (reify reals) tt) in
+      by_real （ a ， lon_across z s0 c0 (π / # 2) ， half ） (reify reals) tt
+
+  -- The longitude from V on the sphere
+  ω : ℝ → ℝ
+  ω x = lon 𝟘 α₀ (x + π / # 2) - π / # 2
+
+  ω_zero : ω 𝟘 ≡ 𝟘
+  unfolding ω
+  ω_zero = by_real （ quarter ， ap (lon 𝟘 α₀) {x = 𝟘 + π / # 2} {y = π / # 2} (by_real tt (reify reals) tt) ） (reify reals) tt
+
+  ω_pi : ω π ≡ π
+  unfolding ω
+  ω_pi =
+      let a : lon 𝟘 α₀ (π + π / # 2) ≡ lon 𝟘 α₀ (π - - (π / # 2)) = ap (lon 𝟘 α₀) (by_real tt (reify reals) tt) in
+      by_real （ a ， lon_across z s0 c0 (- (π / # 2)) ， lon_odd z s0 c0 (π / # 2) ， half ， quarter ） (reify reals) tt
+
+  -- 1/cos² β and the relation of ω to x: cos β sin ω = sin x
+  P : ℝ → ℝ
+  P x = 𝟙 / cos_sq α₀ (x + π / # 2)
+
+  P0 : (x : ℝ) → 𝟘 < P x
+  unfolding P
+  P0 x = div-pos z (cos_sq_pos e (hn f0 f1 s0 c0) (x + π / # 2))
+
+  moved : (x : ℝ) → HasDerivAt (λ t. t + π / # 2) 𝟙 x
+  moved x = HasDerivAt.congr_deriv (HasDerivAt.add (HasDerivAt.id x) (HasDerivAt.const x (π / # 2))) (by_real tt (reify reals) tt)
+
+  dω : (x : ℝ) → HasDerivAt ω (P x * Real.sin α₀) x
+  unfolding ω P factor
+  dω x =
+      let σ = x + π / # 2 in
+      HasDerivAt.congr_deriv (HasDerivAt.sub-const (π / # 2) (HasDerivAt.comp x {h₂ = lon 𝟘 α₀} (d_lon z s0 c0 σ) (moved x)))
+        (ap (λ (w : ℝ). w / cos_sq α₀ σ * Real.sin α₀ * 𝟙) (round f0 f1 s0 c0 σ) ∙ by_real tt (reify reals) tt)
+
+  sine : (x : ℝ) → radius α₀ (x + π / # 2) * Real.sin (ω x) ≡ Real.sin x
+  unfolding ω
+  sine x =
+      let σ = x + π / # 2 in
+      by_real （ (sphere_lon s0 c0 σ).0 ， ap (λ (y : ℝ). radius α₀ σ * y) (Real.sin-sub-pi-div-two (lon 𝟘 α₀ σ)) ， Real.cos-add-pi-div-two x ） (reify reals) tt
+
+  radius_low : (σ : ℝ) → Real.sin α₀ ≤ radius α₀ σ
+  radius_low σ =
+      let r0 = radius_pos s0 c0 σ in
+      let a : (Real.cos α₀ * Real.sin σ) ^ₙ 2 ≤ Real.cos α₀ ^ₙ 2 =
+            let u : 𝟘 ≤ Real.cos α₀ ^ₙ 2 = by_real (square (Real.cos α₀)) (reify reals) tt in
+            let v : 𝟘 ≤ 𝟙 - Real.sin σ ^ₙ 2 = by_real （ Real.sin-sq-add-cos-sq σ ， square (Real.cos σ) ） (reify reals) tt in
+            by_real (u ✕ v) (reify reals) tt in
+      suppose_not λ n.
+        let g : 𝟘 < Real.sin α₀ - radius α₀ σ = by_real n (reify reals) tt in
+        by_real （ radius_sq s0 c0 σ ， a ， Real.sin-sq-add-cos-sq α₀ ， g ✕ r0 ， g ✕ s0 ） (reify reals) tt
+
+  ω_up : (x y : ℝ) → x ≤ y → ω x ≤ ω y
+  ω_up x y h = up_weak ω _ x y h dω λ t _ _. le_of_lt (mul-pos (P0 t) s0)
+
+  ω_range : (x : ℝ) → 𝟘 ≤ x → x ≤ π → 𝟘 ≤ ω x × ω x ≤ π
+  ω_range x a b = (by_real （ ω_up 𝟘 x a ， ω_zero ） (reify reals) tt, by_real （ ω_up x π b ， ω_pi ） (reify reals) tt)
+
+  sine_low : (x : ℝ) → 𝟘 ≤ x → x ≤ π → 𝟘 ≤ Real.sin (ω x) × Real.sin α₀ * Real.sin (ω x) ≤ Real.sin x
+  sine_low x a b =
+      let r' = ω_range x a b in
+      let p : 𝟘 ≤ Real.sin (ω x) = Real.sin_nonneg_of_nonneg_of_le-pi r'.0 r'.1 in
+      let q : 𝟘 ≤ radius α₀ (x + π / # 2) - Real.sin α₀ = by_real (radius_low (x + π / # 2)) (reify reals) tt in
+      (p, by_real （ sine x ， q ✕ p ） (reify reals) tt)
+
+  -- The rates of both functions on the ellipsoid, with the factor w
+  W : ℝ → ℝ
+  W x = speed (squared f) α₀ (x + π / # 2)
+
+  W_range : (x : ℝ) → 𝟙 - f ≤ W x × W x ≤ 𝟙
+  unfolding W
+  W_range x = speeds f0 f1 s0 c0 (x + π / # 2)
+
+  dfall : (x : ℝ) → HasDerivAt fall (W x * P x * (Real.cos α₀ * Real.sin x)) x
+  unfolding fall W P factor
+  dfall x =
+      let σ = x + π / # 2 in
+      HasDerivAt.congr_deriv (HasDerivAt.const-sub (iso (squared f) α₀ (π / # 2)) (HasDerivAt.comp x {h₂ = iso (squared f) α₀} (d_iso e s0 c0 σ) (moved x)))
+        (let C' : cos_sq α₀ σ ≢ 𝟘 = ne_of_gt (cos_sq_pos e (hn f0 f1 s0 c0) σ) in
+          ap (λ (y : ℝ). - (speed (squared f) α₀ σ / cos_sq α₀ σ * (Real.cos α₀ * y) * 𝟙)) (Real.cos-add-pi-div-two x) ∙ field_simp (in_field ℝ ⨾ C') (reify terms) found tt)
+
+  dover : (x : ℝ) → HasDerivAt over (W x * P x * Real.sin α₀) x
+  unfolding over W P factor
+  dover x =
+      let σ = x + π / # 2 in
+      HasDerivAt.congr_deriv (HasDerivAt.sub-const (lon (squared f) α₀ (π / # 2)) (HasDerivAt.comp x {h₂ = lon (squared f) α₀} (d_lon e s0 c0 σ) (moved x))) (by_field (reify terms) tt)
+
+  start : π / # 2 ≡ 𝟘 + π / # 2
+  start = by_real tt (reify reals) tt
+
+  fall_zero : fall 𝟘 ≡ 𝟘
+  unfolding fall
+  fall_zero = by_real (ap (iso (squared f) α₀) start) (reify reals) tt
+
+  over_zero : over 𝟘 ≡ 𝟘
+  unfolding over
+  over_zero = by_real (ap (lon (squared f) α₀) start) (reify reals) tt
+
+  -- On the sphere the left side falls lower.
+  on_sphere : (u x : ℝ) → 𝟘 ≤ u → 𝟘 ≤ x → x ≤ π → u * over x - fall x ≤ u * ω x - (𝟙 - f) * Real.cos α₀ * (𝟙 - Real.cos (ω x))
+  on_sphere u x u0 a b =
+      let c = (𝟙 - f) * Real.cos α₀ in
+      let D : ℝ → ℝ = λ t. u * ω t - c * (𝟙 - Real.cos (ω t)) - (u * over t - fall t) in
+      let D' : ℝ → ℝ = λ t. P t * (u * Real.sin α₀ * (𝟙 - W t) + Real.cos α₀ * (W t * Real.sin t - (𝟙 - f) * (Real.sin α₀ * Real.sin (ω t)))) in
+      let dcos : (t : ℝ) → HasDerivAt (λ s. 𝟙 - Real.cos (ω s)) (- (- Real.sin (ω t) * (P t * Real.sin α₀))) t = λ t. HasDerivAt.const-sub 𝟙 (HasDerivAt.comp t {h₂ = Real.cos} (Real.HasDerivAt-cos (ω t)) (dω t)) in
+      let d : (t : ℝ) → HasDerivAt D (D' t) t = λ t.
+            HasDerivAt.congr_deriv
+              (HasDerivAt.sub (HasDerivAt.sub (HasDerivAt.const-mul u (dω t)) (HasDerivAt.const-mul c (dcos t))) (HasDerivAt.sub (HasDerivAt.const-mul u (dover t)) (dfall t)))
+              (by_ring (reify terms) tt) in
+      let r' = up_weak D D' 𝟘 x a d λ t l m.
+            let q = sine_low t l (by_real （ m ， b ） (reify reals) tt) in
+            let w = W_range t in
+            let w₀ : 𝟘 ≤ W t - (𝟙 - f) = by_real w.0 (reify reals) tt in
+            let w₁ : 𝟘 ≤ 𝟙 - W t = by_real w.1 (reify reals) tt in
+            let g : 𝟘 ≤ 𝟙 - f = by_real f1 (reify reals) tt in
+            let gap : 𝟘 ≤ Real.sin t - Real.sin α₀ * Real.sin (ω t) = by_real q.1 (reify reals) tt in
+            let up : 𝟘 ≤ Real.sin t = by_real （ q.1 ， s0 ✕ q.0 ） (reify reals) tt in
+            let A : 𝟘 ≤ W t * Real.sin t - (𝟙 - f) * (Real.sin α₀ * Real.sin (ω t)) = by_real （ w₀ ✕ up ， g ✕ gap ） (reify reals) tt in
+            mul_nonneg (le_of_lt (P0 t)) (by_real （ mul_nonneg (mul_nonneg u0 (le_of_lt s0)) w₁ ， c0 ✕ A ） (reify reals) tt) in
+      let zero : D 𝟘 ≡ 𝟘 =
+            by_real （ ap (λ (y : ℝ). u * y) ω_zero ， ap (λ (y : ℝ). c * (𝟙 - Real.cos y)) ω_zero ， ap (λ (y : ℝ). c * y) Real.cos-zero ， ap (λ (y : ℝ). u * y) over_zero ， fall_zero ） (reify reals) tt in
+      by_real （ r' ， zero ） (reify reals) tt
+
+  over_low : (x : ℝ) → 𝟘 ≤ x → 𝟘 ≤ over x
+  over_low x a =
+      let r' = up_weak over _ 𝟘 x a dover λ t _ _. mul_nonneg (mul_nonneg (let g : 𝟘 ≤ W t = by_real （ (W_range t).0 ， f1 ） (reify reals) tt in g) (le_of_lt (P0 t))) (le_of_lt s0) in
+      by_real （ r' ， over_zero ） (reify reals) tt
+
+  -- The dip, on one side of the vertex
+  dip_ahead : (u x : ℝ) → # 290 * f ≤ 𝟙 → 𝟘 ≤ u → # 10 * u ≤ Real.cos α₀ → 𝟘 ≤ x → x ≤ π → u * over x - fall x ≤ # 503 / # 1000 * (u ^ₙ 2 / Real.cos α₀)
+  dip_ahead u x f2 u0 u1 a b =
+      let g : 𝟘 < 𝟙 - f = by_real f1 (reify reals) tt in
+      let c = (𝟙 - f) * Real.cos α₀ in
+      let c1 : 𝟘 < c = mul-pos g c0 in
+      let v = u / c in
+      let v0 : 𝟘 ≤ v = div_nonneg u0 (le_of_lt c1) in
+      let vc : v * c ≡ u = field_simp (in_field ℝ ⨾ ne_of_gt c1) (reify terms) found tt in
+      let q = u ^ₙ 2 / Real.cos α₀ in
+      let qc : u * v * (𝟙 - f) ≡ q = field_simp (in_field ℝ ⨾ ne_of_gt g ⨾ ne_of_gt c0) (reify terms) found tt in
+      let low : # 289 / # 290 ≤ 𝟙 - f = by_real f2 (reify reals) tt in
+      let low' : 𝟘 ≤ 𝟙 - f - # 289 / # 290 = by_real low (reify reals) tt in
+      let v1 : # 2500 * v ≤ # 251 = suppose_not λ n.
+            let k : 𝟘 < v - # 251 / # 2500 = by_real n (reify reals) tt in
+            by_real （ vc ， u1 ， k ✕ c1 ， low' ✕ c0 ， c0 ） (reify reals) tt in
+      let uv : 𝟘 ≤ u * v = mul_nonneg u0 v0 in
+      let r' = ω_range x a b in
+      let h = dip v (ω x) v0 v1 r'.0 r'.1 in
+      let h' : 𝟘 ≤ # 501 / # 1000 * v ^ₙ 2 - (v * ω x - (𝟙 - Real.cos (ω x))) = by_real h (reify reals) tt in
+      by_real （ on_sphere u x u0 a b ， h' ✕ c1 ， ap (λ (y : ℝ). y * ω x) vc ， ap (λ (y : ℝ). y * v) vc ， qc ， low' ✕ uv ） (reify reals) tt
+
+  dip_ahead_wide : (u x : ℝ) → # 290 * f ≤ 𝟙 → 𝟘 ≤ u → u ≤ # 57 / # 100 * Real.cos α₀ → 𝟘 ≤ x → x ≤ π → u * over x - fall x ≤ # 52 / # 100 * (u ^ₙ 2 / Real.cos α₀)
+  dip_ahead_wide u x f2 u0 u1 a b =
+      let g : 𝟘 < 𝟙 - f = by_real f1 (reify reals) tt in
+      let c = (𝟙 - f) * Real.cos α₀ in
+      let c1 : 𝟘 < c = mul-pos g c0 in
+      let v = u / c in
+      let v0 : 𝟘 ≤ v = div_nonneg u0 (le_of_lt c1) in
+      let vc : v * c ≡ u = field_simp (in_field ℝ ⨾ ne_of_gt c1) (reify terms) found tt in
+      let q = u ^ₙ 2 / Real.cos α₀ in
+      let qc : u * v * (𝟙 - f) ≡ q = field_simp (in_field ℝ ⨾ ne_of_gt g ⨾ ne_of_gt c0) (reify terms) found tt in
+      let low' : 𝟘 ≤ 𝟙 - f - # 289 / # 290 = by_real f2 (reify reals) tt in
+      let v1 : v ≤ # 572 / # 1000 = suppose_not λ n.
+            let k : 𝟘 < v - # 572 / # 1000 = by_real n (reify reals) tt in
+            by_real （ vc ， u1 ， k ✕ c1 ， low' ✕ c0 ， c0 ） (reify reals) tt in
+      let uv : 𝟘 ≤ u * v = mul_nonneg u0 v0 in
+      let r' = ω_range x a b in
+      let h = dip_wide v (ω x) v0 v1 r'.0 r'.1 in
+      let h' : 𝟘 ≤ # 518 / # 1000 * v ^ₙ 2 - (v * ω x - (𝟙 - Real.cos (ω x))) = by_real h (reify reals) tt in
+      by_real （ on_sphere u x u0 a b ， h' ✕ c1 ， ap (λ (y : ℝ). y * ω x) vc ， ap (λ (y : ℝ). y * v) vc ， qc ， low' ✕ uv ） (reify reals) tt
+
+  -- Both functions seen from the other side of the vertex
+  fall_even : (x : ℝ) → fall (- x) ≡ fall x
+  unfolding fall
+  fall_even x =
+      let a : iso (squared f) α₀ (- x + π / # 2) ≡ iso (squared f) α₀ (π - (x + π / # 2)) = ap (iso (squared f) α₀) (by_real tt (reify reals) tt) in
+      by_real （ a ， iso_across e s0 c0 (x + π / # 2) ） (reify reals) tt
+
+  over_odd : (x : ℝ) → over (- x) ≡ - over x
+  unfolding over
+  over_odd x =
+      let L = lon (squared f) α₀ in
+      let a : L (- x + π / # 2) ≡ L (π - (x + π / # 2)) = ap L (by_real tt (reify reals) tt) in
+      let b : L (π / # 2) ≡ L (π - π / # 2) = ap L (by_real tt (reify reals) tt) in
+      by_real （ a ， lon_across e s0 c0 (x + π / # 2) ， b ， lon_across e s0 c0 (π / # 2) ） (reify reals) tt
+
+  -- The longitude covered in half a revolution is at most half a turn.
+  over_high : (x : ℝ) → 𝟘 ≤ x → x ≤ π → over x ≤ π
+  over_high x a b =
+      let r' = up_weak (λ t. ω t - over t) _ 𝟘 x a (λ t. HasDerivAt.sub (dω t) (dover t)) λ t _ _.
+            let w₁ : 𝟘 ≤ 𝟙 - W t = by_real (W_range t).1 (reify reals) tt in
+            by_real (w₁ ✕ mul-pos (P0 t) s0) (reify reals) tt in
+      by_real （ r' ， ω_zero ， over_zero ， (ω_range x a b).1 ） (reify reals) tt
+
+  over_range : (x : ℝ) → ∣ x ∣ ≤ π → - π ≤ over x × over x ≤ π
+  over_range x h =
+      or_elim (le_total 𝟘 x)
+        (λ a. (by_real （ over_low x a ， Real.pi-pos ） (reify reals) tt, over_high x a (by_real h (reify reals) tt)))
+        λ a.
+          let a' : 𝟘 ≤ - x = by_real a (reify reals) tt in
+          let l = over_low (- x) a' in let k = over_high (- x) a' (by_real h (reify reals) tt) in
+          (by_real （ k ， over_odd x ） (reify reals) tt, by_real （ l ， over_odd x ， Real.pi-pos ） (reify reals) tt)
+
+  -- From the vertex on the geodesic falls on both sides, up to half a revolution.
+  fall_up : (x y : ℝ) → 𝟘 ≤ x → x ≤ y → y ≤ π → fall x ≤ fall y
+  fall_up x y a h b =
+      up_weak fall _ x y h dfall λ t l m.
+        let q : 𝟘 ≤ Real.sin t = Real.sin_nonneg_of_nonneg_of_le-pi (by_real （ a ， l ） (reify reals) tt) (by_real （ m ， b ） (reify reals) tt) in
+        let w : 𝟘 ≤ W t = by_real （ (W_range t).0 ， f1 ） (reify reals) tt in
+        mul_nonneg (mul_nonneg w (le_of_lt (P0 t))) (mul_nonneg (le_of_lt c0) q)
+
+  dip_all : (u x : ℝ) → # 290 * f ≤ 𝟙 → 𝟘 ≤ u → # 10 * u ≤ Real.cos α₀ → ∣ x ∣ ≤ π
+      → - (# 503 / # 1000 * (u ^ₙ 2 / Real.cos α₀)) ≤ fall x + u * over x × - (# 503 / # 1000 * (u ^ₙ 2 / Real.cos α₀)) ≤ fall x - u * over x
+  dip_all u x f2 u0 u1 h =
+      or_elim (le_total 𝟘 x)
+        (λ a.
+          let d = dip_ahead u x f2 u0 u1 a (by_real h (reify reals) tt) in let l = mul_nonneg u0 (over_low x a) in
+          (by_real （ d ， l ） (reify reals) tt, by_real d (reify reals) tt))
+        λ a.
+          let a' : 𝟘 ≤ - x = by_real a (reify reals) tt in
+          let d = dip_ahead u (- x) f2 u0 u1 a' (by_real h (reify reals) tt) in let l = mul_nonneg u0 (over_low (- x) a') in
+          let k = ap (λ (y : ℝ). u * y) (over_odd x) in
+          (by_real （ d ， k ， fall_even x ） (reify reals) tt, by_real （ d ， l ， k ， fall_even x ） (reify reals) tt)
+
+  -- Of two sheets that are a turn or more apart, the one with the smaller value has the higher crossings.
+  higher : (u v x₁ x₂ c₁ c₂ : ℝ) → 𝟘 ≤ u → v ≡ u ∨₁ v ≡ - u → ∣ x₁ ∣ ≤ π → ∣ x₂ ∣ ≤ π → fall x₁ + v * over x₁ ≡ c₁ → fall x₂ + v * over x₂ ≡ c₂ → c₁ + # 2 * π * u ≤ c₂
+      → fall x₁ ≤ fall x₂
+  higher u v x₁ x₂ c₁ c₂ u0 side h₁ h₂ p₁ p₂ apart =
+      let a = over_range x₁ h₁ in let b = over_range x₂ h₂ in
+      let a₀ : 𝟘 ≤ over x₁ + π = by_real a.0 (reify reals) tt in let a₁ : 𝟘 ≤ π - over x₁ = by_real a.1 (reify reals) tt in
+      let b₀ : 𝟘 ≤ over x₂ + π = by_real b.0 (reify reals) tt in let b₁ : 𝟘 ≤ π - over x₂ = by_real b.1 (reify reals) tt in
+      or_elim side
+        (λ k. by_real （ p₁ ， p₂ ， apart ， ap (λ (y : ℝ). y * (over x₂ - over x₁)) k ， mul_nonneg u0 a₀ ， mul_nonneg u0 b₁ ） (reify reals) tt)
+        λ k. by_real （ p₁ ， p₂ ， apart ， ap (λ (y : ℝ). y * (over x₂ - over x₁)) k ， mul_nonneg u0 a₁ ， mul_nonneg u0 b₀ ） (reify reals) tt
+
+  cont_left : (u : ℝ) → Continuous λ (t : ℝ). fall t + u * over t
+  cont_left u = Continuous.iff_ContinuousAt.1 λ t. HasDerivAt.continuous_at (HasDerivAt.add (dfall t) (HasDerivAt.const-mul u (dover t)))
+
+  -- If the value of a sheet is not negative, its highest crossing lies on the side on which u Λ is positive.
+  arriving : (u x c : ℝ) → 𝟘 ≤ u → ∣ x ∣ ≤ π → 𝟘 ≤ c → fall x + u * over x ≡ c
+      → ∃ λ (x' : ℝ). (𝟘 ≤ x' × x' ≤ π) × fall x' + u * over x' ≡ c × fall x' ≤ fall x
+  arriving u x c u0 h c₀ p =
+      or_elim (le_total 𝟘 x)
+        (λ a. ∣ (x, ((a, by_real h (reify reals) tt), p, le_rfl)) ∣₁)
+        λ a.
+          let a' : 𝟘 ≤ - x = by_real a (reify reals) tt in
+          let k = ap (λ (y : ℝ). u * y) (over_odd x) in
+          let l = mul_nonneg u0 (over_low (- x) a') in
+          obtain (rises_through (λ t. fall t + u * over t) 𝟘 (- x) c (cont_left u) a'
+              (by_real （ fall_zero ， ap (λ (y : ℝ). u * y) over_zero ， c₀ ） (reify reals) tt) (by_real （ p ， k ， l ， fall_even x ） (reify reals) tt)) λ t ht.
+            ∣ (t, ((ht.0, by_real （ ht.1 ， h ） (reify reals) tt), ht.2, by_real （ ht.2 ， p ， k ， l ， mul_nonneg u0 (over_low t ht.0) ） (reify reals) tt)) ∣₁
+
+-- The statements. α₀ is the azimuth of the geodesic at the node, and the northern vertex V has the arc π/2 from there. These are the
+-- isometric latitude below V and the longitude from V at the arc x from V, Φ(x) and Λ(x) in the paper:
+unfoldable pub vertex_fall : (e2 α₀ x : ℝ) → ℝ
+vertex_fall e2 α₀ x = iso e2 α₀ (π / # 2) - iso e2 α₀ (x + π / # 2)
+
+unfoldable pub vertex_lon : (e2 α₀ x : ℝ) → ℝ
+vertex_lon e2 α₀ x = lon e2 α₀ (x + π / # 2) - lon e2 α₀ (π / # 2)
+
+-- Theorem 12 (a). The loxodrome starts at (lon₀, iso₀) with the bearing αr, and ε = 1 or -1 is the direction, east or west, in which it
+-- climbs, so that u = ε cot αr is not negative. It meets the geodesic at the arc x from V on the sheet n exactly if F(x) + ε u Λ(x) has the
+-- value on the right side.
+pub flat_equation : {e2 α₀ αr lon₀ iso₀ : ℝ} (ε u : ℝ) → ε * ε ≡ 𝟙 → u * Real.sin αr ≡ ε * Real.cos αr → Real.sin αr ≢ 𝟘 → Real.cos αr ≢ 𝟘 → (x : ℝ) (n : ℤ)
+    → (sheet e2 α₀ αr lon₀ iso₀ (x + π / # 2) ≡ ℤ↑ n
+        → vertex_fall e2 α₀ x + ε * u * vertex_lon e2 α₀ x ≡ iso e2 α₀ (π / # 2) - iso₀ - u * (ε * (lon e2 α₀ (π / # 2) - lon₀) - # 2 * π * (ε * ℤ↑ n)))
+      × (vertex_fall e2 α₀ x + ε * u * vertex_lon e2 α₀ x ≡ iso e2 α₀ (π / # 2) - iso₀ - u * (ε * (lon e2 α₀ (π / # 2) - lon₀) - # 2 * π * (ε * ℤ↑ n))
+        → sheet e2 α₀ αr lon₀ iso₀ (x + π / # 2) ≡ ℤ↑ n)
+unfolding vertex_fall vertex_lon sheet residual
+flat_equation {e2} {α₀} {αr} {lon₀} {iso₀} ε u unit slope S' C' x n =
+    let S = Real.sin αr in let C = Real.cos αr in let σ = x + π / # 2 in
+    let L = lon e2 α₀ σ in let I = iso e2 α₀ σ in let LV = lon e2 α₀ (π / # 2) in let IV = iso e2 α₀ (π / # 2) in
+    let R = C * (L - lon₀ - # 2 * π * ℤ↑ 𝟘) - S * (I - iso₀) in
+    let Q : # 2 * π * C ≢ 𝟘 = mul-ne-zero (ne_of_gt (by_real Real.pi-pos (reify reals) tt)) C' in
+    let N : ℝ = ℤ↑ n in
+    let E = IV - I + ε * u * (L - LV) - (IV - iso₀ - u * (ε * (LV - lon₀) - # 2 * π * (ε * N))) in
+    let link : S * E ≡ R - N * (# 2 * π * C) =
+          by_real （ ap (λ (y : ℝ). ε * y * (L - lon₀ - # 2 * π * N)) slope ， ap (λ (y : ℝ). y * C * (L - lon₀ - # 2 * π * N)) unit ， ap (λ (y : ℝ). C * (# 2 * π * y)) (Int.cast-zero {R = ℝ}) ） (reify reals) tt in
+    let whole : R / (# 2 * π * C) * (# 2 * π * C) ≡ R = field_simp (in_field ℝ ⨾ Q) (reify terms) found tt in
+    (λ h.
+      let r₁ : S * E ≡ S * 𝟘 = by_real （ link ， whole ， ap (λ (y : ℝ). y * (# 2 * π * C)) h ） (reify reals) tt in
+      by_real (mul_left_cancel₀ S' r₁) (reify reals) tt,
+      λ h.
+        let r₂ : E ≡ 𝟘 = by_real h (reify reals) tt in
+        mul_right_cancel₀ Q (by_real （ link ， whole ， ap (λ (y : ℝ). S * y) r₂ ） (reify reals) tt))
+
+-- Theorem 12 (b), second part. If two sheets differ by a turn or more, every crossing within half a revolution of V on the one with the
+-- smaller value c is at least as high as every one on the other. The highest crossing therefore lies on the first sheet that has one.
+pub flat_first_sheet : {f α₀ : ℝ} → 𝟘 ≤ f → f < 𝟙 → 𝟘 < Real.sin α₀ → 𝟘 < Real.cos α₀ → (u v x₁ x₂ c₁ c₂ : ℝ) → 𝟘 ≤ u → v ≡ u ∨₁ v ≡ - u → ∣ x₁ ∣ ≤ π → ∣ x₂ ∣ ≤ π
+    → vertex_fall (squared f) α₀ x₁ + v * vertex_lon (squared f) α₀ x₁ ≡ c₁ → vertex_fall (squared f) α₀ x₂ + v * vertex_lon (squared f) α₀ x₂ ≡ c₂
+    → c₁ + # 2 * π * u ≤ c₂ → vertex_fall (squared f) α₀ x₁ ≤ vertex_fall (squared f) α₀ x₂
+unfolding fall over vertex_fall vertex_lon
+flat_first_sheet f0 f1 s0 c0 = higher f0 f1 s0 c0
+
+-- If the value of this sheet is not negative, its highest crossing lies on the side of V from which the loxodrome comes. For the other
+-- direction x has the opposite sign, because F(-x) = F(x) and Λ(-x) = -Λ(x).
+pub flat_arriving_side : {f α₀ : ℝ} → 𝟘 ≤ f → f < 𝟙 → 𝟘 < Real.sin α₀ → 𝟘 < Real.cos α₀ → (u x c : ℝ) → 𝟘 ≤ u → ∣ x ∣ ≤ π → 𝟘 ≤ c
+    → vertex_fall (squared f) α₀ x + u * vertex_lon (squared f) α₀ x ≡ c
+    → ∃ λ (x' : ℝ). (𝟘 ≤ x' × x' ≤ π) × vertex_fall (squared f) α₀ x' + u * vertex_lon (squared f) α₀ x' ≡ c × vertex_fall (squared f) α₀ x' ≤ vertex_fall (squared f) α₀ x
+unfolding fall over vertex_fall vertex_lon
+flat_arriving_side f0 f1 s0 c0 = arriving f0 f1 s0 c0
+
+pub flat_symmetry : {f α₀ : ℝ} → 𝟘 ≤ f → f < 𝟙 → 𝟘 < Real.sin α₀ → 𝟘 < Real.cos α₀ → (x : ℝ)
+    → vertex_fall (squared f) α₀ (- x) ≡ vertex_fall (squared f) α₀ x × vertex_lon (squared f) α₀ (- x) ≡ - vertex_lon (squared f) α₀ x
+unfolding fall over vertex_fall vertex_lon
+flat_symmetry f0 f1 s0 c0 x = (fall_even f0 f1 s0 c0 x, over_odd f0 f1 s0 c0 x)
+
+-- Theorem 12 (c), second part. On either side of V the geodesic falls up to half a revolution, so that the crossing next to a parallel on
+-- this half is the first one that the geodesic meets from there.
+pub flat_halves : {f α₀ : ℝ} → 𝟘 ≤ f → f < 𝟙 → 𝟘 < Real.sin α₀ → 𝟘 < Real.cos α₀ → (x y : ℝ) → 𝟘 ≤ x → x ≤ y → y ≤ π
+    → vertex_fall (squared f) α₀ x ≤ vertex_fall (squared f) α₀ y
+unfolding fall vertex_fall
+flat_halves f0 f1 s0 c0 = fall_up f0 f1 s0 c0
+
+-- Theorem 12 (d). Within half a revolution of V the left side falls below 0 by at most 0.503 u²/cos α₀.
+pub flat_dip : {f α₀ : ℝ} → 𝟘 ≤ f → f ≤ 𝟙 / # 290 → 𝟘 < Real.sin α₀ → 𝟘 < Real.cos α₀ → (u x : ℝ) → 𝟘 ≤ u → u ≤ Real.cos α₀ / # 10 → ∣ x ∣ ≤ π
+    → - (# 503 / # 1000 * (u ^ₙ 2 / Real.cos α₀)) ≤ vertex_fall (squared f) α₀ x + u * vertex_lon (squared f) α₀ x
+      × - (# 503 / # 1000 * (u ^ₙ 2 / Real.cos α₀)) ≤ vertex_fall (squared f) α₀ x - u * vertex_lon (squared f) α₀ x
+unfolding fall over vertex_fall vertex_lon
+flat_dip f0 f2 s0 c0 u x u0 u1 = dip_all f0 (by_real f2 (reify reals) tt) s0 c0 u x (by_real f2 (reify reals) tt) u0 (by_real u1 (reify reals) tt)
+
+-- For u up to 0.57 cos α₀ it is less than 0.52 u²/cos α₀.
+pub flat_dip_wide : {f α₀ : ℝ} → 𝟘 ≤ f → f ≤ 𝟙 / # 290 → 𝟘 < Real.sin α₀ → 𝟘 < Real.cos α₀ → (u x : ℝ) → 𝟘 ≤ u → u ≤ # 57 / # 100 * Real.cos α₀ → 𝟘 ≤ x → x ≤ π
+    → - (# 52 / # 100 * (u ^ₙ 2 / Real.cos α₀)) ≤ vertex_fall (squared f) α₀ x - u * vertex_lon (squared f) α₀ x
+unfolding fall over vertex_fall vertex_lon
+flat_dip_wide f0 f2 s0 c0 u x u0 u1 a b = by_real (dip_ahead_wide f0 (by_real f2 (reify reals) tt) s0 c0 u x (by_real f2 (reify reals) tt) u0 u1 a b) (reify reals) tt
+
+-- The rates of both functions, with D = cos² β at the arc x from V
+pub vertex_width : (α₀ x : ℝ) → cos_sq α₀ (x + π / # 2) ≡ Real.sin α₀ ^ₙ 2 + (Real.cos α₀ * Real.sin x) ^ₙ 2
+unfolding cos_sq
+vertex_width α₀ x =
+    let s = Real.sin (x + π / # 2) in let c = Real.cos (x + π / # 2) in
+    by_real （ Real.sin-sq-add-cos-sq α₀ ， ap (λ (y : ℝ). Real.cos α₀ ^ₙ 2 * y) (Real.sin-sq-add-cos-sq (x + π / # 2)) ， ap (λ (y : ℝ). Real.cos α₀ ^ₙ 2 * y ^ₙ 2) (Real.cos-add-pi-div-two x) ） (reify reals) tt
+
+mod _ {f α₀ : ℝ} (f0 : 𝟘 ≤ f) (f1 : f < 𝟙) (s0 : 𝟘 < Real.sin α₀) (c0 : 𝟘 < Real.cos α₀) where
+  pub d_vertex_fall : (x : ℝ) → HasDerivAt (vertex_fall (squared f) α₀) (speed (squared f) α₀ (x + π / # 2) * (Real.cos α₀ * Real.sin x / cos_sq α₀ (x + π / # 2))) x
+  unfolding vertex_fall fall W P
+  d_vertex_fall x = HasDerivAt.congr_deriv (dfall f0 f1 s0 c0 x) (by_field (reify terms) tt)
+
+  pub d_vertex_lon : (x : ℝ) → HasDerivAt (vertex_lon (squared f) α₀) (speed (squared f) α₀ (x + π / # 2) * (Real.sin α₀ / cos_sq α₀ (x + π / # 2))) x
+  unfolding vertex_lon over W P
+  d_vertex_lon x = HasDerivAt.congr_deriv (dover f0 f1 s0 c0 x) (by_field (reify terms) tt)
+
+  pub vertex_start : vertex_fall (squared f) α₀ 𝟘 ≡ 𝟘 × vertex_lon (squared f) α₀ 𝟘 ≡ 𝟘
+  unfolding vertex_fall fall vertex_lon over
+  vertex_start = (fall_zero f0 f1 s0 c0, over_zero f0 f1 s0 c0)
+
+  -- The longitude is at least (1 - f) times the one on the sphere, whose sine is at least sin x.
+  pub vertex_lon_low : (x : ℝ) → 𝟘 ≤ x → x ≤ π → (𝟙 - f) * Real.sin x ≤ vertex_lon (squared f) α₀ x
+  unfolding vertex_lon over
+  vertex_lon_low x a b =
+      let r' = up_weak (λ t. over f0 f1 s0 c0 t - (𝟙 - f) * ω f0 f1 s0 c0 t) _ 𝟘 x a (λ t. HasDerivAt.sub (dover f0 f1 s0 c0 t) (HasDerivAt.const-mul (𝟙 - f) (dω f0 f1 s0 c0 t))) λ t _ _.
+            let w₀ : 𝟘 ≤ W f0 f1 s0 c0 t - (𝟙 - f) = by_real (W_range f0 f1 s0 c0 t).0 (reify reals) tt in
+            by_real (w₀ ✕ mul-pos (P0 f0 f1 s0 c0 t) s0) (reify reals) tt in
+      let q = sine_low f0 f1 s0 c0 x a b in let r = ω_range f0 f1 s0 c0 x a b in
+      let σ = x + π / # 2 in
+      let c1 : radius α₀ σ ≤ 𝟙 = suppose_not λ n.
+            let h : 𝟘 < radius α₀ σ - 𝟙 = by_real n (reify reals) tt in by_real （ radius_sq s0 c0 σ ， square (Real.cos α₀ * Real.sin σ) ， h ✕ h ， h ） (reify reals) tt in
+      let s : Real.sin x ≤ Real.sin (ω f0 f1 s0 c0 x) = by_real （ sine f0 f1 s0 c0 x ， (let h : 𝟘 ≤ 𝟙 - radius α₀ (x + π / # 2) = by_real c1 (reify reals) tt in h) ✕ q.0 ） (reify reals) tt in
+      let t : Real.sin (ω f0 f1 s0 c0 x) ≤ ω f0 f1 s0 c0 x = Real.sin-le r.0 in
+      let g : 𝟘 ≤ 𝟙 - f = by_real f1 (reify reals) tt in
+      by_real （ r' ， ap (λ (y : ℝ). (𝟙 - f) * y) (ω_zero f0 f1 s0 c0) ， over_zero f0 f1 s0 c0 ， g ✕ (let h : 𝟘 ≤ ω f0 f1 s0 c0 x - Real.sin x = by_real （ s ， t ） (reify reals) tt in h) ） (reify reals) tt

@@ -5,6 +5,36 @@ All notable changes to `dromic` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-29
+
+### Fixed
+- **Crossings of a geodesic segment and a rhumb segment (`geodesic_rhumb_segment_intersect`, `geodesic_rhumb_segment_intersections`, Rust):** `1.0.0` could report no crossing if the rhumb segment ended near a pole and started in the other hemisphere. In a test with such pairs this concerned about 1 in 1,000 crossings for ends within 0.03 degrees of a pole, and 6 of 235,249 for ends between 0.1 and 1 degree away from it.
+- **Closest crossings near the equator (`geodesic_rhumb_intersect`, Rust):** if a geodesic and a rhumb line ran side by side near the equator, `1.0.0` could return a crossing that was not the closest one. This concerned 41 of 113 million difficult cases, whose cost was too large by up to 56 km.
+- Both errors came from bounds of rounding errors in single precision that had been measured. All bounds of this kind have a proof now (see below).
+- **Common start of both lines (`geodesic_rhumb_intersect_next`, `geodesic_rhumb_intersections_within`, all backends):** a common start is a crossing, but rounding errors could place it before the given position or outside of the given range. The query for the next crossing then returned another one. In `1.0.0` this happened for 18 % of random pairs with a common start, and for half of them if the azimuths differed by 0.1 degrees or less. The enumeration left the start out for half of the pairs whose azimuths differed by 0.001 degrees or less. Now both contain it with both lengths exactly 0.
+- **Next crossing (`geodesic_rhumb_intersect_next`, all backends):** a crossing counts as lying at the given position if it lies at most 30 nanometers before it, instead of 1 nanometer, because the lengths have larger rounding errors than that.
+- **Short enumerations along a meridian (`geodesic_rhumb_intersections_within`, all backends):** if a geodesic along a meridian crossed a parallel or another meridian more often than `max_hits`, the function did not return the first crossings. Now it does.
+- `paper/newton_steps.patch` fits the current source again, so that `paper/newton_steps.py` and `paper/measure_times.py` run.
+
+### Changed
+- **Crossings from one evaluation (Rust), now with proofs for every decision and for more queries:**
+  - No closer crossing and no crossing of segments is missed (`docs/derivation.md`, Section 6.3.11, Theorems 14, 16 to 20, 22, and 23). A program that computes with intervals proves the bounds of all rounding errors in single precision behind this, for all lines (`paper/margin_bound.py`, `paper/margin_bound/`). In exact arithmetic, every crossing from one evaluation is closer than $1.3 \cdot 10^{-11}$ m to both lines (Theorem 21).
+  - The proof assistant AnTT has verified all these theorems and the one on geodesics next to great circles, with one assumption on shortest paths (`paper/formal/README.md`). The check does not cover the program code or the interval computation.
+  - Next crossings (`geodesic_rhumb_intersect_next`) use the method, too. They lie on one of three pieces of the geodesic (Theorem 13).
+  - Rhumb lines within 0.115 degrees of a parallel have a formula of their own, whose time does not depend on the number of turns (Theorems 15 and 19). It also covers parallels, for closest and for next crossings, and their crossings with geodesics along a meridian.
+  - For batches of a geodesic segment and a rhumb segment, a test in single precision excludes most pairs that do not cross (Theorem 20), as it did before for segments of the same kind.
+  - About 0.7 % of random pairs go to the solver of the manuscript, or 0.03 % for the next crossing. So do geodesics very close to a meridian or to the equator, and next crossings of rhumb lines within about 0.005 degrees of a parallel. The next crossing and the enumeration `geodesic_rhumb_intersections_within` can therefore differ by rounding errors now.
+  - The results are still the same bits for all instruction sets, single calls, batches, and numbers of threads.
+- **Times on WGS84** (batches on one core of an Intel Xeon at 2.10 GHz, AVX-512, with AVX2 in parentheses, compared with `1.0.0` on the same machine):
+  - next crossing of random lines: 53 ns instead of 195 ns (80 ns instead of 284 ns), and with a parallel 54 ns instead of 676 ns (71 ns instead of 670 ns).
+  - closest crossing with a parallel: 101 ns instead of 775 ns (145 ns instead of 900 ns), with a rhumb line within 0.003 degrees of a parallel 94 ns instead of 775 ns (157 ns instead of 964 ns), and with rhumb lines within 1 degree of a parallel 237 ns instead of 574 ns (328 ns instead of 752 ns).
+  - closest crossing of random lines: 73 ns instead of 66 ns (116 ns instead of 99 ns), because the proof needs more tests. The times for segments do not change by more than about 10 %.
+- **True errors on WGS84**, median / 99 % in nanometers for the position of the crossing: from 0.62 / 4.4 to 0.50 / 2.8 for the next crossing of random lines. Those of the closest crossing and of segments are the same as in `1.0.0`.
+
+### Added
+- A manuscript on crossings from one evaluation (`paper/one_evaluation.tex`). `paper/one_evaluation.py` measures the times and the errors, and it searches for lost crossings in this version and in `1.0.0`.
+- Numerical tests of the theorems that turn error bounds into these decisions (`paper/theorem_tests.py`).
+
 ## [1.0.0] - 2026-12-28
 
 ### Crossings from One Evaluation (Rust)

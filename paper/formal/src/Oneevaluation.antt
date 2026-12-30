@@ -1,0 +1,622 @@
+-- One evaluation turns a place with a few correct digits into the crossing.
+from crossings.Taylor use Good, agree, at_zero, average, combine, shift, taylor
+from mathlib.Algebra.Arithmetic.NatCast use #◌, ℕ↑
+from mathlib.Algebra.Group.Basic use sub-eq-zero, sub-zero
+from mathlib.Algebra.Group.Basic use mul-pow
+from mathlib.Algebra.Group.Monoid use pow-succ, pow-zero
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero
+from mathlib.Algebra.GroupWithZero.Basic use zero-div
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_of_nonneg, abs_of_pos, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-le-div_iff₀, div-le-div_of_nonneg_right, div-le_iff₀, div-pos, mul-pos, mul_nonneg, pow-pos
+from mathlib.Algebra.Order.GroupWithZero.Defs use mul-le-mul_of_nonneg_right
+from mathlib.Analysis.Calculus.IteratedDeriv.Defs use iterated_deriv, iterated_deriv-const
+from mathlib.Analysis.Normed.Field.Basic use norm-div
+from mathlib.Analysis.Normed.Module.RcLike.Real use closure-ball
+from mathlib.Data.Nat.Factorial.Basic use ◌!
+from mathlib.Data.Set.Defs use Set
+from mathlib.Topology.Defs.Basic use closure
+from mathlib.Analysis.Calculus.DSlope use dslope, dslope_of_ne, dslope_same
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt, deriv
+from mathlib.Analysis.Calculus.FDeriv.Defs use DifferentiableAt, DifferentiableOn
+from mathlib.Analysis.Calculus.MeanValue use image-norm-le_of_norm-deriv_right_le-deriv-boundary
+from mathlib.Analysis.Normed.Group.Basic use mem-ball-zero_iff, mem-closed_ball-zero_iff, norm-add-le, norm-eq-zero, norm-neg, norm-pos_iff, norm-sub-le, norm-zero, norm_nonneg, mem-sphere-zero_iff_norm
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.Normed.Ring.Basic use norm-mul, norm-one, norm-pow
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.Real.Basic use ℝ, 𝟘ℝ, 𝟙ℝ
+from mathlib.Core.Prelude use ◌∘◌, （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.LinearAlgebra.AffineSpace.Slope use slope_def_Field
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, by_em, obtain, refl, subst, suppose_not, sym, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, ◌•◌, ◌^◌, ℕ, suc, zero, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Casts use push_cast
+from mathlib.SolverAdapter.Shut use marked
+from mathlib.Topology.MetricSpace.Pseudo.Defs use ball, closed_ball
+mod AnalyticAt where
+  pub from mathlib.Analysis.Calculus.FDeriv.Analytic.AnalyticAt use differentiable_at
+mod Complex where
+  pub from mathlib.Analysis.Complex.Liouville.Complex use norm-iterated_deriv-le_of_forall_mem-sphere-norm-le
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm-nat_cast, norm_real
+  pub from mathlib.Analysis.Complex.RemovableSingularity.Complex use DifferentiableOn-dslope
+  pub from mathlib.Basic.Complex.Basic.Complex use of_real-one, of_real-zero
+mod ContinuousAt where
+  pub from mathlib.Topology.ContinuousOn.ContinuousAt use continuous_within_at
+mod ContinuousOn where
+  pub from mathlib.Topology.Defs.Filter.ContinuousOn use fold
+mod Convex where
+  pub from mathlib.Analysis.Calculus.MeanValue.Convex use norm-image-sub-le_of_norm-has_deriv_within-le
+  pub from mathlib.Analysis.Normed.Module.Convex.Convex use closed_ball
+  pub from mathlib.Analysis.Calculus.MeanValue.Convex use norm-image-sub-le_of_norm-deriv-le
+mod DifferentiableAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.DifferentiableAt use has_deriv_at
+  pub from mathlib.Analysis.Calculus.Deriv.Inv.DifferentiableAt use div
+  pub from mathlib.Analysis.Calculus.FDeriv.Add.DifferentiableAt use add, neg, sub-const
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableAt use differentiable_within_at, id
+  pub from mathlib.Analysis.Calculus.FDeriv.Mul.DifferentiableAt use const-mul, mul
+mod DifferentiableOn where
+  pub from mathlib.Analysis.Calculus.DiffContOnCl.DifferentiableOn use diff_cont_on_cl
+  pub from mathlib.Analysis.Calculus.FDeriv.Defs.DifferentiableOn use fold
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableOn use differentiable_at
+  pub from mathlib.Analysis.Complex.CauchyIntegral.DifferentiableOn use deriv
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use const-add, sub, sub-const
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, const, continuous_at, differentiable_at, has_deriv_within_at, id
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use scomp
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, mul-const
+  pub from mathlib.Analysis.Complex.RealDeriv.HasDerivAt use of_real-comp
+  pub from mathlib.Analysis.Calculus.Deriv.Pow.HasDerivAt use pow
+mod IsOpen where
+  pub from mathlib.Topology.Neighborhoods.IsOpen use mem-nhds
+mod Metric where
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use IsOpen-ball
+mod Nat where
+  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use cast-pos
+  pub from mathlib.Data.Nat.Factorial.Basic.Nat use factorial-pos
+mod Real where
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+mod Set where
+  pub from mathlib.Order.Interval.Set.Defs.Set use Icc, Ico, mem-Icc, mem-Ico
+
+-- body
+-- Cauchy's bound for the coefficients.
+pub cauchy : {s C : ℝ} → 𝟘 < s → (f : ℂ → ℂ) → Good s f → ((w : ℂ) → ‖ w ‖ ≡ s → ‖ f w ‖ ≤ C) → (n : ℕ) → ‖ taylor f n ‖ * s ^ n ≤ C
+unfolding taylor
+cauchy {s} {C} s0 f g h n =
+    let on : DifferentiableOn ℂ f (closure (ball 𝟘 s)) =
+          DifferentiableOn.fold λ w m. DifferentiableAt.differentiable_within_at (g w (mem-closed_ball-zero_iff.0 (subst (λ (K : Set ℂ). w ∈ K) (closure-ball 𝟘 (ne_of_gt s0)) m))) in
+    let b = Complex.norm-iterated_deriv-le_of_forall_mem-sphere-norm-le n s0 (DifferentiableOn.diff_cont_on_cl on) (λ w m. h w (mem-sphere-zero_iff_norm.0 m)) in
+    let F : ℝ = ℕ↑ (n !) in
+    let F0 : 𝟘 < F = Nat.cast-pos.1 (Nat.factorial-pos n) in
+    let q : ‖ iterated_deriv n f 𝟘 / ℕ↑ (n !) ‖ ≡ ‖ iterated_deriv n f 𝟘 ‖ / F = norm-div _ _ ∙ ap (λ (x : ℝ). ‖ iterated_deriv n f 𝟘 ‖ / x) (Complex.norm-nat_cast (n !)) in
+    let P0 : 𝟘 < s ^ n = pow-pos s0 n in
+    let u : ‖ iterated_deriv n f 𝟘 ‖ / F * s ^ n ≤ F * C / s ^ n / F * s ^ n =
+          mul-le-mul_of_nonneg_right (div-le-div_of_nonneg_right b (le_of_lt F0)) (le_of_lt P0) in
+    let v : F * C / s ^ n / F * s ^ n ≡ C = field_simp (in_field ℝ ⨾ ne_of_gt F0 ⨾ ne_of_gt P0) (reify terms) found tt in
+    by_real （ u ， v ， ap (λ (x : ℝ). x * s ^ n) q ） (reify reals) tt
+
+-- The coefficients of a constant function.
+constant : (c : ℂ) (n : ℕ) → taylor (λ _. c) (n + 1) ≡ 𝟘
+unfolding taylor
+constant c n = ap (λ (v : ℂ). v / ℕ↑ ((n + 1) !)) iterated_deriv-const ∙ zero-div _
+
+-- The coefficients of 1/(h (t - δ)).
+mod _ (h δ : ℂ) (h0 : h ≢ 𝟘) (δ0 : δ ≢ 𝟘) where
+  s : ℝ
+  s = ‖ δ ‖ / # 2
+
+  s_is : s ≡ ‖ δ ‖ / # 2
+  unfolding s
+  s_is = refl
+
+  s0 : 𝟘 < s
+  unfolding s
+  s0 = by_real (norm-pos_iff.1 δ0) (reify reals) tt
+
+  away : (t : ℂ) → ‖ t ‖ ≤ s → t - δ ≢ 𝟘
+  unfolding s
+  away t l z = by_real （ l ， ap (λ (v : ℂ). ‖ v ‖) (sub-eq-zero.0 z) ， norm-pos_iff.1 δ0 ） (reify reals) tt
+
+  U : ℂ → ℂ
+  U t = 𝟙 / (h * (t - δ))
+
+  U_is : (t : ℂ) → U t ≡ 𝟙 / (h * (t - δ))
+  unfolding U
+  U_is t = refl
+
+  U_good : Good s U
+  unfolding U
+  U_good t l = DifferentiableAt.div (HasDerivAt.differentiable_at (HasDerivAt.const t 𝟙)) (DifferentiableAt.const-mul (DifferentiableAt.sub-const DifferentiableAt.id δ) h) (mul-ne-zero h0 (away t l))
+
+  tU_good : Good s (λ w. w * U w)
+  tU_good t l = DifferentiableAt.mul DifferentiableAt.id (U_good t l)
+
+  round : (t : ℂ) → ‖ t ‖ ≡ s → 𝟙 * (t * U t) + - δ * U t ≡ 𝟙 / h
+  unfolding U
+  round t l = let k = away t (by_real l (reify reals) tt) in field_simp (in_field ℂ ⨾ k ⨾ h0) (reify terms) found tt
+
+  next : (n : ℕ) → taylor U n ≡ δ * taylor U (n + 1)
+  next n =
+      let a : taylor (λ w. 𝟙 * (w * U w) + - δ * U w) (n + 1) ≡ taylor (λ _. 𝟙 / h) (n + 1) =
+            agree s0 _ _ (λ t l. DifferentiableAt.add (DifferentiableAt.const-mul (tU_good t l) 𝟙) (DifferentiableAt.const-mul (U_good t l) (- δ))) (λ t _. HasDerivAt.differentiable_at (HasDerivAt.const t (𝟙 / h))) round (n + 1) in
+      let b = combine s0 (λ w. w * U w) U tU_good U_good 𝟙 (- δ) (n + 1) in
+      let c = shift s0 U U_good n in
+      let e : 𝟙 * taylor (λ w. w * U w) (n + 1) + - δ * taylor U (n + 1) ≡ 𝟘 = sym b ∙ a ∙ constant (𝟙 / h) n in
+      let f : taylor U n - δ * taylor U (n + 1) ≡ 𝟘 =
+            (let q : taylor U n - δ * taylor U (n + 1) ≡ 𝟙 * taylor U n + - δ * taylor U (n + 1) = by_ring (reify terms) tt in q) ∙ ap (λ (v : ℂ). 𝟙 * v + - δ * taylor U (n + 1)) (sym c) ∙ e in
+      sub-eq-zero.0 f
+
+  first : U 𝟘 * (h * δ ^ (zero + 1)) ≡ - 𝟙
+  unfolding U
+  first =
+      let k : 𝟘 - δ ≢ 𝟘 = away 𝟘 (by_real （ norm-zero {E = ℂ} ， s0 ） (reify reals) tt) in
+      field_simp (in_field ℂ ⨾ k ⨾ h0 ⨾ δ0) (reify terms) found tt
+
+  pole : (n : ℕ) → taylor U n * (h * δ ^ (n + 1)) ≡ - 𝟙
+  pole zero = ap (λ (v : ℂ). v * (h * δ ^ (zero + 1))) (at_zero U) ∙ first
+  pole (suc n) =
+      (let z = taylor U (n + 1) in let q : z * (h * δ ^ (n + 1 + 1)) ≡ δ * z * (h * δ ^ (n + 1)) = by_ring (reify terms) tt in q) ∙ ap (λ (v : ℂ). v * (h * δ ^ (n + 1))) (sym (next n)) ∙ pole n
+
+abbrev pub two : ℕ
+two = 2
+
+abbrev pub three : ℕ
+three = 3
+
+power_three : (a : ℝ) → a ^ (two + 1) ≡ a ^ₙ 3
+power_three a = by_real tt (reify reals) tt
+
+power_four : (a : ℝ) → a ^ (three + 1) ≡ a ^ₙ 4
+power_four a = by_real tt (reify reals) tt
+
+cube : (a : ℂ) → a * a * a ≡ a ^ (two + 1)
+cube a = by_ring (reify terms) tt
+
+quartic : (a : ℂ) → a * a * a * a ≡ a ^ (three + 1)
+quartic a = by_ring (reify terms) tt
+
+quotient_by : (δ c₂ c₃ e₂ e₃ h : ℂ) → c₃ ≢ 𝟘 → e₃ - 𝟙 ≢ 𝟘 → h ≢ 𝟘 → δ ≢ 𝟘 → c₂ * (h * (δ * δ * δ)) ≡ e₂ - 𝟙 → c₃ * (h * (δ * δ * δ * δ)) ≡ e₃ - 𝟙
+    → c₂ / c₃ - δ ≡ δ * (e₂ - e₃) / (e₃ - 𝟙)
+quotient_by δ c₂ c₃ e₂ e₃ h n3 k h0 δ0 a b =
+    let x : c₂ ≡ (e₂ - 𝟙) / (h * (δ * δ * δ)) = field_simp (in_field ℂ ⨾ h0 ⨾ δ0 ⨾ a) (reify terms) found tt in
+    let y : c₃ ≡ (e₃ - 𝟙) / (h * (δ * δ * δ * δ)) = field_simp (in_field ℂ ⨾ h0 ⨾ δ0 ⨾ b) (reify terms) found tt in
+    ap₂ (λ (u v : ℂ). u / v - δ) x y ∙ field_simp (in_field ℂ ⨾ h0 ⨾ δ0 ⨾ k) (reify terms) found tt
+
+fourth : (q : ℝ) → 𝟘 ≤ q → # 3 * q ≤ 𝟙 → q ^ₙ 4 ≤ 𝟙 / # 81
+fourth q q0 h =
+    let k : 𝟘 ≤ 𝟙 - # 3 * q = by_real h (reify reals) tt in
+    let a : q ^ₙ 2 ≤ 𝟙 / # 9 = by_real （ k ✕ q0 ， k ） (reify reals) tt in
+    let l : 𝟘 ≤ 𝟙 / # 9 - q ^ₙ 2 = by_real a (reify reals) tt in
+    by_real （ l ✕ (q0 ✕ q0) ， l ） (reify reals) tt
+
+by_ratio : (x q r : ℝ) → r ≢ 𝟘 → x ≡ q * r → x ^ₙ 4 / r ^ₙ 3 ≡ x * q ^ₙ 3
+by_ratio x q r n e =
+    let back : q * r / r ≡ q = field_simp (in_field ℝ ⨾ n) (reify terms) found tt in
+    let t : x / r ≡ q = ap (λ (y : ℝ). y / r) e ∙ back in
+    let u : x ^ₙ 4 / r ^ₙ 3 ≡ x * (x / r) ^ₙ 3 = field_simp (in_field ℝ ⨾ n) (reify terms) found tt in
+    u ∙ ap (λ (y : ℝ). x * y ^ₙ 3) t
+
+estimate : (x q a b u v w z : ℝ) → 𝟘 ≤ x → 𝟘 ≤ q → # 3 * q ≤ 𝟙 → # 2 * a ≤ q ^ₙ 3 → # 2 * b ≤ q ^ₙ 4 → u ≤ a + b → 𝟙 ≤ b + v → w ≡ x * u / v → z ≡ x * q ^ₙ 3 → w ≤ z
+estimate x q a b u v w z x0 q0 q1 ha hb hu hv ew ez =
+    let f = fourth q q0 q1 in
+    let v0 : 𝟘 < v = by_real （ hv ， hb ， f ） (reify reals) tt in
+    let k : 𝟘 ≤ 𝟙 - # 3 * q = by_real q1 (reify reals) tt in
+    let c : 𝟘 ≤ q ^ₙ 3 = by_real (q0 ✕ (q0 ✕ q0)) (reify reals) tt in
+    let g : 𝟘 ≤ v - (𝟙 - q ^ₙ 4 / # 2) = by_real （ hv ， hb ） (reify reals) tt in
+    let m : 𝟘 ≤ 𝟙 - q ^ₙ 4 - q = by_real （ f ， q1 ， q0 ） (reify reals) tt in
+    let u' : u ≤ q ^ₙ 3 / # 2 + q ^ₙ 4 / # 2 = by_real （ hu ， ha ， hb ） (reify reals) tt in
+    let r : u ≤ q ^ₙ 3 * v = by_real （ u' ， c ✕ g ， c ✕ m ） (reify reals) tt in
+    let r' : 𝟘 ≤ q ^ₙ 3 * v - u = by_real r (reify reals) tt in
+    let s : x * u / v ≤ x * q ^ₙ 3 = (div-le_iff₀ v0).1 (by_real (x0 ✕ r') (reify reals) tt) in
+    by_real （ s ， ew ， ez ） (reify reals) tt
+
+mod _ {R₁ ρ : ℝ} (ρ0 : 𝟘 < ρ) (ρR : ρ < R₁) (E : ℂ → ℂ) (d : (t : ℂ) → ‖ t ‖ < R₁ → DifferentiableAt ℂ E t) where
+  -- The derivative is differentiable, too.
+  E_on : DifferentiableOn ℂ E (ball 𝟘 R₁)
+  E_on = DifferentiableOn.fold λ t m. DifferentiableAt.differentiable_within_at (d t (mem-ball-zero_iff.0 m))
+
+  rate : (t : ℂ) → ‖ t ‖ ≤ ρ → HasDerivAt E (deriv E t) t
+  rate t h = DifferentiableAt.has_deriv_at (d t (by_real （ h ， ρR ） (reify reals) tt))
+
+  mod _ (M : ℝ) (M0 : 𝟘 ≤ M) (dd : (t : ℂ) → ‖ t ‖ ≤ ρ → DifferentiableAt ℂ (deriv E) t) (curv : (t : ℂ) → ‖ t ‖ ≤ ρ → ‖ deriv (deriv E) t ‖ ≤ M) where
+    -- The first derivative changes by at most M |t - s|.
+    rates_near : (s t : ℂ) → ‖ s ‖ ≤ ρ → ‖ t ‖ ≤ ρ → ‖ deriv E t - deriv E s ‖ ≤ M * ‖ t - s ‖
+    rates_near s t hs ht =
+        Convex.norm-image-sub-le_of_norm-deriv-le (λ x m. dd x (mem-closed_ball-zero_iff.0 m)) (λ x m. curv x (mem-closed_ball-zero_iff.0 m))
+          (Convex.closed_ball 𝟘 ρ) (mem-closed_ball-zero_iff.1 hs) (mem-closed_ball-zero_iff.1 ht)
+
+    -- The remainder of the second order.
+    remainder : (a t : ℂ) → ‖ a ‖ ≤ ρ → ‖ t ‖ ≤ ρ → ‖ E t - E a - deriv E a * (t - a) ‖ ≤ M / # 2 * ‖ t - a ‖ ^ₙ 2
+    remainder a t ha ht =
+        let v = t - a in
+        let X : ℝ → ℂ = λ s. a + ↑ℂ s * v in
+        let size : (s : ℝ) → 𝟘 ≤ s → ‖ ↑ℂ s ‖ ≡ s = λ s s0. Complex.norm_real s ∙ Real.norm-eq-abs s ∙ abs_of_nonneg s0 in
+        let inside : (s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → ‖ X s ‖ ≤ ρ = λ s s0 s1.
+              let e : X s ≡ ↑ℂ (𝟙 - s) * a + ↑ℂ s * t =
+                    (let u = ↑ℂ s in let q : a + u * (t - a) ≡ (𝟙 - u) * a + u * t = by_ring (reify terms) tt in q) ∙ ap (λ (z : ℂ). z * a + ↑ℂ s * t) {x = 𝟙 - ↑ℂ s} {y = ↑ℂ (𝟙 - s)} (marked (simp push_cast refl)) in
+              let k : 𝟘 ≤ 𝟙 - s = by_real s1 (reify reals) tt in
+              let p : ‖ ↑ℂ (𝟙 - s) * a ‖ ≡ (𝟙 - s) * ‖ a ‖ = norm-mul _ a ∙ ap (λ (x : ℝ). x * ‖ a ‖) (size (𝟙 - s) k) in
+              let q : ‖ ↑ℂ s * t ‖ ≡ s * ‖ t ‖ = norm-mul _ t ∙ ap (λ (x : ℝ). x * ‖ t ‖) (size s s0) in
+              let ka : 𝟘 ≤ ρ - ‖ a ‖ = by_real ha (reify reals) tt in
+              let kt : 𝟘 ≤ ρ - ‖ t ‖ = by_real ht (reify reals) tt in
+              by_real （ ap (λ (z : ℂ). ‖ z ‖) e ， norm-add-le (↑ℂ (𝟙 - s) * a) (↑ℂ s * t) ， p ， q ， k ✕ ka ， s0 ✕ kt ） (reify reals) tt in
+        let dX : (s : ℝ) → HasDerivAt X v s = λ s.
+              HasDerivAt.congr_deriv (HasDerivAt.const-add a (HasDerivAt.mul-const (HasDerivAt.of_real-comp (HasDerivAt.id s)) v)) (by_ring (reify terms) tt) in
+        let f : ℝ → ℂ = λ s. E (X s) - E a - ↑ℂ s * (deriv E a * v) in
+        let f' : ℝ → ℂ = λ s. (deriv E (X s) - deriv E a) * v in
+        let df : (s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → HasDerivAt f (f' s) s = λ s s0 s1.
+              HasDerivAt.congr_deriv
+                (HasDerivAt.sub (HasDerivAt.sub-const (E a) (HasDerivAt.scomp s (rate (X s) (inside s s0 s1)) (dX s))) (HasDerivAt.mul-const (HasDerivAt.of_real-comp (HasDerivAt.id s)) (deriv E a * v)))
+                (by_ring (reify terms) tt) in
+        let N = ‖ v ‖ in
+        let B : ℝ → ℝ = λ s. M / # 2 * N ^ₙ 2 * s ^ₙ 2 in
+        let B' : ℝ → ℝ = λ s. M * N ^ₙ 2 * s in
+        let dB : (s : ℝ) → HasDerivAt B (B' s) s = λ s. HasDerivAt.congr_deriv (HasDerivAt.const-mul (M / # 2 * N ^ₙ 2) (HasDerivAt.pow (HasDerivAt.id s) 2)) (by_real tt (reify reals) tt) in
+        let start : ‖ f 𝟘 ‖ ≤ B 𝟘 =
+              let e : f 𝟘 ≡ 𝟘 = (let x : X 𝟘 ≡ a = ap (λ (z : ℂ). a + z * v) Complex.of_real-zero ∙ by_ring (reify terms) tt in ap₂ (λ (y z : ℂ). E y - E a - z * (deriv E a * v)) x Complex.of_real-zero ∙ by_ring (reify terms) tt) in
+              by_real (ap (λ (z : ℂ). ‖ z ‖) e ∙ norm-zero) (reify reals) tt in
+        let bound : (s : ℝ) → s ∈ Set.Ico 𝟘ℝ 𝟙 → ‖ f' s ‖ ≤ B' s = λ s m.
+              let i = Set.mem-Ico.0 m in
+              let i1 : s ≤ 𝟙 = le_of_lt i.1 in
+              let e : ‖ X s - a ‖ ≡ s * N = ap (λ (z : ℂ). ‖ z ‖) {x = X s - a} {y = ↑ℂ s * v} (by_ring (reify terms) tt) ∙ norm-mul _ v ∙ ap (λ (x : ℝ). x * N) (size s i.0) in
+              by_real （ norm-mul (deriv E (X s) - deriv E a) v ， rates_near a (X s) ha (inside s i.0 i1) ✕ norm_nonneg v ， ap (λ (x : ℝ). M * x * N) e ） (reify reals) tt in
+        let last = image-norm-le_of_norm-deriv_right_le-deriv-boundary {f = f} {a = 𝟘ℝ} {b = 𝟙ℝ} {f' = f'}
+              (ContinuousOn.fold λ s m. let i = Set.mem-Icc.0 m in ContinuousAt.continuous_within_at (HasDerivAt.continuous_at (df s i.0 i.1)))
+              (λ s m. let i = Set.mem-Ico.0 m in HasDerivAt.has_deriv_within_at (df s i.0 (le_of_lt i.1)))
+              {B = B} {B' = B'} start dB bound {x = 𝟙} (Set.mem-Icc.1 (by_real tt (reify reals) tt, by_real tt (reify reals) tt)) in
+        let e : f 𝟙 ≡ E t - E a - deriv E a * (t - a) =
+              (let x : X 𝟙 ≡ t = ap (λ (z : ℂ). a + z * v) Complex.of_real-one ∙ by_ring (reify terms) tt in ap₂ (λ (y z : ℂ). E y - E a - z * (deriv E a * v)) x Complex.of_real-one ∙ by_ring (reify terms) tt) in
+        by_real （ last ， ap (λ (z : ℂ). ‖ z ‖) e ） (reify reals) tt
+
+  mod _ (slope : deriv E 𝟘 ≢ 𝟘) (curv : (t : ℂ) → ‖ t ‖ ≤ ρ → ‖ deriv (deriv E) t ‖ ≤ ‖ deriv E 𝟘 ‖ / (# 2 * ρ))
+      (start : E 𝟘 ≢ 𝟘) (small : ‖ E 𝟘 ‖ ≤ ρ / # 4 * ‖ deriv E 𝟘 ‖) where
+    A : ℝ
+    A = ‖ deriv E 𝟘 ‖
+
+    A0 : 𝟘 < A
+    unfolding A
+    A0 = norm-pos_iff.1 slope
+
+    A_is : ‖ deriv E 𝟘 ‖ ≡ A
+    unfolding A
+    A_is = refl
+
+    M : ℝ
+    M = A / (# 2 * ρ)
+
+    Mρ : M * ρ ≡ A / # 2
+    unfolding M
+    Mρ = field_simp (in_field ℝ ⨾ ne_of_gt ρ0) (reify terms) found tt
+
+    M0 : 𝟘 < M
+    unfolding M
+    M0 = div-pos A0 (by_real ρ0 (reify reals) tt)
+
+    curved : (t : ℂ) → ‖ t ‖ ≤ ρ → ‖ deriv (deriv E) t ‖ ≤ M
+    unfolding M A
+    curved = curv
+
+    again : (t : ℂ) → ‖ t ‖ ≤ ρ → DifferentiableAt ℂ (deriv E) t
+    again t h =
+        DifferentiableOn.differentiable_at (DifferentiableOn.deriv E_on Metric.IsOpen-ball)
+          (IsOpen.mem-nhds Metric.IsOpen-ball (mem-ball-zero_iff.1 (by_real （ h ， ρR ） (reify reals) tt)))
+
+    center : ‖ 𝟘 {α = ℂ} ‖ ≤ ρ
+    center = by_real （ norm-zero {E = ℂ} ， ρ0 ） (reify reals) tt
+
+    turned : (s t : ℂ) → ‖ s ‖ ≤ ρ → ‖ t ‖ ≤ ρ → ‖ deriv E t - deriv E s ‖ ≤ M * ‖ t - s ‖
+    turned = rates_near M (le_of_lt M0) again curved
+
+    beyond : (a t : ℂ) → ‖ a ‖ ≤ ρ → ‖ t ‖ ≤ ρ → ‖ E t - E a - deriv E a * (t - a) ‖ ≤ M / # 2 * ‖ t - a ‖ ^ₙ 2
+    beyond = remainder M (le_of_lt M0) again curved
+
+    -- The rate differs from the one at 0 by at most half of it.
+    steady : (t : ℂ) → ‖ t ‖ ≤ ρ → ‖ deriv E t - deriv E 𝟘 ‖ ≤ A / # 2
+    steady t h =
+        let k : 𝟘 ≤ ρ - ‖ t ‖ = by_real h (reify reals) tt in
+        by_real （ turned 𝟘 t center h ， ap (λ (z : ℂ). ‖ z ‖) (sub-zero t) ， Mρ ， M0 ✕ k ） (reify reals) tt
+
+    -- E moves at least half as fast as at 0.
+    apart : (s t : ℂ) → ‖ s ‖ ≤ ρ → ‖ t ‖ ≤ ρ → A / # 2 * ‖ t - s ‖ ≤ ‖ E t - E s ‖
+    unfolding A
+    apart s t hs ht =
+        let c = deriv E 𝟘 in
+        let F : ℂ → ℂ = λ x. E x - c * x in
+        let b : ‖ F t - F s ‖ ≤ A / # 2 * ‖ t - s ‖ =
+              Convex.norm-image-sub-le_of_norm-has_deriv_within-le {f' = λ x. deriv E x - c}
+                (λ x m. HasDerivAt.has_deriv_within_at (HasDerivAt.congr_deriv (HasDerivAt.sub (rate x (mem-closed_ball-zero_iff.0 m)) (HasDerivAt.const-mul c (HasDerivAt.id x))) (by_ring (reify terms) tt)))
+                (λ x m. steady x (mem-closed_ball-zero_iff.0 m)) (Convex.closed_ball 𝟘 ρ) (mem-closed_ball-zero_iff.1 hs) (mem-closed_ball-zero_iff.1 ht) in
+        let e : c * (t - s) ≡ (E t - E s) - (F t - F s) = by_ring (reify terms) tt in
+        by_real （ b ， ap (λ (z : ℂ). ‖ z ‖) e ， norm-sub-le (E t - E s) (F t - F s) ， norm-mul c (t - s) ） (reify reals) tt
+
+    -- On the circle E is large.
+    edge : (t : ℂ) → ‖ t ‖ ≡ ρ → ρ * A / # 2 ≤ ‖ E t ‖
+    unfolding A
+    edge t h =
+        let c = deriv E 𝟘 in
+        let r = beyond 𝟘 t center (by_real h (reify reals) tt) in
+        let z : ‖ t - 𝟘 ‖ ≡ ρ = ap (λ (v : ℂ). ‖ v ‖) (sub-zero t) ∙ h in
+        let e : c * (t - 𝟘) ≡ E t - E 𝟘 - (E t - E 𝟘 - c * (t - 𝟘)) = by_ring (reify terms) tt in
+        let n : ‖ c * (t - 𝟘) ‖ ≡ A * ρ = norm-mul c _ ∙ ap (λ (x : ℝ). ‖ c ‖ * x) z in
+        let q : M / # 2 * ‖ t - 𝟘 ‖ ^ₙ 2 ≡ A * ρ / # 4 = ap (λ (x : ℝ). M / # 2 * x ^ₙ 2) z ∙ by_real (ap (λ (x : ℝ). x * ρ) Mρ) (reify reals) tt in
+        let u : A * ρ ≤ ‖ E t - E 𝟘 ‖ + ‖ E t - E 𝟘 - c * (t - 𝟘) ‖ = by_real （ n ， ap (λ (v : ℂ). ‖ v ‖) e ， norm-sub-le (E t - E 𝟘) (E t - E 𝟘 - c * (t - 𝟘)) ） (reify reals) tt in
+        by_real （ r ， q ， u ， norm-sub-le (E t) (E 𝟘) ， small ） (reify reals) tt
+
+    E0 : 𝟘 < ‖ E 𝟘 ‖
+    E0 = norm-pos_iff.1 start
+
+    small_A : ‖ E 𝟘 ‖ ≤ ρ / # 4 * A
+    unfolding A
+    small_A = small
+
+    -- E has a zero: otherwise 1/E would contradict Cauchy's bound at 0.
+    zero_exists : ∃ λ (δ : ℂ). ‖ δ ‖ ≤ ρ × E δ ≡ 𝟘
+    zero_exists = suppose_not λ none.
+        let ne : (t : ℂ) → ‖ t ‖ ≤ ρ → E t ≢ 𝟘 = λ t h z. none ∣ (t, (h, z)) ∣₁ in
+        let f : ℂ → ℂ = λ t. 𝟙 / E t in
+        let g : Good ρ f = λ t h. DifferentiableAt.div (HasDerivAt.differentiable_at (HasDerivAt.const t 𝟙)) (d t (by_real （ h ， ρR ） (reify reals) tt)) (ne t h) in
+        let k : 𝟘 < ρ * A = mul-pos ρ0 A0 in
+        let rim : (t : ℂ) → ‖ t ‖ ≡ ρ → ‖ f t ‖ ≤ # 2 / (ρ * A) = λ t h.
+              let e = edge t h in
+              let p : 𝟘 < ‖ E t ‖ = by_real （ e ， k ） (reify reals) tt in
+              let q : ‖ f t ‖ ≡ 𝟙 / ‖ E t ‖ = norm-div 𝟙 (E t) ∙ ap (λ (x : ℝ). x / ‖ E t ‖) (norm-one {α = ℂ}) in
+              let r : 𝟙 / ‖ E t ‖ ≤ # 2 / (ρ * A) = (div-le-div_iff₀ p k).1 (by_real e (reify reals) tt) in
+              by_real （ q ， r ） (reify reals) tt in
+        let c = cauchy ρ0 f g rim 0 in
+        let v : ‖ taylor f 0 ‖ ≡ 𝟙 / ‖ E 𝟘 ‖ = ap (λ (z : ℂ). ‖ z ‖) (at_zero f) ∙ norm-div 𝟙 (E 𝟘) ∙ ap (λ (x : ℝ). x / ‖ E 𝟘 ‖) (norm-one {α = ℂ}) in
+        let c' : ‖ taylor f 0 ‖ * 𝟙 ≤ # 2 / (ρ * A) = subst (λ (x : ℝ). ‖ taylor f 0 ‖ * x ≤ # 2 / (ρ * A)) (pow-zero ρ) c in
+        let w : 𝟙 / ‖ E 𝟘 ‖ ≤ # 2 / (ρ * A) = by_real （ c' ， v ） (reify reals) tt in
+        let u : 𝟙 * (ρ * A) ≤ # 2 * ‖ E 𝟘 ‖ = (div-le-div_iff₀ E0 k).0 w in
+        by_real （ u ， small_A ， k ） (reify reals) tt
+
+    mod _ (δ : ℂ) (δin : ‖ δ ‖ ≤ ρ) (Eδ : E δ ≡ 𝟘) where
+      -- The zero is close to 0.
+      near : # 3 * ‖ δ ‖ ≤ ρ
+      near = suppose_not λ far.
+          let x = ‖ δ ‖ in
+          let c = deriv E 𝟘 in
+          let z : ‖ δ - 𝟘 ‖ ≡ x = ap (λ (v : ℂ). ‖ v ‖) (sub-zero δ) in
+          let e : c * (δ - 𝟘) ≡ E δ - E 𝟘 - (E δ - E 𝟘 - c * (δ - 𝟘)) = by_ring (reify terms) tt in
+          let n : ‖ c * (δ - 𝟘) ‖ ≡ A * x = norm-mul c _ ∙ ap (λ (y : ℝ). ‖ c ‖ * y) z ∙ ap (λ (y : ℝ). y * x) A_is in
+          let r : ‖ E δ - E 𝟘 - c * (δ - 𝟘) ‖ ≤ M / # 2 * x ^ₙ 2 = by_real （ beyond 𝟘 δ center δin ， ap (λ (y : ℝ). M / # 2 * y ^ₙ 2) z ） (reify reals) tt in
+          let u : ‖ E δ - E 𝟘 ‖ ≡ ‖ E 𝟘 ‖ = ap (λ (v : ℂ). ‖ v ‖) {x = E δ - E 𝟘} {y = - E 𝟘} (ap (λ (v : ℂ). v - E 𝟘) Eδ ∙ by_ring (reify terms) tt) ∙ norm-neg (E 𝟘) in
+          let v : A * x ≤ ρ / # 4 * A + M / # 2 * x ^ₙ 2 =
+                by_real （ n ， ap (λ (v : ℂ). ‖ v ‖) e ， norm-sub-le (E δ - E 𝟘) (E δ - E 𝟘 - c * (δ - 𝟘)) ， r ， u ， small_A ） (reify reals) tt in
+          let v' : 𝟘 ≤ ρ / # 4 * A + M / # 2 * x ^ₙ 2 - A * x = by_real v (reify reals) tt in
+          let m : M * ρ * x ^ₙ 2 ≡ A / # 2 * x ^ₙ 2 = ap (λ (y : ℝ). y * x ^ₙ 2) Mρ in
+          let w : 𝟘 ≤ A * (ρ ^ₙ 2 + x ^ₙ 2 - # 4 * (x * ρ)) = by_real （ v' ✕ ρ0 ， m ） (reify reals) tt in
+          let g : 𝟘 < # 3 * x - ρ = by_real far (reify reals) tt in
+          let k : 𝟘 ≤ ρ - x = by_real δin (reify reals) tt in
+          let x0 : 𝟘 < x = by_real （ g ， ρ0 ） (reify reals) tt in
+          let y : 𝟘 < # 4 * (x * ρ) - ρ ^ₙ 2 - x ^ₙ 2 = by_real （ g ✕ k ， x0 ✕ x0 ） (reify reals) tt in
+          by_real （ w ， mul-pos A0 y ） (reify reals) tt
+
+      only : (t : ℂ) → ‖ t ‖ ≤ ρ → E t ≡ 𝟘 → t ≡ δ
+      only t h z =
+          let a = apart δ t δin h in
+          let b : ‖ E t - E δ ‖ ≡ 𝟘 = ap (λ (v : ℂ). ‖ v ‖) {x = E t - E δ} {y = 𝟘} (ap₂ (λ (u v : ℂ). u - v) z Eδ ∙ sub-zero 𝟘) ∙ norm-zero in
+          sub-eq-zero.0 (norm-eq-zero.0 (suppose_not λ n.
+            let p : 𝟘 < ‖ t - δ ‖ = norm-pos_iff.1 (λ q. n (ap (λ (v : ℂ). ‖ v ‖) q ∙ norm-zero)) in
+            by_real （ a ， b ， mul-pos A0 p ） (reify reals) tt))
+
+      h : ℂ
+      h = deriv E δ
+
+      h_is : h ≡ deriv E δ
+      unfolding h
+      h_is = refl
+
+      h_big : A / # 2 ≤ ‖ h ‖
+      unfolding h
+      h_big =
+          let c = deriv E 𝟘 in
+          let e : c ≡ deriv E δ - (deriv E δ - c) = by_ring (reify terms) tt in
+          by_real （ steady δ δin ， ap (λ (v : ℂ). ‖ v ‖) e ， norm-sub-le (deriv E δ) (deriv E δ - c) ， A_is ） (reify reals) tt
+
+      h0 : h ≢ 𝟘
+      h0 = norm-pos_iff.0 (by_real （ h_big ， A0 ） (reify reals) tt)
+
+      δ0 : δ ≢ 𝟘
+      δ0 z = start (sym (ap E z) ∙ Eδ)
+
+      -- E = (t - δ) D and D = h + (t - δ) S
+      times : (F : ℂ → ℂ) (t : ℂ) → (t - δ) * dslope F δ t ≡ F t - F δ
+      times F t = by_em (t ≡ δ)
+          (λ e. rw e (by_ring (reify terms) tt))
+          λ n.
+            let k : t - δ ≢ 𝟘 = λ z. n (sub-eq-zero.0 z) in
+            ap (λ (v : ℂ). (t - δ) * v) (dslope_of_ne F n ∙ slope_def_Field F δ t) ∙ field_simp (in_field ℂ ⨾ k) (reify terms) found tt
+
+      D : ℂ → ℂ
+      D = dslope E δ
+
+      S : ℂ → ℂ
+      S = dslope D δ
+
+      δ_in : δ ∈ ball {α = ℂ} 𝟘 R₁
+      δ_in = mem-ball-zero_iff.1 (by_real （ δin ， ρR ） (reify reals) tt)
+
+      D_at : (t : ℂ) → ‖ t ‖ < R₁ → DifferentiableAt ℂ D t
+      unfolding D
+      D_at t l =
+          DifferentiableOn.differentiable_at ((Complex.DifferentiableOn-dslope (IsOpen.mem-nhds Metric.IsOpen-ball δ_in)).1 E_on)
+            (IsOpen.mem-nhds Metric.IsOpen-ball (mem-ball-zero_iff.1 l))
+
+      S_at : (t : ℂ) → ‖ t ‖ < R₁ → DifferentiableAt ℂ S t
+      unfolding S
+      S_at t l =
+          DifferentiableOn.differentiable_at
+            ((Complex.DifferentiableOn-dslope (IsOpen.mem-nhds Metric.IsOpen-ball δ_in)).1 (DifferentiableOn.fold λ t m. DifferentiableAt.differentiable_within_at (D_at t (mem-ball-zero_iff.0 m))))
+            (IsOpen.mem-nhds Metric.IsOpen-ball (mem-ball-zero_iff.1 l))
+
+      D_here : D δ ≡ h
+      unfolding D h
+      D_here = dslope_same E δ
+
+      D_times : (t : ℂ) → (t - δ) * D t ≡ E t
+      unfolding D
+      D_times t = times E t ∙ ap (λ (v : ℂ). E t - v) Eδ ∙ sub-zero (E t)
+
+      S_times : (t : ℂ) → (t - δ) * S t ≡ D t - h
+      unfolding S
+      S_times t = times D t ∙ ap (λ (v : ℂ). D t - v) D_here
+
+      D_big : (t : ℂ) → ‖ t ‖ ≤ ρ → A / # 2 ≤ ‖ D t ‖
+      D_big t l = by_em (t ≡ δ)
+          (λ e. by_real （ h_big ， ap (λ (v : ℂ). ‖ v ‖) (ap D e ∙ D_here) ） (reify reals) tt)
+          λ n.
+            let p : 𝟘 < ‖ t - δ ‖ = norm-pos_iff.1 (λ z. n (sub-eq-zero.0 z)) in
+            let a = apart δ t δin l in
+            let b : ‖ E t - E δ ‖ ≡ ‖ t - δ ‖ * ‖ D t ‖ = ap (λ (v : ℂ). ‖ v ‖) {x = E t - E δ} {y = (t - δ) * D t} (ap (λ (v : ℂ). E t - v) Eδ ∙ sub-zero (E t) ∙ sym (D_times t)) ∙ norm-mul _ _ in
+            suppose_not λ q. let r : 𝟘 < A / # 2 - ‖ D t ‖ = by_real q (reify reals) tt in by_real （ a ， b ， mul-pos p r ） (reify reals) tt
+
+      D_ne : (t : ℂ) → ‖ t ‖ ≤ ρ → D t ≢ 𝟘
+      D_ne t l = norm-pos_iff.0 (by_real （ D_big t l ， A0 ） (reify reals) tt)
+
+      -- What remains of 1/E without its pole at δ.
+      G : ℂ → ℂ
+      G t = - S t / (h * D t)
+
+      G_good : Good ρ G
+      unfolding G
+      G_good t l =
+          let i : ‖ t ‖ < R₁ = by_real （ l ， ρR ） (reify reals) tt in
+          DifferentiableAt.div (DifferentiableAt.neg (S_at t i)) (DifferentiableAt.const-mul (D_at t i) h) (mul-ne-zero h0 (D_ne t l))
+
+      split : (t : ℂ) → ‖ t ‖ ≤ ρ → t ≢ δ → 𝟙 / E t ≡ 𝟙 / (h * (t - δ)) + G t
+      unfolding G
+      split t l n =
+          let k : t - δ ≢ 𝟘 = λ z. n (sub-eq-zero.0 z) in
+          let d1 = D_ne t l in
+          let e : (t - δ) * S t ≡ D t - h = S_times t in
+          ap (λ (v : ℂ). 𝟙 / v) (sym (D_times t)) ∙ field_simp (in_field ℂ ⨾ k ⨾ d1 ⨾ h0 ⨾ e) (reify terms) found tt
+
+      -- On the circle it is small.
+      G_edge : (t : ℂ) → ‖ t ‖ ≡ ρ → ‖ G t ‖ ≤ 𝟙 / (# 2 * ρ * ‖ h ‖)
+      unfolding G
+      G_edge t e =
+          let l : ‖ t ‖ ≤ ρ = by_real e (reify reals) tt in
+          let n : t - δ ≢ 𝟘 = λ z. by_real （ e ， ap (λ (v : ℂ). ‖ v ‖) (sub-eq-zero.0 z) ， near ， ρ0 ） (reify reals) tt in
+          let p : 𝟘 < ‖ t - δ ‖ = norm-pos_iff.1 n in
+          let H0 : 𝟘 < ‖ h ‖ = norm-pos_iff.1 h0 in
+          let Dp : 𝟘 < ‖ D t ‖ = norm-pos_iff.1 (D_ne t l) in
+          let q : (t - δ) * ((t - δ) * S t) ≡ E t - E δ - deriv E δ * (t - δ) =
+                ap (λ (v : ℂ). (t - δ) * v) (S_times t) ∙ (let u : (t - δ) * (D t - h) ≡ (t - δ) * D t - 𝟘 - h * (t - δ) = by_ring (reify terms) tt in u)
+                  ∙ ap₂ (λ (u v : ℂ). u - v - h * (t - δ)) (D_times t) (sym Eδ) ∙ ap (λ (v : ℂ). E t - E δ - v * (t - δ)) h_is in
+          let r : ‖ t - δ ‖ * (‖ t - δ ‖ * ‖ S t ‖) ≤ M / # 2 * ‖ t - δ ‖ ^ₙ 2 =
+                by_real （ beyond δ t δin l ， ap (λ (v : ℂ). ‖ v ‖) q ， norm-mul (t - δ) ((t - δ) * S t) ， ap (λ (x : ℝ). ‖ t - δ ‖ * x) (norm-mul (t - δ) (S t)) ） (reify reals) tt in
+          let S_small : ‖ S t ‖ ≤ M / # 2 = suppose_not λ z.
+                let g : 𝟘 < ‖ S t ‖ - M / # 2 = by_real z (reify reals) tt in
+                by_real （ r ， mul-pos (mul-pos p p) g ） (reify reals) tt in
+          let size : ‖ - S t / (h * D t) ‖ ≡ ‖ S t ‖ / (‖ h ‖ * ‖ D t ‖) = norm-div _ _ ∙ ap₂ (λ (x y : ℝ). x / y) (norm-neg (S t)) (norm-mul h (D t)) in
+          let P : 𝟘 < ‖ h ‖ * ‖ D t ‖ = mul-pos H0 Dp in
+          let Q : 𝟘 < # 2 * ρ * ‖ h ‖ = mul-pos (by_real ρ0 (reify reals) tt) H0 in
+          let w : ‖ S t ‖ * (# 2 * ρ * ‖ h ‖) ≤ 𝟙 * (‖ h ‖ * ‖ D t ‖) =
+                let a : 𝟘 ≤ M / # 2 - ‖ S t ‖ = by_real S_small (reify reals) tt in
+                let b : 𝟘 ≤ ‖ D t ‖ - A / # 2 = by_real (D_big t l) (reify reals) tt in
+                by_real （ a ✕ (ρ0 ✕ H0) ， b ✕ H0 ， ap (λ (x : ℝ). x * ‖ h ‖) Mρ ） (reify reals) tt in
+          by_real （ size ， (div-le-div_iff₀ P Q).1 w ） (reify reals) tt
+
+      G_taylor : (n : ℕ) → ‖ taylor G n ‖ * ρ ^ n ≤ 𝟙 / (# 2 * ρ * ‖ h ‖)
+      G_taylor = cauchy ρ0 G G_good G_edge
+
+      -- The coefficients of 1/E.
+      two_parts : (n : ℕ) → taylor (λ t. 𝟙 / E t) n ≡ taylor (U h δ h0 δ0) n + taylor G n
+      two_parts n =
+          let σ = s h δ h0 δ0 in
+          let σ0 = s0 h δ h0 δ0 in
+          let less : (t : ℂ) → ‖ t ‖ ≤ σ → ‖ t ‖ ≤ ρ = λ t l. by_real （ l ， s_is h δ h0 δ0 ， near ， norm_nonneg δ ， ρ0 ） (reify reals) tt in
+          let ne : (t : ℂ) → ‖ t ‖ ≤ σ → t ≢ δ = λ t l e. away h δ h0 δ0 t l (ap (λ (v : ℂ). v - δ) e ∙ (let q : δ - δ ≡ 𝟘 = by_ring (reify terms) tt in q)) in
+          let gu = U_good h δ h0 δ0 in
+          let gg : Good σ G = λ t l. G_good t (less t l) in
+          let f : Good σ (λ t. 𝟙 / E t) = λ t l.
+                DifferentiableAt.div (HasDerivAt.differentiable_at (HasDerivAt.const t 𝟙)) (d t (by_real （ less t l ， ρR ） (reify reals) tt))
+                  (λ z. ne t l (only t (less t l) z)) in
+          agree σ0 (λ t. 𝟙 / E t) (λ t. 𝟙 * U h δ h0 δ0 t + 𝟙 * G t) f (λ t l. DifferentiableAt.add (DifferentiableAt.const-mul (gu t l) 𝟙) (DifferentiableAt.const-mul (gg t l) 𝟙))
+              (λ t e. let l : ‖ t ‖ ≤ σ = by_real e (reify reals) tt in split t (less t l) (ne t l) ∙ ap (λ (v : ℂ). v + G t) (sym (U_is h δ h0 δ0 t)) ∙ (let a = U h δ h0 δ0 t in let q : a + G t ≡ 𝟙 * a + 𝟙 * G t = by_ring (reify terms) tt in q)) n
+            ∙ combine σ0 (U h δ h0 δ0) G gu gg 𝟙 𝟙 n ∙ (let a = taylor (U h δ h0 δ0) n in let b = taylor G n in let q : 𝟙 * a + 𝟙 * b ≡ a + b = by_ring (reify terms) tt in q)
+
+      -- The deviation from a geometric sequence.
+      ε : ℕ → ℂ
+      ε n = taylor G n * (h * δ ^ (n + 1))
+
+      with_error : (n : ℕ) → taylor (λ t. 𝟙 / E t) n * (h * δ ^ (n + 1)) ≡ ε n - 𝟙
+      unfolding ε
+      with_error n =
+          ap (λ (v : ℂ). v * (h * δ ^ (n + 1))) (two_parts n)
+            ∙ (let a = taylor (U h δ h0 δ0) n in let b = taylor G n in let z = h * δ ^ (n + 1) in let q : (a + b) * z ≡ b * z + a * z = by_ring (reify terms) tt in q)
+            ∙ ap (λ (v : ℂ). taylor G n * (h * δ ^ (n + 1)) + v) (pole h δ h0 δ0 n) ∙ (let b = taylor G n * (h * δ ^ (n + 1)) in let q : b + - 𝟙 ≡ b - 𝟙 = by_ring (reify terms) tt in q)
+
+      -- q = |δ|/ρ is at most 1/3, and the deviation of order n is at most q^(n+1)/2.
+      q : ℝ
+      q = ‖ δ ‖ / ρ
+
+      q_facts : 𝟘 < q × # 3 * q ≤ 𝟙 × ‖ δ ‖ ≡ q * ρ
+      unfolding q
+      q_facts =
+          let e : ‖ δ ‖ ≡ ‖ δ ‖ / ρ * ρ = field_simp (in_field ℝ ⨾ ne_of_gt ρ0) (reify terms) found tt in
+          (div-pos (norm-pos_iff.1 δ0) ρ0,
+            suppose_not (λ n. let g : 𝟘 < # 3 * (‖ δ ‖ / ρ) - 𝟙 = by_real n (reify reals) tt in by_real （ e ， near ， mul-pos g ρ0 ） (reify reals) tt), e)
+
+      ε_small : (n : ℕ) → # 2 * ‖ ε n ‖ ≤ q ^ (n + 1)
+      unfolding ε
+      ε_small n =
+          let H0 : 𝟘 < ‖ h ‖ = norm-pos_iff.1 h0 in
+          let P0 : 𝟘 < ρ ^ n = pow-pos ρ0 n in
+          let T = ‖ taylor G n ‖ in
+          let size : ‖ taylor G n * (h * δ ^ (n + 1)) ‖ ≡ T * (‖ h ‖ * (q ^ (n + 1) * (ρ ^ n * ρ))) =
+                norm-mul _ _ ∙ ap (λ (x : ℝ). T * x) (norm-mul h _ ∙ ap (λ (x : ℝ). ‖ h ‖ * x) (norm-pow δ (n + 1) ∙ ap (λ (x : ℝ). x ^ (n + 1)) q_facts.2 ∙ mul-pow q ρ (n + 1) ∙ ap (λ (x : ℝ). q ^ (n + 1) * x) (pow-succ ρ n))) in
+          let Q0 : 𝟘 < q ^ (n + 1) = pow-pos q_facts.0 (n + 1) in
+          let g : T * ρ ^ n * (# 2 * ρ * ‖ h ‖) ≤ 𝟙 =
+                let W : 𝟘 < # 2 * ρ * ‖ h ‖ = mul-pos (by_real ρ0 (reify reals) tt) H0 in
+                let a : T * ρ ^ n * (# 2 * ρ * ‖ h ‖) ≤ 𝟙 / (# 2 * ρ * ‖ h ‖) * (# 2 * ρ * ‖ h ‖) = mul-le-mul_of_nonneg_right (G_taylor n) (le_of_lt W) in
+                let b : 𝟙 / (# 2 * ρ * ‖ h ‖) * (# 2 * ρ * ‖ h ‖) ≡ 𝟙 = field_simp (in_field ℝ ⨾ ne_of_gt ρ0 ⨾ ne_of_gt H0) (reify terms) found tt in
+                by_real （ a ， b ） (reify reals) tt in
+          let g' : 𝟘 ≤ 𝟙 - T * ρ ^ n * (# 2 * ρ * ‖ h ‖) = by_real g (reify reals) tt in
+          by_real （ size ， g' ✕ Q0 ） (reify reals) tt
+
+      small₂ : # 2 * ‖ ε two ‖ ≤ q ^ₙ 3
+      small₂ = by_real （ ε_small two ， power_three q ） (reify reals) tt
+
+      small₃ : # 2 * ‖ ε three ‖ ≤ q ^ₙ 4
+      small₃ = by_real （ ε_small three ， power_four q ） (reify reals) tt
+
+      not_one : ε three ≢ 𝟙
+      not_one z =
+          let b : ‖ ε three ‖ ≡ 𝟙 = ap (λ (v : ℂ). ‖ v ‖) z ∙ norm-one in
+          by_real （ small₃ ， b ， fourth q (le_of_lt q_facts.0) q_facts.1 ） (reify reals) tt
+
+      -- The quotient of two coefficients.
+      quotient_is : taylor (λ t. 𝟙 / E t) two / taylor (λ t. 𝟙 / E t) three - δ ≡ δ * (ε two - ε three) / (ε three - 𝟙)
+      quotient_is =
+          let c₂ = taylor (λ t. 𝟙 / E t) two in
+          let c₃ = taylor (λ t. 𝟙 / E t) three in
+          let a : c₂ * (h * (δ * δ * δ)) ≡ ε two - 𝟙 = ap (λ (v : ℂ). c₂ * (h * v)) (cube δ) ∙ with_error two in
+          let b : c₃ * (h * (δ * δ * δ * δ)) ≡ ε three - 𝟙 = ap (λ (v : ℂ). c₃ * (h * v)) (quartic δ) ∙ with_error three in
+          let e3 : ε three - 𝟙 ≢ 𝟘 = λ z. not_one (sub-eq-zero.0 z) in
+          let k3 : c₃ ≢ 𝟘 = λ z. e3 (sym b ∙ ap (λ (v : ℂ). v * (h * (δ * δ * δ * δ))) z ∙ by_ring (reify terms) tt) in
+          quotient_by δ c₂ c₃ (ε two) (ε three) h k3 e3 h0 δ0 a b
+
+      quotient_near : ‖ taylor (λ t. 𝟙 / E t) two / taylor (λ t. 𝟙 / E t) three - δ ‖ ≤ ‖ δ ‖ ^ₙ 4 / ρ ^ₙ 3
+      quotient_near =
+          let e3 : ε three - 𝟙 ≢ 𝟘 = λ z. not_one (sub-eq-zero.0 z) in
+          let w : ‖ taylor (λ t. 𝟙 / E t) two / taylor (λ t. 𝟙 / E t) three - δ ‖ ≡ ‖ δ ‖ * ‖ ε two - ε three ‖ / ‖ ε three - 𝟙 ‖ =
+                ap (λ (v : ℂ). ‖ v ‖) quotient_is ∙ norm-div _ _ ∙ ap (λ (x : ℝ). x / ‖ ε three - 𝟙 ‖) (norm-mul δ _) in
+          let e : ‖ δ ‖ ^ₙ 4 / ρ ^ₙ 3 ≡ ‖ δ ‖ * q ^ₙ 3 = by_ratio ‖ δ ‖ q ρ (ne_of_gt ρ0) q_facts.2 in
+          estimate ‖ δ ‖ q ‖ ε two ‖ ‖ ε three ‖ ‖ ε two - ε three ‖ ‖ ε three - 𝟙 ‖ _ _ (norm_nonneg δ) (le_of_lt q_facts.0) q_facts.1 small₂ small₃ (norm-sub-le (ε two) (ε three))
+            (by_real （ norm-sub-le (ε three) (ε three - 𝟙) ， ap (λ (v : ℂ). ‖ v ‖) {x = ε three - (ε three - 𝟙)} {y = 𝟙} (by_ring (reify terms) tt) ， norm-one {α = ℂ} ） (reify reals) tt) w e
+
+-- Theorem 6 (One Evaluation) of the paper on one evaluation (one_evaluation.tex). E is analytic in a disc that is larger than |t| ≤ ρ.
+pub one_evaluation : {R₁ ρ : ℝ} → 𝟘 < ρ → ρ < R₁ → (E : ℂ → ℂ) → ((t : ℂ) → ‖ t ‖ < R₁ → DifferentiableAt ℂ E t)
+    → deriv E 𝟘 ≢ 𝟘
+    → ((t : ℂ) → ‖ t ‖ ≤ ρ → ‖ deriv (deriv E) t ‖ ≤ ‖ deriv E 𝟘 ‖ / (# 2 * ρ))
+    → E 𝟘 ≢ 𝟘 → ‖ E 𝟘 ‖ ≤ ρ / # 4 * ‖ deriv E 𝟘 ‖
+    → ∃ λ (δ : ℂ). E δ ≡ 𝟘 × ‖ δ ‖ ≤ ρ / # 3 × ((t : ℂ) → ‖ t ‖ ≤ ρ → E t ≡ 𝟘 → t ≡ δ)
+        × ‖ taylor (λ t. 𝟙 / E t) two / taylor (λ t. 𝟙 / E t) three - δ ‖ ≤ ‖ δ ‖ ^ₙ 4 / ρ ^ₙ 3
+one_evaluation ρ0 ρR E d slope curv start small =
+    obtain (zero_exists ρ0 ρR E d slope curv start small) λ δ h.
+      ∣ (δ, (h.1, by_real (near ρ0 ρR E d slope curv start small δ h.0 h.1) (reify reals) tt, only ρ0 ρR E d slope curv start small δ h.0 h.1,
+        quotient_near ρ0 ρR E d slope curv start small δ h.0 h.1)) ∣₁

@@ -1,0 +1,459 @@
+-- Theorem 16 of the paper on one evaluation (one_evaluation.tex): the conditions under which one evaluation of F yields the crossing.
+from crossings.Bothkinds use d₀, d₁, d₂, d₃, size₂, size₃, size₄, ρ-change, ρ0, ρι, ι0
+unfoldable from crossings.Bothkinds use F, G₁, G₂, G₃, G₄, ι, ρ
+from crossings.Curves use cos_sq, residual
+from crossings.Halfrevolution use squared
+from crossings.Handy use product_small
+unfoldable from crossings.Turnrates use r as cosβ
+from crossings.Majorant use taylor₄
+from crossings.Remainder use mean_value, taylor
+from crossings.Signs use rises_through
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero
+from mathlib.Algebra.GroupWithZero.Defs use mul-zero, mul_left_cancel₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_nonneg, abs_of_nonneg, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use mul-pos, mul_nonneg
+from mathlib.Algebra.Order.Ring.Abs use abs-mul, abs-mul-abs_self
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt, deriv
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ, 𝟘ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use lt-or-gt_of_ne
+from mathlib.Order.Defs.PartialOrder use le_of_lt, le_rfl
+from mathlib.Prelude.Base use -◌, ap, by_em, fun_ext, obtain, or_elim, refl, subst, suppose_not, sym, ℤ, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, field_simp, found, in_field, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.Topology.Defs.Basic use Continuous
+mod Continuous where
+  pub from mathlib.Topology.Continuous.Continuous use iff_ContinuousAt
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use const-add
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, continuous_at, deriv, id
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, mul-const
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin
+
+-- body
+mod _ {f α₀ : ℝ} (αr : ℝ) (f0 : 𝟘 ≤ f) (f1 : f < 𝟙) (s0 : 𝟘 < Real.sin α₀) (c0 : 𝟘 < Real.cos α₀) (lon₀ iso₀ : ℝ) (k : ℤ) (small : f ≤ 𝟙 / # 290) (σ₀ : ℝ) where
+  H : ℝ → ℝ
+  H = F αr f0 f1 s0 c0 lon₀ iso₀ k
+
+  H₁ : ℝ → ℝ
+  H₁ = G₁ αr f0 f1 s0 c0 lon₀ iso₀ k small
+
+  H₂ : ℝ → ℝ
+  H₂ = G₂ αr f0 f1 s0 c0 lon₀ iso₀ k small
+
+  H₃ : ℝ → ℝ
+  H₃ = G₃ αr f0 f1 s0 c0 lon₀ iso₀ k small
+
+  H₄ : ℝ → ℝ
+  H₄ = G₄ αr f0 f1 s0 c0 lon₀ iso₀ k small
+
+  h₀ : (t : ℝ) → HasDerivAt H (H₁ t) t
+  unfolding H H₁
+  h₀ = d₀ αr f0 f1 s0 c0 lon₀ iso₀ k small
+
+  h₁ : (t : ℝ) → HasDerivAt H₁ (H₂ t) t
+  unfolding H₁ H₂
+  h₁ = d₁ αr f0 f1 s0 c0 lon₀ iso₀ k small
+
+  h₂ : (t : ℝ) → HasDerivAt H₂ (H₃ t) t
+  unfolding H₂ H₃
+  h₂ = d₂ αr f0 f1 s0 c0 lon₀ iso₀ k small
+
+  h₃ : (t : ℝ) → HasDerivAt H₃ (H₄ t) t
+  unfolding H₃ H₄
+  h₃ = d₃ αr f0 f1 s0 c0 lon₀ iso₀ k small
+
+  -- R = cos β at σ₀, and its reciprocal u
+  R : ℝ
+  R = ρ αr f0 f1 s0 c0 lon₀ iso₀ k small σ₀
+
+  u : ℝ
+  u = ι αr f0 f1 s0 c0 lon₀ iso₀ k small σ₀
+
+  Ru : R * u ≡ 𝟙
+  unfolding R u
+  Ru = ρι αr f0 f1 s0 c0 lon₀ iso₀ k small σ₀
+
+  R0 : 𝟘 < R
+  unfolding R
+  R0 = ρ0 αr f0 f1 s0 c0 lon₀ iso₀ k small σ₀
+
+  u0 : 𝟘 < u
+  unfolding u
+  u0 = ι0 αr f0 f1 s0 c0 lon₀ iso₀ k small σ₀
+
+  -- The Taylor coefficients of F at σ₀
+  a₀ : ℝ
+  a₀ = H σ₀
+
+  a₁ : ℝ
+  a₁ = H₁ σ₀
+
+  a₂ : ℝ
+  a₂ = H₂ σ₀ / # 2
+
+  a₃ : ℝ
+  a₃ = H₃ σ₀ / # 6
+
+  a₂-le : ∣ a₂ ∣ ≤ # 502 / # 1000 * (u * u)
+  unfolding a₂ H₂ u
+  a₂-le = by_real （ size₂ αr f0 f1 s0 c0 lon₀ iso₀ k small σ₀ ， square u ） (reify reals) tt
+
+  a₃-le : ∣ a₃ ∣ ≤ 𝟙 / # 3 * (u * u * u)
+  unfolding a₃ H₃ u
+  a₃-le = by_real (size₃ αr f0 f1 s0 c0 lon₀ iso₀ k small σ₀) (reify reals) tt
+
+  mod _ (X X₂ X₃ δ° : ℝ) (eX : a₁ * X ≡ - a₀) (e₂ : a₁ * X₂ ≡ a₂ * X) (e₃ : a₁ * X₃ ≡ a₃ * (X * X)) (eδ : δ° * (𝟙 + # 2 * X₂ + X₃) ≡ X * (𝟙 + X₂))
+      (c₁ : ∣ δ° ∣ ≤ # 3 / # 100000 * R) (c₂ : ∣ X₂ ∣ + ∣ X₃ ∣ ≤ 𝟙 / # 100) (c₃ : (∣ X₂ ∣ + ∣ X₃ ∣) * ∣ δ° ∣ ≤ # 6 / # 10000000000 * R)
+      (c₄ : 𝟙 / # 1000000000 ≤ ∣ a₁ ∣ * R) where
+    ξ : ℝ
+    ξ = ∣ X₂ ∣ + ∣ X₃ ∣
+
+    ξ0 : 𝟘 ≤ ξ
+    unfolding ξ
+    ξ0 = by_real （ abs_nonneg X₂ ， abs_nonneg X₃ ） (reify reals) tt
+
+    -- X and δ° are almost equal.
+    X-near : ∣ X - δ° ∣ ≤ # 607 / # 1000000000000 * R
+    X-near =
+        let e : (X - δ°) * (𝟙 + X₂) ≡ δ° * (X₂ + X₃) = by_real eδ (reify reals) tt in
+        let a : ∣ X - δ° ∣ * ∣ 𝟙 + X₂ ∣ ≡ ∣ δ° ∣ * ∣ X₂ + X₃ ∣ = sym (abs-mul (X - δ°) (𝟙 + X₂)) ∙ ap (λ (x : ℝ). ∣ x ∣) e ∙ abs-mul δ° (X₂ + X₃) in
+        let b : 𝟘 ≤ ∣ 𝟙 + X₂ ∣ - # 99 / # 100 = by_real c₂ (reify reals) tt in
+        let c : 𝟘 ≤ ∣ X₂ ∣ + ∣ X₃ ∣ - ∣ X₂ + X₃ ∣ = by_real tt (reify reals) tt in
+        by_real （ a ， abs_nonneg (X - δ°) ✕ b ， abs_nonneg δ° ✕ c ， c₃ ， R0 ） (reify reals) tt
+
+    X-le : ∣ X ∣ ≤ # 3001 / # 100000000 * R
+    X-le = by_real （ X-near ， c₁ ， R0 ） (reify reals) tt
+
+    ξX : ξ * ∣ X ∣ ≤ # 607 / # 1000000000000 * R
+    unfolding ξ
+    ξX =
+        let a : 𝟘 ≤ ∣ δ° ∣ + ∣ X - δ° ∣ - ∣ X ∣ = by_real tt (reify reals) tt in
+        let b : 𝟘 ≤ 𝟙 / # 100 - (∣ X₂ ∣ + ∣ X₃ ∣) = by_real c₂ (reify reals) tt in
+        let z : 𝟘 ≤ ∣ X₂ ∣ + ∣ X₃ ∣ = by_real （ abs_nonneg X₂ ， abs_nonneg X₃ ） (reify reals) tt in
+        by_real （ c₃ ， z ✕ a ， b ✕ abs_nonneg (X - δ°) ， X-near ， R0 ） (reify reals) tt
+
+    -- 1/cos β on the way
+    ι-near : (τ : ℝ) → ∣ τ ∣ ≤ # 2 * ∣ X ∣ → ι αr f0 f1 s0 c0 lon₀ iso₀ k small (σ₀ + τ) ≤ # 10001 / # 10000 * u
+    unfolding u
+    ι-near τ t =
+        let I = ι αr f0 f1 s0 c0 lon₀ iso₀ k small (σ₀ + τ) in let P = ρ αr f0 f1 s0 c0 lon₀ iso₀ k small (σ₀ + τ) in
+        let Q = ρ αr f0 f1 s0 c0 lon₀ iso₀ k small σ₀ in let U = ι αr f0 f1 s0 c0 lon₀ iso₀ k small σ₀ in
+        let I0 = ι0 αr f0 f1 s0 c0 lon₀ iso₀ k small (σ₀ + τ) in let U0 = ι0 αr f0 f1 s0 c0 lon₀ iso₀ k small σ₀ in
+        let x : ∣ X ∣ ≤ # 3001 / # 100000000 * Q = unfold R in X-le in
+        let a : 𝟘 ≤ P - # 99993 / # 100000 * Q = by_real （ ρ-change αr f0 f1 s0 c0 lon₀ iso₀ k small σ₀ τ ， t ， x ， ρ0 αr f0 f1 s0 c0 lon₀ iso₀ k small σ₀ ） (reify reals) tt in
+        by_real （ mul_nonneg (mul_nonneg a (le_of_lt I0)) (le_of_lt U0) ， ap (λ (x : ℝ). x * U) (ρι αr f0 f1 s0 c0 lon₀ iso₀ k small (σ₀ + τ)) ， ap (λ (x : ℝ). x * I) (ρι αr f0 f1 s0 c0 lon₀ iso₀ k small σ₀) ， U0 ） (reify reals) tt
+
+    u2 : 𝟘 < u * u
+    u2 = mul-pos u0 u0
+
+    u4 : 𝟘 < u * u * u * u
+    u4 = mul-pos (mul-pos u2 u0) u0
+
+    H₄-near : (τ : ℝ) → ∣ τ ∣ ≤ # 2 * ∣ X ∣ → ∣ H₄ (σ₀ + τ) ∣ ≤ # 607 / # 100 * (u * u * u * u)
+    unfolding H₄
+    H₄-near τ t =
+        let p = ι αr f0 f1 s0 c0 lon₀ iso₀ k small (σ₀ + τ) in let q = # 10001 / # 10000 * u in
+        let p0 : 𝟘 ≤ p = le_of_lt (ι0 αr f0 f1 s0 c0 lon₀ iso₀ k small (σ₀ + τ)) in let q0 : 𝟘 ≤ q = by_real u0 (reify reals) tt in
+        let d : 𝟘 ≤ q - p = by_real (ι-near τ t) (reify reals) tt in
+        let e : 𝟘 ≤ q * q - p * p = by_real （ d ✕ p0 ， d ✕ q0 ） (reify reals) tt in
+        let g : p * p * p * p ≤ q * q * q * q = by_real （ e ✕ mul_nonneg p0 p0 ， e ✕ mul_nonneg q0 q0 ） (reify reals) tt in
+        by_real （ size₄ αr f0 f1 s0 c0 lon₀ iso₀ k small (σ₀ + τ) ， g ， u4 ） (reify reals) tt
+
+    part : (τ s : ℝ) → ∣ τ ∣ ≤ # 2 * ∣ X ∣ → 𝟘 ≤ s → s ≤ 𝟙 → ∣ s * τ ∣ ≤ # 2 * ∣ X ∣
+    part τ s t p q = product_small s τ _ (by_real （ abs_of_nonneg p ， q ） (reify reals) tt) t
+
+    -- The remainders of Taylor's formula for F and for F'
+    rest : (τ : ℝ) → ∣ τ ∣ ≤ # 2 * ∣ X ∣ → ∣ H (σ₀ + τ) - a₀ - a₁ * τ - a₂ * (τ * τ) - a₃ * (τ * τ * τ) ∣ ≤ # 253 / # 1000 * (u * u * u * u) * (τ * τ * τ * τ)
+    unfolding a₀ a₁ a₂ a₃
+    rest τ t =
+        let T4 : 𝟘 ≤ τ * τ * τ * τ = by_real (square (τ * τ)) (reify reals) tt in
+        by_real （ taylor₄ H H₁ H₂ H₃ H₄ σ₀ τ _ h₀ h₁ h₂ h₃ (λ s p q. H₄-near (s * τ) (part τ s t p q)) ， le_of_lt u4 ✕ T4 ） (reify reals) tt
+
+    rest₁ : (τ : ℝ) → ∣ τ ∣ ≤ # 2 * ∣ X ∣ → ∣ H₁ (σ₀ + τ) - a₁ - # 2 * a₂ * τ - # 3 * a₃ * (τ * τ) ∣ ≤ # 1012 / # 1000 * (u * u * u * u) * (∣ τ ∣ * ∣ τ ∣ * ∣ τ ∣)
+    unfolding a₁ a₂ a₃
+    rest₁ τ t =
+        let A0 = abs_nonneg τ in
+        by_real （ taylor H₁ H₂ H₃ H₄ σ₀ τ _ (λ s _ _. h₁ (σ₀ + s * τ)) (λ s _ _. h₂ (σ₀ + s * τ)) (λ s _ _. h₃ (σ₀ + s * τ)) (λ s p q. H₄-near (s * τ) (part τ s t p q)) ，
+            le_of_lt u4 ✕ mul_nonneg (mul_nonneg A0 A0) A0 ） (reify reals) tt
+
+    -- m = |X|/cos β is at most 3.001 × 10⁻⁵, and 1/cos β is at most 10⁹ |F'|.
+    m : ℝ
+    m = ∣ X ∣ * u
+
+    m0 : 𝟘 ≤ m
+    unfolding m
+    m0 = mul_nonneg (abs_nonneg X) (le_of_lt u0)
+
+    m1 : m ≤ # 3001 / # 100000000
+    unfolding m
+    m1 = let g : 𝟘 ≤ # 3001 / # 100000000 * R - ∣ X ∣ = by_real X-le (reify reals) tt in by_real （ g ✕ u0 ， Ru ） (reify reals) tt
+
+    ua : u ≤ # 1000000000 * ∣ a₁ ∣
+    ua = let g : 𝟘 ≤ ∣ a₁ ∣ * R - 𝟙 / # 1000000000 = by_real c₄ (reify reals) tt in by_real （ g ✕ u0 ， ap (λ (x : ℝ). ∣ a₁ ∣ * x) Ru ） (reify reals) tt
+
+    A0 : 𝟘 < ∣ a₁ ∣
+    A0 = by_real （ ua ， u0 ） (reify reals) tt
+
+    -- u⁴ |X|³ is tiny compared with |F'|.
+    tiny : u * u * u * u * (∣ X ∣ * ∣ X ∣ * ∣ X ∣) ≤ # 28 / # 1000000 * ∣ a₁ ∣
+    tiny =
+        let b : 𝟘 ≤ # 3001 / # 100000000 - m = by_real m1 (reify reals) tt in
+        let c : m * m * m ≤ # 28 / # 1000000000000000 = by_real （ b ✕ mul_nonneg m0 m0 ， b ✕ m0 ， b ） (reify reals) tt in
+        let c' : 𝟘 ≤ # 28 / # 1000000000000000 - m * m * m = by_real c (reify reals) tt in
+        let e : u * u * u * u * (∣ X ∣ * ∣ X ∣ * ∣ X ∣) ≡ m * m * m * u = unfold m in by_real tt (reify reals) tt in
+        by_real （ e ， c' ✕ u0 ， ua ） (reify reals) tt
+
+    X₂-le : ∣ X₂ ∣ ≤ 𝟙 / # 100
+    X₂-le = by_real （ c₂ ， abs_nonneg X₃ ） (reify reals) tt
+
+    X₃-le : ∣ X₃ ∣ ≤ 𝟙 / # 100
+    X₃-le = by_real （ c₂ ， abs_nonneg X₂ ） (reify reals) tt
+
+    e₂' : ∣ a₂ ∣ * ∣ X ∣ ≡ ∣ a₁ ∣ * ∣ X₂ ∣
+    e₂' = sym (abs-mul a₂ X) ∙ ap (λ (x : ℝ). ∣ x ∣) (sym e₂) ∙ abs-mul a₁ X₂
+
+    e₃' : ∣ a₃ ∣ * (∣ X ∣ * ∣ X ∣) ≡ ∣ a₁ ∣ * ∣ X₃ ∣
+    e₃' = ap (λ (x : ℝ). ∣ a₃ ∣ * x) (sym (abs-mul X X)) ∙ sym (abs-mul a₃ (X * X)) ∙ ap (λ (x : ℝ). ∣ x ∣) (sym e₃) ∙ abs-mul a₁ X₃
+
+    -- F' hardly changes within 2 |X|.
+    slope : (τ : ℝ) → ∣ τ ∣ ≤ # 2 * ∣ X ∣ → ∣ H₁ (σ₀ + τ) - a₁ ∣ ≤ ∣ a₁ ∣ / # 2
+    slope τ t =
+        let A = ∣ τ ∣ in let Y = ∣ X ∣ in let A0' = abs_nonneg τ in let Y0 = abs_nonneg X in
+        let d : 𝟘 ≤ # 2 * Y - A = by_real t (reify reals) tt in
+        let AA : A * A ≤ # 4 * (Y * Y) = by_real （ d ✕ A0' ， d ✕ Y0 ） (reify reals) tt in
+        let AA' : 𝟘 ≤ # 4 * (Y * Y) - A * A = by_real AA (reify reals) tt in
+        let AAA : A * A * A ≤ # 8 * (Y * Y * Y) = by_real （ AA' ✕ A0' ， d ✕ mul_nonneg Y0 Y0 ） (reify reals) tt in
+        let AAA' : 𝟘 ≤ # 8 * (Y * Y * Y) - A * A * A = by_real AAA (reify reals) tt in
+        let p : ∣ # 2 * a₂ * τ ∣ ≤ # 4 * (∣ a₁ ∣ * ∣ X₂ ∣) = by_real （ abs-mul (# 2 * a₂) τ ， ap (λ (x : ℝ). x * A) (abs-mul (# 2) a₂) ， ap (λ (x : ℝ). x * ∣ a₂ ∣ * A) (abs_of_nonneg {a = # 2} (by_real tt (reify reals) tt)) ， abs_nonneg a₂ ✕ d ， e₂' ） (reify reals) tt in
+        let q : ∣ # 3 * a₃ * (τ * τ) ∣ ≤ # 12 * (∣ a₁ ∣ * ∣ X₃ ∣) =
+              by_real （ abs-mul (# 3 * a₃) (τ * τ) ， （ ap (λ (x : ℝ). x * ∣ τ * τ ∣) (abs-mul (# 3) a₃) ， ap (λ (x : ℝ). x * ∣ a₃ ∣ * ∣ τ * τ ∣) (abs_of_nonneg {a = # 3} (by_real tt (reify reals) tt)) ， ap (λ (x : ℝ). # 3 * ∣ a₃ ∣ * x) (abs-mul τ τ) ） ，
+                  abs_nonneg a₃ ✕ AA' ， e₃' ） (reify reals) tt in
+        let r : u * u * u * u * (A * A * A) ≤ # 224 / # 1000000 * ∣ a₁ ∣ = by_real （ le_of_lt u4 ✕ AAA' ， tiny ） (reify reals) tt in
+        let x2 : 𝟘 ≤ 𝟙 / # 100 - ∣ X₂ ∣ - ∣ X₃ ∣ = by_real c₂ (reify reals) tt in
+        by_real （ rest₁ τ t ， p ， q ， r ， A0 ✕ x2 ， A0 ✕ abs_nonneg X₂ ） (reify reals) tt
+
+    turns_not : (τ : ℝ) → ∣ τ ∣ ≤ # 2 * ∣ X ∣ → 𝟘 < a₁ * H₁ (σ₀ + τ)
+    turns_not τ t =
+        let D = H₁ (σ₀ + τ) - a₁ in
+        let d : 𝟘 ≤ ∣ a₁ ∣ / # 2 - ∣ D ∣ = by_real (slope τ t) (reify reals) tt in
+        by_real （ A0 ✕ d ， abs-mul-abs_self a₁ ， abs-mul a₁ D ， mul-pos A0 A0 ） (reify reals) tt
+
+    -- a₁ F increases.
+    moves : (τ τ' : ℝ) → ∣ τ ∣ ≤ # 2 * ∣ X ∣ → ∣ τ' ∣ ≤ # 2 * ∣ X ∣ → τ < τ' → 𝟘 < a₁ * (H (σ₀ + τ') - H (σ₀ + τ))
+    moves τ τ' t t' l =
+        obtain (mean_value H H₁ (σ₀ + τ) (σ₀ + τ') (by_real l (reify reals) tt) (λ s _ _. h₀ s)) λ c k.
+          let e : σ₀ + (c - σ₀) ≡ c = by_real tt (reify reals) tt in
+          let g = turns_not (c - σ₀) (by_real （ k.0.0 ， k.0.1 ， t ， t' ） (reify reals) tt) in
+          let w : 𝟘 < τ' - τ = by_real l (reify reals) tt in
+          by_real （ ap (λ (x : ℝ). a₁ * x) k.1 ， g ✕ w ， ap (λ (x : ℝ). a₁ * H₁ x * (τ' - τ)) e ） (reify reals) tt
+
+    unique : (τ τ' : ℝ) → ∣ τ ∣ ≤ # 2 * ∣ X ∣ → ∣ τ' ∣ ≤ # 2 * ∣ X ∣ → H (σ₀ + τ) ≡ 𝟘 → H (σ₀ + τ') ≡ 𝟘 → τ ≡ τ'
+    unique τ τ' t t' z z' = suppose_not λ ne.
+        or_elim (lt-or-gt_of_ne ne)
+          (λ l. by_real （ moves τ τ' t t' l ， ap (λ (x : ℝ). a₁ * x) z ， ap (λ (x : ℝ). a₁ * x) z' ） (reify reals) tt)
+          λ l. by_real （ moves τ' τ t' t l ， ap (λ (x : ℝ). a₁ * x) z ， ap (λ (x : ℝ). a₁ * x) z' ） (reify reals) tt
+
+    -- The place λ X, and the size of the remainder there
+    within : (l : ℝ) → 𝟘 ≤ l → l ≤ # 2 → ∣ l * X ∣ ≤ # 2 * ∣ X ∣
+    within l l0 l2 = let d : 𝟘 ≤ # 2 - l = by_real l2 (reify reals) tt in by_real （ abs-mul l X ， ap (λ (x : ℝ). x * ∣ X ∣) (abs_of_nonneg l0) ， d ✕ abs_nonneg X ） (reify reals) tt
+
+    Rem : ℝ → ℝ
+    Rem l = H (σ₀ + l * X) - a₀ - a₁ * (l * X) - a₂ * (l * X * (l * X)) - a₃ * (l * X * (l * X) * (l * X))
+
+    Rem-le : (l : ℝ) → 𝟘 ≤ l → l ≤ # 2 → ∣ Rem l ∣ ≤ # 253 / # 1000 * (l * l * l * l) * (m * m * m * m)
+    unfolding Rem m
+    Rem-le l l0 l2 =
+        let Y = ∣ X ∣ in
+        let e : l * X * (l * X) * (l * X) * (l * X) ≡ l * l * l * l * (Y * Y * (Y * Y)) =
+              by_real （ ap (λ (x : ℝ). l * l * l * l * (X * X) * x) (abs-mul-abs_self X) ， ap (λ (x : ℝ). l * l * l * l * x * (Y * Y)) (abs-mul-abs_self X) ） (reify reals) tt in
+        by_real （ rest (l * X) (within l l0 l2) ， ap (λ (x : ℝ). u * u * u * u * x) e ） (reify reals) tt
+
+    m4 : m * m * m * m ≤ # 28 / # 1000000 * (∣ a₁ ∣ * ∣ X ∣)
+    m4 = let g : 𝟘 ≤ # 28 / # 1000000 * ∣ a₁ ∣ - u * u * u * u * (∣ X ∣ * ∣ X ∣ * ∣ X ∣) = by_real tiny (reify reals) tt in
+        unfold m in by_real (g ✕ abs_nonneg X) (reify reals) tt
+
+    -- F at this place
+    value : (l : ℝ) → H (σ₀ + l * X) ≡ a₁ * X * (l - 𝟙 + X₂ * (l * l) + X₃ * (l * l * l)) + Rem l
+    unfolding Rem
+    value l = by_real （ eX ， ap (λ (x : ℝ). x * (X * (l * l))) e₂ ， ap (λ (x : ℝ). x * (X * (l * l * l))) e₃ ） (reify reals) tt
+
+    exists : ∃ λ (l : ℝ). (𝟘 ≤ l × l ≤ # 2) × H (σ₀ + l * X) ≡ 𝟘
+    exists =
+        by_em (X ≡ 𝟘)
+          (λ x0. ∣ (𝟘, ((le_rfl, by_real tt (reify reals) tt),
+            ap H {x = σ₀ + 𝟘 * X} {y = σ₀} (by_real tt (reify reals) tt) ∙ (let e : H σ₀ ≡ a₀ = unfold a₀ in refl in by_real （ e ， eX ， ap (λ (x : ℝ). a₁ * x) x0 ） (reify reals) tt))) ∣₁)
+          λ x0.
+            let g : ℝ → ℝ = λ l. a₁ * X * H (σ₀ + l * X) in
+            let c : Continuous g = Continuous.iff_ContinuousAt.1 λ l. HasDerivAt.continuous_at (HasDerivAt.const-mul (a₁ * X)
+                  (HasDerivAt.comp l {h₂ = H} (h₀ (σ₀ + l * X)) (HasDerivAt.const-add σ₀ (HasDerivAt.mul-const (HasDerivAt.id l) X)))) in
+            let a0 : a₁ ≢ 𝟘 = λ e. by_real （ A0 ， ap (λ (x : ℝ). ∣ x ∣) e ） (reify reals) tt in
+            let S = a₁ * X in
+            let SS : 𝟘 ≤ S * S = by_real (square S) (reify reals) tt in
+            let low : g 𝟘 ≤ 𝟘 = by_real （ ap (λ (x : ℝ). S * H x) {x = σ₀ + 𝟘 * X} {y = σ₀} (by_real tt (reify reals) tt) ， (let e : H σ₀ ≡ a₀ = unfold a₀ in refl in ap (λ (x : ℝ). S * x) e) ， ap (λ (x : ℝ). S * x) eX ， SS ） (reify reals) tt in
+            let r : ∣ Rem (# 2) ∣ ≤ # 1134 / # 10000000 * ∣ S ∣ = by_real （ Rem-le (# 2) (by_real tt (reify reals) tt) le_rfl ， m4 ， abs-mul a₁ X ） (reify reals) tt in
+            let r' : 𝟘 ≤ # 1134 / # 10000000 * ∣ S ∣ - ∣ Rem (# 2) ∣ = by_real r (reify reals) tt in
+            let r'' : ∣ S * Rem (# 2) ∣ ≤ # 1134 / # 10000000 * (S * S) = by_real （ abs-mul S (Rem (# 2)) ， abs_nonneg S ✕ r' ， abs-mul-abs_self S ） (reify reals) tt in
+            let b : 𝟘 ≤ # 4 * X₂ + # 8 * X₃ + # 12 / # 100 = by_real c₂ (reify reals) tt in
+            let high : 𝟘 ≤ g (# 2) = by_real （ ap (λ (x : ℝ). S * x) (value (# 2)) ， r'' ， SS ✕ b ， SS ） (reify reals) tt in
+            obtain (rises_through g 𝟘 (# 2) 𝟘 c (by_real tt (reify reals) tt) low high) λ l hl.
+              ∣ (l, ((hl.0, hl.1), mul_left_cancel₀ (mul-ne-zero a0 x0) (hl.2 ∙ sym (mul-zero S)))) ∣₁
+
+    -- The error of the quotient
+    mod _ (l : ℝ) (l0 : 𝟘 ≤ l) (l2 : l ≤ # 2) (zero : H (σ₀ + l * X) ≡ 𝟘) (x0 : X ≢ 𝟘) where
+      Y : ℝ
+      Y = ∣ X ∣
+
+      Y0 : 𝟘 < Y
+      unfolding Y
+      Y0 = by_real x0 (reify reals) tt
+
+      AY : 𝟘 < ∣ a₁ ∣ * Y
+      AY = mul-pos A0 Y0
+
+      -- the equation for λ - 1
+      balance : a₁ * X * (l - 𝟙 + X₂ * (l * l) + X₃ * (l * l * l)) ≡ - Rem l
+      balance = by_real （ value l ， zero ） (reify reals) tt
+
+      first : (L : ℝ) → l ≤ L → L ≤ # 2 → ∣ l - 𝟙 ∣ ≤ ∣ X₂ ∣ * (L * L) + ∣ X₃ ∣ * (L * L * L) + # 71 / # 10000000 * (L * L * L * L)
+      first L lL L2 = suppose_not λ n.
+          let Q = ∣ X₂ ∣ * (L * L) + ∣ X₃ ∣ * (L * L * L) + # 71 / # 10000000 * (L * L * L * L) in
+          let g : 𝟘 < ∣ l - 𝟙 ∣ - Q = by_real n (reify reals) tt in
+          let d : 𝟘 ≤ L - l = by_real lL (reify reals) tt in let L0 : 𝟘 ≤ L = by_real （ l0 ， lL ） (reify reals) tt in
+          let s2 : 𝟘 ≤ L * L - l * l = by_real （ d ✕ l0 ， d ✕ L0 ） (reify reals) tt in
+          let s3 : 𝟘 ≤ L * L * L - l * l * l = by_real （ s2 ✕ l0 ， d ✕ mul_nonneg L0 L0 ） (reify reals) tt in
+          let s4 : 𝟘 ≤ L * L * L * L - l * l * l * l = by_real （ s3 ✕ l0 ， d ✕ mul_nonneg (mul_nonneg L0 L0) L0 ） (reify reals) tt in
+          let S = a₁ * X in let V = X₂ * (l * l) + X₃ * (l * l * l) in
+          let a : ∣ S ∣ * ∣ l - 𝟙 + V ∣ ≡ ∣ Rem l ∣ = sym (abs-mul S (l - 𝟙 + V)) ∙ ap (λ (x : ℝ). ∣ x ∣) {x = S * (l - 𝟙 + V)} {y = - Rem l} (by_real balance (reify reals) tt) ∙ by_real tt (reify reals) tt in
+          let b : ∣ Rem l ∣ ≤ # 71 / # 10000000 * (l * l * l * l) * ∣ S ∣ =
+                let k : 𝟘 ≤ # 28 / # 1000000 * (∣ a₁ ∣ * ∣ X ∣) - m * m * m * m = by_real m4 (reify reals) tt in
+                let l4 : 𝟘 ≤ l * l * l * l = by_real (square (l * l)) (reify reals) tt in
+                by_real （ Rem-le l l0 l2 ， k ✕ l4 ， ap (λ (x : ℝ). l * l * l * l * x) (abs-mul a₁ X) ， l4 ✕ abs_nonneg S ） (reify reals) tt in
+          let v : ∣ V ∣ ≤ ∣ X₂ ∣ * (l * l) + ∣ X₃ ∣ * (l * l * l) =
+                by_real （ abs-mul X₂ (l * l) ， ap (λ (x : ℝ). ∣ X₂ ∣ * x) (abs_of_nonneg (mul_nonneg l0 l0)) ， abs-mul X₃ (l * l * l) ， ap (λ (x : ℝ). ∣ X₃ ∣ * x) (abs_of_nonneg (mul_nonneg (mul_nonneg l0 l0) l0)) ） (reify reals) tt in
+          let AY' : 𝟘 < ∣ a₁ ∣ * ∣ X ∣ = unfold Y in AY in let S0 : 𝟘 < ∣ S ∣ = by_real （ abs-mul a₁ X ， AY' ） (reify reals) tt in
+          let w : 𝟘 ≤ ∣ l - 𝟙 + V ∣ + ∣ V ∣ - ∣ l - 𝟙 ∣ = by_real tt (reify reals) tt in
+          let v' : 𝟘 ≤ ∣ X₂ ∣ * (l * l) + ∣ X₃ ∣ * (l * l * l) - ∣ V ∣ = by_real v (reify reals) tt in
+          by_real （ a ， b ， （ S0 ✕ g ， S0 ✕ w ， S0 ✕ v' ） ， mul_nonneg (abs_nonneg X₂) s2 ✕ S0 ， mul_nonneg (abs_nonneg X₃) s3 ✕ S0 ， s4 ✕ S0 ） (reify reals) tt
+
+      l-le : l ≤ # 10803 / # 10000
+      l-le = by_real （ first (# 2) l2 le_rfl ， c₂ ） (reify reals) tt
+
+      -- |X| |λ - 1| ≤ 1.057 × 10⁻⁹ cos β
+      close : Y * ∣ l - 𝟙 ∣ ≤ # 1057 / # 1000000000000 * R
+      unfolding Y
+      close =
+          let L = # 10803 / # 10000 in
+          let a = first L l-le (by_real tt (reify reals) tt) in
+          let b : ∣ l - 𝟙 ∣ ≤ # 1261 / # 1000 * ξ + # 97 / # 10000000 = unfold ξ in by_real （ a ， abs_nonneg X₂ ， abs_nonneg X₃ ） (reify reals) tt in
+          let b' : 𝟘 ≤ # 1261 / # 1000 * ξ + # 97 / # 10000000 - ∣ l - 𝟙 ∣ = by_real b (reify reals) tt in
+          by_real （ b' ✕ abs_nonneg X ， ξX ， X-le ， R0 ） (reify reals) tt
+
+      n : ℝ
+      n = Y * ∣ l - 𝟙 ∣ * u
+
+      n0 : 𝟘 ≤ n
+      unfolding n
+      n0 = mul_nonneg (mul_nonneg (le_of_lt Y0) (abs_nonneg (l - 𝟙))) (le_of_lt u0)
+
+      n1 : n ≤ # 1057 / # 1000000000000
+      unfolding n
+      n1 = let g : 𝟘 ≤ # 1057 / # 1000000000000 * R - Y * ∣ l - 𝟙 ∣ = by_real close (reify reals) tt in by_real （ g ✕ u0 ， Ru ） (reify reals) tt
+
+      -- The denominator times the error
+      identity : a₁ * (δ° - l * X) * (𝟙 + # 2 * X₂ + X₃) ≡ a₂ * (X * (l - 𝟙) * (X * (l - 𝟙))) + a₃ * (X * X * (X * (l - 𝟙)) * (l * (l + 𝟙))) + Rem l
+      identity =
+          by_real （ ap (λ (x : ℝ). a₁ * x) eδ ， balance ， （ ap (λ (x : ℝ). x * (X * (𝟙 - # 2 * l))) e₂ ， ap (λ (x : ℝ). x * (X * (l * l))) e₂ ） ， （ ap (λ (x : ℝ). x * (X * l)) e₃ ， ap (λ (x : ℝ). x * (X * (l * l * l))) e₃ ） ） (reify reals) tt
+
+      error : ∣ a₁ ∣ * ∣ δ° - l * X ∣ ≤ # 2 / # 1000000000000000000
+      error =
+          let D = 𝟙 + # 2 * X₂ + X₃ in let Z = X * (l - 𝟙) in
+          let D0 : 𝟘 ≤ ∣ D ∣ - # 98 / # 100 = by_real c₂ (reify reals) tt in
+          let lhs : ∣ a₁ * (δ° - l * X) * D ∣ ≡ ∣ a₁ ∣ * ∣ δ° - l * X ∣ * ∣ D ∣ = abs-mul (a₁ * (δ° - l * X)) D ∙ ap (λ (x : ℝ). x * ∣ D ∣) (abs-mul a₁ (δ° - l * X)) in
+          let zz : ∣ Z ∣ * u ≡ n = unfold n Y in ap (λ (x : ℝ). x * u) (abs-mul X (l - 𝟙)) in
+          let n1' : 𝟘 ≤ # 1057 / # 1000000000000 - n = by_real n1 (reify reals) tt in let m1' : 𝟘 ≤ # 3001 / # 100000000 - m = by_real m1 (reify reals) tt in
+          -- the first term
+          let g₂ : 𝟘 ≤ # 502 / # 1000 * (u * u) - ∣ a₂ ∣ = by_real a₂-le (reify reals) tt in
+          let t₂ : ∣ a₂ * (Z * Z) ∣ ≤ # 502 / # 1000 * (n * n) =
+                by_real （ abs-mul a₂ (Z * Z) ， ap (λ (x : ℝ). ∣ a₂ ∣ * x) (abs-mul Z Z) ， g₂ ✕ mul_nonneg (abs_nonneg Z) (abs_nonneg Z) ， ap (λ (x : ℝ). x * (∣ Z ∣ * u)) zz ， ap (λ (x : ℝ). n * x) zz ） (reify reals) tt in
+          let nn : n * n ≤ (# 1057 / # 1000000000000) * (# 1057 / # 1000000000000) = by_real （ n1' ✕ n0 ， n1' ） (reify reals) tt in
+          -- the second term
+          let g₃ : 𝟘 ≤ 𝟙 / # 3 * (u * u * u) - ∣ a₃ ∣ = by_real a₃-le (reify reals) tt in
+          let q = l * (l + 𝟙) in
+          let q0 : 𝟘 ≤ q = by_real （ mul_nonneg l0 l0 ， l0 ） (reify reals) tt in
+          let q1 : q ≤ # 2248 / # 1000 = let d : 𝟘 ≤ # 10803 / # 10000 - l = by_real l-le (reify reals) tt in by_real （ d ✕ l0 ， d ） (reify reals) tt in
+          let W = ∣ X ∣ * ∣ X ∣ * ∣ Z ∣ in let W0 : 𝟘 ≤ W = mul_nonneg (mul_nonneg (abs_nonneg X) (abs_nonneg X)) (abs_nonneg Z) in
+          let em : m ≡ ∣ X ∣ * u = unfold m in refl in
+          let t₃ : ∣ a₃ * (X * X * Z * q) ∣ ≤ 𝟙 / # 3 * (m * m * n * q) =
+                by_real
+                  （ abs-mul a₃ (X * X * Z * q) ， （ ap (λ (x : ℝ). ∣ a₃ ∣ * x) (abs-mul (X * X * Z) q) ， ap (λ (x : ℝ). ∣ a₃ ∣ * (x * ∣ q ∣)) (abs-mul (X * X) Z) ， ap (λ (x : ℝ). ∣ a₃ ∣ * (x * ∣ Z ∣ * ∣ q ∣)) (abs-mul X X) ， ap (λ (x : ℝ). ∣ a₃ ∣ * (W * x)) (abs_of_nonneg q0) ） ，
+                     g₃ ✕ mul_nonneg W0 q0 ， （ ap (λ (x : ℝ). ∣ X ∣ * ∣ X ∣ * (u * u) * q * x) zz ， ap (λ (x : ℝ). x * x * n * q) em ） ） (reify reals) tt in
+          let mm : m * m ≤ (# 3001 / # 100000000) * (# 3001 / # 100000000) = by_real （ m1' ✕ m0 ， m1' ） (reify reals) tt in
+          let mm' : 𝟘 ≤ (# 3001 / # 100000000) * (# 3001 / # 100000000) - m * m = by_real mm (reify reals) tt in
+          let mn : m * m * n ≤ (# 3001 / # 100000000) * (# 3001 / # 100000000) * (# 1057 / # 1000000000000) = by_real （ mm' ✕ n0 ， n1' ） (reify reals) tt in
+          let mn0 : 𝟘 ≤ m * m * n = mul_nonneg (mul_nonneg m0 m0) n0 in
+          let q1' : 𝟘 ≤ # 2248 / # 1000 - q = by_real q1 (reify reals) tt in
+          -- the remainder
+          let l4 : l * l * l * l ≤ # 1363 / # 1000 =
+                let d : 𝟘 ≤ # 10803 / # 10000 - l = by_real l-le (reify reals) tt in
+                let s : 𝟘 ≤ (# 10803 / # 10000) * (# 10803 / # 10000) - l * l = by_real （ d ✕ l0 ， d ） (reify reals) tt in by_real （ s ✕ mul_nonneg l0 l0 ， s ） (reify reals) tt in
+          let l4' : 𝟘 ≤ # 1363 / # 1000 - l * l * l * l = by_real l4 (reify reals) tt in
+          let M0 : 𝟘 ≤ m * m * m * m = mul_nonneg (mul_nonneg (mul_nonneg m0 m0) m0) m0 in
+          let M1 : m * m * m * m ≤ (# 3001 / # 100000000) * (# 3001 / # 100000000) * ((# 3001 / # 100000000) * (# 3001 / # 100000000)) = by_real （ mm' ✕ mul_nonneg m0 m0 ， mm' ） (reify reals) tt in
+          by_real （ lhs ， ap (λ (x : ℝ). ∣ x ∣) identity ， （ t₂ ， nn ， t₃ ， mn ， mn0 ✕ q1' ） ， （ Rem-le l l0 l2 ， M0 ✕ l4' ， M1 ） ， D0 ✕ mul_nonneg (abs_nonneg a₁) (abs_nonneg (δ° - l * X)) ） (reify reals) tt
+
+-- Theorem 16 (Accepted Steps). F is the residual, the distance of the geodesic from the sheet k of the loxodrome in the Mercator plane.
+-- a₀, …, a₃ are its Taylor coefficients at σ₀, X is the step of Newton's method, X₂ and X₃ are the numbers of Eq. (12), δ° is the quotient,
+-- and √ (cos_sq α₀ σ₀) is cos β at σ₀. Under the four conditions (13), F has exactly one zero σ₀ + δ with |δ| ≤ 2 |X|, and
+-- |F'(σ₀)| |δ° - δ| ≤ 2 × 10⁻¹⁸.
+pub accepted_step : {f α₀ αr : ℝ} (lon₀ iso₀ : ℝ) (k : ℤ) → 𝟘 ≤ f → f ≤ 𝟙 / # 290 → 𝟘 < Real.sin α₀ → 𝟘 < Real.cos α₀ → (σ₀ a₀ a₁ a₂ a₃ X X₂ X₃ δ° : ℝ)
+    → a₀ ≡ residual (squared f) α₀ αr lon₀ iso₀ k σ₀ → a₁ ≡ deriv (residual (squared f) α₀ αr lon₀ iso₀ k) σ₀
+    → a₂ ≡ deriv (deriv (residual (squared f) α₀ αr lon₀ iso₀ k)) σ₀ / # 2 → a₃ ≡ deriv (deriv (deriv (residual (squared f) α₀ αr lon₀ iso₀ k))) σ₀ / # 6
+    → X ≡ - (a₀ / a₁) → X₂ ≡ a₂ * X / a₁ → X₃ ≡ a₃ * X ^ₙ 2 / a₁ → δ° ≡ X * ((𝟙 + X₂) / (𝟙 + # 2 * X₂ + X₃))
+    → ∣ δ° ∣ ≤ # 3 / # 100000 * √ (cos_sq α₀ σ₀) → ∣ X₂ ∣ + ∣ X₃ ∣ ≤ 𝟙 / # 100 → (∣ X₂ ∣ + ∣ X₃ ∣) * ∣ δ° ∣ ≤ # 6 / # 10000000000 * √ (cos_sq α₀ σ₀)
+    → 𝟙 / # 1000000000 ≤ ∣ a₁ ∣ * √ (cos_sq α₀ σ₀)
+    → ∃ λ (δ : ℝ). (∣ δ ∣ ≤ # 2 * ∣ X ∣ × residual (squared f) α₀ αr lon₀ iso₀ k (σ₀ + δ) ≡ 𝟘)
+        × ((δ' : ℝ) → ∣ δ' ∣ ≤ # 2 * ∣ X ∣ → residual (squared f) α₀ αr lon₀ iso₀ k (σ₀ + δ') ≡ 𝟘 → δ' ≡ δ)
+        × ∣ a₁ ∣ * ∣ δ° - δ ∣ ≤ # 2 / # 1000000000000000000
+accepted_step {f} {α₀} {αr} lon₀ iso₀ k f0 small s0 c0 σ₀ b₀ b₁ b₂ b₃ X X₂ X₃ δ° e₀ e₁ e₂ e₃ eX eX₂ eX₃ eδ c₁ c₂ c₃ c₄ =
+    let f1 : f < 𝟙 = by_real small (reify reals) tt in
+    let G = residual (squared f) α₀ αr lon₀ iso₀ k in
+    let g₀ : (t : ℝ) → HasDerivAt G (H₁ αr f0 f1 s0 c0 lon₀ iso₀ k small σ₀ t) t = unfold H F in h₀ αr f0 f1 s0 c0 lon₀ iso₀ k small σ₀ in
+    let d₁' : deriv G ≡ H₁ αr f0 f1 s0 c0 lon₀ iso₀ k small σ₀ = fun_ext λ t. HasDerivAt.deriv (g₀ t) in
+    let d₂' : deriv (deriv G) ≡ H₂ αr f0 f1 s0 c0 lon₀ iso₀ k small σ₀ = ap deriv d₁' ∙ fun_ext λ t. HasDerivAt.deriv (h₁ αr f0 f1 s0 c0 lon₀ iso₀ k small σ₀ t) in
+    let d₃' : deriv (deriv (deriv G)) ≡ H₃ αr f0 f1 s0 c0 lon₀ iso₀ k small σ₀ = ap deriv d₂' ∙ fun_ext λ t. HasDerivAt.deriv (h₂ αr f0 f1 s0 c0 lon₀ iso₀ k small σ₀ t) in
+    let A₀ : b₀ ≡ a₀ αr f0 f1 s0 c0 lon₀ iso₀ k small σ₀ = unfold a₀ H F in e₀ in
+    let A₁ : b₁ ≡ a₁ αr f0 f1 s0 c0 lon₀ iso₀ k small σ₀ = unfold a₁ in (e₁ ∙ ap (λ (h : ℝ → ℝ). h σ₀) d₁') in
+    let A₂ : b₂ ≡ a₂ αr f0 f1 s0 c0 lon₀ iso₀ k small σ₀ = unfold a₂ in (e₂ ∙ ap (λ (h : ℝ → ℝ). h σ₀ / # 2) d₂') in
+    let A₃ : b₃ ≡ a₃ αr f0 f1 s0 c0 lon₀ iso₀ k small σ₀ = unfold a₃ in (e₃ ∙ ap (λ (h : ℝ → ℝ). h σ₀ / # 6) d₃') in
+    let n₁ : b₁ ≢ 𝟘 = λ e. by_real （ c₄ ， ap (λ (x : ℝ). ∣ x ∣ * √ (cos_sq α₀ σ₀)) e ） (reify reals) tt in
+    let D = 𝟙 + # 2 * X₂ + X₃ in let nD : D ≢ 𝟘 = λ e. by_real （ c₂ ， e ） (reify reals) tt in
+    -- the equations without quotients
+    let q₁ : b₁ * X ≡ - b₀ = ap (λ (x : ℝ). b₁ * x) eX ∙ field_simp (in_field ℝ ⨾ n₁) (reify terms) found tt in
+    let q₂ : b₁ * X₂ ≡ b₂ * X = ap (λ (x : ℝ). b₁ * x) eX₂ ∙ field_simp (in_field ℝ ⨾ n₁) (reify terms) found tt in
+    let q₃ : b₁ * X₃ ≡ b₃ * (X * X) = ap (λ (x : ℝ). b₁ * x) eX₃ ∙ field_simp (in_field ℝ ⨾ n₁) (reify terms) found tt in
+    let q₄ : δ° * D ≡ X * (𝟙 + X₂) = ap (λ (x : ℝ). x * D) eδ ∙ field_simp (in_field ℝ ⨾ nD) (reify terms) found tt in
+    let A = a₁ αr f0 f1 s0 c0 lon₀ iso₀ k small σ₀ in
+    let P₁ : A * X ≡ - a₀ αr f0 f1 s0 c0 lon₀ iso₀ k small σ₀ = by_real （ q₁ ， ap (λ (x : ℝ). x * X) A₁ ， A₀ ） (reify reals) tt in
+    let P₂ : A * X₂ ≡ a₂ αr f0 f1 s0 c0 lon₀ iso₀ k small σ₀ * X = by_real （ q₂ ， ap (λ (x : ℝ). x * X₂) A₁ ， ap (λ (x : ℝ). x * X) A₂ ） (reify reals) tt in
+    let P₃ : A * X₃ ≡ a₃ αr f0 f1 s0 c0 lon₀ iso₀ k small σ₀ * (X * X) = by_real （ q₃ ， ap (λ (x : ℝ). x * X₃) A₁ ， ap (λ (x : ℝ). x * (X * X)) A₃ ） (reify reals) tt in
+    let r : √ (cos_sq α₀ σ₀) ≡ R αr f0 f1 s0 c0 lon₀ iso₀ k small σ₀ = unfold R ρ cosβ in refl in
+    let C₁ = subst (λ (x : ℝ). ∣ δ° ∣ ≤ # 3 / # 100000 * x) r c₁ in
+    let C₃ = subst (λ (x : ℝ). (∣ X₂ ∣ + ∣ X₃ ∣) * ∣ δ° ∣ ≤ # 6 / # 10000000000 * x) r c₃ in
+    let C₄ = subst (λ (x : ℝ). 𝟙 / # 1000000000 ≤ ∣ A ∣ * x) r (subst (λ (x : ℝ). 𝟙 / # 1000000000 ≤ ∣ x ∣ * √ (cos_sq α₀ σ₀)) A₁ c₄) in
+    let z : (t : ℝ) → H αr f0 f1 s0 c0 lon₀ iso₀ k small σ₀ t ≡ G t = λ t. unfold H F in refl in
+    obtain (exists αr f0 f1 s0 c0 lon₀ iso₀ k small σ₀ X X₂ X₃ δ° P₁ P₂ P₃ q₄ C₁ c₂ C₃ C₄) λ l hl.
+      let w = within αr f0 f1 s0 c0 lon₀ iso₀ k small σ₀ X X₂ X₃ δ° P₁ P₂ P₃ q₄ C₁ c₂ C₃ C₄ l hl.0.0 hl.0.1 in
+      ∣ (l * X, ((w, sym (z (σ₀ + l * X)) ∙ hl.1),
+        (λ δ' t e. unique αr f0 f1 s0 c0 lon₀ iso₀ k small σ₀ X X₂ X₃ δ° P₁ P₂ P₃ q₄ C₁ c₂ C₃ C₄ δ' (l * X) t w (z (σ₀ + δ') ∙ e) hl.1),
+        by_em (X ≡ 𝟘)
+          (λ x0. by_real （ ap (λ (x : ℝ). ∣ b₁ ∣ * ∣ x ∣) {x = δ° - l * X} {y = 𝟘} (by_real （ eδ ， ap (λ (x : ℝ). x * ((𝟙 + X₂) / D)) x0 ， ap (λ (x : ℝ). l * x) x0 ） (reify reals) tt) ， ap (λ (x : ℝ). ∣ b₁ ∣ * x) (abs_of_nonneg {a = 𝟘ℝ} le_rfl) ） (reify reals) tt)
+          λ x0. subst (λ (x : ℝ). ∣ x ∣ * ∣ δ° - l * X ∣ ≤ # 2 / # 1000000000000000000) (sym A₁)
+            (error αr f0 f1 s0 c0 lon₀ iso₀ k small σ₀ X X₂ X₃ δ° P₁ P₂ P₃ q₄ C₁ c₂ C₃ C₄ l hl.0.0 hl.0.1 hl.1 x0))) ∣₁

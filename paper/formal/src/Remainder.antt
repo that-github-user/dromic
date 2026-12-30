@@ -71,7 +71,7 @@ one_sided F F₁ F₂ F₃ τ B τ0 d d₁ d₂ h =
     by_real (w τ τ0 (le_refl τ)) (reify reals) tt
 
 -- The functions along the segment from x to x + τ.
-along : (F F' : ℝ → ℝ) (x τ s : ℝ) → HasDerivAt F (F' (x + s * τ)) (x + s * τ) → HasDerivAt (λ (y : ℝ). F (x + y * τ)) (F' (x + s * τ) * τ) s
+pub along : (F F' : ℝ → ℝ) (x τ s : ℝ) → HasDerivAt F (F' (x + s * τ)) (x + s * τ) → HasDerivAt (λ (y : ℝ). F (x + y * τ)) (F' (x + s * τ) * τ) s
 along F F' x τ s d = HasDerivAt.comp s {h₂ = F} d (HasDerivAt.congr_deriv (HasDerivAt.const-add x (HasDerivAt.mul-const (HasDerivAt.id s) τ)) (by_real tt (reify reals) tt))
 
 pub taylor : (F F₁ F₂ F₃ : ℝ → ℝ) (x τ B : ℝ)

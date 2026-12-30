@@ -22,6 +22,7 @@
 //! assert!(xtd < 0.0 && atd > 500_000.0);
 //! ```
 
+mod ahead;
 pub mod cross_track;
 mod crossing_samples;
 pub mod crossing_slopes;
@@ -32,8 +33,11 @@ mod guess;
 pub mod intersect;
 mod lanes;
 mod lockstep;
+mod mixed_segments;
 pub mod nearest_path;
 mod one_evaluation;
+mod parallel_guess;
+mod parallels;
 mod rhumb_foot;
 pub mod rhumb_geodesic;
 mod rhumb_lines;

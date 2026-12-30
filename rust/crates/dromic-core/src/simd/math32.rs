@@ -66,7 +66,8 @@ fn polynomial<F: SimdF32>(x: F, c: &[f32; 8]) -> F {
 /// The arctangent for `|x| <= 1`.
 #[inline(always)]
 pub(crate) fn atan_unit<F: SimdF32>(x: F) -> F {
-    x * polynomial(x * x, &ATAN)
+    // Smaller squares change no digit, but their powers would be denormal numbers, which take long
+    x * polynomial((x * x).max(F::splat(1e-9)), &ATAN)
 }
 
 /// The angle from the `x` axis to `(x, y)` with `x >= 0` and `y >= 0`.
@@ -112,6 +113,18 @@ pub(crate) fn exp_pair<F: SimdF32>(x: F) -> (F, F) {
         .fma(y, F::splat(SINH[0]));
     let s = r * s;
     ((c + s) * n.pow2i(), (c - s) * (-n).pow2i())
+}
+
+/// `sinh(x)` and `e^x` for `|x| <= 87`, with a small relative error next to 0.
+#[inline(always)]
+pub(crate) fn sinh_exp<F: SimdF32>(x: F) -> (F, F) {
+    let (up, down) = exp_pair(x);
+    let y = x * x;
+    let s = y
+        .fma(F::splat(SINH[2]), F::splat(SINH[1]))
+        .fma(y, F::splat(SINH[0]));
+    let small = x.abs().cmp_lt(F::splat(0.34));
+    (F::select(small, x * s, F::splat(0.5) * (up - down)), up)
 }
 
 /// Sine and cosine for `|x| <= 10`.

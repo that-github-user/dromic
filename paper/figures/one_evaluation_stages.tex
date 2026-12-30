@@ -1,0 +1,75 @@
+\documentclass[11pt,border=2pt]{standalone}
+\usepackage{amsmath,amssymb}
+\usepackage{tikz}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepgfplotslibrary{groupplots}
+\usetikzlibrary{calc,positioning}
+
+% Restrained colorblind-safe academic palette (print & screen legible)
+\definecolor{colNavy}{HTML}{004488}
+\definecolor{colVermilion}{HTML}{BB3311}
+\definecolor{colTeal}{HTML}{007766}
+\definecolor{colAmber}{HTML}{CC6600}
+\definecolor{colPurple}{HTML}{663399}
+\definecolor{colSky}{HTML}{2B7BBA}
+\definecolor{colSlate}{HTML}{555555}
+
+\pgfplotsset{
+  journal axis/.style={
+    axis background/.style={fill=white},
+    axis line style={line width=0.55pt, black},
+    tick align=inside,
+    tick style={line width=0.4pt, black!80},
+    major tick length=3.2pt,
+    minor tick length=1.8pt,
+    tick label style={font=\scriptsize, black},
+    label style={font=\footnotesize, black},
+    title style={font=\small, black, yshift=2pt},
+    major grid style={line width=0.3pt, draw=black!14},
+    legend style={
+      font=\scriptsize,
+      draw=black!35,
+      fill=white,
+      fill opacity=0.94,
+      text opacity=1,
+      line width=0.4pt,
+      inner sep=2.5pt,
+      row sep=0.8pt,
+      rounded corners=0pt,
+    },
+    legend cell align={left},
+  },
+}
+\usetikzlibrary{arrows.meta,fit,backgrounds}
+\begin{document}
+\begin{tikzpicture}
+  \tikzset{
+    stage/.style={draw=black!70, line width=0.55pt, fill=white, align=center, font=\footnotesize,
+      minimum height=1.55cm, text width=2.72cm, inner sep=3pt},
+    way/.style={-{Stealth[length=5pt]}, line width=0.8pt},
+    share/.style={font=\scriptsize, align=center},
+  }
+  \node[stage] (pieces) {$K$ and $J$ at the\\ends of eight pieces,\\first integers};
+  \node[stage, right=0.6cm of pieces] (guess)
+    {positions of the\\remaining crossings\\with their errors};
+  \node[stage, right=0.95cm of guess] (evaluate)
+    {one evaluation\\of both curves at the\\best position};
+  \node[stage, right=0.6cm of evaluate] (decide) {can another\\crossing\\be closer?};
+  \begin{scope}[on background layer]
+    \node[draw=none, fill=colSky!14, inner sep=6pt, fit=(pieces)(guess)] (single) {};
+    \node[draw=none, fill=colAmber!16, inner sep=6pt, fit=(evaluate)(decide)] (double) {};
+  \end{scope}
+  \node[share, anchor=south] at (single.north) {single precision, 16 pairs at once};
+  \node[share, anchor=south] at (double.north) {double precision, 8 pairs at once};
+  \draw[way] (pieces) -- (guess);
+  \draw[way] (guess) -- (evaluate);
+  \draw[way] (evaluate) -- (decide);
+  \draw[way] ($(pieces.west)+(-0.85cm,0)$) -- node[share, above, xshift=-3pt] {pairs} (pieces);
+  \draw[way] (decide) -- node[share, above, xshift=4pt] {no} node[share, below, xshift=4pt]
+    {99.3\,\%} ($(decide.east)+(1.0cm,0)$);
+  \node[stage, minimum height=0.75cm, text width=5.4cm, below=0.7cm of evaluate, xshift=-3.4cm]
+    (rest) {complete solver of the first paper};
+  \draw[way] (decide.south) |- node[share, below, pos=0.72] {possibly: 0.7\,\%} (rest.east);
+\end{tikzpicture}
+\end{document}

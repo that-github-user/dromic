@@ -4,8 +4,8 @@ message: "If you use dromic in scientific work or software, please cite it using
 type: software
 authors:
   - name: "dromic contributors"
-version: "1.0.0"
-date-released: "2026-12-28"
+version: "1.1.0"
+date-released: "2026-12-29"
 license: MIT
 repository-code: "https://github.com/that-github-user/dromic"
 url: "https://pypi.org/project/dromic/"
@@ -48,6 +48,16 @@ references:
       name: "Zenodo"
     doi: "10.5281/zenodo.25741087"
     url: "https://doi.org/10.5281/zenodo.25741087"
+  - type: generic
+    title: "Crossings of a Geodesic and a Loxodrome from One Evaluation in Double Precision"
+    authors:
+      - name: "that-github-user"
+    year: 2026
+    month: 12
+    publisher:
+      name: "Zenodo"
+    doi: "10.5281/zenodo.25778655"
+    url: "https://doi.org/10.5281/zenodo.25778655"
   - type: article
     title: "Algorithms for geodesics"
     authors:

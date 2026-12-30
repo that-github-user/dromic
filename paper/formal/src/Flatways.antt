@@ -1,0 +1,165 @@
+-- Theorem 15 of the paper on one evaluation (one_evaluation.tex), second part: the lengths of both curves and the sheet coordinate for a loxodrome close to a parallel.
+from crossings.Crossing use constant
+unfoldable from crossings.Curves use iso, lon, residual
+from crossings.Halfrevolution use he, hn, squared
+from crossings.Lengths use has_deriv_arc
+unfoldable from crossings.Lengths use arc_length, lox_length, meridian, sheet
+from mathlib.Algebra.Arithmetic.Int use ℤ↑, ↑ℤ◌
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Defs use mul_left_cancel₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_nonneg, abs_of_nonneg, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use mul-pos, mul_nonneg
+from mathlib.Algebra.Order.Ring.Abs use abs-mul, abs-mul-abs_self
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use interval_integral-integral_same
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, or_elim, suppose_not, sym, ℤ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, field_simp, found, in_field, square, terms, ◌✕◌, ◌⨾◌
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add, neg, sub, sub-const
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, const, id
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, div-const, mul, mul-const
+mod Int where
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-add, cast-one, cast-sub, cast-zero
+  pub from mathlib.Data.Int.Init.Int use induction_on
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin, sin-sq-add-cos-sq
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Arctan.Real use arctan, cos-arctan, cos-arctan-pos, sin-arctan
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use pi-pos
+
+-- body
+-- A function that gains S in every revolution gains m S in m of them.
+pub by_revolutions : (F : ℝ → ℝ) (S : ℝ) → ((x : ℝ) → F (x + # 2 * π) ≡ F x + S) → (m : ℤ) (x : ℝ) → F (x + # 2 * π * ℤ↑ m) ≡ F x + ℤ↑ m * S
+by_revolutions G turn once m =
+    Int.induction_on {motive = λ (m : ℤ). (x : ℝ) → G (x + # 2 * π * ℤ↑ m) ≡ G x + ℤ↑ m * turn} m
+      (λ x. ap G {x = x + # 2 * π * ℤ↑ (# 0)} {y = x} (by_real (Int.cast-zero {R = ℝ}) (reify reals) tt) ∙ by_real (ap (λ (y : ℝ). y * turn) (Int.cast-zero {R = ℝ})) (reify reals) tt)
+      (λ i h x.
+        let c : ℤ↑ {R = ℝ} (↑ℤ i + # 1) ≡ ℤ↑ (↑ℤ i) + 𝟙 = Int.cast-add (↑ℤ i) (# 1) ∙ ap (λ (y : ℝ). ℤ↑ (↑ℤ i) + y) Int.cast-one in
+        ap G {x = x + # 2 * π * ℤ↑ (↑ℤ i + # 1)} {y = x + # 2 * π * ℤ↑ (↑ℤ i) + # 2 * π} (by_real (ap (λ (y : ℝ). # 2 * π * y) c) (reify reals) tt)
+          ∙ by_real （ once (x + # 2 * π * ℤ↑ (↑ℤ i)) ， h x ， ap (λ (y : ℝ). y * turn) c ） (reify reals) tt)
+      (λ i h x.
+        let c : ℤ↑ {R = ℝ} (- ↑ℤ i - # 1) ≡ ℤ↑ (- ↑ℤ i) - 𝟙 = Int.cast-sub (- ↑ℤ i) (# 1) ∙ ap (λ (y : ℝ). ℤ↑ (- ↑ℤ i) - y) Int.cast-one in
+        let e : x + # 2 * π * ℤ↑ (- ↑ℤ i - # 1) + # 2 * π ≡ x + # 2 * π * ℤ↑ (- ↑ℤ i) = by_real (ap (λ (y : ℝ). # 2 * π * y) c) (reify reals) tt in
+        by_real （ once (x + # 2 * π * ℤ↑ (- ↑ℤ i - # 1)) ， ap G e ， h x ， ap (λ (y : ℝ). y * turn) c ） (reify reals) tt)
+
+-- Lemma 2 of the paper, for ways that consist of a part of the geodesic and a part of a loxodrome. The geodesic from σ₁ to a place σ at most
+-- half a revolution away is not longer than the way along the geodesic to the place σ' and from there along a loxodrome to σ. The loxodrome
+-- with the bearing αr from the point at σ' meets the geodesic at σ after n turns.
+abbrev pub ShortestPath : (a e2 α₀ : ℝ) → Type 0
+ShortestPath a e2 α₀ =
+    (αr σ₁ σ σ' : ℝ) (n : ℤ) → Real.cos αr ≢ 𝟘 → ∣ σ - σ₁ ∣ ≤ π → residual e2 α₀ αr (lon e2 α₀ σ') (iso e2 α₀ σ') n σ ≡ 𝟘
+    → ∣ arc_length a e2 α₀ σ₁ σ ∣ ≤ ∣ arc_length a e2 α₀ σ₁ σ' ∣ + ∣ lox_length a e2 α₀ αr (meridian a e2 α₀ σ') σ ∣
+
+mod _ {f α₀ a : ℝ} (f0 : 𝟘 ≤ f) (f1 : f < 𝟙) (s0 : 𝟘 < Real.sin α₀) (c0 : 𝟘 < Real.cos α₀) (a0 : 𝟘 < a) where
+  -- The length between two places
+  pub arc_between : (σ₁ σ' σ : ℝ) → arc_length a (squared f) α₀ σ' σ ≡ arc_length a (squared f) α₀ σ₁ σ - arc_length a (squared f) α₀ σ₁ σ'
+  arc_between σ₁ σ' σ =
+      let d : (t : ℝ) → HasDerivAt (λ y. arc_length a (squared f) α₀ σ' y - arc_length a (squared f) α₀ σ₁ y) 𝟘 t = λ t.
+            HasDerivAt.congr_deriv (HasDerivAt.sub (has_deriv_arc (he f0 f1 s0 c0) (hn f0 f1 s0 c0) σ' t) (has_deriv_arc (he f0 f1 s0 c0) (hn f0 f1 s0 c0) σ₁ t)) (by_real tt (reify reals) tt) in
+      let z : arc_length a (squared f) α₀ σ' σ' ≡ 𝟘 = unfold arc_length in (ap (λ (x : ℝ). a * x) interval_integral-integral_same ∙ by_real tt (reify reals) tt) in
+      by_real （ constant _ d σ ， constant _ d σ' ， z ） (reify reals) tt
+
+  mod _ (path : ShortestPath a (squared f) α₀) (σ₁ : ℝ) where
+    unfoldable pub g : ℝ → ℝ
+    g = arc_length a (squared f) α₀ σ₁
+
+    -- A loxodrome with the bearing αr and u = |cot αr|, which climbs to the east for ε = 1 and to the west for ε = -1
+    mod _ {αr : ℝ} (lon₀ iso₀ μ₀ : ℝ) (cr : Real.cos αr ≢ 𝟘) (ε u : ℝ) (hε : ε ≡ 𝟙 ∨₁ ε ≡ - 𝟙) (u0 : 𝟘 < u) (slope : u * Real.sin αr ≡ ε * Real.cos αr) where
+      unfoldable pub K : ℝ → ℝ
+      K = sheet (squared f) α₀ αr lon₀ iso₀
+
+      unfoldable pub m : ℝ → ℝ
+      m = lox_length a (squared f) α₀ αr μ₀
+
+      pub εε : ε * ε ≡ 𝟙
+      εε = or_elim hε (λ e. by_real （ ap (λ (x : ℝ). x * ε) e ， e ） (reify reals) tt) λ e. by_real （ ap (λ (x : ℝ). x * ε) e ， e ） (reify reals) tt
+
+      -- K by the coordinates
+      pub K-is : (σ : ℝ) → # 2 * π * Real.cos αr * K σ ≡ Real.cos αr * (lon (squared f) α₀ σ - lon₀) - Real.sin αr * (iso (squared f) α₀ σ - iso₀)
+      unfolding K sheet residual
+      K-is σ =
+          let P = # 2 * π in let nP : P ≢ 𝟘 = ne_of_gt (by_real Real.pi-pos (reify reals) tt) in let κ = Real.cos αr in
+          let X = κ * (lon (squared f) α₀ σ - lon₀ - P * ℤ↑ 𝟘) - Real.sin αr * (iso (squared f) α₀ σ - iso₀) in
+          let e : P * κ * (X / (P * κ)) ≡ X = field_simp (in_field ℝ ⨾ nP ⨾ cr) (reify terms) found tt in
+          e ∙ by_real (ap (λ (x : ℝ). κ * (P * x)) (Int.cast-zero {R = ℝ})) (reify reals) tt
+
+      -- 2 π u ε times the change of K
+      pub K-step : (σ σ' : ℝ) → # 2 * π * u * (ε * (K σ - K σ')) ≡ ε * u * (lon (squared f) α₀ σ - lon (squared f) α₀ σ') - (iso (squared f) α₀ σ - iso (squared f) α₀ σ')
+      K-step σ σ' =
+          let κ = Real.cos αr in let l = lon (squared f) α₀ σ - lon (squared f) α₀ σ' in let i = iso (squared f) α₀ σ - iso (squared f) α₀ σ' in
+          let e : κ * (# 2 * π * u * (ε * (K σ - K σ'))) ≡ κ * (ε * u * l - i) =
+                by_real （ ap (λ (x : ℝ). u * ε * x) (K-is σ) ， ap (λ (x : ℝ). u * ε * x) (K-is σ') ， ap (λ (x : ℝ). ε * i * x) slope ， ap (λ (x : ℝ). x * (κ * i)) εε ） (reify reals) tt in
+          mul_left_cancel₀ cr e
+
+      pub m-step : (σ σ' : ℝ) → lox_length a (squared f) α₀ αr (meridian a (squared f) α₀ σ') σ ≡ m σ - m σ'
+      unfolding m lox_length
+      m-step σ σ' = by_field (reify terms) tt
+
+      -- (S₂) One curve from the start of the geodesic, the other one around
+      pub around : (σ σ' : ℝ) (n : ℤ) → K σ - K σ' ≡ ℤ↑ n → ∣ σ - σ₁ ∣ ≤ π → ∣ g σ ∣ ≤ ∣ g σ' ∣ + ∣ m σ - m σ' ∣
+      around σ σ' n e near =
+          let r : residual (squared f) α₀ αr (lon (squared f) α₀ σ') (iso (squared f) α₀ σ') n σ ≡ 𝟘 =
+                unfold residual in by_real （ K-is σ ， K-is σ' ， ap (λ (x : ℝ). # 2 * π * Real.cos αr * x) e ） (reify reals) tt in
+          let p = path αr σ₁ σ σ' n cr near r in
+          unfold g in by_real （ p ， ap (λ (x : ℝ). ∣ x ∣) (m-step σ σ') ） (reify reals) tt
+
+      -- (S₁) Between two places at most half a revolution apart
+      pub direct : (σ σ' : ℝ) (n : ℤ) → K σ - K σ' ≡ ℤ↑ n → ∣ σ - σ' ∣ ≤ π → ∣ g σ - g σ' ∣ ≤ ∣ m σ - m σ' ∣
+      direct σ σ' n e near =
+          let r : residual (squared f) α₀ αr (lon (squared f) α₀ σ') (iso (squared f) α₀ σ') n σ ≡ 𝟘 =
+                unfold residual in by_real （ K-is σ ， K-is σ' ， ap (λ (x : ℝ). # 2 * π * Real.cos αr * x) e ） (reify reals) tt in
+          let p = path αr σ' σ σ' n cr near r in
+          let z : arc_length a (squared f) α₀ σ' σ' ≡ 𝟘 = by_real (arc_between σ₁ σ' σ') (reify reals) tt in
+          unfold g in by_real （ p ， ap (λ (x : ℝ). ∣ x ∣) (m-step σ σ') ， ap (λ (x : ℝ). ∣ x ∣) (arc_between σ₁ σ' σ) ， ap (λ (x : ℝ). ∣ x ∣) z ） (reify reals) tt
+
+      -- (S₃) A loxodrome that covers at least the longitude between two places while it changes its latitude from one to the other is not
+      -- shorter than the geodesic, because the loxodrome from one place directly to the other is not.
+      pub farther : (σ σ' : ℝ) → iso (squared f) α₀ σ ≢ iso (squared f) α₀ σ' → u * ∣ lon (squared f) α₀ σ - lon (squared f) α₀ σ' ∣ ≤ ∣ iso (squared f) α₀ σ - iso (squared f) α₀ σ' ∣
+          → ∣ σ - σ' ∣ ≤ π → ∣ g σ - g σ' ∣ ≤ ∣ m σ - m σ' ∣
+      farther σ σ' apart wide near =
+          let l = lon (squared f) α₀ σ - lon (squared f) α₀ σ' in let i = iso (squared f) α₀ σ - iso (squared f) α₀ σ' in
+          let ni : i ≢ 𝟘 = λ e. apart (by_real e (reify reals) tt) in
+          let t = l / i in let ti : t * i ≡ l = field_simp (in_field ℝ ⨾ ni) (reify terms) found tt in
+          let α' = Real.arctan t in let κ' = Real.cos α' in let S' = Real.sin α' in
+          let k0 : 𝟘 < κ' = Real.cos-arctan-pos t in
+          let κ = Real.cos αr in let S = Real.sin αr in
+          let st : S' ≡ t * κ' = Real.sin-arctan t ∙ (let R = √ (𝟙 + t ^ₙ 2) in (let e : t / R ≡ t * (𝟙 / R) = by_field (reify terms) tt in e) ∙ ap (λ (x : ℝ). t * x) (sym (Real.cos-arctan t))) in
+          let r : residual (squared f) α₀ α' (lon (squared f) α₀ σ') (iso (squared f) α₀ σ') (# 0) σ ≡ 𝟘 =
+                unfold residual in by_real （ ap (λ (x : ℝ). x * i) st ， ap (λ (x : ℝ). κ' * x) ti ， ap (λ (x : ℝ). κ' * (# 2 * π * x)) (Int.cast-zero {R = ℝ}) ） (reify reals) tt in
+          let p = path α' σ' σ σ' (# 0) (ne_of_gt k0) near r in
+          let z : arc_length a (squared f) α₀ σ' σ' ≡ 𝟘 = by_real (arc_between σ₁ σ' σ') (reify reals) tt in
+          -- |cos αr| ≤ cos α', since u |t| ≤ 1
+          let ut : u * ∣ t ∣ ≤ 𝟙 = suppose_not λ n.
+                let d : 𝟘 < u * ∣ t ∣ - 𝟙 = by_real n (reify reals) tt in
+                let i0 : 𝟘 < ∣ i ∣ = by_real （ ni ， abs_nonneg i ） (reify reals) tt in
+                by_real （ mul-pos d i0 ， wide ， abs-mul t i ， ap (λ (x : ℝ). u * ∣ x ∣) ti ） (reify reals) tt in
+          let sq : κ * κ ≤ κ' * κ' = suppose_not λ n.
+                let d : 𝟘 < κ * κ - κ' * κ' = by_real n (reify reals) tt in
+                let e₁ : κ * κ * (𝟙 + u * u) ≡ u * u =
+                      by_real （ ap (λ (x : ℝ). x * x) slope ， ap (λ (x : ℝ). x * (κ * κ)) εε ， ap (λ (x : ℝ). u * u * x) (Real.sin-sq-add-cos-sq αr) ） (reify reals) tt in
+                let e₂ : κ' * κ' * (𝟙 + t * t) ≡ 𝟙 = by_real （ ap (λ (x : ℝ). x * x) st ， Real.sin-sq-add-cos-sq α' ） (reify reals) tt in
+                let v : u * u * (t * t) ≤ 𝟙 =
+                      let k : 𝟘 ≤ 𝟙 - u * ∣ t ∣ = by_real ut (reify reals) tt in
+                      by_real （ k ✕ mul_nonneg (le_of_lt u0) (abs_nonneg t) ， k ， ap (λ (x : ℝ). u * u * x) (abs-mul-abs_self t) ） (reify reals) tt in
+                let a₁ : 𝟘 < 𝟙 + u * u = by_real (square u) (reify reals) tt in let a₂ : 𝟘 < 𝟙 + t * t = by_real (square t) (reify reals) tt in
+                by_real （ mul-pos d (mul-pos a₁ a₂) ， ap (λ (x : ℝ). x * (𝟙 + t * t)) e₁ ， ap (λ (x : ℝ). x * (𝟙 + u * u)) e₂ ， v ） (reify reals) tt in
+          let d = meridian a (squared f) α₀ σ - meridian a (squared f) α₀ σ' in
+          let x = lox_length a (squared f) α₀ α' (meridian a (squared f) α₀ σ') σ in let y = m σ - m σ' in
+          let nk = ne_of_gt k0 in
+          let ex : x * κ' ≡ d = unfold lox_length in field_simp (in_field ℝ ⨾ nk) (reify terms) found tt in
+          let ey : y * κ ≡ d = unfold m lox_length in field_simp (in_field ℝ ⨾ cr) (reify terms) found tt in
+          let xy : ∣ x ∣ * κ' ≡ ∣ y ∣ * ∣ κ ∣ =
+                by_real （ abs-mul x κ' ， abs-mul y κ ， ap (λ (z : ℝ). ∣ x ∣ * z) (abs_of_nonneg (le_of_lt k0)) ， ap (λ (z : ℝ). ∣ z ∣) (ex ∙ sym ey) ） (reify reals) tt in
+          let kk : ∣ κ ∣ ≤ κ' = suppose_not λ n. let i : 𝟘 < ∣ κ ∣ - κ' = by_real n (reify reals) tt in by_real （ sq ， abs-mul-abs_self κ ， mul-pos i k0 ， i ✕ i ） (reify reals) tt in
+          let le : ∣ x ∣ ≤ ∣ y ∣ = suppose_not λ n.
+                let i : 𝟘 < ∣ x ∣ - ∣ y ∣ = by_real n (reify reals) tt in let j : 𝟘 ≤ κ' - ∣ κ ∣ = by_real kk (reify reals) tt in
+                by_real （ mul-pos i k0 ， xy ， j ✕ abs_nonneg y ） (reify reals) tt in
+          unfold g in by_real （ p ， le ， ap (λ (x : ℝ). ∣ x ∣) (arc_between σ₁ σ' σ) ， ap (λ (x : ℝ). ∣ x ∣) z ） (reify reals) tt

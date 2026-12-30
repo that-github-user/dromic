@@ -1,0 +1,1498 @@
+-- Theorem 4 (c) of the paper on one evaluation (one_evaluation.tex): when the closest crossing lies beyond half a revolution.
+from crossings.Bothkinds use smallest
+from crossings.Curves use cos_sq_le_one, cos_sq_pos, speed_pos
+unfoldable from crossings.Curves use cos_sq, iso, lon, residual, speed
+from crossings.Crossing use constant, iso_odd, lon_odd
+from crossings.Falls use fall, moves, rate_K, ratio_pull, ratio_small, ratio_top, width, width_is, width_low, width_pos
+unfoldable from crossings.Falls use pull, ratio
+from crossings.Halfrevolution use arc_half, arc_turn, half_revolution_deficit, he, hn, lox_turn, speeds, squared
+from crossings.Hidden use hidden, up_weak
+from crossings.Lengths use has_deriv_arc, has_deriv_lox
+from crossings.Nextchoice use never_turns, never_turns_sign, valley
+unfoldable from crossings.Lengths use arc_length, cost, lox_length, meridian, sheet
+from crossings.Rule use Down, Up
+from crossings.Signs use falls_through, rises_through
+from mathlib.Algebra.Arithmetic.Int use ℤ↑
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Defs use mul_left_cancel₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_nonneg, abs_of_nonneg, abs_of_nonpos, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use mul-pos, mul_nonneg
+from mathlib.Algebra.Order.Ring.Abs use abs-mul, abs-mul-abs_self
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use interval_integral-integral_same
+from mathlib.Order.Defs.LinearOrder use le_total, lt-or-ge, max-eq_left, max-eq_right, min-eq_left, min-eq_right
+from mathlib.Order.Defs.PartialOrder use le_of_lt, le_rfl, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, by_em, fun_ext, max, min, obtain, or_elim, or_inl, or_inr, refl, subst, suppose_not, sym, ℤ, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.Topology.Defs.Basic use Continuous
+mod Continuous where
+  pub from mathlib.Topology.Algebra.GroupWithZero.Continuous use div-const
+  pub from mathlib.Topology.Continuous.Continuous use iff_ContinuousAt
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add, const-add, neg, sub, sub-const
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, const, continuous_at, id
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, div-const, mul, mul-const
+mod Int where
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-neg, cast-one, cast-sub, cast-zero
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cos-le-one, cos-neg, sin, sin-add, sin-neg, sin-sq-add-cos-sq, sin-sub, tan, tan-eq-sin-div-cos
+  pub from mathlib.Analysis.Real.Pi.Bounds.Real use pi-gt-d2, pi-lt-d4
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use cos-add-pi, cos-sub-two-pi, pi-pos, sin-add-pi, sin-pos_of_pos_of_lt-pi, sin_nonneg_of_nonneg_of_le-pi
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv.Real use HasDerivAt-cos, HasDerivAt-sin
+
+-- body
+π0 : 𝟘 < π
+π0 = Real.pi-pos
+
+π-low : # 314 / # 100 < π
+π-low = by_real Real.pi-gt-d2 (reify reals) tt
+
+π-high : π < # 31416 / # 10000
+π-high = by_real Real.pi-lt-d4 (reify reals) tt
+
+-- k turns at A. It has a minimum there for s = 1 and a maximum for s = -1.
+abbrev pub Turn : (k : ℝ → ℝ) (s A : ℝ) → Type 0
+Turn k s A = ∃ λ (l : ℝ). ∃ λ (r : ℝ). (l < A × A < r) × Down (λ σ. s * k σ) l A × Up (λ σ. s * k σ) A r
+
+-- k rises or falls between two places, in whichever order they lie.
+abbrev pub Between : (k : ℝ → ℝ) (x y : ℝ) → Type 0
+Between k x y = Up k (min x y) (max x y) ∨₁ Down k (min x y) (max x y)
+
+-- The first exception. k turns at the place A of the revolution around the start S, at most γ before it reaches the integer n. A + 2 π s is
+-- the place one revolution later (after a minimum) or earlier (after a maximum). Between it and Q, k is monotone and changes by less than γ.
+abbrev pub LateTurn : (k : ℝ → ℝ) (γ S Q : ℝ) → Type 0
+LateTurn k γ S Q =
+    ∃ λ (s : ℝ). ∃ λ (A : ℝ). ∃ λ (n : ℤ). (s ≡ 𝟙 ∨₁ s ≡ - 𝟙) × ∣ A - S ∣ ≤ π × Turn k s A × (𝟘 < s * (k A - ℤ↑ n) × s * (k A - ℤ↑ n) ≤ γ)
+        × Between k (A + # 2 * π * s) Q × ∣ k Q - k (A + # 2 * π * s) ∣ < γ
+
+-- The second exception. O is the place half a revolution after the start, and J is the cost.
+abbrev pub OppositePlace : (k J : ℝ → ℝ) (γ μ a O Q : ℝ) → Type 0
+OppositePlace k J γ μ a O Q = ∃ λ (n : ℤ). (- (γ * (𝟙 + μ)) ≤ k O - ℤ↑ n × k O - ℤ↑ n ≤ γ * μ) × J O - # 2 * π * γ * (𝟙 + μ) * a ≤ J Q
+
+-- A sine wave between two places less than half a period apart
+between : (u v σ : ℝ) → Real.cos σ * Real.sin (v - u) ≡ Real.cos u * Real.sin (v - σ) + Real.cos v * Real.sin (σ - u)
+between u v σ =
+    by_real （ ap (λ (x : ℝ). Real.cos σ * x) (Real.sin-sub v u) ， ap (λ (x : ℝ). Real.cos u * x) (Real.sin-sub v σ) ， ap (λ (x : ℝ). Real.cos v * x) (Real.sin-sub σ u) ） (reify reals) tt
+
+sine0 : (x : ℝ) → 𝟘 ≤ x → x ≤ # 3 → 𝟘 ≤ Real.sin x
+sine0 x a b = Real.sin_nonneg_of_nonneg_of_le-pi a (by_real （ b ， π-low ） (reify reals) tt)
+
+-- sin (x + y) ≤ sin x + sin y
+subadditive : (x y : ℝ) → 𝟘 ≤ Real.sin x → 𝟘 ≤ Real.sin y → Real.sin (x + y) ≤ Real.sin x + Real.sin y
+subadditive x y a b =
+    let i : 𝟘 ≤ 𝟙 - Real.cos y = by_real (Real.cos-le-one y) (reify reals) tt in let j : 𝟘 ≤ 𝟙 - Real.cos x = by_real (Real.cos-le-one x) (reify reals) tt in
+    by_real （ Real.sin-add x y ， a ✕ i ， b ✕ j ） (reify reals) tt
+
+-- It stays above the smaller one of two positive values,
+above : (k u v σ : ℝ) → u ≤ σ → σ ≤ v → v - u ≤ 𝟙 → 𝟘 ≤ k * Real.cos u → k * Real.cos u ≤ k * Real.cos v → k * Real.cos u ≤ k * Real.cos σ
+above k u v σ a b near low le =
+    by_em (u ≡ v)
+      (λ e. let z : σ ≡ u = by_real （ a ， b ， e ） (reify reals) tt in by_real (ap (λ (x : ℝ). k * Real.cos x) z) (reify reals) tt)
+      λ n.
+        let uv : 𝟘 < v - u = by_real （ a ， b ， n ） (reify reals) tt in
+        let t : 𝟘 < Real.sin (v - u) = Real.sin-pos_of_pos_of_lt-pi uv (by_real （ near ， π-low ） (reify reals) tt) in
+        let x0 : 𝟘 ≤ Real.sin (v - σ) = sine0 (v - σ) (by_real b (reify reals) tt) (by_real （ a ， near ） (reify reals) tt) in
+        let y0 : 𝟘 ≤ Real.sin (σ - u) = sine0 (σ - u) (by_real a (reify reals) tt) (by_real （ b ， near ） (reify reals) tt) in
+        let s : Real.sin (v - u) ≤ Real.sin (v - σ) + Real.sin (σ - u) =
+              by_real （ subadditive (v - σ) (σ - u) x0 y0 ， ap Real.sin {x = v - σ + (σ - u)} {y = v - u} (by_real tt (reify reals) tt) ） (reify reals) tt in
+        let d : 𝟘 ≤ k * Real.cos v - k * Real.cos u = by_real le (reify reals) tt in
+        let s' : 𝟘 ≤ Real.sin (v - σ) + Real.sin (σ - u) - Real.sin (v - u) = by_real s (reify reals) tt in
+        suppose_not λ z.
+          let g : 𝟘 < k * Real.cos u - k * Real.cos σ = by_real z (reify reals) tt in
+          by_real （ mul-pos g t ， ap (λ (x : ℝ). k * x) (between u v σ) ， d ✕ y0 ， low ✕ s' ） (reify reals) tt
+
+-- and is not positive between two such values.
+beneath : (k u v σ : ℝ) → u ≤ σ → σ ≤ v → v - u ≤ 𝟙 → k * Real.cos u ≤ 𝟘 → k * Real.cos v ≤ 𝟘 → k * Real.cos σ ≤ 𝟘
+beneath k u v σ a b near low le =
+    by_em (u ≡ v)
+      (λ e. let z : σ ≡ u = by_real （ a ， b ， e ） (reify reals) tt in by_real （ ap (λ (x : ℝ). k * Real.cos x) z ， low ） (reify reals) tt)
+      λ n.
+        let uv : 𝟘 < v - u = by_real （ a ， b ， n ） (reify reals) tt in
+        let t : 𝟘 < Real.sin (v - u) = Real.sin-pos_of_pos_of_lt-pi uv (by_real （ near ， π-low ） (reify reals) tt) in
+        let x0 : 𝟘 ≤ Real.sin (v - σ) = sine0 (v - σ) (by_real b (reify reals) tt) (by_real （ a ， near ） (reify reals) tt) in
+        let y0 : 𝟘 ≤ Real.sin (σ - u) = sine0 (σ - u) (by_real a (reify reals) tt) (by_real （ b ， near ） (reify reals) tt) in
+        let l : 𝟘 ≤ - (k * Real.cos u) = by_real low (reify reals) tt in let l' : 𝟘 ≤ - (k * Real.cos v) = by_real le (reify reals) tt in
+        suppose_not λ z.
+          let g : 𝟘 < k * Real.cos σ = by_real z (reify reals) tt in
+          by_real （ mul-pos g t ， ap (λ (x : ℝ). k * x) (between u v σ) ， l ✕ x0 ， l' ✕ y0 ） (reify reals) tt
+
+mod _ {f α₀ αr a : ℝ} (lon₀ iso₀ σ₁ μ₀ : ℝ) (f0 : 𝟘 ≤ f) (small : f ≤ 𝟙 / # 290) (s0 : 𝟘 < Real.sin α₀) (c0 : 𝟘 < Real.cos α₀) (cr : Real.cos αr ≢ 𝟘) (a0 : 𝟘 < a) where
+  f1 : f < 𝟙
+  f1 = by_real small (reify reals) tt
+
+  A : ℝ
+  A = Real.sin α₀
+
+  K : ℝ → ℝ
+  K = sheet (squared f) α₀ αr lon₀ iso₀
+
+  -- 2 π K
+  X : ℝ → ℝ
+  X σ = # 2 * π * sheet (squared f) α₀ αr lon₀ iso₀ σ
+
+  -- the lengths of both curves
+  g : ℝ → ℝ
+  g = arc_length a (squared f) α₀ σ₁
+
+  m : ℝ → ℝ
+  m = lox_length a (squared f) α₀ αr μ₀
+
+  J : ℝ → ℝ
+  J = cost a (squared f) α₀ αr σ₁ μ₀
+
+  J_is : (σ : ℝ) → J σ ≡ ∣ g σ ∣ + ∣ m σ ∣
+  unfolding J cost g m
+  J_is σ = refl
+
+  W : ℝ → ℝ
+  W = speed (squared f) α₀
+
+  P : ℝ → ℝ
+  P = pull α₀ αr
+
+  D : ℝ → ℝ
+  D = cos_sq α₀
+
+  c : ℝ → ℝ
+  c σ = √ (cos_sq α₀ σ)
+
+  R : ℝ → ℝ
+  R = ratio α₀ αr
+
+  q : ℝ
+  q = ∣ Real.sin αr ∣
+
+  -- the size of tan αr cos α₀
+  p : ℝ
+  p = ∣ Real.sin αr / Real.cos αr ∣ * Real.cos α₀
+
+  H : ℝ → ℝ
+  H σ = (A - P σ) / D σ
+
+  A0 : 𝟘 < A
+  unfolding A
+  A0 = s0
+
+  A1 : A ≤ 𝟙
+  unfolding A
+  A1 = by_real （ Real.sin-sq-add-cos-sq α₀ ， square (Real.cos α₀) ， square (Real.sin α₀ - 𝟙) ） (reify reals) tt
+
+  D0 : (σ : ℝ) → 𝟘 < D σ
+  unfolding D
+  D0 σ = cos_sq_pos (he f0 f1 s0 c0) (hn f0 f1 s0 c0) σ
+
+  D1 : (σ : ℝ) → D σ ≤ 𝟙
+  unfolding D
+  D1 σ = cos_sq_le_one (he f0 f1 s0 c0) (hn f0 f1 s0 c0) σ
+
+  cc : (σ : ℝ) → c σ * c σ ≡ D σ
+  unfolding c D
+  cc = width f0 f1 s0 c0 cr
+
+  c0' : (σ : ℝ) → 𝟘 < c σ
+  unfolding c
+  c0' = width_pos f0 f1 s0 c0 cr
+
+  c1 : (σ : ℝ) → c σ ≤ 𝟙
+  c1 σ = suppose_not λ n. let d : 𝟘 < c σ - 𝟙 = by_real n (reify reals) tt in by_real （ cc σ ， D1 σ ， d ✕ d ， d ） (reify reals) tt
+
+  Ac : (σ : ℝ) → A ≤ c σ
+  unfolding A c
+  Ac = width_low f0 f1 s0 c0 cr
+
+  q0 : 𝟘 ≤ q
+  unfolding q
+  q0 = abs_nonneg (Real.sin αr)
+
+  q1 : q ≤ 𝟙
+  unfolding q
+  q1 = let s = Real.sin αr in
+      suppose_not λ n. let d : 𝟘 < ∣ s ∣ - 𝟙 = by_real n (reify reals) tt in by_real （ Real.sin-sq-add-cos-sq αr ， square (Real.cos αr) ， abs-mul-abs_self s ， d ✕ d ， d ） (reify reals) tt
+
+  W-low : (σ : ℝ) → 𝟙 - f ≤ W σ
+  unfolding W
+  W-low σ = (speeds f0 f1 s0 c0 σ).0
+
+  W1 : (σ : ℝ) → W σ ≤ 𝟙
+  unfolding W
+  W1 σ = (speeds f0 f1 s0 c0 σ).1
+
+  W0 : (σ : ℝ) → 𝟘 < W σ
+  W0 σ = by_real （ W-low σ ， f1 ） (reify reals) tt
+
+  HD : (σ : ℝ) → H σ * D σ ≡ A - P σ
+  unfolding H
+  HD σ = let n = ne_of_gt (D0 σ) in field_simp (in_field ℝ ⨾ n) (reify terms) found tt
+
+  -- The rates
+  dX : (σ : ℝ) → HasDerivAt X (W σ * H σ) σ
+  unfolding X W H A P D
+  dX = rate_K f0 f1 s0 c0 cr lon₀ iso₀
+
+  dg : (σ : ℝ) → HasDerivAt g (a * W σ) σ
+  unfolding g W
+  dg σ = has_deriv_arc (he f0 f1 s0 c0) (hn f0 f1 s0 c0) σ₁ σ
+
+  X_is : (σ : ℝ) → X σ ≡ # 2 * π * K σ
+  unfolding X K
+  X_is σ = refl
+
+  X_cont : Continuous X
+  X_cont = Continuous.iff_ContinuousAt.1 λ σ. HasDerivAt.continuous_at (dX σ)
+
+  -- The length of the geodesic
+  g-low : (x y : ℝ) → x ≤ y → a * (𝟙 - f) * (y - x) ≤ g y - g x
+  g-low x y l =
+      by_real (up_weak (λ σ. g σ - a * (𝟙 - f) * σ) _ x y l (λ σ. HasDerivAt.sub (dg σ) (HasDerivAt.const-mul (a * (𝟙 - f)) (HasDerivAt.id σ)))
+        (λ σ _ _. let u : 𝟘 ≤ W σ - (𝟙 - f) = by_real (W-low σ) (reify reals) tt in by_real (a0 ✕ u) (reify reals) tt)) (reify reals) tt
+
+  g-high : (x y : ℝ) → x ≤ y → g y - g x ≤ a * (y - x)
+  g-high x y l =
+      by_real (up_weak (λ σ. a * σ - g σ) _ x y l (λ σ. HasDerivAt.sub (HasDerivAt.const-mul a (HasDerivAt.id σ)) (dg σ))
+        (λ σ _ _. let u : 𝟘 ≤ 𝟙 - W σ = by_real (W1 σ) (reify reals) tt in by_real (a0 ✕ u) (reify reals) tt)) (reify reals) tt
+
+  g-up : (x y : ℝ) → x ≤ y → g x ≤ g y
+  g-up x y l = up_weak g _ x y l dg (λ σ _ _. le_of_lt (mul-pos a0 (W0 σ)))
+
+  L : ℝ
+  L = arc_length a (squared f) α₀ 𝟘 (# 2 * π)
+
+  g-turn : (σ : ℝ) → g (σ + # 2 * π) ≡ g σ + L
+  unfolding g L
+  g-turn = arc_turn f0 f1 s0 c0 a a0 σ₁
+
+  g-half : g (σ₁ + π) ≡ L / # 2
+  unfolding g L
+  g-half = arc_half f0 f1 s0 c0 a a0 σ₁
+
+  g-start : g σ₁ ≡ 𝟘
+  unfolding g arc_length
+  g-start = ap (λ (x : ℝ). a * x) interval_integral-integral_same ∙ by_real tt (reify reals) tt
+
+  L-low : # 6 * a ≤ L
+  L-low =
+      let u : 𝟘 ≤ 𝟙 / # 290 - f = by_real small (reify reals) tt in
+      by_real （ g-low σ₁ (σ₁ + # 2 * π) (by_real π0 (reify reals) tt) ， g-turn σ₁ ， mul-pos a0 (let h : 𝟘 < π - # 314 / # 100 = by_real π-low (reify reals) tt in h) ， mul_nonneg (le_of_lt a0) (mul_nonneg u (le_of_lt π0)) ） (reify reals) tt
+
+  m-turn : (σ : ℝ) → m (σ + # 2 * π) ≡ m σ
+  unfolding m
+  m-turn = lox_turn f0 f1 s0 c0 a a0 σ₁ αr μ₀
+
+  -- With the number G ≥ |sin αr| cos β on the way, the loxodrome changes at most by the change of the geodesic and G times the change of 2 π K.
+  bend : (σ G : ℝ) → q * c σ ≤ G → W σ * (∣ R σ ∣ - 𝟙) ≤ W σ * (G * ∣ H σ ∣)
+  bend σ G h =
+      let r = ∣ R σ ∣ in let n = ∣ H σ ∣ in
+      let b : r * c σ ≤ c σ + q * ∣ A - P σ ∣ = unfold R c q A P in fall f0 f1 s0 c0 cr σ in
+      let e : ∣ A - P σ ∣ ≡ n * D σ = by_real （ ap (λ (x : ℝ). ∣ x ∣) (HD σ) ， abs-mul (H σ) (D σ) ， ap (λ (x : ℝ). n * x) (abs_of_nonneg (le_of_lt (D0 σ))) ） (reify reals) tt in
+      let n0 : 𝟘 ≤ n = abs_nonneg (H σ) in
+      let g : 𝟘 ≤ G - q * c σ = by_real h (reify reals) tt in
+      let k : r - 𝟙 ≤ G * n = suppose_not λ z.
+            let d : 𝟘 < r - 𝟙 - G * n = by_real z (reify reals) tt in
+            by_real （ mul-pos d (c0' σ) ， b ， ap (λ (x : ℝ). q * x) e ， ap (λ (x : ℝ). q * n * x) (cc σ) ， mul_nonneg (mul_nonneg g n0) (le_of_lt (c0' σ)) ） (reify reals) tt in
+      let k' : 𝟘 ≤ G * n - (r - 𝟙) = by_real k (reify reals) tt in
+      by_real (k' ✕ W0 σ) (reify reals) tt
+
+  signed : (s x : ℝ) → s ≡ 𝟙 ∨₁ s ≡ - 𝟙 → 𝟘 ≤ s * x → ∣ x ∣ ≡ s * x
+  signed s x h n =
+      or_elim h
+        (λ e. let z : 𝟘 ≤ x = by_real （ n ， ap (λ (t : ℝ). t * x) e ） (reify reals) tt in by_real （ abs_of_nonneg z ， ap (λ (t : ℝ). t * x) e ） (reify reals) tt)
+        (λ e. let z : x ≤ 𝟘 = by_real （ n ， ap (λ (t : ℝ). t * x) e ） (reify reals) tt in by_real （ abs_of_nonpos z ， ap (λ (t : ℝ). t * x) e ） (reify reals) tt)
+
+  -- the sign of the rate of K
+  H-sign : (s σ : ℝ) → 𝟘 ≤ s * (A - P σ) → 𝟘 ≤ s * H σ
+  H-sign s σ h = suppose_not λ n.
+      let g : 𝟘 < - (s * H σ) = by_real n (reify reals) tt in by_real （ mul-pos g (D0 σ) ， ap (λ (x : ℝ). s * x) (HD σ) ， h ） (reify reals) tt
+
+  -- Eq. (25) and its stronger form
+  drift : (s x y G : ℝ) → s ≡ 𝟙 ∨₁ s ≡ - 𝟙 → x ≤ y → ((σ : ℝ) → x ≤ σ → σ ≤ y → 𝟘 ≤ s * (A - P σ)) → ((σ : ℝ) → x ≤ σ → σ ≤ y → q * c σ ≤ G)
+      → ∣ m y - m x ∣ ≤ g y - g x + a * (G * (s * (X y - X x)))
+  drift s x y G hs l sign top =
+      let u = moves f0 f1 s0 c0 cr a σ₁ μ₀ a0 x y l (λ σ. G * (s * X σ)) (λ σ. G * (s * (W σ * H σ))) (λ σ. HasDerivAt.const-mul G (HasDerivAt.const-mul s (dX σ)))
+            (λ σ p q. unfold W R H A P D in
+              (let b = bend σ G (top σ p q) in
+               let e : W σ * (G * ∣ H σ ∣) ≡ G * (s * (W σ * H σ)) = by_real (ap (λ (x : ℝ). W σ * (G * x)) (signed s (H σ) hs (H-sign s σ (sign σ p q)))) (reify reals) tt in
+               subst (λ (x : ℝ). W σ * (∣ R σ ∣ - 𝟙) ≤ x) e b)) in
+      unfold m g in by_real u (reify reals) tt
+
+  mod _ (γ : ℝ) (turn : (σ : ℝ) → K (σ + # 2 * π) ≡ K σ + 𝟙 - γ) where
+    deficit : 𝟘 ≤ γ × γ ≤ f * A
+    unfolding A K
+    deficit = half_revolution_deficit lon₀ iso₀ f0 f1 s0 c0 cr γ turn
+
+    γ0 : 𝟘 ≤ γ
+    γ0 = deficit.0
+
+    -- 2 π γ ≤ 0.02167 sin α₀
+    γ-small : # 2 * π * γ ≤ # 2167 / # 100000 * A
+    γ-small =
+        let u : 𝟘 ≤ 𝟙 / # 290 - f = by_real small (reify reals) tt in let v : 𝟘 ≤ f * A - γ = by_real deficit.1 (reify reals) tt in
+        let w : γ ≤ 𝟙 / # 290 * A = by_real （ v ， u ✕ A0 ） (reify reals) tt in
+        let w' : 𝟘 ≤ 𝟙 / # 290 * A - γ = by_real w (reify reals) tt in
+        let z : 𝟘 < # 31416 / # 10000 - π = by_real π-high (reify reals) tt in
+        by_real （ w' ✕ π0 ， mul-pos z A0 ） (reify reals) tt
+
+    X-turn : (σ : ℝ) → X (σ + # 2 * π) ≡ X σ + # 2 * π * (𝟙 - γ)
+    X-turn σ = by_real （ X_is (σ + # 2 * π) ， X_is σ ， ap (λ (x : ℝ). # 2 * π * x) (turn σ) ） (reify reals) tt
+
+    steady-part : (x z y : ℝ) → x ≤ z → z ≤ y → Up K x y ∨₁ Down K x y → Up K x z ∨₁ Down K x z
+    steady-part x z y a b h = or_elim h
+        (λ u. or_inl λ s t i j k. u s t i j (by_real （ k ， b ） (reify reals) tt))
+        λ d. or_inr λ s t i j k. d s t i j (by_real （ k ， b ） (reify reals) tt)
+
+    -- An arc on which K is monotone and changes by at most γ is shorter than 1 radian.
+    short : (x y : ℝ) → x ≤ y → Up K x y ∨₁ Down K x y → ∣ X y - X x ∣ ≤ # 2 * π * γ → y - x < 𝟙
+    short x y l h few = suppose_not λ n.
+        let z = x + 𝟙 in
+        let zy : z ≤ y = by_real n (reify reals) tt in let xz : x < z = by_real tt (reify reals) tt in
+        let part : ∣ X z - X x ∣ ≤ # 2 * π * γ =
+              by_em (z ≡ y) (λ e. subst (λ (t : ℝ). ∣ X t - X x ∣ ≤ # 2 * π * γ) (sym e) few) λ ne.
+                let zy' : z < y = by_real （ zy ， ne ） (reify reals) tt in
+                or_elim h
+                  (λ u. let i = u x z le_rfl xz zy in let j = u z y (le_of_lt xz) zy' le_rfl in
+                    let i' : 𝟘 < K z - K x = by_real i (reify reals) tt in let j' : 𝟘 < K y - K z = by_real j (reify reals) tt in
+                    by_real （ few ， X_is x ， X_is y ， X_is z ， （ mul-pos π0 i' ， mul-pos π0 j' ） ） (reify reals) tt)
+                  (λ d. let i = d x z le_rfl xz zy in let j = d z y (le_of_lt xz) zy' le_rfl in
+                    let i' : 𝟘 < K x - K z = by_real i (reify reals) tt in let j' : 𝟘 < K z - K y = by_real j (reify reals) tt in
+                    by_real （ few ， X_is x ， X_is y ， X_is z ， （ mul-pos π0 i' ， mul-pos π0 j' ） ） (reify reals) tt) in
+        let k' = sheet (squared f) α₀ αr lon₀ iso₀ in
+        let mono : Up k' x z ∨₁ Down k' x z = unfold K in steady-part x z y (le_of_lt xz) zy h in
+        let ep : p ≡ ∣ Real.sin αr / Real.cos αr ∣ * Real.cos α₀ = unfold p in refl in
+        let eη : ∣ # 2 * π * (K z - K x) ∣ ≡ ∣ # 2 * π * (k' z - k' x) ∣ = unfold K in refl in
+        let r = hidden {f = f} {α₀ = α₀} {αr = αr} {a = a} lon₀ iso₀ σ₁ μ₀ f0 (by_real small (reify reals) tt) s0 (le_of_lt c0) cr a0 x z (le_of_lt xz) (by_real π-low (reify reals) tt) mono p (∣ # 2 * π * (K z - K x) ∣) ep eη in
+        let η : ∣ # 2 * π * (K z - K x) ∣ ≤ # 2167 / # 100000 * A =
+              by_real （ part ， γ-small ， ap (λ (t : ℝ). ∣ t ∣) {x = X z - X x} {y = # 2 * π * (K z - K x)} (by_real （ X_is z ， X_is x ） (reify reals) tt) ） (reify reals) tt in
+        let one : p * (z - x) ^ₙ 3 / # 28 ≡ p / # 28 = by_real tt (reify reals) tt in
+        let a₁ : p / # 28 ≤ # 2167 / # 100000 * A = by_real （ r.0 ， one ， η ） (reify reals) tt in
+        let a₂ : (𝟙 - f) * (A - p) ≤ # 2167 / # 100000 * A = by_real （ r.1 ， η ， (let e : A ≡ Real.sin α₀ = unfold A in refl in ap (λ (t : ℝ). (𝟙 - f) * t) e) ） (reify reals) tt in
+        let k : 𝟘 < A - p = by_real （ a₁ ， A0 ） (reify reals) tt in
+        let u : 𝟘 ≤ 𝟙 / # 290 - f = by_real small (reify reals) tt in
+        by_real （ a₁ ， a₂ ， u ✕ k ， A0 ） (reify reals) tt
+
+  -- The height of tan αr cos α₀ cos σ
+  k : ℝ
+  k = Real.sin αr / Real.cos αr * Real.cos α₀
+
+  P-is : (σ : ℝ) → P σ ≡ k * Real.cos σ
+  unfolding P k pull
+  P-is σ = refl
+
+  k-size : ∣ k ∣ ≡ p
+  unfolding k p
+  k-size = by_real （ abs-mul (Real.sin αr / Real.cos αr) (Real.cos α₀) ， ap (λ (x : ℝ). ∣ Real.sin αr / Real.cos αr ∣ * x) (abs_of_nonneg (le_of_lt c0)) ） (reify reals) tt
+
+  p0 : 𝟘 ≤ p
+  p0 = by_real （ k-size ， abs_nonneg k ） (reify reals) tt
+
+  P-top : (σ : ℝ) → ∣ P σ ∣ ≤ p
+  P-top σ =
+      let c1 : ∣ Real.cos σ ∣ ≤ 𝟙 = by_real tt (reify reals) tt in
+      let g : 𝟘 ≤ 𝟙 - ∣ Real.cos σ ∣ = by_real c1 (reify reals) tt in
+      by_real （ ap (λ (x : ℝ). ∣ x ∣) (P-is σ) ， abs-mul k (Real.cos σ) ， ap (λ (x : ℝ). x * ∣ Real.cos σ ∣) k-size ， g ✕ p0 ） (reify reals) tt
+
+  -- P changes by at most p for each radian,
+  P-change : (x y : ℝ) → x ≤ y → ∣ P y - P x ∣ ≤ p * (y - x)
+  P-change x y l =
+      let d : (σ : ℝ) → HasDerivAt (λ t. k * Real.cos t) (k * - Real.sin σ) σ = λ σ. HasDerivAt.const-mul k (Real.HasDerivAt-cos σ) in
+      let b : (σ : ℝ) → ∣ k * - Real.sin σ ∣ ≤ p = λ σ.
+            let s1 : ∣ - Real.sin σ ∣ ≤ 𝟙 = by_real tt (reify reals) tt in let g : 𝟘 ≤ 𝟙 - ∣ - Real.sin σ ∣ = by_real s1 (reify reals) tt in
+            by_real （ abs-mul k (- Real.sin σ) ， ap (λ (x : ℝ). x * ∣ - Real.sin σ ∣) k-size ， g ✕ p0 ） (reify reals) tt in
+      let up = up_weak (λ t. p * t - k * Real.cos t) _ x y l (λ σ. HasDerivAt.sub (HasDerivAt.const-mul p (HasDerivAt.id σ)) (d σ)) (λ σ _ _. by_real (b σ) (reify reals) tt) in
+      let down = up_weak (λ t. p * t + k * Real.cos t) _ x y l (λ σ. HasDerivAt.add (HasDerivAt.const-mul p (HasDerivAt.id σ)) (d σ)) (λ σ _ _. by_real (b σ) (reify reals) tt) in
+      by_real （ up ， down ， P-is x ， P-is y ） (reify reals) tt
+
+  D-is : (σ : ℝ) → D σ ≡ A * A + Real.cos α₀ * Real.cos σ * (Real.cos α₀ * Real.cos σ)
+  unfolding D A
+  D-is σ = by_real (width_is α₀ σ) (reify reals) tt
+
+  -- and cos² β by at most 1.
+  D-change : (x y : ℝ) → x ≤ y → ∣ D y - D x ∣ ≤ y - x
+  D-change x y l =
+      let C = Real.cos α₀ in
+      let d : (σ : ℝ) → HasDerivAt (λ t. C * Real.cos t * (C * Real.cos t)) (- (# 2 * (C * C) * (Real.sin σ * Real.cos σ))) σ = λ σ.
+            let u = HasDerivAt.const-mul C (Real.HasDerivAt-cos σ) in HasDerivAt.congr_deriv (HasDerivAt.mul u u) (by_real tt (reify reals) tt) in
+      let C1 : 𝟘 ≤ 𝟙 - C * C = by_real （ Real.sin-sq-add-cos-sq α₀ ， square (Real.sin α₀) ） (reify reals) tt in let C0 : 𝟘 ≤ C * C = square C in
+      let b : (σ : ℝ) → ∣ # 2 * (C * C) * (Real.sin σ * Real.cos σ) ∣ ≤ 𝟙 = λ σ.
+            let s = Real.sin σ in let u = Real.cos σ in let e = Real.sin-sq-add-cos-sq σ in
+            let i : 𝟘 ≤ 𝟙 - # 2 * (s * u) = by_real （ e ， square (s - u) ） (reify reals) tt in let j : 𝟘 ≤ 𝟙 + # 2 * (s * u) = by_real （ e ， square (s + u) ） (reify reals) tt in
+            by_real （ i ✕ C0 ， j ✕ C0 ， C1 ） (reify reals) tt in
+      let up = up_weak (λ t. t - C * Real.cos t * (C * Real.cos t)) _ x y l (λ σ. HasDerivAt.sub (HasDerivAt.id σ) (d σ)) (λ σ _ _. by_real (b σ) (reify reals) tt) in
+      let down = up_weak (λ t. t + C * Real.cos t * (C * Real.cos t)) _ x y l (λ σ. HasDerivAt.add (HasDerivAt.id σ) (d σ)) (λ σ _ _. by_real (b σ) (reify reals) tt) in
+      by_real （ up ， down ， D-is x ， D-is y ） (reify reals) tt
+
+  -- Both curves on a way on which |H| is at most the rate of B
+  small_way : (O Y : ℝ) → O ≤ Y → (B b : ℝ → ℝ) → ((σ : ℝ) → HasDerivAt B (b σ) σ) → ((σ : ℝ) → O ≤ σ → σ ≤ Y → ∣ H σ ∣ ≤ b σ)
+      → ∣ X Y - X O ∣ ≤ B Y - B O × ∣ m Y - m O ∣ ≤ g Y - g O + a * (B Y - B O)
+  small_way O Y l B b dB le =
+      let wh : (σ : ℝ) → O ≤ σ → σ ≤ Y → ∣ W σ * H σ ∣ ≤ b σ = λ σ i j.
+            let h : 𝟘 ≤ 𝟙 - W σ = by_real (W1 σ) (reify reals) tt in
+            by_real （ abs-mul (W σ) (H σ) ， ap (λ (x : ℝ). x * ∣ H σ ∣) (abs_of_nonneg (le_of_lt (W0 σ))) ， h ✕ abs_nonneg (H σ) ， le σ i j ） (reify reals) tt in
+      let up = up_weak (λ σ. B σ - X σ) _ O Y l (λ σ. HasDerivAt.sub (dB σ) (dX σ)) (λ σ i j. by_real (wh σ i j) (reify reals) tt) in
+      let down = up_weak (λ σ. B σ + X σ) _ O Y l (λ σ. HasDerivAt.add (dB σ) (dX σ)) (λ σ i j. by_real (wh σ i j) (reify reals) tt) in
+      let mv = moves f0 f1 s0 c0 cr a σ₁ μ₀ a0 O Y l B b dB
+            (λ σ i j. unfold W R in
+              (let qc : q * c σ ≤ 𝟙 = let u : 𝟘 ≤ 𝟙 - c σ = by_real (c1 σ) (reify reals) tt in by_real （ u ✕ q0 ， q1 ） (reify reals) tt in
+               let t = bend σ 𝟙 qc in let h : 𝟘 ≤ 𝟙 - W σ = by_real (W1 σ) (reify reals) tt in
+               let r : W σ * (∣ R σ ∣ - 𝟙) ≤ b σ = by_real （ t ， h ✕ abs_nonneg (H σ) ， le σ i j ） (reify reals) tt in r)) in
+      (by_real （ up ， down ） (reify reals) tt, unfold m g in mv)
+
+  -- |A - P| ≤ b cos² β gives |H| ≤ b.
+  H-le : (σ b : ℝ) → ∣ A - P σ ∣ ≤ b * D σ → ∣ H σ ∣ ≤ b
+  H-le σ b h = suppose_not λ n.
+      let d : 𝟘 < ∣ H σ ∣ - b = by_real n (reify reals) tt in
+      by_real （ mul-pos d (D0 σ) ， h ， ap (λ (x : ℝ). ∣ x ∣) (HD σ) ， abs-mul (H σ) (D σ) ， ap (λ (x : ℝ). ∣ H σ ∣ * x) (abs_of_nonneg (le_of_lt (D0 σ))) ） (reify reals) tt
+
+  T : ℝ
+  T = ∣ Real.sin αr / Real.cos αr ∣
+
+  T0 : 𝟘 ≤ T
+  unfolding T
+  T0 = abs_nonneg _
+
+  p-is : p ≡ T * Real.cos α₀
+  unfolding p T
+  p-is = refl
+
+  -- p sin α₀ ≤ T/2
+  pA : p * A ≤ T / # 2
+  pA =
+      let s = Real.sin α₀ in let C = Real.cos α₀ in
+      let h : 𝟘 ≤ 𝟙 / # 2 - s * C = by_real （ Real.sin-sq-add-cos-sq α₀ ， square (s - C) ） (reify reals) tt in
+      unfold A in by_real （ ap (λ (x : ℝ). x * s) p-is ， h ✕ T0 ） (reify reals) tt
+
+  P-R : (σ : ℝ) → q * ∣ R σ ∣ * c σ ≡ ∣ P σ ∣
+  unfolding q R c P
+  P-R = ratio_pull f0 f1 s0 c0 cr
+
+  -- a ≤ e b from the squares
+  root_le : (x y e : ℝ) → 𝟘 < y → 𝟘 ≤ e → x * x ≤ e * e * (y * y) → x ≤ e * y
+  root_le x y e y0 e0 h = suppose_not λ n.
+      let d : 𝟘 < x - e * y = by_real n (reify reals) tt in let s : 𝟘 ≤ e * y = mul_nonneg e0 (le_of_lt y0) in
+      by_real （ mul-pos d d ， d ✕ s ， h ） (reify reals) tt
+
+  -- The way from O to Y, on which the distance Y - O is at most π γ |sin αr| z.
+  mod _ (O Y z γ : ℝ) (OY : O ≤ Y) (z0 : 𝟘 < z) (Az : A ≤ z) (γ0 : 𝟘 ≤ γ) (γs : # 2 * π * γ ≤ # 2167 / # 100000 * A) (near : (𝟙 - f) * (Y - O) ≤ π * γ * (q * z)) where
+    M : ℝ
+    M = Y - O
+
+    M0 : 𝟘 ≤ M
+    unfolding M
+    M0 = by_real OY (reify reals) tt
+
+    qz : 𝟘 ≤ q * z
+    qz = mul_nonneg q0 (le_of_lt z0)
+
+    M₁ : M ≤ # 290 / # 289 * (π * γ * (q * z))
+    M₁ = let u : 𝟘 ≤ 𝟙 / # 290 - f = by_real small (reify reals) tt in unfold M in by_real （ near ， u ✕ (let h : 𝟘 ≤ Y - O = by_real OY (reify reals) tt in h) ） (reify reals) tt
+
+    M₂ : M ≤ # 10873 / # 1000000 * (A * (q * z))
+    M₂ = let u : 𝟘 ≤ # 2167 / # 100000 * A - # 2 * π * γ = by_real γs (reify reals) tt in by_real （ M₁ ， u ✕ qz ， mul_nonneg (le_of_lt A0) qz ） (reify reals) tt
+
+    -- the bound that follows
+    U : ℝ
+    U = π * γ * (# 11 / # 10 * (𝟙 + ∣ R O ∣) + # 32 / # 10000 * T)
+
+    -- First case: cos β at Y is close to z.
+    mod _ (close : # 9088 / # 10000 * (z * z) ≤ D Y) where
+      M₃ : M ≤ # 10873 / # 1000000 * (z * z)
+      M₃ =
+          let u : 𝟘 ≤ z - A = by_real Az (reify reals) tt in let v : 𝟘 ≤ 𝟙 - q = by_real q1 (reify reals) tt in
+          by_real （ M₂ ， u ✕ qz ， v ✕ mul-pos z0 z0 ） (reify reals) tt
+
+      D-way : (σ : ℝ) → O ≤ σ → σ ≤ Y → # 8979 / # 10000 * (z * z) ≤ D σ
+      D-way σ i j = let e : M ≡ Y - O = unfold M in refl in by_real （ close ， D-change σ Y j ， M₃ ， i ， e ， mul-pos z0 z0 ） (reify reals) tt
+
+      z-way : (σ : ℝ) → O ≤ σ → σ ≤ Y → z ≤ # 10554 / # 10000 * c σ
+      z-way σ i j = root_le z (c σ) (# 10554 / # 10000) (c0' σ) (by_real tt (reify reals) tt) (by_real （ D-way σ i j ， cc σ ， D0 σ ） (reify reals) tt)
+
+      O-way : (σ : ℝ) → O ≤ σ → σ ≤ Y → c O ≤ # 10061 / # 10000 * c σ
+      O-way σ i j =
+          let e : M ≡ Y - O = unfold M in refl in
+          root_le (c O) (c σ) (# 10061 / # 10000) (c0' σ) (by_real tt (reify reals) tt) (by_real （ D-way σ i j ， D-change O σ i ， （ M₃ ， j ， e ） ， cc σ ， cc O ， D0 σ ） (reify reals) tt)
+
+      ι : ℝ
+      ι = 𝟙 / z
+
+      zι : z * ι ≡ 𝟙
+      unfolding ι
+      zι = let n = ne_of_gt z0 in field_simp (in_field ℝ ⨾ n) (reify terms) found tt
+
+      ι0 : 𝟘 < ι
+      ι0 = suppose_not λ n. let h : 𝟘 ≤ - ι = by_real n (reify reals) tt in by_real （ zι ， h ✕ z0 ） (reify reals) tt
+
+      r : ℝ
+      r = ∣ R O ∣
+
+      r0 : 𝟘 ≤ r
+      unfolding r
+      r0 = abs_nonneg (R O)
+
+      b : ℝ → ℝ
+      b σ = (# 10554 / # 10000 + # 10619 / # 10000 * (q * r)) * ι + # 1114 / # 1000 * p * (ι * ι) * (σ - O)
+
+      H-way : (σ : ℝ) → O ≤ σ → σ ≤ Y → ∣ H σ ∣ ≤ b σ
+      unfolding b
+      H-way σ i j = H-le σ (b σ)
+            (let C = c σ in let d = D σ in let C0 = c0' σ in let Q = q * r in
+             let u₁ : 𝟘 ≤ C - A = by_real (Ac σ) (reify reals) tt in
+             let u₂ : 𝟘 ≤ # 10554 / # 10000 * C - z = by_real (z-way σ i j) (reify reals) tt in
+             let u₃ : 𝟘 ≤ # 10061 / # 10000 * C - c O = by_real (O-way σ i j) (reify reals) tt in
+             let v₁ : 𝟘 ≤ # 10554 / # 10000 * d - A * z = by_real （ u₁ ✕ z0 ， u₂ ✕ C0 ， cc σ ） (reify reals) tt in
+             let v₂ : 𝟘 ≤ # 10619 / # 10000 * d - c O * z = by_real （ u₃ ✕ z0 ， u₂ ✕ C0 ， cc σ ， D0 σ ） (reify reals) tt in
+             let v₃ : 𝟘 ≤ # 1114 / # 1000 * d - z * z = by_real （ D-way σ i j ， D0 σ ） (reify reals) tt in
+             let w₁ : A ≤ # 10554 / # 10000 * ι * d = by_real （ v₁ ✕ ι0 ， ap (λ (x : ℝ). A * x) zι ） (reify reals) tt in
+             let w₂ : 𝟘 ≤ # 10619 / # 10000 * ι * d - c O = by_real （ v₂ ✕ ι0 ， ap (λ (x : ℝ). c O * x) zι ） (reify reals) tt in
+             let w₃ : 𝟘 ≤ # 1114 / # 1000 * (ι * ι) * d - 𝟙 = by_real （ v₃ ✕ mul-pos ι0 ι0 ， ap (λ (x : ℝ). x * (z * ι)) zι ， zι ） (reify reals) tt in
+             let Q0 : 𝟘 ≤ Q = mul_nonneg q0 r0 in
+             let t0 : 𝟘 ≤ p * (σ - O) = mul_nonneg p0 (by_real i (reify reals) tt) in
+             let e : Q * c O ≡ ∣ P O ∣ = unfold r in P-R O in
+             let s : ∣ A - P σ ∣ ≤ A + Q * c O + p * (σ - O) = by_real （ P-change O σ i ， e ， abs_of_nonneg (le_of_lt A0) ） (reify reals) tt in
+             by_real （ s ， w₁ ， Q0 ✕ w₂ ， t0 ✕ w₃ ） (reify reals) tt)
+
+      B : ℝ → ℝ
+      B σ = (# 10554 / # 10000 + # 10619 / # 10000 * (q * r)) * ι * σ + # 1114 / # 1000 * p * (ι * ι) * ((σ - O) * (σ - O) / # 2)
+
+      dB : (σ : ℝ) → HasDerivAt B (b σ) σ
+      unfolding B b
+      dB σ =
+          let i = HasDerivAt.id σ in let j = HasDerivAt.sub-const O i in
+          HasDerivAt.congr_deriv (HasDerivAt.add (HasDerivAt.const-mul ((# 10554 / # 10000 + # 10619 / # 10000 * (q * r)) * ι) i) (HasDerivAt.const-mul (# 1114 / # 1000 * p * (ι * ι)) (HasDerivAt.div-const (HasDerivAt.mul j j) (# 2))))
+            (by_real tt (reify reals) tt)
+
+      total₁ : B Y - B O ≤ U
+      total₁ =
+          let u = ι * M in let Γ = π * γ in
+          let Γ0 : 𝟘 ≤ Γ = mul_nonneg (le_of_lt π0) γ0 in
+          let u0 : 𝟘 ≤ u = mul_nonneg (le_of_lt ι0) M0 in
+          let u₁ : u ≤ # 290 / # 289 * Γ * q = by_real （ (let h : 𝟘 ≤ # 290 / # 289 * (Γ * (q * z)) - M = by_real M₁ (reify reals) tt in h) ✕ ι0 ， ap (λ (x : ℝ). Γ * q * x) zι ） (reify reals) tt in
+          let u₂ : u ≤ # 10873 / # 1000000 * (A * q) = by_real （ (let h : 𝟘 ≤ # 10873 / # 1000000 * (A * (q * z)) - M = by_real M₂ (reify reals) tt in h) ✕ ι0 ， ap (λ (x : ℝ). A * q * x) zι ） (reify reals) tt in
+          let h₁ : 𝟘 ≤ # 290 / # 289 * Γ * q - u = by_real u₁ (reify reals) tt in
+          let h₂ : 𝟘 ≤ # 10873 / # 1000000 * (A * q) - u = by_real u₂ (reify reals) tt in
+          let q' : 𝟘 ≤ 𝟙 - q = by_real q1 (reify reals) tt in
+          let first : (# 10554 / # 10000 + # 10619 / # 10000 * (q * r)) * u ≤ Γ * (# 10591 / # 10000 + # 10656 / # 10000 * r) =
+                let k : 𝟘 ≤ # 10554 / # 10000 + # 10619 / # 10000 * (q * r) = by_real (mul_nonneg q0 r0) (reify reals) tt in
+                let q'' : 𝟘 ≤ 𝟙 - q * q = by_real （ q' ✕ q0 ， q' ） (reify reals) tt in
+                by_real （ h₁ ✕ k ， Γ0 ✕ q' ， Γ0 ， mul_nonneg Γ0 r0 ✕ q'' ， mul_nonneg Γ0 r0 ） (reify reals) tt in
+          let second : # 1114 / # 1000 * p * (u * u / # 2) ≤ Γ * (# 31 / # 10000 * T) =
+                let Aq : 𝟘 ≤ A * q = mul_nonneg (le_of_lt A0) q0 in
+                let uu : u * u ≤ # 10911 / # 1000000 * (Γ * (A * (q * q))) = by_real （ h₂ ✕ u0 ， h₁ ✕ Aq ， mul_nonneg Γ0 (mul_nonneg Aq q0) ） (reify reals) tt in
+                let q'' : 𝟘 ≤ 𝟙 - q * q = by_real （ q' ✕ q0 ， q' ） (reify reals) tt in
+                let k : 𝟘 ≤ # 10911 / # 1000000 * (Γ * (A * (q * q))) - u * u = by_real uu (reify reals) tt in
+                let v : 𝟘 ≤ T / # 2 - p * A = by_real pA (reify reals) tt in
+                by_real （ k ✕ p0 ， mul_nonneg Γ0 (square q) ✕ v ， mul_nonneg Γ0 T0 ✕ q'' ， mul_nonneg Γ0 T0 ） (reify reals) tt in
+          let e : B Y - B O ≡ (# 10554 / # 10000 + # 10619 / # 10000 * (q * r)) * u + # 1114 / # 1000 * p * (u * u / # 2) = unfold B M in by_real tt (reify reals) tt in
+          unfold U in (let r' : ∣ R O ∣ ≡ r = unfold r in refl in by_real （ first ， second ， e ， ap (λ (x : ℝ). Γ * x) r' ， mul_nonneg Γ0 r0 ， （ Γ0 ， mul_nonneg Γ0 T0 ） ） (reify reals) tt)
+
+      way₁ : ∣ X Y - X O ∣ ≤ U × ∣ m Y - m O ∣ ≤ g Y - g O + a * U
+      way₁ =
+          let w = small_way O Y OY B b dB H-way in let t : 𝟘 ≤ U - (B Y - B O) = by_real total₁ (reify reals) tt in
+          (by_real （ w.0 ， total₁ ） (reify reals) tt, by_real （ w.1 ， a0 ✕ t ） (reify reals) tt)
+
+    -- Second case: K falls at Y, the bearing is at most arctan 10, and cos β is larger than z at most by the small number δ.
+    mod _ (moderate : T ≤ # 10) (falling : A ≤ P Y) (δ : ℝ) (δ0 : 𝟘 ≤ δ) (zδ : z ≤ c Y + δ) (d₁ : δ * δ ≤ # 435 / # 10000 * (z * z))
+          (d₂ : P Y * δ * (P Y * δ) ≤ # 435 / # 10000 * (A * P Y) * (z * z)) where
+      C : ℝ
+      C = c Y
+
+      C0 : 𝟘 < C
+      unfolding C
+      C0 = c0' Y
+
+      CC : C * C ≡ D Y
+      unfolding C
+      CC = cc Y
+
+      δ-le : δ ≤ # 2086 / # 10000 * z
+      δ-le = root_le δ z (# 2086 / # 10000) z0 (by_real tt (reify reals) tt) (by_real （ d₁ ， mul-pos z0 z0 ） (reify reals) tt)
+
+      zC : z ≤ # 12636 / # 10000 * C
+      zC = let e : C ≡ c Y = unfold C in refl in by_real （ zδ ， δ-le ， e ， C0 ） (reify reals) tt
+
+      Pδ : P Y * δ ≤ # 1043 / # 10000 * (A + P Y) * z
+      Pδ =
+          let s = P Y in let s0' : 𝟘 ≤ A + s = by_real （ A0 ， falling ） (reify reals) tt in
+          root_le (s * δ) z (# 1043 / # 10000 * (A + s)) z0 (by_real s0' (reify reals) tt)
+            (by_real （ d₂ ， square (A - s) ✕ mul-pos z0 z0 ， (let h : 𝟘 ≤ s = by_real （ A0 ， falling ） (reify reals) tt in mul_nonneg (mul_nonneg (le_of_lt A0) h) (le_of_lt (mul-pos z0 z0))) ） (reify reals) tt)
+
+      pM : p * M ≤ # 687 / # 10000 * (q * C)
+      pM =
+          let h₁ : 𝟘 ≤ # 10873 / # 1000000 * (A * (q * z)) - M = by_real M₂ (reify reals) tt in
+          let h₂ : 𝟘 ≤ # 5 - p * A = by_real （ pA ， moderate ） (reify reals) tt in
+          let h₃ : 𝟘 ≤ # 12636 / # 10000 * C - z = by_real zC (reify reals) tt in
+          by_real （ h₁ ✕ p0 ， h₂ ✕ qz ， h₃ ✕ q0 ， mul_nonneg q0 (le_of_lt C0) ） (reify reals) tt
+
+      M₄ : M ≤ # 1374 / # 100000 * D Y
+      M₄ =
+          let h₃ : 𝟘 ≤ # 12636 / # 10000 * C - z = by_real zC (reify reals) tt in let h₄ : 𝟘 ≤ C - A = unfold C in by_real (Ac Y) (reify reals) tt in
+          let h₅ : 𝟘 ≤ 𝟙 - q = by_real q1 (reify reals) tt in
+          by_real （ M₂ ， mul_nonneg h₄ qz ， mul_nonneg h₅ (mul_nonneg (le_of_lt C0) (le_of_lt z0)) ， h₃ ✕ C0 ， CC ， mul-pos C0 C0 ） (reify reals) tt
+
+      D-way₂ : (σ : ℝ) → O ≤ σ → σ ≤ Y → # 98626 / # 100000 * D Y ≤ D σ
+      D-way₂ σ i j = let e : M ≡ Y - O = unfold M in refl in by_real （ D-change σ Y j ， M₄ ， i ， e ） (reify reals) tt
+
+      O-way₂ : c O ≤ # 100685 / # 100000 * C
+      O-way₂ =
+          let e : M ≡ Y - O = unfold M in refl in
+          root_le (c O) C (# 100685 / # 100000) C0 (by_real tt (reify reals) tt) (by_real （ D-change O Y OY ， M₄ ， e ， cc O ， CC ， D0 Y ） (reify reals) tt)
+
+      r' : ℝ
+      r' = ∣ R O ∣
+
+      r'0 : 𝟘 ≤ r'
+      unfolding r'
+      r'0 = abs_nonneg (R O)
+
+      -- |cos α_g/cos αr| ≤ √ (1 + 10²)
+      r'1 : r' ≤ # 1005 / # 100
+      r'1 =
+          let κ = ∣ Real.cos αr ∣ in let S = Real.sin αr in
+          let t : r' * κ ≤ 𝟙 = unfold r' R in ratio_top f0 f1 s0 c0 cr O in
+          let κ0 : 𝟘 < κ = by_real （ cr ， abs_nonneg (Real.cos αr) ， abs-mul-abs_self (Real.cos αr) ） (reify reals) tt in
+          let e : T * κ ≡ ∣ S ∣ = unfold T in (by_real （ abs-mul (S / Real.cos αr) (Real.cos αr) ， (let z : S / Real.cos αr * Real.cos αr ≡ S = field_simp (in_field ℝ ⨾ cr) (reify terms) found tt in ap (λ (x : ℝ). ∣ x ∣) z) ） (reify reals) tt) in
+          let one : κ * κ + T * κ * (T * κ) ≡ 𝟙 = by_real （ ap (λ (x : ℝ). x * x) e ， abs-mul-abs_self S ， abs-mul-abs_self (Real.cos αr) ， Real.sin-sq-add-cos-sq αr ） (reify reals) tt in
+          let u : 𝟘 ≤ # 10 - T = by_real moderate (reify reals) tt in
+          let v : 𝟙 ≤ # 101 * (κ * κ) = by_real （ one ， mul_nonneg u T0 ✕ mul-pos κ0 κ0 ， u ✕ mul-pos κ0 κ0 ） (reify reals) tt in
+          let w : 𝟘 ≤ 𝟙 - r' * κ = by_real t (reify reals) tt in
+          suppose_not λ n.
+            let d : 𝟘 < r' - # 1005 / # 100 = by_real n (reify reals) tt in
+            by_real （ v ， w ✕ mul_nonneg r'0 (le_of_lt κ0) ， w ， mul-pos d (mul-pos κ0 κ0) ， mul-pos (mul-pos d d) (mul-pos κ0 κ0) ） (reify reals) tt
+
+      -- the bound of P at Y by the one at O
+      P-Y : P Y ≤ # 100685 / # 100000 * (q * r') * C + # 687 / # 10000 * (q * C)
+      P-Y =
+          let e : q * r' * c O ≡ ∣ P O ∣ = unfold r' in P-R O in let e' : M ≡ Y - O = unfold M in refl in
+          let h : 𝟘 ≤ # 100685 / # 100000 * C - c O = by_real O-way₂ (reify reals) tt in
+          by_real （ P-change O Y OY ， ap (λ (x : ℝ). p * x) e' ， pM ， e ， mul_nonneg q0 r'0 ✕ h ） (reify reals) tt
+
+      n : ℝ
+      n = P Y - A + p * M
+
+      n0 : 𝟘 ≤ n
+      unfolding n
+      n0 = by_real （ falling ， mul_nonneg p0 M0 ） (reify reals) tt
+
+      Ψ : n * (q * z) ≤ # 10811 / # 10000 * D Y * (𝟙 + r')
+      Ψ =
+          let s = P Y in let d = D Y in
+          let sA : 𝟘 ≤ s - A = by_real falling (reify reals) tt in let s0' : 𝟘 ≤ s = by_real （ A0 ， falling ） (reify reals) tt in
+          let h₁ : 𝟘 ≤ C + δ - z = unfold C in by_real zδ (reify reals) tt in
+          let h₂ : 𝟘 ≤ # 12636 / # 10000 * C - z = by_real zC (reify reals) tt in
+          let AS : 𝟘 ≤ A + s = by_real （ A0 ， s0' ） (reify reals) tt in
+          let one : z * (s - A) ≤ # 11318 / # 10000 * (C * s) =
+                by_real （ h₁ ✕ sA ， mul_nonneg (le_of_lt A0) δ0 ， Pδ ， h₂ ✕ AS ， mul-pos A0 C0 ， mul_nonneg (le_of_lt C0) s0' ） (reify reals) tt in
+          let one' : 𝟘 ≤ # 11318 / # 10000 * (C * s) - z * (s - A) = by_real one (reify reals) tt in
+          let two : 𝟘 ≤ # 100685 / # 100000 * (q * r') * C + # 687 / # 10000 * (q * C) - s = by_real P-Y (reify reals) tt in
+          let qC : 𝟘 ≤ q * C = mul_nonneg q0 (le_of_lt C0) in
+          let three : 𝟘 ≤ # 687 / # 10000 * (q * C) - p * M = by_real pM (reify reals) tt in
+          let q'' : 𝟘 ≤ 𝟙 - q * q = let h : 𝟘 ≤ 𝟙 - q = by_real q1 (reify reals) tt in by_real （ h ✕ q0 ， h ） (reify reals) tt in
+          let dr : 𝟘 ≤ d * (# 1005 / # 100 - r') = mul_nonneg (le_of_lt (D0 Y)) (by_real r'1 (reify reals) tt) in
+          let dr0 : 𝟘 ≤ d * r' = mul_nonneg (le_of_lt (D0 Y)) r'0 in
+          -- q z (P - A) ≤ 1.1318 q² cos² β (1.00685 r + 0.0687)
+          let a₁ : q * z * (s - A) ≤ # 11318 / # 10000 * (q * q) * (d * (# 100685 / # 100000 * r' + # 687 / # 10000)) =
+                by_real （ one' ✕ q0 ， two ✕ qC ， ap (λ (x : ℝ). q * q * (# 100685 / # 100000 * r' + # 687 / # 10000) * x) CC ） (reify reals) tt in
+          let a₂ : p * M * (q * z) ≤ # 8682 / # 100000 * (q * q) * d =
+                by_real （ three ✕ qz ， h₂ ✕ mul_nonneg qC q0 ， ap (λ (x : ℝ). q * q * x) CC ， mul_nonneg (square q) (le_of_lt (D0 Y)) ） (reify reals) tt in
+          let a₃ : 𝟘 ≤ d * (# 11318 / # 10000 * (# 100685 / # 100000 * r' + # 687 / # 10000) + # 8682 / # 100000) = by_real （ dr0 ， D0 Y ） (reify reals) tt in
+          unfold n in by_real （ a₁ ， a₂ ， a₃ ✕ q'' ， dr ， D0 Y ） (reify reals) tt
+
+      -- the bound of |H|
+      β : ℝ
+      β = n / (# 98626 / # 100000 * D Y)
+
+      β-is : β * (# 98626 / # 100000 * D Y) ≡ n
+      unfolding β
+      β-is = let k : # 98626 / # 100000 * D Y ≢ 𝟘 = ne_of_gt (by_real (D0 Y) (reify reals) tt) in field_simp (in_field ℝ ⨾ k) (reify terms) found tt
+
+      β0 : 𝟘 ≤ β
+      β0 = suppose_not λ z. let h : 𝟘 < - β = by_real z (reify reals) tt in by_real （ mul-pos h (D0 Y) ， β-is ， n0 ） (reify reals) tt
+
+      H-way₂ : (σ : ℝ) → O ≤ σ → σ ≤ Y → ∣ H σ ∣ ≤ β
+      H-way₂ σ i j = H-le σ β
+            (let e : M ≡ Y - O = unfold M in refl in let e' : n ≡ P Y - A + p * M = unfold n in refl in
+             let h : 𝟘 ≤ D σ - # 98626 / # 100000 * D Y = by_real (D-way₂ σ i j) (reify reals) tt in
+             let k : p * (Y - σ) ≤ p * M = by_real （ p0 ✕ (let u : 𝟘 ≤ σ - O = by_real i (reify reals) tt in u) ， ap (λ (x : ℝ). p * x) e ） (reify reals) tt in
+             by_real （ P-change σ Y j ， k ， falling ， β0 ✕ h ， β-is ， e' ） (reify reals) tt)
+
+      total₂ : β * Y - β * O ≤ U
+      total₂ =
+          let Γ = π * γ in let Γ0 : 𝟘 ≤ Γ = mul_nonneg (le_of_lt π0) γ0 in let d = D Y in
+          let h₁ : 𝟘 ≤ # 290 / # 289 * (Γ * (q * z)) - M = by_real M₁ (reify reals) tt in
+          let h₂ : 𝟘 ≤ # 10811 / # 10000 * d * (𝟙 + r') - n * (q * z) = by_real Ψ (reify reals) tt in
+          let one : 𝟘 ≤ 𝟙 + r' = by_real r'0 (reify reals) tt in
+          let G0 : 𝟘 ≤ Γ * (d * (𝟙 + r')) = mul_nonneg Γ0 (mul_nonneg (le_of_lt (D0 Y)) one) in
+          let u : n * M ≤ # 108485 / # 100000 * (Γ * (d * (𝟙 + r'))) = by_real （ h₁ ✕ n0 ， h₂ ✕ Γ0 ， G0 ） (reify reals) tt in
+          let e : M ≡ Y - O = unfold M in refl in
+          let v : U ≡ Γ * (# 11 / # 10 * (𝟙 + r') + # 32 / # 10000 * T) = unfold U r' in refl in
+          suppose_not λ z.
+            let h : 𝟘 < β * M - Γ * (# 11 / # 10 * (𝟙 + r')) = by_real （ z ， v ， ap (λ (x : ℝ). β * x) e ， mul_nonneg Γ0 T0 ） (reify reals) tt in
+            by_real （ mul-pos h (D0 Y) ， ap (λ (x : ℝ). x * M) β-is ， u ， G0 ） (reify reals) tt
+
+      way₂ : ∣ X Y - X O ∣ ≤ U × ∣ m Y - m O ∣ ≤ g Y - g O + a * U
+      way₂ =
+          let w = small_way O Y OY (λ σ. β * σ) (λ _. β) (λ σ. HasDerivAt.congr_deriv (HasDerivAt.const-mul β (HasDerivAt.id σ)) (by_real tt (reify reals) tt)) H-way₂ in
+          let t : 𝟘 ≤ U - (β * Y - β * O) = by_real total₂ (reify reals) tt in
+          (by_real （ w.0 ， total₂ ） (reify reals) tt, by_real （ w.1 ， a0 ✕ t ） (reify reals) tt)
+
+  -- P² = tan² αr (cos α₀ cos σ)²
+  PP : (σ : ℝ) → P σ * P σ ≡ T * T * (Real.cos α₀ * Real.cos σ * (Real.cos α₀ * Real.cos σ))
+  PP σ =
+      let t = Real.sin αr / Real.cos αr in
+      let e : P σ ≡ t * (Real.cos α₀ * Real.cos σ) = P-is σ ∙ (unfold k in by_ring (reify terms) tt) in
+      let tt' : T * T ≡ t * t = unfold T in abs-mul-abs_self t in
+      by_real （ ap (λ (x : ℝ). x * x) e ， ap (λ (x : ℝ). x * (Real.cos α₀ * Real.cos σ * (Real.cos α₀ * Real.cos σ))) tt' ） (reify reals) tt
+
+  -- The rate of cos² β
+  dD : (σ : ℝ) → HasDerivAt D (- (# 2 * (Real.cos α₀ * Real.cos α₀) * (Real.sin σ * Real.cos σ))) σ
+  dD σ =
+      let C = Real.cos α₀ in let u = HasDerivAt.const-mul C (Real.HasDerivAt-cos σ) in
+      let e : (λ t. A * A + C * Real.cos t * (C * Real.cos t)) ≡ D = fun_ext λ t. sym (D-is t) in
+      subst (λ (h : ℝ → ℝ). HasDerivAt h (- (# 2 * (C * C) * (Real.sin σ * Real.cos σ))) σ) e
+        (HasDerivAt.congr_deriv (HasDerivAt.const-add (A * A) (HasDerivAt.mul u u)) (by_real tt (reify reals) tt))
+
+  dP : (σ : ℝ) → HasDerivAt P (k * - Real.sin σ) σ
+  dP σ = subst (λ (h : ℝ → ℝ). HasDerivAt h (k * - Real.sin σ) σ) (fun_ext λ t. sym (P-is t)) (HasDerivAt.const-mul k (Real.HasDerivAt-cos σ))
+
+  P_cont : Continuous P
+  P_cont = Continuous.iff_ContinuousAt.1 λ σ. HasDerivAt.continuous_at (dP σ)
+
+  -- The place with the largest cos β
+  widest : (u v : ℝ) → u ≤ v → ∃ λ (Z : ℝ). (u ≤ Z × Z ≤ v) × ((σ : ℝ) → u ≤ σ → σ ≤ v → D σ ≤ D Z)
+  widest u v l = obtain (smallest (λ σ. - D σ) _ u v l (λ σ. HasDerivAt.neg (dD σ))) λ Z h. ∣ (Z, (h.0, λ σ i j. by_real (h.1 σ i j) (reify reals) tt)) ∣₁
+
+  mod _ (γ : ℝ) (γs : # 2 * π * γ ≤ # 2167 / # 100000 * A) (u v : ℝ) (nearby : v - u ≤ 𝟙) (Z : ℝ) (uZ : u ≤ Z) (Zv : Z ≤ v)
+        (top : (σ : ℝ) → u ≤ σ → σ ≤ v → D σ ≤ D Z) where
+    -- K rises from u to v and P is negative at Z.
+    rising : ((σ : ℝ) → u ≤ σ → σ ≤ v → P σ ≤ A) → X v - X u ≤ # 2 * π * γ → P Z < 𝟘 → # 9088 / # 10000 * D Z ≤ D u
+    rising up few neg =
+        let wd : ℝ → ℝ = λ σ. Real.cos α₀ * Real.cos σ * (Real.cos α₀ * Real.cos σ) in
+        let nT : T * T ≢ 𝟘 = λ e. by_real （ PP Z ， ap (λ (x : ℝ). x * wd Z) e ， (let n' : 𝟘 < - P Z = by_real neg (reify reals) tt in mul-pos n' n') ） (reify reals) tt in
+        -- Where P vanishes, cos β has its smallest value sin α₀.
+        let node : (V : ℝ) → P V ≡ 𝟘 → D V ≤ D u = λ V e.
+              let z : wd V ≡ 𝟘 = mul_left_cancel₀ nT (sym (PP V) ∙ ap (λ (x : ℝ). x * P V) e ∙ by_real tt (reify reals) tt) in
+              by_real （ D-is V ， D-is u ， z ， square (Real.cos α₀ * Real.cos u) ） (reify reals) tt in
+        let start : ∃ λ (V : ℝ). (u ≤ V × V ≤ Z) × P V ≤ 𝟘 × D V ≤ D u =
+              or_elim (le_total (P u) 𝟘)
+                (λ h. ∣ (u, ((le_rfl, uZ), h, le_rfl)) ∣₁)
+                (λ h. obtain (falls_through P u Z 𝟘 P_cont uZ (le_of_lt neg) h) λ V hV.
+                  ∣ (V, ((hV.0, hV.1), by_real hV.2 (reify reals) tt, node V hV.2)) ∣₁) in
+        obtain start λ V hV.
+          let below : (σ : ℝ) → V ≤ σ → σ ≤ Z → P σ ≤ 𝟘 = λ σ i j.
+                by_real （ beneath k V Z σ i j (by_real （ hV.0.0 ， Zv ， nearby ） (reify reals) tt) (by_real （ P-is V ， hV.1 ） (reify reals) tt) (by_real （ P-is Z ， neg ） (reify reals) tt) ， P-is σ ） (reify reals) tt in
+          let dZ = D0 Z in
+          let w = up_weak (λ σ. D Z * X σ - (𝟙 - f) * A * σ) _ V Z hV.0.1 (λ σ. HasDerivAt.sub (HasDerivAt.const-mul (D Z) (dX σ)) (HasDerivAt.const-mul ((𝟙 - f) * A) (HasDerivAt.id σ)))
+                (λ σ i j.
+                  let us : u ≤ σ = by_real （ hV.0.0 ， i ） (reify reals) tt in let sv : σ ≤ v = by_real （ j ， Zv ） (reify reals) tt in
+                  let h : 𝟘 ≤ D Z - D σ = by_real (top σ us sv) (reify reals) tt in
+                  let H0 : 𝟘 ≤ H σ = by_real (H-sign 𝟙 σ (by_real (up σ us sv) (reify reals) tt)) (reify reals) tt in
+                  let a₁ : A ≤ D Z * H σ = by_real （ HD σ ， below σ i j ， h ✕ H0 ） (reify reals) tt in
+                  let a₂ : 𝟘 ≤ W σ - (𝟙 - f) = by_real (W-low σ) (reify reals) tt in let a₃ : 𝟘 ≤ D Z * H σ - A = by_real a₁ (reify reals) tt in
+                  by_real （ a₃ ✕ W0 σ ， a₂ ✕ A0 ） (reify reals) tt) in
+          let mono : (x y : ℝ) → u ≤ x → x ≤ y → y ≤ v → X x ≤ X y = λ x y i j l. up_weak X _ x y j dX
+                (λ σ i' j'. mul_nonneg (le_of_lt (W0 σ)) (by_real (H-sign 𝟙 σ (by_real (up σ (by_real （ i ， i' ） (reify reals) tt) (by_real （ j' ， l ） (reify reals) tt)) (reify reals) tt)) (reify reals) tt)) in
+          let some : X Z - X V ≤ # 2167 / # 100000 * A = by_real （ mono u V le_rfl hV.0.0 (by_real （ hV.0.1 ， Zv ） (reify reals) tt) ， mono Z v uZ Zv le_rfl ， few ， γs ） (reify reals) tt in
+          let b₁ : 𝟘 ≤ # 2167 / # 100000 * A - (X Z - X V) = by_real some (reify reals) tt in
+          let ZV : 𝟘 ≤ Z - V = by_real hV.0.1 (reify reals) tt in
+          let u' : 𝟘 ≤ 𝟙 / # 290 - f = by_real small (reify reals) tt in
+          -- Z - V ≤ 0.02175 cos² β at Z
+          let len : Z - V ≤ # 2175 / # 100000 * D Z = suppose_not λ n.
+                let h : 𝟘 < Z - V - # 2175 / # 100000 * D Z = by_real n (reify reals) tt in
+                by_real （ mul-pos h A0 ， w ， b₁ ✕ dZ ， mul_nonneg u' (mul_nonneg (le_of_lt A0) ZV) ， mul-pos A0 dZ ） (reify reals) tt in
+          by_real （ D-change V Z hV.0.1 ， len ， hV.2 ， dZ ） (reify reals) tt
+
+    -- K falls from u to v. The two cases are the ones of the final estimate.
+    mod _ (down : (σ : ℝ) → u ≤ σ → σ ≤ v → A ≤ P σ) (few : X u - X v ≤ # 2 * π * γ) where
+      uv : u ≤ v
+      uv = by_real （ uZ ， Zv ） (reify reals) tt
+
+      Pu : A ≤ P u
+      Pu = down u le_rfl uv
+
+      PZ : A ≤ P Z
+      PZ = down Z uZ Zv
+
+      wd : ℝ → ℝ
+      wd σ = Real.cos α₀ * Real.cos σ * (Real.cos α₀ * Real.cos σ)
+
+      wd0 : (σ : ℝ) → 𝟘 ≤ wd σ
+      unfolding wd
+      wd0 σ = square (Real.cos α₀ * Real.cos σ)
+
+      Pw : (σ : ℝ) → P σ * P σ ≡ T * T * wd σ
+      unfolding wd
+      Pw = PP
+
+      Dw : (σ : ℝ) → D σ ≡ A * A + wd σ
+      unfolding wd
+      Dw = D-is
+
+      Δ : ℝ
+      Δ = P Z - P u
+
+      Δ0 : 𝟘 ≤ Δ
+      unfolding Δ
+      Δ0 = suppose_not λ n.
+          let h : 𝟘 < P u - P Z = by_real n (reify reals) tt in let s : 𝟘 < P u + P Z = by_real （ Pu ， PZ ， A0 ） (reify reals) tt in
+          let w : 𝟘 ≤ wd Z - wd u = by_real （ top u le_rfl uv ， Dw u ， Dw Z ） (reify reals) tt in
+          by_real （ mul-pos h s ， square T ✕ w ， Pw u ， Pw Z ） (reify reals) tt
+
+      Tpos : 𝟘 < T
+      Tpos = by_real （ T0 ， (let e : T ≢ 𝟘 = λ e. by_real （ Pw u ， ap (λ (x : ℝ). x * T * wd u) e ， Pu ， (let h : 𝟘 < P u = by_real （ Pu ， A0 ） (reify reals) tt in mul-pos h h) ） (reify reals) tt in e) ） (reify reals) tt
+
+      ppos : 𝟘 < p
+      ppos = by_real （ mul-pos Tpos c0 ， p-is ） (reify reals) tt
+
+      rise : ∣ k ∣ ≤ p
+      rise = by_real k-size (reify reals) tt
+
+      dP-le : (σ : ℝ) → k * - Real.sin σ ≤ p
+      dP-le σ =
+          let s1 : ∣ - Real.sin σ ∣ ≤ 𝟙 = by_real tt (reify reals) tt in let g : 𝟘 ≤ 𝟙 - ∣ - Real.sin σ ∣ = by_real s1 (reify reals) tt in
+          by_real （ abs-mul k (- Real.sin σ) ， ap (λ (x : ℝ). x * ∣ - Real.sin σ ∣) k-size ， g ✕ p0 ） (reify reals) tt
+
+      Δ2 : Δ * Δ ≤ # 435 / # 10000 * (A * p) * D Z
+      Δ2 =
+          let F : ℝ → ℝ = λ σ. (𝟙 - f) * ((P σ - P u) * (P σ - P u)) + # 2 * p * D Z * X σ in
+          let F' : ℝ → ℝ = λ σ. (𝟙 - f) * (# 2 * ((P σ - P u) * (k * - Real.sin σ))) + # 2 * p * D Z * (W σ * H σ) in
+          let dF : (σ : ℝ) → HasDerivAt (λ y. - F y) (- F' σ) σ = λ σ.
+                let j = HasDerivAt.sub-const (P u) (dP σ) in
+                HasDerivAt.neg (HasDerivAt.congr_deriv (HasDerivAt.add (HasDerivAt.const-mul (𝟙 - f) (HasDerivAt.mul j j)) (HasDerivAt.const-mul (# 2 * p * D Z) (dX σ))) (by_real tt (reify reals) tt)) in
+          let f' : 𝟘 < 𝟙 - f = by_real f1 (reify reals) tt in
+          let w = up_weak (λ y. - F y) _ u Z uZ dF
+                (λ σ i j.
+                  let sv : σ ≤ v = by_real （ j ， Zv ） (reify reals) tt in
+                  let a₁ : 𝟘 ≤ P σ - P u =
+                        by_real （ above k u Z σ i j (by_real （ Zv ， nearby ） (reify reals) tt) (by_real （ P-is u ， Pu ， A0 ） (reify reals) tt) (by_real （ P-is u ， P-is Z ， (let e : Δ ≡ P Z - P u = unfold Δ in refl in e) ， Δ0 ） (reify reals) tt) ， P-is u ， P-is σ ） (reify reals) tt in
+                  let a₂ : 𝟘 ≤ p - k * - Real.sin σ = by_real (dP-le σ) (reify reals) tt in
+                  let hn' : 𝟘 ≤ - H σ = by_real (H-sign (- 𝟙) σ (by_real (down σ i sv) (reify reals) tt)) (reify reals) tt in
+                  let h : 𝟘 ≤ D Z - D σ = by_real (top σ i sv) (reify reals) tt in
+                  let a₃ : P σ - A ≤ D Z * - H σ = by_real （ HD σ ， h ✕ hn' ） (reify reals) tt in
+                  let a₄ : 𝟘 ≤ W σ - (𝟙 - f) = by_real (W-low σ) (reify reals) tt in
+                  let a₅ : (𝟙 - f) * (P σ - P u) ≤ W σ * (D Z * - H σ) =
+                        by_real （ (let e : 𝟘 ≤ D Z * - H σ - (P σ - A) = by_real a₃ (reify reals) tt in e) ✕ f' ， a₄ ✕ mul_nonneg (le_of_lt (D0 Z)) hn' ， (let e : 𝟘 ≤ P u - A = by_real Pu (reify reals) tt in e) ✕ f' ） (reify reals) tt in
+                  let a₆ : 𝟘 ≤ W σ * (D Z * - H σ) - (𝟙 - f) * (P σ - P u) = by_real a₅ (reify reals) tt in
+                  by_real （ a₆ ✕ p0 ， mul_nonneg (mul_nonneg (le_of_lt f') a₁) a₂ ） (reify reals) tt) in
+          let mono : X v ≤ X Z = by_real (up_weak (λ y. - X y) _ Z v Zv (λ σ. HasDerivAt.neg (dX σ))
+                (λ σ i j. let hn' : 𝟘 ≤ - H σ = by_real (H-sign (- 𝟙) σ (by_real (down σ (by_real （ uZ ， i ） (reify reals) tt) j) (reify reals) tt)) (reify reals) tt in by_real (hn' ✕ W0 σ) (reify reals) tt)) (reify reals) tt in
+          let some : 𝟘 ≤ # 2167 / # 100000 * A - (X u - X Z) = by_real （ few ， mono ， γs ） (reify reals) tt in
+          let pD : 𝟘 < p * D Z = mul-pos ppos (D0 Z) in
+          let e : Δ ≡ P Z - P u = unfold Δ in refl in
+          let u' : 𝟘 ≤ 𝟙 / # 290 - f = by_real small (reify reals) tt in
+          by_real （ w ， ap (λ (x : ℝ). (𝟙 - f) * (x * x)) e ， some ✕ pD ， u' ✕ square Δ ， mul-pos A0 pD ） (reify reals) tt
+
+      -- z ≤ cos β at u + δ with δ = Δ/|tan αr|
+      δ : ℝ
+      δ = Δ / T
+
+      Tδ : T * δ ≡ Δ
+      unfolding δ
+      Tδ = let n = ne_of_gt Tpos in field_simp (in_field ℝ ⨾ n) (reify terms) found tt
+
+      δ0 : 𝟘 ≤ δ
+      δ0 = suppose_not λ n. let h : 𝟘 < - δ = by_real n (reify reals) tt in by_real （ mul-pos h Tpos ， Tδ ， Δ0 ） (reify reals) tt
+
+      TT : 𝟘 < T * T
+      TT = mul-pos Tpos Tpos
+
+      zδ : c Z ≤ c u + δ
+      zδ =
+          let x = c u in let x0 = c0' u in
+          let a₁ : P u ≤ T * x = suppose_not λ n.
+                let h : 𝟘 < P u - T * x = by_real n (reify reals) tt in let s : 𝟘 < P u + T * x = by_real （ Pu ， A0 ， mul-pos Tpos x0 ） (reify reals) tt in
+                by_real （ mul-pos h s ， Pw u ， ap (λ (y : ℝ). T * T * y) (cc u) ， ap (λ (y : ℝ). T * T * y) (Dw u) ， square (T * A) ） (reify reals) tt in
+          let a₂ : 𝟘 ≤ T * x - P u = by_real a₁ (reify reals) tt in
+          let e : P Z ≡ P u + Δ = unfold Δ in by_real tt (reify reals) tt in
+          let a₃ : T * T * D Z ≤ T * T * ((x + δ) * (x + δ)) =
+                by_real （ ap (λ (y : ℝ). T * T * y) (Dw Z) ， ap (λ (y : ℝ). T * T * y) (cc u ∙ Dw u) ， Pw Z ， Pw u ， （ ap (λ (y : ℝ). y * y) e ， ap (λ (y : ℝ). y * y) Tδ ， ap (λ (y : ℝ). T * x * y) Tδ ， a₂ ✕ Δ0 ） ） (reify reals) tt in
+          suppose_not λ n.
+            let h : 𝟘 < c Z - (x + δ) = by_real n (reify reals) tt in
+            let s : 𝟘 ≤ x + δ = by_real （ x0 ， δ0 ） (reify reals) tt in
+            let t : 𝟘 < D Z - (x + δ) * (x + δ) = by_real （ mul-pos h h ， h ✕ s ， cc Z ） (reify reals) tt in
+            by_real （ mul-pos t TT ， a₃ ） (reify reals) tt
+
+      Δ2' : T * T * (δ * δ) ≤ # 435 / # 10000 * (A * p) * D Z
+      Δ2' = by_real （ Δ2 ， ap (λ (y : ℝ). y * y) Tδ ） (reify reals) tt
+
+      -- p² ≤ tan² αr
+      pT : p * p ≤ T * T
+      pT = by_real （ ap (λ (y : ℝ). y * y) p-is ， (let h : 𝟘 ≤ 𝟙 - Real.cos α₀ * Real.cos α₀ = by_real （ Real.sin-sq-add-cos-sq α₀ ， square (Real.sin α₀) ） (reify reals) tt in h) ✕ TT ） (reify reals) tt
+
+      cancel : (x y : ℝ) → T * T * x ≤ T * T * y → x ≤ y
+      cancel x y h = suppose_not λ n. let d : 𝟘 < x - y = by_real n (reify reals) tt in by_real （ mul-pos d TT ， h ） (reify reals) tt
+
+      Pp : P u ≤ p
+      Pp = by_real (P-top u) (reify reals) tt
+
+      d₁ : δ * δ ≤ # 435 / # 10000 * (c Z * c Z)
+      d₁ = cancel _ _
+          (let i : 𝟘 ≤ p - A = by_real （ Pu ， Pp ） (reify reals) tt in let j : 𝟘 ≤ T * T - p * p = by_real pT (reify reals) tt in
+           by_real （ Δ2' ， ap (λ (y : ℝ). T * T * y) (cc Z) ， i ✕ mul-pos ppos (D0 Z) ， j ✕ D0 Z ） (reify reals) tt)
+
+      d₂ : P u * δ * (P u * δ) ≤ # 435 / # 10000 * (A * P u) * (c Z * c Z)
+      d₂ = cancel _ _
+          (let i : 𝟘 ≤ p - P u = by_real Pp (reify reals) tt in let j : 𝟘 ≤ T * T - p * p = by_real pT (reify reals) tt in let s0 : 𝟘 < P u = by_real （ Pu ， A0 ） (reify reals) tt in
+           let k : 𝟘 ≤ # 435 / # 10000 * (A * p) * D Z - T * T * (δ * δ) = by_real Δ2' (reify reals) tt in
+           let m : 𝟘 < A * P u * D Z = mul-pos (mul-pos A0 s0) (D0 Z) in
+           by_real （ k ✕ mul-pos s0 s0 ， ap (λ (y : ℝ). T * T * (A * P u) * y) (cc Z) ， mul_nonneg i p0 ✕ m ， j ✕ m ） (reify reals) tt)
+
+      -- For |tan αr| ≥ 10 cos β at u is close to the largest one.
+      steep : # 10 ≤ T → # 9088 / # 10000 * D Z ≤ D u
+      steep h =
+          let i : 𝟘 ≤ T / # 2 - p * A = by_real pA (reify reals) tt in let j : 𝟘 ≤ T - # 10 = by_real h (reify reals) tt in
+          let a₁ : T * (δ * δ) ≤ # 2175 / # 100000 * D Z = suppose_not λ n.
+                let d : 𝟘 < T * (δ * δ) - # 2175 / # 100000 * D Z = by_real n (reify reals) tt in by_real （ mul-pos d Tpos ， Δ2' ， i ✕ D0 Z ） (reify reals) tt in
+          let a₂ : δ * δ ≤ # 2175 / # 1000000 * (c Z * c Z) = by_real （ a₁ ， j ✕ square δ ， cc Z ） (reify reals) tt in
+          let a₃ : δ ≤ # 4664 / # 100000 * c Z = root_le δ (c Z) (# 4664 / # 100000) (c0' Z) (by_real tt (reify reals) tt) (by_real （ a₂ ， mul-pos (c0' Z) (c0' Z) ） (reify reals) tt) in
+          let a₄ : 𝟘 ≤ c u - # 95336 / # 100000 * c Z = by_real （ zδ ， a₃ ） (reify reals) tt in
+          by_real （ a₄ ✕ c0' u ， a₄ ✕ c0' Z ， cc u ， cc Z ， D0 Z ） (reify reals) tt
+
+  J-turn : (σ : ℝ) → J (σ - # 2 * π) ≡ ∣ g σ - L ∣ + ∣ m σ ∣
+  J-turn σ =
+      let e : σ - # 2 * π + # 2 * π ≡ σ = by_real tt (reify reals) tt in
+      J_is (σ - # 2 * π)
+        ∙ ap₂ (λ (x y : ℝ). ∣ x ∣ + ∣ y ∣)
+            (by_real （ g-turn (σ - # 2 * π) ， ap g e ） (reify reals) tt)
+            (by_real （ m-turn (σ - # 2 * π) ， ap m e ） (reify reals) tt)
+
+  L0 : 𝟘 < L
+  L0 = by_real （ L-low ， a0 ） (reify reals) tt
+
+  -- Theorem 4 (c) for a crossing ahead of the start
+  mod _ (γ : ℝ) (turn : (σ : ℝ) → K (σ + # 2 * π) ≡ K σ + 𝟙 - γ) (μ : ℝ) (μ1 : 𝟙 ≤ μ)
+        (μ2 : # 55 / # 100 * (𝟙 + ∣ R (σ₁ + π) ∣) + # 16 / # 10000 * T ≤ μ) where
+    O : ℝ
+    O = σ₁ + π
+
+    gO : g O ≡ L / # 2
+    unfolding O
+    gO = g-half
+
+    γγ : 𝟘 ≤ γ
+    γγ = γ0 γ turn
+
+    -- 2 π γ
+    Γ : ℝ
+    Γ = # 2 * π * γ
+
+    Γ0 : 𝟘 ≤ Γ
+    unfolding Γ
+    Γ0 = by_real (mul_nonneg (le_of_lt π0) γγ) (reify reals) tt
+
+    Γs : Γ ≤ # 2167 / # 100000 * A
+    unfolding Γ
+    Γs = γ-small γ turn
+
+    Γ1 : Γ ≤ # 2167 / # 100000
+    Γ1 = by_real （ Γs ， A1 ） (reify reals) tt
+
+    -- The place Y at which the way from O ends, with the bound that both cases of the final estimate give
+    Near : ℝ → Type 0
+    Near Y = ∣ X Y - X O ∣ ≤ Γ * μ × ∣ m Y - m O ∣ ≤ g Y - g O + a * (Γ * μ)
+
+    from-U : (Y z : ℝ) (OY : O ≤ Y) (z0 : 𝟘 < z) (Az : A ≤ z) (near : (𝟙 - f) * (Y - O) ≤ π * γ * (q * z))
+        → U O Y z γ OY z0 Az γγ (γ-small γ turn) near ≤ Γ * μ
+    unfolding U Γ O
+    from-U Y z OY z0 Az near =
+        let h : 𝟘 ≤ μ - (# 55 / # 100 * (𝟙 + ∣ R (σ₁ + π) ∣) + # 16 / # 10000 * T) = by_real μ2 (reify reals) tt in
+        by_real (h ✕ mul_nonneg (le_of_lt π0) γγ) (reify reals) tt
+
+    near₁ : (Y z : ℝ) → O ≤ Y → 𝟘 < z → A ≤ z → (𝟙 - f) * (Y - O) ≤ π * γ * (q * z) → # 9088 / # 10000 * (z * z) ≤ D Y → Near Y
+    unfolding Near
+    near₁ Y z OY z0 Az near close =
+        let w = way₁ O Y z γ OY z0 Az γγ (γ-small γ turn) near close in let u = from-U Y z OY z0 Az near in
+        let d : 𝟘 ≤ Γ * μ - U O Y z γ OY z0 Az γγ (γ-small γ turn) near = by_real u (reify reals) tt in
+        (by_real （ w.0 ， u ） (reify reals) tt, by_real （ w.1 ， a0 ✕ d ） (reify reals) tt)
+
+    near₂ : (Y z δ : ℝ) → O ≤ Y → 𝟘 < z → A ≤ z → (𝟙 - f) * (Y - O) ≤ π * γ * (q * z) → T ≤ # 10 → A ≤ P Y → 𝟘 ≤ δ → z ≤ c Y + δ
+        → δ * δ ≤ # 435 / # 10000 * (z * z) → P Y * δ * (P Y * δ) ≤ # 435 / # 10000 * (A * P Y) * (z * z) → Near Y
+    unfolding Near
+    near₂ Y z δ OY z0 Az near mild fall δ0 zδ d₁ d₂ =
+        let w = way₂ O Y z γ OY z0 Az γγ (γ-small γ turn) near mild fall δ δ0 zδ d₁ d₂ in let u = from-U Y z OY z0 Az near in
+        let d : 𝟘 ≤ Γ * μ - U O Y z γ OY z0 Az γγ (γ-small γ turn) near = by_real u (reify reals) tt in
+        (by_real （ w.0 ， u ） (reify reals) tt, by_real （ w.1 ， a0 ✕ d ） (reify reals) tt)
+
+    -- Both places Q and P' lie beyond O, and the crossing one revolution before P' is not closer than Q.
+    both : (Q P' E : ℝ) → O ≤ Q → J Q ≤ J (P' - # 2 * π) → ∣ g P' - g Q ∣ ≤ a → 𝟘 ≤ E → E ≤ 𝟙 → ∣ m P' - m Q ∣ ≤ ∣ g P' - g Q ∣ + a * E
+        → g P' + g Q - L ≤ ∣ g P' - g Q ∣ + a * E
+    both Q P' E OQ least short' E0 E1 dm =
+        let up : L / # 2 ≤ g Q = by_real （ g-up O Q OQ ， gO ） (reify reals) tt in
+        let e : ∣ g Q ∣ + ∣ m Q ∣ ≤ ∣ g P' - L ∣ + ∣ m P' ∣ = by_real （ least ， J_is Q ， J-turn P' ） (reify reals) tt in
+        let i : 𝟘 ≤ 𝟙 - E = by_real E1 (reify reals) tt in
+        by_real （ e ， up ， dm ， （ short' ， L-low ， a0 ） ， i ✕ a0 ） (reify reals) tt
+
+    -- the distance from O that follows for Y = min (P', Q)
+    from-both : (Y E : ℝ) → O ≤ Y → # 2 * g Y - L ≤ a * E → (𝟙 - f) * (Y - O) ≤ E / # 2
+    from-both Y E OY h =
+        let l = g-low O Y OY in
+        suppose_not λ n. let d : 𝟘 < (𝟙 - f) * (Y - O) - E / # 2 = by_real n (reify reals) tt in by_real （ mul-pos d a0 ， l ， h ， gO ） (reify reals) tt
+
+    half-way : (z : ℝ) → q * z * Γ / # 2 ≡ π * γ * (q * z)
+    unfolding Γ
+    half-way z = by_real tt (reify reals) tt
+
+    -- K rises from P' to Q.
+    ascent : (Q P' : ℝ) → O ≤ P' → P' ≤ Q → Up K P' Q → ((σ : ℝ) → P' ≤ σ → σ ≤ Q → P σ ≤ A) → X Q - X P' ≡ Γ → J Q ≤ J (P' - # 2 * π) → Near P'
+    unfolding Near
+    ascent Q P' OP PQ up low gap least =
+        let eΓ : Γ ≡ # 2 * π * γ = unfold Γ in refl in
+        let few : ∣ X Q - X P' ∣ ≤ # 2 * π * γ = by_real （ gap ， Γ0 ， eΓ ） (reify reals) tt in
+        let short' : Q - P' ≤ 𝟙 = le_of_lt (short γ turn P' Q PQ (or_inl up) few) in
+        let gPQ = g-up P' Q PQ in let gPQ' = g-high P' Q PQ in
+        let e₁ : ∣ g P' - g Q ∣ ≡ g Q - g P' = by_real gPQ (reify reals) tt in
+        let s₁ : 𝟘 ≤ 𝟙 - (Q - P') = by_real short' (reify reals) tt in
+        let e₂ : ∣ g P' - g Q ∣ ≤ a = by_real （ e₁ ， gPQ' ， s₁ ✕ a0 ） (reify reals) tt in
+        let OQ : O ≤ Q = by_real （ OP ， PQ ） (reify reals) tt in
+        obtain (widest P' Q PQ) λ Z hZ.
+          or_elim (lt-or-ge (P Z) 𝟘)
+            (λ neg.
+              let z = c Z in
+              let close = rising γ (γ-small γ turn) P' Q short' Z hZ.0.0 hZ.0.1 hZ.1 low (by_real （ gap ， eΓ ） (reify reals) tt) neg in
+              let top : (σ : ℝ) → P' ≤ σ → σ ≤ Q → q * c σ ≤ q * z = λ σ i j.
+                    let cz : c σ ≤ z = suppose_not λ n.
+                          let h : 𝟘 < c σ - z = by_real n (reify reals) tt in by_real （ mul-pos h (c0' Z) ， h ✕ h ， cc σ ， cc Z ， hZ.1 σ i j ） (reify reals) tt in
+                    let h : 𝟘 ≤ z - c σ = by_real cz (reify reals) tt in by_real (h ✕ q0) (reify reals) tt in
+              let dr = drift 𝟙 P' Q (q * z) (or_inl refl) PQ (λ σ i j. by_real (low σ i j) (reify reals) tt) top in
+              let E = q * z * Γ in
+              let E0 : 𝟘 ≤ E = mul_nonneg (mul_nonneg q0 (le_of_lt (c0' Z))) Γ0 in
+              let qz1 : 𝟘 ≤ 𝟙 - q * z = let h : 𝟘 ≤ 𝟙 - z = by_real (c1 Z) (reify reals) tt in by_real （ h ✕ q0 ， q1 ） (reify reals) tt in
+              let E1 : E ≤ 𝟙 = by_real （ qz1 ✕ Γ0 ， Γ1 ） (reify reals) tt in
+              let dm : ∣ m P' - m Q ∣ ≤ ∣ g P' - g Q ∣ + a * E = by_real （ dr ， e₁ ， ap (λ (x : ℝ). a * (q * z * x)) gap ） (reify reals) tt in
+              let b = both Q P' E OQ least e₂ E0 E1 dm in
+              let f = from-both P' E OP (by_real （ b ， e₁ ） (reify reals) tt) in
+              near₁ P' z OP (c0' Z) (Ac Z) (by_real （ f ， half-way z ） (reify reals) tt) (by_real （ close ， cc Z ） (reify reals) tt))
+            (λ pos.
+              let small' : (σ : ℝ) → P' ≤ σ → σ ≤ Q → ∣ P σ ∣ ≤ A = λ σ i j. suppose_not λ n.
+                    let l = low σ i j in
+                    let h : 𝟘 < - P σ - A = by_real （ n ， l ） (reify reals) tt in
+                    let hz : 𝟘 ≤ A - P Z = by_real (low Z hZ.0.0 hZ.0.1) (reify reals) tt in
+                    -- |P| is largest at Z.
+                    let w : P σ * P σ ≤ P Z * P Z =
+                          by_real （ PP σ ， PP Z ， (let u : 𝟘 ≤ Real.cos α₀ * Real.cos Z * (Real.cos α₀ * Real.cos Z) - Real.cos α₀ * Real.cos σ * (Real.cos α₀ * Real.cos σ) = by_real （ hZ.1 σ i j ， D-is σ ， D-is Z ） (reify reals) tt in square T ✕ u) ） (reify reals) tt in
+                    by_real （ w ， hz ✕ pos ， hz ✕ A0 ， h ✕ h ， mul-pos h A0 ） (reify reals) tt in
+              let mv = moves f0 f1 s0 c0 cr a σ₁ μ₀ a0 P' Q PQ (λ _. 𝟘) (λ _. 𝟘) (λ σ. HasDerivAt.const σ 𝟘)
+                    (λ σ i j.
+                      let r1 : ∣ ratio α₀ αr σ ∣ ≤ 𝟙 = ratio_small f0 f1 s0 c0 cr σ (unfold P A in small' σ i j) in
+                      let h : 𝟘 ≤ 𝟙 - ∣ ratio α₀ αr σ ∣ = by_real r1 (reify reals) tt in by_real (h ✕ speed_pos (he f0 f1 s0 c0) (hn f0 f1 s0 c0) σ) (reify reals) tt) in
+              let dm : ∣ m P' - m Q ∣ ≤ ∣ g P' - g Q ∣ + a * 𝟘 = unfold m g in by_real mv (reify reals) tt in
+              let b = both Q P' 𝟘 OQ least e₂ le_rfl (by_real tt (reify reals) tt) dm in
+              let f = from-both P' 𝟘 OP (by_real （ b ， e₁ ） (reify reals) tt) in
+              near₁ P' (c P') OP (c0' P') (Ac P') (by_real （ f ， mul_nonneg (mul_nonneg (le_of_lt π0) γγ) (mul_nonneg q0 (le_of_lt (c0' P'))) ） (reify reals) tt) (by_real （ cc P' ， D0 P' ） (reify reals) tt))
+
+    -- K falls from Q to P'.
+    descent : (Q P' : ℝ) → O ≤ Q → Q ≤ P' → Down K Q P' → ((σ : ℝ) → Q ≤ σ → σ ≤ P' → A ≤ P σ) → X Q - X P' ≡ Γ → J Q ≤ J (P' - # 2 * π) → Near Q
+    unfolding Near
+    descent Q P' OQ QP down high gap least =
+        let eΓ : Γ ≡ # 2 * π * γ = unfold Γ in refl in
+        let few : ∣ X P' - X Q ∣ ≤ # 2 * π * γ = by_real （ gap ， Γ0 ， eΓ ） (reify reals) tt in
+        let short' : P' - Q ≤ 𝟙 = le_of_lt (short γ turn Q P' QP (or_inr down) few) in
+        let gQP = g-up Q P' QP in let gQP' = g-high Q P' QP in
+        let e₁ : ∣ g P' - g Q ∣ ≡ g P' - g Q = by_real gQP (reify reals) tt in
+        let s₁ : 𝟘 ≤ 𝟙 - (P' - Q) = by_real short' (reify reals) tt in
+        let e₂ : ∣ g P' - g Q ∣ ≤ a = by_real （ e₁ ， gQP' ， s₁ ✕ a0 ） (reify reals) tt in
+        obtain (widest Q P' QP) λ Z hZ.
+          let z = c Z in
+          let top : (σ : ℝ) → Q ≤ σ → σ ≤ P' → q * c σ ≤ q * z = λ σ i j.
+                let cz : c σ ≤ z = suppose_not λ n.
+                      let h : 𝟘 < c σ - z = by_real n (reify reals) tt in by_real （ mul-pos h (c0' Z) ， h ✕ h ， cc σ ， cc Z ， hZ.1 σ i j ） (reify reals) tt in
+                let h : 𝟘 ≤ z - c σ = by_real cz (reify reals) tt in by_real (h ✕ q0) (reify reals) tt in
+          let dr = drift (- 𝟙) Q P' (q * z) (or_inr refl) QP (λ σ i j. by_real (high σ i j) (reify reals) tt) top in
+          let E = q * z * Γ in
+          let E0 : 𝟘 ≤ E = mul_nonneg (mul_nonneg q0 (le_of_lt (c0' Z))) Γ0 in
+          let qz1 : 𝟘 ≤ 𝟙 - q * z = let h : 𝟘 ≤ 𝟙 - z = by_real (c1 Z) (reify reals) tt in by_real （ h ✕ q0 ， q1 ） (reify reals) tt in
+          let E1 : E ≤ 𝟙 = by_real （ qz1 ✕ Γ0 ， Γ1 ） (reify reals) tt in
+          let dm : ∣ m P' - m Q ∣ ≤ ∣ g P' - g Q ∣ + a * E = by_real （ dr ， e₁ ， ap (λ (x : ℝ). a * (q * z * x)) gap ） (reify reals) tt in
+          let b = both Q P' E OQ least e₂ E0 E1 dm in
+          let w = from-both Q E OQ (by_real （ b ， e₁ ） (reify reals) tt) in
+          let near : (𝟙 - f) * (Q - O) ≤ π * γ * (q * z) = by_real （ w ， half-way z ） (reify reals) tt in
+          let few' : X Q - X P' ≤ # 2 * π * γ = by_real （ gap ， eΓ ） (reify reals) tt in
+          or_elim (le_total T (# 10))
+            (λ mild.
+              let γs = γ-small γ turn in
+              near₂ Q z (δ γ γs Q P' short' Z hZ.0.0 hZ.0.1 hZ.1 high few') OQ (c0' Z) (Ac Z) near mild (high Q le_rfl QP)
+                (δ0 γ γs Q P' short' Z hZ.0.0 hZ.0.1 hZ.1 high few') (zδ γ γs Q P' short' Z hZ.0.0 hZ.0.1 hZ.1 high few')
+                (d₁ γ γs Q P' short' Z hZ.0.0 hZ.0.1 hZ.1 high few') (d₂ γ γs Q P' short' Z hZ.0.0 hZ.0.1 hZ.1 high few'))
+            (λ large.
+              near₁ Q z OQ (c0' Z) (Ac Z) near (by_real （ steep γ (γ-small γ turn) Q P' short' Z hZ.0.0 hZ.0.1 hZ.1 high few' large ， cc Z ） (reify reals) tt))
+
+    -- J at O and at Q
+    ends : (Q : ℝ) (n : ℤ) → O ≤ Q → - (γ * (𝟙 + μ)) ≤ K O - ℤ↑ n → K O - ℤ↑ n ≤ γ * μ → ∣ m Q - m O ∣ ≤ g Q - g O + a * (Γ * (𝟙 + μ)) → OppositePlace K J γ μ a O Q
+    ends Q n OQ lo hi dm =
+        let e : Γ ≡ # 2 * π * γ = unfold Γ in refl in
+        let gQ : L / # 2 ≤ g Q = by_real （ g-up O Q OQ ， gO ） (reify reals) tt in
+        let j : J O - # 2 * π * γ * (𝟙 + μ) * a ≤ J Q = by_real （ J_is O ， J_is Q ， gQ ， （ gO ， L0 ） ， dm ， ap (λ (x : ℝ). x * (𝟙 + μ) * a) e ） (reify reals) tt in
+        ∣ (n, ((lo, hi), j)) ∣₁
+
+    γμ : 𝟘 ≤ γ * (μ - 𝟙)
+    γμ = mul_nonneg γγ (by_real μ1 (reify reals) tt)
+
+    Γμ : 𝟘 ≤ Γ * (μ - 𝟙)
+    Γμ = mul_nonneg Γ0 (by_real μ1 (reify reals) tt)
+
+    -- from X to K
+    K-of : (x y B : ℝ) → ∣ X x - X y ∣ ≤ Γ * B → ∣ K x - K y ∣ ≤ γ * B
+    K-of x y B h =
+        let e : Γ ≡ # 2 * π * γ = unfold Γ in refl in
+        let d : ∣ X x - X y ∣ ≡ # 2 * π * ∣ K x - K y ∣ =
+              by_real （ ap (λ (t : ℝ). ∣ t ∣) {x = X x - X y} {y = # 2 * π * (K x - K y)} (by_real （ X_is x ， X_is y ） (reify reals) tt) ， abs-mul (# 2 * π) (K x - K y) ， ap (λ (t : ℝ). t * ∣ K x - K y ∣) (abs_of_nonneg {a = # 2 * π} (by_real π0 (reify reals) tt)) ） (reify reals) tt in
+        suppose_not λ n. let k : 𝟘 < ∣ K x - K y ∣ - γ * B = by_real n (reify reals) tt in by_real （ mul-pos k π0 ， h ， d ， ap (λ (t : ℝ). t * B) e ） (reify reals) tt
+
+    -- The monotone pieces one revolution later
+    up-later : (x y : ℝ) → Up K x y → Up K (x + # 2 * π) (y + # 2 * π)
+    up-later x y h s t i j l =
+        let u = h (s - # 2 * π) (t - # 2 * π) (by_real i (reify reals) tt) (by_real j (reify reals) tt) (by_real l (reify reals) tt) in
+        by_real （ u ， turn (s - # 2 * π) ， turn (t - # 2 * π) ， ap K {x = s - # 2 * π + # 2 * π} {y = s} (by_real tt (reify reals) tt) ， ap K {x = t - # 2 * π + # 2 * π} {y = t} (by_real tt (reify reals) tt) ） (reify reals) tt
+
+    down-later : (x y : ℝ) → Down K x y → Down K (x + # 2 * π) (y + # 2 * π)
+    down-later x y h s t i j l =
+        let u = h (s - # 2 * π) (t - # 2 * π) (by_real i (reify reals) tt) (by_real j (reify reals) tt) (by_real l (reify reals) tt) in
+        by_real （ u ， turn (s - # 2 * π) ， turn (t - # 2 * π) ， ap K {x = s - # 2 * π + # 2 * π} {y = s} (by_real tt (reify reals) tt) ， ap K {x = t - # 2 * π + # 2 * π} {y = t} (by_real tt (reify reals) tt) ） (reify reals) tt
+
+    P-later : (σ : ℝ) → P (σ - # 2 * π) ≡ P σ
+    P-later σ = by_real （ P-is (σ - # 2 * π) ， P-is σ ， ap (λ (x : ℝ). k * x) (Real.cos-sub-two-pi σ) ） (reify reals) tt
+
+    weakly-up : (x y : ℝ) → Up K x y → (s t : ℝ) → x ≤ s → s ≤ t → t ≤ y → K s ≤ K t
+    weakly-up x y h s t i j l = by_em (s ≡ t) (λ e. by_real (ap K e) (reify reals) tt) λ n. le_of_lt (h s t i (by_real （ j ， n ） (reify reals) tt) l)
+
+    weakly-down : (x y : ℝ) → Down K x y → (s t : ℝ) → x ≤ s → s ≤ t → t ≤ y → K t ≤ K s
+    weakly-down x y h s t i j l = by_em (s ≡ t) (λ e. by_real (ap K e) (reify reals) tt) λ n. le_of_lt (h s t i (by_real （ j ， n ） (reify reals) tt) l)
+
+    -- The loxodrome between two places on a piece on which K is monotone and changes by at most γ
+    slight : (s x y : ℝ) → s ≡ 𝟙 ∨₁ s ≡ - 𝟙 → x ≤ y → ((σ : ℝ) → x ≤ σ → σ ≤ y → 𝟘 ≤ s * (A - P σ)) → s * (X y - X x) ≤ Γ → ∣ m y - m x ∣ ≤ g y - g x + a * Γ
+    slight s x y hs l sign le =
+        let dr = drift s x y 𝟙 hs l sign (λ σ _ _. let u : 𝟘 ≤ 𝟙 - c σ = by_real (c1 σ) (reify reals) tt in by_real （ u ✕ q0 ， q1 ） (reify reals) tt) in
+        let h : 𝟘 ≤ Γ - s * (X y - X x) = by_real le (reify reals) tt in by_real （ dr ， h ✕ a0 ） (reify reals) tt
+
+    -- Q is the closest crossing, and it lies between half and one and a half revolutions ahead of the start.
+    mod _ (Q : ℝ) (n : ℤ) (KQ : K Q ≡ ℤ↑ n) (closest : (σ : ℝ) (j : ℤ) → K σ ≡ ℤ↑ j → J Q ≤ J σ) (OQ : O ≤ Q) (Qe : Q ≤ O + # 2 * π) where
+      σ₀ : ℝ
+      σ₀ = Q - # 2 * π
+
+      later : σ₀ + # 2 * π ≡ Q
+      unfolding σ₀
+      later = by_real tt (reify reals) tt
+
+      Kσ : K σ₀ ≡ ℤ↑ n - 𝟙 + γ
+      Kσ = by_real （ turn σ₀ ， ap K later ， KQ ） (reify reals) tt
+
+      last : ℤ↑ {R = ℝ} (n - # 1) ≡ ℤ↑ n - 𝟙
+      last = Int.cast-sub n (# 1) ∙ ap (λ (y : ℝ). ℤ↑ n - y) Int.cast-one
+
+      Goal : Type 0
+      Goal = LateTurn K γ σ₁ Q ∨₁ OppositePlace K J γ μ a O Q
+
+      XQ : X Q ≡ # 2 * π * ℤ↑ n
+      XQ = by_real （ X_is Q ， ap (λ (x : ℝ). # 2 * π * x) KQ ） (reify reals) tt
+
+      -- K rises from P₀, where it is n - 1, to the place one revolution before Q.
+      rise-case : (P₀ : ℝ) → P₀ ≤ σ₀ → K P₀ ≡ ℤ↑ n - 𝟙 → Up K P₀ σ₀ → ((σ : ℝ) → P₀ ≤ σ → σ ≤ σ₀ → P σ ≤ A) → OppositePlace K J γ μ a O Q
+      rise-case P₀ PS KP up low =
+          let P' = P₀ + # 2 * π in
+          let eΓ : Γ ≡ # 2 * π * γ = unfold Γ in refl in
+          let KP' : K P' ≡ ℤ↑ n - γ = by_real （ turn P₀ ， KP ） (reify reals) tt in
+          let PQ : P' ≤ Q = by_real （ PS ， later ） (reify reals) tt in
+          let up' : Up K P' Q = subst (λ (y : ℝ). Up K P' y) later (up-later P₀ σ₀ up) in
+          let low' : (σ : ℝ) → P' ≤ σ → σ ≤ Q → P σ ≤ A = λ σ i j.
+                by_real （ low (σ - # 2 * π) (by_real i (reify reals) tt) (by_real （ j ， later ） (reify reals) tt) ， P-later σ ） (reify reals) tt in
+          let gap : X Q - X P' ≡ Γ = by_real （ XQ ， X_is P' ， ap (λ (x : ℝ). # 2 * π * x) KP' ， eΓ ） (reify reals) tt in
+          let back : P' - # 2 * π ≡ P₀ = by_real tt (reify reals) tt in
+          let least : J Q ≤ J (P' - # 2 * π) = closest (P' - # 2 * π) (n - # 1) (ap K back ∙ KP ∙ sym last) in
+          or_elim (le_total O P')
+            (λ OP.
+              let nr : ∣ X P' - X O ∣ ≤ Γ * μ × ∣ m P' - m O ∣ ≤ g P' - g O + a * (Γ * μ) = unfold Near in ascent Q P' OP PQ up' low' gap least in
+              let k = K-of P' O μ nr.0 in
+              let sl = slight 𝟙 P' Q (or_inl refl) PQ (λ σ i j. by_real (low' σ i j) (reify reals) tt) (by_real gap (reify reals) tt) in
+              ends Q n OQ (by_real （ k ， KP' ） (reify reals) tt) (by_real （ k ， KP' ， γγ ） (reify reals) tt) (by_real （ nr.1 ， sl ） (reify reals) tt))
+            (λ PO.
+              let k₁ : K P' ≤ K O = weakly-up P' Q up' P' O le_rfl PO OQ in let k₂ : K O ≤ K Q = weakly-up P' Q up' O Q PO OQ le_rfl in
+              let i : 𝟘 ≤ K O - K P' = by_real k₁ (reify reals) tt in
+              let sl = slight 𝟙 O Q (or_inl refl) OQ (λ σ i j. by_real (low' σ (by_real （ PO ， i ） (reify reals) tt) j) (reify reals) tt)
+                    (by_real （ gap ， X_is P' ， X_is O ， i ✕ π0 ） (reify reals) tt) in
+              ends Q n OQ (by_real （ k₁ ， KP' ， γμ ， γγ ） (reify reals) tt) (by_real （ k₂ ， KQ ， γμ ， γγ ） (reify reals) tt) (by_real （ sl ， Γμ ✕ a0 ， Γ0 ✕ a0 ） (reify reals) tt))
+
+      -- K falls from there to P₀.
+      fall-case : (P₀ : ℝ) → σ₀ ≤ P₀ → K P₀ ≡ ℤ↑ n - 𝟙 → Down K σ₀ P₀ → ((σ : ℝ) → σ₀ ≤ σ → σ ≤ P₀ → A ≤ P σ) → OppositePlace K J γ μ a O Q
+      fall-case P₀ SP KP down high =
+          let P' = P₀ + # 2 * π in
+          let eΓ : Γ ≡ # 2 * π * γ = unfold Γ in refl in
+          let KP' : K P' ≡ ℤ↑ n - γ = by_real （ turn P₀ ， KP ） (reify reals) tt in
+          let QP : Q ≤ P' = by_real （ SP ， later ） (reify reals) tt in
+          let down' : Down K Q P' = subst (λ (y : ℝ). Down K y P') later (down-later σ₀ P₀ down) in
+          let high' : (σ : ℝ) → Q ≤ σ → σ ≤ P' → A ≤ P σ = λ σ i j.
+                by_real （ high (σ - # 2 * π) (by_real （ i ， later ） (reify reals) tt) (by_real j (reify reals) tt) ， P-later σ ） (reify reals) tt in
+          let gap : X Q - X P' ≡ Γ = by_real （ XQ ， X_is P' ， ap (λ (x : ℝ). # 2 * π * x) KP' ， eΓ ） (reify reals) tt in
+          let back : P' - # 2 * π ≡ P₀ = by_real tt (reify reals) tt in
+          let least : J Q ≤ J (P' - # 2 * π) = closest (P' - # 2 * π) (n - # 1) (ap K back ∙ KP ∙ sym last) in
+          let nr : ∣ X Q - X O ∣ ≤ Γ * μ × ∣ m Q - m O ∣ ≤ g Q - g O + a * (Γ * μ) = unfold Near in descent Q P' OQ QP down' high' gap least in
+          let k = K-of Q O μ nr.0 in
+          ends Q n OQ (by_real （ k ， KQ ， γγ ） (reify reals) tt) (by_real （ k ， KQ ） (reify reals) tt) (by_real （ nr.1 ， Γ0 ✕ a0 ） (reify reals) tt)
+
+      -- K turns at A° before it reaches n - 1.
+      mod _ (l A° r : ℝ) (lA : l < A°) (Ar : A° < r) (lσ : l ≤ σ₀) (σr : σ₀ ≤ r) (down : Down K l A°) (up : Up K A° r)
+            (high : (σ : ℝ) → l ≤ σ → σ ≤ A° → A ≤ P σ) (low : (σ : ℝ) → A° ≤ σ → σ ≤ r → P σ ≤ A) (early : ℤ↑ n - 𝟙 < K A°) where
+        below : K A° ≤ K σ₀
+        below = or_elim (le_total σ₀ A°) (λ h. weakly-down l A° down σ₀ A° lσ h le_rfl) λ h. weakly-up A° r up A° σ₀ le_rfl h σr
+
+        at1 : A° + # 2 * π * 𝟙 ≡ A° + # 2 * π
+        at1 = by_real tt (reify reals) tt
+
+        KA : K (A° + # 2 * π * 𝟙) ≡ K A° + 𝟙 - γ
+        KA = ap K at1 ∙ turn A°
+
+        -- the first exception
+        late-turn : ∣ A° - σ₁ ∣ ≤ π → LateTurn K γ σ₁ Q
+        late-turn within =
+            let A' = A° + # 2 * π * 𝟙 in
+            let between : Between K A' Q =
+                  or_elim (le_total A° σ₀)
+                    (λ h.
+                      let o : A' ≤ Q = by_real （ h ， later ， at1 ） (reify reals) tt in
+                      let u : Up K A' Q = subst (λ (x : ℝ). Up K x Q) (sym at1) (subst (λ (y : ℝ). Up K (A° + # 2 * π) y) later (up-later A° σ₀ (λ s t i j k. up s t i j (by_real （ k ， σr ） (reify reals) tt)))) in
+                      or_inl (subst (λ (x : ℝ). Up K x (max A' Q)) (sym (min-eq_left o)) (subst (λ (y : ℝ). Up K A' y) (sym (max-eq_right o)) u)))
+                    (λ h.
+                      let o : Q ≤ A' = by_real （ h ， later ， at1 ） (reify reals) tt in
+                      let u : Down K Q A' = subst (λ (x : ℝ). Down K Q x) (sym at1) (subst (λ (y : ℝ). Down K y (A° + # 2 * π)) later (down-later σ₀ A° (λ s t i j k. down s t (by_real （ i ， lσ ） (reify reals) tt) j k))) in
+                      or_inr (subst (λ (x : ℝ). Down K x (max A' Q)) (sym (min-eq_right o)) (subst (λ (y : ℝ). Down K Q y) (sym (max-eq_left o)) u))) in
+            ∣ (𝟙, ∣ (A°, ∣ (n - # 1, (or_inl refl, within,
+              ∣ (l, ∣ (r, ((lA, Ar), (λ s t i j k. by_real (down s t i j k) (reify reals) tt), (λ s t i j k. by_real (up s t i j k) (reify reals) tt))) ∣₁) ∣₁,
+              (by_real （ early ， last ） (reify reals) tt, by_real （ below ， Kσ ， last ） (reify reals) tt),
+              between,
+              by_real （ KA ， KQ ， Kσ ， below ， early ） (reify reals) tt)) ∣₁) ∣₁) ∣₁
+
+        -- the second one if A° lies beyond O
+        beyond : O < A° → OppositePlace K J γ μ a O Q
+        beyond OA =
+            let eΓ : Γ ≡ # 2 * π * γ = unfold Γ in refl in let eO : O ≡ σ₁ + π = unfold O in refl in
+            let SO : σ₀ ≤ O = by_real （ Qe ， later ） (reify reals) tt in
+            let SA : σ₀ ≤ A° = by_real （ SO ， OA ） (reify reals) tt in
+            let k₁ : K A° < K O = down O A° (by_real （ lσ ， SO ） (reify reals) tt) OA le_rfl in
+            let k₂ : K O ≤ K σ₀ = weakly-down l A° down σ₀ O lσ SO (le_of_lt OA) in
+            let i : 𝟘 ≤ K σ₀ - K A° = by_real below (reify reals) tt in let j : 𝟘 < K A° - (ℤ↑ n - 𝟙) = by_real early (reify reals) tt in
+            let few : ∣ X A° - X σ₀ ∣ ≤ # 2 * π * γ = by_real （ X_is A° ， X_is σ₀ ， i ✕ π0 ， mul-pos j π0 ， ap (λ (x : ℝ). # 2 * π * x) Kσ ） (reify reals) tt in
+            let arc : A° - σ₀ < 𝟙 = short γ turn σ₀ A° SA (or_inr λ s t i j k. down s t (by_real （ i ， lσ ） (reify reals) tt) j k) few in
+            let start : 𝟘 ≤ g σ₀ = by_real （ g-up σ₁ σ₀ (by_real （ arc ， OA ， eO ， π-low ） (reify reals) tt) ， g-start ） (reify reals) tt in
+            let i₂ : 𝟘 ≤ K σ₀ - K O = by_real k₂ (reify reals) tt in let j₂ : 𝟘 < K O - (ℤ↑ n - 𝟙) = by_real （ k₁ ， early ） (reify reals) tt in
+            let sl = slight (- 𝟙) σ₀ O (or_inr refl) SO (λ σ i j. by_real (high σ (by_real （ lσ ， i ） (reify reals) tt) (by_real （ j ， OA ） (reify reals) tt)) (reify reals) tt)
+                  (by_real （ X_is O ， X_is σ₀ ， mul-pos j₂ π0 ， ap (λ (x : ℝ). # 2 * π * x) Kσ ， eΓ ） (reify reals) tt) in
+            let e₁ : g Q ≡ g σ₀ + L = by_real （ g-turn σ₀ ， ap g later ） (reify reals) tt in let e₂ : m Q ≡ m σ₀ = by_real （ m-turn σ₀ ， ap m later ） (reify reals) tt in
+            ends Q (n - # 1) OQ (by_real （ j₂ ， last ， γμ ， γγ ） (reify reals) tt) (by_real （ k₂ ， Kσ ， last ， γμ ） (reify reals) tt)
+              (by_real （ sl ， （ e₁ ， e₂ ， gO ， start ） ， Γμ ✕ a0 ， Γ0 ✕ a0 ） (reify reals) tt)
+
+        -- or before the place half a revolution before the start
+        before : A° < σ₁ - π → OppositePlace K J γ μ a O Q
+        before AB =
+            let eΓ : Γ ≡ # 2 * π * γ = unfold Γ in refl in
+            let B = σ₁ - π in let eO : B + # 2 * π ≡ O = unfold O in by_real tt (reify reals) tt in
+            let BS : B ≤ σ₀ = by_real （ OQ ， later ， eO ） (reify reals) tt in
+            let KO : K O ≡ K B + 𝟙 - γ = ap K (sym eO) ∙ turn B in
+            let k₁ : K A° < K B = up A° B le_rfl AB (by_real （ BS ， σr ） (reify reals) tt) in
+            let k₂ : K B ≤ K σ₀ = weakly-up A° r up B σ₀ (le_of_lt AB) BS σr in
+            let j : 𝟘 < K B - (ℤ↑ n - 𝟙) = by_real （ k₁ ， early ） (reify reals) tt in
+            let sl = slight 𝟙 B σ₀ (or_inl refl) BS (λ σ i j. by_real (low σ (by_real （ AB ， i ） (reify reals) tt) (by_real （ j ， σr ） (reify reals) tt)) (reify reals) tt)
+                  (by_real （ X_is B ， X_is σ₀ ， mul-pos j π0 ， ap (λ (x : ℝ). # 2 * π * x) Kσ ， eΓ ） (reify reals) tt) in
+            let e₁ : g Q ≡ g σ₀ + L = by_real （ g-turn σ₀ ， ap g later ） (reify reals) tt in let e₂ : m Q ≡ m σ₀ = by_real （ m-turn σ₀ ， ap m later ） (reify reals) tt in
+            let e₃ : g O ≡ g B + L = by_real （ g-turn B ， ap g eO ） (reify reals) tt in let e₄ : m O ≡ m B = by_real （ m-turn B ， ap m eO ） (reify reals) tt in
+            ends Q n OQ (by_real （ KO ， j ， γμ ， γγ ） (reify reals) tt) (by_real （ KO ， k₂ ， Kσ ， γμ ， γγ ） (reify reals) tt)
+              (by_real （ sl ， （ e₁ ， e₂ ， e₃ ， e₄ ） ， Γμ ✕ a0 ， Γ0 ✕ a0 ） (reify reals) tt)
+
+      K_cont : Continuous K
+      K_cont =
+          let e : (λ σ. X σ / (# 2 * π)) ≡ K = fun_ext λ σ. let i : π ≢ 𝟘 = ne_of_gt π0 in ap (λ (x : ℝ). x / (# 2 * π)) (X_is σ) ∙ field_simp (in_field ℝ ⨾ i) (reify terms) found tt in
+          subst Continuous e (Continuous.div-const X_cont (# 2 * π))
+
+      ahead : LateTurn K γ σ₁ Q ∨₁ OppositePlace K J γ μ a O Q
+      ahead =
+          by_em ((Real.sin α₀ * Real.cos αr) ^ₙ 2 < (Real.cos α₀ * Real.sin αr) ^ₙ 2)
+            (λ oblique. obtain (valley lon₀ iso₀ f0 f1 s0 c0 cr oblique σ₀) λ l h₁. obtain h₁ λ A° h₂. obtain h₂ λ r h.
+              let down : Down K l A° = unfold K in h.2.0 in let up : Up K A° r = unfold K in h.2.1 in
+              let high : (σ : ℝ) → l ≤ σ → σ ≤ A° → A ≤ P σ = unfold A P pull in h.3 in let low : (σ : ℝ) → A° ≤ σ → σ ≤ r → P σ ≤ A = unfold A P pull in h.4 in
+              or_elim (lt-or-ge (ℤ↑ n - 𝟙) (K A°))
+                (λ early.
+                  by_em (∣ A° - σ₁ ∣ ≤ π)
+                    (λ w. or_inl (late-turn l A° r h.0.0 h.0.1 h.1.0 h.1.1 down up high low early w))
+                    (λ w. or_inr (or_elim (lt-or-ge O A°)
+                      (λ b. beyond l A° r h.0.0 h.0.1 h.1.0 h.1.1 down up high low early b)
+                      (λ b. before l A° r h.0.0 h.0.1 h.1.0 h.1.1 down up high low early (by_real （ w ， b ， (let e : O ≡ σ₁ + π = unfold O in refl in e) ） (reify reals) tt)))))
+                (λ late. or_inr (or_elim (le_total σ₀ A°)
+                  (λ s. obtain (falls_through K σ₀ A° (ℤ↑ n - 𝟙) K_cont s late (by_real （ Kσ ， γγ ） (reify reals) tt)) λ P₀ hP.
+                    fall-case P₀ hP.0 hP.2 (λ x y i j k. down x y (by_real （ i ， h.1.0 ） (reify reals) tt) j (by_real （ k ， hP.1 ） (reify reals) tt))
+                      (λ σ i j. high σ (by_real （ i ， h.1.0 ） (reify reals) tt) (by_real （ j ， hP.1 ） (reify reals) tt)))
+                  (λ s. obtain (rises_through K A° σ₀ (ℤ↑ n - 𝟙) K_cont s late (by_real （ Kσ ， γγ ） (reify reals) tt)) λ P₀ hP.
+                    rise-case P₀ hP.1 hP.2 (λ x y i j k. up x y (by_real （ i ， hP.0 ） (reify reals) tt) j (by_real （ k ， h.1.1 ） (reify reals) tt))
+                      (λ σ i j. low σ (by_real （ i ， hP.0 ） (reify reals) tt) (by_real （ j ， h.1.1 ） (reify reals) tt))))))
+            (λ straight.
+              let st : (Real.cos α₀ * Real.sin αr) ^ₙ 2 ≤ (Real.sin α₀ * Real.cos αr) ^ₙ 2 = by_real straight (reify reals) tt in
+              let up : (x y : ℝ) → x < y → K x < K y = unfold K in never_turns lon₀ iso₀ f0 f1 s0 c0 cr st in
+              let low : (σ : ℝ) → P σ ≤ A = unfold A P pull in never_turns_sign s0 c0 cr st in
+              let γ-half : γ ≤ 𝟙 / # 2 = by_real （ (deficit γ turn).1 ， (let i : 𝟘 ≤ 𝟙 / # 290 - f = by_real small (reify reals) tt in i ✕ A0) ， A1 ） (reify reals) tt in
+              let B = σ₀ - # 2 * π in
+              let KB : K B ≤ ℤ↑ n - 𝟙 = by_real （ turn B ， ap K {x = B + # 2 * π} {y = σ₀} (by_real tt (reify reals) tt) ， Kσ ， γ-half ） (reify reals) tt in
+              or_inr (obtain (rises_through K B σ₀ (ℤ↑ n - 𝟙) K_cont (by_real π0 (reify reals) tt) KB (by_real （ Kσ ， γγ ） (reify reals) tt)) λ P₀ hP.
+                rise-case P₀ hP.1 hP.2 (λ x y _ j _. up x y j) (λ σ _ _. low σ)))
+
+-- The mirror image of a pair of curves, in which both lines and all arcs change their signs
+mod _ {f α₀ αr a : ℝ} (lon₀ iso₀ σ₁ μ₀ : ℝ) (f0 : 𝟘 ≤ f) (f1 : f < 𝟙) (s0 : 𝟘 < Real.sin α₀) (c0 : 𝟘 < Real.cos α₀) where
+  mirror-sheet : (σ : ℝ) → sheet (squared f) α₀ αr (- lon₀) (- iso₀) σ ≡ - sheet (squared f) α₀ αr lon₀ iso₀ (- σ)
+  unfolding sheet residual
+  mirror-sheet σ =
+      let h = he f0 f1 s0 c0 in
+      let x = lon_odd h s0 c0 σ in let y = iso_odd h s0 c0 σ in
+      let u = Real.cos αr in let v = Real.sin αr in let l = lon (squared f) α₀ σ in let i = iso (squared f) α₀ σ in let z = # 2 * π * ℤ↑ 𝟘 in
+      let z0 : z ≡ 𝟘 = ap (λ (x : ℝ). # 2 * π * x) Int.cast-zero ∙ by_real tt (reify reals) tt in
+      let e : u * (l - - lon₀ - z) - v * (i - - iso₀) ≡ - (u * (lon (squared f) α₀ (- σ) - lon₀ - z) - v * (iso (squared f) α₀ (- σ) - iso₀)) =
+            by_real （ ap (λ (t : ℝ). u * t) x ， ap (λ (t : ℝ). v * t) y ， ap (λ (t : ℝ). u * t) z0 ） (reify reals) tt in
+      ap (λ (t : ℝ). t / (# 2 * π * u)) e ∙ by_field (reify terms) tt
+
+  mirror-speed : (σ : ℝ) → speed (squared f) α₀ (- σ) ≡ speed (squared f) α₀ σ
+  unfolding speed cos_sq
+  mirror-speed σ = ap (λ (x : ℝ). √ (𝟙 - squared f * (𝟙 - x))) {x = (Real.cos α₀ * Real.sin (- σ)) ^ₙ 2} {y = (Real.cos α₀ * Real.sin σ) ^ₙ 2} (by_real (ap (λ (x : ℝ). (Real.cos α₀ * x) ^ₙ 2) (Real.sin-neg σ)) (reify reals) tt)
+
+  mirror-arc : (σ : ℝ) → arc_length a (squared f) α₀ (- σ₁) σ ≡ - arc_length a (squared f) α₀ σ₁ (- σ)
+  mirror-arc σ =
+      let d : (t : ℝ) → HasDerivAt (λ y. arc_length a (squared f) α₀ (- σ₁) y + arc_length a (squared f) α₀ σ₁ (- y)) 𝟘 t = λ t.
+            HasDerivAt.congr_deriv (HasDerivAt.add (has_deriv_arc (he f0 f1 s0 c0) (hn f0 f1 s0 c0) (- σ₁) t) (HasDerivAt.comp t {h₂ = arc_length a (squared f) α₀ σ₁} (has_deriv_arc (he f0 f1 s0 c0) (hn f0 f1 s0 c0) σ₁ (- t)) (HasDerivAt.neg (HasDerivAt.id t))))
+              (by_real (ap (λ (x : ℝ). a * x) (mirror-speed t)) (reify reals) tt) in
+      let same = constant _ d in
+      let z : (s : ℝ) → arc_length a (squared f) α₀ s s ≡ 𝟘 = λ s. unfold arc_length in (ap (λ (x : ℝ). a * x) interval_integral-integral_same ∙ by_real tt (reify reals) tt) in
+      by_real （ same σ ， same (- σ₁) ， z (- σ₁) ， z σ₁ ， ap (arc_length a (squared f) α₀ σ₁) {x = - - σ₁} {y = σ₁} (by_real tt (reify reals) tt) ） (reify reals) tt
+
+  mirror-square : (σ : ℝ) → cos_sq α₀ (- σ) ≡ cos_sq α₀ σ
+  unfolding cos_sq
+  mirror-square σ = by_real (ap (λ (x : ℝ). (Real.cos α₀ * x) ^ₙ 2) (Real.sin-neg σ)) (reify reals) tt
+
+  mirror-lox : (σ : ℝ) → lox_length a (squared f) α₀ αr (- μ₀) σ ≡ - lox_length a (squared f) α₀ αr μ₀ (- σ)
+  mirror-lox σ =
+      let h = he f0 f1 s0 c0 in let n = hn f0 f1 s0 c0 in let u = Real.cos αr in
+      let rate : (V C w : ℝ) → ℝ = λ V C w. a * (V * (Real.cos α₀ * w / √ C)) / u in
+      let even : (t : ℝ) → rate (speed (squared f) α₀ (- t)) (cos_sq α₀ (- t)) (Real.cos (- t)) ≡ rate (speed (squared f) α₀ t) (cos_sq α₀ t) (Real.cos t) = λ t.
+            ap (λ (V : ℝ). rate V (cos_sq α₀ (- t)) (Real.cos (- t))) (mirror-speed t) ∙ ap₂ (λ (C w : ℝ). rate (speed (squared f) α₀ t) C w) (mirror-square t) (Real.cos-neg t) in
+      let d : (t : ℝ) → HasDerivAt (λ y. lox_length a (squared f) α₀ αr (- μ₀) y + lox_length a (squared f) α₀ αr μ₀ (- y)) 𝟘 t = λ t.
+            HasDerivAt.congr_deriv (HasDerivAt.add (has_deriv_lox h n αr (- μ₀) t) (HasDerivAt.comp t {h₂ = lox_length a (squared f) α₀ αr μ₀} (has_deriv_lox h n αr μ₀ (- t)) (HasDerivAt.neg (HasDerivAt.id t))))
+              (by_real (even t) (reify reals) tt) in
+      let M0 : meridian a (squared f) α₀ 𝟘 ≡ 𝟘 = unfold meridian in (ap (λ (x : ℝ). a * x) interval_integral-integral_same ∙ by_real tt (reify reals) tt) in
+      let zero : lox_length a (squared f) α₀ αr (- μ₀) 𝟘 + lox_length a (squared f) α₀ αr μ₀ (- 𝟘) ≡ 𝟘 =
+            unfold lox_length in
+              (let e : meridian a (squared f) α₀ (- 𝟘) ≡ 𝟘 = ap (meridian a (squared f) α₀) {x = - 𝟘} {y = 𝟘} (by_real tt (reify reals) tt) ∙ M0 in
+               ap₂ (λ (x y : ℝ). (x - - μ₀) / u + (y - μ₀) / u) M0 e ∙ by_field (reify terms) tt) in
+      by_real （ constant _ d σ ， zero ） (reify reals) tt
+
+  mirror-cost : (σ : ℝ) → cost a (squared f) α₀ αr (- σ₁) (- μ₀) σ ≡ cost a (squared f) α₀ αr σ₁ μ₀ (- σ)
+  unfolding cost
+  mirror-cost σ = by_real （ ap (λ (x : ℝ). ∣ x ∣) (mirror-arc σ) ， ap (λ (x : ℝ). ∣ x ∣) (mirror-lox σ) ） (reify reals) tt
+
+-- Both exceptions for the mirror image are the ones for the pair itself.
+late-back : (k k' : ℝ → ℝ) → ((σ : ℝ) → k' σ ≡ - k (- σ)) → (γ S Q : ℝ) → LateTurn k' γ (- S) (- Q) → LateTurn k γ S Q
+late-back k k' e γ S Q h =
+    let e' : (σ : ℝ) → k σ ≡ - k' (- σ) = λ σ. by_real （ e (- σ) ， ap k {x = - - σ} {y = σ} (by_real tt (reify reals) tt) ） (reify reals) tt in
+    obtain h λ s h₁. obtain h₁ λ A h₂. obtain h₂ λ n w. obtain w.2 λ l t₁. obtain t₁ λ r t.
+      let u = A + # 2 * π * s in let x = - A + # 2 * π * - s in
+      let xu : - x ≡ u = by_real tt (reify reals) tt in
+      let at : (i : ℝ) → k' (- (- i)) ≡ k' i = λ i. ap k' {x = - - i} {y = i} (by_real tt (reify reals) tt) in
+      let kx : k x ≡ - k' u = by_real （ e' x ， ap k' xu ） (reify reals) tt in
+      ∣ (- s, ∣ (- A, ∣ (- n, (
+        or_elim w.0 (λ z. or_inr (by_real z (reify reals) tt)) (λ z. or_inl (by_real z (reify reals) tt)),
+        by_real w.1 (reify reals) tt,
+        ∣ (- r, ∣ (- l, ((by_real t.0.1 (reify reals) tt, by_real t.0.0 (reify reals) tt),
+          (λ i j a b c. let v = t.2 (- j) (- i) (by_real c (reify reals) tt) (by_real b (reify reals) tt) (by_real a (reify reals) tt) in
+            by_real （ v ， ap (λ (y : ℝ). s * y) (e' i) ， ap (λ (y : ℝ). s * y) (e' j) ） (reify reals) tt),
+          (λ i j a b c. let v = t.1 (- j) (- i) (by_real c (reify reals) tt) (by_real b (reify reals) tt) (by_real a (reify reals) tt) in
+            by_real （ v ， ap (λ (y : ℝ). s * y) (e' i) ， ap (λ (y : ℝ). s * y) (e' j) ） (reify reals) tt))) ∣₁) ∣₁,
+        (let v : s * (k' A - ℤ↑ n) ≡ - s * (k (- A) - ℤ↑ (- n)) = by_real （ ap (λ (y : ℝ). s * y) (e A) ， ap (λ (y : ℝ). s * y) (Int.cast-neg {R = ℝ} n) ） (reify reals) tt in
+          (by_real （ w.3.0 ， v ） (reify reals) tt, by_real （ w.3.1 ， v ） (reify reals) tt)),
+        or_elim w.4
+          (λ up. or_inl λ i j a b c. by_real （ up (- j) (- i) (by_real c (reify reals) tt) (by_real b (reify reals) tt) (by_real a (reify reals) tt) ， e' i ， e' j ） (reify reals) tt)
+          (λ down. or_inr λ i j a b c. by_real （ down (- j) (- i) (by_real c (reify reals) tt) (by_real b (reify reals) tt) (by_real a (reify reals) tt) ， e' i ， e' j ） (reify reals) tt),
+        by_real （ w.5 ， kx ， e' Q ） (reify reals) tt)) ∣₁) ∣₁) ∣₁
+
+opposite-back : (k k' J J' : ℝ → ℝ) → ((σ : ℝ) → k' σ ≡ - k (- σ)) → ((σ : ℝ) → J' σ ≡ J (- σ)) → (γ μ a S Q : ℝ)
+    → ((σ : ℝ) → k (σ + # 2 * π) ≡ k σ + 𝟙 - γ) → J (S - π) ≡ J (S + π) → OppositePlace k' J' γ μ a (- S + π) (- Q) → OppositePlace k J γ μ a (S + π) Q
+opposite-back k k' J J' e eJ γ μ a S Q turn same h =
+    obtain h λ n w.
+      let O' = - S + π in
+      let z : - O' ≡ S - π = by_real tt (reify reals) tt in
+      let kO : k (S + π) ≡ k (S - π) + 𝟙 - γ = ap k {x = S + π} {y = S - π + # 2 * π} (by_real tt (reify reals) tt) ∙ turn (S - π) in
+      let kO' : k' O' ≡ - k (S - π) = by_real （ e O' ， ap k z ） (reify reals) tt in
+      let c : ℤ↑ {R = ℝ} (# 1 - n) ≡ 𝟙 - ℤ↑ n = Int.cast-sub (# 1) n ∙ ap (λ (y : ℝ). y - ℤ↑ n) Int.cast-one in
+      let J₁ : J' O' ≡ J (S + π) = eJ O' ∙ ap J z ∙ same in
+      let J₂ : J' (- Q) ≡ J Q = eJ (- Q) ∙ ap J {x = - - Q} {y = Q} (by_real tt (reify reals) tt) in
+      ∣ (# 1 - n, ((by_real （ w.0.1 ， kO ， kO' ， c ） (reify reals) tt, by_real （ w.0.0 ， kO ， kO' ， c ） (reify reals) tt), by_real （ w.1 ， J₁ ， J₂ ） (reify reals) tt)) ∣₁
+
+-- The arc of a place more than half and at most one and a half revolutions ahead
+mod _ {f α₀ αr a : ℝ} (lon₀ iso₀ σ₁ μ₀ : ℝ) (f0 : 𝟘 ≤ f) (small : f ≤ 𝟙 / # 290) (s0 : 𝟘 < Real.sin α₀) (c0 : 𝟘 < Real.cos α₀) (cr : Real.cos αr ≢ 𝟘) (a0 : 𝟘 < a) where
+  g-order : (x y : ℝ) → g lon₀ iso₀ σ₁ μ₀ f0 small s0 c0 cr a0 x ≤ g lon₀ iso₀ σ₁ μ₀ f0 small s0 c0 cr a0 y → x ≤ y
+  g-order x y h = suppose_not λ n.
+      let l : y < x = by_real n (reify reals) tt in
+      let d : 𝟘 < x - y = by_real l (reify reals) tt in let k : 𝟘 < 𝟙 - f = by_real small (reify reals) tt in
+      by_real （ g-low lon₀ iso₀ σ₁ μ₀ f0 small s0 c0 cr a0 y x (le_of_lt l) ， mul-pos (mul-pos a0 k) d ， h ） (reify reals) tt
+
+  forward : (γ L° r μ : ℝ) → ((σ : ℝ) → sheet (squared f) α₀ αr lon₀ iso₀ (σ + # 2 * π) ≡ sheet (squared f) α₀ αr lon₀ iso₀ σ + 𝟙 - γ)
+      → L° ≡ arc_length a (squared f) α₀ 𝟘 (# 2 * π) → r ≡ ∣ ratio α₀ αr (σ₁ + π) ∣
+      → μ ≡ max 𝟙 (# 55 / # 100 * (𝟙 + r) + # 16 / # 10000 * ∣ Real.sin αr / Real.cos αr ∣)
+      → (Q : ℝ) (n : ℤ) → sheet (squared f) α₀ αr lon₀ iso₀ Q ≡ ℤ↑ n
+      → ((σ : ℝ) (j : ℤ) → sheet (squared f) α₀ αr lon₀ iso₀ σ ≡ ℤ↑ j → cost a (squared f) α₀ αr σ₁ μ₀ Q ≤ cost a (squared f) α₀ αr σ₁ μ₀ σ)
+      → L° / # 2 ≤ arc_length a (squared f) α₀ σ₁ Q → arc_length a (squared f) α₀ σ₁ Q ≤ # 3 / # 2 * L°
+      → LateTurn (sheet (squared f) α₀ αr lon₀ iso₀) γ σ₁ Q
+        ∨₁ OppositePlace (sheet (squared f) α₀ αr lon₀ iso₀) (cost a (squared f) α₀ αr σ₁ μ₀) γ μ a (σ₁ + π) Q
+  forward γ L° r μ turn eL er eμ Q n KQ closest lo hi =
+      let half : g lon₀ iso₀ σ₁ μ₀ f0 small s0 c0 cr a0 (σ₁ + π) ≡ L° / # 2 = g-half lon₀ iso₀ σ₁ μ₀ f0 small s0 c0 cr a0 ∙ (unfold L in ap (λ (x : ℝ). x / # 2) (sym eL)) in
+      let more : g lon₀ iso₀ σ₁ μ₀ f0 small s0 c0 cr a0 (σ₁ + π + # 2 * π) ≡ # 3 / # 2 * L° =
+            by_real （ g-turn lon₀ iso₀ σ₁ μ₀ f0 small s0 c0 cr a0 (σ₁ + π) ， half ， (let e : L lon₀ iso₀ σ₁ μ₀ f0 small s0 c0 cr a0 ≡ L° = unfold L in sym eL in e) ） (reify reals) tt in
+      let gQ : g lon₀ iso₀ σ₁ μ₀ f0 small s0 c0 cr a0 Q ≡ arc_length a (squared f) α₀ σ₁ Q = unfold g in refl in
+      let OQ : σ₁ + π ≤ Q = g-order (σ₁ + π) Q (by_real （ half ， lo ， gQ ） (reify reals) tt) in
+      let Qe : Q ≤ σ₁ + π + # 2 * π = g-order Q (σ₁ + π + # 2 * π) (by_real （ more ， hi ， gQ ） (reify reals) tt) in
+      let μ1 : 𝟙 ≤ μ = by_real eμ (reify reals) tt in
+      let μ2 : # 55 / # 100 * (𝟙 + r) + # 16 / # 10000 * ∣ Real.sin αr / Real.cos αr ∣ ≤ μ = by_real eμ (reify reals) tt in
+      let μ2' = subst (λ (x : ℝ). # 55 / # 100 * (𝟙 + x) + # 16 / # 10000 * ∣ Real.sin αr / Real.cos αr ∣ ≤ μ) er μ2 in
+      unfold K J O R T in ahead lon₀ iso₀ σ₁ μ₀ f0 small s0 c0 cr a0 γ turn μ μ1 μ2' Q n KQ closest OQ Qe
+
+-- Theorem 4 (c) (Half a Revolution). One revolution of the geodesic has the length L, and K gains 1 - γ in it. Let the closest crossing Q lie
+-- between L/2 and 3 L/2 away from the start σ₁. O = σ₁ + π is the position half a revolution after the start, r is the value of
+-- |cos α_g/cos αr| there, and μ = max (1, 0.55 (1 + r) + 0.0016 |tan αr|). Then one of the two exceptions applies.
+pub half_revolution_exceptions : {f α₀ αr a : ℝ} (lon₀ iso₀ σ₁ μ₀ : ℝ) → 𝟘 ≤ f → f ≤ 𝟙 / # 290 → 𝟘 < Real.sin α₀ → 𝟘 < Real.cos α₀ → Real.cos αr ≢ 𝟘 → 𝟘 < a
+    → (γ L r μ : ℝ) → ((σ : ℝ) → sheet (squared f) α₀ αr lon₀ iso₀ (σ + # 2 * π) ≡ sheet (squared f) α₀ αr lon₀ iso₀ σ + 𝟙 - γ)
+    → L ≡ arc_length a (squared f) α₀ 𝟘 (# 2 * π)
+    → r ≡ ∣ Real.cos α₀ * Real.cos (σ₁ + π) / (√ (cos_sq α₀ (σ₁ + π)) * Real.cos αr) ∣
+    → μ ≡ max 𝟙 (# 55 / # 100 * (𝟙 + r) + # 16 / # 10000 * ∣ Real.sin αr / Real.cos αr ∣)
+    → (Q : ℝ) (n : ℤ) → sheet (squared f) α₀ αr lon₀ iso₀ Q ≡ ℤ↑ n
+    → ((σ : ℝ) (j : ℤ) → sheet (squared f) α₀ αr lon₀ iso₀ σ ≡ ℤ↑ j → cost a (squared f) α₀ αr σ₁ μ₀ Q ≤ cost a (squared f) α₀ αr σ₁ μ₀ σ)
+    → L / # 2 ≤ ∣ arc_length a (squared f) α₀ σ₁ Q ∣ → ∣ arc_length a (squared f) α₀ σ₁ Q ∣ ≤ # 3 / # 2 * L
+    → LateTurn (sheet (squared f) α₀ αr lon₀ iso₀) γ σ₁ Q
+      ∨₁ OppositePlace (sheet (squared f) α₀ αr lon₀ iso₀) (cost a (squared f) α₀ αr σ₁ μ₀) γ μ a (σ₁ + π) Q
+half_revolution_exceptions {f} {α₀} {αr} {a} lon₀ iso₀ σ₁ μ₀ f0 small s0 c0 cr a0 γ L° r μ turn eL er eμ Q n KQ closest lo hi =
+    let f1 : f < 𝟙 = by_real small (reify reals) tt in
+    let s = arc_length a (squared f) α₀ σ₁ Q in
+    let k = sheet (squared f) α₀ αr lon₀ iso₀ in let k' = sheet (squared f) α₀ αr (- lon₀) (- iso₀) in
+    let j = cost a (squared f) α₀ αr σ₁ μ₀ in let j' = cost a (squared f) α₀ αr (- σ₁) (- μ₀) in
+    or_elim (le_total 𝟘 s)
+      (λ h.
+        let e : ∣ s ∣ ≡ s = abs_of_nonneg h in
+        forward lon₀ iso₀ σ₁ μ₀ f0 small s0 c0 cr a0 γ L° r μ turn eL (er ∙ unfold ratio in refl) eμ Q n KQ closest (by_real （ lo ， e ） (reify reals) tt) (by_real （ hi ， e ） (reify reals) tt))
+      (λ h.
+        let e : ∣ s ∣ ≡ - s = abs_of_nonpos h in
+        let mk : (σ : ℝ) → k' σ ≡ - k (- σ) = mirror-sheet {αr = αr} {a = a} lon₀ iso₀ σ₁ μ₀ f0 f1 s0 c0 in
+        let mj : (σ : ℝ) → j' σ ≡ j (- σ) = mirror-cost {αr = αr} {a = a} lon₀ iso₀ σ₁ μ₀ f0 f1 s0 c0 in
+        let twice : (x : ℝ) → - - x ≡ x = λ x. by_real tt (reify reals) tt in
+        let turn' : (σ : ℝ) → k' (σ + # 2 * π) ≡ k' σ + 𝟙 - γ = λ σ.
+              by_real （ mk (σ + # 2 * π) ， mk σ ， turn (- (σ + # 2 * π)) ， ap k {x = - (σ + # 2 * π) + # 2 * π} {y = - σ} (by_real tt (reify reals) tt) ） (reify reals) tt in
+        let KQ' : k' (- Q) ≡ ℤ↑ (- n) = by_real （ mk (- Q) ， ap k (twice Q) ， KQ ， Int.cast-neg {R = ℝ} n ） (reify reals) tt in
+        let least : (σ : ℝ) (i : ℤ) → k' σ ≡ ℤ↑ i → j' (- Q) ≤ j' σ = λ σ i z.
+              let v = closest (- σ) (- i) (by_real （ mk σ ， z ， Int.cast-neg {R = ℝ} i ） (reify reals) tt) in by_real （ v ， mj (- Q) ， mj σ ， ap j (twice Q) ） (reify reals) tt in
+        let arc : arc_length a (squared f) α₀ (- σ₁) (- Q) ≡ - s = by_real （ mirror-arc {αr = αr} {a = a} lon₀ iso₀ σ₁ μ₀ f0 f1 s0 c0 (- Q) ， ap (arc_length a (squared f) α₀ σ₁) (twice Q) ） (reify reals) tt in
+        let ec : Real.cos (σ₁ + π) ≡ Real.cos (- σ₁ + π) = by_real （ Real.cos-add-pi σ₁ ， Real.cos-add-pi (- σ₁) ， Real.cos-neg σ₁ ） (reify reals) tt in
+        let es : cos_sq α₀ (σ₁ + π) ≡ cos_sq α₀ (- σ₁ + π) =
+              unfold cos_sq in by_real （ ap (λ (x : ℝ). (Real.cos α₀ * x) ^ₙ 2) (Real.sin-add-pi σ₁) ， ap (λ (x : ℝ). (Real.cos α₀ * x) ^ₙ 2) (Real.sin-add-pi (- σ₁)) ， ap (λ (x : ℝ). (Real.cos α₀ * - x) ^ₙ 2) (Real.sin-neg σ₁) ） (reify reals) tt in
+        let er' : r ≡ ∣ ratio α₀ αr (- σ₁ + π) ∣ = er ∙ (unfold ratio in ap₂ (λ (x y : ℝ). ∣ Real.cos α₀ * x / (√ y * Real.cos αr) ∣) ec es) in
+        let w = forward (- lon₀) (- iso₀) (- σ₁) (- μ₀) f0 small s0 c0 cr a0 γ L° r μ turn' eL er' eμ (- Q) (- n) KQ' least (by_real （ lo ， e ， arc ） (reify reals) tt) (by_real （ hi ， e ， arc ） (reify reals) tt) in
+        -- Both positions half a revolution away have the same cost.
+        let u = arc_length a (squared f) α₀ σ₁ in let v = lox_length a (squared f) α₀ αr μ₀ in
+        let on : σ₁ - π + # 2 * π ≡ σ₁ + π = by_real tt (reify reals) tt in
+        let gs : u (σ₁ - π) ≡ - u (σ₁ + π) = by_real （ arc_turn f0 f1 s0 c0 a a0 σ₁ (σ₁ - π) ， ap u on ， arc_half f0 f1 s0 c0 a a0 σ₁ ） (reify reals) tt in
+        let ms : v (σ₁ - π) ≡ v (σ₁ + π) = by_real （ lox_turn f0 f1 s0 c0 a a0 σ₁ αr μ₀ (σ₁ - π) ， ap v on ） (reify reals) tt in
+        let same : j (σ₁ - π) ≡ j (σ₁ + π) = unfold cost in by_real （ ap (λ (x : ℝ). ∣ x ∣) gs ， ap (λ (x : ℝ). ∣ x ∣) ms ） (reify reals) tt in
+        or_elim w (λ l. or_inl (late-back k k' mk γ σ₁ Q l)) (λ o. or_inr (opposite-back k k' j j' mk mj γ μ a σ₁ Q turn same o)))

@@ -1,0 +1,561 @@
+-- Theorem 17 of the paper on one evaluation (one_evaluation.tex): the next crossing, chosen from rounded numbers.
+from crossings.Crossing use d_G, down_on, factor_pos, rate_cont, rate_zero, up_on
+unfoldable from crossings.Crossing use rate
+from crossings.Curves use iso, lon, residual
+from crossings.Halfrevolution use he, squared
+from crossings.Lengths use sheet
+from crossings.Rule use Down, Up
+from crossings.Signs use falls_through, isolated, rises_through, strictly_up
+from crossings.Theory use crossing
+from mathlib.Algebra.Arithmetic.Int use ℤ↑
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero
+from mathlib.Algebra.GroupWithZero.Defs use mul_left_cancel₀
+from mathlib.Algebra.Order.Floor.Defs use ⌈◌⌉, ⌊◌⌋
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_nonneg, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use mul-pos, mul_nonneg
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use le_total, lt-or-ge, lt-or-gt_of_ne
+from mathlib.Order.Defs.PartialOrder use le_of_lt, le_rfl, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, by_em, obtain, or_elim, or_inl, or_inr, refl, subst, suppose_not, sym, ℤ, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≤◌, ◌↔◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, field_simp, found, in_field, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Steps.Omega use all_arith
+from mathlib.Topology.Defs.Basic use Continuous
+mod Int where
+  pub from mathlib.Algebra.Order.Floor.Defs.Int use ceil-le, floor-le, le-ceil, le-floor
+  pub from mathlib.Algebra.Order.Floor.Ring.Int use lt-floor-add-one
+  pub from mathlib.Algebra.Order.Ring.Cast.Int use cast-le, cast-lt
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-add, cast-one, cast-sub, cast-zero
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cos-abs, cos-neg, sin, sin-sq-add-cos-sq
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use cos-lt-cos_of_nonneg_of_le-pi, cos-sub-Int-mul-two-pi, cos-two-pi-sub, pi-pos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse.Real use arccos, arccos-lt-pi, arccos-pos, arccos_nonneg, cos-arccos
+
+-- body
+next_int : (m : ℤ) → ℤ↑ {R = ℝ} (m + # 1) ≡ ℤ↑ m + 𝟙
+next_int m = Int.cast-add m (# 1) ∙ ap (λ (y : ℝ). ℤ↑ m + y) Int.cast-one
+
+last_int : (m : ℤ) → ℤ↑ {R = ℝ} (m - # 1) ≡ ℤ↑ m - 𝟙
+last_int m = Int.cast-sub m (# 1) ∙ ap (λ (y : ℝ). ℤ↑ m - y) Int.cast-one
+
+-- No integer lies strictly between n - 1 and n.
+no_integer : (m n : ℤ) → ℤ↑ {R = ℝ} n - 𝟙 < ℤ↑ m → ℤ↑ {R = ℝ} m < ℤ↑ n → ⊥
+no_integer m n a b =
+    let k : m < n = Int.cast-lt.0 b in
+    let l : m + # 1 ≤ n = omega (all_arith, k) in
+    let j : ℤ↑ {R = ℝ} (m + # 1) ≤ ℤ↑ n = Int.cast-le.1 l in
+    by_real （ j ， next_int m ， a ） (reify reals) tt
+
+weak_up : (f : ℝ → ℝ) (p r : ℝ) → Up f p r → (x y : ℝ) → p ≤ x → x ≤ y → y ≤ r → f x ≤ f y
+weak_up f p r h x y a l b = by_em (x ≡ y) (λ e. by_real (ap f e) (reify reals) tt) λ n. le_of_lt (h x y a (by_real （ l ， n ） (reify reals) tt) b)
+
+weak_down : (f : ℝ → ℝ) (p r : ℝ) → Down f p r → (x y : ℝ) → p ≤ x → x ≤ y → y ≤ r → f y ≤ f x
+weak_down f p r h x y a l b = by_em (x ≡ y) (λ e. by_real (ap f e) (reify reals) tt) λ n. le_of_lt (h x y a (by_real （ l ， n ） (reify reals) tt) b)
+
+-- σ is the next crossing: the first place at or after σ₀ at which k is an integer.
+pub record Next (k : ℝ → ℝ) (σ₀ σ : ℝ) : Type 0 where
+  pub ahead : σ₀ ≤ σ
+  pub crosses : ∃ λ (m : ℤ). k σ ≡ ℤ↑ m
+  pub first : (σ' : ℝ) (m : ℤ) → σ₀ ≤ σ' → k σ' ≡ ℤ↑ m → σ ≤ σ'
+
+-- t₀, t₁, t₂, and t₃ are places with t₀ ≤ σ₀ ≤ t₁. From t₀ on k rises, falls, and rises again.
+pub record Pieces (k : ℝ → ℝ) (t₀ σ₀ t₁ t₂ t₃ : ℝ) : Type 0 where
+  pub before : t₀ ≤ σ₀
+  pub after : σ₀ ≤ t₁
+  pub second_ahead : t₁ ≤ t₂
+  pub third_ahead : t₂ ≤ t₃
+  pub rises : Up k t₀ t₁
+  pub falls : Down k t₁ t₂
+  pub rises_again : Up k t₂ t₃
+
+-- The rule of part (a) for the integer n above k(σ₀): c₁ and c₂ are the computed values at t₁ and t₂, with errors of at most ε.
+abbrev pub Rule : (k : ℝ → ℝ) (σ₀ t₁ t₂ t₃ ε c₁ c₂ : ℝ) (n : ℤ) → Type 0
+Rule k σ₀ t₁ t₂ t₃ ε c₁ c₂ n =
+    ((σ : ℝ) → σ₀ ≤ σ → σ ≤ t₁ → k σ ≡ ℤ↑ n → Next k σ₀ σ)
+      × (c₁ < ℤ↑ n - ε → (σ : ℝ) → t₁ ≤ σ → σ ≤ t₂ → k σ ≡ ℤ↑ (n - # 1) → Next k σ₀ σ)
+      × (c₁ < ℤ↑ n - ε → ℤ↑ n - 𝟙 + ε < c₂ → (σ : ℝ) → t₂ ≤ σ → σ ≤ t₃ → k σ ≡ ℤ↑ n → Next k σ₀ σ)
+
+mod _ (k : ℝ → ℝ) (t₀ σ₀ t₁ t₂ t₃ : ℝ) (P : Pieces k t₀ σ₀ t₁ t₂ t₃) where
+  -- With the exact value of k between n - 1 and n at σ₀
+  mod _ (n : ℤ) (l : ℤ↑ n - 𝟙 < k σ₀) (u : k σ₀ < ℤ↑ n) where
+    -- The first piece has no integer before the place at which k is n, and none at all if k ends below n.
+    none₁ : (σ : ℝ) → σ₀ ≤ σ → σ ≤ t₁ → k σ < ℤ↑ n → (m : ℤ) → k σ ≢ ℤ↑ m
+    none₁ σ a b h m e =
+        let x : k σ₀ ≤ k σ = weak_up k t₀ t₁ P.rises σ₀ σ P.before a b in
+        no_integer m n (by_real （ l ， x ， e ） (reify reals) tt) (by_real （ h ， e ） (reify reals) tt)
+
+    all₁ : k t₁ < ℤ↑ n → (σ : ℝ) → σ₀ ≤ σ → σ ≤ t₁ → (m : ℤ) → k σ ≢ ℤ↑ m
+    all₁ h σ a b = none₁ σ a b (by_real （ weak_up k t₀ t₁ P.rises σ t₁ (by_real （ P.before ， a ） (reify reals) tt) b le_rfl ， h ） (reify reals) tt)
+
+    none₂ : k t₁ < ℤ↑ n → (σ : ℝ) → σ₀ ≤ σ → σ ≤ t₂ → (t₁ ≤ σ → ℤ↑ n - 𝟙 < k σ) → (m : ℤ) → k σ ≢ ℤ↑ m
+    none₂ h σ a b low m e =
+        or_elim (le_total σ t₁)
+          (λ c. all₁ h σ a c m e)
+          λ c.
+            let x : k σ ≤ k t₁ = weak_down k t₁ t₂ P.falls t₁ σ le_rfl c b in
+            no_integer m n (by_real （ low c ， e ） (reify reals) tt) (by_real （ x ， h ， e ） (reify reals) tt)
+
+    all₂ : k t₁ < ℤ↑ n → ℤ↑ n - 𝟙 < k t₂ → (σ : ℝ) → σ₀ ≤ σ → σ ≤ t₂ → (m : ℤ) → k σ ≢ ℤ↑ m
+    all₂ h h' σ a b = none₂ h σ a b λ c. by_real （ weak_down k t₁ t₂ P.falls σ t₂ c b le_rfl ， h' ） (reify reals) tt
+
+    exact_rule : (ε c₁ c₂ : ℝ) → ∣ c₁ - k t₁ ∣ ≤ ε → ∣ c₂ - k t₂ ∣ ≤ ε → Rule k σ₀ t₁ t₂ t₃ ε c₁ c₂ n
+    exact_rule ε c₁ c₂ e₁ e₂ =
+        (λ σ a b e. record
+            { ahead = a
+            ; crosses = ∣ (n, e) ∣₁
+            ; first = λ σ' m a' e'. suppose_not λ w.
+                let w' : σ' < σ = by_real w (reify reals) tt in
+                none₁ σ' a' (by_real （ w' ， b ） (reify reals) tt) (by_real （ P.rises σ' σ (by_real （ P.before ， a' ） (reify reals) tt) w' b ， e ） (reify reals) tt) m e'
+            },
+          λ d₁ σ a b e.
+            let h : k t₁ < ℤ↑ n = by_real （ d₁ ， e₁ ） (reify reals) tt in
+            let e° : k σ ≡ ℤ↑ n - 𝟙 = e ∙ last_int n in
+            record
+              { ahead = by_real （ P.after ， a ） (reify reals) tt
+              ; crosses = ∣ (n - # 1, e) ∣₁
+              ; first = λ σ' m a' e'. suppose_not λ w.
+                  let w' : σ' < σ = by_real w (reify reals) tt in
+                  none₂ h σ' a' (by_real （ w' ， b ） (reify reals) tt) (λ c. by_real （ P.falls σ' σ c w' b ， e° ） (reify reals) tt) m e'
+              },
+          λ d₁ d₂ σ a b e.
+            let h : k t₁ < ℤ↑ n = by_real （ d₁ ， e₁ ） (reify reals) tt in
+            let h' : ℤ↑ n - 𝟙 < k t₂ = by_real （ d₂ ， e₂ ） (reify reals) tt in
+            record
+              { ahead = by_real （ P.after ， P.second_ahead ， a ） (reify reals) tt
+              ; crosses = ∣ (n, e) ∣₁
+              ; first = λ σ' m a' e'. suppose_not λ w.
+                  let w' : σ' < σ = by_real w (reify reals) tt in
+                  or_elim (le_total σ' t₂)
+                    (λ c. all₂ h h' σ' a' c m e')
+                    λ c. no_integer m n (by_real （ h' ， weak_up k t₂ t₃ P.rises_again t₂ σ' le_rfl c (by_real （ w' ， b ） (reify reals) tt) ， e' ） (reify reals) tt)
+                      (by_real （ P.rises_again σ' σ c w' b ， e ， e' ） (reify reals) tt)
+              })
+
+  -- Theorem 17 (a). The computed value c₀ at the given position σ₀ has an error of at most ε₀ and differs by more than ε₀ from all
+  -- integers, and n is the next larger one.
+  pub next_choice_a : (ε ε₀ c₀ c₁ c₂ : ℝ) → ∣ c₀ - k σ₀ ∣ ≤ ε₀ → ∣ c₁ - k t₁ ∣ ≤ ε → ∣ c₂ - k t₂ ∣ ≤ ε
+      → (n : ℤ) → ((m : ℤ) → ε₀ < ∣ c₀ - ℤ↑ m ∣) → ℤ↑ n - 𝟙 ≤ c₀ → c₀ ≤ ℤ↑ n → Rule k σ₀ t₁ t₂ t₃ ε c₁ c₂ n
+  next_choice_a ε ε₀ c₀ c₁ c₂ e₀ e₁ e₂ n far low high =
+      let a : ℤ↑ n - 𝟙 < k σ₀ = by_real （ e₀ ， far (n - # 1) ， last_int n ， low ） (reify reals) tt in
+      let b : k σ₀ < ℤ↑ n = by_real （ e₀ ， far n ， high ） (reify reals) tt in
+      exact_rule n a b ε c₁ c₂ e₁ e₂
+
+  -- Theorem 17 (b). c₀ lies within ε₀ of the integer n₀, and at least 2 ε₀ away from the computed values b₀ and c₁ at the turning points
+  -- next to σ₀. Then k takes the value n₀ exactly once between them. This is the next crossing, unless it lies before σ₀, in which case the
+  -- rule of part (a) holds for the integer n₀ + 1.
+  pub next_choice_b : Continuous k → (ε ε₀ b₀ c₀ c₁ c₂ : ℝ) → ε < ε₀ → # 4 * ε₀ < 𝟙 → ∣ b₀ - k t₀ ∣ ≤ ε → ∣ c₀ - k σ₀ ∣ ≤ ε₀ → ∣ c₁ - k t₁ ∣ ≤ ε → ∣ c₂ - k t₂ ∣ ≤ ε
+      → (n₀ : ℤ) → ∣ c₀ - ℤ↑ n₀ ∣ ≤ ε₀ → # 2 * ε₀ ≤ ∣ c₀ - b₀ ∣ → # 2 * ε₀ ≤ ∣ c₀ - c₁ ∣
+      → ∃ λ (σ : ℝ). (t₀ ≤ σ × σ ≤ t₁ × k σ ≡ ℤ↑ n₀) × ((σ' : ℝ) → t₀ ≤ σ' → σ' ≤ t₁ → k σ' ≡ ℤ↑ n₀ → σ' ≡ σ)
+          × (σ₀ ≤ σ → Next k σ₀ σ) × (σ < σ₀ → Rule k σ₀ t₁ t₂ t₃ ε c₁ c₂ (n₀ + # 1))
+  next_choice_b cont ε ε₀ b₀ c₀ c₁ c₂ small quarter eb e₀ e₁ e₂ n₀ near apart₀ apart₁ =
+      let o : t₀ ≤ t₁ = by_real （ P.before ， P.after ） (reify reals) tt in
+      let x : k t₀ ≤ k σ₀ = weak_up k t₀ t₁ P.rises t₀ σ₀ le_rfl P.before P.after in
+      let y : k σ₀ ≤ k t₁ = weak_up k t₀ t₁ P.rises σ₀ t₁ P.before P.after le_rfl in
+      let b : b₀ ≤ c₀ - # 2 * ε₀ = by_real （ apart₀ ， x ， （ eb ， e₀ ， small ） ） (reify reals) tt in
+      let c : c₀ + # 2 * ε₀ ≤ c₁ = by_real （ apart₁ ， y ， （ e₁ ， e₀ ， small ） ） (reify reals) tt in
+      let low : k t₀ ≤ ℤ↑ n₀ = by_real （ b ， eb ， near ， small ） (reify reals) tt in
+      let high : ℤ↑ n₀ ≤ k t₁ = by_real （ c ， e₁ ， near ， small ） (reify reals) tt in
+      obtain (rises_through k t₀ t₁ (ℤ↑ n₀) cont o low high) λ σ hσ.
+        let once : (σ' : ℝ) → t₀ ≤ σ' → σ' ≤ t₁ → k σ' ≡ ℤ↑ n₀ → σ' ≡ σ = λ σ' a d e. suppose_not λ ne.
+              or_elim (lt-or-gt_of_ne ne)
+                (λ w. by_real （ P.rises σ' σ a w hσ.1 ， e ， hσ.2 ） (reify reals) tt)
+                λ w. by_real （ P.rises σ σ' hσ.0 w d ， e ， hσ.2 ） (reify reals) tt in
+        ∣ (σ, ((hσ.0, hσ.1, hσ.2), once,
+          (λ a. record
+            { ahead = a
+            ; crosses = ∣ (n₀, hσ.2) ∣₁
+            ; first = λ σ' m a' e'. suppose_not λ w.
+                let w' : σ' < σ = by_real w (reify reals) tt in
+                let l : k σ₀ ≤ k σ' = weak_up k t₀ t₁ P.rises σ₀ σ' P.before a' (by_real （ w' ， hσ.1 ） (reify reals) tt) in
+                no_integer m n₀ (by_real （ l ， e₀ ， near ， quarter ， e' ） (reify reals) tt)
+                  (by_real （ P.rises σ' σ (by_real （ P.before ， a' ） (reify reals) tt) w' hσ.1 ， hσ.2 ， e' ） (reify reals) tt)
+            }),
+          λ w.
+            let l : k σ < k σ₀ = P.rises σ σ₀ hσ.0 w P.after in
+            exact_rule (n₀ + # 1) (by_real （ l ， hσ.2 ， next_int n₀ ） (reify reals) tt) (by_real （ e₀ ， near ， quarter ， next_int n₀ ） (reify reals) tt) ε c₁ c₂ e₁ e₂)) ∣₁
+
+-- The same if k never turns. It rises on the whole line, by g ≥ 1/2 in every revolution.
+mod _ (k : ℝ → ℝ) (up : (x y : ℝ) → x < y → k x < k y) (σ₀ ε₀ c₀ : ℝ) (e₀ : ∣ c₀ - k σ₀ ∣ ≤ ε₀) where
+  weakly : (x y : ℝ) → x ≤ y → k x ≤ k y
+  weakly x y l = by_em (x ≡ y) (λ e. by_real (ap k e) (reify reals) tt) λ n. le_of_lt (up x y (by_real （ l ， n ） (reify reals) tt))
+
+  straight : (n : ℤ) → ℤ↑ n - 𝟙 < k σ₀ → (σ : ℝ) → σ₀ ≤ σ → k σ ≡ ℤ↑ n → Next k σ₀ σ
+  straight n l σ a e = record
+      { ahead = a
+      ; crosses = ∣ (n, e) ∣₁
+      ; first = λ σ' m a' e'. suppose_not λ w.
+          let w' : σ' < σ = by_real w (reify reals) tt in
+          no_integer m n (by_real （ l ， weakly σ₀ σ' a' ， e' ） (reify reals) tt) (by_real （ up σ' σ w' ， e ， e' ） (reify reals) tt)
+      }
+
+  pub next_choice_a_straight : (n : ℤ) → ((m : ℤ) → ε₀ < ∣ c₀ - ℤ↑ m ∣) → ℤ↑ n - 𝟙 ≤ c₀ → c₀ ≤ ℤ↑ n → (σ : ℝ) → σ₀ ≤ σ → k σ ≡ ℤ↑ n → Next k σ₀ σ
+  next_choice_a_straight n far low high = straight n (by_real （ e₀ ， far (n - # 1) ， last_int n ， low ） (reify reals) tt)
+
+  pub next_choice_b_straight : Continuous k → (g : ℝ) → 𝟙 / # 2 ≤ g → ((σ : ℝ) → k (σ + # 2 * π) ≡ k σ + g) → # 4 * ε₀ < 𝟙 → (n₀ : ℤ) → ∣ c₀ - ℤ↑ n₀ ∣ ≤ ε₀
+      → ∃ λ (σ : ℝ). k σ ≡ ℤ↑ n₀ × ((σ' : ℝ) → k σ' ≡ ℤ↑ n₀ → σ' ≡ σ) × (σ₀ ≤ σ → Next k σ₀ σ)
+          × (σ < σ₀ → (σ' : ℝ) → σ₀ ≤ σ' → k σ' ≡ ℤ↑ (n₀ + # 1) → Next k σ₀ σ')
+  next_choice_b_straight cont g half gain quarter n₀ near =
+      let a = gain (σ₀ - # 2 * π) in
+      let a' : k (σ₀ - # 2 * π) ≡ k σ₀ - g = by_real （ a ， ap k {x = σ₀ - # 2 * π + # 2 * π} {y = σ₀} (by_real tt (reify reals) tt) ） (reify reals) tt in
+      let low : k (σ₀ - # 2 * π) ≤ ℤ↑ n₀ = by_real （ a' ， half ， （ e₀ ， near ， quarter ） ） (reify reals) tt in
+      let high : ℤ↑ n₀ ≤ k (σ₀ + # 2 * π) = by_real （ gain σ₀ ， half ， （ e₀ ， near ， quarter ） ） (reify reals) tt in
+      obtain (rises_through k (σ₀ - # 2 * π) (σ₀ + # 2 * π) (ℤ↑ n₀) cont (by_real Real.pi-pos (reify reals) tt) low high) λ σ hσ.
+        ∣ (σ, (hσ.2, (λ σ' e. suppose_not λ ne. or_elim (lt-or-gt_of_ne ne)
+            (λ w. by_real （ up σ' σ w ， e ， hσ.2 ） (reify reals) tt)
+            λ w. by_real （ up σ σ' w ， e ， hσ.2 ） (reify reals) tt),
+          (λ b. straight n₀ (by_real （ e₀ ， near ， quarter ） (reify reals) tt) σ b hσ.2),
+          λ w. straight (n₀ + # 1) (by_real （ up σ σ₀ w ， hσ.2 ， next_int n₀ ） (reify reals) tt))) ∣₁
+
+-- cos σ is larger than cos θ within θ of the multiples of 2 π, and smaller in between.
+cos_in : (θ : ℝ) → θ ≤ π → (m : ℤ) (σ : ℝ) → # 2 * π * ℤ↑ m - θ < σ → σ < # 2 * π * ℤ↑ m + θ → Real.cos θ < Real.cos σ
+cos_in θ t1 m σ a b =
+    let x = σ - ℤ↑ m * (# 2 * π) in
+    let h : ∣ x ∣ < θ = by_real （ a ， b ） (reify reals) tt in
+    let c : Real.cos θ < Real.cos (∣ x ∣) = Real.cos-lt-cos_of_nonneg_of_le-pi (abs_nonneg x) t1 h in
+    by_real （ c ， Real.cos-abs x ， Real.cos-sub-Int-mul-two-pi σ m ） (reify reals) tt
+
+cos_out : (θ : ℝ) → 𝟘 ≤ θ → (m : ℤ) (σ : ℝ) → # 2 * π * ℤ↑ m + θ < σ → σ < # 2 * π * ℤ↑ m + # 2 * π - θ → Real.cos σ < Real.cos θ
+cos_out θ t0 m σ a b =
+    let y = σ - ℤ↑ m * (# 2 * π) in
+    let e : Real.cos y ≡ Real.cos σ = Real.cos-sub-Int-mul-two-pi σ m in
+    or_elim (le_total y π)
+      (λ c. by_real （ Real.cos-lt-cos_of_nonneg_of_le-pi t0 c (by_real a (reify reals) tt) ， e ） (reify reals) tt)
+      λ c.
+        by_real （ Real.cos-lt-cos_of_nonneg_of_le-pi {x = θ} {y = # 2 * π - y} t0 (by_real c (reify reals) tt) (by_real b (reify reals) tt) ， Real.cos-two-pi-sub y ， e ） (reify reals) tt
+
+mod _ {f α₀ αr : ℝ} (f0 : 𝟘 ≤ f) (f1 : f < 𝟙) (s0 : 𝟘 < Real.sin α₀) (c0 : 𝟘 < Real.cos α₀) (cr : Real.cos αr ≢ 𝟘) (lon₀ iso₀ : ℝ) where
+  T : ℝ
+  T = Real.sin αr / Real.cos αr
+
+  K : ℝ → ℝ
+  K = sheet (squared f) α₀ αr lon₀ iso₀
+
+  sheet_is : (σ : ℝ) → # 2 * π * K σ ≡ crossing (squared f) α₀ T σ - (lon₀ - T * iso₀)
+  unfolding K sheet residual crossing T
+  sheet_is σ = let n : π ≢ 𝟘 = ne_of_gt Real.pi-pos in ap (λ (x : ℝ). # 2 * π * ((Real.cos αr * (lon (squared f) α₀ σ - lon₀ - # 2 * π * x) - Real.sin αr * (iso (squared f) α₀ σ - iso₀)) / (# 2 * π * Real.cos αr))) Int.cast-zero
+      ∙ field_simp (in_field ℝ ⨾ n ⨾ cr) (reify terms) found tt
+
+  -- q = tan αr cos α₀. K rises where q cos σ < sin α₀ and falls where q cos σ > sin α₀.
+  q : ℝ
+  q = T * Real.cos α₀
+
+  K_up : (p r : ℝ) → ((σ : ℝ) → p < σ → σ < r → q * Real.cos σ < Real.sin α₀) → Up K p r
+  unfolding q
+  K_up p r h x y a l b =
+      let g = up_on (he f0 f1 s0 c0) s0 c0 T x y l (λ σ u v. h σ (by_real （ a ， u ） (reify reals) tt) (by_real （ b ， v ） (reify reals) tt)) in
+      suppose_not λ n. let d : 𝟘 ≤ K x - K y = by_real n (reify reals) tt in by_real （ g ， sheet_is x ， sheet_is y ， d ✕ Real.pi-pos ） (reify reals) tt
+
+  K_down : (p r : ℝ) → ((σ : ℝ) → p < σ → σ < r → Real.sin α₀ < q * Real.cos σ) → Down K p r
+  unfolding q
+  K_down p r h x y a l b =
+      let g = down_on (he f0 f1 s0 c0) s0 c0 T x y l (λ σ u v. h σ (by_real （ a ， u ） (reify reals) tt) (by_real （ b ， v ） (reify reals) tt)) in
+      suppose_not λ n. let d : 𝟘 ≤ K y - K x = by_real n (reify reals) tt in by_real （ g ， sheet_is x ， sheet_is y ， d ✕ Real.pi-pos ） (reify reals) tt
+
+  -- At σ the geodesic and the loxodrome have the same direction.
+  Turns : ℝ → Type 0
+  Turns σ = Real.sin α₀ * Real.cos αr ≡ Real.cos α₀ * Real.sin αr * Real.cos σ
+
+  mod _ (oblique : (Real.sin α₀ * Real.cos αr) ^ₙ 2 < (Real.cos α₀ * Real.sin αr) ^ₙ 2) where
+    q_is : q * Real.cos αr ≡ Real.cos α₀ * Real.sin αr
+    unfolding q T
+    q_is = field_simp (in_field ℝ ⨾ cr) (reify terms) found tt
+
+    large : Real.sin α₀ ^ₙ 2 < q ^ₙ 2
+    large = suppose_not λ n.
+        let d : 𝟘 ≤ Real.sin α₀ ^ₙ 2 - q ^ₙ 2 = by_real n (reify reals) tt in
+        by_real （ oblique ， ap (λ (x : ℝ). x ^ₙ 2) q_is ， d ✕ square (Real.cos αr) ） (reify reals) tt
+
+    q0 : q ≢ 𝟘
+    q0 e = by_real （ large ， ap (λ (x : ℝ). x ^ₙ 2) e ， mul-pos s0 s0 ） (reify reals) tt
+
+    κ : ℝ
+    κ = Real.sin α₀ / q
+
+    κ_is : q * κ ≡ Real.sin α₀
+    unfolding κ
+    κ_is = field_simp (in_field ℝ ⨾ q0) (reify terms) found tt
+
+    κ_range : - 𝟙 < κ × κ < 𝟙
+    κ_range =
+        let s : κ ^ₙ 2 < 𝟙 = suppose_not λ n.
+              let d : 𝟘 ≤ κ ^ₙ 2 - 𝟙 = by_real n (reify reals) tt in by_real （ large ， ap (λ (x : ℝ). x ^ₙ 2) κ_is ， d ✕ square q ） (reify reals) tt in
+        (by_real s (reify reals) tt, by_real s (reify reals) tt)
+
+    θ : ℝ
+    θ = Real.arccos κ
+
+    θ0 : 𝟘 < θ
+    unfolding θ
+    θ0 = Real.arccos-pos.1 κ_range.1
+
+    θ1 : θ < π
+    unfolding θ
+    θ1 = Real.arccos-lt-pi.1 κ_range.0
+
+    cos_θ : q * Real.cos θ ≡ Real.sin α₀
+    unfolding θ
+    cos_θ = ap (λ (x : ℝ). q * x) (Real.cos-arccos (le_of_lt κ_range.0) (le_of_lt κ_range.1)) ∙ κ_is
+
+    turns_is : (σ : ℝ) → Turns σ ↔ Real.cos σ ≡ Real.cos θ
+    unfolding Turns
+    turns_is σ =
+        (λ e. mul_left_cancel₀ (mul-ne-zero q0 cr) (by_real （ e ， ap (λ (x : ℝ). x * Real.cos σ) q_is ， ap (λ (x : ℝ). x * Real.cos αr) cos_θ ） (reify reals) tt),
+          λ e. by_real （ ap (λ (x : ℝ). q * Real.cos αr * x) e ， ap (λ (x : ℝ). x * Real.cos σ) q_is ， ap (λ (x : ℝ). x * Real.cos αr) cos_θ ） (reify reals) tt)
+
+    -- The turning points
+    lo : ℤ → ℝ
+    lo m = # 2 * π * ℤ↑ m - θ
+
+    hi : ℤ → ℝ
+    hi m = # 2 * π * ℤ↑ m + θ
+
+    lo_next : (m : ℤ) → lo (m + # 1) ≡ lo m + # 2 * π
+    unfolding lo
+    lo_next m = by_real (ap (λ (x : ℝ). # 2 * π * x) (next_int m)) (reify reals) tt
+
+    hi_next : (m : ℤ) → hi (m + # 1) ≡ hi m + # 2 * π
+    unfolding hi
+    hi_next m = by_real (ap (λ (x : ℝ). # 2 * π * x) (next_int m)) (reify reals) tt
+
+    order : (m : ℤ) → lo m < hi m × hi m < lo m + # 2 * π
+    unfolding lo hi
+    order m = (by_real θ0 (reify reals) tt, by_real θ1 (reify reals) tt)
+
+    lo_turns : (m : ℤ) → Turns (lo m)
+    unfolding lo
+    lo_turns m = (turns_is _).1 (sym (Real.cos-sub-Int-mul-two-pi (# 2 * π * ℤ↑ m - θ) m) ∙ ap Real.cos {x = # 2 * π * ℤ↑ m - θ - ℤ↑ m * (# 2 * π)} {y = - θ} (by_real tt (reify reals) tt) ∙ Real.cos-neg θ)
+
+    hi_turns : (m : ℤ) → Turns (hi m)
+    unfolding hi
+    hi_turns m = (turns_is _).1 (sym (Real.cos-sub-Int-mul-two-pi (# 2 * π * ℤ↑ m + θ) m) ∙ ap Real.cos {x = # 2 * π * ℤ↑ m + θ - ℤ↑ m * (# 2 * π)} {y = θ} (by_real tt (reify reals) tt))
+
+    inside : (m : ℤ) (σ : ℝ) → lo m < σ → σ < hi m → Real.cos θ < Real.cos σ
+    unfolding lo hi
+    inside = cos_in θ (le_of_lt θ1)
+
+    outside : (m : ℤ) (σ : ℝ) → hi m < σ → σ < lo m + # 2 * π → Real.cos σ < Real.cos θ
+    unfolding lo hi
+    outside m σ a b = cos_out θ (le_of_lt θ0) m σ a (by_real b (reify reals) tt)
+
+    -- Every place lies between two of them.
+    around : (σ₀ : ℝ) → ∃ λ (m : ℤ). lo m ≤ σ₀ × σ₀ < lo m + # 2 * π
+    unfolding lo
+    around σ₀ =
+        let P : 𝟘 < # 2 * π = by_real Real.pi-pos (reify reals) tt in
+        let x = (σ₀ + θ) / (# 2 * π) in
+        let e : # 2 * π * x ≡ σ₀ + θ = let n : π ≢ 𝟘 = ne_of_gt Real.pi-pos in field_simp (in_field ℝ ⨾ n) (reify terms) found tt in
+        let a : 𝟘 ≤ x - ℤ↑ ⌊ x ⌋ = by_real (Int.floor-le x) (reify reals) tt in
+        let b : 𝟘 < ℤ↑ ⌊ x ⌋ + 𝟙 - x = by_real (Int.lt-floor-add-one x) (reify reals) tt in
+        ∣ (⌊ x ⌋, (by_real （ e ， a ✕ P ） (reify reals) tt, by_real （ e ， b ✕ P ） (reify reals) tt)) ∣₁
+
+    -- Four neighboring turning points around σ₀, and the pieces of s K between them
+    Arranged : (s σ₀ : ℝ) → Type 0
+    Arranged s σ₀ =
+        ∃ λ (t₀ : ℝ). ∃ λ (t₁ : ℝ). ∃ λ (t₂ : ℝ). ∃ λ (t₃ : ℝ). (t₀ < t₁ × t₁ < t₂ × t₂ < t₃) × (Turns t₀ × Turns t₁ × Turns t₂ × Turns t₃)
+            × ((σ : ℝ) → t₀ < σ → σ < t₃ → Turns σ → σ ≡ t₁ ∨₁ σ ≡ t₂) × Pieces (λ σ. s * K σ) t₀ σ₀ t₁ t₂ t₃
+
+    not_inside : (m : ℤ) (σ : ℝ) → Turns σ → lo m < σ → σ < hi m → ⊥
+    not_inside m σ t a b = by_real （ inside m σ a b ， (turns_is σ).0 t ） (reify reals) tt
+
+    not_outside : (m : ℤ) (σ : ℝ) → Turns σ → hi m < σ → σ < lo m + # 2 * π → ⊥
+    not_outside m σ t a b = by_real （ outside m σ a b ， (turns_is σ).0 t ） (reify reals) tt
+
+    one_of : (σ x y : ℝ) → (σ < x → ⊥) → (x < σ → σ < y → ⊥) → (y < σ → ⊥) → σ ≡ x ∨₁ σ ≡ y
+    one_of σ x y a b c =
+        by_em (σ ≡ x) or_inl λ n. by_em (σ ≡ y) or_inr λ m.
+          absurd (or_elim (lt-or-gt_of_ne n) a λ u. or_elim (lt-or-gt_of_ne m) (b u) c)
+
+    -- Let s K fall around the multiples of 2 π and rise in between.
+    arrange : (s : ℝ) → ((m : ℤ) → Down (λ σ. s * K σ) (lo m) (hi m)) → ((m : ℤ) → Up (λ σ. s * K σ) (hi m) (lo m + # 2 * π)) → (σ₀ : ℝ)
+        → Arranged s σ₀ ∨₁ Arranged (- s) σ₀
+    unfolding Arranged
+    arrange s falls rises σ₀ =
+        obtain (around σ₀) λ m h.
+          let n = m + # 1 in
+          let l = lo_next m in let u = hi_next m in
+          let om = order m in let on = order n in
+          or_elim (lt-or-ge (hi m) σ₀)
+            (λ c.
+              let r = n + # 1 in
+              let l' = lo_next n in
+              or_inl ∣ (hi m, ∣ (lo n, ∣ (hi n, ∣ (lo r, (
+                (by_real （ om.1 ， l ） (reify reals) tt, on.0, by_real （ on.1 ， l' ） (reify reals) tt),
+                (hi_turns m, lo_turns n, hi_turns n, lo_turns r),
+                (λ σ a b t. one_of σ (lo n) (hi n) (λ x. not_outside m σ t a (by_real （ x ， l ） (reify reals) tt)) (not_inside n σ t) λ y. not_outside n σ t y (by_real （ b ， l' ） (reify reals) tt)),
+                record
+                  { before = le_of_lt c
+                  ; after = by_real （ h.1 ， l ） (reify reals) tt
+                  ; second_ahead = le_of_lt on.0
+                  ; third_ahead = by_real （ on.1 ， l' ） (reify reals) tt
+                  ; rises = λ x y a w b. rises m x y a w (by_real （ b ， l ） (reify reals) tt)
+                  ; falls = falls n
+                  ; rises_again = λ x y a w b. rises n x y a w (by_real （ b ， l' ） (reify reals) tt)
+                  })) ∣₁) ∣₁) ∣₁) ∣₁)
+            λ c.
+              or_inr ∣ (lo m, ∣ (hi m, ∣ (lo n, ∣ (hi n, (
+                (om.0, by_real （ om.1 ， l ） (reify reals) tt, on.0),
+                (lo_turns m, hi_turns m, lo_turns n, hi_turns n),
+                (λ σ a b t. one_of σ (hi m) (lo n) (not_inside m σ t a) (λ x y. not_outside m σ t x (by_real （ y ， l ） (reify reals) tt)) λ y. not_inside n σ t y b),
+                record
+                  { before = h.0
+                  ; after = c
+                  ; second_ahead = by_real （ om.1 ， l ） (reify reals) tt
+                  ; third_ahead = le_of_lt on.0
+                  ; rises = λ x y a w b. by_real (falls m x y a w b) (reify reals) tt
+                  ; falls = λ x y a w b. by_real (rises m x y a w (by_real （ b ， l ） (reify reals) tt)) (reify reals) tt
+                  ; rises_again = λ x y a w b. by_real (falls n x y a w b) (reify reals) tt
+                  })) ∣₁) ∣₁) ∣₁) ∣₁
+
+    arranged : (σ₀ : ℝ) → Arranged 𝟙 σ₀ ∨₁ Arranged (- 𝟙) σ₀
+    arranged σ₀ =
+        or_elim (lt-or-gt_of_ne q0)
+          (λ neg.
+            let g : 𝟘 < - q = by_real neg (reify reals) tt in
+            let k = arrange (- 𝟙)
+                  (λ m x y a w b. by_real (K_up (lo m) (hi m) (λ σ u v. by_real （ cos_θ ， g ✕ (let d : 𝟘 < Real.cos σ - Real.cos θ = by_real (inside m σ u v) (reify reals) tt in d) ） (reify reals) tt) x y a w b) (reify reals) tt)
+                  (λ m x y a w b. by_real (K_down (hi m) (lo m + # 2 * π) (λ σ u v. by_real （ cos_θ ， g ✕ (let d : 𝟘 < Real.cos θ - Real.cos σ = by_real (outside m σ u v) (reify reals) tt in d) ） (reify reals) tt) x y a w b) (reify reals) tt)
+                  σ₀ in
+            or_elim k or_inr λ h. or_inl (subst (λ (s : ℝ). Arranged s σ₀) {x = - - 𝟙} {y = 𝟙} (by_real tt (reify reals) tt) h))
+          λ g.
+            let g' : 𝟘 < q = by_real g (reify reals) tt in
+            arrange 𝟙
+              (λ m x y a w b. by_real (K_down (lo m) (hi m) (λ σ u v. by_real （ cos_θ ， g' ✕ (let d : 𝟘 < Real.cos σ - Real.cos θ = by_real (inside m σ u v) (reify reals) tt in d) ） (reify reals) tt) x y a w b) (reify reals) tt)
+              (λ m x y a w b. by_real (K_up (hi m) (lo m + # 2 * π) (λ σ u v. by_real （ cos_θ ， g' ✕ (let d : 𝟘 < Real.cos θ - Real.cos σ = by_real (outside m σ u v) (reify reals) tt in d) ） (reify reals) tt) x y a w b) (reify reals) tt)
+              σ₀
+
+    inside' : (m : ℤ) (σ : ℝ) → lo m ≤ σ → σ ≤ hi m → Real.cos θ ≤ Real.cos σ
+    inside' m σ a b =
+        by_em (σ ≡ lo m) (λ e. by_real （ ap Real.cos e ， (turns_is (lo m)).0 (lo_turns m) ） (reify reals) tt) λ n.
+          by_em (σ ≡ hi m) (λ e. by_real （ ap Real.cos e ， (turns_is (hi m)).0 (hi_turns m) ） (reify reals) tt) λ n'.
+            le_of_lt (inside m σ (by_real （ a ， n ） (reify reals) tt) (by_real （ b ， n' ） (reify reals) tt))
+
+    outside' : (m : ℤ) (σ : ℝ) → hi m ≤ σ → σ ≤ lo m + # 2 * π → Real.cos σ ≤ Real.cos θ
+    outside' m σ a b =
+        let next = lo_next m in
+        by_em (σ ≡ hi m) (λ e. by_real （ ap Real.cos e ， (turns_is (hi m)).0 (hi_turns m) ） (reify reals) tt) λ n.
+          by_em (σ ≡ lo m + # 2 * π) (λ e. by_real （ ap Real.cos (e ∙ sym next) ， (turns_is (lo (m + # 1))).0 (lo_turns (m + # 1)) ） (reify reals) tt) λ n'.
+            le_of_lt (outside m σ (by_real （ a ， n ） (reify reals) tt) (by_real （ b ， n' ） (reify reals) tt))
+
+    -- Every position lies in a valley of K, which falls from l to A and rises from A to r.
+    Valley : ℝ → Type 0
+    Valley σ₀ =
+        ∃ λ (l : ℝ). ∃ λ (A : ℝ). ∃ λ (r : ℝ). (l < A × A < r) × (l ≤ σ₀ × σ₀ ≤ r) × (Down K l A × Up K A r)
+            × ((σ : ℝ) → l ≤ σ → σ ≤ A → Real.sin α₀ ≤ q * Real.cos σ) × ((σ : ℝ) → A ≤ σ → σ ≤ r → q * Real.cos σ ≤ Real.sin α₀)
+
+    valley_at : (σ₀ : ℝ) → Valley σ₀
+    unfolding Valley
+    valley_at σ₀ =
+        or_elim (lt-or-gt_of_ne q0)
+          (λ neg.
+            let g : 𝟘 < - q = by_real neg (reify reals) tt in
+            obtain (around (σ₀ - # 2 * θ)) λ m h.
+              let n = m + # 1 in let l = lo_next m in let u = hi_next m in let om = order m in let on = order n in
+              let e : hi m ≡ lo m + # 2 * θ = unfold lo hi in by_real tt (reify reals) tt in
+              ∣ (hi m, ∣ (lo n, ∣ (hi n, (
+                (by_real （ om.1 ， l ） (reify reals) tt, on.0),
+                (by_real （ h.0 ， e ） (reify reals) tt, by_real （ h.1 ， e ， u ） (reify reals) tt),
+                ((λ x y a w b. K_down (hi m) (lo m + # 2 * π) (λ σ u v. by_real （ cos_θ ， g ✕ (let d : 𝟘 < Real.cos θ - Real.cos σ = by_real (outside m σ u v) (reify reals) tt in d) ） (reify reals) tt) x y a w (by_real （ b ， l ） (reify reals) tt)),
+                  K_up (lo n) (hi n) (λ σ u v. by_real （ cos_θ ， g ✕ (let d : 𝟘 < Real.cos σ - Real.cos θ = by_real (inside n σ u v) (reify reals) tt in d) ） (reify reals) tt)),
+                (λ σ u v. by_real （ cos_θ ， g ✕ (let d : 𝟘 ≤ Real.cos θ - Real.cos σ = by_real (outside' m σ u (by_real （ v ， l ） (reify reals) tt)) (reify reals) tt in d) ） (reify reals) tt),
+                (λ σ u v. by_real （ cos_θ ， g ✕ (let d : 𝟘 ≤ Real.cos σ - Real.cos θ = by_real (inside' n σ u v) (reify reals) tt in d) ） (reify reals) tt))) ∣₁) ∣₁) ∣₁)
+          λ g.
+            let g' : 𝟘 < q = by_real g (reify reals) tt in
+            obtain (around σ₀) λ m h.
+              let om = order m in
+              ∣ (lo m, ∣ (hi m, ∣ (lo m + # 2 * π, (
+                om, (h.0, le_of_lt h.1),
+                (K_down (lo m) (hi m) (λ σ u v. by_real （ cos_θ ， g' ✕ (let d : 𝟘 < Real.cos σ - Real.cos θ = by_real (inside m σ u v) (reify reals) tt in d) ） (reify reals) tt),
+                  K_up (hi m) (lo m + # 2 * π) (λ σ u v. by_real （ cos_θ ， g' ✕ (let d : 𝟘 < Real.cos θ - Real.cos σ = by_real (outside m σ u v) (reify reals) tt in d) ） (reify reals) tt)),
+                (λ σ u v. by_real （ cos_θ ， g' ✕ (let d : 𝟘 ≤ Real.cos σ - Real.cos θ = by_real (inside' m σ u v) (reify reals) tt in d) ） (reify reals) tt),
+                (λ σ u v. by_real （ cos_θ ， g' ✕ (let d : 𝟘 ≤ Real.cos θ - Real.cos σ = by_real (outside' m σ u v) (reify reals) tt in d) ） (reify reals) tt))) ∣₁) ∣₁) ∣₁
+
+  -- If no place has the same direction on both curves, or if they only touch in the direction of the other one, K rises on the whole line.
+  whole_sign : (Real.cos α₀ * Real.sin αr) ^ₙ 2 ≤ (Real.sin α₀ * Real.cos αr) ^ₙ 2 → (σ : ℝ) → T * Real.cos α₀ * Real.cos σ ≤ Real.sin α₀
+  whole_sign steep σ = suppose_not λ n.
+      let e : T * Real.cos α₀ * Real.cos αr ≡ Real.cos α₀ * Real.sin αr = unfold T in field_simp (in_field ℝ ⨾ cr) (reify terms) found tt in
+      let c2 : 𝟘 < Real.cos αr ^ₙ 2 = by_real cr (reify reals) tt in
+      let small : (T * Real.cos α₀) ^ₙ 2 ≤ Real.sin α₀ ^ₙ 2 = suppose_not λ n.
+            let d : 𝟘 < (T * Real.cos α₀) ^ₙ 2 - Real.sin α₀ ^ₙ 2 = by_real n (reify reals) tt in
+            by_real （ steep ， ap (λ (x : ℝ). x ^ₙ 2) e ， d ✕ c2 ） (reify reals) tt in
+      let d : 𝟘 < T * Real.cos α₀ * Real.cos σ - Real.sin α₀ = by_real n (reify reals) tt in
+      let u : 𝟘 ≤ 𝟙 - Real.cos σ ^ₙ 2 = by_real （ Real.sin-sq-add-cos-sq σ ， square (Real.sin σ) ） (reify reals) tt in
+      by_real （ small ， d ✕ d ， mul-pos d s0 ， square (T * Real.cos α₀) ✕ u ） (reify reals) tt
+
+  whole_up : (Real.cos α₀ * Real.sin αr) ^ₙ 2 ≤ (Real.sin α₀ * Real.cos αr) ^ₙ 2 → (x y : ℝ) → x < y → K x < K y
+  unfolding rate
+  whole_up steep x y l =
+      let sign : (σ : ℝ) → 𝟘 ≤ Real.sin α₀ - T * Real.cos α₀ * Real.cos σ = λ σ. by_real (whole_sign steep σ) (reify reals) tt in
+      let h = he f0 f1 s0 c0 in
+      let g = strictly_up (crossing (squared f) α₀ T) (rate h s0 c0 T) x y (rate_cont h s0 c0 T) (d_G h s0 c0 T) l (λ σ _ _. mul_nonneg (le_of_lt (factor_pos h s0 c0 σ)) (sign σ))
+            (obtain (isolated (Real.sin α₀) (T * Real.cos α₀) x y (ne_of_gt s0) l) λ c k.
+              ∣ (c, (k.0, k.1, λ z. k.2 (ap (λ (y : ℝ). y ^ₙ 2) ((rate_zero h s0 c0 T c).0 z)))) ∣₁) in
+      suppose_not λ n. let d : 𝟘 ≤ K x - K y = by_real n (reify reals) tt in by_real （ g ， sheet_is x ， sheet_is y ， d ✕ Real.pi-pos ） (reify reals) tt
+
+-- The turning points of K. If |sin α₀ cos αr| < |cos α₀ sin αr|, there are four neighboring ones around every position σ₀, with
+-- t₀ ≤ σ₀ ≤ t₁. Either K or -K, which is s K, rises between the first two, falls, and rises again. An integer value of -K is one of K.
+pub turning_points : {f α₀ αr : ℝ} (lon₀ iso₀ : ℝ) → 𝟘 ≤ f → f < 𝟙 → 𝟘 < Real.sin α₀ → 𝟘 < Real.cos α₀ → Real.cos αr ≢ 𝟘
+    → (Real.sin α₀ * Real.cos αr) ^ₙ 2 < (Real.cos α₀ * Real.sin αr) ^ₙ 2 → (σ₀ : ℝ)
+    → ∃ λ (s : ℝ). (s ≡ 𝟙 ∨₁ s ≡ - 𝟙) × ∃ λ (t₀ : ℝ). ∃ λ (t₁ : ℝ). ∃ λ (t₂ : ℝ). ∃ λ (t₃ : ℝ). (t₀ < t₁ × t₁ < t₂ × t₂ < t₃)
+        × (Real.sin α₀ * Real.cos αr ≡ Real.cos α₀ * Real.sin αr * Real.cos t₀ × Real.sin α₀ * Real.cos αr ≡ Real.cos α₀ * Real.sin αr * Real.cos t₁
+          × Real.sin α₀ * Real.cos αr ≡ Real.cos α₀ * Real.sin αr * Real.cos t₂ × Real.sin α₀ * Real.cos αr ≡ Real.cos α₀ * Real.sin αr * Real.cos t₃)
+        × ((σ : ℝ) → t₀ < σ → σ < t₃ → Real.sin α₀ * Real.cos αr ≡ Real.cos α₀ * Real.sin αr * Real.cos σ → σ ≡ t₁ ∨₁ σ ≡ t₂)
+        × Pieces (λ σ. s * sheet (squared f) α₀ αr lon₀ iso₀ σ) t₀ σ₀ t₁ t₂ t₃
+unfolding Arranged Turns K
+turning_points lon₀ iso₀ f0 f1 s0 c0 cr oblique σ₀ =
+    or_elim (arranged f0 f1 s0 c0 cr lon₀ iso₀ oblique σ₀)
+      (λ h. ∣ (𝟙, (or_inl refl, h)) ∣₁)
+      λ h. ∣ (- 𝟙, (or_inr refl, h)) ∣₁
+
+-- Otherwise K never turns, and it rises on the whole line.
+pub never_turns : {f α₀ αr : ℝ} (lon₀ iso₀ : ℝ) → 𝟘 ≤ f → f < 𝟙 → 𝟘 < Real.sin α₀ → 𝟘 < Real.cos α₀ → Real.cos αr ≢ 𝟘
+    → (Real.cos α₀ * Real.sin αr) ^ₙ 2 ≤ (Real.sin α₀ * Real.cos αr) ^ₙ 2
+    → (x y : ℝ) → x < y → sheet (squared f) α₀ αr lon₀ iso₀ x < sheet (squared f) α₀ αr lon₀ iso₀ y
+unfolding K
+never_turns lon₀ iso₀ f0 f1 s0 c0 cr = whole_up f0 f1 s0 c0 cr lon₀ iso₀
+
+pub never_turns_sign : {α₀ αr : ℝ} → 𝟘 < Real.sin α₀ → 𝟘 < Real.cos α₀ → Real.cos αr ≢ 𝟘 → (Real.cos α₀ * Real.sin αr) ^ₙ 2 ≤ (Real.sin α₀ * Real.cos αr) ^ₙ 2
+    → (σ : ℝ) → Real.sin αr / Real.cos αr * Real.cos α₀ * Real.cos σ ≤ Real.sin α₀
+unfolding T
+never_turns_sign s0 c0 cr = whole_sign {f = 𝟘} (by_real tt (reify reals) tt) (by_real tt (reify reals) tt) s0 c0 cr 𝟘 𝟘
+
+-- If K turns, every position lies in a valley of K. The last two parts say which of the two curves goes east faster there.
+pub valley : {f α₀ αr : ℝ} (lon₀ iso₀ : ℝ) → 𝟘 ≤ f → f < 𝟙 → 𝟘 < Real.sin α₀ → 𝟘 < Real.cos α₀ → Real.cos αr ≢ 𝟘
+    → (Real.sin α₀ * Real.cos αr) ^ₙ 2 < (Real.cos α₀ * Real.sin αr) ^ₙ 2 → (σ₀ : ℝ)
+    → ∃ λ (l : ℝ). ∃ λ (A : ℝ). ∃ λ (r : ℝ). (l < A × A < r) × (l ≤ σ₀ × σ₀ ≤ r)
+        × (Down (sheet (squared f) α₀ αr lon₀ iso₀) l A × Up (sheet (squared f) α₀ αr lon₀ iso₀) A r)
+        × ((σ : ℝ) → l ≤ σ → σ ≤ A → Real.sin α₀ ≤ Real.sin αr / Real.cos αr * Real.cos α₀ * Real.cos σ)
+        × ((σ : ℝ) → A ≤ σ → σ ≤ r → Real.sin αr / Real.cos αr * Real.cos α₀ * Real.cos σ ≤ Real.sin α₀)
+unfolding Valley K q T
+valley lon₀ iso₀ f0 f1 s0 c0 cr oblique = valley_at f0 f1 s0 c0 cr lon₀ iso₀ oblique
+
+-- Theorem 5 (b). Let K be strictly monotone from p to r, and let it have no crossing between σ₀ and p. If it has one between p and r, the next crossing
+-- after σ₀ belongs to the first integer that K reaches from p on.
+pub next_on_piece : (k : ℝ → ℝ) (σ₀ p r : ℝ) → Continuous k → σ₀ ≤ p → ((σ : ℝ) (m : ℤ) → σ₀ ≤ σ → σ < p → k σ ≢ ℤ↑ m) → (∃ λ (σ : ℝ). ∃ λ (m : ℤ). (p ≤ σ × σ ≤ r) × k σ ≡ ℤ↑ m)
+    → (Up k p r → ∃ λ (s : ℝ). (p ≤ s × s ≤ r) × k s ≡ ℤ↑ ⌈ k p ⌉ × Next k σ₀ s) × (Down k p r → ∃ λ (s : ℝ). (p ≤ s × s ≤ r) × k s ≡ ℤ↑ ⌊ k p ⌋ × Next k σ₀ s)
+next_on_piece k σ₀ p r cont before none some =
+    ((λ u. obtain some λ σ z. obtain z λ m h.
+        let low = weak_up k p r u p σ le_rfl h.0.0 h.0.1 in
+        let l : ℤ↑ {R = ℝ} ⌈ k p ⌉ ≤ ℤ↑ m = Int.cast-le.1 (Int.ceil-le.1 (by_real （ low ， h.1 ） (reify reals) tt)) in
+        obtain (rises_through k p σ (ℤ↑ ⌈ k p ⌉) cont h.0.0 (Int.le-ceil (k p)) (by_real （ l ， h.1 ） (reify reals) tt)) λ s q.
+          ∣ (s, ((q.0, by_real （ q.1 ， h.0.1 ） (reify reals) tt), q.2, record {ahead = by_real （ before ， q.0 ） (reify reals) tt; crosses = ∣ (⌈ k p ⌉, q.2) ∣₁; first = λ σ' m' a e.
+            suppose_not λ n.
+              let b : σ' < s = by_real n (reify reals) tt in
+              or_elim (lt-or-ge σ' p) (λ c. none σ' m' a c e) λ c.
+                let i : ℤ↑ {R = ℝ} ⌈ k p ⌉ ≤ ℤ↑ m' = Int.cast-le.1 (Int.ceil-le.1 (by_real （ weak_up k p r u p σ' le_rfl c (by_real （ b ， q.1 ， h.0.1 ） (reify reals) tt) ， e ） (reify reals) tt)) in
+                by_real （ i ， e ， q.2 ， u σ' s c b (by_real （ q.1 ， h.0.1 ） (reify reals) tt) ） (reify reals) tt})) ∣₁),
+     λ d. obtain some λ σ z. obtain z λ m h.
+        let low = weak_down k p r d p σ le_rfl h.0.0 h.0.1 in
+        let l : ℤ↑ {R = ℝ} m ≤ ℤ↑ ⌊ k p ⌋ = Int.cast-le.1 (Int.le-floor.1 (by_real （ low ， h.1 ） (reify reals) tt)) in
+        obtain (falls_through k p σ (ℤ↑ ⌊ k p ⌋) cont h.0.0 (by_real （ l ， h.1 ） (reify reals) tt) (Int.floor-le (k p))) λ s q.
+          ∣ (s, ((q.0, by_real （ q.1 ， h.0.1 ） (reify reals) tt), q.2, record {ahead = by_real （ before ， q.0 ） (reify reals) tt; crosses = ∣ (⌊ k p ⌋, q.2) ∣₁; first = λ σ' m' a e.
+            suppose_not λ n.
+              let b : σ' < s = by_real n (reify reals) tt in
+              or_elim (lt-or-ge σ' p) (λ c. none σ' m' a c e) λ c.
+                let i : ℤ↑ {R = ℝ} m' ≤ ℤ↑ ⌊ k p ⌋ = Int.cast-le.1 (Int.le-floor.1 (by_real （ weak_down k p r d p σ' le_rfl c (by_real （ b ， q.1 ， h.0.1 ） (reify reals) tt) ， e ） (reify reals) tt)) in
+                by_real （ i ， e ， q.2 ， d σ' s c b (by_real （ q.1 ， h.0.1 ） (reify reals) tt) ） (reify reals) tt})) ∣₁)

@@ -13,6 +13,13 @@ use crate::simd::single::{SimdF32, SimdMixed, WIDEST_SINGLE};
 const LONGITUDE_MARGIN: f64 = 1e-5;
 /// Largest differences (deg) of the longitudes whose rounding errors are small enough.
 pub(super) const TURNS: f64 = 1e6;
+/// Latitudes (deg) and differences of longitudes (deg) beyond which pairs go to the full solver. Next to
+/// the poles and for half revolutions the intervals of the longitudes exclude nothing.
+const HIGHEST: f64 = 89.9;
+const LONGEST: f64 = 179.0;
+/// Largest difference (deg) between the latitudes of the ends for which single precision keeps the
+/// differences between their isometric latitudes.
+const WIDEST: f64 = 150.0;
 
 vectors! {
     /// Coordinates (rad) of two segments with the longitudes from the start of the first one, and
@@ -42,12 +49,12 @@ pub(super) struct Coordinates<S> {
     /// `lat, lon` of the ends of the first segment and of the second one.
     pub(super) ends: [[S; 8]; 2],
     /// The three differences of the longitudes in [`Segments`].
-    pub(super) lon: [[S; 3]; 2],
+    lon: [[S; 3]; 2],
     /// Distance between both intervals of longitudes minus a margin. It is not positive for segments
     /// that may meet, and `NaN` for coordinates that are no numbers.
     pub(super) beyond: [S; 2],
     /// Size of the differences before whole revolutions were taken off.
-    pub(super) size: [S; 2],
+    size: [S; 2],
 }
 
 impl<S: SimdMixed> Coordinates<S> {
@@ -105,6 +112,25 @@ impl<S: SimdMixed> Coordinates<S> {
         all
     }
 
+    /// The lowest and the highest latitude (deg) of the ends of both segments, in one half of the lanes.
+    #[inline(always)]
+    pub(super) fn latitudes(&self, half: usize) -> [[S; 2]; 2] {
+        let [a, _, b, _, c, _, d, _] = self.ends[half];
+        [[a.min(b), a.max(b)], [c.min(d), c.max(d)]]
+    }
+
+    /// Positive for the pairs that go to the full solver at once, from the result of
+    /// [`Self::latitudes`]: with ends next to a pole, half revolutions, or many turns.
+    #[inline(always)]
+    pub(super) fn unusual(&self, half: usize, [first, second]: [[S; 2]; 2]) -> S {
+        let polar = first[1].max(second[1]).max(-first[0].min(second[0]));
+        let [across_1, _, across_2] = self.lon[half];
+        let far = across_1.abs().max(across_2.abs());
+        (polar - S::splat(HIGHEST))
+            .max(far - S::splat(LONGEST))
+            .max(self.size[half] - S::splat(TURNS))
+    }
+
     /// The same in single precision and in radians.
     #[inline(always)]
     pub(super) fn segments(&self) -> Segments<S::Single> {
@@ -125,6 +151,23 @@ impl<S: SimdMixed> Coordinates<S> {
             climb_12: S::narrow([(x[2] - x[4]) * radian, (y[2] - y[4]) * radian]),
         }
     }
+}
+
+/// What rounding errors weigh in a difference of isometric latitudes, in addition to those of the
+/// latitudes. `tanh` is the size of the hyperbolic tangent of its half, which is almost 1 between the
+/// surroundings of both poles.
+#[inline(always)]
+pub(super) fn strain<F: SimdF32>(tanh: F) -> F {
+    F::splat(0.2) * tanh / (F::splat(1.0) - tanh).max(F::splat(1e-9))
+}
+
+/// Positive for the pairs that go to the full solver because their latitudes, the result of
+/// [`Coordinates::latitudes`], are too far apart for isometric latitudes in single precision. Segments
+/// with a positive distance `beyond` are apart, and need nothing else.
+#[inline(always)]
+pub(super) fn from_pole_to_pole<S: SimdMixed>([first, second]: [[S; 2]; 2], beyond: S) -> S {
+    let wide = first[1].max(second[1]) - first[0].min(second[0]);
+    (wide - S::splat(WIDEST)).min(-beyond)
 }
 
 /// Places in a list that wait.

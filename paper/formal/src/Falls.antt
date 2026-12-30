@@ -1,0 +1,174 @@
+-- How the lengths change against the sheet coordinate K along the geodesic (Eqs. (24) and (25) of one_evaluation.tex).
+from crossings.Curves use cos_sq_pos, speed_pos
+unfoldable from crossings.Curves use cos_sq, speed
+from crossings.Halfrevolution use he, hn, squared
+from crossings.Hidden use up_weak
+from crossings.Lengths use has_deriv_arc, has_deriv_lox, has_deriv_sheet
+unfoldable from crossings.Lengths use arc_length, lox_length, sheet
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Defs use mul_left_cancel₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_nonneg, abs_of_nonneg, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use mul-pos, mul_nonneg
+from mathlib.Algebra.Order.Ring.Abs use abs-mul, abs-mul-abs_self
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, suppose_not, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, field_simp, found, in_field, square, terms, ◌✕◌, ◌⨾◌
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add, neg, sub, sub-const
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, id
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, div-const, mul, mul-const
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin, sin-sq-add-cos-sq
+  pub from mathlib.Analysis.Real.Sqrt.Real use sq-sqrt, sqrt-pos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use pi-pos
+
+-- body
+-- The product of tan αr and cos α₀ cos σ
+unfoldable pub pull : (α₀ αr σ : ℝ) → ℝ
+pull α₀ αr σ = Real.sin αr / Real.cos αr * Real.cos α₀ * Real.cos σ
+
+-- cos α_g / cos αr, the ratio of the speeds along the meridian
+unfoldable pub ratio : (α₀ αr σ : ℝ) → ℝ
+ratio α₀ αr σ = Real.cos α₀ * Real.cos σ / (√ (cos_sq α₀ σ) * Real.cos αr)
+
+triangle : (p q : ℝ) → ∣ p + - q ∣ ≤ ∣ p ∣ + ∣ q ∣
+triangle p q = by_real tt (reify reals) tt
+
+from_parts : (u v p q K m c w : ℝ) → u ≡ v → v ≤ p + q → p ≡ K * m → q ≡ w → 𝟘 ≤ K → m ≤ c → u ≤ K * c + w
+from_parts u v p q K m c w e₁ t e₂ e₃ K0 h = let g : 𝟘 ≤ c - m = by_real h (reify reals) tt in by_real （ e₁ ， t ， e₂ ， e₃ ， g ✕ K0 ） (reify reals) tt
+
+pub width_is : (α₀ σ : ℝ) → cos_sq α₀ σ ≡ Real.sin α₀ ^ₙ 2 + (Real.cos α₀ * Real.cos σ) ^ₙ 2
+unfolding cos_sq
+width_is α₀ σ = by_real （ Real.sin-sq-add-cos-sq α₀ ， ap (λ (x : ℝ). Real.cos α₀ ^ₙ 2 * x) (Real.sin-sq-add-cos-sq σ) ） (reify reals) tt
+
+mod _ {f α₀ αr : ℝ} (f0 : 𝟘 ≤ f) (f1 : f < 𝟙) (s0 : 𝟘 < Real.sin α₀) (c0 : 𝟘 < Real.cos α₀) (cr : Real.cos αr ≢ 𝟘) where
+  D0 : (σ : ℝ) → 𝟘 < cos_sq α₀ σ
+  D0 σ = cos_sq_pos (he f0 f1 s0 c0) (hn f0 f1 s0 c0) σ
+
+  pub width : (σ : ℝ) → √ (cos_sq α₀ σ) * √ (cos_sq α₀ σ) ≡ cos_sq α₀ σ
+  width σ = by_real (Real.sq-sqrt (le_of_lt (D0 σ))) (reify reals) tt
+
+  pub width_pos : (σ : ℝ) → 𝟘 < √ (cos_sq α₀ σ)
+  width_pos σ = Real.sqrt-pos.1 (D0 σ)
+
+  -- sin α₀ ≤ cos β
+  pub width_low : (σ : ℝ) → Real.sin α₀ ≤ √ (cos_sq α₀ σ)
+  width_low σ = suppose_not λ n.
+      let g : 𝟘 < Real.sin α₀ - √ (cos_sq α₀ σ) = by_real n (reify reals) tt in
+      by_real （ width σ ， width_is α₀ σ ， mul-pos g (width_pos σ) ， mul-pos g s0 ， square (Real.cos α₀ * Real.cos σ) ） (reify reals) tt
+
+  pull_is : (σ : ℝ) → Real.cos αr * pull α₀ αr σ ≡ Real.sin αr * (Real.cos α₀ * Real.cos σ)
+  unfolding pull
+  pull_is σ = field_simp (in_field ℝ ⨾ cr) (reify terms) found tt
+
+  ratio_is : (σ : ℝ) → ratio α₀ αr σ * (√ (cos_sq α₀ σ) * Real.cos αr) ≡ Real.cos α₀ * Real.cos σ
+  unfolding ratio
+  ratio_is σ = let n = ne_of_gt (width_pos σ) in field_simp (in_field ℝ ⨾ n ⨾ cr) (reify terms) found tt
+
+  κ0 : 𝟘 < ∣ Real.cos αr ∣
+  κ0 = by_real （ cr ， abs_nonneg (Real.cos αr) ， abs-mul-abs_self (Real.cos αr) ） (reify reals) tt
+
+  -- |cos α_g/cos αr| ≤ 1 + |sin αr| |sin α₀ - tan αr cos α₀ cos σ|/cos β
+  pub fall : (σ : ℝ) → ∣ ratio α₀ αr σ ∣ * √ (cos_sq α₀ σ) ≤ √ (cos_sq α₀ σ) + ∣ Real.sin αr ∣ * ∣ Real.sin α₀ - pull α₀ αr σ ∣
+  fall σ =
+      let A = Real.sin α₀ in let u = Real.cos α₀ * Real.cos σ in let κ = Real.cos αr in let S = Real.sin αr in let c = √ (cos_sq α₀ σ) in
+      let R = ratio α₀ αr σ in let N = A - pull α₀ αr σ in
+      let n₂ = κ * u + S * A in
+      let c0 = width_pos σ in
+      let unit = Real.sin-sq-add-cos-sq αr in
+      let e₁ : κ * N ≡ κ * A - S * u = by_real (pull_is σ) (reify reals) tt in
+      let sq : κ * N * (κ * N) + n₂ * n₂ ≡ c * c =
+            by_real （ ap (λ (x : ℝ). x * x) e₁ ， width σ ， width_is α₀ σ ， ap (λ (x : ℝ). x * (A * A + u * u)) unit ） (reify reals) tt in
+      let n₂-le : ∣ n₂ ∣ ≤ c = suppose_not λ n.
+            let g : 𝟘 < ∣ n₂ ∣ - c = by_real n (reify reals) tt in
+            by_real （ sq ， abs-mul-abs_self n₂ ， square (κ * N) ， mul-pos g c0 ， g ✕ g ） (reify reals) tt in
+      let split : u ≡ κ * n₂ + - (S * (κ * N)) = by_real （ ap (λ (x : ℝ). S * x) e₁ ， ap (λ (x : ℝ). x * u) unit ） (reify reals) tt in
+      let K = ∣ κ ∣ in let s = ∣ S ∣ in let n = ∣ N ∣ in
+      let a : ∣ u ∣ ≤ K * c + s * (K * n) =
+            let t : ∣ κ * n₂ + - (S * (κ * N)) ∣ ≤ ∣ κ * n₂ ∣ + ∣ S * (κ * N) ∣ = let p = κ * n₂ in let q = S * (κ * N) in triangle p q in
+            let e₂ : ∣ κ * n₂ ∣ ≡ K * ∣ n₂ ∣ = abs-mul κ n₂ in
+            let e₃ : ∣ S * (κ * N) ∣ ≡ s * (K * n) = abs-mul S (κ * N) ∙ ap (λ (x : ℝ). s * x) (abs-mul κ N) in
+            let e₄ : ∣ u ∣ ≡ ∣ κ * n₂ + - (S * (κ * N)) ∣ = ap (λ (x : ℝ). ∣ x ∣) split in
+            let g : 𝟘 ≤ c - ∣ n₂ ∣ = by_real n₂-le (reify reals) tt in
+            from_parts (∣ u ∣) (∣ κ * n₂ + - (S * (κ * N)) ∣) (∣ κ * n₂ ∣) (∣ S * (κ * N) ∣) K (∣ n₂ ∣) c (s * (K * n)) e₄ t e₂ e₃ (abs_nonneg κ) n₂-le in
+      let b : ∣ R ∣ * (c * K) ≡ ∣ u ∣ = by_real （ ap (λ (x : ℝ). ∣ x ∣) (ratio_is σ) ， abs-mul R (c * κ) ， ap (λ (x : ℝ). ∣ R ∣ * x) (abs-mul c κ) ， ap (λ (x : ℝ). ∣ R ∣ * (x * K)) (abs_of_nonneg (le_of_lt c0)) ） (reify reals) tt in
+      suppose_not λ z.
+        let g : 𝟘 < ∣ R ∣ * c - (c + s * n) = by_real z (reify reals) tt in by_real （ mul-pos g κ0 ， a ， b ） (reify reals) tt
+
+  -- The loxodrome is not the faster curve where |tan αr cos α₀ cos σ| ≤ sin α₀.
+  pub ratio_small : (σ : ℝ) → ∣ pull α₀ αr σ ∣ ≤ Real.sin α₀ → ∣ ratio α₀ αr σ ∣ ≤ 𝟙
+  ratio_small σ h =
+      let A = Real.sin α₀ in let u = Real.cos α₀ * Real.cos σ in let κ = Real.cos αr in let S = Real.sin αr in let c = √ (cos_sq α₀ σ) in
+      let R = ratio α₀ αr σ in let P = pull α₀ αr σ in
+      let g : 𝟘 ≤ A - ∣ P ∣ = by_real h (reify reals) tt in
+      let P2 : P * P ≤ A * A = by_real （ g ✕ abs_nonneg P ， g ✕ s0 ， abs-mul-abs_self P ） (reify reals) tt in
+      let κ2 : 𝟘 < κ * κ = by_real cr (reify reals) tt in
+      let P2' : 𝟘 ≤ A * A - P * P = by_real P2 (reify reals) tt in
+      let a : u * u ≤ κ * κ * (c * c) =
+            by_real （ P2' ✕ κ2 ， ap (λ (x : ℝ). x * x) (pull_is σ) ， ap (λ (x : ℝ). κ * κ * x) (width σ) ， ap (λ (x : ℝ). κ * κ * x) (width_is α₀ σ) ， ap (λ (x : ℝ). x * (u * u)) (Real.sin-sq-add-cos-sq αr) ） (reify reals) tt in
+      suppose_not λ n.
+        let d : 𝟘 < ∣ R ∣ - 𝟙 = by_real n (reify reals) tt in
+        let d2 : 𝟘 < R * R - 𝟙 = by_real （ mul-pos d d ， d ， abs-mul-abs_self R ） (reify reals) tt in
+        let cκ : 𝟘 < κ * κ * (c * c) = mul-pos κ2 (mul-pos (width_pos σ) (width_pos σ)) in
+        by_real （ mul-pos d2 cκ ， ap (λ (x : ℝ). x * x) (ratio_is σ) ， a ） (reify reals) tt
+
+  -- |sin αr| |cos α_g/cos αr| cos β = |tan αr cos α₀ cos σ|
+  pub ratio_pull : (σ : ℝ) → ∣ Real.sin αr ∣ * ∣ ratio α₀ αr σ ∣ * √ (cos_sq α₀ σ) ≡ ∣ pull α₀ αr σ ∣
+  ratio_pull σ =
+      let κ = Real.cos αr in let S = Real.sin αr in let c = √ (cos_sq α₀ σ) in let R = ratio α₀ αr σ in let P = pull α₀ αr σ in
+      let e : κ * (S * R * c) ≡ κ * P = by_real （ ap (λ (x : ℝ). S * x) (ratio_is σ) ， pull_is σ ） (reify reals) tt in
+      by_real （ ap (λ (x : ℝ). ∣ x ∣) (mul_left_cancel₀ cr e) ， abs-mul (S * R) c ， ap (λ (x : ℝ). x * ∣ c ∣) (abs-mul S R) ， ap (λ (x : ℝ). ∣ S ∣ * ∣ R ∣ * x) (abs_of_nonneg (le_of_lt (width_pos σ))) ） (reify reals) tt
+
+  -- |cos α_g/cos αr| ≤ 1/|cos αr|
+  pub ratio_top : (σ : ℝ) → ∣ ratio α₀ αr σ ∣ * ∣ Real.cos αr ∣ ≤ 𝟙
+  ratio_top σ =
+      let u = Real.cos α₀ * Real.cos σ in let κ = Real.cos αr in let c = √ (cos_sq α₀ σ) in let R = ratio α₀ αr σ in let c0 = width_pos σ in
+      let e : ∣ R ∣ * ∣ κ ∣ * c ≡ ∣ u ∣ = by_real （ ap (λ (x : ℝ). ∣ x ∣) (ratio_is σ) ， abs-mul R (c * κ) ， ap (λ (x : ℝ). ∣ R ∣ * x) (abs-mul c κ) ， ap (λ (x : ℝ). ∣ R ∣ * (x * ∣ κ ∣)) (abs_of_nonneg (le_of_lt c0)) ） (reify reals) tt in
+      let l : ∣ u ∣ ≤ c = suppose_not λ n.
+            let g : 𝟘 < ∣ u ∣ - c = by_real n (reify reals) tt in
+            by_real （ width σ ， width_is α₀ σ ， abs-mul-abs_self u ， square (Real.sin α₀) ， mul-pos g c0 ， g ✕ g ） (reify reals) tt in
+      suppose_not λ n. let g : 𝟘 < ∣ R ∣ * ∣ κ ∣ - 𝟙 = by_real n (reify reals) tt in by_real （ mul-pos g c0 ， e ， l ） (reify reals) tt
+
+  -- The rates of 2 π K and of the length of the loxodrome
+  pub rate_K : (lon₀ iso₀ σ : ℝ)
+      → HasDerivAt (λ x. # 2 * π * sheet (squared f) α₀ αr lon₀ iso₀ x) (speed (squared f) α₀ σ * ((Real.sin α₀ - pull α₀ αr σ) / cos_sq α₀ σ)) σ
+  rate_K lon₀ iso₀ σ =
+      let nD = ne_of_gt (D0 σ) in let nπ : π ≢ 𝟘 = ne_of_gt Real.pi-pos in
+      let V = speed (squared f) α₀ σ in let D = cos_sq α₀ σ in let A = Real.sin α₀ in let κ = Real.cos αr in let S = Real.sin αr in let u = Real.cos σ in let C = Real.cos α₀ in
+      let e : # 2 * π * (V / D * (A * κ - C * S * u) / (# 2 * π * κ)) ≡ V * ((A - S / κ * C * u) / D) = field_simp (in_field ℝ ⨾ nπ ⨾ cr ⨾ nD) (reify terms) found tt in
+      HasDerivAt.congr_deriv (HasDerivAt.const-mul (# 2 * π) (has_deriv_sheet {a = 𝟙} (he f0 f1 s0 c0) (hn f0 f1 s0 c0) αr lon₀ iso₀ σ)) (unfold pull in e)
+
+  pub rate_lox : (a μ₀ σ : ℝ) → HasDerivAt (lox_length a (squared f) α₀ αr μ₀) (a * (speed (squared f) α₀ σ * ratio α₀ αr σ)) σ
+  rate_lox a μ₀ σ =
+      let n = ne_of_gt (width_pos σ) in let c = √ (cos_sq α₀ σ) in let V = speed (squared f) α₀ σ in let u = Real.cos α₀ * Real.cos σ in let κ = Real.cos αr in
+      let e : a * (V * (u / c)) / κ ≡ a * (V * (u / (c * κ))) = field_simp (in_field ℝ ⨾ n ⨾ cr) (reify terms) found tt in
+      HasDerivAt.congr_deriv (has_deriv_lox (he f0 f1 s0 c0) (hn f0 f1 s0 c0) αr μ₀ σ) (unfold ratio in e)
+
+  -- If w (|cos α_g/cos αr| - 1) is at most the rate of B, the loxodrome changes at most as much as the geodesic and a B together.
+  pub moves : (a σ₁ μ₀ : ℝ) → 𝟘 < a → (x y : ℝ) → x ≤ y → (B b : ℝ → ℝ) → ((σ : ℝ) → HasDerivAt B (b σ) σ)
+      → ((σ : ℝ) → x ≤ σ → σ ≤ y → speed (squared f) α₀ σ * (∣ ratio α₀ αr σ ∣ - 𝟙) ≤ b σ)
+      → ∣ lox_length a (squared f) α₀ αr μ₀ y - lox_length a (squared f) α₀ αr μ₀ x ∣
+        ≤ arc_length a (squared f) α₀ σ₁ y - arc_length a (squared f) α₀ σ₁ x + a * (B y - B x)
+  moves a σ₁ μ₀ a0 x y l B b dB low =
+      let V = speed (squared f) α₀ in let R = ratio α₀ αr in
+      let g = arc_length a (squared f) α₀ σ₁ in let m = lox_length a (squared f) α₀ αr μ₀ in
+      let dg : (σ : ℝ) → HasDerivAt g (a * V σ) σ = λ σ. has_deriv_arc (he f0 f1 s0 c0) (hn f0 f1 s0 c0) σ₁ σ in
+      let dm : (σ : ℝ) → HasDerivAt m (a * (V σ * R σ)) σ = rate_lox a μ₀ in
+      let part : (σ : ℝ) → x ≤ σ → σ ≤ y → 𝟘 ≤ a * (V σ - V σ * ∣ R σ ∣ + b σ) = λ σ p q. mul_nonneg (le_of_lt a0) (by_real (low σ p q) (reify reals) tt) in
+      let V0 : (σ : ℝ) → 𝟘 ≤ a * V σ = λ σ. mul_nonneg (le_of_lt a0) (le_of_lt (speed_pos (he f0 f1 s0 c0) (hn f0 f1 s0 c0) σ)) in
+      let up = up_weak (λ σ. g σ + a * B σ - m σ) (λ σ. a * V σ + a * b σ - a * (V σ * R σ)) x y l
+            (λ σ. HasDerivAt.sub (HasDerivAt.add (dg σ) (HasDerivAt.const-mul a (dB σ))) (dm σ))
+            (λ σ p q. let r : 𝟘 ≤ ∣ R σ ∣ - R σ = by_real tt (reify reals) tt in by_real （ part σ p q ， V0 σ ✕ r ） (reify reals) tt) in
+      let down = up_weak (λ σ. g σ + a * B σ + m σ) (λ σ. a * V σ + a * b σ + a * (V σ * R σ)) x y l
+            (λ σ. HasDerivAt.add (HasDerivAt.add (dg σ) (HasDerivAt.const-mul a (dB σ))) (dm σ))
+            (λ σ p q. let r : 𝟘 ≤ ∣ R σ ∣ + R σ = by_real tt (reify reals) tt in by_real （ part σ p q ， V0 σ ✕ r ） (reify reals) tt) in
+      by_real （ up ， down ） (reify reals) tt

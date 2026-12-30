@@ -53,7 +53,25 @@ for name in Nearby.reach Nearby.only_point Merged.merged Step.certified_step Sma
     Twoloxodromes.smallest_sum Twoloxodromes.smallest_on_parallel Twoloxodromes.six_terms \
     Firstvariation.first_variation Footongeodesic.slope \
     Footscale.scale_of_foot Footscale.scale_on_sphere Footscale.slope_of_longitudes Loxodromefoot.slope Loxodromefoot.bound Footrate.foot_rate \
-    Spherefoot.d_nearness Spherefoot.increases Spherefoot.nearest; do
+    Spherefoot.d_nearness Spherefoot.increases Spherefoot.nearest \
+    Twocandidates.two_candidates Twocandidates.closest_of_two Twocandidates.next_latitude \
+    Halfrevolution.half_revolution_turn Halfrevolution.half_revolution_ahead Halfrevolution.half_revolution_behind \
+    Exceptions.half_revolution_exceptions \
+    Halfrevolution.next_pieces Halfrevolution.next_revolution \
+    Oneevaluation.one_evaluation \
+    Guesserror.error_of_a_guess Guesserror.guess_proves_a_crossing Guesserror.sheet_from_a_vertex \
+    Hidden.hidden Decision.decision \
+    Flat.flat_equation Flat.flat_first_sheet Flat.flat_arriving_side Flat.flat_symmetry Flat.flat_halves Flat.flat_dip \
+    Flat.flat_dip_wide \
+    Nearcircle.image_of_a_geodesic Nearcircle.curvature_by_start Nearcircle.curvature_attained \
+    Nearcircle.near_a_great_circle Nearcircle.stays_above Nearcircle.segments_apart \
+    Bothkinds.one_common_point Bothkinds.no_common_point_beyond Bothkinds.no_common_point_same_sign \
+    Bothkinds.no_common_point_dry Bothkinds.rates_on_the_sphere Bothkinds.third_rate \
+    Flatdecision.flat_single Flatdecision.flat_near Flatdecision.flat_first Flatdecision.flat_decision \
+    Flatdecision.flat_vertex Accepted.accepted_step \
+    Nextchoice.next_choice_a Nextchoice.next_choice_b Nextchoice.next_choice_a_straight \
+    Nextchoice.next_choice_b_straight Nextchoice.turning_points Nextchoice.never_turns \
+    Nextchoice.next_on_piece; do
   show+=(--show "crossings.$name")
 done
 "$bin/antt-core" --kernel proved -j 2 --allow-native-ext nat --hashes \

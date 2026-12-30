@@ -1,0 +1,45 @@
+{
+ "exceptions": {
+  "geometries": 1794,
+  "distance of K": 0.9025714181174322,
+  "fall of J": 0.8990418937231415,
+  "arc between both": 0.6397048103290812
+ },
+ "guess": {
+  "rest of the polynomial": 0.8167188466029256,
+  "eta over the change of H": 0.631408923488448
+ },
+ "decision": {
+  "pairs": 100000,
+  "accepted": 35712,
+  "closest crossing beyond half a revolution": 10914,
+  "wrong decisions": 0
+ },
+ "segments": {
+  "positions": 27687,
+  "largest fall of the distance": 0.5209437840758104,
+  "change of N": 0.4994900897807192
+ },
+ "parallels": {
+  "pairs of (c)": 11864,
+  "wrong bounds of (c)": 0,
+  "pairs of (d)": 7806,
+  "wrong decisions of (d)": 0
+ },
+ "steps": {
+  "steps": 800,
+  "error": 0.17895405932230204
+ },
+ "following": {
+  "positions": 400000,
+  "accepted": 382584,
+  "with a crossing next to the position": 66581,
+  "wrong decisions": 0
+ },
+ "double": {
+  "pairs": 100000,
+  "K in its unit": 8.402319805575825e-10,
+  "J in its unit": 5.254624570864289e-09,
+  "counted turns": 1.5916302800178528e-06
+ }
+}

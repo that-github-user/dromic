@@ -1,0 +1,522 @@
+-- The closest crossing is at most half a revolution away, with two exceptions. The next crossing lies on one of three pieces.
+from crossings.Crossing use constant, continuous, d_lon, lon_zero, shift
+unfoldable from crossings.Crossing use factor, turn
+from crossings.Curves use cos_sq, cos_sq_le_one, cos_sq_pos, iso, lon, residual, speed, speed_pos
+from crossings.Hidden use up_weak
+from crossings.Lengths use arc_length, cost, has_deriv_arc, has_deriv_meridian, lox_length, meridian, sheet
+from crossings.Cosine use same_cosine
+from crossings.Rule use Down, Up, clairaut_partition
+from crossings.Signs use rises_through
+from crossings.Sphere use sphere_turn
+from crossings.Theory use crossing
+from mathlib.Algebra.Arithmetic.Int use ℤ↑
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Floor.Defs use ⌊◌⌋
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_of_nonneg, abs_of_nonpos, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-le_iff₀, div-lt-div_of_pos_right, div-pos, le-div_iff₀, mul-pos, mul_nonneg
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ, 𝟘ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use interval_integral-integral_same
+from mathlib.Order.Defs.LinearOrder use lt-or-gt_of_ne
+from mathlib.Order.Defs.PartialOrder use le_of_lt, le_rfl, lt_asymm, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, by_em, fun_ext, min, obtain, or_elim, or_inl, or_inr, refl, subst, suppose_not, sym, ℤ, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, field_simp, found, in_field, terms, ◌✕◌, ◌⨾◌
+from mathlib.Algebra.GroupWithZero.Defs use mul-zero, mul_left_cancel₀
+from mathlib.SolverAdapter.Search.Analysis use continuity
+from mathlib.Topology.Defs.Basic use Continuous
+mod Continuous where
+  pub from mathlib.Topology.Algebra.Group.Defs.Continuous use sub
+  pub from mathlib.Topology.Algebra.GroupWithZero.Continuous use div-const
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add, add-const, sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, id
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul
+mod Int where
+  pub from mathlib.Algebra.Order.Floor.Defs.Int use floor-le
+  pub from mathlib.Algebra.Order.Floor.Ring.Int use lt-floor-add-one
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-add, cast-one, cast-sub, cast-zero
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin
+  pub from mathlib.Analysis.Real.Sqrt.Real use sq-sqrt, sqrt-one, sqrt-pos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use cos-add-pi, cos-add-two-pi, pi-pos, sin-add-pi, sin-add-two-pi
+
+-- body
+abbrev pub squared : ℝ → ℝ
+squared f = f * (# 2 - f)
+
+mod _ {f α₀ : ℝ} (f0 : 𝟘 ≤ f) (f1 : f < 𝟙) (s0 : 𝟘 < Real.sin α₀) (c0 : 𝟘 < Real.cos α₀) where
+  square_is : squared f ≡ 𝟙 - (𝟙 - f) ^ₙ 2
+  square_is = by_real tt (reify reals) tt
+
+  pub he : squared f < 𝟙
+  he = let k : 𝟘 < 𝟙 - f = by_real f1 (reify reals) tt in by_real （ square_is ， k ✕ k ） (reify reals) tt
+
+  pub flat : 𝟘ℝ < 𝟙
+  flat = by_real tt (reify reals) tt
+
+  pub hn : Real.sin α₀ ≢ 𝟘
+  hn = ne_of_gt s0
+
+  e0 : 𝟘 ≤ squared f
+  e0 = let k : 𝟘 ≤ # 2 - f = by_real f1 (reify reals) tt in mul_nonneg f0 k
+
+  square_of : (σ : ℝ) → speed (squared f) α₀ σ ^ₙ 2 ≡ 𝟙 - squared f * cos_sq α₀ σ
+  unfolding speed
+  square_of σ =
+      let c : 𝟘 ≤ 𝟙 - cos_sq α₀ σ = by_real (cos_sq_le_one he hn σ) (reify reals) tt in
+      let u : 𝟘 < 𝟙 - squared f = by_real he (reify reals) tt in
+      Real.sq-sqrt (by_real （ u ✕ cos_sq_pos he hn σ ， c ） (reify reals) tt)
+
+  -- 1 - f ≤ w ≤ 1
+  pub speeds : (σ : ℝ) → 𝟙 - f ≤ speed (squared f) α₀ σ × speed (squared f) α₀ σ ≤ 𝟙
+  speeds σ =
+      let W = speed (squared f) α₀ σ in let C = cos_sq α₀ σ in
+      let W0 : 𝟘 < W = speed_pos he hn σ in
+      let c : 𝟘 ≤ 𝟙 - C = by_real (cos_sq_le_one he hn σ) (reify reals) tt in
+      let C0 : 𝟘 < C = cos_sq_pos he hn σ in
+      let q : W ^ₙ 2 ≡ 𝟙 - squared f * C = square_of σ in
+      (suppose_not (λ n. let g : 𝟘 < 𝟙 - f - W = by_real n (reify reals) tt in by_real （ q ， square_is ， e0 ✕ c ， mul-pos g W0 ， g ✕ g ） (reify reals) tt),
+        suppose_not (λ n. let g : 𝟘 < W - 𝟙 = by_real n (reify reals) tt in by_real （ q ， e0 ✕ C0 ， g ✕ g ， g ） (reify reals) tt))
+
+  pub round : (σ : ℝ) → speed 𝟘 α₀ σ ≡ 𝟙
+  unfolding speed
+  round σ = ap (λ (x : ℝ). √ x) {x = 𝟙 - 𝟘 * cos_sq α₀ σ} {y = 𝟙} (by_real tt (reify reals) tt) ∙ Real.sqrt-one
+
+  factors : (σ : ℝ) → 𝟘 < 𝟙 / cos_sq α₀ σ
+  factors σ = div-pos flat (cos_sq_pos he hn σ)
+
+  -- The longitude of one revolution.
+  gain : ℝ
+  gain = lon (squared f) α₀ (# 2 * π)
+
+  gain_range : (𝟙 - f) * (# 2 * π) ≤ gain × gain ≤ # 2 * π
+  unfolding gain factor
+  gain_range =
+      let P : 𝟘 ≤ # 2 * π = by_real Real.pi-pos (reify reals) tt in
+      let A = Real.sin α₀ in
+      let d₁ : (σ : ℝ) → HasDerivAt (lon (squared f) α₀) (speed (squared f) α₀ σ / cos_sq α₀ σ * A) σ = d_lon he s0 c0 in
+      let d₀ : (σ : ℝ) → HasDerivAt (lon 𝟘 α₀) (speed 𝟘 α₀ σ / cos_sq α₀ σ * A) σ = d_lon flat s0 c0 in
+      let one : (σ : ℝ) → speed 𝟘 α₀ σ ≡ 𝟙 = λ σ. round σ in
+      let rate : (σ : ℝ) → speed 𝟘 α₀ σ / cos_sq α₀ σ * A ≡ 𝟙 / cos_sq α₀ σ * A = λ σ. ap (λ (x : ℝ). x / cos_sq α₀ σ * A) (one σ) in
+      let split : (σ : ℝ) → speed (squared f) α₀ σ / cos_sq α₀ σ * A ≡ speed (squared f) α₀ σ * (𝟙 / cos_sq α₀ σ * A) = λ σ. by_field (reify terms) tt in
+      let p = up_weak (λ σ. lon (squared f) α₀ σ - (𝟙 - f) * lon 𝟘 α₀ σ) _ 𝟘 (# 2 * π) P
+            (λ σ. HasDerivAt.sub (d₁ σ) (HasDerivAt.const-mul (𝟙 - f) (d₀ σ)))
+            (λ σ _ _. let k : 𝟘 ≤ speed (squared f) α₀ σ - (𝟙 - f) = by_real (speeds σ).0 (reify reals) tt in
+              by_real （ rate σ ， split σ ， ap (λ (x : ℝ). (𝟙 - f) * x) (rate σ) ， k ✕ mul-pos (factors σ) s0 ） (reify reals) tt) in
+      let q = up_weak (λ σ. lon 𝟘 α₀ σ - lon (squared f) α₀ σ) _ 𝟘 (# 2 * π) P (λ σ. HasDerivAt.sub (d₀ σ) (d₁ σ))
+            (λ σ _ _. let k : 𝟘 ≤ 𝟙 - speed (squared f) α₀ σ = by_real (speeds σ).1 (reify reals) tt in
+              by_real （ rate σ ， split σ ， k ✕ mul-pos (factors σ) s0 ） (reify reals) tt) in
+      let z₁ : lon (squared f) α₀ 𝟘 ≡ 𝟘 = lon_zero he s0 c0 in
+      let z₀ : lon 𝟘 α₀ 𝟘 ≡ 𝟘 = lon_zero flat s0 c0 in
+      let t : lon 𝟘 α₀ (# 2 * π) ≡ # 2 * π = sphere_turn s0 c0 in
+      (by_real （ p ， z₁ ， ap (λ (x : ℝ). (𝟙 - f) * x) z₀ ， ap (λ (x : ℝ). (𝟙 - f) * x) t ） (reify reals) tt, by_real （ q ， z₁ ， z₀ ， t ） (reify reals) tt)
+
+  gain_one : 𝟙 * lon (squared f) α₀ (# 2 * π) ≡ gain
+  unfolding gain
+  gain_one = by_real tt (reify reals) tt
+
+  -- γ, the part of a turn that one revolution lacks
+  γ : ℝ
+  γ = 𝟙 - gain / (# 2 * π)
+
+  γ_range : 𝟘 ≤ γ × γ ≤ f
+  unfolding γ
+  γ_range =
+      let P : 𝟘 < # 2 * π = by_real Real.pi-pos (reify reals) tt in
+      let a : gain / (# 2 * π) ≤ 𝟙 = (div-le_iff₀ P).1 (by_real gain_range.1 (reify reals) tt) in
+      let b : 𝟙 - f ≤ gain / (# 2 * π) = (le-div_iff₀ P).1 gain_range.0 in
+      (by_real a (reify reals) tt, by_real b (reify reals) tt)
+
+  gain_is : gain ≡ # 2 * π * (𝟙 - γ)
+  unfolding γ
+  gain_is = let n : π ≢ 𝟘 = ne_of_gt Real.pi-pos in field_simp (in_field ℝ ⨾ n) (reify terms) found tt
+
+  -- 1 - w ≤ f cos² β, so one revolution lacks at most the part f sin α₀ of a turn.
+  slow : (σ : ℝ) → 𝟙 - speed (squared f) α₀ σ ≤ f * cos_sq α₀ σ
+  slow σ =
+      let W = speed (squared f) α₀ σ in let C = cos_sq α₀ σ in let q : W ^ₙ 2 ≡ 𝟙 - squared f * C = square_of σ in
+      suppose_not λ n.
+        let g : 𝟘 < 𝟙 - W - f * C = by_real n (reify reals) tt in
+        let k : 𝟘 < # 2 - f = by_real f1 (reify reals) tt in
+        let u : 𝟘 ≤ W - (𝟙 - f) = by_real (speeds σ).0 (reify reals) tt in let v : 𝟘 ≤ 𝟙 - W = by_real (speeds σ).1 (reify reals) tt in
+        by_real （ q ， mul-pos g k ， v ✕ u ） (reify reals) tt
+
+  γ_fine : γ ≤ f * Real.sin α₀
+  unfolding factor
+  γ_fine =
+      let P : 𝟘 ≤ # 2 * π = by_real Real.pi-pos (reify reals) tt in
+      let A = Real.sin α₀ in
+      let d₁ : (σ : ℝ) → HasDerivAt (lon (squared f) α₀) (speed (squared f) α₀ σ / cos_sq α₀ σ * A) σ = d_lon he s0 c0 in
+      let d₀ : (σ : ℝ) → HasDerivAt (lon 𝟘 α₀) (speed 𝟘 α₀ σ / cos_sq α₀ σ * A) σ = d_lon flat s0 c0 in
+      let p = up_weak (λ σ. f * A * σ - (lon 𝟘 α₀ σ - lon (squared f) α₀ σ)) _ 𝟘 (# 2 * π) P
+            (λ σ. HasDerivAt.sub (HasDerivAt.const-mul (f * A) (HasDerivAt.id σ)) (HasDerivAt.sub (d₀ σ) (d₁ σ)))
+            (λ σ _ _.
+              let C = cos_sq α₀ σ in let C0 = cos_sq_pos he hn σ in let n = ne_of_gt C0 in
+              let V = speed (squared f) α₀ σ in
+              let e : speed 𝟘 α₀ σ / C * A - V / C * A ≡ (𝟙 - V) / C * A = ap (λ (x : ℝ). x / C * A - V / C * A) (round σ) ∙ by_field (reify terms) tt in
+              let b : (𝟙 - V) / C ≤ f = (div-le_iff₀ C0).1 (slow σ) in
+              let b' : 𝟘 ≤ f - (𝟙 - V) / C = by_real b (reify reals) tt in
+              by_real （ e ， b' ✕ le_of_lt s0 ） (reify reals) tt) in
+      let g : gain ≡ lon (squared f) α₀ (# 2 * π) = unfold gain in refl in
+      let h : 𝟘 ≤ # 2 * π * (f * A - γ) = by_real （ p ， lon_zero he s0 c0 ， lon_zero flat s0 c0 ， sphere_turn s0 c0 ， （ gain_is ， g ） ） (reify reals) tt in
+      suppose_not λ n. let d : 𝟘 < γ - f * A = by_real n (reify reals) tt in by_real （ h ， mul-pos Real.pi-pos d ） (reify reals) tt
+
+  mod _ {αr : ℝ} (cr : Real.cos αr ≢ 𝟘) (lon₀ iso₀ : ℝ) where
+    slope : ℝ
+    slope = Real.sin αr / Real.cos αr
+
+    K : ℝ → ℝ
+    K = sheet (squared f) α₀ αr lon₀ iso₀
+
+    -- K by the crossing function G
+    K_is : (σ : ℝ) → # 2 * π * K σ ≡ crossing (squared f) α₀ slope σ - (lon₀ - slope * iso₀)
+    unfolding K sheet residual crossing slope
+    K_is σ = let n : π ≢ 𝟘 = ne_of_gt Real.pi-pos in ap (λ (x : ℝ). # 2 * π * ((Real.cos αr * (lon (squared f) α₀ σ - lon₀ - # 2 * π * x) - Real.sin αr * (iso (squared f) α₀ σ - iso₀)) / (# 2 * π * Real.cos αr))) Int.cast-zero
+        ∙ field_simp (in_field ℝ ⨾ n ⨾ cr) (reify terms) found tt
+
+    K_cont : Continuous K
+    K_cont =
+        let n : π ≢ 𝟘 = ne_of_gt Real.pi-pos in
+        let e : K ≡ (λ σ. (crossing (squared f) α₀ slope σ - (lon₀ - slope * iso₀)) / (# 2 * π)) = fun_ext λ σ. sym (ap (λ (x : ℝ). x / (# 2 * π)) (sym (K_is σ)) ∙ field_simp (in_field ℝ ⨾ n) (reify terms) found tt) in
+        subst Continuous (sym e) (Continuous.div-const (Continuous.sub (continuous he s0 c0 slope) (search continuity)) (# 2 * π))
+
+    -- Theorem 4 (a)
+    K_turn : (σ : ℝ) → K (σ + # 2 * π) ≡ K σ + 𝟙 - γ
+    unfolding turn
+    K_turn σ =
+        let o : ℤ↑ {R = ℝ} (# 1) ≡ 𝟙 = Int.cast-one in
+        let a : crossing (squared f) α₀ slope (σ + # 2 * π) ≡ crossing (squared f) α₀ slope σ + gain =
+              ap (crossing (squared f) α₀ slope) {x = σ + # 2 * π} {y = σ + # 2 * π * ℤ↑ (# 1)} (by_real (ap (λ (x : ℝ). # 2 * π * x) o) (reify reals) tt) ∙ shift he s0 c0 slope (# 1) σ ∙ (let u : ℤ↑ (# 1) * lon (squared f) α₀ (# 2 * π) ≡ gain = ap (λ (x : ℝ). x * lon (squared f) α₀ (# 2 * π)) o ∙ gain_one in ap (λ (x : ℝ). crossing (squared f) α₀ slope σ + x) u) in
+        let P : 𝟘 < # 2 * π = by_real Real.pi-pos (reify reals) tt in
+        let e : # 2 * π * (K (σ + # 2 * π) - (K σ + 𝟙 - γ)) ≡ 𝟘 = by_real （ K_is (σ + # 2 * π) ， K_is σ ， a ， gain_is ） (reify reals) tt in
+        by_real (mul_left_cancel₀ (ne_of_gt P) (e ∙ sym (mul-zero (# 2 * π)))) (reify reals) tt
+
+  mod _ (a : ℝ) (a0 : 𝟘 < a) (σ₁ : ℝ) where
+    path : (t : ℝ) → HasDerivAt (λ (t : ℝ). t + π) 𝟙 t
+    path t = HasDerivAt.add-const π (HasDerivAt.id t)
+
+    -- The speeds after half a revolution are the same.
+    same_square : (t : ℝ) → cos_sq α₀ (t + π) ≡ cos_sq α₀ t
+    unfolding cos_sq
+    same_square t = by_real (ap (λ (x : ℝ). Real.cos α₀ ^ₙ 2 * x ^ₙ 2) (Real.sin-add-pi t)) (reify reals) tt
+
+    same_speed : (t : ℝ) → speed (squared f) α₀ (t + π) ≡ speed (squared f) α₀ t
+    unfolding speed
+    same_speed t = ap (λ (x : ℝ). √ (𝟙 - squared f * x)) (same_square t)
+
+    s : ℝ → ℝ
+    s σ = arc_length a (squared f) α₀ σ₁ σ
+
+    d_s : (σ : ℝ) → HasDerivAt s (a * speed (squared f) α₀ σ) σ
+    unfolding s
+    d_s σ = has_deriv_arc he hn σ₁ σ
+
+    -- Half a revolution has the same length everywhere.
+    half_length : (σ : ℝ) → s (σ + π) - s σ ≡ s (𝟘 + π) - s 𝟘
+    half_length =
+        constant (λ σ. s (σ + π) - s σ) λ t.
+          HasDerivAt.congr_deriv (HasDerivAt.sub (HasDerivAt.comp t {h₂ = s} (d_s (t + π)) (path t)) (d_s t)) (by_real (ap (λ (x : ℝ). a * x) (same_speed t)) (reify reals) tt)
+
+    -- The length of one revolution
+    L : ℝ
+    L = arc_length a (squared f) α₀ 𝟘 (# 2 * π)
+
+    L_is : L ≡ arc_length a (squared f) α₀ 𝟘 (# 2 * π)
+    unfolding L
+    L_is = refl
+
+    M : ℝ → ℝ
+    M σ = meridian a (squared f) α₀ σ
+
+    d_M : (σ : ℝ) → HasDerivAt M (a * (speed (squared f) α₀ σ * (Real.cos α₀ * Real.cos σ / √ (cos_sq α₀ σ)))) σ
+    unfolding M
+    d_M σ = has_deriv_meridian he hn σ
+
+    M_half : (σ : ℝ) → M (σ + π) + M σ ≡ M (𝟘 + π) + M 𝟘
+    M_half =
+        constant (λ σ. M (σ + π) + M σ) λ t.
+          HasDerivAt.congr_deriv (HasDerivAt.add (HasDerivAt.comp t {h₂ = M} (d_M (t + π)) (path t)) (d_M t))
+            (let W = speed (squared f) α₀ t in let C = cos_sq α₀ t in let c = Real.cos t in
+              ap (λ (x : ℝ). a * x * 𝟙 + a * (W * (Real.cos α₀ * c / √ C)))
+                  (ap₂ (λ (x y : ℝ). x * y) (same_speed t) (ap₂ (λ (x y : ℝ). Real.cos α₀ * x / √ y) (Real.cos-add-pi t) (same_square t)))
+                ∙ by_field (reify terms) tt)
+
+    -- The latitude is the same after one revolution.
+    M_turn : (σ : ℝ) → M (σ + # 2 * π) ≡ M σ
+    M_turn σ = by_real （ M_half (σ + π) ， M_half σ ， ap M {x = σ + # 2 * π} {y = σ + π + π} (by_real tt (reify reals) tt) ） (reify reals) tt
+
+    at_node : arc_length a (squared f) α₀ 𝟘 𝟘 ≡ 𝟘
+    unfolding arc_length
+    at_node = ap (λ (x : ℝ). a * x) interval_integral-integral_same ∙ by_real tt (reify reals) tt
+
+    -- The length by the length from the node
+    from_node : (σ : ℝ) → s σ ≡ s 𝟘 + arc_length a (squared f) α₀ 𝟘 σ
+    from_node σ =
+        let d : (t : ℝ) → HasDerivAt (λ t. s t - arc_length a (squared f) α₀ 𝟘 t) 𝟘 t = λ t. HasDerivAt.congr_deriv (HasDerivAt.sub (d_s t) (has_deriv_arc he hn 𝟘 t)) (by_real tt (reify reals) tt) in
+        by_real （ constant (λ t. s t - arc_length a (squared f) α₀ 𝟘 t) d σ ， at_node ） (reify reals) tt
+
+    s_turn : (σ : ℝ) → s (σ + # 2 * π) ≡ s σ + L
+    unfolding L
+    s_turn σ =
+        let e : s (𝟘 + # 2 * π) ≡ s 𝟘 + arc_length a (squared f) α₀ 𝟘 (𝟘 + # 2 * π) = from_node (𝟘 + # 2 * π) in
+        by_real
+          （ half_length (σ + π) ， half_length σ ， （ half_length (𝟘 + π) ， ap s {x = σ + # 2 * π} {y = σ + π + π} (by_real tt (reify reals) tt) ， ap s {x = 𝟘 + # 2 * π} {y = 𝟘 + π + π} (by_real tt (reify reals) tt) ） ，
+             e ， ap (arc_length a (squared f) α₀ 𝟘) {x = 𝟘 + # 2 * π} {y = # 2 * π} (by_real tt (reify reals) tt) ） (reify reals) tt
+
+    L0 : 𝟘 < L
+    L0 =
+        let k : 𝟘 < 𝟙 - f = by_real f1 (reify reals) tt in
+        let p = up_weak (λ σ. s σ - a * (𝟙 - f) * σ) _ 𝟘 (𝟘 + # 2 * π) (by_real Real.pi-pos (reify reals) tt) (λ σ. HasDerivAt.sub (d_s σ) (HasDerivAt.const-mul (a * (𝟙 - f)) (HasDerivAt.id σ)))
+              λ σ _ _. let u : 𝟘 ≤ speed (squared f) α₀ σ - (𝟙 - f) = by_real (speeds σ).0 (reify reals) tt in by_real (a0 ✕ u) (reify reals) tt in
+        by_real （ p ， s_turn 𝟘 ， mul-pos (mul-pos a0 k) Real.pi-pos ） (reify reals) tt
+
+    mod _ {αr : ℝ} (cr : Real.cos αr ≢ 𝟘) (lon₀ iso₀ μ₀ : ℝ) where
+      k : ℝ → ℝ
+      k = K cr lon₀ iso₀
+
+      k_turn : (σ : ℝ) → k (σ + # 2 * π) ≡ k σ + 𝟙 - γ
+      unfolding k
+      k_turn = K_turn cr lon₀ iso₀
+
+      J : ℝ → ℝ
+      J = cost a (squared f) α₀ αr σ₁ μ₀
+
+      way : ℝ → ℝ
+      way σ = ∣ (M σ - μ₀) / Real.cos αr ∣
+
+      J_is : (σ : ℝ) → J σ ≡ ∣ s σ ∣ + way σ
+      unfolding J cost lox_length s M way
+      J_is σ = refl
+
+      way_turn : (σ : ℝ) → way (σ + # 2 * π) ≡ way σ
+      unfolding way
+      way_turn σ = ap (λ (x : ℝ). ∣ (x - μ₀) / Real.cos αr ∣) (M_turn σ)
+
+      -- Theorem 4 (b), ahead of the start
+      ahead : (σ σ' Q : ℝ) → L / # 2 < s σ → k σ' ≡ k σ - 𝟙 → ∣ J σ' - J (σ - # 2 * π) ∣ ≤ Q * ∣ k σ' - k (σ - # 2 * π) ∣
+          → γ * Q < # 2 * min (s σ - L / # 2) (L / # 2) → J σ' < J σ
+      ahead σ σ' Q far same steep enough =
+          let σ° = σ - # 2 * π in
+          let e : σ° + # 2 * π ≡ σ = by_real tt (reify reals) tt in
+          let t : k σ ≡ k σ° + 𝟙 - γ = sym (ap k e) ∙ k_turn σ° in
+          let l : s σ ≡ s σ° + L = sym (ap s e) ∙ s_turn σ° in
+          let m : way σ ≡ way σ° = sym (ap way e) ∙ way_turn σ° in
+          let g : ∣ k σ' - k σ° ∣ ≡ γ = ap (λ (x : ℝ). ∣ x ∣) {x = k σ' - k σ°} {y = - γ} (by_real （ same ， t ） (reify reals) tt) ∙ by_real γ_range.0 (reify reals) tt in
+          let b : J σ' - J σ° ≤ γ * Q = by_real （ steep ， ap (λ (x : ℝ). Q * x) g ） (reify reals) tt in
+          let c : ∣ s σ° ∣ ≤ s σ - # 2 * min (s σ - L / # 2) (L / # 2) = by_real （ l ， far ， L0 ） (reify reals) tt in
+          let d : ∣ s σ ∣ ≡ s σ = abs_of_nonneg (by_real （ far ， L0 ） (reify reals) tt) in
+          by_real （ b ， c ， d ， enough ， J_is σ ， （ J_is σ° ， m ） ） (reify reals) tt
+
+      -- and behind it
+      behind : (σ σ' Q : ℝ) → s σ < - (L / # 2) → k σ' ≡ k σ + 𝟙 → ∣ J σ' - J (σ + # 2 * π) ∣ ≤ Q * ∣ k σ' - k (σ + # 2 * π) ∣
+          → γ * Q < # 2 * min (- s σ - L / # 2) (L / # 2) → J σ' < J σ
+      behind σ σ' Q far same steep enough =
+          let σ° = σ + # 2 * π in
+          let t : k σ° ≡ k σ + 𝟙 - γ = k_turn σ in
+          let l : s σ° ≡ s σ + L = s_turn σ in
+          let m : way σ° ≡ way σ = way_turn σ in
+          let g : ∣ k σ' - k σ° ∣ ≡ γ = ap (λ (x : ℝ). ∣ x ∣) {x = k σ' - k σ°} {y = γ} (by_real （ same ， t ） (reify reals) tt) ∙ abs_of_nonneg γ_range.0 in
+          let b : J σ' - J σ° ≤ γ * Q = by_real （ steep ， ap (λ (x : ℝ). Q * x) g ） (reify reals) tt in
+          let c : ∣ s σ° ∣ ≤ - s σ - # 2 * min (- s σ - L / # 2) (L / # 2) = by_real （ l ， far ， L0 ） (reify reals) tt in
+          let d : ∣ s σ ∣ ≡ - s σ = abs_of_nonpos (by_real （ far ， L0 ） (reify reals) tt) in
+          by_real （ b ， c ， d ， enough ， J_is σ ， （ J_is σ° ， m ） ） (reify reals) tt
+
+  mod _ {αr : ℝ} (cr : Real.cos αr ≢ 𝟘) (lon₀ iso₀ : ℝ) where
+    N : ℝ → ℝ
+    N = K cr lon₀ iso₀
+
+    N_turn : (σ : ℝ) → N (σ + # 2 * π) ≡ N σ + 𝟙 - γ
+    unfolding N
+    N_turn = K_turn cr lon₀ iso₀
+
+    N_cont : Continuous N
+    unfolding N
+    N_cont = K_cont cr lon₀ iso₀
+
+    -- Theorem 5 (c)
+    none_here : f < 𝟙 / # 2 → (σ₀ : ℝ) → ((σ : ℝ) (n : ℤ) → σ₀ ≤ σ → σ ≤ σ₀ + # 2 * π → N σ ≢ ℤ↑ n)
+        → ∃ λ (n : ℤ). (ℤ↑ n < N σ₀ × N σ₀ < ℤ↑ n + γ) × ∃ λ (σ : ℝ). σ₀ + # 2 * π ≤ σ × σ ≤ σ₀ + # 4 * π × N σ ≡ ℤ↑ (n + # 1)
+    none_here half σ₀ none =
+        let P = Real.pi-pos in
+        let n = ⌊ N σ₀ ⌋ in
+        let l : ℤ↑ n < N σ₀ = by_real （ Int.floor-le (N σ₀) ， none σ₀ n le_rfl (by_real P (reify reals) tt) ） (reify reals) tt in
+        let u : N σ₀ < ℤ↑ n + 𝟙 = Int.lt-floor-add-one (N σ₀) in
+        let c : ℤ↑ {R = ℝ} (n + # 1) ≡ ℤ↑ n + 𝟙 = Int.cast-add n (# 1) ∙ ap (λ (y : ℝ). ℤ↑ n + y) Int.cast-one in
+        let once = N_turn σ₀ in
+        let twice : N (σ₀ + # 4 * π) ≡ N σ₀ + # 2 - # 2 * γ = by_real （ once ， N_turn (σ₀ + # 2 * π) ， ap N {x = σ₀ + # 4 * π} {y = σ₀ + # 2 * π + # 2 * π} (by_real tt (reify reals) tt) ） (reify reals) tt in
+        let below : N (σ₀ + # 2 * π) < ℤ↑ n + 𝟙 = suppose_not λ h.
+              obtain (rises_through N σ₀ (σ₀ + # 2 * π) (ℤ↑ n + 𝟙) N_cont (by_real P (reify reals) tt) (le_of_lt u) (by_real h (reify reals) tt)) λ z hz.
+                none z (n + # 1) hz.0 hz.1 (hz.2 ∙ sym c) in
+        obtain (rises_through N (σ₀ + # 2 * π) (σ₀ + # 4 * π) (ℤ↑ n + 𝟙) N_cont (by_real P (reify reals) tt) (le_of_lt below)
+            (by_real （ twice ， l ， γ_range.1 ， half ） (reify reals) tt)) λ z hz.
+          ∣ (n, ((l, by_real （ once ， below ） (reify reals) tt), ∣ (z, (hz.0, hz.1, hz.2 ∙ sym c)) ∣₁)) ∣₁
+
+    -- K rises or falls on [p, r].
+    Steady : (p r : ℝ) → Type 0
+    Steady p r = Up N p r ∨₁ Down N p r
+
+    A : ℝ
+    A = Real.sin α₀ * Real.cos αr
+
+    B : ℝ
+    B = Real.cos α₀ * Real.sin αr
+
+    -- Between two neighboring places at which both lines have the same direction, K rises or falls.
+    steady : (p r : ℝ) → ((σ : ℝ) → p < σ → σ < r → A ≢ B * Real.cos σ) → Steady p r
+    unfolding Steady A B N K sheet
+    steady p r none =
+        let P = Real.pi-pos in
+        let d : # 2 * π * Real.cos αr ≢ 𝟘 = mul-ne-zero (by_real P (reify reals) tt) cr in
+        let R = residual (squared f) α₀ αr lon₀ iso₀ 𝟘 in
+        let D = # 2 * π * Real.cos αr in
+        let less : (u v : ℝ) → 𝟘 < Real.cos αr → u < v → u / D < v / D = λ u v c h. div-lt-div_of_pos_right h (mul-pos (by_real P (reify reals) tt) c) in
+        let more : (u v : ℝ) → Real.cos αr < 𝟘 → u < v → v / D < u / D = λ u v c h.
+              let n : 𝟘 < - D = by_real (P ✕ (let k : 𝟘 < - Real.cos αr = by_real c (reify reals) tt in k)) (reify reals) tt in
+              let e : (w : ℝ) → w / D ≡ - (w / (- D)) = λ w. by_field (reify terms) tt in
+              by_real （ e u ， e v ， div-lt-div_of_pos_right h n ） (reify reals) tt in
+        or_elim (clairaut_partition {e2 = squared f} {α₀ = α₀} {αr = αr} {lon₀ = lon₀} {iso₀ = iso₀} {k = 𝟘} he hn (ne_of_gt c0) p r (λ _. none))
+          (λ up. or_elim (lt-or-gt_of_ne cr)
+            (λ c. or_inr λ x y a l b. more (R x) (R y) c (up x y a l b))
+            λ c. or_inl λ x y a l b. less (R x) (R y) c (up x y a l b))
+          λ down. or_elim (lt-or-gt_of_ne cr)
+            (λ c. or_inl λ x y a l b. more (R y) (R x) c (down x y a l b))
+            λ c. or_inr λ x y a l b. less (R y) (R x) c (down x y a l b)
+
+    same : (x y : ℝ) → A ≡ B * Real.cos x → A ≡ B * Real.cos y → Real.cos x ≡ Real.cos y
+    unfolding A
+    same x y a b =
+        let n : B ≢ 𝟘 = λ z. mul-ne-zero hn cr (a ∙ ap (λ (t : ℝ). t * Real.cos x) z ∙ by_real tt (reify reals) tt) in
+        mul_left_cancel₀ n (sym a ∙ b)
+
+    -- Theorem 5 (a)
+    three_pieces : (σ₀ : ℝ) → ∃ λ (c₁ : ℝ). ∃ λ (c₂ : ℝ). (σ₀ ≤ c₁ × c₁ ≤ c₂ × c₂ ≤ σ₀ + # 2 * π) × Steady σ₀ c₁ × Steady c₁ c₂ × Steady c₂ (σ₀ + # 2 * π)
+    three_pieces σ₀ =
+        let P = Real.pi-pos in
+        let e = σ₀ + # 2 * π in
+        let l : σ₀ ≤ e = by_real P (reify reals) tt in
+        -- three such places span a revolution
+        let few : (x y z : ℝ) → x < y → y < z → σ₀ < x → z < e → A ≡ B * Real.cos x → A ≡ B * Real.cos y → A ≡ B * Real.cos z → ⊥ = λ x y z xy yz a b hx hy hz.
+              by_real_false (same_cosine x y z xy yz (same x y hx hy) (same x z hx hz)) a b in
+        by_em (∃ λ (x : ℝ). ∃ λ (y : ℝ). (σ₀ < x × x < y × y < e) × A ≡ B * Real.cos x × A ≡ B * Real.cos y)
+          (λ two. obtain two λ x h'. obtain h' λ y h.
+            ∣ (x, ∣ (y, ((le_of_lt h.0.0, le_of_lt h.0.1, le_of_lt h.0.2),
+              steady σ₀ x (λ σ p q w. few σ x y q h.0.1 p h.0.2 w h.1 h.2),
+              steady x y (λ σ p q w. few x σ y p q h.0.0 h.0.2 h.1 w h.2),
+              steady y e (λ σ p q w. few x y σ h.0.1 p h.0.0 q h.1 h.2 w))) ∣₁) ∣₁)
+          λ one. by_em (∃ λ (x : ℝ). (σ₀ < x × x < e) × A ≡ B * Real.cos x)
+            (λ h'. obtain h' λ x h.
+              ∣ (x, ∣ (x, ((le_of_lt h.0.0, le_rfl, le_of_lt h.0.1),
+                steady σ₀ x (λ σ p q w. one ∣ (σ, ∣ (x, ((p, q, h.0.1), w, h.1)) ∣₁) ∣₁),
+                steady x x (λ σ p q _. lt_asymm p q),
+                steady x e (λ σ p q w. one ∣ (x, ∣ (σ, ((h.0.0, p, q), h.1, w)) ∣₁) ∣₁))) ∣₁) ∣₁)
+            λ zero. ∣ (σ₀, ∣ (σ₀, ((le_rfl, le_rfl, l),
+              steady σ₀ σ₀ (λ σ p q _. lt_asymm p q),
+              steady σ₀ σ₀ (λ σ p q _. lt_asymm p q),
+              steady σ₀ e (λ σ p q w. zero ∣ (σ, ((p, q), w)) ∣₁))) ∣₁) ∣₁
+      where
+        by_real_false : {x z σ₀ : ℝ} → # 2 * π ≤ z - x → σ₀ < x → z < σ₀ + # 2 * π → ⊥
+        by_real_false u a b = by_real （ u ， a ， b ） (reify reals) tt
+
+-- Theorem 4 (Half a Revolution) of the paper on one evaluation (one_evaluation.tex). f is the flattening, e² = f (2 - f), α₀ the azimuth of the geodesic at its node, and αr the bearing of the
+-- loxodrome. σ is the arc from the node, so that one revolution is 2 π. K is `sheet` and the total length is `cost`.
+--
+-- (a) K gains 1 - γ in every revolution, with one number γ between 0 and f.
+pub half_revolution_turn : {f α₀ αr : ℝ} (lon₀ iso₀ : ℝ) → 𝟘 ≤ f → f < 𝟙 → 𝟘 < Real.sin α₀ → 𝟘 < Real.cos α₀ → Real.cos αr ≢ 𝟘
+    → ∃ λ (γ : ℝ). (𝟘 ≤ γ × γ ≤ f) × ((σ : ℝ) → sheet (squared f) α₀ αr lon₀ iso₀ (σ + # 2 * π) ≡ sheet (squared f) α₀ αr lon₀ iso₀ σ + 𝟙 - γ)
+unfolding K
+half_revolution_turn lon₀ iso₀ f0 f1 s0 c0 cr = ∣ (γ f0 f1 s0 c0, (γ_range f0 f1 s0 c0, K_turn f0 f1 s0 c0 cr lon₀ iso₀)) ∣₁
+
+-- More precisely γ is at most f sin α₀.
+pub half_revolution_deficit : {f α₀ αr : ℝ} (lon₀ iso₀ : ℝ) → 𝟘 ≤ f → f < 𝟙 → 𝟘 < Real.sin α₀ → 𝟘 < Real.cos α₀ → Real.cos αr ≢ 𝟘
+    → (γ : ℝ) → ((σ : ℝ) → sheet (squared f) α₀ αr lon₀ iso₀ (σ + # 2 * π) ≡ sheet (squared f) α₀ αr lon₀ iso₀ σ + 𝟙 - γ) → 𝟘 ≤ γ × γ ≤ f * Real.sin α₀
+unfolding K
+half_revolution_deficit lon₀ iso₀ f0 f1 s0 c0 cr γ' turn' =
+    let g : γ' ≡ γ f0 f1 s0 c0 = by_real （ turn' 𝟘 ， K_turn f0 f1 s0 c0 cr lon₀ iso₀ 𝟘 ） (reify reals) tt in
+    (by_real （ g ， (γ_range f0 f1 s0 c0).0 ） (reify reals) tt, by_real （ g ， γ_fine f0 f1 s0 c0 ） (reify reals) tt)
+
+-- (b) Let σ be a crossing whose arc s of the geodesic is longer than half of the length L of a revolution. Let σ' be a place at which K is
+-- smaller by 1, and suppose that on the way there from σ - 2 π the total length changes at most Q times as much as K. If γ Q is less than
+-- 2 min(s - L/2, L/2), the crossing σ' is closer than σ.
+pub half_revolution_ahead : {f α₀ αr a : ℝ} (lon₀ iso₀ σ₁ μ₀ : ℝ) → 𝟘 ≤ f → f < 𝟙 → 𝟘 < Real.sin α₀ → 𝟘 < Real.cos α₀ → Real.cos αr ≢ 𝟘 → 𝟘 < a
+    → (γ L : ℝ) → ((σ : ℝ) → sheet (squared f) α₀ αr lon₀ iso₀ (σ + # 2 * π) ≡ sheet (squared f) α₀ αr lon₀ iso₀ σ + 𝟙 - γ)
+    → L ≡ arc_length a (squared f) α₀ 𝟘 (# 2 * π)
+    → (σ σ' Q : ℝ) → L / # 2 < arc_length a (squared f) α₀ σ₁ σ
+    → sheet (squared f) α₀ αr lon₀ iso₀ σ' ≡ sheet (squared f) α₀ αr lon₀ iso₀ σ - 𝟙
+    → ∣ cost a (squared f) α₀ αr σ₁ μ₀ σ' - cost a (squared f) α₀ αr σ₁ μ₀ (σ - # 2 * π) ∣
+        ≤ Q * ∣ sheet (squared f) α₀ αr lon₀ iso₀ σ' - sheet (squared f) α₀ αr lon₀ iso₀ (σ - # 2 * π) ∣
+    → γ * Q < # 2 * min (arc_length a (squared f) α₀ σ₁ σ - L / # 2) (L / # 2)
+    → cost a (squared f) α₀ αr σ₁ μ₀ σ' < cost a (squared f) α₀ αr σ₁ μ₀ σ
+unfolding k K J s
+half_revolution_ahead {f} {α₀} {αr} {a} lon₀ iso₀ σ₁ μ₀ f0 f1 s0 c0 cr a0 γ' L' turn' is σ σ' Q far same steep enough =
+    let g : γ' ≡ γ f0 f1 s0 c0 = by_real （ turn' 𝟘 ， K_turn f0 f1 s0 c0 cr lon₀ iso₀ 𝟘 ） (reify reals) tt in
+    let l : L' ≡ L f0 f1 s0 c0 a a0 σ₁ = is ∙ sym (L_is f0 f1 s0 c0 a a0 σ₁) in
+    ahead f0 f1 s0 c0 a a0 σ₁ cr lon₀ iso₀ μ₀ σ σ' Q (by_real （ far ， l ） (reify reals) tt) same steep
+      (subst (λ (x : ℝ). x * Q < # 2 * min (arc_length a (squared f) α₀ σ₁ σ - L f0 f1 s0 c0 a a0 σ₁ / # 2) (L f0 f1 s0 c0 a a0 σ₁ / # 2)) g
+        (subst (λ (x : ℝ). γ' * Q < # 2 * min (arc_length a (squared f) α₀ σ₁ σ - x / # 2) (x / # 2)) l enough))
+
+-- The same behind the start of the geodesic
+pub half_revolution_behind : {f α₀ αr a : ℝ} (lon₀ iso₀ σ₁ μ₀ : ℝ) → 𝟘 ≤ f → f < 𝟙 → 𝟘 < Real.sin α₀ → 𝟘 < Real.cos α₀ → Real.cos αr ≢ 𝟘 → 𝟘 < a
+    → (γ L : ℝ) → ((σ : ℝ) → sheet (squared f) α₀ αr lon₀ iso₀ (σ + # 2 * π) ≡ sheet (squared f) α₀ αr lon₀ iso₀ σ + 𝟙 - γ)
+    → L ≡ arc_length a (squared f) α₀ 𝟘 (# 2 * π)
+    → (σ σ' Q : ℝ) → arc_length a (squared f) α₀ σ₁ σ < - (L / # 2)
+    → sheet (squared f) α₀ αr lon₀ iso₀ σ' ≡ sheet (squared f) α₀ αr lon₀ iso₀ σ + 𝟙
+    → ∣ cost a (squared f) α₀ αr σ₁ μ₀ σ' - cost a (squared f) α₀ αr σ₁ μ₀ (σ + # 2 * π) ∣
+        ≤ Q * ∣ sheet (squared f) α₀ αr lon₀ iso₀ σ' - sheet (squared f) α₀ αr lon₀ iso₀ (σ + # 2 * π) ∣
+    → γ * Q < # 2 * min (- arc_length a (squared f) α₀ σ₁ σ - L / # 2) (L / # 2)
+    → cost a (squared f) α₀ αr σ₁ μ₀ σ' < cost a (squared f) α₀ αr σ₁ μ₀ σ
+unfolding k K J s
+half_revolution_behind {f} {α₀} {αr} {a} lon₀ iso₀ σ₁ μ₀ f0 f1 s0 c0 cr a0 γ' L' turn' is σ σ' Q far same steep enough =
+    let g : γ' ≡ γ f0 f1 s0 c0 = by_real （ turn' 𝟘 ， K_turn f0 f1 s0 c0 cr lon₀ iso₀ 𝟘 ） (reify reals) tt in
+    let l : L' ≡ L f0 f1 s0 c0 a a0 σ₁ = is ∙ sym (L_is f0 f1 s0 c0 a a0 σ₁) in
+    behind f0 f1 s0 c0 a a0 σ₁ cr lon₀ iso₀ μ₀ σ σ' Q (by_real （ far ， l ） (reify reals) tt) same steep
+      (subst (λ (x : ℝ). x * Q < # 2 * min (- arc_length a (squared f) α₀ σ₁ σ - L f0 f1 s0 c0 a a0 σ₁ / # 2) (L f0 f1 s0 c0 a a0 σ₁ / # 2)) g
+        (subst (λ (x : ℝ). γ' * Q < # 2 * min (- arc_length a (squared f) α₀ σ₁ σ - x / # 2) (x / # 2)) l enough))
+
+-- Theorem 5 (Next Crossing) of that paper. (a) The revolution from any place on consists of at most three pieces on which K is strictly monotone.
+pub next_pieces : {f α₀ αr : ℝ} (lon₀ iso₀ : ℝ) → 𝟘 ≤ f → f < 𝟙 → 𝟘 < Real.sin α₀ → 𝟘 < Real.cos α₀ → Real.cos αr ≢ 𝟘 → (σ₀ : ℝ)
+    → ∃ λ (c₁ : ℝ). ∃ λ (c₂ : ℝ). (σ₀ ≤ c₁ × c₁ ≤ c₂ × c₂ ≤ σ₀ + # 2 * π)
+        × (Up (sheet (squared f) α₀ αr lon₀ iso₀) σ₀ c₁ ∨₁ Down (sheet (squared f) α₀ αr lon₀ iso₀) σ₀ c₁)
+        × (Up (sheet (squared f) α₀ αr lon₀ iso₀) c₁ c₂ ∨₁ Down (sheet (squared f) α₀ αr lon₀ iso₀) c₁ c₂)
+        × (Up (sheet (squared f) α₀ αr lon₀ iso₀) c₂ (σ₀ + # 2 * π) ∨₁ Down (sheet (squared f) α₀ αr lon₀ iso₀) c₂ (σ₀ + # 2 * π))
+unfolding Steady N K
+next_pieces lon₀ iso₀ f0 f1 s0 c0 cr = three_pieces f0 f1 s0 c0 cr lon₀ iso₀
+
+-- (c) If this revolution contains no crossing, K lies above an integer n by less than γ at its start, and there is a crossing on the sheet
+-- n + 1 in the following revolution.
+pub next_revolution : {f α₀ αr : ℝ} (lon₀ iso₀ : ℝ) → 𝟘 ≤ f → f < 𝟙 / # 2 → 𝟘 < Real.sin α₀ → 𝟘 < Real.cos α₀ → Real.cos αr ≢ 𝟘
+    → (γ : ℝ) → ((σ : ℝ) → sheet (squared f) α₀ αr lon₀ iso₀ (σ + # 2 * π) ≡ sheet (squared f) α₀ αr lon₀ iso₀ σ + 𝟙 - γ)
+    → (σ₀ : ℝ) → ((σ : ℝ) (n : ℤ) → σ₀ ≤ σ → σ ≤ σ₀ + # 2 * π → sheet (squared f) α₀ αr lon₀ iso₀ σ ≢ ℤ↑ n)
+    → ∃ λ (n : ℤ). (ℤ↑ n < sheet (squared f) α₀ αr lon₀ iso₀ σ₀ × sheet (squared f) α₀ αr lon₀ iso₀ σ₀ < ℤ↑ n + γ)
+        × ∃ λ (σ : ℝ). σ₀ + # 2 * π ≤ σ × σ ≤ σ₀ + # 4 * π × sheet (squared f) α₀ αr lon₀ iso₀ σ ≡ ℤ↑ (n + # 1)
+unfolding N K
+next_revolution {f} {α₀} {αr} lon₀ iso₀ f0 half s0 c0 cr γ' turn' σ₀ none =
+    let f1 : f < 𝟙 = by_real half (reify reals) tt in
+    let g : γ f0 f1 s0 c0 ≡ γ' = by_real （ turn' 𝟘 ， K_turn f0 f1 s0 c0 cr lon₀ iso₀ 𝟘 ） (reify reals) tt in
+    obtain (none_here f0 f1 s0 c0 cr lon₀ iso₀ half σ₀ none) λ n h.
+      ∣ (n, ((h.0.0, by_real （ h.0.1 ， g ） (reify reals) tt), h.1)) ∣₁
+
+-- The lengths after a whole and after half a revolution
+mod _ {f α₀ : ℝ} (f0 : 𝟘 ≤ f) (f1 : f < 𝟙) (s0 : 𝟘 < Real.sin α₀) (c0 : 𝟘 < Real.cos α₀) (a : ℝ) (a0 : 𝟘 < a) (σ₁ : ℝ) where
+  pub arc_turn : (σ : ℝ) → arc_length a (squared f) α₀ σ₁ (σ + # 2 * π) ≡ arc_length a (squared f) α₀ σ₁ σ + arc_length a (squared f) α₀ 𝟘 (# 2 * π)
+  unfolding s L
+  arc_turn = s_turn f0 f1 s0 c0 a a0 σ₁
+
+  pub arc_half : arc_length a (squared f) α₀ σ₁ (σ₁ + π) ≡ arc_length a (squared f) α₀ 𝟘 (# 2 * π) / # 2
+  unfolding s L
+  arc_half =
+      let z : arc_length a (squared f) α₀ σ₁ σ₁ ≡ 𝟘 = unfold arc_length in (ap (λ (x : ℝ). a * x) interval_integral-integral_same ∙ by_real tt (reify reals) tt) in
+      by_real （ half_length f0 f1 s0 c0 a a0 σ₁ σ₁ ， half_length f0 f1 s0 c0 a a0 σ₁ (σ₁ + π) ， s_turn f0 f1 s0 c0 a a0 σ₁ σ₁ ， z ，
+        ap (arc_length a (squared f) α₀ σ₁) {x = σ₁ + # 2 * π} {y = σ₁ + π + π} (by_real tt (reify reals) tt) ） (reify reals) tt
+
+  pub lox_turn : (αr μ₀ σ : ℝ) → lox_length a (squared f) α₀ αr μ₀ (σ + # 2 * π) ≡ lox_length a (squared f) α₀ αr μ₀ σ
+  unfolding M lox_length
+  lox_turn αr μ₀ σ = ap (λ (x : ℝ). (x - μ₀) / Real.cos αr) (M_turn f0 f1 s0 c0 a a0 σ₁ σ)

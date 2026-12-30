@@ -25,14 +25,14 @@ Pure-Rust, multi-ISA SIMD (`AVX-512`, `AVX2+FMA`, `AArch64 NEON`, `Scalar`) and 
 
 ```toml
 [dependencies]
-dromic-core = "0.9"
+dromic-core = "1.1"
 ```
 
 ### `Cargo.toml` (`#![no_std]` + `libm` + `serde`)
 
 ```toml
 [dependencies]
-dromic-core = { version = "0.9", default-features = false, features = ["libm", "serde"] }
+dromic-core = { version = "1.1", default-features = false, features = ["libm", "serde"] }
 ```
 
 ## Quick Start

@@ -1,0 +1,675 @@
+-- Theorem 9 of the paper on one evaluation (one_evaluation.tex): when rounded values prove that a crossing is the closest one.
+from crossings.Cost use J_monotone
+unfoldable from crossings.Curves use cos_sq, speed
+from crossings.Exceptions use Between, Turn, half_revolution_exceptions
+from crossings.Halfrevolution use arc_half, arc_turn, half_revolution_deficit, he, hn, speeds, squared
+from crossings.Hidden use hidden, up_weak
+from crossings.Lengths use has_deriv_arc, has_deriv_lox, has_deriv_sheet
+unfoldable from crossings.Lengths use arc_length, cost, lox_length, sheet
+from crossings.Rule use Down, K_monotone, Piece, Up
+from crossings.Signs use rises_through
+from mathlib.Algebra.Arithmetic.Int use ℤ↑
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Defs use mul_left_cancel₀
+from mathlib.Algebra.Order.Floor.Defs use ⌈◌⌉
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_nonneg, abs_of_nonneg, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use mul-pos, mul_nonneg
+from mathlib.Algebra.Order.Ring.Abs use abs-mul
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Data.Set.Defs use Set, set_of
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use interval_integral-integral_same
+from mathlib.Order.Defs.LinearOrder use le_total, lt-or-ge, lt-or-gt_of_ne, max-eq_left, max-eq_right, min-eq_left, min-eq_right
+from mathlib.Order.Defs.PartialOrder use le_of_lt, le_rfl, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, by_em, in_eq, max, min, obtain, or_elim, or_inl, or_inr, out_eq, refl, subst, suc, suppose_not, sym, zero, ℕ, ℤ, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌∩◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, field_simp, found, in_field, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Steps.Omega use all_arith
+from mathlib.Topology.Defs.Basic use Continuous
+from mathlib.Topology.Defs.Filter use IsCompact
+mod Continuous where
+  pub from mathlib.Topology.Algebra.Order.Group.Continuous use abs
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use add, mul
+  pub from mathlib.Topology.ContinuousOn.Continuous use continuous_on
+  pub from mathlib.Topology.Continuous.Continuous use comp, const, id, iff_ContinuousAt
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use continuous_at, id
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul
+mod IsClosed where
+  pub from mathlib.Topology.Separation.Hausdorff.IsClosed use eq
+mod IsCompact where
+  pub from mathlib.Topology.Compactness.Compact.IsCompact use inter_right
+  pub from mathlib.Topology.Order.Compact.IsCompact use exists_IsMinOn, icc
+mod IsMinOn where
+  pub from mathlib.Order.Filter.Extr.IsMinOn use iff
+mod Int where
+  pub from mathlib.Algebra.Order.Floor.Defs.Int use ceil-le, le-ceil
+  pub from mathlib.Algebra.Order.Floor.Ring.Int use ceil-lt-add-one
+  pub from mathlib.Algebra.Order.Ring.Cast.Int use cast-le, cast-lt
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-neg, cast-one, cast-sub
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin, sin-sq-add-cos-sq
+  pub from mathlib.Analysis.Real.Pi.Bounds.Real use pi-gt-three
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use pi-pos, sin-eq-zero_iff
+  pub mod Continuous where
+    pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real.Continuous use sin
+mod Set where
+  pub from mathlib.Data.Set.Basic.Set use mem-inter_iff
+  pub from mathlib.Data.Set.Operations.Set use mem-of_pred
+  pub from mathlib.Order.Interval.Set.Defs.Set use Icc, mem-Icc
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Basic.Set.Nonempty use of_mem
+
+-- body
+-- What the computed values say about a piece, for functions κ and j of the distance from its beginning. Here κ rises, j is monotone, and κ
+-- has the integer value k at the place t, where j is not larger than at the other integer values. x, y are the computed values of κ and
+-- b₁ ≤ b₂ those of j at both ends.
+mod _ (κ j : ℝ → ℝ) (l : ℝ) (l0 : 𝟘 < l) (cont : Continuous κ) (up : Up κ 𝟘 l) (mono : Up j 𝟘 l ∨₁ Down j 𝟘 l)
+    (x y b₁ b₂ ε εJ : ℝ) (ex : ∣ x - κ 𝟘 ∣ ≤ ε) (ey : ∣ y - κ l ∣ ≤ ε) (e₁ : ∣ b₁ - j 𝟘 ∣ ≤ εJ) (e₂ : ∣ b₂ - j l ∣ ≤ εJ) (order : b₁ ≤ b₂)
+    (k : ℤ) (t : ℝ) (t0 : 𝟘 ≤ t) (tl : t ≤ l) (at-t : κ t ≡ ℤ↑ k) (least : (t' : ℝ) (k' : ℤ) → 𝟘 ≤ t' → t' ≤ l → κ t' ≡ ℤ↑ k' → j t ≤ j t') where
+  κ-up : (u v : ℝ) → 𝟘 ≤ u → u ≤ v → v ≤ l → κ u ≤ κ v
+  κ-up u v a h b = by_em (u ≡ v) (λ e. by_real (ap κ e) (reify reals) tt) λ n. le_of_lt (up u v a (by_real （ h ， n ） (reify reals) tt) b)
+
+  -- The cost is never below the computed one at the beginning by more than its error.
+  not-below : b₁ - εJ ≤ j t
+  not-below =
+      or_elim mono
+        (λ u. by_em (𝟘 ≡ t) (λ e. by_real （ ap j e ， e₁ ） (reify reals) tt) λ n. by_real （ u 𝟘 t le_rfl (by_real （ t0 ， n ） (reify reals) tt) tl ， e₁ ） (reify reals) tt)
+        λ d. by_em (t ≡ l) (λ e. by_real （ ap j e ， e₂ ， order ） (reify reals) tt) λ n. by_real （ d t l t0 (by_real （ tl ， n ） (reify reals) tt) le_rfl ， e₂ ， order ） (reify reals) tt
+
+  -- What can be the case, one line for each rule of the theorem
+  Cases : Type 0
+  Cases =
+      (x ≤ y × y < ℤ↑ k × ℤ↑ k ≤ y + ε × κ l - ℤ↑ k ≤ ε)
+        ∨₁ (x ≤ y × ℤ↑ k ≤ x × x ≤ ℤ↑ k + ε)
+        ∨₁ (y ≤ x × x - y < # 2 * ε × y - ε ≤ ℤ↑ k × ℤ↑ k ≤ x + ε)
+        ∨₁ (𝟙 ≤ ∣ x - y ∣ + # 2 * ε × b₂ ≤ b₁ + # 2 * εJ)
+        ∨₁ (x ≤ y × x ≤ ℤ↑ k × ℤ↑ k ≤ y × ℤ↑ k < x + 𝟙)
+        ∨₁ (x ≤ y × ∃ λ (k' : ℤ). (x ≤ ℤ↑ k' × ℤ↑ {R = ℝ} k' ≤ y × ℤ↑ k' < x + 𝟙) × ℤ↑ k' < κ 𝟘)
+
+  -- k is the first integer from the beginning, or the piece is long and j almost constant.
+  first-or-long : ℤ↑ k - 𝟙 < κ 𝟘 ∨₁ (𝟙 ≤ ∣ x - y ∣ + # 2 * ε × b₂ ≤ b₁ + # 2 * εJ)
+  first-or-long =
+      by_em (ℤ↑ k - 𝟙 < κ 𝟘) (λ h. or_inl h) λ n.
+        let h : κ 𝟘 ≤ ℤ↑ k - 𝟙 = by_real n (reify reals) tt in
+        let e : ℤ↑ {R = ℝ} (k - # 1) ≡ ℤ↑ k - 𝟙 = Int.cast-sub k (# 1) ∙ ap (λ (y : ℝ). ℤ↑ k - y) Int.cast-one in
+        or_elim mono
+          (λ u. absurd (obtain (rises_through κ 𝟘 t (ℤ↑ k - 𝟙) cont t0 h (by_real at-t (reify reals) tt)) λ t' q.
+            let r = least t' (k - # 1) q.0 (by_real （ q.1 ， tl ） (reify reals) tt) (q.2 ∙ sym e) in
+            by_em (t' ≡ t) (λ e'. by_real （ q.2 ， at-t ， ap κ e' ） (reify reals) tt) λ n'.
+              by_real （ u t' t q.0 (by_real （ q.1 ， n' ） (reify reals) tt) tl ， r ） (reify reals) tt))
+          λ d. or_inr (by_real （ h ， at-t ， κ-up t l t0 tl le_rfl ， ex ， ey ） (reify reals) tt, by_real （ d 𝟘 l le_rfl l0 le_rfl ， e₁ ， e₂ ） (reify reals) tt)
+
+  cases : Cases
+  unfolding Cases
+  cases =
+      let lo : κ 𝟘 ≤ ℤ↑ k = by_real （ κ-up 𝟘 t le_rfl t0 tl ， at-t ） (reify reals) tt in
+      let hi : ℤ↑ k ≤ κ l = by_real （ κ-up t l t0 tl le_rfl ， at-t ） (reify reals) tt in
+      let inc = up 𝟘 l le_rfl l0 le_rfl in
+      or_elim first-or-long
+        (λ near. or_elim (lt-or-ge y x)
+          (λ r. or_inr (or_inr (or_inl (by_real r (reify reals) tt, by_real （ inc ， ex ， ey ） (reify reals) tt, by_real （ lo ， ex ， r ） (reify reals) tt, by_real （ hi ， ey ， r ） (reify reals) tt))))
+          λ s. or_elim (lt-or-ge y (ℤ↑ k))
+            (λ b. or_inl (s, b, by_real （ hi ， ey ） (reify reals) tt, by_real （ ey ， b ） (reify reals) tt))
+            λ b. or_elim (lt-or-ge (ℤ↑ k) x)
+              (λ a. or_inr (or_inl (s, by_real a (reify reals) tt, by_real （ lo ， ex ） (reify reals) tt)))
+              λ a. or_elim (lt-or-ge (ℤ↑ k) (x + 𝟙))
+                (λ c. or_inr (or_inr (or_inr (or_inr (or_inl (s, a, b, c))))))
+                λ c. or_inr (or_inr (or_inr (or_inr (or_inr (s, ∣ (⌈ x ⌉,
+                  ((Int.le-ceil x, by_real （ (let q : ℤ↑ {R = ℝ} ⌈ x ⌉ ≤ ℤ↑ k = Int.cast-le.1 (Int.ceil-le.1 (by_real c (reify reals) tt)) in q) ， b ） (reify reals) tt, Int.ceil-lt-add-one x),
+                    (let e : ℤ↑ {R = ℝ} (k - # 1) ≡ ℤ↑ k - 𝟙 = Int.cast-sub k (# 1) ∙ ap (λ (y : ℝ). ℤ↑ k - y) Int.cast-one in
+                     let q : ℤ↑ {R = ℝ} ⌈ x ⌉ ≤ ℤ↑ (k - # 1) = Int.cast-le.1 (Int.ceil-le.1 (by_real （ c ， e ） (reify reals) tt)) in
+                     by_real （ q ， e ， near ） (reify reals) tt))) ∣₁))))))
+        λ w. or_inr (or_inr (or_inr (or_inl w)))
+
+-- The statement. Let K be computed as x at the beginning of a piece, the end with the smaller computed cost b₁, and as y at the other end, whose
+-- computed cost is b₂. Let s = 1 if K rises from x to y and s = -1 if it falls. Then these are the numbers of the theorem for this piece. `far` says
+-- that J(P) lies below a number by more than its rounding error, `confirmed` that the crossing of a turn has been found and is not closer than P,
+-- and C is the change of the cost that Theorem 8 allows.
+abbrev pub Numbers : (far : ℝ → Type 0) (confirmed : ℤ → Type 0) (ε εJ C x y b₁ b₂ : ℝ) → Type 0
+Numbers far confirmed ε εJ C x y b₁ b₂ =
+    (s : ℝ) → s ≡ 𝟙 ∨₁ s ≡ - 𝟙 → s * x ≤ s * y
+    → ((n : ℤ) → s * x ≤ s * ℤ↑ n → s * ℤ↑ n ≤ s * y → s * ℤ↑ n < s * x + 𝟙 → far b₁ ∨₁ confirmed n)
+      × ((n : ℤ) → s * y < s * ℤ↑ n → s * ℤ↑ n ≤ s * y + ε → far (b₂ - C))
+      × ((n : ℤ) → s * ℤ↑ n ≤ s * x → s * x ≤ s * ℤ↑ n + ε → far (b₁ - C))
+      × (∣ x - y ∣ < # 2 * ε → (n : ℤ) → s * x - ε ≤ s * ℤ↑ n → s * ℤ↑ n ≤ s * y + ε → far (b₁ - C))
+      × (𝟙 ≤ ∣ x - y ∣ + # 2 * ε → b₂ ≤ b₁ + # 2 * εJ → far b₁)
+
+-- A crossing R of the turn n that has been confirmed for the piece from p to r: K is monotone on a stretch that contains the piece and R. Either R is
+-- the crossing P, or P is closer.
+abbrev pub Confirmed : (K J : ℝ → ℝ) (p r P : ℝ) (n : ℤ) → Type 0
+Confirmed K J p r P n =
+    ∃ λ (R : ℝ). K R ≡ ℤ↑ n × (∃ λ (l : ℝ). ∃ λ (r' : ℝ). (l ≤ p × r ≤ r') × (l ≤ R × R ≤ r') × (Up K l r' ∨₁ Down K l r')) × (R ≡ P ∨₁ J P < J R)
+
+-- C is at least the change of the cost that Theorem 8 allows on an arc y on which 2 π K changes by at most H.
+abbrev pub Allowed : (f α₀ αr a H C : ℝ) → Type 0
+Allowed f α₀ αr a H C =
+    (y η : ℝ) → 𝟘 ≤ y → y ≤ π → η ≤ H → ∣ Real.sin αr / Real.cos αr ∣ * Real.cos α₀ * y ^ₙ 3 / # 28 ≤ η
+      → (𝟙 - f) * ((Real.sin α₀ - ∣ Real.sin αr / Real.cos αr ∣ * Real.cos α₀) * y) ≤ η → a * ((𝟙 + √ (# 2)) * y + √ (# 2) * η) ≤ C
+
+abbrev Mono : (F : ℝ → ℝ) (p r : ℝ) → Type 0
+Mono F p r = Up F p r ∨₁ Down F p r
+
+abbrev Sign : ℝ → Type 0
+Sign s = s ≡ 𝟙 ∨₁ s ≡ - 𝟙
+
+-- The two orders of the places in `Between`
+between-up : (F : ℝ → ℝ) (x y : ℝ) → x ≤ y → Between F x y → Mono F x y
+between-up F x y l h = subst (λ (u : ℝ). Mono F u y) (min-eq_left l) (subst (λ (u : ℝ). Mono F (min x y) u) (max-eq_right l) h)
+
+between-down : (F : ℝ → ℝ) (x y : ℝ) → y ≤ x → Between F x y → Mono F y x
+between-down F x y l h = subst (λ (u : ℝ). Mono F u x) (min-eq_right l) (subst (λ (u : ℝ). Mono F (min x y) u) (max-eq_left l) h)
+
+-- A strictly monotone function, seen along the line from α in one direction and multiplied by a sign
+turned : (F : ℝ → ℝ) (α o : ℝ) → Sign o → (p r t₁ t₂ : ℝ) → Mono F p r → ((t : ℝ) → t₁ ≤ t → t ≤ t₂ → p ≤ α + o * t × α + o * t ≤ r) → Mono (λ t. F (α + o * t)) t₁ t₂
+turned F α o ho p r t₁ t₂ h inside =
+    or_elim ho
+      (λ e.
+        let l : (x y : ℝ) → x < y → α + o * x < α + o * y = λ x y xy. by_real （ xy ， ap (λ (u : ℝ). u * (y - x)) e ） (reify reals) tt in
+        or_elim h
+          (λ u. or_inl λ x y a xy b. u _ _ (inside x a (by_real （ xy ， b ） (reify reals) tt)).0 (l x y xy) (inside y (by_real （ a ， xy ） (reify reals) tt) b).1)
+          λ d. or_inr λ x y a xy b. d _ _ (inside x a (by_real （ xy ， b ） (reify reals) tt)).0 (l x y xy) (inside y (by_real （ a ， xy ） (reify reals) tt) b).1)
+      λ e.
+        let l : (x y : ℝ) → x < y → α + o * y < α + o * x = λ x y xy. by_real （ xy ， ap (λ (u : ℝ). u * (y - x)) e ） (reify reals) tt in
+        or_elim h
+          (λ u. or_inr λ x y a xy b. u _ _ (inside y (by_real （ a ， xy ） (reify reals) tt) b).0 (l x y xy) (inside x a (by_real （ xy ， b ） (reify reals) tt)).1)
+          λ d. or_inl λ x y a xy b. d _ _ (inside y (by_real （ a ， xy ） (reify reals) tt) b).0 (l x y xy) (inside x a (by_real （ xy ， b ） (reify reals) tt)).1
+
+times-sign : (F : ℝ → ℝ) (s : ℝ) → Sign s → (t₁ t₂ : ℝ) → Mono F t₁ t₂ → Mono (λ t. s * F t) t₁ t₂
+times-sign F s hs t₁ t₂ h =
+    or_elim hs
+      (λ e.
+        let l : (u v : ℝ) → u < v → s * u < s * v = λ u v uv. by_real （ uv ， ap (λ (x : ℝ). x * (v - u)) e ） (reify reals) tt in
+        or_elim h (λ i. or_inl λ x y a xy b. l _ _ (i x y a xy b)) λ d. or_inr λ x y a xy b. l _ _ (d x y a xy b))
+      λ e.
+        let l : (u v : ℝ) → u < v → s * v < s * u = λ u v uv. by_real （ uv ， ap (λ (x : ℝ). x * (v - u)) e ） (reify reals) tt in
+        or_elim h (λ i. or_inr λ x y a xy b. l _ _ (i x y a xy b)) λ d. or_inl λ x y a xy b. l _ _ (d x y a xy b)
+
+-- One of the two signs makes it rise.
+oriented : (F : ℝ → ℝ) (t₁ t₂ : ℝ) → Mono F t₁ t₂ → ∃ λ (s : ℝ). Sign s × Up (λ t. s * F t) t₁ t₂
+oriented F t₁ t₂ h =
+    or_elim h
+      (λ i. ∣ (𝟙, (or_inl refl, λ x y a xy b. by_real (i x y a xy b) (reify reals) tt)) ∣₁)
+      λ d. ∣ (- 𝟙, (or_inr refl, λ x y a xy b. by_real (d x y a xy b) (reify reals) tt)) ∣₁
+
+sign-square : (s : ℝ) → Sign s → s * s ≡ 𝟙
+sign-square s h = or_elim h (λ e. by_real （ ap (λ (x : ℝ). x * s) e ， e ） (reify reals) tt) λ e. by_real （ ap (λ (x : ℝ). x * s) e ， e ） (reify reals) tt
+
+sign-abs : (s v : ℝ) → Sign s → ∣ s * v ∣ ≡ ∣ v ∣
+sign-abs s v h = or_elim h (λ e. by_real (ap (λ (x : ℝ). x * v) e) (reify reals) tt) λ e. by_real (ap (λ (x : ℝ). x * v) e) (reify reals) tt
+
+sign-minus : (s : ℝ) → Sign s → Sign (- s)
+sign-minus s h = or_elim h (λ e. or_inr (by_real e (reify reals) tt)) λ e. or_inl (by_real e (reify reals) tt)
+
+-- A sign times an integer is an integer.
+sign-int : (s : ℝ) (n : ℤ) → Sign s → ∃ λ (k : ℤ). ℤ↑ k ≡ s * ℤ↑ n
+sign-int s n h =
+    or_elim h (λ e. ∣ (n, by_real (ap (λ (x : ℝ). x * ℤ↑ n) e) (reify reals) tt) ∣₁)
+      λ e. ∣ (- n, by_real （ ap (λ (x : ℝ). x * ℤ↑ n) e ， Int.cast-neg {R = ℝ} n ） (reify reals) tt) ∣₁
+
+-- There is a closest crossing, because the cost grows at least like the distance from σ₁.
+closest-exists : (K J : ℝ → ℝ) → Continuous K → Continuous J → (c σ₁ : ℝ) → 𝟘 < c → ((σ : ℝ) → c * ∣ σ - σ₁ ∣ ≤ J σ) → (Q₀ : ℝ) (n₀ : ℤ) → K Q₀ ≡ ℤ↑ n₀
+    → ∃ λ (Q : ℝ). ∃ λ (n : ℤ). K Q ≡ ℤ↑ n × ((σ : ℝ) (n' : ℤ) → K σ ≡ ℤ↑ n' → J Q ≤ J σ)
+closest-exists K J cK cJ c σ₁ c0 far Q₀ n₀ e₀ =
+    let nc = ne_of_gt c0 in
+    let M = J Q₀ / c in let eM : M * c ≡ J Q₀ = field_simp (in_field ℝ ⨾ nc) (reify terms) found tt in
+    let g : ℝ → ℝ = λ σ. Real.sin (K σ * π) in
+    let cg : Continuous g = Continuous.comp Real.Continuous.sin (Continuous.mul cK Continuous.const) in
+    let Z : Set ℝ = set_of λ (σ : ℝ). g σ ≡ᵖ 𝟘 in
+    let hit : (σ : ℝ) (n : ℤ) → K σ ≡ ℤ↑ n → g σ ≡ 𝟘 = λ σ n e. Real.sin-eq-zero_iff.1 ∣ (n, by_real (ap (λ (x : ℝ). x * π) e) (reify reals) tt) ∣₁ in
+    let S = Set.Icc (σ₁ - M) (σ₁ + M) ∩ Z in
+    let comp : IsCompact S = IsCompact.inter_right IsCompact.icc (IsClosed.eq cg Continuous.const) in
+    let member : (σ : ℝ) (n : ℤ) → K σ ≡ ℤ↑ n → ∣ σ - σ₁ ∣ ≤ M → σ ∈ S = λ σ n e l.
+          (Set.mem-inter_iff _ _ _).1 (Set.mem-Icc.1 (by_real l (reify reals) tt, by_real l (reify reals) tt), Set.mem-of_pred.1 (in_eq (hit σ n e))) in
+    let near : (σ : ℝ) → J σ ≤ J Q₀ → ∣ σ - σ₁ ∣ ≤ M = λ σ h. suppose_not λ n.
+          let d : 𝟘 < ∣ σ - σ₁ ∣ - M = by_real n (reify reals) tt in by_real （ mul-pos d c0 ， eM ， far σ ， h ） (reify reals) tt in
+    let m₀ = member Q₀ n₀ e₀ (near Q₀ le_rfl) in
+    obtain (IsCompact.exists_IsMinOn comp (Set.Nonempty.of_mem m₀) (Continuous.continuous_on cJ)) λ Q h.
+      obtain (Real.sin-eq-zero_iff.0 (out_eq (Set.mem-of_pred.0 ((Set.mem-inter_iff _ _ _).0 h.0).1))) λ n e.
+        let eq : K Q ≡ ℤ↑ n = by_real (mul_left_cancel₀ (ne_of_gt Real.pi-pos) (let q : π * K Q ≡ π * ℤ↑ n = by_real e (reify reals) tt in q)) (reify reals) tt in
+        ∣ (Q, ∣ (n, (eq, λ σ n' e'.
+          or_elim (le_total (J σ) (J Q₀)) (λ l. IsMinOn.iff.0 h.1 σ (member σ n' e' (near σ l)))
+            λ l. by_real （ l ， IsMinOn.iff.0 h.1 Q₀ m₀ ） (reify reals) tt)) ∣₁) ∣₁
+
+-- A place between the first and the last one lies on one of the pieces.
+locate : (d : ℕ → ℝ) (Q : ℝ) → d 0 ≤ Q → (k : ℕ) → d 0 < d k → Q ≤ d k → ∃ λ (i : ℕ). i < k × (d i ≤ Q × Q ≤ d (suc i))
+locate d Q a zero h b = absurd (by_real h (reify reals) tt)
+locate d Q a (suc k) h b =
+    or_elim (lt-or-ge Q (d k))
+      (λ l. obtain (locate d Q a k (by_real （ a ， l ） (reify reals) tt) (le_of_lt l)) λ i q. ∣ (i, (omega (all_arith, q.0), q.1)) ∣₁)
+      λ l. ∣ (k, (omega all_arith, (l, b))) ∣₁
+
+-- The revolution around the start is cut into m pieces at the places d₀ < … < d_m, on which K and J are strictly monotone. K° and J° are the computed
+-- values there, with errors of at most ε and εJ. The piece i begins at its end A i with the smaller computed cost.
+mod _ (K J : ℝ → ℝ) (contK : Continuous K) (ε εJ C : ℝ) (C0 : 𝟘 ≤ C)
+    (d : ℕ → ℝ) (m : ℕ) (inc : (i : ℕ) → i < m → d i < d (suc i)) (mK : (i : ℕ) → i < m → Mono K (d i) (d (suc i))) (mJ : (i : ℕ) → i < m → Mono J (d i) (d (suc i)))
+    (K° J° : ℕ → ℝ) (eK : (i : ℕ) → i ≤ m → ∣ K° i - K (d i) ∣ ≤ ε) (eJ : (i : ℕ) → i ≤ m → ∣ J° i - J (d i) ∣ ≤ εJ)
+    (A B : ℕ → ℕ) (ends : (i : ℕ) → i < m → ((A i ≡ i × B i ≡ suc i) ∨₁ (A i ≡ suc i × B i ≡ i)) × J° (A i) ≤ J° (B i))
+    (P : ℝ) where
+  abbrev Found : (i : ℕ) (n : ℤ) → Type 0
+  Found i = Confirmed K J (d i) (d (suc i)) P
+
+  abbrev far : ℝ → Type 0
+  far v = J P + εJ < v
+
+  mod _ (numbers : (i : ℕ) → i < m → Numbers far (Found i) ε εJ C (K° (A i)) (K° (B i)) (J° (A i)) (J° (B i))) where
+    -- Let K run toward an integer n on the way from c to a on the piece i, and let its computed value at a fall short of n by at most ε. Then the
+    -- number of the end a belongs to those of the theorem, whichever end the piece begins at.
+    shared : (i a c : ℕ) → i < m → ((a ≡ i × c ≡ suc i) ∨₁ (a ≡ suc i × c ≡ i)) → (s : ℝ) → Sign s → s * K (d c) < s * K (d a) → ∣ K° a - K (d a) ∣ ≤ ε → ∣ K° c - K (d c) ∣ ≤ ε
+        → (n : ℤ) → s * K° a < s * ℤ↑ n → s * ℤ↑ n ≤ s * K° a + ε → far (J° a - C)
+    shared i a c im which s hs run ea ec n below near =
+        let E = ends i im in
+        let mine : (A i ≡ a × B i ≡ c) ∨₁ (A i ≡ c × B i ≡ a) =
+              or_elim E.0
+                (λ h. or_elim which (λ w. or_inl (h.0 ∙ sym w.0, h.1 ∙ sym w.1)) λ w. or_inr (h.0 ∙ sym w.1, h.1 ∙ sym w.0))
+                λ h. or_elim which (λ w. or_inr (h.0 ∙ sym w.1, h.1 ∙ sym w.0)) λ w. or_inl (h.0 ∙ sym w.0, h.1 ∙ sym w.1) in
+        let N = numbers i im in
+        let sa : ∣ s * K° a - s * K (d a) ∣ ≤ ε = by_real （ ea ， sign-abs s (K° a - K (d a)) hs ， ap (λ (x : ℝ). ∣ x ∣) {x = s * (K° a - K (d a))} {y = s * K° a - s * K (d a)} (by_real tt (reify reals) tt) ） (reify reals) tt in
+        let sc : ∣ s * K° c - s * K (d c) ∣ ≤ ε = by_real （ ec ， sign-abs s (K° c - K (d c)) hs ， ap (λ (x : ℝ). ∣ x ∣) {x = s * (K° c - K (d c))} {y = s * K° c - s * K (d c)} (by_real tt (reify reals) tt) ） (reify reals) tt in
+        let swap : ∣ s * K° a - s * K° c ∣ ≡ ∣ K° a - K° c ∣ = ap (λ (x : ℝ). ∣ x ∣) {x = s * K° a - s * K° c} {y = s * (K° a - K° c)} (by_real tt (reify reals) tt) ∙ sign-abs s (K° a - K° c) hs in
+        or_elim mine
+          (λ w.
+            -- The piece begins at a.
+            let N' : Numbers far (Found i) ε εJ C (K° a) (K° c) (J° a) (J° c) =
+                  subst (λ (x : ℕ). Numbers far (Found i) ε εJ C (K° a) (K° x) (J° a) (J° x)) w.1 (subst (λ (x : ℕ). Numbers far (Found i) ε εJ C (K° x) (K° (B i)) (J° x) (J° (B i))) w.0 N) in
+            or_elim (lt-or-ge (s * K° a) (s * K° c))
+              (λ h. (N' s hs (le_of_lt h)).3 (by_real （ swap ， sa ， sc ， run ， h ） (reify reals) tt) n (by_real （ below ， near ） (reify reals) tt) (by_real （ near ， h ） (reify reals) tt))
+              λ h. (N' (- s) (sign-minus s hs) (by_real h (reify reals) tt)).2 n (by_real below (reify reals) tt) (by_real near (reify reals) tt))
+          λ w.
+            let N' : Numbers far (Found i) ε εJ C (K° c) (K° a) (J° c) (J° a) =
+                  subst (λ (x : ℕ). Numbers far (Found i) ε εJ C (K° c) (K° x) (J° c) (J° x)) w.1 (subst (λ (x : ℕ). Numbers far (Found i) ε εJ C (K° x) (K° (B i)) (J° x) (J° (B i))) w.0 N) in
+            let less : J° c ≤ J° a = subst (λ (x : ℕ). J° c ≤ J° x) w.1 (subst (λ (x : ℕ). J° x ≤ J° (B i)) w.0 E.1) in
+            or_elim (lt-or-ge (s * K° a) (s * K° c))
+              (λ h.
+                let r = (N' (- s) (sign-minus s hs) (by_real h (reify reals) tt)).3 (by_real （ swap ， sa ， sc ， run ， h ） (reify reals) tt) n (by_real （ near ， h ） (reify reals) tt) (by_real （ below ， near ） (reify reals) tt) in
+                by_real （ r ， less ） (reify reals) tt)
+              λ h. (N' s hs h).1 n below near
+
+    mod _ (hid : (u v : ℝ) → u ≤ v → v - u ≤ π → Mono K u v → ∣ K v - K u ∣ ≤ ε → ∣ J v - J u ∣ ≤ C) (short : (i : ℕ) → i < m → d (suc i) - d i ≤ π)
+        (first-end : (n : ℤ) → ∣ K° 0 - ℤ↑ n ∣ ≤ ε → far (J° 0)) (last-end : (n : ℤ) → ∣ K° m - ℤ↑ n ∣ ≤ ε → far (J° m))
+        (Q : ℝ) (n : ℤ) (KQ : K Q ≡ ℤ↑ n) (closer : J Q < J P) (least : (σ : ℝ) (n' : ℤ) → K σ ≡ ℤ↑ n' → J Q ≤ J σ) where
+      -- The piece i leads from α = d (a) to β = d (b). In the direction o the distance t of Q from α is o (Q - α).
+      inside : (i a b : ℕ) → i < m → (o : ℝ) → Sign o → (l : ℝ) → 𝟘 < l → d b ≡ d a + o * l → A i ≡ a → B i ≡ b → a ≤ m → b ≤ m
+          → ((t : ℝ) → 𝟘 ≤ t → t ≤ l → d i ≤ d a + o * t × d a + o * t ≤ d (suc i)) → 𝟘 ≤ o * (Q - d a) → o * (Q - d a) ≤ l → l ≤ π
+          -- the piece on the other side of α, or α is one of the two places opposite to the start
+          → ((∃ λ (i' : ℕ). ∃ λ (c : ℕ). ∃ λ (l' : ℝ). (i' < m × c ≤ m × ((a ≡ i' × c ≡ suc i') ∨₁ (a ≡ suc i' × c ≡ i'))) × (𝟘 < l' × d c ≡ d a - o * l')
+                × ((t : ℝ) → - l' ≤ t → t ≤ 𝟘 → d i' ≤ d a + o * t × d a + o * t ≤ d (suc i')))
+              ∨₁ ((n : ℤ) → ∣ K° a - ℤ↑ n ∣ ≤ ε → far (J° a)))
+          → ⊥
+      unfolding Cases
+      inside i a b im o ho l l0 db eA eB am bm path t0 tl lπ other =
+          let oo = sign-square o ho in
+          let α = d a in let t = o * (Q - α) in
+          let at-Q : α + o * t ≡ Q = by_real (ap (λ (x : ℝ). x * (Q - α)) oo) (reify reals) tt in
+          let at-β : α + o * l ≡ d b = sym db in
+          let at-α : α + o * 𝟘 ≡ α = by_real tt (reify reals) tt in
+          let N : Numbers far (Found i) ε εJ C (K° a) (K° b) (J° a) (J° b) =
+                subst (λ (x : ℕ). Numbers far (Found i) ε εJ C (K° a) (K° x) (J° a) (J° x)) eB (subst (λ (x : ℕ). Numbers far (Found i) ε εJ C (K° x) (K° (B i)) (J° x) (J° (B i))) eA (numbers i im)) in
+          let order : J° a ≤ J° b = subst (λ (x : ℕ). J° a ≤ J° x) eB (subst (λ (x : ℕ). J° x ≤ J° (B i)) eA (ends i im).1) in
+          obtain (oriented (λ t. K (α + o * t)) 𝟘 l (turned K α o ho (d i) (d (suc i)) 𝟘 l (mK i im) path)) λ s hs.
+            let ss = sign-square s hs.0 in
+            let κ : ℝ → ℝ = λ t. s * K (α + o * t) in let j : ℝ → ℝ = λ t. J (α + o * t) in
+            let κ0 : κ 𝟘 ≡ s * K α = ap (λ (x : ℝ). s * K x) at-α in let κl : κ l ≡ s * K (d b) = ap (λ (x : ℝ). s * K x) at-β in
+            let scaled : (v w : ℝ) → ∣ v - w ∣ ≤ ε → ∣ s * v - s * w ∣ ≤ ε = λ v w h.
+                  by_real （ h ， sign-abs s (v - w) hs.0 ， ap (λ (x : ℝ). ∣ x ∣) {x = s * (v - w)} {y = s * v - s * w} (by_real tt (reify reals) tt) ） (reify reals) tt in
+            let contκ : Continuous κ = Continuous.mul Continuous.const (Continuous.comp contK (Continuous.add Continuous.const (Continuous.mul Continuous.const Continuous.id))) in
+            obtain (sign-int s n hs.0) λ k ek.
+              let whole : (n' : ℤ) (v : ℝ) → v ≡ s * ℤ↑ n' → s * v ≡ ℤ↑ n' = λ n' v e. by_real （ ap (λ (x : ℝ). s * x) e ， ap (λ (x : ℝ). x * ℤ↑ n') ss ） (reify reals) tt in
+              let atk : κ t ≡ ℤ↑ k = by_real （ ap (λ (x : ℝ). s * K x) at-Q ， ap (λ (x : ℝ). s * x) KQ ， ek ） (reify reals) tt in
+              let least' : (t' : ℝ) (k' : ℤ) → 𝟘 ≤ t' → t' ≤ l → κ t' ≡ ℤ↑ k' → j t ≤ j t' = λ t' k' a' b' e.
+                    obtain (sign-int s k' hs.0) λ n' en.
+                      let q : K (α + o * t') ≡ ℤ↑ n' = by_real （ ap (λ (x : ℝ). s * x) e ， ap (λ (x : ℝ). x * K (α + o * t')) ss ， en ） (reify reals) tt in
+                      by_real （ least (α + o * t') n' q ， ap J at-Q ） (reify reals) tt in
+              let x = s * K° a in let y = s * K° b in
+              let ex : ∣ x - κ 𝟘 ∣ ≤ ε = by_real （ scaled (K° a) (K α) (eK a am) ， ap (λ (v : ℝ). ∣ x - v ∣) κ0 ） (reify reals) tt in
+              let ey : ∣ y - κ l ∣ ≤ ε = by_real （ scaled (K° b) (K (d b)) (eK b bm) ， ap (λ (v : ℝ). ∣ y - v ∣) κl ） (reify reals) tt in
+              let e₁ : ∣ J° a - j 𝟘 ∣ ≤ εJ = by_real （ eJ a am ， ap (λ (v : ℝ). ∣ J° a - J v ∣) at-α ） (reify reals) tt in
+              let e₂ : ∣ J° b - j l ∣ ≤ εJ = by_real （ eJ b bm ， ap (λ (v : ℝ). ∣ J° b - J v ∣) at-β ） (reify reals) tt in
+              let mono = turned J α o ho (d i) (d (suc i)) 𝟘 l (mJ i im) path in
+              let nb = not-below κ j l l0 contκ hs.1 mono x y (J° a) (J° b) ε εJ ex ey e₁ e₂ order k t t0 tl atk least' in
+              let jQ : j t ≡ J Q = ap J at-Q in
+              let cs : Cases κ j l l0 contκ hs.1 mono x y (J° a) (J° b) ε εJ ex ey e₁ e₂ order k t t0 tl atk least' = cases κ j l l0 contκ hs.1 mono x y (J° a) (J° b) ε εJ ex ey e₁ e₂ order k t t0 tl atk least' in
+              let fin : far (J° a) → ⊥ = λ h. by_real （ h ， nb ， jQ ， closer ） (reify reals) tt in
+              let finC : far (J° a - C) → ⊥ = λ h. fin (by_real （ h ， C0 ） (reify reals) tt) in
+              let κ-rises = κ-up κ j l l0 contκ hs.1 mono x y (J° a) (J° b) ε εJ ex ey e₁ e₂ order k t t0 tl atk least' in
+              -- a place R with a crossing, on a stretch on which K is monotone and which contains the piece
+              let known : (n' : ℤ) (R l' r' : ℝ) → K R ≡ ℤ↑ n' → l' ≤ d i → d (suc i) ≤ r' → l' ≤ R → R ≤ r' → Mono K l' r' → K R ≡ K Q → R ≡ Q = λ n' R l' r' eR a' b' c' d' mR same.
+                    let iQ : d i ≤ Q × Q ≤ d (suc i) = let w = path t t0 tl in (by_real （ w.0 ， at-Q ） (reify reals) tt, by_real （ w.1 ， at-Q ） (reify reals) tt) in
+                    suppose_not λ ne. or_elim (lt-or-gt_of_ne ne)
+                      (λ h. or_elim mR (λ u. by_real （ u R Q c' h (by_real （ iQ.1 ， b' ） (reify reals) tt) ， same ） (reify reals) tt) λ v. by_real （ v R Q c' h (by_real （ iQ.1 ， b' ） (reify reals) tt) ， same ） (reify reals) tt)
+                      λ h. or_elim mR (λ u. by_real （ u Q R (by_real （ iQ.0 ， a' ） (reify reals) tt) h d' ， same ） (reify reals) tt) λ v. by_real （ v Q R (by_real （ iQ.0 ， a' ） (reify reals) tt) h d' ， same ） (reify reals) tt in
+              or_elim cs
+                (λ h.
+                    let r = (N s hs.0 h.0).1 n (by_real （ h.1 ， ek ） (reify reals) tt) (by_real （ h.2 ， ek ） (reify reals) tt) in
+                    let near : ∣ K (d b) - K Q ∣ ≤ ε =
+                          by_real （ κ-rises t l t0 tl le_rfl ， atk ， h.3 ， sym (sign-abs s (K (d b) - K Q) hs.0) ，
+                            ap (λ (x : ℝ). ∣ x ∣) {x = s * (K (d b) - K Q)} {y = κ l - κ t} (by_real （ κl ， ap (λ (x : ℝ). s * K x) at-Q ） (reify reals) tt) ） (reify reals) tt in
+                    let part : (u v : ℝ) → d i ≤ u → v ≤ d (suc i) → Mono K u v = λ u v a' b'.
+                          or_elim (mK i im) (λ w. or_inl λ x y p' xy r'. w x y (by_real （ a' ， p' ） (reify reals) tt) xy (by_real （ r' ， b' ） (reify reals) tt))
+                            λ w. or_inr λ x y p' xy r'. w x y (by_real （ a' ， p' ） (reify reals) tt) xy (by_real （ r' ， b' ） (reify reals) tt) in
+                    let pQ = path t t0 tl in let pβ = path l (le_of_lt l0) le_rfl in
+                    let c' : ∣ J (d b) - J Q ∣ ≤ C =
+                          or_elim ho
+                            (λ e.
+                              let g : d b - Q ≡ l - t = by_real （ at-β ， at-Q ， ap (λ (x : ℝ). x * (l - t)) e ） (reify reals) tt in
+                              hid Q (d b) (by_real （ g ， tl ） (reify reals) tt) (by_real （ g ， t0 ， lπ ） (reify reals) tt) (part Q (d b) (by_real （ pQ.0 ， at-Q ） (reify reals) tt) (by_real （ pβ.1 ， at-β ） (reify reals) tt)) near)
+                            λ e.
+                              let g : Q - d b ≡ l - t = by_real （ at-β ， at-Q ， ap (λ (x : ℝ). x * (l - t)) e ） (reify reals) tt in
+                              by_real (hid (d b) Q (by_real （ g ， tl ） (reify reals) tt) (by_real （ g ， t0 ， lπ ） (reify reals) tt) (part (d b) Q (by_real （ pβ.0 ， at-β ） (reify reals) tt) (by_real （ pQ.1 ， at-Q ） (reify reals) tt)) (by_real near (reify reals) tt)) (reify reals) tt in
+                    by_real （ r ， c' ， eJ b bm ， closer ） (reify reals) tt)
+                λ r₁. or_elim r₁ (λ h. finC ((N s hs.0 h.0).2 n (by_real （ h.1 ， ek ） (reify reals) tt) (by_real （ h.2 ， ek ） (reify reals) tt)))
+                λ r₂. or_elim r₂ (λ h.
+                    let q : ∣ K° a - K° b ∣ ≡ ∣ x - y ∣ = sym (sign-abs s (K° a - K° b) hs.0) ∙ ap (λ (x : ℝ). ∣ x ∣) (by_real tt (reify reals) tt) in
+                    finC ((N (- s) (sign-minus s hs.0) (by_real h.0 (reify reals) tt)).3 (by_real （ q ， h.0 ， h.1 ） (reify reals) tt) n (by_real （ h.3 ， ek ） (reify reals) tt) (by_real （ h.2 ， ek ） (reify reals) tt)))
+                λ r₃. or_elim r₃ (λ h.
+                    let q : ∣ K° a - K° b ∣ ≡ ∣ x - y ∣ = sym (sign-abs s (K° a - K° b) hs.0) ∙ ap (λ (x : ℝ). ∣ x ∣) (by_real tt (reify reals) tt) in
+                    or_elim (le_total x y)
+                      (λ w. fin ((N s hs.0 w).4 (by_real （ q ， h.0 ） (reify reals) tt) h.1))
+                      λ w. fin ((N (- s) (sign-minus s hs.0) (by_real w (reify reals) tt)).4 (by_real （ q ， h.0 ） (reify reals) tt) h.1))
+                λ r₄. or_elim r₄ (λ h.
+                    or_elim ((N s hs.0 h.0).0 n (by_real （ h.1 ， ek ） (reify reals) tt) (by_real （ h.2 ， ek ） (reify reals) tt) (by_real （ h.3 ， ek ） (reify reals) tt)) fin λ w.
+                      obtain w λ R q. obtain q.1 λ l' z. obtain z λ r' v.
+                        let same = known n R l' r' q.0 v.0.0 v.0.1 v.1.0 v.1.1 v.2 (q.0 ∙ sym KQ) in
+                        or_elim q.2 (λ e. by_real （ closer ， ap J (sym same ∙ e) ） (reify reals) tt) λ e. by_real （ closer ， ap J same ， e ） (reify reals) tt)
+                λ h. obtain h.1 λ k' v.
+                    -- The computed values contain the integer k' before k, which K has already passed at α.
+                    obtain (sign-int s k' hs.0) λ n' en.
+                      let sn' : s * ℤ↑ n' ≡ ℤ↑ k' = by_real （ ap (λ (x : ℝ). s * x) en ， ap (λ (x : ℝ). x * ℤ↑ k') ss ） (reify reals) tt in
+                      or_elim ((N s hs.0 h.0).0 n' (by_real （ v.0.0 ， sn' ） (reify reals) tt) (by_real （ v.0.1 ， sn' ） (reify reals) tt) (by_real （ v.0.2 ， sn' ） (reify reals) tt)) fin λ w.
+                        obtain w λ R q. obtain q.1 λ l' z. obtain z λ r' g.
+                          let G : ℝ → ℝ = λ t. s * K (α + o * t) in
+                          let tR = o * (R - α) in
+                          let at-R : α + o * tR ≡ R = by_real (ap (λ (x : ℝ). x * (R - α)) oo) (reify reals) tt in
+                          let GR : G tR ≡ ℤ↑ k' = by_real （ ap (λ (x : ℝ). s * K x) at-R ， ap (λ (x : ℝ). s * x) q.0 ， sn' ） (reify reals) tt in
+                          let pα = path 𝟘 le_rfl (le_of_lt l0) in let pβ = path l (le_of_lt l0) le_rfl in
+                          let t₁ = min 𝟘 tR in let t₂ = max l tR in
+                          -- K rises along the whole stretch in the direction from α to β, so R lies before α.
+                          let mG : Mono G t₁ t₂ = times-sign (λ t. K (α + o * t)) s hs.0 t₁ t₂ (turned K α o ho l' r' t₁ t₂ g.2 λ t' a' b'. or_elim ho
+                                (λ e. let e₁ = ap (λ (x : ℝ). x * t') e in let e₂ = ap (λ (x : ℝ). x * l) e in let e₃ = ap (λ (x : ℝ). x * (R - α)) e in
+                                  (by_real （ e₁ ， e₂ ， e₃ ， a' ， （ b' ， pα.0 ， pβ.0 ， g.0.0 ， g.1.0 ， l0 ） ） (reify reals) tt, by_real （ e₁ ， e₂ ， e₃ ， a' ， （ b' ， pα.1 ， pβ.1 ， g.0.1 ， g.1.1 ， l0 ） ） (reify reals) tt))
+                                λ e. let e₁ = ap (λ (x : ℝ). x * t') e in let e₂ = ap (λ (x : ℝ). x * l) e in let e₃ = ap (λ (x : ℝ). x * (R - α)) e in
+                                  (by_real （ e₁ ， e₂ ， e₃ ， a' ， （ b' ， pα.0 ， pβ.0 ， g.0.0 ， g.1.0 ， l0 ） ） (reify reals) tt, by_real （ e₁ ， e₂ ， e₃ ， a' ， （ b' ， pα.1 ， pβ.1 ， g.0.1 ， g.1.1 ， l0 ） ） (reify reals) tt)) in
+                          let uG : Up G t₁ t₂ = or_elim mG (λ u. u) λ u. absurd (by_real （ u 𝟘 l (by_real tt (reify reals) tt) l0 (by_real tt (reify reals) tt) ， hs.1 𝟘 l le_rfl l0 le_rfl ） (reify reals) tt) in
+                          let before : tR < 𝟘 = suppose_not λ ne.
+                                let p' : 𝟘 ≤ tR = by_real ne (reify reals) tt in
+                                by_em (𝟘 ≡ tR) (λ e. by_real （ ap G e ， GR ， v.1 ） (reify reals) tt) λ ne'.
+                                  by_real （ uG 𝟘 tR (by_real tt (reify reals) tt) (by_real （ p' ， ne' ） (reify reals) tt) (by_real tt (reify reals) tt) ， GR ， v.1 ） (reify reals) tt in
+                          or_elim other
+                            (λ w'. obtain w' λ i' z₁. obtain z₁ λ c' z₂. obtain z₂ λ l'' nb'.
+                              let l0'' = nb'.1.0 in
+                              let c-at : α + o * (- l'') ≡ d c' = by_real nb'.1.1 (reify reals) tt in
+                              let mN : Mono G (- l'') 𝟘 = times-sign (λ t. K (α + o * t)) s hs.0 (- l'') 𝟘 (turned K α o ho (d i') (d (suc i')) (- l'') 𝟘 (mK i' nb'.0.0) nb'.2) in
+                              let u' = max tR (- l'') in
+                              let u0 : u' < 𝟘 = by_real （ before ， l0'' ） (reify reals) tt in
+                              let rise : G u' < G 𝟘 = uG u' 𝟘 (by_real tt (reify reals) tt) u0 (by_real l0 (reify reals) tt) in
+                              let uN : Up G (- l'') 𝟘 = or_elim mN (λ y'. y') λ y'. absurd (by_real （ y' u' 𝟘 (by_real tt (reify reals) tt) u0 le_rfl ， rise ） (reify reals) tt) in
+                              let run : s * K (d c') < s * K (d a) =
+                                    by_real （ uN (- l'') 𝟘 le_rfl (by_real l0'' (reify reals) tt) le_rfl ， ap (λ (x : ℝ). s * K x) c-at ， κ0 ） (reify reals) tt in
+                              by_em (x ≡ ℤ↑ k')
+                                (λ e. finC ((N s hs.0 h.0).2 n' (by_real （ e ， sn' ） (reify reals) tt) (by_real （ e ， sn' ， ex ， abs_nonneg (x - κ 𝟘) ） (reify reals) tt)))
+                                λ ne. finC (shared i' a c' nb'.0.0 nb'.0.2 s hs.0 run (eK a am) (eK c' nb'.0.1) n' (by_real （ v.0.0 ， ne ， sn' ） (reify reals) tt) (by_real （ v.1 ， ex ， sn' ） (reify reals) tt)))
+                            λ w'. fin (w' n' (by_real （ v ， ex ， sym (sign-abs s (K° a - ℤ↑ n') hs.0) ， ap (λ (x : ℝ). ∣ x ∣) {x = s * (K° a - ℤ↑ n')} {y = x - ℤ↑ k'} (by_real sn' (reify reals) tt) ） (reify reals) tt))
+
+      -- so the closest crossing does not lie on the revolution around the start, unless it is P.
+      on-piece : (i : ℕ) → i < m → d i ≤ Q → Q ≤ d (suc i) → ⊥
+      on-piece i im lo hi =
+          let l = d (suc i) - d i in let l0 : 𝟘 < l = by_real (inc i im) (reify reals) tt in
+          or_elim (ends i im).0
+            (λ e. inside i i (suc i) im 𝟙 (or_inl refl) l l0 (by_real tt (reify reals) tt) e.0 e.1 (omega (all_arith, im)) (omega (all_arith, im))
+                (λ t a b. (by_real a (reify reals) tt, by_real b (reify reals) tt)) (by_real lo (reify reals) tt) (by_real hi (reify reals) tt) (short i im) (left i im))
+            λ e. inside i (suc i) i im (- 𝟙) (or_inr refl) l l0 (by_real tt (reify reals) tt) e.0 e.1 (omega (all_arith, im)) (omega (all_arith, im))
+                (λ t a b. (by_real b (reify reals) tt, by_real a (reify reals) tt)) (by_real hi (reify reals) tt) (by_real lo (reify reals) tt) (short i im) (right i im)
+        where
+          Side : (a : ℕ) (o : ℝ) → Type 0
+          Side a o =
+              (∃ λ (i' : ℕ). ∃ λ (c : ℕ). ∃ λ (l' : ℝ). (i' < m × c ≤ m × ((a ≡ i' × c ≡ suc i') ∨₁ (a ≡ suc i' × c ≡ i'))) × (𝟘 < l' × d c ≡ d a - o * l')
+                    × ((t : ℝ) → - l' ≤ t → t ≤ 𝟘 → d i' ≤ d a + o * t × d a + o * t ≤ d (suc i')))
+                ∨₁ ((n : ℤ) → ∣ K° a - ℤ↑ n ∣ ≤ ε → far (J° a))
+
+          left : (i : ℕ) → i < m → Side i 𝟙
+          left zero im = or_inr first-end
+          left (suc i) im =
+              let i' : i < m = omega (all_arith, im) in
+              or_inl ∣ (i, ∣ (i, ∣ (d (suc i) - d i, ((i', omega (all_arith, im), or_inr (refl, refl)), (by_real (inc i i') (reify reals) tt, by_real tt (reify reals) tt),
+                λ t a b. (by_real a (reify reals) tt, by_real b (reify reals) tt))) ∣₁) ∣₁) ∣₁
+
+          right : (i : ℕ) → i < m → Side (suc i) (- 𝟙)
+          right i im =
+              or_elim (lt-or-ge (suc i) m)
+                (λ h. or_inl ∣ (suc i, ∣ (suc (suc i), ∣ (d (suc (suc i)) - d (suc i), ((h, omega (all_arith, h), or_inl (refl, refl)), (by_real (inc (suc i) h) (reify reals) tt, by_real tt (reify reals) tt),
+                  λ t a b. (by_real b (reify reals) tt, by_real a (reify reals) tt))) ∣₁) ∣₁) ∣₁)
+                λ h. let e : m ≡ suc i = omega (all_arith, im, h) in or_inr (subst (λ (x : ℕ). (n : ℤ) → ∣ K° x - ℤ↑ n ∣ ≤ ε → far (J° x)) e last-end)
+
+      nowhere : d 0 < d m → d 0 ≤ Q → Q ≤ d m → ⊥
+      nowhere h lo hi = obtain (locate d Q lo m h hi) λ i q. on-piece i q.0 q.1.0 q.1.1
+
+mod _ {f α₀ αr a : ℝ} (lon₀ iso₀ σ₁ μ₀ : ℝ) (f0 : 𝟘 ≤ f) (small : f ≤ 𝟙 / # 290) (s0 : 𝟘 < Real.sin α₀) (c0 : 𝟘 < Real.cos α₀) (cr : Real.cos αr ≢ 𝟘) (a0 : 𝟘 < a) where
+  f1 : f < 𝟙
+  f1 = by_real small (reify reals) tt
+
+  abbrev k : ℝ → ℝ
+  k = sheet (squared f) α₀ αr lon₀ iso₀
+
+  abbrev j : ℝ → ℝ
+  j = cost a (squared f) α₀ αr σ₁ μ₀
+
+  abbrev g : ℝ → ℝ
+  g = arc_length a (squared f) α₀ σ₁
+
+  cont-k : Continuous k
+  cont-k = Continuous.iff_ContinuousAt.1 λ σ. HasDerivAt.continuous_at (has_deriv_sheet {a = a} (he f0 f1 s0 c0) (hn f0 f1 s0 c0) αr lon₀ iso₀ σ)
+
+  cont-j : Continuous j
+  unfolding cost
+  cont-j =
+      Continuous.add (Continuous.abs (Continuous.iff_ContinuousAt.1 λ σ. HasDerivAt.continuous_at (has_deriv_arc {a = a} (he f0 f1 s0 c0) (hn f0 f1 s0 c0) σ₁ σ)))
+        (Continuous.abs (Continuous.iff_ContinuousAt.1 λ σ. HasDerivAt.continuous_at (has_deriv_lox {a = a} (he f0 f1 s0 c0) (hn f0 f1 s0 c0) αr μ₀ σ)))
+
+  -- The length of the geodesic grows at least by a (1 - f) for each radian.
+  g-grow : (x y : ℝ) → x ≤ y → a * (𝟙 - f) * (y - x) ≤ g y - g x
+  g-grow x y l =
+      by_real (up_weak (λ t. g t - a * (𝟙 - f) * t) (λ t. a * speed (squared f) α₀ t - a * (𝟙 - f) * 𝟙) x y l
+        (λ t. HasDerivAt.sub (has_deriv_arc (he f0 f1 s0 c0) (hn f0 f1 s0 c0) σ₁ t) (HasDerivAt.const-mul (a * (𝟙 - f)) (HasDerivAt.id t)))
+        λ t _ _. by_real ((let k : 𝟘 ≤ speed (squared f) α₀ t - (𝟙 - f) = by_real (speeds f0 f1 s0 c0 t).0 (reify reals) tt in k) ✕ a0) (reify reals) tt) (reify reals) tt
+
+  g-start : g σ₁ ≡ 𝟘
+  g-start = unfold arc_length in (ap (λ (x : ℝ). a * x) interval_integral-integral_same ∙ by_real tt (reify reals) tt)
+
+  g-size : (σ : ℝ) → a * (𝟙 - f) * ∣ σ - σ₁ ∣ ≤ ∣ g σ ∣
+  g-size σ =
+      or_elim (le_total σ₁ σ)
+        (λ l. by_real （ g-grow σ₁ σ l ， g-start ， ap (λ (x : ℝ). a * (𝟙 - f) * x) (let e : ∣ σ - σ₁ ∣ ≡ σ - σ₁ = by_real l (reify reals) tt in e) ） (reify reals) tt)
+        λ l. by_real （ g-grow σ σ₁ l ， g-start ， ap (λ (x : ℝ). a * (𝟙 - f) * x) (let e : ∣ σ - σ₁ ∣ ≡ σ₁ - σ = by_real l (reify reals) tt in e) ） (reify reals) tt
+
+  j-size : (σ : ℝ) → a * (𝟙 - f) * ∣ σ - σ₁ ∣ ≤ j σ
+  j-size σ = unfold cost in by_real （ g-size σ ， abs_nonneg (lox_length a (squared f) α₀ αr μ₀ σ) ） (reify reals) tt
+
+  -- Theorem 8 on an arc of at most π
+  allowed : (H C : ℝ) → Allowed f α₀ αr a H C → (u v : ℝ) → u ≤ v → v - u ≤ π → Mono k u v → ∣ # 2 * π * (k v - k u) ∣ ≤ H → ∣ j v - j u ∣ ≤ C
+  allowed H C al u v l lπ mono h =
+      let r = hidden {αr = αr} {a = a} lon₀ iso₀ σ₁ μ₀ f0 (by_real small (reify reals) tt) s0 (le_of_lt c0) cr a0 u v l lπ mono _ _ refl refl in
+      by_real （ r.2 ， al (v - u) _ (by_real l (reify reals) tt) lπ h r.0 r.1 ） (reify reals) tt
+
+  allowed0 : (H C : ℝ) → 𝟘 ≤ H → Allowed f α₀ αr a H C → 𝟘 ≤ C
+  allowed0 H C H0 al = by_real (al 𝟘 𝟘 le_rfl (le_of_lt Real.pi-pos) H0 (by_real tt (reify reals) tt) (by_real tt (reify reals) tt)) (reify reals) tt
+
+  -- K has a turning point only at the ends of an interval on which it is monotone.
+  turn-end : (p r A s : ℝ) → Mono k p r → p ≤ A → A ≤ r → Sign s → Turn k s A → A ≡ p ∨₁ A ≡ r
+  turn-end p r A s mono a' b' hs T =
+      by_em (A ≡ p) (λ e. or_inl e) λ n₁. by_em (A ≡ r) (λ e. or_inr e) λ n₂.
+        absurd (obtain T λ l₁ z. obtain z λ r₁ h.
+          let F : ℝ → ℝ = λ σ. s * k σ in
+          let u = max l₁ p in let v = min r₁ r in
+          let u' : u < A = by_real （ h.0.0 ， a' ， n₁ ） (reify reals) tt in let v' : A < v = by_real （ h.0.1 ， b' ， n₂ ） (reify reals) tt in
+          let d = h.1 u A (by_real tt (reify reals) tt) u' le_rfl in let e = h.2 A v le_rfl v' (by_real tt (reify reals) tt) in
+          or_elim (times-sign k s hs p r mono)
+            (λ w. by_real （ w u A (by_real tt (reify reals) tt) u' b' ， d ） (reify reals) tt)
+            λ w. by_real （ w A v a' v' (by_real tt (reify reals) tt) ， e ） (reify reals) tt)
+
+  part : (F : ℝ → ℝ) (p r p' r' : ℝ) → Mono F p r → p ≤ p' → r' ≤ r → Mono F p' r'
+  part F p r p' r' h a' b' =
+      or_elim h (λ w. or_inl λ x y u xy v. w x y (by_real （ a' ， u ） (reify reals) tt) xy (by_real （ v ， b' ） (reify reals) tt))
+        λ w. or_inr λ x y u xy v. w x y (by_real （ a' ， u ） (reify reals) tt) xy (by_real （ v ， b' ） (reify reals) tt)
+
+  mod _ (γ : ℝ) (turn : (σ : ℝ) → k (σ + # 2 * π) ≡ k σ + 𝟙 - γ) where
+    γ-range : 𝟘 ≤ γ × γ ≤ f * Real.sin α₀
+    γ-range = half_revolution_deficit lon₀ iso₀ f0 f1 s0 c0 cr γ turn
+
+    -- An arc on which K is monotone and changes by less than γ is shorter than half a revolution.
+    late-arc : (u v : ℝ) → u ≤ v → Mono k u v → ∣ k v - k u ∣ ≤ γ → v - u ≤ π
+    late-arc u v l mono small-change = suppose_not λ n.
+        let far : u + π < v = by_real n (reify reals) tt in
+        let π0 = Real.pi-pos in
+        let T = ∣ Real.sin αr / Real.cos αr ∣ * Real.cos α₀ in let S = Real.sin α₀ in
+        let T0 : 𝟘 ≤ T = mul_nonneg (abs_nonneg (Real.sin αr / Real.cos αr)) (le_of_lt c0) in
+        let Y = u + π - u in let eY : Y ≡ π = by_real tt (reify reals) tt in
+        let η = ∣ # 2 * π * (k (u + π) - k u) ∣ in
+        let less : ∣ k (u + π) - k u ∣ ≤ γ =
+              or_elim mono
+                (λ w. by_real （ w u (u + π) le_rfl (by_real π0 (reify reals) tt) (le_of_lt far) ， w (u + π) v (by_real π0 (reify reals) tt) far le_rfl ， small-change ） (reify reals) tt)
+                λ w. by_real （ w u (u + π) le_rfl (by_real π0 (reify reals) tt) (le_of_lt far) ， w (u + π) v (by_real π0 (reify reals) tt) far le_rfl ， small-change ） (reify reals) tt in
+        let ηγ : η ≤ # 2 * π * γ =
+              by_real （ abs-mul (# 2 * π) (k (u + π) - k u) ， ap (λ (x : ℝ). x * ∣ k (u + π) - k u ∣) (abs_of_nonneg (let q : 𝟘 ≤ # 2 * π = by_real π0 (reify reals) tt in q)) ，
+                (let q : 𝟘 ≤ γ - ∣ k (u + π) - k u ∣ = by_real less (reify reals) tt in q) ✕ π0 ） (reify reals) tt in
+        let h = hidden {αr = αr} {a = a} lon₀ iso₀ σ₁ μ₀ f0 (by_real small (reify reals) tt) s0 (le_of_lt c0) cr a0 u (u + π) (by_real π0 (reify reals) tt) (by_real tt (reify reals) tt)
+              (part k u v u (u + π) mono le_rfl (le_of_lt far)) T η refl refl in
+        let h₀ : T * π ^ₙ 3 / # 28 ≤ η = by_real （ h.0 ， ap (λ (x : ℝ). T * x ^ₙ 3) eY ） (reify reals) tt in
+        let h₁ : (𝟙 - f) * ((S - T) * π) ≤ η = by_real （ h.1 ， ap (λ (x : ℝ). (𝟙 - f) * ((S - T) * x)) eY ） (reify reals) tt in
+        let ηS : η ≤ # 2 * π * (f * S) = by_real （ ηγ ， (let q : 𝟘 ≤ f * S - γ = by_real γ-range.1 (reify reals) tt in q) ✕ π0 ） (reify reals) tt in
+        let t₁ : T * (π * π) ≤ # 56 * (f * S) = suppose_not λ n.
+              let d : 𝟘 < T * (π * π) - # 56 * (f * S) = by_real n (reify reals) tt in by_real （ mul-pos d π0 ， h₀ ， ηS ） (reify reals) tt in
+        let π3 : 𝟘 ≤ π - # 3 = by_real Real.pi-gt-three (reify reals) tt in
+        let t₂ : # 9 * T ≤ # 56 * (f * S) = by_real （ t₁ ， π3 ✕ T0 ， π3 ✕ mul_nonneg T0 (le_of_lt π0) ） (reify reals) tt in
+        let t₃ : (𝟙 - f) * (S - T) ≤ # 2 * (f * S) = suppose_not λ n.
+              let d : 𝟘 < (𝟙 - f) * (S - T) - # 2 * (f * S) = by_real n (reify reals) tt in by_real （ mul-pos d π0 ， h₁ ， ηS ） (reify reals) tt in
+        by_real （ t₂ ， t₃ ， f0 ✕ T0 ， (let q : 𝟘 ≤ 𝟙 / # 290 - f = by_real small (reify reals) tt in q) ✕ s0 ， s0 ） (reify reals) tt
+
+    mod _ (L : ℝ) (hL : L ≡ arc_length a (squared f) α₀ 𝟘 (# 2 * π)) where
+      g-half : (x : ℝ) → ∣ g x ∣ ≤ L / # 2 → σ₁ - π ≤ x × x ≤ σ₁ + π
+      g-half x h =
+          let up = arc_half f0 f1 s0 c0 a a0 σ₁ in
+          let down : g (σ₁ - π) ≡ - (L / # 2) =
+                by_real （ arc_turn f0 f1 s0 c0 a a0 σ₁ (σ₁ - π) ， ap g {x = σ₁ - π + # 2 * π} {y = σ₁ + π} (by_real tt (reify reals) tt) ， up ， hL ） (reify reals) tt in
+          let c : 𝟘 < a * (𝟙 - f) = mul-pos a0 (by_real f1 (reify reals) tt) in
+          (suppose_not (λ n. let d : 𝟘 < σ₁ - π - x = by_real n (reify reals) tt in by_real （ g-grow x (σ₁ - π) (by_real d (reify reals) tt) ， mul-pos c d ， down ， h ） (reify reals) tt),
+           suppose_not λ n. let d : 𝟘 < x - (σ₁ + π) = by_real n (reify reals) tt in by_real （ g-grow (σ₁ + π) x (by_real d (reify reals) tt) ， mul-pos c d ， up ， hL ， h ） (reify reals) tt)
+
+      mod _ (d : ℕ → ℝ) (m : ℕ) (d0 : d 0 ≡ σ₁ - π) (dm : d m ≡ σ₁ + π) (pieces : (i : ℕ) → i < m → Piece a (squared f) α₀ αr σ₁ μ₀ (d i) (d (suc i))) where
+        rises : (i n : ℕ) → n ≤ m → i ≤ n → d i ≤ d n
+        rises i zero h l = by_real (ap d (let e : i ≡ zero = omega (all_arith, l) in e)) (reify reals) tt
+        rises i (suc n) h l =
+            by_em (i ≡ suc n) (λ e. by_real (ap d e) (reify reals) tt) λ ne.
+              by_real （ rises i n (omega (all_arith, h)) (omega (all_arith, l, ne)) ， Piece.ordered (pieces n (omega (all_arith, h))) ） (reify reals) tt
+
+        short-piece : (i : ℕ) → i < m → d (suc i) - d i ≤ π
+        short-piece i im =
+            let lo = rises 0 i (omega (all_arith, im)) (omega all_arith) in let hi = rises (suc i) m (omega all_arith) (omega (all_arith, im)) in
+            let p = pieces i im in
+            or_elim (lt-or-ge σ₁ (d (suc i)))
+              (λ h. or_elim (lt-or-ge (d i) σ₁) (λ h'. absurd (Piece.not_start p σ₁ h' h refl)) λ h'. by_real （ h' ， hi ， dm ） (reify reals) tt)
+              λ h. by_real （ h ， lo ， d0 ） (reify reals) tt
+
+-- Theorem 9 (Decision). K is `sheet`, J is `cost`, L is the length of one revolution of the geodesic, and γ the part of a turn by which it falls short of
+-- one. The numbers r and μ are those of Theorem 4(c). The places d₀ < … < d_m divide the revolution around the start σ₁ into pieces. Rounding errors
+-- change the values of K at these places by at most ε and those of J by at most εJ. A i is the end of the piece i with the smaller computed cost.
+-- Let P be a crossing. Suppose that J(P) lies by more than εJ below
+--
+--   (i), (ii) the numbers of every piece (`Numbers`),
+--
+--   (iii) one and a half revolutions of the geodesic plus a number w that the loxodrome's length has at every crossing;
+--         for every place A at which K turns, from below (s = 1) or from above (s = -1), if the computed value there can lie at most γ before an integer:
+--         the computed cost one revolution later or earlier minus the change that Theorem 8 allows;
+--         and, if the computed value of K at one of the two places opposite to the start satisfies the condition of Theorem 4(c) up to ε, the
+--         computed cost there minus 2 π γ (1 + μ) a.
+--
+-- Then no crossing is closer than P.
+pub decision : {f α₀ αr a : ℝ} (lon₀ iso₀ σ₁ μ₀ : ℝ) → 𝟘 ≤ f → f ≤ 𝟙 / # 290 → 𝟘 < Real.sin α₀ → 𝟘 < Real.cos α₀ → Real.cos αr ≢ 𝟘 → 𝟘 < a
+    → (γ L r μ : ℝ) → ((σ : ℝ) → sheet (squared f) α₀ αr lon₀ iso₀ (σ + # 2 * π) ≡ sheet (squared f) α₀ αr lon₀ iso₀ σ + 𝟙 - γ)
+    → L ≡ arc_length a (squared f) α₀ 𝟘 (# 2 * π)
+    → r ≡ ∣ Real.cos α₀ * Real.cos (σ₁ + π) / (√ (cos_sq α₀ (σ₁ + π)) * Real.cos αr) ∣
+    → μ ≡ max 𝟙 (# 55 / # 100 * (𝟙 + r) + # 16 / # 10000 * ∣ Real.sin αr / Real.cos αr ∣)
+    → (d : ℕ → ℝ) (m : ℕ) → d 0 ≡ σ₁ - π → d m ≡ σ₁ + π → ((i : ℕ) → i < m → Piece a (squared f) α₀ αr σ₁ μ₀ (d i) (d (suc i)))
+    → (ε εJ C₁ C₂ : ℝ) → Allowed f α₀ αr a (# 2 * π * ε) C₁ → Allowed f α₀ αr a (# 2 * π * γ) C₂
+    → (K° J° : ℕ → ℝ) → ((i : ℕ) → i ≤ m → ∣ K° i - sheet (squared f) α₀ αr lon₀ iso₀ (d i) ∣ ≤ ε) → ((i : ℕ) → i ≤ m → ∣ J° i - cost a (squared f) α₀ αr σ₁ μ₀ (d i) ∣ ≤ εJ)
+    → (A B : ℕ → ℕ) → ((i : ℕ) → i < m → ((A i ≡ i × B i ≡ suc i) ∨₁ (A i ≡ suc i × B i ≡ i)) × J° (A i) ≤ J° (B i))
+    → (P : ℝ)
+    → ((i : ℕ) → i < m → Numbers (λ v. cost a (squared f) α₀ αr σ₁ μ₀ P + εJ < v)
+          (Confirmed (sheet (squared f) α₀ αr lon₀ iso₀) (cost a (squared f) α₀ αr σ₁ μ₀) (d i) (d (suc i)) P) ε εJ C₁ (K° (A i)) (K° (B i)) (J° (A i)) (J° (B i)))
+    → (w : ℝ) → ((σ : ℝ) (n : ℤ) → sheet (squared f) α₀ αr lon₀ iso₀ σ ≡ ℤ↑ n → w ≤ ∣ lox_length a (squared f) α₀ αr μ₀ σ ∣)
+    → cost a (squared f) α₀ αr σ₁ μ₀ P + εJ < # 3 / # 2 * L + w
+    → ((i : ℕ) (s : ℝ) (n : ℤ) → i ≤ m → s ≡ 𝟙 ∨₁ s ≡ - 𝟙 → Turn (sheet (squared f) α₀ αr lon₀ iso₀) s (d i) → - ε ≤ s * (K° i - ℤ↑ n) → s * (K° i - ℤ↑ n) ≤ γ + ε
+          → ∃ λ (v : ℝ). ∣ v - cost a (squared f) α₀ αr σ₁ μ₀ (d i + # 2 * π * s) ∣ ≤ εJ × cost a (squared f) α₀ αr σ₁ μ₀ P + εJ < v - C₂)
+    → ((n : ℤ) → - (γ * (𝟙 + μ)) - ε ≤ K° m - ℤ↑ n → K° m - ℤ↑ n ≤ γ * μ + ε → cost a (squared f) α₀ αr σ₁ μ₀ P + εJ < J° m - # 2 * π * γ * (𝟙 + μ) * a)
+    → ((n : ℤ) → - (γ * μ) - ε ≤ K° 0 - ℤ↑ n → K° 0 - ℤ↑ n ≤ γ * (𝟙 + μ) + ε → cost a (squared f) α₀ αr σ₁ μ₀ P + εJ < J° 0 - # 2 * π * γ * (𝟙 + μ) * a)
+    → (σ : ℝ) (n : ℤ) → sheet (squared f) α₀ αr lon₀ iso₀ σ ≡ ℤ↑ n → cost a (squared f) α₀ αr σ₁ μ₀ P ≤ cost a (squared f) α₀ αr σ₁ μ₀ σ
+decision {f} {α₀} {αr} {a} lon₀ iso₀ σ₁ μ₀ f0 small s0 c0 cr a0 γ L r μ turn hL er eμ d m d0 dm pieces ε εJ C₁ C₂ al₁ al₂ K° J° eK eJ A B ends P numbers w hw far₃ late opp₁ opp₀ σ n hit =
+    let f1' : f < 𝟙 = by_real small (reify reals) tt in
+    let K = sheet (squared f) α₀ αr lon₀ iso₀ in let J = cost a (squared f) α₀ αr σ₁ μ₀ in let s_g = arc_length a (squared f) α₀ σ₁ in
+    let h' = he f0 f1' s0 c0 in let hn' = hn f0 f1' s0 c0 in
+    let mK : (i : ℕ) → i < m → Mono K (d i) (d (suc i)) = λ i im. K_monotone a0 h' hn' cr (pieces i im) lon₀ iso₀ in
+    let mJ : (i : ℕ) → i < m → Mono J (d i) (d (suc i)) = λ i im. J_monotone a0 h' hn' cr (pieces i im) in
+    let ε0 : 𝟘 ≤ ε = by_real （ eK 0 (omega all_arith) ， abs_nonneg (K° 0 - K (d 0)) ） (reify reals) tt in
+    let εJ0 : 𝟘 ≤ εJ = by_real （ eJ 0 (omega all_arith) ， abs_nonneg (J° 0 - J (d 0)) ） (reify reals) tt in
+    let π0 = Real.pi-pos in
+    let C₁0 = allowed0 {αr = αr} {a = a} lon₀ iso₀ σ₁ μ₀ f0 small s0 c0 cr a0 (# 2 * π * ε) C₁ (by_real (π0 ✕ ε0) (reify reals) tt) al₁ in
+    let γr = γ-range {a = a} lon₀ iso₀ σ₁ μ₀ f0 small s0 c0 cr a0 γ turn in
+    let μ1 : 𝟙 ≤ μ = by_real eμ (reify reals) tt in
+    let γμ : 𝟘 ≤ γ * μ = mul_nonneg γr.0 (by_real μ1 (reify reals) tt) in
+    let off : 𝟘 ≤ # 2 * π * γ * (𝟙 + μ) * a = by_real (mul_nonneg (mul_nonneg γr.0 (let q : 𝟘 ≤ 𝟙 + μ = by_real μ1 (reify reals) tt in q)) (le_of_lt (mul-pos π0 a0))) (reify reals) tt in
+    suppose_not λ no.
+      let closer₀ : J σ < J P = by_real no (reify reals) tt in
+      obtain (closest-exists K J (cont-k {a = a} lon₀ iso₀ σ₁ μ₀ f0 small s0 c0 cr a0) (cont-j {αr = αr} lon₀ iso₀ σ₁ μ₀ f0 small s0 c0 cr a0) (a * (𝟙 - f)) σ₁ (mul-pos a0 (by_real f1' (reify reals) tt))
+          (j-size {αr = αr} lon₀ iso₀ σ₁ μ₀ f0 small s0 c0 cr a0) σ n hit) λ Q z. obtain z λ q c.
+        let closer : J Q < J P = by_real （ c.1 σ n hit ， closer₀ ） (reify reals) tt in
+        let twice : (H u v : ℝ) → ∣ K v - K u ∣ ≤ H → ∣ # 2 * π * (K v - K u) ∣ ≤ # 2 * π * H = λ H u v h.
+              by_real （ abs-mul (# 2 * π) (K v - K u) ， ap (λ (x : ℝ). x * ∣ K v - K u ∣) (abs_of_nonneg (let q : 𝟘 ≤ # 2 * π = by_real π0 (reify reals) tt in q)) ，
+                (let q : 𝟘 ≤ H - ∣ K v - K u ∣ = by_real h (reify reals) tt in q) ✕ π0 ） (reify reals) tt in
+        let change = λ (H C : ℝ) (al : Allowed f α₀ αr a (# 2 * π * H) C) (u v : ℝ) (l : u ≤ v) (lπ : v - u ≤ π) (mono : Mono K u v) (h : ∣ K v - K u ∣ ≤ H).
+              allowed {αr = αr} {a = a} lon₀ iso₀ σ₁ μ₀ f0 small s0 c0 cr a0 (# 2 * π * H) C al u v l lπ mono (twice H u v h) in
+        let first-end : (n : ℤ) → ∣ K° 0 - ℤ↑ n ∣ ≤ ε → J P + εJ < J° 0 = λ n h.
+              by_real （ opp₀ n (by_real （ h ， γμ ） (reify reals) tt) (by_real （ h ， γμ ， γr.0 ） (reify reals) tt) ， off ） (reify reals) tt in
+        let last-end : (n : ℤ) → ∣ K° m - ℤ↑ n ∣ ≤ ε → J P + εJ < J° m = λ n h.
+              by_real （ opp₁ n (by_real （ h ， γμ ， γr.0 ） (reify reals) tt) (by_real （ h ， γμ ） (reify reals) tt) ， off ） (reify reals) tt in
+        let whole : d 0 < d m = by_real （ d0 ， dm ， π0 ） (reify reals) tt in
+        or_elim (le_total ∣ s_g Q ∣ (L / # 2))
+          (λ l.
+            let b = g-half {αr = αr} {a = a} lon₀ iso₀ σ₁ μ₀ f0 small s0 c0 cr a0 γ turn L hL Q l in
+            nowhere K J (cont-k {a = a} lon₀ iso₀ σ₁ μ₀ f0 small s0 c0 cr a0) ε εJ C₁ C₁0 d m (λ i im. Piece.ordered (pieces i im)) mK mJ K° J° eK eJ A B ends P numbers
+              (change ε C₁ al₁) (short-piece {αr = αr} {a = a} lon₀ iso₀ σ₁ μ₀ f0 small s0 c0 cr a0 γ turn L hL d m d0 dm pieces) first-end last-end Q q c.0 closer c.1
+              whole (by_real （ b.0 ， d0 ） (reify reals) tt) (by_real （ b.1 ， dm ） (reify reals) tt))
+          λ l. or_elim (le_total ∣ s_g Q ∣ (# 3 / # 2 * L))
+            (λ l'. or_elim (half_revolution_exceptions lon₀ iso₀ σ₁ μ₀ f0 small s0 c0 cr a0 γ L r μ turn hL er eμ Q q c.0 c.1 l l')
+              (λ T. obtain T λ s z₁. obtain z₁ λ A₀ z₂. obtain z₂ λ n₀ t.
+                let given : (i : ℕ) → i ≤ m → A₀ ≡ d i → ⊥ = λ i im e.
+                      let hs = t.0 in
+                      let Ki : s * (K° i - ℤ↑ n₀) ≡ s * (K° i - K (d i)) + s * (K A₀ - ℤ↑ n₀) = by_real (ap (λ (x : ℝ). s * K x) e) (reify reals) tt in
+                      let err : ∣ s * (K° i - K (d i)) ∣ ≤ ε = by_real （ sign-abs s (K° i - K (d i)) hs ， eK i im ） (reify reals) tt in
+                      obtain (late i s n₀ im hs (subst (λ (x : ℝ). Turn K s x) e t.2) (by_real （ Ki ， err ， t.3.0 ） (reify reals) tt) (by_real （ Ki ， err ， t.3.1 ） (reify reals) tt)) λ v hv.
+                        let A₁ = A₀ + # 2 * π * s in
+                        let e₁ : J A₁ ≡ J (d i + # 2 * π * s) = ap (λ (x : ℝ). J (x + # 2 * π * s)) e in
+                        let small-change : ∣ K Q - K A₁ ∣ ≤ γ = le_of_lt t.5 in
+                        let arc = late-arc {αr = αr} {a = a} lon₀ iso₀ σ₁ μ₀ f0 small s0 c0 cr a0 γ turn in
+                        let r : ∣ J Q - J A₁ ∣ ≤ C₂ =
+                              or_elim (le_total A₁ Q)
+                                (λ o. let b = between-up K A₁ Q o t.4 in change γ C₂ al₂ A₁ Q o (arc A₁ Q o b small-change) b small-change)
+                                λ o. let b = between-down K A₁ Q o t.4 in let h : ∣ K A₁ - K Q ∣ ≤ γ = by_real small-change (reify reals) tt in
+                                  by_real (change γ C₂ al₂ Q A₁ o (arc Q A₁ o b h) b h) (reify reals) tt in
+                        by_real （ hv.0 ， hv.1 ， e₁ ， r ， closer ） (reify reals) tt in
+                let lo : d 0 ≤ A₀ = by_real （ t.1 ， d0 ） (reify reals) tt in let hi : A₀ ≤ d m = by_real （ t.1 ， dm ） (reify reals) tt in
+                obtain (locate d A₀ lo m whole hi) λ i u.
+                  or_elim (turn-end {αr = αr} {a = a} lon₀ iso₀ σ₁ μ₀ f0 small s0 c0 cr a0 (d i) (d (suc i)) A₀ s (mK i u.0) u.1.0 u.1.1 t.0 t.2)
+                    (given i (omega (all_arith, u.0))) (given (suc i) (omega (all_arith, u.0))))
+              λ O. obtain O λ k' o.
+                let e : K (σ₁ + π) ≡ K (d m) = ap K (sym dm) in let e' : J (σ₁ + π) ≡ J (d m) = ap J (sym dm) in
+                let eM = eK m (omega all_arith) in
+                by_real （ opp₁ k' (by_real （ o.0.0 ， e ， eM ） (reify reals) tt) (by_real （ o.0.1 ， e ， eM ） (reify reals) tt) ， eJ m (omega all_arith) ， e' ， o.1 ， closer ） (reify reals) tt)
+            λ l'.
+              let is : J Q ≡ ∣ s_g Q ∣ + ∣ lox_length a (squared f) α₀ αr μ₀ Q ∣ = unfold cost in refl in
+              by_real （ far₃ ， hw Q q c.0 ， l' ， closer ， εJ0 ， is ） (reify reals) tt

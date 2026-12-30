@@ -1,0 +1,89 @@
+\documentclass[11pt,border=2pt]{standalone}
+\usepackage{amsmath,amssymb}
+\usepackage{tikz}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepgfplotslibrary{groupplots}
+\usetikzlibrary{calc,positioning}
+
+% Restrained colorblind-safe academic palette (print & screen legible)
+\definecolor{colNavy}{HTML}{004488}
+\definecolor{colVermilion}{HTML}{BB3311}
+\definecolor{colTeal}{HTML}{007766}
+\definecolor{colAmber}{HTML}{CC6600}
+\definecolor{colPurple}{HTML}{663399}
+\definecolor{colSky}{HTML}{2B7BBA}
+\definecolor{colSlate}{HTML}{555555}
+
+\pgfplotsset{
+  journal axis/.style={
+    axis background/.style={fill=white},
+    axis line style={line width=0.55pt, black},
+    tick align=inside,
+    tick style={line width=0.4pt, black!80},
+    major tick length=3.2pt,
+    minor tick length=1.8pt,
+    tick label style={font=\scriptsize, black},
+    label style={font=\footnotesize, black},
+    title style={font=\small, black, yshift=2pt},
+    major grid style={line width=0.3pt, draw=black!14},
+    legend style={
+      font=\scriptsize,
+      draw=black!35,
+      fill=white,
+      fill opacity=0.94,
+      text opacity=1,
+      line width=0.4pt,
+      inner sep=2.5pt,
+      row sep=0.8pt,
+      rounded corners=0pt,
+    },
+    legend cell align={left},
+  },
+}
+\begin{document}
+\begin{tikzpicture}
+  \begin{axis}[
+    journal axis, scale only axis, width=9.2cm, height=7.4cm,
+    xmode=log, xmin=1, xmax=4e5, ymin=0.4, ymax=13.6,
+    ytick={1,...,13}, yticklabels={{distant},{Two loxodrome segments, local},{distant},{Two geodesic segments, local},{distant},{Segments of both kinds, local},{parallel},{Next crossing, random lines},{parallel},{loxodrome within $0.003^\circ$ of a parallel},{tightly wound loxodrome},{geodesic near a pole},{Closest crossing, random lines}},
+    y tick label style={font=\footnotesize}, ytick style={draw=none},
+    xtick={10,100,1000,10000,100000}, xticklabels={10,100,{1,000},{10,000},{100,000}},
+    xlabel={Time per pair (nanoseconds)}, xmajorgrids=true,
+    legend style={at={(0.985,0.03)}, anchor=south east},
+  ]
+    \draw[black!30, line width=0.5pt] (axis cs:66.41,13) -- (axis cs:1.051e+04,13);
+    \draw[black!30, line width=0.5pt] (axis cs:237.7,12) -- (axis cs:4.58e+04,12);
+    \draw[black!30, line width=0.5pt] (axis cs:236.7,11) -- (axis cs:1.072e+05,11);
+    \draw[black!30, line width=0.5pt] (axis cs:93.8,10) -- (axis cs:1.246e+05,10);
+    \draw[black!30, line width=0.5pt] (axis cs:100.6,9) -- (axis cs:4906,9);
+    \draw[black!30, line width=0.5pt] (axis cs:52.95,8) -- (axis cs:4963,8);
+    \draw[black!30, line width=0.5pt] (axis cs:53.69,7) -- (axis cs:2997,7);
+    \draw[black!30, line width=0.5pt] (axis cs:29.38,6) -- (axis cs:2320,6);
+    \draw[black!30, line width=0.5pt] (axis cs:7.946,5) -- (axis cs:1714,5);
+    \draw[black!30, line width=0.5pt] (axis cs:31.17,4) -- (axis cs:4114,4);
+    \draw[black!30, line width=0.5pt] (axis cs:5.99,3) -- (axis cs:4444,3);
+    \draw[black!30, line width=0.5pt] (axis cs:10.41,2) -- (axis cs:1344,2);
+    \draw[black!30, line width=0.5pt] (axis cs:3.02,1) -- (axis cs:1372,1);
+    \addplot[only marks, mark=triangle, mark size=2.3pt, mark options={colAmber}, line width=0.8pt] coordinates {(1.051e+04,13) (4.58e+04,12) (1.072e+05,11) (1.246e+05,10) (4906,9) (4963,8) (2997,7) (2320,6) (1714,5) (4114,4) (4444,3) (1344,2) (1372,1)};
+    \addlegendentry{version 0.9.0}
+    \addplot[only marks, mark=square, mark size=1.9pt, mark options={colSky}, line width=0.8pt] coordinates {(324.7,13) (475.4,12) (743.7,11) (754.6,10) (782.6,9) (222.8,8) (540.9,7) (193.7,6) (43.03,5) (78.29,4) (81.7,3) (22.43,2) (11.45,1)};
+    \addlegendentry{complete solver}
+    \addplot[only marks, mark=*, mark size=2.2pt, mark options={colNavy}, line width=0.8pt] coordinates {(72.75,13) (237.7,12) (236.7,11) (93.8,10) (100.6,9) (52.95,8) (53.69,7) (30.16,6) (8.071,5) (32.09,4) (5.995,3) (10.64,2) (3.148,1)};
+    \addlegendentry{this paper}
+    \node[anchor=east, font=\scriptsize, inner sep=4.5pt] at (axis cs:72.75,13) {73};
+    \node[anchor=east, font=\scriptsize, inner sep=4.5pt] at (axis cs:237.7,12) {238};
+    \node[anchor=east, font=\scriptsize, inner sep=4.5pt] at (axis cs:236.7,11) {237};
+    \node[anchor=east, font=\scriptsize, inner sep=4.5pt] at (axis cs:93.8,10) {94};
+    \node[anchor=east, font=\scriptsize, inner sep=4.5pt] at (axis cs:100.6,9) {101};
+    \node[anchor=east, font=\scriptsize, inner sep=4.5pt] at (axis cs:52.95,8) {53};
+    \node[anchor=east, font=\scriptsize, inner sep=4.5pt] at (axis cs:53.69,7) {54};
+    \node[anchor=east, font=\scriptsize, inner sep=4.5pt] at (axis cs:30.16,6) {30};
+    \node[anchor=east, font=\scriptsize, inner sep=4.5pt] at (axis cs:8.071,5) {8.1};
+    \node[anchor=east, font=\scriptsize, inner sep=4.5pt] at (axis cs:32.09,4) {32};
+    \node[anchor=east, font=\scriptsize, inner sep=4.5pt] at (axis cs:5.995,3) {6.0};
+    \node[anchor=east, font=\scriptsize, inner sep=4.5pt] at (axis cs:10.64,2) {11};
+    \node[anchor=east, font=\scriptsize, inner sep=4.5pt] at (axis cs:3.148,1) {3.1};
+  \end{axis}
+\end{tikzpicture}
+\end{document}

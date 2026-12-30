@@ -19,7 +19,7 @@ from hatchling.build import build_sdist
 import dromic
 
 ROOT = Path(__file__).resolve().parents[1]
-RELEASE = "1.0.0"
+RELEASE = "1.1.0"
 FORBIDDEN_WHEEL_SUFFIXES = (".so", ".pyd", ".dll", ".dylib", ".c", ".cpp", ".cxx", ".pyx")
 
 
@@ -27,8 +27,8 @@ def test_version_matches_installed_metadata() -> None:
     assert dromic.__version__ == importlib.metadata.version("dromic")
 
 
-def test_v100_release_versions_consistent_across_manifests() -> None:
-    """1.0.0 is stamped consistently on every manifest, and numpy>=2.0 is the only core dep."""
+def test_v110_release_versions_consistent_across_manifests() -> None:
+    """1.1.0 is stamped consistently on every manifest, and numpy>=2.0 is the only core dep."""
     assert dromic.__version__ == RELEASE
 
     root = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
@@ -36,7 +36,7 @@ def test_v100_release_versions_consistent_across_manifests() -> None:
     assert proj["version"] == RELEASE
     assert proj["requires-python"] == ">=3.11"
     assert proj["dependencies"] == ["numpy>=2.0"]
-    assert proj["optional-dependencies"]["rust"] == ["dromic-rs>=1.0.0,<1.1.0"]
+    assert proj["optional-dependencies"]["rust"] == ["dromic-rs>=1.1.0,<1.2.0"]
     assert "docs" in proj["optional-dependencies"]
     classifiers = set(proj["classifiers"])
     for minor in (11, 12, 13, 14, 15):
@@ -80,13 +80,14 @@ def test_v100_release_versions_consistent_across_manifests() -> None:
     assert "doc_auto_cfg" not in lib_rs
 
     cff = (ROOT / "CITATION.cff").read_text(encoding="utf-8")
-    assert re.search(r'(?m)^version: "1\.0\.0"$', cff)
+    assert re.search(r'(?m)^version: "1\.1\.0"$', cff)
     assert "10.5281/zenodo.25741545" in cff
     assert "10.5281/zenodo.25741087" in cff
+    assert "10.5281/zenodo.25778655" in cff
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    assert "## [1.0.0]" in changelog
+    assert "## [1.1.0]" in changelog
     security = (ROOT / "SECURITY.md").read_text(encoding="utf-8")
-    assert "1.0.x" in security
+    assert "1.1.x" in security
 
 
 def test_lockfiles_pinned_and_isolated() -> None:
@@ -177,12 +178,12 @@ def test_pure_python_wheel_and_bundled_licenses(tmp_path: Path) -> None:
         assert core_reqs == ["Requires-Dist: numpy>=2.0"], (
             f"Core wheel must depend only on numpy>=2.0, got: {core_reqs}"
         )
-        assert "Version: 1.0.0" in pkg_meta.splitlines()
+        assert "Version: 1.1.0" in pkg_meta.splitlines()
         assert "Requires-Python: >=3.11" in pkg_meta.splitlines()
         rust_reqs = [line for line in req_lines if "extra == 'rust'" in line]
         assert rust_reqs, f"Missing [rust] extra requirement, got: {req_lines}"
         assert all(
-            "dromic-rs<1.1.0,>=1.0.0" in r or "dromic-rs>=1.0.0,<1.1.0" in r for r in rust_reqs
+            "dromic-rs<1.2.0,>=1.1.0" in r or "dromic-rs>=1.1.0,<1.2.0" in r for r in rust_reqs
         )
         assert "Classifier: Programming Language :: Python :: 3.15" in pkg_meta
         assert "Classifier: Typing :: Typed" in pkg_meta

@@ -1,0 +1,816 @@
+-- Geodesics next to great circles. The image of a geodesic on the unit sphere, with the same geodetic latitudes and longitudes, is
+-- almost a great circle: its geodesic curvature is at most e² / (2 (1 - e²)).
+from crossings.Ellipsoid use meridional, meridional_pos, parallel, parallel_pos, root_pos, under, under_pos
+from crossings.Motion use Geodesic
+from crossings.Remainder use mean_value
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_nonneg, abs_of_nonneg, abs_of_nonpos, abs_of_pos, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-le-div_of_nonneg_right, div-le_iff₀, div-pos, div_nonneg, le-div_iff₀, mul-pos, mul_nonneg
+from mathlib.Algebra.Order.Ring.Abs use abs-le_of_sq-le-sq, abs-mul
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ, 𝟘ℝ, 𝟙ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use le_total, lt-or-ge
+from mathlib.Order.Defs.PartialOrder use le_of_lt, le_rfl, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, ap₂, by_em, fun_ext, obtain, or_elim, or_inl, or_inr, refl, subst, suppose_not, sym, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, by_ring, field_simp, found, in_field, in_ring, ring_using, square, terms, ◌✕◌, ◌⨾◌
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add, neg, sub, sub-const
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, const, id
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Inv.HasDerivAt use div
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, mul
+  pub from mathlib.Analysis.SpecialFunctions.Sqrt.HasDerivAt use sqrt
+  pub from mathlib.Analysis.Calculus.Deriv.Pow.HasDerivAt use pow
+mod Set where
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Ioo
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cos-abs, cos-le-one, cos-neg, sin, sin-sq-add-cos-sq, sin-zero, cos-zero
+  pub from mathlib.Analysis.Real.Sqrt.Real use sq-sqrt, sqrt-mul_self, sqrt-pos, sqrt-sq, sqrt_nonneg
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use cos-le-cos_of_nonneg_of_le-pi, cos-pi-div-four, cos-pi-div-two, cos-pos_of_mem-Ioo, pi-pos, sin-pi-div-four, sin-pi-div-two, sin-pos_of_pos_of_lt-pi, sin_nonneg_of_nonneg_of_le-pi
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv.Real use HasDerivAt-cos, HasDerivAt-sin
+
+-- body
+-- A function whose rate is not negative between x and y does not fall there.
+pub up_between : (F F' : ℝ → ℝ) (x y : ℝ) → x ≤ y → ((t : ℝ) → x ≤ t → t ≤ y → HasDerivAt F (F' t) t) → ((t : ℝ) → x ≤ t → t ≤ y → 𝟘 ≤ F' t) → F x ≤ F y
+up_between F F' x y l d h =
+    or_elim (lt-or-ge x y)
+      (λ xy. obtain (mean_value F F' x y xy d) λ c k.
+        by_real （ k.1 ， h c (le_of_lt k.0.0) (le_of_lt k.0.1) ✕ (let u : 𝟘 < y - x = by_real xy (reify reals) tt in u) ） (reify reals) tt)
+      λ yx. let e : x ≡ y = by_real （ l ， yx ） (reify reals) tt in by_real (ap F e) (reify reals) tt
+
+-- The comparison. The rates are taken along a curve with the speed v, whose arc length is τ. If g'' + g ≤ 0 along an arc that is
+-- shorter than π, and if g is not negative at both ends, it is not negative in between.
+pub above : (τ v g g₁ g₂ : ℝ → ℝ) (p r : ℝ) → p ≤ r
+    → ((s : ℝ) → p ≤ s → s ≤ r → HasDerivAt τ (v s) s) → ((s : ℝ) → p ≤ s → s ≤ r → 𝟘 < v s)
+    → ((s : ℝ) → p ≤ s → s ≤ r → HasDerivAt g (v s * g₁ s) s) → ((s : ℝ) → p ≤ s → s ≤ r → HasDerivAt g₁ (v s * g₂ s) s)
+    → ((s : ℝ) → p ≤ s → s ≤ r → g₂ s + g s ≤ 𝟘)
+    → τ p ≡ 𝟘 → τ r < π → 𝟘 ≤ g p → 𝟘 ≤ g r → (s : ℝ) → p ≤ s → s ≤ r → 𝟘 ≤ g s
+above τ v g g₁ g₂ p r pr dτ v0 dg dg₁ low start short gp gr t pt tr =
+    by_em (p ≡ t) (λ e. subst (λ (x : ℝ). 𝟘 ≤ g x) e gp) λ n.
+      let pt' : p < t = by_real （ pt ， n ） (reify reals) tt in
+      -- τ grows, so that it lies between 0 and π
+      let grows : (x y : ℝ) → p ≤ x → x ≤ y → y ≤ r → τ x ≤ τ y = λ x y a b c. up_between τ v x y b (λ s l m. dτ s (by_real （ a ， l ） (reify reals) tt) (by_real （ m ， c ） (reify reals) tt)) λ s l m. le_of_lt (v0 s (by_real （ a ， l ） (reify reals) tt) (by_real （ m ， c ） (reify reals) tt)) in
+      let range : (s : ℝ) → p ≤ s → s ≤ r → 𝟘 ≤ τ s × τ s < π = λ s a b. (by_real （ grows p s le_rfl a b ， start ） (reify reals) tt, by_real （ grows s r a b le_rfl ， short ） (reify reals) tt) in
+      let first : 𝟘 < τ t = obtain (mean_value τ v p t pt' λ s a b. dτ s a (by_real （ b ， tr ） (reify reals) tt)) λ c k.
+            by_real （ k.1 ， start ， v0 c (le_of_lt k.0.0) (by_real （ k.0.1 ， tr ） (reify reals) tt) ✕ (let u : 𝟘 < t - p = by_real pt' (reify reals) tt in u) ） (reify reals) tt in
+      let up : (s : ℝ) → t ≤ s → s ≤ r → 𝟘 < Real.sin (τ s) = λ s a b.
+            Real.sin-pos_of_pos_of_lt-pi (by_real （ first ， grows t s pt a b ） (reify reals) tt) (range s (by_real （ pt ， a ） (reify reals) tt) b).1 in
+      let W : ℝ → ℝ = λ s. g₁ s * Real.sin (τ s) - g s * Real.cos (τ s) in
+      let dW : (s : ℝ) → p ≤ s → s ≤ r → HasDerivAt (λ s. - W s) (- (v s * (g₂ s + g s) * Real.sin (τ s))) s = λ s a b.
+            let ds = HasDerivAt.comp s {h₂ = Real.sin} (Real.HasDerivAt-sin (τ s)) (dτ s a b) in
+            let dc = HasDerivAt.comp s {h₂ = Real.cos} (Real.HasDerivAt-cos (τ s)) (dτ s a b) in
+            HasDerivAt.congr_deriv (HasDerivAt.neg (HasDerivAt.sub (HasDerivAt.mul (dg₁ s a b) ds) (HasDerivAt.mul (dg s a b) dc))) (by_ring (reify terms) tt) in
+      let W0 : (s : ℝ) → p ≤ s → s ≤ r → W s ≤ 𝟘 = λ s a b.
+            let k = up_between (λ s. - W s) _ p s a (λ x l m. dW x l (by_real （ m ， b ） (reify reals) tt)) λ x l m.
+                  let xr : x ≤ r = by_real （ m ， b ） (reify reals) tt in
+                  let u : 𝟘 ≤ - (g₂ x + g x) = by_real (low x l xr) (reify reals) tt in
+                  let q : 𝟘 ≤ Real.sin (τ x) = Real.sin_nonneg_of_nonneg_of_le-pi (range x l xr).0 (le_of_lt (range x l xr).1) in
+                  by_real (v0 x l xr ✕ (u ✕ q)) (reify reals) tt in
+            by_real （ k ， gp ， ap (λ (x : ℝ). g₁ p * Real.sin x) start ， Real.sin-zero ， ap (λ (x : ℝ). g p * Real.cos x) start ， （ Real.cos-zero ， ap (λ (x : ℝ). g₁ p * x) Real.sin-zero ， ap (λ (x : ℝ). g p * x) Real.cos-zero ） ） (reify reals) tt in
+      -- g / sin τ does not rise
+      let falls = up_between (λ s. - (g s / Real.sin (τ s))) (λ s. - (v s * W s / Real.sin (τ s) ^ₙ 2)) t r tr
+            (λ s a b.
+              let ps : p ≤ s = by_real （ pt ， a ） (reify reals) tt in
+              let ds = HasDerivAt.comp s {h₂ = Real.sin} (Real.HasDerivAt-sin (τ s)) (dτ s ps b) in
+              HasDerivAt.congr_deriv (HasDerivAt.neg (HasDerivAt.div (dg s ps b) ds (ne_of_gt (up s a b)))) (by_field (reify terms) tt))
+            (λ s a b.
+              let ps : p ≤ s = by_real （ pt ， a ） (reify reals) tt in
+              let S0 = up s a b in
+              let u : 𝟘 ≤ v s * (- W s) / Real.sin (τ s) ^ₙ 2 = le_of_nonneg_div (v s * (- W s)) (Real.sin (τ s)) S0 (mul_nonneg (le_of_lt (v0 s ps b)) (by_real (W0 s ps b) (reify reals) tt)) in
+              let e : v s * (- W s) / Real.sin (τ s) ^ₙ 2 ≡ - (v s * W s / Real.sin (τ s) ^ₙ 2) = by_field (reify terms) tt in
+              by_real （ u ， e ） (reify reals) tt) in
+      let St = up t le_rfl tr in let Sr = up r tr le_rfl in
+      let q : 𝟘 ≤ g r / Real.sin (τ r) = div_nonneg gr (le_of_lt Sr) in
+      let q' : 𝟘 ≤ g t / Real.sin (τ t) = by_real （ falls ， q ） (reify reals) tt in
+      let e : g t / Real.sin (τ t) * Real.sin (τ t) ≡ g t = field_simp (in_field ℝ ⨾ ne_of_gt St) (reify terms) found tt in
+      by_real （ q' ✕ St ， e ） (reify reals) tt
+    where
+      le_of_nonneg_div : (x y : ℝ) → 𝟘 < y → 𝟘 ≤ x → 𝟘 ≤ x / y ^ₙ 2
+      le_of_nonneg_div x y y0 x0 = div_nonneg x0 (le_of_lt (by_real (y0 ✕ y0) (reify reals) tt))
+
+-- The algebra of the unit tangent. S, C and σ, c are the sine and the cosine of the latitude and of the azimuth, m is the quotient of the
+-- radii of curvature, k/m the inverse of the meridional one, D the length of (c, m σ), γ' the rate of the azimuth and w = e² S C k / u.
+turning : (y n e S C σ c m k w u e2 g D γ' : ℝ) → u ≢ 𝟘 → m ≢ 𝟘 → D ≢ 𝟘
+    → D * D ≡ c * c + m * m * (σ * σ) → m * u ≡ g → γ' * (𝟙 - m) ≡ σ * w → w * u ≡ e2 * (S * C * k)
+    → (- σ * γ' * n + c * (- (c * k / m) * y - γ' * e) + ((# 2 * (c * w) * σ + m * (c * γ')) * e + m * σ * (- (σ * k) * y + γ' * n))) * (D * D)
+        - (c * n + m * σ * e) * (- (c * σ * γ') + m * (# 2 * (c * w)) * (σ * σ) + m * m * (σ * (c * γ')))
+      ≡ - (D * D * (D * D) * (k / m) * y) - k / m * (e2 * g * (S * C * σ) * (c * c + m * (σ * σ)) / (u * u)) * (m * σ * n - c * e)
+turning y n e S C σ c m k w u e2 g D γ' u0 m0 D0 hD hm hγ hw =
+    let q = c * c + m * (σ * σ) in
+    let T = m * σ * n - c * e in
+    let Y : c * (c * k / m) + m * σ * (σ * k) ≡ (c * c + m * m * (σ * σ)) * (k / m) = field_simp (in_field ℝ ⨾ m0) (reify terms) found tt in
+    let U : - σ * γ' * n + c * (- (c * k / m) * y - γ' * e) + ((# 2 * (c * w) * σ + m * (c * γ')) * e + m * σ * (- (σ * k) * y + γ' * n)) ≡ - (D * D * (k / m) * y) - σ * σ * w * n + c * σ * w * e =
+          by_real （ ap (λ (x : ℝ). y * x) Y ， ap (λ (x : ℝ). x * (k / m) * y) hD ， ap (λ (x : ℝ). σ * n * x) hγ ， ap (λ (x : ℝ). c * e * x) hγ ） (reify reals) tt in
+    let V : - (c * σ * γ') + m * (# 2 * (c * w)) * (σ * σ) + m * m * (σ * (c * γ')) ≡ - (c * (σ * σ) * w * (𝟙 - m)) =
+          by_real (ap (λ (x : ℝ). c * σ * (𝟙 + m) * x) hγ) (reify reals) tt in
+    let K : k / m * (e2 * g * (S * C * σ) * q / (u * u)) ≡ σ * w * q =
+          let a : k / m * (e2 * g * (S * C * σ) * q / (u * u)) ≡ (e2 * (S * C * k)) * g * σ * q / (m * (u * u)) = field_simp (in_field ℝ ⨾ m0 ⨾ u0) (reify terms) found tt in
+          a ∙ ap₂ (λ (x z : ℝ). x * z * σ * q / (m * (u * u))) (sym hw) (sym hm) ∙ field_simp (in_field ℝ ⨾ m0 ⨾ u0) (reify terms) found tt in
+    ap₂ (λ (x z : ℝ). x * (D * D) - (c * n + m * σ * e) * z) U V
+      ∙ by_real （ ap (λ (x : ℝ). x * T) K ， ap (λ (x : ℝ). (- (σ * σ * w * n) + c * σ * w * e) * x) hD ） (reify reals) tt
+
+mod _ {a e2 l r : ℝ} {φ lo γ : ℝ → ℝ} (ha : 𝟘 < a) (e0 : 𝟘 ≤ e2) (he : e2 < 𝟙) (geo : Geodesic a e2 l r φ lo γ) where
+  g : ℝ
+  g = 𝟙 - e2
+
+  g_is : g ≡ 𝟙 - e2
+  unfolding g
+  g_is = refl
+
+  g0 : 𝟘 < g
+  unfolding g
+  g0 = by_real he (reify reals) tt
+
+  S : ℝ → ℝ
+  S s = Real.sin (φ s)
+
+  C : ℝ → ℝ
+  C s = Real.cos (φ s)
+
+  σ : ℝ → ℝ
+  σ s = Real.sin (γ s)
+
+  c : ℝ → ℝ
+  c s = Real.cos (γ s)
+
+  u : ℝ → ℝ
+  u s = under e2 (φ s)
+
+  u0 : (s : ℝ) → 𝟘 < u s
+  unfolding u
+  u0 s = under_pos he (φ s)
+
+  u_is : (s : ℝ) → u s ≡ 𝟙 - e2 * S s ^ₙ 2
+  unfolding u under S
+  u_is s = refl
+
+  one : (s : ℝ) → S s ^ₙ 2 + C s ^ₙ 2 ≡ 𝟙
+  unfolding S C
+  one s = Real.sin-sq-add-cos-sq (φ s)
+
+  one' : (s : ℝ) → σ s ^ₙ 2 + c s ^ₙ 2 ≡ 𝟙
+  unfolding σ c
+  one' s = Real.sin-sq-add-cos-sq (γ s)
+
+  -- The quotient of the radii of curvature
+  m : ℝ → ℝ
+  m s = g / u s
+
+  m0 : (s : ℝ) → 𝟘 < m s
+  unfolding m
+  m0 s = div-pos g0 (u0 s)
+
+  mu : (s : ℝ) → m s * u s ≡ g
+  unfolding m
+  mu s = field_simp (in_field ℝ ⨾ ne_of_gt (u0 s)) (reify terms) found tt
+
+  -- g ≤ u ≤ 1, so that g ≤ m ≤ 1
+  u_range : (s : ℝ) → g ≤ u s × u s ≤ 𝟙
+  unfolding g
+  u_range s = (by_real （ u_is s ， one s ， e0 ✕ (let x : 𝟘 ≤ C s ^ₙ 2 = by_real (square (C s)) (reify reals) tt in x) ， ap (λ (x : ℝ). e2 * x) (one s) ） (reify reals) tt,
+      by_real （ u_is s ， e0 ✕ (let x : 𝟘 ≤ S s ^ₙ 2 = by_real (square (S s)) (reify reals) tt in x) ） (reify reals) tt)
+
+  m_range : (s : ℝ) → g ≤ m s × m s ≤ 𝟙
+  unfolding m
+  m_range s =
+      let r' = u_range s in
+      ((le-div_iff₀ (u0 s)).1 (let x : 𝟘 ≤ 𝟙 - u s = by_real r'.1 (reify reals) tt in by_real (g0 ✕ x) (reify reals) tt), (div-le_iff₀ (u0 s)).1 (by_real r'.0 (reify reals) tt))
+
+  D : ℝ → ℝ
+  D s = √ (c s ^ₙ 2 + (m s * σ s) ^ₙ 2)
+
+  inner0 : (s : ℝ) → 𝟘 < c s ^ₙ 2 + (m s * σ s) ^ₙ 2
+  inner0 s =
+      let k = m_range s in
+      let x : g ^ₙ 2 ≤ m s ^ₙ 2 = let z : 𝟘 ≤ m s - g = by_real k.0 (reify reals) tt in by_real （ z ✕ g0 ， z ✕ z ） (reify reals) tt in
+      let x' : 𝟘 ≤ m s ^ₙ 2 - g ^ₙ 2 = by_real x (reify reals) tt in
+      let y : g ^ₙ 2 ≤ 𝟙 = let z : 𝟘 ≤ 𝟙 - g = by_real （ k.0 ， k.1 ） (reify reals) tt in by_real （ z ✕ g0 ， z ） (reify reals) tt in
+      let y' : 𝟘 ≤ 𝟙 - g ^ₙ 2 = by_real y (reify reals) tt in
+      let p : 𝟘 ≤ σ s ^ₙ 2 = by_real (square (σ s)) (reify reals) tt in
+      let q : 𝟘 ≤ c s ^ₙ 2 = by_real (square (c s)) (reify reals) tt in
+      by_real （ x' ✕ p ， y' ✕ q ， ap (λ (x : ℝ). g ^ₙ 2 * x) (one' s) ， g0 ✕ g0 ） (reify reals) tt
+
+  D0 : (s : ℝ) → 𝟘 < D s
+  unfolding D
+  D0 s = Real.sqrt-pos.1 (inner0 s)
+
+  DD : (s : ℝ) → D s * D s ≡ c s * c s + m s * m s * (σ s * σ s)
+  unfolding D
+  DD s = by_real (Real.sq-sqrt (le_of_lt (inner0 s))) (reify reals) tt
+
+  k : ℝ → ℝ
+  k s = √ (u s) / a
+
+  k0 : (s : ℝ) → 𝟘 < k s
+  unfolding k
+  k0 s = div-pos (Real.sqrt-pos.1 (u0 s)) ha
+
+  w : ℝ → ℝ
+  w s = e2 * (S s * C s * k s) / u s
+
+  wu : (s : ℝ) → w s * u s ≡ e2 * (S s * C s * k s)
+  unfolding w
+  wu s = field_simp (in_field ℝ ⨾ ne_of_gt (u0 s)) (reify terms) found tt
+
+  -- The speed of the image
+  v : ℝ → ℝ
+  v s = D s * k s / m s
+
+  v0 : (s : ℝ) → 𝟘 < v s
+  unfolding v
+  v0 s = div-pos (mul-pos (D0 s) (k0 s)) (m0 s)
+
+  -- The geodesic curvature of the image
+  bend : ℝ → ℝ
+  bend s = e2 * g * (S s * C s * σ s) * (c s * c s + m s * (σ s * σ s)) / (u s * u s) / (D s * D s * D s)
+
+  -- D² ≥ m (c² + m σ²) and D ≥ m
+  D_low : (s : ℝ) → m s ^ₙ 2 * (c s * c s + m s * (σ s * σ s)) ≤ D s * D s * D s
+  D_low s =
+      let M0 = m0 s in
+      let x : 𝟘 ≤ 𝟙 - m s = by_real (m_range s).1 (reify reals) tt in
+      let p : 𝟘 ≤ c s * c s = by_real (square (c s)) (reify reals) tt in
+      let p' : 𝟘 ≤ σ s * σ s = by_real (square (σ s)) (reify reals) tt in
+      let h : m s * (c s * c s + m s * (σ s * σ s)) ≤ D s * D s = by_real （ DD s ， x ✕ p ） (reify reals) tt in
+      let j : m s ^ₙ 2 ≤ D s * D s = by_real （ DD s ， x ✕ p ， (x ✕ M0) ✕ p ， ap (λ (x : ℝ). m s ^ₙ 2 * x) (one' s) ） (reify reals) tt in
+      let i : m s ≤ D s = suppose_not λ n. let z : 𝟘 < m s - D s = by_real n (reify reals) tt in by_real （ j ， z ✕ M0 ， z ✕ D0 s ） (reify reals) tt in
+      let a : 𝟘 ≤ D s * D s - m s * (c s * c s + m s * (σ s * σ s)) = by_real h (reify reals) tt in
+      let b : 𝟘 ≤ D s - m s = by_real i (reify reals) tt in
+      let q0 : 𝟘 ≤ m s * (c s * c s + m s * (σ s * σ s)) = mul_nonneg (le_of_lt M0) (by_real （ p ， M0 ✕ p' ） (reify reals) tt) in
+      by_real （ a ✕ D0 s ， b ✕ q0 ） (reify reals) tt
+
+  bend_small : (s : ℝ) → ∣ bend s ∣ ≤ e2 / (# 2 * g)
+  unfolding bend
+  bend_small s =
+      let q = c s * c s + m s * (σ s * σ s) in
+      let H = S s * C s * σ s in
+      let q0 : 𝟘 ≤ q = by_real （ square (c s) ， m0 s ✕ (let x : 𝟘 ≤ σ s ^ₙ 2 = by_real (square (σ s)) (reify reals) tt in x) ） (reify reals) tt in
+      let half : - (𝟙 / # 2) ≤ H × H ≤ 𝟙 / # 2 =
+            let x : - (𝟙 / # 2) ≤ S s * C s × S s * C s ≤ 𝟙 / # 2 = (by_real （ one s ， square (S s + C s) ） (reify reals) tt, by_real （ one s ， square (S s - C s) ） (reify reals) tt) in
+            let x₁ : 𝟘 ≤ 𝟙 / # 2 - S s * C s = by_real x.1 (reify reals) tt in
+            let x₂ : 𝟘 ≤ 𝟙 / # 2 + S s * C s = by_real x.0 (reify reals) tt in
+            let y₁ : 𝟘 ≤ 𝟙 - σ s = by_real （ one' s ， square (c s) ， square (𝟙 - σ s) ） (reify reals) tt in
+            let y₂ : 𝟘 ≤ 𝟙 + σ s = by_real （ one' s ， square (c s) ， square (𝟙 + σ s) ） (reify reals) tt in
+            (by_real （ x₁ ✕ y₁ ， x₂ ✕ y₂ ） (reify reals) tt, by_real （ x₁ ✕ y₂ ， x₂ ✕ y₁ ） (reify reals) tt) in
+      let D3 : 𝟘 < D s * D s * D s = mul-pos (mul-pos (D0 s) (D0 s)) (D0 s) in
+      let u2 : 𝟘 < u s * u s = mul-pos (u0 s) (u0 s) in
+      let P : 𝟘 < u s * u s * (D s * D s * D s) = mul-pos u2 D3 in
+      let E0 : 𝟘 ≤ e2 / (# 2 * g) = div_nonneg e0 (by_real g0 (reify reals) tt) in
+      -- u² D³ ≥ g² q
+      let low : g * g * q ≤ u s * u s * (D s * D s * D s) =
+            let x : 𝟘 ≤ D s * D s * D s - m s ^ₙ 2 * q = by_real (D_low s) (reify reals) tt in
+            by_real （ u2 ✕ x ， ap (λ (x : ℝ). x * x * q) (mu s) ） (reify reals) tt in
+      let low' : 𝟘 ≤ u s * u s * (D s * D s * D s) - g * g * q = by_real low (reify reals) tt in
+      let G : e2 / (# 2 * g) * (g * g * q) ≡ e2 * g * q / # 2 = field_simp (in_field ℝ ⨾ ne_of_gt g0) (reify terms) found tt in
+      let W : 𝟘 ≤ e2 * g * q = mul_nonneg (mul_nonneg e0 (le_of_lt g0)) q0 in
+      let top : e2 * g * q / # 2 ≤ e2 / (# 2 * g) * (u s * u s * (D s * D s * D s)) = by_real （ G ， E0 ✕ low' ） (reify reals) tt in
+      let f : e2 * g * H * q / (u s * u s) / (D s * D s * D s) ≡ e2 * g * H * q / (u s * u s * (D s * D s * D s)) = field_simp (in_field ℝ ⨾ ne_of_gt (u0 s) ⨾ ne_of_gt (D0 s)) (reify terms) found tt in
+      let h₁ : 𝟘 ≤ 𝟙 / # 2 - H = by_real half.1 (reify reals) tt in
+      let h₂ : 𝟘 ≤ 𝟙 / # 2 + H = by_real half.0 (reify reals) tt in
+      let a : e2 * g * H * q / (u s * u s * (D s * D s * D s)) ≤ e2 / (# 2 * g) = (div-le_iff₀ P).1 (by_real （ top ， W ✕ h₁ ） (reify reals) tt) in
+      let b : - (e2 / (# 2 * g)) ≤ e2 * g * H * q / (u s * u s * (D s * D s * D s)) = (le-div_iff₀ P).1 (by_real （ top ， W ✕ h₂ ） (reify reals) tt) in
+      by_real （ f ， a ， b ） (reify reals) tt
+
+  mod _ (s : ℝ) (ls : l < s) (sr : s < r) where
+    C0 : 𝟘 < C s
+    unfolding C Geodesic
+    C0 = (geo s ls sr).0
+
+    root : √ (u s) * √ (u s) ≡ u s
+    root = by_real (Real.sq-sqrt (le_of_lt (u0 s))) (reify reals) tt
+
+    -- The rate of the azimuth
+    γ' : ℝ
+    γ' = S s * σ s * k s / C s
+
+    dφ : HasDerivAt φ (c s * k s / m s) s
+    unfolding c k m u g Geodesic
+    dφ =
+        let x : √ (under e2 (φ s)) ≢ 𝟘 = ne_of_gt (root_pos he (φ s)) in
+        let y : under e2 (φ s) ≢ 𝟘 = ne_of_gt (under_pos he (φ s)) in
+        let z : 𝟙 - e2 ≢ 𝟘 = ne_of_gt (by_real he (reify reals) tt) in
+        HasDerivAt.congr_deriv (geo s ls sr).1 (unfold meridional in field_simp (in_field ℝ ⨾ x ⨾ y ⨾ z ⨾ ne_of_gt ha) (reify terms) found tt)
+
+    dlo : HasDerivAt lo (σ s * k s / C s) s
+    unfolding σ k C u Geodesic
+    dlo =
+        let x : √ (under e2 (φ s)) ≢ 𝟘 = ne_of_gt (root_pos he (φ s)) in
+        HasDerivAt.congr_deriv (geo s ls sr).2 (unfold parallel in field_simp (in_field ℝ ⨾ x ⨾ ne_of_gt ha ⨾ ne_of_gt (geo s ls sr).0) (reify terms) found tt)
+
+    dγ : HasDerivAt γ γ' s
+    unfolding γ' S σ k C u Geodesic
+    dγ =
+        let x : √ (under e2 (φ s)) ≢ 𝟘 = ne_of_gt (root_pos he (φ s)) in
+        HasDerivAt.congr_deriv (geo s ls sr).3 (unfold parallel in field_simp (in_field ℝ ⨾ x ⨾ ne_of_gt ha ⨾ ne_of_gt (geo s ls sr).0) (reify terms) found tt)
+
+    dC : HasDerivAt C (- S s * (c s * k s / m s)) s
+    unfolding S C
+    dC = HasDerivAt.comp s {h₂ = Real.cos} (Real.HasDerivAt-cos (φ s)) dφ
+
+    dS : HasDerivAt S (C s * (c s * k s / m s)) s
+    unfolding S C
+    dS = HasDerivAt.comp s {h₂ = Real.sin} (Real.HasDerivAt-sin (φ s)) dφ
+
+    dσ : HasDerivAt σ (c s * γ') s
+    unfolding σ c
+    dσ = HasDerivAt.comp s {h₂ = Real.sin} (Real.HasDerivAt-sin (γ s)) dγ
+
+    dc : HasDerivAt c (- σ s * γ') s
+    unfolding σ c
+    dc = HasDerivAt.comp s {h₂ = Real.cos} (Real.HasDerivAt-cos (γ s)) dγ
+
+    -- The rate of m is 2 c w.
+    dm : HasDerivAt m (# 2 * (c s * w s)) s
+    unfolding m w
+    dm =
+        let U0 : u s ≢ 𝟘 = ne_of_gt (u0 s) in
+        let G : g ≢ 𝟘 = ne_of_gt g0 in
+        let e : u ≡ (λ t. 𝟙 - e2 * S t ^ₙ 2) = fun_ext u_is in
+        let du : HasDerivAt u (𝟘 - e2 * (# 2 * S s * (C s * (c s * k s / m s)))) s =
+              subst (λ (f : ℝ → ℝ). HasDerivAt f (𝟘 - e2 * (# 2 * S s * (C s * (c s * k s / m s)))) s) (sym e)
+                (HasDerivAt.congr_deriv (HasDerivAt.sub (HasDerivAt.const s 𝟙) (HasDerivAt.const-mul e2 (HasDerivAt.pow dS 2))) (by_real tt (reify reals) tt)) in
+        HasDerivAt.congr_deriv (HasDerivAt.div (HasDerivAt.const s g) du U0) (unfold m in field_simp (in_field ℝ ⨾ U0 ⨾ G) (reify terms) found tt)
+
+    -- γ' (1 - m) = σ w
+    link : γ' * (𝟙 - m s) ≡ σ s * w s
+    unfolding γ' w
+    link =
+        let U0 : u s ≢ 𝟘 = ne_of_gt (u0 s) in
+        let e : 𝟙 - m s ≡ e2 * C s ^ₙ 2 / u s =
+              let a : (𝟙 - m s) * u s ≡ e2 * C s ^ₙ 2 = by_real （ mu s ， u_is s ， g_is ， ap (λ (x : ℝ). e2 * x) (one s) ） (reify reals) tt in
+              let b : 𝟙 - m s ≡ (𝟙 - m s) * u s / u s = field_simp (in_field ℝ ⨾ U0) (reify terms) found tt in
+              b ∙ ap (λ (x : ℝ). x / u s) a in
+        ap (λ (x : ℝ). S s * σ s * k s / C s * x) e ∙ field_simp (in_field ℝ ⨾ U0 ⨾ ne_of_gt C0) (reify terms) found tt
+
+    -- The numerator of the rate of D
+    I : ℝ
+    I = - (c s * σ s * γ') + m s * (# 2 * (c s * w s)) * (σ s * σ s) + m s * m s * (σ s * (c s * γ'))
+
+    dD : HasDerivAt D (I / D s) s
+    unfolding D I
+    dD =
+        let R0 : √ (c s ^ₙ 2 + (m s * σ s) ^ₙ 2) ≢ 𝟘 = ne_of_gt (Real.sqrt-pos.1 (inner0 s)) in
+        let N = - (c s * σ s * γ') + m s * (# 2 * (c s * w s)) * (σ s * σ s) + m s * m s * (σ s * (c s * γ')) in
+        let di : HasDerivAt (λ t. c t ^ₙ 2 + (m t * σ t) ^ₙ 2) (# 2 * N) s =
+              HasDerivAt.congr_deriv (HasDerivAt.add (HasDerivAt.pow dc 2) (HasDerivAt.pow (HasDerivAt.mul dm dσ) 2)) (by_real tt (reify reals) tt) in
+        HasDerivAt.congr_deriv (HasDerivAt.sqrt di (ne_of_gt (inner0 s))) (field_simp (in_field ℝ ⨾ R0) (reify terms) found tt)
+
+    mod _ (n₁ n₂ n₃ : ℝ) where
+      A : ℝ → ℝ
+      A t = n₁ * Real.cos (lo t) + n₂ * Real.sin (lo t)
+
+      -- The products of (n₁, n₂, n₃) with the place on the sphere, with the direction north, and with the direction east
+      y : ℝ → ℝ
+      y t = C t * A t + n₃ * S t
+
+      n : ℝ → ℝ
+      n t = - (S t * A t) + n₃ * C t
+
+      e : ℝ → ℝ
+      e t = - (n₁ * Real.sin (lo t)) + n₂ * Real.cos (lo t)
+
+      dA : HasDerivAt A (e s * (σ s * k s / C s)) s
+      unfolding A e
+      dA =
+          HasDerivAt.congr_deriv
+            (HasDerivAt.add (HasDerivAt.const-mul n₁ (HasDerivAt.comp s {h₂ = Real.cos} (Real.HasDerivAt-cos (lo s)) dlo)) (HasDerivAt.const-mul n₂ (HasDerivAt.comp s {h₂ = Real.sin} (Real.HasDerivAt-sin (lo s)) dlo)))
+            (by_ring (reify terms) tt)
+
+      de : HasDerivAt e (- (A s * (σ s * k s / C s))) s
+      unfolding A e
+      de =
+          HasDerivAt.congr_deriv
+            (HasDerivAt.add (HasDerivAt.neg (HasDerivAt.const-mul n₁ (HasDerivAt.comp s {h₂ = Real.sin} (Real.HasDerivAt-sin (lo s)) dlo))) (HasDerivAt.const-mul n₂ (HasDerivAt.comp s {h₂ = Real.cos} (Real.HasDerivAt-cos (lo s)) dlo)))
+            (by_ring (reify terms) tt)
+
+      -- A = C y - S n
+      A_is : A s ≡ C s * y s - S s * n s
+      unfolding y n
+      A_is = by_real (ap (λ (x : ℝ). A s * x) (one s)) (reify reals) tt
+
+      dy : HasDerivAt y (n s * (c s * k s / m s) + e s * (σ s * k s)) s
+      unfolding y n
+      dy =
+          HasDerivAt.congr_deriv (HasDerivAt.add (HasDerivAt.mul dC dA) (HasDerivAt.const-mul n₃ dS))
+            (let C' = ne_of_gt C0 in let q : C s * (e s * (σ s * k s / C s)) ≡ e s * (σ s * k s) = field_simp (in_field ℝ ⨾ C') (reify terms) found tt in
+              by_real q (reify reals) tt)
+
+      dn : HasDerivAt n (- (c s * k s / m s) * y s - γ' * e s) s
+      unfolding y n γ'
+      dn =
+          HasDerivAt.congr_deriv (HasDerivAt.add (HasDerivAt.neg (HasDerivAt.mul dS dA)) (HasDerivAt.const-mul n₃ dC))
+            (let q : S s * (e s * (σ s * k s / C s)) ≡ S s * σ s * k s / C s * e s = by_field (reify terms) tt in by_real q (reify reals) tt)
+
+      de' : HasDerivAt e (- (σ s * k s) * y s + γ' * n s) s
+      unfolding γ'
+      de' =
+          HasDerivAt.congr_deriv de
+            (let C' = ne_of_gt C0 in ap (λ (x : ℝ). - (x * (σ s * k s / C s))) A_is ∙ field_simp (in_field ℝ ⨾ C') (reify terms) found tt)
+
+      frame : y s ^ₙ 2 + n s ^ₙ 2 + e s ^ₙ 2 ≡ n₁ ^ₙ 2 + n₂ ^ₙ 2 + n₃ ^ₙ 2
+      unfolding y n e A
+      frame =
+          let p = Real.cos (lo s) in let q = Real.sin (lo s) in
+          let o : q ^ₙ 2 + p ^ₙ 2 ≡ 𝟙 = Real.sin-sq-add-cos-sq (lo s) in
+          let h : (C s * (n₁ * p + n₂ * q) + n₃ * S s) ^ₙ 2 + (- (S s * (n₁ * p + n₂ * q)) + n₃ * C s) ^ₙ 2 ≡ (n₁ * p + n₂ * q) ^ₙ 2 + n₃ ^ₙ 2 =
+                by_real (ap (λ (x : ℝ). ((n₁ * p + n₂ * q) ^ₙ 2 + n₃ ^ₙ 2) * x) (one s)) (reify reals) tt in
+          let j : (n₁ * p + n₂ * q) ^ₙ 2 + (- (n₁ * q) + n₂ * p) ^ₙ 2 ≡ n₁ ^ₙ 2 + n₂ ^ₙ 2 = by_real (ap (λ (x : ℝ). (n₁ ^ₙ 2 + n₂ ^ₙ 2) * x) o) (reify reals) tt in
+          by_real （ h ， j ） (reify reals) tt
+
+      -- The products with the unit tangent and with the normal
+      U : ℝ → ℝ
+      U t = c t * n t + m t * σ t * e t
+
+      T : ℝ
+      T = m s * σ s * n s - c s * e s
+
+      dU : HasDerivAt U (- σ s * γ' * n s + c s * (- (c s * k s / m s) * y s - γ' * e s) + ((# 2 * (c s * w s) * σ s + m s * (c s * γ')) * e s + m s * σ s * (- (σ s * k s) * y s + γ' * n s))) s
+      unfolding U
+      dU = HasDerivAt.add (HasDerivAt.mul dc dn) (HasDerivAt.mul (HasDerivAt.mul dm dσ) de')
+
+      z₁ : ℝ → ℝ
+      z₁ t = U t / D t
+
+      z₂ : ℝ
+      z₂ = T / D s
+
+      along : HasDerivAt y (v s * z₁ s) s
+      unfolding v z₁ U
+      along =
+          let M' = ne_of_gt (m0 s) in let D' = ne_of_gt (D0 s) in
+          HasDerivAt.congr_deriv dy (field_simp (in_field ℝ ⨾ M' ⨾ D') (reify terms) found tt)
+
+      combined : (- σ s * γ' * n s + c s * (- (c s * k s / m s) * y s - γ' * e s) + ((# 2 * (c s * w s) * σ s + m s * (c s * γ')) * e s + m s * σ s * (- (σ s * k s) * y s + γ' * n s))) * (D s * D s) - U s * I
+          ≡ - (D s * D s * (D s * D s) * (k s / m s) * y s) - k s / m s * (e2 * g * (S s * C s * σ s) * (c s * c s + m s * (σ s * σ s)) / (u s * u s)) * T
+      unfolding I U T
+      combined = turning (y s) (n s) (e s) (S s) (C s) (σ s) (c s) (m s) (k s) (w s) (u s) e2 g (D s) γ' (ne_of_gt (u0 s)) (ne_of_gt (m0 s)) (ne_of_gt (D0 s)) (DD s) (mu s) link (wu s)
+
+      -- The unit tangent turns towards the center and, with the curvature κ, aside.
+      bends : HasDerivAt z₁ (v s * (- y s - bend s * z₂)) s
+      unfolding z₁ z₂ v bend
+      bends =
+          let M' : m s ≢ 𝟘 = ne_of_gt (m0 s) in let D' : D s ≢ 𝟘 = ne_of_gt (D0 s) in let U' : u s ≢ 𝟘 = ne_of_gt (u0 s) in
+          let X = - σ s * γ' * n s + c s * (- (c s * k s / m s) * y s - γ' * e s) + ((# 2 * (c s * w s) * σ s + m s * (c s * γ')) * e s + m s * σ s * (- (σ s * k s) * y s + γ' * n s)) in
+          let K = e2 * g * (S s * C s * σ s) * (c s * c s + m s * (σ s * σ s)) / (u s * u s) in
+          let E = D s in
+          let r' : X * (E * E) - U s * I ≡ - (E * E * (E * E) * (k s / m s) * y s) - k s / m s * K * T = combined in
+          HasDerivAt.congr_deriv (HasDerivAt.div dU dD D')
+            ((let q : (X * E - U s * (I / E)) / E ^ₙ 2 ≡ (X * (E * E) - U s * I) / (E * E * E) = field_simp (in_field ℝ ⨾ D') (reify terms) found tt in q)
+              ∙ ap (λ (x : ℝ). x / (E * E * E)) r'
+              ∙ (let q : (- (E * E * (E * E) * (k s / m s) * y s) - k s / m s * K * T) / (E * E * E) ≡ E * k s / m s * (- y s - K / (E * E * E) * (T / E)) = field_simp (in_field ℝ ⨾ M' ⨾ D') (reify terms) found tt in q))
+
+      -- The place, the unit tangent and the normal are perpendicular unit vectors.
+      perpendicular : y s ^ₙ 2 + z₁ s ^ₙ 2 + z₂ ^ₙ 2 ≡ n₁ ^ₙ 2 + n₂ ^ₙ 2 + n₃ ^ₙ 2
+      unfolding z₁ z₂ U T
+      perpendicular =
+          let N = n s in let E = e s in let a = m s * σ s in let d = D s in
+          let D' : d ≢ 𝟘 = ne_of_gt (D0 s) in
+          let f : ((c s * N + a * E) / d) ^ₙ 2 + ((a * N - c s * E) / d) ^ₙ 2 ≡ ((c s * N + a * E) ^ₙ 2 + (a * N - c s * E) ^ₙ 2) / (d * d) = field_simp (in_field ℝ ⨾ D') (reify terms) found tt in
+          let h : (c s * N + a * E) ^ₙ 2 + (a * N - c s * E) ^ₙ 2 ≡ d * d * (N ^ₙ 2 + E ^ₙ 2) = by_real (ap (λ (x : ℝ). x * (N ^ₙ 2 + E ^ₙ 2)) (DD s)) (reify reals) tt in
+          let q : d * d * (N ^ₙ 2 + E ^ₙ 2) / (d * d) ≡ N ^ₙ 2 + E ^ₙ 2 = field_simp (in_field ℝ ⨾ D') (reify terms) found tt in
+          by_real （ f ， ap (λ (x : ℝ). x / (d * d)) h ， q ， frame ） (reify reals) tt
+
+      normal_one : n₁ ^ₙ 2 + n₂ ^ₙ 2 + n₃ ^ₙ 2 ≡ 𝟙 → z₂ ^ₙ 2 ≤ 𝟙
+      normal_one unit = by_real （ perpendicular ， unit ， square (y s) ， square (z₁ s) ） (reify reals) tt
+
+  -- The arc of the image from p to q has the length ℓ < π. Its length from p to s is τ(s).
+  mod _ (p q : ℝ) (lp : l < p) (pq : p ≤ q) (qr : q < r) (τ : ℝ → ℝ) (ℓ : ℝ)
+      (dτ : (s : ℝ) → p ≤ s → s ≤ q → HasDerivAt τ (v s) s) (start : τ p ≡ 𝟘) (stop : τ q ≡ ℓ) (short : ℓ < π) where
+    κ₀ : ℝ
+    κ₀ = e2 / (# 2 * g)
+
+    K0 : 𝟘 ≤ κ₀
+    unfolding κ₀
+    K0 = div_nonneg e0 (by_real g0 (reify reals) tt)
+
+    in₁ : (s : ℝ) → p ≤ s → l < s
+    in₁ s a = by_real （ lp ， a ） (reify reals) tt
+
+    in₂ : (s : ℝ) → s ≤ q → s < r
+    in₂ s b = by_real （ qr ， b ） (reify reals) tt
+
+    ℓ0 : 𝟘 ≤ ℓ
+    ℓ0 = by_real （ up_between τ v p q pq dτ (λ s _ _. le_of_lt (v0 s)) ， start ， stop ） (reify reals) tt
+
+    M : ℝ
+    M = Real.cos (ℓ / # 2)
+
+    M0 : 𝟘 < M
+    unfolding M
+    M0 = Real.cos-pos_of_mem-Ioo (Set.mem-Ioo.1 (by_real （ ℓ0 ， Real.pi-pos ） (reify reals) tt, by_real short (reify reals) tt))
+
+    ζ : ℝ → ℝ
+    ζ s = Real.cos (τ s - ℓ / # 2) / M
+
+    ζ_ends : ζ p ≡ 𝟙 × ζ q ≡ 𝟙
+    unfolding ζ M
+    ζ_ends =
+        let m' : Real.cos (ℓ / # 2) ≢ 𝟘 = ne_of_gt M0 in
+        (ap (λ (x : ℝ). Real.cos x / Real.cos (ℓ / # 2)) {x = τ p - ℓ / # 2} {y = - (ℓ / # 2)} (by_real start (reify reals) tt) ∙ ap (λ (x : ℝ). x / Real.cos (ℓ / # 2)) (Real.cos-neg (ℓ / # 2)) ∙ field_simp (in_field ℝ ⨾ m') (reify terms) found tt,
+          ap (λ (x : ℝ). Real.cos x / Real.cos (ℓ / # 2)) {x = τ q - ℓ / # 2} {y = ℓ / # 2} (by_real stop (reify reals) tt) ∙ field_simp (in_field ℝ ⨾ m') (reify terms) found tt)
+
+    ζ_range : (s : ℝ) → p ≤ s → s ≤ q → 𝟙 ≤ ζ s × ζ s ≤ 𝟙 / M
+    unfolding ζ M
+    ζ_range s a b =
+        let t0 : 𝟘 ≤ τ s = by_real （ up_between τ v p s a (λ x i j. dτ x i (by_real （ j ， b ） (reify reals) tt)) (λ x _ _. le_of_lt (v0 x)) ， start ） (reify reals) tt in
+        let t1 : τ s ≤ ℓ = by_real （ up_between τ v s q b (λ x i j. dτ x (by_real （ a ， i ） (reify reals) tt) j) (λ x _ _. le_of_lt (v0 x)) ， stop ） (reify reals) tt in
+        let x = ∣ τ s - ℓ / # 2 ∣ in
+        let x1 : x ≤ ℓ / # 2 = by_real （ t0 ， t1 ） (reify reals) tt in
+        let e : Real.cos x ≡ Real.cos (τ s - ℓ / # 2) = Real.cos-abs (τ s - ℓ / # 2) in
+        let h : Real.cos (ℓ / # 2) ≤ Real.cos (τ s - ℓ / # 2) = by_real （ Real.cos-le-cos_of_nonneg_of_le-pi (abs_nonneg (τ s - ℓ / # 2)) (by_real （ short ， Real.pi-pos ） (reify reals) tt) x1 ， e ） (reify reals) tt in
+        ((le-div_iff₀ M0).1 (by_real h (reify reals) tt), div-le-div_of_nonneg_right (Real.cos-le-one (τ s - ℓ / # 2)) (le_of_lt M0))
+
+    bulge0 : 𝟘 ≤ κ₀ * (𝟙 / M - 𝟙)
+    bulge0 = mul_nonneg K0 (by_real （ (ζ_range p le_rfl pq).0 ， (ζ_range p le_rfl pq).1 ） (reify reals) tt)
+
+    ζ₁ : ℝ → ℝ
+    ζ₁ s = - (Real.sin (τ s - ℓ / # 2) / M)
+
+    dζ : (s : ℝ) → p ≤ s → s ≤ q → HasDerivAt ζ (v s * ζ₁ s) s
+    unfolding ζ ζ₁
+    dζ s i j =
+        let d = HasDerivAt.comp s {h₂ = Real.cos} (Real.HasDerivAt-cos (τ s - ℓ / # 2)) (HasDerivAt.sub-const (ℓ / # 2) (dτ s i j)) in
+        HasDerivAt.congr_deriv (HasDerivAt.div d (HasDerivAt.const s M) (ne_of_gt M0)) (field_simp (in_field ℝ ⨾ ne_of_gt M0) (reify terms) found tt)
+
+    dζ₁ : (s : ℝ) → p ≤ s → s ≤ q → HasDerivAt ζ₁ (v s * - ζ s) s
+    unfolding ζ ζ₁
+    dζ₁ s i j =
+        let d = HasDerivAt.comp s {h₂ = Real.sin} (Real.HasDerivAt-sin (τ s - ℓ / # 2)) (HasDerivAt.sub-const (ℓ / # 2) (dτ s i j)) in
+        HasDerivAt.congr_deriv (HasDerivAt.neg (HasDerivAt.div d (HasDerivAt.const s M) (ne_of_gt M0))) (field_simp (in_field ℝ ⨾ ne_of_gt M0) (reify terms) found tt)
+
+    mod _ (n₁ n₂ n₃ : ℝ) (unit : n₁ ^ₙ 2 + n₂ ^ₙ 2 + n₃ ^ₙ 2 ≡ 𝟙) where
+      Y : ℝ → ℝ
+      Y t = Real.cos (φ t) * (n₁ * Real.cos (lo t) + n₂ * Real.sin (lo t)) + n₃ * Real.sin (φ t)
+
+      Z₁ : ℝ → ℝ
+      Z₁ t =
+          (c t * (- (S t * (n₁ * Real.cos (lo t) + n₂ * Real.sin (lo t))) + n₃ * C t) + m t * σ t * (- (n₁ * Real.sin (lo t)) + n₂ * Real.cos (lo t))) / D t
+
+      Z₂ : ℝ → ℝ
+      Z₂ t =
+          (m t * σ t * (- (S t * (n₁ * Real.cos (lo t) + n₂ * Real.sin (lo t))) + n₃ * C t) - c t * (- (n₁ * Real.sin (lo t)) + n₂ * Real.cos (lo t))) / D t
+
+      dY : (s : ℝ) → p ≤ s → s ≤ q → HasDerivAt Y (v s * Z₁ s) s
+      unfolding Y Z₁ z₁ U n e y A C S
+      dY s i j = along s (in₁ s i) (in₂ s j) n₁ n₂ n₃
+
+      dZ : (s : ℝ) → p ≤ s → s ≤ q → HasDerivAt Z₁ (v s * (- Y s - bend s * Z₂ s)) s
+      unfolding Y Z₁ Z₂ z₁ z₂ U T n e y A C S
+      dZ s i j = bends s (in₁ s i) (in₂ s j) n₁ n₂ n₃
+
+      Z₂_one : (s : ℝ) → p ≤ s → s ≤ q → Z₂ s ^ₙ 2 ≤ 𝟙
+      unfolding Z₂ z₂ T n e y A C S
+      Z₂_one s i j = normal_one s (in₁ s i) (in₂ s j) n₁ n₂ n₃ unit
+
+      -- If the image lies at the height b or higher at both ends, it does not fall much below b.
+      floor : (b : ℝ) → 𝟘 ≤ b → b ≤ Y p → b ≤ Y q → (s : ℝ) → p ≤ s → s ≤ q → b - κ₀ * (𝟙 / M - 𝟙) ≤ Y s
+      unfolding κ₀
+      floor b b0 bp bq s i j =
+          let K = e2 / (# 2 * g) in
+          let c' = K - b in
+          let r' = above τ v (λ t. Y t + c' * ζ t - K) (λ t. Z₁ t + c' * ζ₁ t) (λ t. - Y t - bend t * Z₂ t + c' * - ζ t) p q pq dτ (λ t _ _. v0 t)
+                (λ t i j. HasDerivAt.congr_deriv (HasDerivAt.sub-const K (HasDerivAt.add (dY t i j) (HasDerivAt.const-mul c' (dζ t i j)))) (by_ring (reify terms) tt))
+                (λ t i j. HasDerivAt.congr_deriv (HasDerivAt.add (dZ t i j) (HasDerivAt.const-mul c' (dζ₁ t i j))) (by_ring (reify terms) tt))
+                (λ t i j.
+                  let h : ∣ bend t ∣ ≤ K = bend_small t in
+                  let o : ∣ Z₂ t ∣ ≤ 𝟙 = abs-le_of_sq-le-sq (by_real (Z₂_one t i j) (reify reals) tt) (by_real tt (reify reals) tt) in
+                  let k : 𝟘 ≤ 𝟙 - ∣ Z₂ t ∣ = by_real o (reify reals) tt in
+                  by_real （ abs-mul (bend t) (Z₂ t) ， h ， abs_nonneg (bend t) ✕ k ） (reify reals) tt)
+                start (by_real （ stop ， short ） (reify reals) tt)
+                (by_real （ bp ， ap (λ (x : ℝ). c' * x) ζ_ends.0 ） (reify reals) tt) (by_real （ bq ， ap (λ (x : ℝ). c' * x) ζ_ends.1 ） (reify reals) tt) s i j in
+          let z = ζ_range s i j in
+          let x₁ : 𝟘 ≤ ζ s - 𝟙 = by_real z.0 (reify reals) tt in
+          let x₂ : 𝟘 ≤ 𝟙 / M - ζ s = by_real z.1 (reify reals) tt in
+          let K0' : 𝟘 ≤ K = div_nonneg e0 (by_real g0 (reify reals) tt) in
+          by_real （ r' ， b0 ✕ x₁ ， K0' ✕ x₂ ） (reify reals) tt
+
+    -- An image whose ends lie on the great circle stays close to it.
+    over : (n₁ n₂ n₃ : ℝ) (unit : n₁ ^ₙ 2 + n₂ ^ₙ 2 + n₃ ^ₙ 2 ≡ 𝟙) → Y n₁ n₂ n₃ unit p ≡ 𝟘 → Y n₁ n₂ n₃ unit q ≡ 𝟘
+        → (s : ℝ) → p ≤ s → s ≤ q → ∣ Y n₁ n₂ n₃ unit s ∣ ≤ κ₀ * (𝟙 / M - 𝟙)
+    over n₁ n₂ n₃ unit yp yq s i j =
+        let unit' : (- n₁) ^ₙ 2 + (- n₂) ^ₙ 2 + (- n₃) ^ₙ 2 ≡ 𝟙 = by_real unit (reify reals) tt in
+        let flip : (t : ℝ) → Y (- n₁) (- n₂) (- n₃) unit' t ≡ - Y n₁ n₂ n₃ unit t = λ t. unfold Y in by_ring (reify terms) tt in
+        let h = floor n₁ n₂ n₃ unit 𝟘 le_rfl (by_real yp (reify reals) tt) (by_real yq (reify reals) tt) s i j in
+        let h' = floor (- n₁) (- n₂) (- n₃) unit' 𝟘 le_rfl (by_real （ yp ， flip p ） (reify reals) tt) (by_real （ yq ， flip q ） (reify reals) tt) s i j in
+        by_real （ h ， h' ， flip s ） (reify reals) tt
+
+-- The statements, written with names of their own.
+
+-- The height of the point with the latitude φ and the longitude lo over the plane with the normal vector (n₁, n₂, n₃)
+unfoldable pub height : (n₁ n₂ n₃ φ lo : ℝ) → ℝ
+height n₁ n₂ n₃ φ lo = Real.cos φ * (n₁ * Real.cos lo + n₂ * Real.sin lo) + n₃ * Real.sin φ
+
+-- The quotient of the radii of curvature, M/N
+unfoldable pub quotient : (e2 φ : ℝ) → ℝ
+quotient e2 φ = (𝟙 - e2) / under e2 φ
+
+-- The length of the vector (cos γ, M/N sin γ)
+unfoldable pub stretch : (e2 φ γ : ℝ) → ℝ
+stretch e2 φ γ = √ (Real.cos γ ^ₙ 2 + (quotient e2 φ * Real.sin γ) ^ₙ 2)
+
+-- The speed of the image on the unit sphere, for a point that runs along the geodesic with the speed 1
+unfoldable pub image_speed : (a e2 φ γ : ℝ) → ℝ
+image_speed a e2 φ γ = √ ((Real.cos γ / meridional a e2 φ) ^ₙ 2 + (Real.cos φ * (Real.sin γ / parallel a e2 φ)) ^ₙ 2)
+
+-- The product of the normal vector with the unit tangent of the image, and with the unit vector perpendicular to the tangent and to the position
+unfoldable pub ahead : (n₁ n₂ n₃ e2 φ lo γ : ℝ) → ℝ
+ahead n₁ n₂ n₃ e2 φ lo γ =
+    (Real.cos γ * (- (Real.sin φ * (n₁ * Real.cos lo + n₂ * Real.sin lo)) + n₃ * Real.cos φ) + quotient e2 φ * Real.sin γ * (- (n₁ * Real.sin lo) + n₂ * Real.cos lo)) / stretch e2 φ γ
+
+unfoldable pub aside : (n₁ n₂ n₃ e2 φ lo γ : ℝ) → ℝ
+aside n₁ n₂ n₃ e2 φ lo γ =
+    (quotient e2 φ * Real.sin γ * (- (Real.sin φ * (n₁ * Real.cos lo + n₂ * Real.sin lo)) + n₃ * Real.cos φ) - Real.cos γ * (- (n₁ * Real.sin lo) + n₂ * Real.cos lo)) / stretch e2 φ γ
+
+-- The geodesic curvature of the image
+unfoldable pub image_curvature : (e2 φ γ : ℝ) → ℝ
+image_curvature e2 φ γ =
+    e2 * (𝟙 - e2) * (Real.sin φ * Real.cos φ * Real.sin γ) * (Real.cos γ * Real.cos γ + quotient e2 φ * (Real.sin γ * Real.sin γ)) / (under e2 φ * under e2 φ)
+      / (stretch e2 φ γ * stretch e2 φ γ * stretch e2 φ γ)
+
+-- The largest distance from the great circle, for an image of the length ℓ
+unfoldable pub bulge : (e2 ℓ : ℝ) → ℝ
+bulge e2 ℓ = e2 / (# 2 * (𝟙 - e2)) * (𝟙 / Real.cos (ℓ / # 2) - 𝟙)
+
+same_speed : (c σ C a g u r D : ℝ) → C ≢ 𝟘 → a ≢ 𝟘 → g ≢ 𝟘 → u ≢ 𝟘 → r ≢ 𝟘 → D * D ≡ c * c + g / u * (g / u) * (σ * σ)
+    → (c / (a * g / (u * r))) ^ₙ 2 + (C * (σ / (a * C / r))) ^ₙ 2 ≡ (D * (r / a) / (g / u)) ^ₙ 2
+same_speed c σ C a g u r D C' a' g' u' r' hD =
+    let P = r / a in let h = u / g in let k = g / u in
+    let x : c / (a * g / (u * r)) ≡ c * h * P = field_simp (in_field ℝ ⨾ a' ⨾ g' ⨾ u' ⨾ r') (reify terms) found tt in
+    let y : C * (σ / (a * C / r)) ≡ σ * P = field_simp (in_field ℝ ⨾ a' ⨾ C' ⨾ r') (reify terms) found tt in
+    let z : D * (r / a) / (g / u) ≡ D * P * h = field_simp (in_field ℝ ⨾ a' ⨾ g' ⨾ u') (reify terms) found tt in
+    let one : h * k ≡ 𝟙 = field_simp (in_field ℝ ⨾ g' ⨾ u') (reify terms) found tt in
+    let e : (c * h * P) ^ₙ 2 + (σ * P) ^ₙ 2 ≡ (D * P * h) ^ₙ 2 =
+          by_real （ ap (λ (x : ℝ). x * (P * P * (h * h))) hD ， ap (λ (x : ℝ). (x * x) * (σ * σ * (P * P))) one ） (reify reals) tt in
+    ap₂ (λ (p q : ℝ). p ^ₙ 2 + q ^ₙ 2) x y ∙ e ∙ ap (λ (p : ℝ). p ^ₙ 2) (sym z)
+
+mod _ {a e2 l r : ℝ} {φ lo γ : ℝ → ℝ} (ha : 𝟘 < a) (e0 : 𝟘 ≤ e2) (he : e2 < 𝟙) (geo : Geodesic a e2 l r φ lo γ) where
+  speed_is : (s : ℝ) → l < s → s < r → image_speed a e2 (φ s) (γ s) ≡ v ha e0 he geo s
+  unfolding v k m g u C σ c Geodesic image_speed meridional parallel
+  speed_is s i j =
+      let x : √ (under e2 (φ s)) ≢ 𝟘 = ne_of_gt (root_pos he (φ s)) in
+      let y : under e2 (φ s) ≢ 𝟘 = ne_of_gt (under_pos he (φ s)) in
+      let z : 𝟙 - e2 ≢ 𝟘 = ne_of_gt (by_real he (reify reals) tt) in
+      ap √◌ (same_speed (Real.cos (γ s)) (Real.sin (γ s)) (Real.cos (φ s)) a (𝟙 - e2) (under e2 (φ s)) (√ (under e2 (φ s))) (D ha e0 he geo s)
+            (ne_of_gt (geo s i j).0) (ne_of_gt ha) z y x (DD ha e0 he geo s))
+        ∙ Real.sqrt-sq (le_of_lt (v0 ha e0 he geo s))
+
+  same_curvature : (s : ℝ) → image_curvature e2 (φ s) (γ s) ≡ bend ha e0 he geo s
+  unfolding image_curvature bend stretch quotient D m g u S C σ c
+  same_curvature s = refl
+
+  first : (s : ℝ) → l < s → s < r → (n₁ n₂ n₃ : ℝ) → HasDerivAt (λ t. height n₁ n₂ n₃ (φ t) (lo t)) (v ha e0 he geo s * ahead n₁ n₂ n₃ e2 (φ s) (lo s) (γ s)) s
+  unfolding height ahead stretch quotient z₁ U y n e A D m g u S C σ c
+  first s i j n₁ n₂ n₃ = along ha e0 he geo s i j n₁ n₂ n₃
+
+  second : (s : ℝ) → l < s → s < r → (n₁ n₂ n₃ : ℝ)
+      → HasDerivAt (λ t. ahead n₁ n₂ n₃ e2 (φ t) (lo t) (γ t)) (v ha e0 he geo s * (- height n₁ n₂ n₃ (φ s) (lo s) - bend ha e0 he geo s * aside n₁ n₂ n₃ e2 (φ s) (lo s) (γ s))) s
+  unfolding height ahead aside stretch quotient z₁ z₂ U T y n e A D m g u S C σ c
+  second s i j n₁ n₂ n₃ = bends ha e0 he geo s i j n₁ n₂ n₃
+
+  third : (s : ℝ) → l < s → s < r → (n₁ n₂ n₃ : ℝ)
+      → height n₁ n₂ n₃ (φ s) (lo s) ^ₙ 2 + ahead n₁ n₂ n₃ e2 (φ s) (lo s) (γ s) ^ₙ 2 + aside n₁ n₂ n₃ e2 (φ s) (lo s) (γ s) ^ₙ 2 ≡ n₁ ^ₙ 2 + n₂ ^ₙ 2 + n₃ ^ₙ 2
+  unfolding height ahead aside stretch quotient z₁ z₂ U T y n e A D m g u S C σ c
+  third s i j n₁ n₂ n₃ = perpendicular ha e0 he geo s i j n₁ n₂ n₃
+
+  fourth : (s : ℝ) → ∣ bend ha e0 he geo s ∣ ≤ e2 / (# 2 * (𝟙 - e2))
+  unfolding g
+  fourth s = bend_small ha e0 he geo s
+
+  -- Theorem 13 (a) of the paper on one evaluation: The image has the geodesic curvature "image_curvature", because its unit tangent turns in this way for every
+  -- vector (n₁, n₂, n₃). The last line but one says that position, tangent and the third vector are perpendicular unit vectors.
+  pub image_of_a_geodesic : (s : ℝ) → l < s → s < r → (n₁ n₂ n₃ : ℝ)
+      → HasDerivAt (λ t. height n₁ n₂ n₃ (φ t) (lo t)) (image_speed a e2 (φ s) (γ s) * ahead n₁ n₂ n₃ e2 (φ s) (lo s) (γ s)) s
+        × HasDerivAt (λ t. ahead n₁ n₂ n₃ e2 (φ t) (lo t) (γ t))
+            (image_speed a e2 (φ s) (γ s) * (- height n₁ n₂ n₃ (φ s) (lo s) - image_curvature e2 (φ s) (γ s) * aside n₁ n₂ n₃ e2 (φ s) (lo s) (γ s))) s
+        × height n₁ n₂ n₃ (φ s) (lo s) ^ₙ 2 + ahead n₁ n₂ n₃ e2 (φ s) (lo s) (γ s) ^ₙ 2 + aside n₁ n₂ n₃ e2 (φ s) (lo s) (γ s) ^ₙ 2 ≡ n₁ ^ₙ 2 + n₂ ^ₙ 2 + n₃ ^ₙ 2
+        × ∣ image_curvature e2 (φ s) (γ s) ∣ ≤ e2 / (# 2 * (𝟙 - e2))
+  image_of_a_geodesic s i j n₁ n₂ n₃ =
+      let S' = speed_is s i j in let K' = same_curvature s in
+      (subst (λ (x : ℝ). HasDerivAt (λ t. height n₁ n₂ n₃ (φ t) (lo t)) (x * ahead n₁ n₂ n₃ e2 (φ s) (lo s) (γ s)) s) (sym S') (first s i j n₁ n₂ n₃),
+        subst (λ (x : ℝ). HasDerivAt (λ t. ahead n₁ n₂ n₃ e2 (φ t) (lo t) (γ t)) (x * (- height n₁ n₂ n₃ (φ s) (lo s) - image_curvature e2 (φ s) (γ s) * aside n₁ n₂ n₃ e2 (φ s) (lo s) (γ s))) s) (sym S')
+          (subst (λ (x : ℝ). HasDerivAt (λ t. ahead n₁ n₂ n₃ e2 (φ t) (lo t) (γ t)) (v ha e0 he geo s * (- height n₁ n₂ n₃ (φ s) (lo s) - x * aside n₁ n₂ n₃ e2 (φ s) (lo s) (γ s))) s) (sym K') (second s i j n₁ n₂ n₃)),
+        third s i j n₁ n₂ n₃,
+        subst (λ (x : ℝ). ∣ x ∣ ≤ e2 / (# 2 * (𝟙 - e2))) (sym K') (fourth s))
+
+  -- An arc of the geodesic between the lengths p and q. The arc length τ of its image grows with the speed of the image.
+  mod _ (p q : ℝ) (lp : l < p) (pq : p ≤ q) (qr : q < r) (τ : ℝ → ℝ) (dτ : (s : ℝ) → p ≤ s → s ≤ q → HasDerivAt τ (image_speed a e2 (φ s) (γ s)) s)
+      (short : τ q - τ p < π) (n₁ n₂ n₃ : ℝ) (unit : n₁ ^ₙ 2 + n₂ ^ₙ 2 + n₃ ^ₙ 2 ≡ 𝟙) where
+    dτ' : (s : ℝ) → p ≤ s → s ≤ q → HasDerivAt (λ t. τ t - τ p) (v ha e0 he geo s) s
+    dτ' s i j = HasDerivAt.congr_deriv (HasDerivAt.sub-const (τ p) (dτ s i j)) (speed_is s (by_real （ lp ， i ） (reify reals) tt) (by_real （ qr ， j ） (reify reals) tt))
+
+    -- Theorem 13 (b) of that paper: An image whose ends lie on a great circle stays close to it.
+    pub near_a_great_circle : height n₁ n₂ n₃ (φ p) (lo p) ≡ 𝟘 → height n₁ n₂ n₃ (φ q) (lo q) ≡ 𝟘
+        → (s : ℝ) → p ≤ s → s ≤ q → ∣ height n₁ n₂ n₃ (φ s) (lo s) ∣ ≤ bulge e2 (τ q - τ p)
+    unfolding height bulge Y κ₀ M g
+    near_a_great_circle hp hq s i j =
+        over ha e0 he geo p q lp pq qr (λ t. τ t - τ p) (τ q - τ p) dτ' (by_real tt (reify reals) tt) refl short n₁ n₂ n₃ unit hp hq s i j
+
+    bulge_nonneg : 𝟘 ≤ bulge e2 (τ q - τ p)
+    unfolding bulge κ₀ M g
+    bulge_nonneg = bulge0 ha e0 he geo p q lp pq qr (λ t. τ t - τ p) (τ q - τ p) dτ' (by_real tt (reify reals) tt) refl short
+
+    -- The first half of Theorem 13 (c): An image whose ends have at least the height b stays nearly as high.
+    pub stays_above : (b : ℝ) → 𝟘 ≤ b → b ≤ height n₁ n₂ n₃ (φ p) (lo p) → b ≤ height n₁ n₂ n₃ (φ q) (lo q)
+        → (s : ℝ) → p ≤ s → s ≤ q → b - bulge e2 (τ q - τ p) ≤ height n₁ n₂ n₃ (φ s) (lo s)
+    unfolding height bulge Y κ₀ M g
+    stays_above b b0 hp hq s i j =
+        floor ha e0 he geo p q lp pq qr (λ t. τ t - τ p) (τ q - τ p) dτ' (by_real tt (reify reals) tt) refl short n₁ n₂ n₃ unit b b0 hp hq s i j
+
+-- Theorem 13 (c) of that paper, for two arcs of geodesics. The ends of the first arc lie on the great circle with the normal vector
+-- (n₁, n₂, n₃), and both ends of the second one have more than the height Δ₁ + Δ₂ over it. Then the arcs have no common point.
+pub segments_apart : {a e2 l₁ r₁ l₂ r₂ : ℝ} {φ₁ lo₁ γ₁ φ₂ lo₂ γ₂ : ℝ → ℝ} → 𝟘 < a → 𝟘 ≤ e2 → e2 < 𝟙
+    → Geodesic a e2 l₁ r₁ φ₁ lo₁ γ₁ → Geodesic a e2 l₂ r₂ φ₂ lo₂ γ₂
+    → (p₁ q₁ p₂ q₂ : ℝ) → l₁ < p₁ → p₁ ≤ q₁ → q₁ < r₁ → l₂ < p₂ → p₂ ≤ q₂ → q₂ < r₂
+    → (τ₁ τ₂ : ℝ → ℝ) → ((s : ℝ) → p₁ ≤ s → s ≤ q₁ → HasDerivAt τ₁ (image_speed a e2 (φ₁ s) (γ₁ s)) s) → ((s : ℝ) → p₂ ≤ s → s ≤ q₂ → HasDerivAt τ₂ (image_speed a e2 (φ₂ s) (γ₂ s)) s)
+    → τ₁ q₁ - τ₁ p₁ < π → τ₂ q₂ - τ₂ p₂ < π
+    → (n₁ n₂ n₃ : ℝ) → n₁ ^ₙ 2 + n₂ ^ₙ 2 + n₃ ^ₙ 2 ≡ 𝟙 → height n₁ n₂ n₃ (φ₁ p₁) (lo₁ p₁) ≡ 𝟘 → height n₁ n₂ n₃ (φ₁ q₁) (lo₁ q₁) ≡ 𝟘
+    → (b : ℝ) → bulge e2 (τ₁ q₁ - τ₁ p₁) + bulge e2 (τ₂ q₂ - τ₂ p₂) < b → b ≤ height n₁ n₂ n₃ (φ₂ p₂) (lo₂ p₂) → b ≤ height n₁ n₂ n₃ (φ₂ q₂) (lo₂ q₂)
+    → (s t : ℝ) → p₁ ≤ s → s ≤ q₁ → p₂ ≤ t → t ≤ q₂ → φ₁ s ≡ φ₂ t → Real.cos (lo₁ s) ≡ Real.cos (lo₂ t) → Real.sin (lo₁ s) ≢ Real.sin (lo₂ t)
+segments_apart {a} {e2} {l₁} {r₁} {l₂} {r₂} {φ₁} {lo₁} {γ₁} {φ₂} {lo₂} {γ₂} ha e0 he geo₁ geo₂ p₁ q₁ p₂ q₂ lp₁ pq₁ qr₁ lp₂ pq₂ qr₂ τ₁ τ₂ dτ₁ dτ₂ short₁ short₂ n₁ n₂ n₃ unit hp₁ hq₁ b hb hp₂ hq₂ s t i₁ j₁ i₂ j₂ sameφ samecos samesin =
+    let Δ₁ = bulge_nonneg ha e0 he geo₁ p₁ q₁ lp₁ pq₁ qr₁ τ₁ dτ₁ short₁ n₁ n₂ n₃ unit in
+    let Δ₂ = bulge_nonneg ha e0 he geo₂ p₂ q₂ lp₂ pq₂ qr₂ τ₂ dτ₂ short₂ n₁ n₂ n₃ unit in
+    let low = near_a_great_circle ha e0 he geo₁ p₁ q₁ lp₁ pq₁ qr₁ τ₁ dτ₁ short₁ n₁ n₂ n₃ unit hp₁ hq₁ s i₁ j₁ in
+    let high = stays_above ha e0 he geo₂ p₂ q₂ lp₂ pq₂ qr₂ τ₂ dτ₂ short₂ n₁ n₂ n₃ unit b (by_real （ Δ₁ ， Δ₂ ， hb ） (reify reals) tt) hp₂ hq₂ t i₂ j₂ in
+    let same : height n₁ n₂ n₃ (φ₁ s) (lo₁ s) ≡ height n₁ n₂ n₃ (φ₂ t) (lo₂ t) =
+          unfold height in
+            ap (λ (x : ℝ). Real.cos x * (n₁ * Real.cos (lo₁ s) + n₂ * Real.sin (lo₁ s)) + n₃ * Real.sin x) sameφ
+              ∙ ap₂ (λ (x y : ℝ). Real.cos (φ₂ t) * (n₁ * x + n₂ * y) + n₃ * Real.sin (φ₂ t)) samecos samesin in
+    by_real （ low ， high ， same ， hb ） (reify reals) tt
+
+-- The curvature in terms of the latitude and of s₀, the sine of the azimuth at the equator. The equation of Clairaut is cos φ sin γ = √(1 - e² sin² φ) s₀.
+pub curvature_by_start : {e2 φ γ s₀ : ℝ} → 𝟘 ≤ e2 → e2 < 𝟙 → Real.cos φ * Real.sin γ ≡ √ (under e2 φ) * s₀
+    → (Q : ℝ) → Q ≡ 𝟙 - e2 * ((𝟙 - e2 * s₀ ^ₙ 2) * Real.sin φ ^ₙ 2 + (# 2 - e2) * s₀ ^ₙ 2)
+    → image_curvature e2 φ γ ≡ e2 * (𝟙 - e2) * (𝟙 - e2 * s₀ ^ₙ 2) * s₀ * Real.sin φ / (Q * √ Q)
+unfolding image_curvature Geodesic stretch quotient D m g u σ c
+curvature_by_start {e2} {φ} {γ} {s₀} e0 he start Q Q_is =
+    let geo : Geodesic 𝟙 e2 𝟘 𝟘 (λ _. φ) (λ _. 𝟘) (λ _. γ) = λ s i j. absurd (by_real （ i ， j ） (reify reals) tt) in
+    let a0 : 𝟘 < 𝟙 {α = ℝ} = by_real tt (reify reals) tt in
+    let u = under e2 φ in let W = √ u in let g = 𝟙 - e2 in let m = g / u in let D = stretch e2 φ γ in
+    let S = Real.sin φ in let C = Real.cos φ in let σ = Real.sin γ in let c = Real.cos γ in
+    let u0 : 𝟘 < u = under_pos he φ in
+    let u' : u ≢ 𝟘 = ne_of_gt u0 in
+    let u_is : u ≡ 𝟙 - e2 * S ^ₙ 2 = unfold under in refl in
+    let W0 : 𝟘 < W = Real.sqrt-pos.1 u0 in
+    let W' : W ≢ 𝟘 = ne_of_gt W0 in
+    let WW : W * W ≡ u = by_real (Real.sq-sqrt (le_of_lt u0)) (reify reals) tt in
+    let Dp : 𝟘 < D = D0 a0 e0 he geo 𝟘 in
+    let D' : D ≢ 𝟘 = ne_of_gt Dp in
+    let DD' : D * D ≡ c * c + m * m * (σ * σ) = DD a0 e0 he geo 𝟘 in
+    let o₁ : S ^ₙ 2 + C ^ₙ 2 ≡ 𝟙 = Real.sin-sq-add-cos-sq φ in
+    let o₂ : σ ^ₙ 2 + c ^ₙ 2 ≡ 𝟙 = Real.sin-sq-add-cos-sq γ in
+    let K = σ * σ / u in
+    let Ku : K * u ≡ σ * σ = field_simp (in_field ℝ ⨾ u') (reify terms) found tt in
+    let CK : C * C * K ≡ s₀ * s₀ =
+          let x : C * C * K ≡ C * σ * (C * σ) / u = field_simp (in_field ℝ ⨾ u') (reify terms) found tt in
+          let y : W * s₀ * (W * s₀) ≡ u * (s₀ * s₀) = by_real (ap (λ (x : ℝ). x * (s₀ * s₀)) WW) (reify reals) tt in
+          let z : u * (s₀ * s₀) / u ≡ s₀ * s₀ = field_simp (in_field ℝ ⨾ u') (reify terms) found tt in
+          x ∙ ap (λ (x : ℝ). x * x / u) start ∙ ap (λ (x : ℝ). x / u) y ∙ z in
+    let gap : u - g ≡ e2 * (C * C) = by_real （ u_is ， ap (λ (x : ℝ). e2 * x) o₁ ） (reify reals) tt in
+    -- W² D² = Q
+    let square_is : W * D * (W * D) ≡ Q =
+          let x : u * (m * m * (σ * σ)) ≡ g * g * K = field_simp (in_field ℝ ⨾ u') (reify terms) found tt in
+          let y : W * D * (W * D) ≡ u * (c * c) + g * g * K = by_real （ ap₂ (λ (x y : ℝ). x * y) WW DD' ， x ） (reify reals) tt in
+          let z : u * (c * c) ≡ u - K * u * u = by_real （ ap (λ (x : ℝ). u * x) o₂ ， ap (λ (x : ℝ). x * u) Ku ） (reify reals) tt in
+          let q : K * ((u - g) * (u + g)) ≡ e2 * (s₀ * s₀) * (u + g) = by_real （ ap (λ (x : ℝ). K * (x * (u + g))) gap ， ap (λ (x : ℝ). e2 * x * (u + g)) CK ） (reify reals) tt in
+          by_real （ y ， z ， q ， Q_is ， u_is ， ap (λ (x : ℝ). e2 * (s₀ * s₀) * x) u_is ） (reify reals) tt in
+    let root_is : √ Q ≡ W * D = ap √◌ (sym square_is) ∙ Real.sqrt-mul_self (le_of_lt (mul-pos W0 Dp)) in
+    let part : c * c + m * (σ * σ) ≡ 𝟙 - e2 * s₀ ^ₙ 2 =
+          let x : m * (σ * σ) ≡ g * K = field_simp (in_field ℝ ⨾ u') (reify terms) found tt in
+          by_real （ x ， o₂ ， Ku ， ap (λ (x : ℝ). K * x) gap ， ap (λ (x : ℝ). e2 * x) CK ） (reify reals) tt in
+    let P = 𝟙 - e2 * s₀ ^ₙ 2 in
+    let a : e2 * g * (S * C * σ) * (c * c + m * (σ * σ)) / (u * u) / (D * D * D) ≡ e2 * g * (S * (W * s₀)) * P / (W * W * (W * W)) / (D * D * D) =
+          ap₂ (λ (x y : ℝ). e2 * g * x * y / (u * u) / (D * D * D)) (by_real (ap (λ (x : ℝ). S * x) start) (reify reals) tt) part
+            ∙ ap (λ (x : ℝ). e2 * g * (S * (W * s₀)) * P / (x * x) / (D * D * D)) (sym WW) in
+    let b : e2 * g * (S * (W * s₀)) * P / (W * W * (W * W)) / (D * D * D) ≡ e2 * g * P * s₀ * S / (W * D * (W * D) * (W * D)) = field_simp (in_field ℝ ⨾ W' ⨾ D') (reify terms) found tt in
+    a ∙ b ∙ ap₂ (λ (x y : ℝ). e2 * g * P * s₀ * S / (x * y)) square_is (sym root_is)
+
+-- The bound e²/(2(1 - e²)) of the curvature is the best one: a geodesic that runs east at the latitude 45° reaches it.
+pub curvature_attained : {e2 : ℝ} → e2 < 𝟙 → image_curvature e2 (π / # 4) (π / # 2) ≡ e2 / (# 2 * (𝟙 - e2))
+unfolding image_curvature stretch quotient
+curvature_attained {e2} he =
+    let φ = π / # 4 in let γ = π / # 2 in
+    let u = under e2 φ in let g = 𝟙 - e2 in let m = g / u in
+    let S = Real.sin φ in let C = Real.cos φ in
+    let u0 : 𝟘 < u = under_pos he φ in
+    let g0' : 𝟘 < g = by_real he (reify reals) tt in
+    let m0' : 𝟘 < m = div-pos g0' u0 in
+    let half : S * C ≡ 𝟙 / # 2 =
+          let two : ℝ = # 2 in
+          let r : √ two ^ₙ 2 ≡ two = Real.sq-sqrt (by_real tt (reify reals) tt) in
+          ap₂ (λ (x y : ℝ). x * y) Real.sin-pi-div-four Real.cos-pi-div-four ∙ by_real r (reify reals) tt in
+    let c0 : Real.cos γ ≡ 𝟘 = Real.cos-pi-div-two in
+    let s1 : Real.sin γ ≡ 𝟙 = Real.sin-pi-div-two in
+    let D_is : √ (Real.cos γ ^ₙ 2 + (m * Real.sin γ) ^ₙ 2) ≡ m =
+          ap₂ (λ (x y : ℝ). √ (x ^ₙ 2 + (m * y) ^ₙ 2)) c0 s1 ∙ ap √◌ (let e : 𝟘 {α = ℝ} ^ₙ 2 + (m * 𝟙) ^ₙ 2 ≡ m * m = by_real tt (reify reals) tt in e) ∙ Real.sqrt-mul_self (le_of_lt m0') in
+    let a : e2 * g * (S * C * Real.sin γ) * (Real.cos γ * Real.cos γ + m * (Real.sin γ * Real.sin γ)) ≡ e2 * g * (𝟙 / # 2 * 𝟙) * (𝟘 * 𝟘 + m * (𝟙 * 𝟙)) =
+          ap (λ (x : ℝ). e2 * g * (x * Real.sin γ) * (Real.cos γ * Real.cos γ + m * (Real.sin γ * Real.sin γ))) half
+            ∙ ap₂ (λ (x y : ℝ). e2 * g * (𝟙 / # 2 * y) * (x * x + m * (y * y))) c0 s1 in
+    ap₂ (λ (x d : ℝ). x / (u * u) / (d * d * d)) a D_is
+      ∙ field_simp (in_field ℝ ⨾ ne_of_gt g0' ⨾ ne_of_gt u0) (reify terms) found tt

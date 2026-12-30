@@ -1,8 +1,8 @@
-//! Pairs of geodesic segments and pairs of loxodrome segments that are certainly apart, in single
-//! precision.
+//! Pairs of segments that are certainly apart, in single precision.
 //!
-//! Two segments of a long list rarely cross. This module excludes most of those that do not, and the
-//! full solver treats the others. Its results do not change.
+//! Two segments of a long list rarely cross. This module excludes most of those that do not, for two
+//! geodesics, for two loxodromes, and for a geodesic and a loxodrome. The full solver treats the others,
+//! and [`super::mixed_segments`] those of different kinds. The results do not change.
 //!
 //! # Loxodromes
 //!
@@ -13,21 +13,30 @@
 //! # Geodesics
 //!
 //! We draw both geodesics on the unit sphere with the same geodetic latitudes and longitudes. There they
-//! are no great circles, but almost: the geodesic curvature of their images is at most `kappa`, about
-//! `e^2 / 2`. An image whose ends are the arc `sigma < pi` apart therefore leaves the great circle through
-//! them by at most
+//! are no great circles, but almost: the geodesic curvature of their images is at most `kappa`, which is
+//! `e^2 / (2 (1 - e^2))`. An image whose ends are the arc `sigma < pi` apart therefore leaves the great
+//! circle through them by at most
 //!
 //! `delta = kappa (1 / cos(sigma / 2) - 1) <= kappa / 2 (1 - cos(sigma)) / (1 + cos(sigma))`,
 //!
-//! because the distance `y` from it satisfies `|y'' + y| <= kappa` and vanishes at both ends. This is 65 m
+//! because the distance `y` from it satisfies `|y'' + y| <= kappa` and vanishes at both ends. This is 66 m
 //! for a segment of 1000 km. Let both ends of one segment lie on the same side of the great circle
 //! through the other one, farther away than both values of `delta` together. A great circle between two
 //! such points keeps this distance, and the segment itself comes closer by at most its own `delta`. The
 //! segments are therefore apart. No geodesic has to be computed for this decision.
+//!
+//! # A geodesic and a loxodrome
+//!
+//! The same argument holds for any two curves with bounds of their geodesic curvature. The image of a
+//! loxodrome has at most the curvature `tan(phi) + 0.0026` with its highest latitude `phi`, and its
+//! length is at most that of the hypotenuse with the legs `|phi_2 - phi_1|` and `cos(phi) |lon|`, where
+//! `phi` is now its lowest latitude, up to one part in 10,000.
 
 use super::guess::Rough;
 use super::lanes::Lanes;
-use super::segment_pairs::{Coordinates, Segments, TURNS, Waiting, gather, places};
+use super::segment_pairs::{
+    Coordinates, Segments, Waiting, from_pole_to_pole, gather, places, strain,
+};
 use crate::pool::ExecOpts;
 use crate::simd::math32::{ln_ratio, sincos};
 use crate::simd::single::{MixedKernel, SimdF32, SimdMixed, dispatch_mixed};
@@ -37,14 +46,17 @@ use crate::simd::single::{MixedKernel, SimdF32, SimdMixed, dispatch_mixed};
 const CURVATURE: f32 = 0.0035;
 /// Smallest `1 + cos(sigma)` of the segments that are excluded.
 const NOT_OPPOSITE: f32 = 0.15;
-/// Rounding errors of the distances, for each unit of the differences between the coordinates.
-const DISTANCE_ERROR: f32 = 4e-6;
+/// More than the difference between the curvature of the image of a loxodrome and `tan(phi)`.
+const TILT: f32 = 0.003;
+/// Largest square of the length of such an image. Up to this length `l` a curve with the curvature 1
+/// leaves the great circle through its ends by at most `BULGE[0] l^2 / (1 - BULGE[1] l^2)`.
+const LONGEST_SQUARED: f32 = 2.5;
+const BULGE: [f32; 2] = [0.126, 0.113];
+/// Rounding errors of the distances, for each unit of the differences between the coordinates and of
+/// [`Latitudes::weight`]. `paper/margin_bound.py` proves this bound.
+const DISTANCE_ERROR: f32 = 1.5e-5;
 /// Tolerance of the solvers at the ends of the segments (rad), and more.
 const TOLERANCE: f32 = 1e-12;
-/// Latitudes (deg) and differences of longitudes (deg) beyond which pairs go to the full solver. Next to
-/// the poles and for half revolutions the intervals of the longitudes exclude nothing.
-const HIGHEST: f64 = 89.9;
-const LONGEST: f64 = 179.0;
 /// Distance (deg) between the latitudes of two loxodrome segments that are apart.
 const LATITUDE_MARGIN: f64 = 1e-5;
 /// Largest number of pairs in one call.
@@ -63,18 +75,18 @@ fn minus<F: SimdF32>(a: (F, F)) -> (F, F) {
 }
 
 /// The latitudes of the four ends by sine and cosine, and those of the differences between them.
-struct Latitudes<F> {
+pub(super) struct Latitudes<F> {
     /// Start and end of the first segment, and of the second one.
-    ends: [(F, F); 4],
+    pub(super) ends: [(F, F); 4],
     /// From the start of the second segment to the start of the first one, and along both segments.
-    between: (F, F),
-    along_1: (F, F),
-    along_2: (F, F),
+    pub(super) between: (F, F),
+    pub(super) along_1: (F, F),
+    pub(super) along_2: (F, F),
 }
 
 impl<F: SimdF32> Latitudes<F> {
     #[inline(always)]
-    fn new(x: &Segments<F>) -> Self {
+    pub(super) fn new(x: &Segments<F>) -> Self {
         let start = sincos(x.lat_21);
         let between = sincos(x.climb_11);
         let along_1 = sincos(x.climb_1);
@@ -93,7 +105,17 @@ impl<F: SimdF32> Latitudes<F> {
     fn weight(&self) -> F {
         let least = self.ends[0].1.min(self.ends[1].1);
         let least = least.min(self.ends[2].1).min(self.ends[3].1);
-        F::splat(1.0) + F::splat(0.2) / least
+        let one = F::splat(1.0);
+        one + one / least
+    }
+
+    /// Error of distances on the Mercator map from the sum of all coordinate differences. `tanh` is the
+    /// largest result of [`isometric`].
+    #[inline(always)]
+    pub(super) fn map_error(&self, size: F, tanh: F) -> F {
+        // The scale of the map is the reciprocal of the cosine of the latitude
+        let error = F::splat(DISTANCE_ERROR).fma(size, F::splat(1000.0 * TOLERANCE));
+        error * (self.weight() + strain(tanh))
     }
 }
 
@@ -120,9 +142,26 @@ fn beside<F: SimdF32>(along: (F, F), a: (F, F), b: (F, F), margin: F) -> F::Mask
     nearer.cmp_gt(margin)
 }
 
-/// The pairs of geodesic segments that are certainly apart.
+/// Largest distance of a loxodrome segment from the great circle through its ends, infinite for long
+/// ones.
 #[inline(always)]
-fn geodesics_apart<F: SimdF32>(x: &Segments<F>) -> F::Mask {
+fn loxodrome_bulge<F: SimdF32>([start, end]: [(F, F); 2], climb: F, lon: F) -> F {
+    let one = F::splat(1.0);
+    let tangent = (start.0 / start.1).abs().max((end.0 / end.1).abs());
+    let widest = start.1.max(end.1);
+    let crossed = (start.0 * end.0).cmp_lt(F::splat(0.0));
+    let across = F::select(crossed, one, widest) * lon;
+    let square = climb.fma(climb, across * across);
+    let bulge = F::splat(BULGE[0]) * square / F::splat(BULGE[1]).fnmadd(square, one);
+    let short = square.cmp_le(F::splat(LONGEST_SQUARED));
+    let bulge = bulge * (tangent + F::splat(TILT));
+    F::select(short, bulge, F::splat(f32::INFINITY))
+}
+
+/// The pairs of geodesic segments that are certainly apart. If `MIXED` is true, the second segment is a
+/// loxodrome.
+#[inline(always)]
+pub(super) fn geodesics_apart<F: SimdF32, const MIXED: bool>(x: &Segments<F>) -> F::Mask {
     let (half, one, two) = (F::splat(0.5), F::splat(1.0), F::splat(2.0));
     let lat = Latitudes::new(x);
     let [p1, p2, q1, q2] = lat.ends;
@@ -144,11 +183,17 @@ fn geodesics_apart<F: SimdF32>(x: &Segments<F>) -> F::Mask {
     let versine_1 = (p1.1 * p2.1).fma(along_1.2, one - lat.along_1.1);
     let versine_2 = (q1.1 * q2.1).fma(along_2.2, one - lat.along_2.1);
     let (rest_1, rest_2) = (two - versine_1, two - versine_2);
-    let bulge = versine_1.fma(rest_2, versine_2 * rest_1) / (rest_1 * rest_2);
+    let curvature = F::splat(0.5 * CURVATURE);
+    let bulge = if MIXED {
+        let second = loxodrome_bulge([q1, q2], x.climb_2, x.lon_2);
+        curvature.fma(versine_1 / rest_1, second)
+    } else {
+        curvature * (versine_1.fma(rest_2, versine_2 * rest_1) / (rest_1 * rest_2))
+    };
     let size = x.climb_1.abs() + x.climb_2.abs() + x.climb_11.abs();
     let size = size + x.lon_1.abs() + x.lon_2.abs() + x.between.abs();
     let margin = F::splat(DISTANCE_ERROR) * lat.weight() * size + F::splat(TOLERANCE);
-    let margin = F::splat(0.5 * CURVATURE).fma(bulge, margin);
+    let margin = margin + bulge;
     let short = rest_1.min(rest_2).cmp_ge(F::splat(NOT_OPPOSITE));
 
     let (along_1, along_2) = ((along_1.0, along_1.1), (along_2.0, along_2.1));
@@ -169,9 +214,15 @@ fn geodesics_apart<F: SimdF32>(x: &Segments<F>) -> F::Mask {
     F::and(short, F::or(first, second))
 }
 
-/// Difference of the isometric latitudes of two points.
+/// Difference of the isometric latitudes of two points, and the size of the hyperbolic tangent of its
+/// half.
 #[inline(always)]
-fn isometric<F: SimdF32>(from: (F, F), to: (F, F), climb: (F, F), rough: &Rough) -> F {
+pub(super) fn isometric<F: SimdF32>(
+    from: (F, F),
+    to: (F, F),
+    climb: (F, F),
+    rough: &Rough,
+) -> (F, F) {
     let one = F::splat(1.0);
     let sum = from.1 + to.1;
     // e artanh(e sin(phi)) = e^2 sin(phi) + e^4 sin(phi)^3 / 3 + ...
@@ -179,7 +230,8 @@ fn isometric<F: SimdF32>(from: (F, F), to: (F, F), climb: (F, F), rough: &Rough)
     let squares = from.0.fma(from.0 + to.0, to.0 * to.0);
     let [e2, e4] = rough.flat;
     let factor = squares.fma(F::splat(e4), F::splat(e2));
-    change.fnmadd(factor, ln_ratio(climb.0 / sum))
+    let tanh = climb.0 / sum;
+    (change.fnmadd(factor, ln_ratio(tanh)), tanh.abs())
 }
 
 /// The pairs of loxodrome segments that are certainly apart.
@@ -187,9 +239,12 @@ fn isometric<F: SimdF32>(from: (F, F), to: (F, F), climb: (F, F), rough: &Rough)
 fn loxodromes_apart<F: SimdF32>(x: &Segments<F>, rough: &Rough) -> F::Mask {
     let lat = Latitudes::new(x);
     let [p1, p2, q1, q2] = lat.ends;
-    let along_1 = (x.lon_1, isometric(p1, p2, lat.along_1, rough));
-    let along_2 = (x.lon_2, isometric(q1, q2, lat.along_2, rough));
-    let to_p1 = (-x.between, isometric(q1, p1, lat.between, rough));
+    let (psi, tanh_1) = isometric(p1, p2, lat.along_1, rough);
+    let along_1 = (x.lon_1, psi);
+    let (psi, tanh_2) = isometric(q1, q2, lat.along_2, rough);
+    let along_2 = (x.lon_2, psi);
+    let (psi, tanh) = isometric(q1, p1, lat.between, rough);
+    let to_p1 = (-x.between, psi);
     let to_p2 = (to_p1.0 + along_1.0, to_p1.1 + along_1.1);
     let to_q1 = (-to_p1.0, -to_p1.1);
     let to_q2 = (to_q1.0 + along_2.0, to_q1.1 + along_2.1);
@@ -198,8 +253,7 @@ fn loxodromes_apart<F: SimdF32>(x: &Segments<F>, rough: &Rough) -> F::Mask {
     let size_2 = along_2.0.abs() + along_2.1.abs();
     let size = size_1 + size_2 + to_p1.0.abs() + to_p1.1.abs();
     // The scale of the map is the reciprocal of the cosine of the latitude
-    let error = F::splat(DISTANCE_ERROR).fma(size, F::splat(1000.0 * TOLERANCE));
-    let margin = error * lat.weight();
+    let margin = lat.map_error(size, tanh.max(tanh_1).max(tanh_2));
     F::or(
         beside(along_1, to_q1, to_q2, margin * size_1),
         beside(along_2, to_p1, to_p2, margin * size_2),
@@ -234,7 +288,7 @@ impl Kind for Geodesics {
 
     #[inline(always)]
     fn apart<F: SimdF32>(&self, x: &Segments<F>) -> F::Mask {
-        geodesics_apart(x)
+        geodesics_apart::<F, false>(x)
     }
 }
 
@@ -311,20 +365,15 @@ impl<K: Kind> SegmentsKernel<'_, '_, K> {
         let mut unusual = [zero; 2];
         let mut h = 0;
         while h < S::HALVES {
-            let [a, _, b, _, c, _, d, _] = x.ends[h];
-            let [across_1, _, across_2] = x.lon[h];
-            let far = across_1.abs().max(across_2.abs()) - S::splat(LONGEST);
-            let (low_1, high_1) = (a.min(b), a.max(b));
-            let (low_2, high_2) = (c.min(d), c.max(d));
-            let (low, high) = (low_1.min(low_2), high_1.max(high_2));
-            let polar = high.max(-low) - S::splat(HIGHEST);
-            unusual[h] = far.max(polar).max(x.size[h] - S::splat(TURNS));
-            beyond[h] = if K::MONOTONE {
+            let latitudes = x.latitudes(h);
+            unusual[h] = x.unusual(h, latitudes);
+            beyond[h] = x.beyond[h];
+            if K::MONOTONE {
+                let [[low_1, high_1], [low_2, high_2]] = latitudes;
                 let gap = (low_1 - high_2).max(low_2 - high_1);
-                x.beyond[h].max(gap - S::splat(LATITUDE_MARGIN))
-            } else {
-                x.beyond[h]
-            };
+                beyond[h] = beyond[h].max(gap - S::splat(LATITUDE_MARGIN));
+                unusual[h] = unusual[h].max(from_pole_to_pole(latitudes, beyond[h]));
+            }
             h += 1;
         }
         let zero = <F<S>>::splat(0.0);

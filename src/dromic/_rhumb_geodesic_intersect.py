@@ -112,7 +112,10 @@ _INTERSECT_RESIDUAL_MAX_M: float = 1e-6
 _TANGENT_SNAP_TOL_M: float = 20e-9
 _SCALE_RESIDUAL_FACTOR: float = 1e-13
 _SEG_TOL_M: float = 1e-6
-_NEXT_BOUND_TOL_M: float = 1e-9
+# A forward query finds crossings that lie up to this distance before its lower bound, and two
+# crossings closer than the second distance count as one place
+_NEXT_BOUND_TOL_M: float = 3e-8
+_NEXT_TIE_TOL_M: float = 1e-9
 _DEDUP_TOL_M: float = 1e-5
 _SPECIAL_GEOD_TOL: float = 1e-15
 _MAX_SHEET_K: float = 4.5e15
@@ -943,6 +946,7 @@ class _Collector:
         "s_geod_min",
         "s_rhumb_max",
         "shared",
+        "start",
     )
 
     def __init__(
@@ -971,8 +975,11 @@ class _Collector:
         self.best_sg: float = _INF
         self.best: GeodRhumbHit | None = None
         self.hits: list[GeodRhumbHit] = []
-        # Exactly shared end points of two segments: auxiliary arc from the start, and longitude
+        # Exactly shared end points of two segments, or a common start of two lines: auxiliary arc
+        # from the start, and longitude
         self.shared: list[tuple[float, float]] = []
+        # The common start of an enumeration, which `hits` does not contain before the end
+        self.start: GeodRhumbHit | None = None
 
     def is_within_full(self) -> bool:
         return self.mode == "within" and len(self.hits) >= self.max_hits
@@ -1008,6 +1015,20 @@ class _Collector:
                     self.hits.append(GeodRhumbHit(_canon_zero(g[0]), lon, s_g, s_r))
                     self.shared.append((sig12, lon))
 
+    def record_start(self, geod: tuple[float, float], rhumb: tuple[float, float]) -> None:
+        """Records a common start ``(latitude, longitude)`` of two lines for an enumeration.
+
+        It is a crossing with the lengths 0 and takes the place of the computed crossing on the same
+        branch. At a small angle between the curves rounding errors could place that one far outside
+        of the range.
+        """
+        common = geod[0] == rhumb[0] and _ang_diff_deg(geod[1], rhumb[1]) == 0.0
+        if common and self.accepts_s_geod(0.0):
+            lon = wrap_lon180_scalar(geod[1])
+            s_g = _canon_zero(min(max(0.0, self.s_geod_min), self.s_geod_max))
+            self.start = GeodRhumbHit(_canon_zero(geod[0]), lon, s_g, 0.0)
+            self.shared.append((0.0, lon))
+
     def record_direct(
         self,
         line_g: _GeodLine,
@@ -1042,6 +1063,12 @@ class _Collector:
 
     def _repeats(self, hit: GeodRhumbHit) -> bool:
         """Whether the hit coincides with a recorded one within the deduplication distance."""
+        if (
+            self.start is not None
+            and abs(self.start.s_geod - hit.s_geod) <= _DEDUP_TOL_M
+            and abs(self.start.s_rhumb - hit.s_rhumb) <= _DEDUP_TOL_M
+        ):
+            return True
         for h in reversed(self.hits):
             if abs(h.s_geod - hit.s_geod) > _DEDUP_TOL_M:
                 if self.mode == "within":
@@ -1065,7 +1092,7 @@ class _Collector:
             sg_c = _canon_zero(max(s_g, self.s_geod_min))
             if self.best is None:
                 prefer = True
-            elif abs(sg_c - self.best_sg) <= _NEXT_BOUND_TOL_M:
+            elif abs(sg_c - self.best_sg) <= _NEXT_TIE_TOL_M:
                 prefer = abs(s_r) < abs(self.best.s_rhumb)
             else:
                 prefer = sg_c < self.best_sg
@@ -1104,8 +1131,11 @@ class _Collector:
         return self.hits
 
     def finish_within(self) -> list[GeodRhumbHit]:
+        if self.start is not None:
+            self.hits.append(self.start)
         self.hits.sort(key=lambda h: (h.s_geod, abs(h.s_rhumb)))
-        return self.hits
+        # Without space for all hits the last one is left out
+        return self.hits[: self.max_hits]
 
 
 # ---------------------------------------------------------------------------
@@ -1199,55 +1229,59 @@ def _meridian_geodesic_params(
     return lon_fwd, lon_anti, u0, dir_sign
 
 
-def _record_meridian_sg_candidates(
+def _record_meridian_places(
     line_g: _GeodLine,
     u0: float,
     dir_sign: float,
-    u_base: float,
+    places: list[tuple[float, float]],
     quarter_m: float,
     lat_r: float,
     lon_r: float,
     azi_r: float,
-    s_r: float,
     ell: _RhumbGeodEllipsoid,
     collector: _Collector,
 ) -> None:
+    """Records the crossings of a meridian geodesic at ``places``.
+
+    A place is given by its distance from the equator along the meridian and by the length of the
+    loxodrome up to there. The geodesic passes it once in every revolution.
+    """
     full_m = 4.0 * quarter_m
-    if collector.mode == "segment":
-        for j in (-1, 0, 1):
-            s_g = dir_sign * (u_base + full_m * float(j) - u0)
-            collector.record_direct(line_g, lat_r, lon_r, azi_r, s_g, s_r, ell)
-    elif collector.mode == "unbounded":
-        j0 = round((u0 - u_base) / full_m)
-        for dj in (-1, 0, 1):
-            s_g = dir_sign * (u_base + full_m * float(j0 + dj) - u0)
-            collector.record_direct(line_g, lat_r, lon_r, azi_r, s_g, s_r, ell)
-    elif collector.mode == "next":
-        s_g0 = dir_sign * (u_base - u0)
-        step = dir_sign * full_m
-        j0 = (
-            int(_ceil((collector.s_geod_min - _NEXT_BOUND_TOL_M - s_g0) / step))
-            if step > 0.0
-            else int(_floor((collector.s_geod_min - _NEXT_BOUND_TOL_M - s_g0) / step))
-        )
-        for dj in (-1, 0, 1):
-            s_g = s_g0 + step * float(j0 + dj)
-            collector.record_direct(line_g, lat_r, lon_r, azi_r, s_g, s_r, ell)
-    else:
-        if collector.s_rhumb_max is not None and abs(s_r) > collector.s_rhumb_max + _SEG_TOL_M:
-            return
-        s_g0 = dir_sign * (u_base - u0)
-        step = dir_sign * full_m
-        ja = (collector.s_geod_min - _SEG_TOL_M - s_g0) / step
-        jb = (collector.s_geod_max + _SEG_TOL_M - s_g0) / step
-        j_lo = int(_floor(min(ja, jb)))
-        j_hi = int(_ceil(max(ja, jb)))
-        for j in range(j_lo, j_hi + 1):
-            if collector.is_within_full():
-                break
-            s_g = s_g0 + step * float(j)
-            if collector.s_geod_min - _SEG_TOL_M <= s_g <= collector.s_geod_max + _SEG_TOL_M:
+    step = dir_sign * full_m
+    if collector.mode == "within":
+        # Lengths at the last pass before the range, in the order of the geodesic, so that the first
+        # crossings remain if there is no space for all of them
+        passes = []
+        for u, s_r in places:
+            if collector.s_rhumb_max is None or abs(s_r) <= collector.s_rhumb_max + _SEG_TOL_M:
+                s_g0 = dir_sign * (u - u0)
+                turns = (collector.s_geod_min - _SEG_TOL_M - s_g0) / step
+                first = float(_floor(turns) if step > 0.0 else _ceil(turns))
+                passes.append((s_g0 + step * first, s_g0, first, s_r))
+        passes.sort()
+        later = 0.0
+        while passes:
+            for _, s_g0, first, s_r in passes:
+                s_g = s_g0 + step * (first + later)
+                ahead = s_g <= collector.s_geod_max + _SEG_TOL_M and s_g + full_m > s_g
+                if not ahead or collector.is_within_full():
+                    return
                 collector.record_direct(line_g, lat_r, lon_r, azi_r, s_g, s_r, ell)
+            later += dir_sign
+        return
+    for u, s_r in places:
+        if collector.mode == "segment":
+            lengths = [dir_sign * (u + full_m * float(j) - u0) for j in (-1, 0, 1)]
+        elif collector.mode == "unbounded":
+            j0 = round((u0 - u) / full_m)
+            lengths = [dir_sign * (u + full_m * float(j0 + dj) - u0) for dj in (-1, 0, 1)]
+        else:
+            s_g0 = dir_sign * (u - u0)
+            turns = (collector.s_geod_min - _NEXT_BOUND_TOL_M - s_g0) / step
+            j0 = int(_ceil(turns) if step > 0.0 else _floor(turns))
+            lengths = [s_g0 + step * float(j0 + dj) for dj in (-1, 0, 1)]
+        for s_g in lengths:
+            collector.record_direct(line_g, lat_r, lon_r, azi_r, s_g, s_r, ell)
 
 
 def _solve_meridian_geodesic(
@@ -1271,18 +1305,17 @@ def _solve_meridian_geodesic(
         ):
             return
         u_r = ell.rq * _mu_rad_from_lat(lat_r, ell)
-        for u_p in (quarter_m, -quarter_m):
-            s_r = c_r_unit * (u_p - u_r)
-            _record_meridian_sg_candidates(
-                line_g, u0, dir_sign, u_p, quarter_m, lat_r, lon_r, azi_r, s_r, ell, collector
-            )
+        poles = [(u_p, c_r_unit * (u_p - u_r)) for u_p in (quarter_m, -quarter_m)]
+        _record_meridian_places(
+            line_g, u0, dir_sign, poles, quarter_m, lat_r, lon_r, azi_r, ell, collector
+        )
         return
 
     # D2: Non-meridional rhumb anchored at a pole
     if abs(lat_r) == 90.0:
-        u_p = quarter_m if lat_r > 0.0 else -quarter_m
-        _record_meridian_sg_candidates(
-            line_g, u0, dir_sign, u_p, quarter_m, lat_r, lon_r, azi_r, 0.0, ell, collector
+        pole = [(quarter_m if lat_r > 0.0 else -quarter_m, 0.0)]
+        _record_meridian_places(
+            line_g, u0, dir_sign, pole, quarter_m, lat_r, lon_r, azi_r, ell, collector
         )
         return
 
@@ -1293,38 +1326,15 @@ def _solve_meridian_geodesic(
         r_par = _parallel_radius_sc(y_r, x_r, ell)
         circ_par = _TAU * r_par
         u_lat = ell.rq * _mu_rad_from_lat(lat_r, ell)
-        for lon_m, u_base in ((lon_fwd, u_lat), (lon_anti, 2.0 * quarter_m - u_lat)):
-            dlon = _ang_diff_deg(lon_r, lon_m) * _DEG2RAD
-            s_r0 = s_r_unit * r_par * dlon
-            if collector.is_segment:
-                for shift in (0.0, circ_par, -circ_par):
-                    _record_meridian_sg_candidates(
-                        line_g,
-                        u0,
-                        dir_sign,
-                        u_base,
-                        quarter_m,
-                        lat_r,
-                        lon_r,
-                        azi_r,
-                        s_r0 + shift,
-                        ell,
-                        collector,
-                    )
-            else:
-                _record_meridian_sg_candidates(
-                    line_g,
-                    u0,
-                    dir_sign,
-                    u_base,
-                    quarter_m,
-                    lat_r,
-                    lon_r,
-                    azi_r,
-                    s_r0,
-                    ell,
-                    collector,
-                )
+        shifts = (0.0, circ_par, -circ_par) if collector.is_segment else (0.0,)
+        places = [
+            (u, s_r_unit * r_par * (_ang_diff_deg(lon_r, lon_m) * _DEG2RAD) + shift)
+            for lon_m, u in ((lon_fwd, u_lat), (lon_anti, 2.0 * quarter_m - u_lat))
+            for shift in shifts
+        ]
+        _record_meridian_places(
+            line_g, u0, dir_sign, places, quarter_m, lat_r, lon_r, azi_r, ell, collector
+        )
         return
 
     # D4: Oblique rhumb
@@ -1576,17 +1586,15 @@ def _solve_meridian_geodesic(
                         else:
                             tried_s_pole = True
                         u_p = quarter_m if is_n else -quarter_m
-                        s_r = (u_p - u_r) / c_r_unit
-                        _record_meridian_sg_candidates(
+                        _record_meridian_places(
                             line_g,
                             u0,
                             dir_sign,
-                            u_p,
+                            [(u_p, (u_p - u_r) / c_r_unit)],
                             quarter_m,
                             lat_r,
                             lon_r,
                             azi_r,
-                            s_r,
                             ell,
                             collector,
                         )
@@ -1596,9 +1604,9 @@ def _solve_meridian_geodesic(
                 y_r, x_r, c2_r, xy_r, s_r_unit, c_r_unit, yk, xk, dlam_k, ell
             )
             u_lat = ell.rq * _mu_rad_from_lat(lat_k, ell)
-            u_base = (2.0 * quarter_m - u_lat) if is_anti else u_lat
-            _record_meridian_sg_candidates(
-                line_g, u0, dir_sign, u_base, quarter_m, lat_r, lon_r, azi_r, s_r, ell, collector
+            place = [((2.0 * quarter_m - u_lat) if is_anti else u_lat, s_r)]
+            _record_meridian_places(
+                line_g, u0, dir_sign, place, quarter_m, lat_r, lon_r, azi_r, ell, collector
             )
 
 
@@ -2394,6 +2402,32 @@ def _solve_next_core(
     s_geod_min: float,
     ell: _RhumbGeodEllipsoid,
 ) -> tuple[float, float, float, float]:
+    found = _first_ahead(lat_g, lon_g, azi_g, lat_r, lon_r, azi_r, s_geod_min, ell)
+    # A common start of both curves is a crossing with the lengths 0. The search computes it like
+    # any other one, and at a small angle between the curves the rounding errors can place it far
+    # before the start. A result behind the start is another crossing, and NaN belongs to coinciding
+    # curves
+    if (
+        lat_g == lat_r
+        and s_geod_min <= 0.0
+        and found[2] >= 0.0
+        and abs(lat_g) < 90.0
+        and _ang_diff_deg(lon_g, lon_r) == 0.0
+    ):
+        return _canon_zero(lat_g), wrap_lon180_scalar(lon_g), 0.0, 0.0
+    return found
+
+
+def _first_ahead(
+    lat_g: float,
+    lon_g: float,
+    azi_g: float,
+    lat_r: float,
+    lon_r: float,
+    azi_r: float,
+    s_geod_min: float,
+    ell: _RhumbGeodEllipsoid,
+) -> tuple[float, float, float, float]:
     if not (
         -90.0 <= lat_g <= 90.0
         and _isfinite(lon_g)
@@ -2474,6 +2508,7 @@ def _solve_within_core(
     if abs(lat_r) == 90.0 and s_r != 0.0:
         return []
 
+    collector.record_start((lat_g, lon_g), (lat_r, lon_r))
     sig_lo = _sig12_from_s_geod(line_g, s_geod_min - _SEG_TOL_M)
     sig_hi = _sig12_from_s_geod(line_g, s_geod_max + _SEG_TOL_M)
     if c_r == 0.0:

@@ -1,0 +1,58 @@
+-- The theorems of the paper "Crossings of a Geodesic and a Loxodrome from One Evaluation in Double Precision" (one_evaluation.tex), which are also in
+-- docs/derivation.md (Sections 6.2 and 6.3.11). The lines below name them.
+-- Their statements are in the files that follow the word `from`, and `antt type src/Results5.antt one_theorem_8` prints one of them.
+
+-- body
+-- Section 2: the rate of K, and the only places at which K and J can change direction. The first-integer rule is Theorem 6 of the algorithm manuscript, `theorem_6a` and `theorem_6b` in `Main.antt`.
+pub from crossings.Main use theorem_1_rate as one_pieces_rate, theorem_1_critical as one_pieces_critical
+
+-- Theorem 3 and the two candidates, with Lemma 2 as a hypothesis. one_theorem_12_order is the form with latitudes that Theorem 12 (b) and (c) use.
+pub from crossings.Twocandidates use two_candidates as one_theorem_3, closest_of_two as one_two_candidates, next_latitude as one_theorem_12_order
+
+-- Theorem 4: half a revolution. In part (b) the bound of dJ/dK enters as a bound of the two differences.
+pub from crossings.Halfrevolution use half_revolution_turn as one_theorem_4a, half_revolution_ahead as one_theorem_4b_ahead, half_revolution_behind as one_theorem_4b_behind
+-- Part (c), the two exceptions for a closest crossing beyond half a revolution
+pub from crossings.Exceptions use half_revolution_exceptions as one_theorem_4c
+
+-- Theorem 5: the next crossing. Part (b) is for one of the pieces of part (a).
+pub from crossings.Halfrevolution use next_pieces as one_theorem_5a, next_revolution as one_theorem_5c
+pub from crossings.Nextchoice use next_on_piece as one_theorem_5b
+
+-- Theorem 6: one evaluation.
+pub from crossings.Oneevaluation use one_evaluation as one_theorem_6
+
+-- Theorem 7: the error of a guess, for every function H whose rate is w E. The last line says that 2 π K is such a function of the arc χ from a vertex.
+pub from crossings.Guesserror use error_of_a_guess as one_theorem_7a, guess_proves_a_crossing as one_theorem_7b, sheet_from_a_vertex as one_theorem_7_sheet
+
+-- Theorem 8: hidden crossings.
+pub from crossings.Hidden use hidden as one_theorem_8
+
+-- Theorem 9: the decision. The numbers of (i) and (ii) for one piece are `Numbers` and `Confirmed` in Decision.antt, and `Allowed` is the change that Theorem 8
+-- allows.
+pub from crossings.Decision use decision as one_theorem_9
+
+-- Theorem 12: loxodromes close to a parallel.
+pub from crossings.Flat use flat_equation as one_theorem_12a, flat_first_sheet as one_theorem_12b_sheet, flat_arriving_side as one_theorem_12b_side, flat_symmetry as one_theorem_12_symmetry
+pub from crossings.Flat use flat_halves as one_theorem_12c_halves, flat_dip as one_theorem_12d, flat_dip_wide as one_theorem_12d_wide
+
+-- Theorem 13: great circles.
+pub from crossings.Nearcircle use image_of_a_geodesic as one_theorem_13a, curvature_by_start as one_theorem_13a_formula, curvature_attained as one_theorem_13a_sharp
+pub from crossings.Nearcircle use near_a_great_circle as one_theorem_13b, stays_above as one_theorem_13c_ends, segments_apart as one_theorem_13c
+
+-- Theorem 14: segments of both kinds, and the three rates on which its proof rests. Part (a) has two lines, one for each of its sentences.
+pub from crossings.Bothkinds use one_common_point as one_theorem_14a, no_common_point_beyond as one_theorem_14a_beyond, no_common_point_same_sign as one_theorem_14b
+pub from crossings.Bothkinds use no_common_point_dry as one_theorem_14c, rates_on_the_sphere as one_theorem_14_rates, third_rate as one_theorem_14_third_rate
+
+-- Theorem 15: the choice close to a parallel, with Lemma 2 as a hypothesis in (b) to (d). Part (a) has two lines, one for each of its sentences. The
+-- conditions of part (c) for one half revolution are `Decided` in Flatdecision.antt.
+pub from crossings.Flatdecision use flat_single as one_theorem_15a, flat_near as one_theorem_15a_near, flat_first as one_theorem_15b
+pub from crossings.Flatdecision use flat_decision as one_theorem_15c, flat_vertex as one_theorem_15d
+
+-- Theorem 16: accepted steps.
+pub from crossings.Accepted use accepted_step as one_theorem_16
+
+-- Theorem 17: the choice of the next crossing. Here k is K if K grows at the given position, and otherwise -K. The first two lines are for a K that turns, the
+-- next two for one that never turns, and the last two say when and where it turns.
+pub from crossings.Nextchoice use next_choice_a as one_theorem_17a, next_choice_b as one_theorem_17b
+pub from crossings.Nextchoice use next_choice_a_straight as one_theorem_17a_straight, next_choice_b_straight as one_theorem_17b_straight
+pub from crossings.Nextchoice use turning_points as one_theorem_17_turning, never_turns as one_theorem_17_rising

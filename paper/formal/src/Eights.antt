@@ -50,11 +50,12 @@ a2 = grows (λ x. Real.cos x - (𝟙 - (𝟙 / # 2) * x ^ₙ 2)) (λ t. - Real.s
 a3 : (t : ℝ) → 𝟘 ≤ t → 𝟘 ≤ Real.sin t - ((𝟙 / # 1) * t ^ₙ 1 - (𝟙 / # 6) * t ^ₙ 3)
 a3 = grows (λ x. Real.sin x - ((𝟙 / # 1) * x ^ₙ 1 - (𝟙 / # 6) * x ^ₙ 3)) (λ t. Real.cos t - ((𝟙 / # 1) * (# 1 * t ^ₙ 0) - (𝟙 / # 6) * (# 3 * t ^ₙ 2))) (λ t. HasDerivAt.sub (ds t) (HasDerivAt.sub (mono 0 (𝟙 / # 1) t) (mono 2 (𝟙 / # 6) t))) (λ t h. by_real (a2 t h) (reify reals) tt) (by_real Real.sin-zero (reify reals) tt)
 
-a4 : (t : ℝ) → 𝟘 ≤ t → 𝟘 ≤ 𝟙 - (𝟙 / # 2) * t ^ₙ 2 + (𝟙 / # 24) * t ^ₙ 4 - Real.cos t
-a4 = grows (λ x. 𝟙 - (𝟙 / # 2) * x ^ₙ 2 + (𝟙 / # 24) * x ^ₙ 4 - Real.cos x) (λ t. 𝟘 - (𝟙 / # 2) * (# 2 * t ^ₙ 1) + (𝟙 / # 24) * (# 4 * t ^ₙ 3) - (- Real.sin t)) (λ t. HasDerivAt.sub (HasDerivAt.add (HasDerivAt.sub (HasDerivAt.const t 𝟙) (mono 1 (𝟙 / # 2) t)) (mono 3 (𝟙 / # 24) t)) (dc t)) (λ t h. by_real (a3 t h) (reify reals) tt) (by_real Real.cos-zero (reify reals) tt)
+-- cos t ≤ 1 - t²/2 + t⁴/24
+pub cos_four : (t : ℝ) → 𝟘 ≤ t → 𝟘 ≤ 𝟙 - (𝟙 / # 2) * t ^ₙ 2 + (𝟙 / # 24) * t ^ₙ 4 - Real.cos t
+cos_four = grows (λ x. 𝟙 - (𝟙 / # 2) * x ^ₙ 2 + (𝟙 / # 24) * x ^ₙ 4 - Real.cos x) (λ t. 𝟘 - (𝟙 / # 2) * (# 2 * t ^ₙ 1) + (𝟙 / # 24) * (# 4 * t ^ₙ 3) - (- Real.sin t)) (λ t. HasDerivAt.sub (HasDerivAt.add (HasDerivAt.sub (HasDerivAt.const t 𝟙) (mono 1 (𝟙 / # 2) t)) (mono 3 (𝟙 / # 24) t)) (dc t)) (λ t h. by_real (a3 t h) (reify reals) tt) (by_real Real.cos-zero (reify reals) tt)
 
 a5 : (t : ℝ) → 𝟘 ≤ t → 𝟘 ≤ (𝟙 / # 1) * t ^ₙ 1 - (𝟙 / # 6) * t ^ₙ 3 + (𝟙 / # 120) * t ^ₙ 5 - Real.sin t
-a5 = grows (λ x. (𝟙 / # 1) * x ^ₙ 1 - (𝟙 / # 6) * x ^ₙ 3 + (𝟙 / # 120) * x ^ₙ 5 - Real.sin x) (λ t. (𝟙 / # 1) * (# 1 * t ^ₙ 0) - (𝟙 / # 6) * (# 3 * t ^ₙ 2) + (𝟙 / # 120) * (# 5 * t ^ₙ 4) - Real.cos t) (λ t. HasDerivAt.sub (HasDerivAt.add (HasDerivAt.sub (mono 0 (𝟙 / # 1) t) (mono 2 (𝟙 / # 6) t)) (mono 4 (𝟙 / # 120) t)) (ds t)) (λ t h. by_real (a4 t h) (reify reals) tt) (by_real Real.sin-zero (reify reals) tt)
+a5 = grows (λ x. (𝟙 / # 1) * x ^ₙ 1 - (𝟙 / # 6) * x ^ₙ 3 + (𝟙 / # 120) * x ^ₙ 5 - Real.sin x) (λ t. (𝟙 / # 1) * (# 1 * t ^ₙ 0) - (𝟙 / # 6) * (# 3 * t ^ₙ 2) + (𝟙 / # 120) * (# 5 * t ^ₙ 4) - Real.cos t) (λ t. HasDerivAt.sub (HasDerivAt.add (HasDerivAt.sub (mono 0 (𝟙 / # 1) t) (mono 2 (𝟙 / # 6) t)) (mono 4 (𝟙 / # 120) t)) (ds t)) (λ t h. by_real (cos_four t h) (reify reals) tt) (by_real Real.sin-zero (reify reals) tt)
 
 a6 : (t : ℝ) → 𝟘 ≤ t → 𝟘 ≤ Real.cos t - (𝟙 - (𝟙 / # 2) * t ^ₙ 2 + (𝟙 / # 24) * t ^ₙ 4 - (𝟙 / # 720) * t ^ₙ 6)
 a6 = grows (λ x. Real.cos x - (𝟙 - (𝟙 / # 2) * x ^ₙ 2 + (𝟙 / # 24) * x ^ₙ 4 - (𝟙 / # 720) * x ^ₙ 6)) (λ t. - Real.sin t - (𝟘 - (𝟙 / # 2) * (# 2 * t ^ₙ 1) + (𝟙 / # 24) * (# 4 * t ^ₙ 3) - (𝟙 / # 720) * (# 6 * t ^ₙ 5))) (λ t. HasDerivAt.sub (dc t) (HasDerivAt.sub (HasDerivAt.add (HasDerivAt.sub (HasDerivAt.const t 𝟙) (mono 1 (𝟙 / # 2) t)) (mono 3 (𝟙 / # 24) t)) (mono 5 (𝟙 / # 720) t))) (λ t h. by_real (a5 t h) (reify reals) tt) (by_real Real.cos-zero (reify reals) tt)

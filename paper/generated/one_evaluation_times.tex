@@ -1,0 +1,21 @@
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+ & \multicolumn{4}{c}{AVX-512} & \multicolumn{4}{c}{AVX2} \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-9}
+ & 0.9.0 & \cite{first} & 1.0.0 & now & 0.9.0 & \cite{first} & 1.0.0 & now \\
+\midrule
+Closest crossing, random lines & 10{,}513 & 325 & 66 & 73 & 11{,}025 & 513 & 99 & 116 \\
+\quad geodesic near a pole & 45{,}802 & 475 & 290 & 238 & 44{,}842 & 769 & 399 & 354 \\
+\quad tightly wound loxodrome & 107{,}158 & 744 & 574 & 237 & 103{,}322 & 934 & 752 & 328 \\
+\quad loxodrome within $0.003^\circ$ of a parallel & 124{,}606 & 755 & 775 & 94 & 139{,}111 & 936 & 964 & 157 \\
+\quad parallel & 4{,}906 & 783 & 774 & 101 & 5{,}232 & 901 & 900 & 145 \\
+Next crossing, random lines & 4{,}963 & 223 & 195 & 53 & 4{,}796 & 288 & 284 & 80 \\
+\quad parallel & 2{,}997 & 541 & 676 & 54 & 2{,}997 & 630 & 670 & 71 \\
+Segments of both kinds, local & 2{,}320 & 194 & 29 & 30 & 2{,}286 & 231 & 42 & 39 \\
+\quad distant & 1{,}714 & 43 & 7.9 & 8.1 & 1{,}801 & 42 & 10 & 10 \\
+Two geodesic segments, local & 4{,}114 & 78 & 31 & 32 & 4{,}232 & 118 & 44 & 44 \\
+\quad distant & 4{,}444 & 82 & 6.0 & 6.0 & 4{,}151 & 122 & 8.6 & 8.5 \\
+Two loxodrome segments, local & 1{,}344 & 22 & 10 & 11 & 1{,}394 & 30 & 15 & 15 \\
+\quad distant & 1{,}372 & 11 & 3.0 & 3.1 & 1{,}403 & 12 & 3.7 & 3.8 \\
+\bottomrule
+\end{tabular}

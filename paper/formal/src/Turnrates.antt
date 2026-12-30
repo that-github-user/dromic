@@ -1,0 +1,736 @@
+-- The rate of the distance F from a loxodrome along a geodesic, and its derivatives. β is the reduced latitude and α_g the azimuth of the
+-- geodesic. On the sphere F' = sin(α_g - αr)/cos β, and each derivative is a sum of terms with sin(n α_g - αr).
+from crossings.Curves use cos_sq_pos, speed_pos
+unfoldable from crossings.Curves use cos_sq, speed
+from crossings.Handy use product_small, times
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Defs use mul-inv_cancel₀
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_nonneg, abs_of_nonneg, ∣◌∣
+from mathlib.Algebra.Order.Ring.Abs use abs-mul, abs-mul-abs_self
+from mathlib.Algebra.Order.GroupWithZero.Basic use mul_nonneg
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use le_total
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, fun_ext, or_elim, refl, subst, suppose_not, sym, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌⁻¹, ◌∙◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_ring, field_simp, found, in_field, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Search.Analysis use derivatives
+from mathlib.SolverAdapter.Search.DerivativesWithin use has_deriv
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add, sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, const
+  pub from mathlib.Analysis.Calculus.Deriv.Inv.HasDerivAt use inv
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, mul, mul-const
+  pub from mathlib.Analysis.SpecialFunctions.Sqrt.HasDerivAt use sqrt
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin, sin-sq-add-cos-sq
+  pub from mathlib.Analysis.Real.Sqrt.Real use mul_self_sqrt, sqrt-pos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv.Real use HasDerivAt-cos, HasDerivAt-sin
+
+-- body
+-- The largest values of the numerators, for z = |sin β| and with 1 - z² for cos² β
+pub top₃ : (z p a : ℝ) → 𝟘 ≤ z → z * z ≤ 𝟙 → p ≤ 𝟙 → a ≤ # 5 → # 6 * (z * z * z) * p + z * (𝟙 - z * z) * a ≤ # 6
+top₃ z p a z0 z1 p1 a1 =
+    let l : 𝟘 ≤ 𝟙 - z = suppose_not λ n. let g : 𝟘 < z - 𝟙 = by_real n (reify reals) tt in by_real （ z1 ， g ✕ g ， g ） (reify reals) tt in
+    let u : 𝟘 ≤ 𝟙 - z * z = by_real z1 (reify reals) tt in
+    let P : 𝟘 ≤ 𝟙 - p = by_real p1 (reify reals) tt in let A : 𝟘 ≤ # 5 - a = by_real a1 (reify reals) tt in
+    by_real （ mul_nonneg (mul_nonneg z0 z0) z0 ✕ P ， mul_nonneg z0 u ✕ A ， l ， l ✕ mul_nonneg z0 z0 ， l ✕ z0 ） (reify reals) tt
+
+pub top₄ : (z p a b : ℝ) → z * z ≤ 𝟙 → p ≤ 𝟙 → a ≤ # 36 → b ≤ # 5 → # 24 * (z * z * z * z) * p + z * z * (𝟙 - z * z) * a + (𝟙 - z * z) * (𝟙 - z * z) * b ≤ # 24
+top₄ z p a b z1 p1 a1 b1 =
+    let u : 𝟘 ≤ 𝟙 - z * z = by_real z1 (reify reals) tt in
+    let Z : 𝟘 ≤ z * z = by_real (square z) (reify reals) tt in
+    let P : 𝟘 ≤ 𝟙 - p = by_real p1 (reify reals) tt in let A : 𝟘 ≤ # 36 - a = by_real a1 (reify reals) tt in let B : 𝟘 ≤ # 5 - b = by_real b1 (reify reals) tt in
+    by_real （ mul_nonneg Z Z ✕ P ， mul_nonneg Z u ✕ A ， mul_nonneg u u ✕ B ， u ， u ✕ u ） (reify reals) tt
+
+pub top₅ : (z p a b : ℝ) → 𝟘 ≤ z → z * z ≤ 𝟙 → p ≤ 𝟙 → a ≤ # 260 → b ≤ # 95
+    → # 120 * (z * z * z * z * z) * p + z * z * z * (𝟙 - z * z) * a + z * ((𝟙 - z * z) * (𝟙 - z * z)) * b ≤ # 120
+top₅ z p a b z0 z1 p1 a1 b1 =
+    let l : 𝟘 ≤ 𝟙 - z = suppose_not λ n. let g : 𝟘 < z - 𝟙 = by_real n (reify reals) tt in by_real （ z1 ， g ✕ g ， g ） (reify reals) tt in
+    let u : 𝟘 ≤ 𝟙 - z * z = by_real z1 (reify reals) tt in
+    let Z2 : 𝟘 ≤ z * z = mul_nonneg z0 z0 in let Z3 : 𝟘 ≤ z * z * z = mul_nonneg Z2 z0 in
+    let P : 𝟘 ≤ 𝟙 - p = by_real p1 (reify reals) tt in let A : 𝟘 ≤ # 260 - a = by_real a1 (reify reals) tt in let B : 𝟘 ≤ # 95 - b = by_real b1 (reify reals) tt in
+    -- 120 - 95 z - 70 z³ + 45 z⁵ is (1 - z) times a positive number
+    let q : 𝟘 ≤ # 120 + # 25 * z + # 25 * (z * z) - # 45 * (z * z * z) - # 45 * (z * z * z * z) =
+          let c : z * z * z ≤ 𝟙 = by_real （ l ✕ Z2 ， z1 ） (reify reals) tt in let d : z * z * z * z ≤ 𝟙 = by_real （ l ✕ Z3 ， c ） (reify reals) tt in by_real （ c ， d ， z0 ， Z2 ） (reify reals) tt in
+    by_real （ mul_nonneg Z3 Z2 ✕ P ， mul_nonneg Z3 u ✕ A ， mul_nonneg z0 (mul_nonneg u u) ✕ B ， l ✕ q ） (reify reals) tt
+
+pub all₃ : (z p a : ℝ) → z * z ≤ 𝟙 → ∣ p ∣ ≤ 𝟙 → ∣ a ∣ ≤ # 5 → ∣ # 6 * (z * z * z) * p + z * (𝟙 - z * z) * a ∣ ≤ # 6
+all₃ z p a z1 p1 a1 =
+    let pu : p ≤ 𝟙 = by_real p1 (reify reals) tt in let pl : - p ≤ 𝟙 = by_real p1 (reify reals) tt in
+    let au : a ≤ # 5 = by_real a1 (reify reals) tt in let al : - a ≤ # 5 = by_real a1 (reify reals) tt in
+    or_elim (le_total 𝟘 z)
+      (λ z0. by_real （ top₃ z p a z0 z1 pu au ， top₃ z (- p) (- a) z0 z1 pl al ） (reify reals) tt)
+      λ z0.
+        let n0 : 𝟘 ≤ - z = by_real z0 (reify reals) tt in let n1 : - z * - z ≤ 𝟙 = by_real z1 (reify reals) tt in
+        by_real （ top₃ (- z) p a n0 n1 pu au ， top₃ (- z) (- p) (- a) n0 n1 pl al ） (reify reals) tt
+
+pub all₅ : (z p a b : ℝ) → z * z ≤ 𝟙 → ∣ p ∣ ≤ 𝟙 → ∣ a ∣ ≤ # 260 → ∣ b ∣ ≤ # 95
+    → ∣ # 120 * (z * z * z * z * z) * p + z * z * z * (𝟙 - z * z) * a + z * ((𝟙 - z * z) * (𝟙 - z * z)) * b ∣ ≤ # 120
+all₅ z p a b z1 p1 a1 b1 =
+    let pu : p ≤ 𝟙 = by_real p1 (reify reals) tt in let pl : - p ≤ 𝟙 = by_real p1 (reify reals) tt in
+    let au : a ≤ # 260 = by_real a1 (reify reals) tt in let al : - a ≤ # 260 = by_real a1 (reify reals) tt in
+    let bu : b ≤ # 95 = by_real b1 (reify reals) tt in let bl : - b ≤ # 95 = by_real b1 (reify reals) tt in
+    or_elim (le_total 𝟘 z)
+      (λ z0. by_real （ top₅ z p a b z0 z1 pu au bu ， top₅ z (- p) (- a) (- b) z0 z1 pl al bl ） (reify reals) tt)
+      λ z0.
+        let n0 : 𝟘 ≤ - z = by_real z0 (reify reals) tt in let n1 : - z * - z ≤ 𝟙 = by_real z1 (reify reals) tt in
+        by_real （ top₅ (- z) p a b n0 n1 pu au bu ， top₅ (- z) (- p) (- a) (- b) n0 n1 pl al bl ） (reify reals) tt
+
+pub scaled_down : (I M B : ℝ) → 𝟘 ≤ I → ∣ M ∣ ≤ B → ∣ I * M ∣ ≤ B * I
+scaled_down I M B i0 h =
+    let a : 𝟘 ≤ B - M = by_real h (reify reals) tt in let b : 𝟘 ≤ B + M = by_real h (reify reals) tt in
+    by_real （ i0 ✕ a ， i0 ✕ b ） (reify reals) tt
+
+pub via : (E I M B : ℝ) → E ≡ I * M → 𝟘 ≤ I → ∣ M ∣ ≤ B → ∣ E ∣ ≤ B * I
+via E I M B e i0 h = by_real （ scaled_down I M B i0 h ， ap (λ (u : ℝ). ∣ u ∣) e ） (reify reals) tt
+
+mod _ {α₀ : ℝ} (s0 : 𝟘 < Real.sin α₀) where
+  -- r = cos β, its reciprocal i, x = sin α_g, y = cos α_g, and z = sin β
+  unfoldable pub r : ℝ → ℝ
+  r σ = √ (cos_sq α₀ σ)
+
+  unfoldable pub i : ℝ → ℝ
+  i σ = (r σ) ⁻¹
+
+  unfoldable pub x : ℝ → ℝ
+  x σ = Real.sin α₀ * i σ
+
+  unfoldable pub y : ℝ → ℝ
+  y σ = Real.cos α₀ * Real.cos σ * i σ
+
+  unfoldable pub z : ℝ → ℝ
+  z σ = Real.cos α₀ * Real.sin σ
+
+  pub D0 : (σ : ℝ) → 𝟘 < cos_sq α₀ σ
+  D0 = cos_sq_pos {e2 = 𝟘} (by_real tt (reify reals) tt) (ne_of_gt s0)
+
+  pub r0 : (σ : ℝ) → 𝟘 < r σ
+  unfolding r
+  r0 σ = Real.sqrt-pos.1 (D0 σ)
+
+  pub rr : (σ : ℝ) → r σ * r σ ≡ cos_sq α₀ σ
+  unfolding r
+  rr σ = Real.mul_self_sqrt (le_of_lt (D0 σ))
+
+  pub ri : (σ : ℝ) → r σ * i σ ≡ 𝟙
+  unfolding i
+  ri σ = mul-inv_cancel₀ (ne_of_gt (r0 σ))
+
+  pub over : (a σ : ℝ) → a / cos_sq α₀ σ ≡ a * (i σ * i σ)
+  over a σ =
+      let D = cos_sq α₀ σ in let I = i σ in
+      let e : I * I * D ≡ 𝟙 = by_real （ ap (λ (u : ℝ). I * I * u) (rr σ) ， ap (λ (u : ℝ). u * (r σ * I)) (ri σ) ， ri σ ） (reify reals) tt in
+      let n = ne_of_gt (D0 σ) in
+      let g : a / D ≡ a * (D ⁻¹) = field_simp (in_field ℝ ⨾ n) (reify terms) found tt in
+      let h : D ⁻¹ ≡ I * I = by_real （ ap (λ (u : ℝ). u * D ⁻¹) e ， ap (λ (u : ℝ). u * (I * I)) (mul-inv_cancel₀ n) ） (reify reals) tt in
+      by_real （ g ， ap (λ (u : ℝ). a * u) h ） (reify reals) tt
+
+  pub rz : (σ : ℝ) → r σ * r σ + z σ * z σ ≡ 𝟙
+  unfolding z cos_sq
+  rz σ = by_real (rr σ) (reify reals) tt
+
+  pub xy : (σ : ℝ) → x σ * x σ + y σ * y σ ≡ 𝟙
+  unfolding x y cos_sq
+  xy σ =
+      let c = Real.cos α₀ in let I = i σ in
+      by_real （ ap (λ (u : ℝ). u * (I * I)) (rr σ) ， ap (λ (u : ℝ). u * (r σ * I)) (ri σ) ， ri σ ， ap (λ (u : ℝ). u * (I * I)) (Real.sin-sq-add-cos-sq α₀) ， ap (λ (u : ℝ). u * (c * c * I * I)) (Real.sin-sq-add-cos-sq σ) ） (reify reals) tt
+
+  pub d_z : (σ : ℝ) → HasDerivAt z (r σ * y σ) σ
+  unfolding z y
+  d_z σ = HasDerivAt.congr_deriv (HasDerivAt.const-mul (Real.cos α₀) (Real.HasDerivAt-sin σ)) (by_real (ap (λ (u : ℝ). u * (Real.cos α₀ * Real.cos σ)) (ri σ)) (reify reals) tt)
+
+  pub d_r : (σ : ℝ) → HasDerivAt r (- (z σ * y σ)) σ
+  unfolding r z y cos_sq
+  d_r σ =
+      let c = Real.cos α₀ in
+      let m = c * c * Real.sin σ * Real.cos σ in
+      let u : HasDerivAt (λ (t : ℝ). 𝟙 - (c * Real.sin t) ^ₙ 2) (- (# 2 * m)) σ = has_deriv (search derivatives) (by_ring (reify terms) tt) in
+      HasDerivAt.congr_deriv (HasDerivAt.sqrt u (ne_of_gt (D0 σ)))
+        (let n = ne_of_gt (r0 σ) in let e : - (# 2 * m) / (# 2 * r σ) ≡ - (m * i σ) = unfold i in field_simp (in_field ℝ ⨾ n) (reify terms) found tt in e ∙ by_real tt (reify reals) tt)
+
+  pub d_i : (σ : ℝ) → HasDerivAt i (z σ * y σ * (i σ * i σ)) σ
+  unfolding i
+  d_i σ =
+      let m = z σ * y σ in
+      HasDerivAt.congr_deriv (HasDerivAt.inv (d_r σ) (ne_of_gt (r0 σ)))
+        (let n = ne_of_gt (r0 σ) in let e : - (- m) / r σ ^ₙ 2 ≡ m * ((r σ) ⁻¹ * (r σ) ⁻¹) = field_simp (in_field ℝ ⨾ n) (reify terms) found tt in e)
+
+  pub d_x : (σ : ℝ) → HasDerivAt x (x σ * y σ * z σ * i σ) σ
+  unfolding x
+  d_x σ = HasDerivAt.congr_deriv (HasDerivAt.const-mul (Real.sin α₀) (d_i σ)) (by_real tt (reify reals) tt)
+
+  pub d_y : (σ : ℝ) → HasDerivAt y (- (x σ * x σ * z σ * i σ)) σ
+  d_y σ =
+      let c = Real.cos α₀ in let I = i σ in let Z = z σ in
+      let e : y ≡ (λ t. c * Real.cos t * i t) = unfold y in refl in
+      let d : HasDerivAt (λ t. c * Real.cos t * i t) (- (c * Real.sin σ) * i σ + c * Real.cos σ * (z σ * y σ * (i σ * i σ))) σ =
+            HasDerivAt.congr_deriv (HasDerivAt.mul (HasDerivAt.const-mul c (Real.HasDerivAt-cos σ)) (d_i σ)) (by_real tt (reify reals) tt) in
+      subst (λ (h : ℝ → ℝ). HasDerivAt h (- (x σ * x σ * Z * I)) σ) (sym e)
+        (HasDerivAt.congr_deriv d
+          (let a : c * Real.cos σ * I ≡ y σ = unfold y in refl in let b : c * Real.sin σ ≡ Z = unfold z in refl in
+            by_real （ ap (λ (u : ℝ). u * (Z * y σ * I)) a ， ap (λ (u : ℝ). u * I) b ， ap (λ (u : ℝ). u * (Z * I)) (xy σ) ） (reify reals) tt))
+
+  -- p and q stand for sin(n α_g - αr) and cos(n α_g - αr), whose derivatives contain dα_g/dσ = tan β sin α_g.
+  pub record Turned (n : ℝ) (p q : ℝ → ℝ) : Type 0 where
+    pub unit : (σ : ℝ) → p σ * p σ + q σ * q σ ≡ 𝟙
+    pub dp : (σ : ℝ) → HasDerivAt p (n * q σ * x σ * z σ * i σ) σ
+    pub dq : (σ : ℝ) → HasDerivAt q (- (n * p σ * x σ * z σ * i σ)) σ
+
+  -- sin and cos of the next multiple
+  unfoldable pub up : (p q : ℝ → ℝ) → ℝ → ℝ
+  up p q σ = x σ * q σ + y σ * p σ
+
+  unfoldable pub across : (p q : ℝ → ℝ) → ℝ → ℝ
+  across p q σ = y σ * q σ - x σ * p σ
+
+  pub next : (n m : ℝ) → m ≡ n + 𝟙 → (p q : ℝ → ℝ) → Turned n p q → Turned m (up p q) (across p q)
+  unfolding up across
+  next n m e p q T = record
+      { unit = λ σ. by_real （ ap (λ (u : ℝ). u * (p σ * p σ + q σ * q σ)) (xy σ) ， T.unit σ ） (reify reals) tt
+      ; dp = λ σ. HasDerivAt.congr_deriv (HasDerivAt.add (HasDerivAt.mul (d_x σ) (T.dq σ)) (HasDerivAt.mul (d_y σ) (T.dp σ)))
+          (by_real (ap (λ (u : ℝ). u * ((y σ * q σ - x σ * p σ) * x σ * z σ * i σ)) e) (reify reals) tt)
+      ; dq = λ σ. HasDerivAt.congr_deriv (HasDerivAt.sub (HasDerivAt.mul (d_y σ) (T.dq σ)) (HasDerivAt.mul (d_x σ) (T.dp σ)))
+          (by_real (ap (λ (u : ℝ). u * ((x σ * q σ + y σ * p σ) * x σ * z σ * i σ)) e) (reify reals) tt)
+      }
+
+  mod _ (αr : ℝ) where
+    unfoldable pub p₀ : ℝ → ℝ
+    p₀ σ = - Real.sin αr
+
+    unfoldable pub q₀ : ℝ → ℝ
+    q₀ σ = Real.cos αr
+
+    unfoldable pub p₁ : ℝ → ℝ
+    p₁ = up p₀ q₀
+
+    unfoldable pub q₁ : ℝ → ℝ
+    q₁ = across p₀ q₀
+
+    unfoldable pub p₂ : ℝ → ℝ
+    p₂ = up p₁ q₁
+
+    unfoldable pub q₂ : ℝ → ℝ
+    q₂ = across p₁ q₁
+
+    unfoldable pub p₃ : ℝ → ℝ
+    p₃ = up p₂ q₂
+
+    unfoldable pub q₃ : ℝ → ℝ
+    q₃ = across p₂ q₂
+
+    unfoldable pub p₄ : ℝ → ℝ
+    p₄ = up p₃ q₃
+
+    unfoldable pub q₄ : ℝ → ℝ
+    q₄ = across p₃ q₃
+
+    unfoldable pub p₅ : ℝ → ℝ
+    p₅ = up p₄ q₄
+
+    unfoldable pub q₅ : ℝ → ℝ
+    q₅ = across p₄ q₄
+
+    unfoldable pub p₆ : ℝ → ℝ
+    p₆ = up p₅ q₅
+
+    unfoldable pub q₆ : ℝ → ℝ
+    q₆ = across p₅ q₅
+
+    pub T₀ : Turned 𝟘 p₀ q₀
+    unfolding p₀ q₀
+    T₀ = record
+        { unit = λ σ. by_real (Real.sin-sq-add-cos-sq αr) (reify reals) tt
+        ; dp = λ σ. HasDerivAt.congr_deriv (HasDerivAt.const σ (- Real.sin αr)) (by_real tt (reify reals) tt)
+        ; dq = λ σ. HasDerivAt.congr_deriv (HasDerivAt.const σ (Real.cos αr)) (by_real tt (reify reals) tt)
+        }
+
+    pub T₁ : Turned 𝟙 p₁ q₁
+    unfolding p₁ q₁
+    T₁ = next 𝟘 𝟙 (by_real tt (reify reals) tt) p₀ q₀ T₀
+
+    pub T₂ : Turned (# 2) p₂ q₂
+    unfolding p₂ q₂
+    T₂ = next 𝟙 (# 2) (by_real tt (reify reals) tt) p₁ q₁ T₁
+
+    pub T₃ : Turned (# 3) p₃ q₃
+    unfolding p₃ q₃
+    T₃ = next (# 2) (# 3) (by_real tt (reify reals) tt) p₂ q₂ T₂
+
+    pub T₄ : Turned (# 4) p₄ q₄
+    unfolding p₄ q₄
+    T₄ = next (# 3) (# 4) (by_real tt (reify reals) tt) p₃ q₃ T₃
+
+    pub T₅ : Turned (# 5) p₅ q₅
+    unfolding p₅ q₅
+    T₅ = next (# 4) (# 5) (by_real tt (reify reals) tt) p₄ q₄ T₄
+
+    pub T₆ : Turned (# 6) p₆ q₆
+    unfolding p₆ q₆
+    T₆ = next (# 5) (# 6) (by_real tt (reify reals) tt) p₅ q₅ T₅
+
+    pub n₁ : (σ : ℝ) → x σ * q₁ σ + y σ * p₁ σ ≡ p₂ σ
+    unfolding p₂ up
+    n₁ σ = refl
+
+    pub n₂ : (σ : ℝ) → x σ * q₂ σ + y σ * p₂ σ ≡ p₃ σ
+    unfolding p₃ up
+    n₂ σ = refl
+
+    pub m₂ : (σ : ℝ) → y σ * q₂ σ - x σ * p₂ σ ≡ q₃ σ
+    unfolding q₃ across
+    m₂ σ = refl
+
+    pub n₃ : (σ : ℝ) → x σ * q₃ σ + y σ * p₃ σ ≡ p₄ σ
+    unfolding p₄ up
+    n₃ σ = refl
+
+    pub n₄ : (σ : ℝ) → x σ * q₄ σ + y σ * p₄ σ ≡ p₅ σ
+    unfolding p₅ up
+    n₄ σ = refl
+
+    pub n₅ : (σ : ℝ) → x σ * q₅ σ + y σ * p₅ σ ≡ p₆ σ
+    unfolding p₆ up
+    n₅ σ = refl
+
+    -- F' on the sphere, and its first five derivatives
+    unfoldable pub E₀ : ℝ → ℝ
+    E₀ σ = p₁ σ * i σ
+
+    unfoldable pub E₁ : ℝ → ℝ
+    E₁ σ = z σ * p₂ σ * (i σ * i σ)
+
+    unfoldable pub E₂ : ℝ → ℝ
+    E₂ σ = y σ * p₂ σ * i σ + # 2 * (z σ * z σ) * p₃ σ * (i σ * i σ * i σ)
+
+    unfoldable pub E₃ : ℝ → ℝ
+    E₃ σ = # 6 * (z σ * z σ * z σ) * p₄ σ * (i σ * i σ * i σ * i σ) + z σ * (# 4 * y σ * p₃ σ + p₄ σ) * (i σ * i σ)
+
+    unfoldable pub E₄ : ℝ → ℝ
+    E₄ σ =
+        # 24 * (z σ * z σ * z σ * z σ) * p₅ σ * (i σ * i σ * i σ * i σ * i σ) + z σ * z σ * (# 28 * y σ * p₄ σ - # 4 * p₃ σ + # 4 * p₅ σ) * (i σ * i σ * i σ)
+          + y σ * (# 4 * y σ * p₃ σ + p₄ σ) * i σ
+
+    unfoldable pub E₅ : ℝ → ℝ
+    E₅ σ =
+        # 120 * (z σ * z σ * z σ * z σ * z σ) * p₆ σ * (i σ * i σ * i σ * i σ * i σ * i σ)
+          + z σ * z σ * z σ * (# 200 * y σ * p₅ σ - # 40 * p₄ σ + # 20 * p₆ σ) * (i σ * i σ * i σ * i σ)
+          + z σ * (# 66 * (y σ * y σ) * p₄ σ - # 16 * y σ * p₃ σ + # 12 * y σ * p₅ σ - p₄ σ) * (i σ * i σ)
+
+    pub E₀-is : (σ : ℝ) → E₀ σ ≡ (Real.sin α₀ * Real.cos αr - Real.cos α₀ * Real.sin αr * Real.cos σ) / cos_sq α₀ σ
+    unfolding E₀ p₁ up p₀ q₀ x y
+    E₀-is σ = by_real (over (Real.sin α₀ * Real.cos αr - Real.cos α₀ * Real.sin αr * Real.cos σ) σ) (reify reals) tt
+
+    pub d_E₀ : (σ : ℝ) → HasDerivAt E₀ (E₁ σ) σ
+    unfolding E₀ E₁
+    d_E₀ σ =
+        let I = i σ in let Z = z σ in
+        HasDerivAt.congr_deriv (HasDerivAt.mul (T₁.dp σ) (d_i σ)) (by_real (ap (λ (u : ℝ). u * (I * I * Z)) (n₁ σ)) (reify reals) tt)
+
+    pub d_ii : (σ : ℝ) → HasDerivAt (λ t. i t * i t) (# 2 * z σ * y σ * (i σ * i σ * i σ)) σ
+    d_ii σ = HasDerivAt.congr_deriv (HasDerivAt.mul (d_i σ) (d_i σ)) (by_real tt (reify reals) tt)
+
+    pub d_iii : (σ : ℝ) → HasDerivAt (λ t. i t * i t * i t) (# 3 * z σ * y σ * (i σ * i σ * i σ * i σ)) σ
+    d_iii σ = HasDerivAt.congr_deriv (HasDerivAt.mul (d_ii σ) (d_i σ)) (by_real tt (reify reals) tt)
+
+    pub d_i4 : (σ : ℝ) → HasDerivAt (λ t. i t * i t * i t * i t) (# 4 * z σ * y σ * (i σ * i σ * i σ * i σ * i σ)) σ
+    d_i4 σ = HasDerivAt.congr_deriv (HasDerivAt.mul (d_iii σ) (d_i σ)) (by_real tt (reify reals) tt)
+
+    pub d_i5 : (σ : ℝ) → HasDerivAt (λ t. i t * i t * i t * i t * i t) (# 5 * z σ * y σ * (i σ * i σ * i σ * i σ * i σ * i σ)) σ
+    d_i5 σ = HasDerivAt.congr_deriv (HasDerivAt.mul (d_i4 σ) (d_i σ)) (by_real tt (reify reals) tt)
+
+    pub d_E₁ : (σ : ℝ) → HasDerivAt E₁ (E₂ σ) σ
+    unfolding E₁ E₂
+    d_E₁ σ =
+        let I = i σ in let Z = z σ in let Y = y σ in
+        HasDerivAt.congr_deriv (HasDerivAt.mul (HasDerivAt.mul (d_z σ) (T₂.dp σ)) (d_ii σ))
+          (by_real （ ap (λ (u : ℝ). u * (I * p₂ σ * Y)) (ri σ) ， ap (λ (u : ℝ). u * (I * I * I * Z * Z)) (n₂ σ) ） (reify reals) tt)
+
+    pub d_zz : (σ : ℝ) → HasDerivAt (λ t. z t * z t) (# 2 * z σ * (r σ * y σ)) σ
+    d_zz σ = HasDerivAt.congr_deriv (HasDerivAt.mul (d_z σ) (d_z σ)) (by_real tt (reify reals) tt)
+
+    pub d_zzz : (σ : ℝ) → HasDerivAt (λ t. z t * z t * z t) (# 3 * (z σ * z σ) * (r σ * y σ)) σ
+    d_zzz σ = HasDerivAt.congr_deriv (HasDerivAt.mul (d_zz σ) (d_z σ)) (by_real tt (reify reals) tt)
+
+    pub d_z4 : (σ : ℝ) → HasDerivAt (λ t. z t * z t * z t * z t) (# 4 * (z σ * z σ * z σ) * (r σ * y σ)) σ
+    d_z4 σ = HasDerivAt.congr_deriv (HasDerivAt.mul (d_zzz σ) (d_z σ)) (by_real tt (reify reals) tt)
+
+    pub d_E₂ : (σ : ℝ) → HasDerivAt E₂ (E₃ σ) σ
+    unfolding E₂ E₃
+    d_E₂ σ =
+        let I = i σ in let Z = z σ in let Y = y σ in let X = x σ in
+        HasDerivAt.congr_deriv
+          (HasDerivAt.add (HasDerivAt.mul (HasDerivAt.mul (d_y σ) (T₂.dp σ)) (d_i σ)) (HasDerivAt.mul (HasDerivAt.mul (HasDerivAt.const-mul (# 2) (d_zz σ)) (T₃.dp σ)) (d_iii σ)))
+          (by_real （ ap (λ (u : ℝ). u * (I * I * p₃ σ * Y * Z)) (ri σ) ， ap (λ (u : ℝ). u * (I * I * I * I * Z * Z * Z)) (n₃ σ) ， ap (λ (u : ℝ). u * (I * I * Z)) (n₃ σ) ，
+              ap (λ (u : ℝ). u * (I * I * X * Z)) (m₂ σ) ， ap (λ (u : ℝ). u * (I * I * Y * Z)) (n₂ σ) ） (reify reals) tt)
+
+    pub d_E₃ : (σ : ℝ) → HasDerivAt E₃ (E₄ σ) σ
+    unfolding E₃ E₄
+    d_E₃ σ =
+        let I = i σ in let Z = z σ in let Y = y σ in let X = x σ in
+        HasDerivAt.congr_deriv
+          (HasDerivAt.add (HasDerivAt.mul (HasDerivAt.mul (HasDerivAt.const-mul (# 6) (d_zzz σ)) (T₄.dp σ)) (d_i4 σ))
+            (HasDerivAt.mul (HasDerivAt.mul (d_z σ) (HasDerivAt.add (HasDerivAt.mul (HasDerivAt.const-mul (# 4) (d_y σ)) (T₃.dp σ)) (T₄.dp σ))) (d_ii σ)))
+          (by_real （ ap (λ (u : ℝ). u * (# 18 * I * I * I * p₄ σ * Y * Z * Z + # 4 * I * p₃ σ * Y * Y + I * p₄ σ * Y)) (ri σ) ， ap (λ (u : ℝ). u * (I * I * I * p₃ σ * Z * Z)) (xy σ) ，
+              ap (λ (u : ℝ). u * (I * I * I * Y * Z * Z)) (n₃ σ) ， ap (λ (u : ℝ). u * (I * I * I * I * I * Z * Z * Z * Z)) (n₄ σ) ， ap (λ (u : ℝ). u * (I * I * I * Z * Z)) (n₄ σ) ） (reify reals) tt)
+
+    pub d_z5 : (σ : ℝ) → HasDerivAt (λ t. z t * z t * z t * z t * z t) (# 5 * (z σ * z σ * z σ * z σ) * (r σ * y σ)) σ
+    d_z5 σ = HasDerivAt.congr_deriv (HasDerivAt.mul (d_z4 σ) (d_z σ)) (by_real tt (reify reals) tt)
+
+    pub d_E₄ : (σ : ℝ) → HasDerivAt E₄ (E₅ σ) σ
+    unfolding E₄ E₅
+    d_E₄ σ =
+        let I = i σ in let Z = z σ in let Y = y σ in let X = x σ in
+        HasDerivAt.congr_deriv
+          (HasDerivAt.add
+            (HasDerivAt.add (HasDerivAt.mul (HasDerivAt.mul (HasDerivAt.const-mul (# 24) (d_z4 σ)) (T₅.dp σ)) (d_i5 σ))
+              (HasDerivAt.mul (HasDerivAt.mul (d_zz σ) (HasDerivAt.add (HasDerivAt.sub (HasDerivAt.mul (HasDerivAt.const-mul (# 28) (d_y σ)) (T₄.dp σ)) (HasDerivAt.const-mul (# 4) (T₃.dp σ))) (HasDerivAt.const-mul (# 4) (T₅.dp σ)))) (d_iii σ)))
+            (HasDerivAt.mul (HasDerivAt.mul (d_y σ) (HasDerivAt.add (HasDerivAt.mul (HasDerivAt.const-mul (# 4) (d_y σ)) (T₃.dp σ)) (T₄.dp σ))) (d_i σ)))
+          (by_real
+            （ ap (λ (u : ℝ). u * (# 96 * I * I * I * I * p₅ σ * Y * Z * Z * Z - # 8 * I * I * p₃ σ * Y * Z + # 56 * I * I * p₄ σ * Y * Y * Z + # 8 * I * I * p₅ σ * Y * Z)) (ri σ) ，
+               ap (λ (u : ℝ). u * (# 28 * I * I * I * I * p₄ σ * Z * Z * Z + # 8 * I * I * p₃ σ * Y * Z + I * I * p₄ σ * Z)) (xy σ) ，
+               ap (λ (u : ℝ). u * (- (I * I * I * I * Z * Z * Z) + I * I * Y * Y * Z)) (n₃ σ) ，
+               ap (λ (u : ℝ). u * (# 28 * I * I * I * I * Y * Z * Z * Z + I * I * Y * Z)) (n₄ σ) ，
+               ap (λ (u : ℝ). u * (# 6 * I * I * I * I * I * I * Z * Z * Z * Z * Z + I * I * I * I * Z * Z * Z)) (n₅ σ) ） (reify reals) tt)
+
+    -- Their sizes
+    pub small : (n : ℝ) (p q : ℝ → ℝ) → Turned n p q → (σ : ℝ) → ∣ p σ ∣ ≤ 𝟙
+    small n p q T σ = by_real （ T.unit σ ， square (q σ) ， square (∣ p σ ∣ - 𝟙) ） (reify reals) tt
+
+    pub y1 : (σ : ℝ) → ∣ y σ ∣ ≤ 𝟙
+    y1 σ = by_real （ xy σ ， square (x σ) ） (reify reals) tt
+
+    pub z1 : (σ : ℝ) → z σ * z σ ≤ 𝟙
+    z1 σ = by_real （ rz σ ， square (r σ) ） (reify reals) tt
+
+    pub i0 : (σ : ℝ) → 𝟘 < i σ
+    i0 σ = suppose_not λ n. let g : 𝟘 ≤ - i σ = by_real n (reify reals) tt in by_real （ ri σ ， r0 σ ✕ g ） (reify reals) tt
+
+    pub iiz : (σ : ℝ) → i σ * i σ * (𝟙 - z σ * z σ) ≡ 𝟙
+    iiz σ = by_real （ ap (λ (u : ℝ). u * (i σ * i σ)) (rz σ) ， ap (λ (u : ℝ). u * (r σ * i σ)) (ri σ) ， ri σ ） (reify reals) tt
+
+    pub I2 : (σ : ℝ) → 𝟘 ≤ i σ * i σ
+    I2 σ = mul_nonneg (le_of_lt (i0 σ)) (le_of_lt (i0 σ))
+
+    pub I3 : (σ : ℝ) → 𝟘 ≤ i σ * i σ * i σ
+    I3 σ = mul_nonneg (I2 σ) (le_of_lt (i0 σ))
+
+    pub I4 : (σ : ℝ) → 𝟘 ≤ i σ * i σ * i σ * i σ
+    I4 σ = mul_nonneg (I3 σ) (le_of_lt (i0 σ))
+
+    pub I5 : (σ : ℝ) → 𝟘 ≤ i σ * i σ * i σ * i σ * i σ
+    I5 σ = mul_nonneg (I4 σ) (le_of_lt (i0 σ))
+
+    pub I6 : (σ : ℝ) → 𝟘 ≤ i σ * i σ * i σ * i σ * i σ * i σ
+    I6 σ = mul_nonneg (I5 σ) (le_of_lt (i0 σ))
+
+    pub b₀ : (σ : ℝ) → ∣ E₀ σ ∣ ≤ 𝟙 * i σ
+    unfolding E₀
+    b₀ σ = via _ (i σ) (p₁ σ) 𝟙 (by_real tt (reify reals) tt) (le_of_lt (i0 σ)) (small _ _ _ T₁ σ)
+
+    pub b₁ : (σ : ℝ) → ∣ E₁ σ ∣ ≤ ∣ z σ ∣ * (i σ * i σ)
+    unfolding E₁
+    b₁ σ =
+        let g : 𝟘 ≤ 𝟙 - ∣ p₂ σ ∣ = by_real (small _ _ _ T₂ σ) (reify reals) tt in
+        via _ (i σ * i σ) (z σ * p₂ σ) (∣ z σ ∣) (by_real tt (reify reals) tt) (I2 σ) (by_real （ abs-mul (z σ) (p₂ σ) ， g ✕ abs_nonneg (z σ) ） (reify reals) tt)
+
+    pub b₂ : (σ : ℝ) → ∣ E₂ σ ∣ ≤ (𝟙 + z σ * z σ) * (i σ * i σ * i σ)
+    unfolding E₂
+    b₂ σ =
+        let Z = z σ in let Y = y σ in let I = i σ in
+        let a = small _ _ _ T₃ σ in let b : ∣ Y * p₂ σ ∣ ≤ 𝟙 = product_small Y (p₂ σ) 𝟙 (y1 σ) (small _ _ _ T₂ σ) in
+        let u : 𝟘 ≤ 𝟙 - Z * Z = by_real (z1 σ) (reify reals) tt in let Z2 : 𝟘 ≤ Z * Z = by_real (square Z) (reify reals) tt in
+        let a₁ : 𝟘 ≤ 𝟙 - p₃ σ = by_real a (reify reals) tt in let a₂ : 𝟘 ≤ 𝟙 + p₃ σ = by_real a (reify reals) tt in
+        let b₁' : 𝟘 ≤ 𝟙 - Y * p₂ σ = by_real b (reify reals) tt in let b₂' : 𝟘 ≤ 𝟙 + Y * p₂ σ = by_real b (reify reals) tt in
+        via _ (I * I * I) ((𝟙 - Z * Z) * (Y * p₂ σ) + # 2 * (Z * Z) * p₃ σ) (𝟙 + Z * Z) (by_real (ap (λ (t : ℝ). t * (I * Y * p₂ σ)) (iiz σ)) (reify reals) tt) (I3 σ)
+          (by_real （ u ✕ b₁' ， u ✕ b₂' ， Z2 ✕ a₁ ， Z2 ✕ a₂ ） (reify reals) tt)
+
+    pub b₃ : (σ : ℝ) → ∣ E₃ σ ∣ ≤ # 6 * (i σ * i σ * i σ * i σ)
+    unfolding E₃
+    b₃ σ =
+        let Z = z σ in let Y = y σ in let I = i σ in
+        let a = # 4 * Y * p₃ σ + p₄ σ in
+        let b : ∣ Y * p₃ σ ∣ ≤ 𝟙 = product_small Y (p₃ σ) 𝟙 (y1 σ) (small _ _ _ T₃ σ) in
+        let c = small _ _ _ T₄ σ in
+        via _ (I * I * I * I) (# 6 * (Z * Z * Z) * p₄ σ + Z * (𝟙 - Z * Z) * a) (# 6) (by_real (ap (λ (t : ℝ). t * (I * I * Z * a)) (iiz σ)) (reify reals) tt) (I4 σ)
+          (all₃ Z (p₄ σ) a (z1 σ) c (by_real （ b ， c ） (reify reals) tt))
+
+    pub b₄ : (σ : ℝ) → ∣ E₄ σ ∣ ≤ # 24 * (i σ * i σ * i σ * i σ * i σ)
+    unfolding E₄
+    b₄ σ =
+        let Z = z σ in let Y = y σ in let I = i σ in
+        let a = # 28 * Y * p₄ σ - # 4 * p₃ σ + # 4 * p₅ σ in let b = Y * (# 4 * Y * p₃ σ + p₄ σ) in
+        let c₃ = small _ _ _ T₃ σ in let c₄ = small _ _ _ T₄ σ in let c₅ = small _ _ _ T₅ σ in
+        let v : ∣ Y * p₄ σ ∣ ≤ 𝟙 = product_small Y (p₄ σ) 𝟙 (y1 σ) c₄ in
+        let w : ∣ Y * p₃ σ ∣ ≤ 𝟙 = product_small Y (p₃ σ) 𝟙 (y1 σ) c₃ in
+        let a' : ∣ a ∣ ≤ # 36 = by_real （ v ， c₃ ， c₅ ） (reify reals) tt in
+        let b' : ∣ b ∣ ≤ # 5 = product_small Y (# 4 * Y * p₃ σ + p₄ σ) (# 5) (y1 σ) (by_real （ w ， c₄ ） (reify reals) tt) in
+        via _ (I * I * I * I * I) (# 24 * (Z * Z * Z * Z) * p₅ σ + Z * Z * (𝟙 - Z * Z) * a + (𝟙 - Z * Z) * (𝟙 - Z * Z) * b) (# 24)
+          (by_real (ap (λ (t : ℝ). t * (I * I * I * Z * Z * a + I * b + I * b * (I * I * (𝟙 - Z * Z)))) (iiz σ)) (reify reals) tt) (I5 σ)
+          (let u = top₄ Z (p₅ σ) a b (z1 σ) (by_real c₅ (reify reals) tt) (by_real a' (reify reals) tt) (by_real b' (reify reals) tt) in
+            let l = top₄ Z (- p₅ σ) (- a) (- b) (z1 σ) (by_real c₅ (reify reals) tt) (by_real a' (reify reals) tt) (by_real b' (reify reals) tt) in
+            by_real （ u ， l ） (reify reals) tt)
+
+    pub b₅ : (σ : ℝ) → ∣ E₅ σ ∣ ≤ # 120 * (i σ * i σ * i σ * i σ * i σ * i σ)
+    unfolding E₅
+    b₅ σ =
+        let Z = z σ in let Y = y σ in let I = i σ in
+        let a = # 200 * Y * p₅ σ - # 40 * p₄ σ + # 20 * p₆ σ in let b = # 66 * (Y * Y) * p₄ σ - # 16 * Y * p₃ σ + # 12 * Y * p₅ σ - p₄ σ in
+        let c₃ = small _ _ _ T₃ σ in let c₄ = small _ _ _ T₄ σ in let c₅ = small _ _ _ T₅ σ in let c₆ = small _ _ _ T₆ σ in
+        let v : ∣ Y * p₅ σ ∣ ≤ 𝟙 = product_small Y (p₅ σ) 𝟙 (y1 σ) c₅ in
+        let w : ∣ Y * p₃ σ ∣ ≤ 𝟙 = product_small Y (p₃ σ) 𝟙 (y1 σ) c₃ in
+        let s : ∣ Y * (Y * p₄ σ) ∣ ≤ 𝟙 = product_small Y (Y * p₄ σ) 𝟙 (y1 σ) (product_small Y (p₄ σ) 𝟙 (y1 σ) c₄) in
+        via _ (I * I * I * I * I * I) (# 120 * (Z * Z * Z * Z * Z) * p₆ σ + Z * Z * Z * (𝟙 - Z * Z) * a + Z * ((𝟙 - Z * Z) * (𝟙 - Z * Z)) * b) (# 120)
+          (by_real (ap (λ (t : ℝ). t * (I * I * I * I * Z * Z * Z * a + I * I * Z * b + I * I * Z * b * (I * I * (𝟙 - Z * Z)))) (iiz σ)) (reify reals) tt) (I6 σ)
+          (all₅ Z (p₆ σ) a b (z1 σ) c₆ (by_real （ v ， c₄ ， c₆ ） (reify reals) tt) (by_real （ s ， w ， v ， c₄ ） (reify reals) tt))
+
+    -- The factor w = √(1 - e² cos² β), its reciprocal v, and its derivatives
+    mod _ {e2 : ℝ} (e0 : 𝟘 ≤ e2) (e1 : e2 < 𝟙) where
+      unfoldable pub W : ℝ → ℝ
+      W σ = speed e2 α₀ σ
+
+      unfoldable pub v : ℝ → ℝ
+      v σ = (W σ) ⁻¹
+
+      pub W0 : (σ : ℝ) → 𝟘 < W σ
+      unfolding W
+      W0 σ = speed_pos e1 (ne_of_gt s0) σ
+
+      pub Wv : (σ : ℝ) → W σ * v σ ≡ 𝟙
+      unfolding v
+      Wv σ = mul-inv_cancel₀ (ne_of_gt (W0 σ))
+
+      pub v0 : (σ : ℝ) → 𝟘 < v σ
+      v0 σ = suppose_not λ n. let g : 𝟘 ≤ - v σ = by_real n (reify reals) tt in by_real （ Wv σ ， W0 σ ✕ g ） (reify reals) tt
+
+      pub WW : (σ : ℝ) → W σ * W σ ≡ 𝟙 - e2 * (r σ * r σ)
+      unfolding W speed
+      WW σ =
+          let D = cos_sq α₀ σ in
+          let a : 𝟘 ≤ 𝟙 - e2 * D = let u : 𝟘 ≤ 𝟙 - D = by_real （ rr σ ， rz σ ， square (z σ) ） (reify reals) tt in by_real （ e0 ✕ u ， e1 ） (reify reals) tt in
+          Real.mul_self_sqrt a ∙ by_real (ap (λ (u : ℝ). e2 * u) (rr σ)) (reify reals) tt
+
+      -- cos β sin β cos α_g and its derivative
+      unfoldable pub k : ℝ → ℝ
+      k σ = r σ * z σ * y σ
+
+      unfoldable pub l : ℝ → ℝ
+      l σ = r σ * r σ * (y σ * y σ) - z σ * z σ
+
+      pub ry : (σ : ℝ) → r σ * y σ ≡ Real.cos α₀ * Real.cos σ
+      unfolding y
+      ry σ = by_real (ap (λ (u : ℝ). u * (Real.cos α₀ * Real.cos σ)) (ri σ)) (reify reals) tt
+
+      pub d_ry : (σ : ℝ) → HasDerivAt (λ t. r t * y t) (- z σ) σ
+      d_ry σ =
+          let e : (λ t. r t * y t) ≡ (λ t. Real.cos α₀ * Real.cos t) = fun_ext ry in
+          subst (λ (h : ℝ → ℝ). HasDerivAt h (- z σ) σ) (sym e) (HasDerivAt.congr_deriv (HasDerivAt.const-mul (Real.cos α₀) (Real.HasDerivAt-cos σ)) (unfold z in by_real tt (reify reals) tt))
+
+      pub d_k : (σ : ℝ) → HasDerivAt k (l σ) σ
+      d_k σ =
+          let e : k ≡ (λ t. z t * (r t * y t)) = fun_ext λ t. unfold k in by_real tt (reify reals) tt in
+          subst (λ (h : ℝ → ℝ). HasDerivAt h (l σ) σ) (sym e) (HasDerivAt.congr_deriv (HasDerivAt.mul (d_z σ) (d_ry σ)) (unfold l in by_real tt (reify reals) tt))
+
+      pub d_l : (σ : ℝ) → HasDerivAt l (- (# 4 * k σ)) σ
+      d_l σ =
+          let e : l ≡ (λ t. r t * y t * (r t * y t) - z t * z t) = fun_ext λ t. unfold l in by_real tt (reify reals) tt in
+          subst (λ (h : ℝ → ℝ). HasDerivAt h (- (# 4 * k σ)) σ) (sym e)
+            (HasDerivAt.congr_deriv (HasDerivAt.sub (HasDerivAt.mul (d_ry σ) (d_ry σ)) (HasDerivAt.mul (d_z σ) (d_z σ))) (unfold k in by_real tt (reify reals) tt))
+
+      pub d_W : (σ : ℝ) → HasDerivAt W (e2 * k σ * v σ) σ
+      d_W σ =
+          let e : W ≡ (λ t. √ (𝟙 - e2 * (r t * r t))) = fun_ext λ t. unfold W speed in ap (λ (u : ℝ). √ (𝟙 - e2 * u)) (sym (rr t)) in
+          let m = e2 * k σ in
+          let a : 𝟙 - e2 * (r σ * r σ) ≢ 𝟘 = λ h. by_real （ sym (WW σ) ∙ refl ， h ， W0 σ ✕ W0 σ ） (reify reals) tt in
+          let d : HasDerivAt (λ t. 𝟙 - e2 * (r t * r t)) (# 2 * m) σ =
+                HasDerivAt.congr_deriv (HasDerivAt.sub (HasDerivAt.const σ 𝟙) (HasDerivAt.const-mul e2 (HasDerivAt.mul (d_r σ) (d_r σ)))) (unfold k in by_real tt (reify reals) tt) in
+          subst (λ (h : ℝ → ℝ). HasDerivAt h (m * v σ) σ) (sym e)
+            (HasDerivAt.congr_deriv (HasDerivAt.sqrt d a)
+              (ap (λ (h : ℝ → ℝ). # 2 * m / (# 2 * h σ)) (sym e) ∙ (let n = ne_of_gt (W0 σ) in unfold v in field_simp (in_field ℝ ⨾ n) (reify terms) found tt)))
+
+      pub d_v : (σ : ℝ) → HasDerivAt v (- (e2 * k σ * (v σ * v σ * v σ))) σ
+      d_v σ =
+          let m = e2 * k σ in
+          unfold v in HasDerivAt.congr_deriv (HasDerivAt.inv (d_W σ) (ne_of_gt (W0 σ)))
+            (let n = ne_of_gt (W0 σ) in field_simp (in_field ℝ ⨾ n) (reify terms) found tt)
+
+      unfoldable pub W₁ : ℝ → ℝ
+      W₁ σ = e2 * k σ * v σ
+
+      unfoldable pub W₂ : ℝ → ℝ
+      W₂ σ = e2 * l σ * v σ - e2 * e2 * (k σ * k σ) * (v σ * v σ * v σ)
+
+      unfoldable pub W₃ : ℝ → ℝ
+      W₃ σ = - (# 4 * e2 * k σ * v σ) - # 3 * (e2 * e2) * (k σ * l σ) * (v σ * v σ * v σ) + # 3 * (e2 * e2 * e2) * (k σ * k σ * k σ) * (v σ * v σ * v σ * v σ * v σ)
+
+      pub d_W₁ : (σ : ℝ) → HasDerivAt W₁ (W₂ σ) σ
+      unfolding W₁ W₂
+      d_W₁ σ = HasDerivAt.congr_deriv (HasDerivAt.mul (HasDerivAt.const-mul e2 (d_k σ)) (d_v σ)) (by_real tt (reify reals) tt)
+
+      pub d_vvv : (σ : ℝ) → HasDerivAt (λ t. v t * v t * v t) (- (# 3 * e2 * k σ * (v σ * v σ * v σ * v σ * v σ))) σ
+      d_vvv σ = HasDerivAt.congr_deriv (HasDerivAt.mul (HasDerivAt.mul (d_v σ) (d_v σ)) (d_v σ)) (by_real tt (reify reals) tt)
+
+      pub d_W₂ : (σ : ℝ) → HasDerivAt W₂ (W₃ σ) σ
+      unfolding W₂ W₃
+      d_W₂ σ =
+          HasDerivAt.congr_deriv
+            (HasDerivAt.sub (HasDerivAt.mul (HasDerivAt.const-mul e2 (d_l σ)) (d_v σ)) (HasDerivAt.mul (HasDerivAt.const-mul (e2 * e2) (HasDerivAt.mul (d_k σ) (d_k σ))) (d_vvv σ)))
+            (by_real tt (reify reals) tt)
+
+      -- F' and its first three derivatives on the ellipsoid
+      unfoldable pub F₁ : ℝ → ℝ
+      F₁ σ = W σ * E₀ σ
+
+      unfoldable pub F₂ : ℝ → ℝ
+      F₂ σ = W₁ σ * E₀ σ + W σ * E₁ σ
+
+      unfoldable pub F₃ : ℝ → ℝ
+      F₃ σ = W₂ σ * E₀ σ + # 2 * (W₁ σ * E₁ σ) + W σ * E₂ σ
+
+      unfoldable pub F₄ : ℝ → ℝ
+      F₄ σ = W₃ σ * E₀ σ + # 3 * (W₂ σ * E₁ σ) + # 3 * (W₁ σ * E₂ σ) + W σ * E₃ σ
+
+      pub d_F₁ : (σ : ℝ) → HasDerivAt F₁ (F₂ σ) σ
+      unfolding F₁ F₂
+      d_F₁ σ = HasDerivAt.congr_deriv (HasDerivAt.mul (d_W σ) (d_E₀ σ)) (unfold W₁ in refl)
+
+      pub d_F₂ : (σ : ℝ) → HasDerivAt F₂ (F₃ σ) σ
+      unfolding F₂ F₃
+      d_F₂ σ =
+          HasDerivAt.congr_deriv (HasDerivAt.add (HasDerivAt.mul (d_W₁ σ) (d_E₀ σ)) (HasDerivAt.mul (d_W σ) (d_E₁ σ)))
+            (let e : W₁ σ ≡ e2 * k σ * v σ = unfold W₁ in refl in by_real (ap (λ (u : ℝ). u * E₁ σ) e) (reify reals) tt)
+
+      pub d_F₃ : (σ : ℝ) → HasDerivAt F₃ (F₄ σ) σ
+      unfolding F₃ F₄
+      d_F₃ σ =
+          HasDerivAt.congr_deriv
+            (HasDerivAt.add (HasDerivAt.add (HasDerivAt.mul (d_W₂ σ) (d_E₀ σ)) (HasDerivAt.const-mul (# 2) (HasDerivAt.mul (d_W₁ σ) (d_E₁ σ)))) (HasDerivAt.mul (d_W σ) (d_E₂ σ)))
+            (let e : W₁ σ ≡ e2 * k σ * v σ = unfold W₁ in refl in by_real (ap (λ (u : ℝ). u * E₂ σ) e) (reify reals) tt)
+
+      -- The rate of F is F₁.
+      pub F₁-is : (σ : ℝ) → F₁ σ ≡ speed e2 α₀ σ / cos_sq α₀ σ * (Real.sin α₀ * Real.cos αr - Real.cos α₀ * Real.sin αr * Real.cos σ)
+      unfolding F₁ E₀ W p₁ up p₀ q₀ x y
+      F₁-is σ =
+          let N = Real.sin α₀ * Real.cos αr - Real.cos α₀ * Real.sin αr * Real.cos σ in
+          by_real (ap (λ (u : ℝ). u * N) (over (speed e2 α₀ σ) σ)) (reify reals) tt
+
+      -- Sizes for f ≤ 1/290, where e² ≤ 0.0069
+      mod _ (flat : e2 ≤ # 69 / # 10000) where
+        pub r1 : (σ : ℝ) → r σ ≤ 𝟙
+        r1 σ = suppose_not λ n. let g : 𝟘 < r σ - 𝟙 = by_real n (reify reals) tt in by_real （ rz σ ， square (z σ) ， g ✕ g ， g ） (reify reals) tt
+
+        pub i1 : (σ : ℝ) → 𝟙 ≤ i σ
+        i1 σ = let g : 𝟘 ≤ 𝟙 - r σ = by_real (r1 σ) (reify reals) tt in by_real （ ri σ ， g ✕ i0 σ ） (reify reals) tt
+
+        pub W-le : (σ : ℝ) → W σ ≤ 𝟙
+        W-le σ = suppose_not λ n. let g : 𝟘 < W σ - 𝟙 = by_real n (reify reals) tt in by_real （ WW σ ， g ✕ g ， g ， e0 ✕ mul_nonneg (le_of_lt (r0 σ)) (le_of_lt (r0 σ)) ） (reify reals) tt
+
+        pub v-le : (σ : ℝ) → v σ ≤ # 10035 / # 10000
+        v-le σ = suppose_not λ n.
+            let g : 𝟘 < v σ - # 10035 / # 10000 = by_real n (reify reals) tt in
+            let R : r σ * r σ ≤ 𝟙 = by_real （ rz σ ， square (z σ) ） (reify reals) tt in
+            let R' : 𝟘 ≤ 𝟙 - r σ * r σ = by_real R (reify reals) tt in
+            let w2 : 𝟘 ≤ W σ * W σ - # 9931 / # 10000 = by_real （ WW σ ， e0 ✕ R' ， flat ） (reify reals) tt in
+            let v2 : 𝟘 ≤ v σ * v σ - (# 10035 / # 10000) * (# 10035 / # 10000) = by_real （ g ✕ g ， g ） (reify reals) tt in
+            by_real （ ap (λ (u : ℝ). u * (W σ * v σ)) (Wv σ) ， Wv σ ， w2 ✕ v2 ， w2 ， v2 ） (reify reals) tt
+
+        pub rz-half : (σ : ℝ) → r σ * ∣ z σ ∣ ≤ 𝟙 / # 2
+        rz-half σ = by_real （ rz σ ， square (r σ - ∣ z σ ∣) ， abs-mul-abs_self (z σ) ） (reify reals) tt
+
+        pub k-fine : (σ : ℝ) → ∣ k σ ∣ ≤ r σ * ∣ z σ ∣
+        unfolding k
+        k-fine σ =
+            let a : ∣ r σ * z σ ∣ ≤ r σ * ∣ z σ ∣ = by_real （ abs-mul (r σ) (z σ) ， ap (λ (u : ℝ). u * ∣ z σ ∣) (abs_of_nonneg (le_of_lt (r0 σ))) ） (reify reals) tt in
+            by_real (times (r σ * z σ) (y σ) (r σ * ∣ z σ ∣) 𝟙 a (y1 σ)) (reify reals) tt
+
+        pub k-le : (σ : ℝ) → ∣ k σ ∣ ≤ 𝟙 / # 2
+        k-le σ = by_real （ k-fine σ ， rz-half σ ） (reify reals) tt
+
+        pub l-le : (σ : ℝ) → ∣ l σ ∣ ≤ 𝟙
+        unfolding l
+        l-le σ =
+            let Y : 𝟘 ≤ 𝟙 - y σ * y σ = by_real （ xy σ ， square (x σ) ） (reify reals) tt in
+            let R : 𝟘 ≤ r σ * r σ = by_real (square (r σ)) (reify reals) tt in
+            by_real （ rz σ ， R ✕ Y ， R ✕ square (y σ) ， square (z σ) ， R ） (reify reals) tt
+
+        pub e-abs : ∣ e2 ∣ ≤ # 69 / # 10000
+        e-abs = by_real （ abs_of_nonneg e0 ， flat ） (reify reals) tt
+
+        pub v-abs : (σ : ℝ) → ∣ v σ ∣ ≤ # 10035 / # 10000
+        v-abs σ = by_real （ abs_of_nonneg (le_of_lt (v0 σ)) ， v-le σ ） (reify reals) tt
+
+        pub W₁-fine : (σ : ℝ) → ∣ W₁ σ ∣ ≤ # 7 / # 1000 * (r σ * ∣ z σ ∣)
+        unfolding W₁
+        W₁-fine σ =
+            let a = times (e2 * k σ) (v σ) (# 69 / # 10000 * (r σ * ∣ z σ ∣)) (# 10035 / # 10000) (times e2 (k σ) (# 69 / # 10000) (r σ * ∣ z σ ∣) e-abs (k-fine σ)) (v-abs σ) in
+            by_real （ a ， mul_nonneg (le_of_lt (r0 σ)) (abs_nonneg (z σ)) ） (reify reals) tt
+
+        pub W₁-le : (σ : ℝ) → ∣ W₁ σ ∣ ≤ # 35 / # 10000
+        W₁-le σ = by_real （ W₁-fine σ ， rz-half σ ） (reify reals) tt
+
+        pub v3 : (σ : ℝ) → ∣ v σ * v σ * v σ ∣ ≤ # 102 / # 100
+        v3 σ = by_real (times (v σ * v σ) (v σ) _ _ (times (v σ) (v σ) _ _ (v-abs σ) (v-abs σ)) (v-abs σ)) (reify reals) tt
+
+        pub v5 : (σ : ℝ) → ∣ v σ * v σ * v σ * v σ * v σ ∣ ≤ # 11 / # 10
+        v5 σ = by_real (times (v σ * v σ * v σ * v σ) (v σ) _ _ (times (v σ * v σ * v σ) (v σ) _ _ (v3 σ) (v-abs σ)) (v-abs σ)) (reify reals) tt
+
+        pub W₂-le : (σ : ℝ) → ∣ W₂ σ ∣ ≤ # 7 / # 1000
+        unfolding W₂
+        W₂-le σ =
+            let a = times (e2 * l σ) (v σ) _ _ (times e2 (l σ) _ _ e-abs (l-le σ)) (v-abs σ) in
+            let b = times (e2 * e2 * (k σ * k σ)) (v σ * v σ * v σ) _ _ (times (e2 * e2) (k σ * k σ) _ _ (times e2 e2 _ _ e-abs e-abs) (times (k σ) (k σ) _ _ (k-le σ) (k-le σ))) (v3 σ) in
+            by_real （ a ， b ） (reify reals) tt
+
+        pub W₃-le : (σ : ℝ) → ∣ W₃ σ ∣ ≤ # 14 / # 1000
+        unfolding W₃
+        W₃-le σ =
+            let ee = times e2 e2 _ _ e-abs e-abs in let kk = times (k σ) (k σ) _ _ (k-le σ) (k-le σ) in
+            let a = times (e2 * k σ) (v σ) _ _ (times e2 (k σ) _ _ e-abs (k-le σ)) (v-abs σ) in
+            let b = times (e2 * e2 * (k σ * l σ)) (v σ * v σ * v σ) _ _ (times (e2 * e2) (k σ * l σ) _ _ ee (times (k σ) (l σ) _ _ (k-le σ) (l-le σ))) (v3 σ) in
+            let c = times (e2 * e2 * e2 * (k σ * k σ * k σ)) (v σ * v σ * v σ * v σ * v σ) _ _
+                  (times (e2 * e2 * e2) (k σ * k σ * k σ) _ _ (times (e2 * e2) e2 _ _ ee e-abs) (times (k σ * k σ) (k σ) _ _ kk (k-le σ))) (v5 σ) in
+            by_real （ a ， b ， c ） (reify reals) tt
+
+        pub W-abs : (σ : ℝ) → ∣ W σ ∣ ≤ 𝟙
+        W-abs σ = by_real （ abs_of_nonneg (le_of_lt (W0 σ)) ， W-le σ ） (reify reals) tt
+
+        pub F₁-le : (σ : ℝ) → ∣ F₁ σ ∣ ≤ i σ
+        unfolding F₁
+        F₁-le σ = by_real (times (W σ) (E₀ σ) _ _ (W-abs σ) (b₀ σ)) (reify reals) tt
+
+        pub F₂-le : (σ : ℝ) → ∣ F₂ σ ∣ ≤ # 10035 / # 10000 * (i σ * i σ)
+        unfolding F₂
+        F₂-le σ =
+            let g : 𝟘 ≤ i σ - 𝟙 = by_real (i1 σ) (reify reals) tt in
+            let h : 𝟘 ≤ 𝟙 - ∣ z σ ∣ = by_real （ z1 σ ， square (∣ z σ ∣ - 𝟙) ， abs-mul-abs_self (z σ) ） (reify reals) tt in
+            by_real （ times (W₁ σ) (E₀ σ) _ _ (W₁-le σ) (b₀ σ) ， times (W σ) (E₁ σ) _ _ (W-abs σ) (b₁ σ) ， g ✕ i0 σ ， h ✕ I2 σ ） (reify reals) tt
+
+        pub F₃-le : (σ : ℝ) → ∣ F₃ σ ∣ ≤ # 2 * (i σ * i σ * i σ)
+        unfolding F₃
+        F₃-le σ =
+            let Z = ∣ z σ ∣ in let I = i σ in
+            let zz : Z * Z ≡ z σ * z σ = abs-mul-abs_self (z σ) in
+            let u : 𝟘 ≤ 𝟙 - z σ * z σ = by_real (z1 σ) (reify reals) tt in
+            let b = times (W₁ σ) (E₁ σ) _ _ (W₁-fine σ) (b₁ σ) in
+            let b' : ∣ W₁ σ * E₁ σ ∣ ≤ # 7 / # 1000 * (z σ * z σ) * I =
+                  by_real （ b ， ap (λ (t : ℝ). t * (Z * Z * I)) (ri σ) ， ap (λ (t : ℝ). t * I) zz ） (reify reals) tt in
+            by_real （ times (W₂ σ) (E₀ σ) _ _ (W₂-le σ) (b₀ σ) ， b' ， times (W σ) (E₂ σ) _ _ (W-abs σ) (b₂ σ) ， ap (λ (t : ℝ). t * I) (iiz σ) ， u ✕ i0 σ ， i0 σ ） (reify reals) tt
+
+        pub F₄-le : (σ : ℝ) → ∣ F₄ σ ∣ ≤ # 606 / # 100 * (i σ * i σ * i σ * i σ)
+        unfolding F₄
+        F₄-le σ =
+            let g : 𝟘 ≤ i σ - 𝟙 = by_real (i1 σ) (reify reals) tt in let I = i σ in
+            let h : 𝟘 ≤ 𝟙 - ∣ z σ ∣ = by_real （ z1 σ ， square (∣ z σ ∣ - 𝟙) ， abs-mul-abs_self (z σ) ） (reify reals) tt in
+            let u : 𝟘 ≤ 𝟙 - z σ * z σ = by_real (z1 σ) (reify reals) tt in
+            let a : I * I ≤ I * I * I = by_real (I2 σ ✕ g) (reify reals) tt in
+            let b : I * I * I ≤ I * I * I * I = by_real (I3 σ ✕ g) (reify reals) tt in
+            let c : I ≤ I * I = by_real (i0 σ ✕ g) (reify reals) tt in
+            by_real
+              （ times (W₃ σ) (E₀ σ) _ _ (W₃-le σ) (b₀ σ) ， times (W₂ σ) (E₁ σ) _ _ (W₂-le σ) (b₁ σ) ， times (W₁ σ) (E₂ σ) _ _ (W₁-le σ) (b₂ σ) ， times (W σ) (E₃ σ) _ _ (W-abs σ) (b₃ σ) ，
+                 （ h ✕ I2 σ ， u ✕ I3 σ ） ， （ a ， b ， c ） ） (reify reals) tt

@@ -1,0 +1,96 @@
+-- Taylor's formula with a remainder that is bounded by the remainder of another function.
+from crossings.Handy use product_small
+from crossings.Remainder use along, descend
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.PartialOrder use le_rfl
+from mathlib.Prelude.Base use -◌, ap, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, square, ◌✕◌
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add, neg, sub, sub-const
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, id
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, div-const, mul, mul-const
+
+-- body
+-- φ₀, φ₁, … are a function and its derivatives on [0, τ]. If the last one is not positive, φ₀ stays below its Taylor polynomial at 0.
+mod _ (τ : ℝ) where
+  i : (t : ℝ) → HasDerivAt (λ (y : ℝ). y) 𝟙 t
+  i t = HasDerivAt.id t
+
+  -- the powers t²/2, t³/6, t⁴/24
+  d² : (t : ℝ) → HasDerivAt (λ y. y * y / # 2) t t
+  d² t = HasDerivAt.congr_deriv (HasDerivAt.div-const (HasDerivAt.mul (i t) (i t)) (# 2)) (by_real tt (reify reals) tt)
+
+  d³ : (t : ℝ) → HasDerivAt (λ y. y * y * y / # 6) (t * t / # 2) t
+  d³ t = HasDerivAt.congr_deriv (HasDerivAt.div-const (HasDerivAt.mul (HasDerivAt.mul (i t) (i t)) (i t)) (# 6)) (by_real tt (reify reals) tt)
+
+  d⁴ : (t : ℝ) → HasDerivAt (λ y. y * y * y * y / # 24) (t * t * t / # 6) t
+  d⁴ t = HasDerivAt.congr_deriv (HasDerivAt.div-const (HasDerivAt.mul (HasDerivAt.mul (HasDerivAt.mul (i t) (i t)) (i t)) (i t)) (# 24)) (by_real tt (reify reals) tt)
+
+  pub below₁ : (φ₀ φ₁ : ℝ → ℝ) → ((t : ℝ) → 𝟘 ≤ t → t ≤ τ → HasDerivAt φ₀ (φ₁ t) t) → ((t : ℝ) → 𝟘 ≤ t → t ≤ τ → φ₁ t ≤ 𝟘)
+      → (t : ℝ) → 𝟘 ≤ t → t ≤ τ → φ₀ t ≤ φ₀ 𝟘
+  below₁ φ₀ φ₁ d₀ low t a b =
+      by_real (descend (λ s. φ₀ s - φ₀ 𝟘) φ₁ τ (λ s p q. HasDerivAt.sub-const (φ₀ 𝟘) (d₀ s p q)) low (by_real tt (reify reals) tt) t a b) (reify reals) tt
+
+  pub below₂ : (φ₀ φ₁ φ₂ : ℝ → ℝ) → ((t : ℝ) → 𝟘 ≤ t → t ≤ τ → HasDerivAt φ₀ (φ₁ t) t) → ((t : ℝ) → 𝟘 ≤ t → t ≤ τ → HasDerivAt φ₁ (φ₂ t) t)
+      → ((t : ℝ) → 𝟘 ≤ t → t ≤ τ → φ₂ t ≤ 𝟘) → (t : ℝ) → 𝟘 ≤ t → t ≤ τ → φ₀ t ≤ φ₀ 𝟘 + φ₁ 𝟘 * t
+  below₂ φ₀ φ₁ φ₂ d₀ d₁ low t a b =
+      by_real (descend (λ s. φ₀ s - φ₀ 𝟘 - φ₁ 𝟘 * s) (λ s. φ₁ s - φ₁ 𝟘 * 𝟙) τ (λ s p q. HasDerivAt.sub (HasDerivAt.sub-const (φ₀ 𝟘) (d₀ s p q)) (HasDerivAt.const-mul (φ₁ 𝟘) (i s)))
+          (λ s p q. by_real (below₁ φ₁ φ₂ d₁ low s p q) (reify reals) tt) (by_real tt (reify reals) tt) t a b) (reify reals) tt
+
+  pub below₃ : (φ₀ φ₁ φ₂ φ₃ : ℝ → ℝ) → ((t : ℝ) → 𝟘 ≤ t → t ≤ τ → HasDerivAt φ₀ (φ₁ t) t) → ((t : ℝ) → 𝟘 ≤ t → t ≤ τ → HasDerivAt φ₁ (φ₂ t) t)
+      → ((t : ℝ) → 𝟘 ≤ t → t ≤ τ → HasDerivAt φ₂ (φ₃ t) t) → ((t : ℝ) → 𝟘 ≤ t → t ≤ τ → φ₃ t ≤ 𝟘)
+      → (t : ℝ) → 𝟘 ≤ t → t ≤ τ → φ₀ t ≤ φ₀ 𝟘 + φ₁ 𝟘 * t + φ₂ 𝟘 * (t * t / # 2)
+  below₃ φ₀ φ₁ φ₂ φ₃ d₀ d₁ d₂ low t a b =
+      by_real (descend (λ s. φ₀ s - φ₀ 𝟘 - φ₁ 𝟘 * s - φ₂ 𝟘 * (s * s / # 2)) (λ s. φ₁ s - φ₁ 𝟘 * 𝟙 - φ₂ 𝟘 * s) τ
+          (λ s p q. HasDerivAt.sub (HasDerivAt.sub (HasDerivAt.sub-const (φ₀ 𝟘) (d₀ s p q)) (HasDerivAt.const-mul (φ₁ 𝟘) (i s))) (HasDerivAt.const-mul (φ₂ 𝟘) (d² s)))
+          (λ s p q. by_real (below₂ φ₁ φ₂ φ₃ d₁ d₂ low s p q) (reify reals) tt) (by_real tt (reify reals) tt) t a b) (reify reals) tt
+
+  pub below₄ : (φ₀ φ₁ φ₂ φ₃ φ₄ : ℝ → ℝ) → ((t : ℝ) → 𝟘 ≤ t → t ≤ τ → HasDerivAt φ₀ (φ₁ t) t) → ((t : ℝ) → 𝟘 ≤ t → t ≤ τ → HasDerivAt φ₁ (φ₂ t) t)
+      → ((t : ℝ) → 𝟘 ≤ t → t ≤ τ → HasDerivAt φ₂ (φ₃ t) t) → ((t : ℝ) → 𝟘 ≤ t → t ≤ τ → HasDerivAt φ₃ (φ₄ t) t) → ((t : ℝ) → 𝟘 ≤ t → t ≤ τ → φ₄ t ≤ 𝟘)
+      → (t : ℝ) → 𝟘 ≤ t → t ≤ τ → φ₀ t ≤ φ₀ 𝟘 + φ₁ 𝟘 * t + φ₂ 𝟘 * (t * t / # 2) + φ₃ 𝟘 * (t * t * t / # 6)
+  below₄ φ₀ φ₁ φ₂ φ₃ φ₄ d₀ d₁ d₂ d₃ low t a b =
+      by_real (descend (λ s. φ₀ s - φ₀ 𝟘 - φ₁ 𝟘 * s - φ₂ 𝟘 * (s * s / # 2) - φ₃ 𝟘 * (s * s * s / # 6)) (λ s. φ₁ s - φ₁ 𝟘 * 𝟙 - φ₂ 𝟘 * s - φ₃ 𝟘 * (s * s / # 2)) τ
+          (λ s p q. HasDerivAt.sub (HasDerivAt.sub (HasDerivAt.sub (HasDerivAt.sub-const (φ₀ 𝟘) (d₀ s p q)) (HasDerivAt.const-mul (φ₁ 𝟘) (i s))) (HasDerivAt.const-mul (φ₂ 𝟘) (d² s))) (HasDerivAt.const-mul (φ₃ 𝟘) (d³ s)))
+          (λ s p q. by_real (below₃ φ₁ φ₂ φ₃ φ₄ d₁ d₂ d₃ low s p q) (reify reals) tt) (by_real tt (reify reals) tt) t a b) (reify reals) tt
+
+  pub below₅ : (φ₀ φ₁ φ₂ φ₃ φ₄ φ₅ : ℝ → ℝ) → ((t : ℝ) → 𝟘 ≤ t → t ≤ τ → HasDerivAt φ₀ (φ₁ t) t) → ((t : ℝ) → 𝟘 ≤ t → t ≤ τ → HasDerivAt φ₁ (φ₂ t) t)
+      → ((t : ℝ) → 𝟘 ≤ t → t ≤ τ → HasDerivAt φ₂ (φ₃ t) t) → ((t : ℝ) → 𝟘 ≤ t → t ≤ τ → HasDerivAt φ₃ (φ₄ t) t) → ((t : ℝ) → 𝟘 ≤ t → t ≤ τ → HasDerivAt φ₄ (φ₅ t) t)
+      → ((t : ℝ) → 𝟘 ≤ t → t ≤ τ → φ₅ t ≤ 𝟘)
+      → (t : ℝ) → 𝟘 ≤ t → t ≤ τ → φ₀ t ≤ φ₀ 𝟘 + φ₁ 𝟘 * t + φ₂ 𝟘 * (t * t / # 2) + φ₃ 𝟘 * (t * t * t / # 6) + φ₄ 𝟘 * (t * t * t * t / # 24)
+  below₅ φ₀ φ₁ φ₂ φ₃ φ₄ φ₅ d₀ d₁ d₂ d₃ d₄ low t a b =
+      by_real (descend (λ s. φ₀ s - φ₀ 𝟘 - φ₁ 𝟘 * s - φ₂ 𝟘 * (s * s / # 2) - φ₃ 𝟘 * (s * s * s / # 6) - φ₄ 𝟘 * (s * s * s * s / # 24))
+          (λ s. φ₁ s - φ₁ 𝟘 * 𝟙 - φ₂ 𝟘 * s - φ₃ 𝟘 * (s * s / # 2) - φ₄ 𝟘 * (s * s * s / # 6)) τ
+          (λ s p q. HasDerivAt.sub (HasDerivAt.sub (HasDerivAt.sub (HasDerivAt.sub (HasDerivAt.sub-const (φ₀ 𝟘) (d₀ s p q)) (HasDerivAt.const-mul (φ₁ 𝟘) (i s))) (HasDerivAt.const-mul (φ₂ 𝟘) (d² s))) (HasDerivAt.const-mul (φ₃ 𝟘) (d³ s))) (HasDerivAt.const-mul (φ₄ 𝟘) (d⁴ s)))
+          (λ s p q. by_real (below₄ φ₁ φ₂ φ₃ φ₄ φ₅ d₁ d₂ d₃ d₄ low s p q) (reify reals) tt) (by_real tt (reify reals) tt) t a b) (reify reals) tt
+
+-- |F(x + τ) - F(x) - F'(x) τ - F''(x) τ²/2 - F'''(x) τ³/6| ≤ B τ⁴/24 if |F''''| ≤ B on the way.
+pub taylor₄ : (F F₁ F₂ F₃ F₄ : ℝ → ℝ) (x τ B : ℝ) → ((t : ℝ) → HasDerivAt F (F₁ t) t) → ((t : ℝ) → HasDerivAt F₁ (F₂ t) t) → ((t : ℝ) → HasDerivAt F₂ (F₃ t) t)
+    → ((t : ℝ) → HasDerivAt F₃ (F₄ t) t) → ((s : ℝ) → 𝟘 ≤ s → s ≤ 𝟙 → ∣ F₄ (x + s * τ) ∣ ≤ B)
+    → ∣ F (x + τ) - F x - F₁ x * τ - F₂ x * (τ * τ) / # 2 - F₃ x * (τ * τ * τ) / # 6 ∣ ≤ B * (τ * τ * τ * τ) / # 24
+taylor₄ F F₁ F₂ F₃ F₄ x τ B d d₁ d₂ d₃ h =
+    let c = B * (τ * τ * τ * τ) in
+    let D₁ : (s : ℝ) → HasDerivAt (λ (y : ℝ). F (x + y * τ)) (F₁ (x + s * τ) * τ) s = λ s. along F F₁ x τ s (d (x + s * τ)) in
+    let D₂ : (s : ℝ) → HasDerivAt (λ (y : ℝ). F₁ (x + y * τ) * τ) (F₂ (x + s * τ) * τ * τ) s = λ s. HasDerivAt.mul-const (along F₁ F₂ x τ s (d₁ (x + s * τ))) τ in
+    let D₃ : (s : ℝ) → HasDerivAt (λ (y : ℝ). F₂ (x + y * τ) * τ * τ) (F₃ (x + s * τ) * τ * τ * τ) s = λ s. HasDerivAt.mul-const (HasDerivAt.mul-const (along F₂ F₃ x τ s (d₂ (x + s * τ))) τ) τ in
+    let D₄ : (s : ℝ) → HasDerivAt (λ (y : ℝ). F₃ (x + y * τ) * τ * τ * τ) (F₄ (x + s * τ) * τ * τ * τ * τ) s = λ s.
+          HasDerivAt.mul-const (HasDerivAt.mul-const (HasDerivAt.mul-const (along F₃ F₄ x τ s (d₃ (x + s * τ))) τ) τ) τ in
+    let T : 𝟘 ≤ τ * τ * τ * τ = by_real (square (τ * τ)) (reify reals) tt in
+    let half : (ς : ℝ) → ∣ ς ∣ ≤ 𝟙 → ς * (F (x + τ) - F x - F₁ x * τ - F₂ x * (τ * τ) / # 2 - F₃ x * (τ * τ * τ) / # 6) ≤ c / # 24 = λ ς s1.
+          let r = below₄ 𝟙 (λ s. ς * F (x + s * τ) - c * (s * s * s * s / # 24)) (λ s. ς * (F₁ (x + s * τ) * τ) - c * (s * s * s / # 6)) (λ s. ς * (F₂ (x + s * τ) * τ * τ) - c * (s * s / # 2))
+                (λ s. ς * (F₃ (x + s * τ) * τ * τ * τ) - c * s) (λ s. ς * (F₄ (x + s * τ) * τ * τ * τ * τ) - c * 𝟙)
+                (λ s _ _. HasDerivAt.sub (HasDerivAt.const-mul ς (D₁ s)) (HasDerivAt.const-mul c (d⁴ 𝟙 s)))
+                (λ s _ _. HasDerivAt.sub (HasDerivAt.const-mul ς (D₂ s)) (HasDerivAt.const-mul c (d³ 𝟙 s)))
+                (λ s _ _. HasDerivAt.sub (HasDerivAt.const-mul ς (D₃ s)) (HasDerivAt.const-mul c (d² 𝟙 s)))
+                (λ s _ _. HasDerivAt.sub (HasDerivAt.const-mul ς (D₄ s)) (HasDerivAt.const-mul c (i 𝟙 s)))
+                (λ s p q. let k : ∣ ς * F₄ (x + s * τ) ∣ ≤ B = product_small ς _ B s1 (h s p q) in let j : 𝟘 ≤ B - ς * F₄ (x + s * τ) = by_real k (reify reals) tt in by_real (j ✕ T) (reify reals) tt)
+                𝟙 (by_real tt (reify reals) tt) le_rfl in
+          let at0 : x + 𝟘 * τ ≡ x = by_real tt (reify reals) tt in let at1 : x + 𝟙 * τ ≡ x + τ = by_real tt (reify reals) tt in
+          by_real （ r ， （ ap (λ (u : ℝ). ς * F u) at0 ， ap (λ (u : ℝ). ς * F u) at1 ） ， ap (λ (u : ℝ). ς * (F₁ u * τ)) at0 ， ap (λ (u : ℝ). ς * (F₂ u * τ * τ)) at0 ， ap (λ (u : ℝ). ς * (F₃ u * τ * τ * τ)) at0 ） (reify reals) tt in
+    by_real （ half 𝟙 (by_real tt (reify reals) tt) ， half (- 𝟙) (by_real tt (reify reals) tt) ） (reify reals) tt

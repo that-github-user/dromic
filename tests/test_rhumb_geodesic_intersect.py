@@ -395,7 +395,8 @@ def test_geodesic_rhumb_broadcast_masked_batch_and_direct_rust_callables() -> No
             hw = drs.geodesic_rhumb_intersections_within_scalar(
                 0.0, 0.0, 45.0, 20.0, 0.0, 90.0, 20_000_000.0, 0.0, None, 16
             )
-            assert len(hw[0]) == 2 and float(hw[2][0]) == hn[2]
+            # The next crossing comes from one evaluation, so both lengths differ by rounding errors
+            assert len(hw[0]) == 2 and abs(float(hw[2][0]) - hn[2]) < 1e-8
 
 
 def test_global_optimality_beyond_one_revolution_and_triple_root() -> None:
@@ -548,6 +549,148 @@ def test_parallel_at_the_vertex_of_a_nearly_equatorial_geodesic(backend: str) ->
             s_geod = dromic.geodesic_rhumb_intersections_within(*line, 1.2e7)[2]
             assert len(s_geod) == 2
             np.testing.assert_allclose(s_geod, expected, rtol=0.0, atol=tolerance)
+
+
+@pytest.mark.parametrize("backend", _available_backends())
+def test_crossings_that_version_1_0_0_lost(backend: str) -> None:
+    """A closest crossing near the equator, and a crossing of segments that end near a pole.
+
+    Version 1.0.0 with the Rust backend returned a crossing whose lengths have a sum that is 9.6 km
+    larger, and no crossing for the segments.
+    """
+    # fmt: off
+    lines = (-0.04097119121168751, 102.37018427789661, -90.07352332441432,
+             -0.007068508928168632, 102.93679805877156, -90.05219355870149)
+    segments = (-77.88523012018477, -61.60668078328111, -77.50692774935936, -61.544681487299016,
+                -88.9096125590292, -32.67343719835367, 89.98969123501305, 160.4908926313368)
+    # fmt: on
+    with dromic.geodesic_backend(backend):  # type: ignore[arg-type]
+        for copies in (1, 9):
+            columns = np.repeat(np.array(lines)[:, None], copies, axis=1)
+            s_geod, s_rhumb = dromic.geodesic_rhumb_intersect(*columns)[2:]
+            np.testing.assert_allclose(s_geod, -8858362.418997442, rtol=0.0, atol=1e-6)
+            np.testing.assert_allclose(s_rhumb, -8795282.936120126, rtol=0.0, atol=1e-6)
+            columns = np.repeat(np.array(segments)[:, None], copies, axis=1)
+            s_geod, s_rhumb = dromic.geodesic_rhumb_segment_intersect(*columns)[2:]
+            np.testing.assert_allclose(s_geod, 10515.711561080, rtol=0.0, atol=1e-6)
+            np.testing.assert_allclose(s_rhumb, 1268396.9588051950, rtol=0.0, atol=1e-6)
+
+
+@pytest.mark.parametrize("backend", _available_backends())
+def test_a_common_start_is_the_next_crossing(backend: str) -> None:
+    """Rounding errors cannot place the common start of both curves before the given position."""
+    rng = np.random.default_rng(23)
+    n = 40
+    lat, lon, azi = (rng.uniform(-x, x, n) for x in (89.0, 180.0, 180.0))
+    with dromic.geodesic_backend(backend):  # type: ignore[arg-type]
+        for angle in (90.0, 1.0, 0.1, 1e-3, 1e-6, 1e-9):
+            bearing = azi + angle * rng.choice([-1.0, 1.0], n)
+            lines = (lat, lon, azi, lat, lon, bearing)
+            found = dromic.geodesic_rhumb_intersect_next(*lines)
+            np.testing.assert_array_equal(found, (lat, lon, np.zeros(n), np.zeros(n)))
+            first = [float(column[0]) for column in lines]
+            assert dromic.geodesic_rhumb_intersect_next_scalar(*first) == (*first[:2], 0.0, 0.0)
+        # Coinciding curves have no crossing
+        nothing = dromic.geodesic_rhumb_intersect_next_scalar(10.0, 20.0, 0.0, 10.0, 20.0, 180.0)
+        assert all(math.isnan(x) for x in nothing)
+
+
+@pytest.mark.parametrize("backend", _available_backends())
+def test_a_common_start_belongs_to_every_enumeration(backend: str) -> None:
+    """An enumeration contains the common start of both curves once, also at an end of its range."""
+    rng = np.random.default_rng(24)
+    with dromic.geodesic_backend(backend):  # type: ignore[arg-type]
+        for angle in (80.0, 1.0, 0.1, 1e-3, 1e-6, 1e-9):
+            for _ in range(10):
+                lat, lon, azi = (float(rng.uniform(-x, x)) for x in (89.0, 180.0, 180.0))
+                bearing = azi + angle * float(rng.choice([-1.0, 1.0]))
+                for azi_g, azi_r in ((azi, bearing), (90.0 + bearing - azi, 90.0)):
+                    lines = (lat, lon, azi_g, lat, lon, azi_r)
+                    before, after, both = (
+                        np.array(
+                            dromic.geodesic_rhumb_intersections_within(*lines, b, s_geod_min=a)
+                        )
+                        for a, b in ((-3e7, 0.0), (0.0, 3e7), (-3e7, 3e7))
+                    )
+                    start = (lat, lon, 0.0, 0.0)
+                    np.testing.assert_array_equal(before[:, -1], start)
+                    np.testing.assert_array_equal(after[:, 0], start)
+                    np.testing.assert_array_equal(both, np.hstack((before[:, :-1], after)))
+                    few = dromic.geodesic_rhumb_intersections_within(
+                        *lines, 3e7, s_geod_min=-3e7, max_hits=2
+                    )
+                    np.testing.assert_array_equal(few, both[:, :2])
+
+
+@pytest.mark.parametrize("backend", _available_backends())
+@pytest.mark.parametrize("azi_g", [0.0, 180.0, 90.0, 35.0])
+def test_short_enumerations_contain_the_first_crossings(backend: str, azi_g: float) -> None:
+    """``max_hits`` keeps the crossings that the geodesic reaches first, also along a meridian."""
+    with dromic.geodesic_backend(backend):  # type: ignore[arg-type]
+        for azi_r in (90.0, 0.0, 60.0):
+            if azi_g == azi_r == 90.0:
+                continue  # the equator meets no other parallel
+            for start in (-1e8, 3e7):
+                full, *short = (
+                    np.array(
+                        dromic.geodesic_rhumb_intersections_within(
+                            5.0, 0.0, azi_g, 10.0, 20.0, azi_r, 1.5e8, s_geod_min=start, max_hits=n
+                        )
+                    )
+                    for n in (1024, 1, 2, 3)
+                )
+                assert full.shape[1] >= 3
+                assert np.all(np.diff(full[2]) > 0.0)
+                for n, few in enumerate(short, 1):
+                    np.testing.assert_array_equal(few, full[:, :n])
+
+
+@pytest.mark.parametrize("backend", _available_backends())
+def test_next_crossing_right_before_the_given_position(backend: str) -> None:
+    """A crossing up to 30 nanometers before the given position counts as lying at it."""
+    lines = (12.0, 5.0, 40.0, 20.0, 12.0, 110.0)
+    with dromic.geodesic_backend(backend):  # type: ignore[arg-type]
+        crossing = dromic.geodesic_rhumb_intersect_next_scalar(*lines)
+        for behind in (0.0, 5e-9, 2e-8):
+            bound = crossing[2] + behind
+            again = dromic.geodesic_rhumb_intersect_next_scalar(*lines, bound)
+            np.testing.assert_allclose(again, crossing, rtol=0.0, atol=3e-8)
+            assert again[2] >= bound
+        after = dromic.geodesic_rhumb_intersect_next_scalar(*lines, crossing[2] + 1e-6)
+        assert after[2] > crossing[2] + 1e6
+
+
+@pytest.mark.parametrize("backend", _available_backends())
+def test_closest_crossing_beyond_half_a_revolution(backend: str) -> None:
+    """The two exceptions of Theorem 22 in ``docs/derivation.md``.
+
+    On the first three pairs the loxodrome runs past the geodesic one revolution before the closest
+    crossing without meeting it. On the others the crossing lies next to the place opposite to the
+    start of the geodesic. An enumeration of all crossings within one and a half revolutions gives
+    the expected lengths.
+    """
+    # fmt: off
+    lines = (
+        (31.26, 0.0, -59.97, 65.306, -144.348, -70.214),
+        (-35.307, 0.0, -120.808, -49.847, -45.132, -112.249),
+        (7.621, 0.0, -135.103, 53.557, 95.753, 126.819),
+        (57.531, 0.0, 62.733, -74.034, -95.72, -63.564),
+        (16.792, 0.0, -47.55, -50.649, -178.403, 178.167),
+        (22.538, 0.0, -108.754, 68.738, 38.871, -49.904),
+    )
+    # fmt: on
+    half = 20_037_508.4
+    with dromic.geodesic_backend(backend):  # type: ignore[arg-type]
+        for line in lines:
+            found = dromic.geodesic_rhumb_intersections_within(*line, 6.05e7, s_geod_min=-6.05e7)
+            total = np.abs(found[2]) + np.abs(found[3])
+            closest = int(np.argmin(total))
+            assert abs(found[2][closest]) > 0.998 * half
+            for copies in (1, 9):
+                columns = np.repeat(np.array(line)[:, None], copies, axis=1)
+                s_geod, s_rhumb = dromic.geodesic_rhumb_intersect(*columns)[2:]
+                np.testing.assert_allclose(s_geod, found[2][closest], rtol=0.0, atol=1e-6)
+                np.testing.assert_allclose(s_rhumb, found[3][closest], rtol=0.0, atol=1e-6)
 
 
 def test_peer_review_regressions_polar_prolate_meridian() -> None:

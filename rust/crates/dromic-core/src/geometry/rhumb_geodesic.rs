@@ -9,8 +9,9 @@
 //!
 //! On ellipsoids like the Earth, WGS84 included, closest crossings and crossings of segments come from
 //! one evaluation of both curves in double precision (`one_evaluation`). Single precision finds the
-//! place, and checks decide whether the result counts. All other pairs, all other ellipsoids, and
-//! ordered queries take the following way.
+//! place, and checks decide whether the result counts. The same holds for next crossings (`ahead`) and
+//! for loxodromes close to a parallel (`parallels`). All other pairs, all other ellipsoids, and
+//! enumerations take the following way.
 //!
 //! # Algorithm
 //!
@@ -67,13 +68,15 @@ use crate::rhumb::scalar::{
     convert_aux_cs, dclenshaw_eval6, dsinc_from_cs, rhumb_direct_ellipsoid_scalar,
 };
 
+use super::ahead::next_crossings;
 use super::crossing_samples::{
     Arc, CRITICAL, Crossing, CrossingPair, CrossingSamples, LEVEL, NODE, Side, VERTEX,
     isometric_series, parity,
 };
 use super::evaluation::Earth;
 use super::lockstep::{BLOCK, Block, Inverse, Shape};
-use super::one_evaluation::{Output, closest_crossings, segment_crossings};
+use super::mixed_segments::segment_crossings;
+use super::one_evaluation::{Output, closest_crossings};
 
 /// Maximum number of hits stored in [`SegmentIntersections`] (stack-allocated, `#![no_std]`).
 pub const MAX_SEGMENT_HITS: usize = 6;
@@ -89,8 +92,12 @@ pub(super) const TANGENT_SNAP_TOL_M: f64 = 20e-9;
 pub(super) const SCALE_RESIDUAL_FACTOR: f64 = 1e-13;
 /// Finite segment / range endpoint acceptance tolerance (meters).
 pub(super) const SEG_TOL_M: f64 = 1e-6;
-/// Lower-bound tolerance (meters) for forward `next` intersection (`s_geod >= s_geod_min`).
-pub(super) const NEXT_BOUND_TOL_M: f64 = 1e-9;
+/// Lower-bound tolerance (meters) for forward `next` intersection (`s_geod >= s_geod_min`). It is larger
+/// than the rounding errors of the lengths, so that a query that starts at a crossing finds it.
+pub(super) const NEXT_BOUND_TOL_M: f64 = 3e-8;
+/// Two crossings of a forward query closer than this along the geodesic (meters) count as one place, at
+/// which the shorter loxodrome wins.
+const NEXT_TIE_TOL_M: f64 = 1e-9;
 /// Deduplication distance tolerance between hits (meters).
 const DEDUP_TOL_M: f64 = 1e-5;
 /// Threshold for detecting meridian (`|salp0| <= 1e-15`) and equatorial (`calp0 <= 1e-15`) geodesics.
@@ -1025,6 +1032,8 @@ enum CollectMode<'a> {
         s_rhumb_max: Option<f64>,
         out: &'a mut [GeodRhumbHit],
         len: usize,
+        /// A common start of both curves, which `out` does not contain before the end.
+        start: Option<GeodRhumbHit>,
     },
 }
 
@@ -1071,6 +1080,7 @@ impl<'a> CollectMode<'a> {
             s_rhumb_max,
             out,
             len: 0,
+            start: None,
         }
     }
 
@@ -1117,7 +1127,7 @@ impl<'a> CollectMode<'a> {
     fn is_behind(&self, s_g: f64, s_r: f64) -> bool {
         match self {
             Self::Unbounded { best_cost, .. } => s_g.abs() + s_r.abs() >= *best_cost,
-            Self::Next { best_sg, .. } => s_g > *best_sg + NEXT_BOUND_TOL_M,
+            Self::Next { best_sg, .. } => s_g > *best_sg + NEXT_TIE_TOL_M,
             _ => false,
         }
     }
@@ -1131,8 +1141,8 @@ impl<'a> CollectMode<'a> {
         }
     }
 
-    /// Exactly shared end points of two segments and their auxiliary arcs from the start of the
-    /// geodesic.
+    /// Exactly shared end points of two segments, or a common start of two lines, and their
+    /// auxiliary arcs from the start of the geodesic.
     #[inline]
     fn shared_ends(&self) -> (&[GeodRhumbHit], &[f64]) {
         match self {
@@ -1142,7 +1152,35 @@ impl<'a> CollectMode<'a> {
                 shared,
                 ..
             } => (&hits[..*shared], &shared_arcs[..*shared]),
+            Self::Within {
+                start: Some(start), ..
+            } => (core::slice::from_ref(start), &[0.0]),
             _ => (&[], &[]),
+        }
+    }
+
+    /// Records a common start `(latitude, longitude)` of two lines if it lies in the range of an
+    /// enumeration. It is a crossing with the lengths 0 and takes the place of the computed crossing
+    /// on the same branch. At a small angle between the curves rounding errors could place that one
+    /// far outside of the range.
+    fn record_start(&mut self, geod: (f64, f64), rhumb: (f64, f64)) {
+        let common = geod.0 == rhumb.0 && ang_diff(geod.1, rhumb.1) == 0.0;
+        if !common || !self.accepts_s_geod(0.0) {
+            return;
+        }
+        if let Self::Within {
+            s_geod_min,
+            s_geod_max,
+            start,
+            ..
+        } = self
+        {
+            *start = Some(GeodRhumbHit {
+                lat: canon_zero(geod.0),
+                lon: wrap_lon180(geod.1),
+                s_geod: canon_zero(0.0_f64.clamp(*s_geod_min, *s_geod_max)),
+                s_rhumb: 0.0,
+            });
         }
     }
 
@@ -1268,7 +1306,7 @@ impl<'a> CollectMode<'a> {
                 let sg_c = canon_zero(s_g.max(*s_geod_min));
                 let prefer = match *best {
                     None => true,
-                    Some(prev) if (sg_c - *best_sg).abs() <= NEXT_BOUND_TOL_M => {
+                    Some(prev) if (sg_c - *best_sg).abs() <= NEXT_TIE_TOL_M => {
                         s_r.abs() < prev.s_rhumb.abs()
                     }
                     Some(_) => sg_c < *best_sg,
@@ -1287,6 +1325,7 @@ impl<'a> CollectMode<'a> {
                 s_rhumb_max,
                 out,
                 len,
+                start,
             } => {
                 if s_rhumb_max.is_some_and(|sr_max| s_r.abs() > sr_max + SEG_TOL_M) {
                     return;
@@ -1295,7 +1334,8 @@ impl<'a> CollectMode<'a> {
                     s_geod: canon_zero(s_g.clamp(*s_geod_min, *s_geod_max)),
                     ..hit
                 };
-                if *len < out.len() && !repeats_ordered(&out[..*len], &hit) {
+                let known = repeats(start.as_slice(), &hit) || repeats_ordered(&out[..*len], &hit);
+                if *len < out.len() && !known {
                     out[*len] = hit;
                     *len += 1;
                 }
@@ -1336,13 +1376,27 @@ impl<'a> CollectMode<'a> {
     #[inline]
     fn finish_within(self) -> usize {
         match self {
-            Self::Within { out, len, .. } => {
+            Self::Within {
+                out,
+                mut len,
+                start,
+                ..
+            } => {
                 // Sort collected hits by ascending s_geod (tie-break by |s_rhumb|)
                 out[..len].sort_unstable_by(|a, b| {
                     a.s_geod
                         .total_cmp(&b.s_geod)
                         .then_with(|| a.s_rhumb.abs().total_cmp(&b.s_rhumb.abs()))
                 });
+                if let Some(start) = start {
+                    // Without space for all hits the last one is left out
+                    let place = out[..len].partition_point(|hit| hit.s_geod < start.s_geod);
+                    if place < out.len() {
+                        len = (len + 1).min(out.len());
+                        out[place..len].rotate_right(1);
+                        out[place] = start;
+                    }
+                }
                 len
             }
             _ => 0,
@@ -1517,74 +1571,92 @@ fn meridian_geodesic_params(line_g: &GeodLineState, ell: &EllipsoidParams) -> (f
     (lon_fwd, lon_anti, u0, dir_sign)
 }
 
-/// Evaluate meridian geodesic `s_g` candidates reaching meridian coordinate `u_base + 4*M*j`.
+/// Records the crossings of a meridian geodesic at `places`. A place is given by its distance from the
+/// equator along the meridian and by the length of the loxodrome up to there. The geodesic passes it
+/// once in every revolution.
 #[allow(clippy::too_many_arguments)]
-fn record_meridian_sg_candidates(
+fn record_meridian_places(
     line_g: &GeodLineState,
     u0: f64,
     dir_sign: f64,
-    u_base: f64,
+    places: &[(f64, f64)],
     quarter_m: f64,
     lat_r: f64,
     lon_r: f64,
     azi_r: f64,
-    s_r: f64,
     ell: &EllipsoidParams,
     collector: &mut CollectMode,
 ) {
     let full_m = 4.0 * quarter_m;
-    match *collector {
-        CollectMode::Segment { .. } => {
-            for j in -1..=1 {
-                let s_g = dir_sign * (u_base + full_m * (j as f64) - u0);
-                collector.record_direct(line_g, lat_r, lon_r, azi_r, s_g, s_r, ell);
+    let step = dir_sign * full_m;
+    let record = |collector: &mut CollectMode, s_g: f64, s_r: f64| {
+        collector.record_direct(line_g, lat_r, lon_r, azi_r, s_g, s_r, ell);
+    };
+    if let CollectMode::Within {
+        s_geod_min,
+        s_geod_max,
+        s_rhumb_max,
+        ..
+    } = *collector
+    {
+        // Lengths at the last pass before the range, in the order of the geodesic, so that the first
+        // crossings remain if there is no space for all of them
+        let mut passes = [(0.0, 0.0, 0.0, 0.0); 2];
+        let mut len = 0;
+        for &(u, s_r) in places {
+            if s_rhumb_max.is_none_or(|most| s_r.abs() <= most + SEG_TOL_M) {
+                let s_g0 = dir_sign * (u - u0);
+                let turns = (s_geod_min - SEG_TOL_M - s_g0) / step;
+                let turns = if step > 0.0 {
+                    f_floor(turns)
+                } else {
+                    f_ceil(turns)
+                };
+                passes[len] = (s_g0 + step * turns, s_g0, turns, s_r);
+                len += 1;
             }
         }
-        CollectMode::Unbounded { .. } => {
-            let j0 = f_rint((u0 - u_base) / full_m) as i64;
-            for dj in -1..=1 {
-                let s_g = dir_sign * (u_base + full_m * ((j0 + dj) as f64) - u0);
-                collector.record_direct(line_g, lat_r, lon_r, azi_r, s_g, s_r, ell);
-            }
+        if len == 0 {
+            return;
         }
-        CollectMode::Next { s_geod_min, .. } => {
-            let s_g0 = dir_sign * (u_base - u0);
-            let step = dir_sign * full_m;
-            // s_g(j) = s_g0 + step * j >= s_geod_min - NEXT_BOUND_TOL_M
-            let j0 = if step > 0.0 {
-                f_ceil((s_geod_min - NEXT_BOUND_TOL_M - s_g0) / step) as i64
-            } else {
-                f_floor((s_geod_min - NEXT_BOUND_TOL_M - s_g0) / step) as i64
-            };
-            for dj in -1..=1 {
-                let s_g = s_g0 + step * ((j0 + dj) as f64);
-                collector.record_direct(line_g, lat_r, lon_r, azi_r, s_g, s_r, ell);
-            }
-        }
-        CollectMode::Within {
-            s_geod_min,
-            s_geod_max,
-            s_rhumb_max,
-            ..
-        } => {
-            if let Some(sr_max) = s_rhumb_max
-                && s_r.abs() > sr_max + SEG_TOL_M
-            {
-                return;
-            }
-            let s_g0 = dir_sign * (u_base - u0);
-            let step = dir_sign * full_m;
-            let ja = (s_geod_min - SEG_TOL_M - s_g0) / step;
-            let jb = (s_geod_max + SEG_TOL_M - s_g0) / step;
-            let j_lo = f_floor(ja.min(jb)) as i64;
-            let j_hi = f_ceil(ja.max(jb)) as i64;
-            for j in j_lo..=j_hi {
-                if collector.is_within_full() {
-                    break;
+        passes[..len].sort_unstable_by(|x, y| x.0.total_cmp(&y.0));
+        let mut later = 0.0;
+        loop {
+            for &(_, s_g0, turns, s_r) in &passes[..len] {
+                let s_g = s_g0 + step * (turns + later);
+                let ahead = s_g <= s_geod_max + SEG_TOL_M && s_g + full_m > s_g;
+                if !ahead || collector.is_within_full() {
+                    return;
                 }
-                let s_g = s_g0 + step * (j as f64);
-                if (s_geod_min - SEG_TOL_M..=s_geod_max + SEG_TOL_M).contains(&s_g) {
-                    collector.record_direct(line_g, lat_r, lon_r, azi_r, s_g, s_r, ell);
+                record(collector, s_g, s_r);
+            }
+            later += dir_sign;
+        }
+    }
+    for &(u, s_r) in places {
+        match *collector {
+            CollectMode::Segment { .. } => {
+                for j in -1..=1 {
+                    record(collector, dir_sign * (u + full_m * (j as f64) - u0), s_r);
+                }
+            }
+            CollectMode::Next { s_geod_min, .. } => {
+                let s_g0 = dir_sign * (u - u0);
+                // s_g(j) = s_g0 + step * j >= s_geod_min - NEXT_BOUND_TOL_M
+                let j0 = if step > 0.0 {
+                    f_ceil((s_geod_min - NEXT_BOUND_TOL_M - s_g0) / step) as i64
+                } else {
+                    f_floor((s_geod_min - NEXT_BOUND_TOL_M - s_g0) / step) as i64
+                };
+                for dj in -1..=1 {
+                    record(collector, s_g0 + step * ((j0 + dj) as f64), s_r);
+                }
+            }
+            _ => {
+                let j0 = f_rint((u0 - u) / full_m) as i64;
+                for dj in -1..=1 {
+                    let s_g = dir_sign * (u + full_m * ((j0 + dj) as f64) - u0);
+                    record(collector, s_g, s_r);
                 }
             }
         }
@@ -1614,20 +1686,18 @@ fn solve_meridian_geodesic(
         }
         // Distinct meridians meet ONLY at the North Pole (+90) and South Pole (-90)
         let u_r = ell.rq * mu_rad_from_lat(lat_r, ell);
-        for u_p in [quarter_m, -quarter_m] {
-            let s_r = c_r_unit * (u_p - u_r);
-            record_meridian_sg_candidates(
-                line_g, u0, dir_sign, u_p, quarter_m, lat_r, lon_r, azi_r, s_r, ell, collector,
-            );
-        }
+        let poles = [quarter_m, -quarter_m].map(|u_p| (u_p, c_r_unit * (u_p - u_r)));
+        record_meridian_places(
+            line_g, u0, dir_sign, &poles, quarter_m, lat_r, lon_r, azi_r, ell, collector,
+        );
         return;
     }
 
     // D2: Non-meridional rhumb anchored at a pole only exists at s_r == 0 (that pole)
     if lat_r.abs() == 90.0 {
-        let u_p = if lat_r > 0.0 { quarter_m } else { -quarter_m };
-        record_meridian_sg_candidates(
-            line_g, u0, dir_sign, u_p, quarter_m, lat_r, lon_r, azi_r, 0.0, ell, collector,
+        let pole = [(quarter_m.copysign(lat_r), 0.0)];
+        record_meridian_places(
+            line_g, u0, dir_sign, &pole, quarter_m, lat_r, lon_r, azi_r, ell, collector,
         );
         return;
     }
@@ -1636,35 +1706,23 @@ fn solve_meridian_geodesic(
 
     // D3: Parallel rhumb (`c_r_unit == 0.0`)
     if c_r_unit == 0.0 {
+        let is_segment = collector.is_segment();
         let r_par = parallel_radius_sc(y_r, x_r, ell);
         let circ_par = TAU * r_par;
         let u_lat = ell.rq * mu_rad_from_lat(lat_r, ell);
-        let branches = [(lon_fwd, u_lat), (lon_anti, 2.0 * quarter_m - u_lat)];
-        for (lon_m, u_base) in branches {
-            let dlon = ang_diff(lon_r, lon_m) * DEG2RAD;
-            let s_r0 = s_r_unit * r_par * dlon;
-            if collector.is_segment() {
-                for shift in [0.0, circ_par, -circ_par] {
-                    record_meridian_sg_candidates(
-                        line_g,
-                        u0,
-                        dir_sign,
-                        u_base,
-                        quarter_m,
-                        lat_r,
-                        lon_r,
-                        azi_r,
-                        s_r0 + shift,
-                        ell,
-                        collector,
-                    );
-                }
-            } else {
-                record_meridian_sg_candidates(
-                    line_g, u0, dir_sign, u_base, quarter_m, lat_r, lon_r, azi_r, s_r0, ell,
-                    collector,
-                );
+        let places = [(lon_fwd, u_lat), (lon_anti, 2.0 * quarter_m - u_lat)]
+            .map(|(lon_m, u)| (u, s_r_unit * r_par * (ang_diff(lon_r, lon_m) * DEG2RAD)));
+        let mut record = |places: &[(f64, f64)]| {
+            record_meridian_places(
+                line_g, u0, dir_sign, places, quarter_m, lat_r, lon_r, azi_r, ell, collector,
+            );
+        };
+        if is_segment {
+            for (u, s_r) in places {
+                record(&[0.0, circ_par, -circ_par].map(|shift| (u, s_r + shift)));
             }
+        } else {
+            record(&places);
         }
         return;
     }
@@ -2019,8 +2077,9 @@ fn solve_meridian_geodesic(
                         }
                         let u_p = if is_n { quarter_m } else { -quarter_m };
                         let s_r = (u_p - u_r) / c_r_unit;
-                        record_meridian_sg_candidates(
-                            line_g, u0, dir_sign, u_p, quarter_m, lat_r, lon_r, azi_r, s_r, ell,
+                        let pole = [(u_p, s_r)];
+                        record_meridian_places(
+                            line_g, u0, dir_sign, &pole, quarter_m, lat_r, lon_r, azi_r, ell,
                             collector,
                         );
                     }
@@ -2036,8 +2095,9 @@ fn solve_meridian_geodesic(
             } else {
                 u_lat
             };
-            record_meridian_sg_candidates(
-                line_g, u0, dir_sign, u_base, quarter_m, lat_r, lon_r, azi_r, s_r, ell, collector,
+            let place = [(u_base, s_r)];
+            record_meridian_places(
+                line_g, u0, dir_sign, &place, quarter_m, lat_r, lon_r, azi_r, ell, collector,
             );
         }
     }
@@ -2978,6 +3038,12 @@ trait Query<const W: usize>: Copy + Send + Sync {
 
     /// Solves one pair.
     fn alone(self, input: [f64; W], body: Body, samples: &mut CrossingSamples) -> Hit;
+
+    /// Corrects results that are known without rounding errors.
+    #[inline]
+    fn finish(self, columns: [&[f64]; W], out: &mut Output) {
+        let _ = (columns, out);
+    }
 }
 
 /// Closest crossing of `lat_g, lon_g, azi_g, lat_r, lon_r, azi_r`.
@@ -3026,6 +3092,12 @@ struct Forward;
 
 impl Query<7> for Forward {
     #[inline]
+    fn at_once(self, columns: [&[f64]; 7], out: Output, left: &mut [u64], earth: &Earth) -> bool {
+        next_crossings(columns, out, left, earth);
+        true
+    }
+
+    #[inline]
     fn in_lockstep<const N: usize>(
         self,
         block: &mut Block<N>,
@@ -3070,6 +3142,27 @@ impl Query<7> for Forward {
             }
         }
         next
+    }
+
+    /// A common start of both curves is a crossing with the lengths 0. The solvers compute it like any
+    /// other one. At a small angle between the curves the rounding errors can place it far before the
+    /// start.
+    #[inline]
+    fn finish(self, columns: [&[f64]; 7], out: &mut Output) {
+        let [lat_g, lon_g, _, lat_r, lon_r, _, s_geod_min] = columns;
+        let [lat, lon, s_geod, s_rhumb] = out;
+        for i in 0..lat_g.len() {
+            // A result behind the start is another crossing, and `NaN` belongs to coinciding curves
+            if lat_g[i] == lat_r[i]
+                && s_geod_min[i] <= 0.0
+                && s_geod[i] >= 0.0
+                && lat_g[i].abs() < 90.0
+                && ang_diff(lon_g[i], lon_r[i]) == 0.0
+            {
+                (lat[i], lon[i]) = (canon_zero(lat_g[i]), wrap_lon180(lon_g[i]));
+                (s_geod[i], s_rhumb[i]) = (0.0, 0.0);
+            }
+        }
     }
 }
 
@@ -3277,6 +3370,7 @@ fn solve_run<const W: usize, const N: usize>(
         solvers.solve(part, &mut out, base..end);
         base = end;
     }
+    query.finish(columns, &mut out);
 }
 
 /// Solves one pair with the same operations as in a batch.
@@ -3528,6 +3622,7 @@ fn solve_within_core(
         return 0;
     }
 
+    collector.record_start((lat_g, lon_g), (lat_r, lon_r));
     let sig_lo = sig12_from_s_geod(&line_g, s_geod_min - SEG_TOL_M);
     let sig_hi = sig12_from_s_geod(&line_g, s_geod_max + SEG_TOL_M);
     if c_r == 0.0 {
@@ -5934,11 +6029,35 @@ mod tests {
         check_kernel(FirstOnSegments, [0.05; 8], 8);
     }
 
+    /// Results of the solvers for all ellipsoids, which do not use single precision.
+    fn full_solution<const W: usize>(
+        query: impl Query<W>,
+        columns: &[Vec<f64>; W],
+        ell: &EllipsoidParams,
+    ) -> Vec<Hit> {
+        let mut out = [(); 4].map(|()| vec![0.0; PAIRS]);
+        on_ellipsoid(ell, |body| {
+            assert!(body.earth.is_some());
+            solve_run::<W, BLOCK>(
+                query,
+                columns.each_ref().map(|column| &column[..]),
+                out.each_mut().map(|column| &mut column[..]),
+                Body {
+                    earth: None,
+                    ..body
+                },
+            );
+        });
+        (0..PAIRS)
+            .map(|i| (out[0][i], out[1][i], out[2][i], out[3][i]))
+            .collect()
+    }
+
     /// One evaluation finds the same crossings as the solver in double precision on all ellipsoids that
     /// resemble the Earth.
     #[test]
     fn one_evaluation_agrees_with_the_lockstep_solver() {
-        fn check<const W: usize>(query: impl Query<W>, ranges: [f64; W], seed: u64) {
+        fn check<const W: usize>(query: impl Query<W>, columns: &[Vec<f64>; W]) {
             for (a, f) in [
                 (6_378_137.0, WGS84_F),
                 (6_378_137.0, 1.0 / 298.257_222_101),
@@ -5948,39 +6067,306 @@ mod tests {
                 (6_500_000.0, 1e-4),
             ] {
                 let ell = &EllipsoidParams::new(a, f).unwrap();
-                let columns = random_columns(ranges, seed);
-                let hits = batch_of(query, &columns, ell);
-                let mut out = [(); 4].map(|()| vec![0.0; PAIRS]);
-                on_ellipsoid(ell, |body| {
-                    assert!(body.earth.is_some());
-                    solve_run::<W, BLOCK>(
-                        query,
-                        columns.each_ref().map(|column| &column[..]),
-                        out.each_mut().map(|column| &mut column[..]),
-                        Body {
-                            earth: None,
-                            ..body
-                        },
-                    );
-                });
-                for (i, hit) in hits.iter().enumerate() {
-                    let input = columns.each_ref().map(|column| column[i]);
-                    let other = out.each_ref().map(|column| column[i]);
+                let hits = batch_of(query, columns, ell);
+                for (i, other) in full_solution(query, columns, ell).iter().enumerate() {
+                    let (hit, input) = (hits[i], columns.each_ref().map(|column| column[i]));
                     let message =
                         || std::format!("a = {a}, f = {f}, {input:?}: {hit:?}, {other:?}");
-                    assert_eq!(hit.2.is_nan(), other[2].is_nan(), "{}", message());
+                    assert_eq!(hit.2.is_nan(), other.2.is_nan(), "{}", message());
                     if !hit.2.is_nan() {
-                        let tol = 1e-7 * (1.0 + 1e-8 * other[3].abs());
-                        assert!((hit.2 - other[2]).abs() <= tol, "{}", message());
-                        assert!((hit.3 - other[3]).abs() <= 1e3 * tol, "{}", message());
+                        let tol = 1e-7 * (1.0 + 1e-8 * other.3.abs());
+                        assert!((hit.2 - other.2).abs() <= tol, "{}", message());
+                        assert!((hit.3 - other.3).abs() <= 1e3 * tol, "{}", message());
                     }
                 }
             }
         }
-        check(Closest, [89.0, 180.0, 180.0, 89.0, 180.0, 180.0], 21);
-        check(FirstOnSegments, [2.0; 8], 22);
+        check(
+            Closest,
+            &random_columns([89.0, 180.0, 180.0, 89.0, 180.0, 180.0], 21),
+        );
+        check(FirstOnSegments, &random_columns([2.0; 8], 22));
         let any = [89.0, 180.0, 89.0, 180.0, 89.0, 180.0, 89.0, 180.0];
-        check(FirstOnSegments, any, 23);
+        check(FirstOnSegments, &random_columns(any, 23));
+        let mut columns = random_columns([89.0, 180.0, 180.0, 89.0, 180.0, 180.0, 1e8], 24);
+        check(Forward, &columns);
+        // Parallels, also with geodesics along meridians
+        for (i, bearing) in columns[5].iter_mut().enumerate() {
+            *bearing = [90.0, -90.0, 270.0][i % 3];
+        }
+        for azi in columns[2].iter_mut().step_by(8) {
+            *azi = if *azi > 0.0 { 0.0 } else { 180.0 };
+        }
+        check(Forward, &columns);
+        let [a, b, c, d, e, f, _] = columns;
+        check(Closest, &[a, b, c, d, e, f]);
+    }
+
+    /// Compares the sums of both lengths with those of the solvers for all ellipsoids. The result contains
+    /// the crossings.
+    fn check_closest(columns: &[Vec<f64>; 6], ell: &EllipsoidParams) -> Vec<Hit> {
+        let hits = batch_of(Closest, columns, ell);
+        for (i, other) in full_solution(Closest, columns, ell).iter().enumerate() {
+            let input = columns.each_ref().map(|column| column[i]);
+            let cost = |hit: &Hit| hit.2.abs() + hit.3.abs();
+            let change = (cost(&hits[i]) - cost(other)).abs();
+            assert!(
+                change <= 1e-6 + 1e-13 * cost(other),
+                "{input:?}: {:?}, {other:?}",
+                hits[i]
+            );
+        }
+        hits
+    }
+
+    /// Lines with loxodromes between `1e-7.5` and `1e-0.5` degrees away from a parallel.
+    fn flat_columns(seed: u64) -> [Vec<f64>; 6] {
+        let mut columns = random_columns([85.0, 180.0, 180.0, 85.0, 180.0, 1.0], seed);
+        for (i, bearing) in columns[5].iter_mut().enumerate() {
+            let angle = 10_f64.powf(-7.0 * bearing.abs() - 0.5).copysign(*bearing);
+            *bearing = [90.0, -90.0][i % 2] + angle;
+        }
+        columns
+    }
+
+    /// Lines close to the equator, all of which almost have the same direction.
+    fn equatorial_columns(seed: u64) -> [Vec<f64>; 6] {
+        let mut columns = random_columns([0.3, 180.0, 0.3, 0.3, 180.0, 0.4], seed);
+        for i in 0..PAIRS {
+            columns[2][i] += [90.0, -90.0][i % 2];
+            columns[5][i] += [90.0, -90.0][i / 2 % 2];
+        }
+        columns
+    }
+
+    /// Loxodromes close to a parallel, whose crossings are found without counting turns in single
+    /// precision. The first four pairs have another crossing at almost the same distance, a revolution
+    /// farther along the geodesic. In the fifth one two crossings on both sides of a vertex are only 1.3 m
+    /// apart.
+    #[test]
+    fn loxodromes_close_to_a_parallel_find_the_closest_crossing() {
+        let mut columns = flat_columns(25);
+        let ties = [
+            [
+                0.42607269083642013,
+                18.589342538213344,
+                90.43698850599623,
+                0.8601346860593869,
+                34.931653087651654,
+                89.96660922437381,
+            ],
+            [
+                0.8306733884287054,
+                92.15281845664447,
+                -90.44483934068448,
+                1.279710754028216,
+                -152.36636250593094,
+                90.01928090101883,
+            ],
+            [
+                25.143594633373805,
+                135.24661194447708,
+                90.06472977329715,
+                -25.143555403348067,
+                -45.26537986438291,
+                -90.00504056101977,
+            ],
+            [
+                -0.4529091679598854,
+                164.3445945693357,
+                -89.9519199403391,
+                0.45259365217768505,
+                -15.425072013927718,
+                89.98719190685534,
+            ],
+            [
+                -89.7330654363772,
+                -85.23001117359526,
+                60.208471786115915,
+                89.80036235013489,
+                -54.66496179379972,
+                90.00000864614469,
+            ],
+        ];
+        for (i, pair) in ties.iter().enumerate() {
+            for (column, &value) in columns.iter_mut().zip(pair) {
+                column[i] = value;
+            }
+        }
+        check_closest(&columns, &EllipsoidParams::WGS84);
+    }
+
+    /// Moves the start of each loxodrome step by step to a longitude at which another crossing becomes the
+    /// closest one. Next to it the two crossings have almost the same distance.
+    #[test]
+    fn closest_crossings_agree_where_another_one_becomes_the_closest() {
+        let ell = &EllipsoidParams::WGS84;
+        let ranges = [85.0, 180.0, 180.0, 85.0, 180.0, 180.0];
+        let bases = [
+            random_columns(ranges, 26),
+            flat_columns(27),
+            equatorial_columns(28),
+        ];
+        for base in bases {
+            let moved = |shift: &[f64]| {
+                let mut columns = base.clone();
+                for (lon, shift) in columns[4].iter_mut().zip(shift) {
+                    *lon += shift;
+                }
+                check_closest(&columns, ell)
+            };
+            let jump = |a: Hit, b: Hit| (a.2 - b.2).abs() + (a.3 - b.3).abs();
+            let mut ends = [vec![0.0; PAIRS], vec![60.0; PAIRS]];
+            let mut hits = ends.each_ref().map(|end| moved(end));
+            for _ in 0..24 {
+                let middle: Vec<f64> = (0..PAIRS)
+                    .map(|i| 0.5 * (ends[0][i] + ends[1][i]))
+                    .collect();
+                for (i, hit) in moved(&middle).into_iter().enumerate() {
+                    // The larger jump remains between the ends
+                    let end = usize::from(jump(hits[0][i], hit) > jump(hit, hits[1][i]));
+                    ends[end][i] = middle[i];
+                    hits[end][i] = hit;
+                }
+            }
+            let jumps = (0..PAIRS).filter(|&i| jump(hits[0][i], hits[1][i]) > 1e4);
+            assert!(jumps.count() > PAIRS / 20);
+        }
+    }
+
+    /// Lines close to the equator with a crossing next to a place where both have the same direction.
+    /// There the number of turns hardly changes on a long way, and the cosines of the latitudes are equal
+    /// in single precision.
+    #[test]
+    fn crossings_of_almost_parallel_lines_next_to_the_equator() {
+        let mut columns = equatorial_columns(29);
+        let pairs = [
+            [
+                -0.24737440608078035,
+                19.569579293084416,
+                89.80029733572395,
+                0.05081672846183432,
+                66.05204782430866,
+                89.7971854675044,
+            ],
+            [
+                -0.09998325001776817,
+                64.87035405656715,
+                90.11128945891977,
+                0.03150934162192312,
+                12.295231652039519,
+                90.12992089979376,
+            ],
+            [
+                0.12585123340576282,
+                -39.1898158330298,
+                89.95966626135072,
+                -0.032247600567899104,
+                -125.19498687500422,
+                89.87383569053449,
+            ],
+        ];
+        for (i, pair) in pairs.iter().enumerate() {
+            for (column, &value) in columns.iter_mut().zip(pair) {
+                column[i] = value;
+            }
+        }
+        check_closest(&columns, &EllipsoidParams::WGS84);
+    }
+
+    /// Segments with ends at a pole or next to it, from pole to pole, over half a turn, and shorter than a
+    /// meter. In the first three pairs the loxodrome runs almost from pole to pole, so that the hyperbolic
+    /// tangent of half the difference of its isometric latitudes is close to 1.
+    #[test]
+    fn segments_between_unusual_ends_agree_with_the_lockstep_solver() {
+        let ell = &EllipsoidParams::WGS84;
+        let mut columns = random_columns([85.0, 60.0, 85.0, 60.0, 85.0, 60.0, 85.0, 60.0], 30);
+        let small = random_columns([1.0], 31);
+        for i in 0..PAIRS {
+            let distance = 10_f64.powf(-6.0 + 5.0 * small[0][i]);
+            let side = [1.0, -1.0][i % 2];
+            let end = i / 16 % 4 * 2;
+            match i / 2 % 6 {
+                0 => columns[end][i] = side * 90.0,
+                1 => columns[end][i] = side * (90.0 - distance),
+                2 => {
+                    // Both segments may contain the pole
+                    columns[end][i] = side * 90.0;
+                    columns[(end + 4) % 8][i] = side * 90.0;
+                }
+                3 => {
+                    columns[end / 4 * 4][i] = side * (90.0 - distance);
+                    columns[end / 4 * 4 + 2][i] = -side * (89.0 + small[0][i]);
+                }
+                4 => {
+                    let turn = 180.0 + distance * 1e-6 * [0.0, 1.0, -1.0][i % 3];
+                    columns[end + 1][i] = columns[(end + 2) % 4 + end / 4 * 4 + 1][i] + side * turn;
+                }
+                _ => {
+                    // Short segments through almost the same point
+                    let (lat, lon) = (columns[0][i], columns[1][i]);
+                    let size = distance * 1e-4;
+                    for k in (0..8).step_by(2) {
+                        columns[k][i] = lat + size * columns[k][i] / 85.0;
+                        columns[k + 1][i] = lon + size * columns[k + 1][i] / 60.0;
+                    }
+                }
+            }
+        }
+        let from_pole_to_pole = [
+            [
+                64.89171453263276,
+                52.59649392683053,
+                64.78257179794264,
+                53.2064047839109,
+                89.88405192218285,
+                108.57841837957096,
+                -88.5981826950917,
+                -8.202348514963262,
+            ],
+            [
+                -49.6560998960314,
+                95.39899880669174,
+                -50.44839367115749,
+                92.26533848933315,
+                89.768695218055,
+                51.8891412820183,
+                -89.83698093627366,
+                126.35495980134999,
+            ],
+            [
+                26.207905602126736,
+                72.50775091567525,
+                25.77849961141081,
+                72.54791601554302,
+                89.87888273303962,
+                67.29046373393211,
+                -89.86065204054543,
+                78.41763905477399,
+            ],
+        ];
+        for (i, pair) in from_pole_to_pole.iter().enumerate() {
+            for (column, value) in columns.iter_mut().zip(pair) {
+                column[i] = *value;
+            }
+        }
+        let hits = batch_of(FirstOnSegments, &columns, ell);
+        let others = full_solution(FirstOnSegments, &columns, ell);
+        for (i, (hit, other)) in hits.iter().zip(&others).enumerate() {
+            let input = columns.each_ref().map(|column| column[i]);
+            assert_eq!(
+                hit.2.is_nan(),
+                other.2.is_nan(),
+                "{input:?}: {hit:?}, {other:?}"
+            );
+            if !hit.2.is_nan() {
+                let change = (hit.2 - other.2).abs().max((hit.3 - other.3).abs());
+                assert!(change <= 1e-5, "{input:?}: {hit:?}, {other:?}");
+            }
+        }
+        let found = hits.iter().filter(|hit| !hit.2.is_nan()).count();
+        assert!(found > PAIRS / 10, "{found}");
+        assert!(hits[..3].iter().all(|hit| !hit.2.is_nan()));
     }
 
     /// Closest crossings that are easily missed. First, steep loxodromes start next to one pole and meet
@@ -6101,6 +6487,118 @@ mod tests {
                         (hit.2 - reference.2).abs() <= 1e-6,
                         "{input:?}: {hit:?}, {reference:?}"
                     );
+                }
+            }
+        }
+    }
+
+    /// A common start of both curves is the next crossing, however small the angle between them is.
+    #[test]
+    fn a_common_start_is_the_next_crossing() {
+        for (seed, angle) in [180.0, 1.0, 0.1, 1e-3, 1e-6, 1e-9].into_iter().enumerate() {
+            let ranges = [89.0, 180.0, 180.0, 0.0, 0.0, angle, 0.0];
+            let mut columns = random_columns(ranges, 31 + seed as u64);
+            columns[3] = columns[0].clone();
+            columns[4] = columns[1].clone();
+            let azimuths = columns[2].clone();
+            for (bearing, azi) in columns[5].iter_mut().zip(&azimuths) {
+                *bearing += azi;
+            }
+            for ell in [
+                EllipsoidParams::WGS84,
+                EllipsoidParams::new(1.0, 0.0).unwrap(),
+            ] {
+                for (i, hit) in batch_of(Forward, &columns, &ell).iter().enumerate() {
+                    let start = (columns[0][i], wrap_lon180(columns[1][i]), 0.0, 0.0);
+                    assert_eq!(*hit, start, "{:?}", columns.each_ref().map(|x| x[i]));
+                }
+                // From behind the start on, the next crossing is another one
+                columns[6].fill(1e-3 * ell.a);
+                for hit in batch_of(Forward, &columns, &ell) {
+                    assert!(hit.2.is_nan() || hit.2 >= 1e-3 * ell.a, "{hit:?}");
+                }
+                columns[6].fill(0.0);
+            }
+        }
+    }
+
+    /// Every enumeration that includes a common start of both curves contains it exactly once, and its
+    /// other crossings do not depend on the ends of the range.
+    #[test]
+    fn a_common_start_belongs_to_every_enumeration() {
+        let mut most = 0;
+        for (seed, angle) in [180.0, 1.0, 0.1, 1e-3, 1e-6, 1e-9].into_iter().enumerate() {
+            let columns =
+                random_columns([89.0, 180.0, 180.0, 0.0, 0.0, angle, 0.0], 61 + seed as u64);
+            for (i, &angle) in columns[5].iter().take(300).enumerate() {
+                let [lat, lon, azi] = [0, 1, 2].map(|c| columns[c][i]);
+                // Every third loxodrome is a parallel, and the geodesic leaves it at the same angle
+                let (azi_g, azi_r) = match i % 3 {
+                    0 => (90.0 + angle, 90.0),
+                    _ => (azi, azi + angle),
+                };
+                let hits = |from: f64, to: f64, most: usize| {
+                    within_hits_vec(lat, lon, azi_g, lat, lon, azi_r, from, to, None, most)
+                };
+                let start = |hit: &GeodRhumbHit| (hit.lat, hit.lon, hit.s_geod, hit.s_rhumb);
+                let expected = (lat, wrap_lon180(lon), 0.0, 0.0);
+                let [before, after, all] =
+                    [(-5e7, 0.0), (0.0, 5e7), (-5e7, 5e7)].map(|(a, b)| hits(a, b, 4096));
+                assert_eq!(
+                    start(before.last().unwrap()),
+                    expected,
+                    "{lat} {lon} {azi_g} {azi_r}"
+                );
+                assert_eq!(start(&after[0]), expected, "{lat} {lon} {azi_g} {azi_r}");
+                let place = before.len() - 1;
+                assert_eq!(all[..place], before[..place], "{lat} {lon} {azi_g} {azi_r}");
+                assert_eq!(all[place..], after, "{lat} {lon} {azi_g} {azi_r}");
+                assert!(
+                    all.windows(2).all(|x| x[0].s_geod <= x[1].s_geod),
+                    "{lat} {lon} {azi_g} {azi_r}"
+                );
+                // Short lists contain the first crossings
+                for few in 1..=4_usize.min(all.len()) {
+                    assert_eq!(
+                        hits(-5e7, 5e7, few),
+                        all[..few],
+                        "{lat} {lon} {azi_g} {azi_r}"
+                    );
+                }
+                // The start lies outside of these ranges
+                for (from, to) in [(1.0, 5e7), (-5e7, -1.0)] {
+                    let others = hits(from, to, 4096);
+                    assert!(
+                        others.iter().all(|x| x.s_geod.abs() >= 1.0),
+                        "{lat} {lon} {azi_g} {azi_r}"
+                    );
+                }
+                most = most.max(all.len());
+            }
+        }
+        assert!(most > 100);
+    }
+
+    /// An enumeration that cannot return all crossings returns the first ones, also along a meridian.
+    #[test]
+    fn short_enumerations_contain_the_first_crossings() {
+        for azi_g in [0.0, 180.0, 90.0, -90.0, 35.0, -145.0] {
+            for (lat_r, azi_r) in [(10.0, 90.0), (10.0, 0.0), (-40.0, 60.0), (90.0, 30.0)] {
+                for from in [-1e8, 0.0, 3e7] {
+                    let hits = |cap: Option<f64>, most: usize| {
+                        within_hits_vec(5.0, 0.0, azi_g, lat_r, 20.0, azi_r, from, 1.5e8, cap, most)
+                    };
+                    for cap in [None, Some(1.5e7)] {
+                        let all = hits(cap, 4096);
+                        assert!(all.windows(2).all(|x| x[0].s_geod <= x[1].s_geod));
+                        for few in 1..=9_usize.min(all.len()) {
+                            assert_eq!(
+                                hits(cap, few),
+                                all[..few],
+                                "{azi_g} {lat_r} {azi_r} {from} {cap:?} {few}"
+                            );
+                        }
+                    }
                 }
             }
         }

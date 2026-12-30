@@ -1,0 +1,23 @@
+# The proof of the margins in single precision. It compiles the sources of `dromic-core` with numbers
+# that carry a bound of their error. Run it with `python paper/margin_bound.py`.
+[package]
+name = "margin-bound"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[features]
+default = ["std"]
+std = []
+serde = []
+libm = []
+
+[lints.rust]
+unexpected_cfgs = "allow"
+dead_code = "allow"
+
+[profile.release]
+opt-level = 3
+codegen-units = 1

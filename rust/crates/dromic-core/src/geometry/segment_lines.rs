@@ -27,6 +27,10 @@ pub(super) struct SegmentLines<S> {
     pub(super) len_r: S,
     /// Correction (rad) of the azimuth that the first estimate of `G` leads to.
     pub(super) turned: S,
+    /// `cos(alpha_r) sin(alpha_0) - sin(alpha_r) cos(beta) cos(alpha)` at both ends of the geodesic, which
+    /// has the sign of the rate of the distance from the loxodrome, and its value where the geodesic meets
+    /// the equator. The last one repeats the first one if it does not.
+    pub(super) rates: [S; 3],
 }
 
 /// `sin(beta_b - beta_a)` with a small relative error.
@@ -191,6 +195,16 @@ impl<S: SimdMixed> SegmentLines<S> {
         let steep = cos_r.abs().cmp_ge(sin_r.abs());
         let along = way * (one / cos_r.abs().max(least));
         let across = radius * lon.abs() * (one / sin_r.abs().max(least));
+        let east = cos_r * s0;
+        let rate_1 = sin_r.fnmadd(slope_1, east);
+        let rate_2 = sin_r.fnmadd(slope_2, east);
+        let steepest = chi.sqrt().copysign(g2.s);
+        let crossed = (g1.s * g2.s).cmp_le(zero);
+        let rates = [
+            rate_1,
+            rate_2,
+            S::select(crossed, sin_r.fnmadd(steepest, east), rate_1),
+        ];
         Self {
             lines: Lines {
                 geodesic: Geodesic::new(g1, sin_t, cos_t),
@@ -202,6 +216,7 @@ impl<S: SimdMixed> SegmentLines<S> {
             len_g,
             len_r: a * S::select(steep, along, across),
             turned: turn.abs(),
+            rates,
         }
     }
 }

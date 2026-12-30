@@ -1,12 +1,13 @@
 # Machine-checked proofs
 
-This folder contains proofs for the proof assistant AnTT. They belong to two papers.
+This folder contains proofs for the proof assistant AnTT. They belong to three papers.
 
 * The *theory paper* is *Crossings of a Loxodrome and a Geodesic*. All its results from Proposition 1 to Theorem 9 are proved here, for every ellipsoid with f < 1. They count the crossings, bring the crossing equation into a cubic normal form, and bound the error of the formula that gives a crossing from fixed samples. Theorems 10 to 15 are proved here as well, as far as the table below says. They state that a crossing has no closed form, how the crossings are permuted if the offset runs through a loop, how the curves can touch, and how a crossing moves. The results of the supplement on related problems are proved here, too, except for Theorem 34 (b). They give the geodesic between two points, the crossings of two geodesics and of two loxodromes, and the distances from geodesics and loxodromes with a fixed number of explicit steps.
 * The *algorithm manuscript* is *All Crossings of a Geodesic and a Loxodrome on the Ellipsoid, without Iteration*. Three of its theorems are proved here, on monotone pieces, on segments, and on the closest crossing, together with its Proposition 7 and its Theorems 8 and 9. Theorem 9 is the step that the compiled solver takes.
+* The *one-evaluation paper* is *Crossings of a Geodesic and a Loxodrome from One Evaluation in Double Precision*. It describes the solver that chooses a crossing in single precision and evaluates it once in double precision. All its theorems, 3 to 9 and 12 to 17, are proved here, Theorem 13 for geodesics only, with its Lemma 2 on shortest paths as the only assumption. Its Proposition 10, which bounds the rounding errors, rests on a program. `paper/theorem_tests.py` tests the theorems that turn such bounds into decisions once more, by numerical examples. Sections 6.2 and 6.3.11 of `docs/derivation.md` contain the same theorems, under other numbers.
 
 AnTT is part of Anthropic's Rattle repository, which was published on December 17, 2026.
-`src/Results.antt` and `src/Main.antt` state the results in the form of the papers. `src/Results2.antt` and `src/Main2.antt` name the newer results, Theorems 10 to 15 of the theory paper and Theorem 9 of the algorithm manuscript. `src/Results3.antt` names the results on the geodesic between two points, and `src/Results4.antt` those on the crossings of two geodesics or two loxodromes and on distances. The other files contain the definitions and the proofs.
+`src/Results.antt` and `src/Main.antt` state the results in the form of the papers. `src/Results2.antt` and `src/Main2.antt` name the newer results, Theorems 10 to 15 of the theory paper and Theorem 9 of the algorithm manuscript. `src/Results3.antt` names the results on the geodesic between two points, and `src/Results4.antt` those on the crossings of two geodesics or two loxodromes and on distances. `src/Results5.antt` names the results of the one-evaluation paper. The other files contain the definitions and the proofs.
 
 ## What is proved
 
@@ -65,6 +66,25 @@ AnTT is part of Anthropic's Rattle repository, which was published on December 1
 | Theorem 8, Sixteen Samples Suffice | `theorem_9` and `theorem_9_small` above | |
 | Theorem 9, A Step That Certifies Itself | `theorem_9a`, `theorem_9a_only`, `theorem_9a_monotone`, `theorem_9b`, `theorem_9c`, `theorem_9c_small` | the remark that the number 4 in part (b) cannot be replaced by a smaller one, and the terms of the Taylor series that the program leaves out |
 
+**One-evaluation paper** (`src/Results5.antt`, where every name begins with `one_`), with the numbers in `docs/derivation.md`
+
+| Result | Names | Remarks |
+|---|---|---|
+| Section 2, Pieces (Theorem 1) | `pieces_rate`, `pieces_critical` | the rate of K and the places where it vanishes |
+| Theorem 3, Two Candidates (Theorem 14) | `theorem_3`, `two_candidates` | Lemma 2 is a hypothesis: the way along the geodesic to the crossing P is a shortest path. The proof needs nothing else about the surface. `two_candidates` is the statement that follows from the theorem. |
+| Theorem 4, Half a Revolution (Theorems 12 and 22) | `theorem_4a`, `theorem_4b_ahead`, `theorem_4b_behind`, `theorem_4c` | In part (b) the change of J on the way is bounded by S times the change of K. Part (c), which is Theorem 22 of the derivation, includes the lengths L/2 and 3L/2. |
+| Theorem 5, Next Crossing (Theorem 13) | `theorem_5a`, `theorem_5b`, `theorem_5c` | Part (b) is for one of the pieces of part (a), with no crossing before it. |
+| Theorem 6, One Evaluation (Theorem 11) | `theorem_6` | |
+| Theorem 7, Error of a Guess (Theorem 17) | `theorem_7a`, `theorem_7b`, `theorem_7_sheet` | Both parts, for every function H with the rate w E, and in part (b) with a rate at χ₁ that is not 0. `theorem_7_sheet` says that 2πK is such a function of the arc from a vertex. |
+| Theorem 8, Hidden Crossings (Theorem 16) | `theorem_8` | |
+| Theorem 9, Decision (Theorem 18) | `theorem_9` | For any division of the revolution around the start into pieces, and for arbitrary computed values of K and J at their ends with errors of at most ε and ε_J. A crossing that has been confirmed lies with its piece on a stretch on which K is monotone, as Theorem 7 (b) gives it. |
+| Theorem 12, Loxodromes Close to a Parallel (Theorem 15) | `theorem_12_order`, `theorem_12a`, `theorem_12b_sheet`, `theorem_12b_side`, `theorem_12_symmetry`, `theorem_12c_halves`, `theorem_12d`, `theorem_12d_wide` | All parts, for a loxodrome that starts on the northern hemisphere or on the equator. `theorem_12d_wide` is the number for u ≤ 0.57 cos α₀, which Theorem 15 uses. |
+| Theorem 13, Great Circles (Section 6.2) | `theorem_13a`, `theorem_13a_formula`, `theorem_13a_sharp`, `theorem_13b`, `theorem_13c_ends`, `theorem_13c` | All parts, with κ₁ = κ₀ in part (b), for geodesics that do not pass through a pole. The images of those that do are great circles. `theorem_13a_sharp` shows that the bound of the curvature is attained. |
+| Theorem 14, Segments of Both Kinds (Theorem 20) | `theorem_14a`, `theorem_14a_beyond`, `theorem_14b`, `theorem_14c`, `theorem_14_rates`, `theorem_14_third_rate` | All parts. The last two names are the rates on which the proof of part (c) rests. |
+| Theorem 15, Choice Close to a Parallel (Theorem 19) | `theorem_15a`, `theorem_15a_near`, `theorem_15b`, `theorem_15c`, `theorem_15d` | All parts, with Lemma 2 as a hypothesis in (b) to (d). Part (c) says that no crossing is closer than any number z that is at most L, at most the total length for each candidate, and at most the bound (30) for each candidate. This is the statement of the paper. |
+| Theorem 16, Accepted Steps (Theorem 21) | `theorem_16` | |
+| Theorem 17, Choice of the Next Crossing (Theorem 23) | `theorem_17a`, `theorem_17b`, `theorem_17a_straight`, `theorem_17b_straight`, `theorem_17_turning`, `theorem_17_rising` | Both parts, for a K that turns and for one that never does. The last two say when K turns, and that it has three pieces around every position then. |
+
 The names `theorem_9` and `theorem_9_small` belong to Theorem 9 of the theory paper, and the names with a letter after the number to Theorem 9 of the algorithm manuscript.
 
 ## The error bound in words
@@ -100,15 +120,16 @@ Then there is a crossing at a distance of less than 1/600 from u₀, and one ste
 * **Moving feet.** In Propositions 39 and 40 (a) and (c) a point, a curve, and the perpendicular between them depend on one parameter. The files assume that the latitude of the foot, the arcs, and the longitudes are differentiable functions of this parameter, and that those that determine the perpendicular have bounded derivatives. By the implicit function theorem this is true wherever two feet do not merge, and it is not proved here. The isometric latitude enters through its rate (3), as a function of the reduced latitude. The first formula of Proposition 39 and Proposition 40 (b) start from the differential equations of a geodesic, like Theorem 14, and their geodesics are smooth functions of the parameter. That the geodesic and its great circle have equal reduced latitudes and azimuths, and that the lengths on both have the quotient a w, enters the first formula of Proposition 39 as a hypothesis.
 * **The shortest geodesic.** Theorem 35 speaks of the shortest geodesic between two points with a longitude difference between 0 and π. That it runs eastward and that its arc on the auxiliary sphere is at most π is a classical fact and is not proved here. The files treat the geodesic with these two properties.
 * **Shortest segments.** Theorem 2 of the algorithm manuscript uses three properties of them as assumptions. The arc of the geodesic is at most one revolution, its longitude changes by at most 180 degrees, and the loxodrome covers at most 180 degrees of longitude. For the second bound, the arc of the geodesic lies between two neighboring crossings of the equator.
+* **Shortest paths.** Theorems 3, 12 (b) and (c), and 15 (b) to (d) of the one-evaluation paper use its Lemma 2: a geodesic on an oblate ellipsoid is a shortest path up to half a revolution. The lemma rests on published results about cut loci and is a hypothesis here. In Theorem 15 it has the name `ShortestPath` and compares the geodesic only with ways that consist of a part of the geodesic and a part of a loxodrome.
 * **Pieces.** Theorem 6 of the algorithm manuscript is stated for bounded pieces. On an unbounded piece it applies to every bounded part.
 * **Axioms.** Every result uses excluded middle and the axiom of choice (`Prim.Axiom.lem` and `coded.Choice.eps`), like ordinary mathematics, and no other axiom.
 * **Arithmetic.** Both checkers use compiled code for the arithmetic of natural numbers.
 
-All results concern exact arithmetic. The rounding errors of a program are not part of them.
+All results concern exact arithmetic. The rounding errors of a program are not part of them. Theorems 9 and 17 of the one-evaluation paper assume bounds for these errors.
 
 ## How to read the statements
 
-A checker confirms what a file states. Whether a statement is the one that the paper means has to be judged by a reader. For this purpose, read `src/Results.antt` and `src/Main.antt`, `lemma_6` in `src/Limit.antt`, and the statements to which `src/Results2.antt` and `src/Main2.antt` refer, with the definitions that they use:
+A checker confirms what a file states. Whether a statement is the one that the paper means has to be judged by a reader. For this purpose, read `src/Results.antt` and `src/Main.antt`, `lemma_6` in `src/Limit.antt`, and the statements to which `src/Results2.antt` to `src/Results5.antt` and `src/Main2.antt` refer, with the definitions that they use:
 
 | File | Definitions |
 |---|---|
@@ -132,6 +153,15 @@ A checker confirms what a file states. Whether a statement is the one that the p
 | `Twoloxodromes.antt`, `Wgslists.antt` | `ν`, `t₁`, `t₂`: the crossing in the Mercator plane. `gd`: the conformal latitude as a function of the isometric one. `Half`: angles between -π/2 and π/2. The decimal coefficients of the two sums of Proposition 38 (c) |
 | `Arcrate.antt`, `Spherevariation.antt`, `Firstvariation.antt` | `width`: w as a function of sin β. `sine_at`: sin β along a great circle. `Reaches`: the start, the azimuths, the arc, and the end of a geodesic on the auxiliary sphere. `length_of`: its length on the ellipsoid. `lag_of`: the longitude difference on the sphere minus that on the ellipsoid |
 | `Loxodromefoot.antt`, `Footongeodesic.antt`, `Spherefoot.antt` | `Foot`, `Perpendicular`: a point, its foot on the curve, and the perpendicular. `D`: the distance. `nearness`, `H`: the cosine of the distance on the sphere, and the function whose zero is the foot |
+| `Nearcircle.antt` | `height`, `quotient`, `stretch`, `image_speed`: the point of the unit sphere with the geodetic latitude and longitude of a point of the geodesic, and its speed. `ahead`, `aside`, `image_curvature`: the direction of the image, the direction across it, and its curvature. `bulge`: the number Δ of Theorem 13 (b) of the one-evaluation paper |
+| `Halfrevolution.antt`, `Lengths.antt` | `squared`: e² as a function of f. `lox_length`: the length of the loxodrome from its start, with a sign |
+| `Flat.antt` | `vertex_fall`, `vertex_lon`: isometric latitude below a vertex, and longitude from it |
+| `Exceptions.antt` | `Turn`, `Between`: K turns at a place, and K is monotone between two places. `LateTurn`, `OppositePlace`: the two exceptions of Theorem 4 (c) of the one-evaluation paper |
+| `Guesserror.antt` | `vertex_cos_sq`, `tilt`: cos² β and the function E of Theorem 7 there, as functions of the arc χ from a vertex |
+| `Decision.antt` | `Numbers`: the numbers (i) and (ii) of Theorem 9 there for one piece. `Confirmed`: a crossing that Theorem 7 has confirmed. `Allowed`: the change of J that Theorem 8 allows |
+| `Bothkinds.antt` | `direction`: the number N of Theorem 14 there, which has the sign of the rate of F |
+| `Flatways.antt`, `Flatdecision.antt` | `ShortestPath`: Lemma 2 there. `place`: the place at an arc from a vertex. `below`: the number c of Theorem 15. `Decided`: the conditions of its part (c) for one half revolution |
+| `Nextchoice.antt` | `Next`: the next crossing. `Pieces`: the turning points of K around a position. `Rule`: the rule of Theorem 17 (a) there |
 | `Merged.antt`, `Taylor.antt`, `Local.antt`, `Step.antt` | `taylor`, `coefficient`: Taylor coefficients. `near_point`: G as a function of the distance from u₀. `merged_step`: the quotient for seven merged samples |
 
 Real and complex numbers, functions, derivatives, and integrals come from AnTT's translation of Lean's library Mathlib. Its authors compared the translation with the original by programs, and they do not claim a proof that both agree (`antt/mathlib/TRUST.md`).
@@ -158,15 +188,20 @@ WORK and RATTLE stand for full paths. The statement contains the definitions abo
 * **Proposition 38 (c).** The proof contains neither complex numbers nor intervals. It inserts the two sums with ten terms into the differential equations that connect the conformal latitude, the latitude, and the length of the meridian. What remains is a polynomial in cos 2ϑ with rational coefficients, and exact arithmetic with natural numbers shows that it is small (`Polylist.antt` to `Merierror.antt`).
 * **Propositions 39 and 40 (a).** The proofs derive the first variation of the length by differentiation under the integral sign. If great circles on the auxiliary sphere depend on a parameter t, then ∂w/∂t + e² S ∂/∂t (S/(1 + w)) is the derivative of -e² (∂x/∂τ)(∂x/∂t)/(1 + w) along the arc, where x = sin β, and so only the end points contribute (`Arcfamily.antt`, `Arcintegral.antt`).
 * **Theorem 9 of the algorithm manuscript.** The proof follows Appendix B of the manuscript. Carathéodory's inequality is proved in `Taylor.antt` by averages over circles.
+* **Theorem 4(c) of the one-evaluation paper.** The proof bounds the way of a place near the equator by the largest value of cos β on it, so it does not need the number c₊ of the paper (`Exceptions.antt`).
+* **Theorem 9 of the one-evaluation paper.** The formal proof also shows that a closest crossing exists, because J grows with the distance from the start. The check showed that the second exception has to be tested with the computed K at both positions opposite to the start. An earlier draft of the paper did not say so. The program derives both values from one number, so its test covers both.
+* **Theorem 14(c) of the one-evaluation paper.** The hypothesis that ςN changes from negative to positive values is not necessary, because part (b) applies without such a change.
+* **Theorem 15(c) of the one-evaluation paper.** The printed proof follows the formal one, in which the case that the turned start passes the geodesic became shorter.
 
 ## How they were checked
 
-* AnTT's main checker accepted all 6,072 definitions and proofs in these files, starting from an empty cache. There are no gaps. The file `Orders.antt` was the last one, and it was checked after the others in the same folder.
-* AnTT's second checker then checked everything again, including the parts of the mathematical library that the proofs use. These are 809,807 items, and all passed.
+* AnTT's main checker accepted all 7,401 definitions and proofs in these files in one run, starting from an empty cache. There are no gaps.
+* AnTT's second checker then checked everything again, including the parts of the mathematical library that the proofs use. These are 814,244 items, and all passed.
 * As a test, three false versions of Theorem 9 of the theory paper were carried into the definitions and lemmas, so that only the mathematics could stop them. They claim the bounds for four samples, for windows of length 1/2 on every ellipsoid, and for Y = G with slopes up to 2 T₀. Numerical examples contradict all three. Each time AnTT refused an inequality between real numbers that the false claim needs.
 * The statement of this theorem was also tested by a separate numerical computation in 40-digit arithmetic, `numerical_test_9.py`, on 750 random crossings on ellipsoids between f = -10 and f = 0.99. The largest error was 5.2 × 10⁻²⁰ rad.
 * The statement of Theorem 7 of the theory paper was tested by another computation, `numerical_test.py`. It follows τ on 1,200 random paths through the strip, on the sphere, on WGS84, and on random oblate and prolate ellipsoids. Im τ had the right sign at all 840,000 points.
 * Theorem 9 of the algorithm manuscript was tested in 50-digit arithmetic by `paper/merged_error.py` of the repository `dromic`. In 9,000 random tests on six flattenings the largest error of part (c) was 1.1 × 10⁻²¹ rad. The equations behind Theorem 10, the permutations in Theorem 11, all inequalities in the proof of Theorem 35, and Theorem 37 and Propositions 38 to 40 were tested by the script `check_crossings.py` of the theory paper.
+* Theorems 4 (c), 7, 9, and 14 to 17 of the one-evaluation paper were tested by `paper/theorem_tests.py` of the repository `dromic`, on random curves of which many are close to the worst cases. No inequality failed, and no decision was wrong.
 * AnTT was built from commit `3237c1496bb7566637d2bacf51c67d8c984d4e56` with Rust 1.97.0. Its authors recommend a nightly version of Rust that was not available on the machine.
 
 ## What this does not show
@@ -188,7 +223,7 @@ bash check.sh rattle WORK
 
 WORK is a new folder for the checked files. Without it the script uses a temporary one.
 
-On two processor cores the build took 21 minutes, and both checkers together took 78 minutes, while other programs ran on the same machine. The build needs about 9 GB of memory, and the checked files need about 6 GB of disk space.
+On two processor cores the build took 21 minutes, and both checkers together took 26 minutes. The build needs about 9 GB of memory, and the checked files need about 6.5 GB of disk space.
 
 The numerical tests need Python. `python3 numerical_test.py` uses NumPy and takes about half a minute. `python3 numerical_test_9.py` uses mpmath and takes about eight minutes.
 
@@ -197,7 +232,7 @@ The numerical tests need Python. `python3 numerical_test.py` uses NumPy and take
 | Files | Content |
 |---|---|
 | `Results.antt`, `Main.antt`, `Theory.antt` | the results as the papers state them |
-| `Results2.antt`, `Main2.antt`, `Results3.antt`, `Results4.antt` | the names of the newer results |
+| `Results2.antt`, `Main2.antt`, `Results3.antt`, `Results4.antt`, `Results5.antt` | the names of the newer results |
 | `Lib.antt` | the list of all modules |
 | `Curves.antt`, `Lengths.antt`, `Formula.antt` | definitions of the curves, the lengths, and the formula |
 | `Crossing.antt`, `Signs.antt` | the crossing function on the real axis |
@@ -261,3 +296,16 @@ The numerical tests need Python. `python3 numerical_test.py` uses NumPy and take
 | `Loxodromefoot.antt`, `Footrate.antt`, `Spherefoot.antt` | Proposition 40 |
 | `Taylor.antt`, `Nearby.antt`, `Merged.antt` | Theorem 9(a) and (b) of the algorithm manuscript |
 | `Radius.antt`, `Certificate.antt`, `Local.antt`, `Step.antt`, `Smallstep.antt` | Theorem 9(c) of the algorithm manuscript |
+| `Halfrevolution.antt` | Theorems 4 (a) and (b) and 5 of the one-evaluation paper |
+| `Falls.antt`, `Exceptions.antt` | Theorem 4 (c) of the one-evaluation paper |
+| `Twocandidates.antt` | Theorem 3 of the one-evaluation paper |
+| `Flat.antt` | Theorem 12 of the one-evaluation paper |
+| `Oneevaluation.antt`, `Hidden.antt` | Theorems 6 and 8 of the one-evaluation paper |
+| `Nearcircle.antt` | Theorem 13 of the one-evaluation paper |
+| `Handy.antt`, `Turnrates.antt`, `Majorant.antt` | small facts, the derivatives of the rate of K, and Taylor's formula with a bounded remainder, for Theorems 7, 14, and 16 of the one-evaluation paper |
+| `Guesserror.antt` | Theorem 7 of the one-evaluation paper |
+| `Decision.antt` | Theorem 9 of the one-evaluation paper |
+| `Bothkinds.antt` | Theorem 14 of the one-evaluation paper |
+| `Flatchoice.antt`, `Flatways.antt`, `Flatdecision.antt` | Theorem 15 of the one-evaluation paper |
+| `Accepted.antt` | Theorem 16 of the one-evaluation paper |
+| `Nextchoice.antt` | Theorems 5 (b) and 17 of the one-evaluation paper |
