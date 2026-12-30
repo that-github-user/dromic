@@ -1374,7 +1374,7 @@
 <li><strong>Earth-scale near-polar sweep (<code>168 / 168</code> pass, <code>0</code> anomalies):</strong> geodesics from <span class="arithmatex">\(30^\circ\mathrm{N}\)</span> (<span class="arithmatex">\(s_g \approx 6{,}597\text{--}6{,}687\ \mathrm{km}\)</span>) and all four rhumb families (<span class="arithmatex">\(s_r\)</span> up to <span class="arithmatex">\(14{,}713\ \mathrm{km}\)</span>) that intersect down to <code>110–135 µm</code> from the North Pole stay within <strong><code>4.80 nanometers</code></strong> orthogonal curve gap and <strong><code>0.83 nanometers</code></strong> surface position error, and exact-meridian segments within <code>1.79 nanometers</code>, across WGS84, Oblate <span class="arithmatex">\(+0.01\)</span>, and Prolate <span class="arithmatex">\(-0.01\)</span>.</li>
 <li><strong>Constant cost on tightly wound spirals:</strong> the closest crossing takes <strong><code>0.3–0.5 µs</code></strong> (Rust, one core) for one wrap and for <code>8.46 million</code> wraps (<span class="arithmatex">\(k^* = -8{,}463{,}548\)</span>, <span class="arithmatex">\(3.133 \times 10^{11}\ \mathrm{km}\)</span>) alike. All <code>14 / 14</code> spirals across 4 geometries are globally optimal with <span class="arithmatex">\(\le 1.04\ \mathrm{nanometers}\)</span> perpendicular error, and complete enumerations of up to <code>2,412,717</code> crossings confirm the result.</li>
 <li><strong>Verified batch throughput on one core:</strong> <strong><code>35.00 million</code></strong> global segments per second (<code>0.545%</code> hits), <strong><code>4.83 million</code></strong> overlapping segments per second (<code>50.25%</code> hits), and <strong><code>3.01 million</code></strong> unbounded lines per second (<code>100%</code> hits), with <code>0-ULP</code> identical results in single-threaded and multi-threaded runs.</li>
-<li><strong>One evaluation per crossing (after the manuscript):</strong> on ellipsoids like the Earth the compiled solver finds the crossing in single precision and evaluates both curves once in double precision. In batches it is <code>4.6</code> to <code>6</code> times as fast as the proved manuscript solver described here, with slightly smaller errors (<a href="#one-evaluation-per-crossing">Section 2</a>).</li>
+<li><strong>One evaluation per crossing (after the manuscript):</strong> on ellipsoids like the Earth the compiled solver finds the closest or the next crossing in single precision and evaluates both curves once in double precision. In batches it is <code>2</code> to <code>10</code> times as fast as the proved manuscript solver described here, <code>4.5</code> times for random lines, with slightly smaller errors (<a href="#one-evaluation-per-crossing">Section 2</a>).</li>
 </ul>
 </div>
 <hr />
@@ -1516,7 +1516,7 @@
 </tr>
 <tr>
 <td style="text-align: left;"><span class="arithmatex">\(\tau_{\mathrm{snap}}, \tau_{\mathrm{seg}}, \tau_{\mathrm{next}}, \tau_{\mathrm{dedup}}\)</span></td>
-<td style="text-align: left;">Backward-error tangency snap (<span class="arithmatex">\(20\ \mathrm{nanometers}\)</span>), segment/window (<span class="arithmatex">\(10^{-6}\ \mathrm{m}\)</span>), forward <code>next</code> (<span class="arithmatex">\(10^{-9}\ \mathrm{m}\)</span>), and deduplication (<span class="arithmatex">\(10^{-5}\ \mathrm{m}\)</span>) tolerances</td>
+<td style="text-align: left;">Backward-error tangency snap (<span class="arithmatex">\(20\ \mathrm{nanometers}\)</span>), segment/window (<span class="arithmatex">\(10^{-6}\ \mathrm{m}\)</span>), forward <code>next</code> (<span class="arithmatex">\(3 \cdot 10^{-8}\ \mathrm{m}\)</span>), and deduplication (<span class="arithmatex">\(10^{-5}\ \mathrm{m}\)</span>) tolerances</td>
 </tr>
 </tbody>
 </table>
@@ -1640,13 +1640,16 @@ v_* \approx \left.\sum_{j=1}^{16} \frac{w_j\,v_j}{Y_j - Y_*} \right/ \sum_{j=1}^
 <h3 id="eight-pairs-at-once">Eight Pairs at Once<a class="headerlink" href="#eight-pairs-at-once" title="Permanent link">&para;</a></h3>
 <p>The first-integer rule and Theorem 9 need the same operations for every pair of curves, so the compiled solver assigns one pair to each lane of a vector register (eight with AVX-512, four with AVX2). It computes the constants of all geodesics, then the first integers on all pieces with lower bounds of <span class="arithmatex">\(J\)</span>, and then the crossings for the candidate with the smallest bound and for all others whose bound is below the best <span class="arithmatex">\(J\)</span> found so far. An iterative solver with a stopping test would have to wait for the slowest pair in each register. Meridians, parallels, contacts, segments with a shared end point, and the few crossings that fail a check of Theorem 9 go to the scalar version of the solver, which uses Eq. (10). A single query runs through the same operations in one lane, so batches and single queries agree to the last bit.</p>
 <h3 id="one-evaluation-per-crossing">One Evaluation per Crossing<a class="headerlink" href="#one-evaluation-per-crossing" title="Permanent link">&para;</a></h3>
-<p><em>This section describes a single-precision front end added on top of the proved solver of the manuscript. All numbers in Section 3 belong to the proved solver of the manuscript, which now treats the pairs that fail the checks below.</em></p>
+<p><em>This section describes a single-precision front end added on top of the proved solver of the manuscript. All numbers in Section 3 belong to the proved solver of the manuscript, which now treats the pairs that fail the checks below. A follow-up manuscript, "Crossings of a Geodesic and a Loxodrome from One Evaluation in Double Precision" (<a href="https://doi.org/10.5281/zenodo.25778655"><strong>DOI <code>10.5281/zenodo.25778655</code></strong></a> · <a href="https://that-github-user.github.io/dromic/paper/one_evaluation.pdf"><strong>Download PDF</strong></a> · <a href="https://github.com/that-github-user/dromic/blob/main/paper/one_evaluation.tex"><code>paper/one_evaluation.tex</code></a>), contains the theorems, their proofs, and the experiments.</em></p>
 <p>On ellipsoids like the Earth, WGS84 included, the search needs only a few correct digits, and one evaluation of both curves supplies all others:</p>
 <ul>
-<li><strong>Search in single precision.</strong> The pieces of Theorem 6, their first integers, and the place of the crossing are computed in <code>binary32</code>, where a vector register holds twice as many pairs. One revolution of the geodesic has at most eight pieces, and half a revolution to each side of the start is sufficient. Theorem 12 of the <a href="../derivation/">derivation</a> (Section 6.3.11) names the only two exceptions, and the solver recognizes both.</li>
+<li><strong>Two candidates.</strong> Among all crossings that the geodesic reaches within half a revolution, only two can be the closest: the first one that the loxodrome reaches in each of its two directions. Their latitudes are next to the latitude of its start, one above and one below. This follows from the triangle inequality, because the geodesic is a shortest path up to half a revolution (Theorem 14 of the <a href="../derivation/">derivation</a>, Section 6.3.11).</li>
+<li><strong>Search in single precision.</strong> The pieces of Theorem 6, their first integers, and the place of the crossing are computed in <code>binary32</code>, where a vector register holds twice as many pairs. One revolution of the geodesic has at most eight pieces, and half a revolution to each side of the start is sufficient. Theorem 22 names the only two exceptions, and the solver recognizes both. The next crossing lies on one of three pieces (Theorem 13).</li>
 <li><strong>One evaluation in double precision.</strong> Let <span class="arithmatex">\(E\)</span> be the distance of the geodesic from the loxodrome on the Mercator map, and let <span class="arithmatex">\(c_j\)</span> be the Taylor coefficients of <span class="arithmatex">\(1/E\)</span> at the place <span class="arithmatex">\(\sigma_0\)</span> from single precision. The crossing is <span class="arithmatex">\(\sigma_0 + c_2/c_3\)</span> with an error of at most <span class="arithmatex">\(\delta^4/\rho^3\)</span> (Theorem 11), where <span class="arithmatex">\(\delta \approx 10^{-6}\)</span> rad is the size of the step and <span class="arithmatex">\(\rho \approx 0.1\)</span>. This error is about <span class="arithmatex">\(10^{-5}\)</span> nanometers. The latitude, the longitude, and both lengths come from the same evaluation.</li>
-<li><strong>Checks.</strong> A result counts only if the place from single precision certainly belongs to the chosen crossing, if the step is small, if no other crossing comes within the rounding errors of single precision, and if neither exception of Theorem 12 is near. About 0.5 % of random pairs fail a check, and the solver described above takes over. The margins for the rounding errors of single precision are measured, not proved.</li>
-<li><strong>Segments of the same kind.</strong> In batches of pairs of geodesic segments, or of two rhumb segments, single precision excludes most pairs that do not cross. For geodesics it uses that the image of a geodesic on the unit sphere stays close to a great circle (65 m for 1,000 km, with proof in Section 6.2 of the derivation). The results do not change.</li>
+<li><strong>Checks.</strong> A result counts only if the place from single precision certainly belongs to the chosen crossing (Theorem 17), if the step is small enough for a proved error below 0.02 nanometers (Theorem 21), if no other crossing comes within the rounding errors of single precision, and if neither exception of Theorem 22 is near. Theorem 16 says how much closer a crossing can be that these errors hide, and Theorem 18 shows that no closer crossing is missed (Theorem 23 for the next one). About 0.7 % of random pairs fail a check, and the solver described above takes over.</li>
+<li><strong>Proved rounding errors.</strong> A program that computes with intervals covers all lines and proves the bounds of the rounding errors in single precision that these checks use (<a href="https://github.com/that-github-user/dromic/blob/main/paper/margin_bound.py"><code>paper/margin_bound.py</code></a>). The same holds for the test that excludes pairs of segments.</li>
+<li><strong>Loxodromes close to a parallel.</strong> They wind around the Earth up to billions of times, and single precision cannot count the turns. Within <code>0.115</code> degrees of a parallel the solver therefore measures everything from the vertex of the geodesic, where the equation of the crossing has small terms and a closed inverse on the sphere (Theorem 15). Four candidates are left, or a single one if the loxodrome starts north of the geodesic, and Theorem 19 shows when one of them is the closest crossing. The time does not depend on the number of turns. Parallels themselves are treated in the same way, also for the next crossing.</li>
+<li><strong>Segments.</strong> In batches of pairs of segments single precision excludes most pairs that do not cross. It uses that the image of a geodesic on the unit sphere stays close to a great circle (66 m for 1,000 km, with proof in Section 6.2 of the derivation), and a similar bound for a loxodrome. For the other pairs of a geodesic and a loxodrome, one evaluation decides (Theorem 20). For segments of the same kind the results do not change.</li>
 </ul>
 <p>The results have the same bits for all instruction sets, for single calls and batches, and for any number of threads.</p>
 <table>
@@ -1664,98 +1667,143 @@ v_* \approx \left.\sum_{j=1}^{16} \frac{w_j\,v_j}{Y_j - Y_*} \right/ \sum_{j=1}^
 <tbody>
 <tr>
 <td style="text-align: left;"><strong>Closest crossing</strong>, random lines</td>
-<td style="text-align: right;"><code>10,707</code></td>
-<td style="text-align: right;"><code>345</code></td>
+<td style="text-align: right;"><code>10,513</code></td>
+<td style="text-align: right;"><code>325</code></td>
 <td style="text-align: right;"><strong><code>73</code></strong></td>
-<td style="text-align: right;"><code>10,459</code></td>
-<td style="text-align: right;"><code>472</code></td>
-<td style="text-align: right;"><strong><code>101</code></strong></td>
+<td style="text-align: right;"><code>11,025</code></td>
+<td style="text-align: right;"><code>513</code></td>
+<td style="text-align: right;"><strong><code>116</code></strong></td>
 </tr>
 <tr>
 <td style="text-align: left;">… geodesic near a pole</td>
-<td style="text-align: right;"><code>44,727</code></td>
-<td style="text-align: right;"><code>542</code></td>
-<td style="text-align: right;"><strong><code>292</code></strong></td>
-<td style="text-align: right;"><code>44,587</code></td>
-<td style="text-align: right;"><code>768</code></td>
-<td style="text-align: right;"><strong><code>403</code></strong></td>
+<td style="text-align: right;"><code>45,802</code></td>
+<td style="text-align: right;"><code>475</code></td>
+<td style="text-align: right;"><strong><code>238</code></strong></td>
+<td style="text-align: right;"><code>44,842</code></td>
+<td style="text-align: right;"><code>769</code></td>
+<td style="text-align: right;"><strong><code>354</code></strong></td>
 </tr>
 <tr>
 <td style="text-align: left;">… tightly wound loxodrome</td>
-<td style="text-align: right;"><code>102,617</code></td>
-<td style="text-align: right;"><code>748</code></td>
-<td style="text-align: right;"><strong><code>569</code></strong></td>
-<td style="text-align: right;"><code>102,972</code></td>
-<td style="text-align: right;"><code>1,011</code></td>
-<td style="text-align: right;"><strong><code>757</code></strong></td>
+<td style="text-align: right;"><code>107,158</code></td>
+<td style="text-align: right;"><code>744</code></td>
+<td style="text-align: right;"><strong><code>237</code></strong></td>
+<td style="text-align: right;"><code>103,322</code></td>
+<td style="text-align: right;"><code>934</code></td>
+<td style="text-align: right;"><strong><code>328</code></strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">… loxodrome within 0.003 degrees of a parallel</td>
+<td style="text-align: right;"><code>124,606</code></td>
+<td style="text-align: right;"><code>755</code></td>
+<td style="text-align: right;"><strong><code>94</code></strong></td>
+<td style="text-align: right;"><code>139,111</code></td>
+<td style="text-align: right;"><code>936</code></td>
+<td style="text-align: right;"><strong><code>157</code></strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">… parallel</td>
+<td style="text-align: right;"><code>4,906</code></td>
+<td style="text-align: right;"><code>783</code></td>
+<td style="text-align: right;"><strong><code>101</code></strong></td>
+<td style="text-align: right;"><code>5,232</code></td>
+<td style="text-align: right;"><code>901</code></td>
+<td style="text-align: right;"><strong><code>145</code></strong></td>
 </tr>
 <tr>
 <td style="text-align: left;">… random lines, one single pair</td>
-<td style="text-align: right;"><code>10,885</code></td>
-<td style="text-align: right;"><code>1,536</code></td>
-<td style="text-align: right;"><strong><code>596</code></strong></td>
-<td style="text-align: right;"><code>9,865</code></td>
-<td style="text-align: right;"><code>1,576</code></td>
-<td style="text-align: right;"><strong><code>577</code></strong></td>
+<td style="text-align: right;"><code>10,572</code></td>
+<td style="text-align: right;"><code>1,681</code></td>
+<td style="text-align: right;"><strong><code>755</code></strong></td>
+<td style="text-align: right;"><code>10,969</code></td>
+<td style="text-align: right;"><code>1,602</code></td>
+<td style="text-align: right;"><strong><code>760</code></strong></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Next crossing</strong>, random lines</td>
+<td style="text-align: right;"><code>4,963</code></td>
+<td style="text-align: right;"><code>223</code></td>
+<td style="text-align: right;"><strong><code>53</code></strong></td>
+<td style="text-align: right;"><code>4,796</code></td>
+<td style="text-align: right;"><code>288</code></td>
+<td style="text-align: right;"><strong><code>80</code></strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">… parallel</td>
+<td style="text-align: right;"><code>2,997</code></td>
+<td style="text-align: right;"><code>541</code></td>
+<td style="text-align: right;"><strong><code>54</code></strong></td>
+<td style="text-align: right;"><code>2,997</code></td>
+<td style="text-align: right;"><code>630</code></td>
+<td style="text-align: right;"><strong><code>71</code></strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">… random lines, one single pair</td>
+<td style="text-align: right;"><code>5,022</code></td>
+<td style="text-align: right;"><code>1,081</code></td>
+<td style="text-align: right;"><strong><code>668</code></strong></td>
+<td style="text-align: right;"><code>5,286</code></td>
+<td style="text-align: right;"><code>1,035</code></td>
+<td style="text-align: right;"><strong><code>669</code></strong></td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Local segments</strong></td>
-<td style="text-align: right;"><code>2,180</code></td>
-<td style="text-align: right;"><code>184</code></td>
-<td style="text-align: right;"><strong><code>31</code></strong></td>
-<td style="text-align: right;"><code>2,147</code></td>
-<td style="text-align: right;"><code>236</code></td>
-<td style="text-align: right;"><strong><code>42</code></strong></td>
+<td style="text-align: right;"><code>2,320</code></td>
+<td style="text-align: right;"><code>194</code></td>
+<td style="text-align: right;"><strong><code>30</code></strong></td>
+<td style="text-align: right;"><code>2,286</code></td>
+<td style="text-align: right;"><code>231</code></td>
+<td style="text-align: right;"><strong><code>39</code></strong></td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Distant segments</strong></td>
-<td style="text-align: right;"><code>1,702</code></td>
-<td style="text-align: right;"><code>41</code></td>
-<td style="text-align: right;"><strong><code>7.1</code></strong></td>
-<td style="text-align: right;"><code>1,639</code></td>
-<td style="text-align: right;"><code>46</code></td>
-<td style="text-align: right;"><strong><code>9.8</code></strong></td>
+<td style="text-align: right;"><code>1,714</code></td>
+<td style="text-align: right;"><code>43</code></td>
+<td style="text-align: right;"><strong><code>8.1</code></strong></td>
+<td style="text-align: right;"><code>1,801</code></td>
+<td style="text-align: right;"><code>42</code></td>
+<td style="text-align: right;"><strong><code>10</code></strong></td>
 </tr>
 <tr>
 <td style="text-align: left;">Local segments, two geodesics</td>
-<td style="text-align: right;"><code>4,091</code></td>
-<td style="text-align: right;"><code>76</code></td>
-<td style="text-align: right;"><strong><code>29</code></strong></td>
-<td style="text-align: right;"><code>4,172</code></td>
-<td style="text-align: right;"><code>126</code></td>
-<td style="text-align: right;"><strong><code>43</code></strong></td>
+<td style="text-align: right;"><code>4,114</code></td>
+<td style="text-align: right;"><code>78</code></td>
+<td style="text-align: right;"><strong><code>32</code></strong></td>
+<td style="text-align: right;"><code>4,232</code></td>
+<td style="text-align: right;"><code>118</code></td>
+<td style="text-align: right;"><strong><code>44</code></strong></td>
 </tr>
 <tr>
 <td style="text-align: left;">Distant segments, two geodesics</td>
-<td style="text-align: right;"><code>4,125</code></td>
-<td style="text-align: right;"><code>74</code></td>
-<td style="text-align: right;"><strong><code>5.6</code></strong></td>
-<td style="text-align: right;"><code>4,227</code></td>
-<td style="text-align: right;"><code>124</code></td>
-<td style="text-align: right;"><strong><code>8.2</code></strong></td>
+<td style="text-align: right;"><code>4,444</code></td>
+<td style="text-align: right;"><code>82</code></td>
+<td style="text-align: right;"><strong><code>6.0</code></strong></td>
+<td style="text-align: right;"><code>4,151</code></td>
+<td style="text-align: right;"><code>122</code></td>
+<td style="text-align: right;"><strong><code>8.5</code></strong></td>
 </tr>
 <tr>
 <td style="text-align: left;">Local segments, two rhumb lines</td>
-<td style="text-align: right;"><code>2,800</code></td>
-<td style="text-align: right;"><code>41</code></td>
-<td style="text-align: right;"><strong><code>20</code></strong></td>
-<td style="text-align: right;"><code>2,795</code></td>
-<td style="text-align: right;"><code>58</code></td>
-<td style="text-align: right;"><strong><code>28</code></strong></td>
+<td style="text-align: right;"><code>1,344</code></td>
+<td style="text-align: right;"><code>22</code></td>
+<td style="text-align: right;"><strong><code>11</code></strong></td>
+<td style="text-align: right;"><code>1,394</code></td>
+<td style="text-align: right;"><code>30</code></td>
+<td style="text-align: right;"><strong><code>15</code></strong></td>
 </tr>
 <tr>
 <td style="text-align: left;">Distant segments, two rhumb lines</td>
-<td style="text-align: right;"><code>2,559</code></td>
-<td style="text-align: right;"><code>21</code></td>
-<td style="text-align: right;"><strong><code>4.4</code></strong></td>
-<td style="text-align: right;"><code>2,617</code></td>
-<td style="text-align: right;"><code>21</code></td>
-<td style="text-align: right;"><strong><code>6.3</code></strong></td>
+<td style="text-align: right;"><code>1,372</code></td>
+<td style="text-align: right;"><code>11</code></td>
+<td style="text-align: right;"><strong><code>3.1</code></strong></td>
+<td style="text-align: right;"><code>1,403</code></td>
+<td style="text-align: right;"><code>12</code></td>
+<td style="text-align: right;"><strong><code>3.8</code></strong></td>
 </tr>
 </tbody>
 </table>
-<p><em>(Nanoseconds per pair for batches of <code>65,536</code> pairs on one core of an Intel Xeon at 2.10 GHz, best of several runs. "Before" is the proved solver of the manuscript with all its improvements. The geodesics near a pole start within 1 degree of a meridian, and the tightly wound loxodromes keep within 1 degree of a parallel, half of them within 0.003 degrees. Local segments have a length of up to about 1,000 km, and 23 % of these pairs cross. Distant segments lie anywhere on the Earth and span up to 35 degrees.)</em></p>
-<p>Errors on WGS84 in nanometers, against a solution in quadruple precision from the same inputs (median / 99 %):</p>
+<p><em>(Nanoseconds per pair for batches of <code>65,536</code> pairs on one core of an Intel Xeon at 2.10 GHz, best of several runs (<a href="https://github.com/that-github-user/dromic/blob/main/paper/one_evaluation.py"><code>paper/one_evaluation.py</code></a>). "Before" is the proved solver of the manuscript with all its improvements. The geodesics near a pole start within 1 degree of a meridian, and the tightly wound loxodromes keep within 1 degree of a parallel, half of them within 0.003 degrees. The next crossings are counted from places between -10,000 and 30,000 km along the geodesic. Local segments have a length of up to about 1,400 km, and 23 % of these pairs cross. The rows for one single pair contain the call from Python. Distant segments lie anywhere on the Earth and span up to 35 degrees.)</em></p>
+<p>Errors on WGS84 in nanometers, against a solution in quadruple precision from the same inputs (median / 99 %). The follow-up manuscript uses other random pairs, so its values differ slightly:</p>
 <table>
 <thead>
 <tr>
@@ -1780,12 +1828,12 @@ v_* \approx \left.\sum_{j=1}^{16} \frac{w_j\,v_j}{Y_j - Y_*} \right/ \sum_{j=1}^
 </tr>
 <tr>
 <td style="text-align: left;">… geodesic near a pole</td>
-<td style="text-align: right;"><code>0.44</code> / <code>1.5</code></td>
-<td style="text-align: right;"><code>0.40</code> / <code>1.4</code></td>
-<td style="text-align: right;"><code>0.57</code> / <code>2.9</code></td>
-<td style="text-align: right;"><code>0.43</code> / <code>2.4</code></td>
-<td style="text-align: right;"><code>0.37</code> / <code>3.1</code></td>
-<td style="text-align: right;"><code>0.29</code> / <code>2.4</code></td>
+<td style="text-align: right;"><code>45,802</code></td>
+<td style="text-align: right;"><code>475</code></td>
+<td style="text-align: right;"><strong><code>238</code></strong></td>
+<td style="text-align: right;"><code>44,842</code></td>
+<td style="text-align: right;"><code>769</code></td>
+<td style="text-align: right;"><strong><code>354</code></strong></td>
 </tr>
 <tr>
 <td style="text-align: left;">… loxodrome starts within a degree of a pole</td>
@@ -1795,6 +1843,33 @@ v_* \approx \left.\sum_{j=1}^{16} \frac{w_j\,v_j}{Y_j - Y_*} \right/ \sum_{j=1}^
 <td style="text-align: right;"><code>0.84</code> / <code>10</code></td>
 <td style="text-align: right;"><code>1.4</code> / <code>70</code></td>
 <td style="text-align: right;"><code>0.85</code> / <code>42</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">… loxodrome is a parallel</td>
+<td style="text-align: right;"></td>
+<td style="text-align: right;"></td>
+<td style="text-align: right;"><code>1.0</code> / <code>5.7</code></td>
+<td style="text-align: right;"><code>0.39</code> / <code>2.2</code></td>
+<td style="text-align: right;"><code>0.99</code> / <code>7.3</code></td>
+<td style="text-align: right;"><code>0.36</code> / <code>2.4</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Next crossing, random lines</td>
+<td style="text-align: right;"><code>0.63</code> / <code>3.8</code></td>
+<td style="text-align: right;"><code>0.51</code> / <code>2.7</code></td>
+<td style="text-align: right;"><code>1.3</code> / <code>7.4</code></td>
+<td style="text-align: right;"><code>0.89</code> / <code>4.2</code></td>
+<td style="text-align: right;"><code>0.72</code> / <code>32</code></td>
+<td style="text-align: right;"><code>0.47</code> / <code>20</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">… loxodrome is a parallel</td>
+<td style="text-align: right;"></td>
+<td style="text-align: right;"></td>
+<td style="text-align: right;"><code>2.0</code> / <code>11</code></td>
+<td style="text-align: right;"><code>0.80</code> / <code>4.1</code></td>
+<td style="text-align: right;"><code>1.1</code> / <code>7.1</code></td>
+<td style="text-align: right;"><code>0.51</code> / <code>3.3</code></td>
 </tr>
 <tr>
 <td style="text-align: left;">Local segments</td>
@@ -1816,7 +1891,7 @@ v_* \approx \left.\sum_{j=1}^{16} \frac{w_j\,v_j}{Y_j - Y_*} \right/ \sum_{j=1}^
 </tr>
 </tbody>
 </table>
-<p>Lines close to a parallel or to a pole gain less. If the loxodrome lies within about 0.003 degrees of a parallel, or if the geodesic passes a pole within a few meters, single precision cannot tell the sheets apart, and the solver above computes the crossing.</p>
+<p>Some lines gain less or nothing, because the solver above computes their crossings: geodesics that follow a meridian or the equator or pass a pole within a few meters, loxodromes that nearly touch the geodesic, and next crossings of loxodromes within about 0.005 degrees of a parallel. The solver above also computes 12 % of the closest crossings for bearings between 0.115 and 1 degree from a parallel.</p>
 <h3 id="derivatives-of-a-crossing">Derivatives of a Crossing<a class="headerlink" href="#derivatives-of-a-crossing" title="Permanent link">&para;</a></h3>
 <p>A crossing has no closed form, but its derivatives have one in terms of the crossing. Let <span class="arithmatex">\(\theta = \alpha_r - \alpha_g\)</span> be the angle at the crossing, and let <span class="arithmatex">\(\mathbf{t}_g\)</span> and <span class="arithmatex">\(\mathbf{t}_r\)</span> be the unit vectors along both curves there. If small changes of the given numbers move the curves across themselves by <span class="arithmatex">\(w_g\)</span> and <span class="arithmatex">\(w_r\)</span> to the right, the crossing moves by <span class="arithmatex">\((w_g\,\mathbf{t}_r - w_r\,\mathbf{t}_g)/\sin\theta\)</span>. The reduced length and the scale of the geodesic give <span class="arithmatex">\(w_g\)</span>, and lengths in the Mercator plane give <span class="arithmatex">\(w_r\)</span> (<a href="../derivation/">derivation</a>, Section 6.3.10, with proof). PyTorch tensors obtain their gradients in this way.</p>
 <h3 id="key-numerical-safeguards-in-algorithm-1">Key Numerical Safeguards in Algorithm 1<a class="headerlink" href="#key-numerical-safeguards-in-algorithm-1" title="Permanent link">&para;</a></h3>
@@ -2454,7 +2529,7 @@ v_* \approx \left.\sum_{j=1}^{16} \frac{w_j\,v_j}{Y_j - Y_*} \right/ \sum_{j=1}^
 <td style="text-align: left;"><code>geodesic_rhumb_intersect_next</code><br><code>geodesic_rhumb_intersect_next_scalar</code></td>
 <td style="text-align: left;"><code>geodesic_rhumb_intersect_next_scalar</code></td>
 <td style="text-align: left;"><code>geodesic_rhumb_intersect_next[_ellipsoid]_{scalar,batch}</code></td>
-<td style="text-align: left;"><span class="arithmatex">\(\tau_{\mathrm{next}} = 10^{-9}\ \mathrm{m}\)</span>; same time for all bearings</td>
+<td style="text-align: left;"><span class="arithmatex">\(\tau_{\mathrm{next}} = 3 \cdot 10^{-8}\ \mathrm{m}\)</span>; same time for all bearings</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Bounded enumeration</strong></td>
@@ -2475,19 +2550,22 @@ v_* \approx \left.\sum_{j=1}^{16} \frac{w_j\,v_j}{Y_j - Y_*} \right/ \sum_{j=1}^
 <a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>bash<span class="w"> </span>paper/formal/check.sh<span class="w"> </span>RATTLE<span class="w">   </span><span class="c1"># machine check of the proofs, see paper/formal/README.md</span>
 <a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>python<span class="w"> </span>paper/inverse_bound.py<span class="w">       </span><span class="c1"># proof of the bound for the geodesic between two points</span>
 <a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>python<span class="w"> </span>paper/rounding_bound.py<span class="w">      </span><span class="c1"># proof of the bound with all rounding errors, needs a Rust compiler</span>
-<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>python<span class="w"> </span>paper/sample_error.py<span class="w">        </span><span class="c1"># error of the quotient in 40-digit arithmetic</span>
-<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a>python<span class="w"> </span>paper/merged_error.py<span class="w">        </span><span class="c1"># error of the single step in 50-digit arithmetic</span>
-<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a>python<span class="w"> </span>paper/newton_steps.py<span class="w">        </span><span class="c1"># the single step against Newton's method, needs a Rust compiler</span>
-<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a>python<span class="w"> </span>paper/cost_bound.py<span class="w">          </span><span class="c1"># number of pieces (Theorem 6)</span>
-<a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a>python<span class="w"> </span>paper/wgs84_accuracy.py<span class="w">      </span><span class="c1"># true errors on WGS84 (Experiment 6)</span>
-<a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a>python<span class="w"> </span>paper/contact_gap.py<span class="w">         </span><span class="c1"># distance from both curves next to random contacts (Experiment 2)</span>
-<a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a>python<span class="w"> </span>paper/inverse_accuracy.py<span class="w">    </span><span class="c1"># true errors of the geodesic between two points (Experiment 6)</span>
-<a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a>python<span class="w"> </span>paper/crossing_slopes_accuracy.py<span class="w">  </span><span class="c1"># true errors of the derivatives (Experiment 6)</span>
-<a id="__codelineno-2-16" name="__codelineno-2-16" href="#__codelineno-2-16"></a>python<span class="w"> </span>paper/gradient_times.py<span class="w">      </span><span class="c1"># times of the derivatives, needs PyTorch</span>
-<a id="__codelineno-2-17" name="__codelineno-2-17" href="#__codelineno-2-17"></a>python<span class="w"> </span>paper/geographiclib_comparison.py<span class="w">  </span><span class="c1"># needs GeographicLib and compilers for C++ and Rust, see the script</span>
-<a id="__codelineno-2-18" name="__codelineno-2-18" href="#__codelineno-2-18"></a>python<span class="w"> </span>paper/generate_tables.py<span class="w">     </span><span class="c1"># tables and measured numbers of the manuscript</span>
-<a id="__codelineno-2-19" name="__codelineno-2-19" href="#__codelineno-2-19"></a>python<span class="w"> </span>paper/generate_figures.py<span class="w">    </span><span class="c1"># regenerates PDFs and synchronized SVGs in docs/assets/</span>
-<a id="__codelineno-2-20" name="__codelineno-2-20" href="#__codelineno-2-20"></a>python<span class="w"> </span>paper/generate_docs.py<span class="w">       </span><span class="c1"># measured numbers of the README and of these pages</span>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>python<span class="w"> </span>paper/margin_bound.py<span class="w">        </span><span class="c1"># proof of the margins of single precision for crossings, needs a Rust compiler</span>
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a>python<span class="w"> </span>paper/theorem_tests.py<span class="w">       </span><span class="c1"># numerical tests of the theorems behind the decisions, takes a few minutes</span>
+<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a>python<span class="w"> </span>paper/sample_error.py<span class="w">        </span><span class="c1"># error of the quotient in 40-digit arithmetic</span>
+<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a>python<span class="w"> </span>paper/merged_error.py<span class="w">        </span><span class="c1"># error of the single step in 50-digit arithmetic</span>
+<a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a>python<span class="w"> </span>paper/newton_steps.py<span class="w">        </span><span class="c1"># the single step against Newton's method, needs a Rust compiler</span>
+<a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a>python<span class="w"> </span>paper/cost_bound.py<span class="w">          </span><span class="c1"># number of pieces (Theorem 6)</span>
+<a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a>python<span class="w"> </span>paper/wgs84_accuracy.py<span class="w">      </span><span class="c1"># true errors on WGS84 (Experiment 6)</span>
+<a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a>python<span class="w"> </span>paper/contact_gap.py<span class="w">         </span><span class="c1"># distance from both curves next to random contacts (Experiment 2)</span>
+<a id="__codelineno-2-16" name="__codelineno-2-16" href="#__codelineno-2-16"></a>python<span class="w"> </span>paper/inverse_accuracy.py<span class="w">    </span><span class="c1"># true errors of the geodesic between two points (Experiment 6)</span>
+<a id="__codelineno-2-17" name="__codelineno-2-17" href="#__codelineno-2-17"></a>python<span class="w"> </span>paper/crossing_slopes_accuracy.py<span class="w">  </span><span class="c1"># true errors of the derivatives (Experiment 6)</span>
+<a id="__codelineno-2-18" name="__codelineno-2-18" href="#__codelineno-2-18"></a>python<span class="w"> </span>paper/gradient_times.py<span class="w">      </span><span class="c1"># times of the derivatives, needs PyTorch</span>
+<a id="__codelineno-2-19" name="__codelineno-2-19" href="#__codelineno-2-19"></a>python<span class="w"> </span>paper/geographiclib_comparison.py<span class="w">  </span><span class="c1"># needs GeographicLib and compilers for C++ and Rust, see the script</span>
+<a id="__codelineno-2-20" name="__codelineno-2-20" href="#__codelineno-2-20"></a>python<span class="w"> </span>paper/one_evaluation.py<span class="w">      </span><span class="c1"># one evaluation per crossing against the solver of the manuscript, needs a Rust compiler</span>
+<a id="__codelineno-2-21" name="__codelineno-2-21" href="#__codelineno-2-21"></a>python<span class="w"> </span>paper/generate_tables.py<span class="w">     </span><span class="c1"># tables and measured numbers of the manuscript</span>
+<a id="__codelineno-2-22" name="__codelineno-2-22" href="#__codelineno-2-22"></a>python<span class="w"> </span>paper/generate_figures.py<span class="w">    </span><span class="c1"># regenerates PDFs and synchronized SVGs in docs/assets/</span>
+<a id="__codelineno-2-23" name="__codelineno-2-23" href="#__codelineno-2-23"></a>python<span class="w"> </span>paper/generate_docs.py<span class="w">       </span><span class="c1"># measured numbers of the README and of these pages</span>
 </code></pre></div>
 <p>The times depend on the computer. One command measures all of them again and then writes the tables, the figures, and the numbers of the manuscript and of these pages:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>-e<span class="w"> </span>.<span class="w"> </span>./rust/crates/dromic-py<span class="w"> </span>pyproj<span class="w"> </span>geographiclib<span class="w"> </span>mpmath<span class="w"> </span>torch
@@ -2514,6 +2592,17 @@ v_* \approx \left.\sum_{j=1}^{16} \frac{w_j\,v_j}{Y_j - Y_*} \right/ \sum_{j=1}^
 <a id="__codelineno-4-18" name="__codelineno-4-18" href="#__codelineno-4-18"></a><span class="w">  </span><span class="na">doi</span><span class="w">          </span><span class="p">=</span><span class="w"> </span><span class="s">{10.5281/zenodo.25741087}</span><span class="p">,</span>
 <a id="__codelineno-4-19" name="__codelineno-4-19" href="#__codelineno-4-19"></a><span class="w">  </span><span class="na">url</span><span class="w">          </span><span class="p">=</span><span class="w"> </span><span class="s">{https://doi.org/10.5281/zenodo.25741087}</span>
 <a id="__codelineno-4-20" name="__codelineno-4-20" href="#__codelineno-4-20"></a><span class="p">}</span>
+<a id="__codelineno-4-21" name="__codelineno-4-21" href="#__codelineno-4-21"></a>
+<a id="__codelineno-4-22" name="__codelineno-4-22" href="#__codelineno-4-22"></a><span class="nc">@misc</span><span class="p">{</span><span class="nl">dromic2026oneeval</span><span class="p">,</span>
+<a id="__codelineno-4-23" name="__codelineno-4-23" href="#__codelineno-4-23"></a><span class="w">  </span><span class="na">author</span><span class="w">       </span><span class="p">=</span><span class="w"> </span><span class="s">{that-github-user}</span><span class="p">,</span>
+<a id="__codelineno-4-24" name="__codelineno-4-24" href="#__codelineno-4-24"></a><span class="w">  </span><span class="na">title</span><span class="w">        </span><span class="p">=</span><span class="w"> </span><span class="s">{Crossings of a Geodesic and a Loxodrome from One Evaluation in Double Precision}</span><span class="p">,</span>
+<a id="__codelineno-4-25" name="__codelineno-4-25" href="#__codelineno-4-25"></a><span class="w">  </span><span class="na">month</span><span class="w">        </span><span class="p">=</span><span class="w"> </span><span class="nv">dec</span><span class="p">,</span>
+<a id="__codelineno-4-26" name="__codelineno-4-26" href="#__codelineno-4-26"></a><span class="w">  </span><span class="na">year</span><span class="w">         </span><span class="p">=</span><span class="w"> </span><span class="s">{2026}</span><span class="p">,</span>
+<a id="__codelineno-4-27" name="__codelineno-4-27" href="#__codelineno-4-27"></a><span class="w">  </span><span class="na">publisher</span><span class="w">    </span><span class="p">=</span><span class="w"> </span><span class="s">{Zenodo}</span><span class="p">,</span>
+<a id="__codelineno-4-28" name="__codelineno-4-28" href="#__codelineno-4-28"></a><span class="w">  </span><span class="na">doi</span><span class="w">          </span><span class="p">=</span><span class="w"> </span><span class="s">{10.5281/zenodo.25778655}</span><span class="p">,</span>
+<a id="__codelineno-4-29" name="__codelineno-4-29" href="#__codelineno-4-29"></a><span class="w">  </span><span class="na">url</span><span class="w">          </span><span class="p">=</span><span class="w"> </span><span class="s">{https://doi.org/10.5281/zenodo.25778655}</span><span class="p">,</span>
+<a id="__codelineno-4-30" name="__codelineno-4-30" href="#__codelineno-4-30"></a><span class="w">  </span><span class="na">note</span><span class="w">         </span><span class="p">=</span><span class="w"> </span><span class="s">{Reference implementation in dromic v1.1.0 (MIT License)}</span>
+<a id="__codelineno-4-31" name="__codelineno-4-31" href="#__codelineno-4-31"></a><span class="p">}</span>
 </code></pre></div>
 <h3 id="related-documentation">Related Documentation<a class="headerlink" href="#related-documentation" title="Permanent link">&para;</a></h3>
 <ul>
