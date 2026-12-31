@@ -405,7 +405,9 @@
           
             
               
-              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" hidden>
                 <div class="md-sidebar__scrollwrap">
                   <div class="md-sidebar__inner">
                     
@@ -700,7 +702,9 @@
             
             
               
-              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" hidden>
                 <div class="md-sidebar__scrollwrap">
                   <div class="md-sidebar__inner">
                     
@@ -724,6 +728,8 @@
               <article class="md-content__inner md-typeset">
                 
                   
+  
+
 
 
   
@@ -896,6 +902,28 @@
 </div>
 
 <style>
+/* Full-width responsive viewport strictly scoped to the Explorer page (zero impact on prose pages) */
+body:has(#dromic-explorer) .md-grid {
+  max-width: min(1720px, 97vw);
+}
+body:has(#dromic-explorer) .md-sidebar {
+  display: none;
+}
+body:has(#dromic-explorer) .md-content {
+  max-width: none;
+}
+body:has(#dromic-explorer) .md-content__inner {
+  margin: 0 0.75rem 1.2rem;
+  padding-top: 0.45rem;
+}
+body:has(#dromic-explorer) .md-content__inner > h1 {
+  margin: 0 0 0.25rem;
+  font-size: 1.5rem;
+}
+body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
+  margin: 0 0 0.45rem;
+  font-size: 0.84rem;
+}
 .dex-root {
   --dex-bg-card: #ffffff;
   --dex-bg-subtle: #f8fafc;
@@ -1138,7 +1166,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.7rem;
 }
-@media (max-width: 820px) {
+@media (max-width: 680px) {
   .dex-canvases {
     grid-template-columns: 1fr;
   }
@@ -1195,9 +1223,15 @@
 .dex-canvas-stage {
   position: relative;
   width: 100%;
-  aspect-ratio: 520 / 386;
+  height: clamp(310px, 47vh, 540px);
   overflow: hidden;
   background: #070e1c;
+}
+@media (max-width: 680px) {
+  .dex-canvas-stage {
+    height: auto;
+    aspect-ratio: 520 / 386;
+  }
 }
 .dex-canvas {
   position: absolute;
@@ -4192,10 +4226,14 @@
     // Reset preset button inside Fine-Tune
     resetBtn.addEventListener("click", () => applyPreset(state.presetKey, true));
 
-    // Resize listener with auto-cleanup for MkDocs instant navigation
-    const onResize = () => {
+    // Resize listener + ResizeObserver for silky live scaling on window dock/undock
+    let resizeRaf = 0;
+    let stageObserver = null;
+    const redrawForResize = () => {
+      resizeRaf = 0;
       if (!root.isConnected) {
         window.removeEventListener("resize", onResize);
+        if (stageObserver) stageObserver.disconnect();
         stopPlay();
         cancelGlobeAnim();
         return;
@@ -4208,7 +4246,15 @@
         drawMercator(null);
       }
     };
+    const onResize = () => {
+      if (!resizeRaf) resizeRaf = requestAnimationFrame(redrawForResize);
+    };
     window.addEventListener("resize", onResize);
+    if (typeof ResizeObserver !== "undefined") {
+      stageObserver = new ResizeObserver(onResize);
+      if (globeCanvas.parentElement) stageObserver.observe(globeCanvas.parentElement);
+      if (mercCanvas.parentElement) stageObserver.observe(mercCanvas.parentElement);
+    }
 
     // Initialize default preset immediately
     applyPreset("trans_eq", false);
@@ -4259,8 +4305,13 @@
 
 
 
+  
+  
 
 
+
+
+  
 
 
 
