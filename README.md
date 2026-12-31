@@ -15,6 +15,12 @@
   <a href="https://doi.org/10.5281/zenodo.25254503"><img src="https://img.shields.io/badge/DOI-10.5281%2Fzenodo.25254503-blue?style=for-the-badge" alt="DOI"></a>
 </p>
 
+<p align="center">
+  <a href="https://that-github-user.github.io/dromic/explorer/"><strong>Try the Live 3D Crossing Explorer (Rust &rarr; WebAssembly)</strong></a> &middot;
+  <a href="https://that-github-user.github.io/dromic/playground/">Browser Python Playground (Pyodide)</a> &middot;
+  <a href="https://that-github-user.github.io/dromic/">Docs</a>
+</p>
+
 `dromic` (v1.1.0) solves exact ellipsoidal **rhumb line** (loxodrome) and **Karney geodesic** (orthodrome) inverse, direct, distance, azimuth, interpolation, polyline, **rhumb & geodesic polygon area**, pairwise matrix (`cdist`/`pdist`), indexed graph, **geodesic, rhumb–rhumb & loxodrome–orthodrome intersection** (backed by our [algorithm manuscript](https://that-github-user.github.io/dromic/paper/loxodrome_orthodrome_intersection.pdf), [companion theory paper](https://that-github-user.github.io/dromic/paper/loxodrome_geodesic_crossings.pdf), and [one-evaluation manuscript](https://that-github-user.github.io/dromic/paper/one_evaluation.pdf)), and signed cross-track problems with **only `numpy>=2.0` required** (zero `pyproj`, zero `PROJ`, zero `shapely`, zero `pyarrow`) — scaling from `92 ns` single-point (`N = 1`) inner loops up to **`152–306 M/s` native Rust SIMD Karney geodesics (`77x` faster than raw C)** and **`952 M/s` rhumb lines**, plus **GPU/autodiff execution for both rhumb lines and Karney geodesics** via the Python Array API and zero-dependency **GeoArrow / WKB / Polars** interop.
 
 ```python
@@ -263,6 +269,7 @@ w_lats, w_lons, w_sg, w_sr = dromic.geodesic_rhumb_intersections_within(
 ## Documentation
 
 * [Hosted Documentation Site](https://that-github-user.github.io/dromic/) · [Searchable API Reference](https://that-github-user.github.io/dromic/api/)
+* [Interactive 3D Crossing Explorer (Rust/WASM)](https://that-github-user.github.io/dromic/explorer/) · [Pyodide Browser Playground](https://that-github-user.github.io/dromic/playground/)
 * [API & Conventions](https://that-github-user.github.io/dromic/conventions/)
 * [Mathematical Derivation & GeographicLib Provenance](https://that-github-user.github.io/dromic/derivation/)
 * [Loxodrome–Orthodrome Intersection Companion & 84-Digit Validation](https://that-github-user.github.io/dromic/loxodrome-orthodrome/) · [Algorithm DOI `10.5281/zenodo.25741545`](https://doi.org/10.5281/zenodo.25741545) ([PDF](https://that-github-user.github.io/dromic/paper/loxodrome_orthodrome_intersection.pdf) · [LaTeX](https://github.com/that-github-user/dromic/blob/main/paper/loxodrome_orthodrome_intersection.tex)) · [Theory DOI `10.5281/zenodo.25741087`](https://doi.org/10.5281/zenodo.25741087) ([PDF](https://that-github-user.github.io/dromic/paper/loxodrome_geodesic_crossings.pdf) · [LaTeX](https://github.com/that-github-user/dromic/blob/main/paper/theory/loxodrome_geodesic_crossings.tex)) · [One-Evaluation DOI `10.5281/zenodo.25778655`](https://doi.org/10.5281/zenodo.25778655) ([PDF](https://that-github-user.github.io/dromic/paper/one_evaluation.pdf) · [LaTeX](https://github.com/that-github-user/dromic/blob/main/paper/one_evaluation.tex))

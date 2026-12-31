@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/dromic-core",
     "crates/dromic-py",
+    "crates/dromic-wasm",
 ]
 
 [workspace.package]
@@ -18,3 +19,7 @@ lto = "fat"
 codegen-units = 1
 panic = "abort"
 strip = "symbols"
+
+[profile.wasm-release]
+inherits = "release"
+opt-level = "z"

@@ -7,6 +7,8 @@ on:
       - "docs/**"
       - "paper/**"
       - "src/dromic/**"
+      - "rust/crates/dromic-core/**"
+      - "rust/crates/dromic-wasm/**"
       - "README.md"
       - "CHANGELOG.md"
       - "mkdocs.yml"
@@ -17,6 +19,8 @@ on:
       - "docs/**"
       - "paper/**"
       - "src/dromic/**"
+      - "rust/crates/dromic-core/**"
+      - "rust/crates/dromic-wasm/**"
       - "README.md"
       - "CHANGELOG.md"
       - "mkdocs.yml"
@@ -119,9 +123,38 @@ jobs:
           name: loxodrome-orthodrome-paper-pdf
           path: built-papers/*.pdf
 
+  wasm:
+    name: Compile dromic-core WebAssembly module for interactive explorer
+    runs-on: ubuntu-24.04
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Install Rust toolchain with wasm32-unknown-unknown target
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add wasm32-unknown-unknown
+
+      - name: Build dromic-wasm (wasm32-unknown-unknown, size-optimized)
+        run: |
+          cargo build \
+            --manifest-path rust/Cargo.toml \
+            -p dromic-wasm \
+            --target wasm32-unknown-unknown \
+            --profile wasm-release \
+            --locked
+          ls -lh rust/target/wasm32-unknown-unknown/wasm-release/dromic_wasm.wasm
+
+      - name: Upload compiled WebAssembly artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: dromic-wasm
+          path: rust/target/wasm32-unknown-unknown/wasm-release/dromic_wasm.wasm
+
   build:
     name: Build MkDocs Material site (strict)
-    needs: [paper-pdf]
+    needs: [paper-pdf, wasm]
     runs-on: ubuntu-24.04
 
     steps:
@@ -132,6 +165,12 @@ jobs:
         with:
           name: loxodrome-orthodrome-paper-pdf
           path: docs/paper
+
+      - name: Download compiled WebAssembly module into docs/assets/
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: dromic-wasm
+          path: docs/assets
 
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
@@ -150,6 +189,8 @@ jobs:
           test -s site/paper/loxodrome_orthodrome_intersection.pdf
           test -s site/paper/loxodrome_geodesic_crossings.pdf
           test -s site/paper/one_evaluation.pdf
+          test -s site/assets/dromic_wasm.wasm
+          test -s site/explorer/index.html
 
       - name: Upload built site artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -185,6 +226,8 @@ jobs:
           test -s "$SITE_DIR/paper/loxodrome_orthodrome_intersection.pdf"
           test -s "$SITE_DIR/paper/loxodrome_geodesic_crossings.pdf"
           test -s "$SITE_DIR/paper/one_evaluation.pdf"
+          test -s "$SITE_DIR/assets/dromic_wasm.wasm"
+          test -s "$SITE_DIR/explorer/index.html"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           if git fetch origin gh-pages; then

@@ -4,7 +4,7 @@ Run `dromic` directly in your browser — no server or local Python installation
 Because the core `dromic` package is a pure-Python `py3-none-any` wheel with a single
 runtime dependency (`numpy>=2.0`), it installs via `micropip` inside
 [Pyodide](https://pyodide.org/) (WebAssembly Python) and executes locally on your machine
-with sub-nanometer ellipsoidal precision.
+with nanometer-accurate ellipsoidal precision.
 
 !!! note "First-run download"
     Click **Initialize & Run** (or press `Ctrl+Enter` in the editor) to load Pyodide,
