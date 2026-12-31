@@ -14,7 +14,7 @@
       
       
       
-        <link rel="next" href="api/">
+        <link rel="next" href="explorer/">
       
       
         
@@ -246,13 +246,13 @@
   
   
     <li class="md-tabs__item">
-      <a href="api/" class="md-tabs__link">
+      <a href="explorer/" class="md-tabs__link">
         
   
   
     
   
-  API Reference
+  Explorer
 
       </a>
     </li>
@@ -272,6 +272,25 @@
     
   
   Playground
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="api/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  API Reference
 
       </a>
     </li>
@@ -639,14 +658,14 @@
   
   
     <li class="md-nav__item">
-      <a href="api/" class="md-nav__link">
+      <a href="explorer/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    API Reference
+    Explorer
   
 
     
@@ -674,6 +693,33 @@
     
   
     Playground
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API Reference
   
 
     
@@ -1024,6 +1070,12 @@
   <a href="https://github.com/that-github-user/dromic/blob/main/LICENSE"><img src="https://img.shields.io/github/license/that-github-user/dromic?style=for-the-badge&label=License" alt="License"></a>
   <a href="https://github.com/that-github-user/dromic/releases"><img src="https://img.shields.io/github/v/release/that-github-user/dromic?style=for-the-badge&include_prereleases&label=version" alt="Version"></a>
   <a href="https://doi.org/10.5281/zenodo.25254503"><img src="https://img.shields.io/badge/DOI-10.5281%2Fzenodo.25254503-blue?style=for-the-badge" alt="DOI"></a>
+</p>
+
+<p align="center">
+  <a href="https://that-github-user.github.io/dromic/explorer/"><strong>Try the Live 3D Crossing Explorer (Rust &rarr; WebAssembly)</strong></a> &middot;
+  <a href="https://that-github-user.github.io/dromic/playground/">Browser Python Playground (Pyodide)</a> &middot;
+  <a href="https://that-github-user.github.io/dromic/">Docs</a>
 </p>
 
 <p><code>dromic</code> (v1.1.0) solves exact ellipsoidal <strong>rhumb line</strong> (loxodrome) and <strong>Karney geodesic</strong> (orthodrome) inverse, direct, distance, azimuth, interpolation, polyline, <strong>rhumb &amp; geodesic polygon area</strong>, pairwise matrix (<code>cdist</code>/<code>pdist</code>), indexed graph, <strong>geodesic, rhumb–rhumb &amp; loxodrome–orthodrome intersection</strong> (backed by our <a href="https://that-github-user.github.io/dromic/paper/loxodrome_orthodrome_intersection.pdf">algorithm manuscript</a>, <a href="https://that-github-user.github.io/dromic/paper/loxodrome_geodesic_crossings.pdf">companion theory paper</a>, and <a href="https://that-github-user.github.io/dromic/paper/one_evaluation.pdf">one-evaluation manuscript</a>), and signed cross-track problems with <strong>only <code>numpy&gt;=2.0</code> required</strong> (zero <code>pyproj</code>, zero <code>PROJ</code>, zero <code>shapely</code>, zero <code>pyarrow</code>) — scaling from <code>92 ns</code> single-point (<code>N = 1</code>) inner loops up to <strong><code>152–306 M/s</code> native Rust SIMD Karney geodesics (<code>77x</code> faster than raw C)</strong> and <strong><code>952 M/s</code> rhumb lines</strong>, plus <strong>GPU/autodiff execution for both rhumb lines and Karney geodesics</strong> via the Python Array API and zero-dependency <strong>GeoArrow / WKB / Polars</strong> interop.</p>
@@ -1492,6 +1544,7 @@
 <h2 id="documentation">Documentation<a class="headerlink" href="#documentation" title="Permanent link">&para;</a></h2>
 <ul>
 <li><a href="https://that-github-user.github.io/dromic/">Hosted Documentation Site</a> · <a href="https://that-github-user.github.io/dromic/api/">Searchable API Reference</a></li>
+<li><a href="https://that-github-user.github.io/dromic/explorer/">Interactive 3D Crossing Explorer (Rust/WASM)</a> · <a href="https://that-github-user.github.io/dromic/playground/">Pyodide Browser Playground</a></li>
 <li><a href="https://that-github-user.github.io/dromic/conventions/">API &amp; Conventions</a></li>
 <li><a href="https://that-github-user.github.io/dromic/derivation/">Mathematical Derivation &amp; GeographicLib Provenance</a></li>
 <li><a href="https://that-github-user.github.io/dromic/loxodrome-orthodrome/">Loxodrome–Orthodrome Intersection Companion &amp; 84-Digit Validation</a> · <a href="https://doi.org/10.5281/zenodo.25741545">Algorithm DOI <code>10.5281/zenodo.25741545</code></a> (<a href="https://that-github-user.github.io/dromic/paper/loxodrome_orthodrome_intersection.pdf">PDF</a> · <a href="https://github.com/that-github-user/dromic/blob/main/paper/loxodrome_orthodrome_intersection.tex">LaTeX</a>) · <a href="https://doi.org/10.5281/zenodo.25741087">Theory DOI <code>10.5281/zenodo.25741087</code></a> (<a href="https://that-github-user.github.io/dromic/paper/loxodrome_geodesic_crossings.pdf">PDF</a> · <a href="https://github.com/that-github-user/dromic/blob/main/paper/theory/loxodrome_geodesic_crossings.tex">LaTeX</a>) · <a href="https://doi.org/10.5281/zenodo.25778655">One-Evaluation DOI <code>10.5281/zenodo.25778655</code></a> (<a href="https://that-github-user.github.io/dromic/paper/one_evaluation.pdf">PDF</a> · <a href="https://github.com/that-github-user/dromic/blob/main/paper/one_evaluation.tex">LaTeX</a>)</li>
