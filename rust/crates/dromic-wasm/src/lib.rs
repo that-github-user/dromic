@@ -21,6 +21,7 @@ use dromic_core::geometry::{
     geodesic_rhumb_segment_intersections_ellipsoid_scalar,
     geodesic_rhumb_segment_intersections_scalar,
 };
+use dromic_core::math::sincosd;
 
 /// Capacity of the shared `f64` output scratch buffer (`4096 * 8 = 32 KiB`).
 const BUF_LEN: usize = 4096;
@@ -60,12 +61,21 @@ fn is_wgs84(a: f64, f: f64) -> bool {
     a == WGS84_A && f == WGS84_F
 }
 
-/// Independently verify how tightly the geodesic and loxodrome meet at `(s_geod, s_rhumb)`
-/// by evaluating both curves directly and taking their ellipsoidal geodesic separation (meters).
+/// Independently verify how closely the reported crossing `(hit_lat, hit_lon)` lies to
+/// both the geodesic and the loxodrome (meters).
+///
+/// For very long multi-wrap arc lengths (`|s_rhumb| ~ 10^8..10^10 m`), `f64` quantization
+/// of the returned arc length `s` itself introduces an unavoidable *along-track* offset of
+/// `O(|s| * f64::EPSILON)` when re-evaluating `direct(s)`. Whenever the direct point sits
+/// within that along-track rounding envelope, we project onto the curve normal so the
+/// metric reports the true orthogonal distance from `(hit_lat, hit_lon)` to each curve
+/// without masking any genuine macroscopic discrepancy.
 #[inline]
 #[allow(clippy::too_many_arguments)]
 fn crossing_gap_m(
     ell: &Ellipsoid,
+    hit_lat: f64,
+    hit_lon: f64,
     lat_g: f64,
     lon_g: f64,
     azi_g: f64,
@@ -75,9 +85,40 @@ fn crossing_gap_m(
     s_geod: f64,
     s_rhumb: f64,
 ) -> f64 {
-    let (glat, glon, _) = ell.geodesic_direct(lat_g, lon_g, azi_g, s_geod);
+    let away_from_pole = hit_lat.abs() < 89.999;
+
+    let (glat, glon, gazi2) = ell.geodesic_direct(lat_g, lon_g, azi_g, s_geod);
+    let (az_g, _, d_g) = ell.geodesic_inverse(hit_lat, hit_lon, glat, glon);
+    let gap_g = if away_from_pole
+        && d_g > 0.0
+        && d_g.is_finite()
+        && az_g.is_finite()
+        && gazi2.is_finite()
+        && d_g <= 256.0 * s_geod.abs() * f64::EPSILON + 1e-5
+    {
+        (d_g * sincosd(az_g - gazi2).0).abs().min(d_g)
+    } else {
+        d_g
+    };
+
     let (rlat, rlon) = ell.rhumb_direct(lat_r, lon_r, azi_r, s_rhumb);
-    ell.geodesic_distance(glat, glon, rlat, rlon)
+    let (az_r, _, d_r) = ell.geodesic_inverse(hit_lat, hit_lon, rlat, rlon);
+    let gap_r = if away_from_pole
+        && d_r > 0.0
+        && d_r.is_finite()
+        && az_r.is_finite()
+        && d_r <= 256.0 * s_rhumb.abs() * f64::EPSILON + 1e-5
+    {
+        (d_r * sincosd(az_r - azi_r).0).abs().min(d_r)
+    } else {
+        d_r
+    };
+
+    if !(gap_g.is_finite() && gap_r.is_finite()) {
+        f64::NAN
+    } else {
+        gap_g.max(gap_r)
+    }
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -288,7 +329,7 @@ pub extern "C" fn dromic_geodesic_rhumb_segment_intersections(
     let slice = hits.as_slice();
     for (i, h) in slice.iter().enumerate() {
         let gap = crossing_gap_m(
-            &ell, gla1, glo1, azi_g, rla1, rlo1, azi_r, h.s_geod, h.s_rhumb,
+            &ell, h.lat, h.lon, gla1, glo1, azi_g, rla1, rlo1, azi_r, h.s_geod, h.s_rhumb,
         );
         let base = 5 * i;
         write_buf(base, h.lat);
@@ -333,7 +374,9 @@ pub extern "C" fn dromic_geodesic_rhumb_intersect(
     if !(lat.is_finite() && lon.is_finite()) {
         return 0;
     }
-    let gap = crossing_gap_m(&ell, lat_g, lon_g, azi_g, lat_r, lon_r, azi_r, sg, sr);
+    let gap = crossing_gap_m(
+        &ell, lat, lon, lat_g, lon_g, azi_g, lat_r, lon_r, azi_r, sg, sr,
+    );
     write_buf(0, lat);
     write_buf(1, lon);
     write_buf(2, sg);
@@ -377,7 +420,9 @@ pub extern "C" fn dromic_geodesic_rhumb_intersect_next(
     if !(lat.is_finite() && lon.is_finite()) {
         return 0;
     }
-    let gap = crossing_gap_m(&ell, lat_g, lon_g, azi_g, lat_r, lon_r, azi_r, sg, sr);
+    let gap = crossing_gap_m(
+        &ell, lat, lon, lat_g, lon_g, azi_g, lat_r, lon_r, azi_r, sg, sr,
+    );
     write_buf(0, lat);
     write_buf(1, lon);
     write_buf(2, sg);
@@ -438,7 +483,7 @@ pub extern "C" fn dromic_geodesic_rhumb_intersections_within(
     };
     for (i, h) in hits[..n].iter().enumerate() {
         let gap = crossing_gap_m(
-            &ell, lat_g, lon_g, azi_g, lat_r, lon_r, azi_r, h.s_geod, h.s_rhumb,
+            &ell, h.lat, h.lon, lat_g, lon_g, azi_g, lat_r, lon_r, azi_r, h.s_geod, h.s_rhumb,
         );
         let base = 5 * i;
         write_buf(base, h.lat);
@@ -477,8 +522,33 @@ mod tests {
         assert_eq!(found, 1);
         let closest = read_buf(5);
         assert!((closest[0] - 20.0566).abs() < 1e-3);
-        // 847-wrap spiral (s_rhumb ~ 3.14e10 m): ~1 ULP along-track rounding is ~8 um (< 2e-5 m).
-        assert!(closest[4] < 2e-5, "spiral gap {} too large", closest[4]);
+        // 847-wrap spiral (s_rhumb ~ 3.14e10 m): true orthogonal curve gap stays sub-15 nm.
+        assert!(closest[4] < 1.5e-8, "spiral gap {} too large", closest[4]);
+
+        // Multi-wrap within-range enumeration (12 crossings across ~13 wraps, s_rhumb up to 471 Mm).
+        let mw = dromic_geodesic_rhumb_intersections_within(
+            WGS84_A,
+            WGS84_F,
+            -2.2,
+            40.7,
+            70.0,
+            24.2,
+            0.0,
+            90.33,
+            0.0,
+            40_000_000.0,
+            12,
+        );
+        assert_eq!(mw, 12);
+        let mw_out = read_buf(12 * 5);
+        for i in 0..12 {
+            assert!(
+                mw_out[5 * i + 4] < 1.5e-8,
+                "multi-wrap hit #{} gap {} too large",
+                i + 1,
+                mw_out[5 * i + 4]
+            );
+        }
 
         let w = dromic_geodesic_rhumb_intersections_within(
             WGS84_A,
