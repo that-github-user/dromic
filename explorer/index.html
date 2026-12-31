@@ -731,136 +731,150 @@
 
 
 <h1 id="interactive-crossing-explorer">Interactive Crossing Explorer<a class="headerlink" href="#interactive-crossing-explorer" title="Permanent link">&para;</a></h1>
-<p>Explore exact ellipsoidal <strong>geodesics (orthodromes)</strong>, <strong>rhumb lines (loxodromes)</strong>, and
-<strong>zero-iteration crossings</strong> live in your browser. Everything on this page runs locally at 60 FPS
-via the real <code>#![no_std]</code> Rust <strong><code>dromic-core</code> v1.1.0</strong> engine compiled to WebAssembly
-(<code>wasm32-unknown-unknown</code>) — no server, no approximations, and no Pyodide cold start.</p>
-<ul>
-<li><strong>Left — 3D Orthographic Globe:</strong> drag to rotate the ellipsoid, zoom in/out, or click any row
-  in the crossing table to focus on that crossing. Dashed faint tracks show the far hemisphere.</li>
-<li><strong>Right — Exact Ellipsoidal Mercator <span class="arithmatex">\((\Lambda, \psi(\phi))\)</span>:</strong> every loxodrome becomes an
-  <strong>exact straight line</strong> (wrapping across <span class="arithmatex">\(\pm 180^\circ\)</span> sheets) while every geodesic forms a
-  periodic wave bounded by its Clairaut turning latitudes <span class="arithmatex">\(\pm \phi_{\max}\)</span> — revealing visually
-  why up to <strong>3 crossings</strong> occur, how <strong>tangencies</strong> coalesce, and how <strong>Theorem 6</strong> resolves
-  tight spirals in <span class="arithmatex">\(O(1)\)</span> time.</li>
-</ul>
+<p>Explore exact ellipsoidal <strong>geodesics</strong> and <strong>rhumb lines</strong> live at 60 FPS via Rust <code>dromic-core</code> v1.1.0 WASM — rotate the globe, drag Mercator pins, or press <strong>Play</strong>.</p>
 <div id="dromic-explorer" class="dex-root">
-  <!-- Top toolbar: presets, ellipsoid, status -->
+  <!-- 1. Preset pill bar + compact utility controls -->
   <div class="dex-topbar">
-    <div class="dex-topbar-group">
-      <label class="dex-label" for="dex-preset">Preset</label>
-      <select id="dex-preset" class="dex-select">
-        <option value="trans_eq">Trans-Equatorial 3 Crossings (Segments)</option>
-        <option value="tangency">Near-Tangency / Multiplicity-2 (Scrub Lat!)</option>
-        <option value="spiral">Tight Rhumb Spiral — 847 Wraps, O(1) (Closest)</option>
-        <option value="polar">Near-Polar Crossing (Segments)</option>
-        <option value="maritime">Maritime Route: Norfolk &rarr; Southampton</option>
-        <option value="orbit">Full-Orbit Enumeration (Within 45,000 km)</option>
-      </select>
-
-      <label class="dex-label" for="dex-ellipsoid">Ellipsoid</label>
-      <select id="dex-ellipsoid" class="dex-select">
-        <option value="wgs84">WGS84 (f = 1/298.26)</option>
-        <option value="mars">Mars (f = 1/169.89)</option>
-        <option value="sphere">Sphere (f = 0)</option>
-        <option value="oblate">Oblate (f = +0.01)</option>
-        <option value="prolate">Prolate (f = &minus;0.01)</option>
-      </select>
+    <div class="dex-preset-bar" role="group" aria-label="Interactive Presets">
+      <button type="button" class="dex-preset-pill active" data-preset="trans_eq" aria-pressed="true">3 Crossings</button>
+      <button type="button" class="dex-preset-pill" data-preset="tangency" aria-pressed="false">Tangency</button>
+      <button type="button" class="dex-preset-pill" data-preset="spiral" aria-pressed="false">847-Wrap Spiral</button>
+      <button type="button" class="dex-preset-pill" data-preset="polar" aria-pressed="false">Near-Polar</button>
+      <button type="button" class="dex-preset-pill" data-preset="maritime" aria-pressed="false">Trans-Atlantic</button>
+      <button type="button" class="dex-preset-pill" data-preset="orbit" aria-pressed="false">Full Orbit</button>
     </div>
-
     <div class="dex-topbar-right">
-      <span id="dex-wasm-badge" class="dex-badge dex-badge-loading">Loading dromic-core WASM&hellip;</span>
+      <span id="dex-wasm-badge" class="dex-badge dex-badge-loading" data-state="loading" title="dromic-core WebAssembly solver status"><span class="dex-status-dot"></span><span class="dex-badge-text">Loading WASM</span></span>
+      <button type="button" id="dex-copy-py" class="dex-btn dex-btn-ghost" title="Copy equivalent Python snippet"><span id="dex-copy-ico" class="dex-ico-slot" aria-hidden="true"><svg class="dex-ico" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="2.2" width="8.3" height="9.6" rx="1.5"/><path d="M10.5 11.8v.7a1.5 1.5 0 0 1-1.5 1.5H3.7a1.5 1.5 0 0 1-1.5-1.5V5.7a1.5 1.5 0 0 1 1.5-1.5h1.8"/></svg></span><span id="dex-copy-label">Copy Python</span></button>
     </div>
   </div>
-
-  <!-- Mode selector + preset narrative -->
-  <div class="dex-modebar">
-    <div class="dex-tabs" role="tablist" aria-label="Query Mode">
-      <button type="button" class="dex-tab active" data-mode="segment">Finite Segments (0&ndash;3 hits)</button>
-      <button type="button" class="dex-tab" data-mode="closest">Closest Unbounded (min |s_g|+|s_r|)</button>
-      <button type="button" class="dex-tab" data-mode="within">Within Range / Forward</button>
-    </div>
-    <div class="dex-view-actions">
-      <button type="button" id="dex-zoom-in" class="dex-btn" title="Zoom in">+</button>
-      <button type="button" id="dex-zoom-out" class="dex-btn" title="Zoom out">&minus;</button>
-      <button type="button" id="dex-center" class="dex-btn" title="Center globe on crossings">Auto-Center</button>
-      <button type="button" id="dex-copy-py" class="dex-btn dex-btn-accent">Copy Python</button>
-    </div>
-  </div>
-
-  <div id="dex-note" class="dex-note"></div>
-
-  <!-- Synchronized dual canvases -->
+  <!-- 2. Fixed-height 1-line narrative strip -->
+  <div id="dex-note" class="dex-note" aria-live="polite"></div>
+  <!-- 3. Hero twin-canvas stage -->
   <div class="dex-canvases">
     <div class="dex-panel">
       <div class="dex-panel-hdr">
-        <span><strong>3D Orthographic Globe</strong> <small>(drag to rotate)</small></span>
-        <span id="dex-globe-angle" class="dex-mono-dim"></span>
+        <span class="dex-panel-title"><strong>3D Orthographic Globe</strong><span class="dex-hdr-sep">&middot;</span><span class="dex-hdr-cue">Drag to rotate</span></span>
+        <span id="dex-globe-angle" class="dex-mono-dim">6.0&deg;N, 0.0&deg;E</span>
       </div>
-      <canvas id="dex-globe" class="dex-canvas" width="520" height="440"></canvas>
+      <div class="dex-canvas-stage" id="dex-globe-stage">
+        <canvas id="dex-globe" class="dex-canvas"></canvas>
+        <div id="dex-spiral-callout" class="dex-spiral-badge" hidden></div>
+        <div class="dex-globe-hud" role="group" aria-label="Globe camera controls">
+          <button type="button" id="dex-zoom-in" class="dex-hud-btn" title="Zoom in" aria-label="Zoom in"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M8 3.2v9.6M3.2 8h9.6"/></svg></button>
+          <button type="button" id="dex-zoom-out" class="dex-hud-btn" title="Zoom out" aria-label="Zoom out"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M3.2 8h9.6"/></svg></button>
+          <button type="button" id="dex-center" class="dex-hud-btn dex-hud-btn-wide" title="Center globe on crossings"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="4"/><path d="M8 1.6v2.2M8 12.2v2.2M1.6 8h2.2M12.2 8h2.2"/></svg><span>Center</span></button>
+        </div>
+        <div id="dex-globe-tip" class="dex-tip" aria-hidden="true"></div>
+      </div>
     </div>
-
     <div class="dex-panel">
       <div class="dex-panel-hdr">
-        <span><strong>Ellipsoidal Mercator (&Lambda;, &psi;(&phi;))</strong> <small>(loxodromes = straight lines)</small></span>
-        <span id="dex-merc-band" class="dex-mono-dim"></span>
+        <span class="dex-panel-title"><strong>Ellipsoidal Mercator (&Lambda;, &psi;)</strong><span class="dex-hdr-sep">&middot;</span><span class="dex-hdr-cue">Drag pins to edit</span></span>
+        <span id="dex-merc-band" class="dex-mono-dim">|&phi;| &le; 56.2&deg;</span>
       </div>
-      <canvas id="dex-mercator" class="dex-canvas" width="520" height="440"></canvas>
+      <div class="dex-canvas-stage" id="dex-merc-stage">
+        <canvas id="dex-mercator" class="dex-canvas"></canvas>
+        <div id="dex-merc-tip" class="dex-tip" aria-hidden="true"></div>
+      </div>
     </div>
   </div>
-
-  <!-- Legend bar -->
+  <!-- Slim legend strip + active ellipsoid badge -->
   <div class="dex-legend">
-    <span><i class="dex-swatch dex-sw-geod"></i> Geodesic (orthodrome)</span>
-    <span><i class="dex-swatch dex-sw-rhumb"></i> Loxodrome (rhumb line)</span>
-    <span><i class="dex-swatch dex-sw-hit"></i> Exact crossing (click row to focus)</span>
-    <span><i class="dex-swatch dex-sw-band"></i> Geodesic Clairaut band &plusmn;&phi;<sub>max</sub></span>
+    <div class="dex-legend-items">
+      <span><i class="dex-swatch dex-sw-geod"></i>Geodesic</span>
+      <span><i class="dex-swatch dex-sw-rhumb"></i>Loxodrome</span>
+      <span><i class="dex-swatch dex-sw-hit"></i>Crossing</span>
+      <span><i class="dex-swatch dex-sw-band"></i>Clairaut &plusmn;&phi;<sub>max</sub></span>
+    </div>
+    <button type="button" id="dex-ell-badge" class="dex-ell-pill" title="Click to change ellipsoid in Fine-Tune">WGS84</button>
   </div>
-
-  <!-- Live stats strip -->
+  <!-- 4. Contextual hero control deck -->
+  <div class="dex-hero-deck">
+    <button type="button" id="dex-play-btn" class="dex-play-btn" aria-pressed="false" title="Animate parameter sweep">
+      <span class="dex-play-ico" id="dex-play-ico" aria-hidden="true"><svg viewBox="0 0 16 16" width="12" height="12" fill="currentColor"><path d="M4.6 3.1a.7.7 0 0 1 1.05-.6l7.5 4.9a.7.7 0 0 1 0 1.2l-7.5 4.9a.7.7 0 0 1-1.05-.6V3.1Z"/></svg></span>
+      <span id="dex-play-lbl">Play</span>
+    </button>
+    <div class="dex-hero-slider-wrap">
+      <label id="dex-hero-label" class="dex-hero-label" for="dex-hero-slider">Rhumb Tilt</label>
+      <input type="range" id="dex-hero-slider" class="dex-hero-range" min="18" max="76" step="0.5" value="50" />
+      <span id="dex-hero-val" class="dex-hero-val">&plusmn;50.0&deg;</span>
+    </div>
+    <button type="button" id="dex-finetune-toggle" class="dex-ft-toggle" aria-expanded="false" aria-controls="dex-finetune-drawer">
+      <svg class="dex-ico" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/><circle cx="5.5" cy="4.5" r="1.4" fill="currentColor" stroke="none"/><circle cx="10.5" cy="8" r="1.4" fill="currentColor" stroke="none"/><circle cx="6.5" cy="11.5" r="1.4" fill="currentColor" stroke="none"/></svg>
+      <span>Fine-Tune</span>
+      <svg class="dex-ft-chev" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
+      <span class="dex-ft-dot" id="dex-ft-dot" aria-hidden="true"></span>
+    </button>
+  </div>
+  <!-- 5. Collapsible Fine-Tune & Ellipsoid drawer (collapsed by default) -->
+  <div id="dex-finetune-drawer" class="dex-drawer" hidden>
+    <div class="dex-drawer-top">
+      <div class="dex-drawer-group">
+        <span class="dex-drawer-lbl">Mode</span>
+        <div class="dex-tabs" role="tablist" aria-label="Query Mode">
+          <button type="button" class="dex-tab active" data-mode="segment" role="tab" aria-selected="true">Finite Segments</button>
+          <button type="button" class="dex-tab" data-mode="closest" role="tab" aria-selected="false">Closest Unbounded</button>
+          <button type="button" class="dex-tab" data-mode="within" role="tab" aria-selected="false">Within Range</button>
+        </div>
+      </div>
+      <div class="dex-drawer-group">
+        <span class="dex-drawer-lbl">Ellipsoid</span>
+        <div class="dex-ell-chips" role="group" aria-label="Reference Ellipsoid">
+          <button type="button" class="dex-ell-chip active" data-ell="wgs84" aria-pressed="true">WGS84</button>
+          <button type="button" class="dex-ell-chip" data-ell="mars" aria-pressed="false">Mars</button>
+          <button type="button" class="dex-ell-chip" data-ell="sphere" aria-pressed="false">Sphere</button>
+          <button type="button" class="dex-ell-chip" data-ell="oblate" aria-pressed="false">Oblate +0.01</button>
+          <button type="button" class="dex-ell-chip" data-ell="prolate" aria-pressed="false">Prolate &minus;0.01</button>
+        </div>
+        <button type="button" id="dex-reset-btn" class="dex-btn dex-btn-reset" title="Reset preset parameters">Reset</button>
+      </div>
+    </div>
+    <div class="dex-controls">
+      <div class="dex-ctrl-card dex-card-geod">
+        <div class="dex-ctrl-title"><span class="dex-dot dex-dot-geod"></span>Geodesic (Orthodrome)</div>
+        <div id="dex-ctrl-geod" class="dex-sliders"></div>
+      </div>
+      <div class="dex-ctrl-card dex-card-rhumb">
+        <div class="dex-ctrl-title"><span class="dex-dot dex-dot-rhumb"></span>Loxodrome (Rhumb Line)</div>
+        <div id="dex-ctrl-rhumb" class="dex-sliders"></div>
+      </div>
+    </div>
+    <div id="dex-range-wrap" class="dex-ctrl-card dex-range-card" hidden>
+      <div class="dex-ctrl-title"><span class="dex-dot dex-dot-hit"></span>Geodesic Arc Window &amp; Enumeration Limit</div>
+      <div id="dex-ctrl-range" class="dex-sliders dex-sliders-row"></div>
+    </div>
+  </div>
+  <!-- 6. Fixed-height telemetry strip (4 KPI cards) -->
   <div class="dex-stats">
     <div class="dex-stat">
       <div class="dex-stat-lbl">Crossings Found</div>
       <div id="dex-st-count" class="dex-stat-val">&mdash;</div>
     </div>
     <div class="dex-stat">
-      <div class="dex-stat-lbl">Max Curve Gap (Verified)</div>
+      <div class="dex-stat-lbl">Max Curve Gap</div>
       <div id="dex-st-gap" class="dex-stat-val">&mdash;</div>
     </div>
     <div class="dex-stat">
-      <div class="dex-stat-lbl">Browser WASM Solve Time</div>
+      <div class="dex-stat-lbl">WASM Solve Time</div>
       <div id="dex-st-time" class="dex-stat-val">&mdash;</div>
     </div>
     <div class="dex-stat">
-      <div id="dex-st-extra-lbl" class="dex-stat-lbl">Path Summary</div>
+      <div id="dex-st-extra-lbl" class="dex-stat-lbl">Geod / Rhumb</div>
       <div id="dex-st-extra" class="dex-stat-val">&mdash;</div>
     </div>
   </div>
-
-  <!-- Interactive controls grid -->
-  <div class="dex-controls">
-    <!-- Geodesic controls -->
-    <div class="dex-ctrl-card dex-card-geod">
-      <div class="dex-ctrl-title"><span class="dex-dot dex-dot-geod"></span> Geodesic (Orthodrome)</div>
-      <div id="dex-ctrl-geod" class="dex-sliders"></div>
-    </div>
-
-    <!-- Rhumb controls -->
-    <div class="dex-ctrl-card dex-card-rhumb">
-      <div class="dex-ctrl-title"><span class="dex-dot dex-dot-rhumb"></span> Loxodrome (Rhumb Line)</div>
-      <div id="dex-ctrl-rhumb" class="dex-sliders"></div>
-    </div>
-  </div>
-
-  <!-- Range controls (shown only in Within mode) -->
-  <div id="dex-range-wrap" class="dex-ctrl-card dex-range-card" hidden>
-    <div class="dex-ctrl-title">Geodesic Arc Window &amp; Enumeration Limit</div>
-    <div id="dex-ctrl-range" class="dex-sliders dex-sliders-row"></div>
-  </div>
-
-  <!-- Results table -->
+  <!-- 7. Stable fixed-height crossing table -->
   <div class="dex-table-wrap">
     <table class="dex-table">
+      <colgroup>
+        <col style="width:7%;" />
+        <col style="width:18%;" />
+        <col style="width:18%;" />
+        <col style="width:21%;" />
+        <col style="width:21%;" />
+        <col style="width:15%;" />
+      </colgroup>
       <thead>
         <tr>
           <th>#</th>
@@ -880,119 +894,246 @@ via the real <code>#![no_std]</code> Rust <strong><code>dromic-core</code> v1.1.
 
 <style>
 .dex-root {
-  margin-top: 1rem;
-  font-size: 0.85rem;
+  --dex-bg-card: #ffffff;
+  --dex-bg-subtle: #f8fafc;
+  --dex-bg-pill: #f1f5f9;
+  --dex-bg-pill-hover: #e2e8f0;
+  --dex-border: rgba(15, 23, 42, 0.13);
+  --dex-border-strong: rgba(15, 23, 42, 0.22);
+  --dex-fg: #0f172a;
+  --dex-fg-muted: #475569;
+  --dex-fg-dim: #64748b;
+  --dex-accent: #0284c7;
+  --dex-accent-soft: rgba(2, 132, 199, 0.11);
+  --dex-accent-border: rgba(2, 132, 199, 0.38);
+  --dex-geod: #0284c7;
+  --dex-rhumb: #d97706;
+  --dex-ok: #059669;
+  --dex-ok-bg: rgba(5, 150, 105, 0.10);
+  --dex-ok-border: rgba(5, 150, 105, 0.32);
+  --dex-warn: #d97706;
+  --dex-warn-bg: rgba(217, 119, 6, 0.10);
+  --dex-warn-border: rgba(217, 119, 6, 0.34);
+  --dex-err: #dc2626;
+  --dex-err-bg: rgba(220, 38, 38, 0.10);
+  --dex-err-border: rgba(220, 38, 38, 0.34);
+  --dex-shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --dex-shadow-panel: 0 8px 24px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.08);
+  --dex-panel-border: rgba(15, 23, 42, 0.24);
+  --dex-table-head: #f1f5f9;
+  --dex-row-hover: rgba(2, 132, 199, 0.08);
+  --dex-row-sel: rgba(5, 150, 105, 0.13);
+  --dex-input-bg: #ffffff;
+  --dex-track-bg: #cbd5e1;
+  --dex-mono: var(--md-code-font-family, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+  margin-top: 0.45rem;
+  font-size: 0.84rem;
+  color: var(--dex-fg);
 }
-.dex-topbar, .dex-modebar {
+[data-md-color-scheme="slate"] .dex-root {
+  --dex-bg-card: rgba(15, 23, 42, 0.74);
+  --dex-bg-subtle: rgba(15, 23, 42, 0.52);
+  --dex-bg-pill: rgba(30, 41, 59, 0.76);
+  --dex-bg-pill-hover: rgba(51, 65, 85, 0.86);
+  --dex-border: rgba(148, 163, 184, 0.18);
+  --dex-border-strong: rgba(148, 163, 184, 0.30);
+  --dex-fg: #f1f5f9;
+  --dex-fg-muted: #cbd5e1;
+  --dex-fg-dim: #94a3b8;
+  --dex-accent: #38bdf8;
+  --dex-accent-soft: rgba(56, 189, 248, 0.16);
+  --dex-accent-border: rgba(56, 189, 248, 0.44);
+  --dex-geod: #38bdf8;
+  --dex-rhumb: #fbbf24;
+  --dex-ok: #34d399;
+  --dex-ok-bg: rgba(16, 185, 129, 0.14);
+  --dex-ok-border: rgba(16, 185, 129, 0.36);
+  --dex-warn: #fbbf24;
+  --dex-warn-bg: rgba(245, 158, 11, 0.14);
+  --dex-warn-border: rgba(245, 158, 11, 0.36);
+  --dex-err: #f87171;
+  --dex-err-bg: rgba(239, 68, 68, 0.14);
+  --dex-err-border: rgba(239, 68, 68, 0.36);
+  --dex-shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.24);
+  --dex-shadow-panel: 0 10px 28px rgba(0, 0, 0, 0.40);
+  --dex-panel-border: #1e3557;
+  --dex-table-head: #0d182d;
+  --dex-row-hover: rgba(56, 189, 248, 0.12);
+  --dex-row-sel: rgba(16, 185, 129, 0.18);
+  --dex-input-bg: #070e1c;
+  --dex-track-bg: #263a57;
+}
+.dex-root *, .dex-root *::before, .dex-root *::after {
+  box-sizing: border-box;
+}
+/* 1. Topbar: preset pills + utility cluster */
+.dex-topbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.6rem;
-  margin-bottom: 0.65rem;
+  gap: 0.42rem;
+  margin-bottom: 0.42rem;
 }
-.dex-topbar-group, .dex-topbar-right, .dex-view-actions {
+.dex-preset-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.45rem;
+  gap: 0.35rem;
 }
-.dex-label {
+.dex-preset-pill {
+  appearance: none;
+  border: 1px solid var(--dex-border);
+  background: var(--dex-bg-pill);
+  color: var(--dex-fg-muted);
+  border-radius: 999px;
+  padding: 0.32rem 0.72rem;
+  font-size: 0.75rem;
   font-weight: 600;
-  font-size: 0.78rem;
-  opacity: 0.85;
+  line-height: 1.25;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s, box-shadow 0.15s;
 }
-.dex-select {
-  padding: 0.34rem 0.55rem;
-  border-radius: 6px;
-  border: 1px solid var(--md-default-fg-color--lightest, #334155);
-  background: var(--md-code-bg-color, #0f172a);
-  color: var(--md-default-fg-color, #e2e8f0);
-  font-size: 0.8rem;
-  max-width: 100%;
+.dex-preset-pill:hover {
+  background: var(--dex-bg-pill-hover);
+  border-color: var(--dex-border-strong);
+  color: var(--dex-fg);
+}
+.dex-preset-pill.active {
+  background: var(--dex-accent);
+  border-color: var(--dex-accent);
+  color: #ffffff;
+  box-shadow: 0 0 0 3px var(--dex-accent-soft);
+}
+[data-md-color-scheme="slate"] .dex-preset-pill.active {
+  color: #041222;
+}
+.dex-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-shrink: 0;
 }
 .dex-badge {
   display: inline-flex;
   align-items: center;
-  padding: 0.25rem 0.65rem;
+  justify-content: center;
+  gap: 0.38rem;
+  min-width: 108px;
+  height: 28px;
+  padding: 0 0.62rem;
   border-radius: 999px;
-  font-family: var(--md-code-font-family, monospace);
-  font-size: 0.72rem;
+  font-family: var(--dex-mono);
+  font-size: 0.7rem;
   font-weight: 600;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+.dex-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
 }
 .dex-badge-loading {
-  background: rgba(245, 158, 11, 0.14);
-  color: #f59e0b;
-  border: 1px solid rgba(245, 158, 11, 0.35);
+  background: var(--dex-warn-bg);
+  color: var(--dex-warn);
+  border-color: var(--dex-warn-border);
+}
+.dex-badge-loading .dex-status-dot {
+  background: var(--dex-warn);
+  animation: dex-pulse 1.2s ease-in-out infinite;
 }
 .dex-badge-ready {
-  background: rgba(16, 185, 129, 0.14);
-  color: #10b981;
-  border: 1px solid rgba(16, 185, 129, 0.35);
+  background: var(--dex-ok-bg);
+  color: var(--dex-ok);
+  border-color: var(--dex-ok-border);
+}
+.dex-badge-ready .dex-status-dot {
+  background: var(--dex-ok);
+  box-shadow: 0 0 6px var(--dex-ok);
 }
 .dex-badge-err {
-  background: rgba(239, 68, 68, 0.14);
-  color: #ef4444;
-  border: 1px solid rgba(239, 68, 68, 0.35);
+  background: var(--dex-err-bg);
+  color: var(--dex-err);
+  border-color: var(--dex-err-border);
 }
-.dex-tabs {
-  display: inline-flex;
-  flex-wrap: wrap;
-  border-radius: 8px;
-  overflow: hidden;
-  border: 1px solid var(--md-default-fg-color--lightest, #334155);
+.dex-badge-err .dex-status-dot {
+  background: var(--dex-err);
 }
-.dex-tab {
-  border: 0;
-  padding: 0.36rem 0.7rem;
-  font-size: 0.76rem;
-  font-weight: 600;
-  cursor: pointer;
-  background: var(--md-code-bg-color, #1e293b);
-  color: var(--md-default-fg-color--light, #94a3b8);
-  transition: background 0.15s, color 0.15s;
-}
-.dex-tab + .dex-tab {
-  border-left: 1px solid var(--md-default-fg-color--lightest, #334155);
-}
-.dex-tab.active {
-  background: #0284c7;
-  color: #ffffff;
+@keyframes dex-pulse {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
 }
 .dex-btn {
-  padding: 0.32rem 0.65rem;
-  border-radius: 6px;
-  border: 1px solid var(--md-default-fg-color--lightest, #334155);
-  background: var(--md-code-bg-color, #1e293b);
-  color: var(--md-default-fg-color, #e2e8f0);
-  font-size: 0.76rem;
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.34rem;
+  height: 28px;
+  padding: 0 0.65rem;
+  border-radius: 7px;
+  border: 1px solid var(--dex-border);
+  background: var(--dex-bg-card);
+  color: var(--dex-fg-muted);
+  font-size: 0.74rem;
   font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
+  transition: border-color 0.15s, color 0.15s, background-color 0.15s;
 }
 .dex-btn:hover {
-  border-color: #38bdf8;
+  border-color: var(--dex-accent-border);
+  color: var(--dex-accent);
+  background: var(--dex-accent-soft);
 }
-.dex-btn-accent {
-  background: rgba(56, 189, 248, 0.14);
-  border-color: rgba(56, 189, 248, 0.45);
-  color: #0284c7;
+.dex-btn-ghost {
+  min-width: 108px;
 }
-[data-md-color-scheme="slate"] .dex-btn-accent {
-  color: #38bdf8;
+.dex-ico {
+  flex-shrink: 0;
+  display: block;
 }
+.dex-ico-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+/* 2. Fixed-height 1-line narrative strip */
 .dex-note {
-  margin-bottom: 0.75rem;
-  padding: 0.5rem 0.75rem;
-  border-radius: 6px;
-  border-left: 3px solid #38bdf8;
-  background: var(--md-code-bg-color, rgba(15, 23, 42, 0.5));
-  font-size: 0.79rem;
-  line-height: 1.45;
+  height: 32px;
+  margin-bottom: 0.45rem;
+  padding: 0 0.76rem;
+  border-radius: 7px;
+  border: 1px solid var(--dex-border);
+  border-left: 3px solid var(--dex-accent);
+  background: var(--dex-bg-subtle);
+  color: var(--dex-fg-muted);
+  font-size: 0.77rem;
+  line-height: 1.25;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
+@media (max-width: 760px) {
+  .dex-note {
+    height: 48px;
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    padding: 0.35rem 0.7rem;
+  }
+}
+/* 3. Hero twin canvases */
 .dex-canvases {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.75rem;
+  gap: 0.7rem;
 }
 @media (max-width: 820px) {
   .dex-canvases {
@@ -1000,53 +1141,201 @@ via the real <code>#![no_std]</code> Rust <strong><code>dromic-core</code> v1.1.
   }
 }
 .dex-panel {
-  border-radius: 10px;
+  border-radius: 11px;
   overflow: hidden;
-  border: 1px solid #1e3252;
+  border: 1px solid var(--dex-panel-border);
   background: #070e1c;
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.22);
+  box-shadow: var(--dex-shadow-panel);
 }
 .dex-panel-hdr {
+  height: 32px;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 0.42rem 0.7rem;
-  background: #0b1528;
-  border-bottom: 1px solid #172a47;
-  color: #e2e8f0;
-  font-size: 0.76rem;
+  gap: 0.5rem;
+  padding: 0 0.75rem;
+  background: linear-gradient(180deg, #0d1a31 0%, #091326 100%);
+  border-bottom: 1px solid rgba(56, 189, 248, 0.14);
+  color: #f1f5f9;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  overflow: hidden;
 }
-.dex-panel-hdr small {
-  color: #94a3b8;
-  font-weight: 400;
+.dex-panel-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.36rem;
+  min-width: 0;
+  overflow: hidden;
+}
+.dex-panel-title strong {
+  font-weight: 700;
+  color: #f8fafc;
+}
+.dex-hdr-sep {
+  color: #4f6789;
+  font-weight: 700;
+}
+.dex-hdr-cue {
+  color: #849bb9;
+  font-size: 0.69rem;
+  font-weight: 500;
 }
 .dex-mono-dim {
-  font-family: var(--md-code-font-family, monospace);
+  font-family: var(--dex-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 0.7rem;
   color: #94a3b8;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.dex-canvas-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 520 / 386;
+  overflow: hidden;
+  background: #070e1c;
 }
 .dex-canvas {
-  display: block;
+  position: absolute;
+  inset: 0;
   width: 100%;
-  height: auto;
-  aspect-ratio: 520 / 440;
-  background: #070e1c;
+  height: 100%;
+  display: block;
   touch-action: none;
 }
 #dex-globe {
   cursor: grab;
 }
-#dex-globe:active {
+#dex-globe.is-dragging {
   cursor: grabbing;
 }
-.dex-legend {
+#dex-mercator {
+  cursor: crosshair;
+}
+/* Floating glass micro-controls on Globe */
+.dex-globe-hud {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
   display: flex;
-  flex-wrap: wrap;
-  gap: 1rem;
+  align-items: center;
+  gap: 4px;
+  z-index: 4;
+}
+.dex-hud-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
-  margin: 0.55rem 0 0.75rem;
+  height: 26px;
+  min-width: 26px;
+  padding: 0 0.42rem;
+  border-radius: 7px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(9, 19, 38, 0.74);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #e2e8f0;
   font-size: 0.75rem;
-  opacity: 0.9;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition: border-color 0.14s, background-color 0.14s, color 0.14s;
+}
+.dex-hud-btn:hover {
+  border-color: rgba(56, 189, 248, 0.65);
+  background: rgba(14, 34, 66, 0.88);
+  color: #38bdf8;
+}
+.dex-hud-btn-wide {
+  gap: 0.3rem;
+  padding: 0 0.58rem;
+  font-size: 0.7rem;
+}
+.dex-spiral-badge {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  z-index: 4;
+  padding: 0.24rem 0.56rem;
+  border-radius: 6px;
+  border: 1px solid rgba(245, 158, 11, 0.48);
+  background: rgba(12, 22, 42, 0.84);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  color: #fbbf24;
+  font-family: var(--dex-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.67rem;
+  font-weight: 600;
+  pointer-events: none;
+  white-space: nowrap;
+}
+/* Floating Glass HUD Tooltip */
+.dex-tip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 6;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate3d(0, 0, 0);
+  transition: opacity 0.08s ease-out;
+  padding: 0.36rem 0.56rem;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.30);
+  background: rgba(8, 17, 34, 0.88);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.42);
+  color: #f1f5f9;
+  font-family: var(--dex-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.68rem;
+  line-height: 1.42;
+  white-space: nowrap;
+  max-width: 240px;
+}
+.dex-tip.visible {
+  opacity: 1;
+}
+.dex-tip-head {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 700;
+  color: #f8fafc;
+}
+.dex-tip-sub {
+  color: #94a3b8;
+  font-size: 0.65rem;
+}
+.dex-tip-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+/* Slim legend strip */
+.dex-legend {
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0.34rem 0 0.42rem;
+  padding: 0 0.15rem;
+  font-size: 0.73rem;
+  color: var(--dex-fg-muted);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.dex-legend-items {
+  display: flex;
+  align-items: center;
+  gap: 0.95rem;
+  overflow: hidden;
 }
 .dex-swatch {
   display: inline-block;
@@ -1056,8 +1345,8 @@ via the real <code>#![no_std]</code> Rust <strong><code>dromic-core</code> v1.1.
   margin-right: 0.35rem;
   border-radius: 2px;
 }
-.dex-sw-geod { background: #38bdf8; }
-.dex-sw-rhumb { background: #f59e0b; }
+.dex-sw-geod { background: #38bdf8; box-shadow: 0 0 6px rgba(56, 189, 248, 0.55); }
+.dex-sw-rhumb { background: #f59e0b; box-shadow: 0 0 6px rgba(245, 158, 11, 0.55); }
 .dex-sw-hit {
   width: 9px;
   height: 9px;
@@ -1068,38 +1357,315 @@ via the real <code>#![no_std]</code> Rust <strong><code>dromic-core</code> v1.1.
 .dex-sw-band {
   background: repeating-linear-gradient(90deg, #94a3b8 0 4px, transparent 4px 7px);
 }
-.dex-stats {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.6rem;
-  margin-bottom: 0.8rem;
+.dex-ell-pill {
+  appearance: none;
+  height: 22px;
+  padding: 0 0.56rem;
+  border-radius: 999px;
+  border: 1px solid var(--dex-border);
+  background: var(--dex-bg-pill);
+  color: var(--dex-fg-muted);
+  font-family: var(--dex-mono);
+  font-size: 0.68rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: border-color 0.15s, background-color 0.15s, color 0.15s;
+}
+.dex-ell-pill:hover {
+  border-color: var(--dex-accent-border);
+  color: var(--dex-accent);
+}
+.dex-ell-pill.is-custom {
+  background: var(--dex-accent-soft);
+  border-color: var(--dex-accent-border);
+  color: var(--dex-accent);
+}
+/* 4. Contextual hero control deck */
+.dex-hero-deck {
+  height: 46px;
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0 0.78rem;
+  margin-bottom: 0.45rem;
+  border-radius: 10px;
+  border: 1px solid var(--dex-border);
+  background: var(--dex-bg-card);
+  box-shadow: var(--dex-shadow-sm);
 }
 @media (max-width: 720px) {
-  .dex-stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .dex-hero-deck {
+    height: auto;
+    flex-wrap: wrap;
+    padding: 0.5rem 0.72rem;
   }
 }
-.dex-stat {
-  padding: 0.55rem 0.7rem;
+.dex-play-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.36rem;
+  width: 82px;
+  height: 30px;
+  flex-shrink: 0;
   border-radius: 8px;
-  border: 1px solid var(--md-default-fg-color--lightest, #263449);
-  background: var(--md-code-bg-color, #0f172a);
-}
-.dex-stat-lbl {
-  font-size: 0.7rem;
-  opacity: 0.72;
-  margin-bottom: 0.15rem;
-}
-.dex-stat-val {
-  font-family: var(--md-code-font-family, monospace);
-  font-size: 0.92rem;
+  border: 1px solid var(--dex-accent);
+  background: var(--dex-accent);
+  color: #ffffff;
+  font-size: 0.76rem;
   font-weight: 700;
+  box-shadow: 0 1px 4px var(--dex-accent-soft);
+  cursor: pointer;
+  transition: filter 0.14s, background-color 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+[data-md-color-scheme="slate"] .dex-play-btn {
+  color: #041222;
+}
+.dex-play-btn:hover {
+  filter: brightness(1.08);
+  box-shadow: 0 0 0 3px var(--dex-accent-soft);
+}
+.dex-play-btn.is-playing {
+  background: var(--dex-ok);
+  border-color: var(--dex-ok);
+  color: #ffffff;
+  box-shadow: 0 0 0 3px var(--dex-ok-bg);
+}
+[data-md-color-scheme="slate"] .dex-play-btn.is-playing {
+  color: #041222;
+}
+.dex-play-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+.dex-hero-slider-wrap {
+  flex: 1;
+  min-width: 180px;
+  display: flex;
+  align-items: center;
+  gap: 0.62rem;
+}
+.dex-hero-label {
+  width: 92px;
+  text-align: right;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--dex-fg);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.dex-hero-range {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--dex-accent) 0%, var(--dex-accent) var(--dex-pct, 50%), var(--dex-track-bg) var(--dex-pct, 50%), var(--dex-track-bg) 100%);
+  outline: none;
+  margin: 0;
+  cursor: pointer;
+}
+.dex-hero-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--dex-accent);
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 6px rgba(2, 132, 199, 0.48);
+  cursor: pointer;
+  transition: transform 0.12s, box-shadow 0.12s;
+}
+.dex-hero-range::-webkit-slider-thumb:hover,
+.dex-hero-range:active::-webkit-slider-thumb {
+  transform: scale(1.14);
+  box-shadow: 0 0 0 4px var(--dex-accent-soft), 0 1px 8px rgba(2, 132, 199, 0.55);
+}
+.dex-hero-range::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--dex-accent);
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 6px rgba(2, 132, 199, 0.48);
+  cursor: pointer;
+  transition: transform 0.12s, box-shadow 0.12s;
+}
+.dex-hero-range::-moz-range-thumb:hover {
+  transform: scale(1.14);
+  box-shadow: 0 0 0 4px var(--dex-accent-soft), 0 1px 8px rgba(2, 132, 199, 0.55);
+}
+.dex-hero-val {
+  min-width: 92px;
+  padding: 0.18rem 0.5rem;
+  border-radius: 6px;
+  border: 1px solid var(--dex-border);
+  background: var(--dex-bg-subtle);
+  color: var(--dex-fg);
+  font-family: var(--dex-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-align: right;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.dex-ft-toggle {
+  position: relative;
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.36rem;
+  height: 30px;
+  padding: 0 0.72rem;
+  flex-shrink: 0;
+  border-radius: 8px;
+  border: 1px solid var(--dex-border);
+  background: var(--dex-bg-pill);
+  color: var(--dex-fg-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s, background-color 0.15s;
+}
+.dex-ft-toggle:hover,
+.dex-ft-toggle[aria-expanded="true"] {
+  border-color: var(--dex-accent-border);
+  background: var(--dex-accent-soft);
+  color: var(--dex-accent);
+}
+.dex-ft-chev {
+  display: block;
+  flex-shrink: 0;
+  transition: transform 0.18s ease;
+}
+.dex-ft-toggle[aria-expanded="true"] .dex-ft-chev {
+  transform: rotate(180deg);
+}
+.dex-ft-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: transparent;
+  transition: background-color 0.15s;
+  pointer-events: none;
+}
+.dex-ft-dot.active {
+  background: var(--dex-rhumb);
+  box-shadow: 0 0 6px var(--dex-rhumb);
+}
+/* 5. Collapsible Fine-Tune drawer */
+.dex-drawer {
+  margin-bottom: 0.55rem;
+  padding: 0.75rem 0.85rem;
+  border-radius: 10px;
+  border: 1px solid var(--dex-border);
+  background: var(--dex-bg-subtle);
+  box-shadow: var(--dex-shadow-sm);
+}
+.dex-drawer-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-bottom: 0.68rem;
+  padding-bottom: 0.62rem;
+  border-bottom: 1px solid var(--dex-border);
+}
+.dex-drawer-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.42rem;
+}
+.dex-drawer-lbl {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--dex-fg-dim);
+}
+.dex-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  border-radius: 7px;
+  overflow: hidden;
+  border: 1px solid var(--dex-border);
+  background: var(--dex-bg-card);
+}
+.dex-tab {
+  appearance: none;
+  border: 0;
+  padding: 0.3rem 0.62rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  background: transparent;
+  color: var(--dex-fg-muted);
+  white-space: nowrap;
+  transition: background-color 0.14s, color 0.14s;
+}
+.dex-tab + .dex-tab {
+  border-left: 1px solid var(--dex-border);
+}
+.dex-tab:hover {
+  color: var(--dex-fg);
+}
+.dex-tab.active {
+  background: var(--dex-accent);
+  color: #ffffff;
+}
+[data-md-color-scheme="slate"] .dex-tab.active {
+  color: #041222;
+}
+.dex-ell-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+.dex-ell-chip {
+  appearance: none;
+  border: 1px solid var(--dex-border);
+  background: var(--dex-bg-card);
+  color: var(--dex-fg-muted);
+  border-radius: 999px;
+  padding: 0.24rem 0.58rem;
+  font-size: 0.71rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.14s, background-color 0.14s, color 0.14s;
+}
+.dex-ell-chip:hover {
+  border-color: var(--dex-border-strong);
+  color: var(--dex-fg);
+}
+.dex-ell-chip.active {
+  background: var(--dex-accent-soft);
+  border-color: var(--dex-accent-border);
+  color: var(--dex-accent);
+}
+.dex-btn-reset {
+  height: 25px;
+  padding: 0 0.55rem;
+  font-size: 0.71rem;
 }
 .dex-controls {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.75rem;
-  margin-bottom: 0.75rem;
+  gap: 0.65rem;
 }
 @media (max-width: 760px) {
   .dex-controls {
@@ -1107,37 +1673,40 @@ via the real <code>#![no_std]</code> Rust <strong><code>dromic-core</code> v1.1.
   }
 }
 .dex-ctrl-card {
-  padding: 0.65rem 0.8rem;
+  padding: 0.6rem 0.75rem;
   border-radius: 8px;
-  border: 1px solid var(--md-default-fg-color--lightest, #263449);
-  background: var(--md-code-bg-color, #0f172a);
+  border: 1px solid var(--dex-border);
+  background: var(--dex-bg-card);
 }
 .dex-card-geod { border-top: 3px solid #38bdf8; }
 .dex-card-rhumb { border-top: 3px solid #f59e0b; }
-.dex-range-card { margin-bottom: 0.75rem; border-top: 3px solid #10b981; }
+.dex-range-card { margin-top: 0.65rem; border-top: 3px solid #10b981; }
 .dex-ctrl-title {
   display: flex;
   align-items: center;
-  gap: 0.45rem;
+  gap: 0.42rem;
   font-weight: 700;
-  font-size: 0.8rem;
-  margin-bottom: 0.5rem;
+  font-size: 0.76rem;
+  color: var(--dex-fg);
+  margin-bottom: 0.45rem;
 }
 .dex-dot {
-  width: 9px;
-  height: 9px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   display: inline-block;
+  flex-shrink: 0;
 }
 .dex-dot-geod { background: #38bdf8; }
 .dex-dot-rhumb { background: #f59e0b; }
+.dex-dot-hit { background: #10b981; }
 .dex-sliders {
   display: grid;
-  gap: 0.35rem;
+  gap: 0.34rem;
 }
 .dex-sliders-row {
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.75rem;
+  gap: 0.65rem;
 }
 @media (max-width: 720px) {
   .dex-sliders-row {
@@ -1146,141 +1715,419 @@ via the real <code>#![no_std]</code> Rust <strong><code>dromic-core</code> v1.1.
 }
 .dex-row {
   display: grid;
-  grid-template-columns: 82px 1fr 78px;
+  grid-template-columns: 78px 1fr 74px;
   align-items: center;
-  gap: 0.45rem;
+  gap: 0.42rem;
 }
 .dex-row label {
-  font-size: 0.74rem;
-  font-family: var(--md-code-font-family, monospace);
-  opacity: 0.88;
+  font-size: 0.72rem;
+  font-family: var(--dex-mono);
+  color: var(--dex-fg-muted);
+  white-space: nowrap;
 }
 .dex-row input[type="range"] {
   width: 100%;
   margin: 0;
+  accent-color: #0284c7;
+}
+[data-md-color-scheme="slate"] .dex-row input[type="range"] {
   accent-color: #38bdf8;
 }
 .dex-card-rhumb .dex-row input[type="range"] {
   accent-color: #f59e0b;
 }
+.dex-range-card .dex-row input[type="range"] {
+  accent-color: #10b981;
+}
 .dex-row input[type="number"] {
   width: 100%;
-  padding: 0.18rem 0.3rem;
-  border-radius: 4px;
-  border: 1px solid var(--md-default-fg-color--lightest, #334155);
-  background: var(--md-default-bg-color, #070e1c);
-  color: var(--md-default-fg-color, #e2e8f0);
-  font-family: var(--md-code-font-family, monospace);
-  font-size: 0.74rem;
+  height: 24px;
+  padding: 0 0.32rem;
+  border-radius: 5px;
+  border: 1px solid var(--dex-border);
+  background: var(--dex-input-bg);
+  color: var(--dex-fg);
+  font-family: var(--dex-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.72rem;
   text-align: right;
 }
+/* 6. Fixed-height telemetry strip */
+.dex-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.55rem;
+  margin-bottom: 0.45rem;
+}
+@media (max-width: 720px) {
+  .dex-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.dex-stat {
+  height: 54px;
+  padding: 0 0.72rem;
+  border-radius: 9px;
+  border: 1px solid var(--dex-border);
+  background: var(--dex-bg-card);
+  box-shadow: var(--dex-shadow-sm);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  overflow: hidden;
+}
+.dex-stat-lbl {
+  font-size: 0.66rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--dex-fg-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-bottom: 0.12rem;
+}
+.dex-lbl-math {
+  text-transform: none;
+  font-family: var(--dex-mono);
+  letter-spacing: 0;
+  font-weight: 600;
+}
+.dex-stat-val {
+  font-family: var(--dex-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.94rem;
+  font-weight: 700;
+  line-height: 1.22;
+  color: var(--dex-fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dex-unit {
+  font-size: 0.78em;
+  font-weight: 500;
+  opacity: 0.74;
+}
+.dex-c-geod { color: var(--dex-geod); }
+.dex-c-rhumb { color: var(--dex-rhumb); }
+.dex-c-ok { color: var(--dex-ok); }
+/* 7. Stable fixed-height crossing table */
 .dex-table-wrap {
+  height: 170px;
+  overflow-y: auto;
   overflow-x: auto;
-  border-radius: 8px;
-  border: 1px solid var(--md-default-fg-color--lightest, #263449);
+  scrollbar-gutter: stable;
+  border-radius: 10px;
+  border: 1px solid var(--dex-border);
+  background: var(--dex-bg-card);
+  box-shadow: var(--dex-shadow-sm);
 }
-.dex-table {
+.dex-root table.dex-table {
   width: 100%;
-  border-collapse: collapse;
-  font-family: var(--md-code-font-family, monospace);
-  font-size: 0.76rem;
+  margin: 0 !important;
+  border: 0 !important;
+  display: table !important;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-family: var(--dex-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.74rem;
+  background: transparent;
 }
-.dex-table th, .dex-table td {
-  padding: 0.42rem 0.6rem;
+.dex-root table.dex-table th,
+.dex-root table.dex-table td {
+  height: 32px;
+  padding: 0 0.58rem !important;
   text-align: right;
-  border-bottom: 1px solid var(--md-default-fg-color--lightest, #1e293b);
+  vertical-align: middle;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border: 0;
+  border-bottom: 1px solid var(--dex-border);
+  color: var(--dex-fg);
 }
-.dex-table th:first-child, .dex-table td:first-child {
+.dex-root table.dex-table th:first-child,
+.dex-root table.dex-table td:first-child {
   text-align: center;
 }
-.dex-table th {
-  font-family: var(--md-text-font-family, sans-serif);
+.dex-root table.dex-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  height: 32px;
+  font-family: var(--md-text-font-family, system-ui, -apple-system, sans-serif);
   font-weight: 700;
-  font-size: 0.73rem;
-  background: var(--md-code-bg-color, #0f172a);
+  font-size: 0.71rem;
+  color: var(--dex-fg-muted);
+  background: var(--dex-table-head);
+  border-bottom: 1px solid var(--dex-border-strong);
 }
-.dex-table tbody tr.dex-hit-row {
+.dex-root table.dex-table tbody tr.dex-hit-row {
   cursor: pointer;
+  transition: background-color 0.1s;
 }
-.dex-table tbody tr.dex-hit-row:hover {
-  background: rgba(56, 189, 248, 0.10);
+.dex-root table.dex-table tbody tr.dex-hit-row:hover,
+.dex-root table.dex-table tbody tr.dex-hit-row.hovered {
+  background: var(--dex-row-hover);
 }
-.dex-table tbody tr.dex-hit-row.selected {
-  background: rgba(16, 185, 129, 0.16);
+.dex-root table.dex-table tbody tr.dex-hit-row.selected {
+  background: var(--dex-row-sel);
 }
-.dex-empty {
+.dex-root table.dex-table td.dex-empty {
   text-align: center !important;
-  opacity: 0.7;
-  padding: 0.85rem !important;
+  color: var(--dex-fg-dim);
+  height: 136px;
+  border-bottom: 0;
 }
 </style>
 
 <script>
 (function () {
   const ELLIPSOIDS = {
-    wgs84:   { name: "WGS84",   a: 6378137.0,        f: 1.0 / 298.257223563,       py: "dromic.WGS84" },
-    mars:    { name: "Mars",    a: 3396190.0,        f: 1.0 / 169.8944472236118,   py: "dromic.MARS" },
-    sphere:  { name: "Sphere",  a: 6371008.77141506, f: 0.0,                       py: "dromic.Ellipsoid(6371008.77141506, 0.0)" },
-    oblate:  { name: "Oblate",  a: 6378137.0,        f: 0.01,                      py: "dromic.Ellipsoid(6378137.0, 0.01)" },
-    prolate: { name: "Prolate", a: 6378137.0,        f: -0.01,                     py: "dromic.Ellipsoid(6378137.0, -0.01)" },
+    wgs84:   { name: "WGS84",        short: "WGS84",         a: 6378137.0,        f: 1.0 / 298.257223563,     py: "dromic.WGS84" },
+    mars:    { name: "Mars",         short: "Mars",          a: 3396190.0,        f: 1.0 / 169.8944472236118, py: "dromic.MARS" },
+    sphere:  { name: "Sphere",       short: "Sphere",        a: 6371008.77141506, f: 0.0,                     py: "dromic.Ellipsoid(6371008.77141506, 0.0)" },
+    oblate:  { name: "Oblate +0.01", short: "Oblate +0.01",  a: 6378137.0,        f: 0.01,                    py: "dromic.Ellipsoid(6378137.0, 0.01)" },
+    prolate: { name: "Prolate \u22120.01", short: "Prolate \u22120.01", a: 6378137.0, f: -0.01,               py: "dromic.Ellipsoid(6378137.0, -0.01)" },
   };
 
   const PRESETS = {
     trans_eq: {
       mode: "segment",
       ellipsoid: "wgs84",
-      note: "Classic trans-equatorial S-curve (Paper Fig. 1 & Quickstart): a straight line in Mercator cuts the geodesic S-wave 3 times across the equator.",
+      note: "Trans-equatorial S-curve: a straight Mercator rhumb line cuts the geodesic wave 3 times across the equator.",
       seg: { gla1: -45, glo1: -70, gla2: 45, glo2: 70, rla1: -50, rlo1: -70, rla2: 50, rlo2: 70 },
       unb: { gla: -45, glo: -70, gazi: 44.8, rla: -50, rlo: -70, razi: 49.0 },
       range: { sMinKm: 0, sMaxKm: 40000, maxHits: 12 },
       view: { lat: 6, lon: 0, zoom: 1.0 },
+      hero: {
+        label: "Rhumb Tilt",
+        min: 18, max: 76, step: 0.5, periodSec: 7.5,
+        get: (st) => Math.max(18, Math.min(76, Math.abs(st.seg.rla2))),
+        set: (st, v) => { st.seg.rla1 = -v; st.seg.rla2 = v; },
+        fmt: (v) => "\u00B1" + cleanZero(v, 0.05).toFixed(1) + "\u00B0",
+      },
     },
     tangency: {
       mode: "within",
       ellipsoid: "wgs84",
-      note: "Multiplicity-2 tangency experiment (Proposition 3): drag Rhumb Lat from 44.0\u00B0 toward 45.0\u00B0 (the geodesic\u2019s Clairaut turning latitude) and watch the two crossings coalesce and vanish.",
+      note: "Multiplicity-2 tangency: sweep Rhumb Lat past 45.0\u00B0 (Clairaut peak) as two crossings coalesce and vanish.",
       seg: { gla1: 0, glo1: 0, gla2: 45, glo2: 90, rla1: 44.5, rlo1: 20, rla2: 44.5, rlo2: 160 },
       unb: { gla: 0, glo: 0, gazi: 45, rla: 44.5, rlo: 0, razi: 90 },
       range: { sMinKm: 0, sMaxKm: 40000, maxHits: 12 },
       view: { lat: 40, lon: 90, zoom: 1.15 },
+      hero: {
+        label: "Rhumb Lat",
+        min: 38.0, max: 47.0, step: 0.05, periodSec: 7.0,
+        get: (st) => Math.max(38.0, Math.min(47.0, st.unb.rla)),
+        set: (st, v) => { st.unb.rla = Number(v.toFixed(2)); },
+        fmt: (v) => fmtLatHemi(v, 2),
+      },
     },
     spiral: {
       mode: "closest",
       ellipsoid: "wgs84",
-      note: "Tight rhumb spiral (Theorem 6): the loxodrome wraps ~847 times (31.36 million km) before entering the geodesic\u2019s [\u221220\u00B0, +20\u00B0] Clairaut band. The first-integer rule solves it in O(1) time without stepping through wraps.",
+      note: "Theorem 6 tight spiral: ~847 wraps (31.36 M km) solved in O(1) time without stepping through loops.",
       seg: { gla1: 0, glo1: 0, gla2: 20, glo2: 90, rla1: 25, rlo1: 0, rla2: 19, rlo2: 90 },
       unb: { gla: 0, glo: 0, gazi: 70, rla: 25, rlo: 0, razi: 90.001 },
       range: { sMinKm: 0, sMaxKm: 40000, maxHits: 12 },
       view: { lat: 20, lon: 88, zoom: 1.05 },
+      hero: {
+        label: "Spiral Pitch",
+        min: 0, max: 1, step: 0.002, periodSec: 8.5,
+        get: (st) => {
+          const delta = Math.max(0.001, st.unb.razi - 90.0);
+          return Math.max(0, Math.min(1, Math.log(delta / 0.001) / Math.log(5000)));
+        },
+        set: (st, t) => {
+          const azi = 90.0 + 0.001 * Math.pow(5000, Math.max(0, Math.min(1, t)));
+          st.unb.razi = Number(azi.toFixed(4));
+        },
+        fmt: (t) => {
+          const azi = 90.0 + 0.001 * Math.pow(5000, Math.max(0, Math.min(1, t)));
+          return azi.toFixed(3) + "\u00B0";
+        },
+      },
     },
     polar: {
       mode: "segment",
       ellipsoid: "wgs84",
-      note: "Near-polar geometry: the geodesic arcs across the Arctic within ~0.1\u00B0 of the North Pole while cutting a high-latitude rhumb line at 88.8\u00B0N.",
+      note: "Near-polar geometry: geodesic grazes within 0.1\u00B0 of the North Pole while cutting an 88.8\u00B0N rhumb parallel.",
       seg: { gla1: 30, glo1: 0, gla2: 30, glo2: 179.8, rla1: 88.8, rlo1: -90, rla2: 88.8, rlo2: 90 },
       unb: { gla: 30, glo: 0, gazi: 0.1, rla: 88.8, rlo: -90, razi: 90 },
       range: { sMinKm: 0, sMaxKm: 40000, maxHits: 12 },
       view: { lat: 76, lon: 85, zoom: 1.25 },
+      hero: {
+        label: "Arctic Lat",
+        min: 65.0, max: 89.2, step: 0.1, periodSec: 7.5,
+        get: (st) => Math.max(65.0, Math.min(89.2, st.seg.rla1)),
+        set: (st, v) => {
+          const rv = Number(v.toFixed(1));
+          st.seg.rla1 = rv;
+          st.seg.rla2 = rv;
+        },
+        fmt: (v) => fmtLatHemi(v, 1),
+      },
     },
     maritime: {
       mode: "segment",
       ellipsoid: "wgs84",
-      note: "Trans-Atlantic route comparison (Norfolk, VA \u2192 Southampton, UK): constant-compass rhumb line vs. shortest-path WGS84 geodesic, sharing endpoints with exact distance saved.",
+      note: "Norfolk \u2192 Southampton: constant-compass rhumb line vs. shortest WGS84 geodesic with live great-circle savings.",
       seg: { gla1: 36.85, glo1: -76.29, gla2: 50.80, glo2: -1.09, rla1: 36.85, rlo1: -76.29, rla2: 50.80, rlo2: -1.09 },
       unb: { gla: 36.85, glo: -76.29, gazi: 51.3, rla: 36.85, rlo: -76.29, razi: 75.0 },
       range: { sMinKm: 0, sMaxKm: 40000, maxHits: 12 },
       view: { lat: 44, lon: -38, zoom: 1.35 },
+      hero: {
+        label: "Dest Lat",
+        min: 10.0, max: 72.0, step: 0.2, periodSec: 7.5,
+        get: (st) => Math.max(10.0, Math.min(72.0, st.seg.gla2)),
+        set: (st, v) => {
+          const rv = Number(v.toFixed(2));
+          st.seg.gla2 = rv;
+          st.seg.rla2 = rv;
+        },
+        fmt: (v) => fmtLatHemi(v, 1),
+      },
     },
     orbit: {
       mode: "within",
       ellipsoid: "wgs84",
-      note: "Full-orbit enumeration: finds all crossings along 45,000 km of the geodesic in ascending arc-length order, each verified independently to nanometer precision.",
+      note: "Full-orbit enumeration: all crossings across 45,000 km sorted by arc length to nanometer precision.",
       seg: { gla1: 0, glo1: 0, gla2: 45, glo2: 90, rla1: 10, rlo1: -90, rla2: 10, rlo2: 90 },
       unb: { gla: 0, glo: 0, gazi: 45, rla: 10, rlo: 0, razi: 82 },
       range: { sMinKm: 0, sMaxKm: 45000, maxHits: 16 },
       view: { lat: 18, lon: 45, zoom: 1.0 },
+      hero: {
+        label: "Rhumb Course",
+        min: 55.0, max: 89.0, step: 0.2, periodSec: 8.0,
+        get: (st) => Math.max(55.0, Math.min(89.0, st.unb.razi)),
+        set: (st, v) => { st.unb.razi = Number(v.toFixed(1)); },
+        fmt: (v) => cleanZero(v, 0.05).toFixed(1) + "\u00B0",
+      },
     },
   };
+
+  const FALLBACK_HERO = {
+    segment: {
+      label: "Rhumb End Lat",
+      min: -80, max: 80, step: 0.5, periodSec: 8.0,
+      get: (st) => Math.max(-80, Math.min(80, st.seg.rla2)),
+      set: (st, v) => { st.seg.rla2 = Number(v.toFixed(1)); },
+      fmt: (v) => fmtLatHemi(v, 1),
+    },
+    unbounded: {
+      label: "Rhumb Lat",
+      min: -75, max: 75, step: 0.2, periodSec: 8.0,
+      get: (st) => Math.max(-75, Math.min(75, st.unb.rla)),
+      set: (st, v) => { st.unb.rla = Number(v.toFixed(2)); },
+      fmt: (v) => fmtLatHemi(v, 1),
+    },
+  };
+
+  function cleanZero(v, eps) {
+    if (!Number.isFinite(v)) return v;
+    return Math.abs(v) < (eps === undefined ? 1e-12 : eps) ? 0.0 : v;
+  }
+
+  function wrapLon(lon) {
+    const w = ((((lon + 180.0) % 360.0) + 360.0) % 360.0) - 180.0;
+    return cleanZero(w, 1e-12);
+  }
+
+  function shortestLonDelta(fromLon, toLon) {
+    return ((((toLon - fromLon) + 540.0) % 360.0) + 360.0) % 360.0 - 180.0;
+  }
+
+  function fmtLatHemi(lat, dec) {
+    if (!Number.isFinite(lat)) return "\u2014";
+    const d = dec === undefined ? 1 : dec;
+    const eps = 0.5 * Math.pow(10, -d);
+    const c = cleanZero(lat, eps);
+    return Math.abs(c).toFixed(d) + "\u00B0" + (c >= 0 ? "N" : "S");
+  }
+
+  function fmtLonHemi(lon, dec) {
+    if (!Number.isFinite(lon)) return "\u2014";
+    const d = dec === undefined ? 1 : dec;
+    const eps = 0.5 * Math.pow(10, -d);
+    const c = cleanZero(lon, eps);
+    return Math.abs(c).toFixed(d) + "\u00B0" + (c >= 0 ? "E" : "W");
+  }
+
+  function fmtDist(m) {
+    if (!Number.isFinite(m)) return "\u2014";
+    const abs = Math.abs(m);
+    if (abs >= 1e9) {
+      const val = cleanZero(m / 1e9, 0.005);
+      return val.toFixed(2) + " M km";
+    }
+    if (abs >= 1e3) {
+      const val = cleanZero(m / 1e3, 0.05);
+      return val.toLocaleString("en-US", {
+        minimumFractionDigits: 1,
+        maximumFractionDigits: 1,
+      }) + " km";
+    }
+    return cleanZero(m, 0.05).toFixed(1) + " m";
+  }
+
+  function fmtKmNum(m) {
+    const val = cleanZero(m / 1e3, 0.05);
+    return val.toLocaleString("en-US", {
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1,
+    });
+  }
+
+  function fmtDeg(d) {
+    if (!Number.isFinite(d)) return "\u2014";
+    return cleanZero(d, 5e-7).toFixed(6);
+  }
+
+  function fmtGap(m) {
+    if (!Number.isFinite(m)) return "\u2014";
+    const c = Math.abs(m);
+    const nm = c * 1e9;
+    if (nm < 1000) return cleanZero(nm, 0.005).toFixed(2) + " nm";
+    if (nm < 1e6) return cleanZero(nm / 1e3, 0.005).toFixed(2) + " \u00B5m";
+    return cleanZero(c * 1e3, 0.0005).toFixed(3) + " mm";
+  }
+
+  function fmtGapHtml(m) {
+    if (!Number.isFinite(m)) return "\u2014";
+    const c = Math.abs(m);
+    const nm = c * 1e9;
+    if (nm < 1000) return cleanZero(nm, 0.005).toFixed(2) + ' <span class="dex-unit">nm</span>';
+    if (nm < 1e6) return cleanZero(nm / 1e3, 0.005).toFixed(2) + ' <span class="dex-unit">\u00B5m</span>';
+    return cleanZero(c * 1e3, 0.0005).toFixed(3) + ' <span class="dex-unit">mm</span>';
+  }
+
+  function fmtDistHtml(m) {
+    if (!Number.isFinite(m)) return "\u2014";
+    const abs = Math.abs(m);
+    if (abs >= 1e9) {
+      const val = cleanZero(m / 1e9, 0.005);
+      return val.toFixed(2) + ' <span class="dex-unit">M km</span>';
+    }
+    if (abs >= 1e3) {
+      const val = cleanZero(m / 1e3, 0.05);
+      return val.toLocaleString("en-US", {
+        minimumFractionDigits: 1,
+        maximumFractionDigits: 1,
+      }) + ' <span class="dex-unit">km</span>';
+    }
+    return cleanZero(m, 0.05).toFixed(1) + ' <span class="dex-unit">m</span>';
+  }
+
+  function fmtTimeHtml(us) {
+    if (!Number.isFinite(us)) return "\u2014";
+    if (us < 1.0) return '&lt; 1.0 <span class="dex-unit">\u00B5s</span>';
+    if (us < 1000) return us.toFixed(1) + ' <span class="dex-unit">\u00B5s</span>';
+    return (us / 1000).toFixed(2) + ' <span class="dex-unit">ms</span>';
+  }
 
   function getWasm() {
     if (!window.__dromicWasmPromise) {
@@ -1308,6 +2155,14 @@ via the real <code>#![no_std]</code> Rust <strong><code>dromic-core</code> v1.1.
         const { instance } = await WebAssembly.instantiate(bytes, {});
         const ex = instance.exports;
         const ptr = ex.dromic_buf_ptr();
+        // Warm up WASM JIT paths before the first timed solve so initial paint reports steady-state latency
+        const wa = ELLIPSOIDS.wgs84.a;
+        const wf = ELLIPSOIDS.wgs84.f;
+        for (let i = 0; i < 4; i++) {
+          ex.dromic_geodesic_rhumb_segment_intersections(wa, wf, -45, -70, 45, 70, -50, -70, 50, 70);
+          ex.dromic_geodesic_rhumb_intersect(wa, wf, 0, 0, 70, 25, 0, 90.001);
+          ex.dromic_geodesic_rhumb_intersections_within(wa, wf, 0, 0, 45, 44.5, 0, 90, 0, 4e7, 12);
+        }
         return {
           ex,
           byteLength: bytes.byteLength,
@@ -1337,6 +2192,30 @@ via the real <code>#![no_std]</code> Rust <strong><code>dromic-core</code> v1.1.
     return psi;
   }
 
+  function inverseIsometricLat(psi, f) {
+    const e2 = f * (2.0 - f);
+    let phi = Math.atan(Math.sinh(psi));
+    const maxPhi = (84.5 * Math.PI) / 180.0;
+    for (let i = 0; i < 6; i++) {
+      phi = Math.max(-maxPhi, Math.min(maxPhi, phi));
+      const s = Math.sin(phi);
+      const c = Math.cos(phi);
+      let cur = Math.asinh(s / c);
+      if (e2 > 0.0) {
+        const e = Math.sqrt(e2);
+        cur -= e * Math.atanh(e * s);
+      } else if (e2 < 0.0) {
+        const et = Math.sqrt(-e2);
+        cur += et * Math.atan(et * s);
+      }
+      const dpsi = (1.0 - e2) / (c * (1.0 - e2 * s * s));
+      const step = (cur - psi) / dpsi;
+      phi -= step;
+      if (Math.abs(step) < 1e-13) break;
+    }
+    return Math.max(-82.0, Math.min(82.0, (phi * 180.0) / Math.PI));
+  }
+
   function clairautMaxLatDeg(lat1Deg, azi1Deg, f) {
     const phi1 = (Math.max(-89.9999, Math.min(89.9999, lat1Deg)) * Math.PI) / 180.0;
     const beta1 = Math.atan((1.0 - f) * Math.tan(phi1));
@@ -1346,24 +2225,12 @@ via the real <code>#![no_std]</code> Rust <strong><code>dromic-core</code> v1.1.
     return (phiMax * 180.0) / Math.PI;
   }
 
-  function fmtDist(m) {
-    if (!Number.isFinite(m)) return "NaN";
-    const abs = Math.abs(m);
-    if (abs >= 1e9) return (m / 1e6).toLocaleString(undefined, { maximumFractionDigits: 1 }) + " Mm";
-    if (abs >= 1e3) return (m / 1e3).toLocaleString(undefined, { maximumFractionDigits: 2 }) + " km";
-    return m.toFixed(2) + " m";
-  }
-
-  function fmtDeg(d) {
-    if (!Number.isFinite(d)) return "NaN";
-    return (Math.abs(d) < 5e-7 ? 0.0 : d).toFixed(6);
-  }
-
-  function benchCall(fn) {
+  function benchCall(fn, budgetMs) {
+    const capMs = budgetMs || 2.5;
     const t0 = performance.now();
     let res = fn();
     let iters = 1;
-    while (iters < 3000 && performance.now() - t0 < 3.5) {
+    while (iters < 2000 && performance.now() - t0 < capMs) {
       res = fn();
       iters++;
     }
@@ -1371,27 +2238,37 @@ via the real <code>#![no_std]</code> Rust <strong><code>dromic-core</code> v1.1.
     return { res, us: elapsedUs };
   }
 
-  function fmtGap(m) {
-    if (!Number.isFinite(m)) return "\u2014";
-    const nm = m * 1e9;
-    if (nm < 1000) return nm.toFixed(2) + " nm";
-    if (nm < 1e6) return (nm / 1e3).toFixed(2) + " \u00B5m";
-    return (m * 1e3).toFixed(3) + " mm";
-  }
-
   function initExplorer() {
     const root = document.getElementById("dromic-explorer");
     if (!root || root.dataset.bound === "1") return;
     root.dataset.bound = "1";
 
-    const presetEl = document.getElementById("dex-preset");
-    const ellEl = document.getElementById("dex-ellipsoid");
+    const presetBtns = Array.from(root.querySelectorAll(".dex-preset-pill"));
+    const tabBtns = Array.from(root.querySelectorAll(".dex-tab"));
+    const ellBtns = Array.from(root.querySelectorAll(".dex-ell-chip"));
     const badgeEl = document.getElementById("dex-wasm-badge");
+    const badgeTextEl = badgeEl.querySelector(".dex-badge-text");
     const noteEl = document.getElementById("dex-note");
+    const globeStage = document.getElementById("dex-globe-stage");
+    const mercStage = document.getElementById("dex-merc-stage");
     const globeCanvas = document.getElementById("dex-globe");
     const mercCanvas = document.getElementById("dex-mercator");
+    const globeTipEl = document.getElementById("dex-globe-tip");
+    const mercTipEl = document.getElementById("dex-merc-tip");
+    const spiralBadgeEl = document.getElementById("dex-spiral-callout");
     const globeAngleEl = document.getElementById("dex-globe-angle");
     const mercBandEl = document.getElementById("dex-merc-band");
+    const ellBadgeEl = document.getElementById("dex-ell-badge");
+    const playBtn = document.getElementById("dex-play-btn");
+    const playIcoEl = document.getElementById("dex-play-ico");
+    const playLblEl = document.getElementById("dex-play-lbl");
+    const heroLabelEl = document.getElementById("dex-hero-label");
+    const heroSliderEl = document.getElementById("dex-hero-slider");
+    const heroValEl = document.getElementById("dex-hero-val");
+    const ftToggleBtn = document.getElementById("dex-finetune-toggle");
+    const ftDotEl = document.getElementById("dex-ft-dot");
+    const ftDrawerEl = document.getElementById("dex-finetune-drawer");
+    const resetBtn = document.getElementById("dex-reset-btn");
     const geodCtrlEl = document.getElementById("dex-ctrl-geod");
     const rhumbCtrlEl = document.getElementById("dex-ctrl-rhumb");
     const rangeWrapEl = document.getElementById("dex-range-wrap");
@@ -1403,7 +2280,13 @@ via the real <code>#![no_std]</code> Rust <strong><code>dromic-core</code> v1.1.
     const stExtraLblEl = document.getElementById("dex-st-extra-lbl");
     const stExtraEl = document.getElementById("dex-st-extra");
     const copyBtn = document.getElementById("dex-copy-py");
-    const tabBtns = Array.from(root.querySelectorAll(".dex-tab"));
+    const copyIcoEl = document.getElementById("dex-copy-ico");
+    const copyLblEl = document.getElementById("dex-copy-label");
+
+    const SVG_PLAY = '<svg viewBox="0 0 16 16" width="12" height="12" fill="currentColor"><path d="M4.6 3.1a.7.7 0 0 1 1.05-.6l7.5 4.9a.7.7 0 0 1 0 1.2l-7.5 4.9a.7.7 0 0 1-1.05-.6V3.1Z"/></svg>';
+    const SVG_PAUSE = '<svg viewBox="0 0 16 16" width="12" height="12" fill="currentColor"><rect x="3.5" y="2.8" width="3.2" height="10.4" rx="1"/><rect x="9.3" y="2.8" width="3.2" height="10.4" rx="1"/></svg>';
+    const SVG_COPY = '<svg class="dex-ico" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="2.2" width="8.3" height="9.6" rx="1.5"/><path d="M10.5 11.8v.7a1.5 1.5 0 0 1-1.5 1.5H3.7a1.5 1.5 0 0 1-1.5-1.5V5.7a1.5 1.5 0 0 1 1.5-1.5h1.8"/></svg>';
+    const SVG_CHECK = '<svg class="dex-ico" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 8.4l3 3L12.8 4.8"/></svg>';
 
     let wasm = null;
     let state = {
@@ -1418,6 +2301,209 @@ via the real <code>#![no_std]</code> Rust <strong><code>dromic-core</code> v1.1.
       lastResult: null,
     };
 
+    let hover = {
+      active: false,
+      source: null,
+      lat: 0,
+      lon: 0,
+      hitIdx: -1,
+      epId: null,
+      px: 0,
+      py: 0,
+    };
+
+    let globeGeom = { cx: 260, cy: 193, R: 165 };
+    let mercGeom = { w: 520, h: 386, pad: { l: 42, r: 14, t: 16, b: 26 }, pw: 464, ph: 344, psiLim: 2.6, f: 0 };
+
+    let globeAnim = null;
+    let playAnim = { running: false, raf: 0, lastTs: 0, dir: 1, val: 0 };
+    let globeDrag = null;
+    let pinDrag = null;
+    let sliderBindings = [];
+
+    function activeHeroSpec() {
+      const p = PRESETS[state.presetKey];
+      if (p && p.mode === state.mode && p.hero) return p.hero;
+      return state.mode === "segment" ? FALLBACK_HERO.segment : FALLBACK_HERO.unbounded;
+    }
+
+    function isCustomized() {
+      const p = PRESETS[state.presetKey];
+      if (!p) return false;
+      if (state.ellKey !== p.ellipsoid || state.mode !== p.mode) return true;
+      for (const k of Object.keys(p.seg)) {
+        if (Math.abs(state.seg[k] - p.seg[k]) > 1e-4) return true;
+      }
+      for (const k of Object.keys(p.unb)) {
+        if (Math.abs(state.unb[k] - p.unb[k]) > 1e-4) return true;
+      }
+      if (state.mode === "within") {
+        for (const k of Object.keys(p.range)) {
+          if (Math.abs(state.range[k] - p.range[k]) > 1e-4) return true;
+        }
+      }
+      return false;
+    }
+
+    function updateStatusChrome() {
+      const ell = ELLIPSOIDS[state.ellKey];
+      ellBadgeEl.textContent = ell.short;
+      ellBadgeEl.classList.toggle("is-custom", state.ellKey !== "wgs84");
+      ftDotEl.classList.toggle("active", isCustomized());
+      for (const b of presetBtns) {
+        const on = b.dataset.preset === state.presetKey;
+        b.classList.toggle("active", on);
+        b.setAttribute("aria-pressed", on ? "true" : "false");
+      }
+      for (const b of ellBtns) {
+        const on = b.dataset.ell === state.ellKey;
+        b.classList.toggle("active", on);
+        b.setAttribute("aria-pressed", on ? "true" : "false");
+      }
+      for (const b of tabBtns) {
+        const on = b.dataset.mode === state.mode;
+        b.classList.toggle("active", on);
+        b.setAttribute("aria-selected", on ? "true" : "false");
+      }
+    }
+
+    function updateHeroTrack(val, spec) {
+      const span = spec.max - spec.min;
+      const pct = span > 0 ? Math.max(0, Math.min(100, ((val - spec.min) / span) * 100)) : 0;
+      heroSliderEl.style.setProperty("--dex-pct", pct.toFixed(2) + "%");
+    }
+
+    function syncHeroControl() {
+      const h = activeHeroSpec();
+      const val = h.get(state);
+      heroLabelEl.textContent = h.label;
+      heroSliderEl.min = String(h.min);
+      heroSliderEl.max = String(h.max);
+      heroSliderEl.step = String(h.step);
+      heroSliderEl.value = String(val);
+      heroValEl.textContent = h.fmt(val);
+      updateHeroTrack(val, h);
+      playAnim.val = val;
+    }
+
+    function syncFineTuneInputs() {
+      for (const bind of sliderBindings) {
+        const raw = bind.targetObj[bind.key];
+        const v = cleanZero(raw, 1e-9);
+        const s = String(v);
+        if (bind.rng.value !== s) bind.rng.value = s;
+        if (document.activeElement !== bind.num && bind.num.value !== s) {
+          bind.num.value = s;
+        }
+      }
+    }
+
+    function stopPlay() {
+      if (!playAnim.running) return;
+      playAnim.running = false;
+      if (playAnim.raf) cancelAnimationFrame(playAnim.raf);
+      playAnim.raf = 0;
+      playBtn.classList.remove("is-playing");
+      playBtn.setAttribute("aria-pressed", "false");
+      playIcoEl.innerHTML = SVG_PLAY;
+      playLblEl.textContent = "Play";
+      if (state.lastResult) recomputeAndDraw(false);
+    }
+
+    function startPlay() {
+      if (!wasm) return;
+      const h = activeHeroSpec();
+      playAnim.running = true;
+      playAnim.lastTs = performance.now();
+      playAnim.val = h.get(state);
+      if (playAnim.val >= h.max - (h.max - h.min) * 0.02) playAnim.dir = -1;
+      else if (playAnim.val <= h.min + (h.max - h.min) * 0.02) playAnim.dir = 1;
+      playBtn.classList.add("is-playing");
+      playBtn.setAttribute("aria-pressed", "true");
+      playIcoEl.innerHTML = SVG_PAUSE;
+      playLblEl.textContent = "Pause";
+
+      const tick = (now) => {
+        if (!playAnim.running || !root.isConnected) {
+          stopPlay();
+          return;
+        }
+        const dt = Math.min(0.06, Math.max(0.001, (now - playAnim.lastTs) / 1000.0));
+        playAnim.lastTs = now;
+        const spec = activeHeroSpec();
+        const span = spec.max - spec.min;
+        const speed = span / (spec.periodSec || 7.5);
+        let next = playAnim.val + playAnim.dir * speed * dt;
+        if (next >= spec.max) {
+          next = spec.max;
+          playAnim.dir = -1;
+        } else if (next <= spec.min) {
+          next = spec.min;
+          playAnim.dir = 1;
+        }
+        playAnim.val = next;
+        spec.set(state, next);
+        heroSliderEl.value = String(next);
+        heroValEl.textContent = spec.fmt(next);
+        updateHeroTrack(next, spec);
+        state.selectedHit = -1;
+        syncFineTuneInputs();
+        updateStatusChrome();
+        recomputeAndDraw(true);
+        playAnim.raf = requestAnimationFrame(tick);
+      };
+      playAnim.raf = requestAnimationFrame(tick);
+    }
+
+    function cancelGlobeAnim() {
+      if (globeAnim) {
+        cancelAnimationFrame(globeAnim.raf);
+        globeAnim = null;
+      }
+    }
+
+    function animateGlobeTo(targetLat, targetLon, targetZoom, durationMs) {
+      cancelGlobeAnim();
+      const dur = durationMs === undefined ? 420 : durationMs;
+      const goalLat = Math.max(-88, Math.min(88, targetLat));
+      const goalLon = wrapLon(targetLon);
+      const goalZoom = Math.max(0.75, Math.min(3.5, targetZoom));
+      const startLat = state.view.lat;
+      const startLon = state.view.lon;
+      const startZoom = state.view.zoom;
+      const dLat = goalLat - startLat;
+      const dLon = shortestLonDelta(startLon, goalLon);
+      const dZoom = goalZoom - startZoom;
+
+      if (dur <= 0 || (Math.abs(dLat) < 0.04 && Math.abs(dLon) < 0.04 && Math.abs(dZoom) < 0.004)) {
+        state.view.lat = goalLat;
+        state.view.lon = goalLon;
+        state.view.zoom = goalZoom;
+        if (state.lastResult) drawGlobe(state.lastResult);
+        return;
+      }
+
+      const t0 = performance.now();
+      const step = (now) => {
+        if (!root.isConnected) {
+          cancelGlobeAnim();
+          return;
+        }
+        const p = Math.min(1, (now - t0) / dur);
+        const ease = 1 - Math.pow(1 - p, 3);
+        state.view.lat = startLat + dLat * ease;
+        state.view.lon = wrapLon(startLon + dLon * ease);
+        state.view.zoom = startZoom + dZoom * ease;
+        if (state.lastResult) drawGlobe(state.lastResult);
+        if (p < 1) {
+          globeAnim = { raf: requestAnimationFrame(step) };
+        } else {
+          globeAnim = null;
+        }
+      };
+      globeAnim = { raf: requestAnimationFrame(step) };
+    }
+
     function buildSliders(container, specs, targetObj) {
       container.innerHTML = "";
       for (const sp of specs) {
@@ -1430,35 +2516,38 @@ via the real <code>#![no_std]</code> Rust <strong><code>dromic-core</code> v1.1.
         rng.min = String(sp.min);
         rng.max = String(sp.max);
         rng.step = String(sp.step);
-        rng.value = String(targetObj[sp.key]);
+        rng.value = String(cleanZero(targetObj[sp.key], 1e-9));
         const num = document.createElement("input");
         num.type = "number";
         num.min = String(sp.min);
         num.max = String(sp.max);
         num.step = String(sp.numStep || sp.step);
-        num.value = String(targetObj[sp.key]);
+        num.value = String(cleanZero(targetObj[sp.key], 1e-9));
 
-        const sync = (val) => {
+        const sync = (val, interactive) => {
           const v = Number(val);
           if (!Number.isFinite(v)) return;
-          const clamped = Math.max(sp.min, Math.min(sp.max, v));
+          stopPlay();
+          const clamped = cleanZero(Math.max(sp.min, Math.min(sp.max, v)), 1e-9);
           targetObj[sp.key] = clamped;
           rng.value = String(clamped);
           num.value = String(clamped);
           state.selectedHit = -1;
-          recomputeAndDraw();
+          syncHeroControl();
+          updateStatusChrome();
+          recomputeAndDraw(interactive);
         };
-        rng.addEventListener("input", () => sync(rng.value));
-        num.addEventListener("change", () => sync(num.value));
+        rng.addEventListener("input", () => sync(rng.value, true));
+        rng.addEventListener("change", () => sync(rng.value, false));
+        num.addEventListener("change", () => sync(num.value, false));
         row.append(lbl, rng, num);
         container.appendChild(row);
+        sliderBindings.push({ key: sp.key, targetObj, rng, num });
       }
     }
 
     function rebuildControls() {
-      for (const b of tabBtns) {
-        b.classList.toggle("active", b.dataset.mode === state.mode);
-      }
+      sliderBindings = [];
       if (state.mode === "segment") {
         rangeWrapEl.hidden = true;
         buildSliders(geodCtrlEl, [
@@ -1493,22 +2582,32 @@ via the real <code>#![no_std]</code> Rust <strong><code>dromic-core</code> v1.1.
           ], state.range);
         }
       }
+      syncHeroControl();
+      updateStatusChrome();
     }
 
-    function applyPreset(key) {
+    function applyPreset(key, animateCamera) {
+      stopPlay();
       const p = PRESETS[key] || PRESETS.trans_eq;
       state.presetKey = key;
       state.mode = p.mode;
       state.ellKey = p.ellipsoid;
-      ellEl.value = p.ellipsoid;
       state.seg = { ...p.seg };
       state.unb = { ...p.unb };
       state.range = { ...p.range };
-      state.view = { ...p.view };
       state.selectedHit = -1;
+      clearHover(false);
       noteEl.textContent = p.note;
+      noteEl.title = p.note;
       rebuildControls();
-      recomputeAndDraw();
+      if (animateCamera) {
+        recomputeAndDraw(false);
+        animateGlobeTo(p.view.lat, p.view.lon, p.view.zoom, 420);
+      } else {
+        cancelGlobeAnim();
+        state.view = { ...p.view };
+        recomputeAndDraw(false);
+      }
     }
 
     function samplePoints(fn, a, f, lat, lon, azi, s0, s1, n) {
@@ -1521,12 +2620,13 @@ via the real <code>#![no_std]</code> Rust <strong><code>dromic-core</code> v1.1.
       return pts;
     }
 
-    function recompute() {
+    function recompute(interactive) {
       if (!wasm) return null;
       const ell = ELLIPSOIDS[state.ellKey];
       const { a, f } = ell;
       const ex = wasm.ex;
       const scale = a / 6378137.0;
+      const budgetMs = interactive ? 1.0 : 2.5;
 
       const hits = [];
       let geodMain = [];
@@ -1535,8 +2635,8 @@ via the real <code>#![no_std]</code> Rust <strong><code>dromic-core</code> v1.1.
       let rhumbExt = [];
       let endpoints = [];
       let phiMaxDeg = 90;
-      let extraLbl = "Path Summary";
-      let extraVal = "\u2014";
+      let extraLbl = "Geod / Rhumb";
+      let extraHtml = "\u2014";
       let spiralCallout = "";
       let solveUs = 0;
 
@@ -1545,7 +2645,7 @@ via the real <code>#![no_std]</code> Rust <strong><code>dromic-core</code> v1.1.
         const timed = benchCall(() =>
           ex.dromic_geodesic_rhumb_segment_intersections(
             a, f, s.gla1, s.glo1, s.gla2, s.glo2, s.rla1, s.rlo1, s.rla2, s.rlo2
-          )
+          ), budgetMs
         );
         const n = timed.res;
         solveUs = timed.us;
@@ -1568,33 +2668,40 @@ via the real <code>#![no_std]</code> Rust <strong><code>dromic-core</code> v1.1.
         const orbitPad = 14e6 * scale;
         if (Number.isFinite(gDist)) {
           geodMain = samplePoints(ex.dromic_sample_geodesic, a, f, s.gla1, s.glo1, gAzi, 0, gDist, 280);
-          geodExt = samplePoints(ex.dromic_sample_geodesic, a, f, s.gla1, s.glo1, gAzi, -orbitPad, gDist + orbitPad, 360);
+          geodExt = samplePoints(ex.dromic_sample_geodesic, a, f, s.gla1, s.glo1, gAzi, -orbitPad, gDist + orbitPad, 340);
         }
         if (Number.isFinite(rDist)) {
           rhumbMain = samplePoints(ex.dromic_sample_rhumb, a, f, s.rla1, s.rlo1, rAzi, 0, rDist, 280);
           const rPad = Math.min(8e6 * scale, Math.max(2e6 * scale, rDist * 0.5));
-          rhumbExt = samplePoints(ex.dromic_sample_rhumb, a, f, s.rla1, s.rlo1, rAzi, -rPad, rDist + rPad, 240);
+          rhumbExt = samplePoints(ex.dromic_sample_rhumb, a, f, s.rla1, s.rlo1, rAzi, -rPad, rDist + rPad, 220);
         }
         endpoints = [
-          { lat: s.gla1, lon: s.glo1, col: "#38bdf8" },
-          { lat: s.gla2, lon: s.glo2, col: "#38bdf8" },
-          { lat: s.rla1, lon: s.rlo1, col: "#f59e0b" },
-          { lat: s.rla2, lon: s.rlo2, col: "#f59e0b" },
+          { id: "g1", tag: "G\u2081", kind: "geod", target: "seg", latKey: "gla1", lonKey: "glo1", lat: s.gla1, lon: s.glo1, col: "#38bdf8" },
+          { id: "g2", tag: "G\u2082", kind: "geod", target: "seg", latKey: "gla2", lonKey: "glo2", lat: s.gla2, lon: s.glo2, col: "#38bdf8" },
+          { id: "r1", tag: "R\u2081", kind: "rhumb", target: "seg", latKey: "rla1", lonKey: "rlo1", lat: s.rla1, lon: s.rlo1, col: "#f59e0b" },
+          { id: "r2", tag: "R\u2082", kind: "rhumb", target: "seg", latKey: "rla2", lonKey: "rlo2", lat: s.rla2, lon: s.rlo2, col: "#f59e0b" },
         ];
-        if (
-          Math.abs(s.gla1 - s.rla1) < 1e-6 && Math.abs(s.glo1 - s.rlo1) < 1e-6 &&
-          Math.abs(s.gla2 - s.rla2) < 1e-6 && Math.abs(s.glo2 - s.rlo2) < 1e-6
-        ) {
+        const sharedEnds =
+          Math.abs(s.gla1 - s.rla1) < 1e-4 && Math.abs(s.glo1 - s.rlo1) < 1e-4 &&
+          Math.abs(s.gla2 - s.rla2) < 1e-4 && Math.abs(s.glo2 - s.rlo2) < 1e-4;
+        if (sharedEnds && Number.isFinite(gDist) && Number.isFinite(rDist)) {
           extraLbl = "Great-Circle Savings";
-          extraVal = fmtDist(rDist - gDist) + " (" + (((rDist - gDist) / rDist) * 100).toFixed(2) + "%)";
-        } else {
-          extraLbl = "Geod / Rhumb Length";
-          extraVal = fmtDist(gDist) + " / " + fmtDist(rDist);
+          const diff = Math.max(0, rDist - gDist);
+          const pct = rDist > 1e-6 ? (diff / rDist) * 100.0 : 0.0;
+          extraHtml = '<span class="dex-c-ok">' + fmtDistHtml(diff) + '</span> <span class="dex-unit">(' + cleanZero(pct, 0.005).toFixed(2) + "%)</span>";
+        } else if (Number.isFinite(gDist) && Number.isFinite(rDist)) {
+          extraLbl = "Geod / Rhumb";
+          if (Math.max(gDist, rDist) >= 1e3) {
+            extraHtml = '<span class="dex-c-geod">' + fmtKmNum(gDist) + '</span> / <span class="dex-c-rhumb">' + fmtKmNum(rDist) + '</span> <span class="dex-unit">km</span>';
+          } else {
+            extraHtml = '<span class="dex-c-geod">' + cleanZero(gDist, 0.05).toFixed(1) + '</span> / <span class="dex-c-rhumb">' + cleanZero(rDist, 0.05).toFixed(1) + '</span> <span class="dex-unit">m</span>';
+          }
         }
       } else if (state.mode === "closest") {
         const u = state.unb;
         const timed = benchCall(() =>
-          ex.dromic_geodesic_rhumb_intersect(a, f, u.gla, u.glo, u.gazi, u.rla, u.rlo, u.razi)
+          ex.dromic_geodesic_rhumb_intersect(a, f, u.gla, u.glo, u.gazi, u.rla, u.rlo, u.razi),
+          budgetMs
         );
         const found = timed.res;
         solveUs = timed.us;
@@ -1611,23 +2718,26 @@ via the real <code>#![no_std]</code> Rust <strong><code>dromic-core</code> v1.1.
         const circ = 2.0 * Math.PI * a;
         if (hits.length && Math.abs(hits[0].sr) > 3.5 * circ) {
           const sr = hits[0].sr;
-          const wraps = Math.round(Math.abs(sr) / (circ * Math.cos((hits[0].lat * Math.PI) / 180)));
-          spiralCallout = "~" + wraps.toLocaleString() + " spiral wraps \u00B7 O(1) Theorem 6";
+          const aziRad = (u.razi * Math.PI) / 180.0;
+          const wraps = Math.abs(Math.cos(aziRad)) > 1e-12
+            ? Math.max(1, Math.round((Math.abs(isometricLat(hits[0].lat, f) - isometricLat(u.rla, f)) * Math.abs(Math.tan(aziRad))) / (2.0 * Math.PI)))
+            : Math.max(1, Math.round(Math.abs(sr) / (circ * Math.max(0.05, Math.cos((hits[0].lat * Math.PI) / 180)))));
+          spiralCallout = "~" + wraps.toLocaleString("en-US") + " wraps \u00B7 O(1) Theorem 6";
           const localSpan = 1.8 * circ;
-          rhumbExt = samplePoints(ex.dromic_sample_rhumb, a, f, u.rla, u.rlo, u.razi, 0, Math.sign(sr) * 1.5 * circ, 320);
-          rhumbMain = samplePoints(ex.dromic_sample_rhumb, a, f, u.rla, u.rlo, u.razi, sr - localSpan, sr + localSpan * 0.6, 520);
+          rhumbExt = samplePoints(ex.dromic_sample_rhumb, a, f, u.rla, u.rlo, u.razi, 0, Math.sign(sr) * 1.5 * circ, 300);
+          rhumbMain = samplePoints(ex.dromic_sample_rhumb, a, f, u.rla, u.rlo, u.razi, sr - localSpan, sr + localSpan * 0.6, 500);
         } else {
           const srEnd = hits.length ? hits[0].sr : 15e6 * scale;
           const lo = Math.min(0, srEnd) - 5e6 * scale;
           const hi = Math.max(0, srEnd) + 5e6 * scale;
-          rhumbMain = samplePoints(ex.dromic_sample_rhumb, a, f, u.rla, u.rlo, u.razi, lo, hi, 480);
+          rhumbMain = samplePoints(ex.dromic_sample_rhumb, a, f, u.rla, u.rlo, u.razi, lo, hi, 460);
         }
         endpoints = [
-          { lat: u.gla, lon: u.glo, col: "#38bdf8" },
-          { lat: u.rla, lon: u.rlo, col: "#f59e0b" },
+          { id: "g0", tag: "G\u2080", kind: "geod", target: "unb", latKey: "gla", lonKey: "glo", lat: u.gla, lon: u.glo, col: "#38bdf8" },
+          { id: "r0", tag: "R\u2080", kind: "rhumb", target: "unb", latKey: "rla", lonKey: "rlo", lat: u.rla, lon: u.rlo, col: "#f59e0b" },
         ];
-        extraLbl = "Optimal J = |s_g| + |s_r|";
-        extraVal = hits.length ? fmtDist(Math.abs(hits[0].sg) + Math.abs(hits[0].sr)) : "No crossing";
+        extraLbl = 'Optimal <span class="dex-lbl-math">|s<sub>g</sub>| + |s<sub>r</sub>|</span>';
+        extraHtml = hits.length ? fmtDistHtml(Math.abs(hits[0].sg) + Math.abs(hits[0].sr)) : "No crossing";
       } else {
         const u = state.unb;
         const r = state.range;
@@ -1636,7 +2746,7 @@ via the real <code>#![no_std]</code> Rust <strong><code>dromic-core</code> v1.1.
         const timed = benchCall(() =>
           ex.dromic_geodesic_rhumb_intersections_within(
             a, f, u.gla, u.glo, u.gazi, u.rla, u.rlo, u.razi, sMin, sMax, r.maxHits
-          )
+          ), budgetMs
         );
         const n = timed.res;
         solveUs = timed.us;
@@ -1648,7 +2758,7 @@ via the real <code>#![no_std]</code> Rust <strong><code>dromic-core</code> v1.1.
           });
         }
         phiMaxDeg = clairautMaxLatDeg(u.gla, u.gazi, f);
-        geodMain = samplePoints(ex.dromic_sample_geodesic, a, f, u.gla, u.glo, u.gazi, sMin, sMax, 520);
+        geodMain = samplePoints(ex.dromic_sample_geodesic, a, f, u.gla, u.glo, u.gazi, sMin, sMax, 500);
         const circ = 2.0 * Math.PI * a;
         let rLo = -1.2 * circ, rHi = 1.2 * circ;
         if (hits.length) {
@@ -1663,75 +2773,132 @@ via the real <code>#![no_std]</code> Rust <strong><code>dromic-core</code> v1.1.
             rHi = srs[0] + 1.2 * circ;
           }
         }
-        rhumbMain = samplePoints(ex.dromic_sample_rhumb, a, f, u.rla, u.rlo, u.razi, rLo, rHi, 560);
+        rhumbMain = samplePoints(ex.dromic_sample_rhumb, a, f, u.rla, u.rlo, u.razi, rLo, rHi, 520);
         endpoints = [
-          { lat: u.gla, lon: u.glo, col: "#38bdf8" },
-          { lat: u.rla, lon: u.rlo, col: "#f59e0b" },
+          { id: "g0", tag: "G\u2080", kind: "geod", target: "unb", latKey: "gla", lonKey: "glo", lat: u.gla, lon: u.glo, col: "#38bdf8" },
+          { id: "r0", tag: "R\u2080", kind: "rhumb", target: "unb", latKey: "rla", lonKey: "rlo", lat: u.rla, lon: u.rlo, col: "#f59e0b" },
         ];
         extraLbl = "Arc Window";
-        extraVal = fmtDist(sMin) + " \u2192 " + fmtDist(sMax);
+        extraHtml = fmtKmNum(sMin) + ' \u2192 ' + fmtKmNum(sMax) + ' <span class="dex-unit">km</span>';
       }
 
       return {
         ell, hits, geodMain, geodExt, rhumbMain, rhumbExt, endpoints,
-        phiMaxDeg, extraLbl, extraVal, spiralCallout, solveUs,
+        phiMaxDeg, extraLbl, extraHtml, spiralCallout, solveUs,
       };
     }
 
     function setupCanvas(canvas) {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const cssW = canvas.clientWidth || 520;
-      const cssH = Math.round(cssW * (440 / 520));
-      if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
-        canvas.width = Math.round(cssW * dpr);
-        canvas.height = Math.round(cssH * dpr);
+      const stage = canvas.parentElement;
+      const cssW = Math.max(200, stage.clientWidth || 520);
+      const cssH = Math.max(160, stage.clientHeight || Math.round(cssW * (386 / 520)));
+      const targetW = Math.round(cssW * dpr);
+      const targetH = Math.round(cssH * dpr);
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
       }
       const ctx = canvas.getContext("2d");
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.setTransform(targetW / cssW, 0, 0, targetH / cssH, 0, 0);
       return { ctx, w: cssW, h: cssH };
+    }
+
+    function projectGlobe(latDeg, lonDeg) {
+      const lat0 = (state.view.lat * Math.PI) / 180.0;
+      const lon0 = (state.view.lon * Math.PI) / 180.0;
+      const sin0 = Math.sin(lat0), cos0 = Math.cos(lat0);
+      const la = (latDeg * Math.PI) / 180.0;
+      const dl = (lonDeg * Math.PI) / 180.0 - lon0;
+      const sla = Math.sin(la), cla = Math.cos(la);
+      const sdl = Math.sin(dl), cdl = Math.cos(dl);
+      return [
+        globeGeom.cx + globeGeom.R * (cla * sdl),
+        globeGeom.cy - globeGeom.R * (cos0 * sla - sin0 * cla * cdl),
+        sin0 * sla + cos0 * cla * cdl,
+      ];
+    }
+
+    function unprojectGlobe(x, y) {
+      const xn = (x - globeGeom.cx) / globeGeom.R;
+      const yn = (globeGeom.cy - y) / globeGeom.R;
+      const r2 = xn * xn + yn * yn;
+      if (r2 > 1.0) return null;
+      const zn = Math.sqrt(Math.max(0.0, 1.0 - r2));
+      const lat0 = (state.view.lat * Math.PI) / 180.0;
+      const lon0 = (state.view.lon * Math.PI) / 180.0;
+      const sin0 = Math.sin(lat0), cos0 = Math.cos(lat0);
+      const sinLat = Math.max(-1.0, Math.min(1.0, zn * sin0 + yn * cos0));
+      const lat = (Math.asin(sinLat) * 180.0) / Math.PI;
+      const dLon = Math.atan2(xn, zn * cos0 - yn * sin0);
+      const lon = wrapLon(((lon0 + dLon) * 180.0) / Math.PI);
+      return { lat: cleanZero(lat, 1e-9), lon };
+    }
+
+    function mercX(lon) {
+      return mercGeom.pad.l + ((lon + 180.0) / 360.0) * mercGeom.pw;
+    }
+
+    function mercY(lat) {
+      return mercGeom.pad.t + (0.5 - isometricLat(lat, mercGeom.f) / (2.0 * mercGeom.psiLim)) * mercGeom.ph;
+    }
+
+    function unprojectMerc(x, y, clampToPlot) {
+      const { pad, pw, ph, psiLim, f } = mercGeom;
+      if (!clampToPlot && (x < pad.l || x > pad.l + pw || y < pad.t || y > pad.t + ph)) {
+        return null;
+      }
+      const cx = Math.max(pad.l, Math.min(pad.l + pw, x));
+      const cy = Math.max(pad.t, Math.min(pad.t + ph, y));
+      const lon = cleanZero(((cx - pad.l) / pw) * 360.0 - 180.0, 1e-9);
+      const psi = (0.5 - (cy - pad.t) / ph) * (2.0 * psiLim);
+      const lat = cleanZero(inverseIsometricLat(psi, f), 1e-9);
+      return { lat, lon };
+    }
+
+    function drawHaloText(ctx, text, x, y, fill, align, haloWidth) {
+      ctx.textAlign = align || "left";
+      ctx.lineJoin = "round";
+      ctx.lineWidth = haloWidth || 3.6;
+      ctx.strokeStyle = "rgba(5, 11, 24, 0.94)";
+      ctx.strokeText(text, x, y);
+      ctx.fillStyle = fill;
+      ctx.fillText(text, x, y);
     }
 
     function drawGlobe(res) {
       const { ctx, w, h } = setupCanvas(globeCanvas);
-      ctx.fillStyle = "#070e1c";
+
+      // Subtle deep-space backdrop gradient
+      const bg = ctx.createRadialGradient(w * 0.5, h * 0.5, Math.min(w, h) * 0.08, w * 0.5, h * 0.5, Math.max(w, h) * 0.72);
+      bg.addColorStop(0, "#0b172e");
+      bg.addColorStop(1, "#050a16");
+      ctx.fillStyle = bg;
       ctx.fillRect(0, 0, w, h);
 
       const cx = w * 0.5;
-      const cy = h * 0.51;
-      const R = Math.min(w, h) * 0.415 * state.view.zoom;
-      const lat0 = (state.view.lat * Math.PI) / 180.0;
-      const lon0 = (state.view.lon * Math.PI) / 180.0;
-      const sin0 = Math.sin(lat0), cos0 = Math.cos(lat0);
+      const cy = h * 0.5;
+      const R = Math.min(w, h) * 0.425 * state.view.zoom;
+      globeGeom = { cx, cy, R };
 
-      globeAngleEl.textContent =
-        "center " + state.view.lat.toFixed(1) + "\u00B0, " + state.view.lon.toFixed(1) + "\u00B0";
+      globeAngleEl.textContent = fmtLatHemi(state.view.lat, 1) + ", " + fmtLonHemi(state.view.lon, 1);
 
-      const project = (latDeg, lonDeg) => {
-        const la = (latDeg * Math.PI) / 180.0;
-        const dl = (lonDeg * Math.PI) / 180.0 - lon0;
-        const sla = Math.sin(la), cla = Math.cos(la);
-        const sdl = Math.sin(dl), cdl = Math.cos(dl);
-        return [
-          cx + R * (cla * sdl),
-          cy - R * (cos0 * sla - sin0 * cla * cdl),
-          sin0 * sla + cos0 * cla * cdl,
-        ];
-      };
-
-      // Subtle atmospheric halo
-      const halo = ctx.createRadialGradient(cx, cy, R * 0.85, cx, cy, R * 1.16);
-      halo.addColorStop(0, "rgba(56, 189, 248, 0.16)");
-      halo.addColorStop(1, "rgba(7, 14, 28, 0)");
+      // Outer atmospheric corona
+      const halo = ctx.createRadialGradient(cx, cy, R * 0.90, cx, cy, R * 1.22);
+      halo.addColorStop(0, "rgba(56, 189, 248, 0.24)");
+      halo.addColorStop(0.45, "rgba(37, 99, 235, 0.09)");
+      halo.addColorStop(1, "rgba(5, 10, 22, 0)");
       ctx.fillStyle = halo;
       ctx.beginPath();
-      ctx.arc(cx, cy, R * 1.16, 0, Math.PI * 2);
+      ctx.arc(cx, cy, R * 1.22, 0, Math.PI * 2);
       ctx.fill();
 
-      // Sphere shading
-      const sph = ctx.createRadialGradient(cx - R * 0.28, cy - R * 0.30, R * 0.08, cx, cy, R);
-      sph.addColorStop(0, "#19335c");
-      sph.addColorStop(0.58, "#0c1b36");
-      sph.addColorStop(1, "#050b18");
+      // Rich 3D sphere shading
+      const sph = ctx.createRadialGradient(cx - R * 0.30, cy - R * 0.32, R * 0.06, cx, cy, R * 1.03);
+      sph.addColorStop(0, "#1e3e6e");
+      sph.addColorStop(0.48, "#0e2242");
+      sph.addColorStop(0.86, "#071226");
+      sph.addColorStop(1, "#040a16");
       ctx.fillStyle = sph;
       ctx.beginPath();
       ctx.arc(cx, cy, R, 0, Math.PI * 2);
@@ -1753,7 +2920,7 @@ via the real <code>#![no_std]</code> Rust <strong><code>dromic-core</code> v1.1.
         let prevX = 0, prevY = 0;
         ctx.beginPath();
         for (let i = 0; i < pts.length; i++) {
-          const [x, y, z] = project(pts[i][0], pts[i][1]);
+          const [x, y, z] = projectGlobe(pts[i][0], pts[i][1]);
           const vis = front ? z >= -0.015 : z < 0.015;
           if (vis && (!open || Math.hypot(x - prevX, y - prevY) < R * 0.45)) {
             if (!open) { ctx.moveTo(x, y); open = true; }
@@ -1767,178 +2934,266 @@ via the real <code>#![no_std]</code> Rust <strong><code>dromic-core</code> v1.1.
         ctx.setLineDash([]);
       };
 
-      // Graticule (parallels & meridians)
+      // Graticule
       for (let lat = -75; lat <= 75; lat += 15) {
         const pts = [];
         for (let lon = -180; lon <= 180; lon += 4) pts.push([lat, lon]);
         if (lat === 0) {
-          drawPolyline(pts, true, "rgba(100, 148, 210, 0.72)", 1.25, [5, 4]);
+          drawPolyline(pts, true, "rgba(118, 170, 232, 0.70)", 1.2, [5, 4]);
         } else {
-          drawPolyline(pts, true, "rgba(44, 76, 122, 0.45)", 0.8);
+          drawPolyline(pts, true, "rgba(52, 88, 138, 0.40)", 0.75);
         }
       }
       for (let lon = -180; lon < 180; lon += 15) {
         const pts = [];
         for (let lat = -88; lat <= 88; lat += 3) pts.push([lat, lon]);
-        drawPolyline(pts, true, lon === 0 ? "rgba(86, 128, 186, 0.55)" : "rgba(44, 76, 122, 0.42)", lon === 0 ? 1.0 : 0.8);
+        drawPolyline(pts, true, lon === 0 ? "rgba(96, 145, 206, 0.56)" : "rgba(52, 88, 138, 0.36)", lon === 0 ? 0.95 : 0.75);
       }
 
-      // Back-hemisphere curves (faint translucent dashed)
-      drawPolyline(res.geodExt, false, "rgba(56, 189, 248, 0.10)", 1.3, [4, 5]);
-      drawPolyline(res.rhumbExt, false, "rgba(245, 158, 11, 0.10)", 1.3, [4, 5]);
-      drawPolyline(res.geodMain, false, "rgba(56, 189, 248, 0.18)", 1.8, [4, 5]);
-      drawPolyline(res.rhumbMain, false, "rgba(245, 158, 11, 0.18)", 1.8, [4, 5]);
+      // Subtle crisp degree labels on visible front hemisphere (z > 0.35), skipping markers within 26px
+      const globeObstacles = [];
+      if (res) {
+        for (const h of res.hits) {
+          const [ox, oy, oz] = projectGlobe(h.lat, h.lon);
+          if (oz >= -0.02) globeObstacles.push([ox, oy]);
+        }
+        for (const ep of res.endpoints) {
+          const [ox, oy, oz] = projectGlobe(ep.lat, ep.lon);
+          if (oz >= -0.02) globeObstacles.push([ox, oy]);
+        }
+      }
+      const isClearOfObstacles = (x, y) => {
+        for (let i = 0; i < globeObstacles.length; i++) {
+          if (Math.hypot(x - globeObstacles[i][0], y - globeObstacles[i][1]) < 26) return false;
+        }
+        return true;
+      };
+      ctx.font = "600 9.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+      for (const lon of [-120, -60, 0, 60, 120, 180]) {
+        const [gx, gy, gz] = projectGlobe(0, lon);
+        if (gz > 0.35 && isClearOfObstacles(gx, gy + 6)) {
+          const txt = lon === 0 ? "0\u00B0" : lon === 180 ? "180\u00B0" : Math.abs(lon) + "\u00B0" + (lon > 0 ? "E" : "W");
+          drawHaloText(ctx, txt, gx, gy + 11, "rgba(148, 179, 218, 0.62)", "center", 3.0);
+        }
+      }
+      for (const lat of [-60, -30, 30, 60]) {
+        const [gx, gy, gz] = projectGlobe(lat, 0);
+        if (gz > 0.35 && isClearOfObstacles(gx + 10, gy)) {
+          const txt = Math.abs(lat) + "\u00B0" + (lat > 0 ? "N" : "S");
+          drawHaloText(ctx, txt, gx + 5, gy + 3, "rgba(148, 179, 218, 0.58)", "left", 3.0);
+        }
+      }
 
-      // Front-hemisphere faint continuations
-      drawPolyline(res.geodExt, true, "rgba(56, 189, 248, 0.28)", 1.5, [6, 5]);
-      drawPolyline(res.rhumbExt, true, "rgba(245, 158, 11, 0.28)", 1.5, [6, 5]);
+      if (res) {
+        // Back-hemisphere dashed curves
+        drawPolyline(res.geodExt, false, "rgba(56, 189, 248, 0.11)", 1.2, [4, 5]);
+        drawPolyline(res.rhumbExt, false, "rgba(245, 158, 11, 0.11)", 1.2, [4, 5]);
+        drawPolyline(res.geodMain, false, "rgba(56, 189, 248, 0.20)", 1.7, [4, 5]);
+        drawPolyline(res.rhumbMain, false, "rgba(245, 158, 11, 0.20)", 1.7, [4, 5]);
 
-      // Front-hemisphere active curves with subtle glow
-      drawPolyline(res.geodMain, true, "rgba(56, 189, 248, 0.26)", 7.0);
-      drawPolyline(res.geodMain, true, "#38bdf8", 2.8);
-      drawPolyline(res.rhumbMain, true, "rgba(245, 158, 11, 0.26)", 7.0);
-      drawPolyline(res.rhumbMain, true, "#f59e0b", 2.8);
+        // Front-hemisphere dashed continuations
+        drawPolyline(res.geodExt, true, "rgba(56, 189, 248, 0.26)", 1.4, [6, 5]);
+        drawPolyline(res.rhumbExt, true, "rgba(245, 158, 11, 0.26)", 1.4, [6, 5]);
 
-      // Pole labels if visible
-      ctx.font = "600 10px monospace";
-      ctx.textAlign = "center";
+        // Front-hemisphere luminous curves (outer glow + core + subtle bright center)
+        drawPolyline(res.geodMain, true, "rgba(56, 189, 248, 0.26)", 7.5);
+        drawPolyline(res.geodMain, true, "#38bdf8", 2.7);
+        drawPolyline(res.geodMain, true, "rgba(224, 242, 254, 0.50)", 0.9);
+
+        drawPolyline(res.rhumbMain, true, "rgba(245, 158, 11, 0.26)", 7.5);
+        drawPolyline(res.rhumbMain, true, "#f59e0b", 2.7);
+        drawPolyline(res.rhumbMain, true, "rgba(254, 243, 199, 0.48)", 0.9);
+      }
+
+      // Pole labels only when clearly inside the sphere (avoid rim clip)
+      ctx.font = "700 10px ui-monospace, SFMono-Regular, Menlo, monospace";
       for (const [pLat, txt] of [[90, "N"], [-90, "S"]]) {
-        const [px, py, pz] = project(pLat, 0);
-        if (pz > 0.05) {
-          ctx.fillStyle = "rgba(148, 163, 184, 0.85)";
-          ctx.fillText(txt, px, py + 3);
+        const [px, py, pz] = projectGlobe(pLat, 0);
+        if (pz > 0.22 && isClearOfObstacles(px, py)) {
+          drawHaloText(ctx, txt, px, py + 3.5, "rgba(186, 210, 242, 0.88)", "center", 3.2);
         }
       }
 
-      // Endpoints
-      for (const ep of res.endpoints) {
-        const [px, py, pz] = project(ep.lat, ep.lon);
-        if (pz >= -0.02) {
-          ctx.fillStyle = ep.col;
-          ctx.strokeStyle = "#070e1c";
-          ctx.lineWidth = 1.4;
-          ctx.beginPath();
-          ctx.arc(px, py, 3.6, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
+      if (res) {
+        // Endpoints
+        for (const ep of res.endpoints) {
+          const [px, py, pz] = projectGlobe(ep.lat, ep.lon);
+          const isHov = hover.active && hover.epId === ep.id;
+          if (pz >= -0.02) {
+            if (isHov) {
+              ctx.fillStyle = ep.kind === "geod" ? "rgba(56, 189, 248, 0.30)" : "rgba(245, 158, 11, 0.30)";
+              ctx.beginPath();
+              ctx.arc(px, py, 10, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            ctx.fillStyle = ep.col;
+            ctx.strokeStyle = "#f8fafc";
+            ctx.lineWidth = isHov ? 2.0 : 1.3;
+            ctx.beginPath();
+            ctx.arc(px, py, isHov ? 5.0 : 3.8, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
         }
+
+        // Intersections
+        res.hits.forEach((hit, idx) => {
+          const [px, py, pz] = projectGlobe(hit.lat, hit.lon);
+          const sel = idx === state.selectedHit;
+          const isHov = hover.active && hover.hitIdx === idx;
+          if (pz >= -0.02) {
+            const haloR = (sel || isHov) ? 15.5 : 10.5;
+            ctx.fillStyle = (sel || isHov) ? "rgba(52, 211, 153, 0.38)" : "rgba(52, 211, 153, 0.20)";
+            ctx.beginPath();
+            ctx.arc(px, py, haloR, 0, Math.PI * 2);
+            ctx.fill();
+
+            if (sel || isHov) {
+              ctx.strokeStyle = "rgba(110, 231, 183, 0.80)";
+              ctx.lineWidth = 1.25;
+              ctx.beginPath();
+              ctx.arc(px, py, 9.5, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+
+            ctx.fillStyle = "#ffffff";
+            ctx.strokeStyle = "#10b981";
+            ctx.lineWidth = (sel || isHov) ? 2.6 : 2.0;
+            ctx.beginPath();
+            ctx.arc(px, py, (sel || isHov) ? 5.4 : 4.2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.font = "700 10.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+            drawHaloText(ctx, String(idx + 1), px + 8, py - 6.5, "#f8fafc", "left", 4.0);
+          } else {
+            ctx.strokeStyle = (sel || isHov) ? "rgba(52, 211, 153, 0.72)" : "rgba(16, 185, 129, 0.32)";
+            ctx.lineWidth = (sel || isHov) ? 1.8 : 1.25;
+            ctx.setLineDash([2.5, 2.5]);
+            ctx.beginPath();
+            ctx.arc(px, py, (sel || isHov) ? 6.5 : 4.5, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          }
+        });
       }
 
-      // Intersections
-      res.hits.forEach((hit, idx) => {
-        const [px, py, pz] = project(hit.lat, hit.lon);
-        const sel = idx === state.selectedHit;
-        if (pz >= -0.02) {
-          ctx.fillStyle = sel ? "rgba(52, 211, 153, 0.36)" : "rgba(52, 211, 153, 0.20)";
+      // Synced live hover target reticle on Globe
+      if (hover.active && hover.hitIdx < 0) {
+        const [hx, hy, hz] = projectGlobe(hover.lat, hover.lon);
+        if (hz >= -0.015) {
+          ctx.strokeStyle = "rgba(226, 232, 240, 0.82)";
+          ctx.lineWidth = 1.15;
           ctx.beginPath();
-          ctx.arc(px, py, sel ? 15 : 10.5, 0, Math.PI * 2);
-          ctx.fill();
-
-          ctx.fillStyle = "#ffffff";
-          ctx.strokeStyle = "#10b981";
-          ctx.lineWidth = sel ? 2.6 : 2.0;
-          ctx.beginPath();
-          ctx.arc(px, py, sel ? 5.2 : 4.2, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.arc(hx, hy, 6.5, 0, Math.PI * 2);
+          ctx.moveTo(hx - 11, hy); ctx.lineTo(hx - 4, hy);
+          ctx.moveTo(hx + 4, hy); ctx.lineTo(hx + 11, hy);
+          ctx.moveTo(hx, hy - 11); ctx.lineTo(hx, hy - 4);
+          ctx.moveTo(hx, hy + 4); ctx.lineTo(hx, hy + 11);
           ctx.stroke();
-
-          ctx.fillStyle = "#f8fafc";
-          ctx.font = "700 10px monospace";
-          ctx.textAlign = "left";
-          ctx.fillText(String(idx + 1), px + 7.5, py - 6.5);
         } else {
-          // Far-side faint ring
-          ctx.strokeStyle = "rgba(16, 185, 129, 0.32)";
-          ctx.lineWidth = 1.3;
-          ctx.setLineDash([2, 2]);
+          ctx.strokeStyle = "rgba(226, 232, 240, 0.36)";
+          ctx.lineWidth = 1.1;
+          ctx.setLineDash([2.5, 2.5]);
           ctx.beginPath();
-          ctx.arc(px, py, 4.5, 0, Math.PI * 2);
+          ctx.arc(hx, hy, 6.0, 0, Math.PI * 2);
           ctx.stroke();
           ctx.setLineDash([]);
         }
-      });
+      }
+
+      // Subtle inner Fresnel atmospheric rim lighting
+      const fresnel = ctx.createRadialGradient(cx, cy, R * 0.82, cx, cy, R);
+      fresnel.addColorStop(0, "rgba(56, 189, 248, 0)");
+      fresnel.addColorStop(0.75, "rgba(56, 189, 248, 0.05)");
+      fresnel.addColorStop(1, "rgba(125, 211, 252, 0.24)");
+      ctx.fillStyle = fresnel;
+      ctx.beginPath();
+      ctx.arc(cx, cy, R, 0, Math.PI * 2);
+      ctx.fill();
 
       ctx.restore();
 
-      // Globe rim
-      ctx.strokeStyle = "rgba(59, 103, 158, 0.78)";
-      ctx.lineWidth = 1.5;
+      // Crisp outer globe rim
+      ctx.strokeStyle = "rgba(96, 165, 250, 0.52)";
+      ctx.lineWidth = 1.4;
       ctx.beginPath();
       ctx.arc(cx, cy, R, 0, Math.PI * 2);
       ctx.stroke();
 
-      if (res.spiralCallout) {
-        ctx.fillStyle = "rgba(15, 23, 42, 0.86)";
-        ctx.strokeStyle = "rgba(245, 158, 11, 0.55)";
-        ctx.lineWidth = 1;
-        const bw = 242, bh = 22, bx = (w - bw) * 0.5, by = h - 30;
-        ctx.beginPath();
-        ctx.roundRect(bx, by, bw, bh, 6);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = "#fbbf24";
-        ctx.font = "600 10.5px monospace";
-        ctx.textAlign = "center";
-        ctx.fillText(res.spiralCallout, w * 0.5, by + 14.5);
+      if (res && res.spiralCallout) {
+        spiralBadgeEl.textContent = res.spiralCallout;
+        spiralBadgeEl.hidden = false;
+      } else {
+        spiralBadgeEl.hidden = true;
       }
     }
 
     function drawMercator(res) {
       const { ctx, w, h } = setupCanvas(mercCanvas);
-      ctx.fillStyle = "#070e1c";
+      ctx.fillStyle = "#060c19";
       ctx.fillRect(0, 0, w, h);
 
-      const pad = { l: 42, r: 16, t: 18, b: 28 };
+      const pad = { l: 42, r: 14, t: 16, b: 26 };
       const pw = w - pad.l - pad.r;
       const ph = h - pad.t - pad.b;
-      const f = res.ell.f;
+      const f = res ? res.ell.f : ELLIPSOIDS[state.ellKey].f;
       const psiLim = isometricLat(82.0, f);
+      mercGeom = { w, h, pad, pw, ph, psiLim, f };
 
-      mercBandEl.textContent = "Clairaut band |\u03C6| \u2264 " + res.phiMaxDeg.toFixed(1) + "\u00B0";
+      // Plot well background
+      const wellGrad = ctx.createLinearGradient(0, pad.t, 0, pad.t + ph);
+      wellGrad.addColorStop(0, "#091326");
+      wellGrad.addColorStop(0.5, "#0b1830");
+      wellGrad.addColorStop(1, "#091326");
+      ctx.fillStyle = wellGrad;
+      ctx.fillRect(pad.l, pad.t, pw, ph);
 
-      const xOf = (lon) => pad.l + ((lon + 180.0) / 360.0) * pw;
-      const yOf = (lat) => pad.t + (0.5 - isometricLat(lat, f) / (2.0 * psiLim)) * ph;
-
-      // Clairaut turning latitude band shading
-      if (res.phiMaxDeg < 82.0) {
-        const yTop = yOf(res.phiMaxDeg);
-        const yBot = yOf(-res.phiMaxDeg);
-        ctx.fillStyle = "rgba(56, 189, 248, 0.055)";
-        ctx.fillRect(pad.l, yTop, pw, yBot - yTop);
-        ctx.strokeStyle = "rgba(148, 163, 184, 0.42)";
-        ctx.lineWidth = 1;
-        ctx.setLineDash([4, 4]);
-        ctx.beginPath();
-        ctx.moveTo(pad.l, yTop); ctx.lineTo(pad.l + pw, yTop);
-        ctx.moveTo(pad.l, yBot); ctx.lineTo(pad.l + pw, yBot);
-        ctx.stroke();
-        ctx.setLineDash([]);
+      if (res) {
+        mercBandEl.textContent = "|\u03C6| \u2264 " + res.phiMaxDeg.toFixed(1) + "\u00B0";
+        // Clairaut turning latitude band shading
+        if (res.phiMaxDeg < 81.8) {
+          const yTop = mercY(res.phiMaxDeg);
+          const yBot = mercY(-res.phiMaxDeg);
+          ctx.fillStyle = "rgba(56, 189, 248, 0.065)";
+          ctx.fillRect(pad.l, yTop, pw, yBot - yTop);
+          ctx.strokeStyle = "rgba(148, 163, 184, 0.45)";
+          ctx.lineWidth = 1;
+          ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          ctx.moveTo(pad.l, yTop); ctx.lineTo(pad.l + pw, yTop);
+          ctx.moveTo(pad.l, yBot); ctx.lineTo(pad.l + pw, yBot);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
       }
 
       // Grid lines & labels
-      ctx.font = "10px monospace";
-      ctx.fillStyle = "#64748b";
+      ctx.font = "10px ui-monospace, SFMono-Regular, Menlo, monospace";
       for (const lat of [-75, -60, -30, 0, 30, 60, 75]) {
-        const y = yOf(lat);
-        ctx.strokeStyle = lat === 0 ? "rgba(100, 148, 210, 0.65)" : "rgba(44, 76, 122, 0.35)";
-        ctx.lineWidth = lat === 0 ? 1.15 : 0.75;
+        const y = mercY(lat);
+        ctx.strokeStyle = lat === 0 ? "rgba(112, 164, 228, 0.65)" : "rgba(48, 82, 132, 0.34)";
+        ctx.lineWidth = lat === 0 ? 1.1 : 0.75;
         ctx.setLineDash(lat === 0 ? [5, 4] : []);
         ctx.beginPath();
         ctx.moveTo(pad.l, y); ctx.lineTo(pad.l + pw, y);
         ctx.stroke();
         ctx.setLineDash([]);
+        ctx.fillStyle = lat === 0 ? "#94a3b8" : "#64748b";
         ctx.textAlign = "right";
-        ctx.fillText((lat > 0 ? "+" : "") + lat + "\u00B0", pad.l - 5, y + 3.5);
+        ctx.fillText((lat > 0 ? "+" : lat < 0 ? "\u2212" : "") + Math.abs(lat) + "\u00B0", pad.l - 5, y + 3.5);
       }
       for (const lon of [-180, -120, -60, 0, 60, 120, 180]) {
-        const x = xOf(lon);
-        ctx.strokeStyle = lon === 0 ? "rgba(86, 128, 186, 0.48)" : "rgba(44, 76, 122, 0.32)";
+        const x = mercX(lon);
+        ctx.strokeStyle = lon === 0 ? "rgba(96, 145, 206, 0.48)" : "rgba(48, 82, 132, 0.30)";
         ctx.lineWidth = 0.75;
         ctx.beginPath();
         ctx.moveTo(x, pad.t); ctx.lineTo(x, pad.t + ph);
         ctx.stroke();
+        ctx.fillStyle = lon === 0 ? "#94a3b8" : "#64748b";
         ctx.textAlign = "center";
-        ctx.fillText(lon + "\u00B0", x, pad.t + ph + 15);
+        const lbl = lon === 0 ? "0\u00B0" : (lon < 0 ? "\u2212" : "") + Math.abs(lon) + "\u00B0";
+        ctx.fillText(lbl, x, pad.t + ph + 15);
       }
 
       ctx.save();
@@ -1952,6 +3207,7 @@ via the real <code>#![no_std]</code> Rust <strong><code>dromic-core</code> v1.1.
         ctx.lineWidth = width;
         ctx.setLineDash(dash || []);
         ctx.lineCap = "round";
+        ctx.lineJoin = "round";
         ctx.beginPath();
         let open = false;
         let prevLon = 0;
@@ -1961,7 +3217,7 @@ via the real <code>#![no_std]</code> Rust <strong><code>dromic-core</code> v1.1.
             open = false;
             continue;
           }
-          const x = xOf(lon), y = yOf(lat);
+          const x = mercX(lon), y = mercY(lat);
           if (open && Math.abs(lon - prevLon) < 160.0) {
             ctx.lineTo(x, y);
           } else {
@@ -1974,67 +3230,240 @@ via the real <code>#![no_std]</code> Rust <strong><code>dromic-core</code> v1.1.
         ctx.setLineDash([]);
       };
 
-      drawMercLine(res.geodExt, "rgba(56, 189, 248, 0.25)", 1.35, [5, 5]);
-      drawMercLine(res.rhumbExt, "rgba(245, 158, 11, 0.25)", 1.35, [5, 5]);
-      drawMercLine(res.geodMain, "rgba(56, 189, 248, 0.22)", 6.0);
-      drawMercLine(res.geodMain, "#38bdf8", 2.4);
-      drawMercLine(res.rhumbMain, "rgba(245, 158, 11, 0.22)", 6.0);
-      drawMercLine(res.rhumbMain, "#f59e0b", 2.4);
+      if (res) {
+        drawMercLine(res.geodExt, "rgba(56, 189, 248, 0.24)", 1.3, [5, 5]);
+        drawMercLine(res.rhumbExt, "rgba(245, 158, 11, 0.24)", 1.3, [5, 5]);
 
-      for (const ep of res.endpoints) {
-        if (Math.abs(ep.lat) <= 84.0) {
-          ctx.fillStyle = ep.col;
-          ctx.strokeStyle = "#070e1c";
-          ctx.lineWidth = 1.2;
+        drawMercLine(res.geodMain, "rgba(56, 189, 248, 0.24)", 6.5);
+        drawMercLine(res.geodMain, "#38bdf8", 2.4);
+        drawMercLine(res.geodMain, "rgba(224, 242, 254, 0.45)", 0.85);
+
+        drawMercLine(res.rhumbMain, "rgba(245, 158, 11, 0.24)", 6.5);
+        drawMercLine(res.rhumbMain, "#f59e0b", 2.4);
+        drawMercLine(res.rhumbMain, "rgba(254, 243, 199, 0.45)", 0.85);
+
+        // Synced crosshair lines (drawn beneath markers)
+        if (hover.active && Math.abs(hover.lat) <= 82.0) {
+          const hx = mercX(hover.lon), hy = mercY(hover.lat);
+          ctx.strokeStyle = "rgba(226, 232, 240, 0.28)";
+          ctx.lineWidth = 1;
+          ctx.setLineDash([3, 3]);
           ctx.beginPath();
-          ctx.arc(xOf(ep.lon), yOf(ep.lat), 3.4, 0, Math.PI * 2);
+          ctx.moveTo(pad.l, hy); ctx.lineTo(pad.l + pw, hy);
+          ctx.moveTo(hx, pad.t); ctx.lineTo(hx, pad.t + ph);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          if (hover.hitIdx < 0 && !hover.epId) {
+            ctx.strokeStyle = "rgba(226, 232, 240, 0.80)";
+            ctx.lineWidth = 1.15;
+            ctx.beginPath();
+            ctx.arc(hx, hy, 5.5, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+
+        // Intersections
+        res.hits.forEach((hit, idx) => {
+          if (Math.abs(hit.lat) > 84.0) return;
+          const px = mercX(hit.lon), py = mercY(hit.lat);
+          const sel = idx === state.selectedHit;
+          const isHov = hover.active && hover.hitIdx === idx;
+          ctx.fillStyle = (sel || isHov) ? "rgba(52, 211, 153, 0.38)" : "rgba(52, 211, 153, 0.20)";
+          ctx.beginPath();
+          ctx.arc(px, py, (sel || isHov) ? 14.5 : 9.5, 0, Math.PI * 2);
+          ctx.fill();
+
+          if (sel || isHov) {
+            ctx.strokeStyle = "rgba(110, 231, 183, 0.80)";
+            ctx.lineWidth = 1.25;
+            ctx.beginPath();
+            ctx.arc(px, py, 9.0, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+
+          ctx.fillStyle = "#ffffff";
+          ctx.strokeStyle = "#10b981";
+          ctx.lineWidth = (sel || isHov) ? 2.5 : 1.9;
+          ctx.beginPath();
+          ctx.arc(px, py, (sel || isHov) ? 5.2 : 4.0, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
+
+          ctx.font = "700 10.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+          drawHaloText(ctx, String(idx + 1), px + 7.5, py - 6, "#f8fafc", "left", 4.0);
+        });
+
+        // Clairaut ±φ_max micro-pills (drawn cleanly offset from curves with dark pill backing)
+        if (res.phiMaxDeg < 81.8) {
+          const drawClairautPill = (text, lineY, preferAbove) => {
+            ctx.font = "600 9.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+            const tw = ctx.measureText(text).width;
+            const pillW = Math.ceil(tw) + 10;
+            const pillH = 15;
+            let py = preferAbove ? lineY - pillH - 4 : lineY + 4;
+            if (py < pad.t + 4) py = lineY + 4;
+            if (py + pillH > pad.t + ph - 4) py = lineY - pillH - 4;
+            py = Math.max(pad.t + 4, Math.min(pad.t + ph - pillH - 4, py));
+            let px = pad.l + pw - pillW - 5;
+            // Flip to left side if any crossing or endpoint sits near right-edge pill
+            const blockedRight = res.hits.concat(res.endpoints).some((pt) => {
+              if (Math.abs(pt.lat) > 84.0) return false;
+              const mx = mercX(pt.lon), my = mercY(pt.lat);
+              return mx > px - 14 && my >= py - 10 && my <= py + pillH + 10;
+            });
+            if (blockedRight) px = pad.l + 5;
+            ctx.fillStyle = "rgba(7, 14, 28, 0.86)";
+            ctx.strokeStyle = "rgba(148, 197, 248, 0.30)";
+            ctx.lineWidth = 0.9;
+            ctx.beginPath();
+            ctx.roundRect(px, py, pillW, pillH, 4);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = "rgba(186, 224, 255, 0.92)";
+            ctx.textAlign = "left";
+            ctx.fillText(text, px + 5, py + 10.5);
+          };
+          drawClairautPill("+\u03C6max " + res.phiMaxDeg.toFixed(1) + "\u00B0", mercY(res.phiMaxDeg), true);
+          drawClairautPill("\u2212\u03C6max " + res.phiMaxDeg.toFixed(1) + "\u00B0", mercY(-res.phiMaxDeg), false);
+        }
+
+        // Draggable endpoint pins
+        for (const ep of res.endpoints) {
+          if (Math.abs(ep.lat) > 84.0) continue;
+          const px = mercX(ep.lon), py = mercY(ep.lat);
+          const isActive = (pinDrag && pinDrag.pins.some((p) => p.id === ep.id)) || (hover.active && hover.epId === ep.id);
+          const r = isActive ? 7.5 : 5.5;
+
+          // Subtle grab halo
+          ctx.fillStyle = ep.kind === "geod"
+            ? (isActive ? "rgba(56, 189, 248, 0.34)" : "rgba(56, 189, 248, 0.16)")
+            : (isActive ? "rgba(245, 158, 11, 0.34)" : "rgba(245, 158, 11, 0.16)");
+          ctx.beginPath();
+          ctx.arc(px, py, isActive ? 13.5 : 9.0, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = ep.col;
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = isActive ? 2.2 : 1.6;
+          ctx.beginPath();
+          ctx.arc(px, py, r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          if (isActive) {
+            ctx.font = "700 10px ui-monospace, SFMono-Regular, Menlo, monospace";
+            drawHaloText(ctx, ep.tag, px, py - 12, "#f8fafc", "center");
+          }
         }
       }
-
-      res.hits.forEach((hit, idx) => {
-        const px = xOf(hit.lon), py = yOf(hit.lat);
-        const sel = idx === state.selectedHit;
-        ctx.fillStyle = sel ? "rgba(52, 211, 153, 0.36)" : "rgba(52, 211, 153, 0.20)";
-        ctx.beginPath();
-        ctx.arc(px, py, sel ? 14 : 9.5, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.fillStyle = "#ffffff";
-        ctx.strokeStyle = "#10b981";
-        ctx.lineWidth = sel ? 2.5 : 1.9;
-        ctx.beginPath();
-        ctx.arc(px, py, sel ? 5.0 : 4.0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.fillStyle = "#f8fafc";
-        ctx.font = "700 10px monospace";
-        ctx.textAlign = "left";
-        ctx.fillText(String(idx + 1), px + 7, py - 6);
-      });
 
       ctx.restore();
 
       // Plot frame
-      ctx.strokeStyle = "#22395d";
+      ctx.strokeStyle = "rgba(56, 102, 163, 0.55)";
       ctx.lineWidth = 1;
       ctx.strokeRect(pad.l, pad.t, pw, ph);
     }
 
+    function positionTooltip(tipEl, stageEl, px, py, html) {
+      tipEl.innerHTML = html;
+      tipEl.classList.add("visible");
+      tipEl.setAttribute("aria-hidden", "false");
+      const sw = stageEl.clientWidth || 520;
+      const sh = stageEl.clientHeight || 386;
+      const tw = tipEl.offsetWidth || 160;
+      const th = tipEl.offsetHeight || 44;
+      let left = px + 14;
+      let top = py - th - 12;
+      if (left + tw > sw - 8) left = px - tw - 14;
+      if (left < 8) left = 8;
+      if (top < 8) top = py + 14;
+      if (top + th > sh - 8) top = Math.max(8, sh - th - 8);
+      tipEl.style.transform = "translate3d(" + Math.round(left) + "px," + Math.round(top) + "px,0)";
+    }
+
+    function hideTooltips() {
+      globeTipEl.classList.remove("visible");
+      globeTipEl.setAttribute("aria-hidden", "true");
+      mercTipEl.classList.remove("visible");
+      mercTipEl.setAttribute("aria-hidden", "true");
+    }
+
+    function updateHoverUI() {
+      const res = state.lastResult;
+      const rows = hitsBodyEl.querySelectorAll("tr.dex-hit-row");
+      rows.forEach((tr, i) => {
+        tr.classList.toggle("hovered", hover.active && hover.hitIdx === i);
+      });
+
+      if (!hover.active || !res || hover.source === "table") {
+        hideTooltips();
+        return;
+      }
+
+      let html = "";
+      if (hover.hitIdx >= 0 && res.hits[hover.hitIdx]) {
+        const h = res.hits[hover.hitIdx];
+        html =
+          '<div class="dex-tip-head"><span class="dex-tip-dot" style="background:#10b981;"></span>Crossing #' + (hover.hitIdx + 1) + "</div>" +
+          "<div>" + fmtLatHemi(h.lat, 3) + ", " + fmtLonHemi(h.lon, 3) + "</div>" +
+          '<div class="dex-tip-sub">s<sub>g</sub> ' + fmtDist(h.sg) + " &middot; s<sub>r</sub> " + fmtDist(h.sr) + "</div>" +
+          '<div class="dex-tip-sub">gap ' + fmtGap(h.gap) + " &middot; click to focus</div>";
+      } else if (hover.epId) {
+        const ep = res.endpoints.find((p) => p.id === hover.epId);
+        if (ep) {
+          const co = res.endpoints.filter((p) => Math.abs(p.lat - ep.lat) < 0.05 && Math.abs(p.lon - ep.lon) < 0.05);
+          const tag = co.map((p) => p.tag).join(" / ");
+          html =
+            '<div class="dex-tip-head"><span class="dex-tip-dot" style="background:' + ep.col + ';"></span>Pin ' + tag + "</div>" +
+            "<div>" + fmtLatHemi(ep.lat, 2) + ", " + fmtLonHemi(ep.lon, 2) + "</div>" +
+            (hover.source === "mercator"
+              ? '<div class="dex-tip-sub">Drag to move' + (co.length > 1 ? " (Shift: detach)" : "") + "</div>"
+              : "");
+        }
+      } else {
+        html =
+          '<div class="dex-tip-head">' + fmtLatHemi(hover.lat, 2) + ", " + fmtLonHemi(hover.lon, 2) + "</div>" +
+          '<div class="dex-tip-sub">Synced Globe &harr; Mercator</div>';
+      }
+
+      if (!html) {
+        hideTooltips();
+        return;
+      }
+      if (hover.source === "globe") {
+        mercTipEl.classList.remove("visible");
+        positionTooltip(globeTipEl, globeStage, hover.px, hover.py, html);
+      } else if (hover.source === "mercator") {
+        globeTipEl.classList.remove("visible");
+        positionTooltip(mercTipEl, mercStage, hover.px, hover.py, html);
+      }
+    }
+
+    function clearHover(redraw) {
+      if (!hover.active) return;
+      hover.active = false;
+      hover.source = null;
+      hover.hitIdx = -1;
+      hover.epId = null;
+      hideTooltips();
+      const rows = hitsBodyEl.querySelectorAll("tr.dex-hit-row.hovered");
+      rows.forEach((tr) => tr.classList.remove("hovered"));
+      if (redraw && state.lastResult) {
+        drawGlobe(state.lastResult);
+        drawMercator(state.lastResult);
+      }
+    }
+
     function renderTableAndStats(res) {
       stCountEl.textContent = String(res.hits.length);
+      stCountEl.className = "dex-stat-val" + (res.hits.length > 0 ? " dex-c-ok" : "");
       const maxGap = res.hits.length ? Math.max(...res.hits.map((h) => h.gap)) : NaN;
-      stGapEl.textContent = res.hits.length ? fmtGap(maxGap) : "\u2014";
-      stTimeEl.textContent =
-        res.solveUs <= 0.05
-          ? "< 1 \u00B5s"
-          : res.solveUs < 1000
-            ? res.solveUs.toFixed(1) + " \u00B5s"
-            : (res.solveUs / 1000).toFixed(2) + " ms";
-      stExtraLblEl.textContent = res.extraLbl;
-      stExtraEl.textContent = res.extraVal;
+      stGapEl.innerHTML = res.hits.length ? fmtGapHtml(maxGap) : "\u2014";
+      stGapEl.className = "dex-stat-val" + (res.hits.length > 0 ? " dex-c-ok" : "");
+      stTimeEl.innerHTML = fmtTimeHtml(res.solveUs);
+      stExtraLblEl.innerHTML = res.extraLbl;
+      stExtraEl.innerHTML = res.extraHtml;
 
       hitsBodyEl.innerHTML = "";
       if (!res.hits.length) {
@@ -2053,26 +3482,54 @@ via the real <code>#![no_std]</code> Rust <strong><code>dromic-core</code> v1.1.
           "<td>" + fmtDist(h.sg) + "</td>" +
           "<td>" + fmtDist(h.sr) + "</td>" +
           "<td>" + fmtGap(h.gap) + "</td>";
+        tr.addEventListener("mouseenter", () => {
+          hover = { active: true, source: "table", lat: h.lat, lon: h.lon, hitIdx: idx, epId: null, px: 0, py: 0 };
+          drawGlobe(state.lastResult);
+          drawMercator(state.lastResult);
+          updateHoverUI();
+        });
+        tr.addEventListener("mouseleave", () => {
+          if (hover.source === "table") clearHover(true);
+        });
         tr.addEventListener("click", () => {
-          state.selectedHit = idx;
-          state.view.lat = Math.max(-85, Math.min(85, h.lat));
-          state.view.lon = h.lon;
-          drawAll();
+          selectHit(idx, false);
         });
         hitsBodyEl.appendChild(tr);
       });
     }
 
+    function selectHit(idx, scrollTable) {
+      const res = state.lastResult;
+      if (!res || !res.hits[idx]) return;
+      state.selectedHit = idx;
+      const h = res.hits[idx];
+      const rows = hitsBodyEl.querySelectorAll("tr.dex-hit-row");
+      rows.forEach((tr, i) => tr.classList.toggle("selected", i === idx));
+      if (scrollTable && rows[idx]) {
+        rows[idx].scrollIntoView({ block: "nearest", behavior: "smooth" });
+      }
+      drawMercator(res);
+      animateGlobeTo(Math.max(-85, Math.min(85, h.lat)), h.lon, Math.max(state.view.zoom, 1.15), 420);
+    }
+
     function drawAll() {
-      if (!state.lastResult) return;
+      if (!state.lastResult) {
+        drawGlobe(null);
+        drawMercator(null);
+        return;
+      }
       drawGlobe(state.lastResult);
       drawMercator(state.lastResult);
       renderTableAndStats(state.lastResult);
+      updateHoverUI();
     }
 
-    function recomputeAndDraw() {
-      if (!wasm) return;
-      state.lastResult = recompute();
+    function recomputeAndDraw(interactive) {
+      if (!wasm) {
+        drawAll();
+        return;
+      }
+      state.lastResult = recompute(Boolean(interactive));
       drawAll();
     }
 
@@ -2118,89 +3575,335 @@ via the real <code>#![no_std]</code> Rust <strong><code>dromic-core</code> v1.1.
       ].join("\n");
     }
 
-    // Drag to rotate 3D globe
-    let drag = null;
+    function hitTestGlobe(px, py) {
+      const res = state.lastResult;
+      if (!res) return { hitIdx: -1, epId: null };
+      let bestHit = -1, bestDist = 14.5;
+      res.hits.forEach((h, i) => {
+        const [gx, gy, gz] = projectGlobe(h.lat, h.lon);
+        if (gz < -0.02) return;
+        const d = Math.hypot(px - gx, py - gy);
+        if (d < bestDist) { bestDist = d; bestHit = i; }
+      });
+      if (bestHit >= 0) return { hitIdx: bestHit, epId: null };
+      let bestEp = null, bestEpD = 12.0;
+      for (const ep of res.endpoints) {
+        const [gx, gy, gz] = projectGlobe(ep.lat, ep.lon);
+        if (gz < -0.02) continue;
+        const d = Math.hypot(px - gx, py - gy);
+        if (d < bestEpD) { bestEpD = d; bestEp = ep.id; }
+      }
+      return { hitIdx: -1, epId: bestEp };
+    }
+
+    function hitTestMerc(px, py) {
+      const res = state.lastResult;
+      if (!res) return { hitIdx: -1, epId: null };
+      // Check draggable endpoint pins first so co-located route endpoints remain draggable
+      let bestEp = null, bestEpD = 14.5;
+      for (const ep of res.endpoints) {
+        if (Math.abs(ep.lat) > 84.0) continue;
+        const d = Math.hypot(px - mercX(ep.lon), py - mercY(ep.lat));
+        if (d < bestEpD) { bestEpD = d; bestEp = ep.id; }
+      }
+      if (bestEp) return { hitIdx: -1, epId: bestEp };
+      let bestHit = -1, bestDist = 14.5;
+      res.hits.forEach((h, i) => {
+        if (Math.abs(h.lat) > 84.0) return;
+        const d = Math.hypot(px - mercX(h.lon), py - mercY(h.lat));
+        if (d < bestDist) { bestDist = d; bestHit = i; }
+      });
+      return { hitIdx: bestHit, epId: null };
+    }
+
+    // Globe pointer interaction: drag to rotate, hover crosshair, click crossing to focus
     globeCanvas.addEventListener("pointerdown", (ev) => {
+      cancelGlobeAnim();
       globeCanvas.setPointerCapture(ev.pointerId);
-      drag = { x: ev.clientX, y: ev.clientY, lat: state.view.lat, lon: state.view.lon };
+      globeCanvas.classList.add("is-dragging");
+      globeDrag = {
+        x: ev.clientX, y: ev.clientY,
+        lat: state.view.lat, lon: state.view.lon,
+        moved: false,
+      };
     });
     globeCanvas.addEventListener("pointermove", (ev) => {
-      if (!drag) return;
-      const dx = ev.clientX - drag.x;
-      const dy = ev.clientY - drag.y;
-      const sens = 0.36 / state.view.zoom;
-      state.view.lon = ((drag.lon - dx * sens + 540) % 360) - 180;
-      state.view.lat = Math.max(-88, Math.min(88, drag.lat + dy * sens));
-      if (state.lastResult) drawGlobe(state.lastResult);
+      const rect = globeCanvas.getBoundingClientRect();
+      const px = ev.clientX - rect.left;
+      const py = ev.clientY - rect.top;
+      if (globeDrag) {
+        const dx = ev.clientX - globeDrag.x;
+        const dy = ev.clientY - globeDrag.y;
+        if (Math.hypot(dx, dy) > 3) {
+          globeDrag.moved = true;
+          clearHover(false);
+        }
+        const sens = 0.36 / state.view.zoom;
+        state.view.lon = wrapLon(globeDrag.lon - dx * sens);
+        state.view.lat = Math.max(-88, Math.min(88, globeDrag.lat + dy * sens));
+        if (state.lastResult) drawGlobe(state.lastResult);
+        return;
+      }
+      if (!state.lastResult) return;
+      const ht = hitTestGlobe(px, py);
+      if (ht.hitIdx >= 0) {
+        const h = state.lastResult.hits[ht.hitIdx];
+        hover = { active: true, source: "globe", lat: h.lat, lon: h.lon, hitIdx: ht.hitIdx, epId: null, px, py };
+        globeCanvas.style.cursor = "pointer";
+      } else if (ht.epId) {
+        const ep = state.lastResult.endpoints.find((p) => p.id === ht.epId);
+        hover = { active: true, source: "globe", lat: ep.lat, lon: ep.lon, hitIdx: -1, epId: ht.epId, px, py };
+        globeCanvas.style.cursor = "grab";
+      } else {
+        const geo = unprojectGlobe(px, py);
+        if (geo) {
+          hover = { active: true, source: "globe", lat: geo.lat, lon: geo.lon, hitIdx: -1, epId: null, px, py };
+          globeCanvas.style.cursor = "grab";
+        } else {
+          globeCanvas.style.cursor = "default";
+          clearHover(true);
+          return;
+        }
+      }
+      drawGlobe(state.lastResult);
+      drawMercator(state.lastResult);
+      updateHoverUI();
     });
-    const endDrag = () => { drag = null; };
-    globeCanvas.addEventListener("pointerup", endDrag);
-    globeCanvas.addEventListener("pointercancel", endDrag);
+    const endGlobeDrag = (ev) => {
+      if (!globeDrag) return;
+      const wasClick = !globeDrag.moved;
+      globeDrag = null;
+      globeCanvas.classList.remove("is-dragging");
+      if (wasClick && ev && state.lastResult) {
+        const rect = globeCanvas.getBoundingClientRect();
+        const ht = hitTestGlobe(ev.clientX - rect.left, ev.clientY - rect.top);
+        if (ht.hitIdx >= 0) selectHit(ht.hitIdx, true);
+      }
+    };
+    globeCanvas.addEventListener("pointerup", endGlobeDrag);
+    globeCanvas.addEventListener("pointercancel", () => {
+      globeDrag = null;
+      globeCanvas.classList.remove("is-dragging");
+    });
+    globeCanvas.addEventListener("pointerleave", () => {
+      if (!globeDrag && hover.source === "globe") clearHover(true);
+    });
 
+    // Mercator pointer interaction: direct endpoint pin dragging + hover crosshair + click crossing
+    mercCanvas.addEventListener("pointerdown", (ev) => {
+      if (!state.lastResult) return;
+      const rect = mercCanvas.getBoundingClientRect();
+      const px = ev.clientX - rect.left;
+      const py = ev.clientY - rect.top;
+      const ht = hitTestMerc(px, py);
+      if (ht.epId) {
+        stopPlay();
+        const primary = state.lastResult.endpoints.find((p) => p.id === ht.epId);
+        if (!primary) return;
+        const pins = ev.shiftKey
+          ? [primary]
+          : state.lastResult.endpoints.filter(
+              (p) => Math.abs(p.lat - primary.lat) < 0.05 && Math.abs(p.lon - primary.lon) < 0.05
+            );
+        mercCanvas.setPointerCapture(ev.pointerId);
+        pinDrag = { pins, primaryId: primary.id, moved: false, sx: px, sy: py };
+        mercCanvas.style.cursor = "grabbing";
+        hover = { active: true, source: "mercator", lat: primary.lat, lon: primary.lon, hitIdx: -1, epId: primary.id, px, py };
+        drawMercator(state.lastResult);
+        updateHoverUI();
+      } else if (ht.hitIdx >= 0) {
+        selectHit(ht.hitIdx, true);
+      }
+    });
+    mercCanvas.addEventListener("pointermove", (ev) => {
+      if (!state.lastResult) return;
+      const rect = mercCanvas.getBoundingClientRect();
+      const px = ev.clientX - rect.left;
+      const py = ev.clientY - rect.top;
+      if (pinDrag) {
+        if (Math.hypot(px - pinDrag.sx, py - pinDrag.sy) > 2) pinDrag.moved = true;
+        const geo = unprojectMerc(px, py, true);
+        if (!geo) return;
+        const latR = cleanZero(Math.round(geo.lat * 20) / 20, 1e-6);
+        const lonR = cleanZero(Math.round(geo.lon * 20) / 20, 1e-6);
+        for (const pin of pinDrag.pins) {
+          state[pin.target][pin.latKey] = latR;
+          state[pin.target][pin.lonKey] = lonR;
+        }
+        state.selectedHit = -1;
+        hover = { active: true, source: "mercator", lat: latR, lon: lonR, hitIdx: -1, epId: pinDrag.primaryId, px, py };
+        syncHeroControl();
+        syncFineTuneInputs();
+        updateStatusChrome();
+        recomputeAndDraw(true);
+        return;
+      }
+      const ht = hitTestMerc(px, py);
+      if (ht.epId) {
+        const ep = state.lastResult.endpoints.find((p) => p.id === ht.epId);
+        hover = { active: true, source: "mercator", lat: ep.lat, lon: ep.lon, hitIdx: -1, epId: ht.epId, px, py };
+        mercCanvas.style.cursor = "grab";
+      } else if (ht.hitIdx >= 0) {
+        const h = state.lastResult.hits[ht.hitIdx];
+        hover = { active: true, source: "mercator", lat: h.lat, lon: h.lon, hitIdx: ht.hitIdx, epId: null, px, py };
+        mercCanvas.style.cursor = "pointer";
+      } else {
+        const geo = unprojectMerc(px, py, false);
+        if (geo) {
+          hover = { active: true, source: "mercator", lat: geo.lat, lon: geo.lon, hitIdx: -1, epId: null, px, py };
+          mercCanvas.style.cursor = "crosshair";
+        } else {
+          mercCanvas.style.cursor = "default";
+          clearHover(true);
+          return;
+        }
+      }
+      drawGlobe(state.lastResult);
+      drawMercator(state.lastResult);
+      updateHoverUI();
+    });
+    const endPinDrag = () => {
+      if (!pinDrag) return;
+      pinDrag = null;
+      mercCanvas.style.cursor = "grab";
+      recomputeAndDraw(false);
+    };
+    mercCanvas.addEventListener("pointerup", endPinDrag);
+    mercCanvas.addEventListener("pointercancel", endPinDrag);
+    mercCanvas.addEventListener("pointerleave", () => {
+      if (!pinDrag && hover.source === "mercator") clearHover(true);
+    });
+
+    // Globe floating HUD controls
     document.getElementById("dex-zoom-in").addEventListener("click", () => {
-      state.view.zoom = Math.min(3.5, state.view.zoom * 1.25);
-      if (state.lastResult) drawGlobe(state.lastResult);
+      animateGlobeTo(state.view.lat, state.view.lon, Math.min(3.5, state.view.zoom * 1.25), 220);
     });
     document.getElementById("dex-zoom-out").addEventListener("click", () => {
-      state.view.zoom = Math.max(0.75, state.view.zoom / 1.25);
-      if (state.lastResult) drawGlobe(state.lastResult);
+      animateGlobeTo(state.view.lat, state.view.lon, Math.max(0.75, state.view.zoom / 1.25), 220);
     });
     document.getElementById("dex-center").addEventListener("click", () => {
       if (state.lastResult && state.lastResult.hits.length) {
         const h = state.lastResult.hits[Math.floor(state.lastResult.hits.length / 2)];
-        state.view.lat = Math.max(-85, Math.min(85, h.lat));
-        state.view.lon = h.lon;
-        state.view.zoom = 1.05;
+        animateGlobeTo(Math.max(-85, Math.min(85, h.lat)), h.lon, 1.08, 420);
       } else {
         const p = PRESETS[state.presetKey];
-        state.view = { ...p.view };
+        animateGlobeTo(p.view.lat, p.view.lon, p.view.zoom, 420);
       }
-      if (state.lastResult) drawGlobe(state.lastResult);
     });
+
+    // Copy Python snippet
     copyBtn.addEventListener("click", async () => {
       const code = buildPythonSnippet();
       try {
         await navigator.clipboard.writeText(code);
-        copyBtn.textContent = "Copied!";
-        setTimeout(() => { copyBtn.textContent = "Copy Python"; }, 1400);
+        copyIcoEl.innerHTML = SVG_CHECK;
+        copyLblEl.textContent = "Copied!";
+        setTimeout(() => {
+          copyIcoEl.innerHTML = SVG_COPY;
+          copyLblEl.textContent = "Copy Python";
+        }, 1400);
       } catch (_) {
         window.prompt("Copy Python snippet:", code);
       }
     });
 
-    presetEl.addEventListener("change", () => applyPreset(presetEl.value));
-    ellEl.addEventListener("change", () => {
-      state.ellKey = ellEl.value;
-      recomputeAndDraw();
+    // Preset pills
+    for (const btn of presetBtns) {
+      btn.addEventListener("click", () => applyPreset(btn.dataset.preset, true));
+    }
+
+    // Play / Pause button
+    playBtn.addEventListener("click", () => {
+      if (playAnim.running) stopPlay();
+      else startPlay();
     });
+
+    // Contextual Hero Slider
+    heroSliderEl.addEventListener("input", () => {
+      stopPlay();
+      const h = activeHeroSpec();
+      const v = Number(heroSliderEl.value);
+      if (!Number.isFinite(v)) return;
+      h.set(state, v);
+      heroValEl.textContent = h.fmt(v);
+      updateHeroTrack(v, h);
+      playAnim.val = v;
+      state.selectedHit = -1;
+      syncFineTuneInputs();
+      updateStatusChrome();
+      recomputeAndDraw(true);
+    });
+    heroSliderEl.addEventListener("change", () => {
+      recomputeAndDraw(false);
+    });
+
+    // Fine-Tune drawer toggle
+    const toggleDrawer = (forceOpen) => {
+      const willOpen = forceOpen === undefined ? ftDrawerEl.hidden : Boolean(forceOpen);
+      ftDrawerEl.hidden = !willOpen;
+      ftToggleBtn.setAttribute("aria-expanded", willOpen ? "true" : "false");
+    };
+    ftToggleBtn.addEventListener("click", () => toggleDrawer());
+    ellBadgeEl.addEventListener("click", () => toggleDrawer(true));
+
+    // Mode tabs inside Fine-Tune
     for (const btn of tabBtns) {
       btn.addEventListener("click", () => {
+        stopPlay();
         state.mode = btn.dataset.mode;
         state.selectedHit = -1;
         rebuildControls();
-        recomputeAndDraw();
+        recomputeAndDraw(false);
       });
     }
-    window.addEventListener("resize", () => {
+
+    // Ellipsoid chips inside Fine-Tune
+    for (const btn of ellBtns) {
+      btn.addEventListener("click", () => {
+        state.ellKey = btn.dataset.ell;
+        updateStatusChrome();
+        recomputeAndDraw(false);
+      });
+    }
+
+    // Reset preset button inside Fine-Tune
+    resetBtn.addEventListener("click", () => applyPreset(state.presetKey, true));
+
+    // Resize listener with auto-cleanup for MkDocs instant navigation
+    const onResize = () => {
+      if (!root.isConnected) {
+        window.removeEventListener("resize", onResize);
+        stopPlay();
+        cancelGlobeAnim();
+        return;
+      }
       if (state.lastResult) {
         drawGlobe(state.lastResult);
         drawMercator(state.lastResult);
+      } else {
+        drawGlobe(null);
+        drawMercator(null);
       }
-    });
+    };
+    window.addEventListener("resize", onResize);
 
-    applyPreset("trans_eq");
+    // Initialize default preset immediately
+    applyPreset("trans_eq", false);
 
     getWasm()
       .then((mod) => {
         wasm = mod;
         const kb = Math.round(mod.byteLength / 1024);
         badgeEl.className = "dex-badge dex-badge-ready";
-        badgeEl.textContent = "WASM Ready \u00B7 dromic-core v1.1.0 (" + kb + " KB)";
-        recomputeAndDraw();
+        badgeEl.dataset.state = "ready";
+        badgeEl.title = "dromic-core v1.1.0 WebAssembly (" + kb + " KB) — running locally at 60 FPS";
+        badgeTextEl.textContent = "WASM Ready";
+        recomputeAndDraw(false);
       })
       .catch((err) => {
         badgeEl.className = "dex-badge dex-badge-err";
-        badgeEl.textContent = "WASM Load Error";
+        badgeEl.dataset.state = "error";
+        badgeTextEl.textContent = "WASM Error";
         hitsBodyEl.innerHTML =
           '<tr><td colspan="6" class="dex-empty">Failed to load WebAssembly engine: ' +
           String(err) + "</td></tr>";
