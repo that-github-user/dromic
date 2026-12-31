@@ -1,5 +1,6 @@
+# Legacy conda-build v0 recipe (conda-forge/staged-recipes requires recipe.yaml v1).
 {% set name = "dromic" %}
-{% set version = "1.0.0" %}
+{% set version = "1.1.0" %}
 {% set python_min = "3.11" %}
 
 package:
@@ -8,9 +9,7 @@ package:
 
 source:
   url: https://pypi.org/packages/source/{{ name[0] }}/{{ name }}/{{ name }}-{{ version }}.tar.gz
-  # Replace with the SHA-256 checksum of the released PyPI sdist before opening
-  # the conda-forge staged-recipes PR (see conda-recipe/README.md).
-  sha256: REPLACE_WITH_PYPI_SDIST_SHA256
+  sha256: e894bd617810b0a4094cf969caaa8ef45e9fdd99484b402db1fa68b71c0668f8
 
 build:
   noarch: python
@@ -40,14 +39,14 @@ test:
     - pytest
   commands:
     - pip check
-    - python -c "import dromic; azi, s = dromic.rhumb_inverse_scalar(0.0, 0.0, 0.0, 1.0); assert abs(azi - 90.0) < 1e-12 and abs(s - 111319.49079327357) < 1e-6"
-    - pytest -q tests/test_api_conventions.py tests/test_scalar_fastpaths.py
+    - python -c "import dromic; azi, s = dromic.rhumb_inverse_scalar(0.0, 0.0, 0.0, 1.0); assert abs(azi - 90.0) < 1e-12 and abs(s - 111319.49079327357) < 1e-6; lat, lon, _, _ = dromic.geodesic_rhumb_intersect_scalar(0.0, 0.0, 45.0, 0.0, 0.0, 60.0); assert abs(lat) < 1e-12 and abs(lon) < 1e-12"
+    - python -m pytest -o pythonpath=. -q tests/test_api_conventions.py tests/test_scalar_fastpaths.py
 
 about:
   home: https://github.com/that-github-user/dromic
-  summary: Fast, accurate, vectorized WGS84 rhumb line (loxodrome) and geodesic (orthodrome) course and distance.
+  summary: Fast, vectorized WGS84 rhumb-line, geodesic, and intersection calculations
   description: |
-    dromic provides sub-nanometer ellipsoidal rhumb-line (loxodrome), geodesic (orthodrome),
+    dromic provides nanometer-accurate ellipsoidal rhumb-line (loxodrome), geodesic (orthodrome),
     and loxodrome-orthodrome intersection calculations for Python with a single runtime
     dependency (NumPy >= 2.0) and optional compiled acceleration via dromic-rs.
   license: MIT
