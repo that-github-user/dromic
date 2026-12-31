@@ -35,6 +35,7 @@ Explore exact ellipsoidal **geodesics** and **rhumb lines** live at 60 FPS via R
       </div>
       <div class="dex-canvas-stage" id="dex-globe-stage">
         <canvas id="dex-globe" class="dex-canvas"></canvas>
+        <div id="dex-shape-callout" class="dex-shape-badge" hidden></div>
         <div id="dex-spiral-callout" class="dex-spiral-badge" hidden></div>
         <div class="dex-globe-hud" role="group" aria-label="Globe camera controls">
           <button type="button" id="dex-zoom-in" class="dex-hud-btn" title="Zoom in" aria-label="Zoom in"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M8 3.2v9.6M3.2 8h9.6"/></svg></button>
@@ -559,6 +560,25 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
   gap: 0.3rem;
   padding: 0 0.58rem;
   font-size: 0.7rem;
+}
+.dex-shape-badge {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  z-index: 4;
+  padding: 0.2rem 0.5rem;
+  border-radius: 6px;
+  border: 1px solid rgba(148, 163, 184, 0.30);
+  background: rgba(9, 19, 38, 0.78);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  color: #cbd5e1;
+  font-family: var(--dex-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.65rem;
+  font-weight: 600;
+  pointer-events: none;
+  white-space: nowrap;
 }
 .dex-spiral-badge {
   position: absolute;
@@ -1645,6 +1665,7 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
     const mercCanvas = document.getElementById("dex-mercator");
     const globeTipEl = document.getElementById("dex-globe-tip");
     const mercTipEl = document.getElementById("dex-merc-tip");
+    const shapeBadgeEl = document.getElementById("dex-shape-callout");
     const spiralBadgeEl = document.getElementById("dex-spiral-callout");
     const globeAngleEl = document.getElementById("dex-globe-angle");
     const mercBandEl = document.getElementById("dex-merc-band");
@@ -1679,6 +1700,13 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
     const SVG_COPY = '<svg class="dex-ico" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="2.2" width="8.3" height="9.6" rx="1.5"/><path d="M10.5 11.8v.7a1.5 1.5 0 0 1-1.5 1.5H3.7a1.5 1.5 0 0 1-1.5-1.5V5.7a1.5 1.5 0 0 1 1.5-1.5h1.8"/></svg>';
     const SVG_CHECK = '<svg class="dex-ico" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 8.4l3 3L12.8 4.8"/></svg>';
 
+    const VISUAL_FLATTEN_EXAG = 15.0;
+    function targetVisualC(ellKey) {
+      const f = (ELLIPSOIDS[ellKey] || ELLIPSOIDS.wgs84).f;
+      const fVis = Math.max(-0.22, Math.min(0.22, f * VISUAL_FLATTEN_EXAG));
+      return 1.0 - fVis;
+    }
+
     let wasm = null;
     let earthLand = null;
     let state = {
@@ -1689,7 +1717,7 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
       seg: { ...PRESETS.trans_eq.seg },
       unb: { ...PRESETS.trans_eq.unb },
       range: { ...PRESETS.trans_eq.range },
-      view: { ...PRESETS.trans_eq.view },
+      view: { ...PRESETS.trans_eq.view, c: targetVisualC("wgs84") },
       selectedHit: -1,
       lastResult: null,
     };
@@ -1705,10 +1733,11 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
       py: 0,
     };
 
-    let globeGeom = { cx: 260, cy: 193, R: 165 };
+    let globeGeom = { cx: 260, cy: 193, R: 165, Rx: 165, Ry: 165, c: 1.0, K: 1.0 };
     let mercGeom = { w: 520, h: 386, pad: { l: 42, r: 14, t: 16, b: 26 }, pw: 464, ph: 344, psiLim: 2.6, f: 0 };
 
     let globeAnim = null;
+    let shapeAnim = null;
     let playAnim = { running: false, raf: 0, lastTs: 0, dir: 1, val: 0 };
     let globeDrag = null;
     let pinDrag = null;
@@ -1866,6 +1895,43 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
       }
     }
 
+    function cancelShapeAnim() {
+      if (shapeAnim) {
+        cancelAnimationFrame(shapeAnim.raf);
+        shapeAnim = null;
+      }
+    }
+
+    function animateShapeTo(goalC, durationMs) {
+      cancelShapeAnim();
+      const dur = durationMs === undefined ? 280 : durationMs;
+      const startC = Number.isFinite(state.view.c) ? state.view.c : 1.0;
+      const dC = goalC - startC;
+      if (dur <= 0 || Math.abs(dC) < 1e-4) {
+        state.view.c = goalC;
+        if (state.lastResult) drawGlobe(state.lastResult);
+        return;
+      }
+      let t0 = null;
+      const step = (now) => {
+        if (!root.isConnected) {
+          cancelShapeAnim();
+          return;
+        }
+        if (t0 === null) t0 = now;
+        const p = Math.min(1, Math.max(0, (now - t0) / dur));
+        const ease = 1 - Math.pow(1 - p, 3);
+        state.view.c = startC + dC * ease;
+        if (state.lastResult) drawGlobe(state.lastResult);
+        if (p < 1) {
+          shapeAnim = { raf: requestAnimationFrame(step) };
+        } else {
+          shapeAnim = null;
+        }
+      };
+      shapeAnim = { raf: requestAnimationFrame(step) };
+    }
+
     function animateGlobeTo(targetLat, targetLon, targetZoom, durationMs) {
       cancelGlobeAnim();
       const dur = durationMs === undefined ? 420 : durationMs;
@@ -1887,13 +1953,14 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
         return;
       }
 
-      const t0 = performance.now();
+      let t0 = null;
       const step = (now) => {
         if (!root.isConnected) {
           cancelGlobeAnim();
           return;
         }
-        const p = Math.min(1, (now - t0) / dur);
+        if (t0 === null) t0 = now;
+        const p = Math.min(1, Math.max(0, (now - t0) / dur));
         const ease = 1 - Math.pow(1 - p, 3);
         state.view.lat = startLat + dLat * ease;
         state.view.lon = wrapLon(startLon + dLon * ease);
@@ -2007,9 +2074,11 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
       if (animateCamera) {
         recomputeAndDraw(false);
         animateGlobeTo(p.view.lat, p.view.lon, p.view.zoom, 420);
+        animateShapeTo(targetVisualC(state.ellKey), 280);
       } else {
         cancelGlobeAnim();
-        state.view = { ...p.view };
+        cancelShapeAnim();
+        state.view = { ...p.view, c: targetVisualC(state.ellKey) };
         recomputeAndDraw(false);
       }
     }
@@ -2318,25 +2387,35 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
       const dl = (lonDeg * Math.PI) / 180.0 - lon0;
       const sla = Math.sin(la), cla = Math.cos(la);
       const sdl = Math.sin(dl), cdl = Math.cos(dl);
+      const c = globeGeom.c;
+      const c2 = c * c;
+      const invD = 1.0 / Math.sqrt(cla * cla + c2 * sla * sla);
+      const cosBeta = cla * invD;
+      const ySurf = c2 * sla * invD;
       return [
-        globeGeom.cx + globeGeom.R * (cla * sdl),
-        globeGeom.cy - globeGeom.R * (cos0 * sla - sin0 * cla * cdl),
+        globeGeom.cx + globeGeom.R * (cosBeta * sdl),
+        globeGeom.cy - globeGeom.R * (cos0 * ySurf - sin0 * cosBeta * cdl),
         sin0 * sla + cos0 * cla * cdl,
       ];
     }
 
     function unprojectGlobe(x, y) {
-      const xn = (x - globeGeom.cx) / globeGeom.R;
-      const yn = (globeGeom.cy - y) / globeGeom.R;
-      const r2 = xn * xn + yn * yn;
-      if (r2 > 1.0) return null;
-      const zn = Math.sqrt(Math.max(0.0, 1.0 - r2));
+      const c = globeGeom.c;
+      const K = globeGeom.K;
+      const K2 = K * K;
+      const sx = (x - globeGeom.cx) / globeGeom.R;
+      const sy = (globeGeom.cy - y) / globeGeom.R;
+      const inside = 1.0 - sx * sx - (sy * sy) / K2;
+      if (inside < 0.0) return null;
       const lat0 = (state.view.lat * Math.PI) / 180.0;
       const lon0 = (state.view.lon * Math.PI) / 180.0;
       const sin0 = Math.sin(lat0), cos0 = Math.cos(lat0);
-      const sinLat = Math.max(-1.0, Math.min(1.0, zn * sin0 + yn * cos0));
-      const lat = (Math.asin(sinLat) * 180.0) / Math.PI;
-      const dLon = Math.atan2(xn, zn * cos0 - yn * sin0);
+      const t = (-(1.0 - c * c) * sy * sin0 * cos0 + c * K * Math.sqrt(inside)) / K2;
+      const px = sx;
+      const py = sy * cos0 + t * sin0;
+      const pz = -sy * sin0 + t * cos0;
+      const lat = (Math.atan2(py / (c * c), Math.hypot(px, pz)) * 180.0) / Math.PI;
+      const dLon = Math.atan2(px, pz);
       const lon = wrapLon(((lon0 + dLon) * 180.0) / Math.PI);
       return { lat: cleanZero(lat, 1e-9), lon };
     }
@@ -2384,35 +2463,63 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
 
       const cx = w * 0.5;
       const cy = h * 0.5;
-      const R = Math.min(w, h) * 0.425 * state.view.zoom;
-      globeGeom = { cx, cy, R };
+      const c = Number.isFinite(state.view.c) ? state.view.c : targetVisualC(state.ellKey);
+      const c2 = c * c;
+      const lat0R = (state.view.lat * Math.PI) / 180.0;
+      const sLat0 = Math.sin(lat0R), cLat0 = Math.cos(lat0R);
+      const K2 = sLat0 * sLat0 + c2 * cLat0 * cLat0;
+      const K = Math.sqrt(K2);
+      const RBase = Math.min(w, h) * 0.425 * state.view.zoom;
+      const volScale = Math.abs(c - 1.0) < 1e-5 ? 1.0 : Math.pow(c, -1.0 / 3.0) * 0.975;
+      const R = RBase * volScale;
+      const Rx = R;
+      const Ry = R * K;
+      globeGeom = { cx, cy, R, Rx, Ry, c, K };
 
+      const isMars = state.ellKey === "mars";
       globeAngleEl.textContent = fmtLatHemi(state.view.lat, 1) + ", " + fmtLonHemi(state.view.lon, 1);
 
-      // Outer atmospheric corona
-      const halo = ctx.createRadialGradient(cx, cy, R * 0.90, cx, cy, R * 1.22);
-      halo.addColorStop(0, "rgba(56, 189, 248, 0.24)");
-      halo.addColorStop(0.45, "rgba(37, 99, 235, 0.09)");
-      halo.addColorStop(1, "rgba(5, 10, 22, 0)");
+      // Outer atmospheric corona (follows exact tilted-ellipsoid silhouette)
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(1, K);
+      const halo = ctx.createRadialGradient(0, 0, R * 0.90, 0, 0, R * 1.22);
+      if (isMars) {
+        halo.addColorStop(0, "rgba(234, 138, 92, 0.24)");
+        halo.addColorStop(0.45, "rgba(180, 83, 46, 0.10)");
+        halo.addColorStop(1, "rgba(5, 10, 22, 0)");
+      } else {
+        halo.addColorStop(0, "rgba(56, 189, 248, 0.24)");
+        halo.addColorStop(0.45, "rgba(37, 99, 235, 0.09)");
+        halo.addColorStop(1, "rgba(5, 10, 22, 0)");
+      }
       ctx.fillStyle = halo;
       ctx.beginPath();
-      ctx.arc(cx, cy, R * 1.22, 0, Math.PI * 2);
+      ctx.arc(0, 0, R * 1.22, 0, Math.PI * 2);
       ctx.fill();
 
-      // Rich 3D sphere shading
-      const sph = ctx.createRadialGradient(cx - R * 0.30, cy - R * 0.32, R * 0.06, cx, cy, R * 1.03);
-      sph.addColorStop(0, "#1e3e6e");
-      sph.addColorStop(0.48, "#0e2242");
-      sph.addColorStop(0.86, "#071226");
-      sph.addColorStop(1, "#040a16");
+      // Rich 3D spheroid shading
+      const sph = ctx.createRadialGradient(-R * 0.30, -R * 0.32, R * 0.06, 0, 0, R * 1.03);
+      if (isMars) {
+        sph.addColorStop(0, "#683524");
+        sph.addColorStop(0.48, "#3a1b12");
+        sph.addColorStop(0.86, "#1d0d09");
+        sph.addColorStop(1, "#0d0605");
+      } else {
+        sph.addColorStop(0, "#1e3e6e");
+        sph.addColorStop(0.48, "#0e2242");
+        sph.addColorStop(0.86, "#071226");
+        sph.addColorStop(1, "#040a16");
+      }
       ctx.fillStyle = sph;
       ctx.beginPath();
-      ctx.arc(cx, cy, R, 0, Math.PI * 2);
+      ctx.arc(0, 0, R, 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
 
       ctx.save();
       ctx.beginPath();
-      ctx.arc(cx, cy, R, 0, Math.PI * 2);
+      ctx.ellipse(cx, cy, Rx, Ry, 0, 0, Math.PI * 2);
       ctx.clip();
 
       const drawPolyline = (pts, front, style, width, dash) => {
@@ -2446,67 +2553,89 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
       };
 
       // Graticule
+      const gratEq = isMars ? "rgba(222, 148, 114, 0.58)" : "rgba(118, 170, 232, 0.70)";
+      const gratPm = isMars ? "rgba(196, 126, 94, 0.48)" : "rgba(96, 145, 206, 0.56)";
+      const gratLat = isMars ? "rgba(148, 86, 62, 0.36)" : "rgba(52, 88, 138, 0.40)";
+      const gratLon = isMars ? "rgba(148, 86, 62, 0.32)" : "rgba(52, 88, 138, 0.36)";
       for (let lat = -75; lat <= 75; lat += 15) {
         const pts = [];
         for (let lon = -180; lon <= 180; lon += 4) pts.push([lat, lon]);
         if (lat === 0) {
-          drawPolyline(pts, true, "rgba(118, 170, 232, 0.70)", 1.2, [5, 4]);
+          drawPolyline(pts, true, gratEq, 1.2, [5, 4]);
         } else {
-          drawPolyline(pts, true, "rgba(52, 88, 138, 0.40)", 0.75);
+          drawPolyline(pts, true, gratLat, 0.75);
         }
       }
       for (let lon = -180; lon < 180; lon += 15) {
         const pts = [];
         for (let lat = -88; lat <= 88; lat += 3) pts.push([lat, lon]);
-        drawPolyline(pts, true, lon === 0 ? "rgba(96, 145, 206, 0.56)" : "rgba(52, 88, 138, 0.36)", lon === 0 ? 0.95 : 0.75);
+        drawPolyline(pts, true, lon === 0 ? gratPm : gratLon, lon === 0 ? 0.95 : 0.75);
       }
 
       // Natural Earth 110m shaded landmasses + exact horizon-clipped coastlines on Earth-like ellipsoids
       if (earthLand && state.showLand && isEarthLike()) {
-        const lat0R = (state.view.lat * Math.PI) / 180.0;
         const lon0R = (state.view.lon * Math.PI) / 180.0;
-        const sLat0 = Math.sin(lat0R), cLat0 = Math.cos(lat0R);
         const sLon0 = Math.sin(lon0R), cLon0 = Math.cos(lon0R);
         const TAU = Math.PI * 2.0;
+        const oneMinusC2 = 1.0 - c2;
 
-        // Pre-rotate all rings once per frame into reusable screen/3D coordinates
+        // Pre-rotate unit normals (nE, nU, nV) and exact ellipsoid surface projections (sx, sy)
         const rotRings = [];
         for (let r = 0; r < earthLand.length; r++) {
           const ring = earthLand[r];
           const n = ring.gCount;
           if (n < 3) continue;
           const xyz = ring.globeXyz;
-          const rxArr = new Float32Array(n);
-          const ryArr = new Float32Array(n);
+          const sxArr = new Float32Array(n);
+          const syArr = new Float32Array(n);
+          const nEArr = new Float32Array(n);
+          const nUArr = new Float32Array(n);
           const rzArr = new Float32Array(n);
           let frontCnt = 0;
           let firstBack = -1;
           for (let i = 0; i < n; i++) {
             const ux = xyz[3 * i], uy = xyz[3 * i + 1], uz = xyz[3 * i + 2];
-            const rx = ux * cLon0 - uz * sLon0;
+            const nE = ux * cLon0 - uz * sLon0;
             const rz0 = ux * sLon0 + uz * cLon0;
-            const ry = uy * cLat0 - rz0 * sLat0;
-            let rz = uy * sLat0 + rz0 * cLat0;
-            if (rz === 0) rz = 1e-12;
-            rxArr[i] = rx;
-            ryArr[i] = ry;
-            rzArr[i] = rz;
-            if (rz > 0) frontCnt++;
+            const nU = uy * cLat0 - rz0 * sLat0;
+            let nV = uy * sLat0 + rz0 * cLat0;
+            if (nV === 0) nV = 1e-12;
+            const invD = 1.0 / Math.sqrt(Math.max(1e-12, 1.0 - oneMinusC2 * uy * uy));
+            sxArr[i] = nE * invD;
+            syArr[i] = (c2 * uy * cLat0 - rz0 * sLat0) * invD;
+            nEArr[i] = nE;
+            nUArr[i] = nU;
+            rzArr[i] = nV;
+            if (nV > 0) frontCnt++;
             else if (firstBack < 0) firstBack = i;
           }
-          rotRings.push({ n, rxArr, ryArr, rzArr, frontCnt, firstBack });
+          rotRings.push({ n, sxArr, syArr, nEArr, nUArr, rzArr, frontCnt, firstBack });
         }
 
-        // Pass 1: Faint ghosted back-hemisphere coastlines for 3D spherical depth
+        // Exact horizon point on the tilted ellipsoid silhouette from interpolated camera normal
+        const horizonEllPoint = (nE1, nU1, nE2, nU2, t) => {
+          const hE = nE1 + t * (nE2 - nE1);
+          const hU = nU1 + t * (nU2 - nU1);
+          const invN = 1.0 / (Math.hypot(hE, hU) || 1.0);
+          const cosT = hE * invN;
+          const sinT = hU * invN;
+          const invDh = 1.0 / Math.sqrt(cosT * cosT + K2 * sinT * sinT);
+          const hx = cosT * invDh;
+          const hy = (K2 * sinT) * invDh;
+          const ang = Math.atan2(-K * sinT, cosT);
+          return [cx + Rx * hx, cy - Rx * hy, ang];
+        };
+
+        // Pass 1: Faint ghosted back-hemisphere coastlines for 3D depth
         ctx.beginPath();
         for (let r = 0; r < rotRings.length; r++) {
-          const { n, rxArr, ryArr, rzArr, frontCnt } = rotRings[r];
+          const { n, sxArr, syArr, rzArr, frontCnt } = rotRings[r];
           if (frontCnt === n) continue;
           for (let i = 0; i < n; i++) {
             const j = (i + 1) % n;
             if (rzArr[i] < 0 && rzArr[j] < 0) {
-              ctx.moveTo(cx + R * rxArr[i], cy - R * ryArr[i]);
-              ctx.lineTo(cx + R * rxArr[j], cy - R * ryArr[j]);
+              ctx.moveTo(cx + Rx * sxArr[i], cy - Rx * syArr[i]);
+              ctx.lineTo(cx + Rx * sxArr[j], cy - Rx * syArr[j]);
             }
           }
         }
@@ -2514,20 +2643,19 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
         ctx.lineWidth = 0.7;
         ctx.stroke();
 
-        // Pass 2: Exact z=0 horizon-clipped translucent landmass fill (all 127 rings CW on canvas)
+        // Pass 2: Exact nV=0 horizon-clipped translucent landmass fill (all 127 rings CW on canvas)
         ctx.beginPath();
         for (let r = 0; r < rotRings.length; r++) {
-          const { n, rxArr, ryArr, rzArr, frontCnt, firstBack } = rotRings[r];
+          const { n, sxArr, syArr, nEArr, nUArr, rzArr, frontCnt, firstBack } = rotRings[r];
           if (frontCnt === 0) continue;
           if (frontCnt === n) {
-            ctx.moveTo(cx + R * rxArr[0], cy - R * ryArr[0]);
+            ctx.moveTo(cx + Rx * sxArr[0], cy - Rx * syArr[0]);
             for (let i = 1; i < n; i++) {
-              ctx.lineTo(cx + R * rxArr[i], cy - R * ryArr[i]);
+              ctx.lineTo(cx + Rx * sxArr[i], cy - Rx * syArr[i]);
             }
             ctx.closePath();
             continue;
           }
-          // Starting from a back vertex guarantees every visible chain begins at an entry and ends at an exit
           const chains = [];
           let curPts = null;
           let entryAngle = 0;
@@ -2537,32 +2665,25 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
             const z1 = rzArr[i], z2 = rzArr[j];
             if (z1 < 0 && z2 > 0) {
               const t = z1 / (z1 - z2);
-              const hx = rxArr[i] + t * (rxArr[j] - rxArr[i]);
-              const hy = ryArr[i] + t * (ryArr[j] - ryArr[i]);
-              const invH = 1.0 / (Math.hypot(hx, hy) || 1.0);
-              const nx = hx * invH, ny = hy * invH;
-              entryAngle = Math.atan2(-ny, nx);
-              curPts = [[cx + R * nx, cy - R * ny], [cx + R * rxArr[j], cy - R * ryArr[j]]];
+              const [ex, ey, ang] = horizonEllPoint(nEArr[i], nUArr[i], nEArr[j], nUArr[j], t);
+              entryAngle = ang;
+              curPts = [[ex, ey], [cx + Rx * sxArr[j], cy - Rx * syArr[j]]];
             } else if (z1 > 0 && z2 > 0) {
-              if (curPts) curPts.push([cx + R * rxArr[j], cy - R * ryArr[j]]);
+              if (curPts) curPts.push([cx + Rx * sxArr[j], cy - Rx * syArr[j]]);
             } else if (z1 > 0 && z2 < 0) {
               const t = z1 / (z1 - z2);
-              const hx = rxArr[i] + t * (rxArr[j] - rxArr[i]);
-              const hy = ryArr[i] + t * (ryArr[j] - ryArr[i]);
-              const invH = 1.0 / (Math.hypot(hx, hy) || 1.0);
-              const nx = hx * invH, ny = hy * invH;
-              const exitAngle = Math.atan2(-ny, nx);
+              const [ex, ey, ang] = horizonEllPoint(nEArr[i], nUArr[i], nEArr[j], nUArr[j], t);
               if (curPts) {
-                curPts.push([cx + R * nx, cy - R * ny]);
-                chains.push({ entryAngle, exitAngle, pts: curPts, visited: false });
+                curPts.push([ex, ey]);
+                chains.push({ entryAngle, exitAngle: ang, pts: curPts, visited: false });
                 curPts = null;
               }
             }
           }
-          // Reconnect chains along the horizon circle clockwise (interior land is on the right)
-          for (let c = 0; c < chains.length; c++) {
-            if (chains[c].visited) continue;
-            let cur = chains[c];
+          // Reconnect chains along the exact elliptical horizon clockwise (interior land is on the right)
+          for (let cIdx = 0; cIdx < chains.length; cIdx++) {
+            if (chains[cIdx].visited) continue;
+            let cur = chains[cIdx];
             let first = true;
             while (cur && !cur.visited) {
               cur.visited = true;
@@ -2576,7 +2697,6 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
               for (let k = 1; k < pts.length; k++) {
                 ctx.lineTo(pts[k][0], pts[k][1]);
               }
-              // Find closest entry angle clockwise (+theta) from cur.exitAngle
               let best = null;
               let bestDelta = Infinity;
               for (let m = 0; m < chains.length; m++) {
@@ -2589,8 +2709,8 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
                 }
               }
               if (!best) break;
-              ctx.arc(cx, cy, R, cur.exitAngle, best.entryAngle, false);
-              cur = best === chains[c] ? null : best;
+              ctx.ellipse(cx, cy, Rx, Ry, 0, cur.exitAngle, best.entryAngle, false);
+              cur = best === chains[cIdx] ? null : best;
             }
             ctx.closePath();
           }
@@ -2601,27 +2721,23 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
         // Pass 3: Crisp horizon-clipped front-hemisphere coastlines (soft halo + hairline)
         ctx.beginPath();
         for (let r = 0; r < rotRings.length; r++) {
-          const { n, rxArr, ryArr, rzArr, frontCnt } = rotRings[r];
+          const { n, sxArr, syArr, nEArr, nUArr, rzArr, frontCnt } = rotRings[r];
           if (frontCnt === 0) continue;
           for (let i = 0; i < n; i++) {
             const j = (i + 1) % n;
             const z1 = rzArr[i], z2 = rzArr[j];
             if (z1 > 0 && z2 > 0) {
-              ctx.moveTo(cx + R * rxArr[i], cy - R * ryArr[i]);
-              ctx.lineTo(cx + R * rxArr[j], cy - R * ryArr[j]);
+              ctx.moveTo(cx + Rx * sxArr[i], cy - Rx * syArr[i]);
+              ctx.lineTo(cx + Rx * sxArr[j], cy - Rx * syArr[j]);
             } else if ((z1 > 0) !== (z2 > 0)) {
               const t = z1 / (z1 - z2);
-              const hx = rxArr[i] + t * (rxArr[j] - rxArr[i]);
-              const hy = ryArr[i] + t * (ryArr[j] - ryArr[i]);
-              const invH = 1.0 / (Math.hypot(hx, hy) || 1.0);
-              const ex = cx + R * hx * invH;
-              const ey = cy - R * hy * invH;
+              const [ex, ey] = horizonEllPoint(nEArr[i], nUArr[i], nEArr[j], nUArr[j], t);
               if (z1 > 0) {
-                ctx.moveTo(cx + R * rxArr[i], cy - R * ryArr[i]);
+                ctx.moveTo(cx + Rx * sxArr[i], cy - Rx * syArr[i]);
                 ctx.lineTo(ex, ey);
               } else {
                 ctx.moveTo(ex, ey);
-                ctx.lineTo(cx + R * rxArr[j], cy - R * ryArr[j]);
+                ctx.lineTo(cx + Rx * sxArr[j], cy - Rx * syArr[j]);
               }
             }
           }
@@ -2788,24 +2904,43 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
         }
       }
 
-      // Subtle inner Fresnel atmospheric rim lighting
-      const fresnel = ctx.createRadialGradient(cx, cy, R * 0.82, cx, cy, R);
-      fresnel.addColorStop(0, "rgba(56, 189, 248, 0)");
-      fresnel.addColorStop(0.75, "rgba(56, 189, 248, 0.05)");
-      fresnel.addColorStop(1, "rgba(125, 211, 252, 0.24)");
+      // Subtle inner Fresnel atmospheric rim lighting (matches tilted-ellipsoid silhouette)
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(1, K);
+      const fresnel = ctx.createRadialGradient(0, 0, R * 0.82, 0, 0, R);
+      if (isMars) {
+        fresnel.addColorStop(0, "rgba(234, 138, 92, 0)");
+        fresnel.addColorStop(0.75, "rgba(234, 138, 92, 0.06)");
+        fresnel.addColorStop(1, "rgba(251, 176, 134, 0.24)");
+      } else {
+        fresnel.addColorStop(0, "rgba(56, 189, 248, 0)");
+        fresnel.addColorStop(0.75, "rgba(56, 189, 248, 0.05)");
+        fresnel.addColorStop(1, "rgba(125, 211, 252, 0.24)");
+      }
       ctx.fillStyle = fresnel;
       ctx.beginPath();
-      ctx.arc(cx, cy, R, 0, Math.PI * 2);
+      ctx.arc(0, 0, R, 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
 
       ctx.restore();
 
-      // Crisp outer globe rim
-      ctx.strokeStyle = "rgba(96, 165, 250, 0.52)";
+      // Crisp uniform-width outer ellipsoid rim
+      ctx.strokeStyle = isMars ? "rgba(244, 162, 118, 0.52)" : "rgba(96, 165, 250, 0.52)";
       ctx.lineWidth = 1.4;
       ctx.beginPath();
-      ctx.arc(cx, cy, R, 0, Math.PI * 2);
+      ctx.ellipse(cx, cy, Rx, Ry, 0, 0, Math.PI * 2);
       ctx.stroke();
+
+      const activeEll = ELLIPSOIDS[state.ellKey];
+      if (activeEll && Math.abs(activeEll.f) > 1e-12) {
+        shapeBadgeEl.textContent = activeEll.short + " \u00B7 " + VISUAL_FLATTEN_EXAG + "\u00D7 visual f";
+        shapeBadgeEl.title = "3D globe polar flattening is visually exaggerated " + VISUAL_FLATTEN_EXAG + "\u00D7 for clarity; all solver math uses the exact ellipsoid f.";
+        shapeBadgeEl.hidden = false;
+      } else {
+        shapeBadgeEl.hidden = true;
+      }
 
       if (res && res.spiralCallout) {
         spiralBadgeEl.textContent = res.spiralCallout;
@@ -3597,6 +3732,7 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
         state.ellKey = btn.dataset.ell;
         updateStatusChrome();
         recomputeAndDraw(false);
+        animateShapeTo(targetVisualC(state.ellKey), 280);
       });
     }
 
@@ -3613,6 +3749,7 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
         if (stageObserver) stageObserver.disconnect();
         stopPlay();
         cancelGlobeAnim();
+        cancelShapeAnim();
         return;
       }
       if (state.lastResult) {
