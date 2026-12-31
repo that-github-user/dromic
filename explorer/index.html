@@ -860,7 +860,7 @@
       <div class="dex-stat-lbl">Crossings Found</div>
       <div id="dex-st-count" class="dex-stat-val">&mdash;</div>
     </div>
-    <div class="dex-stat">
+    <div class="dex-stat" title="Maximum orthogonal ellipsoidal distance from the reported crossing point to both the geodesic and the loxodrome">
       <div class="dex-stat-lbl">Max Curve Gap</div>
       <div id="dex-st-gap" class="dex-stat-val">&mdash;</div>
     </div>
@@ -891,7 +891,7 @@
           <th>Longitude (&deg;)</th>
           <th>Geodesic Arc s<sub>g</sub></th>
           <th>Rhumb Arc s<sub>r</sub></th>
-          <th>Curve Gap</th>
+          <th title="Orthogonal ellipsoidal distance from the reported crossing to both curves">Curve Gap</th>
         </tr>
       </thead>
       <tbody id="dex-hits-body">
@@ -2754,6 +2754,129 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
       return pts;
     }
 
+    function sampleRhumbRange(a, f, lat, lon, azi, s0, s1, totalPts) {
+      const ex = wasm.ex;
+      const target = Math.max(2, Math.round(totalPts));
+      if (target <= 960) {
+        return samplePoints(ex.dromic_sample_rhumb, a, f, lat, lon, azi, s0, s1, target);
+      }
+      const chunks = Math.ceil((target - 1) / 960);
+      const pts = [];
+      for (let c = 0; c < chunks; c++) {
+        const cs0 = s0 + ((s1 - s0) * c) / chunks;
+        const cs1 = s0 + ((s1 - s0) * (c + 1)) / chunks;
+        const cn = Math.max(2, Math.min(1024, Math.round((target - 1) / chunks) + 1));
+        const seg = samplePoints(ex.dromic_sample_rhumb, a, f, lat, lon, azi, cs0, cs1, cn);
+        for (let i = c === 0 ? 0 : 1; i < seg.length; i++) {
+          pts.push(seg[i]);
+        }
+      }
+      return pts;
+    }
+
+    function estimateRhumbWraps(latA, latB, aziDeg, ds, circ, f) {
+      const aziRad = (aziDeg * Math.PI) / 180.0;
+      if (Math.abs(Math.cos(aziRad)) > 1e-7 && Math.abs(latB - latA) > 1e-6) {
+        const dPsi = Math.abs(isometricLat(latB, f) - isometricLat(latA, f));
+        return (dPsi * Math.abs(Math.tan(aziRad))) / (2.0 * Math.PI);
+      }
+      const midLat = 0.5 * (latA + latB);
+      const parCirc = circ * Math.max(0.05, Math.cos((midLat * Math.PI) / 180.0));
+      return Math.abs(ds) / parCirc;
+    }
+
+    function buildUnboundedRhumb(a, f, u, hits, circ, mode, interactive) {
+      if (!hits.length) {
+        return {
+          rhumbMain: sampleRhumbRange(a, f, u.rla, u.rlo, u.razi, -1.2 * circ, 1.2 * circ, 460),
+          rhumbExt: [],
+          spiralCallout: "",
+        };
+      }
+
+      let hMin = hits[0], hMax = hits[0], hNearest = hits[0];
+      let maxWrapsFromR0 = 0;
+      for (let i = 0; i < hits.length; i++) {
+        const h = hits[i];
+        if (h.sr < hMin.sr) hMin = h;
+        if (h.sr > hMax.sr) hMax = h;
+        if (Math.abs(h.sr) < Math.abs(hNearest.sr)) hNearest = h;
+        const w0 = estimateRhumbWraps(u.rla, h.lat, u.razi, h.sr, circ, f);
+        if (w0 > maxWrapsFromR0) maxWrapsFromR0 = w0;
+      }
+
+      const minHit = hMin.sr;
+      const maxHit = hMax.sr;
+      const spanMin = Math.min(0, minHit);
+      const spanMax = Math.max(0, maxHit);
+      const wrapsBetweenHits = estimateRhumbWraps(hMin.lat, hMax.lat, u.razi, maxHit - minHit, circ, f);
+      const totalWraps = Math.max(maxWrapsFromR0, wrapsBetweenHits, (spanMax - spanMin) / circ);
+      const MAX_CONTINUOUS_WRAPS = 24.0;
+      const ptsPerWrap = interactive ? 48 : 72;
+      const maxPts = interactive ? 2000 : 3200;
+      const r0Circ = circ * Math.max(0.15, Math.cos((u.rla * Math.PI) / 180.0));
+
+      if (totalWraps <= MAX_CONTINUOUS_WRAPS) {
+        let rhumbMain = [];
+        let rhumbExt = [];
+        if (totalWraps > 2.5 && minHit >= 0) {
+          const pts = Math.min(maxPts, Math.max(360, Math.ceil((totalWraps + 0.5) * ptsPerWrap)));
+          rhumbMain = sampleRhumbRange(a, f, u.rla, u.rlo, u.razi, 0, maxHit + 0.30 * r0Circ, pts);
+          rhumbExt = sampleRhumbRange(a, f, u.rla, u.rlo, u.razi, -0.35 * r0Circ, 0, 120);
+        } else if (totalWraps > 2.5 && maxHit <= 0) {
+          const pts = Math.min(maxPts, Math.max(360, Math.ceil((totalWraps + 0.5) * ptsPerWrap)));
+          rhumbMain = sampleRhumbRange(a, f, u.rla, u.rlo, u.razi, minHit - 0.30 * r0Circ, 0, pts);
+          rhumbExt = sampleRhumbRange(a, f, u.rla, u.rlo, u.razi, 0, 0.35 * r0Circ, 120);
+        } else {
+          const pad = Math.min(0.40 * circ, Math.max(0.20 * r0Circ, 0.15 * (spanMax - spanMin)));
+          const pts = Math.min(maxPts, Math.max(460, Math.ceil((totalWraps + 0.8) * ptsPerWrap)));
+          rhumbMain = sampleRhumbRange(a, f, u.rla, u.rlo, u.razi, spanMin - pad, spanMax + pad, pts);
+        }
+        const spiralCallout = totalWraps >= 4.0
+          ? "~" + Math.round(totalWraps).toLocaleString("en-US") + " wraps (continuous)"
+          : "";
+        return { rhumbMain, rhumbExt, spiralCallout };
+      }
+
+      // Ultra-tight spiral (> 24 wraps): anchor R_0 with a dashed 2-wrap starter coil and draw
+      // continuous or clustered solid coils across every crossing so neither R_0 nor any hit floats.
+      const dir = hNearest.sr >= 0 ? 1 : -1;
+      const rhumbExt = sampleRhumbRange(a, f, u.rla, u.rlo, u.razi, 0, dir * 2.0 * r0Circ, 280);
+      const hitsWraps = Math.max(wrapsBetweenHits, (maxHit - minHit) / circ);
+      let rhumbMain = [];
+      if (hitsWraps <= MAX_CONTINUOUS_WRAPS) {
+        const hitCirc = circ * Math.max(0.15, Math.cos((0.5 * (hMin.lat + hMax.lat) * Math.PI) / 180.0));
+        const pts = Math.min(maxPts, Math.max(500, Math.ceil((hitsWraps + 2.5) * ptsPerWrap)));
+        rhumbMain = sampleRhumbRange(a, f, u.rla, u.rlo, u.razi, minHit - 1.2 * hitCirc, maxHit + 1.0 * hitCirc, pts);
+      } else {
+        const rawIntervals = hits.map((h) => {
+          const hCirc = circ * Math.max(0.15, Math.cos((h.lat * Math.PI) / 180.0));
+          return [h.sr - 0.9 * hCirc, h.sr + 0.9 * hCirc];
+        }).sort((p, q) => p[0] - q[0]);
+        const merged = [rawIntervals[0]];
+        for (let i = 1; i < rawIntervals.length; i++) {
+          const prev = merged[merged.length - 1];
+          if (rawIntervals[i][0] <= prev[1]) {
+            prev[1] = Math.max(prev[1], rawIntervals[i][1]);
+          } else {
+            merged.push(rawIntervals[i]);
+          }
+        }
+        const perSegBudget = Math.max(140, Math.min(520, Math.floor(maxPts / merged.length)));
+        for (let i = 0; i < merged.length; i++) {
+          if (i > 0) rhumbMain.push([NaN, NaN]);
+          const seg = sampleRhumbRange(a, f, u.rla, u.rlo, u.razi, merged[i][0], merged[i][1], perSegBudget);
+          for (let j = 0; j < seg.length; j++) rhumbMain.push(seg[j]);
+        }
+      }
+
+      const wrapLbl = "~" + Math.round(totalWraps).toLocaleString("en-US") + " wraps";
+      const spiralCallout = mode === "closest"
+        ? wrapLbl + " \u00B7 O(1) Theorem 6"
+        : wrapLbl + " \u00B7 middle loops omitted";
+      return { rhumbMain, rhumbExt, spiralCallout };
+    }
+
     function recompute(interactive) {
       if (!wasm) return null;
       const ell = ELLIPSOIDS[state.ellKey];
@@ -2850,22 +2973,10 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
         geodMain = samplePoints(ex.dromic_sample_geodesic, a, f, u.gla, u.glo, u.gazi, sgMid - halfOrbit, sgMid + halfOrbit, 440);
 
         const circ = 2.0 * Math.PI * a;
-        if (hits.length && Math.abs(hits[0].sr) > 3.5 * circ) {
-          const sr = hits[0].sr;
-          const aziRad = (u.razi * Math.PI) / 180.0;
-          const wraps = Math.abs(Math.cos(aziRad)) > 1e-12
-            ? Math.max(1, Math.round((Math.abs(isometricLat(hits[0].lat, f) - isometricLat(u.rla, f)) * Math.abs(Math.tan(aziRad))) / (2.0 * Math.PI)))
-            : Math.max(1, Math.round(Math.abs(sr) / (circ * Math.max(0.05, Math.cos((hits[0].lat * Math.PI) / 180)))));
-          spiralCallout = "~" + wraps.toLocaleString("en-US") + " wraps \u00B7 O(1) Theorem 6";
-          const localSpan = 1.8 * circ;
-          rhumbExt = samplePoints(ex.dromic_sample_rhumb, a, f, u.rla, u.rlo, u.razi, 0, Math.sign(sr) * 1.5 * circ, 300);
-          rhumbMain = samplePoints(ex.dromic_sample_rhumb, a, f, u.rla, u.rlo, u.razi, sr - localSpan, sr + localSpan * 0.6, 500);
-        } else {
-          const srEnd = hits.length ? hits[0].sr : 15e6 * scale;
-          const lo = Math.min(0, srEnd) - 5e6 * scale;
-          const hi = Math.max(0, srEnd) + 5e6 * scale;
-          rhumbMain = samplePoints(ex.dromic_sample_rhumb, a, f, u.rla, u.rlo, u.razi, lo, hi, 460);
-        }
+        const rBuilt = buildUnboundedRhumb(a, f, u, hits, circ, "closest", interactive);
+        rhumbMain = rBuilt.rhumbMain;
+        rhumbExt = rBuilt.rhumbExt;
+        spiralCallout = rBuilt.spiralCallout;
         endpoints = [
           { id: "g0", tag: "G\u2080", kind: "geod", target: "unb", latKey: "gla", lonKey: "glo", lat: u.gla, lon: u.glo, col: "#38bdf8" },
           { id: "r0", tag: "R\u2080", kind: "rhumb", target: "unb", latKey: "rla", lonKey: "rlo", lat: u.rla, lon: u.rlo, col: "#f59e0b" },
@@ -2892,22 +3003,13 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
           });
         }
         phiMaxDeg = clairautMaxLatDeg(u.gla, u.gazi, f);
-        geodMain = samplePoints(ex.dromic_sample_geodesic, a, f, u.gla, u.glo, u.gazi, sMin, sMax, 500);
+        const gPts = Math.min(960, Math.max(460, Math.round(Math.abs(sMax - sMin) / (80000.0 * scale))));
+        geodMain = samplePoints(ex.dromic_sample_geodesic, a, f, u.gla, u.glo, u.gazi, sMin, sMax, gPts);
         const circ = 2.0 * Math.PI * a;
-        let rLo = -1.2 * circ, rHi = 1.2 * circ;
-        if (hits.length) {
-          const srs = hits.map((h) => h.sr);
-          const minSr = Math.min(0, ...srs);
-          const maxSr = Math.max(0, ...srs);
-          if (maxSr - minSr <= 5 * circ) {
-            rLo = minSr - 0.4 * circ;
-            rHi = maxSr + 0.4 * circ;
-          } else {
-            rLo = srs[0] - 1.2 * circ;
-            rHi = srs[0] + 1.2 * circ;
-          }
-        }
-        rhumbMain = samplePoints(ex.dromic_sample_rhumb, a, f, u.rla, u.rlo, u.razi, rLo, rHi, 520);
+        const rBuilt = buildUnboundedRhumb(a, f, u, hits, circ, "within", interactive);
+        rhumbMain = rBuilt.rhumbMain;
+        rhumbExt = rBuilt.rhumbExt;
+        spiralCallout = rBuilt.spiralCallout;
         endpoints = [
           { id: "g0", tag: "G\u2080", kind: "geod", target: "unb", latKey: "gla", lonKey: "glo", lat: u.gla, lon: u.glo, col: "#38bdf8" },
           { id: "r0", tag: "R\u2080", kind: "rhumb", target: "unb", latKey: "rla", lonKey: "rlo", lat: u.rla, lon: u.rlo, col: "#f59e0b" },
@@ -3054,7 +3156,12 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
         let prevX = 0, prevY = 0;
         ctx.beginPath();
         for (let i = 0; i < pts.length; i++) {
-          const [x, y, z] = projectGlobe(pts[i][0], pts[i][1]);
+          const lat = pts[i][0], lon = pts[i][1];
+          if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+            open = false;
+            continue;
+          }
+          const [x, y, z] = projectGlobe(lat, lon);
           const vis = front ? z >= -0.015 : z < 0.015;
           if (vis && (!open || Math.hypot(x - prevX, y - prevY) < R * 0.45)) {
             if (!open) { ctx.moveTo(x, y); open = true; }
