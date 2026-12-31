@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+
+{% block extrahead %}
+  {{ super() }}
+  {% set og_title = page.title ~ " — " ~ config.site_name if page and page.title and not page.is_homepage else config.site_name ~ " — Ellipsoidal Geodesic & Loxodrome Library (Python + Rust SIMD)" %}
+  {% set og_desc = page.meta.description if page and page.meta and page.meta.description else config.site_description %}
+  {% set og_url = page.canonical_url if page and page.canonical_url else config.site_url %}
+  {% set og_image = config.site_url ~ "assets/social_preview.png" %}
+  {% set og_image_alt = "dromic: 3D orthographic ellipsoid globe and ellipsoidal Mercator visualization of geodesic and loxodrome crossings" %}
+
+  {% if config.extra and config.extra.google_site_verification %}
+  <meta name="google-site-verification" content="{{ config.extra.google_site_verification }}" />
+  {% endif %}
+  {% if config.extra and config.extra.bing_site_verification %}
+  <meta name="msvalidate.01" content="{{ config.extra.bing_site_verification }}" />
+  {% endif %}
+
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="{{ config.site_name | e }}" />
+  <meta property="og:title" content="{{ og_title | e }}" />
+  <meta property="og:description" content="{{ og_desc | e }}" />
+  <meta property="og:url" content="{{ og_url | e }}" />
+  <meta property="og:image" content="{{ og_image | e }}" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="1280" />
+  <meta property="og:image:height" content="640" />
+  <meta property="og:image:alt" content="{{ og_image_alt | e }}" />
+
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="{{ og_title | e }}" />
+  <meta name="twitter:description" content="{{ og_desc | e }}" />
+  <meta name="twitter:image" content="{{ og_image | e }}" />
+  <meta name="twitter:image:alt" content="{{ og_image_alt | e }}" />
+
+  {% if page and page.url == "loxodrome-orthodrome/" %}
+  <meta name="citation_title" content="All Crossings of a Geodesic and a Loxodrome on the Ellipsoid, without Iteration" />
+  <meta name="citation_author" content="that-github-user" />
+  <meta name="citation_publication_date" content="2026/12/28" />
+  <meta name="citation_doi" content="10.5281/zenodo.25741545" />
+  <meta name="citation_pdf_url" content="{{ config.site_url }}paper/loxodrome_orthodrome_intersection.pdf" />
+  {% endif %}
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareSourceCode",
+        "@id": "https://that-github-user.github.io/dromic/#software",
+        "name": "dromic",
+        "alternateName": ["dromic-core", "dromic-rs"],
+        "description": "Nanometer-accurate, vectorized ellipsoidal geodesic (orthodrome), rhumb line (loxodrome), and geodesic-loxodrome intersection library for Python and pure-Rust multi-ISA SIMD (AVX-512, AVX2, NEON, WebAssembly).",
+        "url": "https://that-github-user.github.io/dromic/",
+        "codeRepository": "https://github.com/that-github-user/dromic",
+        "programmingLanguage": ["Python", "Rust", "WebAssembly"],
+        "runtimePlatform": ["Python >= 3.11", "Rust no_std", "WebAssembly"],
+        "operatingSystem": "Linux, macOS, Windows, Web",
+        "license": "https://opensource.org/licenses/MIT",
+        "version": "1.1.0",
+        "keywords": "geodesy, geodesic, orthodrome, rhumb line, loxodrome, geodesic loxodrome intersection, WGS84, ellipsoid, Karney geodesic, Rust SIMD, PyO3, NumPy, WebAssembly",
+        "image": "{{ og_image }}",
+        "author": {
+          "@type": "Person",
+          "name": "that-github-user",
+          "url": "https://github.com/that-github-user"
+        },
+        "sameAs": [
+          "https://github.com/that-github-user/dromic",
+          "https://pypi.org/project/dromic/",
+          "https://pypi.org/project/dromic-rs/",
+          "https://crates.io/crates/dromic-core",
+          "https://docs.rs/dromic-core/",
+          "https://doi.org/10.5281/zenodo.25254503",
+          "https://doi.org/10.5281/zenodo.25778655"
+        ]
+      }
+      {% if page and page.url == "explorer/" %}
+      ,{
+        "@type": "WebApplication",
+        "@id": "https://that-github-user.github.io/dromic/explorer/#app",
+        "name": "dromic Interactive 3D Ellipsoidal Crossing Explorer",
+        "description": "Live 60 FPS WebAssembly 3D orthographic ellipsoid globe and ellipsoidal Mercator visualizer for exact geodesic and rhumb-line (loxodrome) crossings.",
+        "url": "https://that-github-user.github.io/dromic/explorer/",
+        "applicationCategory": "ScientificApplication",
+        "operatingSystem": "Any (WebAssembly browser)",
+        "browserRequirements": "Requires WebAssembly and HTML5 Canvas",
+        "isAccessibleForFree": true,
+        "image": "{{ og_image }}",
+        "isPartOf": { "@id": "https://that-github-user.github.io/dromic/#software" }
+      }
+      {% elif page and page.url == "loxodrome-orthodrome/" %}
+      ,{
+        "@type": "ScholarlyArticle",
+        "name": "Crossings of a Geodesic and a Loxodrome from One Evaluation",
+        "identifier": "https://doi.org/10.5281/zenodo.25778655",
+        "sameAs": "https://doi.org/10.5281/zenodo.25778655",
+        "url": "https://that-github-user.github.io/dromic/paper/one_evaluation.pdf",
+        "datePublished": "2026-12-28",
+        "author": { "@type": "Person", "name": "that-github-user" }
+      },
+      {
+        "@type": "ScholarlyArticle",
+        "name": "All Crossings of a Geodesic and a Loxodrome on the Ellipsoid, without Iteration",
+        "identifier": "https://doi.org/10.5281/zenodo.25741545",
+        "sameAs": "https://doi.org/10.5281/zenodo.25741545",
+        "url": "https://that-github-user.github.io/dromic/paper/loxodrome_orthodrome_intersection.pdf",
+        "datePublished": "2026-12-28",
+        "author": { "@type": "Person", "name": "that-github-user" }
+      },
+      {
+        "@type": "ScholarlyArticle",
+        "name": "Crossings of a Loxodrome and a Geodesic: Exact Count, Uniform Approximation, and the Absence of a Closed Form",
+        "identifier": "https://doi.org/10.5281/zenodo.25741087",
+        "sameAs": "https://doi.org/10.5281/zenodo.25741087",
+        "url": "https://that-github-user.github.io/dromic/paper/loxodrome_geodesic_crossings.pdf",
+        "datePublished": "2026-12-28",
+        "author": { "@type": "Person", "name": "that-github-user" }
+      }
+      {% endif %}
+    ]
+  }
+  </script>
+{% endblock %}

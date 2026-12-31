@@ -1,4 +1,6 @@
 ---
+title: Interactive 3D Crossing Explorer
+description: Live 60 FPS WebAssembly 3D orthographic ellipsoid globe and ellipsoidal Mercator explorer for exact geodesic and rhumb-line (loxodrome) intersections powered by Rust dromic-core.
 hide:
   - navigation
   - toc
@@ -22,6 +24,7 @@ Explore exact ellipsoidal **geodesics** and **rhumb lines** live at 60 FPS via R
     <div class="dex-topbar-right">
       <span id="dex-wasm-badge" class="dex-badge dex-badge-loading" data-state="loading" title="dromic-core WebAssembly solver status"><span class="dex-status-dot"></span><span class="dex-badge-text">Loading WASM</span></span>
       <button type="button" id="dex-copy-py" class="dex-btn dex-btn-ghost" title="Copy equivalent Python snippet"><span id="dex-copy-ico" class="dex-ico-slot" aria-hidden="true"><svg class="dex-ico" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="2.2" width="8.3" height="9.6" rx="1.5"/><path d="M10.5 11.8v.7a1.5 1.5 0 0 1-1.5 1.5H3.7a1.5 1.5 0 0 1-1.5-1.5V5.7a1.5 1.5 0 0 1 1.5-1.5h1.8"/></svg></span><span id="dex-copy-label">Copy Python</span></button>
+      <a href="https://github.com/that-github-user/dromic" target="_blank" rel="noopener noreferrer" class="dex-btn dex-btn-gh" title="View source &amp; star dromic on GitHub"><svg class="dex-ico" viewBox="0 0 16 16" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.75.75 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Z"/></svg><span>GitHub</span></a>
     </div>
   </div>
   <!-- 2. Fixed-height 1-line narrative strip -->
@@ -393,6 +396,16 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
 }
 .dex-btn-ghost {
   min-width: 108px;
+}
+.dex-root a.dex-btn-gh {
+  text-decoration: none;
+  color: var(--dex-fg-muted);
+}
+.dex-root a.dex-btn-gh:hover {
+  color: var(--dex-accent);
+}
+.dex-root a.dex-btn-gh svg {
+  color: #f59e0b;
 }
 .dex-ico {
   flex-shrink: 0;

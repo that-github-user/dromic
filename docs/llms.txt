@@ -1,0 +1,39 @@
+# dromic & dromic-core
+
+> Nanometer-accurate, vectorized ellipsoidal geodesic (orthodrome), rhumb line (loxodrome), and geodesic–loxodrome intersection library for Python (`dromic`, `dromic-rs`) and Rust (`dromic-core`), with a live 60 FPS WebAssembly 3D Explorer and machine-checked proofs.
+
+**Disambiguation:** `dromic` is a scientific geodesy and geospatial computation library (derived from *orthodromic* and *loxodromic* navigation curves on WGS84 and arbitrary oblate/spherical/prolate ellipsoids). It is unrelated to Philippine DSWD DROMIC disaster reports or the R package DRomics.
+
+## Live Tools & Packages
+
+- **Interactive 3D Crossing Explorer (Rust/WASM, 60 FPS):** https://that-github-user.github.io/dromic/explorer/
+- **Browser Python Playground (Pyodide):** https://that-github-user.github.io/dromic/playground/
+- **GitHub Repository:** https://github.com/that-github-user/dromic
+- **Python Package (PyPI):** https://pypi.org/project/dromic/ (`pip install dromic` or `pip install "dromic[rust]"`)
+- **Rust Native Accelerator (PyPI):** https://pypi.org/project/dromic-rs/
+- **Rust Core Crate (crates.io):** https://crates.io/crates/dromic-core (`#![no_std]` compatible, zero unsafe outside SIMD intrinsics)
+- **Rust API Documentation (docs.rs):** https://docs.rs/dromic-core/
+
+## Core Capabilities (v1.1.0)
+
+- **Geodesic–loxodrome intersections without iteration:** Finite segments (`geodesic_rhumb_segment_intersect`, `geodesic_rhumb_segment_intersections`), globally closest unbounded crossing minimizing `|s_g| + |s_r|` (`geodesic_rhumb_intersect`), next forward crossing (`geodesic_rhumb_intersect_next`), and bounded arc-length enumeration (`geodesic_rhumb_intersections_within`).
+- **Speed & accuracy on WGS84:** `73 ns` closest crossing and `53 ns` next crossing on a single AVX-512 core (`0.48 nm` median error; `<= 15 nm` geodesic and `<= 25 nm` rhumb global accuracy across `|f| <= 0.01`). Constant `O(1)` cost even on spirals wrapping millions of times around an ellipsoid.
+- **Multi-ISA SIMD with 0-ULP determinism:** Runtime-dispatched AVX-512, AVX2+FMA, AArch64 NEON, and Scalar kernels with bit-identical (`0 ULP`) cross-ISA and single-thread/multi-thread results (`1T == MT`), plus Python 3.11–3.15 (including free-threaded `3.14t`/`3.15t`) and NumPy/PyTorch/JAX Array API support.
+- **Full ellipsoidal geometry suite:** Karney (2013) order-6 geodesics, Karney (2024) order-6 rhumb lines and rhumb polygon areas, geodesic polygon areas, geodesic–geodesic and rhumb–rhumb intersections, cross-track distance, nearest path/point queries, and spatial distance matrices.
+
+## Documentation Pages
+
+- [Home & Quickstart](https://that-github-user.github.io/dromic/): Overview, installation, quick examples, and benchmarks.
+- [Interactive 3D Explorer](https://that-github-user.github.io/dromic/explorer/): Live orthographic ellipsoid globe + ellipsoidal Mercator visualizer running `dromic-core` compiled to `wasm32-unknown-unknown`.
+- [Python Playground](https://that-github-user.github.io/dromic/playground/): Run pure-Python `dromic` directly in the browser via Pyodide.
+- [API Reference](https://that-github-user.github.io/dromic/api/): All 90 public Python exports, `dromic.rust`, and `dromic.numba`.
+- [Conventions & Recipes](https://that-github-user.github.io/dromic/conventions/): Coordinate ordering, broadcasting, `Ellipsoid` presets (`WGS84`, `GRS80`, `MARS`, `MOON`, custom `|f| <= 0.01`), GeoArrow, and PyTorch/JAX usage.
+- [Loxodrome–Orthodrome Research Companion](https://that-github-user.github.io/dromic/loxodrome-orthodrome/): Summary of proofs, experimental validation against GeographicLib/PROJ and an 84-digit ODE oracle, and compiled PDFs.
+- [Mathematical Derivation](https://that-github-user.github.io/dromic/derivation/): Sixth-order series formulations, Clairaut invariants, and conditioning bounds.
+- [Accuracy & Benchmarks](https://that-github-user.github.io/dromic/accuracy/): Oracle verification across 6 ellipsoids and throughput benchmarks vs `pyproj`/GeographicLib.
+
+## Research Trilogy (Zenodo DOIs & PDFs)
+
+1. **One-Evaluation Solver (v1.1.0, machine-checked via AnTT):** "Crossings of a Geodesic and a Loxodrome from One Evaluation" — DOI `10.5281/zenodo.25778655` (https://doi.org/10.5281/zenodo.25778655) · PDF: https://that-github-user.github.io/dromic/paper/one_evaluation.pdf
+2. **Iteration-Free Algorithm Manuscript (v2):** "All Crossings of a Geodesic and a Loxodrome on the Ellipsoid, without Iteration" — DOI `10.5281/zenodo.25741545` (Concept DOI `10.5281/zenodo.25254503`, https://doi.org/10.5281/zenodo.25741545) · PDF: https://that-github-user.github.io/dromic/paper/loxodrome_orthodrome_intersection.pdf
+3. **Companion Theory Paper:** "Crossings of a Loxodrome and a Geodesic: Exact Count, Uniform Approximation, and the Absence of a Closed Form" — DOI `10.5281/zenodo.25741087` (https://doi.org/10.5281/zenodo.25741087) · PDF: https://that-github-user.github.io/dromic/paper/loxodrome_geodesic_crossings.pdf

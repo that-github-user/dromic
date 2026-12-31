@@ -1,3 +1,8 @@
+---
+title: Conventions & Recipes
+description: Coordinate conventions, NumPy/PyTorch/JAX Array API broadcasting, custom Ellipsoid definitions (WGS84, GRS80, Mars, Moon), and GeoArrow interoperability in dromic.
+---
+
 # Conventions & API Contract
 
 ## Public Functions, Classes & Types (80 Exports in `dromic.__all__` + 15 in `dromic.numba` + 39 in `dromic.rust`)

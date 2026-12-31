@@ -1,3 +1,8 @@
+---
+title: Mathematical Formulation & Derivation
+description: Mathematical formulation of sixth-order ellipsoidal rhumb-line, Karney geodesic, polygon area, and loxodrome–orthodrome intersection solvers in dromic.
+---
+
 # Mathematical Formulation and Algorithmic Derivation
 
 This document presents the mathematical formulation of the ellipsoidal rhumb-line (loxodrome), geodesic (orthodrome), and spatial geometry solvers implemented in `dromic` (`v0.9.0`), together with their numerical conditioning guarantees, attribution of classical versus original results, and module-level provenance. All $O(n^6)$ series coefficients are derived symbolically from first principles in exact rational arithmetic (`fractions.Fraction`) and verified bit-for-bit against both Python and Rust implementations by `scripts/derive_coeffs.py --check`. For the complete proofs, five experimental suites, and native vector figures of the ellipsoidal loxodrome–orthodrome intersection framework (Section 6.3), see the [Loxodrome–Orthodrome Web Companion](loxodrome-orthodrome.md) and the companion research manuscript ([Download PDF](https://that-github-user.github.io/dromic/paper/loxodrome_orthodrome_intersection.pdf) · [`paper/loxodrome_orthodrome_intersection.tex`](https://github.com/that-github-user/dromic/blob/main/paper/loxodrome_orthodrome_intersection.tex)) [13].

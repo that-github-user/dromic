@@ -1,3 +1,8 @@
+---
+title: API Reference
+description: Complete searchable API reference for all 90 Python exports of dromic, plus direct-scalar Rust SIMD (dromic.rust) and Numba GPU/CPU kernels (dromic.numba).
+---
+
 # API Reference
 
 Complete searchable reference for all **90 public exports** of `dromic`, plus the optional direct-scalar accelerator modules [`dromic.rust`](#direct-rust-scalars-dromicrust) (**42 exports**) and [`dromic.numba`](#numba-device-kernels-dromicnumba) (**15 exports**). See [Conventions & Recipes](conventions.md) for coordinate ordering, broadcasting, `out=` buffers, `MaskedArray`, arrays of PyTorch, JAX, and other libraries, and GIS / GeoArrow interoperability rules.

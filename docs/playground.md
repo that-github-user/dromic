@@ -1,3 +1,8 @@
+---
+title: Interactive Python Playground
+description: Run pure-Python dromic directly in your browser via Pyodide WebAssembly for nanometer-accurate WGS84 geodesic, rhumb line, and intersection calculations.
+---
+
 # Interactive Playground
 
 Run `dromic` directly in your browser — no server or local Python installation required.

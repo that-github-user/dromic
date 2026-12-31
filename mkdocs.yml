@@ -1,7 +1,8 @@
 site_name: dromic
 site_description: >-
-  Fast, accurate, vectorized ellipsoidal rhumb line (loxodrome) and geodesic
-  (orthodrome) calculations for Python and Rust.
+  Nanometer-accurate, vectorized ellipsoidal geodesic (orthodrome), rhumb line
+  (loxodrome), and geodesic–loxodrome intersection library for Python and Rust
+  SIMD, with a live 60 FPS WebAssembly 3D Explorer.
 site_url: https://that-github-user.github.io/dromic/
 repo_url: https://github.com/that-github-user/dromic
 repo_name: that-github-user/dromic
@@ -9,6 +10,7 @@ edit_uri: edit/main/docs/
 
 theme:
   name: material
+  custom_dir: overrides
   palette:
     - media: "(prefers-color-scheme: light)"
       scheme: default
@@ -82,6 +84,21 @@ markdown_extensions:
 extra_javascript:
   - javascripts/mathjax.js
   - https://unpkg.com/mathjax@3/es5/tex-mml-chtml.js
+
+extra:
+  # Paste verification tokens here once created in Google Search Console / Bing Webmaster Tools
+  # google_site_verification: ""
+  # bing_site_verification: ""
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/that-github-user/dromic
+      name: dromic on GitHub
+    - icon: fontawesome/brands/python
+      link: https://pypi.org/project/dromic/
+      name: dromic on PyPI
+    - icon: fontawesome/brands/rust
+      link: https://crates.io/crates/dromic-core
+      name: dromic-core on crates.io
 
 nav:
   - Home: index.md

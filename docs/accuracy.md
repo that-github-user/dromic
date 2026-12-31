@@ -1,3 +1,8 @@
+---
+title: Validation, Accuracy & Benchmarks
+description: Four-tier oracle validation, nanometer accuracy bounds across 6 ellipsoids, 0-ULP cross-ISA SIMD determinism, and throughput benchmarks comparing dromic against pyproj and GeographicLib.
+---
+
 # Validation, Accuracy & Performance Report
 
 ## 1. Oracle Methodology & Validation Scope
