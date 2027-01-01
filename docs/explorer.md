@@ -324,9 +324,11 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
 }
 .dex-topbar-right {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.4rem;
   flex-shrink: 0;
+  max-width: 100%;
 }
 .dex-badge {
   display: inline-flex;
@@ -741,6 +743,18 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
   opacity: 0.42;
   cursor: default;
 }
+@media (max-width: 640px) {
+  .dex-legend {
+    height: auto;
+    min-height: 24px;
+    flex-wrap: wrap;
+    row-gap: 0.28rem;
+  }
+  .dex-legend-items {
+    flex-wrap: wrap;
+    gap: 0.3rem 0.72rem;
+  }
+}
 /* 4. Contextual hero control deck */
 .dex-hero-deck {
   height: 46px;
@@ -753,12 +767,33 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
   border: 1px solid var(--dex-border);
   background: var(--dex-bg-card);
   box-shadow: var(--dex-shadow-sm);
+  box-sizing: border-box;
+  max-width: 100%;
 }
 @media (max-width: 720px) {
   .dex-hero-deck {
     height: auto;
     flex-wrap: wrap;
-    padding: 0.5rem 0.72rem;
+    justify-content: space-between;
+    row-gap: 0.48rem;
+    padding: 0.5rem 0.68rem;
+  }
+  .dex-hero-slider-wrap {
+    order: 3;
+    flex: 1 0 100%;
+    width: 100%;
+    min-width: 0;
+    gap: 0.48rem;
+  }
+  .dex-hero-label {
+    width: auto;
+    text-align: left;
+    font-size: 0.72rem;
+  }
+  .dex-hero-val {
+    min-width: 66px;
+    padding: 0.16rem 0.42rem;
+    font-size: 0.72rem;
   }
 }
 .dex-play-btn {
@@ -804,7 +839,7 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
 }
 .dex-hero-slider-wrap {
   flex: 1;
-  min-width: 180px;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 0.62rem;
@@ -821,7 +856,9 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
 .dex-hero-range {
   -webkit-appearance: none;
   appearance: none;
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
+  width: 100%;
   height: 6px;
   border-radius: 999px;
   background: linear-gradient(to right, var(--dex-accent) 0%, var(--dex-accent) var(--dex-pct, 50%), var(--dex-track-bg) var(--dex-pct, 50%), var(--dex-track-bg) 100%);
@@ -1074,7 +1111,7 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
 }
 .dex-row {
   display: grid;
-  grid-template-columns: 78px 1fr 74px;
+  grid-template-columns: 78px minmax(0, 1fr) 74px;
   align-items: center;
   gap: 0.42rem;
 }
@@ -1176,6 +1213,7 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
   height: 170px;
   overflow-y: auto;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   scrollbar-gutter: stable;
   border-radius: 10px;
   border: 1px solid var(--dex-border);
@@ -1184,6 +1222,7 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
 }
 .dex-root table.dex-table {
   width: 100%;
+  min-width: 640px;
   margin: 0 !important;
   border: 0 !important;
   display: table !important;
@@ -1194,6 +1233,28 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
   font-variant-numeric: tabular-nums;
   font-size: 0.74rem;
   background: transparent;
+}
+@media (max-width: 680px) {
+  .dex-root table.dex-table {
+    min-width: 600px;
+    font-size: 0.71rem;
+  }
+  .dex-root table.dex-table th,
+  .dex-root table.dex-table td {
+    padding: 0 0.45rem !important;
+  }
+  .dex-root table.dex-table th:first-child,
+  .dex-root table.dex-table td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--dex-bg-card);
+    box-shadow: 1px 0 0 var(--dex-border);
+  }
+  .dex-root table.dex-table thead th:first-child {
+    z-index: 3;
+    background: var(--dex-table-head);
+  }
 }
 .dex-root table.dex-table th,
 .dex-root table.dex-table td {
@@ -1242,7 +1303,10 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
   border-bottom: 0;
 }
 .dex-c-err { color: var(--dex-err); }
-.dex-ell-chip:disabled { opacity: 0.36; cursor: not-allowed; }
+.dex-ell-chip:disabled,
+.dex-tab:disabled { opacity: 0.36; cursor: not-allowed; }
+.dex-tab:disabled:hover,
+.dex-ell-chip:disabled:hover { color: var(--dex-fg-muted); border-color: var(--dex-border); }
 </style>
 
 <script>
@@ -1915,8 +1979,6 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
         thGapEl.textContent = "Midpoint Cost";
         stLbl1El.textContent = "Karney Conjecture";
         stLbl2El.textContent = "Midpoint Cost Q vs R";
-        modeGroupEl.hidden = true;
-        ellGroupEl.hidden = true;
       } else if (isTwoGeod) {
         leg1LblEl.textContent = "Geodesic 1";
         leg2LblEl.textContent = "Geodesic 2";
@@ -1927,8 +1989,6 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
         thGapEl.textContent = "Curve Gap";
         stLbl1El.textContent = "Crossings Found";
         stLbl2El.textContent = "Max Curve Gap";
-        modeGroupEl.hidden = false;
-        ellGroupEl.hidden = false;
       } else {
         leg1LblEl.textContent = "Geodesic";
         leg2LblEl.textContent = "Loxodrome";
@@ -1939,9 +1999,9 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
         thGapEl.textContent = "Curve Gap";
         stLbl1El.textContent = "Crossings Found";
         stLbl2El.textContent = "Max Curve Gap";
-        modeGroupEl.hidden = false;
-        ellGroupEl.hidden = false;
       }
+      modeGroupEl.hidden = false;
+      ellGroupEl.hidden = false;
 
       ftDotEl.classList.toggle("active", isCustomized());
       for (const b of presetBtns) {
@@ -1950,14 +2010,19 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
         b.setAttribute("aria-pressed", on ? "true" : "false");
       }
       for (const b of ellBtns) {
-        const on = b.dataset.ell === state.ellKey;
-        b.disabled = isTwoGeod && b.dataset.ell !== "wgs84";
-        b.title = b.disabled ? "Two-geodesic search-free WASM solver runs on WGS84" : "";
+        const disabled = isKarney || (isTwoGeod && b.dataset.ell !== "wgs84");
+        const on = !isKarney && b.dataset.ell === state.ellKey;
+        b.disabled = disabled;
+        b.title = isKarney
+          ? "Controlled by the Axis Ratio b/a slider in Karney Conjecture mode"
+          : (disabled ? "Two-geodesic search-free WASM solver runs on WGS84" : "");
         b.classList.toggle("active", on);
         b.setAttribute("aria-pressed", on ? "true" : "false");
       }
       for (const b of tabBtns) {
-        const on = b.dataset.mode === state.mode;
+        const on = !isKarney && b.dataset.mode === state.mode;
+        b.disabled = isKarney;
+        b.title = isKarney ? "Fixed in Karney Conjecture mode" : "";
         b.classList.toggle("active", on);
         b.setAttribute("aria-selected", on ? "true" : "false");
       }
@@ -4212,6 +4277,7 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
     // Mode tabs inside Fine-Tune
     for (const btn of tabBtns) {
       btn.addEventListener("click", () => {
+        if (btn.disabled) return;
         stopPlay();
         state.mode = btn.dataset.mode;
         state.selectedHit = -1;
