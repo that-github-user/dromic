@@ -4,8 +4,8 @@ message: "If you use dromic in scientific work or software, please cite it using
 type: software
 authors:
   - name: "dromic contributors"
-version: "1.1.0"
-date-released: "2026-12-29"
+version: "1.2.0"
+date-released: "2027-01-01"
 license: MIT
 repository-code: "https://github.com/that-github-user/dromic"
 url: "https://pypi.org/project/dromic/"
@@ -58,6 +58,16 @@ references:
       name: "Zenodo"
     doi: "10.5281/zenodo.25778655"
     url: "https://doi.org/10.5281/zenodo.25778655"
+  - type: generic
+    title: "Geodesic Intersections on an Ellipsoid of Revolution: Proof of a Conjecture of Karney"
+    authors:
+      - name: "that-github-user"
+    year: 2027
+    month: 1
+    publisher:
+      name: "Zenodo"
+    doi: "10.5281/zenodo.25857906"
+    url: "https://doi.org/10.5281/zenodo.25857906"
   - type: article
     title: "Algorithms for geodesics"
     authors:

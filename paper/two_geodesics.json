@@ -1,0 +1,1363 @@
+{
+ "theorems": [
+  {
+   "flattening": 0,
+   "pairs": 2000,
+   "wrong passes": 0,
+   "wrong neighbors": 0,
+   "Gamma": 0,
+   "largest fall": 0,
+   "smallest distance": 1,
+   "smallest way to a cut point": 3.14159265359,
+   "smallest lead of the crossing at the midpoints": 8.10877237112e-06
+  },
+  {
+   "flattening": 0.00335281066475,
+   "pairs": 2000,
+   "wrong passes": 0,
+   "wrong neighbors": 0,
+   "Gamma": 0.999159826091,
+   "largest fall": 0,
+   "smallest distance": 1,
+   "smallest way to a cut point": 3.13105948932,
+   "smallest lead of the crossing at the midpoints": 8.03500839841e-06
+  },
+  {
+   "flattening": 0.05,
+   "pairs": 2000,
+   "wrong passes": 0,
+   "wrong neighbors": 0,
+   "Gamma": 0.987338933692,
+   "largest fall": 0,
+   "smallest distance": 1,
+   "smallest way to a cut point": 2.98451303731,
+   "smallest lead of the crossing at the midpoints": 1.08010994209e-05
+  },
+  {
+   "flattening": 0.2,
+   "pairs": 2000,
+   "wrong passes": 0,
+   "wrong neighbors": 0,
+   "Gamma": 0.94729212428,
+   "largest fall": 0,
+   "smallest distance": 0.999999999999,
+   "smallest way to a cut point": 2.51327419439,
+   "smallest lead of the crossing at the midpoints": 6.91708832434e-06
+  },
+  {
+   "flattening": 0.333333333333,
+   "pairs": 2000,
+   "wrong passes": 0,
+   "wrong neighbors": 0,
+   "Gamma": 0.908691480849,
+   "largest fall": 0,
+   "smallest distance": 1,
+   "smallest way to a cut point": 2.09439523388,
+   "smallest lead of the crossing at the midpoints": 6.82880770375e-06
+  },
+  {
+   "flattening": 0.6,
+   "pairs": 2000,
+   "wrong passes": 0,
+   "Gamma": 0.820361356175567,
+   "largest fall": 0.0,
+   "smallest distance": 1.0000000000000042,
+   "smallest way to a cut point": 1.2566373937027588,
+   "smallest lead of the crossing at the midpoints": 3.247050998078649e-06
+  },
+  {
+   "flattening": -0.00335281066475,
+   "pairs": 2000,
+   "largest fall": 0,
+   "smallest distance": 1,
+   "smallest way to a cut point": 3.13631955011,
+   "smallest lead of the crossing at the midpoints": 7.18930208699e-08
+  },
+  {
+   "flattening": -0.05,
+   "pairs": 2000,
+   "largest fall": 0,
+   "smallest distance": 1,
+   "smallest way to a cut point": 3.06189533809,
+   "smallest lead of the crossing at the midpoints": 2.44135293248e-06
+  },
+  {
+   "flattening": -0.1,
+   "pairs": 2000,
+   "largest fall": 0,
+   "smallest distance": 1,
+   "smallest way to a cut point": 2.98098698237,
+   "smallest lead of the crossing at the midpoints": 4.0165976678e-07
+  },
+  {
+   "flattening": -0.25,
+   "pairs": 2000,
+   "largest fall": 0,
+   "smallest distance": 1,
+   "smallest way to a cut point": 2.74252979311,
+   "smallest lead of the crossing at the midpoints": 5.21982250756e-07
+  },
+  {
+   "flattening": -0.4,
+   "pairs": 2000,
+   "largest fall": 0,
+   "smallest distance": 1,
+   "smallest way to a cut point": 2.52276443609,
+   "smallest lead of the crossing at the midpoints": 5.34163064758e-06
+  },
+  {
+   "flattening": -0.5,
+   "pairs": 2000,
+   "largest fall": 0,
+   "smallest distance": 1,
+   "smallest way to a cut point": 2.38946947039,
+   "smallest lead of the crossing at the midpoints": 1.74616067383e-07
+  },
+  {
+   "flattening": -0.6,
+   "pairs": 2000,
+   "largest fall": 0,
+   "smallest distance": 1,
+   "smallest way to a cut point": 2.26680658359,
+   "smallest lead of the crossing at the midpoints": 8.75244805076e-07
+  },
+  {
+   "flattening": -0.7,
+   "pairs": 2000,
+   "largest fall": 0,
+   "smallest distance": 1,
+   "smallest way to a cut point": 2.15420715132,
+   "smallest lead of the crossing at the midpoints": 2.09268067408e-06
+  },
+  {
+   "flattening": -0.85,
+   "pairs": 2000,
+   "largest fall": 0,
+   "smallest distance": 1,
+   "smallest way to a cut point": 2.00246191637,
+   "smallest lead of the crossing at the midpoints": 6.08243883704e-07
+  },
+  {
+   "flattening": -1,
+   "pairs": 2000,
+   "largest fall": 0,
+   "smallest distance": 1,
+   "smallest way to a cut point": 1.86882078391,
+   "smallest lead of the crossing at the midpoints": 2.3276943506e-06
+  }
+ ],
+ "limit": {
+  "steps": [
+   {
+    "ratio": 1.05,
+    "geodesics": 40000,
+    "side of the return": 0,
+    "shortest path missing": 0,
+    "pairs": 4126,
+    "comparison 1": 0,
+    "comparison 2": 0,
+    "turning": 0,
+    "smaller S": 188,
+    "not in the south": 0,
+    "in a cap": 156,
+    "bound 1": 0,
+    "bound 2": 0,
+    "largest sum": -13.269602666073183,
+    "sums that are positive": 0,
+    "first variation": 0
+   },
+   {
+    "ratio": 1.2,
+    "geodesics": 40000,
+    "side of the return": 0,
+    "shortest path missing": 0,
+    "pairs": 6480,
+    "comparison 1": 0,
+    "comparison 2": 0,
+    "turning": 0,
+    "smaller S": 896,
+    "not in the south": 0,
+    "in a cap": 244,
+    "bound 1": 0,
+    "bound 2": 0,
+    "largest sum": -3.4641437881639567,
+    "sums that are positive": 0,
+    "first variation": 0
+   },
+   {
+    "ratio": 1.4,
+    "geodesics": 40000,
+    "side of the return": 0,
+    "shortest path missing": 0,
+    "pairs": 7878,
+    "comparison 1": 0,
+    "comparison 2": 0,
+    "turning": 0,
+    "smaller S": 2077,
+    "not in the south": 0,
+    "in a cap": 302,
+    "bound 1": 0,
+    "bound 2": 0,
+    "largest sum": -1.594990592577545,
+    "sums that are positive": 0,
+    "first variation": 0
+   },
+   {
+    "ratio": 1.5,
+    "geodesics": 40000,
+    "side of the return": 0,
+    "shortest path missing": 0,
+    "pairs": 8487,
+    "comparison 1": 0,
+    "comparison 2": 0,
+    "turning": 0,
+    "smaller S": 2584,
+    "not in the south": 0,
+    "in a cap": 377,
+    "bound 1": 0,
+    "bound 2": 0,
+    "largest sum": -1.1547029027369629,
+    "sums that are positive": 0,
+    "first variation": 0
+   },
+   {
+    "ratio": 1.6,
+    "geodesics": 40000,
+    "side of the return": 0,
+    "shortest path missing": 0,
+    "pairs": 9041,
+    "comparison 1": 0,
+    "comparison 2": 0,
+    "turning": 0,
+    "smaller S": 3165,
+    "not in the south": 0,
+    "in a cap": 342,
+    "bound 1": 0,
+    "bound 2": 0,
+    "largest sum": -0.8284451555134297,
+    "sums that are positive": 0,
+    "first variation": 0
+   },
+   {
+    "ratio": 1.7,
+    "geodesics": 40000,
+    "side of the return": 0,
+    "shortest path missing": 0,
+    "pairs": 9421,
+    "comparison 1": 0,
+    "comparison 2": 0,
+    "turning": 0,
+    "smaller S": 3621,
+    "not in the south": 0,
+    "in a cap": 381,
+    "bound 1": 0,
+    "bound 2": 0,
+    "largest sum": -0.5690636084227353,
+    "sums that are positive": 0,
+    "first variation": 0
+   },
+   {
+    "ratio": 1.8,
+    "geodesics": 40000,
+    "side of the return": 0,
+    "shortest path missing": 0,
+    "pairs": 9828,
+    "comparison 1": 0,
+    "comparison 2": 0,
+    "turning": 0,
+    "smaller S": 4124,
+    "not in the south": 0,
+    "in a cap": 427,
+    "bound 1": 0,
+    "bound 2": 0,
+    "largest sum": -0.3526546717466122,
+    "sums that are positive": 0,
+    "first variation": 0
+   },
+   {
+    "ratio": 1.9,
+    "geodesics": 40000,
+    "side of the return": 0,
+    "shortest path missing": 0,
+    "pairs": 10267,
+    "comparison 1": 0,
+    "comparison 2": 0,
+    "turning": 0,
+    "smaller S": 4613,
+    "not in the south": 0,
+    "in a cap": 459,
+    "bound 1": 0,
+    "bound 2": 0,
+    "largest sum": -0.16572828457489877,
+    "sums that are positive": 0,
+    "first variation": 0
+   },
+   {
+    "ratio": 2.0,
+    "geodesics": 40000,
+    "side of the return": 0,
+    "shortest path missing": 0,
+    "pairs": 10683,
+    "comparison 1": 0,
+    "comparison 2": 0,
+    "turning": 0,
+    "smaller S": 5151,
+    "not in the south": 0,
+    "in a cap": 500,
+    "bound 1": 0,
+    "bound 2": 0,
+    "largest sum": -6.427722960356333e-08,
+    "sums that are positive": 0,
+    "first variation": 0
+   },
+   {
+    "ratio": 2.05,
+    "geodesics": 40000,
+    "side of the return": 0,
+    "shortest path missing": 0,
+    "pairs": 10793,
+    "comparison 1": 5264,
+    "comparison 2": 4838,
+    "turning": 0,
+    "smaller S": 5278,
+    "not in the south": 43,
+    "in a cap": 509,
+    "bound 1": 1857,
+    "bound 2": 1874,
+    "largest sum": 84.6629454165158,
+    "sums that are positive": 4451,
+    "first variation": 4451
+   }
+  ],
+  "limit": [
+   {
+    "ratio": 1.05,
+    "pairs": 12847,
+    "violations": 0,
+    "longest violation": 0.0,
+    "smallest": 6.3185384429338285,
+    "equator": 6.318634761704095,
+    "pairs close to a meridian": 10830,
+    "smallest close to a meridian": 6.3363747075658
+   },
+   {
+    "ratio": 1.1,
+    "pairs": 13245,
+    "violations": 0,
+    "longest violation": 0.0,
+    "smallest": 3.096081716078715,
+    "equator": 3.0960793080811317,
+    "pairs close to a meridian": 11297,
+    "smallest close to a meridian": 3.1131108162386667
+   },
+   {
+    "ratio": 1.15,
+    "pairs": 13298,
+    "violations": 0,
+    "longest violation": 0.0,
+    "smallest": 2.0019419901940267,
+    "equator": 2.0019399171201213,
+    "pairs close to a meridian": 11445,
+    "smallest close to a meridian": 2.019319871758354
+   },
+   {
+    "ratio": 1.2,
+    "pairs": 13245,
+    "violations": 0,
+    "longest violation": 0.0,
+    "smallest": 1.4433796118682158,
+    "equator": 1.4433756729740645,
+    "pairs close to a meridian": 11670,
+    "smallest close to a meridian": 1.4654255385619104
+   },
+   {
+    "ratio": 1.25,
+    "pairs": 13167,
+    "violations": 0,
+    "longest violation": 0.0,
+    "smallest": 1.1011082877750908,
+    "equator": 1.1011055363769386,
+    "pairs close to a meridian": 11800,
+    "smallest close to a meridian": 1.1502804562707338
+   },
+   {
+    "ratio": 1.3,
+    "pairs": 13056,
+    "violations": 0,
+    "longest violation": 0.0,
+    "smallest": 0.8682842046631983,
+    "equator": 0.8682820462214943,
+    "pairs close to a meridian": 11769,
+    "smallest close to a meridian": 0.9205210773972643
+   },
+   {
+    "ratio": 1.35,
+    "pairs": 12745,
+    "violations": 0,
+    "longest violation": 0.0,
+    "smallest": 0.6988544600006478,
+    "equator": 0.6988528455096271,
+    "pairs close to a meridian": 11945,
+    "smallest close to a meridian": 0.7630578320930341
+   },
+   {
+    "ratio": 1.4,
+    "pairs": 12494,
+    "violations": 0,
+    "longest violation": 0.0,
+    "smallest": 0.5696269330857848,
+    "equator": 0.5696238492017172,
+    "pairs close to a meridian": 11954,
+    "smallest close to a meridian": 0.6379828780976803
+   },
+   {
+    "ratio": 1.45,
+    "pairs": 12372,
+    "violations": 0,
+    "longest violation": 0.0,
+    "smallest": 0.4675983790588439,
+    "equator": 0.4675978092988046,
+    "pairs close to a meridian": 11969,
+    "smallest close to a meridian": 0.5479535861830167
+   },
+   {
+    "ratio": 1.5,
+    "pairs": 12050,
+    "violations": 0,
+    "longest violation": 0.0,
+    "smallest": 0.3849011395187682,
+    "equator": 0.3849001794597503,
+    "pairs close to a meridian": 11991,
+    "smallest close to a meridian": 0.47256452636045776
+   },
+   {
+    "ratio": 1.55,
+    "pairs": 12026,
+    "violations": 0,
+    "longest violation": 0.0,
+    "smallest": 0.31646799167579015,
+    "equator": 0.3164667213704305,
+    "pairs close to a meridian": 11927,
+    "smallest close to a meridian": 0.4032603676394616
+   },
+   {
+    "ratio": 1.6,
+    "pairs": 11780,
+    "violations": 0,
+    "longest violation": 0.0,
+    "smallest": 0.2588851418728355,
+    "equator": 0.2588834764831844,
+    "pairs close to a meridian": 12117,
+    "smallest close to a meridian": 0.3556908927452813
+   },
+   {
+    "ratio": 1.65,
+    "pairs": 11632,
+    "violations": 0,
+    "longest violation": 0.0,
+    "smallest": 0.20976074970248368,
+    "equator": 0.2097596151723713,
+    "pairs close to a meridian": 12024,
+    "smallest close to a meridian": 0.3062044671339214
+   },
+   {
+    "ratio": 1.7,
+    "pairs": 11529,
+    "violations": 0,
+    "longest violation": 0.0,
+    "smallest": 0.16736767084618695,
+    "equator": 0.16736737120372466,
+    "pairs close to a meridian": 12171,
+    "smallest close to a meridian": 0.2618020644499772
+   },
+   {
+    "ratio": 1.75,
+    "pairs": 11433,
+    "violations": 0,
+    "longest violation": 0.0,
+    "smallest": 0.13042745677287332,
+    "equator": 0.13042484250865707,
+    "pairs close to a meridian": 12217,
+    "smallest close to a meridian": 0.2245152076034461
+   },
+   {
+    "ratio": 1.8,
+    "pairs": 11459,
+    "violations": 0,
+    "longest violation": 0.0,
+    "smallest": 0.097961130659557,
+    "equator": 0.09795943372692496,
+    "pairs close to a meridian": 12204,
+    "smallest close to a meridian": 0.18009591675688866
+   },
+   {
+    "ratio": 1.85,
+    "pairs": 11346,
+    "violations": 0,
+    "longest violation": 0.0,
+    "smallest": 0.06922062680244111,
+    "equator": 0.06921892410132825,
+    "pairs close to a meridian": 12178,
+    "smallest close to a meridian": 0.16596271054995113
+   },
+   {
+    "ratio": 1.9,
+    "pairs": 11160,
+    "violations": 0,
+    "longest violation": 0.0,
+    "smallest": 0.043612382625357424,
+    "equator": 0.04361176971092986,
+    "pairs close to a meridian": 12178,
+    "smallest close to a meridian": 0.13514264278055846
+   },
+   {
+    "ratio": 1.95,
+    "pairs": 11100,
+    "violations": 0,
+    "longest violation": 0.0,
+    "smallest": 0.020666981502943514,
+    "equator": 0.020665960187608735,
+    "pairs close to a meridian": 12149,
+    "smallest close to a meridian": 0.11470716791130231
+   },
+   {
+    "ratio": 2.0,
+    "pairs": 10851,
+    "violations": 0,
+    "longest violation": 0.0,
+    "smallest": 9.815410410881797e-07,
+    "equator": -3.061616997868383e-17,
+    "pairs close to a meridian": 12226,
+    "smallest close to a meridian": 0.09133639771784753
+   },
+   {
+    "ratio": 2.05,
+    "pairs": 10766,
+    "violations": 4533,
+    "longest violation": 0.9942655021222528,
+    "smallest": -0.018696788739881964,
+    "equator": -0.018697981269569782,
+    "pairs close to a meridian": 12274,
+    "smallest close to a meridian": 0.07600055345022876
+   },
+   {
+    "ratio": 2.1,
+    "pairs": 10752,
+    "violations": 4856,
+    "longest violation": 0.9897997788023423,
+    "smallest": -0.035685216874079835,
+    "equator": -0.035685542866231955,
+    "pairs close to a meridian": 12172,
+    "smallest close to a meridian": 0.04243214970884859
+   },
+   {
+    "ratio": 2.15,
+    "pairs": 10646,
+    "violations": 5082,
+    "longest violation": 0.9847242180726392,
+    "smallest": -0.05117685814663739,
+    "equator": -0.051177343629669254,
+    "pairs close to a meridian": 12152,
+    "smallest close to a meridian": 0.03273165826253155
+   },
+   {
+    "ratio": 2.2,
+    "pairs": 10507,
+    "violations": 5131,
+    "longest violation": 0.9782916558829955,
+    "smallest": -0.06535348960499576,
+    "equator": -0.06535376999771522,
+    "pairs close to a meridian": 12197,
+    "smallest close to a meridian": 0.015185402010979822
+   },
+   {
+    "ratio": 2.25,
+    "pairs": 10461,
+    "violations": 5178,
+    "longest violation": 0.9712066145029418,
+    "smallest": -0.07836703289774384,
+    "equator": -0.07836754698154003,
+    "pairs close to a meridian": 12371,
+    "smallest close to a meridian": -0.0025927556477174036
+   },
+   {
+    "ratio": 2.3,
+    "pairs": 10431,
+    "violations": 5243,
+    "longest violation": 0.968290845796089,
+    "smallest": -0.09034815385107406,
+    "equator": -0.09034886504921172,
+    "pairs close to a meridian": 12306,
+    "smallest close to a meridian": -0.008070828641587442
+   }
+  ],
+  "passages": {
+   "upper slope": -2.220446049250313e-16,
+   "lower slope": 2.366660201147397e-10,
+   "denominator": 0.500157055366572,
+   "margin": 2.0826714400275173e-06
+  },
+  "smallest": {
+   "n": -0.01,
+   "smallest": 3.1096405632055397,
+   "in Karney's unit": 0.9832173506329812,
+   "random": 3.10964131035014,
+   "largest ratio": 1.5117009983547098
+  },
+  "counterexample": {
+   "latitude": 1.0872732744239153,
+   "longitude": 96.64010800567651,
+   "way 1": 2.0340625816227833,
+   "way 2": 4.376090767527275,
+   "cut 1": 3.916745773632535,
+   "cut 2": 2.662835169148354,
+   "start": 3.275,
+   "other": 3.135153349150058,
+   "check": 8.38164711797325e-31
+  }
+ },
+ "crossings": [
+  {
+   "problem": "closest crossing",
+   "kind": "anywhere",
+   "pairs": 1000000,
+   "same geodesic": 0,
+   "missing": 0,
+   "farther than in GeographicLib": 0,
+   "closer than in GeographicLib": 0,
+   "another one with the same distance": 0,
+   "largest difference": 11.174868560826976,
+   "largest gap": 10.623329993174146
+  },
+  {
+   "problem": "closest crossing",
+   "kind": "almost parallel",
+   "pairs": 1000000,
+   "same geodesic": 2,
+   "missing": 0,
+   "farther than in GeographicLib": 0,
+   "closer than in GeographicLib": 0,
+   "another one with the same distance": 0,
+   "largest difference": 9.399822324197178,
+   "largest gap": 16.751218587579082
+  },
+  {
+   "problem": "closest crossing",
+   "kind": "close to the equator or a meridian",
+   "pairs": 1000000,
+   "same geodesic": 0,
+   "missing": 0,
+   "farther than in GeographicLib": 0,
+   "closer than in GeographicLib": 0,
+   "another one with the same distance": 2,
+   "largest difference": 14.900538309901702,
+   "largest gap": 11.1955367397492
+  },
+  {
+   "problem": "segments",
+   "kind": "anywhere",
+   "pairs": 1000000,
+   "crossings": 112036,
+   "same geodesic": 0,
+   "missing": 0,
+   "additional": 0,
+   "largest difference": 14.441978082997702,
+   "largest gap": 8.573273368597702
+  },
+  {
+   "problem": "segments",
+   "kind": "almost parallel",
+   "pairs": 1000000,
+   "crossings": 457623,
+   "same geodesic": 0,
+   "missing": 0,
+   "additional": 0,
+   "largest difference": 6.53067481027274,
+   "largest gap": 15.874990700185183
+  },
+  {
+   "problem": "segments",
+   "kind": "almost half of the circumference",
+   "pairs": 1000000,
+   "crossings": 466413,
+   "same geodesic": 0,
+   "missing": 0,
+   "additional": 0,
+   "largest difference": 78381.74097044863,
+   "largest gap": 15.137689390678462
+  },
+  {
+   "problem": "segments",
+   "kind": "close to the equator or a meridian",
+   "pairs": 1000000,
+   "crossings": 334010,
+   "same geodesic": 4,
+   "missing": 0,
+   "additional": 0,
+   "largest difference": 7.449518286347776,
+   "largest gap": 8.121601337464751
+  },
+  {
+   "problem": "all crossings",
+   "kind": "anywhere",
+   "pairs": 100000,
+   "crossings": 898708,
+   "missing": 0,
+   "additional": 0,
+   "largest difference": 28.10309745743218,
+   "largest gap": 34.02178538312345
+  },
+  {
+   "problem": "all crossings",
+   "kind": "almost parallel",
+   "pairs": 100000,
+   "crossings": 899546,
+   "missing": 0,
+   "additional": 0,
+   "largest difference": 10.427445225240179,
+   "largest gap": 30.41593702793303
+  },
+  {
+   "problem": "all crossings",
+   "kind": "close to the equator or a meridian",
+   "pairs": 100000,
+   "crossings": 898829,
+   "missing": 0,
+   "additional": 0,
+   "largest difference": 29.80232238303421,
+   "largest gap": 28.475011991409506
+  }
+ ],
+ "errors": [
+  {
+   "kind": "anywhere",
+   "pairs": 400,
+   "crossings": 3599,
+   "dromic": [
+    1.6906554555063882,
+    7.219093332439367,
+    10.178697665592244
+   ],
+   "geographiclib": [
+    2.5245259359884766,
+    9.823711310400551,
+    17.18188198557198
+   ]
+  },
+  {
+   "kind": "almost parallel",
+   "pairs": 400,
+   "crossings": 3595,
+   "dromic": [
+    0.19927237770543255,
+    1.0825374109527455,
+    1.3726751706761353
+   ],
+   "geographiclib": [
+    0.6177490571359647,
+    3.652763661034452,
+    8.474163464306594
+   ]
+  },
+  {
+   "kind": "close to the equator or a meridian",
+   "pairs": 400,
+   "crossings": 3592,
+   "dromic": [
+    1.4302224320107655,
+    7.575757478311508,
+    10.899324082285135
+   ],
+   "geographiclib": [
+    1.6665205180035447,
+    9.80365981712014,
+    18.36094384651716
+   ]
+  }
+ ],
+ "errors of segments": [
+  {
+   "kind": "anywhere",
+   "crossings": 400,
+   "dromic": [
+    0.6635325162926358,
+    2.0567413358871907,
+    2.85545343862434
+   ],
+   "geographiclib": [
+    1.2990494469932314,
+    5.234424732740307,
+    6.737935018550514
+   ]
+  },
+  {
+   "kind": "almost parallel",
+   "crossings": 400,
+   "dromic": [
+    0.00641716615972396,
+    0.7552490586070238,
+    0.8886971083600619
+   ],
+   "geographiclib": [
+    0.42452387962983773,
+    3.186089818240398,
+    5.291341447951611
+   ]
+  },
+  {
+   "kind": "almost half of the circumference",
+   "crossings": 400,
+   "dromic": [
+    1.4512409237622452,
+    5.103624712558576,
+    6.107383315369608
+   ],
+   "geographiclib": [
+    3.400688350368968,
+    161.66563723094487,
+    339.8278672299316
+   ]
+  },
+  {
+   "kind": "close to the equator or a meridian",
+   "crossings": 400,
+   "dromic": [
+    7.01285553885295e-05,
+    0.9377193991847255,
+    1.6907873898208297
+   ],
+   "geographiclib": [
+    0.00015733510999199022,
+    2.8070345115077715,
+    5.403051690832909
+   ]
+  }
+ ],
+ "largest differences": {
+  "dromic": [
+   3.7142461340294597,
+   5.408009609776066,
+   6.9222761563331,
+   3.7366151807011865,
+   1.2521873624712117,
+   7.924243364240855,
+   2.030438227289234,
+   0.6543830018958474,
+   13.034009894378578,
+   2.7434467506444014,
+   26.15871741131936,
+   1.2876737246259804,
+   6.968083291917096,
+   12.683971676637103,
+   0.8663248201844957,
+   8.967214427163759,
+   1.0273400075782584,
+   8.792799644458109,
+   0.7051696581876612,
+   7.284700457855967,
+   1.9779965453379134,
+   1.5685747122202371,
+   9.39514984308718,
+   9.447540696305303,
+   0.3752097758378989,
+   2.251083190072913,
+   2.381489003265341,
+   0.7328342940543311,
+   2.9227537999203137,
+   2.151964361635842,
+   2.628114567673707,
+   5.473359343762201,
+   3.665389861478861,
+   1.8870199227498872,
+   5.181656457585266,
+   2.7904110882214965,
+   0.31550690374804224,
+   4.548816828666497,
+   5.115225105901068,
+   8.691745414896761,
+   4.260578410083819,
+   2.0406128719102155,
+   1.3436093018434623,
+   12.696141171429684,
+   6.0878780759389945,
+   11.409225579740802,
+   5.370427626099631,
+   6.247140588135968,
+   4.361227485638558,
+   4.749953708398692,
+   1.595100184582005,
+   4.270177566241157,
+   1.1273665118354275,
+   6.873344505105245,
+   5.794844751270279,
+   11.815385697972083,
+   6.437898494327775,
+   2.308265711570336,
+   0.4321527708484426,
+   0.9433476818363816,
+   0.3260470642004966,
+   3.1245036269651543,
+   2.1157107924429686,
+   5.468453502621911,
+   9.834344639228462,
+   2.7829465170212475,
+   3.5934759421425153,
+   3.208189124623185,
+   1.531972786568674,
+   1.2809471911735797,
+   12.096705929088909,
+   2.2478974082481136,
+   8.091214226148287,
+   5.860701436435838,
+   6.060727607485599,
+   3.519568402886031,
+   3.650262494537206,
+   5.304219413223123,
+   1.6199213521791835,
+   2.1264034088695905,
+   4.924157089248126,
+   11.944002186315307,
+   4.019603114966764,
+   3.568396908457511,
+   2.9621389668413207,
+   11.123509738598957,
+   0.8696217597572348,
+   2.7262142034179035,
+   3.4324848865262334,
+   8.937411354530445,
+   1.3549187940039042,
+   5.123809238830404,
+   1.822624228063539,
+   5.331826438296483,
+   5.658414009560835,
+   1.8095668390047486,
+   1.8637947816229097,
+   2.831279994702297,
+   5.517336966006504,
+   0.8478421146209202
+  ],
+  "geographiclib": [
+   78378.0267244501,
+   71446.24507060679,
+   54480.616579705005,
+   45254.10615787374,
+   28833.18209225068,
+   28327.306803914118,
+   23498.9794497062,
+   22830.824399119283,
+   22344.65782966325,
+   18469.678546455256,
+   16131.300776169412,
+   15625.17850818287,
+   14841.160690325472,
+   14583.667333970745,
+   14337.214279117417,
+   14110.646988804036,
+   13676.716589426878,
+   13313.758287896519,
+   12519.910486790435,
+   11460.72086679325,
+   11390.795512213961,
+   11291.82786029934,
+   10819.762657513336,
+   10647.321436396314,
+   10243.890957720376,
+   10239.0592117241,
+   9966.066606674418,
+   9922.051245623323,
+   9387.878243565963,
+   9389.278198585906,
+   8501.32007784064,
+   8397.61910899879,
+   8213.280067625936,
+   8196.490985607466,
+   7986.512169878921,
+   7946.327581599481,
+   7709.105788384565,
+   7396.910919466998,
+   7155.3076709652805,
+   7129.102792298845,
+   7037.922745335923,
+   6963.438927937671,
+   6963.125177061818,
+   6786.127190783691,
+   6750.9638457327665,
+   6724.030949794037,
+   6664.16449145975,
+   6572.718980998393,
+   6540.948448840062,
+   6529.003236067362,
+   6374.479931489532,
+   6230.321592900284,
+   6217.9286331361645,
+   6220.492126893021,
+   6087.662543626295,
+   6044.131019994094,
+   6021.623171100067,
+   5854.456632338207,
+   5856.566455245955,
+   5732.598588743905,
+   5704.216730474221,
+   5650.787323156019,
+   5563.688787046919,
+   5554.134141235039,
+   5538.252697648457,
+   5529.456683391612,
+   5504.768703336326,
+   5461.292205808578,
+   5462.639913485247,
+   5452.490515157795,
+   5343.758708456266,
+   5249.815077243481,
+   5158.179352121792,
+   5142.1798230008435,
+   5092.921607446553,
+   5073.389053140738,
+   5061.897561444325,
+   5029.34993485028,
+   5018.580675485239,
+   5015.626826565662,
+   5006.200490422671,
+   4915.15790448834,
+   4860.434245477722,
+   4850.006565791292,
+   4813.796160681137,
+   4691.70402667875,
+   4643.734651994967,
+   4571.805309055333,
+   4569.279987899296,
+   4537.334205459954,
+   4529.89540879991,
+   4534.753491367564,
+   4518.138735060716,
+   4474.977466246302,
+   4473.94705546522,
+   4406.9140039942595,
+   4391.692419997437,
+   4365.367238508274,
+   4311.264654616298,
+   4265.034967468452
+  ],
+  "ends": 12.751257361206568,
+  "rounding": [
+   66104.70140979554,
+   55273.38434621541,
+   32940.34920160835,
+   37892.721374427034,
+   10914.159929426436,
+   32772.61319423461,
+   17456.122166711815,
+   12230.577203051887,
+   23633.57112907857,
+   13384.505098153837,
+   16451.231484373475,
+   10239.29134219344,
+   9758.793967003847,
+   15125.204613828573,
+   31990.436225929185,
+   11284.413420115665,
+   14691.415025465067,
+   12119.80681841366,
+   20092.526200280474,
+   6999.5116354670845,
+   9169.721177987136,
+   9802.738152359892,
+   12732.43104106244,
+   4674.875194980555,
+   8289.721714692478,
+   17583.43842149681,
+   13487.388631993179,
+   14579.477146221474,
+   30330.352508129246,
+   6078.351747802164,
+   5786.404602369065,
+   5797.85811226527,
+   14453.951350861915,
+   3729.755287515124,
+   5875.421138911122,
+   5621.632567593461,
+   7940.4421297142535,
+   12568.250870132808,
+   9549.130852642156,
+   7893.01897246897,
+   6738.764902997994,
+   11070.250487027686,
+   5979.903579651295,
+   14064.334665832848,
+   6195.302535892501,
+   15168.376503294727,
+   6144.110786691441,
+   28496.800009324936,
+   3666.466507188391,
+   4612.456171651113,
+   3760.5502072446425,
+   3565.4033686381613,
+   4711.035675129624,
+   266904.0341476457,
+   4640.250972962117,
+   6350.944855558365,
+   5169.788791366157,
+   3746.3314912897376,
+   19460.347887513104,
+   4697.815134669408,
+   10680.018475379322,
+   4472.127348860789,
+   3929.7922168707796,
+   2135.7916870098347,
+   6873.424226468277,
+   8434.910155087475,
+   3909.7806003404257,
+   3377.485247682159,
+   3531.7229532707356,
+   6162.470294461423,
+   5597.02245211806,
+   19468.028191280817,
+   3901.3145405006985,
+   6944.97706797727,
+   11285.13073644246,
+   5467.440053969571,
+   5047.220950176056,
+   7788.729856254692,
+   2053.1926404116543,
+   2470.475442308828,
+   4200.393935384159,
+   22807.94947896765,
+   2403.950123337143,
+   3796.2928594395853,
+   4377.2331178383465,
+   6345.852777731023,
+   5456.745075764155,
+   2819.1211109995224,
+   6005.854831094156,
+   7783.128980137474,
+   6618.257739888062,
+   10180.919342748188,
+   8339.70174306456,
+   3730.6526216588745,
+   4914.803058828676,
+   3542.1293626924444,
+   1853.2363608808369,
+   2539.945412165815,
+   2784.6878995626817,
+   4606.794399524362
+  ]
+ },
+ "times": [
+  {
+   "problem": "geodesic_intersect",
+   "kind": "anywhere",
+   "ns": {
+    "dromic, batch": 49.91516,
+    "dromic, single": 295.7,
+    "geographiclib": 5567.664
+   }
+  },
+  {
+   "problem": "geodesic_intersect",
+   "kind": "almost parallel",
+   "ns": {
+    "dromic, batch": 175.67596,
+    "dromic, single": 794.17215,
+    "geographiclib": 5322.21061
+   }
+  },
+  {
+   "problem": "geodesic_intersect",
+   "kind": "close to the equator or a meridian",
+   "ns": {
+    "dromic, batch": 49.16926,
+    "dromic, single": 280.88468,
+    "geographiclib": 5267.93353
+   }
+  },
+  {
+   "problem": "geodesic_segment_intersect",
+   "kind": "anywhere",
+   "ns": {
+    "dromic, batch": 54.44645,
+    "dromic, single": 507.13698,
+    "geographiclib": 7978.47308
+   }
+  },
+  {
+   "problem": "geodesic_segment_intersect",
+   "kind": "almost parallel",
+   "ns": {
+    "dromic, batch": 161.34726,
+    "dromic, single": 836.52329,
+    "geographiclib": 5486.57913
+   }
+  },
+  {
+   "problem": "geodesic_segment_intersect",
+   "kind": "almost half of the circumference",
+   "ns": {
+    "dromic, batch": 400.867,
+    "dromic, single": 1777.27799,
+    "geographiclib": 8277.63322
+   }
+  },
+  {
+   "problem": "geodesic_segment_intersect",
+   "kind": "close to the equator or a meridian",
+   "ns": {
+    "dromic, batch": 110.71054,
+    "dromic, single": 524.78469,
+    "geographiclib": 6181.16512
+   }
+  },
+  {
+   "problem": "geodesic_intersections_within",
+   "kind": "anywhere",
+   "ns": {
+    "dromic, single": 968.1576,
+    "geographiclib": 5696.2108
+   },
+   "within": 20000000.0,
+   "crossings": {
+    "dromic, single": 0.9978,
+    "geographiclib": 0.9978
+   }
+  },
+  {
+   "problem": "geodesic_intersections_within",
+   "kind": "anywhere",
+   "ns": {
+    "dromic, single": 1487.295,
+    "geographiclib": 49692.9294
+   },
+   "within": 60000000.0,
+   "crossings": {
+    "dromic, single": 8.9822,
+    "geographiclib": 8.9822
+   }
+  },
+  {
+   "problem": "geodesic_intersections_within",
+   "kind": "anywhere",
+   "ns": {
+    "dromic, single": 4559.5702,
+    "geographiclib": 281926.6528
+   },
+   "within": 150000000.0,
+   "crossings": {
+    "dromic, single": 56.168,
+    "geographiclib": 56.168
+   }
+  }
+ ],
+ "times with AVX2": [
+  {
+   "problem": "geodesic_intersect",
+   "kind": "anywhere",
+   "ns": {
+    "dromic, batch": 86.30097,
+    "dromic, single": 298.18168,
+    "geographiclib": 5638.14696
+   }
+  },
+  {
+   "problem": "geodesic_intersect",
+   "kind": "almost parallel",
+   "ns": {
+    "dromic, batch": 311.08204,
+    "dromic, single": 792.59627,
+    "geographiclib": 5329.08399
+   }
+  },
+  {
+   "problem": "geodesic_intersect",
+   "kind": "close to the equator or a meridian",
+   "ns": {
+    "dromic, batch": 83.91301,
+    "dromic, single": 290.29039,
+    "geographiclib": 5313.11793
+   }
+  },
+  {
+   "problem": "geodesic_segment_intersect",
+   "kind": "anywhere",
+   "ns": {
+    "dromic, batch": 79.5023,
+    "dromic, single": 507.2231,
+    "geographiclib": 7961.92138
+   }
+  },
+  {
+   "problem": "geodesic_segment_intersect",
+   "kind": "almost parallel",
+   "ns": {
+    "dromic, batch": 269.48271,
+    "dromic, single": 838.70645,
+    "geographiclib": 5502.50427
+   }
+  },
+  {
+   "problem": "geodesic_segment_intersect",
+   "kind": "almost half of the circumference",
+   "ns": {
+    "dromic, batch": 662.61996,
+    "dromic, single": 1784.83055,
+    "geographiclib": 8285.92827
+   }
+  },
+  {
+   "problem": "geodesic_segment_intersect",
+   "kind": "close to the equator or a meridian",
+   "ns": {
+    "dromic, batch": 165.08189,
+    "dromic, single": 522.63906,
+    "geographiclib": 6193.94751
+   }
+  },
+  {
+   "problem": "geodesic_intersections_within",
+   "kind": "anywhere",
+   "ns": {
+    "dromic, single": 937.8392,
+    "geographiclib": 5703.6752
+   },
+   "within": 20000000.0,
+   "crossings": {
+    "dromic, single": 0.9978,
+    "geographiclib": 0.9978
+   }
+  },
+  {
+   "problem": "geodesic_intersections_within",
+   "kind": "anywhere",
+   "ns": {
+    "dromic, single": 2019.1182,
+    "geographiclib": 49552.8294
+   },
+   "within": 60000000.0,
+   "crossings": {
+    "dromic, single": 8.9822,
+    "geographiclib": 8.9822
+   }
+  },
+  {
+   "problem": "geodesic_intersections_within",
+   "kind": "anywhere",
+   "ns": {
+    "dromic, single": 6961.8662,
+    "geographiclib": 282799.2004
+   },
+   "within": 150000000.0,
+   "crossings": {
+    "dromic, single": 56.168,
+    "geographiclib": 56.168
+   }
+  }
+ ],
+ "machine": {
+  "processor": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "vector_unit": "avx512",
+  "threads": 2,
+  "physical_cores": 2,
+  "rust": "rustc 1.97.0 (2d8144b78 2026-07-07)",
+  "c++": "c++ (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+  "runs": 3
+ },
+ "version": "2.8"
+}

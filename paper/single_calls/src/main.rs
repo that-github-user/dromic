@@ -8,14 +8,17 @@ use std::time::Instant;
 use std::{env, fs, io};
 
 use dromic_core::geodesic::scalar::{geodesic_direct_scalar, geodesic_inverse_scalar};
-use dromic_core::geometry::intersect::geodesic_intersect_scalar;
+use dromic_core::geometry::{
+    GeodesicHit, geodesic_intersect_scalar, geodesic_intersections_within_into,
+    geodesic_segment_intersect_scalar,
+};
 use dromic_core::rhumb::scalar::{rhumb_direct_scalar, rhumb_inverse_scalar};
 
 /// The results of all problems, and the time per problem in nanoseconds for the best pass.
 fn run<const INPUTS: usize, const RESULTS: usize>(
     given: &[f64],
     passes: usize,
-    solve: impl Fn(&[f64; INPUTS]) -> [f64; RESULTS],
+    mut solve: impl FnMut(&[f64; INPUTS]) -> [f64; RESULTS],
 ) -> (Vec<f64>, f64) {
     let (problems, _) = given.as_chunks::<INPUTS>();
     let mut found = vec![0.0; problems.len() * RESULTS];
@@ -48,6 +51,23 @@ fn main() -> io::Result<ExitCode> {
         "geodesic_intersect" => run(&given, passes, |&[lat1, lon1, azi1, lat2, lon2, azi2]| {
             geodesic_intersect_scalar(lat1, lon1, azi1, lat2, lon2, azi2).into()
         }),
+        "geodesic_segment_intersect" => {
+            run(&given, passes, |&[lat1, lon1, lat2, lon2, lat3, lon3, lat4, lon4]| {
+                geodesic_segment_intersect_scalar(lat1, lon1, lat2, lon2, lat3, lon3, lat4, lon4)
+                    .into()
+            })
+        }
+        // The number of crossings with |s1| + |s2| up to `limit`, and both lengths and the place of each
+        "geodesic_intersections_within" => {
+            let mut hits = vec![GeodesicHit::NAN; 1024];
+            run(&given, passes, |&[lat1, lon1, azi1, lat2, lon2, azi2, limit]| {
+                let range = [-limit, limit];
+                let count = geodesic_intersections_within_into(
+                    lat1, lon1, azi1, lat2, lon2, azi2, range, range, limit, &mut hits,
+                );
+                [count as f64]
+            })
+        }
         "rhumb_inverse" => run(&given, passes, |&[lat1, lon1, lat2, lon2]| {
             rhumb_inverse_scalar(lat1, lon1, lat2, lon2).into()
         }),

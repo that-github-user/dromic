@@ -27,6 +27,7 @@ pub mod cross_track;
 mod crossing_samples;
 pub mod crossing_slopes;
 mod evaluation;
+mod geodesic_crossings;
 mod geodesic_foot;
 mod geodesic_lines;
 mod guess;
@@ -55,6 +56,9 @@ pub use cross_track::{
     rhumb_cross_track_batch, rhumb_cross_track_hoisted, rhumb_cross_track_scalar,
 };
 pub use crossing_slopes::{CROSSING_SLOPES, geodesic_rhumb_slopes_f64};
+#[cfg(any(feature = "std", feature = "alloc"))]
+pub use geodesic_crossings::geodesic_intersections_within_scalar;
+pub use geodesic_crossings::{GeodesicHit, geodesic_intersections_within_into};
 pub use intersect::{
     geodesic_intersect_batch, geodesic_intersect_scalar, geodesic_segment_intersect_batch,
     geodesic_segment_intersect_scalar,

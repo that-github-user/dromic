@@ -24,7 +24,7 @@ Within that foundation, `dromic` contributes seven original applied-mathematical
 
 1. **Ellipsoidal Loxodrome–Orthodrome Intersection Theory and a Unified Four-Mode Solver without Newton Steps (Section 6.3, [13]):** Eight analytical results. These are flattening- and sheet-independent Clairaut critical-point partitioning (Theorem 1 and Remark 1), the sharp $\le 3$ crossing bound for shortest segments and its local cubic equatorial-inflection sharpness proof for all $f < 1$ (Theorem 2(b)–(c)), local quadratic tangency-splitting and cubic equatorial-inflection conditioning laws paired with $20\ \mathrm{nanometers}$ backward-error snap-band semantics (Proposition 3), the polar dichotomy between exact-meridian accumulation and near-polar uniform finiteness (Theorem 4), global existence with a stopping bound that certifies the closest crossing for $\lvert f \rvert \le 0.01$ with explicit meridian, equatorial, and parallel exclusions (Theorem 5), the first-integer rule that leaves one candidate sheet on each piece of the geodesic and at most $44$ pieces for every loxodrome (Theorem 6), and crossings as quotients of two finite sums over $16$ points of the geodesic with an error below $10^{-16}$ rad for all geodesics and all loxodromes (Proposition 7 and Theorem 8), and a single step from one point of the geodesic whose error two checks prove to be below $9 \times 10^{-18}$ rad before the step is taken (Theorem 9). Together with compensated sheet arithmetic (Remark 2) and exact $\ell_2$-optimal near-polar arc-length switching they cover finite segments, unbounded closest crossings, forward next-crossing queries, and bounded arc-length enumeration. The derivatives of every crossing with respect to all given numbers are closed formulas of the crossing (Theorem 10). On ellipsoids like the Earth the search for the closest crossing ends after half a revolution, with two exceptions (Theorem 12), and a single evaluation of both curves turns a place with five correct digits into the crossing (Theorem 11). These results and Theorems 13 to 16 were added after [13].
 2. **Geodesic between Two Points without Iteration (Section 5.4):** For all flattenings $0 < f \le 1/290$, WGS84 included, one geodesic at an explicit place next to the solution gives the length and both azimuths. Pairs next to the antipode need a second geodesic. In exact arithmetic the errors of the longitude and of the length are below $3 \times 10^{-18}$ rad and $3 \times 10^{-18}$ (relative) for one geodesic, and below $10^{-18}$ rad and $10^{-21}$ for two geodesics, which serve all pairs of points.
-3. **Crossings of Two Curves of the Same Kind and Distances from Curves (Sections 6.1 and 6.2):** For two geodesics, and for the distance from a geodesic or a loxodrome, there is one equation in one unknown whose slope has a closed form. For two geodesics two samples are enough, and for $0 < f \le 1/290$ the errors of both lengths are below $4 \times 10^{-23}\,a$ in exact arithmetic, however small the angle is. Two or three geodesics give the nearest point of a geodesic, and two give that of a loxodrome, except next to the poles of these curves. Two loxodromes cross at a point with a closed form in the Mercator plane. A rule selects the nearest crossing among any number of revolutions, and two sums of six terms lead back to WGS84 with an error below $2.2 \times 10^{-18}$ rad. In lists of segments, great circles close to the geodesics show which pairs are apart before any geodesic is computed.
+3. **Crossings of Two Curves of the Same Kind and Distances from Curves (Sections 6.1 and 6.2):** For two geodesics, and for the distance from a geodesic or a loxodrome, there is one equation in one unknown whose slope has a closed form. For two geodesics two samples are enough, and for $0 < f \le 1/290$ the errors of both lengths are below $4 \times 10^{-23}\,a$ in exact arithmetic, however small the angle is. All crossings within given lengths follow from a comparison of integers, because two passes through a hemisphere cross if and only if their ends interlace on the equator (Theorem 25). The distance between two crossings has a sharp bound, which proves a conjecture of Karney [10] on the crossing of two segments for all ellipsoids with $b \le 2a$ (Theorem 27). For all longer ones it is false (Theorem 28). Two or three geodesics give the nearest point of a geodesic, and two give that of a loxodrome, except next to the poles of these curves. Two loxodromes cross at a point with a closed form in the Mercator plane. A rule selects the nearest crossing among any number of revolutions, and two sums of six terms lead back to WGS84 with an error below $2.2 \times 10^{-18}$ rad. In lists of segments, great circles close to the geodesics show which pairs are apart before any geodesic is computed.
 4. **Lockstep Cross-ISA SIMD and Horner/Clenshaw Fusion for Karney (2013) Geodesics (Section 5.2):** Combining a fused reduced-length Clenshaw series $D_l(\varepsilon) = A_1 C_{1l}(\varepsilon) - A_2 C_{2l}(\varepsilon)$, trigonometric-free homogeneous unit-vector Newton rotations, paired Montgomery batch inversion, and 80-digit-verified minimax transcendentals ($\le 0.583\ \mathrm{ULP}$) yields $0\ \mathrm{ULP}$ bit-identity across `Scalar`, `NEON`, `AVX2+FMA`, and `AVX-512` at `float64` precision.
 5. **Pure-Functional Differentiable Array API Geodesic and Rhumb Solvers (Sections 5.3, 5.5, 5.6, and 7):** Strictly functional Python Array API 2023.12 engines, which serve JAX and, through an adapter, PyTorch. For $0 < f \le 1/290$, WGS84 included, one formula with two geodesics serves all pairs of points without iteration, and its derivatives come from the last geodesic alone. In exact arithmetic the error of the longitude is below $10^{-18}$ rad and the relative error of the length is below $10^{-21}$. On spheres the same geodesic follows in closed form. Flattenings below $0$ and above $1/290$ use Karney (2013) with a branchless closed-form Cardano/trigonometric `Astroid` cubic resolvent and a fixed-count 12-iteration masked Newton with division-free bisection safeguards. Double-`where` singular and state-sanitization VJP guards prevent `NaN` in reverse-mode automatic differentiation there. The formulas for rhumb lines and for the direct problems need no special cases, so that their derivatives are exact for parallels, meridians, and the equator, too. For PyTorch tensors in main memory the NumPy and Rust engines supply all results together with exact slopes in closed form.
 6. **Zero-False-Pruning Ellipsoidal Polyline Bounds (Section 6.4):** Synthesizing the exact 3-D prolate-spheroid locus of a rectifiable curve of length $L$ with Schur's Bow Lemma ($R_{\min} = b^2 / a$) yields a closed-form ECEF sagitta lower bound for geodesic polylines (without invoking geodesic inverse solvers on pruned legs) and an exact leg-length sagitta bound for spiraling polar rhumb polylines.
@@ -1009,20 +1009,20 @@ s_2 + \frac{a\,g_1}{\nu}\,\delta - \frac{a\sin\beta\,(2g_2 - S_1\nu)}{2w\nu^2}\,
 \tag{31c}
 $$
 
-where all quantities belong to $\omega_0$. Let $\kappa = \lvert\nu\rvert / \sqrt{1 - \tfrac12(S_1^2 + S_2^2)}$. If $\lvert\Gamma\rvert \le \kappa/32$ at the first sample, the errors of both lengths are below $4 \times 10^{-23}\,a$ in exact arithmetic for all $0 < f \le 1/290$. If this condition fails, the computation starts from the points where the geodesics cross the equator. There it holds for every pair of geodesics, however small the angle is, and the software takes a third sample as a reserve.
+where all quantities belong to $\omega_0$. Let $\kappa = \lvert\nu\rvert / \sqrt{1 - \tfrac12(S_1^2 + S_2^2)}$. If $\lvert\Gamma\rvert \le \kappa/32$ at the first sample, the errors of both lengths are below $4 \times 10^{-23}\,a$ in exact arithmetic for all $0 < f \le 1/290$ (companion theory paper, Theorem 37). If this condition fails, both longitudes count from the points where the geodesics cross the equator. Then it holds for every pair of geodesics, however small the angle is (Theorem 26).
 
 **Nearest crossing.** Two geodesics cross again and again. A crossing with
 
 $$
-\lvert s_1 \rvert + \lvert s_2 \rvert < \pi b
+\lvert s_1 \rvert + \lvert s_2 \rvert \le \pi b
 \tag{32}
 $$
 
-is the nearest one [10]. If neither of the two opposite crossings of the great circles satisfies this, the crossings on the neighboring half revolutions are compared as well.
+is the nearest one (Theorem 27). If neither of the two opposite crossings of the great circles satisfies this, Section 6.2.1 gives the nearest crossing.
 
-**Small angles.** A small angle makes the place of the crossing uncertain, but both lengths have to lead to the same point. If the sine of the angle is smaller than the distance of the given points on the sphere, the second length is therefore adapted to the first one.
+**Small angles.** A small angle makes the place of the crossing uncertain, but both lengths have to lead to the same point. If the sine of the angle is smaller than the distance of the given points on the sphere, the second length is therefore adapted to the first one. Next to a pole, points can be close to each other in spite of very different longitudes. For this reason the same happens if the sine is smaller than an eighth of $\sin\sigma_1$.
 
-**Finite segments (`geodesic_segment_intersect`).** The geodesics through the end points follow from Section 5.4. Crossings within $[-10^{-6}\ \mathrm{m},\; L + 10^{-6}\ \mathrm{m}]$ of both segments are accepted, and lengths are clamped into $[0, L]$. Segments that meet only after the longer way around the Earth are covered as well. Missed, degenerate, or overlapping segments return $\mathrm{NaN}$.
+**Finite segments (`geodesic_segment_intersect`).** The geodesics through the end points follow from Section 5.4. Crossings within $[-10^{-6}\ \mathrm{m},\; L + 10^{-6}\ \mathrm{m}]$ of both segments are accepted, and lengths are clamped into $[0, L]$. Segments that meet only after the longer way around the Earth are covered as well. If the segments are almost parallel or almost half of the circumference long, the passes of Section 6.2.1 show the crossing. Missed, degenerate, or overlapping segments return $\mathrm{NaN}$.
 
 **Lists of segments (Original).** Most pairs of a long list do not cross. The Rust engine excludes nearly all of these pairs in binary32 before it computes a geodesic, and the results do not change. The test draws both geodesics on the unit sphere with the same geodetic latitudes and longitudes.
 
@@ -1093,6 +1093,207 @@ so only $\lfloor k_0\rfloor$ and $\lceil k_0\rceil$ are compared. The time does 
 **Small angles.** If $\lvert\sin(\alpha_1 - \alpha_2)\rvert < 1/8$, the longer way follows from the shorter one, for example $t_2 = t_1\cos(\alpha_1 - \alpha_2) - (\Lambda\sin\alpha_2 + \Psi\cos\alpha_2)$, so both lengths lead to the same point.
 
 **Rhumb segments (`rhumb_segment_intersect`, `rhumb_segment_intersections`).** The differences of the coordinates in the Mercator plane give the azimuths of both segments. A segment covers at most half a revolution, so only two numbers $k$ are possible, or a third one for two half revolutions that touch each other. The ways (32a) show whether a crossing lies on both segments before anything is computed on the ellipsoid. Crossings are accepted up to $10^{-6}\ \mathrm{m}$ beyond the ends, and lengths are clamped. A common end of two segments is a crossing for every angle above the limit.
+
+#### 6.2.1 All Crossings of Two Geodesics (Original)
+
+Karney [10] lists the crossings within a given distance by a search. It starts an iteration from many places and removes the crossings that it finds twice. The way of a geodesic through the two hemispheres shows without a search which crossings exist, and two samples lead to each of them. This gives `geodesic_intersections_within`. It also proves two statements that [10] obtains from numerical samples, the smallest distance between two crossings and the conjecture that the crossing of two segments is the one closest to their midpoints. Both hold for all ellipsoids whose polar axis is at most twice as long as the equatorial one, and the conjecture is false for all longer ones. The manuscript `paper/two_geodesics.tex` contains them, too.
+
+**Passes.** Let $0 \le f < 1$, let $\sigma$ be the arc on the auxiliary sphere from a northward crossing of the equator, and let $S = \lvert\sin\alpha_0\rvert$ and $C = \cos\alpha_0$ with the azimuth $\alpha_0$ there. With $\sin\beta = C\sin\sigma$, $D = \cos^2\beta$, and $w = \sqrt{1 - e^2D}$ the longitudes $\omega$ on the sphere and $\lambda$ on the ellipsoid and the length satisfy
+
+$$
+d\omega = \frac{S}{D}\,d\sigma, \qquad d\lambda = w\,d\omega, \qquad ds = a\,w\,d\sigma, \qquad 1 - f \le w \le 1 .
+\tag{32e}
+$$
+
+A *pass* is the part of a geodesic between two successive crossings of the equator. It has the arc $\pi$ and lies in one hemisphere, with a vertex in the middle. Its longitude and its length are
+
+$$
+P = \pi - e^2S\int_0^{\pi}\frac{d\sigma}{1 + w}, \qquad H = a\int_0^{\pi}w\,d\sigma .
+\tag{32f}
+$$
+
+The direction of travel does not change the crossings, so let both geodesics run eastward, and let $S_1 \le S_2$. Geodesic 1 is the steeper one, and geodesic 2 is the flatter one. At the same $\sigma$ the flatter geodesic has the larger $D$ and the smaller $w$. Hence $\pi(1 - f) \le P_2 \le P_1 \le \pi$ and $\pi b \le H_2 \le H_1$.
+
+**Equal latitudes.** All results rest on one comparison. Let $S_1 < S_2$. While geodesic 2 travels, let geodesic 1 move on the half revolution between two of its vertices such that both always have the same latitude. This is possible because geodesic 1 reaches higher latitudes. Since $C_i^2\cos^2\sigma_i = D - S_i^2$,
+
+$$
+\frac{d\sigma_1}{d\sigma_2} = z = \frac{C_2\cos\sigma_2}{C_1\cos\sigma_1}, \qquad \lvert z\rvert < 1 ,
+\tag{32g}
+$$
+
+and both geodesics have the same $D$ and $w$. By Eq. (32e) the differences $\omega_2 - \omega_1$ and $\lambda_2 - \lambda_1$ grow, and so do $s_2 - s_1$ and $s_2 + s_1$.
+
+**Theorem 24 (One Crossing for Every Pair of Integers).** *Let $f < 1$ and $0 < S_1 < S_2$, and let the longitudes be followed along both geodesics from two given points. Each half revolution of geodesic 1 between two vertices has exactly one crossing with $\lambda_2 - \lambda_1 = 2\pi k$ for every integer $k$. There are no other crossings.*
+
+*Proof.* On this half revolution there is exactly one point with the latitude of a given point of geodesic 2. While geodesic 2 runs through all its arcs, $\lambda_2 - \lambda_1$ grows by $2P_2$ in every revolution, so it takes every value exactly once. $\blacksquare$
+
+**Theorem 25 (Which Passes Cross).** *Let $0 \le f < 1$ and $0 < S_1 < S_2 < 1$. Let a pass of each geodesic lie in the same hemisphere, and let $x$ be the longitude where the pass of geodesic 2 starts as seen from the start of the other one, $0 \le x < 2\pi$. The passes cross once in the first half of the pass of geodesic 1 if $x \ge 2\pi - P_2$, they cross once in its second half if $P_1 - P_2 \le x < P_1$, and otherwise they do not cross. A crossing on the equator counts for the pass of geodesic 2 that ends there. If the passes do not cross and $f \le 1/3$, the pass of geodesic 1 crosses the passes of geodesic 2 one revolution earlier and one revolution later.*
+
+*Proof.* We follow geodesic 2 along its pass and compare equal latitudes. If geodesic 1 moves on the first half of its pass, it starts and ends at the start of this pass, and $\lambda_2 - \lambda_1$ grows from $x$ to $x + P_2$. If it moves on the second half, it starts and ends at the end of the pass, and the difference grows from $x - P_1$ to $x - P_1 + P_2$. The passes cross where the difference is a multiple of $2\pi$. Because of $P_2 \le P_1 \le \pi$ this can only be $2\pi$ in the first case and $0$ in the second one. The last statement follows if $x \pm 2P_2$ takes the place of $x$, because $3P_2 \ge 3\pi(1 - f) \ge 2\pi$. $\blacksquare$
+
+The passes cross, in other words, if and only if their ends interlace on the equator. The values of $x$ without a crossing cover only $2\pi - 2P_2 \le 2\pi f$ of the $2\pi$. Two passes through the same hemisphere therefore nearly always cross on the Earth.
+
+**Theorem 26 (Small Angles).** *Let $0 \le f < 1$, and let all longitudes count from the starts of two passes through the same hemisphere. For two points of these passes with the same latitude let $\Gamma = (\omega_2 - \omega_1) - (\lambda_2 - \lambda_1)$, let $\theta$ be the angle between both great circles after one of them has been turned about the axis until the two points coincide, and let $\kappa = \sin\theta / \sqrt{1 - \tfrac12(S_1^2 + S_2^2)}$ as in Section 6.2. Then*
+
+$$
+\lvert\Gamma\rvert \le \pi f\kappa .
+\tag{32h}
+$$
+
+On WGS84 $\pi f = 0.0105 < 1/32$. Two samples therefore lead to every crossing, however small the angle is.
+
+*Proof.* Let first $S_1 < S_2$. By Eq. (32g) the difference $\int h\,d\omega_2 - \int h\,d\omega_1$ grows along the pass of geodesic 2 for every function $h(\beta) \ge 0$. We insert $h = 1 - w$ and $h = w - (1 - f)$ and write $\Omega = \omega_2 - \omega_1$ and $\Gamma_i = \pi - P_i$. With geodesic 1 on the first half of its pass both differences start at $0$, so $0 \le \Gamma \le f\,\Omega$ and $\Gamma \le \Gamma_2$. On the second half the values at the ends give $-\Gamma_1 \le \Gamma \le \Gamma_2 - \Gamma_1$ and $f\,\Omega \le \Gamma$ with $\Omega \le 0$. By Eq. (32f)
+
+$$
+\Gamma_2 - \Gamma_1 = e^2\int_0^{\pi}\Bigl(\frac{S_2 - S_1}{1 + w_2} + \frac{S_1\,(w_1 - w_2)}{(1 + w_1)(1 + w_2)}\Bigr)\,d\sigma .
+$$
+
+The first fraction is at most $(S_2 - S_1)/(2 - f)$, because $w_2 \ge 1 - f$. For the second one we use that $w_1^2 - w_2^2 = e^2(S_2^2 - S_1^2)\sin^2\sigma$ and $w_1^2 \ge e^2(1 - S_1^2)\sin^2\sigma \ge e^2(1 - S_1S_2)\sin^2\sigma$. With $S_1(S_1 + S_2) \le 2S_1S_2$ and $2w_1^2 \le (1 + w_1)(w_1 + w_2)$ it is at most $(S_2 - S_1)\,S_1S_2/((2 - f)(1 - S_1S_2))$. Because of $e^2 = f\,(2 - f)$ this gives
+
+$$
+\Gamma_i \le \pi f S_i, \qquad \Gamma_2 - \Gamma_1 \le \frac{\pi f\,(S_2 - S_1)}{1 - S_1S_2} .
+\tag{32i}
+$$
+
+It is therefore sufficient to show for $X = \sin^2(\Omega/2)$ that (a) $\kappa \ge \sqrt X \ge \lvert\Omega\rvert/\pi$ if $X \le \tfrac12$, (b) $\kappa \ge S_2$ if $X \ge \tfrac12$, and (c) $\kappa \ge (S_2 - S_1)/(1 - S_1S_2)$ in all cases. After a turn by $\Omega$ the planes of the great circles have $\cos\theta = S_1S_2 + C_1C_2\cos\Omega$. With $p = C_1C_2$, $A = 1 - S_1S_2 - p$, and $B = 1 + S_1S_2 - p$ this gives
+
+$$
+\sin^2\theta = (A + 2pX)\bigl(B + 2p\,(1 - X)\bigr), \qquad q^2 = 1 - \tfrac12(S_1^2 + S_2^2) = p + \tfrac12AB, \qquad (S_2 - S_1)^2 = A\,(2 - B) .
+\tag{32j}
+$$
+
+For (a) we find $\sin^2\theta - Xq^2 = AB\,(1 - \tfrac12X) + p\,\bigl(2A(1 - X)^2 + 2BX^2 + X(3 - 4X)\bigr) \ge 0$. For (b) and (c) we use that $\sin^2\theta$ is a concave function of $X$. At $X = \tfrac12$ and $X = 1$ it has the values $1 - S_1^2S_2^2$ and $(S_1C_2 + C_1S_2)^2$. Both are at least $S_2^2q^2$, because the differences are at least $1 - S_2^2 + \tfrac12S_2^2(S_2^2 - S_1^2)$ and $S_1^2(1 - S_2^2) + \tfrac12S_2^2(S_2^2 - S_1^2)$. At $X = 0$ and $X = 1$ the values are $A(2 - A)$ and $B(2 - B)$, and the first one is not larger, because $A \le B$ and $A + B \le 2$. Since $q^2 \le 1 - S_1S_2$ and $p \le 1 - S_1S_2$,
+
+$$
+\frac{\kappa^2}{(S_2 - S_1)^2} \ge \frac{2 - A}{(2 - B)(1 - S_1S_2)} = \frac{1 + S_1S_2 + p}{(1 - S_1S_2 + p)(1 - S_1S_2)} \ge \frac{1}{(1 - S_1S_2)^2} .
+$$
+
+For $S_1 = S_2$ the statement follows by continuity. $\blacksquare$
+
+**Cut points.** Let a geodesic start in a point $Q$, and let $c$ be the length up to its *cut point*, the last point up to which it is a shortest path from $Q$. For $f \ge 0$ this is half a revolution, $c = H$, by Theorem 14. For $f < 0$ it is the place where the longitude has changed by $\pi$ (Itoh and Kiyohara 2004, Sinclair and Tanaka 2007), and for a meridian the limit of these places for the geodesics close to it.
+
+**Theorem 27 (Distance between Two Crossings).** *Let $-1 \le f < 1$, and let $\Delta_1$ and $\Delta_2$ be the lengths from a crossing $Q$ to another crossing of two different geodesics, measured along both of them. Let $c_1$ and $c_2$ be the lengths from $Q$ to the cut points of both geodesics in these directions. Then*
+
+$$
+\Delta_1 + \Delta_2 \ge c_1 + c_2 .
+\tag{32k}
+$$
+
+*For $f \ge 0$ this is $H_1 + H_2 \ge 2\pi b$. The distance of a crossing from two points, one on each geodesic, shall be the sum $\lvert s_1\rvert + \lvert s_2\rvert$ of the lengths from there, and $c_{\min}$ shall be the smallest length $c$ on the ellipsoid. (a) A crossing with a distance of at most $c_{\min}$ is therefore a closest one. (b) If two segments cross and each of them is the only shortest path between its ends, this crossing is closer to their midpoints than every other crossing of both geodesics.*
+
+*Proof for $f \ge 0$.* We need one more inequality. If $S_1 \le S_2$, then
+
+$$
+H_1 \le H_2 + a S_2\,(\pi - P_2) .
+\tag{32l}
+$$
+
+If the start of a pass stays fixed and $S$ grows, its end moves along the equator. The geodesic meets the equator there at an angle whose cosine is $S$, so the first variation of the length gives $dH/dS = a\,S\,dP/dS$. Since $P$ does not grow with $S$, the integral from $S_1$ to $S_2$ is $H_1 - H_2 \le aS_2(P_1 - P_2) \le aS_2(\pi - P_2)$.
+
+Let $S_1 < S_2$. We use the numbers of Theorem 24. Let geodesic 2 have the arc $t$ while geodesic 1 moves between two of its vertices at the same latitude, and let $L = \lambda_2 - \lambda_1$. If geodesic 1 goes $n$ half revolutions forward and geodesic 2 goes $n$ half revolutions back, their latitudes stay equal, and the crossings are the solutions of $L(t) = 2\pi k + n(P_1 + P_2) + \text{const}$. From $Q$ to the other crossing let $n$ grow by $m$ and $k$ by $j$, with $m > 0$, or $m = 0$ and $j > 0$. Let $r$ and $\ell$ be the changes of $s_1$ and $s_2$ at equal latitudes. The lengths from $Q$ are then $x_1 = mH_1 + r$ and $x_2 = \ell - mH_2$.
+
+1. For $m = 1, 2$ and $j \ge 0$ the function $L$ grows by at least $2mP_2$, so $t$ grows by at least $m$ revolutions. Since $s_2 + s_1$ grows, $\ell + r \ge 2mH_2$ and $x_1 + x_2 \ge m(H_1 + H_2)$.
+2. For $m = 1, 2$ and $j < 0$ it grows by at most $m(P_1 + P_2) - 2\pi \le 2(m - 1)P_2$, and $s_2 - s_1$ grows, too. Hence $\ell - r \le 2(m - 1)H_2$ and $x_1 - x_2 \ge mH_1 + (2 - m)H_2 \ge H_1 + H_2$.
+3. For $m \ge 3$ we have $\lvert r\rvert \le H_1$ and $\lvert x_1\rvert \ge 2H_1$.
+4. For $m = 0$ and $j \ge 1$ it grows by at least $2\pi$. One revolution accounts for $2P_2$, on which $s_2$ grows by $2H_2$. For the rest we use $dL/dt < 2wS_2/D \le 2w/S_2$, so $s_2$ grows by at least $\tfrac12aS_2$ times as much as $L$. With Eq. (32l) this gives $x_2 \ge 2H_2 + aS_2(\pi - P_2) \ge H_1 + H_2$.
+
+If $S_1 = S_2$, or if a geodesic is a meridian or the equator, Eq. (32k) follows by continuity, because a crossing at an angle other than $0$ moves continuously with the azimuths. Part (a) is the triangle inequality on both geodesics. For part (b) let the segments reach from the crossing in the direction of the other one by $q_1$ and $q_2$. The other crossing is farther from the midpoints by at least $\Delta_1 + \Delta_2 - q_1 - q_2$, and $q_i \le c_i$. Both distances can only agree if $q_i = c_i = H_i$, so that each segment leads from $Q$ to a cut point. Half a revolution and its mirror image, which starts with the azimuth $\pi - \alpha$ instead of $\alpha$, have the same ends and the same length. They are different unless $Q$ is a vertex. If $Q$ is a vertex of both geodesics but not a pole, then both are the same. Two meridians through a pole $Q$ meet at the other pole, and no segment between the poles is the only shortest path.
+
+*Proof for $-1 \le f < 0$.* We may assume that geodesic 1 ends before its cut point, because otherwise nothing remains to be shown. The way from $Q$ along geodesic 1 to the other crossing and back along geodesic 2 to its cut point is not shorter than $c_2$, hence $\Delta_1 + \Delta_2 \ge 2c_2$. Let therefore $c_1 > c_2$. We turn geodesic 2 about $Q$. In the beginning it is the mirror image of geodesic 1, both meet in their cut points, and both sides of Eq. (32k) agree. While geodesic 2 turns into its place, the crossing moves along geodesic 1. By the first variation of the length the difference $\Delta_1 + \Delta_2 - c_1 - c_2$ does not fall if the geodesic curvatures of the two circles around $Q$ that belong to both ways satisfy $k_1 + k_2 \le 0$ on geodesic 2 between its cut point and the crossing.
+
+Let $a = 1$, $\varepsilon = b^2 - 1$, $D = \cos^2\beta$, and $w^2 = 1 + \varepsilon D$. Let $\lambda$ be the change of longitude from $Q$, and let $J$ be the distance between neighboring geodesics from $Q$, divided by the angle between them. With the angle $\psi$ between a geodesic and the parallel, $\cos\psi = S/\sqrt D$, and $g = \sin\beta/w$ the function $y = J/\sqrt D$ and the geodesic curvature $k$ of the circle around $Q$ satisfy
+
+$$
+\frac{d^2y}{d\lambda^2} = -\frac{1 + 2\varepsilon D - \varepsilon D^2}{w^4}\,y , \qquad
+\sqrt D\,k = \frac{\cos\psi}{y}\frac{dy}{d\lambda} + g\sin\psi .
+$$
+
+The factor of $y$ lies between $\tfrac14$ and $1$ if and only if $b \le 2$. Up to the first conjugate point Sturm's comparison therefore gives $\tfrac1y\,dy/d\lambda \le \tfrac12\cot\tfrac\lambda2$. If the way with the change of longitude below $\pi$ has the smaller $S$, and if the other way descends where its longitude has changed by $\pi$, then both ways meet in the southern hemisphere, and this bound alone gives $k_1 + k_2 \le 0$. If it has the larger $S$, we need the stronger bound $S\,k \le \tfrac12\cot\tfrac\lambda2$. It holds along both geodesics, also after they have passed close to a pole. The bound is an equality on the equator for $b = 2$. There the two ways to a point have the lengths $s$ and $2\pi - s$, and in general
+
+$$
+k_1 + k_2 = \frac{\sin(2\pi/b)}{b\,\sin(s/b)\,\sin((2\pi - s)/b)} ,
+$$
+
+which is not positive exactly for $b \le 2$. Appendix A of the manuscript `paper/two_geodesics.tex` contains the complete proof.
+
+The shortest way to a cut point belongs to a meridian that leads from the reduced latitude $\beta_0$ over the pole to the same latitude. Its length is
+
+$$
+c_{\min} = 2\int_{\beta_0}^{\pi/2} w\,d\beta , \qquad
+\tan\beta_0 = \varepsilon\int_{\beta_0}^{\pi/2}\frac{d\beta}{1 + w} .
+\tag{32m}
+$$
+
+$\blacksquare$
+
+**Other surfaces.** Eq. (32k) is not limited to ellipsoids of revolution. *Let the curvature of a complete surface be at least $\kappa > 0$, and let two different geodesics lead from $Q$ to $R$. If $\Delta_1 + \Delta_2 \ge \pi/\sqrt\kappa$, then Eq. (32k) holds. This is always the case if their cut points are at least $\pi/(2\sqrt\kappa)$ away from $Q$.*
+
+Let $\kappa = 1$, and let geodesic 1 be the one that ends before its cut point. If there is none, both statements are clear. Then geodesic 1 is the only shortest path from $Q$ to $R$, so $\Delta_1 < \Delta_2$ and $\Delta_2 > c_2$. Let $Z_1$ and $Z_2$ be the cut points, $v = c_1 - \Delta_1$ the length from $R$ ahead to $Z_1$, and $u = \Delta_2 - c_2$ the length from $R$ back to $Z_2$. We have to show $v \le u$. No shortest path is longer than $\pi$, by Toponogov's theorem for two opposite directions, so let $u < \pi$.
+
+The way from $Q$ over $R$ to $Z_2$ is not shorter than $c_2$, hence $\Delta_1 + \Delta_2 \ge 2c_2$. This proves the last statement. For the first one we choose $\rho_1 \le \Delta_1$ and $\rho_2 \le \Delta_2$ with $\rho_1 + \rho_2 = \pi$. Let $P_1$ and $P_2$ be the points of both geodesics at these lengths before $R$, and let $\chi$ be the angle in $R$ between the direction to $Z_1$ and the direction back along geodesic 2. Toponogov's theorem [17; 19, Chapter 2] compares two geodesics from $R$ with two great circles of the same lengths and the same angle. If the first geodesic is a shortest path and the second one is not longer than $\pi$, their ends are not farther apart than those of the great circles.
+
+Let $m(t)$ be the distance between the ends of two great circles with the lengths $\rho_1$ and $t$ and the angle $\pi - \chi$. If the first one continues beyond the common start by $\rho_2 = \pi - \rho_1$, it arrives at the point opposite to its end. For the lengths $\rho_2$ and $t$ and the angle $\chi$ the distance is therefore $\pi - m(t)$. Hence $P_1$ and $Z_2$ are at most $m(u)$ apart, and $Z_1$ and $P_2$ at most $\pi - m(v)$. The ways from $Q$ over $P_1$ to $Z_2$ and over $P_2$ to $Z_1$ give
+
+$$
+\Delta_2 - u = c_2 \le \Delta_1 - \rho_1 + m(u) , \qquad \Delta_1 + v = c_1 \le \Delta_2 - \rho_2 + \pi - m(v) .
+$$
+
+The sum is $v + m(v) \le u + m(u)$. The function $t + m(t)$ is strictly increasing, because $\rho_1 \le \Delta_1 < c_1 \le \pi$, and the end of the second great circle then moves straight to the end of the first one only if both have the same tangent. In this case the geodesics would not be different. Hence $v \le u$. $\blacksquare$
+
+By a theorem of Klingenberg [18; 19, Chapter 5] every geodesic on a closed surface in space with a curvature between $\kappa$ and $4\kappa$ is a shortest path up to the length $\pi/(2\sqrt\kappa)$ at least. Eq. (32k) and part (b) therefore hold on all these surfaces, for instance on every triaxial ellipsoid whose longest axis is at most $\sqrt2$ times as long as the shortest one.
+
+Karney found $2\pi b$ as the smallest distance from random samples of at least $10^6$ cases, and he stated part (b) as a conjecture for $\tfrac45 \le b/a \le \tfrac54$ [10, Sections 3 and 5]. Theorem 27 proves both. For two geodesics with the azimuths $\alpha_0$ and $\pi - \alpha_0$ on the equator of an oblate ellipsoid both sides of Eq. (32k) agree.
+
+**Theorem 28 (Limit).** *For every $f < -1$, that is, for $b > 2a$, there are two segments that cross, each of them the only shortest path between its ends, such that another crossing of their geodesics is closer to their midpoints.*
+
+*Proof.* Let $a = 1$ and $\nu = 1/b$. Close to the equator geodesics are oscillations $\beta = \delta x\sin\nu\lambda$ with the length $\lambda + \tfrac14\delta^2x^2b\sin2\nu\lambda$, up to higher orders of $\delta$. Two of them start in a point of the equator, one to the east with $x_1 = \sin\nu(\pi + \theta)$ and one to the west with $x_2 = \sin\nu(\pi - \theta)$. They meet after the longitudes $\pi - \theta$ and $\pi + \theta$, and
+
+$$
+\Delta_1 + \Delta_2 - c_1 - c_2 = -2b\,\sin\nu\pi\,\cos^3\nu\pi\,\sin^2\nu\theta\;\delta^2 + O(\delta^3) ,
+\tag{32n}
+$$
+
+which is negative for $\nu < \tfrac12$. Segments from the common start that end just before the cut points violate part (b). $\blacksquare$
+
+Part (b) of Theorem 27 is therefore true if and only if $b \le 2a$. The script `paper/two_geodesics.py` tests all theorems of this section numerically, and also every step of the proof for prolate ellipsoids.
+
+*Example.* For $b = 2.5a$ two segments start at the latitude 15°, one with the azimuth 120° and the length $3.9a$, the other one with the azimuth -70° and the length $2.65a$. Both are the only shortest paths between their ends. Their start has the distance $3.275a$ from the midpoints, but another crossing of their geodesics has only $3.135a$.
+
+**All crossings in two ranges of lengths.** The software writes longitudes as integers with $2^{64}$ for a revolution. The pass $m_2$ of geodesic 2 starts at $x_0 + m_2P_2 - m_1P_1$ as seen from the pass $m_1$ of geodesic 1, and such sums have no rounding errors. If the rounded lengths of the passes contradict $P_2 \le P_1$, which can happen for two geodesics next to the equator, the software uses the same value for both. The intervals of Theorem 25 then fit together without gaps: for all integers $P_2 \le P_1$, each pair of numbers $(n, k)$ of Theorem 24 belongs to exactly one pair of passes. If rounding errors of $x_0$, $P_1$, and $P_2$ move a crossing across the equator, one pair of passes loses it, and the next pair receives it. They can therefore neither lose a crossing nor find it twice, as long as all passes are visited that can receive one. An error $\epsilon$ of a longitude moves a crossing next to the equator by up to $a\epsilon/\sin\theta$, which is many meters if the angle $\theta$ between the geodesics is very small. The software therefore extends both ranges by $(4 \times 10^{-8}\ \mathrm{m} + 10^{-17}\,s_{\max})/\sin\theta$ when it chooses the passes, but by at most one pass, and it compares the crossings with the given ranges afterwards. If the sum $\lvert s_1\rvert + \lvert s_2\rvert$ is limited, too (`sum_max`), each pass of geodesic 1 leaves only a part of the passes of geodesic 2. Up to eight crossings are computed at a time.
+
+**The closest crossing.** Every crossing that satisfies part (a) of Theorem 27 with $c_{\min} = \pi b$ is the closest one, however it was found. The software tries the two samples from the given points first. If this is not sufficient, the great circles show which of the neighboring passes contains the closest crossing. By Eq. (32k) the crossing there is the closest one if its way is at most $\tfrac12(H_1 + H_2)$. In the rare cases in which it is longer, all pairs among the passes of both points and their neighbors are compared. They contain every crossing whose way is shorter than those that leave these passes.
+
+These pairs of passes are solved without the test of Theorem 25. If the passes do not cross, the two samples lead to a crossing on the passes next to them, which does no harm. Only the half of the pass of geodesic 1 has to be known. It is the first one if $\sin\bigl(x - \tfrac12(P_1 - P_2)\bigr) < 0$, that is, if the middle of the pass of geodesic 2 lies to the west of the middle of the other one. By Theorem 25 this is right for all passes that cross. The starts of the passes would give the same answer, but at a crossing on the equator, where $x = 0$, any rounding error could change it. The middles are safe there, because the argument is not close to a multiple of $\pi$.
+
+**Two segments.** The software tries the two samples from the first points of the segments first. The great circles cross at two opposite points. A crossing on both segments lies ahead of both first points, so the software follows the point for which the sum of $\sin\sigma_1$ and $\sin\sigma_2$ is positive. If both arcs are close to $0$ or $\pi$, the sum of their cosines decides. On the ellipsoid this choice can be wrong, because the crossing of the great circles moves when $\omega$ changes. The next theorem shows when it is right.
+
+Let the geodesics cross on both segments. The great circles cross there for some longitude $\omega_*$. If they never coincide while $\omega$ changes from $\omega_*$ to $\lambda_{12}$, their crossing moves to one of the two opposite points, and we say that the crossing of the segments *belongs* to this point. Let $L_i \le \pi$ be the arcs of the segments, let $C_i = \sqrt{1 - S_i^2}$, and let
+
+$$
+m = \max(C_1, C_2)\,f\,\bigl(\lvert S_1\rvert L_1 + \lvert S_2\rvert L_2\bigr) .
+\tag{32o}
+$$
+
+For a crossing of the great circles after the arcs $\sigma_i$ we use the four numbers
+
+$$
+\sin\theta\,\sin\sigma_i \qquad\text{and}\qquad \sin\theta\,\cos\bigl(\sigma_i - \tfrac12L_i\bigr), \qquad i = 1, 2 .
+\tag{32p}
+$$
+
+They show whether the point lies ahead of the start of segment $i$, and whether it lies on the side of its middle.
+
+**Theorem 29 (Choice for Two Segments).** *Let $0 \le f < 1$ and $\omega = \lambda_{12}$. In both cases below, the great circles do not coincide while $\omega$ changes from $\omega_*$ to $\lambda_{12}$, so any crossing of both segments belongs to one of the two opposite points. (a) If one of the four numbers is less than $-m$, no crossing of both segments belongs to this point. (b) If one of them is larger than $m$, no crossing of both segments belongs to the opposite point. If one belongs to this point, its arcs remain in the interval $-\tfrac12\pi < \sigma_i < L_i + \tfrac12\pi$ while $\omega$ changes to $\lambda_{12}$.*
+
+*Proof.* Let the geodesics cross after the arcs $\tau_i \in [0, L_i]$. Because of $e^2/(1 + w) \le e^2/(2 - f) = f$ we have $\lvert\omega_* - \lambda_{12}\rvert = \lvert\Gamma(\omega_*)\rvert \le B$ with $B = f\,(\lvert S_1\rvert L_1 + \lvert S_2\rvert L_2)$. Let $M = \max(C_1, C_2)$, so that $m = MB$. The vectors $\sin\theta\,(\cos\sigma_i, \sin\sigma_i)$ are $\mathbf{n}_1 \times \mathbf{n}_2$ as seen from both great circles. As seen from the first one, only $\mathbf{n}_2$ turns about the axis, so its vector changes by at most $C_2$ for each unit of $\omega$, and the other one by at most $C_1$. Every number $\sin\theta\,\cos(\sigma_i - \psi)$ with a fixed $\psi$ therefore changes by at most $M$ for each unit. If the great circles coincide on the way, all these numbers vanish there and lie between $-m$ and $m$ at $\lambda_{12}$, so neither (a) nor (b) applies. If $L_i - \tfrac12\pi \le \psi \le \tfrac12\pi$, it is not negative at $\omega_*$, and hence it is at least $-m$ at $\lambda_{12}$. The four numbers belong to $\psi = \tfrac12\pi$ and $\psi = \tfrac12L_i$. This proves (a).
+
+The opposite point has the same numbers with the other sign, so (a) excludes it in the case (b). Suppose that an arc $\sigma_j$ leaves the interval, and let $\omega'$ be the longitude where it reaches $-\tfrac12\pi$ or $L_j + \tfrac12\pi$. We take $\psi = \tfrac12\pi$ in the first case and $\psi = L_j - \tfrac12\pi$ in the second one. The number $\sin\theta\,\cos(\sigma_j - \psi)$ is $-\sin\theta$ at $\omega'$ and not negative at $\omega_*$, so $\sin\theta \le M\lvert\omega' - \omega_*\rvert$ at $\omega'$. None of the four numbers is larger than $\sin\theta$ there, and on the rest of the way they grow by at most $M\lvert\lambda_{12} - \omega'\rvert$. All of them are therefore at most $MB = m$ at $\lambda_{12}$, which contradicts the assumption. $\blacksquare$
+
+The software evaluates $\Gamma$ with arcs between $-\pi$ and $\pi$. By (b) they are the right ones if $\sigma_i \ge L_i - \tfrac32\pi$. The result of the two samples counts if the theorem excludes the opposite point, and if it also excludes this point or if both arcs satisfy this condition. On the Earth $m$ is at most $0.014$, so the theorem decides nearly always. Version 1.1.0 followed the same point without such a test. It missed some crossings of two segments that run in opposite directions and meet at an angle below 5°, more than $13\,000\ \mathrm{km}$ away from both first points.
+
+If the theorem does not decide, if the angle is too small for two samples, or if a segment is longer than $19\,300\ \mathrm{km}$, the software uses the passes. A segment that is shorter than a pass touches at most two of them, so two pairs of passes through the same hemisphere are left. If a segment starts on the equator, to within half a millimeter, these are the passes on both sides of its start. This matters if the other geodesic is the equator, which rounding errors can move to either side. By Theorem 27 at most one crossing lies on both segments, unless they have both ends in common. If the segments share exactly one end, this is therefore their crossing. The software compares the coordinates of the ends and returns such an end as it is given, because at angles below about $10^{-3}$ radians rounding errors could place it outside of the segments. Only for segments of half a revolution, to within a millimeter, it goes through all pairs of passes.
+
+Theorems 24 to 29 are machine-checked for all $f$ for which they are stated here. Lean 4 has verified them for all geodesics, starting from the definition of a geodesic and of the length of a curve (`paper/lean`). Part (b) of Theorem 27 is true if and only if $f \ge -1$. Lean has also verified the places of the cut points, the smallest distance between two crossings, and the comparison for surfaces with a curvature of at least $\kappa$, the last one from Toponogov's theorem on. The file `Program.lean` contains the decisions of the software in the form in which the source code makes them: the test for two passes in 64-bit integers, that no crossing is lost or found twice, the half of the pass, the passes that a segment touches, the bounds for the closest crossing, and Theorem 29. What remains are the rounding errors. The script `paper/independent_check.py` compares the results with a second program in 128-bit arithmetic, which solves the equation of Theorem 24 for all pairs of integers. Its problems include many special positions. The proof assistant AnTT has verified Theorems 24 to 27 independently for $f \ge 0$ and $0 < S_1 < S_2 < 1$, Theorem 26 for $f \le \tfrac12$ and also for $S_1 = S_2$, with another proof of Theorem 27 (`paper/formal`).
 
 ### 6.3 Ellipsoidal Loxodrome–Orthodrome Intersection Theory and Unified Solver
 
@@ -1686,7 +1887,7 @@ The slopes do not exist at contacts, at poles, and for missing crossings. The en
 
 #### 6.3.11 Theorems 11 to 23: One Evaluation per Crossing (Original)
 
-On ellipsoids like the Earth ($0 < f \le 1/290$ and an equatorial radius between 6,300 and 6,500 km) the Rust engine computes nearly all closest and next crossings and crossings of segments from a single evaluation of both curves in binary64. Everything that comes before, above all the choice of the piece and of the sheet, happens in binary32, where a register holds twice as many pairs. Thirteen theorems make this possible. The first one says that a place with five correct digits is good enough. Theorems 12 to 16 limit the search, Theorem 17 bounds the error of a place, and Theorems 18 to 23 collect what a result needs to count. A follow-up manuscript (`paper/one_evaluation.tex`, [DOI `10.5281/zenodo.25778655`](https://doi.org/10.5281/zenodo.25778655)) contains the same theorems under other numbers, together with the experiments. The proof assistant AnTT has verified all of them (`paper/formal/README.md`). The only assumption is that a geodesic is a shortest path up to half a revolution, which Theorems 14, 15, and 19 use.
+On ellipsoids like the Earth ($0 < f \le 1/290$ and an equatorial radius between 6,300 and 6,500 km) the Rust engine computes nearly all closest and next crossings and crossings of segments from a single evaluation of both curves in binary64. Everything that comes before, above all the choice of the piece and of the sheet, happens in binary32, where a register holds twice as many pairs. Thirteen theorems make this possible. The first one says that a place with five correct digits is good enough. Theorems 12 to 16 limit the search, Theorem 17 bounds the error of a place, and Theorems 18 to 23 collect what a result needs to count. A follow-up manuscript (`paper/one_evaluation.tex`, [DOI `10.5281/zenodo.25778655`](https://doi.org/10.5281/zenodo.25778655)) contains the same theorems under other numbers, together with the experiments. The proof assistant AnTT has verified all of them, together with the fact that a geodesic is a shortest path up to half a revolution, which Theorems 14, 15, and 19 use (`paper/formal/README.md`).
 
 **Theorem 11 (One Evaluation).** *Let $E$ be analytic for $\lvert t\rvert \le \rho$ with $E'(0) \neq 0$, and suppose that*
 
@@ -1734,7 +1935,28 @@ The same holds behind the start. On the sphere $\gamma = 0$, and the closest cro
 
 **Theorem 14 (Two Candidates).** *Let $0 \le f < 1$ and $0 < \sin\alpha_0 < 1$. Let $P$ be a crossing, and let the geodesic make at most half a revolution between its start and $P$. Then $J(P) \le J(Q)$ for every crossing $Q$ that the loxodrome reaches after $P$ in the same direction. The closest of all crossings within half a revolution is therefore the first one that the loxodrome reaches in one of its two directions.*
 
-*Proof.* We first show that a geodesic is a shortest path up to exactly half a revolution. Let $\beta_1$ be the reduced latitude of its start and $\sigma_1$ the arc of the start from the node. All points at which a geodesic from this start ceases to be a shortest path lie on the parallel $-\beta_1$ [14, 15]. The geodesic meets this parallel at the arcs $\pi$ and $-2\sigma_1$ from its start, up to whole revolutions. The arc of the point in question depends continuously on the azimuth. It is $\pi$ for meridians, because the meridian is the only shortest path between two points of the same longitude. Both families of arcs meet only for the azimuth $\pi/2$, so the arc is $\pi$ for all azimuths.
+*Proof.* We first show that an arc of a geodesic of at most half a revolution is a shortest path. This follows from known results on cut loci [14, 15], and a comparison with the sphere proves it with calculus alone. Let $a = 1$, $y = \sin\beta$, and $D = \cos^2\beta$, so that $ds^2 = w^2\,dy^2/D + D\,d\lambda^2$. For $0 \le S \le 1$ let
+
+$$
+V_S(y) = \int_0^y \frac{w}{D}\,\sqrt{\max(0,\, D - S^2)}\;dy .
+\tag{51q1}
+$$
+
+This odd function does not decrease, and it is constant outside of the band $D \ge S^2$. Inside of the band every path satisfies $ds \ge S\,\lvert d\lambda\rvert + \lvert dV_S\rvert$ by the Cauchy–Schwarz inequality, with equality along the geodesics with $\sin\alpha_0 = S$. Let a path of the length $\ell$ lead from $y_1$ to $y_2$ and change its longitude by $\Delta\lambda$, and let $S$ be the cosine of its highest latitude on either side of the equator. It touches an edge of this band, so
+
+$$
+\ell \ge S\,\lvert\Delta\lambda\rvert + 2\,V_S(1) - \lvert V_S(y_1) + V_S(y_2)\rvert .
+\tag{51q2}
+$$
+
+Let the geodesic with $T = \sin\alpha_0$ lead from the arc $\sigma_1$ to the arc $\sigma_2 \le \sigma_1 + \pi$. Its longitude grows by $\Lambda \le \pi$, because $w \le 1$, so $\lvert\Delta\lambda\rvert \ge \Lambda$ for every path between the same points. If no vertex lies between both arcs and $S \ge T$, the inequality for the band with $T$ in place of $S$ gives $\ell \ge T\Lambda + \lvert V_T(y_2) - V_T(y_1)\rvert$, which is the length of the geodesic. Otherwise let the vertex be the northern one at $\pi/2$, and let $\sigma_2' = \pi - \sigma_2$. Both $\sigma_1$ and $\sigma_2'$ lie in $[-\pi/2, \pi/2]$, and their sum is not negative. By (51q2) it is sufficient that $r(\sigma_1) + r(\sigma_2') \le 0$ for
+
+$$
+r(\sigma) = \int_\sigma^{\pi/2} w\Bigl(1 - \frac{ST}{D}\Bigr)\,d\sigma - V_S(1) + V_S(\cos\alpha_0\sin\sigma) = \int_y^1 \frac{w}{D}\,q\,dy, \qquad q = \frac{D - ST}{\sqrt{D - T^2}} - \sqrt{D - S^2} .
+\tag{51q3}
+$$
+
+Each term of $q$ is left out if its root is not real. For $S < T$ the integrand over $\sigma$ is positive, so the same inequality with $\sigma_2' = \sigma_2$ covers an arc without a vertex, after a reflection if $\sigma_1 + \sigma_2 < 0$. Let $D^* = T\max(S, T)$. We have $q \ge 0$ for $D > D^*$ and $q \le 0$ for $D < D^*$, where $(D - ST)^2 - (D - S^2)(D - T^2) = D\,(S - T)^2$ settles the case with both terms. The factor $w$ decreases when $D$ grows, so $w\,q \le w(D^*)\,q$ and $r \le w(D^*)\,r_0$ with the function $r_0$ of the sphere. The rate of $r_0$ is even in $\sigma$, and $r_0(0) = 0$, because both parts are $(1 - S)\,\pi/2$. Hence $r_0$ is odd. It does not increase in the band $D \ge S^2$, which contains both ends, and therefore $r_0(\sigma_2') \le r_0(-\sigma_1) = -r_0(\sigma_1)$. This proves the claim. Half a revolution is the exact limit, because there the geodesic meets the one with the azimuth $\pi - \alpha$ at its start, which has the same length.
 
 Now let $d$ be the distance on the ellipsoid, $G$ the start of the geodesic, and $\ell$ the length of the loxodrome from $P$ to $Q$. The way to $P$ along the geodesic is a shortest path, so the triangle inequality gives
 
@@ -2064,7 +2286,7 @@ giving a closed-form sagitta bound $\delta_{\mathrm{sag}}(L, c)$ without invokin
 | Rhumb inverse, direct, matrices, polygons | `src/dromic/_rhumb_numpy.py`, `_rhumb_scalar.py`, `_rhumb_array_api.py`, `_rhumb_slopes.py`, `_arrays.py`, `_torch.py`, `_rhumb_area.py` | `_rhumb_numba.py`, `dromic/numba.py` | `dromic-core/src/rhumb/{scalar,batch,slopes,matrix,polygon}.rs`, `dromic-core/src/with_slopes.rs` | `tests/test_oracle_scale.py` (1.2M pairs), `tests/test_rhumb_polygon.py`, `tests/test_line_slopes.py`, `tests/test_torch.py`, `paper/array_lines_accuracy.py` |
 | Geodesic inverse, direct, lines, polygons | `src/dromic/_geodesic_numpy.py`, `_inverse_samples.py`, `_geodesic_array_api.py`, `_inverse_array_api.py`, `_arrays.py`, `_torch.py`, `_geodesic.py`, `_lines.py` (optional `pyproj.Geod`) | Delegates to active geodesic backend | `dromic-core/src/geodesic/{inverse_samples,scalar,simd,batch,direct_slopes,line,polygon,matrix}.rs`, `dromic-core/src/with_slopes.rs` | `tests/test_rust_geodesic.py` (1.2M pairs), `tests/test_geodesic_numpy_and_array_api.py`, `tests/test_inverse_samples.py`, `tests/test_geodesic_slopes.py`, `tests/test_line_slopes.py`, `tests/test_torch.py`, `paper/inverse_accuracy.py`, `paper/array_accuracy.py`, `paper/array_lines_accuracy.py` |
 | Ellipsoidal loxodrome–orthodrome intersections (all 4 modes) | `src/dromic/_rhumb_geodesic_intersect.py`, `_crossing_samples.py`, `_crossing_slopes.py`, `_torch_crossings.py`, `_geodesic.py` | Delegates to active backend | `dromic-core/src/geometry/{rhumb_geodesic,crossing_samples,crossing_slopes,lockstep,one_evaluation,evaluation,guess,ahead,parallels,parallel_guess,mixed_segments,segment_pairs,segment_filter,segment_guess,segment_lines}.rs`, `simd/{single,math32}.rs` | `tests/test_rhumb_geodesic_intersect.py`, `tests/test_crossing_samples.py`, `tests/test_crossing_slopes.py`, `tests/test_torch_crossings.py`, `paper/crossing_slopes_accuracy.py`, `paper/differential_test.py`, `paper/run_experiments.py` (`264,760` cases) |
-| Cross-track, intersections of geodesics and of rhumb lines & nearest-on-path | `src/dromic/{_geodesic_lines,_rhumb_lines,_geodesic_foot,_rhumb_foot}.py`, `_geodesic.py`, `_rhumb_intersect.py`, `_lines.py` | NumPy + active geodesic backend | `dromic-core/src/geometry/{geodesic_lines,rhumb_lines,geodesic_foot,rhumb_foot,intersect,rhumb_rhumb,segment_filter,cross_track,nearest_path}.rs`, `nearest_rhumb.rs` | `tests/test_geometry_samples.py`, `tests/test_rhumb_lines.py`, `tests/test_rhumb_intersect.py`, `tests/test_v03_moat.py`, `tests/test_v04_moat.py`, `paper/geometry_accuracy.py` |
+| Cross-track, intersections of geodesics and of rhumb lines & nearest-on-path | `src/dromic/{_geodesic_lines,_geodesic_crossings,_rhumb_lines,_geodesic_foot,_rhumb_foot}.py`, `_geodesic.py`, `_rhumb_intersect.py`, `_lines.py` | NumPy + active geodesic backend | `dromic-core/src/geometry/{geodesic_lines,geodesic_crossings,rhumb_lines,geodesic_foot,rhumb_foot,intersect,rhumb_rhumb,segment_filter,cross_track,nearest_path}.rs`, `nearest_rhumb.rs` | `tests/test_geometry_samples.py`, `tests/test_geodesic_intersections_within.py`, `paper/two_geodesics.py`, `tests/test_rhumb_lines.py`, `tests/test_rhumb_intersect.py`, `tests/test_v03_moat.py`, `tests/test_v04_moat.py`, `paper/geometry_accuracy.py` |
 | `RhumbPointTable` & ECEF prefiltering | `src/dromic/_lines.py` | `_rhumb_numba.py` | `dromic-core/src/table.rs` | `tests/test_routing_lines.py` |
 | Zero-dependency GeoArrow / Arrow C Data & Stream interop | `src/dromic/_interop.py` (`from_lonlat`, `to_lonlat`, `to_geoarrow`) | Shared Python interop | Zero-copy `float64` buffer extraction | `tests/test_geoarrow_interop.py`, `tests/test_v04_moat.py` |
 | Concurrency & free-threading (`3.14t`/`3.15t`) | `src/dromic/_pool.py` (shared TLS pool, fork-safe) | `numba.prange` (`threshold=2048`) | Rayon (`gil_used = false`, fork-safe under `threads=1`) | `tests/test_rust_backend.py` |
@@ -2098,3 +2320,6 @@ giving a closed-form sagitta bound $\delta_{\mathrm{sag}}(L, c)$ without invokin
 14. that-github-user, *"Crossings of a Loxodrome and a Geodesic: Exact Count, Uniform Approximation, and the Absence of a Closed Form,"* Zenodo (December 28, 2026), [`doi:10.5281/zenodo.25741087`](https://doi.org/10.5281/zenodo.25741087), [`paper/theory/loxodrome_geodesic_crossings.tex`](https://github.com/that-github-user/dromic/blob/main/paper/theory/loxodrome_geodesic_crossings.tex) / [PDF](https://that-github-user.github.io/dromic/paper/loxodrome_geodesic_crossings.pdf).
 15. R. Sinclair and M. Tanaka, *"The cut locus of a two-sphere of revolution and Toponogov's comparison theorem,"* Tohoku Mathematical Journal **59**(3), 379–399 (2007).
 16. J. Itoh and K. Kiyohara, *"The cut loci and the conjugate loci on ellipsoids,"* manuscripta mathematica **114**, 247–264 (2004), [`doi:10.1007/s00229-004-0455-z`](https://doi.org/10.1007/s00229-004-0455-z).
+17. V. A. Toponogov, *"Riemann spaces with curvature bounded below"* (in Russian), Uspekhi Matematicheskikh Nauk **14**(1), 87–130 (1959).
+18. W. Klingenberg, *"Contributions to Riemannian geometry in the large,"* Annals of Mathematics **69**(3), 654–666 (1959), [`doi:10.2307/1970029`](https://doi.org/10.2307/1970029).
+19. J. Cheeger and D. G. Ebin, *Comparison Theorems in Riemannian Geometry*, North-Holland, Amsterdam (1975).

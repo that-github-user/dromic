@@ -11,17 +11,29 @@ const WIDEST: usize = 8;
 /// The results of a lane do not depend on the other lanes. Therefore single calls and lists agree bit
 /// for bit.
 pub(crate) trait Lanes<const N: usize, const M: usize>: Copy + Sync {
+    /// Whether [`Lanes::again`] exists.
+    const AGAIN: bool = false;
+
     /// The results, and the lanes that have them.
     fn run<S: SimdF64>(&self, x: &[S; N]) -> ([S; M], S::Mask);
 
-    /// The results for a lane that [`Lanes::run`] leaves over.
+    /// The results of a second method for lanes that [`Lanes::run`] leaves over.
+    #[inline(always)]
+    fn again<S: SimdF64>(&self, _: &[S; N]) -> ([S; M], S::Mask) {
+        let nan = S::splat(f64::NAN);
+        ([nan; M], nan.cmp_eq(nan))
+    }
+
+    /// The results for a lane that both methods leave over.
     fn rest(&self, x: [f64; N]) -> [f64; M];
 }
 
-/// [`Lanes::run`] for one set of arguments.
-struct Attempt<F, const N: usize, const M: usize>(F, [f64; N]);
+/// [`Lanes::run`] or [`Lanes::again`] for one set of arguments.
+struct Attempt<F, const AGAIN: bool, const N: usize, const M: usize>(F, [f64; N]);
 
-impl<F: Lanes<N, M>, const N: usize, const M: usize> SimdKernel for Attempt<F, N, M> {
+impl<F: Lanes<N, M>, const AGAIN: bool, const N: usize, const M: usize> SimdKernel
+    for Attempt<F, AGAIN, N, M>
+{
     type Output = Option<[f64; M]>;
 
     #[inline(always)]
@@ -32,7 +44,11 @@ impl<F: Lanes<N, M>, const N: usize, const M: usize> SimdKernel for Attempt<F, N
             x[i] = S::splat(self.1[i]);
             i += 1;
         }
-        let (y, good) = self.0.run(&x);
+        let (y, good) = if AGAIN {
+            self.0.again(&x)
+        } else {
+            self.0.run(&x)
+        };
         if !S::all_true(good) {
             return None;
         }
@@ -54,7 +70,7 @@ pub(crate) fn attempt<F: Lanes<N, M>, const N: usize, const M: usize>(
     f: F,
     x: [f64; N],
 ) -> Option<[f64; M]> {
-    dispatch_single(Attempt(f, x))
+    dispatch_single(Attempt::<F, false, N, M>(f, x))
 }
 
 /// The results for one set of arguments.
@@ -63,7 +79,19 @@ pub(crate) fn single<F: Lanes<N, M>, const N: usize, const M: usize>(
     f: F,
     x: [f64; N],
 ) -> [f64; M] {
-    attempt(f, x).unwrap_or_else(|| f.rest(x))
+    attempt(f, x).unwrap_or_else(|| leftover(f, x))
+}
+
+/// The results for one set of arguments that [`Lanes::run`] leaves over.
+#[cold]
+#[inline(never)]
+fn leftover<F: Lanes<N, M>, const N: usize, const M: usize>(f: F, x: [f64; N]) -> [f64; M] {
+    let again = if F::AGAIN {
+        dispatch_single(Attempt::<F, true, N, M>(f, x))
+    } else {
+        None
+    };
+    again.unwrap_or_else(|| f.rest(x))
 }
 
 /// Lists of the same length.
@@ -79,7 +107,8 @@ impl<F: Lanes<N, M>, const N: usize, const M: usize> SimdKernel for Lists<'_, F,
 
     #[inline(always)]
     fn run<S: SimdF64>(self) {
-        let Self { f, x, y, n } = self;
+        let Self { f, x, mut y, n } = self;
+        let mut left_over = Left::NONE;
         let mut at = 0;
         while at < n {
             let count = (n - at).min(S::LANES);
@@ -112,20 +141,106 @@ impl<F: Lanes<N, M>, const N: usize, const M: usize> SimdKernel for Lists<'_, F,
             while left != 0 {
                 let j = at + left.trailing_zeros() as usize;
                 left &= left - 1;
+                left_over.add::<S, F, N, M>(j, &f, &x, &mut y);
+            }
+            at += count;
+        }
+        left_over.finish::<S, F, N, M>(&f, &x, &mut y);
+    }
+}
+
+/// Elements of lists that [`Lanes::run`] has left over.
+pub(super) struct Left {
+    lanes: [usize; WIDEST],
+    n: usize,
+}
+
+impl Left {
+    pub(super) const NONE: Self = Self {
+        lanes: [0; WIDEST],
+        n: 0,
+    };
+
+    /// Adds one element.
+    #[inline(always)]
+    pub(super) fn add<S: SimdF64, F: Lanes<N, M>, const N: usize, const M: usize>(
+        &mut self,
+        element: usize,
+        f: &F,
+        x: &[&[f64]; N],
+        y: &mut [&mut [f64]; M],
+    ) {
+        self.lanes[self.n] = element;
+        self.n += 1;
+        if !F::AGAIN || self.n == S::LANES {
+            self.solve::<S, F, N, M>(f, x, y);
+        }
+    }
+
+    /// Writes all results that are still missing.
+    #[inline(always)]
+    pub(super) fn finish<S: SimdF64, F: Lanes<N, M>, const N: usize, const M: usize>(
+        &mut self,
+        f: &F,
+        x: &[&[f64]; N],
+        y: &mut [&mut [f64]; M],
+    ) {
+        if self.n > 0 {
+            self.solve::<S, F, N, M>(f, x, y);
+        }
+    }
+
+    /// Writes the results of these elements.
+    #[cfg_attr(debug_assertions, inline(never))]
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn solve<S: SimdF64, F: Lanes<N, M>, const N: usize, const M: usize>(
+        &mut self,
+        f: &F,
+        x: &[&[f64]; N],
+        y: &mut [&mut [f64]; M],
+    ) {
+        let lanes = &self.lanes[..self.n];
+        self.n = 0;
+        let mut good = 0;
+        if F::AGAIN {
+            let mut from = [S::splat(0.0); N];
+            let mut i = 0;
+            while i < N {
+                // The lanes behind the end repeat the last one
+                let mut one = [x[i][lanes[lanes.len() - 1]]; WIDEST];
+                for (to, j) in one.iter_mut().zip(lanes) {
+                    *to = x[i][*j];
+                }
+                from[i] = S::load_unaligned(&one);
+                i += 1;
+            }
+            let (to, mask) = f.again(&from);
+            good = S::bitmask(mask);
+            i = 0;
+            while i < M {
+                let mut one = [0.0; WIDEST];
+                to[i].store_unaligned(&mut one);
+                for (from, j) in one.iter().zip(lanes) {
+                    y[i][*j] = *from;
+                }
+                i += 1;
+            }
+        }
+        for (k, j) in lanes.iter().enumerate() {
+            if good >> k & 1 == 0 {
                 let mut one = [0.0; N];
-                i = 0;
+                let mut i = 0;
                 while i < N {
-                    one[i] = x[i][j];
+                    one[i] = x[i][*j];
                     i += 1;
                 }
                 let other = f.rest(one);
                 i = 0;
                 while i < M {
-                    y[i][j] = other[i];
+                    y[i][*j] = other[i];
                     i += 1;
                 }
             }
-            at += count;
         }
     }
 }

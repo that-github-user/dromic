@@ -30,15 +30,16 @@
 //!
 //! The error is of third order in `delta / kappa`, and `delta / kappa` itself is of third order in
 //! `Gamma / kappa`. Here `kappa = |sin(alpha_1 - alpha_2)| / sqrt(1 - (S_1^2 + S_2^2) / 2)` with the
-//! angle at the crossing, which is small if the geodesics are almost parallel. In this case the problem
-//! starts from the points where both geodesics cross the equator, and a third sample is taken. Then
-//! `|Gamma| <= pi f kappa`, however small the angle is.
+//! angle at the crossing, which is small if the geodesics are almost parallel. In this case both ways are
+//! counted from the points where the geodesics cross the equator. Then `|Gamma| <= pi f kappa`, however
+//! small the angle is, and two samples are always enough (`geodesic_crossings.rs`).
 //!
 //! A small angle makes the place of the crossing uncertain, but both lengths have to lead to the same
 //! point. If the sine of the angle is smaller than the distance of the given points, the second length
-//! is therefore adapted to the first one ([`Lines::agree`]).
+//! is therefore adapted to the first one ([`Lines::agree`]). Next to a pole, this also happens if the sine
+//! is smaller than an eighth of the sine of the first arc.
 
-use core::f64::consts::{FRAC_PI_4, PI, TAU};
+use core::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI, TAU};
 
 use crate::constants::RAD2DEG;
 use crate::geodesic::inverse_samples::{
@@ -46,24 +47,23 @@ use crate::geodesic::inverse_samples::{
     quartic, rotation,
 };
 use crate::geodesic::scalar::{WGS84_GEOD, geodesic_inverse_scalar};
-use crate::geometry::lanes::{Lanes, attempt};
-use crate::math::{f_rint, rem360_ieee, sincosd};
+use crate::geometry::geodesic_crossings::{Grid, Passes, Receiver};
+use crate::geometry::lanes::{Lanes, single};
+use crate::math::{rem360_ieee, sincosd};
 use crate::simd::math::{
-    arc_octant, atan2_rad_simd, atan2d_lat_simd, atan2d_simd, sin_deg_lean, sincos_deg_lean,
-    sincos_deg_lean_sum, sincos_rad_simd,
+    arc_octant, atan2d_lat_simd, atan2d_simd, sin_deg_lean, sincos_deg_lean, sincos_deg_lean_sum,
 };
 use crate::simd::{SimdF64, SimdKernel, dispatch_single};
 
 pub(super) const SERIES: &InverseSeries = &InverseSeries::WGS84;
-/// A crossing with `|s1| + |s2|` below `pi b` is the nearest one (Karney 2024).
+/// A crossing with `|s1| + |s2|` of at most `pi b` is the nearest one (`docs/derivation.md`, Theorem 27).
 const NEAREST: f64 = 19_970_000.0;
-/// Two samples are sufficient for `|Gamma| <= kappa / 32`, and three for `|Gamma| <= kappa / 4`.
+/// Two samples are sufficient for `|Gamma| <= kappa / 32`. This is the square of 32.
 const REGULAR: f64 = 1024.0;
-const ALMOST_REGULAR: f64 = 16.0;
 /// Geodesics with a smaller sine of the angle between them do not cross.
-const PARALLEL: f64 = 1e-12;
+pub(super) const PARALLEL: f64 = 1e-12;
 /// Tolerance in meters at the ends of a segment.
-const TOLERANCE: f64 = 1e-6;
+pub(super) const TOLERANCE: f64 = 1e-6;
 /// Longitudes and azimuths beyond this value in degrees are reduced before.
 pub(super) const MANY_TURNS: f64 = 36_000.0;
 
@@ -77,7 +77,28 @@ pub(super) struct Along<S> {
     start: S,
 }
 
+/// All numbers in all lanes.
+#[inline(always)]
+pub(super) fn splats<S: SimdF64, const N: usize>(x: &[f64; N]) -> [S; N] {
+    let mut out = [S::splat(0.0); N];
+    let mut i = 0;
+    while i < N {
+        out[i] = S::splat(x[i]);
+        i += 1;
+    }
+    out
+}
+
 impl<S: SimdF64> Along<S> {
+    #[inline(always)]
+    fn splat(along: &Along<f64>) -> Self {
+        Self {
+            mean: S::splat(along.mean),
+            h: splats(&along.h),
+            start: S::splat(along.start),
+        }
+    }
+
     #[inline(always)]
     pub(super) fn new(table: &ArcIntegral, mean: S, chi: S, chi2: S, s: S, g: S) -> Self {
         let mut all = Self {
@@ -164,6 +185,67 @@ impl<S: SimdF64> Line<S> {
         }
     }
 
+    /// The first lane.
+    #[inline(always)]
+    pub(super) fn first(&self) -> Line<f64> {
+        let along = |x: &Along<S>| Along {
+            mean: first(x.mean),
+            h: x.h.map(first),
+            start: first(x.start),
+        };
+        Line {
+            s: first(self.s),
+            c: first(self.c),
+            sa: first(self.sa),
+            ca: first(self.ca),
+            sin0: first(self.sin0),
+            g: first(self.g),
+            chi: first(self.chi),
+            longitude: along(&self.longitude),
+            length: along(&self.length),
+            rough: self.rough.map(first),
+        }
+    }
+
+    /// The same geodesic in all lanes.
+    #[inline(always)]
+    pub(super) fn splat(line: &Line<f64>) -> Self {
+        Self {
+            s: S::splat(line.s),
+            c: S::splat(line.c),
+            sa: S::splat(line.sa),
+            ca: S::splat(line.ca),
+            sin0: S::splat(line.sin0),
+            g: S::splat(line.g),
+            chi: S::splat(line.chi),
+            longitude: Along::splat(&line.longitude),
+            length: Along::splat(&line.length),
+            rough: splats(&line.rough),
+        }
+    }
+
+    /// The mirror image that runs to the east.
+    #[inline(always)]
+    pub(super) fn eastward(mut self) -> Self {
+        self.sa = self.sa.abs();
+        self.sin0 = self.sin0.abs();
+        self
+    }
+
+    /// The same geodesic from the equator, where the cosine of its azimuth is `cos0`.
+    #[inline(always)]
+    fn on_the_equator(&self, cos0: S) -> Self {
+        let (zero, one) = (S::splat(0.0), S::splat(1.0));
+        let mut line = *self;
+        (line.s, line.c) = (zero, one);
+        (line.sa, line.ca) = (self.sin0, cos0);
+        line.g = cos0;
+        line.longitude.start = zero;
+        line.length.start = zero;
+        line.rough[3] = zero;
+        line
+    }
+
     /// `sin(beta)` and `cos(beta) cos(alpha)` at the arc with the given sine and cosine.
     #[inline(always)]
     pub(super) fn at(&self, sin: S, cos: S) -> (S, S) {
@@ -171,6 +253,13 @@ impl<S: SimdF64> Line<S> {
             self.s.fma(cos, self.g.mul(sin)),
             self.g.fma(cos, self.s.mul(sin).neg()),
         )
+    }
+
+    /// `cos(alpha_0)^2` with all digits, also for a geodesic along the equator, where the difference in
+    /// `chi` is 0.
+    #[inline(always)]
+    fn tilt(&self) -> S {
+        self.s.fma(self.s, self.g.mul(self.g))
     }
 
     /// Integral of `1 / (1 + w)` with a few digits.
@@ -353,9 +442,9 @@ pub(super) fn linear<S: SimdF64>(c: &[S; 3], sin: S, versine: S) -> S {
 
 /// Two geodesics.
 #[derive(Copy, Clone)]
-struct Lines<S> {
-    a: Line<S>,
-    b: Line<S>,
+pub(super) struct Lines<S> {
+    pub(super) a: Line<S>,
+    pub(super) b: Line<S>,
     /// Sine and cosine of the arcs to the crossing times the sine of the angle there, as linear
     /// functions of `sin(omega)` and `1 - cos(omega)`
     n1: [S; 3],
@@ -363,30 +452,29 @@ struct Lines<S> {
     n2: [S; 3],
     d2: [S; 3],
     /// `sin(lambda)` and `1 - cos(lambda)`, and `sin(beta_2 - beta_1)`
-    sin: S,
-    versine: S,
+    pub(super) sin: S,
+    pub(super) versine: S,
     near: S,
 }
 
 /// One crossing of two geodesics.
 #[derive(Copy, Clone)]
-struct Crossing<S: SimdF64> {
+pub(super) struct Crossing<S: SimdF64> {
     /// Lengths in meters from the given points
-    s1: S,
-    s2: S,
-    /// The arcs of the first sample
-    arc1: S,
-    arc2: S,
+    pub(super) s1: S,
+    pub(super) s2: S,
     /// The crossing on the sphere. The first point lies on the meridian `y = 0`.
-    x: S,
-    y: S,
-    z: S,
+    pub(super) x: S,
+    pub(super) y: S,
+    pub(super) z: S,
     /// `Gamma` of the first geodesic
-    gamma: S,
+    pub(super) gamma: S,
     /// Sine of the angle between the geodesics
-    sine: S,
+    pub(super) sine: S,
+    /// Arcs of the first sample
+    arcs: [S; 2],
     /// Whether two samples are sufficient
-    regular: S::Mask,
+    pub(super) regular: S::Mask,
 }
 
 /// `sin(sigma)` and `cos(sigma)` of the arcs to the crossing, and the sine of the angle there.
@@ -401,7 +489,7 @@ struct Arcs<S> {
     inv: S,
 }
 
-/// The great circles of the second or the third sample.
+/// The great circles of the second sample.
 #[derive(Copy, Clone)]
 struct Sample<S> {
     at: Arcs<S>,
@@ -426,7 +514,7 @@ impl<S: SimdF64> Lines<S> {
     /// `turn` is `sin(alpha_1 - alpha_2)`.
     #[cfg_attr(debug_assertions, inline(never))]
     #[cfg_attr(not(debug_assertions), inline(always))]
-    fn new(a: Line<S>, b: Line<S>, turn: S, sep: &Separation<S>) -> Self {
+    pub(super) fn new(a: Line<S>, b: Line<S>, turn: S, sep: &Separation<S>) -> Self {
         let one = S::splat(1.0);
         let both = a.c.fma(b.c, a.s.mul(b.s));
         // 1 - cos(beta_2 - beta_1)
@@ -463,7 +551,7 @@ impl<S: SimdF64> Lines<S> {
 
     /// The four linear functions for `omega = lambda`.
     #[inline(always)]
-    fn values(&self, sin: S, versine: S) -> [S; 4] {
+    pub(super) fn values(&self, sin: S, versine: S) -> [S; 4] {
         [
             linear(&self.n1, sin, versine),
             linear(&self.d1, sin, versine),
@@ -480,19 +568,68 @@ impl<S: SimdF64> Lines<S> {
         S::splat(1.0).copysign(sum)
     }
 
+    /// The sign that belongs to the crossing of the great circles ahead of both given points. If both
+    /// crossings are next to these points and their antipodes, the points themselves count.
+    #[inline(always)]
+    fn ahead(&self) -> S {
+        let [n1, d1, n2, d2] = self.values(self.sin, self.versine);
+        let close = n1
+            .abs()
+            .add(n2.abs())
+            .cmp_lt(S::splat(0.05).mul(d1.abs().add(d2.abs())));
+        S::splat(1.0).copysign(S::select(close, d1.add(d2), n1.add(n2)))
+    }
+
+    /// Whether two segments with the given lengths can only have the crossing that belongs to a sign and to
+    /// the arcs of the first sample, or no crossing at all.
+    ///
+    /// The great circles also cross at the opposite point. A crossing of the geodesics has another
+    /// longitude on the sphere, by at most `f (|S_1| sigma_1 + |S_2| sigma_2)` with the arcs of the segments.
+    /// This moves `n` and `d` by at most `cos(alpha_0)` of the other geodesic times this difference. A point
+    /// that lies farther behind the start of a segment, or farther than a quarter of a revolution from its
+    /// middle, therefore has no crossing of both (`docs/derivation.md`, Theorem 29).
+    #[inline(always)]
+    fn only(&self, sign: S, arcs: [S; 2], lengths: [S; 2]) -> S::Mask {
+        let [n1, d1, n2, d2] = self.values(self.sin, self.versine);
+        let per_meter = S::splat(1.0 / (SERIES.a * SERIES.f1));
+        let (arc1, arc2) = (lengths[0].mul(per_meter), lengths[1].mul(per_meter));
+        let (h1, h2) = (from_middle(n1, d1, arc1), from_middle(n2, d2, arc2));
+        let (n1, h1) = (n1.mul(sign), h1.mul(sign));
+        let (n2, h2) = (n2.mul(sign), h2.mul(sign));
+        let (a, b) = (&self.a, &self.b);
+        let way = a.sin0.abs().fma(arc1, b.sin0.abs().mul(arc2));
+        let turn = way.fma(S::splat(TURN), S::splat(1e-14));
+        // Squares with the signs of the numbers
+        let square = |x: S| x.mul(x.abs());
+        let limit = a.tilt().max(b.tilt()).mul(turn.mul(turn));
+        let not_opposite = square(n1.max(h1).max(n2.max(h2))).cmp_gt(limit);
+        let not_here = square(n1.min(h1).min(n2.min(h2))).cmp_lt(limit.neg());
+        // Otherwise the arcs of a crossing lie at most a quarter of a revolution beside the segments
+        let rest = arcs[0].sub(arc1).min(arcs[1].sub(arc2));
+        let same_turn = rest.cmp_ge(S::splat(-3.0 * FRAC_PI_2));
+        S::mask_and(not_opposite, S::mask_or(not_here, same_turn))
+    }
+
     #[inline(always)]
     fn arcs(&self, sign: S, sin: S, versine: S) -> Arcs<S> {
         let [n1, d1, n2, d2] = self.values(sin, versine);
         let (n1, d1, n2, d2) = (n1.mul(sign), d1.mul(sign), n2.mul(sign), d2.mul(sign));
         let m1 = n1.fma(n1, d1.mul(d1)).sqrt();
         let m2 = n2.fma(n2, d2.mul(d2)).sqrt();
-        let inv = S::splat(1.0).div(m1.mul(m2));
+        let one = S::splat(1.0);
+        let inv = one.div(m1.mul(m2));
         let (i1, i2) = (inv.mul(m2), inv.mul(m1));
+        // Arcs of 0 and 180 degrees are exact. A small angle would enlarge every rounding error, and a
+        // common start of two geodesics would not stay in its place
+        let cosine = |n: S, d: S, i: S| {
+            let end = n.cmp_eq(S::splat(0.0));
+            S::select(end, one.copysign(d), d.mul(i))
+        };
         Arcs {
             s1: n1.mul(i1),
-            c1: d1.mul(i1),
+            c1: cosine(n1, d1, i1),
             s2: n2.mul(i2),
-            c2: d2.mul(i2),
+            c2: cosine(n2, d2, i2),
             sine: m1,
             inv: i1.mul(sign),
         }
@@ -501,43 +638,17 @@ impl<S: SimdF64> Lines<S> {
     /// The great circles for `omega = lambda + v`, whose arcs are close to those of the first sample.
     #[cfg_attr(debug_assertions, inline(never))]
     #[cfg_attr(not(debug_assertions), inline(always))]
-    fn sample<const THREE: bool>(
-        &self,
-        sign: S,
-        v: S,
-        o: &Arcs<S>,
-        arcs: &[Arc<S>; 2],
-    ) -> Sample<S> {
+    fn sample(&self, sign: S, v: S, o: &Arcs<S>, arcs: &[Arc<S>; 2]) -> Sample<S> {
         let (a, b) = (&self.a, &self.b);
         let cosine = S::splat(1.0).sub(self.versine);
-        let (sv, vv) = if THREE {
-            // Also for more revolutions
-            let v2 = v.mul(v);
-            let (sv, vv) = rotation(v);
-            let v8 = v2.mul(v2).mul(v2.mul(v2));
-            (
-                v.mul(v8).fma(S::splat(1.0 / 362_880.0), sv),
-                v8.fma(S::splat(-1.0 / 40_320.0), vv),
-            )
-        } else {
-            rotation(v)
-        };
+        let (sv, vv) = rotation(v);
         let sin = self.sin.add(cosine.fmsub(sv, self.sin.mul(vv)));
         let versine = self.versine.add(self.sin.fma(sv, cosine.mul(vv)));
         let n = self.arcs(sign, sin, versine);
-        let zero = S::splat(0.0);
-        let arcs = if THREE {
-            // The arcs can change by more
-            [
-                Arc::new(n.s1, n.c1, zero).beside(arcs[0].sigma),
-                Arc::new(n.s2, n.c2, zero).beside(arcs[1].sigma),
-            ]
-        } else {
-            [
-                arcs[0].plus(arcsin_small(n.s1.fmsub(o.c1, n.c1.mul(o.s1)))),
-                arcs[1].plus(arcsin_small(n.s2.fmsub(o.c2, n.c2.mul(o.s2)))),
-            ]
-        };
+        let arcs = [
+            arcs[0].plus(arcsin_small(n.s1.fmsub(o.c1, n.c1.mul(o.s1)))),
+            arcs[1].plus(arcsin_small(n.s2.fmsub(o.c2, n.c2.mul(o.s2)))),
+        ];
         let (s, g1) = a.at(n.s1, n.c1);
         let (t, g2) = b.at(n.s2, n.c2);
         let gamma1 = a.gamma(arcs[0].sigma, s, g1);
@@ -576,22 +687,30 @@ impl<S: SimdF64> Lines<S> {
         let apart = n.s.fma(n.g2, apart);
         let (near, across) = (self.near, a.c.mul(b.c).mul(self.versine));
         let square = near.fma(near, across.add(across));
-        let needed = square.cmp_gt(at.sine.mul(at.sine));
+        // Next to a pole, points can be close to each other in spite of very different longitudes
+        let long = at.s1.mul(at.s1).mul(S::splat(1.0 / 64.0));
+        let needed = square.max(long).cmp_gt(at.sine.mul(at.sine));
         S::select(needed, apart, S::splat(0.0))
     }
 
-    /// The crossing that belongs to a sign and to numbers of revolutions on both geodesics, from two
-    /// samples or from three.
+    /// The crossing that belongs to a sign, from two samples. For two passes through a hemisphere, `PASS`,
+    /// both arcs lie between 0 and 180 degrees, otherwise between -180 and 180 degrees.
     #[cfg_attr(debug_assertions, inline(never))]
     #[cfg_attr(not(debug_assertions), inline(always))]
-    fn crossing<const THREE: bool>(&self, sign: S, turns1: S, turns2: S) -> Crossing<S> {
+    pub(super) fn crossing<const PASS: bool>(&self, sign: S) -> Crossing<S> {
         let one = S::splat(1.0);
         let e2 = S::splat(SERIES.e2);
         let (a, b) = (&self.a, &self.b);
 
         // First sample
         let o = self.arcs(sign, self.sin, self.versine);
-        let arcs = [Arc::new(o.s1, o.c1, turns1), Arc::new(o.s2, o.c2, turns2)];
+        let zero = S::splat(0.0);
+        let mut arcs = [Arc::new(o.s1, o.c1, zero), Arc::new(o.s2, o.c2, zero)];
+        if PASS {
+            // Rounding errors can turn an arc of 180 degrees into one of -180 degrees
+            let quarter = S::splat(FRAC_PI_2);
+            arcs = [arcs[0].beside(quarter), arcs[1].beside(quarter)];
+        }
         let (s, g1) = a.at(o.s1, o.c1);
         let (t, g2) = b.at(o.s2, o.c2);
         let gamma = e2.mul(a.sin0.fmsub(
@@ -602,18 +721,13 @@ impl<S: SimdF64> Lines<S> {
         let step = gamma.mul(p);
         let curve = S::splat(-0.5 * SERIES.e2).mul(s).mul(g1.mul(g2)).mul(o.inv);
         let v = step.mul(p).fma(step.mul(p).mul(curve), step);
-        let limit = if THREE { ALMOST_REGULAR } else { REGULAR };
         let regular = gamma
             .mul(gamma)
-            .mul(S::splat(0.5 * limit).mul(a.chi.add(b.chi)))
+            .mul(S::splat(0.5 * REGULAR).mul(a.tilt().add(b.tilt())))
             .cmp_le(o.sine.mul(o.sine));
 
-        // Second sample, and the third one
-        let mut n = self.sample::<THREE>(sign, v, &o, &arcs);
-        if THREE {
-            let v = n.delta.fma(inverse_w(n.y), v);
-            n = self.sample::<THREE>(sign, v, &o, &arcs);
-        }
+        // Second sample
+        let n = self.sample(sign, v, &o, &arcs);
 
         // The first and the second variation close the gap that is left
         let half = S::splat(0.5);
@@ -632,13 +746,12 @@ impl<S: SimdF64> Lines<S> {
         Crossing {
             s1: a.length(&n.arcs[0], n.s, n.g1, n.gamma1, more1),
             s2: b.length(&n.arcs[1], n.t, n.g2, n.gamma2, more2),
-            arc1: arcs[0].sigma,
-            arc2: arcs[1].sigma,
             x: a.c.fmsub(cos, a.s.mul(a.ca).mul(sin)),
             y: a.sa.mul(sin),
             z: shift.fma(second.fnmadd(n.s, n.g1), n.s),
             gamma: share.mul(e2.mul(a.sin0).mul(shift)).add(n.gamma1),
             sine: n.at.sine,
+            arcs: [arcs[0].sigma, arcs[1].sigma],
             regular,
         }
     }
@@ -648,7 +761,7 @@ impl<S: SimdF64> Crossing<S> {
     /// Latitude and longitude in degrees if the first point has the longitude `lon`.
     #[cfg_attr(debug_assertions, inline(never))]
     #[cfg_attr(not(debug_assertions), inline(always))]
-    fn position(&self, lon: S) -> (S, S) {
+    pub(super) fn position(&self, lon: S) -> (S, S) {
         let r = self.x.fma(self.x, self.y.mul(self.y)).sqrt();
         let lat = atan2d_lat_simd(self.z, S::splat(SERIES.f1).mul(r));
         // A pole has every longitude
@@ -662,17 +775,39 @@ impl<S: SimdF64> Crossing<S> {
     }
 }
 
+/// `d cos(arc / 2) + n sin(arc / 2)` with an error below `1e-5 sqrt(n^2 + d^2)` for arcs up to 174 degrees.
+///
+/// If `n` and `d` are proportional to the sine and the cosine of the arc from the start of a segment to a
+/// point, this is proportional to the cosine of the arc from the middle of the segment to this point.
+#[inline(always)]
+fn from_middle<S: SimdF64>(n: S, d: S, arc: S) -> S {
+    let one = S::splat(1.0);
+    let half = arc.mul(S::splat(0.5));
+    let x = half.mul(half);
+    let sin = x.fma(S::splat(-0.000_185_75), S::splat(0.008_314_9));
+    let cos = x.fma(S::splat(-0.001_282_7), S::splat(0.041_526_3));
+    let sin = half.mul(x.fma(x.fma(sin, S::splat(-0.166_658_6)), one));
+    let cos = x.fma(x.fma(cos, S::splat(-0.499_947)), one);
+    d.fma(cos, n.mul(sin))
+}
+
 /// Whether two points are the same.
 #[inline(always)]
 pub(super) fn coincident<S: SimdF64>(p: &Point<S>, q: &Point<S>) -> S::Mask {
-    let (d, lo) = difference(p.lon, q.lon);
+    same_place([p.lat, p.lon], [q.lat, q.lon])
+}
+
+/// Whether two pairs of latitude and longitude belong to the same point.
+#[inline(always)]
+fn same_place<S: SimdF64>([lat1, lon1]: [S; 2], [lat2, lon2]: [S; 2]) -> S::Mask {
+    let (d, lo) = difference(lon1, lon2);
     let turns = d.mul(S::splat(1.0 / 360.0)).round_ties_even();
     let rest = turns.fnmadd(S::splat(360.0), d).add(lo);
     S::mask_and(
-        p.lat.cmp_eq(q.lat),
+        lat1.cmp_eq(lat2),
         S::mask_or(
             rest.cmp_eq(S::splat(0.0)),
-            q.lat.abs().cmp_eq(S::splat(90.0)),
+            lat2.abs().cmp_eq(S::splat(90.0)),
         ),
     )
 }
@@ -688,33 +823,41 @@ pub(super) fn wrap<S: SimdF64>(lon: S) -> S {
     S::select(r.cmp_ge(half), half.neg(), r).add(S::splat(0.0))
 }
 
-/// Latitude, longitude, and both lengths of the nearest crossing of two geodesics, each given by a
-/// point and an azimuth. The mask holds the lanes that are complete.
+/// Two geodesics, each given by a point and an azimuth. The mask holds the lanes whose angles are not
+/// larger than [`MANY_TURNS`].
 #[inline(always)]
-fn nearest_simd<S: SimdF64>(x: &[S; 6]) -> ([S; 4], S::Mask) {
+fn two_lines<S: SimdF64>(x: &[S; 6]) -> (Lines<S>, S::Mask) {
     let [lat1, lon1, azi1, lat2, lon2, azi2] = *x;
     let p = Point::new(lat1, lon1, SERIES);
     let q = Point::new(lat2, lon2, SERIES);
-    let lines = lines_from_azimuths(&p, azi1, &q, azi2);
-    let c = lines.crossing::<false>(lines.nearer(), S::splat(0.0), S::splat(0.0));
-    let (lat, lon) = c.position(lon1);
-    // The first point itself
-    let still = S::mask_and(c.s1.cmp_eq(S::splat(0.0)), c.regular);
-    let lat = S::select(still, lat1.add(S::splat(0.0)), lat);
-    let lon = S::select(still, wrap(lon1), lon);
     let size = lon1.abs().max(lon2.abs()).max(azi1.abs().max(azi2.abs()));
-    let good = S::mask_and(
-        S::mask_and(
-            c.regular,
-            c.s1.abs().add(c.s2.abs()).cmp_le(S::splat(NEAREST)),
-        ),
-        S::mask_and(
+    (
+        lines_from_azimuths(&p, azi1, &q, azi2),
+        size.cmp_le(S::splat(MANY_TURNS)),
+    )
+}
+
+impl<S: SimdF64> Lines<S> {
+    /// Latitude, longitude, and both lengths of the nearest crossing from two samples, if the first point
+    /// has the coordinates `lat1` and `lon1`. The mask holds the lanes that are complete.
+    #[inline(always)]
+    pub(super) fn nearest(&self, lat1: S, lon1: S) -> ([S; 4], S::Mask) {
+        let c = self.crossing::<false>(self.nearer());
+        let (lat, lon) = c.position(lon1);
+        // The first point itself
+        let still = S::mask_and(c.s1.cmp_eq(S::splat(0.0)), c.regular);
+        let lat = S::select(still, lat1.add(S::splat(0.0)), lat);
+        let lon = S::select(still, wrap(lon1), lon);
+        let good = S::mask_and(
+            S::mask_and(
+                c.regular,
+                c.s1.abs().add(c.s2.abs()).cmp_le(S::splat(NEAREST)),
+            ),
             c.sine.cmp_gt(S::splat(PARALLEL)),
-            size.cmp_le(S::splat(MANY_TURNS)),
-        ),
-    );
-    let zero = S::splat(0.0);
-    ([lat, lon, c.s1.add(zero), c.s2.add(zero)], good)
+        );
+        let zero = S::splat(0.0);
+        ([lat, lon, c.s1.add(zero), c.s2.add(zero)], good)
+    }
 }
 
 #[inline(always)]
@@ -734,6 +877,24 @@ fn lines_from_azimuths<S: SimdF64>(p: &Point<S>, azi1: S, q: &Point<S>, azi2: S)
     )
 }
 
+impl<S: SimdF64> Lines<S> {
+    /// Two geodesics that are given by points and by azimuths in degrees, or by the sines and cosines of
+    /// the azimuths.
+    #[inline(always)]
+    pub(super) fn of(points: [[f64; 2]; 2], azimuths: Result<[f64; 2], [[f64; 2]; 2]>) -> Self {
+        let [p, q] = points;
+        let p = Point::new(S::splat(p[0]), S::splat(p[1]), SERIES);
+        let q = Point::new(S::splat(q[0]), S::splat(q[1]), SERIES);
+        match azimuths {
+            Ok([azi1, azi2]) => lines_from_azimuths(&p, S::splat(azi1), &q, S::splat(azi2)),
+            Err([d, e]) => {
+                let d = [S::splat(d[0]), S::splat(d[1])];
+                lines_from_directions(&p, d, &q, [S::splat(e[0]), S::splat(e[1])])
+            }
+        }
+    }
+}
+
 /// The same for two points with the sine and the cosine of the azimuths.
 #[inline(always)]
 fn lines_from_directions<S: SimdF64>(p: &Point<S>, d: [S; 2], q: &Point<S>, e: [S; 2]) -> Lines<S> {
@@ -745,125 +906,89 @@ fn lines_from_directions<S: SimdF64>(p: &Point<S>, d: [S; 2], q: &Point<S>, e: [
     )
 }
 
-/// Searches among several crossings. All vectors have a single lane.
-struct Search {
+/// The grid of two geodesics. All vectors have a single lane.
+struct Prepare {
     points: [[f64; 2]; 2],
     /// The azimuths in degrees, or their sines and cosines
     azimuths: Result<[f64; 2], [[f64; 2]; 2]>,
-    /// Lengths of the segments in meters, or infinity for geodesics without ends
-    lengths: [f64; 2],
 }
 
-impl SimdKernel for Search {
-    type Output = [f64; 4];
+impl SimdKernel for Prepare {
+    type Output = Grid;
 
     #[inline(always)]
-    fn run<S: SimdF64>(self) -> [f64; 4] {
-        let [p, q] = self.points;
-        let p = Point::new(S::splat(p[0]), S::splat(p[1]), SERIES);
-        let q = Point::new(S::splat(q[0]), S::splat(q[1]), SERIES);
-        let lines = match self.azimuths {
-            Ok([azi1, azi2]) => lines_from_azimuths(&p, S::splat(azi1), &q, S::splat(azi2)),
-            Err([d, e]) => lines_from_directions(
-                &p,
-                [S::splat(d[0]), S::splat(d[1])],
-                &q,
-                [S::splat(e[0]), S::splat(e[1])],
-            ),
-        };
-        let mut best = Best {
-            lengths: self.lengths,
-            middles: self
-                .lengths
-                .map(|x| if x < f64::INFINITY { 0.5 * x } else { 0.0 }),
-            cost: f64::INFINITY,
-            result: [f64::NAN; 4],
-        };
-        let lon = self.points[0][1];
-        if !from_points(&lines, lon, &mut best) {
-            from_nodes(&lines, lon, &mut best);
-        }
-        best.result
+    fn run<S: SimdF64>(self) -> Grid {
+        Grid::new(
+            &Lines::<S>::of(self.points, self.azimuths),
+            self.points[0][1],
+        )
     }
 }
+
+/// Lengths in meters where the nearest crossing is searched. The first range has sufficed for all pairs that
+/// have been tested, and every pair has a crossing in the second one (`docs/derivation.md`, Theorem 25).
+const RANGES: [f64; 2] = [20_050_000.0, 70_100_000.0];
 
 /// The nearest crossing so far.
 struct Best {
-    lengths: [f64; 2],
+    /// Where the lengths are counted from
     middles: [f64; 2],
     cost: f64,
     result: [f64; 4],
+    /// Whether both geodesics are the same up to rounding errors, and have no nearest crossing
+    same: bool,
 }
 
 impl Best {
-    /// Whether a crossing with these arcs on the sphere may be nearer than the best one.
-    fn may_be_nearer(&self, arcs: [f64; 2]) -> bool {
-        let a = SERIES.a;
-        let cost = (a * arcs[0] - self.middles[0]).abs() + (a * arcs[1] - self.middles[1]).abs();
-        cost < self.cost.min(NEAREST) + 0.6 * a
+    fn new(middles: [f64; 2]) -> Self {
+        Self {
+            middles,
+            cost: f64::INFINITY,
+            result: [f64::NAN; 4],
+            same: false,
+        }
     }
 
-    /// Takes the crossing if it is nearer to the given points, or to the middles of the segments.
-    #[inline(always)]
-    fn compare<S: SimdF64>(&mut self, c: &Crossing<S>, lengths: [f64; 2], lon: f64) {
-        let inside = |s: f64, length: f64| {
-            length == f64::INFINITY || (-TOLERANCE..=length + TOLERANCE).contains(&s)
-        };
-        let [s1, s2] = lengths;
-        let cost = (s1 - self.middles[0]).abs() + (s2 - self.middles[1]).abs();
-        if inside(s1, self.lengths[0]) && inside(s2, self.lengths[1]) && cost < self.cost {
-            let (lat, lon) = c.position(S::splat(lon));
-            self.cost = cost;
-            self.result = [first(lat), first(lon), s1, s2];
+    fn result(&self) -> [f64; 4] {
+        if self.same {
+            [f64::NAN; 4]
+        } else {
+            self.result
         }
     }
 }
 
-const BOTH_SIGNS: [f64; 2] = [1.0, -1.0];
-
-/// All crossings that may be the nearest one. The result is false for geodesics that are almost
-/// parallel.
-#[inline(always)]
-fn from_points<S: SimdF64>(lines: &Lines<S>, lon: f64, best: &mut Best) -> bool {
-    for sign in BOTH_SIGNS {
-        let mut arcs = [0.0; 2];
-        // Also the other way round on both geodesics
-        for (one, two) in [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)] {
-            let turns = [one * -1f64.copysign(arcs[0]), two * -1f64.copysign(arcs[1])];
-            let other = [arcs[0] + TAU * turns[0], arcs[1] + TAU * turns[1]];
-            if one + two > 0.0 && !best.may_be_nearer(other) {
-                continue;
-            }
-            let c = lines.crossing::<true>(S::splat(sign), S::splat(turns[0]), S::splat(turns[1]));
-            if !(first(c.sine) > PARALLEL && S::all_true(c.regular)) {
-                return false;
-            }
-            if one + two == 0.0 {
-                arcs = [first(c.arc1), first(c.arc2)];
-            }
-            best.compare(&c, [first(c.s1), first(c.s2)], lon);
+impl Receiver for Best {
+    #[inline(always)]
+    fn take(&mut self, hit: [f64; 4]) {
+        let cost = (hit[2] - self.middles[0]).abs() + (hit[3] - self.middles[1]).abs();
+        if cost < self.cost {
+            self.cost = cost;
+            self.result = hit;
         }
     }
-    true
+
+    fn same(&mut self) {
+        self.same = true;
+    }
 }
 
 /// The point where a geodesic crosses the equator to the north, and the way from there to the given
 /// point.
-struct Node<S> {
-    line: Line<S>,
-    arc: Arc<S>,
+pub(super) struct Node<S> {
+    pub(super) line: Line<S>,
     /// Sine and cosine of the difference of the longitudes on the sphere
-    sin: S,
-    cos: S,
-    gamma: S,
-    length: S,
+    pub(super) sin: S,
+    pub(super) cos: S,
+    pub(super) gamma: S,
+    pub(super) length: S,
 }
 
 impl<S: SimdF64> Node<S> {
     #[inline(always)]
-    fn new(line: &Line<S>) -> Self {
+    pub(super) fn new(line: &Line<S>) -> Self {
         let (zero, one) = (S::splat(0.0), S::splat(1.0));
-        let cos0 = line.s.fma(line.s, line.g.mul(line.g)).sqrt();
+        let cos0 = line.tilt().sqrt();
         // The equator starts from the given point
         let equator = cos0.cmp_eq(zero);
         let inv = one.div(S::select(equator, one, cos0));
@@ -874,102 +999,34 @@ impl<S: SimdF64> Node<S> {
         let size = x.fma(x, y.mul(y)).sqrt();
         let still = size.cmp_eq(zero);
         let inv = one.div(S::select(still, one, size));
-        let mut node = Self {
-            line: Line::new(zero, one, line.sin0, cos0),
-            arc,
+        let node = line.on_the_equator(cos0);
+        let gamma = node.gamma(arc.sigma, line.s, line.g);
+        Self {
+            line: node,
             sin: y.mul(inv),
             cos: S::select(still, one, x.mul(inv)),
-            gamma: zero,
-            length: zero,
-        };
-        node.turn(arc, line);
-        node
+            gamma,
+            length: node.length(&arc, line.s, line.g, gamma, zero),
+        }
     }
 
-    /// Changes the number of revolutions between the node and the given point.
+    /// `Gamma` of half a revolution.
     #[inline(always)]
-    fn turn(&mut self, arc: Arc<S>, line: &Line<S>) {
-        self.arc = arc;
-        self.gamma = self.line.gamma(arc.sigma, line.s, line.g);
-        self.length = self
-            .line
-            .length(&arc, line.s, line.g, self.gamma, S::splat(0.0));
+    pub(super) fn lost(&self) -> S {
+        let zero = S::splat(0.0);
+        self.line.gamma(S::splat(PI), zero, zero)
     }
-}
 
-/// The nearest crossing of two geodesics that are almost parallel, or almost opposite.
-#[inline(always)]
-fn from_nodes<S: SimdF64>(lines: &Lines<S>, lon: f64, best: &mut Best) {
-    let one = S::splat(1.0);
-    let (a, b) = (&lines.a, &lines.b);
-    // The cosine of the angle between the great circles. Both shall go the same way.
-    let cosine = one.sub(lines.versine);
-    let parallels = a.c.fma(b.c, a.s.mul(b.s).mul(cosine));
-    let turned = a.ca.mul(b.sa).mul(b.s).sub(a.sa.mul(b.ca).mul(a.s));
-    let same =
-        a.ca.mul(b.ca)
-            .fma(cosine, a.sa.mul(b.sa).fma(parallels, lines.sin.mul(turned)));
-    let way = one.copysign(same);
-    let b = &Line::new(b.s, b.c, b.sa.mul(way), b.ca.mul(way));
-
-    let from = Node::new(a);
-    let mut to = Node::new(b);
-    to.turn(to.arc.beside(from.arc.sigma), b);
-    let apart = first(to.arc.sigma) - first(from.arc.sigma);
-    // Difference of the longitudes of the nodes on the sphere, without angles
-    let cos = from.cos.fma(to.cos, from.sin.mul(to.sin));
-    let sin = from.sin.fmsub(to.cos, from.cos.mul(to.sin));
-    let east = [
-        lines.sin.fma(cos, cosine.mul(sin)),
-        cosine.fmsub(cos, lines.sin.mul(sin)),
-    ];
-    for other in [false, true] {
-        if other {
-            // Two segments can also meet after the longer way around the Earth. The nearest crossing
-            // lies there only if both ways between the given points are almost equally long.
-            if apart.abs() < PI - 0.1 && best.lengths[0] == f64::INFINITY {
-                break;
-            }
-            to.turn(to.arc.turned(S::splat(-1f64.copysign(apart))), b);
-        }
-        // The same on the ellipsoid
-        let (sin, cos) = sincos_rad_simd(to.gamma.sub(from.gamma));
-        let [sin, cos] = [
-            east[0].fma(cos, east[1].mul(sin)),
-            east[1].fmsub(cos, east[0].mul(sin)),
-        ];
-        let small = sin.mul(sin).div(one.add(cos.abs()));
-        let separation = Separation {
-            near: S::splat(0.0),
-            sin,
-            versine: S::select(cos.cmp_gt(S::splat(0.0)), small, one.sub(cos)),
+    /// Length of half a revolution.
+    #[inline(always)]
+    pub(super) fn pass(&self) -> S {
+        let zero = S::splat(0.0);
+        let arc = Arc {
+            k: S::splat(4.0),
+            r: zero,
+            sigma: S::splat(PI),
         };
-        let turn = from.line.sa.fmsub(to.line.ca, from.line.ca.mul(to.line.sa));
-        let nodes = Lines::new(from.line, to.line, turn, &separation);
-        let lon = lon + first(from.gamma.sub(atan2_rad_simd(from.sin, from.cos))) * RAD2DEG;
-
-        for sign in BOTH_SIGNS {
-            let sign = S::splat(sign);
-            let zero = S::splat(0.0);
-            let c = nodes.crossing::<true>(sign, zero, zero);
-            // Both geodesics make the same number of revolutions
-            let more = f_rint(first(c.arc1.sub(c.arc2)) / TAU);
-            for turns in [0.0, 1.0, -1.0] {
-                let arcs = [
-                    first(c.arc1.sub(from.arc.sigma)) + TAU * turns,
-                    (first(c.arc2.sub(to.arc.sigma)) + TAU * (turns + more)) * first(way),
-                ];
-                if !best.may_be_nearer(arcs) {
-                    continue;
-                }
-                let c = nodes.crossing::<true>(sign, S::splat(turns), S::splat(turns + more));
-                if first(c.sine) > PARALLEL {
-                    let s1 = first(c.s1.sub(from.length));
-                    let s2 = first(c.s2.sub(to.length).mul(way));
-                    best.compare(&c, [s1, s2], lon);
-                }
-            }
-        }
+        self.line.length(&arc, zero, zero, self.lost(), zero)
     }
 }
 
@@ -979,9 +1036,21 @@ fn from_nodes<S: SimdF64>(lines: &Lines<S>, lon: f64, best: &mut Best) {
 pub(crate) struct Nearest;
 
 impl Lanes<6, 4> for Nearest {
+    const AGAIN: bool = true;
+
     #[inline(always)]
     fn run<S: SimdF64>(&self, x: &[S; 6]) -> ([S; 4], S::Mask) {
-        nearest_simd(x)
+        let (lines, small) = two_lines(x);
+        let (y, good) = lines.nearest(x[0], x[1]);
+        (y, S::mask_and(good, small))
+    }
+
+    #[cfg_attr(debug_assertions, inline(never))]
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn again<S: SimdF64>(&self, x: &[S; 6]) -> ([S; 4], S::Mask) {
+        let (lines, small) = two_lines(x);
+        let (y, good) = Passes::new(&lines, x[1]).nearest();
+        (y, S::mask_and(good, small))
     }
 
     #[cold]
@@ -991,25 +1060,138 @@ impl Lanes<6, 4> for Nearest {
         if !(lat1.abs() <= 90.0 && lat2.abs() <= 90.0 && angles.iter().all(|x| x.is_finite())) {
             return [f64::NAN; 4];
         }
-        let many = angles.iter().any(|x| x.abs() > MANY_TURNS);
-        let [lon1, azi1, lon2, azi2] = if many {
-            angles.map(rem360_ieee)
-        } else {
-            angles
-        };
-        if many && let Some(x) = attempt(Self, [lat1, lon1, azi1, lat2, lon2, azi2]) {
-            return x;
+        if angles.iter().any(|x| x.abs() > MANY_TURNS) {
+            let [lon1, azi1, lon2, azi2] = angles.map(rem360_ieee);
+            return single(Self, [lat1, lon1, azi1, lat2, lon2, azi2]);
         }
-        dispatch_single(Search {
+        let grid = dispatch_single(Prepare {
             points: [[lat1, lon1], [lat2, lon2]],
             azimuths: Ok([azi1, azi2]),
-            lengths: [f64::INFINITY; 2],
-        })
+        });
+        // No crossing outside of a range is nearer than its size
+        let mut best = Best::new([0.0; 2]);
+        for size in RANGES {
+            grid.visit([[-size, size]; 2], &mut best);
+            if best.cost <= size || best.same {
+                break;
+            }
+        }
+        best.result()
     }
 }
 
-/// Longest segment in meters whose crossings the kernel finds. It ends well before the antipode.
+/// Longest segment in meters for which two samples from the given points are used. It ends well before the
+/// antipode.
 const LONGEST: f64 = 19_300_000.0;
+/// More than `f`, for the difference between the longitudes on the ellipsoid and on the sphere. The other 2 %
+/// cover the error of [`from_middle`]. It is larger only if the limit is less than `sin(theta) / 2000`. A
+/// point next to the limit is then 0.05 rad or more away from the segment, and so is the opposite one.
+const TURN: f64 = 1.02 / 298.0;
+
+/// The geodesics of two segments, each of them given by two points, and their lengths. The mask holds the
+/// lanes with known directions.
+#[inline(always)]
+fn two_segments<S: SimdF64>(x: &[S; 8]) -> (Lines<S>, [S; 2], S::Mask) {
+    let p1 = Point::new(x[0], x[1], SERIES);
+    let p2 = Point::new(x[2], x[3], SERIES);
+    let p3 = Point::new(x[4], x[5], SERIES);
+    let p4 = Point::new(x[6], x[7], SERIES);
+    let (sa1, ca1, length1, known1) = direction_simd(&p1, &p2, SERIES);
+    let (sa2, ca2, length2, known2) = direction_simd(&p3, &p4, SERIES);
+    let size = x[1].abs().max(x[3].abs()).max(x[5].abs().max(x[7].abs()));
+    (
+        lines_from_directions(&p1, [sa1, ca1], &p3, [sa2, ca2]),
+        [length1, length2],
+        S::mask_and(
+            S::mask_and(known1, known2),
+            size.cmp_le(S::splat(MANY_TURNS)),
+        ),
+    )
+}
+
+/// A crossing with lengths that are clamped to two segments, and whether it lies on both.
+#[inline(always)]
+pub(super) fn on_both<S: SimdF64>(
+    [lat, lon, s1, s2]: [S; 4],
+    lengths: [S; 2],
+) -> ([S; 4], S::Mask) {
+    let (zero, tolerance) = (S::splat(0.0), S::splat(TOLERANCE));
+    let inside =
+        |s: S, length: S| S::mask_and(s.cmp_ge(tolerance.neg()), s.cmp_le(length.add(tolerance)));
+    let clamped = |s: S, length: S| s.max(zero).min(length).add(zero);
+    let [length1, length2] = lengths;
+    (
+        [lat, lon, clamped(s1, length1), clamped(s2, length2)],
+        S::mask_and(inside(s1, length1), inside(s2, length2)),
+    )
+}
+
+/// The crossing `hit` of two segments whose ends have the coordinates `x`, or their common end if they
+/// have exactly one.
+///
+/// Such an end is the only crossing on both segments (`docs/derivation.md`, Theorem 27). At small angles
+/// rounding errors could place it outside of them.
+#[inline(always)]
+fn or_common_end<S: SimdF64>(hit: [S; 4], x: &[S; 8], lengths: [S; 2]) -> [S; 4] {
+    let equal = |i: usize, k: usize| x[i].cmp_eq(x[k]);
+    let (first, second) = (
+        S::mask_or(equal(0, 4), equal(0, 6)),
+        S::mask_or(equal(2, 4), equal(2, 6)),
+    );
+    // Equal latitudes are rare
+    if S::any_true(S::mask_or(first, second)) {
+        common_end(hit, x, lengths)
+    } else {
+        hit
+    }
+}
+
+#[cfg_attr(debug_assertions, inline(never))]
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn common_end<S: SimdF64>(hit: [S; 4], x: &[S; 8], [length1, length2]: [S; 2]) -> [S; 4] {
+    let (zero, one) = (S::splat(0.0), S::splat(1.0));
+    let (mut end, mut count) = (hit, zero);
+    for (i, s1) in [(0, zero), (2, length1)] {
+        for (k, s2) in [(4, zero), (6, length2)] {
+            let same = same_place([x[i], x[i + 1]], [x[k], x[k + 1]]);
+            let place = [x[i].add(zero), wrap(x[i + 1]), s1, s2];
+            let mut j = 0;
+            while j < 4 {
+                end[j] = S::select(same, place[j], end[j]);
+                j += 1;
+            }
+            count = count.add(S::select(same, one, zero));
+        }
+    }
+    let single = count.cmp_eq(one);
+    let mut j = 0;
+    while j < 4 {
+        end[j] = S::select(single, end[j], hit[j]);
+        j += 1;
+    }
+    end
+}
+
+/// [`or_common_end`] for a single pair of segments.
+struct CommonEnd {
+    hit: [f64; 4],
+    x: [f64; 8],
+    lengths: [f64; 2],
+}
+
+impl SimdKernel for CommonEnd {
+    type Output = [f64; 4];
+
+    #[inline(always)]
+    fn run<S: SimdF64>(self) -> [f64; 4] {
+        let (hit, x, lengths) = (
+            splats::<S, 4>(&self.hit),
+            splats(&self.x),
+            splats(&self.lengths),
+        );
+        or_common_end(hit, &x, lengths).map(first)
+    }
+}
 
 /// Latitude, longitude, and the lengths from the first points of the crossing of two segments, each of
 /// them given by two points.
@@ -1017,54 +1199,36 @@ const LONGEST: f64 = 19_300_000.0;
 pub(crate) struct Segments;
 
 impl Lanes<8, 4> for Segments {
+    const AGAIN: bool = true;
+
     #[inline(always)]
     fn run<S: SimdF64>(&self, x: &[S; 8]) -> ([S; 4], S::Mask) {
-        let zero = S::splat(0.0);
-        let p1 = Point::new(x[0], x[1], SERIES);
-        let p2 = Point::new(x[2], x[3], SERIES);
-        let p3 = Point::new(x[4], x[5], SERIES);
-        let p4 = Point::new(x[6], x[7], SERIES);
-        let (sa1, ca1, length1, known1) = direction_simd(&p1, &p2, SERIES);
-        let (sa2, ca2, length2, known2) = direction_simd(&p3, &p4, SERIES);
-        let lines = lines_from_directions(&p1, [sa1, ca1], &p3, [sa2, ca2]);
-
-        // Of two opposite crossings on the sphere, only one can lie ahead of both first points. If both
-        // are next to these points and their antipodes, the points themselves count.
-        let [n1, d1, n2, d2] = lines.values(lines.sin, lines.versine);
-        let close = n1
-            .abs()
-            .add(n2.abs())
-            .cmp_lt(S::splat(0.05).mul(d1.abs().add(d2.abs())));
-        let ahead = S::select(close, d1.add(d2), n1.add(n2));
-        let c = lines.crossing::<false>(S::splat(1.0).copysign(ahead), zero, zero);
-
-        let tolerance = S::splat(TOLERANCE);
-        let inside = |s: S, length: S| {
-            S::mask_and(s.cmp_ge(tolerance.neg()), s.cmp_le(length.add(tolerance)))
-        };
-        let hit = S::mask_and(inside(c.s1, length1), inside(c.s2, length2));
+        let (lines, lengths, known) = two_segments(x);
+        let sign = lines.ahead();
+        let c = lines.crossing::<false>(sign);
         let (lat, lon) = c.position(x[1]);
-        let nan = S::splat(f64::NAN);
-        let size = x[1].abs().max(x[3].abs()).max(x[5].abs().max(x[7].abs()));
-        let good = S::mask_and(
+        let (mut hit, inside) = on_both([lat, lon, c.s1, c.s2], lengths);
+        let mut k = 0;
+        while k < 4 {
+            hit[k] = S::select(inside, hit[k], S::splat(f64::NAN));
+            k += 1;
+        }
+        let certain = S::mask_and(
             S::mask_and(
-                S::mask_and(known1, known2),
-                length1.max(length2).cmp_le(S::splat(LONGEST)),
+                S::mask_and(c.regular, lines.only(sign, c.arcs, lengths)),
+                c.sine.cmp_gt(S::splat(PARALLEL)),
             ),
-            S::mask_and(
-                S::mask_and(c.regular, c.sine.cmp_gt(S::splat(PARALLEL))),
-                size.cmp_le(S::splat(MANY_TURNS)),
-            ),
+            lengths[0].max(lengths[1]).cmp_le(S::splat(LONGEST)),
         );
-        (
-            [
-                S::select(hit, lat, nan),
-                S::select(hit, lon, nan),
-                S::select(hit, c.s1.max(zero).min(length1).add(zero), nan),
-                S::select(hit, c.s2.max(zero).min(length2).add(zero), nan),
-            ],
-            good,
-        )
+        (or_common_end(hit, x, lengths), S::mask_and(known, certain))
+    }
+
+    #[cfg_attr(debug_assertions, inline(never))]
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn again<S: SimdF64>(&self, x: &[S; 8]) -> ([S; 4], S::Mask) {
+        let (lines, lengths, known) = two_segments(x);
+        let (hit, good) = Passes::new(&lines, x[1]).on_segments(lengths);
+        (or_common_end(hit, x, lengths), S::mask_and(known, good))
     }
 
     #[cold]
@@ -1084,25 +1248,29 @@ impl Lanes<8, 4> for Segments {
             }
             let [p1, p2, p3, p4] = points;
             let x = [p1[0], p1[1], p2[0], p2[1], p3[0], p3[1], p4[0], p4[1]];
-            if let Some(y) = attempt(Self, x) {
-                return y;
-            }
+            return single(Self, x);
         }
         let [p1, p2, p3, p4] = points;
         let (first, second) = (Direction::between(p1, p2), Direction::between(p3, p4));
         let (Some(first), Some(second)) = (first, second) else {
             return none;
         };
-        let mut y = dispatch_single(Search {
+        let grid = dispatch_single(Prepare {
             points: [p1, p3],
             azimuths: Err([first.azimuth, second.azimuth]),
-            lengths: [first.length, second.length],
         });
+        let lengths = [first.length, second.length];
+        let mut best = Best::new(lengths.map(|x| 0.5 * x));
+        grid.visit(lengths.map(|x| [0.0, x]), &mut best);
+        if best.same {
+            return none;
+        }
+        let mut y = best.result();
         if y[0].is_finite() {
             y[2] = y[2].max(0.0).min(first.length);
             y[3] = y[3].max(0.0).min(second.length);
         }
-        y
+        dispatch_single(CommonEnd { hit: y, x, lengths })
     }
 }
 
@@ -1140,6 +1308,7 @@ mod tests {
     use crate::geodesic::scalar::{geodesic_direct_scalar, geodesic_distance_scalar};
     use crate::geometry::lanes::single;
     use crate::geometry::lanes::testing::{Random, everywhere};
+    use crate::math::f_rint;
 
     /// Two points with azimuths. The results are latitude, longitude, and both lengths from quadruple
     /// precision, and the sine of the angle between the geodesics.
@@ -1412,6 +1581,223 @@ mod tests {
             }
         }
         assert!(hits > 10_000, "{hits}");
+    }
+
+    #[test]
+    fn two_geodesics_along_the_equator() {
+        // Both stay within a meter of the equator and cross at angles down to 1e-11 radians. The check
+        // rounds twice itself, at up to 20,000 km from the start.
+        let mut random = Random(9);
+        for _ in 0..20_000 {
+            let mut small = || {
+                let size = 10f64.powf(random.between(-9.0, -5.5));
+                size * random.between(-1.0, 1.0)
+            };
+            let [lat, turn, moved] = [(); 3].map(|()| small());
+            let lon = random.between(-180.0, 180.0);
+            let way = random.between(-2e7, 2e7);
+            let p = geodesic_direct_scalar(lat, lon, 90.0 + turn, way);
+            let back = if way > 1e7 { 180.0 } else { 0.0 };
+            let x = [
+                lat,
+                lon,
+                90.0 + turn,
+                p.0 + 0.01 * moved,
+                p.1,
+                p.2 + 0.1 * moved + back,
+            ];
+            let [_, _, s1, s2] = single(Nearest, x);
+            assert!(s1.is_nan() || gap(x, s1, s2) <= 2e-8, "{x:?}: {s1} {s2}");
+        }
+    }
+
+    #[test]
+    fn segments_that_are_almost_parallel() {
+        let mut random = Random(11);
+        let mut segments = Vec::new();
+        for i in 0..4000 {
+            // The second segment lies next to the first one
+            let p = random.point(0, [0.0; 2]);
+            let azi = random.between(-180.0, 180.0);
+            let length = 1.92e7 * 10f64.powf(random.between(-4.0, 0.0));
+            let off = 1e-6 * length * 10f64.powi(-(i % 6));
+            let mut near = |part: f64| {
+                let q = geodesic_direct_scalar(p[0], p[1], azi, part * length);
+                let [north, east] = [(); 2].map(|()| off * random.between(-1.0, 1.0));
+                [(q.0 + north).clamp(-90.0, 90.0), q.1 + east]
+            };
+            let [p1, p2, p3] = [near(0.0), near(1.0), near(0.2)];
+            let p4 = near(if i % 4 < 2 { 0.9 } else { -0.5 });
+            segments.push([p1[0], p1[1], p2[0], p2[1], p3[0], p3[1], p4[0], p4[1]]);
+        }
+        let hits = crossing_segments(&segments);
+        assert!(hits > 1000 && hits < 3000, "{hits}");
+    }
+
+    /// A common end is a crossing for every angle above the limit, with exactly the given coordinates and
+    /// the lengths up to it.
+    #[test]
+    fn common_ends_of_two_segments() {
+        let mut random = Random(41);
+        let (mut pairs, mut expected) = (Vec::new(), Vec::new());
+        for i in 0..10_000 {
+            let lat = random.between(-1.0, 1.0).asin().to_degrees();
+            let lat = match i % 8 {
+                0 => 0.0,
+                1 => 90.0_f64.copysign(lat),
+                _ => lat,
+            };
+            // The same place in other coordinates. A turn is exact for longitudes with a few digits
+            let lon = f_rint(random.between(-180.0, 180.0) * 1024.0) / 1024.0;
+            let p = [lat, lon];
+            let q = match i % 5 {
+                0 => [lat, lon - 360.0_f64.copysign(lon)],
+                _ if lat.abs() == 90.0 => [lat, random.between(-180.0, 180.0)],
+                _ => p,
+            };
+            let azi = random.between(-180.0, 180.0);
+            // The second segment also starts in almost the opposite direction, like the next leg of a route
+            let turn = if i % 3 == 0 { 180.0 } else { 0.0 };
+            let angle = 10.0_f64
+                .powf(random.between(-10.0, 1.0))
+                .copysign(random.between(-1.0, 1.0));
+            let end = |azi: f64, random: &mut Random| {
+                let way = 10.0_f64.powf(random.between(3.0, 7.29));
+                let (lat, lon, _) = geodesic_direct_scalar(p[0], p[1], azi, way);
+                [lat, lon]
+            };
+            let (a, b) = (end(azi, &mut random), end(azi + turn + angle, &mut random));
+            let length = |p: [f64; 2], q: [f64; 2]| Direction::between(p, q).unwrap().length;
+            for (first, second, s1, s2) in [
+                ([p, a], [q, b], 0.0, 0.0),
+                ([a, p], [b, q], length(a, p), length(b, q)),
+                ([a, p], [q, b], length(a, p), 0.0),
+                ([p, a], [b, q], 0.0, length(b, q)),
+            ] {
+                let ([a, b], [c, d]) = (first, second);
+                pairs.push([a[0], a[1], b[0], b[1], c[0], c[1], d[0], d[1]]);
+                expected.push([lat, if lon == 180.0 { -180.0 } else { lon }, s1, s2]);
+            }
+        }
+        for (hit, (x, y)) in everywhere(Segments, &pairs)
+            .iter()
+            .zip(pairs.iter().zip(&expected))
+        {
+            assert_eq!(hit[..2], y[..2], "{x:?}");
+            let near = |i: usize| (hit[i] - y[i]).abs() <= 1e-8 && (hit[i] == 0.0) == (y[i] == 0.0);
+            assert!(near(2) && near(3), "{x:?}: {hit:?} and {y:?}");
+        }
+        // Two segments with both ends in common, and two parts of one geodesic
+        let poles = [90.0, 10.0, -90.0, 10.0, 90.0, 50.0, -90.0, 50.0];
+        assert_eq!(single(Segments, poles)[0].abs(), 90.0);
+        for x in [
+            [1.0, 2.0, 3.0, 4.0, 1.0, 2.0, 3.0, 4.0],
+            [0.0, 0.0, 0.0, 10.0, 0.0, 10.0, 0.0, 25.0],
+            [0.0, 7.0, 10.0, 7.0, 10.0, 7.0, 25.0, 7.0],
+        ] {
+            assert!(single(Segments, x).iter().all(|y| y.is_nan()), "{x:?}");
+        }
+    }
+
+    #[test]
+    fn segments_of_almost_half_a_revolution() {
+        let mut random = Random(12);
+        let mut segments = Vec::new();
+        for _ in 0..4000 {
+            let mut one = || {
+                let p = random.point(0, [0.0; 2]);
+                // A shortest path can end up to 33 km before the antipode, or at it
+                let length = 1.9995e7 * (1.0 - 0.1 * random.between(0.0, 1.0).powi(4));
+                let q = geodesic_direct_scalar(p[0], p[1], random.between(-180.0, 180.0), length);
+                [p[0], p[1], q.0, q.1]
+            };
+            let ([a, b, c, d], [e, f, g, h]) = (one(), one());
+            segments.push([a, b, c, d, e, f, g, h]);
+        }
+        let hits = crossing_segments(&segments);
+        assert!(hits > 1500 && hits < 2500, "{hits}");
+    }
+
+    /// Where two long segments meet at a small angle, almost opposite to their starts, the great circles can
+    /// cross far away from there. Then the other crossing of the great circles seems to be the right one.
+    #[test]
+    fn small_angles_at_the_far_ends_of_long_segments() {
+        let mut random = Random(14);
+        let mut segments = Vec::new();
+        for i in 0..20_000 {
+            let p = random.point(0, [0.0; 2]);
+            let azi = random.between(-180.0, 180.0);
+            let turn = 10f64.powf(random.between(-1.0, 1.0));
+            let mut through = |azi: f64| {
+                let before = random.between(1.6e7, 1.9e7);
+                let behind = random.between(1e4, 1.925e7 - before);
+                let from = geodesic_direct_scalar(p[0], p[1], azi, -before);
+                let to = geodesic_direct_scalar(p[0], p[1], azi, behind);
+                [from.0, from.1, to.0, to.1]
+            };
+            let [a, b, c, d] = through(azi);
+            let [e, f, g, h] = through(azi + turn + f64::from(i % 4).min(1.0) * 180.0);
+            segments.push([a, b, c, d, e, f, g, h]);
+        }
+        assert_eq!(crossing_segments(&segments), segments.len());
+    }
+
+    /// One segment starts on the equator, exactly where the other one crosses it, or on a segment of the
+    /// equator. Rounding errors and the sign of a zero decide on which side of the equator this crossing lies.
+    #[test]
+    fn segments_that_touch_each_other_on_the_equator() {
+        let mut random = Random(15);
+        let mut segments = Vec::new();
+        for i in 0..6000 {
+            let lon = f_rint(random.between(-180.0, 180.0));
+            let mut azi = random.between(-180.0, 180.0);
+            if i % 3 == 0 {
+                // A part of a meridian
+                azi = 180.0 * f_rint(azi / 180.0);
+            }
+            // The passes find the crossing of long segments
+            let length = random.between(1.5e7, 1.98e7);
+            let part = random.between(0.01, 0.99);
+            let from = geodesic_direct_scalar(0.0, lon, azi, -part * length);
+            let to = geodesic_direct_scalar(0.0, lon, azi, (1.0 - part) * length);
+            let mut long = [from.0, from.1, to.0, to.1];
+            let mut zero = || 0f64.copysign(random.between(-1.0, 1.0));
+            let (first, second, third) = (zero(), zero(), zero());
+            if i % 3 == 1 {
+                // A part of the equator
+                azi = 90f64.copysign(azi);
+                let turn = random.between(170.0, 179.3).copysign(azi);
+                long = [first, lon - part * turn, second, lon + (1.0 - part) * turn];
+            }
+            let turn = random.between(10.0, 170.0);
+            let other = random.between(1e5, 1.98e7);
+            let end = geodesic_direct_scalar(0.0, lon, azi + turn, other);
+            let [a, b, c, d] = long;
+            segments.push([a, b, c, d, third, lon, end.0, end.1]);
+        }
+        for (x, y) in segments.iter().zip(everywhere(Segments, &segments)) {
+            for [lat, _, s1, s2] in [y, Segments.rest(*x)] {
+                assert!(lat.abs() < 1e-11 && s1 > 1e5 && s2 < 1e-6, "{x:?}: {y:?}");
+            }
+        }
+    }
+
+    /// The number of pairs of segments that cross. The search among all passes has to find the same ones.
+    fn crossing_segments(segments: &[[f64; 8]]) -> usize {
+        let found = everywhere(Segments, segments);
+        let mut hits = 0;
+        for (x, y) in segments.iter().zip(&found) {
+            let z = Segments.rest(*x);
+            assert_eq!(y[0].is_nan(), z[0].is_nan(), "{x:?}");
+            if y[0].is_finite() {
+                hits += 1;
+                let [first, second] = [[x[0], x[1], x[2], x[3]], [x[4], x[5], x[6], x[7]]]
+                    .map(|p| geodesic_inverse_scalar(p[0], p[1], p[2], p[3]).0);
+                let lines = [x[0], x[1], first, x[4], x[5], second];
+                assert!(gap(lines, y[2], y[3]) <= 2e-8, "{x:?}: {y:?}");
+            }
+        }
+        hits
     }
 
     #[test]

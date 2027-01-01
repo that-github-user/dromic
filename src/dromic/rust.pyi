@@ -152,6 +152,23 @@ def geodesic_intersect_scalar(
     """Find closest WGS84 intersection `(lat, lon, s1, s2)` of two infinite geodesics."""
     ...
 
+def geodesic_intersections_within_scalar(
+    lat1: float,
+    lon1: float,
+    azi1: float,
+    lat2: float,
+    lon2: float,
+    azi2: float,
+    s1_max: float,
+    s2_max: float,
+    s1_min: float = 0.0,
+    s2_min: float = 0.0,
+    sum_max: float | None = None,
+    max_hits: int = 1024,
+) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]:
+    """Find all WGS84 intersections of two geodesics within given limits of both lengths."""
+    ...
+
 def geodesic_segment_intersect_scalar(
     lat1: float,
     lon1: float,
@@ -312,6 +329,7 @@ __all__ = [
     "geodesic_distance_ellipsoid_scalar",
     "geodesic_distance_scalar",
     "geodesic_intersect_scalar",
+    "geodesic_intersections_within_scalar",
     "geodesic_inverse_ellipsoid_scalar",
     "geodesic_inverse_full_ellipsoid_scalar",
     "geodesic_inverse_full_scalar",

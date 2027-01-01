@@ -248,6 +248,29 @@ def test_both_lengths_lead_to_the_same_point(angle: float, backend: Any) -> None
 
 
 @pytest.mark.parametrize("backend", _BACKENDS)
+def test_two_geodesics_along_the_equator(backend: Any) -> None:
+    """Both stay within a meter of the equator and cross at angles down to `1e-11` radians.
+
+    In version 1.0.0 the ends of both lengths were up to 130 km apart for some of these pairs.
+    """
+    rng, n = np.random.default_rng(7), 3000
+    small = rng.uniform(-1.0, 1.0, (3, n)) * 10.0 ** rng.uniform(-9.0, -5.5, (3, n))
+    x1 = small[0], rng.uniform(-180.0, 180.0, n), 90.0 + small[1]
+    lat, lon, azi = _DIRECT(*x1, rng.uniform(-2e7, 2e7, n))
+    x2 = lat + 0.01 * small[2], lon, azi + 0.1 * small[2] + 180.0 * rng.integers(0, 2, n)
+    x = np.array([*x1, *x2])
+    with dromic.geodesic_backend(backend):
+        found = np.array(dromic.geodesic_intersect(*x))
+        alone = np.array([dromic.geodesic_intersect(*y) for y in x.T[:300]]).T
+    for y in (found, alone):
+        # Great circles that differ by less than 1e-12 count as one
+        cross = np.flatnonzero(~np.isnan(y[2]))
+        assert len(cross) > 0.9 * y.shape[1]
+        p, q = _DIRECT(*x[:3, cross], y[2, cross]), _DIRECT(*x[3:, cross], y[3, cross])
+        assert np.max(dromic.geodesic_distance(p[0], p[1], q[0], q[1])) <= 1.5e-8
+
+
+@pytest.mark.parametrize("backend", _BACKENDS)
 @pytest.mark.parametrize("length", [1.9e7, 1e6, 1e3])
 def test_segments_with_a_common_point(length: float, backend: Any) -> None:
     """Segments that end in the same point, or cross there, for all directions."""

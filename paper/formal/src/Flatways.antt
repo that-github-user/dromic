@@ -50,7 +50,7 @@ by_revolutions G turn once m =
         let e : x + # 2 * π * ℤ↑ (- ↑ℤ i - # 1) + # 2 * π ≡ x + # 2 * π * ℤ↑ (- ↑ℤ i) = by_real (ap (λ (y : ℝ). # 2 * π * y) c) (reify reals) tt in
         by_real （ once (x + # 2 * π * ℤ↑ (- ↑ℤ i - # 1)) ， ap G e ， h x ， ap (λ (y : ℝ). y * turn) c ） (reify reals) tt)
 
--- Lemma 2 of the paper, for ways that consist of a part of the geodesic and a part of a loxodrome. The geodesic from σ₁ to a place σ at most
+-- Lemma 2 of the paper, for ways that consist of a part of the geodesic and a part of a loxodrome. `shortest_ways` in Shortest.antt proves it. The geodesic from σ₁ to a place σ at most
 -- half a revolution away is not longer than the way along the geodesic to the place σ' and from there along a loxodrome to σ. The loxodrome
 -- with the bearing αr from the point at σ' meets the geodesic at σ after n turns.
 abbrev pub ShortestPath : (a e2 α₀ : ℝ) → Type 0

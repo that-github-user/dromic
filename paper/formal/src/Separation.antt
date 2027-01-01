@@ -1,0 +1,727 @@
+-- The ways between two crossings of two geodesics on an oblate ellipsoid or on the sphere are together at least as long as half a revolution of each geodesic. Therefore the
+-- crossing of two segments is the crossing that is closest to their midpoints.
+from crossings.Crossing use constant
+from crossings.Crossing use lon_across, lon_zero
+from crossings.Curves use cos_sq, cos_sq_pos, has_deriv_lon, lon, speed, speed_pos
+from crossings.Lengths use arc_length, has_deriv_arc
+from crossings.Nearcircle use up_between
+from crossings.Flatways use by_revolutions
+from crossings.Geodesiclattice use before-vertex, F-weak, Meet, no_other, slower_from
+unfoldable from crossings.Geodesiclattice use b, branch, F
+from crossings.Halfrevolution use speeds, squared
+from crossings.Remainder use mean_value
+from crossings.Signs use rises_through
+from crossings.Shortest use arc-start, E, G-half, I-half, I-most, I-up, Pays, V, X, X-across, any-arc, moved, dV, d-lon, height, k-half, low, margin, own, part, pay-by, share, speed-is, star, star-pos, w, w0, wide-arc, winding, ww
+unfoldable from crossings.Shortest use excess
+from mathlib.Algebra.Arithmetic.Int use ℤ↑
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Order.Floor.Defs use ⌊◌⌋
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_nonneg, abs_of_nonneg, abs_of_nonpos, ∣◌∣
+from mathlib.Algebra.Order.Ring.Abs use abs-mul, sq-abs
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos, mul-pos, mul_nonneg
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ, 𝟙ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use interval_integral-integral_same, ∫⟨◌⋯◌⟩
+from mathlib.Order.Defs.LinearOrder use le_total, lt-or-ge, lt-or-gt_of_ne
+from mathlib.Order.Defs.PartialOrder use le_of_lt, le_rfl, lt_irrefl, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, by_em, min, obtain, or_elim, or_inl, or_inr, refl, subst, suppose_not, sym, ℤ, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, field_simp, found, in_field, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Steps.Omega use all_arith
+from mathlib.Topology.Defs.Basic use Continuous
+mod Continuous where
+  pub from mathlib.Topology.ContinuousOn.Continuous use continuous_on
+  pub from mathlib.Topology.Continuous.Continuous use iff_ContinuousAt
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add, add-const, const-sub, sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, continuous_at, id
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul
+  pub from mathlib.Analysis.Calculus.Deriv.Pow.HasDerivAt use pow
+mod Int where
+  pub from mathlib.Algebra.Order.Floor.Defs.Int use floor-le
+  pub from mathlib.Algebra.Order.Floor.Ring.Int use lt-floor-add-one
+  pub from mathlib.Algebra.Order.Ring.Cast.Int use cast-le
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-add, cast-neg, cast-one, cast-sub, cast-zero
+mod IsCompact where
+  pub from mathlib.Topology.Order.Compact.IsCompact use exists_IsMaxOn, icc
+mod IsMaxOn where
+  pub from mathlib.Order.Filter.Extr.IsMaxOn use iff
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cos-neg, sin, sin-neg, sin-sq-add-cos-sq
+  pub from mathlib.Analysis.Real.Sqrt.Real use sq-sqrt, sqrt-le-sqrt, sqrt-pos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use cos-add-pi, pi-pos, sin-add-pi, sin-add-two-pi, sin-pi-sub
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv.Real use HasDerivAt-sin
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse.Real use arcsin, arcsin-neg
+mod Set where
+  pub from mathlib.Order.Interval.Set.Defs.Set use Icc, mem-Icc
+  pub mod Nonempty where
+    pub from mathlib.Order.Interval.Set.Basic.Set.Nonempty use icc
+
+-- body
+-- w is smallest on the equator.
+equator : {e2 : ℝ} → 𝟘 ≤ e2 → e2 < 𝟙 → (y : ℝ) → w e2 𝟘 ≤ w e2 y
+equator {e2} e0 he y = suppose_not λ n.
+    let d : 𝟘 < w e2 𝟘 - w e2 y = by_real n (reify reals) tt in
+    by_real （ mul-pos d d ， mul-pos d (w0 e0 he y) ， ww e0 he 𝟘 ， ww e0 he y ， e0 ✕ square y ） (reify reals) tt
+
+-- A function that gains the same number in every half revolution, after i whole ones
+many : (F : ℝ → ℝ) (S : ℝ) → ((y : ℝ) → F (y + π) ≡ F y + S) → (i : ℤ) (y : ℝ) → F y ≡ F (y - # 2 * π * ℤ↑ i) + ℤ↑ i * (# 2 * S)
+many F S once i y =
+    let two : (y : ℝ) → F (y + # 2 * π) ≡ F y + # 2 * S = λ y. by_real （ once y ， once (y + π) ， ap F {x = y + π + π} {y = y + # 2 * π} (by_real tt (reify reals) tt) ） (reify reals) tt in
+    by_real （ by_revolutions F (# 2 * S) two i (y - # 2 * π * ℤ↑ i) ， ap F {x = y - # 2 * π * ℤ↑ i + # 2 * π * ℤ↑ i} {y = y} (by_real tt (reify reals) tt) ） (reify reals) tt
+
+one0 : 𝟘 < 𝟙ℝ
+one0 = by_real tt (reify reals) tt
+
+-- A geodesic with the azimuth α₂ at its node. It is longer than the bound of a band with S ≠ sin α₂ by at least a multiple of its arc.
+mod _ {e2 α₂ : ℝ} (e0 : 𝟘 ≤ e2) (he : e2 < 𝟙) (s₂ : 𝟘 < Real.sin α₂) (c₂ : 𝟘 < Real.cos α₂) where
+  d-height : (σ : ℝ) → HasDerivAt (height s₂ c₂) (Real.cos α₂ * Real.cos σ) σ
+  unfolding height
+  d-height σ = HasDerivAt.const-mul (Real.cos α₂) (Real.HasDerivAt-sin σ)
+
+  longer : (S x y : ℝ) → 𝟘 < S → x ≤ y → ((t : ℝ) → x ≤ t → t ≤ y → S ^ₙ 2 ≤ 𝟙 - height s₂ c₂ t ^ₙ 2)
+      → S * (lon e2 α₂ y - lon e2 α₂ x) + ∣ V e2 S (height s₂ c₂ y) - V e2 S (height s₂ c₂ x) ∣ + w e2 𝟘 * ((S - Real.sin α₂) ^ₙ 2 / # 2) * (y - x)
+        ≤ E e0 he s₂ c₂ y - E e0 he s₂ c₂ x
+  longer S x y S0 l band =
+      let k = height s₂ c₂ in let I = lon e2 α₂ in let m = (S - Real.sin α₂) ^ₙ 2 / # 2 in let μ = w e2 𝟘 * m in
+      let m0 : 𝟘 ≤ m = by_real (square (S - Real.sin α₂)) (reify reals) tt in
+      let signed : (η : ℝ) → η ^ₙ 2 ≡ 𝟙 → S * (I y - I x) + η * (V e2 S (k y) - V e2 S (k x)) + μ * (y - x) ≤ E e0 he s₂ c₂ y - E e0 he s₂ c₂ x = λ η ηη.
+            by_real
+              (up_between (λ t. E e0 he s₂ c₂ t - S * I t - η * V e2 S (k t) - μ * t)
+                (λ t. 𝟙 * speed e2 α₂ t - S * (w e2 (k t) * part s₂ c₂ t) - η * (w e2 (k t) * share S (k t) * (Real.cos α₂ * Real.cos t)) - μ * 𝟙) x y l
+                (λ t _ _. HasDerivAt.sub (HasDerivAt.sub (HasDerivAt.sub (has_deriv_arc {a = 𝟙} he (ne_of_gt s₂) 𝟘 t) (HasDerivAt.const-mul S (d-lon s₂ c₂ he t)))
+                  (HasDerivAt.const-mul η (HasDerivAt.comp t {h₂ = V e2 S} (dV e0 he S0 (k t)) (d-height t)))) (HasDerivAt.const-mul μ (HasDerivAt.id t)))
+                λ t i j.
+                  let W = w e2 (k t) in let g = 𝟙 - S * part s₂ c₂ t - η * (share S (k t) * (Real.cos α₂ * Real.cos t)) in
+                  by_real
+                    （ speed-is s₂ c₂ e2 t ， w0 e0 he (k t) ✕ (let r : 𝟘 ≤ g - m = by_real (margin s₂ c₂ S0 t η ηη (band t i j)) (reify reals) tt in r) ，
+                      (let r : 𝟘 ≤ W - w e2 𝟘 = by_real (equator e0 he (k t)) (reify reals) tt in r) ✕ m0 ） (reify reals) tt) (reify reals) tt in
+      by_real （ signed 𝟙 (by_real tt (reify reals) tt) ， signed (- 𝟙) (by_real tt (reify reals) tt) ） (reify reals) tt
+
+  -- What it pays to every band, seen from its highest latitude between two arcs
+  highest : (p q : ℝ) → p ≤ q
+      → ∃ λ (t : ℝ). (height s₂ c₂ p ^ₙ 2 ≤ t ^ₙ 2 × height s₂ c₂ q ^ₙ 2 ≤ t ^ₙ 2 × Real.sin α₂ ^ₙ 2 ≤ 𝟙 - t ^ₙ 2)
+        × ((S : ℝ) → 𝟘 < S → S ^ₙ 2 ≤ 𝟙 - t ^ₙ 2
+          → S * (lon e2 α₂ q - lon e2 α₂ p) + ∣ V e2 S t - V e2 S (height s₂ c₂ p) ∣ + ∣ V e2 S (height s₂ c₂ q) - V e2 S t ∣ ≤ E e0 he s₂ c₂ q - E e0 he s₂ c₂ p)
+  highest p q pq =
+      let k = height s₂ c₂ in
+      let F : ℝ → ℝ = λ t. k t ^ₙ 2 in
+      let cont : Continuous F = Continuous.iff_ContinuousAt.1 λ t. HasDerivAt.continuous_at (HasDerivAt.pow (d-height t) 2) in
+      obtain (IsCompact.exists_IsMaxOn IsCompact.icc (Set.Nonempty.icc.1 pq) (Continuous.continuous_on cont)) λ t m.
+        let i = Set.mem-Icc.0 m.0 in
+        let top : (u : ℝ) → p ≤ u → u ≤ q → F u ≤ F t = λ u a b. IsMaxOn.iff.0 m.1 u (Set.mem-Icc.1 (a, b)) in
+        ∣ (k t, ((top p le_rfl pq, top q pq le_rfl, low e0 he s₂ c₂ t), λ S S0 l.
+          let x = longer S p t S0 i.0 λ u a b. by_real （ l ， top u a (by_real （ b ， i.1 ） (reify reals) tt) ） (reify reals) tt in
+          let y = longer S t q S0 i.1 λ u a b. by_real （ l ， top u (by_real （ a ， i.0 ） (reify reals) tt) b ） (reify reals) tt in
+          let m0 : 𝟘 ≤ w e2 𝟘 * ((S - Real.sin α₂) ^ₙ 2 / # 2) = mul_nonneg (le_of_lt (w0 e0 he 𝟘)) (by_real (square (S - Real.sin α₂)) (reify reals) tt) in
+          by_real （ x ， y ， m0 ✕ (let g : 𝟘 ≤ q - p = by_real pq (reify reals) tt in g) ） (reify reals) tt)) ∣₁
+
+mod _ {e2 α₁ α₂ : ℝ} (e0 : 𝟘 ≤ e2) (he : e2 < 𝟙) (s₁ : 𝟘 < Real.sin α₁) (c₁ : 𝟘 < Real.cos α₁) (s₂ : 𝟘 < Real.sin α₂) (c₂ : 𝟘 < Real.cos α₂) (steeper : Real.sin α₁ < Real.sin α₂) where
+  abbrev h₁ : ℝ → ℝ
+  h₁ = height s₁ c₁
+
+  abbrev h₂ : ℝ → ℝ
+  h₂ = height s₂ c₂
+
+  abbrev E₁ : ℝ → ℝ
+  E₁ = E e0 he s₁ c₁
+
+  abbrev E₂ : ℝ → ℝ
+  E₂ = E e0 he s₂ c₂
+
+  -- An arc of the steeper geodesic that is shorter than half a revolution, against an arc of the flatter one with the same ends. The start x lies between the southern
+  -- and the northern vertex.
+  shorter-standard : (x z p q : ℝ) → - (π / # 2) ≤ x → x ≤ π / # 2 → x < z → z < x + π → p < q → (h₁ x ≡ h₂ p × h₁ z ≡ h₂ q) ∨₁ (h₁ x ≡ h₂ q × h₁ z ≡ h₂ p)
+      → lon e2 α₁ z - lon e2 α₁ x ≤ lon e2 α₂ q - lon e2 α₂ p → E₁ z - E₁ x < E₂ q - E₂ p
+  shorter-standard x z p q a₁ b₁ l far pq ends turn =
+      let v = π / # 2 in let T = Real.sin α₁ in let T₂ = Real.sin α₂ in
+      let I = lon e2 α₁ z - lon e2 α₁ x in let I' = lon e2 α₂ q - lon e2 α₂ p in
+      let T² : T ^ₙ 2 < T₂ ^ₙ 2 = by_real （ mul-pos (let g : 𝟘 < T₂ - T = by_real steeper (reify reals) tt in g) s₁ ， mul-pos (let g : 𝟘 < T₂ - T = by_real steeper (reify reals) tt in g) s₂ ） (reify reals) tt in
+      or_elim (le_total z v)
+        (λ j.
+          let U = V e2 T in
+          let o = own e0 he s₁ c₁ x z a₁ (le_of_lt l) j in
+          let g = longer e0 he s₂ c₂ T p q s₁ (le_of_lt pq) λ t _ _. by_real （ T² ， low e0 he s₂ c₂ t ） (reify reals) tt in
+          let m : 𝟘 < w e2 𝟘 * ((T - T₂) ^ₙ 2 / # 2) =
+                mul-pos (w0 e0 he 𝟘) (by_real (mul-pos (let g : 𝟘 < T₂ - T = by_real steeper (reify reals) tt in g) (let g : 𝟘 < T₂ - T = by_real steeper (reify reals) tt in g)) (reify reals) tt) in
+          let e : ∣ U (h₂ q) - U (h₂ p) ∣ ≡ ∣ U (h₁ z) - U (h₁ x) ∣ = or_elim ends
+                (λ h. by_real （ ap (λ (y : ℝ). ∣ U y - U (h₂ p) ∣) h.1 ， ap (λ (y : ℝ). ∣ U (h₁ z) - U y ∣) h.0 ） (reify reals) tt)
+                λ h. by_real （ ap (λ (y : ℝ). ∣ U y - U (h₂ p) ∣) h.0 ， ap (λ (y : ℝ). ∣ U (h₁ x) - U y ∣) h.1 ） (reify reals) tt in
+          by_real
+            （ o ， g ， e ， mul-pos m (let g : 𝟘 < q - p = by_real pq (reify reals) tt in g) ， s₁ ✕ (let g : 𝟘 ≤ I' - I = by_real turn (reify reals) tt in g) ） (reify reals) tt)
+        λ j.
+          obtain (highest e0 he s₂ c₂ p q (le_of_lt pq)) λ t r.
+            let D = 𝟙 - t ^ₙ 2 in
+            let D0 : 𝟘 < D = by_real （ r.0.2 ， mul-pos s₂ s₂ ） (reify reals) tt in
+            let S = √ D in
+            let S0 : 𝟘 < S = Real.sqrt-pos.1 D0 in
+            let eS : S ^ₙ 2 ≡ D = Real.sq-sqrt (le_of_lt D0) in
+            let S1 : S ≤ 𝟙 = suppose_not λ n. let d : 𝟘 < S - 𝟙 = by_real n (reify reals) tt in by_real （ mul-pos d d ， d ， eS ， square t ） (reify reals) tt in
+            let TS : T < S = suppose_not λ n. let d : 𝟘 ≤ T - S = by_real n (reify reals) tt in by_real （ eS ， r.0.2 ， T² ， d ✕ S0 ， d ✕ s₁ ） (reify reals) tt in
+            let Y = X e0 he s₁ c₁ S0 S1 in let U = V e2 S in let y = π - z in
+            let hy : h₁ y ≡ h₁ z = unfold height in ap (λ (x : ℝ). Real.cos α₁ * x) (Real.sin-pi-sub z) in
+            let ends' : h₁ x ^ₙ 2 ≤ t ^ₙ 2 × h₁ z ^ₙ 2 ≤ t ^ₙ 2 = or_elim ends
+                  (λ h. (by_real （ r.0.0 ， ap (λ (y : ℝ). y ^ₙ 2) h.0 ） (reify reals) tt, by_real （ r.0.1 ， ap (λ (y : ℝ). y ^ₙ 2) h.1 ） (reify reals) tt))
+                  λ h. (by_real （ r.0.1 ， ap (λ (y : ℝ). y ^ₙ 2) h.0 ） (reify reals) tt, by_real （ r.0.0 ， ap (λ (y : ℝ). y ^ₙ 2) h.1 ） (reify reals) tt) in
+            let k = pay-by e0 he s₁ c₁ S0 S1 t eS x y a₁ b₁ (by_real （ far ， b₁ ） (reify reals) tt) (by_real j (reify reals) tt) (by_real far (reify reals) tt) ends'.0
+                      (by_real （ ends'.1 ， ap (λ (x : ℝ). x ^ₙ 2) hy ） (reify reals) tt) in
+            let m : 𝟘 < star s₁ c₁ S0 e0 he * ((S - T) ^ₙ 2 / # 2 * (x + y)) =
+                  mul-pos (star-pos s₁ c₁ S0 e0 he S1)
+                    (mul-pos (by_real (mul-pos (let g : 𝟘 < S - T = by_real TS (reify reals) tt in g) (let g : 𝟘 < S - T = by_real TS (reify reals) tt in g)) (reify reals) tt) (by_real far (reify reals) tt)) in
+            let e : ∣ U t - U (h₂ p) ∣ + ∣ U (h₂ q) - U t ∣ ≡ ∣ U t - U (h₁ x) ∣ + ∣ U (h₁ z) - U t ∣ = or_elim ends
+                  (λ h. by_real （ ap (λ (y : ℝ). ∣ U t - U y ∣) h.0 ， ap (λ (y : ℝ). ∣ U y - U t ∣) h.1 ） (reify reals) tt)
+                  λ h. by_real
+                    （ ap (λ (y : ℝ). ∣ U t - U y ∣) h.0 ， ap (λ (y : ℝ). ∣ U y - U t ∣) h.1 ， (let k : ∣ U t - U (h₂ q) ∣ ≡ ∣ U (h₂ q) - U t ∣ = by_real tt (reify reals) tt in k) ，
+                      (let k : ∣ U t - U (h₂ p) ∣ ≡ ∣ U (h₂ p) - U t ∣ = by_real tt (reify reals) tt in k) ） (reify reals) tt in
+            let less : Y z - Y x ≡ E₁ z - E₁ x - S * I = unfold excess in by_real tt (reify reals) tt in
+            by_real
+              （ k ， （ X-across e0 he s₁ c₁ S0 S1 z ， ap (λ (x : ℝ). ∣ U x - U t ∣) hy ） ， r.1 S S0 (by_real eS (reify reals) tt) ， m ， less ，
+                （ e ， S0 ✕ (let g : 𝟘 ≤ I' - I = by_real turn (reify reals) tt in g) ） ） (reify reals) tt
+
+  -- The same for every start
+  shorter : (x z p q : ℝ) → x < z → z < x + π → p < q → (h₁ x ≡ h₂ p × h₁ z ≡ h₂ q) ∨₁ (h₁ x ≡ h₂ q × h₁ z ≡ h₂ p)
+      → lon e2 α₁ z - lon e2 α₁ x ≤ lon e2 α₂ q - lon e2 α₂ p → E₁ z - E₁ x < E₂ q - E₂ p
+  shorter x z p q l far pq ends turn =
+      let I₁ = lon e2 α₁ in let I₂ = lon e2 α₂ in
+      let R = # 2 * π in let R0 : 𝟘 < R = by_real Real.pi-pos (reify reals) tt in let nR = ne_of_gt R0 in
+      let t = (x + π / # 2) / R in let i = ⌊ t ⌋ in
+      let e : t * R ≡ x + π / # 2 = field_simp (in_field ℝ ⨾ nR) (reify terms) found tt in
+      let N : ℝ = ℤ↑ i in let x' = x - R * N in let z' = z - R * N in
+      let lo : - (π / # 2) ≤ x' = by_real （ e ， (let g : 𝟘 ≤ t - N = by_real (Int.floor-le t) (reify reals) tt in g) ✕ R0 ） (reify reals) tt in
+      let hi : x' ≤ # 3 * π / # 2 = by_real （ e ， (let g : 𝟘 ≤ N + 𝟙 - t = by_real (Int.lt-floor-add-one t) (reify reals) tt in g) ✕ R0 ） (reify reals) tt in
+      let gh = G-half {a = 𝟙} e0 he s₁ c₁ one0 in let ih = I-half {a = 𝟙} e0 he s₁ c₁ one0 in let kh = k-half {a = 𝟙} e0 he s₁ c₁ one0 in
+      let gh' = G-half {a = 𝟙} e0 he s₂ c₂ one0 in let ih' = I-half {a = 𝟙} e0 he s₂ c₂ one0 in let kh' = k-half {a = 𝟙} e0 he s₂ c₂ one0 in
+      let gm = many E₁ (E₁ π - E₁ 𝟘) gh i in let im = many I₁ (I₁ π) ih i in
+      let km : (y : ℝ) → h₁ y ≡ h₁ (y - R * N) = λ y.
+            by_real
+              （ by_revolutions h₁ 𝟘 (λ y. unfold height in by_real (ap (λ (x : ℝ). Real.cos α₁ * x) (Real.sin-add-two-pi y)) (reify reals) tt) i (y - R * N) ，
+                ap h₁ {x = y - R * N + R * N} {y = y} (by_real tt (reify reals) tt) ） (reify reals) tt in
+      let back : (F : ℝ → ℝ) (y : ℝ) → F (y - π + π) ≡ F y = λ F y. ap F (by_real tt (reify reals) tt) in
+      or_elim (le_total x' (π / # 2))
+        (λ j.
+          by_real
+            （ shorter-standard x' z' p q lo j (by_real l (reify reals) tt) (by_real far (reify reals) tt) pq
+                (or_elim ends (λ h. or_inl (sym (km x) ∙ h.0, sym (km z) ∙ h.1)) λ h. or_inr (sym (km x) ∙ h.0, sym (km z) ∙ h.1)) (by_real （ turn ， im x ， im z ） (reify reals) tt) ，
+              gm x ， gm z ） (reify reals) tt)
+        λ j.
+          let a : (y : ℝ) → h₁ (y - R * N - π) ≡ - h₁ y = λ y. by_real （ kh (y - R * N - π) ， back h₁ (y - R * N) ， km y ） (reify reals) tt in
+          let b : (y : ℝ) → h₂ (y - π) ≡ - h₂ y = λ y. by_real （ kh' (y - π) ， back h₂ y ） (reify reals) tt in
+          let flip : (y p : ℝ) → h₁ y ≡ h₂ p → h₁ (y - R * N - π) ≡ h₂ (p - π) = λ y p h. by_real （ a y ， b p ， h ） (reify reals) tt in
+          by_real
+            （ shorter-standard (x' - π) (z' - π) (p - π) (q - π) (by_real j (reify reals) tt) (by_real hi (reify reals) tt) (by_real l (reify reals) tt) (by_real far (reify reals) tt) (by_real pq (reify reals) tt)
+                (or_elim ends (λ h. or_inl (flip x p h.0, flip z q h.1)) λ h. or_inr (flip x q h.0, flip z p h.1))
+                (by_real （ turn ， （ im x ， im z ， ih (x' - π) ， back I₁ x' ， ih (z' - π) ， back I₁ z' ） ， （ ih' (p - π) ， back I₂ p ， ih' (q - π) ， back I₂ q ） ） (reify reals) tt) ，
+              （ gm x ， gm z ， gh (x' - π) ， back E₁ x' ， gh (z' - π) ， back E₁ z' ） ， （ gh' (p - π) ， back E₂ p ， gh' (q - π) ， back E₂ q ） ） (reify reals) tt
+
+-- The data of a way, joined with those of a second one, and turned around
+joined : {e2 h₁ h₂ h₃ Λ Λ' L L' : ℝ} → Pays 𝟙 e2 h₁ h₂ Λ L → Pays 𝟙 e2 h₂ h₃ Λ' L' → Pays 𝟙 e2 h₁ h₃ (Λ + Λ') (L + L')
+joined {e2} {h₁} {h₂} {h₃} {Λ} {Λ'} {L} {L'} P Q =
+    obtain P λ t r. obtain Q λ u r'.
+      let both : (S x : ℝ) → 𝟘 < S → S ^ₙ 2 ≤ 𝟙 - t ^ₙ 2 → S ^ₙ 2 ≤ 𝟙 - u ^ₙ 2 → x ≡ t ∨₁ x ≡ u
+              → 𝟙 * (S * ∣ Λ + Λ' ∣ + ∣ V e2 S x - V e2 S h₁ ∣ + ∣ V e2 S h₃ - V e2 S x ∣) ≤ L + L' = λ S x S0 h h' o.
+            let v = V e2 S in
+            let s : S * ∣ Λ + Λ' ∣ ≤ S * ∣ Λ ∣ + S * ∣ Λ' ∣ = by_real (S0 ✕ (let g : 𝟘 ≤ ∣ Λ ∣ + ∣ Λ' ∣ - ∣ Λ + Λ' ∣ = by_real tt (reify reals) tt in g)) (reify reals) tt in
+            let less : ∣ v x - v h₁ ∣ + ∣ v h₃ - v x ∣ ≤ ∣ v t - v h₁ ∣ + ∣ v h₂ - v t ∣ + (∣ v u - v h₂ ∣ + ∣ v h₃ - v u ∣) = or_elim o
+                  (λ e. let e' : v x ≡ v t = ap v e in by_real （ ap (λ (y : ℝ). ∣ y - v h₁ ∣) e' ， ap (λ (y : ℝ). ∣ v h₃ - y ∣) e' ） (reify reals) tt)
+                  λ e. let e' : v x ≡ v u = ap v e in by_real （ ap (λ (y : ℝ). ∣ y - v h₁ ∣) e' ， ap (λ (y : ℝ). ∣ v h₃ - y ∣) e' ） (reify reals) tt in
+            by_real （ r.1 S S0 h ， r'.1 S S0 h' ， s ， less ） (reify reals) tt in
+      or_elim (le_total (u ^ₙ 2) (t ^ₙ 2))
+        (λ i. ∣ (t, ((r.0.0, by_real （ r'.0.1 ， i ） (reify reals) tt, r.0.2), λ S S0 h. both S t S0 h (by_real （ h ， i ） (reify reals) tt) (or_inl refl))) ∣₁)
+        λ i. ∣ (u, ((by_real （ r.0.0 ， i ） (reify reals) tt, r'.0.1, r'.0.2), λ S S0 h. both S u S0 (by_real （ h ， i ） (reify reals) tt) h (or_inr refl))) ∣₁
+
+turned : {e2 h₁ h₂ Λ Λ' L : ℝ} → ∣ Λ' ∣ ≡ ∣ Λ ∣ → Pays 𝟙 e2 h₁ h₂ Λ L → Pays 𝟙 e2 h₂ h₁ Λ' L
+turned {e2} {h₁} {h₂} {Λ} {Λ'} e P =
+    obtain P λ t r.
+      ∣ (t, ((r.0.1, r.0.0, r.0.2), λ S S0 h.
+        let v = V e2 S in
+        let e' : ∣ v t - v h₂ ∣ + ∣ v h₁ - v t ∣ ≡ ∣ v t - v h₁ ∣ + ∣ v h₂ - v t ∣ = by_real tt (reify reals) tt in
+        by_real （ r.1 S S0 h ， ap (λ (x : ℝ). S * x) e ， e' ） (reify reals) tt)) ∣₁
+
+-- The data of an arc of a geodesic with any sign of the longitude
+mod _ {e2 α₀ : ℝ} (e0 : 𝟘 ≤ e2) (he : e2 < 𝟙) (s0 : 𝟘 < Real.sin α₀) (c0 : 𝟘 < Real.cos α₀) where
+  abbrev k : ℝ → ℝ
+  k = height s0 c0
+
+  abbrev I : ℝ → ℝ
+  I = lon e2 α₀
+
+  abbrev G : ℝ → ℝ
+  G = E e0 he s0 c0
+
+  G-up : (x y : ℝ) → x < y → G x < G y
+  G-up x y l =
+      obtain (mean_value G (λ t. 𝟙 * speed e2 α₀ t) x y l λ t _ _. has_deriv_arc {a = 𝟙} he (ne_of_gt s0) 𝟘 t) λ c m.
+        by_real （ m.1 ， mul-pos (let g : 𝟘 < 𝟙 * speed e2 α₀ c = by_real （ speed-is s0 c0 e2 c ， w0 e0 he (k c) ） (reify reals) tt in g) (let g : 𝟘 < y - x = by_real l (reify reals) tt in g) ） (reify reals) tt
+
+  arc-up : (x y : ℝ) → x ≤ y → Pays 𝟙 e2 (k x) (k y) (I y - I x) (G y - G x)
+  arc-up x y l =
+      obtain (highest e0 he s0 c0 x y l) λ t r.
+        let i : 𝟘 ≤ I y - I x = by_real (I-up {a = 𝟙} e0 he s0 c0 one0 x y l) (reify reals) tt in
+        ∣ (t, ((r.0.0, r.0.1, by_real （ r.0.2 ， mul-pos s0 s0 ） (reify reals) tt), λ S S0 h. by_real （ r.1 S S0 h ， ap (λ (x : ℝ). S * x) (abs_of_nonneg i) ） (reify reals) tt)) ∣₁
+
+  arc-pays : (x y Λ : ℝ) → ∣ Λ ∣ ≡ ∣ I y - I x ∣ → Pays 𝟙 e2 (k x) (k y) Λ ∣ G y - G x ∣
+  arc-pays x y Λ e =
+      or_elim (le_total x y)
+        (λ l.
+          let g : ∣ G y - G x ∣ ≡ G y - G x = abs_of_nonneg (or_elim (lt-or-ge x y) (λ h. by_real (G-up x y h) (reify reals) tt) λ h. by_real (ap G (let q : x ≡ y = by_real （ l ， h ） (reify reals) tt in q)) (reify reals) tt) in
+          subst (λ (z : ℝ). Pays 𝟙 e2 (k x) (k y) Λ z) (sym g) (turned refl (turned e (arc-up x y l))))
+        λ l.
+          let g : ∣ G y - G x ∣ ≡ G x - G y =
+                abs_of_nonpos (or_elim (lt-or-ge y x) (λ h. by_real (G-up y x h) (reify reals) tt) λ h. by_real (ap G (let q : x ≡ y = by_real （ l ， h ） (reify reals) tt in q)) (reify reals) tt)
+                  ∙ by_real tt (reify reals) tt in
+          subst (λ (z : ℝ). Pays 𝟙 e2 (k x) (k y) Λ z) (sym g) (turned (e ∙ by_real tt (reify reals) tt) (arc-up y x l))
+
+  -- Half a revolution
+  H : ℝ
+  H = G π - G 𝟘
+
+  G-pi : (x : ℝ) → G (x + π) ≡ G x + H
+  unfolding H
+  G-pi x = G-half {a = 𝟙} e0 he s0 c0 one0 x
+
+  G-weak : (x y : ℝ) → G x ≤ G y → x ≤ y
+  G-weak x y l = suppose_not λ n. by_real （ G-up y x (by_real n (reify reals) tt) ， l ） (reify reals) tt
+
+  G-mono : (x y : ℝ) → x ≤ y → G x ≤ G y
+  G-mono x y l = or_elim (lt-or-ge x y) (λ h. le_of_lt (G-up x y h)) λ h. by_real (ap G (let q : x ≡ y = by_real （ l ， h ） (reify reals) tt in q)) (reify reals) tt
+
+  -- If another way between two places of the geodesic is shorter than the geodesic itself, both together have at least the length of a revolution.
+  detour : (x y ℓ : ℝ) (n : ℤ) → Pays 𝟙 e2 (k x) (k y) (I y - I x + # 2 * π * ℤ↑ n) ℓ → ℓ < ∣ G y - G x ∣ → # 2 * H ≤ ℓ + ∣ G y - G x ∣
+  detour x y ℓ n P less =
+      suppose_not λ no.
+        let Δ = ∣ G y - G x ∣ in let t = min H Δ in
+        let H0 : 𝟘 < H = by_real （ G-pi 𝟘 ， G-up 𝟘 (𝟘 + π) (by_real Real.pi-pos (reify reals) tt) ） (reify reals) tt in
+        let t0 : 𝟘 ≤ t = by_real （ H0 ， abs_nonneg (G y - G x) ） (reify reals) tt in
+        let tH : t ≤ H = by_real tt (reify reals) tt in let tΔ : t ≤ Δ = by_real tt (reify reals) tt in
+        let two : ℓ + Δ < # 2 * t = by_real （ no ， less ） (reify reals) tt in
+        let cont : Continuous G = Continuous.iff_ContinuousAt.1 λ t. HasDerivAt.continuous_at (has_deriv_arc {a = 𝟙} he (ne_of_gt s0) 𝟘 t) in
+        or_elim (le_total x y)
+          (λ l.
+            let e : Δ ≡ G y - G x = suppose_not λ m. by_real （ m ， G-mono x y l ） (reify reals) tt in
+            obtain (rises_through G x y (G x + t) cont l (by_real t0 (reify reals) tt) (by_real （ tΔ ， e ） (reify reals) tt)) λ z h.
+              let far : z ≤ x + π = G-weak z (x + π) (by_real （ h.2 ， G-pi x ， tH ） (reify reals) tt) in
+              let Q = joined P (arc-pays y z (I z - I y) refl) in
+              let r = any-arc {a = 𝟙} e0 he s0 c0 one0 x z n (ℓ + ∣ G z - G y ∣) h.0 far (moved refl refl (by_real tt (reify reals) tt) Q) in
+              let d : ∣ G z - G y ∣ ≡ Δ - t = by_real （ h.2 ， e ， tΔ ） (reify reals) tt in
+              by_real （ r ， d ， h.2 ， two ） (reify reals) tt)
+          λ l.
+            let e : Δ ≡ G x - G y = suppose_not λ m. by_real （ m ， G-mono y x l ） (reify reals) tt in
+            obtain (rises_through G y x (G x - t) cont l (by_real （ tΔ ， e ） (reify reals) tt) (by_real t0 (reify reals) tt)) λ z h.
+              let far : x ≤ z + π = G-weak x (z + π) (by_real （ h.2 ， G-pi z ， tH ） (reify reals) tt) in
+              let Q = joined P (arc-pays y z (I z - I y) refl) in
+              let c : ∣ I x + # 2 * π * ℤ↑ (- n) - I z ∣ ≡ ∣ I y - I x + # 2 * π * ℤ↑ n + (I z - I y) ∣ = by_real (ap (λ (x : ℝ). # 2 * π * x) (Int.cast-neg {R = ℝ} n)) (reify reals) tt in
+              let r = any-arc {a = 𝟙} e0 he s0 c0 one0 z x (- n) (ℓ + ∣ G z - G y ∣) h.1 far (turned c Q) in
+              let d : ∣ G z - G y ∣ ≡ Δ - t = by_real （ h.2 ， e ， tΔ ） (reify reals) tt in
+              by_real （ r ， d ， h.2 ， two ） (reify reals) tt
+
+mod _ {e2 α₁ α₂ : ℝ} (e0 : 𝟘 ≤ e2) (he : e2 < 𝟙) (s₁ : 𝟘 < Real.sin α₁) (c₁ : 𝟘 < Real.cos α₁) (s₂ : 𝟘 < Real.sin α₂) (c₂ : 𝟘 < Real.cos α₂) (steeper : Real.sin α₁ < Real.sin α₂) where
+  -- The flatter geodesic has the shorter revolution.
+  flatter-shorter : H e0 he s₂ c₂ ≤ H e0 he s₁ c₁
+  unfolding H
+  flatter-shorter =
+      by_real
+        (up_between (λ t. G e0 he s₁ c₁ t - G e0 he s₂ c₂ t) (λ t. 𝟙 * speed e2 α₁ t - 𝟙 * speed e2 α₂ t) 𝟘 π (le_of_lt Real.pi-pos)
+          (λ t _ _. HasDerivAt.sub (has_deriv_arc {a = 𝟙} he (ne_of_gt s₁) 𝟘 t) (has_deriv_arc {a = 𝟙} he (ne_of_gt s₂) 𝟘 t))
+          λ t _ _.
+            let d : 𝟘 < Real.sin α₂ - Real.sin α₁ = by_real steeper (reify reals) tt in
+            let q : Real.cos α₂ ^ₙ 2 ≤ Real.cos α₁ ^ₙ 2 = by_real （ Real.sin-sq-add-cos-sq α₁ ， Real.sin-sq-add-cos-sq α₂ ， mul-pos d s₁ ， mul-pos d s₂ ） (reify reals) tt in
+            let r : cos_sq α₁ t ≤ cos_sq α₂ t = unfold cos_sq in by_real ((let g : 𝟘 ≤ Real.cos α₁ ^ₙ 2 - Real.cos α₂ ^ₙ 2 = by_real q (reify reals) tt in g) ✕ square (Real.sin t)) (reify reals) tt in
+            let w : speed e2 α₂ t ≤ speed e2 α₁ t = unfold speed in Real.sqrt-le-sqrt (by_real (e0 ✕ (let g : 𝟘 ≤ cos_sq α₂ t - cos_sq α₁ t = by_real r (reify reals) tt in g)) (reify reals) tt) in
+            by_real w (reify reals) tt) (reify reals) tt
+
+  abbrev G₁ : ℝ → ℝ
+  G₁ = G e0 he s₁ c₁
+
+  abbrev G₂ : ℝ → ℝ
+  G₂ = G e0 he s₂ c₂
+
+  abbrev H₁ : ℝ
+  H₁ = H e0 he s₁ c₁
+
+  abbrev H₂ : ℝ
+  H₂ = H e0 he s₂ c₂
+
+  abbrev I₁ : ℝ → ℝ
+  I₁ = lon e2 α₁
+
+  abbrev I₂ : ℝ → ℝ
+  I₂ = lon e2 α₂
+
+  -- Integers whose multiples of a revolution differ by less than a revolution are the same.
+  same-int : (i j : ℤ) → - (# 2 * π) < # 2 * π * ℤ↑ j - # 2 * π * ℤ↑ i → # 2 * π * ℤ↑ j - # 2 * π * ℤ↑ i < # 2 * π → i ≡ j
+  same-int i j lo hi =
+      let step : (i j : ℤ) → i < j → ℤ↑ {R = ℝ} i + 𝟙 ≤ ℤ↑ j = λ i j l.
+            let k : i + 𝟙 ≤ j = omega (all_arith, l) in by_real （ (Int.cast-le {R = ℝ}).1 k ， Int.cast-add {R = ℝ} i 𝟙 ， Int.cast-one {R = ℝ} ） (reify reals) tt in
+      suppose_not λ n. or_elim (lt-or-gt_of_ne n)
+        (λ l. by_real （ hi ， (let g : 𝟘 ≤ ℤ↑ {R = ℝ} j - ℤ↑ i - 𝟙 = by_real (step i j l) (reify reals) tt in g) ✕ Real.pi-pos ） (reify reals) tt)
+        λ l. by_real （ lo ， (let g : 𝟘 ≤ ℤ↑ {R = ℝ} i - ℤ↑ j - 𝟙 = by_real (step j i l) (reify reals) tt in g) ✕ Real.pi-pos ） (reify reals) tt
+
+  -- The second geodesic makes at least half a revolution between two crossings, the first one makes less, and both gain the same longitude. Then the crossings lie on
+  -- neighboring branches of the first geodesic. The way of the first geodesic from the second crossing to the end of its half revolution leads between the same latitudes as
+  -- the way of the second geodesic from the end of its half revolution to this crossing, and it is not longer.
+  neighbors : (x y p q : ℝ) → x < y → y < x + π → p + π ≤ q → height s₁ c₁ x ≡ height s₂ c₂ p → height s₁ c₁ y ≡ height s₂ c₂ q → I₂ q - I₂ p ≡ I₁ y - I₁ x
+      → G₁ (x + π) - G₁ y ≤ G₂ q - G₂ (p + π)
+  unfolding height
+  neighbors x y p q l far half hp hq turn =
+      let n₁ = ne_of_gt s₁ in
+      let st : ∣ Real.sin α₁ ∣ < Real.sin α₂ = by_real （ steeper ， abs_of_nonneg (le_of_lt s₁) ） (reify reals) tt in
+      let δ = I₁ x - I₂ p in
+      let none : # 2 * π * ℤ↑ {R = ℝ} 𝟘 ≡ 𝟘 = by_real (ap (λ (x : ℝ). # 2 * π * x) (Int.cast-zero {R = ℝ})) (reify reals) tt in
+      let A : ℝ → ℝ = λ σ. Real.arcsin (Real.cos α₂ * Real.sin σ / Real.cos α₁) in
+      let r = before-vertex he n₁ c₁ st in
+      let opposite : A (p + π) ≡ - A p =
+            ap (λ (x : ℝ). Real.arcsin (Real.cos α₂ * x / Real.cos α₁)) (Real.sin-add-pi p)
+              ∙ ap Real.arcsin (let e : Real.cos α₂ * - Real.sin p / Real.cos α₁ ≡ - (Real.cos α₂ * Real.sin p / Real.cos α₁) = by_field (reify terms) tt in e)
+              ∙ Real.arcsin-neg (Real.cos α₂ * Real.sin p / Real.cos α₁) in
+      obtain (no_other he n₁ c₁ st δ x p 𝟘 (hp, by_real none (reify reals) tt)) λ ε e.
+      obtain e λ i e.
+      obtain (no_other he n₁ c₁ st δ y q 𝟘 (hq, by_real （ none ， turn ） (reify reals) tt)) λ ε' e'.
+      obtain e' λ i' e'.
+        -- Both crossings cannot lie on the same branch,
+        let apart : ε ≡ ε' → i ≡ i' → ⊥ = λ u v.
+              let y' : y ≡ branch α₁ α₂ ε i q = e'.1 ∙ ap (λ (x : ℝ). branch α₁ α₂ x i' q) (sym u) ∙ ap (λ (j : ℤ). branch α₁ α₂ ε j q) (sym v) in
+              let same : F he n₁ c₁ st ε e.0 i q ≤ F he n₁ c₁ st ε e.0 i p = unfold F b in by_real （ turn ， ap I₁ y' ， ap I₁ e.1 ） (reify reals) tt in
+              by_real （ F-weak he n₁ c₁ st ε e.0 i q p same ， half ， Real.pi-pos ） (reify reals) tt in
+        -- and the end of the half revolution lies on the branch of the second one.
+        let last : branch α₁ α₂ ε' i' (p + π) ≡ x + π → G₁ (x + π) - G₁ y ≤ G₂ q - G₂ (p + π) = λ u.
+              by_real （ slower_from he n₁ c₁ st ε' e'.0 i' one0 𝟘 𝟘 (p + π) q half ， ap G₁ u ， ap G₁ e'.1 ） (reify reals) tt in
+        let value : (ε : ℝ) (i : ℤ) (σ : ℝ) → branch α₁ α₂ ε i σ ≡ (𝟙 - ε) * (π / # 2) + ε * A σ + # 2 * π * ℤ↑ i = λ ε i σ. unfold branch in refl in
+        let up : (ε : ℝ) (i : ℤ) (σ : ℝ) → ε ≡ 𝟙 → branch α₁ α₂ ε i σ ≡ A σ + # 2 * π * ℤ↑ i = λ ε i σ u.
+              by_real （ value ε i σ ， ap (λ (x : ℝ). x * (π / # 2)) u ， ap (λ (x : ℝ). x * A σ) u ） (reify reals) tt in
+        let down : (ε : ℝ) (i : ℤ) (σ : ℝ) → ε ≡ - 𝟙 → branch α₁ α₂ ε i σ ≡ π - A σ + # 2 * π * ℤ↑ i = λ ε i σ u.
+              by_real （ value ε i σ ， ap (λ (x : ℝ). x * (π / # 2)) u ， ap (λ (x : ℝ). x * A σ) u ） (reify reals) tt in
+        or_elim e.0
+          (λ u. or_elim e'.0
+            (λ u'.
+              let v : i ≡ i' = same-int i i' (by_real （ （ e.1 ， up ε i p u ， e'.1 ， up ε' i' q u' ） ， （ l ， far ， (r p).0 ， (r p).1 ， (r q).0 ， (r q).1 ） ） (reify reals) tt)
+                    (by_real （ （ e.1 ， up ε i p u ， e'.1 ， up ε' i' q u' ） ， （ l ， far ， (r p).0 ， (r p).1 ， (r q).0 ， (r q).1 ） ） (reify reals) tt) in
+              suppose_not λ _. (apart (u ∙ sym u') v))
+            λ u'.
+              let v : i ≡ i' = same-int i i' (by_real （ （ e.1 ， up ε i p u ， e'.1 ， down ε' i' q u' ） ， （ l ， far ， (r p).0 ， (r p).1 ， (r q).0 ， (r q).1 ） ） (reify reals) tt)
+                    (by_real （ （ e.1 ， up ε i p u ， e'.1 ， down ε' i' q u' ） ， （ l ， far ， (r p).0 ， (r p).1 ， (r q).0 ， (r q).1 ） ） (reify reals) tt) in
+              last (by_real （ down ε' i' (p + π) u' ， opposite ， e.1 ， up ε i p u ， ap (λ (j : ℤ). # 2 * π * ℤ↑ {R = ℝ} j) v ） (reify reals) tt))
+          λ u. or_elim e'.0
+            (λ u'.
+              let one : # 2 * π * ℤ↑ (i + 𝟙) ≡ # 2 * π * ℤ↑ i + # 2 * π = by_real （ ap (λ (x : ℝ). # 2 * π * x) (Int.cast-add {R = ℝ} i 𝟙) ， ap (λ (x : ℝ). # 2 * π * x) (Int.cast-one {R = ℝ}) ） (reify reals) tt in
+              let v : i + 𝟙 ≡ i' = same-int (i + 𝟙) i'
+                    (by_real （ （ e.1 ， down ε i p u ， e'.1 ， up ε' i' q u' ， one ） ， （ l ， far ， (r p).0 ， (r p).1 ， (r q).0 ， (r q).1 ） ） (reify reals) tt)
+                    (by_real （ （ e.1 ， down ε i p u ， e'.1 ， up ε' i' q u' ， one ） ， （ l ， far ， (r p).0 ， (r p).1 ， (r q).0 ， (r q).1 ） ） (reify reals) tt) in
+              last (by_real （ up ε' i' (p + π) u' ， opposite ， e.1 ， down ε i p u ， ap (λ (j : ℤ). # 2 * π * ℤ↑ {R = ℝ} j) v ， one ） (reify reals) tt))
+            λ u'.
+              let v : i ≡ i' = same-int i i' (by_real （ （ e.1 ， down ε i p u ， e'.1 ， down ε' i' q u' ） ， （ l ， far ， (r p).0 ， (r p).1 ， (r q).0 ， (r q).1 ） ） (reify reals) tt)
+                    (by_real （ （ e.1 ， down ε i p u ， e'.1 ， down ε' i' q u' ） ， （ l ， far ， (r p).0 ， (r p).1 ， (r q).0 ， (r q).1 ） ） (reify reals) tt) in
+              suppose_not λ _. (apart (u ∙ sym u') v)
+
+  -- The way of the first geodesic between two crossings is shorter than half a revolution, and that of the second one is longer.
+  one-short : (x y p q : ℝ) (m : ℤ) → height s₁ c₁ x ≡ height s₂ c₂ p → height s₁ c₁ y ≡ height s₂ c₂ q → I₂ q - I₂ p ≡ I₁ y - I₁ x + # 2 * π * ℤ↑ m → p < q
+      → ∣ G₁ y - G₁ x ∣ < H₁ → H₂ ≤ G₂ q - G₂ p → H₁ + H₂ ≤ ∣ G₁ y - G₁ x ∣ + (G₂ q - G₂ p)
+  one-short x y p q m hp hq turn pq short long =
+      let Δ₁ = ∣ G₁ y - G₁ x ∣ in let z = p + π in
+      let half : z ≤ q = G-weak e0 he s₂ c₂ z q (by_real （ long ， G-pi e0 he s₂ c₂ p ） (reify reals) tt) in
+      let P₂ = I₂ π in
+      let p0 : 𝟘 ≤ P₂ = by_real （ I-up {a = 𝟙} e0 he s₂ c₂ one0 𝟘 π (le_of_lt Real.pi-pos) ， lon_zero he s₂ c₂ ） (reify reals) tt in
+      let p1 : P₂ ≤ π = I-most {a = 𝟙} e0 he s₂ c₂ one0 in
+      let ih = I-half {a = 𝟙} e0 he s₂ c₂ one0 p in
+      by_em (m ≡ 𝟘)
+        (λ e.
+          let turn' : I₂ q - I₂ p ≡ I₁ y - I₁ x = by_real （ turn ， ap (λ (j : ℤ). # 2 * π * ℤ↑ {R = ℝ} j) e ， ap (λ (x : ℝ). # 2 * π * x) (Int.cast-zero {R = ℝ}) ） (reify reals) tt in
+          -- Both ways lead to the east.
+          let up : I₂ p < I₂ q = obtain (mean_value I₂ (λ t. speed e2 α₂ t * Real.sin α₂ / cos_sq α₂ t) p q pq λ t _ _. has_deriv_lon he (ne_of_gt s₂) t) λ c k.
+                by_real （ k.1 ， mul-pos (div-pos (mul-pos (speed_pos he (ne_of_gt s₂) c) s₂) (cos_sq_pos he (ne_of_gt s₂) c)) (let g : 𝟘 < q - p = by_real pq (reify reals) tt in g) ） (reify reals) tt in
+          let xy : x < y = suppose_not λ n. by_real （ I-up {a = 𝟙} e0 he s₁ c₁ one0 y x (by_real n (reify reals) tt) ， turn' ， up ） (reify reals) tt in
+          let far : y < x + π = suppose_not λ n. by_real （ G-mono e0 he s₁ c₁ (x + π) y (by_real n (reify reals) tt) ， G-pi e0 he s₁ c₁ x ， short ， abs_nonneg (G₁ y - G₁ x) ） (reify reals) tt in
+          by_real （ neighbors x y p q xy far half hp hq turn' ， G-pi e0 he s₁ c₁ x ， G-pi e0 he s₂ c₂ p ） (reify reals) tt)
+        λ e.
+          -- Otherwise the way along the first geodesic and back along the second one leads from a latitude to the opposite one, and it changes the longitude by at least π.
+          let Λ = I₂ q - I₂ p + # 2 * π * ℤ↑ (- m) + (I₂ z - I₂ q) in
+          let L = Δ₁ + ∣ G₂ z - G₂ q ∣ in
+          let way : Pays 𝟙 e2 (height s₂ c₂ p) (height s₂ c₂ z) Λ L =
+                joined (moved hp hq refl (arc-pays e0 he s₁ c₁ x y (I₂ q - I₂ p + # 2 * π * ℤ↑ (- m))
+                    (ap (λ (x : ℝ). ∣ x ∣) (let g : I₂ q - I₂ p + # 2 * π * ℤ↑ (- m) ≡ I₁ y - I₁ x = by_real （ turn ， ap (λ (x : ℝ). # 2 * π * x) (Int.cast-neg {R = ℝ} m) ） (reify reals) tt in g))))
+                  (arc-pays e0 he s₂ c₂ q z (I₂ z - I₂ q) refl) in
+          let turns : Λ ≡ P₂ + # 2 * π * ℤ↑ (- m) = by_real ih (reify reals) tt in
+          let wide : π ≤ ∣ P₂ + # 2 * π * ℤ↑ (- m) ∣ = or_elim (lt-or-gt_of_ne e)
+                (λ l.
+                  let k : m + 𝟙 ≤ 𝟘 = omega (all_arith, l) in
+                  let c : ℤ↑ {R = ℝ} m + 𝟙 ≤ 𝟘 = by_real （ (Int.cast-le {R = ℝ}).1 k ， Int.cast-zero {R = ℝ} ， Int.cast-add {R = ℝ} m 𝟙 ， Int.cast-one {R = ℝ} ） (reify reals) tt in
+                  by_real （ (let g : 𝟘 ≤ - (ℤ↑ {R = ℝ} m + 𝟙) = by_real c (reify reals) tt in g) ✕ Real.pi-pos ， p0 ， Real.pi-pos ， ap (λ (x : ℝ). # 2 * π * x) (Int.cast-neg {R = ℝ} m) ） (reify reals) tt)
+                λ l.
+                  let k : 𝟙 ≤ m = omega (all_arith, l) in
+                  let c : 𝟙 ≤ ℤ↑ {R = ℝ} m = by_real （ (Int.cast-le {R = ℝ}).1 k ， Int.cast-one {R = ℝ} ） (reify reals) tt in
+                  by_real （ (let g : 𝟘 ≤ ℤ↑ {R = ℝ} m - 𝟙 = by_real c (reify reals) tt in g) ✕ Real.pi-pos ， p1 ， Real.pi-pos ， ap (λ (x : ℝ). # 2 * π * x) (Int.cast-neg {R = ℝ} m) ） (reify reals) tt in
+          let end : height s₂ c₂ z ≡ height s₁ c₁ (x + π) =
+                by_real （ k-half {a = 𝟙} e0 he s₂ c₂ one0 p ， k-half {a = 𝟙} e0 he s₁ c₁ one0 x ， hp ） (reify reals) tt in
+          let r = wide-arc {a = 𝟙} e0 he s₁ c₁ one0 x (x + π) Λ L (by_real Real.pi-pos (reify reals) tt) le_rfl
+                (by_real （ I-half {a = 𝟙} e0 he s₁ c₁ one0 x ， I-most {a = 𝟙} e0 he s₁ c₁ one0 ， wide ， ap (λ (x : ℝ). ∣ x ∣) turns ） (reify reals) tt) (moved (sym hp) end refl way) in
+          let back : ∣ G₂ z - G₂ q ∣ ≡ G₂ q - G₂ z = suppose_not λ n. by_real （ n ， G-mono e0 he s₂ c₂ z q half ） (reify reals) tt in
+          by_real （ r ， back ， G-pi e0 he s₁ c₁ x ， G-pi e0 he s₂ c₂ p ） (reify reals) tt
+
+  -- The ways between two different crossings are together at least as long as half a revolution of each geodesic.
+  core : (x y p q : ℝ) (m : ℤ) → height s₁ c₁ x ≡ height s₂ c₂ p → height s₁ c₁ y ≡ height s₂ c₂ q → I₂ q - I₂ p ≡ I₁ y - I₁ x + # 2 * π * ℤ↑ m → (x ≡ y → p ≡ q → ⊥)
+      → H₁ + H₂ ≤ ∣ G₁ y - G₁ x ∣ + ∣ G₂ q - G₂ p ∣
+  core x y p q m hp hq turn apart =
+      let Δ₁ = ∣ G₁ y - G₁ x ∣ in let Δ₂ = ∣ G₂ q - G₂ p ∣ in
+      let short = flatter-shorter in
+      let neg : # 2 * π * ℤ↑ (- m) ≡ - (# 2 * π * ℤ↑ m) = by_real (ap (λ (x : ℝ). # 2 * π * x) (Int.cast-neg {R = ℝ} m)) (reify reals) tt in
+      -- Each way as a path between the ends of the other one
+      let way₁ : Pays 𝟙 e2 (height s₂ c₂ p) (height s₂ c₂ q) (I₂ q - I₂ p + # 2 * π * ℤ↑ (- m)) Δ₁ =
+            moved hp hq refl (arc-pays e0 he s₁ c₁ x y (I₂ q - I₂ p + # 2 * π * ℤ↑ (- m))
+              (ap (λ (x : ℝ). ∣ x ∣) (let g : I₂ q - I₂ p + # 2 * π * ℤ↑ (- m) ≡ I₁ y - I₁ x = by_real （ turn ， neg ） (reify reals) tt in g))) in
+      let way₂ : Pays 𝟙 e2 (height s₁ c₁ x) (height s₁ c₁ y) (I₁ y - I₁ x + # 2 * π * ℤ↑ m) Δ₂ =
+            moved (sym hp) (sym hq) refl (arc-pays e0 he s₂ c₂ p q (I₁ y - I₁ x + # 2 * π * ℤ↑ m) (ap (λ (x : ℝ). ∣ x ∣) (sym turn))) in
+      or_elim (lt-or-ge Δ₁ Δ₂)
+        (λ l.
+          let two : # 2 * H₂ ≤ Δ₁ + Δ₂ = detour e0 he s₂ c₂ p q Δ₁ (- m) way₁ l in
+          or_elim (lt-or-ge Δ₁ H₁)
+            (λ l₁.
+              let n : p ≢ q = λ e. by_real （ ap (λ (x : ℝ). ∣ G₂ q - G₂ x ∣) e ， l ， abs_nonneg (G₁ y - G₁ x) ） (reify reals) tt in
+              or_elim (lt-or-gt_of_ne n)
+                (λ pq.
+                  let e : Δ₂ ≡ G₂ q - G₂ p = abs_of_nonneg (by_real (G-up e0 he s₂ c₂ p q pq) (reify reals) tt) in
+                  by_real （ one-short x y p q m hp hq turn pq l₁ (by_real （ two ， l ， e ） (reify reals) tt) ， e ） (reify reals) tt)
+                λ qp.
+                  let e : Δ₂ ≡ G₂ p - G₂ q = suppose_not λ n. by_real （ n ， G-up e0 he s₂ c₂ q p qp ） (reify reals) tt in
+                  let e₁ : ∣ G₁ x - G₁ y ∣ ≡ Δ₁ = by_real tt (reify reals) tt in
+                  by_real
+                    （ one-short y x q p (- m) hq hp (by_real （ turn ， neg ） (reify reals) tt) qp (by_real （ l₁ ， e₁ ） (reify reals) tt) (by_real （ two ， l ， e ） (reify reals) tt) ， e ， e₁ ） (reify reals) tt)
+            λ l₁. by_real （ l₁ ， two ， l ） (reify reals) tt)
+        λ l. or_elim (lt-or-ge Δ₂ Δ₁)
+          (λ l'. by_real （ detour e0 he s₁ c₁ x y Δ₂ m way₂ l' ， short ） (reify reals) tt)
+          λ l'. suppose_not λ no.
+            let same : Δ₁ ≡ Δ₂ = by_real （ l ， l' ） (reify reals) tt in
+            let less : Δ₁ < H₁ = by_real （ no ， same ， short ） (reify reals) tt in
+            -- In both orders of the ends of the first arc
+            let strict : (x y : ℝ) → x < y → G₁ y - G₁ x < H₁ → ((p q : ℝ) → p < q → (height s₁ c₁ x ≡ height s₂ c₂ p × height s₁ c₁ y ≡ height s₂ c₂ q) ∨₁ (height s₁ c₁ x ≡ height s₂ c₂ q × height s₁ c₁ y ≡ height s₂ c₂ p)
+                    → ∣ I₁ y - I₁ x ∣ ≤ ∣ I₂ q - I₂ p ∣ → G₁ y - G₁ x < G₂ q - G₂ p) = λ x y h f p q pq ends wide.
+                  let far : y < x + π = suppose_not λ n. by_real （ G-mono e0 he s₁ c₁ (x + π) y (by_real n (reify reals) tt) ， G-pi e0 he s₁ c₁ x ， f ） (reify reals) tt in
+                  let i₁ : 𝟘 ≤ I₁ y - I₁ x = by_real (I-up {a = 𝟙} e0 he s₁ c₁ one0 x y (le_of_lt h)) (reify reals) tt in
+                  let i₂ : 𝟘 ≤ I₂ q - I₂ p = by_real (I-up {a = 𝟙} e0 he s₂ c₂ one0 p q (le_of_lt pq)) (reify reals) tt in
+                  shorter e0 he s₁ c₁ s₂ c₂ steeper x y p q h far pq ends (by_real （ wide ， i₁ ， i₂ ） (reify reals) tt) in
+            let wide : ∣ I₁ y - I₁ x ∣ ≤ ∣ I₂ q - I₂ p ∣ =
+                  let half : (x y : ℝ) → x ≤ y → G₁ y - G₁ x < H₁ → 𝟘 ≤ I₁ y - I₁ x × I₁ y - I₁ x ≤ π = λ x y h f.
+                        let far : y ≤ x + π = suppose_not λ n. by_real （ G-mono e0 he s₁ c₁ (x + π) y (by_real n (reify reals) tt) ， G-pi e0 he s₁ c₁ x ， f ） (reify reals) tt in
+                        (by_real (I-up {a = 𝟙} e0 he s₁ c₁ one0 x y h) (reify reals) tt,
+                          by_real （ I-up {a = 𝟙} e0 he s₁ c₁ one0 y (x + π) far ， I-half {a = 𝟙} e0 he s₁ c₁ one0 x ， I-most {a = 𝟙} e0 he s₁ c₁ one0 ） (reify reals) tt) in
+                  let size : ∣ I₂ q - I₂ p ∣ ≡ ∣ I₁ y - I₁ x + # 2 * π * ℤ↑ m ∣ = ap (λ (x : ℝ). ∣ x ∣) turn in
+                  or_elim (le_total x y)
+                    (λ h.
+                      let r = half x y h (by_real less (reify reals) tt) in
+                      by_real （ winding {a = 𝟙} e0 he s₁ c₁ one0 (I₁ y - I₁ x) m r.0 r.1 ， size ， abs_of_nonneg r.0 ） (reify reals) tt)
+                    λ h.
+                      let r = half y x h (by_real less (reify reals) tt) in
+                      let c : ∣ I₁ x - I₁ y + # 2 * π * ℤ↑ (- m) ∣ ≡ ∣ I₁ y - I₁ x + # 2 * π * ℤ↑ m ∣ = by_real neg (reify reals) tt in
+                      by_real （ winding {a = 𝟙} e0 he s₁ c₁ one0 (I₁ x - I₁ y) (- m) r.0 r.1 ， size ， c ， r.0 ） (reify reals) tt in
+            -- The ends of the second arc in ascending order
+            let both : (x y : ℝ) → x < y → ∣ G₁ y - G₁ x ∣ ≡ Δ₁ → ∣ I₁ y - I₁ x ∣ ≤ ∣ I₂ q - I₂ p ∣
+                    → (height s₁ c₁ x ≡ height s₂ c₂ p × height s₁ c₁ y ≡ height s₂ c₂ q) ∨₁ (height s₁ c₁ x ≡ height s₂ c₂ q × height s₁ c₁ y ≡ height s₂ c₂ p) → ⊥ = λ x y h e w ends.
+                  let e' : ∣ G₁ y - G₁ x ∣ ≡ G₁ y - G₁ x = abs_of_nonneg (by_real (G-up e0 he s₁ c₁ x y h) (reify reals) tt) in
+                  let f : G₁ y - G₁ x < H₁ = by_real （ e ， e' ， less ） (reify reals) tt in
+                  by_em (p ≡ q)
+                    (λ z. by_real （ G-up e0 he s₁ c₁ x y h ， e ， e' ， same ， ap (λ (x : ℝ). ∣ G₂ q - x ∣) (ap G₂ z) ） (reify reals) tt)
+                    λ z. or_elim (lt-or-gt_of_ne z)
+                      (λ pq. by_real （ strict x y h f p q pq ends w ， e ， e' ， same ， abs_of_nonneg (let g : 𝟘 ≤ G₂ q - G₂ p = by_real (G-up e0 he s₂ c₂ p q pq) (reify reals) tt in g) ） (reify reals) tt)
+                      λ qp.
+                        let w' : ∣ I₁ y - I₁ x ∣ ≤ ∣ I₂ p - I₂ q ∣ = by_real w (reify reals) tt in
+                        by_real
+                          （ strict x y h f q p qp (or_elim ends or_inr or_inl) w' ， e ， e' ， same ， (let g : 𝟘 < G₂ p - G₂ q = by_real (G-up e0 he s₂ c₂ q p qp) (reify reals) tt in g) ） (reify reals) tt in
+            by_em (x ≡ y)
+              (λ z. by_em (p ≡ q) (λ z'. apart z z') λ z'.
+                let d : Δ₁ ≡ 𝟘 = by_real (ap (λ (x : ℝ). ∣ G₁ y - x ∣) (ap G₁ z)) (reify reals) tt in
+                or_elim (lt-or-gt_of_ne z') (λ h. by_real （ G-up e0 he s₂ c₂ p q h ， d ， same ） (reify reals) tt) λ h. by_real （ G-up e0 he s₂ c₂ q p h ， d ， same ） (reify reals) tt)
+              λ z. or_elim (lt-or-gt_of_ne z)
+                (λ h. both x y h refl wide (or_inl (hp, hq)))
+                λ h. both y x h (by_real tt (reify reals) tt) (by_real wide (reify reals) tt) (or_inr (hq, hp))
+
+-- A geodesic that runs westward is the mirror image of one that runs eastward.
+speed-mirror : (e2 α σ : ℝ) → speed e2 (- α) σ ≡ speed e2 α σ
+unfolding speed cos_sq
+speed-mirror e2 α σ = ap (λ (x : ℝ). √ (𝟙 - e2 * (𝟙 - (x * Real.sin σ) ^ₙ 2))) (Real.cos-neg α)
+
+lon-mirror : {e2 α : ℝ} → e2 < 𝟙 → Real.sin α ≢ 𝟘 → (σ : ℝ) → lon e2 (- α) σ ≡ - lon e2 α σ
+lon-mirror {e2} {α} he n σ =
+    let n' : Real.sin (- α) ≢ 𝟘 = λ e. n (by_real （ e ， Real.sin-neg α ） (reify reals) tt) in
+    let same : (t : ℝ) → speed e2 (- α) t * Real.sin (- α) / cos_sq (- α) t ≡ - (speed e2 α t * Real.sin α / cos_sq α t) = λ t.
+          let c : cos_sq (- α) t ≡ cos_sq α t = unfold cos_sq in ap (λ (x : ℝ). 𝟙 - (x * Real.sin t) ^ₙ 2) (Real.cos-neg α) in
+          ap (λ (x : ℝ). x * Real.sin (- α) / cos_sq (- α) t) (speed-mirror e2 α t) ∙ ap (λ (x : ℝ). speed e2 α t * x / cos_sq (- α) t) (Real.sin-neg α)
+            ∙ ap (λ (x : ℝ). speed e2 α t * - Real.sin α / x) c ∙ by_field (reify terms) tt in
+    let d : (t : ℝ) → HasDerivAt (λ t. lon e2 (- α) t + lon e2 α t) 𝟘 t = λ t.
+          HasDerivAt.congr_deriv (HasDerivAt.add (has_deriv_lon he n' t) (has_deriv_lon he n t)) (by_real (same t) (reify reals) tt) in
+    let zero : (β : ℝ) → lon e2 β 𝟘 ≡ 𝟘 = λ β. unfold lon in interval_integral-integral_same in
+    by_real （ constant _ d σ ， zero α ， zero (- α) ） (reify reals) tt
+
+arc-mirror : (a e2 α σ : ℝ) → arc_length a e2 (- α) 𝟘 σ ≡ arc_length a e2 α 𝟘 σ
+unfolding arc_length speed cos_sq
+arc-mirror a e2 α σ = ap (λ (x : ℝ). a * ∫⟨ 𝟘 ⋯ σ ⟩ λ (t : ℝ). √ (𝟙 - e2 * (𝟙 - (x * Real.sin t) ^ₙ 2))) (Real.cos-neg α)
+
+scaled : (a e2 α σ : ℝ) → arc_length a e2 α 𝟘 σ ≡ a * arc_length 𝟙 e2 α 𝟘 σ
+unfolding arc_length
+scaled a e2 α σ = by_real tt (reify reals) tt
+
+-- Both halves of a revolution are equally long.
+arc-across : {e2 α : ℝ} → e2 < 𝟙 → Real.sin α ≢ 𝟘 → (x y : ℝ) → arc_length 𝟙 e2 α 𝟘 (π - y) - arc_length 𝟙 e2 α 𝟘 (π - x) ≡ arc_length 𝟙 e2 α 𝟘 x - arc_length 𝟙 e2 α 𝟘 y
+arc-across {e2} {α} he n x y =
+    let A = arc_length 𝟙 e2 α 𝟘 in
+    let same : (t : ℝ) → speed e2 α (π - t) ≡ speed e2 α t = λ t.
+          unfold speed cos_sq in ap (λ (x : ℝ). √ (𝟙 - e2 * (𝟙 - (Real.cos α * x) ^ₙ 2))) (Real.sin-pi-sub t) in
+    let d : (t : ℝ) → HasDerivAt (λ t. A (π - t) + A t) 𝟘 t = λ t.
+          HasDerivAt.congr_deriv
+            (HasDerivAt.add (HasDerivAt.comp t {h₂ = A} (has_deriv_arc {a = 𝟙} he n 𝟘 (π - t)) (HasDerivAt.const-sub π (HasDerivAt.id t))) (has_deriv_arc {a = 𝟙} he n 𝟘 t))
+            (by_real (same t) (reify reals) tt) in
+    by_real （ constant _ d x ， constant _ d y ） (reify reals) tt
+
+-- Lengths from any start, and for any equatorial radius
+long : {a e2 α : ℝ} → e2 < 𝟙 → Real.sin α ≢ 𝟘 → (σ τ : ℝ) → arc_length a e2 α σ τ ≡ a * (arc_length 𝟙 e2 α 𝟘 τ - arc_length 𝟙 e2 α 𝟘 σ)
+long {a} {e2} {α} he n σ τ =
+    let d : (t : ℝ) → HasDerivAt (λ t. arc_length a e2 α σ t - a * arc_length 𝟙 e2 α 𝟘 t) 𝟘 t = λ t.
+          HasDerivAt.congr_deriv (HasDerivAt.sub (has_deriv_arc {a = a} he n σ t) (HasDerivAt.const-mul a (has_deriv_arc {a = 𝟙} he n 𝟘 t))) (by_real tt (reify reals) tt) in
+    by_real （ constant _ d τ ， constant _ d σ ， arc-start a e2 α σ ） (reify reals) tt
+
+flattening : {f : ℝ} → 𝟘 ≤ f → f < 𝟙 → 𝟘 ≤ squared f × squared f < 𝟙
+flattening {f} f0 f1 =
+    (by_real (f0 ✕ (let g : 𝟘 ≤ # 2 - f = by_real f1 (reify reals) tt in g)) (reify reals) tt, by_real (let g : 𝟘 < 𝟙 - f = by_real f1 (reify reals) tt in mul-pos g g) (reify reals) tt)
+
+-- Theorem 27 of the derivation. The first geodesic is steeper than the second one, which runs eastward. The ways between two different crossings on both geodesics are together at
+-- least as long as half a revolution of each geodesic.
+pub separation : {f α₁ α₂ a : ℝ} → 𝟘 ≤ f → f < 𝟙 → Real.sin α₁ ≢ 𝟘 → 𝟘 < Real.cos α₁ → 𝟘 < Real.cos α₂ → ∣ Real.sin α₁ ∣ < Real.sin α₂ → 𝟘 < a → (δ σ₁ σ₂ τ₁ τ₂ : ℝ) (k k' : ℤ)
+    → Meet (squared f) α₁ α₂ δ σ₁ σ₂ k → Meet (squared f) α₁ α₂ δ τ₁ τ₂ k' → (σ₁ ≡ τ₁ → σ₂ ≡ τ₂ → ⊥)
+    → arc_length a (squared f) α₁ 𝟘 π + arc_length a (squared f) α₂ 𝟘 π ≤ ∣ arc_length a (squared f) α₁ σ₁ τ₁ ∣ + ∣ arc_length a (squared f) α₂ σ₂ τ₂ ∣
+unfolding height H
+separation {f} {α₁} {α₂} {a} f0 f1 n₁ c₁ c₂ st a0 δ σ₁ σ₂ τ₁ τ₂ k k' m m' apart =
+    let e2 = squared f in let e0 = (flattening f0 f1).0 in let he = (flattening f0 f1).1 in
+    let s₂ : 𝟘 < Real.sin α₂ = by_real （ st ， abs_nonneg (Real.sin α₁) ） (reify reals) tt in
+    let A₁ = arc_length 𝟙 e2 α₁ 𝟘 in let A₂ = arc_length 𝟙 e2 α₂ 𝟘 in
+    let zero : (α : ℝ) → arc_length 𝟙 e2 α 𝟘 𝟘 ≡ 𝟘 = λ α. arc-start 𝟙 e2 α 𝟘 in
+    -- The theorem for a = 1
+    let unit : A₁ π + A₂ π ≤ ∣ A₁ τ₁ - A₁ σ₁ ∣ + ∣ A₂ τ₂ - A₂ σ₂ ∣ =
+          let turn : lon e2 α₂ τ₂ - lon e2 α₂ σ₂ ≡ lon e2 α₁ τ₁ - lon e2 α₁ σ₁ + # 2 * π * ℤ↑ (k' - k) =
+                by_real （ m.1 ， m'.1 ， ap (λ (x : ℝ). # 2 * π * x) (Int.cast-sub {R = ℝ} k' k) ） (reify reals) tt in
+          or_elim (lt-or-gt_of_ne n₁)
+            (λ w.
+              -- The first geodesic runs westward. Its mirror image, traversed backwards, runs eastward as well.
+              let s' : 𝟘 < Real.sin (- α₁) = by_real （ w ， Real.sin-neg α₁ ） (reify reals) tt in
+              let c' : 𝟘 < Real.cos (- α₁) = by_real （ c₁ ， Real.cos-neg α₁ ） (reify reals) tt in
+              let l : Real.sin (- α₁) < Real.sin α₂ = by_real （ st ， Real.sin-neg α₁ ） (reify reals) tt in
+              let h : (σ σ' : ℝ) → Real.cos α₁ * Real.sin σ ≡ Real.cos α₂ * Real.sin σ' → Real.cos (- α₁) * Real.sin (π - σ) ≡ Real.cos α₂ * Real.sin σ' = λ σ σ' e.
+                    ap (λ (x : ℝ). x * Real.sin (π - σ)) (Real.cos-neg α₁) ∙ ap (λ (x : ℝ). Real.cos α₁ * x) (Real.sin-pi-sub σ) ∙ e in
+              let r = core e0 he s' c' s₂ c₂ l (π - σ₁) (π - τ₁) σ₂ τ₂ (k' - k) (h σ₁ σ₂ m.0) (h τ₁ τ₂ m'.0)
+                        (by_real （ turn ， lon-mirror he n₁ τ₁ ， lon-mirror he n₁ σ₁ ， lon_across he s' c' σ₁ ， lon_across he s' c' τ₁ ） (reify reals) tt)
+                        λ u. apart (by_real u (reify reals) tt) in
+              let M = arc_length 𝟙 e2 (- α₁) 𝟘 in
+              let same : M (π - τ₁) - M (π - σ₁) ≡ - (A₁ τ₁ - A₁ σ₁) =
+                    by_real （ arc-mirror 𝟙 e2 α₁ (π - τ₁) ， arc-mirror 𝟙 e2 α₁ (π - σ₁) ， arc-across he n₁ σ₁ τ₁ ） (reify reals) tt in
+              by_real （ r ， zero α₂ ， zero (- α₁) ， arc-mirror 𝟙 e2 α₁ π ， ap (λ (x : ℝ). ∣ x ∣) same ） (reify reals) tt)
+            λ w. by_real （ core e0 he w c₁ s₂ c₂ (by_real st (reify reals) tt) σ₁ τ₁ σ₂ τ₂ (k' - k) m.0 m'.0 turn apart ， zero α₁ ， zero α₂ ） (reify reals) tt in
+    let size : (α σ τ : ℝ) → Real.sin α ≢ 𝟘 → ∣ arc_length a e2 α σ τ ∣ ≡ a * ∣ arc_length 𝟙 e2 α 𝟘 τ - arc_length 𝟙 e2 α 𝟘 σ ∣ = λ α σ τ n.
+          ap (λ (x : ℝ). ∣ x ∣) (long he n σ τ) ∙ abs-mul a (arc_length 𝟙 e2 α 𝟘 τ - arc_length 𝟙 e2 α 𝟘 σ) ∙ ap (λ (x : ℝ). x * ∣ arc_length 𝟙 e2 α 𝟘 τ - arc_length 𝟙 e2 α 𝟘 σ ∣) (abs_of_nonneg (le_of_lt a0)) in
+    by_real
+      （ a0 ✕ (let g : 𝟘 ≤ ∣ A₁ τ₁ - A₁ σ₁ ∣ + ∣ A₂ τ₂ - A₂ σ₂ ∣ - (A₁ π + A₂ π) = by_real unit (reify reals) tt in g) ， size α₁ σ₁ τ₁ n₁ ， size α₂ σ₂ τ₂ (ne_of_gt s₂) ，
+        scaled a e2 α₁ π ， scaled a e2 α₂ π ） (reify reals) tt
+
+from-start : {a e2 α : ℝ} → e2 < 𝟙 → Real.sin α ≢ 𝟘 → (p σ τ : ℝ) → arc_length a e2 α σ τ ≡ arc_length a e2 α p τ - arc_length a e2 α p σ
+from-start {a} {e2} {α} he n p σ τ = by_real （ long {a = a} he n σ τ ， long {a = a} he n p τ ， long {a = a} he n p σ ） (reify reals) tt
+
+-- A crossing is a closest one if both lengths from the starts p₁ and p₂ together are at most a quarter of a revolution of each geodesic,
+pub closest_by_length : {f α₁ α₂ a : ℝ} → 𝟘 ≤ f → f < 𝟙 → Real.sin α₁ ≢ 𝟘 → 𝟘 < Real.cos α₁ → 𝟘 < Real.cos α₂ → ∣ Real.sin α₁ ∣ < Real.sin α₂ → 𝟘 < a → (δ p₁ p₂ σ₁ σ₂ τ₁ τ₂ : ℝ) (k k' : ℤ)
+    → Meet (squared f) α₁ α₂ δ σ₁ σ₂ k → Meet (squared f) α₁ α₂ δ τ₁ τ₂ k'
+    → # 2 * (∣ arc_length a (squared f) α₁ p₁ σ₁ ∣ + ∣ arc_length a (squared f) α₂ p₂ σ₂ ∣) ≤ arc_length a (squared f) α₁ 𝟘 π + arc_length a (squared f) α₂ 𝟘 π
+    → ∣ arc_length a (squared f) α₁ p₁ σ₁ ∣ + ∣ arc_length a (squared f) α₂ p₂ σ₂ ∣ ≤ ∣ arc_length a (squared f) α₁ p₁ τ₁ ∣ + ∣ arc_length a (squared f) α₂ p₂ τ₂ ∣
+closest_by_length {f} {α₁} {α₂} {a} f0 f1 n₁ c₁ c₂ st a0 δ p₁ p₂ σ₁ σ₂ τ₁ τ₂ k k' m m' short =
+    let he = (flattening f0 f1).1 in
+    let n₂ : Real.sin α₂ ≢ 𝟘 = ne_of_gt (by_real （ st ， abs_nonneg (Real.sin α₁) ） (reify reals) tt) in
+    let A₁ = arc_length a (squared f) α₁ p₁ in let A₂ = arc_length a (squared f) α₂ p₂ in
+    let other : (σ₁ ≡ τ₁ → σ₂ ≡ τ₂ → ⊥) → ∣ A₁ σ₁ ∣ + ∣ A₂ σ₂ ∣ ≤ ∣ A₁ τ₁ ∣ + ∣ A₂ τ₂ ∣ = λ apart.
+          let s = separation f0 f1 n₁ c₁ c₂ st a0 δ σ₁ σ₂ τ₁ τ₂ k k' m m' apart in
+          by_real （ s ， short ， ap (λ (x : ℝ). ∣ x ∣) (from-start {a = a} he n₁ p₁ σ₁ τ₁) ， ap (λ (x : ℝ). ∣ x ∣) (from-start {a = a} he n₂ p₂ σ₂ τ₂) ） (reify reals) tt in
+    by_em (σ₁ ≡ τ₁)
+      (λ e. by_em (σ₂ ≡ τ₂) (λ e'. by_real （ ap (λ (x : ℝ). ∣ A₁ x ∣) e ， ap (λ (x : ℝ). ∣ A₂ x ∣) e' ） (reify reals) tt) λ e'. other λ _ h. e' h)
+      λ e. other λ h _. e h
+
+-- where half a revolution is at least π b long for every geodesic.
+pub half_revolution_at_least : {f α a : ℝ} → 𝟘 ≤ f → f < 𝟙 → Real.sin α ≢ 𝟘 → 𝟘 < Real.cos α → 𝟘 < a → π * (a * (𝟙 - f)) ≤ arc_length a (squared f) α 𝟘 π
+half_revolution_at_least {f} {α} {a} f0 f1 n c0 a0 =
+    let he = (flattening f0 f1).1 in
+    let least : (t : ℝ) → 𝟙 - f ≤ speed (squared f) α t = λ t. or_elim (lt-or-gt_of_ne n)
+          (λ w. by_real （ (speeds {α₀ = - α} f0 f1 (by_real （ w ， Real.sin-neg α ） (reify reals) tt) (by_real （ c0 ， Real.cos-neg α ） (reify reals) tt) t).0 ， speed-mirror (squared f) α t ） (reify reals) tt)
+          λ w. (speeds f0 f1 w c0 t).0 in
+    by_real
+      （ up_between (λ t. arc_length a (squared f) α 𝟘 t - a * (𝟙 - f) * t) (λ t. a * speed (squared f) α t - a * (𝟙 - f) * 𝟙) 𝟘 π (le_of_lt Real.pi-pos)
+          (λ t _ _. HasDerivAt.sub (has_deriv_arc he n 𝟘 t) (HasDerivAt.const-mul (a * (𝟙 - f)) (HasDerivAt.id t)))
+          (λ t _ _. by_real (a0 ✕ (let g : 𝟘 ≤ speed (squared f) α t - (𝟙 - f) = by_real (least t) (reify reals) tt in g)) (reify reals) tt) ，
+        arc-start a (squared f) α 𝟘 ） (reify reals) tt
+
+-- A part of at most half a revolution, seen from its midpoint. A part of exactly half a revolution starts at a vertex.
+from-midpoint : {f α a : ℝ} → 𝟘 ≤ f → f < 𝟙 → Real.sin α ≢ 𝟘 → 𝟘 < Real.cos α → 𝟘 < a → (u v p σ : ℝ) → u ≤ σ → σ ≤ v → v ≤ u + π → (v ≡ u + π → Real.cos u ≡ 𝟘)
+    → arc_length a (squared f) α u p ≡ arc_length a (squared f) α p v
+    → # 2 * ∣ arc_length a (squared f) α p σ ∣ ≤ arc_length a (squared f) α 𝟘 π × (Real.cos σ ≢ 𝟘 → # 2 * ∣ arc_length a (squared f) α p σ ∣ < arc_length a (squared f) α 𝟘 π)
+from-midpoint {f} {α} {a} f0 f1 n c0 a0 u v p σ l₀ l₁ short vertex mid =
+    let e2 = squared f in let e0 = (flattening f0 f1).0 in let he = (flattening f0 f1).1 in
+    let A = arc_length 𝟙 e2 α 𝟘 in
+    let up : (x y : ℝ) → x < y → A x < A y = λ x y l.
+          obtain (mean_value A (λ t. 𝟙 * speed e2 α t) x y l λ t _ _. has_deriv_arc {a = 𝟙} he n 𝟘 t) λ c m.
+            by_real （ m.1 ， mul-pos (speed_pos he n c) (let g : 𝟘 < y - x = by_real l (reify reals) tt in g) ） (reify reals) tt in
+    let mono : (x y : ℝ) → x ≤ y → A x ≤ A y = λ x y l. or_elim (lt-or-ge x y) (λ h. le_of_lt (up x y h)) λ h. by_real (ap A (let q : x ≡ y = by_real （ l ， h ） (reify reals) tt in q)) (reify reals) tt in
+    -- Half a revolution from any start
+    let half : A (u + π) ≡ A u + A π =
+          let same : (t : ℝ) → speed e2 α (t + π) ≡ speed e2 α t = λ t.
+                unfold speed cos_sq in ap (λ (x : ℝ). √ (𝟙 - e2 * (𝟙 - x))) (let e : (Real.cos α * Real.sin (t + π)) ^ₙ 2 ≡ (Real.cos α * Real.sin t) ^ₙ 2 =
+                  by_real (ap (λ (x : ℝ). (Real.cos α * x) ^ₙ 2) (Real.sin-add-pi t)) (reify reals) tt in e) in
+          let d : (t : ℝ) → HasDerivAt (λ t. A (t + π) - A t) 𝟘 t = λ t.
+                HasDerivAt.congr_deriv (HasDerivAt.sub (HasDerivAt.comp t {h₂ = A} (has_deriv_arc {a = 𝟙} he n 𝟘 (t + π)) (HasDerivAt.add-const π (HasDerivAt.id t))) (has_deriv_arc {a = 𝟙} he n 𝟘 t))
+                  (by_real (same t) (reify reals) tt) in
+          by_real （ constant _ d u ， arc-start 𝟙 e2 α 𝟘 ， ap A {x = 𝟘 + π} {y = π} (by_real tt (reify reals) tt) ） (reify reals) tt in
+    let middle : a * (# 2 * A p - A u - A v) ≡ 𝟘 = by_real （ mid ， long {a = a} he n u p ， long {a = a} he n p v ） (reify reals) tt in
+    let middle' : # 2 * A p ≡ A u + A v = suppose_not λ m. or_elim (lt-or-gt_of_ne m)
+          (λ w. by_real （ middle ， mul-pos a0 (let g : 𝟘 < A u + A v - # 2 * A p = by_real w (reify reals) tt in g) ） (reify reals) tt)
+          λ w. by_real （ middle ， mul-pos a0 (let g : 𝟘 < # 2 * A p - A u - A v = by_real w (reify reals) tt in g) ） (reify reals) tt in
+    let inside : # 2 * ∣ A σ - A p ∣ ≤ A π = by_real （ mono u σ l₀ ， mono σ v l₁ ， mono v (u + π) short ， half ， middle' ） (reify reals) tt in
+    let strictly : Real.cos σ ≢ 𝟘 → # 2 * ∣ A σ - A p ∣ < A π = λ off. or_elim (lt-or-ge v (u + π))
+          (λ h. by_real （ mono u σ l₀ ， mono σ v l₁ ， up v (u + π) h ， half ， middle' ） (reify reals) tt)
+          λ h.
+            let whole : v ≡ u + π = by_real （ short ， h ） (reify reals) tt in
+            let start : Real.cos u ≡ 𝟘 = vertex whole in
+            let l : u < σ = or_elim (lt-or-ge u σ) (λ g. g) λ g. suppose_not λ _. off (ap Real.cos (let q : σ ≡ u = by_real （ l₀ ， g ） (reify reals) tt in q) ∙ start) in
+            let r : σ < v = or_elim (lt-or-ge σ v) (λ g. g) λ g. suppose_not λ _.
+                  off (ap Real.cos (let q : σ ≡ u + π = by_real （ l₁ ， g ， whole ） (reify reals) tt in q) ∙ (by_real （ Real.cos-add-pi u ， start ） (reify reals) tt)) in
+            by_real （ up u σ l ， up σ v r ， whole ， mono v (u + π) short ， half ， middle' ） (reify reals) tt in
+    let size : ∣ arc_length a e2 α p σ ∣ ≡ a * ∣ A σ - A p ∣ = ap (λ (x : ℝ). ∣ x ∣) (long {a = a} he n p σ) ∙ abs-mul a (A σ - A p) ∙ ap (λ (x : ℝ). x * ∣ A σ - A p ∣) (abs_of_nonneg (le_of_lt a0)) in
+    ( by_real （ a0 ✕ (let g : 𝟘 ≤ A π - # 2 * ∣ A σ - A p ∣ = by_real inside (reify reals) tt in g) ， scaled a e2 α π ， size ） (reify reals) tt
+    , λ off. by_real （ mul-pos a0 (let g : 𝟘 < A π - # 2 * ∣ A σ - A p ∣ = by_real (strictly off) (reify reals) tt in g) ， scaled a e2 α π ， size ） (reify reals) tt)
+
+-- Two segments of at most half a revolution cross, and a segment of exactly half a revolution leads from vertex to vertex. Then this crossing is closer to their midpoints than
+-- every other crossing of both geodesics. Karney conjectured this in 2024 for segments that are the only shortest paths between their ends. Such segments have these properties:
+-- half a revolution that does not start at a vertex and its mirror image have the same ends and the same length.
+pub closest_to_midpoints : {f α₁ α₂ a : ℝ} → 𝟘 ≤ f → f < 𝟙 → Real.sin α₁ ≢ 𝟘 → 𝟘 < Real.cos α₁ → 𝟘 < Real.cos α₂ → ∣ Real.sin α₁ ∣ < Real.sin α₂ → 𝟘 < a
+    → (δ u₁ v₁ p₁ u₂ v₂ p₂ σ₁ σ₂ τ₁ τ₂ : ℝ) (k k' : ℤ)
+    → u₁ ≤ σ₁ × σ₁ ≤ v₁ × v₁ ≤ u₁ + π × (v₁ ≡ u₁ + π → Real.cos u₁ ≡ 𝟘) → u₂ ≤ σ₂ × σ₂ ≤ v₂ × v₂ ≤ u₂ + π × (v₂ ≡ u₂ + π → Real.cos u₂ ≡ 𝟘)
+    → arc_length a (squared f) α₁ u₁ p₁ ≡ arc_length a (squared f) α₁ p₁ v₁ → arc_length a (squared f) α₂ u₂ p₂ ≡ arc_length a (squared f) α₂ p₂ v₂
+    → Meet (squared f) α₁ α₂ δ σ₁ σ₂ k → Meet (squared f) α₁ α₂ δ τ₁ τ₂ k' → (σ₁ ≡ τ₁ → σ₂ ≡ τ₂ → ⊥)
+    → ∣ arc_length a (squared f) α₁ p₁ σ₁ ∣ + ∣ arc_length a (squared f) α₂ p₂ σ₂ ∣ < ∣ arc_length a (squared f) α₁ p₁ τ₁ ∣ + ∣ arc_length a (squared f) α₂ p₂ τ₂ ∣
+closest_to_midpoints {f} {α₁} {α₂} {a} f0 f1 n₁ c₁ c₂ st a0 δ u₁ v₁ p₁ u₂ v₂ p₂ σ₁ σ₂ τ₁ τ₂ k k' on₁ on₂ mid₁ mid₂ m m' apart =
+    let he = (flattening f0 f1).1 in
+    let n₂ : Real.sin α₂ ≢ 𝟘 = ne_of_gt (by_real （ st ， abs_nonneg (Real.sin α₁) ） (reify reals) tt) in
+    let one = from-midpoint f0 f1 n₁ c₁ a0 u₁ v₁ p₁ σ₁ on₁.0 on₁.1 on₁.2 on₁.3 mid₁ in
+    let two = from-midpoint f0 f1 n₂ c₂ a0 u₂ v₂ p₂ σ₂ on₂.0 on₂.1 on₂.2 on₂.3 mid₂ in
+    -- The crossing is not a vertex of both geodesics, because the steeper one reaches higher latitudes
+    let unlike : Real.cos σ₁ ≡ 𝟘 → Real.cos σ₂ ≡ 𝟘 → ⊥ = λ e₁ e₂.
+          let same : Real.cos α₁ ^ₙ 2 ≡ Real.cos α₂ ^ₙ 2 =
+                let q = ap (λ (x : ℝ). x ^ₙ 2) m.0 in
+                let s₁ : Real.sin σ₁ ^ₙ 2 ≡ 𝟙 = by_real （ Real.sin-sq-add-cos-sq σ₁ ， ap (λ (x : ℝ). x ^ₙ 2) e₁ ） (reify reals) tt in
+                let s₂ : Real.sin σ₂ ^ₙ 2 ≡ 𝟙 = by_real （ Real.sin-sq-add-cos-sq σ₂ ， ap (λ (x : ℝ). x ^ₙ 2) e₂ ） (reify reals) tt in
+                by_real （ q ， ap (λ (x : ℝ). Real.cos α₁ ^ₙ 2 * x) s₁ ， ap (λ (x : ℝ). Real.cos α₂ ^ₙ 2 * x) s₂ ） (reify reals) tt in
+          let steep : ∣ Real.sin α₁ ∣ ^ₙ 2 < Real.sin α₂ ^ₙ 2 = by_real (mul-pos (let g : 𝟘 < Real.sin α₂ - ∣ Real.sin α₁ ∣ = by_real st (reify reals) tt in g)
+                (let g : 𝟘 < Real.sin α₂ + ∣ Real.sin α₁ ∣ = by_real （ st ， abs_nonneg (Real.sin α₁) ） (reify reals) tt in g)) (reify reals) tt in
+          let z : ℝ = 𝟘 in lt_irrefl z (by_real （ steep ， same ， sq-abs (Real.sin α₁) ， Real.sin-sq-add-cos-sq α₁ ， Real.sin-sq-add-cos-sq α₂ ） (reify reals) tt) in
+    let near : # 2 * (∣ arc_length a (squared f) α₁ p₁ σ₁ ∣ + ∣ arc_length a (squared f) α₂ p₂ σ₂ ∣) < arc_length a (squared f) α₁ 𝟘 π + arc_length a (squared f) α₂ 𝟘 π =
+          by_em (Real.cos σ₁ ≡ 𝟘)
+            (λ e₁. by_real （ one.0 ， two.1 (λ e₂. unlike e₁ e₂) ） (reify reals) tt)
+            λ e₁. by_real （ one.1 e₁ ， two.0 ） (reify reals) tt in
+    by_real
+      （ separation f0 f1 n₁ c₁ c₂ st a0 δ σ₁ σ₂ τ₁ τ₂ k k' m m' apart ， near ，
+        ap (λ (x : ℝ). ∣ x ∣) (from-start {a = a} he n₁ p₁ σ₁ τ₁) ， ap (λ (x : ℝ). ∣ x ∣) (from-start {a = a} he n₂ p₂ σ₂ τ₂) ） (reify reals) tt

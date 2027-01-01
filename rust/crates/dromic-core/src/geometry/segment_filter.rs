@@ -33,7 +33,7 @@
 //! `phi` is now its lowest latitude, up to one part in 10,000.
 
 use super::guess::Rough;
-use super::lanes::Lanes;
+use super::lanes::{Lanes, Left};
 use super::segment_pairs::{
     Coordinates, Segments, Waiting, from_pole_to_pole, gather, places, strain,
 };
@@ -317,6 +317,8 @@ struct SegmentsKernel<'a, 'b, K> {
     /// `lat, lon` of the four ends.
     input: [&'a [f64]; 8],
     out: [&'b mut [f64]; 4],
+    /// Pairs that need another method.
+    left: Left,
 }
 
 impl<K: Kind> MixedKernel for SegmentsKernel<'_, '_, K> {
@@ -345,6 +347,8 @@ impl<K: Kind> MixedKernel for SegmentsKernel<'_, '_, K> {
                 at += <F<S>>::LANES;
             }
         }
+        self.left
+            .finish::<S, _, 8, 4>(&self.kind.full(), &self.input, &mut self.out);
     }
 }
 
@@ -413,20 +417,15 @@ impl<K: Kind> SegmentsKernel<'_, '_, K> {
         let mut lane = 0;
         while lane < count {
             let i = pairs[lane] as usize;
-            let mut result = [rows[0][lane], rows[1][lane], rows[2][lane], rows[3][lane]];
             if good >> lane & 1 == 0 {
-                let mut one = [0.0; 8];
+                self.left
+                    .add::<S, _, 8, 4>(i, &full, &self.input, &mut self.out);
+            } else {
                 k = 0;
-                while k < 8 {
-                    one[k] = self.input[k][i];
+                while k < 4 {
+                    self.out[k][i] = rows[k][lane];
                     k += 1;
                 }
-                result = full.rest(one);
-            }
-            k = 0;
-            while k < 4 {
-                self.out[k][i] = result[k];
-                k += 1;
             }
             lane += 1;
         }
@@ -454,6 +453,7 @@ pub(crate) fn segment_crossings(
                 kind,
                 input: input.map(|column| &column[at..end]),
                 out: part,
+                left: Left::NONE,
             });
             at = end;
         }
@@ -565,6 +565,7 @@ mod tests {
                         kind,
                         input: input.map(|column| &column[..n]),
                         out: out.each_mut().map(|column| &mut column[..]),
+                        left: Left::NONE,
                     },
                 );
                 for i in 0..n {

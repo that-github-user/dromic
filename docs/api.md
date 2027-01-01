@@ -1,11 +1,11 @@
 ---
 title: API Reference
-description: Complete searchable API reference for all 90 Python exports of dromic, plus direct-scalar Rust SIMD (dromic.rust) and Numba GPU/CPU kernels (dromic.numba).
+description: Complete searchable API reference for all 91 Python exports of dromic, plus direct-scalar Rust SIMD (dromic.rust) and Numba GPU/CPU kernels (dromic.numba).
 ---
 
 # API Reference
 
-Complete searchable reference for all **90 public exports** of `dromic`, plus the optional direct-scalar accelerator modules [`dromic.rust`](#direct-rust-scalars-dromicrust) (**42 exports**) and [`dromic.numba`](#numba-device-kernels-dromicnumba) (**15 exports**). See [Conventions & Recipes](conventions.md) for coordinate ordering, broadcasting, `out=` buffers, `MaskedArray`, arrays of PyTorch, JAX, and other libraries, and GIS / GeoArrow interoperability rules.
+Complete searchable reference for all **91 public exports** of `dromic`, plus the optional direct-scalar accelerator modules [`dromic.rust`](#direct-rust-scalars-dromicrust) (**43 exports**) and [`dromic.numba`](#numba-device-kernels-dromicnumba) (**15 exports**). See [Conventions & Recipes](conventions.md) for coordinate ordering, broadcasting, `out=` buffers, `MaskedArray`, arrays of PyTorch, JAX, and other libraries, and GIS / GeoArrow interoperability rules.
 
 ---
 
@@ -59,6 +59,7 @@ Complete searchable reference for all **90 public exports** of `dromic`, plus th
 ::: dromic.geodesic_cross_track_scalar
 ::: dromic.geodesic_nearest_on_path
 ::: dromic.geodesic_intersect
+::: dromic.geodesic_intersections_within
 ::: dromic.geodesic_segment_intersect
 ::: dromic.geodesic_rhumb_intersect
 ::: dromic.geodesic_rhumb_intersect_scalar
@@ -167,7 +168,7 @@ In unwrapped ellipsoidal Mercator coordinates $(\Lambda, \psi)$, every non-polar
 
 ## Direct Rust Scalars (`dromic.rust`)
 
-Requires `pip install "dromic[rust]"`. Exposes **42 direct `METH_FASTCALL` scalar entrypoints** (`~92–408 ns` for rhumb/geodesic scalars plus differential inverse, nearest-on-path, rhumb–rhumb, and loxodrome–orthodrome intersections) and SIMD ISA diagnostics (`cpu_isa()`), with zero `pyproj` import.
+Requires `pip install "dromic[rust]"`. Exposes **43 direct `METH_FASTCALL` scalar entrypoints** (`~92–408 ns` for rhumb/geodesic scalars plus differential inverse, nearest-on-path, rhumb–rhumb, geodesic–geodesic, and loxodrome–orthodrome intersections) and SIMD ISA diagnostics (`cpu_isa()`), with zero `pyproj` import.
 
 ::: dromic.rust
     options:
@@ -175,7 +176,7 @@ Requires `pip install "dromic[rust]"`. Exposes **42 direct `METH_FASTCALL` scala
       members:
         - pack_ellipsoid
 
-See [Conventions & Recipes (`dromic.rust` table)](conventions.md#dromicrust-direct-meth_fastcall-submodule-39-exports) for the complete `dromic.rust` signature reference.
+See [Conventions & Recipes (`dromic.rust` table)](conventions.md#dromicrust-direct-meth_fastcall-submodule-43-exports) for the complete `dromic.rust` signature reference.
 
 ---
 

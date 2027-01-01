@@ -55,6 +55,7 @@ from dromic._geodesic import (
     geodesic_distance_scalar,
     geodesic_intermediate,
     geodesic_intersect,
+    geodesic_intersections_within,
     geodesic_inverse,
     geodesic_inverse_full,
     geodesic_inverse_full_scalar,
@@ -159,10 +160,10 @@ from dromic._rhumb_scalar import (
 from dromic._torch import run as _run
 from dromic._types import ArrayInput, ArrayLike, FloatArray, ScalarInput
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 
 RhumbBackend = Literal["numpy", "numba", "rust"]
-_EXPECTED_RUST_ABI: int = 6
+_EXPECTED_RUST_ABI: int = 7
 _RhumbScalarKernel = Callable[[float, float, float, float], tuple[float, float]]
 _RhumbScalarReduceKernel = Callable[[float, float, float, float], float]
 _RhumbNumbaPathKernel = Callable[[NDArray[Any], NDArray[Any]], float]
@@ -702,6 +703,7 @@ def _rust_geodesic_template() -> _GeodesicBundle:
         ell_polygon=mod.geodesic_polygon_area_perimeter_ellipsoid,
         intersect_scalar=mod.geodesic_intersect_scalar,
         intersect_batch=mod.geodesic_intersect_batch,
+        intersections_within_scalar=getattr(mod, "geodesic_intersections_within_scalar", None),
         segment_intersect_scalar=mod.geodesic_segment_intersect_scalar,
         segment_intersect_batch=mod.geodesic_segment_intersect_batch,
         geod_xtd_scalar=mod.geodesic_cross_track_scalar,
@@ -3343,6 +3345,7 @@ __all__ = [
     "geodesic_distance_scalar",
     "geodesic_intermediate",
     "geodesic_intersect",
+    "geodesic_intersections_within",
     "geodesic_inverse",
     "geodesic_inverse_full",
     "geodesic_inverse_full_scalar",

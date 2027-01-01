@@ -3807,7 +3807,7 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
         const kb = Math.round(mod.byteLength / 1024);
         badgeEl.className = "dex-badge dex-badge-ready";
         badgeEl.dataset.state = "ready";
-        badgeEl.title = "dromic-core v1.1.0 WebAssembly (" + kb + " KB) — running locally at 60 FPS";
+        badgeEl.title = "dromic-core v1.2.0 WebAssembly (" + kb + " KB) — running locally at 60 FPS";
         badgeTextEl.textContent = "WASM Ready";
         recomputeAndDraw(false);
       })

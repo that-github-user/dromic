@@ -303,4 +303,10 @@ pub mod Exceptions
 pub mod Flatchoice
 pub mod Flatways
 pub mod Flatdecision
+pub mod Shortest
+pub mod Geodesiclattice
+pub mod Separation
+pub mod Passes
+pub mod Passgain
+pub mod Results6
 pub mod Decision

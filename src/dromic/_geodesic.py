@@ -41,17 +41,18 @@ from dromic._geodesic_array_api import (
     geodesic_path_length_array_api,
     geodesic_pdist_array_api,
 )
+from dromic._geodesic_crossings import (
+    crossings_within,
+    nearest_crossing,
+    nearest_crossings,
+    segment_crossing,
+    segment_crossings,
+)
 from dromic._geodesic_foot import (
     Leg,
     distances_from_leg,
     distances_from_leg_arrays,
     distances_from_segments,
-)
-from dromic._geodesic_lines import (
-    nearest_crossing,
-    nearest_crossings,
-    segment_crossing,
-    segment_crossings,
 )
 from dromic._geodesic_numpy import (
     GeodesicEllipsoidParams,
@@ -311,6 +312,7 @@ class _GeodesicBundle(NamedTuple):
     ell_polygon: Any = None
     intersect_scalar: Any = None
     intersect_batch: Any = None
+    intersections_within_scalar: Any = None
     segment_intersect_scalar: Any = None
     segment_intersect_batch: Any = None
     geod_xtd_scalar: Any = None
@@ -4610,8 +4612,8 @@ def geodesic_intersect(
     Solves for the intersection minimizing `|s1| + |s2|` of the infinite geodesics defined
     by `(lat1, lon1, azi1)` and `(lat2, lon2, azi2)`. Two samples on the auxiliary sphere are
     enough, without iteration, because the longitude there changes with the longitude on the
-    ellipsoid at a rate known in closed form (three samples for nearly parallel geodesics).
-    Supports both scalar inputs and NumPy-broadcast arrays.
+    ellipsoid at a rate known in closed form. Supports both scalar inputs and NumPy-broadcast
+    arrays. `geodesic_intersections_within` gives all crossings within given lengths.
 
     Returns `NaN`s on invalid domain inputs and for collinear/coincident geodesics.
 
@@ -4713,6 +4715,92 @@ def geodesic_intersect(
         _effective_intersect_workers(threads, n),
     )
     return o_lat, o_lon, o_s1, o_s2
+
+
+def geodesic_intersections_within(
+    lat1: float,
+    lon1: float,
+    azi1: float,
+    lat2: float,
+    lon2: float,
+    azi2: float,
+    s1_max: float,
+    s2_max: float,
+    *,
+    s1_min: float = 0.0,
+    s2_min: float = 0.0,
+    sum_max: float | None = None,
+    max_hits: int = 1024,
+) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]:
+    """Find all intersections of two WGS84 geodesics within given lengths.
+
+    Returns up to ``max_hits`` crossings with ``s1_min <= s1 <= s1_max`` and
+    ``s2_min <= s2 <= s2_max``, sorted by ascending ``s1``. Lengths are signed and count from the
+    given points. ``sum_max`` also limits ``|s1| + |s2|``, the distance of a crossing from both
+    given points. A geodesic passes through both hemispheres in turn, and two passes through the
+    same hemisphere cross if and only if their ends on the equator interlace. Therefore the list is
+    complete without a search, and every crossing takes two samples on the auxiliary sphere
+    (`docs/derivation.md`, Section 6.2.1).
+
+    For two descriptions of the same geodesic, the list contains the places where it crosses itself.
+    There are no crossings for invalid coordinates, for an empty range, and for lengths beyond
+    ``1e12`` meters.
+
+    Parameters
+    ----------
+    lat1, lon1, azi1 : float
+        First geodesic origin latitude, longitude, and initial azimuth (degrees).
+    lat2, lon2, azi2 : float
+        Second geodesic origin latitude, longitude, and initial azimuth (degrees).
+    s1_max, s2_max : float
+        Upper bounds of both lengths in meters.
+    s1_min, s2_min : float, default 0.0
+        Lower bounds of both lengths in meters. Negative lengths lie behind the given points.
+    sum_max : float, optional
+        Upper bound of ``|s1| + |s2|`` in meters.
+    max_hits : int, default 1024
+        Maximum number of crossings returned in ascending ``s1`` order.
+
+    Returns
+    -------
+    lats, lons, s1, s2 : ndarray of float64
+        Four 1-D arrays of identical length ``N`` sorted by ascending ``s1``.
+
+    Examples
+    --------
+    >>> import dromic
+    >>> lats, lons, s1, s2 = dromic.geodesic_intersections_within(
+    ...     0.0, 0.0, 45.0, 10.0, 20.0, 300.0, 40_000_000.0, 40_000_000.0
+    ... )
+    >>> (len(lats), bool(s1[0] < s1[1]))
+    (2, True)
+
+    All crossings with ``|s1| + |s2|`` up to 60,000 km, in all directions:
+
+    >>> r = 60_000_000.0
+    >>> hits = dromic.geodesic_intersections_within(
+    ...     0.0, 0.0, 45.0, 10.0, 20.0, 300.0, r, r, s1_min=-r, s2_min=-r, sum_max=r
+    ... )
+    >>> len(hits[0])
+    9
+    """
+    if (
+        isinstance(max_hits, bool)
+        or not isinstance(max_hits, (int, np.integer))
+        or int(max_hits) < 0
+    ):
+        raise ValueError(f"max_hits must be a non-negative integer, got {max_hits!r}.")
+    n = int(max_hits)
+    lines = float(lat1), float(lon1), float(azi1), float(lat2), float(lon2), float(azi2)
+    first, second = (float(s1_min), float(s1_max)), (float(s2_min), float(s2_max))
+    most = math.inf if sum_max is None else float(sum_max)
+    gb = _active_geodesic_bundle()
+    if gb.intersections_within_scalar is not None:
+        res: tuple[FloatArray, FloatArray, FloatArray, FloatArray] = gb.intersections_within_scalar(
+            *lines, first[1], second[1], first[0], second[0], most, n
+        )
+        return res
+    return crossings_within(*lines, first, second, most, n)
 
 
 def _geodesic_segment_intersect_scalar(
@@ -4906,6 +4994,8 @@ def geodesic_segment_intersect(
     Contract:
     - Returns `(lat, lon, s1, s2)` with `s1 in [0, L1]` and `s2 in [0, L2]` (meters from
       segment starts, endpoint-touching tolerance `1e-6 m`).
+    - An end that both segments share exactly is their crossing, however small the angle is
+      (down to `1e-12` radians), with the given coordinates.
     - Returns `NaN`s when the finite segments do not intersect, either segment is degenerate
       (zero length) or domain-invalid, or the two segments are **collinear / overlapping**.
 
@@ -6750,6 +6840,7 @@ __all__ = [
     "geodesic_distance_scalar",
     "geodesic_intermediate",
     "geodesic_intersect",
+    "geodesic_intersections_within",
     "geodesic_inverse",
     "geodesic_inverse_full",
     "geodesic_inverse_full_scalar",

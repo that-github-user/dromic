@@ -27,16 +27,15 @@ for every pair of geodesics and every angle between them. Therefore two samples 
   which has a closed form as well, removes the next term.
 
 Let ``kappa = |sin(alpha_1 - alpha_2)| / sqrt(1 - (S_1^2 + S_2^2) / 2)`` with the angle at the
-crossing. It is small if the geodesics are almost parallel. In this case the problem starts from the
-points where both geodesics cross the equator, and a third sample is taken. Then
-``|Gamma| <= pi f kappa``, however small the angle is.
+crossing. It is small if the geodesics are almost parallel. In this case both ways are counted from
+the points where the geodesics cross the equator. Then ``|Gamma| <= pi f kappa``, however small the
+angle is, and two samples are always enough (:mod:`dromic._geodesic_crossings`).
 """
 
 from __future__ import annotations
 
 import math
 from collections.abc import Callable, Sequence
-from functools import partial
 from typing import NamedTuple
 
 import numpy as np
@@ -45,7 +44,6 @@ from numpy.typing import NDArray
 from dromic._constants import WGS84_A, WGS84_F
 from dromic._geodesic_numpy import geodesic_inverse_scalar_math
 from dromic._inverse_samples import (
-    ARRAY,
     FLOAT,
     ArcIntegral,
     Functions,
@@ -54,12 +52,10 @@ from dromic._inverse_samples import (
     Real,
     coefficients,
     difference,
-    directions,
     excess,
     inverse_samples,
     inverse_series,
     mean_value,
-    point,
     rotation,
     sine_of_reduced,
 )
@@ -76,28 +72,17 @@ def _wgs84() -> InverseSeries:
 
 
 SERIES: InverseSeries = _wgs84()
-_NEAREST: float = 19_970_000.0
-"""A crossing with ``|s1| + |s2|`` below ``pi b`` is the nearest one (Karney 2024)."""
 _REGULAR: float = 1024.0
-_ALMOST_REGULAR: float = 16.0
-"""Two samples are sufficient for ``|Gamma| <= kappa / 32``, and three for
-``|Gamma| <= kappa / 4``."""
-_PARALLEL: float = 1e-12
-"""Geodesics with a smaller sine of the angle between them do not cross."""
-_TOLERANCE: float = 1e-6
-"""Tolerance in meters at the ends of a segment."""
-_LONGEST: float = 19_300_000.0
-"""Longest segment in meters that ends well before the antipode."""
+"""Two samples are sufficient for ``|Gamma| <= kappa / 32``. This is the square of 32."""
 MANY_TURNS: float = 36_000.0
 """Longitudes and azimuths beyond this value in degrees are reduced before."""
+_TURN: float = 1.02 / 298.0
+"""More than ``f``, for the difference between the longitudes on the ellipsoid and on the sphere."""
 _BLOCK: int = 8192
 PI: float = math.pi
 TAU: float = 2.0 * math.pi
 DEG2RAD: float = math.pi / 180.0
 RAD2DEG: float = 180.0 / math.pi
-
-Crossing4 = tuple[float, float, float, float]
-_NONE: Crossing4 = (math.nan, math.nan, math.nan, math.nan)
 
 
 # --------------------------------------------------------------------------------------------------
@@ -211,6 +196,30 @@ class Line(NamedTuple):
         """``sin(beta)`` and ``cos(beta) cos(alpha)`` at the arc with this sine and cosine."""
         return self.s * cos + self.g * sin, self.g * cos - self.s * sin
 
+    def eastward(self) -> Line:
+        """The mirror image that runs to the east."""
+        return self._replace(sa=abs(self.sa), sin0=abs(self.sin0))
+
+    def on_the_equator(self, cos0: Real) -> Line:
+        """The same geodesic from the equator, where the cosine of its azimuth is ``cos0``."""
+        return Line(
+            0.0,
+            1.0,
+            self.sin0,
+            cos0,
+            self.sin0,
+            cos0,
+            self.chi,
+            self.longitude._replace(start=0.0),
+            self.length._replace(start=0.0),
+            (*self.rough[:3], 0.0),
+        )
+
+    def tilt(self) -> Real:
+        """``cos(alpha_0)^2`` with all digits, also for a geodesic along the equator, where the
+        difference in ``chi`` is 0."""
+        return self.s * self.s + self.g * self.g
+
     def roughly(self, sigma: Real, s: Real, g: Real) -> Real:
         """Integral of ``1 / (1 + w)`` with a few digits."""
         mean, low, high, start = self.rough
@@ -294,9 +303,14 @@ def linear(c: tuple[Real, Real, Real], sin: Real, versine: Real) -> Real:
 
 def coincident(p: Point, q: Point, m: Functions) -> Real:
     """Whether two points are the same."""
-    d, rest = difference(p.lon, q.lon)
+    return same_place(p.lat, p.lon, q.lat, q.lon, m)
+
+
+def same_place(lat1: Real, lon1: Real, lat2: Real, lon2: Real, m: Functions) -> Real:
+    """Whether two pairs of coordinates belong to the same point."""
+    d, rest = difference(lon1, lon2)
     turns = m.rint(d / 360.0)
-    return (p.lat == q.lat) & (((d - 360.0 * turns) + rest == 0.0) | (abs(q.lat) == 90.0))
+    return (lat1 == lat2) & (((d - 360.0 * turns) + rest == 0.0) | (abs(lat2) == 90.0))
 
 
 def wrap(lon: Real, m: Functions) -> Real:
@@ -323,7 +337,7 @@ class _Arcs(NamedTuple):
 
 
 class _Sample(NamedTuple):
-    """The great circles of the second or the third sample."""
+    """The great circles of the second sample."""
 
     at: _Arcs
     arcs: tuple[Arc, Arc]
@@ -344,15 +358,12 @@ class _Sample(NamedTuple):
     """``e^2 cos(beta)^2``."""
 
 
-class _Crossing(NamedTuple):
+class Crossing(NamedTuple):
     """One crossing of two geodesics."""
 
     s1: Real
     s2: Real
     """Lengths in meters from the given points."""
-    arc1: Real
-    arc2: Real
-    """The arcs of the first sample."""
     x: Real
     y: Real
     z: Real
@@ -361,21 +372,24 @@ class _Crossing(NamedTuple):
     """``Gamma`` of the first geodesic."""
     sine: Real
     """Sine of the angle between the geodesics."""
+    arcs: tuple[Real, Real]
+    """Arcs of the first sample."""
     regular: Real
-    """Whether the number of samples is sufficient."""
+    """Whether two samples are sufficient."""
 
     def position(self, lon: Real, m: Functions) -> tuple[Real, Real]:
         """Latitude and longitude in degrees if the first point has the longitude ``lon``."""
         r = m.sqrt(self.x * self.x + self.y * self.y)
         lat = m.atan2(self.z, SERIES.f1 * r) * RAD2DEG
-        omega = m.atan2(self.y, self.x) * RAD2DEG
+        # A pole has every longitude
+        omega = m.where(r == 0.0, 0.0, m.atan2(self.y, self.x)) * RAD2DEG
         return lat, wrap(lon + (omega - RAD2DEG * self.gamma), m)
 
 
 _Linear = tuple[Real, Real, Real]
 
 
-class _Lines(NamedTuple):
+class Lines(NamedTuple):
     """Two geodesics."""
 
     a: Line
@@ -392,7 +406,7 @@ class _Lines(NamedTuple):
     """``sin(lambda)``, ``1 - cos(lambda)``, and ``sin(beta_2 - beta_1)``."""
 
     @classmethod
-    def of(cls, a: Line, b: Line, turn: Real, sep: Separation, m: Functions) -> _Lines:
+    def of(cls, a: Line, b: Line, turn: Real, sep: Separation, m: Functions) -> Lines:
         """``turn`` is ``sin(alpha_1 - alpha_2)``."""
         both = a.c * b.c + a.s * b.s
         # 1 - cos(beta_2 - beta_1)
@@ -430,34 +444,25 @@ class _Lines(NamedTuple):
         m1, m2 = m.sqrt(n1 * n1 + d1 * d1), m.sqrt(n2 * n2 + d2 * d2)
         inv = 1.0 / (m1 * m2)
         i1, i2 = inv * m2, inv * m1
-        return _Arcs(n1 * i1, d1 * i1, n2 * i2, d2 * i2, m1, i1 * sign)
+        # Arcs of 0 and 180 degrees are exact. A small angle would enlarge every rounding error, and
+        # a common start of two geodesics would not stay in its place
+        c1 = m.where(n1 == 0.0, m.copysign(1.0, d1), d1 * i1)
+        c2 = m.where(n2 == 0.0, m.copysign(1.0, d2), d2 * i2)
+        return _Arcs(n1 * i1, c1, n2 * i2, c2, m1, i1 * sign)
 
-    def sample(
-        self, sign: Real, v: Real, o: _Arcs, arcs: tuple[Arc, Arc], three: bool, m: Functions
-    ) -> _Sample:
-        """The great circles for ``omega = lambda + v``."""
+    def sample(self, sign: Real, v: Real, o: _Arcs, arcs: tuple[Arc, Arc], m: Functions) -> _Sample:
+        """The great circles for ``omega = lambda + v``, whose arcs are close to those of the first
+        sample."""
         a, b = self.a, self.b
         cosine = 1.0 - self.versine
-        if three:
-            # Also for more revolutions
-            half = m.sin(0.5 * v)
-            sv, vv = m.sin(v), 2.0 * half * half
-        else:
-            sv, vv = rotation(v)
+        sv, vv = rotation(v)
         sin = self.sin + (cosine * sv - self.sin * vv)
         versine = self.versine + (self.sin * sv + cosine * vv)
         n = self.arcs(sign, sin, versine, m)
-        if three:
-            # The arcs can change by more
-            arcs = (
-                Arc.of(n.s1, n.c1, 0.0, m).beside(arcs[0].sigma, m),
-                Arc.of(n.s2, n.c2, 0.0, m).beside(arcs[1].sigma, m),
-            )
-        else:
-            arcs = (
-                arcs[0].plus(arcsin_small(n.s1 * o.c1 - n.c1 * o.s1)),
-                arcs[1].plus(arcsin_small(n.s2 * o.c2 - n.c2 * o.s2)),
-            )
+        arcs = (
+            arcs[0].plus(arcsin_small(n.s1 * o.c1 - n.c1 * o.s1)),
+            arcs[1].plus(arcsin_small(n.s2 * o.c2 - n.c2 * o.s2)),
+        )
         s, g1 = a.at(n.s1, n.c1)
         t, g2 = b.at(n.s2, n.c2)
         gamma1, gamma2 = a.gamma(arcs[0].sigma, s, g1), b.gamma(arcs[1].sigma, t, g2)
@@ -471,7 +476,9 @@ class _Lines(NamedTuple):
         Rounding errors move the ends of the two arcs apart by some units of the last digit times
         the distance of the given points, divided by the sine of the angle. The scalar product of
         the first end with the direction of the second geodesic at the second end shows this
-        difference. It counts if the distance of the given points is larger than the sine.
+        difference. It counts if the distance of the given points is larger than the sine, or if an
+        eighth of the first arc is, because next to a pole points can be close to each other in
+        spite of very different longitudes.
         """
         a, b, at = self.a, self.b, n.at
         x, y = a.c * at.c1 - a.s * a.ca * at.s1, a.sa * at.s1
@@ -479,18 +486,53 @@ class _Lines(NamedTuple):
         cosine = 1.0 - n.versine
         apart = x * (u * cosine - v * n.sin) + y * (v * cosine + u * n.sin) + n.s * n.g2
         square = self.near * self.near + 2.0 * a.c * b.c * self.versine
-        return m.where(square > at.sine * at.sine, apart, 0.0)
+        needed = m.maximum(square, at.s1 * at.s1 / 64.0) > at.sine * at.sine
+        return m.where(needed, apart, 0.0)
 
-    def crossing(
-        self, sign: Real, turns1: Real, turns2: Real, three: bool, m: Functions
-    ) -> _Crossing:
-        """The crossing that belongs to a sign and to numbers of revolutions on both geodesics,
-        from two samples or from three."""
+    def ahead(self, m: Functions) -> Real:
+        """The sign that belongs to the crossing of the great circles ahead of both given points. If
+        both crossings are next to these points and their antipodes, the points themselves count."""
+        n1, d1, n2, d2 = self.values(self.sin, self.versine)
+        close = abs(n1) + abs(n2) < 0.05 * (abs(d1) + abs(d2))
+        return m.copysign(1.0, m.where(close, d1 + d2, n1 + n2))
+
+    def only(
+        self, sign: Real, arcs: tuple[Real, Real], length1: Real, length2: Real, m: Functions
+    ) -> Real:
+        """Whether two segments with the given lengths can only have the crossing that belongs to a
+        sign and to the arcs of the first sample, or no crossing at all.
+
+        The great circles also cross at the opposite point. A crossing of the geodesics has another
+        longitude on the sphere, by at most ``f (|S_1| sigma_1 + |S_2| sigma_2)`` with the arcs of
+        the segments. This moves the values by at most ``cos(alpha_0)`` of the other geodesic times
+        this difference. A point that lies farther behind the start of a segment, or farther than a
+        quarter of a revolution from its middle, therefore has no crossing of both
+        (``docs/derivation.md``, Theorem 29)."""
+        n1, d1, n2, d2 = (sign * x for x in self.values(self.sin, self.versine))
+        arc1, arc2 = length1 / (SERIES.a * SERIES.f1), length2 / (SERIES.a * SERIES.f1)
+        # Cosine of the arc from the middle of a segment, times the sine of the angle
+        h1 = d1 * m.cos(0.5 * arc1) + n1 * m.sin(0.5 * arc1)
+        h2 = d2 * m.cos(0.5 * arc2) + n2 * m.sin(0.5 * arc2)
+        turn = _TURN * (abs(self.a.sin0) * arc1 + abs(self.b.sin0) * arc2) + 1e-14
+        limit = m.sqrt(m.maximum(self.a.tilt(), self.b.tilt())) * turn
+        not_opposite = m.maximum(m.maximum(n1, h1), m.maximum(n2, h2)) > limit
+        not_here = m.minimum(m.minimum(n1, h1), m.minimum(n2, h2)) < -limit
+        # Otherwise the arcs of a crossing lie at most a quarter of a revolution beside the segments
+        same_turn = m.minimum(arcs[0] - arc1, arcs[1] - arc2) >= -1.5 * PI
+        return not_opposite & (not_here | same_turn)
+
+    def crossing(self, sign: Real, m: Functions, *, passes: bool = False) -> Crossing:
+        """The crossing that belongs to a sign, from two samples. For two passes through a
+        hemisphere, both arcs lie between 0 and 180 degrees, otherwise between -180 and 180
+        degrees."""
         a, b, e2 = self.a, self.b, SERIES.e2
 
         # First sample
         o = self.arcs(sign, self.sin, self.versine, m)
-        arcs = Arc.of(o.s1, o.c1, turns1, m), Arc.of(o.s2, o.c2, turns2, m)
+        arcs = Arc.of(o.s1, o.c1, 0.0, m), Arc.of(o.s2, o.c2, 0.0, m)
+        if passes:
+            # Rounding errors can turn an arc of 180 degrees into one of -180 degrees
+            arcs = arcs[0].beside(0.5 * PI, m), arcs[1].beside(0.5 * PI, m)
         s, g1 = a.at(o.s1, o.c1)
         t, g2 = b.at(o.s2, o.c2)
         one, two = a.roughly(arcs[0].sigma, s, g1), b.roughly(arcs[1].sigma, t, g2)
@@ -499,13 +541,10 @@ class _Lines(NamedTuple):
         step = gamma * p
         curve = -0.5 * e2 * s * (g1 * g2) * o.inv
         v = step + (step * p) * (step * p) * curve
-        limit = _ALMOST_REGULAR if three else _REGULAR
-        regular = gamma * gamma * (0.5 * limit * (a.chi + b.chi)) <= o.sine * o.sine
+        regular = gamma * gamma * (0.5 * _REGULAR * (a.tilt() + b.tilt())) <= o.sine * o.sine
 
-        # Second sample, and the third one
-        n = self.sample(sign, v, o, arcs, three, m)
-        if three:
-            n = self.sample(sign, v + n.delta * _inverse_w(n.y), o, arcs, three, m)
+        # Second sample
+        n = self.sample(sign, v, o, arcs, m)
 
         # The first and the second variation close the gap that is left
         inv, inv_w = n.at.inv, _inverse_w(n.y)
@@ -517,21 +556,21 @@ class _Lines(NamedTuple):
         sin = n.at.s1 + shift * (n.at.c1 - second * n.at.s1)
         cos = n.at.c1 - shift * (n.at.s1 + second * n.at.c1)
         half = 0.5 + n.y * (0.125 + n.y / 16.0)
-        return _Crossing(
+        return Crossing(
             a.meters(n.arcs[0], n.s, n.g1, n.gamma1, more1),
             b.meters(n.arcs[1], n.t, n.g2, n.gamma2, more2),
-            arcs[0].sigma,
-            arcs[1].sigma,
             a.c * cos - a.s * a.ca * sin,
             a.sa * sin,
             n.s + shift * (n.g1 - second * n.s),
             n.gamma1 + half * (e2 * a.sin0) * shift,
             n.at.sine,
+            (arcs[0].sigma, arcs[1].sigma),
             regular,
         )
 
 
-def _from_azimuths(p: Point, azi1: Real, q: Point, azi2: Real, m: Functions) -> _Lines:
+def from_azimuths(p: Point, azi1: Real, q: Point, azi2: Real, m: Functions) -> Lines:
+    """Two geodesics, each given by a point and an azimuth in degrees."""
     sa1, ca1 = _azimuth(azi1, m)
     sa2, ca2 = _azimuth(azi2, m)
     # The sine of the exact difference of the azimuths
@@ -541,167 +580,19 @@ def _from_azimuths(p: Point, azi1: Real, q: Point, azi2: Real, m: Functions) -> 
     s, c = m.sin(x), m.cos(x)
     turn, _ = quadrant(quarters, s + c * tiny, c - s * tiny, m)
     a, b = Line.of(p.s, p.c, sa1, ca1), Line.of(q.s, q.c, sa2, ca2)
-    return _Lines.of(a, b, turn, separation(p, q, m), m)
+    return Lines.of(a, b, turn, separation(p, q, m), m)
 
 
-def _from_directions(
+def from_directions(
     p: Point, d: tuple[Real, Real], q: Point, e: tuple[Real, Real], m: Functions
-) -> _Lines:
+) -> Lines:
     """The same for two points with the sine and the cosine of the azimuths."""
     a, b = Line.of(p.s, p.c, *d), Line.of(q.s, q.c, *e)
-    return _Lines.of(a, b, d[0] * e[1] - d[1] * e[0], separation(p, q, m), m)
+    return Lines.of(a, b, d[0] * e[1] - d[1] * e[0], separation(p, q, m), m)
 
 
 # --------------------------------------------------------------------------------------------------
-# The nearest one of several crossings
-# --------------------------------------------------------------------------------------------------
-
-
-class _Best:
-    """The nearest crossing so far."""
-
-    def __init__(self, lengths: tuple[float, float]) -> None:
-        self.lengths = lengths
-        self.middles = [0.5 * x if x < math.inf else 0.0 for x in lengths]
-        self.cost = math.inf
-        self.result = _NONE
-
-    def may_be_nearer(self, arc1: float, arc2: float) -> bool:
-        """Whether a crossing with these arcs on the sphere may be nearer than the best one."""
-        a = SERIES.a
-        cost = abs(a * arc1 - self.middles[0]) + abs(a * arc2 - self.middles[1])
-        return cost < min(self.cost, _NEAREST) + 0.6 * a
-
-    def compare(self, c: _Crossing, s1: float, s2: float, lon: float) -> None:
-        """Takes the crossing if it is nearer to the given points, or to the middles."""
-        cost = abs(s1 - self.middles[0]) + abs(s2 - self.middles[1])
-        inside = all(
-            length == math.inf or -_TOLERANCE <= s <= length + _TOLERANCE
-            for s, length in zip((s1, s2), self.lengths, strict=True)
-        )
-        if inside and cost < self.cost:
-            self.cost = cost
-            self.result = (*c.position(lon, FLOAT), s1, s2)
-
-
-def _from_points(lines: _Lines, lon: float, best: _Best) -> bool:
-    """All crossings that may be the nearest one. The result is false for geodesics that are almost
-    parallel."""
-    for sign in (1.0, -1.0):
-        arc1 = arc2 = 0.0
-        # Also the other way round on both geodesics
-        for one, two in ((0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)):
-            turns = -math.copysign(one, arc1), -math.copysign(two, arc2)
-            first = one + two == 0.0
-            if not first and not best.may_be_nearer(arc1 + TAU * turns[0], arc2 + TAU * turns[1]):
-                continue
-            c = lines.crossing(sign, *turns, True, FLOAT)
-            if not (c.sine > _PARALLEL and c.regular):
-                return False
-            if first:
-                arc1, arc2 = c.arc1, c.arc2
-            best.compare(c, c.s1, c.s2, lon)
-    return True
-
-
-class _Node(NamedTuple):
-    """The point where a geodesic crosses the equator to the north, and the way from there to the
-    given point."""
-
-    line: Line
-    arc: Arc
-    sin: float
-    cos: float
-    """Sine and cosine of the difference of the longitudes on the sphere."""
-    gamma: float
-    length: float
-
-    @classmethod
-    def of(cls, line: Line) -> _Node:
-        cos0 = math.sqrt(line.s * line.s + line.g * line.g)
-        # The equator starts from the given point
-        sin, cos = (0.0, 1.0) if cos0 == 0.0 else (line.s / cos0, line.g / cos0)
-        arc = Arc.of(sin, cos, 0.0, FLOAT)
-        # The factor cos(beta) is left out, so that this holds for lines from a pole as well
-        y, x = line.sa * line.s, line.ca
-        size = math.sqrt(x * x + y * y)
-        sin, cos = (0.0, 1.0) if size == 0.0 else (y / size, x / size)
-        node = cls(Line.of(0.0, 1.0, line.sin0, cos0), arc, sin, cos, 0.0, 0.0)
-        return node.turned(arc, line)
-
-    def turned(self, arc: Arc, line: Line) -> _Node:
-        """With another number of revolutions between the node and the given point."""
-        gamma = self.line.gamma(arc.sigma, line.s, line.g)
-        length = self.line.meters(arc, line.s, line.g, gamma, 0.0)
-        return self._replace(arc=arc, gamma=gamma, length=length)
-
-
-def _from_nodes(lines: _Lines, lon: float, best: _Best) -> None:
-    """The nearest crossing of two geodesics that are almost parallel, or almost opposite."""
-    a, b = lines.a, lines.b
-    # The cosine of the angle between the great circles. Both shall go the same way.
-    cosine = 1.0 - lines.versine
-    parallels = a.c * b.c + a.s * b.s * cosine
-    turned = a.ca * b.sa * b.s - a.sa * b.ca * a.s
-    same = a.ca * b.ca * cosine + (a.sa * b.sa * parallels + lines.sin * turned)
-    way = math.copysign(1.0, same)
-    b = Line.of(b.s, b.c, way * b.sa, way * b.ca)
-
-    from_ = _Node.of(a)
-    to = _Node.of(b)
-    # Difference of the longitudes of the nodes on the sphere, without angles
-    cos = from_.cos * to.cos + from_.sin * to.sin
-    sin = from_.sin * to.cos - from_.cos * to.sin
-    sin, cos = lines.sin * cos + cosine * sin, cosine * cos - lines.sin * sin
-    to = to.turned(to.arc.beside(from_.arc.sigma, FLOAT), b)
-    apart = to.arc.sigma - from_.arc.sigma
-    # Two segments can also meet after the longer way around the Earth. The nearest crossing lies
-    # there only if both ways between the given points are almost equally long.
-    both = abs(apart) >= PI - 0.1 or best.lengths[0] < math.inf
-    others = (0.0, -math.copysign(1.0, apart)) if both else (0.0,)
-    for other in others:
-        to = to.turned(to.arc.turned(other), b)
-        # The same on the ellipsoid
-        rest = to.gamma - from_.gamma
-        s, c = math.sin(rest), math.cos(rest)
-        s, c = sin * c + cos * s, cos * c - sin * s
-        turn = from_.line.sa * to.line.ca - from_.line.ca * to.line.sa
-        sep = Separation(0.0, s, s * s / (1.0 + c) if c > 0.0 else 1.0 - c)
-        nodes = _Lines.of(from_.line, to.line, turn, sep, FLOAT)
-        start = lon + (from_.gamma - math.atan2(from_.sin, from_.cos)) * RAD2DEG
-
-        for sign in (1.0, -1.0):
-            c0 = nodes.crossing(sign, 0.0, 0.0, True, FLOAT)
-            # Both geodesics make the same number of revolutions
-            more = round((c0.arc1 - c0.arc2) / TAU)
-            for turns in (0.0, 1.0, -1.0):
-                arc1 = c0.arc1 - from_.arc.sigma + TAU * turns
-                arc2 = c0.arc2 - to.arc.sigma + TAU * (turns + more)
-                if not best.may_be_nearer(arc1, way * arc2):
-                    continue
-                c1 = nodes.crossing(sign, turns, turns + more, True, FLOAT)
-                if c1.sine > _PARALLEL:
-                    best.compare(c1, c1.s1 - from_.length, way * (c1.s2 - to.length), start)
-
-
-def _search(lines: _Lines, lon: float, lengths: tuple[float, float]) -> Crossing4:
-    """Searches among several crossings."""
-    best = _Best(lengths)
-    try:
-        known = _from_points(lines, lon, best)
-    except ZeroDivisionError:
-        known = False
-    if not known:
-        try:
-            _from_nodes(lines, lon, best)
-        except ZeroDivisionError:
-            # The same geodesic
-            return _NONE
-    return best.result
-
-
-# --------------------------------------------------------------------------------------------------
-# Results
+# Lists, and the geodesic between two points
 # --------------------------------------------------------------------------------------------------
 
 Kernel = Callable[..., tuple[tuple[FloatArray, ...], BoolArray]]
@@ -738,69 +629,6 @@ def in_blocks(
                 result[i] = y
 
 
-def _nearest(
-    lat1: Real,
-    lon1: Real,
-    azi1: Real,
-    lat2: Real,
-    lon2: Real,
-    azi2: Real,
-    three: bool,
-    m: Functions,
-) -> tuple[tuple[Real, Real, Real, Real], Real]:
-    """The nearest crossing, and whether it is complete."""
-    p, q = point(lat1, lon1, SERIES, m), point(lat2, lon2, SERIES, m)
-    lines = _from_azimuths(p, azi1, q, azi2, m)
-    c = lines.crossing(lines.nearer(m), 0.0, 0.0, three, m)
-    lat, lon = c.position(lon1, m)
-    # The first point itself
-    still = (c.s1 == 0.0) & c.regular
-    lat, lon = m.where(still, lat1, lat), m.where(still, wrap(lon1, m), lon)
-    good = c.regular & (abs(c.s1) + abs(c.s2) <= _NEAREST) & (c.sine > _PARALLEL)
-    return (lat + 0.0, lon, c.s1 + 0.0, c.s2 + 0.0), good
-
-
-def _nearest_block(three: bool, *x: FloatArray) -> tuple[tuple[FloatArray, ...], BoolArray]:
-    lat1, lon1, azi1, lat2, lon2, azi2 = x
-    values, good = _nearest(lat1, lon1, azi1, lat2, lon2, azi2, three, ARRAY)
-    size = np.maximum(np.maximum(abs(lon1), abs(lon2)), np.maximum(abs(azi1), abs(azi2)))
-    return values, good & (abs(lat1) <= 90.0) & (abs(lat2) <= 90.0) & (size <= MANY_TURNS)
-
-
-def nearest_crossing(
-    lat1: float, lon1: float, azi1: float, lat2: float, lon2: float, azi2: float
-) -> Crossing4:
-    """Latitude, longitude, and both lengths of the nearest crossing of two geodesics, each of them
-    given by a point and an azimuth in degrees. All results are NaN if there is none."""
-    if not (
-        abs(lat1) <= 90.0
-        and abs(lat2) <= 90.0
-        and math.isfinite(lon1)
-        and math.isfinite(lon2)
-        and math.isfinite(azi1)
-        and math.isfinite(azi2)
-    ):
-        return _NONE
-    if max(abs(lon1), abs(lon2), abs(azi1), abs(azi2)) > MANY_TURNS:
-        lon1, azi1 = math.remainder(lon1, 360.0), math.remainder(azi1, 360.0)
-        lon2, azi2 = math.remainder(lon2, 360.0), math.remainder(azi2, 360.0)
-    try:
-        values, good = _nearest(lat1, lon1, azi1, lat2, lon2, azi2, False, FLOAT)
-        if good:
-            return values
-    except ZeroDivisionError:
-        pass
-    p, q = point(lat1, lon1, SERIES, FLOAT), point(lat2, lon2, SERIES, FLOAT)
-    lines = _from_azimuths(p, azi1, q, azi2, FLOAT)
-    return _search(lines, p.lon, (math.inf, math.inf))
-
-
-def nearest_crossings(columns: Sequence[FloatArray], out: Sequence[FloatArray]) -> None:
-    """The same for arrays with one dimension."""
-    kernels = [partial(_nearest_block, three) for three in (False, True)]
-    in_blocks(kernels, nearest_crossing, columns, out)
-
-
 class Direction(NamedTuple):
     """The shortest geodesic between two points."""
 
@@ -819,70 +647,3 @@ def direction(lat1: float, lon1: float, lat2: float, lon2: float) -> Direction |
     if not 0.0 < length < math.inf:
         return None
     return Direction(*_azimuth(azi, FLOAT), length)
-
-
-def _between(
-    p: Point, d: tuple[Real, Real, Real], q: Point, e: tuple[Real, Real, Real], m: Functions
-) -> tuple[tuple[Real, Real, Real, Real], Real]:
-    """The crossing of two segments, and whether it is complete."""
-    (sa1, ca1, length1), (sa2, ca2, length2) = d, e
-    lines = _from_directions(p, (sa1, ca1), q, (sa2, ca2), m)
-    # Of two opposite crossings on the sphere, only one can lie ahead of both first points. If both
-    # are next to these points and their antipodes, the points themselves count.
-    n1, d1, n2, d2 = lines.values(lines.sin, lines.versine)
-    close = abs(n1) + abs(n2) < 0.05 * (abs(d1) + abs(d2))
-    sign = m.copysign(1.0, m.where(close, d1 + d2, n1 + n2))
-    c = lines.crossing(sign, 0.0, 0.0, False, m)
-    hit = (
-        (c.s1 >= -_TOLERANCE)
-        & (c.s1 <= length1 + _TOLERANCE)
-        & (c.s2 >= -_TOLERANCE)
-        & (c.s2 <= length2 + _TOLERANCE)
-    )
-    lat, lon = c.position(p.lon, m)
-    good = c.regular & (c.sine > _PARALLEL) & (m.maximum(length1, length2) <= _LONGEST)
-    return (
-        m.where(hit, lat + 0.0, math.nan),
-        m.where(hit, lon, math.nan),
-        m.where(hit, m.minimum(m.maximum(c.s1, 0.0), length1), math.nan),
-        m.where(hit, m.minimum(m.maximum(c.s2, 0.0), length2), math.nan),
-    ), good
-
-
-def _segments_block(*x: FloatArray) -> tuple[tuple[FloatArray, ...], BoolArray]:
-    points = [point(x[i], x[i + 1], SERIES, ARRAY) for i in (0, 2, 4, 6)]
-    p1, p2, p3, p4 = points
-    d, e = directions(p1, p2, SERIES), directions(p3, p4, SERIES)
-    values, good = _between(p1, d, p3, e, ARRAY)
-    for p in points:
-        good = good & (abs(p.lat) <= 90.0) & (abs(p.lon) <= MANY_TURNS)
-    return values, good
-
-
-def segment_crossing(*x: float) -> Crossing4:
-    """Latitude, longitude, and the lengths from the first points of the crossing of two segments,
-    each of them given by the coordinates of two points."""
-    if not (max(map(abs, x[::2])) <= 90.0 and all(map(math.isfinite, x))):
-        return _NONE
-    if max(map(abs, x[1::2])) > MANY_TURNS:
-        x = tuple(math.remainder(v, 360.0) if i % 2 else v for i, v in enumerate(x))
-    d, e = direction(*x[:4]), direction(*x[4:])
-    if d is None or e is None:
-        return _NONE
-    p, q = point(x[0], x[1], SERIES, FLOAT), point(x[4], x[5], SERIES, FLOAT)
-    try:
-        values, good = _between(p, d, q, e, FLOAT)
-        if good:
-            return values
-    except ZeroDivisionError:
-        pass
-    lines = _from_directions(p, d[:2], q, e[:2], FLOAT)
-    lat, lon, s1, s2 = _search(lines, p.lon, (d.length, e.length))
-    if math.isnan(lat):
-        return _NONE
-    return lat + 0.0, lon, min(max(s1, 0.0), d.length), min(max(s2, 0.0), e.length)
-
-
-def segment_crossings(columns: Sequence[FloatArray], out: Sequence[FloatArray]) -> None:
-    """The same for arrays with one dimension."""
-    in_blocks([_segments_block], segment_crossing, columns, out)

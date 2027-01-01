@@ -1,0 +1,16 @@
+-- The theorems on the crossings of two geodesics that belong to the enumeration in `geodesic_crossings.rs` of dromic, with the numbers of docs/derivation.md, Section 6.2.1.
+
+-- Theorem 24: if one geodesic is steeper than the other, the crossings correspond one to one to the pairs of a branch of the steeper one and an integer.
+pub from crossings.Geodesiclattice use one_for_each as theorem_24_one, no_other as theorem_24_all, one_label as theorem_24_label
+
+-- Theorem 25: two passes through the same hemisphere cross if and only if their ends on the equator interlace, and then once. If two passes do not cross, the neighboring passes do.
+pub from crossings.Passes use passes as theorem_25, next_pass as theorem_25_next
+
+-- Theorem 26: counted from the starts of both passes, the longitudes on the sphere and on the ellipsoid differ at most by π f κ. So two samples lead to every crossing.
+pub from crossings.Passgain use pass_gain as theorem_26
+pub from crossings.Twogeodesics use from_the_starts as theorem_26_two_samples
+
+-- Theorem 27: the ways between two different crossings on both geodesics are together at least as long as half a revolution of each geodesic. So a crossing is the closest
+-- one if both lengths together are at most half of that, where half a revolution is at least π b long. And the crossing of two segments is the crossing that is closest to
+-- their midpoints, as Karney conjectured in 2024.
+pub from crossings.Separation use separation as theorem_27, closest_by_length as theorem_27_closest, half_revolution_at_least as theorem_27_least, closest_to_midpoints as theorem_27_segments

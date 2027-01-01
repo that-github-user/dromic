@@ -294,6 +294,7 @@ def test_public_reexports_and_all_contract() -> None:
         "geodesic_distance_scalar",
         "geodesic_intermediate",
         "geodesic_intersect",
+        "geodesic_intersections_within",
         "geodesic_inverse",
         "geodesic_inverse_full",
         "geodesic_inverse_full_scalar",
@@ -350,7 +351,7 @@ def test_public_reexports_and_all_contract() -> None:
         "to_geoarrow",
         "to_lonlat",
     ]
-    assert len(expected) == 90
+    assert len(expected) == 91
     assert dromic.__all__ == expected
     for name in expected:
         assert hasattr(dromic, name), f"Missing top-level export {name!r}"
@@ -423,12 +424,13 @@ def test_public_reexports_and_all_contract() -> None:
     expected_rust_m5 = sorted(
         [
             *expected_rust_m4,
+            "geodesic_intersections_within_scalar",
             "rhumb_intersect_scalar",
             "rhumb_segment_intersect_scalar",
             "rhumb_segment_intersections_scalar",
         ]
     )
-    assert len(expected_rust_m5) == 42
+    assert len(expected_rust_m5) == 43
     abi = int(getattr(dromic_rs, "__abi_version__", 1))
     expected_rust = (
         expected_rust_m5

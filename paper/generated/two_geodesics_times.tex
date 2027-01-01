@@ -1,0 +1,18 @@
+\begin{tabular}{@{}llrrr@{}}
+\toprule
+ & & \multicolumn{2}{c}{this paper (\texttt{dromic})} & \\
+\cmidrule(lr){3-4}
+Problem & Pairs of geodesics & batch & single & GeographicLib \\
+\midrule
+Closest crossing & anywhere & 50 & 296 & 5{,}568 \\
+ & almost parallel & 176 & 794 & 5{,}322 \\
+ & close to the equator or a meridian & 49 & 281 & 5{,}268 \\
+Two segments & anywhere & 54 & 507 & 7{,}978 \\
+ & almost parallel & 161 & 837 & 5{,}487 \\
+ & almost half of the circumference & 401 & 1{,}777 & 8{,}278 \\
+ & close to the equator or a meridian & 111 & 525 & 6{,}181 \\
+All crossings & anywhere, up to 20{,}000~km & -- & 968 & 5{,}696 \\
+ & anywhere, up to 60{,}000~km & -- & 1{,}487 & 49{,}693 \\
+ & anywhere, up to 150{,}000~km & -- & 4{,}560 & 281{,}927 \\
+\bottomrule
+\end{tabular}

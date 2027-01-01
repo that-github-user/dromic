@@ -118,6 +118,23 @@ jobs:
             fi
           )
           cp paper/one_evaluation.pdf built-papers/
+          (
+            cd paper
+            pdflatex -interaction=nonstopmode -halt-on-error two_geodesics.tex
+            bibtex two_geodesics
+            pdflatex -interaction=nonstopmode -halt-on-error two_geodesics.tex
+            pdflatex -interaction=nonstopmode -halt-on-error two_geodesics.tex
+            if grep -E "There were undefined (references|citations)|Citation .* undefined|Reference .* undefined" two_geodesics.log; then
+              echo "ERROR: Undefined LaTeX references or citations detected in two-geodesics manuscript." >&2
+              exit 1
+            fi
+            pdfinfo two_geodesics.pdf
+            if pdftotext two_geodesics.pdf - | grep -qE "Vector figure (source|placeholder)"; then
+              echo "ERROR: Placeholder box found instead of embedded vector PDF figure." >&2
+              exit 1
+            fi
+          )
+          cp paper/two_geodesics.pdf built-papers/
 
       - name: Upload compiled manuscript PDF artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -191,6 +208,7 @@ jobs:
           test -s site/paper/loxodrome_orthodrome_intersection.pdf
           test -s site/paper/loxodrome_geodesic_crossings.pdf
           test -s site/paper/one_evaluation.pdf
+          test -s site/paper/two_geodesics.pdf
           test -s site/assets/dromic_wasm.wasm
           test -s site/explorer/index.html
           test -s site/robots.txt
@@ -231,6 +249,7 @@ jobs:
           test -s "$SITE_DIR/paper/loxodrome_orthodrome_intersection.pdf"
           test -s "$SITE_DIR/paper/loxodrome_geodesic_crossings.pdf"
           test -s "$SITE_DIR/paper/one_evaluation.pdf"
+          test -s "$SITE_DIR/paper/two_geodesics.pdf"
           test -s "$SITE_DIR/assets/dromic_wasm.wasm"
           test -s "$SITE_DIR/explorer/index.html"
           git config user.name "github-actions[bot]"

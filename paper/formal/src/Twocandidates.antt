@@ -1,59 +1,102 @@
--- Theorem 3 of the paper on one evaluation (one_evaluation.tex): only two crossings can be the closest.
+-- Theorem 3 of the paper on one evaluation (one_evaluation.tex): two candidates for the closest crossing.
+from crossings.Curves use iso, lon, residual
+from crossings.Halfrevolution use squared
+from crossings.Lengths use arc_length, cost, lox_length, meridian, sheet
+from crossings.Shortest use Path, along, arc-start, back, join, reduced, shortest_path, shortest_ways
+from mathlib.Algebra.Arithmetic.Int use ℤ↑
+from mathlib.Algebra.Arithmetic.NatCast use #◌
 from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
-from mathlib.Algebra.Order.GroupWithZero.Basic use mul-pos
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
 from mathlib.Base.Notation use ◌≢◌
 from mathlib.Basic.Real.Basic use ℝ
-from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）
 from mathlib.Instances.RealAnalysis use real_analysis
 from mathlib.Order.Defs.LinearOrder use le_total, lt-or-gt_of_ne
-from mathlib.Prelude.Base use -◌, ap, or_elim, or_inl, or_inr, suppose_not, sym, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≤◌, 𝟘
+from mathlib.Order.Defs.PartialOrder use ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, or_elim, or_inl, or_inr, suppose_not, ℤ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
 from mathlib.SolverAdapter.ByReal.Call use by_real
 from mathlib.SolverAdapter.ByReal.Syntax use reals
-from mathlib.SolverAdapter.Calls use by_default, ◌✕◌
+from mathlib.SolverAdapter.Calls use by_default, by_field, field_simp, found, in_field, terms, ◌✕◌, ◌⨾◌
+mod Int where
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-sub, cast-zero
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use pi-pos
 
 -- body
--- X is the surface and d a distance on it. G(s) is the point of the geodesic at the length s from its start G(0), and R(t) the point of
--- the loxodrome at the length t from its start, with a sign for the direction. The hypothesis `shortest` is Lemma 2 of the paper: the
--- geodesic is a shortest path up to half a revolution, of the length H. The other two say that no distance exceeds the length of a way.
-mod _ {X : Type 0} (d : X → X → ℝ) (triangle : (x y z : X) → d x z ≤ d x y + d y z) (G R : ℝ → X) (H : ℝ)
-    (shortest : (s : ℝ) → ∣ s ∣ ≤ H → d (G 𝟘) (G s) ≡ ∣ s ∣) (geodesic : (s : ℝ) → d (G 𝟘) (G s) ≤ ∣ s ∣)
-    (loxodrome : (t t' : ℝ) → d (R t) (R t') ≤ ∣ t - t' ∣) where
-  -- Theorem 3. The crossing P = G(s) = R(t) lies within half a revolution, and the loxodrome reaches Q = G(s') = R(t') later in the same
-  -- direction. Then the sum of the two lengths is not larger for P than for Q.
-  pub two_candidates : (s t s' t' : ℝ) → G s ≡ R t → G s' ≡ R t' → ∣ s ∣ ≤ H → (𝟘 ≤ t × t ≤ t') ∨₁ (t' ≤ t × t ≤ 𝟘) → ∣ s ∣ + ∣ t ∣ ≤ ∣ s' ∣ + ∣ t' ∣
-  two_candidates s t s' t' p q near side =
-      let a : d (G 𝟘) (G s) ≤ d (G 𝟘) (G s') + d (G s') (G s) = triangle (G 𝟘) (G s') (G s) in
-      let b : d (G s') (G s) ≤ ∣ t' - t ∣ = by_real （ ap (λ (x : X). d x (G s)) q ， ap (λ (x : X). d (R t') x) p ， loxodrome t' t ） (reify reals) tt in
-      or_elim side
-        (λ h. by_real （ a ， b ， shortest s near ， geodesic s' ， h ） (reify reals) tt)
-        λ h. by_real （ a ， b ， shortest s near ， geodesic s' ， h ） (reify reals) tt
+-- The geodesic reaches the place σ within half a revolution from its start σ₁. Then its length is not larger than the way along the geodesic to another place σ' and
+-- from there along any curve of the length ℓ to σ. The second curve of Theorem 3 can therefore be any curve.
+pub any_curve : {f α₀ a : ℝ} → 𝟘 ≤ f → f < 𝟙 → 𝟘 < Real.sin α₀ → 𝟘 < Real.cos α₀ → 𝟘 < a → (σ₁ σ σ' : ℝ) (n : ℤ) (ℓ : ℝ) → ∣ σ - σ₁ ∣ ≤ π
+    → Path a (squared f) (reduced α₀ σ') (lon (squared f) α₀ σ') (reduced α₀ σ) (lon (squared f) α₀ σ + # 2 * π * ℤ↑ n) ℓ
+    → ∣ arc_length a (squared f) α₀ σ₁ σ ∣ ≤ ∣ arc_length a (squared f) α₀ σ₁ σ' ∣ + ℓ
+any_curve {f} {α₀} {a} f0 f1 s0 c0 a0 σ₁ σ σ' n ℓ near P =
+    let A = arc_length a (squared f) α₀ σ₁ in
+    let start : A σ₁ ≡ 𝟘 = arc-start a (squared f) α₀ σ₁ in
+    or_elim (le_total σ₁ σ')
+      (λ l. by_real （ shortest_path f0 f1 s0 c0 a0 σ₁ σ n _ near (join (along f0 f1 s0 c0 a0 σ₁ σ₁ σ' l) P) ， start ） (reify reals) tt)
+      λ l. by_real （ shortest_path f0 f1 s0 c0 a0 σ₁ σ n _ near (join (back (along f0 f1 s0 c0 a0 σ₁ σ' σ₁ l)) P) ， start ） (reify reals) tt
 
-  -- The two candidates. Let P₁ and P₂ be the first crossings within half a revolution that the loxodrome reaches in its two directions. One of them
-  -- is a closest crossing within half a revolution.
-  pub closest_of_two : (s₁ t₁ s₂ t₂ : ℝ) → G s₁ ≡ R t₁ → G s₂ ≡ R t₂ → ∣ s₁ ∣ ≤ H → ∣ s₂ ∣ ≤ H → 𝟘 ≤ t₁ → t₂ ≤ 𝟘
-      → ((s t : ℝ) → G s ≡ R t → ∣ s ∣ ≤ H → 𝟘 ≤ t → t₁ ≤ t) → ((s t : ℝ) → G s ≡ R t → ∣ s ∣ ≤ H → t ≤ 𝟘 → t ≤ t₂)
-      → (s t : ℝ) → G s ≡ R t → ∣ s ∣ ≤ H → ∣ s₁ ∣ + ∣ t₁ ∣ ≤ ∣ s ∣ + ∣ t ∣ ∨₁ ∣ s₂ ∣ + ∣ t₂ ∣ ≤ ∣ s ∣ + ∣ t ∣
-  closest_of_two s₁ t₁ s₂ t₂ p₁ p₂ n₁ n₂ z₁ z₂ first₁ first₂ s t p n =
-      or_elim (le_total 𝟘 t)
-        (λ h. or_inl (two_candidates s₁ t₁ s t p₁ p n₁ (or_inl (z₁, first₁ s t p n h))))
-        λ h. or_inr (two_candidates s₂ t₂ s t p₂ p n₂ (or_inr (first₂ s t p n h, z₂)))
+-- Theorem 3. K is `sheet` and J is `cost`, and `lox_length` is the length of the loxodrome from its start, with a sign for the direction. The geodesic reaches the
+-- crossing P at σ within half a revolution, and the loxodrome reaches the crossing Q at σ' later in the same direction. Then J(P) ≤ J(Q).
+pub two_candidates : {f α₀ αr a : ℝ} (lon₀ iso₀ σ₁ μ₀ : ℝ) → 𝟘 ≤ f → f < 𝟙 → 𝟘 < Real.sin α₀ → 𝟘 < Real.cos α₀ → Real.cos αr ≢ 𝟘 → 𝟘 < a → (σ σ' : ℝ) (n n' : ℤ)
+    → sheet (squared f) α₀ αr lon₀ iso₀ σ ≡ ℤ↑ n → sheet (squared f) α₀ αr lon₀ iso₀ σ' ≡ ℤ↑ n' → ∣ σ - σ₁ ∣ ≤ π
+    → (𝟘 ≤ lox_length a (squared f) α₀ αr μ₀ σ × lox_length a (squared f) α₀ αr μ₀ σ ≤ lox_length a (squared f) α₀ αr μ₀ σ')
+      ∨₁ (lox_length a (squared f) α₀ αr μ₀ σ' ≤ lox_length a (squared f) α₀ αr μ₀ σ × lox_length a (squared f) α₀ αr μ₀ σ ≤ 𝟘)
+    → cost a (squared f) α₀ αr σ₁ μ₀ σ ≤ cost a (squared f) α₀ αr σ₁ μ₀ σ'
+unfolding cost
+two_candidates {f} {α₀} {αr} {a} lon₀ iso₀ σ₁ μ₀ f0 f1 s0 c0 cr a0 σ σ' n n' e e' near side =
+    let I = lon (squared f) α₀ in let J = iso (squared f) α₀ in let m = lox_length a (squared f) α₀ αr μ₀ in
+    let κ = Real.cos αr in let P = # 2 * π in let nP : P ≢ 𝟘 = ne_of_gt (by_real Real.pi-pos (reify reals) tt) in
+    let K-is : (t : ℝ) → P * κ * sheet (squared f) α₀ αr lon₀ iso₀ t ≡ κ * (I t - lon₀) - Real.sin αr * (J t - iso₀) = λ t.
+          unfold sheet residual in
+          (let X = κ * (I t - lon₀ - P * ℤ↑ 𝟘) - Real.sin αr * (J t - iso₀) in
+          let e : P * κ * (X / (P * κ)) ≡ X = field_simp (in_field ℝ ⨾ nP ⨾ cr) (reify terms) found tt in
+          e ∙ by_real (ap (λ (x : ℝ). κ * (P * x)) (Int.cast-zero {R = ℝ})) (reify reals) tt) in
+    let r : residual (squared f) α₀ αr (I σ') (J σ') (n - n') σ ≡ 𝟘 =
+          unfold residual in
+          by_real （ K-is σ ， K-is σ' ， ap (λ (x : ℝ). P * κ * x) e ， （ ap (λ (x : ℝ). P * κ * x) e' ， ap (λ (x : ℝ). P * κ * x) (Int.cast-sub {R = ℝ} n n') ） ） (reify reals) tt in
+    let way = shortest_ways f0 f1 s0 c0 a0 αr σ₁ σ σ' (n - n') cr near r in
+    let step : lox_length a (squared f) α₀ αr (meridian a (squared f) α₀ σ') σ ≡ m σ - m σ' = unfold lox_length in by_field (reify terms) tt in
+    let way' : ∣ arc_length a (squared f) α₀ σ₁ σ ∣ ≤ ∣ arc_length a (squared f) α₀ σ₁ σ' ∣ + ∣ m σ - m σ' ∣ = by_real （ way ， ap (λ (x : ℝ). ∣ x ∣) step ） (reify reals) tt in
+    or_elim side (λ h. by_real （ way' ， h ） (reify reals) tt) λ h. by_real （ way' ， h ） (reify reals) tt
 
-  -- The latitude, measured along the meridian, changes by cos αr = c per unit of length of the loxodrome, from m₀ at its start. Of two
-  -- crossings on the same side of the parallel of the start, the one next to it is not farther away. Theorem 12 (b) and (c) use this.
-  pub next_latitude : (m : X → ℝ) (m₀ c : ℝ) → c ≢ 𝟘 → ((t : ℝ) → m (R t) ≡ m₀ + c * t) → (s t s' t' : ℝ) → G s ≡ R t → G s' ≡ R t' → ∣ s ∣ ≤ H
-      → (m₀ ≤ m (G s) × m (G s) ≤ m (G s')) ∨₁ (m (G s') ≤ m (G s) × m (G s) ≤ m₀) → ∣ s ∣ + ∣ t ∣ ≤ ∣ s' ∣ + ∣ t' ∣
-  next_latitude m m₀ c c0 along s t s' t' p q near side =
-      let x : m (G s) ≡ m₀ + c * t = ap m p ∙ along t in
-      let y : m (G s') ≡ m₀ + c * t' = ap m q ∙ along t' in
-      -- c x ≤ c y gives x ≤ y or y ≤ x
-      let up : 𝟘 < c → (a b : ℝ) → c * a ≤ c * b → a ≤ b = λ k a b h. suppose_not λ n. let g : 𝟘 < a - b = by_real n (reify reals) tt in by_real （ h ， k ✕ g ） (reify reals) tt in
-      let down : c < 𝟘 → (a b : ℝ) → c * a ≤ c * b → b ≤ a = λ k a b h. suppose_not λ n.
-            let g : 𝟘 < b - a = by_real n (reify reals) tt in let k' : 𝟘 < - c = by_real k (reify reals) tt in by_real （ h ， k' ✕ g ） (reify reals) tt in
-      two_candidates s t s' t' p q near
-        (or_elim side
-          (λ h.
-            let u : c * 𝟘 ≤ c * t = by_real （ h.0 ， x ） (reify reals) tt in let w : c * t ≤ c * t' = by_real （ h.1 ， x ， y ） (reify reals) tt in
-            or_elim (lt-or-gt_of_ne c0) (λ k. or_inr (down k _ _ w, down k _ _ u)) λ k. or_inl (up k _ _ u, up k _ _ w))
-          λ h.
-            let u : c * t ≤ c * 𝟘 = by_real （ h.1 ， x ） (reify reals) tt in let w : c * t' ≤ c * t = by_real （ h.0 ， x ， y ） (reify reals) tt in
-            or_elim (lt-or-gt_of_ne c0) (λ k. or_inl (down k _ _ u, down k _ _ w)) λ k. or_inr (up k _ _ w, up k _ _ u))
+-- The two candidates. Let P₁ and P₂ be the first crossings within half a revolution that the loxodrome reaches in its two directions. One of them is a closest
+-- crossing within half a revolution.
+pub closest_of_two : {f α₀ αr a : ℝ} (lon₀ iso₀ σ₁ μ₀ : ℝ) → 𝟘 ≤ f → f < 𝟙 → 𝟘 < Real.sin α₀ → 𝟘 < Real.cos α₀ → Real.cos αr ≢ 𝟘 → 𝟘 < a → (p₁ p₂ : ℝ) (n₁ n₂ : ℤ)
+    → sheet (squared f) α₀ αr lon₀ iso₀ p₁ ≡ ℤ↑ n₁ → sheet (squared f) α₀ αr lon₀ iso₀ p₂ ≡ ℤ↑ n₂ → ∣ p₁ - σ₁ ∣ ≤ π → ∣ p₂ - σ₁ ∣ ≤ π
+    → 𝟘 ≤ lox_length a (squared f) α₀ αr μ₀ p₁ → lox_length a (squared f) α₀ αr μ₀ p₂ ≤ 𝟘
+    → ((σ : ℝ) (n : ℤ) → sheet (squared f) α₀ αr lon₀ iso₀ σ ≡ ℤ↑ n → ∣ σ - σ₁ ∣ ≤ π → 𝟘 ≤ lox_length a (squared f) α₀ αr μ₀ σ
+      → lox_length a (squared f) α₀ αr μ₀ p₁ ≤ lox_length a (squared f) α₀ αr μ₀ σ)
+    → ((σ : ℝ) (n : ℤ) → sheet (squared f) α₀ αr lon₀ iso₀ σ ≡ ℤ↑ n → ∣ σ - σ₁ ∣ ≤ π → lox_length a (squared f) α₀ αr μ₀ σ ≤ 𝟘
+      → lox_length a (squared f) α₀ αr μ₀ σ ≤ lox_length a (squared f) α₀ αr μ₀ p₂)
+    → (σ : ℝ) (n : ℤ) → sheet (squared f) α₀ αr lon₀ iso₀ σ ≡ ℤ↑ n → ∣ σ - σ₁ ∣ ≤ π
+    → cost a (squared f) α₀ αr σ₁ μ₀ p₁ ≤ cost a (squared f) α₀ αr σ₁ μ₀ σ ∨₁ cost a (squared f) α₀ αr σ₁ μ₀ p₂ ≤ cost a (squared f) α₀ αr σ₁ μ₀ σ
+closest_of_two {a = a} lon₀ iso₀ σ₁ μ₀ f0 f1 s0 c0 cr a0 p₁ p₂ n₁ n₂ e₁ e₂ h₁ h₂ z₁ z₂ first₁ first₂ σ n e h =
+    let two = two_candidates {a = a} lon₀ iso₀ σ₁ μ₀ f0 f1 s0 c0 cr a0 in
+    or_elim (le_total 𝟘 (lox_length a (squared _) _ _ μ₀ σ))
+      (λ l. or_inl (two p₁ σ n₁ n e₁ e h₁ (or_inl (z₁, first₁ σ n e h l))))
+      λ l. or_inr (two p₂ σ n₂ n e₂ e h₂ (or_inr (first₂ σ n e h l, z₂)))
+
+-- `meridian` is the length of the meridian from the equator to the latitude of a place, and μ₀ is its value at the start of the loxodrome. Of two crossings on the same
+-- side of the parallel of the start, the one next to it is not farther away. Theorem 12 (b) and (c) use this.
+pub next_latitude : {f α₀ αr a : ℝ} (lon₀ iso₀ σ₁ μ₀ : ℝ) → 𝟘 ≤ f → f < 𝟙 → 𝟘 < Real.sin α₀ → 𝟘 < Real.cos α₀ → Real.cos αr ≢ 𝟘 → 𝟘 < a → (σ σ' : ℝ) (n n' : ℤ)
+    → sheet (squared f) α₀ αr lon₀ iso₀ σ ≡ ℤ↑ n → sheet (squared f) α₀ αr lon₀ iso₀ σ' ≡ ℤ↑ n' → ∣ σ - σ₁ ∣ ≤ π
+    → (μ₀ ≤ meridian a (squared f) α₀ σ × meridian a (squared f) α₀ σ ≤ meridian a (squared f) α₀ σ')
+      ∨₁ (meridian a (squared f) α₀ σ' ≤ meridian a (squared f) α₀ σ × meridian a (squared f) α₀ σ ≤ μ₀)
+    → cost a (squared f) α₀ αr σ₁ μ₀ σ ≤ cost a (squared f) α₀ αr σ₁ μ₀ σ'
+next_latitude {f} {α₀} {αr} {a} lon₀ iso₀ σ₁ μ₀ f0 f1 s0 c0 cr a0 σ σ' n n' e e' near side =
+    let c = Real.cos αr in let M = meridian a (squared f) α₀ in let m = lox_length a (squared f) α₀ αr μ₀ in
+    let long : (t : ℝ) → c * m t ≡ M t - μ₀ = λ t. unfold lox_length in field_simp (in_field ℝ ⨾ cr) (reify terms) found tt in
+    let x = long σ in let y = long σ' in
+    -- c a ≤ c b gives a ≤ b or b ≤ a
+    let up : 𝟘 < c → (a b : ℝ) → c * a ≤ c * b → a ≤ b = λ k a b h. suppose_not λ n. let g : 𝟘 < a - b = by_real n (reify reals) tt in by_real （ h ， k ✕ g ） (reify reals) tt in
+    let down : c < 𝟘 → (a b : ℝ) → c * a ≤ c * b → b ≤ a = λ k a b h. suppose_not λ n.
+          let g : 𝟘 < b - a = by_real n (reify reals) tt in let k' : 𝟘 < - c = by_real k (reify reals) tt in by_real （ h ， k' ✕ g ） (reify reals) tt in
+    two_candidates lon₀ iso₀ σ₁ μ₀ f0 f1 s0 c0 cr a0 σ σ' n n' e e' near
+      (or_elim side
+        (λ h.
+          let u : c * 𝟘 ≤ c * m σ = by_real （ h.0 ， x ） (reify reals) tt in let w : c * m σ ≤ c * m σ' = by_real （ h.1 ， x ， y ） (reify reals) tt in
+          or_elim (lt-or-gt_of_ne cr) (λ k. or_inr (down k _ _ w, down k _ _ u)) λ k. or_inl (up k _ _ u, up k _ _ w))
+        λ h.
+          let u : c * m σ ≤ c * 𝟘 = by_real （ h.1 ， x ） (reify reals) tt in let w : c * m σ' ≤ c * m σ = by_real （ h.0 ， x ， y ） (reify reals) tt in
+          or_elim (lt-or-gt_of_ne cr) (λ k. or_inl (down k _ _ u, down k _ _ w)) λ k. or_inr (up k _ _ w, up k _ _ u))

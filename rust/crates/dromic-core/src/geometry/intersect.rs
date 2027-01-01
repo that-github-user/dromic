@@ -8,6 +8,7 @@
 //! - Two geodesics cross again and again. The result is the crossing with the smallest `|s1| + |s2|`,
 //!   for segments the one with the smallest sum of the distances from the middles of both segments.
 //! - Segments include their ends with a tolerance of `1e-6` meters. Lengths are clamped to the segments.
+//!   An end that both segments share exactly is their crossing for every angle above the limit.
 //! - Geodesics that belong to the same great circle of the auxiliary sphere (sine of the angle between
 //!   them up to `1e-12`) have no crossing.
 //! - Without a crossing, for coordinates that are not valid, and for segments without length, all
@@ -39,8 +40,9 @@ pub fn geodesic_intersect_scalar(
 /// Finds the crossing `(lat, lon, s1, s2)` of two WGS84 geodesic segments.
 ///
 /// `s1` and `s2` are the distances in meters from the first points. The ends of a segment belong to it
-/// with a tolerance of `1e-6` meters. All results are `NaN` if the segments do not cross, for
-/// coordinates that are not valid, and for segments that coincide or have no length.
+/// with a tolerance of `1e-6` meters, and a common end has exactly the given coordinates. All results are
+/// `NaN` if the segments do not cross, for coordinates that are not valid, and for segments that coincide
+/// or have no length.
 #[inline]
 #[allow(clippy::too_many_arguments)]
 pub fn geodesic_segment_intersect_scalar(

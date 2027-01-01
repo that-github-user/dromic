@@ -48,13 +48,17 @@ for name in Nearby.reach Nearby.only_point Merged.merged Step.certified_step Sma
     Orders.orders Orders.distance_slope Orders.nth_order Orders.numerator_contact Orders.no_smaller \
     Geodesicpair.real_geodesic Geodesicpair.longitude_increases Geodesicpair.center_exists Geodesicpair.step_exists \
     Geodesicpair.four_places Geodesicpair.one_geodesic Geodesicpair.two_geodesics \
-    Twogeodesics.near_crossing Twogeodesics.two_samples Twogeodesics.from_the_equator \
+    Twogeodesics.near_crossing Twogeodesics.two_samples Twogeodesics.from_the_equator Twogeodesics.from_the_starts \
+    Geodesiclattice.one_for_each Geodesiclattice.no_other Geodesiclattice.one_label \
+    Passes.passes Passes.next_pass Passgain.pass_gain \
+    Separation.separation Separation.closest_by_length Separation.half_revolution_at_least Separation.closest_to_midpoints \
     Twoloxodromes.both_meet Twoloxodromes.no_other Twoloxodromes.has_latitude Twoloxodromes.conformal_way \
     Twoloxodromes.smallest_sum Twoloxodromes.smallest_on_parallel Twoloxodromes.six_terms \
     Firstvariation.first_variation Footongeodesic.slope \
     Footscale.scale_of_foot Footscale.scale_on_sphere Footscale.slope_of_longitudes Loxodromefoot.slope Loxodromefoot.bound Footrate.foot_rate \
     Spherefoot.d_nearness Spherefoot.increases Spherefoot.nearest \
-    Twocandidates.two_candidates Twocandidates.closest_of_two Twocandidates.next_latitude \
+    Shortest.shortest_path Shortest.shortest_ways \
+    Twocandidates.two_candidates Twocandidates.any_curve Twocandidates.closest_of_two Twocandidates.next_latitude \
     Halfrevolution.half_revolution_turn Halfrevolution.half_revolution_ahead Halfrevolution.half_revolution_behind \
     Exceptions.half_revolution_exceptions \
     Halfrevolution.next_pieces Halfrevolution.next_revolution \

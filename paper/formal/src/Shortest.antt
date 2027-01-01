@@ -1,0 +1,1080 @@
+-- Lemma 2 of the paper on one evaluation (one_evaluation.tex): on an oblate ellipsoid and on the sphere no path is shorter than an arc of a geodesic of at most half a
+-- revolution (`shortest_path`).
+--
+-- The proof follows Appendix B.1 there and compares the ellipsoid with the sphere. Let S be the cosine of the highest latitude of a path. The path has at least the
+-- length that `Pays` demands, by the inequality of Cauchy and Schwarz (`step`, `pays`). A geodesic over a vertex has at most this length (`over_the_vertex`). The rate of
+-- the difference is w q, where w is smaller than its value w* where q is positive, and larger where q is negative (`compare`). The difference is therefore at most
+-- w* times the one for the sphere, which is an odd function of the arc (`round`).
+from crossings.Crossing use constant, d_lon, factor, iso_across, iso_odd, lon_across, lon_odd, lon_zero
+from crossings.Curves use cos_sq, cos_sq_pos, has_deriv_iso, iso, lon, residual, speed
+from crossings.Flatways use ShortestPath, by_revolutions
+from crossings.Halfrevolution use squared
+from crossings.Lengths use arc_length, has_deriv_arc, has_deriv_meridian, lox_length, meridian
+from crossings.Nearcircle use up_between
+from crossings.Sphere use sphere_turn
+from mathlib.Algebra.Arithmetic.Int use ℤ↑
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Defs use mul_left_cancel₀
+from mathlib.Algebra.Order.Floor.Defs use ⌊◌⌋
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_nonneg, abs_of_nonneg, abs_of_nonpos, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use mul-pos, mul_nonneg
+from mathlib.Algebra.Order.Ring.Abs use abs-mul
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ, 𝟘ℝ, 𝟙ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use interval_integral-integral_same, ∫⟨◌⋯◌⟩
+from mathlib.Order.Defs.LinearOrder use le_total, lt-or-ge
+from mathlib.Order.Defs.PartialOrder use le_of_lt, le_rfl, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, by_em, max, obtain, or_elim, or_inl, or_inr, refl, subst, suppose_not, sym, ℤ, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, field_simp, found, in_field, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Search.Analysis use continuity
+from mathlib.SolverAdapter.Steps.Omega use all_arith
+from mathlib.Topology.Defs.Basic use Continuous
+from mathlib.Topology.Defs.Filter use ContinuousOn
+mod Continuous where
+  pub from mathlib.Analysis.Real.Sqrt.Continuous use sqrt
+  pub from mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus.Continuous use integral-HasStrictDerivAt
+  pub from mathlib.Topology.Algebra.GroupWithZero.Continuous use div
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use mul
+  pub from mathlib.Topology.Continuous.Continuous use const
+  pub from mathlib.Topology.Order.OrderClosed.Continuous use max
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add, add-const, const-sub, neg, sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, continuous_at, id
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, mul-const
+  pub from mathlib.Analysis.Calculus.Deriv.Pow.HasDerivAt use pow
+mod ContinuousAt where
+  pub from mathlib.Topology.ContinuousOn.ContinuousAt use continuous_within_at
+mod ContinuousOn where
+  pub from mathlib.Topology.Defs.Filter.ContinuousOn use fold
+mod IsCompact where
+  pub from mathlib.Topology.Order.Compact.IsCompact use exists_IsMaxOn, icc
+mod IsMaxOn where
+  pub from mathlib.Order.Filter.Extr.IsMaxOn use iff
+mod HasStrictDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasStrictDerivAt use has_deriv_at
+mod Int where
+  pub from mathlib.Algebra.Order.Floor.Defs.Int use floor-le
+  pub from mathlib.Algebra.Order.Floor.Ring.Int use lt-floor-add-one
+  pub from mathlib.Algebra.Order.Ring.Cast.Int use cast-le
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-add, cast-neg, cast-one, cast-zero
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cos-neg, sin, sin-neg, sin-sq-add-cos-sq
+  pub from mathlib.Analysis.Real.Sqrt.Real use mul_self_sqrt, sq-sqrt, sqrt-le-sqrt, sqrt-one, sqrt-pos, sqrt-zero, sqrt_nonneg
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use cos-pos_of_mem-Ioo, cos_nonneg_of_neg-pi-div-two-le_of_le, pi-pos, sin-le-sin_of_le_of_le-pi-div-two, sin-add-pi, sin-add-two-pi, sin-pi-div-two, sin-pi-sub, cos-pi-sub, cos-add-two-pi
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv.Real use HasDerivAt-sin
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse.Real use arcsin, arcsin-lt-pi-div-two, cos-arcsin, neg-pi-div-two-lt-arcsin, sin-arcsin
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.InverseDeriv.Real use HasDerivAt-arcsin
+mod Set where
+  pub from mathlib.Order.Interval.Set.Defs.Set use Icc, mem-Icc, mem-Ioo
+  pub mod Nonempty where
+    pub from mathlib.Order.Interval.Set.Basic.Set.Nonempty use icc
+
+-- body
+-- The rate w = √(1 - e² cos² β) as a function of y = sin β. It is larger at higher latitudes.
+unfoldable pub w : (e2 y : ℝ) → ℝ
+w e2 y = √ (𝟙 - e2 * (𝟙 - y ^ₙ 2))
+
+-- S is the cosine of the highest latitude of a band around the equator. Inside of it `share` is √(cos² β - S²)/cos² β, and outside it is 0.
+unfoldable pub share : (S y : ℝ) → ℝ
+share S y = √ (max 𝟘 (𝟙 - y ^ₙ 2 - S ^ₙ 2)) / max (𝟙 - y ^ₙ 2) (S ^ₙ 2)
+
+-- What a path has to pay for a change of its latitude, from the equator on
+unfoldable pub V : (e2 S y : ℝ) → ℝ
+V e2 S y = ∫⟨ 𝟘 ⋯ y ⟩ λ (t : ℝ). w e2 t * share S t
+
+mod _ {S : ℝ} (S0 : 𝟘 < S) where
+  low0 : (y : ℝ) → 𝟘 < max (𝟙 - y ^ₙ 2) (S ^ₙ 2)
+  low0 y = by_real (mul-pos S0 S0) (reify reals) tt
+
+  share-cont : Continuous (share S)
+  unfolding share
+  share-cont =
+      Continuous.div (Continuous.sqrt (Continuous.max Continuous.const (search continuity))) (Continuous.max (search continuity) Continuous.const) λ y. ne_of_gt (low0 y)
+
+  share-is : (y : ℝ) → share S y * max (𝟙 - y ^ₙ 2) (S ^ₙ 2) ≡ √ (max 𝟘 (𝟙 - y ^ₙ 2 - S ^ₙ 2))
+  unfolding share
+  share-is y = let n = ne_of_gt (low0 y) in field_simp (in_field ℝ ⨾ n) (reify terms) found tt
+
+  pub share0 : (y : ℝ) → 𝟘 ≤ share S y
+  share0 y = suppose_not λ n.
+      let d : 𝟘 < - share S y = by_real n (reify reals) tt in by_real （ mul-pos d (low0 y) ， share-is y ， Real.sqrt_nonneg (max 𝟘 (𝟙 - y ^ₙ 2 - S ^ₙ 2)) ） (reify reals) tt
+
+  -- Outside of the band
+  pub outside : (y : ℝ) → 𝟙 - y ^ₙ 2 ≤ S ^ₙ 2 → share S y ≡ 𝟘
+  outside y h =
+      let z : √ (max 𝟘 (𝟙 - y ^ₙ 2 - S ^ₙ 2)) ≡ 𝟘 = ap (λ (x : ℝ). √ x) (let q : max 𝟘 (𝟙 - y ^ₙ 2 - S ^ₙ 2) ≡ 𝟘 = by_real h (reify reals) tt in q) ∙ Real.sqrt-zero in
+      mul_left_cancel₀ (ne_of_gt (low0 y)) (by_real （ share-is y ， z ） (reify reals) tt)
+
+  -- and inside
+  pub inside : (y : ℝ) → S ^ₙ 2 ≤ 𝟙 - y ^ₙ 2 → (share S y * (𝟙 - y ^ₙ 2)) ^ₙ 2 ≡ 𝟙 - y ^ₙ 2 - S ^ₙ 2
+  inside y h =
+      let D = 𝟙 - y ^ₙ 2 in
+      let a : max 𝟘 (D - S ^ₙ 2) ≡ D - S ^ₙ 2 = by_real h (reify reals) tt in
+      let b : max D (S ^ₙ 2) ≡ D = by_real h (reify reals) tt in
+      let e : share S y * D ≡ √ (D - S ^ₙ 2) = ap (λ (x : ℝ). share S y * x) (sym b) ∙ share-is y ∙ ap (λ (x : ℝ). √ x) a in
+      ap (λ (x : ℝ). x ^ₙ 2) e ∙ Real.sq-sqrt (by_real h (reify reals) tt)
+
+mod _ {e2 : ℝ} (e0 : 𝟘 ≤ e2) (he : e2 < 𝟙) where
+  pub ww : (y : ℝ) → w e2 y ^ₙ 2 ≡ 𝟙 - e2 * (𝟙 - y ^ₙ 2)
+  unfolding w
+  ww y = Real.sq-sqrt (by_real （ he ， e0 ✕ square y ） (reify reals) tt)
+
+  pub w0 : (y : ℝ) → 𝟘 < w e2 y
+  unfolding w
+  w0 y = Real.sqrt-pos.1 (by_real （ he ， e0 ✕ square y ） (reify reals) tt)
+
+  w-cont : Continuous (w e2)
+  unfolding w
+  w-cont = Continuous.sqrt (search continuity)
+
+  mod _ {S : ℝ} (S0 : 𝟘 < S) where
+    pub dV : (y : ℝ) → HasDerivAt (V e2 S) (w e2 y * share S y) y
+    unfolding V
+    dV y = HasStrictDerivAt.has_deriv_at (Continuous.integral-HasStrictDerivAt (Continuous.mul w-cont (share-cont S0)) 𝟘 y)
+
+    pub V-start : V e2 S 𝟘 ≡ 𝟘
+    unfolding V
+    V-start = interval_integral-integral_same
+
+    pub V-up : (x y : ℝ) → x ≤ y → V e2 S x ≤ V e2 S y
+    V-up x y l = up_between (V e2 S) (λ t. w e2 t * share S t) x y l (λ t _ _. dV t) λ t _ _. mul_nonneg (le_of_lt (w0 t)) (share0 S0 t)
+
+    pub V-odd : (y : ℝ) → V e2 S (- y) ≡ - V e2 S y
+    V-odd y =
+        let e : (t : ℝ) → w e2 (- t) * share S (- t) ≡ w e2 t * share S t = λ t.
+              unfold w share in ap (λ (x : ℝ). √ (𝟙 - e2 * (𝟙 - x)) * (√ (max 𝟘 (𝟙 - x - S ^ₙ 2)) / max (𝟙 - x) (S ^ₙ 2))) (let q : (- t) ^ₙ 2 ≡ t ^ₙ 2 = by_real tt (reify reals) tt in q) in
+        let d : (t : ℝ) → HasDerivAt (λ t. V e2 S (- t) + V e2 S t) 𝟘 t = λ t.
+              HasDerivAt.congr_deriv (HasDerivAt.add (HasDerivAt.comp t {h₂ = V e2 S} (dV (- t)) (HasDerivAt.neg (HasDerivAt.id t))) (dV t)) (by_real (e t) (reify reals) tt) in
+        by_real （ constant _ d y ， ap (V e2 S) {x = - 𝟘} {y = 𝟘} (by_real tt (reify reals) tt) ， V-start ） (reify reals) tt
+
+-- On the sphere w is 1.
+w-round : (y : ℝ) → w 𝟘 y ≡ 𝟙
+unfolding w
+w-round y = ap (λ (x : ℝ). √ x) (let e : 𝟙 - 𝟘 * (𝟙 - y ^ₙ 2) ≡ 𝟙 = by_real tt (reify reals) tt in e) ∙ Real.sqrt-one
+
+flat : 𝟘ℝ < 𝟙
+flat = by_real tt (reify reals) tt
+
+pub quarter : {α₀ : ℝ} → 𝟘 < Real.sin α₀ → 𝟘 < Real.cos α₀ → lon 𝟘 α₀ (π / # 2) ≡ π / # 2
+quarter {α₀} s0 c0 =
+    by_real
+      （ lon_across flat s0 c0 (- π) ， lon_odd flat s0 c0 π ， sphere_turn s0 c0 ， lon_across flat s0 c0 (π / # 2) ，
+        ap (lon 𝟘 α₀) {x = π - - π} {y = # 2 * π} (by_real tt (reify reals) tt) ， ap (lon 𝟘 α₀) {x = π - π / # 2} {y = π / # 2} (by_real tt (reify reals) tt) ） (reify reals) tt
+
+-- The geodesic with the azimuth α₀ at its node
+mod _ {α₀ : ℝ} (s0 : 𝟘 < Real.sin α₀) (c0 : 𝟘 < Real.cos α₀) where
+  unfoldable pub height : ℝ → ℝ
+  height σ = Real.cos α₀ * Real.sin σ
+
+  d-height : (σ : ℝ) → HasDerivAt height (Real.cos α₀ * Real.cos σ) σ
+  unfolding height
+  d-height σ = HasDerivAt.const-mul (Real.cos α₀) (Real.HasDerivAt-sin σ)
+
+  pub wide : (σ : ℝ) → 𝟙 - height σ ^ₙ 2 ≡ Real.sin α₀ ^ₙ 2 + (Real.cos α₀ * Real.cos σ) ^ₙ 2
+  unfolding height
+  wide σ = by_real （ Real.sin-sq-add-cos-sq α₀ ， ap (λ (x : ℝ). Real.cos α₀ ^ₙ 2 * x) (Real.sin-sq-add-cos-sq σ) ） (reify reals) tt
+
+  pub speed-is : (e2 σ : ℝ) → speed e2 α₀ σ ≡ w e2 (height σ)
+  unfolding speed cos_sq w height
+  speed-is e2 σ = refl
+
+  -- The part of the longitude
+  pub part : ℝ → ℝ
+  part σ = Real.sin α₀ / cos_sq α₀ σ
+
+  pub part-is : (σ : ℝ) → part σ * (𝟙 - height σ ^ₙ 2) ≡ Real.sin α₀
+  unfolding part height
+  part-is σ =
+      let n = ne_of_gt (cos_sq_pos flat (ne_of_gt s0) σ) in
+      let e : Real.sin α₀ / cos_sq α₀ σ * cos_sq α₀ σ ≡ Real.sin α₀ = field_simp (in_field ℝ ⨾ n) (reify terms) found tt in unfold cos_sq in e
+
+  pub part0 : (σ : ℝ) → 𝟘 ≤ part σ
+  part0 σ = suppose_not λ n.
+      let d : 𝟘 < - part σ = by_real n (reify reals) tt in
+      by_real （ mul-pos d (let g : 𝟘 < 𝟙 - height σ ^ₙ 2 = by_real （ wide σ ， mul-pos s0 s0 ） (reify reals) tt in g) ， part-is σ ， s0 ） (reify reals) tt
+
+  pub d-lon : {e2 : ℝ} → e2 < 𝟙 → (σ : ℝ) → HasDerivAt (lon e2 α₀) (w e2 (height σ) * part σ) σ
+  unfolding part
+  d-lon {e2} he σ =
+      HasDerivAt.congr_deriv (d_lon he s0 c0 σ)
+        (unfold factor in (let e : speed e2 α₀ σ / cos_sq α₀ σ * Real.sin α₀ ≡ speed e2 α₀ σ * (Real.sin α₀ / cos_sq α₀ σ) = by_field (reify terms) tt in e)
+          ∙ ap (λ (x : ℝ). x * (Real.sin α₀ / cos_sq α₀ σ)) (speed-is e2 σ))
+
+  mod _ {S : ℝ} (S0 : 𝟘 < S) where
+    -- The rate at which the geodesic is longer than the bound of the band
+    rate : ℝ → ℝ
+    rate σ = 𝟙 - S * part σ - share S (height σ) * (Real.cos α₀ * Real.cos σ)
+
+    wide0 : (σ : ℝ) → 𝟘 < 𝟙 - height σ ^ₙ 2
+    wide0 σ = by_real （ wide σ ， mul-pos s0 s0 ） (reify reals) tt
+
+    -- By the inequality of Cauchy and Schwarz it is not negative inside of the band, for both directions in latitude, and it has a positive bound if S differs from
+    -- sin α₀.
+    pub margin : (σ η : ℝ) → η ^ₙ 2 ≡ 𝟙 → S ^ₙ 2 ≤ 𝟙 - height σ ^ₙ 2 → (S - Real.sin α₀) ^ₙ 2 / # 2 ≤ 𝟙 - S * part σ - η * (share S (height σ) * (Real.cos α₀ * Real.cos σ))
+    margin σ η ηη h =
+        let D = 𝟙 - height σ ^ₙ 2 in let b = share S (height σ) in let c = Real.cos α₀ * Real.cos σ in
+        let q = 𝟙 - S * part σ - η * (b * c) in
+        let e : # 2 * (q * D) ≡ (S - Real.sin α₀) ^ₙ 2 + (b * D - η * c) ^ₙ 2 =
+              by_real （ ap (λ (x : ℝ). S * x) (part-is σ) ， inside S0 (height σ) h ， wide σ ， ap (λ (x : ℝ). x * c ^ₙ 2) ηη ） (reify reals) tt in
+        let D0 = wide0 σ in
+        let q0 : 𝟘 ≤ q = suppose_not λ n. let d : 𝟘 < - q = by_real n (reify reals) tt in
+              by_real （ e ， mul-pos d D0 ， square (S - Real.sin α₀) ， square (b * D - η * c) ） (reify reals) tt in
+        by_real （ e ， square (b * D - η * c) ， q0 ✕ square (height σ) ） (reify reals) tt
+
+    rate-by : (σ : ℝ) → S ^ₙ 2 ≤ 𝟙 - height σ ^ₙ 2 → (S - Real.sin α₀) ^ₙ 2 / # 2 ≤ rate σ
+    unfolding rate
+    rate-by σ h = by_real (margin σ 𝟙 (by_real tt (reify reals) tt) h) (reify reals) tt
+
+    rate0 : (σ : ℝ) → S ^ₙ 2 ≤ 𝟙 - height σ ^ₙ 2 → 𝟘 ≤ rate σ
+    rate0 σ h = by_real （ rate-by σ h ， square (S - Real.sin α₀) ） (reify reals) tt
+
+    -- Outside of the band only the longitude counts.
+    rate-out : (σ : ℝ) → 𝟙 - height σ ^ₙ 2 ≤ S ^ₙ 2 → rate σ * (𝟙 - height σ ^ₙ 2) ≡ 𝟙 - height σ ^ₙ 2 - S * Real.sin α₀
+    unfolding rate
+    rate-out σ h =
+        let D = 𝟙 - height σ ^ₙ 2 in
+        by_real （ ap (λ (x : ℝ). S * x) (part-is σ) ， ap (λ (x : ℝ). x * (Real.cos α₀ * Real.cos σ) * D) (outside S0 (height σ) h) ） (reify reals) tt
+
+    -- On the sphere
+    round : ℝ → ℝ
+    round σ = V 𝟘 S (height σ) - (σ - S * lon 𝟘 α₀ σ)
+
+    d-round : (σ : ℝ) → HasDerivAt round (- rate σ) σ
+    unfolding round rate
+    d-round σ =
+        let W = w-round (height σ) in let b = share S (height σ) in let c = Real.cos α₀ * Real.cos σ in
+        HasDerivAt.congr_deriv
+          (HasDerivAt.sub (HasDerivAt.comp σ {h₂ = V 𝟘 S} (dV le_rfl flat S0 (height σ)) (d-height σ)) (HasDerivAt.sub (HasDerivAt.id σ) (HasDerivAt.const-mul S (d-lon flat σ))))
+          (by_real （ ap (λ (x : ℝ). x * b * c) W ， ap (λ (x : ℝ). S * (x * part σ)) W ） (reify reals) tt)
+
+    round-odd : (σ : ℝ) → round (- σ) ≡ - round σ
+    unfolding round height
+    round-odd σ =
+        by_real
+          （ lon_odd flat s0 c0 σ ， V-odd le_rfl flat S0 (Real.cos α₀ * Real.sin σ) ，
+            ap (V 𝟘 S) {x = Real.cos α₀ * Real.sin (- σ)} {y = - (Real.cos α₀ * Real.sin σ)} (by_real (ap (λ (x : ℝ). Real.cos α₀ * x) (Real.sin-neg σ)) (reify reals) tt) ） (reify reals) tt
+
+    round-down : (x y : ℝ) → x ≤ y → ((t : ℝ) → x ≤ t → t ≤ y → S ^ₙ 2 ≤ 𝟙 - height t ^ₙ 2) → round y + (S - Real.sin α₀) ^ₙ 2 / # 2 * (y - x) ≤ round x
+    round-down x y l h =
+        let m = (S - Real.sin α₀) ^ₙ 2 / # 2 in
+        by_real (up_between (λ t. - round t - m * t) (λ t. - - rate t - m * 𝟙) x y l (λ t _ _. HasDerivAt.sub (HasDerivAt.neg (d-round t)) (HasDerivAt.const-mul m (HasDerivAt.id t)))
+          λ t i j. by_real (rate-by t (h t i j)) (reify reals) tt) (reify reals) tt
+
+    -- Between two latitudes of the band
+    between : (σ₁ σ₂ : ℝ) → - (π / # 2) ≤ σ₁ → σ₁ ≤ π / # 2 → - (π / # 2) ≤ σ₂ → σ₂ ≤ π / # 2 → S ^ₙ 2 ≤ 𝟙 - height σ₁ ^ₙ 2 → S ^ₙ 2 ≤ 𝟙 - height σ₂ ^ₙ 2
+        → (t : ℝ) → - σ₁ ≤ t → t ≤ σ₂ → S ^ₙ 2 ≤ 𝟙 - height t ^ₙ 2
+    unfolding height
+    between σ₁ σ₂ a₁ b₁ a₂ b₂ h₁ h₂ t i j =
+        let C = Real.cos α₀ in
+        let u : Real.sin t ≤ Real.sin σ₂ = Real.sin-le-sin_of_le_of_le-pi-div-two (by_real （ b₁ ， i ） (reify reals) tt) b₂ j in
+        let v : - Real.sin σ₁ ≤ Real.sin t = by_real （ Real.sin-le-sin_of_le_of_le-pi-div-two (by_real b₁ (reify reals) tt) (by_real （ j ， b₂ ） (reify reals) tt) i ， Real.sin-neg σ₁ ） (reify reals) tt in
+        let u' : 𝟘 ≤ C * Real.sin σ₂ - C * Real.sin t = by_real (c0 ✕ (let g : 𝟘 ≤ Real.sin σ₂ - Real.sin t = by_real u (reify reals) tt in g)) (reify reals) tt in
+        let v' : 𝟘 ≤ C * Real.sin t + C * Real.sin σ₁ = by_real (c0 ✕ (let g : 𝟘 ≤ Real.sin t + Real.sin σ₁ = by_real v (reify reals) tt in g)) (reify reals) tt in
+        or_elim (le_total 𝟘 (C * Real.sin t))
+          (λ l. by_real （ h₂ ， u' ✕ (let g : 𝟘 ≤ C * Real.sin σ₂ + C * Real.sin t = by_real （ u' ， l ） (reify reals) tt in g) ） (reify reals) tt)
+          λ l. by_real （ h₁ ， v' ✕ (let g : 𝟘 ≤ C * Real.sin σ₁ - C * Real.sin t = by_real （ v' ， l ） (reify reals) tt in g) ） (reify reals) tt
+
+    -- The value w* of w where the rate changes its sign
+    mod _ {e2 : ℝ} (e0 : 𝟘 ≤ e2) (he : e2 < 𝟙) where
+      pub star : ℝ
+      star = √ (𝟙 - e2 * (Real.sin α₀ * max (Real.sin α₀) S))
+
+      star0 : 𝟘 ≤ star
+      unfolding star
+      star0 = Real.sqrt_nonneg (𝟙 - e2 * (Real.sin α₀ * max (Real.sin α₀) S))
+
+      pub star-pos : S ≤ 𝟙 → 𝟘 < star
+      unfolding star
+      star-pos S1 =
+          let T = Real.sin α₀ in
+          let T1 : T ≤ 𝟙 = suppose_not λ n. let d : 𝟘 < T - 𝟙 = by_real n (reify reals) tt in by_real （ mul-pos d d ， d ， Real.sin-sq-add-cos-sq α₀ ， square (Real.cos α₀) ） (reify reals) tt in
+          let m : max T S ≤ 𝟙 = by_real （ T1 ， S1 ） (reify reals) tt in
+          let k : T * max T S ≤ 𝟙 = by_real （ s0 ✕ (let g : 𝟘 ≤ 𝟙 - max T S = by_real m (reify reals) tt in g) ， T1 ） (reify reals) tt in
+          Real.sqrt-pos.1 (by_real （ e0 ✕ (let g : 𝟘 ≤ 𝟙 - T * max T S = by_real k (reify reals) tt in g) ， he ） (reify reals) tt)
+
+      under : (y : ℝ) → Real.sin α₀ * max (Real.sin α₀) S ≤ 𝟙 - y ^ₙ 2 → w e2 y ≤ star
+      unfolding star w
+      under y h = Real.sqrt-le-sqrt (by_real (e0 ✕ (let g : 𝟘 ≤ 𝟙 - y ^ₙ 2 - Real.sin α₀ * max (Real.sin α₀) S = by_real h (reify reals) tt in g)) (reify reals) tt)
+
+      over : (y : ℝ) → 𝟙 - y ^ₙ 2 ≤ Real.sin α₀ * max (Real.sin α₀) S → star ≤ w e2 y
+      unfolding star w
+      over y h = Real.sqrt-le-sqrt (by_real (e0 ✕ (let g : 𝟘 ≤ Real.sin α₀ * max (Real.sin α₀) S - (𝟙 - y ^ₙ 2) = by_real h (reify reals) tt in g)) (reify reals) tt)
+
+      -- w is smaller than w* where the rate is positive, and larger where it is negative.
+      compare : (σ : ℝ) → 𝟘 ≤ (star - w e2 (height σ)) * rate σ
+      compare σ =
+          let T = Real.sin α₀ in let D = 𝟙 - height σ ^ₙ 2 in let W = w e2 (height σ) in
+          let t² : T ^ₙ 2 ≤ D = by_real （ wide σ ， square (Real.cos α₀ * Real.cos σ) ） (reify reals) tt in
+          or_elim (le_total (S ^ₙ 2) D)
+            (λ l.
+              let m : T * max T S ≤ D = or_elim (le_total T S)
+                    (λ k. let e : max T S ≡ S = by_real k (reify reals) tt in by_real （ ap (λ (x : ℝ). T * x) e ， t² ， l ， square (T - S) ） (reify reals) tt)
+                    λ k. let e : max T S ≡ T = by_real k (reify reals) tt in by_real （ ap (λ (x : ℝ). T * x) e ， t² ） (reify reals) tt in
+              mul_nonneg (by_real (under (height σ) m) (reify reals) tt) (rate0 σ l))
+            λ l.
+              let k : T ≤ S = suppose_not λ n. let d : 𝟘 < T - S = by_real n (reify reals) tt in by_real （ mul-pos d s0 ， mul-pos d S0 ， t² ， l ） (reify reals) tt in
+              let e : max T S ≡ S = by_real k (reify reals) tt in
+              let r = rate-out σ l in
+              or_elim (le_total (T * max T S) D)
+                (λ m.
+                  let r0 : 𝟘 ≤ rate σ = suppose_not λ n. let d : 𝟘 < - rate σ = by_real n (reify reals) tt in
+                        by_real （ mul-pos d (wide0 σ) ， r ， m ， ap (λ (x : ℝ). T * x) e ） (reify reals) tt in
+                  mul_nonneg (by_real (under (height σ) m) (reify reals) tt) r0)
+                λ m.
+                  let r0 : rate σ ≤ 𝟘 = suppose_not λ n. let d : 𝟘 < rate σ = by_real n (reify reals) tt in
+                        by_real （ mul-pos d (wide0 σ) ， r ， m ， ap (λ (x : ℝ). T * x) e ） (reify reals) tt in
+                  by_real ((let g : 𝟘 ≤ W - star = by_real (over (height σ) m) (reify reals) tt in g) ✕ (let g : 𝟘 ≤ - rate σ = by_real r0 (reify reals) tt in g)) (reify reals) tt
+
+      -- The length less S times the longitude
+      unfoldable pub excess : ℝ → ℝ
+      excess σ = arc_length 𝟙 e2 α₀ 𝟘 σ - S * lon e2 α₀ σ
+
+      d-excess : (σ : ℝ) → HasDerivAt excess (w e2 (height σ) * (𝟙 - S * part σ)) σ
+      unfolding excess
+      d-excess σ =
+          HasDerivAt.congr_deriv (HasDerivAt.sub (has_deriv_arc {a = 𝟙} he (ne_of_gt s0) 𝟘 σ) (HasDerivAt.const-mul S (d-lon he σ)))
+            (by_real (speed-is e2 σ) (reify reals) tt)
+
+      d-toll : (σ : ℝ) → HasDerivAt (λ σ. V e2 S (height σ)) (w e2 (height σ) * share S (height σ) * (Real.cos α₀ * Real.cos σ)) σ
+      d-toll σ = HasDerivAt.comp σ {h₂ = V e2 S} (dV e0 he S0 (height σ)) (d-height σ)
+
+      -- The difference to w* times the same for the sphere grows on the way.
+      gap : ℝ → ℝ
+      gap σ = V e2 S (height σ) - excess σ - star * round σ
+
+      gap-up : (x y : ℝ) → x ≤ y → gap x ≤ gap y
+      unfolding gap
+      gap-up x y l =
+          up_between (λ σ. V e2 S (height σ) - excess σ - star * round σ) (λ σ. (star - w e2 (height σ)) * rate σ) x y l
+            (λ σ _ _.
+              HasDerivAt.congr_deriv (HasDerivAt.sub (HasDerivAt.sub (d-toll σ) (d-excess σ)) (HasDerivAt.const-mul star (d-round σ)))
+                (unfold rate in by_real tt (reify reals) tt))
+            λ σ _ _. compare σ
+
+      -- North of the vertex of the geodesic
+      north : V e2 S (Real.cos α₀) - star * V 𝟘 S (Real.cos α₀) ≤ V e2 S 𝟙 - star * V 𝟘 S 𝟙
+      north =
+          let T = Real.sin α₀ in let C = Real.cos α₀ in
+          let q = Real.sin-sq-add-cos-sq α₀ in
+          let C1 : C ≤ 𝟙 = by_real （ q ， square T ， c0 ） (reify reals) tt in
+          let far : (t : ℝ) → C ≤ t → 𝟙 - t ^ₙ 2 ≤ T * max T S = λ t h.
+                let a : 𝟙 - t ^ₙ 2 ≤ T ^ₙ 2 = by_real （ q ， (let g : 𝟘 ≤ t - C = by_real h (reify reals) tt in g) ✕ (let g : 𝟘 ≤ t + C = by_real （ h ， c0 ） (reify reals) tt in g) ） (reify reals) tt in
+                let b : T ≤ max T S = by_real tt (reify reals) tt in
+                by_real （ a ， s0 ✕ (let g : 𝟘 ≤ max T S - T = by_real b (reify reals) tt in g) ） (reify reals) tt in
+          up_between (λ t. V e2 S t - star * V 𝟘 S t) (λ t. w e2 t * share S t - star * (w 𝟘 t * share S t)) C 𝟙 C1
+            (λ t _ _. HasDerivAt.sub (dV e0 he S0 t) (HasDerivAt.const-mul star (dV le_rfl flat S0 t)))
+            λ t h _.
+              let g : 𝟘 ≤ w e2 t - star = by_real (over t (far t h)) (reify reals) tt in
+              by_real （ mul_nonneg g (share0 S0 t) ， ap (λ (x : ℝ). star * (x * share S t)) (w-round t) ） (reify reals) tt
+
+      -- A geodesic over its northern vertex, from the arc σ₁ to the arc π - σ₂, is not longer than what the band demands. The last number on the left is not negative.
+      pub over_the_vertex : V 𝟘 S 𝟙 ≡ (𝟙 - S) * (π / # 2) → (σ₁ σ₂ : ℝ) → - (π / # 2) ≤ σ₁ → σ₁ ≤ π / # 2 → - (π / # 2) ≤ σ₂ → σ₂ ≤ π / # 2 → 𝟘 ≤ σ₁ + σ₂
+          → S ^ₙ 2 ≤ 𝟙 - height σ₁ ^ₙ 2 → S ^ₙ 2 ≤ 𝟙 - height σ₂ ^ₙ 2
+          → # 2 * excess (π / # 2) - excess σ₁ - excess σ₂ + star * ((S - Real.sin α₀) ^ₙ 2 / # 2 * (σ₁ + σ₂)) ≤ # 2 * V e2 S 𝟙 - V e2 S (height σ₁) - V e2 S (height σ₂)
+      over_the_vertex total σ₁ σ₂ a₁ b₁ a₂ b₂ pos h₁ h₂ =
+          let v = π / # 2 in
+          let top : height v ≡ Real.cos α₀ = unfold height in by_real (ap (λ (x : ℝ). Real.cos α₀ * x) Real.sin-pi-div-two) (reify reals) tt in
+          let r : round v ≡ V 𝟘 S (Real.cos α₀) - V 𝟘 S 𝟙 =
+                unfold round in by_real （ ap (V 𝟘 S) top ， total ， ap (λ (x : ℝ). S * x) (quarter s0 c0) ） (reify reals) tt in
+          let one : (σ : ℝ) → σ ≤ v → excess v - excess σ ≤ V e2 S 𝟙 - V e2 S (height σ) + star * round σ = λ σ l.
+                by_real （ (let g : V e2 S (height σ) - excess σ - star * round σ ≤ V e2 S (height v) - excess v - star * round v = unfold gap in gap-up σ v l in g) ，
+                  ap (V e2 S) top ， ap (λ (x : ℝ). star * x) r ， north ） (reify reals) tt in
+          let more = (S - Real.sin α₀) ^ₙ 2 / # 2 * (σ₁ + σ₂) in
+          let s : round σ₁ + round σ₂ + more ≤ 𝟘 =
+                by_real （ round-down (- σ₁) σ₂ (by_real pos (reify reals) tt) (between σ₁ σ₂ a₁ b₁ a₂ b₂ h₁ h₂) ， round-odd σ₁ ） (reify reals) tt in
+          by_real （ one σ₁ b₁ ， one σ₂ b₂ ， star0 ✕ (let g : 𝟘 ≤ - (round σ₁ + round σ₂ + more) = by_real s (reify reals) tt in g) ） (reify reals) tt
+
+      excess-odd : (σ : ℝ) → excess (- σ) ≡ - excess σ
+      excess-odd σ =
+          let even : (t : ℝ) → w e2 (height (- t)) * (𝟙 - S * part (- t)) ≡ w e2 (height t) * (𝟙 - S * part t) = λ t.
+                let h : height (- t) ^ₙ 2 ≡ height t ^ₙ 2 = unfold height in by_real (ap (λ (x : ℝ). (Real.cos α₀ * x) ^ₙ 2) (Real.sin-neg t)) (reify reals) tt in
+                unfold w part cos_sq height in ap (λ (x : ℝ). √ (𝟙 - e2 * (𝟙 - x)) * (𝟙 - S * (Real.sin α₀ / (𝟙 - x)))) (unfold height in h) in
+          let start : excess 𝟘 ≡ 𝟘 =
+                unfold excess arc_length in by_real （ ap (λ (x : ℝ). S * x) (lon_zero he s0 c0) ， (let z : ∫⟨ 𝟘 ⋯ 𝟘 ⟩ (λ (t : ℝ). speed e2 α₀ t) ≡ 𝟘 = interval_integral-integral_same in z) ） (reify reals) tt in
+          let d : (t : ℝ) → HasDerivAt (λ t. excess (- t) + excess t) 𝟘 t = λ t.
+                HasDerivAt.congr_deriv (HasDerivAt.add (HasDerivAt.comp t {h₂ = excess} (d-excess (- t)) (HasDerivAt.neg (HasDerivAt.id t))) (d-excess t)) (by_real (even t) (reify reals) tt) in
+          by_real （ constant _ d σ ， ap excess {x = - 𝟘} {y = 𝟘} (by_real tt (reify reals) tt) ， start ） (reify reals) tt
+
+  -- The geodesic in its own band, on the way from its southern to its northern vertex
+  own-rate : (σ : ℝ) → 𝟘 ≤ Real.cos σ → rate s0 σ ≡ 𝟘
+  unfolding rate
+  own-rate σ h =
+      let S = Real.sin α₀ in let D = 𝟙 - height σ ^ₙ 2 in let b = share S (height σ) in let c = Real.cos α₀ * Real.cos σ in
+      let c' : 𝟘 ≤ c = mul_nonneg (le_of_lt c0) h in
+      let l : S ^ₙ 2 ≤ D = by_real （ wide σ ， square c ） (reify reals) tt in
+      let D0 = wide0 s0 σ in
+      let b' : 𝟘 ≤ b * D = mul_nonneg (share0 s0 (height σ)) (le_of_lt D0) in
+      let e : (b * D) ^ₙ 2 ≡ c ^ₙ 2 = by_real （ inside s0 (height σ) l ， wide σ ） (reify reals) tt in
+      let e' : b * D ≡ c = or_elim (le_total (b * D) c)
+            (λ k. suppose_not λ n. let d : 𝟘 < c - b * D = by_real （ k ， n ） (reify reals) tt in by_real （ e ， mul-pos d d ， b' ✕ (let g : 𝟘 ≤ c - b * D = by_real k (reify reals) tt in g) ） (reify reals) tt)
+            λ k. suppose_not λ n. let d : 𝟘 < b * D - c = by_real （ k ， n ） (reify reals) tt in by_real （ e ， mul-pos d d ， c' ✕ (let g : 𝟘 ≤ b * D - c = by_real k (reify reals) tt in g) ） (reify reals) tt in
+      mul_left_cancel₀ (ne_of_gt D0)
+        (by_real （ ap (λ (x : ℝ). S * x) (part-is σ) ， wide σ ， ap (λ (x : ℝ). x * c) e' ） (reify reals) tt)
+
+-- A function without a rate on an interval
+pub level : (F F' : ℝ → ℝ) (x y : ℝ) → x ≤ y → ((t : ℝ) → x ≤ t → t ≤ y → HasDerivAt F (F' t) t) → ((t : ℝ) → x ≤ t → t ≤ y → F' t ≡ 𝟘) → F x ≡ F y
+level F F' x y l d z =
+    by_real
+      （ up_between F F' x y l d (λ t i j. by_real (z t i j) (reify reals) tt) ，
+        up_between (λ t. - F t) (λ t. - F' t) x y l (λ t i j. HasDerivAt.neg (d t i j)) (λ t i j. by_real (z t i j) (reify reals) tt) ） (reify reals) tt
+
+-- Beyond the highest latitude of the band nothing is to pay.
+beyond : {e2 S : ℝ} → 𝟘 ≤ e2 → e2 < 𝟙 → 𝟘 < S → (x y : ℝ) → 𝟘 ≤ x → x ≤ y → 𝟙 - x ^ₙ 2 ≤ S ^ₙ 2 → V e2 S x ≡ V e2 S y
+beyond {e2} {S} e0 he S0 x y x0 l h =
+    level (V e2 S) (λ t. w e2 t * share S t) x y l (λ t _ _. dV e0 he S0 t) λ t i _.
+      let o : 𝟙 - t ^ₙ 2 ≤ S ^ₙ 2 = by_real （ h ， (let g : 𝟘 ≤ t - x = by_real i (reify reals) tt in g) ✕ (let g : 𝟘 ≤ t + x = by_real （ i ， x0 ） (reify reals) tt in g) ） (reify reals) tt in
+      by_real (ap (λ (x : ℝ). w e2 t * x) (outside S0 t o)) (reify reals) tt
+
+-- On the sphere the whole band costs a quarter of a great circle less S times its longitude.
+total-of : {α : ℝ} → 𝟘 < Real.sin α → 𝟘 < Real.cos α → V 𝟘 (Real.sin α) 𝟙 ≡ (𝟙 - Real.sin α) * (π / # 2)
+total-of {α} s0 c0 =
+    let S = Real.sin α in let C = Real.cos α in let v = π / # 2 in
+    let v0 : 𝟘 ≤ v = by_real Real.pi-pos (reify reals) tt in
+    let F = round s0 c0 s0 in
+    let same : F 𝟘 ≡ F v =
+          level F (λ σ. - rate s0 c0 s0 σ) 𝟘 v v0 (λ t _ _. d-round s0 c0 s0 t) λ t i j.
+            by_real (own-rate s0 c0 t (Real.cos_nonneg_of_neg-pi-div-two-le_of_le (by_real （ i ， v0 ） (reify reals) tt) j)) (reify reals) tt in
+    let start : F 𝟘 ≡ 𝟘 = by_real （ round-odd s0 c0 s0 𝟘 ， ap F {x = - 𝟘} {y = 𝟘} (by_real tt (reify reals) tt) ） (reify reals) tt in
+    let top : height s0 c0 v ≡ C = unfold height in by_real (ap (λ (x : ℝ). C * x) Real.sin-pi-div-two) (reify reals) tt in
+    let q = Real.sin-sq-add-cos-sq α in
+    let b = beyond le_rfl flat s0 C 𝟙 (le_of_lt c0) (by_real （ q ， square S ， c0 ） (reify reals) tt) (by_real q (reify reals) tt) in
+    let e : F v ≡ V 𝟘 S C - (v - S * v) = unfold round in by_real （ ap (V 𝟘 S) top ， ap (λ (x : ℝ). S * x) (quarter s0 c0) ） (reify reals) tt in
+    by_real （ same ， start ， e ， b ） (reify reals) tt
+
+pub full : {S : ℝ} → 𝟘 < S → S ≤ 𝟙 → V 𝟘 S 𝟙 ≡ (𝟙 - S) * (π / # 2)
+full {S} S0 S1 =
+    or_elim (lt-or-ge S 𝟙)
+      (λ l.
+        let α = Real.arcsin S in
+        let e : Real.sin α ≡ S = Real.sin-arcsin (by_real S0 (reify reals) tt) S1 in
+        let c : 𝟘 < Real.cos α = by_real （ Real.cos-arcsin S ， Real.sqrt-pos.1 (let g : 𝟘 < 𝟙 - S ^ₙ 2 = by_real （ mul-pos (let k : 𝟘 < 𝟙 - S = by_real l (reify reals) tt in k) S0 ， l ） (reify reals) tt in g) ） (reify reals) tt in
+        sym (ap (λ (x : ℝ). V 𝟘 x 𝟙) e) ∙ total-of {α = α} (by_real （ e ， S0 ） (reify reals) tt) c ∙ ap (λ (x : ℝ). (𝟙 - x) * (π / # 2)) e)
+      λ g.
+        let z = beyond le_rfl flat S0 𝟘 𝟙 le_rfl (by_real tt (reify reals) tt) (by_real （ g ， S1 ， S0 ） (reify reals) tt) in
+        let u : 𝟙 - S ≡ 𝟘 = by_real （ g ， S1 ） (reify reals) tt in
+        by_real （ z ， V-start le_rfl flat S0 ， ap (λ (x : ℝ). x * (π / # 2)) u ） (reify reals) tt
+
+-- What is known of a path of the length L that changes its longitude by Λ and leads from the height h₁ = sin β₁ to the height h₂: its highest latitude, with the
+-- height h, and what it pays to every band that holds the path
+abbrev pub Pays : (a e2 h₁ h₂ Λ L : ℝ) → Type 0
+Pays a e2 h₁ h₂ Λ L =
+    ∃ λ (h : ℝ). (h₁ ^ₙ 2 ≤ h ^ₙ 2 × h₂ ^ₙ 2 ≤ h ^ₙ 2 × h ^ₙ 2 < 𝟙)
+      × ((S : ℝ) → 𝟘 < S → S ^ₙ 2 ≤ 𝟙 - h ^ₙ 2 → a * (S * ∣ Λ ∣ + ∣ V e2 S h - V e2 S h₁ ∣ + ∣ V e2 S h₂ - V e2 S h ∣) ≤ L)
+
+mod _ {e2 α₀ : ℝ} (e0 : 𝟘 ≤ e2) (he : e2 < 𝟙) (s0 : 𝟘 < Real.sin α₀) (c0 : 𝟘 < Real.cos α₀) where
+  abbrev pub E : ℝ → ℝ
+  E = arc_length 𝟙 e2 α₀ 𝟘
+
+  abbrev pub h : ℝ → ℝ
+  h = height s0 c0
+
+  pub low : (σ : ℝ) → Real.sin α₀ ^ₙ 2 ≤ 𝟙 - h σ ^ₙ 2
+  low σ = by_real （ wide s0 c0 σ ， square (Real.cos α₀ * Real.cos σ) ） (reify reals) tt
+
+  -- A geodesic between two neighboring vertices pays just its own band.
+  pub own : (x z : ℝ) → - (π / # 2) ≤ x → x ≤ z → z ≤ π / # 2 → E z - E x ≡ Real.sin α₀ * (lon e2 α₀ z - lon e2 α₀ x) + (V e2 (Real.sin α₀) (h z) - V e2 (Real.sin α₀) (h x))
+  own x z a l b =
+      let S = Real.sin α₀ in
+      let k : V e2 S (h x) - excess s0 c0 s0 e0 he x ≡ V e2 S (h z) - excess s0 c0 s0 e0 he z =
+            level (λ σ. V e2 S (h σ) - excess s0 c0 s0 e0 he σ)
+              (λ σ. w e2 (h σ) * share S (h σ) * (Real.cos α₀ * Real.cos σ) - w e2 (h σ) * (𝟙 - S * part s0 c0 σ)) x z l
+              (λ σ _ _. HasDerivAt.sub (d-toll s0 c0 s0 e0 he σ) (d-excess s0 c0 s0 e0 he σ))
+              λ σ i j.
+                let r : 𝟙 - S * part s0 c0 σ - share S (h σ) * (Real.cos α₀ * Real.cos σ) ≡ 𝟘 =
+                      unfold rate in own-rate s0 c0 σ (Real.cos_nonneg_of_neg-pi-div-two-le_of_le (by_real （ a ， i ） (reify reals) tt) (by_real （ j ， b ） (reify reals) tt)) in
+                by_real (ap (λ (x : ℝ). w e2 (h σ) * x) r) (reify reals) tt in
+      let k' : V e2 S (h x) - (E x - S * lon e2 α₀ x) ≡ V e2 S (h z) - (E z - S * lon e2 α₀ z) = unfold excess in k in
+      by_real k' (reify reals) tt
+
+  mod _ {S : ℝ} (S0 : 𝟘 < S) (S1 : S ≤ 𝟙) where
+    abbrev pub X : ℝ → ℝ
+    X = excess s0 c0 S0 e0 he
+
+    -- The whole band, seen from its highest latitude
+    pub pay-by : (t : ℝ) → S ^ₙ 2 ≡ 𝟙 - t ^ₙ 2 → (x y : ℝ) → - (π / # 2) ≤ x → x ≤ π / # 2 → - (π / # 2) ≤ y → y ≤ π / # 2 → 𝟘 ≤ x + y → h x ^ₙ 2 ≤ t ^ₙ 2 → h y ^ₙ 2 ≤ t ^ₙ 2
+        → # 2 * X (π / # 2) - X x - X y + star s0 c0 S0 e0 he * ((S - Real.sin α₀) ^ₙ 2 / # 2 * (x + y)) ≤ ∣ V e2 S t - V e2 S (h x) ∣ + ∣ V e2 S (h y) - V e2 S t ∣
+    pay-by t e x y a₁ b₁ a₂ b₂ pos l₁ l₂ =
+        let k = over_the_vertex s0 c0 S0 e0 he (full S0 S1) x y a₁ b₁ a₂ b₂ pos (by_real （ e ， l₁ ） (reify reals) tt) (by_real （ e ， l₂ ） (reify reals) tt) in
+        let r : 𝟘 ≤ ∣ t ∣ × ∣ t ∣ ≤ 𝟙 × 𝟙 - ∣ t ∣ ^ₙ 2 ≤ S ^ₙ 2 =
+              let a : ∣ t ∣ ^ₙ 2 ≡ t ^ₙ 2 = by_real tt (reify reals) tt in
+              (abs_nonneg t, suppose_not (λ n. let d : 𝟘 < ∣ t ∣ - 𝟙 = by_real n (reify reals) tt in by_real （ a ， e ， square S ， mul-pos d d ， d ） (reify reals) tt), by_real （ a ， e ） (reify reals) tt) in
+        let m : V e2 S ∣ t ∣ ≡ V e2 S 𝟙 = beyond e0 he S0 ∣ t ∣ 𝟙 r.0 r.1 r.2 in
+        let u : - h x ≤ h y =
+              unfold height in
+              (let i = Real.sin-le-sin_of_le_of_le-pi-div-two {x = - x} {y = y} (by_real b₁ (reify reals) tt) b₂ (by_real pos (reify reals) tt) in
+              by_real (c0 ✕ (let g : 𝟘 ≤ Real.sin y + Real.sin x = by_real （ i ， Real.sin-neg x ） (reify reals) tt in g)) (reify reals) tt) in
+        let v : 𝟘 ≤ V e2 S (h x) + V e2 S (h y) = by_real （ V-up e0 he S0 (- h x) (h y) u ， V-odd e0 he S0 (h x) ） (reify reals) tt in
+        or_elim (le_total 𝟘 t)
+          (λ p. let i : V e2 S ∣ t ∣ ≡ V e2 S t = ap (V e2 S) (abs_of_nonneg p) in by_real （ k ， m ， i ） (reify reals) tt)
+          λ p. let i : V e2 S ∣ t ∣ ≡ - V e2 S t = ap (V e2 S) (abs_of_nonpos p) ∙ V-odd e0 he S0 t in by_real （ k ， m ， i ， v ） (reify reals) tt
+
+    pay : (t : ℝ) → S ^ₙ 2 ≡ 𝟙 - t ^ₙ 2 → (x y : ℝ) → - (π / # 2) ≤ x → x ≤ π / # 2 → - (π / # 2) ≤ y → y ≤ π / # 2 → 𝟘 ≤ x + y → h x ^ₙ 2 ≤ t ^ₙ 2 → h y ^ₙ 2 ≤ t ^ₙ 2
+        → # 2 * X (π / # 2) - X x - X y ≤ ∣ V e2 S t - V e2 S (h x) ∣ + ∣ V e2 S (h y) - V e2 S t ∣
+    pay t e x y a₁ b₁ a₂ b₂ pos l₁ l₂ =
+        by_real （ pay-by t e x y a₁ b₁ a₂ b₂ pos l₁ l₂ ， star0 s0 c0 S0 e0 he ✕ ((let g : 𝟘 ≤ (S - Real.sin α₀) ^ₙ 2 / # 2 = by_real (square (S - Real.sin α₀)) (reify reals) tt in g) ✕ pos) ） (reify reals) tt
+
+    -- In a band that is wider than its own the geodesic is longer than S times its longitude.
+    X-up : S ≤ Real.sin α₀ → (x y : ℝ) → x ≤ y → X x ≤ X y
+    X-up st x y l =
+        up_between X (λ σ. w e2 (h σ) * (𝟙 - S * part s0 c0 σ)) x y l (λ σ _ _. d-excess s0 c0 S0 e0 he σ) λ σ _ _.
+          let D = 𝟙 - h σ ^ₙ 2 in let q = 𝟙 - S * part s0 c0 σ in
+          let D0 : 𝟘 < D = by_real （ low σ ， mul-pos s0 s0 ） (reify reals) tt in
+          let r : q * D ≡ D - S * Real.sin α₀ = by_real (ap (λ (x : ℝ). S * x) (part-is s0 c0 σ)) (reify reals) tt in
+          mul_nonneg (le_of_lt (w0 e0 he (h σ))) (suppose_not λ n. let d : 𝟘 < - q = by_real n (reify reals) tt in
+            by_real （ mul-pos d D0 ， r ， low σ ， s0 ✕ (let g : 𝟘 ≤ Real.sin α₀ - S = by_real st (reify reals) tt in g) ） (reify reals) tt)
+
+    pub X-across : (y : ℝ) → X (π - y) ≡ # 2 * X (π / # 2) - X y
+    X-across y =
+        let v = π / # 2 in
+        let same : (t : ℝ) → w e2 (h (π - t)) * (𝟙 - S * part s0 c0 (π - t)) ≡ w e2 (h t) * (𝟙 - S * part s0 c0 t) = λ t.
+              unfold height part cos_sq in ap (λ (x : ℝ). w e2 (Real.cos α₀ * x) * (𝟙 - S * (Real.sin α₀ / (𝟙 - (Real.cos α₀ * x) ^ₙ 2)))) (Real.sin-pi-sub t) in
+        let d : (t : ℝ) → HasDerivAt (λ t. X (π - t) + X t) 𝟘 t = λ t.
+              HasDerivAt.congr_deriv
+                (HasDerivAt.add (HasDerivAt.comp t {h₂ = X} (d-excess s0 c0 S0 e0 he (π - t)) (HasDerivAt.const-sub π (HasDerivAt.id t))) (d-excess s0 c0 S0 e0 he t))
+                (by_real (same t) (reify reals) tt) in
+        by_real （ constant _ d y ， constant _ d v ， ap X {x = π - v} {y = v} (by_real tt (reify reals) tt) ） (reify reals) tt
+
+  -- The arc from x to z, with x between the southern and the northern vertex, against a path between its ends
+  standard : {a : ℝ} → 𝟘 < a → (x z Λ L : ℝ) → - (π / # 2) ≤ x → x ≤ π / # 2 → x ≤ z → z ≤ x + π → lon e2 α₀ z - lon e2 α₀ x ≤ ∣ Λ ∣ → Pays a e2 (h x) (h z) Λ L
+      → a * (E z - E x) ≤ L
+  standard {a} a0 x z Λ L a₁ b₁ l far turn P =
+      obtain P λ t r.
+        let v = π / # 2 in let T = Real.sin α₀ in let D = 𝟙 - t ^ₙ 2 in
+        let D0 : 𝟘 < D = by_real r.0.2 (reify reals) tt in
+        let S = √ D in
+        let S0 : 𝟘 < S = Real.sqrt-pos.1 D0 in
+        let eS : S ^ₙ 2 ≡ D = Real.sq-sqrt (le_of_lt D0) in
+        let S1 : S ≤ 𝟙 = suppose_not λ n. let d : 𝟘 < S - 𝟙 = by_real n (reify reals) tt in by_real （ mul-pos d d ， d ， eS ， square t ） (reify reals) tt in
+        let ends : (R : ℝ) → 𝟘 < R → (G : ℝ) → E z - E x ≤ R * (lon e2 α₀ z - lon e2 α₀ x) + G → a * (R * ∣ Λ ∣ + G) ≤ L → a * (E z - E x) ≤ L = λ R R0 G m p.
+              by_real
+                （ p ， a0 ✕ (let g : 𝟘 ≤ R * ∣ Λ ∣ + G - (E z - E x) = by_real （ m ， R0 ✕ (let g : 𝟘 ≤ ∣ Λ ∣ - (lon e2 α₀ z - lon e2 α₀ x) = by_real turn (reify reals) tt in g) ） (reify reals) tt in g) ） (reify reals) tt in
+        let X' = X S0 S1 in
+        let less : X' z - X' x ≡ E z - E x - S * (lon e2 α₀ z - lon e2 α₀ x) = unfold excess in by_real tt (reify reals) tt in
+        let A = ∣ V e2 S t - V e2 S (h x) ∣ in let B = ∣ V e2 S (h z) - V e2 S t ∣ in
+        let its : X' z - X' x ≤ A + B → a * (E z - E x) ≤ L = λ m.
+              ends S S0 (A + B) (by_real （ m ， less ） (reify reals) tt) (by_real (r.1 S S0 (by_real eS (reify reals) tt)) (reify reals) tt) in
+        or_elim (le_total z v)
+          (λ j.
+            or_elim (le_total (T ^ₙ 2) D)
+              (λ i.
+                let A' = ∣ V e2 T t - V e2 T (h x) ∣ in let B' = ∣ V e2 T (h z) - V e2 T t ∣ in
+                ends T s0 (A' + B') (by_real (own x z a₁ l j) (reify reals) tt) (by_real (r.1 T s0 i) (reify reals) tt))
+              λ i.
+                let st : S ≤ T = suppose_not λ n. let d : 𝟘 < S - T = by_real n (reify reals) tt in by_real （ mul-pos d S0 ， mul-pos d s0 ， eS ， i ） (reify reals) tt in
+                or_elim (le_total 𝟘 (x + z))
+                  (λ pos.
+                    its (by_real （ pay S0 S1 t eS x z a₁ b₁ (by_real （ a₁ ， l ） (reify reals) tt) j pos r.0.0 r.0.1 ， X-up S0 S1 st z v j ） (reify reals) tt))
+                  λ neg.
+                    let turned : (y : ℝ) → h (- y) ≡ - h y = λ y. unfold height in by_real (ap (λ (x : ℝ). Real.cos α₀ * x) (Real.sin-neg y)) (reify reals) tt in
+                    let sq : (y : ℝ) → h y ^ₙ 2 ≤ t ^ₙ 2 → h (- y) ^ₙ 2 ≤ (- t) ^ₙ 2 = λ y q. by_real （ q ， ap (λ (x : ℝ). x ^ₙ 2) (turned y) ） (reify reals) tt in
+                    let k = pay S0 S1 (- t) (by_real eS (reify reals) tt) (- x) (- z) (by_real b₁ (reify reals) tt) (by_real a₁ (reify reals) tt) (by_real j (reify reals) tt)
+                              (by_real （ a₁ ， l ） (reify reals) tt) (by_real neg (reify reals) tt) (sq x r.0.0) (sq z r.0.1) in
+                    let o = V-odd e0 he S0 in
+                    let k' : # 2 * X' v - X' (- x) - X' (- z) ≤ A + B =
+                          by_real
+                            （ k ， o t ，
+                              （ ap (λ (y : ℝ). ∣ V e2 S (- t) - y ∣) (ap (V e2 S) (turned x) ∙ o (h x)) ， ap (λ (y : ℝ). ∣ y - V e2 S (- t) ∣) (ap (V e2 S) (turned z) ∙ o (h z)) ） ，
+                              （ ap (λ (y : ℝ). ∣ y - - V e2 S (h x) ∣) (o t) ， ap (λ (y : ℝ). ∣ - V e2 S (h z) - y ∣) (o t) ） ） (reify reals) tt in
+                    let odd = excess-odd s0 c0 S0 e0 he in
+                    its (by_real （ k' ， odd x ， odd z ， X-up S0 S1 st (- x) v (by_real a₁ (reify reals) tt) ） (reify reals) tt))
+          λ j.
+            let y = π - z in
+            let hy : h y ≡ h z = unfold height in ap (λ (x : ℝ). Real.cos α₀ * x) (Real.sin-pi-sub z) in
+            let k = pay S0 S1 t eS x y a₁ b₁ (by_real （ far ， b₁ ） (reify reals) tt) (by_real j (reify reals) tt) (by_real far (reify reals) tt) r.0.0
+                      (by_real （ r.0.1 ， ap (λ (x : ℝ). x ^ₙ 2) hy ） (reify reals) tt) in
+            its (by_real （ k ， X-across S0 S1 z ， ap (λ (x : ℝ). ∣ V e2 S x - V e2 S t ∣) hy ） (reify reals) tt)
+
+-- A path on the ellipsoid with the equatorial radius a, given by the reduced latitude β and the longitude l. It is made of differentiable pieces, and the length s of a
+-- piece follows from the metric ds² = a² (w² dβ² + cos² β dl²). The poles are left out, because they have no longitude.
+pub data Path (a e2 : ℝ) : (β₁ l₁ β₂ l₂ L : ℝ) → Type 0 where
+  piece : (β l s β' l' s' : ℝ → ℝ) (p q : ℝ) → p ≤ q
+      → ((t : ℝ) → p ≤ t → t ≤ q → - (π / # 2) < β t × β t < π / # 2)
+      → ((t : ℝ) → p ≤ t → t ≤ q → HasDerivAt β (β' t) t × HasDerivAt l (l' t) t × HasDerivAt s (s' t) t)
+      → ((t : ℝ) → p ≤ t → t ≤ q → 𝟘 ≤ s' t × s' t ^ₙ 2 ≡ a ^ₙ 2 * (w e2 (Real.sin (β t)) ^ₙ 2 * β' t ^ₙ 2 + Real.cos (β t) ^ₙ 2 * l' t ^ₙ 2))
+      → Path a e2 (β p) (l p) (β q) (l q) (s q - s p)
+  join : {β₁ l₁ β₂ l₂ β₃ l₃ L M : ℝ} → Path a e2 β₁ l₁ β₂ l₂ L → Path a e2 β₂ l₂ β₃ l₃ M → Path a e2 β₁ l₁ β₃ l₃ (L + M)
+  back : {β₁ l₁ β₂ l₂ L : ℝ} → Path a e2 β₁ l₁ β₂ l₂ L → Path a e2 β₂ l₂ β₁ l₁ L
+
+-- The inequality of Cauchy and Schwarz for one step of a path: k and y are the rates of the longitude and of the latitude, W is w, and c is cos β.
+step : (S b W c k y s a : ℝ) → 𝟘 < a → 𝟘 < c → (b * c ^ₙ 2) ^ₙ 2 ≡ c ^ₙ 2 - S ^ₙ 2 → 𝟘 ≤ s → s ^ₙ 2 ≡ a ^ₙ 2 * (W ^ₙ 2 * y ^ₙ 2 + c ^ₙ 2 * k ^ₙ 2)
+    → a * (S * k + W * b * (c * y)) ≤ s
+step S b W c k y s a a0 c0 e s0 m =
+    let X = S * k + W * b * (c * y) in let Y = W ^ₙ 2 * y ^ₙ 2 + c ^ₙ 2 * k ^ₙ 2 in
+    let i : X ^ₙ 2 * c ^ₙ 2 ≤ Y * c ^ₙ 2 =
+          by_real （ square (S * (W * y) - b * c ^ₙ 2 * (c * k)) ， ap (λ (x : ℝ). x * ((W * y) ^ₙ 2 + (c * k) ^ₙ 2)) e ） (reify reals) tt in
+    let j : X ^ₙ 2 ≤ Y = suppose_not λ n. let d : 𝟘 < X ^ₙ 2 - Y = by_real n (reify reals) tt in by_real （ mul-pos d (mul-pos c0 c0) ， i ） (reify reals) tt in
+    suppose_not λ n.
+      let d : 𝟘 < a * X - s = by_real n (reify reals) tt in
+      by_real （ mul-pos d d ， d ✕ s0 ， m ， mul_nonneg (square a) (let g : 𝟘 ≤ Y - X ^ₙ 2 = by_real j (reify reals) tt in g) ） (reify reals) tt
+
+mod _ {a e2 : ℝ} (e0 : 𝟘 ≤ e2) (he : e2 < 𝟙) (a0 : 𝟘 < a) where
+  -- A stretch of a piece inside of a band
+  stretch : (β l s β' l' s' : ℝ → ℝ) (S x y : ℝ) → 𝟘 < S → x ≤ y
+      → ((t : ℝ) → x ≤ t → t ≤ y → 𝟘 < Real.cos (β t))
+      → ((t : ℝ) → x ≤ t → t ≤ y → HasDerivAt β (β' t) t × HasDerivAt l (l' t) t × HasDerivAt s (s' t) t)
+      → ((t : ℝ) → x ≤ t → t ≤ y → 𝟘 ≤ s' t × s' t ^ₙ 2 ≡ a ^ₙ 2 * (w e2 (Real.sin (β t)) ^ₙ 2 * β' t ^ₙ 2 + Real.cos (β t) ^ₙ 2 * l' t ^ₙ 2))
+      → ((t : ℝ) → x ≤ t → t ≤ y → S ^ₙ 2 ≤ 𝟙 - Real.sin (β t) ^ₙ 2)
+      → a * (S * ∣ l y - l x ∣ + ∣ V e2 S (Real.sin (β y)) - V e2 S (Real.sin (β x)) ∣) ≤ s y - s x
+  stretch β l s β' l' s' S x y S0 xy c d m band =
+      let v : ℝ → ℝ = λ t. V e2 S (Real.sin (β t)) in
+      let signed : (ε δ : ℝ) → ε ^ₙ 2 ≡ 𝟙 → δ ^ₙ 2 ≡ 𝟙 → a * (S * (ε * (l y - l x)) + δ * (v y - v x)) ≤ s y - s x = λ ε δ e₁ e₂.
+            by_real
+              (up_between (λ t. s t - a * (S * (ε * l t) + δ * v t))
+                (λ t. s' t - a * (S * (ε * l' t) + δ * (w e2 (Real.sin (β t)) * share S (Real.sin (β t)) * (Real.cos (β t) * β' t)))) x y xy
+                (λ t i j.
+                  let k = d t i j in
+                  HasDerivAt.sub k.2 (HasDerivAt.const-mul a (HasDerivAt.add (HasDerivAt.const-mul S (HasDerivAt.const-mul ε k.1))
+                    (HasDerivAt.const-mul δ (HasDerivAt.comp t {h₂ = V e2 S} (dV e0 he S0 (Real.sin (β t))) (HasDerivAt.comp t {h₂ = Real.sin} (Real.HasDerivAt-sin (β t)) k.0))))))
+                λ t i j.
+                  let y' = Real.sin (β t) in let W = w e2 y' in let b = share S y' in let κ = Real.cos (β t) in
+                  let q : κ ^ₙ 2 ≡ 𝟙 - y' ^ₙ 2 = by_real (Real.sin-sq-add-cos-sq (β t)) (reify reals) tt in
+                  let o : (b * κ ^ₙ 2) ^ₙ 2 ≡ κ ^ₙ 2 - S ^ₙ 2 = by_real （ ap (λ (x : ℝ). (b * x) ^ₙ 2) q ， inside S0 y' (band t i j) ， q ） (reify reals) tt in
+                  let k = m t i j in
+                  let k' : s' t ^ₙ 2 ≡ a ^ₙ 2 * (W ^ₙ 2 * (δ * β' t) ^ₙ 2 + κ ^ₙ 2 * (ε * l' t) ^ₙ 2) =
+                        by_real （ k.1 ， ap (λ (x : ℝ). a ^ₙ 2 * W ^ₙ 2 * β' t ^ₙ 2 * x) e₂ ， ap (λ (x : ℝ). a ^ₙ 2 * κ ^ₙ 2 * l' t ^ₙ 2 * x) e₁ ） (reify reals) tt in
+                  by_real (step S b W κ (ε * l' t) (δ * β' t) (s' t) a a0 (c t i j) o k.0 k') (reify reals) tt)
+              (reify reals) tt in
+      let one : 𝟙ℝ ^ₙ 2 ≡ 𝟙 = by_real tt (reify reals) tt in let minus : (- 𝟙ℝ) ^ₙ 2 ≡ 𝟙 = by_real tt (reify reals) tt in
+      let P = l y - l x in let Q = v y - v x in
+      or_elim (le_total 𝟘 P)
+        (λ i. let e : ∣ P ∣ ≡ P = abs_of_nonneg i in
+          or_elim (le_total 𝟘 Q)
+            (λ j. let e' : ∣ Q ∣ ≡ Q = abs_of_nonneg j in by_real （ signed 𝟙 𝟙 one one ， ap (λ (x : ℝ). a * (S * x)) e ， ap (λ (x : ℝ). a * x) e' ） (reify reals) tt)
+            λ j. let e' : ∣ Q ∣ ≡ - Q = abs_of_nonpos j in by_real （ signed 𝟙 (- 𝟙) one minus ， ap (λ (x : ℝ). a * (S * x)) e ， ap (λ (x : ℝ). a * x) e' ） (reify reals) tt)
+        λ i. let e : ∣ P ∣ ≡ - P = abs_of_nonpos i in
+          or_elim (le_total 𝟘 Q)
+            (λ j. let e' : ∣ Q ∣ ≡ Q = abs_of_nonneg j in by_real （ signed (- 𝟙) 𝟙 minus one ， ap (λ (x : ℝ). a * (S * x)) e ， ap (λ (x : ℝ). a * x) e' ） (reify reals) tt)
+            λ j. let e' : ∣ Q ∣ ≡ - Q = abs_of_nonpos j in by_real （ signed (- 𝟙) (- 𝟙) minus minus ， ap (λ (x : ℝ). a * (S * x)) e ， ap (λ (x : ℝ). a * x) e' ） (reify reals) tt
+
+  -- Two parts of a path with the sum of the changes of longitude
+  sum : (S Λ₁ Λ₂ G L : ℝ) → 𝟘 < S → a * (S * ∣ Λ₁ ∣ + S * ∣ Λ₂ ∣ + G) ≤ L → a * (S * ∣ Λ₁ + Λ₂ ∣ + G) ≤ L
+  sum S Λ₁ Λ₂ G L S0 h =
+      by_real （ h ， mul-pos a0 S0 ✕ (let g : 𝟘 ≤ ∣ Λ₁ ∣ + ∣ Λ₂ ∣ - ∣ Λ₁ + Λ₂ ∣ = by_real tt (reify reals) tt in g) ） (reify reals) tt
+
+  pub pays : {β₁ l₁ β₂ l₂ L : ℝ} → Path a e2 β₁ l₁ β₂ l₂ L → Pays a e2 (Real.sin β₁) (Real.sin β₂) (l₂ - l₁) L
+  pays (piece β l s β' l' s' p q pq r d m) =
+      let F : ℝ → ℝ = λ t. Real.sin (β t) ^ₙ 2 in
+      let c : (t : ℝ) → p ≤ t → t ≤ q → 𝟘 < Real.cos (β t) = λ t i j. Real.cos-pos_of_mem-Ioo (Set.mem-Ioo.1 (r t i j)) in
+      let cont : ContinuousOn F (Set.Icc p q) = ContinuousOn.fold λ t k.
+            let i = Set.mem-Icc.0 k in
+            ContinuousAt.continuous_within_at (HasDerivAt.continuous_at (HasDerivAt.pow (HasDerivAt.comp t {h₂ = Real.sin} (Real.HasDerivAt-sin (β t)) (d t i.0 i.1).0) 2)) in
+      obtain (IsCompact.exists_IsMaxOn IsCompact.icc (Set.Nonempty.icc.1 pq) cont) λ t k.
+        let i = Set.mem-Icc.0 k.0 in
+        let top : (u : ℝ) → p ≤ u → u ≤ q → F u ≤ F t = λ u a b. IsMaxOn.iff.0 k.1 u (Set.mem-Icc.1 (a, b)) in
+        let less : F t < 𝟙 = by_real （ Real.sin-sq-add-cos-sq (β t) ， mul-pos (c t i.0 i.1) (c t i.0 i.1) ） (reify reals) tt in
+        ∣ (Real.sin (β t), ((top p le_rfl pq, top q pq le_rfl, less), λ S S0 h.
+          let x = stretch β l s β' l' s' S p t S0 i.0 (λ u a b. c u a (by_real （ b ， i.1 ） (reify reals) tt)) (λ u a b. d u a (by_real （ b ， i.1 ） (reify reals) tt))
+                    (λ u a b. m u a (by_real （ b ， i.1 ） (reify reals) tt)) λ u a b. by_real （ h ， top u a (by_real （ b ， i.1 ） (reify reals) tt) ） (reify reals) tt in
+          let y = stretch β l s β' l' s' S t q S0 i.1 (λ u a b. c u (by_real （ a ， i.0 ） (reify reals) tt) b) (λ u a b. d u (by_real （ a ， i.0 ） (reify reals) tt) b)
+                    (λ u a b. m u (by_real （ a ， i.0 ） (reify reals) tt) b) λ u a b. by_real （ h ， top u (by_real （ a ， i.0 ） (reify reals) tt) b ） (reify reals) tt in
+          let G = ∣ V e2 S (Real.sin (β t)) - V e2 S (Real.sin (β p)) ∣ + ∣ V e2 S (Real.sin (β q)) - V e2 S (Real.sin (β t)) ∣ in
+          let z = sum S (l t - l p) (l q - l t) G (s q - s p) S0 (by_real （ x ， y ） (reify reals) tt) in
+          by_real （ z ， ap (λ (x : ℝ). a * (S * ∣ x ∣)) {x = l t - l p + (l q - l t)} {y = l q - l p} (by_real tt (reify reals) tt) ） (reify reals) tt)) ∣₁
+  pays (join {β₁} {l₁} {β₂} {l₂} {β₃} {l₃} {L} {M} P Q) =
+      obtain (pays P) λ t r. obtain (pays Q) λ u r'.
+        let both : (S x : ℝ) → 𝟘 < S → S ^ₙ 2 ≤ 𝟙 - t ^ₙ 2 → S ^ₙ 2 ≤ 𝟙 - u ^ₙ 2 → x ≡ t ∨₁ x ≡ u
+                → a * (S * ∣ l₃ - l₁ ∣ + ∣ V e2 S x - V e2 S (Real.sin β₁) ∣ + ∣ V e2 S (Real.sin β₃) - V e2 S x ∣) ≤ L + M = λ S x S0 h h' o.
+              let v = V e2 S in let v₁ = v (Real.sin β₁) in let v₂ = v (Real.sin β₂) in let v₃ = v (Real.sin β₃) in
+              let G = ∣ v t - v₁ ∣ + ∣ v₂ - v t ∣ + (∣ v u - v₂ ∣ + ∣ v₃ - v u ∣) in
+              let z = sum S (l₂ - l₁) (l₃ - l₂) G (L + M) S0 (by_real （ r.1 S S0 h ， r'.1 S S0 h' ） (reify reals) tt) in
+              let less : ∣ v x - v₁ ∣ + ∣ v₃ - v x ∣ ≤ G = or_elim o
+                    (λ e. let e' : v x ≡ v t = ap v e in by_real （ ap (λ (y : ℝ). ∣ y - v₁ ∣) e' ， ap (λ (y : ℝ). ∣ v₃ - y ∣) e' ） (reify reals) tt)
+                    λ e. let e' : v x ≡ v u = ap v e in by_real （ ap (λ (y : ℝ). ∣ y - v₁ ∣) e' ， ap (λ (y : ℝ). ∣ v₃ - y ∣) e' ） (reify reals) tt in
+              by_real
+                （ z ， ap (λ (x : ℝ). a * (S * ∣ x ∣)) {x = l₂ - l₁ + (l₃ - l₂)} {y = l₃ - l₁} (by_real tt (reify reals) tt) ，
+                  a0 ✕ (let g : 𝟘 ≤ G - (∣ v x - v₁ ∣ + ∣ v₃ - v x ∣) = by_real less (reify reals) tt in g) ） (reify reals) tt in
+        or_elim (le_total (u ^ₙ 2) (t ^ₙ 2))
+          (λ i. ∣ (t, ((r.0.0, by_real （ r'.0.1 ， i ） (reify reals) tt, r.0.2), λ S S0 h. both S t S0 h (by_real （ h ， i ） (reify reals) tt) (or_inl refl))) ∣₁)
+          λ i. ∣ (u, ((by_real （ r.0.0 ， i ） (reify reals) tt, r'.0.1, r'.0.2), λ S S0 h. both S u S0 (by_real （ h ， i ） (reify reals) tt) h (or_inr refl))) ∣₁
+  pays (back {β₁} {l₁} {β₂} {l₂} P) =
+      obtain (pays P) λ t r.
+        ∣ (t, ((r.0.1, r.0.0, r.0.2), λ S S0 h.
+          let v = V e2 S in
+          let e : ∣ l₁ - l₂ ∣ ≡ ∣ l₂ - l₁ ∣ = by_real tt (reify reals) tt in
+          let e' : ∣ v t - v (Real.sin β₂) ∣ + ∣ v (Real.sin β₁) - v t ∣ ≡ ∣ v t - v (Real.sin β₁) ∣ + ∣ v (Real.sin β₂) - v t ∣ = by_real tt (reify reals) tt in
+          by_real （ r.1 S S0 h ， ap (λ (x : ℝ). a * (S * x)) e ， ap (λ (x : ℝ). a * x) e' ） (reify reals) tt)) ∣₁
+
+-- The same path on the other side of the equator
+mirror : {a e2 h₁ h₂ Λ L : ℝ} → 𝟘 ≤ e2 → e2 < 𝟙 → Pays a e2 h₁ h₂ Λ L → Pays a e2 (- h₁) (- h₂) Λ L
+mirror {a} {e2} {h₁} {h₂} {Λ} e0 he P =
+    obtain P λ t r.
+      ∣ (- t, ((by_real r.0.0 (reify reals) tt, by_real r.0.1 (reify reals) tt, by_real r.0.2 (reify reals) tt), λ S S0 h.
+        let v = V e2 S in let o = V-odd e0 he S0 in
+        let e : ∣ v (- t) - v (- h₁) ∣ + ∣ v (- h₂) - v (- t) ∣ ≡ ∣ v t - v h₁ ∣ + ∣ v h₂ - v t ∣ =
+              by_real
+                （ ap (λ (x : ℝ). ∣ x - v (- h₁) ∣ + ∣ v (- h₂) - x ∣) (o t) ， ap (λ (x : ℝ). ∣ - v t - x ∣) (o h₁) ， ap (λ (x : ℝ). ∣ x - - v t ∣) (o h₂) ） (reify reals) tt in
+        by_real （ r.1 S S0 (by_real h (reify reals) tt) ， ap (λ (x : ℝ). a * x) e ） (reify reals) tt)) ∣₁
+
+pub moved : {a e2 h₁ h₂ Λ h₁' h₂' Λ' L : ℝ} → h₁ ≡ h₁' → h₂ ≡ h₂' → Λ ≡ Λ' → Pays a e2 h₁ h₂ Λ L → Pays a e2 h₁' h₂' Λ' L
+moved {a} {e2} {h₁} {h₂} {Λ} {h₁'} {h₂'} {Λ'} {L} e₁ e₂ e₃ P =
+    subst (λ (x : ℝ). Pays a e2 h₁' h₂' x L) e₃ (subst (λ (x : ℝ). Pays a e2 h₁' x Λ L) e₂ (subst (λ (x : ℝ). Pays a e2 x h₂ Λ L) e₁ P))
+
+mod _ {e2 α₀ a : ℝ} (e0 : 𝟘 ≤ e2) (he : e2 < 𝟙) (s0 : 𝟘 < Real.sin α₀) (c0 : 𝟘 < Real.cos α₀) (a0 : 𝟘 < a) where
+  abbrev G : ℝ → ℝ
+  G = arc_length 𝟙 e2 α₀ 𝟘
+
+  abbrev k : ℝ → ℝ
+  k = height s0 c0
+
+  abbrev I : ℝ → ℝ
+  I = lon e2 α₀
+
+  -- Half a revolution further
+  pub k-half : (x : ℝ) → k (x + π) ≡ - k x
+  unfolding height
+  k-half x = by_real (ap (λ (x : ℝ). Real.cos α₀ * x) (Real.sin-add-pi x)) (reify reals) tt
+
+  pub I-half : (x : ℝ) → I (x + π) ≡ I x + I π
+  I-half x = by_real （ lon_across he s0 c0 (- x) ， lon_odd he s0 c0 x ， ap I {x = π - - x} {y = x + π} (by_real tt (reify reals) tt) ） (reify reals) tt
+
+  pub G-half : (x : ℝ) → G (x + π) ≡ G x + (G π - G 𝟘)
+  G-half x =
+      let same : (t : ℝ) → speed e2 α₀ (t + π) ≡ speed e2 α₀ t = λ t.
+            unfold speed cos_sq in ap (λ (x : ℝ). √ (𝟙 - e2 * (𝟙 - x))) (let e : (Real.cos α₀ * Real.sin (t + π)) ^ₙ 2 ≡ (Real.cos α₀ * Real.sin t) ^ₙ 2 =
+              by_real (ap (λ (x : ℝ). (Real.cos α₀ * x) ^ₙ 2) (Real.sin-add-pi t)) (reify reals) tt in e) in
+      let d : (t : ℝ) → HasDerivAt (λ t. G (t + π) - G t) 𝟘 t = λ t.
+            HasDerivAt.congr_deriv
+              (HasDerivAt.sub (HasDerivAt.comp t {h₂ = G} (has_deriv_arc {a = 𝟙} he (ne_of_gt s0) 𝟘 (t + π)) (HasDerivAt.add-const π (HasDerivAt.id t))) (has_deriv_arc {a = 𝟙} he (ne_of_gt s0) 𝟘 t))
+              (by_real (same t) (reify reals) tt) in
+      by_real （ constant _ d x ， ap G {x = 𝟘 + π} {y = π} (by_real tt (reify reals) tt) ） (reify reals) tt
+
+  -- The longitude of half a revolution is at most π, because w is at most 1.
+  pub I-up : (x y : ℝ) → x ≤ y → I x ≤ I y
+  I-up x y l = up_between I (λ t. w e2 (k t) * part s0 c0 t) x y l (λ t _ _. d-lon s0 c0 he t) λ t _ _. mul_nonneg (le_of_lt (w0 e0 he (k t))) (part0 s0 c0 t)
+
+  pub I-most : I π ≤ π
+  I-most =
+      let O = lon 𝟘 α₀ in
+      let u = up_between (λ t. O t - I t) (λ t. w 𝟘 (k t) * part s0 c0 t - w e2 (k t) * part s0 c0 t) 𝟘 π (le_of_lt Real.pi-pos)
+            (λ t _ _. HasDerivAt.sub (d-lon s0 c0 flat t) (d-lon s0 c0 he t)) λ t _ _.
+              let W = w e2 (k t) in
+              let D : 𝟘 ≤ 𝟙 - k t ^ₙ 2 = by_real (low e0 he s0 c0 t) (reify reals) tt in
+              let l : W ≤ 𝟙 = suppose_not λ n. let d : 𝟘 < W - 𝟙 = by_real n (reify reals) tt in by_real （ mul-pos d d ， d ， ww e0 he (k t) ， e0 ✕ D ） (reify reals) tt in
+              by_real （ ap (λ (x : ℝ). x * part s0 c0 t) (w-round (k t)) ， (let g : 𝟘 ≤ 𝟙 - W = by_real l (reify reals) tt in g) ✕ part0 s0 c0 t ） (reify reals) tt in
+      by_real （ u ， lon_zero flat s0 c0 ， lon_zero he s0 c0 ， lon_across flat s0 c0 (π / # 2) ， quarter s0 c0 ， ap O {x = π - π / # 2} {y = π / # 2} (by_real tt (reify reals) tt) ） (reify reals) tt
+
+  -- Another winding is at least as long in longitude as half a revolution.
+  pub winding : (t : ℝ) (n : ℤ) → 𝟘 ≤ t → t ≤ π → t ≤ ∣ t + # 2 * π * ℤ↑ n ∣
+  winding t n t0 t1 =
+      or_elim (le_total 𝟘 n)
+        (λ i.
+          let c : 𝟘 ≤ ℤ↑ {R = ℝ} n = by_real （ (Int.cast-le {R = ℝ}).1 i ， Int.cast-zero {R = ℝ} ） (reify reals) tt in
+          by_real (c ✕ Real.pi-pos) (reify reals) tt)
+        λ i.
+          by_em (n ≡ 𝟘)
+            (λ e. let c : ℤ↑ {R = ℝ} n ≡ 𝟘 = ap (λ (x : ℤ). ℤ↑ x) e ∙ Int.cast-zero in by_real (ap (λ (x : ℝ). # 2 * π * x) c) (reify reals) tt)
+            λ e.
+              let j : n + 𝟙 ≤ 𝟘 = omega (all_arith, i, e) in
+              let c : ℤ↑ {R = ℝ} n + 𝟙 ≤ 𝟘 = by_real （ (Int.cast-le {R = ℝ}).1 j ， Int.cast-zero {R = ℝ} ， Int.cast-add {R = ℝ} n 𝟙 ， Int.cast-one {R = ℝ} ） (reify reals) tt in
+              by_real （ (let g : 𝟘 ≤ - (ℤ↑ {R = ℝ} n + 𝟙) = by_real c (reify reals) tt in g) ✕ Real.pi-pos ， t1 ） (reify reals) tt
+
+  -- The start lies between the southern vertex and the southern vertex after it.
+  placed : (x z Λ L : ℝ) → - (π / # 2) ≤ x → x ≤ # 3 * π / # 2 → x ≤ z → z ≤ x + π → I z - I x ≤ ∣ Λ ∣ → Pays a e2 (k x) (k z) Λ L → a * (G z - G x) ≤ L
+  placed x z Λ L a₁ b₁ l far turn P =
+      or_elim (le_total x (π / # 2))
+        (λ i. standard e0 he s0 c0 a0 x z Λ L a₁ i l far turn P)
+        λ i.
+          let x' = x - π in let z' = z - π in
+          let back : (F : ℝ → ℝ) (y : ℝ) → F (y - π + π) ≡ F y = λ F y. ap F (by_real tt (reify reals) tt) in
+          let hk : (y : ℝ) → - k y ≡ k (y - π) = λ y. by_real （ k-half (y - π) ， back k y ） (reify reals) tt in
+          let gx : (y : ℝ) → G y ≡ G (y - π) + (G π - G 𝟘) = λ y. by_real （ G-half (y - π) ， back G y ） (reify reals) tt in
+          let ix : (y : ℝ) → I y ≡ I (y - π) + I π = λ y. by_real （ I-half (y - π) ， back I y ） (reify reals) tt in
+          let e : G z - G x ≡ G z' - G x' = by_real （ gx x ， gx z ） (reify reals) tt in
+          by_real
+            （ standard e0 he s0 c0 a0 x' z' Λ L (by_real i (reify reals) tt) (by_real b₁ (reify reals) tt) (by_real l (reify reals) tt) (by_real far (reify reals) tt)
+                (by_real （ turn ， ix x ， ix z ） (reify reals) tt) (moved (hk x) (hk z) refl (mirror e0 he P)) ，
+              ap (λ (y : ℝ). a * y) e ） (reify reals) tt
+
+  -- An arc of at most half a revolution from x to z, against a path between the same latitudes whose longitude changes by at least as much
+  pub wide-arc : (x z Λ L : ℝ) → x ≤ z → z ≤ x + π → I z - I x ≤ ∣ Λ ∣ → Pays a e2 (k x) (k z) Λ L → a * (G z - G x) ≤ L
+  wide-arc x z Λ L l far wide P =
+      let R = # 2 * π in let R0 : 𝟘 < R = by_real Real.pi-pos (reify reals) tt in let nR = ne_of_gt R0 in
+      let q = (x + π / # 2) / R in let i = ⌊ q ⌋ in
+      let e : q * R ≡ x + π / # 2 = field_simp (in_field ℝ ⨾ nR) (reify terms) found tt in
+      let N : ℝ = ℤ↑ i in
+      let x' = x - R * N in let z' = z - R * N in
+      let lo : - (π / # 2) ≤ x' = by_real （ e ， (let g : 𝟘 ≤ q - N = by_real (Int.floor-le q) (reify reals) tt in g) ✕ R0 ） (reify reals) tt in
+      let hi : x' ≤ # 3 * π / # 2 = by_real （ e ， (let g : 𝟘 ≤ N + 𝟙 - q = by_real (Int.lt-floor-add-one q) (reify reals) tt in g) ✕ R0 ） (reify reals) tt in
+      let back : (F : ℝ → ℝ) (y : ℝ) → F (y - R * N + R * N) ≡ F y = λ F y. ap F (by_real tt (reify reals) tt) in
+      let twice : (F : ℝ → ℝ) (S : ℝ) → ((y : ℝ) → F (y + π) ≡ F y + S) → (y : ℝ) → F y ≡ F (y - R * N) + N * (# 2 * S) = λ F S h y.
+            let once : (y : ℝ) → F (y + R) ≡ F y + # 2 * S = λ y. by_real （ h y ， h (y + π) ， ap F {x = y + π + π} {y = y + R} (by_real tt (reify reals) tt) ） (reify reals) tt in
+            by_real （ by_revolutions F (# 2 * S) once i (y - R * N) ， back F y ） (reify reals) tt in
+      let gx = twice G (G π - G 𝟘) G-half in let ix = twice I (I π) I-half in
+      let kx : (y : ℝ) → k y ≡ k (y - R * N) = λ y.
+            by_real （ by_revolutions k 𝟘 (λ y. unfold height in by_real (ap (λ (x : ℝ). Real.cos α₀ * x) (Real.sin-add-two-pi y)) (reify reals) tt) i (y - R * N) ， back k y ） (reify reals) tt in
+      let turn : I z' - I x' ≤ ∣ Λ ∣ = by_real （ wide ， ix x ， ix z ） (reify reals) tt in
+      let e' : G z - G x ≡ G z' - G x' = by_real （ gx x ， gx z ） (reify reals) tt in
+      by_real
+        （ placed x' z' Λ L lo hi (by_real l (reify reals) tt) (by_real far (reify reals) tt) turn (moved (kx x) (kx z) refl P) ， ap (λ (y : ℝ). a * y) e' ） (reify reals) tt
+
+  -- The same for a path from its start to its end with any winding
+  pub any-arc : (x z : ℝ) (n : ℤ) (L : ℝ) → x ≤ z → z ≤ x + π → Pays a e2 (k x) (k z) (I z + # 2 * π * ℤ↑ n - I x) L → a * (G z - G x) ≤ L
+  any-arc x z n L l far P =
+      let t0 : 𝟘 ≤ I z - I x = by_real (I-up x z l) (reify reals) tt in
+      let t1 : I z - I x ≤ π = by_real （ I-up z (x + π) far ， I-half x ， I-most ） (reify reals) tt in
+      wide-arc x z (I z + # 2 * π * ℤ↑ n - I x) L l far
+        (by_real （ winding (I z - I x) n t0 t1 ， ap (λ (y : ℝ). ∣ y ∣) {x = I z - I x + # 2 * π * ℤ↑ n} {y = I z + # 2 * π * ℤ↑ n - I x} (by_real tt (reify reals) tt) ） (reify reals) tt) P
+
+pub arc-start : (a e2 α₀ σ₁ : ℝ) → arc_length a e2 α₀ σ₁ σ₁ ≡ 𝟘
+unfolding arc_length
+arc-start a e2 α₀ σ₁ = ap (λ (x : ℝ). a * x) interval_integral-integral_same ∙ by_real tt (reify reals) tt
+
+-- The reduced latitude of the geodesic at the arc σ, by sin β = cos α₀ sin σ
+unfoldable pub reduced : (α₀ σ : ℝ) → ℝ
+reduced α₀ σ = Real.arcsin (Real.cos α₀ * Real.sin σ)
+
+-- Lemma 2 of the paper. On an oblate ellipsoid and on the sphere, every arc of a geodesic of at most half a revolution is as short as every other path between its
+-- ends. The path may go around the axis any number of times.
+mod _ {f α₀ a : ℝ} (f0 : 𝟘 ≤ f) (f1 : f < 𝟙) (s0 : 𝟘 < Real.sin α₀) (c0 : 𝟘 < Real.cos α₀) (a0 : 𝟘 < a) where
+  e0 : 𝟘 ≤ squared f
+  e0 = by_real (f0 ✕ (let g : 𝟘 ≤ # 2 - f = by_real f1 (reify reals) tt in g)) (reify reals) tt
+
+  he : squared f < 𝟙
+  he = by_real (let g : 𝟘 < 𝟙 - f = by_real f1 (reify reals) tt in mul-pos g g) (reify reals) tt
+
+  arc-is : (σ₁ σ : ℝ) → arc_length a (squared f) α₀ σ₁ σ ≡ a * (G e0 he s0 c0 a0 σ - G e0 he s0 c0 a0 σ₁)
+  arc-is σ₁ σ =
+      let A = arc_length a (squared f) α₀ σ₁ in let g = G e0 he s0 c0 a0 in
+      let d : (t : ℝ) → HasDerivAt (λ t. A t - a * g t) 𝟘 t = λ t.
+            HasDerivAt.congr_deriv (HasDerivAt.sub (has_deriv_arc {a = a} he (ne_of_gt s0) σ₁ t) (HasDerivAt.const-mul a (has_deriv_arc {a = 𝟙} he (ne_of_gt s0) 𝟘 t))) (by_real tt (reify reals) tt) in
+      let z = arc-start a (squared f) α₀ σ₁ in
+      by_real （ constant _ d σ ， constant _ d σ₁ ， z ） (reify reals) tt
+
+  G-up : (x y : ℝ) → x ≤ y → 𝟘 ≤ a * (G e0 he s0 c0 a0 y - G e0 he s0 c0 a0 x)
+  G-up x y l =
+      let g = G e0 he s0 c0 a0 in
+      mul_nonneg (le_of_lt a0)
+        (by_real (up_between g (λ t. 𝟙 * speed (squared f) α₀ t) x y l (λ t _ _. has_deriv_arc {a = 𝟙} he (ne_of_gt s0) 𝟘 t)
+          λ t _ _. by_real （ speed-is s0 c0 (squared f) t ， w0 e0 he (height s0 c0 t) ） (reify reals) tt) (reify reals) tt)
+
+  inner : (σ : ℝ) → (Real.cos α₀ * Real.sin σ) ^ₙ 2 < 𝟙
+  inner σ = by_real （ wide0 s0 c0 s0 σ ， (let e : height s0 c0 σ ^ₙ 2 ≡ (Real.cos α₀ * Real.sin σ) ^ₙ 2 = unfold height in refl in e) ） (reify reals) tt
+
+  inner₁ : (σ : ℝ) → - 𝟙 < Real.cos α₀ * Real.sin σ
+  inner₁ σ = suppose_not λ n. let x = Real.cos α₀ * Real.sin σ in let d : 𝟘 ≤ - 𝟙 - x = by_real n (reify reals) tt in by_real （ inner σ ， square (𝟙 + x) ， d ✕ d ， d ） (reify reals) tt
+
+  inner₂ : (σ : ℝ) → Real.cos α₀ * Real.sin σ < 𝟙
+  inner₂ σ = suppose_not λ n. let x = Real.cos α₀ * Real.sin σ in let d : 𝟘 ≤ x - 𝟙 = by_real n (reify reals) tt in by_real （ inner σ ， d ✕ d ， d ） (reify reals) tt
+
+  sin-reduced : (σ : ℝ) → Real.sin (reduced α₀ σ) ≡ height s0 c0 σ
+  unfolding reduced height
+  sin-reduced σ = Real.sin-arcsin (le_of_lt (inner₁ σ)) (le_of_lt (inner₂ σ))
+
+  pub shortest_path : (σ₁ σ : ℝ) (n : ℤ) (L : ℝ) → ∣ σ - σ₁ ∣ ≤ π
+      → Path a (squared f) (reduced α₀ σ₁) (lon (squared f) α₀ σ₁) (reduced α₀ σ) (lon (squared f) α₀ σ + # 2 * π * ℤ↑ n) L
+      → ∣ arc_length a (squared f) α₀ σ₁ σ ∣ ≤ L
+  shortest_path σ₁ σ n L far P =
+      let I = lon (squared f) α₀ in let g = G e0 he s0 c0 a0 in
+      or_elim (le_total σ₁ σ)
+        (λ l.
+          let p = any-arc e0 he s0 c0 a0 σ₁ σ n L l (by_real far (reify reals) tt) (moved (sin-reduced σ₁) (sin-reduced σ) refl (pays e0 he a0 P)) in
+          by_real （ p ， ap (λ (x : ℝ). ∣ x ∣) (arc-is σ₁ σ ∙ refl) ， abs_of_nonneg (G-up σ₁ σ l) ） (reify reals) tt)
+        λ l.
+          let e : I σ₁ - (I σ + # 2 * π * ℤ↑ n) ≡ I σ₁ + # 2 * π * ℤ↑ (- n) - I σ = by_real (ap (λ (x : ℝ). # 2 * π * x) (Int.cast-neg {R = ℝ} n)) (reify reals) tt in
+          let p = any-arc e0 he s0 c0 a0 σ σ₁ (- n) L l (by_real far (reify reals) tt) (moved (sin-reduced σ) (sin-reduced σ₁) e (pays e0 he a0 (back P))) in
+          by_real
+            （ p ， ap (λ (x : ℝ). ∣ x ∣) (arc-is σ₁ σ) ， abs_of_nonneg (G-up σ σ₁ l) ，
+              (let e : ∣ a * (g σ - g σ₁) ∣ ≡ ∣ a * (g σ₁ - g σ) ∣ = by_real tt (reify reals) tt in e) ） (reify reals) tt
+
+  -- Pieces of the geodesic
+  root : (t : ℝ) → 𝟘 < √ (𝟙 - (Real.cos α₀ * Real.sin t) ^ₙ 2)
+  root t = Real.sqrt-pos.1 (by_real (inner t) (reify reals) tt)
+
+  slope : ℝ → ℝ
+  slope t = 𝟙 / √ (𝟙 - (Real.cos α₀ * Real.sin t) ^ₙ 2) * (Real.cos α₀ * Real.cos t)
+
+  d-reduced : (t : ℝ) → HasDerivAt (reduced α₀) (slope t) t
+  unfolding reduced slope
+  d-reduced t =
+      HasDerivAt.comp t {h₂ = Real.arcsin}
+        (Real.HasDerivAt-arcsin (λ e. by_real （ e ， inner₁ t ） (reify reals) tt) (λ e. by_real （ e ， inner₂ t ） (reify reals) tt))
+        (HasDerivAt.const-mul (Real.cos α₀) (Real.HasDerivAt-sin t))
+
+  reduced-range : (t : ℝ) → - (π / # 2) < reduced α₀ t × reduced α₀ t < π / # 2
+  unfolding reduced
+  reduced-range t = (Real.neg-pi-div-two-lt-arcsin.1 (inner₁ t), Real.arcsin-lt-pi-div-two.1 (inner₂ t))
+
+  -- cos² β, and the parts of the metric
+  cos-reduced : (t : ℝ) → Real.cos (reduced α₀ t) ^ₙ 2 ≡ 𝟙 - height s0 c0 t ^ₙ 2
+  cos-reduced t = by_real （ Real.sin-sq-add-cos-sq (reduced α₀ t) ， ap (λ (x : ℝ). x ^ₙ 2) (sin-reduced t) ） (reify reals) tt
+
+  slope-is : (t : ℝ) → slope t ^ₙ 2 * (𝟙 - height s0 c0 t ^ₙ 2) ≡ (Real.cos α₀ * Real.cos t) ^ₙ 2
+  unfolding slope height
+  slope-is t =
+      let D = 𝟙 - (Real.cos α₀ * Real.sin t) ^ₙ 2 in let r = √ D in
+      let n = ne_of_gt (root t) in
+      let u : 𝟙 / r * r ≡ 𝟙 = field_simp (in_field ℝ ⨾ n) (reify terms) found tt in
+      let q : r ^ₙ 2 ≡ D = Real.sq-sqrt (by_real (inner t) (reify reals) tt) in
+      by_real （ ap (λ (x : ℝ). (𝟙 / r * (Real.cos α₀ * Real.cos t)) ^ₙ 2 * x) q ， ap (λ (x : ℝ). x ^ₙ 2 * (Real.cos α₀ * Real.cos t) ^ₙ 2) u ） (reify reals) tt
+
+  pub along : (σ₁ x y : ℝ) → x ≤ y → Path a (squared f) (reduced α₀ x) (lon (squared f) α₀ x) (reduced α₀ y) (lon (squared f) α₀ y) (arc_length a (squared f) α₀ σ₁ y - arc_length a (squared f) α₀ σ₁ x)
+  along σ₁ x y l =
+      piece (reduced α₀) (lon (squared f) α₀) (arc_length a (squared f) α₀ σ₁) slope (λ t. w (squared f) (height s0 c0 t) * part s0 c0 t) (λ t. a * speed (squared f) α₀ t) x y l
+        (λ t _ _. reduced-range t)
+        (λ t _ _. (d-reduced t, d-lon s0 c0 he t, has_deriv_arc he (ne_of_gt s0) σ₁ t))
+        λ t _ _.
+          let W = w (squared f) (height s0 c0 t) in let D = 𝟙 - height s0 c0 t ^ₙ 2 in let p = part s0 c0 t in
+          let e = speed-is s0 c0 (squared f) t in
+          let e' : w (squared f) (Real.sin (reduced α₀ t)) ≡ W = ap (w (squared f)) (sin-reduced t) in
+          let D0 = wide0 s0 c0 s0 t in
+          let one : slope t ^ₙ 2 + D * p ^ₙ 2 ≡ 𝟙 =
+                mul_left_cancel₀ (ne_of_gt D0) (by_real （ slope-is t ， ap (λ (x : ℝ). x ^ₙ 2) (part-is s0 c0 t) ， wide s0 c0 t ） (reify reals) tt) in
+          (mul_nonneg (le_of_lt a0) (by_real （ e ， w0 e0 he (height s0 c0 t) ） (reify reals) tt),
+            by_real
+              （ ap (λ (x : ℝ). (a * x) ^ₙ 2) e ， ap (λ (x : ℝ). a ^ₙ 2 * (x ^ₙ 2 * slope t ^ₙ 2)) e' ， ap (λ (x : ℝ). a ^ₙ 2 * (x * (W * p) ^ₙ 2)) (cos-reduced t) ，
+                ap (λ (x : ℝ). a ^ₙ 2 * W ^ₙ 2 * x) one ） (reify reals) tt)
+
+  -- Pieces of a loxodrome with the azimuth αr. The arc t of the geodesic between two neighboring vertices gives the latitude.
+  abbrev M : ℝ → ℝ
+  M = meridian a (squared f) α₀
+
+  tangent : ℝ → ℝ
+  tangent αr = Real.sin αr / Real.cos αr
+
+  secant : ℝ → ℝ
+  secant αr = ∣ 𝟙 / Real.cos αr ∣
+
+  secant-sq : (αr : ℝ) → Real.cos αr ≢ 𝟘 → secant αr ^ₙ 2 ≡ 𝟙 + tangent αr ^ₙ 2
+  unfolding secant tangent
+  secant-sq αr cr =
+      let c = Real.cos αr in let s = Real.sin αr in
+      let u : 𝟙 / c * c ≡ 𝟙 = field_simp (in_field ℝ ⨾ cr) (reify terms) found tt in
+      let v : s / c ≡ s * (𝟙 / c) = by_field (reify terms) tt in
+      let q : ∣ 𝟙 / c ∣ ^ₙ 2 ≡ (𝟙 / c) ^ₙ 2 = by_real tt (reify reals) tt in
+      by_real （ q ， ap (λ (x : ℝ). x ^ₙ 2) v ， ap (λ (x : ℝ). (𝟙 / c) ^ₙ 2 * x) (Real.sin-sq-add-cos-sq αr) ， ap (λ (x : ℝ). x ^ₙ 2) u ） (reify reals) tt
+
+  rhumb : (αr l₀ x y : ℝ) → Real.cos αr ≢ 𝟘 → - (π / # 2) ≤ x → x ≤ y → y ≤ π / # 2
+      → Path a (squared f) (reduced α₀ x) (tangent αr * iso (squared f) α₀ x + l₀) (reduced α₀ y) (tangent αr * iso (squared f) α₀ y + l₀) (secant αr * M y - secant αr * M x)
+  rhumb αr l₀ x y cr a₁ l b₁ =
+      let m = tangent αr in let κ = secant αr in
+      piece (reduced α₀) (λ t. m * iso (squared f) α₀ t + l₀) (λ t. κ * M t) slope (λ t. m * (speed (squared f) α₀ t * (Real.cos α₀ * Real.cos t) / cos_sq α₀ t))
+        (λ t. κ * (a * (speed (squared f) α₀ t * (Real.cos α₀ * Real.cos t / √ (cos_sq α₀ t))))) x y l
+        (λ t _ _. reduced-range t)
+        (λ t _ _. (d-reduced t, HasDerivAt.add-const l₀ (HasDerivAt.const-mul m (has_deriv_iso he (ne_of_gt s0) t)), HasDerivAt.const-mul κ (has_deriv_meridian {a = a} he (ne_of_gt s0) t)))
+        λ t i j.
+          let W = w (squared f) (height s0 c0 t) in let D = 𝟙 - height s0 c0 t ^ₙ 2 in let c = Real.cos α₀ * Real.cos t in
+          let e : speed (squared f) α₀ t ≡ W = speed-is s0 c0 (squared f) t in
+          let D0 : 𝟘 < D = wide0 s0 c0 s0 t in
+          let c' : 𝟘 ≤ c = mul_nonneg (le_of_lt c0) (Real.cos_nonneg_of_neg-pi-div-two-le_of_le (by_real （ a₁ ， i ） (reify reals) tt) (by_real （ j ， b₁ ） (reify reals) tt)) in
+          -- The rate of the latitude, and the same divided by √D once more
+          let v : c / √ (cos_sq α₀ t) ≡ slope t = unfold slope cos_sq in by_field (reify terms) tt in
+          let n = ne_of_gt (cos_sq_pos flat (ne_of_gt s0) t) in
+          let q = c / cos_sq α₀ t in
+          let q' : q * D ≡ c = unfold cos_sq height in (let k : c / cos_sq α₀ t * cos_sq α₀ t ≡ c = field_simp (in_field ℝ ⨾ n) (reify terms) found tt in unfold cos_sq in k) in
+          let z : speed (squared f) α₀ t * c / cos_sq α₀ t ≡ W * q = (let k : speed (squared f) α₀ t * c / cos_sq α₀ t ≡ speed (squared f) α₀ t * q = by_field (reify terms) tt in k) ∙ ap (λ (x : ℝ). x * q) e in
+          let r0 : 𝟘 ≤ slope t = suppose_not λ n.
+                let d : 𝟘 < - slope t = by_real n (reify reals) tt in
+                let u : slope t * √ (𝟙 - (Real.cos α₀ * Real.sin t) ^ₙ 2) ≡ c = let n = ne_of_gt (root t) in unfold slope in field_simp (in_field ℝ ⨾ n) (reify terms) found tt in
+                by_real （ mul-pos d (root t) ， u ， c' ） (reify reals) tt in
+          let one : D * q ^ₙ 2 ≡ slope t ^ₙ 2 = mul_left_cancel₀ (ne_of_gt D0) (by_real （ slope-is t ， ap (λ (x : ℝ). x ^ₙ 2) q' ） (reify reals) tt) in
+          let e' : w (squared f) (Real.sin (reduced α₀ t)) ≡ W = ap (w (squared f)) (sin-reduced t) in
+          let s' : κ * (a * (speed (squared f) α₀ t * (c / √ (cos_sq α₀ t)))) ≡ κ * a * W * slope t =
+                ap (λ (x : ℝ). κ * (a * (x * (c / √ (cos_sq α₀ t))))) e ∙ by_real (ap (λ (x : ℝ). κ * a * W * x) v) (reify reals) tt in
+          (by_real （ s' ， mul_nonneg (mul_nonneg (mul_nonneg (abs_nonneg (𝟙 / Real.cos αr)) (le_of_lt a0)) (le_of_lt (w0 e0 he (height s0 c0 t)))) r0 ， (let k : κ ≡ ∣ 𝟙 / Real.cos αr ∣ = unfold secant in refl in ap (λ (x : ℝ). x * a * W * slope t) k) ） (reify reals) tt,
+            by_real
+              （ ap (λ (x : ℝ). x ^ₙ 2) s' ，
+                （ ap (λ (x : ℝ). a ^ₙ 2 * (x ^ₙ 2 * slope t ^ₙ 2)) e' ， ap (λ (x : ℝ). a ^ₙ 2 * (x * (m * (speed (squared f) α₀ t * c / cos_sq α₀ t)) ^ₙ 2)) (cos-reduced t) ， ap (λ (x : ℝ). a ^ₙ 2 * D * (m * x) ^ₙ 2) z ） ，
+                ap (λ (x : ℝ). a ^ₙ 2 * W ^ₙ 2 * m ^ₙ 2 * x) one ， ap (λ (x : ℝ). a ^ₙ 2 * W ^ₙ 2 * slope t ^ₙ 2 * x) (secant-sq αr cr) ） (reify reals) tt)
+
+  -- The functions of the latitude do not change if an arc is folded into the part between two neighboring vertices.
+  fold : (σ : ℝ) → ∃ λ (τ : ℝ). (- (π / # 2) ≤ τ × τ ≤ π / # 2) × ((F : ℝ → ℝ) → ((x : ℝ) → F (π - x) ≡ F x) → ((x : ℝ) → F (x + # 2 * π) ≡ F x) → F τ ≡ F σ)
+  fold σ =
+      let R = # 2 * π in let R0 : 𝟘 < R = by_real Real.pi-pos (reify reals) tt in let nR = ne_of_gt R0 in
+      let q = (σ + π / # 2) / R in let i = ⌊ q ⌋ in
+      let e : q * R ≡ σ + π / # 2 = field_simp (in_field ℝ ⨾ nR) (reify terms) found tt in
+      let N : ℝ = ℤ↑ i in
+      let x = σ - R * N in
+      let lo : - (π / # 2) ≤ x = by_real （ e ， (let g : 𝟘 ≤ q - N = by_real (Int.floor-le q) (reify reals) tt in g) ✕ R0 ） (reify reals) tt in
+      let hi : x ≤ # 3 * π / # 2 = by_real （ e ， (let g : 𝟘 ≤ N + 𝟙 - q = by_real (Int.lt-floor-add-one q) (reify reals) tt in g) ✕ R0 ） (reify reals) tt in
+      let shifted : (F : ℝ → ℝ) → ((x : ℝ) → F (x + # 2 * π) ≡ F x) → F x ≡ F σ = λ F h.
+            by_real （ by_revolutions F 𝟘 (λ y. by_real (h y) (reify reals) tt) i x ， ap F {x = x + # 2 * π * N} {y = σ} (by_real tt (reify reals) tt) ） (reify reals) tt in
+      or_elim (le_total x (π / # 2))
+        (λ k. ∣ (x, ((lo, k), λ F _ h. shifted F h)) ∣₁)
+        λ k. ∣ (π - x, ((by_real hi (reify reals) tt, by_real k (reify reals) tt), λ F g h. g x ∙ shifted F h)) ∣₁
+
+  sine : (F : ℝ → ℝ) → ((x : ℝ) → F (Real.sin (π - x)) ≡ F (Real.sin x)) × ((x : ℝ) → F (Real.sin (x + # 2 * π)) ≡ F (Real.sin x))
+  sine F = (λ x. ap F (Real.sin-pi-sub x), λ x. ap F (Real.sin-add-two-pi x))
+
+  iso-turn : (x : ℝ) → iso (squared f) α₀ (x + # 2 * π) ≡ iso (squared f) α₀ x
+  iso-turn x =
+      let J = iso (squared f) α₀ in
+      by_real
+        （ iso_across he s0 c0 (- x - π) ， iso_odd he s0 c0 (x + π) ， iso_across he s0 c0 (- x) ， iso_odd he s0 c0 x ，
+          （ ap J {x = π - (- x - π)} {y = x + # 2 * π} (by_real tt (reify reals) tt) ， ap J {x = - x - π} {y = - (x + π)} (by_real tt (reify reals) tt) ， ap J {x = π - - x} {y = x + π} (by_real tt (reify reals) tt) ） ） (reify reals) tt
+
+  M-across : (x : ℝ) → M (π - x) ≡ M x
+  M-across x =
+      let R : ℝ → ℝ = λ t. a * (speed (squared f) α₀ t * (Real.cos α₀ * Real.cos t / √ (cos_sq α₀ t))) in
+      let same : (t : ℝ) → R (π - t) ≡ - R t = λ t.
+            let u = Real.sin-pi-sub t in
+            let W = speed (squared f) α₀ t in let r = √ (cos_sq α₀ t) in
+            let e : R (π - t) ≡ a * (W * (Real.cos α₀ * Real.cos (π - t) / r)) =
+                  unfold speed cos_sq in ap (λ (x : ℝ). a * (√ (𝟙 - squared f * (𝟙 - (Real.cos α₀ * x) ^ₙ 2)) * (Real.cos α₀ * Real.cos (π - t) / √ (𝟙 - (Real.cos α₀ * x) ^ₙ 2)))) u in
+            e ∙ ap (λ (x : ℝ). a * (W * (Real.cos α₀ * x / r))) (Real.cos-pi-sub t) ∙ by_field (reify terms) tt in
+      let d : (t : ℝ) → HasDerivAt (λ t. M (π - t) - M t) 𝟘 t = λ t.
+            HasDerivAt.congr_deriv
+              (HasDerivAt.sub (HasDerivAt.comp t {h₂ = M} (has_deriv_meridian {a = a} he (ne_of_gt s0) (π - t)) (HasDerivAt.const-sub π (HasDerivAt.id t))) (has_deriv_meridian {a = a} he (ne_of_gt s0) t))
+              (by_real (same t) (reify reals) tt) in
+      by_real （ constant _ d x ， constant _ d (π / # 2) ， ap M {x = π - π / # 2} {y = π / # 2} (by_real tt (reify reals) tt) ） (reify reals) tt
+
+  M-turn : (x : ℝ) → M (x + # 2 * π) ≡ M x
+  M-turn x =
+      let R : ℝ → ℝ = λ t. a * (speed (squared f) α₀ t * (Real.cos α₀ * Real.cos t / √ (cos_sq α₀ t))) in
+      let same : (t : ℝ) → R (t + # 2 * π) ≡ R t = λ t.
+            unfold speed cos_sq in
+            ap (λ (x : ℝ). a * (√ (𝟙 - squared f * (𝟙 - (Real.cos α₀ * x) ^ₙ 2)) * (Real.cos α₀ * Real.cos (t + # 2 * π) / √ (𝟙 - (Real.cos α₀ * x) ^ₙ 2)))) (Real.sin-add-two-pi t)
+              ∙ ap (λ (x : ℝ). a * (√ (𝟙 - squared f * (𝟙 - (Real.cos α₀ * Real.sin t) ^ₙ 2)) * (Real.cos α₀ * x / √ (𝟙 - (Real.cos α₀ * Real.sin t) ^ₙ 2)))) (Real.cos-add-two-pi t) in
+      let d : (t : ℝ) → HasDerivAt (λ t. M (t + # 2 * π) - M t) 𝟘 t = λ t.
+            HasDerivAt.congr_deriv
+              (HasDerivAt.sub (HasDerivAt.comp t {h₂ = M} (has_deriv_meridian {a = a} he (ne_of_gt s0) (t + # 2 * π)) (HasDerivAt.add-const (# 2 * π) (HasDerivAt.id t))) (has_deriv_meridian {a = a} he (ne_of_gt s0) t))
+              (by_real (same t) (reify reals) tt) in
+      by_real （ constant _ d x ， constant _ d (- (π / # 2)) ， M-across (- (π / # 2)) ， ap M {x = - (π / # 2) + # 2 * π} {y = π - - (π / # 2)} (by_real tt (reify reals) tt) ） (reify reals) tt
+
+  placed-at : {β₁ l₁ β₂ l₂ β₁' l₁' β₂' l₂' L : ℝ} → β₁ ≡ β₁' → l₁ ≡ l₁' → β₂ ≡ β₂' → l₂ ≡ l₂' → Path a (squared f) β₁ l₁ β₂ l₂ L → Path a (squared f) β₁' l₁' β₂' l₂' L
+  placed-at {β₁} {l₁} {β₂} {l₂} {β₁'} {l₁'} {β₂'} {l₂'} {L} e₁ e₂ e₃ e₄ P =
+      let Q = Path a (squared f) in
+      subst (λ (x : ℝ). Q β₁' l₁' β₂' x L) e₄ (subst (λ (x : ℝ). Q β₁' l₁' x l₂ L) e₃ (subst (λ (x : ℝ). Q β₁' x β₂ l₂ L) e₂ (subst (λ (x : ℝ). Q x l₁ β₂ l₂ L) e₁ P)))
+
+  -- The theorems of the paper need the lemma for a way along the geodesic and then along the loxodrome.
+  pub shortest_ways : ShortestPath a (squared f) α₀
+  shortest_ways αr σ₁ σ σ' n cr far e =
+      let e2 = squared f in let I = lon e2 α₀ in let J = iso e2 α₀ in let A = arc_length a e2 α₀ σ₁ in
+      let m = tangent αr in let κ = secant αr in
+      let start = arc-start a (squared f) α₀ σ₁ in
+      obtain (fold σ') λ τ' p'. obtain (fold σ) λ τ p.
+        let l₀ = I σ' - m * J σ' in
+        let r' : reduced α₀ τ' ≡ reduced α₀ σ' = unfold reduced in (let h = sine (λ x. Real.arcsin (Real.cos α₀ * x)) in p'.1 (λ x. Real.arcsin (Real.cos α₀ * Real.sin x)) h.0 h.1) in
+        let r : reduced α₀ τ ≡ reduced α₀ σ = unfold reduced in (let h = sine (λ x. Real.arcsin (Real.cos α₀ * x)) in p.1 (λ x. Real.arcsin (Real.cos α₀ * Real.sin x)) h.0 h.1) in
+        let j' : J τ' ≡ J σ' = p'.1 J (iso_across he s0 c0) iso-turn in let j : J τ ≡ J σ = p.1 J (iso_across he s0 c0) iso-turn in
+        let k' : M τ' ≡ M σ' = p'.1 M M-across M-turn in let k : M τ ≡ M σ = p.1 M M-across M-turn in
+        let u : m * Real.cos αr ≡ Real.sin αr = unfold tangent in field_simp (in_field ℝ ⨾ cr) (reify terms) found tt in
+        let e' : Real.cos αr * (I σ - I σ' - # 2 * π * ℤ↑ n) - Real.sin αr * (J σ - J σ') ≡ 𝟘 = unfold residual in e in
+        let end : m * J σ + l₀ ≡ I σ + # 2 * π * ℤ↑ (- n) =
+              mul_left_cancel₀ cr (by_real （ e' ， ap (λ (x : ℝ). x * (J σ - J σ')) u ， ap (λ (x : ℝ). Real.cos αr * (# 2 * π * x)) (Int.cast-neg {R = ℝ} n) ） (reify reals) tt) in
+        let P' : m * J τ' + l₀ ≡ I σ' = by_real (ap (λ (x : ℝ). m * x) j') (reify reals) tt in
+        let P'' : m * J τ + l₀ ≡ I σ + # 2 * π * ℤ↑ (- n) = by_real （ end ， ap (λ (x : ℝ). m * x) j ） (reify reals) tt in
+        let long : ∣ lox_length a e2 α₀ αr (M σ') σ ∣ ≡ κ * ∣ M σ - M σ' ∣ =
+              unfold lox_length secant in
+              ap (λ (x : ℝ). ∣ x ∣) (let k : (M σ - M σ') / Real.cos αr ≡ 𝟙 / Real.cos αr * (M σ - M σ') = by_field (reify terms) tt in k) ∙ abs-mul (𝟙 / Real.cos αr) (M σ - M σ') in
+        let κ0 : 𝟘 ≤ κ = unfold secant in abs_nonneg (𝟙 / Real.cos αr) in
+        -- The two parts of the way, with their lengths
+        let whole : (L₁ L₂ : ℝ) → Path a e2 (reduced α₀ σ₁) (I σ₁) (reduced α₀ σ') (I σ') L₁ → L₁ ≤ ∣ A σ' ∣ → Path a e2 (reduced α₀ τ') (m * J τ' + l₀) (reduced α₀ τ) (m * J τ + l₀) L₂
+                → L₂ ≤ κ * ∣ M σ - M σ' ∣ → ∣ A σ ∣ ≤ ∣ A σ' ∣ + ∣ lox_length a e2 α₀ αr (M σ') σ ∣ = λ L₁ L₂ Q h Q' h'.
+              by_real （ shortest_path σ₁ σ (- n) (L₁ + L₂) far (join Q (placed-at r' P' r P'' Q')) ， h ， h' ， long ） (reify reals) tt in
+        let second : (L₁ : ℝ) → Path a e2 (reduced α₀ σ₁) (I σ₁) (reduced α₀ σ') (I σ') L₁ → L₁ ≤ ∣ A σ' ∣ → ∣ A σ ∣ ≤ ∣ A σ' ∣ + ∣ lox_length a e2 α₀ αr (M σ') σ ∣ = λ L₁ Q h.
+              or_elim (le_total τ' τ)
+                (λ l. whole L₁ _ Q h (rhumb αr l₀ τ' τ cr p'.0.0 l p.0.1)
+                  (by_real （ κ0 ✕ (let g : 𝟘 ≤ ∣ M σ - M σ' ∣ - (M τ - M τ') = by_real （ k ， k' ） (reify reals) tt in g) ， κ0 ） (reify reals) tt))
+                λ l. whole L₁ _ Q h (back (rhumb αr l₀ τ τ' cr p.0.0 l p'.0.1))
+                  (by_real （ κ0 ✕ (let g : 𝟘 ≤ ∣ M σ - M σ' ∣ - (M τ' - M τ) = by_real （ k ， k' ） (reify reals) tt in g) ， κ0 ） (reify reals) tt) in
+        or_elim (le_total σ₁ σ')
+          (λ l. second _ (along σ₁ σ₁ σ' l) (by_real start (reify reals) tt))
+          λ l. second _ (back (along σ₁ σ' σ₁ l)) (by_real start (reify reals) tt)

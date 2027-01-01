@@ -66,7 +66,7 @@
 \maketitle
 
 \begin{abstract}
-A geodesic and a loxodrome on an ellipsoid of revolution can cross infinitely often. Their closest crossing is the one with the smallest sum of both lengths from the given starts. To find it, a program must choose one crossing among all and compute its digits. We show that single precision can make the choice, with a proof that it is right, and that one evaluation of both curves in double precision then supplies the digits. The closest crossing lies within half a revolution of the geodesic, up to two exceptions that a program recognizes. Bounds for the crossings that a rounding error can hide turn a search with rounded numbers into a guaranteed decision. A quotient of two Taylor coefficients turns a single-precision guess into the crossing with fourth-order accuracy, far below the rounding errors of double precision. A computer-assisted proof bounds the rounding errors of the search for all pairs of curves in its range and all flattenings up to 1/290. A proof assistant has verified the theorems, with one published result on shortest paths as the only assumption. The solver therefore returns the closest crossing or passes the pair to a complete double-precision iteration-free solver, which happens for \onShareClosest\,\% of random pairs. The same approach covers the next crossing along the geodesic, loxodromes that wind around the Earth up to a billion times, and pairs of segments. On WGS84 a closest crossing takes \onClosest~nanoseconds per pair in batches on one processor core. This is \onGainClosest{} times as fast as the complete double-precision solver (and \onGainRelease{} times as fast as an iterative solver), and the median position error falls from \onMedianBefore{} to \onMedian~nanometers. In \onDecisions{} search decisions compared against the complete double-precision solver, no crossing was lost.
+A geodesic and a loxodrome on an ellipsoid of revolution can cross infinitely often. Their closest crossing is the one with the smallest sum of both lengths from the given starts. To find it, a program must choose one crossing among all and compute its digits. We show that single precision can make the choice, with a proof that it is right, and that one evaluation of both curves in double precision then supplies the digits. The closest crossing lies within half a revolution of the geodesic, up to two exceptions that a program recognizes. Bounds for the crossings that a rounding error can hide turn a search with rounded numbers into a guaranteed decision. A quotient of two Taylor coefficients turns a single-precision guess into the crossing with fourth-order accuracy, far below the rounding errors of double precision. A computer-assisted proof bounds the rounding errors of the search for all pairs of curves in its range and all flattenings up to 1/290. A proof assistant has verified the theorems. The solver therefore returns the closest crossing or passes the pair to a complete double-precision iteration-free solver, which happens for \onShareClosest\,\% of random pairs. The same approach covers the next crossing along the geodesic, loxodromes that wind around the Earth up to a billion times, and pairs of segments. On WGS84 a closest crossing takes \onClosest~nanoseconds per pair in batches on one processor core. This is \onGainClosest{} times as fast as the complete double-precision solver (and \onGainRelease{} times as fast as an iterative solver), and the median position error falls from \onMedianBefore{} to \onMedian~nanometers. In \onDecisions{} search decisions compared against the complete double-precision solver, no crossing was lost.
 \end{abstract}
 
 \noindent\textbf{Keywords:} geodesic; loxodrome; rhumb line; intersection; mixed precision; rounding errors; computer-assisted proof; proof assistant; ellipsoid of revolution.
@@ -205,7 +205,7 @@ In~\cite{first} up to 44 pieces have to be considered, because the bound for the
 On an oblate ellipsoid and on the sphere, every geodesic except the equator is a shortest path up to exactly half a revolution.
 \end{lemma}
 
-The lemma follows from known results on cut loci~\cite{itoh2004,sinclair2007}, and Appendix~\ref{app:shortest} contains the argument. Together with the triangle inequality it orders the crossings.
+The lemma follows from known results on cut loci~\cite{itoh2004,sinclair2007}. Appendix~\ref{app:shortest} contains a short proof that compares the ellipsoid with the sphere and needs only calculus. Together with the triangle inequality the lemma orders the crossings.
 
 \begin{theorem}[Two Candidates]
 \label{thm:two}
@@ -675,7 +675,7 @@ Theorems~\ref{thm:two} to~\ref{thm:one} hold for every oblate ellipsoid with the
 
 Corollary~\ref{cor:right} concerns the choice of the crossing, and Theorem~\ref{thm:step} the error of the quotient. For the pairs that go to the complete solver, completeness in double precision is tested and not proved~\cite[Section~7.1]{first}. We also measure the errors of the digits, which come from rounding and from shortened series (Appendix~\ref{app:step}), but we do not prove a bound for them. Next to a contact of both curves the position is uncertain for every solver, since a tiny shift of one curve moves the crossing by a long way. The conditions~\eqref{eq:accepted} pass the closest of these pairs on to the complete solver.
 
-Lemma~\ref{lem:shortest} rests on published results about cut loci, and Proposition~\ref{prop:rounding} rests on a program. A proof assistant has verified all theorems, Theorem~\ref{thm:circle} for geodesics only, with this lemma as the only assumption (Appendix~\ref{app:machine}). That the program follows the theorems is reviewed and tested, but not part of this check.
+Proposition~\ref{prop:rounding} rests on a program. A proof assistant has verified Lemma~\ref{lem:shortest} and all theorems, Theorem~\ref{thm:circle} for geodesics only (Appendix~\ref{app:machine}). That the program follows the theorems is reviewed and tested, but not part of this check.
 
 \subsection{Conclusion}
 
@@ -735,9 +735,50 @@ $\kappa_0$, $\Delta$ & bound of the curvature~\eqref{eq:curvature}, and largest 
 \subsection{Proof of Lemma~\ref{lem:shortest} (Shortest Paths)}
 \label{app:shortest}
 
-Let $\beta_1$ be the reduced latitude of the start of the geodesic and $\sigma_1$ its arc from the equator. All points at which a geodesic from this start ceases to be a shortest path lie on the parallel $-\beta_1$~\cite{itoh2004,sinclair2007}. The geodesic meets this parallel at the arcs $\pi$ and $-2\sigma_1$ from its start, up to whole revolutions.
+We compare the ellipsoid with the sphere. Let $a = 1$, $y = \sin\beta$, and $D = \cos^2\beta = 1 - y^2$. A path with the longitude $\lambda$ has the length element
+\begin{equation*}
+  ds^2 = \frac{w^2}{D}\,dy^2 + D\,d\lambda^2, \qquad w = \sqrt{1 - e^2 D} .
+\end{equation*}
+On the sphere $w = 1$, and on the ellipsoid $w$ decreases when $D$ grows.
 
-The arc of the point in question depends continuously on the azimuth. For a meridian it is $\pi$, because the meridian is the only shortest path between two points of the same longitude. The two families of arcs meet only for the azimuth $\pi/2$, where both are $\pi$. The arc is therefore $\pi$ for all azimuths. \qed
+\emph{A bound for every path.} For $0 \le S \le 1$ let
+\begin{equation*}
+  V_S(y) = \int_0^y \frac{w}{D}\,\sqrt{\max(0,\, D - S^2)}\;dy .
+\end{equation*}
+This odd function of $y$ does not decrease, and it is constant outside of the band $D \ge S^2$ around the equator. Inside of the band the Cauchy--Schwarz inequality gives
+\begin{equation*}
+  ds \ge S\,\ab{d\lambda} + \ab{dV_S}
+  \tag{$*$}
+\end{equation*}
+for every path, with equality along the geodesics with $\sin\alpha_0 = S$. Now let a path of the length $\ell$ lead from $y_1$ to $y_2$, let $\Delta\lambda$ be the change of its longitude, and let $S$ be the cosine of the highest latitude that it reaches on either side of the equator. The path touches an edge of this band, and $(*)$ yields
+\begin{equation*}
+  \ell \ge S\,\ab{\Delta\lambda} + 2\,V_S(1) - \bigl|V_S(y_1) + V_S(y_2)\bigr| .
+  \tag{$**$}
+\end{equation*}
+
+\emph{The geodesic.} Let $T = \sin\alpha_0 > 0$, and let the geodesic lead from the arc $\sigma_1$ to the arc $\sigma_2$, where $\sigma_1 \le \sigma_2 \le \sigma_1 + \pi$. Meridians follow in the limit $T \to 0$. Let $\ell_g$ be the length of the geodesic. Its longitude grows by $\Lambda \le \pi$, because $w \le 1$. Every other path between the same points has $\ab{\Delta\lambda} \ge \Lambda$, since its change of longitude differs from $\Lambda$ by a multiple of $2\pi$. If no vertex lies between $\sigma_1$ and $\sigma_2$ and if $S \ge T$, the path stays inside of the band of the geodesic, and $(*)$ with $T$ in place of $S$ gives
+\begin{equation*}
+  \ell \ge T\Lambda + \bigl|V_T(y_2) - V_T(y_1)\bigr| = \ell_g .
+\end{equation*}
+In all other cases we show that $\ell_g - S\Lambda$ is at most $2\,V_S(1) - \ab{V_S(y_1) + V_S(y_2)}$. Then $(**)$ proves the lemma.
+
+First let a vertex lie between $\sigma_1$ and $\sigma_2$. By symmetry we may assume that it is the northern one at $\pi/2$. Let $\sigma_2' = \pi - \sigma_2$, which is the arc of the same latitude before the vertex. Both $\sigma_1$ and $\sigma_2'$ lie in $[-\pi/2, \pi/2]$, and $\sigma_2 \le \sigma_1 + \pi$ means that $\sigma_1 + \sigma_2' \ge 0$. Hence $V_S(y_1) + V_S(y_2) \ge 0$, and we have to show that $r(\sigma_1) + r(\sigma_2') \le 0$ for
+\begin{equation*}
+  r(\sigma) = \int_\sigma^{\pi/2} w\,\Bigl(1 - \frac{ST}{D}\Bigr)\,d\sigma - V_S(1) + V_S(\cos\alpha_0\sin\sigma) .
+\end{equation*}
+If no vertex lies between $\sigma_1$ and $\sigma_2$ and $S < T$, the integrand of $r$ is positive, because $D \ge T^2$. The integral from $\sigma_1$ to $\sigma_2$ is then smaller than the sum of the integrals from $\sigma_1$ and from $\sigma_2$ to the vertex. With $\sigma_2' = \sigma_2$, and after a reflection in the equator if $\sigma_1 + \sigma_2 < 0$, the same inequality is sufficient.
+
+\emph{Comparison with the sphere.} We write $r$ as an integral over $y$. By $d\sigma = dy/\sqrt{D - T^2}$ we have
+\begin{equation*}
+  r = \int_y^1 \frac{w}{D}\,q\,dy, \qquad q = \frac{D - ST}{\sqrt{D - T^2}} - \sqrt{D - S^2} ,
+\end{equation*}
+where each of the two terms is left out if its root is not real. Let $D^* = T\max(S, T)$. For $D > D^*$ we have $q \ge 0$, and for $D < D^*$ we have $q \le 0$. This is obvious where only one term counts, and where both count it follows from $(D - ST)^2 - (D - S^2)(D - T^2) = D\,(S - T)^2 \ge 0$. Let $w^*$ be the value of $w$ at $D^*$. Since $w$ decreases when $D$ grows, $w\,q \le w^* q$ everywhere. Hence $r \le w^* r_0$, where $r_0$ is the function $r$ of the sphere.
+
+It remains to show that $r_0(\sigma_1) + r_0(\sigma_2') \le 0$. The rate of $r_0$ is an even function of $\sigma$. On the sphere both the integral from $0$ to $\pi/2$ and $V_S(1)$ are a quarter of a great circle less $S$ times its longitude, that is, $(1 - S)\,\pi/2$. Hence $r_0(0) = 0$, and $r_0$ is odd. It does not increase as long as $D \ge S^2$, where $q \ge 0$, and both ends lie in this band. With $\sigma_2' \ge -\sigma_1$ we obtain $r_0(\sigma_2') \le r_0(-\sigma_1) = -r_0(\sigma_1)$.
+
+\emph{The exact limit.} After half a revolution the geodesic meets the one that starts with the azimuth $\pi - \alpha$ in place of $\alpha$ and has the same length. Beyond this point it is not a shortest path. If it starts at a vertex, both are the same geodesic, and the claim follows by continuity. \qed
+
+The proof uses the ellipsoid only through $w$. It holds for every surface of revolution on which $w$ depends on $D$ alone, does not increase with $D$, and is $1$ at the poles.
 
 \subsection{Proof of Theorem~\ref{thm:guess} (Error of a Guess)}
 \label{app:guess}
@@ -1119,12 +1160,13 @@ Corollary~\ref{cor:right} treats the numbers in double precision as exact. Their
 We have proved the following results in the proof assistant AnTT~\cite{antt2026}. Both of its checkers have accepted all proofs:
 \begin{itemize}[leftmargin=*,itemsep=2pt]
   \item the positions of Section~\ref{sec:setting} at which $K$ and $J$ can change their direction, and the first-integer rule,
+  \item Lemma~\ref{lem:shortest} for arcs of at most half a revolution, against all paths that consist of differentiable pieces and avoid the poles,
   \item Theorems~\ref{thm:two} to~\ref{thm:accept}, including the statement about the two candidates that follows from Theorem~\ref{thm:two},
   \item Theorem~\ref{thm:flat},
   \item Theorem~\ref{thm:circle} with $\kappa_1 = \kappa_0$ in part~(b), for geodesics that do not pass a pole,
   \item Theorems~\ref{thm:segments} to~\ref{thm:next-choice}.
 \end{itemize}
-The only assumption is Lemma~\ref{lem:shortest}, which rests on results about cut loci that are not available there. Theorems~\ref{thm:two}, \ref{thm:flat}(b) and~(c), and~\ref{thm:flat-choice}(b) to~(d) need it. The proofs start from the equations of Section~\ref{sec:setting}. Theorem~\ref{thm:accept} is proved for arbitrary computed values of $K$ and $J$ whose errors are at most $\varepsilon$ and $\varepsilon_J$. The bounds of these errors (Proposition~\ref{prop:rounding}) and the way in which Corollary~\ref{cor:right} joins them with the theorems are not part of the check. The script \texttt{paper/theorem\_tests.py} tests Theorems~\ref{thm:half}(c), \ref{thm:guess}, \ref{thm:accept}, and~\ref{thm:segments} to~\ref{thm:next-choice} numerically as well, with formulas that are independent of the solver and of the proofs. The proof files and instructions are in \texttt{paper/formal}. AnTT is a research preview without an audit by third parties, so the check supports the printed proofs but does not replace them.
+The proofs start from the equations of Section~\ref{sec:setting}. Theorem~\ref{thm:accept} is proved for arbitrary computed values of $K$ and $J$ whose errors are at most $\varepsilon$ and $\varepsilon_J$. The bounds of these errors (Proposition~\ref{prop:rounding}) and the way in which Corollary~\ref{cor:right} joins them with the theorems are not part of the check. The script \texttt{paper/theorem\_tests.py} tests Theorems~\ref{thm:half}(c), \ref{thm:guess}, \ref{thm:accept}, and~\ref{thm:segments} to~\ref{thm:next-choice} numerically as well, with formulas that are independent of the solver and of the proofs. The proof files and instructions are in \texttt{paper/formal}. AnTT is a research preview without an audit by third parties, so the check supports the printed proofs but does not replace them.
 
 % ============================================================================
 \section{Detailed Experimental Results}

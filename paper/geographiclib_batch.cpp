@@ -1,8 +1,8 @@
 // Karney's GeographicLib for lists of problems on WGS84, in double precision.
 //
-// Used by geographiclib_comparison.py. Usage: geographiclib_batch PROBLEM INPUT OUTPUT PASSES.
-// INPUT and OUTPUT contain raw doubles, one problem after the other. The program prints the time per
-// problem in nanoseconds, the best of PASSES passes over the list.
+// Used by geographiclib_comparison.py and two_geodesics.py. Usage: geographiclib_batch PROBLEM INPUT
+// OUTPUT PASSES. INPUT and OUTPUT contain raw doubles, one problem after the other. The program prints
+// the time per problem in nanoseconds, the best of PASSES passes over the list.
 
 #include <GeographicLib/Constants.hpp>
 #include <GeographicLib/Geodesic.hpp>
@@ -19,6 +19,9 @@
 #include <vector>
 
 using namespace GeographicLib;
+
+// Number of crossings of a pair of geodesics for which the output has room
+constexpr size_t MOST = 128;
 
 template <class Solve>
 double run(const std::vector<double>& in, std::vector<double>& out, int inputs, int results,
@@ -65,6 +68,28 @@ int main(int argc, char** argv) {
       first.Position(lengths.first, y[0], y[1]);
       y[2] = lengths.first;
       y[3] = lengths.second;
+    });
+  } else if (problem == "geodesic_segment_intersect") {
+    // Both lengths, and 0 if the crossing lies on both segments
+    time = run(in, out, 8, 3, passes, [&](const double* x, double* y) {
+      int outside = 0;
+      const Intersect::Point lengths =
+          intersect.Segment(x[0], x[1], x[2], x[3], x[4], x[5], x[6], x[7], outside);
+      y[0] = lengths.first;
+      y[1] = lengths.second;
+      y[2] = outside;
+    });
+  } else if (problem == "geodesic_intersections_within") {
+    // The number of crossings with |s1| + |s2| up to a limit, and both lengths of each of them
+    time = run(in, out, 7, 1 + 2 * MOST, passes, [&](const double* x, double* y) {
+      const GeodesicLine first = earth.Line(x[0], x[1], x[2], Intersect::LineCaps);
+      const GeodesicLine second = earth.Line(x[3], x[4], x[5], Intersect::LineCaps);
+      const std::vector<Intersect::Point> list = intersect.All(first, second, x[6]);
+      y[0] = static_cast<double>(list.size());
+      for (size_t i = 0; i < std::min(list.size(), MOST); ++i) {
+        y[1 + 2 * i] = list[i].first;
+        y[2 + 2 * i] = list[i].second;
+      }
     });
   } else if (problem == "rhumb_inverse") {
     time = run(in, out, 4, 2, passes, [&](const double* x, double* y) {

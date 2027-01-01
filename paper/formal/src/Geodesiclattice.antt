@@ -1,0 +1,393 @@
+-- The crossings of two geodesics on an ellipsoid of revolution. If one of them is steeper than the other, they correspond one to one to the pairs of integers.
+from crossings.Crossing use constant
+from crossings.Curves use cos_sq, cos_sq_pos, has_deriv_lon, lon, speed, speed_pos
+from crossings.Flatways use by_revolutions
+from crossings.Lengths use arc_length, has_deriv_arc
+from crossings.Nearcircle use up_between
+from crossings.Remainder use mean_value
+from crossings.Shortest use arc-start
+from crossings.Signs use rises_through
+from mathlib.Algebra.Arithmetic.Int use ℤ↑
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.GroupWithZero.Defs use mul_left_cancel₀
+from mathlib.Algebra.Order.Floor.Defs use ⌈◌⌉, ⌊◌⌋
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_nonneg, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Basic use div-pos, mul-pos
+from mathlib.Algebra.Order.Ring.Abs use abs-mul
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use （◌，◌）, （◌，◌，◌）, （◌，◌，◌，◌）, （◌，◌，◌，◌，◌）, （◌，◌，◌，◌，◌，◌）
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.Order.Defs.LinearOrder use le_total, lt-or-gt_of_ne
+from mathlib.Order.Defs.PartialOrder use le_of_lt, ne_of_gt
+from mathlib.Prelude.Base use -◌, ap, obtain, or_elim, or_inl, or_inr, refl, suppose_not, sym, ℤ, ∃, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≤◌, 𝟘, 𝟙
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, field_simp, found, in_field, square, terms, ◌✕◌, ◌⨾◌
+from mathlib.SolverAdapter.Steps.Omega use all_arith
+from mathlib.Topology.Defs.Basic use Continuous
+mod Continuous where
+  pub from mathlib.Topology.Continuous.Continuous use iff_ContinuousAt
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add, add-const, const-sub, sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_deriv, const, continuous_at, id
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, div-const
+mod Int where
+  pub from mathlib.Algebra.Order.Floor.Defs.Int use floor-le, le-ceil
+  pub from mathlib.Algebra.Order.Floor.Ring.Int use lt-floor-add-one
+  pub from mathlib.Algebra.Order.Ring.Cast.Int use cast-le, cast-lt
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-add, cast-neg, cast-one, cast-sub, cast-zero
+  pub from mathlib.Data.Int.Cast.Lemmas.Int use cast_inj
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin, sin-sq-add-cos-sq
+  pub from mathlib.Analysis.Real.Sqrt.Real use sq-sqrt, sqrt-pos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use cos-add-two-pi, pi-pos, sin-add-two-pi, sin-pi-sub
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv.Real use HasDerivAt-sin
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse.Real use arcsin, arcsin-lt-pi-div-two, arcsin-sin, neg-pi-div-two-lt-arcsin, sin-arcsin
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.InverseDeriv.Real use HasDerivAt-arcsin
+
+-- body
+-- Two geodesics with the azimuths α₁ and α₂ at their nodes, whose longitudes differ by δ. They cross at the arcs σ₁ and σ₂ if both points have the same latitude, and if
+-- the longitudes differ by k revolutions.
+abbrev pub Meet : (e2 α₁ α₂ δ σ₁ σ₂ : ℝ) (k : ℤ) → Type 0
+Meet e2 α₁ α₂ δ σ₁ σ₂ k = Real.cos α₁ * Real.sin σ₁ ≡ Real.cos α₂ * Real.sin σ₂ × lon e2 α₂ σ₂ + δ - lon e2 α₁ σ₁ ≡ # 2 * π * ℤ↑ k
+
+-- The place where the first geodesic has the latitude of the second one at the arc σ, on the way to the north for ε = 1 and to the south for ε = -1, in the revolution i
+unfoldable pub branch : (α₁ α₂ ε : ℝ) (i : ℤ) (σ : ℝ) → ℝ
+branch α₁ α₂ ε i σ = (𝟙 - ε) * (π / # 2) + ε * Real.arcsin (Real.cos α₂ * Real.sin σ / Real.cos α₁) + # 2 * π * ℤ↑ i
+
+-- The first geodesic is steeper than the second one, which runs eastward.
+mod _ {e2 α₁ α₂ : ℝ} (he : e2 < 𝟙) (n₁ : Real.sin α₁ ≢ 𝟘) (c₁ : 𝟘 < Real.cos α₁) (steeper : ∣ Real.sin α₁ ∣ < Real.sin α₂) where
+  S₁ : ℝ
+  S₁ = Real.sin α₁
+
+  n₂ : Real.sin α₂ ≢ 𝟘
+  n₂ = ne_of_gt (by_real （ steeper ， abs_nonneg (Real.sin α₁) ） (reify reals) tt)
+
+  q : ℝ → ℝ
+  q σ = Real.cos α₂ * Real.sin σ / Real.cos α₁
+
+  q-is : (σ : ℝ) → Real.cos α₁ * q σ ≡ Real.cos α₂ * Real.sin σ
+  unfolding q
+  q-is σ = let n = ne_of_gt c₁ in field_simp (in_field ℝ ⨾ n) (reify terms) found tt
+
+  squares : Real.sin α₁ ^ₙ 2 < Real.sin α₂ ^ₙ 2
+  squares =
+      let a = ∣ Real.sin α₁ ∣ in let b = Real.sin α₂ in
+      let d : 𝟘 < b - a = by_real steeper (reify reals) tt in
+      by_real （ mul-pos d d ， d ✕ abs_nonneg (Real.sin α₁) ， (let e : a ^ₙ 2 ≡ Real.sin α₁ ^ₙ 2 = by_real tt (reify reals) tt in e) ） (reify reals) tt
+
+  -- cos² β less S₁² is positive on the second geodesic.
+  above : (σ : ℝ) → Real.sin α₁ ^ₙ 2 < 𝟙 - (Real.cos α₂ * Real.sin σ) ^ₙ 2
+  above σ = by_real （ squares ， Real.sin-sq-add-cos-sq α₂ ， Real.sin-sq-add-cos-sq σ ， square (Real.cos α₂ * Real.cos σ) ， ap (λ (x : ℝ). Real.cos α₂ ^ₙ 2 * x) (Real.sin-sq-add-cos-sq σ) ） (reify reals) tt
+
+  q1 : (σ : ℝ) → q σ ^ₙ 2 < 𝟙
+  q1 σ = suppose_not λ n.
+      let d : 𝟘 ≤ q σ ^ₙ 2 - 𝟙 = by_real n (reify reals) tt in
+      by_real （ above σ ， ap (λ (x : ℝ). x ^ₙ 2) (q-is σ) ， Real.sin-sq-add-cos-sq α₁ ， d ✕ mul-pos c₁ c₁ ） (reify reals) tt
+
+  q-low : (σ : ℝ) → - 𝟙 < q σ
+  q-low σ = suppose_not λ n. let d : 𝟘 ≤ - 𝟙 - q σ = by_real n (reify reals) tt in by_real （ q1 σ ， d ✕ d ， d ） (reify reals) tt
+
+  q-high : (σ : ℝ) → q σ < 𝟙
+  q-high σ = suppose_not λ n. let d : 𝟘 ≤ q σ - 𝟙 = by_real n (reify reals) tt in by_real （ q1 σ ， d ✕ d ， d ） (reify reals) tt
+
+  -- The arc from the equator to the latitude of the second geodesic is less than a quarter of a revolution.
+  pub before-vertex : (σ : ℝ) → - (π / # 2) < Real.arcsin (Real.cos α₂ * Real.sin σ / Real.cos α₁) × Real.arcsin (Real.cos α₂ * Real.sin σ / Real.cos α₁) < π / # 2
+  unfolding q
+  before-vertex σ = (Real.neg-pi-div-two-lt-arcsin.1 (q-low σ), Real.arcsin-lt-pi-div-two.1 (q-high σ))
+
+  mod _ (ε : ℝ) (hε : ε ≡ 𝟙 ∨₁ ε ≡ - 𝟙) (i : ℤ) where
+    unfoldable pub b : ℝ → ℝ
+    b = branch α₁ α₂ ε i
+
+    εε : ε ^ₙ 2 ≡ 𝟙
+    εε = or_elim hε (λ e. by_real (ap (λ (x : ℝ). x ^ₙ 2) e) (reify reals) tt) λ e. by_real (ap (λ (x : ℝ). x ^ₙ 2) e) (reify reals) tt
+
+    sin-b : (σ : ℝ) → Real.sin (b σ) ≡ q σ
+    unfolding b branch q
+    sin-b σ =
+        let x = Real.cos α₂ * Real.sin σ / Real.cos α₁ in
+        let s : Real.sin (Real.arcsin x) ≡ x = Real.sin-arcsin (le_of_lt (q-low σ)) (le_of_lt (q-high σ)) in
+        let turns = by_revolutions Real.sin 𝟘 (λ y. by_real (Real.sin-add-two-pi y) (reify reals) tt) i in
+        or_elim hε
+          (λ e. by_real
+            （ turns (Real.arcsin x) ， s ， ap Real.sin {x = (𝟙 - ε) * (π / # 2) + ε * Real.arcsin x + # 2 * π * ℤ↑ i} {y = Real.arcsin x + # 2 * π * ℤ↑ i}
+              (by_real （ e ， ap (λ (y : ℝ). y * (π / # 2)) e ， ap (λ (y : ℝ). y * Real.arcsin x) e ） (reify reals) tt) ） (reify reals) tt)
+          λ e. by_real
+            （ turns (π - Real.arcsin x) ， s ， Real.sin-pi-sub (Real.arcsin x) ， ap Real.sin {x = (𝟙 - ε) * (π / # 2) + ε * Real.arcsin x + # 2 * π * ℤ↑ i} {y = π - Real.arcsin x + # 2 * π * ℤ↑ i}
+              (by_real （ e ， ap (λ (y : ℝ). y * (π / # 2)) e ， ap (λ (y : ℝ). y * Real.arcsin x) e ） (reify reals) tt) ） (reify reals) tt
+
+    pub level : (σ : ℝ) → Real.cos α₁ * Real.sin (b σ) ≡ Real.cos α₂ * Real.sin σ
+    level σ = ap (λ (x : ℝ). Real.cos α₁ * x) (sin-b σ) ∙ q-is σ
+
+    -- cos α₁ cos σ₁ at this place, with the sign ε
+    u : ℝ → ℝ
+    u σ = Real.cos α₁ * √ (𝟙 - q σ ^ₙ 2)
+
+    u0 : (σ : ℝ) → 𝟘 < u σ
+    unfolding u
+    u0 σ = mul-pos c₁ (Real.sqrt-pos.1 (by_real (q1 σ) (reify reals) tt))
+
+    u-sq : (σ : ℝ) → u σ ^ₙ 2 ≡ 𝟙 - (Real.cos α₂ * Real.sin σ) ^ₙ 2 - Real.sin α₁ ^ₙ 2
+    unfolding u
+    u-sq σ =
+        let r = √ (𝟙 - q σ ^ₙ 2) in
+        by_real
+          （ ap (λ (x : ℝ). Real.cos α₁ ^ₙ 2 * x) (Real.sq-sqrt {x = 𝟙 - q σ ^ₙ 2} (by_real (q1 σ) (reify reals) tt)) ， ap (λ (x : ℝ). x ^ₙ 2) (q-is σ) ， Real.sin-sq-add-cos-sq α₁ ） (reify reals) tt
+
+    -- The rate of the arc of the first geodesic. Its size is less than 1.
+    pub z : ℝ → ℝ
+    z σ = ε * (Real.cos α₂ * Real.cos σ) / u σ
+
+    z-is : (σ : ℝ) → z σ * u σ ≡ ε * (Real.cos α₂ * Real.cos σ)
+    unfolding z
+    z-is σ = let n = ne_of_gt (u0 σ) in field_simp (in_field ℝ ⨾ n) (reify terms) found tt
+
+    pub z1 : (σ : ℝ) → ∣ z σ ∣ < 𝟙
+    z1 σ =
+        let c = Real.cos α₂ * Real.cos σ in let U = u σ in let a = ∣ z σ ∣ in
+        let e : z σ ^ₙ 2 * U ^ₙ 2 ≡ c ^ₙ 2 = by_real （ ap (λ (x : ℝ). x ^ₙ 2) (z-is σ) ， ap (λ (x : ℝ). x * c ^ₙ 2) εε ） (reify reals) tt in
+        let less : c ^ₙ 2 < U ^ₙ 2 =
+              by_real （ u-sq σ ， squares ， Real.sin-sq-add-cos-sq α₂ ， ap (λ (x : ℝ). Real.cos α₂ ^ₙ 2 * x) (Real.sin-sq-add-cos-sq σ) ） (reify reals) tt in
+        let e' : a ^ₙ 2 ≡ z σ ^ₙ 2 = by_real tt (reify reals) tt in
+        suppose_not λ n.
+          let d : 𝟘 ≤ a - 𝟙 = by_real n (reify reals) tt in
+          let d' : 𝟘 ≤ z σ ^ₙ 2 - 𝟙 = by_real （ e' ， d ✕ d ， d ） (reify reals) tt in
+          by_real （ e ， less ， d' ✕ square U ） (reify reals) tt
+
+    pub d-b : (σ : ℝ) → HasDerivAt b (z σ) σ
+    unfolding b branch z u q
+    d-b σ =
+        let x = Real.cos α₂ * Real.sin σ / Real.cos α₁ in let r = √ (𝟙 - x ^ₙ 2) in
+        let r0 : 𝟘 < r = Real.sqrt-pos.1 (by_real (unfold q in q1 σ) (reify reals) tt) in
+        let nr = ne_of_gt r0 in let nc = ne_of_gt c₁ in
+        HasDerivAt.congr_deriv
+          (HasDerivAt.add-const (# 2 * π * ℤ↑ i) (HasDerivAt.add (HasDerivAt.const σ ((𝟙 - ε) * (π / # 2)))
+            (HasDerivAt.const-mul ε (HasDerivAt.comp σ {h₂ = Real.arcsin}
+              (Real.HasDerivAt-arcsin (λ e. by_real （ e ， (unfold q in q-low σ) ） (reify reals) tt) (λ e. by_real （ e ， (unfold q in q-high σ) ） (reify reals) tt))
+              (HasDerivAt.div-const (HasDerivAt.const-mul (Real.cos α₂) (Real.HasDerivAt-sin σ)) (Real.cos α₁))))))
+          (field_simp (in_field ℝ ⨾ nr ⨾ nc) (reify terms) found tt)
+
+    -- cos² β is the same on both geodesics, and so is w.
+    pub same-width : (σ : ℝ) → cos_sq α₁ (b σ) ≡ cos_sq α₂ σ
+    unfolding cos_sq
+    same-width σ = ap (λ (x : ℝ). 𝟙 - x ^ₙ 2) (level σ)
+
+    pub same-speed : (σ : ℝ) → speed e2 α₁ (b σ) ≡ speed e2 α₂ σ
+    unfolding speed
+    same-speed σ = ap (λ (x : ℝ). √ (𝟙 - e2 * x)) (same-width σ)
+
+    -- The difference of the longitudes, and its rate
+    unfoldable pub F : ℝ → ℝ
+    F σ = lon e2 α₂ σ - lon e2 α₁ (b σ)
+
+    F' : ℝ → ℝ
+    F' σ = speed e2 α₂ σ / cos_sq α₂ σ * (Real.sin α₂ - Real.sin α₁ * z σ)
+
+    d-F : (σ : ℝ) → HasDerivAt F (F' σ) σ
+    unfolding F F'
+    d-F σ =
+        let W = speed e2 α₂ σ in let D = cos_sq α₂ σ in
+        HasDerivAt.congr_deriv (HasDerivAt.sub (has_deriv_lon he n₂ σ) (HasDerivAt.comp σ {h₂ = lon e2 α₁} (has_deriv_lon he n₁ (b σ)) (d-b σ)))
+          (ap (λ (x : ℝ). W * Real.sin α₂ / D - x * Real.sin α₁ / cos_sq α₁ (b σ) * z σ) (same-speed σ)
+            ∙ ap (λ (x : ℝ). W * Real.sin α₂ / D - W * Real.sin α₁ / x * z σ) (same-width σ) ∙ by_field (reify terms) tt)
+
+    -- The difference grows on the whole second geodesic.
+    F'0 : (σ : ℝ) → 𝟘 < F' σ
+    unfolding F'
+    F'0 σ =
+        let a = ∣ Real.sin α₁ ∣ in
+        let l : ∣ Real.sin α₁ * z σ ∣ ≤ a = by_real （ abs-mul (Real.sin α₁) (z σ) ， abs_nonneg (Real.sin α₁) ✕ (let g : 𝟘 ≤ 𝟙 - ∣ z σ ∣ = by_real (z1 σ) (reify reals) tt in g) ） (reify reals) tt in
+        mul-pos (div-pos (speed_pos he n₂ σ) (cos_sq_pos he n₂ σ)) (by_real （ l ， steeper ） (reify reals) tt)
+
+    pub F-up : (x y : ℝ) → x < y → F x < F y
+    F-up x y l =
+        obtain (mean_value F F' x y l (λ t _ _. d-F t)) λ c k.
+          by_real （ k.1 ， mul-pos (F'0 c) (let g : 𝟘 < y - x = by_real l (reify reals) tt in g) ） (reify reals) tt
+
+    -- One more revolution of the second geodesic adds the same positive number.
+    P : ℝ
+    P = F (𝟘 + # 2 * π) - F 𝟘
+
+    P0 : 𝟘 < P
+    unfolding P
+    P0 = by_real (F-up 𝟘 (𝟘 + # 2 * π) (by_real Real.pi-pos (reify reals) tt)) (reify reals) tt
+
+    F-turn : (σ : ℝ) → F (σ + # 2 * π) ≡ F σ + P
+    unfolding P
+    F-turn σ =
+        let same : (t : ℝ) → F' (t + # 2 * π) ≡ F' t = λ t.
+              let S₂ = Real.sin α₂ in let C₂ = Real.cos α₂ in let C₁ = Real.cos α₁ in
+              unfold F' speed cos_sq z u q in
+              ap (λ (x : ℝ). √ (𝟙 - e2 * (𝟙 - (C₂ * x) ^ₙ 2)) / (𝟙 - (C₂ * x) ^ₙ 2)
+                    * (S₂ - Real.sin α₁ * (ε * (C₂ * Real.cos (t + # 2 * π)) / (C₁ * √ (𝟙 - (C₂ * x / C₁) ^ₙ 2))))) (Real.sin-add-two-pi t)
+                ∙ ap (λ (x : ℝ). √ (𝟙 - e2 * (𝟙 - (C₂ * Real.sin t) ^ₙ 2)) / (𝟙 - (C₂ * Real.sin t) ^ₙ 2)
+                    * (S₂ - Real.sin α₁ * (ε * (C₂ * x) / (C₁ * √ (𝟙 - (C₂ * Real.sin t / C₁) ^ₙ 2))))) (Real.cos-add-two-pi t) in
+        let d : (t : ℝ) → HasDerivAt (λ t. F (t + # 2 * π) - F t) 𝟘 t = λ t.
+              HasDerivAt.congr_deriv (HasDerivAt.sub (HasDerivAt.comp t {h₂ = F} (d-F (t + # 2 * π)) (HasDerivAt.add-const (# 2 * π) (HasDerivAt.id t))) (d-F t))
+                (by_real (same t) (reify reals) tt) in
+        by_real (constant _ d σ) (reify reals) tt
+
+    -- It takes every value
+    pub F-all : (v : ℝ) → ∃ λ (σ : ℝ). F σ ≡ v
+    F-all v =
+        let x = ∣ v - F 𝟘 ∣ / P in let np = ne_of_gt P0 in
+        let e : x * P ≡ ∣ v - F 𝟘 ∣ = field_simp (in_field ℝ ⨾ np) (reify terms) found tt in
+        let n = ⌈ x ⌉ in let N : ℝ = ℤ↑ n in
+        let l : ∣ v - F 𝟘 ∣ ≤ N * P = by_real （ e ， (let g : 𝟘 ≤ N - x = by_real (Int.le-ceil x) (reify reals) tt in g) ✕ P0 ） (reify reals) tt in
+        let N0 : 𝟘 ≤ N = suppose_not λ m. by_real （ mul-pos (let g : 𝟘 < - N = by_real m (reify reals) tt in g) P0 ， l ， abs_nonneg (v - F 𝟘) ） (reify reals) tt in
+        let up = by_revolutions F P F-turn n 𝟘 in
+        let down = by_revolutions F P F-turn n (𝟘 - # 2 * π * N) in
+        let cont : Continuous F = Continuous.iff_ContinuousAt.1 λ t. HasDerivAt.continuous_at (d-F t) in
+        obtain (rises_through F (𝟘 - # 2 * π * N) (𝟘 + # 2 * π * N) v cont (by_real (N0 ✕ Real.pi-pos) (reify reals) tt)
+            (by_real （ down ， ap F {x = 𝟘 - # 2 * π * N + # 2 * π * N} {y = 𝟘} (by_real tt (reify reals) tt) ， l ） (reify reals) tt) (by_real （ up ， l ） (reify reals) tt))
+          λ σ h. ∣ (σ, h.2) ∣₁
+
+    -- and takes it once.
+    pub F-once : (x y : ℝ) → F x ≡ F y → x ≡ y
+    F-once x y e =
+        suppose_not λ n. or_elim (lt-or-gt_of_ne n) (λ l. by_real （ F-up x y l ， e ） (reify reals) tt) λ l. by_real （ F-up y x l ， e ） (reify reals) tt
+
+    -- Along a branch the first geodesic is never faster than the second one. The sum of both lengths from given starts grows in both directions from the start of the
+    -- second geodesic.
+    mod _ {a : ℝ} (a0 : 𝟘 < a) (p₁ p₂ : ℝ) where
+      A₁ : ℝ → ℝ
+      A₁ = arc_length a e2 α₁ p₁
+
+      A₂ : ℝ → ℝ
+      A₂ = arc_length a e2 α₂ p₂
+
+      slower : (x y : ℝ) → x ≤ y → ∣ A₁ (b y) - A₁ (b x) ∣ ≤ A₂ y - A₂ x
+      unfolding A₁ A₂
+      slower x y l =
+          let W : ℝ → ℝ = λ t. a * speed e2 α₂ t in
+          let W0 : (t : ℝ) → 𝟘 < W t = λ t. mul-pos a0 (speed_pos he n₂ t) in
+          let d₂ : (t : ℝ) → HasDerivAt (arc_length a e2 α₂ p₂) (W t) t = λ t. has_deriv_arc he n₂ p₂ t in
+          let d₁ : (t : ℝ) → HasDerivAt (λ t. arc_length a e2 α₁ p₁ (b t)) (W t * z t) t = λ t.
+                HasDerivAt.congr_deriv (HasDerivAt.comp t {h₂ = arc_length a e2 α₁ p₁} (has_deriv_arc he n₁ p₁ (b t)) (d-b t))
+                  (ap (λ (x : ℝ). a * x * z t) (same-speed t)) in
+          let up = up_between (λ t. arc_length a e2 α₂ p₂ t - arc_length a e2 α₁ p₁ (b t)) (λ t. W t - W t * z t) x y l (λ t _ _. HasDerivAt.sub (d₂ t) (d₁ t))
+                λ t _ _. by_real (W0 t ✕ (let g : 𝟘 ≤ 𝟙 - z t = by_real (z1 t) (reify reals) tt in g)) (reify reals) tt in
+          let down = up_between (λ t. arc_length a e2 α₂ p₂ t + arc_length a e2 α₁ p₁ (b t)) (λ t. W t + W t * z t) x y l (λ t _ _. HasDerivAt.add (d₂ t) (d₁ t))
+                λ t _ _. by_real (W0 t ✕ (let g : 𝟘 ≤ 𝟙 + z t = by_real (z1 t) (reify reals) tt in g)) (reify reals) tt in
+          by_real （ up ， down ） (reify reals) tt
+
+      pub slower_from : (x y : ℝ) → x ≤ y
+          → ∣ arc_length a e2 α₁ p₁ (branch α₁ α₂ ε i y) - arc_length a e2 α₁ p₁ (branch α₁ α₂ ε i x) ∣ ≤ arc_length a e2 α₂ p₂ y - arc_length a e2 α₂ p₂ x
+      unfolding A₁ A₂ b
+      slower_from = slower
+
+      start : A₂ p₂ ≡ 𝟘
+      unfolding A₂
+      start = arc-start a e2 α₂ p₂
+
+      ahead : (x y : ℝ) → p₂ ≤ x → x ≤ y → ∣ A₁ (b x) ∣ + ∣ A₂ x ∣ ≤ ∣ A₁ (b y) ∣ + ∣ A₂ y ∣
+      ahead x y l l' = by_real （ slower x y l' ， slower p₂ x l ， start ， abs_nonneg (A₁ (b x) - A₁ (b p₂)) ， abs_nonneg (A₁ (b y) - A₁ (b x)) ） (reify reals) tt
+
+      behind : (x y : ℝ) → x ≤ p₂ → y ≤ x → ∣ A₁ (b x) ∣ + ∣ A₂ x ∣ ≤ ∣ A₁ (b y) ∣ + ∣ A₂ y ∣
+      behind x y l l' = by_real （ slower y x l' ， slower x p₂ l ， start ， abs_nonneg (A₁ (b p₂) - A₁ (b x)) ， abs_nonneg (A₁ (b x) - A₁ (b y)) ） (reify reals) tt
+
+    pub F-weak : (x y : ℝ) → F x ≤ F y → x ≤ y
+    F-weak x y l = suppose_not λ n. by_real （ F-up y x (by_real n (reify reals) tt) ， l ） (reify reals) tt
+
+-- Theorem 24 of the derivation. For every branch of the steeper geodesic, given by the direction ε and the revolution i, and for every integer k there is exactly one
+-- crossing.
+pub one_for_each : {e2 α₁ α₂ : ℝ} → e2 < 𝟙 → Real.sin α₁ ≢ 𝟘 → 𝟘 < Real.cos α₁ → ∣ Real.sin α₁ ∣ < Real.sin α₂ → (δ ε : ℝ) → ε ≡ 𝟙 ∨₁ ε ≡ - 𝟙 → (i k : ℤ)
+    → ∃ λ (σ : ℝ). Meet e2 α₁ α₂ δ (branch α₁ α₂ ε i σ) σ k × ((σ' : ℝ) → Meet e2 α₁ α₂ δ (branch α₁ α₂ ε i σ') σ' k → σ' ≡ σ)
+unfolding F b
+one_for_each he n₁ c₁ st δ ε hε i k =
+    obtain (F-all he n₁ c₁ st ε hε i (# 2 * π * ℤ↑ k - δ)) λ σ h.
+      ∣ (σ, ((level he n₁ c₁ st ε hε i σ, by_real h (reify reals) tt), λ σ' m. F-once he n₁ c₁ st ε hε i σ' σ (by_real （ m.1 ， h ） (reify reals) tt))) ∣₁
+
+-- Every crossing belongs to one of these branches,
+pub no_other : {e2 α₁ α₂ : ℝ} → e2 < 𝟙 → Real.sin α₁ ≢ 𝟘 → 𝟘 < Real.cos α₁ → ∣ Real.sin α₁ ∣ < Real.sin α₂ → (δ σ₁ σ₂ : ℝ) (k : ℤ) → Meet e2 α₁ α₂ δ σ₁ σ₂ k
+    → ∃ λ (ε : ℝ). ∃ λ (i : ℤ). (ε ≡ 𝟙 ∨₁ ε ≡ - 𝟙) × σ₁ ≡ branch α₁ α₂ ε i σ₂
+unfolding branch
+no_other {e2} {α₁} {α₂} he n₁ c₁ st δ σ₁ σ₂ k m =
+    let R = # 2 * π in let R0 : 𝟘 < R = by_real Real.pi-pos (reify reals) tt in let nR = ne_of_gt R0 in
+    let t = (σ₁ + π / # 2) / R in let i = ⌊ t ⌋ in
+    let e : t * R ≡ σ₁ + π / # 2 = field_simp (in_field ℝ ⨾ nR) (reify terms) found tt in
+    let N : ℝ = ℤ↑ i in let x = σ₁ - R * N in
+    let lo : - (π / # 2) ≤ x = by_real （ e ， (let g : 𝟘 ≤ t - N = by_real (Int.floor-le t) (reify reals) tt in g) ✕ R0 ） (reify reals) tt in
+    let hi : x ≤ # 3 * π / # 2 = by_real （ e ， (let g : 𝟘 ≤ N + 𝟙 - t = by_real (Int.lt-floor-add-one t) (reify reals) tt in g) ✕ R0 ） (reify reals) tt in
+    let y = Real.cos α₂ * Real.sin σ₂ / Real.cos α₁ in
+    let nc = ne_of_gt c₁ in
+    let qy : Real.cos α₁ * y ≡ Real.cos α₂ * Real.sin σ₂ = field_simp (in_field ℝ ⨾ nc) (reify terms) found tt in
+    let s : Real.sin σ₁ ≡ y = mul_left_cancel₀ nc (m.0 ∙ sym qy) in
+    let s' : Real.sin x ≡ y =
+          by_real （ by_revolutions Real.sin 𝟘 (λ y. by_real (Real.sin-add-two-pi y) (reify reals) tt) i x ， ap Real.sin {x = x + # 2 * π * N} {y = σ₁} (by_real tt (reify reals) tt) ， s ） (reify reals) tt in
+    or_elim (le_total x (π / # 2))
+      (λ l.
+        let a : Real.arcsin y ≡ x = ap Real.arcsin (sym s') ∙ Real.arcsin-sin lo l in
+        ∣ (𝟙, ∣ (i, (or_inl refl, by_real a (reify reals) tt)) ∣₁) ∣₁)
+      λ l.
+        let a : Real.arcsin y ≡ π - x = ap Real.arcsin (sym (Real.sin-pi-sub x ∙ s')) ∙ Real.arcsin-sin (by_real hi (reify reals) tt) (by_real l (reify reals) tt) in
+        ∣ (- 𝟙, ∣ (i, (or_inr refl, by_real a (reify reals) tt)) ∣₁) ∣₁
+
+-- and only to one.
+pub one_label : {e2 α₁ α₂ : ℝ} → e2 < 𝟙 → Real.sin α₁ ≢ 𝟘 → 𝟘 < Real.cos α₁ → ∣ Real.sin α₁ ∣ < Real.sin α₂ → (σ ε ε' : ℝ) (i i' : ℤ) → ε ≡ 𝟙 ∨₁ ε ≡ - 𝟙 → ε' ≡ 𝟙 ∨₁ ε' ≡ - 𝟙
+    → branch α₁ α₂ ε i σ ≡ branch α₁ α₂ ε' i' σ → ε ≡ ε' × i ≡ i'
+unfolding branch q
+one_label {e2} {α₁} {α₂} he n₁ c₁ st σ ε ε' i i' hε hε' e =
+    let y = Real.cos α₂ * Real.sin σ / Real.cos α₁ in let A = Real.arcsin y in
+    let lo : - (π / # 2) < A = Real.neg-pi-div-two-lt-arcsin.1 (q-low he n₁ c₁ st σ) in let hi : A < π / # 2 = Real.arcsin-lt-pi-div-two.1 (q-high he n₁ c₁ st σ) in
+    let same : ε ≡ ε' → i ≡ i' = λ h.
+          (Int.cast_inj {α = ℝ}).0 (mul_left_cancel₀ (ne_of_gt Real.pi-pos)
+            (by_real （ e ， ap (λ (x : ℝ). (𝟙 - x) * (π / # 2) + x * A) h ） (reify reals) tt)) in
+    let apart : (j j' : ℤ) → A + # 2 * π * ℤ↑ j ≡ π - A + # 2 * π * ℤ↑ j' → ⊥ = λ j j' h.
+          let m : ℝ = ℤ↑ (j - j') in
+          let c : m ≡ ℤ↑ j - ℤ↑ j' = Int.cast-sub {R = ℝ} j j' in
+          let g : 𝟘 < m = suppose_not λ n. by_real （ h ， lo ， hi ， c ， (let g : 𝟘 ≤ - m = by_real n (reify reals) tt in g) ✕ Real.pi-pos ） (reify reals) tt in
+          let g' : m < 𝟙 = suppose_not λ n. by_real （ h ， lo ， hi ， c ， (let g : 𝟘 ≤ m - 𝟙 = by_real n (reify reals) tt in g) ✕ Real.pi-pos ） (reify reals) tt in
+          let a : 𝟘 < j - j' = (Int.cast-lt {R = ℝ}).0 (by_real （ g ， Int.cast-zero {R = ℝ} ） (reify reals) tt) in
+          let b : j - j' < 𝟙 = (Int.cast-lt {R = ℝ}).0 (by_real （ g' ， Int.cast-one {R = ℝ} ） (reify reals) tt) in
+          omega (all_arith, a, b) in
+    or_elim hε
+      (λ h. or_elim hε'
+        (λ h'. let k : ε ≡ ε' = h ∙ sym h' in (k, same k))
+        λ h'.
+          let no : ⊥ = apart i i' (by_real （ e ， ap (λ (x : ℝ). (𝟙 - x) * (π / # 2) + x * A) h ， ap (λ (x : ℝ). (𝟙 - x) * (π / # 2) + x * A) h' ） (reify reals) tt) in
+          (suppose_not (λ _. no), suppose_not (λ _. no)))
+      λ h. or_elim hε'
+        (λ h'.
+          let no : ⊥ = apart i' i (by_real （ e ， ap (λ (x : ℝ). (𝟙 - x) * (π / # 2) + x * A) h ， ap (λ (x : ℝ). (𝟙 - x) * (π / # 2) + x * A) h' ） (reify reals) tt) in
+          (suppose_not (λ _. no), suppose_not (λ _. no)))
+        λ h'. let k : ε ≡ ε' = h ∙ sym h' in (k, same k)
+
+-- Which crossing of a branch is the closest one. Let p₁ and p₂ be the starts, and let `turns` be the number of revolutions by which the longitudes differ where the first geodesic passes the
+-- latitude of the start p₂ on a given branch. Of all crossings on this branch, one with the integer next to `turns` has the smallest sum of both lengths. The first
+-- line is for the integers above and the second one for those below.
+unfoldable pub turns : (e2 α₁ α₂ δ ε : ℝ) (i : ℤ) (σ : ℝ) → ℝ
+turns e2 α₁ α₂ δ ε i σ = (lon e2 α₂ σ + δ - lon e2 α₁ (branch α₁ α₂ ε i σ)) / (# 2 * π)
+
+turns-is : (e2 α₁ α₂ δ ε : ℝ) (i : ℤ) (σ : ℝ) → turns e2 α₁ α₂ δ ε i σ * (# 2 * π) ≡ lon e2 α₂ σ + δ - lon e2 α₁ (branch α₁ α₂ ε i σ)
+unfolding turns
+turns-is e2 α₁ α₂ δ ε i σ =
+    let R = # 2 * π in let n : R ≢ 𝟘 = ne_of_gt (by_real Real.pi-pos (reify reals) tt) in field_simp (in_field ℝ ⨾ n) (reify terms) found tt
+
+pub next_integer_above : {e2 α₁ α₂ a : ℝ} → e2 < 𝟙 → Real.sin α₁ ≢ 𝟘 → 𝟘 < Real.cos α₁ → ∣ Real.sin α₁ ∣ < Real.sin α₂ → 𝟘 < a → (δ p₁ p₂ ε : ℝ) → ε ≡ 𝟙 ∨₁ ε ≡ - 𝟙 → (i k k' : ℤ) (σ σ' : ℝ)
+    → Meet e2 α₁ α₂ δ (branch α₁ α₂ ε i σ) σ k → Meet e2 α₁ α₂ δ (branch α₁ α₂ ε i σ') σ' k' → turns e2 α₁ α₂ δ ε i p₂ ≤ ℤ↑ k → k ≤ k'
+    → ∣ arc_length a e2 α₁ p₁ (branch α₁ α₂ ε i σ) ∣ + ∣ arc_length a e2 α₂ p₂ σ ∣ ≤ ∣ arc_length a e2 α₁ p₁ (branch α₁ α₂ ε i σ') ∣ + ∣ arc_length a e2 α₂ p₂ σ' ∣
+unfolding F b A₁ A₂
+next_integer_above {e2} {α₁} {α₂} he n₁ c₁ st a0 δ p₁ p₂ ε hε i k k' σ σ' m m' above order =
+    let R0 : 𝟘 < # 2 * π = by_real Real.pi-pos (reify reals) tt in
+    let w = F-weak he n₁ c₁ st ε hε i in
+    let l : p₂ ≤ σ = w p₂ σ (by_real （ m.1 ， turns-is e2 α₁ α₂ δ ε i p₂ ， (let g : 𝟘 ≤ ℤ↑ k - turns e2 α₁ α₂ δ ε i p₂ = by_real above (reify reals) tt in g) ✕ R0 ） (reify reals) tt) in
+    let l' : σ ≤ σ' = w σ σ' (by_real （ m.1 ， m'.1 ， (let g : 𝟘 ≤ ℤ↑ {R = ℝ} k' - ℤ↑ k = by_real ((Int.cast-le {R = ℝ}).1 order) (reify reals) tt in g) ✕ R0 ） (reify reals) tt) in
+    ahead he n₁ c₁ st ε hε i a0 p₁ p₂ σ σ' l l'
+
+pub next_integer_below : {e2 α₁ α₂ a : ℝ} → e2 < 𝟙 → Real.sin α₁ ≢ 𝟘 → 𝟘 < Real.cos α₁ → ∣ Real.sin α₁ ∣ < Real.sin α₂ → 𝟘 < a → (δ p₁ p₂ ε : ℝ) → ε ≡ 𝟙 ∨₁ ε ≡ - 𝟙 → (i k k' : ℤ) (σ σ' : ℝ)
+    → Meet e2 α₁ α₂ δ (branch α₁ α₂ ε i σ) σ k → Meet e2 α₁ α₂ δ (branch α₁ α₂ ε i σ') σ' k' → ℤ↑ k ≤ turns e2 α₁ α₂ δ ε i p₂ → k' ≤ k
+    → ∣ arc_length a e2 α₁ p₁ (branch α₁ α₂ ε i σ) ∣ + ∣ arc_length a e2 α₂ p₂ σ ∣ ≤ ∣ arc_length a e2 α₁ p₁ (branch α₁ α₂ ε i σ') ∣ + ∣ arc_length a e2 α₂ p₂ σ' ∣
+unfolding F b A₁ A₂
+next_integer_below {e2} {α₁} {α₂} he n₁ c₁ st a0 δ p₁ p₂ ε hε i k k' σ σ' m m' below order =
+    let R0 : 𝟘 < # 2 * π = by_real Real.pi-pos (reify reals) tt in
+    let w = F-weak he n₁ c₁ st ε hε i in
+    let l : σ ≤ p₂ = w σ p₂ (by_real （ m.1 ， turns-is e2 α₁ α₂ δ ε i p₂ ， (let g : 𝟘 ≤ turns e2 α₁ α₂ δ ε i p₂ - ℤ↑ k = by_real below (reify reals) tt in g) ✕ R0 ） (reify reals) tt) in
+    let l' : σ' ≤ σ = w σ' σ (by_real （ m.1 ， m'.1 ， (let g : 𝟘 ≤ ℤ↑ {R = ℝ} k - ℤ↑ k' = by_real ((Int.cast-le {R = ℝ}).1 order) (reify reals) tt in g) ✕ R0 ） (reify reals) tt) in
+    behind he n₁ c₁ st ε hε i a0 p₁ p₂ σ σ' l l'

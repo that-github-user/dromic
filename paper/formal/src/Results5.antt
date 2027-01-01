@@ -6,8 +6,13 @@
 -- Section 2: the rate of K, and the only places at which K and J can change direction. The first-integer rule is Theorem 6 of the algorithm manuscript, `theorem_6a` and `theorem_6b` in `Main.antt`.
 pub from crossings.Main use theorem_1_rate as one_pieces_rate, theorem_1_critical as one_pieces_critical
 
--- Theorem 3 and the two candidates, with Lemma 2 as a hypothesis. one_theorem_12_order is the form with latitudes that Theorem 12 (b) and (c) use.
-pub from crossings.Twocandidates use two_candidates as one_theorem_3, closest_of_two as one_two_candidates, next_latitude as one_theorem_12_order
+-- Lemma 2: shortest paths. `Path` in Shortest.antt is a path by the reduced latitude and the longitude, made of differentiable pieces. The second name is the form that
+-- the proofs of Theorems 3 and 15 use.
+pub from crossings.Shortest use shortest_path as one_lemma_2, shortest_ways as one_lemma_2_ways
+
+-- Theorem 3 and the two candidates. The second name is the inequality of the proof for any curve in place of the loxodrome, and one_theorem_12_order is the form with
+-- latitudes that Theorem 12 (b) and (c) use.
+pub from crossings.Twocandidates use two_candidates as one_theorem_3, any_curve as one_theorem_3_any_curve, closest_of_two as one_two_candidates, next_latitude as one_theorem_12_order
 
 -- Theorem 4: half a revolution. In part (b) the bound of dJ/dK enters as a bound of the two differences.
 pub from crossings.Halfrevolution use half_revolution_turn as one_theorem_4a, half_revolution_ahead as one_theorem_4b_ahead, half_revolution_behind as one_theorem_4b_behind
@@ -43,7 +48,7 @@ pub from crossings.Nearcircle use near_a_great_circle as one_theorem_13b, stays_
 pub from crossings.Bothkinds use one_common_point as one_theorem_14a, no_common_point_beyond as one_theorem_14a_beyond, no_common_point_same_sign as one_theorem_14b
 pub from crossings.Bothkinds use no_common_point_dry as one_theorem_14c, rates_on_the_sphere as one_theorem_14_rates, third_rate as one_theorem_14_third_rate
 
--- Theorem 15: the choice close to a parallel, with Lemma 2 as a hypothesis in (b) to (d). Part (a) has two lines, one for each of its sentences. The
+-- Theorem 15: the choice close to a parallel. Part (a) has two lines, one for each of its sentences. The
 -- conditions of part (c) for one half revolution are `Decided` in Flatdecision.antt.
 pub from crossings.Flatdecision use flat_single as one_theorem_15a, flat_near as one_theorem_15a_near, flat_first as one_theorem_15b
 pub from crossings.Flatdecision use flat_decision as one_theorem_15c, flat_vertex as one_theorem_15d

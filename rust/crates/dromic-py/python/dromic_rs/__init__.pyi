@@ -699,6 +699,20 @@ def geodesic_polygon_area_perimeter_ellipsoid(
 def geodesic_intersect_scalar(
     lat1: float, lon1: float, azi1: float, lat2: float, lon2: float, azi2: float
 ) -> tuple[float, float, float, float]: ...
+def geodesic_intersections_within_scalar(
+    lat1: float,
+    lon1: float,
+    azi1: float,
+    lat2: float,
+    lon2: float,
+    azi2: float,
+    s1_max: float,
+    s2_max: float,
+    s1_min: float = 0.0,
+    s2_min: float = 0.0,
+    sum_max: float | None = None,
+    max_hits: int = 1024,
+) -> tuple[_FloatArray, _FloatArray, _FloatArray, _FloatArray]: ...
 def geodesic_segment_intersect_scalar(
     lat1: float,
     lon1: float,

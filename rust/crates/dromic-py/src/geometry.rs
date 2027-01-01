@@ -10,6 +10,7 @@ use dromic_core::geometry::{
     geodesic_cross_track_scalar as core_geod_xtd_scalar,
     geodesic_intersect_batch as core_geod_intersect_batch,
     geodesic_intersect_scalar as core_geod_intersect_scalar,
+    geodesic_intersections_within_scalar as core_geod_intersections_within_scalar,
     geodesic_nearest_on_path_batch as core_geod_nearest_batch,
     geodesic_nearest_on_path_scalar as core_geod_nearest_scalar,
     geodesic_rhumb_intersect_batch as core_geod_rhumb_intersect_batch,
@@ -1037,6 +1038,56 @@ pub fn geodesic_rhumb_intersections_within_scalar<'py>(
         )
     });
     pack_hits_1d(py, &hits)
+}
+
+/// All crossings of two WGS84 geodesics with lengths in `[s1_min, s1_max]` and `[s2_min, s2_max]`, and with
+/// `|s1| + |s2|` up to `sum_max`, ordered by the length on the first geodesic.
+#[pyfunction]
+#[pyo3(signature = (lat1, lon1, azi1, lat2, lon2, azi2, s1_max, s2_max, s1_min=0.0, s2_min=0.0, sum_max=None, max_hits=1024))]
+#[allow(clippy::too_many_arguments)]
+pub fn geodesic_intersections_within_scalar<'py>(
+    py: Python<'py>,
+    lat1: f64,
+    lon1: f64,
+    azi1: f64,
+    lat2: f64,
+    lon2: f64,
+    azi2: f64,
+    s1_max: f64,
+    s2_max: f64,
+    s1_min: f64,
+    s2_min: f64,
+    sum_max: Option<f64>,
+    max_hits: usize,
+) -> F64Array1Quad<'py> {
+    let hits = py.detach(|| {
+        core_geod_intersections_within_scalar(
+            lat1,
+            lon1,
+            azi1,
+            lat2,
+            lon2,
+            azi2,
+            [s1_min, s1_max],
+            [s2_min, s2_max],
+            sum_max.unwrap_or(f64::INFINITY),
+            max_hits,
+        )
+    });
+    let columns = [
+        alloc_f64_1d(py, hits.len()),
+        alloc_f64_1d(py, hits.len()),
+        alloc_f64_1d(py, hits.len()),
+        alloc_f64_1d(py, hits.len()),
+    ];
+    for (i, column) in columns.iter().enumerate() {
+        let out = unsafe { out_1d_as_slice_mut(column, hits.len()) };
+        for (x, hit) in out.iter_mut().zip(&hits) {
+            *x = [hit.lat, hit.lon, hit.s1, hit.s2][i];
+        }
+    }
+    let [lats, lons, s1, s2] = columns;
+    (lats, lons, s1, s2)
 }
 
 #[inline]

@@ -28,8 +28,8 @@
 //! # Feature Flags
 //!
 //! - `alloc`: heap-allocated helpers (`Vec`/`BinaryHeap` spatial queries, `geodesic_intermediate`,
-//!   `geodesic_rhumb_intersections_within_scalar`, `nearest_path`, and matrix/table queries) for
-//!   `#![no_std]` + `alloc` targets.
+//!   `geodesic_intersections_within_scalar`, `geodesic_rhumb_intersections_within_scalar`,
+//!   `nearest_path`, and matrix/table queries) for `#![no_std]` + `alloc` targets.
 //! - `std` *(default)*: standard library math, `alloc`, runtime ISA detection (`DROMIC_SIMD`),
 //!   and spatial/table query helpers.
 //! - `rayon` *(default)*: fork-safe multi-core parallelism via [`pool::ExecOpts`] (never
@@ -104,7 +104,7 @@ extern crate alloc;
 extern crate std;
 
 /// Binary ABI version shared between `dromic` (Python) and `dromic-rs` (PyO3).
-pub const ABI_VERSION: u32 = 6;
+pub const ABI_VERSION: u32 = 7;
 
 pub mod constants;
 pub mod ellipsoid;

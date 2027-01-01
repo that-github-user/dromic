@@ -444,6 +444,39 @@ Pure NumPy and `math` (no extension), in microseconds per result:
 
 The errors of a crossing and of its lengths grow with the inverse of the sine of the angle, because the inputs and the results are rounded. For points close to each other the errors are much smaller than before, since the differences of the coordinates enter without cancellation. In `v0.9.0`, `rhumb_cross_track` missed a nearer point of the rhumb line in at least 100 of the `500` cases anywhere on the Earth, for which the table shows a dash instead of the largest error. Now none is missed.
 
+### All Crossings of Two Geodesics, and Almost Parallel Geodesics
+
+`geodesic_intersections_within` returns all crossings of two geodesics with lengths in two given ranges, without a search. Four theorems show which crossings exist, that two samples lead to each of them, and how far apart they are ([derivation](derivation.md), Section 6.2.1). The same theorems serve closest crossings and segments of geodesics that are almost parallel. `paper/two_geodesics.py` compares the Rust engine with the class `Intersect` of GeographicLib 2.8 on WGS84. Two results count as the same crossing if their lengths differ by less than `1,000 km`, because different crossings are more than `39,900 km` apart. In the first difficult list the geodesics are almost parallel or almost opposite, at angles from `0.1` degrees down to about `1e-9` degrees. In the second one they run close to the equator or to a meridian. Half of the pairs of segments close to the equator cross each other on it.
+
+**Completeness.** For `3,000,000` pairs of geodesics both libraries found the same closest crossing, with two exceptions. For two pairs two crossings are equally close to within a millimeter, and each library returns a different one. For two other pairs the great circles differ by less than `1e-12` radians, and `dromic` treats them as the same geodesic. Of `4,000,000` pairs of segments (anywhere, almost parallel, almost half of the circumference long, or close to the equator or a meridian) the same `1,370,078` cross, and for four others the angle is below `1e-12` radians, too. For `300,000` pairs of geodesics both libraries list the same `2,697,083` crossings with $\lvert s_1\rvert + \lvert s_2\rvert \le 60{,}000\ \mathrm{km}$. The ends of both geodesics and the computed place were never more than `35 nanometers` apart. Times the sine of the angle, the lengths of both libraries differ by at most `30 nanometers` for closest crossings and lists. For segments of almost half of the circumference they differ by up to `79 micrometers`, because the ends of such a segment hardly determine its azimuth. Exact crossings with 45 digits show that these differences belong to GeographicLib: in the `100` pairs with the largest differences the error of `dromic` is at most `27 nanometers`. Such differences hardly matter in practice. The geodesics of GeographicLib still meet the given ends within `13 nanometers`, and one unit in the last place of a coordinate moves these crossings by about as much as its errors. The medians are `6.8` and `6.5 micrometers`. The next table compares both libraries for random samples.
+
+**True errors** of the crossings with $\lvert s_1\rvert + \lvert s_2\rvert \le 60{,}000\ \mathrm{km}$ and of the crossings of two segments in nanometers, times the sine of the angle, in 45-digit arithmetic (median / 99 % / largest error). Lengths of more than 33,554 km are multiples of 7.5 nanometers in `binary64`, so a good part of these errors is rounding:
+
+| Geodesics | Crossings | `dromic` | GeographicLib |
+| :--- | ---: | ---: | ---: |
+| anywhere | `3,599` | **`1.7` / `7.2` / `10`** | `2.5` / `9.8` / `17` |
+| almost parallel | `3,595` | **`0.20` / `1.1` / `1.4`** | `0.62` / `3.7` / `8.5` |
+| close to the equator or a meridian | `3,592` | **`1.4` / `7.6` / `11`** | `1.7` / `9.8` / `18` |
+| segments anywhere | `400` | **`0.7` / `2.1` / `2.9`** | `1.3` / `5.2` / `6.7` |
+| segments, almost parallel | `400` | **`0.006` / `0.8` / `0.9`** | `0.4` / `3.2` / `5.3` |
+| segments of almost half of the circumference | `400` | **`1.5` / `5.1` / `6.1`** | `3.4` / `162` / `340` |
+| segments close to the equator or a meridian | `400` | **`<0.001` / `0.9` / `1.7`** | `<0.001` / `2.8` / `5.4` |
+
+**Speed** on one core of the 2-core computer (Intel Xeon Processor @ 2.10GHz, AVX-512), in nanoseconds per pair. For single calls and for GeographicLib, a compiled program solves the problems one after the other. The last rows show the time for the complete list of one pair, with the same limit for $\lvert s_1\rvert + \lvert s_2\rvert$ in both libraries (`sum_max`). With AVX2 instead of AVX-512, batches and long lists take up to `1.8` times as long. On the same computer, version `1.1.0` takes `5.5` times as long for batches of closest crossings if the geodesics are almost parallel. For batches of segments it takes `3.7` times as long if they are almost parallel, and `3.5` times as long if they are almost half of the circumference long.
+
+| Problem | Geodesics | Batch | Single call | GeographicLib |
+| :--- | :--- | ---: | ---: | ---: |
+| closest crossing | anywhere | **`50`** | **`296`** | `5,568` |
+| closest crossing | almost parallel | **`176`** | **`794`** | `5,322` |
+| closest crossing | close to the equator or a meridian | **`49`** | **`281`** | `5,268` |
+| crossing of two segments | anywhere | **`54`** | **`507`** | `7,978` |
+| crossing of two segments | almost parallel | **`161`** | **`837`** | `5,487` |
+| crossing of two segments | almost half of the circumference long | **`401`** | **`1,777`** | `8,278` |
+| crossing of two segments | close to the equator or a meridian | **`111`** | **`525`** | `6,181` |
+| all crossings up to 20,000 km | anywhere | — | **`968`** | `5,696` |
+| all crossings up to 60,000 km | anywhere | — | **`1,487`** | `49,693` |
+| all crossings up to 150,000 km | anywhere | — | **`4,560`** | `281,927` |
+
 ### Arrays of JAX and Other Libraries: `v0.9.0` and Now
 
 For arrays of JAX and of other libraries whose arrays have `__array_namespace__`, the geodesic between two points no longer needs an iteration on ellipsoids with $0 < f \le 1/290$, which include WGS84. One formula with two geodesics serves all pairs of points ([derivation](derivation.md), Section 5.5). Before, every pair took 12 Newton steps. This changes `geodesic_inverse`, `geodesic_distance`, `geodesic_azimuth`, `geodesic_cdist`, `geodesic_pdist`, `geodesic_leg_lengths`, `geodesic_path_length`, and `geodesic_intermediate` for such arrays.

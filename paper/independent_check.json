@@ -1,0 +1,185 @@
+{
+ "version": "1.1.0",
+ "rows": [
+  {
+   "problem": "closest crossing",
+   "kind": "anywhere",
+   "pairs": 10000,
+   "crossings": 10000,
+   "missing": 0,
+   "wrong": 0,
+   "largest error": 3.72522457080294
+  },
+  {
+   "problem": "closest crossing",
+   "kind": "almost parallel",
+   "pairs": 10000,
+   "crossings": 9530,
+   "missing": 0,
+   "wrong": 0,
+   "largest error": 1.7839958568512384
+  },
+  {
+   "problem": "closest crossing",
+   "kind": "close to the equator or a meridian",
+   "pairs": 10000,
+   "crossings": 9999,
+   "missing": 0,
+   "wrong": 0,
+   "largest error": 4.656612871032772
+  },
+  {
+   "problem": "closest crossing",
+   "kind": "the same geodesic",
+   "pairs": 10000,
+   "crossings": 3258,
+   "missing": 0,
+   "wrong": 0,
+   "largest error": 1.8117935015839097
+  },
+  {
+   "problem": "closest crossing",
+   "kind": "common crossing of the equator",
+   "pairs": 10000,
+   "crossings": 10000,
+   "missing": 0,
+   "wrong": 0,
+   "largest error": 3.7166964598913665
+  },
+  {
+   "problem": "closest crossing",
+   "kind": "through a pole",
+   "pairs": 10000,
+   "crossings": 10000,
+   "missing": 0,
+   "wrong": 0,
+   "largest error": 3.7250471852057827
+  },
+  {
+   "problem": "closest crossing",
+   "kind": "on a grid",
+   "pairs": 10000,
+   "crossings": 9953,
+   "missing": 0,
+   "wrong": 0,
+   "largest error": 5.587935447692871
+  },
+  {
+   "problem": "all crossings",
+   "kind": "anywhere",
+   "pairs": 10000,
+   "crossings": 45800,
+   "missing": 0,
+   "wrong": 0,
+   "largest error": 47.824069379729146
+  },
+  {
+   "problem": "all crossings",
+   "kind": "almost parallel",
+   "pairs": 10000,
+   "crossings": 39922,
+   "missing": 0,
+   "wrong": 0,
+   "largest error": 3.1229355799098903
+  },
+  {
+   "problem": "all crossings",
+   "kind": "close to the equator or a meridian",
+   "pairs": 10000,
+   "crossings": 41668,
+   "missing": 0,
+   "wrong": 0,
+   "largest error": 59.603354059092645
+  },
+  {
+   "problem": "all crossings",
+   "kind": "the same geodesic",
+   "pairs": 10000,
+   "crossings": 30533,
+   "missing": 0,
+   "wrong": 0,
+   "largest error": 4.348121672571533
+  },
+  {
+   "problem": "all crossings",
+   "kind": "common crossing of the equator",
+   "pairs": 10000,
+   "crossings": 44404,
+   "missing": 0,
+   "wrong": 0,
+   "largest error": 29.773068898846855
+  },
+  {
+   "problem": "all crossings",
+   "kind": "through a pole",
+   "pairs": 10000,
+   "crossings": 40136,
+   "missing": 0,
+   "wrong": 0,
+   "largest error": 29.802257646330062
+  },
+  {
+   "problem": "all crossings",
+   "kind": "on a grid",
+   "pairs": 10000,
+   "crossings": 45091,
+   "missing": 0,
+   "wrong": 0,
+   "largest error": 48.82525095325309
+  },
+  {
+   "problem": "segments",
+   "kind": "anywhere",
+   "pairs": 10000,
+   "crossings": 1222,
+   "missing": 0,
+   "wrong": 0,
+   "largest error": 6.4811154105519355
+  },
+  {
+   "problem": "segments",
+   "kind": "one touches the other",
+   "pairs": 10000,
+   "crossings": 6773,
+   "missing": 0,
+   "wrong": 0,
+   "largest error": 7.606003318973579
+  },
+  {
+   "problem": "segments",
+   "kind": "small angle",
+   "pairs": 10000,
+   "crossings": 9996,
+   "missing": 0,
+   "wrong": 0,
+   "largest error": 2.936659456775711
+  },
+  {
+   "problem": "segments",
+   "kind": "small angle almost opposite to the starts",
+   "pairs": 10000,
+   "crossings": 10000,
+   "missing": 0,
+   "wrong": 0,
+   "largest error": 2.5390040687926567
+  },
+  {
+   "problem": "segments",
+   "kind": "almost half of the circumference",
+   "pairs": 10000,
+   "crossings": 4800,
+   "missing": 0,
+   "wrong": 0,
+   "largest error": 16.697218997787672
+  },
+  {
+   "problem": "segments",
+   "kind": "ends on a grid",
+   "pairs": 9571,
+   "crossings": 1404,
+   "missing": 0,
+   "wrong": 0,
+   "largest error": 3.8754552585387243
+  }
+ ]
+}

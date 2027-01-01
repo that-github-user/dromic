@@ -7,6 +7,7 @@ unfoldable from crossings.Flat use vertex_fall, vertex_lon
 from crossings.Flatchoice use A0, sine-up, unique, wider, D-is, D0, G-cont, G-start, M-le, W-low, W0, W1, close-by, dG, dΛ, dΦ, earlier, exists, half-way, positive, quotient, root0, root2
 unfoldable from crossings.Flatchoice use A as A°, C as C°, D as D°, G as G°, M as M°, W as W°, root as root°, Λ as Λ°, Φ as Φ°
 from crossings.Flatways use K-step, ShortestPath, arc_between, εε, around, by_revolutions, direct, farther
+from crossings.Shortest use shortest_ways
 unfoldable from crossings.Flatways use K as K°, g as g°, m as m°
 from crossings.Halfrevolution use arc_half, arc_turn, half_revolution_deficit, he, hn, lox_turn, speeds, squared
 from crossings.Hidden use up_weak
@@ -1237,7 +1238,7 @@ one-side {f} {α₀} {αr} {a} lon₀ iso₀ σ₁ μ₀ f0 small s0 c0 cr a0 pa
       zL dec.0 j n y a' b' e
 
 -- Theorem 15 (Choice Close to a Parallel). f is the flattening, e² = f (2 - f), α₀ the azimuth of the geodesic at its node, σ₁ its start, and αr the
--- bearing of the loxodrome with u = |cot αr| ≤ 1/500. K is `sheet` and J is `cost`. Lemma 2 of the paper is a hypothesis (`ShortestPath`).
+-- bearing of the loxodrome with u = |cot αr| ≤ 1/500. K is `sheet` and J is `cost`. Lemma 2 of the paper enters by `shortest_ways` in Shortest.antt.
 --
 -- (a) With Φ = `vertex_fall` and Λ = `vertex_lon` let G(y) = Φ(y) + ς u Λ(y). For 0 < c < G(π) the equation G(y) = c has exactly one solution between
 -- 0 and π, and the numerator M = cos α₀ sin y + ς u sin α₀ of the rate of G is positive there.
@@ -1270,13 +1271,14 @@ flat_near {f} {α₀} f0 small s0 c0 u ς c u0 u1 hς cp cq y₀ h a₀ b₀ M0 
 
 -- (b) Let P and Q be two crossings at most half a revolution of the geodesic apart, as on one half revolution, which the loxodrome reaches in the
 -- same direction. The one that it reaches first has the smaller sum of both lengths, and also the smaller difference.
-pub flat_first : {f α₀ αr a : ℝ} (lon₀ iso₀ σ₁ μ₀ : ℝ) → 𝟘 ≤ f → f < 𝟙 → 𝟘 < Real.sin α₀ → 𝟘 < Real.cos α₀ → Real.cos αr ≢ 𝟘 → 𝟘 < a → ShortestPath a (squared f) α₀
+pub flat_first : {f α₀ αr a : ℝ} (lon₀ iso₀ σ₁ μ₀ : ℝ) → 𝟘 ≤ f → f < 𝟙 → 𝟘 < Real.sin α₀ → 𝟘 < Real.cos α₀ → Real.cos αr ≢ 𝟘 → 𝟘 < a
     → (ε u : ℝ) → ε ≡ 𝟙 ∨₁ ε ≡ - 𝟙 → 𝟘 < u → u * Real.sin αr ≡ ε * Real.cos αr
     → (P Q : ℝ) (n n' : ℤ) → sheet (squared f) α₀ αr lon₀ iso₀ P ≡ ℤ↑ n → sheet (squared f) α₀ αr lon₀ iso₀ Q ≡ ℤ↑ n' → ∣ P - Q ∣ ≤ π
     → 𝟘 ≤ lox_length a (squared f) α₀ αr μ₀ P * lox_length a (squared f) α₀ αr μ₀ Q → ∣ lox_length a (squared f) α₀ αr μ₀ P ∣ ≤ ∣ lox_length a (squared f) α₀ αr μ₀ Q ∣
     → ∣ lox_length a (squared f) α₀ αr μ₀ P ∣ + ∣ arc_length a (squared f) α₀ σ₁ P ∣ ≤ ∣ lox_length a (squared f) α₀ αr μ₀ Q ∣ + ∣ arc_length a (squared f) α₀ σ₁ Q ∣
       × ∣ lox_length a (squared f) α₀ αr μ₀ P ∣ - ∣ arc_length a (squared f) α₀ σ₁ P ∣ ≤ ∣ lox_length a (squared f) α₀ αr μ₀ Q ∣ - ∣ arc_length a (squared f) α₀ σ₁ Q ∣
-flat_first {f} {α₀} {αr} {a} lon₀ iso₀ σ₁ μ₀ f0 f1 s0 c0 cr a0 path ε u hε u0 slope P Q n n' hP hQ near same shorter =
+flat_first {f} {α₀} {αr} {a} lon₀ iso₀ σ₁ μ₀ f0 f1 s0 c0 cr a0 ε u hε u0 slope P Q n n' hP hQ near same shorter =
+    let path = shortest_ways f0 f1 s0 c0 a0 in
     let mP = lox_length a (squared f) α₀ αr μ₀ P in let mQ = lox_length a (squared f) α₀ αr μ₀ Q in
     let gP = arc_length a (squared f) α₀ σ₁ P in let gQ = arc_length a (squared f) α₀ σ₁ Q in
     let e : sheet (squared f) α₀ αr lon₀ iso₀ P - sheet (squared f) α₀ αr lon₀ iso₀ Q ≡ ℤ↑ (n - n') = by_real （ hP ， hQ ， sym (Int.cast-sub {R = ℝ} n n') ） (reify reals) tt in
@@ -1298,13 +1300,14 @@ flat_first {f} {α₀} {αr} {a} lon₀ iso₀ σ₁ μ₀ f0 f1 s0 c0 cr a0 pat
 
 -- (c) The geodesic reaches the parallel of the loxodrome's start, whose meridian length is μ₀, at the arc y₀ from a vertex. If the conditions hold for
 -- both half revolutions, no crossing at all is closer than z.
-pub flat_decision : {f α₀ αr a : ℝ} (lon₀ iso₀ σ₁ μ₀ : ℝ) → 𝟘 ≤ f → f ≤ 𝟙 / # 290 → 𝟘 < Real.sin α₀ → 𝟘 < Real.cos α₀ → Real.cos αr ≢ 𝟘 → 𝟘 < a → ShortestPath a (squared f) α₀
+pub flat_decision : {f α₀ αr a : ℝ} (lon₀ iso₀ σ₁ μ₀ : ℝ) → 𝟘 ≤ f → f ≤ 𝟙 / # 290 → 𝟘 < Real.sin α₀ → 𝟘 < Real.cos α₀ → Real.cos αr ≢ 𝟘 → 𝟘 < a
     → (ε u : ℝ) → ε ≡ 𝟙 ∨₁ ε ≡ - 𝟙 → 𝟘 < u → u ≤ 𝟙 / # 500 → u * Real.sin αr ≡ ε * Real.cos αr
     → (γ L : ℝ) → ((σ : ℝ) → sheet (squared f) α₀ αr lon₀ iso₀ (σ + # 2 * π) ≡ sheet (squared f) α₀ αr lon₀ iso₀ σ + 𝟙 - γ) → L ≡ arc_length a (squared f) α₀ 𝟘 (# 2 * π)
     → (y₀ : ℝ) → 𝟘 ≤ y₀ → y₀ ≤ π / # 2 → meridian a (squared f) α₀ (y₀ + π / # 2) ≡ μ₀ → # 20 * u < # 9 / # 10 * Real.cos α₀ + Real.cos α₀ * Real.cos y₀
     → (z : ℝ) → z ≤ L → (i₁ i₂ : ℤ) → Decided f α₀ αr a lon₀ iso₀ σ₁ μ₀ ε u γ L y₀ z 𝟙 i₁ → Decided f α₀ αr a lon₀ iso₀ σ₁ μ₀ ε u γ L y₀ z (- 𝟙) i₂
     → (σ : ℝ) (n : ℤ) → sheet (squared f) α₀ αr lon₀ iso₀ σ ≡ ℤ↑ n → z ≤ cost a (squared f) α₀ αr σ₁ μ₀ σ
-flat_decision {f} {α₀} {αr} {a} lon₀ iso₀ σ₁ μ₀ f0 small s0 c0 cr a0 path ε u hε u0 u1 slope γ L turn hL y₀ a₁ b₁ mer enough z zL i₁ i₂ D₁ D₂ σ n hit =
+flat_decision {f} {α₀} {αr} {a} lon₀ iso₀ σ₁ μ₀ f0 small s0 c0 cr a0 ε u hε u0 u1 slope γ L turn hL y₀ a₁ b₁ mer enough z zL i₁ i₂ D₁ D₂ σ n hit =
+    let path = shortest_ways f0 (by_real small (reify reals) tt) s0 c0 a0 in
     let one = λ (δ : ℝ) (hδ : δ ≡ 𝟙 ∨₁ δ ≡ - 𝟙) (i : ℤ). one-side lon₀ iso₀ σ₁ μ₀ f0 small s0 c0 cr a0 path ε u hε u0 u1 slope γ L turn hL y₀ a₁ b₁ mer enough z zL δ hδ i in
     let back : (i i' : ℤ) → i + (i' - i) ≡ i' = λ i i'. omega all_arith in
     let given : (δ : ℝ) (hδ : δ ≡ 𝟙 ∨₁ δ ≡ - 𝟙) (i i' : ℤ) (y : ℝ) → Decided f α₀ αr a lon₀ iso₀ σ₁ μ₀ ε u γ L y₀ z δ i → 𝟘 ≤ y → y ≤ π → σ ≡ place δ i' y → z ≤ cost a (squared f) α₀ αr σ₁ μ₀ σ =
@@ -1317,7 +1320,7 @@ flat_decision {f} {α₀} {αr} {a} lon₀ iso₀ σ₁ μ₀ f0 small s0 c0 cr 
 -- (d) The geodesic does not pass above the parallel of the loxodrome's start: its highest latitude has the meridian length `meridian` at π/2. The
 -- crossing P at the arc y from the vertex π/2 + 2 π i, on the side on which the loxodrome climbs, belongs to the turn n₀ with the number c > 0.
 -- Under the two conditions of the paper it is the closest one.
-pub flat_vertex : {f α₀ αr a : ℝ} (lon₀ iso₀ σ₁ μ₀ : ℝ) → 𝟘 ≤ f → f ≤ 𝟙 / # 290 → 𝟘 < Real.sin α₀ → 𝟘 < Real.cos α₀ → Real.cos αr ≢ 𝟘 → 𝟘 < a → ShortestPath a (squared f) α₀
+pub flat_vertex : {f α₀ αr a : ℝ} (lon₀ iso₀ σ₁ μ₀ : ℝ) → 𝟘 ≤ f → f ≤ 𝟙 / # 290 → 𝟘 < Real.sin α₀ → 𝟘 < Real.cos α₀ → Real.cos αr ≢ 𝟘 → 𝟘 < a
     → (ε u : ℝ) → ε ≡ 𝟙 ∨₁ ε ≡ - 𝟙 → 𝟘 < u → u ≤ 𝟙 / # 500 → u * Real.sin αr ≡ ε * Real.cos αr
     → (γ L : ℝ) → ((σ : ℝ) → sheet (squared f) α₀ αr lon₀ iso₀ (σ + # 2 * π) ≡ sheet (squared f) α₀ αr lon₀ iso₀ σ + 𝟙 - γ) → L ≡ arc_length a (squared f) α₀ 𝟘 (# 2 * π)
     → meridian a (squared f) α₀ (π / # 2) ≤ μ₀ → u ≤ # 57 / # 100 * Real.cos α₀
@@ -1327,7 +1330,8 @@ pub flat_vertex : {f α₀ αr a : ℝ} (lon₀ iso₀ σ₁ μ₀ : ℝ) → �
     → # 2 * ∣ arc_length a (squared f) α₀ σ₁ (place ε i y) ∣ ≤ # 2 * L - a * (# 2 * y + c / u)
     → (σ : ℝ) (n : ℤ) → sheet (squared f) α₀ αr lon₀ iso₀ σ ≡ ℤ↑ n → cost a (squared f) α₀ αr σ₁ μ₀ (place ε i y) ≤ cost a (squared f) α₀ αr σ₁ μ₀ σ
 unfolding pos C₀ P Q
-flat_vertex {f} {α₀} {αr} {a} lon₀ iso₀ σ₁ μ₀ f0 small s0 c0 cr a0 path ε u hε u0 u1 slope γ L turn hL above u57 i n₀ y c a₁ b₁ hit₀ is cp c1 c2 near₁ near₂ σ n hit =
+flat_vertex {f} {α₀} {αr} {a} lon₀ iso₀ σ₁ μ₀ f0 small s0 c0 cr a0 ε u hε u0 u1 slope γ L turn hL above u57 i n₀ y c a₁ b₁ hit₀ is cp c1 c2 near₁ near₂ σ n hit =
+    let path = shortest_ways f0 (by_real small (reify reals) tt) s0 c0 a0 in
     let K' = sheet (squared f) α₀ αr lon₀ iso₀ in
     let V : K' (π / # 2 + # 2 * π * ℤ↑ i) ≡ K' (place ε i 𝟘) = ap K' (by_real tt (reify reals) tt) in
     let c' = # 2 * π * u * (ε * (ℤ↑ n₀ - K' (place ε i 𝟘))) in

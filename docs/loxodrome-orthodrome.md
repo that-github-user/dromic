@@ -564,11 +564,22 @@ To cite the manuscripts or software:
   url          = {https://doi.org/10.5281/zenodo.25778655},
   note         = {Reference implementation in dromic v1.1.0 (MIT License)}
 }
+
+@misc{dromic2027karney,
+  author       = {that-github-user},
+  title        = {Geodesic Intersections on an Ellipsoid of Revolution: Proof of a Conjecture of Karney},
+  month        = jan,
+  year         = {2027},
+  publisher    = {Zenodo},
+  doi          = {10.5281/zenodo.25857906},
+  url          = {https://doi.org/10.5281/zenodo.25857906},
+  note         = {Machine-checked in Lean 4; reference implementation in dromic v1.2.0 (MIT License)}
+}
 ```
 
 ### Related Documentation
 
 - [Mathematical Derivation & GeographicLib Provenance](derivation.md) — Unified notation, auxiliary-latitude, Karney (2013) geodesic, Karney (2024b) rhumb-polygon, and loxodrome–orthodrome derivations.
 - [Conventions & Recipes](conventions.md) — Backend selection, prolate fallback, edge-case contracts, and GeoArrow / Array API recipes.
-- [API Reference](api.md) — Signatures for all 90 `dromic` exports including all five `geodesic_rhumb_*` APIs and `dromic.rust`.
+- [API Reference](api.md) — Signatures for all 91 `dromic` exports including all five `geodesic_rhumb_*` APIs and `dromic.rust`.
 - [Accuracy & Benchmark Report](accuracy.md) — Complete 1.2M-pair WGS84, cross-ISA, and loxodrome–orthodrome verification tables.

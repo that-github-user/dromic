@@ -36,7 +36,7 @@ from typing import Any, Protocol
 from dromic._ellipsoid import Ellipsoid
 from dromic._types import ArrayLike, FloatArray
 
-_EXPECTED_RUST_ABI: int = 6
+_EXPECTED_RUST_ABI: int = 7
 
 try:
     _dromic_rs: Any = importlib.import_module("dromic_rs")
@@ -179,6 +179,9 @@ geodesic_line_position_packed: Callable[[float, FloatArray], tuple[float, float,
 geodesic_intersect_scalar: Callable[
     [float, float, float, float, float, float], tuple[float, float, float, float]
 ] = _dromic_rs.geodesic_intersect_scalar
+geodesic_intersections_within_scalar: Callable[
+    ..., tuple[FloatArray, FloatArray, FloatArray, FloatArray]
+] = _dromic_rs.geodesic_intersections_within_scalar
 geodesic_segment_intersect_scalar: Callable[
     [float, float, float, float, float, float, float, float], tuple[float, float, float, float]
 ] = _dromic_rs.geodesic_segment_intersect_scalar
@@ -227,6 +230,7 @@ __all__ = [
     "geodesic_distance_ellipsoid_scalar",
     "geodesic_distance_scalar",
     "geodesic_intersect_scalar",
+    "geodesic_intersections_within_scalar",
     "geodesic_inverse_ellipsoid_scalar",
     "geodesic_inverse_full_ellipsoid_scalar",
     "geodesic_inverse_full_scalar",

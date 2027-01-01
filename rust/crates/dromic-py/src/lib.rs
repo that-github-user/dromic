@@ -111,10 +111,10 @@ mod dromic_rs {
     #[pymodule_export]
     use crate::geometry::{
         geodesic_cross_track_batch, geodesic_cross_track_scalar, geodesic_intersect_batch,
-        geodesic_intersect_scalar, geodesic_nearest_on_path, geodesic_nearest_on_path_scalar,
-        geodesic_rhumb_intersect_batch, geodesic_rhumb_intersect_ellipsoid_batch,
-        geodesic_rhumb_intersect_ellipsoid_scalar, geodesic_rhumb_intersect_next_batch,
-        geodesic_rhumb_intersect_next_ellipsoid_batch,
+        geodesic_intersect_scalar, geodesic_intersections_within_scalar, geodesic_nearest_on_path,
+        geodesic_nearest_on_path_scalar, geodesic_rhumb_intersect_batch,
+        geodesic_rhumb_intersect_ellipsoid_batch, geodesic_rhumb_intersect_ellipsoid_scalar,
+        geodesic_rhumb_intersect_next_batch, geodesic_rhumb_intersect_next_ellipsoid_batch,
         geodesic_rhumb_intersect_next_ellipsoid_scalar, geodesic_rhumb_intersect_next_scalar,
         geodesic_rhumb_intersect_scalar, geodesic_rhumb_intersections_within_ellipsoid_scalar,
         geodesic_rhumb_intersections_within_scalar, geodesic_rhumb_segment_intersect_batch,
