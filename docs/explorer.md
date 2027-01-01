@@ -8,7 +8,7 @@ hide:
 
 # Interactive Crossing Explorer
 
-Explore exact ellipsoidal **geodesics** and **rhumb lines** live at 60 FPS via Rust `dromic-core` v1.1.0 WASM — rotate the globe, drag Mercator pins, or press **Play**.
+Explore exact ellipsoidal **geodesics** and **rhumb lines** live at 60 FPS via Rust `dromic-core` v1.2.0 WASM — rotate the globe, drag Mercator pins, or press **Play**.
 
 <div id="dromic-explorer" class="dex-root">
   <!-- 1. Preset pill bar + compact utility controls -->

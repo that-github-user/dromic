@@ -25,14 +25,14 @@ Pure-Rust, multi-ISA SIMD (`AVX-512`, `AVX2+FMA`, `AArch64 NEON`, `Scalar`) and 
 
 ```toml
 [dependencies]
-dromic-core = "1.1"
+dromic-core = "1.2"
 ```
 
 ### `Cargo.toml` (`#![no_std]` + `libm` + `serde`)
 
 ```toml
 [dependencies]
-dromic-core = { version = "1.1", default-features = false, features = ["libm", "serde"] }
+dromic-core = { version = "1.2", default-features = false, features = ["libm", "serde"] }
 ```
 
 ## Quick Start
@@ -140,7 +140,7 @@ cargo run -p dromic-core --example custom_ellipsoid
 - `geodesic`: Karney (2013) order-6 scalar & SIMD batch solvers (`scalar`, `simd`, `batch`), the geodesic between two points without iteration on Earth-like ellipsoids, with the slopes of its length and azimuths for gradients, the slopes of the direct problem (`direct_slopes`), precomputed `GeodLineState` (`line`), pairwise `cdist`/`pdist` (`matrix`), compensated polygon area (`polygon`), and rational series tables (`constants`).
 - `rhumb`: Karney (2024a/b) order-6 loxodrome scalar & SIMD batch solvers (`scalar`, `batch`), slopes of azimuths, lengths, and end points for gradients (`slopes`), pairwise matrices (`matrix`), and exact compensated rhumb polygon area & perimeter (`polygon`).
 - `rhumb_types` & `table` & `nearest_rhumb`: Typed `RhumbPoint`, `RhumbLine`, and `RhumbPointTable` wrappers, packed zero-copy vertex/line tables, and spatial radius / k-NN queries.
-- `geometry`: Geodesic–geodesic line/segment intersections from two samples (`intersect`), ellipsoidal loxodrome–orthodrome (rhumb–geodesic) intersections (`rhumb_geodesic`, `SegmentIntersections`) and the slopes of these crossings for gradients (`crossing_slopes`), geodesic & rhumb cross-track / along-track distance from fixed samples (`cross_track`), and Schur-Bow ECEF-prefiltered nearest-point-on-path (`nearest_path`).
+- `geometry`: Geodesic–geodesic line/segment intersections from two samples (`intersect`) and search-free enumeration of all crossings within length bounds (`geodesic_crossings` / `geodesic_intersections_within_*`), ellipsoidal loxodrome–orthodrome (rhumb–geodesic) intersections (`rhumb_geodesic`, `SegmentIntersections`) and the slopes of these crossings for gradients (`crossing_slopes`), geodesic & rhumb cross-track / along-track distance from fixed samples (`cross_track`), and Schur-Bow ECEF-prefiltered nearest-point-on-path (`nearest_path`).
 - `geo_interop` *(feature `geo-types`)*: `LatLon`, `From`/`Into` conversions for `geo_types::{Point, Coord, LineString, MultiPoint}`, and hole-aware `Polygon` area/perimeter helpers.
 - `constants`, `math`, `simd`, `pool`: WGS84 & auxiliary latitude constants, degree-exact quadrant/octant trigonometry, runtime-dispatched multi-ISA `SimdF64` engine, and fork-safe `ExecOpts`.
 

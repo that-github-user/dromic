@@ -8,18 +8,18 @@ package (`noarch: python`, single runtime dependency `numpy >=2.0`, `python >=3.
 
 ## Submitting to `conda-forge/staged-recipes`
 
-1. Verify the target release (e.g. `1.1.0`) is live on PyPI and that `sha256` matches the
+1. Verify the target release (e.g. `1.2.0`) is live on PyPI and that `sha256` matches the
    published sdist:
 
    ```bash
-   curl -sL https://pypi.org/packages/source/d/dromic/dromic-1.1.0.tar.gz | sha256sum
+   curl -sL https://pypi.org/packages/source/d/dromic/dromic-1.2.0.tar.gz | sha256sum
    ```
 
    Or on Windows PowerShell:
 
    ```powershell
-   Invoke-WebRequest -Uri https://pypi.org/packages/source/d/dromic/dromic-1.1.0.tar.gz -OutFile dromic-1.1.0.tar.gz
-   (Get-FileHash dromic-1.1.0.tar.gz -Algorithm SHA256).Hash.ToLowerInvariant()
+   Invoke-WebRequest -Uri https://pypi.org/packages/source/d/dromic/dromic-1.2.0.tar.gz -OutFile dromic-1.2.0.tar.gz
+   (Get-FileHash dromic-1.2.0.tar.gz -Algorithm SHA256).Hash.ToLowerInvariant()
    ```
 
 2. Fork `conda-forge/staged-recipes`, create a branch (e.g. `add-dromic`), and copy
