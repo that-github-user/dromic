@@ -28,6 +28,7 @@
 - [Python Playground](https://that-github-user.github.io/dromic/playground/): Run pure-Python `dromic` directly in the browser via Pyodide.
 - [API Reference](https://that-github-user.github.io/dromic/api/): All 91 public Python exports, `dromic.rust`, and `dromic.numba`.
 - [Conventions & Recipes](https://that-github-user.github.io/dromic/conventions/): Coordinate ordering, broadcasting, `Ellipsoid` presets (`WGS84`, `GRS80`, `MARS`, `MOON`, custom `|f| <= 0.01`), GeoArrow, and PyTorch/JAX usage.
+- [Two Geodesics & Karney's Conjecture](https://that-github-user.github.io/dromic/two-geodesics/): Lean 4 proof of Karney's (2024) segment conjecture (`-1 <= f < 1`), sharp `f < -1` counterexamples, and search-free `geodesic_intersections_within` benchmarks vs GeographicLib.
 - [Loxodrome–Orthodrome Research Companion](https://that-github-user.github.io/dromic/loxodrome-orthodrome/): Summary of proofs, experimental validation against GeographicLib/PROJ and an 84-digit ODE oracle, and compiled PDFs.
 - [Mathematical Derivation](https://that-github-user.github.io/dromic/derivation/): Sixth-order series formulations, Clairaut invariants, and conditioning bounds.
 - [Accuracy & Benchmarks](https://that-github-user.github.io/dromic/accuracy/): Oracle verification across 6 ellipsoids and throughput benchmarks vs `pyproj`/GeographicLib.

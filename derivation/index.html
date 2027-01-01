@@ -13,10 +13,10 @@
         <link rel="canonical" href="https://that-github-user.github.io/dromic/derivation/">
       
       
-        <link rel="prev" href="../conventions/">
+        <link rel="prev" href="../loxodrome-orthodrome/">
       
       
-        <link rel="next" href="../loxodrome-orthodrome/">
+        <link rel="next" href="../accuracy/">
       
       
         
@@ -398,55 +398,18 @@
     
   
   
-    <li class="md-tabs__item md-tabs__item--active">
-      <a href="./" class="md-tabs__link">
-        
-  
-  
     
-  
-  Mathematical Derivation
-
-      </a>
-    </li>
-  
-
-      
-        
-  
-  
-  
-  
-    <li class="md-tabs__item">
-      <a href="../loxodrome-orthodrome/" class="md-tabs__link">
-        
-  
-  
     
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../two-geodesics/" class="md-tabs__link">
+          
   
-  Loxodrome–Orthodrome Paper
+  
+  Research
 
-      </a>
-    </li>
-  
-
-      
-        
-  
-  
-  
-  
-    <li class="md-tabs__item">
-      <a href="../accuracy/" class="md-tabs__link">
-        
-  
-  
+        </a>
+      </li>
     
-  
-  Accuracy & Benchmarks
-
-      </a>
-    </li>
   
 
       
@@ -650,6 +613,119 @@
     
       
       
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Research
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Research
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../two-geodesics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Two Geodesics & Karney's Conjecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../loxodrome-orthodrome/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Loxodrome–Orthodrome Crossings
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
   
   
     
@@ -1248,36 +1324,10 @@
     </li>
   
 
-    
-      
-      
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../loxodrome-orthodrome/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Loxodrome–Orthodrome Paper
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-    
-      
-      
+              
+            
+              
+                
   
   
   
@@ -1299,6 +1349,14 @@
   
 
       </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
     </li>
   
 
@@ -1904,7 +1962,7 @@
 
 
 <h1 id="mathematical-formulation-and-algorithmic-derivation">Mathematical Formulation and Algorithmic Derivation<a class="headerlink" href="#mathematical-formulation-and-algorithmic-derivation" title="Permanent link">&para;</a></h1>
-<p>This document presents the mathematical formulation of the ellipsoidal rhumb-line (loxodrome), geodesic (orthodrome), and spatial geometry solvers implemented in <code>dromic</code> (<code>v0.9.0</code>), together with their numerical conditioning guarantees, attribution of classical versus original results, and module-level provenance. All <span class="arithmatex">\(O(n^6)\)</span> series coefficients are derived symbolically from first principles in exact rational arithmetic (<code>fractions.Fraction</code>) and verified bit-for-bit against both Python and Rust implementations by <code>scripts/derive_coeffs.py --check</code>. For the complete proofs, five experimental suites, and native vector figures of the ellipsoidal loxodrome–orthodrome intersection framework (Section 6.3), see the <a href="../loxodrome-orthodrome/">Loxodrome–Orthodrome Web Companion</a> and the companion research manuscript (<a href="https://that-github-user.github.io/dromic/paper/loxodrome_orthodrome_intersection.pdf">Download PDF</a> · <a href="https://github.com/that-github-user/dromic/blob/main/paper/loxodrome_orthodrome_intersection.tex"><code>paper/loxodrome_orthodrome_intersection.tex</code></a>) [13].</p>
+<p>This document presents the mathematical formulation of the ellipsoidal rhumb-line (loxodrome), geodesic (orthodrome), and spatial geometry solvers implemented in <code>dromic</code> (<code>v1.2.0</code>), together with their numerical conditioning guarantees, attribution of classical versus original results, and module-level provenance. All <span class="arithmatex">\(O(n^6)\)</span> series coefficients are derived symbolically from first principles in exact rational arithmetic (<code>fractions.Fraction</code>) and verified bit-for-bit against both Python and Rust implementations by <code>scripts/derive_coeffs.py --check</code>. For the complete proofs, experimental suites, and machine-checked verification companions, see the <a href="../two-geodesics/">Two Geodesics &amp; Karney's Conjecture Companion</a> (<a href="https://that-github-user.github.io/dromic/paper/two_geodesics.pdf">PDF</a> · <a href="https://github.com/that-github-user/dromic/tree/main/paper/lean">Lean 4</a>) and the <a href="../loxodrome-orthodrome/">Loxodrome–Orthodrome Web Companion</a> (<a href="https://that-github-user.github.io/dromic/paper/loxodrome_orthodrome_intersection.pdf">PDF</a> · <a href="https://github.com/that-github-user/dromic/blob/main/paper/loxodrome_orthodrome_intersection.tex"><code>paper/loxodrome_orthodrome_intersection.tex</code></a>) [13].</p>
 <h2 id="scope-and-contributions">Scope and Contributions<a class="headerlink" href="#scope-and-contributions" title="Permanent link">&para;</a></h2>
 <h3 id="classical-foundations">Classical Foundations<a class="headerlink" href="#classical-foundations" title="Permanent link">&para;</a></h3>
 <p>Sections 1–5.1, 6.3, and 6.4 build explicitly upon established classical and modern geodetic theory:</p>
@@ -3715,7 +3773,7 @@ L \le 2 R_{\min}\arcsin\!\left(\frac{c}{2 R_{\min}}\right)
 </table>
 <h3 id="execution-notes">Execution Notes<a class="headerlink" href="#execution-notes" title="Permanent link">&para;</a></h3>
 <ul>
-<li><strong>Zero-Dependency Core &amp; Standalone Rust Crate:</strong> Core <code>dromic</code> (<code>v0.9.0</code>) requires only <code>numpy&gt;=2.0</code> (all rhumb, geodesic, polygon, loxodrome–orthodrome intersection, and GeoArrow/Arrow C Data &amp; Stream operations execute with zero <code>pyproj</code> dependency), while <code>dromic-core</code> is a standalone <code>#![no_std]</code> + <code>libm</code>-compatible Rust crate (<code>#![deny(unsafe_code)]</code> outside minimal <code>simd::arch</code> intrinsic wrappers).</li>
+<li><strong>Zero-Dependency Core &amp; Standalone Rust Crate:</strong> Core <code>dromic</code> (<code>v1.2.0</code>) requires only <code>numpy&gt;=2.0</code> (all rhumb, geodesic, polygon, geodesic–geodesic and loxodrome–orthodrome intersection, and GeoArrow/Arrow C Data &amp; Stream operations execute with zero <code>pyproj</code> dependency), while <code>dromic-core</code> is a standalone <code>#![no_std]</code> + <code>libm</code>-compatible Rust crate (<code>#![deny(unsafe_code)]</code> outside minimal <code>simd::arch</code> intrinsic wrappers).</li>
 <li><strong>Scalar and Tiny-Batch Fast Paths:</strong> Pure-Python stdlib <code>math</code> kernels (<code>_rhumb_scalar.py</code>, <code>_geodesic_numpy.py</code>, <code>_rhumb_geodesic_intersect.py</code>) handle <span class="arithmatex">\(N = 1\)</span>, tiny 1-D batches (<span class="arithmatex">\(N \le 50\)</span> inverse / <span class="arithmatex">\(N \le 60\)</span> direct), tiny fan-outs (<span class="arithmatex">\(K \le 48\)</span>), and tiny polylines (<span class="arithmatex">\(M \le 48\)</span>) without NumPy dispatch overhead; <code>dromic.rust</code> exposes direct <code>METH_FASTCALL</code> scalar entrypoints directly into <code>dromic-core</code>.</li>
 <li><strong>Cache-Tiled NumPy and Threading:</strong> <code>_rhumb_numpy.py</code> and <code>_geodesic_numpy.py</code> process cache-friendly 16K tiles (with thread-local scratch buffers in <code>_rhumb_numpy.py</code>) and dispatch tile-aligned chunks over the shared lazy bounded <code>ThreadPoolExecutor</code> (<code>_pool.py</code>) with <span class="arithmatex">\(0\ \mathrm{ULP}\)</span> single- vs. multi-thread parity.</li>
 <li><strong>Python Array API (2023.12) and Reverse-Mode Autodiff:</strong> Both <code>_rhumb_array_api.py</code> and <code>_geodesic_array_api.py</code> are 100% functional (zero in-place operations, zero host syncs), using one formula with two geodesics between two points on Earth-like ellipsoids (Section 5.5), and formulas without special cases for rhumb lines and for the direct problems (Section 5.6). Flattenings below <span class="arithmatex">\(0\)</span> and above <span class="arithmatex">\(1/290\)</span> use a branchless Cardano/trigonometric <code>Astroid</code> + 12-iteration masked Newton with double-<code>where</code> safe singular primitives and pre-loop state sanitization. <code>jax.grad</code> and <code>torch.autograd</code> produce zero <code>NaN</code> gradients on all singular inputs.</li>

@@ -396,55 +396,18 @@
   
   
   
-    <li class="md-tabs__item">
-      <a href="derivation/" class="md-tabs__link">
-        
-  
-  
     
-  
-  Mathematical Derivation
-
-      </a>
-    </li>
-  
-
-      
-        
-  
-  
-  
-  
-    <li class="md-tabs__item">
-      <a href="loxodrome-orthodrome/" class="md-tabs__link">
-        
-  
-  
     
+      <li class="md-tabs__item">
+        <a href="two-geodesics/" class="md-tabs__link">
+          
   
-  Loxodrome–Orthodrome Paper
+  
+  Research
 
-      </a>
-    </li>
-  
-
-      
-        
-  
-  
-  
-  
-    <li class="md-tabs__item">
-      <a href="accuracy/" class="md-tabs__link">
-        
-  
-  
+        </a>
+      </li>
     
-  
-  Accuracy & Benchmarks
-
-      </a>
-    </li>
   
 
       
@@ -663,10 +626,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#flagship-research-ellipsoidal-loxodromeorthodrome-intersections" class="md-nav__link">
+  <a href="#flagship-research-iteration-free-crossings-karneys-conjecture" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Flagship Research: Ellipsoidal Loxodrome–Orthodrome Intersections
+        Flagship Research: Iteration-Free Crossings &amp; Karney's Conjecture
       
     </span>
   </a>
@@ -839,6 +802,114 @@
   
   
   
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Research
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Research
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="two-geodesics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Two Geodesics & Karney's Conjecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="loxodrome-orthodrome/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Loxodrome–Orthodrome Crossings
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
     <li class="md-nav__item">
       <a href="derivation/" class="md-nav__link">
         
@@ -859,36 +930,10 @@
     </li>
   
 
-    
-      
-      
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="loxodrome-orthodrome/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Loxodrome–Orthodrome Paper
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-    
-      
-      
+              
+            
+              
+                
   
   
   
@@ -910,6 +955,14 @@
   
 
       </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
     </li>
   
 
@@ -1055,10 +1108,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#flagship-research-ellipsoidal-loxodromeorthodrome-intersections" class="md-nav__link">
+  <a href="#flagship-research-iteration-free-crossings-karneys-conjecture" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Flagship Research: Ellipsoidal Loxodrome–Orthodrome Intersections
+        Flagship Research: Iteration-Free Crossings &amp; Karney's Conjecture
       
     </span>
   </a>
@@ -1432,7 +1485,44 @@
 <li><strong>Composable <code>@njit</code> &amp; direct Rust callables:</strong> Import <code>dromic.numba</code> (<strong>15</strong> exports) to inline WGS84 and custom-ellipsoid kernels directly inside <code>@numba.njit</code> loops (<code>0 ns</code> FFI), or <code>dromic.rust</code> (<strong>43</strong> exports, incl. <code>cpu_isa()</code>, Karney geodesic, differential inverse, nearest-on-path, and loxodrome–orthodrome scalars) for <code>~92–408 ns</code> direct <code>METH_FASTCALL</code> Python scalar calls.</li>
 <li><strong>Zero-dependency GIS &amp; GeoArrow / Polars interop (<code>from_lonlat</code>, <code>to_lonlat</code>, <code>to_geoarrow</code>, <code>order="lonlat"</code>):</strong> <code>dromic</code> is strictly <strong>latitude-first <code>(lat, lon)</code></strong>, whereas GeoJSON, GeoArrow, GeoPandas, and Shapely use <code>(x=lon, y=lat)</code>. <code>from_lonlat</code> / <code>to_lonlat</code> decode <code>(..., 2)</code> arrays, <code>MaskedArray</code>, Array API tensors, <code>__geo_interface__</code> geometries, and GeoArrow / Polars <code>__arrow_c_array__</code> / <code>__arrow_c_stream__</code> (<code>FixedSizeList&lt;2, f64|f32&gt;</code> and <code>Struct&lt;x, y&gt;</code>) with zero <code>shapely</code> or <code>pyarrow</code> dependency; <code>to_geoarrow</code> exports <code>geoarrow.point</code> Arrow arrays; 1-D nullable Arrow/Polars columns promote directly into <code>rhumb_*</code> / <code>geodesic_*</code> (zero-copy when null-free <code>float64</code>, null-to-<code>NaN</code> otherwise); and <code>order="lonlat"</code> works directly on <code>*_cdist</code> / <code>*_pdist</code>. See <a href="https://that-github-user.github.io/dromic/conventions/">API &amp; Conventions</a> for full recipes.</li>
 </ul>
-<h2 id="flagship-research-ellipsoidal-loxodromeorthodrome-intersections">Flagship Research: Ellipsoidal Loxodrome–Orthodrome Intersections<a class="headerlink" href="#flagship-research-ellipsoidal-loxodromeorthodrome-intersections" title="Permanent link">&para;</a></h2>
+<h2 id="flagship-research-iteration-free-crossings-karneys-conjecture">Flagship Research: Iteration-Free Crossings &amp; Karney's Conjecture<a class="headerlink" href="#flagship-research-iteration-free-crossings-karneys-conjecture" title="Permanent link">&para;</a></h2>
+<p><code>dromic</code> pairs production-grade speed with original, machine-checked ellipsoidal geometry across four companion manuscripts (verified in <strong>Lean 4</strong> and <strong>AnTT</strong>):</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Manuscript</th>
+<th style="text-align: left;">Core Result</th>
+<th style="text-align: left;">Verification</th>
+<th style="text-align: left;">Links</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Two Geodesics &amp; Karney's Conjecture</strong> (<code>v1.2.0</code>)</td>
+<td style="text-align: left;">Proves Karney's (2024) segment conjecture for <code>-1 &lt;= f &lt; 1</code> (sharp counterexamples for <code>f &lt; -1</code>, triaxial <code>&lt;= sqrt(2)</code>), <code>2*pi*b</code> oblate spacing, and search-free <code>geodesic_intersections_within</code> (<code>1.5 µs</code> vs <code>50 µs</code> GeographicLib)</td>
+<td style="text-align: left;"><strong>Lean 4</strong> (<a href="https://github.com/that-github-user/dromic/tree/main/paper/lean"><code>paper/lean/</code></a>, <code>Crossings.karney_iff</code>, <code>0</code> <code>sorry</code>s)</td>
+<td style="text-align: left;"><a href="https://that-github-user.github.io/dromic/two-geodesics/">Companion</a> · <a href="https://that-github-user.github.io/dromic/paper/two_geodesics.pdf">PDF</a> · <a href="https://doi.org/10.5281/zenodo.25857906">DOI</a> · <a href="https://that-github-user.github.io/dromic/explorer/">3D Demo</a></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>One-Evaluation Crossings</strong> (<code>v1.1.0</code>)</td>
+<td style="text-align: left;">Interval-proved <code>binary32</code> selection + single <code>binary64</code> evaluation: <strong><code>73 ns</code></strong> closest / <strong><code>53 ns</code></strong> next crossing (<code>0.48 nanometers</code> median error, <code>0</code> missed in <code>601M</code> decisions)</td>
+<td style="text-align: left;"><strong>AnTT</strong> (<a href="https://github.com/that-github-user/dromic/tree/main/paper/formal"><code>paper/formal/</code></a>, <code>7,791</code> items) + interval proofs</td>
+<td style="text-align: left;"><a href="https://that-github-user.github.io/dromic/loxodrome-orthodrome/">Companion</a> · <a href="https://that-github-user.github.io/dromic/paper/one_evaluation.pdf">PDF</a> · <a href="https://doi.org/10.5281/zenodo.25778655">DOI</a></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Loxodrome–Orthodrome without Iteration</strong> (<code>v1.0.0</code>)</td>
+<td style="text-align: left;">Provably complete 4-mode ellipsoidal solver (<code>16</code>-sample quotient, <code>&lt;= 1e-16 rad</code>, <code>O(1)</code> tight spirals, exact autodiff slopes)</td>
+<td style="text-align: left;"><strong>AnTT</strong> + <code>1.2M</code> enumeration + <code>84</code>-digit ODE oracle</td>
+<td style="text-align: left;"><a href="https://that-github-user.github.io/dromic/loxodrome-orthodrome/">Companion</a> · <a href="https://that-github-user.github.io/dromic/paper/loxodrome_orthodrome_intersection.pdf">PDF</a> · <a href="https://doi.org/10.5281/zenodo.25741545">DOI</a></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Companion Theory</strong> (<code>v1.0.0</code>)</td>
+<td style="text-align: left;">Exact crossing counts, uniform approximation bounds, absence of closed-form roots (Baker / Wüstholz), and crossing permutations</td>
+<td style="text-align: left;"><strong>AnTT</strong> (main theorems; <code>Thm 12(c)</code> by hand)</td>
+<td style="text-align: left;"><a href="https://that-github-user.github.io/dromic/paper/loxodrome_geodesic_crossings.pdf">PDF</a> · <a href="https://doi.org/10.5281/zenodo.25741087">DOI</a></td>
+</tr>
+</tbody>
+</table>
 <p><code>dromic</code> ships the first provably complete ellipsoidal loxodrome–orthodrome intersection suite across all five query regimes (<code>geodesic_rhumb_intersect</code>, <code>geodesic_rhumb_intersect_next</code>, <code>geodesic_rhumb_intersections_within</code>, <code>geodesic_rhumb_segment_intersect</code>, and <code>geodesic_rhumb_segment_intersections</code>, plus <code>_scalar</code>, <code>dromic.rust</code>, and <code>#![no_std]</code> <code>dromic-core</code> Rust equivalents). Crossings are computed without iteration, as quotients of two finite sums over 16 points of the geodesic. In the compiled solver these points merge into one, two checks prove the accuracy of its single step before it takes it, and eight pairs are solved at once. On the ellipsoids of the Earth the geodesic between the end points of a segment needs no iteration, either. The suite is accompanied by our <strong>algorithm manuscript</strong> (<a href="https://doi.org/10.5281/zenodo.25741545">DOI <code>10.5281/zenodo.25741545</code></a> · <a href="https://doi.org/10.5281/zenodo.25254503">All Versions <code>10.5281/zenodo.25254503</code></a> · <a href="https://that-github-user.github.io/dromic/loxodrome-orthodrome/">Web Companion</a> · <a href="https://that-github-user.github.io/dromic/paper/loxodrome_orthodrome_intersection.pdf">Download PDF</a> · <a href="https://github.com/that-github-user/dromic/blob/main/paper/loxodrome_orthodrome_intersection.tex">LaTeX Source</a>), <strong>companion theory paper</strong> (<a href="https://doi.org/10.5281/zenodo.25741087">DOI <code>10.5281/zenodo.25741087</code></a> · <a href="https://that-github-user.github.io/dromic/paper/loxodrome_geodesic_crossings.pdf">Download PDF</a> · <a href="https://github.com/that-github-user/dromic/blob/main/paper/theory/loxodrome_geodesic_crossings.tex">LaTeX Source</a>), and <strong>one-evaluation manuscript</strong> (<a href="https://doi.org/10.5281/zenodo.25778655">DOI <code>10.5281/zenodo.25778655</code></a> · <a href="https://that-github-user.github.io/dromic/paper/one_evaluation.pdf">Download PDF</a> · <a href="https://github.com/that-github-user/dromic/blob/main/paper/one_evaluation.tex">LaTeX Source</a>):</p>
 <ul>
 <li><strong>Eight analytical results</strong> across oblate, spherical, and prolate ellipsoids (<code>f &lt; 1</code> geometrically; <code>|f| &lt;= 0.01</code> solver): (1) flattening- and sheet-independent Clairaut critical-point partitioning, (2) sharp <code>&lt;= 3</code>-crossing bound for shortest segments (<code>&lt;= 2</code> within one hemisphere), (3) quadratic tangency-splitting and cubic equatorial-inflection conditioning laws with a <code>20-nanometer</code> backward-error snap band, (4) polar dichotomy separating exact-meridian accumulation (<code>20-micrometer</code> verified polar cutoff) from uniform near-polar finiteness, (5) a stopping bound that certifies the global minimizer of <code>|s_g| + |s_r|</code> (for non-meridian, non-equatorial geodesics paired with non-parallel loxodromes), (6) a first-integer rule that leaves one candidate sheet on each of at most <code>44</code> pieces of the geodesic, for every loxodrome, (7) crossings from fixed samples with a proved error below <code>1e-16 rad</code> for all geodesics and all loxodromes, tangencies included, and (8) a single step from one point of the geodesic that certifies itself, with an error below <code>9e-18 rad</code> whenever two inequalities hold there. A proof assistant has verified the bounds in (7) and (8).</li>
@@ -1628,7 +1718,8 @@
 <li><a href="https://that-github-user.github.io/dromic/explorer/">Interactive 3D Crossing Explorer (Rust/WASM)</a> · <a href="https://that-github-user.github.io/dromic/playground/">Pyodide Browser Playground</a></li>
 <li><a href="https://that-github-user.github.io/dromic/conventions/">API &amp; Conventions</a></li>
 <li><a href="https://that-github-user.github.io/dromic/derivation/">Mathematical Derivation &amp; GeographicLib Provenance</a></li>
-<li><a href="https://that-github-user.github.io/dromic/loxodrome-orthodrome/">Loxodrome–Orthodrome Intersection Companion &amp; 84-Digit Validation</a> · <a href="https://doi.org/10.5281/zenodo.25741545">Algorithm DOI <code>10.5281/zenodo.25741545</code></a> (<a href="https://that-github-user.github.io/dromic/paper/loxodrome_orthodrome_intersection.pdf">PDF</a> · <a href="https://github.com/that-github-user/dromic/blob/main/paper/loxodrome_orthodrome_intersection.tex">LaTeX</a>) · <a href="https://doi.org/10.5281/zenodo.25741087">Theory DOI <code>10.5281/zenodo.25741087</code></a> (<a href="https://that-github-user.github.io/dromic/paper/loxodrome_geodesic_crossings.pdf">PDF</a> · <a href="https://github.com/that-github-user/dromic/blob/main/paper/theory/loxodrome_geodesic_crossings.tex">LaTeX</a>) · <a href="https://doi.org/10.5281/zenodo.25778655">One-Evaluation DOI <code>10.5281/zenodo.25778655</code></a> (<a href="https://that-github-user.github.io/dromic/paper/one_evaluation.pdf">PDF</a> · <a href="https://github.com/that-github-user/dromic/blob/main/paper/one_evaluation.tex">LaTeX</a>) · <a href="https://doi.org/10.5281/zenodo.25857906">Two Geodesics DOI <code>10.5281/zenodo.25857906</code></a> (<a href="https://that-github-user.github.io/dromic/paper/two_geodesics.pdf">PDF</a> · <a href="https://github.com/that-github-user/dromic/blob/main/paper/two_geodesics.tex">LaTeX</a>)</li>
+<li><a href="https://that-github-user.github.io/dromic/two-geodesics/">Two Geodesics &amp; Karney's Conjecture Companion</a> · <a href="https://doi.org/10.5281/zenodo.25857906">DOI <code>10.5281/zenodo.25857906</code></a> (<a href="https://that-github-user.github.io/dromic/paper/two_geodesics.pdf">PDF</a> · <a href="https://github.com/that-github-user/dromic/blob/main/paper/two_geodesics.tex">LaTeX</a> · <a href="https://github.com/that-github-user/dromic/tree/main/paper/lean">Lean 4</a>)</li>
+<li><a href="https://that-github-user.github.io/dromic/loxodrome-orthodrome/">Loxodrome–Orthodrome Intersection Companion &amp; 84-Digit Validation</a> · <a href="https://doi.org/10.5281/zenodo.25741545">Algorithm DOI <code>10.5281/zenodo.25741545</code></a> (<a href="https://that-github-user.github.io/dromic/paper/loxodrome_orthodrome_intersection.pdf">PDF</a> · <a href="https://github.com/that-github-user/dromic/blob/main/paper/loxodrome_orthodrome_intersection.tex">LaTeX</a>) · <a href="https://doi.org/10.5281/zenodo.25741087">Theory DOI <code>10.5281/zenodo.25741087</code></a> (<a href="https://that-github-user.github.io/dromic/paper/loxodrome_geodesic_crossings.pdf">PDF</a> · <a href="https://github.com/that-github-user/dromic/blob/main/paper/theory/loxodrome_geodesic_crossings.tex">LaTeX</a>) · <a href="https://doi.org/10.5281/zenodo.25778655">One-Evaluation DOI <code>10.5281/zenodo.25778655</code></a> (<a href="https://that-github-user.github.io/dromic/paper/one_evaluation.pdf">PDF</a> · <a href="https://github.com/that-github-user/dromic/blob/main/paper/one_evaluation.tex">LaTeX</a>)</li>
 <li><a href="https://that-github-user.github.io/dromic/accuracy/">Accuracy &amp; Benchmark Report</a></li>
 <li><a href="https://that-github-user.github.io/dromic/changelog/">Changelog</a></li>
 </ul>
