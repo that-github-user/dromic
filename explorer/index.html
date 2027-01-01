@@ -992,7 +992,13 @@
 body:has(#dromic-explorer) .md-grid {
   max-width: min(1720px, 97vw);
 }
-body:has(#dromic-explorer) .md-sidebar {
+/* Hide static desktop sidebars while preserving Material's mobile navigation drawer (< 76.25em) */
+@media screen and (min-width: 76.25em) {
+  body:has(#dromic-explorer) .md-sidebar--primary {
+    display: none;
+  }
+}
+body:has(#dromic-explorer) .md-sidebar--secondary {
   display: none;
 }
 body:has(#dromic-explorer) .md-content {
@@ -2158,7 +2164,7 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
     orbit: {
       mode: "within",
       ellipsoid: "wgs84",
-      note: "Full-orbit enumeration: all crossings across 45,000 km sorted by arc length to nanometer precision.",
+      note: "Full orbit + precession (45,000 km \u2248 1.12 laps): WGS84 shifts lap-2 crossing #4 ~1\u00B0 west of #1; Sphere repeats #1.",
       seg: { gla1: 0, glo1: 0, gla2: 45, glo2: 90, rla1: 10, rlo1: -90, rla2: 10, rlo2: 90 },
       unb: { gla: 0, glo: 0, gazi: 45, rla: 10, rlo: 0, razi: 82 },
       range: { sMinKm: 0, sMaxKm: 45000, maxHits: 16 },
