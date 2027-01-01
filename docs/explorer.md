@@ -1336,7 +1336,7 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
       ellipsoid: "wgs84",
       note: "Trans-equatorial S-curve: a straight Mercator rhumb line cuts the geodesic wave 3 times across the equator.",
       seg: { gla1: -45, glo1: -70, gla2: 45, glo2: 70, rla1: -50, rlo1: -70, rla2: 50, rlo2: 70 },
-      unb: { gla: -45, glo: -70, gazi: 44.8, rla: -50, rlo: -70, razi: 49.0 },
+      unb: { gla: -45, glo: -70, gazi: 75.7217, rla: -50, rlo: -70, razi: 50.5438 },
       range: { sMinKm: 0, sMaxKm: 40000, maxHits: 12 },
       view: { lat: 6, lon: 0, zoom: 1.0 },
       hero: {
@@ -1393,7 +1393,7 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
       ellipsoid: "wgs84",
       note: "Near-polar geometry: geodesic grazes within 0.1\u00B0 of the North Pole while cutting an 88.8\u00B0N rhumb parallel.",
       seg: { gla1: 30, glo1: 0, gla2: 30, glo2: 179.8, rla1: 88.8, rlo1: -90, rla2: 88.8, rlo2: 90 },
-      unb: { gla: 30, glo: 0, gazi: 0.1, rla: 88.8, rlo: -90, razi: 90 },
+      unb: { gla: 30, glo: 0, gazi: 0.1993, rla: 88.8, rlo: -90, razi: 90 },
       range: { sMinKm: 0, sMaxKm: 40000, maxHits: 12 },
       view: { lat: 76, lon: 85, zoom: 1.25 },
       hero: {
@@ -1413,7 +1413,7 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
       ellipsoid: "wgs84",
       note: "Norfolk \u2192 Southampton: constant-compass rhumb line vs. shortest WGS84 geodesic with live great-circle savings.",
       seg: { gla1: 36.85, glo1: -76.29, gla2: 50.80, glo2: -1.09, rla1: 36.85, rlo1: -76.29, rla2: 50.80, rlo2: -1.09 },
-      unb: { gla: 36.85, glo: -76.29, gazi: 51.3, rla: 36.85, rlo: -76.29, razi: 75.0 },
+      unb: { gla: 36.85, glo: -76.29, gazi: 49.4616, rla: 36.85, rlo: -76.29, razi: 75.53 },
       range: { sMinKm: 0, sMaxKm: 40000, maxHits: 12 },
       view: { lat: 44, lon: -38, zoom: 1.35 },
       hero: {
@@ -1510,6 +1510,11 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
   function wrapLon(lon) {
     const w = ((((lon + 180.0) % 360.0) + 360.0) % 360.0) - 180.0;
     return cleanZero(w, 1e-12);
+  }
+
+  function wrap360(deg) {
+    const w = ((deg % 360.0) + 360.0) % 360.0;
+    return cleanZero(w >= 360.0 ? 0.0 : w, 1e-12);
   }
 
   function shortestLonDelta(fromLon, toLon) {
@@ -1904,6 +1909,7 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
     let globeDrag = null;
     let pinDrag = null;
     let sliderBindings = [];
+    let unbDirtySinceSeg = false;
 
     function activeHeroSpec() {
       const p = PRESETS[state.presetKey];
@@ -2240,6 +2246,7 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
           stopPlay();
           const clamped = cleanZero(Math.max(sp.min, Math.min(sp.max, v)), 1e-9);
           targetObj[sp.key] = clamped;
+          if (targetObj === state.unb) unbDirtySinceSeg = true;
           if (state.family === "karney" && sp.key === "ba") {
             state.view.c = clamped;
           }
@@ -2301,12 +2308,12 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
         buildSliders(geodCtrlEl, [
           { key: "gla",  label: isTwo ? "lat1 (\u00B0)" : "lat_g (\u00B0)", min: -89.5, max: 89.5, step: 0.5, numStep: 0.01 },
           { key: "glo",  label: isTwo ? "lon1 (\u00B0)" : "lon_g (\u00B0)", min: -180, max: 180, step: 1, numStep: 0.01 },
-          { key: "gazi", label: isTwo ? "azi1 (\u00B0)" : "azi_g (\u00B0)", min: 0, max: 359.9, step: 0.5, numStep: 0.01 },
+          { key: "gazi", label: isTwo ? "azi1 (\u00B0)" : "azi_g (\u00B0)", min: 0, max: 359.999, step: 0.5, numStep: 0.0001 },
         ], state.unb);
         buildSliders(rhumbCtrlEl, [
           { key: "rla",  label: isTwo ? "lat2 (\u00B0)" : "lat_r (\u00B0)", min: -89.5, max: 89.5, step: 0.1, numStep: 0.001 },
           { key: "rlo",  label: isTwo ? "lon2 (\u00B0)" : "lon_r (\u00B0)", min: -180, max: 180, step: 1, numStep: 0.01 },
-          { key: "razi", label: isTwo ? "azi2 (\u00B0)" : "azi_r (\u00B0)", min: 0, max: 359.999, step: 0.1, numStep: 0.001 },
+          { key: "razi", label: isTwo ? "azi2 (\u00B0)" : "azi_r (\u00B0)", min: 0, max: 359.999, step: 0.1, numStep: 0.0001 },
         ], state.unb);
         if (state.mode === "within") {
           buildSliders(rangeCtrlEl, [
@@ -2331,6 +2338,7 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
       state.unb = { ...p.unb };
       state.range = { ...p.range };
       if (p.karney) state.karney = { ...p.karney };
+      unbDirtySinceSeg = p.mode !== "segment";
       state.selectedHit = -1;
       clearHover(false);
       noteEl.textContent = p.note;
@@ -4161,6 +4169,7 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
         for (const pin of pinDrag.pins) {
           state[pin.target][pin.latKey] = latR;
           state[pin.target][pin.lonKey] = lonR;
+          if (pin.target === "unb") unbDirtySinceSeg = true;
         }
         state.selectedHit = -1;
         hover = { active: true, source: "mercator", lat: latR, lon: lonR, hitIdx: -1, epId: pinDrag.primaryId, px, py };
@@ -4257,6 +4266,7 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
       const v = Number(heroSliderEl.value);
       if (!Number.isFinite(v)) return;
       h.set(state, v);
+      if (state.mode !== "segment") unbDirtySinceSeg = true;
       heroValEl.textContent = h.fmt(v);
       updateHeroTrack(v, h);
       playAnim.val = v;
@@ -4285,12 +4295,101 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
       drawMercator(state.lastResult);
     });
 
+    // Keep curves geometrically identical when switching between Finite Segments and Unbounded/Within
+    function syncModeGeometry(prevMode, nextMode) {
+      if (!wasm || state.family === "karney" || prevMode === nextMode) return;
+      const ell = state.family === "two_geod" ? ELLIPSOIDS.wgs84 : ELLIPSOIDS[state.ellKey];
+      const { a, f } = ell;
+      const ex = wasm.ex;
+      const scale = a / 6378137.0;
+
+      if (prevMode === "segment" && nextMode !== "segment") {
+        const s = state.seg;
+        const ok1 = ex.dromic_geodesic_inverse(a, f, s.gla1, s.glo1, s.gla2, s.glo2);
+        const gInv = ok1 ? wasm.readF64(3) : null;
+        let azi2 = state.unb.razi;
+        if (state.family === "two_geod") {
+          if (ex.dromic_geodesic_inverse(a, f, s.rla1, s.rlo1, s.rla2, s.rlo2)) {
+            azi2 = wasm.readF64(3)[0];
+          }
+        } else if (ex.dromic_rhumb_inverse(a, f, s.rla1, s.rlo1, s.rla2, s.rlo2)) {
+          azi2 = wasm.readF64(2)[0];
+        }
+        if (gInv && Number.isFinite(gInv[0])) {
+          state.unb.gla = s.gla1;
+          state.unb.glo = s.glo1;
+          state.unb.gazi = Number(wrap360(gInv[0]).toFixed(4));
+          if (nextMode === "within" && Number.isFinite(gInv[2])) {
+            state.range.sMinKm = Math.min(state.range.sMinKm, 0);
+            const needKm = Math.ceil((gInv[2] / 1000.0 + 1000.0) / 500.0) * 500;
+            state.range.sMaxKm = Math.max(state.range.sMaxKm, Math.min(60000, needKm));
+          }
+        }
+        if (Number.isFinite(azi2)) {
+          state.unb.rla = s.rla1;
+          state.unb.rlo = s.rlo1;
+          state.unb.razi = Number(wrap360(azi2).toFixed(4));
+        }
+        unbDirtySinceSeg = false;
+      } else if (prevMode !== "segment" && nextMode === "segment" && unbDirtySinceSeg) {
+        const u = state.unb;
+        const hits = (state.lastResult && state.lastResult.hits) || [];
+        const maxSpan = 16000e3 * scale;
+        const pickSpan = (vals) => {
+          const finite = vals.filter((x) => Number.isFinite(x) && Math.abs(x) <= maxSpan);
+          if (!finite.length) return [0, 10000e3 * scale];
+          let lo = Math.min(0, ...finite);
+          let hi = Math.max(0, ...finite);
+          const pad = 1200e3 * scale;
+          lo -= pad;
+          hi += pad;
+          if (hi - lo > maxSpan) {
+            const c = finite[0];
+            lo = c - 0.45 * maxSpan;
+            hi = c + 0.45 * maxSpan;
+          }
+          return [lo, hi];
+        };
+        const [g0, g1] = pickSpan(hits.map((h) => h.sg));
+        const [r0, r1] = pickSpan(hits.map((h) => h.sr));
+        if (ex.dromic_geodesic_direct(a, f, u.gla, u.glo, u.gazi, g0)) {
+          const p = wasm.readF64(3);
+          state.seg.gla1 = Number(p[0].toFixed(2));
+          state.seg.glo1 = Number(p[1].toFixed(2));
+        }
+        if (ex.dromic_geodesic_direct(a, f, u.gla, u.glo, u.gazi, g1)) {
+          const p = wasm.readF64(3);
+          state.seg.gla2 = Number(p[0].toFixed(2));
+          state.seg.glo2 = Number(p[1].toFixed(2));
+        }
+        const dir2 = state.family === "two_geod" ? ex.dromic_geodesic_direct : ex.dromic_rhumb_direct;
+        const nRead2 = state.family === "two_geod" ? 3 : 2;
+        if (dir2(a, f, u.rla, u.rlo, u.razi, r0)) {
+          const p = wasm.readF64(nRead2);
+          if (Math.abs(p[0]) < 89.5) {
+            state.seg.rla1 = Number(p[0].toFixed(2));
+            state.seg.rlo1 = Number(p[1].toFixed(2));
+          }
+        }
+        if (dir2(a, f, u.rla, u.rlo, u.razi, r1)) {
+          const p = wasm.readF64(nRead2);
+          if (Math.abs(p[0]) < 89.5) {
+            state.seg.rla2 = Number(p[0].toFixed(2));
+            state.seg.rlo2 = Number(p[1].toFixed(2));
+          }
+        }
+      }
+    }
+
     // Mode tabs inside Fine-Tune
     for (const btn of tabBtns) {
       btn.addEventListener("click", () => {
         if (btn.disabled) return;
+        const nextMode = btn.dataset.mode;
+        if (nextMode === state.mode) return;
         stopPlay();
-        state.mode = btn.dataset.mode;
+        syncModeGeometry(state.mode, nextMode);
+        state.mode = nextMode;
         state.selectedHit = -1;
         rebuildControls();
         recomputeAndDraw(false);
