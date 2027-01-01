@@ -114,8 +114,8 @@
         "runtimePlatform": ["Python >= 3.11", "Rust no_std", "WebAssembly"],
         "operatingSystem": "Linux, macOS, Windows, Web",
         "license": "https://opensource.org/licenses/MIT",
-        "version": "1.1.0",
-        "keywords": "geodesy, geodesic, orthodrome, rhumb line, loxodrome, geodesic loxodrome intersection, WGS84, ellipsoid, Karney geodesic, Rust SIMD, PyO3, NumPy, WebAssembly",
+        "version": "1.2.0",
+        "keywords": "geodesy, geodesic, orthodrome, rhumb line, loxodrome, geodesic intersections, Karney conjecture, geodesic loxodrome intersection, WGS84, ellipsoid, Karney geodesic, Lean 4, Rust SIMD, PyO3, NumPy, WebAssembly",
         "image": "https://that-github-user.github.io/dromic/assets/social_preview.png",
         "author": {
           "@type": "Person",
@@ -129,7 +129,8 @@
           "https://crates.io/crates/dromic-core",
           "https://docs.rs/dromic-core/",
           "https://doi.org/10.5281/zenodo.25254503",
-          "https://doi.org/10.5281/zenodo.25778655"
+          "https://doi.org/10.5281/zenodo.25778655",
+          "https://doi.org/10.5281/zenodo.25857906"
         ]
       }
       
@@ -158,6 +159,15 @@
         "sameAs": "https://doi.org/10.5281/zenodo.25741087",
         "url": "https://that-github-user.github.io/dromic/paper/loxodrome_geodesic_crossings.pdf",
         "datePublished": "2026-12-28",
+        "author": { "@type": "Person", "name": "that-github-user" }
+      },
+      {
+        "@type": "ScholarlyArticle",
+        "name": "Geodesic Intersections on an Ellipsoid of Revolution: Proof of a Conjecture of Karney",
+        "identifier": "https://doi.org/10.5281/zenodo.25857906",
+        "sameAs": "https://doi.org/10.5281/zenodo.25857906",
+        "url": "https://that-github-user.github.io/dromic/paper/two_geodesics.pdf",
+        "datePublished": "2027-01-01",
         "author": { "@type": "Person", "name": "that-github-user" }
       }
       
@@ -2753,12 +2763,23 @@ v_* \approx \left.\sum_{j=1}^{16} \frac{w_j\,v_j}{Y_j - Y_*} \right/ \sum_{j=1}^
 <a id="__codelineno-4-29" name="__codelineno-4-29" href="#__codelineno-4-29"></a><span class="w">  </span><span class="na">url</span><span class="w">          </span><span class="p">=</span><span class="w"> </span><span class="s">{https://doi.org/10.5281/zenodo.25778655}</span><span class="p">,</span>
 <a id="__codelineno-4-30" name="__codelineno-4-30" href="#__codelineno-4-30"></a><span class="w">  </span><span class="na">note</span><span class="w">         </span><span class="p">=</span><span class="w"> </span><span class="s">{Reference implementation in dromic v1.1.0 (MIT License)}</span>
 <a id="__codelineno-4-31" name="__codelineno-4-31" href="#__codelineno-4-31"></a><span class="p">}</span>
+<a id="__codelineno-4-32" name="__codelineno-4-32" href="#__codelineno-4-32"></a>
+<a id="__codelineno-4-33" name="__codelineno-4-33" href="#__codelineno-4-33"></a><span class="nc">@misc</span><span class="p">{</span><span class="nl">dromic2027karney</span><span class="p">,</span>
+<a id="__codelineno-4-34" name="__codelineno-4-34" href="#__codelineno-4-34"></a><span class="w">  </span><span class="na">author</span><span class="w">       </span><span class="p">=</span><span class="w"> </span><span class="s">{that-github-user}</span><span class="p">,</span>
+<a id="__codelineno-4-35" name="__codelineno-4-35" href="#__codelineno-4-35"></a><span class="w">  </span><span class="na">title</span><span class="w">        </span><span class="p">=</span><span class="w"> </span><span class="s">{Geodesic Intersections on an Ellipsoid of Revolution: Proof of a Conjecture of Karney}</span><span class="p">,</span>
+<a id="__codelineno-4-36" name="__codelineno-4-36" href="#__codelineno-4-36"></a><span class="w">  </span><span class="na">month</span><span class="w">        </span><span class="p">=</span><span class="w"> </span><span class="nv">jan</span><span class="p">,</span>
+<a id="__codelineno-4-37" name="__codelineno-4-37" href="#__codelineno-4-37"></a><span class="w">  </span><span class="na">year</span><span class="w">         </span><span class="p">=</span><span class="w"> </span><span class="s">{2027}</span><span class="p">,</span>
+<a id="__codelineno-4-38" name="__codelineno-4-38" href="#__codelineno-4-38"></a><span class="w">  </span><span class="na">publisher</span><span class="w">    </span><span class="p">=</span><span class="w"> </span><span class="s">{Zenodo}</span><span class="p">,</span>
+<a id="__codelineno-4-39" name="__codelineno-4-39" href="#__codelineno-4-39"></a><span class="w">  </span><span class="na">doi</span><span class="w">          </span><span class="p">=</span><span class="w"> </span><span class="s">{10.5281/zenodo.25857906}</span><span class="p">,</span>
+<a id="__codelineno-4-40" name="__codelineno-4-40" href="#__codelineno-4-40"></a><span class="w">  </span><span class="na">url</span><span class="w">          </span><span class="p">=</span><span class="w"> </span><span class="s">{https://doi.org/10.5281/zenodo.25857906}</span><span class="p">,</span>
+<a id="__codelineno-4-41" name="__codelineno-4-41" href="#__codelineno-4-41"></a><span class="w">  </span><span class="na">note</span><span class="w">         </span><span class="p">=</span><span class="w"> </span><span class="s">{Machine-checked in Lean 4; reference implementation in dromic v1.2.0 (MIT License)}</span>
+<a id="__codelineno-4-42" name="__codelineno-4-42" href="#__codelineno-4-42"></a><span class="p">}</span>
 </code></pre></div>
 <h3 id="related-documentation">Related Documentation<a class="headerlink" href="#related-documentation" title="Permanent link">&para;</a></h3>
 <ul>
 <li><a href="../derivation/">Mathematical Derivation &amp; GeographicLib Provenance</a> — Unified notation, auxiliary-latitude, Karney (2013) geodesic, Karney (2024b) rhumb-polygon, and loxodrome–orthodrome derivations.</li>
 <li><a href="../conventions/">Conventions &amp; Recipes</a> — Backend selection, prolate fallback, edge-case contracts, and GeoArrow / Array API recipes.</li>
-<li><a href="../api/">API Reference</a> — Signatures for all 90 <code>dromic</code> exports including all five <code>geodesic_rhumb_*</code> APIs and <code>dromic.rust</code>.</li>
+<li><a href="../api/">API Reference</a> — Signatures for all 91 <code>dromic</code> exports including all five <code>geodesic_rhumb_*</code> APIs and <code>dromic.rust</code>.</li>
 <li><a href="../accuracy/">Accuracy &amp; Benchmark Report</a> — Complete 1.2M-pair WGS84, cross-ISA, and loxodrome–orthodrome verification tables.</li>
 </ul>
 

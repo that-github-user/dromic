@@ -108,8 +108,8 @@
         "runtimePlatform": ["Python >= 3.11", "Rust no_std", "WebAssembly"],
         "operatingSystem": "Linux, macOS, Windows, Web",
         "license": "https://opensource.org/licenses/MIT",
-        "version": "1.1.0",
-        "keywords": "geodesy, geodesic, orthodrome, rhumb line, loxodrome, geodesic loxodrome intersection, WGS84, ellipsoid, Karney geodesic, Rust SIMD, PyO3, NumPy, WebAssembly",
+        "version": "1.2.0",
+        "keywords": "geodesy, geodesic, orthodrome, rhumb line, loxodrome, geodesic intersections, Karney conjecture, geodesic loxodrome intersection, WGS84, ellipsoid, Karney geodesic, Lean 4, Rust SIMD, PyO3, NumPy, WebAssembly",
         "image": "https://that-github-user.github.io/dromic/assets/social_preview.png",
         "author": {
           "@type": "Person",
@@ -123,7 +123,8 @@
           "https://crates.io/crates/dromic-core",
           "https://docs.rs/dromic-core/",
           "https://doi.org/10.5281/zenodo.25254503",
-          "https://doi.org/10.5281/zenodo.25778655"
+          "https://doi.org/10.5281/zenodo.25778655",
+          "https://doi.org/10.5281/zenodo.25857906"
         ]
       }
       
@@ -976,6 +977,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#all-crossings-of-two-geodesics-and-almost-parallel-geodesics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        All Crossings of Two Geodesics, and Almost Parallel Geodesics
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#arrays-of-jax-and-other-libraries-v090-and-now" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1446,6 +1458,17 @@
     <span class="md-ellipsis">
       
         Crossings and Cross-Track Distances without Newton Steps: v0.9.0 and Now
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#all-crossings-of-two-geodesics-and-almost-parallel-geodesics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        All Crossings of Two Geodesics, and Almost Parallel Geodesics
       
     </span>
   </a>
@@ -3964,6 +3987,148 @@
 </tbody>
 </table>
 <p>The errors of a crossing and of its lengths grow with the inverse of the sine of the angle, because the inputs and the results are rounded. For points close to each other the errors are much smaller than before, since the differences of the coordinates enter without cancellation. In <code>v0.9.0</code>, <code>rhumb_cross_track</code> missed a nearer point of the rhumb line in at least 100 of the <code>500</code> cases anywhere on the Earth, for which the table shows a dash instead of the largest error. Now none is missed.</p>
+<h3 id="all-crossings-of-two-geodesics-and-almost-parallel-geodesics">All Crossings of Two Geodesics, and Almost Parallel Geodesics<a class="headerlink" href="#all-crossings-of-two-geodesics-and-almost-parallel-geodesics" title="Permanent link">&para;</a></h3>
+<p><code>geodesic_intersections_within</code> returns all crossings of two geodesics with lengths in two given ranges, without a search. Four theorems show which crossings exist, that two samples lead to each of them, and how far apart they are (<a href="../derivation/">derivation</a>, Section 6.2.1). The same theorems serve closest crossings and segments of geodesics that are almost parallel. <code>paper/two_geodesics.py</code> compares the Rust engine with the class <code>Intersect</code> of GeographicLib 2.8 on WGS84. Two results count as the same crossing if their lengths differ by less than <code>1,000 km</code>, because different crossings are more than <code>39,900 km</code> apart. In the first difficult list the geodesics are almost parallel or almost opposite, at angles from <code>0.1</code> degrees down to about <code>1e-9</code> degrees. In the second one they run close to the equator or to a meridian. Half of the pairs of segments close to the equator cross each other on it.</p>
+<p><strong>Completeness.</strong> For <code>3,000,000</code> pairs of geodesics both libraries found the same closest crossing, with two exceptions. For two pairs two crossings are equally close to within a millimeter, and each library returns a different one. For two other pairs the great circles differ by less than <code>1e-12</code> radians, and <code>dromic</code> treats them as the same geodesic. Of <code>4,000,000</code> pairs of segments (anywhere, almost parallel, almost half of the circumference long, or close to the equator or a meridian) the same <code>1,370,078</code> cross, and for four others the angle is below <code>1e-12</code> radians, too. For <code>300,000</code> pairs of geodesics both libraries list the same <code>2,697,083</code> crossings with <span class="arithmatex">\(\lvert s_1\rvert + \lvert s_2\rvert \le 60{,}000\ \mathrm{km}\)</span>. The ends of both geodesics and the computed place were never more than <code>35 nanometers</code> apart. Times the sine of the angle, the lengths of both libraries differ by at most <code>30 nanometers</code> for closest crossings and lists. For segments of almost half of the circumference they differ by up to <code>79 micrometers</code>, because the ends of such a segment hardly determine its azimuth. Exact crossings with 45 digits show that these differences belong to GeographicLib: in the <code>100</code> pairs with the largest differences the error of <code>dromic</code> is at most <code>27 nanometers</code>. Such differences hardly matter in practice. The geodesics of GeographicLib still meet the given ends within <code>13 nanometers</code>, and one unit in the last place of a coordinate moves these crossings by about as much as its errors. The medians are <code>6.8</code> and <code>6.5 micrometers</code>. The next table compares both libraries for random samples.</p>
+<p><strong>True errors</strong> of the crossings with <span class="arithmatex">\(\lvert s_1\rvert + \lvert s_2\rvert \le 60{,}000\ \mathrm{km}\)</span> and of the crossings of two segments in nanometers, times the sine of the angle, in 45-digit arithmetic (median / 99 % / largest error). Lengths of more than 33,554 km are multiples of 7.5 nanometers in <code>binary64</code>, so a good part of these errors is rounding:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Geodesics</th>
+<th style="text-align: right;">Crossings</th>
+<th style="text-align: right;"><code>dromic</code></th>
+<th style="text-align: right;">GeographicLib</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">anywhere</td>
+<td style="text-align: right;"><code>3,599</code></td>
+<td style="text-align: right;"><strong><code>1.7</code> / <code>7.2</code> / <code>10</code></strong></td>
+<td style="text-align: right;"><code>2.5</code> / <code>9.8</code> / <code>17</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">almost parallel</td>
+<td style="text-align: right;"><code>3,595</code></td>
+<td style="text-align: right;"><strong><code>0.20</code> / <code>1.1</code> / <code>1.4</code></strong></td>
+<td style="text-align: right;"><code>0.62</code> / <code>3.7</code> / <code>8.5</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">close to the equator or a meridian</td>
+<td style="text-align: right;"><code>3,592</code></td>
+<td style="text-align: right;"><strong><code>1.4</code> / <code>7.6</code> / <code>11</code></strong></td>
+<td style="text-align: right;"><code>1.7</code> / <code>9.8</code> / <code>18</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">segments anywhere</td>
+<td style="text-align: right;"><code>400</code></td>
+<td style="text-align: right;"><strong><code>0.7</code> / <code>2.1</code> / <code>2.9</code></strong></td>
+<td style="text-align: right;"><code>1.3</code> / <code>5.2</code> / <code>6.7</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">segments, almost parallel</td>
+<td style="text-align: right;"><code>400</code></td>
+<td style="text-align: right;"><strong><code>0.006</code> / <code>0.8</code> / <code>0.9</code></strong></td>
+<td style="text-align: right;"><code>0.4</code> / <code>3.2</code> / <code>5.3</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">segments of almost half of the circumference</td>
+<td style="text-align: right;"><code>400</code></td>
+<td style="text-align: right;"><strong><code>1.5</code> / <code>5.1</code> / <code>6.1</code></strong></td>
+<td style="text-align: right;"><code>3.4</code> / <code>162</code> / <code>340</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">segments close to the equator or a meridian</td>
+<td style="text-align: right;"><code>400</code></td>
+<td style="text-align: right;"><strong><code>&lt;0.001</code> / <code>0.9</code> / <code>1.7</code></strong></td>
+<td style="text-align: right;"><code>&lt;0.001</code> / <code>2.8</code> / <code>5.4</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Speed</strong> on one core of the 2-core computer (Intel Xeon Processor @ 2.10GHz, AVX-512), in nanoseconds per pair. For single calls and for GeographicLib, a compiled program solves the problems one after the other. The last rows show the time for the complete list of one pair, with the same limit for <span class="arithmatex">\(\lvert s_1\rvert + \lvert s_2\rvert\)</span> in both libraries (<code>sum_max</code>). With AVX2 instead of AVX-512, batches and long lists take up to <code>1.8</code> times as long. On the same computer, version <code>1.1.0</code> takes <code>5.5</code> times as long for batches of closest crossings if the geodesics are almost parallel. For batches of segments it takes <code>3.7</code> times as long if they are almost parallel, and <code>3.5</code> times as long if they are almost half of the circumference long.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Problem</th>
+<th style="text-align: left;">Geodesics</th>
+<th style="text-align: right;">Batch</th>
+<th style="text-align: right;">Single call</th>
+<th style="text-align: right;">GeographicLib</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">closest crossing</td>
+<td style="text-align: left;">anywhere</td>
+<td style="text-align: right;"><strong><code>50</code></strong></td>
+<td style="text-align: right;"><strong><code>296</code></strong></td>
+<td style="text-align: right;"><code>5,568</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">closest crossing</td>
+<td style="text-align: left;">almost parallel</td>
+<td style="text-align: right;"><strong><code>176</code></strong></td>
+<td style="text-align: right;"><strong><code>794</code></strong></td>
+<td style="text-align: right;"><code>5,322</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">closest crossing</td>
+<td style="text-align: left;">close to the equator or a meridian</td>
+<td style="text-align: right;"><strong><code>49</code></strong></td>
+<td style="text-align: right;"><strong><code>281</code></strong></td>
+<td style="text-align: right;"><code>5,268</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">crossing of two segments</td>
+<td style="text-align: left;">anywhere</td>
+<td style="text-align: right;"><strong><code>54</code></strong></td>
+<td style="text-align: right;"><strong><code>507</code></strong></td>
+<td style="text-align: right;"><code>7,978</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">crossing of two segments</td>
+<td style="text-align: left;">almost parallel</td>
+<td style="text-align: right;"><strong><code>161</code></strong></td>
+<td style="text-align: right;"><strong><code>837</code></strong></td>
+<td style="text-align: right;"><code>5,487</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">crossing of two segments</td>
+<td style="text-align: left;">almost half of the circumference long</td>
+<td style="text-align: right;"><strong><code>401</code></strong></td>
+<td style="text-align: right;"><strong><code>1,777</code></strong></td>
+<td style="text-align: right;"><code>8,278</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">crossing of two segments</td>
+<td style="text-align: left;">close to the equator or a meridian</td>
+<td style="text-align: right;"><strong><code>111</code></strong></td>
+<td style="text-align: right;"><strong><code>525</code></strong></td>
+<td style="text-align: right;"><code>6,181</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">all crossings up to 20,000 km</td>
+<td style="text-align: left;">anywhere</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;"><strong><code>968</code></strong></td>
+<td style="text-align: right;"><code>5,696</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">all crossings up to 60,000 km</td>
+<td style="text-align: left;">anywhere</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;"><strong><code>1,487</code></strong></td>
+<td style="text-align: right;"><code>49,693</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">all crossings up to 150,000 km</td>
+<td style="text-align: left;">anywhere</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;"><strong><code>4,560</code></strong></td>
+<td style="text-align: right;"><code>281,927</code></td>
+</tr>
+</tbody>
+</table>
 <h3 id="arrays-of-jax-and-other-libraries-v090-and-now">Arrays of JAX and Other Libraries: <code>v0.9.0</code> and Now<a class="headerlink" href="#arrays-of-jax-and-other-libraries-v090-and-now" title="Permanent link">&para;</a></h3>
 <p>For arrays of JAX and of other libraries whose arrays have <code>__array_namespace__</code>, the geodesic between two points no longer needs an iteration on ellipsoids with <span class="arithmatex">\(0 &lt; f \le 1/290\)</span>, which include WGS84. One formula with two geodesics serves all pairs of points (<a href="../derivation/">derivation</a>, Section 5.5). Before, every pair took 12 Newton steps. This changes <code>geodesic_inverse</code>, <code>geodesic_distance</code>, <code>geodesic_azimuth</code>, <code>geodesic_cdist</code>, <code>geodesic_pdist</code>, <code>geodesic_leg_lengths</code>, <code>geodesic_path_length</code>, and <code>geodesic_intermediate</code> for such arrays.</p>
 <p><strong>Speed.</strong> Both versions were measured in turns with JAX 0.12.1 on one core of the same computer (Intel Xeon Processor @ 2.10GHz, <code>100,000</code> pairs anywhere on the Earth, WGS84). Times are in nanoseconds per pair. The first call contains the compilation, in seconds:</p>
