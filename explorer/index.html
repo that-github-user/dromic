@@ -833,6 +833,8 @@
       <button type="button" class="dex-preset-pill" data-preset="polar" aria-pressed="false">Near-Polar</button>
       <button type="button" class="dex-preset-pill" data-preset="maritime" aria-pressed="false">Trans-Atlantic</button>
       <button type="button" class="dex-preset-pill" data-preset="orbit" aria-pressed="false">Full Orbit</button>
+      <button type="button" class="dex-preset-pill" data-preset="two_geod" aria-pressed="false">Two Geodesics</button>
+      <button type="button" class="dex-preset-pill" data-preset="karney" aria-pressed="false">Karney Conjecture</button>
     </div>
     <div class="dex-topbar-right">
       <span id="dex-wasm-badge" class="dex-badge dex-badge-loading" data-state="loading" title="dromic-core WebAssembly solver status"><span class="dex-status-dot"></span><span class="dex-badge-text">Loading WASM</span></span>
@@ -875,10 +877,10 @@
   <!-- Slim legend strip + active ellipsoid badge -->
   <div class="dex-legend">
     <div class="dex-legend-items">
-      <span><i class="dex-swatch dex-sw-geod"></i>Geodesic</span>
-      <span><i class="dex-swatch dex-sw-rhumb"></i>Loxodrome</span>
-      <span><i class="dex-swatch dex-sw-hit"></i>Crossing</span>
-      <span><i class="dex-swatch dex-sw-band"></i>Clairaut &plusmn;&phi;<sub>max</sub></span>
+      <span><i class="dex-swatch dex-sw-geod"></i><span id="dex-leg-1-lbl">Geodesic</span></span>
+      <span><i class="dex-swatch dex-sw-rhumb"></i><span id="dex-leg-2-lbl">Loxodrome</span></span>
+      <span><i class="dex-swatch dex-sw-hit"></i><span id="dex-leg-hit-lbl">Crossing</span></span>
+      <span id="dex-leg-band"><i class="dex-swatch dex-sw-band"></i>Clairaut &plusmn;&phi;<sub>max</sub></span>
     </div>
     <div class="dex-legend-right">
       <button type="button" id="dex-land-toggle" class="dex-ell-pill is-on" aria-pressed="true" title="Toggle Natural Earth coastlines (WGS84 / Sphere)">Coastlines</button>
@@ -906,7 +908,7 @@
   <!-- 5. Collapsible Fine-Tune & Ellipsoid drawer (collapsed by default) -->
   <div id="dex-finetune-drawer" class="dex-drawer" hidden>
     <div class="dex-drawer-top">
-      <div class="dex-drawer-group">
+      <div id="dex-mode-group" class="dex-drawer-group">
         <span class="dex-drawer-lbl">Mode</span>
         <div class="dex-tabs" role="tablist" aria-label="Query Mode">
           <button type="button" class="dex-tab active" data-mode="segment" role="tab" aria-selected="true">Finite Segments</button>
@@ -914,7 +916,7 @@
           <button type="button" class="dex-tab" data-mode="within" role="tab" aria-selected="false">Within Range</button>
         </div>
       </div>
-      <div class="dex-drawer-group">
+      <div id="dex-ell-group" class="dex-drawer-group">
         <span class="dex-drawer-lbl">Ellipsoid</span>
         <div class="dex-ell-chips" role="group" aria-label="Reference Ellipsoid">
           <button type="button" class="dex-ell-chip active" data-ell="wgs84" aria-pressed="true">WGS84</button>
@@ -928,27 +930,27 @@
     </div>
     <div class="dex-controls">
       <div class="dex-ctrl-card dex-card-geod">
-        <div class="dex-ctrl-title"><span class="dex-dot dex-dot-geod"></span>Geodesic (Orthodrome)</div>
+        <div class="dex-ctrl-title"><span class="dex-dot dex-dot-geod"></span><span id="dex-ctrl-title-1">Geodesic (Orthodrome)</span></div>
         <div id="dex-ctrl-geod" class="dex-sliders"></div>
       </div>
       <div class="dex-ctrl-card dex-card-rhumb">
-        <div class="dex-ctrl-title"><span class="dex-dot dex-dot-rhumb"></span>Loxodrome (Rhumb Line)</div>
+        <div class="dex-ctrl-title"><span class="dex-dot dex-dot-rhumb"></span><span id="dex-ctrl-title-2">Loxodrome (Rhumb Line)</span></div>
         <div id="dex-ctrl-rhumb" class="dex-sliders"></div>
       </div>
     </div>
     <div id="dex-range-wrap" class="dex-ctrl-card dex-range-card" hidden>
-      <div class="dex-ctrl-title"><span class="dex-dot dex-dot-hit"></span>Geodesic Arc Window &amp; Enumeration Limit</div>
+      <div class="dex-ctrl-title"><span class="dex-dot dex-dot-hit"></span><span id="dex-ctrl-title-range">Geodesic Arc Window &amp; Enumeration Limit</span></div>
       <div id="dex-ctrl-range" class="dex-sliders dex-sliders-row"></div>
     </div>
   </div>
   <!-- 6. Fixed-height telemetry strip (4 KPI cards) -->
   <div class="dex-stats">
     <div class="dex-stat">
-      <div class="dex-stat-lbl">Crossings Found</div>
+      <div id="dex-st-lbl-1" class="dex-stat-lbl">Crossings Found</div>
       <div id="dex-st-count" class="dex-stat-val">&mdash;</div>
     </div>
-    <div class="dex-stat" title="Maximum orthogonal ellipsoidal distance from the reported crossing point to both the geodesic and the loxodrome">
-      <div class="dex-stat-lbl">Max Curve Gap</div>
+    <div class="dex-stat" title="Maximum orthogonal ellipsoidal distance from the reported crossing point to both curves">
+      <div id="dex-st-lbl-2" class="dex-stat-lbl">Max Curve Gap</div>
       <div id="dex-st-gap" class="dex-stat-val">&mdash;</div>
     </div>
     <div class="dex-stat">
@@ -976,9 +978,9 @@
           <th>#</th>
           <th>Latitude (&deg;)</th>
           <th>Longitude (&deg;)</th>
-          <th>Geodesic Arc s<sub>g</sub></th>
-          <th>Rhumb Arc s<sub>r</sub></th>
-          <th title="Orthogonal ellipsoidal distance from the reported crossing to both curves">Curve Gap</th>
+          <th id="dex-th-s1">Geodesic Arc s<sub>g</sub></th>
+          <th id="dex-th-s2">Rhumb Arc s<sub>r</sub></th>
+          <th id="dex-th-gap" title="Orthogonal ellipsoidal distance from the reported crossing to both curves">Curve Gap</th>
         </tr>
       </thead>
       <tbody id="dex-hits-body">
@@ -2052,6 +2054,8 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
   height: 136px;
   border-bottom: 0;
 }
+.dex-c-err { color: var(--dex-err); }
+.dex-ell-chip:disabled { opacity: 0.36; cursor: not-allowed; }
 </style>
 
 <script>
@@ -2163,6 +2167,7 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
       },
     },
     orbit: {
+      family: "geod_rhumb",
       mode: "within",
       ellipsoid: "wgs84",
       note: "Full orbit + precession (45,000 km \u2248 1.12 laps): WGS84 shifts lap-2 crossing #4 ~1\u00B0 west of #1; Sphere repeats #1.",
@@ -2176,6 +2181,44 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
         get: (st) => Math.max(55.0, Math.min(89.0, st.unb.razi)),
         set: (st, v) => { st.unb.razi = Number(v.toFixed(1)); },
         fmt: (v) => cleanZero(v, 0.05).toFixed(1) + "\u00B0",
+      },
+    },
+    two_geod: {
+      family: "two_geod",
+      mode: "within",
+      ellipsoid: "wgs84",
+      note: "Search-free v1.2.0 two-geodesic solver: integer pass interlacing finds all crossings within 60,000 km without iteration.",
+      seg: { gla1: -35, glo1: -65, gla2: 40, glo2: 65, rla1: 35, rlo1: -60, rla2: -35, rlo2: 60 },
+      unb: { gla: 0, glo: 0, gazi: 45, rla: 0, rlo: 2, razi: 315 },
+      range: { sMinKm: 0, sMaxKm: 60000, maxHits: 16 },
+      view: { lat: 12, lon: 10, zoom: 1.0 },
+      hero: {
+        label: "Geod 2 Azimuth",
+        min: 275.0, max: 355.0, step: 0.5, periodSec: 8.0,
+        get: (st) => Math.max(275.0, Math.min(355.0, st.unb.razi)),
+        set: (st, v) => { st.unb.razi = Number(v.toFixed(1)); },
+        fmt: (v) => cleanZero(v, 0.05).toFixed(1) + "\u00B0",
+      },
+    },
+    karney: {
+      family: "karney",
+      mode: "karney",
+      ellipsoid: "wgs84",
+      note: "Karney (2024) conjecture (Lean 4 proved for b/a \u2264 2): slide b/a past 2.0 (f < \u22121) to see off-segment crossing R beat Q.",
+      seg: { gla1: 15, glo1: 0, gla2: -10, glo2: 90, rla1: 15, rlo1: 0, rla2: 20, rlo2: -90 },
+      unb: { gla: 15, glo: 0, gazi: 120, rla: 15, rlo: 0, razi: 290 },
+      range: { sMinKm: 0, sMaxKm: 40000, maxHits: 12 },
+      karney: { ba: 2.5, latQ: 15.0, lonQ: 0.0, azi1: 120.0, azi2: -70.0, frac: 0.9955 },
+      view: { lat: 8, lon: 50, zoom: 1.0 },
+      hero: {
+        label: "Axis Ratio b/a",
+        min: 1.0, max: 2.5, step: 0.01, periodSec: 9.0,
+        get: (st) => Math.max(1.0, Math.min(2.5, st.karney.ba)),
+        set: (st, v) => {
+          st.karney.ba = Number(v.toFixed(3));
+          st.view.c = st.karney.ba;
+        },
+        fmt: (v) => v.toFixed(2) + "\u00D7",
       },
     },
   };
@@ -2332,6 +2375,12 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
           ex.dromic_geodesic_rhumb_segment_intersections(wa, wf, -45, -70, 45, 70, -50, -70, 50, 70);
           ex.dromic_geodesic_rhumb_intersect(wa, wf, 0, 0, 70, 25, 0, 90.001);
           ex.dromic_geodesic_rhumb_intersections_within(wa, wf, 0, 0, 45, 44.5, 0, 90, 0, 4e7, 12);
+        }
+        if (ex.dromic_geodesic_intersections_within) {
+          ex.dromic_geodesic_intersections_within(0, 0, 45, 0, 2, 315, 0, 6e7, 0, 6e7, 0, 16);
+        }
+        if (ex.dromic_karney_demo) {
+          ex.dromic_karney_demo(2.5, 15, 0, 120, -70, 0.9955);
         }
         return {
           ex,
@@ -2517,6 +2566,20 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
     const rhumbCtrlEl = document.getElementById("dex-ctrl-rhumb");
     const rangeWrapEl = document.getElementById("dex-range-wrap");
     const rangeCtrlEl = document.getElementById("dex-ctrl-range");
+    const modeGroupEl = document.getElementById("dex-mode-group");
+    const ellGroupEl = document.getElementById("dex-ell-group");
+    const ctrlTitle1El = document.getElementById("dex-ctrl-title-1");
+    const ctrlTitle2El = document.getElementById("dex-ctrl-title-2");
+    const ctrlTitleRangeEl = document.getElementById("dex-ctrl-title-range");
+    const leg1LblEl = document.getElementById("dex-leg-1-lbl");
+    const leg2LblEl = document.getElementById("dex-leg-2-lbl");
+    const legHitLblEl = document.getElementById("dex-leg-hit-lbl");
+    const legBandEl = document.getElementById("dex-leg-band");
+    const thS1El = document.getElementById("dex-th-s1");
+    const thS2El = document.getElementById("dex-th-s2");
+    const thGapEl = document.getElementById("dex-th-gap");
+    const stLbl1El = document.getElementById("dex-st-lbl-1");
+    const stLbl2El = document.getElementById("dex-st-lbl-2");
     const hitsBodyEl = document.getElementById("dex-hits-body");
     const stCountEl = document.getElementById("dex-st-count");
     const stGapEl = document.getElementById("dex-st-gap");
@@ -2534,6 +2597,9 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
 
     const VISUAL_FLATTEN_EXAG = 15.0;
     function targetVisualC(ellKey) {
+      if (state && state.family === "karney") {
+        return state.karney.ba;
+      }
       const f = (ELLIPSOIDS[ellKey] || ELLIPSOIDS.wgs84).f;
       const fVis = Math.max(-0.22, Math.min(0.22, f * VISUAL_FLATTEN_EXAG));
       return 1.0 - fVis;
@@ -2543,13 +2609,15 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
     let earthLand = null;
     let state = {
       presetKey: "trans_eq",
+      family: "geod_rhumb",
       mode: "segment",
       ellKey: "wgs84",
       showLand: true,
       seg: { ...PRESETS.trans_eq.seg },
       unb: { ...PRESETS.trans_eq.unb },
       range: { ...PRESETS.trans_eq.range },
-      view: { ...PRESETS.trans_eq.view, c: targetVisualC("wgs84") },
+      karney: { ...PRESETS.karney.karney },
+      view: { ...PRESETS.trans_eq.view, c: 1.0 - Math.max(-0.22, Math.min(0.22, ELLIPSOIDS.wgs84.f * VISUAL_FLATTEN_EXAG)) },
       selectedHit: -1,
       lastResult: null,
     };
@@ -2577,14 +2645,37 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
 
     function activeHeroSpec() {
       const p = PRESETS[state.presetKey];
-      if (p && p.mode === state.mode && p.hero) return p.hero;
+      const pFam = (p && p.family) || "geod_rhumb";
+      if (p && pFam === state.family && p.mode === state.mode && p.hero) return p.hero;
+      if (state.family === "karney") return PRESETS.karney.hero;
+      if (state.family === "two_geod") {
+        if (state.mode === "segment") {
+          return {
+            label: "Geod 2 End Lat",
+            min: -80, max: 80, step: 0.5, periodSec: 8.0,
+            get: (st) => Math.max(-80, Math.min(80, st.seg.rla2)),
+            set: (st, v) => { st.seg.rla2 = Number(v.toFixed(1)); },
+            fmt: (v) => fmtLatHemi(v, 1),
+          };
+        }
+        return PRESETS.two_geod.hero;
+      }
       return state.mode === "segment" ? FALLBACK_HERO.segment : FALLBACK_HERO.unbounded;
     }
 
     function isCustomized() {
       const p = PRESETS[state.presetKey];
       if (!p) return false;
-      if (state.ellKey !== p.ellipsoid || state.mode !== p.mode) return true;
+      const pFam = p.family || "geod_rhumb";
+      if (state.family !== pFam || state.mode !== p.mode) return true;
+      if (state.family === "karney") {
+        const pk = p.karney || PRESETS.karney.karney;
+        for (const k of Object.keys(pk)) {
+          if (Math.abs(state.karney[k] - pk[k]) > 1e-4) return true;
+        }
+        return false;
+      }
+      if (state.ellKey !== p.ellipsoid) return true;
       for (const k of Object.keys(p.seg)) {
         if (Math.abs(state.seg[k] - p.seg[k]) > 1e-4) return true;
       }
@@ -2600,20 +2691,71 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
     }
 
     function isEarthLike() {
+      if (state.family === "karney") return false;
       return state.ellKey === "wgs84" || state.ellKey === "sphere";
     }
 
     function updateStatusChrome() {
+      const isKarney = state.family === "karney";
+      const isTwoGeod = state.family === "two_geod";
       const ell = ELLIPSOIDS[state.ellKey];
-      ellBadgeEl.textContent = ell.short;
-      ellBadgeEl.classList.toggle("is-custom", state.ellKey !== "wgs84");
+      if (isKarney) {
+        const ba = state.karney.ba;
+        const f = 1.0 - ba;
+        ellBadgeEl.textContent = "b/a = " + ba.toFixed(2) + " (f = " + (f < 0 ? "\u2212" : "") + Math.abs(f).toFixed(2) + ")";
+        ellBadgeEl.classList.toggle("is-custom", true);
+      } else {
+        ellBadgeEl.textContent = ell.short;
+        ellBadgeEl.classList.toggle("is-custom", state.ellKey !== "wgs84");
+      }
       const earthOk = isEarthLike();
       landToggleBtn.disabled = !earthOk;
       landToggleBtn.classList.toggle("is-on", earthOk && state.showLand);
       landToggleBtn.setAttribute("aria-pressed", earthOk && state.showLand ? "true" : "false");
       landToggleBtn.title = earthOk
         ? "Toggle Natural Earth 110m coastlines"
-        : "Earth coastlines hidden on non-Earth ellipsoid (" + ell.name + ")";
+        : isKarney
+          ? "Earth coastlines hidden on variable-flattening Karney ellipsoid"
+          : "Earth coastlines hidden on non-Earth ellipsoid (" + ell.name + ")";
+
+      if (isKarney) {
+        leg1LblEl.textContent = "Segment 1";
+        leg2LblEl.textContent = "Segment 2";
+        legHitLblEl.textContent = "Crossings Q / R";
+        legBandEl.hidden = true;
+        thS1El.innerHTML = "Geodesic 1 s<sub>1</sub> (&times; a)";
+        thS2El.innerHTML = "Geodesic 2 s<sub>2</sub> (&times; a)";
+        thGapEl.textContent = "Midpoint Cost";
+        stLbl1El.textContent = "Karney Conjecture";
+        stLbl2El.textContent = "Midpoint Cost Q vs R";
+        modeGroupEl.hidden = true;
+        ellGroupEl.hidden = true;
+      } else if (isTwoGeod) {
+        leg1LblEl.textContent = "Geodesic 1";
+        leg2LblEl.textContent = "Geodesic 2";
+        legHitLblEl.textContent = "Crossing";
+        legBandEl.hidden = false;
+        thS1El.innerHTML = "Geodesic 1 Arc s<sub>1</sub>";
+        thS2El.innerHTML = "Geodesic 2 Arc s<sub>2</sub>";
+        thGapEl.textContent = "Curve Gap";
+        stLbl1El.textContent = "Crossings Found";
+        stLbl2El.textContent = "Max Curve Gap";
+        modeGroupEl.hidden = false;
+        ellGroupEl.hidden = false;
+      } else {
+        leg1LblEl.textContent = "Geodesic";
+        leg2LblEl.textContent = "Loxodrome";
+        legHitLblEl.textContent = "Crossing";
+        legBandEl.hidden = false;
+        thS1El.innerHTML = "Geodesic Arc s<sub>g</sub>";
+        thS2El.innerHTML = "Rhumb Arc s<sub>r</sub>";
+        thGapEl.textContent = "Curve Gap";
+        stLbl1El.textContent = "Crossings Found";
+        stLbl2El.textContent = "Max Curve Gap";
+        modeGroupEl.hidden = false;
+        ellGroupEl.hidden = false;
+      }
+
       ftDotEl.classList.toggle("active", isCustomized());
       for (const b of presetBtns) {
         const on = b.dataset.preset === state.presetKey;
@@ -2622,6 +2764,8 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
       }
       for (const b of ellBtns) {
         const on = b.dataset.ell === state.ellKey;
+        b.disabled = isTwoGeod && b.dataset.ell !== "wgs84";
+        b.title = b.disabled ? "Two-geodesic search-free WASM solver runs on WGS84" : "";
         b.classList.toggle("active", on);
         b.setAttribute("aria-pressed", on ? "true" : "false");
       }
@@ -2833,6 +2977,9 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
           stopPlay();
           const clamped = cleanZero(Math.max(sp.min, Math.min(sp.max, v)), 1e-9);
           targetObj[sp.key] = clamped;
+          if (state.family === "karney" && sp.key === "ba") {
+            state.view.c = clamped;
+          }
           rng.value = String(clamped);
           num.value = String(clamped);
           state.selectedHit = -1;
@@ -2851,7 +2998,22 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
 
     function rebuildControls() {
       sliderBindings = [];
-      if (state.mode === "segment") {
+      if (state.family === "karney") {
+        ctrlTitle1El.textContent = "Ellipsoid & Common Start Q";
+        ctrlTitle2El.textContent = "Geodesic Segments (Shortest Paths)";
+        rangeWrapEl.hidden = true;
+        buildSliders(geodCtrlEl, [
+          { key: "ba",   label: "b/a ratio", min: 0.99, max: 2.6, step: 0.01, numStep: 0.001 },
+          { key: "latQ", label: "lat_Q (\u00B0)", min: 0.0, max: 45.0, step: 0.5, numStep: 0.1 },
+          { key: "frac", label: "cut frac", min: 0.85, max: 0.998, step: 0.001, numStep: 0.0005 },
+        ], state.karney);
+        buildSliders(rhumbCtrlEl, [
+          { key: "azi1", label: "azi_1 (\u00B0)", min: 60, max: 165, step: 1, numStep: 0.1 },
+          { key: "azi2", label: "azi_2 (\u00B0)", min: -165, max: -25, step: 1, numStep: 0.1 },
+        ], state.karney);
+      } else if (state.mode === "segment") {
+        ctrlTitle1El.textContent = state.family === "two_geod" ? "Geodesic 1 (Segment)" : "Geodesic (Orthodrome)";
+        ctrlTitle2El.textContent = state.family === "two_geod" ? "Geodesic 2 (Segment)" : "Loxodrome (Rhumb Line)";
         rangeWrapEl.hidden = true;
         buildSliders(geodCtrlEl, [
           { key: "gla1", label: "lat1 (\u00B0)", min: -89.5, max: 89.5, step: 0.5, numStep: 0.01 },
@@ -2866,21 +3028,27 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
           { key: "rlo2", label: "lon2 (\u00B0)", min: -180, max: 180, step: 1, numStep: 0.01 },
         ], state.seg);
       } else {
+        const isTwo = state.family === "two_geod";
+        ctrlTitle1El.textContent = isTwo ? "Geodesic 1" : "Geodesic (Orthodrome)";
+        ctrlTitle2El.textContent = isTwo ? "Geodesic 2" : "Loxodrome (Rhumb Line)";
+        ctrlTitleRangeEl.textContent = isTwo
+          ? "Both-Geodesics Arc Window & Enumeration Limit"
+          : "Geodesic Arc Window & Enumeration Limit";
         rangeWrapEl.hidden = state.mode !== "within";
         buildSliders(geodCtrlEl, [
-          { key: "gla",  label: "lat_g (\u00B0)", min: -89.5, max: 89.5, step: 0.5, numStep: 0.01 },
-          { key: "glo",  label: "lon_g (\u00B0)", min: -180, max: 180, step: 1, numStep: 0.01 },
-          { key: "gazi", label: "azi_g (\u00B0)", min: 0, max: 359.9, step: 0.5, numStep: 0.01 },
+          { key: "gla",  label: isTwo ? "lat1 (\u00B0)" : "lat_g (\u00B0)", min: -89.5, max: 89.5, step: 0.5, numStep: 0.01 },
+          { key: "glo",  label: isTwo ? "lon1 (\u00B0)" : "lon_g (\u00B0)", min: -180, max: 180, step: 1, numStep: 0.01 },
+          { key: "gazi", label: isTwo ? "azi1 (\u00B0)" : "azi_g (\u00B0)", min: 0, max: 359.9, step: 0.5, numStep: 0.01 },
         ], state.unb);
         buildSliders(rhumbCtrlEl, [
-          { key: "rla",  label: "lat_r (\u00B0)", min: -89.5, max: 89.5, step: 0.1, numStep: 0.001 },
-          { key: "rlo",  label: "lon_r (\u00B0)", min: -180, max: 180, step: 1, numStep: 0.01 },
-          { key: "razi", label: "azi_r (\u00B0)", min: 0, max: 359.999, step: 0.1, numStep: 0.001 },
+          { key: "rla",  label: isTwo ? "lat2 (\u00B0)" : "lat_r (\u00B0)", min: -89.5, max: 89.5, step: 0.1, numStep: 0.001 },
+          { key: "rlo",  label: isTwo ? "lon2 (\u00B0)" : "lon_r (\u00B0)", min: -180, max: 180, step: 1, numStep: 0.01 },
+          { key: "razi", label: isTwo ? "azi2 (\u00B0)" : "azi_r (\u00B0)", min: 0, max: 359.999, step: 0.1, numStep: 0.001 },
         ], state.unb);
         if (state.mode === "within") {
           buildSliders(rangeCtrlEl, [
             { key: "sMinKm", label: "s_min (km)", min: -40000, max: 40000, step: 500, numStep: 10 },
-            { key: "sMaxKm", label: "s_max (km)", min: 1000, max: 60000, step: 500, numStep: 10 },
+            { key: "sMaxKm", label: "s_max (km)", min: 1000, max: 80000, step: 500, numStep: 10 },
             { key: "maxHits", label: "max hits", min: 1, max: 40, step: 1, numStep: 1 },
           ], state.range);
         }
@@ -2893,11 +3061,13 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
       stopPlay();
       const p = PRESETS[key] || PRESETS.trans_eq;
       state.presetKey = key;
+      state.family = p.family || "geod_rhumb";
       state.mode = p.mode;
       state.ellKey = p.ellipsoid;
       state.seg = { ...p.seg };
       state.unb = { ...p.unb };
       state.range = { ...p.range };
+      if (p.karney) state.karney = { ...p.karney };
       state.selectedHit = -1;
       clearHover(false);
       noteEl.textContent = p.note;
@@ -2906,7 +3076,7 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
       if (animateCamera) {
         recomputeAndDraw(false);
         animateGlobeTo(p.view.lat, p.view.lon, p.view.zoom, 420);
-        animateShapeTo(targetVisualC(state.ellKey), 280);
+        animateShapeTo(targetVisualC(state.ellKey), 340);
       } else {
         cancelGlobeAnim();
         cancelShapeAnim();
@@ -3067,6 +3237,179 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
       let extraHtml = "\u2014";
       let spiralCallout = "";
       let solveUs = 0;
+
+      if (state.family === "karney") {
+        const k = state.karney;
+        const fK = 1.0 - k.ba;
+        const karneyEll = { name: "b/a = " + k.ba.toFixed(2), short: "b/a=" + k.ba.toFixed(2), a: 1.0, f: fK };
+        const timed = benchCall(() =>
+          ex.dromic_karney_demo(k.ba, k.latQ, k.lonQ, k.azi1, k.azi2, k.frac),
+          interactive ? 0.6 : 1.5
+        );
+        const ok = timed.res;
+        solveUs = timed.us;
+        let karneyInfo = null;
+        if (ok) {
+          const out = wasm.readF64(23);
+          const latR = out[0], lonR = out[1], d1 = out[2], d2 = out[3], gapDeg = out[4];
+          const c1 = out[5], c2 = out[6], l1 = out[7], l2 = out[8];
+          const costQ = out[9], costR = out[10];
+          const e1Lat = out[11], e1Lon = out[12], e2Lat = out[13], e2Lon = out[14];
+          const m1Lat = out[15], m1Lon = out[16], m2Lat = out[17], m2Lon = out[18];
+          const dsigL1 = out[19], dsigL2 = out[20], uR = out[21], vR = out[22];
+          const breaks = costR < costQ - 1e-9;
+          const thmGap = (d1 + d2) - (c1 + c2);
+
+          const sampleArb = (azi, ds0, ds1, n) => {
+            const cnt = ex.dromic_sample_arbitrary_geodesic(fK, k.latQ, k.lonQ, azi, ds0, ds1, n);
+            const raw = wasm.readF64(cnt * 2);
+            const pts = new Array(cnt);
+            for (let i = 0; i < cnt; i++) pts[i] = [raw[2 * i], raw[2 * i + 1]];
+            return pts;
+          };
+          const nSeg = interactive ? 120 : 180;
+          const nExt = interactive ? 140 : 220;
+          geodMain = sampleArb(k.azi1, 0, dsigL1, nSeg);
+          geodExt = sampleArb(k.azi1, -0.35, Math.max(dsigL1, uR) + 0.45, nExt);
+          rhumbMain = sampleArb(k.azi2, 0, dsigL2, nSeg);
+          rhumbExt = sampleArb(k.azi2, -0.35, Math.max(dsigL2, vR) + 0.45, nExt);
+
+          hits.push({
+            label: "Q",
+            role: "Segment crossing",
+            lat: k.latQ, lon: k.lonQ, sg: 0.0, sr: 0.0,
+            costA: costQ, gap: 0.0, alert: false, isUnitA: true,
+          });
+          hits.push({
+            label: "R",
+            role: breaks ? "Closer off-segment crossing!" : "Off-segment crossing",
+            lat: latR, lon: lonR, sg: d1, sr: d2,
+            costA: costR, gap: gapDeg, alert: breaks, isUnitA: true,
+          });
+          endpoints = [
+            { id: "m1", tag: "M\u2081", kind: "geod", locked: true, shape: "diamond", lat: m1Lat, lon: m1Lon, col: "#38bdf8" },
+            { id: "e1", tag: "E\u2081", kind: "geod", locked: true, lat: e1Lat, lon: e1Lon, col: "#38bdf8" },
+            { id: "m2", tag: "M\u2082", kind: "rhumb", locked: true, shape: "diamond", lat: m2Lat, lon: m2Lon, col: "#f59e0b" },
+            { id: "e2", tag: "E\u2082", kind: "rhumb", locked: true, lat: e2Lat, lon: e2Lon, col: "#f59e0b" },
+          ];
+          extraLbl = "Axis Ratio b/a (Theorem 27)";
+          extraHtml = k.ba <= 2.0 + 1e-9
+            ? '<span class="dex-c-ok">' + k.ba.toFixed(2) + '</span> <span class="dex-unit">(&le; 2.0 Lean 4 \u2713)</span>'
+            : '<span class="dex-c-err">' + k.ba.toFixed(2) + '</span> <span class="dex-unit">(&gt; 2.0 limit)</span>';
+          spiralCallout = breaks
+            ? "Counterexample: R (" + costR.toFixed(3) + "a) < Q (" + costQ.toFixed(3) + "a)"
+            : (k.ba <= 2.0 + 1e-9 ? "Lean 4 proved: Q < R (b/a \u2264 2)" : "b/a > 2.0 \u00B7 Q < R here (sweep higher)");
+          karneyInfo = { breaks, costQ, costR, c1, c2, l1, l2, thmGap, ba: k.ba, f: fK };
+        }
+        phiMaxDeg = 90;
+        return {
+          ell: karneyEll, hits, geodMain, geodExt, rhumbMain, rhumbExt, endpoints,
+          phiMaxDeg, extraLbl, extraHtml, spiralCallout, solveUs, karneyInfo,
+        };
+      }
+
+      if (state.family === "two_geod") {
+        const wa = ELLIPSOIDS.wgs84.a;
+        const wf = ELLIPSOIDS.wgs84.f;
+        if (state.mode === "segment") {
+          const s = state.seg;
+          const timed = benchCall(() =>
+            ex.dromic_geodesic_segment_intersect(
+              s.gla1, s.glo1, s.gla2, s.glo2, s.rla1, s.rlo1, s.rla2, s.rlo2
+            ), budgetMs
+          );
+          const found = timed.res;
+          solveUs = timed.us;
+          if (found) {
+            const h = wasm.readF64(5);
+            hits.push({ lat: h[0], lon: h[1], sg: h[2], sr: h[3], gap: h[4] });
+          }
+          ex.dromic_geodesic_inverse(wa, wf, s.gla1, s.glo1, s.gla2, s.glo2);
+          const g1Inv = wasm.readF64(3);
+          const g1Azi = g1Inv[0], g1Dist = g1Inv[2];
+          ex.dromic_geodesic_inverse(wa, wf, s.rla1, s.rlo1, s.rla2, s.rlo2);
+          const g2Inv = wasm.readF64(3);
+          const g2Azi = g2Inv[0], g2Dist = g2Inv[2];
+
+          phiMaxDeg = clairautMaxLatDeg(s.gla1, g1Azi, wf);
+          const orbitPad = 14e6;
+          if (Number.isFinite(g1Dist)) {
+            geodMain = samplePoints(ex.dromic_sample_geodesic, wa, wf, s.gla1, s.glo1, g1Azi, 0, g1Dist, 280);
+            geodExt = samplePoints(ex.dromic_sample_geodesic, wa, wf, s.gla1, s.glo1, g1Azi, -orbitPad, g1Dist + orbitPad, 340);
+          }
+          if (Number.isFinite(g2Dist)) {
+            rhumbMain = samplePoints(ex.dromic_sample_geodesic, wa, wf, s.rla1, s.rlo1, g2Azi, 0, g2Dist, 280);
+            rhumbExt = samplePoints(ex.dromic_sample_geodesic, wa, wf, s.rla1, s.rlo1, g2Azi, -orbitPad, g2Dist + orbitPad, 340);
+          }
+          endpoints = [
+            { id: "g1", tag: "G\u2081\u2090", kind: "geod", target: "seg", latKey: "gla1", lonKey: "glo1", lat: s.gla1, lon: s.glo1, col: "#38bdf8" },
+            { id: "g2", tag: "G\u2081\u2091", kind: "geod", target: "seg", latKey: "gla2", lonKey: "glo2", lat: s.gla2, lon: s.glo2, col: "#38bdf8" },
+            { id: "r1", tag: "G\u2082\u2090", kind: "rhumb", target: "seg", latKey: "rla1", lonKey: "rlo1", lat: s.rla1, lon: s.rlo1, col: "#f59e0b" },
+            { id: "r2", tag: "G\u2082\u2091", kind: "rhumb", target: "seg", latKey: "rla2", lonKey: "rlo2", lat: s.rla2, lon: s.rlo2, col: "#f59e0b" },
+          ];
+          extraLbl = "Geod 1 / Geod 2";
+          if (Number.isFinite(g1Dist) && Number.isFinite(g2Dist)) {
+            extraHtml = '<span class="dex-c-geod">' + fmtKmNum(g1Dist) + '</span> / <span class="dex-c-rhumb">' + fmtKmNum(g2Dist) + '</span> <span class="dex-unit">km</span>';
+          }
+        } else if (state.mode === "closest") {
+          const u = state.unb;
+          const timed = benchCall(() =>
+            ex.dromic_geodesic_intersect(u.gla, u.glo, u.gazi, u.rla, u.rlo, u.razi),
+            budgetMs
+          );
+          const found = timed.res;
+          solveUs = timed.us;
+          if (found) {
+            const h = wasm.readF64(5);
+            hits.push({ lat: h[0], lon: h[1], sg: h[2], sr: h[3], gap: h[4] });
+          }
+          phiMaxDeg = clairautMaxLatDeg(u.gla, u.gazi, wf);
+          const halfOrbit = 20.5e6;
+          const s1Mid = hits.length ? hits[0].sg : 0;
+          const s2Mid = hits.length ? hits[0].sr : 0;
+          geodMain = samplePoints(ex.dromic_sample_geodesic, wa, wf, u.gla, u.glo, u.gazi, s1Mid - halfOrbit, s1Mid + halfOrbit, 440);
+          rhumbMain = samplePoints(ex.dromic_sample_geodesic, wa, wf, u.rla, u.rlo, u.razi, s2Mid - halfOrbit, s2Mid + halfOrbit, 440);
+          endpoints = [
+            { id: "g0", tag: "G\u2081", kind: "geod", target: "unb", latKey: "gla", lonKey: "glo", lat: u.gla, lon: u.glo, col: "#38bdf8" },
+            { id: "r0", tag: "G\u2082", kind: "rhumb", target: "unb", latKey: "rla", lonKey: "rlo", lat: u.rla, lon: u.rlo, col: "#f59e0b" },
+          ];
+          extraLbl = 'Optimal <span class="dex-lbl-math">|s<sub>1</sub>| + |s<sub>2</sub>|</span>';
+          extraHtml = hits.length ? fmtDistHtml(Math.abs(hits[0].sg) + Math.abs(hits[0].sr)) : "No crossing";
+        } else {
+          const u = state.unb;
+          const r = state.range;
+          const sMin = r.sMinKm * 1000.0;
+          const sMax = Math.max(sMin + 1000.0, r.sMaxKm * 1000.0);
+          const timed = benchCall(() =>
+            ex.dromic_geodesic_intersections_within(
+              u.gla, u.glo, u.gazi, u.rla, u.rlo, u.razi, sMin, sMax, sMin, sMax, 0.0, r.maxHits
+            ), budgetMs
+          );
+          const n = timed.res;
+          solveUs = timed.us;
+          const rawHits = wasm.readF64(n * 5);
+          for (let i = 0; i < n; i++) {
+            hits.push({
+              lat: rawHits[5 * i], lon: rawHits[5 * i + 1],
+              sg: rawHits[5 * i + 2], sr: rawHits[5 * i + 3], gap: rawHits[5 * i + 4],
+            });
+          }
+          phiMaxDeg = clairautMaxLatDeg(u.gla, u.gazi, wf);
+          const gPts = Math.min(960, Math.max(460, Math.round(Math.abs(sMax - sMin) / 80000.0)));
+          geodMain = samplePoints(ex.dromic_sample_geodesic, wa, wf, u.gla, u.glo, u.gazi, sMin, sMax, gPts);
+          rhumbMain = samplePoints(ex.dromic_sample_geodesic, wa, wf, u.rla, u.rlo, u.razi, sMin, sMax, gPts);
+          endpoints = [
+            { id: "g0", tag: "G\u2081", kind: "geod", target: "unb", latKey: "gla", lonKey: "glo", lat: u.gla, lon: u.glo, col: "#38bdf8" },
+            { id: "r0", tag: "G\u2082", kind: "rhumb", target: "unb", latKey: "rla", lonKey: "rlo", lat: u.rla, lon: u.rlo, col: "#f59e0b" },
+          ];
+          extraLbl = "Arc Window";
+          extraHtml = fmtKmNum(sMin) + ' \u2192 ' + fmtKmNum(sMax) + ' <span class="dex-unit">km</span>';
+        }
+        return {
+          ell: ELLIPSOIDS.wgs84, hits, geodMain, geodExt, rhumbMain, rhumbExt, endpoints,
+          phiMaxDeg, extraLbl, extraHtml, spiralCallout, solveUs,
+        };
+      }
 
       if (state.mode === "segment") {
         const s = state.seg;
@@ -3301,9 +3644,10 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
       const sLat0 = Math.sin(lat0R), cLat0 = Math.cos(lat0R);
       const K2 = sLat0 * sLat0 + c2 * cLat0 * cLat0;
       const K = Math.sqrt(K2);
-      const RBase = Math.min(w, h) * 0.425 * state.view.zoom;
+      const RBase = Math.min(w, h) * 0.425;
+      const fitR = Math.min(w * 0.425, (h * 0.44) / Math.max(1.0, K));
       const volScale = Math.abs(c - 1.0) < 1e-5 ? 1.0 : Math.pow(c, -1.0 / 3.0) * 0.975;
-      const R = RBase * volScale;
+      const R = Math.min(RBase * volScale, fitR) * state.view.zoom;
       const Rx = R;
       const Ry = R * K;
       globeGeom = { cx, cy, R, Rx, Ry, c, K };
@@ -3663,10 +4007,23 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
             ctx.fillStyle = ep.col;
             ctx.strokeStyle = "#f8fafc";
             ctx.lineWidth = isHov ? 2.0 : 1.3;
+            const rEp = isHov ? 5.2 : 4.0;
             ctx.beginPath();
-            ctx.arc(px, py, isHov ? 5.0 : 3.8, 0, Math.PI * 2);
+            if (ep.shape === "diamond") {
+              ctx.moveTo(px, py - rEp - 1.2);
+              ctx.lineTo(px + rEp + 1.2, py);
+              ctx.lineTo(px, py + rEp + 1.2);
+              ctx.lineTo(px - rEp - 1.2, py);
+              ctx.closePath();
+            } else {
+              ctx.arc(px, py, rEp, 0, Math.PI * 2);
+            }
             ctx.fill();
             ctx.stroke();
+            if (ep.locked && ep.tag) {
+              ctx.font = "700 9.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+              drawHaloText(ctx, ep.tag, px + 6.5, py - 4.5, "#e2e8f0", "left", 3.4);
+            }
           }
         }
 
@@ -3675,15 +4032,23 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
           const [px, py, pz] = projectGlobe(hit.lat, hit.lon);
           const sel = idx === state.selectedHit;
           const isHov = hover.active && hover.hitIdx === idx;
+          const isAlert = Boolean(hit.alert);
+          const hitStroke = isAlert ? "#f43f5e" : "#10b981";
+          const hitHaloHi = isAlert ? "rgba(251, 113, 133, 0.44)" : "rgba(52, 211, 153, 0.38)";
+          const hitHaloLo = isAlert ? "rgba(251, 113, 133, 0.28)" : "rgba(52, 211, 153, 0.20)";
+          const hitRing = isAlert ? "rgba(253, 164, 175, 0.85)" : "rgba(110, 231, 183, 0.80)";
+          const hitBackHi = isAlert ? "rgba(251, 113, 133, 0.78)" : "rgba(52, 211, 153, 0.72)";
+          const hitBackLo = isAlert ? "rgba(244, 63, 94, 0.42)" : "rgba(16, 185, 129, 0.32)";
+          const lbl = hit.label || String(idx + 1);
           if (pz >= -0.02) {
-            const haloR = (sel || isHov) ? 15.5 : 10.5;
-            ctx.fillStyle = (sel || isHov) ? "rgba(52, 211, 153, 0.38)" : "rgba(52, 211, 153, 0.20)";
+            const haloR = (sel || isHov || isAlert) ? 15.5 : 10.5;
+            ctx.fillStyle = (sel || isHov) ? hitHaloHi : hitHaloLo;
             ctx.beginPath();
             ctx.arc(px, py, haloR, 0, Math.PI * 2);
             ctx.fill();
 
-            if (sel || isHov) {
-              ctx.strokeStyle = "rgba(110, 231, 183, 0.80)";
+            if (sel || isHov || isAlert) {
+              ctx.strokeStyle = hitRing;
               ctx.lineWidth = 1.25;
               ctx.beginPath();
               ctx.arc(px, py, 9.5, 0, Math.PI * 2);
@@ -3691,17 +4056,17 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
             }
 
             ctx.fillStyle = "#ffffff";
-            ctx.strokeStyle = "#10b981";
-            ctx.lineWidth = (sel || isHov) ? 2.6 : 2.0;
+            ctx.strokeStyle = hitStroke;
+            ctx.lineWidth = (sel || isHov || isAlert) ? 2.6 : 2.0;
             ctx.beginPath();
-            ctx.arc(px, py, (sel || isHov) ? 5.4 : 4.2, 0, Math.PI * 2);
+            ctx.arc(px, py, (sel || isHov || isAlert) ? 5.4 : 4.2, 0, Math.PI * 2);
             ctx.fill();
             ctx.stroke();
 
             ctx.font = "700 10.5px ui-monospace, SFMono-Regular, Menlo, monospace";
-            drawHaloText(ctx, String(idx + 1), px + 8, py - 6.5, "#f8fafc", "left", 4.0);
+            drawHaloText(ctx, lbl, px + 8, py - 6.5, isAlert ? "#fecdd3" : "#f8fafc", "left", 4.0);
           } else {
-            ctx.strokeStyle = (sel || isHov) ? "rgba(52, 211, 153, 0.72)" : "rgba(16, 185, 129, 0.32)";
+            ctx.strokeStyle = (sel || isHov) ? hitBackHi : hitBackLo;
             ctx.lineWidth = (sel || isHov) ? 1.8 : 1.25;
             ctx.setLineDash([2.5, 2.5]);
             ctx.beginPath();
@@ -3766,7 +4131,13 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
       ctx.stroke();
 
       const activeEll = ELLIPSOIDS[state.ellKey];
-      if (activeEll && Math.abs(activeEll.f) > 1e-12) {
+      if (state.family === "karney") {
+        const ba = state.karney.ba;
+        const fK = 1.0 - ba;
+        shapeBadgeEl.textContent = "b/a = " + ba.toFixed(2) + " (f = " + (fK < 0 ? "\u2212" : "") + Math.abs(fK).toFixed(2) + ") \u00B7 true 1\u00D7 shape";
+        shapeBadgeEl.title = "Rendered at true 1:1 ellipsoidal aspect ratio b/a = 1 \u2212 f.";
+        shapeBadgeEl.hidden = false;
+      } else if (activeEll && Math.abs(activeEll.f) > 1e-12) {
         shapeBadgeEl.textContent = activeEll.short + " \u00B7 " + VISUAL_FLATTEN_EXAG + "\u00D7 visual f";
         shapeBadgeEl.title = "3D globe polar flattening is visually exaggerated " + VISUAL_FLATTEN_EXAG + "\u00D7 for clarity; all solver math uses the exact ellipsoid f.";
         shapeBadgeEl.hidden = false;
@@ -3803,9 +4174,11 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
       ctx.fillRect(pad.l, pad.t, pw, ph);
 
       if (res) {
-        mercBandEl.textContent = "|\u03C6| \u2264 " + res.phiMaxDeg.toFixed(1) + "\u00B0";
+        mercBandEl.textContent = state.family === "karney"
+          ? "Conformal b/a = " + state.karney.ba.toFixed(2)
+          : "|\u03C6| \u2264 " + res.phiMaxDeg.toFixed(1) + "\u00B0";
         // Clairaut turning latitude band shading
-        if (res.phiMaxDeg < 81.8) {
+        if (state.family !== "karney" && res.phiMaxDeg < 81.8) {
           const yTop = mercY(res.phiMaxDeg);
           const yBot = mercY(-res.phiMaxDeg);
           ctx.fillStyle = "rgba(56, 189, 248, 0.065)";
@@ -3962,13 +4335,17 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
           const px = mercX(hit.lon), py = mercY(hit.lat);
           const sel = idx === state.selectedHit;
           const isHov = hover.active && hover.hitIdx === idx;
-          ctx.fillStyle = (sel || isHov) ? "rgba(52, 211, 153, 0.38)" : "rgba(52, 211, 153, 0.20)";
+          const isAlert = Boolean(hit.alert);
+          const lbl = hit.label || String(idx + 1);
+          ctx.fillStyle = isAlert
+            ? ((sel || isHov) ? "rgba(251, 113, 133, 0.44)" : "rgba(251, 113, 133, 0.28)")
+            : ((sel || isHov) ? "rgba(52, 211, 153, 0.38)" : "rgba(52, 211, 153, 0.20)");
           ctx.beginPath();
-          ctx.arc(px, py, (sel || isHov) ? 14.5 : 9.5, 0, Math.PI * 2);
+          ctx.arc(px, py, (sel || isHov || isAlert) ? 14.5 : 9.5, 0, Math.PI * 2);
           ctx.fill();
 
-          if (sel || isHov) {
-            ctx.strokeStyle = "rgba(110, 231, 183, 0.80)";
+          if (sel || isHov || isAlert) {
+            ctx.strokeStyle = isAlert ? "rgba(253, 164, 175, 0.85)" : "rgba(110, 231, 183, 0.80)";
             ctx.lineWidth = 1.25;
             ctx.beginPath();
             ctx.arc(px, py, 9.0, 0, Math.PI * 2);
@@ -3976,19 +4353,19 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
           }
 
           ctx.fillStyle = "#ffffff";
-          ctx.strokeStyle = "#10b981";
-          ctx.lineWidth = (sel || isHov) ? 2.5 : 1.9;
+          ctx.strokeStyle = isAlert ? "#f43f5e" : "#10b981";
+          ctx.lineWidth = (sel || isHov || isAlert) ? 2.5 : 1.9;
           ctx.beginPath();
-          ctx.arc(px, py, (sel || isHov) ? 5.2 : 4.0, 0, Math.PI * 2);
+          ctx.arc(px, py, (sel || isHov || isAlert) ? 5.2 : 4.0, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
 
           ctx.font = "700 10.5px ui-monospace, SFMono-Regular, Menlo, monospace";
-          drawHaloText(ctx, String(idx + 1), px + 7.5, py - 6, "#f8fafc", "left", 4.0);
+          drawHaloText(ctx, lbl, px + 7.5, py - 6, isAlert ? "#fecdd3" : "#f8fafc", "left", 4.0);
         });
 
         // Clairaut ±φ_max micro-pills (drawn cleanly offset from curves with dark pill backing)
-        if (res.phiMaxDeg < 81.8) {
+        if (state.family !== "karney" && res.phiMaxDeg < 81.8) {
           const drawClairautPill = (text, lineY, preferAbove) => {
             ctx.font = "600 9.5px ui-monospace, SFMono-Regular, Menlo, monospace";
             const tw = ctx.measureText(text).width;
@@ -4040,13 +4417,21 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
           ctx.strokeStyle = "#ffffff";
           ctx.lineWidth = isActive ? 2.2 : 1.6;
           ctx.beginPath();
-          ctx.arc(px, py, r, 0, Math.PI * 2);
+          if (ep.shape === "diamond") {
+            ctx.moveTo(px, py - r - 1.2);
+            ctx.lineTo(px + r + 1.2, py);
+            ctx.lineTo(px, py + r + 1.2);
+            ctx.lineTo(px - r - 1.2, py);
+            ctx.closePath();
+          } else {
+            ctx.arc(px, py, r, 0, Math.PI * 2);
+          }
           ctx.fill();
           ctx.stroke();
 
-          if (isActive) {
+          if (isActive || ep.locked) {
             ctx.font = "700 10px ui-monospace, SFMono-Regular, Menlo, monospace";
-            drawHaloText(ctx, ep.tag, px, py - 12, "#f8fafc", "center");
+            drawHaloText(ctx, ep.tag, px, py - 11, "#f8fafc", "center");
           }
         }
       }
@@ -4098,20 +4483,31 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
       let html = "";
       if (hover.hitIdx >= 0 && res.hits[hover.hitIdx]) {
         const h = res.hits[hover.hitIdx];
-        html =
-          '<div class="dex-tip-head"><span class="dex-tip-dot" style="background:#10b981;"></span>Crossing #' + (hover.hitIdx + 1) + "</div>" +
-          "<div>" + fmtLatHemi(h.lat, 3) + ", " + fmtLonHemi(h.lon, 3) + "</div>" +
-          '<div class="dex-tip-sub">s<sub>g</sub> ' + fmtDist(h.sg) + " &middot; s<sub>r</sub> " + fmtDist(h.sr) + "</div>" +
-          '<div class="dex-tip-sub">gap ' + fmtGap(h.gap) + " &middot; click to focus</div>";
+        const dotCol = h.alert ? "#f43f5e" : "#10b981";
+        if (h.isUnitA) {
+          html =
+            '<div class="dex-tip-head"><span class="dex-tip-dot" style="background:' + dotCol + ';"></span>Crossing ' + h.label + " &middot; " + h.role + "</div>" +
+            "<div>" + fmtLatHemi(h.lat, 3) + ", " + fmtLonHemi(h.lon, 3) + "</div>" +
+            '<div class="dex-tip-sub">s<sub>1</sub> ' + h.sg.toFixed(3) + " a &middot; s<sub>2</sub> " + h.sr.toFixed(3) + " a</div>" +
+            '<div class="dex-tip-sub">midpoint cost ' + h.costA.toFixed(3) + " a &middot; click to focus</div>";
+        } else {
+          const s1Lbl = state.family === "two_geod" ? "s<sub>1</sub>" : "s<sub>g</sub>";
+          const s2Lbl = state.family === "two_geod" ? "s<sub>2</sub>" : "s<sub>r</sub>";
+          html =
+            '<div class="dex-tip-head"><span class="dex-tip-dot" style="background:' + dotCol + ';"></span>Crossing #' + (hover.hitIdx + 1) + "</div>" +
+            "<div>" + fmtLatHemi(h.lat, 3) + ", " + fmtLonHemi(h.lon, 3) + "</div>" +
+            '<div class="dex-tip-sub">' + s1Lbl + " " + fmtDist(h.sg) + " &middot; " + s2Lbl + " " + fmtDist(h.sr) + "</div>" +
+            '<div class="dex-tip-sub">gap ' + fmtGap(h.gap) + " &middot; click to focus</div>";
+        }
       } else if (hover.epId) {
         const ep = res.endpoints.find((p) => p.id === hover.epId);
         if (ep) {
           const co = res.endpoints.filter((p) => Math.abs(p.lat - ep.lat) < 0.05 && Math.abs(p.lon - ep.lon) < 0.05);
           const tag = co.map((p) => p.tag).join(" / ");
           html =
-            '<div class="dex-tip-head"><span class="dex-tip-dot" style="background:' + ep.col + ';"></span>Pin ' + tag + "</div>" +
+            '<div class="dex-tip-head"><span class="dex-tip-dot" style="background:' + ep.col + ';"></span>' + (ep.shape === "diamond" ? "Midpoint " : "Pin ") + tag + "</div>" +
             "<div>" + fmtLatHemi(ep.lat, 2) + ", " + fmtLonHemi(ep.lon, 2) + "</div>" +
-            (hover.source === "mercator"
+            (hover.source === "mercator" && !ep.locked
               ? '<div class="dex-tip-sub">Drag to move' + (co.length > 1 ? " (Shift: detach)" : "") + "</div>"
               : "");
         }
@@ -4150,11 +4546,19 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
     }
 
     function renderTableAndStats(res) {
-      stCountEl.textContent = String(res.hits.length);
-      stCountEl.className = "dex-stat-val" + (res.hits.length > 0 ? " dex-c-ok" : "");
-      const maxGap = res.hits.length ? Math.max(...res.hits.map((h) => h.gap)) : NaN;
-      stGapEl.innerHTML = res.hits.length ? fmtGapHtml(maxGap) : "\u2014";
-      stGapEl.className = "dex-stat-val" + (res.hits.length > 0 ? " dex-c-ok" : "");
+      if (res.karneyInfo) {
+        const ki = res.karneyInfo;
+        stCountEl.textContent = ki.breaks ? "Breaks (R < Q)" : "Holds (Q < R)";
+        stCountEl.className = "dex-stat-val " + (ki.breaks ? "dex-c-err" : "dex-c-ok");
+        stGapEl.innerHTML = ki.costQ.toFixed(3) + ' <span class="dex-unit">vs</span> ' + ki.costR.toFixed(3) + ' <span class="dex-unit">a</span>';
+        stGapEl.className = "dex-stat-val " + (ki.breaks ? "dex-c-err" : "dex-c-ok");
+      } else {
+        stCountEl.textContent = String(res.hits.length);
+        stCountEl.className = "dex-stat-val" + (res.hits.length > 0 ? " dex-c-ok" : "");
+        const maxGap = res.hits.length ? Math.max(...res.hits.map((h) => h.gap)) : NaN;
+        stGapEl.innerHTML = res.hits.length ? fmtGapHtml(maxGap) : "\u2014";
+        stGapEl.className = "dex-stat-val" + (res.hits.length > 0 ? " dex-c-ok" : "");
+      }
       stTimeEl.innerHTML = fmtTimeHtml(res.solveUs);
       stExtraLblEl.innerHTML = res.extraLbl;
       stExtraEl.innerHTML = res.extraHtml;
@@ -4169,13 +4573,26 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
       res.hits.forEach((h, idx) => {
         const tr = document.createElement("tr");
         tr.className = "dex-hit-row" + (idx === state.selectedHit ? " selected" : "");
-        tr.innerHTML =
-          "<td><strong>" + (idx + 1) + "</strong></td>" +
-          "<td>" + fmtDeg(h.lat) + "</td>" +
-          "<td>" + fmtDeg(h.lon) + "</td>" +
-          "<td>" + fmtDist(h.sg) + "</td>" +
-          "<td>" + fmtDist(h.sr) + "</td>" +
-          "<td>" + fmtGap(h.gap) + "</td>";
+        if (h.isUnitA) {
+          const badge = h.alert
+            ? '<span class="dex-c-err"><strong>' + h.costA.toFixed(3) + " a</strong> (closer!)</span>"
+            : h.costA.toFixed(3) + " a";
+          tr.innerHTML =
+            "<td><strong>" + h.label + "</strong></td>" +
+            "<td>" + fmtDeg(h.lat) + "</td>" +
+            "<td>" + fmtDeg(h.lon) + "</td>" +
+            "<td>" + h.sg.toFixed(3) + " a</td>" +
+            "<td>" + h.sr.toFixed(3) + " a</td>" +
+            "<td>" + badge + "</td>";
+        } else {
+          tr.innerHTML =
+            "<td><strong>" + (idx + 1) + "</strong></td>" +
+            "<td>" + fmtDeg(h.lat) + "</td>" +
+            "<td>" + fmtDeg(h.lon) + "</td>" +
+            "<td>" + fmtDist(h.sg) + "</td>" +
+            "<td>" + fmtDist(h.sr) + "</td>" +
+            "<td>" + fmtGap(h.gap) + "</td>";
+        }
         tr.addEventListener("mouseenter", () => {
           hover = { active: true, source: "table", lat: h.lat, lon: h.lon, hitIdx: idx, epId: null, px: 0, py: 0 };
           drawGlobe(state.lastResult);
@@ -4228,6 +4645,64 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
     }
 
     function buildPythonSnippet() {
+      if (state.family === "karney") {
+        const k = state.karney;
+        const ki = state.lastResult && state.lastResult.karneyInfo;
+        return [
+          "# Karney (2024) geodesic-segment conjecture — DOI 10.5281/zenodo.25857906",
+          "# Machine-checked in Lean 4 (Crossings.karney_iff): holds for -1 <= f < 1 (b/a <= 2),",
+          "# fails for every f < -1 (b/a > 2), e.g. f = -1.5 (b/a = 2.5).",
+          "# Current Explorer state: b/a = " + k.ba.toFixed(3) + " (f = " + (1 - k.ba).toFixed(3) + "), Q = (" + k.latQ + ", " + k.lonQ + "), azi = (" + k.azi1 + ", " + k.azi2 + ")",
+          ki ? "# Midpoint costs: Q = " + ki.costQ.toFixed(3) + " a vs R = " + ki.costR.toFixed(3) + " a (" + (ki.breaks ? "COUNTEREXAMPLE: R < Q" : "holds: Q < R") + ")" : "",
+          "import dromic",
+          "",
+          "# On WGS84 (f = 1/298.257, well inside b/a <= 2), Karney's conjecture is proved:",
+          "lat, lon, s1, s2 = dromic.geodesic_segment_intersect(",
+          "    -35.0, -65.0, 40.0, 65.0,   # unique shortest-path segment 1",
+          "    35.0, -60.0, -35.0, 60.0,   # unique shortest-path segment 2",
+          ")",
+          "print(f'WGS84 crossing: ({lat:.6f}, {lon:.6f})  s1={s1/1e3:.2f} km  s2={s2/1e3:.2f} km')",
+        ].filter(Boolean).join("\n");
+      }
+      if (state.family === "two_geod") {
+        if (state.mode === "segment") {
+          const s = state.seg;
+          return [
+            "import dromic",
+            "",
+            "lat, lon, s1, s2 = dromic.geodesic_segment_intersect(",
+            "    " + s.gla1 + ", " + s.glo1 + ", " + s.gla2 + ", " + s.glo2 + ",  # geodesic segment 1",
+            "    " + s.rla1 + ", " + s.rlo1 + ", " + s.rla2 + ", " + s.rlo2 + ",  # geodesic segment 2",
+            ")",
+            "print(f'Crossing: ({lat:.6f}, {lon:.6f})  s1={s1/1e3:.2f} km  s2={s2/1e3:.2f} km')",
+          ].join("\n");
+        }
+        const u = state.unb;
+        if (state.mode === "closest") {
+          return [
+            "import dromic",
+            "",
+            "lat, lon, s1, s2 = dromic.geodesic_intersect(",
+            "    " + u.gla + ", " + u.glo + ", " + u.gazi + ",  # geodesic 1 (lat, lon, azi)",
+            "    " + u.rla + ", " + u.rlo + ", " + u.razi + ",  # geodesic 2 (lat, lon, azi)",
+            ")",
+            "print(f'Closest crossing: ({lat:.6f}, {lon:.6f})  s1={s1/1e3:.2f} km  s2={s2/1e3:.2f} km')",
+          ].join("\n");
+        }
+        const r = state.range;
+        return [
+          "import dromic",
+          "",
+          "lats, lons, s1, s2 = dromic.geodesic_intersections_within(",
+          "    " + u.gla + ", " + u.glo + ", " + u.gazi + ",  # geodesic 1",
+          "    " + u.rla + ", " + u.rlo + ", " + u.razi + ",  # geodesic 2",
+          "    s1_max=" + (r.sMaxKm * 1000) + ", s2_max=" + (r.sMaxKm * 1000) + ",",
+          "    s1_min=" + (r.sMinKm * 1000) + ", s2_min=" + (r.sMinKm * 1000) + ", max_hits=" + r.maxHits + ",",
+          ")",
+          "for i in range(len(lats)):",
+          "    print(f'#{i+1}: ({lats[i]:.6f}, {lons[i]:.6f})  s1={s1[i]/1e3:.2f} km  s2={s2[i]/1e3:.2f} km')",
+        ].join("\n");
+      }
       const ell = ELLIPSOIDS[state.ellKey];
       const ellArg = state.ellKey === "wgs84" ? "" : ", ellipsoid=" + ell.py;
       if (state.mode === "segment") {
@@ -4391,9 +4866,9 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
       const py = ev.clientY - rect.top;
       const ht = hitTestMerc(px, py);
       if (ht.epId) {
-        stopPlay();
         const primary = state.lastResult.endpoints.find((p) => p.id === ht.epId);
-        if (!primary) return;
+        if (!primary || primary.locked) return;
+        stopPlay();
         const pins = ev.shiftKey
           ? [primary]
           : state.lastResult.endpoints.filter(
@@ -4436,7 +4911,7 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
       if (ht.epId) {
         const ep = state.lastResult.endpoints.find((p) => p.id === ht.epId);
         hover = { active: true, source: "mercator", lat: ep.lat, lon: ep.lon, hitIdx: -1, epId: ht.epId, px, py };
-        mercCanvas.style.cursor = "grab";
+        mercCanvas.style.cursor = ep.locked ? "default" : "grab";
       } else if (ht.hitIdx >= 0) {
         const h = state.lastResult.hits[ht.hitIdx];
         hover = { active: true, source: "mercator", lat: h.lat, lon: h.lon, hitIdx: ht.hitIdx, epId: null, px, py };
@@ -4561,6 +5036,7 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
     // Ellipsoid chips inside Fine-Tune
     for (const btn of ellBtns) {
       btn.addEventListener("click", () => {
+        if (btn.disabled) return;
         state.ellKey = btn.dataset.ell;
         updateStatusChrome();
         recomputeAndDraw(false);

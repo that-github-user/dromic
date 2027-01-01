@@ -820,6 +820,7 @@ same tab are instant.</p>
       <option value="maritime">Maritime: Rhumb vs Geodesic (Norfolk &rarr; Southampton)</option>
       <option value="aviation">Aviation: Great-Circle Waypoints (JFK &rarr; LHR)</option>
       <option value="intersection">Loxodrome&ndash;Orthodrome Intersection</option>
+      <option value="two_geodesics">Two Geodesics: All Crossings Within Range (v1.2.0)</option>
       <option value="mars">Custom Ellipsoid: Mars &amp; Sphere</option>
     </select>
     <button id="dromic-pg-run" type="button" class="md-button md-button--primary">
@@ -968,6 +969,20 @@ g_lat, g_lon, _ = dromic.geodesic_direct_scalar(0.0, 0.0, 45.0, s_geod)
 r_lat, r_lon = dromic.rhumb_direct_scalar(0.0, 2.0, 315.0, s_rhumb)
 print(f"  check geodesic: ({g_lat:.9f}, {g_lon:.9f})")
 print(f"  check rhumb   : ({r_lat:.9f}, {r_lon:.9f})")
+`,
+    two_geodesics: `import dromic
+
+# Search-free enumeration of all crossings of two WGS84 geodesics (v1.2.0)
+lats, lons, s1, s2 = dromic.geodesic_intersections_within(
+    0.0, 0.0, 45.0,          # geodesic 1: (lat, lon, azi)
+    0.0, 2.0, 315.0,         # geodesic 2: (lat, lon, azi)
+    s1_max=60_000_000.0,     # 60,000 km along geodesic 1
+    s2_max=60_000_000.0,     # 60,000 km along geodesic 2
+    sum_max=80_000_000.0,    # optional |s1| + |s2| <= 80,000 km
+)
+print(f"Found {len(lats)} crossings (ordered along geodesic 1):")
+for i in range(len(lats)):
+    print(f"  #{i + 1}: ({lats[i]:8.4f}, {lons[i]:9.4f})  s1={s1[i]/1e3:8.1f} km  s2={s2[i]/1e3:8.1f} km")
 `,
     mars: `import dromic
 
