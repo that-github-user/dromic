@@ -770,32 +770,6 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
   box-sizing: border-box;
   max-width: 100%;
 }
-@media (max-width: 720px) {
-  .dex-hero-deck {
-    height: auto;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    row-gap: 0.48rem;
-    padding: 0.5rem 0.68rem;
-  }
-  .dex-hero-slider-wrap {
-    order: 3;
-    flex: 1 0 100%;
-    width: 100%;
-    min-width: 0;
-    gap: 0.48rem;
-  }
-  .dex-hero-label {
-    width: auto;
-    text-align: left;
-    font-size: 0.72rem;
-  }
-  .dex-hero-val {
-    min-width: 66px;
-    padding: 0.16rem 0.42rem;
-    font-size: 0.72rem;
-  }
-}
 .dex-play-btn {
   appearance: none;
   display: inline-flex;
@@ -1234,28 +1208,6 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
   font-size: 0.74rem;
   background: transparent;
 }
-@media (max-width: 680px) {
-  .dex-root table.dex-table {
-    min-width: 600px;
-    font-size: 0.71rem;
-  }
-  .dex-root table.dex-table th,
-  .dex-root table.dex-table td {
-    padding: 0 0.45rem !important;
-  }
-  .dex-root table.dex-table th:first-child,
-  .dex-root table.dex-table td:first-child {
-    position: sticky;
-    left: 0;
-    z-index: 1;
-    background: var(--dex-bg-card);
-    box-shadow: 1px 0 0 var(--dex-border);
-  }
-  .dex-root table.dex-table thead th:first-child {
-    z-index: 3;
-    background: var(--dex-table-head);
-  }
-}
 .dex-root table.dex-table th,
 .dex-root table.dex-table td {
   height: 32px;
@@ -1307,6 +1259,65 @@ body:has(#dromic-explorer) .md-content__inner > p:first-of-type {
 .dex-tab:disabled { opacity: 0.36; cursor: not-allowed; }
 .dex-tab:disabled:hover,
 .dex-ell-chip:disabled:hover { color: var(--dex-fg-muted); border-color: var(--dex-border); }
+/* Mobile responsive overrides (placed last so cascade always overrides desktop rules) */
+@media (max-width: 720px) {
+  .dex-hero-deck {
+    height: auto;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    row-gap: 0.48rem;
+    padding: 0.5rem 0.68rem;
+  }
+  .dex-hero-slider-wrap {
+    order: 3;
+    flex: 1 0 100%;
+    width: 100%;
+    min-width: 0;
+    gap: 0.48rem;
+  }
+  .dex-hero-label {
+    width: auto;
+    text-align: left;
+    font-size: 0.72rem;
+  }
+  .dex-hero-val {
+    min-width: 68px;
+    padding: 0.16rem 0.42rem;
+    font-size: 0.72rem;
+  }
+  .dex-stat {
+    padding: 0 0.52rem;
+  }
+  .dex-stat-val {
+    font-size: 0.78rem;
+  }
+}
+@media (max-width: 680px) {
+  .dex-hdr-sep,
+  .dex-hdr-cue {
+    display: none;
+  }
+  .dex-root table.dex-table {
+    min-width: 700px;
+    font-size: 0.71rem;
+  }
+  .dex-root table.dex-table th,
+  .dex-root table.dex-table td {
+    padding: 0 0.42rem !important;
+  }
+  .dex-root table.dex-table th:first-child,
+  .dex-root table.dex-table td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--dex-bg-card);
+    box-shadow: 1px 0 0 var(--dex-border);
+  }
+  .dex-root table.dex-table thead th:first-child {
+    z-index: 3;
+    background: var(--dex-table-head);
+  }
+}
 </style>
 
 <script>
