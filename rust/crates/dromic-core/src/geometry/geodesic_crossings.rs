@@ -27,6 +27,8 @@
 //! `|s1| + |s2|` is less than half of that, which is at least `pi b`, whatever way it was found
 //! ([`Passes::nearest`]).
 
+#[cfg(any(feature = "std", feature = "alloc"))]
+use alloc::{vec, vec::Vec};
 use core::f64::consts::PI;
 
 use crate::geodesic::inverse_samples::first;
