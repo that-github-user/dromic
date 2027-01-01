@@ -107,7 +107,9 @@ nav:
   - Playground: playground.md
   - API Reference: api.md
   - Conventions & Recipes: conventions.md
-  - Mathematical Derivation: derivation.md
-  - Loxodrome–Orthodrome Paper: loxodrome-orthodrome.md
-  - Accuracy & Benchmarks: accuracy.md
+  - Research:
+      - Two Geodesics & Karney's Conjecture: two-geodesics.md
+      - Loxodrome–Orthodrome Crossings: loxodrome-orthodrome.md
+      - Mathematical Derivation: derivation.md
+      - Accuracy & Benchmarks: accuracy.md
   - Changelog: changelog.md

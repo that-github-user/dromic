@@ -43,6 +43,12 @@
   <meta name="citation_publication_date" content="2026/12/28" />
   <meta name="citation_doi" content="10.5281/zenodo.25741545" />
   <meta name="citation_pdf_url" content="{{ config.site_url }}paper/loxodrome_orthodrome_intersection.pdf" />
+  {% elif page and page.url == "two-geodesics/" %}
+  <meta name="citation_title" content="Geodesic Intersections on an Ellipsoid of Revolution: Proof of a Conjecture of Karney" />
+  <meta name="citation_author" content="that-github-user" />
+  <meta name="citation_publication_date" content="2027/01/01" />
+  <meta name="citation_doi" content="10.5281/zenodo.25857906" />
+  <meta name="citation_pdf_url" content="{{ config.site_url }}paper/two_geodesics.pdf" />
   {% endif %}
 
   <script type="application/ld+json">
@@ -130,6 +136,22 @@
         "url": "https://that-github-user.github.io/dromic/paper/two_geodesics.pdf",
         "datePublished": "2027-01-01",
         "author": { "@type": "Person", "name": "that-github-user" }
+      }
+      {% elif page and page.url == "two-geodesics/" %}
+      ,{
+        "@type": "ScholarlyArticle",
+        "name": "Geodesic Intersections on an Ellipsoid of Revolution: Proof of a Conjecture of Karney",
+        "identifier": "https://doi.org/10.5281/zenodo.25857906",
+        "sameAs": "https://doi.org/10.5281/zenodo.25857906",
+        "url": "https://that-github-user.github.io/dromic/two-geodesics/",
+        "encoding": {
+          "@type": "MediaObject",
+          "contentUrl": "https://that-github-user.github.io/dromic/paper/two_geodesics.pdf",
+          "encodingFormat": "application/pdf"
+        },
+        "datePublished": "2027-01-01",
+        "author": { "@type": "Person", "name": "that-github-user" },
+        "isPartOf": { "@id": "https://that-github-user.github.io/dromic/#software" }
       }
       {% endif %}
     ]
