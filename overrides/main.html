@@ -153,6 +153,71 @@
         "author": { "@type": "Person", "name": "that-github-user" },
         "isPartOf": { "@id": "https://that-github-user.github.io/dromic/#software" }
       }
+      {% elif page and page.url == "faq/" %}
+      ,{
+        "@type": "FAQPage",
+        "@id": "https://that-github-user.github.io/dromic/faq/#faq",
+        "url": "https://that-github-user.github.io/dromic/faq/",
+        "isPartOf": { "@id": "https://that-github-user.github.io/dromic/#software" },
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "What does \"dromic\" mean?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "dromic is a portmanteau of orthodromic (geodesic, shortest-path navigation on the ellipsoid) and loxodromic (rhumb-line, constant-compass-bearing navigation). It is a scientific geodesy library for Python and Rust."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How can exact WGS84 geodesics be faster than Haversine?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Vectorized NumPy Haversine evaluates scalar libm trigonometry on one thread while allocating temporary arrays (~16-21 M/s). With dromic[rust], dromic runs Karney's sixth-order ellipsoidal series in fused AVX-512, AVX2+FMA, or NEON SIMD registers with Rayon threading, reaching 151-306 M/s for exact WGS84 geodesics and 952 M/s for rhumb lines while cutting maximum global error from 37.9 km down to at most 15 nanometers."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Should I install dromic or dromic[rust]?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "pip install dromic installs a 100% pure-Python wheel whose only runtime dependency is numpy>=2.0, with all geodesic, rhumb, polygon, intersection, PyTorch/JAX Array API, and GeoArrow features included. Adding pip install \"dromic[rust]\" installs the companion dromic-rs SIMD and Rayon wheel, which auto-activates on import for 10x-482x higher CPU throughput with zero pyproj dependency."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Why does dromic use (lat, lon) instead of (lon, lat)?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "dromic follows the geodesy and navigation standard (geographiclib, PyGeodesy, geopy, ISO 6709) with latitude first in degrees and distances in meters. For GeoJSON, GeoArrow, Shapely, GeoPandas, and Polars interoperability without extra dependencies, dromic provides from_lonlat, to_lonlat, to_geoarrow, from_geoarrow, from_wkb, and order=\"lonlat\" on cdist and pdist."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How many times can a geodesic and a rhumb line cross?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Two finite shortest segments (one geodesic, one rhumb line) cross at most 3 times globally on any ellipsoid with f < 1, and at most 2 times within one hemisphere. Unbounded curves can cross infinitely often, including tight spirals wrapping millions of times, which dromic solves in O(1) time without stepping through loops."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What is Karney's conjecture, and what did dromic prove?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Charles Karney (2024) conjectured that whenever two unique shortest-path geodesic segments intersect, their intersection is strictly the crossing closest to their midpoints. In dromic v1.2.0 (DOI 10.5281/zenodo.25857906), we proved this holds on every ellipsoid of revolution with -1 <= f < 1 (b <= 2a), proved the 2*pi*b oblate minimum crossing spacing, constructed explicit counterexamples for every f < -1 (b > 2a), extended the bound to triaxial ellipsoids with axis ratio <= sqrt(2), and machine-checked the ellipsoid-of-revolution proof in Lean 4."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What is machine-checked in Lean 4 and AnTT, and what isn't?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "In Lean 4 (paper/lean/, Mathlib 4.33.0), all ellipsoid-of-revolution theorems of the two-geodesics paper including Crossings.karney_iff and the solver's decision rules are verified from elementary definitions with zero sorrys and standard axioms only. In AnTT (paper/formal/, 7,791 items), the analytical theorems of the geodesic-loxodrome and one-evaluation manuscripts are checked, and binary32 margins are verified by interval arithmetic over 8.6 million boxes. Compiled Rust source refinement and floating-point rounding of the two-geodesic solver are not formally proved and are instead validated across hundreds of millions of oracle checks."
+            }
+          }
+        ]
+      }
       {% endif %}
     ]
   }

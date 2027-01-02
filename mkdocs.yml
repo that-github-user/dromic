@@ -112,4 +112,5 @@ nav:
       - Loxodrome–Orthodrome Crossings: loxodrome-orthodrome.md
       - Mathematical Derivation: derivation.md
       - Accuracy & Benchmarks: accuracy.md
+  - FAQ: faq.md
   - Changelog: changelog.md

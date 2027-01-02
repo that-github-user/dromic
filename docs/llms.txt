@@ -32,6 +32,7 @@
 - [Loxodrome–Orthodrome Research Companion](https://that-github-user.github.io/dromic/loxodrome-orthodrome/): Summary of proofs, experimental validation against GeographicLib/PROJ and an 84-digit ODE oracle, and compiled PDFs.
 - [Mathematical Derivation](https://that-github-user.github.io/dromic/derivation/): Sixth-order series formulations, Clairaut invariants, and conditioning bounds.
 - [Accuracy & Benchmarks](https://that-github-user.github.io/dromic/accuracy/): Oracle verification across 6 ellipsoids and throughput benchmarks vs `pyproj`/GeographicLib.
+- [FAQ](https://that-github-user.github.io/dromic/faq/): Answers on naming, `pyproj`/Haversine comparisons, backends, `0-ULP` determinism, `no_std`/WASM/PyTorch/JAX, crossing geometry, Karney's conjecture, and Lean 4/AnTT verification scope.
 
 ## Research Papers (Zenodo DOIs & PDFs)
 
