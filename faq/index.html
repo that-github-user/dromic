@@ -1,0 +1,1764 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Frequently asked questions about dromic — WGS84 vs. Haversine speed, pyproj/GeographicLib comparisons, backends, Rust/WASM/PyTorch/JAX support, geodesic–loxodrome crossings, Karney's conjecture, and Lean 4 formal verification.">
+      
+      
+      
+        <link rel="canonical" href="https://that-github-user.github.io/dromic/faq/">
+      
+      
+        <link rel="prev" href="../accuracy/">
+      
+      
+        <link rel="next" href="../changelog/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>FAQ - dromic</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/_mkdocstrings.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  
+  
+  
+  
+  
+  
+
+  
+  <meta name="google-site-verification" content="8Irx4drPMLN2BVYC8ZHmC4i8m30R20S5eM2SIc_62yE" />
+  
+  
+
+  <link rel="icon" type="image/svg+xml" href="https://that-github-user.github.io/dromic/assets/favicon.svg" />
+  <link rel="icon" type="image/png" sizes="96x96" href="https://that-github-user.github.io/dromic/assets/favicon.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="https://that-github-user.github.io/dromic/assets/apple-touch-icon.png" />
+  <link rel="shortcut icon" href="https://that-github-user.github.io/dromic/favicon.ico" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="dromic" />
+  <meta property="og:title" content="FAQ — dromic" />
+  <meta property="og:description" content="Frequently asked questions about dromic — WGS84 vs. Haversine speed, pyproj/GeographicLib comparisons, backends, Rust/WASM/PyTorch/JAX support, geodesic–loxodrome crossings, Karney&#39;s conjecture, and Lean 4 formal verification." />
+  <meta property="og:url" content="https://that-github-user.github.io/dromic/faq/" />
+  <meta property="og:image" content="https://that-github-user.github.io/dromic/assets/social_preview.png" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="1280" />
+  <meta property="og:image:height" content="640" />
+  <meta property="og:image:alt" content="dromic: 3D orthographic ellipsoid globe and ellipsoidal Mercator visualization of geodesic and loxodrome crossings" />
+
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="FAQ — dromic" />
+  <meta name="twitter:description" content="Frequently asked questions about dromic — WGS84 vs. Haversine speed, pyproj/GeographicLib comparisons, backends, Rust/WASM/PyTorch/JAX support, geodesic–loxodrome crossings, Karney&#39;s conjecture, and Lean 4 formal verification." />
+  <meta name="twitter:image" content="https://that-github-user.github.io/dromic/assets/social_preview.png" />
+  <meta name="twitter:image:alt" content="dromic: 3D orthographic ellipsoid globe and ellipsoidal Mercator visualization of geodesic and loxodrome crossings" />
+
+  
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareSourceCode",
+        "@id": "https://that-github-user.github.io/dromic/#software",
+        "name": "dromic",
+        "alternateName": ["dromic-core", "dromic-rs"],
+        "description": "Nanometer-accurate, vectorized ellipsoidal geodesic (orthodrome), rhumb line (loxodrome), and geodesic-loxodrome intersection library for Python and pure-Rust multi-ISA SIMD (AVX-512, AVX2, NEON, WebAssembly).",
+        "url": "https://that-github-user.github.io/dromic/",
+        "codeRepository": "https://github.com/that-github-user/dromic",
+        "programmingLanguage": ["Python", "Rust", "WebAssembly"],
+        "runtimePlatform": ["Python >= 3.11", "Rust no_std", "WebAssembly"],
+        "operatingSystem": "Linux, macOS, Windows, Web",
+        "license": "https://opensource.org/licenses/MIT",
+        "version": "1.2.0",
+        "keywords": "geodesy, geodesic, orthodrome, rhumb line, loxodrome, geodesic intersections, Karney conjecture, geodesic loxodrome intersection, WGS84, ellipsoid, Karney geodesic, Lean 4, Rust SIMD, PyO3, NumPy, WebAssembly",
+        "image": "https://that-github-user.github.io/dromic/assets/social_preview.png",
+        "author": {
+          "@type": "Person",
+          "name": "that-github-user",
+          "url": "https://github.com/that-github-user"
+        },
+        "sameAs": [
+          "https://github.com/that-github-user/dromic",
+          "https://pypi.org/project/dromic/",
+          "https://pypi.org/project/dromic-rs/",
+          "https://crates.io/crates/dromic-core",
+          "https://docs.rs/dromic-core/",
+          "https://doi.org/10.5281/zenodo.25254503",
+          "https://doi.org/10.5281/zenodo.25778655",
+          "https://doi.org/10.5281/zenodo.25857906"
+        ]
+      }
+      
+      ,{
+        "@type": "FAQPage",
+        "@id": "https://that-github-user.github.io/dromic/faq/#faq",
+        "url": "https://that-github-user.github.io/dromic/faq/",
+        "isPartOf": { "@id": "https://that-github-user.github.io/dromic/#software" },
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "What does \"dromic\" mean?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "dromic is a portmanteau of orthodromic (geodesic, shortest-path navigation on the ellipsoid) and loxodromic (rhumb-line, constant-compass-bearing navigation). It is a scientific geodesy library for Python and Rust."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How can exact WGS84 geodesics be faster than Haversine?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Vectorized NumPy Haversine evaluates scalar libm trigonometry on one thread while allocating temporary arrays (~16-21 M/s). With dromic[rust], dromic runs Karney's sixth-order ellipsoidal series in fused AVX-512, AVX2+FMA, or NEON SIMD registers with Rayon threading, reaching 151-306 M/s for exact WGS84 geodesics and 952 M/s for rhumb lines while cutting maximum global error from 37.9 km down to at most 15 nanometers."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Should I install dromic or dromic[rust]?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "pip install dromic installs a 100% pure-Python wheel whose only runtime dependency is numpy>=2.0, with all geodesic, rhumb, polygon, intersection, PyTorch/JAX Array API, and GeoArrow features included. Adding pip install \"dromic[rust]\" installs the companion dromic-rs SIMD and Rayon wheel, which auto-activates on import for 10x-482x higher CPU throughput with zero pyproj dependency."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Why does dromic use (lat, lon) instead of (lon, lat)?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "dromic follows the geodesy and navigation standard (geographiclib, PyGeodesy, geopy, ISO 6709) with latitude first in degrees and distances in meters. For GeoJSON, GeoArrow, Shapely, GeoPandas, and Polars interoperability without extra dependencies, dromic provides from_lonlat, to_lonlat, to_geoarrow, from_geoarrow, from_wkb, and order=\"lonlat\" on cdist and pdist."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How many times can a geodesic and a rhumb line cross?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Two finite shortest segments (one geodesic, one rhumb line) cross at most 3 times globally on any ellipsoid with f < 1, and at most 2 times within one hemisphere. Unbounded curves can cross infinitely often, including tight spirals wrapping millions of times, which dromic solves in O(1) time without stepping through loops."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What is Karney's conjecture, and what did dromic prove?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Charles Karney (2024) conjectured that whenever two unique shortest-path geodesic segments intersect, their intersection is strictly the crossing closest to their midpoints. In dromic v1.2.0 (DOI 10.5281/zenodo.25857906), we proved this holds on every ellipsoid of revolution with -1 <= f < 1 (b <= 2a), proved the 2*pi*b oblate minimum crossing spacing, constructed explicit counterexamples for every f < -1 (b > 2a), extended the bound to triaxial ellipsoids with axis ratio <= sqrt(2), and machine-checked the ellipsoid-of-revolution proof in Lean 4."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What is machine-checked in Lean 4 and AnTT, and what isn't?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "In Lean 4 (paper/lean/, Mathlib 4.33.0), all ellipsoid-of-revolution theorems of the two-geodesics paper including Crossings.karney_iff and the solver's decision rules are verified from elementary definitions with zero sorrys and standard axioms only. In AnTT (paper/formal/, 7,791 items), the analytical theorems of the geodesic-loxodrome and one-evaluation manuscripts are checked, and binary32 margins are verified by interval arithmetic over 8.6 million boxes. Compiled Rust source refinement and floating-point rounding of the two-geodesic solver are not formally proved and are instead validated across hundreds of millions of oracle checks."
+            }
+          }
+        ]
+      }
+      
+    ]
+  }
+  </script>
+
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="teal">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#frequently-asked-questions" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="dromic" class="md-header__button md-logo" aria-label="dromic" data-md-component="logo">
+      
+  <img src="../assets/favicon.svg" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            dromic
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              FAQ
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="teal"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="teal"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/that-github-user/dromic" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    that-github-user/dromic
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href=".." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../explorer/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Explorer
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../playground/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Playground
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../api/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  API Reference
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../conventions/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Conventions & Recipes
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../two-geodesics/" class="md-tabs__link">
+          
+  
+  
+  Research
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    <li class="md-tabs__item md-tabs__item--active">
+      <a href="./" class="md-tabs__link">
+        
+  
+  
+    
+  
+  FAQ
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../changelog/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Changelog
+
+      </a>
+    </li>
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="dromic" class="md-nav__button md-logo" aria-label="dromic" data-md-component="logo">
+      
+  <img src="../assets/favicon.svg" alt="logo">
+
+    </a>
+    dromic
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/that-github-user/dromic" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    that-github-user/dromic
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../explorer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Explorer
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../playground/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Playground
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../conventions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Conventions & Recipes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Research
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Research
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../two-geodesics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Two Geodesics & Karney's Conjecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../loxodrome-orthodrome/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Loxodrome–Orthodrome Crossings
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../derivation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Mathematical Derivation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../accuracy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Accuracy & Benchmarks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    FAQ
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    FAQ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#general-comparisons" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        General &amp; Comparisons
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="General &amp; Comparisons">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-does-dromic-mean" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What does "dromic" mean?
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#when-should-i-use-dromic-instead-of-pyproj-geographiclib-pygeodesy-or-haversine" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When should I use dromic instead of pyproj, geographiclib, PyGeodesy, or Haversine?
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#how-can-exact-wgs84-geodesics-be-faster-than-haversine" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How can exact WGS84 geodesics be faster than Haversine?
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#why-does-dromic-use-lat-lon-instead-of-lon-lat" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why does dromic use (lat, lon) instead of (lon, lat)?
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#installation-backends-ecosystem" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Installation, Backends &amp; Ecosystem
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Installation, Backends &amp; Ecosystem">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#should-i-install-dromic-or-dromicrust" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Should I install dromic or dromic[rust]?
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#how-do-i-check-or-switch-backends-and-are-results-deterministic-across-cpus-and-threads" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How do I check or switch backends, and are results deterministic across CPUs and threads?
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#does-dromic-work-with-rust-no_std-webassembly-pytorch-jax-or-free-threaded-python" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Does dromic work with Rust (no_std), WebAssembly, PyTorch, JAX, or free-threaded Python?
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#how-does-dromic-handle-nan-invalid-latitudes-masked-arrays-or-nulls-in-batches" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How does dromic handle NaN, invalid latitudes, masked arrays, or nulls in batches?
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ellipsoids-geometry-intersections" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Ellipsoids, Geometry &amp; Intersections
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Ellipsoids, Geometry &amp; Intersections">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-is-the-difference-between-a-geodesic-orthodrome-and-a-rhumb-line-loxodrome" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What is the difference between a geodesic (orthodrome) and a rhumb line (loxodrome)?
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#how-many-times-can-a-geodesic-and-a-rhumb-line-cross" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How many times can a geodesic and a rhumb line cross?
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#in-the-3d-explorers-full-orbit-preset-why-are-there-4-crossings-and-why-dont-1-and-4-coincide-on-wgs84" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        In the 3D Explorer's "Full Orbit" preset, why are there 4 crossings, and why don't #1 and #4 coincide on WGS84?
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#why-dont-dromics-intersection-solvers-need-iteration" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why don't dromic's intersection solvers need iteration?
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#which-ellipsoids-are-supported-and-why-does-the-explorers-karney-conjecture-demo-go-up-to-ba-25" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Which ellipsoids are supported, and why does the Explorer's Karney Conjecture demo go up to b/a = 2.5?
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-does-max-curve-gap-nm-mean-in-the-explorer-and-benchmarks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What does "Max Curve Gap (nm)" mean in the Explorer and benchmarks?
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#proofs-accuracy-citation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Proofs, Accuracy &amp; Citation
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Proofs, Accuracy &amp; Citation">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-is-karneys-conjecture-and-what-did-dromic-prove" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What is Karney's conjecture, and what did dromic prove?
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-is-machine-checked-in-lean-4-and-antt-and-what-isnt" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What is machine-checked in Lean 4 and AnTT — and what isn't?
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#how-do-i-cite-dromic-or-its-research-papers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How do I cite dromic or its research papers?
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../changelog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#general-comparisons" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        General &amp; Comparisons
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="General &amp; Comparisons">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-does-dromic-mean" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What does "dromic" mean?
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#when-should-i-use-dromic-instead-of-pyproj-geographiclib-pygeodesy-or-haversine" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When should I use dromic instead of pyproj, geographiclib, PyGeodesy, or Haversine?
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#how-can-exact-wgs84-geodesics-be-faster-than-haversine" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How can exact WGS84 geodesics be faster than Haversine?
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#why-does-dromic-use-lat-lon-instead-of-lon-lat" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why does dromic use (lat, lon) instead of (lon, lat)?
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#installation-backends-ecosystem" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Installation, Backends &amp; Ecosystem
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Installation, Backends &amp; Ecosystem">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#should-i-install-dromic-or-dromicrust" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Should I install dromic or dromic[rust]?
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#how-do-i-check-or-switch-backends-and-are-results-deterministic-across-cpus-and-threads" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How do I check or switch backends, and are results deterministic across CPUs and threads?
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#does-dromic-work-with-rust-no_std-webassembly-pytorch-jax-or-free-threaded-python" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Does dromic work with Rust (no_std), WebAssembly, PyTorch, JAX, or free-threaded Python?
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#how-does-dromic-handle-nan-invalid-latitudes-masked-arrays-or-nulls-in-batches" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How does dromic handle NaN, invalid latitudes, masked arrays, or nulls in batches?
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ellipsoids-geometry-intersections" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Ellipsoids, Geometry &amp; Intersections
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Ellipsoids, Geometry &amp; Intersections">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-is-the-difference-between-a-geodesic-orthodrome-and-a-rhumb-line-loxodrome" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What is the difference between a geodesic (orthodrome) and a rhumb line (loxodrome)?
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#how-many-times-can-a-geodesic-and-a-rhumb-line-cross" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How many times can a geodesic and a rhumb line cross?
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#in-the-3d-explorers-full-orbit-preset-why-are-there-4-crossings-and-why-dont-1-and-4-coincide-on-wgs84" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        In the 3D Explorer's "Full Orbit" preset, why are there 4 crossings, and why don't #1 and #4 coincide on WGS84?
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#why-dont-dromics-intersection-solvers-need-iteration" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why don't dromic's intersection solvers need iteration?
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#which-ellipsoids-are-supported-and-why-does-the-explorers-karney-conjecture-demo-go-up-to-ba-25" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Which ellipsoids are supported, and why does the Explorer's Karney Conjecture demo go up to b/a = 2.5?
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-does-max-curve-gap-nm-mean-in-the-explorer-and-benchmarks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What does "Max Curve Gap (nm)" mean in the Explorer and benchmarks?
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#proofs-accuracy-citation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Proofs, Accuracy &amp; Citation
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Proofs, Accuracy &amp; Citation">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-is-karneys-conjecture-and-what-did-dromic-prove" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What is Karney's conjecture, and what did dromic prove?
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-is-machine-checked-in-lean-4-and-antt-and-what-isnt" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What is machine-checked in Lean 4 and AnTT — and what isn't?
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#how-do-i-cite-dromic-or-its-research-papers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How do I cite dromic or its research papers?
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="frequently-asked-questions">Frequently Asked Questions<a class="headerlink" href="#frequently-asked-questions" title="Permanent link">&para;</a></h1>
+<p>Quick answers to the most common questions about <code>dromic</code> (<code>v1.2.0</code>), its geometry, performance, backends, and machine-checked proofs. For deeper details, see <a href="../conventions/">Conventions &amp; Recipes</a>, <a href="../accuracy/">Accuracy &amp; Benchmarks</a>, and the <a href="../two-geodesics/">Research</a> pages.</p>
+<hr />
+<h2 id="general-comparisons">General &amp; Comparisons<a class="headerlink" href="#general-comparisons" title="Permanent link">&para;</a></h2>
+<h3 id="what-does-dromic-mean">What does "dromic" mean?<a class="headerlink" href="#what-does-dromic-mean" title="Permanent link">&para;</a></h3>
+<p><code>dromic</code> is a portmanteau of <strong>orthodromic</strong> (geodesic — shortest-path navigation on the ellipsoid) and <strong>loxodromic</strong> (rhumb-line — constant-compass-bearing navigation).</p>
+<p><em>(Disambiguation: this project is a scientific geodesy library for Python and Rust. It is unrelated to Philippine DSWD DROMIC disaster reports or the R package DRomics.)</em></p>
+<h3 id="when-should-i-use-dromic-instead-of-pyproj-geographiclib-pygeodesy-or-haversine">When should I use <code>dromic</code> instead of <code>pyproj</code>, <code>geographiclib</code>, <code>PyGeodesy</code>, or Haversine?<a class="headerlink" href="#when-should-i-use-dromic-instead-of-pyproj-geographiclib-pygeodesy-or-haversine" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">If you need…</th>
+<th style="text-align: left;">Recommended tool</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Nanometer-accurate WGS84 or custom-ellipsoid distances, bearings, areas, distance matrices, cross-track, or intersections at <code>22–952 M/s</code> with <strong>no C/PROJ dependency</strong></td>
+<td style="text-align: left;"><strong><code>dromic</code></strong> (add <code>dromic[rust]</code> for maximum CPU speed)</td>
+</tr>
+<tr>
+<td style="text-align: left;">GPU execution or exact automatic differentiation (<code>PyTorch</code>, <code>JAX</code>, Array API)</td>
+<td style="text-align: left;"><strong><code>dromic</code></strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">Exact ellipsoidal <strong>geodesic–loxodrome</strong>, <strong>rhumb–rhumb</strong>, or search-free <strong>two-geodesic</strong> intersections</td>
+<td style="text-align: left;"><strong><code>dromic</code></strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">Full CRS / EPSG coordinate reference system projections (UTM, Web Mercator, datum shifts, NADCON/NTv2 grids)</td>
+<td style="text-align: left;"><strong><code>pyproj</code> / PROJ</strong> (pair it with <code>dromic</code> via <code>from_lonlat</code> / <code>to_lonlat</code> if you need both)</td>
+</tr>
+</tbody>
+</table>
+<p>Compared to <code>geographiclib</code> and <code>PyGeodesy</code>, <code>dromic</code> matches Karney's <code>&lt;= 15 nm</code> IEEE-754 precision floor while running vectorized across arrays in NumPy, multi-ISA Rust SIMD, or PyTorch/JAX (<code>10^4x–10^5x</code> faster on large batches). Compared to spherical Haversine, <code>dromic</code> eliminates up to <code>37.9 km</code> of global error while running faster.</p>
+<h3 id="how-can-exact-wgs84-geodesics-be-faster-than-haversine">How can exact WGS84 geodesics be faster than Haversine?<a class="headerlink" href="#how-can-exact-wgs84-geodesics-be-faster-than-haversine" title="Permanent link">&para;</a></h3>
+<p>Vectorized NumPy Haversine evaluates spherical trigonometry one scalar <code>libm</code> call at a time on a single thread while allocating several temporary arrays per call (<code>~16–21 M/s</code>).</p>
+<p>With <code>dromic[rust]</code>, <code>dromic</code> executes Karney's sixth-order ellipsoidal series and bounded-domain Remez/Estrin transcendentals in fused <code>AVX-512</code> (8-lane), <code>AVX2+FMA</code> (4-lane), or <code>NEON</code> (2-lane) SIMD registers with Rayon threading and zero intermediate heap allocations. On WGS84, that reaches <strong><code>151–306 M/s</code></strong> for exact geodesics and <strong><code>952 M/s</code></strong> for rhumb lines — beating single-threaded NumPy Haversine even on one CPU core, while reducing maximum global error from <strong><code>37.9 km</code> to <code>&lt;= 15 nanometers</code></strong>.</p>
+<h3 id="why-does-dromic-use-lat-lon-instead-of-lon-lat">Why does <code>dromic</code> use <code>(lat, lon)</code> instead of <code>(lon, lat)</code>?<a class="headerlink" href="#why-does-dromic-use-lat-lon-instead-of-lon-lat" title="Permanent link">&para;</a></h3>
+<p><code>dromic</code> follows the geodesy and navigation standard (<code>geographiclib</code>, <code>PyGeodesy</code>, <code>geopy</code>, ISO 6709), where latitude comes first, angles are in degrees, distances are in meters, and azimuths are clockwise from North in <code>[0, 360)</code>.</p>
+<p>To interoperate with <code>(x=lon, y=lat)</code> ecosystems (GeoJSON, Shapely, GeoPandas, GeoArrow, Polars) with <strong>zero extra dependencies</strong>, use:</p>
+<ul>
+<li><code>dromic.from_lonlat(coords)</code> / <code>dromic.to_lonlat(coords)</code> — supports <code>(..., 2)</code> arrays, <code>MaskedArray</code>, <code>__geo_interface__</code>, and Arrow C Data streams (<code>__arrow_c_array__</code> / <code>__arrow_c_stream__</code>).</li>
+<li><code>dromic.to_geoarrow(coords)</code> / <code>dromic.from_geoarrow(...)</code> / <code>dromic.from_wkb(...)</code> — zero-<code>pyarrow</code> GeoArrow and WKB interop.</li>
+<li><code>order="lonlat"</code> directly on <code>geodesic_cdist</code>, <code>geodesic_pdist</code>, <code>rhumb_cdist</code>, and <code>rhumb_pdist</code>.</li>
+<li>Direct 1-D Polars/PyArrow columns passed straight into <code>geodesic_*</code> and <code>rhumb_*</code> (zero-copy for null-free <code>float64</code>).</li>
+</ul>
+<p>See <a href="../conventions/#ecosystem-interop-recipes-geoarrow-polars-pyarrow-geopandas-shapely-pandas-xarray-pytorch">Conventions &amp; Recipes</a> for copy-paste examples.</p>
+<hr />
+<h2 id="installation-backends-ecosystem">Installation, Backends &amp; Ecosystem<a class="headerlink" href="#installation-backends-ecosystem" title="Permanent link">&para;</a></h2>
+<h3 id="should-i-install-dromic-or-dromicrust">Should I install <code>dromic</code> or <code>dromic[rust]</code>?<a class="headerlink" href="#should-i-install-dromic-or-dromicrust" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong><code>pip install dromic</code></strong> installs a <strong>100% pure-Python <code>py3-none-any</code> wheel</strong> whose only runtime dependency is <code>numpy&gt;=2.0</code> (a 1-package CycloneDX SBOM, no C compiler, no <code>PROJ</code>). Every single API — rhumb lines, Karney geodesics, polygons, intersections, spatial queries, PyTorch/JAX Array API, and GeoArrow — works out of the box. Best for air-gapped environments, minimal containers, Pyodide, or GPU/autodiff workloads.</li>
+<li><strong><code>pip install "dromic[rust]"</code></strong> adds the companion <code>dromic-rs</code> prebuilt wheel (multi-ISA SIMD + Rayon, <code>1.7 ms</code> cold start). It <strong>auto-activates on import</strong> and accelerates all CPU workloads by <code>10x–482x</code> with zero code changes and zero <code>pyproj</code> import.</li>
+</ul>
+<p>Optional extras <code>dromic[numba]</code> (for inlining <code>dromic.numba</code> device kernels inside your own <code>@numba.njit</code> loops with zero FFI overhead) and <code>dromic[pyproj]</code> (optional PROJ C backend/oracle) are also available.</p>
+<h3 id="how-do-i-check-or-switch-backends-and-are-results-deterministic-across-cpus-and-threads">How do I check or switch backends, and are results deterministic across CPUs and threads?<a class="headerlink" href="#how-do-i-check-or-switch-backends-and-are-results-deterministic-across-cpus-and-threads" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">dromic</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="nb">print</span><span class="p">(</span><span class="n">dromic</span><span class="o">.</span><span class="n">get_backend</span><span class="p">())</span>       <span class="c1"># "rust" if dromic[rust] is installed, else "numpy"</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="nb">print</span><span class="p">(</span><span class="n">dromic</span><span class="o">.</span><span class="n">rust</span><span class="o">.</span><span class="n">cpu_isa</span><span class="p">())</span>      <span class="c1"># e.g. "avx512", "avx2", "neon", or "scalar" (requires dromic[rust])</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="k">with</span> <span class="n">dromic</span><span class="o">.</span><span class="n">backend</span><span class="p">(</span><span class="s2">"numpy"</span><span class="p">):</span>     <span class="c1"># thread/task-scoped override via contextvars</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    <span class="n">d</span> <span class="o">=</span> <span class="n">dromic</span><span class="o">.</span><span class="n">geodesic_distance</span><span class="p">(</span><span class="mf">36.85</span><span class="p">,</span> <span class="o">-</span><span class="mf">76.29</span><span class="p">,</span> <span class="mf">50.80</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.09</span><span class="p">)</span>
+</code></pre></div>
+<p>You can also set <code>DROMIC_BACKEND=numpy|rust|numba|auto</code> at startup, or pin a host-supported SIMD level with <code>DROMIC_SIMD=scalar|neon|avx2|avx512</code>.</p>
+<p>In the Rust engine, results are <strong>bit-identical (<code>0 ULP</code>)</strong> across ISAs (<code>scalar == neon == avx2 == avx512</code>) and between single-threaded and multi-threaded Rayon execution (<code>1T == MT</code>), and <code>pdist</code> guarantees exact symmetry (<code>mat[i, j] == mat[j, i]</code>). For <code>os.fork()</code>-safe single-threaded execution that never spawns Rayon worker threads, pass <code>parallel=False</code> to <code>set_backend</code> / <code>backend(...)</code> or <code>threads=1</code> per call.</p>
+<h3 id="does-dromic-work-with-rust-no_std-webassembly-pytorch-jax-or-free-threaded-python">Does <code>dromic</code> work with Rust (<code>no_std</code>), WebAssembly, PyTorch, JAX, or free-threaded Python?<a class="headerlink" href="#does-dromic-work-with-rust-no_std-webassembly-pytorch-jax-or-free-threaded-python" title="Permanent link">&para;</a></h3>
+<p>Yes across all five:</p>
+<ul>
+<li><strong>Rust (<code>#![no_std]</code>):</strong> Depend directly on <a href="https://crates.io/crates/dromic-core"><code>dromic-core</code></a> on crates.io (<a href="https://docs.rs/dromic-core/">docs.rs</a>). Supports <code>no_std</code> + <code>libm</code>/<code>alloc</code>, with <code>#![deny(unsafe_code)]</code> outside SIMD intrinsics.</li>
+<li><strong>WebAssembly:</strong> <code>dromic-core</code> compiles cleanly to <code>wasm32-unknown-unknown</code> — powering the live 60 FPS <a href="../explorer/">3D Crossing Explorer</a> right in your browser.</li>
+<li><strong>PyTorch &amp; JAX (Python Array API 2023.12):</strong> Pass PyTorch tensors or JAX arrays directly to <code>{rhumb,geodesic}_{inverse,direct,distance,azimuth,cdist,pdist,leg_lengths,path_length,intermediate}</code> (and PyTorch tensors to all five <code>geodesic_rhumb_*</code> intersection functions). Runs on CPU or GPU with exact WGS84 first derivatives and zero-<code>NaN</code> VJPs at poles and coincident points. Enable <code>jax_enable_x64=True</code> in JAX for full nanometer <code>float64</code> precision.</li>
+<li><strong>Free-threaded Python (<code>3.14t</code> / <code>3.15t</code>):</strong> Core <code>dromic</code> is pure Python with thread-safe immutable backend snapshots, and <code>dromic-rs</code> declares <code>#[pymodule(gil_used = false)]</code> with dedicated free-threaded wheels (<code>cp314t</code>, <code>cp315-abi3t</code>).</li>
+</ul>
+<h3 id="how-does-dromic-handle-nan-invalid-latitudes-masked-arrays-or-nulls-in-batches">How does <code>dromic</code> handle <code>NaN</code>, invalid latitudes, masked arrays, or nulls in batches?<a class="headerlink" href="#how-does-dromic-handle-nan-invalid-latitudes-masked-arrays-or-nulls-in-batches" title="Permanent link">&para;</a></h3>
+<p><code>dromic</code> <strong>never raises exceptions or emits floating-point warnings on domain values inside a batch</strong>:</p>
+<ul>
+<li>Any lane with <code>|lat| &gt; 90°</code>, <code>NaN</code>, or <code>±Inf</code> produces <code>NaN</code> in that lane's output without affecting valid lanes.</li>
+<li><code>np.ma.MaskedArray</code> masked entries and nullable Arrow / Polars values are converted deterministically to <code>NaN</code>.</li>
+<li>Non-intersecting or collinear segment pairs return <code>(nan, nan, nan, nan)</code> in single-hit APIs (<code>*_intersect</code>, <code>*_segment_intersect</code>, <code>*_intersect_next</code>) and empty <code>(0,)</code> <code>float64</code> arrays in multi-hit APIs (<code>*_intersections_within</code>, <code>*_segment_intersections</code>).</li>
+</ul>
+<hr />
+<h2 id="ellipsoids-geometry-intersections">Ellipsoids, Geometry &amp; Intersections<a class="headerlink" href="#ellipsoids-geometry-intersections" title="Permanent link">&para;</a></h2>
+<h3 id="what-is-the-difference-between-a-geodesic-orthodrome-and-a-rhumb-line-loxodrome">What is the difference between a geodesic (orthodrome) and a rhumb line (loxodrome)?<a class="headerlink" href="#what-is-the-difference-between-a-geodesic-orthodrome-and-a-rhumb-line-loxodrome" title="Permanent link">&para;</a></h3>
+<ul>
+<li>A <strong>geodesic (orthodrome)</strong> is the locally shortest path on the ellipsoid (the ellipsoidal generalization of a great circle). Its compass heading changes continuously along the route unless it travels along the equator or a meridian.</li>
+<li>A <strong>rhumb line (loxodrome)</strong> crosses every meridian at a constant compass azimuth. On a Mercator map it is a straight line, but on the globe any oblique rhumb line spirals endlessly around the poles — reaching each pole in <strong>finite arc length</strong> despite wrapping infinitely many times in longitude.</li>
+</ul>
+<p>Finding exact crossings between the two arises in maritime and aviation corridor routing, airspace/FIR/EEZ boundary checks (many treaty and airspace boundaries follow rhumb lines or parallels while aircraft and ships follow geodesics), and satellite ground-track geometry.</p>
+<h3 id="how-many-times-can-a-geodesic-and-a-rhumb-line-cross">How many times can a geodesic and a rhumb line cross?<a class="headerlink" href="#how-many-times-can-a-geodesic-and-a-rhumb-line-cross" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Finite shortest segments:</strong> At most <strong>3 times</strong> globally on any ellipsoid with <code>f &lt; 1</code> (and at most <strong>2 times</strong> if both curves stay within one hemisphere). You can see a classic 3-crossing pair immediately in the <a href="../explorer/">3D Explorer</a> (<code>3 Crossings</code> preset).</li>
+<li><strong>Unbounded curves:</strong> Infinitely many times whenever the rhumb line spirals across the geodesic's latitude band <span class="arithmatex">\([-\phi_{\max}, +\phi_{\max}]\)</span>, or when the geodesic repeatedly winds around the ellipsoid across an oblique rhumb line. Even when the closest crossing lies <code>847</code> or <code>8.4 million</code> wraps down a tight spiral, <code>dromic</code> locates it in <strong><code>O(1)</code> time</strong> (sub-microsecond) without marching around the loops.</li>
+</ul>
+<h3 id="in-the-3d-explorers-full-orbit-preset-why-are-there-4-crossings-and-why-dont-1-and-4-coincide-on-wgs84">In the 3D Explorer's "Full Orbit" preset, why are there 4 crossings, and why don't #1 and #4 coincide on WGS84?<a class="headerlink" href="#in-the-3d-explorers-full-orbit-preset-why-are-there-4-crossings-and-why-dont-1-and-4-coincide-on-wgs84" title="Permanent link">&para;</a></h3>
+<p>On a <strong>Sphere</strong> (<code>f = 0</code>), a great circle is closed: after one full <code>360°</code> revolution (<code>~40,030 km</code>), the geodesic returns to the exact starting point, so crossing <code>#4</code> coincides with crossing <code>#1</code> (one full orbit later in arc length <code>s_g</code>).</p>
+<p>On an <strong>oblate ellipsoid</strong> like <strong>WGS84</strong> (<code>f ≈ 1/298.257</code>), a non-equatorial, non-meridional geodesic <strong>does not close</strong> after one revolution. Equatorial flattening causes the ascending node to precess westward by roughly <span class="arithmatex">\(2\pi f \sin\alpha_0\)</span> per orbit (about <code>~1.2°</code> of longitude, or <code>~130 km</code> at the equator). Crossing <code>#4</code> therefore lands slightly offset from <code>#1</code> — a real geometric property of ellipsoidal geodesics that you can watch disappear when switching the Explorer between <code>WGS84</code> and <code>Sphere</code>.</p>
+<h3 id="why-dont-dromics-intersection-solvers-need-iteration">Why don't <code>dromic</code>'s intersection solvers need iteration?<a class="headerlink" href="#why-dont-dromics-intersection-solvers-need-iteration" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Geodesic–loxodrome (<code>geodesic_rhumb_*</code>):</strong> Using Clairaut's invariant, the geodesic is split into monotone latitude pieces where at most one crossing per longitude sheet can exist. On each piece, the crossing is computed directly as a rational quotient of 16 fixed samples (guaranteed error <code>&lt; 1e-16 rad</code>, even at tangencies). On Earth-like ellipsoids (<code>v1.1.0</code>), the Rust SIMD solver selects the winning piece in <code>binary32</code> using interval-proved rounding margins and then evaluates a single fourth-order Taylor quotient in <code>binary64</code> — reaching <strong><code>73 ns</code></strong> closest crossing and <strong><code>53 ns</code></strong> next crossing on one AVX-512 core (<code>0.48 nm</code> median error). See the <a href="../loxodrome-orthodrome/">Loxodrome–Orthodrome Research Companion</a>.</li>
+<li><strong>Two geodesics (<code>geodesic_intersections_within</code>, <code>v1.2.0</code>):</strong> On oblate ellipsoids, two hemisphere passes cross if and only if their equatorial endpoints interlace. Encoding pass longitudes modulo <span class="arithmatex">\(2^{64}\)</span> enumerates every crossing without search or duplicate pruning, and two evaluations on the auxiliary sphere pinpoint each intersection to machine precision — taking <strong><code>1.5 µs</code> vs. <code>50 µs</code> in GeographicLib</strong> for all crossings within <code>60,000 km</code>. See <a href="../two-geodesics/">Two Geodesics &amp; Karney's Conjecture</a>.</li>
+</ul>
+<h3 id="which-ellipsoids-are-supported-and-why-does-the-explorers-karney-conjecture-demo-go-up-to-ba-25">Which ellipsoids are supported, and why does the Explorer's Karney Conjecture demo go up to <code>b/a = 2.5</code>?<a class="headerlink" href="#which-ellipsoids-are-supported-and-why-does-the-explorers-karney-conjecture-demo-go-up-to-ba-25" title="Permanent link">&para;</a></h3>
+<p><code>dromic</code> ships <strong>7 built-in presets</strong> (<code>WGS84</code>, <code>GRS80</code>, <code>NAD83</code>, <code>CLARKE1866</code>, <code>FAI_SPHERE</code>, <code>MARS</code>, <code>MOON</code>) and accepts any custom <code>Ellipsoid(a, f)</code> (oblate, spherical, or prolate) with <strong><code>|f| &lt;= 0.01</code></strong>:</p>
+<ul>
+<li><code>Ellipsoid</code> methods cover <code>rhumb_*</code>, <code>geodesic_*</code>, <code>*_polygon_area_perimeter</code>, <code>rhumb_intersect*</code>, <code>rhumb_segment_intersect*</code>, and all five <code>geodesic_rhumb_*</code> intersection functions across the full <code>|f| &lt;= 0.01</code> domain (and <code>dromic-core</code> exposes the same in Rust).</li>
+<li>Top-level two-geodesic intersection functions (<code>geodesic_intersect</code>, <code>geodesic_segment_intersect</code>, <code>geodesic_intersections_within</code>) are specialized for WGS84 in <code>v1.2.0</code>.</li>
+<li>Because Karney's conjecture only breaks for strongly prolate ellipsoids (<code>f &lt; -1</code>, i.e., <code>b/a &gt; 2.0</code>), the <a href="../explorer/">3D Explorer's</a> <strong>Karney Conjecture</strong> preset runs a dedicated 16-point Gauss–Legendre Clairaut geodesic integrator compiled into WebAssembly specifically to visualize arbitrary flattenings smoothly from <code>WGS84</code> up through <code>b/a = 2.5</code> (<code>f = -3/2</code>).</li>
+</ul>
+<h3 id="what-does-max-curve-gap-nm-mean-in-the-explorer-and-benchmarks">What does "Max Curve Gap (nm)" mean in the Explorer and benchmarks?<a class="headerlink" href="#what-does-max-curve-gap-nm-mean-in-the-explorer-and-benchmarks" title="Permanent link">&para;</a></h3>
+<p>When <code>dromic</code> returns a crossing <code>(lat, lon, s_g, s_r)</code>, <strong>curve gap</strong> is the residual distance (in <strong>nanometers</strong>, <code>1 nm = 10⁻⁹ m</code>) between the point reached by stepping <code>s_g</code> along the geodesic and the point reached by stepping <code>s_r</code> along the rhumb line (or equivalently, the orthogonal distance of the reported point from both curves). On WGS84, typical crossings have a <strong><code>0.48 nm</code> median</strong> position error and <strong><code>&lt;= 15 nm</code></strong> curve gap across random, near-polar, tangential, and multi-million-wrap spirals.</p>
+<hr />
+<h2 id="proofs-accuracy-citation">Proofs, Accuracy &amp; Citation<a class="headerlink" href="#proofs-accuracy-citation" title="Permanent link">&para;</a></h2>
+<h3 id="what-is-karneys-conjecture-and-what-did-dromic-prove">What is Karney's conjecture, and what did <code>dromic</code> prove?<a class="headerlink" href="#what-is-karneys-conjecture-and-what-did-dromic-prove" title="Permanent link">&para;</a></h3>
+<p>In <em>"Geodesic intersections"</em> (2024), Charles Karney conjectured that whenever two segments of distinct geodesics intersect — and each segment is the unique shortest path between its endpoints — their intersection is strictly the crossing closest to their midpoints.</p>
+<p>In <code>v1.2.0</code> (<a href="https://doi.org/10.5281/zenodo.25857906">DOI <code>10.5281/zenodo.25857906</code></a>), we proved the sharp necessary and sufficient condition on ellipsoids of revolution:</p>
+<ul>
+<li><strong>True for all <code>-1 &lt;= f &lt; 1</code> (<code>b &lt;= 2a</code>):</strong> follows from a cut-point sum inequality (<span class="arithmatex">\(\Delta_1 + \Delta_2 \ge c_1 + c_2\)</span>), which also proves Karney's empirical <span class="arithmatex">\(2\pi b\)</span> minimum crossing spacing on oblate ellipsoids.</li>
+<li><strong>False for every <code>f &lt; -1</code> (<code>b &gt; 2a</code>):</strong> explicit unique-shortest-path counterexamples exist (such as <code>b/a = 2.5</code>, interactive in the <a href="../explorer/">3D Explorer</a>).</li>
+<li><strong>Triaxial extension:</strong> a comparison argument via Toponogov's and Klingenberg's theorems extends the bound to triaxial ellipsoids whose longest-to-shortest axis ratio is at most <span class="arithmatex">\(\sqrt{2}\)</span>.</li>
+</ul>
+<p>See the full summary on <a href="../two-geodesics/">Two Geodesics &amp; Karney's Conjecture</a>.</p>
+<h3 id="what-is-machine-checked-in-lean-4-and-antt-and-what-isnt">What is machine-checked in Lean 4 and AnTT — and what isn't?<a class="headerlink" href="#what-is-machine-checked-in-lean-4-and-antt-and-what-isnt" title="Permanent link">&para;</a></h3>
+<p>We separate formal proof claims clearly from numerical testing:</p>
+<ul>
+<li><strong>Machine-checked in Lean 4 (<a href="https://github.com/that-github-user/dromic/tree/main/paper/lean"><code>paper/lean/</code></a>, Mathlib 4.33.0):</strong> All ellipsoid-of-revolution theorems of the two-geodesics paper — including <code>Crossings.karney_iff</code> (both the proof for <code>-1 &lt;= f &lt; 1</code> and the counterexample for <code>f &lt; -1</code>), the <span class="arithmatex">\(2\pi b\)</span> oblate spacing theorem, the integer pass-interlacing and small-angle bounds, and the solver's decision rules (<code>Program.lean</code>) — verified from elementary definitions with <strong><code>0</code> <code>sorry</code>s</strong> and Lean's three standard axioms only.</li>
+<li><strong>Machine-checked in AnTT (<a href="https://github.com/that-github-user/dromic/tree/main/paper/formal"><code>paper/formal/</code></a>, <code>7,791</code> definitions and proofs):</strong> The analytical theorems of the geodesic–loxodrome and one-evaluation manuscripts (including Lemma 2 on shortest paths; note that AnTT is a research preview without an independent third-party audit, and Theorem 12(c) of the companion theory paper is proved by hand).</li>
+<li><strong>Interval-arithmetic verification:</strong> The <code>binary32</code> selection margins in the one-evaluation solver are verified by outward-rounded interval arithmetic across <code>8.6 million</code> boxes (<code>paper/margin_bound.py</code>).</li>
+<li><strong>What is <em>not</em> formally proved:</strong> That the compiled Rust/Python source code refines the formal specifications line-for-line, and IEEE-754 rounding error bounds for the two-geodesic solver. Those layers are instead backed by extensive independent oracle testing: <code>601 million</code> search decisions, <code>1.2 million</code> partition-free enumerations, <code>199,571</code> independent 128-bit two-geodesic problems (<code>384,489</code> crossings), GeographicLib/PROJ differential suites, and an 84-digit ODE oracle.</li>
+</ul>
+<h3 id="how-do-i-cite-dromic-or-its-research-papers">How do I cite <code>dromic</code> or its research papers?<a class="headerlink" href="#how-do-i-cite-dromic-or-its-research-papers" title="Permanent link">&para;</a></h3>
+<p>All four manuscripts have permanent Zenodo DOIs (and full BibTeX entries are provided on their companion pages):</p>
+<ul>
+<li><strong>Software &amp; algorithm series (Concept / All Versions):</strong> <a href="https://doi.org/10.5281/zenodo.25254503"><code>10.5281/zenodo.25254503</code></a></li>
+<li><strong>Two Geodesics &amp; Proof of Karney's Conjecture (<code>v1.2.0</code>):</strong> <a href="https://doi.org/10.5281/zenodo.25857906"><code>10.5281/zenodo.25857906</code></a> · <a href="../two-geodesics/#4-citation">Companion &amp; BibTeX</a></li>
+<li><strong>One-Evaluation Geodesic–Loxodrome Solver (<code>v1.1.0</code>):</strong> <a href="https://doi.org/10.5281/zenodo.25778655"><code>10.5281/zenodo.25778655</code></a> · <a href="../loxodrome-orthodrome/">Companion &amp; BibTeX</a></li>
+<li><strong>Iteration-Free Loxodrome–Orthodrome Algorithm (<code>v1.0.0</code>):</strong> <a href="https://doi.org/10.5281/zenodo.25741545"><code>10.5281/zenodo.25741545</code></a> · <a href="../loxodrome-orthodrome/">Companion</a></li>
+<li><strong>Companion Theory (Exact Counts &amp; Absence of Closed Form):</strong> <a href="https://doi.org/10.5281/zenodo.25741087"><code>10.5281/zenodo.25741087</code></a></li>
+</ul>
+
+
+
+
+
+
+
+  
+  
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+        
+<div class="md-social">
+  
+    
+    
+    
+    
+    <a href="https://github.com/that-github-user/dromic" target="_blank" rel="noopener" title="dromic on GitHub" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+    </a>
+  
+    
+    
+    
+    
+    <a href="https://pypi.org/project/dromic/" target="_blank" rel="noopener" title="dromic on PyPI" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.8 200.5c-7.7-30.9-22.3-54.2-53.4-54.2h-40.1v47.4c0 36.8-31.2 67.8-66.8 67.8H172.7c-29.2 0-53.4 25-53.4 54.3v101.8c0 29 25.2 46 53.4 54.3 33.8 9.9 66.3 11.7 106.8 0 26.9-7.8 53.4-23.5 53.4-54.3v-40.7H226.2v-13.6h160.2c31.1 0 42.6-21.7 53.4-54.2 11.2-33.5 10.7-65.7 0-108.6M286.2 444.7a20.4 20.4 0 1 1 0-40.7 20.4 20.4 0 1 1 0 40.7M167.8 248.1h106.8c29.7 0 53.4-24.5 53.4-54.3V91.9c0-29-24.4-50.7-53.4-55.6-35.8-5.9-74.7-5.6-106.8.1-45.2 8-53.4 24.7-53.4 55.6v40.7h106.9v13.6h-147c-31.1 0-58.3 18.7-66.8 54.2-9.8 40.7-10.2 66.1 0 108.6 7.6 31.6 25.7 54.2 56.8 54.2H101v-48.8c0-35.3 30.5-66.4 66.8-66.4m-6.6-183.4a20.4 20.4 0 1 1 0 40.8 20.4 20.4 0 1 1 0-40.8"/></svg>
+    </a>
+  
+    
+    
+    
+    
+    <a href="https://crates.io/crates/dromic-core" target="_blank" rel="noopener" title="dromic-core on crates.io" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="m508.5 249.8-21.8-13.5c-.2-2-.3-3.9-.5-5.9l18.7-17.5c.9-.9 1.6-1.9 2-3.1s.5-2.5.2-3.7-.8-2.4-1.6-3.3-1.8-1.7-3-2.1l-24-9c-.5-1.9-1.1-3.8-1.7-5.6l15-20.8c.7-1 1.2-2.2 1.3-3.4s0-2.5-.5-3.7-1.2-2.2-2.2-2.9-2.1-1.3-3.4-1.5l-25.4-4.2c-.9-1.7-1.8-3.4-2.7-5.2l10.7-23.4c.5-1.1.7-2.4.6-3.6s-.5-2.4-1.2-3.5-1.6-1.9-2.8-2.5-2.4-.8-3.6-.8l-25.8.9c-1.2-1.5-2.4-2.9-3.6-4.4l5.8-25.3c.3-1.2.3-2.5-.1-3.7s-1-2.3-1.9-3.2-2-1.5-3.2-1.9-2.5-.4-3.7-.1l-25.1 6c-1.4-1.2-2.9-2.4-4.4-3.6l.9-25.8c.1-1.3-.2-2.5-.8-3.6s-1.4-2.1-2.5-2.8-2.2-1.1-3.5-1.2-2.5.1-3.7.6l-23.3 10.7-5.1-2.7-4.2-25.4c-.2-1.2-.7-2.4-1.5-3.4s-1.8-1.7-2.9-2.2-2.4-.7-3.7-.5-2.4.6-3.4 1.3l-20.9 15c-1.9-.6-3.8-1.1-5.6-1.7l-9-24c-.4-1.2-1.2-2.2-2.1-3S307.2 5.2 306 5s-2.5-.2-3.7.2-2.3 1.1-3.1 2l-17.6 18.7c-2-.2-3.9-.4-5.9-.5L262.3 3.5c-.7-1.1-1.6-1.9-2.7-2.6S257.3 0 256 0s-2.5.3-3.6.9-2 1.5-2.7 2.6l-13.5 21.8c-2 .2-3.9.3-5.9.6L212.9 7.1c-.9-.9-1.9-1.6-3.1-2s-2.5-.5-3.7-.2-2.4.8-3.3 1.6-1.7 1.8-2.1 3l-9 24c-1.9.6-3.8 1.1-5.7 1.7l-20.8-15c-1-.7-2.2-1.2-3.4-1.3s-2.5 0-3.7.5-2.2 1.2-2.9 2.2-1.3 2.1-1.5 3.4l-4.2 25.4c-1.7.9-3.4 1.8-5.2 2.7l-23.4-10.5c-1.1-.5-2.4-.7-3.7-.6s-2.5.5-3.5 1.2-1.9 1.7-2.5 2.8-.8 2.4-.8 3.6l.9 25.8c-1.5 1.2-3 2.4-4.4 3.6l-25.1-6c-1.2-.3-2.5-.3-3.7.1s-2.3 1-3.2 1.9-1.5 2-1.9 3.2-.4 2.5-.1 3.7l6 25.1c-1.2 1.4-2.4 2.9-3.6 4.4l-25.8-.9c-1.3 0-2.5.2-3.6.8s-2.1 1.4-2.8 2.4-1.1 2.2-1.2 3.5.1 2.5.6 3.6l10.7 23.4c-.9 1.7-1.8 3.4-2.7 5.2l-25.4 4.1c-1.2.2-2.4.7-3.4 1.5s-1.7 1.8-2.2 2.9-.7 2.4-.5 3.7.6 2.4 1.3 3.4l15 20.8c-.6 1.9-1.1 3.8-1.7 5.7l-24 9c-1.2.4-2.2 1.2-3 2.1s-1.4 2.1-1.6 3.3-.2 2.5.2 3.7 1.1 2.3 2 3.1l18.7 17.5c-.2 2-.4 3.9-.6 5.9L3.5 249.8c-1.1.7-1.9 1.6-2.6 2.7s-.9 2.3-.9 3.6.3 2.5.9 3.6 1.5 2 2.6 2.7l21.8 13.5c.2 2 .3 3.9.6 5.9L7.1 299.1c-.9.9-1.6 1.9-2 3.1s-.5 2.5-.2 3.7.8 2.4 1.6 3.3 1.8 1.7 3 2.1l24 9c.6 1.9 1.1 3.8 1.7 5.6l-15 20.8c-.7 1-1.2 2.2-1.3 3.4s0 2.5.5 3.7 1.2 2.2 2.2 2.9 2.1 1.3 3.4 1.5l25.4 4.2 2.7 5.1-10.5 23.6c-.5 1.1-.7 2.4-.6 3.6s.5 2.5 1.2 3.5c.7 1.1 1.6 1.9 2.7 2.5s2.4.8 3.6.8l25.8-.9c1.2 1.5 2.4 2.9 3.6 4.4L73 430.2c-.3 1.2-.3 2.5.1 3.7s1 2.3 1.9 3.2 2 1.5 3.2 1.9 2.5.4 3.7.1l25.2-5.9c1.5 1.2 2.9 2.4 4.4 3.6l-.9 25.8c0 1.3.2 2.5.8 3.6s1.4 2.1 2.5 2.8 2.2 1.1 3.5 1.2 2.5-.1 3.6-.6l23.4-10.7 5.1 2.7 4.2 25.4c.2 1.2.7 2.4 1.5 3.4s1.8 1.8 2.9 2.2 2.4.7 3.7.5 2.4-.6 3.4-1.3l20.8-15c1.9.6 3.8 1.1 5.6 1.7l9 24c.4 1.2 1.2 2.2 2.1 3s2.1 1.4 3.3 1.6 2.5.2 3.7-.2 2.3-1.1 3.1-2l17.5-18.7c2 .2 3.9.4 5.9.6l13.5 21.8c.7 1.1 1.6 1.9 2.7 2.6s2.3.9 3.6.9 2.5-.3 3.6-.9 2-1.5 2.7-2.6l13.5-21.8c2-.2 3.9-.3 5.9-.6l17.5 18.7c.9.9 1.9 1.6 3.1 2s2.5.5 3.7.2 2.4-.8 3.3-1.6 1.7-1.8 2.1-3l9-24c1.9-.6 3.8-1.1 5.6-1.7l20.8 15c1 .7 2.2 1.2 3.4 1.3s2.5 0 3.7-.5 2.2-1.2 2.9-2.2 1.3-2.1 1.5-3.4l4.2-25.4 5.1-2.7 23.4 10.7c1.1.5 2.4.7 3.6.6s2.4-.5 3.5-1.2 1.9-1.6 2.5-2.8.8-2.4.8-3.6l-.9-25.8c1.5-1.2 2.9-2.4 4.4-3.6l25.2 5.9c1.2.3 2.5.3 3.7-.1s2.3-1 3.2-1.9 1.5-2 1.9-3.2.4-2.5.1-3.7l-5.9-25.2c1.2-1.4 2.4-2.9 3.6-4.4l25.8.9c1.3.1 2.5-.2 3.6-.8s2.1-1.4 2.8-2.5c.7-1 1.1-2.2 1.2-3.5s-.1-2.5-.6-3.6l-10.7-23.4 2.7-5.1 25.4-4.2c1.2-.2 2.4-.7 3.4-1.5s1.8-1.8 2.2-2.9.7-2.4.5-3.7-.6-2.4-1.3-3.4l-15-20.8c.6-1.9 1.1-3.8 1.7-5.6l24-9c1.2-.4 2.2-1.2 3-2.1s1.4-2.1 1.6-3.3.2-2.5-.2-3.7-1.1-2.3-2-3.1l-18.7-17.5c.2-1.9.4-3.9.6-5.9l21.8-13.5c1.1-.7 1.9-1.6 2.6-2.7s.9-2.3.9-3.6-.3-2.5-.9-3.6-1.5-2-2.6-2.7m-151 129.1c-3.6-.8-7.4-.1-10.5 1.9s-5.3 5.2-6 8.8l-7.6 35.7c-24.6 11.1-51.3 16.8-78.3 16.7s-53.6-6.1-78.1-17.4l-7.6-35.7c-.4-1.8-1.1-3.5-2.1-5s-2.4-2.8-3.9-3.8-3.2-1.7-5-2-3.6-.3-5.4.1l-31.5 6.8c-5.8-6-11.3-12.5-16.3-19.2h153.2c1.7 0 2.9-.3 2.9-1.9v-54.2c0-1.6-1.2-1.9-2.9-1.9h-44.8v-34.4h48.5c4.4 0 23.7 1.3 29.8 25.9 1.9 7.5 6.2 32.1 9.1 40 2.9 8.8 14.6 26.5 27.1 26.5h79c-5.3 7.1-11.1 13.8-17.3 20.1l-32.1-6.9zm25.8 34.5c0 3-.9 6-2.6 8.5s-4 4.5-6.8 5.6-5.8 1.5-8.8.9-5.7-2-7.8-4.2-3.6-4.8-4.2-7.8-.3-6 .8-8.8 3.1-5.2 5.6-6.9 5.4-2.6 8.5-2.6h.4c4 .1 7.7 1.8 10.5 4.6s4.3 6.7 4.3 10.6h.1zm-225.6-.7c0 3-.9 6-2.6 8.5s-4.1 4.5-6.8 5.6-5.8 1.5-8.8.9-5.7-2-7.8-4.2-3.6-4.8-4.2-7.8-.3-6 .9-8.8 3.1-5.2 5.6-6.8 5.4-2.6 8.5-2.6h.5c4 .1 7.7 1.8 10.5 4.6s4.3 6.7 4.3 10.6h.1zM69.6 234.2l32.8-14.6c1.7-.7 3.2-1.8 4.4-3.1s2.2-2.9 2.9-4.6 1-3.5.9-5.3-.5-3.6-1.2-5.3l-6.8-15.2h26.6v119.7H75.6c-6.6-23.2-8.7-47.6-6.1-71.6zm-11.3-36.1c0-2 .4-4 1.2-5.8s1.9-3.5 3.3-4.9 3.1-2.5 4.9-3.3 3.8-1.2 5.8-1.2h.5c3 .1 5.9 1 8.3 2.8s4.3 4.1 5.4 6.9 1.3 5.8.7 8.8-2.1 5.6-4.3 7.7-4.9 3.5-7.8 4.1-6 .2-8.7-.9-5.1-3.1-6.8-5.6-2.5-5.4-2.5-8.4zm155.2 24.5v-35.3h63.3c3.3 0 23.1 3.8 23.1 18.6 0 12.3-15.2 16.7-27.7 16.7zM399 306.7c-9.8 1.1-20.6-4.1-22-10.1-5.8-32.5-15.4-39.4-30.6-51.4 18.9-12 38.5-29.6 38.5-53.3 0-25.5-17.5-41.6-29.4-49.5-16.8-11-35.3-13.2-40.3-13.2H116.3c27.5-30.7 64.4-51.5 104.9-59.2l23.5 24.6c1.3 1.3 2.8 2.4 4.4 3.1s3.5 1.1 5.3 1.2 3.6-.3 5.3-.9 3.2-1.7 4.6-2.9l26.3-25c26.8 5 52.1 15.8 74.3 31.6s40.6 36.2 54.1 59.9l-18 40.6c-1.5 3.4-1.5 7.2-.2 10.6s3.9 6.2 7.3 7.7l34.6 15.3c1.1 10.8 1.2 21.7.4 32.5h-19.3c-1.9 0-2.7 1.3-2.7 3.1v8.8c0 20.8-11.7 25.3-22 26.5zM240 60.2c0-4 1.6-7.9 4.5-10.7s6.7-4.5 10.7-4.5h.4c3 .1 5.9 1 8.4 2.8s4.3 4.1 5.4 6.9 1.3 5.8.7 8.8-2.1 5.6-4.3 7.7-4.9 3.5-7.8 4-6 .2-8.7-.9-5.1-3.1-6.8-5.6-2.5-5.4-2.5-8.4zM436.8 214c-2 0-4-.4-5.8-1.2s-3.5-1.9-4.9-3.3-2.5-3.1-3.3-4.9-1.2-3.8-1.2-5.8.4-4 1.2-5.8 1.9-3.5 3.3-4.9 3.1-2.5 4.9-3.3 3.8-1.2 5.8-1.2h.4c4 .1 7.9 1.7 10.7 4.6s4.4 6.8 4.3 10.8-1.7 7.9-4.6 10.7-6.8 4.4-10.8 4.3"/></svg>
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.instant", "navigation.tracking", "navigation.tabs", "navigation.sections", "navigation.top", "search.suggest", "search.highlight", "content.code.copy"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../javascripts/mathjax.js"></script>
+      
+        <script src="https://unpkg.com/mathjax@3/es5/tex-mml-chtml.js"></script>
+      
+    
+  </body>
+</html>
