@@ -3985,6 +3985,13 @@ def geodesic_cross_track(
             clamp=clamp,
         )
 
+    vals_ct = (lat1, lon1, lat2, lon2, lat3, lon3)
+    if is_tensor(*vals_ct) or _is_jax_array(*vals_ct):
+        if out is not None:
+            raise ValueError("out= is not supported for foreign Array API / PyTorch inputs.")
+        solve_ct = partial(geodesic_cross_track, clamp=clamp, threads=threads)
+        return _foreign_cross_track(solve_ct, vals_ct, kind="geodesic", clamp=clamp)
+
     la1 = _as_float64_masked_safe(lat1)
     lo1 = _as_float64_masked_safe(lon1)
     la2 = _as_float64_masked_safe(lat2)
@@ -4655,6 +4662,15 @@ def geodesic_intersect(
     ):
         return _geodesic_intersect_scalar(lat1, lon1, azi1, lat2, lon2, azi2)
 
+    lines_gg = (lat1, lon1, azi1, lat2, lon2, azi2)
+    if is_tensor(*lines_gg) or _is_jax_array(*lines_gg):
+        return _tensor_crossings(
+            partial(geodesic_intersect, threads=threads),
+            lines_gg,
+            None,
+            kind=("geodesic", "geodesic"),
+        )
+
     la1 = _as_float64_masked_safe(lat1)
     lo1 = _as_float64_masked_safe(lon1)
     az1 = _as_float64_masked_safe(azi1)
@@ -4791,6 +4807,20 @@ def geodesic_intersections_within(
     ):
         raise ValueError(f"max_hits must be a non-negative integer, got {max_hits!r}.")
     n = int(max_hits)
+    raw_lines = (lat1, lon1, azi1, lat2, lon2, azi2)
+    if is_tensor(*raw_lines) or _is_jax_array(*raw_lines):
+        solve_gw = partial(
+            geodesic_intersections_within,
+            s1_max=float(s1_max),
+            s2_max=float(s2_max),
+            s1_min=float(s1_min),
+            s2_min=float(s2_min),
+            sum_max=None if sum_max is None else float(sum_max),
+            max_hits=n,
+        )
+        return _tensor_crossings(
+            solve_gw, raw_lines, None, single=False, kind=("geodesic", "geodesic")
+        )
     lines = float(lat1), float(lon1), float(azi1), float(lat2), float(lon2), float(azi2)
     first, second = (float(s1_min), float(s1_max)), (float(s2_min), float(s2_max))
     most = math.inf if sum_max is None else float(sum_max)
@@ -5040,6 +5070,16 @@ def geodesic_segment_intersect(
         and type(lon4) is float
     ):
         return _geodesic_segment_intersect_scalar(lat1, lon1, lat2, lon2, lat3, lon3, lat4, lon4)
+
+    ends_gg = (lat1, lon1, lat2, lon2, lat3, lon3, lat4, lon4)
+    if is_tensor(*ends_gg) or _is_jax_array(*ends_gg):
+        return _tensor_crossings(
+            partial(geodesic_segment_intersect, threads=threads),
+            ends_gg,
+            None,
+            ends=True,
+            kind=("geodesic", "geodesic"),
+        )
 
     a1 = _as_float64_masked_safe(lat1)
     o1 = _as_float64_masked_safe(lon1)
@@ -5518,13 +5558,40 @@ def geodesic_pdist(
 # ---------------------------------------------------------------------------
 
 
+def _is_jax_array(*values: Any) -> bool:
+    for v in values:
+        mod = type(v).__module__
+        if mod.startswith("jax.") or mod == "jaxlib.xla_extension":
+            return True
+    return False
+
+
+def _foreign_cross_track(
+    solve: Any, values: Any, *, kind: str, clamp: bool
+) -> tuple[FloatArray, FloatArray]:
+    if is_tensor(*values):
+        from dromic._torch_crossings import cross_track_torch
+
+        xtd, atd = cross_track_torch(solve, values, kind=kind, clamp=clamp)
+        return xtd, atd
+    from dromic._jax_crossings import jax_cross_track
+
+    xtd, atd = jax_cross_track(solve, values, kind=kind, clamp=clamp)
+    return xtd, atd
+
+
 def _tensor_crossings(
     solve: Any, values: Any, ellipsoid: Any, **options: Any
 ) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]:
-    """Crossings for PyTorch tensors. The results are tensors, too."""
-    from dromic._torch_crossings import crossings
+    """Crossings for PyTorch tensors or JAX arrays, with exact closed-form gradients."""
+    if is_tensor(*values):
+        from dromic._torch_crossings import crossings
 
-    lat, lon, s_geod, s_rhumb = crossings(solve, values, ellipsoid, **options)
+        lat, lon, s_geod, s_rhumb = crossings(solve, values, ellipsoid, **options)
+        return lat, lon, s_geod, s_rhumb
+    from dromic._jax_crossings import jax_crossings
+
+    lat, lon, s_geod, s_rhumb = jax_crossings(solve, values, ellipsoid, **options)
     return lat, lon, s_geod, s_rhumb
 
 
@@ -5782,7 +5849,7 @@ def geodesic_rhumb_intersect(
             ellipsoid=ell,
         )
     lines = lat_g, lon_g, azi_g, lat_r, lon_r, azi_r
-    if is_tensor(*lines):
+    if is_tensor(*lines) or _is_jax_array(*lines):
         return _tensor_crossings(
             partial(geodesic_rhumb_intersect, ellipsoid=ell, threads=threads), lines, ell
         )
@@ -6161,7 +6228,7 @@ def geodesic_rhumb_segment_intersect(
             ellipsoid=ell,
         )
     ends = lat_g1, lon_g1, lat_g2, lon_g2, lat_r1, lon_r1, lat_r2, lon_r2
-    if is_tensor(*ends):
+    if is_tensor(*ends) or _is_jax_array(*ends):
         solve = partial(geodesic_rhumb_segment_intersect, ellipsoid=ell, threads=threads)
         return _tensor_crossings(solve, ends, ell, ends=True)
 
@@ -6291,7 +6358,7 @@ def geodesic_rhumb_segment_intersections(
     """
     ell = _validate_ellipsoid(ellipsoid)
     ends = lat_g1, lon_g1, lat_g2, lon_g2, lat_r1, lon_r1, lat_r2, lon_r2
-    if is_tensor(*ends):
+    if is_tensor(*ends) or _is_jax_array(*ends):
         solve = partial(geodesic_rhumb_segment_intersections, ellipsoid=ell)
         return _tensor_crossings(solve, ends, ell, ends=True, single=False)
     a1, o1, a2, o2 = float(lat_g1), float(lon_g1), float(lat_g2), float(lon_g2)
@@ -6613,7 +6680,7 @@ def geodesic_rhumb_intersect_next(
             ellipsoid=ell,
         )
     lines = lat_g, lon_g, azi_g, lat_r, lon_r, azi_r, s_geod_min
-    if is_tensor(*lines):
+    if is_tensor(*lines) or _is_jax_array(*lines):
         return _tensor_crossings(
             partial(geodesic_rhumb_intersect_next, ellipsoid=ell, threads=threads), lines, ell
         )
@@ -6758,7 +6825,7 @@ def geodesic_rhumb_intersections_within(
     sg_max, sg_min = float(s_geod_max), float(s_geod_min)
     sr_max = None if s_rhumb_max is None else float(s_rhumb_max)
     lines = lat_g, lon_g, azi_g, lat_r, lon_r, azi_r
-    if is_tensor(*lines):
+    if is_tensor(*lines) or _is_jax_array(*lines):
         solve = partial(
             geodesic_rhumb_intersections_within,
             s_geod_max=sg_max,

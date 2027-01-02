@@ -4325,6 +4325,76 @@ class Ellipsoid:
             ellipsoid=None if self._is_wgs84 else self,
         )
 
+    # ------------------------------------------------------------------
+    # 3-D Geodetic Cartesian, Line-of-Sight, Ray & Horizon Methods
+    # ------------------------------------------------------------------
+
+    def geodetic_to_ecef_scalar(
+        self, lat: float, lon: float, h: float = 0.0
+    ) -> tuple[float, float, float]:
+        """Convert scalar geodetic `(lat_deg, lon_deg, h_m)` to ECEF `(x, y, z)` meters."""
+        from dromic._cartesian import ellipsoid_geodetic_to_ecef_scalar
+
+        return ellipsoid_geodetic_to_ecef_scalar(self, lat, lon, h)
+
+    def geodetic_to_ecef(
+        self,
+        lat: Any,
+        lon: Any,
+        h: Any = 0.0,
+        *,
+        out: tuple[FloatArray, FloatArray, FloatArray] | None = None,
+        threads: int | None = None,
+    ) -> tuple[Any, Any, Any]:
+        """Convert geodetic `(lat_deg, lon_deg, h_m)` to ECEF `(x, y, z)` meters."""
+        from dromic._cartesian import ellipsoid_geodetic_to_ecef
+
+        return ellipsoid_geodetic_to_ecef(self, lat, lon, h, out=out, threads=threads)
+
+    def ecef_to_geodetic_scalar(self, x: float, y: float, z: float) -> tuple[float, float, float]:
+        """Convert scalar ECEF `(x, y, z)` meters to geodetic `(lat_deg, lon_deg, h_m)`."""
+        from dromic._cartesian import ellipsoid_ecef_to_geodetic_scalar
+
+        return ellipsoid_ecef_to_geodetic_scalar(self, x, y, z)
+
+    def ecef_to_geodetic(
+        self,
+        x: Any,
+        y: Any,
+        z: Any,
+        *,
+        out: tuple[FloatArray, FloatArray, FloatArray] | None = None,
+        threads: int | None = None,
+    ) -> tuple[Any, Any, Any]:
+        """Convert ECEF `(x, y, z)` meters to geodetic `(lat_deg, lon_deg, h_m)`."""
+        from dromic._cartesian import ellipsoid_ecef_to_geodetic
+
+        return ellipsoid_ecef_to_geodetic(self, x, y, z, out=out, threads=threads)
+
+    def geodetic_line_of_sight_scalar(
+        self, lat1: float, lon1: float, h1: float, lat2: float, lon2: float, h2: float
+    ) -> tuple[bool, float, float]:
+        """Test exact line-of-sight returning `(visible, clearance_m, slant_range_m)`."""
+        from dromic._cartesian import ellipsoid_geodetic_line_of_sight_scalar
+
+        return ellipsoid_geodetic_line_of_sight_scalar(self, lat1, lon1, h1, lat2, lon2, h2)
+
+    def ray_ellipsoid_intersect_scalar(
+        self, lat0: float, lon0: float, h0: float, azi: float, elev: float
+    ) -> tuple[float, float, float]:
+        """Compute first pierce point `(lat_deg, lon_deg, slant_range_m)` of a 3-D ray."""
+        from dromic._cartesian import ellipsoid_ray_ellipsoid_intersect_scalar
+
+        return ellipsoid_ray_ellipsoid_intersect_scalar(self, lat0, lon0, h0, azi, elev)
+
+    def geodetic_horizon_scalar(
+        self, lat: float, lon: float, h: float, azi: float = 0.0
+    ) -> tuple[float, float, float]:
+        """Compute exact geometric horizon `(slant_range_m, ground_dist_m, dip_deg)`."""
+        from dromic._cartesian import ellipsoid_geodetic_horizon_scalar
+
+        return ellipsoid_geodetic_horizon_scalar(self, lat, lon, h, azi)
+
 
 def _unpickle_ellipsoid(a: float, f: float, name: str) -> Ellipsoid:
     return Ellipsoid(a, f, name=name)

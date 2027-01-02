@@ -277,7 +277,17 @@ def test_public_reexports_and_all_contract() -> None:
         "RhumbPoint",
         "RhumbPointTable",
         "__version__",
+        "aer_to_geodetic",
+        "aer_to_geodetic_scalar",
         "backend",
+        "ecef_to_enu",
+        "ecef_to_enu_scalar",
+        "ecef_to_geodetic",
+        "ecef_to_geodetic_scalar",
+        "enu_to_ecef",
+        "enu_to_ecef_scalar",
+        "enu_to_geodetic",
+        "enu_to_geodetic_scalar",
         "from_geo_interface",
         "from_geoarrow",
         "from_lonlat",
@@ -286,12 +296,15 @@ def test_public_reexports_and_all_contract() -> None:
         "geodesic_azimuth_scalar",
         "geodesic_backend",
         "geodesic_cdist",
+        "geodesic_cpa",
+        "geodesic_cpa_scalar",
         "geodesic_cross_track",
         "geodesic_cross_track_scalar",
         "geodesic_direct",
         "geodesic_direct_scalar",
         "geodesic_distance",
         "geodesic_distance_scalar",
+        "geodesic_enclosing_circle",
         "geodesic_intermediate",
         "geodesic_intersect",
         "geodesic_intersections_within",
@@ -300,6 +313,8 @@ def test_public_reexports_and_all_contract() -> None:
         "geodesic_inverse_full_scalar",
         "geodesic_inverse_scalar",
         "geodesic_leg_lengths",
+        "geodesic_mean",
+        "geodesic_median",
         "geodesic_nearest_on_path",
         "geodesic_path_length",
         "geodesic_pdist",
@@ -313,16 +328,34 @@ def test_public_reexports_and_all_contract() -> None:
         "geodesic_rhumb_segment_intersect_scalar",
         "geodesic_rhumb_segment_intersections",
         "geodesic_segment_intersect",
+        "geodetic_horizon",
+        "geodetic_horizon_scalar",
+        "geodetic_line_of_sight",
+        "geodetic_line_of_sight_scalar",
+        "geodetic_to_aer",
+        "geodetic_to_aer_scalar",
+        "geodetic_to_ecef",
+        "geodetic_to_ecef_scalar",
+        "geodetic_to_enu",
+        "geodetic_to_enu_scalar",
+        "geodetic_to_ned",
+        "geodetic_to_ned_scalar",
         "get_backend",
         "get_geodesic_backend",
         "get_geodesic_threads",
         "get_numba_parallel",
         "get_rhumb_backend",
         "get_rhumb_threads",
+        "ned_to_geodetic",
+        "ned_to_geodetic_scalar",
+        "ray_ellipsoid_intersect",
+        "ray_ellipsoid_intersect_scalar",
         "rhumb_azimuth",
         "rhumb_azimuth_scalar",
         "rhumb_backend",
         "rhumb_cdist",
+        "rhumb_cpa",
+        "rhumb_cpa_scalar",
         "rhumb_cross_track",
         "rhumb_cross_track_scalar",
         "rhumb_direct",
@@ -351,7 +384,7 @@ def test_public_reexports_and_all_contract() -> None:
         "to_geoarrow",
         "to_lonlat",
     ]
-    assert len(expected) == 91
+    assert len(expected) == 124
     assert dromic.__all__ == expected
     for name in expected:
         assert hasattr(dromic, name), f"Missing top-level export {name!r}"
@@ -431,17 +464,42 @@ def test_public_reexports_and_all_contract() -> None:
         ]
     )
     assert len(expected_rust_m5) == 43
+    expected_rust_m8 = sorted(
+        [
+            *expected_rust_m5,
+            "aer_to_geodetic_scalar",
+            "ecef_to_enu_scalar",
+            "ecef_to_geodetic_scalar",
+            "enu_to_ecef_scalar",
+            "enu_to_geodetic_scalar",
+            "geodesic_cpa_scalar",
+            "geodetic_horizon_scalar",
+            "geodetic_line_of_sight_scalar",
+            "geodetic_to_aer_scalar",
+            "geodetic_to_ecef_scalar",
+            "geodetic_to_enu_scalar",
+            "geodetic_to_ned_scalar",
+            "ned_to_geodetic_scalar",
+            "ray_ellipsoid_intersect_scalar",
+            "rhumb_cpa_scalar",
+        ]
+    )
+    assert len(expected_rust_m8) == 58
     abi = int(getattr(dromic_rs, "__abi_version__", 1))
     expected_rust = (
-        expected_rust_m5
-        if abi >= 5
+        expected_rust_m8
+        if abi >= 8
         else (
-            expected_rust_m4
-            if abi >= 4
+            expected_rust_m5
+            if abi >= 5
             else (
-                expected_rust_m3
-                if abi >= 3
-                else (expected_rust_m2 if abi >= 2 else expected_rust_m1)
+                expected_rust_m4
+                if abi >= 4
+                else (
+                    expected_rust_m3
+                    if abi >= 3
+                    else (expected_rust_m2 if abi >= 2 else expected_rust_m1)
+                )
             )
         )
     )

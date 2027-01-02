@@ -154,6 +154,24 @@ pub(crate) fn f_sqrt(_x: f64) -> f64 {
 
 #[cfg(feature = "std")]
 #[inline(always)]
+pub(crate) fn f_cbrt(x: f64) -> f64 {
+    x.cbrt()
+}
+
+#[cfg(all(not(feature = "std"), feature = "libm"))]
+#[inline(always)]
+pub(crate) fn f_cbrt(x: f64) -> f64 {
+    libm::cbrt(x)
+}
+
+#[cfg(all(not(feature = "std"), not(feature = "libm")))]
+#[inline(always)]
+pub(crate) fn f_cbrt(_x: f64) -> f64 {
+    0.0
+}
+
+#[cfg(feature = "std")]
+#[inline(always)]
 pub(crate) fn f_hypot(x: f64, y: f64) -> f64 {
     x.hypot(y)
 }

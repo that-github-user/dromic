@@ -104,8 +104,9 @@ extern crate alloc;
 extern crate std;
 
 /// Binary ABI version shared between `dromic` (Python) and `dromic-rs` (PyO3).
-pub const ABI_VERSION: u32 = 7;
+pub const ABI_VERSION: u32 = 8;
 
+pub mod cartesian;
 pub mod constants;
 pub mod ellipsoid;
 pub mod error;
@@ -119,6 +120,7 @@ pub mod nearest_rhumb;
 pub mod pool;
 pub mod rhumb;
 pub mod rhumb_types;
+pub mod riemannian;
 pub mod simd;
 #[cfg(any(feature = "std", feature = "alloc"))]
 #[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]

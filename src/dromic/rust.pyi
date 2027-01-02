@@ -319,10 +319,76 @@ def rhumb_nearest_on_path_full_scalar(
     """Find nearest finite WGS84 rhumb leg `(leg_index, xtd_m, atd_m)` for a single query point."""
     ...
 
+def geodetic_to_ecef_scalar(lat: float, lon: float, h: float) -> tuple[float, float, float]: ...
+def ecef_to_geodetic_scalar(x: float, y: float, z: float) -> tuple[float, float, float]: ...
+def ecef_to_enu_scalar(
+    x: float, y: float, z: float, lat0: float, lon0: float, h0: float
+) -> tuple[float, float, float]: ...
+def enu_to_ecef_scalar(
+    e: float, n: float, u: float, lat0: float, lon0: float, h0: float
+) -> tuple[float, float, float]: ...
+def geodetic_to_enu_scalar(
+    lat: float, lon: float, h: float, lat0: float, lon0: float, h0: float
+) -> tuple[float, float, float]: ...
+def enu_to_geodetic_scalar(
+    e: float, n: float, u: float, lat0: float, lon0: float, h0: float
+) -> tuple[float, float, float]: ...
+def geodetic_to_ned_scalar(
+    lat: float, lon: float, h: float, lat0: float, lon0: float, h0: float
+) -> tuple[float, float, float]: ...
+def ned_to_geodetic_scalar(
+    n: float, e: float, d: float, lat0: float, lon0: float, h0: float
+) -> tuple[float, float, float]: ...
+def geodetic_to_aer_scalar(
+    lat: float, lon: float, h: float, lat0: float, lon0: float, h0: float
+) -> tuple[float, float, float]: ...
+def aer_to_geodetic_scalar(
+    azi: float, elev: float, slant_range: float, lat0: float, lon0: float, h0: float
+) -> tuple[float, float, float]: ...
+def geodetic_line_of_sight_scalar(
+    lat1: float, lon1: float, h1: float, lat2: float, lon2: float, h2: float
+) -> tuple[bool, float, float]: ...
+def ray_ellipsoid_intersect_scalar(
+    lat0: float, lon0: float, h0: float, azi: float, elev: float
+) -> tuple[float, float, float]: ...
+def geodetic_horizon_scalar(
+    lat: float, lon: float, h: float, azi: float
+) -> tuple[float, float, float]: ...
+def geodesic_cpa_scalar(
+    lat1: float,
+    lon1: float,
+    azi1: float,
+    speed1: float,
+    lat2: float,
+    lon2: float,
+    azi2: float,
+    speed2: float,
+    t_min: float = 0.0,
+    t_max: float | None = None,
+) -> tuple[float, float, float, float, float, float]: ...
+def rhumb_cpa_scalar(
+    lat1: float,
+    lon1: float,
+    azi1: float,
+    speed1: float,
+    lat2: float,
+    lon2: float,
+    azi2: float,
+    speed2: float,
+    t_min: float = 0.0,
+    t_max: float | None = None,
+) -> tuple[float, float, float, float, float, float]: ...
+
 __all__ = [
+    "aer_to_geodetic_scalar",
     "cpu_isa",
+    "ecef_to_enu_scalar",
+    "ecef_to_geodetic_scalar",
+    "enu_to_ecef_scalar",
+    "enu_to_geodetic_scalar",
     "geodesic_azimuth_ellipsoid_scalar",
     "geodesic_azimuth_scalar",
+    "geodesic_cpa_scalar",
     "geodesic_cross_track_scalar",
     "geodesic_direct_ellipsoid_scalar",
     "geodesic_direct_scalar",
@@ -342,12 +408,21 @@ __all__ = [
     "geodesic_rhumb_segment_intersect_scalar",
     "geodesic_rhumb_segment_intersections_scalar",
     "geodesic_segment_intersect_scalar",
+    "geodetic_horizon_scalar",
+    "geodetic_line_of_sight_scalar",
+    "geodetic_to_aer_scalar",
+    "geodetic_to_ecef_scalar",
+    "geodetic_to_enu_scalar",
+    "geodetic_to_ned_scalar",
+    "ned_to_geodetic_scalar",
     "pack_ellipsoid",
     "pack_geodesic_line",
     "pack_rhumb_line",
     "pack_rhumb_point",
+    "ray_ellipsoid_intersect_scalar",
     "rhumb_azimuth_ellipsoid_scalar",
     "rhumb_azimuth_scalar",
+    "rhumb_cpa_scalar",
     "rhumb_cross_track_scalar",
     "rhumb_direct_ellipsoid_scalar",
     "rhumb_direct_scalar",

@@ -394,6 +394,20 @@ def rhumb_intersect(
             ellipsoid=ell,
         )
 
+    lines_rr = (lat1, lon1, azi1, lat2, lon2, azi2)
+    from dromic._geodesic import _is_jax_array, _tensor_crossings
+    from dromic._torch import is_tensor as _is_tensor_rr
+
+    if _is_tensor_rr(*lines_rr) or _is_jax_array(*lines_rr):
+        from functools import partial as _partial
+
+        return _tensor_crossings(
+            _partial(rhumb_intersect, ellipsoid=ell, threads=threads),
+            lines_rr,
+            ell,
+            kind=("rhumb", "rhumb"),
+        )
+
     a1 = _as_float64_masked_safe(lat1)
     o1 = _as_float64_masked_safe(lon1)
     z1 = _as_float64_masked_safe(azi1)
@@ -758,6 +772,21 @@ def rhumb_segment_intersect(
             ellipsoid=ell,
         )
 
+    ends_rr = (lat1, lon1, lat2, lon2, lat3, lon3, lat4, lon4)
+    from dromic._geodesic import _is_jax_array, _tensor_crossings
+    from dromic._torch import is_tensor as _is_tensor_rrs
+
+    if _is_tensor_rrs(*ends_rr) or _is_jax_array(*ends_rr):
+        from functools import partial as _partial
+
+        return _tensor_crossings(
+            _partial(rhumb_segment_intersect, ellipsoid=ell, threads=threads),
+            ends_rr,
+            ell,
+            ends=True,
+            kind=("rhumb", "rhumb"),
+        )
+
     a1 = _as_float64_masked_safe(lat1)
     o1 = _as_float64_masked_safe(lon1)
     a2 = _as_float64_masked_safe(lat2)
@@ -875,6 +904,21 @@ def rhumb_segment_intersections(
     (2, True)
     """
     ell = _validate_ellipsoid(ellipsoid)
+    ends_rra = (lat1, lon1, lat2, lon2, lat3, lon3, lat4, lon4)
+    from dromic._geodesic import _is_jax_array, _tensor_crossings
+    from dromic._torch import is_tensor as _is_tensor_rra
+
+    if _is_tensor_rra(*ends_rra) or _is_jax_array(*ends_rra):
+        from functools import partial as _partial
+
+        return _tensor_crossings(
+            _partial(rhumb_segment_intersections, ellipsoid=ell),
+            ends_rra,
+            ell,
+            ends=True,
+            single=False,
+            kind=("rhumb", "rhumb"),
+        )
     a1, o1, a2, o2 = float(lat1), float(lon1), float(lat2), float(lon2)
     a3, o3, a4, o4 = float(lat3), float(lon3), float(lat4), float(lon4)
     rb = _active_bundle()

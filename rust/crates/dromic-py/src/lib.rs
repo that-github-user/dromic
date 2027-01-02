@@ -1,10 +1,12 @@
 //! PyO3 0.30 + rust-numpy 0.30 free-threaded Python accelerator module (`dromic_rs`).
 
 mod array;
+mod cartesian;
 mod ellipsoid;
 mod geodesic;
 mod geometry;
 mod rhumb;
+mod riemannian;
 mod slopes;
 mod table;
 
@@ -128,5 +130,32 @@ mod dromic_rs {
         rhumb_segment_intersect_batch, rhumb_segment_intersect_ellipsoid_batch,
         rhumb_segment_intersect_ellipsoid_scalar, rhumb_segment_intersect_scalar,
         rhumb_segment_intersections_ellipsoid_scalar, rhumb_segment_intersections_scalar,
+    };
+
+    // 3-D Earth geodetic Cartesian transforms (LLA <-> ECEF <-> ENU/NED/AER), LOS, Ray & Horizon
+    #[pymodule_export]
+    use crate::cartesian::{
+        aer_to_geodetic_batch, aer_to_geodetic_ellipsoid_scalar, aer_to_geodetic_scalar,
+        ecef_to_enu_batch, ecef_to_enu_ellipsoid_scalar, ecef_to_enu_scalar,
+        ecef_to_geodetic_batch, ecef_to_geodetic_ellipsoid_batch,
+        ecef_to_geodetic_ellipsoid_scalar, ecef_to_geodetic_scalar, enu_to_ecef_batch,
+        enu_to_ecef_ellipsoid_scalar, enu_to_ecef_scalar, enu_to_geodetic_batch,
+        enu_to_geodetic_ellipsoid_scalar, enu_to_geodetic_scalar, geodetic_horizon_batch,
+        geodetic_horizon_ellipsoid_scalar, geodetic_horizon_scalar, geodetic_line_of_sight_batch,
+        geodetic_line_of_sight_ellipsoid_scalar, geodetic_line_of_sight_scalar,
+        geodetic_to_aer_batch, geodetic_to_aer_ellipsoid_scalar, geodetic_to_aer_scalar,
+        geodetic_to_ecef_batch, geodetic_to_ecef_ellipsoid_batch,
+        geodetic_to_ecef_ellipsoid_scalar, geodetic_to_ecef_scalar, geodetic_to_enu_batch,
+        geodetic_to_enu_ellipsoid_scalar, geodetic_to_enu_scalar, geodetic_to_ned_batch,
+        geodetic_to_ned_ellipsoid_scalar, geodetic_to_ned_scalar, ned_to_geodetic_batch,
+        ned_to_geodetic_ellipsoid_scalar, ned_to_geodetic_scalar, ray_ellipsoid_intersect_batch,
+        ray_ellipsoid_intersect_ellipsoid_scalar, ray_ellipsoid_intersect_scalar,
+    };
+
+    // WGS84 Riemannian statistics & Closest Point of Approach (CPA)
+    #[pymodule_export]
+    use crate::riemannian::{
+        geodesic_cpa_batch, geodesic_cpa_scalar, geodesic_enclosing_circle_wgs84,
+        geodesic_mean_wgs84, geodesic_median_wgs84, rhumb_cpa_batch, rhumb_cpa_scalar,
     };
 }

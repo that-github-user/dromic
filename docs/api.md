@@ -1,11 +1,11 @@
 ---
 title: API Reference
-description: Complete searchable API reference for all 91 Python exports of dromic, plus direct-scalar Rust SIMD (dromic.rust) and Numba GPU/CPU kernels (dromic.numba).
+description: Complete searchable API reference for all 124 Python exports of dromic, plus direct-scalar Rust SIMD (dromic.rust) and Numba GPU/CPU kernels (dromic.numba).
 ---
 
 # API Reference
 
-Complete searchable reference for all **91 public exports** of `dromic`, plus the optional direct-scalar accelerator modules [`dromic.rust`](#direct-rust-scalars-dromicrust) (**43 exports**) and [`dromic.numba`](#numba-device-kernels-dromicnumba) (**15 exports**). See [Conventions & Recipes](conventions.md) for coordinate ordering, broadcasting, `out=` buffers, `MaskedArray`, arrays of PyTorch, JAX, and other libraries, and GIS / GeoArrow interoperability rules.
+Complete searchable reference for all **124 public exports** of `dromic`, plus the optional direct-scalar accelerator modules [`dromic.rust`](#direct-rust-scalars-dromicrust) (**58 exports**) and [`dromic.numba`](#numba-device-kernels-dromicnumba) (**15 exports**). See [Conventions & Recipes](conventions.md) for coordinate ordering, broadcasting, `out=` buffers, `MaskedArray`, arrays of PyTorch, JAX, and other libraries, and GIS / GeoArrow interoperability rules.
 
 ---
 
@@ -90,6 +90,53 @@ In unwrapped ellipsoidal Mercator coordinates $(\Lambda, \psi)$, every non-polar
 
 ---
 
+## 3-D Earth Coordinates, Local Frames & Line-of-Sight
+
+Closed-form Vermeille (2011) `LLA <-> ECEF` (sub-nanometer globally from core to deep space, smooth across the equator in PyTorch & JAX), local tangent frames (`ENU` / `NED` / `AER`), exact ellipsoidal line-of-sight clearance, ray–ellipsoid pierce points, and exact closed-form geometric horizon.
+
+::: dromic.geodetic_to_ecef
+::: dromic.geodetic_to_ecef_scalar
+::: dromic.ecef_to_geodetic
+::: dromic.ecef_to_geodetic_scalar
+::: dromic.ecef_to_enu
+::: dromic.ecef_to_enu_scalar
+::: dromic.enu_to_ecef
+::: dromic.enu_to_ecef_scalar
+::: dromic.geodetic_to_enu
+::: dromic.geodetic_to_enu_scalar
+::: dromic.enu_to_geodetic
+::: dromic.enu_to_geodetic_scalar
+::: dromic.geodetic_to_ned
+::: dromic.geodetic_to_ned_scalar
+::: dromic.ned_to_geodetic
+::: dromic.ned_to_geodetic_scalar
+::: dromic.geodetic_to_aer
+::: dromic.geodetic_to_aer_scalar
+::: dromic.aer_to_geodetic
+::: dromic.aer_to_geodetic_scalar
+::: dromic.geodetic_line_of_sight
+::: dromic.geodetic_line_of_sight_scalar
+::: dromic.ray_ellipsoid_intersect
+::: dromic.ray_ellipsoid_intersect_scalar
+::: dromic.geodetic_horizon
+::: dromic.geodetic_horizon_scalar
+
+---
+
+## Riemannian Statistics & Closest Point of Approach
+
+Exact WGS84 intrinsic statistics (`geodesic_mean` via Riemannian Newton with curvature Hessian `m12`/`M21`, `geodesic_median` via Vardi–Zhang modified Weiszfeld + Riemannian Newton, `geodesic_enclosing_circle` via deterministic active-set minimax over exact 2-point midpoints and 3-point geodesic circumcenters) and exact moving-track Closest Point of Approach (`geodesic_cpa`, `rhumb_cpa`).
+
+::: dromic.geodesic_mean
+::: dromic.geodesic_median
+::: dromic.geodesic_enclosing_circle
+::: dromic.geodesic_cpa
+::: dromic.geodesic_cpa_scalar
+::: dromic.rhumb_cpa
+::: dromic.rhumb_cpa_scalar
+
+---
+
 ## Pairwise Distance Matrices
 
 ::: dromic.rhumb_cdist
@@ -168,7 +215,7 @@ In unwrapped ellipsoidal Mercator coordinates $(\Lambda, \psi)$, every non-polar
 
 ## Direct Rust Scalars (`dromic.rust`)
 
-Requires `pip install "dromic[rust]"`. Exposes **43 direct `METH_FASTCALL` scalar entrypoints** (`~92–408 ns` for rhumb/geodesic scalars plus differential inverse, nearest-on-path, rhumb–rhumb, geodesic–geodesic, and loxodrome–orthodrome intersections) and SIMD ISA diagnostics (`cpu_isa()`), with zero `pyproj` import.
+Requires `pip install "dromic[rust]"`. Exposes **58 direct `METH_FASTCALL` scalar entrypoints** (`~92–408 ns` for rhumb/geodesic scalars plus 3-D Earth ECEF/ENU/NED/AER/LOS/ray/horizon, CPA, differential inverse, nearest-on-path, rhumb–rhumb, geodesic–geodesic, and loxodrome–orthodrome intersections) and SIMD ISA diagnostics (`cpu_isa()`), with zero `pyproj` import.
 
 ::: dromic.rust
     options:
@@ -176,7 +223,7 @@ Requires `pip install "dromic[rust]"`. Exposes **43 direct `METH_FASTCALL` scala
       members:
         - pack_ellipsoid
 
-See [Conventions & Recipes (`dromic.rust` table)](conventions.md#dromicrust-direct-meth_fastcall-submodule-43-exports) for the complete `dromic.rust` signature reference.
+See [Conventions & Recipes (`dromic.rust` table)](conventions.md#dromicrust-direct-meth_fastcall-submodule-58-exports) for the complete `dromic.rust` signature reference.
 
 ---
 

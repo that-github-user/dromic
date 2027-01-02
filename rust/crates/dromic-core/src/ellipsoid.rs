@@ -1815,6 +1815,191 @@ impl Ellipsoid {
     ) -> f64 {
         crate::geo_interop::rhumb_point_distance(p1, p2, self)
     }
+
+    // --- 3-D Geodetic / ECEF / ENU / NED / AER / Line-of-Sight / Horizon ---
+
+    /// Convert geodetic `(lat_deg, lon_deg, h_m)` to Cartesian ECEF `(x, y, z)` in meters.
+    #[inline]
+    pub fn geodetic_to_ecef(&self, lat: f64, lon: f64, h: f64) -> (f64, f64, f64) {
+        if self.is_wgs84 {
+            crate::cartesian::geodetic_to_ecef_scalar(lat, lon, h)
+        } else {
+            crate::cartesian::geodetic_to_ecef_ellipsoid_scalar(lat, lon, h, &self.rhumb)
+        }
+    }
+
+    /// Convert Cartesian ECEF `(x, y, z)` in meters to geodetic `(lat_deg, lon_deg, h_m)`.
+    #[inline]
+    pub fn ecef_to_geodetic(&self, x: f64, y: f64, z: f64) -> (f64, f64, f64) {
+        if self.is_wgs84 {
+            crate::cartesian::ecef_to_geodetic_scalar(x, y, z)
+        } else {
+            crate::cartesian::ecef_to_geodetic_ellipsoid_scalar(x, y, z, &self.rhumb)
+        }
+    }
+
+    /// Convert geodetic `(lat, lon, h)` to local `(East, North, Up)` meters at `(lat0, lon0, h0)`.
+    #[inline]
+    pub fn geodetic_to_enu(
+        &self,
+        lat: f64,
+        lon: f64,
+        h: f64,
+        lat0: f64,
+        lon0: f64,
+        h0: f64,
+    ) -> (f64, f64, f64) {
+        if self.is_wgs84 {
+            crate::cartesian::geodetic_to_enu_scalar(lat, lon, h, lat0, lon0, h0)
+        } else {
+            crate::cartesian::geodetic_to_enu_ellipsoid_scalar(
+                lat,
+                lon,
+                h,
+                lat0,
+                lon0,
+                h0,
+                &self.rhumb,
+            )
+        }
+    }
+
+    /// Convert local `(East, North, Up)` meters at `(lat0, lon0, h0)` to geodetic `(lat, lon, h)`.
+    #[inline]
+    pub fn enu_to_geodetic(
+        &self,
+        e: f64,
+        n: f64,
+        u: f64,
+        lat0: f64,
+        lon0: f64,
+        h0: f64,
+    ) -> (f64, f64, f64) {
+        if self.is_wgs84 {
+            crate::cartesian::enu_to_geodetic_scalar(e, n, u, lat0, lon0, h0)
+        } else {
+            crate::cartesian::enu_to_geodetic_ellipsoid_scalar(e, n, u, lat0, lon0, h0, &self.rhumb)
+        }
+    }
+
+    /// Convert geodetic `(lat, lon, h)` to local `(azimuth_deg, elevation_deg, slant_range_m)`.
+    #[inline]
+    pub fn geodetic_to_aer(
+        &self,
+        lat: f64,
+        lon: f64,
+        h: f64,
+        lat0: f64,
+        lon0: f64,
+        h0: f64,
+    ) -> (f64, f64, f64) {
+        if self.is_wgs84 {
+            crate::cartesian::geodetic_to_aer_scalar(lat, lon, h, lat0, lon0, h0)
+        } else {
+            crate::cartesian::geodetic_to_aer_ellipsoid_scalar(
+                lat,
+                lon,
+                h,
+                lat0,
+                lon0,
+                h0,
+                &self.rhumb,
+            )
+        }
+    }
+
+    /// Convert local `(azimuth_deg, elevation_deg, slant_range_m)` to geodetic `(lat, lon, h)`.
+    #[inline]
+    pub fn aer_to_geodetic(
+        &self,
+        azi: f64,
+        elev: f64,
+        slant_range: f64,
+        lat0: f64,
+        lon0: f64,
+        h0: f64,
+    ) -> (f64, f64, f64) {
+        if self.is_wgs84 {
+            crate::cartesian::aer_to_geodetic_scalar(azi, elev, slant_range, lat0, lon0, h0)
+        } else {
+            crate::cartesian::aer_to_geodetic_ellipsoid_scalar(
+                azi,
+                elev,
+                slant_range,
+                lat0,
+                lon0,
+                h0,
+                &self.rhumb,
+            )
+        }
+    }
+
+    /// Test exact line-of-sight between `(lat1, lon1, h1)` and `(lat2, lon2, h2)`.
+    #[inline]
+    pub fn geodetic_line_of_sight(
+        &self,
+        lat1: f64,
+        lon1: f64,
+        h1: f64,
+        lat2: f64,
+        lon2: f64,
+        h2: f64,
+    ) -> (bool, f64, f64) {
+        if self.is_wgs84 {
+            crate::cartesian::geodetic_line_of_sight_scalar(lat1, lon1, h1, lat2, lon2, h2)
+        } else {
+            crate::cartesian::geodetic_line_of_sight_ellipsoid_scalar(
+                lat1,
+                lon1,
+                h1,
+                lat2,
+                lon2,
+                h2,
+                &self.rhumb,
+            )
+        }
+    }
+
+    /// Compute the first pierce point `(lat_deg, lon_deg, slant_range_m)` of a 3-D ray on this ellipsoid.
+    #[inline]
+    pub fn ray_ellipsoid_intersect(
+        &self,
+        lat0: f64,
+        lon0: f64,
+        h0: f64,
+        azi: f64,
+        elev: f64,
+    ) -> (f64, f64, f64) {
+        if self.is_wgs84 {
+            crate::cartesian::ray_ellipsoid_intersect_scalar(lat0, lon0, h0, azi, elev)
+        } else {
+            crate::cartesian::ray_ellipsoid_intersect_ellipsoid_scalar(
+                lat0,
+                lon0,
+                h0,
+                azi,
+                elev,
+                &self.rhumb,
+            )
+        }
+    }
+
+    /// Exact geometric horizon `(slant_range_m, ground_dist_m, dip_deg)` along `azi_deg`.
+    #[inline]
+    pub fn geodetic_horizon(&self, lat: f64, lon: f64, h: f64, azi: f64) -> (f64, f64, f64) {
+        if self.is_wgs84 {
+            crate::cartesian::geodetic_horizon_scalar(lat, lon, h, azi)
+        } else {
+            crate::cartesian::geodetic_horizon_ellipsoid_scalar(
+                lat,
+                lon,
+                h,
+                azi,
+                &self.rhumb,
+                &self.geod,
+            )
+        }
+    }
 }
 
 /// WGS 84 reference ellipsoid preset (`Ellipsoid::WGS84`).

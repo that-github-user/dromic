@@ -5,7 +5,7 @@ description: Coordinate conventions, NumPy/PyTorch/JAX Array API broadcasting, c
 
 # Conventions & API Contract
 
-## Public Functions, Classes & Types (91 Exports in `dromic.__all__` + 15 in `dromic.numba` + 43 in `dromic.rust`)
+## Public Functions, Classes & Types (124 Exports in `dromic.__all__` + 15 in `dromic.numba` + 58 in `dromic.rust`)
 
 ```python
 from dromic import (
@@ -25,18 +25,34 @@ from dromic import (
     RhumbPoint,
     RhumbPointTable,
     __version__,
+    aer_to_geodetic,
+    aer_to_geodetic_scalar,
     backend,
+    ecef_to_enu,
+    ecef_to_enu_scalar,
+    ecef_to_geodetic,
+    ecef_to_geodetic_scalar,
+    enu_to_ecef,
+    enu_to_ecef_scalar,
+    enu_to_geodetic,
+    enu_to_geodetic_scalar,
+    from_geo_interface,
+    from_geoarrow,
     from_lonlat,
+    from_wkb,
     geodesic_azimuth,
     geodesic_azimuth_scalar,
     geodesic_backend,
     geodesic_cdist,
+    geodesic_cpa,
+    geodesic_cpa_scalar,
     geodesic_cross_track,
     geodesic_cross_track_scalar,
     geodesic_direct,
     geodesic_direct_scalar,
     geodesic_distance,
     geodesic_distance_scalar,
+    geodesic_enclosing_circle,
     geodesic_intermediate,
     geodesic_intersect,
     geodesic_intersections_within,
@@ -45,6 +61,8 @@ from dromic import (
     geodesic_inverse_full_scalar,
     geodesic_inverse_scalar,
     geodesic_leg_lengths,
+    geodesic_mean,
+    geodesic_median,
     geodesic_nearest_on_path,
     geodesic_path_length,
     geodesic_pdist,
@@ -58,16 +76,34 @@ from dromic import (
     geodesic_rhumb_segment_intersect_scalar,
     geodesic_rhumb_segment_intersections,
     geodesic_segment_intersect,
+    geodetic_horizon,
+    geodetic_horizon_scalar,
+    geodetic_line_of_sight,
+    geodetic_line_of_sight_scalar,
+    geodetic_to_aer,
+    geodetic_to_aer_scalar,
+    geodetic_to_ecef,
+    geodetic_to_ecef_scalar,
+    geodetic_to_enu,
+    geodetic_to_enu_scalar,
+    geodetic_to_ned,
+    geodetic_to_ned_scalar,
     get_backend,
     get_geodesic_backend,
     get_geodesic_threads,
     get_numba_parallel,
     get_rhumb_backend,
     get_rhumb_threads,
+    ned_to_geodetic,
+    ned_to_geodetic_scalar,
+    ray_ellipsoid_intersect,
+    ray_ellipsoid_intersect_scalar,
     rhumb_azimuth,
     rhumb_azimuth_scalar,
     rhumb_backend,
     rhumb_cdist,
+    rhumb_cpa,
+    rhumb_cpa_scalar,
     rhumb_cross_track,
     rhumb_cross_track_scalar,
     rhumb_direct,
@@ -75,6 +111,8 @@ from dromic import (
     rhumb_distance,
     rhumb_distance_scalar,
     rhumb_intermediate,
+    rhumb_intersect,
+    rhumb_intersect_scalar,
     rhumb_inverse,
     rhumb_inverse_scalar,
     rhumb_leg_lengths,
@@ -82,6 +120,9 @@ from dromic import (
     rhumb_path_length,
     rhumb_pdist,
     rhumb_polygon_area_perimeter,
+    rhumb_segment_intersect,
+    rhumb_segment_intersect_scalar,
+    rhumb_segment_intersections,
     set_backend,
     set_geodesic_backend,
     set_geodesic_threads,
@@ -194,7 +235,7 @@ Import `dromic.numba` (requires `dromic[numba]`) to call `dromic` kernels direct
 
 *(Rows `table.state[i]` from `RhumbPointTable` share the exact `(11,)` layout expected by `rhumb_point_*_packed`. Calling `dromic.numba.rhumb_{inverse,direct,distance,azimuth}_scalar` directly from Python also skips live backend-switch dispatch overhead for lowest `N = 1` Python-to-JIT latency.)*
 
-### `dromic.rust` Direct `METH_FASTCALL` Submodule (43 Exports)
+### `dromic.rust` Direct `METH_FASTCALL` Submodule (58 Exports)
 
 Import `dromic.rust` (requires optional `pip install "dromic[rust]"`) for zero-JIT direct PyO3 `METH_FASTCALL` scalar calls (rhumb, Karney geodesic, and fused geometry) and ISA introspection without Python wrapper dispatch overhead:
 
@@ -240,6 +281,24 @@ Import `dromic.rust` (requires optional `pip install "dromic[rust]"`) for zero-J
 | `rhumb_cross_track_scalar` | `(lat1, lon1, lat2, lon2, lat3, lon3, clamp: bool = False)` | `tuple[float, float]` (`xtd, atd`) |
 | `geodesic_nearest_on_path_scalar` | `(lats: ArrayLike, lons: ArrayLike, lat3: float, lon3: float)` | `tuple[int, float, float]` (`leg_index, xtd_m, atd_m`) |
 | `rhumb_nearest_on_path_full_scalar` | `(lats: ArrayLike, lons: ArrayLike, lat3: float, lon3: float)` | `tuple[int, float, float]` (`leg_index, xtd_m, atd_m`) |
+| `rhumb_intersect_scalar` | `(lat1, lon1, azi1, lat2, lon2, azi2)` | `tuple[float, float, float, float]` (`lat, lon, s1, s2`) |
+| `rhumb_segment_intersect_scalar` | `(lat1, lon1, lat2, lon2, lat3, lon3, lat4, lon4)` | `tuple[float, float, float, float]` (`lat, lon, s1, s2`) |
+| `rhumb_segment_intersections_scalar` | `(lat1, lon1, lat2, lon2, lat3, lon3, lat4, lon4)` | `tuple[FloatArray, FloatArray, FloatArray, FloatArray]` (`0..2` hits sorted by `s1`) |
+| `geodetic_to_ecef_scalar` | `(lat: float, lon: float, h: float)` | `tuple[float, float, float]` (`x, y, z` meters) |
+| `ecef_to_geodetic_scalar` | `(x: float, y: float, z: float)` | `tuple[float, float, float]` (`lat_deg, lon_deg, h_m`) |
+| `ecef_to_enu_scalar` | `(x, y, z, lat0, lon0, h0)` | `tuple[float, float, float]` (`east, north, up` meters) |
+| `enu_to_ecef_scalar` | `(e, n, u, lat0, lon0, h0)` | `tuple[float, float, float]` (`x, y, z` meters) |
+| `geodetic_to_enu_scalar` | `(lat, lon, h, lat0, lon0, h0)` | `tuple[float, float, float]` (`east, north, up` meters) |
+| `enu_to_geodetic_scalar` | `(e, n, u, lat0, lon0, h0)` | `tuple[float, float, float]` (`lat_deg, lon_deg, h_m`) |
+| `geodetic_to_ned_scalar` | `(lat, lon, h, lat0, lon0, h0)` | `tuple[float, float, float]` (`north, east, down` meters) |
+| `ned_to_geodetic_scalar` | `(n, e, d, lat0, lon0, h0)` | `tuple[float, float, float]` (`lat_deg, lon_deg, h_m`) |
+| `geodetic_to_aer_scalar` | `(lat, lon, h, lat0, lon0, h0)` | `tuple[float, float, float]` (`azi_deg, elev_deg, slant_range_m`) |
+| `aer_to_geodetic_scalar` | `(azi, elev, slant_range, lat0, lon0, h0)` | `tuple[float, float, float]` (`lat_deg, lon_deg, h_m`) |
+| `geodetic_line_of_sight_scalar` | `(lat1, lon1, h1, lat2, lon2, h2)` | `tuple[bool, float, float]` (`visible, clearance_m, slant_range_m`) |
+| `ray_ellipsoid_intersect_scalar` | `(lat0, lon0, h0, azi, elev)` | `tuple[float, float, float]` (`lat_deg, lon_deg, slant_range_m`) |
+| `geodetic_horizon_scalar` | `(lat, lon, h, azi)` | `tuple[float, float, float]` (`slant_range_m, ground_dist_m, dip_deg`) |
+| `geodesic_cpa_scalar` | `(lat1, lon1, azi1, speed1, lat2, lon2, azi2, speed2, t_min=0.0, t_max=None)` | `tuple[float, ...]` (`t_cpa_s, dist_m, lat1, lon1, lat2, lon2`) |
+| `rhumb_cpa_scalar` | `(lat1, lon1, azi1, speed1, lat2, lon2, azi2, speed2, t_min=0.0, t_max=None)` | `tuple[float, ...]` (`t_cpa_s, dist_m, lat1, lon1, lat2, lon2`) |
 
 *(All `pack_*` buffers share the exact binary layouts used by `dromic._lines`, `dromic._ellipsoid`, and `dromic.numba`, so `RhumbPointTable`, `RhumbPoint`, `RhumbLine`, `GeodesicLine`, and `Ellipsoid` instances interoperate transparently across backends.)*
 
@@ -378,6 +437,21 @@ All five public functions (`geodesic_rhumb_intersect`, `geodesic_rhumb_intersect
   s_rhumb.backward()  # course.grad is -16324.903 m per degree
   ```
 
+* **JAX (`jax.grad`, `jax.jacrev`, `jax.jit`, `jax.vmap`):** Zero-dependency lazy `@jax.custom_vjp` and Array API support across all core rhumb/geodesic solvers, 3-D Earth transforms (`geodetic_to_ecef`, `ecef_to_geodetic`, `ENU`/`NED`/`AER`, `geodetic_line_of_sight`, `ray_ellipsoid_intersect`, `geodetic_horizon`), all intersections (`geodesic_intersect`, `geodesic_segment_intersect`, `geodesic_intersections_within`, `rhumb_intersect`, `rhumb_segment_intersect`, `rhumb_segment_intersections`, `geodesic_rhumb_*`), and cross-track (`geodesic_cross_track`, `rhumb_cross_track` with `clamp=False` and `clamp=True`).
+  ```python
+  import jax, jax.numpy as jnp, dromic
+  jax.config.update("jax_enable_x64", True)
+
+  # Smooth Vermeille (2011) ECEF round-trip (zero NaN gradients even at exact equator z = 0)
+  g = jax.jit(jax.grad(lambda la, lo, h: sum(dromic.ecef_to_geodetic(*dromic.geodetic_to_ecef(la, lo, h)))))(
+      jnp.array(0.0), jnp.array(25.0), jnp.array(500.0)
+  )
+  # Exact implicit-function crossing gradients under jit + vmap + grad:
+  d_s1 = jax.jit(jax.grad(lambda az1: dromic.geodesic_intersect(10.0, -20.0, az1, 15.0, -10.0, 305.0)[2]))(
+      jnp.array(48.0)
+  )
+  ```
+
 ## Edge Cases & Batch `NaN` Safety
 
 `dromic` **never raises on domain values inside a batch** and emits zero floating-point warnings:
@@ -395,8 +469,8 @@ All five public functions (`geodesic_rhumb_intersect`, `geodesic_rhumb_intersect
   * `"numba"` -> `("numba", "pyproj" if available else "numpy")`.
   * `"auto"` -> activates `("rust", "rust")` whenever `dromic-rs` is installed, else `"numba" -> "numpy"` for rhumb and optional `"pyproj" -> "numpy"` for geodesic (i.e., pure-Python zero-`pyproj` `("numpy", "numpy")` in a standard `pip install dromic` environment).
   * Individual scopes remain available via `set_rhumb_backend`/`rhumb_backend` and `set_geodesic_backend`/`geodesic_backend`. Requesting `set_geodesic_backend("pyproj")` when optional `dromic[pyproj]` is not installed fails fast with an actionable `ImportError` mentioning `pip install "dromic[pyproj]"`.
-  * **Startup default (when `DROMIC_BACKEND` is unset/empty):** Automatically activates `("rust", "rust")` if compatible `dromic-rs` (ABI v7) is installed (emitting a `UserWarning` on ABI mismatch and falling back safely); otherwise runs zero-`pyproj` pure-Python `("numpy", "numpy")` when `pyproj` is not installed, or lazy `("numpy", "pyproj")` if optional `pyproj` is discoverable via `importlib.util.find_spec` (never eagerly importing `pyproj` or `numba`). Setting `DROMIC_BACKEND=numpy|numba|rust|auto` overrides startup explicitly; invalid values raise `ValueError` loudly.
-* **Optional `dromic[rust]` (`dromic-rs` ABI v7) multi-ISA SIMD + Rayon backend (Rhumb + Native Karney Geodesics + Rhumb Polygons + Fused Geometry):** Built as an independent companion PyPI wheel (`PyO3 0.30` + `rust-numpy 0.30`, `#[pymodule(gil_used = false)]`) on top of the standalone `#![no_std]` + `libm`-compatible `dromic-core` Rust crate, while core `dromic` remains a 100% pure-Python `py3-none-any` wheel. Pure-Rust runtime CPUID dispatch selects `AVX-512` (8-lane), `AVX2+FMA` (4-lane), `ARM NEON` (2-lane), or `Scalar` (1-lane) with zero external C/C++ libraries and `#![deny(unsafe_code)]` enforced outside `simd/arch/`. Setting `DROMIC_SIMD=scalar|neon|avx2|avx512` before first load pins a specific host-supported ISA for deterministic testing.
+  * **Startup default (when `DROMIC_BACKEND` is unset/empty):** Automatically activates `("rust", "rust")` if compatible `dromic-rs` (ABI v8) is installed (emitting a `UserWarning` on ABI mismatch and falling back safely); otherwise runs zero-`pyproj` pure-Python `("numpy", "numpy")` when `pyproj` is not installed, or lazy `("numpy", "pyproj")` if optional `pyproj` is discoverable via `importlib.util.find_spec` (never eagerly importing `pyproj` or `numba`). Setting `DROMIC_BACKEND=numpy|numba|rust|auto` overrides startup explicitly; invalid values raise `ValueError` loudly.
+* **Optional `dromic[rust]` (`dromic-rs` ABI v8) multi-ISA SIMD + Rayon backend (Rhumb + Native Karney Geodesics + 3-D Earth Transforms + Riemannian Stats/CPA + Rhumb Polygons + Fused Geometry):** Built as an independent companion PyPI wheel (`PyO3 0.30` + `rust-numpy 0.30`, `#[pymodule(gil_used = false)]`) on top of the standalone `#![no_std]` + `libm`-compatible `dromic-core` Rust crate, while core `dromic` remains a 100% pure-Python `py3-none-any` wheel. Pure-Rust runtime CPUID dispatch selects `AVX-512` (8-lane), `AVX2+FMA` (4-lane), `ARM NEON` (2-lane), or `Scalar` (1-lane) with zero external C/C++ libraries and `#![deny(unsafe_code)]` enforced outside `simd/arch/`. Setting `DROMIC_SIMD=scalar|neon|avx2|avx512` before first load pins a specific host-supported ISA for deterministic testing.
   * **Zero-`pyproj`-import guarantee:** Under both `"numpy"` and `"rust"` geodesic modes, every geodesic, `GeodesicLine`, `Ellipsoid.geodesic_*`, `{geodesic,rhumb}_polygon_area_perimeter`, `geodesic_[segment_]intersect`, `geodesic_rhumb_[intersect|intersect_next|intersections_within|segment_intersect|segment_intersections]`, `{geodesic,rhumb}_cross_track`, `{geodesic,rhumb}_nearest_on_path`, and `RhumbPointTable(..., metric="geodesic")` call **never imports `pyproj`**.
   * **Rust precision & determinism contract:** Bounded-domain Remez/Estrin FMA SIMD transcendentals (`sincos_deg_r45`, `tan_half_chi`, `ln_pos`/`asinh_fast`, `atan_deg_unit`) are verified to `<= 0.583 ULP`, achieving **`<= 15 nanometers`** max true WGS84 error against 60-digit exact math (`14.90 nanometers` rhumb inverse, `12.48 nanometers` rhumb direct, `<= 15 nanometers` Karney geodesic vs. `pyproj.Geod`, `<= 12.84 nanometers` across `100,000` WGS84 unbounded loxodrome–orthodrome pairs and `<= 2.94 nanometers` across `100,000` segments, `< 1e-2 m²` Karney 2024b rhumb polygon area; `<= 25` / `<= 30 nanometers` combined 1.2M-pair CI gate including `float64` quadrature oracle roundoff) and `<= 1e-9 deg` max azimuth error across 1,200,000 stratified global pairs, with masked exact scalar IEEE 754 fallback (including Karney's `Astroid` antipodal solver). Results are bit-exact (`0 ULP`) between `1T` and multi-core Rayon and across ISAs (`scalar == avx2 == avx512 == neon`), and symmetric `pdist` matrices guarantee `mat[i, j] == mat[j, i]`.
   * **Rust threading & fork safety:** Passing `parallel=False` (via `set_backend`/`set_rhumb_backend`/`set_geodesic_backend`/`backend`/`rhumb_backend`/`geodesic_backend`) or per-call `threads=1` executes inline on the calling thread without ever initializing Rayon (100% `os.fork()`-safe). With `parallel=True` (default, `parallel_threshold=2048` for rhumb/geodesic-direct and `1024` for geodesic inverse/matrix/geometry), `threads=None` dispatches large batches to Rayon's global work-stealing pool and `threads=k` (`k > 1`) uses a lazily cached `k`-thread Rayon pool while releasing the GIL via `py.detach()`.

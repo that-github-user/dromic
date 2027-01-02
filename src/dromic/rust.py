@@ -36,7 +36,7 @@ from typing import Any, Protocol
 from dromic._ellipsoid import Ellipsoid
 from dromic._types import ArrayLike, FloatArray
 
-_EXPECTED_RUST_ABI: int = 7
+_EXPECTED_RUST_ABI: int = 8
 
 try:
     _dromic_rs: Any = importlib.import_module("dromic_rs")
@@ -220,10 +220,63 @@ rhumb_nearest_on_path_full_scalar: Callable[
     [ArrayLike, ArrayLike, float, float], tuple[int, float, float]
 ] = _dromic_rs.rhumb_nearest_on_path_full_scalar
 
+# 3-D Earth geodetic Cartesian, local frames, LOS, ray & horizon scalars
+geodetic_to_ecef_scalar: Callable[[float, float, float], tuple[float, float, float]] = (
+    _dromic_rs.geodetic_to_ecef_scalar
+)
+ecef_to_geodetic_scalar: Callable[[float, float, float], tuple[float, float, float]] = (
+    _dromic_rs.ecef_to_geodetic_scalar
+)
+ecef_to_enu_scalar: Callable[
+    [float, float, float, float, float, float], tuple[float, float, float]
+] = _dromic_rs.ecef_to_enu_scalar
+enu_to_ecef_scalar: Callable[
+    [float, float, float, float, float, float], tuple[float, float, float]
+] = _dromic_rs.enu_to_ecef_scalar
+geodetic_to_enu_scalar: Callable[
+    [float, float, float, float, float, float], tuple[float, float, float]
+] = _dromic_rs.geodetic_to_enu_scalar
+enu_to_geodetic_scalar: Callable[
+    [float, float, float, float, float, float], tuple[float, float, float]
+] = _dromic_rs.enu_to_geodetic_scalar
+geodetic_to_ned_scalar: Callable[
+    [float, float, float, float, float, float], tuple[float, float, float]
+] = _dromic_rs.geodetic_to_ned_scalar
+ned_to_geodetic_scalar: Callable[
+    [float, float, float, float, float, float], tuple[float, float, float]
+] = _dromic_rs.ned_to_geodetic_scalar
+geodetic_to_aer_scalar: Callable[
+    [float, float, float, float, float, float], tuple[float, float, float]
+] = _dromic_rs.geodetic_to_aer_scalar
+aer_to_geodetic_scalar: Callable[
+    [float, float, float, float, float, float], tuple[float, float, float]
+] = _dromic_rs.aer_to_geodetic_scalar
+geodetic_line_of_sight_scalar: Callable[
+    [float, float, float, float, float, float], tuple[bool, float, float]
+] = _dromic_rs.geodetic_line_of_sight_scalar
+ray_ellipsoid_intersect_scalar: Callable[
+    [float, float, float, float, float], tuple[float, float, float]
+] = _dromic_rs.ray_ellipsoid_intersect_scalar
+geodetic_horizon_scalar: Callable[[float, float, float, float], tuple[float, float, float]] = (
+    _dromic_rs.geodetic_horizon_scalar
+)
+geodesic_cpa_scalar: Callable[..., tuple[float, float, float, float, float, float]] = (
+    _dromic_rs.geodesic_cpa_scalar
+)
+rhumb_cpa_scalar: Callable[..., tuple[float, float, float, float, float, float]] = (
+    _dromic_rs.rhumb_cpa_scalar
+)
+
 __all__ = [
+    "aer_to_geodetic_scalar",
     "cpu_isa",
+    "ecef_to_enu_scalar",
+    "ecef_to_geodetic_scalar",
+    "enu_to_ecef_scalar",
+    "enu_to_geodetic_scalar",
     "geodesic_azimuth_ellipsoid_scalar",
     "geodesic_azimuth_scalar",
+    "geodesic_cpa_scalar",
     "geodesic_cross_track_scalar",
     "geodesic_direct_ellipsoid_scalar",
     "geodesic_direct_scalar",
@@ -243,12 +296,21 @@ __all__ = [
     "geodesic_rhumb_segment_intersect_scalar",
     "geodesic_rhumb_segment_intersections_scalar",
     "geodesic_segment_intersect_scalar",
+    "geodetic_horizon_scalar",
+    "geodetic_line_of_sight_scalar",
+    "geodetic_to_aer_scalar",
+    "geodetic_to_ecef_scalar",
+    "geodetic_to_enu_scalar",
+    "geodetic_to_ned_scalar",
+    "ned_to_geodetic_scalar",
     "pack_ellipsoid",
     "pack_geodesic_line",
     "pack_rhumb_line",
     "pack_rhumb_point",
+    "ray_ellipsoid_intersect_scalar",
     "rhumb_azimuth_ellipsoid_scalar",
     "rhumb_azimuth_scalar",
+    "rhumb_cpa_scalar",
     "rhumb_cross_track_scalar",
     "rhumb_direct_ellipsoid_scalar",
     "rhumb_direct_scalar",

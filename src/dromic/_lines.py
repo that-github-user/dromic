@@ -3737,6 +3737,18 @@ def rhumb_cross_track(
             raise ValueError("out= is not supported for scalar or 0-D inputs.")
         return rhumb_cross_track_scalar(lat1, lon1, lat2, lon2, lat3, lon3, clamp=clamp)
 
+    vals_rct = (lat1, lon1, lat2, lon2, lat3, lon3)
+    from dromic._geodesic import _foreign_cross_track, _is_jax_array
+    from dromic._torch import is_tensor as _is_tensor_ct
+
+    if _is_tensor_ct(*vals_rct) or _is_jax_array(*vals_rct):
+        if out is not None:
+            raise ValueError("out= is not supported for foreign Array API / PyTorch inputs.")
+        from functools import partial as _partial
+
+        solve_rct = _partial(rhumb_cross_track, clamp=clamp, threads=threads)
+        return _foreign_cross_track(solve_rct, vals_rct, kind="rhumb", clamp=clamp)
+
     if (
         isinstance(lat1, _SCALAR_TYPES)
         and isinstance(lon1, _SCALAR_TYPES)

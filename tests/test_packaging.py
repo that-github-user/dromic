@@ -76,7 +76,7 @@ def test_v120_release_versions_consistent_across_manifests() -> None:
     lib_rs = (ROOT / "rust" / "crates" / "dromic-core" / "src" / "lib.rs").read_text(
         encoding="utf-8"
     )
-    assert re.search(r"pub const ABI_VERSION: u32 = 7;", lib_rs)
+    assert re.search(r"pub const ABI_VERSION: u32 = 8;", lib_rs)
     assert "doc_auto_cfg" not in lib_rs
 
     cff = (ROOT / "CITATION.cff").read_text(encoding="utf-8")
