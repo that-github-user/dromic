@@ -2460,7 +2460,7 @@ mod tests {
             100.0,
         ];
         let n = lats.len();
-        let (mut ox, mut oy, mut oz) = (vec![0.0; n], vec![0.0; n], vec![0.0; n]);
+        let (mut ox, mut oy, mut oz) = ([0.0; 9], [0.0; 9], [0.0; 9]);
         geodetic_to_ecef_batch_f64(
             &lats,
             &lons,
@@ -2471,7 +2471,7 @@ mod tests {
             ExecOpts::SERIAL,
         );
 
-        let (mut ola, mut olo, mut oh) = (vec![0.0; n], vec![0.0; n], vec![0.0; n]);
+        let (mut ola, mut olo, mut oh) = ([0.0; 9], [0.0; 9], [0.0; 9]);
         ecef_to_geodetic_batch_f64(&ox, &oy, &oz, &mut ola, &mut olo, &mut oh, ExecOpts::SERIAL);
 
         for i in 0..n {

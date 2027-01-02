@@ -97,19 +97,27 @@ pub fn geodesic_mean_wgs84(
         first_pos.unwrap_or((0.0, 0.0))
     };
 
-    let eval_obj = |la: f64, lo: f64| -> f64 {
+    let eval_obj_gnorm = |la: f64, lo: f64| -> (f64, f64) {
         let mut acc = 0.0_f64;
+        let mut gn = 0.0_f64;
+        let mut ge = 0.0_f64;
         for i in 0..n {
             let wi = match weights {
                 Some(w) => w[i],
                 None => 1.0,
             };
             if wi > 0.0 {
-                let s = geodesic_distance_scalar(la, lo, lats[i], lons[i]);
+                let (az, _, s) = geodesic_inverse_scalar(la, lo, lats[i], lons[i]);
                 acc += wi * s * s;
+                if s > 1e-12 {
+                    let (sa, ca) = sincosd(az);
+                    gn -= wi * s * ca;
+                    ge -= wi * s * sa;
+                }
             }
         }
-        0.5 * acc / w_sum
+        let inv_w = 1.0 / w_sum;
+        (0.5 * acc * inv_w, f_hypot(gn * inv_w, ge * inv_w))
     };
 
     let tol_m = if tol.is_finite() && tol > 0.0 {
@@ -118,7 +126,7 @@ pub fn geodesic_mean_wgs84(
         1e-9
     };
     let iters = max_iter.max(1);
-    let mut obj = eval_obj(lat, lon);
+    let (mut obj, _) = eval_obj_gnorm(lat, lon);
 
     for _ in 0..iters {
         // Accumulate exact Riemannian gradient g (meters) and 2x2 Hessian H in local (North, East).
@@ -198,10 +206,11 @@ pub fn geodesic_mean_wgs84(
         let dir_azi = atan2d_wrap360(de, dn);
         let mut alpha = 1.0_f64;
         let mut accepted = false;
+        let u_tol = 1e-13 * (1.0 + obj);
         for _ in 0..20 {
             let (cand_la, cand_lo, _) = geodesic_direct_scalar(lat, lon, dir_azi, alpha * step_len);
-            let cand_obj = eval_obj(cand_la, cand_lo);
-            if cand_obj <= obj {
+            let (cand_obj, cand_g_norm) = eval_obj_gnorm(cand_la, cand_lo);
+            if cand_obj < obj || (cand_obj <= obj + u_tol && cand_g_norm < g_norm) {
                 lat = cand_la;
                 lon = cand_lo;
                 obj = cand_obj;
@@ -401,10 +410,36 @@ pub fn geodesic_median_wgs84(
         let dir_azi = atan2d_wrap360(de, dn);
         let mut alpha = 1.0_f64;
         let mut accepted = false;
+        let u_tol = 1e-13 * (1.0 + obj);
         for _ in 0..25 {
             let (cand_la, cand_lo, _) = geodesic_direct_scalar(lat, lon, dir_azi, alpha * step_len);
             let cand_obj = eval_obj(cand_la, cand_lo);
-            if cand_obj < obj {
+            let mut ok = cand_obj < obj;
+            if !ok && w0 == 0.0 && cand_obj <= obj + u_tol {
+                let (mut crn, mut cre) = (0.0_f64, 0.0_f64);
+                let mut hit_v = false;
+                for i in 0..n {
+                    let wi = match weights {
+                        Some(w) => w[i],
+                        None => 1.0,
+                    };
+                    if wi == 0.0 {
+                        continue;
+                    }
+                    let (az, _, s) = geodesic_inverse_scalar(cand_la, cand_lo, lats[i], lons[i]);
+                    if s <= 1e-12 {
+                        hit_v = true;
+                        break;
+                    }
+                    let (sa, ca) = sincosd(az);
+                    crn += wi * ca;
+                    cre += wi * sa;
+                }
+                if !hit_v && f_hypot(crn, cre) < r_norm {
+                    ok = true;
+                }
+            }
+            if ok {
                 lat = cand_la;
                 lon = cand_lo;
                 obj = cand_obj;
@@ -1023,6 +1058,7 @@ mod tests {
         assert!(f_hypot(rn, re) < 1e-8 && mean_d > 0.0);
     }
 
+    #[cfg(any(feature = "std", feature = "alloc"))]
     #[test]
     fn enclosing_circle_covers_all_and_is_minimal() {
         let lats = [34.0, 40.7, 41.8, 29.7, 47.6, 25.8, 39.7];

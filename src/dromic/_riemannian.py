@@ -57,8 +57,8 @@ def _geodesic_mean_py(
 ) -> tuple[float, float, float]:
     from dromic._geodesic import (
         geodesic_direct_scalar,
-        geodesic_distance_scalar,
         geodesic_inverse_full_scalar,
+        geodesic_inverse_scalar,
     )
 
     n = lats.size
@@ -96,17 +96,23 @@ def _geodesic_mean_py(
     else:
         lat, lon = first_pos if first_pos is not None else (0.0, 0.0)
 
-    def eval_obj(la: float, lo: float) -> float:
+    def eval_obj_gnorm(la: float, lo: float) -> tuple[float, float]:
         acc = 0.0
+        gn_c = ge_c = 0.0
         for i in range(n):
             wi = 1.0 if weights is None else float(weights[i])
             if wi > 0.0:
-                s = geodesic_distance_scalar(la, lo, float(lats[i]), float(lons[i]))
+                az, _, s = geodesic_inverse_scalar(la, lo, float(lats[i]), float(lons[i]))
                 acc += wi * s * s
-        return 0.5 * acc / w_sum
+                if s > 1e-12:
+                    sa, ca = _sincosd_scalar(az)
+                    gn_c -= wi * s * ca
+                    ge_c -= wi * s * sa
+        inv_w_c = 1.0 / w_sum
+        return 0.5 * acc * inv_w_c, math.hypot(gn_c * inv_w_c, ge_c * inv_w_c)
 
     tol_m = tol if (math.isfinite(tol) and tol > 0.0) else 1e-9
-    obj = eval_obj(lat, lon)
+    obj, _ = eval_obj_gnorm(lat, lon)
     max_step = 0.5 * math.pi * WGS84_B
 
     for _ in range(max(1, int(max_iter))):
@@ -159,10 +165,11 @@ def _geodesic_mean_py(
         dir_azi = _atan2d_wrap360_scalar(de, dn)
         alpha = 1.0
         accepted = False
+        u_tol = 1e-13 * (1.0 + obj)
         for _ in range(20):
             cand_la, cand_lo, _ = geodesic_direct_scalar(lat, lon, dir_azi, alpha * step_len)
-            cand_obj = eval_obj(cand_la, cand_lo)
-            if cand_obj <= obj:
+            cand_obj, cand_g_norm = eval_obj_gnorm(cand_la, cand_lo)
+            if cand_obj < obj or (cand_obj <= obj + u_tol and cand_g_norm < g_norm):
                 lat, lon, obj = cand_la, cand_lo, cand_obj
                 accepted = True
                 break
@@ -187,6 +194,7 @@ def _geodesic_median_py(
         geodesic_direct_scalar,
         geodesic_distance_scalar,
         geodesic_inverse_full_scalar,
+        geodesic_inverse_scalar,
     )
 
     n = lats.size
@@ -290,10 +298,30 @@ def _geodesic_median_py(
         dir_azi = _atan2d_wrap360_scalar(de, dn)
         alpha = 1.0
         accepted = False
+        u_tol = 1e-13 * (1.0 + obj)
         for _ in range(25):
             cand_la, cand_lo, _ = geodesic_direct_scalar(lat, lon, dir_azi, alpha * step_len)
             cand_obj = eval_obj(cand_la, cand_lo)
-            if cand_obj < obj:
+            ok = cand_obj < obj
+            if not ok and w0 == 0.0 and cand_obj <= obj + u_tol:
+                crn = cre = 0.0
+                hit_v = False
+                for i in range(n):
+                    wi = 1.0 if weights is None else float(weights[i])
+                    if wi == 0.0:
+                        continue
+                    az, _, s = geodesic_inverse_scalar(
+                        cand_la, cand_lo, float(lats[i]), float(lons[i])
+                    )
+                    if s <= 1e-12:
+                        hit_v = True
+                        break
+                    sa, ca = _sincosd_scalar(az)
+                    crn += wi * ca
+                    cre += wi * sa
+                if not hit_v and math.hypot(crn, cre) < r_norm:
+                    ok = True
+            if ok:
                 lat, lon, obj = cand_la, cand_lo, cand_obj
                 accepted = True
                 break
