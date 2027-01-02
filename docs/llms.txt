@@ -1,6 +1,6 @@
 # dromic & dromic-core
 
-> Nanometer-accurate, vectorized ellipsoidal geodesic (orthodrome), rhumb line (loxodrome), and geodesic–loxodrome intersection library for Python (`dromic`, `dromic-rs`) and Rust (`dromic-core`), with a live 60 FPS WebAssembly 3D Explorer and machine-checked proofs.
+> Nanometer-accurate, vectorized ellipsoidal geodesic (orthodrome), rhumb line (loxodrome), 3-D Earth coordinate/visibility (`ECEF`/`ENU`/`NED`/`AER`/`LOS`), WGS84 Riemannian statistics/CPA, and intersection library for Python (`dromic`, `dromic-rs`) and Rust (`dromic-core`), with PyTorch/JAX autodiff, a live 60 FPS WebAssembly 3D Explorer, and machine-checked proofs.
 
 **Disambiguation:** `dromic` is a scientific geodesy and geospatial computation library (derived from *orthodromic* and *loxodromic* navigation curves on WGS84 and arbitrary oblate/spherical/prolate ellipsoids). It is unrelated to Philippine DSWD DROMIC disaster reports or the R package DRomics.
 
@@ -18,7 +18,9 @@
 
 - **Geodesic–loxodrome intersections without iteration:** Finite segments (`geodesic_rhumb_segment_intersect`, `geodesic_rhumb_segment_intersections`), globally closest unbounded crossing minimizing `|s_g| + |s_r|` (`geodesic_rhumb_intersect`), next forward crossing (`geodesic_rhumb_intersect_next`), and bounded arc-length enumeration (`geodesic_rhumb_intersections_within`).
 - **Speed & accuracy on WGS84:** `73 ns` closest crossing and `53 ns` next crossing on a single AVX-512 core (`0.48 nm` median error; `<= 15 nm` geodesic and `<= 25 nm` rhumb global accuracy across `|f| <= 0.01`). Constant `O(1)` cost even on spirals wrapping millions of times around an ellipsoid.
-- **Multi-ISA SIMD with 0-ULP determinism:** Runtime-dispatched AVX-512, AVX2+FMA, AArch64 NEON, and Scalar kernels with bit-identical (`0 ULP`) cross-ISA and single-thread/multi-thread results (`1T == MT`), plus Python 3.11–3.15 (including free-threaded `3.14t`/`3.15t`) and NumPy/PyTorch/JAX Array API support.
+- **Multi-ISA SIMD with 0-ULP determinism & full PyTorch/JAX autodiff:** Runtime-dispatched AVX-512, AVX2+FMA, AArch64 NEON, and Scalar kernels with bit-identical (`0 ULP`) cross-ISA and single-thread/multi-thread results (`1T == MT`), Python 3.11–3.15 (including free-threaded `3.14t`/`3.15t`), and exact zero-`NaN` PyTorch & JAX automatic differentiation across geodesics, rhumb lines, 3-D Earth transforms, cross-track (`clamp=False`/`True`), and intersections.
+- **3-D Earth frames, line-of-sight & horizon:** Zero-iteration Vermeille (2011) `ecef_to_geodetic` (`70.3 M/s`, `5.46 nm` max error, `5.6x` vs `pyproj`), `geodetic_to_ecef` (`142.4 M/s`, `7.8x` vs `pyproj`), `ENU`/`NED`/`AER` transforms, `geodetic_line_of_sight`, `ray_ellipsoid_intersect`, and `geodetic_horizon`.
+- **WGS84 Riemannian statistics & CPA:** Exact Fréchet/Karcher `geodesic_mean`, L1 `geodesic_median`, smallest `geodesic_enclosing_circle`, and `geodesic_cpa` / `rhumb_cpa` closest point of approach for moving tracks (`1.05 / 1.21 / 0.43 ms` at `M = 1,000`, `22.8 µs/pair` CPA).
 - **Full ellipsoidal geometry suite:** Karney (2013) order-6 geodesics, Karney (2024) order-6 rhumb lines and rhumb polygon areas, geodesic polygon areas, geodesic–geodesic and rhumb–rhumb intersections, cross-track distance, nearest path/point queries, and spatial distance matrices.
 
 ## Documentation Pages
@@ -26,7 +28,7 @@
 - [Home & Quickstart](https://that-github-user.github.io/dromic/): Overview, installation, quick examples, and benchmarks.
 - [Interactive 3D Explorer](https://that-github-user.github.io/dromic/explorer/): Live orthographic ellipsoid globe + ellipsoidal Mercator visualizer running `dromic-core` compiled to `wasm32-unknown-unknown`.
 - [Python Playground](https://that-github-user.github.io/dromic/playground/): Run pure-Python `dromic` directly in the browser via Pyodide.
-- [API Reference](https://that-github-user.github.io/dromic/api/): All 91 public Python exports, `dromic.rust`, and `dromic.numba`.
+- [API Reference](https://that-github-user.github.io/dromic/api/): All 124 public Python exports, `dromic.rust` (58 exports), and `dromic.numba` (15 exports).
 - [Conventions & Recipes](https://that-github-user.github.io/dromic/conventions/): Coordinate ordering, broadcasting, `Ellipsoid` presets (`WGS84`, `GRS80`, `MARS`, `MOON`, custom `|f| <= 0.01`), GeoArrow, and PyTorch/JAX usage.
 - [Two Geodesics & Karney's Conjecture](https://that-github-user.github.io/dromic/two-geodesics/): Lean 4 proof of Karney's (2024) segment conjecture (`-1 <= f < 1`), sharp `f < -1` counterexamples, and search-free `geodesic_intersections_within` benchmarks vs GeographicLib.
 - [Loxodrome–Orthodrome Research Companion](https://that-github-user.github.io/dromic/loxodrome-orthodrome/): Summary of proofs, experimental validation against GeographicLib/PROJ and an 84-digit ODE oracle, and compiled PDFs.

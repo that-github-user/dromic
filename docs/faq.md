@@ -1,6 +1,6 @@
 ---
 title: FAQ
-description: Frequently asked questions about dromic — WGS84 vs. Haversine speed, pyproj/GeographicLib comparisons, backends, Rust/WASM/PyTorch/JAX support, geodesic–loxodrome crossings, Karney's conjecture, and Lean 4 formal verification.
+description: Frequently asked questions about dromic — WGS84 vs. Haversine speed, pyproj/GeographicLib/pymap3d comparisons, 3-D Earth frames (ECEF/ENU/NED/AER/LOS), Riemannian statistics & CPA, backends, Rust/WASM/PyTorch/JAX autodiff, geodesic–loxodrome crossings, Karney's conjecture, and Lean 4 formal verification.
 ---
 
 # Frequently Asked Questions
@@ -22,7 +22,8 @@ Quick answers to the most common questions about `dromic` (`v1.2.0`), its geomet
 | If you need… | Recommended tool |
 | :--- | :--- |
 | Nanometer-accurate WGS84 or custom-ellipsoid distances, bearings, areas, distance matrices, cross-track, or intersections at `22–952 M/s` with **no C/PROJ dependency** | **`dromic`** (add `dromic[rust]` for maximum CPU speed) |
-| GPU execution or exact automatic differentiation (`PyTorch`, `JAX`, Array API) | **`dromic`** |
+| High-throughput 3-D Earth transforms (`LLA <-> ECEF <-> ENU/NED/AER`), exact line-of-sight/horizon, or WGS84 Riemannian mean/median/enclosing circle/CPA | **`dromic`** (`70–142 M/s` SIMD, `5.6x–7.8x` vs `pyproj`, zero `pyproj`/`pymap3d`) |
+| GPU execution or exact automatic differentiation (`PyTorch`, `JAX`, Array API) across geodesics, rhumb lines, 3-D frames, cross-track, and intersections | **`dromic`** |
 | Exact ellipsoidal **geodesic–loxodrome**, **rhumb–rhumb**, or search-free **two-geodesic** intersections | **`dromic`** |
 | Full CRS / EPSG coordinate reference system projections (UTM, Web Mercator, datum shifts, NADCON/NTv2 grids) | **`pyproj` / PROJ** (pair it with `dromic` via `from_lonlat` / `to_lonlat` if you need both) |
 
@@ -80,7 +81,7 @@ Yes across all five:
 
 - **Rust (`#![no_std]`):** Depend directly on [`dromic-core`](https://crates.io/crates/dromic-core) on crates.io ([docs.rs](https://docs.rs/dromic-core/)). Supports `no_std` + `libm`/`alloc`, with `#![deny(unsafe_code)]` outside SIMD intrinsics.
 - **WebAssembly:** `dromic-core` compiles cleanly to `wasm32-unknown-unknown` — powering the live 60 FPS [3D Crossing Explorer](explorer.md) right in your browser.
-- **PyTorch & JAX (Python Array API 2023.12):** Pass PyTorch tensors or JAX arrays directly to `{rhumb,geodesic}_{inverse,direct,distance,azimuth,cdist,pdist,leg_lengths,path_length,intermediate}` (and PyTorch tensors to all five `geodesic_rhumb_*` intersection functions). Runs on CPU or GPU with exact WGS84 first derivatives and zero-`NaN` VJPs at poles and coincident points. Enable `jax_enable_x64=True` in JAX for full nanometer `float64` precision.
+- **PyTorch & JAX (Python Array API 2023.12):** Pass PyTorch tensors or JAX arrays directly to `{rhumb,geodesic}_{inverse,direct,distance,azimuth,cdist,pdist,leg_lengths,path_length,intermediate}`, 3-D Earth transforms (`LLA <-> ECEF <-> ENU/NED/AER`, `geodetic_line_of_sight`, `ray_ellipsoid_intersect`, `geodetic_horizon`), `{geodesic,rhumb}_cross_track` (`clamp=False`/`True`), `{geodesic,rhumb}_[segment_]intersect`, and `geodesic_rhumb_*` intersections (plus matching `Ellipsoid` methods). Runs on CPU or GPU with exact WGS84 first derivatives and zero-`NaN` VJPs at poles, equator, and coincident points. Enable `jax_enable_x64=True` in JAX for full nanometer `float64` precision.
 - **Free-threaded Python (`3.14t` / `3.15t`):** Core `dromic` is pure Python with thread-safe immutable backend snapshots, and `dromic-rs` declares `#[pymodule(gil_used = false)]` with dedicated free-threaded wheels (`cp314t`, `cp315-abi3t`).
 
 ### How does `dromic` handle `NaN`, invalid latitudes, masked arrays, or nulls in batches?
@@ -90,6 +91,37 @@ Yes across all five:
 - Any lane with `|lat| > 90°`, `NaN`, or `±Inf` produces `NaN` in that lane's output without affecting valid lanes.
 - `np.ma.MaskedArray` masked entries and nullable Arrow / Polars values are converted deterministically to `NaN`.
 - Non-intersecting or collinear segment pairs return `(nan, nan, nan, nan)` in single-hit APIs (`*_intersect`, `*_segment_intersect`, `*_intersect_next`) and empty `(0,)` `float64` arrays in multi-hit APIs (`*_intersections_within`, `*_segment_intersections`).
+
+---
+
+## 3-D Earth Frames, Statistics & Autodiff
+
+### How do `dromic`'s 3-D Earth transforms (`ECEF`, `ENU`, `NED`, `AER`) and line-of-sight compare to `pyproj` or `pymap3d`?
+
+`dromic` implements **zero-iteration Vermeille (2011) closed-form `ecef_to_geodetic`** with cancellation-free polar, near-surface, and inner-evolute branches, alongside `geodetic_to_ecef`, `geodetic_to_enu` / `enu_to_geodetic`, `geodetic_to_ned` / `ned_to_geodetic`, `geodetic_to_aer` / `aer_to_geodetic`, `geodetic_line_of_sight`, `ray_ellipsoid_intersect`, and `geodetic_horizon` (on WGS84 and custom `Ellipsoid`s):
+
+- **Speed & accuracy:** On `dromic[rust]` (`AVX2+FMA`), `geodetic_to_ecef` runs at **`142.4 M/s`** (`7.8x` faster than `pyproj`), `geodetic_to_enu` at **`141.1 M/s`**, and `ecef_to_geodetic` at **`70.3 M/s`** (`5.6x` faster than `pyproj`) with **`5.46 nm` max global round-trip error** (including poles, underground/evolute points, and deep-space altitudes) and **`0-ULP` cross-ISA determinism** (`scalar == avx2 == avx512 == neon`).
+- **Zero extra dependencies & autodiff:** Unlike `pyproj` (requires `PROJ` C) or `pymap3d` (pure Python/NumPy without SIMD or custom VJPs), all 3-D transforms work out of the box in pure NumPy, Rust SIMD, `#![no_std]` `dromic-core`, WebAssembly, and PyTorch/JAX with smooth, zero-`NaN` gradients.
+- **Live visualization:** You can sweep observer altitude and watch exact WGS84 ellipsoidal occlusion, clearance height, and horizon footprints update at 60 FPS in the [3D Explorer](explorer.md) (`3D Horizon & LOS` preset).
+
+### Which functions support PyTorch and JAX automatic differentiation?
+
+Both **PyTorch** (`autograd`, `torch.func`, `torch.compile`) and **JAX** (`jax.grad`, `jax.jacrev`, `jax.jit`, `jax.vmap`) are supported natively via exact analytical / implicit-function-theorem VJPs — with **zero `NaN`s** at poles, along the equator, or at coincident endpoints:
+
+- **Geodesics & rhumb lines:** `inverse`, `direct`, `distance`, `azimuth`, `cdist`, `pdist`, `leg_lengths`, `path_length`, `intermediate` (WGS84 and `Ellipsoid`).
+- **Intersections & cross-track:** `geodesic_intersect`, `geodesic_segment_intersect`, `rhumb_intersect`, `rhumb_segment_intersect`, `geodesic_rhumb_intersect`, `geodesic_rhumb_intersect_next`, `geodesic_rhumb_segment_intersect`, `geodesic_cross_track`, and `rhumb_cross_track` (both unbounded `clamp=False` and clamped segment `clamp=True`).
+- **3-D Earth frames & visibility:** `geodetic_to_ecef`, `ecef_to_geodetic`, `geodetic_to_enu` / `enu_to_geodetic`, `geodetic_to_ned` / `ned_to_geodetic`, `geodetic_to_aer` / `aer_to_geodetic`, `geodetic_line_of_sight`, `ray_ellipsoid_intersect`, and `geodetic_horizon`.
+
+For full nanometer precision in JAX, enable 64-bit mode with `jax.config.update("jax_enable_x64", True)`.
+
+### How do `geodesic_mean`, `geodesic_median`, `geodesic_enclosing_circle`, and CPA work on WGS84?
+
+Naive Euclidean averaging of `(lat, lon)` fails across the antimeridian, distorts high latitudes, and ignores Earth's ellipsoidal curvature. `dromic` solves all four directly on the WGS84 Riemannian manifold (pure NumPy and compiled Rust):
+
+- **`geodesic_mean` (Fréchet / Karcher mean):** Minimizes $\sum_i w_i\, d_{\text{WGS84}}(x, p_i)^2$ via safeguarded Riemannian Newton using exact Karney reduced-length curvature ($M_{21}/m_{12}$), driving the tangent gradient norm below $10^{-8}\text{ m}$ (`1.05 ms` for `M = 1,000` points in Rust).
+- **`geodesic_median` (L1 geometric median):** Minimizes $\sum_i w_i\, d_{\text{WGS84}}(x, p_i)$ via Vardi–Zhang modified Weiszfeld + Riemannian Newton with exact KKT vertex optimality (`1.21 ms` for `M = 1,000`).
+- **`geodesic_enclosing_circle`:** Computes the smallest WGS84 geodesic circle covering a hemispheric point set via deterministic active-set minimax over exact 2-point midpoints and 3-point geodesic circumcenters (`0.43 ms` for `M = 1,000`).
+- **`geodesic_cpa` / `rhumb_cpa` (Closest Point of Approach):** Computes the exact time, minimum WGS84 separation, and craft positions `(t_cpa, dist_m, lat1, lon1, lat2, lon2)` for constant-speed geodesic or rhumb-line tracks using the exact first-variation closing-speed derivative $D'(t) = -v_1\cos(\theta_1 - \gamma_1) + v_2\cos(\theta_2 - \gamma_2)$ (`22.8 µs/pair` in Rust). Try it live in the [3D Explorer](explorer.md) (`Closest Approach` preset).
 
 ---
 

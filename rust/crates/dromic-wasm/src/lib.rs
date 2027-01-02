@@ -11,9 +11,16 @@
 use core::cell::UnsafeCell;
 use core::f64::consts::{PI, TAU};
 
+use dromic_core::cartesian::{
+    geodetic_horizon_ellipsoid_scalar, geodetic_horizon_scalar,
+    geodetic_line_of_sight_ellipsoid_scalar, geodetic_line_of_sight_scalar,
+    geodetic_to_aer_ellipsoid_scalar, geodetic_to_aer_scalar,
+    ray_ellipsoid_intersect_ellipsoid_scalar, ray_ellipsoid_intersect_scalar,
+};
 use dromic_core::constants::{DEG2RAD, RAD2DEG, WGS84_A, WGS84_F};
 use dromic_core::ellipsoid::Ellipsoid;
 use dromic_core::geodesic::line::GeodLineState;
+use dromic_core::geodesic::scalar::{geodesic_direct_scalar, geodesic_inverse_scalar};
 use dromic_core::geometry::{
     GeodRhumbHit, GeodesicHit, geodesic_intersect_scalar, geodesic_intersections_within_into,
     geodesic_rhumb_intersect_ellipsoid_scalar, geodesic_rhumb_intersect_next_ellipsoid_scalar,
@@ -23,6 +30,8 @@ use dromic_core::geometry::{
     geodesic_rhumb_segment_intersections_scalar, geodesic_segment_intersect_scalar,
 };
 use dromic_core::math::{atan2d, sincosd, wrap_lon180};
+use dromic_core::rhumb::scalar::rhumb_direct_scalar;
+use dromic_core::riemannian::{geodesic_cpa_scalar, rhumb_cpa_scalar};
 
 /// Capacity of the shared `f64` output scratch buffer (`4096 * 8 = 32 KiB`).
 const BUF_LEN: usize = 4096;
@@ -1111,6 +1120,247 @@ pub extern "C" fn dromic_karney_demo(
     1
 }
 
+/// Evaluate WGS84 Closest Point of Approach (CPA) for two constant-speed moving crafts
+/// along either geodesic (`is_rhumb == 0`) or rhumb-line (`is_rhumb != 0`) tracks, together
+/// with their live separation and closing rate at elapsed time `t_now` (seconds).
+///
+/// Writes 13 `f64` values into `buf[0..13]`:
+/// `[t_cpa_s, dist_cpa_m, la1_cpa, lo1_cpa, la2_cpa, lo2_cpa,
+///   la1_now, lo1_now, la2_now, lo2_now, dist_now_m, d_dot_mps, g1_azi_now]`.
+/// Returns `1` on finite solution, `0` otherwise.
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn dromic_cpa_demo(
+    lat1: f64,
+    lon1: f64,
+    azi1: f64,
+    speed1: f64,
+    lat2: f64,
+    lon2: f64,
+    azi2: f64,
+    speed2: f64,
+    t_max: f64,
+    t_now: f64,
+    is_rhumb: i32,
+) -> i32 {
+    let tm = if t_max > 0.0 && t_max.is_finite() {
+        Some(t_max)
+    } else {
+        None
+    };
+    let rhumb = is_rhumb != 0;
+    let (t_cpa, dist_cpa, la1_cpa, lo1_cpa, la2_cpa, lo2_cpa) = if rhumb {
+        rhumb_cpa_scalar(lat1, lon1, azi1, speed1, lat2, lon2, azi2, speed2, 0.0, tm)
+    } else {
+        geodesic_cpa_scalar(lat1, lon1, azi1, speed1, lat2, lon2, azi2, speed2, 0.0, tm)
+    };
+    if !(t_cpa.is_finite() && dist_cpa.is_finite()) {
+        return 0;
+    }
+
+    let t_eval = if t_now.is_finite() && t_now >= 0.0 {
+        if let Some(hi) = tm {
+            t_now.min(hi)
+        } else {
+            t_now
+        }
+    } else {
+        t_cpa
+    };
+
+    let (la1_now, lo1_now, th1) = if rhumb {
+        let (la, lo) = rhumb_direct_scalar(lat1, lon1, azi1, speed1 * t_eval);
+        (la, lo, azi1)
+    } else {
+        geodesic_direct_scalar(lat1, lon1, azi1, speed1 * t_eval)
+    };
+    let (la2_now, lo2_now, th2) = if rhumb {
+        let (la, lo) = rhumb_direct_scalar(lat2, lon2, azi2, speed2 * t_eval);
+        (la, lo, azi2)
+    } else {
+        geodesic_direct_scalar(lat2, lon2, azi2, speed2 * t_eval)
+    };
+    let (g1, g2, dist_now) = geodesic_inverse_scalar(la1_now, lo1_now, la2_now, lo2_now);
+    let (_, c1) = sincosd(th1 - g1);
+    let (_, c2) = sincosd(th2 - g2);
+    let d_dot = -speed1 * c1 + speed2 * c2;
+
+    write_buf(0, t_cpa);
+    write_buf(1, dist_cpa);
+    write_buf(2, la1_cpa);
+    write_buf(3, lo1_cpa);
+    write_buf(4, la2_cpa);
+    write_buf(5, lo2_cpa);
+    write_buf(6, la1_now);
+    write_buf(7, lo1_now);
+    write_buf(8, la2_now);
+    write_buf(9, lo2_now);
+    write_buf(10, dist_now);
+    write_buf(11, d_dot);
+    write_buf(12, g1);
+    1
+}
+
+/// Evaluate exact 3-D ellipsoidal line-of-sight, local AER look angles, geometric horizon,
+/// and ray-ellipsoid occlusion pierce point on `(a, f)` between observer `(lat1, lon1, h1)`
+/// and target `(lat2, lon2, h2)` (altitudes in meters).
+///
+/// Writes 14 `f64` values into `buf[0..14]`:
+/// `[visible (1/0), clearance_m, slant_range_m, azi_deg, elev_deg, ground_dist_m,
+///   h1_slant_m, h1_ground_m, h1_dip_deg, h2_ground_m, g_azi1_deg, p_lat, p_lon, p_slant_m]`.
+/// Returns `1` on finite solution, `0` otherwise.
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn dromic_los_demo(
+    a: f64,
+    f: f64,
+    lat1: f64,
+    lon1: f64,
+    h1: f64,
+    lat2: f64,
+    lon2: f64,
+    h2: f64,
+) -> i32 {
+    let Some(ell) = make_ellipsoid(a, f) else {
+        return 0;
+    };
+    let wgs = is_wgs84(a, f);
+    let (visible, clearance_m, slant_range_m) = if wgs {
+        geodetic_line_of_sight_scalar(lat1, lon1, h1, lat2, lon2, h2)
+    } else {
+        geodetic_line_of_sight_ellipsoid_scalar(lat1, lon1, h1, lat2, lon2, h2, ell.rhumb_params())
+    };
+    if !(clearance_m.is_finite() && slant_range_m.is_finite()) {
+        return 0;
+    }
+
+    let (azi_deg, elev_deg, _) = if wgs {
+        geodetic_to_aer_scalar(lat2, lon2, h2, lat1, lon1, h1)
+    } else {
+        geodetic_to_aer_ellipsoid_scalar(lat2, lon2, h2, lat1, lon1, h1, ell.rhumb_params())
+    };
+    let (g_azi1, g_azi2, ground_dist_m) = ell.geodesic_inverse(lat1, lon1, lat2, lon2);
+    let h_azi1 = if azi_deg.is_finite() { azi_deg } else { g_azi1 };
+    let h_azi2 = if g_azi2.is_finite() {
+        (g_azi2 + 180.0) % 360.0
+    } else {
+        0.0
+    };
+    let (h1_slant, h1_ground, h1_dip) = if h1 >= 0.0 {
+        if wgs {
+            geodetic_horizon_scalar(lat1, lon1, h1, h_azi1)
+        } else {
+            geodetic_horizon_ellipsoid_scalar(
+                lat1,
+                lon1,
+                h1,
+                h_azi1,
+                ell.rhumb_params(),
+                ell.geodesic_params(),
+            )
+        }
+    } else {
+        (0.0, 0.0, 0.0)
+    };
+    let (_, h2_ground, _) = if h2 >= 0.0 {
+        if wgs {
+            geodetic_horizon_scalar(lat2, lon2, h2, h_azi2)
+        } else {
+            geodetic_horizon_ellipsoid_scalar(
+                lat2,
+                lon2,
+                h2,
+                h_azi2,
+                ell.rhumb_params(),
+                ell.geodesic_params(),
+            )
+        }
+    } else {
+        (0.0, 0.0, 0.0)
+    };
+
+    // Pierce point on ellipsoid when occluded; otherwise observer horizon point along target azimuth.
+    let (p_lat, p_lon, p_slant) = if !visible && azi_deg.is_finite() && elev_deg.is_finite() {
+        let (rlat, rlon, rdist) = if wgs {
+            ray_ellipsoid_intersect_scalar(lat1, lon1, h1, azi_deg, elev_deg)
+        } else {
+            ray_ellipsoid_intersect_ellipsoid_scalar(
+                lat1,
+                lon1,
+                h1,
+                azi_deg,
+                elev_deg,
+                ell.rhumb_params(),
+            )
+        };
+        if rlat.is_finite() && rlon.is_finite() && rdist.is_finite() {
+            (rlat, rlon, rdist)
+        } else {
+            let (hla, hlo, _) = ell.geodesic_direct(lat1, lon1, g_azi1, h1_ground);
+            (hla, hlo, h1_slant)
+        }
+    } else if h1_ground.is_finite() && h1_ground > 0.0 && g_azi1.is_finite() {
+        let (hla, hlo, _) = ell.geodesic_direct(lat1, lon1, g_azi1, h1_ground);
+        (hla, hlo, h1_slant)
+    } else {
+        (lat1, lon1, 0.0)
+    };
+
+    write_buf(0, if visible { 1.0 } else { 0.0 });
+    write_buf(1, clearance_m);
+    write_buf(2, slant_range_m);
+    write_buf(3, azi_deg);
+    write_buf(4, elev_deg);
+    write_buf(5, ground_dist_m);
+    write_buf(6, h1_slant);
+    write_buf(7, h1_ground);
+    write_buf(8, h1_dip);
+    write_buf(9, h2_ground);
+    write_buf(10, g_azi1);
+    write_buf(11, p_lat);
+    write_buf(12, p_lon);
+    write_buf(13, p_slant);
+    1
+}
+
+/// Sample the exact closed ellipsoidal geometric horizon contour around observer `(lat, lon, h)`
+/// at `n` azimuths around `0..360°`. Writes `n + 1` closed `[lat, lon]` pairs into `buf`.
+/// Returns the number of points written (`0` if `h <= 0` or invalid).
+#[unsafe(no_mangle)]
+pub extern "C" fn dromic_horizon_ring(a: f64, f: f64, lat: f64, lon: f64, h: f64, n: i32) -> i32 {
+    if !(lat.abs() <= 90.0 && lon.is_finite() && h.is_finite() && h > 0.0) {
+        return 0;
+    }
+    let Some(ell) = make_ellipsoid(a, f) else {
+        return 0;
+    };
+    let wgs = is_wgs84(a, f);
+    let steps = (n.max(16) as usize).min(360);
+    let inv = 360.0 / (steps as f64);
+    for i in 0..=steps {
+        let azi = if i == steps { 0.0 } else { (i as f64) * inv };
+        let (_, ground_m, _) = if wgs {
+            geodetic_horizon_scalar(lat, lon, h, azi)
+        } else {
+            geodetic_horizon_ellipsoid_scalar(
+                lat,
+                lon,
+                h,
+                azi,
+                ell.rhumb_params(),
+                ell.geodesic_params(),
+            )
+        };
+        if !ground_m.is_finite() {
+            return 0;
+        }
+        let (h_lat, h_lon, _) = ell.geodesic_direct(lat, lon, azi, ground_m);
+        write_buf(2 * i, h_lat);
+        write_buf(2 * i + 1, h_lon);
+    }
+    (steps + 1) as i32
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1236,5 +1486,53 @@ mod tests {
 
         let apts = dromic_sample_arbitrary_geodesic(-1.5, 15.0, 0.0, 120.0, 0.0, k[19], 32);
         assert_eq!(apts, 32);
+
+        // Closest Point of Approach (CPA) v1.3.0 export
+        assert_eq!(
+            dromic_cpa_demo(
+                40.7, -74.0, 58.0, 250.0, 51.5, -0.1, 278.0, 240.0, 25200.0, 7200.0, 0
+            ),
+            1
+        );
+        let cpa = read_buf(13);
+        assert!((cpa[0] - 11512.286).abs() < 0.05, "t_cpa {}", cpa[0]);
+        assert!((cpa[1] - 155001.53).abs() < 1.0, "dist_cpa {}", cpa[1]);
+        assert!(
+            cpa[10] > cpa[1],
+            "dist_now should exceed dist_cpa before CPA"
+        );
+        assert!(
+            cpa[11] < 0.0,
+            "should be closing before CPA, got {}",
+            cpa[11]
+        );
+
+        // 3D Horizon & Line-of-Sight v1.3.0 exports (occluded at 200 km, visible at 420 km)
+        assert_eq!(
+            dromic_los_demo(
+                WGS84_A, WGS84_F, 40.7, -74.0, 200_000.0, 18.5, -66.1, 10_000.0
+            ),
+            1
+        );
+        let los_occ = read_buf(14);
+        assert_eq!(los_occ[0], 0.0, "200 km should be occluded");
+        assert!(los_occ[1] < -40_000.0, "clearance {}", los_occ[1]);
+        assert!(los_occ[13] < los_occ[2], "pierce range < slant range");
+
+        assert_eq!(
+            dromic_los_demo(
+                WGS84_A, WGS84_F, 40.7, -74.0, 420_000.0, 18.5, -66.1, 10_000.0
+            ),
+            1
+        );
+        let los_vis = read_buf(14);
+        assert_eq!(los_vis[0], 1.0, "420 km ISS altitude should be visible");
+        assert!(los_vis[1] > 1_400.0, "clearance {}", los_vis[1]);
+        assert!(los_vis[4] > los_vis[8], "elev > horizon dip when visible");
+
+        let ring_n = dromic_horizon_ring(WGS84_A, WGS84_F, 40.7, -74.0, 420_000.0, 72);
+        assert_eq!(ring_n, 73);
+        let ring = read_buf(146);
+        assert!((ring[0] - ring[144]).abs() < 1e-12 && (ring[1] - ring[145]).abs() < 1e-12);
     }
 }

@@ -21,7 +21,7 @@
   <a href="https://that-github-user.github.io/dromic/">Docs</a>
 </p>
 
-`dromic` (v1.2.0) solves exact ellipsoidal **rhumb line** (loxodrome) and **Karney geodesic** (orthodrome) inverse, direct, distance, azimuth, interpolation, polyline, **rhumb & geodesic polygon area**, pairwise matrix (`cdist`/`pdist`), indexed graph, **geodesic, rhumb–rhumb & loxodrome–orthodrome intersection** (backed by our [algorithm manuscript](https://that-github-user.github.io/dromic/paper/loxodrome_orthodrome_intersection.pdf), [companion theory paper](https://that-github-user.github.io/dromic/paper/loxodrome_geodesic_crossings.pdf), [one-evaluation manuscript](https://that-github-user.github.io/dromic/paper/one_evaluation.pdf), and [two-geodesic / Karney conjecture proof](https://doi.org/10.5281/zenodo.25857906)), and signed cross-track problems with **only `numpy>=2.0` required** (zero `pyproj`, zero `PROJ`, zero `shapely`, zero `pyarrow`) — scaling from `92 ns` single-point (`N = 1`) inner loops up to **`152–306 M/s` native Rust SIMD Karney geodesics (`77x` faster than raw C)** and **`952 M/s` rhumb lines**, plus **GPU/autodiff execution for both rhumb lines and Karney geodesics** via the Python Array API and zero-dependency **GeoArrow / WKB / Polars** interop.
+`dromic` (v1.2.0) solves exact ellipsoidal **rhumb line** (loxodrome) and **Karney geodesic** (orthodrome) inverse, direct, distance, azimuth, interpolation, polyline, **rhumb & geodesic polygon area**, pairwise matrix (`cdist`/`pdist`), indexed graph, **geodesic, rhumb–rhumb & loxodrome–orthodrome intersection** (backed by our [algorithm manuscript](https://that-github-user.github.io/dromic/paper/loxodrome_orthodrome_intersection.pdf), [companion theory paper](https://that-github-user.github.io/dromic/paper/loxodrome_geodesic_crossings.pdf), [one-evaluation manuscript](https://that-github-user.github.io/dromic/paper/one_evaluation.pdf), and [two-geodesic / Karney conjecture proof](https://doi.org/10.5281/zenodo.25857906)), signed cross-track, **3-D Earth frames & visibility** (`LLA <-> ECEF <-> ENU/NED/AER`, `geodetic_line_of_sight`, `ray_ellipsoid_intersect`, `geodetic_horizon`), and **WGS84 Riemannian statistics & closest point of approach** (`geodesic_mean`, `geodesic_median`, `geodesic_enclosing_circle`, `geodesic_cpa`, `rhumb_cpa`) with **only `numpy>=2.0` required** (zero `pyproj`, zero `PROJ`, zero `shapely`, zero `pyarrow`) — scaling from `92 ns` single-point (`N = 1`) inner loops up to **`152–306 M/s` native Rust SIMD Karney geodesics (`77x` faster than raw C)**, **`70–142 M/s` 3-D Earth transforms (`5.6x–7.8x` vs `pyproj`)**, and **`952 M/s` rhumb lines**, plus **GPU/autodiff execution across geodesics, rhumb lines, 3-D frames, cross-track, and intersections** for PyTorch and JAX via the Python Array API and zero-dependency **GeoArrow / WKB / Polars** interop.
 
 ```python
 import numpy as np
@@ -46,7 +46,8 @@ Spherical approximations like Haversine err by **`12.1 km` median / `37.9 km` ma
 | **Ellipsoidal rhumb lines & Karney (2024b) rhumb polygons** | Yes (NumPy / Rust / Numba / Array API) | No | Yes (scalar Py) | No | No |
 | **Matrices (`*_cdist`/`*_pdist`) & `RhumbPointTable`** | Yes (`within_radius` / `nearest_k`) | No | No | No | Custom |
 | **Cross-track (`clamp=True`), nearest-on-path & intersections** | Yes (geodesic–geodesic, **rhumb–rhumb** & **loxodrome–orthodrome: 0–3 roots, `next`/`within`, `O(1)` spirals**) | No | Partial (scalar) | No | No |
-| **GPU/Autodiff Array API & zero-dep GeoArrow/WKB/Polars** | Yes (rhumb + **Karney geodesic** autodiff; `from_geoarrow`/`from_wkb`/`to_geoarrow`) | No | No | No | Custom |
+| **3-D Earth frames (`ECEF`/`ENU`/`NED`/`AER`), LOS/horizon & WGS84 stats/CPA** | Yes (`70–142 M/s` Vermeille SIMD, **`5.6x–7.8x`** vs `pyproj`; Riemannian mean/median/circle & CPA) | ECEF only (`1T` C) | Partial (scalar) | No | No |
+| **GPU/Autodiff Array API & zero-dep GeoArrow/WKB/Polars** | Yes (PyTorch & JAX autodiff: rhumb, geodesic, 3-D frames, cross-track & intersections; `from_geoarrow`/`from_wkb`/`to_geoarrow`) | No | No | No | Custom |
 | **Throughput (`10^7` pairs)** | **`22–952 M/s`** (`186 M/s` 4-vCPU Linux) | `1.0–5.3 M/s` (`1T`) | `~0.001 M/s` | `~0.04 M/s` | `16–21 M/s` (`1T`) |
 
 ## Engine Tiers & What Runs Where
@@ -66,7 +67,9 @@ Core `dromic` (`v1.2.0`) is a **100% pure-Python `py3-none-any` wheel** (**1 run
 | :--- | :--- | :--- | :--- |
 | **Rhumb (`rhumb_*`, `Ellipsoid.rhumb_*`, `cdist`/`pdist`, `RhumbLine`, `RhumbPoint`, `rhumb_polygon_area_perimeter`)** | Native NumPy / `math` (`threads=`) + Array API (`0` `NaN` VJP) | **Native Rust SIMD + Rayon** (`AVX-512`/`AVX2+FMA`/`NEON`, **`35.7x`** rhumb polygons) | Native `@njit` (`prange`) |
 | **Geodesics (`geodesic_*`, `Ellipsoid.geodesic_*`, `GeodesicLine`, `cdist`/`pdist`, `geodesic_polygon_area_perimeter`)** | **Native pure-NumPy**: Karney (2013), and one or two geodesics without iteration between two points on WGS84 (`threads=`, `<= 15 nanometers`) + **Array API** (`0` `NaN` VJP) | **Native Rust SIMD + Rayon** with the same methods, and end points on WGS84 from a single place instead of a series *(zero `pyproj`, `6.3x` 1T / `77x` MT vs C)* | Optional lazy `pyproj.Geod` (PROJ C + prolate `f < 0` fallback) |
-| **Fused Geometry (`geodesic_[segment_]intersect`, `geodesic_intersections_within`, 5 `geodesic_rhumb_*` APIs, `*_cross_track`, `*_nearest_on_path`)** | Native NumPy + Schur-Bow prefilter + Clairaut critical-point partitioning (zero `pyproj`) | **Native Rust Rayon solvers** *(`11.0–15.7 M/s` rhumb–geod segments, `18x`–`660x` batch speedup, zero `pyproj`)* | Uses active geodesic backend |
+| **Fused Geometry (`geodesic_[segment_]intersect`, `geodesic_intersections_within`, 5 `geodesic_rhumb_*` APIs, `*_cross_track`, `*_nearest_on_path`)** | Native NumPy + Schur-Bow prefilter + Clairaut critical-point partitioning + PyTorch/JAX autodiff (zero `pyproj`) | **Native Rust Rayon solvers** *(`11.0–15.7 M/s` rhumb–geod segments, `18x`–`660x` batch speedup, zero `pyproj`)* | Uses active geodesic backend |
+| **3-D Earth Frames & Visibility (`geodetic_to_ecef`, `ecef_to_geodetic`, `ENU`/`NED`/`AER`, `geodetic_line_of_sight`, `ray_ellipsoid_intersect`, `geodetic_horizon`)** | Native NumPy Vermeille (2011) closed-form + PyTorch/JAX autodiff (`WGS84` + `Ellipsoid`) | **Native Rust SIMD + Rayon** *(`70–142 M/s`, `5.6x–7.8x` vs `pyproj`, `5.46 nm` max error, `0-ULP` cross-ISA)* | Custom `Ellipsoid` (`|f| <= 0.01`) |
+| **WGS84 Riemannian Statistics & CPA (`geodesic_mean`, `geodesic_median`, `geodesic_enclosing_circle`, `geodesic_cpa`, `rhumb_cpa`)** | Native NumPy Riemannian Newton / modified Weiszfeld / active-set minimax & closing-speed root finder | **Native Rust** *(`1.05 / 1.21 / 0.43 ms` at `M = 1k`; `22.8 µs/pair` CPA, `1T == MT`)* | Native WGS84 exact |
 | **`RhumbPointTable` (`*_edges`, `pdist`/`cdist`, `within_radius`, `nearest_k`)** | Native NumPy + ECEF chord prefilter (both `rhumb` & `geodesic` metrics) | **Native Rust SIMD ECEF scan + heap k-NN** *(both metrics, zero `pyproj`)* | Native `@njit` ECEF prefilter |
 
 ```bash
@@ -184,8 +187,31 @@ ga = dromic.to_geoarrow(pts)
 pts_roundtrip = dromic.from_lonlat(ga)
 ```
 
-* **PyTorch, JAX, and the Python Array API, with derivatives:** pass PyTorch tensors, or arrays with `__array_namespace__` (2023.12) such as those of JAX and `array-api-strict`, directly to `{rhumb,geodesic}_{inverse,direct,distance,azimuth,cdist,pdist,leg_lengths,path_length,intermediate}` or to the methods of `Ellipsoid` with these names. The results are arrays of the same library on the same device, GPUs included. PyTorch tensors also work with the five functions `geodesic_rhumb_*` for crossings. Automatic differentiation gives exact gradients on WGS84, also along parallels, meridians, and the equator, and never `NaN` at poles or for coincident points. No extra dependencies are needed.
-* **Composable `@njit` & direct Rust callables:** Import `dromic.numba` (**15** exports) to inline WGS84 and custom-ellipsoid kernels directly inside `@numba.njit` loops (`0 ns` FFI), or `dromic.rust` (**43** exports, incl. `cpu_isa()`, Karney geodesic, differential inverse, nearest-on-path, and loxodrome–orthodrome scalars) for `~92–408 ns` direct `METH_FASTCALL` Python scalar calls.
+### 3-D Earth Frames, Line-of-Sight, Riemannian Stats & CPA
+
+```python
+import dromic
+
+# 3-D WGS84 Cartesian & local tangent frames (70-142 M/s SIMD, < 6 nm round-trip)
+x, y, z = dromic.geodetic_to_ecef(36.85, -76.29, 1_200.0)
+lat, lon, h = dromic.ecef_to_geodetic(x, y, z)
+az, el, slant = dromic.geodetic_to_aer(37.50, -75.50, 10_000.0, 36.85, -76.29, 50.0)
+
+# Exact WGS84 line-of-sight, geometric horizon & ray-ellipsoid intersection
+vis, clearance_m, rng_m = dromic.geodetic_line_of_sight(51.50, -0.12, 1_500.0, 48.86, 2.35, 300.0)
+h_slant, h_ground, dip_deg = dromic.geodetic_horizon(51.50, -0.12, 10_000.0, 150.0)
+p_lat, p_lon, p_rng = dromic.ray_ellipsoid_intersect(51.50, -0.12, 400_000.0, 150.0, -35.0)
+
+# WGS84 Riemannian mean, geometric median, smallest enclosing circle & Closest Point of Approach
+m_lat, m_lon, m_rms = dromic.geodesic_mean([36.85, 50.80, 40.71], [-76.29, -1.09, -74.01])
+c_lat, c_lon, c_rad = dromic.geodesic_enclosing_circle([36.85, 50.80, 40.71], [-76.29, -1.09, -74.01])
+t_cpa, d_cpa, la1, lo1, la2, lo2 = dromic.geodesic_cpa(
+    36.85, -76.29, 45.0, 250.0, 50.80, -1.09, 250.0, 240.0, t_max=10_800.0
+)
+```
+
+* **PyTorch, JAX, and the Python Array API, with derivatives:** pass PyTorch tensors, or arrays with `__array_namespace__` (2023.12) such as those of JAX and `array-api-strict`, directly to `{rhumb,geodesic}_{inverse,direct,distance,azimuth,cdist,pdist,leg_lengths,path_length,intermediate}`, the 3-D Earth transforms (`geodetic_to_ecef`, `ecef_to_geodetic`, `ENU`/`NED`/`AER`, `geodetic_line_of_sight`, `ray_ellipsoid_intersect`, `geodetic_horizon`), `{geodesic,rhumb}_cross_track` (`clamp=False`/`True`), `{geodesic,rhumb}_[segment_]intersect`, and the `geodesic_rhumb_*` intersection functions (plus matching `Ellipsoid` methods). Results stay in the same array library and device (CPU or GPU). Automatic differentiation gives exact gradients on WGS84, including along parallels, meridians, and the equator, and never returns `NaN` at poles or coincident points. No extra dependencies are needed.
+* **Composable `@njit` & direct Rust callables:** Import `dromic.numba` (**15** exports) to inline WGS84 and custom-ellipsoid kernels directly inside `@numba.njit` loops (`0 ns` FFI), or `dromic.rust` (**58** exports, incl. `cpu_isa()`, Karney geodesic, 3-D Earth frames/LOS/horizon, WGS84 Riemannian stats/CPA, nearest-on-path, and loxodrome–orthodrome scalars) for `~92–408 ns` direct `METH_FASTCALL` Python scalar calls (`124` top-level exports in `dromic`).
 * **Zero-dependency GIS & GeoArrow / Polars interop (`from_lonlat`, `to_lonlat`, `to_geoarrow`, `order="lonlat"`):** `dromic` is strictly **latitude-first `(lat, lon)`**, whereas GeoJSON, GeoArrow, GeoPandas, and Shapely use `(x=lon, y=lat)`. `from_lonlat` / `to_lonlat` decode `(..., 2)` arrays, `MaskedArray`, Array API tensors, `__geo_interface__` geometries, and GeoArrow / Polars `__arrow_c_array__` / `__arrow_c_stream__` (`FixedSizeList<2, f64|f32>` and `Struct<x, y>`) with zero `shapely` or `pyarrow` dependency; `to_geoarrow` exports `geoarrow.point` Arrow arrays; 1-D nullable Arrow/Polars columns promote directly into `rhumb_*` / `geodesic_*` (zero-copy when null-free `float64`, null-to-`NaN` otherwise); and `order="lonlat"` works directly on `*_cdist` / `*_pdist`. See [API & Conventions](https://that-github-user.github.io/dromic/conventions/) for full recipes.
 
 ## Flagship Research: Iteration-Free Crossings & Karney's Conjecture
@@ -259,6 +285,8 @@ w_lats, w_lons, w_sg, w_sr = dromic.geodesic_rhumb_intersections_within(
 | **`rhumb_polygon_area_perimeter` (`M = 1k`, Rust / NP)** | **`100.4 µs`** / `3.59 ms` | — | — | **`35.7x`** Rust vs pure NumPy (`< 1e-2 m²`, Karney 2024b) |
 | **`geodesic` / `rhumb_nearest_on_path` (`1k x 1k`)** | **`2.59` / `3.51 ms`** (`387` / `285 kq/s`) | **`18.27` / `28.83 ms`** | **`15.46` / `23.54 ms`** | **`39.8x` / `45.6x`** (AMD64) · **`7.1x`–`10.4x`** (4c Linux) vs C/NumPy |
 | **`RhumbPointTable(100k)` (`within_radius` / `nearest_k`)** | **`21` / `50 µs`** (`24` / `51 µs` geod) | **`92` / `174 µs`** (`89` / `194 µs` geod) | **`141` / `261 µs`** (`101` / `206 µs` geod) | SIMD ECEF chord prefilter + heap k-NN (zero `pyproj`) |
+| **`geodetic_to_ecef` / `ecef_to_geodetic` / `ENU` (`1M`, Rust MT)** | **`7.02` / `14.22` / `7.09 ns`** (`142` / `70` / `141 M/s`) | — | — | **`7.8x` / `5.6x`** vs `pyproj` · **`5.46 nm`** max error · `0-ULP` cross-ISA |
+| **`geodesic_mean` / `median` / `enclosing_circle` (`M = 1k`) & `cpa`** | **`1.05` / `1.21` / `0.43 ms`** · **`22.8 µs/pair`** | — | — | Exact WGS84 Riemannian Newton / Weiszfeld / active-set minimax |
 
 * **Faster than Haversine with `> 10^12x` less WGS84 error:** Beats 1T NumPy spherical Haversine (`47–63 ns/pair`, `37.9 km` max error) on a **single core** across `x86_64` AVX2, `x86_64` AVX-512, and `aarch64` NEON with `dromic[rust]` — even for exact Karney (2013) geodesics multi-core (`7.1x` AMD64, `1.75x` 4-vCPU Linux AVX-512) — and reaches `1.05x` at `10M` even in zero-extension pure NumPy (`threads=8`).
 * **Geodesic between two points without Newton steps:** on WGS84 one geodesic at an explicit place gives the length and both azimuths, and two serve pairs of points next to the antipode ([derivation, Section 5.4](https://that-github-user.github.io/dromic/derivation/)). On one core with AVX-512, `geodesic_inverse` takes `22 ns` per pair instead of `105 ns` in `v0.9.0` for points anywhere on the Earth, and `21 ns` instead of `379 ns` for points 100 m apart. `geodesic_distance` takes `14 ns` instead of `95 ns`, and `geodesic_cdist` `12 ns` per distance instead of `88 ns`. The end point of a geodesic also follows from one place: `geodesic_direct` takes `24 ns` per problem instead of `38 ns`, and its median error is `0.61 nanometers` instead of `0.92`. The rows above for these functions were measured with `v0.9.0` and earlier versions.
